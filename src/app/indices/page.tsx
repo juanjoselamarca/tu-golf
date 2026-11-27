@@ -25,11 +25,11 @@ function LabBadge() {
       display: 'inline-flex', alignItems: 'center', gap: '6px',
       background: 'rgba(196,153,42,0.1)', border: `1px solid rgba(196,153,42,0.25)`,
       borderRadius: '20px', padding: '4px 12px',
-      fontFamily: '"DM Mono", monospace', fontSize: FONT_SIZE.caption, fontWeight: 700,
-      color: gold, letterSpacing: '0.15em', textTransform: 'uppercase' as const,
+      fontSize: FONT_SIZE.caption, fontWeight: 700,
+      color: gold,
     }}>
       <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: gold, animation: 'labPulse 2s ease infinite' }} />
-      LABS
+      Labs
     </span>
   )
 }
@@ -37,10 +37,10 @@ function LabBadge() {
 function Section({ id, title, subtitle, children }: { id?: string; title: string; subtitle?: string; children: React.ReactNode }) {
   return (
     <div id={id} style={{ background: card, border: `1px solid ${border}`, borderRadius: '16px', padding: '24px 20px', marginBottom: '16px' }}>
-      <h2 style={{ fontFamily: '"Playfair Display", serif', fontSize: FONT_SIZE.h2, fontWeight: 700, color: gold, margin: '0 0 4px', lineHeight: 1.2 }}>
+      <h2 style={{ fontSize: FONT_SIZE.h2, fontWeight: 700, color: gold, margin: '0 0 4px', lineHeight: 1.2 }}>
         {title}
       </h2>
-      {subtitle && <p style={{ fontSize: FONT_SIZE.caption, color: textFaint, margin: '0 0 16px', fontFamily: '"DM Mono", monospace', letterSpacing: '0.05em' }}>{subtitle}</p>}
+      {subtitle && <p style={{ fontSize: FONT_SIZE.caption, color: textFaint, margin: '0 0 16px' }}>{subtitle}</p>}
       {!subtitle && <div style={{ marginBottom: '16px' }} />}
       {children}
     </div>
@@ -50,7 +50,7 @@ function Section({ id, title, subtitle, children }: { id?: string; title: string
 function FormulaBlock({ formula, explanation }: { formula: string; explanation: string }) {
   return (
     <div style={{ background: 'rgba(196,153,42,0.06)', border: `1px solid ${border}`, borderRadius: '10px', padding: '14px 16px', margin: '12px 0' }}>
-      <div style={{ fontFamily: '"DM Mono", monospace', fontSize: FONT_SIZE.caption, fontWeight: 600, color: gold, marginBottom: '6px' }}>{formula}</div>
+      <div className="num" style={{ fontSize: FONT_SIZE.caption, fontWeight: 600, color: gold, marginBottom: '6px' }}>{formula}</div>
       <div style={{ fontSize: FONT_SIZE.caption, color: textMuted, lineHeight: 1.5 }}>{explanation}</div>
     </div>
   )
@@ -62,11 +62,11 @@ function PgaCard({ player, moment, cpiEstimate, description, color }: { player: 
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px' }}>
         <div>
           <div style={{ fontSize: FONT_SIZE.body, fontWeight: 700, color: ivory }}>{player}</div>
-          <div style={{ fontSize: FONT_SIZE.caption, color: textFaint, fontFamily: '"DM Mono", monospace' }}>{moment}</div>
+          <div style={{ fontSize: FONT_SIZE.caption, color: textFaint }}>{moment}</div>
         </div>
-        <div style={{ textAlign: 'right' }}>
-          <div style={{ fontSize: FONT_SIZE.h1, fontWeight: 700, color, fontFamily: '"DM Mono", monospace', lineHeight: 1 }}>{cpiEstimate}</div>
-          <div style={{ fontSize: FONT_SIZE.caption, color: textFaint, fontFamily: '"DM Mono", monospace' }}>CPI EST.</div>
+        <div style={{ textAlign: 'right', flexShrink: 0, whiteSpace: 'nowrap' }}>
+          <div className="num" style={{ fontSize: FONT_SIZE.h1, fontWeight: 700, color, lineHeight: 1 }}>{cpiEstimate}</div>
+          <div style={{ fontSize: FONT_SIZE.caption, color: textFaint }}>CPI est.</div>
         </div>
       </div>
       <p style={{ fontSize: FONT_SIZE.caption, color: textMuted, lineHeight: 1.5, margin: 0 }}>{description}</p>
@@ -79,13 +79,13 @@ function GwiScenarioStep({ hole, event, gwi, delta }: { hole: number; event: str
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '10px 0', borderBottom: `1px solid rgba(255,255,255,0.04)` }}>
       <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: 'rgba(196,153,42,0.08)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-        <span style={{ fontFamily: '"DM Mono", monospace', fontSize: FONT_SIZE.caption, fontWeight: 700, color: gold }}>H{hole}</span>
+        <span className="num" style={{ fontSize: FONT_SIZE.caption, fontWeight: 700, color: gold }}>H{hole}</span>
       </div>
       <div style={{ flex: 1 }}>
         <div style={{ fontSize: FONT_SIZE.caption, color: ivory }}>{event}</div>
       </div>
       <div style={{ textAlign: 'right', minWidth: '60px' }}>
-        <div style={{ fontSize: FONT_SIZE.h2, fontWeight: 700, color: gold, fontFamily: '"DM Mono", monospace' }}>{gwi}%</div>
+        <div className="num" style={{ fontSize: FONT_SIZE.h2, fontWeight: 700, color: gold }}>{gwi}%</div>
         <div style={{ fontSize: FONT_SIZE.caption, color: deltaColor, fontWeight: 600 }}>{delta > 0 ? `+${delta}` : delta}%</div>
       </div>
     </div>
@@ -124,7 +124,7 @@ export default function IndicesPage() {
           ]).map(tab => (
             <button key={tab.key} onClick={() => setActiveTab(tab.key)} style={{
               flex: 1, padding: '10px', borderRadius: '10px', fontSize: FONT_SIZE.caption, fontWeight: 600,
-              border: 'none', cursor: 'pointer', fontFamily: '"DM Mono", monospace',
+              border: 'none', cursor: 'pointer',
               background: activeTab === tab.key ? gold : 'transparent',
               color: activeTab === tab.key ? bg : textFaint,
               transition: 'all 0.15s ease',
@@ -142,7 +142,7 @@ export default function IndicesPage() {
         {/* ═══════════════════════════════════════════ */}
         {activeTab === 'cpi' && (
           <>
-            <Section title="Current Performance Index" subtitle="TU MOMENTUM EN UN NÚMERO">
+            <Section title="Current Performance Index" subtitle="Tu momentum en un número">
               <p style={{ fontSize: FONT_SIZE.small, color: textMuted, lineHeight: 1.6, margin: '0 0 16px' }}>
                 El CPI no mide tu potencial — mide <strong style={{ color: ivory }}>cómo estás jugando ahora mismo</strong>. Es la diferencia entre &quot;soy handicap 12&quot; y &quot;esta semana estoy jugando como un 8&quot;.
               </p>
@@ -151,7 +151,7 @@ export default function IndicesPage() {
               </p>
             </Section>
 
-            <Section title="Si el PGA Tour tuviera CPI™" subtitle="ESTIMACIONES BASADAS EN DATOS PÚBLICOS">
+            <Section title="Si el PGA Tour tuviera CPI™" subtitle="Estimaciones basadas en datos públicos">
               <PgaCard
                 player="Tiger Woods"
                 moment="Masters 2019 — La remontada"
@@ -185,7 +185,7 @@ export default function IndicesPage() {
               </p>
             </Section>
 
-            <Section title="Los 4 factores del CPI™" subtitle="QUÉ MUEVE TU NÚMERO">
+            <Section title="Los 4 factores del CPI™" subtitle="Qué mueve tu número">
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '16px' }}>
                 {[
                   { pts: '55', label: 'Base', desc: 'Tu diferencial promedio ponderado por recencia. Scratch = 55 pts.', icon: <Flag size={16} /> },
@@ -196,7 +196,7 @@ export default function IndicesPage() {
                   <div key={f.label} style={{ background: 'rgba(255,255,255,0.03)', borderRadius: '12px', padding: '14px' }}>
                     <div style={{ fontSize: FONT_SIZE.h2, marginBottom: '6px', color: gold }}>{f.icon}</div>
                     <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px', marginBottom: '4px' }}>
-                      <span style={{ fontFamily: '"DM Mono", monospace', fontSize: FONT_SIZE.stat, fontWeight: 700, color: gold }}>{f.pts}</span>
+                      <span className="num" style={{ fontSize: FONT_SIZE.stat, fontWeight: 700, color: gold }}>{f.pts}</span>
                       <span style={{ fontSize: FONT_SIZE.caption, fontWeight: 600, color: ivory }}>{f.label}</span>
                     </div>
                     <div style={{ fontSize: FONT_SIZE.caption, color: textMuted, lineHeight: 1.4 }}>{f.desc}</div>
@@ -210,16 +210,16 @@ export default function IndicesPage() {
               />
             </Section>
 
-            <Section title="CPI vs Índice" subtitle="¿CUÁL ES LA DIFERENCIA?">
+            <Section title="CPI vs Índice" subtitle="¿Cuál es la diferencia?">
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '16px' }}>
                 <div style={{ background: 'rgba(255,255,255,0.03)', borderRadius: '10px', padding: '14px', textAlign: 'center' }}>
-                  <div style={{ fontSize: FONT_SIZE.caption, color: textFaint, fontFamily: '"DM Mono", monospace', letterSpacing: '0.1em', marginBottom: '8px' }}>ÍNDICE</div>
-                  <div style={{ fontSize: FONT_SIZE.statHero, fontWeight: 700, color: textMuted, fontFamily: '"DM Mono", monospace', lineHeight: 1 }}>12</div>
+                  <div style={{ fontSize: FONT_SIZE.caption, color: textFaint, marginBottom: '8px' }}>Índice</div>
+                  <div className="num" style={{ fontSize: FONT_SIZE.statHero, fontWeight: 700, color: textMuted, lineHeight: 1 }}>12</div>
                   <div style={{ fontSize: FONT_SIZE.caption, color: textMuted, marginTop: '8px', lineHeight: 1.4 }}>Tu <strong>potencial</strong>. Usa tus mejores rondas. Lo que puedes hacer en un buen día.</div>
                 </div>
                 <div style={{ background: 'rgba(196,153,42,0.06)', borderRadius: '10px', padding: '14px', border: `1px solid ${border}`, textAlign: 'center' }}>
-                  <div style={{ fontSize: FONT_SIZE.caption, color: gold, fontFamily: '"DM Mono", monospace', letterSpacing: '0.1em', marginBottom: '8px' }}>CPI™</div>
-                  <div style={{ fontSize: FONT_SIZE.statHero, fontWeight: 700, color: gold, fontFamily: '"DM Mono", monospace', lineHeight: 1 }}>67</div>
+                  <div style={{ fontSize: FONT_SIZE.caption, color: gold, marginBottom: '8px' }}>CPI™</div>
+                  <div className="num" style={{ fontSize: FONT_SIZE.statHero, fontWeight: 700, color: gold, lineHeight: 1 }}>67</div>
                   <div style={{ fontSize: FONT_SIZE.caption, color: textMuted, marginTop: '8px', lineHeight: 1.4 }}>Tu <strong>realidad hoy</strong>. Usa todas tus rondas recientes. Cómo estás jugando <em>ahora</em>.</div>
                 </div>
               </div>
@@ -235,7 +235,7 @@ export default function IndicesPage() {
         {/* ═══════════════════════════════════════════ */}
         {activeTab === 'gwi' && (
           <>
-            <Section title="Golf Win Index" subtitle="PROBABILIDAD DE GANAR EN TIEMPO REAL">
+            <Section title="Golf Win Index" subtitle="Probabilidad de ganar en tiempo real">
               <p style={{ fontSize: FONT_SIZE.small, color: textMuted, lineHeight: 1.6, margin: '0 0 16px' }}>
                 El GWI responde una sola pregunta: <strong style={{ color: ivory }}>&quot;¿cuánta chance tengo de ganar esta ronda?&quot;</strong> Cambia hoyo a hoyo. Cuando la ronda termina, desaparece. Es pura tensión en tiempo real.
               </p>
@@ -244,7 +244,7 @@ export default function IndicesPage() {
               </p>
             </Section>
 
-            <Section title="Una ronda entre amigos — hoyo a hoyo" subtitle="ESCENARIO: 4 JUGADORES, LOS LEONES, PAR 72">
+            <Section title="Una ronda entre amigos — hoyo a hoyo" subtitle="Escenario: 4 jugadores, Los Leones, par 72">
               <p style={{ fontSize: FONT_SIZE.caption, color: textMuted, lineHeight: 1.5, margin: '0 0 12px' }}>
                 Sigue el GWI de <strong style={{ color: gold }}>Martín (HCP 14)</strong> durante una ronda real:
               </p>
@@ -261,7 +261,7 @@ export default function IndicesPage() {
               </p>
             </Section>
 
-            <Section title="La matemática detrás" subtitle="MODELO BRADLEY-TERRY ADAPTADO">
+            <Section title="La matemática detrás" subtitle="Modelo Bradley-Terry adaptado">
               <FormulaBlock
                 formula="σ(hoyo) = 1.50 + 0.085 × HCP + 0.0012 × HCP²"
                 explanation="Varianza esperada por hoyo. Un scratch varía ~1.5 strokes. Un HCP 20 varía ~3.7. A mayor handicap, más impredecible el resultado."
@@ -278,7 +278,7 @@ export default function IndicesPage() {
               </div>
             </Section>
 
-            <Section title="¿Por qué desaparece?" subtitle="DISEÑO INTENCIONAL">
+            <Section title="¿Por qué desaparece?" subtitle="Diseño intencional">
               <p style={{ fontSize: FONT_SIZE.small, color: textMuted, lineHeight: 1.6, margin: '0' }}>
                 El GWI solo existe mientras la ronda está activa. No se guarda, no se acumula, no aparece en tu perfil. Es <strong style={{ color: ivory }}>tensión pura del momento</strong> — como el latido del corazón durante una competencia. Cuando termina, lo único que queda es el resultado. Y la historia que vas a contar.
               </p>
@@ -291,7 +291,7 @@ export default function IndicesPage() {
         {/* ═══════════════════════════════════════════ */}
         {activeTab === 'indice' && (
           <>
-            <Section title="Índice Golfers+" subtitle="TU ÍNDICE CALCULADO CON FÓRMULA USGA">
+            <Section title="Índice Golfers+" subtitle="Tu índice calculado con fórmula USGA">
               <p style={{ fontSize: FONT_SIZE.small, color: textMuted, lineHeight: 1.6, margin: '0 0 16px' }}>
                 La misma fórmula que usa la USGA para calcular el World Handicap System, aplicada a tus rondas reales en Golfers+. Coexiste con tu índice de Federación — la app nunca toca tu número oficial.
               </p>
@@ -300,7 +300,7 @@ export default function IndicesPage() {
               </p>
             </Section>
 
-            <Section title="La fórmula paso a paso" subtitle="WORLD HANDICAP SYSTEM">
+            <Section title="La fórmula paso a paso" subtitle="World Handicap System">
               <FormulaBlock
                 formula="Diferencial = (Gross - Course Rating) × 113 / Slope"
                 explanation="Cada ronda se convierte en un diferencial que normaliza la dificultad de la cancha. 113 es el slope estándar. Así un 82 en Los Leones (slope 113) y un 85 en Santo Domingo (slope 128) son comparables."
@@ -325,11 +325,11 @@ export default function IndicesPage() {
               />
             </Section>
 
-            <Section title="Ejemplo real" subtitle="JUGADOR HCP 14 — 12 RONDAS">
+            <Section title="Ejemplo real" subtitle="Jugador HCP 14 — 12 rondas">
               <div style={{ padding: '14px 16px', background: 'rgba(255,255,255,0.03)', borderRadius: '10px', marginBottom: '12px' }}>
                 <div style={{ fontSize: FONT_SIZE.caption, color: ivory, lineHeight: 1.8 }}>
                   <strong style={{ color: gold }}>12 rondas → usar 4 mejores diferenciales</strong><br/>
-                  Diferenciales ordenados: <span style={{ fontFamily: '"DM Mono", monospace', color: green }}>11.2, 12.8, 13.1, 14.0</span><span style={{ color: textFaint }}>, 15.3, 16.1, 17.4, 18.2, 19.0, 20.1, 21.5, 23.8</span><br/><br/>
+                  Diferenciales ordenados: <span className="num" style={{ color: green }}>11.2, 12.8, 13.1, 14.0</span><span style={{ color: textFaint }}>, 15.3, 16.1, 17.4, 18.2, 19.0, 20.1, 21.5, 23.8</span><br/><br/>
                   Promedio mejores 4: (11.2 + 12.8 + 13.1 + 14.0) / 4 = <strong style={{ color: gold }}>12.78</strong><br/>
                   Índice: 12.78 redondeado a un decimal = <strong style={{ color: gold, fontSize: FONT_SIZE.body }}>12.8</strong>
                 </div>

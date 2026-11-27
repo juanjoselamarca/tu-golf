@@ -15,11 +15,8 @@ const S = {
     margin: '0 auto',
   } as React.CSSProperties,
   date: {
-    fontFamily: 'var(--font-dm-mono), monospace',
     fontSize: FONT_SIZE.caption,
     color: 'var(--text-3)',
-    textTransform: 'uppercase' as const,
-    letterSpacing: '0.08em',
     marginBottom: 8,
   } as React.CSSProperties,
   h1: {

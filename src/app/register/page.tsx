@@ -45,10 +45,7 @@ const labelStyle: React.CSSProperties = {
   fontSize: FONT_SIZE.caption,
   color: theme.textMuted,
   marginBottom: '8px',
-  fontFamily: 'var(--font-dm-mono), ui-monospace, monospace',
   fontWeight: 600,
-  letterSpacing: '0.08em',
-  textTransform: 'uppercase' as const,
 }
 
 const baseInput: React.CSSProperties = {
@@ -322,7 +319,7 @@ function RegisterContent() {
         {/* Divider */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', margin: '24px 0' }}>
           <div style={{ flex: 1, height: '1px', background: theme.borderSoft }} />
-          <span style={{ fontSize: FONT_SIZE.caption, color: theme.textFaint, whiteSpace: 'nowrap', fontFamily: '"DM Mono", ui-monospace, monospace', letterSpacing: '0.08em', textTransform: 'uppercase' }}>o con email</span>
+          <span style={{ fontSize: FONT_SIZE.caption, color: theme.textFaint, whiteSpace: 'nowrap' }}>o con email</span>
           <div style={{ flex: 1, height: '1px', background: theme.borderSoft }} />
         </div>
 
@@ -393,7 +390,7 @@ function RegisterContent() {
 
             {/* Índice */}
             <div>
-              <label htmlFor="registro-indice" style={labelStyle}>Índice de hándicap <span style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 400, color: theme.textFaint }}>(opcional)</span></label>
+              <label htmlFor="registro-indice" style={labelStyle}>Índice de hándicap <span style={{ fontWeight: 400, color: theme.textFaint }}>(opcional)</span></label>
               {/* inputMode "text": el teclado decimal del iPhone no tiene signo y un plus se escribe "+2". Ya no se
                   "normaliza" al salir: parseFloat("+2") lo dejaba en 2 (un plus se registraba como hándicap 2). */}
               <input id="registro-indice" type="text" inputMode="text" autoComplete="off" placeholder={PLACEHOLDER_CAMPO_HANDICAP} value={indice} onChange={(e) => setIndice(e.target.value)}
@@ -436,8 +433,8 @@ function RegisterContent() {
               {loading && <Loader2 size={18} className="animate-spin" />}
               {loading ? 'Creando cuenta...' : 'Crear mi cuenta →'}
             </button>
-            <p style={{ fontSize: FONT_SIZE.caption, color: theme.textFaint, textAlign: 'center', margin: '6px 0 0', fontFamily: '"DM Mono", ui-monospace, monospace', letterSpacing: '0.05em' }}>
-              <Check size={11} strokeWidth={2.5} style={{ display: 'inline', verticalAlign: 'middle' }} /> GRATIS &nbsp;·&nbsp; <Check size={11} strokeWidth={2.5} style={{ display: 'inline', verticalAlign: 'middle' }} /> SIN TARJETA &nbsp;·&nbsp; <Check size={11} strokeWidth={2.5} style={{ display: 'inline', verticalAlign: 'middle' }} /> SIN SPAM
+            <p style={{ fontSize: FONT_SIZE.caption, color: theme.textFaint, textAlign: 'center', margin: '6px 0 0' }}>
+              <Check size={11} strokeWidth={2.5} style={{ display: 'inline', verticalAlign: 'middle' }} /> Gratis &nbsp;·&nbsp; <Check size={11} strokeWidth={2.5} style={{ display: 'inline', verticalAlign: 'middle' }} /> Sin tarjeta &nbsp;·&nbsp; <Check size={11} strokeWidth={2.5} style={{ display: 'inline', verticalAlign: 'middle' }} /> Sin spam
             </p>
           </form>
         </div>

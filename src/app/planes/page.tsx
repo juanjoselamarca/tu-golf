@@ -40,7 +40,6 @@ const PRO_FEATURES = [
 
 const PLAYFAIR = '"Playfair Display", serif'
 const DM_SANS = '"DM Sans", sans-serif'
-const DM_MONO = '"DM Mono", ui-monospace, monospace'
 
 // Follows the theme: the installed iOS app paints its status bar with the page --bg, so an always-dark /planes
 // showed a light bar on top in light theme.
@@ -239,10 +238,8 @@ export default function PlanesPage() {
           >
             <h2
               style={{
-                fontFamily: PLAYFAIR,
                 fontSize: FONT_SIZE.h2,
-                fontWeight: 400,
-                letterSpacing: '-0.03em',
+                fontWeight: 600,
                 margin: 0,
                 color: TEXT_PRIMARY,
               }}
@@ -250,8 +247,8 @@ export default function PlanesPage() {
               Gratis
             </h2>
             <span
+              className="num"
               style={{
-                fontFamily: DM_MONO,
                 fontSize: FONT_SIZE.stat,
                 fontWeight: 400,
                 color: TEXT_PRIMARY,
@@ -343,10 +340,8 @@ export default function PlanesPage() {
           >
             <h2
               style={{
-                fontFamily: PLAYFAIR,
                 fontSize: FONT_SIZE.h2,
-                fontWeight: 400,
-                letterSpacing: '-0.03em',
+                fontWeight: 600,
                 margin: 0,
                 color: TEXT_PRIMARY,
               }}
@@ -355,8 +350,8 @@ export default function PlanesPage() {
             </h2>
             <div style={{ textAlign: 'right' }}>
               <span
+                className="num"
                 style={{
-                  fontFamily: DM_MONO,
                   fontSize: FONT_SIZE.stat,
                   fontWeight: 400,
                   color: TEXT_PRIMARY,
@@ -377,13 +372,13 @@ export default function PlanesPage() {
           </div>
           {yearly && (
             <p
+              className="num"
               style={{
                 fontSize: FONT_SIZE.caption,
                 color: TEXT_SECONDARY,
                 margin: 0,
                 marginBottom: 4,
                 textAlign: 'right',
-                fontFamily: DM_MONO,
               }}
             >
               {YEARLY_MONTHLY_EQUIV}/mes
@@ -474,8 +469,8 @@ export default function PlanesPage() {
           }}
         >
           <p
+            className="num"
             style={{
-              fontFamily: DM_MONO,
               fontSize: FONT_SIZE.statHero,
               fontWeight: 400,
               color: TEXT_PRIMARY,
