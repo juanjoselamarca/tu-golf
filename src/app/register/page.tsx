@@ -434,7 +434,7 @@ function RegisterContent() {
               {loading ? 'Creando cuenta...' : 'Crear mi cuenta →'}
             </button>
             <p style={{ fontSize: FONT_SIZE.caption, color: theme.textFaint, textAlign: 'center', margin: '6px 0 0' }}>
-              <Check size={11} strokeWidth={2.5} style={{ display: 'inline', verticalAlign: 'middle' }} /> Gratis &nbsp;·&nbsp; <Check size={11} strokeWidth={2.5} style={{ display: 'inline', verticalAlign: 'middle' }} /> Sin tarjeta &nbsp;·&nbsp; <Check size={11} strokeWidth={2.5} style={{ display: 'inline', verticalAlign: 'middle' }} /> Sin spam
+              <span style={{ whiteSpace: 'nowrap' }}><Check size={11} strokeWidth={2.5} style={{ display: 'inline', verticalAlign: 'middle' }} /> Gratis</span>&nbsp;&nbsp;·&nbsp; <span style={{ whiteSpace: 'nowrap' }}><Check size={11} strokeWidth={2.5} style={{ display: 'inline', verticalAlign: 'middle' }} /> Sin tarjeta</span>&nbsp;&nbsp;·&nbsp; <span style={{ whiteSpace: 'nowrap' }}><Check size={11} strokeWidth={2.5} style={{ display: 'inline', verticalAlign: 'middle' }} /> Sin spam</span>
             </p>
           </form>
         </div>
