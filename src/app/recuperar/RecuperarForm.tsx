@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { isAuthApiError } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase'
 import { RUTA_NUEVA_CONTRASENA } from '@/lib/auth/nueva-contrasena'
+import { Wordmark } from '@/components/Wordmark'
 
 const inputStyle: React.CSSProperties = {
   background:   'var(--input-bg)',
@@ -76,9 +77,7 @@ export function RecuperarForm({ emailInicial }: { emailInicial: string }) {
         }}
       >
         <div style={{ textAlign: 'center', marginBottom: '6px' }}>
-          <span style={{ fontFamily: '"Playfair Display", serif', fontSize: '26px', color: 'var(--text)', fontWeight: 700 }}>
-            Golfers<span style={{ color: 'var(--brand-on-bg)' }}>+</span>
-          </span>
+          <Wordmark size={26} />
         </div>
 
         <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: '22px', color: 'var(--text)', textAlign: 'center', margin: '12px 0 4px' }}>
