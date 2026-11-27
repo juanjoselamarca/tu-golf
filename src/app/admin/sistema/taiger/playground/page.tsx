@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { adminColors, adminFonts, adminCard } from '@/components/admin/admin-tokens'
 import { formatearIndice } from '@/golf/handicap-index-range'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface UserOption {
   id: string
@@ -191,7 +192,7 @@ export default function PlaygroundPage() {
               border: `1px solid ${adminColors.border}`,
               color: adminColors.ivory,
               borderRadius: 6,
-              fontSize: 14,
+              fontSize: FONT_SIZE.body,
               marginBottom: 8,
             }}
           />
@@ -206,7 +207,7 @@ export default function PlaygroundPage() {
               border: `1px solid ${adminColors.border}`,
               color: adminColors.ivory,
               borderRadius: 6,
-              fontSize: 14,
+              fontSize: FONT_SIZE.body,
             }}
           >
             <option value="">— sin seleccionar —</option>
@@ -275,7 +276,7 @@ export default function PlaygroundPage() {
                 border: `1px solid ${adminColors.border}`,
                 color: adminColors.ivory,
                 borderRadius: 6,
-                fontSize: 14,
+                fontSize: FONT_SIZE.body,
                 resize: 'vertical',
                 marginBottom: 8,
               }}

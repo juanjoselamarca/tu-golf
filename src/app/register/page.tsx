@@ -14,6 +14,7 @@ import { sanitizeNext, DEFAULT_NEXT, loginUrl, navegarTrasEntrar } from '@/lib/a
 import { useAlVolverDesdeBfcache } from '@/hooks/useAlVolverDesdeBfcache'
 import { PASSWORD_MIN_LENGTH, PASSWORD_TOO_SHORT, translateRegisterError } from '@/lib/auth/register-errors'
 import { Wordmark } from '@/components/Wordmark'
+import { FONT_SIZE } from '@/lib/font-size'
 
 function GoogleIcon() {
   return (
@@ -56,7 +57,7 @@ const baseInput: React.CSSProperties = {
   borderRadius: '10px',
   padding:      '13px 14px',
   width:        '100%',
-  fontSize:     '15px',
+  fontSize:     FONT_SIZE.body,
   outline:      'none',
   transition:   'border-color 200ms, box-shadow 200ms',
   boxSizing:    'border-box' as const,

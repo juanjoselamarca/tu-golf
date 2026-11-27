@@ -25,6 +25,7 @@ import { InlineFieldError, useFieldErrors } from '../components/InlineFieldError
 import { FechaEnPalabras } from '../components/FechaEnPalabras'
 import { AvisosDeLaCancha } from '../components/AvisosDeLaCancha'
 import { addBtnStyle, removeBtnStyle } from '../styles'
+import { FONT_SIZE } from '@/lib/font-size'
 
 export type { CourseOption }
 
@@ -259,7 +260,7 @@ const inputStyle: React.CSSProperties = {
   background: 'var(--input-bg)',
   color: 'var(--text-primary)',
   fontFamily: '"DM Sans", sans-serif',
-  fontSize: 13,
+  fontSize: FONT_SIZE.body,
   outline: 'none',
 }
 

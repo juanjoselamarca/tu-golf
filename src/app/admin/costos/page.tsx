@@ -5,6 +5,7 @@ import { AdminCard } from '@/components/admin/AdminCard'
 import { AdminTable } from '@/components/admin/AdminTable'
 import { adminColors, adminFonts, adminCard } from '@/components/admin/admin-tokens'
 import { DollarSign, Users, Target, BarChart3 } from '@/components/icons'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface CostSummary {
   periodDays: number
@@ -103,7 +104,7 @@ export default function CostosPage() {
               style={{
                 width: '72px', background: adminColors.card, color: adminColors.ivory,
                 border: `1px solid ${adminColors.border}`, borderRadius: '8px',
-                padding: '6px 10px', fontSize: '13px', fontFamily: "'DM Mono', monospace",
+                padding: '6px 10px', fontSize: FONT_SIZE.body, fontFamily: "'DM Mono', monospace",
               }}
             />
           </label>
