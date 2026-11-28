@@ -11,6 +11,8 @@ import {
   integrantesQueSeMuestran,
   equipoQueJuega,
   vaSoloPorEstructura,
+  faltaHandicapDeClub,
+  equiposSinHandicapDeClub,
 } from './equipos-de-club'
 
 describe('equipos de club — reglas del modo', () => {
@@ -104,5 +106,31 @@ describe('equipos de club — quién juega', () => {
   it('alguien que no es miembro de ningún equipo no juega en ninguno ni va por estructura', () => {
     expect(equipoQueJuega([conJugadores, deClub], 'nadie')).toBeUndefined()
     expect(vaSoloPorEstructura([conJugadores, deClub], 'nadie')).toBe(false)
+  })
+})
+
+describe('equipos de club — falta el hándicap (se escribe en la ronda)', () => {
+  const sin = { handicap_origen: 'club' as const, handicap_equipo: null }
+  const con = { handicap_origen: 'club' as const, handicap_equipo: 8 }
+  const cero = { handicap_origen: 'club' as const, handicap_equipo: 0 }
+  const calculado = { handicap_origen: 'calculado' as const, handicap_equipo: null }
+
+  it('falta solo en neto, equipo de club y sin número; 0 escrito no falta', () => {
+    expect(faltaHandicapDeClub(sin, 'neto')).toBe(true)
+    expect(faltaHandicapDeClub({ handicap_origen: 'club' }, 'neto')).toBe(true)
+    expect(faltaHandicapDeClub(con, 'neto')).toBe(false)
+    expect(faltaHandicapDeClub(cero, 'neto')).toBe(false)
+    expect(faltaHandicapDeClub(sin, 'gross')).toBe(false)
+    expect(faltaHandicapDeClub(sin, null)).toBe(false)
+    expect(faltaHandicapDeClub(calculado, 'neto')).toBe(false)
+  })
+
+  it('equiposSinHandicapDeClub devuelve los que faltan en orden; sin equipos, ninguno', () => {
+    const a = { ...sin, id: 'a' }
+    const b = { ...con, id: 'b' }
+    const c = { ...sin, id: 'c' }
+    expect(equiposSinHandicapDeClub([a, b, c], 'neto').map(e => e.id)).toEqual(['a', 'c'])
+    expect(equiposSinHandicapDeClub([a, b, c], 'gross')).toEqual([])
+    expect(equiposSinHandicapDeClub(null, 'neto')).toEqual([])
   })
 })

@@ -6,6 +6,7 @@
  * quién anota. La usan el validador (UI y servidor) y POST /api/ronda-libre/create.
  */
 
+import type { ModoJuego } from '@/golf/core/rules'
 import type { HandicapsDeEquipo } from '@/golf/formats/team-handicap'
 
 /** El único formato que admite equipos de club: en scramble el equipo juega una bola y un solo número. */
@@ -46,6 +47,47 @@ export function handicapDeClubMaximo(holes: number): number {
 /** Entero de 0 al máximo de esos hoyos. Sin plus (el teclado numérico del iPhone no tiene signo menos) ni decimales. */
 export function esHandicapDeClubValido(v: unknown, holes: number): v is number {
   return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= handicapDeClubMaximo(holes)
+}
+
+/**
+ * Lo que el campo del hándicap deja escribir: dígitos y un separador decimal (coma o punto), no más de 4
+ * caracteres. Un decimal se deja escribir a propósito: lo frena el validador con su frase («sin decimales») en vez
+ * de que el campo se trague la coma y "8,5" quede como 85. Lo usan el formulario de Nueva ronda y el scorer.
+ */
+export function textoDeHandicapDeClub(crudo: string): string {
+  return crudo.replace(/[^0-9.,]/g, '').slice(0, 4)
+}
+
+/** El número escrito, o `null` si el campo está vacío. "8,5" → 8.5 (lo rechaza `esHandicapDeClubValido`). */
+export function handicapDeClubDesdeTexto(texto: string): number | null {
+  const limpio = texto.trim().replace(',', '.')
+  if (!limpio) return null
+  // "8,5,1" o "." no son un número: quedan NaN y el validador los rechaza por rango, igual que un decimal.
+  return Number(limpio)
+}
+
+/** Lo mínimo de un equipo para saber si le falta el hándicap del club. */
+interface EquipoConHandicapDeClub {
+  handicap_origen?: HandicapOrigen | null
+  handicap_equipo?: number | null
+}
+
+/**
+ * FUENTE ÚNICA: al equipo le falta el hándicap del club. Ronda neto, equipo de club y sin número (se crea sin él y
+ * se escribe en la ronda, plan docs/plans/2026-11-28-hcp-equipo-de-club-despues.md). Mientras falte, el motor lo
+ * juega como 0 (neto = gross): la UI no muestra «HCP 0», muestra que falta, y la ronda no se cierra.
+ * Espejo SQL: `public.ronda_libre_equipo_falta_handicap(modo, origen, handicap)`.
+ */
+export function faltaHandicapDeClub(equipo: EquipoConHandicapDeClub, modo: ModoJuego | string | null | undefined): boolean {
+  return modo === 'neto' && esEquipoDeClub(equipo) && equipo.handicap_equipo == null
+}
+
+/** Los equipos a los que les falta (en el orden recibido). Espejo SQL: `public.ronda_libre_falta_handicap_de_club`. */
+export function equiposSinHandicapDeClub<E extends EquipoConHandicapDeClub>(
+  equipos: readonly E[] | null | undefined,
+  modo: ModoJuego | string | null | undefined,
+): E[] {
+  return (equipos ?? []).filter(e => faltaHandicapDeClub(e, modo))
 }
 
 /**

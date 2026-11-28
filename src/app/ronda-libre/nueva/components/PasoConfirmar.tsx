@@ -110,8 +110,19 @@ function Fila({ principal, detalle, derecha, primera }: {
   )
 }
 
-/** «HCP 8» y abajo de dónde sale («del club»: no lo calculó Golfers+). */
-function HcpDeEquipo({ handicap }: { handicap: number }) {
+/**
+ * «HCP 8» y abajo de dónde sale («del club»: no lo calculó Golfers+). Sin número (se crea sin él, bug 28-nov):
+ * «Sin HCP» y que se pone después, nunca un «HCP 0» que no es.
+ */
+function HcpDeEquipo({ handicap }: { handicap: number | null }) {
+  if (handicap == null) {
+    return (
+      <>
+        <div style={{ fontSize: '16px', fontWeight: 600, color: colores.texto }}>Sin HCP</div>
+        <div style={{ fontSize: '13px', color: colores.texto2 }}>lo pones después</div>
+      </>
+    )
+  }
   return (
     <>
       <div className="num" style={{ fontSize: '16px', fontWeight: 600, color: colores.texto }}>HCP {formatearHandicap(handicap)}</div>
@@ -218,7 +229,7 @@ export function PasoConfirmar(props: Props) {
                 principal={e.nombre}
                 detalle={e.driveJugadores ? e.driveJugadores.join(' · ') : undefined}
                 // Solo en neto: en gross el hándicap no juega.
-                derecha={props.modo === 'neto' && e.handicap != null ? <HcpDeEquipo handicap={e.handicap} /> : undefined}
+                derecha={props.modo === 'neto' ? <HcpDeEquipo handicap={e.handicap} /> : undefined}
               />
             ))}
           </Seccion>
