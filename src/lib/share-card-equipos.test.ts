@@ -4,7 +4,7 @@
 // dos salen de `etiquetaDelResultadoDeEquipos`.
 import { describe, it, expect } from 'vitest'
 import {
-  encabezadoDeRondaLibre, nombreDeRondaLibre, partirEnDosLineas, scoreDelTextoParaCompartir, tamanoQueCabe, tarjetaDeEquipos,
+  encabezadoDeRondaLibre, nombreDeRondaLibre, partirEnDosLineas, rotuloDeFila, scoreDelTextoParaCompartir, tamanoQueCabe, tarjetaDeEquipos,
   type LeaderboardShareData,
 } from './share-card'
 
@@ -147,5 +147,32 @@ describe('tarjetaDeEquipos — posición del ranking de la imagen', () => {
       { nombre: 'Cuatro', jugadores: ['G', 'H'], score: 0, diff: 0, holesPlayed: 0 },
     ]))
     expect(tarjeta?.ranking?.map((r) => r.posicion)).toEqual(['T1', 'T1', '3', null])
+  })
+})
+
+// Plan 2026-11-28-hcp-equipo-de-club-despues (P2-2): una ronda neta de equipos de club puede cerrar sin un hándicap
+// (cierre forzado por el servidor). Su total es el gross: la imagen no le pone «neto».
+describe('tarjetaDeEquipos — equipo de club sin hándicap en neto', () => {
+  const neto = (teams: LeaderboardShareData['teams']) => ({ ...base(teams), modo_juego: 'neto' as const })
+  it('el ganador sin hándicap: el número grande no dice «neto»; cada fila dice lo que es', () => {
+    const tarjeta = tarjetaDeEquipos(neto([
+      { nombre: 'Los Ross', jugadores: [], score: 70, diff: -2, holesPlayed: 18, sinHandicap: true },
+      { nombre: 'Los Lamarca', jugadores: [], score: 71, diff: -1, holesPlayed: 18, sinHandicap: false },
+    ]))!
+    expect(tarjeta.scoreEsNeto).toBe(false)
+    expect(tarjeta.ranking!.map(f => rotuloDeFila(f, tarjeta.scoreEsNeto))).toEqual([' gross', ' neto'])
+    expect(scoreDelTextoParaCompartir(tarjeta)).toBe('70 (-2)')
+  })
+  it('con los dos hándicaps sigue siendo «neto»', () => {
+    const tarjeta = tarjetaDeEquipos(neto([
+      { nombre: 'Los Ross', jugadores: [], score: 70, diff: -2, holesPlayed: 18, sinHandicap: false },
+      { nombre: 'Los Lamarca', jugadores: [], score: 71, diff: -1, holesPlayed: 18 },
+    ]))!
+    expect(tarjeta.scoreEsNeto).toBe(true)
+    expect(tarjeta.ranking!.map(f => rotuloDeFila(f, tarjeta.scoreEsNeto))).toEqual([' neto', ' neto'])
+  })
+  it('ronda gross: las filas no llevan rótulo', () => {
+    const tarjeta = tarjetaDeEquipos(base([{ nombre: 'Uno', jugadores: [], score: 70, diff: -2, holesPlayed: 18 }]))!
+    expect(rotuloDeFila(tarjeta.ranking![0], tarjeta.scoreEsNeto)).toBe('')
   })
 })

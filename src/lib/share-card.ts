@@ -37,7 +37,12 @@ export interface ShareCardRondaLibre {
   formato_juego?: FormatoJuego | string
   modo_juego?: ModoJuego | string | null
   /** `posicion`: etiqueta con empates estilo golf ("T1"), la misma que la tabla. Sin ella, i + 1. */
-  ranking?: Array<{ nombre: string; score: number; diff: number; holesPlayed?: number; posicion?: string | null }>
+  ranking?: Array<{
+    nombre: string; score: number; diff: number; holesPlayed?: number; posicion?: string | null
+    /** Qué es el total de la fila. Ausente = el del número grande (`scoreEsNeto`). En neto, un equipo de club sin su
+     *  hándicap va en «gross» (su neto sería el gross con otro nombre). */
+    rotulo?: 'neto' | 'gross'
+  }>
   /** Resultado Match Play (ej: "3&2", "All Square", "1 UP"). Si viene y formato es match_play,
    * se muestra prominente en lugar de score + vs-par. */
   matchResult?: string
@@ -113,6 +118,8 @@ export interface LeaderboardShareData {
     diff: number
     /** Hoyos con score. 0 = no anotó nada: va al final y no compite. */
     holesPlayed: number
+    /** Equipo de club en neto sin su hándicap (`TeamShareRow.sinHandicap`). */
+    sinHandicap?: boolean
   }>
 }
 
@@ -616,7 +623,7 @@ export function dibujarRondaLibre(ctx: CanvasRenderingContext2D, data: ShareCard
         ? ['sin score', 'rgba(255,255,255,0.55)']
         : isStableford
           ? [`${j.score} pts`, '#c9a84c']
-          : [`${j.score}${data.scoreEsNeto ? ' neto' : ''} (${formatOverUnder(j.diff)})`, colorDeTotal(j.diff)]
+          : [`${j.score}${rotuloDeFila(j, data.scoreEsNeto)} (${formatOverUnder(j.diff)})`, colorDeTotal(j.diff)]
       ctx.textAlign = 'right'; ctx.font = 'bold 28px Arial, sans-serif'; ctx.fillStyle = colorScore
       ctx.fillText(textoScore, W - 110, ly + 36)
       const anchoDelScore = ctx.measureText(textoScore).width
@@ -744,9 +751,18 @@ export async function compartirResultado(data: ShareCardData): Promise<{ success
  * (`contraElPar`) el título dice "Contra el par" y no hay trofeo.
  */
 /** Ranking de la imagen con la misma etiqueta que la tabla: mismo vs par = "T" (sin countback en la ronda libre). */
-function rankingDeEquipos(teams: NonNullable<LeaderboardShareData['teams']>): NonNullable<ShareCardRondaLibre['ranking']> {
+function rankingDeEquipos(teams: NonNullable<LeaderboardShareData['teams']>, neto: boolean): NonNullable<ShareCardRondaLibre['ranking']> {
   const posiciones = posicionesDeEquiposRondaLibre(teams)
-  return teams.map((t, i) => ({ nombre: t.nombre, score: t.score, diff: t.diff, holesPlayed: t.holesPlayed, posicion: posiciones[i] }))
+  return teams.map((t, i) => ({
+    nombre: t.nombre, score: t.score, diff: t.diff, holesPlayed: t.holesPlayed, posicion: posiciones[i],
+    ...(neto ? { rotulo: t.sinHandicap ? 'gross' as const : 'neto' as const } : {}),
+  }))
+}
+
+/** « neto» / « gross» tras el total de una fila del ranking (vacío en una ronda gross). */
+export function rotuloDeFila(fila: { rotulo?: 'neto' | 'gross' }, scoreEsNeto: boolean | undefined): string {
+  const rotulo = fila.rotulo ?? (scoreEsNeto ? 'neto' : undefined)
+  return rotulo ? ` ${rotulo}` : ''
 }
 
 export function tarjetaDeEquipos(data: LeaderboardShareData): ShareCardRondaLibre | null {
@@ -774,10 +790,11 @@ export function tarjetaDeEquipos(data: LeaderboardShareData): ShareCardRondaLibr
     teamNombre: winTeam.nombre,
     teamJugadores: winTeam.jugadores,
     teamFormato: data.formato_juego as 'best_ball' | 'scramble' | 'foursome',
-    // En ronda neta `score`/`diff` de los equipos son netos (rankTeams).
-    scoreEsNeto: data.modo_juego === 'neto',
+    // En ronda neta `score`/`diff` de los equipos son netos (rankTeams); el de un equipo de club sin su hándicap es
+    // su gross, y así se rotula (nunca «neto» falso).
+    scoreEsNeto: data.modo_juego === 'neto' && !winTeam.sinHandicap,
     contraElPar: juegaContraElPar(data.teams.length),
-    ranking: rankingDeEquipos(data.teams),
+    ranking: rankingDeEquipos(data.teams, data.modo_juego === 'neto'),
   }
 }
 

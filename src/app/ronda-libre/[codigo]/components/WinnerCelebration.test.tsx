@@ -17,8 +17,8 @@ const ronda = {
   fecha: '2026-11-07', estado: 'finalizada', modo_juego: 'gross', formato_juego: 'scramble', ronda_libre_jugadores: [],
 } as unknown as RondaLibre
 
-const equipo = (nombre: string, diff: number, jugadores: string[], holesPlayed = 18, diffGross = diff): TeamShareRow =>
-  ({ nombre, jugadores, score: holesPlayed === 0 ? 0 : 72 + diff, diff, diffGross, holesPlayed })
+const equipo = (nombre: string, diff: number, jugadores: string[], holesPlayed = 18, diffGross = diff, sinHandicap = false): TeamShareRow =>
+  ({ nombre, jugadores, score: holesPlayed === 0 ? 0 : 72 + diff, diff, diffGross, holesPlayed, sinHandicap })
 
 function pintar(teams: TeamShareRow[], r: RondaLibre = ronda) {
   render(<WinnerCelebration ronda={r} leaderboard={[]} fechaDisplay="7 nov" onShare={() => {}} teams={teams} />)
@@ -121,6 +121,11 @@ describe('WinnerCelebration — ronda NETO: gross y neto sin confundirse', () =>
     pintar([equipo('A', -3, [], 18, 0), equipo('B', -3, [], 18, 2)], neto)
     expect(screen.getByText('Neto').parentElement?.textContent).toBe('-3Neto')
     expect(screen.queryByText(/Gross/)).toBeNull()
+  })
+  it('cerró sin el hándicap del club (cierre forzado): «Sin HCP · gross», nunca «Neto»', () => {
+    pintar([equipo('Los Ross', 1, [], 18, 1, true), equipo('Los Lamarca', 3, [], 18, 3, true)], neto)
+    expect(screen.getByText('Sin HCP · gross').parentElement?.textContent).toBe('+1Sin HCP · gross')
+    expect(screen.queryByText('Neto')).toBeNull()
   })
   it('ronda gross: sin rótulo extra (el número ya es el gross)', () => {
     pintar([equipo('A', 1, []), equipo('B', 2, [])])

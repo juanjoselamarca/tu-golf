@@ -50,10 +50,12 @@ function formatoLabel(ronda: RondaLibre): string {
  */
 export function detalleNetoDeEquipos(
   ronda: Pick<RondaLibre, 'modo_juego' | 'formato_juego'>,
-  ganador: Pick<TeamShareRow, 'diffGross'>,
+  ganador: Pick<TeamShareRow, 'diffGross'> & Partial<Pick<TeamShareRow, 'sinHandicap'>>,
   isTie: boolean,
-): { rotulo: 'Neto'; gross: string | null } | undefined {
+): { rotulo: 'Neto' | 'Sin HCP · gross'; gross: string | null } | undefined {
   if (ronda.modo_juego !== 'neto' || ronda.formato_juego === 'stableford') return undefined
+  // Equipo de club que cerró sin su hándicap (cierre forzado por el servidor): su número es el gross, no un neto.
+  if (ganador.sinHandicap) return { rotulo: 'Sin HCP · gross', gross: null }
   return { rotulo: 'Neto', gross: isTie ? null : `Gross ${formatOverUnder(ganador.diffGross)}` }
 }
 

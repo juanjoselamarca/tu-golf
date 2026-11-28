@@ -29,6 +29,11 @@ interface TeamEntry {
   holesPlayed: number
   jugadores: string[]
   teamHandicap?: number
+  /**
+   * Equipo de club en neto sin su hándicap (`faltaHandicapDeClub`): su neto es el gross (el motor juega el hándicap
+   * ausente como 0). Se rotula «Sin HCP · gross», nunca «HCP 0».
+   */
+  sinHandicap?: boolean
 }
 
 interface Props {
@@ -177,10 +182,14 @@ export default function TeamLeaderboard({ teams, modoJuego, formatoJuego = 'stro
               </div>
               {/* Un equipo sin integrantes a la vista (equipo de club) muestra solo su HCP, sin el hueco de la
                   lista vacía; sin integrantes ni HCP, la línea no existe. */}
-              {(team.jugadores.length > 0 || team.teamHandicap != null) && (
+              {(team.jugadores.length > 0 || team.teamHandicap != null || team.sinHandicap) && (
                 <div style={{ fontSize: '11px', color: 'var(--text-3)', marginTop: '2px' }}>
                   {team.jugadores.join(' · ')}
-                  {team.teamHandicap != null && (
+                  {team.sinHandicap ? (
+                    <span style={{ marginLeft: team.jugadores.length > 0 ? '6px' : 0, color: 'var(--brand-on-bg)' }}>
+                      Sin HCP · gross
+                    </span>
+                  ) : team.teamHandicap != null && (
                     <span style={{ marginLeft: team.jugadores.length > 0 ? '6px' : 0, color: 'var(--brand-on-bg)' }}>
                       HCP {formatearHandicap(team.teamHandicap)}
                     </span>
