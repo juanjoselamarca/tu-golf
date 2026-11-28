@@ -393,3 +393,19 @@ export function nombreDelAnotadorDelCelular(input: {
     ?? valido(input.nombreDePerfil, true)
     ?? NOMBRE_ANOTADOR_GENERICO
 }
+
+/**
+ * ¿Este celular puede escribir el hándicap del club del equipo? Espejo del permiso de
+ * `escribir_handicap_de_equipo_de_club` (migración 20261129100000): ronda de un celular (`admin_mode` TRUE) → el
+ * creador o el marcador (`admin_user_id`); un celular por equipo → su anotador, o el creador si nadie lo reclamó.
+ * Sin sesión, no. Si es de club o si falta lo dice `faltaHandicapDeClub`; el servidor decide igual.
+ */
+export function puedeEscribirHandicapDeClub(
+  ronda: Pick<RondaDeEquipos, 'admin_mode' | 'creador_id' | 'admin_user_id'>,
+  equipo: Pick<EquipoConAnotador, 'anotador_user_id'>,
+  userId: string | null | undefined,
+): boolean {
+  if (!userId) return false
+  if (ronda.admin_mode === true) return ronda.creador_id === userId || ronda.admin_user_id === userId
+  return equipo.anotador_user_id === userId || (equipo.anotador_user_id == null && ronda.creador_id === userId)
+}

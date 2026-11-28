@@ -10,7 +10,7 @@ import { finalizarRondaLibre } from '@/lib/data/ronda-libre-scores'
 import { conPlazoCancelable } from '@/lib/red/con-timeout'
 import { clienteConSenal } from '@/lib/red/cliente-con-senal'
 import { PLAZO_CARGA_SCORER_MS } from '@/lib/data/ronda-libre-scorer'
-import { descartarRondaLibre, esRechazoDelCierre, RONDA_ERRCODE } from '@/lib/data/ronda-libre-cierre'
+import { descartarRondaLibre, esRechazoDelCierre, esRechazoPorFaltaDeHandicap, RONDA_ERRCODE } from '@/lib/data/ronda-libre-cierre'
 import {
   esRondaCerrada,
   fetchEstadoRondaLibre,
@@ -23,11 +23,12 @@ import {
   type RatingsPorTee,
 } from '@/lib/data/ronda-libre-finalizar'
 import { haptic } from '@/lib/ronda/helpers'
-import { AVISO_FINALIZAR_SIN_SERVIDOR, AVISO_MARCAS_SIN_ENVIAR, AVISO_RONDA_NO_EXISTE, AVISO_GRUPO_CAMBIO, AVISO_YA_NO_ESTAS_EN_LA_RONDA, AVISO_RONDA_YA_FINALIZADA } from '@/components/ronda/finalizar-copy'
+import { AVISO_FALTA_HANDICAP_DE_UN_EQUIPO, AVISO_FINALIZAR_SIN_SERVIDOR, AVISO_MARCAS_SIN_ENVIAR, AVISO_RONDA_NO_EXISTE, AVISO_GRUPO_CAMBIO, AVISO_YA_NO_ESTAS_EN_LA_RONDA, AVISO_RONDA_YA_FINALIZADA } from '@/components/ronda/finalizar-copy'
 import { limpiarCopiaLocalDeRonda, cerrarCopiaLocalAlFinalizar } from '@/lib/ronda/score-storage'
 import { marcarRespaldosDeRondaCerrada } from '@/lib/ronda/respaldo-local'
 import { confirmarRondaBorrada } from '@/lib/data/ronda-libre-estado'
 import type { ResultadoEnvio } from './useGrupoScoreSave'
+import type { HandicapDeEquipo } from './useHandicapDeEquipo'
 import { resolverEnvioDelCierre, subirDrivesAntesDeCerrar } from './cierre-compartido'
 import { isSharedBallFormat } from '@/golf/formats'
 import { anotaSinSerJugador } from '@/golf/ronda-libre/anotador-de-equipo'
@@ -104,6 +105,8 @@ export function useFinalizeGrupo(input: {
    */
   /** Timba libre (solo entonces): retiros, envío de marcas y el hoyo en pantalla (el único que se rellena con par). */
   timba?: { retiros: Readonly<Record<string, number>>; enviarMarcas: () => Promise<boolean>; hoyoEnPantalla: number }
+  /** Neto con equipos de club: sin el hándicap de alguno no se cierra; se pide (`useHandicapDeEquipo.pedirSiFalta`). */
+  handicap?: Pick<HandicapDeEquipo, 'pedirSiFalta'>
 }): FinalizeGrupo {
   const { ronda, codigo, hoyos, scores, setScores, parMap, teamEquipos, completarEquiposConPar, matchResult, authUserId, enviarPendientes, timba } = input
   const router = useRouter()
@@ -147,6 +150,8 @@ export function useFinalizeGrupo(input: {
   const finalizeRound = async () => {
     if (!ronda || finalizing || cierreEnCurso.current) return
     if (!confirmFinalize) {
+      // Neto con un equipo de club sin su hándicap: el resultado neto no existe. Se pide antes de la hoja.
+      if (input.handicap?.pedirSiFalta(teamEquipos)) return
       setConfirmFinalize(true)
       haptic([20, 50, 20])
       return
@@ -341,6 +346,14 @@ export function useFinalizeGrupo(input: {
 
     // Finalizar ronda
     const { error: updateErr } = await finalizarRondaLibre(supabase, codigo, { jugadorId: ronda.ronda_libre_jugadores[0]?.id })
+    if (esRechazoPorFaltaDeHandicap(updateErr)) {
+      // No cerró: falta el hándicap de un equipo de club (lo que este teléfono veía estaba atrasado). Se pide y se
+      // relee; nunca se navega a «terminada». Los golpes ya subieron: volver a tocar Finalizar cierra.
+      if (!input.handicap?.pedirSiFalta(teamEquipos)) {
+        addToast({ ...AVISO_FALTA_HANDICAP_DE_UN_EQUIPO, type: 'error', duration: 8000 })
+      }
+      return
+    }
     if (updateErr && !esRechazoDelCierre(updateErr)) {
       // Sin una respuesta firme (sin red, plazo vencido, 5xx) no sabemos si cerró: no se
       // navega a "terminada" en falso. Reintentar es seguro: el historial es idempotente

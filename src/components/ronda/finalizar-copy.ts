@@ -169,6 +169,15 @@ export function hojaTerminarEquipo(hoyosPorMarcar: number): { titulo: string; de
 }
 
 /** «Terminar mi equipo» no llegó al servidor: los golpes siguen en el teléfono y reintentar es seguro. */
+/**
+ * Finalizar rebotó porque a un equipo de club le falta su hándicap (P0003 `falta_handicap_equipo`) y este teléfono no
+ * sabe cuál (lo que veía estaba atrasado). Lo normal es que el pre-chequeo abra la hoja del equipo antes de llegar acá.
+ */
+export const AVISO_FALTA_HANDICAP_DE_UN_EQUIPO = {
+  title: 'Falta el hándicap de un equipo',
+  message: 'Sin él no se cierra la ronda. Revisa la tarjeta de cada equipo.',
+} as const
+
 export const AVISO_TERMINAR_SIN_SERVIDOR = {
   title: 'No se pudo terminar todavía',
   message: 'Sin conexión con el servidor. Tus golpes están guardados en este teléfono; vuelve a tocar Terminar mi equipo en un momento.',

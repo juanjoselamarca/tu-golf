@@ -84,7 +84,7 @@ const completarEquiposConPar = vi.fn((eqs: EquipoT[], hoyos: readonly number[]) 
   const faltan = hoyos.filter(h => e.scores[String(h)] == null)
   return faltan.length === 0 ? e : { ...e, scores: { ...e.scores, ...Object.fromEntries(faltan.map(h => [String(h), PAR[h]])) } }
 }))
-function montar(opts: { ronda?: typeof rondaBase; scores?: Record<string, Record<number, number>>; teamEquipos?: unknown[]; authUserId?: string | null; timba?: { retiros: Record<string, number>; enviarMarcas: () => Promise<boolean>; hoyoEnPantalla: number } } = {}) {
+function montar(opts: { ronda?: typeof rondaBase; scores?: Record<string, Record<number, number>>; teamEquipos?: unknown[]; authUserId?: string | null; timba?: { retiros: Record<string, number>; enviarMarcas: () => Promise<boolean>; hoyoEnPantalla: number }; handicap?: { pedirSiFalta: (e: unknown[]) => boolean } } = {}) {
   const r = opts.ronda ?? rondaBase
   return renderHook(() => {
     const [scores, setScores] = useState(opts.scores ?? { p1: { 10: 4, 11: 3, 12: 4, 13: 4, 14: 3, 15: 4, 16: 4, 17: 5 }, p2: { 10: 5 } })
@@ -92,6 +92,7 @@ function montar(opts: { ronda?: typeof rondaBase; scores?: Record<string, Record
       ronda: r as never, codigo: 'ABC', hoyos: back9, scores, setScores, parMap: PAR,
       teamEquipos: (opts.teamEquipos ?? []) as never, completarEquiposConPar: completarEquiposConPar as never, matchResult: null,
       authUserId: opts.authUserId === undefined ? 'u1' : opts.authUserId, enviarPendientes, timba: opts.timba,
+      handicap: opts.handicap as never,
     })
     return { scores, fin }
   })
@@ -755,5 +756,34 @@ describe('useFinalizeGrupo — finalizar y descartar se excluyen', () => {
     expect(result.current.fin.finalizing).toBe(false)
     await act(async () => { await result.current.fin.discardRound() })
     expect(descartarRondaLibre).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('useFinalizeGrupo — hándicap de equipo de club (neto)', () => {
+  const ronda = { ...rondaBase, formato_juego: 'scramble', modo_juego: 'neto' }
+  const teamScores = { '10': 4, '11': 3, '12': 4, '13': 4, '14': 3, '15': 4, '16': 4, '17': 5, '18': 4 }
+  const equipos = [{ id: 'e1', nombre: 'Los Tigres', handicap_equipo: null, scores: teamScores, jugadorIds: ['p1'], jugadorNombres: ['Ana'], handicap_origen: 'club' }]
+
+  it('falta: el primer toque lo pide y no abre la hoja de finalizar ni toca el servidor', async () => {
+    const pedirSiFalta = vi.fn(() => true)
+    const { result } = montar({ ronda, teamEquipos: equipos, handicap: { pedirSiFalta } })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    expect(pedirSiFalta).toHaveBeenCalledWith(equipos)
+    expect(result.current.fin.confirmFinalize).toBe(false)
+    expect(fetchEstadoRondaLibre).not.toHaveBeenCalled()
+  })
+
+  it('el servidor rechaza con falta_handicap_equipo: NO va a «terminada»; lo pide o avisa y se puede reintentar', async () => {
+    finalizarRondaLibre.mockResolvedValue({ finalizada: false, error: { code: 'P0003', details: 'falta_handicap_equipo', message: 'RONDA_FORBIDDEN' } })
+    // La lista local está atrasada (no ve que falta): el pre-chequeo deja pasar y avisa al rebotar.
+    const pedirSiFalta = vi.fn(() => false)
+    const { result } = montar({ ronda, teamEquipos: equipos.map(e => ({ ...e, handicap_equipo: 8 })), handicap: { pedirSiFalta } })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    expect(finalizarRondaLibre).toHaveBeenCalledTimes(1)
+    expect(push).not.toHaveBeenCalled()
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Falta el hándicap de un equipo', type: 'error' }))
+    expect(pedirSiFalta).toHaveBeenCalledTimes(2)
+    expect(result.current.fin.finalizing).toBe(false)
   })
 })
