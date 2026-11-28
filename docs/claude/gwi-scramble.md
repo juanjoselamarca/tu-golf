@@ -15,6 +15,10 @@ Código: `src/golf/stats/gwi-scramble.ts`, con los tests en `gwi-scramble.test.t
 - **τ.** Data Golf ajusta la habilidad ~0,12 por golpe de ronda en profesionales con historial largo, lo que equivale a τ ≈ 0,05 por hoyo. Usamos el doble porque el HCP de equipo es un previo menos preciso que años de historial. Las asignaciones de scramble de la USGA (25/20/15/10 %) igualan en promedio.
 - **Ajuste por par.** Viene de `historical_rounds` de prod. En la banda de ≤ 78 golpes el par 5 se juega 0,68 mejor que el par 4; en la de 79-88, 0,24 mejor. Cuadra con los promedios del PGA Tour en par 3 y par 5 (stats 142/144).
 
+## Equipo de club sin hándicap (28-nov-2026)
+
+En neto, un equipo de club se puede crear sin su hándicap y ponerlo en plena ronda (plan `docs/plans/2026-11-28-hcp-equipo-de-club-despues.md`). Mientras a alguno le falte (`equiposSinHandicapDeClub`), el % de ganar se oculta entero (`TeamLeaderboards`): su neto sería su gross y el número le daría al otro equipo una ventaja que no existe. Vuelve solo cuando se escriben los dos.
+
 ## Límites conocidos
 
 Hay solo 2 scrambles reales en la base, así que la calibración no se puede backtestear con datos propios. Los parámetros son estimaciones con fuente y se revisan cuando haya más rondas. El modelo no conoce el countback. La incertidumbre del ritmo común c no se integra: algo de sobreconfianza (< 1 punto) cuando los hoyos restantes difieren mucho.
