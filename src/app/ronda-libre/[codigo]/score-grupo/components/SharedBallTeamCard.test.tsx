@@ -85,9 +85,9 @@ describe('SharedBallTeamCard — equipo de club sin hándicap (se pone en la ron
     />,
   )
 
-  it('en gross con «Falta tu hándicap»: ni «HCP 0» ni «Neto» (bug 28-nov)', () => {
+  it('en gross con «Poner hándicap»: ni «HCP 0» ni «Neto» (bug 28-nov)', () => {
     pintarSinHcp(() => {})
-    expect(screen.getByRole('button', { name: /Falta el hándicap de Los Tigres/ }).textContent).toBe('Falta tu hándicap')
+    expect(screen.getByRole('button', { name: /Falta el hándicap de Los Tigres/ }).textContent).toBe('Poner hándicap')
     expect(screen.queryByText(/HCP 0/)).toBeNull()
     expect(screen.queryByText('Neto')).toBeNull()
     expect(screen.getByText('+9')).toBeTruthy()   // el vs par gross

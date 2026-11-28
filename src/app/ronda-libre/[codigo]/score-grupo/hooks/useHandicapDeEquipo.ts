@@ -57,7 +57,7 @@ export function avisoRangoDeHandicap(maximo: number): string {
 
 /**
  * Hándicap del club de un equipo de club, escrito en la ronda (plan docs/plans/2026-11-28-hcp-equipo-de-club-despues.md):
- * en neto el equipo se crea sin él (el club no lo da al salir) y juega en gross con «Falta tu hándicap» hasta que se
+ * en neto el equipo se crea sin él (el club no lo da al salir) y juega en gross con «Poner hándicap» hasta que se
  * escribe. Se escribe o se corrige en cualquier momento desde la tarjeta; Finalizar y «Terminar mi equipo» lo exigen
  * (`pedirSiFalta`). No va a la cola sin señal: la RPC no se encola, el número queda en el campo y se reintenta. El poll
  * del scorer (`useRondaGrupoData.aplicarMetadatos`) trae el número que escribió otro celular.

@@ -34,7 +34,7 @@ interface SharedBallTeamCardProps {
   theme: ScorerTheme
   /**
    * Equipo de club en neto que este celular escribe (`useHandicapDeEquipo.puedeEscribir`): el chip del hándicap abre
-   * la hoja («Falta tu hándicap» o «HCP n» para corregirlo). Sin esto el chip es solo texto.
+   * la hoja («Poner hándicap» o «HCP n» para corregirlo). Sin esto el chip es solo texto.
    */
   onHandicap?: () => void
 }
@@ -196,7 +196,7 @@ export function anclaDeDrives(equipoId: string): string {
 }
 
 /**
- * El hándicap del equipo bajo su nombre. Falta (equipo de club en neto sin número): «Falta tu hándicap», en dorado
+ * El hándicap del equipo bajo su nombre. Falta (equipo de club en neto sin número): «Poner hándicap» (botón) o «Falta el hándicap» (texto), en dorado
  * de texto (`--brand-on-bg`, AA sobre la tarjeta en los dos temas). Con `onTocar` es un botón de 44 px de alto que
  * abre la hoja para escribirlo o corregirlo; sin él es texto (lo escribe otro celular).
  */
@@ -207,7 +207,7 @@ function ChipDeHandicap({ nombre, handicap, falta, onTocar, theme }: {
   onTocar?: () => void
   theme: ScorerTheme
 }) {
-  const texto = falta ? (onTocar ? 'Falta tu hándicap' : 'Falta el hándicap') : `HCP ${formatearHandicap(handicap ?? 0)}`
+  const texto = falta ? (onTocar ? 'Poner hándicap' : 'Falta el hándicap') : `HCP ${formatearHandicap(handicap ?? 0)}`
   if (!onTocar) {
     return (
       <span style={{
