@@ -63,7 +63,8 @@ REVOKE ALL ON FUNCTION public.ronda_libre_falta_handicap_de_club(uuid) FROM PUBL
 -- ── escribir_handicap_de_equipo_de_club ──────────────────────────────────────────────────────────────────────────
 -- Devuelve {estado:'ok', handicap}. Repetir el mismo número (reintento) es ok y no reescribe la fila.
 -- Permiso (el de terminar_equipo_de_ronda): con un celular por equipo, el anotador del equipo, o el creador si el
--- equipo no tiene anotador; con un celular para todos (admin_mode TRUE), el creador.
+-- equipo no tiene anotador; con un celular para todos (admin_mode TRUE), el creador o el marcador de la ronda
+-- (admin_user_id), espejo de anotaSinSerJugador (src/golf/ronda-libre/anotador-de-equipo.ts).
 CREATE OR REPLACE FUNCTION public.escribir_handicap_de_equipo_de_club(p_codigo text, p_equipo_id uuid, p_handicap integer)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -77,6 +78,7 @@ DECLARE
   v_es_demo boolean;
   v_admin_mode boolean;
   v_creador uuid;
+  v_admin_user uuid;
   v_holes integer;
   v_modo text;
   v_equipo_id uuid;
@@ -91,8 +93,8 @@ BEGIN
   END IF;
 
   -- Mismo orden de locks que terminar/reabrir (ronda y después equipo): un «terminar» y esta escritura se ordenan.
-  SELECT rl.id, rl.estado, rl.es_demo, rl.admin_mode, rl.creador_id, COALESCE(rl.holes, 18), rl.modo_juego
-    INTO v_ronda_id, v_estado, v_es_demo, v_admin_mode, v_creador, v_holes, v_modo
+  SELECT rl.id, rl.estado, rl.es_demo, rl.admin_mode, rl.creador_id, rl.admin_user_id, COALESCE(rl.holes, 18), rl.modo_juego
+    INTO v_ronda_id, v_estado, v_es_demo, v_admin_mode, v_creador, v_admin_user, v_holes, v_modo
   FROM public.rondas_libres rl
   WHERE rl.codigo = p_codigo
   FOR UPDATE;
@@ -119,7 +121,7 @@ BEGIN
   END IF;
   -- IS NOT DISTINCT FROM: con anotador o creador NULL, `=` daría NULL y el IF no cortaría.
   IF v_admin_mode IS TRUE THEN
-    IF v_creador IS DISTINCT FROM v_uid THEN
+    IF v_creador IS DISTINCT FROM v_uid AND v_admin_user IS DISTINCT FROM v_uid THEN
       RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'ronda de un celular';
     END IF;
   ELSIF NOT (

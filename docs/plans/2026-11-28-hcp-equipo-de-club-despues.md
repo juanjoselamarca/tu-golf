@@ -58,7 +58,8 @@ Inocua sola (hoy ningún camino crea equipo de club neto con hcp null; confirmar
    % de ganar (`TeamLeaderboards.tsx:175`) se oculta entero si falta alguno (documentar en
    `docs/claude/gwi-scramble.md`); `vista-publica.ts:235-250` y `/hcp/route.ts:48` ya llevan null → test de
    regresión; `team-ranking.ts:134` (`TeamShareRow`) campo `sinHandicap` → imagen rotula «Gross» (ubicar consumidor en
-   `share-card.ts`). Resultado final siempre con hcp (lo exige el cierre).
+   `share-card.ts`). Resultado final: NO siempre trae hcp (force-close y health-check/fix cierran por UPDATE con service role, P2-2 de
+   Fable 28-nov) → resultado e imagen también rotulan «Sin HCP · gross»; test con `estado='finalizada'` y hcp null.
 5. Formulario: «Hándicap (puedes ponerlo después)».
 
 ## l.141 de useEquiposDeClub

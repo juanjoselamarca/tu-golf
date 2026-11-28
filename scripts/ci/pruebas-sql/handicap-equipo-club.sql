@@ -5,7 +5,7 @@
 -- Qué exige:
 --   · el predicado: neto ∧ club ∧ handicap_equipo NULL (gross, calculado o con número no faltan);
 --   · anon no ejecuta la RPC; permisos: el anotador escribe SU equipo; el creador no el que anota otro celular y sí
---     uno sin anotador; un extraño nada; con admin_mode solo el creador;
+--     uno sin anotador; un extraño nada; con admin_mode el creador o el marcador (admin_user_id);
 --   · rango 0..2*holes (36 en 18, 18 en 9) y NULL → 22023; ronda gross → 22023; escribe el MISMO número en ambas
 --     columnas; repetir el número es ok;
 --   · demo, ronda de torneo, equipo que no es de club → P0003; ronda cerrada → P0002; ronda inexistente → P0001;
@@ -46,6 +46,11 @@ INSERT INTO public.rondas_libres (id, codigo, course_name, fecha, creador_id, fo
   -- Demo.
   ('b9d00000-0000-4000-8000-000000000006', 'HCC006', 'Cancha', current_date,
    'a9d00000-0000-4000-8000-000000000001', 'scramble', 'neto', 18, 'en_curso', false, true);
+-- Un celular para todos con Pedro de marcador (admin_user_id distinto del creador).
+INSERT INTO public.rondas_libres (id, codigo, course_name, fecha, creador_id, formato_juego, modo_juego, holes, estado, admin_mode, admin_user_id, es_demo) VALUES
+  ('b9d00000-0000-4000-8000-000000000007', 'HCC007', 'Cancha', current_date,
+   'a9d00000-0000-4000-8000-000000000001', 'scramble', 'neto', 18, 'en_curso', true,
+   'a9d00000-0000-4000-8000-000000000002', false);
 
 INSERT INTO public.tournaments (id, name, slug, organizer_id, date_start, status) VALUES
   ('d9d00000-0000-4000-8000-000000000004', 'Torneo hcp club', 'hcp-club-torneo', 'a9d00000-0000-4000-8000-000000000001', current_date, 'in_progress');
@@ -77,6 +82,9 @@ INSERT INTO public.ronda_equipos (id, ronda_id, nombre, handicap_equipo, handica
    NULL, (SELECT completa FROM t_tarjetas)),
   -- Demo.
   ('f9d00000-0000-4000-8000-000000000061', 'b9d00000-0000-4000-8000-000000000006', 'Demo', NULL, NULL, 'club',
+   NULL, (SELECT completa FROM t_tarjetas)),
+  -- Marcador de un celular para todos.
+  ('f9d00000-0000-4000-8000-000000000071', 'b9d00000-0000-4000-8000-000000000007', 'Marcador', NULL, NULL, 'club',
    NULL, (SELECT completa FROM t_tarjetas));
 
 -- ── Predicado (como postgres) ────────────────────────────────────────────────────────────────────────────────
@@ -260,10 +268,15 @@ EXCEPTION WHEN SQLSTATE 'P0003' THEN
   RAISE NOTICE 'OK equipo que no es de club -> P0003';
 END $$;
 
-DO $$ BEGIN
+DO $$
+DECLARE v_detail text;
+BEGIN
   PERFORM public.escribir_handicap_de_equipo_de_club('HCC006', 'f9d00000-0000-4000-8000-000000000061', 10);
   RAISE EXCEPTION 'FALLA: se escribió el hándicap en una ronda demo';
-EXCEPTION WHEN SQLSTATE 'P0003' THEN RAISE NOTICE 'OK demo -> P0003';
+EXCEPTION WHEN SQLSTATE 'P0003' THEN
+  GET STACKED DIAGNOSTICS v_detail = PG_EXCEPTION_DETAIL;
+  IF v_detail IS DISTINCT FROM 'ronda demo' THEN RAISE EXCEPTION 'FALLA: demo: P0003 por otra razón: %', v_detail; END IF;
+  RAISE NOTICE 'OK demo -> P0003';
 END $$;
 
 DO $$ BEGIN
@@ -325,6 +338,15 @@ END $$;
 
 -- ── Anotador (Pedro): rango 18h, terminar exige el número, terminado bloquea, reabrir deja ────────────────────
 SET LOCAL request.jwt.claims = '{"sub":"a9d00000-0000-4000-8000-000000000002","role":"authenticated"}';
+
+DO $$
+DECLARE r jsonb;
+BEGIN
+  -- Pedro no creó HCC007 pero es su marcador (admin_user_id): escribe, como anota.
+  r := public.escribir_handicap_de_equipo_de_club('HCC007', 'f9d00000-0000-4000-8000-000000000071', 12);
+  IF r IS DISTINCT FROM '{"estado":"ok","handicap":12}'::jsonb THEN RAISE EXCEPTION 'FALLA: el marcador no escribió: %', r; END IF;
+  RAISE NOTICE 'OK admin_mode: el marcador (admin_user_id) escribe';
+END $$;
 
 DO $$
 DECLARE r jsonb;
