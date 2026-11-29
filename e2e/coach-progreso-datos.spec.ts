@@ -74,13 +74,12 @@ async function abrirConRespuesta(page: Page, body: unknown) {
   await expect(page.getByRole('heading', { name: 'La bajada hacia tu meta' })).toBeVisible({ timeout: 20_000 })
 }
 
-/** La tarjeta de meta: el primer bloque bajo el header (contiene "Hoy" o "Hándicap actual"). */
+/**
+ * La tarjeta de meta (MetaResumen): el primer bloque de la columna que sigue al header del h1.
+ * Por estructura y no por texto: "Hoy" está dentro de varios div anidados y un filtro por texto agarra el más interno.
+ */
 function tarjetaMeta(page: Page) {
-  return page
-    .locator('div')
-    .filter({ has: page.getByText(/^(Hoy|Hándicap actual)$/) })
-    .filter({ hasNotText: 'La bajada hacia tu meta' })
-    .last()
+  return page.locator('header:has(h1) + div > div').first()
 }
 
 test.describe('Coach progreso — datos reales de la base de pruebas', () => {
