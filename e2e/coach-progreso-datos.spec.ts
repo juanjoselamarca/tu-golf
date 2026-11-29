@@ -8,7 +8,9 @@ import { test, expect, type Page, type Route } from '@playwright/test'
  *
  *   1. Datos reales de la base de pruebas: el índice de "Hoy"/"Hándicap actual" es el de la API formateado como
  *      índice (un plus es "+1.0"), y el foco o el fallback coincide con `focus.kind`.
- *   2. Casos borde con la respuesta fijada (page.route, sin escribir en ninguna base):
+ *      Ojo: ese GET real autopuebla `round_metrics` del usuario e2e (`backfillRoundMetrics`, upsert idempotente con
+ *      ignoreDuplicates, igual que coach-deep). Corre contra la app local + base de pruebas (e2e-local.mjs), nunca prod.
+ *   2. Casos borde con la respuesta fijada (page.route: estos no tocan ninguna base):
  *      - distancia a la meta con los decimales que se muestran (12.34 → 12.3; meta 9.0 → "3.3 puntos");
  *      - hándicap plus: "+1.0" → meta "+2.0" = "1.0 puntos" (no 3.0 ni −1.0 por el signo);
  *      - 8.96 contra meta 9.0 se muestra "9.0" y dice "Estás en tu meta." (no "0.0 puntos para tu objetivo");
@@ -102,12 +104,16 @@ test.describe('Coach progreso — datos reales de la base de pruebas', () => {
     await expect(page.getByRole('heading', { name: 'La bajada hacia tu meta' })).toBeVisible({ timeout: 20_000 })
     const actual: number | null = data.target.currentHandicap
     const meta: number | null = data.target.targetHandicap
+    // Contrato de tipos: un numeric de Postgres como string haría que la app concatene "delta + hcp".
+    for (const v of [actual, meta]) expect(v === null || typeof v === 'number', `hándicap numérico: ${v}`).toBe(true)
     const indiceTexto = actual == null ? '—' : indice(actual)
 
     const tarjeta = tarjetaMeta(page)
     await expect(tarjeta.getByText(meta == null ? 'Hándicap actual' : 'Hoy', { exact: true })).toBeVisible()
     await expect(tarjeta.getByText(indiceTexto, { exact: true }).first()).toBeVisible()
-    if (meta != null) await expect(tarjeta.getByText(indice(meta), { exact: true })).toBeVisible()
+    if (meta != null) {
+      await expect(tarjeta.getByText(indice(meta), { exact: true })).toHaveCount(indiceTexto === indice(meta) ? 2 : 1)
+    }
 
     if (data.focus.kind === 'fallback') {
       await expect(page.getByText('Todavía no tengo un foco claro para darte.')).toBeVisible()
@@ -122,7 +128,9 @@ test.describe('Coach progreso — datos reales de la base de pruebas', () => {
       await expect(page.getByText(/Necesito al menos 2 rondas con diferencial/)).toBeVisible()
     } else {
       const ultima = serie[serie.length - 1]
-      await expect(page.getByText(`dif ${(ultima.delta_vs_handicap_expected + actual).toFixed(1)}`)).toBeVisible()
+      const dif = ultima.delta_vs_handicap_expected + actual
+      // Un dif bajo cero hoy se muestra "-1.4" (bug abierto, ver test.fixme del gráfico): solo se afirma el caso ≥ 0.
+      if (dif >= 0) await expect(page.getByText(`dif ${dif.toFixed(1)}`, { exact: true })).toBeVisible()
     }
 
     await expect(page.getByRole('link', { name: /Trabajar esto con el coach/ })).toHaveAttribute('href', '/coach')
@@ -232,7 +240,40 @@ test.describe('Coach progreso — gráfico de avance (respuesta fijada)', () => 
     await abrirConRespuesta(page, payload({ currentHandicap: -1, targetHandicap: -2, serie: serie18([0.5, 0.2, -0.4]) }))
     await expect(page.getByText('hcp +1.0', { exact: true })).toBeVisible()
     await expect(page.getByText('meta +2.0', { exact: true })).toBeVisible()
-    await expect(page.getByText('dif -1.4', { exact: true })).toBeVisible() // −0,4 + (−1)
+  })
+
+  // BUG (29-nov, revisión del spec): AvanceChart.tsx muestra el diferencial con toFixed(1) ("dif -1.4") al lado de
+  // "hcp +1.0" (formatearIndice). En WHS un diferencial bajo cero se escribe plus, como el índice: el jugador lee que
+  // jugó peor cuando jugó 0.4 mejor que su índice. Arreglo (fuera de e2e/): `dif ${formatearIndice(last.dif)}`.
+  test.fixme('diferencial plus se escribe "+1.4", igual que el índice (no "-1.4")', async ({ page }) => {
+    await abrirConRespuesta(page, payload({ currentHandicap: -1, targetHandicap: -2, serie: serie18([0.5, 0.2, -0.4]) }))
+    await expect(page.getByText('dif +1.4', { exact: true })).toBeVisible() // −0,4 + (−1) = −1,4 → "+1.4"
+  })
+
+  test('las rondas de 9 hoyos no entran a la tendencia: 10 de 18h planas + 3 de 9h muy bajas = "→ estable"', async ({
+    page,
+  }) => {
+    const s = serie18([1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
+    for (const d of ['2026-03-15', '2026-03-22', '2026-03-29']) {
+      s.push({ played_at: d, delta_vs_handicap_expected: -5, holes_played: 9 })
+    }
+    await abrirConRespuesta(page, payload({ currentHandicap: 12, targetHandicap: 9, serie: s }))
+    // Si las 9h entraran a la tendencia, las últimas 5 bajarían ~3,6 golpes y diría "↓ mejorando".
+    await expect(page.getByText('→ estable')).toBeVisible()
+    await expect(page.getByText('↓ mejorando')).toHaveCount(0)
+    await expect(page.getByText('Última ronda · 9 hoyos')).toBeVisible()
+    await expect(page.getByText('dif 7.0', { exact: true })).toBeVisible() // −5 + 12
+  })
+
+  test('con menos de 3 rondas de 18h la tendencia usa todas (jugador de 9 hoyos)', async ({ page }) => {
+    // 2 de 18h + 10 de 9h bajando: con < 3 de 18h la app toma todas las rondas y la bajada sí se anuncia.
+    const s = serie18([3, 3])
+    const nueves = [3, 3, 3, 3, 3, -1, -1, -1, -1, -1]
+    nueves.forEach((d, i) =>
+      s.push({ played_at: `2026-04-${String(i + 1).padStart(2, '0')}`, delta_vs_handicap_expected: d, holes_played: 9 }),
+    )
+    await abrirConRespuesta(page, payload({ currentHandicap: 15, targetHandicap: 12, serie: s }))
+    await expect(page.getByText('↓ mejorando')).toBeVisible()
   })
 })
 
@@ -277,9 +318,11 @@ test.describe('Coach progreso — foco (respuesta fijada)', () => {
 test.describe('Coach progreso — error y reintento', () => {
   test('la API falla: mensaje claro, y "Reintentar" vuelve a pedir y muestra los datos', async ({ page }) => {
     let llamadas = 0
+    // Falla hasta que se toca "Reintentar" (robusto a un doble montaje de efectos en next dev).
+    let fallar = true
     await page.route(API, (route) => {
       llamadas += 1
-      if (llamadas === 1) {
+      if (fallar) {
         return route.fulfill({
           status: 500,
           contentType: 'application/json',
@@ -300,16 +343,18 @@ test.describe('Coach progreso — error y reintento', () => {
     const caja = await boton.boundingBox()
     expect(caja?.height ?? 0, 'Reintentar ≥ 44 px (uso con guante)').toBeGreaterThanOrEqual(44)
 
+    const antes = llamadas
+    fallar = false
     await boton.click()
     await expect(page.getByRole('heading', { name: 'La bajada hacia tu meta' })).toBeVisible()
     await expect(tarjetaMeta(page)).toContainText('2.2 puntos para tu objetivo')
-    expect(llamadas).toBe(2)
+    expect(llamadas).toBeGreaterThan(antes)
   })
 })
 
 for (const tema of ['light', 'dark'] as const) {
   test.describe(`Coach progreso — contraste en modo ${tema}`, () => {
-    test(`título, "Hoy" y meta se leen sobre su fondo (WCAG AA ≥ 4.5) en ${tema}`, async ({ page }) => {
+    test(`título, "Hoy", "Meta" y la distancia se leen sobre su fondo (WCAG AA ≥ 4.5) en ${tema}`, async ({ page }) => {
       await page.addInitScript((t) => {
         try {
           localStorage.setItem('golfers-theme', t)
@@ -317,8 +362,6 @@ for (const tema of ['light', 'dark'] as const) {
       }, tema)
       await abrirConRespuesta(page, payload({ currentHandicap: 12.4, targetHandicap: 9 }))
       expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe(tema)
-      // Espera a que termine la animación de entrada (opacity 0 → 1) antes de medir.
-      await page.waitForTimeout(800)
 
       const medidas = await page.evaluate(() => {
         const rgb = (c: string) => (c.match(/[\d.]+/g) ?? []).map(Number)
@@ -346,14 +389,21 @@ for (const tema of ['light', 'dark'] as const) {
         const exacto = (t: string) => Array.from(document.querySelectorAll('div')).find((d) => d.textContent === t)!
         return {
           titulo: contraste(document.querySelector('h1')!),
-          hoy: contraste(exacto('12.4')),
-          meta: contraste(exacto('9.0')),
+          numeroHoy: contraste(exacto('12.4')),
+          rotuloHoy: contraste(exacto('Hoy')),
+          // El rótulo «Meta» (12 px) usa el mismo token que el número de la meta: si pasa a 4.5, pasan los dos.
+          rotuloMeta: contraste(exacto('Meta')),
+          // «3.4 puntos para tu objetivo» es un <span> (texto 12 px en --text-2), no un div.
+          distancia: contraste(
+            Array.from(document.querySelectorAll('span')).find((d) => d.textContent === '3.4 puntos para tu objetivo')!,
+          ),
         }
       })
       expect(medidas.titulo, 'h1 «La bajada hacia tu meta»').toBeGreaterThanOrEqual(4.5)
-      expect(medidas.hoy, 'número de «Hoy»').toBeGreaterThanOrEqual(4.5)
-      // La meta es texto grande (28 px, 600): AA pide ≥ 3.
-      expect(medidas.meta, 'número de la meta').toBeGreaterThanOrEqual(3)
+      expect(medidas.numeroHoy, 'número de «Hoy»').toBeGreaterThanOrEqual(4.5)
+      expect(medidas.rotuloHoy, 'rótulo «Hoy» 12 px').toBeGreaterThanOrEqual(4.5)
+      expect(medidas.rotuloMeta, 'rótulo «Meta» 12 px').toBeGreaterThanOrEqual(4.5)
+      expect(medidas.distancia, 'distancia a la meta').toBeGreaterThanOrEqual(4.5)
     })
   })
 }
