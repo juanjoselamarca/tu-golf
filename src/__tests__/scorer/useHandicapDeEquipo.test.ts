@@ -51,6 +51,8 @@ describe('useHandicapDeEquipo', () => {
     expect(servidor.llamadas).toEqual([['ABC', 'e1', 12]])
     expect(result.current.equipos[0]).toMatchObject({ handicap_equipo: 12, handicap_equipo_juego: 12 })
     expect(result.current.h.equipo).toBeNull()
+    // Relee después de escribir: un poll que salió antes no deja el número viejo en pantalla (corregir 9 → 12).
+    expect(recargar).toHaveBeenCalledTimes(1)
   })
 
   it('fuera de rango o decimal: avisa y no guarda; vacío no es error, pero tampoco guarda', async () => {

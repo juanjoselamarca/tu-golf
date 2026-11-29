@@ -116,6 +116,9 @@ export function useHandicapDeEquipo(input: {
         setTeamEquipos(prev => prev.map(e => (e.id === equipo.id ? { ...e, handicap_equipo: h, handicap_equipo_juego: h } : e)))
         haptic(20)
         setEquipo(null)
+        // Una relectura de fondo que salió antes de guardar traería el número viejo (corregir 9 → 12) y la copia local
+        // quedaría atrasada: se relee DESPUÉS de la escritura (Fable 2ª vuelta).
+        void recargar()
         return
       }
       setErrorServidor(r.mensaje)
