@@ -13,6 +13,7 @@ import {
   handicapDeClubMaximo,
   textoDeHandicapDeClub,
 } from '@/golf/ronda-libre/equipos-de-club'
+import { textoCampoHandicap } from '@/golf/handicap-index-range'
 import { puedeEscribirHandicapDeClub } from '@/golf/ronda-libre/anotador-de-equipo'
 import type { EquipoDelScorer } from '@/lib/data/ronda-libre-scorer'
 import type { RondaLibre } from '@/types/ronda'
@@ -91,7 +92,7 @@ export function useHandicapDeEquipo(input: {
   const abrir = useCallback((e: EquipoDelScorer, m: MotivoHojaDeHandicap = 'editar') => {
     setEquipo(e)
     setMotivo(m)
-    setTextoCrudo(e.handicap_equipo != null ? String(e.handicap_equipo) : '')
+    setTextoCrudo(textoCampoHandicap(e.handicap_equipo))
     setErrorServidor(null)
   }, [])
 
