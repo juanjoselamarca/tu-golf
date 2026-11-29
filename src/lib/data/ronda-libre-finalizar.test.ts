@@ -71,6 +71,8 @@ const insercion = (sb: ReturnType<typeof fakeSupabase>) =>
 
 const PAR: Record<number, number> = { 1: 4, 2: 4, 3: 3, 4: 5, 5: 4, 6: 3, 7: 4, 8: 4, 9: 5, 10: 4, 11: 3, 12: 4, 13: 4, 14: 3, 15: 4, 16: 4, 17: 5, 18: 5 }
 const TEE = { rating: 71.3, slope: 128, front_course_rating: 35.6, front_slope_rating: 126, back_course_rating: 35.7, back_slope_rating: 130 }
+/** `course_tees` responde la lista del prefijo (`ilike 'azul%'`); la fila exacta gana (`elegirTeePorNombre`). */
+const TEES = [{ nombre: 'azul', ...TEE }]
 
 const ronda = {
   course_name: 'Los Leones', course_id: 'c1', fecha: '2026-09-30', formato_juego: 'stroke_play' as const, modo_juego: 'gross' as const,
@@ -111,7 +113,7 @@ describe('fetchRatingsDelTee', () => {
   })
 
   it('tee publicado: CR/slope del tee y, en una vuelta de 9 desde el 10, los ratings del BACK', async () => {
-    const sb = fakeSupabase({ course_tees: { data: TEE } })
+    const sb = fakeSupabase({ course_tees: { data: TEES } })
     const r = await fetchRatingsDelTee(sb as never, 'c1', 'azul', hoyosDeLaRonda(10, 9))
     expect(r).toEqual({ slope: 128, cr: 71.3, nineHole: { cr9h: 35.7, slope9h: 130 } })
     expect(sb.llamadas.map(l => l.tabla)).toEqual(['course_tees'])
@@ -119,7 +121,7 @@ describe('fetchRatingsDelTee', () => {
   })
 
   it('18 hoyos: sin rating de 9 (no es una mitad)', async () => {
-    const sb = fakeSupabase({ course_tees: { data: TEE } })
+    const sb = fakeSupabase({ course_tees: { data: TEES } })
     const r = await fetchRatingsDelTee(sb as never, 'c1', 'azul', hoyosDeLaRonda(1, 18))
     expect(r.nineHole).toBeNull()
   })
@@ -129,6 +131,16 @@ describe('fetchRatingsDelTee', () => {
     const r = await fetchRatingsDelTee(sb as never, 'c1', 'blanco', hoyosDeLaRonda(1, 18))
     expect(r).toEqual({ slope: 120, cr: 70.1, nineHole: null })
     expect(sb.llamadas.map(l => l.tabla)).toEqual(['course_tees', 'courses'])
+  })
+
+  it('tee que es prefijo de otro (Hurlingham "rojo" / "rojo - caballeros"): la fila exacta, venga en el orden que venga', async () => {
+    const caballeros = { nombre: 'rojo - caballeros', rating: 65.9, slope: 110 }
+    const rojo = { nombre: 'rojo', rating: 71.4, slope: 124 }
+    for (const filas of [[caballeros, rojo], [rojo, caballeros]]) {
+      const sb = fakeSupabase({ course_tees: { data: filas } })
+      expect(await fetchRatingsDelTee(sb as never, 'c1', 'rojo', hoyosDeLaRonda(1, 18))).toEqual({ slope: 124, cr: 71.4, nineHole: null })
+      expect(sb.llamadas.map(l => l.tabla)).toEqual(['course_tees'])
+    }
   })
 
   it('sin tee no consulta course_tees, sólo la cancha', async () => {
@@ -168,7 +180,7 @@ describe('guardarTarjetaEnHistorial', () => {
   })
 
   it('guarda la fila canónica con ratings y diferencial, y devuelve el id', async () => {
-    const sb = fakeSupabase({ course_tees: { data: TEE }, historical_rounds: c => (c[0][0] === 'guardar' ? { data: 'h1' } : {}) })
+    const sb = fakeSupabase({ course_tees: { data: TEES }, historical_rounds: c => (c[0][0] === 'guardar' ? { data: 'h1' } : {}) })
     const r = await guardarTarjetaEnHistorial(sb as never, base())
     expect(r.status).toBe('insertada')
     if (r.status !== 'insertada') return
@@ -188,7 +200,7 @@ describe('guardarTarjetaEnHistorial', () => {
   })
 
   it('Timba: la tarjeta del retirado no lleva los golpes anotados desde su retiro (el motor tampoco los cuenta)', async () => {
-    const sb = fakeSupabase({ course_tees: { data: TEE }, historical_rounds: c => (c[0][0] === 'guardar' ? { data: 'h1' } : {}) })
+    const sb = fakeSupabase({ course_tees: { data: TEES }, historical_rounds: c => (c[0][0] === 'guardar' ? { data: 'h1' } : {}) })
     const r = await guardarTarjetaEnHistorial(sb as never, { ...base(), retiradoDesde: 10 })
     expect(r.status).toBe('insertada')
     expect(r.tarjeta.holesPlayed).toBe(9)
@@ -196,7 +208,7 @@ describe('guardarTarjetaEnHistorial', () => {
   })
 
   it('va por el RPC que toma la ronda (no se cruza con «Descartar ronda», #868): nunca un INSERT directo', async () => {
-    const sb = fakeSupabase({ course_tees: { data: TEE }, historical_rounds: c => (c[0][0] === 'guardar' ? { data: 'h1' } : {}) })
+    const sb = fakeSupabase({ course_tees: { data: TEES }, historical_rounds: c => (c[0][0] === 'guardar' ? { data: 'h1' } : {}) })
     await guardarTarjetaEnHistorial(sb as never, base())
     expect(sb.rpc).toHaveBeenCalledWith('guardar_tarjeta_ronda_libre', { p_fila: expect.objectContaining({ user_id: 'u1' }) })
     expect(sb.llamadas.some(l => l.tabla === 'historical_rounds' && l.cadena.some(c => c[0] === 'insert'))).toBe(false)
@@ -205,7 +217,7 @@ describe('guardarTarjetaEnHistorial', () => {
   describe('respaldo mientras la migración del RPC no está aplicada (PGRST202)', () => {
     /** RPC inexistente; el INSERT directo contesta `insert`. */
     const sinRpc = (insert: { data?: unknown; error?: unknown }) => fakeSupabase({
-      course_tees: { data: TEE },
+      course_tees: { data: TEES },
       historical_rounds: c => (c[0][0] === 'guardar'
         ? { error: { code: 'PGRST202', message: 'Could not find the function public.guardar_tarjeta_ronda_libre' } }
         : insert),
@@ -227,13 +239,13 @@ describe('guardarTarjetaEnHistorial', () => {
       expect(r.status).toBe('error')
     })
     it('con el RPC presente nunca usa el respaldo', async () => {
-      const sb = fakeSupabase({ course_tees: { data: TEE }, historical_rounds: { error: { code: '42501' } } })
+      const sb = fakeSupabase({ course_tees: { data: TEES }, historical_rounds: { error: { code: '42501' } } })
       await guardarTarjetaEnHistorial(sb as never, base())
       expect(insertDirecto(sb)).toBeUndefined()
       expect(captureError).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'historial.respaldo_sin_rpc' }))
     })
     it('42883 con el RPC presente (falla una función que él llama): error, sin respaldo que se salte el lock', async () => {
-      const sb = fakeSupabase({ course_tees: { data: TEE }, historical_rounds: c => (c[0][0] === 'guardar' ? { error: { code: '42883', message: 'function x() does not exist' } } : { data: { id: 'h9' } }) })
+      const sb = fakeSupabase({ course_tees: { data: TEES }, historical_rounds: c => (c[0][0] === 'guardar' ? { error: { code: '42883', message: 'function x() does not exist' } } : { data: { id: 'h9' } }) })
       const r = await guardarTarjetaEnHistorial(sb as never, base())
       expect(r.status).toBe('error')
       expect(insertDirecto(sb)).toBeUndefined()
@@ -242,26 +254,26 @@ describe('guardarTarjetaEnHistorial', () => {
   })
 
   it('ronda descartada mientras se guardaba (P0001 del RPC) → error, nunca «insertada»', async () => {
-    const sb = fakeSupabase({ course_tees: { data: TEE }, historical_rounds: { error: { code: 'P0001', message: 'RONDA_NOT_FOUND' } } })
+    const sb = fakeSupabase({ course_tees: { data: TEES }, historical_rounds: { error: { code: 'P0001', message: 'RONDA_NOT_FOUND' } } })
     const r = await guardarTarjetaEnHistorial(sb as never, base())
     expect(r.status).toBe('error')
   })
 
   it('23505 (ya guardada desde el otro scorer) → duplicada, la primera queda', async () => {
-    const sb = fakeSupabase({ course_tees: { data: TEE }, historical_rounds: { error: { code: '23505', message: 'dup' } } })
+    const sb = fakeSupabase({ course_tees: { data: TEES }, historical_rounds: { error: { code: '23505', message: 'dup' } } })
     const r = await guardarTarjetaEnHistorial(sb as never, base())
     expect(r.status).toBe('duplicada')
   })
 
   it('otro error de PostgREST → error con el error original', async () => {
-    const sb = fakeSupabase({ course_tees: { data: TEE }, historical_rounds: { error: { code: '42501', message: 'rls' } } })
+    const sb = fakeSupabase({ course_tees: { data: TEES }, historical_rounds: { error: { code: '42501', message: 'rls' } } })
     const r = await guardarTarjetaEnHistorial(sb as never, base())
     expect(r.status).toBe('error')
     if (r.status === 'error') expect((r.error as { code?: string }).code).toBe('42501')
   })
 
   it('scramble / foursome: diferencial null (el score es del equipo)', async () => {
-    const sb = fakeSupabase({ course_tees: { data: TEE }, historical_rounds: {} })
+    const sb = fakeSupabase({ course_tees: { data: TEES }, historical_rounds: {} })
     await guardarTarjetaEnHistorial(sb as never, { ...base(), ronda: { ...ronda, formato_juego: 'scramble' as never } })
     const [, [fila]] = insercion(sb).cadena[0] as [string, [Record<string, unknown>]]
     expect(fila.diferencial).toBeNull()
@@ -269,7 +281,7 @@ describe('guardarTarjetaEnHistorial', () => {
   })
 
   it('el cache de ratings por tee evita consultar dos veces el mismo tee', async () => {
-    const sb = fakeSupabase({ course_tees: { data: TEE }, historical_rounds: {} })
+    const sb = fakeSupabase({ course_tees: { data: TEES }, historical_rounds: {} })
     const cache: RatingsPorTee = new Map()
     await guardarTarjetaEnHistorial(sb as never, { ...base(), ratingsPorTee: cache })
     await guardarTarjetaEnHistorial(sb as never, { ...base(), jugador: { id: 'p2', tees: 'AZUL' }, ratingsPorTee: cache })
@@ -278,7 +290,7 @@ describe('guardarTarjetaEnHistorial', () => {
   })
 
   it('menos de 9 hoyos: sin diferencial aunque haya ratings', async () => {
-    const sb = fakeSupabase({ course_tees: { data: TEE }, historical_rounds: {} })
+    const sb = fakeSupabase({ course_tees: { data: TEES }, historical_rounds: {} })
     await guardarTarjetaEnHistorial(sb as never, { ...base(), scores: { 1: 4, 2: 4, 3: 3 } })
     const [, [fila]] = insercion(sb).cadena[0] as [string, [Record<string, unknown>]]
     expect(fila.holes_played).toBe(3)
@@ -287,7 +299,7 @@ describe('guardarTarjetaEnHistorial', () => {
 
   it('formato por equipos: el nombre del equipo viaja a la fila (lo resuelve el guardado, no el que llama)', async () => {
     const sb = fakeSupabase({
-      course_tees: { data: TEE }, historical_rounds: {},
+      course_tees: { data: TEES }, historical_rounds: {},
       ronda_equipo_jugadores: { data: { ronda_equipos: { nombre: 'Cóndores' } } },
     })
     await guardarTarjetaEnHistorial(sb as never, { ...base(), ronda: { ...ronda, formato_juego: 'best_ball' as never } })
@@ -312,7 +324,7 @@ describe('guardarTarjetaEnHistorial — Adjusted Gross Score WHS 3.1 (#545)', ()
     (insercion(sb).cadena[0] as [string, [Record<string, unknown>]])[1][0]
   const ajusteDe = (fila: Record<string, unknown>) => (fila.metadata as { ajuste_whs: Record<string, unknown> }).ajuste_whs
   const conCatalogo = (indice: number | null, extra: Record<string, Respuesta | ((c: Cadena) => Respuesta)> = {}) => fakeSupabase({
-    course_tees: { data: TEE }, courses: { data: CANCHA }, course_holes: { data: CATALOGO },
+    course_tees: { data: TEES }, courses: { data: CANCHA }, course_holes: { data: CATALOGO },
     profiles: { data: { indice } }, historical_rounds: {}, ...extra,
   })
   // Un 11 en el hoyo 4 (par 5, SI 4) y bogey en el resto.
@@ -407,7 +419,7 @@ describe('guardarTarjetaEnHistorial — Adjusted Gross Score WHS 3.1 (#545)', ()
   })
 
   it('bola compartida: sin ajuste ni diferencial, y no consulta hoyos', async () => {
-    const sb = fakeSupabase({ course_tees: { data: TEE }, historical_rounds: {} })
+    const sb = fakeSupabase({ course_tees: { data: TEES }, historical_rounds: {} })
     await guardarTarjetaEnHistorial(sb as never, base(conJugador(null, 'scramble'), conDesastre))
     const fila = filaInsertada(sb)
     expect(fila.adjusted_gross).toBeNull()
@@ -449,7 +461,7 @@ describe('finalizar y después corregir un hoyo: el ajuste de los demás no camb
 
   it('cancha sin catálogo: el 9 en un hoyo de par de relleno no se topa ni al finalizar ni al editar otro hoyo', async () => {
     const PAR4 = Object.fromEntries(Object.keys(PAR).map(h => [Number(h), 4]))
-    const tablas = { course_tees: { data: TEE }, courses: { data: CANCHA }, course_holes: { data: [] }, profiles: { data: { indice: 12 } } }
+    const tablas = { course_tees: { data: TEES }, courses: { data: CANCHA }, course_holes: { data: [] }, profiles: { data: { indice: 12 } } }
     const scores: Record<number, number> = { ...scores18, 4: 9 }
     const sb = fakeSupabase({ ...tablas, historical_rounds: {} })
     await guardarTarjetaEnHistorial(sb as never, input(scores, PAR4))
@@ -462,7 +474,7 @@ describe('finalizar y después corregir un hoyo: el ajuste de los demás no camb
   })
 
   it('editar usa el índice con que se finalizó, aunque el perfil haya cambiado', async () => {
-    const tablas = { course_tees: { data: TEE }, courses: { data: CANCHA }, course_holes: { data: CATALOGO } }
+    const tablas = { course_tees: { data: TEES }, courses: { data: CANCHA }, course_holes: { data: CATALOGO } }
     const sb = fakeSupabase({ ...tablas, profiles: { data: { indice: 12 } }, historical_rounds: {} })
     await guardarTarjetaEnHistorial(sb as never, input({ ...scores18, 4: 11 }, PAR))
     const fila = insertada(sb)
