@@ -1,0 +1,3 @@
+# Vitest escribe los snapshots en LF: con core.autocrlf=true (Windows) el checkout los deja en CRLF y cada
+# corrida de tests los "modifica" sin cambiar nada. El índice ya los tiene en LF.
+*.snap text eol=lf
