@@ -83,6 +83,14 @@ describe('upsertScore · totales de la tarjeta', () => {
     expect(updates).toEqual([{ total_gross: 11, total_net: 10, total_points: 4 }])
   })
 
+  it('el reenvío descartado con la relectura todavía fallando: 503 otra vez, sin «descartado» ni escribir', async () => {
+    const { svc, updates } = base({ aplicado: false, lecturaHoyos: { data: null, error: { code: '57014', message: 'timeout' } } })
+    const res = await upsertScore(svc, null, golpe({ seq: 3, dispositivo: DISPOSITIVO }))
+    expect(res.status).toBe(503)
+    expect(await res.json()).not.toHaveProperty('descartado')
+    expect(updates).toEqual([])
+  })
+
   it('sumarTotales: sin hoyos con golpe, todo en 0 (borrar el último golpe deja la tarjeta en 0)', () => {
     expect(sumarTotales([])).toEqual({ totalGross: 0, totalNet: 0, totalPoints: 0 })
   })
