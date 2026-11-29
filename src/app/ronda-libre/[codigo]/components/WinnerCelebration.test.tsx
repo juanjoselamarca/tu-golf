@@ -126,6 +126,19 @@ describe('WinnerCelebration — ronda NETO: gross y neto sin confundirse', () =>
     pintar([equipo('Los Ross', 1, [], 18, 1, true), equipo('Los Lamarca', 3, [], 18, 3, true)], neto)
     expect(screen.getByText('Sin HCP · gross').parentElement?.textContent).toBe('+1Sin HCP · gross')
     expect(screen.queryByText('Neto')).toBeNull()
+    // A un equipo le falta el hándicap: nadie gana en neto (Fable P2-1).
+    expect(screen.getByText('Sin ganador neto')).toBeTruthy()
+    expect(screen.queryByText('Equipo ganador')).toBeNull()
+  })
+  it('el que falta va segundo: «Sin ganador neto», sin trofeo, aunque el primero sí tenga hándicap', () => {
+    pintar([equipo('Los Lamarca', -8, [], 18, 1), equipo('Los Ross', 1, [], 18, 1, true)], neto)
+    expect(screen.getByText('Sin ganador neto')).toBeTruthy()
+    expect(screen.queryByText('Equipo ganador')).toBeNull()
+    expect(screen.getByText('Neto').parentElement?.textContent).toBe('-8Neto')
+  })
+  it('con todos los hándicaps: «Equipo ganador» de siempre', () => {
+    pintar([equipo('Los Lamarca', -8, [], 18, 1), equipo('Los Ross', -2, [], 18, 6)], neto)
+    expect(screen.getByText('Equipo ganador')).toBeTruthy()
   })
   it('ronda gross: sin rótulo extra (el número ya es el gross)', () => {
     pintar([equipo('A', 1, []), equipo('B', 2, [])])

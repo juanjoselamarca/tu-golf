@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
+  conHandicapDeClubEnPantalla,
+  llevaHandicapDeClub,
   MAX_EQUIPOS_DE_CLUB,
   adminModeDeEquiposDeClub,
   esHandicapDeClubValido,
@@ -132,5 +134,31 @@ describe('equipos de club — falta el hándicap (se escribe en la ronda)', () =
     expect(equiposSinHandicapDeClub([a, b, c], 'neto').map(e => e.id)).toEqual(['a', 'c'])
     expect(equiposSinHandicapDeClub([a, b, c], 'gross')).toEqual([])
     expect(equiposSinHandicapDeClub(null, 'neto')).toEqual([])
+  })
+})
+
+describe('equipos de club — relectura de fondo no borra el hándicap recién guardado (Fable P1)', () => {
+  const club = { handicap_origen: 'club' as const }
+  it('servidor en null y pantalla con número: se queda el de pantalla (ambas columnas)', () => {
+    const r = conHandicapDeClubEnPantalla({ ...club, id: 'a', handicap_equipo: null, handicap_equipo_juego: null }, { ...club, handicap_equipo: 9, handicap_equipo_juego: 9 })
+    expect(r.handicap_equipo).toBe(9)
+    expect(r.handicap_equipo_juego).toBe(9)
+    expect(r.id).toBe('a')
+  })
+  it('servidor con número gana siempre (lo escribió otro celular o se corrigió)', () => {
+    expect(conHandicapDeClubEnPantalla({ ...club, handicap_equipo: 12, handicap_equipo_juego: 12 }, { ...club, handicap_equipo: 9 }).handicap_equipo).toBe(12)
+  })
+  it('equipo que no es de club: el servidor manda aunque venga null', () => {
+    const eq = { handicap_origen: 'calculado' as const, handicap_equipo: null }
+    expect(conHandicapDeClubEnPantalla(eq, { handicap_origen: 'calculado', handicap_equipo: 7 }).handicap_equipo).toBeNull()
+  })
+  it('sin nada en pantalla o en pantalla también null: lo del servidor', () => {
+    expect(conHandicapDeClubEnPantalla({ ...club, handicap_equipo: null }, undefined).handicap_equipo).toBeNull()
+    expect(conHandicapDeClubEnPantalla({ ...club, handicap_equipo: null }, { ...club, handicap_equipo: null }).handicap_equipo).toBeNull()
+  })
+  it('llevaHandicapDeClub: solo equipo de club en neto', () => {
+    expect(llevaHandicapDeClub(club, 'neto')).toBe(true)
+    expect(llevaHandicapDeClub(club, 'gross')).toBe(false)
+    expect(llevaHandicapDeClub({ handicap_origen: 'calculado' }, 'neto')).toBe(false)
   })
 })

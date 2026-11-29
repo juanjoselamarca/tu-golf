@@ -8,6 +8,7 @@ import {
   etiquetaDelResultadoDeEquipos,
   hayEmpateDeEquipos,
   juegaContraElPar,
+  sinGanadorNeto,
   nombrarEquipos,
 } from '@/golf/ronda-libre/resultado-de-equipos'
 import { Button } from '@/components/ui/Button'
@@ -146,11 +147,13 @@ export function WinnerCelebration({ ronda, leaderboard, fechaDisplay, onShare, t
     const winners = equiposEnElPrimerLugar(teams)
     // Ningún equipo anotó un hoyo de la ronda: no hay resultado que coronar.
     if (winners.length === 0) return null
+    // A un rival le falta el hándicap (cierre forzado): sin trofeo, «Sin ganador neto»; la tabla dice quién falta.
+    const faltaUnHandicap = sinGanadorNeto(teams)
     return (
       <HeroCard
         ronda={ronda}
-        etiqueta={etiquetaDelResultadoDeEquipos(teams.length, isTie)}
-        contraElPar={juegaContraElPar(teams.length)}
+        etiqueta={etiquetaDelResultadoDeEquipos(teams.length, isTie, faltaUnHandicap)}
+        contraElPar={juegaContraElPar(teams.length) || faltaUnHandicap}
         nombre={nombrarEquipos(winners.map(t => t.nombre))}
         integrantes={!isTie && teams[0].jugadores.length > 0 ? teams[0].jugadores.join(' · ') : undefined}
         scoreNode={formatOverUnder(winnerDiff)}

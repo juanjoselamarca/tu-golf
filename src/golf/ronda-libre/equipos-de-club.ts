@@ -78,8 +78,29 @@ interface EquipoConHandicapDeClub {
  * juega como 0 (neto = gross): la UI no muestra «HCP 0», muestra que falta, y la ronda no se cierra.
  * Espejo SQL: `public.ronda_libre_equipo_falta_handicap(modo, origen, handicap)`.
  */
+/** El equipo juega con el hándicap que le dio el club: equipo de club en una ronda neta (en gross no lleva). */
+export function llevaHandicapDeClub(equipo: { handicap_origen?: HandicapOrigen | null }, modo: ModoJuego | string | null | undefined): boolean {
+  return modo === 'neto' && esEquipoDeClub(equipo)
+}
+
 export function faltaHandicapDeClub(equipo: EquipoConHandicapDeClub, modo: ModoJuego | string | null | undefined): boolean {
-  return modo === 'neto' && esEquipoDeClub(equipo) && equipo.handicap_equipo == null
+  return llevaHandicapDeClub(equipo, modo) && equipo.handicap_equipo == null
+}
+
+/**
+ * Relectura de fondo (poll) de un equipo de club: si el servidor todavía no trae el hándicap y en pantalla ya está
+ * (se acaba de guardar y la respuesta del poll salió antes), se conserva el de pantalla. En el servidor ese número
+ * nunca vuelve a null (la RPC solo escribe enteros y el trigger bloquea el UPDATE directo), así que lo local no tapa
+ * un borrado real. Revisión Fable 28-nov (P1): sin esto el chip volvía a «Poner hándicap» justo después de guardar.
+ */
+export function conHandicapDeClubEnPantalla<E extends EquipoConHandicapDeClub & { handicap_equipo_juego?: number | null }>(
+  servidor: E,
+  enPantalla: EquipoConHandicapDeClub & { handicap_equipo_juego?: number | null } | undefined,
+): E {
+  if (!enPantalla || !esEquipoDeClub(servidor) || servidor.handicap_equipo != null || enPantalla.handicap_equipo == null) {
+    return servidor
+  }
+  return { ...servidor, handicap_equipo: enPantalla.handicap_equipo, handicap_equipo_juego: enPantalla.handicap_equipo_juego ?? enPantalla.handicap_equipo }
 }
 
 /** Los equipos a los que les falta (en el orden recibido). Espejo SQL: `public.ronda_libre_falta_handicap_de_club`. */

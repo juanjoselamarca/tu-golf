@@ -49,6 +49,7 @@ import { leerIndicesDelCliente } from '@/lib/data/indices-de-perfil-lectura'
 import { leerNombresDePerfilCon } from '@/lib/data/nombres-de-perfil-lectura'
 import { conPlazoCancelable, LecturaCanceladaError } from '@/lib/red/con-timeout'
 import { clienteConSenal } from '@/lib/red/cliente-con-senal'
+import { conHandicapDeClubEnPantalla } from '@/golf/ronda-libre/equipos-de-club'
 
 /**
  * Estado de la conexión del scorer con el servidor.
@@ -302,8 +303,12 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
     const equipos = s.teamEquipos as EquipoDelScorer[]
     if (cargadaRef.current) {
       setTeamEquipos(prev => {
-        const enPantalla = new Map(prev.map(e => [e.id, e.scores]))
-        return equipos.map(eq => ({ ...eq, scores: { ...eq.scores, ...(enPantalla.get(eq.id) ?? {}) } }))
+        // …ni el hándicap de club recién guardado (una relectura que salió antes de guardar lo traería en null).
+        const enPantalla = new Map(prev.map(e => [e.id, e]))
+        return equipos.map(eq => {
+          const local = enPantalla.get(eq.id)
+          return { ...conHandicapDeClubEnPantalla(eq, local), scores: { ...eq.scores, ...(local?.scores ?? {}) } }
+        })
       })
     } else {
       setTeamEquipos(equipos)

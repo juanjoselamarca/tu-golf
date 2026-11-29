@@ -107,6 +107,8 @@ export function useFinalizeGrupo(input: {
   timba?: { retiros: Readonly<Record<string, number>>; enviarMarcas: () => Promise<boolean>; hoyoEnPantalla: number }
   /** Neto con equipos de club: sin el hándicap de alguno no se cierra; se pide (`useHandicapDeEquipo.pedirSiFalta`). */
   handicap?: Pick<HandicapDeEquipo, 'pedirSiFalta'>
+  /** Relee la ronda (el rechazo por falta de hándicap llegó con lo local atrasado: así aparece el equipo que falta). */
+  recargar?: () => Promise<void>
 }): FinalizeGrupo {
   const { ronda, codigo, hoyos, scores, setScores, parMap, teamEquipos, completarEquiposConPar, matchResult, authUserId, enviarPendientes, timba } = input
   const router = useRouter()
@@ -347,10 +349,12 @@ export function useFinalizeGrupo(input: {
     // Finalizar ronda
     const { error: updateErr } = await finalizarRondaLibre(supabase, codigo, { jugadorId: ronda.ronda_libre_jugadores[0]?.id })
     if (esRechazoPorFaltaDeHandicap(updateErr)) {
-      // No cerró: falta el hándicap de un equipo de club (lo que este teléfono veía estaba atrasado). Se pide y se
-      // relee; nunca se navega a «terminada». Los golpes ya subieron: volver a tocar Finalizar cierra.
+      // No cerró: falta el hándicap de un equipo de club. Si este teléfono ya ve cuál, se abre la hoja; si lo que
+      // veía estaba atrasado, se avisa y se relee la ronda para que aparezca «Poner hándicap» en ese equipo. Nunca se
+      // navega a «terminada». Los golpes ya subieron: con el número escrito, volver a tocar Finalizar cierra.
       if (!input.handicap?.pedirSiFalta(teamEquipos)) {
         addToast({ ...AVISO_FALTA_HANDICAP_DE_UN_EQUIPO, type: 'error', duration: 8000 })
+        void input.recargar?.()
       }
       return
     }

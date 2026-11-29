@@ -161,7 +161,22 @@ describe('tarjetaDeEquipos — equipo de club sin hándicap en neto', () => {
     ]))!
     expect(tarjeta.scoreEsNeto).toBe(false)
     expect(tarjeta.ranking!.map(f => rotuloDeFila(f, tarjeta.scoreEsNeto))).toEqual([' gross', ' neto'])
-    expect(scoreDelTextoParaCompartir(tarjeta)).toBe('70 (-2)')
+    // Fable P2-2: el número es el gross y se rotula así (antes «70 (-2)» dentro de una ronda «Scramble Neto»).
+    expect(tarjeta.scoreEsGrossSinHandicap).toBe(true)
+    expect(scoreDelTextoParaCompartir(tarjeta)).toBe('-2 gross sin HCP')
+    // Fable P2-1: a un equipo le falta el hándicap → nadie gana en neto (sin trofeo).
+    expect(tarjeta.sinGanadorNeto).toBe(true)
+    expect(encabezadoDeRondaLibre(tarjeta)).toEqual({ emoji: '⛳', titulo: 'SIN GANADOR NETO' })
+  })
+  it('el que falta va segundo: tampoco hay ganador neto (su hándicap podía dar vuelta el resultado)', () => {
+    const tarjeta = tarjetaDeEquipos(neto([
+      { nombre: 'Los Lamarca', jugadores: [], score: 64, diff: -8, holesPlayed: 18, sinHandicap: false },
+      { nombre: 'Los Ross', jugadores: [], score: 73, diff: 1, holesPlayed: 18, sinHandicap: true },
+    ]))!
+    expect(tarjeta.scoreEsNeto).toBe(true)
+    expect(tarjeta.scoreEsGrossSinHandicap).toBe(false)
+    expect(tarjeta.sinGanadorNeto).toBe(true)
+    expect(encabezadoDeRondaLibre(tarjeta).titulo).toBe('SIN GANADOR NETO')
   })
   it('con los dos hándicaps sigue siendo «neto»', () => {
     const tarjeta = tarjetaDeEquipos(neto([
@@ -170,6 +185,8 @@ describe('tarjetaDeEquipos — equipo de club sin hándicap en neto', () => {
     ]))!
     expect(tarjeta.scoreEsNeto).toBe(true)
     expect(tarjeta.ranking!.map(f => rotuloDeFila(f, tarjeta.scoreEsNeto))).toEqual([' neto', ' neto'])
+    expect(tarjeta.sinGanadorNeto).toBe(false)
+    expect(encabezadoDeRondaLibre(tarjeta).titulo).toBe('EQUIPO GANADOR')
   })
   it('ronda gross: las filas no llevan rótulo', () => {
     const tarjeta = tarjetaDeEquipos(base([{ nombre: 'Uno', jugadores: [], score: 70, diff: -2, holesPlayed: 18 }]))!

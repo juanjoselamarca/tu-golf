@@ -84,7 +84,7 @@ const completarEquiposConPar = vi.fn((eqs: EquipoT[], hoyos: readonly number[]) 
   const faltan = hoyos.filter(h => e.scores[String(h)] == null)
   return faltan.length === 0 ? e : { ...e, scores: { ...e.scores, ...Object.fromEntries(faltan.map(h => [String(h), PAR[h]])) } }
 }))
-function montar(opts: { ronda?: typeof rondaBase; scores?: Record<string, Record<number, number>>; teamEquipos?: unknown[]; authUserId?: string | null; timba?: { retiros: Record<string, number>; enviarMarcas: () => Promise<boolean>; hoyoEnPantalla: number }; handicap?: { pedirSiFalta: (e: unknown[]) => boolean } } = {}) {
+function montar(opts: { ronda?: typeof rondaBase; scores?: Record<string, Record<number, number>>; teamEquipos?: unknown[]; authUserId?: string | null; timba?: { retiros: Record<string, number>; enviarMarcas: () => Promise<boolean>; hoyoEnPantalla: number }; handicap?: { pedirSiFalta: (e: unknown[]) => boolean }; recargar?: () => Promise<void> } = {}) {
   const r = opts.ronda ?? rondaBase
   return renderHook(() => {
     const [scores, setScores] = useState(opts.scores ?? { p1: { 10: 4, 11: 3, 12: 4, 13: 4, 14: 3, 15: 4, 16: 4, 17: 5 }, p2: { 10: 5 } })
@@ -92,7 +92,7 @@ function montar(opts: { ronda?: typeof rondaBase; scores?: Record<string, Record
       ronda: r as never, codigo: 'ABC', hoyos: back9, scores, setScores, parMap: PAR,
       teamEquipos: (opts.teamEquipos ?? []) as never, completarEquiposConPar: completarEquiposConPar as never, matchResult: null,
       authUserId: opts.authUserId === undefined ? 'u1' : opts.authUserId, enviarPendientes, timba: opts.timba,
-      handicap: opts.handicap as never,
+      handicap: opts.handicap as never, recargar: opts.recargar,
     })
     return { scores, fin }
   })
@@ -777,13 +777,16 @@ describe('useFinalizeGrupo — hándicap de equipo de club (neto)', () => {
     finalizarRondaLibre.mockResolvedValue({ finalizada: false, error: { code: 'P0003', details: 'falta_handicap_equipo', message: 'RONDA_FORBIDDEN' } })
     // La lista local está atrasada (no ve que falta): el pre-chequeo deja pasar y avisa al rebotar.
     const pedirSiFalta = vi.fn(() => false)
-    const { result } = montar({ ronda, teamEquipos: equipos.map(e => ({ ...e, handicap_equipo: 8 })), handicap: { pedirSiFalta } })
+    const recargar = vi.fn(async () => {})
+    const { result } = montar({ ronda, teamEquipos: equipos.map(e => ({ ...e, handicap_equipo: 8 })), handicap: { pedirSiFalta }, recargar })
     await act(async () => { await result.current.fin.finalizeRound() })
     await act(async () => { await result.current.fin.finalizeRound() })
     expect(finalizarRondaLibre).toHaveBeenCalledTimes(1)
     expect(push).not.toHaveBeenCalled()
     expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Falta el hándicap de un equipo', type: 'error' }))
     expect(pedirSiFalta).toHaveBeenCalledTimes(2)
+    // Lo local estaba atrasado: se relee la ronda para que aparezca «Poner hándicap» en el equipo que falta (Fable P2-3).
+    expect(recargar).toHaveBeenCalledTimes(1)
     expect(result.current.fin.finalizing).toBe(false)
   })
 })

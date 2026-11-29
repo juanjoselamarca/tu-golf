@@ -9,6 +9,7 @@ import {
   posicionesDeEquiposRondaLibre,
   etiquetaDelResultadoDeEquipos,
   juegaContraElPar,
+  sinGanadorNeto,
   nombrarEquipos,
 } from '@/golf/ronda-libre/resultado-de-equipos'
 import { formatOverUnder, relacionConElPar, vsParEnPalabras } from '@/constants/golf'
@@ -60,6 +61,10 @@ export interface ShareCardRondaLibre {
   teamFormato?: 'best_ball' | 'scramble' | 'foursome'
   /** Formatos de equipo: un solo equipo en la ronda, sin rival. Juega contra el par, no "gana". */
   contraElPar?: boolean
+  /** Ronda neta: el primero es un equipo de club sin su hándicap; su número es el gross y se rotula así. */
+  scoreEsGrossSinHandicap?: boolean
+  /** Ronda neta de equipos con un equipo sin su hándicap (`sinGanadorNeto`): sin trofeo, «Sin ganador neto». */
+  sinGanadorNeto?: boolean
 }
 
 export interface ShareCardTorneo {
@@ -416,10 +421,10 @@ function drawCTA(ctx: CanvasRenderingContext2D, W: number, H: number) {
  * fuente que el cuadro ganador de la pantalla (`etiquetaDelResultadoDeEquipos`):
  * un equipo solo juega contra el par y no lleva trofeo (09-nov-2026, R4794T).
  */
-export function encabezadoDeRondaLibre(data: Pick<ShareCardRondaLibre, 'esEmpate' | 'teamNombre' | 'contraElPar'>): { emoji: string; titulo: string } {
+export function encabezadoDeRondaLibre(data: Pick<ShareCardRondaLibre, 'esEmpate' | 'teamNombre' | 'contraElPar' | 'sinGanadorNeto'>): { emoji: string; titulo: string } {
   if (data.teamNombre) {
-    const etiqueta = etiquetaDelResultadoDeEquipos(data.contraElPar ? 1 : 2, data.esEmpate)
-    const emoji = data.contraElPar ? '⛳' : data.esEmpate ? '🤝' : '🏆'
+    const etiqueta = etiquetaDelResultadoDeEquipos(data.contraElPar ? 1 : 2, data.esEmpate, !!data.sinGanadorNeto)
+    const emoji = data.contraElPar || data.sinGanadorNeto ? '⛳' : data.esEmpate ? '🤝' : '🏆'
     return { emoji, titulo: etiqueta.toUpperCase() }
   }
   return data.esEmpate ? { emoji: '🤝', titulo: 'EMPATE ÉPICO' } : { emoji: '🏆', titulo: 'GANADOR DE LA RONDA' }
@@ -555,15 +560,19 @@ export function dibujarRondaLibre(ctx: CanvasRenderingContext2D, data: ShareCard
     // Neto (equipos en ronda neta): el número grande es el vs par neto y dice «neto», igual que
     // la pantalla («−7 Neto»); antes salía el total neto (65) con «7 bajo par», sin decir que era neto.
     const neto = !!data.scoreEsNeto && !isStableford
+    // Equipo de club sin su hándicap en una ronda neta: vs par gross, rotulado (nunca «neto» ni un total sin rótulo).
+    const grossSinHcp = !!data.scoreEsGrossSinHandicap && !neto && !isStableford
     const empateVsPar = data.esEmpate && !isStableford
     ctx.save(); ctx.shadowColor = clr; ctx.shadowBlur = 35
     ctx.font = 'bold 210px Arial, sans-serif'; ctx.fillStyle = clr
-    ctx.fillText(empateVsPar || neto ? formatOverUnder(data.scoreDiff) : String(data.scoreGross), W / 2, 790)
+    ctx.fillText(empateVsPar || neto || grossSinHcp ? formatOverUnder(data.scoreDiff) : String(data.scoreGross), W / 2, 790)
     ctx.restore()
     if (isStableford) {
       ctx.font = 'bold 42px Arial, sans-serif'; ctx.fillStyle = clr; ctx.fillText('puntos', W / 2, 848)
     } else if (neto) {
       ctx.font = 'bold 42px Arial, sans-serif'; ctx.fillStyle = clr; ctx.fillText('neto', W / 2, 848)
+    } else if (grossSinHcp) {
+      ctx.font = 'bold 42px Arial, sans-serif'; ctx.fillStyle = clr; ctx.fillText('gross · sin HCP', W / 2, 848)
     } else {
       const diffTxt = empateVsPar ? relacionConElPar(data.scoreDiff) : vsParEnPalabras(data.scoreDiff)
       ctx.font = 'bold 42px Arial, sans-serif'; ctx.fillStyle = clr; ctx.fillText(diffTxt, W / 2, 848)
@@ -712,6 +721,7 @@ export function scoreDelTextoParaCompartir(data: ShareCardData): string {
   if (data.tipo !== 'ronda_libre') return String(data.scoreGross)
   if (data.formato_juego === 'stableford') return `${data.scoreGross} pts`
   if (data.scoreEsNeto) return `${formatOverUnder(data.scoreDiff)} neto`
+  if (data.scoreEsGrossSinHandicap) return `${formatOverUnder(data.scoreDiff)} gross sin HCP`
   if (data.esEmpate) {
     return data.scoreDiff === 0 ? relacionConElPar(0) : `${formatOverUnder(data.scoreDiff)} ${relacionConElPar(data.scoreDiff)}`
   }
@@ -726,7 +736,9 @@ export async function compartirResultado(data: ShareCardData): Promise<{ success
 
   const scoreText = scoreDelTextoParaCompartir(data)
   const resultadoDeRondaLibre = (r: ShareCardRondaLibre) =>
-    r.contraElPar ? `${r.ganador} jugó contra el par` : r.esEmpate ? 'Empate épico' : `${r.ganador} gano`
+    r.contraElPar ? `${r.ganador} jugó contra el par`
+      : r.sinGanadorNeto ? 'Sin ganador neto (falta un hándicap)'
+      : r.esEmpate ? 'Empate épico' : `${r.ganador} gano`
   const texto = data.tipo === 'ronda_libre'
     ? `${resultadoDeRondaLibre(data)} en ${data.courseName}! Score: ${scoreText}. Golfers+ golfersplus.vercel.app`
     : `${(data as ShareCardTorneo).jugadorNombre} quedo #${(data as ShareCardTorneo).posicion} en ${(data as ShareCardTorneo).torneoNombre}. Score: ${scoreText}. Golfers+ golfersplus.vercel.app`
@@ -793,6 +805,8 @@ export function tarjetaDeEquipos(data: LeaderboardShareData): ShareCardRondaLibr
     // En ronda neta `score`/`diff` de los equipos son netos (rankTeams); el de un equipo de club sin su hándicap es
     // su gross, y así se rotula (nunca «neto» falso).
     scoreEsNeto: data.modo_juego === 'neto' && !winTeam.sinHandicap,
+    scoreEsGrossSinHandicap: data.modo_juego === 'neto' && !!winTeam.sinHandicap,
+    sinGanadorNeto: data.modo_juego === 'neto' && sinGanadorNeto(data.teams),
     contraElPar: juegaContraElPar(data.teams.length),
     ranking: rankingDeEquipos(data.teams, data.modo_juego === 'neto'),
   }
