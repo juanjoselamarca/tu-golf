@@ -21,7 +21,8 @@ import { test, expect, type Page, type Route } from '@playwright/test'
  *      - foco: frase humana desde la evidencia (spiral_rate 0.42 → "42% de tus bogeys…") y "Esta semana";
  *        fallback cold_start;
  *      - error de la API → "No pude cargar tu progreso" + "Reintentar" que vuelve a pedir y muestra los datos.
- *   3. Claro y oscuro: el título y los números de la tarjeta de meta cumplen contraste WCAG AA sobre su fondo.
+ *   3. Claro y oscuro: el título, el número y los rótulos de 12 px («Hoy», «Meta») y la distancia cumplen
+ *      contraste WCAG AA (≥ 4.5) sobre su fondo.
  */
 
 const PATH = '/coach/progreso'
@@ -108,11 +109,16 @@ test.describe('Coach progreso — datos reales de la base de pruebas', () => {
     for (const v of [actual, meta]) expect(v === null || typeof v === 'number', `hándicap numérico: ${v}`).toBe(true)
     const indiceTexto = actual == null ? '—' : indice(actual)
 
+    // Cada número se lee junto a su rótulo (el div que le sigue), no contando coincidencias: la distancia
+    // ("9.0 puntos…") puede escribirse igual que la meta.
     const tarjeta = tarjetaMeta(page)
-    await expect(tarjeta.getByText(meta == null ? 'Hándicap actual' : 'Hoy', { exact: true })).toBeVisible()
-    await expect(tarjeta.getByText(indiceTexto, { exact: true }).first()).toBeVisible()
+    const rotuloActual = tarjeta.getByText(meta == null ? 'Hándicap actual' : 'Hoy', { exact: true })
+    await expect(rotuloActual).toBeVisible()
+    await expect(rotuloActual.locator('xpath=following-sibling::div[1]')).toHaveText(indiceTexto)
     if (meta != null) {
-      await expect(tarjeta.getByText(indice(meta), { exact: true })).toHaveCount(indiceTexto === indice(meta) ? 2 : 1)
+      await expect(tarjeta.getByText('Meta', { exact: true }).locator('xpath=following-sibling::div[1]')).toHaveText(
+        indice(meta),
+      )
     }
 
     if (data.focus.kind === 'fallback') {
@@ -242,7 +248,7 @@ test.describe('Coach progreso — gráfico de avance (respuesta fijada)', () => 
     await expect(page.getByText('meta +2.0', { exact: true })).toBeVisible()
   })
 
-  // BUG (29-nov, revisión del spec): AvanceChart.tsx muestra el diferencial con toFixed(1) ("dif -1.4") al lado de
+  // BUG #920 (29-nov, revisión del spec): AvanceChart.tsx muestra el diferencial con toFixed(1) ("dif -1.4") al lado de
   // "hcp +1.0" (formatearIndice). En WHS un diferencial bajo cero se escribe plus, como el índice: el jugador lee que
   // jugó peor cuando jugó 0.4 mejor que su índice. Arreglo (fuera de e2e/): `dif ${formatearIndice(last.dif)}`.
   test.fixme('diferencial plus se escribe "+1.4", igual que el índice (no "-1.4")', async ({ page }) => {
