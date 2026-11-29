@@ -87,6 +87,8 @@ describe('useHandicapDeEquipo', () => {
     expect(result.current.h.texto).toBe('12')
     expect(result.current.h.error).toBe('Sin conexión. Prueba de nuevo.')
     expect(result.current.equipos[0].handicap_equipo).toBeNull()
+    // Sin señal no se relee: la hoja sigue abierta con el número para reintentar.
+    expect(recargar).not.toHaveBeenCalled()
   })
 
   it('pedirSiFalta: abre la hoja del primero que este celular escribe, con motivo «falta»', () => {

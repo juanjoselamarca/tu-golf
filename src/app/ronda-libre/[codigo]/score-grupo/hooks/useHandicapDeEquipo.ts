@@ -67,7 +67,7 @@ export function useHandicapDeEquipo(input: {
   codigo: string
   authUserId: string | null
   setTeamEquipos: React.Dispatch<React.SetStateAction<EquipoDelScorer[]>>
-  /** Relee la ronda (quién anota qué) cuando el servidor dice que este celular ya no escribe ese equipo. */
+  /** Relee la ronda tras guardar (ok) o cuando el servidor dice que este celular ya no escribe ese equipo. */
   recargar: () => Promise<void>
 }): HandicapDeEquipo {
   const { ronda, codigo, authUserId, setTeamEquipos, recargar } = input
