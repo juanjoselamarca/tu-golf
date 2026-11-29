@@ -75,7 +75,7 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers() })
 
 describe('upsertScore · orden de los guardados de un hoyo', () => {
-  it('el 5 (seq 1) que llega después del 4 (seq 2) se descarta: queda el 4, sin auditar ni recalcular totales', async () => {
+  it('el 5 (seq 1) que llega después del 4 (seq 2) se descarta: queda el 4, sin auditar; los totales se recalculan con el 4', async () => {
     const { svc, estado, llamadas } = base()
     expect((await upsertScore(svc, USER, golpe(4, 2))).status).toBe(200)
     const tarde = await upsertScore(svc, USER, golpe(5, 1))
@@ -83,7 +83,9 @@ describe('upsertScore · orden de los guardados de un hoyo', () => {
     expect(await tarde.json()).toEqual({ success: true, descartado: true })
     expect(estado.gross).toBe(4)
     expect(llamadas.audit).toBe(1)
-    expect(llamadas.totales).toBe(1)
+    // Recalcular es idempotente: el descartado deja los totales de lo que quedó (si el guardado que ganó no pudo
+    // escribirlos, este reenvío los arregla).
+    expect(llamadas.totales).toBe(2)
     expect(llamadas.upsert).toHaveLength(0)
   })
 

@@ -23,6 +23,7 @@ import { esTarjetaCerrada } from '@/golf/tournament-rounds'
 import { captureGameError, type Svc } from './game-errors'
 import { guardarHoleScore, ordenDelBody } from '@/lib/data/tournaments/guardar-hole-score'
 import { CAMPO_STATS_NULL_BORRA } from '@/lib/api/codigos-game'
+import { recalcularTotalesDeRonda } from '@/lib/data/tournaments/totales-ronda'
 
 // ═══════════════════════════════════════════════════════════
 // UPSERT SCORE
@@ -292,9 +293,14 @@ export async function upsertScore(
     captureGameError('upsert_score', guardado.error, { round_id, hole_number })
     return NextResponse.json({ error: 'No se pudo guardar el score. Intenta de nuevo.' }, { status: 500 })
   }
-  // Descartado: este dispositivo ya guardó algo más nuevo en el hoyo. No hay nada que auditar ni totales que
-  // cambien; `descartado` le dice al scorer que el valor de ESTE envío no es el que quedó en el servidor.
-  if (!guardado.aplicado) return NextResponse.json({ success: true, descartado: true })
+  // Descartado: este dispositivo ya guardó algo más nuevo en el hoyo (o es el reenvío del mismo `seq` tras un 503
+  // de totales, abajo). No hay nada que auditar; `descartado` le dice al scorer que el valor de ESTE envío no es el
+  // que quedó en el servidor. Los totales sí se recalculan: si el guardado que ganó no pudo escribirlos, este
+  // reintento los deja bien (recalcular es idempotente).
+  if (!guardado.aplicado) {
+    const fallo = await totalesOFallo(svc, round_id as string, hole_number)
+    return fallo ?? NextResponse.json({ success: true, descartado: true })
+  }
 
   // Auditoría de cada golpe que carga el organizador. hole_score_id es el uuid de la fila de hole_scores
   // (antes se armaba `round_id_hoyo`, que no es uuid: el insert fallaba siempre y nadie se enteraba).
@@ -315,22 +321,33 @@ export async function upsertScore(
     }
   }
 
-  const { data: allScores } = await svc
-    .from('hole_scores')
-    .select('gross_score, net_score, points')
-    .eq('round_id', round_id)
-    .not('gross_score', 'is', null)
+  let totales
+  try {
+    totales = await recalcularTotalesDeRonda(svc, round_id as string)
+  } catch (err) {
+    return respuestaTotalesNoActualizados(err, round_id, hole_number)
+  }
+  return NextResponse.json({ success: true, ...totales })
+}
 
-  const totalGross = allScores?.reduce((s, h) => s + (h.gross_score ?? 0), 0) ?? 0
-  // Un hoyo insertado con la derivación caída queda con neto NULL: se suma su
-  // bruto en vez de 0, que regalaba todo el hoyo.
-  const totalNet = allScores?.reduce((s, h) => s + (h.net_score ?? h.gross_score ?? 0), 0) ?? 0
-  const totalPoints = allScores?.reduce((s, h) => s + (h.points ?? 0), 0) ?? 0
+/**
+ * Con los hoyos ilegibles o el UPDATE rechazado NO se escriben totales (antes la lectura fallida sumaba 0 y la
+ * tarjeta quedaba con 0 golpes: el historial la saca al cerrar). El golpe ya quedó guardado; el 503 hace que el
+ * scorer reenvíe y el reenvío recalcula (aplicado o descartado, ver arriba).
+ */
+function respuestaTotalesNoActualizados(err: unknown, roundId: unknown, holeNumber: unknown): NextResponse {
+  captureGameError('upsert_score.totales', err, { round_id: roundId, hole_number: holeNumber })
+  return NextResponse.json(
+    { error: 'El golpe quedó guardado, pero no pudimos actualizar el total. Intenta de nuevo.' },
+    { status: 503 },
+  )
+}
 
-  await svc
-    .from('rounds')
-    .update({ total_gross: totalGross, total_net: totalNet, total_points: totalPoints })
-    .eq('id', round_id)
-
-  return NextResponse.json({ success: true, totalGross, totalNet, totalPoints })
+async function totalesOFallo(svc: Svc, roundId: string, holeNumber: unknown): Promise<NextResponse | null> {
+  try {
+    await recalcularTotalesDeRonda(svc, roundId)
+    return null
+  } catch (err) {
+    return respuestaTotalesNoActualizados(err, roundId, holeNumber)
+  }
 }
