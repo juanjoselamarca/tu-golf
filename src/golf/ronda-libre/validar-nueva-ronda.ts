@@ -167,13 +167,11 @@ function problemaDeRondaConEquiposDeClub(
     return { titulo: 'Demasiados equipos', esError: true, detalle: DETALLE_DEMASIADOS_EQUIPOS_DE_CLUB }
   }
 
-  // Gross no usa hándicap: el campo ni se pide.
+  // Gross no usa hándicap: el campo ni se pide. En neto es opcional al crear (el del club muchas veces no se sabe al
+  // salir, bug 28-nov): se escribe en la ronda y cerrarla lo exige. Si viene, tiene que estar en rango.
   if (modo === 'neto') {
     for (const [i, equipo] of equipos.entries()) {
-      if (equipo.handicap == null) {
-        return { titulo: 'Falta el hándicap', detalle: `Escribe el hándicap de ${nombreVisibleDeEquipo(equipo.nombre, i)}.` }
-      }
-      if (!esHandicapDeClubValido(equipo.handicap, holes)) {
+      if (equipo.handicap != null && !esHandicapDeClubValido(equipo.handicap, holes)) {
         return {
           titulo: 'Hándicap fuera de rango', esError: true,
           // Con el nombre, igual que «falta»: con 3 o 4 equipos el aviso dice cuál es.

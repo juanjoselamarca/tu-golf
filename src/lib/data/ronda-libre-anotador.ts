@@ -2,7 +2,9 @@
 //
 // Únicas llamadas del cliente a `reclamar_equipo_de_ronda` y `liberar_equipo_de_ronda` (migración
 // 20261123100000_scramble_equipos_de_club) y a `terminar_equipo_de_ronda` y `reabrir_equipo_de_ronda` (migración
-// 20261127150000_terminar_equipo_de_ronda; contrato: scripts/ci/pruebas-sql/terminar-equipo.sql). Cada respuesta vuelve como un resultado con el copy para el usuario:
+// 20261127150000_terminar_equipo_de_ronda; contrato: scripts/ci/pruebas-sql/terminar-equipo.sql) y a
+// `escribir_handicap_de_equipo_de_club` (migración 20261129100000; contrato: scripts/ci/pruebas-sql/handicap-equipo-club.sql).
+// Cada respuesta vuelve como un resultado con el copy para el usuario:
 // la pantalla no interpreta códigos SQL. Contrato de errores: scripts/ci/pruebas-sql/equipos-de-club.sql.
 //   P0001 la ronda o el equipo no existe · P0002 la ronda no está en curso ·
 //   P0003 sin sesión, demo, ronda de un celular, de torneo, equipo no de club o (liberar) no eres creador ni anotador.
@@ -10,7 +12,7 @@
 
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js'
 import { conTimeout } from '@/lib/red/con-timeout'
-import { RONDA_ERRCODE, RONDA_SIN_SESION_DETAIL } from '@/lib/data/ronda-libre-cierre'
+import { EQUIPO_TERMINADO_DETAIL, RONDA_ERRCODE, RONDA_SIN_SESION_DETAIL } from '@/lib/data/ronda-libre-cierre'
 import { captureError } from '@/lib/error-tracking'
 import { nombreDelAnotador } from '@/golf/ronda-libre/anotador-de-equipo'
 import { triggerRoundUpdatePush } from '@/lib/round-notifications'
@@ -98,6 +100,8 @@ export type ErrorDeEquipoTerminado = { estado: 'error'; ronda: 'cerrada' | 'sin_
 export type ResultadoTerminarEquipo =
   | { estado: 'ok'; rondaCerrada: boolean }
   | { estado: 'incompleto' }
+  /** Ronda neto y el equipo de club sin su hándicap: no se cierra hasta escribirlo (migración 20261129100000). */
+  | { estado: 'falta_handicap' }
   | ErrorDeEquipoTerminado
 
 export type ResultadoReabrirEquipo = { estado: 'ok' } | ErrorDeEquipoTerminado
@@ -145,6 +149,7 @@ export async function terminarEquipoDeRonda(supabase: Rpc, codigo: string, equip
     return { estado: 'ok', rondaCerrada }
   }
   if (d.estado === 'incompleto') return { estado: 'incompleto' }
+  if (d.estado === 'falta_handicap') return { estado: 'falta_handicap' }
   void captureError(new Error('terminar_equipo_de_ronda: respuesta desconocida'), { context: 'ronda_libre.terminar_equipo_de_ronda', meta: { codigo, estado: d.estado ?? null } })
   return { estado: 'error', ronda: 'sin_respuesta', mensaje: 'Sin conexión. Prueba de nuevo.' }
 }
@@ -157,4 +162,48 @@ export async function reabrirEquipoDeRonda(supabase: Rpc, codigo: string, equipo
     return { estado: 'ok' }
   }
   return errorDeEquipo('reabrir_equipo_de_ronda', codigo, error)
+}
+
+export type ResultadoHandicapDeEquipo =
+  | { estado: 'ok'; handicap: number }
+  | { estado: 'error'; mensaje: string; motivo: 'cerrada' | 'sin_permiso' | 'sin_sesion' | 'terminado' | 'invalido' | 'sin_respuesta' }
+
+/** Copy cuando el hándicap no se guarda porque el equipo ya terminó su tarjeta: se corrige reabriéndola. */
+export const MENSAJE_HANDICAP_EQUIPO_TERMINADO = 'Este equipo ya terminó. Toca «Corregir mi tarjeta» para cambiarlo.'
+
+/** Copy cuando el servidor rechaza el número (fuera de 0 a 2 por hoyo, o la ronda es gross). */
+export const MENSAJE_HANDICAP_INVALIDO = 'Ese hándicap no vale en esta ronda.'
+
+/** Copy cuando el hándicap no se puede guardar desde este celular (lo anota otro). */
+export const MENSAJE_HANDICAP_DE_OTRO = 'El hándicap lo escribe quien anota este equipo.'
+
+/**
+ * Escribe el hándicap del club de un equipo de club en una ronda neto en curso (`escribir_handicap_de_equipo_de_club`:
+ * el mismo número en `handicap_equipo` y `handicap_equipo_juego`, `handicapsDeEquipoDeClub`). Idempotente. Tras un ok
+ * avisa a quienes siguen la ronda (cambia el neto de la tabla). No va a la cola sin señal: devuelve «Sin conexión» y el
+ * número queda en el campo para reintentar. Nunca lanza.
+ */
+export async function escribirHandicapDeEquipo(supabase: Rpc, codigo: string, equipoId: string, handicap: number): Promise<ResultadoHandicapDeEquipo> {
+  const { data, error } = await llamar(supabase, 'escribir_handicap_de_equipo_de_club', {
+    p_codigo: codigo, p_equipo_id: equipoId, p_handicap: handicap,
+  })
+  if (error) {
+    if (error.code === RONDA_ERRCODE.FORBIDDEN && error.details === EQUIPO_TERMINADO_DETAIL) {
+      return { estado: 'error', motivo: 'terminado', mensaje: MENSAJE_HANDICAP_EQUIPO_TERMINADO }
+    }
+    if (error.code === '22023') return { estado: 'error', motivo: 'invalido', mensaje: MENSAJE_HANDICAP_INVALIDO }
+    // Sin sesión, sin red, ronda cerrada o (resto de P0003: lo anota otro celular, ronda de un celular) sin permiso.
+    const r = errorDeEquipo('escribir_handicap_de_equipo_de_club', codigo, error)
+    const mensaje = r.ronda === 'sin_permiso' ? MENSAJE_HANDICAP_DE_OTRO : r.mensaje
+    return { estado: 'error', motivo: r.ronda, mensaje }
+  }
+  const d = (data ?? {}) as { estado?: string; handicap?: number }
+  if (d.estado === 'ok') {
+    triggerRoundUpdatePush(codigo)
+    return { estado: 'ok', handicap: typeof d.handicap === 'number' ? d.handicap : handicap }
+  }
+  void captureError(new Error('escribir_handicap_de_equipo_de_club: respuesta desconocida'), {
+    context: 'ronda_libre.escribir_handicap_de_equipo_de_club', meta: { codigo, estado: d.estado ?? null },
+  })
+  return { estado: 'error', motivo: 'sin_respuesta', mensaje: 'Sin conexión. Prueba de nuevo.' }
 }

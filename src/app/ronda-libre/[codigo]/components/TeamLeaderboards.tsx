@@ -17,7 +17,7 @@ import type { RondaLibre } from '@/types/ronda'
 import type { Equipo } from '@/app/ronda-libre/[codigo]/types'
 import type { HcpAMostrar } from '@/lib/data/ronda-libre-live-api'
 import { esFormatoPersonalizado } from '@/golf/formats/personalizado'
-import { integrantesQueSeMuestran } from '@/golf/ronda-libre/equipos-de-club'
+import { equiposSinHandicapDeClub, faltaHandicapDeClub, integrantesQueSeMuestran } from '@/golf/ronda-libre/equipos-de-club'
 
 export interface TeamLeaderboardsProps {
   ronda: RondaLibre
@@ -78,6 +78,11 @@ export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, 
   // El HCP que se MUESTRA es el guardado del equipo; sin HCP (o sin el dato en esta vista) no hay etiqueta.
   // El motor juega un HCP ausente como 0 (`calcularScramble`), pero ese 0 no es un HCP (ensayo 24-nov: «HCP 0» falso).
   const hcpGuardadoDe = (teamId: string): number | undefined => equipos.find(e => e.id === teamId)?.handicap_equipo ?? undefined
+  // Equipo de club en neto sin su hándicap (se pone en la ronda): «Sin HCP · gross» en la fila.
+  const sinHandicapDe = (teamId: string): boolean => {
+    const equipo = equipos.find(e => e.id === teamId)
+    return !!equipo && faltaHandicapDeClub(equipo, ronda.modo_juego)
+  }
 
   const nombresDe = (teamId: string): string[] => {
     const equipo = equipos.find(e => e.id === teamId)
@@ -172,8 +177,11 @@ export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, 
     // % de ganar, debajo de la tabla (2 equipos, en juego, con par de cancha; gross o neto). En neto lleva los golpes de HCP que a cada
     // equipo le quedan por recibir en los hoyos que no juega: el motor los reparte por índice de dificultad.
     const neto = ronda.modo_juego === 'neto'
+    // Mientras a un equipo de club le falte el hándicap, el % se oculta entero: con su neto = gross, el número le daría
+    // al otro equipo una ventaja que no existe (docs/claude/gwi-scramble.md).
     const conGwi = enVivo && sorted.length === 2 && Object.keys(parMap).length > 0
       && (ronda.modo_juego === 'gross' || neto)
+      && equiposSinHandicapDeClub(equipos, ronda.modo_juego).length === 0
     return (
       <>
       <TeamLeaderboard
@@ -188,6 +196,7 @@ export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, 
           holesPlayed: r.holesPlayed,
           jugadores: nombresDe(r.teamId),
           teamHandicap: hcpGuardadoDe(r.teamId),
+          sinHandicap: sinHandicapDe(r.teamId),
         }))}
         modoJuego={ronda.modo_juego}
         formatoJuego={ronda.formato_juego}

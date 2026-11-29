@@ -48,6 +48,18 @@ export const EQUIPO_DE_OTRO_ANOTADOR_DETAIL = 'equipo_de_otro_anotador'
 export const EQUIPO_TERMINADO_DETAIL = 'equipo_terminado'
 
 /**
+ * DETAIL del P0003 de `finalizar_ronda_libre` cuando una ronda neto tiene un equipo de club sin hándicap (migración
+ * 20261129100000_handicap_de_equipo_de_club): el resultado neto no existe todavía. Predicado TS:
+ * `faltaHandicapDeClub` (`@/golf/ronda-libre/equipos-de-club`).
+ */
+export const FALTA_HANDICAP_EQUIPO_DETAIL = 'falta_handicap_equipo'
+
+/** `finalizar_ronda_libre` no cerró porque falta el hándicap de un equipo de club. Firme: hay que escribirlo antes. */
+export function esRechazoPorFaltaDeHandicap(error: { code?: string | null; details?: string | null } | null | undefined): boolean {
+  return error?.code === RONDA_ERRCODE.FORBIDDEN && error.details === FALTA_HANDICAP_EQUIPO_DETAIL
+}
+
+/**
  * El servidor rechazó los golpes de un equipo que lo anota otro celular (`EQUIPO_DE_OTRO_ANOTADOR_DETAIL`). Sólo eso:
  * el equipo terminado es `esRechazoDeEquipoTerminado` (el golpe es propio y se aparta, no se descarta).
  */

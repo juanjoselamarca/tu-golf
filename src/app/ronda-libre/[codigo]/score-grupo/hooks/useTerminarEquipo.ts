@@ -15,6 +15,7 @@ import type { EquipoDelScorer } from '@/lib/data/ronda-libre-scorer'
 import type { RondaLibre } from '@/types/ronda'
 import type { ResultadoEnvio } from './useGrupoScoreSave'
 import type { CierreEnCurso } from './useFinalizeGrupo'
+import type { HandicapDeEquipo } from './useHandicapDeEquipo'
 import { resolverEnvioDelCierre, subirDrivesAntesDeCerrar } from './cierre-compartido'
 
 export interface TerminarEquipo {
@@ -34,7 +35,8 @@ export interface TerminarEquipo {
  *  2. se envían los pendientes y se espera el resultado (`resolverEnvioDelCierre`, el mismo de Finalizar);
  *  3. drives en cola, mejor esfuerzo;
  *  4. `terminarEquipoDeRonda` por cada equipo. Sin señal no se encola: el aviso pide reintentar y el reintento es
- *     idempotente.
+ *     idempotente. En neto, un equipo de club sin hándicap no termina (`falta_handicap`): se abre su hoja, igual que
+ *     el pre-chequeo del primer toque (`equiposSinHandicapDeClub`).
  * Historial: en esta ronda nadie juega una tarjeta propia (todo jugador va solo por estructura en un equipo de club,
  * `vaSoloPorEstructura`), así que no hay nada que guardar, igual que al finalizar hoy.
  */
@@ -58,6 +60,8 @@ export function useTerminarEquipo(input: {
   /** Exclusión con Finalizar y Descartar (`useFinalizeGrupo`). */
   cierreEnCurso: React.MutableRefObject<CierreEnCurso>
   recargar: () => Promise<void>
+  /** Equipo de club en neto sin hándicap: no termina; se abre su hoja (`useHandicapDeEquipo`). */
+  handicap: Pick<HandicapDeEquipo, 'pedirSiFalta' | 'abrir'>
 }): TerminarEquipo {
   const { ronda, codigo, hoyos, teamEquipos, authUserId, hoyoEnPantalla, cierreEnCurso } = input
   const router = useRouter()
@@ -76,6 +80,8 @@ export function useTerminarEquipo(input: {
         haptic([30, 60, 30])
         return
       }
+      // Neto con un equipo de club sin su hándicap: sin él no hay resultado neto. Se pide antes de la hoja.
+      if (input.handicap.pedirSiFalta(teamEquipos.filter(e => !equipoTerminado(e)))) return
       setConfirmarTerminar(true)
       haptic([20, 50, 20])
       return
@@ -147,6 +153,12 @@ export function useTerminarEquipo(input: {
         addToast({ type: 'error', title: avisoEquipoIncompletoAlTerminar(equipo.nombre, hoyo), duration: 8000 })
         haptic([30, 60, 30])
         void input.recargar()
+        return
+      }
+      if (r.estado === 'falta_handicap') {
+        // El servidor no tiene su hándicap (se escribió en otro celular y no llegó, o el poll aún no lo borró): se pide.
+        input.handicap.abrir(equipo, 'falta')
+        haptic([30, 60, 30])
         return
       }
       if (r.ronda === 'sin_respuesta') { avisarSinServidor(); return }

@@ -71,6 +71,52 @@ describe('SharedBallTeamCard — equipo de club (scramble rápido)', () => {
   })
 })
 
+describe('SharedBallTeamCard — equipo de club sin hándicap (se pone en la ronda)', () => {
+  const sinHcp: Omit<typeof equipo, 'handicap_equipo' | 'handicap_equipo_juego'> & { handicap_equipo: number | null; handicap_equipo_juego: number | null; handicap_origen: 'club' } = {
+    ...equipo, nombre: 'Los Tigres', handicap_equipo: null, handicap_equipo_juego: null,
+    handicap_origen: 'club' as const, jugadorIds: ['creador'], jugadorNombres: ['Juanjo'],
+  }
+  const pintarSinHcp = (onHandicap?: () => void, e: typeof sinHcp | typeof equipo = sinHcp) => render(
+    <SharedBallTeamCard
+      equipo={e} formatoJuego="scramble" modoJuego="neto" currentHole={9} par={4}
+      totales={totalesBolaCompartida('scramble', e, hoyosDeBolaCompartida(ordenHoyos, parMap, holeDataMap))}
+      foursomeInvertido={false} onToggleInvertido={() => {}} onChange={() => {}} theme={SCORER_THEME}
+      onHandicap={onHandicap}
+    />,
+  )
+
+  it('en gross con «Poner hándicap»: ni «HCP 0» ni «Neto» (bug 28-nov)', () => {
+    pintarSinHcp(() => {})
+    expect(screen.getByRole('button', { name: /^Poner hándicap de Los Tigres$/ }).textContent).toBe('Poner hándicap')
+    expect(screen.queryByText(/HCP 0/)).toBeNull()
+    expect(screen.queryByText('Neto')).toBeNull()
+    expect(screen.getByText('+9')).toBeTruthy()   // el vs par gross
+  })
+
+  it('el chip abre la hoja y mide al menos 44 px de alto', () => {
+    const onHandicap = vi.fn()
+    pintarSinHcp(onHandicap)
+    const chip = screen.getByRole('button', { name: /^Poner hándicap de Los Tigres$/ })
+    expect(chip.style.minHeight).toBe('44px')
+    fireEvent.click(chip)
+    expect(onHandicap).toHaveBeenCalledTimes(1)
+  })
+
+  it('sin permiso para escribirlo: texto «Falta el hándicap», sin botón', () => {
+    pintarSinHcp()
+    expect(screen.getByText('Falta el hándicap')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /hándicap/ })).toBeNull()
+  })
+
+  it('con hándicap, «HCP 8» también abre la hoja para corregirlo', () => {
+    const onHandicap = vi.fn()
+    pintarSinHcp(onHandicap, { ...sinHcp, handicap_equipo: 8, handicap_equipo_juego: 8 })
+    fireEvent.click(screen.getByRole('button', { name: /HCP 8\. Cambiar el hándicap de Los Tigres/ }))
+    expect(onHandicap).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('Neto')).toBeTruthy()
+  })
+})
+
 describe('SharedBallTeamCard — drives del scramble', () => {
   const jugadores = ['Juanjo', 'Pedro', 'Diego', 'Tomás']
   const H18 = Array.from({ length: 18 }, (_, i) => i + 1)

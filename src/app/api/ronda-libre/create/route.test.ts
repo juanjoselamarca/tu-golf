@@ -653,6 +653,15 @@ describe('POST /api/ronda-libre/create — equipos con hándicap del club (scram
     expect(equiposGrabados().map(e => [e.handicap_equipo, e.handicap_equipo_juego])).toEqual([[null, null], [null, null]])
   })
 
+  it('neto sin hándicap se crea y graba null en las dos columnas (se escribe en la ronda, bug 28-nov)', async () => {
+    const res = await POST(req(club({}, {
+      equipos: [{ nombre: 'Los Tigres', handicap: null }, { nombre: 'Halcones', handicap: 12 }],
+    })))
+    expect(res.status).toBe(200)
+    expect(equiposGrabados().map(e => [e.handicap_equipo, e.handicap_equipo_juego])).toEqual([[null, null], [12, 12]])
+    expect(equiposGrabados().every(e => e.handicap_origen === 'club')).toBe(true)
+  })
+
   it('9 hoyos: el número del club tal cual (no se parte) hasta 18; 19 se rechaza', async () => {
     const nueve = (handicap: number) => club({ holes: 9 }, { equipos: [{ nombre: 'Los Tigres', handicap }], quien_anota: null })
     expect((await POST(req(nueve(18)))).status).toBe(200)

@@ -45,11 +45,14 @@ import { useTeamScoreSave } from './hooks/useTeamScoreSave'
 import { useDrivesDelScorer } from './hooks/useDrivesDelScorer'
 import { useFinalizeGrupo } from './hooks/useFinalizeGrupo'
 import { useTerminarEquipo } from './hooks/useTerminarEquipo'
+import { useHandicapDeEquipo } from './hooks/useHandicapDeEquipo'
+import { HandicapDeEquipoSheet } from './components/HandicapDeEquipoSheet'
 import { useIrAlResultadoSiCerrada } from './hooks/useIrAlResultadoSiCerrada'
 import { useMatchPlayState } from '../hooks/useMatchPlayState'
 import { useGrupoScoreboard } from './hooks/useGrupoScoreboard'
 import { accionesDeLaTarjeta, tarjetaCongelada } from './hooks/tarjeta-congelada'
 import { teeDelJugador } from '@/golf/ronda-libre/tee-del-jugador'
+import { llevaHandicapDeClub } from '@/golf/ronda-libre/equipos-de-club'
 import { esFormatoPersonalizado } from '@/golf/formats/personalizado'
 import { useTimbaDelScorer } from './hooks/useTimbaDelScorer'
 import { PestanasDeLaTimba, PANEL_DE_PESTANA, ETIQUETAS_DE_EQUIPOS, type PestanaDeLaTimba } from '../components/timba/PestanasDeLaTimba'
@@ -162,8 +165,10 @@ function ScorerDeGrupo() {
     ronda, listo: !loading, scores, equipos: teamEquipos, retiros: esTimba && timba.juego.estado === 'ok' ? timba.retiros : null,
     currentHole, setCurrentHole,
   })
+  // Equipos de club en neto: el hándicap del club se escribe en la ronda; cerrar lo exige.
+  const handicap = useHandicapDeEquipo({ ronda, codigo, authUserId, setTeamEquipos, recargar })
   const { finalizeRound, finalizing, confirmFinalize, setConfirmFinalize, discardRound, discarding, descarteCerrado, showDiscardConfirm, setShowDiscardConfirm, cierreEnCurso } =
-    useFinalizeGrupo({
+    useFinalizeGrupo({ handicap, recargar,
       ronda, codigo, hoyos: ordenHoyos, scores, setScores, parMap, teamEquipos, completarEquiposConPar, matchResult,
       authUserId, enviarPendientes: saveAllScores,
       timba: esTimba ? { retiros: timba.retiros, enviarMarcas: timba.marcas.enviarPendientes, hoyoEnPantalla: currentHole } : undefined,
@@ -173,6 +178,7 @@ function ScorerDeGrupo() {
     ronda, codigo, hoyos: ordenHoyos, teamEquipos, authUserId, hoyoEnPantalla: currentHole,
     // `par` es el del hoyo en pantalla (`useGrupoScoreboard`, más abajo): se lee al tocar, no al renderizar.
     confirmarHoyoEnPantalla: () => confirmarHoyo(currentHole, par), completarEquiposConPar, enviarPendientes: saveAllScores, cierreEnCurso, recargar,
+    handicap,
   })
   const cerrando = finalizing || terminando
   useIrAlResultadoSiCerrada({ rondaCerrada, finalizing: cerrando, codigo })
@@ -403,6 +409,9 @@ function ScorerDeGrupo() {
               drivesDeshabilitados={congelada}
               faltaDrive={freno.faltaDriveEnHoyo === currentHole && drivesDe(equipo)?.driveDelHoyo == null}
               theme={theme}
+              // Equipo de club en neto que este celular escribe: el chip abre la hoja del hándicap.
+              onHandicap={llevaHandicapDeClub(equipo, modoJuego) && !congelada && handicap.puedeEscribir(equipo)
+                ? () => handicap.abrir(equipo) : undefined}
             />
           ))}
 
@@ -537,6 +546,8 @@ function ScorerDeGrupo() {
           onCancelar={() => setConfirmFinalize(false)}
         />
       )}
+
+      <HandicapDeEquipoSheet h={handicap} />
 
       {confirmarTerminar && (
         <ConfirmarFinalizarHoja
