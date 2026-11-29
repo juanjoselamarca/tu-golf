@@ -87,7 +87,7 @@ describe('SharedBallTeamCard — equipo de club sin hándicap (se pone en la ron
 
   it('en gross con «Poner hándicap»: ni «HCP 0» ni «Neto» (bug 28-nov)', () => {
     pintarSinHcp(() => {})
-    expect(screen.getByRole('button', { name: /Falta el hándicap de Los Tigres/ }).textContent).toBe('Poner hándicap')
+    expect(screen.getByRole('button', { name: /^Poner hándicap de Los Tigres$/ }).textContent).toBe('Poner hándicap')
     expect(screen.queryByText(/HCP 0/)).toBeNull()
     expect(screen.queryByText('Neto')).toBeNull()
     expect(screen.getByText('+9')).toBeTruthy()   // el vs par gross
@@ -96,7 +96,7 @@ describe('SharedBallTeamCard — equipo de club sin hándicap (se pone en la ron
   it('el chip abre la hoja y mide al menos 44 px de alto', () => {
     const onHandicap = vi.fn()
     pintarSinHcp(onHandicap)
-    const chip = screen.getByRole('button', { name: /Falta el hándicap de Los Tigres/ })
+    const chip = screen.getByRole('button', { name: /^Poner hándicap de Los Tigres$/ })
     expect(chip.style.minHeight).toBe('44px')
     fireEvent.click(chip)
     expect(onHandicap).toHaveBeenCalledTimes(1)

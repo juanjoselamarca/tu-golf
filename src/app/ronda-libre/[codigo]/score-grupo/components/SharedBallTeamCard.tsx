@@ -222,7 +222,7 @@ function ChipDeHandicap({ nombre, handicap, falta, onTocar, theme }: {
     <button
       type="button"
       onClick={(e) => { e.stopPropagation(); onTocar() }}
-      aria-label={falta ? `Falta el hándicap de ${nombre}. Escribirlo` : `${texto}. Cambiar el hándicap de ${nombre}`}
+      aria-label={falta ? `Poner hándicap de ${nombre}` : `${texto}. Cambiar el hándicap de ${nombre}`}
       style={{
         minHeight: '44px', padding: '0 12px', borderRadius: '22px', cursor: 'pointer', touchAction: 'manipulation',
         display: 'inline-flex', alignItems: 'center',
