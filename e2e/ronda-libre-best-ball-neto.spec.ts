@@ -20,7 +20,8 @@ import { adminClient, cleanupRondaFixture, DEFAULT_COURSE_ID, DEFAULT_COURSE_NAM
  *  - repartir golpes por número de hoyo en vez de SI: Caro (CH 9) recibiría en los hoyos 1 y 3 y Los Coigües
  *    bajarían a −4;
  *  - sumar las dos bolas, o tomar el neto del jugador con mejor gross: cambia el total;
- *  - ordenar por gross: el orden se da vuelta (Robles +1 · Coigües +2 en gross).
+ *  - tomar el gross en el hoyo que anotó un solo jugador (el 5, solo Ana): Los Robles quedan en E;
+ *  - ordenar por gross: el orden se da vuelta (Robles +2 · Coigües +3 en gross).
  *
  * Corre contra la app local + base de pruebas (`e2e-local.mjs`); borra sus rondas en afterAll.
  */
@@ -158,23 +159,24 @@ test.describe('Ronda libre Best Ball neto — clasificación', () => {
     // CH = round(índice × 129/113 − 0,4): Ana 17,0 → 19,01 → 19 · Beto 2,0 → 1,88 → 2 · Caro 8,0 → 8,73 → 9 ·
     // Dani 25,0 → 28,14 → 28. Ningún valor queda cerca de ,5: el redondeo no es frontera.
     const robles = [
-      { nombre: 'Ana Roble', indice: 17.0, golpes: [5, 5, 4, 6] },
-      // Beto anota además el hoyo 5 (solo él): el hoyo cuenta para el equipo con SU neto (CH 2 no recibe en SI 11).
-      { nombre: 'Beto Roble', indice: 2.0, golpes: [4, 4, 3, 6, 4] },
+      // Ana anota además el hoyo 5 (sola): cuenta para el equipo con SU neto (5 − 1 golpe en SI 11 = 4, E), no con
+      // su gross (+1). Si el motor tomara el gross en un hoyo de una sola bola, Los Robles quedarían en E.
+      { nombre: 'Ana Roble', indice: 17.0, golpes: [5, 5, 4, 6, 5] },
+      { nombre: 'Beto Roble', indice: 2.0, golpes: [4, 4, 3, 6] },
     ]
     const coigues = [
-      { nombre: 'Caro Coigüe', indice: 8.0, golpes: [4, 5, 3, 6] },
+      { nombre: 'Caro Coigüe', indice: 8.0, golpes: [4, 6, 3, 6] },
       { nombre: 'Dani Coigüe', indice: 25.0, golpes: [5, 6, 3, 6] },
     ]
     expect([...robles, ...coigues].map(j => ch(j.indice)), 'course handicaps a mano').toEqual([19, 2, 9, 28])
 
     // A mano (par 4, 4, 3, 5, 4 · SI 13, 7, 15, 1, 11):
-    //   Robles  neto: Ana 4,4,3,4 · Beto 4,4,3,5,4 → mejor 4,4,3,4,4 = 19 vs 20 = −1 · gross 4,4,3,6,4 → +1 · Thru 5
-    //   Coigües neto: Caro 4,4,3,5 · Dani 4,4,2,4 → mejor 4,4,2,4 = 14 vs 16 = −2 · gross 4,5,3,6 → +2 · Thru 4
+    //   Robles  neto: Ana 4,4,3,4,4 · Beto 4,4,3,5 → mejor 4,4,3,4,4 = 19 vs 20 = −1 · gross 4,4,3,6,5 → +2 · Thru 5
+    //   Coigües neto: Caro 4,5,3,5 · Dani 4,4,2,4 → mejor 4,4,2,4 = 14 vs 16 = −2 · gross 4,6,3,6 → +3 · Thru 4
     const esperadoRobles = equipoVsPar(robles)
     const esperadoCoigues = equipoVsPar(coigues)
-    expect(esperadoRobles, 'Robles a mano').toEqual({ neto: -1, gross: 1, thru: 5 })
-    expect(esperadoCoigues, 'Coigües a mano').toEqual({ neto: -2, gross: 2, thru: 4 })
+    expect(esperadoRobles, 'Robles a mano').toEqual({ neto: -1, gross: 2, thru: 5 })
+    expect(esperadoCoigues, 'Coigües a mano').toEqual({ neto: -2, gross: 3, thru: 4 })
 
     const jugadores = [...robles, ...coigues]
     const { id, codigo } = await crearBestBallNeto(page.request, jugadores, [
