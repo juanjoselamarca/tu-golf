@@ -68,6 +68,7 @@ export default defineConfig({
         'historial-data-integrity.spec.ts',
         'import-csv-flow.spec.ts',
         'coach-deep.spec.ts',
+        'coach-progreso-datos.spec.ts',
         'torneo-anotar-mi-score.spec.ts',
         'import-fotos-lotes.spec.ts',
         'envivo-feed-render.spec.ts',
