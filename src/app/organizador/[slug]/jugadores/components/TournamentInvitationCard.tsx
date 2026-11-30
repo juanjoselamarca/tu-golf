@@ -4,17 +4,32 @@ import { useCallback, useRef, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import { copyToClipboard } from '@/lib/clipboard'
 import { SITE_URL } from '@/lib/site-url'
+import { torneoVisiblePublicamente } from '@/golf/tournament-status'
 
 interface Props {
   slug: string
   codigo: string
   tournamentName?: string
+  /** En borrador el link, el QR y el código dan «Este torneo no existe» (LB-13): no se ofrecen hasta abrir inscripciones. */
+  status: string
 }
+
+const estiloTarjeta = {
+  background: 'var(--bg-surface)',
+  border: '1px solid var(--border-md)',
+  borderRadius: '16px',
+  boxShadow: 'var(--shadow-card)',
+  padding: '24px 28px',
+  marginBottom: '24px',
+  textAlign: 'center',
+} as const
+
+const estiloEyebrow = { fontSize: '12px', color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '16px' } as const
 
 /** Tarjeta de invitación: QR + copiar link de unirse + código del torneo.
  *  El QR codifica la URL de inscripción para que el organizador lo imprima
  *  o lo proyecte en el club y los jugadores escaneen con el celular. */
-export function TournamentInvitationCard({ slug, codigo, tournamentName }: Props) {
+export function TournamentInvitationCard({ slug, codigo, tournamentName, status }: Props) {
   const [codeCopied, setCodeCopied] = useState(false)
   const [linkCopied, setLinkCopied] = useState(false)
   const qrRef = useRef<HTMLDivElement>(null)
@@ -62,21 +77,23 @@ export function TournamentInvitationCard({ slug, codigo, tournamentName }: Props
     img.src = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svgData)))}`
   }, [slug, codigo, tournamentName])
 
-  return (
-    <div
-      style={{
-        background: 'var(--bg-surface)',
-        border: '1px solid var(--border-md)',
-        borderRadius: '16px',
-        boxShadow: 'var(--shadow-card)',
-        padding: '24px 28px',
-        marginBottom: '24px',
-        textAlign: 'center',
-      }}
-    >
-      <div style={{ fontSize: '12px', color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '16px' }}>
-        Invitar jugadores
+  if (!torneoVisiblePublicamente(status)) {
+    return (
+      <div style={estiloTarjeta} data-testid="invitacion-borrador">
+        <div style={estiloEyebrow}>Invitar jugadores</div>
+        <p style={{ margin: 0, fontSize: '15px', fontWeight: 600, color: 'var(--text)' }}>
+          El link y el QR se activan al abrir inscripciones
+        </p>
+        <p style={{ margin: '6px 0 0', fontSize: '13px', color: 'var(--text-2)', lineHeight: 1.45 }}>
+          Mientras sea borrador, quien abra el link ve «este torneo no existe». Toca «Abrir inscripciones» abajo.
+        </p>
       </div>
+    )
+  }
+
+  return (
+    <div style={estiloTarjeta}>
+      <div style={estiloEyebrow}>Invitar jugadores</div>
 
       {/* QR Code */}
       <div
