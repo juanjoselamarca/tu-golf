@@ -939,7 +939,9 @@ create table public."tournament_groups" (
   "tee_time" timestamp with time zone,
   "ronda_libre_id" uuid,
   "sort_order" integer default 0,
-  "created_at" timestamp with time zone default now()
+  "created_at" timestamp with time zone default now(),
+  "handicap_comite" smallint,
+  "anotador_user_id" uuid
 );
 create table public."tournament_prizes" (
   "id" uuid default gen_random_uuid() not null,
@@ -1004,7 +1006,8 @@ create table public."tournaments" (
   "hcp_pct" smallint default 100 not null,
   "aviso_cierre_enviado_at" timestamp with time zone,
   "cerrado_automaticamente_at" timestamp with time zone,
-  "cierre_automatico" boolean default true not null
+  "cierre_automatico" boolean default true not null,
+  "hoyo_inicio" smallint default 1 not null
 );
 -- ===== 5. funciones =====
 CREATE OR REPLACE FUNCTION public.aprobar_en_juego_guard()
@@ -4505,6 +4508,7 @@ alter table public."tournament_drafts" add constraint "tournament_drafts_pkey" P
 alter table public."tournament_drafts" add constraint "tournament_drafts_status_check" CHECK ((status = ANY (ARRAY['draft'::text, 'creating'::text, 'created'::text, 'archived'::text])));
 alter table public."tournament_group_players" add constraint "tournament_group_players_group_id_player_id_key" UNIQUE (group_id, player_id);
 alter table public."tournament_group_players" add constraint "tournament_group_players_pkey" PRIMARY KEY (id);
+alter table public."tournament_groups" add constraint "tournament_groups_handicap_comite_check" CHECK (((handicap_comite IS NULL) OR ((handicap_comite >= 0) AND (handicap_comite <= 36))));
 alter table public."tournament_groups" add constraint "tournament_groups_pkey" PRIMARY KEY (id);
 alter table public."tournament_prizes" add constraint "tournament_prizes_kind_check" CHECK ((kind = ANY (ARRAY['gross'::text, 'neto'::text])));
 alter table public."tournament_prizes" add constraint "tournament_prizes_pkey" PRIMARY KEY (id);
@@ -4519,6 +4523,7 @@ alter table public."tournaments" add constraint "tournaments_formato_juego_check
 alter table public."tournaments" add constraint "tournaments_hcp_calc_mode_check" CHECK ((hcp_calc_mode = ANY (ARRAY['raw'::text, 'whs'::text])));
 alter table public."tournaments" add constraint "tournaments_hcp_pct_check" CHECK (((hcp_pct >= 50) AND (hcp_pct <= 100)));
 alter table public."tournaments" add constraint "tournaments_hole_count_check" CHECK ((hole_count = ANY (ARRAY[9, 18])));
+alter table public."tournaments" add constraint "tournaments_hoyo_inicio_check" CHECK ((hoyo_inicio = ANY (ARRAY[1, 10])));
 alter table public."tournaments" add constraint "tournaments_modo_juego_check" CHECK ((modo_juego = ANY (ARRAY['gross'::text, 'neto'::text])));
 alter table public."tournaments" add constraint "tournaments_pkey" PRIMARY KEY (id);
 alter table public."tournaments" add constraint "tournaments_slope_rating_check" CHECK (((slope_rating >= 55) AND (slope_rating <= 155)));
@@ -4627,6 +4632,7 @@ alter table public."tournament_drafts" add constraint "tournament_drafts_tournam
 alter table public."tournament_group_players" add constraint "tournament_group_players_group_id_fkey" FOREIGN KEY (group_id) REFERENCES public.tournament_groups(id) ON DELETE CASCADE;
 alter table public."tournament_group_players" add constraint "tournament_group_players_jugador_ronda_id_fkey" FOREIGN KEY (jugador_ronda_id) REFERENCES public.ronda_libre_jugadores(id);
 alter table public."tournament_group_players" add constraint "tournament_group_players_player_id_fkey" FOREIGN KEY (player_id) REFERENCES public.players(id) ON DELETE CASCADE;
+alter table public."tournament_groups" add constraint "tournament_groups_anotador_user_id_fkey" FOREIGN KEY (anotador_user_id) REFERENCES public.profiles(id) ON DELETE SET NULL;
 alter table public."tournament_groups" add constraint "tournament_groups_ronda_libre_id_fkey" FOREIGN KEY (ronda_libre_id) REFERENCES public.rondas_libres(id);
 alter table public."tournament_groups" add constraint "tournament_groups_tournament_id_fkey" FOREIGN KEY (tournament_id) REFERENCES public.tournaments(id) ON DELETE CASCADE;
 alter table public."tournament_prizes" add constraint "tournament_prizes_awarded_to_fkey" FOREIGN KEY (awarded_to) REFERENCES public.players(id) ON DELETE SET NULL;
@@ -4745,6 +4751,7 @@ CREATE INDEX idx_tournament_drafts_owner ON public.tournament_drafts USING btree
 CREATE INDEX idx_tournament_drafts_status ON public.tournament_drafts USING btree (status);
 CREATE INDEX idx_tournament_drafts_updated ON public.tournament_drafts USING btree (updated_at);
 CREATE INDEX idx_tournament_group_players_group ON public.tournament_group_players USING btree (group_id);
+CREATE INDEX idx_tournament_groups_anotador ON public.tournament_groups USING btree (anotador_user_id) WHERE (anotador_user_id IS NOT NULL);
 CREATE INDEX idx_tournament_groups_tournament ON public.tournament_groups USING btree (tournament_id);
 CREATE INDEX idx_tournament_rounds_course ON public.tournament_rounds USING btree (course_id);
 CREATE INDEX idx_tournament_rounds_tournament ON public.tournament_rounds USING btree (tournament_id);

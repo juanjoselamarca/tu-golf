@@ -46,6 +46,8 @@ export interface Tournament {
   afecta_estadisticas?:  boolean
   codigo?:               string | null
   total_rounds?:         number
+  /** Hoyo de salida del torneo: 1 o 10 (CHECK en la base). El Padre-Hijo del LB Open sale por el 10. */
+  hoyo_inicio?:          1 | 10
   created_at:            string
 }
 
@@ -57,6 +59,10 @@ export interface TournamentGroup {
   ronda_libre_id:   string | null
   sort_order:       number
   created_at:       string
+  /** Hándicap del grupo (pareja/equipo) escrito por el comité, 0..2*hoyos. NULL = sin escribir. */
+  handicap_comite?: number | null
+  /** Quién anota la tarjeta del grupo (profiles.id). Al iniciar pasa a rondas_libres.admin_user_id. */
+  anotador_user_id?: string | null
 }
 
 export interface TournamentGroupPlayer {
