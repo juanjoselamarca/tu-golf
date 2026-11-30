@@ -6,6 +6,7 @@
 import type { LiveTeam } from '../types'
 import { formatVsPar, formatThru, vsParColor } from './golf-format'
 import { esPrimerLugar } from '@/golf/core/posiciones'
+import { hasPlayData } from '@/golf/leaderboard/board-rules'
 import { posicionesDeEquipos, type PosicionesPorId } from '../posiciones-en-vivo'
 
 export interface TeamLeaderboardProps {
@@ -98,7 +99,7 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones }: TeamLe
           {sorted.map((t, idx) => {
             const posicion = positions.get(t.id) ?? null
             // Sin hoyos jugados no hay score: «0 · E» parecía un equipo jugando a par (LB-15).
-            const sinHoyos = t.thru <= 0
+            const sinHoyos = !hasPlayData({ holesPlayed: t.thru })
             const isLeader = esPrimerLugar(posicion)
             const isEvenRow = idx % 2 === 1
             const rowStyle: React.CSSProperties = {
