@@ -34,7 +34,7 @@ import {
   estadoAntesDeDeshacer,
   gruposDelComiteCambiaron,
   handicapsCambiaronAlIniciar,
-  hoyoDeSalidaCambioAlIniciar,
+  rondaDeSalidaCambioAlIniciar,
   fetchContextoHcpDeEquipos,
   fetchStartGroups,
   gruposSinTarjeta,
@@ -198,7 +198,7 @@ export async function POST(
     // El comité (otra pestaña) cambió el hándicap o el anotador de un grupo, o el hoyo de salida, mientras se armaban
     // las tarjetas: quedaron con lo viejo. Se deshace lo armado y se reintenta, igual que con un hándicap individual.
     if (gruposDelComiteCambiaron(groups, finales)) return fallar(ERROR_COMITE_CAMBIO_AL_INICIAR, 409)
-    const hoyoCambio = await hoyoDeSalidaCambioAlIniciar(svc, t.id, t, ronda1)
+    const hoyoCambio = await rondaDeSalidaCambioAlIniciar(svc, t.id, t, ronda1)
     if (hoyoCambio === 'error') return fallar('No se pudo verificar el hoyo de salida. Intenta de nuevo.', 500)
     if (hoyoCambio) return fallar(ERROR_COMITE_CAMBIO_AL_INICIAR, 409)
 

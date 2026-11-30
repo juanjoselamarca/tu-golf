@@ -245,7 +245,7 @@ describe('POST /api/torneos/[slug]/start', () => {
       const res = await call()
       expect(res.status).toBe(400)
       expect((await res.json()).error).toBe(
-        'El torneo sale por el hoyo 10 y juega del 10 al 18, pero la cancha no tiene ninguno cargado. Elige una cancha con esos hoyos o cambia el hoyo de salida a 1.',
+        'El torneo sale por el hoyo 10 y juega del 10 al 18, pero la cancha no tiene ninguno con par y stroke index. Elige una cancha que tenga esos hoyos completos.',
       )
       expect(mockMaterialize).not.toHaveBeenCalled()
     })
@@ -255,7 +255,7 @@ describe('POST /api/torneos/[slug]/start', () => {
       tables.course_holes = { data: hoyos(1, 18).data.filter((h) => h.numero !== 14), error: null }
       const res = await call()
       expect(res.status).toBe(400)
-      expect((await res.json()).error).toMatch(/le faltan: 14\./)
+      expect((await res.json()).error).toMatch(/en: 14\./)
     })
 
     // Revisión Fable (PR #934, P2-3): el número solo no basta; un hoyo sin par o sin SI cuenta como faltante.
@@ -268,7 +268,7 @@ describe('POST /api/torneos/[slug]/start', () => {
       }
       const res = await call()
       expect(res.status).toBe(400)
-      expect((await res.json()).error).toMatch(/le faltan: 12, 15\./)
+      expect((await res.json()).error).toMatch(/en: 12, 15\./)
       expect(mockMaterialize).not.toHaveBeenCalled()
     })
 

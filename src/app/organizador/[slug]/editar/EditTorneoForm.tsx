@@ -187,7 +187,7 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
               <p style={{ fontSize: '12px', color: 'var(--error-fg)', marginTop: '8px' }}>No se puede cambiar el formato después de que los jugadores comenzaron a scorear.</p>
             )}
             {!tournament.has_scores && tournament.status != null && tournament.status !== 'draft' && (
-              <p style={{ fontSize: '12px', color: 'var(--error-fg)', marginTop: '8px' }}>No se puede cambiar el formato una vez que el torneo fue publicado.</p>
+              <p style={{ fontSize: '12px', color: 'var(--error-fg)', marginTop: '8px' }}>{tournament.status === 'open' ? 'Para cambiar el formato, vuelve el torneo a borrador.' : 'El formato ya no se puede cambiar: el torneo empezó.'}</p>
             )}
           </div>
 
@@ -207,7 +207,7 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
                 <p style={{ fontSize: '12px', color: 'var(--error-fg)', marginTop: '8px' }}>No se puede cambiar el número de hoyos después de que los jugadores comenzaron a scorear.</p>
               )}
               {!tournament.has_scores && tournament.status != null && tournament.status !== 'draft' && (
-                <p style={{ fontSize: '12px', color: 'var(--error-fg)', marginTop: '8px' }}>No se puede cambiar el número de hoyos una vez que el torneo fue publicado.</p>
+                <p style={{ fontSize: '12px', color: 'var(--error-fg)', marginTop: '8px' }}>{tournament.status === 'open' ? 'Para cambiar los hoyos, vuelve el torneo a borrador.' : 'Los hoyos ya no se pueden cambiar: el torneo empezó.'}</p>
               )}
             </div>
             <div style={{ flex: 1 }}>

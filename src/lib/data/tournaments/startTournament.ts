@@ -69,7 +69,7 @@ export {
   ERROR_COMITE_CAMBIO_AL_INICIAR,
   ERROR_HANDICAP_CAMBIO_AL_INICIAR,
   gruposDelComiteCambiaron,
-  hoyoDeSalidaCambioAlIniciar,
+  rondaDeSalidaCambioAlIniciar,
   fetchContextoHcpDeEquipos,
   handicapsCambiaronAlIniciar,
   type ContextoHcpDeEquipos,

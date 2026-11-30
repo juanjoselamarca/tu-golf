@@ -146,13 +146,14 @@ export function gruposDelComiteCambiaron(
 }
 
 /**
- * ¿El hoyo de salida EFECTIVO del torneo es hoy otro que el que se usó para armar las tarjetas (el torneo `usado` y
- * su `ronda1`, leídos al empezar)? Se relee todo lo que lo decide (`hoyo_inicio`, `hole_count` y el
+ * ¿La ronda armada (hoyo de salida EFECTIVO, cantidad de hoyos y formato) es hoy otra que la que se usó para armar
+ * las tarjetas (el torneo `usado` y su `ronda1`, leídos al empezar)? Un 18 que pasó a 9 en stroke play sale por el 1
+ * antes y después, pero sus tarjetas quedarían a 18 con el torneo a 9: también cuenta como cambio. Se relee todo lo que lo decide (`hoyo_inicio`, `hole_count` y el
  * formato), no solo el número crudo: pasar el torneo de 9 a 18 o de scramble a stroke play deja un 10 guardado que ya
  * sale por el 1, y la tarjeta armada por el 10 quedaría mal. Al revés, un 10 crudo que no cambia el efectivo (un 18
  * hoyos) no frena el inicio. 'error' si la relectura falla: tampoco se inicia a ciegas.
  */
-export async function hoyoDeSalidaCambioAlIniciar(
+export async function rondaDeSalidaCambioAlIniciar(
   svc: SupabaseClient,
   torneoId: string,
   usado: Pick<StartTournamentInfo, 'hoyo_inicio' | 'format' | 'formato_juego'>,
@@ -169,7 +170,10 @@ export async function hoyoDeSalidaCambioAlIniciar(
   }
   const ahora = data as TournamentRoundBase & Pick<StartTournamentInfo, 'hoyo_inicio' | 'format' | 'formato_juego'>
   // Mismos insumos que la tarjeta (`materializeGroupScorecard`): hoyos de la ronda 1 y el formato resuelto.
-  const antes = hoyoDeSalidaEfectivo(usado.hoyo_inicio, ronda1.holeCount, resolveFormatoJuego(usado))
+  const formatoAntes = resolveFormatoJuego(usado)
+  const formatoAhora = resolveFormatoJuego(ahora)
   const hoyosRonda1Ahora = resolveRoundPlayConfig(ahora, [], 1).holeCount
-  return hoyoDeSalidaEfectivo(ahora.hoyo_inicio, hoyosRonda1Ahora, resolveFormatoJuego(ahora)) !== antes
+  if (hoyosRonda1Ahora !== ronda1.holeCount || formatoAhora !== formatoAntes) return true
+  return hoyoDeSalidaEfectivo(ahora.hoyo_inicio, hoyosRonda1Ahora, formatoAhora)
+    !== hoyoDeSalidaEfectivo(usado.hoyo_inicio, ronda1.holeCount, formatoAntes)
 }
