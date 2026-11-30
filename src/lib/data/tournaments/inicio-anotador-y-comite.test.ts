@@ -299,31 +299,40 @@ describe('inicio: el comité cambia un grupo o el hoyo de salida mientras se arm
     svcCon({ data: { ...scramble9, hole_count: 9, course_id: 'c', date_start: '2026-12-10', ...cambios }, error: null })
 
   it('hoyo de salida releído: igual, distinto o error de lectura', async () => {
-    const porEl1 = { hoyo_inicio: 1, format: 'stroke_play', formato_juego: null }
-    expect(await rondaDeSalidaCambioAlIniciar(svcCon({ data: { ...porEl1, hole_count: 18 }, error: null }), 't', porEl1, { holeCount: 18 })).toBe(false)
-    expect(await rondaDeSalidaCambioAlIniciar(svcCon({ data: { ...porEl1, hoyo_inicio: null, hole_count: 18 }, error: null }), 't', porEl1, { holeCount: 18 })).toBe(false)
-    expect(await rondaDeSalidaCambioAlIniciar(releido({}), 't', scramble9, { holeCount: 9 })).toBe(false)
-    expect(await rondaDeSalidaCambioAlIniciar(releido({ hoyo_inicio: 1 }), 't', scramble9, { holeCount: 9 })).toBe(true)
-    expect(await rondaDeSalidaCambioAlIniciar(svcCon({ data: null, error: new Error('x') }), 't', scramble9, { holeCount: 9 })).toBe('error')
+    const porEl1 = { hoyo_inicio: 1, format: 'stroke_play', formato_juego: null, course_id: 'c' }
+    expect(await rondaDeSalidaCambioAlIniciar(svcCon({ data: { ...porEl1, hole_count: 18 }, error: null }), 't', porEl1, { holeCount: 18, courseId: 'c' })).toBe(false)
+    expect(await rondaDeSalidaCambioAlIniciar(svcCon({ data: { ...porEl1, hoyo_inicio: null, hole_count: 18 }, error: null }), 't', porEl1, { holeCount: 18, courseId: 'c' })).toBe(false)
+    expect(await rondaDeSalidaCambioAlIniciar(releido({}), 't', scramble9, { holeCount: 9, courseId: 'c' })).toBe(false)
+    expect(await rondaDeSalidaCambioAlIniciar(releido({ hoyo_inicio: 1 }), 't', scramble9, { holeCount: 9, courseId: 'c' })).toBe(true)
+    expect(await rondaDeSalidaCambioAlIniciar(svcCon({ data: null, error: new Error('x') }), 't', scramble9, { holeCount: 9, courseId: 'c' })).toBe('error')
   })
 
   it('el hoyo_inicio crudo sigue en 10 pero el efectivo pasó al 1: cambió (P2-2 de #934)', async () => {
     // De 9 a 18 hoyos: un 18 sale siempre por el 1; la tarjeta armada por el 10 quedaría mal.
-    expect(await rondaDeSalidaCambioAlIniciar(releido({ hole_count: 18 }), 't', scramble9, { holeCount: 9 })).toBe(true)
+    expect(await rondaDeSalidaCambioAlIniciar(releido({ hole_count: 18 }), 't', scramble9, { holeCount: 9, courseId: 'c' })).toBe(true)
     // De scramble a stroke play: un individual no sale por el 10.
-    expect(await rondaDeSalidaCambioAlIniciar(releido({ format: 'stroke_play', formato_juego: 'stroke_play' }), 't', scramble9, { holeCount: 9 })).toBe(true)
+    expect(await rondaDeSalidaCambioAlIniciar(releido({ format: 'stroke_play', formato_juego: 'stroke_play' }), 't', scramble9, { holeCount: 9, courseId: 'c' })).toBe(true)
   })
 
   it('mismo hoyo de salida pero cambiaron los hoyos o el formato: cambió (relectura completa)', async () => {
     const usado18 = { hoyo_inicio: 1, format: 'stroke_play', formato_juego: 'stroke_play' }
     // 18 → 9 en stroke play: sale por el 1 antes y después, pero las tarjetas quedarían a 18.
-    expect(await rondaDeSalidaCambioAlIniciar(releido({ ...usado18, hole_count: 9 }), 't', usado18, { holeCount: 18 })).toBe(true)
+    expect(await rondaDeSalidaCambioAlIniciar(releido({ ...usado18, hole_count: 9 }), 't', usado18, { holeCount: 18, courseId: 'c' })).toBe(true)
     // Stroke play → stableford a 18: mismo hoyo, mismos hoyos, otro formato.
-    expect(await rondaDeSalidaCambioAlIniciar(releido({ ...usado18, hole_count: 18, format: 'stableford', formato_juego: 'stableford' }), 't', usado18, { holeCount: 18 })).toBe(true)
+    expect(await rondaDeSalidaCambioAlIniciar(releido({ ...usado18, hole_count: 18, format: 'stableford', formato_juego: 'stableford' }), 't', usado18, { holeCount: 18, courseId: 'c' })).toBe(true)
+  })
+
+  it('otra cancha releída: cambió (otro par y otro SI)', async () => {
+    expect(await rondaDeSalidaCambioAlIniciar(releido({ course_id: 'otra' }), 't', scramble9, { holeCount: 9, courseId: 'c' })).toBe(true)
+  })
+
+  it('formato_juego null contra el mismo formato escrito: no cambió (se compara el resuelto, no la columna)', async () => {
+    const usadoNull = { hoyo_inicio: 10, format: 'scramble', formato_juego: null }
+    expect(await rondaDeSalidaCambioAlIniciar(releido({}), 't', usadoNull, { holeCount: 9, courseId: 'c' })).toBe(false)
   })
 
   it('un 10 crudo que no cambia el efectivo (18 hoyos sale por el 1) no frena el inicio', async () => {
     const usado18 = { hoyo_inicio: 1, format: 'stroke_play', formato_juego: 'stroke_play' }
-    expect(await rondaDeSalidaCambioAlIniciar(releido({ ...usado18, hoyo_inicio: 10, hole_count: 18 }), 't', usado18, { holeCount: 18 })).toBe(false)
+    expect(await rondaDeSalidaCambioAlIniciar(releido({ ...usado18, hoyo_inicio: 10, hole_count: 18 }), 't', usado18, { holeCount: 18, courseId: 'c' })).toBe(false)
   })
 })

@@ -80,7 +80,7 @@ beforeEach(() => {
   delete tables.course_holes
   statusUpdates.length = 0
   updateResult = { data: [{ id: 't1' }], error: null }
-  statusAlReleer = { data: { status: 'open' }, error: null }
+  statusAlReleer = { data: { status: 'open', course_id: 'c1' }, error: null }
   mockRateLimit.mockReset().mockReturnValue({ allowed: true })
   mockGetUser.mockResolvedValue({ data: { user: { id: 'org' } } })
   mockEnsure.mockReset().mockResolvedValue(true)
@@ -91,7 +91,7 @@ beforeEach(() => {
     error: null,
   })
   tables.tournaments = {
-    data: { id: 't1', slug: 'mi-torneo', organizer_id: 'org', status: 'open', format: 'stroke_play', total_rounds: 1, courses: null, hcp_calc_mode: 'whs' },
+    data: { id: 't1', slug: 'mi-torneo', organizer_id: 'org', status: 'open', format: 'stroke_play', total_rounds: 1, course_id: 'c1', courses: null, hcp_calc_mode: 'whs' },
     error: null,
   }
   tables.players = {
@@ -208,7 +208,7 @@ describe('POST /api/torneos/[slug]/start', () => {
   // Revisión Fable (PR #934, P2-2): se compara el hoyo de salida EFECTIVO. Un 10 guardado en un torneo de 18 sale por
   // el 1 igual que antes: las tarjetas armadas siguen bien y el inicio no se frena.
   it('el hoyo_inicio crudo pasa a 10 pero el efectivo sigue en 1 (18 hoyos) → inicia', async () => {
-    statusAlReleer = { data: { status: 'open', hoyo_inicio: 10, hole_count: 18 }, error: null }
+    statusAlReleer = { data: { status: 'open', hoyo_inicio: 10, hole_count: 18, course_id: 'c1' }, error: null }
     const res = await call()
     expect(res.status).toBe(200)
     expect(statusPuesto()).toBe(true)

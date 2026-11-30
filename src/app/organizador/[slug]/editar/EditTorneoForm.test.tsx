@@ -25,6 +25,7 @@ describe('EditTorneoForm — selector de hoyos', () => {
     expect(botonHoyos(9).disabled).toBe(true)
     expect(botonHoyos(18).disabled).toBe(true)
     expect(screen.getByText(status === 'open' ? 'Para cambiar los hoyos, vuelve el torneo a borrador.' : 'Los hoyos ya no se pueden cambiar: el torneo empezó.')).toBeTruthy()
+    expect(screen.getByText(status === 'open' ? 'Para cambiar el formato, vuelve el torneo a borrador.' : 'El formato ya no se puede cambiar: el torneo empezó.')).toBeTruthy()
   })
 
   it('borrador: hoyos editables', () => {

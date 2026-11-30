@@ -120,9 +120,12 @@ export async function handicapsCambiaronAlIniciar(
   })
 }
 
-/** Copy cuando el comité cambió hándicap, anotador o hoyo de salida mientras el torneo se iniciaba. */
+/** Copy cuando el comité cambió un grupo o la ronda (hoyos, formato, cancha, hoyo de salida) mientras el torneo se iniciaba. */
 export const ERROR_COMITE_CAMBIO_AL_INICIAR =
-  'El comité cambió un grupo (hándicap, anotador u hoyo de salida) mientras se iniciaba el torneo. Intenta iniciar de nuevo.'
+  'El comité cambió el torneo o un grupo mientras se iniciaba. Intenta iniciar de nuevo.'
+
+/** Copy cuando no se pudo releer la configuración de la ronda al iniciar. */
+export const ERROR_RELEER_RONDA_AL_INICIAR = 'No se pudo verificar la configuración del torneo. Intenta de nuevo.'
 
 /**
  * ¿Algún grupo tiene hoy otro hándicap del comité o anotador que el que se usó para armar su tarjeta? `usados`: los
@@ -146,10 +149,10 @@ export function gruposDelComiteCambiaron(
 }
 
 /**
- * ¿La ronda armada (hoyo de salida EFECTIVO, cantidad de hoyos y formato) es hoy otra que la que se usó para armar
- * las tarjetas (el torneo `usado` y su `ronda1`, leídos al empezar)? Un 18 que pasó a 9 en stroke play sale por el 1
- * antes y después, pero sus tarjetas quedarían a 18 con el torneo a 9: también cuenta como cambio. Se relee todo lo que lo decide (`hoyo_inicio`, `hole_count` y el
- * formato), no solo el número crudo: pasar el torneo de 9 a 18 o de scramble a stroke play deja un 10 guardado que ya
+ * ¿La ronda armada (cancha, cantidad de hoyos, formato y hoyo de salida EFECTIVO) es hoy otra que la que se usó para
+ * armar las tarjetas (el torneo `usado` y su `ronda1`, leídos al empezar)? Cualquiera de esas cosas cambia la tarjeta:
+ * un 18 que pasó a 9 en stroke play sale por el 1 antes y después, pero sus tarjetas quedarían a 18; otra cancha trae
+ * otro par y otro SI. Del hoyo de salida se compara el efectivo, no el número crudo: pasar el torneo de 9 a 18 o de scramble a stroke play deja un 10 guardado que ya
  * sale por el 1, y la tarjeta armada por el 10 quedaría mal. Al revés, un 10 crudo que no cambia el efectivo (un 18
  * hoyos) no frena el inicio. 'error' si la relectura falla: tampoco se inicia a ciegas.
  */
@@ -157,7 +160,7 @@ export async function rondaDeSalidaCambioAlIniciar(
   svc: SupabaseClient,
   torneoId: string,
   usado: Pick<StartTournamentInfo, 'hoyo_inicio' | 'format' | 'formato_juego'>,
-  ronda1: Pick<StartRoundConfig, 'holeCount'>,
+  ronda1: Pick<StartRoundConfig, 'holeCount' | 'courseId'>,
 ): Promise<boolean | 'error'> {
   const { data, error } = await svc
     .from('tournaments')
@@ -165,15 +168,17 @@ export async function rondaDeSalidaCambioAlIniciar(
     .eq('id', torneoId)
     .maybeSingle()
   if (error || !data) {
-    void captureError(error ?? new Error('sin datos'), { context: 'start-tournament.releer-hoyo-inicio', level: 'error' })
+    void captureError(error ?? new Error('sin datos'), { context: 'start-tournament.releer-ronda', level: 'error' })
     return 'error'
   }
   const ahora = data as TournamentRoundBase & Pick<StartTournamentInfo, 'hoyo_inicio' | 'format' | 'formato_juego'>
   // Mismos insumos que la tarjeta (`materializeGroupScorecard`): hoyos de la ronda 1 y el formato resuelto.
   const formatoAntes = resolveFormatoJuego(usado)
   const formatoAhora = resolveFormatoJuego(ahora)
-  const hoyosRonda1Ahora = resolveRoundPlayConfig(ahora, [], 1).holeCount
+  const ronda1Ahora = resolveRoundPlayConfig(ahora, [], 1)
+  const hoyosRonda1Ahora = ronda1Ahora.holeCount
   if (hoyosRonda1Ahora !== ronda1.holeCount || formatoAhora !== formatoAntes) return true
+  if ((ronda1Ahora.courseId ?? null) !== (ronda1.courseId ?? null)) return true
   return hoyoDeSalidaEfectivo(ahora.hoyo_inicio, hoyosRonda1Ahora, formatoAhora)
     !== hoyoDeSalidaEfectivo(usado.hoyo_inicio, ronda1.holeCount, formatoAntes)
 }
