@@ -15,10 +15,13 @@
 --
 -- Permisos: authenticated ya tiene SELECT/INSERT/UPDATE de tabla en ambas (la policy "Organizer manage
 -- tournament_groups" limita la escritura al organizador). anon lee tournaments entera (grant de tabla) y
--- tournament_groups por columnas: NO se le da anotador_user_id (quién anota es dato del scorer, no del espectador,
--- mismo criterio que ronda_equipos) ni handicap_comite (el espectador ve el neto ya calculado, no el insumo).
--- El trigger grupos_fijos_grupo solo congela ronda_libre_id/tournament_id: el comité puede cambiar anotador y
--- hándicap con el torneo en curso (el PR del panel decide cómo se propaga a la tarjeta).
+-- tournament_groups por columnas: no se le agregan anotador_user_id ni handicap_comite. Esto NO es privacidad:
+-- authenticated las lee de cualquier torneo (policy "Public read" + grant de tabla) y, al iniciar, el hándicap
+-- se copia a ronda_equipos.handicap_equipo, que anon sí lee. Una vista sin sesión previa al inicio no puede
+-- mostrarlas (42501).
+-- El trigger grupos_fijos_grupo solo congela ronda_libre_id/tournament_id: estas columnas siguen editables con el
+-- torneo en curso, pero la tarjeta ya copió el hándicap al iniciar. El panel NUNCA debe escribir solo
+-- handicap_comite tras el inicio: o propaga por la RPC del hándicap de club o bloquea la edición.
 --
 -- Aditiva e inocua sola. Idempotente.
 -- Rollback: supabase/migrations/rollback/20261130_torneo_hoyo_inicio_hcp_comite_anotador_rollback.sql
