@@ -1,0 +1,14 @@
+{
+  "_doc": "Foco temporal de los agentes nocturnos. Lo lee scripts/ceo/foco-temporal.mjs. Rige las noches con fecha entre 'desde' y 'hasta' (inclusive, fecha de Chile de la noche). Fuera de ese rango no hace nada: los agentes vuelven solos a su labor normal. Pedido por Juanjo el 29-nov-2026 para el LB Open (jue 10-dic).",
+  "desde": "2026-11-29",
+  "hasta": "2026-12-12",
+  "titulo": "LB Open 2026 — organizar torneos en match play y scramble",
+  "instrucciones": [
+    "Hasta el 12-dic-2026, TODO tu trabajo de esta noche se concentra en un solo frente: que organizar y jugar un torneo en modalidad MATCH PLAY y en modalidad SCRAMBLE sea perfecto. Motor, diseño, UX/UI y detalles del flujo del organizador, del anotador y del espectador. Tu especialidad (la de tu prompt) se aplica SOLO a ese frente; lo que no toque match play o scramble de torneo queda para después del 12-dic.",
+    "Contexto: jueves 10-dic-2026, LB Open en Los Leones. Ryder Junior vs Senior = torneo match play neto a 9 hoyos (1-9), 6 matches singles, copa por puntos. Padre-Hijo = torneo scramble de parejas neto a 9 hoyos saliendo por el 10 (10-18), hándicap de pareja escrito por el comité. Ambos se organizan por 'Organiza un torneo', no por ronda rápida. Polling, nunca Realtime.",
+    "Lee primero docs/BUGS_LB_OPEN.md y docs/AUDITORIA_LB_OPEN_2026-11-29.md (si no están en main, en la rama chore/lb-open-mision-claude). NO dupliques un bug ya listado ni un PR abierto: revisa `gh pr list --search LB` antes de empezar. No toques ramas feat/lb-* ni fix/lb-* que no sean tuyas.",
+    "Qué buscar, por especialidad: qa-design → pantallas del organizador (crear torneo, grupos, matches, inscritos, scoring, cierre), del anotador y del tablero en vivo en esos dos formatos, a 390 px, uso en cancha (≥44 px, una mano, sol). dead-end-hunter → callejones sin salida y estados vacíos/errores en esos flujos. e2e-writer → E2E en la base de pruebas de un torneo match play y uno scramble de punta a punta (crear, iniciar, anotar, en vivo, cerrar). data-quality → datos de Los Leones (par, SI, tees, rating/slope por género) y consistencia de torneos match play/scramble existentes; solo lectura en prod.",
+    "Motor de golf (src/golf/) y todo lo de zona crítica: abre el PR con tests y déjalo para la mañana, como siempre (night-rules). Cada bug que encuentres y no alcances a arreglar va como fila nueva en docs/BUGS_LB_OPEN.md dentro de tu PR, con severidad P0/P1/P2.",
+    "Nunca crees torneos, rondas ni usuarios de prueba en prod. Nunca promuevas a prod."
+  ]
+}

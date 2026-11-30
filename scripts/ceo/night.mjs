@@ -16,6 +16,7 @@
  */
 
 import { existsSync, readFileSync, writeFileSync, appendFileSync, mkdirSync } from 'node:fs';
+import { leerFoco, bloqueFoco } from './foco-temporal.mjs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawn } from 'node:child_process';
@@ -90,7 +91,7 @@ export function nextQuietEnd(ms) {
 }
 
 export function createNightRunner(ctx) {
-  const { repoRoot, logsDir, locksDir, promptsDir, scriptPath, agents, refreshAuth } = ctx;
+  const { repoRoot, logsDir, locksDir, promptsDir, scriptPath, agents, refreshAuth, focoPath } = ctx;
   const now = ctx.now || makeClock();
   const cliRetryDelays = ctx.cliRetryDelaysMs ?? CLI_RETRY_DELAYS_MS;
   const sleep = ctx.sleep || (ms => new Promise(r => setTimeout(r, ms)));
@@ -198,6 +199,10 @@ export function createNightRunner(ctx) {
 
   function buildPrompt(job, wt, night, budgetUsd) {
     let prompt = readFileSync(resolve(promptsDir, `${job.agent}.md`), 'utf8');
+    // Foco temporal (config/foco-nocturno.json): solo rige entre sus fechas; el resumen no lo lleva.
+    if (job.agent !== 'resumen-ceo') {
+      prompt = bloqueFoco(leerFoco(focoPath ?? resolve(repoRoot, 'config/foco-nocturno.json'), log), night.nightId) + prompt;
+    }
     const dow = new Date(now()).toLocaleDateString('en-US', { weekday: 'long' }).toLowerCase();
     prompt = prompt
       .replace(/\{\{DATE\}\}/g, night.nightId)
