@@ -13,21 +13,26 @@ const ctxWhs: LegacyHcpContext = {
   courseTees: [{ id: 't1', nombre: 'Blancas', rating: 71, slope: 125, yardaje_total: 6200 }],
   hcpPct: 100,
 }
+// Cancha y contexto que lee `fetchContextoHcpDeEquipos`: por defecto, sin catálogo; el Padre-Hijo los cambia.
+let catalogoDeLaCancha: Array<{ numero: number; par: number }> = []
+let ctxDeLaCancha: LegacyHcpContext = ctxWhs
 vi.mock('./leaderboard', () => ({
-  fetchCourseHoles: async () => [],
-  fetchLegacyHcpContext: async () => ctxWhs,
+  fetchCourseHoles: async () => catalogoDeLaCancha,
+  fetchLegacyHcpContext: async () => ctxDeLaCancha,
 }))
 
 import {
   editarHandicapInscrito,
   origenDelEmbed,
   planDeEdicion,
+  TORNEO_PARA_EDITAR_SELECT,
   type LecturaDeEdicion,
   type TorneoParaEditar,
 } from './editarHandicapInscrito'
 import { handicapsDeEquipoDelGrupo } from './teamRounds'
 import { filaDeHandicapDeTorneo } from '@/golf/ronda-libre/handicap-tarjeta-de-torneo'
-import type { StartPlayer } from './startTournament'
+import { fetchContextoHcpDeEquipos, type StartPlayer } from './startTournament'
+import { CATALOGO_LEONES, CTX_LEONES, JUEGO_PAREJA_9_24_POR_LA_VUELTA } from './__fixtures__/padre-hijo-por-el-10'
 
 const jugador = (id: string, hcp: number | null, user_id: string | null = 'u-' + id): StartPlayer => ({
   id,
@@ -50,6 +55,7 @@ const torneoDe = (formato_juego: string, hcp_calc_mode: string | null = 'whs'): 
   course_name: null,
   course_id: null,
   hole_count: 18,
+  hoyo_inicio: 1,
   date_start: null,
   total_rounds: 1,
   team_config: null,
@@ -57,7 +63,7 @@ const torneoDe = (formato_juego: string, hcp_calc_mode: string | null = 'whs'): 
   courses: null,
 })
 
-const contexto = { hcp: { ctx: ctxWhs, parTotal: 71, parDe18Hoyos: 71 }, holeCount: 18 }
+const contexto = { ctx: ctxWhs, parTotal: 71, parDe18Hoyos: 71, holeCount: 18, hoyoInicio: 1 as const }
 
 describe('planDeEdicion — tarjeta', () => {
   it('WHS individual con tarjeta: la fila lleva el valor nuevo (misma regla que el inicio)', () => {
@@ -106,7 +112,7 @@ describe('planDeEdicion — equipo', () => {
     const plan = planDeEdicion({ torneo: torneoDe('scramble'), lectura, esperado: null, valor: 10, contexto })
     const alIniciar = handicapsDeEquipoDelGrupo({
       formato: 'scramble', members: [jugador('a', 10), jugador('b', 20)], handicap: null,
-      ctx: ctxWhs, parTotal: 71, holeCount: 18, parDe18Hoyos: 71,
+      contexto: { ctx: ctxWhs, parTotal: 71, holeCount: 18, parDe18Hoyos: 71, hoyoInicio: 1 },
     })
     expect(alIniciar).toEqual({ completo: 7, juego: 7 })
     expect(plan).toMatchObject({
@@ -184,6 +190,8 @@ beforeEach(() => {
   rpcRespuestas = []
   rpcLlamadas = []
   alEscribir = null
+  catalogoDeLaCancha = []
+  ctxDeLaCancha = ctxWhs
 })
 
 describe('editarHandicapInscrito', () => {
@@ -235,6 +243,37 @@ describe('editarHandicapInscrito', () => {
       p_base: [{ player_id: 'b', esperado: 20 }],
       p_equipos: [{ equipo_id: 'E', handicap_equipo: 7, handicap_equipo_juego: 7 }],
     })
+  })
+
+  // Revisión Fable (PR #934, P0): corregir el índice de un miembro del Padre-Hijo (scramble de 9 por el 10) medía la
+  // pareja con el par y los ratings de la ida (5) y no con los de la vuelta que usó el inicio (6).
+  it('Padre-Hijo por el 10: el equipo corregido tiene el mismo hándicap de juego que al iniciar (vuelta, no ida)', async () => {
+    catalogoDeLaCancha = CATALOGO_LEONES
+    ctxDeLaCancha = CTX_LEONES
+    db.players = [
+      { ...jugador('a', 5), tee_id: 'azul', tournament_id: 'T' },
+      { ...jugador('b', 24), tee_id: 'azul', tournament_id: 'T' },
+    ]
+    db.tournament_group_players = [{ player_id: 'a', jugador_ronda_id: 'jr-a' }, { player_id: 'b', jugador_ronda_id: 'jr-b' }]
+    db.ronda_equipo_jugadores = [{ equipo_id: 'E', jugador_id: 'jr-a', orden: 0 }, { equipo_id: 'E', jugador_id: 'jr-b', orden: 1 }]
+    const torneo = { ...torneoDe('scramble'), course_id: 'leones', hole_count: 9, hoyo_inicio: 10 }
+
+    expect(await editarHandicapInscrito(svc, torneo, 'a', 5, 9)).toEqual({ ok: true, valor: 9 })
+
+    const alIniciar = handicapsDeEquipoDelGrupo({
+      formato: 'scramble',
+      members: [{ ...jugador('a', 9), tee_id: 'azul' }, { ...jugador('b', 24), tee_id: 'azul' }],
+      handicap: null,
+      contexto: (await fetchContextoHcpDeEquipos(svc, torneo, { courseId: 'leones', holeCount: 9, date: null }))!,
+    })
+    expect(alIniciar.juego).toBe(JUEGO_PAREJA_9_24_POR_LA_VUELTA)
+    expect(rpcLlamadas[0]).toMatchObject({
+      p_equipos: [{ equipo_id: 'E', handicap_equipo: alIniciar.completo, handicap_equipo_juego: JUEGO_PAREJA_9_24_POR_LA_VUELTA }],
+    })
+  })
+
+  it('el SELECT del torneo para editar y colocar trae el hoyo de salida (sin él, todo sale por el 1)', () => {
+    expect(TORNEO_PARA_EDITAR_SELECT.split(/,\s*/)).toContain('hoyo_inicio')
   })
 
   // Revisión Fable P1-1: blur + Enter guardan dos veces con el mismo esperado; el segundo PUT no es

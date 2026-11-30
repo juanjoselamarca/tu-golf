@@ -30,7 +30,7 @@ import {
 import type { FormatoJuego, ModoJuego } from '@/golf/core/rules'
 import { hoyosDeLaVuelta } from '@/golf/courses/vueltas'
 import { parDeLaRondaDelTorneo } from '@/golf/core/course-handicap'
-import { hoyoDeSalidaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
+import { hoyoDeSalidaEfectivo } from '@/golf/torneo/tarjeta-del-grupo'
 import { captureError } from '@/lib/error-tracking'
 import type { WithdrawnEntry } from '@/app/torneo/[slug]/types'
 import { fetchWithdrawnPlayers, pieDeTarjetas, separarTarjetasFueraDelRanking } from './fuera-del-ranking'
@@ -168,7 +168,7 @@ export async function armarTorneoEnVivo(
   // El par de la ronda sale del catálogo y lo necesitan las tres ramas (board
   // individual, equipos y cabecera): una sola respuesta para la misma pregunta.
   const individualHoles = row.course_id ? await fetchCourseHoles(supabase, row.course_id) : []
-  const parTotal = parDeLaRondaDelTorneo(individualHoles, holeCount, row.courses?.par_total, hoyoDeSalidaDelTorneo(row.hoyo_inicio))
+  const parTotal = parDeLaRondaDelTorneo(individualHoles, holeCount, row.courses?.par_total, hoyoDeSalidaEfectivo(row.hoyo_inicio, holeCount, formatoReal))
   const boardHoles = hoyosDeLaVuelta(individualHoles, holeCount)
   const ctx: TournamentLeaderboardContext = {
     parTotal,

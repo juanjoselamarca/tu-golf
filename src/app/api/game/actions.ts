@@ -19,7 +19,8 @@ import {
   type Client as LeaderboardClient,
 } from '@/lib/data/tournaments/leaderboard'
 import { fetchRoundPlayConfig } from '@/lib/data/tournaments/rounds'
-import { hoyoDeSalidaDelTorneo, hoyosDeLaRondaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
+import { hoyoDeSalidaEfectivo, hoyosDeLaRondaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
+import { resolveFormatoJuego } from '@/golf/formats'
 import { esTarjetaCerrada } from '@/golf/tournament-rounds'
 import { captureGameError, type Svc } from './game-errors'
 import { guardarHoleScore, ordenDelBody } from '@/lib/data/tournaments/guardar-hole-score'
@@ -177,8 +178,10 @@ export async function upsertScore(
         const courseId = ronda?.courseId ?? undefined
         const roundHoles = ronda?.holeCount ?? 18
         // Los hoyos de la vuelta (fuente única con el board): un 9 por el 10 juega 10..18.
-        const hoyoInicio = hoyoDeSalidaDelTorneo(tournInfo?.hoyo_inicio)
-        const hoyos = hoyosDeLaRondaDelTorneo(hoyoInicio, roundHoles)
+        // Efectivo: un 10 en un torneo que no puede salir por el 10 sale por el 1 (mismo predicado que el inicio).
+        const formatoDelTorneo = tournInfo ? resolveFormatoJuego(tournInfo) : null
+        const hoyoInicio = hoyoDeSalidaEfectivo(tournInfo?.hoyo_inicio, roundHoles, formatoDelTorneo)
+        const hoyos = hoyosDeLaRondaDelTorneo(tournInfo?.hoyo_inicio, roundHoles, formatoDelTorneo)
         const ultimoHoyo = Math.max(...hoyos)
         // Ahora que el servidor firma el puntaje, un hoyo 14 en una vuelta de 9
         // se firmaría con SI 14 y par 4: no es un hoyo de esta vuelta. Antes de

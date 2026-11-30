@@ -12,7 +12,7 @@ import {
   type GrupoParaIniciar,
 } from './motivo-para-no-iniciar'
 import { materializeGroupScorecard, type StartGroup, type StartPlayer } from './startTournament'
-import { anotacionDeLaTarjeta, hoyoDeSalidaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
+import { anotacionDeLaTarjeta, hoyoDeSalidaEfectivo } from '@/golf/torneo/tarjeta-del-grupo'
 import { gruposDelComiteCambiaron, hoyoDeSalidaCambioAlIniciar } from './hcp-al-iniciar'
 
 const jugador = (id: string, user_id: string | null = `u-${id}`) => ({ id, user_id, player_name: id, profiles: null })
@@ -110,12 +110,17 @@ describe('motivoAnotadores — todo o nada; organizador o aprobado con cuenta', 
 })
 
 describe('tarjeta del grupo: hoyo de salida y anotador', () => {
-  it('sale por el 10 solo si el torneo dice 10; cualquier otra cosa sale por el 1', () => {
-    expect(hoyoDeSalidaDelTorneo(10)).toBe(10)
-    expect(hoyoDeSalidaDelTorneo(1)).toBe(1)
-    expect(hoyoDeSalidaDelTorneo(null)).toBe(1)
-    expect(hoyoDeSalidaDelTorneo(undefined)).toBe(1)
-    expect(hoyoDeSalidaDelTorneo(5)).toBe(1)
+  it('sale por el 10 solo si el torneo dice 10 y puede salir por ahí; cualquier otra cosa sale por el 1', () => {
+    expect(hoyoDeSalidaEfectivo(10, 9, 'scramble')).toBe(10)
+    expect(hoyoDeSalidaEfectivo(10, 9, 'foursome')).toBe(10)
+    expect(hoyoDeSalidaEfectivo(1, 9, 'scramble')).toBe(1)
+    expect(hoyoDeSalidaEfectivo(null, 9, 'scramble')).toBe(1)
+    expect(hoyoDeSalidaEfectivo(undefined, 9, 'scramble')).toBe(1)
+    expect(hoyoDeSalidaEfectivo(5, 9, 'scramble')).toBe(1)
+    // Un 10 que el inicio nunca armaría por el 10: los lectores tampoco lo creen.
+    expect(hoyoDeSalidaEfectivo(10, 18, 'scramble')).toBe(1)
+    expect(hoyoDeSalidaEfectivo(10, 9, 'stroke_play')).toBe(1)
+    expect(hoyoDeSalidaEfectivo(10, 9, 'best_ball')).toBe(1)
   })
 
   it('con anotador la tarjeta queda en admin_mode a su nombre (regla de anotaLaRonda)', () => {
@@ -175,6 +180,8 @@ const contexto = {
   ctx: { mode: 'whs', tees: 'azul', course: { par_total: 72, slope_rating: 113, course_rating: 72 }, courseTees: [], hcpPct: 100 },
   parTotal: 36,
   parDe18Hoyos: 72,
+  holeCount: 9,
+  hoyoInicio: 1 as const,
 }
 const insertado = (ops: Op[], table: string) =>
   ops.find((o) => o.kind === 'insert' && o.table === table)?.payload as Record<string, unknown> | undefined
@@ -198,7 +205,7 @@ describe('materializeGroupScorecard — LB Open', () => {
   it('sin hándicap del comité: el equipo se calcula como siempre (origen calculado)', async () => {
     const db = fakeDb()
     await materializeGroupScorecard(db.svc, {
-      tournament: { format: 'scramble', formato_juego: 'scramble', modo_juego: 'neto', tees: 'azul', course_name: 'Los Leones', courses: null, hcp_calc_mode: 'whs' },
+      tournament: { format: 'scramble', formato_juego: 'scramble', modo_juego: 'neto', tees: 'azul', course_name: 'Los Leones', courses: null, hcp_calc_mode: 'whs', hoyo_inicio: 1 },
       group: startGroup(['p', 'h']),
       players: [player('p'), player('h')],
       ronda1: ronda9,
@@ -214,7 +221,7 @@ describe('materializeGroupScorecard — LB Open', () => {
   it('hándicap del comité fuera de rango para 9 hoyos: no arma el equipo y deshace la ronda', async () => {
     const db = fakeDb()
     const res = await materializeGroupScorecard(db.svc, {
-      tournament: { format: 'scramble', formato_juego: 'scramble', modo_juego: 'neto', tees: 'azul', course_name: 'Los Leones', courses: null, hcp_calc_mode: 'whs' },
+      tournament: { format: 'scramble', formato_juego: 'scramble', modo_juego: 'neto', tees: 'azul', course_name: 'Los Leones', courses: null, hcp_calc_mode: 'whs', hoyo_inicio: 1 },
       group: startGroup(['p', 'h'], { handicap_comite: 25 }),
       players: [player('p'), player('h')],
       ronda1: ronda9,

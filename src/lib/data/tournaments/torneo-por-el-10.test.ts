@@ -14,26 +14,11 @@ import { hoyosDeLaVuelta } from '@/golf/courses/vueltas'
 import { computeScrambleStandings } from '@/golf/leaderboard/team-standings'
 import { computeTeamTournamentResults } from '@/golf/leaderboard/compute-tournament-results'
 import { formatThru } from '@/golf/leaderboard/thru'
-import type { LegacyHcpContext } from '@/golf/leaderboard/types'
+import { CATALOGO_LEONES, CTX_LEONES, JUEGO_PAREJA_9_24_POR_LA_IDA, JUEGO_PAREJA_9_24_POR_LA_VUELTA } from './__fixtures__/padre-hijo-por-el-10'
 
-// Cancha de 18 par 71: ida 36, vuelta 35. En la vuelta el 14 es el SI más difícil y el 13 el más fácil.
-const PARES = [4, 4, 3, 5, 4, 4, 3, 5, 4, /* vuelta */ 4, 5, 4, 3, 4, 4, 4, 3, 4]
-const SI = [1, 3, 5, 7, 9, 11, 13, 15, 17, /* vuelta */ 8, 12, 16, 18, 2, 4, 6, 10, 14]
-const CATALOGO = PARES.map((par, i) => ({ numero: i + 1, par, stroke_index: SI[i] }))
+const CATALOGO = CATALOGO_LEONES
 const PAR = Object.fromEntries(CATALOGO.map((h) => [h.numero, h.par]))
-
-// Tee real de Los Leones (VARONES 75.1/142): publica la ida (37.8/137) y la vuelta (37.3/147).
-const TEE = {
-  id: 'azul', nombre: 'Azules', rating: 75.1, slope: 142, yardaje_total: 7132, genero: 'M',
-  front_course_rating: 37.8, front_slope_rating: 137, back_course_rating: 37.3, back_slope_rating: 147,
-}
-const CTX: LegacyHcpContext = {
-  mode: 'whs',
-  tees: 'Azules',
-  course: { par_total: 71, slope_rating: 142, course_rating: 75.1 },
-  courseTees: [TEE],
-  hcpPct: 100,
-}
+const CTX = CTX_LEONES
 const jugador = (indice: number) => ({ handicap_at_registration: indice, tee_id: 'azul' })
 
 /** Supabase falso con lo que lee `fetchScrambleTeams`: grupos del torneo, sus `ronda_equipos` y los nombres. */
@@ -77,7 +62,7 @@ const tarjeta = (hoyos: readonly number[], ajustes: Record<number, number> = {})
   Object.fromEntries(hoyos.map((h) => [String(h), PAR[h] + (ajustes[h] ?? 0)]))
 
 describe('Padre-Hijo: scramble de parejas neto, 9 hoyos por el 10', () => {
-  const hoyos = hoyosDeLaRondaDelTorneo(10, 9)
+  const hoyos = hoyosDeLaRondaDelTorneo(10, 9, 'scramble')
 
   it('inicia: el hoyo de salida no frena un scramble de 9', () => {
     const cuatro = ['a', 'b', 'c', 'd'].map((id) => ({ id, user_id: `u-${id}`, player_name: id, profiles: null }))
@@ -89,11 +74,14 @@ describe('Padre-Hijo: scramble de parejas neto, 9 hoyos por el 10', () => {
   })
 
   it('el hándicap de la pareja se mide con el par (35) y los ratings de la vuelta: 9 y 24 → 6 (por la ida daba 5)', () => {
-    const args = { formato: 'scramble', members: [jugador(9), jugador(24)], handicap: null, ctx: CTX, holeCount: 9, parDe18Hoyos: 71 }
+    const args = { formato: 'scramble', members: [jugador(9), jugador(24)], handicap: null }
+    const contexto = { ctx: CTX, holeCount: 9, parDe18Hoyos: 71 }
     // 35 % de (4.5·147/113 + 2.3) + 15 % de (12·147/113 + 2.3) = 5.54 → 6.
-    expect(handicapsDeEquipoDelGrupo({ ...args, parTotal: parDeLaRondaDelTorneo(CATALOGO, 9, 71, 10), hoyoInicio: 10 })).toEqual({ completo: 11, juego: 6 })
+    expect(handicapsDeEquipoDelGrupo({ ...args, contexto: { ...contexto, parTotal: parDeLaRondaDelTorneo(CATALOGO, 9, 71, 10), hoyoInicio: 10 } }))
+      .toEqual({ completo: 11, juego: JUEGO_PAREJA_9_24_POR_LA_VUELTA })
     // Lo que daba antes (ida: par 36 y 37.8/137): 4.99 → 5.
-    expect(handicapsDeEquipoDelGrupo({ ...args, parTotal: parDeLaRondaDelTorneo(CATALOGO, 9, 71) })).toEqual({ completo: 11, juego: 5 })
+    expect(handicapsDeEquipoDelGrupo({ ...args, contexto: { ...contexto, parTotal: parDeLaRondaDelTorneo(CATALOGO, 9, 71), hoyoInicio: 1 } }))
+      .toEqual({ completo: 11, juego: JUEGO_PAREJA_9_24_POR_LA_IDA })
   })
 
   it('el scorer va del 10 al 18 y retoma en el primer hoyo sin anotar; con todo anotado queda en el 18 (Finalizar)', () => {
@@ -161,8 +149,9 @@ describe('regresión: el mismo torneo por el 1 queda idéntico', () => {
     expect(ordenados).toEqual(viejo)
   })
 
-  it('el hándicap de la pareja por el 1 es el de siempre (sin hoyoInicio = por el 1)', () => {
-    const args = { formato: 'scramble', members: [jugador(9), jugador(24)], handicap: null, ctx: CTX, parTotal: 36, holeCount: 9, parDe18Hoyos: 71 }
-    expect(handicapsDeEquipoDelGrupo({ ...args, hoyoInicio: 1 })).toEqual(handicapsDeEquipoDelGrupo(args))
+  it('el hándicap de la pareja por el 1 es el de siempre: par de la ida (36) y ratings de la ida', () => {
+    const contexto = { ctx: CTX, parTotal: 36, holeCount: 9, parDe18Hoyos: 71, hoyoInicio: 1 as const }
+    expect(handicapsDeEquipoDelGrupo({ formato: 'scramble', members: [jugador(9), jugador(24)], handicap: null, contexto }))
+      .toEqual({ completo: 11, juego: JUEGO_PAREJA_9_24_POR_LA_IDA })
   })
 })

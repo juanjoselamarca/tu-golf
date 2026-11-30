@@ -282,7 +282,7 @@ export function planDeColocar(args: {
   torneo: Pick<TorneoParaEditar, 'id' | 'status' | 'total_rounds' | 'format' | 'formato_juego' | 'hcp_calc_mode' | 'team_config'>
   lectura: LecturaDeColocar
   destinoId: string | null
-  contexto: { hcp: ContextoHcpDeEquipos; holeCount: number } | null
+  contexto: ContextoHcpDeEquipos | null
 }): PlanDeColocar | { error: 'equipo-sin-contexto' } {
   const { torneo, lectura, destinoId, contexto } = args
   const formato = resolveFormatoJuego(torneo)
@@ -371,10 +371,7 @@ export function planDeColocar(args: {
         formato,
         members: compiten,
         handicap,
-        ctx: contexto.hcp.ctx,
-        parTotal: contexto.hcp.parTotal,
-        holeCount: contexto.holeCount,
-        parDe18Hoyos: contexto.hcp.parDe18Hoyos,
+        contexto,
       })
       if (hcp.completo === null) return rechazo('handicap-de-equipo')
       p_equipos.push({ group_id: g.id, handicap_equipo: hcp.completo, handicap_equipo_juego: hcp.juego })
@@ -465,12 +462,10 @@ export async function colocarInscrito(
 ): Promise<ResultadoColocar> {
   const meta = { tournamentId: torneo.id, playerId, destinoId }
   try {
-    let contexto: { hcp: ContextoHcpDeEquipos; holeCount: number } | null | undefined
+    let contexto: ContextoHcpDeEquipos | null | undefined
     const leerContexto = async () => {
       if (contexto !== undefined) return contexto
-      const ronda1 = await fetchRoundPlayConfig(svc, torneo, 1)
-      const hcp = await fetchContextoHcpDeEquipos(svc, torneo, ronda1)
-      contexto = hcp ? { hcp, holeCount: ronda1.holeCount } : null
+      contexto = await fetchContextoHcpDeEquipos(svc, torneo, await fetchRoundPlayConfig(svc, torneo, 1))
       return contexto
     }
     const compartida = isSharedBallFormat(resolveFormatoJuego(torneo))

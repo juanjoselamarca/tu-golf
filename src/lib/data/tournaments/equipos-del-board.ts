@@ -54,7 +54,11 @@ export async function armarEquiposDelBoard(
     courseHoles: CourseHole[]
     parTotal: number
     totalHoyos: number
-    /** `tournaments.hoyo_inicio`: un torneo de 9 por el 10 rankea los hoyos 10-18. Sin el dato, sale por el 1. */
+    /**
+     * `tournaments.hoyo_inicio`: un torneo de 9 por el 10 rankea los hoyos 10-18 (`hoyosDeLaRondaDelTorneo`, efectivo
+     * según `formatoReal`). Se lee del torneo y no de cada tarjeta: la tarjeta copió este mismo valor efectivo al
+     * iniciar, y par y hándicap del board son del torneo; hoyos distintos por equipo no serían comparables.
+     */
     hoyoInicio: number | null | undefined
     leerIndices: LeerIndicesDePerfil
     porTarjeta: EstadoPorTarjeta
@@ -63,7 +67,7 @@ export async function armarEquiposDelBoard(
   const { formato, modo, courseHoles, parTotal, totalHoyos } = args
   const modoLive = modo as 'gross' | 'neto'
   // Los hoyos que juega la ronda (`hoyosDeLaRondaDelTorneo`): par, SI, «thru» y countback salen de esos.
-  const hoyos = hoyosDeLaRondaDelTorneo(args.hoyoInicio, totalHoyos)
+  const hoyos = hoyosDeLaRondaDelTorneo(args.hoyoInicio, totalHoyos, args.formatoReal)
   if (isSharedBallFormat(args.formatoReal)) {
     const { teams, memberNames, estadoPorEquipo } = await fetchScrambleTeams(supabase, args.tournamentId, args.porTarjeta)
     if (teams.length === 0) return null

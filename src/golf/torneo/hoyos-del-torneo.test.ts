@@ -2,7 +2,7 @@
 // asumía «un torneo de 9 juega 1..9» — el set de hoyos, el par, los ratings de 9 (vuelta y no ida), el course
 // handicap que firma el servidor y el board de equipos (neto, «thru», countback). Y la regresión: por el 1, idéntico.
 import { describe, it, expect } from 'vitest'
-import { hoyoDeSalidaDelTorneo, hoyosDeLaRondaDelTorneo, puedeSalirPorElDiez } from './tarjeta-del-grupo'
+import { hoyosDeLaRondaDelTorneo, puedeSalirPorElDiez } from './tarjeta-del-grupo'
 import { hoyosDesdeElUno } from '@/golf/core/hoyos-jugados'
 import { parDeLaRondaDelTorneo, parDeLosHoyosJugados, ratingsDe9DelTee } from '@/golf/core/course-handicap'
 import { computePlayerCourseHcpSinRedondear } from '@/golf/core/compute-player-course-hcp'
@@ -23,11 +23,17 @@ const TEE = {
 
 describe('hoyosDeLaRondaDelTorneo / puedeSalirPorElDiez', () => {
   it('9 hoyos por el 10 juega 10..18; por el 1 (o sin dato, o un valor fuera del CHECK) juega 1..N', () => {
-    expect(hoyosDeLaRondaDelTorneo(10, 9)).toEqual([10, 11, 12, 13, 14, 15, 16, 17, 18])
-    expect(hoyosDeLaRondaDelTorneo(1, 9)).toEqual(hoyosDesdeElUno(9))
-    expect(hoyosDeLaRondaDelTorneo(null, 18)).toEqual(hoyosDesdeElUno(18))
-    expect(hoyosDeLaRondaDelTorneo(5, 9)).toEqual(hoyosDesdeElUno(9))
-    expect(hoyoDeSalidaDelTorneo(undefined)).toBe(1)
+    expect(hoyosDeLaRondaDelTorneo(10, 9, 'scramble')).toEqual([10, 11, 12, 13, 14, 15, 16, 17, 18])
+    expect(hoyosDeLaRondaDelTorneo(1, 9, 'scramble')).toEqual(hoyosDesdeElUno(9))
+    expect(hoyosDeLaRondaDelTorneo(null, 18, 'scramble')).toEqual(hoyosDesdeElUno(18))
+    expect(hoyosDeLaRondaDelTorneo(5, 9, 'scramble')).toEqual(hoyosDesdeElUno(9))
+    expect(hoyosDeLaRondaDelTorneo(undefined, 9, 'scramble')).toEqual(hoyosDesdeElUno(9))
+  })
+
+  it('un 10 en un torneo que no puede salir por el 10 (individual, mejor bola, 18 hoyos) juega 1..N: el lector no lo cree', () => {
+    expect(hoyosDeLaRondaDelTorneo(10, 9, 'stroke_play')).toEqual(hoyosDesdeElUno(9))
+    expect(hoyosDeLaRondaDelTorneo(10, 9, 'best_ball')).toEqual(hoyosDesdeElUno(9))
+    expect(hoyosDeLaRondaDelTorneo(10, 18, 'scramble')).toEqual(hoyosDesdeElUno(18))
   })
 
   it('solo un 9 hoyos de bola compartida puede salir por el 10', () => {
@@ -102,7 +108,7 @@ describe('courseHandicapDeScoring (lo que firma /api/game) por el 10', () => {
 })
 
 describe('board de equipos por el 10: neto, thru y countback sobre 10-18', () => {
-  const hoyos = hoyosDeLaRondaDelTorneo(10, 9)
+  const hoyos = hoyosDeLaRondaDelTorneo(10, 9, 'scramble')
   const par = Object.fromEntries(CATALOGO.map((h) => [h.numero, h.par]))
   /** Tarjeta a par en 10..18 salvo los ajustes. */
   const tarjeta = (ajustes: Record<number, number> = {}, hasta = 18) =>
@@ -146,7 +152,7 @@ describe('board de equipos por el 10: neto, thru y countback sobre 10-18', () =>
     const scores = Object.fromEntries(hoyosDesdeElUno(9).map((h) => [String(h), par[h] + (h === 3 ? 1 : 0)]))
     const team = { id: 'a', nombre: 'A', scores, teamHandicap: 6, teamHandicapJuego: 3 }
     const viejo = computeScrambleStandings([team], CATALOGO.filter((h) => h.numero <= 9), 36, 'scramble', 'neto')
-    const nuevo = computeScrambleStandings([team], CATALOGO, 36, 'scramble', 'neto', hoyosDeLaRondaDelTorneo(1, 9))
+    const nuevo = computeScrambleStandings([team], CATALOGO, 36, 'scramble', 'neto', hoyosDeLaRondaDelTorneo(1, 9, 'scramble'))
     expect(nuevo).toEqual(viejo)
   })
 })

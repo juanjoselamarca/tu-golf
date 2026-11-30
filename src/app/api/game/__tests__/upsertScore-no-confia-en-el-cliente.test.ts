@@ -396,6 +396,8 @@ describe('upsertScore · torneo de 9 hoyos que sale por el 10 (PR3 LB Open)', ()
   beforeEach(() => {
     fetchRoundPlayConfig.mockResolvedValue({ roundNumber: 1, courseId: COURSE, holeCount: 9 })
     handicapInscrito = 1
+    // Solo la bola compartida puede salir por el 10 (`hoyoDeSalidaEfectivo`): el Padre-Hijo es un scramble.
+    formatoJuego = 'scramble'
   })
 
   it('acepta los hoyos 10-18 y reparte el golpe en el SI más difícil de ESOS nueve (el 10)', async () => {
@@ -415,6 +417,17 @@ describe('upsertScore · torneo de 9 hoyos que sale por el 10 (PR3 LB Open)', ()
     const res = await upsertScore(svc() as never, USER, { ...golpeConMentira, hole_number: 5 })
     expect(res.status).toBe(400)
     expect(await res.json()).toEqual({ error: 'hole_number debe ser entero entre 10 y 18' })
+    expect(upserted).toBeNull()
+  })
+
+  // Revisión Fable (PR #934, P1): un 10 en un torneo que el inicio nunca armaría por el 10 (stroke play) sale por el 1:
+  // `/api/game` no firma la vuelta que la tarjeta no tiene.
+  it('un 10 en un torneo individual sale por el 1: rechaza el hoyo 10 como siempre', async () => {
+    hoyoInicio = 10
+    formatoJuego = 'stroke_play'
+    const res = await upsertScore(svc() as never, USER, { ...golpeConMentira, hole_number: 10 })
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: 'hole_number debe ser entero entre 1 y 9' })
     expect(upserted).toBeNull()
   })
 
