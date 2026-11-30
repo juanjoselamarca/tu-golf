@@ -17,6 +17,7 @@
  * Ver [[feedback_un_concepto_una_fuente]].
  */
 
+import { juegaConTarjetasDeGrupo } from './torneo/tarjeta-del-grupo'
 import { estadoDelTorneo, torneoAceptaScores, type EstadoDelTorneo, type TorneoConFechas } from './tournament-live-status'
 
 /** Audiencia del label: el jugador y el organizador no leen lo mismo. */
@@ -211,7 +212,7 @@ export function gruposFijos(
   status: string | null | undefined,
   grupos: ReadonlyArray<{ ronda_libre_id?: string | null }>,
 ): boolean {
-  return !torneoSinEmpezar(status) || grupos.some((g) => g.ronda_libre_id != null)
+  return !torneoSinEmpezar(status) || juegaConTarjetasDeGrupo(grupos)
 }
 
 /** Status escritos que aceptan auto-inscripción (self-service). Solo se usan dentro de `motivoNoInscribible`. */

@@ -21,7 +21,7 @@ import type { LiveTeam } from './en-vivo/types'
 import { estadoDelTorneo, type EstadoDelTorneo } from '@/golf/tournament-live-status'
 import type { EstadoPorTarjeta } from '@/lib/data/tournaments/teamLeaderboard'
 import { armarEquiposDelBoard } from '@/lib/data/tournaments/equipos-del-board'
-import { hoyoDeSalidaEfectivo } from '@/golf/torneo/tarjeta-del-grupo'
+import { hoyoDeSalidaEfectivo, juegaConTarjetasDeGrupo } from '@/golf/torneo/tarjeta-del-grupo'
 import { TournamentBottomSheet } from '@/components/TournamentBottomSheet'
 import ShareResultsButton from '@/components/ShareResultsButton'
 import { notFound } from 'next/navigation'
@@ -76,6 +76,7 @@ import { GuestClaim } from './components/GuestClaim'
 import { SITE_URL } from '@/lib/site-url'
 import { fetchInscripcionDelVisor, destinoDelScorer, fetchCodigoSiSeAnota, inscritoSinGrupo } from '@/lib/data/tournaments/players'
 import { inscritoAprobado, visorPuedeAnotar, torneoInscribible } from '@/golf/tournament-status'
+import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 
 /** ¿Alguien anotó al menos un hoyo? (individual: `holes`; equipos: `thru`). */
 function hayScoresEn(players: Player[], teams: LiveTeam[]): boolean {
@@ -189,7 +190,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
     parTotal = parDeLaRondaDelTorneo(catalogo, totalHoyos, tournament.courses?.par_total, hoyoDeSalidaEfectivo(tournament.hoyo_inicio, totalHoyos, resolveFormatoJuego(tournament)))
 
     const groups = await fetchTournamentGroups(supabase, tournament.id)
-    const hasRondaLibreGroups = groups.some((g) => g.ronda_libre_id != null)
+    const hasRondaLibreGroups = juegaConTarjetasDeGrupo(groups)
 
     // El scorer al que va "Anotar mi score" es el que lee este leaderboard: la ronda de su grupo
     // si el torneo juega con rondas de grupo; el camino legacy si no.
@@ -208,7 +209,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
       id: g.id,
       name: g.name,
       teeTime: g.tee_time
-        ? new Date(g.tee_time).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false })
+        ? horaDeSalidaEnChile(g.tee_time)
         : null,
       sortOrder: g.sort_order ?? 0,
       playerIds: (g.tournament_group_players || []).map((gp) => gp.player_id),

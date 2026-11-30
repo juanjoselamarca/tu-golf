@@ -47,7 +47,7 @@ function args(extra: Partial<UseGuardadoTorneoArgs> = {}): UseGuardadoTorneoArgs
   return {
     slug: SLUG, tournament: torneo, player: jugador, roundId: RONDA, contextoListo: true,
     hoyosRonda: hoyos, holeCount: 18, courseHcpDe: () => 0, bloqueado: false,
-    guestId: null, guestToken: null, onRondaCerrada: vi.fn(), onInvitadoCompleto: vi.fn(),
+    guestId: null, guestToken: null, onRondaCerrada: vi.fn(), onTorneoPorGrupos: vi.fn(), onInvitadoCompleto: vi.fn(),
     ...extra,
   }
 }
@@ -127,6 +127,16 @@ describe('useGuardadoTorneo — caracterización', () => {
     await act(async () => { await result.current.guardarHoyo(5, '6') })
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(addToast).toHaveBeenCalledTimes(1)
+  })
+
+  it('409 torneo_por_grupos (pantalla abierta desde antes del inicio): avisa dónde se anota y lleva al torneo', async () => {
+    respuestas = [{ status: 409, body: { code: 'torneo_por_grupos' } }]
+    const onTorneoPorGrupos = vi.fn()
+    const { result } = await montar({ onTorneoPorGrupos })
+    await act(async () => { await result.current.guardarHoyo(4, '6') })
+    expect(onTorneoPorGrupos).toHaveBeenCalledTimes(1)
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Se anota en tu grupo' }))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('al cargar mezcla lo pendiente del teléfono con lo del servidor', async () => {

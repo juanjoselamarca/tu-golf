@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { createClient } from '@/lib/supabase'
+import { hoyEnChile } from '@/lib/fecha-chile'
 import { useToast } from '@/hooks/useToast'
 import {
   listGroups,
@@ -104,7 +105,7 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     // Convierte "HH:MM" a TIMESTAMPTZ usando la fecha del torneo.
     let teeTimeValue: string | null = null
     if (newGroupTeeTime) {
-      const dateBase = tournament.date_start || new Date().toISOString().split('T')[0]
+      const dateBase = tournament.date_start || hoyEnChile()
       teeTimeValue = teeTimeDesdeHoraLocal(dateBase, newGroupTeeTime)
     }
     try {
@@ -140,7 +141,7 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     if (groups.length === 0) { showWarning('Sin grupos', 'Crea grupos primero antes de generar horarios.'); return }
     setGeneratingTees(true)
     const supabase = createClient()
-    const dateBase = tournament.date_start || new Date().toISOString().split('T')[0]
+    const dateBase = tournament.date_start || hoyEnChile()
     const [startH, startM] = teeStartTime.split(':').map(Number)
     try {
       for (let i = 0; i < groups.length; i++) {

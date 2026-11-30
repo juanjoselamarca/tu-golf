@@ -24,6 +24,8 @@ import { ResumenTab } from './components/ResumenTab'
 import { PlayerCards } from './components/PlayerCards'
 import { ScorecardPanel } from './components/ScorecardPanel'
 import { AvisoSinScores } from './components/AvisoSinScores'
+import { useTarjetasDeGrupo } from './hooks/useTarjetasDeGrupo'
+import { TarjetasDeGrupo, EsperandoTarjetas } from './components/TarjetasDeGrupo'
 
 function CenteredScreen({ children }: { children: React.ReactNode }) {
   return (
@@ -82,6 +84,10 @@ export default function ScoringPage() {
       resumen.reload()
     },
   })
+
+  // Torneo por grupos: se anota en la tarjeta de cada grupo, no por jugador (LB-12).
+  const grupos = useTarjetasDeGrupo(tournament?.id)
+  const porGrupos = grupos.lectura.estado === 'listo' && grupos.lectura.porGrupos
 
   if (loading) {
     return <CenteredScreen><div style={{ color: 'var(--text-2)' }}>Cargando torneo...</div></CenteredScreen>
@@ -174,7 +180,7 @@ export default function ScoringPage() {
                 transition: 'all 180ms',
               }}
             >
-              {tab === 'scoring' ? 'Scoring' : 'Resumen'}
+              {tab === 'scoring' ? (porGrupos ? 'Tarjetas' : 'Scoring') : 'Resumen'}
             </button>
           ))}
         </div>
@@ -197,8 +203,18 @@ export default function ScoringPage() {
           />
         )}
 
-        {activeTab === 'resumen' && (
-          <ResumenTab board={resumen} roster={players} hcpEditor={hcpEditor} hcpCalcMode={tournament.hcp_calc_mode} />
+        {/* Sin saber si el torneo juega por grupos no se muestra ni el Resumen ni el scoring por jugador: con grupos,
+            el board por jugador queda en cero y el scoring por jugador no cuenta (LB-12). */}
+        {grupos.lectura.estado !== 'listo' && (activeTab === 'resumen' || sinScores !== 'no_empezo') && (
+          <EsperandoTarjetas error={grupos.lectura.estado === 'error'} onReintentar={grupos.reintentar} />
+        )}
+
+        {activeTab === 'resumen' && grupos.lectura.estado === 'listo' && (
+          <ResumenTab board={resumen} roster={players} hcpEditor={hcpEditor} hcpCalcMode={tournament.hcp_calc_mode} porGrupos={porGrupos ? { slug: tournament.slug } : null} />
+        )}
+
+        {activeTab === 'scoring' && sinScores !== 'no_empezo' && porGrupos && grupos.lectura.estado === 'listo' && (
+          <TarjetasDeGrupo tarjetas={grupos.lectura.tarjetas} slug={tournament.slug} userId={grupos.lectura.userId} />
         )}
 
         {/* Sin empezar no hay tarjetas que mostrar; cerrado o publicado, las tarjetas se siguen leyendo (revisarlas
@@ -207,7 +223,7 @@ export default function ScoringPage() {
           <AvisoSinScores motivo={sinScores} status={tournament.status} slug={tournament.slug} />
         )}
 
-        {activeTab === 'scoring' && sinScores !== 'no_empezo' && (
+        {activeTab === 'scoring' && sinScores !== 'no_empezo' && grupos.lectura.estado === 'listo' && !porGrupos && (
           <>
             <PlayerCards
               players={players}

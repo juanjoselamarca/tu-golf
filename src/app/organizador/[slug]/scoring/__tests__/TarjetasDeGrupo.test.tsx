@@ -1,0 +1,63 @@
+// @vitest-environment jsdom
+import { describe, it, expect, afterEach } from 'vitest'
+import { render, screen, cleanup } from '@testing-library/react'
+import { TarjetasDeGrupo } from '../components/TarjetasDeGrupo'
+import type { TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
+
+afterEach(cleanup)
+
+const ORGANIZADOR = 'u-org'
+const base: TarjetaDeGrupo = {
+  grupoId: 'g1', nombre: 'Grupo 1', teeTime: '2026-12-10T11:30:00Z', rondaId: 'r1', codigo: 'ABC123', cerrada: false,
+  jugadores: ['Juan', 'Pedro'], jugadoresUserIds: ['juan'], formatoJuego: 'scramble', adminMode: false, anotador: null,
+}
+
+describe('TarjetasDeGrupo (panel del organizador en torneo por grupos)', () => {
+  it('la tarjeta en curso lleva al scorer del grupo, con la hora de salida en Chile', () => {
+    render(<TarjetasDeGrupo tarjetas={[base]} slug="lb-open" userId={ORGANIZADOR} />)
+    expect(screen.getByRole('link', { name: 'Anotar' }).getAttribute('href')).toBe('/ronda-libre/ABC123/score-grupo')
+    expect(screen.getByText(/08:30/)).toBeTruthy()
+    expect(screen.getByText('Juan · Pedro')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Ver leaderboard' }).getAttribute('href')).toBe('/torneo/lb-open')
+  })
+
+  it('la tarjeta cerrada se mira, no se anota; sin tarjeta no hay botón', () => {
+    render(
+      <TarjetasDeGrupo
+        tarjetas={[{ ...base, cerrada: true }, { ...base, grupoId: 'g2', nombre: 'Grupo 2', codigo: null, rondaId: null }]}
+        slug="lb-open"
+        userId={ORGANIZADOR}
+      />,
+    )
+    expect(screen.queryByRole('link', { name: 'Anotar' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Ver tarjeta' }).getAttribute('href')).toBe('/ronda-libre/ABC123')
+    expect(screen.getByText('Sin tarjeta')).toBeTruthy()
+  })
+
+  it('match play con otro anotador: no ofrece un Anotar que rebota; dice quién anota', () => {
+    const ryder = { ...base, formatoJuego: 'match_play', adminMode: true, anotador: { userId: 'u-juan', nombre: 'Juan' } }
+    render(<TarjetasDeGrupo tarjetas={[ryder]} slug="lb-open" userId={ORGANIZADOR} />)
+    expect(screen.queryByRole('link', { name: 'Anotar' })).toBeNull()
+    expect(screen.getByText('Anota Juan')).toBeTruthy()
+    // Igual puede mirarla (cómo va el grupo, un reclamo).
+    expect(screen.getByRole('link', { name: 'Ver tarjeta' }).getAttribute('href')).toBe('/ronda-libre/ABC123')
+  })
+
+  it('stroke play sin anotador y el organizador juega en el grupo: Anotar lleva a su fila', () => {
+    render(<TarjetasDeGrupo tarjetas={[{ ...base, formatoJuego: 'stroke_play', jugadoresUserIds: [ORGANIZADOR] }]} slug="lb-open" userId={ORGANIZADOR} />)
+    expect(screen.getByRole('link', { name: 'Anotar' }).getAttribute('href')).toBe('/ronda-libre/ABC123/score')
+  })
+
+  it('stroke play sin anotador: anota cada jugador; el organizador la mira', () => {
+    render(<TarjetasDeGrupo tarjetas={[{ ...base, formatoJuego: 'stroke_play' }]} slug="lb-open" userId={ORGANIZADOR} />)
+    expect(screen.queryByRole('link', { name: 'Anotar' })).toBeNull()
+    expect(screen.getByText('Anota cada jugador')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Ver tarjeta' })).toBeTruthy()
+  })
+
+  it('match play donde el anotador es el organizador: sí ofrece Anotar', () => {
+    const ryder = { ...base, formatoJuego: 'match_play', adminMode: true, anotador: { userId: ORGANIZADOR, nombre: null } }
+    render(<TarjetasDeGrupo tarjetas={[ryder]} slug="lb-open" userId={ORGANIZADOR} />)
+    expect(screen.getByRole('link', { name: 'Anotar' })).toBeTruthy()
+  })
+})

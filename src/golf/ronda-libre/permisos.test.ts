@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { esMiTarjeta, handicapOcultoSinSesion, indiceVieneDelPerfil, puedeDescartarRonda, anotaLaRonda } from './permisos'
+import { esMiTarjeta, handicapOcultoSinSesion, indiceVieneDelPerfil, puedeDescartarRonda, anotaLaRonda, elScorerDelGrupoDejaAnotar } from './permisos'
 
 describe('puedeDescartarRonda — espejo de descartar_ronda_libre (P0003)', () => {
   const ronda = { creador_id: 'u1', es_demo: false }
@@ -80,5 +80,22 @@ describe('anotaLaRonda (quién lleva el score del grupo: fuente única de las re
   it('sin sesión o sin ronda: no', () => {
     expect(anotaLaRonda({ admin_mode: true, admin_user_id: null }, null)).toBe(false)
     expect(anotaLaRonda(null, 'u1')).toBe(false)
+  })
+})
+
+describe('elScorerDelGrupoDejaAnotar (panel del organizador: no ofrecer un Anotar que rebota)', () => {
+  it('match play con modo admin: solo el anotador', () => {
+    const r = { formato_juego: 'match_play', admin_mode: true, admin_user_id: 'juan' }
+    expect(elScorerDelGrupoDejaAnotar(r, 'juan')).toBe(true)
+    expect(elScorerDelGrupoDejaAnotar(r, 'organizador')).toBe(false)
+  })
+  it('individual sin modo admin: cada jugador anota su fila en /score; el organizador no entra al de grupo', () => {
+    expect(elScorerDelGrupoDejaAnotar({ formato_juego: 'stroke_play', admin_mode: false, admin_user_id: null }, 'organizador')).toBe(false)
+  })
+  it('formato por equipos: entra', () => {
+    expect(elScorerDelGrupoDejaAnotar({ formato_juego: 'scramble', admin_mode: true, admin_user_id: 'juan' }, 'organizador')).toBe(true)
+  })
+  it('sin sesión: no', () => {
+    expect(elScorerDelGrupoDejaAnotar({ formato_juego: 'scramble', admin_mode: false }, null)).toBe(false)
   })
 })
