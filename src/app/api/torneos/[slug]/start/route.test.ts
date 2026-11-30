@@ -370,7 +370,7 @@ describe('POST /api/torneos/[slug]/start', () => {
 
   it('el torneo se canceló mientras se iniciaba → 409 "cambió de estado", sin deshacer', async () => {
     mockMaterialize.mockResolvedValueOnce(armado('g1')).mockResolvedValueOnce({ ok: false, error: 'x' })
-    statusAlReleer = { data: { status: 'cancelled' }, error: null }
+    statusAlReleer = { data: { status: 'cancelled', course_id: 'c1' }, error: null }
     const res = await call()
     expect(res.status).toBe(409)
     expect((await res.json()).error).toBe(ERROR_CAMBIO_DE_ESTADO)
@@ -387,11 +387,12 @@ describe('POST /api/torneos/[slug]/start', () => {
 
   it('el update a in_progress no toca filas porque el torneo se canceló → 409 "cambió de estado", sin deshacer', async () => {
     updateResult = { data: [], error: null }
-    statusAlReleer = { data: { status: 'cancelled' }, error: null }
+    statusAlReleer = { data: { status: 'cancelled', course_id: 'c1' }, error: null }
     const res = await call()
     expect(res.status).toBe(409)
     expect((await res.json()).error).toBe(ERROR_CAMBIO_DE_ESTADO)
     expect(mockDeshacer).not.toHaveBeenCalled()
+    expect(statusPuesto()).toBe(true)
   })
 
   it('el update a in_progress falla y el torneo sigue sin iniciar → deshace lo armado (todo o nada)', async () => {
