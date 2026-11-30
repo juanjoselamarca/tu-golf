@@ -8,7 +8,9 @@
  * El course viejo "Club de Golf Los Leones" (8f64cd3a…, `core/__fixtures__/los-leones.ts`)
  * tiene otro SI.
  */
-export const LEONES_1_9 = [
+export interface HoyoDeFixture { numero: number; par: number; stroke_index: number }
+
+export const LEONES_1_9: HoyoDeFixture[] = [
   { numero: 1, par: 4, stroke_index: 13 },
   { numero: 2, par: 4, stroke_index: 7 },
   { numero: 3, par: 3, stroke_index: 15 },
@@ -18,10 +20,10 @@ export const LEONES_1_9 = [
   { numero: 7, par: 4, stroke_index: 3 },
   { numero: 8, par: 4, stroke_index: 9 },
   { numero: 9, par: 5, stroke_index: 5 },
-] as const satisfies ReadonlyArray<{ numero: number; par: number; stroke_index: number }>
+]
 
 /** Hoyos 10–18 del mismo course (para countback de una salida por el 10). */
-export const LEONES_10_18 = [
+export const LEONES_10_18: HoyoDeFixture[] = [
   { numero: 10, par: 4, stroke_index: 12 },
   { numero: 11, par: 3, stroke_index: 16 },
   { numero: 12, par: 4, stroke_index: 6 },
@@ -31,4 +33,4 @@ export const LEONES_10_18 = [
   { numero: 16, par: 4, stroke_index: 4 },
   { numero: 17, par: 5, stroke_index: 8 },
   { numero: 18, par: 5, stroke_index: 14 },
-] as const satisfies ReadonlyArray<{ numero: number; par: number; stroke_index: number }>
+]
