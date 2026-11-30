@@ -1,0 +1,238 @@
+// LB Open (10-dic-2026): lo que el inicio del torneo exige y arma con el hoyo de salida, el anotador del grupo y el
+// hándicap del comité (migración 20261130120000). Ryder: match play neto 1–9, un match por grupo, un anotador por
+// salida de dos matches. Padre-Hijo: scramble de parejas neto por el 10, hándicap de la pareja escrito por el comité.
+import { describe, it, expect } from 'vitest'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import {
+  motivoAnotadores,
+  motivoGruposDeMatchPlay,
+  motivoHandicapDelComite,
+  motivoParaNoIniciar,
+  type GrupoParaIniciar,
+} from './motivo-para-no-iniciar'
+import { materializeGroupScorecard, type StartGroup, type StartPlayer } from './startTournament'
+import { anotacionDeLaTarjeta, hoyoDeSalidaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
+
+const jugador = (id: string, user_id: string | null = `u-${id}`) => ({ id, user_id, player_name: id, profiles: null })
+const grupo = (name: string, ids: string[], extra: Partial<GrupoParaIniciar> = {}): GrupoParaIniciar => ({
+  name,
+  ronda_libre_id: null,
+  players: ids.map((player_id) => ({ player_id })),
+  ...extra,
+})
+
+describe('motivoParaNoIniciar — match play: un grupo es un match de 2 (QA N1)', () => {
+  const ocho = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((id) => jugador(id))
+
+  it('salida de 4 como un solo grupo: no inicia (antes se jugaba stroke play sin avisar)', () => {
+    const grupos = [grupo('Salida 1', ['a', 'b', 'c', 'd']), grupo('Salida 2', ['e', 'f', 'g', 'h'])]
+    expect(motivoParaNoIniciar('match_play', ocho, grupos)).toBe(
+      'En match play cada grupo es un match de 2 jugadores, y "Salida 1" tiene 4. Arma un grupo por match: los dos matches de una salida pueden tener el mismo anotador.',
+    )
+  })
+
+  it('un grupo de 3 tampoco es un match', () => {
+    expect(motivoGruposDeMatchPlay('match_play', [grupo('M1', ['a', 'b']), grupo('M2', ['c', 'd', 'e'])])).toMatch(/"M2" tiene 3/)
+  })
+
+  it('4 matches de 2: inicia', () => {
+    const grupos = [grupo('M1', ['a', 'b']), grupo('M2', ['c', 'd']), grupo('M3', ['e', 'f']), grupo('M4', ['g', 'h'])]
+    expect(motivoParaNoIniciar('match_play', ocho, grupos)).toBeNull()
+  })
+
+  it('stroke play no mira el tamaño del grupo', () => {
+    expect(motivoGruposDeMatchPlay('stroke_play', [grupo('G1', ['a', 'b', 'c', 'd'])])).toBeNull()
+  })
+})
+
+describe('motivoParaNoIniciar — hándicap del comité (todo o nada, origen club)', () => {
+  const cuatro = ['a', 'b', 'c', 'd'].map((id) => jugador(id))
+  const parejas = (h1: number | null, h2: number | null) => [
+    grupo('Pareja 1', ['a', 'b'], { handicap_comite: h1 }),
+    grupo('Pareja 2', ['c', 'd'], { handicap_comite: h2 }),
+  ]
+
+  it('el comité puso el de una pareja y no el de otra: no inicia', () => {
+    expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), null, { holeCount: 9 })).toBe(
+      'Falta el hándicap del comité de "Pareja 2". Si el comité pone el de un equipo, pone el de todos.',
+    )
+  })
+
+  it('todas con número: inicia aunque la configuración de equipo no lo pudiera calcular', () => {
+    const incalculable = { size: 2, formation_mode: 'manual', handicap: { modo: 'personalizado', porcentajes: [1, 2, 3] } }
+    expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, 4), incalculable, { holeCount: 9 })).toBeNull()
+  })
+
+  it('a 9 hoyos el tope es 18 (2 por hoyo): 19 no es válido; a 18 hoyos sí', () => {
+    expect(motivoHandicapDelComite(parejas(19, 4), 9)).toBe(
+      'El hándicap del comité de "Pareja 1" no es válido: tiene que ser un entero de 0 a 18.',
+    )
+    expect(motivoHandicapDelComite(parejas(19, 4), 18)).toBeNull()
+  })
+
+  it('0 es un hándicap válido (pareja scratch)', () => {
+    expect(motivoHandicapDelComite(parejas(0, 0), 9)).toBeNull()
+  })
+
+  it('best ball no tiene hándicap de equipo: el número del comité no cuenta', () => {
+    expect(motivoParaNoIniciar('best_ball', cuatro, parejas(7, null), null, { holeCount: 9 })).toBeNull()
+  })
+})
+
+describe('motivoAnotadores — todo o nada; organizador o aprobado con cuenta', () => {
+  const aprobados = [jugador('a'), jugador('b'), jugador('c'), jugador('invitado', null)]
+
+  it('ningún grupo con anotador: inicia como siempre (cada jugador anota su fila)', () => {
+    expect(motivoAnotadores(aprobados, [grupo('M1', ['a', 'b'])], 'org')).toBeNull()
+  })
+
+  it('un grupo con anotador y otro sin: no inicia', () => {
+    const grupos = [grupo('M1', ['a', 'b'], { anotador_user_id: 'u-a' }), grupo('M2', ['c', 'invitado'])]
+    expect(motivoAnotadores(aprobados, grupos, 'org')).toBe('Falta el anotador de "M2". Si un grupo tiene anotador, todos lo tienen.')
+  })
+
+  it('el anotador de una salida anota los dos matches: el mismo usuario en dos grupos es válido', () => {
+    const grupos = [grupo('M1', ['a', 'b'], { anotador_user_id: 'u-a' }), grupo('M2', ['c', 'invitado'], { anotador_user_id: 'u-a' })]
+    expect(motivoAnotadores(aprobados, grupos, 'org')).toBeNull()
+  })
+
+  it('el organizador puede anotar', () => {
+    expect(motivoAnotadores(aprobados, [grupo('M1', ['a', 'b'], { anotador_user_id: 'org' })], 'org')).toBeNull()
+  })
+
+  it('un anotador que no está inscrito (o ya no está aprobado): no inicia', () => {
+    expect(motivoAnotadores(aprobados, [grupo('M1', ['a', 'b'], { anotador_user_id: 'u-otro' })], 'org')).toBe(
+      'El anotador de "M1" no está inscrito en el torneo. Elige a otro antes de iniciar.',
+    )
+  })
+})
+
+describe('tarjeta del grupo: hoyo de salida y anotador', () => {
+  it('sale por el 10 solo si el torneo dice 10; cualquier otra cosa sale por el 1', () => {
+    expect(hoyoDeSalidaDelTorneo(10)).toBe(10)
+    expect(hoyoDeSalidaDelTorneo(1)).toBe(1)
+    expect(hoyoDeSalidaDelTorneo(null)).toBe(1)
+    expect(hoyoDeSalidaDelTorneo(undefined)).toBe(1)
+    expect(hoyoDeSalidaDelTorneo(5)).toBe(1)
+  })
+
+  it('con anotador la tarjeta queda en admin_mode a su nombre (regla de anotaLaRonda)', () => {
+    expect(anotacionDeLaTarjeta('u-a')).toEqual({ admin_mode: true, admin_user_id: 'u-a' })
+    expect(anotacionDeLaTarjeta(null)).toEqual({ admin_mode: false, admin_user_id: null })
+  })
+})
+
+// ── materializeGroupScorecard con una base en memoria ─────────────────────────────────────────────────────────
+interface Op { kind: string; table: string; payload?: unknown }
+function fakeDb() {
+  const ops: Op[] = []
+  let seq = 0
+  const ok = (data: unknown) => Promise.resolve({ data, error: null })
+  const client = {
+    from(table: string) {
+      return {
+        insert(payload: unknown) {
+          ops.push({ kind: 'insert', table, payload })
+          const r = { data: { id: `${table}-${++seq}` }, error: null }
+          return Object.assign(Promise.resolve(r), { select: () => ({ single: () => Promise.resolve(r) }) })
+        },
+        update(payload: unknown) {
+          ops.push({ kind: 'update', table, payload })
+          const chain = { eq: () => chain, is: () => chain, in: () => chain, select: () => ok([{ id: 'x' }]), then: (r: (v: unknown) => unknown) => ok(null).then(r) }
+          return chain
+        },
+        delete() {
+          ops.push({ kind: 'delete', table })
+          const chain = { eq: () => chain, in: () => chain, then: (r: (v: unknown) => unknown) => ok(null).then(r) }
+          return chain
+        },
+      }
+    },
+  }
+  return { svc: client as unknown as SupabaseClient, ops }
+}
+
+const player = (id: string): StartPlayer => ({
+  id,
+  user_id: `u-${id}`,
+  player_name: null,
+  handicap_at_registration: 12,
+  status: 'approved',
+  tee_id: null,
+  profiles: { name: `Jugador ${id}`, indice: 12 },
+})
+const startGroup = (ids: string[], extra: Partial<StartGroup> = {}): StartGroup => ({
+  id: 'g1',
+  name: 'Pareja 1',
+  ronda_libre_id: null,
+  players: ids.map((player_id, i) => ({ id: `gp${i}`, player_id })),
+  ...extra,
+})
+const ronda9 = { courseId: 'c1', holeCount: 9, date: '2026-12-10' }
+const contexto = {
+  ctx: { mode: 'whs', tees: 'azul', course: { par_total: 72, slope_rating: 113, course_rating: 72 }, courseTees: [], hcpPct: 100 },
+  parTotal: 36,
+  parDe18Hoyos: 72,
+}
+const insertado = (ops: Op[], table: string) =>
+  ops.find((o) => o.kind === 'insert' && o.table === table)?.payload as Record<string, unknown> | undefined
+
+describe('materializeGroupScorecard — LB Open', () => {
+  it('Padre-Hijo: sale por el 10, la anota el anotador y la pareja juega con el hándicap del comité tal cual (9 hoyos, sin partir)', async () => {
+    const db = fakeDb()
+    const res = await materializeGroupScorecard(db.svc, {
+      tournament: { format: 'scramble', formato_juego: 'scramble', modo_juego: 'neto', tees: 'azul', course_name: 'Los Leones', courses: null, hcp_calc_mode: 'whs', hoyo_inicio: 10 },
+      group: startGroup(['p', 'h'], { handicap_comite: 7, anotador_user_id: 'u-otro-padre' }),
+      players: [player('p'), player('h')],
+      ronda1: ronda9,
+      creatorId: 'org',
+      hcpEquipos: contexto,
+    })
+    expect(res.ok).toBe(true)
+    expect(insertado(db.ops, 'rondas_libres')).toMatchObject({ hoyo_inicio: 10, holes: 9, admin_mode: true, admin_user_id: 'u-otro-padre' })
+    expect(insertado(db.ops, 'ronda_equipos')).toMatchObject({ handicap_equipo: 7, handicap_equipo_juego: 7, handicap_origen: 'club' })
+  })
+
+  it('sin hándicap del comité: el equipo se calcula como siempre (origen calculado)', async () => {
+    const db = fakeDb()
+    await materializeGroupScorecard(db.svc, {
+      tournament: { format: 'scramble', formato_juego: 'scramble', modo_juego: 'neto', tees: 'azul', course_name: 'Los Leones', courses: null, hcp_calc_mode: 'whs' },
+      group: startGroup(['p', 'h']),
+      players: [player('p'), player('h')],
+      ronda1: ronda9,
+      creatorId: 'org',
+      hcpEquipos: contexto,
+    })
+    const equipo = insertado(db.ops, 'ronda_equipos')!
+    expect(equipo.handicap_origen).toBe('calculado')
+    expect(equipo.handicap_equipo).not.toBeNull()
+    expect(insertado(db.ops, 'rondas_libres')).toMatchObject({ hoyo_inicio: 1, admin_mode: false, admin_user_id: null })
+  })
+
+  it('hándicap del comité fuera de rango para 9 hoyos: no arma el equipo y deshace la ronda', async () => {
+    const db = fakeDb()
+    const res = await materializeGroupScorecard(db.svc, {
+      tournament: { format: 'scramble', formato_juego: 'scramble', modo_juego: 'neto', tees: 'azul', course_name: 'Los Leones', courses: null, hcp_calc_mode: 'whs' },
+      group: startGroup(['p', 'h'], { handicap_comite: 25 }),
+      players: [player('p'), player('h')],
+      ronda1: ronda9,
+      creatorId: 'org',
+      hcpEquipos: contexto,
+    })
+    expect(res.ok).toBe(false)
+    expect(insertado(db.ops, 'ronda_equipos')).toBeUndefined()
+    expect(db.ops.some((o) => o.kind === 'delete' && o.table === 'rondas_libres')).toBe(true)
+  })
+
+  it('Ryder: match de 2 por el 1 con el anotador de la salida', async () => {
+    const db = fakeDb()
+    await materializeGroupScorecard(db.svc, {
+      tournament: { format: 'match_play', formato_juego: 'match_play', modo_juego: 'neto', tees: 'azul', course_name: 'Los Leones', courses: null, hcp_calc_mode: 'whs', hoyo_inicio: 1 },
+      group: startGroup(['j', 's'], { anotador_user_id: 'u-j' }),
+      players: [player('j'), player('s')],
+      ronda1: ronda9,
+      creatorId: 'org',
+    })
+    expect(insertado(db.ops, 'rondas_libres')).toMatchObject({ formato_juego: 'match_play', hoyo_inicio: 1, admin_mode: true, admin_user_id: 'u-j' })
+  })
+})
