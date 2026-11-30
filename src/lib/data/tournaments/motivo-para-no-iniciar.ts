@@ -45,6 +45,8 @@ export interface TorneoParaIniciarMotivo {
   holeCount?: number | null
   /** El organizador también puede ser el anotador de un grupo. */
   organizerId?: string | null
+  /** `tournaments.hoyo_inicio`. Sin el dato (lectura sin la columna), sale por el 1. */
+  hoyoInicio?: number | null
 }
 
 /** Mínimo de aprobados para iniciar: un torneo de uno no compite contra nadie. */
@@ -87,6 +89,9 @@ export function motivoParaNoIniciar(
   teamConfig?: unknown,
   torneo: TorneoParaIniciarMotivo = {},
 ): string | null {
+  const motivoSalida = motivoHoyoDeSalida(torneo.hoyoInicio)
+  if (motivoSalida) return motivoSalida
+
   if (approvedPlayers.length < MIN_JUGADORES_PARA_INICIAR) {
     return `Se necesitan al menos ${MIN_JUGADORES_PARA_INICIAR} jugadores aprobados`
   }
@@ -120,6 +125,16 @@ export function motivoParaNoIniciar(
     if (motivoHcp) return motivoHcp
   }
   return motivoAnotadores(approvedPlayers, groups, torneo.organizerId)
+}
+
+/**
+ * Hoyo de salida: por ahora el torneo solo inicia saliendo por el 1. La tarjeta ya sabe salir por el 10, pero el
+ * leaderboard, el «thru» y el desempate (countback) todavía cuentan los hoyos desde el 1: un torneo de 9 hoyos por el
+ * 10 se vería sin scores en el board (revisión Fable de #933, P0-2). Se habilita de punta a punta en el PR3.
+ */
+export function motivoHoyoDeSalida(hoyoInicio: number | null | undefined): string | null {
+  if (hoyoInicio == null || hoyoInicio === 1) return null
+  return `Por ahora el torneo solo puede salir por el hoyo 1 (está configurado para salir por el ${hoyoInicio}). Cambia el hoyo de salida a 1 para iniciarlo.`
 }
 
 const conJugadores = <G extends GrupoParaIniciar>(groups: G[]): G[] => groups.filter((g) => g.players.length > 0)

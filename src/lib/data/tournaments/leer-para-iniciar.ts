@@ -101,6 +101,7 @@ export async function leerParaIniciar(
     motivo: motivoParaNoIniciar(resolveFormatoJuego(torneo), aprobados, grupos, torneo.team_config, {
       holeCount: torneo.hole_count,
       organizerId: torneo.organizer_id,
+      hoyoInicio: torneo.hoyo_inicio,
     }),
     sinIndice: jugadoresSinIndice(aprobados, torneo.hcp_calc_mode),
   }

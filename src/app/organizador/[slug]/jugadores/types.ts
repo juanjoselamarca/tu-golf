@@ -40,6 +40,10 @@ export interface Tournament {
   rounds?: Array<{ tee_assignment_mode?: string }>
   /** 'whs': lo inscrito es el índice; 'raw' (torneos viejos): un hándicap ya convertido. */
   hcp_calc_mode?: string | null
+  /** El organizador (lo trae el `*` del panel): puede ser el anotador de un grupo. */
+  organizer_id?: string
+  /** Hoyo de salida, 1 o 10 (lo trae el `*` del panel): por ahora solo se inicia por el 1. */
+  hoyo_inicio?: number | null
 }
 
 /**
@@ -72,6 +76,10 @@ export interface TournamentGroup {
   tee_time: string | null
   sort_order: number
   ronda_libre_id: string | null
+  /** Hándicap del grupo escrito por el comité (`tournament_groups.handicap_comite`): el motivo para no iniciar lo valida. */
+  handicap_comite?: number | null
+  /** Quién anota la tarjeta del grupo (`tournament_groups.anotador_user_id`): el motivo para no iniciar lo valida. */
+  anotador_user_id?: string | null
   /** `jugador_ronda_id`: su fila en la tarjeta del grupo, si el grupo ya se armó al iniciar. */
   players: Array<{ id: string; player_id: string; playerName: string; jugador_ronda_id?: string | null }>
 }

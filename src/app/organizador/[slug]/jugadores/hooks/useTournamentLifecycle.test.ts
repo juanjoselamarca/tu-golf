@@ -389,6 +389,36 @@ describe('useTournamentLifecycle — motivo para no iniciar', () => {
     expect(result.current.aprobadosCount).toBe(2)
   })
 
+  it('LB Open: hándicap del comité en todas las parejas → el panel deja iniciar aunque la config no calcule el equipo', () => {
+    const args = buildArgsSizes('scramble', [2, 2])
+    // Personalizado para 3: sin el comité, el panel bloquearía por «hándicap personalizado definido para 3».
+    ;(args.tournament as unknown as { team_config: unknown }).team_config = { handicap: { modo: 'personalizado', porcentajes: [35, 25, 15] } }
+    expect(renderHook(() => useTournamentLifecycle(args)).result.current.motivoNoIniciar).toMatch(/personalizado/)
+    args.groups.forEach((g) => { g.handicap_comite = 7 })
+    expect(renderHook(() => useTournamentLifecycle(args)).result.current.motivoNoIniciar).toBeNull()
+  })
+
+  it('LB Open: anotador en un grupo y no en el otro → el panel lo dice antes de apretar (igual que la ruta)', () => {
+    const args = buildArgsSizes('stroke_play', [2, 2])
+    args.groups[0].anotador_user_id = 'u1'
+    expect(renderHook(() => useTournamentLifecycle(args)).result.current.motivoNoIniciar).toBe(
+      'Falta el anotador de "Equipo 2". Si un grupo tiene anotador, todos lo tienen.',
+    )
+  })
+
+  it('el organizador puede ser el anotador (el panel le pasa organizer_id al motivo)', () => {
+    const args = buildArgsSizes('stroke_play', [2])
+    ;(args.tournament as unknown as { organizer_id: string }).organizer_id = 'u-org'
+    args.groups[0].anotador_user_id = 'u-org'
+    expect(renderHook(() => useTournamentLifecycle(args)).result.current.motivoNoIniciar).toBeNull()
+  })
+
+  it('hoyo de salida 10 → motivo (el board todavía cuenta desde el 1, PR3)', () => {
+    const args = buildArgsSizes('stroke_play', [2])
+    ;(args.tournament as unknown as { hoyo_inicio: number }).hoyo_inicio = 10
+    expect(renderHook(() => useTournamentLifecycle(args)).result.current.motivoNoIniciar).toMatch(/hoyo 1/)
+  })
+
   it('sin jugadores aprobados → motivo y no llama a la API', async () => {
     const { result } = renderHook(() => useTournamentLifecycle(buildArgsSizes('stroke_play', [])))
     expect(result.current.motivoNoIniciar).toBe('Se necesitan al menos 2 jugadores aprobados')

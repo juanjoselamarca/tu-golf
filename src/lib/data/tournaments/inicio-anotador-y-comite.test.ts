@@ -7,6 +7,7 @@ import {
   motivoAnotadores,
   motivoGruposDeMatchPlay,
   motivoHandicapDelComite,
+  motivoHoyoDeSalida,
   motivoParaNoIniciar,
   type GrupoParaIniciar,
 } from './motivo-para-no-iniciar'
@@ -234,5 +235,23 @@ describe('materializeGroupScorecard — LB Open', () => {
       creatorId: 'org',
     })
     expect(insertado(db.ops, 'rondas_libres')).toMatchObject({ formato_juego: 'match_play', hoyo_inicio: 1, admin_mode: true, admin_user_id: 'u-j' })
+  })
+})
+
+describe('motivoHoyoDeSalida — por ahora solo se inicia por el 1 (revisión Fable #933, P0-2)', () => {
+  const dos = [jugador('a'), jugador('b')]
+  const grupos = [grupo('G1', ['a', 'b'])]
+
+  it('sale por el 1 o sin el dato: inicia', () => {
+    expect(motivoHoyoDeSalida(1)).toBeNull()
+    expect(motivoHoyoDeSalida(null)).toBeNull()
+    expect(motivoHoyoDeSalida(undefined)).toBeNull()
+    expect(motivoParaNoIniciar('stroke_play', dos, grupos, undefined, { hoyoInicio: 1 })).toBeNull()
+  })
+
+  it('sale por el 10: no inicia, con un mensaje que dice qué cambiar (el board todavía cuenta desde el 1)', () => {
+    const motivo = 'Por ahora el torneo solo puede salir por el hoyo 1 (está configurado para salir por el 10). Cambia el hoyo de salida a 1 para iniciarlo.'
+    expect(motivoHoyoDeSalida(10)).toBe(motivo)
+    expect(motivoParaNoIniciar('scramble', dos, grupos, undefined, { hoyoInicio: 10 })).toBe(motivo)
   })
 })
