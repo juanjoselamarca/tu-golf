@@ -48,7 +48,12 @@ export interface TorneoParaIniciarMotivo {
   organizerId?: string | null
   /** `tournaments.hoyo_inicio`. Sin el dato (lectura sin la columna), sale por el 1. */
   hoyoInicio?: number | null
+  /** `tournaments.total_rounds`. Sin el dato, 1. */
+  totalRounds?: number | null
 }
+
+/** Un torneo de varias rondas no se puede iniciar todavía (ver `motivoParaNoIniciar`). */
+export const MOTIVO_VARIAS_RONDAS = 'Por ahora los torneos se juegan en una sola ronda. Déjalo en 1 ronda para iniciarlo.'
 
 /** Mínimo de aprobados para iniciar: un torneo de uno no compite contra nadie. */
 export const MIN_JUGADORES_PARA_INICIAR = 2
@@ -90,6 +95,9 @@ export function motivoParaNoIniciar(
   teamConfig?: unknown,
   torneo: TorneoParaIniciarMotivo = {},
 ): string | null {
+  // Cada grupo juega en su tarjeta, que el inicio arma solo para la ronda 1: la ronda 2 no tendría dónde anotarse.
+  if ((torneo.totalRounds ?? 1) > 1) return MOTIVO_VARIAS_RONDAS
+
   const motivoSalida = motivoHoyoDeSalida(torneo.hoyoInicio, torneo.holeCount, format)
   if (motivoSalida) return motivoSalida
 

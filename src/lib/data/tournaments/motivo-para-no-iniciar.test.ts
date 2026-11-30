@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   avisoSinIndice,
   jugadoresSinIndice,
+  MOTIVO_VARIAS_RONDAS,
   motivoParaNoIniciar,
   sinIndiceNoVistos,
 } from './motivo-para-no-iniciar'
@@ -83,5 +84,19 @@ describe('sinIndiceNoVistos', () => {
   })
   it('todos vistos (o vistos de más) → vacío', () => {
     expect(sinIndiceNoVistos(sin, ['p5', 'p4', 'otro'])).toEqual([])
+  })
+})
+
+describe('motivoParaNoIniciar — torneo de varias rondas', () => {
+  const aprobados = [jugador('p1', 5, null, 'Ana'), jugador('p2', 9, null, 'Beto')]
+  const grupos = [{ name: 'G1', ronda_libre_id: null, players: [{ player_id: 'p1' }, { player_id: 'p2' }] }]
+
+  it('2 rondas → no se inicia (la tarjeta del grupo es solo de la ronda 1)', () => {
+    expect(motivoParaNoIniciar('stroke_play', aprobados, grupos, undefined, { totalRounds: 2 })).toBe(MOTIVO_VARIAS_RONDAS)
+  })
+
+  it('1 ronda o sin el dato → sigue el resto de las reglas', () => {
+    expect(motivoParaNoIniciar('stroke_play', aprobados, grupos, undefined, { totalRounds: 1 })).toBeNull()
+    expect(motivoParaNoIniciar('stroke_play', aprobados, grupos, undefined, { totalRounds: null })).toBeNull()
   })
 })
