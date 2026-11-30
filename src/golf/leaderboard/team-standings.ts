@@ -13,7 +13,7 @@ import type { EquipoConClaveDeEmpate } from './team-tiebreak'
 type Hole = { numero: number; par: number; stroke_index: number }
 
 /**
- * Filtra el recorrido a los hoyos que se juegan en el round (numero <= roundHoles).
+ * Filtra el recorrido a los hoyos que se juegan en el round (`hoyosJugados`, de `hoyosDeLaRondaDelTorneo`).
  *
  * FUENTE ÚNICA del "set de hoyos del round" para el board de equipos. En prod los
  * torneos de 9h corren sobre canchas con `course_holes` numero 1..18, y los
@@ -24,16 +24,17 @@ type Hole = { numero: number; par: number; stroke_index: number }
  *  (b) el SI se normaliza sobre 18 (no-op si ya es válido 1..18) → el front-9
  *      conserva valores esparcidos y el 9h pierde golpes (bug "net +12");
  *  (c) el countback del desempate (#249) ve `holeCount=18` → cae al card-off.
- * `roundHoles` omitido = sin filtro (compat: el path ronda-libre ya pasa 9 hoyos).
+ * `hoyosJugados` omitido = sin filtro (compat: el path ronda-libre ya pasa sus hoyos).
  *
- * INVARIANTE: un torneo de 9h juega los hoyos 1..9 (front-9). La creación de
- * torneo sólo persiste `hole_count` (9|18), sin selector de "qué nueve", y el
- * write path (`api/game/actions.ts`, `.lte('numero', roundHoles)`) asume lo mismo.
- * Si algún día se agrega selección de back-9 en la creación, ESTE filtro (y el
- * write path) deben pasar a filtrar por el set real de hoyos jugados, no `1..N`.
+ * Filtra por el SET de hoyos, no por `numero <= N`: un torneo de 9 hoyos que sale por el 10 juega 10..18. Con el
+ * filtro viejo el board de ese torneo quedaba vacío (sus scores van con las claves "10".."18") y el par, el SI y el
+ * countback salían de la ida. Con 10..18 los motores rankean el SI en esos nueve y el countback (últimos 6/3/1 por
+ * número de hoyo) lee 13-18, 16-18 y 18.
  */
-function holesDelRound(holes: Hole[], roundHoles?: number): Hole[] {
-  return roundHoles != null ? holes.filter((h) => h.numero <= roundHoles) : holes
+function holesDelRound(holes: Hole[], hoyosJugados?: readonly number[]): Hole[] {
+  if (hoyosJugados == null) return holes
+  const jugados = new Set(hoyosJugados)
+  return holes.filter((h) => jugados.has(h.numero))
 }
 
 /**
@@ -46,9 +47,9 @@ export function computeScrambleStandings(
   parTotal: number,
   formato: FormatoJuego,
   modo: ModoJuego,
-  roundHoles?: number,
+  hoyosJugados?: readonly number[],
 ): EquipoConClaveDeEmpate<ScrambleTeamResult>[] {
-  const hs = holesDelRound(holes, roundHoles)
+  const hs = holesDelRound(holes, hoyosJugados)
   const results = teams.map((t) => calcularScramble(t, hs, parTotal))
   return ordenarEquiposScramble(results, formato, modo)
 }
@@ -71,9 +72,9 @@ export function computeFoursomeStandings(
   parTotal: number,
   formato: FormatoJuego,
   modo: ModoJuego,
-  roundHoles?: number,
+  hoyosJugados?: readonly number[],
 ): EquipoConClaveDeEmpate<FoursomeTeamResult>[] {
-  const hs = holesDelRound(holes, roundHoles)
+  const hs = holesDelRound(holes, hoyosJugados)
   const results = teams.map((t) => {
     const names = memberNames[t.id] ?? []
     return calcularFoursome(
@@ -117,9 +118,9 @@ export function computeBestBallStandings(
   parTotal: number,
   formato: FormatoJuego,
   modo: ModoJuego,
-  roundHoles?: number,
+  hoyosJugados?: readonly number[],
 ): EquipoConClaveDeEmpate<BestBallTeamResult>[] {
-  const hs = holesDelRound(holes, roundHoles)
+  const hs = holesDelRound(holes, hoyosJugados)
   const results = teams.map((t) => calcularBestBall(t, hs, parTotal))
   return ordenarEquiposBestBall(results, formato, modo)
 }

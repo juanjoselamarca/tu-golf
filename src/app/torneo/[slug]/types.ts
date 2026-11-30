@@ -45,6 +45,8 @@ export interface DBTournament {
   slug: string
   format: string
   hole_count: number
+  /** 1 o 10 (#932): un torneo de 9 por el 10 juega 10-18. */
+  hoyo_inicio?: number | null
   total_rounds: number
   modo_juego: ModoJuego | null
   formato_juego: FormatoJuego | null

@@ -30,7 +30,7 @@ import { leerHandicapDeEquipo } from '@/lib/draft/team-config-legacy'
 import { formatoDeLaTarjetaDelGrupo } from '@/golf/ronda-libre/formato-tarjeta-de-grupo'
 import { filaDeHandicapDeTorneo } from '@/golf/ronda-libre/handicap-tarjeta-de-torneo'
 import { esHandicapDeClubValido, handicapsDeEquipoDeClub } from '@/golf/ronda-libre/equipos-de-club'
-import { anotacionDeLaTarjeta, hoyoDeSalidaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
+import { anotacionDeLaTarjeta, hoyoDeSalidaEfectivo } from '@/golf/torneo/tarjeta-del-grupo'
 import { TORNEO_SIN_EMPEZAR_STATUSES, torneoAceptaScores, torneoSinEmpezar } from '@/golf/tournament-status'
 import {
   handicapsDeEquipoDelGrupo,
@@ -113,8 +113,8 @@ export interface StartTournamentInfo {
   team_config?: unknown
   /** `tournaments.hcp_calc_mode`: decide qué número lleva la fila de la tarjeta (`filaDeHandicapDeTorneo`). */
   hcp_calc_mode?: string | null
-  /** `tournaments.hoyo_inicio` (1 o 10): la tarjeta del grupo sale por ese hoyo. */
-  hoyo_inicio?: number | null
+  /** `tournaments.hoyo_inicio` (1 o 10). Obligatorio: un SELECT que lo omita mediría un 9 por el 10 como por el 1. */
+  hoyo_inicio: number | null
 }
 
 const UNIQUE_VIOLATION = '23505'
@@ -365,7 +365,7 @@ export async function materializeGroupScorecard(
         course_name: t.courses?.nombre || t.course_name || 'Cancha',
         tees: t.tees || 'blanco',
         holes: ronda1.holeCount,
-        hoyo_inicio: hoyoDeSalidaDelTorneo(t.hoyo_inicio),
+        hoyo_inicio: hoyoDeSalidaEfectivo(t.hoyo_inicio, ronda1.holeCount, formato),
         ...anotacionDeLaTarjeta(group.anotador_user_id),
         // Sin fecha: el día de Chile (no el UTC, que de noche ya es mañana).
         fecha: ronda1.date || fechaHoyChile(new Date()),
@@ -432,10 +432,7 @@ export async function materializeGroupScorecard(
           formato,
           members: members.map((m) => m.player),
           handicap: leerHandicapDeEquipo(t.team_config),
-          ctx: hcpEquipos.ctx,
-          parTotal: hcpEquipos.parTotal,
-          holeCount: ronda1.holeCount,
-          parDe18Hoyos: hcpEquipos.parDe18Hoyos,
+          contexto: hcpEquipos,
         })
         // `motivoParaNoIniciar` ya bloquea las configuraciones sin handicap: si
         // igual llega acá, no se arma un equipo que puntuaría con 0 golpes.

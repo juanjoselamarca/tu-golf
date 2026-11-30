@@ -120,7 +120,7 @@ const group = (playerIds: string[], name = 'Grupo 1'): StartGroup => ({
   players: playerIds.map((pid, i) => ({ id: `gp${i}`, player_id: pid })),
 })
 const tournament = (format: string | null = 'stroke_play', extra: { formato_juego?: string | null; modo_juego?: string | null; hcp_pct?: number | null; team_config?: unknown; hcp_calc_mode?: string | null } = {}) =>
-  ({ format, tees: 'azul', course_name: 'Los Leones', courses: null, ...extra })
+  ({ format, tees: 'azul', course_name: 'Los Leones', courses: null, hoyo_inicio: 1, ...extra })
 const ronda1 = { courseId: 'c1', holeCount: 18, date: '2026-10-30' }
 
 /**
@@ -132,6 +132,8 @@ const hcpEquipos = (mode: string | null = 'whs'): ContextoHcpDeEquipos => ({
   ctx: { mode, tees: 'azul', course: { par_total: 72, slope_rating: 113, course_rating: 72 }, courseTees: [], hcpPct: 100 },
   parTotal: 72,
   parDe18Hoyos: 72,
+  holeCount: 18,
+  hoyoInicio: 1,
 })
 
 function run(db: ReturnType<typeof fakeDb>, g: StartGroup, players: StartPlayer[], format: string | null = 'stroke_play') {

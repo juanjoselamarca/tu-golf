@@ -10,6 +10,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
 import { inscritoAprobado, torneoSinEmpezar } from '@/golf/tournament-status'
 import { resolveFormatoJuego } from '@/golf/formats'
+import { hoyoDeSalidaEfectivo, hoyosDeLaRondaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
+import { fetchRoundPlayConfig } from '@/lib/data/tournaments/rounds'
 import {
   fetchStartGroups,
   START_PLAYER_SELECT,
@@ -18,6 +20,7 @@ import {
 } from '@/lib/data/tournaments/startTournament'
 import {
   jugadoresSinIndice,
+  motivoCanchaSinLosHoyosDeSalida,
   motivoParaNoIniciar,
   soloAprobados,
   type JugadorSinIndice,
@@ -92,17 +95,45 @@ export async function leerParaIniciar(
   const players = (rawPlayers || []) as unknown as StartPlayer[]
   const aprobados = players.filter((p) => inscritoAprobado(p.status))
   const grupos = soloAprobados(allGroups, aprobados)
+  const formato = resolveFormatoJuego(torneo)
+  // Los hoyos de la ronda 1 son los que arma el inicio (`fetchRoundPlayConfig`), no `hole_count` crudo: gate y armado
+  // tienen que mirar el mismo número. La ronda 1 no va a la base (es el torneo mismo).
+  const ronda1 = await fetchRoundPlayConfig(svc, torneo, 1)
+
+  // Por el 10, la cancha tiene que tener los hoyos 10-18 cargados (motivo antes que el resto, como el hoyo de salida).
+  let motivoCancha: string | null = null
+  if (hoyoDeSalidaEfectivo(torneo.hoyo_inicio, ronda1.holeCount, formato) === 10) {
+    const hoyosDeLaCancha = await numerosDeHoyosDeLaCancha(svc, ronda1.courseId)
+    if (hoyosDeLaCancha === 'error') {
+      return { ok: false, status: 500, error: 'No se pudo leer la cancha del torneo. Intenta de nuevo.' }
+    }
+    motivoCancha = motivoCanchaSinLosHoyosDeSalida(
+      hoyosDeLaRondaDelTorneo(torneo.hoyo_inicio, ronda1.holeCount, formato),
+      hoyosDeLaCancha,
+    )
+  }
 
   return {
     ok: true,
     torneo,
     aprobados,
     grupos,
-    motivo: motivoParaNoIniciar(resolveFormatoJuego(torneo), aprobados, grupos, torneo.team_config, {
-      holeCount: torneo.hole_count,
+    motivo: motivoCancha ?? motivoParaNoIniciar(formato, aprobados, grupos, torneo.team_config, {
+      holeCount: ronda1.holeCount,
       organizerId: torneo.organizer_id,
       hoyoInicio: torneo.hoyo_inicio,
     }),
     sinIndice: jugadoresSinIndice(aprobados, torneo.hcp_calc_mode),
   }
+}
+
+/** Los números de hoyo que la cancha tiene en `course_holes` (vacío sin cancha o sin catálogo); 'error' si falla. */
+async function numerosDeHoyosDeLaCancha(svc: SupabaseClient, courseId: string | null): Promise<number[] | 'error'> {
+  if (!courseId) return []
+  const { data, error } = await svc.from('course_holes').select('numero').eq('course_id', courseId)
+  if (error) {
+    void captureError(error, { context: 'start-tournament.leer-hoyos-cancha', level: 'error', meta: { courseId } })
+    return 'error'
+  }
+  return ((data as Array<{ numero: number }> | null) ?? []).map((h) => Number(h.numero))
 }

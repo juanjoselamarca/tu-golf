@@ -21,6 +21,7 @@ import type { LiveTeam } from './en-vivo/types'
 import { estadoDelTorneo, type EstadoDelTorneo } from '@/golf/tournament-live-status'
 import type { EstadoPorTarjeta } from '@/lib/data/tournaments/teamLeaderboard'
 import { armarEquiposDelBoard } from '@/lib/data/tournaments/equipos-del-board'
+import { hoyoDeSalidaEfectivo } from '@/golf/torneo/tarjeta-del-grupo'
 import { TournamentBottomSheet } from '@/components/TournamentBottomSheet'
 import ShareResultsButton from '@/components/ShareResultsButton'
 import { notFound } from 'next/navigation'
@@ -54,7 +55,7 @@ import {
   type TournamentLeaderboardContext,
   type TeamStandingForPodium,
 } from '@/golf/leaderboard'
-import { isTeamFormat } from '@/golf/formats'
+import { isTeamFormat, resolveFormatoJuego } from '@/golf/formats'
 
 import { TournamentHeader } from './components/TournamentHeader'
 import { TournamentCountdown } from './components/TournamentCountdown'
@@ -185,7 +186,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
       ? await fetchCourseHoles(supabase, tournament.courses.id)
       : []
     courseHoles = hoyosDeLaVuelta(catalogo, totalHoyos)
-    parTotal = parDeLaRondaDelTorneo(catalogo, totalHoyos, tournament.courses?.par_total)
+    parTotal = parDeLaRondaDelTorneo(catalogo, totalHoyos, tournament.courses?.par_total, hoyoDeSalidaEfectivo(tournament.hoyo_inicio, totalHoyos, resolveFormatoJuego(tournament)))
 
     const groups = await fetchTournamentGroups(supabase, tournament.id)
     const hasRondaLibreGroups = groups.some((g) => g.ronda_libre_id != null)
@@ -268,7 +269,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
     // de equipos (foursome, mejor bola DQ); el WD/DQ de un equipo que sigue va marcado.
     const equipos = await armarEquiposDelBoard(supabase, {
       tournamentId: tournament.id, formatoReal: formatoJuego, formato: formatoJuego, modo: vista.modo,
-      courseHoles, parTotal, totalHoyos, leerIndices: indicesDePerfil, porTarjeta,
+      courseHoles, parTotal, totalHoyos, hoyoInicio: tournament.hoyo_inicio, leerIndices: indicesDePerfil, porTarjeta,
     })
     if (equipos) {
       hayEquipos = true

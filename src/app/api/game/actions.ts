@@ -19,6 +19,8 @@ import {
   type Client as LeaderboardClient,
 } from '@/lib/data/tournaments/leaderboard'
 import { fetchRoundPlayConfig } from '@/lib/data/tournaments/rounds'
+import { hoyoDeSalidaEfectivo, hoyosDeLaRondaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
+import { resolveFormatoJuego } from '@/golf/formats'
 import { esTarjetaCerrada } from '@/golf/tournament-rounds'
 import { captureGameError, type Svc } from './game-errors'
 import { guardarHoleScore, ordenDelBody } from '@/lib/data/tournaments/guardar-hole-score'
@@ -157,13 +159,14 @@ export async function upsertScore(
         // un formato y una cantidad de hoyos inventados.
         const { data: chData, error: chErr } = await svc
           .from('tournaments')
-          .select('id, hole_count, formato_juego, format, modo_juego, course_id, date_start, total_rounds')
+          .select('id, hole_count, hoyo_inicio, formato_juego, format, modo_juego, course_id, date_start, total_rounds')
           .eq('id', tournId)
           .single()
         if (chErr) throw chErr
         const tournInfo = chData as unknown as {
           id: string
           hole_count: number | null
+          hoyo_inicio: number | null
           formato_juego: string | null
           format: string | null
           modo_juego: string | null
@@ -174,11 +177,17 @@ export async function upsertScore(
         const ronda = tournInfo ? await fetchRoundPlayConfig(svc, tournInfo, roundNumber) : null
         const courseId = ronda?.courseId ?? undefined
         const roundHoles = ronda?.holeCount ?? 18
+        // Los hoyos de la vuelta (fuente única con el board): un 9 por el 10 juega 10..18.
+        // Efectivo: un 10 en un torneo que no puede salir por el 10 sale por el 1 (mismo predicado que el inicio).
+        const formatoDelTorneo = tournInfo ? resolveFormatoJuego(tournInfo) : null
+        const hoyoInicio = hoyoDeSalidaEfectivo(tournInfo?.hoyo_inicio, roundHoles, formatoDelTorneo)
+        const hoyos = hoyosDeLaRondaDelTorneo(tournInfo?.hoyo_inicio, roundHoles, formatoDelTorneo)
+        const ultimoHoyo = Math.max(...hoyos)
         // Ahora que el servidor firma el puntaje, un hoyo 14 en una vuelta de 9
         // se firmaría con SI 14 y par 4: no es un hoyo de esta vuelta. Antes de
         // leer el handicap, para que una falla de esa lectura no lo deje pasar.
-        if ((hole_number as number) > roundHoles) {
-          return NextResponse.json({ error: `hole_number debe ser entero entre 1 y ${roundHoles}` }, { status: 400 })
+        if (!hoyos.includes(hole_number as number)) {
+          return NextResponse.json({ error: `hole_number debe ser entero entre ${Math.min(...hoyos)} y ${ultimoHoyo}` }, { status: 400 })
         }
         const hcpCtx = await fetchLegacyHcpContext(svc as unknown as LeaderboardClient, tournId, ronda)
 
@@ -194,12 +203,12 @@ export async function upsertScore(
             .from('course_holes')
             .select('numero, par, stroke_index')
             .eq('course_id', courseId)
-            .lte('numero', roundHoles)
+            .lte('numero', ultimoHoyo)
           if (holesErr) throw holesErr
           const rows =
             (holeRows as Array<{ numero: number; par: number; stroke_index: number }> | null) ?? []
           if (rows.length > 0) {
-            courseHoles = hoyosDeLaVuelta(rows, roundHoles)
+            courseHoles = hoyosDeLaVuelta(rows, ultimoHoyo)
             // Sobre los hoyos de la VUELTA (ya expandidos), no sobre `rows`: una
             // cancha de 9 jugada a 18 (o un loop de 27) trae 9 filas, así que el
             // SI de los hoyos 10..18 no existía y caía a `hole_number`. Los dos
@@ -207,7 +216,8 @@ export async function upsertScore(
             // los puntos por hoyo salían distintos a los suyos.
             const siAlloc = normalizedStrokeIndexByHole(
               courseHoles.map((h) => ({ numero: h.numero, stroke_index: h.stroke_index })),
-              roundHoles
+              roundHoles,
+              hoyos,
             )
             strokeIndex = siAlloc[hole_number as number] ?? strokeIndex
             parDelCatalogo = courseHoles.find((h) => h.numero === hole_number)?.par ?? undefined
@@ -231,6 +241,7 @@ export async function upsertScore(
           courseHoles,
           holeCount: roundHoles,
           hcpPct: hcpCtx.hcpPct,
+          hoyoInicio,
         })
 
         const puntaje = puntajeDeHoyo({

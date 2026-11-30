@@ -8,10 +8,11 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
 import { isSharedBallFormat, resolveFormatoJuego } from '@/golf/formats'
 import { parDeLaRondaDelTorneo } from '@/golf/core/course-handicap'
+import { hoyoDeSalidaEfectivo } from '@/golf/torneo/tarjeta-del-grupo'
 import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
-import type { LegacyHcpContext } from '@/golf/leaderboard/types'
 import { fetchCourseHoles, fetchLegacyHcpContext, type Client } from './leaderboard'
 import type { StartGroup, StartPlayer, StartRoundConfig, StartTournamentInfo } from './startTournament'
+import type { ContextoHcpDeEquipos } from './teamRounds'
 
 /**
  * WHS: el aprobado inscrito sin índice (no lo tenía al inscribirse) y que HOY sí lo
@@ -48,18 +49,7 @@ export async function completarIndicesInscritos(
   return true
 }
 
-/**
- * Lo que el handicap de equipo necesita de la ronda 1, leído UNA vez por inicio
- * (`fetchContextoHcpDeEquipos`): el contexto del gate WHS (modo, tees, ratings)
- * y el par de la ronda. Es el mismo que usa el board para el handicap
- * individual: el equipo y sus jugadores se miden contra la misma cancha.
- */
-export interface ContextoHcpDeEquipos {
-  ctx: LegacyHcpContext
-  parTotal: number
-  /** Par de una ronda de 18 en la misma cancha: mide el handicap completo. */
-  parDe18Hoyos: number
-}
+export type { ContextoHcpDeEquipos }
 
 /**
  * Contexto del handicap de equipo para la ronda 1, o null si el formato no
@@ -72,7 +62,10 @@ export async function fetchContextoHcpDeEquipos(
   tournament: StartTournamentInfo & { id: string },
   ronda1: StartRoundConfig,
 ): Promise<ContextoHcpDeEquipos | null> {
-  if (!isSharedBallFormat(resolveFormatoJuego(tournament))) return null
+  const formato = resolveFormatoJuego(tournament)
+  if (!isSharedBallFormat(formato)) return null
+  // Efectivo y con los hoyos de la ronda 1: el inicio, la corrección y colocar leen el MISMO (`hoyo_inicio`, #932).
+  const hoyoInicio = hoyoDeSalidaEfectivo(tournament.hoyo_inicio, ronda1.holeCount, formato)
   // El cast es sólo de tipos (mismo patrón que tvBoard): los helpers del board
   // están tipados contra el cliente de servidor; la query es la misma.
   const client = svc as unknown as Client
@@ -82,8 +75,11 @@ export async function fetchContextoHcpDeEquipos(
   ])
   return {
     ctx,
-    parTotal: parDeLaRondaDelTorneo(hoyos, ronda1.holeCount, ctx.course?.par_total),
+    // Por el 10: el par de 10-18, no el de la ida.
+    parTotal: parDeLaRondaDelTorneo(hoyos, ronda1.holeCount, ctx.course?.par_total, hoyoInicio),
     parDe18Hoyos: parDeLaRondaDelTorneo(hoyos, 18, ctx.course?.par_total),
+    holeCount: ronda1.holeCount,
+    hoyoInicio,
   }
 }
 

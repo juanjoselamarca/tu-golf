@@ -43,7 +43,7 @@ import { handicapsDeEquipoDelGrupo, isProducerTeamFormat } from './teamRounds'
 /** Columnas de `tournaments` que necesita la edición (auth, rango, formato y contexto del equipo). */
 export const TORNEO_PARA_EDITAR_SELECT =
   'id, organizer_id, status, format, formato_juego, modo_juego, hcp_pct, course_id, course_name, tees, ' +
-  'hole_count, date_start, total_rounds, team_config, hcp_calc_mode, ' +
+  'hole_count, hoyo_inicio, date_start, total_rounds, team_config, hcp_calc_mode, ' +
   'courses(nombre, slope_rating, course_rating, par_total)'
 
 export interface TorneoParaEditar extends StartTournamentInfo {
@@ -102,7 +102,7 @@ export function planDeEdicion(args: {
   lectura: LecturaDeEdicion
   esperado: number | null
   valor: number
-  contexto: { hcp: ContextoHcpDeEquipos; holeCount: number } | null
+  contexto: ContextoHcpDeEquipos | null
 }): PlanDeEdicion | { error: 'equipo-sin-contexto' | 'equipo-incalculable' } {
   const { torneo, lectura, esperado, valor, contexto } = args
   const formato = resolveFormatoJuego(torneo)
@@ -131,10 +131,7 @@ export function planDeEdicion(args: {
       formato,
       members: miembros,
       handicap: leerHandicapDeEquipo(torneo.team_config),
-      ctx: contexto.hcp.ctx,
-      parTotal: contexto.hcp.parTotal,
-      holeCount: contexto.holeCount,
-      parDe18Hoyos: contexto.hcp.parDe18Hoyos,
+      contexto,
     })
     if (hcp.completo === null) return { error: 'equipo-incalculable' }
     plan.p_base = lectura.equipo.miembros
@@ -281,12 +278,10 @@ export async function editarHandicapInscrito(
   // panel recargue y muestre lo que quedó, en vez de un "no se pudo guardar" que no es cierto.
   const falla = (): ResultadoEdicion => ({ ok: false, motivo: escrita !== null ? 'conflicto' : 'error' })
   try {
-    let contexto: { hcp: ContextoHcpDeEquipos; holeCount: number } | null | undefined
+    let contexto: ContextoHcpDeEquipos | null | undefined
     const leerContexto = async () => {
       if (contexto !== undefined) return contexto
-      const ronda1 = await fetchRoundPlayConfig(svc, torneo, 1)
-      const hcp = await fetchContextoHcpDeEquipos(svc, torneo, ronda1)
-      contexto = hcp ? { hcp, holeCount: ronda1.holeCount } : null
+      contexto = await fetchContextoHcpDeEquipos(svc, torneo, await fetchRoundPlayConfig(svc, torneo, 1))
       return contexto
     }
 

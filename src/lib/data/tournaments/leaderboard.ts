@@ -46,7 +46,7 @@ const JUGADOR_FUERA_IN = `(${JUGADOR_FUERA_STATUSES.map((e) => `"${e}"`).join(',
 export type Client = Awaited<ReturnType<typeof createClient>>
 
 const TOURNAMENT_SELECT =
-  'id, name, slug, format, hole_count, total_rounds, modo_juego, formato_juego, ' +
+  'id, name, slug, format, hole_count, hoyo_inicio, total_rounds, modo_juego, formato_juego, ' +
   'date_start, date_end, status, codigo, afecta_estadisticas, es_demo, cover_image_url, max_players, organizer_id, description, ' +
   // `course_id`, `tees`, `hcp_calc_mode`, `hcp_pct`: los pide `fetchRoundContexts` para
   // resolver las rondas que se juegan en otra cancha.
