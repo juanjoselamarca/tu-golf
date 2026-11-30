@@ -121,6 +121,12 @@ describe('planDeEdicion — equipo', () => {
     expect(plan).toMatchObject({ p_base: [], p_equipos: [] })
   })
 
+  it('equipo con hándicap del comité (origen club): corregir el índice de un miembro no lo pisa (LB Open)', () => {
+    const deClub: LecturaDeEdicion = { ...lectura, equipo: { id: 'E', miembros, deClub: true } }
+    const plan = planDeEdicion({ torneo: torneoDe('scramble'), lectura: deClub, esperado: null, valor: 10, contexto })
+    expect(plan).toMatchObject({ p_tocar_tarjeta: true, p_handicap_tarjeta: 10, p_base: [], p_equipos: [] })
+  })
+
   it('bola compartida sin contexto: error, no un equipo con 0 golpes', () => {
     expect(planDeEdicion({ torneo: torneoDe('foursome'), lectura, esperado: null, valor: 10, contexto: null }))
       .toEqual({ error: 'equipo-sin-contexto' })

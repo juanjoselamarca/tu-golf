@@ -292,6 +292,19 @@ describe('colocarInscrito — hándicap de equipo (bola compartida) con los que 
     expect(rpcLlamadas[0].p_politica).toMatchObject({ equipo: true, bola_compartida: true, jugadores_por_equipo: { min: 2, max: 4 } })
   })
 
+  it('hándicap del comité (origen club): mover a un inscrito conserva el número de cada pareja (LB Open)', async () => {
+    db.players.push(jugador('a', 30), jugador('b', 0), jugador('c', 20), jugador('d', 10))
+    grupo('G1', { a: {}, b: {}, c: {} }, { scores: {}, handicap_equipo: 7, handicap_equipo_juego: 7, handicap_origen: 'club' })
+    grupo('G2', { d: {} }, { scores: {}, handicap_equipo: 4, handicap_equipo_juego: 4, handicap_origen: 'club' })
+    for (const p of ['a', 'b', 'c']) enGrupo('G1', p)
+    enGrupo('G2', 'd')
+    await colocarInscrito(svc, torneoDe('scramble'), 'a', 'G2')
+    expect(rpcLlamadas[0].p_equipos).toEqual([
+      { group_id: 'G1', handicap_equipo: 7, handicap_equipo_juego: 7 },
+      { group_id: 'G2', handicap_equipo: 4, handicap_equipo_juego: 4 },
+    ])
+  })
+
   it('D12: un sin aprobar que llega cuenta como aprobado para el hándicap del destino; el origen sin cambios conserva el guardado', async () => {
     db.players.push(jugador('p', 30, 'pending'), jugador('a', 10), jugador('b', 20), jugador('d', 0))
     grupo('G1', { a: {}, b: {} }, { scores: { 1: 4 }, handicap_equipo: 3.3, handicap_equipo_juego: 3 })
