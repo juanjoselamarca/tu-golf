@@ -41,7 +41,12 @@ function fakeCaches() {
     if (!almacen.has(nombre)) almacen.set(nombre, new Map())
     const m = almacen.get(nombre)!
     return {
-      match: async (k: unknown) => m.get(claveDe(k)),
+      match: async (k: unknown, o?: { ignoreSearch?: boolean }) => {
+        if (!o?.ignoreSearch) return m.get(claveDe(k))
+        const sinQuery = (u: string) => u.split('?')[0]
+        const buscada = sinQuery(claveDe(k))
+        return [...m.entries()].find(([u]) => sinQuery(u) === buscada)?.[1]
+      },
       put: async (k: unknown, v: FakeRes) => { m.set(claveDe(k), v) },
       keys: async () => [...m.keys()].map(url => ({ url })),
       delete: async (k: unknown) => m.delete(claveDe(k)),
@@ -313,8 +318,15 @@ describe('mensaje de la página: guardar el scorer para sin señal', () => {
     await vi.waitFor(async () => expect((await guardada(CACHE_PAGINAS, SCORER))?.cuerpo).toBe('html'))
   })
 
-  it('estaticosDelHtml: scripts y estilos por ruta (sin query), sin repetir; fuentes e imágenes no', () => {
-    const html = '<link rel="stylesheet" href="/_next/static/css/a.css?dpl=x" data-precedence="next"/>'
+  it('un estático guardado con otra query de deploy (?dpl=) se sirve igual sin señal', async () => {
+    await (await caches.open(CACHE_ESTATICOS)).put(`${ORIGIN}/_next/static/chunks/x.js?dpl=B`, res('js'))
+    fetch.mockRejectedValue(new TypeError('Failed to fetch'))
+    const { respuesta } = pedir(req(`${ORIGIN}/_next/static/chunks/x.js?dpl=A`, { mode: 'no-cors' }))
+    expect((await respuesta)?.cuerpo).toBe('js')
+  })
+
+  it('estaticosDelHtml: scripts y estilos por ruta (sin query), sin repetir; fuentes, imágenes y noModule no', () => {
+    const html = '<script src="/_next/static/immutable/chunks/0c0hxoamwjsbw.js" noModule=""></script>' + '<link rel="stylesheet" href="/_next/static/css/a.css?dpl=x" data-precedence="next"/>'
       + '<script src="/_next/static/chunks/b.js?dpl=x" async=""></script><script src="/_next/static/chunks/b.js?dpl=x"></script>'
       + '<link rel="preload" href="/_next/static/media/f.woff2" as="font"/><script src="https://cdn.otro/x.js"></script>'
     expect(sw.estaticosDelHtml(html)).toEqual(['/_next/static/css/a.css', '/_next/static/chunks/b.js'])

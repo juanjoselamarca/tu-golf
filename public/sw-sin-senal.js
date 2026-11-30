@@ -98,7 +98,8 @@
   /** Caché primero: los archivos de `/_next/static/` no cambian nunca (el nombre lleva el hash). */
   function responderEstatico(req, deps) {
     return deps.caches.open(CACHE_ESTATICOS).then(function (c) {
-      return c.match(req).then(function (hit) {
+      // Sin la query (p. ej. ?dpl= de Vercel): el nombre lleva el hash, mismo archivo. Igual que la validación por ruta.
+      return c.match(req, { ignoreSearch: true }).then(function (hit) {
         if (hit) return hit
         return deps.fetch(req).then(function (res) {
           if (esEstaticoGuardable(res)) {
@@ -134,12 +135,20 @@
     })
   }
 
-  /** Los .js y .css de `/_next/static/` que pide el HTML de una copia (por ruta: el nombre lleva el hash). */
+  /**
+   * Los .js y .css de `/_next/static/` que pide el HTML de una copia (por ruta: el nombre lleva el hash). Sin los
+   * `<script noModule>`: un navegador moderno nunca los descarga, y exigirlos borraría copias que abren bien.
+   */
   function estaticosDelHtml(html) {
-    var re = /(?:src|href)="(\/_next\/static\/[^"?#]+\.(?:js|css))(?:[?#][^"]*)?"/g
+    var etiquetas = /<(?:script|link)\b[^>]*>/gi
+    var ruta = /\b(?:src|href)="(\/_next\/static\/[^"?#]+\.(?:js|css))(?:[?#][^"]*)?"/
     var rutas = []
-    var m
-    while ((m = re.exec(html)) !== null) if (rutas.indexOf(m[1]) === -1) rutas.push(m[1])
+    var t
+    while ((t = etiquetas.exec(html)) !== null) {
+      if (/\bnomodule\b/i.test(t[0])) continue
+      var m = ruta.exec(t[0])
+      if (m && rutas.indexOf(m[1]) === -1) rutas.push(m[1])
+    }
     return rutas
   }
 
@@ -216,7 +225,7 @@
     }
     var estaticos = deps.caches.open(CACHE_ESTATICOS).then(function (c) {
       return Promise.all(recursos.map(function (href) {
-        return c.match(href).then(function (hit) {
+        return c.match(href, { ignoreSearch: true }).then(function (hit) {
           if (hit) return
           return deps.fetch(href, { credentials: 'same-origin' }).then(function (res) {
             if (esEstaticoGuardable(res)) return c.put(href, res)

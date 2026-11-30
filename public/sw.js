@@ -13,7 +13,7 @@ const CACHE_NAME = 'golfers-v5'
 // Abrir el scorer sin señal (public/sw-sin-senal.js): define self.GolfersSinSenal.
 // El ?h= es la huella de ese archivo (un test la exige al día): cambiarlo cambia los bytes de sw.js, y así TODO
 // navegador instala el SW nuevo, aunque no compare los scripts importados.
-importScripts('/sw-sin-senal.js?h=56a4ce8beba2')
+importScripts('/sw-sin-senal.js?h=024fbb0363d1')
 const SIN_SENAL = self.GolfersSinSenal
 const CACHES_VIGENTES = [CACHE_NAME].concat(SIN_SENAL.CACHES)
 
