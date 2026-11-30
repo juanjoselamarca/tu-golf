@@ -61,6 +61,7 @@ vi.mock('@/lib/data/tournaments/startTournament', async (orig) => {
 import { GET, POST } from './route'
 import {
   ERROR_CAMBIO_DE_ESTADO,
+  ERROR_COMITE_CAMBIO_AL_INICIAR,
   ERROR_ESTADO_DESCONOCIDO,
   ERROR_HANDICAP_CAMBIO_AL_INICIAR,
   ERROR_OTRO_INICIO,
@@ -164,6 +165,45 @@ describe('POST /api/torneos/[slug]/start', () => {
     expect((await res.json()).error).toBe(ERROR_HANDICAP_CAMBIO_AL_INICIAR)
     expect(mockDeshacer).toHaveBeenCalledTimes(2)
     expect(statusPuesto()).toBe(false)
+  })
+
+  // Una llamada por caso: el mock de fetchStartGroups cuenta lecturas por test (la 1ª es la real).
+  it.each([
+    ['el hándicap', { handicap_comite: 9 }],
+    ['el anotador', { anotador_user_id: 'u2' }],
+  ])('el comité cambia %s de un grupo mientras se arman las tarjetas → 409, deshace y NO inicia', async (_q, cambio) => {
+    {
+      mockRelectura.mockResolvedValue({
+        groups: [
+          { id: 'g1', name: 'Grupo 1', ronda_libre_id: 'rl-g1', players: [{ id: 'a', player_id: 'p1', jugador_ronda_id: 'j' }], ...cambio },
+          { id: 'g2', name: 'Grupo 2', ronda_libre_id: 'rl-g2', players: [{ id: 'b', player_id: 'p2', jugador_ronda_id: 'j2' }] },
+        ],
+        error: null,
+      })
+      const res = await call()
+      expect(res.status).toBe(409)
+      expect((await res.json()).error).toBe(ERROR_COMITE_CAMBIO_AL_INICIAR)
+      expect(mockDeshacer).toHaveBeenCalledTimes(2)
+      expect(statusPuesto()).toBe(false)
+    }
+  })
+
+  it('el hoyo de salida cambió mientras se arman las tarjetas → 409, deshace y NO inicia', async () => {
+    // La relectura del hoyo (maybeSingle) trae 10; el torneo se leyó saliendo por el 1.
+    statusAlReleer = { data: { status: 'open', hoyo_inicio: 10 }, error: null }
+    const res = await call()
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).toBe(ERROR_COMITE_CAMBIO_AL_INICIAR)
+    expect(mockDeshacer).toHaveBeenCalledTimes(2)
+    expect(statusPuesto()).toBe(false)
+  })
+
+  it('torneo que sale por el 10 → 400 con el motivo, sin armar nada (PR3 lo habilita)', async () => {
+    tables.tournaments = { data: { ...(tables.tournaments.data as object), hoyo_inicio: 10 }, error: null }
+    const res = await call()
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toMatch(/solo puede salir por el hoyo 1/)
+    expect(mockMaterialize).not.toHaveBeenCalled()
   })
 
   it('excepción a mitad → deshace los grupos armados', async () => {

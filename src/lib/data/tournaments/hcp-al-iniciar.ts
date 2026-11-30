@@ -129,8 +129,9 @@ export const ERROR_COMITE_CAMBIO_AL_INICIAR =
 
 /**
  * ¿Algún grupo tiene hoy otro hándicap del comité o anotador que el que se usó para armar su tarjeta? `usados`: los
- * grupos leídos al empezar el inicio; `finales`: la relectura antes de ponerlo en juego. Un grupo que ya no está
- * cuenta como cambio. Puro: la relectura la hace la ruta (`fetchStartGroups`).
+ * grupos leídos al empezar el inicio; `finales`: la relectura antes de ponerlo en juego. Solo compara los grupos que
+ * siguen: uno que ya no está no es un cambio del comité (si sus jugadores quedaron sin tarjeta lo frena
+ * `gruposSinTarjeta`). Puro: la relectura la hace la ruta (`fetchStartGroups`).
  */
 export function gruposDelComiteCambiaron(
   usados: ReadonlyArray<Pick<StartGroup, 'id' | 'handicap_comite' | 'anotador_user_id'>>,
@@ -139,8 +140,8 @@ export function gruposDelComiteCambiaron(
   const ahora = new Map(finales.map((g) => [g.id, g]))
   return usados.some((g) => {
     const f = ahora.get(g.id)
-    return !f
-      || (f.handicap_comite ?? null) !== (g.handicap_comite ?? null)
+    if (!f) return false
+    return (f.handicap_comite ?? null) !== (g.handicap_comite ?? null)
       || (f.anotador_user_id ?? null) !== (g.anotador_user_id ?? null)
   })
 }

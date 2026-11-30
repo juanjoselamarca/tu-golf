@@ -265,11 +265,14 @@ describe('inicio: el comité cambia un grupo o el hoyo de salida mientras se arm
     expect(gruposDelComiteCambiaron([{ id: 'g2' }], [{ id: 'g2', handicap_comite: null, anotador_user_id: null }])).toBe(false)
   })
 
-  it('otro hándicap, otro anotador o el grupo ya no está: cambió', () => {
+  it('otro hándicap u otro anotador: cambió', () => {
     expect(gruposDelComiteCambiaron([usado], [{ ...usado, handicap_comite: 8 }])).toBe(true)
     expect(gruposDelComiteCambiaron([usado], [{ ...usado, anotador_user_id: 'u-b' }])).toBe(true)
     expect(gruposDelComiteCambiaron([usado], [{ ...usado, handicap_comite: null }])).toBe(true)
-    expect(gruposDelComiteCambiaron([usado], [])).toBe(true)
+  })
+
+  it('un grupo que ya no está no es un cambio del comité (lo frena gruposSinTarjeta si dejó gente sin tarjeta)', () => {
+    expect(gruposDelComiteCambiaron([usado], [])).toBe(false)
   })
 
   const svcCon = (resp: { data: unknown; error: unknown }) =>
