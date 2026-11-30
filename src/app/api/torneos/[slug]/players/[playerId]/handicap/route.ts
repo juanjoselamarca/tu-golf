@@ -11,6 +11,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServerClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
+import { isUuid } from '@/lib/uuid'
 import {
   courseDataDeInscripcion,
   esHandicapDeInscripcionValido,
@@ -41,6 +42,8 @@ export async function PUT(
   { params }: { params: Promise<{ slug: string; playerId: string }> },
 ) {
   const { slug, playerId } = await params
+  // Un id que no es UUID no es un jugador: 404 sin leer ni escribir (antes llegaba a Postgres, 22P02 → 500 + captureError).
+  if (!isUuid(playerId)) return NextResponse.json({ error: 'Jugador no encontrado en este torneo' }, { status: 404 })
 
   const supabase = await createServerClient()
   const { data: { user } } = await supabase.auth.getUser()

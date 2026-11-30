@@ -28,8 +28,9 @@ vi.mock('@/lib/data/tournaments/editarHandicapInscrito', async (orig) => ({
 
 import { PUT } from './route'
 
-const put = (body: unknown) =>
-  PUT({ json: async () => body } as unknown as NextRequest, { params: Promise.resolve({ slug: 's', playerId: 'p1' }) })
+const P1 = '00000000-0000-4000-8000-000000000001'
+const put = (body: unknown, playerId = P1) =>
+  PUT({ json: async () => body } as unknown as NextRequest, { params: Promise.resolve({ slug: 's', playerId }) })
 
 beforeEach(() => {
   mockGetUser.mockResolvedValue({ data: { user: { id: 'org' } } })
@@ -38,6 +39,13 @@ beforeEach(() => {
 })
 
 describe('PUT /api/torneos/[slug]/players/[playerId]/handicap', () => {
+  it('playerId que no es UUID → 404 sin leer el torneo ni escribir (no 500 de Postgres)', async () => {
+    torneo = { data: null, error: { code: '22P02' } }
+    const res = await put({ value: 12, esperado: null }, 'no-es-uuid')
+    expect(res.status).toBe(404)
+    expect(mockEditar).not.toHaveBeenCalled()
+  })
+
   it('sin sesión → 401', async () => {
     mockGetUser.mockResolvedValue({ data: { user: null } })
     expect((await put({ value: 12, esperado: null })).status).toBe(401)
@@ -73,7 +81,7 @@ describe('PUT /api/torneos/[slug]/players/[playerId]/handicap', () => {
   it('válido → llama a la edición con esperado y valor', async () => {
     const res = await put({ value: 12, esperado: null })
     expect(res.status).toBe(200)
-    expect(mockEditar).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ id: 'T' }), 'p1', null, 12)
+    expect(mockEditar).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ id: 'T' }), P1, null, 12)
   })
 
   it('conflicto → 409 con código', async () => {
