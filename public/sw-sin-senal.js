@@ -21,6 +21,8 @@
   var MAX_ESTATICOS = 600
   /** Señal que no alcanza: pasado este plazo, si hay copia guardada, se abre la copia. */
   var PLAZO_RED_MS = 8000
+  /** Una copia del HTML más nueva que esto no se vuelve a pedir al montar el scorer (la navegación con red la renueva). */
+  var RENOVAR_COPIA_MS = 30 * 60 * 1000
   /** Las únicas páginas que se guardan: los scorers de ronda libre (los grupos de un torneo juegan como ronda libre). */
   var RUTAS_SIN_SENAL = [
     /^\/ronda-libre\/[A-Za-z0-9]+\/score-grupo\/?$/,
@@ -120,17 +122,40 @@
     event.respondWith(tipo === 'pagina' ? responderPagina(event.request, d) : responderEstatico(event.request, d))
   }
 
-  /** Se borran los archivos de deploys viejos que la página actual ya no usa, solo si son demasiados. */
-  function podarEstaticos(cache, enUso) {
+  /**
+   * Se borran los archivos de deploys viejos que la página actual ya no usa, solo si son demasiados. Resuelve true si
+   * podó: entonces las copias de OTRAS páginas pueden haber quedado sin su JavaScript y se borran también (una copia
+   * sin sus archivos abre en blanco; sin copia, al menos el navegador dice que no hay señal), y la copia de ESTA
+   * página se vuelve a pedir (podría ser de un deploy anterior cuyos archivos se acaban de borrar).
+   */
+  function podarEstaticos(cache, enUso, deps, claveActual) {
     return cache.keys().then(function (keys) {
-      if (keys.length <= MAX_ESTATICOS) return
+      if (keys.length <= MAX_ESTATICOS) return false
       return Promise.all(keys.filter(function (k) { return !enUso[k.url] }).map(function (k) { return cache.delete(k) }))
+        .then(function () { return deps.caches.open(CACHE_PAGINAS) })
+        .then(function (paginas) {
+          return paginas.keys().then(function (ks) {
+            return Promise.all(ks.filter(function (k) { return k.url !== claveActual }).map(function (k) { return paginas.delete(k) }))
+          })
+        })
+        .then(function () { return true })
     })
   }
 
   /**
+   * ¿Hay que volver a pedir el HTML? Sí sin copia, con copia sin fecha o más vieja que `RENOVAR_COPIA_MS`. Cada
+   * pedido es un render del servidor con lecturas a la base: no se repite en cada montaje del scorer.
+   */
+  function hayQueRenovarCopia(copia, ahora) {
+    if (!copia) return true
+    var fecha = Date.parse((copia.headers && copia.headers.get('date')) || '')
+    return Number.isNaN(fecha) || ahora - fecha > RENOVAR_COPIA_MS
+  }
+
+  /**
    * Mensaje de la página: `{ url, recursos, pagina }`. Guarda los `/_next/static/` que la página cargó y, con
-   * `pagina`, vuelve a pedir el HTML del scorer y guarda la copia. Nunca rechaza (sin señal no hay nada que guardar).
+   * `pagina`, vuelve a pedir el HTML del scorer si la copia falta o es vieja (`hayQueRenovarCopia`), o siempre que
+   * se podaron archivos. Nunca rechaza (sin señal no hay nada que guardar).
    */
   function guardarParaSinSenal(datos, deps) {
     var origin = deps.origin
@@ -148,6 +173,7 @@
       enUso[r.href] = true
       recursos.push(r.href)
     }
+    var clave = clavePagina(url.href, origin)
     var estaticos = deps.caches.open(CACHE_ESTATICOS).then(function (c) {
       return Promise.all(recursos.map(function (href) {
         return c.match(href).then(function (hit) {
@@ -156,14 +182,19 @@
             if (esEstaticoGuardable(res)) return c.put(href, res)
           })
         }).catch(function () {})
-      })).then(function () { return podarEstaticos(c, enUso) })
+      })).then(function () { return podarEstaticos(c, enUso, deps, clave) })
     })
-    var pagina = !datos.pagina ? Promise.resolve() : deps.fetch(url.origin + url.pathname, { credentials: 'same-origin' })
-      .then(function (res) {
-        if (!esPaginaGuardable(res)) return
-        return deps.caches.open(CACHE_PAGINAS).then(function (c) { return c.put(clavePagina(url.href, origin), res) })
+    return estaticos.then(function (podo) {
+      if (!datos.pagina && !podo) return
+      return deps.caches.open(CACHE_PAGINAS).then(function (c) {
+        return c.match(clave).then(function (copia) {
+          if (!podo && !hayQueRenovarCopia(copia, deps.ahora ? deps.ahora() : Date.now())) return
+          return deps.fetch(url.origin + url.pathname, { credentials: 'same-origin' }).then(function (res) {
+            if (esPaginaGuardable(res)) return c.put(clave, res)
+          })
+        })
       })
-    return Promise.all([estaticos, pagina]).then(function () {}, function () {})
+    }).then(function () {}, function () {})
   }
 
   scope.GolfersSinSenal = {
@@ -171,6 +202,7 @@
     MENSAJE_GUARDAR: 'GUARDAR_PARA_SIN_SENAL',
     PLAZO_RED_MS: PLAZO_RED_MS,
     MAX_ESTATICOS: MAX_ESTATICOS,
+    RENOVAR_COPIA_MS: RENOVAR_COPIA_MS,
     rutaSinSenal: rutaSinSenal,
     estrategia: estrategia,
     clavePagina: clavePagina,

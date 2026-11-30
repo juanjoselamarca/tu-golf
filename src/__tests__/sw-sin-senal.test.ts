@@ -23,10 +23,10 @@ interface FakeRes {
   headers: { get: (k: string) => string | null }
   clone: () => FakeRes
 }
-function res(cuerpo: string, o: Partial<{ status: number; type: string; redirected: boolean; tipo: string }> = {}): FakeRes {
+function res(cuerpo: string, o: Partial<{ status: number; type: string; redirected: boolean; tipo: string; fecha: string }> = {}): FakeRes {
   const r: FakeRes = {
     status: o.status ?? 200, type: o.type ?? 'basic', redirected: o.redirected ?? false, cuerpo,
-    headers: { get: (k: string) => (k.toLowerCase() === 'content-type' ? (o.tipo ?? 'text/html; charset=utf-8') : null) },
+    headers: { get: (k: string) => (k.toLowerCase() === 'content-type' ? (o.tipo ?? 'text/html; charset=utf-8') : k.toLowerCase() === 'date' ? (o.fecha ?? null) : null) },
     clone: () => ({ ...r }),
   }
   return r
@@ -54,7 +54,7 @@ function fakeCaches() {
 }
 
 type Modulo = {
-  CACHES: string[]; MENSAJE_GUARDAR: string; PLAZO_RED_MS: number; MAX_ESTATICOS: number
+  CACHES: string[]; MENSAJE_GUARDAR: string; PLAZO_RED_MS: number; MAX_ESTATICOS: number; RENOVAR_COPIA_MS: number
   estrategia: (req: unknown, origin: string) => string | null
   alPedir: (event: unknown, deps: unknown) => void
   guardarParaSinSenal: (datos: unknown, deps: unknown) => Promise<void>
@@ -220,7 +220,8 @@ describe('estáticos: caché primero', () => {
 })
 
 describe('mensaje de la página: guardar el scorer para sin señal', () => {
-  const deps = () => ({ origin: ORIGIN, caches, fetch })
+  const AHORA = Date.parse('2026-12-10T12:00:00Z')
+  const deps = () => ({ origin: ORIGIN, caches, fetch, ahora: () => AHORA })
 
   it('el contrato del mensaje es el mismo en la página y en el SW', () => {
     expect(sw.MENSAJE_GUARDAR).toBe(MENSAJE_GUARDAR_PARA_SIN_SENAL)
@@ -263,6 +264,34 @@ describe('mensaje de la página: guardar el scorer para sin señal', () => {
     const quedan = [...caches.almacen.get(CACHE_ESTATICOS)!.keys()].sort()
     expect(quedan).toEqual([`${ORIGIN}/_next/static/nuevo.js`, `${ORIGIN}/_next/static/viejo-0.js`])
   })
+
+  it('al podar, borra las copias de OTRAS páginas (quedarían sin su JS) y renueva la de esta', async () => {
+    const p = await caches.open(CACHE_PAGINAS)
+    await p.put(`${ORIGIN}/ronda-libre/ABC123/score`, res('otra'))
+    await p.put(SCORER, res('vieja', { fecha: new Date(AHORA).toUTCString() }))
+    const c = await caches.open(CACHE_ESTATICOS)
+    for (let i = 0; i < sw.MAX_ESTATICOS; i++) await c.put(`${ORIGIN}/_next/static/viejo-${i}.js`, res('v'))
+    fetch.mockImplementation(async (u: string) => res(u.includes('_next') ? 'js' : 'nueva', { tipo: u.includes('_next') ? 'text/javascript' : 'text/html' }))
+    await sw.guardarParaSinSenal({ url: '/ronda-libre/ABC123/score-grupo', pagina: false, recursos: ['/_next/static/nuevo.js'] }, deps())
+    expect([...caches.almacen.get(CACHE_PAGINAS)!.keys()]).toEqual([SCORER])
+    expect((await guardada(CACHE_PAGINAS, SCORER))?.cuerpo).toBe('nueva')
+  })
+
+  it('una copia reciente no se vuelve a pedir al montar el scorer (cada pedido es un render del servidor)', async () => {
+    await (await caches.open(CACHE_PAGINAS)).put(SCORER, res('reciente', { fecha: new Date(AHORA - 60_000).toUTCString() }))
+    await sw.guardarParaSinSenal({ url: '/ronda-libre/ABC123/score-grupo', pagina: true, recursos: [] }, deps())
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('una copia vieja o sin fecha sí se renueva', async () => {
+    fetch.mockResolvedValue(res('nueva'))
+    await (await caches.open(CACHE_PAGINAS)).put(SCORER, res('vieja', { fecha: new Date(AHORA - sw.RENOVAR_COPIA_MS - 1000).toUTCString() }))
+    await sw.guardarParaSinSenal({ url: '/ronda-libre/ABC123/score-grupo', pagina: true, recursos: [] }, deps())
+    expect((await guardada(CACHE_PAGINAS, SCORER))?.cuerpo).toBe('nueva')
+    await (await caches.open(CACHE_PAGINAS)).put(SCORER, res('sin fecha'))
+    await sw.guardarParaSinSenal({ url: '/ronda-libre/ABC123/score-grupo', pagina: true, recursos: [] }, deps())
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
 })
 
 describe('sw.js: activate deja los cachés vigentes de sin señal y borra los viejos', () => {
@@ -292,5 +321,15 @@ describe('recursosEstaticosCargados (página)', () => {
     expect(recursosEstaticosCargados(document, perf).sort()).toEqual([
       `${o}/_next/static/chunks/a.js`, `${o}/_next/static/css/b.css`, `${o}/_next/static/media/f.woff2`,
     ])
+  })
+})
+
+describe('sw.js importa sw-sin-senal.js con su huella al día', () => {
+  it('el ?h= de importScripts es el sha256 (12) de sw-sin-senal.js: cambiar uno sin el otro no actualiza el SW en todos los navegadores', async () => {
+    const { createHash } = await import('node:crypto')
+    const fuente = readFileSync(path.resolve(process.cwd(), 'public/sw-sin-senal.js'), 'utf8').replace(/\r\n/g, '\n')
+    const huella = createHash('sha256').update(fuente).digest('hex').slice(0, 12)
+    const sw = readFileSync(path.resolve(process.cwd(), 'public/sw.js'), 'utf8')
+    expect(sw).toContain(`importScripts('/sw-sin-senal.js?h=${huella}')`)
   })
 })
