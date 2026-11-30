@@ -23,10 +23,10 @@ import {
   type EnrollResult,
   type CapacityInfo,
 } from './enrollPlayer'
-import { torneoInscribible } from '@/golf/tournament-status'
+import { TORNEO_VISIBLE_PUBLICO_STATUSES, torneoInscribible, torneoVisiblePublicamente } from '@/golf/tournament-status'
 import type { TorneoConFechas } from '@/golf/tournament-live-status'
 
-const PUBLIC_VISIBLE_STATUSES = ['open', 'in_progress', 'closed', 'published'] as const
+const PUBLIC_VISIBLE_STATUSES = TORNEO_VISIBLE_PUBLICO_STATUSES
 
 type PublicStatus = (typeof PUBLIC_VISIBLE_STATUSES)[number]
 
@@ -73,7 +73,7 @@ export interface JoinInfoPayload {
 
 /** ¿Un visitante cualquiera (sin ser el organizador) puede ver el torneo en este estado? */
 export function esVisiblePublicamente(status: string): boolean {
-  return (PUBLIC_VISIBLE_STATUSES as readonly string[]).includes(status)
+  return torneoVisiblePublicamente(status)
 }
 
 function isVisibleToUser(t: { status: string; organizer_id: string }, userId: string): boolean {

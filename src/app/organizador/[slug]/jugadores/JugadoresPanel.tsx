@@ -177,7 +177,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
       <div style={{ maxWidth: '900px', margin: '0 auto', padding: '32px 24px' }}>
 
         {tournament.codigo && (
-          <TournamentInvitationCard slug={tournament.slug} codigo={tournament.codigo} tournamentName={tournament.name} />
+          <TournamentInvitationCard slug={tournament.slug} codigo={tournament.codigo} tournamentName={tournament.name} status={tournamentStatus} />
         )}
 
         <CupoSection

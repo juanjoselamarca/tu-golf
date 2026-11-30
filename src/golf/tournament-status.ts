@@ -129,6 +129,17 @@ export function torneoSinEmpezar(status: string | null | undefined): boolean {
   return !!status && (TORNEO_SIN_EMPEZAR_STATUSES as readonly string[]).includes(status)
 }
 
+/**
+ * Estados en que un visitante cualquiera (sin ser el organizador) ve el torneo: la ficha, `/unirse`, el código.
+ * En borrador el link de invitación da «Este torneo no existe»: por eso el panel no lo ofrece hasta abrir
+ * inscripciones (LB-13). Fuente única para el servidor (`joinFlow`, `/api/torneos/[slug]/nombres`) y el panel.
+ */
+export const TORNEO_VISIBLE_PUBLICO_STATUSES = ['open', 'in_progress', 'closed', 'published'] as const
+
+export function torneoVisiblePublicamente(status: string | null | undefined): boolean {
+  return !!status && (TORNEO_VISIBLE_PUBLICO_STATUSES as readonly string[]).includes(status)
+}
+
 export function motivoSinScores(status: string | null | undefined): MotivoSinScores | null {
   if (torneoAceptaScores(status)) return null
   return torneoSinEmpezar(status) ? 'no_empezo' : 'cerrado'
