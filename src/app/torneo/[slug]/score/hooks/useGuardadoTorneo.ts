@@ -10,7 +10,7 @@ import { normalizedStrokeIndexByHole } from '@/golf/core/stroke-index'
 import type { CourseHole } from '@/golf/leaderboard/types'
 import { fetchRoundHoleScores, type ScoringPlayer, type ScoringTournament } from '@/lib/data/tournaments/scoring'
 import {
-  avisoSinAcceso, clasificarRespuestaScore, esSinAcceso, STATUS_CON_CODE,
+  avisoSinAcceso, avisoTorneoSinScores, clasificarRespuestaScore, esSinAcceso, STATUS_CON_CODE,
   type AvisoSinAcceso, type LecturaRespuestaScore, type MotivoSinAcceso, type ResultadoGuardadoTorneo,
 } from './acceso-guardado'
 import { DISPOSITIVO_GUARDADO, nuevaSecuencia } from '@/lib/red/orden-guardado'
@@ -309,11 +309,11 @@ export function useGuardadoTorneo(args: UseGuardadoTorneoArgs) {
           onRondaCerrada()
           return true
         }
-        if (resultado === 'inactive') {
+        if (resultado === 'inactive' || resultado === 'por_grupos') {
           scoreSync.marcarSincronizado()
           setTorneoInactivo(true)
           if (!vigente()) return true
-          addToast({ type: 'error', title: 'Torneo cerrado', message: 'El torneo ya no acepta scores. Los scores pendientes no se guardaron.', duration: 6000 })
+          addToast(avisoTorneoSinScores(resultado, 'Los scores pendientes no se guardaron.'))
           return true
         }
         if (esSinAcceso(resultado)) {
@@ -383,12 +383,12 @@ export function useGuardadoTorneo(args: UseGuardadoTorneoArgs) {
       onRondaCerrada()
       return
     }
-    if (resultado === 'inactive') {
+    if (resultado === 'inactive' || resultado === 'por_grupos') {
       scoreSync.marcarSincronizado()
       setSaveStatus('idle')
       if (!torneoInactivo) {
         setTorneoInactivo(true)
-        addToast({ type: 'error', title: 'Torneo cerrado', message: 'El torneo ya no acepta scores. El score no se guardó.', duration: 6000 })
+        addToast(avisoTorneoSinScores(resultado, 'El score no se guardó.'))
       }
       return
     }
