@@ -12,6 +12,7 @@ import { getCourseDisplayName } from '@/golf/courses/data'
 import { formatearIndice } from '@/golf/handicap-index-range'
 import { resolveLegacyPlayerName } from '@/golf/leaderboard/board-rules'
 import { INSCRITO_APROBADO_STATUS } from '@/golf/tournament-status'
+import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 
 export interface TorneoHojaSalida {
   name: string
@@ -73,7 +74,7 @@ export function textoHojaSalida(t: TorneoHojaSalida, groups: GrupoHojaSalida[], 
   lines.push('')
 
   for (const g of groups) {
-    const time = g.tee_time ? new Date(g.tee_time).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) : ''
+    const time = horaDeSalidaEnChile(g.tee_time) ?? ''
     lines.push(`${time ? time + '  ' : ''}${g.name}`)
     for (const p of g.players) {
       lines.push(`  ${p.name}${p.handicap != null ? ` (${handicapHojaSalida(p.handicap)})` : ''}`)
