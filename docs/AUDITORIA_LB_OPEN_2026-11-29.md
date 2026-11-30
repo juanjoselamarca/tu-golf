@@ -101,7 +101,7 @@ El motor de match play está sano: cierre automático, dormie y SI rankeado dent
 | 5 | Empate mal resuelto en 10–18 | Test dorado |
 | 6 | Retiro o walkover sin regla | `adjudicado` en la copa |
 | 7 | Cuenta organizadora sin Pro | Verificarlo en el ensayo |
-| 8 | Deploy o CI durante el evento | Congelar el 7-dic y registrar el evento en `config/eventos-en-vivo.json` |
+| 8 | Deploy o CI durante el evento | Registrar el evento en `config/eventos-en-vivo.json` (sin congelamiento el 7-dic: Juanjo lo eliminó el 30-nov) |
 
 ## 5. Plan por PRs
 

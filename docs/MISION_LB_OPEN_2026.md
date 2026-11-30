@@ -313,7 +313,7 @@ Genera `docs/READINESS.md`. **Listo = todos los gates en verde. No hay "casi lis
 | Mié 2-dic | Todos los MUST en staging | G1, G2, G3 |
 | Vie 4-dic | Robustez | G4, G5, G6 |
 | Sáb 5 / Dom 6-dic | **Dry-run en cancha** | G7 |
-| Lun 7-dic | **Feature freeze + Go/No-Go #1** | G1–G7, G9 |
+| Lun 7-dic | **Go/No-Go #1** (sin congelamiento: Juanjo lo eliminó el 30-nov) | G1–G7, G9 |
 | Mié 9-dic | **Go/No-Go final** + deploy congelado | G1–G9 |
 | Jue 10-dic | LB Open | — |
 
