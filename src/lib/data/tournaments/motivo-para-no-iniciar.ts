@@ -155,7 +155,7 @@ export function motivoHandicapDelComite(groups: GrupoParaIniciar[], holeCount: n
   const hoyos = holeCount ?? 18
   const invalidos = grupos.filter((g) => !esHandicapDeClubValido(g.handicap_comite, hoyos))
   if (invalidos.length > 0) {
-    return `El hándicap del comité de ${nombresDe(invalidos)} no es válido: tiene que ser un entero de 0 a ${handicapDeClubMaximo(hoyos)}.`
+    return `El hándicap del comité de ${nombresDe(invalidos)} va de 0 a ${handicapDeClubMaximo(hoyos)}, sin decimales.`
   }
   return null
 }

@@ -65,7 +65,7 @@ describe('motivoParaNoIniciar — hándicap del comité (todo o nada, origen clu
 
   it('a 9 hoyos el tope es 18 (2 por hoyo): 19 no es válido; a 18 hoyos sí', () => {
     expect(motivoHandicapDelComite(parejas(19, 4), 9)).toBe(
-      'El hándicap del comité de "Pareja 1" no es válido: tiene que ser un entero de 0 a 18.',
+      'El hándicap del comité de "Pareja 1" va de 0 a 18, sin decimales.',
     )
     expect(motivoHandicapDelComite(parejas(19, 4), 18)).toBeNull()
   })
