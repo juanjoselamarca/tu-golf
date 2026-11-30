@@ -144,6 +144,24 @@ export function motivoHoyoDeSalida(
   return `Por ahora solo un torneo de 9 hoyos en scramble o foursome puede salir por el hoyo 10 (este está configurado para salir por el ${hoyoInicio}). Cambia el hoyo de salida a 1 para iniciarlo.`
 }
 
+/**
+ * La cancha de un torneo que sale por el 10 tiene que tener cargados los hoyos que se juegan (10-18): sin ellos el par,
+ * el SI y la tarjeta caerían a los de la ida o a par 4 sin aviso. `hoyosQueSeJuegan`: `hoyosDeLaRondaDelTorneo`;
+ * `hoyosDeLaCancha`: los números de `course_holes` de la cancha de la ronda 1 (vacío si no tiene catálogo).
+ */
+export function motivoCanchaSinLosHoyosDeSalida(
+  hoyosQueSeJuegan: readonly number[],
+  hoyosDeLaCancha: readonly number[],
+): string | null {
+  const cargados = new Set(hoyosDeLaCancha)
+  const faltan = hoyosQueSeJuegan.filter((h) => !cargados.has(h))
+  if (faltan.length === 0) return null
+  const desde = hoyosQueSeJuegan[0]
+  const hasta = hoyosQueSeJuegan[hoyosQueSeJuegan.length - 1]
+  const cuales = faltan.length === hoyosQueSeJuegan.length ? 'no tiene ninguno cargado' : `le faltan: ${faltan.join(', ')}`
+  return `El torneo sale por el hoyo ${desde} y juega del ${desde} al ${hasta}, pero la cancha ${cuales}. Elige una cancha con esos hoyos o cambia el hoyo de salida a 1.`
+}
+
 const conJugadores = <G extends GrupoParaIniciar>(groups: G[]): G[] => groups.filter((g) => g.players.length > 0)
 const nombresDe = (groups: GrupoParaIniciar[]) => listaCorta(groups.map((g) => `"${g.name}"`))
 

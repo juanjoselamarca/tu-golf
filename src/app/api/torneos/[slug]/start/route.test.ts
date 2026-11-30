@@ -34,9 +34,11 @@ vi.mock('@/lib/supabaseAdmin', () => ({ createAdminClient: () => ({ from: builde
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn(async () => {}) }))
 const mockRateLimit = vi.fn()
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: (...a: unknown[]) => mockRateLimit(...a), rateLimitHeaders: () => ({}) }))
+/** Hoyos de la ronda 1 que arma el inicio (por defecto 18). */
+let holeCountRonda1 = 18
 vi.mock('@/lib/data/tournaments/rounds', () => ({
   // Ronda 1 = el torneo mismo: la fecha sale del `date_start` que le pasa la ruta (corrido o no).
-  fetchRoundPlayConfig: async (_svc: unknown, t: { date_start: string | null }) => ({ courseId: 'c1', holeCount: 18, date: t.date_start ?? '2026-10-30' }),
+  fetchRoundPlayConfig: async (_svc: unknown, t: { date_start: string | null }) => ({ courseId: 'c1', holeCount: holeCountRonda1, date: t.date_start ?? '2026-10-30' }),
 }))
 
 const mockEnsure = vi.fn()
@@ -74,6 +76,8 @@ const armado = (groupId: string) => ({ ok: true, groupId, rondaId: `rl-${groupId
 const statusPuesto = () => statusUpdates.some((u) => (u as { table: string }).table === 'tournaments')
 
 beforeEach(() => {
+  holeCountRonda1 = 18
+  delete tables.course_holes
   statusUpdates.length = 0
   updateResult = { data: [{ id: 't1' }], error: null }
   statusAlReleer = { data: { status: 'open' }, error: null }
@@ -204,6 +208,67 @@ describe('POST /api/torneos/[slug]/start', () => {
     expect(res.status).toBe(400)
     expect((await res.json()).error).toMatch(/solo un torneo de 9 hoyos en scramble o foursome puede salir por el hoyo 10/)
     expect(mockMaterialize).not.toHaveBeenCalled()
+  })
+
+  // Revisión Fable (PR #934, P1): por el 10, la cancha tiene que tener la vuelta cargada; si no, el par, el SI y la
+  // tarjeta caerían a los de la ida sin aviso.
+  describe('Padre-Hijo por el 10: la cancha tiene que tener los hoyos 10-18', () => {
+    const padreHijo = () => {
+      holeCountRonda1 = 9
+      tables.tournaments = {
+        data: { ...(tables.tournaments.data as object), format: 'scramble', formato_juego: 'scramble', hole_count: 9, hoyo_inicio: 10 },
+        error: null,
+      }
+    }
+    const hoyos = (desde: number, hasta: number) => ({
+      data: Array.from({ length: hasta - desde + 1 }, (_, i) => ({ numero: desde + i })),
+      error: null,
+    })
+
+    it('cancha con solo la ida → 400 con los hoyos que faltan, sin armar nada', async () => {
+      padreHijo()
+      tables.course_holes = hoyos(1, 9)
+      const res = await call()
+      expect(res.status).toBe(400)
+      expect((await res.json()).error).toBe(
+        'El torneo sale por el hoyo 10 y juega del 10 al 18, pero la cancha no tiene ninguno cargado. Elige una cancha con esos hoyos o cambia el hoyo de salida a 1.',
+      )
+      expect(mockMaterialize).not.toHaveBeenCalled()
+    })
+
+    it('cancha a la que le falta un hoyo de la vuelta → 400 y dice cuál', async () => {
+      padreHijo()
+      tables.course_holes = { data: hoyos(1, 18).data.filter((h) => h.numero !== 14), error: null }
+      const res = await call()
+      expect(res.status).toBe(400)
+      expect((await res.json()).error).toMatch(/le faltan: 14\./)
+    })
+
+    it('cancha con la vuelta completa: ese motivo no aparece (el GET muestra el siguiente, el tamaño de equipo)', async () => {
+      padreHijo()
+      tables.course_holes = hoyos(1, 18)
+      const res = await GET({} as NextRequest, { params: Promise.resolve({ slug: 'mi-torneo' }) })
+      expect((await res.json()).motivo).not.toMatch(/la cancha/)
+    })
+
+    it('no se pudo leer la cancha → 500, no se inicia a ciegas', async () => {
+      padreHijo()
+      tables.course_holes = { data: null, error: { message: 'timeout' } }
+      const res = await call()
+      expect(res.status).toBe(500)
+      expect(mockMaterialize).not.toHaveBeenCalled()
+    })
+
+    // P2: el gate mira los hoyos de la ronda 1 que arma el inicio, no `tournaments.hole_count` crudo.
+    it('el gate usa los hoyos de la ronda 1: si el inicio armaría 18, por el 10 frena aunque hole_count diga 9', async () => {
+      padreHijo()
+      holeCountRonda1 = 18
+      tables.course_holes = hoyos(1, 18)
+      const res = await call()
+      expect(res.status).toBe(400)
+      expect((await res.json()).error).toMatch(/solo un torneo de 9 hoyos en scramble o foursome puede salir por el hoyo 10/)
+      expect(mockMaterialize).not.toHaveBeenCalled()
+    })
   })
 
   it('excepción a mitad → deshace los grupos armados', async () => {
