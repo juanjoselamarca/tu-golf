@@ -9,6 +9,7 @@ import { captureError } from '@/lib/error-tracking'
 import { isSharedBallFormat, resolveFormatoJuego } from '@/golf/formats'
 import { parDeLaRondaDelTorneo } from '@/golf/core/course-handicap'
 import { hoyoDeSalidaEfectivo } from '@/golf/torneo/tarjeta-del-grupo'
+import { resolveRoundPlayConfig, type TournamentRoundBase } from '@/golf/tournament-rounds'
 import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
 import { fetchCourseHoles, fetchLegacyHcpContext, type Client } from './leaderboard'
 import type { StartGroup, StartPlayer, StartRoundConfig, StartTournamentInfo } from './startTournament'
@@ -145,18 +146,30 @@ export function gruposDelComiteCambiaron(
 }
 
 /**
- * ¿El hoyo de salida del torneo es hoy otro que el que se usó (`usado`, leído al empezar)? 'error' si la relectura
- * falla: tampoco se inicia a ciegas.
+ * ¿El hoyo de salida EFECTIVO del torneo es hoy otro que el que se usó para armar las tarjetas (el torneo `usado` y
+ * su `ronda1`, leídos al empezar)? Se relee todo lo que lo decide (`hoyo_inicio`, `hole_count` y el
+ * formato), no solo el número crudo: pasar el torneo de 9 a 18 o de scramble a stroke play deja un 10 guardado que ya
+ * sale por el 1, y la tarjeta armada por el 10 quedaría mal. Al revés, un 10 crudo que no cambia el efectivo (un 18
+ * hoyos) no frena el inicio. 'error' si la relectura falla: tampoco se inicia a ciegas.
  */
 export async function hoyoDeSalidaCambioAlIniciar(
   svc: SupabaseClient,
   torneoId: string,
-  usado: number | null | undefined,
+  usado: Pick<StartTournamentInfo, 'hoyo_inicio' | 'format' | 'formato_juego'>,
+  ronda1: Pick<StartRoundConfig, 'holeCount'>,
 ): Promise<boolean | 'error'> {
-  const { data, error } = await svc.from('tournaments').select('hoyo_inicio').eq('id', torneoId).maybeSingle()
+  const { data, error } = await svc
+    .from('tournaments')
+    .select('hoyo_inicio, hole_count, format, formato_juego, course_id, date_start')
+    .eq('id', torneoId)
+    .maybeSingle()
   if (error || !data) {
     void captureError(error ?? new Error('sin datos'), { context: 'start-tournament.releer-hoyo-inicio', level: 'error' })
     return 'error'
   }
-  return ((data as { hoyo_inicio: number | null }).hoyo_inicio ?? 1) !== (usado ?? 1)
+  const ahora = data as TournamentRoundBase & Pick<StartTournamentInfo, 'hoyo_inicio' | 'format' | 'formato_juego'>
+  // Mismos insumos que la tarjeta (`materializeGroupScorecard`): hoyos de la ronda 1 y el formato resuelto.
+  const antes = hoyoDeSalidaEfectivo(usado.hoyo_inicio, ronda1.holeCount, resolveFormatoJuego(usado))
+  const hoyosRonda1Ahora = resolveRoundPlayConfig(ahora, [], 1).holeCount
+  return hoyoDeSalidaEfectivo(ahora.hoyo_inicio, hoyosRonda1Ahora, resolveFormatoJuego(ahora)) !== antes
 }
