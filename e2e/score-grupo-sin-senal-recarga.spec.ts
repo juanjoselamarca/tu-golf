@@ -26,6 +26,26 @@ function paginaGuardada(page: Page, ruta: string) {
   }, ruta)
 }
 
+/** Scripts de /_next/static/ del documento que NO están en la Cache API (la recarga sin señal los necesita). */
+function scriptsSinGuardar(page: Page) {
+  return page.evaluate(async () => {
+    const srcs = [...document.querySelectorAll('script[src]')]
+      .map(s => new URL(s.getAttribute('src')!, location.origin).href)
+      .filter(u => new URL(u).pathname.startsWith('/_next/static/'))
+    const faltan: string[] = []
+    for (const u of srcs) if (!(await caches.match(u))) faltan.push(u)
+    return srcs.length === 0 ? ['(el documento no tiene scripts de /_next/static/)'] : faltan
+  })
+}
+
+async function parDelHoyo1(rondaId: string): Promise<number> {
+  const { data } = await adminClient().from('rondas_libres').select('course_snapshot').eq('id', rondaId).single()
+  const hoyos = ((data?.course_snapshot as { holes?: Array<{ numero: number; par: number }> } | null)?.holes ?? [])
+  const par = hoyos.find(h => h.numero === 1)?.par
+  if (typeof par !== 'number') throw new Error('la ronda de prueba no tiene el par del hoyo 1')
+  return par
+}
+
 async function golpesEnLaBase(rondaId: string, nombre: string): Promise<Record<string, number>> {
   const { data } = await adminClient()
     .from('ronda_libre_jugadores').select('nombre, scores').eq('ronda_id', rondaId).eq('nombre', nombre).single()
@@ -59,6 +79,8 @@ test.describe('Score grupo — recarga sin señal', () => {
     const invitado = page.getByText(INVITADO, { exact: true })
     await expect(invitado).toBeVisible({ timeout: 30_000 })
     await expect.poll(() => paginaGuardada(page, ruta), { timeout: 30_000 }).toBe(true)
+    // Y su JavaScript: el HTML se guarda en paralelo con los archivos; sin ellos la recarga abriría en blanco.
+    await expect.poll(() => scriptsSinGuardar(page), { timeout: 30_000 }).toEqual([])
 
     // Sin señal: un golpe al primer jugador del hoyo 1 y la pestaña se recarga (el sistema la descartó).
     await context.setOffline(true)
@@ -77,7 +99,9 @@ test.describe('Score grupo — recarga sin señal', () => {
 
     // Vuelve la señal: los dos golpes llegan solos a la base.
     await context.setOffline(false)
-    await expect.poll(async () => (await golpesEnLaBase(r.id, 'E2E Admin'))['1'] ?? null, { timeout: 45_000 }).not.toBeNull()
-    await expect.poll(async () => (await golpesEnLaBase(r.id, INVITADO))['1'] ?? null, { timeout: 45_000 }).not.toBeNull()
+    // Un toque a «+» en un hoyo vacío anota bogey: llega exactamente par + 1.
+    const bogey = (await parDelHoyo1(r.id)) + 1
+    await expect.poll(async () => (await golpesEnLaBase(r.id, 'E2E Admin'))['1'] ?? null, { timeout: 45_000 }).toBe(bogey)
+    await expect.poll(async () => (await golpesEnLaBase(r.id, INVITADO))['1'] ?? null, { timeout: 45_000 }).toBe(bogey)
   })
 })
