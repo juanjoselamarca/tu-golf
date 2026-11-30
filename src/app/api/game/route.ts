@@ -12,7 +12,8 @@ import { captureError } from '@/lib/error-tracking'
 import { fetchTorneoDeLaRonda } from '@/lib/data/tournaments/round-scope'
 import { isUuid } from '@/lib/uuid'
 import { esFalloTransitorioDeAuth } from '@/lib/auth/fallo-transitorio-auth'
-import { CODIGO_INVITADO_NO_DUENO, CODIGO_JUGADOR_RETIRADO, CODIGO_TOKEN_INVITADO_INVALIDO } from '@/lib/api/codigos-game'
+import { CODIGO_INVITADO_NO_DUENO, CODIGO_JUGADOR_RETIRADO, CODIGO_TOKEN_INVITADO_INVALIDO, CODIGO_TORNEO_POR_GRUPOS } from '@/lib/api/codigos-game'
+import { fetchJuegaConTarjetasDeGrupo } from '@/lib/data/tournaments/players'
 import { jugadorFueraDelTorneo, torneoAceptaScores } from '@/golf/tournament-status'
 
 export const dynamic = 'force-dynamic'
@@ -51,6 +52,29 @@ async function rechazoSiRondaAjena(
     )
   }
   return null
+}
+
+/**
+ * Un torneo que juega con tarjetas de grupo se anota SOLO en la ronda de cada grupo (lo que leen el leaderboard, el
+ * en vivo y la copa). Un golpe o un cierre en `hole_scores` no contaría en ninguna parte y el jugador creería que
+ * quedó guardado: 409 con `torneo_por_grupos` (rechazo permanente para los scorers). Lectura fallida → 503.
+ */
+async function rechazoSiJuegaPorGrupos(
+  svc: ReturnType<typeof serviceClient>,
+  tournamentId: string,
+): Promise<NextResponse | null> {
+  let porGrupos: boolean
+  try {
+    porGrupos = await fetchJuegaConTarjetasDeGrupo(svc, tournamentId)
+  } catch (err) {
+    void captureError(err, { context: 'game-engine.torneo-por-grupos', level: 'error', meta: { tournamentId } })
+    return NextResponse.json({ error: NO_PUDIMOS_VERIFICAR }, { status: 503 })
+  }
+  if (!porGrupos) return null
+  return NextResponse.json(
+    { error: 'Este torneo se anota en la tarjeta de cada grupo.', code: CODIGO_TORNEO_POR_GRUPOS },
+    { status: 409 },
+  )
 }
 
 async function getAuthUser() {
@@ -211,6 +235,9 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    const porGrupos = await rechazoSiJuegaPorGrupos(svc, tournament_id)
+    if (porGrupos) return porGrupos
+
     // Sin userId: score_audit_log.changed_by exige un perfil y el invitado no tiene uno
     return upsertScore(svc, null, body)
   }
@@ -294,6 +321,8 @@ export async function POST(request: NextRequest) {
   if (ROUND_ACTIONS.includes(action)) {
     const rondaAjena = await rechazoSiRondaAjena(serviceClient(), body.round_id, tournament_id)
     if (rondaAjena) return rondaAjena
+    const porGrupos = await rechazoSiJuegaPorGrupos(serviceClient(), tournament_id)
+    if (porGrupos) return porGrupos
   }
 
   // Sin atajo de "el hoyo ya tiene ese valor" (antes, con `x-idempotency-key`, que ningún cliente manda): un

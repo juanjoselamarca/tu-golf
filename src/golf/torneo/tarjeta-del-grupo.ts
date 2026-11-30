@@ -63,3 +63,13 @@ export function anotacionDeLaTarjeta(anotadorUserId: string | null | undefined):
 } {
   return anotadorUserId ? { admin_mode: true, admin_user_id: anotadorUserId } : { admin_mode: false, admin_user_id: null }
 }
+
+/**
+ * FUENTE ÚNICA de «el torneo juega con tarjetas de grupo»: algún grupo ya tiene su ronda compartida
+ * (`tournament_groups.ronda_libre_id`, la arma el inicio). En ese camino se anota SOLO en esas rondas (es lo que leen
+ * el leaderboard, el en vivo y la copa); `hole_scores` (scorer `/torneo/[slug]/score`, scoring del organizador) no
+ * cuenta y `/api/game` lo rechaza. Sin ninguna, el torneo sigue en el camino legacy por jugador.
+ */
+export function juegaConTarjetasDeGrupo(grupos: ReadonlyArray<{ ronda_libre_id?: string | null }>): boolean {
+  return grupos.some((g) => g.ronda_libre_id != null)
+}

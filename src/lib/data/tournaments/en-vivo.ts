@@ -30,7 +30,7 @@ import {
 import type { FormatoJuego, ModoJuego } from '@/golf/core/rules'
 import { hoyosDeLaVuelta } from '@/golf/courses/vueltas'
 import { parDeLaRondaDelTorneo } from '@/golf/core/course-handicap'
-import { hoyoDeSalidaEfectivo } from '@/golf/torneo/tarjeta-del-grupo'
+import { hoyoDeSalidaEfectivo, juegaConTarjetasDeGrupo } from '@/golf/torneo/tarjeta-del-grupo'
 import { captureError } from '@/lib/error-tracking'
 import type { WithdrawnEntry } from '@/app/torneo/[slug]/types'
 import { fetchWithdrawnPlayers, pieDeTarjetas, separarTarjetasFueraDelRanking } from './fuera-del-ranking'
@@ -156,7 +156,7 @@ export async function armarTorneoEnVivo(
   // Formato canónico: `formato_juego` (nuevo) y si no, `format` legacy.
   const formatoReal = normalizeFormat(row.formato_juego ?? row.format ?? 'stroke_play')
   const grupos = row.tournament_groups ?? []
-  const caminoRondaLibre = grupos.some((g) => g.ronda_libre_id != null)
+  const caminoRondaLibre = juegaConTarjetasDeGrupo(grupos)
   // Qué puede ver este visor (regla canónica). Legacy: completo (decisión 2 de #509).
   const vista = vistaPublica({
     visorConSesion: opciones.visorConSesion,

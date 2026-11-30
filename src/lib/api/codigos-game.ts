@@ -29,3 +29,10 @@ export const CODIGO_TARJETA_SIN_SOPORTE = 'sin_soporte'
  * en cada golpe: sin el campo, ese null no borra nada.
  */
 export const CAMPO_STATS_NULL_BORRA = 'stats_null_borra'
+
+/**
+ * `code` del 409 de `upsert_score` / `finalize_round` cuando el torneo juega con tarjetas de grupo
+ * (`juegaConTarjetasDeGrupo`): ahí se anota en la ronda del grupo, que es lo que leen el leaderboard y el en vivo.
+ * Un golpe en `hole_scores` no contaría en ninguna parte. El scorer lo lee como rechazo permanente (no reintenta).
+ */
+export const CODIGO_TORNEO_POR_GRUPOS = 'torneo_por_grupos'
