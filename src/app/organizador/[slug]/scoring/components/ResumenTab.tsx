@@ -10,6 +10,7 @@ import type { Player } from '@/lib/golf-data'
 import type { ScoringPlayer } from '@/lib/data/tournaments/scoring'
 import type { UseResumenBoardReturn } from '../hooks/useResumenBoard'
 import type { UseHcpEditorReturn } from '../hooks/useHcpEditor'
+import Link from 'next/link'
 
 interface ResumenTabProps {
   board: UseResumenBoardReturn
@@ -17,6 +18,11 @@ interface ResumenTabProps {
   hcpEditor: UseHcpEditorReturn
   /** `tournaments.hcp_calc_mode`: rótulo y formato del hándicap inscrito. */
   hcpCalcMode: string | null | undefined
+  /**
+   * Torneo por grupos: los golpes viven en la tarjeta de cada grupo y este board (desde `hole_scores`) quedaría en
+   * cero. Se muestran solo los jugadores con su hándicap editable y el resultado se mira en el leaderboard (LB-12).
+   */
+  porGrupos?: { slug: string } | null
 }
 
 /** "Mejor Gross" cuando terminó · "Mejor Gross · en curso" mientras se juega. */
@@ -48,7 +54,7 @@ function estadoDe(row: Player): { label: string; done: boolean } {
   return { label: 'Sin iniciar', done: false }
 }
 
-export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode }: ResumenTabProps) {
+export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode, porGrupos = null }: ResumenTabProps) {
   const presentacionHcp = presentacionHandicapInscrito(hcpCalcMode)
   const { cards, rows, loading, error, reload } = board
 
@@ -70,7 +76,7 @@ export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode }: ResumenTab
     return <div style={{ ...CARD_STYLE, padding: '32px', color: 'var(--text-2)' }}>Cargando resumen...</div>
   }
 
-  const statCards = cards
+  const statCards = cards && !porGrupos
     ? [
         // Con el torneo a medias se muestra el líder PARCIAL, rotulado y con su
         // thru: sin el "en curso" un 68 thru 12 se lee como un resultado, y sin
@@ -83,6 +89,14 @@ export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode }: ResumenTab
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      {porGrupos && (
+        <div style={{ ...CARD_STYLE, textAlign: 'left', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+          <span style={{ fontSize: '14px', color: 'var(--text-2)' }}>Los resultados se ven en el leaderboard del torneo.</span>
+          <Link href={`/torneo/${porGrupos.slug}`} style={{ display: 'inline-flex', alignItems: 'center', minHeight: '44px', padding: '0 18px', borderRadius: '10px', fontSize: '15px', fontWeight: 600, color: 'var(--brand-on-bg)', border: '1px solid var(--surface-border)', textDecoration: 'none' }}>
+            Ver leaderboard
+          </Link>
+        </div>
+      )}
       {/* Stats cards — números del MISMO motor que el board público */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '12px' }}>
         {statCards.map((c) => (
@@ -104,7 +118,7 @@ export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode }: ResumenTab
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
             <thead>
               <tr style={{ borderBottom: '1px solid var(--surface-border)' }}>
-                {['Jugador', presentacionHcp.rotulo, 'Gross', 'Neto', 'Pts', 'Estado'].map((h) => (
+                {(porGrupos ? ['Jugador', presentacionHcp.rotulo] : ['Jugador', presentacionHcp.rotulo, 'Gross', 'Neto', 'Pts', 'Estado']).map((h) => (
                   <th key={h} style={{ color: 'var(--text-2)', fontWeight: 600, fontSize: '12px', letterSpacing: '0.05em', padding: '10px 12px', textAlign: h === 'Jugador' ? 'left' : 'center' }}>{h}</th>
                 ))}
               </tr>
@@ -152,6 +166,7 @@ export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode }: ResumenTab
                         </button>
                       )}
                     </td>
+                    {!porGrupos && (<>
                     <td style={{ padding: '10px 12px', textAlign: 'center', color: 'var(--text)', fontWeight: 600 }}>
                       {played ? row.grossTotal ?? '--' : '--'}
                     </td>
@@ -173,6 +188,7 @@ export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode }: ResumenTab
                         {estado.label}
                       </span>
                     </td>
+                    </>)}
                   </tr>
                 )
               })}

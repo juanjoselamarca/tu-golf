@@ -24,6 +24,8 @@ import { ResumenTab } from './components/ResumenTab'
 import { PlayerCards } from './components/PlayerCards'
 import { ScorecardPanel } from './components/ScorecardPanel'
 import { AvisoSinScores } from './components/AvisoSinScores'
+import { useTarjetasDeGrupo } from './hooks/useTarjetasDeGrupo'
+import { TarjetasDeGrupo } from './components/TarjetasDeGrupo'
 
 function CenteredScreen({ children }: { children: React.ReactNode }) {
   return (
@@ -82,6 +84,10 @@ export default function ScoringPage() {
       resumen.reload()
     },
   })
+
+  // Torneo por grupos: se anota en la tarjeta de cada grupo, no por jugador (LB-12).
+  const grupos = useTarjetasDeGrupo(tournament?.id)
+  const porGrupos = grupos.lectura.estado === 'listo' && grupos.lectura.porGrupos
 
   if (loading) {
     return <CenteredScreen><div style={{ color: 'var(--text-2)' }}>Cargando torneo...</div></CenteredScreen>
@@ -174,7 +180,7 @@ export default function ScoringPage() {
                 transition: 'all 180ms',
               }}
             >
-              {tab === 'scoring' ? 'Scoring' : 'Resumen'}
+              {tab === 'scoring' ? (porGrupos ? 'Tarjetas' : 'Scoring') : 'Resumen'}
             </button>
           ))}
         </div>
@@ -198,7 +204,30 @@ export default function ScoringPage() {
         )}
 
         {activeTab === 'resumen' && (
-          <ResumenTab board={resumen} roster={players} hcpEditor={hcpEditor} hcpCalcMode={tournament.hcp_calc_mode} />
+          <ResumenTab board={resumen} roster={players} hcpEditor={hcpEditor} hcpCalcMode={tournament.hcp_calc_mode} porGrupos={porGrupos ? { slug: tournament.slug } : null} />
+        )}
+
+        {activeTab === 'scoring' && sinScores !== 'no_empezo' && grupos.lectura.estado !== 'listo' && (
+          <div style={{ background: 'var(--card-bg)', border: '1px solid var(--surface-border)', borderRadius: '14px', padding: '32px', textAlign: 'center', color: 'var(--text-2)' }}>
+            {grupos.lectura.estado === 'error' ? (
+              <>
+                <div style={{ color: 'var(--status-closed-fg)', marginBottom: '16px' }}>No pudimos cargar las tarjetas.</div>
+                <button
+                  type="button"
+                  onClick={grupos.reintentar}
+                  style={{ background: 'rgba(196,153,42,0.12)', color: 'var(--brand-on-bg)', border: '1px solid rgba(196,153,42,0.3)', padding: '10px 24px', borderRadius: '8px', fontSize: '14px', cursor: 'pointer', minHeight: '44px' }}
+                >
+                  Reintentar
+                </button>
+              </>
+            ) : (
+              <>Cargando tarjetas...</>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'scoring' && sinScores !== 'no_empezo' && porGrupos && grupos.lectura.estado === 'listo' && (
+          <TarjetasDeGrupo tarjetas={grupos.lectura.tarjetas} slug={tournament.slug} />
         )}
 
         {/* Sin empezar no hay tarjetas que mostrar; cerrado o publicado, las tarjetas se siguen leyendo (revisarlas
@@ -207,7 +236,7 @@ export default function ScoringPage() {
           <AvisoSinScores motivo={sinScores} status={tournament.status} slug={tournament.slug} />
         )}
 
-        {activeTab === 'scoring' && sinScores !== 'no_empezo' && (
+        {activeTab === 'scoring' && sinScores !== 'no_empezo' && grupos.lectura.estado === 'listo' && !porGrupos && (
           <>
             <PlayerCards
               players={players}
