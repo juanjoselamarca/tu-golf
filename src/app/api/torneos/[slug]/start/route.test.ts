@@ -198,11 +198,11 @@ describe('POST /api/torneos/[slug]/start', () => {
     expect(statusPuesto()).toBe(false)
   })
 
-  it('torneo que sale por el 10 → 400 con el motivo, sin armar nada (PR3 lo habilita)', async () => {
+  it('stroke play que sale por el 10 → 400 con el motivo, sin armar nada (por el 10 solo scramble/foursome de 9)', async () => {
     tables.tournaments = { data: { ...(tables.tournaments.data as object), hoyo_inicio: 10 }, error: null }
     const res = await call()
     expect(res.status).toBe(400)
-    expect((await res.json()).error).toMatch(/solo puede salir por el hoyo 1/)
+    expect((await res.json()).error).toMatch(/solo un torneo de 9 hoyos en scramble o foursome puede salir por el hoyo 10/)
     expect(mockMaterialize).not.toHaveBeenCalled()
   })
 
