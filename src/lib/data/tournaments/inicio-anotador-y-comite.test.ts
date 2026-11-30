@@ -45,7 +45,7 @@ describe('motivoParaNoIniciar — match play: un grupo es un match de 2 (QA N1)'
   })
 })
 
-describe('motivoParaNoIniciar — hándicap del comité (todo o nada, origen club)', () => {
+describe('motivoParaNoIniciar — hándicap del comité (todo o nada, origen comite)', () => {
   const cuatro = ['a', 'b', 'c', 'd'].map((id) => jugador(id))
   const parejas = (h1: number | null, h2: number | null) => [
     grupo('Pareja 1', ['a', 'b'], { handicap_comite: h1 }),
@@ -190,7 +190,7 @@ describe('materializeGroupScorecard — LB Open', () => {
     })
     expect(res.ok).toBe(true)
     expect(insertado(db.ops, 'rondas_libres')).toMatchObject({ hoyo_inicio: 10, holes: 9, admin_mode: true, admin_user_id: 'u-otro-padre' })
-    expect(insertado(db.ops, 'ronda_equipos')).toMatchObject({ handicap_equipo: 7, handicap_equipo_juego: 7, handicap_origen: 'club' })
+    expect(insertado(db.ops, 'ronda_equipos')).toMatchObject({ handicap_equipo: 7, handicap_equipo_juego: 7, handicap_origen: 'comite' })
   })
 
   it('sin hándicap del comité: el equipo se calcula como siempre (origen calculado)', async () => {

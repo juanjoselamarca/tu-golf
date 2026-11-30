@@ -415,7 +415,7 @@ export async function materializeGroupScorecard(
       // Scramble/foursome: handicap completo (18 hoyos, el que se muestra) y de
       // juego (hoyos de la ronda, el que reparte golpes). Best ball: ambos null.
       let hcp: { completo: number | null; juego: number | null } = { completo: null, juego: null }
-      // Hándicap del comité: es el del equipo tal cual (origen club, `handicapsDeEquipoDeClub`: en 9 hoyos no se parte).
+      // Hándicap del comité: es el del equipo tal cual (se graba como el de club, `handicapsDeEquipoDeClub`: en 9 hoyos no se parte).
       // `motivoParaNoIniciar` ya lo validó; si igual llega fuera de rango, no se arma.
       const delComite = isSharedBallFormat(formato) && group.handicap_comite != null
       if (delComite) {
@@ -448,8 +448,9 @@ export async function materializeGroupScorecard(
           // Ya redondeados (WHS, `handicapDeEquipo`): las dos columnas son smallint.
           handicap_equipo: hcp.completo,
           handicap_equipo_juego: hcp.juego,
-          // 'club': lo escribió el comité. Corregir un índice o mover a un inscrito no lo recalcula.
-          handicap_origen: delComite ? 'club' : 'calculado',
+          // 'comite': lo escribió el comité (`handicapDeEquipoFijado`). Corregir un índice o mover a un inscrito no lo recalcula;
+          // la pareja sigue siendo de jugadores reales (no es de club): se ven, anotan y guardan historial.
+          handicap_origen: delComite ? 'comite' : 'calculado',
           scores: {},
         })
         .select('id')

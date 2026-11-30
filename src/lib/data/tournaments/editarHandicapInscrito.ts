@@ -28,7 +28,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
 import { isSharedBallFormat, resolveFormatoJuego } from '@/golf/formats'
 import { filaDeHandicapDeTorneo } from '@/golf/ronda-libre/handicap-tarjeta-de-torneo'
-import { esEquipoDeClub, type HandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
+import { handicapDeEquipoFijado, leerHandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
 import { leerHandicapDeEquipo } from '@/lib/draft/team-config-legacy'
 import { fetchRoundPlayConfig } from './rounds'
 import {
@@ -68,10 +68,10 @@ export interface LecturaDeEdicion {
   /** Su fila en la tarjeta del grupo (`tournament_group_players.jugador_ronda_id`), si el grupo ya se armó. */
   jugadorRondaId: string | null
   /**
-   * Su equipo materializado (scramble/foursome), con los miembros en el orden del inicio. `deClub`: el hándicap lo
-   * escribió el comité (`handicap_origen` 'club'); corregir el índice de un miembro no lo recalcula.
+   * Su equipo materializado (scramble/foursome), con los miembros en el orden del inicio. `handicapFijado`: el
+   * hándicap lo escribió el comité (`handicapDeEquipoFijado`); corregir el índice de un miembro no lo recalcula.
    */
-  equipo: { id: string; miembros: StartPlayer[]; deClub?: boolean } | null
+  equipo: { id: string; miembros: StartPlayer[]; handicapFijado?: boolean } | null
 }
 
 /** Los argumentos de la RPC `editar_handicap_inscrito` (formato exacto: ver su migración). */
@@ -124,7 +124,7 @@ export function planDeEdicion(args: {
   }
 
   // Equipo con hándicap del comité: es el número que decidió el comité, no sale de los índices (LB Open).
-  if (lectura.equipo && isSharedBallFormat(formato) && !lectura.equipo.deClub) {
+  if (lectura.equipo && isSharedBallFormat(formato) && !lectura.equipo.handicapFijado) {
     if (!contexto) return { error: 'equipo-sin-contexto' }
     const miembros = lectura.equipo.miembros.map((m) => (m.id === corregido.id ? corregido : m))
     const hcp = handicapsDeEquipoDelGrupo({
@@ -204,10 +204,10 @@ export async function leerEdicion(
     .eq('jugador_id', jugadorRondaId)
     .maybeSingle()
   if (sErr) throw sErr
-  const fila = suEquipo as { equipo_id: string; ronda_equipos?: { handicap_origen?: HandicapOrigen | null } | null } | null
+  const fila = suEquipo as { equipo_id: string; ronda_equipos?: unknown } | null
   const equipoId = fila?.equipo_id ?? null
   if (!equipoId) return { editado, jugadorRondaId, equipo: null }
-  const deClub = esEquipoDeClub(fila?.ronda_equipos ?? {})
+  const handicapFijado = handicapDeEquipoFijado({ handicap_origen: origenDelEmbed(fila?.ronda_equipos) })
 
   const { data: filas, error: fErr } = await svc
     .from('ronda_equipo_jugadores')
@@ -236,7 +236,17 @@ export async function leerEdicion(
   const porId = new Map(((miembrosRaw ?? []) as unknown as StartPlayer[]).map((m) => [m.id, normalizar(m)]))
   const miembros = (playerIds as string[]).map((id) => porId.get(id))
   if (miembros.some((m) => !m)) return 'inconsistente'
-  return { editado, jugadorRondaId, equipo: { id: equipoId, miembros: miembros as StartPlayer[], deClub } }
+  return { editado, jugadorRondaId, equipo: { id: equipoId, miembros: miembros as StartPlayer[], handicapFijado } }
+}
+
+/**
+ * `handicap_origen` del embed `ronda_equipos(handicap_origen)` de una fila de `ronda_equipo_jugadores`. Por la FK
+ * (muchos a uno) PostgREST lo entrega como objeto, pero si la relación se lee como lista llega como arreglo: se
+ * aceptan las dos formas. Sin embed (o vacío) es 'calculado' y el hándicap se recalcula, como siempre.
+ */
+export function origenDelEmbed(embed: unknown) {
+  const fila = Array.isArray(embed) ? embed[0] : embed
+  return leerHandicapOrigen((fila as { handicap_origen?: unknown } | null | undefined)?.handicap_origen)
 }
 
 export type ResultadoEdicion =

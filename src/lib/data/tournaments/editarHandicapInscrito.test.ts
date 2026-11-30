@@ -20,6 +20,7 @@ vi.mock('./leaderboard', () => ({
 
 import {
   editarHandicapInscrito,
+  origenDelEmbed,
   planDeEdicion,
   type LecturaDeEdicion,
   type TorneoParaEditar,
@@ -121,9 +122,9 @@ describe('planDeEdicion — equipo', () => {
     expect(plan).toMatchObject({ p_base: [], p_equipos: [] })
   })
 
-  it('equipo con hándicap del comité (origen club): corregir el índice de un miembro no lo pisa (LB Open)', () => {
-    const deClub: LecturaDeEdicion = { ...lectura, equipo: { id: 'E', miembros, deClub: true } }
-    const plan = planDeEdicion({ torneo: torneoDe('scramble'), lectura: deClub, esperado: null, valor: 10, contexto })
+  it('equipo con hándicap del comité (fijado): corregir el índice de un miembro no lo pisa (LB Open)', () => {
+    const fijado: LecturaDeEdicion = { ...lectura, equipo: { id: 'E', miembros, handicapFijado: true } }
+    const plan = planDeEdicion({ torneo: torneoDe('scramble'), lectura: fijado, esperado: null, valor: 10, contexto })
     expect(plan).toMatchObject({ p_tocar_tarjeta: true, p_handicap_tarjeta: 10, p_base: [], p_equipos: [] })
   })
 
@@ -288,5 +289,21 @@ describe('editarHandicapInscrito', () => {
       expect(await editarHandicapInscrito(svc, torneoDe('scramble'), 'a', 5, 10, { esperaMs: 0 })).toEqual({ ok: false, motivo: 'error' })
       expect(rpcLlamadas).toHaveLength(0)
     })
+  })
+})
+
+describe('origenDelEmbed — ronda_equipos(handicap_origen) como objeto o como arreglo', () => {
+  it('objeto (FK muchos a uno, lo normal de PostgREST)', () => {
+    expect(origenDelEmbed({ handicap_origen: 'comite' })).toBe('comite')
+  })
+  it('arreglo (relación leída como lista)', () => {
+    expect(origenDelEmbed([{ handicap_origen: 'comite' }])).toBe('comite')
+    expect(origenDelEmbed([{ handicap_origen: 'club' }])).toBe('club')
+  })
+  it('sin embed, vacío o valor desconocido: calculado (se recalcula como siempre)', () => {
+    expect(origenDelEmbed(null)).toBe('calculado')
+    expect(origenDelEmbed(undefined)).toBe('calculado')
+    expect(origenDelEmbed([])).toBe('calculado')
+    expect(origenDelEmbed({ handicap_origen: 'otro' })).toBe('calculado')
   })
 })
