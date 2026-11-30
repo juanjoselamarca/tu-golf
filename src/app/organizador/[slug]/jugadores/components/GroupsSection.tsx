@@ -3,6 +3,7 @@
 import { inputStyle } from '../styles'
 import type { TournamentGroup } from '../types'
 import { grupoConJuego } from '../hooks/useGroups'
+import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 
 interface Props {
   tournamentStatus: string
@@ -192,7 +193,7 @@ export function GroupsSection({
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   {g.tee_time && (
                     <span style={{ fontSize: '12px', color: 'var(--brand-on-bg)', fontFamily: 'monospace' }}>
-                      {g.tee_time.includes('T') ? new Date(g.tee_time).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) : g.tee_time}
+                      {g.tee_time.includes('T') ? horaDeSalidaEnChile(g.tee_time) : g.tee_time}
                     </span>
                   )}
                   {tournamentStatus !== 'closed' && !(notaGruposFijos && grupoConJuego(g)) && (

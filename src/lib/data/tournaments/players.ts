@@ -10,6 +10,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { esRondaCerrada } from '@/golf/ronda-libre/estado-ronda'
+import { juegaConTarjetasDeGrupo } from '@/golf/torneo/tarjeta-del-grupo'
 
 const PLAYERS_SELECT = `
   id, tournament_id, user_id, category_id, player_name, handicap_at_registration, status, tee_id, genero,
@@ -90,7 +91,7 @@ export type DestinoDelScorer = { tipo: 'torneo' } | { tipo: 'ronda'; rondaId: st
  * Si el torneo usa rondas de grupo y el suyo no tiene, no hay scorer cuyo score se vea → null.
  */
 export function destinoDelScorer(playerId: string, grupos: GrupoParaScorer[]): DestinoDelScorer {
-  if (!grupos.some(g => g.ronda_libre_id != null)) return { tipo: 'torneo' }
+  if (!juegaConTarjetasDeGrupo(grupos)) return { tipo: 'torneo' }
   const suyo = grupos.find(g => (g.tournament_group_players ?? []).some(gp => gp.player_id === playerId))
   return suyo?.ronda_libre_id ? { tipo: 'ronda', rondaId: suyo.ronda_libre_id } : null
 }
@@ -101,7 +102,7 @@ export function destinoDelScorer(playerId: string, grupos: GrupoParaScorer[]): D
  * de "su grupo aún no tiene tarjeta", que es otro problema (y otro mensaje).
  */
 export function inscritoSinGrupo(playerId: string, grupos: GrupoParaScorer[]): boolean {
-  if (!grupos.some(g => g.ronda_libre_id != null)) return false
+  if (!juegaConTarjetasDeGrupo(grupos)) return false
   return !grupos.some(g => (g.tournament_group_players ?? []).some(gp => gp.player_id === playerId))
 }
 
@@ -158,4 +159,19 @@ export async function listInscritosDelPanel<T>(supabase: SupabaseClient, tournam
     .order('created_at', { ascending: true })
   if (error) throw new Error(error.message)
   return (data ?? []) as unknown as T[]
+}
+
+/**
+ * ¿El torneo juega con tarjetas de grupo? (`juegaConTarjetasDeGrupo`, leído en la base). Lanza si la lectura falla:
+ * quien llama decide (en `/api/game` es un 503 reintentable, nunca un «sí» o «no» inventado).
+ */
+export async function fetchJuegaConTarjetasDeGrupo(supabase: SupabaseClient, tournamentId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('tournament_groups')
+    .select('ronda_libre_id')
+    .eq('tournament_id', tournamentId)
+    .not('ronda_libre_id', 'is', null)
+    .limit(1)
+  if (error) throw new Error(error.message)
+  return juegaConTarjetasDeGrupo((data ?? []) as Array<{ ronda_libre_id: string | null }>)
 }

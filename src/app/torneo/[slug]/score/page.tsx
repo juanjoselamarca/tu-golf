@@ -28,6 +28,8 @@ import { CTA_RELLENO } from '@/components/torneo/cta-aviso'
 import { AvisoSinAccesoBanner } from './components/AvisoSinAccesoBanner'
 import { useRecuperarAccesoInvitado } from './hooks/useRecuperarAccesoInvitado'
 import { useSondeoRoster, rondaSiguienteYaAbierta } from './hooks/useSondeoRoster'
+import { playerDisplayName, faltanNombres } from './hooks/nombres-del-roster'
+import { fetchJuegaConTarjetasDeGrupo } from '@/lib/data/tournaments/players'
 import {
   fetchScoringTournament,
   fetchScoringRoster,
@@ -49,27 +51,6 @@ import { claveAvisoTorneo } from '@/hooks/ronda/useAvisoNoMolestar'
 type Player = ScoringPlayer
 
 type Tournament = ScoringTournament
-
-/** Nombre visible del jugador: registrado usa profiles.name, invitado usa player_name.
- *  `nombresServidor`: el relleno de `/api/torneos/[slug]/nombres` para el visor SIN
- *  sesión — la policy SELECT de `profiles` es `TO authenticated`, así que el embed
- *  llega null y el selector "¿Quién eres?" quedaba con N filas que decían "Jugador". */
-function playerDisplayName(p: Player, nombresServidor: Record<string, string> = {}): string {
-  // El del servidor va ANTES de `player_name`: ya es el resultado de
-  // `resolveLegacyPlayerName` (perfil → player_name → 'Jugador'), así que nunca
-  // es peor. Al revés, un inscrito con cuenta Y `player_name` tipeado por el
-  // organizador salía "juanito" acá y "Juan Pérez" en el board: dos etiquetas
-  // para la misma tarjeta, justo la confusión que este arreglo vino a cerrar.
-  // `||` y no `??`: un nombre en blanco no es un nombre.
-  return p.profiles?.name?.trim() || nombresServidor[p.id]?.trim() || p.player_name?.trim() || 'Jugador'
-}
-
-/** ¿Falta el nombre de algún inscrito CON cuenta? (visor sin sesión). MISMO
- *  predicado que `nombresFaltantes` de la capa de datos: lo que decide es tener
- *  `user_id` sin nombre de perfil, no si además hay `player_name`. */
-function faltanNombres(roster: readonly Player[]): boolean {
-  return roster.some((p) => !p.profiles?.name?.trim() && !!p.user_id)
-}
 
 export default function PlayerScoringPage() {
   const { slug } = useParams() as { slug: string }
@@ -185,6 +166,7 @@ export default function PlayerScoringPage() {
     bloqueado: rondaCerrada || ronda.sinTarjeta || (!!tournament && !!motivoSinScores(tournament.status)),
     guestId, guestToken: guestTokenValue,
     onRondaCerrada: () => { void reloadRoster() },
+    onTorneoPorGrupos: () => router.replace(`/torneo/${slug}`),
     onInvitadoCompleto: () => setShowRegisterModal(true),
   })
   useEffect(() => { accesoRecuperadoRef.current = accesoRecuperado }, [accesoRecuperado])
@@ -224,6 +206,8 @@ export default function PlayerScoringPage() {
           router.replace(`/torneo/${slug}`)
           return
         }
+        // Torneo por grupos: se anota en la tarjeta del grupo (la que lee el leaderboard). Acá no contaría (LB-11).
+        if (await fetchJuegaConTarjetasDeGrupo(supabase, t.id)) { router.replace(`/torneo/${slug}`); return }
         setTournament(t)
 
         const [roster, courseCtx] = await Promise.all([

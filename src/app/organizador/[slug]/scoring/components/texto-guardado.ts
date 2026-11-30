@@ -9,6 +9,7 @@ export function textoMotivo(motivo: string | null): string {
   switch (motivo) {
     case 'closed': return 'tarjeta cerrada'
     case 'inactive': return 'el torneo no acepta scores'
+    case 'por_grupos': return 'se anota en la tarjeta del grupo'
     case 'sin_sesion': return 'tu sesión venció'
     case 'retirado': return 'jugador retirado'
     case 'datos': return 'dato no válido'

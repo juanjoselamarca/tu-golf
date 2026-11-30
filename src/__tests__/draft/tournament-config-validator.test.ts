@@ -89,6 +89,16 @@ describe('validateGolfRules', () => {
     expect(r.errors.some((e) => e.code === 'duplicate_round_number')).toBe(true)
   })
 
+  it('más de una ronda: too_many_rounds (la tarjeta del grupo es de una sola ronda); una ronda no', () => {
+    const c = makeBaseConfig()
+    expect(validateGolfRules(c).errors.some((e) => e.code === 'too_many_rounds')).toBe(false)
+    c.rounds = [
+      { round_number: 1, date: null, course_id: null, hole_count: 18, tee_assignment_mode: 'per_player' },
+      { round_number: 2, date: null, course_id: null, hole_count: 18, tee_assignment_mode: 'per_player' },
+    ]
+    expect(validateGolfRules(c).errors.some((e) => e.code === 'too_many_rounds')).toBe(true)
+  })
+
   it('rondas con hueco ({1,3}) tiran error: tienen que ser exactamente 1..N', () => {
     const c = makeBaseConfig()
     c.rounds = [

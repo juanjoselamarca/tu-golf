@@ -83,16 +83,32 @@ export async function deleteGroup(supabase: SupabaseClient, groupId: string): Pr
 }
 
 /**
- * Convierte la hora "HH:MM" que escribe el organizador (en la zona horaria de su navegador) al
- * instante que se guarda en `tournament_groups.tee_time` (TIMESTAMPTZ): ISO con `Z`.
+ * Convierte la hora "HH:MM" que escribe el organizador (hora de Chile, la del torneo) al instante que se guarda en
+ * `tournament_groups.tee_time` (TIMESTAMPTZ): ISO con `Z`. Misma zona que la lectura (`horaDeSalidaEnChile`):
+ * un organizador con el navegador en otra zona escribe 08:10 y todos leen 08:10.
  *
  * Antes se mandaba `YYYY-MM-DDTHH:MM:00` sin zona y Postgres lo tomaba como UTC: un grupo creado
  * a las 08:10 en Chile salía a las 05:10 en la hoja de salida y en la lista de grupos (03-nov-2026).
  */
 export function teeTimeDesdeHoraLocal(fecha: string, hhmm: string): string {
-  const instante = new Date(`${fecha}T${hhmm}:00`)
-  if (Number.isNaN(instante.getTime())) throw new Error(`Hora de salida inválida: ${fecha} ${hhmm}`)
-  return instante.toISOString()
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(fecha)
+  const h = /^(\d{1,2}):(\d{2})$/.exec(hhmm)
+  if (!m || !h || Number(h[1]) > 23 || Number(h[2]) > 59) throw new Error(`Hora de salida inválida: ${fecha} ${hhmm}`)
+  const comoUtc = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(h[1]), Number(h[2]))
+  // Dos pasadas: el desfase de Chile depende del instante (horario de verano).
+  let instante = comoUtc - desfaseDeChile(comoUtc)
+  instante = comoUtc - desfaseDeChile(instante)
+  return new Date(instante).toISOString()
+}
+
+/** Cuánto adelanta la hora de pared de Chile a UTC en ese instante, en ms (negativo: -3 h o -4 h). */
+function desfaseDeChile(instante: number): number {
+  const partes = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Santiago', hourCycle: 'h23',
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+  }).formatToParts(new Date(instante))
+  const n = (t: string) => Number(partes.find((p) => p.type === t)?.value)
+  return Date.UTC(n('year'), n('month') - 1, n('day'), n('hour'), n('minute'), n('second')) - Math.floor(instante / 1000) * 1000
 }
 
 /** Fija el horario de salida (tee time) de un grupo. */
