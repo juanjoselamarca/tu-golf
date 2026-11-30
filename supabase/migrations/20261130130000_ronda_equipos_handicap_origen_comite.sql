@@ -49,3 +49,6 @@ BEGIN
   RETURN NEW;
 END;
 $function$;
+
+-- CREATE OR REPLACE conserva los permisos; se repiten los de 20261129100000 (función de trigger: nadie la llama directo).
+REVOKE ALL ON FUNCTION public.ronda_equipos_handicap_de_club_solo_por_rpc() FROM PUBLIC, anon, authenticated, service_role;
