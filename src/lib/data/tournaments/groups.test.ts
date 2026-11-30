@@ -8,6 +8,7 @@ import {
   assignPlayerToGroup,
   teeTimeDesdeHoraLocal,
 } from './groups'
+import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 
 const mockFrom = vi.fn()
 const mockSupabase = { from: mockFrom } as unknown as Parameters<typeof listGroups>[0]
@@ -129,21 +130,20 @@ describe('teeTimeDesdeHoraLocal', () => {
     expect(teeTimeDesdeHoraLocal('2026-12-20', '08:10')).toMatch(/Z$/)
   })
 
-  it('representa la hora local del organizador: al leerla de vuelta sigue siendo 08:10', () => {
-    const guardado = new Date(teeTimeDesdeHoraLocal('2026-12-20', '08:10'))
-    expect([guardado.getHours(), guardado.getMinutes()]).toEqual([8, 10])
-    expect(guardado.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false })).toBe('08:10')
+  it('interpreta la hora como hora de Chile, sea cual sea la zona del navegador', () => {
+    // Diciembre: Chile en horario de verano (UTC-3). Junio: UTC-4.
+    expect(teeTimeDesdeHoraLocal('2026-12-10', '08:10')).toBe('2026-12-10T11:10:00.000Z')
+    expect(teeTimeDesdeHoraLocal('2026-06-10', '08:10')).toBe('2026-06-10T12:10:00.000Z')
   })
 
-  it('en una zona horaria distinta de UTC el instante guardado NO es la hora escrita en UTC', () => {
-    const offsetMin = new Date('2026-12-20T08:10:00').getTimezoneOffset()
-    const iso = teeTimeDesdeHoraLocal('2026-12-20', '08:10')
-    if (offsetMin === 0) expect(iso).toBe('2026-12-20T08:10:00.000Z')
-    else expect(iso).not.toBe('2026-12-20T08:10:00.000Z')
+  it('ida y vuelta con la lectura: escribe 08:10 y se lee 08:10', () => {
+    expect(horaDeSalidaEnChile(teeTimeDesdeHoraLocal('2026-12-10', '08:10'))).toBe('08:10')
+    expect(horaDeSalidaEnChile(teeTimeDesdeHoraLocal('2026-12-10', '7:50'))).toBe('07:50')
   })
 
   it('rechaza una hora inválida en vez de guardar basura', () => {
     expect(() => teeTimeDesdeHoraLocal('2026-12-20', '25:99')).toThrow(/inválida/)
+    expect(() => teeTimeDesdeHoraLocal('20-12-2026', '08:10')).toThrow(/inválida/)
   })
 })
 
