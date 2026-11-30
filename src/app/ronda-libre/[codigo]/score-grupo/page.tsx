@@ -1,5 +1,7 @@
 'use client'
 
+import { addToast } from '@/hooks/useToast'
+import { leerEquiposTomados, marcarEquipoTomado } from '@/lib/ronda/equipos-tomados'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { BrandedLoading } from '@/components/ronda/BrandedLoading'
@@ -7,9 +9,9 @@ import { ScorerMessageScreen } from '@/components/ronda/ScorerMessageScreen'
 import { AvisoNoMolestar } from '@/components/ronda/AvisoNoMolestar'
 import { AvisoTarjetaCompleta } from '@/components/ronda/AvisoTarjetaCompleta'
 import { ConfirmarFinalizarHoja } from '@/components/ronda/ConfirmarFinalizarHoja'
-import { hojaFinalizarSkins, hojaFinalizarTimba, textoConfirmarFinalizar, textoTarjetaCompleta } from '@/components/ronda/finalizar-copy'
+import { hojaFinalizarSkins, hojaFinalizarTimba, hojaTerminarEquipo, textoConfirmarFinalizar, TEXTO_TARJETA_COMPLETA_EQUIPO } from '@/components/ronda/finalizar-copy'
 import { useScorerPageView } from '@/hooks/ronda/useScorerPageView'
-import { claveAvisoRondaLibre } from '@/hooks/ronda/useAvisoNoMolestar'
+import { claveAvisoAntesDeEmpezar, claveAvisoRondaLibre } from '@/hooks/ronda/useAvisoNoMolestar'
 import { SCORER_THEME as theme } from '@/components/ronda/scorer-theme'
 import { useRefreshOnResume } from '@/hooks/ronda/useRefreshOnResume'
 import { useHoleNavigation } from '@/hooks/ronda/useHoleNavigation'
@@ -18,7 +20,7 @@ import { getYardajeForTee, type Jugador } from '@/types/ronda'
 import { isTeamFormat, isSharedBallFormat } from '@/golf/formats'
 import { puedeDescartarRonda } from '@/golf/ronda-libre/permisos'
 import { jugadoresQueSiguienteRellena } from '@/golf/ronda-libre/hoyos-sin-rellenar'
-import { cierraLaRonda, equipoLiberadoSinElHoyo, equiposQueNoConfirmanElHoyo, equiposSinParAutomatico, nombreDelCreador } from '@/golf/ronda-libre/anotador-de-equipo'
+import { liberaEquipos, equiposQueNoConfirmanElHoyo, equiposSinParAutomatico, nombreDelCreador } from '@/golf/ronda-libre/anotador-de-equipo'
 import { haptic } from '@/lib/ronda/helpers'
 import { saveGroupScores, hayPendientes } from '@/lib/ronda/score-storage'
 import { BestBallTeamCard } from './components/BestBallTeamCard'
@@ -28,8 +30,9 @@ import { GrupoHoleInfoRow } from './components/GrupoHoleInfoRow'
 import { CompartirEnJuego } from '@/components/ronda/CompartirEnJuego'
 import { enlacesDeRondaLibre } from '@/components/ronda/OpcionesParaCompartir'
 import { SharedBallTeamCard } from './components/SharedBallTeamCard'
+import { useFrenoPorDrive } from './hooks/useFrenoPorDrive'
 import { PlayerScoreCard } from './components/PlayerScoreCard'
-import { GrupoNavBar, envioDelHoyo } from './components/GrupoNavBar'
+import { GrupoNavBar } from './components/GrupoNavBar'
 import { DiscardRoundModal } from './components/DiscardRoundModal'
 import { ConexionScorerBanner } from './components/ConexionScorerBanner'
 import { ElegirEquipo } from './components/ElegirEquipo'
@@ -39,12 +42,17 @@ import { useRondaGrupoData } from './hooks/useRondaGrupoData'
 import { useAnotadorDeEquipo } from './hooks/useAnotadorDeEquipo'
 import { useGrupoScoreSave } from './hooks/useGrupoScoreSave'
 import { useTeamScoreSave } from './hooks/useTeamScoreSave'
+import { useDrivesDelScorer } from './hooks/useDrivesDelScorer'
 import { useFinalizeGrupo } from './hooks/useFinalizeGrupo'
+import { useTerminarEquipo } from './hooks/useTerminarEquipo'
+import { useHandicapDeEquipo } from './hooks/useHandicapDeEquipo'
+import { HandicapDeEquipoSheet } from './components/HandicapDeEquipoSheet'
 import { useIrAlResultadoSiCerrada } from './hooks/useIrAlResultadoSiCerrada'
 import { useMatchPlayState } from '../hooks/useMatchPlayState'
 import { useGrupoScoreboard } from './hooks/useGrupoScoreboard'
 import { accionesDeLaTarjeta, tarjetaCongelada } from './hooks/tarjeta-congelada'
 import { teeDelJugador } from '@/golf/ronda-libre/tee-del-jugador'
+import { llevaHandicapDeClub } from '@/golf/ronda-libre/equipos-de-club'
 import { esFormatoPersonalizado } from '@/golf/formats/personalizado'
 import { esFormatoSkins } from '@/golf/formats/skins/clave'
 import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
@@ -52,7 +60,8 @@ import { FUERA_DEL_HOYO } from '@/golf/formats/skins/motor'
 import { useValorDelHoyoSkins } from './hooks/useValorDelHoyoSkins'
 import { useTimbaDelScorer } from './hooks/useTimbaDelScorer'
 import { EditarSkinsDelScorer } from './components/EditarSkinsDelScorer'
-import { PestanasDeLaTimba, PANEL_DE_PESTANA, type PestanaDeLaTimba } from '../components/timba/PestanasDeLaTimba'
+import { PestanasDeLaTimba, PANEL_DE_PESTANA, ETIQUETAS_DE_EQUIPOS, type PestanaDeLaTimba } from '../components/timba/PestanasDeLaTimba'
+import { TablaEnVivoDelScorer, scorerConPestanas } from './components/TablaEnVivoDelScorer'
 import { PanelDelJuego } from '../components/timba/PanelDelJuego'
 import { PuntosEspecialesDelHoyo } from '../components/PuntosEspecialesDelHoyo'
 import { RetiroDeJugadores } from '../components/timba/RetiroDeJugadores'
@@ -93,8 +102,9 @@ function ScorerDeGrupo() {
     () => unCelularPorEquipo ? { ajenos: equiposDeOtroCelular, alPerderEquipo: () => { void recargar() } } : undefined,
     [unCelularPorEquipo, equiposDeOtroCelular, recargar],
   )
-  // Un celular por equipo: solo el creador cierra la ronda y libera equipos. En cualquier otra ronda, sin cambio.
-  const cierraEsteCelular = !ronda || cierraLaRonda(ronda, [...teamEquipos, ...equiposDeOtroCelular], authUserId)
+  // Un celular por equipo: solo el creador libera equipos (y nadie finaliza: cada uno termina su equipo). En cualquier
+  // otra ronda, sin cambio.
+  const liberaEsteCelular = !ronda || liberaEquipos(ronda, [...teamEquipos, ...equiposDeOtroCelular], authUserId)
 
   // Al volver de background (WhatsApp, etc.), forzar re-render para que la UI
   // no se quede frozen por WebSockets muertos (post-mortem 30-ago-2026).
@@ -133,11 +143,11 @@ function ScorerDeGrupo() {
     () => unCelularPorEquipo && ronda ? equiposSinParAutomatico(ronda, [...teamEquipos, ...equiposDeOtroCelular], authUserId) : undefined,
     [unCelularPorEquipo, ronda, teamEquipos, equiposDeOtroCelular, authUserId],
   )
-  // El par gris del hoyo en pantalla (Siguiente / «Guardar hoyo N»): `equiposQueConfirmanElHoyo`, que además del suyo
+  // El par gris del hoyo en pantalla (Siguiente): `equiposQueConfirmanElHoyo`, que además del suyo
   // incluye el equipo sin reclamar que el creador ya anota (uno que liberó).
   const noConfirmanElHoyo = useMemo(
-    () => unCelularPorEquipo && ronda ? equiposQueNoConfirmanElHoyo(ronda, [...teamEquipos, ...equiposDeOtroCelular], authUserId) : undefined,
-    [unCelularPorEquipo, ronda, teamEquipos, equiposDeOtroCelular, authUserId],
+    () => unCelularPorEquipo && ronda ? equiposQueNoConfirmanElHoyo(ronda, [...teamEquipos, ...equiposDeOtroCelular], authUserId, leerEquiposTomados(codigo)) : undefined,
+    [unCelularPorEquipo, ronda, teamEquipos, equiposDeOtroCelular, authUserId, codigo],
   )
   const { handleTeamScoreChange, confirmarHoyo, completarEquiposConPar, foursomeInvertido, toggleFoursomeInvertido } =
     useTeamScoreSave({ codigo, parMap, teamEquipos, setTeamEquipos, setHasUnsaved, programarEnvio, enviarYa, sinParAutomatico, noConfirmanElHoyo })
@@ -150,6 +160,10 @@ function ScorerDeGrupo() {
   // Timba y Skins (`esJuegoConPlata`): puntos especiales, retiros y cierre sin pares inventados. Una sola fuente.
   const conPuntosEspeciales = esJuegoConPlata(ronda?.formato_juego)
   const [pestana, setPestana] = useState<PestanaDeLaTimba>('tarjeta')
+  // Timba y bola compartida (scramble, foursome): «Scorecard» / «Leaderboard» arriba (Juanjo, 26-nov). Best ball no:
+  // sus golpes viven por jugador en `scores` y la tabla del espectador los lee de la ronda cargada (revisión Fable).
+  const conPestanas = scorerConPestanas(ronda?.formato_juego, esTimba)
+  const enTablaEnVivo = conPestanas && !esTimba && pestana === 'juego'
   // Retiro pedido (desde Juego o desde la tarjeta del jugador): la misma hoja para los dos.
   const [retiroPedido, setRetiroPedido] = useState<string | null>(null)
   const timba = useTimbaDelScorer({
@@ -168,19 +182,32 @@ function ScorerDeGrupo() {
     ronda, listo: !loading, scores, equipos: teamEquipos, retiros: conPuntosEspeciales && timba.juego.estado === 'ok' ? timba.retiros : null,
     currentHole, setCurrentHole,
   })
-  const { finalizeRound, finalizing, confirmFinalize, setConfirmFinalize, discardRound, discarding, descarteCerrado, showDiscardConfirm, setShowDiscardConfirm } =
-    useFinalizeGrupo({
+  // Equipos de club en neto: el hándicap del club se escribe en la ronda; cerrar lo exige.
+  const handicap = useHandicapDeEquipo({ ronda, codigo, authUserId, setTeamEquipos, recargar })
+  const { finalizeRound, finalizing, confirmFinalize, setConfirmFinalize, discardRound, discarding, descarteCerrado, showDiscardConfirm, setShowDiscardConfirm, cierreEnCurso } =
+    useFinalizeGrupo({ handicap, recargar,
       ronda, codigo, hoyos: ordenHoyos, scores, setScores, parMap, teamEquipos, completarEquiposConPar, matchResult,
       authUserId, enviarPendientes: saveAllScores, fuera: fueraSkins,
       // Timba y Skins: al cerrar no se inventan pares (solo el hoyo en pantalla, si alguien lo anotó) ni desde un retiro.
       timba: conPuntosEspeciales ? { retiros: timba.retiros, enviarMarcas: timba.marcas.enviarPendientes, hoyoEnPantalla: currentHole } : undefined,
-      unCelularPorEquipo: unCelularPorEquipo ? { recargar } : undefined,
     })
-  useIrAlResultadoSiCerrada({ rondaCerrada, finalizing, codigo })
+  // Un celular por equipo: «Terminar mi equipo» en vez de Finalizar (la ronda se cierra sola con el último equipo).
+  const { terminar, terminando, confirmarTerminar, setConfirmarTerminar } = useTerminarEquipo({
+    ronda, codigo, hoyos: ordenHoyos, teamEquipos, authUserId, hoyoEnPantalla: currentHole,
+    // `par` es el del hoyo en pantalla (`useGrupoScoreboard`, más abajo): se lee al tocar, no al renderizar.
+    confirmarHoyoEnPantalla: () => confirmarHoyo(currentHole, par), completarEquiposConPar, enviarPendientes: saveAllScores, cierreEnCurso, recargar,
+    handicap,
+  })
+  const cerrando = finalizing || terminando
+  useIrAlResultadoSiCerrada({ rondaCerrada, finalizing: cerrando, codigo })
   // Con el aviso de sesión, "Iniciar sesión" navega a propósito y los golpes quedan en el teléfono: sin advertencia.
   useBeforeUnloadWarning(hasUnsaved && !sesionPerdida)
   // Mientras se finaliza o se descarta, o mientras cambia quién anota un equipo: ni golpes, ni finalizar, ni descartar (`tarjetaCongelada`).
-  const congelada = tarjetaCongelada({ finalizing, discarding, anotadorEnCurso: anotador.enCurso })
+  const congelada = tarjetaCongelada({ finalizing, discarding, anotadorEnCurso: anotador.enCurso, terminando })
+  // Drives del scramble (solo los equipos que los anotan; en el resto, nada cambia).
+  const drivesDe = useDrivesDelScorer({
+    codigo, drivesMinimo: ronda?.drives_minimo ?? null, teamEquipos, setTeamEquipos, ordenHoyos, currentHole, conexion, deshabilitado: congelada,
+  })
 
   const board = useGrupoScoreboard({
     ronda, jugadores, scores, parMap, holeDataMap, playerHcp, equipos: teamEquipos, ordenHoyos, currentHole, isLastHole, matchResult,
@@ -189,7 +216,7 @@ function ScorerDeGrupo() {
   const {
     totalHoles, par, holeData, modoJuego, formatoJuego, modoLabel, showNetStableford,
     siAllocByHole, getDotHcp, holesWithScores, maxThru, canFinalize, hoyosPorMarcar, hoyosSinAnotar, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, getPlayerTotal, maxStrokesOnHole,
-    hoyoCompleto, hoyoConGolpe, totalesDeEquipo,
+    hoyoCompleto, hoyoConGolpe, muestraGolpesPorHoyo, totalesDeEquipo,
   } = board
 
 
@@ -223,25 +250,17 @@ function ScorerDeGrupo() {
     nav.advanceHole()
   }
   // Golpes y «Siguiente» pasan por la tarjeta congelada (finalizando o cambiando quién anota): ver `accionesDeLaTarjeta`.
-  // Último hoyo sin Siguiente: «Guardar hoyo N» confirma el valor en pantalla con la misma regla que Siguiente
-  // (`confirmarHoyo`) y lo envía YA. Lo usa (a) quien no cierra la ronda (un celular por equipo): no tiene Finalizar
-  // y su par gris quedaba sin guardar (ensayo 25-nov: su equipo 17/18 y el creador sin poder cerrar); (b) el creador
-  // con un equipo liberado sin golpes en el hoyo: el cierre no le rellena hoyos (P1-a) y Finalizar lo frenaría.
-  const liberadoSinElHoyo = isLastHole && equipoLiberadoSinElHoyo({
-    equipos: teamEquipos, sinParAutomatico: sinParAutomatico ?? [], noConfirmanElHoyo: noConfirmanElHoyo ?? [], hoyo: currentHole,
-  })
-  // Golpes de este celular que el servidor todavía no tiene (envío fallido o sin señal) o en viaje: la pantalla no
-  // afirma «anotado» ni «tu equipo terminó» mientras tanto (Fable PR A: offline decía terminado y el creador seguía
-  // viendo el equipo 17/18).
-  const envioDelUltimoHoyo = envioDelHoyo({ enviando: saveStatus === 'saving', fallo: pendienteDeEnvio, colaConPendientes: hayPendientes(codigo) })
-  const ultimoHoyoSinSubir = envioDelUltimoHoyo !== 'al_dia'
-  const guardaElUltimoHoyo = isLastHole && isSharedBallFormat(formatoJuego) && (!cierraEsteCelular || liberadoSinElHoyo)
-  const { anotar, anotarEquipo, siguiente: goToNextHole, guardarHoyo } = accionesDeLaTarjeta({
+  const { anotar, anotarEquipo, siguiente: goToNextHole } = accionesDeLaTarjeta({
     congelada, marcarInteraccion, pasarAlSiguienteHoyo,
-    confirmarHoyo: async () => { haptic(30); await confirmarHoyo(currentHole, par, { inmediato: true }) },
     anotarJugador: (jugadorId, delta) => handleScoreChange(jugadorId, currentHole, delta),
     anotarEquipo: (equipoId, delta) => handleTeamScoreChange(equipoId, currentHole, delta),
   })
+  const freno = useFrenoPorDrive({
+    equipos: teamEquipos, noConfirmanElHoyo, drivesDe, activo: !congelada && !rondaCerrada, currentHole, setCurrentHole, ordenHoyos,
+  })
+  const siguienteConDrive = () => { if (!freno.frenaEnPantalla()) void goToNextHole() }
+  const finalizarConDrives = () => { if (!freno.frenaAlCerrar()) void (unCelularPorEquipo ? terminar() : finalizeRound()) }
+
 
   /* ── Render ── */
   if (loading) return <BrandedLoading message="Preparando scorer" variant="dark" />
@@ -267,10 +286,10 @@ function ScorerDeGrupo() {
   const yardaje = getYardajeForTee(holeData, teeDelJugador(adminPlayer, ronda))
 
   return (
-    <div style={{ background: theme.bg, height: '100dvh', overflow: 'hidden', display: 'flex', flexDirection: 'column', userSelect: 'none' }}>
+    <div className="scorer-pantalla" style={{ background: theme.bg, height: '100dvh', overflow: 'hidden', display: 'flex', flexDirection: 'column', userSelect: 'none' }}>
 
-      {/* Aviso "No molestar": una vez por ronda (misma clave que el scorer individual). */}
-      <AvisoNoMolestar claveRonda={claveAvisoRondaLibre(codigo)} />
+      {/* Aviso "No molestar": una vez por ronda (misma clave que el scorer individual) y solo antes del primer hoyo. */}
+      <AvisoNoMolestar claveRonda={claveAvisoAntesDeEmpezar(claveAvisoRondaLibre(codigo), maxThru)} />
 
       {/* Save indicator */}
       {saveStatus !== 'idle' && (
@@ -297,13 +316,20 @@ function ScorerDeGrupo() {
       />
 
       {conPuntosEspeciales && <AvisoMarcasRechazadas lineas={timba.lineasRechazadas} onEntendido={timba.marcas.descartarRechazadas} />}
-      {esTimba && (
+      {conPestanas && (
         <div style={{ padding: '8px 8px 0' }}>
-          <PestanasDeLaTimba activa={pestana} onCambiar={setPestana} />
+          <PestanasDeLaTimba activa={pestana} onCambiar={setPestana} etiquetas={esTimba ? undefined : ETIQUETAS_DE_EQUIPOS} />
         </div>
       )}
 
-      {esTimba && pestana === 'juego' ? (
+      {enTablaEnVivo && ronda ? (
+        <div id={PANEL_DE_PESTANA('juego')} role="tabpanel" style={{ flex: 1, overflowY: 'auto', padding: '12px 8px', minHeight: 0 }}>
+          <TablaEnVivoDelScorer
+            ronda={ronda} propios={teamEquipos} ajenos={equiposDeOtroCelular}
+            parMap={parMap} holeDataMap={holeDataMap} playerHcp={playerHcp} playerDisplayHcp={playerDisplayHcp}
+          />
+        </div>
+      ) : esTimba && pestana === 'juego' ? (
         <div id={PANEL_DE_PESTANA('juego')} role="tabpanel" style={{ flex: 1, overflowY: 'auto', padding: `${PADDING_PANEL_JUEGO_PX}px 12px`, minHeight: 0, userSelect: 'text' }}>
           <PanelDelJuego
             juego={timba.juego}
@@ -337,7 +363,7 @@ function ScorerDeGrupo() {
         par={par}
         strokeIndex={holeData.stroke_index}
         yardaje={yardaje}
-        showNetStableford={showNetStableford}
+        showNetStableford={muestraGolpesPorHoyo}
         maxStrokes={maxStrokesOnHole}
         // Un celular: anota por todo el grupo, solo se invita a seguir. Un celular por equipo: también a anotar el suyo.
         accion={<CompartirEnJuego de="ronda" enlaces={enlacesDeRondaLibre(codigo, { conJugar: false, unCelularPorEquipo })} color={theme.textFaint} />}
@@ -347,8 +373,8 @@ function ScorerDeGrupo() {
 
       {/* Player columns — scrollable main area */}
       <div
-        id={esTimba ? PANEL_DE_PESTANA('tarjeta') : undefined}
-        role={esTimba ? 'tabpanel' : undefined}
+        id={conPestanas ? PANEL_DE_PESTANA('tarjeta') : undefined}
+        role={conPestanas ? 'tabpanel' : undefined}
         style={{ flex: 1, overflowY: 'auto', padding: '12px 8px', minHeight: 0 }}
         {...nav.swipeHandlers}
       >
@@ -359,17 +385,6 @@ function ScorerDeGrupo() {
               scores={scores} fuera={fueraSkins} onGuardado={() => { void recargar(); void timba.recargar() }}
             />
           )}
-          {/* Label contextual formato equipo */}
-          {isSharedBallFormat(formatoJuego) ? (
-            <p style={{ fontSize: '13px', color: 'var(--text-2)', textAlign: 'center', marginBottom: '8px', fontStyle: 'italic' }}>
-              Ingresa el score del equipo por hoyo
-            </p>
-          ) : isTeamFormat(formatoJuego) ? (
-            <p style={{ fontSize: '13px', color: 'var(--text-2)', textAlign: 'center', marginBottom: '8px', fontStyle: 'italic' }}>
-              Ingresa el score de cada jugador
-            </p>
-          ) : null}
-
           {/* Best Ball — 1 score por jugador, agrupados por equipo */}
           {formatoJuego === 'best_ball' && teamEquipos.length > 0 && (() => {
             // Pre-compute dot HCPs y SI por hoyo (consumidos por el componente y sus helpers)
@@ -414,12 +429,18 @@ function ScorerDeGrupo() {
               foursomeInvertido={foursomeInvertido[equipo.id] ?? false}
               onToggleInvertido={() => toggleFoursomeInvertido(equipo.id)}
               onChange={(delta) => anotarEquipo(equipo.id, delta)}
+              drives={drivesDe(equipo)}
+              drivesDeshabilitados={congelada}
+              faltaDrive={freno.faltaDriveEnHoyo === currentHole && drivesDe(equipo)?.driveDelHoyo == null}
               theme={theme}
+              // Equipo de club en neto que este celular escribe: el chip abre la hoja del hándicap.
+              onHandicap={llevaHandicapDeClub(equipo, modoJuego) && !congelada && handicap.puedeEscribir(equipo)
+                ? () => handicap.abrir(equipo) : undefined}
             />
           ))}
 
           {/* Quien anota un equipo sin ser el creador puede soltarlo (antes sube lo anotado). */}
-          {unCelularPorEquipo && !cierraEsteCelular && teamEquipos.map(equipo => (
+          {unCelularPorEquipo && !liberaEsteCelular && teamEquipos.map(equipo => (
             <DejarEsteEquipo
               key={`dejar-${equipo.id}`}
               equipo={equipo}
@@ -440,9 +461,14 @@ function ScorerDeGrupo() {
               codigo={codigo}
               equipos={equiposDeOtroCelular}
               nombreCreador={nombreDelCreador(ronda)}
-              puedeLiberar={cierraEsteCelular}
+              puedeLiberar={liberaEsteCelular}
+              // Link a la vista mientras un equipo no tenga celular (también uno tomado con «Anotarlo yo»: es la vuelta atrás).
+              hayEquipoSinCelular={liberaEsteCelular && [...teamEquipos, ...equiposDeOtroCelular].some(e => e.anotador_user_id == null)}
               enCurso={anotador.enCurso}
-              onLiberar={(id, nombre) => { void anotador.liberar(id, nombre) }}
+              // Liberar lo pasa a este celular aunque no tenga golpes; se marca solo si la RPC respondió bien (Fable).
+              onLiberar={(id, nombre) => { void anotador.liberar(id, nombre, () => marcarEquipoTomado(codigo, id)) }}
+              // «Anotarlo yo» (discreto): un equipo que nadie tomó pasa a este celular.
+              onTomar={(id) => { marcarEquipoTomado(codigo, id); void recargar() }}
             />
           )}
 
@@ -471,6 +497,7 @@ function ScorerDeGrupo() {
               modoJuego={modoJuego}
               formatoJuego={formatoJuego}
               showNetStableford={showNetStableford}
+              muestraGolpes={muestraGolpesPorHoyo}
               pending={pendingScoreConfirm?.jugadorId === j.id && pendingScoreConfirm?.hole === currentHole}
               onChange={(delta) => anotar(j.id, delta)}
               fuera={fueraSkins?.[j.id]}
@@ -507,27 +534,20 @@ function ScorerDeGrupo() {
         <AvisoTarjetaCompleta
           completa={hoyosSinAnotar === 0 && hoyosSinJugarTimba.length === 0 && !finalizing}
           enUltimoHoyo={isLastHole}
-          texto={textoTarjetaCompleta(cierraEsteCelular, nombreDelCreador(ronda), { sinSubir: ultimoHoyoSinSubir, sesionPerdida })}
+          texto={unCelularPorEquipo ? TEXTO_TARJETA_COMPLETA_EQUIPO : undefined}
         />
       )}
 
       <GrupoNavBar
         currentHoleIdx={currentHoleIdx}
         isLastHole={isLastHole}
-        canFinalize={canFinalize && cierraEsteCelular && !guardaElUltimoHoyo}
-        finalizing={finalizing}
+        canFinalize={canFinalize}
+        finalizing={cerrando}
+        terminaEquipo={unCelularPorEquipo}
         congelada={congelada}
         onPrev={nav.goToPrevHole}
-        onNext={goToNextHole}
-        onFinalize={finalizeRound}
-        guardarUltimoHoyo={guardaElUltimoHoyo
-          ? {
-              hoyo: currentHole,
-              guardado: !cierraEsteCelular && hoyoCompleto(currentHole),
-              envio: envioDelUltimoHoyo,
-              onGuardar: () => { void guardarHoyo() },
-            }
-          : undefined}
+        onNext={siguienteConDrive}
+        onFinalize={finalizarConDrives}
         theme={theme}
       />
       </>
@@ -551,14 +571,25 @@ function ScorerDeGrupo() {
             : esSkins
               ? hojaFinalizarSkins({ hoyosSinAnotar: hoyosSinJugarTimba, parEnPantalla: parEnPantallaTimba })
               : { titulo: textoConfirmarFinalizar(hoyosPorMarcar), detalle: undefined })}
-          onConfirmar={finalizeRound}
+          onConfirmar={() => { void finalizeRound() }}
           onCancelar={() => setConfirmFinalize(false)}
         />
       )}
 
+      <HandicapDeEquipoSheet h={handicap} />
+
+      {confirmarTerminar && (
+        <ConfirmarFinalizarHoja
+          {...hojaTerminarEquipo(hoyosPorMarcar)}
+          onConfirmar={() => { void terminar() }}
+          onCancelar={() => setConfirmarTerminar(false)}
+        />
+      )}
+
       {/* Sólo el creador puede descartar (el RPC rechaza al resto con P0003): a los demás no se les ofrece. Tampoco
-          cuando el servidor ya dijo que esta ronda no se descarta (`descarteCerrado`). */}
-      {puedeDescartarRonda(ronda, authUserId) && !descarteCerrado && (
+          cuando el servidor ya dijo que esta ronda no se descarta (`descarteCerrado`). En «Leaderboard» no va: quedaba
+          solo bajo la tabla y se leía como el botón principal (usuario sintético 27-nov). */}
+      {puedeDescartarRonda(ronda, authUserId) && !descarteCerrado && !enTablaEnVivo && (
         <DiscardRoundModal
           showConfirm={showDiscardConfirm}
           setShowConfirm={setShowDiscardConfirm}

@@ -20,6 +20,7 @@ import { conJugadoresOrdenados } from '@/lib/ronda/orden-jugadores'
 import type { Equipo, LoadRondaResult } from '@/app/ronda-libre/[codigo]/types'
 import { isTeamFormat } from '@/golf/formats'
 import { esFormatoSkins } from '@/golf/formats/skins/clave'
+import { jugadoresDeDrive, leerDrives } from '@/golf/formats/drives-scramble'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
 import { esFilaInexistente } from '@/lib/red/codigos-postgrest'
@@ -61,7 +62,7 @@ export async function fetchEquiposDeRondas(
 }
 
 /** Equipo leído con quién lo anota (null = nadie lo reclamó). */
-export type EquipoConAnotadorLeido = Equipo & { anotador_user_id: string | null; anotador_nombre: string | null }
+export type EquipoConAnotadorLeido = Equipo & { anotador_user_id: string | null; anotador_nombre: string | null; terminado_at: string | null }
 
 /**
  * Los equipos de UNA ronda con quién anota cada uno (`anotador_user_id`, `anotador_nombre`): el scorer de grupo
@@ -75,7 +76,7 @@ export async function fetchEquiposConAnotador(
   return ((await leerEquiposDeRondas(supabase, [rondaId], true)).get(rondaId) ?? []) as EquipoConAnotadorLeido[]
 }
 
-const COLUMNAS_EQUIPO = 'id, nombre, handicap_equipo, handicap_equipo_juego, handicap_origen, scores, ronda_id, ronda_equipo_jugadores(jugador_id, orden)'
+const COLUMNAS_EQUIPO = 'id, nombre, handicap_equipo, handicap_equipo_juego, handicap_origen, scores, drive_jugadores, drives, ronda_id, ronda_equipo_jugadores(jugador_id, orden)'
 
 async function leerEquiposDeRondas(
   supabase: Pick<SupabaseClient, 'from'>,
@@ -87,7 +88,7 @@ async function leerEquiposDeRondas(
   // `id` desempata equipos insertados en el mismo instante (un solo INSERT comparte
   // now()): sin eso el "1." de dos equipos en cero podía alternar entre requests.
   // `string` y no el literal: con la plantilla, supabase-js no logra tipar la fila; la forma la fija el mapeo de abajo.
-  const columnas: string = conAnotador ? `${COLUMNAS_EQUIPO}, anotador_user_id, anotador_nombre` : COLUMNAS_EQUIPO
+  const columnas: string = conAnotador ? `${COLUMNAS_EQUIPO}, anotador_user_id, anotador_nombre, terminado_at` : COLUMNAS_EQUIPO
   const { data: eqData, error } = await supabase
     .from('ronda_equipos')
     .select(columnas)
@@ -98,6 +99,9 @@ async function leerEquiposDeRondas(
   for (const e of (eqData ?? []) as unknown as Array<Record<string, unknown>>) {
     const rondaId = e.ronda_id as string
     const lista = porRonda.get(rondaId) ?? []
+    // Drives del scramble (src/golf/formats/drives-scramble.ts): solo en el equipo que los anota. Sin ellos el
+    // equipo queda igual que antes, sin las claves.
+    const driveJugadores = jugadoresDeDrive(e.drive_jugadores)
     lista.push({
       id: e.id as string,
       nombre: e.nombre as string,
@@ -108,9 +112,11 @@ async function leerEquiposDeRondas(
       jugadorIds: ((e.ronda_equipo_jugadores || []) as Array<{ jugador_id: string; orden: number }>)
         .sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0))
         .map(m => m.jugador_id),
+      ...(driveJugadores ? { drive_jugadores: driveJugadores, drives: leerDrives(e.drives, driveJugadores.length) } : {}),
       ...(conAnotador ? {
         anotador_user_id: (e.anotador_user_id as string | null | undefined) ?? null,
         anotador_nombre: (e.anotador_nombre as string | null | undefined) ?? null,
+        terminado_at: (e.terminado_at as string | null | undefined) ?? null,
       } : {}),
     })
     porRonda.set(rondaId, lista)
@@ -261,7 +267,7 @@ export function parYSiDeLaRonda(
  * (`conLaXDelSkins`). Si llegara a prod sin la columna o sin su grant, `/live` caería en todas las rondas.
  */
 export const COLUMNAS_RONDA_EN_VIVO =
-  'id, codigo, course_name, course_id, tees, holes, hoyo_inicio, fecha, estado, modo_juego, formato_juego, admin_mode, admin_user_id, creador_id, recorridos, hcp_pct, ronda_libre_jugadores(id, nombre, user_id, scores, handicap, handicap_de_inscripcion, tees)'
+  'id, codigo, course_name, course_id, tees, holes, hoyo_inicio, fecha, estado, modo_juego, formato_juego, admin_mode, admin_user_id, creador_id, recorridos, hcp_pct, drives_minimo, ronda_libre_jugadores(id, nombre, user_id, scores, handicap, handicap_de_inscripcion, tees)'
 
 /**
  * Arma TODO lo que muestra la vista en vivo de una ronda libre: la ronda + par/SI

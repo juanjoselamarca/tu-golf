@@ -145,11 +145,51 @@ test.describe('Scramble rápido — un celular por equipo', () => {
     await expect(page.getByText('Las Águilas queda en tu celular')).toBeVisible({ timeout: 15_000 })
     await expect.poll(async () => (await equiposDe(id))['Las Águilas'].anotador_user_id, { timeout: 10_000 }).toBeNull()
     expect((await equiposDe(id))['Las Águilas'].anotador_nombre, 'sin anotador no queda nombre').toBeNull()
-    await expect(franja).toHaveCount(0)
+    // La franja ya no lista equipos; queda solo el link para que lo anoten (Las Águilas sigue sin celular).
+    await expect(franja).not.toContainText('Las Águilas')
+    await expect(franja.getByRole('button', { name: 'Enviar link para anotar' })).toBeVisible()
     await expect(tarjetaDeEquipo(page, 'Las Águilas')).toBeVisible()
     await expect(page.getByRole('button', { name: '+', exact: true })).toHaveCount(2)
 
     expect(await golpeDelEquipo(id, 'Los Cóndores', 1), 'liberar no toca lo anotado').toBe(golpe)
+    expect(pageErrors).toEqual([])
+  })
+
+  test('creador: un equipo que nadie tomó queda en la franja «nadie lo anota todavía»; «Anotarlo yo» lo pasa a su celular', async ({ page }) => {
+    const pageErrors: string[] = []
+    page.on('pageerror', err => pageErrors.push(err.message))
+    const { id, codigo } = await crearScrambleDeClub(page.request, ['Los Cóndores', 'Las Águilas'])
+    expect((await equiposDe(id))['Las Águilas'].anotador_user_id).toBeNull()
+
+    await marcarAvisoNoMolestarVisto(page, codigo)
+    await page.goto(`/ronda-libre/${codigo}/score-grupo`, { waitUntil: 'domcontentloaded' })
+
+    // Juanjo 26-nov: si cada equipo lleva su celular, el creador no anota al otro… salvo que lo pida, discreto.
+    const franja = page.getByRole('region', { name: 'Equipos que anota otro celular' })
+    await expect(franja).toBeVisible({ timeout: 20_000 })
+    await expect(franja).toContainText('Las Águilas · nadie lo anota todavía')
+    await expect(tarjetaDeEquipo(page, 'Las Águilas')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '+', exact: true })).toHaveCount(1)
+
+    // El «+» escribe solo el equipo propio: el que está sin celular no recibe nada (P1-a).
+    await tarjetaDeEquipo(page, 'Los Cóndores').getByRole('button', { name: '+', exact: true }).click()
+    await expect.poll(() => golpeDelEquipo(id, 'Los Cóndores', 1), { timeout: 15_000 }).not.toBeNull()
+    expect(await golpeDelEquipo(id, 'Las Águilas', 1)).toBeNull()
+
+    await franja.getByRole('button', { name: 'Anotarlo yo' }).click()
+    const modal = page.getByRole('dialog').filter({ hasText: '¿Anotar Las Águilas desde este celular?' })
+    await expect(modal).toBeVisible()
+    await modal.getByRole('button', { name: 'Anotarlo yo' }).click()
+    await expect(tarjetaDeEquipo(page, 'Las Águilas')).toBeVisible({ timeout: 15_000 })
+    // Sale de la lista; el link queda a la vista: es la vuelta atrás (su equipo lo abre y lo toma).
+    await expect(franja).not.toContainText('Las Águilas')
+    await expect(franja.getByRole('button', { name: 'Enviar link para anotar' })).toBeVisible()
+    await expect(page.getByRole('button', { name: '+', exact: true })).toHaveCount(2)
+    expect((await equiposDe(id))['Las Águilas'].anotador_user_id, 'no reclama en la base: Pedro todavía puede tomarlo').toBeNull()
+
+    // Recargar no lo devuelve a la franja (queda recordado en este teléfono).
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await expect(tarjetaDeEquipo(page, 'Las Águilas')).toBeVisible({ timeout: 20_000 })
     expect(pageErrors).toEqual([])
   })
 
@@ -241,5 +281,54 @@ test.describe('Scramble rápido — un celular por equipo', () => {
     } finally {
       await ctx.close()
     }
+  })
+
+  test('creador termina antes: «Terminar mi equipo» sube su último hoyo (par sin tocar) y la ronda sigue para el otro equipo', async ({ page }) => {
+    // Autoensayo 26-nov: el último hoyo con el par sugerido sin tocar no subía y el espectador veía «8/9». Desde el 27-nov
+    // nadie finaliza: cada celular termina su equipo y la ronda se cierra sola con el último.
+    const pageErrors: string[] = []
+    page.on('pageerror', err => pageErrors.push(err.message))
+    const { id, codigo } = await crearScrambleDeClub(page.request, ['Los Halcones', 'Los Zorros'])
+    const equipos = await equiposDe(id)
+    const reclamo = await pedroDb!.rpc('reclamar_equipo_de_ronda', { p_codigo: codigo, p_equipo_id: equipos['Los Zorros'].id })
+    expect(reclamo.data).toEqual({ estado: 'ok' })
+    const hasta = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [String(i + 1), 4]))
+    await sinError('golpes del creador', adminClient().from('ronda_equipos').update({ scores: hasta(8) }).eq('id', equipos['Los Halcones'].id).select('id'))
+    await sinError('golpes de Pedro', adminClient().from('ronda_equipos').update({ scores: hasta(6) }).eq('id', equipos['Los Zorros'].id).select('id'))
+
+    await marcarAvisoNoMolestarVisto(page, codigo)
+    await page.goto(`/ronda-libre/${codigo}/score-grupo`, { waitUntil: 'domcontentloaded' })
+    const terminar = page.getByRole('button', { name: 'Terminar mi equipo' })
+    await expect(terminar).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByRole('button', { name: /Finalizar ronda/ })).toHaveCount(0)
+    expect(await golpeDelEquipo(id, 'Los Halcones', 9), 'el par gris no está guardado antes de tocar').toBeNull()
+
+    await terminar.click()
+    const hoja = page.getByRole('dialog')
+    await expect(hoja).toContainText('¿Terminar tu equipo?')
+    // Abrir la hoja y cancelar no guarda nada: el par se confirma recién al terminar.
+    await hoja.getByRole('button', { name: 'Cancelar' }).click()
+    await page.waitForTimeout(1500)
+    expect(await golpeDelEquipo(id, 'Los Halcones', 9), 'Cancelar no sube el par').toBeNull()
+    await terminar.click()
+    await hoja.getByRole('button', { name: 'Terminar mi equipo' }).click()
+
+    // Pasa a la ronda en vivo, con «Corregir mi tarjeta».
+    await expect(page).toHaveURL(new RegExp(`/ronda-libre/${codigo}$`), { timeout: 20_000 })
+    await expect(page.getByRole('button', { name: 'Corregir mi tarjeta' })).toBeVisible({ timeout: 15_000 })
+    expect(await golpeDelEquipo(id, 'Los Halcones', 9), 'el último hoyo del creador sube').not.toBeNull()
+    expect(await golpeDelEquipo(id, 'Los Zorros', 9), 'no se rellena el equipo de otro celular').toBeNull()
+    const halcones = await sinError('Halcones', adminClient().from('ronda_equipos').select('terminado_at').eq('id', equipos['Los Halcones'].id).single())
+    expect(halcones?.terminado_at, 'Los Halcones quedó terminado').not.toBeNull()
+    const ronda = await sinError('ronda', adminClient().from('rondas_libres').select('estado').eq('id', id).single())
+    expect(ronda?.estado, 'con Los Zorros jugando no se cierra').toBe('en_curso')
+
+    // «Corregir mi tarjeta» reabre y vuelve al scorer.
+    await page.getByRole('button', { name: 'Corregir mi tarjeta' }).click()
+    await expect(page).toHaveURL(new RegExp(`/ronda-libre/${codigo}/score-grupo`), { timeout: 20_000 })
+    await expect(terminar).toBeVisible({ timeout: 20_000 })
+    await expect.poll(async () => (await sinError('Halcones', adminClient().from('ronda_equipos').select('terminado_at').eq('id', equipos['Los Halcones'].id).single()))?.terminado_at ?? null,
+      { timeout: 10_000, message: 'Corregir reabre el equipo' }).toBeNull()
+    expect(pageErrors).toEqual([])
   })
 })

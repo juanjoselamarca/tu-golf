@@ -29,6 +29,7 @@ import { HoyosEstimados } from '@/components/ronda/HoyosEstimados'
 // NotifBanner replaced by FollowRoundButton (Sep 2026)
 import { AuthModal } from '@/components/ronda/AuthModal'
 
+import { fechaDeLaRonda } from '@/lib/ronda/fecha-de-la-ronda'
 import { useRondaLibreLive, INTERVALO_EN_VIVO_S } from './hooks/useRondaLibreLive'
 import { AvisoSoloBruto } from '@/app/torneo/[slug]/components/AvisoSoloBruto'
 import { etiquetaDelFormato } from '@/lib/data/tournaments/vista-publica'
@@ -49,7 +50,7 @@ import { GwiPanel } from './components/GwiPanel'
 import { RecentTimeline } from './components/RecentTimeline'
 import { RefreshStatus } from '@/components/RefreshStatus'
 import { ShareLeaderboardButton } from './components/ShareLeaderboardButton'
-import { AdminInfoBanner, PostRondaLinks, AdminScoringBar, PlayerScoringBar, TeamScoringBar, RegistrationBanner, PieFijo } from './components/FooterBars'
+import { AdminInfoBanner, PostRondaLinks, AdminScoringBar, PlayerScoringBar, TeamScoringBar, CorregirTarjetaBar, RegistrationBanner, PieFijo } from './components/FooterBars'
 import { LiveStyles } from './components/LiveStyles'
 import { hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { useGuardarEnMiHistorial } from './hooks/useGuardarEnMiHistorial'
@@ -61,6 +62,7 @@ import { EditarSkins } from './components/skins/EditarSkins'
 import { puedeEditarElSkins } from './hooks/useEditarSkins'
 import { useTimbaDeLaRonda } from './hooks/useTimbaDeLaRonda'
 import { useOfreceAnotarMiEquipo } from './hooks/useOfreceAnotarMiEquipo'
+import { AYUDA_CREADOR_FALTA_QUE_TERMINEN, textoFaltaQueTerminen } from '@/components/ronda/finalizar-copy'
 
 const SITE_URL = 'https://golfersplus.vercel.app'
 
@@ -153,9 +155,12 @@ function RondaLibrePageContent() {
     isFinished: isFinished,
     formato: ronda?.formato_juego ?? null,
   })
-  // «Anotar mi equipo» (un celular por equipo): con sesión, sin anotar la ronda entera, en curso.
-  const ofreceAnotarEquipo = useOfreceAnotarMiEquipo({
+  // «Anotar mi equipo» o, con su equipo terminado, «Corregir mi tarjeta» (un celular por equipo): con sesión, sin anotar
+  // la ronda entera, en curso.
+  const miEquipo = useOfreceAnotarMiEquipo({
     rondaId: ronda?.id ?? null,
+    ronda,
+    codigo,
     userId: currentUserId,
     activo: !!ronda && !esRondaCerrada(ronda.estado) && !isAnonymous && !!currentUserId
       && !anotaLaRonda(ronda, currentUserId) && unCelularPorEquipo(ronda, equipos),
@@ -168,9 +173,7 @@ function RondaLibrePageContent() {
   if (notFound || !ronda) return <NotFoundView codigo={codigo} />
 
   /* ── Derivados (ronda garantizado no-null) ── */
-  const fechaDisplay = ronda.fecha
-    ? new Date(ronda.fecha + 'T12:00:00').toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' })
-    : ''
+  const fechaDisplay = fechaDeLaRonda(ronda.fecha)
   const isEnCurso = !esRondaCerrada(ronda.estado)
   const hasCourse = Object.keys(parMap).length > 0
   const isNetoMode = ronda.modo_juego === 'neto'
@@ -406,6 +409,9 @@ function RondaLibrePageContent() {
             fechaDisplay={fechaDisplay}
             expandedTeam={expandedTeam}
             onToggleTeam={(id) => setExpandedTeam(prev => prev === id ? null : id)}
+            // En vivo y con el neto a la vista: si este visor ve la ronda en bruto (`vistaVisor.soloBruto`), un % del
+            // gross de una competencia neta diría otro ganador (revisión Fable #894).
+            enVivo={!isFinished && !vistaVisor?.soloBruto}
           />
         )}
 
@@ -429,12 +435,14 @@ function RondaLibrePageContent() {
         )}
         </>)}
 
-        {ronda.formato_juego !== 'match_play' && formatoTieneGWI(ronda.formato_juego) && !isFinished && hayGWIParaMostrar(gwi.jugadores) && (
+        {/* Scramble: el % de ganar es el propio de equipos (GwiScramble, en la tabla; solo con 2 equipos). */}
+        {ronda.formato_juego !== 'match_play' && ronda.formato_juego !== 'scramble' && formatoTieneGWI(ronda.formato_juego) && !isFinished && hayGWIParaMostrar(gwi.jugadores) && (
           <GwiPanel ronda={ronda} jugadores={gwi.jugadores} results={gwi.results} />
         )}
 
-        {/* Timba libre y Skins: los momentos son golpes y el juego son puntos o skins (rediseño C+, 18-nov): no van. */}
-        {!juegoPropio && timelineEvents.length > 0 && (
+        {/* Timba libre y Skins: los momentos son golpes y el juego son puntos o skins (rediseño C+, 18-nov): no van.
+            Scramble/foursome: tampoco (los golpes son del equipo; el espectador mira la tabla y el % de ganar — Juanjo, 25-nov). */}
+        {!juegoPropio && !isSharedBallFormat(ronda.formato_juego) && timelineEvents.length > 0 && (
           <RecentTimeline
             ronda={ronda}
             timelineEvents={timelineEvents}
@@ -483,7 +491,13 @@ function RondaLibrePageContent() {
           <PlayerScoringBar codigo={codigo} />
         )}
 
-        {ofreceAnotarEquipo && <TeamScoringBar codigo={codigo} />}
+        {miEquipo.ofrece && (miEquipo.corrige
+          ? <CorregirTarjetaBar
+              onCorregir={() => { void miEquipo.corregir() }} corrigiendo={miEquipo.corrigiendo}
+              faltan={textoFaltaQueTerminen(miEquipo.faltanPorTerminar)}
+              ayuda={miEquipo.puedeLiberarlos ? AYUDA_CREADOR_FALTA_QUE_TERMINEN : null}
+            />
+          : <TeamScoringBar codigo={codigo} />)}
 
         {showBanner && isAnonymous && (
           <RegistrationBanner codigo={codigo} onDismiss={dismissBanner} />
