@@ -43,7 +43,9 @@ test.afterAll(async () => {
   const errores: string[] = []
   for (const id of torneos) {
     // Las tarjetas que armó el inicio cuelgan del grupo (RESTRICT): se leen antes de borrar el torneo.
-    const { data: grupos } = await admin.from('tournament_groups').select('ronda_libre_id').eq('tournament_id', id)
+    // Si esta lectura fallara y se siguiera, el torneo se borraría y sus rondas (FK sin ON DELETE) quedarían huérfanas.
+    const { data: grupos, error: eG } = await admin.from('tournament_groups').select('ronda_libre_id').eq('tournament_id', id)
+    if (eG) { errores.push(`tournament_groups ${id}: ${eG.message}`); continue }
     const rondas = (grupos ?? []).map(g => g.ronda_libre_id as string | null).filter((r): r is string => Boolean(r))
     const { error: eT } = await admin.from('tournaments').delete().eq('id', id)
     if (eT) errores.push(`tournaments ${id}: ${eT.message}`)
@@ -217,8 +219,12 @@ test.describe('Iniciar torneo — match play neto a 9 hoyos (Ryder)', () => {
     expect(count).toBe(4)
 
     // El panel ya no ofrece iniciar: el torneo está en juego.
+    // Recargado, el panel dice «En curso» y abre el scoring: los 4 jugadores en 0 de 9 hoyos. Se espera eso antes
+    // del toHaveCount(0) para que no pase en vacío con el panel todavía cargando.
     await page.reload()
-    await expect(page.getByRole('button', { name: /^Iniciar torneo/ })).toHaveCount(0, { timeout: 20_000 })
+    await expect(page.getByRole('heading', { level: 1, name: /E2E Ryder match play.*En curso/ })).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByRole('button', { name: /0\/9$/ })).toHaveCount(4)
+    await expect(page.getByRole('button', { name: /^Iniciar torneo/ })).toHaveCount(0)
 
     expect(errores).toEqual([])
   })
@@ -322,6 +328,9 @@ test.describe('Iniciar torneo — scramble neto de parejas a 9 hoyos (Padre-Hijo
     //  De juego (los 9 de la ida, CR 36,2 · slope 128 · par 36): CH 10 ≈ 5,9 · CH 20 ≈ 11,5 → 2,05 + 1,73 ≈ 3,8 → 4.
     //    CH 0 = 0,2 · CH 30 ≈ 17,2 → 0,07 + 2,58 ≈ 2,6 → 3.
     // El de juego es el que reparte golpes en la vuelta de 9: si quedara el de 18, la pareja jugaría con el doble.
+    // Límite conocido: en este tee el de juego WHS coincide con «el de 18 dividido por 2» redondeado para cualquier
+    // par de índices entre 0 y 54 (se buscó por fuerza bruta, de a 0,1), así que este assert no distingue esa
+    // fórmula equivocada de la correcta. Eso lo cubren los tests unitarios del motor; acá se protege el camino real.
     expect([lamarca.handicap_equipo, lamarca.handicap_equipo_juego], 'pareja 10 + 20').toEqual([7, 4])
     expect([ross.handicap_equipo, ross.handicap_equipo_juego], 'pareja 0 + 30').toEqual([5, 3])
 
