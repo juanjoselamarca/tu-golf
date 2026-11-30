@@ -323,7 +323,8 @@ async function resolveNineHolePar(
  *
  * `hoyoInicio` (default 1): la ronda corta desde ese hoyo, en orden de juego. Un 9 por el 10 suma el par de 10-18
  * (antes sumaba el de la ida). Con 1 es exactamente el corte de siempre. Si el catálogo no tiene ningún hoyo desde
- * `hoyoInicio` (cancha de 9 hoyos), corta desde el primero: el torneo no deja salir por el 10 en esa cancha.
+ * `hoyoInicio`, corta desde el primero (suma la ida) sin avisar: es un respaldo, no un caso válido. El inicio del
+ * torneo frena antes una salida por el 10 en una cancha sin los hoyos 10-18 (`motivoCanchaSinLosHoyosDeSalida`).
  */
 export function parDeLosHoyosJugados(
   holes: Array<{ numero: number; par: number | null }>,

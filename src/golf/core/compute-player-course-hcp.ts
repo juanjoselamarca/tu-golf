@@ -108,7 +108,9 @@ export function ratingsDeLaRondaDelJugador(
 
     if (tee?.slope && tee?.rating) {
       if (holeCount <= 9) {
-        // Fuente única con `resolverCourseData`: mismo criterio campo por campo.
+        // Mismo criterio que `resolverCourseData` campo por campo, SALVO la mitad: acá un 9 por el 10 usa los ratings
+        // de la vuelta (`mitad`); `resolverCourseData` (ronda libre, boards) todavía usa siempre los de la ida.
+        // Follow-up anotado en el PR #934: portar la mitad a sus 6 llamadores y su caché.
         const { slope: slope9, courseRating: cr9 } = ratingsDe9DelTee(tee as TeeRatings, parDeLaCancha, mitad)
         const par9 = parEnEscalaDe9(parTotal)
         if (ratingEsCreible({ courseRating: cr9, par: par9, holes: 9 })) {
