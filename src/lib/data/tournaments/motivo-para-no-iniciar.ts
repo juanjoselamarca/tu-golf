@@ -16,6 +16,7 @@ import { esHandicapDeClubValido, handicapDeClubMaximo } from '@/golf/ronda-libre
 import type { TeamHandicapConfig } from '@/golf/formats/team-handicap'
 import { handicapDeEquipoCalculable, listaCorta, motivoTamanoDeEquipo } from '@/golf/torneo/gestion-en-juego'
 import { puedeSalirPorElDiez } from '@/golf/torneo/tarjeta-del-grupo'
+import { excedeRondasDeTorneo } from '@/golf/tournament-rounds'
 import { leerHandicapDeEquipo } from '@/lib/draft/team-config-legacy'
 import { esModoHcpWhs, sinIndiceEnNingunaParte, type InscritoConIndice } from '@/golf/core/compute-player-course-hcp'
 
@@ -53,7 +54,7 @@ export interface TorneoParaIniciarMotivo {
 }
 
 /** Un torneo de varias rondas no se puede iniciar todavía (ver `motivoParaNoIniciar`). */
-export const MOTIVO_VARIAS_RONDAS = 'Por ahora los torneos se juegan en una sola ronda. Déjalo en 1 ronda para iniciarlo.'
+export const MOTIVO_VARIAS_RONDAS = 'Por ahora los torneos se juegan en una sola ronda. Duplica este torneo con 1 ronda para jugarlo.'
 
 /** Mínimo de aprobados para iniciar: un torneo de uno no compite contra nadie. */
 export const MIN_JUGADORES_PARA_INICIAR = 2
@@ -96,7 +97,7 @@ export function motivoParaNoIniciar(
   torneo: TorneoParaIniciarMotivo = {},
 ): string | null {
   // Cada grupo juega en su tarjeta, que el inicio arma solo para la ronda 1: la ronda 2 no tendría dónde anotarse.
-  if ((torneo.totalRounds ?? 1) > 1) return MOTIVO_VARIAS_RONDAS
+  if (excedeRondasDeTorneo(torneo.totalRounds)) return MOTIVO_VARIAS_RONDAS
 
   const motivoSalida = motivoHoyoDeSalida(torneo.hoyoInicio, torneo.holeCount, format)
   if (motivoSalida) return motivoSalida

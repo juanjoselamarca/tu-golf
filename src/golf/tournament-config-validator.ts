@@ -24,7 +24,7 @@
 //
 // `isReadyToCreate` = errors vacíos + name/date/courses completos.
 import type { TournamentConfig } from '@/lib/draft/types'
-import { rondasSonSecuenciales } from './tournament-rounds'
+import { excedeRondasDeTorneo, rondasSonSecuenciales } from './tournament-rounds'
 import { validarFechasDeTorneo } from './tournament-fechas'
 import { isTeamFormat } from './formats'
 import { formatLabel } from './core/rules'
@@ -111,6 +111,12 @@ export function validateGolfRules(
       code: 'no_rounds',
       field: 'rounds',
       message: 'Tiene que haber al menos una ronda',
+    })
+  } else if (excedeRondasDeTorneo(config.rounds.length)) {
+    errors.push({
+      code: 'too_many_rounds',
+      field: 'rounds',
+      message: 'Por ahora un torneo se juega en una sola ronda',
     })
   } else if (roundNumbers.size === config.rounds.length && !rondasSonSecuenciales(config.rounds)) {
     // Sin duplicados pero con hueco ({1,3}): `total_rounds` sería 2 y la fila
