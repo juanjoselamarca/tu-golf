@@ -25,10 +25,29 @@ export const OPCIONES_QUIEN_ANOTA = ['uno', 'cada_equipo'] as const
 export type QuienAnota = (typeof OPCIONES_QUIEN_ANOTA)[number]
 
 /**
- * `ronda_equipos.handicap_origen`: 'club' marca al equipo de club sin inferirlo de "equipo con menos de 2
- * miembros". Los equipos de siempre quedan en 'calculado', el default de la columna.
+ * `ronda_equipos.handicap_origen` (CHECK `ronda_equipos_handicap_origen_check`):
+ *  - 'calculado': el default; el hándicap sale de los índices de los jugadores.
+ *  - 'club': equipo de club, entra solo con su nombre y el hándicap del club, SIN jugadores (marca explícita, no
+ *    inferida de "equipo con menos de 2 miembros").
+ *  - 'comite': pareja de torneo real (sus jugadores se muestran, anotan y guardan historial) cuyo hándicap lo
+ *    escribió el comité (`tournament_groups.handicap_comite`, LB Open). No es de club.
  */
-export type HandicapOrigen = 'calculado' | 'club'
+export const ORIGENES_DE_HANDICAP = ['calculado', 'club', 'comite'] as const
+export type HandicapOrigen = (typeof ORIGENES_DE_HANDICAP)[number]
+
+/** Lo leído de la base como origen. Un valor ausente o desconocido (lectura vieja) es 'calculado', el default. */
+export function leerHandicapOrigen(v: unknown): HandicapOrigen {
+  return (ORIGENES_DE_HANDICAP as readonly unknown[]).includes(v) ? (v as HandicapOrigen) : 'calculado'
+}
+
+/**
+ * FUENTE ÚNICA: el hándicap del equipo está FIJADO y no se recalcula (club o comité). Mover un inscrito o corregir
+ * el índice de un miembro no lo toca. Espejo SQL: el trigger `ronda_equipos_handicap_de_club_solo_por_rpc`.
+ * Ojo: no confundir con `esEquipoDeClub` (equipo SIN jugadores), que el comité no es.
+ */
+export function handicapDeEquipoFijado(equipo: { handicap_origen?: HandicapOrigen | null }): boolean {
+  return equipo.handicap_origen === 'club' || equipo.handicap_origen === 'comite'
+}
 
 export function esHoyosDeEquiposDeClub(holes: number): boolean {
   return (HOYOS_DE_EQUIPOS_DE_CLUB as readonly number[]).includes(holes)
@@ -128,7 +147,10 @@ export function adminModeDeEquiposDeClub(quienAnota: QuienAnota | null, cantidad
   return cantidadDeEquipos <= 1 || quienAnota !== 'cada_equipo'
 }
 
-/** El equipo entró con el hándicap del club (sin jugadores). Una fila sin la columna (lectura vieja) no lo es. */
+/**
+ * El equipo entró con el hándicap del club (sin jugadores). Una fila sin la columna (lectura vieja) no lo es, y una
+ * pareja con hándicap del comité tampoco: tiene jugadores reales (`handicapDeEquipoFijado` cubre a las dos).
+ */
 export function esEquipoDeClub(equipo: { handicap_origen?: HandicapOrigen | null }): boolean {
   return equipo.handicap_origen === 'club'
 }

@@ -377,8 +377,9 @@ describe('soloAprobados', () => {
 })
 
 describe('motivoParaNoIniciar', () => {
-  it('sin aprobados', () => {
-    expect(motivoParaNoIniciar('stroke_play', [], [])).toBe('Se necesita al menos 1 jugador aprobado')
+  it('sin aprobados o con uno solo: no inicia (un torneo de uno no compite contra nadie)', () => {
+    expect(motivoParaNoIniciar('stroke_play', [], [])).toBe('Se necesitan al menos 2 jugadores aprobados')
+    expect(motivoParaNoIniciar('stroke_play', [player('p1')], [group(['p1'])])).toBe('Se necesitan al menos 2 jugadores aprobados')
   })
 
   it('aprobado sin grupo', () => {
@@ -388,22 +389,22 @@ describe('motivoParaNoIniciar', () => {
   })
 
   it('equipo de tamaño incorrecto en formato por equipos', () => {
-    const msg = motivoParaNoIniciar('scramble', [player('p1')], [group(['p1'], 'Equipo A')])
-    expect(msg).toMatch(/^Tamaño de equipo incorrecto\..*"Equipo A" \(1\)\.$/)
+    const msg = motivoParaNoIniciar('scramble', [player('p1'), player('p2')], [group(['p1'], 'Equipo A'), group(['p2'], 'Equipo B')])
+    expect(msg).toMatch(/^Tamaño de equipo incorrecto\..*"Equipo A" \(1\)/)
   })
 
   it('grupo enlazado con un integrante fuera de la tarjeta (intento viejo): no inicia', () => {
-    const g: StartGroup = { id: 'g1', name: 'Grupo 4', ronda_libre_id: 'rl', players: [{ id: 'a', player_id: 'p1', jugador_ronda_id: null }] }
-    expect(motivoParaNoIniciar('stroke_play', [player('p1')], [g])).toMatch(/^La tarjeta de "Grupo 4" está incompleta/)
+    const g: StartGroup = { id: 'g1', name: 'Grupo 4', ronda_libre_id: 'rl', players: [{ id: 'a', player_id: 'p1', jugador_ronda_id: null }, { id: 'b', player_id: 'p2', jugador_ronda_id: 'j2' }] }
+    expect(motivoParaNoIniciar('stroke_play', [player('p1'), player('p2')], [g])).toMatch(/^La tarjeta de "Grupo 4" está incompleta/)
   })
 
   it('grupo enlazado y completo: se puede iniciar (el reintento lo salta)', () => {
-    const g: StartGroup = { id: 'g1', name: 'Grupo 1', ronda_libre_id: 'rl', players: [{ id: 'a', player_id: 'p1', jugador_ronda_id: 'j1' }] }
-    expect(motivoParaNoIniciar('stroke_play', [player('p1')], [g])).toBeNull()
+    const g: StartGroup = { id: 'g1', name: 'Grupo 1', ronda_libre_id: 'rl', players: [{ id: 'a', player_id: 'p1', jugador_ronda_id: 'j1' }, { id: 'b', player_id: 'p2', jugador_ronda_id: 'j2' }] }
+    expect(motivoParaNoIniciar('stroke_play', [player('p1'), player('p2')], [g])).toBeNull()
   })
 
   it('todo en orden', () => {
-    expect(motivoParaNoIniciar('stroke_play', [player('p1')], [group(['p1'])])).toBeNull()
+    expect(motivoParaNoIniciar('stroke_play', [player('p1'), player('p2')], [group(['p1', 'p2'])])).toBeNull()
   })
 
   const trio = ['p1', 'p2', 'p3']

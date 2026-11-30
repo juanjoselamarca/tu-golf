@@ -3531,6 +3531,13 @@ BEGIN
     RAISE EXCEPTION 'HANDICAP_DE_CLUB_SOLO_POR_RPC' USING ERRCODE = '42501',
       DETAIL = 'el hándicap de un equipo de club se escribe con escribir_handicap_de_equipo_de_club';
   END IF;
+  IF current_user IN ('anon', 'authenticated') AND OLD.handicap_origen = 'comite' AND (
+    NEW.handicap_equipo IS DISTINCT FROM OLD.handicap_equipo
+    OR NEW.handicap_equipo_juego IS DISTINCT FROM OLD.handicap_equipo_juego
+  ) THEN
+    RAISE EXCEPTION 'HANDICAP_DEL_COMITE_FIJO' USING ERRCODE = '42501',
+      DETAIL = 'el hándicap que escribió el comité no se cambia desde la ronda';
+  END IF;
   RETURN NEW;
 END;
 $function$;
@@ -4450,7 +4457,7 @@ alter table public."ronda_equipo_jugadores" add constraint "ronda_equipo_jugador
 alter table public."ronda_equipos" add constraint "ronda_equipos_anotador_nombre_check" CHECK (((anotador_user_id IS NOT NULL) OR (anotador_nombre IS NULL)));
 alter table public."ronda_equipos" add constraint "ronda_equipos_drive_jugadores_check" CHECK (((drive_jugadores IS NULL) OR (((cardinality(drive_jugadores) >= 1) AND (cardinality(drive_jugadores) <= 4)) AND (array_position(drive_jugadores, NULL::text) IS NULL))));
 alter table public."ronda_equipos" add constraint "ronda_equipos_drives_check" CHECK ((jsonb_typeof(drives) = 'object'::text));
-alter table public."ronda_equipos" add constraint "ronda_equipos_handicap_origen_check" CHECK ((handicap_origen = ANY (ARRAY['calculado'::text, 'club'::text])));
+alter table public."ronda_equipos" add constraint "ronda_equipos_handicap_origen_check" CHECK ((handicap_origen = ANY (ARRAY['calculado'::text, 'club'::text, 'comite'::text])));
 alter table public."ronda_equipos" add constraint "ronda_equipos_pkey" PRIMARY KEY (id);
 alter table public."ronda_equipos_scores_orden" add constraint "ronda_equipos_scores_orden_pkey" PRIMARY KEY (equipo_id, dispositivo);
 alter table public."ronda_libre_juego_orden" add constraint "ronda_libre_juego_orden_pkey" PRIMARY KEY (ronda_id, clave, dispositivo);

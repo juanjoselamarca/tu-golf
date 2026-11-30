@@ -98,6 +98,7 @@ const PERMITIDOS: Array<{ archivo: string; fragmento: string; veces: number; por
   { archivo: 'lib/import/confirmar.ts', fragmento: '(índice: ${profile?.indice ?? ', veces: 1, porque: PROMPT },
   { archivo: 'lib/import-round.ts', fragmento: 'Indice de handicap negativo (${profile.indice})', veces: 1, porque: 'aviso interno (no UI) que nombra el valor crudo guardado' },
   { archivo: 'golf/ronda-libre/validar-nueva-ronda.ts', fragmento: 'va de 0 a ${handicapDeClubMaximo(holes)}, sin decimales.`', veces: 1, porque: 'el tope del rango (entero 18 o 36, equipos-de-club.ts), no un hándicap guardado' },
+  { archivo: 'lib/data/tournaments/motivo-para-no-iniciar.ts', fragmento: 'va de 0 a ${handicapDeClubMaximo(hoyos)}, sin decimales.`', veces: 1, porque: 'el tope del rango del hándicap del comité (entero 18 o 36, equipos-de-club.ts), no un hándicap guardado' },
 ]
 
 /** Reglas 1 y 4: receptor de cada `.toFixed(n)` / `.toString()` de la línea, con su método. */

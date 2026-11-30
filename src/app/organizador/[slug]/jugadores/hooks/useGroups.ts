@@ -9,11 +9,38 @@ import {
   assignPlayerToGroup,
   teeTimeDesdeHoraLocal,
   esErrorGruposFijos,
+  type GroupRow,
 } from '@/lib/data/tournaments/groups'
 import { isTeamFormat } from '@/golf/formats'
 import { gruposFijos as calcularGruposFijos, torneoSinEmpezar } from '@/golf/tournament-status'
 import { captureError } from '@/lib/error-tracking'
 import type { Player, Tournament, TournamentGroup } from '../types'
+
+/**
+ * Una fila de `listGroups` como grupo del panel: nombres desde los inscritos ya cargados (invitado sin cuenta: su
+ * `player_name`), y lo que el motivo para no iniciar valida igual que la ruta (fila en la tarjeta, hándicap del
+ * comité y anotador). Fuente única de las dos lecturas del hook.
+ */
+export function grupoDelPanel(g: GroupRow, players: readonly Player[]): TournamentGroup {
+  return {
+    id: g.id,
+    name: g.name,
+    tee_time: g.tee_time,
+    sort_order: g.sort_order || 0,
+    ronda_libre_id: g.ronda_libre_id,
+    handicap_comite: g.handicap_comite ?? null,
+    anotador_user_id: g.anotador_user_id ?? null,
+    players: (g.tournament_group_players ?? []).map((gp) => {
+      const p = players.find((pl) => pl.id === gp.player_id)
+      return {
+        id: gp.id,
+        player_id: gp.player_id,
+        playerName: p?.profiles?.name || p?.player_name || 'Jugador',
+        jugador_ronda_id: gp.jugador_ronda_id ?? null,
+      }
+    }),
+  }
+}
 
 interface UseGroupsArgs {
   tournament: Tournament & { codigo?: string | null }
@@ -54,23 +81,7 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
   const fetchGroups = async () => {
     try {
       const rows = await listGroups(createClient(), tournament.id)
-      const mapped: TournamentGroup[] = rows.map((g) => ({
-        id: g.id,
-        name: g.name,
-        tee_time: g.tee_time,
-        sort_order: g.sort_order || 0,
-        ronda_libre_id: g.ronda_libre_id,
-        players: (g.tournament_group_players ?? []).map((gp) => {
-          const p = players.find((pl) => pl.id === gp.player_id)
-          return {
-            id: gp.id,
-            player_id: gp.player_id,
-            // Invitado sin cuenta: su nombre está en player_name (profiles es null).
-            playerName: p?.profiles?.name || p?.player_name || 'Jugador',
-            jugador_ronda_id: gp.jugador_ronda_id ?? null,
-          }
-        }),
-      }))
+      const mapped = rows.map((g) => grupoDelPanel(g, players))
       setGroups(mapped)
       setGruposCargados(true)
     } catch (err) {
@@ -218,17 +229,7 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
 
     // 2. Re-leer grupos frescos
     const freshRows = await listGroups(supabase, tournament.id)
-    const fresh: TournamentGroup[] = freshRows.map((g) => ({
-      id: g.id,
-      name: g.name,
-      tee_time: g.tee_time,
-      sort_order: g.sort_order || 0,
-      ronda_libre_id: g.ronda_libre_id,
-      players: (g.tournament_group_players ?? []).map((gp) => {
-        const p = players.find((pl) => pl.id === gp.player_id)
-        return { id: gp.id, player_id: gp.player_id, playerName: p?.profiles?.name || 'Jugador' }
-      }),
-    }))
+    const fresh = freshRows.map((g) => grupoDelPanel(g, players))
 
     // 3. Borrar grupos vacíos
     const emptyGroups = fresh.filter((g) => g.players.length === 0)

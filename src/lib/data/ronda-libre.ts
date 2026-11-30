@@ -26,6 +26,7 @@ import { captureError } from '@/lib/error-tracking'
 import { esFilaInexistente } from '@/lib/red/codigos-postgrest'
 import { teeDelJugador } from '@/golf/ronda-libre/tee-del-jugador'
 import type { LeerIndicesDePerfil } from './indices-de-perfil-lectura'
+import { leerHandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
 
 /**
  * Equipos de una ronda libre (ronda_equipos + sus jugadores en orden). Fuente
@@ -107,7 +108,7 @@ async function leerEquiposDeRondas(
       nombre: e.nombre as string,
       handicap_equipo: e.handicap_equipo as number | null,
       handicap_equipo_juego: (e.handicap_equipo_juego as number | null) ?? null,
-      handicap_origen: e.handicap_origen === 'club' ? 'club' : 'calculado',
+      handicap_origen: leerHandicapOrigen(e.handicap_origen),
       scores: (e.scores as Record<string, number>) || {},
       jugadorIds: ((e.ronda_equipo_jugadores || []) as Array<{ jugador_id: string; orden: number }>)
         .sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0))

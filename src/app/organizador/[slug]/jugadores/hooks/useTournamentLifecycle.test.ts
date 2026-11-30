@@ -379,19 +379,49 @@ describe('useTournamentLifecycle — motivo para no iniciar', () => {
   })
 
   it('pendientes y en lista de espera no cuentan como aprobados', () => {
-    const args = buildArgsSizes('stroke_play', [1])
+    const args = buildArgsSizes('stroke_play', [2])
     args.players.push(
       { id: 'pp', handicap_at_registration: 10, status: 'pending', profiles: { name: 'Pend', indice: 1 }, categories: null },
       { id: 'pl', handicap_at_registration: 10, status: 'waitlist', profiles: { name: 'Espera', indice: 1 }, categories: null },
     )
     const { result } = renderHook(() => useTournamentLifecycle(args))
     expect(result.current.motivoNoIniciar).toBeNull()
-    expect(result.current.aprobadosCount).toBe(1)
+    expect(result.current.aprobadosCount).toBe(2)
+  })
+
+  it('LB Open: hándicap del comité en todas las parejas → el panel deja iniciar aunque la config no calcule el equipo', () => {
+    const args = buildArgsSizes('scramble', [2, 2])
+    // Personalizado para 3: sin el comité, el panel bloquearía por «hándicap personalizado definido para 3».
+    ;(args.tournament as unknown as { team_config: unknown }).team_config = { handicap: { modo: 'personalizado', porcentajes: [35, 25, 15] } }
+    expect(renderHook(() => useTournamentLifecycle(args)).result.current.motivoNoIniciar).toMatch(/personalizado/)
+    args.groups.forEach((g) => { g.handicap_comite = 7 })
+    expect(renderHook(() => useTournamentLifecycle(args)).result.current.motivoNoIniciar).toBeNull()
+  })
+
+  it('LB Open: anotador en un grupo y no en el otro → el panel lo dice antes de apretar (igual que la ruta)', () => {
+    const args = buildArgsSizes('stroke_play', [2, 2])
+    args.groups[0].anotador_user_id = 'u1'
+    expect(renderHook(() => useTournamentLifecycle(args)).result.current.motivoNoIniciar).toBe(
+      'Falta el anotador de "Equipo 2". Si un grupo tiene anotador, todos lo tienen.',
+    )
+  })
+
+  it('el organizador puede ser el anotador (el panel le pasa organizer_id al motivo)', () => {
+    const args = buildArgsSizes('stroke_play', [2])
+    ;(args.tournament as unknown as { organizer_id: string }).organizer_id = 'u-org'
+    args.groups[0].anotador_user_id = 'u-org'
+    expect(renderHook(() => useTournamentLifecycle(args)).result.current.motivoNoIniciar).toBeNull()
+  })
+
+  it('hoyo de salida 10 → motivo (el board todavía cuenta desde el 1, PR3)', () => {
+    const args = buildArgsSizes('stroke_play', [2])
+    ;(args.tournament as unknown as { hoyo_inicio: number }).hoyo_inicio = 10
+    expect(renderHook(() => useTournamentLifecycle(args)).result.current.motivoNoIniciar).toMatch(/hoyo 1/)
   })
 
   it('sin jugadores aprobados → motivo y no llama a la API', async () => {
     const { result } = renderHook(() => useTournamentLifecycle(buildArgsSizes('stroke_play', [])))
-    expect(result.current.motivoNoIniciar).toBe('Se necesita al menos 1 jugador aprobado')
+    expect(result.current.motivoNoIniciar).toBe('Se necesitan al menos 2 jugadores aprobados')
     await act(async () => { await result.current.handleStartTournament() })
     expect(fetchMock).not.toHaveBeenCalled()
   })
@@ -442,7 +472,7 @@ describe('useTournamentLifecycle — confirmación con jugadores sin índice', (
     let soltarGet: (r: unknown) => void = () => {}
     fetchMock.mockReturnValueOnce(new Promise((r) => { soltarGet = r }))
     confirmMock.mockResolvedValueOnce(false)
-    const { result } = renderHook(() => useTournamentLifecycle(buildArgsSizes('stroke_play', [1])))
+    const { result } = renderHook(() => useTournamentLifecycle(buildArgsSizes('stroke_play', [2])))
     let pendiente: Promise<void> = Promise.resolve()
     act(() => { pendiente = result.current.handleStartTournament() })
     await waitFor(() => expect(result.current.preparandoInicio).toBe(true))
@@ -456,9 +486,9 @@ describe('useTournamentLifecycle — confirmación con jugadores sin índice', (
     fetchMock
       .mockResolvedValueOnce(respuesta(200, { motivo: null, sinIndice: [] }))
       .mockResolvedValueOnce(respuesta(200, { success: true }))
-    const { result } = renderHook(() => useTournamentLifecycle(buildArgsSizes('stroke_play', [1])))
+    const { result } = renderHook(() => useTournamentLifecycle(buildArgsSizes('stroke_play', [2])))
     await act(async () => { await result.current.handleStartTournament() })
-    expect(confirmMock.mock.calls[0][0].description).toBe('¿Iniciar con 1 jugador? Se crearán las rondas para todos.')
+    expect(confirmMock.mock.calls[0][0].description).toBe('¿Iniciar con 2 jugadores? Se crearán las rondas para todos.')
     expect(vistosDel(0)).toEqual([])
   })
 
@@ -513,7 +543,7 @@ describe('useTournamentLifecycle — confirmación con jugadores sin índice', (
 
   it('el GET trae un motivo que el panel no ve → error, sin modal ni POST', async () => {
     fetchMock.mockResolvedValueOnce(respuesta(200, { motivo: 'Jugadores sin grupo: Ana.', sinIndice: [] }))
-    const { result } = renderHook(() => useTournamentLifecycle(buildArgsSizes('stroke_play', [1])))
+    const { result } = renderHook(() => useTournamentLifecycle(buildArgsSizes('stroke_play', [2])))
     await act(async () => { await result.current.handleStartTournament() })
     expect(showErrorMock).toHaveBeenCalledWith('Aún no se puede iniciar', 'Jugadores sin grupo: Ana.')
     expect(confirmMock).not.toHaveBeenCalled()
@@ -524,7 +554,7 @@ describe('useTournamentLifecycle — confirmación con jugadores sin índice', (
     fetchMock
       .mockResolvedValueOnce(respuesta(200, { motivo: null, sinIndice: [] }))
       .mockResolvedValueOnce(respuesta(409, { error: 'Otro inicio ganó' }))
-    const { result } = renderHook(() => useTournamentLifecycle(buildArgsSizes('stroke_play', [1])))
+    const { result } = renderHook(() => useTournamentLifecycle(buildArgsSizes('stroke_play', [2])))
     await act(async () => { await result.current.handleStartTournament() })
     expect(confirmMock).toHaveBeenCalledTimes(1)
     expect(showErrorMock).toHaveBeenCalledWith('Error al iniciar', 'Otro inicio ganó')
@@ -532,7 +562,7 @@ describe('useTournamentLifecycle — confirmación con jugadores sin índice', (
 
   it('sin conexión en el GET → error de conexión y starting vuelve a false', async () => {
     fetchMock.mockRejectedValueOnce(new Error('offline'))
-    const { result } = renderHook(() => useTournamentLifecycle(buildArgsSizes('stroke_play', [1])))
+    const { result } = renderHook(() => useTournamentLifecycle(buildArgsSizes('stroke_play', [2])))
     await act(async () => { await result.current.handleStartTournament() })
     expect(showErrorMock).toHaveBeenCalledWith('Sin conexión', expect.any(String))
     expect(result.current.starting).toBe(false)

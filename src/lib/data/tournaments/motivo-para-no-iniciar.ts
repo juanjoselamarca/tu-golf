@@ -10,7 +10,9 @@
 // Módulo PURO: sin Supabase ni imports de servidor, para que el cliente lo use.
 
 import { inscritoAprobado } from '@/golf/tournament-status'
-import { isSharedBallFormat, isTeamFormat } from '@/golf/formats'
+import { isMatchPlayFormat, isSharedBallFormat, isTeamFormat } from '@/golf/formats'
+import { JUGADORES_POR_MATCH } from '@/golf/ronda-libre/formato-tarjeta-de-grupo'
+import { esHandicapDeClubValido, handicapDeClubMaximo } from '@/golf/ronda-libre/equipos-de-club'
 import type { TeamHandicapConfig } from '@/golf/formats/team-handicap'
 import { handicapDeEquipoCalculable, listaCorta, motivoTamanoDeEquipo } from '@/golf/torneo/gestion-en-juego'
 import { leerHandicapDeEquipo } from '@/lib/draft/team-config-legacy'
@@ -19,6 +21,8 @@ import { esModoHcpWhs, sinIndiceEnNingunaParte, type InscritoConIndice } from '@
 /** Lo que el motivo necesita de un jugador aprobado. `StartPlayer` lo cumple. */
 export interface JugadorParaIniciar {
   id: string
+  /** Su cuenta, si tiene: puede ser el anotador de un grupo. */
+  user_id?: string | null
   player_name?: string | null
   profiles: { name: string } | null
 }
@@ -29,7 +33,24 @@ export interface GrupoParaIniciar {
   ronda_libre_id: string | null
   /** `jugador_ronda_id`: su fila en la tarjeta del grupo, si el grupo ya se armó. */
   players: Array<{ player_id: string; jugador_ronda_id?: string | null }>
+  /** `tournament_groups.handicap_comite`: el hándicap de la pareja/equipo que escribe el comité. */
+  handicap_comite?: number | null
+  /** `tournament_groups.anotador_user_id`: quién anota la tarjeta del grupo. */
+  anotador_user_id?: string | null
 }
+
+/** Lo que el motivo necesita del torneo además del formato. */
+export interface TorneoParaIniciarMotivo {
+  /** Hoyos de la ronda (9 o 18): tope del hándicap del comité (`esHandicapDeClubValido`). Sin él, 18. */
+  holeCount?: number | null
+  /** El organizador también puede ser el anotador de un grupo. */
+  organizerId?: string | null
+  /** `tournaments.hoyo_inicio`. Sin el dato (lectura sin la columna), sale por el 1. */
+  hoyoInicio?: number | null
+}
+
+/** Mínimo de aprobados para iniciar: un torneo de uno no compite contra nadie. */
+export const MIN_JUGADORES_PARA_INICIAR = 2
 
 export function playerName(p: JugadorParaIniciar): string {
   return p.profiles?.name || p.player_name || 'Jugador'
@@ -66,8 +87,14 @@ export function motivoParaNoIniciar(
   groups: GrupoParaIniciar[],
   /** `tournaments.team_config` tal como está guardado (JSONB). */
   teamConfig?: unknown,
+  torneo: TorneoParaIniciarMotivo = {},
 ): string | null {
-  if (approvedPlayers.length < 1) return 'Se necesita al menos 1 jugador aprobado'
+  const motivoSalida = motivoHoyoDeSalida(torneo.hoyoInicio)
+  if (motivoSalida) return motivoSalida
+
+  if (approvedPlayers.length < MIN_JUGADORES_PARA_INICIAR) {
+    return `Se necesitan al menos ${MIN_JUGADORES_PARA_INICIAR} jugadores aprobados`
+  }
 
   const groupedIds = new Set<string>()
   for (const g of groups) for (const gp of g.players) groupedIds.add(gp.player_id)
@@ -84,12 +111,93 @@ export function motivoParaNoIniciar(
     return `La tarjeta de ${listaCorta(incompletos.map((g) => `"${g.name}"`))} está incompleta. Si alguien más está iniciando el torneo, espera unos segundos y recarga; si sigue así, escríbenos a soporte.`
   }
 
+  const motivoMatch = motivoGruposDeMatchPlay(format, groups)
+  if (motivoMatch) return motivoMatch
+
   // `isTeamFormat` = `isProducerTeamFormat` (teamRounds.ts es su alias).
   if (isTeamFormat(format)) {
     const motivoTamano = motivoTamanoDeEquipo(format, groups)
     if (motivoTamano) return motivoTamano
-    const motivoHcp = motivoHandicapDeEquipo(format, groups, leerHandicapDeEquipo(teamConfig))
+    // Con hándicap del comité el equipo no se calcula: lo escribió el comité.
+    const motivoHcp = hayHandicapDelComite(format, groups)
+      ? motivoHandicapDelComite(groups, torneo.holeCount)
+      : motivoHandicapDeEquipo(format, groups, leerHandicapDeEquipo(teamConfig))
     if (motivoHcp) return motivoHcp
+  }
+  return motivoAnotadores(approvedPlayers, groups, torneo.organizerId)
+}
+
+/**
+ * Hoyo de salida: por ahora el torneo solo inicia saliendo por el 1. La tarjeta ya sabe salir por el 10, pero el
+ * leaderboard, el «thru» y el desempate (countback) todavía cuentan los hoyos desde el 1: un torneo de 9 hoyos por el
+ * 10 se vería sin scores en el board (revisión Fable de #933, P0-2). Se habilita de punta a punta en el PR3.
+ */
+export function motivoHoyoDeSalida(hoyoInicio: number | null | undefined): string | null {
+  if (hoyoInicio == null || hoyoInicio === 1) return null
+  return `Por ahora el torneo solo puede salir por el hoyo 1 (está configurado para salir por el ${hoyoInicio}). Cambia el hoyo de salida a 1 para iniciarlo.`
+}
+
+const conJugadores = <G extends GrupoParaIniciar>(groups: G[]): G[] => groups.filter((g) => g.players.length > 0)
+const nombresDe = (groups: GrupoParaIniciar[]) => listaCorta(groups.map((g) => `"${g.name}"`))
+
+/**
+ * Match play: cada grupo del torneo es UN match, de exactamente 2 jugadores. Una salida con dos matches son dos grupos
+ * (pueden tener el mismo anotador). Antes un grupo de 4 armaba en silencio una tarjeta stroke play
+ * (`formatoDeLaTarjetaDelGrupo`) y el torneo se jugaba sin matches (QA LB Open 30-nov, N1).
+ */
+export function motivoGruposDeMatchPlay(format: string | null, groups: GrupoParaIniciar[]): string | null {
+  if (!isMatchPlayFormat(format)) return null
+  const g = conJugadores(groups).find((x) => x.players.length !== JUGADORES_POR_MATCH)
+  if (!g) return null
+  return `En match play cada grupo es un match de ${JUGADORES_POR_MATCH} jugadores, y "${g.name}" tiene ${g.players.length}. Arma un grupo por match: los dos matches de una salida pueden tener el mismo anotador.`
+}
+
+/** El comité escribió el hándicap de algún equipo (solo cuenta en scramble y foursome, donde el equipo tiene uno). */
+export function hayHandicapDelComite(format: string | null, groups: GrupoParaIniciar[]): boolean {
+  return isSharedBallFormat(format) && groups.some((g) => g.handicap_comite != null)
+}
+
+/**
+ * Hándicap del comité: todo o nada. Si el comité escribió el de un equipo, escribe el de todos (mezclar equipos con
+ * hándicap del comité y calculados deja netos que nadie validó). Cada número, un entero de 0 al máximo de los hoyos.
+ */
+export function motivoHandicapDelComite(groups: GrupoParaIniciar[], holeCount: number | null | undefined): string | null {
+  const grupos = conJugadores(groups)
+  const sinNumero = grupos.filter((g) => g.handicap_comite == null)
+  if (sinNumero.length > 0) {
+    return `Falta el hándicap del comité de ${nombresDe(sinNumero)}. Si el comité pone el de un equipo, pone el de todos.`
+  }
+  const hoyos = holeCount ?? 18
+  const invalidos = grupos.filter((g) => !esHandicapDeClubValido(g.handicap_comite, hoyos))
+  if (invalidos.length > 0) {
+    return `El hándicap del comité de ${nombresDe(invalidos)} va de 0 a ${handicapDeClubMaximo(hoyos)}, sin decimales.`
+  }
+  return null
+}
+
+/**
+ * Anotador: todo o nada, como el hándicap del comité. Si un grupo tiene anotador, todos lo tienen (un grupo sin él
+ * quedaría con cada jugador anotando su fila mientras los demás anotan por todos). El anotador es el organizador o un
+ * aprobado con cuenta: el `admin_user_id` de la tarjeta le da permiso de anotar por todos.
+ * Sin ningún anotador el torneo inicia como hasta ahora (cada jugador anota su fila). Lo vuelve obligatorio el panel
+ * por etapas, que es donde se elige: exigirlo antes dejaría sin poder iniciar a todo torneo armado con el panel actual.
+ */
+export function motivoAnotadores(
+  approvedPlayers: JugadorParaIniciar[],
+  groups: GrupoParaIniciar[],
+  organizerId: string | null | undefined,
+): string | null {
+  const grupos = conJugadores(groups)
+  if (!grupos.some((g) => g.anotador_user_id)) return null
+  const sinAnotador = grupos.filter((g) => !g.anotador_user_id)
+  if (sinAnotador.length > 0) {
+    return `Falta el anotador de ${nombresDe(sinAnotador)}. Si un grupo tiene anotador, todos lo tienen.`
+  }
+  const habilitados = new Set(approvedPlayers.map((p) => p.user_id).filter((u): u is string => !!u))
+  if (organizerId) habilitados.add(organizerId)
+  const ajenos = grupos.filter((g) => !habilitados.has(g.anotador_user_id as string))
+  if (ajenos.length > 0) {
+    return `El anotador de ${nombresDe(ajenos)} no está inscrito en el torneo. Elige a otro antes de iniciar.`
   }
   return null
 }
@@ -133,9 +241,10 @@ export function motivoParaNoIniciarDesdeInscritos(
   players: Array<JugadorParaIniciar & { status: string }>,
   groups: GrupoParaIniciar[],
   teamConfig?: unknown,
+  torneo: TorneoParaIniciarMotivo = {},
 ): string | null {
   const aprobados = players.filter((p) => inscritoAprobado(p.status))
-  return motivoParaNoIniciar(format, aprobados, soloAprobados(groups, aprobados), teamConfig)
+  return motivoParaNoIniciar(format, aprobados, soloAprobados(groups, aprobados), teamConfig, torneo)
 }
 
 /** Aprobado que jugará sin índice: lo que viaja entre la ruta de inicio y el panel. */

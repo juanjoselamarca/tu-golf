@@ -292,6 +292,53 @@ describe('colocarInscrito — hándicap de equipo (bola compartida) con los que 
     expect(rpcLlamadas[0].p_politica).toMatchObject({ equipo: true, bola_compartida: true, jugadores_por_equipo: { min: 2, max: 4 } })
   })
 
+  it('hándicap del comité (origen comite): mover a un inscrito conserva el número de cada pareja (LB Open)', async () => {
+    db.players.push(jugador('a', 30), jugador('b', 0), jugador('c', 20), jugador('d', 10))
+    grupo('G1', { a: {}, b: {}, c: {} }, { scores: {}, handicap_equipo: 7, handicap_equipo_juego: 7, handicap_origen: 'comite' })
+    grupo('G2', { d: {} }, { scores: {}, handicap_equipo: 4, handicap_equipo_juego: 4, handicap_origen: 'comite' })
+    db.tournament_groups.find((g) => g.id === 'G1')!.handicap_comite = 7
+    db.tournament_groups.find((g) => g.id === 'G2')!.handicap_comite = 4
+    for (const p of ['a', 'b', 'c']) enGrupo('G1', p)
+    enGrupo('G2', 'd')
+    await colocarInscrito(svc, torneoDe('scramble'), 'a', 'G2')
+    expect(rpcLlamadas[0].p_equipos).toEqual([
+      { group_id: 'G1', handicap_equipo: 7, handicap_equipo_juego: 7 },
+      { group_id: 'G2', handicap_equipo: 4, handicap_equipo_juego: 4 },
+    ])
+  })
+
+  it('pareja del comité que sigue con jugadores al sacar a uno (borrar): conserva su número, no rechaza', async () => {
+    db.players.push(jugador('a', 30), jugador('b', 0), jugador('c', 20))
+    grupo('G1', { a: {}, b: {}, c: {} }, { scores: {}, handicap_equipo: 7, handicap_equipo_juego: 7, handicap_origen: 'comite' })
+    db.tournament_groups.find((g) => g.id === 'G1')!.handicap_comite = 7
+    for (const p of ['a', 'b', 'c']) enGrupo('G1', p)
+    rpcRespuestas = [{ ok: true, operacion: 'borrar', aprobado: false, jugador_ronda_id: null }]
+    expect(await colocarInscrito(svc, torneoDe('scramble'), 'a', null)).toMatchObject({ ok: true })
+    expect(rpcLlamadas[0].p_equipos).toEqual([{ group_id: 'G1', handicap_equipo: 7, handicap_equipo_juego: 7 }])
+  })
+
+  it('pareja del comité vaciada en juego (sin equipo en la tarjeta): sumarle un jugador falla cerrado, sin RPC', async () => {
+    db.players.push(jugador('a', 30), jugador('b', 0), jugador('c', 20))
+    grupo('G1', { a: {}, b: {}, c: {} }, { scores: {}, handicap_equipo: 7, handicap_equipo_juego: 7, handicap_origen: 'comite' })
+    grupo('G2', {})
+    db.tournament_groups.find((g) => g.id === 'G2')!.handicap_comite = 5
+    for (const p of ['a', 'b', 'c']) enGrupo('G1', p)
+    const res = await colocarInscrito(svc, torneoDe('scramble'), 'a', 'G2')
+    expect(res).toMatchObject({ ok: false, motivo: 'pareja-del-comite-sin-equipo', mensaje: mensajeDeMotivo('pareja-del-comite-sin-equipo') })
+    expect(rpcLlamadas).toHaveLength(0)
+  })
+
+  it('pareja del comité con su equipo calculado (no comite): tampoco se recalcula a escondidas', async () => {
+    db.players.push(jugador('a', 30), jugador('b', 0), jugador('c', 20), jugador('d', 10))
+    grupo('G1', { a: {}, b: {}, c: {} }, { scores: {}, handicap_equipo: 7, handicap_equipo_juego: 7, handicap_origen: 'comite' })
+    grupo('G2', { d: {} }, { scores: {}, handicap_equipo: 3, handicap_equipo_juego: 3, handicap_origen: 'calculado' })
+    db.tournament_groups.find((g) => g.id === 'G2')!.handicap_comite = 5
+    for (const p of ['a', 'b', 'c']) enGrupo('G1', p)
+    enGrupo('G2', 'd')
+    expect(await colocarInscrito(svc, torneoDe('scramble'), 'a', 'G2')).toMatchObject({ ok: false, motivo: 'pareja-del-comite-sin-equipo' })
+    expect(rpcLlamadas).toHaveLength(0)
+  })
+
   it('D12: un sin aprobar que llega cuenta como aprobado para el hándicap del destino; el origen sin cambios conserva el guardado', async () => {
     db.players.push(jugador('p', 30, 'pending'), jugador('a', 10), jugador('b', 20), jugador('d', 0))
     grupo('G1', { a: {}, b: {} }, { scores: { 1: 4 }, handicap_equipo: 3.3, handicap_equipo_juego: 3 })
@@ -348,6 +395,12 @@ describe('prechequearAltaConGrupo — lo que el alta con grupo sabe antes de ins
     db.players.push(jugador('b', 5), jugador('c', 7))
     grupo('G1', { b: {}, c: {} }); enGrupo('G1', 'b'); enGrupo('G1', 'c')
     expect(await prechequearAltaConGrupo(svc, torneoDe('match_play'), 'G1', true)).toMatchObject({ motivo: 'match-play-grupo-lleno' })
+  })
+
+  it('pareja del comité vaciada: el alta con grupo la rechaza antes de crear al inscrito', async () => {
+    grupo('G1', {})
+    db.tournament_groups.find((g) => g.id === 'G1')!.handicap_comite = 5
+    expect(await prechequearAltaConGrupo(svc, torneoDe('scramble'), 'G1', true)).toMatchObject({ motivo: 'pareja-del-comite-sin-equipo' })
   })
 
   it('destino con golpes: sin confirmar → requiere-confirmacion con los hoyos; confirmado → null', async () => {

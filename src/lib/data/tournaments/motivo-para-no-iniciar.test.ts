@@ -38,8 +38,8 @@ describe('jugadoresSinIndice', () => {
   })
 
   it('no cambia el motivo para no iniciar: sin índice NUNCA bloquea', () => {
-    const aprobados = [jugador('p4', null, null, 'Carla')]
-    const grupos = [{ name: 'G1', ronda_libre_id: null, players: [{ player_id: 'p4' }] }]
+    const aprobados = [jugador('p4', null, null, 'Carla'), jugador('p5', null, null, 'Diego')]
+    const grupos = [{ name: 'G1', ronda_libre_id: null, players: [{ player_id: 'p4' }, { player_id: 'p5' }] }]
     expect(motivoParaNoIniciar('stroke_play', aprobados, grupos)).toBeNull()
   })
 })

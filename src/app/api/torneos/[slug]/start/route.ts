@@ -30,8 +30,11 @@ import {
   ERROR_ESTADO_DESCONOCIDO,
   ERROR_SIN_DESHACER,
   ERROR_HANDICAP_CAMBIO_AL_INICIAR,
+  ERROR_COMITE_CAMBIO_AL_INICIAR,
   estadoAntesDeDeshacer,
+  gruposDelComiteCambiaron,
   handicapsCambiaronAlIniciar,
+  hoyoDeSalidaCambioAlIniciar,
   fetchContextoHcpDeEquipos,
   fetchStartGroups,
   gruposSinTarjeta,
@@ -191,6 +194,13 @@ export async function POST(
     const { groups: finales, error: fErr } = await fetchStartGroups(svc, t.id)
     if (fErr) return fallar('No se pudo verificar las tarjetas. Intenta de nuevo.', 500)
     if (gruposSinTarjeta(soloAprobados(finales, approvedPlayers)).length > 0) return NextResponse.json({ error: ERROR_OTRO_INICIO }, { status: 409 })
+
+    // El comité (otra pestaña) cambió el hándicap o el anotador de un grupo, o el hoyo de salida, mientras se armaban
+    // las tarjetas: quedaron con lo viejo. Se deshace lo armado y se reintenta, igual que con un hándicap individual.
+    if (gruposDelComiteCambiaron(groups, finales)) return fallar(ERROR_COMITE_CAMBIO_AL_INICIAR, 409)
+    const hoyoCambio = await hoyoDeSalidaCambioAlIniciar(svc, t.id, t.hoyo_inicio)
+    if (hoyoCambio === 'error') return fallar('No se pudo verificar el hoyo de salida. Intenta de nuevo.', 500)
+    if (hoyoCambio) return fallar(ERROR_COMITE_CAMBIO_AL_INICIAR, 409)
 
     // Una corrección de hándicap (Scoring → Resumen) que llegó mientras se armaban las
     // tarjetas dejó tarjeta o equipo con el número viejo: se deshace lo armado y se reintenta.

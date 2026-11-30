@@ -41,6 +41,7 @@ export interface TorneoParaIniciar {
   courses: { nombre?: string } | null
   team_config: unknown
   hcp_calc_mode: string | null
+  hoyo_inicio: number | null
 }
 
 export type LecturaParaIniciar =
@@ -64,7 +65,7 @@ export async function leerParaIniciar(
 ): Promise<LecturaParaIniciar> {
   const { data: tournament, error: tErr } = await svc
     .from('tournaments')
-    .select('id, slug, organizer_id, status, format, formato_juego, modo_juego, hcp_pct, course_id, course_name, tees, hole_count, date_start, date_end, total_rounds, team_config, hcp_calc_mode, courses(nombre)')
+    .select('id, slug, organizer_id, status, format, formato_juego, modo_juego, hcp_pct, course_id, course_name, tees, hole_count, date_start, date_end, total_rounds, team_config, hcp_calc_mode, hoyo_inicio, courses(nombre)')
     .eq('slug', slug)
     .single()
 
@@ -97,7 +98,11 @@ export async function leerParaIniciar(
     torneo,
     aprobados,
     grupos,
-    motivo: motivoParaNoIniciar(resolveFormatoJuego(torneo), aprobados, grupos, torneo.team_config),
+    motivo: motivoParaNoIniciar(resolveFormatoJuego(torneo), aprobados, grupos, torneo.team_config, {
+      holeCount: torneo.hole_count,
+      organizerId: torneo.organizer_id,
+      hoyoInicio: torneo.hoyo_inicio,
+    }),
     sinIndice: jugadoresSinIndice(aprobados, torneo.hcp_calc_mode),
   }
 }

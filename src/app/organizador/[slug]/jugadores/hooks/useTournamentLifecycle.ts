@@ -92,7 +92,12 @@ export function useTournamentLifecycle({
   // Sin grupos cargados no se adivina: el botón queda habilitado y la ruta,
   // que lee los grupos en el servidor, sigue siendo la que decide.
   const motivoNoIniciar = gruposCargados
-    ? motivoParaNoIniciarDesdeInscritos(resolveFormatoJuego(tournament), players, groups, tournament.team_config)
+    ? motivoParaNoIniciarDesdeInscritos(resolveFormatoJuego(tournament), players, groups, tournament.team_config, {
+        // Los grupos del panel traen hándicap del comité y anotador (`grupoDelPanel`): el panel y la ruta dicen lo mismo.
+        holeCount: tournament.hole_count,
+        organizerId: tournament.organizer_id,
+        hoyoInicio: tournament.hoyo_inicio,
+      })
     : null
   const aprobadosCount = players.filter((p) => inscritoAprobado(p.status)).length
 

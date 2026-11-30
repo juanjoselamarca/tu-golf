@@ -20,6 +20,7 @@ import { hoyosJugadosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { hoyosAnotados } from '@/golf/ronda-libre/progreso-de-ronda'
 import type { ScoresDeTarjeta } from '@/golf/ronda-libre/tarjeta-historica'
 import { filaDeHandicapDeTorneo } from '@/golf/ronda-libre/handicap-tarjeta-de-torneo'
+import { handicapDeEquipoFijado, type HandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
 import {
   esCodigoMotivoColocar,
   estadoDelInscrito,
@@ -62,6 +63,10 @@ export interface GrupoLeido {
   equipoScores: ScoresDeTarjeta | null
   /** El hándicap guardado de su equipo (`ronda_equipos`), o null si no hay equipo. */
   equipoHandicap: { completo: number | null; juego: number | null } | null
+  /** El hándicap de su equipo está fijado (`handicapDeEquipoFijado`: comité o club): mover inscritos no lo recalcula. */
+  equipoHandicapFijado?: boolean
+  /** `tournament_groups.handicap_comite` (LB Open): el número que fijó el comité, o null. */
+  handicapComite?: number | null
   /** Su tarjeta (`rondas_libres`), o null si el grupo todavía no la tiene. */
   tarjeta: { estado: string | null; holes: number; hoyo_inicio: number | null } | null
 }
@@ -111,10 +116,10 @@ export async function leerColocar(
 
   const { data: grupos, error: gErr } = await svc
     .from('tournament_groups')
-    .select('id, ronda_libre_id')
+    .select('id, ronda_libre_id, handicap_comite')
     .eq('tournament_id', torneoId)
   if (gErr) throw gErr
-  const delTorneo = new Map(((grupos ?? []) as Array<{ id: string; ronda_libre_id: string | null }>).map((g) => [g.id, g]))
+  const delTorneo = new Map(((grupos ?? []) as Array<GrupoDelTorneo>).map((g) => [g.id, g]))
   if (destinoId && !delTorneo.has(destinoId)) return 'grupo-no-existe'
 
   const { data: enlaces, error: eErr } = await svc
@@ -148,7 +153,10 @@ export async function leerColocar(
   }
 }
 
-async function leerGrupo(svc: SupabaseClient, g: { id: string; ronda_libre_id: string | null }): Promise<GrupoLeido> {
+type GrupoDelTorneo = { id: string; ronda_libre_id: string | null; handicap_comite?: unknown }
+
+async function leerGrupo(svc: SupabaseClient, g: GrupoDelTorneo): Promise<GrupoLeido> {
+  const handicapComite = numeroONull(g.handicap_comite)
   const { data: tgps, error: tErr } = await svc.from('tournament_group_players').select('player_id').eq('group_id', g.id)
   if (tErr) throw tErr
   const playerIds = ((tgps ?? []) as Array<{ player_id: string }>).map((t) => t.player_id)
@@ -158,11 +166,11 @@ async function leerGrupo(svc: SupabaseClient, g: { id: string; ronda_libre_id: s
     if (error) throw error
     jugadores = ((data ?? []) as unknown as InscritoLeido[]).map(normalizar)
   }
-  if (!g.ronda_libre_id) return { id: g.id, ronda_libre_id: null, jugadores, filas: [], equipoScores: null, equipoHandicap: null, tarjeta: null }
+  if (!g.ronda_libre_id) return { id: g.id, ronda_libre_id: null, jugadores, filas: [], equipoScores: null, equipoHandicap: null, handicapComite, tarjeta: null }
 
   const { data: rl, error: rlErr } = await svc
     .from('rondas_libres')
-    .select('estado, holes, hoyo_inicio, ronda_libre_jugadores(id, scores), ronda_equipos(scores, handicap_equipo, handicap_equipo_juego)')
+    .select('estado, holes, hoyo_inicio, ronda_libre_jugadores(id, scores), ronda_equipos(scores, handicap_equipo, handicap_equipo_juego, handicap_origen)')
     .eq('id', g.ronda_libre_id)
     .maybeSingle()
   if (rlErr) throw rlErr
@@ -171,7 +179,12 @@ async function leerGrupo(svc: SupabaseClient, g: { id: string; ronda_libre_id: s
     holes: number | null
     hoyo_inicio: number | null
     ronda_libre_jugadores: Array<{ id: string; scores: ScoresDeTarjeta | null }> | null
-    ronda_equipos: Array<{ scores: ScoresDeTarjeta | null; handicap_equipo: unknown; handicap_equipo_juego: unknown }> | null
+    ronda_equipos: Array<{
+      scores: ScoresDeTarjeta | null
+      handicap_equipo: unknown
+      handicap_equipo_juego: unknown
+      handicap_origen?: HandicapOrigen | null
+    }> | null
   } | null
   const equipo = card?.ronda_equipos?.[0] ?? null
   return {
@@ -181,6 +194,8 @@ async function leerGrupo(svc: SupabaseClient, g: { id: string; ronda_libre_id: s
     filas: card?.ronda_libre_jugadores ?? [],
     equipoScores: equipo?.scores ?? null,
     equipoHandicap: equipo ? { completo: numeroONull(equipo.handicap_equipo), juego: numeroONull(equipo.handicap_equipo_juego) } : null,
+    equipoHandicapFijado: equipo ? handicapDeEquipoFijado(equipo) : false,
+    handicapComite,
     tarjeta: card ? { estado: card.estado, holes: card.holes ?? 18, hoyo_inicio: card.hoyo_inicio } : null,
   }
 }
@@ -330,6 +345,15 @@ export function planDeColocar(args: {
       // Si los que compiten no cambian (sale un sin aprobar o un WD/DQ), el equipo es el mismo: se reescribe el
       // hándicap guardado, sin recalcular (no cambia el neto de un equipo por algo que no lo toca).
       const guardado = g.equipoHandicap
+      // Hándicap fijado (del comité, LB Open): es el número que decidió el comité para esa pareja, no sale de los
+      // índices de quienes la forman. Se conserva tal cual.
+      if (g.equipoHandicapFijado && guardado) {
+        p_equipos.push({ group_id: g.id, handicap_equipo: guardado.completo, handicap_equipo_juego: guardado.juego })
+        continue
+      }
+      // El comité fijó el número de este grupo pero su tarjeta ya no tiene ese equipo (la pareja se vació en juego y la
+      // RPC lo recrearía 'calculado'): no se recalcula por índices a escondidas. Falla cerrado.
+      if (g.handicapComite != null) return rechazo('pareja-del-comite-sin-equipo')
       const mismos = mismosIds(miembrosQueCompiten(g.jugadores), compiten)
       if (mismos && guardado && (compiten.length < min || (guardado.completo !== null && guardado.juego !== null))) {
         p_equipos.push({ group_id: g.id, handicap_equipo: guardado.completo, handicap_equipo_juego: guardado.juego })
@@ -510,10 +534,10 @@ export async function prechequearAltaConGrupo(
   const meta = { tournamentId: torneo.id, destinoId }
   try {
     const { data: g, error } = await svc
-      .from('tournament_groups').select('id, ronda_libre_id').eq('id', destinoId).eq('tournament_id', torneo.id).maybeSingle()
+      .from('tournament_groups').select('id, ronda_libre_id, handicap_comite').eq('id', destinoId).eq('tournament_id', torneo.id).maybeSingle()
     if (error) throw error
     if (!g) return falla('grupo-no-existe') as Exclude<ResultadoColocar, { ok: true }>
-    const destino = await leerGrupo(svc, g as { id: string; ronda_libre_id: string | null })
+    const destino = await leerGrupo(svc, g as GrupoDelTorneo)
     const nuevo = {
       id: '', user_id: null, player_name: null, handicap_at_registration: null, status: 'approved', tee_id: null,
       genero: null, category_id: null, profiles: null, categories: null,

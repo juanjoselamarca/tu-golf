@@ -17,11 +17,11 @@ import type { SupabaseClient } from '@supabase/supabase-js'
  * SELECT único de grupos. Incluye el id de la membresía
  * (`tournament_group_players.id`) porque la UI lo usa como key de lista. Los
  * nombres de jugador NO se unen en DB: el hook los resuelve del prop `players`
- * ya cargado (evita un join extra de profiles). `jugador_ronda_id` deja que el
- * panel calcule el motivo para no iniciar igual que la ruta de inicio.
+ * ya cargado (evita un join extra de profiles). `jugador_ronda_id`, `handicap_comite` y `anotador_user_id` dejan
+ * que el panel calcule el motivo para no iniciar igual que la ruta de inicio (`fetchStartGroups`).
  */
 export const GROUPS_SELECT =
-  'id, name, tee_time, sort_order, ronda_libre_id, tournament_group_players(id, player_id, jugador_ronda_id)'
+  'id, name, tee_time, sort_order, ronda_libre_id, handicap_comite, anotador_user_id, tournament_group_players(id, player_id, jugador_ronda_id)'
 
 export interface GroupMembershipRow {
   id: string
@@ -36,6 +36,8 @@ export interface GroupRow {
   tee_time: string | null
   sort_order: number
   ronda_libre_id: string | null
+  handicap_comite?: number | null
+  anotador_user_id?: string | null
   tournament_group_players?: GroupMembershipRow[]
 }
 
