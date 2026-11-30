@@ -22,12 +22,14 @@ interface FakeRes {
   status: number; type: string; redirected: boolean; cuerpo: string
   headers: { get: (k: string) => string | null }
   clone: () => FakeRes
+  text: () => Promise<string>
 }
 function res(cuerpo: string, o: Partial<{ status: number; type: string; redirected: boolean; tipo: string; fecha: string }> = {}): FakeRes {
   const r: FakeRes = {
     status: o.status ?? 200, type: o.type ?? 'basic', redirected: o.redirected ?? false, cuerpo,
     headers: { get: (k: string) => (k.toLowerCase() === 'content-type' ? (o.tipo ?? 'text/html; charset=utf-8') : k.toLowerCase() === 'date' ? (o.fecha ?? null) : null) },
     clone: () => ({ ...r }),
+    text: async () => cuerpo,
   }
   return r
 }
@@ -58,6 +60,7 @@ type Modulo = {
   estrategia: (req: unknown, origin: string) => string | null
   alPedir: (event: unknown, deps: unknown) => void
   guardarParaSinSenal: (datos: unknown, deps: unknown) => Promise<void>
+  estaticosDelHtml: (html: string) => string[]
 }
 function cargarModulo(): Modulo {
   const self: Record<string, unknown> = {}
@@ -265,16 +268,56 @@ describe('mensaje de la página: guardar el scorer para sin señal', () => {
     expect(quedan).toEqual([`${ORIGIN}/_next/static/nuevo.js`, `${ORIGIN}/_next/static/viejo-0.js`])
   })
 
-  it('al podar, borra las copias de OTRAS páginas (quedarían sin su JS) y renueva la de esta', async () => {
-    const p = await caches.open(CACHE_PAGINAS)
-    await p.put(`${ORIGIN}/ronda-libre/ABC123/score`, res('otra'))
-    await p.put(SCORER, res('vieja', { fecha: new Date(AHORA).toUTCString() }))
+  /** HTML de un scorer que pide estos archivos (con la query de deploy que agrega Vercel). */
+  const htmlCon = (...js: string[]) => js.map(j => `<script src="/_next/static/chunks/${j}?dpl=dpl_1" async=""></script>`).join('')
+  async function llenarConViejos() {
     const c = await caches.open(CACHE_ESTATICOS)
     for (let i = 0; i < sw.MAX_ESTATICOS; i++) await c.put(`${ORIGIN}/_next/static/viejo-${i}.js`, res('v'))
-    fetch.mockImplementation(async (u: string) => res(u.includes('_next') ? 'js' : 'nueva', { tipo: u.includes('_next') ? 'text/javascript' : 'text/html' }))
-    await sw.guardarParaSinSenal({ url: '/ronda-libre/ABC123/score-grupo', pagina: false, recursos: ['/_next/static/nuevo.js'] }, deps())
+    return c
+  }
+
+  it('al podar, la copia de OTRO scorer con todos sus archivos se queda (Ryder y Padre-Hijo el mismo día)', async () => {
+    const otro = `${ORIGIN}/ronda-libre/XYZ789/score-grupo`
+    const p = await caches.open(CACHE_PAGINAS)
+    await p.put(otro, res(htmlCon('comun.js')))
+    await llenarConViejos()
+    fetch.mockImplementation(async (u: string) => res(u.includes('_next') ? 'js' : htmlCon('comun.js'), { tipo: u.includes('_next') ? 'text/javascript' : 'text/html' }))
+    await sw.guardarParaSinSenal({ url: '/ronda-libre/ABC123/score-grupo', pagina: false, recursos: ['/_next/static/chunks/comun.js?dpl=dpl_1'] }, deps())
+    expect([...caches.almacen.get(CACHE_PAGINAS)!.keys()].sort()).toEqual([SCORER, otro].sort())
+  })
+
+  it('al podar, borra la copia que quedó sin un archivo y renueva la de esta página', async () => {
+    const p = await caches.open(CACHE_PAGINAS)
+    await p.put(`${ORIGIN}/ronda-libre/ABC123/score`, res(htmlCon('viejo-1.js')))
+    await p.put(SCORER, res('vieja', { fecha: new Date(AHORA).toUTCString() }))
+    await llenarConViejos()
+    fetch.mockImplementation(async (u: string) => res(u.includes('_next') ? 'js' : htmlCon('nuevo.js'), { tipo: u.includes('_next') ? 'text/javascript' : 'text/html' }))
+    await sw.guardarParaSinSenal({ url: '/ronda-libre/ABC123/score-grupo', pagina: false, recursos: ['/_next/static/chunks/nuevo.js'] }, deps())
     expect([...caches.almacen.get(CACHE_PAGINAS)!.keys()]).toEqual([SCORER])
-    expect((await guardada(CACHE_PAGINAS, SCORER))?.cuerpo).toBe('nueva')
+    expect((await guardada(CACHE_PAGINAS, SCORER))?.cuerpo).toBe(htmlCon('nuevo.js'))
+  })
+
+  it('al podar sin señal, la copia de esta página de un deploy anterior (sin sus archivos) se borra', async () => {
+    const p = await caches.open(CACHE_PAGINAS)
+    await p.put(SCORER, res(htmlCon('viejo-2.js'), { fecha: new Date(AHORA).toUTCString() }))
+    const c = await llenarConViejos()
+    await c.put(`${ORIGIN}/_next/static/chunks/nuevo.js`, res('js'))
+    fetch.mockRejectedValue(new TypeError('Failed to fetch'))
+    await sw.guardarParaSinSenal({ url: '/ronda-libre/ABC123/score-grupo', pagina: false, recursos: ['/_next/static/chunks/nuevo.js'] }, deps())
+    expect(await guardada(CACHE_PAGINAS, SCORER)).toBeUndefined()
+  })
+
+  it('el HTML se pide en paralelo con los archivos: un archivo que no contesta no deja la página sin copia', async () => {
+    fetch.mockImplementation((u: string) => (u.includes('_next') ? new Promise(() => {}) : Promise.resolve(res('html'))))
+    void sw.guardarParaSinSenal({ url: '/ronda-libre/ABC123/score-grupo', pagina: true, recursos: ['/_next/static/chunks/colgado.js'] }, deps())
+    await vi.waitFor(async () => expect((await guardada(CACHE_PAGINAS, SCORER))?.cuerpo).toBe('html'))
+  })
+
+  it('estaticosDelHtml: scripts y estilos por ruta (sin query), sin repetir; fuentes e imágenes no', () => {
+    const html = '<link rel="stylesheet" href="/_next/static/css/a.css?dpl=x" data-precedence="next"/>'
+      + '<script src="/_next/static/chunks/b.js?dpl=x" async=""></script><script src="/_next/static/chunks/b.js?dpl=x"></script>'
+      + '<link rel="preload" href="/_next/static/media/f.woff2" as="font"/><script src="https://cdn.otro/x.js"></script>'
+    expect(sw.estaticosDelHtml(html)).toEqual(['/_next/static/css/a.css', '/_next/static/chunks/b.js'])
   })
 
   it('una copia reciente no se vuelve a pedir al montar el scorer (cada pedido es un render del servidor)', async () => {

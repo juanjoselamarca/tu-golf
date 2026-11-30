@@ -124,21 +124,49 @@
 
   /**
    * Se borran los archivos de deploys viejos que la página actual ya no usa, solo si son demasiados. Resuelve true si
-   * podó: entonces las copias de OTRAS páginas pueden haber quedado sin su JavaScript y se borran también (una copia
-   * sin sus archivos abre en blanco; sin copia, al menos el navegador dice que no hay señal), y la copia de ESTA
-   * página se vuelve a pedir (podría ser de un deploy anterior cuyos archivos se acaban de borrar).
+   * podó (entonces hay que revisar las copias de páginas: `limpiarCopiasIncompletas`).
    */
-  function podarEstaticos(cache, enUso, deps, claveActual) {
+  function podarEstaticos(cache, enUso) {
     return cache.keys().then(function (keys) {
       if (keys.length <= MAX_ESTATICOS) return false
       return Promise.all(keys.filter(function (k) { return !enUso[k.url] }).map(function (k) { return cache.delete(k) }))
-        .then(function () { return deps.caches.open(CACHE_PAGINAS) })
-        .then(function (paginas) {
-          return paginas.keys().then(function (ks) {
-            return Promise.all(ks.filter(function (k) { return k.url !== claveActual }).map(function (k) { return paginas.delete(k) }))
-          })
-        })
         .then(function () { return true })
+    })
+  }
+
+  /** Los .js y .css de `/_next/static/` que pide el HTML de una copia (por ruta: el nombre lleva el hash). */
+  function estaticosDelHtml(html) {
+    var re = /(?:src|href)="(\/_next\/static\/[^"?#]+\.(?:js|css))(?:[?#][^"]*)?"/g
+    var rutas = []
+    var m
+    while ((m = re.exec(html)) !== null) if (rutas.indexOf(m[1]) === -1) rutas.push(m[1])
+    return rutas
+  }
+
+  /**
+   * Tras una poda, borra solo las copias de páginas a las que les falta algún script o estilo: una copia sin sus
+   * archivos abre en blanco (sin copia, al menos el navegador dice que no hay señal). Las que tienen todo se quedan:
+   * el scorer de la otra ronda del día (Ryder 1-9 y Padre-Hijo 10-18) sigue abriendo sin señal.
+   */
+  function limpiarCopiasIncompletas(deps) {
+    return Promise.all([deps.caches.open(CACHE_PAGINAS), deps.caches.open(CACHE_ESTATICOS)]).then(function (cs) {
+      var paginas = cs[0]
+      var estaticos = cs[1]
+      return estaticos.keys().then(function (ks) {
+        var guardados = {}
+        ks.forEach(function (k) { guardados[new URL(k.url).pathname] = true })
+        return paginas.keys().then(function (pks) {
+          return Promise.all(pks.map(function (k) {
+            return paginas.match(k).then(function (copia) {
+              if (!copia) return
+              return copia.text().then(function (html) {
+                var falta = estaticosDelHtml(html).some(function (ruta) { return !guardados[ruta] })
+                if (falta) return paginas.delete(k)
+              })
+            }).catch(function () { return paginas.delete(k) })
+          }))
+        })
+      })
     })
   }
 
@@ -153,9 +181,10 @@
   }
 
   /**
-   * Mensaje de la página: `{ url, recursos, pagina }`. Guarda los `/_next/static/` que la página cargó y, con
-   * `pagina`, vuelve a pedir el HTML del scorer si la copia falta o es vieja (`hayQueRenovarCopia`), o siempre que
-   * se podaron archivos. Nunca rechaza (sin señal no hay nada que guardar).
+   * Mensaje de la página: `{ url, recursos, pagina }`. Guarda los `/_next/static/` que la página cargó y, EN
+   * PARALELO, con `pagina` vuelve a pedir el HTML del scorer si la copia falta o es vieja (`hayQueRenovarCopia`). Si
+   * se podaron archivos, después se renueva la copia de esta página (podría ser de un deploy anterior) y se borran las
+   * copias que quedaron sin sus archivos. Nunca rechaza (sin señal no hay nada que guardar).
    */
   function guardarParaSinSenal(datos, deps) {
     var origin = deps.origin
@@ -174,6 +203,17 @@
       recursos.push(r.href)
     }
     var clave = clavePagina(url.href, origin)
+    var nada = function () {}
+    var renovarCopia = function (siempre) {
+      return deps.caches.open(CACHE_PAGINAS).then(function (c) {
+        return c.match(clave).then(function (copia) {
+          if (!siempre && !hayQueRenovarCopia(copia, deps.ahora ? deps.ahora() : Date.now())) return
+          return deps.fetch(url.origin + url.pathname, { credentials: 'same-origin' }).then(function (res) {
+            if (esPaginaGuardable(res)) return c.put(clave, res)
+          })
+        })
+      }).then(nada, nada)
+    }
     var estaticos = deps.caches.open(CACHE_ESTATICOS).then(function (c) {
       return Promise.all(recursos.map(function (href) {
         return c.match(href).then(function (hit) {
@@ -181,20 +221,14 @@
           return deps.fetch(href, { credentials: 'same-origin' }).then(function (res) {
             if (esEstaticoGuardable(res)) return c.put(href, res)
           })
-        }).catch(function () {})
-      })).then(function () { return podarEstaticos(c, enUso, deps, clave) })
-    })
-    return estaticos.then(function (podo) {
-      if (!datos.pagina && !podo) return
-      return deps.caches.open(CACHE_PAGINAS).then(function (c) {
-        return c.match(clave).then(function (copia) {
-          if (!podo && !hayQueRenovarCopia(copia, deps.ahora ? deps.ahora() : Date.now())) return
-          return deps.fetch(url.origin + url.pathname, { credentials: 'same-origin' }).then(function (res) {
-            if (esPaginaGuardable(res)) return c.put(clave, res)
-          })
-        })
-      })
-    }).then(function () {}, function () {})
+        }).catch(nada)
+      })).then(function () { return podarEstaticos(c, enUso) })
+    }).then(null, function () { return false })
+    var pagina = datos.pagina ? renovarCopia(false) : Promise.resolve()
+    return Promise.all([estaticos, pagina]).then(function (res) {
+      if (!res[0]) return
+      return renovarCopia(true).then(function () { return limpiarCopiasIncompletas(deps) })
+    }).then(nada, nada)
   }
 
   scope.GolfersSinSenal = {
@@ -208,5 +242,6 @@
     clavePagina: clavePagina,
     alPedir: alPedir,
     guardarParaSinSenal: guardarParaSinSenal,
+    estaticosDelHtml: estaticosDelHtml,
   }
 })(self)
