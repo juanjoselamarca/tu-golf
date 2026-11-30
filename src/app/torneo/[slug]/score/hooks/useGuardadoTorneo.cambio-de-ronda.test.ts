@@ -27,7 +27,7 @@ function args(extra: Partial<UseGuardadoTorneoArgs> = {}): UseGuardadoTorneoArgs
   return {
     slug: SLUG, tournament: torneo, player: jugador, roundId: 'ronda-1', contextoListo: true,
     hoyosRonda: hoyos, holeCount: 18, courseHcpDe: () => 0, bloqueado: false,
-    guestId: null, guestToken: null, onRondaCerrada: vi.fn(), onInvitadoCompleto: vi.fn(),
+    guestId: null, guestToken: null, onRondaCerrada: vi.fn(), onTorneoPorGrupos: vi.fn(), onInvitadoCompleto: vi.fn(),
     ...extra,
   }
 }

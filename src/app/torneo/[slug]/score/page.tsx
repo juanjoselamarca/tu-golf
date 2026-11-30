@@ -166,6 +166,7 @@ export default function PlayerScoringPage() {
     bloqueado: rondaCerrada || ronda.sinTarjeta || (!!tournament && !!motivoSinScores(tournament.status)),
     guestId, guestToken: guestTokenValue,
     onRondaCerrada: () => { void reloadRoster() },
+    onTorneoPorGrupos: () => router.replace(`/torneo/${slug}`),
     onInvitadoCompleto: () => setShowRegisterModal(true),
   })
   useEffect(() => { accesoRecuperadoRef.current = accesoRecuperado }, [accesoRecuperado])
