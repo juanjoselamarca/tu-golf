@@ -11,7 +11,7 @@ import { parDeLaRondaDelTorneo } from '@/golf/core/course-handicap'
 import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
 import type { LegacyHcpContext } from '@/golf/leaderboard/types'
 import { fetchCourseHoles, fetchLegacyHcpContext, type Client } from './leaderboard'
-import type { StartPlayer, StartRoundConfig, StartTournamentInfo } from './startTournament'
+import type { StartGroup, StartPlayer, StartRoundConfig, StartTournamentInfo } from './startTournament'
 
 /**
  * WHS: el aprobado inscrito sin índice (no lo tenía al inscribirse) y que HOY sí lo
@@ -121,4 +121,43 @@ export async function handicapsCambiaronAlIniciar(
     const antes = p.handicap_at_registration == null ? null : Number(p.handicap_at_registration)
     return !ahora.has(p.id) || ahora.get(p.id) !== antes
   })
+}
+
+/** Copy cuando el comité cambió hándicap, anotador o hoyo de salida mientras el torneo se iniciaba. */
+export const ERROR_COMITE_CAMBIO_AL_INICIAR =
+  'El comité cambió un grupo (hándicap, anotador u hoyo de salida) mientras se iniciaba el torneo. Intenta iniciar de nuevo.'
+
+/**
+ * ¿Algún grupo tiene hoy otro hándicap del comité o anotador que el que se usó para armar su tarjeta? `usados`: los
+ * grupos leídos al empezar el inicio; `finales`: la relectura antes de ponerlo en juego. Un grupo que ya no está
+ * cuenta como cambio. Puro: la relectura la hace la ruta (`fetchStartGroups`).
+ */
+export function gruposDelComiteCambiaron(
+  usados: ReadonlyArray<Pick<StartGroup, 'id' | 'handicap_comite' | 'anotador_user_id'>>,
+  finales: ReadonlyArray<Pick<StartGroup, 'id' | 'handicap_comite' | 'anotador_user_id'>>,
+): boolean {
+  const ahora = new Map(finales.map((g) => [g.id, g]))
+  return usados.some((g) => {
+    const f = ahora.get(g.id)
+    return !f
+      || (f.handicap_comite ?? null) !== (g.handicap_comite ?? null)
+      || (f.anotador_user_id ?? null) !== (g.anotador_user_id ?? null)
+  })
+}
+
+/**
+ * ¿El hoyo de salida del torneo es hoy otro que el que se usó (`usado`, leído al empezar)? 'error' si la relectura
+ * falla: tampoco se inicia a ciegas.
+ */
+export async function hoyoDeSalidaCambioAlIniciar(
+  svc: SupabaseClient,
+  torneoId: string,
+  usado: number | null | undefined,
+): Promise<boolean | 'error'> {
+  const { data, error } = await svc.from('tournaments').select('hoyo_inicio').eq('id', torneoId).maybeSingle()
+  if (error || !data) {
+    void captureError(error ?? new Error('sin datos'), { context: 'start-tournament.releer-hoyo-inicio', level: 'error' })
+    return 'error'
+  }
+  return ((data as { hoyo_inicio: number | null }).hoyo_inicio ?? 1) !== (usado ?? 1)
 }

@@ -13,6 +13,7 @@ import {
 } from './motivo-para-no-iniciar'
 import { materializeGroupScorecard, type StartGroup, type StartPlayer } from './startTournament'
 import { anotacionDeLaTarjeta, hoyoDeSalidaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
+import { gruposDelComiteCambiaron, hoyoDeSalidaCambioAlIniciar } from './hcp-al-iniciar'
 
 const jugador = (id: string, user_id: string | null = `u-${id}`) => ({ id, user_id, player_name: id, profiles: null })
 const grupo = (name: string, ids: string[], extra: Partial<GrupoParaIniciar> = {}): GrupoParaIniciar => ({
@@ -253,5 +254,31 @@ describe('motivoHoyoDeSalida — por ahora solo se inicia por el 1 (revisión Fa
     const motivo = 'Por ahora el torneo solo puede salir por el hoyo 1 (está configurado para salir por el 10). Cambia el hoyo de salida a 1 para iniciarlo.'
     expect(motivoHoyoDeSalida(10)).toBe(motivo)
     expect(motivoParaNoIniciar('scramble', dos, grupos, undefined, { hoyoInicio: 10 })).toBe(motivo)
+  })
+})
+
+describe('inicio: el comité cambia un grupo o el hoyo de salida mientras se arma (revisión Fable #933, P2-2)', () => {
+  const usado = { id: 'g1', handicap_comite: 7, anotador_user_id: 'u-a' }
+
+  it('mismos valores (null y ausente cuentan igual): no cambió', () => {
+    expect(gruposDelComiteCambiaron([usado], [{ ...usado }])).toBe(false)
+    expect(gruposDelComiteCambiaron([{ id: 'g2' }], [{ id: 'g2', handicap_comite: null, anotador_user_id: null }])).toBe(false)
+  })
+
+  it('otro hándicap, otro anotador o el grupo ya no está: cambió', () => {
+    expect(gruposDelComiteCambiaron([usado], [{ ...usado, handicap_comite: 8 }])).toBe(true)
+    expect(gruposDelComiteCambiaron([usado], [{ ...usado, anotador_user_id: 'u-b' }])).toBe(true)
+    expect(gruposDelComiteCambiaron([usado], [{ ...usado, handicap_comite: null }])).toBe(true)
+    expect(gruposDelComiteCambiaron([usado], [])).toBe(true)
+  })
+
+  const svcCon = (resp: { data: unknown; error: unknown }) =>
+    ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => resp }) }) }) }) as unknown as SupabaseClient
+
+  it('hoyo de salida releído: igual, distinto o error de lectura', async () => {
+    expect(await hoyoDeSalidaCambioAlIniciar(svcCon({ data: { hoyo_inicio: 1 }, error: null }), 't', 1)).toBe(false)
+    expect(await hoyoDeSalidaCambioAlIniciar(svcCon({ data: { hoyo_inicio: 1 }, error: null }), 't', undefined)).toBe(false)
+    expect(await hoyoDeSalidaCambioAlIniciar(svcCon({ data: { hoyo_inicio: 10 }, error: null }), 't', 1)).toBe(true)
+    expect(await hoyoDeSalidaCambioAlIniciar(svcCon({ data: null, error: new Error('x') }), 't', 1)).toBe('error')
   })
 })

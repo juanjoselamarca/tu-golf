@@ -66,7 +66,10 @@ export { handicapDeLaTarjeta } from '@/golf/ronda-libre/handicap-tarjeta-de-torn
 // Hándicaps al iniciar (índice que faltaba, contexto del equipo, relectura): viven en hcp-al-iniciar.ts.
 export {
   completarIndicesInscritos,
+  ERROR_COMITE_CAMBIO_AL_INICIAR,
   ERROR_HANDICAP_CAMBIO_AL_INICIAR,
+  gruposDelComiteCambiaron,
+  hoyoDeSalidaCambioAlIniciar,
   fetchContextoHcpDeEquipos,
   handicapsCambiaronAlIniciar,
   type ContextoHcpDeEquipos,
