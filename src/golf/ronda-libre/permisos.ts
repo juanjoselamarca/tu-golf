@@ -17,6 +17,8 @@
  * ofrece y la respuesta del servidor lo cierra (`cerrada` de `descartarRondaLibre`).
  */
 
+import { isTeamFormat } from '../formats'
+
 export function puedeDescartarRonda(
   ronda: { creador_id?: string | null; es_demo?: boolean | null } | null | undefined,
   userId: string | null | undefined,
@@ -38,6 +40,22 @@ export function anotaLaRonda(
 ): boolean {
   if (!ronda || !userId) return false
   return !!ronda.admin_mode && ronda.admin_user_id === userId
+}
+
+/**
+ * ¿El scorer de grupo deja anotar a este usuario la tarjeta de un grupo de torneo? Espejo de las dos puertas: en un
+ * formato individual con modo admin, solo `anotaLaRonda` entra (`useRondaGrupoData` manda al resto a `/score`, y
+ * `/score` los saca a la ronda en vivo). Los formatos por equipo deciden con `entradaAlScorerDeEquipos`, que deja al
+ * creador de la ronda (el organizador que inició el torneo). Lo usa el panel del organizador para no ofrecer un
+ * «Anotar» que rebota.
+ */
+export function elScorerDelGrupoDejaAnotar(
+  ronda: { formato_juego?: string | null; admin_mode?: boolean | null; admin_user_id?: string | null },
+  userId: string | null | undefined,
+): boolean {
+  if (!userId) return false
+  if (isTeamFormat(ronda.formato_juego)) return true
+  return !ronda.admin_mode || anotaLaRonda(ronda, userId)
 }
 
 /**

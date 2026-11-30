@@ -3,14 +3,15 @@
 
 import Link from 'next/link'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
+import { elScorerDelGrupoDejaAnotar } from '@/golf/ronda-libre/permisos'
 import type { TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
 
 const BOTON: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minHeight: '44px', padding: '0 18px',
-  borderRadius: '10px', fontSize: '15px', fontWeight: 600, textDecoration: 'none', whiteSpace: 'nowrap',
+  borderRadius: '10px', fontSize: '15px', fontWeight: 600, textDecoration: 'none', whiteSpace: 'nowrap', flexShrink: 0,
 }
 
-export function TarjetasDeGrupo({ tarjetas, slug }: { tarjetas: TarjetaDeGrupo[]; slug: string }) {
+export function TarjetasDeGrupo({ tarjetas, slug, userId }: { tarjetas: TarjetaDeGrupo[]; slug: string; userId: string | null }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
@@ -36,11 +37,16 @@ export function TarjetasDeGrupo({ tarjetas, slug }: { tarjetas: TarjetaDeGrupo[]
                 </div>
               </div>
               {t.codigo == null ? (
-                <span style={{ fontSize: '14px', color: 'var(--text-2)' }}>Sin tarjeta</span>
+                <span style={{ fontSize: '14px', color: 'var(--text-2)', flexShrink: 0 }}>Sin tarjeta</span>
               ) : t.cerrada ? (
                 <Link href={`/ronda-libre/${t.codigo}`} style={{ ...BOTON, color: 'var(--text)', border: '1px solid var(--surface-border)' }}>
                   Ver tarjeta
                 </Link>
+              ) : !elScorerDelGrupoDejaAnotar({ formato_juego: t.formatoJuego, admin_mode: t.adminMode, admin_user_id: t.anotador?.userId ?? null }, userId) ? (
+                // La tarjeta la lleva otro teléfono: un «Anotar» acá rebotaría a la ronda en vivo.
+                <span style={{ fontSize: '14px', color: 'var(--text-2)', flexShrink: 0, textAlign: 'right' }}>
+                  Anota {t.anotador?.nombre ?? 'otro jugador'}
+                </span>
               ) : (
                 <Link href={`/ronda-libre/${t.codigo}/score-grupo`} style={{ ...BOTON, background: 'var(--brand)', color: 'var(--brand-dark)' }}>
                   Anotar
@@ -50,6 +56,28 @@ export function TarjetasDeGrupo({ tarjetas, slug }: { tarjetas: TarjetaDeGrupo[]
           )
         })}
       </ul>
+    </div>
+  )
+}
+
+/** Mientras se sabe si el torneo juega por grupos (o si esa lectura falló). */
+export function EsperandoTarjetas({ error, onReintentar }: { error: boolean; onReintentar: () => void }) {
+  return (
+    <div style={{ background: 'var(--card-bg)', border: '1px solid var(--surface-border)', borderRadius: '14px', padding: '32px', textAlign: 'center', color: 'var(--text-2)' }}>
+      {error ? (
+        <>
+          <div style={{ color: 'var(--status-closed-fg)', marginBottom: '16px' }}>No pudimos cargar las tarjetas.</div>
+          <button
+            type="button"
+            onClick={onReintentar}
+            style={{ background: 'rgba(196,153,42,0.12)', color: 'var(--brand-on-bg)', border: '1px solid rgba(196,153,42,0.3)', padding: '10px 24px', borderRadius: '8px', fontSize: '14px', cursor: 'pointer', minHeight: '44px' }}
+          >
+            Reintentar
+          </button>
+        </>
+      ) : (
+        <>Cargando tarjetas...</>
+      )}
     </div>
   )
 }

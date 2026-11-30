@@ -11,7 +11,7 @@ import { fetchTarjetasDeGrupo, type TarjetaDeGrupo } from '@/lib/data/tournament
 export type EstadoTarjetasDeGrupo =
   | { estado: 'cargando' }
   | { estado: 'error' }
-  | { estado: 'listo'; porGrupos: boolean; tarjetas: TarjetaDeGrupo[] }
+  | { estado: 'listo'; porGrupos: boolean; tarjetas: TarjetaDeGrupo[]; userId: string | null }
 
 export interface UseTarjetasDeGrupoReturn {
   lectura: EstadoTarjetasDeGrupo
@@ -26,13 +26,15 @@ export function useTarjetasDeGrupo(tournamentId: string | null | undefined): Use
     if (!tournamentId) return
     let cancelado = false
     setLectura({ estado: 'cargando' })
-    fetchTarjetasDeGrupo(createClient(), tournamentId)
-      .then((tarjetas) => {
+    const supabase = createClient()
+    Promise.all([fetchTarjetasDeGrupo(supabase, tournamentId), supabase.auth.getSession()])
+      .then(([tarjetas, { data: { session } }]) => {
         if (cancelado) return
         setLectura({
           estado: 'listo',
           porGrupos: juegaConTarjetasDeGrupo(tarjetas.map((t) => ({ ronda_libre_id: t.rondaId }))),
           tarjetas,
+          userId: session?.user.id ?? null,
         })
       })
       .catch((err) => {
