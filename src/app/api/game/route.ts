@@ -318,17 +318,18 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   }
 
+  const svc = serviceClient()
+
   if (ROUND_ACTIONS.includes(action)) {
-    const rondaAjena = await rechazoSiRondaAjena(serviceClient(), body.round_id, tournament_id)
+    const rondaAjena = await rechazoSiRondaAjena(svc, body.round_id, tournament_id)
     if (rondaAjena) return rondaAjena
-    const porGrupos = await rechazoSiJuegaPorGrupos(serviceClient(), tournament_id)
+    const porGrupos = await rechazoSiJuegaPorGrupos(svc, tournament_id)
     if (porGrupos) return porGrupos
   }
 
   // Sin atajo de "el hoyo ya tiene ese valor" (antes, con `x-idempotency-key`, que ningún cliente manda): un
   // atajo que responde ok sin pasar por `guardar_hole_score` no registra la secuencia del guardado, y entonces
   // uno más viejo del mismo dispositivo que llega después sí entraría (ver upsertScore en actions.ts).
-  const svc = serviceClient()
 
   // Dispatch to action handlers
   switch (action) {
