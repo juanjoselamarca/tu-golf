@@ -2,9 +2,24 @@
 
 import { useRef, useState } from 'react'
 import type { FormatoJuego, ModoJuego } from '@/golf/core/rules'
-import { MAX_EQUIPOS_DE_CLUB, adminModeDeEquiposDeClub, admiteEquiposDeClub, type QuienAnota } from '@/golf/ronda-libre/equipos-de-club'
+import {
+  MAX_EQUIPOS_DE_CLUB,
+  adminModeDeEquiposDeClub,
+  admiteEquiposDeClub,
+  handicapDeClubDesdeTexto,
+  textoDeHandicapDeClub,
+  type QuienAnota,
+} from '@/golf/ronda-libre/equipos-de-club'
 import { NOMBRE_EQUIPO_MAX, nombreDeEquipo, nombreVisibleDeEquipo } from '@/golf/ronda-libre/nombre-de-equipo'
 import type { EquipoDeClubAValidar } from '@/golf/ronda-libre/validar-nueva-ronda'
+import {
+  JUGADORES_POR_EQUIPO_CON_DRIVES,
+  NOMBRE_JUGADOR_DE_DRIVE_MAX,
+  drivesMinimoMaximo,
+  drivesMinimoPorJugador,
+  esDrivesMinimoValido,
+  nombreDeJugadorDeDrive,
+} from '@/golf/formats/drives-scramble'
 
 /**
  * Scramble rápido (plan docs/superpowers/plans/2026-11-23-scramble-rapido.md §3): el paso Jugadores de un
@@ -19,23 +34,12 @@ export interface EquipoDeClubDelFormulario {
   id: string
   nombre: string
   handicap: string
+  /** Los jugadores del equipo para anotar drives (siempre 4 casillas; solo viajan con «Anotar drives» en Sí). */
+  jugadores: string[]
 }
 
-/**
- * Lo que el campo deja escribir: dígitos y un separador decimal (coma o punto), no más de 4 caracteres. Un
- * decimal se deja escribir a propósito: lo frena el validador con su frase («sin decimales») en vez de que el
- * campo se trague la coma y "8,5" quede como 85.
- */
-export function textoDeHandicapDeClub(crudo: string): string {
-  return crudo.replace(/[^0-9.,]/g, '').slice(0, 4)
-}
-
-/** El número escrito, o `null` si el campo está vacío. "8,5" → 8.5 (lo rechaza el validador: sin decimales). */
-export function handicapDeClubDesdeTexto(texto: string): number | null {
-  const limpio = texto.trim().replace(',', '.')
-  if (!limpio) return null
-  // "8,5,1" o "." no son un número: quedan NaN y el validador los rechaza por rango, igual que un decimal.
-  return Number(limpio)
+function jugadoresVacios(): string[] {
+  return Array.from({ length: JUGADORES_POR_EQUIPO_CON_DRIVES }, () => '')
 }
 
 /**
@@ -43,28 +47,46 @@ export function handicapDeClubDesdeTexto(texto: string): number | null {
  * UNA resolución para validar y para enviar. El nombre va como se ve (vacío → «Equipo N»), el mismo que grabaría
  * la API. En gross el hándicap no se pide ni viaja.
  */
-export function equiposDeClubParaEnviar(equipos: readonly EquipoDeClubDelFormulario[], modo: ModoJuego): EquipoDeClubAValidar[] {
+export function equiposDeClubParaEnviar(
+  equipos: readonly EquipoDeClubDelFormulario[],
+  modo: ModoJuego,
+  anotarDrives = false,
+): EquipoDeClubAValidar[] {
   return equipos.map((e, i) => ({
     nombre: nombreVisibleDeEquipo(e.nombre, i),
     handicap: modo === 'neto' ? handicapDeClubDesdeTexto(e.handicap) : null,
+    // Sin drives la clave no existe: el body queda igual al de siempre.
+    ...(anotarDrives ? { driveJugadores: e.jugadores.map(nombreDeJugadorDeDrive) } : {}),
   }))
 }
 
 interface Args {
   formato: FormatoJuego
   modo: ModoJuego
+  /** Hoyos de la ronda: deciden el mínimo de drives por defecto y su tope. */
+  holes: number
   /** El Neto del formato actual pide un plan que el usuario no tiene (`netoBloqueadoPorPlan`). */
   netoBloqueado: boolean
   /** Cambia el modo de la ronda (el hándicap del club solo juega en neto). */
   onModo: (modo: ModoJuego) => void
 }
 
-export function useEquiposDeClub({ formato, modo, netoBloqueado, onModo }: Args) {
+/**
+ * El mínimo de drives que vale para esos hoyos: el que eligió el creador si cabe, si no el de siempre. Cambiar de
+ * 18 a 9 hoyos con un 3 elegido vuelve al 2 por defecto (3 no cabe en 9) en vez de dejar un número que no se puede
+ * cumplir; volver a 18 recupera el 3. `null` si a esos hoyos no hay mínimo (el modo no se juega).
+ */
+export function drivesMinimoEfectivo(elegido: number | null, holes: number): number | null {
+  if (elegido != null && esDrivesMinimoValido(elegido, holes)) return elegido
+  return drivesMinimoPorJugador(holes)
+}
+
+export function useEquiposDeClub({ formato, modo, holes, netoBloqueado, onModo }: Args) {
   // Contador y no `crypto.randomUUID()`: igual que los rivales, da el mismo id en el servidor y al hidratar.
   const ultimoId = useRef(0)
   const equipoVacio = (nombre = ''): EquipoDeClubDelFormulario => {
     ultimoId.current += 1
-    return { id: `equipo-club-${ultimoId.current}`, nombre, handicap: '' }
+    return { id: `equipo-club-${ultimoId.current}`, nombre, handicap: '', jugadores: jugadoresVacios() }
   }
 
   const [soloEquiposElegido, setSoloEquiposElegido] = useState(false)
@@ -74,6 +96,11 @@ export function useEquiposDeClub({ formato, modo, netoBloqueado, onModo }: Args)
    * pide elegir. Con 1 equipo no se pregunta y no viaja (anota el creador).
    */
   const [quienAnota, setQuienAnota] = useState<QuienAnota | null>(null)
+  /** «¿Anotar drives?» No por defecto: sin tocarlo, la ronda es la de siempre. */
+  const [anotarDrives, setAnotarDrives] = useState(false)
+  /** El mínimo de drives por jugador que eligió el creador. `null` = no lo tocó: vale el de siempre. */
+  const [drivesMinimoElegido, setDrivesMinimoElegido] = useState<number | null>(null)
+  const drivesMinimo = drivesMinimoEfectivo(drivesMinimoElegido, holes)
   const seElige = equipos.length >= 2
 
   /** Lo elegido solo cuenta en un formato que lo admite: volver a Best Ball no arrastra equipos sin jugadores. */
@@ -85,6 +112,12 @@ export function useEquiposDeClub({ formato, modo, netoBloqueado, onModo }: Args)
    * `null` = «Solo equipos» no cambió el modo y no hay nada que devolver.
    */
   const modoAntesDeSoloEquipos = useRef<ModoJuego | null>(null)
+  /**
+   * El usuario tocó un modo (segmento Neto/Gross del paso Formato). Si eligió Gross a mano, «Solo equipos» lo respeta:
+   * antes lo pasaba a Neto sin avisar (matriz de pruebas 27-nov, A3). El paso a Neto queda solo para el Gross de
+   * entrada, el que nadie eligió: con el hándicap del club lo esperable es jugar neto.
+   */
+  const modoTocado = useRef(false)
 
   /**
    * «Con jugadores» | «Solo equipos». Solo la transición cuenta: tocar el segmento que ya está activo no hace
@@ -95,7 +128,7 @@ export function useEquiposDeClub({ formato, modo, netoBloqueado, onModo }: Args)
     if (solo === soloEquiposElegido) return
     setSoloEquiposElegido(solo)
     if (solo) {
-      if (modo !== 'neto' && !netoBloqueado) {
+      if (modo !== 'neto' && !netoBloqueado && !modoTocado.current) {
         modoAntesDeSoloEquipos.current = modo
         onModo('neto')
       }
@@ -111,6 +144,7 @@ export function useEquiposDeClub({ formato, modo, netoBloqueado, onModo }: Args)
    * suya, aunque vuelva a Neto, reemplaza lo que «Solo equipos» guardó para devolver.
    */
   const elegirModo = (m: ModoJuego) => {
+    modoTocado.current = true
     modoAntesDeSoloEquipos.current = null
     onModo(m)
   }
@@ -130,6 +164,12 @@ export function useEquiposDeClub({ formato, modo, netoBloqueado, onModo }: Args)
     setEquipos(prev => prev.map((e, i) => (i === idx ? { ...e, nombre: nombre.slice(0, NOMBRE_EQUIPO_MAX) } : e)))
   }
 
+  const escribirJugador = (idx: number, jugador: number, nombre: string) => {
+    setEquipos(prev => prev.map((e, i) => (i === idx
+      ? { ...e, jugadores: e.jugadores.map((n, j) => (j === jugador ? nombre.slice(0, NOMBRE_JUGADOR_DE_DRIVE_MAX) : n)) }
+      : e)))
+  }
+
   const escribirHandicap = (idx: number, texto: string) => {
     setEquipos(prev => prev.map((e, i) => (i === idx ? { ...e, handicap: textoDeHandicapDeClub(texto) } : e)))
   }
@@ -142,15 +182,22 @@ export function useEquiposDeClub({ formato, modo, netoBloqueado, onModo }: Args)
    */
   const restaurar = (nombres: readonly string[] | null) => {
     modoAntesDeSoloEquipos.current = null
+    // El modo lo trae la ronda repetida: es una elección, y «Solo equipos» no lo cambia sin avisar (A3).
+    modoTocado.current = true
     if (!nombres || nombres.length === 0) {
       setSoloEquiposElegido(false)
       setQuienAnota(null)
+      setAnotarDrives(false)
+      setDrivesMinimoElegido(null)
       setEquipos([equipoVacio()])
       return
     }
     setSoloEquiposElegido(true)
     // Repetir no arrastra la elección: con 2 o más equipos se vuelve a preguntar.
     setQuienAnota(null)
+    // Tampoco los drives: los jugadores de un equipo cambian de un torneo a otro.
+    setAnotarDrives(false)
+    setDrivesMinimoElegido(null)
     setEquipos(nombres.slice(0, MAX_EQUIPOS_DE_CLUB).map((n, i) =>
       equipoVacio(n === nombreDeEquipo(i) ? '' : n.slice(0, NOMBRE_EQUIPO_MAX))))
   }
@@ -165,6 +212,14 @@ export function useEquiposDeClub({ formato, modo, netoBloqueado, onModo }: Args)
     quitar,
     renombrar,
     escribirHandicap,
+    escribirJugador,
+    anotarDrives,
+    elegirAnotarDrives: setAnotarDrives,
+    /** Mínimo de drives por jugador que vale ahora (0 = sin mínimo). `null` a hoyos donde el modo no se juega. */
+    drivesMinimo,
+    /** Tope del mínimo para estos hoyos (`drivesMinimoMaximo`): que los 4 lo cumplan sin pasarse de los hoyos. */
+    drivesMinimoMaximo: drivesMinimoMaximo(holes),
+    elegirDrivesMinimo: (n: number) => { if (esDrivesMinimoValido(n, holes)) setDrivesMinimoElegido(n) },
     restaurar,
     /** Con 2 o más equipos se elige quién anota; con 1 no se pregunta. */
     seEligeQuienAnota: seElige,
@@ -175,7 +230,11 @@ export function useEquiposDeClub({ formato, modo, netoBloqueado, onModo }: Args)
     /** La ronda queda de un celular por equipo (`admin_mode` false): la misma regla que aplica el servidor. */
     unCelularPorEquipo: soloEquipos && !adminModeDeEquiposDeClub(seElige ? quienAnota : null, equipos.length),
     /** `null` fuera de «Solo equipos»: la ronda va con jugadores, como siempre. */
-    paraEnviar: soloEquipos ? equiposDeClubParaEnviar(equipos, modo) : null,
+    paraEnviar: soloEquipos ? equiposDeClubParaEnviar(equipos, modo, anotarDrives) : null,
+    /** Lo que viaja en `equipos_de_club.anotar_drives` (y valida): solo `true` si se eligió. */
+    anotarDrivesParaEnviar: soloEquipos && anotarDrives,
+    /** Lo que viaja en `equipos_de_club.drives_minimo`: solo con drives. */
+    drivesMinimoParaEnviar: soloEquipos && anotarDrives && drivesMinimo != null ? drivesMinimo : undefined,
   }
 }
 
