@@ -106,17 +106,19 @@ export function validateGolfRules(
     roundNumbers.add(r.round_number)
   }
 
+  // Tope independiente de las demás reglas de rondas (un hueco o un duplicado se siguen reportando aparte).
+  if (excedeRondasDeTorneo(config.rounds.length)) {
+    errors.push({
+      code: 'too_many_rounds',
+      field: 'rounds',
+      message: 'Deja una sola ronda: por ahora los torneos se juegan en una ronda',
+    })
+  }
   if (config.rounds.length === 0) {
     errors.push({
       code: 'no_rounds',
       field: 'rounds',
       message: 'Tiene que haber al menos una ronda',
-    })
-  } else if (excedeRondasDeTorneo(config.rounds.length)) {
-    errors.push({
-      code: 'too_many_rounds',
-      field: 'rounds',
-      message: 'Por ahora un torneo se juega en una sola ronda',
     })
   } else if (roundNumbers.size === config.rounds.length && !rondasSonSecuenciales(config.rounds)) {
     // Sin duplicados pero con hueco ({1,3}): `total_rounds` sería 2 y la fila

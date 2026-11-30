@@ -54,7 +54,7 @@ export interface TorneoParaIniciarMotivo {
 }
 
 /** Un torneo de varias rondas no se puede iniciar todavía (ver `motivoParaNoIniciar`). */
-export const MOTIVO_VARIAS_RONDAS = 'Por ahora los torneos se juegan en una sola ronda. Duplica este torneo con 1 ronda para jugarlo.'
+export const MOTIVO_VARIAS_RONDAS = 'Por ahora los torneos se juegan en una sola ronda. Crea uno nuevo de 1 ronda (Nuevo torneo → Duplicar) y vuelve a inscribir a los jugadores.'
 
 /** Mínimo de aprobados para iniciar: un torneo de uno no compite contra nadie. */
 export const MIN_JUGADORES_PARA_INICIAR = 2
