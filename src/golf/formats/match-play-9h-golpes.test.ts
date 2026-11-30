@@ -2,8 +2,8 @@
  * Golpes de match play en un match de 9 hoyos, con el SI REAL de Los Leones 1–9
  * (course_holes b1b6ba60…, leído de prod el 29-nov-2026). SI crudo del catálogo:
  * 1:13 2:7 3:15 4:1 5:11 6:17 7:3 8:9 9:5 → ranking dentro del nueve: 4, 7, 9, 2, 8, 5, 1, 3, 6.
- * (La auditoría del LB Open anotaba "…8, 1, 5…": con el catálogo el 5 (SI 11) va antes que el 1
- * (SI 13). Si la tarjeta física dice otra cosa, el que se corrige es el catálogo, no este test.)
+ * (Course VARONES. La auditoría del LB Open anotaba "…8, 1, 5…", que es el orden del course
+ * DAMAS: ver `__fixtures__/los-leones-1-9.ts`.)
  *
  * En 9 hoyos la diferencia es de course handicaps de 9 hoyos y se reparte sobre 9 hoyos
  * (WHS 6.1 / Apéndice C): una diferencia de 10 da un golpe por hoyo y un segundo en el
@@ -13,18 +13,8 @@
 import { describe, it, expect } from 'vitest'
 import { calcularMatchPlay } from '@/golf/formats/match-play'
 import { normalizedStrokeIndexByHole } from '@/golf/core/stroke-index'
+import { LEONES_1_9 } from './__fixtures__/los-leones-1-9'
 
-export const LEONES_1_9 = [
-  { numero: 1, par: 4, stroke_index: 13 },
-  { numero: 2, par: 4, stroke_index: 7 },
-  { numero: 3, par: 3, stroke_index: 15 },
-  { numero: 4, par: 5, stroke_index: 1 },
-  { numero: 5, par: 4, stroke_index: 11 },
-  { numero: 6, par: 3, stroke_index: 17 },
-  { numero: 7, par: 4, stroke_index: 3 },
-  { numero: 8, par: 4, stroke_index: 9 },
-  { numero: 9, par: 5, stroke_index: 5 },
-]
 
 function golpesDeB(diferencia: number): Record<number, number> {
   const r = calcularMatchPlay({}, {}, LEONES_1_9, {
