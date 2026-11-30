@@ -7,18 +7,22 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const getUser = vi.fn()
 const update = vi.fn()
+const leerPerfil = vi.fn()
+const rpc = vi.fn()
 vi.mock('@/utils/supabase/server', () => ({
   createClient: vi.fn(async () => ({
     auth: { getUser },
     from: () => ({
       update: (v: unknown) => { update(v); return { eq: async () => ({ error: null }) } },
-      select: () => ({ eq: () => ({ single: async () => ({ data: { genero: null } }) }) }),
+      select: () => ({ eq: () => ({ maybeSingle: leerPerfil, single: leerPerfil }) }),
     }),
-    rpc: vi.fn(),
+    rpc,
   })),
 }))
-vi.mock('@/lib/data/recompute-tee-rounds', () => ({ applyDefaultTeeToRounds: vi.fn(async () => 0) }))
-vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
+const applyDefaultTeeToRounds = vi.fn()
+vi.mock('@/lib/data/recompute-tee-rounds', () => ({ applyDefaultTeeToRounds: (...a: unknown[]) => applyDefaultTeeToRounds(...a) }))
+const captureError = vi.fn()
+vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => captureError(...a) }))
 vi.mock('@/lib/rate-limit', () => ({
   checkRateLimit: () => ({ allowed: true }),
   rateLimitHeaders: () => ({}),
@@ -38,6 +42,9 @@ function req(body: string): NextRequest {
 beforeEach(() => {
   vi.clearAllMocks()
   getUser.mockResolvedValue({ data: { user: { id: 'u-1' } } })
+  leerPerfil.mockResolvedValue({ data: { genero: null }, error: null })
+  applyDefaultTeeToRounds.mockResolvedValue(0)
+  rpc.mockResolvedValue({ data: null, error: null })
 })
 
 describe('POST /api/perfil/default-tee', () => {
@@ -62,5 +69,40 @@ describe('POST /api/perfil/default-tee', () => {
     const res = await POST(req(JSON.stringify({ color: 'Blanco', genero: 'f' })))
     expect(res.status).toBe(200)
     expect(update).toHaveBeenCalledWith({ default_tee_color: 'blanco', genero: 'F' })
+  })
+
+  // Bug 29-nov-2026: el género del recálculo salía de releer el perfil ignorando el error. Con esa lectura fallando,
+  // el recálculo corría sin género aunque el usuario lo acababa de mandar: las tarjetas de canchas con el mismo color
+  // para damas y varones quedaban sin rating (el resolver no adivina) y, como la pregunta del tee se hace una sola vez,
+  // no se recuperaban nunca.
+  it('el género recién enviado manda en el recálculo aunque la relectura del perfil falle', async () => {
+    leerPerfil.mockResolvedValue({ data: null, error: { code: '57014', message: 'timeout' } })
+    const res = await POST(req(JSON.stringify({ color: 'rojo', genero: 'F' })))
+    expect(res.status).toBe(200)
+    expect(applyDefaultTeeToRounds).toHaveBeenCalledWith(expect.anything(), 'u-1', 'rojo', 'F')
+  })
+
+  it('sin género en el cuerpo y la relectura falla: no recalcula a ciegas y lo reporta', async () => {
+    leerPerfil.mockResolvedValue({ data: null, error: { code: '57014', message: 'timeout' } })
+    const res = await POST(req(JSON.stringify({ color: 'rojo' })))
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ ok: true, recomputed: 0 })
+    expect(applyDefaultTeeToRounds).not.toHaveBeenCalled()
+    expect(captureError).toHaveBeenCalled()
+  })
+
+  it('sin género en el cuerpo usa el del perfil', async () => {
+    leerPerfil.mockResolvedValue({ data: { genero: 'M' }, error: null })
+    await POST(req(JSON.stringify({ color: 'azul' })))
+    expect(applyDefaultTeeToRounds).toHaveBeenCalledWith(expect.anything(), 'u-1', 'azul', 'M')
+  })
+
+  it('si el re-índice falla se reporta (no se traga en silencio)', async () => {
+    applyDefaultTeeToRounds.mockResolvedValue(3)
+    rpc.mockResolvedValue({ data: null, error: { code: '57014', message: 'timeout' } })
+    const res = await POST(req(JSON.stringify({ color: 'azul', genero: 'M' })))
+    expect(res.status).toBe(200)
+    expect(rpc).toHaveBeenCalledWith('calcular_indice_golfers', { p_user_id: 'u-1' })
+    expect(captureError).toHaveBeenCalled()
   })
 })

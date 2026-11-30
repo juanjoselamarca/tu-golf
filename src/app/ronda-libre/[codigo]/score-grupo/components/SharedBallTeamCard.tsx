@@ -9,7 +9,9 @@ import type { FormatoJuego, ModoJuego } from '@/types/ronda'
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 import { chipLabelCorto } from './chip-label'
 import { puedeSumarGolpe, puedeRestarGolpe } from '@/golf/ronda-libre/golpes-por-hoyo'
-import { integrantesQueSeMuestran } from '@/golf/ronda-libre/equipos-de-club'
+import { faltaHandicapDeClub, integrantesQueSeMuestran } from '@/golf/ronda-libre/equipos-de-club'
+import type { DrivesDeUnEquipo } from '../hooks/useDrivesDelScorer'
+import { DrivesDelEquipo } from './DrivesDelEquipo'
 
 interface SharedBallTeamCardProps {
   equipo: EquipoDelScorer
@@ -23,24 +25,39 @@ interface SharedBallTeamCardProps {
   foursomeInvertido: boolean
   onToggleInvertido: () => void
   onChange: (delta: number) => void
+  /** Drives del scramble (`useDrivesDelScorer`), solo si el equipo los anota. Sin esto la tarjeta es la de siempre. */
+  drives?: DrivesDeUnEquipo | null
+  /** Tarjeta congelada (finalizando, descartando): no se marcan drives. */
+  drivesDeshabilitados?: boolean
+  /** Se intentó avanzar sin el drive de este equipo en el hoyo (`DrivesDelEquipo.falta`). */
+  faltaDrive?: boolean
   theme: ScorerTheme
+  /**
+   * Equipo de club en neto que este celular escribe (`useHandicapDeEquipo.puedeEscribir`): el chip del hándicap abre
+   * la hoja («Poner hándicap» o «HCP n» para corregirlo). Sin esto el chip es solo texto.
+   */
+  onHandicap?: () => void
 }
 
 /** Scramble / Foursome: UN score por equipo por hoyo (vive en ronda_equipos). */
 export function SharedBallTeamCard({
   equipo, formatoJuego, modoJuego, currentHole, par, totales: tot,
-  foursomeInvertido, onToggleInvertido, onChange, theme,
+  foursomeInvertido, onToggleInvertido, onChange, drives, drivesDeshabilitados, faltaDrive, theme, onHandicap,
 }: SharedBallTeamCardProps) {
   const teamScore = equipo.scores[String(currentHole)]
   const displayTeamScore = teamScore ?? par
   const teamDiff = teamScore != null ? teamScore - par : 0
   const chipStyle = teamScore != null ? scoreChipStyle(teamScore, par) : null
   // En neto 9h el handicap de equipo (escala 18h) se reparte por la mitad, igual que en el board.
-  const esNeto = modoJuego === 'neto'
+  // Equipo de club sin su hándicap (se crea sin él): el motor lo juega como 0, así que su neto ES el gross. Se muestra
+  // en gross y el chip dice que falta; nunca «HCP 0» ni un «Neto» que no es.
+  const faltaHcp = faltaHandicapDeClub(equipo, modoJuego)
+  const esNeto = modoJuego === 'neto' && !faltaHcp
   const vsParPrincipal = tot ? (esNeto ? tot.overUnderNeto : tot.overUnderGross) : 0
   const integrantes = integrantesQueSeMuestran(equipo, equipo.jugadorNombres)
   // El handicap de equipo sólo juega en neto.
   const hcpQueSeMuestra = esNeto ? equipo.handicap_equipo : null
+  const conChipDeHcp = hcpQueSeMuestra != null || faltaHcp
 
   return (
     <div style={{
@@ -51,7 +68,7 @@ export function SharedBallTeamCard({
         <div>
           <div style={{ fontSize: '13px', fontWeight: 700, color: theme.text, letterSpacing: '0.02em', textTransform: 'uppercase' as const }}>{equipo.nombre}</div>
           {/* Un equipo de club en gross no tiene ni integrantes ni HCP: sin fila vacía bajo el nombre. */}
-          {(integrantes.length > 0 || hcpQueSeMuestra != null) && (
+          {(integrantes.length > 0 || conChipDeHcp) && (
             <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap', marginTop: '4px' }}>
               {integrantes.map((nombre, i) => (
                 <span
@@ -70,10 +87,14 @@ export function SharedBallTeamCard({
                   {nombre}
                 </span>
               ))}
-              {hcpQueSeMuestra != null && (
-                <span style={{ fontSize: '11px', color: theme.textFaint, fontFamily: '"DM Mono", monospace' }}>
-                  HCP {formatearHandicap(hcpQueSeMuestra)}
-                </span>
+              {conChipDeHcp && (
+                <ChipDeHandicap
+                  nombre={equipo.nombre}
+                  handicap={hcpQueSeMuestra}
+                  falta={faltaHcp}
+                  onTocar={onHandicap}
+                  theme={theme}
+                />
               )}
             </div>
           )}
@@ -150,6 +171,69 @@ export function SharedBallTeamCard({
           }}
         >+</button>
       </div>
+      {drives && (
+        <div id={anclaDeDrives(equipo.id)} style={{ scrollMarginTop: '96px' }}>
+        <DrivesDelEquipo
+          jugadores={drives.jugadores}
+          driveDelHoyo={drives.driveDelHoyo}
+          conteo={drives.conteo}
+          minimo={drives.minimo}
+          aviso={drives.aviso}
+          onElegir={drives.elegir}
+          falta={faltaDrive}
+          deshabilitado={drivesDeshabilitados}
+          theme={theme}
+        />
+        </div>
+      )}
     </div>
+  )
+}
+
+/** Ancla del bloque de drives del equipo: el scorer lleva la vista ahí cuando falta el drive. */
+export function anclaDeDrives(equipoId: string): string {
+  return `drives-${equipoId}`
+}
+
+/**
+ * El hándicap del equipo bajo su nombre. Falta (equipo de club en neto sin número): «Poner hándicap» (botón) o «Falta el hándicap» (texto), en dorado
+ * de texto (`--brand-on-bg`, AA sobre la tarjeta en los dos temas). Con `onTocar` es un botón de 44 px de alto que
+ * abre la hoja para escribirlo o corregirlo; sin él es texto (lo escribe otro celular).
+ */
+function ChipDeHandicap({ nombre, handicap, falta, onTocar, theme }: {
+  nombre: string
+  handicap: number | null
+  falta: boolean
+  onTocar?: () => void
+  theme: ScorerTheme
+}) {
+  const texto = falta ? (onTocar ? 'Poner hándicap' : 'Falta el hándicap') : `HCP ${formatearHandicap(handicap ?? 0)}`
+  if (!onTocar) {
+    return (
+      <span style={{
+        fontSize: falta ? '12px' : '11px', fontWeight: falta ? 600 : 400,
+        color: falta ? 'var(--brand-on-bg)' : theme.textFaint, fontFamily: falta ? undefined : '"DM Mono", monospace',
+      }}>
+        {texto}
+      </span>
+    )
+  }
+  return (
+    <button
+      type="button"
+      onClick={(e) => { e.stopPropagation(); onTocar() }}
+      aria-label={falta ? `Poner hándicap de ${nombre}` : `${texto}. Cambiar el hándicap de ${nombre}`}
+      style={{
+        minHeight: '44px', padding: '0 12px', borderRadius: '22px', cursor: 'pointer', touchAction: 'manipulation',
+        display: 'inline-flex', alignItems: 'center',
+        fontSize: falta ? '13px' : '12px', fontWeight: 600, lineHeight: 1.2,
+        fontFamily: falta ? undefined : '"DM Mono", monospace',
+        color: falta ? 'var(--brand-on-bg)' : theme.textMuted,
+        background: falta ? 'rgba(196,153,42,0.10)' : 'transparent',
+        border: `1px solid ${falta ? 'rgba(196,153,42,0.55)' : theme.border}`,
+      }}
+    >
+      {texto}
+    </button>
   )
 }
