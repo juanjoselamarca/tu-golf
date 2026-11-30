@@ -36,6 +36,7 @@ import { GrupoNavBar } from './components/GrupoNavBar'
 import { DiscardRoundModal } from './components/DiscardRoundModal'
 import { ConexionScorerBanner } from './components/ConexionScorerBanner'
 import { BarraDeGuardado } from './components/BarraDeGuardado'
+import { useGuardarParaSinSenal } from '@/hooks/useGuardarParaSinSenal'
 import { ElegirEquipo } from './components/ElegirEquipo'
 import { EquiposDeOtroCelular } from './components/EquiposDeOtroCelular'
 import { DejarEsteEquipo } from './components/DejarEsteEquipo'
@@ -92,6 +93,8 @@ function ScorerDeGrupo() {
   const router = useRouter()
   const codigo = params.codigo as string
   useScorerPageView('/score-grupo', codigo)
+  // Sin señal tras una recarga (pestaña descartada en la cancha): el scorer abre igual (`public/sw-sin-senal.js`).
+  useGuardarParaSinSenal()
 
   const {
     ronda, loading, loadError, currentHole, setCurrentHole,

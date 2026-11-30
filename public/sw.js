@@ -10,6 +10,11 @@
 
 const CACHE_NAME = 'golfers-v5'
 
+// Abrir el scorer sin señal (public/sw-sin-senal.js): define self.GolfersSinSenal.
+importScripts('/sw-sin-senal.js')
+const SIN_SENAL = self.GolfersSinSenal
+const CACHES_VIGENTES = [CACHE_NAME].concat(SIN_SENAL.CACHES)
+
 // ── Tags for notification types ──
 const TAG_PLAYER = 'golfers-player-round'
 const TAG_SPECTATOR_PREFIX = 'golfers-spectator-'
@@ -27,13 +32,21 @@ self.addEventListener('install', (event) => {
   self.skipWaiting()
 })
 
-// Activate — clean old caches, take control
+// Activate — clean old caches (las de sin señal vigentes se quedan), take control
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => !CACHES_VIGENTES.includes(k)).map((k) => caches.delete(k)))
     ).then(() => self.clients.claim())
   )
+})
+
+// Fetch — solo los scorers (red primero, copia si no hay señal) y /_next/static (caché primero). El resto, sin tocar.
+self.addEventListener('fetch', (event) => {
+  SIN_SENAL.alPedir(event, {
+    origin: self.location.origin, caches, fetch: (...a) => fetch(...a),
+    setTimeout: (...a) => setTimeout(...a), clearTimeout: (...a) => clearTimeout(...a),
+  })
 })
 
 /**
@@ -197,6 +210,12 @@ self.addEventListener('message', (event) => {
 
   if (type === 'SHOW_NOTIFICATION' && payload) {
     event.waitUntil(showFromPayload(payload))
+  }
+
+  if (type === SIN_SENAL.MENSAJE_GUARDAR && payload) {
+    event.waitUntil(SIN_SENAL.guardarParaSinSenal(payload, {
+      origin: self.location.origin, caches, fetch: (...a) => fetch(...a),
+    }))
   }
 
   if (type === 'CLEAR_NOTIFICATION' && payload?.tag) {
