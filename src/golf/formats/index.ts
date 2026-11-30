@@ -21,6 +21,10 @@ import { isIndexEligible, isImpossibleScore } from '../core/index-window'
 export { calcularMatchPlay, calcularNassau, calcularDiferenciaHandicap, displayDesdeJugador, colorResultadoHoyo, labelResultadoHoyo, CONCEDE, scoresParaMatch, hoyosNoJugadosDelMatch, hoyosSinTerminarDelMatch, resultadoDesdePerspectiva } from './match-play'
 export type { MatchResult, MatchHoleDetail, MatchPlayConfig, MatchPlayNames, HoleResult, NassauResult } from './match-play'
 
+// Copa por equipos (Ryder): suma matches de match play; no es un formato del registry.
+export { calcularCopaMatchPlay, puntosDeMatchDeCopa } from './copa-match-play'
+export type { MatchDeCopa, MarcadorDeCopa, LadoDeCopa, EstadoMatchDeCopa, PuntosDeMatchDeCopa } from './copa-match-play'
+
 export { calcularBestBall, scorePrimarioBestBall, ordenarEquiposBestBall } from './best-ball'
 export type { BestBallTeam, BestBallPlayer, BestBallTeamResult, BestBallHoleDetail } from './best-ball'
 

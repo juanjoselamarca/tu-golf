@@ -136,12 +136,17 @@ export function golpesALaDiferenciaDelMasBajo(courseHandicaps: readonly number[]
  *
  * En match play, solo se usa la diferencia entre jugadores.
  * Los strokes se asignan por stroke index: SI 1 recibe primero.
+ *
+ * `roundHoles` = hoyos del match (9 o 18). En 9 hoyos la diferencia es de course
+ * handicaps de 9 hoyos y se reparte sobre esos 9: con 10 de diferencia hay un golpe
+ * por hoyo y un segundo en el SI 1. Repartirla sobre 18 perdía todo golpe sobre 9.
  */
 export function strokesMatchPlayEnHoyo(
   diferenciaHandicap: number,
-  strokeIndex: number
+  strokeIndex: number,
+  roundHoles: number = 18,
 ): number {
-  return strokesRecibidosEnHoyo(diferenciaHandicap, strokeIndex)
+  return strokesRecibidosEnHoyo(diferenciaHandicap, strokeIndex, roundHoles)
 }
 
 // ─── Score neto de un hoyo en match play ───
@@ -149,9 +154,10 @@ export function strokesMatchPlayEnHoyo(
 function netoMatchPlay(
   gross: number,
   diferenciaHandicap: number,
-  strokeIndex: number
+  strokeIndex: number,
+  roundHoles: number,
 ): number {
-  return gross - strokesMatchPlayEnHoyo(diferenciaHandicap, strokeIndex)
+  return gross - strokesMatchPlayEnHoyo(diferenciaHandicap, strokeIndex, roundHoles)
 }
 
 // ─── Resultado de un hoyo ───
@@ -278,8 +284,8 @@ export function calcularMatchPlay(
         strokeIndex: hole.stroke_index,
         grossA: hasScoreA ? rawA : null,
         grossB: hasScoreB ? rawB : null,
-        strokesA: strokesMatchPlayEnHoyo(diffA, siAlloc[hole.numero] ?? hole.stroke_index),
-        strokesB: strokesMatchPlayEnHoyo(diffB, siAlloc[hole.numero] ?? hole.stroke_index),
+        strokesA: strokesMatchPlayEnHoyo(diffA, siAlloc[hole.numero] ?? hole.stroke_index, totalHoles),
+        strokesB: strokesMatchPlayEnHoyo(diffB, siAlloc[hole.numero] ?? hole.stroke_index, totalHoles),
         netoA: null,
         netoB: null,
         result: 'not_played' as HoleResult,
@@ -288,8 +294,8 @@ export function calcularMatchPlay(
       }
     }
 
-    const strkA = strokesMatchPlayEnHoyo(diffA, siAlloc[hole.numero] ?? hole.stroke_index)
-    const strkB = strokesMatchPlayEnHoyo(diffB, siAlloc[hole.numero] ?? hole.stroke_index)
+    const strkA = strokesMatchPlayEnHoyo(diffA, siAlloc[hole.numero] ?? hole.stroke_index, totalHoles)
+    const strkB = strokesMatchPlayEnHoyo(diffB, siAlloc[hole.numero] ?? hole.stroke_index, totalHoles)
 
     // Los dos marcaron el hoyo como concedido (alcanzable desde la UI: cada uno anota
     // en su teléfono). No hay a quién dárselo: se trata como empatado, igual desde
@@ -363,8 +369,8 @@ export function calcularMatchPlay(
     // Repartir los golpes con el MISMO SI normalizado que muestra el detalle del hoyo
     // (siAlloc), no el stroke_index crudo del catálogo: en 9 hoyos sobre cancha de 18 el
     // crudo no es permutación 1..9 y la decisión divergía del display. Un concepto, una fuente.
-    const netA = netoMatchPlay(rawA, diffA, siAlloc[hole.numero] ?? hole.stroke_index)
-    const netB = netoMatchPlay(rawB, diffB, siAlloc[hole.numero] ?? hole.stroke_index)
+    const netA = netoMatchPlay(rawA, diffA, siAlloc[hole.numero] ?? hole.stroke_index, totalHoles)
+    const netB = netoMatchPlay(rawB, diffB, siAlloc[hole.numero] ?? hole.stroke_index, totalHoles)
     const result = resultadoHoyo(netA, netB)
 
     holesPlayed++
@@ -526,6 +532,11 @@ export interface NassauResult {
  *
  * Cada sub-match se calcula independientemente.
  * Requiere recorrido de 18 hoyos.
+ *
+ * ⚠️ NO APTO PARA NETO todavía (sin llamadores en producción, 29-nov-2026): front y back reciben la
+ * diferencia de hándicap de 18 hoyos con `totalHoles: 9`, así que cada nueve reparte la diferencia
+ * COMPLETA (CH 10/20 → 10 golpes por nueve, 20 en la ronda contra 10 del overall). Lo correcto es
+ * repartir cada nueve con el SI de 18 (≈ la mitad por nueve). Corregirlo antes de conectarlo a una UI.
  */
 export function calcularNassau(
   scoresA: Record<string, number>,
