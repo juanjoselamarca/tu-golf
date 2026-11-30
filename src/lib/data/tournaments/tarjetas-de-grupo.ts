@@ -16,6 +16,8 @@ export interface TarjetaDeGrupo {
   /** La tarjeta ya se cerró: se mira, no se anota. */
   cerrada: boolean
   jugadores: string[]
+  /** Cuentas que juegan en la tarjeta: en formato individual sin anotador, cada una anota su fila (`/score`). */
+  jugadoresUserIds: string[]
   /** Lo que el scorer mira para dejar entrar (`elScorerDelGrupoDejaAnotar`). */
   formatoJuego: string | null
   adminMode: boolean
@@ -60,6 +62,7 @@ export async function fetchTarjetasDeGrupo(supabase: SupabaseClient, tournamentI
       codigo: r?.codigo ?? null,
       cerrada: esRondaCerrada(r?.estado ?? null),
       jugadores: jugadores.map((j) => j.nombre?.trim() || 'Jugador'),
+      jugadoresUserIds: jugadores.flatMap((j) => (j.user_id ? [j.user_id] : [])),
       formatoJuego: r?.formato_juego ?? null,
       adminMode: !!r?.admin_mode,
       anotador: anotadorId

@@ -23,9 +23,9 @@ describe('fetchTarjetasDeGrupo', () => {
     })
     const tarjetas = await fetchTarjetasDeGrupo(supabase, 't1')
     expect(tarjetas).toEqual([
-      { grupoId: 'g1', nombre: 'Grupo 1', teeTime: '2026-12-10T11:30:00Z', rondaId: 'r1', codigo: 'ABC123', cerrada: false, jugadores: ['Juan', 'Jugador'], formatoJuego: 'match_play', adminMode: true, anotador: { userId: 'u1', nombre: 'Juan' } },
-      { grupoId: 'g2', nombre: 'Grupo', teeTime: null, rondaId: 'r2', codigo: 'XYZ789', cerrada: true, jugadores: [], formatoJuego: 'scramble', adminMode: false, anotador: null },
-      { grupoId: 'g3', nombre: 'Grupo 3', teeTime: null, rondaId: null, codigo: null, cerrada: false, jugadores: [], formatoJuego: null, adminMode: false, anotador: null },
+      { grupoId: 'g1', nombre: 'Grupo 1', teeTime: '2026-12-10T11:30:00Z', rondaId: 'r1', codigo: 'ABC123', cerrada: false, jugadores: ['Juan', 'Jugador'], jugadoresUserIds: ['u1'], formatoJuego: 'match_play', adminMode: true, anotador: { userId: 'u1', nombre: 'Juan' } },
+      { grupoId: 'g2', nombre: 'Grupo', teeTime: null, rondaId: 'r2', codigo: 'XYZ789', cerrada: true, jugadores: [], jugadoresUserIds: [], formatoJuego: 'scramble', adminMode: false, anotador: null },
+      { grupoId: 'g3', nombre: 'Grupo 3', teeTime: null, rondaId: null, codigo: null, cerrada: false, jugadores: [], jugadoresUserIds: [], formatoJuego: null, adminMode: false, anotador: null },
     ])
   })
 

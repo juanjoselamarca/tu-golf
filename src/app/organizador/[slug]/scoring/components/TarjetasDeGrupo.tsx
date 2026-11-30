@@ -28,7 +28,9 @@ export function TarjetasDeGrupo({ tarjetas, slug, userId }: { tarjetas: TarjetaD
           // Quién lleva la tarjeta cuando no es este usuario: el anotador del grupo o, sin modo admin, cada jugador.
           // Formato por equipos: solo queda fuera sin sesión, y ahí no se afirma quién anota.
           const quienAnota = isTeamFormat(t.formatoJuego) ? null
-            : t.adminMode ? `Anota ${t.anotador?.nombre ?? 'otro jugador'}` : 'Anota cada jugador'
+            : t.adminMode ? `Anota ${t.anotador?.nombre ?? 'otra persona'}` : 'Anota cada jugador'
+          // Individual sin anotador y el organizador juega en el grupo: anota su propia fila, como cada jugador.
+          const anotaSuFila = !puedeAnotar && !t.adminMode && !isTeamFormat(t.formatoJuego) && !!userId && t.jugadoresUserIds.includes(userId)
           return (
             <li
               key={t.grupoId}
@@ -47,6 +49,10 @@ export function TarjetasDeGrupo({ tarjetas, slug, userId }: { tarjetas: TarjetaD
               </div>
               {t.codigo == null ? (
                 <span style={{ fontSize: '14px', color: 'var(--text-2)', flexShrink: 0 }}>Sin tarjeta</span>
+              ) : !t.cerrada && anotaSuFila ? (
+                <Link href={`/ronda-libre/${t.codigo}/score`} style={{ ...BOTON, background: 'var(--brand)', color: 'var(--brand-dark)' }}>
+                  Anotar
+                </Link>
               ) : t.cerrada || !puedeAnotar ? (
                 // Cerrada, o la lleva otro teléfono: se mira (un «Anotar» acá rebotaría a la ronda en vivo).
                 <Link href={`/ronda-libre/${t.codigo}`} style={{ ...BOTON, color: 'var(--text)', border: '1px solid var(--surface-border)' }}>
