@@ -8,6 +8,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import type { LiveTournament } from './types'
+import type { ProgresoEnVivo } from './progreso-en-vivo'
 import type { StatusAudience } from '@/golf/tournament-status'
 import { TorneoHeader } from '@/components/torneo/TorneoHeader'
 import { useShare } from '@/components/share/useShare'
@@ -52,10 +53,8 @@ export interface LiveHeaderProps {
   lastUpdate: number
   /** Organizador o espectador (por defecto espectador). */
   audiencia?: StatusAudience
-  /** Numero de jugadores que terminaron su ronda (THRU = "F"). */
-  completedCount?: number
-  /** Total de jugadores activos (no WD/DQ). */
-  totalActivePlayers?: number
+  /** Cuántos terminaron su ronda (THRU = "F"): jugadores, o equipos en un formato de equipos. */
+  progreso?: ProgresoEnVivo
 }
 
 function formatLastUpdate(ts: number): string {
@@ -116,8 +115,8 @@ function LiveShareButton({ tournament }: { tournament: LiveTournament }) {
   )
 }
 
-export default function LiveHeader({ tournament, lastUpdate, audiencia = 'player', completedCount, totalActivePlayers }: LiveHeaderProps) {
-  const showProgress = totalActivePlayers != null && totalActivePlayers > 0
+export default function LiveHeader({ tournament, lastUpdate, audiencia = 'player', progreso }: LiveHeaderProps) {
+  const showProgress = progreso != null && progreso.total > 0
 
   return (
     <div>
@@ -148,7 +147,7 @@ export default function LiveHeader({ tournament, lastUpdate, audiencia = 'player
             fontFamily: "var(--font-dm-sans, 'DM Sans', sans-serif)",
           }}>
             <span>
-              {completedCount ?? 0} de {totalActivePlayers} rondas completadas
+              {progreso.texto}
             </span>
             {/* Mini progress bar */}
             <div style={{
@@ -158,7 +157,7 @@ export default function LiveHeader({ tournament, lastUpdate, audiencia = 'player
               overflow: 'hidden',
             }}>
               <div style={{
-                width: `${totalActivePlayers > 0 ? ((completedCount ?? 0) / totalActivePlayers) * 100 : 0}%`,
+                width: `${(progreso.completados / progreso.total) * 100}%`,
                 height: '100%',
                 borderRadius: '2px',
                 background: 'var(--brand-gold)',

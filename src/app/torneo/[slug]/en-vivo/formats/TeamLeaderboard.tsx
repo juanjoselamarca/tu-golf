@@ -16,6 +16,8 @@ export interface TeamLeaderboardProps {
   posiciones?: PosicionesPorId
 }
 
+const EMPTY = '—'
+
 function joinPlayerNames(team: LiveTeam): string {
   if (!team.players || team.players.length === 0) return '-'
   return team.players.map((p) => p.name).join(' / ')
@@ -83,7 +85,7 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones }: TeamLe
           <tr>
             <th style={thNumStyle}>Pos</th>
             <th style={thStyle}>Equipo</th>
-            <th style={thStyle}>Jugadores</th>
+            <th style={thStyle} className="team-lb-col-jugadores">Jugadores</th>
             <th style={thNumStyle}>Score</th>
             <th style={{ ...thNumStyle, whiteSpace: 'nowrap' }}>
               <span className="team-lb-apar-full">A par</span>
@@ -95,6 +97,8 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones }: TeamLe
         <tbody>
           {sorted.map((t, idx) => {
             const posicion = positions.get(t.id) ?? null
+            // Sin hoyos jugados no hay score: «0 · E» parecía un equipo jugando a par (LB-15).
+            const sinHoyos = t.thru <= 0
             const isLeader = esPrimerLugar(posicion)
             const isEvenRow = idx % 2 === 1
             const rowStyle: React.CSSProperties = {
@@ -107,16 +111,24 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones }: TeamLe
             return (
               <tr key={t.id} style={rowStyle}>
                 <td style={tdNumStyle}>{posicion ?? '—'}</td>
-                <td style={{ ...tdStyle, fontWeight: isLeader ? 700 : 600 }}>{t.name}</td>
-                <td style={{ ...tdStyle, color: 'var(--text-2)' }}>{joinPlayerNames(t)}</td>
-                <td style={tdNumStyle}>{t.team_total}</td>
+                <td style={tdStyle}>
+                  <span style={{ fontWeight: isLeader ? 700 : 600 }}>{t.name}</span>
+                  {/* En el celular los jugadores van bajo el equipo: con su propia columna el nombre se partía en 3 líneas. */}
+                  {t.players?.length > 0 && (
+                    <span className="team-lb-jugadores-inline" style={{ fontSize: '13px', color: 'var(--text-2)', marginTop: '2px' }}>
+                      {joinPlayerNames(t)}
+                    </span>
+                  )}
+                </td>
+                <td style={{ ...tdStyle, color: 'var(--text-2)' }} className="team-lb-col-jugadores">{joinPlayerNames(t)}</td>
+                <td style={tdNumStyle}>{sinHoyos ? EMPTY : t.team_total}</td>
                 <td style={{
                   ...tdNumStyle,
                   fontWeight: isLeader ? 700 : 600,
                   fontSize: isLeader ? '16px' : undefined,
-                  color: vsParColor(t.vs_par),
+                  color: sinHoyos ? 'var(--text-3)' : vsParColor(t.vs_par),
                 }}>
-                  {formatVsPar(t.vs_par)}
+                  {sinHoyos ? EMPTY : formatVsPar(t.vs_par)}
                 </td>
                 <td style={{ ...tdNumStyle, color: 'var(--text-2)' }}>{formatThru(t.thru, holeCount)}</td>
               </tr>
@@ -129,9 +141,12 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones }: TeamLe
       <style>{`
         .team-lb-apar-short { display: none; }
         .team-lb-apar-full { display: inline; }
+        .team-lb-jugadores-inline { display: none; }
         @media (max-width: 639px) {
           .team-lb-apar-short { display: inline; }
           .team-lb-apar-full { display: none; }
+          .team-lb-col-jugadores { display: none; }
+          .team-lb-jugadores-inline { display: block; }
         }
       `}</style>
     </div>
