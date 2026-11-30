@@ -44,7 +44,7 @@ export function anotaLaRonda(
 
 /**
  * ¿El scorer de grupo deja anotar a este usuario la tarjeta de un grupo de torneo? Espejo de las dos puertas: en un
- * formato individual con modo admin, solo `anotaLaRonda` entra (`useRondaGrupoData` manda al resto a `/score`, y
+ * formato individual (con o sin modo admin), solo `anotaLaRonda` entra (`useRondaGrupoData` manda al resto a `/score`, y
  * `/score` los saca a la ronda en vivo). Los formatos por equipo deciden con `entradaAlScorerDeEquipos`, que deja al
  * creador de la ronda (el organizador que inició el torneo). Lo usa el panel del organizador para no ofrecer un
  * «Anotar» que rebota.
@@ -55,7 +55,8 @@ export function elScorerDelGrupoDejaAnotar(
 ): boolean {
   if (!userId) return false
   if (isTeamFormat(ronda.formato_juego)) return true
-  return !ronda.admin_mode || anotaLaRonda(ronda, userId)
+  // Individual sin modo admin: cada jugador anota su fila desde `/score`; quien no juega no tiene fila que anotar.
+  return anotaLaRonda(ronda, userId)
 }
 
 /**

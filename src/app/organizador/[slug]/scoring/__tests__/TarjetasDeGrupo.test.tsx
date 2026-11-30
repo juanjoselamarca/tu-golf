@@ -39,6 +39,15 @@ describe('TarjetasDeGrupo (panel del organizador en torneo por grupos)', () => {
     render(<TarjetasDeGrupo tarjetas={[ryder]} slug="lb-open" userId={ORGANIZADOR} />)
     expect(screen.queryByRole('link', { name: 'Anotar' })).toBeNull()
     expect(screen.getByText('Anota Juan')).toBeTruthy()
+    // Igual puede mirarla (cómo va el grupo, un reclamo).
+    expect(screen.getByRole('link', { name: 'Ver tarjeta' }).getAttribute('href')).toBe('/ronda-libre/ABC123')
+  })
+
+  it('stroke play sin anotador: anota cada jugador; el organizador la mira', () => {
+    render(<TarjetasDeGrupo tarjetas={[{ ...base, formatoJuego: 'stroke_play' }]} slug="lb-open" userId={ORGANIZADOR} />)
+    expect(screen.queryByRole('link', { name: 'Anotar' })).toBeNull()
+    expect(screen.getByText('Anota cada jugador')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Ver tarjeta' })).toBeTruthy()
   })
 
   it('match play donde el anotador es el organizador: sí ofrece Anotar', () => {

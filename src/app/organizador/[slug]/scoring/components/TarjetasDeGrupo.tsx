@@ -4,6 +4,7 @@
 import Link from 'next/link'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import { elScorerDelGrupoDejaAnotar } from '@/golf/ronda-libre/permisos'
+import { isTeamFormat } from '@/golf/formats'
 import type { TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
 
 const BOTON: React.CSSProperties = {
@@ -23,6 +24,11 @@ export function TarjetasDeGrupo({ tarjetas, slug, userId }: { tarjetas: TarjetaD
       <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: '10px' }}>
         {tarjetas.map((t) => {
           const hora = horaDeSalidaEnChile(t.teeTime)
+          const puedeAnotar = elScorerDelGrupoDejaAnotar({ formato_juego: t.formatoJuego, admin_mode: t.adminMode, admin_user_id: t.anotador?.userId ?? null }, userId)
+          // Quién lleva la tarjeta cuando no es este usuario: el anotador del grupo o, sin modo admin, cada jugador.
+          // Formato por equipos: solo queda fuera sin sesión, y ahí no se afirma quién anota.
+          const quienAnota = isTeamFormat(t.formatoJuego) ? null
+            : t.adminMode ? `Anota ${t.anotador?.nombre ?? 'otro jugador'}` : 'Anota cada jugador'
           return (
             <li
               key={t.grupoId}
@@ -35,18 +41,17 @@ export function TarjetasDeGrupo({ tarjetas, slug, userId }: { tarjetas: TarjetaD
                 <div style={{ fontSize: '14px', color: 'var(--text-2)', marginTop: '2px', overflowWrap: 'anywhere' }}>
                   {t.jugadores.length > 0 ? t.jugadores.join(' · ') : 'Sin jugadores'}
                 </div>
+                {t.codigo != null && !t.cerrada && !puedeAnotar && quienAnota && (
+                  <div style={{ fontSize: '14px', color: 'var(--text-2)', marginTop: '2px' }}>{quienAnota}</div>
+                )}
               </div>
               {t.codigo == null ? (
                 <span style={{ fontSize: '14px', color: 'var(--text-2)', flexShrink: 0 }}>Sin tarjeta</span>
-              ) : t.cerrada ? (
+              ) : t.cerrada || !puedeAnotar ? (
+                // Cerrada, o la lleva otro teléfono: se mira (un «Anotar» acá rebotaría a la ronda en vivo).
                 <Link href={`/ronda-libre/${t.codigo}`} style={{ ...BOTON, color: 'var(--text)', border: '1px solid var(--surface-border)' }}>
                   Ver tarjeta
                 </Link>
-              ) : !elScorerDelGrupoDejaAnotar({ formato_juego: t.formatoJuego, admin_mode: t.adminMode, admin_user_id: t.anotador?.userId ?? null }, userId) ? (
-                // La tarjeta la lleva otro teléfono: un «Anotar» acá rebotaría a la ronda en vivo.
-                <span style={{ fontSize: '14px', color: 'var(--text-2)', flexShrink: 0, textAlign: 'right' }}>
-                  Anota {t.anotador?.nombre ?? 'otro jugador'}
-                </span>
               ) : (
                 <Link href={`/ronda-libre/${t.codigo}/score-grupo`} style={{ ...BOTON, background: 'var(--brand)', color: 'var(--brand-dark)' }}>
                   Anotar

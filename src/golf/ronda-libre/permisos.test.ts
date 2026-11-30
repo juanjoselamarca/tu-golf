@@ -89,8 +89,10 @@ describe('elScorerDelGrupoDejaAnotar (panel del organizador: no ofrecer un Anota
     expect(elScorerDelGrupoDejaAnotar(r, 'juan')).toBe(true)
     expect(elScorerDelGrupoDejaAnotar(r, 'organizador')).toBe(false)
   })
-  it('sin modo admin o formato por equipos: entra', () => {
-    expect(elScorerDelGrupoDejaAnotar({ formato_juego: 'match_play', admin_mode: false, admin_user_id: null }, 'organizador')).toBe(true)
+  it('individual sin modo admin: cada jugador anota su fila en /score; el organizador no entra al de grupo', () => {
+    expect(elScorerDelGrupoDejaAnotar({ formato_juego: 'stroke_play', admin_mode: false, admin_user_id: null }, 'organizador')).toBe(false)
+  })
+  it('formato por equipos: entra', () => {
     expect(elScorerDelGrupoDejaAnotar({ formato_juego: 'scramble', admin_mode: true, admin_user_id: 'juan' }, 'organizador')).toBe(true)
   })
   it('sin sesión: no', () => {
