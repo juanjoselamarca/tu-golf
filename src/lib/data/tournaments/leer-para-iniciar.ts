@@ -103,7 +103,7 @@ export async function leerParaIniciar(
   // Por el 10, la cancha tiene que tener los hoyos 10-18 cargados (motivo antes que el resto, como el hoyo de salida).
   let motivoCancha: string | null = null
   if (hoyoDeSalidaEfectivo(torneo.hoyo_inicio, ronda1.holeCount, formato) === 10) {
-    const hoyosDeLaCancha = await numerosDeHoyosDeLaCancha(svc, ronda1.courseId)
+    const hoyosDeLaCancha = await hoyosCargadosDeLaCancha(svc, ronda1.courseId)
     if (hoyosDeLaCancha === 'error') {
       return { ok: false, status: 500, error: 'No se pudo leer la cancha del torneo. Intenta de nuevo.' }
     }
@@ -127,13 +127,19 @@ export async function leerParaIniciar(
   }
 }
 
-/** Los números de hoyo que la cancha tiene en `course_holes` (vacío sin cancha o sin catálogo); 'error' si falla. */
-async function numerosDeHoyosDeLaCancha(svc: SupabaseClient, courseId: string | null): Promise<number[] | 'error'> {
+/**
+ * Los números de hoyo que la cancha tiene CARGADOS en `course_holes`: con par y stroke index. Una fila con el número
+ * pero sin par o sin SI no sirve para jugar (el par caería a 4 y el reparto de golpes al de la ida), así que cuenta
+ * como faltante. Vacío sin cancha o sin catálogo; 'error' si falla la lectura.
+ */
+async function hoyosCargadosDeLaCancha(svc: SupabaseClient, courseId: string | null): Promise<number[] | 'error'> {
   if (!courseId) return []
-  const { data, error } = await svc.from('course_holes').select('numero').eq('course_id', courseId)
+  const { data, error } = await svc.from('course_holes').select('numero, par, stroke_index').eq('course_id', courseId)
   if (error) {
     void captureError(error, { context: 'start-tournament.leer-hoyos-cancha', level: 'error', meta: { courseId } })
     return 'error'
   }
-  return ((data as Array<{ numero: number }> | null) ?? []).map((h) => Number(h.numero))
+  return ((data as Array<{ numero: number; par: number | null; stroke_index: number | null }> | null) ?? [])
+    .filter((h) => h.par != null && h.stroke_index != null)
+    .map((h) => Number(h.numero))
 }

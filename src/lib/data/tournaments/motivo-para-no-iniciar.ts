@@ -147,7 +147,8 @@ export function motivoHoyoDeSalida(
 /**
  * La cancha de un torneo que sale por el 10 tiene que tener cargados los hoyos que se juegan (10-18): sin ellos el par,
  * el SI y la tarjeta caerían a los de la ida o a par 4 sin aviso. `hoyosQueSeJuegan`: `hoyosDeLaRondaDelTorneo`;
- * `hoyosDeLaCancha`: los números de `course_holes` de la cancha de la ronda 1 (vacío si no tiene catálogo).
+ * `hoyosDeLaCancha`: los números de `course_holes` de la cancha de la ronda 1 con par y SI cargados (vacío si no tiene
+ * catálogo).
  */
 export function motivoCanchaSinLosHoyosDeSalida(
   hoyosQueSeJuegan: readonly number[],
