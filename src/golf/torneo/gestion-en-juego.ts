@@ -252,7 +252,8 @@ export type CodigoMotivoNoColocar =
 
 /**
  * Motivos que solo devuelve la RPC `colocar_inscrito_en_grupo`, porque dependen de lo que ve BAJO LOCK
- * (migración 20261122100000). `mismo-grupo` y los de `CodigoMotivoNoColocar` también los puede devolver ella.
+ * (migración 20261122100000). `mismo-grupo` y los de `CodigoMotivoNoColocar` también los puede devolver ella, salvo
+ * `pareja-del-comite-sin-equipo`, que solo decide la capa de datos (`planDeColocar`).
  */
 export type CodigoMotivoDeLaRpc =
   /** Lo que la app leyó cambió antes de escribir (control optimista): se replanifica. */
@@ -325,7 +326,7 @@ const MENSAJES: Record<CodigoMotivoColocar, (d: DetalleDeMotivo) => string> = {
   'handicap-de-equipo': (d) => d.enJuego != null
     ? `Con ${d.enJuego} jugadores no se puede calcular el hándicap del equipo con la configuración del torneo.`
     : 'No se puede calcular el hándicap del equipo con la configuración del torneo.',
-  'pareja-del-comite-sin-equipo': () => 'Esta pareja juega con el hándicap del comité y se quedó sin jugadores: no se le pueden sumar otros en juego.',
+  'pareja-del-comite-sin-equipo': () => 'Esta pareja juega con el hándicap del comité y su tarjeta ya no lo tiene: no se le cambian jugadores en juego. Usa otra pareja.',
   conflicto: () => 'Otro cambio llegó primero. Recarga y vuelve a intentarlo.',
   'torneo-no-en-juego': () => 'El torneo ya no está en juego.',
   'torneo-varias-rondas': () => 'En un torneo de varias rondas no se cambian los grupos con el torneo en juego.',
