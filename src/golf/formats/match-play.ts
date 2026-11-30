@@ -532,6 +532,11 @@ export interface NassauResult {
  *
  * Cada sub-match se calcula independientemente.
  * Requiere recorrido de 18 hoyos.
+ *
+ * ⚠️ NO APTO PARA NETO todavía (sin llamadores en producción, 29-nov-2026): front y back reciben la
+ * diferencia de hándicap de 18 hoyos con `totalHoles: 9`, así que cada nueve reparte la diferencia
+ * COMPLETA (CH 10/20 → 10 golpes por nueve, 20 en la ronda contra 10 del overall). Lo correcto es
+ * repartir cada nueve con el SI de 18 (≈ la mitad por nueve). Corregirlo antes de conectarlo a una UI.
  */
 export function calcularNassau(
   scoresA: Record<string, number>,

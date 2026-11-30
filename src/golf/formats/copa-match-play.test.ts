@@ -32,8 +32,9 @@ const M1_A_GANA_5_Y_4 = match(PAR, conDelta({ 1: 1, 2: 1, 3: 1, 4: 1, 5: 1 }))
 // 5 en el 7 (neto 4 contra 5 de B, gana); B hace bogey en el 2 (A gana).
 // h1 AS, h2 A 1UP, h3-h6 1UP, h7 A 2UP con 2 → dormie, h8 AS → 2 UP con 1 → 2&1.
 const M2_A_GANA_2_Y_1 = match(conDelta({ 4: 1, 7: 1 }), conDelta({ 2: 1, 7: 1 }), 3, 0)
-// M3 — neto, CH A 10 / B 0: A recibe 1 por hoyo y 2 en el 4. A hace bogey en todos menos
-// el 4, donde hace 6 (neto 4 contra el 5 de B): gana solo ese hoyo → 1 UP al 9.
+// M3 — neto, CH A 10 / B 0: A recibe 1 por hoyo y 2 en el 4. A hace bogey en los 9
+// hoyos y B hace par: con 1 golpe cada bogey de A es neto par (AS), salvo el 4 (par 5), donde
+// el 6 de A con 2 golpes es neto 4 contra el 5 de B: gana solo ese hoyo → 1 UP al 9.
 // (Con el reparto viejo sobre 18 el 4 quedaba neto 5 = AS y el match empataba.)
 const M3_A_GANA_1_UP = match(conDelta({ 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1, 9: 1 }), PAR, 10, 0)
 // AS al 9 — gross: B gana el 3 (3 contra 4), A gana el 6 (2 contra 3). Resto par.
