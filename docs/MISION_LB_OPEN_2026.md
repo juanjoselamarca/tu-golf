@@ -19,9 +19,8 @@
 >   `core/match-play-state.ts`), scramble, hándicap de equipo, countback y posiciones con T: L2 **extiende** eso.
 > - §4 Staging "segundo proyecto Supabase Free": **ya existe** (`golfersplus-test`, ref `qdrbjdfhqbotanocipxf`,
 >   `docs/claude/base-de-pruebas.md`). Se reutiliza; no se crea un tercer proyecto.
-> - §0 "Juanjo único que hace merge a `main`": CLAUDE.md permite a Claude mergear con checks verdes. Para el LB Open
->   gana este documento: **Claude no mergea a `main`**; deja el PR listo y verde. Prod sigue saliendo solo con
->   `npm run promover` (Max o Juanjo).
+> - §0 "Juanjo único que hace merge a `main`": **Juanjo decidió el 29-nov que Claude mergea** con checks en verde +
+>   aprobación de Fable (como en CLAUDE.md). Prod sigue saliendo solo con `npm run promover` (Max o Juanjo).
 > - §9 "Máximo 2 rondas de revisión por PR": CLAUDE.md dice máx. 3 vueltas Fable. Para PRs del LB Open, 2.
 > - §9 revisores nuevos: conviven con `revisor-fable`. En zona crítica el CI sigue exigiendo el label
 >   `fable-reviewed`; los 5 revisores del LB Open se suman, no lo reemplazan.
