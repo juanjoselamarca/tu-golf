@@ -3608,6 +3608,7 @@ AS $function$
     ) k
     WHERE k ~ '^[0-9]+$' AND k::int >= 1
   ) >= COALESCE(p_holes, 18);
+$function$;
 CREATE OR REPLACE FUNCTION public.ronda_libre_tarjeta_tiene_golpes(p_scores jsonb, p_fuera_del_hoyo jsonb)
  RETURNS boolean
  LANGUAGE sql
