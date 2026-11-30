@@ -74,6 +74,11 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
 
   const dateISO = dateValue
 
+  // Formato y cantidad de hoyos son la estructura del torneo: se fijan apenas deja de ser borrador.
+  // `has_scores` solo mira hole_scores; un scramble anota en ronda_equipos, así que el estado es el
+  // que cubre un torneo en juego sin golpes individuales.
+  const formatLocked = !!tournament.has_scores || (tournament.status != null && tournament.status !== 'draft')
+
   const inputStyle = (field: string): React.CSSProperties => ({
     background: 'var(--input-bg)', border: `1px solid ${fieldError(field) ? 'var(--error-border)' : 'var(--input-border)'}`,
     color: 'var(--text)', borderRadius: '8px', padding: '12px', width: '100%',
@@ -169,7 +174,6 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
             <label style={labelStyle}>Formato</label>
             <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
               {FORMATS.map((f) => {
-                const formatLocked = !!tournament.has_scores || (tournament.status != null && tournament.status !== 'draft')
                 return (
                   <button key={f.value} type="button" onClick={() => setFormat(f.value)} disabled={formatLocked}
                     style={{ flex: '1 1 calc(50% - 6px)', minWidth: '140px', padding: '14px', border: format === f.value ? '2px solid var(--brand)' : '1px solid rgba(122,143,168,0.3)', borderRadius: '10px', background: format === f.value ? 'rgba(196,153,42,0.08)' : 'rgba(7,13,24,0.4)', cursor: formatLocked ? 'not-allowed' : 'pointer', textAlign: 'left', transition: 'all 200ms', opacity: formatLocked ? 0.5 : 1 }}>
@@ -183,7 +187,7 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
               <p style={{ fontSize: '12px', color: 'var(--error-fg)', marginTop: '8px' }}>No se puede cambiar el formato después de que los jugadores comenzaron a scorear.</p>
             )}
             {!tournament.has_scores && tournament.status != null && tournament.status !== 'draft' && (
-              <p style={{ fontSize: '12px', color: 'var(--error-fg)', marginTop: '8px' }}>No se puede cambiar el formato una vez que el torneo fue publicado.</p>
+              <p style={{ fontSize: '12px', color: 'var(--error-fg)', marginTop: '8px' }}>{tournament.status === 'open' ? 'Para cambiar el formato, vuelve el torneo a borrador.' : 'El formato ya no se puede cambiar: el torneo empezó.'}</p>
             )}
           </div>
 
@@ -193,14 +197,17 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
               <label style={labelStyle}>Hoyos</label>
               <div style={{ display: 'flex', gap: '10px' }}>
                 {[18, 9].map((n) => (
-                  <button key={n} type="button" onClick={() => setHoleCount(n)} disabled={tournament.has_scores}
-                    style={{ flex: 1, padding: '10px', border: holeCount === n ? '2px solid var(--brand)' : '1px solid var(--border)', borderRadius: '8px', background: holeCount === n ? 'rgba(196,153,42,0.08)' : 'var(--input-bg)', color: holeCount === n ? 'var(--text)' : 'var(--text-2)', cursor: tournament.has_scores ? 'not-allowed' : 'pointer', fontSize: '14px', fontWeight: holeCount === n ? 600 : 400, opacity: tournament.has_scores ? 0.5 : 1 }}>
+                  <button key={n} type="button" onClick={() => setHoleCount(n)} disabled={formatLocked}
+                    style={{ flex: 1, padding: '10px', border: holeCount === n ? '2px solid var(--brand)' : '1px solid var(--border)', borderRadius: '8px', background: holeCount === n ? 'rgba(196,153,42,0.08)' : 'var(--input-bg)', color: holeCount === n ? 'var(--text)' : 'var(--text-2)', cursor: formatLocked ? 'not-allowed' : 'pointer', fontSize: '14px', fontWeight: holeCount === n ? 600 : 400, opacity: formatLocked ? 0.5 : 1 }}>
                     {n} hoyos
                   </button>
                 ))}
               </div>
               {tournament.has_scores && (
                 <p style={{ fontSize: '12px', color: 'var(--error-fg)', marginTop: '8px' }}>No se puede cambiar el número de hoyos después de que los jugadores comenzaron a scorear.</p>
+              )}
+              {!tournament.has_scores && tournament.status != null && tournament.status !== 'draft' && (
+                <p style={{ fontSize: '12px', color: 'var(--error-fg)', marginTop: '8px' }}>{tournament.status === 'open' ? 'Para cambiar los hoyos, vuelve el torneo a borrador.' : 'Los hoyos ya no se pueden cambiar: el torneo empezó.'}</p>
               )}
             </div>
             <div style={{ flex: 1 }}>

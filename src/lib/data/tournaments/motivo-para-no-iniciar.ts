@@ -147,7 +147,8 @@ export function motivoHoyoDeSalida(
 /**
  * La cancha de un torneo que sale por el 10 tiene que tener cargados los hoyos que se juegan (10-18): sin ellos el par,
  * el SI y la tarjeta caerían a los de la ida o a par 4 sin aviso. `hoyosQueSeJuegan`: `hoyosDeLaRondaDelTorneo`;
- * `hoyosDeLaCancha`: los números de `course_holes` de la cancha de la ronda 1 (vacío si no tiene catálogo).
+ * `hoyosDeLaCancha`: los números de `course_holes` de la cancha de la ronda 1 con par y SI cargados (vacío si no tiene
+ * catálogo).
  */
 export function motivoCanchaSinLosHoyosDeSalida(
   hoyosQueSeJuegan: readonly number[],
@@ -158,8 +159,8 @@ export function motivoCanchaSinLosHoyosDeSalida(
   if (faltan.length === 0) return null
   const desde = hoyosQueSeJuegan[0]
   const hasta = hoyosQueSeJuegan[hoyosQueSeJuegan.length - 1]
-  const cuales = faltan.length === hoyosQueSeJuegan.length ? 'no tiene ninguno cargado' : `le faltan: ${faltan.join(', ')}`
-  return `El torneo sale por el hoyo ${desde} y juega del ${desde} al ${hasta}, pero la cancha ${cuales}. Elige una cancha con esos hoyos o cambia el hoyo de salida a 1.`
+  const cuales = faltan.length === hoyosQueSeJuegan.length ? 'no tiene ninguno con par y stroke index' : `no tiene par o stroke index en: ${faltan.join(', ')}`
+  return `El torneo sale por el hoyo ${desde} y juega del ${desde} al ${hasta}, pero la cancha ${cuales}. Elige una cancha que tenga esos hoyos completos.`
 }
 
 const conJugadores = <G extends GrupoParaIniciar>(groups: G[]): G[] => groups.filter((g) => g.players.length > 0)

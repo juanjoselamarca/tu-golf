@@ -9,6 +9,7 @@ import { captureError } from '@/lib/error-tracking'
 import { isSharedBallFormat, resolveFormatoJuego } from '@/golf/formats'
 import { parDeLaRondaDelTorneo } from '@/golf/core/course-handicap'
 import { hoyoDeSalidaEfectivo } from '@/golf/torneo/tarjeta-del-grupo'
+import { resolveRoundPlayConfig, type TournamentRoundBase } from '@/golf/tournament-rounds'
 import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
 import { fetchCourseHoles, fetchLegacyHcpContext, type Client } from './leaderboard'
 import type { StartGroup, StartPlayer, StartRoundConfig, StartTournamentInfo } from './startTournament'
@@ -119,9 +120,12 @@ export async function handicapsCambiaronAlIniciar(
   })
 }
 
-/** Copy cuando el comité cambió hándicap, anotador o hoyo de salida mientras el torneo se iniciaba. */
+/** Copy cuando el comité cambió un grupo o la ronda (hoyos, formato, cancha, hoyo de salida) mientras el torneo se iniciaba. */
 export const ERROR_COMITE_CAMBIO_AL_INICIAR =
-  'El comité cambió un grupo (hándicap, anotador u hoyo de salida) mientras se iniciaba el torneo. Intenta iniciar de nuevo.'
+  'El comité cambió el torneo o un grupo mientras se iniciaba. Intenta iniciar de nuevo.'
+
+/** Copy cuando no se pudo releer la configuración de la ronda al iniciar. */
+export const ERROR_RELEER_RONDA_AL_INICIAR = 'No se pudo verificar la configuración del torneo. Intenta de nuevo.'
 
 /**
  * ¿Algún grupo tiene hoy otro hándicap del comité o anotador que el que se usó para armar su tarjeta? `usados`: los
@@ -145,18 +149,36 @@ export function gruposDelComiteCambiaron(
 }
 
 /**
- * ¿El hoyo de salida del torneo es hoy otro que el que se usó (`usado`, leído al empezar)? 'error' si la relectura
- * falla: tampoco se inicia a ciegas.
+ * ¿La ronda armada (cancha, cantidad de hoyos, formato y hoyo de salida EFECTIVO) es hoy otra que la que se usó para
+ * armar las tarjetas (el torneo `usado` y su `ronda1`, leídos al empezar)? Cualquiera de esas cosas cambia la tarjeta:
+ * un 18 que pasó a 9 en stroke play sale por el 1 antes y después, pero sus tarjetas quedarían a 18; otra cancha trae
+ * otro par y otro SI. Del hoyo de salida se compara el efectivo, no el número crudo: pasar el torneo de 9 a 18 o de scramble a stroke play deja un 10 guardado que ya
+ * sale por el 1, y la tarjeta armada por el 10 quedaría mal. Al revés, un 10 crudo que no cambia el efectivo (un 18
+ * hoyos) no frena el inicio. 'error' si la relectura falla: tampoco se inicia a ciegas.
  */
-export async function hoyoDeSalidaCambioAlIniciar(
+export async function rondaDeSalidaCambioAlIniciar(
   svc: SupabaseClient,
   torneoId: string,
-  usado: number | null | undefined,
+  usado: Pick<StartTournamentInfo, 'hoyo_inicio' | 'format' | 'formato_juego'>,
+  ronda1: Pick<StartRoundConfig, 'holeCount' | 'courseId'>,
 ): Promise<boolean | 'error'> {
-  const { data, error } = await svc.from('tournaments').select('hoyo_inicio').eq('id', torneoId).maybeSingle()
+  const { data, error } = await svc
+    .from('tournaments')
+    .select('hoyo_inicio, hole_count, format, formato_juego, course_id, date_start')
+    .eq('id', torneoId)
+    .maybeSingle()
   if (error || !data) {
-    void captureError(error ?? new Error('sin datos'), { context: 'start-tournament.releer-hoyo-inicio', level: 'error' })
+    void captureError(error ?? new Error('sin datos'), { context: 'start-tournament.releer-ronda', level: 'error' })
     return 'error'
   }
-  return ((data as { hoyo_inicio: number | null }).hoyo_inicio ?? 1) !== (usado ?? 1)
+  const ahora = data as TournamentRoundBase & Pick<StartTournamentInfo, 'hoyo_inicio' | 'format' | 'formato_juego'>
+  // Mismos insumos que la tarjeta (`materializeGroupScorecard`): hoyos de la ronda 1 y el formato resuelto.
+  const formatoAntes = resolveFormatoJuego(usado)
+  const formatoAhora = resolveFormatoJuego(ahora)
+  const ronda1Ahora = resolveRoundPlayConfig(ahora, [], 1)
+  const hoyosRonda1Ahora = ronda1Ahora.holeCount
+  if (hoyosRonda1Ahora !== ronda1.holeCount || formatoAhora !== formatoAntes) return true
+  if ((ronda1Ahora.courseId ?? null) !== (ronda1.courseId ?? null)) return true
+  return hoyoDeSalidaEfectivo(ahora.hoyo_inicio, hoyosRonda1Ahora, formatoAhora)
+    !== hoyoDeSalidaEfectivo(usado.hoyo_inicio, ronda1.holeCount, formatoAntes)
 }

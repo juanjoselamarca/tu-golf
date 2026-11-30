@@ -80,7 +80,7 @@ beforeEach(() => {
   delete tables.course_holes
   statusUpdates.length = 0
   updateResult = { data: [{ id: 't1' }], error: null }
-  statusAlReleer = { data: { status: 'open' }, error: null }
+  statusAlReleer = { data: { status: 'open', course_id: 'c1' }, error: null }
   mockRateLimit.mockReset().mockReturnValue({ allowed: true })
   mockGetUser.mockResolvedValue({ data: { user: { id: 'org' } } })
   mockEnsure.mockReset().mockResolvedValue(true)
@@ -91,7 +91,7 @@ beforeEach(() => {
     error: null,
   })
   tables.tournaments = {
-    data: { id: 't1', slug: 'mi-torneo', organizer_id: 'org', status: 'open', format: 'stroke_play', total_rounds: 1, courses: null, hcp_calc_mode: 'whs' },
+    data: { id: 't1', slug: 'mi-torneo', organizer_id: 'org', status: 'open', format: 'stroke_play', total_rounds: 1, course_id: 'c1', courses: null, hcp_calc_mode: 'whs' },
     error: null,
   }
   tables.players = {
@@ -193,13 +193,25 @@ describe('POST /api/torneos/[slug]/start', () => {
   })
 
   it('el hoyo de salida cambió mientras se arman las tarjetas → 409, deshace y NO inicia', async () => {
-    // La relectura del hoyo (maybeSingle) trae 10; el torneo se leyó saliendo por el 1.
-    statusAlReleer = { data: { status: 'open', hoyo_inicio: 10 }, error: null }
+    // La relectura (maybeSingle) trae un scramble de 9 por el 10; el torneo se leyó como stroke play que sale por el 1.
+    statusAlReleer = {
+      data: { status: 'open', hoyo_inicio: 10, hole_count: 9, format: 'scramble', formato_juego: 'scramble' },
+      error: null,
+    }
     const res = await call()
     expect(res.status).toBe(409)
     expect((await res.json()).error).toBe(ERROR_COMITE_CAMBIO_AL_INICIAR)
     expect(mockDeshacer).toHaveBeenCalledTimes(2)
     expect(statusPuesto()).toBe(false)
+  })
+
+  // Revisión Fable (PR #934, P2-2): se compara el hoyo de salida EFECTIVO. Un 10 guardado en un torneo de 18 sale por
+  // el 1 igual que antes: las tarjetas armadas siguen bien y el inicio no se frena.
+  it('el hoyo_inicio crudo pasa a 10 pero el efectivo sigue en 1 (18 hoyos) → inicia', async () => {
+    statusAlReleer = { data: { status: 'open', hoyo_inicio: 10, hole_count: 18, course_id: 'c1' }, error: null }
+    const res = await call()
+    expect(res.status).toBe(200)
+    expect(statusPuesto()).toBe(true)
   })
 
   it('stroke play que sale por el 10 → 400 con el motivo, sin armar nada (por el 10 solo scramble/foursome de 9)', async () => {
@@ -221,7 +233,9 @@ describe('POST /api/torneos/[slug]/start', () => {
       }
     }
     const hoyos = (desde: number, hasta: number) => ({
-      data: Array.from({ length: hasta - desde + 1 }, (_, i) => ({ numero: desde + i })),
+      data: Array.from({ length: hasta - desde + 1 }, (_, i) => ({ numero: desde + i, par: 4, stroke_index: desde + i })) as Array<{
+        numero: number; par: number | null; stroke_index: number | null
+      }>,
       error: null,
     })
 
@@ -231,7 +245,7 @@ describe('POST /api/torneos/[slug]/start', () => {
       const res = await call()
       expect(res.status).toBe(400)
       expect((await res.json()).error).toBe(
-        'El torneo sale por el hoyo 10 y juega del 10 al 18, pero la cancha no tiene ninguno cargado. Elige una cancha con esos hoyos o cambia el hoyo de salida a 1.',
+        'El torneo sale por el hoyo 10 y juega del 10 al 18, pero la cancha no tiene ninguno con par y stroke index. Elige una cancha que tenga esos hoyos completos.',
       )
       expect(mockMaterialize).not.toHaveBeenCalled()
     })
@@ -241,7 +255,21 @@ describe('POST /api/torneos/[slug]/start', () => {
       tables.course_holes = { data: hoyos(1, 18).data.filter((h) => h.numero !== 14), error: null }
       const res = await call()
       expect(res.status).toBe(400)
-      expect((await res.json()).error).toMatch(/le faltan: 14\./)
+      expect((await res.json()).error).toMatch(/en: 14\./)
+    })
+
+    // Revisión Fable (PR #934, P2-3): el número solo no basta; un hoyo sin par o sin SI cuenta como faltante.
+    it('hoyo de la vuelta con la fila pero sin par o sin SI → 400 y lo nombra como faltante', async () => {
+      padreHijo()
+      tables.course_holes = {
+        data: hoyos(1, 18).data.map((h) =>
+          h.numero === 12 ? { ...h, par: null } : h.numero === 15 ? { ...h, stroke_index: null } : h),
+        error: null,
+      }
+      const res = await call()
+      expect(res.status).toBe(400)
+      expect((await res.json()).error).toMatch(/en: 12, 15\./)
+      expect(mockMaterialize).not.toHaveBeenCalled()
     })
 
     it('cancha con la vuelta completa: ese motivo no aparece (el GET muestra el siguiente, el tamaño de equipo)', async () => {
@@ -342,7 +370,7 @@ describe('POST /api/torneos/[slug]/start', () => {
 
   it('el torneo se canceló mientras se iniciaba → 409 "cambió de estado", sin deshacer', async () => {
     mockMaterialize.mockResolvedValueOnce(armado('g1')).mockResolvedValueOnce({ ok: false, error: 'x' })
-    statusAlReleer = { data: { status: 'cancelled' }, error: null }
+    statusAlReleer = { data: { status: 'cancelled', course_id: 'c1' }, error: null }
     const res = await call()
     expect(res.status).toBe(409)
     expect((await res.json()).error).toBe(ERROR_CAMBIO_DE_ESTADO)
@@ -359,11 +387,12 @@ describe('POST /api/torneos/[slug]/start', () => {
 
   it('el update a in_progress no toca filas porque el torneo se canceló → 409 "cambió de estado", sin deshacer', async () => {
     updateResult = { data: [], error: null }
-    statusAlReleer = { data: { status: 'cancelled' }, error: null }
+    statusAlReleer = { data: { status: 'cancelled', course_id: 'c1' }, error: null }
     const res = await call()
     expect(res.status).toBe(409)
     expect((await res.json()).error).toBe(ERROR_CAMBIO_DE_ESTADO)
     expect(mockDeshacer).not.toHaveBeenCalled()
+    expect(statusPuesto()).toBe(true)
   })
 
   it('el update a in_progress falla y el torneo sigue sin iniciar → deshace lo armado (todo o nada)', async () => {
