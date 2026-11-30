@@ -128,6 +128,14 @@ describe('datosRondaLibrePublicos (vista en vivo de ronda libre, respuesta públ
       expect(mixta.equipos.every((e) => e.handicap_equipo == null && e.handicap_equipo_juego == null)).toBe(true)
       expect(datosRondaLibrePublicos(club('neto', [])).vista.soloBruto).toBe(true)
     })
+    // Plan 2026-11-28-hcp-equipo-de-club-despues: en neto el equipo de club se crea sin su hándicap. Viaja null (la
+    // tabla lo rotula «Sin HCP · gross» con `faltaHandicapDeClub`), nunca un 0 de relleno.
+    it('equipo de club sin su hándicap todavía: viaja null, no 0, y la ronda sigue siendo de club', () => {
+      const base = club('neto')
+      const r = datosRondaLibrePublicos({ ...base, equipos: [{ ...base.equipos[0], handicap_equipo: null, handicap_equipo_juego: null }, base.equipos[1]] })
+      expect(r.vista.soloBruto).toBe(false)
+      expect(r.equipos.map((e) => [e.handicap_equipo, e.handicap_equipo_juego])).toEqual([[null, null], [11, 11]])
+    })
     it('equipos sin la columna (lectura vieja) no cuentan como de club', () => {
       expect(datosRondaLibrePublicos(club('neto', [{}, {}])).vista.soloBruto).toBe(true)
     })
@@ -172,6 +180,18 @@ describe('handicapsVisiblesParaElVisor — Timba libre (decisión 27-oct)', () =
   })
   it('otro formato: igual', () => {
     expect(handicapsVisiblesParaElVisor(h, { formato_juego: 'best_ball', ronda_libre_jugadores: jugadores }, 'yo')).toBe(h)
+  })
+})
+
+describe('handicapsVisiblesParaElVisor — equipo de club sin hándicap (lo que entrega /hcp)', () => {
+  it('scramble: el null del equipo llega null (no 0) al visor con sesión', () => {
+    const h = {
+      courseHcpMap: {}, courseHcpCompletoMap: {}, displayHcpMap: {}, sinIndice: [], handicapPorJugador: {},
+      handicapPorEquipo: { e1: null, e2: 12 }, handicapJuegoPorEquipo: { e1: null, e2: 12 },
+    }
+    const r = handicapsVisiblesParaElVisor(h, { formato_juego: 'scramble', ronda_libre_jugadores: [] }, 'u1')
+    expect(r.handicapPorEquipo).toEqual({ e1: null, e2: 12 })
+    expect(r.handicapJuegoPorEquipo).toEqual({ e1: null, e2: 12 })
   })
 })
 

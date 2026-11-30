@@ -63,11 +63,27 @@ export async function POST(req: NextRequest) {
   //    falla, la preferencia ya quedó guardada y las próximas importaciones la usan).
   let recomputed = 0
   try {
-    // Género efectivo: el recién fijado o el que ya tenía el perfil.
-    const { data: prof } = await supabase.from('profiles').select('genero').eq('id', user.id).single()
-    recomputed = await applyDefaultTeeToRounds(supabase, user.id, color, prof?.genero)
-    if (recomputed > 0) {
-      await supabase.rpc('calcular_indice_golfers', { p_user_id: user.id })
+    // Género efectivo: el recién enviado manda (los dos clientes siempre lo mandan); si no vino, el del perfil. Con la
+    // relectura fallando no se recalcula sin género: las tarjetas de canchas con el mismo color para damas y varones
+    // quedarían sin rating, y esta pregunta se hace una sola vez.
+    let generoEfectivo: string | null = genero
+    let generoConocido = genero !== null
+    if (!generoConocido) {
+      const { data: prof, error: profErr } = await supabase.from('profiles').select('genero').eq('id', user.id).maybeSingle()
+      if (profErr) {
+        captureError(profErr, { context: 'perfil.default-tee.genero', level: 'warning', userId: user.id })
+      } else {
+        generoEfectivo = (prof?.genero as string | null | undefined) ?? null
+        generoConocido = true
+      }
+    }
+    if (generoConocido) {
+      recomputed = await applyDefaultTeeToRounds(supabase, user.id, color, generoEfectivo)
+      if (recomputed > 0) {
+        const { error: idxErr } = await supabase.rpc('calcular_indice_golfers', { p_user_id: user.id })
+        // Las tarjetas ya quedaron con su rating; el índice se pone al día con la próxima ronda guardada.
+        if (idxErr) captureError(idxErr, { context: 'perfil.default-tee.indice', userId: user.id, meta: { recomputed } })
+      }
     }
   } catch (e) {
     captureError(e, { context: 'perfil.default-tee.recompute' })

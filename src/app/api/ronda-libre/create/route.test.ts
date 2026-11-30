@@ -653,6 +653,15 @@ describe('POST /api/ronda-libre/create — equipos con hándicap del club (scram
     expect(equiposGrabados().map(e => [e.handicap_equipo, e.handicap_equipo_juego])).toEqual([[null, null], [null, null]])
   })
 
+  it('neto sin hándicap se crea y graba null en las dos columnas (se escribe en la ronda, bug 28-nov)', async () => {
+    const res = await POST(req(club({}, {
+      equipos: [{ nombre: 'Los Tigres', handicap: null }, { nombre: 'Halcones', handicap: 12 }],
+    })))
+    expect(res.status).toBe(200)
+    expect(equiposGrabados().map(e => [e.handicap_equipo, e.handicap_equipo_juego])).toEqual([[null, null], [12, 12]])
+    expect(equiposGrabados().every(e => e.handicap_origen === 'club')).toBe(true)
+  })
+
   it('9 hoyos: el número del club tal cual (no se parte) hasta 18; 19 se rechaza', async () => {
     const nueve = (handicap: number) => club({ holes: 9 }, { equipos: [{ nombre: 'Los Tigres', handicap }], quien_anota: null })
     expect((await POST(req(nueve(18)))).status).toBe(200)
@@ -725,6 +734,79 @@ describe('POST /api/ronda-libre/create — equipos con hándicap del club (scram
       expect(e).not.toHaveProperty('handicap_origen')
       expect(e).not.toHaveProperty('anotador_user_id')
     }
+  })
+
+  describe('drives (registro opcional)', () => {
+    const CUATRO = ['Pedro', 'Juan', 'Diego', 'Tomás']
+    const conDrives = (equipos: unknown[], over: Record<string, unknown> = {}) =>
+      club(over, { equipos, quien_anota: 'cada_equipo', anotar_drives: true })
+
+    it('sin drives: ni drives_minimo en la ronda ni drive_jugadores en los equipos (la fila de siempre)', async () => {
+      const res = await POST(req(club()))
+      expect(res.status).toBe(200)
+      expect(escrituras('rondas_libres')[0].payload).not.toHaveProperty('drives_minimo')
+      for (const e of equiposGrabados()) expect(e).not.toHaveProperty('drive_jugadores')
+    })
+
+    it('unos driveJugadores sueltos sin anotar_drives no se graban', async () => {
+      const res = await POST(req(club({}, { equipos: [{ nombre: 'Los Tigres', handicap: 8, driveJugadores: CUATRO }], quien_anota: null })))
+      expect(res.status).toBe(200)
+      expect(equiposGrabados()[0]).not.toHaveProperty('drive_jugadores')
+      expect(escrituras('rondas_libres')[0].payload).not.toHaveProperty('drives_minimo')
+    })
+
+    it('con drives a 18: mínimo 4 y los jugadores de cada equipo, sin espacios', async () => {
+      const res = await POST(req(conDrives([
+        { nombre: 'Los Tigres', handicap: 8, driveJugadores: [' Pedro ', 'Juan', 'Diego', 'Tomás'] },
+        { nombre: 'Halcones', handicap: 10, driveJugadores: ['Ana', 'Bea', 'Caro', 'Dani'] },
+      ])))
+      expect(res.status).toBe(200)
+      expect(escrituras('rondas_libres')[0].payload).toMatchObject({ drives_minimo: 4 })
+      expect(equiposGrabados().map(e => e.drive_jugadores)).toEqual([CUATRO, ['Ana', 'Bea', 'Caro', 'Dani']])
+    })
+
+    it('con drives a 9: mínimo 2', async () => {
+      const res = await POST(req(club({ holes: 9 }, {
+        equipos: [{ nombre: 'Los Tigres', handicap: 8, driveJugadores: CUATRO }], quien_anota: null, anotar_drives: true,
+      })))
+      expect(res.status).toBe(200)
+      expect(escrituras('rondas_libres')[0].payload).toMatchObject({ drives_minimo: 2 })
+    })
+
+    it('el mínimo elegido al crear se graba; 0 = sin mínimo → null', async () => {
+      const dos = [{ nombre: 'Los Tigres', handicap: 8, driveJugadores: CUATRO }, { nombre: 'Halcones', handicap: 10, driveJugadores: ['Ana', 'Bea', 'Caro', 'Dani'] }]
+      const tres = await POST(req(club({}, { equipos: dos, quien_anota: 'cada_equipo', anotar_drives: true, drives_minimo: 3 })))
+      expect(tres.status).toBe(200)
+      expect(escrituras('rondas_libres')[0].payload).toMatchObject({ drives_minimo: 3 })
+    })
+
+    it('mínimo 0: se anotan drives sin mínimo (drives_minimo null, los jugadores igual)', async () => {
+      const res = await POST(req(club({}, { equipos: [{ nombre: 'Los Tigres', handicap: 8, driveJugadores: CUATRO }], quien_anota: null, anotar_drives: true, drives_minimo: 0 })))
+      expect(res.status).toBe(200)
+      expect(escrituras('rondas_libres')[0].payload).toMatchObject({ drives_minimo: null })
+      expect(equiposGrabados()[0].drive_jugadores).toEqual(CUATRO)
+    })
+
+    it('un mínimo sobre el tope de los hoyos, con decimales o que no es número no crea nada', async () => {
+      const uno = [{ nombre: 'Los Tigres', handicap: 8, driveJugadores: CUATRO }]
+      const sobre = await POST(req(club({ holes: 9 }, { equipos: uno, quien_anota: null, anotar_drives: true, drives_minimo: 3 })))
+      expect(sobre.status).toBe(400)
+      expect((await sobre.json()).error).toBe('El mínimo de drives por jugador va de 0 a 2 en 9 hoyos.')
+      const decimal = await POST(req(club({}, { equipos: uno, quien_anota: null, anotar_drives: true, drives_minimo: 2.5 })))
+      expect(decimal.status).toBe(400)
+      const texto = await POST(req(club({}, { equipos: uno, quien_anota: null, anotar_drives: true, drives_minimo: '3' })))
+      expect(texto.status).toBe(400)
+      nadaEscrito()
+    })
+
+    it('un equipo sin sus 4 jugadores o con dos iguales no crea nada', async () => {
+      const faltan = await POST(req(conDrives([{ nombre: 'Los Tigres', handicap: 8, driveJugadores: ['Pedro', 'Juan', '', 'Tomás'] }])))
+      expect(faltan.status).toBe(400)
+      expect((await faltan.json()).error).toContain('4 jugadores de Los Tigres')
+      const repetidos = await POST(req(conDrives([{ nombre: 'Los Tigres', handicap: 8, driveJugadores: ['Pedro', 'pedro', 'Diego', 'Tomás'] }])))
+      expect(repetidos.status).toBe(400)
+      nadaEscrito()
+    })
   })
 })
 
