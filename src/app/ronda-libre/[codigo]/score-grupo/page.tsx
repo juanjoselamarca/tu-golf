@@ -1,7 +1,7 @@
 'use client'
 
 import { addToast } from '@/hooks/useToast'
-import { leerEquiposTomados, marcarEquipoTomado } from '@/lib/ronda/equipos-tomados'
+import { marcarEquipoTomado } from '@/lib/ronda/equipos-tomados'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { BrandedLoading } from '@/components/ronda/BrandedLoading'
@@ -20,7 +20,7 @@ import { getYardajeForTee, type Jugador } from '@/types/ronda'
 import { isTeamFormat, isSharedBallFormat } from '@/golf/formats'
 import { puedeDescartarRonda } from '@/golf/ronda-libre/permisos'
 import { jugadoresQueSiguienteRellena } from '@/golf/ronda-libre/hoyos-sin-rellenar'
-import { liberaEquipos, equiposQueNoConfirmanElHoyo, equiposSinParAutomatico, nombreDelCreador } from '@/golf/ronda-libre/anotador-de-equipo'
+import { liberaEquipos, nombreDelCreador } from '@/golf/ronda-libre/anotador-de-equipo'
 import { haptic } from '@/lib/ronda/helpers'
 import { saveGroupScores, hayPendientes } from '@/lib/ronda/score-storage'
 import { BestBallTeamCard } from './components/BestBallTeamCard'
@@ -35,10 +35,13 @@ import { PlayerScoreCard } from './components/PlayerScoreCard'
 import { GrupoNavBar } from './components/GrupoNavBar'
 import { DiscardRoundModal } from './components/DiscardRoundModal'
 import { ConexionScorerBanner } from './components/ConexionScorerBanner'
+import { BarraDeGuardado } from './components/BarraDeGuardado'
 import { ElegirEquipo } from './components/ElegirEquipo'
 import { EquiposDeOtroCelular } from './components/EquiposDeOtroCelular'
 import { DejarEsteEquipo } from './components/DejarEsteEquipo'
 import { useRondaGrupoData } from './hooks/useRondaGrupoData'
+import { useEnviarAlReconectar } from './hooks/useEnviarAlReconectar'
+import { useParAutomaticoDelCelular } from './hooks/useParAutomaticoDelCelular'
 import { useAnotadorDeEquipo } from './hooks/useAnotadorDeEquipo'
 import { useGrupoScoreSave } from './hooks/useGrupoScoreSave'
 import { useTeamScoreSave } from './hooks/useTeamScoreSave'
@@ -131,24 +134,8 @@ function ScorerDeGrupo() {
     if (rondaNoExiste) router.push('/dashboard')
   }, [rondaNoExiste, router])
   // Con servidor (al abrir o al reconectar), enviar lo que quedó sólo en el teléfono.
-  const saveAllRef = useRef(saveAllScores)
-  useEffect(() => { saveAllRef.current = saveAllScores }, [saveAllScores])
-  useEffect(() => {
-    if (!loading && conexion === 'ok' && (hasUnsaved || golpesSinSubir)) void saveAllRef.current()
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- sólo al cambiar la conexión / terminar la carga
-  }, [conexion, golpesSinSubir, loading])
-  // Un celular por equipo: el par al pasar de hoyo y al cerrar solo va al equipo que este celular reclamó; los de otro
-  // celular y los sin reclamar se editan a mano (un par inventado se vería en la tabla en vivo).
-  const sinParAutomatico = useMemo(
-    () => unCelularPorEquipo && ronda ? equiposSinParAutomatico(ronda, [...teamEquipos, ...equiposDeOtroCelular], authUserId) : undefined,
-    [unCelularPorEquipo, ronda, teamEquipos, equiposDeOtroCelular, authUserId],
-  )
-  // El par gris del hoyo en pantalla (Siguiente): `equiposQueConfirmanElHoyo`, que además del suyo
-  // incluye el equipo sin reclamar que el creador ya anota (uno que liberó).
-  const noConfirmanElHoyo = useMemo(
-    () => unCelularPorEquipo && ronda ? equiposQueNoConfirmanElHoyo(ronda, [...teamEquipos, ...equiposDeOtroCelular], authUserId, leerEquiposTomados(codigo)) : undefined,
-    [unCelularPorEquipo, ronda, teamEquipos, equiposDeOtroCelular, authUserId, codigo],
-  )
+  useEnviarAlReconectar({ loading, conexion, hasUnsaved, golpesSinSubir, enviar: saveAllScores })
+  const { sinParAutomatico, noConfirmanElHoyo } = useParAutomaticoDelCelular({ codigo, unCelularPorEquipo, ronda, teamEquipos, equiposDeOtroCelular, authUserId })
   const { handleTeamScoreChange, confirmarHoyo, completarEquiposConPar, foursomeInvertido, toggleFoursomeInvertido } =
     useTeamScoreSave({ codigo, parMap, teamEquipos, setTeamEquipos, setHasUnsaved, programarEnvio, enviarYa, sinParAutomatico, noConfirmanElHoyo })
   // Match play: mismo cálculo que el scorer individual y el historial (`matchDeLaRonda`).
@@ -291,16 +278,7 @@ function ScorerDeGrupo() {
       {/* Aviso "No molestar": una vez por ronda (misma clave que el scorer individual) y solo antes del primer hoyo. */}
       <AvisoNoMolestar claveRonda={claveAvisoAntesDeEmpezar(claveAvisoRondaLibre(codigo), maxThru)} />
 
-      {/* Save indicator */}
-      {saveStatus !== 'idle' && (
-        <div style={{
-          position: 'fixed', top: 0, left: 0, right: 0, zIndex: 20,
-          height: '3px', transition: 'opacity 0.3s',
-          background: saveStatus === 'saving' ? '#C4992A' : saveStatus === 'saved' ? '#00e676' : '#ff4444',
-          opacity: saveStatus === 'saved' ? 0.6 : 1,
-          animation: saveStatus === 'saving' ? 'savePulse 1s ease infinite' : 'none',
-        }} />
-      )}
+      <BarraDeGuardado estado={saveStatus} />
 
       <ConexionScorerBanner conexion={conexion} pendienteDeEnvio={pendienteDeEnvio} codigo={codigo} sesionPerdida={sesionPerdida} />
 
