@@ -130,8 +130,10 @@ export const ERROR_COMITE_CAMBIO_AL_INICIAR =
 /**
  * ¿Algún grupo tiene hoy otro hándicap del comité o anotador que el que se usó para armar su tarjeta? `usados`: los
  * grupos leídos al empezar el inicio; `finales`: la relectura antes de ponerlo en juego. Solo compara los grupos que
- * siguen: uno que ya no está no es un cambio del comité (si sus jugadores quedaron sin tarjeta lo frena
- * `gruposSinTarjeta`). Puro: la relectura la hace la ruta (`fetchStartGroups`).
+ * siguen: uno que ya no está no es un cambio del comité. OJO: un grupo borrado a mitad del inicio NO lo frena
+ * `gruposSinTarjeta` (solo mira grupos existentes); ese hueco es anterior a esta función. Tampoco compara grupos ya
+ * enlazados en un intento anterior contra su `ronda_equipos`: hoy nadie escribe `handicap_comite` tras armar la
+ * tarjeta; el PR del panel que lo haga debe cubrirlo. Puro: la relectura la hace la ruta (`fetchStartGroups`).
  */
 export function gruposDelComiteCambiaron(
   usados: ReadonlyArray<Pick<StartGroup, 'id' | 'handicap_comite' | 'anotador_user_id'>>,
