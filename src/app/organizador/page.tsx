@@ -43,6 +43,7 @@ export default async function OrganizadorPage() {
     fetchTorneosDelOrganizador(supabase, user.id),
     fetchBorradoresDelOrganizador(supabase, user.id),
   ])
+  const sinNada = tournaments.length === 0 && drafts.length === 0
 
   return (
     <div
@@ -58,18 +59,21 @@ export default async function OrganizadorPage() {
           >
             Mis Torneos
           </h1>
-          <Link
-            href="/organizador/nuevo"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-semibold text-bg-deep transition-opacity hover:opacity-90 min-[360px]:px-5"
-            style={{ background: 'var(--brand)' }}
-          >
-            <Plus size={16} strokeWidth={2.5} />
-            Crear torneo
-          </Link>
+          {/* DESIGN.md §5: un solo CTA dorado por vista. Sin torneos, el del estado vacío es el único. */}
+          {!sinNada && (
+            <Link
+              href="/organizador/nuevo"
+              className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-bg-deep transition-opacity hover:opacity-90 min-[360px]:px-5"
+              style={{ background: 'var(--brand)' }}
+            >
+              <Plus size={16} strokeWidth={2.5} />
+              Crear torneo
+            </Link>
+          )}
         </div>
 
         {/* Contenido */}
-        {tournaments.length === 0 && drafts.length === 0 ? (
+        {sinNada ? (
           <EmptyState />
         ) : (
           <div className="flex flex-col gap-3">

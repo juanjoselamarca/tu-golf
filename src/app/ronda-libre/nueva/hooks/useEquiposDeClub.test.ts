@@ -3,22 +3,21 @@ import { describe, it, expect, vi } from 'vitest'
 import { useState } from 'react'
 import { act, renderHook } from '@testing-library/react'
 import type { FormatoJuego, ModoJuego } from '@/golf/core/rules'
-import { MAX_EQUIPOS_DE_CLUB } from '@/golf/ronda-libre/equipos-de-club'
+import { MAX_EQUIPOS_DE_CLUB, handicapDeClubDesdeTexto, textoDeHandicapDeClub } from '@/golf/ronda-libre/equipos-de-club'
 import { NOMBRE_EQUIPO_MAX } from '@/golf/ronda-libre/nombre-de-equipo'
 import { validarNuevaRonda } from '@/golf/ronda-libre/validar-nueva-ronda'
 import {
   equiposDeClubParaEnviar,
-  handicapDeClubDesdeTexto,
-  textoDeHandicapDeClub,
+  drivesMinimoEfectivo,
   useEquiposDeClub,
 } from './useEquiposDeClub'
 
-interface Props { formato: FormatoJuego; modo: ModoJuego; netoBloqueado: boolean }
+interface Props { formato: FormatoJuego; modo: ModoJuego; netoBloqueado: boolean; holes: number }
 
 /** El modo vive en un estado de verdad (como en el formulario): lo que el hook pide con `onModo` se ve en `modo`. */
 const montar = (over: Partial<Props> = {}) => {
   const onModo = vi.fn()
-  const props: Props = { formato: 'scramble', modo: 'neto', netoBloqueado: false, ...over }
+  const props: Props = { formato: 'scramble', modo: 'neto', netoBloqueado: false, holes: 18, ...over }
   const hook = renderHook((p: Props) => {
     const [modo, setModo] = useState<ModoJuego>(p.modo)
     const club = useEquiposDeClub({
@@ -54,8 +53,8 @@ describe('textoDeHandicapDeClub / handicapDeClubDesdeTexto', () => {
 
 describe('equiposDeClubParaEnviar', () => {
   const equipos = [
-    { id: 'a', nombre: ' Los Tigres ', handicap: '8' },
-    { id: 'b', nombre: '', handicap: '' },
+    { id: 'a', nombre: ' Los Tigres ', handicap: '8', jugadores: ['', '', '', ''] },
+    { id: 'b', nombre: '', handicap: '', jugadores: ['', '', '', ''] },
   ]
 
   it('neto: nombre como se ve (vacío → «Equipo N») y el número escrito; vacío viaja null', () => {
@@ -75,10 +74,29 @@ describe('equiposDeClubParaEnviar', () => {
       jugadores: [{ nombre: 'Juanjo', indice: null }], equipos: [],
       equiposDeClub: { equipos: paraEnviar, holes: 18, quienAnota: 'uno' },
     })
-    expect(problema(equiposDeClubParaEnviar(equipos, 'neto'))?.detalle).toBe('Escribe el hándicap de Equipo 2.')
-    expect(problema(equiposDeClubParaEnviar([{ id: 'a', nombre: '', handicap: '8,5' }], 'neto'))?.detalle)
+    // Vacío viaja null y se crea igual: el hándicap se escribe en la ronda (bug 28-nov).
+    expect(problema(equiposDeClubParaEnviar(equipos, 'neto'))).toBeNull()
+    expect(problema(equiposDeClubParaEnviar([{ id: 'a', nombre: '', handicap: '8,5', jugadores: ['', '', '', ''] }], 'neto'))?.detalle)
       .toBe('El hándicap de Equipo 1 va de 0 a 36, sin decimales.')
-    expect(problema(equiposDeClubParaEnviar([{ id: 'a', nombre: '', handicap: '8' }], 'neto'))).toBeNull()
+    expect(problema(equiposDeClubParaEnviar([{ id: 'a', nombre: '', handicap: '8', jugadores: ['', '', '', ''] }], 'neto'))).toBeNull()
+  })
+})
+
+describe('equiposDeClubParaEnviar — drives', () => {
+  const equipo = { id: 'a', nombre: 'Los Tigres', handicap: '8', jugadores: [' Pedro ', 'Juan', 'Diego', 'Tomás'] }
+
+  it('sin drives el equipo viaja byte a byte como antes (sin la clave driveJugadores)', () => {
+    expect(JSON.stringify(equiposDeClubParaEnviar([equipo], 'neto'))).toBe('[{"nombre":"Los Tigres","handicap":8}]')
+    expect(JSON.stringify(equiposDeClubParaEnviar([equipo], 'neto', false))).toBe('[{"nombre":"Los Tigres","handicap":8}]')
+  })
+
+  it('con drives viajan los 4 jugadores sin espacios, y el validador pide los que faltan', () => {
+    expect(equiposDeClubParaEnviar([equipo], 'neto', true)[0].driveJugadores).toEqual(['Pedro', 'Juan', 'Diego', 'Tomás'])
+    const incompleto = equiposDeClubParaEnviar([{ ...equipo, jugadores: ['Pedro', '', '', ''] }], 'neto', true)
+    expect(validarNuevaRonda({
+      cancha: 'Club', formato: 'scramble', modo: 'neto', jugadores: [{ nombre: 'Juanjo', indice: null }], equipos: [],
+      equiposDeClub: { equipos: incompleto, holes: 18, quienAnota: null, anotarDrives: true },
+    })?.detalle).toBe('Escribe los 4 jugadores de Los Tigres.')
   })
 })
 
@@ -97,6 +115,25 @@ describe('useEquiposDeClub', () => {
     expect(onModo).toHaveBeenCalledExactlyOnceWith('neto')
     expect(result.current.modo).toBe('neto')
     expect(result.current.paraEnviar).toEqual([{ nombre: 'Equipo 1', handicap: null }])
+  })
+
+  it('Gross elegido a mano en Formato: «Solo equipos» lo respeta (no pasa a Neto sin avisar)', () => {
+    const { result, onModo } = montar({ modo: 'gross' })
+    act(() => result.current.elegirModo('gross'))
+    onModo.mockClear()
+    act(() => result.current.elegirSoloEquipos(true))
+    expect(result.current.soloEquipos).toBe(true)
+    expect(onModo).not.toHaveBeenCalled()
+    expect(result.current.modo).toBe('gross')
+  })
+
+  it('repetir una ronda Gross y pasar a «Solo equipos» también respeta Gross', () => {
+    const { result, onModo } = montar({ modo: 'gross' })
+    act(() => result.current.restaurar(null))
+    onModo.mockClear()
+    act(() => result.current.elegirSoloEquipos(true))
+    expect(onModo).not.toHaveBeenCalled()
+    expect(result.current.modo).toBe('gross')
   })
 
   it('ida y vuelta: Gross → «Solo equipos» (Neto) → «Con jugadores» devuelve Gross', () => {
@@ -198,6 +235,55 @@ describe('useEquiposDeClub', () => {
       ['Los Tigres', ''], ['Los Pumas', ''], ['Los Cóndores', ''],
     ])
     expect(onModo).not.toHaveBeenCalled()
+  })
+
+  it('drives: No por defecto; con Sí viajan los jugadores; repetir vuelve a No', () => {
+    const { result } = montar()
+    act(() => result.current.elegirSoloEquipos(true))
+    expect(result.current.anotarDrives).toBe(false)
+    expect(result.current.anotarDrivesParaEnviar).toBe(false)
+    expect(result.current.paraEnviar?.[0]).not.toHaveProperty('driveJugadores')
+    act(() => result.current.elegirAnotarDrives(true))
+    act(() => result.current.escribirJugador(0, 1, 'x'.repeat(40)))
+    expect(result.current.anotarDrivesParaEnviar).toBe(true)
+    expect(result.current.paraEnviar?.[0].driveJugadores?.[1]).toHaveLength(20)
+    act(() => result.current.restaurar(['Los Tigres']))
+    expect(result.current.anotarDrives).toBe(false)
+  })
+
+  it('mínimo de drives: arranca en el de siempre, se elige de 0 al tope y solo viaja con drives', () => {
+    const { result, rerender, props } = montar()
+    act(() => result.current.elegirSoloEquipos(true))
+    expect(result.current.drivesMinimo).toBe(4)
+    expect(result.current.drivesMinimoMaximo).toBe(4)
+    expect(result.current.drivesMinimoParaEnviar).toBeUndefined()
+    act(() => result.current.elegirAnotarDrives(true))
+    expect(result.current.drivesMinimoParaEnviar).toBe(4)
+    act(() => result.current.elegirDrivesMinimo(3))
+    expect(result.current.drivesMinimoParaEnviar).toBe(3)
+    // Fuera del rango no se acepta: queda el último válido.
+    act(() => result.current.elegirDrivesMinimo(5))
+    act(() => result.current.elegirDrivesMinimo(-1))
+    expect(result.current.drivesMinimo).toBe(3)
+    act(() => result.current.elegirDrivesMinimo(0))
+    expect(result.current.drivesMinimoParaEnviar).toBe(0)
+    // A 9 hoyos el tope baja a 2 y un 3 elegido no cabe: vale el de siempre.
+    act(() => result.current.elegirDrivesMinimo(3))
+    rerender({ ...props, holes: 9 })
+    expect(result.current.drivesMinimoMaximo).toBe(2)
+    expect(result.current.drivesMinimo).toBe(2)
+    rerender({ ...props, holes: 18 })
+    expect(result.current.drivesMinimo).toBe(3)
+    // Repetir no arrastra el mínimo.
+    act(() => result.current.restaurar(['Los Tigres']))
+    expect(result.current.drivesMinimo).toBe(4)
+  })
+
+  it('drivesMinimoEfectivo: el elegido si cabe en los hoyos; si no, el de siempre', () => {
+    expect(drivesMinimoEfectivo(null, 18)).toBe(4)
+    expect(drivesMinimoEfectivo(0, 18)).toBe(0)
+    expect(drivesMinimoEfectivo(3, 9)).toBe(2)
+    expect(drivesMinimoEfectivo(1, 9)).toBe(1)
   })
 
   it('repetir: el nombre que se puso solo («Equipo 2» en la posición 2) vuelve vacío; uno escrito se respeta', () => {

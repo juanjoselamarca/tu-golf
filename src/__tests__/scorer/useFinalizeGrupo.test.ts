@@ -23,6 +23,7 @@ const pendientes = { hay: false }
 const limpiarCopiaLocalDeRonda = vi.fn()
 const cerrarCopiaLocalAlFinalizar = vi.fn()
 // Las dos limpiezas son las reales (sobre el localStorage de jsdom), espiadas.
+vi.mock('@/lib/ronda/drives-pendientes', () => ({ PLAZO_DRIVES_AL_FINALIZAR_MS: 6_000, hayDrivesPendientes: () => false, reenviarDrivesPendientes: vi.fn() }))
 vi.mock('@/lib/ronda/score-storage', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/lib/ronda/score-storage')>()
   return {
@@ -83,7 +84,7 @@ const completarEquiposConPar = vi.fn((eqs: EquipoT[], hoyos: readonly number[]) 
   const faltan = hoyos.filter(h => e.scores[String(h)] == null)
   return faltan.length === 0 ? e : { ...e, scores: { ...e.scores, ...Object.fromEntries(faltan.map(h => [String(h), PAR[h]])) } }
 }))
-function montar(opts: { ronda?: typeof rondaBase; scores?: Record<string, Record<number, number>>; teamEquipos?: unknown[]; authUserId?: string | null; timba?: { retiros: Record<string, number>; enviarMarcas: () => Promise<boolean>; hoyoEnPantalla: number }; fuera?: Record<string, Record<number, true>>; enviarMarcas?: () => Promise<boolean> } = {}) {
+function montar(opts: { ronda?: typeof rondaBase; scores?: Record<string, Record<number, number>>; teamEquipos?: unknown[]; authUserId?: string | null; timba?: { retiros: Record<string, number>; enviarMarcas: () => Promise<boolean>; hoyoEnPantalla: number }; fuera?: Record<string, Record<number, true>>; enviarMarcas?: () => Promise<boolean>; handicap?: { pedirSiFalta: (e: unknown[]) => boolean }; recargar?: () => Promise<void> } = {}) {
   const r = opts.ronda ?? rondaBase
   return renderHook(() => {
     const [scores, setScores] = useState(opts.scores ?? { p1: { 10: 4, 11: 3, 12: 4, 13: 4, 14: 3, 15: 4, 16: 4, 17: 5 }, p2: { 10: 5 } })
@@ -91,6 +92,7 @@ function montar(opts: { ronda?: typeof rondaBase; scores?: Record<string, Record
       ronda: r as never, codigo: 'ABC', hoyos: back9, scores, setScores, parMap: PAR,
       teamEquipos: (opts.teamEquipos ?? []) as never, completarEquiposConPar: completarEquiposConPar as never, matchResult: null,
       authUserId: opts.authUserId === undefined ? 'u1' : opts.authUserId, enviarPendientes, timba: opts.timba, fuera: opts.fuera, enviarMarcas: opts.enviarMarcas,
+      handicap: opts.handicap as never, recargar: opts.recargar,
     })
     return { scores, fin }
   })
@@ -581,7 +583,7 @@ describe('useFinalizeGrupo', () => {
     await act(async () => { await result.current.fin.finalizeRound() })
 
     // Un celular («Yo anoto todos»): sin lista de excluidos, se rellenan todos los equipos (sin cambio).
-    expect(completarEquiposConPar).toHaveBeenCalledWith([equipo], back9, undefined)
+    expect(completarEquiposConPar).toHaveBeenCalledWith([equipo], back9)
     // Las tarjetas individuales siguen vacías: ni se rellenan ni se envían.
     expect(result.current.scores).toEqual({})
     // Lo del equipo (incluido el 18 = par) sale por los pendientes antes de cerrar; ninguna tarjeta individual.
@@ -810,5 +812,37 @@ describe('useFinalizeGrupo — finalizar y descartar se excluyen', () => {
     expect(result.current.fin.finalizing).toBe(false)
     await act(async () => { await result.current.fin.discardRound() })
     expect(descartarRondaLibre).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('useFinalizeGrupo — hándicap de equipo de club (neto)', () => {
+  const ronda = { ...rondaBase, formato_juego: 'scramble', modo_juego: 'neto' }
+  const teamScores = { '10': 4, '11': 3, '12': 4, '13': 4, '14': 3, '15': 4, '16': 4, '17': 5, '18': 4 }
+  const equipos = [{ id: 'e1', nombre: 'Los Tigres', handicap_equipo: null, scores: teamScores, jugadorIds: ['p1'], jugadorNombres: ['Ana'], handicap_origen: 'club' }]
+
+  it('falta: el primer toque lo pide y no abre la hoja de finalizar ni toca el servidor', async () => {
+    const pedirSiFalta = vi.fn(() => true)
+    const { result } = montar({ ronda, teamEquipos: equipos, handicap: { pedirSiFalta } })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    expect(pedirSiFalta).toHaveBeenCalledWith(equipos)
+    expect(result.current.fin.confirmFinalize).toBe(false)
+    expect(fetchEstadoRondaLibre).not.toHaveBeenCalled()
+  })
+
+  it('el servidor rechaza con falta_handicap_equipo: NO va a «terminada»; lo pide o avisa y se puede reintentar', async () => {
+    finalizarRondaLibre.mockResolvedValue({ finalizada: false, error: { code: 'P0003', details: 'falta_handicap_equipo', message: 'RONDA_FORBIDDEN' } })
+    // La lista local está atrasada (no ve que falta): el pre-chequeo deja pasar y avisa al rebotar.
+    const pedirSiFalta = vi.fn(() => false)
+    const recargar = vi.fn(async () => {})
+    const { result } = montar({ ronda, teamEquipos: equipos.map(e => ({ ...e, handicap_equipo: 8 })), handicap: { pedirSiFalta }, recargar })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    expect(finalizarRondaLibre).toHaveBeenCalledTimes(1)
+    expect(push).not.toHaveBeenCalled()
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Falta el hándicap de un equipo', type: 'error' }))
+    expect(pedirSiFalta).toHaveBeenCalledTimes(2)
+    // Lo local estaba atrasado: se relee la ronda para que aparezca «Poner hándicap» en el equipo que falta (Fable P2-3).
+    expect(recargar).toHaveBeenCalledTimes(1)
+    expect(result.current.fin.finalizing).toBe(false)
   })
 })

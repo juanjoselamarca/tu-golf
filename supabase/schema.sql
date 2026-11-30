@@ -713,7 +713,10 @@ create table public."ronda_equipos" (
   "updated_at" timestamp with time zone default now(),
   "handicap_origen" text default 'calculado'::text not null,
   "anotador_user_id" uuid,
-  "anotador_nombre" text
+  "anotador_nombre" text,
+  "drive_jugadores" text[],
+  "drives" jsonb default '{}'::jsonb not null,
+  "terminado_at" timestamp with time zone
 );
 create table public."ronda_equipos_scores_orden" (
   "equipo_id" uuid not null,
@@ -789,7 +792,8 @@ create table public."rondas_libres" (
   "formato_juego" text default 'stroke_play'::text not null,
   "es_demo" boolean default false not null,
   "hcp_pct" smallint default 100 not null,
-  "reglas_juego" jsonb
+  "reglas_juego" jsonb,
+  "drives_minimo" smallint
 );
 create table public."round_metrics" (
   "id" uuid default gen_random_uuid() not null,
@@ -2261,6 +2265,102 @@ BEGIN
   RETURN jsonb_build_object('ok', true, 'player_id', v_player_id);
 END;
 $function$;
+CREATE OR REPLACE FUNCTION public.escribir_handicap_de_equipo_de_club(p_codigo text, p_equipo_id uuid, p_handicap integer)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_ronda_id uuid;
+  v_estado text;
+  v_es_demo boolean;
+  v_admin_mode boolean;
+  v_creador uuid;
+  v_admin_user uuid;
+  v_holes integer;
+  v_modo text;
+  v_equipo_id uuid;
+  v_origen text;
+  v_anotador uuid;
+  v_terminado_at timestamptz;
+  v_hcp numeric;
+  v_hcp_juego smallint;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'sin sesión';
+  END IF;
+
+  -- Mismo orden de locks que terminar/reabrir (ronda y después equipo): un «terminar» y esta escritura se ordenan.
+  SELECT rl.id, rl.estado, rl.es_demo, rl.admin_mode, rl.creador_id, rl.admin_user_id, COALESCE(rl.holes, 18), rl.modo_juego
+    INTO v_ronda_id, v_estado, v_es_demo, v_admin_mode, v_creador, v_admin_user, v_holes, v_modo
+  FROM public.rondas_libres rl
+  WHERE rl.codigo = p_codigo
+  FOR UPDATE;
+
+  IF v_ronda_id IS NOT NULL THEN
+    SELECT re.id, re.handicap_origen, re.anotador_user_id, re.terminado_at, re.handicap_equipo, re.handicap_equipo_juego
+      INTO v_equipo_id, v_origen, v_anotador, v_terminado_at, v_hcp, v_hcp_juego
+    FROM public.ronda_equipos re
+    WHERE re.id = p_equipo_id AND re.ronda_id = v_ronda_id
+    FOR UPDATE;
+  END IF;
+
+  IF v_ronda_id IS NULL OR v_equipo_id IS NULL THEN
+    RAISE EXCEPTION 'RONDA_NOT_FOUND' USING ERRCODE = 'P0001';
+  END IF;
+  IF v_es_demo THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'ronda demo';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.tournament_groups tg WHERE tg.ronda_libre_id = v_ronda_id) THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'ronda de torneo';
+  END IF;
+  IF v_origen IS DISTINCT FROM 'club' THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'equipo no es de club';
+  END IF;
+  -- IS NOT DISTINCT FROM: con anotador o creador NULL, `=` daría NULL y el IF no cortaría.
+  IF v_admin_mode IS TRUE THEN
+    IF v_creador IS DISTINCT FROM v_uid AND v_admin_user IS DISTINCT FROM v_uid THEN
+      RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'ronda de un celular';
+    END IF;
+  ELSIF NOT (
+    v_anotador IS NOT DISTINCT FROM v_uid
+    OR (v_anotador IS NULL AND v_creador IS NOT DISTINCT FROM v_uid)
+  ) THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'equipo_de_otro_anotador';
+  END IF;
+
+  IF v_estado IS DISTINCT FROM 'en_curso' THEN
+    RAISE EXCEPTION 'RONDA_FINALIZED' USING ERRCODE = 'P0002';
+  END IF;
+  -- En gross el equipo de club no lleva número (handicapsDeEquipoDeClub(null)).
+  IF v_modo IS DISTINCT FROM 'neto' THEN
+    RAISE EXCEPTION 'HANDICAP_INVALIDO' USING ERRCODE = '22023', DETAIL = 'ronda_gross';
+  END IF;
+  -- esHandicapDeClubValido: entero de 0 a 2 por hoyo (36 en 18, 18 en 9). El entero lo garantiza el tipo.
+  IF p_handicap IS NULL OR p_handicap < 0 OR p_handicap > 2 * v_holes THEN
+    RAISE EXCEPTION 'HANDICAP_INVALIDO' USING ERRCODE = '22023', DETAIL = 'handicap_fuera_de_rango';
+  END IF;
+
+  -- Ya tiene ese número: reintento de una escritura cuya respuesta se perdió. ok sin tocar la fila (aunque esté
+  -- terminado: no cambia nada).
+  IF v_hcp IS NOT DISTINCT FROM p_handicap::numeric AND v_hcp_juego IS NOT DISTINCT FROM p_handicap::smallint THEN
+    RETURN jsonb_build_object('estado', 'ok', 'handicap', p_handicap);
+  END IF;
+
+  -- Terminado: su resultado ya se cerró. Se corrige reabriendo primero.
+  IF v_terminado_at IS NOT NULL THEN
+    RAISE EXCEPTION 'EQUIPO_TERMINADO' USING ERRCODE = 'P0003', DETAIL = 'equipo_terminado';
+  END IF;
+
+  UPDATE public.ronda_equipos
+  SET handicap_equipo = p_handicap, handicap_equipo_juego = p_handicap::smallint
+  WHERE id = v_equipo_id;
+
+  RETURN jsonb_build_object('estado', 'ok', 'handicap', p_handicap);
+END;
+$function$;
 CREATE OR REPLACE FUNCTION public.exec_sql(query text)
  RETURNS json
  LANGUAGE plpgsql
@@ -2308,19 +2408,20 @@ BEGIN
   END IF;
 
   IF NOT public.puede_anotar_ronda(v_id) THEN
-    -- Sin autoría sobre la ronda: solo se acepta cerrar una ronda completa.
-    -- Regla espejo de `tarjetaCompleta` (src/lib/ronda/helpers.ts): claves
-    -- numéricas positivas >= holes (una ronda de 9 desde el 10 usa 10..18).
-    SELECT bool_and(
-      (SELECT count(*) FROM jsonb_object_keys(COALESCE(j.scores, '{}'::jsonb)) k
-       WHERE k ~ '^[0-9]+$' AND k::int >= 1) >= v_holes
-    ) INTO v_completa
+    -- Sin autoría sobre la ronda: solo se acepta cerrar una ronda completa (regla de ronda_libre_tarjeta_completa,
+    -- espejo de `tarjetaCompleta` en src/lib/ronda/helpers.ts).
+    SELECT bool_and(public.ronda_libre_tarjeta_completa(j.scores, v_holes)) INTO v_completa
     FROM public.ronda_libre_jugadores j
     WHERE j.ronda_id = v_id;
 
     IF NOT COALESCE(v_completa, false) THEN
       RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003';
     END IF;
+  END IF;
+
+  -- Un equipo de club de una ronda neto sin su hándicap: el resultado neto no existe todavía.
+  IF public.ronda_libre_falta_handicap_de_club(v_id) THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'falta_handicap_equipo';
   END IF;
 
   UPDATE public.rondas_libres
@@ -2668,6 +2769,84 @@ AS $function$
       RETURN NEW;
     END;
     $function$;
+CREATE OR REPLACE FUNCTION public.marcar_drive_equipo(p_equipo_id uuid, p_codigo text, p_hoyo integer, p_jugador smallint)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_ronda_id uuid;
+  v_estado text;
+  v_es_demo boolean;
+  v_holes integer;
+  v_drive_jugadores text[];
+  v_anotador uuid;
+  v_origen text;
+  v_admin_mode boolean;
+  v_is_service boolean := COALESCE(auth.role(), '') = 'service_role';
+  v_new_drives jsonb;
+BEGIN
+  -- Lock, existencia y estados: los de upsert_ronda_equipos_scores.
+  SELECT rl.id, rl.estado, rl.es_demo, rl.admin_mode, rl.holes, re.drive_jugadores, re.anotador_user_id, re.handicap_origen
+    INTO v_ronda_id, v_estado, v_es_demo, v_admin_mode, v_holes, v_drive_jugadores, v_anotador, v_origen
+  FROM public.rondas_libres rl
+  INNER JOIN public.ronda_equipos re ON re.ronda_id = rl.id
+  WHERE re.id = p_equipo_id AND rl.codigo = p_codigo
+  FOR UPDATE OF re;
+
+  IF v_ronda_id IS NULL THEN
+    RAISE EXCEPTION 'RONDA_NOT_FOUND' USING ERRCODE = 'P0001';
+  END IF;
+  IF v_es_demo THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'ronda demo';
+  END IF;
+  IF v_estado <> 'en_curso' THEN
+    RAISE EXCEPTION 'RONDA_FINALIZED' USING ERRCODE = 'P0002';
+  END IF;
+
+  -- Autorización: el mismo predicado de upsert_ronda_equipos_scores (20261123200000), copiado tal cual.
+  IF NOT (
+    v_is_service
+    OR (auth.uid() IS NOT NULL AND (
+      public.puede_anotar_ronda(v_ronda_id)
+      OR (v_origen = 'club' AND v_admin_mode IS NOT TRUE AND v_anotador IS NOT DISTINCT FROM auth.uid())
+    ))
+  ) THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003';
+  END IF;
+
+  IF NOT v_is_service AND v_origen = 'club' AND v_admin_mode IS NOT TRUE
+     AND v_anotador IS NOT NULL AND v_anotador IS DISTINCT FROM auth.uid() THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'equipo_de_otro_anotador';
+  END IF;
+
+  -- El valor (después del permiso: a quien no puede escribir no se le cuenta cómo es el equipo).
+  IF v_drive_jugadores IS NULL THEN
+    RAISE EXCEPTION 'INVALID_DELTA: el equipo no anota drives' USING ERRCODE = 'P0004';
+  END IF;
+  IF p_hoyo IS NULL OR p_hoyo < 1 OR p_hoyo > GREATEST(v_holes, 18) THEN
+    RAISE EXCEPTION 'INVALID_DELTA: hoyo % fuera de la ronda', p_hoyo USING ERRCODE = 'P0004';
+  END IF;
+  IF p_jugador IS NOT NULL AND (p_jugador < 0 OR p_jugador >= cardinality(v_drive_jugadores)) THEN
+    RAISE EXCEPTION 'INVALID_DELTA: jugador % fuera del equipo', p_jugador USING ERRCODE = 'P0004';
+  END IF;
+
+  UPDATE public.ronda_equipos
+  SET drives = CASE
+    WHEN p_jugador IS NULL THEN drives - p_hoyo::text
+    ELSE drives || jsonb_build_object(p_hoyo::text, p_jugador)
+  END
+  WHERE id = p_equipo_id
+  RETURNING drives INTO v_new_drives;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003';
+  END IF;
+
+  RETURN v_new_drives;
+END;
+$function$;
 CREATE OR REPLACE FUNCTION public.marcar_puntito_ronda_libre(p_codigo text, p_jugador_id uuid, p_hoyo integer, p_puntito_id text, p_marcar boolean, p_seq bigint DEFAULT NULL::bigint, p_dispositivo uuid DEFAULT NULL::uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -2864,6 +3043,69 @@ BEGIN
   END IF;
 
   RETURN QUERY SELECT v_count <= p_max, greatest(0, p_max - v_count), v_reset;
+END;
+$function$;
+CREATE OR REPLACE FUNCTION public.reabrir_equipo_de_ronda(p_codigo text, p_equipo_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_ronda_id uuid;
+  v_estado text;
+  v_es_demo boolean;
+  v_admin_mode boolean;
+  v_creador uuid;
+  v_equipo_id uuid;
+  v_origen text;
+  v_anotador uuid;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'sin sesión';
+  END IF;
+
+  -- FOR UPDATE como terminar: un reabrir y el «terminar» del último equipo no se cruzan.
+  SELECT rl.id, rl.estado, rl.es_demo, rl.admin_mode, rl.creador_id
+    INTO v_ronda_id, v_estado, v_es_demo, v_admin_mode, v_creador
+  FROM public.rondas_libres rl
+  WHERE rl.codigo = p_codigo
+  FOR UPDATE;
+
+  IF v_ronda_id IS NOT NULL THEN
+    SELECT re.id, re.handicap_origen, re.anotador_user_id
+      INTO v_equipo_id, v_origen, v_anotador
+    FROM public.ronda_equipos re
+    WHERE re.id = p_equipo_id AND re.ronda_id = v_ronda_id
+    FOR UPDATE;
+  END IF;
+
+  IF v_ronda_id IS NULL OR v_equipo_id IS NULL THEN
+    RAISE EXCEPTION 'RONDA_NOT_FOUND' USING ERRCODE = 'P0001';
+  END IF;
+  IF v_es_demo THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'ronda demo';
+  END IF;
+  IF v_admin_mode IS TRUE THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'ronda de un celular';
+  END IF;
+  IF v_origen IS DISTINCT FROM 'club' THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'equipo no es de club';
+  END IF;
+  IF NOT (
+    v_anotador IS NOT DISTINCT FROM v_uid
+    OR (v_anotador IS NULL AND v_creador IS NOT DISTINCT FROM v_uid)
+  ) THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'equipo_de_otro_anotador';
+  END IF;
+  IF v_estado IS DISTINCT FROM 'en_curso' THEN
+    RAISE EXCEPTION 'RONDA_FINALIZED' USING ERRCODE = 'P0002';
+  END IF;
+
+  UPDATE public.ronda_equipos SET terminado_at = NULL WHERE id = v_equipo_id AND terminado_at IS NOT NULL;
+
+  RETURN jsonb_build_object('estado', 'ok');
 END;
 $function$;
 CREATE OR REPLACE FUNCTION public.reclamar_equipo_de_ronda(p_codigo text, p_equipo_id uuid)
@@ -3157,6 +3399,38 @@ BEGIN
   RETURN NEW;
 END;
 $function$;
+CREATE OR REPLACE FUNCTION public.ronda_equipos_drives_solo_por_rpc()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+BEGIN
+  IF current_user IN ('anon', 'authenticated') AND NEW.drives IS DISTINCT FROM OLD.drives THEN
+    RAISE EXCEPTION 'DRIVES_SOLO_POR_RPC' USING ERRCODE = '42501',
+      DETAIL = 'los drives se marcan con marcar_drive_equipo';
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+CREATE OR REPLACE FUNCTION public.ronda_equipos_handicap_de_club_solo_por_rpc()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+BEGIN
+  IF current_user IN ('anon', 'authenticated') AND (
+    NEW.handicap_origen IS DISTINCT FROM OLD.handicap_origen
+    OR (OLD.handicap_origen = 'club' AND (
+      NEW.handicap_equipo IS DISTINCT FROM OLD.handicap_equipo
+      OR NEW.handicap_equipo_juego IS DISTINCT FROM OLD.handicap_equipo_juego
+    ))
+  ) THEN
+    RAISE EXCEPTION 'HANDICAP_DE_CLUB_SOLO_POR_RPC' USING ERRCODE = '42501',
+      DETAIL = 'el hándicap de un equipo de club se escribe con escribir_handicap_de_equipo_de_club';
+  END IF;
+  RETURN NEW;
+END;
+$function$;
 CREATE OR REPLACE FUNCTION public.ronda_equipos_scores_de_su_anotador()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -3176,6 +3450,64 @@ BEGIN
   RETURN NEW;
 END;
 $function$;
+CREATE OR REPLACE FUNCTION public.ronda_equipos_terminado_guard()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    -- Un equipo nace jugando: la policy manage_ronda_equipos deja insertar al creador, pero no ya terminado.
+    IF current_user IN ('anon', 'authenticated') AND NEW.terminado_at IS NOT NULL THEN
+      RAISE EXCEPTION 'TERMINADO_SOLO_POR_RPC' USING ERRCODE = '42501',
+        DETAIL = 'un equipo se termina con terminar_equipo_de_ronda';
+    END IF;
+    RETURN NEW;
+  END IF;
+  IF current_user IN ('anon', 'authenticated') AND NEW.terminado_at IS DISTINCT FROM OLD.terminado_at THEN
+    RAISE EXCEPTION 'TERMINADO_SOLO_POR_RPC' USING ERRCODE = '42501',
+      DETAIL = 'un equipo se termina con terminar_equipo_de_ronda y se reabre con reabrir_equipo_de_ronda';
+  END IF;
+  IF OLD.terminado_at IS NOT NULL AND NEW.terminado_at IS NOT NULL AND NEW.scores IS DISTINCT FROM OLD.scores THEN
+    RAISE EXCEPTION 'EQUIPO_TERMINADO' USING ERRCODE = 'P0003', DETAIL = 'equipo_terminado';
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+CREATE OR REPLACE FUNCTION public.ronda_libre_equipo_falta_handicap(p_modo text, p_origen text, p_handicap numeric)
+ RETURNS boolean
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO ''
+AS $function$
+  SELECT p_modo IS NOT DISTINCT FROM 'neto' AND p_origen IS NOT DISTINCT FROM 'club' AND p_handicap IS NULL;
+$function$;
+CREATE OR REPLACE FUNCTION public.ronda_libre_falta_handicap_de_club(p_ronda_id uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.rondas_libres rl
+    JOIN public.ronda_equipos re ON re.ronda_id = rl.id
+    WHERE rl.id = p_ronda_id
+      AND public.ronda_libre_equipo_falta_handicap(rl.modo_juego, re.handicap_origen, re.handicap_equipo)
+  );
+$function$;
+CREATE OR REPLACE FUNCTION public.ronda_libre_tarjeta_completa(p_scores jsonb, p_holes integer)
+ RETURNS boolean
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO ''
+AS $function$
+  SELECT (
+    SELECT count(*) FROM jsonb_object_keys(
+      CASE WHEN jsonb_typeof(p_scores) = 'object' THEN p_scores ELSE '{}'::jsonb END
+    ) k
+    WHERE k ~ '^[0-9]+$' AND k::int >= 1
+  ) >= COALESCE(p_holes, 18);
 CREATE OR REPLACE FUNCTION public.ronda_libre_tarjeta_tiene_golpes(p_scores jsonb, p_fuera_del_hoyo jsonb)
  RETURNS boolean
  LANGUAGE sql
@@ -3383,6 +3715,100 @@ CREATE OR REPLACE FUNCTION public.tarjeta_tiene_anotaciones(p_scores jsonb)
 AS $function$
   SELECT jsonb_typeof(p_scores) = 'object'
      AND EXISTS (SELECT 1 FROM jsonb_each(p_scores) e WHERE jsonb_typeof(e.value) = 'number');
+$function$;
+CREATE OR REPLACE FUNCTION public.terminar_equipo_de_ronda(p_codigo text, p_equipo_id uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_ronda_id uuid;
+  v_estado text;
+  v_es_demo boolean;
+  v_admin_mode boolean;
+  v_creador uuid;
+  v_holes integer;
+  v_modo text;
+  v_equipo_id uuid;
+  v_origen text;
+  v_anotador uuid;
+  v_scores jsonb;
+  v_hcp numeric;
+  v_pendientes integer;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'sin sesión';
+  END IF;
+
+  -- La ronda FOR UPDATE (no FOR SHARE): dos «terminar» a la vez se ordenan aquí y el segundo ve la marca del primero.
+  SELECT rl.id, rl.estado, rl.es_demo, rl.admin_mode, rl.creador_id, COALESCE(rl.holes, 18), rl.modo_juego
+    INTO v_ronda_id, v_estado, v_es_demo, v_admin_mode, v_creador, v_holes, v_modo
+  FROM public.rondas_libres rl
+  WHERE rl.codigo = p_codigo
+  FOR UPDATE;
+
+  IF v_ronda_id IS NOT NULL THEN
+    SELECT re.id, re.handicap_origen, re.anotador_user_id, re.scores, re.handicap_equipo
+      INTO v_equipo_id, v_origen, v_anotador, v_scores, v_hcp
+    FROM public.ronda_equipos re
+    WHERE re.id = p_equipo_id AND re.ronda_id = v_ronda_id
+    FOR UPDATE;
+  END IF;
+
+  IF v_ronda_id IS NULL OR v_equipo_id IS NULL THEN
+    RAISE EXCEPTION 'RONDA_NOT_FOUND' USING ERRCODE = 'P0001';
+  END IF;
+  IF v_es_demo THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'ronda demo';
+  END IF;
+  -- Mismos predicados de modo que reclamar_equipo_de_ronda: solo equipos de club de una ronda de un celular por equipo.
+  IF v_admin_mode IS TRUE THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'ronda de un celular';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.tournament_groups tg WHERE tg.ronda_libre_id = v_ronda_id) THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'ronda de torneo';
+  END IF;
+  IF v_origen IS DISTINCT FROM 'club' THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'equipo no es de club';
+  END IF;
+  -- IS NOT DISTINCT FROM: con anotador NULL, `=` daría NULL y el IF no cortaría.
+  IF NOT (
+    v_anotador IS NOT DISTINCT FROM v_uid
+    OR (v_anotador IS NULL AND v_creador IS NOT DISTINCT FROM v_uid)
+  ) THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'equipo_de_otro_anotador';
+  END IF;
+
+  IF v_estado IS DISTINCT FROM 'en_curso' THEN
+    RETURN jsonb_build_object('estado', 'ok', 'ronda_cerrada', true);
+  END IF;
+
+  IF NOT public.ronda_libre_tarjeta_completa(v_scores, v_holes) THEN
+    RETURN jsonb_build_object('estado', 'incompleto');
+  END IF;
+
+  -- Neto sin el hándicap del club: el resultado no se puede cerrar todavía (se escribe y se vuelve a terminar).
+  IF public.ronda_libre_equipo_falta_handicap(v_modo, v_origen, v_hcp) THEN
+    RETURN jsonb_build_object('estado', 'falta_handicap');
+  END IF;
+
+  UPDATE public.ronda_equipos
+  SET terminado_at = COALESCE(terminado_at, now())
+  WHERE id = v_equipo_id;
+
+  SELECT count(*) INTO v_pendientes
+  FROM public.ronda_equipos re
+  WHERE re.ronda_id = v_ronda_id AND re.terminado_at IS NULL;
+
+  IF v_pendientes = 0 THEN
+    UPDATE public.rondas_libres SET estado = 'finalizada' WHERE id = v_ronda_id AND estado = 'en_curso';
+    RETURN jsonb_build_object('estado', 'ok', 'ronda_cerrada', true);
+  END IF;
+
+  RETURN jsonb_build_object('estado', 'ok', 'ronda_cerrada', false);
+END;
 $function$;
 CREATE OR REPLACE FUNCTION public.timba_registrar_secuencia(p_ronda_id uuid, p_clave text, p_seq bigint, p_dispositivo uuid)
  RETURNS boolean
@@ -3908,6 +4334,8 @@ alter table public."rate_limit_hits" add constraint "rate_limit_hits_pkey" PRIMA
 alter table public."ronda_equipo_jugadores" add constraint "ronda_equipo_jugadores_equipo_id_jugador_id_key" UNIQUE (equipo_id, jugador_id);
 alter table public."ronda_equipo_jugadores" add constraint "ronda_equipo_jugadores_pkey" PRIMARY KEY (id);
 alter table public."ronda_equipos" add constraint "ronda_equipos_anotador_nombre_check" CHECK (((anotador_user_id IS NOT NULL) OR (anotador_nombre IS NULL)));
+alter table public."ronda_equipos" add constraint "ronda_equipos_drive_jugadores_check" CHECK (((drive_jugadores IS NULL) OR (((cardinality(drive_jugadores) >= 1) AND (cardinality(drive_jugadores) <= 4)) AND (array_position(drive_jugadores, NULL::text) IS NULL))));
+alter table public."ronda_equipos" add constraint "ronda_equipos_drives_check" CHECK ((jsonb_typeof(drives) = 'object'::text));
 alter table public."ronda_equipos" add constraint "ronda_equipos_handicap_origen_check" CHECK ((handicap_origen = ANY (ARRAY['calculado'::text, 'club'::text])));
 alter table public."ronda_equipos" add constraint "ronda_equipos_pkey" PRIMARY KEY (id);
 alter table public."ronda_equipos_scores_orden" add constraint "ronda_equipos_scores_orden_pkey" PRIMARY KEY (equipo_id, dispositivo);
@@ -3924,6 +4352,7 @@ alter table public."ronda_libre_retiros" add constraint "ronda_libre_retiros_des
 alter table public."ronda_libre_retiros" add constraint "ronda_libre_retiros_pkey" PRIMARY KEY (jugador_id);
 alter table public."ronda_libre_scores_orden" add constraint "ronda_libre_scores_orden_pkey" PRIMARY KEY (jugador_id, dispositivo);
 alter table public."rondas_libres" add constraint "rondas_libres_codigo_key" UNIQUE (codigo);
+alter table public."rondas_libres" add constraint "rondas_libres_drives_minimo_check" CHECK (((drives_minimo IS NULL) OR ((drives_minimo >= 1) AND (drives_minimo <= 18))));
 alter table public."rondas_libres" add constraint "rondas_libres_estado_check" CHECK ((estado = ANY (ARRAY['en_curso'::text, 'finalizada'::text])));
 alter table public."rondas_libres" add constraint "rondas_libres_formato_juego_check" CHECK ((formato_juego = ANY (ARRAY['stroke_play'::text, 'stableford'::text, 'match_play'::text, 'best_ball'::text, 'scramble'::text, 'foursome'::text, 'personalizado'::text, 'skins'::text])));
 alter table public."rondas_libres" add constraint "rondas_libres_hcp_pct_check" CHECK (((hcp_pct >= 50) AND (hcp_pct <= 100)));
@@ -4242,7 +4671,10 @@ CREATE TRIGGER trigger_protect_last_admin BEFORE UPDATE ON public.profiles FOR E
 CREATE TRIGGER update_profiles_updated_at BEFORE UPDATE ON public.profiles FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
 CREATE TRIGGER ronda_equipos_anotador_guard BEFORE INSERT OR UPDATE OF anotador_user_id ON public.ronda_equipos FOR EACH ROW EXECUTE FUNCTION public.ronda_equipos_anotador_guard();
 CREATE TRIGGER ronda_equipos_anotador_nombre BEFORE INSERT OR UPDATE OF anotador_user_id, anotador_nombre ON public.ronda_equipos FOR EACH ROW EXECUTE FUNCTION public.ronda_equipos_anotador_nombre();
+CREATE TRIGGER ronda_equipos_drives_solo_por_rpc BEFORE UPDATE OF drives ON public.ronda_equipos FOR EACH ROW EXECUTE FUNCTION public.ronda_equipos_drives_solo_por_rpc();
+CREATE TRIGGER ronda_equipos_handicap_de_club_solo_por_rpc BEFORE UPDATE OF handicap_equipo, handicap_equipo_juego, handicap_origen ON public.ronda_equipos FOR EACH ROW EXECUTE FUNCTION public.ronda_equipos_handicap_de_club_solo_por_rpc();
 CREATE TRIGGER ronda_equipos_scores_de_su_anotador BEFORE UPDATE OF scores ON public.ronda_equipos FOR EACH ROW EXECUTE FUNCTION public.ronda_equipos_scores_de_su_anotador();
+CREATE TRIGGER ronda_equipos_terminado_guard BEFORE INSERT OR UPDATE OF terminado_at, scores ON public.ronda_equipos FOR EACH ROW EXECUTE FUNCTION public.ronda_equipos_terminado_guard();
 CREATE TRIGGER update_ronda_equipos_updated_at BEFORE UPDATE ON public.ronda_equipos FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
 CREATE TRIGGER skins_congelado_tras_el_primer_golpe BEFORE INSERT OR DELETE OR UPDATE OF id, handicap, tees, ronda_id, scores, fuera_del_hoyo ON public.ronda_libre_jugadores FOR EACH ROW EXECUTE FUNCTION public.skins_congelado_jugador();
 CREATE TRIGGER update_ronda_libre_jugadores_updated_at BEFORE UPDATE ON public.ronda_libre_jugadores FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
@@ -4670,6 +5102,7 @@ revoke all on function public.descartar_ronda_libre(text) from public, anon, aut
 revoke all on function public.editar_handicap_inscrito(uuid,numeric,numeric,boolean,numeric,jsonb,jsonb) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.eliminar_cuenta(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.enroll_player(uuid,text,uuid,text,numeric,uuid,text) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.escribir_handicap_de_equipo_de_club(text,uuid,integer) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.exec_sql(text) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.finalizar_ronda_libre(text) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.grupos_fijos_guard_grupo() from public, anon, authenticated, service_role, postgres;
@@ -4682,6 +5115,7 @@ revoke all on function public.handle_new_user() from public, anon, authenticated
 revoke all on function public.is_draft_collaborator(uuid,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.liberar_equipo_de_ronda(text,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.log_role_change() from public, anon, authenticated, service_role, postgres;
+revoke all on function public.marcar_drive_equipo(uuid,text,integer,smallint) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.marcar_puntito_ronda_libre(text,uuid,integer,text,boolean,bigint,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.marcar_retiro_ronda_libre(text,uuid,integer,bigint,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.merge_ronda_player_scores(uuid,jsonb) from public, anon, authenticated, service_role, postgres;
@@ -4689,13 +5123,20 @@ revoke all on function public.notify_cerebro_weights_change() from public, anon,
 revoke all on function public.protect_last_admin() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.puede_anotar_ronda(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.rate_limit_hit(text,integer,integer) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.reabrir_equipo_de_ronda(text,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.reclamar_equipo_de_ronda(text,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.resolve_and_link_course(text,jsonb,real,text) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.restamp_round_metrics_target(uuid,numeric) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.rls_write_policies_audit() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.ronda_equipos_anotador_guard() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.ronda_equipos_anotador_nombre() from public, anon, authenticated, service_role, postgres;
+revoke all on function public.ronda_equipos_drives_solo_por_rpc() from public, anon, authenticated, service_role, postgres;
+revoke all on function public.ronda_equipos_handicap_de_club_solo_por_rpc() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.ronda_equipos_scores_de_su_anotador() from public, anon, authenticated, service_role, postgres;
+revoke all on function public.ronda_equipos_terminado_guard() from public, anon, authenticated, service_role, postgres;
+revoke all on function public.ronda_libre_equipo_falta_handicap(text,text,numeric) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.ronda_libre_falta_handicap_de_club(uuid) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.ronda_libre_tarjeta_completa(jsonb,integer) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.ronda_libre_tarjeta_tiene_golpes(jsonb,jsonb) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.ronda_libre_tiene_golpes(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.ronda_libre_x_sin_golpes(jsonb,jsonb) from public, anon, authenticated, service_role, postgres;
@@ -4703,6 +5144,7 @@ revoke all on function public.search_chunks_hybrid(public.vector,text,numeric,in
 revoke all on function public.skins_congelado_jugador() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.skins_congelado_ronda() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.tarjeta_tiene_anotaciones(jsonb) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.terminar_equipo_de_ronda(text,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.timba_registrar_secuencia(uuid,text,bigint,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.timba_ronda_para_escribir(text,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.torneo_con_grupos_fijos(uuid) from public, anon, authenticated, service_role, postgres;
@@ -4974,12 +5416,12 @@ grant SELECT ("analysis_level", "avatar_url", "cerebro_v3_enabled", "coach_acces
 grant UPDATE ("analysis_level", "avatar_url", "default_tee_color", "fecha_nacimiento", "genero", "golf_goals", "indice", "name", "nivel", "nivel_expires_at", "nivel_updated_at", "patterns_need_recalc", "target_deadline", "target_handicap", "target_set_at", "updated_at") on table public."profiles" to authenticated;
 grant SELECT ("avatar_url", "id", "indice", "indice_golfers", "name", "nivel") on table public."profiles" to anon;
 grant SELECT ("equipo_id", "jugador_id", "orden") on table public."ronda_equipo_jugadores" to anon;
-grant SELECT ("created_at", "handicap_equipo", "handicap_equipo_juego", "handicap_origen", "id", "nombre", "ronda_id", "scores") on table public."ronda_equipos" to anon;
+grant SELECT ("created_at", "drive_jugadores", "drives", "handicap_equipo", "handicap_equipo_juego", "handicap_origen", "id", "nombre", "ronda_id", "scores") on table public."ronda_equipos" to anon;
 grant INSERT ("created_at", "handicap", "handicap_de_inscripcion", "id", "is_guest", "nombre", "nombre_invitado", "pending_user_id", "perfil_sugerido_id", "ronda_id", "scores", "tarjeta_aceptada", "tees", "telefono_invitado", "updated_at", "user_id") on table public."ronda_libre_jugadores" to authenticated;
 grant SELECT ("created_at", "fuera_del_hoyo", "handicap", "handicap_de_inscripcion", "id", "is_guest", "nombre", "nombre_invitado", "pending_user_id", "ronda_id", "scores", "tarjeta_aceptada", "tees", "user_id") on table public."ronda_libre_jugadores" to authenticated;
 grant UPDATE ("created_at", "handicap", "handicap_de_inscripcion", "id", "is_guest", "nombre", "nombre_invitado", "pending_user_id", "perfil_sugerido_id", "ronda_id", "scores", "tarjeta_aceptada", "tees", "telefono_invitado", "updated_at", "user_id") on table public."ronda_libre_jugadores" to authenticated;
 grant SELECT ("fuera_del_hoyo", "handicap", "handicap_de_inscripcion", "id", "nombre", "ronda_id", "scores", "tees", "user_id") on table public."ronda_libre_jugadores" to anon;
-grant SELECT ("admin_mode", "admin_user_id", "codigo", "course_id", "course_name", "creador_id", "created_at", "es_demo", "estado", "fecha", "formato_juego", "hcp_pct", "holes", "hoyo_inicio", "id", "modo_juego", "recorridos", "tees") on table public."rondas_libres" to anon;
+grant SELECT ("admin_mode", "admin_user_id", "codigo", "course_id", "course_name", "creador_id", "created_at", "drives_minimo", "es_demo", "estado", "fecha", "formato_juego", "hcp_pct", "holes", "hoyo_inicio", "id", "modo_juego", "recorridos", "tees") on table public."rondas_libres" to anon;
 grant SELECT ("closed_at", "id", "player_id", "round_number", "status", "total_gross", "total_net", "total_points", "tournament_id") on table public."rounds" to anon;
 grant SELECT ("group_id", "id", "jugador_ronda_id", "player_id") on table public."tournament_group_players" to anon;
 grant SELECT ("id", "name", "ronda_libre_id", "sort_order", "tee_time", "tournament_id") on table public."tournament_groups" to anon;
@@ -5018,6 +5460,9 @@ grant EXECUTE on function public.eliminar_cuenta(uuid) to postgres;
 grant EXECUTE on function public.eliminar_cuenta(uuid) to service_role;
 grant EXECUTE on function public.enroll_player(uuid,text,uuid,text,numeric,uuid,text) to postgres;
 grant EXECUTE on function public.enroll_player(uuid,text,uuid,text,numeric,uuid,text) to service_role;
+grant EXECUTE on function public.escribir_handicap_de_equipo_de_club(text,uuid,integer) to authenticated;
+grant EXECUTE on function public.escribir_handicap_de_equipo_de_club(text,uuid,integer) to postgres;
+grant EXECUTE on function public.escribir_handicap_de_equipo_de_club(text,uuid,integer) to service_role;
 grant EXECUTE on function public.exec_sql(text) to postgres;
 grant EXECUTE on function public.exec_sql(text) to service_role;
 grant EXECUTE on function public.finalizar_ronda_libre(text) to anon;
@@ -5048,6 +5493,9 @@ grant EXECUTE on function public.liberar_equipo_de_ronda(text,uuid) to postgres;
 grant EXECUTE on function public.liberar_equipo_de_ronda(text,uuid) to service_role;
 grant EXECUTE on function public.log_role_change() to postgres;
 grant EXECUTE on function public.log_role_change() to service_role;
+grant EXECUTE on function public.marcar_drive_equipo(uuid,text,integer,smallint) to authenticated;
+grant EXECUTE on function public.marcar_drive_equipo(uuid,text,integer,smallint) to postgres;
+grant EXECUTE on function public.marcar_drive_equipo(uuid,text,integer,smallint) to service_role;
 grant EXECUTE on function public.marcar_puntito_ronda_libre(text,uuid,integer,text,boolean,bigint,uuid) to authenticated;
 grant EXECUTE on function public.marcar_puntito_ronda_libre(text,uuid,integer,text,boolean,bigint,uuid) to postgres;
 grant EXECUTE on function public.marcar_puntito_ronda_libre(text,uuid,integer,text,boolean,bigint,uuid) to service_role;
@@ -5071,6 +5519,9 @@ grant EXECUTE on function public.puede_anotar_ronda(uuid) to postgres;
 grant EXECUTE on function public.puede_anotar_ronda(uuid) to service_role;
 grant EXECUTE on function public.rate_limit_hit(text,integer,integer) to postgres;
 grant EXECUTE on function public.rate_limit_hit(text,integer,integer) to service_role;
+grant EXECUTE on function public.reabrir_equipo_de_ronda(text,uuid) to authenticated;
+grant EXECUTE on function public.reabrir_equipo_de_ronda(text,uuid) to postgres;
+grant EXECUTE on function public.reabrir_equipo_de_ronda(text,uuid) to service_role;
 grant EXECUTE on function public.reclamar_equipo_de_ronda(text,uuid) to authenticated;
 grant EXECUTE on function public.reclamar_equipo_de_ronda(text,uuid) to postgres;
 grant EXECUTE on function public.reclamar_equipo_de_ronda(text,uuid) to service_role;
@@ -5083,7 +5534,16 @@ grant EXECUTE on function public.rls_write_policies_audit() to postgres;
 grant EXECUTE on function public.rls_write_policies_audit() to service_role;
 grant EXECUTE on function public.ronda_equipos_anotador_guard() to postgres;
 grant EXECUTE on function public.ronda_equipos_anotador_nombre() to postgres;
+grant EXECUTE on function public.ronda_equipos_drives_solo_por_rpc() to postgres;
+grant EXECUTE on function public.ronda_equipos_handicap_de_club_solo_por_rpc() to postgres;
 grant EXECUTE on function public.ronda_equipos_scores_de_su_anotador() to postgres;
+grant EXECUTE on function public.ronda_equipos_terminado_guard() to postgres;
+grant EXECUTE on function public.ronda_libre_equipo_falta_handicap(text,text,numeric) to postgres;
+grant EXECUTE on function public.ronda_libre_equipo_falta_handicap(text,text,numeric) to service_role;
+grant EXECUTE on function public.ronda_libre_falta_handicap_de_club(uuid) to postgres;
+grant EXECUTE on function public.ronda_libre_falta_handicap_de_club(uuid) to service_role;
+grant EXECUTE on function public.ronda_libre_tarjeta_completa(jsonb,integer) to postgres;
+grant EXECUTE on function public.ronda_libre_tarjeta_completa(jsonb,integer) to service_role;
 grant EXECUTE on function public.ronda_libre_tarjeta_tiene_golpes(jsonb,jsonb) to postgres;
 grant EXECUTE on function public.ronda_libre_tarjeta_tiene_golpes(jsonb,jsonb) to service_role;
 grant EXECUTE on function public.ronda_libre_tiene_golpes(uuid) to postgres;
@@ -5100,6 +5560,9 @@ grant EXECUTE on function public.skins_congelado_ronda() to postgres;
 grant EXECUTE on function public.skins_congelado_ronda() to service_role;
 grant EXECUTE on function public.tarjeta_tiene_anotaciones(jsonb) to postgres;
 grant EXECUTE on function public.tarjeta_tiene_anotaciones(jsonb) to service_role;
+grant EXECUTE on function public.terminar_equipo_de_ronda(text,uuid) to authenticated;
+grant EXECUTE on function public.terminar_equipo_de_ronda(text,uuid) to postgres;
+grant EXECUTE on function public.terminar_equipo_de_ronda(text,uuid) to service_role;
 grant EXECUTE on function public.timba_registrar_secuencia(uuid,text,bigint,uuid) to postgres;
 grant EXECUTE on function public.timba_registrar_secuencia(uuid,text,bigint,uuid) to service_role;
 grant EXECUTE on function public.timba_ronda_para_escribir(text,uuid) to postgres;

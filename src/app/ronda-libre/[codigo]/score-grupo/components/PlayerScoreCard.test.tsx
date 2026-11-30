@@ -41,6 +41,7 @@ function renderTarjeta(golpes: number, formatoJuego: 'stroke_play' | 'stableford
       modoJuego="neto"
       formatoJuego={formatoJuego}
       showNetStableford
+      muestraGolpes
       pending={false}
       onChange={() => {}}
       theme={SCORER_THEME}
@@ -92,7 +93,7 @@ describe('PlayerScoreCard · tecla X del skins', () => {
         totals={{ gross, vsPar: gross ? gross - 4 : 0, out: 0, inn: gross, holesPlayed: Object.keys(golpes).length, parJugado: gross ? 4 : 0 }}
         played={Object.keys(golpes).length + Object.keys(p.fuera ?? {}).length}
         hcp={18} displayHcp={18} dotHcp={18} siAllocByHole={{ 12: 13 }} ordenHoyos={[11, 12]} holeDataMap={{ 12: HOYO }}
-        totalHoles={18} modoJuego="gross" formatoJuego={p.formatoJuego as FormatoJuego} showNetStableford={false} pending={false}
+        totalHoles={18} modoJuego="gross" formatoJuego={p.formatoJuego as FormatoJuego} showNetStableford={false} muestraGolpes={false} pending={false}
         onChange={() => {}} theme={SCORER_THEME} fuera={p.fuera} onFueraDelHoyo={p.onFuera}
       />,
     )

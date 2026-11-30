@@ -34,7 +34,7 @@ export function AccionesDeGestion({ tournamentStatus, opening, onCancel, onRever
             fontSize: '14px',
             padding: '12px 20px',
             minHeight: '44px',
-            borderRadius: '8px',
+            borderRadius: '12px',
             border: '1px solid var(--error-border)',
             cursor: 'pointer',
           }}
@@ -53,7 +53,7 @@ export function AccionesDeGestion({ tournamentStatus, opening, onCancel, onRever
             fontSize: '14px',
             padding: '12px 20px',
             minHeight: '44px',
-            borderRadius: '8px',
+            borderRadius: '12px',
             border: '1px solid var(--border-md)',
             cursor: opening ? 'not-allowed' : 'pointer',
           }}

@@ -34,9 +34,10 @@ export function casoSinTarjeta(
   return inscritoAprobado(status) ? 'crear' : 'no_juega'
 }
 
-const CAJA = { margin: '16px 20px 0', padding: '12px 14px', borderRadius: '10px', color: 'var(--text)', fontSize: '14px', lineHeight: 1.4 } as const
-/** Error (el golpe no se guarda): rojo tenue. */
-const CAJA_ERROR: React.CSSProperties = { ...CAJA, background: 'rgba(239,68,68,0.10)', border: '1px solid rgba(239,68,68,0.35)' }
+// Margen lateral 20: alineado con el padding de ScorecardPanel. Radio y padding de la escala de DESIGN.md §13.
+const CAJA = { margin: '16px 20px 0', padding: '12px 16px', borderRadius: '12px', color: 'var(--text)', fontSize: '14px', lineHeight: 1.4 } as const
+/** Error (el golpe no se guarda): tokens de error, que en oscuro suben la opacidad (un rgba fijo casi no se ve sobre navy). */
+const CAJA_ERROR: React.CSSProperties = { ...CAJA, background: 'var(--error-bg)', border: '1px solid var(--error-border)' }
 /** Informativo (no juega / no jugó): neutro, como el WD de PlayersTable. */
 const CAJA_NEUTRA: React.CSSProperties = { ...CAJA, background: 'var(--surface-soft)', border: '1px solid var(--surface-border)' }
 
