@@ -239,7 +239,7 @@ describe('materializeGroupScorecard — LB Open', () => {
   })
 })
 
-describe('motivoHoyoDeSalida — por ahora solo se inicia por el 1 (revisión Fable #933, P0-2)', () => {
+describe('motivoHoyoDeSalida — por el 10 solo un 9 hoyos de bola compartida (PR3 LB Open)', () => {
   const dos = [jugador('a'), jugador('b')]
   const grupos = [grupo('G1', ['a', 'b'])]
 
@@ -250,10 +250,18 @@ describe('motivoHoyoDeSalida — por ahora solo se inicia por el 1 (revisión Fa
     expect(motivoParaNoIniciar('stroke_play', dos, grupos, undefined, { hoyoInicio: 1 })).toBeNull()
   })
 
-  it('sale por el 10: no inicia, con un mensaje que dice qué cambiar (el board todavía cuenta desde el 1)', () => {
-    const motivo = 'Por ahora el torneo solo puede salir por el hoyo 1 (está configurado para salir por el 10). Cambia el hoyo de salida a 1 para iniciarlo.'
-    expect(motivoHoyoDeSalida(10)).toBe(motivo)
-    expect(motivoParaNoIniciar('scramble', dos, grupos, undefined, { hoyoInicio: 10 })).toBe(motivo)
+  it('scramble o foursome de 9 hoyos por el 10: el hoyo de salida no frena (el Padre-Hijo)', () => {
+    expect(motivoHoyoDeSalida(10, 9, 'scramble')).toBeNull()
+    expect(motivoHoyoDeSalida(10, 9, 'foursome')).toBeNull()
+  })
+
+  it('por el 10 en 18 hoyos, en individual, mejor bola o match play: no inicia y dice qué cambiar', () => {
+    const motivo = 'Por ahora solo un torneo de 9 hoyos en scramble o foursome puede salir por el hoyo 10 (este está configurado para salir por el 10). Cambia el hoyo de salida a 1 para iniciarlo.'
+    expect(motivoHoyoDeSalida(10, 18, 'scramble')).toBe(motivo)
+    expect(motivoHoyoDeSalida(10, null, 'scramble')).toBe(motivo)
+    for (const f of ['stroke_play', 'stableford', 'best_ball', 'match_play']) expect(motivoHoyoDeSalida(10, 9, f)).toBe(motivo)
+    expect(motivoParaNoIniciar('stroke_play', dos, grupos, undefined, { hoyoInicio: 10, holeCount: 9 })).toBe(motivo)
+    expect(motivoParaNoIniciar('scramble', dos, grupos, undefined, { hoyoInicio: 10, holeCount: 18 })).toBe(motivo)
   })
 })
 

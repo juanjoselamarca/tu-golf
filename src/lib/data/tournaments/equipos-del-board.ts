@@ -24,6 +24,7 @@ import { computeBestBallStandings, computeFoursomeStandings, computeScrambleStan
 import { bestBallResultsToLiveTeams, scrambleResultsToLiveTeams } from '@/app/torneo/[slug]/en-vivo/scrambleTeamsToLive'
 import { fetchBestBallTeams, fetchScrambleTeams, type EstadoPorTarjeta } from './teamLeaderboard'
 import { separarEquiposFuera } from './fuera-del-ranking'
+import { hoyosDeLaRondaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
 
 export interface EquiposDelBoard {
   /** Equipos que compiten, ya ordenados (podio y resultados del cierre). */
@@ -53,24 +54,28 @@ export async function armarEquiposDelBoard(
     courseHoles: CourseHole[]
     parTotal: number
     totalHoyos: number
+    /** `tournaments.hoyo_inicio`: un torneo de 9 por el 10 rankea los hoyos 10-18. Sin el dato, sale por el 1. */
+    hoyoInicio: number | null | undefined
     leerIndices: LeerIndicesDePerfil
     porTarjeta: EstadoPorTarjeta
   },
 ): Promise<EquiposDelBoard | null> {
   const { formato, modo, courseHoles, parTotal, totalHoyos } = args
   const modoLive = modo as 'gross' | 'neto'
+  // Los hoyos que juega la ronda (`hoyosDeLaRondaDelTorneo`): par, SI, «thru» y countback salen de esos.
+  const hoyos = hoyosDeLaRondaDelTorneo(args.hoyoInicio, totalHoyos)
   if (isSharedBallFormat(args.formatoReal)) {
     const { teams, memberNames, estadoPorEquipo } = await fetchScrambleTeams(supabase, args.tournamentId, args.porTarjeta)
     if (teams.length === 0) return null
     const equipos = args.formatoReal === 'foursome'
-      ? separarEquiposFuera(computeFoursomeStandings(teams, memberNames, courseHoles, parTotal, formato, modo, totalHoyos), estadoPorEquipo, modoLive)
-      : { enRanking: computeScrambleStandings(teams, courseHoles, parTotal, formato, modo, totalHoyos), fuera: [] }
+      ? separarEquiposFuera(computeFoursomeStandings(teams, memberNames, courseHoles, parTotal, formato, modo, hoyos), estadoPorEquipo, modoLive)
+      : { enRanking: computeScrambleStandings(teams, courseHoles, parTotal, formato, modo, hoyos), fuera: [] }
     return { ordenados: equipos.enRanking, live: scrambleResultsToLiveTeams(equipos.enRanking, memberNames, modoLive), memberNames, fuera: equipos.fuera }
   }
   if (args.formatoReal === 'best_ball') {
     const { teams, memberNames, estadoPorEquipo } = await fetchBestBallTeams(supabase, args.tournamentId, parTotal, args.leerIndices, args.porTarjeta)
     if (teams.length === 0) return null
-    const equipos = separarEquiposFuera(computeBestBallStandings(teams, courseHoles, parTotal, formato, modo, totalHoyos), estadoPorEquipo, modoLive)
+    const equipos = separarEquiposFuera(computeBestBallStandings(teams, courseHoles, parTotal, formato, modo, hoyos), estadoPorEquipo, modoLive)
     return { ordenados: equipos.enRanking, live: bestBallResultsToLiveTeams(equipos.enRanking, memberNames, modoLive), memberNames, fuera: equipos.fuera }
   }
   return null

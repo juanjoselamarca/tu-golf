@@ -8,6 +8,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
 import { isSharedBallFormat, resolveFormatoJuego } from '@/golf/formats'
 import { parDeLaRondaDelTorneo } from '@/golf/core/course-handicap'
+import { hoyoDeSalidaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
 import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
 import type { LegacyHcpContext } from '@/golf/leaderboard/types'
 import { fetchCourseHoles, fetchLegacyHcpContext, type Client } from './leaderboard'
@@ -82,7 +83,8 @@ export async function fetchContextoHcpDeEquipos(
   ])
   return {
     ctx,
-    parTotal: parDeLaRondaDelTorneo(hoyos, ronda1.holeCount, ctx.course?.par_total),
+    // Por el 10: el par de 10-18, no el de la ida (`hoyo_inicio`, #932).
+    parTotal: parDeLaRondaDelTorneo(hoyos, ronda1.holeCount, ctx.course?.par_total, hoyoDeSalidaDelTorneo(tournament.hoyo_inicio)),
     parDe18Hoyos: parDeLaRondaDelTorneo(hoyos, 18, ctx.course?.par_total),
   }
 }

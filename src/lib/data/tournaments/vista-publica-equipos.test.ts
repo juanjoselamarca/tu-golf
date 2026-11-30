@@ -8,6 +8,7 @@ import { vistaPublica } from './vista-publica'
 import { computeScrambleStandings } from '@/golf/leaderboard/team-standings'
 import { scrambleResultsToLiveTeams } from '@/app/torneo/[slug]/en-vivo/scrambleTeamsToLive'
 import type { ScrambleTeam } from '@/golf/formats'
+import { hoyosDesdeElUno } from '@/golf/core/hoyos-jugados'
 
 const HOLES = [
   { numero: 1, par: 4, stroke_index: 1 },
@@ -24,7 +25,7 @@ const NOMBRES = { A: ['Ana', 'Aldo'], B: ['Bea', 'Beto'] }
 function equiposParaVisor(visorConSesion: boolean) {
   const vista = vistaPublica({ visorConSesion, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'scramble' })
   // Exactamente las dos llamadas de page.tsx con `vista.modo`.
-  const ordered = computeScrambleStandings(EQUIPOS, HOLES, 12, 'scramble', vista.modo, 3)
+  const ordered = computeScrambleStandings(EQUIPOS, HOLES, 12, 'scramble', vista.modo, hoyosDesdeElUno(3))
   return scrambleResultsToLiveTeams(ordered, NOMBRES, vista.modo)
 }
 

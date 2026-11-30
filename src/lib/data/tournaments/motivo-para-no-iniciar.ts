@@ -15,6 +15,7 @@ import { JUGADORES_POR_MATCH } from '@/golf/ronda-libre/formato-tarjeta-de-grupo
 import { esHandicapDeClubValido, handicapDeClubMaximo } from '@/golf/ronda-libre/equipos-de-club'
 import type { TeamHandicapConfig } from '@/golf/formats/team-handicap'
 import { handicapDeEquipoCalculable, listaCorta, motivoTamanoDeEquipo } from '@/golf/torneo/gestion-en-juego'
+import { puedeSalirPorElDiez } from '@/golf/torneo/tarjeta-del-grupo'
 import { leerHandicapDeEquipo } from '@/lib/draft/team-config-legacy'
 import { esModoHcpWhs, sinIndiceEnNingunaParte, type InscritoConIndice } from '@/golf/core/compute-player-course-hcp'
 
@@ -89,7 +90,7 @@ export function motivoParaNoIniciar(
   teamConfig?: unknown,
   torneo: TorneoParaIniciarMotivo = {},
 ): string | null {
-  const motivoSalida = motivoHoyoDeSalida(torneo.hoyoInicio)
+  const motivoSalida = motivoHoyoDeSalida(torneo.hoyoInicio, torneo.holeCount, format)
   if (motivoSalida) return motivoSalida
 
   if (approvedPlayers.length < MIN_JUGADORES_PARA_INICIAR) {
@@ -128,13 +129,19 @@ export function motivoParaNoIniciar(
 }
 
 /**
- * Hoyo de salida: por ahora el torneo solo inicia saliendo por el 1. La tarjeta ya sabe salir por el 10, pero el
- * leaderboard, el «thru» y el desempate (countback) todavía cuentan los hoyos desde el 1: un torneo de 9 hoyos por el
- * 10 se vería sin scores en el board (revisión Fable de #933, P0-2). Se habilita de punta a punta en el PR3.
+ * Hoyo de salida. Por el 1 inicia siempre. Por el 10, solo una ronda de 9 hoyos en scramble o foursome
+ * (`puedeSalirPorElDiez`): su tarjeta, el board de equipos, el par, el hándicap de equipo (ratings de la vuelta), el
+ * «thru» y el countback ya usan los hoyos 10-18 (`hoyosDeLaRondaDelTorneo`). El board individual, la mejor bola, el
+ * match play, la TV y el historial desde `hole_scores` todavía cuentan desde el 1, así que esos siguen frenados.
  */
-export function motivoHoyoDeSalida(hoyoInicio: number | null | undefined): string | null {
+export function motivoHoyoDeSalida(
+  hoyoInicio: number | null | undefined,
+  holeCount?: number | null,
+  format?: string | null,
+): string | null {
   if (hoyoInicio == null || hoyoInicio === 1) return null
-  return `Por ahora el torneo solo puede salir por el hoyo 1 (está configurado para salir por el ${hoyoInicio}). Cambia el hoyo de salida a 1 para iniciarlo.`
+  if (hoyoInicio === 10 && puedeSalirPorElDiez(holeCount, format)) return null
+  return `Por ahora solo un torneo de 9 hoyos en scramble o foursome puede salir por el hoyo 10 (este está configurado para salir por el ${hoyoInicio}). Cambia el hoyo de salida a 1 para iniciarlo.`
 }
 
 const conJugadores = <G extends GrupoParaIniciar>(groups: G[]): G[] => groups.filter((g) => g.players.length > 0)

@@ -14,6 +14,7 @@
 // `resolveScoringCourseHcp`, el gate por torneo.
 
 import { puntosStablefordHoyo, strokesRecibidosEnHoyo } from './scoring'
+import { hoyosDeLaRonda, mitadJugada } from './hoyos-jugados'
 import { handicapQueJuega, type ModoJuego } from './rules'
 import { isStablefordFormat, resolveFormatoJuego } from '@/golf/formats'
 import {
@@ -45,6 +46,11 @@ export interface CourseHandicapDeScoringArgs {
    * `hcpPctEfectivo` (scramble/foursome y gross → 100). Ver `resolveScoringCourseHcp`.
    */
   hcpPct: number
+  /**
+   * `tournaments.hoyo_inicio`. Un torneo de 9 por el 10 mide contra el par de 10-18 y con los ratings de la vuelta
+   * (`back_*`). Default 1: la ida, como siempre.
+   */
+  hoyoInicio?: number
 }
 
 /**
@@ -59,15 +65,16 @@ export interface CourseHandicapDeScoringArgs {
  * revés, en silencio, durante todo el torneo.
  */
 export function courseHandicapDeScoring(args: CourseHandicapDeScoringArgs): number {
-  const { mode, player, tournament, courseTees, courseHoles, holeCount, hcpPct } = args
+  const { mode, player, tournament, courseTees, courseHoles, holeCount, hcpPct, hoyoInicio = 1 } = args
   return resolveScoringCourseHcp(
     mode,
     player,
     tournament,
     courseTees,
-    parDeLosHoyosJugados(courseHoles, holeCount),
+    parDeLosHoyosJugados(courseHoles, holeCount, hoyoInicio),
     holeCount,
     hcpPct,
+    mitadJugada(hoyosDeLaRonda(hoyoInicio, holeCount)) ?? 'front',
   )
 }
 

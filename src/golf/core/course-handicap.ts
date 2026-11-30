@@ -320,12 +320,19 @@ async function resolveNineHolePar(
  *
  * El corte a `roundHoles` es de acá y no de `hoyosDeLaVuelta`: esa devuelve la
  * cancha entera a propósito (una ronda de 9 puede jugar los hoyos 10-18).
+ *
+ * `hoyoInicio` (default 1): la ronda corta desde ese hoyo, en orden de juego. Un 9 por el 10 suma el par de 10-18
+ * (antes sumaba el de la ida). Con 1 es exactamente el corte de siempre. Si el catálogo no tiene ningún hoyo desde
+ * `hoyoInicio` (cancha de 9 hoyos), corta desde el primero: el torneo no deja salir por el 10 en esa cancha.
  */
 export function parDeLosHoyosJugados(
   holes: Array<{ numero: number; par: number | null }>,
   roundHoles: number,
+  hoyoInicio = 1,
 ): number {
-  const hoyos = hoyosDeLaVuelta(holes, roundHoles).slice(0, roundHoles)
+  const vuelta = hoyosDeLaVuelta(holes, roundHoles)
+  const desde = Math.max(0, vuelta.findIndex((h) => h.numero >= hoyoInicio))
+  const hoyos = [...vuelta.slice(desde), ...vuelta.slice(0, desde)].slice(0, roundHoles)
   const faltantes = Math.max(0, roundHoles - hoyos.length)
   return hoyos.reduce((sum, h) => sum + h.par, 0) + faltantes * PAR_FALLBACK
 }
@@ -352,8 +359,10 @@ export function parDeLaRondaDelTorneo(
   catalogo: Array<{ numero: number; par: number | null }>,
   roundHoles: number,
   parDeLaCancha: number | null | undefined,
+  /** `tournaments.hoyo_inicio`: un torneo de 9 por el 10 mide contra el par de 10-18. */
+  hoyoInicio = 1,
 ): number {
-  if (catalogo.length > 0) return parDeLosHoyosJugados(catalogo, roundHoles)
+  if (catalogo.length > 0) return parDeLosHoyosJugados(catalogo, roundHoles, hoyoInicio)
   return parDeVariasVueltas(
     parDeLaCancha,
     vueltasDeLaRonda(hoyosDeUnaVuelta(parDeLaCancha), roundHoles),
@@ -409,9 +418,16 @@ export function ratingsPublicadosDe9(
 export function ratingsDe9DelTee(
   tee: TeeRatings,
   parDeLaCancha: number,
+  /**
+   * Mitad que se juega (default `front`, el comportamiento de siempre). Con `back` toma `back_*`: un torneo de 9 por
+   * el 10 en Los Leones medía con el CR/slope de la ida (37.8/137) en vez del de la vuelta (37.3/147).
+   */
+  mitad: MitadDeLaCancha = 'front',
 ): { slope: number; courseRating: number } {
-  if (tee.front_course_rating != null) {
-    return { slope: tee.front_slope_rating ?? tee.slope, courseRating: tee.front_course_rating }
+  const crPublicado = mitad === 'back' ? tee.back_course_rating : tee.front_course_rating
+  const slopePublicado = mitad === 'back' ? tee.back_slope_rating : tee.front_slope_rating
+  if (crPublicado != null) {
+    return { slope: slopePublicado ?? tee.slope, courseRating: crPublicado }
   }
   // Un `rating` IMPOSIBLE deja a este eslabón SIN dato utilizable, y hay que
   // decirlo: `resolverRatingEnEscalaDe9` devuelve el par cuando se rinde, y ese
@@ -421,7 +437,7 @@ export function ratingsDe9DelTee(
   // que el eslabón de abajo corre igual que si el tee no publicara nada.
   const { courseRating, escala } = resolverRatingEnEscalaDe9(tee.rating, parDeLaCancha)
   return {
-    slope: tee.front_slope_rating ?? tee.slope,
+    slope: slopePublicado ?? tee.slope,
     courseRating: escala === 'imposible' ? NaN : courseRating,
   }
 }

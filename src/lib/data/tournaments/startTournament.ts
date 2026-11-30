@@ -436,6 +436,7 @@ export async function materializeGroupScorecard(
           parTotal: hcpEquipos.parTotal,
           holeCount: ronda1.holeCount,
           parDe18Hoyos: hcpEquipos.parDe18Hoyos,
+          hoyoInicio: hoyoDeSalidaDelTorneo(t.hoyo_inicio),
         })
         // `motivoParaNoIniciar` ya bloquea las configuraciones sin handicap: si
         // igual llega acá, no se arma un equipo que puntuaría con 0 golpes.

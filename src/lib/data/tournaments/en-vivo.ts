@@ -30,6 +30,7 @@ import {
 import type { FormatoJuego, ModoJuego } from '@/golf/core/rules'
 import { hoyosDeLaVuelta } from '@/golf/courses/vueltas'
 import { parDeLaRondaDelTorneo } from '@/golf/core/course-handicap'
+import { hoyoDeSalidaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
 import { captureError } from '@/lib/error-tracking'
 import type { WithdrawnEntry } from '@/app/torneo/[slug]/types'
 import { fetchWithdrawnPlayers, pieDeTarjetas, separarTarjetasFueraDelRanking } from './fuera-del-ranking'
@@ -55,6 +56,8 @@ export interface TorneoEnVivoRow {
   formato_juego: string | null
   modo_juego: string | null
   hole_count: number | null
+  /** 1 o 10 (#932). Un torneo de 9 por el 10 juega 10-18. */
+  hoyo_inicio?: number | null
   total_rounds: number | null
   status: string | null
   date_start: string | null
@@ -71,7 +74,7 @@ export interface TorneoEnVivoRow {
 }
 
 const TORNEO_EN_VIVO_SELECT =
-  'id, slug, name, format, formato_juego, modo_juego, hole_count, total_rounds, status, date_start, date_end, organizer_id, course_id, tees, hcp_calc_mode, hcp_pct, ' +
+  'id, slug, name, format, formato_juego, modo_juego, hole_count, hoyo_inicio, total_rounds, status, date_start, date_end, organizer_id, course_id, tees, hcp_calc_mode, hcp_pct, ' +
   'courses(nombre, par_total), categories(id, name), tournament_groups(id, name, ronda_libre_id, tournament_group_players(player_id, jugador_ronda_id))'
 
 /**
@@ -165,7 +168,7 @@ export async function armarTorneoEnVivo(
   // El par de la ronda sale del catálogo y lo necesitan las tres ramas (board
   // individual, equipos y cabecera): una sola respuesta para la misma pregunta.
   const individualHoles = row.course_id ? await fetchCourseHoles(supabase, row.course_id) : []
-  const parTotal = parDeLaRondaDelTorneo(individualHoles, holeCount, row.courses?.par_total)
+  const parTotal = parDeLaRondaDelTorneo(individualHoles, holeCount, row.courses?.par_total, hoyoDeSalidaDelTorneo(row.hoyo_inicio))
   const boardHoles = hoyosDeLaVuelta(individualHoles, holeCount)
   const ctx: TournamentLeaderboardContext = {
     parTotal,
@@ -248,7 +251,7 @@ export async function armarTorneoEnVivo(
       // van al pie; el WD/DQ de un equipo que sigue va marcado en su fila.
       const equipos = await armarEquiposDelBoard(sb, {
         tournamentId: row.id, formatoReal, formato, modo, courseHoles: boardHoles, parTotal,
-        totalHoyos: holeCount, leerIndices: opciones.leerIndices, porTarjeta,
+        totalHoyos: holeCount, hoyoInicio: row.hoyo_inicio, leerIndices: opciones.leerIndices, porTarjeta,
       })
       if (equipos) {
         teams = equipos.live

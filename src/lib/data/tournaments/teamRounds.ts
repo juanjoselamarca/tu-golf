@@ -25,6 +25,7 @@ import {
   type PlayerForCourseHcp,
 } from '@/golf/core/compute-player-course-hcp'
 import type { LegacyHcpContext } from '@/golf/leaderboard/types'
+import { hoyosDeLaRonda, mitadJugada } from '@/golf/core/hoyos-jugados'
 
 /**
  * Formatos por equipos con scoring en cancha FUNCIONAL: `score-grupo` carga
@@ -72,7 +73,8 @@ export type { HandicapsDeEquipo }
  *
  * `parTotal` y `holeCount` son los de la ronda; `parDe18Hoyos`, el de una
  * ronda de 18 en la misma cancha (ambos de `parDeLaRondaDelTorneo`: una cancha
- * de 9 se recorre dos veces).
+ * de 9 se recorre dos veces). `hoyoInicio` (`tournaments.hoyo_inicio`): una ronda de 9 por el 10 mide el de juego con
+ * los ratings de la vuelta (`back_*`) y su `parTotal` es el de 10-18 (`fetchContextoHcpDeEquipos`).
  */
 export function handicapsDeEquipoDelGrupo(args: {
   formato: string | null | undefined
@@ -82,13 +84,15 @@ export function handicapsDeEquipoDelGrupo(args: {
   parTotal: number
   holeCount: number
   parDe18Hoyos: number
+  hoyoInicio?: number
 }): HandicapsDeEquipo {
-  const { formato, members, handicap, ctx, parTotal, holeCount, parDe18Hoyos } = args
+  const { formato, members, handicap, ctx, parTotal, holeCount, parDe18Hoyos, hoyoInicio = 1 } = args
   const torneo = { tees: ctx.tees, courses: ctx.course }
+  const mitad = mitadJugada(hoyosDeLaRonda(hoyoInicio, holeCount)) ?? 'front'
   const equipoEn = (par: number, hoyos: number) =>
     handicapDeEquipo(
       formato,
-      members.map((p) => courseHandicapSinRedondearDelTorneo(ctx.mode, p, torneo, ctx.courseTees, par, hoyos)),
+      members.map((p) => courseHandicapSinRedondearDelTorneo(ctx.mode, p, torneo, ctx.courseTees, par, hoyos, mitad)),
       handicap,
     )
 

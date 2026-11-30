@@ -2,6 +2,7 @@
 // el mismo motor que el board, también en 9 hoyos (mitad del handicap de equipo 18h).
 import { describe, it, expect } from 'vitest'
 import { totalesBolaCompartida, hoyosDelMotor, hoyosDeBolaCompartida } from './bola-compartida'
+import { hoyosDesdeElUno } from '@/golf/core/hoyos-jugados'
 import { computeScrambleStandings, computeFoursomeStandings } from '../leaderboard/team-standings'
 
 // Cancha de 18 con SI esparcido; la ronda juega los primeros 9.
@@ -16,7 +17,7 @@ describe('totalesBolaCompartida', () => {
     const t = totalesBolaCompartida('scramble', conJuego, nueve)
     expect(t.overUnderNeto).toBe(6)
     const [board] = computeScrambleStandings(
-      [{ id: 'e1', nombre: 'Padre e hijo', scores, teamHandicap: 10, teamHandicapJuego: 3 }], cancha, 72, 'scramble', 'neto', 9,
+      [{ id: 'e1', nombre: 'Padre e hijo', scores, teamHandicap: 10, teamHandicapJuego: 3 }], cancha, 72, 'scramble', 'neto', hoyosDesdeElUno(9),
     )
     expect(t.overUnderNeto).toBe(board.overUnderNeto)
     expect(totalesBolaCompartida('foursome', conJuego, nueve).overUnderNeto).toBe(6)
@@ -27,7 +28,7 @@ describe('totalesBolaCompartida', () => {
     expect(t.overUnderGross).toBe(9)
     expect(t.overUnderNeto).toBe(4)
     const [board] = computeScrambleStandings(
-      [{ id: 'e1', nombre: 'Padre e hijo', scores, teamHandicap: 10 }], cancha, 72, 'scramble', 'neto', 9,
+      [{ id: 'e1', nombre: 'Padre e hijo', scores, teamHandicap: 10 }], cancha, 72, 'scramble', 'neto', hoyosDesdeElUno(9),
     )
     expect(t.totalNeto).toBe(board.totalNeto)
     expect(t.overUnderNeto).toBe(board.overUnderNeto)
@@ -36,7 +37,7 @@ describe('totalesBolaCompartida', () => {
   it('foursome neto 9h: mismo neto que el board con el handicap almacenado', () => {
     const t = totalesBolaCompartida('foursome', equipo, nueve)
     const [board] = computeFoursomeStandings(
-      [{ id: 'e1', nombre: 'Padre e hijo', scores, teamHandicap: 10 }], { e1: ['A', 'B'] }, cancha, 72, 'foursome', 'neto', 9,
+      [{ id: 'e1', nombre: 'Padre e hijo', scores, teamHandicap: 10 }], { e1: ['A', 'B'] }, cancha, 72, 'foursome', 'neto', hoyosDesdeElUno(9),
     )
     expect(t.overUnderNeto).toBe(board.overUnderNeto)
     expect(t.overUnderNeto).toBe(4)
