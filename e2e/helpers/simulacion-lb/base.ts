@@ -70,6 +70,8 @@ export class Bitacora {
 export async function foto(page: Page, nombre: string, arbol = true): Promise<string> {
   const dir = evidenciaDir()
   const ruta = join(dir, `${nombre}.png`)
+  await page.waitForLoadState('networkidle', { timeout: 8_000 }).catch(() => {})
+  await page.getByText(/^Cargando/).first().waitFor({ state: 'hidden', timeout: 12_000 }).catch(() => {})
   await page.screenshot({ path: ruta, fullPage: true }).catch(() => {})
   if (arbol) {
     const snap = await page.locator('body').ariaSnapshot({ timeout: 5_000 }).catch((e) => `(sin árbol: ${e})`)

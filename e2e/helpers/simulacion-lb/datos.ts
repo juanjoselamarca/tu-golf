@@ -25,7 +25,7 @@ export const JUNIORS = [
   j('j3', 'Cata Sim Undurraga', 'F', 12.0, 'rojo'),
   j('j4', 'Nico Sim Prieto', 'M', 0.0, 'negras'),
   j('j5', 'Vicente Sim Edwards', 'M', 18.7, 'blanco'),
-  j('j6', 'Martín Sim Sinindice', 'M', null, 'blanco'), // junior sin índice
+  j('j6', 'Martín Sim Sinindice', 'M', null, 'blanco'), // junior sin índice: con cuenta la app no lo deja inscribirse (hallazgo)
 ]
 /** Seniors (varios son padres en el Padre-Hijo) */
 export const SENIORS = [

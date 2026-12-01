@@ -1,6 +1,7 @@
 import { test, type Browser, type BrowserContext, type Page } from '@playwright/test'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { adminDePruebas, Bitacora, foto, login } from './helpers/simulacion-lb/base'
-import { crearCuentas, limpiar, ORGANIZADOR } from './helpers/simulacion-lb/datos'
+import { crearCuentas, email, LEONES_VARONES, MATCHES, jugador, JUNIORS, limpiar, ORGANIZADOR, PAREJAS, SENIORS, type Jugador } from './helpers/simulacion-lb/datos'
 
 /**
  * Simulación del LB Open (jue 10-dic-2026, Los Leones) de punta a punta en la BASE DE PRUEBAS: el organizador arma los
@@ -39,7 +40,16 @@ test('LB Open: simulación completa', async ({ browser }) => {
   const org = await orgCtx.newPage()
   try {
     await login(org, ORGANIZADOR.email)
-    await explorarOrganizador(org, b)
+    const ev = await explorarOrganizador(org, b)
+    if (llegaA('inscripcion')) {
+      await explorarInscripcion(browser, b, ev)
+      await inscribirTodos(browser, b, ev)
+      for (const [nombre, url] of [['30-panel-ryder-inscritos', ev.ryder], ['31-panel-ph-inscritos', ev.ph]]) {
+        await org.goto(url); await foto(org, nombre)
+      }
+      await chequeosDeBase(admin, b, ev)
+    }
+    if (llegaA('armado')) await armarMatchesRyder(org, b, ev)
   } finally {
     b.volcar()
   }
@@ -82,7 +92,9 @@ async function crearTorneoPorUI(p: Page, b: Bitacora, cfg: ConfigTorneo): Promis
   return p.url()
 }
 
-async function explorarOrganizador(p: Page, b: Bitacora) {
+type Evento = { ryder: string; ph: string; portada: string; slugRyder: string; slugPh: string }
+
+async function explorarOrganizador(p: Page, b: Bitacora): Promise<Evento> {
   const ryder = await crearTorneoPorUI(p, b, { nombre: 'SIM LB Ryder Junior vs Senior', formato: 'Match Play', categorias: ['Junior', 'Senior'], foto: '10-ryder' })
   b.log(`ryder url ${ryder}`)
   const ph = await crearTorneoPorUI(p, b, { nombre: 'SIM LB Padre-Hijo', formato: 'Scramble', categorias: ['General'], foto: '11-ph' })
@@ -104,4 +116,118 @@ async function explorarOrganizador(p: Page, b: Bitacora) {
     await p.waitForTimeout(2000)
   }
   await foto(p, '15-ryder-abierto')
+  const wa = await p.getByRole('link', { name: 'Compartir por WhatsApp' }).getAttribute('href')
+  b.log(`whatsapp ryder: ${decodeURIComponent(wa?.split('text=')[1] ?? '')}`)
+  const portada = await p.getByRole('link', { name: 'Ver portada' }).getAttribute('href')
+  const slugDe = (u: string) => u.split('/organizador/')[1].split('/')[0]
+  return { ryder, ph, portada: portada!, slugRyder: slugDe(ryder), slugPh: slugDe(ph) }
+}
+
+/** Cada jugador se inscribe por el link de su torneo: con cuenta (login + «Inscribirme») o como invitado. */
+async function inscribirTodos(browser: Browser, b: Bitacora, ev: Evento) {
+  const entradas: Array<{ j: Jugador; slug: string; torneo: string }> = [
+    ...[...JUNIORS, ...SENIORS].map((j) => ({ j, slug: ev.slugRyder, torneo: 'ryder' })),
+    ...PAREJAS.flatMap((pa) => [pa.hijo, pa.padre]).map((k) => ({ j: jugador(k), slug: ev.slugPh, torneo: 'ph' })),
+  ]
+  const porJugador = new Map<string, typeof entradas>()
+  for (const e of entradas) porJugador.set(e.j.clave, [...(porJugador.get(e.j.clave) ?? []), e])
+  for (const [claveFila, lista] of porJugador) {
+    const clave = claveFila.replace('-reintento', '')
+    const ctx = await nuevoContexto(browser, b, `inscripcion-${claveFila}`)
+    const p = await ctx.newPage()
+    const j = { ...jugador(clave), ...(claveFila.endsWith('-reintento') ? { indice: 22.0 } : {}) }
+    try {
+      if (j.cuenta) await login(p, email(clave))
+      for (const e of lista) {
+        await p.goto(`/torneo/${e.slug}/unirse`)
+        await p.getByText(/^Cargando/).first().waitFor({ state: 'hidden', timeout: 15_000 }).catch(() => {})
+        if (j.cuenta) {
+          await p.getByRole('button', { name: 'Inscribirme' }).click()
+        } else {
+          await p.getByRole('textbox', { name: /Tu nombre/ }).fill(j.nombre)
+          if (j.indice != null) await p.getByRole('textbox', { name: /Índice de handicap/ }).fill(String(j.indice))
+          await p.getByRole('button', { name: 'Scorear como invitado' }).click()
+        }
+        await p.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {})
+        await p.waitForTimeout(1200)
+        if (clave === 'j1' || clave === 'j8') await foto(p, `24-tras-inscribirse-${clave}-${e.torneo}`)
+        b.log(`inscripción ${clave} ${e.torneo} → ${p.url()}`)
+      }
+    } catch (err) {
+      await foto(p, `24-error-inscripcion-${clave}`)
+      if (j.indice == null) {
+        b.hallazgo({ sev: 'P2', rol: `jugador ${clave}`, que: 'Un junior CON cuenta y sin índice no puede inscribirse («Necesitas tu índice de handicap», sin botón Inscribirme), pero un invitado SIN cuenta sí puede dejar el índice vacío: dos reglas para lo mismo.', evidencia: `24-error-inscripcion-${clave}.png` })
+        // Sigue como en la vida real: carga su índice y vuelve a inscribirse.
+        await adminDePruebas().from('profiles').update({ indice: 22.0 }).eq('email', email(clave))
+        lista.forEach((e) => porJugador.set(`${clave}-reintento`, [...(porJugador.get(`${clave}-reintento`) ?? []), e]))
+      } else {
+        b.hallazgo({ sev: 'P1', rol: `jugador ${clave}`, que: `no pudo inscribirse: ${String(err).slice(0, 200)}` })
+      }
+    } finally {
+      await ctx.close()
+    }
+  }
+}
+
+/** Lo que quedó en la base tras armar e inscribir: cada condición del evento real que no se cumple es un hallazgo. */
+async function chequeosDeBase(admin: SupabaseClient, b: Bitacora, ev: Evento) {
+  const { data: ts } = await admin.from('tournaments').select('id, slug, formato_juego, modo_juego, hole_count, hoyo_inicio, course_id').in('slug', [ev.slugRyder, ev.slugPh])
+  const ph = ts?.find((t) => t.slug === ev.slugPh)
+  const ry = ts?.find((t) => t.slug === ev.slugRyder)
+  b.log(`base: ${JSON.stringify(ts)}`)
+  if (ph?.hoyo_inicio !== 10) b.hallazgo({ sev: 'P0', rol: 'organizador', que: `El Padre-Hijo quedó saliendo por el hoyo ${ph?.hoyo_inicio}: ni el editor ni el panel permiten elegir «sale por el 10» (tournaments.hoyo_inicio solo se escribe por SQL). La portada dice «Hoyos 1-9».`, evidencia: '20-portada-anonimo.png', donde: 'src/app/organizador/nuevo/sections/RondasSection.tsx:128 (solo 18/9 hoyos)' })
+  if (ry?.modo_juego !== 'neto') b.hallazgo({ sev: 'P0', rol: 'organizador', que: `El Ryder quedó en modo ${ry?.modo_juego} aunque se eligió Neto` })
+  for (const t of [ry, ph]) if (t?.course_id !== LEONES_VARONES) b.hallazgo({ sev: 'P1', rol: 'organizador', que: `${t?.slug} quedó en la carta ${t?.course_id}, no en FedeGolf VARONES` })
+  const { data: cats } = await admin.from('categories').select('id, name').eq('tournament_id', ry!.id)
+  const { data: pls, error: ePls } = await admin.from('players').select('id, name, category_id, handicap_at_registration').eq('tournament_id', ry!.id)
+  if (ePls) b.log(`players: ${ePls.message}`)
+  const sinCat = (pls ?? []).filter((x) => !x.category_id)
+  b.log(`ryder categorías ${JSON.stringify(cats)} · jugadores ${JSON.stringify(pls)}`)
+  if (sinCat.length) b.hallazgo({ sev: 'P0', rol: 'organizador', que: `${sinCat.length} de ${pls?.length} inscritos al Ryder por el link quedaron SIN categoría (Junior/Senior) y el panel no tiene cómo asignarla: la copa arma sus lados con players.category_id, así que no hay marcador de copa. Solo «Buscar jugador» del organizador pone categoría.`, evidencia: '30-panel-ryder-inscritos.png', donde: 'src/app/organizador/[slug]/jugadores/components/PlayersTable.tsx:188 (solo lectura) · src/lib/data/tournaments/copa.ts:10' })
+}
+
+async function explorarInscripcion(browser: Browser, b: Bitacora, ev: Evento) {
+  // Con cuenta: entra por la portada, toca el Ryder, se inscribe.
+  const c1 = await nuevoContexto(browser, b, 'jugador-j1')
+  const p1 = await c1.newPage()
+  await p1.goto(ev.portada)
+  await foto(p1, '20-portada-anonimo')
+  await login(p1, 'j1@sim-lb.golfersplus-test.local')
+  await p1.goto(ev.portada)
+  await foto(p1, '21-portada-con-sesion')
+  await p1.goto(`/torneo/${ev.slugRyder}/unirse`)
+  await foto(p1, '22-unirse-ryder-con-sesion')
+  // Sin cuenta: Padre-Hijo.
+  const c2 = await nuevoContexto(browser, b, 'invitado-j8')
+  const p2 = await c2.newPage()
+  await p2.goto(`/torneo/${ev.slugPh}/unirse`)
+  await foto(p2, '23-unirse-ph-invitado')
+  await c1.close(); await c2.close()
+}
+
+/** El organizador arma los 6 matches del Ryder como grupos de salida de 2 y asigna a cada jugador desde la tabla. */
+async function armarMatchesRyder(p: Page, b: Bitacora, ev: Evento) {
+  await p.goto(ev.ryder)
+  for (const [k, m] of MATCHES.entries()) {
+    await p.getByRole('textbox', { name: 'Ej: Grupo 1' }).fill(m.valor === 2 ? 'Capitanes' : `Match ${k + 1}`)
+    await p.getByRole('button', { name: 'Crear grupo' }).click()
+    await p.waitForTimeout(1200)
+  }
+  await foto(p, '32-ryder-grupos-creados')
+  for (const [k, m] of MATCHES.entries()) {
+    for (const clave of [m.junior, m.senior]) {
+      const fila = p.getByRole('row', { name: new RegExp(jugador(clave).nombre) })
+      const sel = fila.getByRole('combobox')
+      if (!(await sel.count())) { b.hallazgo({ sev: 'P1', rol: 'organizador', que: `sin selector de grupo para ${jugador(clave).nombre}` }); continue }
+      await sel.selectOption({ label: m.valor === 2 ? 'Capitanes' : `Match ${k + 1}` }).catch((e) => b.log(`asignar ${clave}: ${e}`))
+      await p.waitForTimeout(700)
+    }
+  }
+  await foto(p, '33-ryder-matches-armados')
+  // Puntaje personalizado: Capitanes vale 2, el resto 1.
+  await p.getByRole('switch', { name: 'Puntaje personalizado' }).click()
+  await p.waitForTimeout(1500)
+  await foto(p, '34-ryder-puntaje-personalizado')
+  const iniciar = p.getByRole('button', { name: /^Iniciar torneo/ })
+  b.log(`iniciar: ${await iniciar.textContent()} habilitado=${await iniciar.isEnabled()} motivo=${await p.getByRole('status').allTextContents()}`)
 }
