@@ -538,7 +538,7 @@ GRANT EXECUTE ON FUNCTION public.marcar_drive_equipo(uuid, text, integer, smalli
 -- ── finalizar_ronda_libre ───────────────────────────────────────────────────────────────────────────────────────
 -- Misma compuerta: en una tarjeta de torneo con anotador, el cierre es solo del anotador vigente. Sin esto, un
 -- anotador anterior que además juega en la tarjeta (puede_anotar_ronda: jugador) o el organizador (creador) la
--- cerraban desde su teléfono. Misma firma: los GRANT se conservan.
+-- cerraban desde su teléfono. Misma firma; los GRANT se repiten abajo, idénticos.
 CREATE OR REPLACE FUNCTION public.finalizar_ronda_libre(p_codigo text)
  RETURNS boolean
  LANGUAGE plpgsql
@@ -601,6 +601,10 @@ BEGIN
   RETURN FOUND;
 END;
 $function$;
+
+-- Los mismos que ya tenía (schema.sql): anon, authenticated y service_role.
+REVOKE ALL ON FUNCTION public.finalizar_ronda_libre(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.finalizar_ronda_libre(text) TO anon, authenticated, service_role;
 
 -- ── cambiar_anotador_de_grupo ────────────────────────────────────────────────────────────────────────────────────
 -- Espejo SQL de `anotacionDeLaTarjeta` (src/golf/torneo/tarjeta-del-grupo.ts): con anotador, la tarjeta queda
