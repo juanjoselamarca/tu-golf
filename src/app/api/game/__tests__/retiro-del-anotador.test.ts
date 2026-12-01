@@ -1,0 +1,83 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const anota = vi.fn()
+vi.mock('@/lib/data/tournaments/anotador-del-inscrito', () => ({ anotaLasTarjetasDeLosInscritos: (...a: unknown[]) => anota(...a) }))
+vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
+
+import { disqualifyPlayer, reinstatePlayer, withdrawPlayer } from '../player-status-actions'
+
+type Fila = { id: string; user_id: string | null; status: string | null }
+let filas: Fila[]
+let updates: Array<{ cambios: Record<string, unknown>; filtros: Array<[string, unknown]> }>
+
+/** Supabase falso: lee `players` y registra el UPDATE con sus filtros. */
+function svcFalso() {
+  return {
+    from: () => ({
+      select: () => ({ in: (_c: string, ids: string[]) => ({ eq: async () => ({ data: filas.filter(f => ids.includes(f.id)), error: null }) }) }),
+      update: (cambios: Record<string, unknown>) => {
+        const reg = { cambios, filtros: [] as Array<[string, unknown]> }
+        updates.push(reg)
+        const q = {
+          in: (c: string, v: unknown) => { reg.filtros.push([c, v]); return q },
+          eq: (c: string, v: unknown) => { reg.filtros.push([c, v]); return q },
+          then: (r: (x: { error: null }) => unknown) => r({ error: null }),
+        }
+        return q
+      },
+    }),
+  } as never
+}
+
+const ORG = 'org'
+beforeEach(() => {
+  anota.mockReset()
+  updates = []
+  filas = [{ id: 'p1', user_id: 'u1', status: 'approved' }, { id: 'p2', user_id: null, status: 'approved' }]
+})
+
+describe('retiro (WD) desde el scorer de torneo', () => {
+  it('el anotador de las dos tarjetas retira a la pareja en un solo UPDATE', async () => {
+    anota.mockResolvedValue(true)
+    const res = await withdrawPlayer(svcFalso(), 'anotador', 'T1', ORG, 'in_progress', { player_ids: ['p1', 'p2'] })
+    expect(res.status).toBe(200)
+    expect(updates).toHaveLength(1)
+    expect(updates[0].cambios.status).toBe('withdrawn')
+    expect(updates[0].filtros).toContainEqual(['id', ['p1', 'p2']])
+  })
+  it('quien no anota la tarjeta: 403 y no se escribe nada', async () => {
+    anota.mockResolvedValue(false)
+    const res = await withdrawPlayer(svcFalso(), 'otro', 'T1', ORG, 'in_progress', { player_ids: ['p1', 'p2'] })
+    expect(res.status).toBe(403)
+    expect(updates).toHaveLength(0)
+  })
+  it('la base cae al verificar: 503 (reintentable), nunca 403', async () => {
+    anota.mockRejectedValue(new Error('timeout'))
+    const res = await withdrawPlayer(svcFalso(), 'otro', 'T1', ORG, 'in_progress', { player_id: 'p1' })
+    expect(res.status).toBe(503)
+  })
+  it('el organizador y el propio jugador no pasan por el chequeo del anotador', async () => {
+    expect((await withdrawPlayer(svcFalso(), ORG, 'T1', ORG, 'in_progress', { player_id: 'p1' })).status).toBe(200)
+    expect((await withdrawPlayer(svcFalso(), 'u1', 'T1', ORG, 'in_progress', { player_id: 'p1' })).status).toBe(200)
+    expect(anota).not.toHaveBeenCalled()
+  })
+  it('el anotador no descalifica', async () => {
+    anota.mockResolvedValue(true)
+    expect((await disqualifyPlayer(svcFalso(), 'anotador', 'T1', ORG, 'in_progress', { player_id: 'p1' })).status).toBe(403)
+  })
+  it('deshacer: vuelve a approved SOLO quien está en WD (un DQ no cambia)', async () => {
+    anota.mockResolvedValue(true)
+    const res = await reinstatePlayer(svcFalso(), 'anotador', 'T1', ORG, 'in_progress', { player_ids: ['p1', 'p2'] })
+    expect(res.status).toBe(200)
+    expect(updates[0].cambios.status).toBe('approved')
+    expect(updates[0].filtros).toContainEqual(['status', 'withdrawn'])
+  })
+  it('torneo cerrado: 409; ids inválidos: 400; inscrito de otro torneo: 404', async () => {
+    anota.mockResolvedValue(true)
+    expect((await withdrawPlayer(svcFalso(), 'anotador', 'T1', ORG, 'closed', { player_id: 'p1' })).status).toBe(409)
+    expect((await withdrawPlayer(svcFalso(), 'anotador', 'T1', ORG, 'in_progress', { player_ids: [] })).status).toBe(400)
+    expect((await withdrawPlayer(svcFalso(), 'anotador', 'T1', ORG, 'in_progress', { player_ids: ['p1', 'p1'] })).status).toBe(400)
+    filas = []
+    expect((await withdrawPlayer(svcFalso(), 'anotador', 'T1', ORG, 'in_progress', { player_id: 'p9' })).status).toBe(404)
+  })
+})
