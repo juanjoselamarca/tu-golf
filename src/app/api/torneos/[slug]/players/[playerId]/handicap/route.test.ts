@@ -26,6 +26,12 @@ vi.mock('@/lib/data/tournaments/editarHandicapInscrito', async (orig) => ({
   editarHandicapInscrito: (...a: unknown[]) => mockEditar(...a),
 }))
 
+const mockRefijar = vi.fn()
+vi.mock('@/lib/data/tournaments/tabla-si-del-match', async (orig) => ({
+  ...(await orig<typeof import('@/lib/data/tournaments/tabla-si-del-match')>()),
+  refijarTablaDeSiDelInscrito: (...a: unknown[]) => mockRefijar(...a),
+}))
+
 import { PUT } from './route'
 
 const P1 = '00000000-0000-4000-8000-000000000001'
@@ -36,6 +42,7 @@ beforeEach(() => {
   mockGetUser.mockResolvedValue({ data: { user: { id: 'org' } } })
   torneo = { data: { id: 'T', organizer_id: 'org', hcp_calc_mode: 'whs', courses: null }, error: null }
   mockEditar.mockReset().mockResolvedValue({ ok: true, valor: 12 })
+  mockRefijar.mockReset().mockResolvedValue('ok')
 })
 
 describe('PUT /api/torneos/[slug]/players/[playerId]/handicap', () => {
@@ -76,6 +83,12 @@ describe('PUT /api/torneos/[slug]/players/[playerId]/handicap', () => {
 
   it('devuelve el valor guardado', async () => {
     expect(await (await put({ value: 12, esperado: null })).json()).toEqual({ ok: true, value: 12 })
+    expect(mockRefijar).toHaveBeenCalledWith(expect.anything(), P1)
+  })
+
+  it('Fable #950 P2-a: el índice se guardó pero la tabla de SI no se re-fijó → tablaDeSi: pendiente', async () => {
+    mockRefijar.mockResolvedValue('pendiente')
+    expect(await (await put({ value: 12, esperado: null })).json()).toEqual({ ok: true, value: 12, tablaDeSi: 'pendiente' })
   })
 
   it('válido → llama a la edición con esperado y valor', async () => {
