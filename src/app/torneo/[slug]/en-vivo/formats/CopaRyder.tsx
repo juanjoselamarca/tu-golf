@@ -8,12 +8,13 @@
 import { useState } from 'react'
 import type { CopaEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
+import type { StatusAudience } from '@/golf/tournament-status'
 import type { ColoresDelDuelo } from '@/app/ronda-libre/[codigo]/components/CasillaDeHoyo'
 import { MatchStrip, type DueloDeEquipos } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchStrip'
 import { MatchDetailTable } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchDetailTable'
 import {
   columnaDelMatch, hoyosDelDuelo, marcadorConNombre, nombresCortos, orientarMatch, puntosDeCopa, titularDeLaCopa,
-  titularDelMatch,
+  textoSinMarcador, titularDelMatch,
 } from './copa-texto'
 
 const SANS = "var(--font-dm-sans, 'DM Sans', sans-serif)"
@@ -31,7 +32,7 @@ const COLORES: ColoresDelDuelo = {
 /** El jugador de la izquierda va con el primer equipo; si el match no tiene equipos, por su posición. */
 const equipoDe = (m: MatchEnVivo, lado: 'a' | 'b'): LadoDeCopa => m[lado].lado ?? (lado === 'a' ? 'A' : 'B')
 
-export default function CopaRyder({ copa }: { copa: CopaEnVivo }) {
+export default function CopaRyder({ copa, audiencia = 'player' }: { copa: CopaEnVivo; audiencia?: StatusAudience }) {
   const [abierto, setAbierto] = useState<string | null>(null)
   if (copa.matches.length === 0) {
     return <p style={{ padding: '32px 16px', textAlign: 'center', color: 'var(--text-2)', fontFamily: SANS, fontSize: '15px', margin: 0 }}>Aún no hay matches armados.</p>
@@ -43,6 +44,15 @@ export default function CopaRyder({ copa }: { copa: CopaEnVivo }) {
   return (
     <section style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontFamily: SANS, color: 'var(--text)' }}>
       <MarcadorDeLaCopa copa={copa} />
+      {audiencia === 'organizer' && copa.sinMarcador.length > 0 && (
+        // Solo el organizador: la copa no suma hasta que lo corrija (el espectador ve los matches sin marcador).
+        <div role="status" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-md)', borderRadius: '14px', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+          <p style={{ margin: 0, fontSize: '15px', fontWeight: 700 }}>La copa no suma puntos todavía</p>
+          {copa.sinMarcador.map((m, i) => (
+            <p key={i} style={{ margin: 0, fontSize: '15px', color: 'var(--text-2)' }}>{textoSinMarcador(m, copa.lados)}</p>
+          ))}
+        </div>
+      )}
       <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-md)', borderRadius: '16px', overflow: 'hidden' }}>
         {lados && (
           <div aria-hidden style={{ display: 'flex', padding: '10px 14px', borderBottom: '1px solid var(--border-md)', fontSize: '13px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase' }}>

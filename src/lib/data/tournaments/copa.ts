@@ -63,10 +63,37 @@ export interface MatchEnVivo {
   hoyos: HoyoDelMatchEnVivo[]
 }
 
+/**
+ * Por qué la copa no tiene marcador. Se le muestra al organizador (`audiencia` organizer) para que lo
+ * corrija antes de que el espectador vea una copa sin puntos; /pre-torneo lo revisa.
+ */
+export type MotivoSinMarcador =
+  | { motivo: 'sin_dos_categorias'; categorias: number }
+  | { motivo: 'jugador_sin_lado'; grupo: string; jugador: string }
+  | { motivo: 'mismo_lado'; grupo: string; lado: string }
+
 export interface CopaEnVivo {
   lados: Record<LadoDeCopa, LadoDeLaCopa> | null
   marcador: MarcadorDeCopa | null
+  /** Vacío si hay marcador. */
+  sinMarcador: MotivoSinMarcador[]
   matches: MatchEnVivo[]
+}
+
+/** Los motivos de un torneo sin marcador de copa, en el orden de sus grupos. */
+export function motivosSinMarcador(
+  lados: Record<LadoDeCopa, LadoDeLaCopa> | null,
+  categorias: number,
+  matches: ReadonlyArray<Pick<MatchEnVivo, 'grupo' | 'a' | 'b'>>,
+): MotivoSinMarcador[] {
+  if (!lados) return [{ motivo: 'sin_dos_categorias', categorias }]
+  const motivos: MotivoSinMarcador[] = []
+  for (const m of matches) {
+    const sinLado = [m.a, m.b].filter((j) => !j.lado)
+    for (const j of sinLado) motivos.push({ motivo: 'jugador_sin_lado', grupo: m.grupo, jugador: j.nombre })
+    if (sinLado.length === 0 && m.a.lado === m.b.lado) motivos.push({ motivo: 'mismo_lado', grupo: m.grupo, lado: lados[m.a.lado as LadoDeCopa].nombre })
+  }
+  return motivos
 }
 
 interface GrupoDelTorneo {
@@ -102,7 +129,10 @@ export async function armarCopaDelTorneo(
 ): Promise<CopaEnVivo> {
   const grupos = (torneo.tournament_groups ?? []).filter((g) => g.ronda_libre_id)
   const rondaIds = grupos.map((g) => g.ronda_libre_id as string)
-  if (rondaIds.length === 0) return { lados: ladosDeLaCopa(torneo.categories ?? []), marcador: null, matches: [] }
+  if (rondaIds.length === 0) {
+    const sinGrupos = ladosDeLaCopa(torneo.categories ?? [])
+    return { lados: sinGrupos, marcador: null, sinMarcador: motivosSinMarcador(sinGrupos, torneo.categories?.length ?? 0, []), matches: [] }
+  }
 
   const [{ data: rondas, error: rErr }, { data: inscritos, error: pErr }] = await Promise.all([
     supabase.from('rondas_libres').select('id, codigo').in('id', rondaIds),
@@ -164,6 +194,7 @@ export async function armarCopaDelTorneo(
   })
 
   // Marcador solo si TODOS los matches son uno de cada lado: con uno mal armado la copa mentiría.
-  const marcador = lados && deCopa.length === matches.length ? calcularCopaMatchPlay(deCopa) : null
-  return { lados, marcador, matches }
+  const sinMarcador = motivosSinMarcador(lados, torneo.categories?.length ?? 0, matches)
+  const marcador = sinMarcador.length === 0 && deCopa.length === matches.length ? calcularCopaMatchPlay(deCopa) : null
+  return { lados, marcador, sinMarcador, matches }
 }

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { CopaEnVivo, HoyoDelMatchEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import {
-  columnaDelMatch, hoyosDelDuelo, hoyosQueQuedan, marcadorConNombre, nombresCortos, orientarMatch, puntosDeCopa,
+  columnaDelMatch, hoyosDelDuelo, textoSinMarcador, hoyosQueQuedan, marcadorConNombre, nombresCortos, orientarMatch, puntosDeCopa,
   titularDeLaCopa, titularDelMatch,
 } from './copa-texto'
 
@@ -25,12 +25,12 @@ describe('copa-texto', () => {
   })
 
   it('titular: decidida, virtual, empate y lo que falta', () => {
-    const copa = (m: ReturnType<typeof marcador>): CopaEnVivo => ({ lados: LADOS, marcador: m, matches: [] })
+    const copa = (m: ReturnType<typeof marcador>): CopaEnVivo => ({ lados: LADOS, marcador: m, sinMarcador: [], matches: [] })
     expect(titularDeLaCopa(copa(marcador()))).toBe('Gana el primero en llegar a 3½')
     expect(titularDeLaCopa(copa(marcador({ decidida: 'A' })))).toBe('Junior gana la copa')
     expect(titularDeLaCopa(copa(marcador({ decidida: 'empate' })))).toBe('Copa empatada')
     expect(titularDeLaCopa(copa(marcador({ virtual: 'B' })))).toBe('Senior gana · falta cerrar tarjetas')
-    expect(titularDeLaCopa({ lados: null, marcador: null, matches: [] })).toBeNull()
+    expect(titularDeLaCopa({ lados: null, marcador: null, sinMarcador: [], matches: [] })).toBeNull()
   })
 
   // 9 hoyos: 6 jugados (Ana 1 UP) y 3 por jugar, como el lienzo 10b.
@@ -96,5 +96,14 @@ describe('copa-texto', () => {
     expect(hoyosDelDuelo([hoyo(3, { recibeB: 1, resultado: 'conceded_a', golpesA: null, golpesB: null, estado: -1, trasElCierre: false })])).toEqual([
       { numero: 3, par: 4, grossA: null, grossB: null, strokesA: 0, strokesB: 1, netoA: null, netoB: null, result: 'conceded_a', matchState: -1, afterMatchEnd: false },
     ])
+  })
+
+  it('textoSinMarcador: qué tiene que corregir el organizador', () => {
+    expect(textoSinMarcador({ motivo: 'jugador_sin_lado', grupo: 'Match 2', jugador: 'Cristián Ross' }, LADOS))
+      .toBe('Falta asignar Junior o Senior a Cristián Ross (Match 2).')
+    expect(textoSinMarcador({ motivo: 'mismo_lado', grupo: 'Match 2', lado: 'Junior' }, LADOS))
+      .toBe('Match 2: los dos jugadores son Junior.')
+    expect(textoSinMarcador({ motivo: 'sin_dos_categorias', categorias: 3 }, null))
+      .toBe('La copa necesita exactamente 2 categorías y el torneo tiene 3.')
   })
 })

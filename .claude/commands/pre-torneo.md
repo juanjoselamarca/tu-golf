@@ -35,6 +35,24 @@ description: Smoke test completo antes de un torneo real con jugadores. Protege 
   grupos y `players.tee_id` a los tees equivalentes de la ficha nueva), así que va como migración por PR. Avisar a
   Juanjo y no abrir el torneo hasta que esté aplicada.
 
+- [ ] **Copa de match play por grupos (Ryder): cada match tiene un jugador de cada lado.** Con el torneo ya iniciado:
+  `GET /api/torneo/<slug>/live` → `copa.sinMarcador` tiene que venir vacío (`[]`); cada motivo dice qué corregir
+  (jugador sin categoría, los dos del mismo lado, el torneo sin exactamente 2 categorías). El organizador lo ve en
+  `/torneo/<slug>/en-vivo`. Antes de iniciarlo, la misma pregunta por SQL de lectura (archivo en el scratchpad, con el slug):
+  ```sql
+  select g.name as grupo, count(*) filter (where c.id is null) as sin_categoria,
+         count(distinct p.category_id) as categorias_distintas, count(*) as jugadores
+  from tournaments t
+  join tournament_groups g on g.tournament_id = t.id
+  join tournament_group_players gp on gp.group_id = g.id
+  join players p on p.id = gp.player_id
+  left join categories c on c.id = p.category_id and c.tournament_id = t.id
+  where t.slug = '<slug>'
+  group by g.name order by g.name;
+  ```
+  Cada fila: `jugadores = 2`, `sin_categoria = 0`, `categorias_distintas = 2`; y el torneo con exactamente 2 categorías.
+  Si no: que el organizador lo corrija antes de abrir (BLOQUEADO).
+
 ## 3. Smoke test del flujo completo (5 min)
 
 Crear datos reales contra prod, ejecutar el flujo, limpiar al final.

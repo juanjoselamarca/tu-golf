@@ -35,13 +35,13 @@ interface MatchDePrueba {
   estado?: 'en_curso' | 'finalizada'
   ch?: [number, number]
   si?: Record<number, number>
-  /** Categoría del B (por defecto senior). */
-  catB?: string
+  /** Categoría del B (por defecto senior; null = sin categoría). */
+  catB?: string | null
 }
 
 function torneo(matches: MatchDePrueba[], categorias = [SENIOR, JUNIOR]) {
   tarjetas.clear()
-  const players: Array<{ id: string; category_id: string }> = []
+  const players: Array<{ id: string; category_id: string | null }> = []
   const grupos = matches.map((m) => {
     const ronda = {
       id: `r${m.n}`, codigo: `C${m.n}`, holes: 9, hoyo_inicio: 1, formato_juego: 'match_play', modo_juego: 'neto',
@@ -53,7 +53,7 @@ function torneo(matches: MatchDePrueba[], categorias = [SENIOR, JUNIOR]) {
     }
     const [chA, chB] = m.ch ?? [0, 0]
     tarjetas.set(`C${m.n}`, { status: 'ok', ronda, parMap, siMap: m.si ?? SI_VARONES, courseHcpMap: { [`j${m.n}a`]: chA, [`j${m.n}b`]: chB } })
-    players.push({ id: `p${m.n}a`, category_id: JUNIOR.id }, { id: `p${m.n}b`, category_id: m.catB ?? SENIOR.id })
+    players.push({ id: `p${m.n}a`, category_id: JUNIOR.id }, { id: `p${m.n}b`, category_id: m.catB === undefined ? SENIOR.id : m.catB })
     return {
       id: `g${m.n}`, name: `Match ${m.n}`, ronda_libre_id: `r${m.n}`,
       tournament_group_players: [
@@ -144,12 +144,26 @@ describe('armarCopaDelTorneo', () => {
     const copa = await copaDe([JUNIOR_5_Y_4, { ...EMPATE_AS, catB: JUNIOR.id }])
     expect(copa.matches).toHaveLength(2)
     expect(copa.marcador).toBeNull()
+    expect(copa.sinMarcador).toEqual([{ motivo: 'mismo_lado', grupo: 'Match 2', lado: 'Junior' }])
+  })
+
+  it('un jugador sin categoría: dice a quién le falta el lado (para el organizador)', async () => {
+    const copa = await copaDe([JUNIOR_5_Y_4, { ...EMPATE_AS, catB: null }])
+    expect(copa.marcador).toBeNull()
+    expect(copa.sinMarcador).toEqual([{ motivo: 'jugador_sin_lado', grupo: 'Match 2', jugador: 'Senior 2' }])
+  })
+
+  it('con todo bien armado no hay motivo', async () => {
+    const copa = await copaDe([JUNIOR_5_Y_4, EMPATE_AS])
+    expect(copa.marcador).not.toBeNull()
+    expect(copa.sinMarcador).toEqual([])
   })
 
   it('sin exactamente dos categorías: matches sin marcador', async () => {
     const copa = await copaDe([JUNIOR_5_Y_4], [JUNIOR])
     expect(copa.lados).toBeNull()
     expect(copa.marcador).toBeNull()
+    expect(copa.sinMarcador).toEqual([{ motivo: 'sin_dos_categorias', categorias: 1 }])
     expect(copa.matches[0].a.lado).toBeNull()
   })
 

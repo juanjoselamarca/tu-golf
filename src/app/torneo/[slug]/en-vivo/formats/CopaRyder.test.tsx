@@ -33,6 +33,7 @@ const copa: CopaEnVivo = {
     oficial: { A: 1.5, B: 0.5 }, proyectado: { A: 3, B: 1 }, cerrados: 2, porCerrar: 1, enJuego: 1, sinEmpezar: 2,
     puntosParaGanar: 3.5, decidida: null, virtual: null,
   },
+  sinMarcador: [],
   matches: [ruizCorrea, perezRoss],
 }
 
@@ -76,5 +77,15 @@ describe('CopaRyder (lienzo 10 · 10b · 10c)', () => {
     expect(textoDe(fila5)).toContain('2UP')
     expect(within(tabla).getByRole('img', { name: 'Ross: 6, recibe 1 golpe' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Ocultar hoyo a hoyo' })).toBeTruthy()
+  })
+
+  it('sin marcador por un jugador sin lado: el organizador ve qué corregir; el espectador, solo los matches', () => {
+    const rota: CopaEnVivo = { ...copa, marcador: null, sinMarcador: [{ motivo: 'jugador_sin_lado', grupo: 'Match 3', jugador: 'Cristián Ross' }] }
+    const { unmount } = render(<CopaRyder copa={rota} audiencia="organizer" />)
+    expect(screen.getByText('Falta asignar Junior o Senior a Cristián Ross (Match 3).')).toBeTruthy()
+    unmount()
+    render(<CopaRyder copa={rota} />)
+    expect(screen.queryByText(/Falta asignar/)).toBeNull()
+    expect(screen.getAllByRole('button', { expanded: false })).toHaveLength(2)
   })
 })

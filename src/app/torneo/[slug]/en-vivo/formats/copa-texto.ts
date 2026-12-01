@@ -1,6 +1,7 @@
 // Textos y forma de la copa Ryder en vivo (LB-4, lienzo 10/10b/10c). Puros: los prueba copa-texto.test.ts.
 import type { HoleResult } from '@/golf/formats/match-play'
-import type { CopaEnVivo, HoyoDelMatchEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
+import type { CopaEnVivo, HoyoDelMatchEnVivo, LadoDeLaCopa, MatchEnVivo, MotivoSinMarcador } from '@/lib/data/tournaments/copa'
+import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import type { HoyoDelDuelo } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchStrip'
 
 /** 3.5 → "3½", 0.5 → "½", 2 → "2". */
@@ -9,6 +10,14 @@ export function puntosDeCopa(n: number): string {
   const medio = n - entero >= 0.5
   if (!medio) return String(entero)
   return entero === 0 ? '½' : `${entero}½`
+}
+
+/** Lo que el organizador tiene que corregir para que la copa tenga marcador. */
+export function textoSinMarcador(m: MotivoSinMarcador, lados: Record<LadoDeCopa, LadoDeLaCopa> | null): string {
+  if (m.motivo === 'sin_dos_categorias') return `La copa necesita exactamente 2 categorías y el torneo tiene ${m.categorias}.`
+  if (m.motivo === 'mismo_lado') return `${m.grupo}: los dos jugadores son ${m.lado}.`
+  const lado = lados ? `${lados.A.nombre} o ${lados.B.nombre}` : 'una categoría'
+  return `Falta asignar ${lado} a ${m.jugador} (${m.grupo}).`
 }
 
 /** Titular de la copa: decidida, virtual o qué falta para ganar. */
