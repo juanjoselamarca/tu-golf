@@ -26,6 +26,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { TournamentConfig } from '@/lib/draft/types'
 import { captureError } from '@/lib/error-tracking'
+import { fichaVigenteParaGuardar } from '@/lib/data/courses'
 import { mapCategoryForInsert } from './categories'
 import {
   genTournamentCode,
@@ -80,6 +81,9 @@ export async function publishTournamentFromConfig(
   config: TournamentConfig,
   meta: PublishDraftMeta,
 ): Promise<PublishDraftResult> {
+  // Un borrador armado antes de «FedeGolf manda» puede traer la ficha manual archivada: cada ronda se publica sobre
+  // la ficha vigente (LB-21). Si la lectura falla, queda la que traía.
+  config = await conCanchasVigentes(service, config)
   const slug = meta.slug ?? genTournamentSlug(config.name)
   const code = meta.code ?? genTournamentCode()
 
@@ -128,6 +132,19 @@ export async function publishTournamentFromConfig(
   }
 
   return { tournamentId, slug: tournamentSlug }
+}
+
+/**
+ * Cada ronda del borrador sobre la ficha vigente (`fichaVigenteParaGuardar`). La ruta la llama antes de validar y del
+ * gate de aptitud; `publishTournamentFromConfig` la repite como red (idempotente). Si la lectura falla, cada ronda
+ * queda con la ficha que traía.
+ */
+export async function conCanchasVigentes(service: WriterClient, config: TournamentConfig): Promise<TournamentConfig> {
+  const rounds = await Promise.all(config.rounds.map(async (r) => {
+    const vigente = await fichaVigenteParaGuardar(service, r.course_id)
+    return vigente ? { ...r, course_id: vigente.id } : r
+  }))
+  return { ...config, rounds }
 }
 
 /** Borra el torneo recién creado; el cascade FK limpia los hijos. */

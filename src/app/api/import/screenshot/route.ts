@@ -6,6 +6,7 @@ import { ERROR_IMPORT_IA_NO_DISPONIBLE, ERROR_IMPORT_LECTURA_FALLIDA, type Impor
 import { normalizeGarminColor, colorToDiff, isAmbiguousColor } from '@/golf/core/colors'
 import { extractTeeColor } from '@/golf/courses/tee-resolver'
 import { matchCourseInDB } from '@/golf/courses/matching'
+import { leerGeneroDelPerfil } from '@/lib/data/perfil'
 import { checkRateLimit } from '@/lib/rate-limit'
 import { captureError } from '@/lib/error-tracking'
 export const dynamic = 'force-dynamic'
@@ -495,9 +496,12 @@ export async function POST(request: NextRequest) {
     const courseMatchCache = new Map<string, { id: string } | null>()
     const courseHolesCache = new Map<string, Array<{ numero: number; par: number }>>()
 
+    // Género del jugador: la vista previa usa la misma ficha (VARONES o DAMAS) que después vincula el confirm
+    // (import-tarjeta pasa el mismo género a resolve_and_link_course). LB-21.
+    const generoJugador = await leerGeneroDelPerfil(supabase, user.id)
     const cachedMatchCourse = async (courseName: string) => {
       if (courseMatchCache.has(courseName)) return courseMatchCache.get(courseName)!
-      const match = await matchCourseInDB(courseName, supabase)
+      const match = await matchCourseInDB(courseName, supabase, { genero: generoJugador })
       courseMatchCache.set(courseName, match)
       if (match && !courseHolesCache.has(match.id)) {
         const { data: holes } = await supabase

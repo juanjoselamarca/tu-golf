@@ -30,9 +30,14 @@ vi.mock('@/lib/draft/schema', () => ({ tournamentConfigSchema: { safeParse: () =
 vi.mock('@/golf/tournament-config-validator', () => ({
   validateGolfRules: () => ({ errors: [], warnings: [], isReadyToCreate: true }),
 }))
-vi.mock('@/lib/data/course-aptitud', () => ({ canchasNoAptasParaTorneo: async () => [] }))
+const canchasNoAptasParaTorneo = vi.fn(async (..._a: unknown[]) => [] as unknown[])
+vi.mock('@/lib/data/course-aptitud', () => ({ canchasNoAptasParaTorneo: (...a: unknown[]) => canchasNoAptasParaTorneo(...a) }))
 vi.mock('@/lib/data/tournaments/publishDraft', () => ({
   DRAFT_FOR_PUBLISH_SELECT: '*',
+  // «FedeGolf manda» (LB-21): 'cancha-manual' es la ficha archivada que redirige a 'cancha-varones'.
+  conCanchasVigentes: async (_s: unknown, c: { rounds: Array<{ course_id: string | null }> }) => ({
+    ...c, rounds: c.rounds.map((r) => (r.course_id === 'cancha-manual' ? { ...r, course_id: 'cancha-varones' } : r)),
+  }),
   creatingIsStale: () => false,
   findRecoverableTournament: async () => null,
   lockAndPublish: (...a: unknown[]) => lockAndPublish(...a),
@@ -60,6 +65,7 @@ beforeEach(() => {
   planIlegible = false
   config = { format: 'match_play', modo: 'neto', rounds: [] }
   lockAndPublish.mockReset().mockResolvedValue({ kind: 'ok', tournamentId: 't-1', slug: 'torneo-1' })
+  canchasNoAptasParaTorneo.mockClear()
   vi.stubEnv('NEXT_PUBLIC_PAYWALL_ENABLED', 'true')
 })
 afterEach(() => vi.unstubAllEnvs())
@@ -113,5 +119,17 @@ describe('POST create-tournament — gate Pro del modo neto', () => {
   it('paywall apagado → free publica match play neto', async () => {
     vi.stubEnv('NEXT_PUBLIC_PAYWALL_ENABLED', 'false')
     expect((await publicar()).status).toBe(200)
+  })
+})
+
+describe('POST create-tournament — borrador sobre la ficha manual archivada (LB-21)', () => {
+  it('el gate de aptitud juzga la ficha vigente, la misma que se publica', async () => {
+    tier = 'pro'
+    config = { format: 'match_play', modo: 'neto', rounds: [{ round_number: 1, course_id: 'cancha-manual' }] }
+    expect((await publicar()).status).toBe(200)
+    const juzgadas = canchasNoAptasParaTorneo.mock.calls[0][1] as Array<{ course_id: string }>
+    expect(juzgadas.map((r) => r.course_id)).toEqual(['cancha-varones'])
+    const publicada = lockAndPublish.mock.calls[0][2] as { rounds: Array<{ course_id: string }> }
+    expect(publicada.rounds.map((r) => r.course_id)).toEqual(['cancha-varones'])
   })
 })

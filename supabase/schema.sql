@@ -3523,6 +3523,12 @@ BEGIN
     WHEN 'M' THEN 'V' WHEN 'MASCULINO' THEN 'V' WHEN 'V' THEN 'V'
     WHEN 'F' THEN 'D' WHEN 'FEMENINO' THEN 'D' WHEN 'D' THEN 'D'
     ELSE NULL END;
+  -- Sin género del jugador: el marcador del nombre externo, la misma palabra que reconoce courseGenderMarker
+  -- (src/golf/courses/course-name.ts). Misma prioridad que findBestCourseMatch: jugador > marcador > VARONES.
+  IF v_gender IS NULL THEN
+    v_gender := CASE WHEN p_course_name ~* '\mdamas\M' THEN 'D'
+                     WHEN p_course_name ~* '\m(varones|caballeros)\M' THEN 'V' END;
+  END IF;
 
   v_canon := course_name_canonical_ordered(p_course_name);
   v_canon_sorted := course_name_canonical(p_course_name);
@@ -3538,8 +3544,10 @@ BEGIN
   WHERE course_name_canonical_ordered(nombre) = v_canon
   ORDER BY
     (v_gender IS NOT NULL AND genero_norm = v_gender) DESC,
+    (v_gender IS NULL AND genero_norm = 'D') ASC,  -- sin género: VARONES antes que DAMAS (LB-21)
     (fuente = 'fedegolf') DESC,
     (datos_verificados IS TRUE) DESC,
+    (genero_norm = 'V') DESC,  -- sin género del jugador o empate V/D: VARONES (LB-21)
     id
   LIMIT 1;
   IF v_match_id IS NOT NULL THEN v_exact_order := true; END IF;
@@ -3552,8 +3560,10 @@ BEGIN
     WHERE course_name_canonical(nombre) = v_canon_sorted
     ORDER BY
       (v_gender IS NOT NULL AND genero_norm = v_gender) DESC,
+      (v_gender IS NULL AND genero_norm = 'D') ASC,  -- sin género: VARONES antes que DAMAS (LB-21)
       (fuente = 'fedegolf') DESC,
       (datos_verificados IS TRUE) DESC,
+      (genero_norm = 'V') DESC,  -- sin género del jugador o empate V/D: VARONES (LB-21)
       id
     LIMIT 1;
   END IF;
@@ -3567,7 +3577,9 @@ BEGIN
     ORDER BY
       similarity(course_name_canonical(nombre), v_canon_sorted) DESC,
       (v_gender IS NOT NULL AND genero_norm = v_gender) DESC,
+      (v_gender IS NULL AND genero_norm = 'D') ASC,  -- sin género: VARONES antes que DAMAS (LB-21)
       (fuente = 'fedegolf') DESC,
+      (genero_norm = 'V') DESC,  -- sin género del jugador o empate V/D: VARONES (LB-21)
       id
     LIMIT 1;
   END IF;
@@ -3576,6 +3588,21 @@ BEGIN
   IF v_match_id IS NOT NULL THEN
     -- Redirigir a la ficha canónica si existe (dedup).
     v_match_id := COALESCE((SELECT canonical_course_id FROM courses WHERE id = v_match_id), v_match_id);
+
+    -- La redirección apunta a la VARONES (FedeGolf manda, LB-21). Jugadora con DAMAS del mismo recorrido → su DAMAS.
+    IF v_gender = 'D' THEN
+      v_match_id := COALESCE((
+        SELECT d.id
+        FROM courses v
+        JOIN courses d ON d.nombre_canonico = v.nombre_canonico
+                      AND d.fedegolf_club_id IS NOT DISTINCT FROM v.fedegolf_club_id
+                      AND d.genero_norm = 'D'
+                      AND d.canonical_course_id IS NULL
+                      AND d.activa IS NOT FALSE
+        WHERE v.id = v_match_id AND v.genero_norm = 'V'
+        ORDER BY d.id
+        LIMIT 1), v_match_id);
+    END IF;
 
     -- Poblar pares SÓLO en match de orden exacto (A0): un match alfabético (A1,
     -- orden de loop distinto) o trigram (B) tiene pares hoyo-a-hoyo que NO alinean
