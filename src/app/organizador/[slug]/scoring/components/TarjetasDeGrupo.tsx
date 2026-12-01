@@ -5,14 +5,21 @@ import Link from 'next/link'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import { elScorerDelGrupoDejaAnotar } from '@/golf/ronda-libre/permisos'
 import { isTeamFormat } from '@/golf/formats'
-import type { TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
+import { admiteCambioDeAnotador, type TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
+import { quienAnota } from '../hooks/useCambiarAnotador'
 
 const BOTON: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minHeight: '44px', padding: '0 18px',
   borderRadius: '10px', fontSize: '15px', fontWeight: 600, textDecoration: 'none', whiteSpace: 'nowrap', flexShrink: 0,
 }
 
-export function TarjetasDeGrupo({ tarjetas, slug, userId }: { tarjetas: TarjetaDeGrupo[]; slug: string; userId: string | null }) {
+export function TarjetasDeGrupo({ tarjetas, slug, userId, onCambiarAnotador }: {
+  tarjetas: TarjetaDeGrupo[]
+  slug: string
+  userId: string | null
+  /** Abre «¿Quién anota?» de ese grupo (solo tarjetas en curso, no demo: `admiteCambioDeAnotador`). */
+  onCambiarAnotador?: (grupoId: string) => void
+}) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
@@ -25,10 +32,9 @@ export function TarjetasDeGrupo({ tarjetas, slug, userId }: { tarjetas: TarjetaD
         {tarjetas.map((t) => {
           const hora = horaDeSalidaEnChile(t.teeTime)
           const puedeAnotar = elScorerDelGrupoDejaAnotar({ formato_juego: t.formatoJuego, admin_mode: t.adminMode, admin_user_id: t.anotador?.userId ?? null, grupos_de_torneo: [t.grupoId] }, userId)
-          // Quién lleva la tarjeta cuando no es este usuario: el anotador del grupo o, sin modo admin, cada jugador.
-          // Formato por equipos: solo queda fuera sin sesión, y ahí no se afirma quién anota.
-          const quienAnota = isTeamFormat(t.formatoJuego) ? null
-            : t.adminMode ? `Anota ${t.anotador?.nombre ?? 'otra persona'}` : 'Anota cada jugador'
+          // Quién lleva la tarjeta: su anotador real (el de la tarjeta, no el del grupo) o, sin él, cada jugador.
+          const anota = quienAnota(t, userId)
+          const cambiable = !!onCambiarAnotador && !!userId && admiteCambioDeAnotador(t)
           // Individual sin anotador y el organizador juega en el grupo: anota su propia fila, como cada jugador.
           const anotaSuFila = !puedeAnotar && !t.adminMode && !isTeamFormat(t.formatoJuego) && !!userId && t.cuentas.some((c) => c.userId === userId)
           return (
@@ -43,8 +49,18 @@ export function TarjetasDeGrupo({ tarjetas, slug, userId }: { tarjetas: TarjetaD
                 <div style={{ fontSize: '14px', color: 'var(--text-2)', marginTop: '2px', overflowWrap: 'anywhere' }}>
                   {t.jugadores.length > 0 ? t.jugadores.join(' · ') : 'Sin jugadores'}
                 </div>
-                {t.codigo != null && !t.cerrada && !puedeAnotar && quienAnota && (
-                  <div style={{ fontSize: '14px', color: 'var(--text-2)', marginTop: '2px' }}>{quienAnota}</div>
+                {t.codigo != null && !t.cerrada && anota && (
+                  <div style={{ fontSize: '14px', color: 'var(--text-2)', marginTop: '2px' }}>{anota}</div>
+                )}
+                {cambiable && (
+                  <button
+                    type="button"
+                    onClick={() => onCambiarAnotador(t.grupoId)}
+                    aria-label={`Cambiar anotador de ${t.nombre}`}
+                    style={{ ...BOTON, marginTop: '8px', padding: '0 14px', background: 'transparent', color: 'var(--brand-on-bg)', border: '1px solid var(--surface-border)', fontFamily: 'inherit', cursor: 'pointer' }}
+                  >
+                    Cambiar anotador
+                  </button>
                 )}
               </div>
               {t.codigo == null ? (

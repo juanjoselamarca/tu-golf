@@ -7,9 +7,22 @@ import { useCallback, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { cambiarAnotadorDeGrupo } from '@/lib/data/tournaments/cambiar-anotador'
 import type { TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
+import { isTeamFormat } from '@/golf/formats'
 
 /** Copy cuando otro cambio de anotador llegó antes que el de este panel. */
 export const MENSAJE_OTRO_CAMBIO = 'Otro cambio llegó antes. Revisa quién anota ahora.'
+
+/**
+ * Quién anota la tarjeta, como lo ve el organizador (la fila del panel y la hoja). Sale de la tarjeta
+ * (`admin_mode` + `admin_user_id`), no del grupo. Por equipos sin anotador fijo: null (entra quien creó la ronda).
+ */
+export function quienAnota(
+  t: Pick<TarjetaDeGrupo, 'adminMode' | 'anotador' | 'formatoJuego'>,
+  userId: string | null,
+): string | null {
+  if (t.adminMode && t.anotador) return t.anotador.userId === userId ? 'Anotas tú' : `Anota ${t.anotador.nombre ?? 'otra persona'}`
+  return isTeamFormat(t.formatoJuego) ? null : 'Anota cada jugador'
+}
 
 export interface OpcionDeAnotador {
   userId: string
