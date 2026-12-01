@@ -172,6 +172,22 @@ export function isMatchPlayFormat(key: string | null | undefined): boolean {
 }
 
 /**
+ * True si el torneo se juega y se muestra como COPA (Ryder del LB Open, LB-4): match play por grupos, donde cada
+ * grupo juega en una tarjeta de ronda libre (un match), con el neto a la vista de este visor (un match neto visto
+ * sin neto no tiene ganador que mostrar). Fuente única del en vivo (`/live`, `/en-vivo`) y de la ficha del torneo
+ * cerrado (`/torneo/[slug]`): copa en vez del podio individual.
+ */
+export function seJuegaComoCopa(args: {
+  formato: string | null | undefined
+  /** El torneo juega con tarjetas de grupo de ronda libre (`juegaConTarjetasDeGrupo`). */
+  caminoRondaLibre: boolean
+  /** Este visor ve el neto (`!vistaPublica(...).sinNeto`). */
+  netoVisible: boolean
+}): boolean {
+  return args.caminoRondaLibre && args.netoVisible && isMatchPlayFormat(args.formato)
+}
+
+/**
  * True si el formato puntúa por puntos Stableford (neto por hoyo → puntos).
  *
  * Fuente canónica del predicado "¿es stableford?" (tracking 30-jul-2026): estaba
