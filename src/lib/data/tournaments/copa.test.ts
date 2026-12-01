@@ -13,6 +13,7 @@ vi.mock('@/lib/data/ronda-libre', () => ({
 }))
 
 import { armarCopaDelTorneo, ladosDeLaCopa, marcadorDelMatch } from './copa'
+import { orientarMatch } from '@/app/torneo/[slug]/en-vivo/formats/copa-texto'
 
 const PAR = LEONES_1_9.map((h) => h.par)
 const parMap = Object.fromEntries(LEONES_1_9.map((h) => [h.numero, h.par]))
@@ -41,6 +42,8 @@ interface MatchDePrueba {
   soloA?: boolean
   /** El inscrito B no quedó enlazado a su fila de la tarjeta (`jugador_ronda_id` null). */
   sinEnlaceB?: boolean
+  /** La tarjeta trae primero al senior (B): el motor arma el match al revés de la tabla JUNIOR | SENIOR. */
+  alReves?: boolean
 }
 
 function torneo(matches: MatchDePrueba[], categorias = [SENIOR, JUNIOR]) {
@@ -50,10 +53,10 @@ function torneo(matches: MatchDePrueba[], categorias = [SENIOR, JUNIOR]) {
     const ronda = {
       id: `r${m.n}`, codigo: `C${m.n}`, holes: 9, hoyo_inicio: 1, formato_juego: 'match_play', modo_juego: 'neto',
       estado: m.estado ?? 'finalizada',
-      ronda_libre_jugadores: [
+      ronda_libre_jugadores: ((filas: Array<{ id: string; nombre: string; scores: Record<string, number> }>) => (m.alReves ? filas.reverse() : filas))([
         { id: `j${m.n}a`, nombre: `Junior ${m.n}`, scores: golpes(m.a) },
         ...(m.soloA ? [] : [{ id: `j${m.n}b`, nombre: `Senior ${m.n}`, scores: golpes(m.b) }]),
-      ],
+      ]),
     }
     const [chA, chB] = m.ch ?? [0, 0]
     tarjetas.set(`C${m.n}`, { status: 'ok', ronda, parMap, siMap: m.si ?? SI_VARONES, courseHcpMap: { [`j${m.n}a`]: chA, [`j${m.n}b`]: chB } })
@@ -184,6 +187,20 @@ describe('armarCopaDelTorneo', () => {
       { motivo: 'match_incompleto', grupo: 'Match 1', jugadores: 1 },
       { motivo: 'jugador_sin_enlace', grupo: 'Match 2', jugador: 'Senior 2' },
     ])
+  })
+
+  // Vuelta 2 Fable, P6: en la captura, hoyo 1 «Fuentes 4 con golpe vs Ibáñez 4» salía AS. Cadena real
+  // (buildMatchResult → copa → orientarMatch) con la tarjeta al revés y el golpe en el hoyo 1.
+  it('golpe en el hoyo 1 con la tarjeta al revés: el junior gana el hoyo con el mismo bruto, y el golpe queda de su lado', async () => {
+    // Hoyo 1 = SI 1 del nueve; el junior recibe 1 golpe (CH 1 contra 0). Los dos hacen par en el 1; después, iguales.
+    const copa = await copaDe([{ n: 1, a: PAR, b: PAR, estado: 'en_curso', ch: [1, 0], si: { ...SI_VARONES, 1: 1, 4: 13 }, alReves: true }])
+    const crudo = copa.matches[0]
+    expect(crudo.a.nombre).toBe('Senior 1') // el motor sigue el orden de la tarjeta
+    expect(crudo.hoyos[0]).toMatchObject({ golpesA: 4, golpesB: 4, recibeA: 0, recibeB: 1, resultado: 'won_b', estado: -1 })
+    const o = orientarMatch(crudo)
+    expect(o.a).toMatchObject({ nombre: 'Junior 1', lado: 'A' })
+    expect(o.hoyos[0]).toMatchObject({ golpesA: 4, golpesB: 4, recibeA: 1, recibeB: 0, resultado: 'won_a', estado: 1 })
+    expect(o).toMatchObject({ lider: 'a', marcador: '1 UP' })
   })
 
   it('con todo bien armado no hay motivo', async () => {
