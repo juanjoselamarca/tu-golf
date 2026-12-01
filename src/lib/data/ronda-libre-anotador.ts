@@ -12,7 +12,7 @@
 
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js'
 import { conTimeout } from '@/lib/red/con-timeout'
-import { EQUIPO_TERMINADO_DETAIL, RONDA_ERRCODE, RONDA_SIN_SESION_DETAIL } from '@/lib/data/ronda-libre-cierre'
+import { EQUIPO_TERMINADO_DETAIL, RONDA_ERRCODE, esRechazoSinSesion } from '@/lib/data/ronda-libre-cierre'
 import { captureError } from '@/lib/error-tracking'
 import { nombreDelAnotador } from '@/golf/ronda-libre/anotador-de-equipo'
 import { triggerRoundUpdatePush } from '@/lib/round-notifications'
@@ -115,7 +115,7 @@ export const MENSAJE_EQUIPO_SIN_SESION = 'Tu sesión se cerró. Inicia sesión y
 function errorDeEquipo(fn: string, codigo: string, error: { code?: string; details?: string | null }): ErrorDeEquipoTerminado {
   const { code } = error
   // Sin sesión: P0003 'sin sesión' (auth.uid() NULL) o 42501 (anon no tiene EXECUTE sobre las dos RPC).
-  if ((code === RONDA_ERRCODE.FORBIDDEN && error.details === RONDA_SIN_SESION_DETAIL) || code === '42501') {
+  if (esRechazoSinSesion(error) || code === '42501') {
     return { estado: 'error', ronda: 'sin_sesion', mensaje: MENSAJE_EQUIPO_SIN_SESION }
   }
   const r = mensajeDeError(code)

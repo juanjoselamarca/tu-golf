@@ -98,6 +98,12 @@ export function avisoTarjetasNoGuardadas(nombres: readonly string[]): { title: s
   return { title: `No pudimos guardar ${tarjetas}.`, message: 'Revisa sus golpes y vuelve a finalizar.' }
 }
 
+/** El servidor no vio sesión al cerrar una tarjeta de torneo: la ronda sigue en curso y los golpes, anotados. */
+export const AVISO_FINALIZAR_SIN_SESION = {
+  title: 'Inicia sesión para finalizar',
+  message: 'Tu sesión venció. Tus golpes siguen anotados.',
+} as const
+
 /**
  * Match play NETO sin sesión con un jugador cuyo índice está en su perfil (#511):
  * sin ese índice el match (y qué hoyos quedaron sin jugar) saldría como gross. No

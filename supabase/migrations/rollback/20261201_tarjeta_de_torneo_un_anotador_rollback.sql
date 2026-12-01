@@ -3,6 +3,7 @@
 -- anotador_turno / anotadores_previos tiene que estar fuera de prod (con p_turno, el cliente fallaría PGRST202).
 -- Se pierden los golpes tardíos sin resolver y el historial de anotadores desactivados. Las tarjetas quedan con el
 -- anotador vigente (admin_user_id), que vuelve a regirse por puede_anotar_ronda como antes.
+-- finalizar_ronda_libre vuelve como la dejó 20261129100000 (misma firma, GRANT intactos).
 -- Las tres RPC vuelven tal como las dejaron 20261125200000 (marcar_drive_equipo) y 20261123200000 / 20261125100000
 -- (upserts): copiadas de supabase/schema.sql previo a esta migración. Todo o nada.
 
@@ -294,6 +295,61 @@ $function$;
 
 REVOKE ALL ON FUNCTION public.marcar_drive_equipo(uuid, text, integer, smallint) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.marcar_drive_equipo(uuid, text, integer, smallint) TO authenticated, service_role;
+
+-- ── finalizar_ronda_libre como la dejó 20261129100000 (antes de que llamara a la compuerta) ──────────────────────
+CREATE OR REPLACE FUNCTION public.finalizar_ronda_libre(p_codigo text)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_id uuid;
+  v_estado text;
+  v_es_demo boolean;
+  v_holes int;
+  v_completa boolean;
+BEGIN
+  SELECT id, estado, es_demo, COALESCE(holes, 18)
+    INTO v_id, v_estado, v_es_demo, v_holes
+  FROM public.rondas_libres
+  WHERE codigo = p_codigo
+  FOR UPDATE;
+
+  IF v_id IS NULL THEN
+    RAISE EXCEPTION 'RONDA_NOT_FOUND' USING ERRCODE = 'P0001';
+  END IF;
+  IF v_es_demo THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'ronda demo';
+  END IF;
+  IF v_estado <> 'en_curso' THEN
+    RETURN false;
+  END IF;
+
+  IF NOT public.puede_anotar_ronda(v_id) THEN
+    -- Sin autoría sobre la ronda: solo se acepta cerrar una ronda completa (regla de ronda_libre_tarjeta_completa,
+    -- espejo de `tarjetaCompleta` en src/lib/ronda/helpers.ts).
+    SELECT bool_and(public.ronda_libre_tarjeta_completa(j.scores, v_holes)) INTO v_completa
+    FROM public.ronda_libre_jugadores j
+    WHERE j.ronda_id = v_id;
+
+    IF NOT COALESCE(v_completa, false) THEN
+      RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003';
+    END IF;
+  END IF;
+
+  -- Un equipo de club de una ronda neto sin su hándicap: el resultado neto no existe todavía.
+  IF public.ronda_libre_falta_handicap_de_club(v_id) THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'falta_handicap_equipo';
+  END IF;
+
+  UPDATE public.rondas_libres
+  SET estado = 'finalizada'
+  WHERE id = v_id AND estado = 'en_curso';
+
+  RETURN FOUND;
+END;
+$function$;
 
 -- ── Lo nuevo ─────────────────────────────────────────────────────────────────────────────────────────────────────
 DROP FUNCTION IF EXISTS public.escritura_de_tarjeta_de_torneo(uuid, integer);

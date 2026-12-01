@@ -107,6 +107,19 @@ export function esRechazoPorOtroAnotador(error: { code?: string | null; details?
   return esRechazoDeAnotadorDesactivado(error) || esRechazoDeTarjetaAjena(error)
 }
 
+/**
+ * El cierre de una tarjeta de torneo con anotador no se hizo y no hay que mostrarla «terminada»: la anota otra cuenta
+ * (`tarjeta_de_otro_anotador`) o el servidor no vio sesión (`sin sesión`, 20261201100000). La ronda sigue en curso.
+ */
+export function esCierreQueNoCerroLaTarjeta(error: { code?: string | null; details?: string | null } | null | undefined): boolean {
+  return esRechazoDeTarjetaAjena(error) || esRechazoSinSesion(error)
+}
+
+/** P0003 con DETAIL `sin sesión`: el servidor no vio `auth.uid()` (sesión vencida o cerrada en el teléfono). */
+export function esRechazoSinSesion(error: { code?: string | null; details?: string | null } | null | undefined): boolean {
+  return error?.code === RONDA_ERRCODE.FORBIDDEN && error.details === RONDA_SIN_SESION_DETAIL
+}
+
 /** Código del error sintético de "venció el plazo". Sin red postgrest-js no lanza: devuelve `code: ''`. */
 export const ERRCODE_SIN_RESPUESTA = 'SIN_RESPUESTA'
 

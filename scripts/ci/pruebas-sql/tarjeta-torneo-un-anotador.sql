@@ -16,6 +16,9 @@
 --   · ronda cerrada → P0002 sin captura;
 --   · ronda libre (sin torneo) y tarjeta de torneo sin admin_mode: idénticas a hoy;
 --   · service_role salta la compuerta (corrección del admin);
+--   · finalizar_ronda_libre: cierra solo el anotador vigente; el anterior que juega y el organizador que no tomó la
+--     tarjeta reciben P0003 'tarjeta_de_otro_anotador' sin cambiar el estado; ronda libre, tarjeta sin anotador y
+--     service_role cierran como hoy;
 --   · authenticated y anon no leen la tabla nueva ni ejecutan la compuerta; anon no lee las columnas nuevas;
 --     el creador no cambia el anotador por la tabla; las firmas viejas ya no existen.
 --
@@ -518,6 +521,120 @@ DO $$ BEGIN
     RAISE EXCEPTION 'FALLA: ronda libre / tarjeta sin anotador no quedaron como hoy';
   END IF;
   RAISE NOTICE 'OK ronda libre y tarjeta de torneo sin anotador: escrituras de hoy, sin tardíos';
+END $$;
+
+-- ── Cierre (finalizar_ronda_libre) ───────────────────────────────────────────────────────────────────────────
+-- Rondas propias (como postgres): K1 tarjeta de torneo con anotador B, donde A fue anotador y además juega;
+-- K2 ronda libre con marcador B; K3 tarjeta de torneo sin anotador; K4 tarjeta de torneo con anotador B (service).
+INSERT INTO public.rondas_libres (id, codigo, course_name, fecha, creador_id, formato_juego, modo_juego, holes, estado,
+                                  admin_mode, admin_user_id, anotadores_previos, anotador_turno) VALUES
+  ('b7d00000-0000-4000-8000-000000000011', 'ANOTK1', 'Cancha', current_date, 'a7d00000-0000-4000-8000-000000000001',
+   'stroke_play', 'gross', 18, 'en_curso', true, 'a7d00000-0000-4000-8000-000000000003',
+   '{a7d00000-0000-4000-8000-000000000002}', 1),
+  ('b7d00000-0000-4000-8000-000000000012', 'ANOTK2', 'Cancha', current_date, 'a7d00000-0000-4000-8000-000000000001',
+   'stroke_play', 'gross', 18, 'en_curso', true, 'a7d00000-0000-4000-8000-000000000003', '{}', 0),
+  ('b7d00000-0000-4000-8000-000000000013', 'ANOTK3', 'Cancha', current_date, 'a7d00000-0000-4000-8000-000000000001',
+   'stroke_play', 'gross', 18, 'en_curso', false, NULL, '{}', 0),
+  ('b7d00000-0000-4000-8000-000000000014', 'ANOTK4', 'Cancha', current_date, 'a7d00000-0000-4000-8000-000000000001',
+   'stroke_play', 'gross', 18, 'en_curso', true, 'a7d00000-0000-4000-8000-000000000003', '{}', 0);
+INSERT INTO public.ronda_libre_jugadores (id, ronda_id, nombre, user_id) VALUES
+  ('c7d00000-0000-4000-8000-000000000111', 'b7d00000-0000-4000-8000-000000000011', 'Anotador A', 'a7d00000-0000-4000-8000-000000000002'),
+  ('c7d00000-0000-4000-8000-000000000112', 'b7d00000-0000-4000-8000-000000000011', 'Anotador B', 'a7d00000-0000-4000-8000-000000000003'),
+  ('c7d00000-0000-4000-8000-000000000121', 'b7d00000-0000-4000-8000-000000000012', 'Jugador P', 'a7d00000-0000-4000-8000-000000000004'),
+  ('c7d00000-0000-4000-8000-000000000131', 'b7d00000-0000-4000-8000-000000000013', 'Jugador P', 'a7d00000-0000-4000-8000-000000000004'),
+  ('c7d00000-0000-4000-8000-000000000141', 'b7d00000-0000-4000-8000-000000000014', 'Invitado', NULL);
+INSERT INTO public.tournament_groups (id, tournament_id, name, ronda_libre_id, anotador_user_id) VALUES
+  ('e7d00000-0000-4000-8000-000000000011', 'd7d00000-0000-4000-8000-000000000001', 'K1', 'b7d00000-0000-4000-8000-000000000011', 'a7d00000-0000-4000-8000-000000000003'),
+  ('e7d00000-0000-4000-8000-000000000013', 'd7d00000-0000-4000-8000-000000000001', 'K3', 'b7d00000-0000-4000-8000-000000000013', NULL),
+  ('e7d00000-0000-4000-8000-000000000014', 'd7d00000-0000-4000-8000-000000000001', 'K4', 'b7d00000-0000-4000-8000-000000000014', 'a7d00000-0000-4000-8000-000000000003');
+-- K4 completa: service_role salta la compuerta, pero no la regla de ronda completa (en main tampoco cierra una incompleta).
+UPDATE public.ronda_libre_jugadores SET scores = (SELECT jsonb_object_agg(g::text, 4) FROM generate_series(1, 18) g)
+ WHERE id = 'c7d00000-0000-4000-8000-000000000141';
+
+-- A: anotador anterior que juega en la tarjeta (puede_anotar_ronda lo deja pasar) → no cierra.
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claims = '{"sub":"a7d00000-0000-4000-8000-000000000002","role":"authenticated"}';
+DO $$ DECLARE d text; BEGIN
+  PERFORM public.finalizar_ronda_libre('ANOTK1');
+  RAISE EXCEPTION 'FALLA: el anotador anterior que juega cerró la tarjeta de torneo';
+EXCEPTION WHEN SQLSTATE 'P0003' THEN
+  GET STACKED DIAGNOSTICS d = PG_EXCEPTION_DETAIL;
+  IF d IS DISTINCT FROM 'tarjeta_de_otro_anotador' THEN RAISE EXCEPTION 'FALLA: DETAIL inesperado %', d; END IF;
+  RAISE NOTICE 'OK el anotador anterior que juega no cierra -> P0003 tarjeta_de_otro_anotador';
+END $$;
+RESET ROLE;
+
+-- O: organizador (creador de la tarjeta) que no la tomó → no cierra.
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claims = '{"sub":"a7d00000-0000-4000-8000-000000000001","role":"authenticated"}';
+DO $$ DECLARE d text; BEGIN
+  PERFORM public.finalizar_ronda_libre('ANOTK1');
+  RAISE EXCEPTION 'FALLA: el organizador que no tomó la tarjeta la cerró';
+EXCEPTION WHEN SQLSTATE 'P0003' THEN
+  GET STACKED DIAGNOSTICS d = PG_EXCEPTION_DETAIL;
+  IF d IS DISTINCT FROM 'tarjeta_de_otro_anotador' THEN RAISE EXCEPTION 'FALLA: DETAIL inesperado %', d; END IF;
+  RAISE NOTICE 'OK el organizador que no tomó la tarjeta no cierra -> P0003 tarjeta_de_otro_anotador';
+END $$;
+RESET ROLE;
+
+DO $$ BEGIN
+  IF (SELECT estado FROM public.rondas_libres WHERE id = 'b7d00000-0000-4000-8000-000000000011') IS DISTINCT FROM 'en_curso' THEN
+    RAISE EXCEPTION 'FALLA: un cierre rechazado cambió el estado de la tarjeta';
+  END IF;
+  RAISE NOTICE 'OK los cierres rechazados no tocan el estado';
+END $$;
+
+-- P: jugador cierra la ronda libre y la tarjeta de torneo sin anotador, como hoy.
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claims = '{"sub":"a7d00000-0000-4000-8000-000000000004","role":"authenticated"}';
+DO $$ BEGIN
+  IF public.finalizar_ronda_libre('ANOTK2') IS NOT TRUE THEN RAISE EXCEPTION 'FALLA: el jugador no cerró la ronda libre'; END IF;
+  IF public.finalizar_ronda_libre('ANOTK3') IS NOT TRUE THEN
+    RAISE EXCEPTION 'FALLA: el jugador no cerró la tarjeta de torneo sin anotador';
+  END IF;
+  RAISE NOTICE 'OK ronda libre y tarjeta de torneo sin anotador: el jugador cierra como hoy';
+END $$;
+RESET ROLE;
+
+-- B: anotador vigente cierra; un segundo cierre devuelve false (ya cerrada), sin error.
+SET LOCAL ROLE authenticated;
+SET LOCAL request.jwt.claims = '{"sub":"a7d00000-0000-4000-8000-000000000003","role":"authenticated"}';
+DO $$ BEGIN
+  IF public.finalizar_ronda_libre('ANOTK1') IS NOT TRUE THEN RAISE EXCEPTION 'FALLA: el anotador vigente no cerró'; END IF;
+  IF public.finalizar_ronda_libre('ANOTK1') IS NOT FALSE THEN RAISE EXCEPTION 'FALLA: el segundo cierre no dio false'; END IF;
+  RAISE NOTICE 'OK el anotador vigente cierra la tarjeta de torneo';
+END $$;
+RESET ROLE;
+
+-- Sin sesión sobre una tarjeta de torneo con anotador (completa): P0003 'sin sesión', no 'otro anotador'.
+SET LOCAL ROLE anon;
+SET LOCAL request.jwt.claims = '{"role":"anon"}';
+DO $$ DECLARE d text; BEGIN
+  PERFORM public.finalizar_ronda_libre('ANOTK4');
+  RAISE EXCEPTION 'FALLA: anon cerró la tarjeta de torneo';
+EXCEPTION WHEN SQLSTATE 'P0003' THEN
+  GET STACKED DIAGNOSTICS d = PG_EXCEPTION_DETAIL;
+  IF d IS DISTINCT FROM 'sin sesión' THEN RAISE EXCEPTION 'FALLA: DETAIL sin sesión inesperado %', d; END IF;
+  RAISE NOTICE 'OK sin sesión no cierra -> P0003 sin sesión';
+END $$;
+RESET ROLE;
+
+-- service_role cierra una tarjeta de torneo con anotador (como el cierre del torneo o el admin).
+SET LOCAL ROLE service_role;
+SET LOCAL request.jwt.claims = '{"role":"service_role"}';
+DO $$ BEGIN
+  IF public.finalizar_ronda_libre('ANOTK4') IS NOT TRUE THEN RAISE EXCEPTION 'FALLA: service_role no cerró'; END IF;
+  RAISE NOTICE 'OK service_role cierra la tarjeta de torneo';
+END $$;
+RESET ROLE;
+
+DO $$ BEGIN
+  IF (SELECT array_agg(estado ORDER BY codigo) FROM public.rondas_libres WHERE codigo LIKE 'ANOTK_')
+     IS DISTINCT FROM ARRAY['finalizada', 'finalizada', 'finalizada', 'finalizada'] THEN
+    RAISE EXCEPTION 'FALLA: estados tras los cierres: %',
+      (SELECT array_agg(codigo || '=' || estado ORDER BY codigo) FROM public.rondas_libres WHERE codigo LIKE 'ANOTK_');
+  END IF;
+  RAISE NOTICE 'OK las cuatro rondas de cierre quedaron finalizadas';
 END $$;
 
 ROLLBACK;

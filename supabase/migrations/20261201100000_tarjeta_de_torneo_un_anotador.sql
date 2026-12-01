@@ -39,6 +39,9 @@
 --     Se hace DROP de las firmas viejas (si no, PostgREST ve dos sobrecargas y el cliente actual falla con PGRST203)
 --     y se repiten los GRANT: anon conserva EXECUTE en la de jugadores (el cliente distingue sesión perdida por
 --     P0003 vs 42501).
+--   · finalizar_ronda_libre: misma compuerta sin turno (el cliente no lo manda al cerrar). 'ajeno' o 'tarde' →
+--     P0003 DETAIL 'tarjeta_de_otro_anotador' sin cambiar el estado; 'anotador' cierra; 'libre' → reglas de
+--     siempre. Sin sesión → DETAIL 'sin sesión'. service_role salta la compuerta, no la regla de ronda completa (cierre del torneo en lifecycle.ts y cierre admin escriben directo con service).
 --   · cambiar_anotador_de_grupo(p_group_id, p_anotador, p_esperado) → jsonb {estado:'ok'|'cambio', anotador, turno}.
 --     Solo el organizador (tournaments.organizer_id), p_anotador con perfil. Control optimista con p_esperado (el
 --     anotador que el panel vio). Espejo SQL de `anotacionDeLaTarjeta` (src/golf/torneo/tarjeta-del-grupo.ts).
@@ -531,6 +534,82 @@ $function$;
 REVOKE ALL ON FUNCTION public.marcar_drive_equipo(uuid, text, integer, smallint, integer) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.marcar_drive_equipo(uuid, text, integer, smallint, integer)
   TO authenticated, service_role;
+
+-- ── finalizar_ronda_libre ───────────────────────────────────────────────────────────────────────────────────────
+-- Misma compuerta: en una tarjeta de torneo con anotador, el cierre es solo del anotador vigente. Sin esto, un
+-- anotador anterior que además juega en la tarjeta (puede_anotar_ronda: jugador) o el organizador (creador) la
+-- cerraban desde su teléfono. Misma firma; los GRANT se repiten abajo, idénticos.
+CREATE OR REPLACE FUNCTION public.finalizar_ronda_libre(p_codigo text)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_id uuid;
+  v_estado text;
+  v_es_demo boolean;
+  v_holes int;
+  v_completa boolean;
+  v_escritura text;
+BEGIN
+  SELECT id, estado, es_demo, COALESCE(holes, 18)
+    INTO v_id, v_estado, v_es_demo, v_holes
+  FROM public.rondas_libres
+  WHERE codigo = p_codigo
+  FOR UPDATE;
+
+  IF v_id IS NULL THEN
+    RAISE EXCEPTION 'RONDA_NOT_FOUND' USING ERRCODE = 'P0001';
+  END IF;
+  IF v_es_demo THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'ronda demo';
+  END IF;
+  IF v_estado <> 'en_curso' THEN
+    RETURN false;
+  END IF;
+
+  -- Tarjeta de torneo con anotador: la cierra solo su anotador vigente (20261201100000). Sin turno: el cliente no lo
+  -- manda al cerrar, y un anotador desactivado ('tarde') tampoco cierra. service_role (cierre del torneo, admin) salta la compuerta,
+  -- no la regla de ronda completa de más abajo.
+  v_escritura := CASE WHEN COALESCE(auth.role(), '') = 'service_role' THEN 'libre'
+                      ELSE public.escritura_de_tarjeta_de_torneo(v_id, NULL) END;
+  -- Sin sesión no es «otro anotador»: el vigente que perdió la sesión debe ver «inicia sesión», no un rechazo firme.
+  IF v_escritura = 'ajeno' AND auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'sin sesión';
+  END IF;
+  IF v_escritura IN ('ajeno', 'tarde') THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'tarjeta_de_otro_anotador';
+  END IF;
+
+  IF v_escritura = 'libre' AND NOT public.puede_anotar_ronda(v_id) THEN
+    -- Sin autoría sobre la ronda: solo se acepta cerrar una ronda completa (regla de ronda_libre_tarjeta_completa,
+    -- espejo de `tarjetaCompleta` en src/lib/ronda/helpers.ts).
+    SELECT bool_and(public.ronda_libre_tarjeta_completa(j.scores, v_holes)) INTO v_completa
+    FROM public.ronda_libre_jugadores j
+    WHERE j.ronda_id = v_id;
+
+    IF NOT COALESCE(v_completa, false) THEN
+      RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003';
+    END IF;
+  END IF;
+
+  -- Un equipo de club de una ronda neto sin su hándicap: el resultado neto no existe todavía.
+  IF public.ronda_libre_falta_handicap_de_club(v_id) THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'falta_handicap_equipo';
+  END IF;
+
+  UPDATE public.rondas_libres
+  SET estado = 'finalizada'
+  WHERE id = v_id AND estado = 'en_curso';
+
+  RETURN FOUND;
+END;
+$function$;
+
+-- Los mismos que ya tenía (schema.sql): anon, authenticated y service_role.
+REVOKE ALL ON FUNCTION public.finalizar_ronda_libre(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.finalizar_ronda_libre(text) TO anon, authenticated, service_role;
 
 -- ── cambiar_anotador_de_grupo ────────────────────────────────────────────────────────────────────────────────────
 -- Espejo SQL de `anotacionDeLaTarjeta` (src/golf/torneo/tarjeta-del-grupo.ts): con anotador, la tarjeta queda
