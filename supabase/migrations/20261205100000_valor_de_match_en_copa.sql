@@ -1,0 +1,71 @@
+-- Valor por match en la copa match play (decisión de producto 01-dic-2026, LB Open jue 10-dic: el match de
+-- capitanes del Ryder vale 2). Cada grupo de un torneo que se juega como copa es UN match.
+--
+--   · tournament_groups.valor_en_copa: 1, 2 o 3 puntos (por defecto 1). El mismo rango que VALORES_DE_MATCH en
+--     src/golf/formats/copa-match-play.ts (motor puro: puntos del match = valor × 1 / ½).
+--   · tournament_groups.es_capitanes: marca «Capitanes» del match (solo una etiqueta; no cambia el puntaje).
+--
+-- Bloqueo: cuando algún match de la copa tiene un hoyo anotado (`ronda_libre_tiene_golpes` de su tarjeta), los valores
+-- ya no cambian. Lo exige el trigger `copa_valores_guard` para cualquier rol (la API lo revisa antes y responde con un
+-- mensaje claro; el trigger cierra la carrera y el UPDATE directo por PostgREST que la RLS del organizador permite).
+-- `copa_valores_bloqueados(torneo)` es la fuente única del predicado: la usan el trigger y la API (service_role).
+--
+-- Permisos: el organizador ya escribe tournament_groups (policy «Organizer manage tournament_groups» + GRANT UPDATE a
+-- authenticated). El visor sin sesión lee la copa con el cliente anónimo, que tiene SELECT por columna: se le agregan
+-- las dos columnas nuevas (y a ANON_COLUMN_SELECT del canario).
+--
+-- Aditiva. El código tolera las columnas ausentes (todo vale 1; escribir responde 503) mientras la migración espera
+-- aprobación. Idempotente. Rollback: supabase/migrations/rollback/20261205_valor_de_match_en_copa_rollback.sql
+
+ALTER TABLE public.tournament_groups ADD COLUMN IF NOT EXISTS valor_en_copa smallint DEFAULT 1 NOT NULL;
+ALTER TABLE public.tournament_groups ADD COLUMN IF NOT EXISTS es_capitanes boolean DEFAULT false NOT NULL;
+
+ALTER TABLE public.tournament_groups DROP CONSTRAINT IF EXISTS tournament_groups_valor_en_copa_check;
+ALTER TABLE public.tournament_groups ADD CONSTRAINT tournament_groups_valor_en_copa_check
+  CHECK (valor_en_copa >= 1 AND valor_en_copa <= 3);
+
+-- ¿Algún match del torneo ya tiene un hoyo anotado? Entonces los valores de la copa quedan fijos.
+CREATE OR REPLACE FUNCTION public.copa_valores_bloqueados(p_tournament_id uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  SELECT EXISTS (
+    SELECT 1
+      FROM public.tournament_groups g
+     WHERE g.tournament_id = p_tournament_id
+       AND g.ronda_libre_id IS NOT NULL
+       AND public.ronda_libre_tiene_golpes(g.ronda_libre_id)
+  );
+$function$;
+
+REVOKE ALL ON FUNCTION public.copa_valores_bloqueados(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.copa_valores_bloqueados(uuid) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.copa_valores_guard()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+BEGIN
+  IF (NEW.valor_en_copa IS DISTINCT FROM OLD.valor_en_copa OR NEW.es_capitanes IS DISTINCT FROM OLD.es_capitanes)
+     AND public.copa_valores_bloqueados(OLD.tournament_id) THEN
+    RAISE EXCEPTION 'La copa ya empezó: el valor de los matches queda fijo'
+      USING ERRCODE = 'P0001', HINT = 'copa_valores_bloqueados';
+  END IF;
+  RETURN NEW;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.copa_valores_guard() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS copa_valores_guard ON public.tournament_groups;
+CREATE TRIGGER copa_valores_guard BEFORE UPDATE OF valor_en_copa, es_capitanes ON public.tournament_groups
+  FOR EACH ROW EXECUTE FUNCTION public.copa_valores_guard();
+
+-- El visor sin sesión lee el valor y la marca de cada match (copa en vivo y cerrada).
+GRANT SELECT (valor_en_copa, es_capitanes) ON TABLE public.tournament_groups TO anon;
+
+NOTIFY pgrst, 'reload schema';
