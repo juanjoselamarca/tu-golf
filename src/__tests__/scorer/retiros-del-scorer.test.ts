@@ -19,7 +19,7 @@ describe('retirosDelScorer (frente D2: retiro en torneo)', () => {
     const r = retirosDelScorer({ ...base, torneo: torneo({ a: null, b: 'withdrawn' }) })
     expect(r.retiros).toEqual({ b: 2 })
     expect(r.deTorneo).toBe(true)
-    expect(r.paraRetirar).toEqual([{ id: 'a', nombre: 'Ana', desdeSiSeVa: 3, hoyosParaElegir: [3] }])
+    expect(r.paraRetirar).toEqual([{ id: 'a', nombre: 'Ana', desdeSiSeVa: 3, hoyosParaElegir: [3], conGolpesDesde: [] }])
   })
   it('torneo de match play (Ryder): no se ofrece (runbook: «Gana el hoyo» hasta cerrar el match)', () => {
     const r = retirosDelScorer({ ...base, esMatchPlay: true, torneo: torneo({ a: null, b: null }) })
@@ -47,6 +47,6 @@ describe('retirosDelScorer (frente D2: retiro en torneo)', () => {
       { id: 'b', nombre: 'Beto', retiradoDesde: 4, desdeSiSeVa: null, hoyosParaElegir: [] },
     ] as never } })
     expect(r.retiros).toEqual({ b: 4 })
-    expect(r.paraRetirar.map(q => q.id)).toEqual(['a'])
+    expect(r.paraRetirar.map(q => q.id)).toEqual(['a', 'b'])
   })
 })

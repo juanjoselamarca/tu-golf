@@ -110,6 +110,8 @@ export function useFinalizeGrupo(input: {
    */
   /** Timba libre (solo entonces): retiros, envío de marcas y el hoyo en pantalla (el único que se rellena con par). */
   timba?: { retiros: Readonly<Record<string, number>>; enviarMarcas: () => Promise<boolean>; hoyoEnPantalla: number }
+  /** Tarjeta de torneo: los WD (`useRetirosDelScorer`). Sus hoyos desde el retiro no se rellenan con par. */
+  retirosDelTorneo?: Readonly<Record<string, number>>
   /**
    * Skins: el reenvío de sus puntos especiales (sin retiros ni relleno de la Timba). Igual que en la Timba, con
    * marcas sin enviar NO se cierra.
@@ -121,6 +123,7 @@ export function useFinalizeGrupo(input: {
   recargar?: () => Promise<void>
 }): FinalizeGrupo {
   const { ronda, codigo, hoyos, scores, setScores, parMap, teamEquipos, completarEquiposConPar, matchResult, authUserId, enviarPendientes, timba, fuera } = input
+  const retiros = timba?.retiros ?? input.retirosDelTorneo
   const router = useRouter()
 
   const [finalizing, setFinalizing] = useState(false)
@@ -252,7 +255,7 @@ export function useFinalizeGrupo(input: {
         // jugó": un par inventado decidiría un hoyo con plata) y nunca desde el retiro. Lo decide el formato, no el
         // llamador: sin `timba.hoyoEnPantalla` no se rellena ninguno.
         const noRellenar = hoyosQueNoSeRellenan({
-          matchResult, jugadores: ronda.ronda_libre_jugadores, jugadorId: j.id, retiros: timba?.retiros, ordenHoyos: hoyos,
+          matchResult, jugadores: ronda.ronda_libre_jugadores, jugadorId: j.id, retiros, ordenHoyos: hoyos,
           esTimba: timba != null || esJuegoConPlata(ronda.formato_juego), hoyoEnPantalla: timba?.hoyoEnPantalla, scores, fuera,
         })
         const { scores: completos, rellenados } = completarHoyosSinMarcarConPar(filledScores[j.id] ?? {}, hoyos, parMap, noRellenar)
@@ -305,7 +308,7 @@ export function useFinalizeGrupo(input: {
         }
         const guardado = await guardarTarjetaEnHistorial(supabase, {
           ronda, jugador: j, userId: j.user_id, scores: playerScores, scoresPorJugador: filledScores,
-          hoyos, parMap, ratingsPorTee, retiradoDesde: timba?.retiros[j.id],
+          hoyos, parMap, ratingsPorTee, retiradoDesde: retiros?.[j.id],
         })
         if (guardado.status === 'sin_hoyos') continue // no jugó ningún hoyo
         if (guardado.status === 'duplicada') {

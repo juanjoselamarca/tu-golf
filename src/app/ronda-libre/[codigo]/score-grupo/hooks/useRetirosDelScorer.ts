@@ -28,6 +28,11 @@ export interface EntradaDeRetiros {
   ordenHoyos: readonly number[]
 }
 
+function conEquipos<T extends { id: string }>(lista: readonly T[] | undefined, retirados: Readonly<Record<string, number>>): ReadonlyArray<{ id: string }> | undefined {
+  const nuevos = Object.keys(retirados).filter(id => !(lista ?? []).some(e => e.id === id))
+  return nuevos.length === 0 ? lista : [...(lista ?? []), ...nuevos.map(id => ({ id }))]
+}
+
 /** Retiros que aplica el scorer y a quién se le ofrece retirarse. Pura (testeable). */
 export function retirosDelScorer(input: EntradaDeRetiros): {
   retiros: Readonly<Record<string, number>>
@@ -37,7 +42,7 @@ export function retirosDelScorer(input: EntradaDeRetiros): {
 } {
   const { timba, torneo, formato, ordenHoyos } = input
   if (timba) {
-    return { retiros: timba.retiros, equiposRetirados: SIN_RETIROS, deTorneo: false, paraRetirar: timba.jugadoresParaRetiro.filter(j => j.desdeSiSeVa != null) }
+    return { retiros: timba.retiros, equiposRetirados: SIN_RETIROS, deTorneo: false, paraRetirar: timba.jugadoresParaRetiro }
   }
   // Match play (Ryder): un retiro pierde el match. Runbook: el anotador da los hoyos que faltan con «Gana el hoyo» y el
   // match se cierra solo; un WD no va «al fondo» de una copa. Mejor bola: su tarjeta no tiene el número vacío (LB-16).
@@ -57,7 +62,7 @@ export function retirosDelScorer(input: EntradaDeRetiros): {
   const paraRetirar: QuienSeRetira[] = []
   for (const c of candidatos) {
     const desde = desdeDelRetiroEnTorneo(c.scores, ordenHoyos)
-    if (desde != null) paraRetirar.push({ id: c.id, nombre: c.nombre, desdeSiSeVa: desde, hoyosParaElegir: [desde] })
+    if (desde != null) paraRetirar.push({ id: c.id, nombre: c.nombre, desdeSiSeVa: desde, hoyosParaElegir: [desde], conGolpesDesde: [] })
   }
   return { retiros: r.jugadores, equiposRetirados: r.equipos, deTorneo: true, paraRetirar }
 }
@@ -68,6 +73,9 @@ export function retirosDelScorer(input: EntradaDeRetiros): {
  * el paso de hoyo, «Siguiente», el tablero y el cierre: el retirado no frena ni se rellena con par.
  */
 export function useRetirosDelScorer(input: EntradaDeRetiros & {
+  /** Equipos que el cierre / «Siguiente» no rellenan (`useParAutomaticoDelCelular`): se les suman las parejas retiradas. */
+  sinParAutomatico: ReadonlyArray<{ id: string }> | undefined
+  noConfirmanElHoyo: ReadonlyArray<{ id: string }> | undefined
   /** Timba: `marcas.retirar`. En torneo no se usa (va a `/api/game`, `withdraw_player` / `reinstate_player`). */
   retirarEnLaTimba: (jugadorId: string, desde: number | null) => Promise<boolean>
   recargar: () => Promise<unknown>
@@ -76,6 +84,14 @@ export function useRetirosDelScorer(input: EntradaDeRetiros & {
   const calc = useMemo(
     () => retirosDelScorer({ timba, torneo, formato, esMatchPlay, jugadores, scores, equipos, ordenHoyos }),
     [timba, torneo, formato, esMatchPlay, jugadores, scores, equipos, ordenHoyos],
+  )
+  // La pareja retirada no se confirma ni se rellena con par: entra a las listas de equipos que no se tocan.
+  const { sinParAutomatico, noConfirmanElHoyo } = input
+  const sinPar = useMemo(() => conEquipos(sinParAutomatico, calc.equiposRetirados), [sinParAutomatico, calc.equiposRetirados])
+  // `noConfirmanElHoyo` undefined = «los mismos que sinPar» (`useTeamScoreSave`): se respeta.
+  const noConfirman = useMemo(
+    () => (noConfirmanElHoyo == null ? undefined : conEquipos(noConfirmanElHoyo, calc.equiposRetirados)),
+    [noConfirmanElHoyo, calc.equiposRetirados],
   )
   const [pedido, setPedido] = useState<string | null>(null)
   const [enCurso, setEnCurso] = useState(false)
@@ -133,8 +149,11 @@ export function useRetirosDelScorer(input: EntradaDeRetiros & {
 
   return {
     ...calc,
+    sinParAutomatico: sinPar,
+    noConfirmanElHoyo: noConfirman,
     retiradoEn,
-    ofrece: (id: string) => calc.paraRetirar.some(q => q.id === id),
+    /** El botón de la tarjeta: solo con un hoyo calculado desde el que se va (la Timba elige otro en su hoja). */
+    ofrece: (id: string) => calc.paraRetirar.some(q => q.id === id && q.desdeSiSeVa != null),
     pedido: pedido ? calc.paraRetirar.find(q => q.id === pedido) ?? null : null,
     pedir: setPedido,
     cancelar: () => setPedido(null),
