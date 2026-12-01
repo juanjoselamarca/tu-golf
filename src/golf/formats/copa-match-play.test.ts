@@ -87,7 +87,7 @@ describe('calcularCopaMatchPlay', () => {
     expect(copa).toEqual({
       oficial: { A: 2, B: 1 },
       proyectado: { A: 3.5, B: 2.5 },
-      cerrados: 3, porCerrar: 0, enJuego: 3, sinEmpezar: 0,
+      cerrados: 3, porCerrar: 0, enJuego: 3, sinEmpezar: 0, sinTerminar: 0,
       puntosParaGanar: 3.5,
       decidida: null,
       virtual: null,
@@ -140,7 +140,7 @@ describe('calcularCopaMatchPlay', () => {
   it('lista vacía → todo en cero, sin decidir', () => {
     expect(calcularCopaMatchPlay([])).toEqual({
       oficial: { A: 0, B: 0 }, proyectado: { A: 0, B: 0 },
-      cerrados: 0, porCerrar: 0, enJuego: 0, sinEmpezar: 0, puntosParaGanar: 0.5, decidida: null, virtual: null,
+      cerrados: 0, porCerrar: 0, enJuego: 0, sinEmpezar: 0, sinTerminar: 0, puntosParaGanar: 0.5, decidida: null, virtual: null,
     })
   })
 
@@ -217,6 +217,22 @@ describe('oficial contra virtual (LB-9): la tarjeta abierta no da puntos oficial
   })
 })
 
+describe('tarjeta cerrada con el match sin terminar (P2-1): no suma ni se proyecta', () => {
+  it('B arriba tras el 3 y la tarjeta cerrada → sin terminar, 0 puntos, fuera del «si terminara ahora»', () => {
+    const cerrada = { ...abierto('x', 'B', B_ARRIBA_TRAS_3), tarjetaCerrada: true }
+    expect(puntosDeMatchDeCopa(cerrada)).toEqual({ estado: 'sin_terminar', puntos: { A: 0, B: 0 } })
+    const copa = calcularCopaMatchPlay([cerrada, m('2', 'A', M1_A_GANA_5_Y_4)])
+    expect(copa).toMatchObject({ oficial: { A: 1, B: 0 }, proyectado: { A: 1, B: 0 }, enJuego: 0, sinTerminar: 1, cerrados: 1, decidida: null })
+  })
+  it('todo lo demás empatado no la da por empatada: el match sin terminar lo resuelve el comité', () => {
+    const copa = calcularCopaMatchPlay([m('1', 'A', AS_AL_9), { ...abierto('2', 'A', AS_TRAS_2), tarjetaCerrada: true }])
+    expect(copa).toMatchObject({ decidida: null, virtual: null, sinTerminar: 1 })
+  })
+  it('la adjudicación del comité manda sobre el sin terminar', () => {
+    expect(puntosDeMatchDeCopa({ ...abierto('x', 'B', B_ARRIBA_TRAS_3), tarjetaCerrada: true, adjudicado: 'A' })).toEqual({ estado: 'cerrado', puntos: { A: 1, B: 0 } })
+  })
+})
+
 describe('WD sin adjudicación: el anotador concede los hoyos que faltan y el match se cierra solo', () => {
   it('B se retira tras el 3 (AS): conceder del 4 al 7 cierra 4&2 para A', () => {
     // A hace par en los 3 primeros, B también (AS). Desde el 4, B (WD) concede cada hoyo.
@@ -253,7 +269,7 @@ describe('propiedades del marcador (matches aleatorios con semilla fija)', () =>
       expect(copa.proyectado.A + copa.proyectado.B).toBe(copa.cerrados + copa.porCerrar + copa.enJuego)
       expect(copa.proyectado.A).toBeGreaterThanOrEqual(copa.oficial.A)
       expect(copa.proyectado.B).toBeGreaterThanOrEqual(copa.oficial.B)
-      expect(copa.cerrados + copa.porCerrar + copa.enJuego + copa.sinEmpezar).toBe(matches.length)
+      expect(copa.cerrados + copa.porCerrar + copa.enJuego + copa.sinEmpezar + copa.sinTerminar).toBe(matches.length)
       // virtual y decidida nunca a la vez; virtual nunca contradice lo oficial ya decidido.
       if (copa.decidida != null) expect(copa.virtual).toBeNull()
       if (copa.decidida === 'A') expect(copa.oficial.A).toBeGreaterThanOrEqual(copa.puntosParaGanar)

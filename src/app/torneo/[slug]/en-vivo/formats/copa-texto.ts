@@ -84,6 +84,8 @@ const quedanTexto = (n: number) => (n === 1 ? 'queda 1' : `quedan ${n}`)
 export function columnaDelMatch(m: MatchEnVivo): { principal: string; secundaria: string | null } {
   switch (m.estado) {
     case 'sin_empezar': return { principal: 'Por salir', secundaria: null }
+    // Tarjeta cerrada a medio match: ya no queda nada por jugar; lo resuelve el comité.
+    case 'sin_terminar': return { principal: 'Sin terminar', secundaria: `${m.jugados} de ${m.hoyos.length}` }
     case 'en_juego': return { principal: m.lider ? m.marcador : 'Iguales', secundaria: quedanTexto(hoyosQueQuedan(m)) }
     case 'cerrado':
     case 'por_cerrar': {
@@ -100,6 +102,9 @@ export function titularDelMatch(m: MatchEnVivo): { titular: string; detalle: str
   const lider = m.lider ? cortos[m.lider] : null
   const avance = `${m.jugados} de ${m.hoyos.length} hoyos`
   if (m.estado === 'sin_empezar') return { titular: 'Por salir', detalle: null }
+  if (m.estado === 'sin_terminar') {
+    return { titular: 'Sin terminar', detalle: `${lider ? `${m.marcador} ${lider}` : 'Iguales'} tras ${avance}` }
+  }
   if (m.estado === 'en_juego') {
     const q = hoyosQueQuedan(m)
     return { titular: lider ? `${m.marcador} ${lider} con ${q} por jugar` : `Iguales con ${q} por jugar`, detalle: avance }

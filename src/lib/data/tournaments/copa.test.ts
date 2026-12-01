@@ -134,6 +134,12 @@ describe('armarCopaDelTorneo', () => {
     expect(varones.matches[0].hoyos.find((h) => h.numero === 1)?.recibeA).toBe(0)
   })
 
+  it('tarjeta finalizada a medio match: sin terminar, no suma ni se proyecta', async () => {
+    const copa = await copaDe([{ n: 6, a: PAR.slice(0, 4), b: conDelta({ 1: 1 }).slice(0, 4), estado: 'finalizada' }])
+    expect(copa.matches[0]).toMatchObject({ estado: 'sin_terminar', jugados: 4 })
+    expect(copa.marcador).toMatchObject({ sinTerminar: 1, enJuego: 0, proyectado: { A: 0, B: 0 } })
+  })
+
   it('match sin empezar: sin marcador, no suma', async () => {
     const copa = await copaDe([{ n: 5, a: [], b: [], estado: 'en_curso' }])
     expect(copa.matches[0]).toMatchObject({ estado: 'sin_empezar', marcador: '', jugados: 0 })

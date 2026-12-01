@@ -30,7 +30,7 @@ const ruizCorrea: MatchEnVivo = {
 const copa: CopaEnVivo = {
   lados: { A: { id: 'j', nombre: 'Junior' }, B: { id: 's', nombre: 'Senior' } },
   marcador: {
-    oficial: { A: 1.5, B: 0.5 }, proyectado: { A: 3, B: 1 }, cerrados: 2, porCerrar: 1, enJuego: 1, sinEmpezar: 2,
+    oficial: { A: 1.5, B: 0.5 }, proyectado: { A: 3, B: 1 }, cerrados: 2, porCerrar: 1, enJuego: 1, sinEmpezar: 2, sinTerminar: 0,
     puntosParaGanar: 3.5, decidida: null, virtual: null,
   },
   sinMarcador: [],

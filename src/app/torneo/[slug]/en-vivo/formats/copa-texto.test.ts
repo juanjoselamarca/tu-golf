@@ -15,7 +15,7 @@ const match = (extra: Partial<MatchEnVivo> = {}): MatchEnVivo => ({
 })
 const LADOS = { A: { id: 'j', nombre: 'Junior' }, B: { id: 's', nombre: 'Senior' } }
 const marcador = (extra: Partial<NonNullable<CopaEnVivo['marcador']>> = {}): NonNullable<CopaEnVivo['marcador']> => ({
-  oficial: { A: 0, B: 0 }, proyectado: { A: 0, B: 0 }, cerrados: 0, porCerrar: 0, enJuego: 0, sinEmpezar: 6,
+  oficial: { A: 0, B: 0 }, proyectado: { A: 0, B: 0 }, cerrados: 0, porCerrar: 0, enJuego: 0, sinEmpezar: 6, sinTerminar: 0,
   puntosParaGanar: 3.5, decidida: null, virtual: null, ...extra,
 })
 
@@ -105,5 +105,12 @@ describe('copa-texto', () => {
       .toBe('Match 2: los dos jugadores son Junior.')
     expect(textoSinMarcador({ motivo: 'sin_dos_categorias', categorias: 3 }, null))
       .toBe('La copa necesita exactamente 2 categorías y el torneo tiene 3.')
+  })
+
+  it('tarjeta cerrada con el match sin terminar: «Sin terminar», sin «quedan N»', () => {
+    const cortado = { ...nueve(), estado: 'sin_terminar' as const }
+    expect(columnaDelMatch(cortado)).toEqual({ principal: 'Sin terminar', secundaria: '6 de 9' })
+    expect(titularDelMatch(cortado)).toEqual({ titular: 'Sin terminar', detalle: '1 UP Pérez tras 6 de 9 hoyos' })
+    expect(titularDelMatch({ ...cortado, marcador: 'AS', lider: null })).toEqual({ titular: 'Sin terminar', detalle: 'Iguales tras 6 de 9 hoyos' })
   })
 })

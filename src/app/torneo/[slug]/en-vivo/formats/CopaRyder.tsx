@@ -122,9 +122,11 @@ function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
 
 function FilaDelMatch({ match: m, abierto, onToggle }: { match: MatchEnVivo; abierto: boolean; onToggle: () => void }) {
   const { principal, secundaria } = columnaDelMatch(m)
-  const colorLider = m.lider ? EQUIPO[equipoDe(m, m.lider)].texto : 'var(--text-2)'
+  // Un match sin terminar no tiene ganador: sin color ni tinte del que iba arriba.
+  const lider = m.estado === 'sin_terminar' ? null : m.lider
+  const colorLider = lider ? EQUIPO[equipoDe(m, lider)].texto : 'var(--text-2)'
   const nombre = (lado: 'a' | 'b') => {
-    const gana = m.lider === lado
+    const gana = lider === lado
     return (
       <span style={{
         flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', padding: '8px 10px',
@@ -160,7 +162,7 @@ function MatchAbierto({ match: m, equipos }: { match: MatchEnVivo; equipos: Duel
   const { titular, detalle } = titularDelMatch(m)
   const cortos = nombresCortos(m.a.nombre, m.b.nombre)
   const holes = hoyosDelDuelo(m.hoyos)
-  const lider = m.lider ? EQUIPO[equipoDe(m, m.lider)] : null
+  const lider = m.lider && m.estado !== 'sin_terminar' ? EQUIPO[equipoDe(m, m.lider)] : null
   return (
     <div style={{ padding: '12px', display: 'flex', flexDirection: 'column', gap: '10px', borderTop: '1px solid var(--border-md)', boxShadow: 'inset 3px 0 0 var(--brand)' }}>
       <div aria-live="polite" style={{ borderRadius: '14px', background: lider?.tinte ?? 'var(--surface-soft)', padding: '10px', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '2px' }}>
