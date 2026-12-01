@@ -1,0 +1,112 @@
+/**
+ * src/lib/data/tournaments/tarjetas-que-anoto.ts
+ *
+ * Las tarjetas de grupo (`rondas_libres`) y el torneo al que pertenecen, vistas desde quien las anota.
+ *
+ * - `fetchTorneoDeLaTarjeta`: ¿esta ronda es la tarjeta de un grupo de torneo? El scorer lo necesita para dos cosas:
+ *   el paso de hoyo sin valor por defecto (`usePasoDeHoyo`, LB-16) y la pestaña Leaderboard con TODAS las parejas del
+ *   torneo, leída de `/live` igual que el espectador (LB-15).
+ * - `fetchTarjetasQueAnoto`: «Tus tarjetas» de Mi Golf, las rondas en curso donde `admin_user_id` = yo (el anotador
+ *   único de #941). Cruza torneos: el 10-dic el anotador del Ryder (1-9) pasa al Padre-Hijo (10-18) desde la misma lista.
+ *
+ * El vínculo ronda ↔ torneo es `tournament_groups.ronda_libre_id` (lo escribe `materializeGroupScorecard`).
+ */
+
+import type { SupabaseClient } from '@supabase/supabase-js'
+
+type Lector = Pick<SupabaseClient, 'from'>
+
+export interface TorneoDeLaTarjeta {
+  slug: string
+  nombre: string
+  /** Nombre del grupo de salida («Salida 3», «Match 2»). */
+  grupo: string | null
+}
+
+export interface TarjetaQueAnoto {
+  rondaId: string
+  codigo: string
+  /** El torneo de la tarjeta; null = ronda libre suelta. */
+  torneo: TorneoDeLaTarjeta | null
+  /** La cancha (título cuando no es de torneo). */
+  cancha: string | null
+}
+
+type FilaGrupo = {
+  ronda_libre_id: string | null
+  name: string | null
+  tournaments: { slug: string | null; name: string | null } | { slug: string | null; name: string | null }[] | null
+}
+
+function torneoDeLaFila(fila: FilaGrupo): TorneoDeLaTarjeta | null {
+  const t = Array.isArray(fila.tournaments) ? fila.tournaments[0] : fila.tournaments
+  if (!t?.slug) return null
+  return { slug: t.slug, nombre: t.name ?? t.slug, grupo: fila.name ?? null }
+}
+
+/** Los torneos de un conjunto de rondas, por id de ronda. Un error de la base se propaga. */
+async function torneosDeLasRondas(supabase: Lector, rondaIds: readonly string[]): Promise<Map<string, TorneoDeLaTarjeta>> {
+  const porRonda = new Map<string, TorneoDeLaTarjeta>()
+  if (rondaIds.length === 0) return porRonda
+  const { data, error } = await supabase
+    .from('tournament_groups')
+    .select('ronda_libre_id, name, tournaments(slug, name)')
+    .in('ronda_libre_id', [...rondaIds])
+  if (error) throw error
+  for (const fila of (data ?? []) as unknown as FilaGrupo[]) {
+    const torneo = torneoDeLaFila(fila)
+    if (fila.ronda_libre_id && torneo) porRonda.set(fila.ronda_libre_id, torneo)
+  }
+  return porRonda
+}
+
+/**
+ * El torneo de la tarjeta de grupo `rondaId`; null si es una ronda libre suelta. Un error de la base se PROPAGA:
+ * «no pude preguntar» no es «no es de torneo» (el scorer reintenta y, mientras, se queda con el comportamiento de
+ * ronda libre, que es el de siempre).
+ */
+export async function fetchTorneoDeLaTarjeta(supabase: Lector, rondaId: string): Promise<TorneoDeLaTarjeta | null> {
+  return (await torneosDeLasRondas(supabase, [rondaId])).get(rondaId) ?? null
+}
+
+/** Tope de tarjetas que se listan: un anotador del LB Open tiene 2; más que esto es basura vieja. */
+export const MAX_TARJETAS_QUE_ANOTO = 10
+
+/**
+ * «Tus tarjetas»: rondas EN CURSO que anota `userId` (`anotaLaRonda`: modo admin y `admin_user_id`), las de torneo primero y, dentro, la más reciente
+ * arriba. Un error de la base se propaga (Mi Golf lo captura y no muestra la sección).
+ */
+export async function fetchTarjetasQueAnoto(supabase: Lector, userId: string): Promise<TarjetaQueAnoto[]> {
+  const { data, error } = await supabase
+    .from('rondas_libres')
+    .select('id, codigo, course_name, created_at')
+    // El anotador de la tarjeta (`anotaLaRonda`): modo admin y `admin_user_id` = yo.
+    .eq('admin_mode', true)
+    .eq('admin_user_id', userId)
+    .eq('estado', 'en_curso')
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: true })
+    .limit(MAX_TARJETAS_QUE_ANOTO)
+  if (error) throw error
+  const filas = (data ?? []) as Array<{ id: string; codigo: string; course_name: string | null }>
+  const torneos = await torneosDeLasRondas(supabase, filas.map(f => f.id))
+  return ordenarTarjetasQueAnoto(filas.map(f => ({
+    rondaId: f.id,
+    codigo: f.codigo,
+    torneo: torneos.get(f.id) ?? null,
+    cancha: f.course_name,
+  })))
+}
+
+/** Las de torneo primero (el día del evento son las que importan); el resto del orden (reciente arriba) se respeta. */
+export function ordenarTarjetasQueAnoto(tarjetas: readonly TarjetaQueAnoto[]): TarjetaQueAnoto[] {
+  return [...tarjetas.filter(t => t.torneo), ...tarjetas.filter(t => !t.torneo)]
+}
+
+/**
+ * Adónde lleva «Anotar» de una tarjeta: al scorer de grupo, que es el de toda tarjeta en modo admin (`anotaLaRonda`);
+ * si la ronda resulta individual sin modo admin, el propio scorer redirige (`useRondaGrupoData`).
+ */
+export function rutaDeLaTarjeta(codigo: string): string {
+  return `/ronda-libre/${encodeURIComponent(codigo)}/score-grupo`
+}

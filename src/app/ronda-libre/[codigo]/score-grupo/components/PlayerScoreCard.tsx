@@ -13,6 +13,8 @@ import type { FormatoJuego, HoleData, Jugador, ModoJuego } from '@/types/ronda'
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 import { chipLabelCorto } from './chip-label'
 import { puedeSumarGolpe, puedeRestarGolpe } from '@/golf/ronda-libre/golpes-por-hoyo'
+import { AvisoFaltanGolpes, BORDE_FALTAN_GOLPES, NumeroVacioDelHoyo } from './NumeroVacioDelHoyo'
+import { anclaDeTarjetaDelHoyo } from '../hooks/usePasoDeHoyo'
 
 interface PlayerScoreCardProps {
   jugador: Jugador
@@ -51,13 +53,17 @@ interface PlayerScoreCardProps {
   fuera?: HoyosFuera
   /** Skins: la tecla X («Fuera del hoyo»). Sin ella (cualquier otro formato) la tecla no aparece. */
   onFueraDelHoyo?: () => void
+  /** Tarjeta de torneo (`usePasoDeHoyo`): el hoyo sin anotar se ve vacío y no con el par en gris. */
+  sinValorPorDefecto?: boolean
+  /** Se intentó avanzar sin los golpes de este jugador en el hoyo (`usePasoDeHoyo.faltaGolpe`). */
+  faltaGolpe?: boolean
 }
 
 /** Tarjeta de UN jugador en el scorer de grupo (stroke play / stableford / match play). */
 export function PlayerScoreCard({
   jugador: j, playerScores, currentHole, par, holeData, totals, played, hcp, displayHcp, dotHcp, golpesEnHoyo,
   siAllocByHole, ordenHoyos, holeDataMap, totalHoles, modoJuego, formatoJuego, showNetStableford, muestraGolpes, pending, onChange, theme, accion,
-  fuera, onFueraDelHoyo,
+  fuera, onFueraDelHoyo, sinValorPorDefecto, faltaGolpe,
 }: PlayerScoreCardProps) {
   const playerScore = playerScores?.[currentHole]
   // Skins: X en este hoyo. No es un número: se muestra la X y no hay chip, neto ni puntos.
@@ -99,10 +105,11 @@ export function PlayerScoreCard({
   }
 
   return (
-    <div style={{
+    <div id={anclaDeTarjetaDelHoyo(j.id)} style={{
       background: theme.card,
       borderRadius: '14px',
-      border: `1px solid ${theme.border}`,
+      scrollMarginTop: '96px',
+      border: faltaGolpe ? BORDE_FALTAN_GOLPES : `1px solid ${theme.border}`,
       padding: '12px 14px',
     }}>
       {/* Player name + running total */}
@@ -196,7 +203,10 @@ export function PlayerScoreCard({
           {'−'}
         </button>
 
-        {/* Score display */}
+        {/* Score display (tarjeta de torneo sin anotar: vacío, tocar = par) */}
+        {sinValorPorDefecto && playerScore == null && !conX ? (
+          <NumeroVacioDelHoyo par={par} onTocar={() => onChange(0)} theme={theme} />
+        ) : (
         <div style={{ textAlign: 'center', minWidth: '80px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
             <div style={{
@@ -249,6 +259,7 @@ export function PlayerScoreCard({
             )}
           </div>
         </div>
+        )}
 
         {/* Plus button */}
         <button
@@ -294,6 +305,7 @@ export function PlayerScoreCard({
           </button>
         )}
       </div>
+      {faltaGolpe && <AvisoFaltanGolpes />}
     </div>
   )
 }

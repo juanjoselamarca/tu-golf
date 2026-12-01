@@ -1,0 +1,40 @@
+'use client'
+
+import type { ScorerTheme } from '@/components/ronda/scorer-theme'
+import { AVISO_FALTAN_GOLPES } from '../hooks/usePasoDeHoyo'
+
+/**
+ * El número de un hoyo sin anotar en la tarjeta de un torneo (LB-16, `usePasoDeHoyo`): vacío (—), nunca el par en gris
+ * que «Siguiente» guardaría sin que nadie lo eligiera. Es un botón: tocarlo anota el par (con − y + anota par−1 y
+ * par+1), así cualquier score frecuente se anota con un toque y se confirma con «Siguiente». 80×64 px, legible al sol.
+ */
+export function NumeroVacioDelHoyo({ par, onTocar, theme }: { par: number; onTocar: () => void; theme: ScorerTheme }) {
+  return (
+    <button
+      type="button"
+      onClick={onTocar}
+      aria-label={`Anotar par ${par}`}
+      style={{
+        minWidth: '80px', minHeight: '64px', padding: '4px 8px', borderRadius: '14px',
+        border: `2px dashed ${theme.buttonBorder}`, background: 'transparent', color: theme.text,
+        display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '2px',
+        cursor: 'pointer', touchAction: 'manipulation', userSelect: 'none', fontFamily: 'inherit',
+      }}
+    >
+      <span aria-hidden="true" style={{ fontFamily: 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace', fontSize: '36px', fontWeight: 700, lineHeight: 1 }}>—</span>
+      <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-2)', lineHeight: 1.2 }}>Par {par}</span>
+    </button>
+  )
+}
+
+/** Debajo del stepper, tras un «Siguiente» frenado: qué falta, en rojo y sin depender del color (texto). */
+export function AvisoFaltanGolpes() {
+  return (
+    <p role="alert" style={{ margin: '10px 0 0', textAlign: 'center', fontSize: '14px', fontWeight: 700, color: 'var(--error-fg)' }}>
+      {AVISO_FALTAN_GOLPES}
+    </p>
+  )
+}
+
+/** Borde de la tarjeta a la que le faltan los golpes (tras un «Siguiente» frenado). */
+export const BORDE_FALTAN_GOLPES = '2px solid var(--error-border)'

@@ -43,6 +43,8 @@ import { DejarEsteEquipo } from './components/DejarEsteEquipo'
 import { useRondaGrupoData } from './hooks/useRondaGrupoData'
 import { useEnviarAlReconectar } from './hooks/useEnviarAlReconectar'
 import { useParAutomaticoDelCelular } from './hooks/useParAutomaticoDelCelular'
+import { usePasoDeHoyo } from './hooks/usePasoDeHoyo'
+import { useTorneoDeLaTarjeta } from './hooks/useTorneoDeLaTarjeta'
 import { useAnotadorDeEquipo } from './hooks/useAnotadorDeEquipo'
 import { useGrupoScoreSave } from './hooks/useGrupoScoreSave'
 import { useTeamScoreSave } from './hooks/useTeamScoreSave'
@@ -248,9 +250,12 @@ function ScorerDeGrupo() {
   const freno = useFrenoPorDrive({
     equipos: teamEquipos, noConfirmanElHoyo, drivesDe, activo: !congelada && !rondaCerrada, currentHole, setCurrentHole, ordenHoyos,
   })
-  const siguienteConDrive = () => { if (!freno.frenaEnPantalla()) void goToNextHole() }
-  const finalizarConDrives = () => { if (!freno.frenaAlCerrar()) void (unCelularPorEquipo ? terminar() : finalizeRound()) }
-
+  // Tarjeta de torneo: el hoyo arranca vacío y «Siguiente» / el cierre frenan sin golpes (LB-16, `usePasoDeHoyo`).
+  const torneo = useTorneoDeLaTarjeta(ronda?.id)
+  const paso = usePasoDeHoyo({ esTarjetaDeTorneo: torneo != null, activo: !congelada && !rondaCerrada, currentHole, formato: formatoJuego, equipos: teamEquipos,
+    noConfirmanElHoyo: noConfirmanElHoyo ?? sinParAutomatico, jugadores, scores, retiros: timba.retiros, ordenHoyos, fuera: fueraSkins })
+  const siguienteConDrive = () => { if (!paso.frenaEnPantalla() && !freno.frenaEnPantalla()) void goToNextHole() }
+  const finalizarConDrives = () => { if (!paso.frenaEnPantalla() && !freno.frenaAlCerrar()) void (unCelularPorEquipo ? terminar() : finalizeRound()) }
 
   /* ── Render ── */
   if (loading) return <BrandedLoading message="Preparando scorer" variant="dark" />
@@ -413,6 +418,7 @@ function ScorerDeGrupo() {
               drives={drivesDe(equipo)}
               drivesDeshabilitados={congelada}
               faltaDrive={freno.faltaDriveEnHoyo === currentHole && drivesDe(equipo)?.driveDelHoyo == null}
+              sinValorPorDefecto={paso.sinValorPorDefecto} faltaGolpe={paso.faltaGolpe(equipo.id)}
               theme={theme}
               // Equipo de club en neto que este celular escribe: el chip abre la hoja del hándicap.
               onHandicap={llevaHandicapDeClub(equipo, modoJuego) && !congelada && handicap.puedeEscribir(equipo)
@@ -484,6 +490,7 @@ function ScorerDeGrupo() {
               onChange={(delta) => anotar(j.id, delta)}
               fuera={fueraSkins?.[j.id]}
               onFueraDelHoyo={esSkins ? () => anotar(j.id, FUERA_DEL_HOYO) : undefined}
+              sinValorPorDefecto={paso.sinValorPorDefecto} faltaGolpe={paso.faltaGolpe(j.id)}
               theme={theme}
               accion={esTimba && !finalizing && timba.jugadoresParaRetiro.some(r => r.id === j.id && r.desdeSiSeVa != null) ? (
                 <button
