@@ -56,7 +56,8 @@ export function useIrAlResultadoSiCerrada({
     if (!rondaCerrada || finalizing || navegado.current) return
     navegado.current = true
     const v = vivo.current
-    const irA = (pendiente: boolean) => router.push(resultadoAlCerrarLaTarjeta(codigo, v.torneo, { historialPendiente: pendiente }))
+    // El torneo se lee al navegar (no al empezar a preguntar): pudo llegar del servidor durante la espera.
+    const irA = (pendiente: boolean) => router.push(resultadoAlCerrarLaTarjeta(codigo, vivo.current.torneo, { historialPendiente: pendiente }))
     // Sin copa, o ya se sabe que está pendiente: no se pregunta nada.
     if (v.historialPendiente || !destinoDeLaTarjetaEnLaCopa(v.torneo)) { irA(v.historialPendiente); return }
     if (!v.ronda) { irA(true); return }

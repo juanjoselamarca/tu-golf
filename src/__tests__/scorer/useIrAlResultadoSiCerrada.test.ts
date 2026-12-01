@@ -123,6 +123,19 @@ describe('useIrAlResultadoSiCerrada', () => {
       await waitFor(() => expect(push).toHaveBeenCalledWith('/torneo/lb-open/en-vivo?match=g-3&tarjeta=ABC'))
       expect(push).toHaveBeenCalledTimes(1)
     })
+    it('arranca un Finalizar que navega él (finalizing queda en true hasta desmontar): este hook no navega después', async () => {
+      const d = diferido()
+      porGuardar.valor = d.p
+      const { rerender, unmount } = renderHook((p: { finalizing: boolean }) => useIrAlResultadoSiCerrada({
+        rondaCerrada: true, finalizing: p.finalizing, codigo: 'ABC', torneo: copa, ronda: RONDA, userId: 'u1',
+      }), { initialProps: { finalizing: false } })
+      rerender({ finalizing: true })
+      d.soltar(true)
+      await new Promise(r => setTimeout(r, 0))
+      unmount()
+      await new Promise(r => setTimeout(r, 0))
+      expect(push).not.toHaveBeenCalled()
+    })
     it('la pantalla se fue mientras se preguntaba: no navega', async () => {
       const d = diferido()
       porGuardar.valor = d.p
