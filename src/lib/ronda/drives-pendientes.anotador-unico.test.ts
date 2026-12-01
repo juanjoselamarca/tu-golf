@@ -56,4 +56,46 @@ describe('drives con un anotador', () => {
     // No se reintentó nada: dos envíos, uno por drive.
     expect(llamadas).toHaveLength(2)
   })
+
+  it('A→B→A: un drive que quedó en cola sin señal viaja con el turno con que se marcó, no con el vigente', async () => {
+    recordarTurnoDelAnotador(COD, 0)
+    let sinSenal = true
+    const llamadas: Record<string, unknown>[] = []
+    const c: RondaLibreWriteClient = {
+      rpc: (_fn, args) => {
+        llamadas.push(args)
+        if (sinSenal) return Promise.resolve({ data: null, error: { code: '', message: 'sin red' } as PostgrestError })
+        return Promise.resolve({ data: {}, error: null })
+      },
+    }
+    await marcarDriveConRespaldo(c, COD, { equipoId: 'e1', hoyo: 3, jugador: 0 })
+    expect(drivesPendientes(COD)).toHaveLength(1)
+    // La tarjeta pasó a B y volvió a A: turno 2.
+    recordarTurnoDelAnotador(COD, 2)
+    sinSenal = false
+    await reenviarDrivesPendientes(c, COD)
+    expect(llamadas.at(-1)?.p_turno).toBe(0)
+  })
+
+  it('sube el turno con drives en cola: se descartan y el drive nuevo viaja con el turno vigente', async () => {
+    recordarTurnoDelAnotador(COD, 0)
+    const llamadas: Record<string, unknown>[] = []
+    let sinSenal = true
+    const c: RondaLibreWriteClient = {
+      rpc: (_fn, args) => {
+        llamadas.push(args)
+        if (sinSenal) return Promise.resolve({ data: null, error: { code: '', message: 'sin red' } as PostgrestError })
+        return Promise.resolve({ data: {}, error: null })
+      },
+    }
+    await marcarDriveConRespaldo(c, COD, { equipoId: 'e1', hoyo: 3, jugador: 0 })
+    recordarTurnoDelAnotador(COD, 2)
+    sinSenal = false
+    await marcarDriveConRespaldo(c, COD, { equipoId: 'e1', hoyo: 4, jugador: 1 })
+    const enviados = llamadas.filter(a => a.p_hoyo === 4)
+    expect(enviados[0]?.p_turno).toBe(2)
+    // El drive viejo (hoyo 3) no se mandó con el turno nuevo: se descartó.
+    expect(llamadas.filter(a => a.p_hoyo === 3)).toHaveLength(1)
+    expect(drivesPendientes(COD)).toEqual([])
+  })
 })
