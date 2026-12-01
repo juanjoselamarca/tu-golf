@@ -89,8 +89,11 @@ export function useDrivesDelScorer(input: {
         return { ...e, drives: leerDrives(ultimos.get(e.id), e.drive_jugadores.length) }
       }))
     }
-    if (r.rechazados.length > 0) {
-      const hoyos = [...new Set(r.rechazados.map(x => x.drive.hoyo))].sort((a, b) => a - b)
+    // Los de otro turno (la tarjeta de torneo cambió de manos) no se avisan con «ya no acepta cambios»: no es cierto
+    // para el anotador vigente. La pantalla se repinta con lo del servidor y el freno pide el drive que falte.
+    const rechazados = r.rechazados.filter(x => !x.deOtroAnotador)
+    if (rechazados.length > 0) {
+      const hoyos = [...new Set(rechazados.map(x => x.drive.hoyo))].sort((a, b) => a - b)
       addToast({
         type: 'error',
         title: hoyos.length === 1 ? `No se guardó el drive del hoyo ${hoyos[0]}` : `No se guardaron los drives de los hoyos ${hoyos.join(', ')}`,
