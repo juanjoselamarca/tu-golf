@@ -31,6 +31,8 @@ export interface ValorEnCopa {
   /** Hay un cambio en camino: los controles esperan. */
   guardando: boolean
   error: string | null
+  /** El error es de lectura (no de guardado): la vista ofrece «Reintentar» también con matches en pantalla. */
+  errorDeLectura: boolean
   puntosEnJuego: number
   /** Vuelve a pedir los matches (tras un error al leer). */
   reintentar: () => void
@@ -148,6 +150,7 @@ export function useValorEnCopa(slug: string, clave: string): ValorEnCopa {
     encendido,
     guardando,
     error,
+    errorDeLectura: error === ERROR_AL_LEER,
     puntosEnJuego,
     reintentar,
     alternar,

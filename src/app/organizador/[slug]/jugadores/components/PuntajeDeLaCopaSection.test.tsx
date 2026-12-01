@@ -5,7 +5,7 @@ import { PuntajeDeLaCopaVista } from './PuntajeDeLaCopaSection'
 import type { ValorEnCopa } from '../hooks/useValorEnCopa'
 
 const copa = (extra: Partial<ValorEnCopa> = {}): ValorEnCopa => ({
-  cargando: false, disponible: true, bloqueado: false, encendido: false, guardando: false, error: null,
+  cargando: false, disponible: true, bloqueado: false, encendido: false, guardando: false, error: null, errorDeLectura: false,
   matches: [{ id: 'g1', nombre: 'Match 1', valor: 1, capitanes: false }, { id: 'g6', nombre: 'Match 6', valor: 2, capitanes: true }],
   puntosEnJuego: 7, leyendo: false, reintentar: vi.fn(), alternar: vi.fn(), cambiarValor: vi.fn(), alternarCapitanes: vi.fn(),
   confirmModalProps: { isOpen: false, onConfirm: vi.fn(), onCancel: vi.fn(), title: '', description: '' },
@@ -53,6 +53,19 @@ describe('PuntajeDeLaCopaVista', () => {
     const boton = screen.getByRole('button', { name: 'Reintentando…' }) as HTMLButtonElement
     expect(boton.disabled).toBe(true)
     expect(boton.getAttribute('aria-busy')).toBe('true')
+  })
+
+  it('falla una relectura con matches en pantalla: el error trae «Reintentar» (Fable G v3 P2-1)', () => {
+    const reintentar = vi.fn()
+    render(<PuntajeDeLaCopaVista copa={copa({ encendido: true, error: 'No se pudo leer el puntaje de la copa.', errorDeLectura: true, reintentar })} />)
+    expect(screen.getByRole('alert').textContent).toBe('No se pudo leer el puntaje de la copa.')
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    expect(reintentar).toHaveBeenCalledTimes(1)
+  })
+
+  it('error al guardar con matches: sin «Reintentar» (se reintenta tocando el control)', () => {
+    render(<PuntajeDeLaCopaVista copa={copa({ encendido: true, error: 'No se pudo guardar el puntaje. Intenta de nuevo.' })} />)
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull()
   })
 
   it('sin la migración: no disponible y deshabilitado', () => {

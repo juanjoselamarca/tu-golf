@@ -107,6 +107,19 @@ describe('useValorEnCopa', () => {
 })
 
 describe('useValorEnCopa: error al leer (Fable G v1 P2-1)', () => {
+  it('PATCH 200 y la relectura falla: error de lectura con los matches en pantalla (Fable G v3 P2-1)', async () => {
+    const { result } = await montar()
+    const fetchOk = globalThis.fetch as unknown as (u: string, i?: RequestInit) => Promise<Response>
+    vi.stubGlobal('fetch', vi.fn(async (u: string, i?: RequestInit) => (i?.method === 'PATCH'
+      ? fetchOk(u, i)
+      : ({ ok: false, status: 503, json: async () => ({}) } as Response))))
+    act(() => { result.current.alternar() })
+    await act(async () => { result.current.cambiarValor('g6', 2) })
+    await waitFor(() => expect(result.current.errorDeLectura).toBe(true))
+    expect(result.current.matches).toHaveLength(6)
+    expect(result.current.error).toBe('No se pudo leer el puntaje de la copa.')
+  })
+
   it('GET falla: error sin matches; reintentar relee y limpia el error', async () => {
     let falla = true
     vi.stubGlobal('fetch', vi.fn(async () => (falla

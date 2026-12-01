@@ -41,6 +41,24 @@ export function PuntajeDeLaCopaSection({ slug, clave }: { slug: string; clave: s
   return <PuntajeDeLaCopaVista copa={useValorEnCopa(slug, clave)} />
 }
 
+function BotonReintentar({ copa }: { copa: ValorEnCopa }) {
+  return (
+    <button
+      type="button"
+      onClick={copa.reintentar}
+      disabled={copa.leyendo}
+      aria-busy={copa.leyendo}
+      style={{
+        minHeight: '44px', padding: '0 18px', borderRadius: '999px', fontSize: '14px', fontWeight: 600,
+        cursor: copa.leyendo ? 'progress' : 'pointer', opacity: copa.leyendo ? 0.7 : 1,
+        border: '1px solid var(--brand-on-bg)', background: 'transparent', color: 'var(--brand-on-bg)',
+      }}
+    >
+      {copa.leyendo ? COPY_PUNTAJE.reintentando : COPY_PUNTAJE.reintentar}
+    </button>
+  )
+}
+
 export function PuntajeDeLaCopaVista({ copa }: { copa: ValorEnCopa }) {
   const { matches, disponible, bloqueado, encendido, guardando, error, cargando } = copa
   if (cargando) return null
@@ -51,19 +69,7 @@ export function PuntajeDeLaCopaVista({ copa }: { copa: ValorEnCopa }) {
       <section aria-labelledby="puntaje-copa-titulo" style={TARJETA}>
         <h2 id="puntaje-copa-titulo" style={TITULO}>{COPY_PUNTAJE.titulo}</h2>
         <p role="alert" style={{ fontSize: '13px', color: 'var(--error-fg)', margin: '8px 0 12px' }}>{error}</p>
-        <button
-          type="button"
-          onClick={copa.reintentar}
-          disabled={copa.leyendo}
-          aria-busy={copa.leyendo}
-          style={{
-            minHeight: '44px', padding: '0 18px', borderRadius: '999px', fontSize: '14px', fontWeight: 600,
-            cursor: copa.leyendo ? 'progress' : 'pointer', opacity: copa.leyendo ? 0.7 : 1,
-            border: '1px solid var(--brand-on-bg)', background: 'transparent', color: 'var(--brand-on-bg)',
-          }}
-        >
-          {copa.leyendo ? COPY_PUNTAJE.reintentando : COPY_PUNTAJE.reintentar}
-        </button>
+        <BotonReintentar copa={copa} />
       </section>
     )
   }
@@ -158,6 +164,8 @@ export function PuntajeDeLaCopaVista({ copa }: { copa: ValorEnCopa }) {
       {error && (
         <p role="alert" style={{ fontSize: '13px', color: 'var(--error-fg)', margin: '8px 0 0' }}>{error}</p>
       )}
+      {/* Falló una relectura con matches en pantalla (p. ej. tras guardar con mala señal): el error no queda sin salida. */}
+      {copa.errorDeLectura && <div style={{ marginTop: '8px' }}><BotonReintentar copa={copa} /></div>}
 
       <ConfirmModal {...copa.confirmModalProps} />
     </section>
