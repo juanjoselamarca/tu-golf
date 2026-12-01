@@ -286,7 +286,7 @@ export function useCambiarAnotador({ tarjetas, userId, onCambiado, onDesactualiz
       if (estado === 'obsoleto') {
         sinSenal.current = null
         setElegido(null)
-        setEnvio(viaja ? { estado: 'enviando' } : { estado: 'aviso', mensaje: MENSAJE_OTRO_CAMBIO })
+        setEnvio({ estado: 'aviso', mensaje: MENSAJE_OTRO_CAMBIO })
         return
       }
     }

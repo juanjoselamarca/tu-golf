@@ -10,7 +10,7 @@
 
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js'
 import { conTimeout } from '@/lib/red/con-timeout'
-import { RONDA_ERRCODE } from '@/lib/data/ronda-libre-cierre'
+import { RONDA_ERRCODE, esRechazoSinSesion } from '@/lib/data/ronda-libre-cierre'
 import { captureError } from '@/lib/error-tracking'
 
 /** Plazo de la RPC: el organizador puede estar en la cancha, con señal de cancha. */
@@ -46,8 +46,8 @@ function errorDe(error: Pick<PostgrestError, 'code' | 'details'>): Extract<Resul
     : error.code === RONDA_ERRCODE.FINALIZED ? 'cerrada'
     : error.code === RONDA_ERRCODE.NOT_FOUND ? 'no_existe'
     : error.code === RONDA_ERRCODE.INVALID_DELTA ? 'invalido'
-    : error.code === RONDA_ERRCODE.FORBIDDEN
-      ? (error.details === 'ronda demo' ? 'demo' : error.details === 'sin sesión' ? 'sin_sesion' : 'sin_permiso')
+    : esRechazoSinSesion(error) ? 'sin_sesion'
+    : error.code === RONDA_ERRCODE.FORBIDDEN ? (error.details === 'ronda demo' ? 'demo' : 'sin_permiso')
     : 'sin_respuesta'
   return { estado: 'error', motivo, mensaje: MENSAJES[motivo] }
 }
