@@ -40,18 +40,20 @@ vi.mock('@/lib/data/indices-de-perfil', () => ({ indicesDePerfil: vi.fn() }))
 vi.mock('@/lib/data/nombres-de-perfil', () => ({ nombresDePerfil: vi.fn() }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 vi.mock('./EnVivoDesdeLive', () => ({
-  default: ({ slug }: { slug: string }) => <p>DESDE LIVE {slug}</p>,
+  default: ({ slug, matchAbierto }: { slug: string; matchAbierto?: string | null }) => <p>DESDE LIVE {slug}{matchAbierto ? ` match=${matchAbierto}` : ''}</p>,
 }))
 vi.mock('./LiveView', () => ({
-  default: ({ audiencia, conSesion }: { audiencia: string; conSesion: boolean }) => <p>LIVEVIEW {audiencia} {conSesion ? 'con-sesion' : 'anonimo'}</p>,
+  default: ({ audiencia, conSesion, matchAbierto }: { audiencia: string; conSesion: boolean; matchAbierto?: string | null }) => (
+    <p>LIVEVIEW {audiencia} {conSesion ? 'con-sesion' : 'anonimo'}{matchAbierto ? ` match=${matchAbierto}` : ''}</p>
+  ),
 }))
 
 import { armarTorneoEnVivo, fetchTorneoEnVivoRow } from '@/lib/data/tournaments/en-vivo'
 import { captureError } from '@/lib/error-tracking'
 import LivePage from './page'
 
-async function pintar(slug = 'copa-verano') {
-  render(await LivePage({ params: Promise.resolve({ slug }) }))
+async function pintar(slug = 'copa-verano', searchParams?: Record<string, string | string[] | undefined>) {
+  render(await LivePage({ params: Promise.resolve({ slug }), ...(searchParams ? { searchParams: Promise.resolve(searchParams) } : {}) }))
 }
 
 beforeEach(() => {
@@ -112,5 +114,23 @@ describe('/torneo/[slug]/en-vivo — la base falla al armar (P2-2)', () => {
     estado.user = { id: 'u-free' }
     vi.mocked(armarTorneoEnVivo).mockRejectedValueOnce(new Error('57014'))
     await expect(pintar()).rejects.toThrow('57014')
+  })
+})
+
+describe('/torneo/[slug]/en-vivo — ?match= (LB-I: llegar con el match abierto al finalizar)', () => {
+  it('pasa el match pedido a la vista, con y sin sesión', async () => {
+    estado.user = { id: 'u-free' }
+    await pintar('copa-verano', { match: 'g-3' })
+    expect(screen.getByText('LIVEVIEW player con-sesion match=g-3')).toBeTruthy()
+    document.body.innerHTML = ''
+    estado.user = null
+    vi.mocked(armarTorneoEnVivo).mockRejectedValueOnce(new Error('57014'))
+    await pintar('copa-verano', { match: 'g-3' })
+    expect(screen.getByText('DESDE LIVE copa-verano match=g-3')).toBeTruthy()
+  })
+  it('un ?match repetido o vacío no se pasa (sin error)', async () => {
+    estado.user = { id: 'u-free' }
+    await pintar('copa-verano', { match: ['g-1', 'g-2'] })
+    expect(screen.getByText('LIVEVIEW player con-sesion')).toBeTruthy()
   })
 })

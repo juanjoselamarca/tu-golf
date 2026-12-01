@@ -60,6 +60,10 @@ export interface LiveViewProps {
   initialUserId?: string
   /** Vocabulario de la cabecera: el organizador lee "En curso"/"Por cerrar"; el espectador, "En vivo"/"Resultados provisorios". */
   audiencia?: StatusAudience
+  /** `?match=` (LB-I): el match de la copa que llega abierto (quien acaba de finalizar su tarjeta). */
+  matchAbierto?: string | null
+  /** Código de la tarjeta de ese match (`?tarjeta=`, solo en la URL de quien la anotó): «Ver la tarjeta». */
+  tarjetaDelMatch?: string | null
 }
 
 export default function LiveView({
@@ -74,6 +78,8 @@ export default function LiveView({
   audiencia = 'player',
   fuera: fueraInicial,
   initialUserId,
+  matchAbierto = null,
+  tarjetaDelMatch = null,
 }: LiveViewProps) {
   const [selectedRound, setSelectedRound] = useState<LiveTabValue>('cumulative')
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null)
@@ -176,7 +182,7 @@ export default function LiveView({
     }
     if (format === 'match_play') {
       // Match play por grupos (Ryder del LB Open): la copa con sus matches reales.
-      if (data.copa) return <CopaRyder copa={data.copa} audiencia={audiencia} />
+      if (data.copa) return <CopaRyder copa={data.copa} audiencia={audiencia} matchInicial={matchAbierto} tarjetaDelMatch={tarjetaDelMatch} />
       const bracketMode = tournament.bracket_mode || 'one_vs_one'
       if (bracketMode === 'one_vs_one') {
         return <MatchPlayHeadToHead matches={filteredMatches} />
@@ -185,7 +191,7 @@ export default function LiveView({
     }
     // Fallback defensivo: torneos viejos sin formato definido se renderizan como stroke_play gross.
     return <IndividualLeaderboard players={filteredPlayers} format="stroke_play" modo="gross" holeCount={tournament.hole_count} posiciones={posicionesJugadores} />
-  }, [tournament, filteredPlayers, filteredTeams, filteredMatches, equiposFallaDesde, data.copa, audiencia, data.tournament.vista, posicionesJugadores, posicionesEquipos])
+  }, [tournament, filteredPlayers, filteredTeams, filteredMatches, equiposFallaDesde, data.copa, audiencia, matchAbierto, tarjetaDelMatch, data.tournament.vista, posicionesJugadores, posicionesEquipos])
 
   // Aviso de tabla de equipos no disponible / desactualizada: en la vista normal Y en
   // modo TV (las dos ramas: sin tabla previa, o con la última buena y su hora).

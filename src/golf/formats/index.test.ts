@@ -221,3 +221,13 @@ describe('netoSeAplicaAlTotal (sin marcas de golpes por hoyo)', () => {
     expect(netoSeAplicaAlTotal('stroke_play', null)).toBe(false)
   })
 })
+
+describe('formatoRealDelTorneo (LB-I: en vivo y scorer deciden copa con el mismo formato)', () => {
+  it('formato_juego manda; format de respaldo; clave desconocida o vacía → stroke_play', async () => {
+    const { formatoRealDelTorneo } = await import('./index')
+    expect(formatoRealDelTorneo({ formato_juego: 'match_play', format: 'stroke_play' })).toBe('match_play')
+    expect(formatoRealDelTorneo({ formato_juego: null, format: 'match_play' })).toBe('match_play')
+    expect(formatoRealDelTorneo({ formato_juego: 'Match Play', format: 'match_play' })).toBe('stroke_play')
+    expect(formatoRealDelTorneo({})).toBe('stroke_play')
+  })
+})

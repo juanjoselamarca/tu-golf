@@ -5,10 +5,12 @@
 // en su lugar con la vista de espectador de match play (titular, tira de hoyos y, abajo, el hoyo a hoyo). La ven
 // igual el espectador, el jugador y el anotador. Todo el cálculo viene del servidor (`armarCopaDelTorneo`).
 
-import { useState } from 'react'
+import { useEffect, useRef, useState, type Ref } from 'react'
 import type { CopaEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import type { StatusAudience } from '@/golf/tournament-status'
+import { ALTO_NAVBAR_PX } from '@/lib/constants'
+import { matchPedidoEnLaCopa } from '@/lib/torneo/match-en-la-copa'
 import type { ColoresDelDuelo } from '@/app/ronda-libre/[codigo]/components/CasillaDeHoyo'
 import { MatchStrip, type DueloDeEquipos } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchStrip'
 import { MatchDetailTable } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchDetailTable'
@@ -38,11 +40,35 @@ const equipoDe = (m: MatchEnVivo, lado: 'a' | 'b'): LadoDeCopa => m[lado].lado ?
 /**
  * `cerrada`: la copa de un torneo cerrado (ficha `/torneo/[slug]`); cambia el aviso al organizador, que con
  * `panelHref` lleva a su panel (donde se reabre el torneo).
+ *
+ * `matchInicial` (`?match=` de la URL, LB-I): quien acaba de finalizar la tarjeta de un match llega con ese match
+ * abierto, a la vista y con el foco en su fila. Una sola vez: después cada toque manda. Un id que no está se ignora.
  */
-export default function CopaRyder({ copa, audiencia = 'player', cerrada = false, panelHref }: {
-  copa: CopaEnVivo; audiencia?: StatusAudience; cerrada?: boolean; panelHref?: string
+export default function CopaRyder({ copa, audiencia = 'player', cerrada = false, panelHref, matchInicial, tarjetaDelMatch }: {
+  copa: CopaEnVivo; audiencia?: StatusAudience; cerrada?: boolean; panelHref?: string; matchInicial?: string | null
+  /** Código de la tarjeta del match pedido (`?tarjeta=`): «Ver la tarjeta» en ESE match, salida a la ronda. */
+  tarjetaDelMatch?: string | null
 }) {
-  const [abierto, setAbierto] = useState<string | null>(null)
+  const pedido = matchPedidoEnLaCopa(matchInicial, copa.matches)
+  const [abierto, setAbierto] = useState<string | null>(pedido)
+  const filaPedida = useRef<HTMLButtonElement | null>(null)
+  const llevado = useRef(false)
+  useEffect(() => {
+    // El match puede aparecer recién con una respuesta del polling: se abre cuando existe, y una sola vez.
+    if (!pedido || llevado.current) return
+    setAbierto(pedido)
+    // Tras pintar el match abierto: a la vista bajo la barra fija y con el foco del teclado y del lector en su fila.
+    // «Llevado» recién cuando de verdad se hizo: un efecto cancelado (desmontaje, StrictMode) no se lo salta.
+    const raf = requestAnimationFrame(() => {
+      const fila = filaPedida.current
+      if (!fila) return
+      llevado.current = true
+      fila.focus({ preventScroll: true })
+      const quieto = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      window.scrollTo({ top: Math.max(0, fila.getBoundingClientRect().top + window.scrollY - ALTO_NAVBAR_PX - 8), behavior: quieto ? 'auto' : 'smooth' })
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [pedido])
   if (copa.matches.length === 0) {
     return <p style={{ padding: '32px 16px', textAlign: 'center', color: 'var(--text-2)', fontFamily: SANS, fontSize: '15px', margin: 0 }}>Aún no hay matches armados.</p>
   }
@@ -81,10 +107,16 @@ export default function CopaRyder({ copa, audiencia = 'player', cerrada = false,
             const ultimo = i === copa.matches.length - 1
             return (
               <li key={m.id} style={{ borderBottom: ultimo ? undefined : '1px solid var(--border-md)' }}>
-                <FilaDelMatch match={m} abierto={abierto === m.id} onToggle={() => setAbierto(abierto === m.id ? null : m.id)} />
+                <FilaDelMatch
+                  match={m}
+                  abierto={abierto === m.id}
+                  onToggle={() => setAbierto(abierto === m.id ? null : m.id)}
+                  filaRef={m.id === pedido ? filaPedida : undefined}
+                />
                 {abierto === m.id && (
                   <MatchAbierto
                     match={m}
+                    tarjeta={m.id === pedido ? tarjetaDelMatch : null}
                     equipos={{
                       colores: COLORES,
                       texto: { a: EQUIPO.A.texto, b: EQUIPO.B.texto },
@@ -150,7 +182,9 @@ function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
   )
 }
 
-function FilaDelMatch({ match: m, abierto, onToggle }: { match: MatchEnVivo; abierto: boolean; onToggle: () => void }) {
+function FilaDelMatch({ match: m, abierto, onToggle, filaRef }: {
+  match: MatchEnVivo; abierto: boolean; onToggle: () => void; filaRef?: Ref<HTMLButtonElement>
+}) {
   const { principal, secundaria } = columnaDelMatch(m)
   // Un match sin terminar no tiene ganador: sin color ni tinte del que iba arriba.
   const lider = m.estado === 'sin_terminar' ? null : m.lider
@@ -184,6 +218,7 @@ function FilaDelMatch({ match: m, abierto, onToggle }: { match: MatchEnVivo; abi
   const boton = { ...BOTON_LIMPIO, boxSizing: 'border-box', width: '100%', minHeight: '72px', cursor: 'pointer', display: 'flex', fontFamily: SANS } as const
   return (
     <button
+      ref={filaRef}
       type="button"
       onClick={onToggle}
       aria-expanded={abierto}
@@ -207,7 +242,8 @@ function FilaDelMatch({ match: m, abierto, onToggle }: { match: MatchEnVivo; abi
   )
 }
 
-function MatchAbierto({ match: m, equipos }: { match: MatchEnVivo; equipos: DueloDeEquipos }) {
+/** `tarjeta`: código de la tarjeta, solo en el match al que llegó quien la anotó: «Ver la tarjeta» (salida a la ronda). */
+function MatchAbierto({ match: m, equipos, tarjeta }: { match: MatchEnVivo; equipos: DueloDeEquipos; tarjeta?: string | null }) {
   const [hoyoAHoyo, setHoyoAHoyo] = useState(false)
   const { titular, detalle } = titularDelMatch(m)
   const cortos = apellidosDelMatch(m.a.nombre, m.b.nombre)
@@ -233,6 +269,15 @@ function MatchAbierto({ match: m, equipos }: { match: MatchEnVivo; equipos: Duel
         </button>
       )}
       {hoyoAHoyo && <MatchDetailTable mr={{ holes }} nombreA={cortos.a} nombreB={cortos.b} equipos={equipos} />}
+      {tarjeta && (
+        <a
+          href={`/ronda-libre/${encodeURIComponent(tarjeta)}`}
+          className={FOCO}
+          style={{ alignSelf: 'center', display: 'inline-flex', alignItems: 'center', minHeight: '44px', padding: '0 12px', fontFamily: SANS, fontSize: '14px', fontWeight: 600, color: 'var(--text-2)', textDecoration: 'underline', textUnderlineOffset: '3px' }}
+        >
+          Ver la tarjeta
+        </a>
+      )}
     </div>
   )
 }

@@ -12,6 +12,24 @@ let respuestaRonda: 'ok' | 'no_existe' | 'red' = 'ok'
 let formatoRonda = 'stroke_play'
 let adminRonda: string | null = null
 let adminModeRonda = false
+let estadoRonda = 'en_curso'
+/** El torneo de la tarjeta (`fetchTorneoDeLaTarjeta`): null = ronda libre; 'lanza' = la base falla. */
+const torneoDeLaTarjeta = vi.hoisted(() => ({ valor: null as unknown }))
+const porGuardar = vi.hoisted(() => ({ valor: false as unknown }))
+vi.mock('@/lib/data/ronda-libre-finalizar', async (orig) => ({
+  ...(await orig<typeof import('@/lib/data/ronda-libre-finalizar')>()),
+  tengoTarjetaPorGuardar: async () => {
+    if (porGuardar.valor === 'lanza') throw new Error('Failed to fetch')
+    return porGuardar.valor
+  },
+}))
+vi.mock('@/lib/data/tournaments/tarjetas-que-anoto', async (orig) => ({
+  ...(await orig<typeof import('@/lib/data/tournaments/tarjetas-que-anoto')>()),
+  fetchTorneoDeLaTarjeta: async () => {
+    if (torneoDeLaTarjeta.valor === 'lanza') throw new Error('Failed to fetch')
+    return torneoDeLaTarjeta.valor
+  },
+}))
 const { routerPush, routerReplace } = vi.hoisted(() => ({ routerPush: vi.fn(), routerReplace: vi.fn() }))
 
 // Chainable query builder stub that supports .in(), .order(), .single()
@@ -55,7 +73,7 @@ function makeQueryBuilder(table: string) {
         data: {
           id: 'r1', codigo: 'ABC123', course_name: 'Los Leones',
           course_id: null, tees: 'azul', holes: 9, fecha: '2026-05-12',
-          estado: 'en_curso', modo_juego: 'gross', formato_juego: formatoRonda,
+          estado: estadoRonda, modo_juego: 'gross', formato_juego: formatoRonda,
           hoyo_inicio: 1, admin_mode: adminModeRonda, admin_user_id: adminRonda, creador_id: 'u9', recorridos: null,
           ronda_libre_jugadores: [{
             id: 'p1', nombre: 'Juanjo', user_id: 'u1',
@@ -115,7 +133,43 @@ beforeEach(() => {
   formatoRonda = 'stroke_play'
   adminRonda = null
   adminModeRonda = false
+  estadoRonda = 'en_curso'
+  torneoDeLaTarjeta.valor = null
   routerReplace.mockClear()
+})
+
+describe('useRondaScoreData — reabrir el scorer de un match de copa ya cerrado (LB-I)', () => {
+  const COPA = { slug: 'lb-open', nombre: 'LB Open', grupo: 'Match 3', grupoId: 'g-3', formato: 'match_play' }
+  it('va al match en la copa', async () => {
+    estadoRonda = 'finalizada'
+    formatoRonda = 'match_play'
+    torneoDeLaTarjeta.valor = COPA
+    renderHook(() => useRondaScoreData('ABC123', null))
+    await waitFor(() => expect(routerReplace).toHaveBeenCalledWith('/torneo/lb-open/en-vivo?match=g-3&tarjeta=ABC123'))
+  })
+  it('con su tarjeta fuera del historial (o sin poder saberlo): a la ronda, donde la guarda (Fable P1-1)', async () => {
+    estadoRonda = 'finalizada'
+    formatoRonda = 'match_play'
+    torneoDeLaTarjeta.valor = COPA
+    for (const valor of [true, 'lanza']) {
+      routerReplace.mockClear()
+      porGuardar.valor = valor
+      const { unmount } = renderHook(() => useRondaScoreData('ABC123', null))
+      await waitFor(() => expect(routerReplace).toHaveBeenCalledWith('/ronda-libre/ABC123'))
+      unmount()
+    }
+    porGuardar.valor = false
+  })
+  it('otro formato, ronda libre o sin poder leer el torneo: a la ronda, como siempre', async () => {
+    estadoRonda = 'finalizada'
+    for (const valor of [{ ...COPA, formato: 'stroke_play' }, null, 'lanza']) {
+      routerReplace.mockClear()
+      torneoDeLaTarjeta.valor = valor
+      const { unmount } = renderHook(() => useRondaScoreData('ABC123', null))
+      await waitFor(() => expect(routerReplace).toHaveBeenCalledWith('/ronda-libre/ABC123'))
+      unmount()
+    }
+  })
 })
 
 describe('useRondaScoreData', () => {

@@ -31,6 +31,16 @@ vi.mock('@/lib/data/ronda-libre-anotador', async (orig) => ({
 
 /** El torneo de la tarjeta (`fetchTorneoDeLaTarjeta`): null = ronda libre suelta; 'lanza' = la base falla. */
 const torneoDeLaTarjeta = vi.hoisted(() => ({ valor: null as unknown }))
+/** `tengoTarjetaPorGuardar`: true/false, o 'lanza' (sin señal). */
+const porGuardar = vi.hoisted(() => ({ valor: false as unknown, pedidos: 0 }))
+vi.mock('@/lib/data/ronda-libre-finalizar', async (orig) => ({
+  ...(await orig<typeof import('@/lib/data/ronda-libre-finalizar')>()),
+  tengoTarjetaPorGuardar: async () => {
+    porGuardar.pedidos++
+    if (porGuardar.valor === 'lanza') throw new Error('Failed to fetch')
+    return porGuardar.valor
+  },
+}))
 vi.mock('@/lib/data/tournaments/tarjetas-que-anoto', async (orig) => ({
   ...(await orig<typeof import('@/lib/data/tournaments/tarjetas-que-anoto')>()),
   fetchTorneoDeLaTarjeta: async () => {
@@ -180,6 +190,41 @@ describe('useRondaGrupoData — el torneo de la tarjeta viaja en la misma carga 
     await waitFor(() => expect(result.current.loading).toBe(false))
     expect(result.current.conexion).toBe('sin_conexion')
     expect(result.current.torneo).toEqual(LB)
+  })
+})
+
+describe('useRondaGrupoData — reabrir el scorer de un match de copa ya cerrado (LB-I)', () => {
+  const COPA = { slug: 'lb-open', nombre: 'LB Open', grupo: 'Match 3', grupoId: 'g-3', formato: 'match_play' }
+  it('va al match en la copa', async () => {
+    porGuardar.valor = false
+    carga.valor = { estado: 'ok', ronda: { ...RONDA, estado: 'finalizada' } }
+    torneoDeLaTarjeta.valor = COPA
+    renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/torneo/lb-open/en-vivo?match=g-3&tarjeta=B4F5Y2'))
+  })
+  it('quien abre tiene su tarjeta fuera del historial (o no se pudo saber): a la ronda, donde la guarda (Fable P1-1)', async () => {
+    for (const valor of [true, 'lanza']) {
+      replace.mockClear()
+      porGuardar.valor = valor
+      carga.valor = { estado: 'ok', ronda: { ...RONDA, estado: 'finalizada' } }
+      torneoDeLaTarjeta.valor = COPA
+      const { unmount } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+      await waitFor(() => expect(replace).toHaveBeenCalledWith('/ronda-libre/B4F5Y2'))
+      unmount()
+    }
+    porGuardar.valor = false
+  })
+  it('torneo de otro formato, ronda libre o sin poder leer el torneo: a la ronda, como siempre (sin preguntar el historial)', async () => {
+    porGuardar.pedidos = 0
+    for (const valor of [{ ...COPA, formato: 'stroke_play' }, null, 'lanza']) {
+      replace.mockClear()
+      carga.valor = { estado: 'ok', ronda: { ...RONDA, estado: 'finalizada' } }
+      torneoDeLaTarjeta.valor = valor
+      const { unmount } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+      await waitFor(() => expect(replace).toHaveBeenCalledWith('/ronda-libre/B4F5Y2'))
+      unmount()
+    }
+    expect(porGuardar.pedidos).toBe(0)
   })
 })
 

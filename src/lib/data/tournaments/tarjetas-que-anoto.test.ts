@@ -63,7 +63,7 @@ describe('tarjetas que anoto (frente D, LB Open)', () => {
     const vacio = clienteFalso({ tournament_groups: { data: [], error: null } })
     expect(await fetchTorneoDeLaTarjeta(vacio.supabase, 'r1')).toBeNull()
     const conTorneo = clienteFalso({ tournament_groups: { data: [{ ronda_libre_id: 'r1', name: null, tournaments: { slug: 's', name: 'LB Open' } }], error: null } })
-    expect(await fetchTorneoDeLaTarjeta(conTorneo.supabase, 'r1')).toEqual({ slug: 's', nombre: 'LB Open', grupo: null, inscritos: [] })
+    expect(await fetchTorneoDeLaTarjeta(conTorneo.supabase, 'r1')).toEqual({ slug: 's', nombre: 'LB Open', grupo: null, inscritos: [], formato: 'stroke_play' })
     const error = clienteFalso({ tournament_groups: { data: null, error: { code: 'PGRST' } } })
     await expect(fetchTorneoDeLaTarjeta(error.supabase, 'r1')).rejects.toBeTruthy()
   })
@@ -83,6 +83,21 @@ describe('tarjetas que anoto (frente D, LB Open)', () => {
       { jugadorRondaId: 'j1', playerId: 'p1', fuera: null },
       { jugadorRondaId: 'j2', playerId: 'p2', fuera: 'withdrawn' },
     ])
+  })
+
+  it('fetchTorneoDeLaTarjeta trae el grupo (el match en la copa) y el formato del torneo, legacy incluido (LB-I)', async () => {
+    const fila = (tournaments: Record<string, unknown>) => clienteFalso({ tournament_groups: { data: [{
+      id: 'G1', ronda_libre_id: 'r1', name: 'Match 3', tournaments: { id: 'T1', slug: 's', name: 'LB Open', ...tournaments }, tournament_group_players: [],
+    }], error: null } })
+    const nuevo = await fetchTorneoDeLaTarjeta(fila({ formato_juego: 'match_play', format: 'stroke_play' }).supabase, 'r1')
+    expect(nuevo).toMatchObject({ grupoId: 'G1', formato: 'match_play' })
+    const legacy = await fetchTorneoDeLaTarjeta(fila({ formato_juego: null, format: 'match_play' }).supabase, 'r1')
+    expect(legacy?.formato).toBe('match_play')
+    const sinFormato = await fetchTorneoDeLaTarjeta(fila({ formato_juego: null, format: null }).supabase, 'r1')
+    // Formato real (`formatoRealDelTorneo`, el mismo del en vivo): sin columnas, o una clave desconocida, es stroke play.
+    expect(sinFormato?.formato).toBe('stroke_play')
+    const raro = await fetchTorneoDeLaTarjeta(fila({ formato_juego: 'Match Play', format: 'match_play' }).supabase, 'r1')
+    expect(raro?.formato).toBe('stroke_play')
   })
 
   it('rutaDeLaTarjeta lleva al scorer de grupo', () => {

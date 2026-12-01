@@ -36,14 +36,8 @@ import type { WithdrawnEntry } from '@/app/torneo/[slug]/types'
 import { fetchWithdrawnPlayers, pieDeTarjetas, separarTarjetasFueraDelRanking } from './fuera-del-ranking'
 import { leerTorneoPublicaNetoCompleto } from './neto-completo'
 import { armarCopaDelTorneo, type CopaEnVivo } from './copa'
-import { seJuegaComoCopa } from '@/golf/formats'
+import { formatoRealDelTorneo, seJuegaComoCopa } from '@/golf/formats'
 
-const VALID_FORMATS: LiveFormat[] = ['stroke_play', 'stableford', 'best_ball', 'scramble', 'match_play', 'foursome']
-
-function normalizeFormat(raw: unknown): LiveFormat {
-  if (typeof raw === 'string' && (VALID_FORMATS as string[]).includes(raw)) return raw as LiveFormat
-  return 'stroke_play'
-}
 
 function normalizeModo(raw: unknown): LiveMode {
   if (raw === 'neto' || raw === 'gross') return raw
@@ -119,6 +113,11 @@ export interface TorneoEnVivo {
   groups: Array<{ id: string; name: string }>
   /** Match play por grupos: los matches y el marcador de la copa (LB-4). */
   copa?: CopaEnVivo
+  /**
+   * Cuándo empezó a leerse este armado (ms, reloj del servidor). El navegador descarta una respuesta más vieja que la
+   * que ya muestra (`esArmadoMasViejo`): el CDN puede servir un armado anterior después de uno nuevo.
+   */
+  armadoEn?: number
 }
 
 /**
@@ -163,10 +162,12 @@ export async function armarTorneoEnVivo(
   row: TorneoEnVivoRow,
   opciones: { visorConSesion: boolean; leerIndices: LeerIndicesDePerfil; leerNombres: LeerNombresDePerfil },
 ): Promise<TorneoEnVivo> {
+  // Antes de leer nada más: todo lo que este armado lee es posterior a este instante.
+  const armadoEn = Date.now()
   const holeCount = row.hole_count ?? 18
   const modoReal = normalizeModo(row.modo_juego)
-  // Formato canónico: `formato_juego` (nuevo) y si no, `format` legacy.
-  const formatoReal = normalizeFormat(row.formato_juego ?? row.format ?? 'stroke_play')
+  // Formato real (fuente única, la misma con que el scorer decide si la tarjeta termina en la copa).
+  const formatoReal = formatoRealDelTorneo(row) as LiveFormat
   const grupos = row.tournament_groups ?? []
   const caminoRondaLibre = juegaConTarjetasDeGrupo(grupos)
   const rondaIdsDeGrupos = grupos.map((g) => g.ronda_libre_id).filter(Boolean) as string[]
@@ -234,7 +235,7 @@ export async function armarTorneoEnVivo(
     id: row.id,
     slug: row.slug,
     name: row.name,
-    format: normalizeFormat(vista.formato),
+    format: vista.formato as LiveFormat,
     modo: vista.modo as LiveMode,
     modoReal,
     vista,
@@ -299,5 +300,6 @@ export async function armarTorneoEnVivo(
     ...(fuera.length > 0 ? { fuera } : {}),
     categories: row.categories ?? [],
     groups: grupos.map((g) => ({ id: g.id, name: g.name })),
+    armadoEn,
   }
 }

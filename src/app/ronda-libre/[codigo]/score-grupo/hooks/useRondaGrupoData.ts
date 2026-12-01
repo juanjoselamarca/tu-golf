@@ -55,6 +55,8 @@ import { conPlazoCancelable, LecturaCanceladaError } from '@/lib/red/con-timeout
 import { clienteConSenal } from '@/lib/red/cliente-con-senal'
 import { conHandicapDeClubEnPantalla } from '@/golf/ronda-libre/equipos-de-club'
 import { fetchTorneoDeLaTarjeta, type TorneoDeLaTarjetaEnElScorer } from '@/lib/data/tournaments/tarjetas-que-anoto'
+import { destinoDeLaTarjetaEnLaCopa, rondaCerradaDeLaTarjeta } from '@/lib/torneo/match-en-la-copa'
+import { tengoTarjetaPorGuardar } from '@/lib/data/ronda-libre-finalizar'
 
 /**
  * Estado de la conexión del scorer con el servidor.
@@ -182,9 +184,15 @@ async function cargarDelServidor(codigo: string, signal: AbortSignal): Promise<C
     const a = esJuegoConPlata(r.formato_juego) ? `/ronda-libre/${codigo}` : `/ronda-libre/${codigo}/score`
     return { tipo: 'redirigir', a, reemplazar: true }
   }
-  // Demo rondas son spectator-only (misma regla que /score); finalizada → vista de resultados.
+  // Demo rondas son spectator-only (misma regla que /score); finalizada → vista de resultados, o el match en la copa si
+  // la tarjeta es de una (LB-I). Sin poder leer el torneo, la ronda: nunca una pantalla en blanco.
   if (r.es_demo || esRondaCerrada(r.estado)) {
-    return { tipo: 'redirigir', a: `/ronda-libre/${codigo}`, reemplazar: true }
+    const torneo = r.es_demo ? null : await paso(c => fetchTorneoDeLaTarjeta(c, r.id)).catch(() => null)
+    // A la copa solo si quien abre no tiene su tarjeta fuera del historial: la ronda terminada es donde la guarda.
+    const tarjetaPorGuardar = !!destinoDeLaTarjetaEnLaCopa(torneo)
+      && await paso(c => tengoTarjetaPorGuardar(c, r, userId)).catch(() => true)
+    if (signal.aborted) return { tipo: 'cancelada' }
+    return { tipo: 'redirigir', a: rondaCerradaDeLaTarjeta(codigo, torneo, { tarjetaPorGuardar }), reemplazar: true }
   }
 
   try {

@@ -100,6 +100,11 @@ export interface UseFinalizeRondaResult {
   /** La tarjeta ya está en el historial o la ronda cerró: «Descartar ronda» no se ofrece más. */
   descarteCerrado: boolean
   roundDone: boolean
+  /**
+   * La ronda quedó CERRADA con este Finalizar (la cerró él o ya estaba cerrada). `roundDone` no lo dice: también se
+   * prende sin hoyos jugados o con el rival todavía jugando. Solo con el cierre confirmado se va a la copa (LB-I).
+   */
+  cierreConfirmado: boolean
   setRoundDone: React.Dispatch<React.SetStateAction<boolean>>
   finalScore: { gross: number; totalPar: number }
 }
@@ -112,6 +117,7 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
   } = opts
 
   const [roundDone, setRoundDone] = useState(false)
+  const [cierreConfirmado, setCierreConfirmado] = useState(false)
   const [finalScore, setFinalScore] = useState({ gross: 0, totalPar: 0 })
   const [confirmFinalize, setConfirmFinalize] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
@@ -409,6 +415,7 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
       // Otro jugador ya finalizo — no duplicar
       marcarRespaldosDeRondaCerrada(codigo)
       setDescarteCerrado(true)
+      setCierreConfirmado(true)
       setRoundDone(true)
     } else {
       // Completa = todos los hoyos de la ronda anotados, salvo los que el match no exige.
@@ -431,7 +438,7 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
         }
         if (finErr) void captureError(finErr, { context: 'finalize-ronda.finalizar_ronda_libre', meta: { codigo } })
         // Cerrada (por este cierre o por otro, P0002): lo que no subió sale del banner y se guarda.
-        if (!finErr || finErr.code === RONDA_ERRCODE.FINALIZED) { marcarRespaldosDeRondaCerrada(codigo); setDescarteCerrado(true) }
+        if (!finErr || finErr.code === RONDA_ERRCODE.FINALIZED) { marcarRespaldosDeRondaCerrada(codigo); setDescarteCerrado(true); setCierreConfirmado(true) }
       }
     }
 
@@ -455,6 +462,7 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
     discarding,
     descarteCerrado,
     roundDone,
+    cierreConfirmado,
     setRoundDone,
     finalScore,
   }

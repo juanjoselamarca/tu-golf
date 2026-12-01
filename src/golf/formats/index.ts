@@ -221,6 +221,20 @@ export function resolveFormatoJuego(t: {
 }
 
 /**
+ * FUENTE ÚNICA del formato REAL de un torneo: `resolveFormatoJuego` (qué columna manda) + solo claves que el motor
+ * conoce (`KNOWN_FORMAT_KEYS`); una desconocida se juega como stroke play. La usan el en vivo (`armarTorneoEnVivo`,
+ * qué tabla o copa se muestra) y el scorer (`fetchTorneoDeLaTarjeta`, si la tarjeta termina en la copa): los dos
+ * deciden «copa» con el mismo formato, nunca uno con el valor crudo y otro normalizado.
+ */
+export function formatoRealDelTorneo(t: {
+  formato_juego?: string | null
+  format?: string | null
+}): string {
+  const f = resolveFormatoJuego(t)
+  return KNOWN_FORMAT_KEYS.includes(f) ? f : 'stroke_play'
+}
+
+/**
  * Devuelve el GolfFormat para `key`. Si `key` no está registrada,
  * cae a stroke_play PERO registra el caso vía captureError para que
  * el equipo lo vea en `error_logs` (antes se tragaba en silencio).

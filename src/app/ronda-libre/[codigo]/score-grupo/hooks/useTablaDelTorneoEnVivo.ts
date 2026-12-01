@@ -1,8 +1,9 @@
 'use client'
 
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useLivePoll } from '@/hooks/ronda/useLivePoll'
 import { loadTorneoEnVivo } from '@/lib/data/tournaments/en-vivo-api'
+import { armadoMostrado, esArmadoMasViejo } from '@/lib/data/tournaments/frescura-en-vivo'
 import { INTERVALO_TORNEO_S } from '@/app/torneo/[slug]/en-vivo/use-live-scores'
 import type { TorneoEnVivo } from '@/lib/data/tournaments/en-vivo'
 
@@ -21,6 +22,8 @@ export type TablaDelTorneo =
  */
 export function useTablaDelTorneoEnVivo(slug: string, activa: boolean): TablaDelTorneo {
   const [tabla, setTabla] = useState<TablaDelTorneo>({ estado: 'cargando' })
+  /** `armadoEn` de la tabla en pantalla; nunca baja (el CDN puede servir un armado anterior). */
+  const armadoEnPantalla = useRef<number | null>(null)
   const poll = useCallback(async () => {
     const res = await loadTorneoEnVivo(slug)
     if (res.status !== 'ok') {
@@ -28,6 +31,8 @@ export function useTablaDelTorneoEnVivo(slug: string, activa: boolean): TablaDel
       return
     }
     const { data } = res
+    if (esArmadoMasViejo(armadoEnPantalla.current, data.armadoEn)) return
+    armadoEnPantalla.current = armadoMostrado(armadoEnPantalla.current, data.armadoEn)
     // Respuesta degradada (el servidor no pudo armar la tabla de equipos): se conserva la última buena.
     setTabla(prev => data.equiposNoDisponibles && prev.estado === 'ok'
       ? { ...prev, equiposNoDisponibles: true }
