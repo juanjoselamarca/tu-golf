@@ -5,8 +5,8 @@ import Link from 'next/link'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import { elScorerDelGrupoDejaAnotar } from '@/golf/ronda-libre/permisos'
 import { isTeamFormat } from '@/golf/formats'
-import { admiteCambioDeAnotador, type TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
-import { quienAnota } from '../hooks/useCambiarAnotador'
+import { admiteCambioDeAnotador, tarjetaEnCurso, type TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
+import { textoDeQuienAnota } from '@/golf/torneo/quien-anota'
 
 const BOTON: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minHeight: '44px', padding: '0 18px',
@@ -33,7 +33,7 @@ export function TarjetasDeGrupo({ tarjetas, slug, userId, onCambiarAnotador }: {
           const hora = horaDeSalidaEnChile(t.teeTime)
           const puedeAnotar = elScorerDelGrupoDejaAnotar({ formato_juego: t.formatoJuego, admin_mode: t.adminMode, admin_user_id: t.anotador?.userId ?? null, grupos_de_torneo: [t.grupoId] }, userId)
           // Quién lleva la tarjeta: su anotador real (el de la tarjeta, no el del grupo) o, sin él, cada jugador.
-          const anota = quienAnota(t, userId)
+          const anota = textoDeQuienAnota(t, userId)
           const cambiable = !!onCambiarAnotador && !!userId && admiteCambioDeAnotador(t)
           // Individual sin anotador y el organizador juega en el grupo: anota su propia fila, como cada jugador.
           const anotaSuFila = !puedeAnotar && !t.adminMode && !isTeamFormat(t.formatoJuego) && !!userId && t.cuentas.some((c) => c.userId === userId)
@@ -49,7 +49,7 @@ export function TarjetasDeGrupo({ tarjetas, slug, userId, onCambiarAnotador }: {
                 <div style={{ fontSize: '14px', color: 'var(--text-2)', marginTop: '2px', overflowWrap: 'anywhere' }}>
                   {t.jugadores.length > 0 ? t.jugadores.join(' · ') : 'Sin jugadores'}
                 </div>
-                {t.codigo != null && !t.cerrada && anota && (
+                {tarjetaEnCurso(t) && anota && (
                   <div style={{ fontSize: '14px', color: 'var(--text-2)', marginTop: '2px' }}>{anota}</div>
                 )}
                 {cambiable && (

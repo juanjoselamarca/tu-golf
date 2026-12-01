@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { captureError } from '@/lib/error-tracking'
 import { anotacionDeLaTarjeta, juegaConTarjetasDeGrupo } from '@/golf/torneo/tarjeta-del-grupo'
-import { fetchTarjetasDeGrupo, type TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
+import { anotadorDe, fetchTarjetasDeGrupo, type TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
 
 export type EstadoTarjetasDeGrupo =
   | { estado: 'cargando' }
@@ -29,9 +29,7 @@ export function conAnotador(t: TarjetaDeGrupo, anotadorUserId: string): TarjetaD
   return {
     ...t,
     adminMode: admin_mode,
-    anotador: admin_user_id
-      ? { userId: admin_user_id, nombre: t.cuentas.find((c) => c.userId === admin_user_id)?.nombre ?? null }
-      : null,
+    anotador: anotadorDe(admin_user_id, t.cuentasDeLaSalida),
   }
 }
 

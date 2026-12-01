@@ -10,7 +10,7 @@ afterEach(cleanup)
 const ORGANIZADOR = 'u-org'
 const base: TarjetaDeGrupo = {
   grupoId: 'g1', nombre: 'Grupo 1', teeTime: '2026-12-10T11:30:00Z', rondaId: 'r1', codigo: 'ABC123', cerrada: false,
-  jugadores: ['Juan', 'Pedro'], esDemo: false, cuentas: [{ userId: 'juan', nombre: 'Juan' }], formatoJuego: 'scramble', adminMode: false, anotador: null,
+  jugadores: ['Juan', 'Pedro'], esDemo: false, cuentas: [{ userId: 'juan', nombre: 'Juan' }], cuentasDeLaSalida: [{ userId: 'juan', nombre: 'Juan', grupo: null }], formatoJuego: 'scramble', adminMode: false, anotador: null,
 }
 
 describe('TarjetasDeGrupo (panel del organizador en torneo por grupos)', () => {
@@ -42,6 +42,12 @@ describe('TarjetasDeGrupo (panel del organizador en torneo por grupos)', () => {
     expect(screen.getByText('Anota Juan')).toBeTruthy()
     // Igual puede mirarla (cómo va el grupo, un reclamo).
     expect(screen.getByRole('link', { name: 'Ver tarjeta' }).getAttribute('href')).toBe('/ronda-libre/ABC123')
+  })
+
+  it('modo anotador con la cuenta del anotador borrada: «Nadie anota: elige anotador»; cerrada no lo dice', () => {
+    const huerfana = { ...base, formatoJuego: 'match_play', adminMode: true, anotador: null }
+    render(<TarjetasDeGrupo tarjetas={[huerfana, { ...huerfana, grupoId: 'g9', cerrada: true }]} slug="lb-open" userId={ORGANIZADOR} />)
+    expect(screen.getAllByText('Nadie anota: elige anotador')).toHaveLength(1)
   })
 
   it('stroke play sin anotador y el organizador juega en el grupo: Anotar lleva a su fila', () => {

@@ -6,13 +6,16 @@ import type { TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
 const fetchTarjetas = vi.fn()
 vi.mock('@/lib/supabase', () => ({ createClient: () => ({ auth: { getSession: async () => ({ data: { session: { user: { id: 'u-org' } } } }) } }) }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
-vi.mock('@/lib/data/tournaments/tarjetas-de-grupo', () => ({ fetchTarjetasDeGrupo: (...a: unknown[]) => fetchTarjetas(...a) }))
+vi.mock('@/lib/data/tournaments/tarjetas-de-grupo', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/data/tournaments/tarjetas-de-grupo')>()),
+  fetchTarjetasDeGrupo: (...a: unknown[]) => fetchTarjetas(...a),
+}))
 
 import { useTarjetasDeGrupo } from './useTarjetasDeGrupo'
 
 const t1: TarjetaDeGrupo = {
   grupoId: 'g1', nombre: 'Grupo 1', teeTime: null, rondaId: 'r1', codigo: 'ABC', cerrada: false, esDemo: false,
-  jugadores: ['Juan'], cuentas: [{ userId: 'u-juan', nombre: 'Juan' }], formatoJuego: 'scramble', adminMode: false, anotador: null,
+  jugadores: ['Juan'], cuentas: [{ userId: 'u-juan', nombre: 'Juan' }], cuentasDeLaSalida: [{ userId: 'u-juan', nombre: 'Juan', grupo: null }], formatoJuego: 'scramble', adminMode: false, anotador: null,
 }
 
 beforeEach(() => fetchTarjetas.mockReset())

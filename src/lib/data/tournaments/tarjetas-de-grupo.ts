@@ -23,10 +23,16 @@ export interface TarjetaDeGrupo {
    * (`/score`); son también a quiénes el organizador puede pasarle la tarjeta.
    */
   cuentas: Array<{ userId: string; nombre: string }>
+  /**
+   * A quiénes el organizador puede pasarle la tarjeta: las cuentas de las tarjetas de la MISMA SALIDA (mismo `tee_time`;
+   * en el Ryder salen 2 matches juntos), primero las del grupo. Sin `tee_time`, solo las del grupo. `grupo`: el nombre
+   * del otro grupo cuando la cuenta juega en otro match de la salida (null = juega en este).
+   */
+  cuentasDeLaSalida: Array<{ userId: string; nombre: string; grupo: string | null }>
   /** Lo que el scorer mira para dejar entrar (`elScorerDelGrupoDejaAnotar`). */
   formatoJuego: string | null
   adminMode: boolean
-  /** Quien anota la tarjeta (modo admin); su nombre si juega en el grupo. */
+  /** Quien anota la tarjeta (modo admin); su nombre si juega en la salida (`cuentasDeLaSalida`). */
   anotador: { userId: string; nombre: string | null } | null
 }
 
@@ -56,12 +62,42 @@ function cuentasDe(jugadores: Array<{ nombre: string | null; user_id: string | n
   })
 }
 
+/** La tarjeta del grupo existe (torneo iniciado) y sigue en curso: se anota y se muestra quién la anota. */
+export function tarjetaEnCurso(t: Pick<TarjetaDeGrupo, 'codigo' | 'cerrada'>): boolean {
+  return t.codigo != null && !t.cerrada
+}
+
 /**
- * ¿Se le ofrece al organizador cambiar quién anota esta tarjeta? Espejo de lo que `cambiar_anotador_de_grupo` acepta:
- * la tarjeta existe (torneo iniciado), sigue en curso y no es demo.
+ * ¿Se le ofrece al organizador cambiar quién anota esta tarjeta? Tarjeta en curso (`tarjetaEnCurso`) y no demo.
+ * `cambiar_anotador_de_grupo` rechaza la cerrada y la demo, pero ACEPTA un grupo sin tarjeta (fija el anotador que la
+ * tarjeta heredará al iniciar); el panel lo excluye a propósito: antes de iniciar, el anotador se elige en el grupo.
  */
 export function admiteCambioDeAnotador(t: Pick<TarjetaDeGrupo, 'codigo' | 'cerrada' | 'esDemo'>): boolean {
-  return t.codigo != null && !t.cerrada && !t.esDemo
+  return tarjetaEnCurso(t) && !t.esDemo
+}
+
+/**
+ * Las cuentas de la salida de cada tarjeta (`cuentasDeLaSalida`): las del grupo primero, después las de los otros
+ * grupos con el mismo `tee_time`, una vez cada cuenta. Exportada para los tests.
+ */
+export function cuentasPorSalida(
+  tarjetas: Array<Pick<TarjetaDeGrupo, 'grupoId' | 'nombre' | 'teeTime' | 'cuentas'>>,
+): Map<string, TarjetaDeGrupo['cuentasDeLaSalida']> {
+  const porGrupo = new Map<string, TarjetaDeGrupo['cuentasDeLaSalida']>()
+  for (const t of tarjetas) {
+    const otras = t.teeTime == null ? [] : tarjetas.filter((o) => o.grupoId !== t.grupoId && o.teeTime === t.teeTime)
+    const vistas = new Set<string>()
+    const lista: TarjetaDeGrupo['cuentasDeLaSalida'] = []
+    for (const g of [t, ...otras]) {
+      for (const c of g.cuentas) {
+        if (vistas.has(c.userId)) continue
+        vistas.add(c.userId)
+        lista.push({ userId: c.userId, nombre: c.nombre, grupo: g === t ? null : g.nombre })
+      }
+    }
+    porGrupo.set(t.grupoId, lista)
+  }
+  return porGrupo
 }
 
 /** Grupos del torneo en el orden de salida, con su tarjeta. Lanza si la lectura falla. */
@@ -73,10 +109,9 @@ export async function fetchTarjetasDeGrupo(supabase: SupabaseClient, tournamentI
     .order('sort_order', { ascending: true })
     .order('id', { ascending: true })
   if (error) throw new Error(error.message)
-  return ((data ?? []) as unknown as FilaGrupo[]).map((g) => {
+  const base = ((data ?? []) as unknown as FilaGrupo[]).map((g) => {
     const r = g.rondas_libres
     const jugadores = r?.ronda_libre_jugadores ?? []
-    const anotadorId = r?.admin_mode ? r.admin_user_id : null
     return {
       grupoId: g.id,
       nombre: g.name?.trim() || 'Grupo',
@@ -89,9 +124,21 @@ export async function fetchTarjetasDeGrupo(supabase: SupabaseClient, tournamentI
       cuentas: cuentasDe(jugadores),
       formatoJuego: r?.formato_juego ?? null,
       adminMode: !!r?.admin_mode,
-      anotador: anotadorId
-        ? { userId: anotadorId, nombre: jugadores.find((j) => j.user_id === anotadorId)?.nombre?.trim() || null }
-        : null,
+      anotadorId: r?.admin_mode ? r.admin_user_id : null,
     }
   })
+  const salidas = cuentasPorSalida(base)
+  return base.map(({ anotadorId, ...t }) => {
+    const cuentasDeLaSalida = salidas.get(t.grupoId) ?? []
+    return { ...t, cuentasDeLaSalida, anotador: anotadorDe(anotadorId, cuentasDeLaSalida) }
+  })
+}
+
+/** El anotador de la tarjeta con su nombre si juega en la salida (si no, null: «Anota otra persona»). */
+export function anotadorDe(
+  anotadorId: string | null,
+  cuentasDeLaSalida: TarjetaDeGrupo['cuentasDeLaSalida'],
+): TarjetaDeGrupo['anotador'] {
+  if (!anotadorId) return null
+  return { userId: anotadorId, nombre: cuentasDeLaSalida.find((c) => c.userId === anotadorId)?.nombre ?? null }
 }
