@@ -83,7 +83,13 @@ describe('CopaRyder (lienzo 10 · 10b · 10c)', () => {
     const rota: CopaEnVivo = { ...copa, marcador: null, sinMarcador: [{ motivo: 'jugador_sin_lado', grupo: 'Match 3', jugador: 'Cristián Ross' }] }
     const { unmount } = render(<CopaRyder copa={rota} audiencia="organizer" />)
     expect(screen.getByText('Falta asignar Junior o Senior a Cristián Ross (Match 3).')).toBeTruthy()
+    expect(screen.getByText('La copa no suma puntos todavía')).toBeTruthy()
     unmount()
+    // Torneo cerrado: ya no va a sumar sola; el título no promete «todavía».
+    const cerrada = render(<CopaRyder copa={rota} audiencia="organizer" cerrada />)
+    expect(screen.getByText('La copa no tiene marcador')).toBeTruthy()
+    expect(screen.queryByText('La copa no suma puntos todavía')).toBeNull()
+    cerrada.unmount()
     render(<CopaRyder copa={rota} />)
     expect(screen.queryByText(/Falta asignar/)).toBeNull()
     expect(screen.getAllByRole('button', { expanded: false })).toHaveLength(2)

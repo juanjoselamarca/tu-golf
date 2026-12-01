@@ -13,8 +13,8 @@ import type { ColoresDelDuelo } from '@/app/ronda-libre/[codigo]/components/Casi
 import { MatchStrip, type DueloDeEquipos } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchStrip'
 import { MatchDetailTable } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchDetailTable'
 import {
-  columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, apellidosDelMatch, orientarMatch, puntosDeCopa, titularDeLaCopa,
-  textosSinMarcador, titularDelMatch,
+  avisoDeLaCopaAlOrganizador, columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, apellidosDelMatch, orientarMatch, puntosDeCopa,
+  titularDeLaCopa, titularDelMatch,
 } from './copa-texto'
 
 const SANS = "var(--font-dm-sans, 'DM Sans', sans-serif)"
@@ -35,25 +35,37 @@ const COLORES: ColoresDelDuelo = {
 /** El jugador de la izquierda va con el primer equipo; si el match no tiene equipos, por su posición. */
 const equipoDe = (m: MatchEnVivo, lado: 'a' | 'b'): LadoDeCopa => m[lado].lado ?? (lado === 'a' ? 'A' : 'B')
 
-export default function CopaRyder({ copa, audiencia = 'player' }: { copa: CopaEnVivo; audiencia?: StatusAudience }) {
+/**
+ * `cerrada`: la copa de un torneo cerrado (ficha `/torneo/[slug]`); cambia el aviso al organizador, que con
+ * `panelHref` lleva a su panel (donde se reabre el torneo).
+ */
+export default function CopaRyder({ copa, audiencia = 'player', cerrada = false, panelHref }: {
+  copa: CopaEnVivo; audiencia?: StatusAudience; cerrada?: boolean; panelHref?: string
+}) {
   const [abierto, setAbierto] = useState<string | null>(null)
   if (copa.matches.length === 0) {
     return <p style={{ padding: '32px 16px', textAlign: 'center', color: 'var(--text-2)', fontFamily: SANS, fontSize: '15px', margin: 0 }}>Aún no hay matches armados.</p>
   }
   const lados = copa.lados
+  const aviso = audiencia === 'organizer' ? avisoDeLaCopaAlOrganizador(copa, cerrada) : null
   const etiquetas = lados && lados.A.nombre[0]?.toUpperCase() !== lados.B.nombre[0]?.toUpperCase()
     ? { a: lados.A.nombre[0].toUpperCase(), b: lados.B.nombre[0].toUpperCase() }
     : null
   return (
     <section style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontFamily: SANS, color: 'var(--text)' }}>
       <MarcadorDeLaCopa copa={copa} />
-      {audiencia === 'organizer' && copa.sinMarcador.length > 0 && (
-        // Solo el organizador: la copa no suma hasta que lo corrija (el espectador ve los matches sin marcador).
-        <div role="status" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-md)', borderRadius: '14px', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-          <p style={{ margin: 0, fontSize: '15px', fontWeight: 700 }}>La copa no suma puntos todavía</p>
-          {textosSinMarcador(copa).map((texto) => (
+      {aviso && (
+        // Solo el organizador: lo que tiene que corregir (el espectador ve los matches tal cual).
+        <div role="status" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-md)', borderRadius: '14px', padding: '12px 14px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '4px' }}>
+          <p style={{ margin: 0, fontSize: '15px', fontWeight: 700 }}>{aviso.titulo}</p>
+          {aviso.textos.map((texto) => (
             <p key={texto} style={{ margin: 0, fontSize: '15px', color: 'var(--text-2)' }}>{texto}</p>
           ))}
+          {aviso.alPanel && panelHref && (
+            <a href={panelHref} className={FOCO} style={{ display: 'inline-flex', alignItems: 'center', minHeight: '44px', fontSize: '15px', fontWeight: 600, color: 'var(--brand-on-bg)', textDecoration: 'none' }}>
+              Ir al panel del torneo
+            </a>
+          )}
         </div>
       )}
       <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-md)', borderRadius: '16px', overflow: 'hidden' }}>

@@ -41,9 +41,21 @@ describe('CopaCerrada (ficha de una copa match play cerrada)', () => {
       marcador: { ...cerrada.marcador!, oficial: { A: 1, B: 3 }, proyectado: { A: 1, B: 3 }, cerrados: 4, sinTerminar: 2, decidida: null },
       matches: [...cerrada.matches.slice(0, 4), match(5, { estado: 'sin_terminar', lider: 'a', marcador: '1 UP' }), match(6, { estado: 'sin_terminar', lider: null, marcador: '' })],
     }
-    render(<CopaCerrada copa={conCortado} audiencia="player" slug="ryder" />)
+    const { unmount } = render(<CopaCerrada copa={conCortado} audiencia="player" slug="ryder" />)
     expect(screen.getByText('Falta resolver 2 matches')).toBeTruthy()
     expect(screen.getAllByText('Sin terminar')).toHaveLength(2)
+    // No es un resultado final: el título lo dice; el espectador no ve el aviso del organizador.
+    expect(screen.getByRole('heading', { name: 'Copa sin definir' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Resultado final' })).toBeNull()
+    expect(screen.queryByText('La copa no está definida')).toBeNull()
+    unmount()
+    // El organizador ve cómo resolverlo (reabrir y anotar) con el camino a su panel.
+    render(<CopaCerrada copa={conCortado} audiencia="organizer" slug="ryder" />)
+    expect(screen.getByText('La copa no está definida')).toBeTruthy()
+    expect(screen.getByText('Faltan 2 matches por terminar. Para definirla, reabre el torneo y anota los hoyos que faltan.')).toBeTruthy()
+    const panel = screen.getByRole('link', { name: 'Ir al panel del torneo' })
+    expect(panel.getAttribute('href')).toBe('/organizador/ryder/jugadores')
+    expect(panel.style.minHeight).toBe('44px')
   })
 
   it('sin la copa (no se pudo leer) lo dice y ofrece reintentar; nunca un ganador de reemplazo', () => {

@@ -28,6 +28,35 @@ export function textosSinMarcador(copa: Pick<CopaEnVivo, 'sinMarcador' | 'lados'
   return [...new Set(copa.sinMarcador.map((m) => textoSinMarcador(m, copa.lados)))]
 }
 
+/** La copa tiene ganador (o terminó empatada) con puntos oficiales: recién ahí es un resultado final. */
+export function copaDefinida(copa: Pick<CopaEnVivo, 'lados' | 'marcador'>): boolean {
+  return !!copa.lados && copa.marcador?.decidida != null
+}
+
+/**
+ * El aviso que ve solo el organizador sobre la copa, o null. Sin marcador (copa mal armada): qué corregir; en vivo
+ * «todavía no suma», cerrada «no tiene marcador» (cerrada ya no va a sumar sola). Cerrada con marcador pero sin
+ * definir (matches cortados): nada fija un resultado a mano, así que el único camino es reabrir y anotar los hoyos.
+ */
+export function avisoDeLaCopaAlOrganizador(
+  copa: Pick<CopaEnVivo, 'lados' | 'marcador' | 'sinMarcador'>,
+  cerrada: boolean,
+): { titulo: string; textos: string[]; alPanel: boolean } | null {
+  if (copa.sinMarcador.length > 0) {
+    return { titulo: cerrada ? 'La copa no tiene marcador' : 'La copa no suma puntos todavía', textos: textosSinMarcador(copa), alPanel: false }
+  }
+  if (!cerrada || !copa.marcador || copaDefinida(copa)) return null
+  const { porCerrar, enJuego, sinEmpezar, sinTerminar } = copa.marcador
+  const faltan = porCerrar + enJuego + sinEmpezar + sinTerminar
+  return {
+    titulo: 'La copa no está definida',
+    textos: [
+      `${faltan === 1 ? 'Falta 1 match' : `Faltan ${faltan} matches`} por terminar. Para definirla, reabre el torneo y anota los hoyos que faltan.`,
+    ],
+    alPanel: true,
+  }
+}
+
 /** Titular de la copa: decidida, virtual o qué falta para ganar. */
 export function titularDeLaCopa(copa: CopaEnVivo): string | null {
   const { lados, marcador } = copa

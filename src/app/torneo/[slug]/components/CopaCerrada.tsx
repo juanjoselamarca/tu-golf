@@ -5,6 +5,7 @@
 import type { CopaEnVivo } from '@/lib/data/tournaments/copa'
 import type { StatusAudience } from '@/golf/tournament-status'
 import CopaRyder from '../en-vivo/formats/CopaRyder'
+import { copaDefinida } from '../en-vivo/formats/copa-texto'
 
 const SANS = "var(--font-dm-sans, 'DM Sans', sans-serif)"
 
@@ -16,10 +17,11 @@ export function CopaCerrada({ copa, audiencia, slug }: { copa: CopaEnVivo | null
         id="copa-cerrada-titulo"
         style={{ margin: '0 0 10px', fontSize: '13px', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-2)' }}
       >
-        Resultado final
+        {/* «Resultado final» solo con la copa definida: con matches sin terminar o sin marcador, no lo es. */}
+        {copa && !copaDefinida(copa) ? 'Copa sin definir' : 'Resultado final'}
       </h2>
       {copa ? (
-        <CopaRyder copa={copa} audiencia={audiencia} />
+        <CopaRyder copa={copa} audiencia={audiencia} cerrada panelHref={`/organizador/${slug}/jugadores`} />
       ) : (
         <div role="status" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-md)', borderRadius: '14px', padding: '14px 16px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '8px' }}>
           <p style={{ margin: 0, fontSize: '15px', color: 'var(--text)' }}>No pudimos cargar el resultado de la copa.</p>
