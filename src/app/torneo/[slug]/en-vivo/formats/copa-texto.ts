@@ -1,7 +1,9 @@
 // Textos y forma de la copa Ryder en vivo (LB-4, lienzo 10/10b/10c). Puros: los prueba copa-texto.test.ts.
 import type { HoleResult } from '@/golf/formats/match-play'
 import type { CopaEnVivo, HoyoDelMatchEnVivo, LadoDeLaCopa, MatchEnVivo, MotivoSinMarcador } from '@/lib/data/tournaments/copa'
-import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
+import {
+  copaConPuntajePersonalizado, puntosParaGanarLaCopa, puntosPorEmpate, VALOR_DE_MATCH_POR_DEFECTO, valorDeMatch, type LadoDeCopa,
+} from '@/golf/formats/copa-match-play'
 import type { HoyoDelDuelo } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchStrip'
 
 /** 3.5 → "3½", 0.5 → "½", 2 → "2". */
@@ -10,6 +12,31 @@ export function puntosDeCopa(n: number): string {
   const medio = n - entero >= 0.5
   if (!medio) return String(entero)
   return entero === 0 ? '½' : `${entero}½`
+}
+
+/**
+ * «Copa a 7 · gana con 4» (con `conPalabraPuntos`: «Copa a 7 puntos · gana con 4», el panel del organizador). Los puntos
+ * para ganar salen del motor (`puntosParaGanarLaCopa`).
+ */
+export function textoDePuntosDeLaCopa(puntosEnJuego: number, opciones: { conPalabraPuntos?: boolean } = {}): string {
+  const total = opciones.conPalabraPuntos ? `${puntosDeCopa(puntosEnJuego)} puntos` : puntosDeCopa(puntosEnJuego)
+  return `Copa a ${total} · gana con ${puntosDeCopa(puntosParaGanarLaCopa(puntosEnJuego))}`
+}
+
+/**
+ * Lo que vale la copa, solo con puntaje personalizado (`copaConPuntajePersonalizado`); null con todo a 1 y sin marca
+ * (la copa se ve como siempre).
+ */
+export function lineaDePuntosDeLaCopa(copa: Pick<CopaEnVivo, 'marcador' | 'matches'>): string | null {
+  if (!copa.marcador || !copaConPuntajePersonalizado(copa.matches)) return null
+  return textoDePuntosDeLaCopa(copa.marcador.puntosEnJuego)
+}
+
+/** La marca del match en su fila: «Capitanes · vale 2», «vale 3», «Capitanes»; null si vale 1 y no tiene marca. */
+export function valorDelMatchEnFila(m: Pick<MatchEnVivo, 'valor' | 'capitanes'>): string | null {
+  const valor = valorDeMatch(m.valor)
+  const vale = valor !== VALOR_DE_MATCH_POR_DEFECTO ? `vale ${valor}` : null
+  return [m.capitanes ? 'Capitanes' : null, vale].filter((x): x is string => !!x).join(' · ') || null
 }
 
 /** Lo que el organizador tiene que corregir para que la copa tenga marcador. */
@@ -69,7 +96,8 @@ export function titularDeLaCopa(copa: CopaEnVivo): string | null {
   if (marcador.enJuego === 0 && marcador.sinEmpezar === 0 && marcador.sinTerminar > 0) {
     return `Falta resolver ${marcador.sinTerminar} ${marcador.sinTerminar === 1 ? 'match' : 'matches'}`
   }
-  return `Gana el primero en llegar a ${puntosDeCopa(marcador.puntosParaGanar)}`
+  // Con puntaje personalizado el titular dice cuánto vale la copa (y con cuánto se gana) en vez de repetirlo abajo.
+  return lineaDePuntosDeLaCopa(copa) ?? `Gana el primero en llegar a ${puntosDeCopa(marcador.puntosParaGanar)}`
 }
 
 const ESPEJO: Record<HoleResult, HoleResult> = {
@@ -133,9 +161,21 @@ export function columnaDelMatch(m: MatchEnVivo): { principal: string; secundaria
     case 'por_cerrar': {
       const principal = m.lider ? `Ganó ${m.marcador}` : 'Empate'
       if (m.estado === 'por_cerrar') return { principal, secundaria: 'Falta cerrar la tarjeta' }
-      return { principal, secundaria: m.lider ? 'Final' : '½ y ½' }
+      return { principal, secundaria: m.lider ? 'Final' : repartoDelEmpate(m) }
     }
   }
+}
+
+/** El empate reparte la mitad del valor del match a cada lado: «½ y ½», «1 y 1», «1½ y 1½». */
+function repartoDelEmpate(m: Pick<MatchEnVivo, 'valor'>): string {
+  const p = puntosDeCopa(puntosPorEmpate(m.valor))
+  return `${p} y ${p}`
+}
+
+/** «½ punto», «1 punto», «1½ puntos». */
+function puntosDelEmpateConPalabra(m: Pick<MatchEnVivo, 'valor'>): string {
+  const n = puntosPorEmpate(m.valor)
+  return `${puntosDeCopa(n)} ${n > 1 ? 'puntos' : 'punto'}`
 }
 
 /** Titular del match abierto: "1 UP Pérez con 3 por jugar" y debajo "6 de 9 hoyos". */
@@ -151,7 +191,7 @@ export function titularDelMatch(m: MatchEnVivo): { titular: string; detalle: str
     const q = hoyosQueQuedan(m)
     return { titular: lider ? `${m.marcador} ${lider} con ${q} por jugar` : `Iguales con ${q} por jugar`, detalle: avance }
   }
-  const titular = lider ? `Ganó ${lider} ${m.marcador}` : 'Empate, ½ punto cada uno'
+  const titular = lider ? `Ganó ${lider} ${m.marcador}` : `Empate, ${puntosDelEmpateConPalabra(m)} cada uno`
   return { titular, detalle: m.estado === 'por_cerrar' ? 'Falta cerrar la tarjeta' : 'Final' }
 }
 
@@ -168,7 +208,8 @@ export function marcadorConNombre(m: MatchEnVivo): string {
  * dice debajo. Un match sin terminar (tarjeta cerrada a medio match) dice «Sin terminar», nunca un marcador en juego.
  */
 export function etiquetaDelMatch(m: MatchEnVivo): string {
-  const nombres = `${m.a.nombre} contra ${m.b.nombre}.`
+  const valor = valorDelMatchEnFila(m)
+  const nombres = `${valor ? `${valor}. ` : ''}${m.a.nombre} contra ${m.b.nombre}.`
   if (m.estado === 'sin_terminar') {
     return `${nombres} Sin terminar tras ${m.jugados} de ${m.hoyos.length} hoyos, ${m.lider ? marcadorConNombre(m) : 'iguales'}`
   }
@@ -195,15 +236,17 @@ export function marcadorDeLaCopaConNombres(copa: Pick<CopaEnVivo, 'lados' | 'mar
 /** Resultado de un match en una línea, Junior a la izquierda: "Pérez le ganó 3&2 a Ross", "Lamarca y Lamarca, empate". */
 export function resultadoDelMatchEnLinea(original: MatchEnVivo): string {
   const m = orientarMatch(original)
+  const valor = valorDelMatchEnFila(m)
+  const grupo = valor ? `${m.grupo} (${valor})` : m.grupo
   const vs = `${m.a.nombre} vs ${m.b.nombre}`
   if (m.estado !== 'cerrado' && m.estado !== 'por_cerrar') {
     const { principal } = columnaDelMatch(m)
-    return `${m.grupo}: ${vs} · ${principal}`
+    return `${grupo}: ${vs} · ${principal}`
   }
   const cierre = m.estado === 'por_cerrar' ? ' (falta cerrar la tarjeta)' : ''
-  if (!m.lider) return `${m.grupo}: ${m.a.nombre} y ${m.b.nombre}, empate${cierre}`
+  if (!m.lider) return `${grupo}: ${m.a.nombre} y ${m.b.nombre}, empate${cierre}`
   const otro = m.lider === 'a' ? 'b' : 'a'
-  return `${m.grupo}: ${m[m.lider].nombre} le ganó ${m.marcador} a ${m[otro].nombre}${cierre}`
+  return `${grupo}: ${m[m.lider].nombre} le ganó ${m.marcador} a ${m[otro].nombre}${cierre}`
 }
 
 /**
@@ -213,6 +256,8 @@ export function resultadoDelMatchEnLinea(original: MatchEnVivo): string {
 export function lineasDeLaCopaParaCompartir(copa: CopaEnVivo): string[] {
   const titular = titularDeLaCopa(copa)
   const marcador = marcadorDeLaCopaConNombres(copa)
-  const cabeza = [titular, marcador].filter((l): l is string => !!l)
+  // Con puntaje personalizado, cuánto vale la copa (si el titular no lo dice ya).
+  const puntos = lineaDePuntosDeLaCopa(copa)
+  const cabeza = [titular, marcador, puntos === titular ? null : puntos].filter((l): l is string => !!l)
   return [...cabeza, ...(cabeza.length > 0 ? [''] : []), ...copa.matches.map(resultadoDelMatchEnLinea)]
 }

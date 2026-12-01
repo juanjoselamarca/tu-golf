@@ -58,7 +58,7 @@ export const ANON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     'player_name', 'tee_id', 'genero',
   ],
   rounds: ['id', 'tournament_id', 'player_id', 'status', 'total_gross', 'total_net', 'total_points', 'closed_at', 'round_number'],
-  tournament_groups: ['id', 'tournament_id', 'name', 'tee_time', 'ronda_libre_id', 'sort_order'],
+  tournament_groups: ['id', 'tournament_id', 'name', 'tee_time', 'ronda_libre_id', 'sort_order', 'valor_en_copa', 'es_capitanes'],
   tournament_group_players: ['id', 'group_id', 'player_id', 'jugador_ronda_id'],
   rondas_libres: [
     'id', 'codigo', 'creador_id', 'course_id', 'course_name', 'tees', 'holes', 'fecha', 'estado', 'created_at', 'modo_juego',

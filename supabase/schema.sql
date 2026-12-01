@@ -964,7 +964,9 @@ create table public."tournament_groups" (
   "sort_order" integer default 0,
   "created_at" timestamp with time zone default now(),
   "handicap_comite" smallint,
-  "anotador_user_id" uuid
+  "anotador_user_id" uuid,
+  "valor_en_copa" smallint default 1 not null,
+  "es_capitanes" boolean default false not null
 );
 create table public."tournament_prizes" (
   "id" uuid default gen_random_uuid() not null,
@@ -2000,6 +2002,54 @@ BEGIN
   RETURN jsonb_build_object('ok', true, 'operacion', v_op, 'jugador_ronda_id', CASE WHEN v_op = 'borrar' THEN NULL ELSE v_jrid END,
                             'aprobado', v_aprobado, 'retirados_quitados', v_retirados,
                             'equipo_creado', v_eq_creado, 'equipo_borrado', v_eq_borrado);
+END;
+$function$;
+CREATE OR REPLACE FUNCTION public.copa_valores_bloqueados(p_tournament_id uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  SELECT EXISTS (
+    SELECT 1
+      FROM public.tournament_groups g
+     WHERE g.tournament_id = p_tournament_id
+       AND g.ronda_libre_id IS NOT NULL
+       AND public.ronda_libre_tiene_golpes(g.ronda_libre_id)
+  );
+$function$;
+CREATE OR REPLACE FUNCTION public.copa_valores_guard()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+BEGIN
+  -- Exención deliberada de service_role y postgres (migración 20261205100000): corrección por migración o comité.
+  IF current_user NOT IN ('anon', 'authenticated') THEN
+    RETURN NEW;
+  END IF;
+
+  IF TG_OP = 'INSERT' THEN
+    IF (NEW.valor_en_copa IS DISTINCT FROM 1 OR NEW.es_capitanes IS TRUE)
+       AND COALESCE(public.copa_valores_bloqueados(NEW.tournament_id), false) THEN
+      RAISE EXCEPTION 'La copa ya empezó: el valor de los matches queda fijo'
+        USING ERRCODE = 'P0001', HINT = 'copa_valores_bloqueados';
+    END IF;
+  ELSE
+    IF (NEW.valor_en_copa IS DISTINCT FROM OLD.valor_en_copa OR NEW.es_capitanes IS DISTINCT FROM OLD.es_capitanes)
+       AND COALESCE(public.copa_valores_bloqueados(OLD.tournament_id), false) THEN
+      RAISE EXCEPTION 'La copa ya empezó: el valor de los matches queda fijo'
+        USING ERRCODE = 'P0001', HINT = 'copa_valores_bloqueados';
+    END IF;
+    -- Mover un match con valor o marca a una copa ya empezada equivale a insertarlo ahí: mismo rechazo que el INSERT.
+    IF NEW.tournament_id IS DISTINCT FROM OLD.tournament_id
+       AND (NEW.valor_en_copa IS DISTINCT FROM 1 OR NEW.es_capitanes IS TRUE)
+       AND COALESCE(public.copa_valores_bloqueados(NEW.tournament_id), false) THEN
+      RAISE EXCEPTION 'La copa ya empezó: el valor de los matches queda fijo'
+        USING ERRCODE = 'P0001', HINT = 'copa_valores_bloqueados';
+    END IF;
+  END IF;
+  RETURN NEW;
 END;
 $function$;
 CREATE OR REPLACE FUNCTION public.course_name_canonical_ordered(p_name text)
@@ -4896,6 +4946,7 @@ alter table public."tournament_group_players" add constraint "tournament_group_p
 alter table public."tournament_group_players" add constraint "tournament_group_players_pkey" PRIMARY KEY (id);
 alter table public."tournament_groups" add constraint "tournament_groups_handicap_comite_check" CHECK (((handicap_comite IS NULL) OR ((handicap_comite >= 0) AND (handicap_comite <= 36))));
 alter table public."tournament_groups" add constraint "tournament_groups_pkey" PRIMARY KEY (id);
+alter table public."tournament_groups" add constraint "tournament_groups_valor_en_copa_check" CHECK (((valor_en_copa >= 1) AND (valor_en_copa <= 3)));
 alter table public."tournament_prizes" add constraint "tournament_prizes_kind_check" CHECK ((kind = ANY (ARRAY['gross'::text, 'neto'::text])));
 alter table public."tournament_prizes" add constraint "tournament_prizes_pkey" PRIMARY KEY (id);
 alter table public."tournament_rounds" add constraint "tournament_rounds_hole_count_check" CHECK ((hole_count = ANY (ARRAY[9, 18])));
@@ -5201,6 +5252,7 @@ CREATE TRIGGER trg_tournament_drafts_dueno_colaborador AFTER INSERT ON public.to
 CREATE TRIGGER trg_tournament_drafts_owner_change BEFORE UPDATE OF owner_id ON public.tournament_drafts FOR EACH ROW EXECUTE FUNCTION public.guard_tournament_drafts_owner_change();
 CREATE TRIGGER trg_tournament_drafts_updated_at BEFORE UPDATE ON public.tournament_drafts FOR EACH ROW EXECUTE FUNCTION public.touch_tournament_drafts_updated_at();
 CREATE TRIGGER grupos_fijos_jugadores_de_grupo BEFORE INSERT OR DELETE OR UPDATE ON public.tournament_group_players FOR EACH ROW EXECUTE FUNCTION public.grupos_fijos_guard_jugadores_de_grupo();
+CREATE TRIGGER copa_valores_guard BEFORE INSERT OR UPDATE OF valor_en_copa, es_capitanes, tournament_id ON public.tournament_groups FOR EACH ROW EXECUTE FUNCTION public.copa_valores_guard();
 CREATE TRIGGER grupos_fijos_grupo BEFORE DELETE OR UPDATE ON public.tournament_groups FOR EACH ROW EXECUTE FUNCTION public.grupos_fijos_guard_grupo();
 CREATE TRIGGER update_tournaments_updated_at BEFORE UPDATE ON public.tournaments FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
 -- ===== 9. RLS =====
@@ -5625,6 +5677,8 @@ revoke all on function public.calcular_indice_golfers(uuid) from public, anon, a
 revoke all on function public.cambiar_anotador_de_grupo(uuid,uuid,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.cleanup_old_e2e_runs() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.colocar_inscrito_en_grupo(uuid,uuid,uuid,jsonb,jsonb,jsonb,jsonb,boolean) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.copa_valores_bloqueados(uuid) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.copa_valores_guard() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.course_name_canonical_ordered(text) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.course_name_canonical(text) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.course_name_tokens(text) from public, anon, authenticated, service_role, postgres;
@@ -5966,7 +6020,7 @@ grant SELECT ("fuera_del_hoyo", "handicap", "handicap_de_inscripcion", "id", "no
 grant SELECT ("admin_mode", "admin_user_id", "codigo", "course_id", "course_name", "creador_id", "created_at", "drives_minimo", "es_demo", "estado", "fecha", "formato_juego", "hcp_pct", "holes", "hoyo_inicio", "id", "modo_juego", "recorridos", "si_course_id", "tees") on table public."rondas_libres" to anon;
 grant SELECT ("closed_at", "id", "player_id", "round_number", "status", "total_gross", "total_net", "total_points", "tournament_id") on table public."rounds" to anon;
 grant SELECT ("group_id", "id", "jugador_ronda_id", "player_id") on table public."tournament_group_players" to anon;
-grant SELECT ("id", "name", "ronda_libre_id", "sort_order", "tee_time", "tournament_id") on table public."tournament_groups" to anon;
+grant SELECT ("es_capitanes", "id", "name", "ronda_libre_id", "sort_order", "tee_time", "tournament_id", "valor_en_copa") on table public."tournament_groups" to anon;
 grant EXECUTE on function public.aprobar_en_juego_guard() to postgres;
 grant EXECUTE on function public.asegurar_tarjeta_vigente(uuid,uuid) to postgres;
 grant EXECUTE on function public.asegurar_tarjeta_vigente(uuid,uuid) to service_role;
@@ -5981,6 +6035,11 @@ grant EXECUTE on function public.cleanup_old_e2e_runs() to postgres;
 grant EXECUTE on function public.cleanup_old_e2e_runs() to service_role;
 grant EXECUTE on function public.colocar_inscrito_en_grupo(uuid,uuid,uuid,jsonb,jsonb,jsonb,jsonb,boolean) to postgres;
 grant EXECUTE on function public.colocar_inscrito_en_grupo(uuid,uuid,uuid,jsonb,jsonb,jsonb,jsonb,boolean) to service_role;
+grant EXECUTE on function public.copa_valores_bloqueados(uuid) to authenticated;
+grant EXECUTE on function public.copa_valores_bloqueados(uuid) to postgres;
+grant EXECUTE on function public.copa_valores_bloqueados(uuid) to service_role;
+grant EXECUTE on function public.copa_valores_guard() to postgres;
+grant EXECUTE on function public.copa_valores_guard() to service_role;
 grant EXECUTE on function public.course_name_canonical_ordered(text) to anon;
 grant EXECUTE on function public.course_name_canonical_ordered(text) to authenticated;
 grant EXECUTE on function public.course_name_canonical_ordered(text) to postgres;

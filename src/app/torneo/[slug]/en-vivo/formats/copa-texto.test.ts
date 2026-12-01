@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import type { CopaEnVivo, HoyoDelMatchEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import {
   columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, textoSinMarcador, textosSinMarcador, lineasDeLaCopaParaCompartir, marcadorDeLaCopaConNombres, hoyosQueQuedan, marcadorConNombre, apellidosDelMatch, orientarMatch, puntosDeCopa,
-  titularDeLaCopa, titularDelMatch, copaDefinida, avisoDeLaCopaAlOrganizador,
+  titularDeLaCopa, titularDelMatch, copaDefinida, avisoDeLaCopaAlOrganizador, textoDePuntosDeLaCopa, valorDelMatchEnFila,
 } from './copa-texto'
 
 const hoyo = (numero: number, extra: Partial<HoyoDelMatchEnVivo> = {}): HoyoDelMatchEnVivo => ({
@@ -11,12 +11,12 @@ const hoyo = (numero: number, extra: Partial<HoyoDelMatchEnVivo> = {}): HoyoDelM
 const match = (extra: Partial<MatchEnVivo> = {}): MatchEnVivo => ({
   id: 'g1', grupo: 'Match 1', a: { nombre: 'Ana', lado: 'A' }, b: { nombre: 'Beto', lado: 'B' },
   estado: 'en_juego', marcador: '1 UP', lider: 'a', jugados: 1, hoyos: [hoyo(1), hoyo(2, { resultado: 'not_played', golpesA: null, golpesB: null, estado: 0 })],
-  ...extra,
+  valor: 1, capitanes: false, ...extra,
 })
 const LADOS = { A: { id: 'j', nombre: 'Junior' }, B: { id: 's', nombre: 'Senior' } }
 const marcador = (extra: Partial<NonNullable<CopaEnVivo['marcador']>> = {}): NonNullable<CopaEnVivo['marcador']> => ({
   oficial: { A: 0, B: 0 }, proyectado: { A: 0, B: 0 }, cerrados: 0, porCerrar: 0, enJuego: 0, sinEmpezar: 6, sinTerminar: 0,
-  puntosParaGanar: 3.5, decidida: null, virtual: null, ...extra,
+  puntosEnJuego: 6, puntosParaGanar: 3.5, decidida: null, virtual: null, ...extra,
 })
 
 describe('copa-texto', () => {
@@ -203,5 +203,58 @@ describe('copa-texto', () => {
     // En vivo, o cerrada y definida: sin aviso.
     expect(avisoDeLaCopaAlOrganizador(cortada, false)).toBeNull()
     expect(avisoDeLaCopaAlOrganizador({ ...cortada, marcador: marcador({ sinEmpezar: 0, sinTerminar: 1, decidida: 'A' }) }, true)).toBeNull()
+  })
+})
+
+describe('valor por match en los textos (decisión 01-dic)', () => {
+  it('textoDePuntosDeLaCopa: «Copa a 7 · gana con 4»; con la palabra, «Copa a 6 puntos · gana con 3½»', () => {
+    expect(textoDePuntosDeLaCopa(7)).toBe('Copa a 7 · gana con 4')
+    expect(textoDePuntosDeLaCopa(8)).toBe('Copa a 8 · gana con 4½')
+    expect(textoDePuntosDeLaCopa(6, { conPalabraPuntos: true })).toBe('Copa a 6 puntos · gana con 3½')
+  })
+  it('valorDelMatchEnFila: solo lo que no es 1 sin marca', () => {
+    expect(valorDelMatchEnFila({ valor: 1, capitanes: false })).toBeNull()
+    expect(valorDelMatchEnFila({ valor: 2, capitanes: false })).toBe('vale 2')
+    expect(valorDelMatchEnFila({ valor: 1, capitanes: true })).toBe('Capitanes')
+    expect(valorDelMatchEnFila({ valor: 3, capitanes: true })).toBe('Capitanes · vale 3')
+  })
+  it('compartir con todo a 1: idéntico a siempre; con valores, la línea de puntos y la marca en el match', () => {
+    const base: CopaEnVivo = {
+      lados: LADOS, marcador: marcador({ oficial: { A: 4, B: 2 }, cerrados: 6, sinEmpezar: 0, decidida: 'A' }), sinMarcador: [],
+      matches: [match({ estado: 'cerrado', marcador: '3&2', lider: 'a' })],
+    }
+    expect(lineasDeLaCopaParaCompartir(base)).toEqual(['Junior gana la copa', 'Junior 4 – Senior 2', '', 'Match 1: Ana le ganó 3&2 a Beto'])
+    const conValor: CopaEnVivo = {
+      ...base,
+      marcador: marcador({ oficial: { A: 4, B: 2 }, cerrados: 6, sinEmpezar: 0, decidida: 'A', puntosEnJuego: 7, puntosParaGanar: 4 }),
+      matches: [match({ estado: 'cerrado', marcador: '3&2', lider: 'a', valor: 2, capitanes: true })],
+    }
+    expect(lineasDeLaCopaParaCompartir(conValor)).toEqual([
+      'Junior gana la copa', 'Junior 4 – Senior 2', 'Copa a 7 · gana con 4', '', 'Match 1 (Capitanes · vale 2): Ana le ganó 3&2 a Beto',
+    ])
+  })
+  it('titular sin decidir con valores: dice cuánto vale la copa (no repite «gana el primero…»)', () => {
+    const copa: CopaEnVivo = {
+      lados: LADOS, marcador: marcador({ puntosEnJuego: 7, puntosParaGanar: 4 }), sinMarcador: [], matches: [match({ valor: 2 })],
+    }
+    expect(titularDeLaCopa(copa)).toBe('Copa a 7 · gana con 4')
+    expect(titularDeLaCopa({ ...copa, matches: [match()] })).toBe('Gana el primero en llegar a 4')
+  })
+})
+
+describe('empate con valor (Fable v1 P1-1): el reparto sale del valor del match', () => {
+  const empate = (valor: number) => match({ estado: 'cerrado', marcador: '', lider: null, valor, capitanes: false })
+  it('fila: «½ y ½», «1 y 1», «1½ y 1½»', () => {
+    expect([1, 2, 3].map((v) => columnaDelMatch(empate(v)).secundaria)).toEqual(['½ y ½', '1 y 1', '1½ y 1½'])
+  })
+  it('detalle abierto: «½ punto», «1 punto», «1½ puntos» cada uno', () => {
+    expect([1, 2, 3].map((v) => titularDelMatch(empate(v)).titular))
+      .toEqual(['Empate, ½ punto cada uno', 'Empate, 1 punto cada uno', 'Empate, 1½ puntos cada uno'])
+  })
+  it('lector de pantalla: la etiqueta del match de valor 2 dice «1 y 1»', () => {
+    expect(etiquetaDelMatch(empate(2))).toMatch(/^vale 2\. .*, 1 y 1$/)
+  })
+  it('valorDelMatchEnFila normaliza un valor fuera de 1·2·3 a 1 (no muestra «vale 7»)', () => {
+    expect(valorDelMatchEnFila({ valor: 7, capitanes: false })).toBeNull()
   })
 })

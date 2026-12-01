@@ -12,7 +12,7 @@ const SIN_JUGAR = { resultado: 'not_played' as const, golpesA: null, golpesB: nu
 // Hoyo 5: Ross le da el hoyo a Pérez (concesión). Ross recibe golpe en el 4 y en el 7.
 const perezRoss: MatchEnVivo = {
   id: 'g3', grupo: 'Match 3', a: { nombre: 'Cristián Ross', lado: 'B' }, b: { nombre: 'Agustín Pérez', lado: 'A' },
-  estado: 'en_juego', marcador: '1 UP', lider: 'b', jugados: 6,
+  estado: 'en_juego', marcador: '1 UP', lider: 'b', jugados: 6, valor: 1, capitanes: false,
   hoyos: [
     hoyo(1), hoyo(2),
     hoyo(3, { golpesA: 4, golpesB: 3, resultado: 'won_b', estado: -1 }),
@@ -24,14 +24,14 @@ const perezRoss: MatchEnVivo = {
 }
 const ruizCorrea: MatchEnVivo = {
   id: 'g1', grupo: 'Match 1', a: { nombre: 'Tomás Lamarca', lado: 'A' }, b: { nombre: 'Juan José Lamarca', lado: 'B' },
-  estado: 'por_cerrar', marcador: '2&1', lider: 'a', jugados: 8,
+  estado: 'por_cerrar', marcador: '2&1', lider: 'a', jugados: 8, valor: 1, capitanes: false,
   hoyos: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => hoyo(n, { resultado: n <= 2 ? 'won_a' : 'halved', estado: 2 })).concat(hoyo(9, { ...SIN_JUGAR, estado: 2, trasElCierre: true })),
 }
 const copa: CopaEnVivo = {
   lados: { A: { id: 'j', nombre: 'Junior' }, B: { id: 's', nombre: 'Senior' } },
   marcador: {
     oficial: { A: 1.5, B: 0.5 }, proyectado: { A: 3, B: 1 }, cerrados: 2, porCerrar: 1, enJuego: 1, sinEmpezar: 2, sinTerminar: 0,
-    puntosParaGanar: 3.5, decidida: null, virtual: null,
+    puntosEnJuego: 6, puntosParaGanar: 3.5, decidida: null, virtual: null,
   },
   sinMarcador: [],
   matches: [ruizCorrea, perezRoss],
@@ -102,5 +102,38 @@ describe('CopaRyder (lienzo 10 · 10b · 10c)', () => {
       expect(b.getAttribute('style') ?? '').not.toMatch(/(^|;\s*)all\s*:/)
       expect(b.className).toContain('focus-visible:outline-2')
     }
+  })
+})
+
+describe('CopaRyder: valor por match (decisión 01-dic)', () => {
+  it('con todo a 1: sin «vale», sin «Copa a …» y la proyección de siempre', () => {
+    const { container } = render(<CopaRyder copa={copa} />)
+    expect(container.textContent).not.toMatch(/vale|Capitanes|Copa a/)
+    expect(screen.getByLabelText('Si terminara ahora: Junior 3, Senior 1')).toBeTruthy()
+  })
+
+  it('un match de capitanes a 2: la fila dice «Capitanes · vale 2» y el titular «Copa a 7 · gana con 4»', () => {
+    const conValor: CopaEnVivo = {
+      ...copa,
+      marcador: { ...copa.marcador!, puntosEnJuego: 7, puntosParaGanar: 4 },
+      matches: [ruizCorrea, { ...perezRoss, valor: 2, capitanes: true }],
+    }
+    render(<CopaRyder copa={conValor} />)
+    expect(screen.getByText('Copa a 7 · gana con 4')).toBeTruthy()
+    expect(screen.queryByText(/Gana el primero/)).toBeNull()
+    const fila = screen.getByRole('button', { name: /^Capitanes · vale 2\. Agustín Pérez contra/ })
+    expect(textoDe(fila)).toBe('Capitanes · vale 2Agustín Pérez1 UPquedan 3Cristián Ross')
+  })
+
+  it('decidida: sin «Si terminara ahora»; con valores, «Copa a 7 · gana con 4» bajo el titular', () => {
+    const decidida: CopaEnVivo = {
+      ...copa,
+      marcador: { ...copa.marcador!, oficial: { A: 4, B: 1 }, puntosEnJuego: 7, puntosParaGanar: 4, decidida: 'A' },
+      matches: [ruizCorrea, { ...perezRoss, valor: 2 }],
+    }
+    render(<CopaRyder copa={decidida} />)
+    expect(screen.getByText('Junior gana la copa')).toBeTruthy()
+    expect(screen.getByText('Copa a 7 · gana con 4')).toBeTruthy()
+    expect(screen.queryByLabelText(/Si terminara ahora/)).toBeNull()
   })
 })

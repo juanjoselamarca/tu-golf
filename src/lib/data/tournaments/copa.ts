@@ -16,12 +16,16 @@
 // concede los hoyos que faltan y el match se cierra solo (decisión LB-9).
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { calcularCopaMatchPlay, puntosDeMatchDeCopa, type EstadoMatchDeCopa, type LadoDeCopa, type MarcadorDeCopa, type MatchDeCopa } from '@/golf/formats/copa-match-play'
+import {
+  calcularCopaMatchPlay, puntosDeMatchDeCopa, VALOR_DE_MATCH_POR_DEFECTO,
+  type EstadoMatchDeCopa, type LadoDeCopa, type MarcadorDeCopa, type MatchDeCopa,
+} from '@/golf/formats/copa-match-play'
 import { displayDesdeJugador, type HoleResult, type MatchResult } from '@/golf/formats/match-play'
 import { parDelMatch } from '@/golf/ronda-libre/formato-tarjeta-de-grupo'
 import { buildMatchResult } from '@/lib/ronda/match'
 import { cargarRondaLibreEnVivo } from '@/lib/data/ronda-libre'
 import type { LeerIndicesDePerfil } from '@/lib/data/indices-de-perfil-lectura'
+import { leerValoresDeLaCopa } from '@/lib/data/tournaments/valor-en-copa'
 
 /** Estado de la tarjeta que cierra el match (la ronda libre se finalizó). */
 export const ESTADO_TARJETA_CERRADA = 'finalizada'
@@ -59,6 +63,10 @@ export interface MatchEnVivo {
   lider: 'a' | 'b' | null
   jugados: number
   hoyos: HoyoDelMatchEnVivo[]
+  /** Puntos que vale el match en la copa: 1, 2 o 3 (`tournament_groups.valor_en_copa`). */
+  valor: number
+  /** Marca «Capitanes» del match (`tournament_groups.es_capitanes`). */
+  capitanes: boolean
 }
 
 /**
@@ -159,9 +167,11 @@ export async function armarCopaDelTorneo(
     return { lados: sinGrupos, marcador: null, sinMarcador: motivosSinMarcador(sinGrupos, torneo.categories?.length ?? 0, []), matches: [] }
   }
 
-  const [{ data: rondas, error: rErr }, { data: inscritos, error: pErr }] = await Promise.all([
+  const [{ data: rondas, error: rErr }, { data: inscritos, error: pErr }, valores] = await Promise.all([
     supabase.from('rondas_libres').select('id, codigo').in('id', rondaIds),
     supabase.from('players').select('id, category_id').eq('tournament_id', torneo.id),
+    // Aparte de los SELECT de los consumidores: sin la migración del valor, todo vale 1 (el en vivo no se rompe).
+    leerValoresDeLaCopa(supabase, torneo.id),
   ])
   if (rErr) throw rErr
   if (pErr) throw pErr
@@ -196,8 +206,10 @@ export async function armarCopaDelTorneo(
       jugadoresEnTarjeta: filas.length,
       sinEnlace: filas.filter((f) => !playerDe.has(f.id)).map((f) => f.nombre || SIN_RIVAL),
     })
+    const { valor, capitanes } = valores.get(g.id) ?? { valor: VALOR_DE_MATCH_POR_DEFECTO, capitanes: false }
     const match: MatchDeCopa = {
       id: g.id,
+      valor,
       ladoDeA: a.lado ?? 'A',
       resultado,
       tarjetaCerrada: ronda.estado === ESTADO_TARJETA_CERRADA,
@@ -211,6 +223,8 @@ export async function armarCopaDelTorneo(
       estado: puntosDeMatchDeCopa(match).estado,
       ...marcadorDelMatch(resultado),
       jugados: resultado?.holesPlayed ?? 0,
+      valor,
+      capitanes,
       hoyos: (resultado?.holes ?? []).map((h) => ({
         numero: h.numero,
         par: h.par,
