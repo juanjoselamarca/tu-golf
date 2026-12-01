@@ -24,7 +24,7 @@ import { handicapQueJuega } from '@/golf/core/rules'
 import { normalizedStrokeIndexByHole } from '@/golf/core/stroke-index'
 import type { Jugador, RondaLibre, HoleData } from '@/types/ronda'
 import { hoyosPorMarcarAlFinalizar } from '@/golf/ronda-libre/tarjeta-historica'
-import { hoyosSinTerminarDeJugador } from '@/golf/ronda-libre/match-de-la-ronda'
+import { golpesDelMatchEnHoyo, hoyosSinTerminarDeJugador } from '@/golf/ronda-libre/match-de-la-ronda'
 import type { MatchResult } from '@/golf/formats/match-play'
 import { puedeFinalizar } from '@/golf/ronda-libre/progreso-de-ronda'
 import { etiquetaDeModalidad } from '@/golf/ronda-libre/etiqueta-modalidad'
@@ -108,8 +108,11 @@ export interface ScoreboardCalc {
     displayOverUnder: number
     displayTotal: number
   }
-  /** Ventaja de strokes vs rival en un hoyo arbitrario. Reutilizado por MiniScorecardGrid. */
-  strokeAdvantageOn: (si: number) => boolean
+  /**
+   * Punto de golpe en un HOYO (número de hoyo). En match play sale del motor. Reutilizado por
+   * MiniScorecardGrid.
+   */
+  strokeAdvantageOn: (hoyo: number) => boolean
 }
 
 export function useScoreboardCalc(input: ScoreboardCalcInput): ScoreboardCalc {
@@ -177,19 +180,31 @@ export function useScoreboardCalc(input: ScoreboardCalcInput): ScoreboardCalc {
     // válido. El SI que se muestra (columna del scorecard) no cambia.
     const siAlloc = normalizedStrokeIndexByHole(Object.values(holeDataMap), totalHoles, hoyos)
     const siCurrent = siAlloc[currentHole] ?? holeData.stroke_index
-    const strokesOnHole = strokesRecibidosEnHoyo(hcpForPlayer, siCurrent, totalHoles)
+    const siDelHoyo = (h: number): number => siAlloc[h] ?? holeDataMap[h]?.stroke_index ?? h
 
     const jug = rondaJugadores ?? jugadores
     const rivalId = jug.length === 2 ? jug.find(j => j.id !== activeJugadorId)?.id : null
     const rivalHcp = rivalId ? (playerHcp[rivalId] ?? 0) : 0
+    const esMatchPlay = formatoJuego === 'match_play'
 
-    const strokeAdvantageOn = (si: number): boolean => {
+    // Golpes del hoyo que se DIBUJAN (puntos y columna GOLPES). En match play son los del motor
+    // (diferencia de CH al 100 %, `golpesDelMatchEnHoyo`), nunca el CH completo de cada uno (LB-2).
+    const golpesEnHoyo = (h: number): number => esMatchPlay
+      ? (golpesDelMatchEnHoyo(matchResult, jug, activeJugadorId, h) ?? 0)
+      : strokesRecibidosEnHoyo(hcpForPlayer, siDelHoyo(h), totalHoles)
+    const strokesOnHole = golpesEnHoyo(currentHole)
+
+    // Punto de golpe de ventaja en un HOYO (número de hoyo, no SI: el SI que reparte golpes es
+    // `siAlloc`, no el crudo de catálogo). Match play: del motor. Fuera de match play, sin cambios.
+    const strokeAdvantageOn = (h: number): boolean => {
+      if (esMatchPlay) return golpesEnHoyo(h) > 0
+      const si = siDelHoyo(h)
       if (modoJuego === 'gross' || jug.length !== 2) return strokesRecibidosEnHoyo(hcpForPlayer, si, totalHoles) > 0
       const myStrokes = strokesRecibidosEnHoyo(hcpForPlayer, si, totalHoles)
       const theirStrokes = strokesRecibidosEnHoyo(rivalHcp, si, totalHoles)
       return myStrokes > theirStrokes
     }
-    const strokeAdvantageOnHole = strokeAdvantageOn(siCurrent)
+    const strokeAdvantageOnHole = strokeAdvantageOn(currentHole)
 
     const currentNetScore = score != null ? score - strokesOnHole : null
     const currentNetDiff = currentNetScore != null ? currentNetScore - par : null

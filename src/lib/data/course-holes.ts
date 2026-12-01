@@ -78,6 +78,28 @@ export async function fetchHoyosDeLaRonda(
   return hoyos
 }
 
+/** Lo que `fetchHoyosDeLaRondaLibre` necesita de la ronda libre. */
+export interface RondaLibreParaHoyos {
+  course_id: string | null | undefined
+  recorridos: string[] | null | undefined
+}
+
+/**
+ * PUNTO ÚNICO de lectura de los hoyos (par + SI) de una RONDA LIBRE: scorer, vista en vivo,
+ * GWI, push y cierre leen por acá. Hoy delega en `fetchHoyosDeLaRonda`; es el lugar donde se
+ * aplicará la tabla de SI del match (LB-22: en match play neto, la carta del que recibe golpes)
+ * sin tocar a cada consumidor. Sin cancha → `[]` (el caller cae a sus respaldos).
+ * Test de escaneo: `course-holes-ronda-libre.test.ts`.
+ */
+export async function fetchHoyosDeLaRondaLibre(
+  supabase: MinimalClient,
+  ronda: RondaLibreParaHoyos,
+  columnas: string = COLUMNAS_HOYOS,
+): Promise<HoyoDelCatalogo[]> {
+  if (!ronda.course_id) return []
+  return fetchHoyosDeLaRonda(supabase, ronda.course_id, ronda.recorridos, columnas)
+}
+
 /**
  * Igual que `fetchHoyosDeLaRonda`, con el detalle que necesita el gate y la
  * opción de fallar CERRADO ante un error de la BD.

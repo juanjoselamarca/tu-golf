@@ -4,7 +4,7 @@
 // (snapshot 09-ago-2026).
 
 import { describe, it, expect } from 'vitest'
-import { fetchHoyosDeLaRonda, COLUMNAS_HOYOS } from './course-holes'
+import { fetchHoyosDeLaRonda, fetchHoyosDeLaRondaLibre, COLUMNAS_HOYOS } from './course-holes'
 import { ordenarHoyosDeLosRecorridos } from '@/golf/courses/hoyos-de-la-ronda'
 
 const BRISAS_PADRE = 'brisas-padre'
@@ -73,6 +73,12 @@ describe('fetchHoyosDeLaRonda — vía 1: la cancha tiene sus propios hoyos', ()
     expect(h).toHaveLength(9)
     expect(h.map((x) => x.par)).toEqual(PARES_NORTE)
     expect(h.map((x) => x.numero)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9])
+  })
+
+  it('fetchHoyosDeLaRondaLibre (ronda libre) devuelve lo mismo que fetchHoyosDeLaRonda con la cancha y recorridos de la ronda', async () => {
+    const ronda = { course_id: 'los-leones', recorridos: null }
+    expect(await fetchHoyosDeLaRondaLibre(fakeSupabase(LOS_LEONES), ronda))
+      .toEqual(await fetchHoyosDeLaRonda(fakeSupabase(LOS_LEONES), 'los-leones', null))
   })
 
   it('una cancha sin hoyos y sin recorridos devuelve vacío, no explota', async () => {
