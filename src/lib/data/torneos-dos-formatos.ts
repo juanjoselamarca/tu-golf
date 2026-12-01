@@ -7,7 +7,7 @@
 // Vercel publica el código): toda lectura la trata como «sin vínculo» para que el panel y la ficha sigan iguales.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { TorneoDeLaPortada } from '@/golf/torneo/dos-formatos'
+import { portadaCompartible, type TorneoDeLaPortada } from '@/golf/torneo/dos-formatos'
 import { genTournamentSlug } from '@/lib/data/tournaments/createTournament'
 
 export const TORNEO_DE_LA_PORTADA_SELECT =
@@ -188,4 +188,41 @@ export async function borrarVinculo(supabase: SupabaseClient, id: string): Promi
   const { error } = await supabase.from('torneos_dos_formatos').delete().eq('id', id)
   if (error) return { ok: false, detalle: error.message }
   return { ok: true }
+}
+
+/** Un torneo del vínculo tal como lo ve el panel. */
+export interface TorneoDelVinculo {
+  id: string
+  slug: string
+  name: string
+  status: string | null
+}
+
+/** Contrato de GET/POST/PATCH/DELETE `/api/torneos/[slug]/dos-formatos` con el panel. */
+export interface VinculoDelPanel {
+  id: string
+  slug: string
+  nombre: string
+  primero: TorneoDelVinculo
+  segundo: TorneoDelVinculo
+  /** Los dos torneos son públicos: el link de la portada ya sirve para cualquiera. */
+  compartible: boolean
+}
+
+export interface RespuestaDosFormatos {
+  vinculo: VinculoDelPanel | null
+  candidatos: TorneoVinculable[]
+}
+
+/** Lo que el panel necesita del vínculo (sin datos de más). */
+export function vinculoParaElPanel(e: EventoDosFormatos): VinculoDelPanel {
+  const corto = (t: TorneoDelEvento): TorneoDelVinculo => ({ id: t.id, slug: t.slug, name: t.name, status: t.status })
+  return {
+    id: e.id,
+    slug: e.slug,
+    nombre: e.nombre,
+    primero: corto(e.primero),
+    segundo: corto(e.segundo),
+    compartible: portadaCompartible(e.primero, e.segundo),
+  }
 }
