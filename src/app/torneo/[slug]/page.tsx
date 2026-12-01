@@ -57,7 +57,7 @@ import {
 } from '@/golf/leaderboard'
 import { isTeamFormat, resolveFormatoJuego, seJuegaComoCopa } from '@/golf/formats'
 import { leerCopaDelTorneo, type CopaEnVivo } from '@/lib/data/tournaments/copa'
-import { lineasDeLaCopaParaCompartir } from './en-vivo/formats/copa-texto'
+import { copaDefinida, lineasDeLaCopaParaCompartir } from './en-vivo/formats/copa-texto'
 import { CopaCerrada } from './components/CopaCerrada'
 import { piezasDelCierre } from './piezas-del-cierre'
 import { captureError } from '@/lib/error-tracking'
@@ -120,6 +120,8 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
   // ── Check si el viewer ya esta inscrito ─────────────────────────────
   const inscripcion = viewer ? await fetchInscripcionDelVisor(supabase, tournament.id, viewer.id) : null
   const viewerIsParticipant = !!inscripcion
+  // Una sola lectura de «el visor es el organizador» para toda la ficha (CTAs, copa, «Crear otro igual»).
+  const esOrganizador = !!viewer && viewer.id === tournament.organizer_id
   // Un solo `ahora` y un solo estado para toda la ficha (estadoDelTorneo: status + fechas).
   const ahora = new Date()
   const estado = estadoDelTorneo(tournament, ahora)
@@ -238,7 +240,8 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
     // Copa cerrada (Ryder): el resultado es la copa, con el mismo cálculo que el en vivo. Si no se puede leer, se dice;
     // nunca se cae al podio individual (sería un ganador falso).
     esCopa = seJuegaComoCopa({ formato: formatoJuego, caminoRondaLibre: hasRondaLibreGroups, netoVisible: !vista.sinNeto })
-    if (isClosed && esCopa) {
+    const copaCerrada = piezasDelCierre({ cerrado: isClosed, esCopa }).copa
+    if (copaCerrada) {
       try {
         copa = await leerCopaDelTorneo(supabase as unknown as SupabaseClient, tournament.id, groups, indicesDePerfil)
       } catch (err) {
@@ -255,12 +258,15 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
       })
       withdrawnPlayers = pieDeTarjetas(fuera, ctx, vista)
       porTarjeta = estados
-      const out = boardPublicoRondaLibre(enRanking, ctx, vista)
-      players = out.players
-      playersByGross = out.playersByGross
-      playersByNeto = out.playersByNeto
-      gwiInputs = out.gwiInputs
-      handicapOculto = out.handicapOculto
+      // Copa cerrada: la ficha no muestra tabla individual (`piezasDelCierre`); solo el pie de WD/DQ de arriba.
+      if (!copaCerrada) {
+        const out = boardPublicoRondaLibre(enRanking, ctx, vista)
+        players = out.players
+        playersByGross = out.playersByGross
+        playersByNeto = out.playersByNeto
+        gwiInputs = out.gwiInputs
+        handicapOculto = out.handicapOculto
+      }
     } else {
       // DECISIÓN DE PRODUCTO (Juanjo, 08-oct-2026): los torneos legacy (sin grupos
       // de ronda libre) quedan COMO ESTÁN — HCP de inscripción y neto visibles para
@@ -431,7 +437,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
       <TournamentVisorCtas
         scoreHref={scoreHref}
         avisoSinGrupo={avisoSinGrupo}
-        esOrganizador={!!viewer && viewer.id === tournament.organizer_id}
+        esOrganizador={esOrganizador}
         canJoin={canJoin}
         slug={params.slug}
         tournamentName={tournamentName}
@@ -440,7 +446,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
       {/* ── Podio top 3 (torneo cerrado) ── */}
       {/* ── Copa match play cerrada: el resultado de la copa en vez del podio ── */}
       {piezas.copa && (
-        <CopaCerrada copa={copa} audiencia={viewer?.id === tournament.organizer_id ? 'organizer' : 'player'} slug={params.slug} />
+        <CopaCerrada copa={copa} audiencia={esOrganizador ? 'organizer' : 'player'} slug={params.slug} />
       )}
 
       {piezas.podio && podiumEntries.length > 0 && (
@@ -504,7 +510,8 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
 
       {resultados && <TournamentResults resultados={resultados} />}
 
-      {piezas.copa && copa && copa.matches.length > 0 && (
+      {/* Se comparte como resultado solo una copa definida (con matches sin terminar no es final). */}
+      {piezas.copa && copa && copa.matches.length > 0 && copaDefinida(copa) && (
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 text-center">
           <ShareResultsButton
             tournamentName={tournamentName}
@@ -539,14 +546,14 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
       )}
 
       {/* ── "Crear otro igual" — solo organizador en torneo cerrado ── */}
-      {isClosed && viewer && viewer.id === tournament.organizer_id && (
+      {isClosed && esOrganizador && (
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pb-6 text-center">
           <DuplicateTournamentButton tournamentId={tournament.id} />
         </div>
       )}
 
       {/* Footer CTA registro/demo -- solo a usuarios sin sesion Y sin data */}
-      {!viewer && players.length === 0 && !hayEquipos && <TournamentFooter />}
+      {!viewer && players.length === 0 && !hayEquipos && !piezas.copa && <TournamentFooter />}
 
       {tournament && (
         <TournamentBottomSheet slug={tournament.slug} isLive={isLive} isDemo={!!tournament.es_demo} scoreHref={scoreHref} />
