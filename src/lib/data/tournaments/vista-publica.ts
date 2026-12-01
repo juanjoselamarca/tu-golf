@@ -10,6 +10,10 @@
 //     Los invitados (índice tipeado en la tarjeta) sí, salvo en la vista bruta de
 //     un torneo neto, donde su handicap más el bruto también daría el neto.
 //
+//  3. LB-5 (29-nov / CTO 1-dic): un torneo que publica su neto completo
+//     (`torneoPublicaNetoCompleto`) le muestra el neto al visor sin sesión, pero el
+//     hándicap personal de nadie (`ocultaHandicap`).
+//
 // Motivo (Juanjo, 27-oct-2026): ocultar el neto es para que la gente se registre,
 // no por privacidad. El handicap es información pública, así que la base no lo
 // oculta: anon sigue leyendo `ronda_libre_jugadores.handicap`.
@@ -39,6 +43,11 @@ export interface VistaPublica {
   sinNeto: boolean
   /** Además el torneo es neto: la clasificación pasa a ser la bruta. */
   soloBruto: boolean
+  /**
+   * Sin sesión, camino de ronda libre: el hándicap personal no viaja aunque el neto sí
+   * (`publicaNetoCompleto`, decisión CTO 1-dic: el anónimo ve el neto del match, no el índice de nadie).
+   */
+  ocultaHandicap: boolean
   /** Modo y formato con los que se ARMA lo que viaja (gross/stroke play en la vista bruta). */
   modo: ModoJuego
   formato: FormatoJuego
@@ -75,6 +84,7 @@ export function vistaPublica(args: {
   return {
     sinNeto,
     soloBruto,
+    ocultaHandicap: !args.visorConSesion && args.caminoRondaLibre,
     modo: soloBruto ? 'gross' : args.modoJuego,
     // Stableford neto sin neto = golpes brutos (los puntos netos delatan el handicap).
     formato: soloBruto && args.formatoJuego === 'stableford' ? 'stroke_play' : args.formatoJuego,
@@ -169,7 +179,20 @@ export function boardPublicoRondaLibre(
   vista: VistaPublica,
 ): BoardPublicoRondaLibre {
   const out = buildLeaderboardFromRondaLibre(jugadores, { ...ctx, modoJuego: vista.modo, formatoJuego: vista.formato })
-  if (!vista.sinNeto) return { ...out, handicapOculto: new Set() }
+  if (!vista.sinNeto && !vista.ocultaHandicap) return { ...out, handicapOculto: new Set() }
+  if (!vista.sinNeto) {
+    // Neto publicado completo (LB-5) a un visor sin sesión: viaja todo menos el hándicap de NADIE
+    // (tampoco de invitados): el resultado del match y el neto sí, el número personal no.
+    const ocultos: ReadonlySet<string> = new Set(jugadores.map((j) => j.id))
+    const sinHcp = (p: Player): Player => ({ ...p, hcp: null, hcpDisplay: null })
+    return {
+      ...out,
+      handicapOculto: ocultos,
+      players: out.players.map(sinHcp),
+      playersByGross: out.playersByGross.map(sinHcp),
+      playersByNeto: out.playersByNeto.map(sinHcp),
+    }
+  }
   const ocultos = idsConHandicapOculto(jugadores, false)
   return {
     handicapOculto: ocultos,
@@ -261,13 +284,16 @@ export function datosRondaLibrePublicos<B extends {
       courseHcpCompletoMap: {},
       displayHcpMap: {},
       sinIndice: [],
-      // Todo a la vista: el neto sale del HCP del club, que viaja.
-      vista: vistaPublica({
-        visorConSesion: true,
-        caminoRondaLibre: true,
-        modoJuego: modoDeJuego(b.ronda.modo_juego),
-        formatoJuego: (b.ronda.formato_juego ?? 'stroke_play') as FormatoJuego,
-      }),
+      // Todo a la vista: el neto sale del HCP del club, que viaja. El hándicap personal, no.
+      vista: {
+        ...vistaPublica({
+          visorConSesion: true,
+          caminoRondaLibre: true,
+          modoJuego: modoDeJuego(b.ronda.modo_juego),
+          formatoJuego: (b.ronda.formato_juego ?? 'stroke_play') as FormatoJuego,
+        }),
+        ocultaHandicap: true,
+      },
     }
   }
   const vista = vistaPublicaDeRondaLibre(b.ronda)
