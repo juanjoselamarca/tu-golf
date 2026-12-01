@@ -2,11 +2,10 @@
 
 import { Suspense, useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
 import { useToast } from '@/hooks/useToast'
-import { sanitizeNext, DEFAULT_NEXT, registerUrl } from '@/lib/auth/login-url'
+import { sanitizeNext, DEFAULT_NEXT, registerUrl, navegarTrasEntrar } from '@/lib/auth/login-url'
 import { Eye, EyeOff, Loader2 } from '@/components/icons'
 
 function GoogleIcon() {
@@ -44,7 +43,6 @@ function translateLoginError(message: string): { title: string; body: string; ty
 }
 
 function LoginContent() {
-  const router  = useRouter()
   const { showError, showWarning } = useToast()
   const searchParams = useSearchParams()
   // Sólo rutas internas: `next` viene en la URL y un link armado podía mandar
@@ -86,7 +84,7 @@ function LoginContent() {
       else showError(title, body)
       setLoading(false)
     } else {
-      router.push(redirectTo)
+      navegarTrasEntrar(redirectTo)
     }
   }
 
