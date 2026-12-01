@@ -81,6 +81,33 @@ export function hoyosSinTerminarDeJugador(
   jugadorId: string,
 ): number[] {
   if (!match) return []
-  const perspectiva = jugadores[0]?.id === jugadorId ? 'a' : jugadores[1]?.id === jugadorId ? 'b' : null
+  const perspectiva = perspectivaEnElMatch(jugadores, jugadorId)
   return perspectiva ? hoyosSinTerminarDelMatch(match, perspectiva) : []
+}
+
+/**
+ * Golpes que recibe un jugador en un hoyo del match, leídos del MOTOR (`calcularMatchPlay`:
+ * diferencia de course handicaps al 100 %, repartida por el SI que reparte golpes). Es lo que el
+ * scorer dibuja como punto de golpe: no se recalcula con el course handicap completo de cada uno
+ * (LB-2: con CH 10 vs 5 en 9 hoyos eso marcaba los SI 1, 6, 7, 8 y 9 en vez de los SI 1 a 5).
+ * `match` debe venir de `matchDeLaRonda` SIN perspectiva (A = primer jugador). `null` si no hay
+ * match, el jugador no es uno de los dos o el hoyo no es del match.
+ */
+export function golpesDelMatchEnHoyo(
+  match: MatchResult | null,
+  jugadores: ReadonlyArray<{ id: string }>,
+  jugadorId: string,
+  hoyo: number,
+): number | null {
+  if (!match) return null
+  const perspectiva = perspectivaEnElMatch(jugadores, jugadorId)
+  if (!perspectiva) return null
+  const detalle = match.holes.find(d => d.numero === hoyo)
+  if (!detalle) return null
+  return perspectiva === 'a' ? detalle.strokesA : detalle.strokesB
+}
+
+/** Lado del match de un jugador: el primero de la ronda es A (como en `matchDeLaRonda` sin perspectiva). */
+function perspectivaEnElMatch(jugadores: ReadonlyArray<{ id: string }>, jugadorId: string): 'a' | 'b' | null {
+  return jugadores[0]?.id === jugadorId ? 'a' : jugadores[1]?.id === jugadorId ? 'b' : null
 }

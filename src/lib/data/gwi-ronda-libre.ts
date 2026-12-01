@@ -22,7 +22,7 @@ import {
   type JugadorGWIInput,
 } from '@/golf/stats/gwi'
 import { historialGWI, patronesGWI, SIN_HISTORIAL } from '@/golf/stats/gwi-historial'
-import { fetchHoyosDeLaRonda } from './course-holes'
+import { fetchHoyosDeLaRondaLibre } from './course-holes'
 import { courseHandicapsDeRonda } from './ronda-libre'
 import { fetchDatosPrivadosGWI } from './gwi'
 import type { LeerIndicesDePerfil } from './indices-de-perfil-lectura'
@@ -82,9 +82,11 @@ export async function gwiDeRondaLibre(
 
   // Misma fuente que la vista en vivo (`cargarRondaLibreEnVivo`): resuelve también los
   // complejos de 27 hoyos, donde los hoyos cuelgan de los recorridos hijos.
-  const catalogo: DBHole[] = ronda.course_id
-    ? ((await fetchHoyosDeLaRonda(supabase, ronda.course_id as string, (ronda.recorridos as string[] | null) ?? null, 'numero, par, stroke_index')) as unknown as DBHole[])
-    : []
+  const catalogo = (await fetchHoyosDeLaRondaLibre(
+    supabase,
+    { course_id: ronda.course_id as string | null, recorridos: (ronda.recorridos as string[] | null) ?? null },
+    'numero, par, stroke_index',
+  )) as unknown as DBHole[]
   // Los hoyos de la RONDA (fuente única `@/golf/courses/vueltas`): cubre la
   // cancha sin catálogo y la de 9 hoyos jugada a 18 (dos vueltas). Sólo los
   // hoyos DE ESTA RONDA (una de 9 desde el 10 juega 10..18).
