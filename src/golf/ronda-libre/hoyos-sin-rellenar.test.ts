@@ -112,8 +112,8 @@ describe('jugadoresQueSiguienteRellena', () => {
   it('Timba: igual que el Skins', () => {
     expect(jugadoresQueSiguienteRellena({ ...base, formato: 'personalizado' })).toEqual(['b'])
   })
-  it('stroke play: los retiros no existen; quien no anotó lleva par', () => {
-    expect(jugadoresQueSiguienteRellena({ ...base, formato: 'stroke_play' })).toEqual(['b', 'c'])
+  it('stroke play sin retiros (llegan vacíos fuera de la Timba y del torneo): quien no anotó lleva par', () => {
+    expect(jugadoresQueSiguienteRellena({ ...base, formato: 'stroke_play', retiros: {} })).toEqual(['b', 'c'])
   })
   it('Skins: la X cuenta como anotado', () => {
     expect(jugadoresQueSiguienteRellena({ ...base, formato: 'skins', fuera: { b: { 8: true } } })).toEqual([])

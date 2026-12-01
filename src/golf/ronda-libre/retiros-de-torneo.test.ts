@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { desdeDelRetiroEnTorneo, retirosDeLaTarjetaDeTorneo } from './retiros-de-torneo'
 import { jugadoresQueSiguienteRellena } from './hoyos-sin-rellenar'
-import { primerHoyoQueElCierreRellenaria } from './paso-de-hoyo'
+import { primerHoyoQueElCierreRellenaria, tarjetasQueFaltanEnElHoyo } from './paso-de-hoyo'
 
 const nueve = [1, 2, 3, 4, 5, 6, 7, 8, 9]
 const ida10 = [10, 11, 12, 13, 14, 15, 16, 17, 18]
@@ -49,9 +49,12 @@ describe('el retirado en una tarjeta de torneo', () => {
   const jugadores = [{ id: 'a' }, { id: 'b' }]
   const scores = { a: { 1: 4, 2: 4, 3: 4 }, b: { 1: 5 } }
   const retiros = { b: 2 }
-  it('«Siguiente» no le pone par (en ronda libre stroke play los retiros no existen)', () => {
-    expect(jugadoresQueSiguienteRellena({ formato: 'stroke_play', jugadores, scores, hoyo: 3, retiros, ordenHoyos: nueve, esTarjetaDeTorneo: true })).toEqual([])
-    expect(jugadoresQueSiguienteRellena({ formato: 'stroke_play', jugadores, scores, hoyo: 3, retiros, ordenHoyos: nueve })).toEqual(['b'])
+  it('«Siguiente» no le pone par; sin retiros (ronda libre stroke play: llegan vacíos) sí', () => {
+    expect(jugadoresQueSiguienteRellena({ formato: 'stroke_play', jugadores, scores, hoyo: 3, retiros, ordenHoyos: nueve })).toEqual([])
+    expect(jugadoresQueSiguienteRellena({ formato: 'stroke_play', jugadores, scores, hoyo: 3, retiros: {}, ordenHoyos: nueve })).toEqual(['b'])
+  })
+  it('el paso de hoyo no lo frena (mismo predicado que «Siguiente»; antes el paso no sabía de la tarjeta de torneo)', () => {
+    expect(tarjetasQueFaltanEnElHoyo({ formato: 'stroke_play', equipos: [], noConfirman: new Set(), jugadores, scores, hoyo: 3, retiros, ordenHoyos: nueve, matchResult: null, hoyoEnPantalla: 3 })).toEqual([])
   })
   it('no frena el cierre', () => {
     const lleno = { a: Object.fromEntries(nueve.map(h => [h, 4])), b: { 1: 5 } }
