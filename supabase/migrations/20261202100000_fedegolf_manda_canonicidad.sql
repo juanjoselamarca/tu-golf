@@ -60,6 +60,13 @@ BEGIN
     END LOOP;
   END LOOP;
 
+  -- Los CHECK de abajo tienen que poder crearse: ninguna OTRA ficha puede violarlos. Se comprueba antes de tocar datos.
+  IF EXISTS (SELECT 1 FROM public.courses
+              WHERE canonical_course_id IS NOT NULL AND id <> ALL (v_todas)
+                AND (fuente = 'fedegolf' OR activa IS DISTINCT FROM false)) THEN
+    RAISE EXCEPTION 'fedegolf_manda_canonicidad: hay otra ficha redirigida que viola los CHECK (fedegolf o activa)';
+  END IF;
+
   -- Primero se liberan las FedeGolf y después se redirigen las manuales: nunca queda una cadena entremedio.
   UPDATE public.courses SET canonical_course_id = NULL, activa = true, updated_at = now()
    WHERE id = ANY (SELECT unnest(ARRAY[v_clubes[1][2], v_clubes[1][3], v_clubes[2][2], v_clubes[2][3], v_clubes[3][2], v_clubes[3][3]]))
