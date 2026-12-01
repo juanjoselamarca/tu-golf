@@ -249,6 +249,19 @@ describe('useFinalizeRonda — fallas al guardar y al cerrar (review Opus, 01-oc
     expect(finalizarRondaLibre).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['tarjeta_de_otro_anotador', 'No se finalizó'],
+    ['sin sesión', 'Inicia sesión para finalizar'],
+  ])('tarjeta de torneo: el cierre rechazado con "%s" avisa y no muestra el modal final', async (details, titulo) => {
+    guardarTarjetaEnHistorial.mockResolvedValue({ status: 'insertada', id: 'h1', tarjeta: TARJETA })
+    finalizarRondaLibre.mockResolvedValueOnce({ error: { code: 'P0003', details } } as never)
+    const result = await finalizar()
+    expect(finalizarRondaLibre).toHaveBeenCalledTimes(1)
+    expect(result.current.roundDone).toBe(false)
+    const titulos = vi.mocked(addToast).mock.calls.map(c => (c[0] as { title: string }).title)
+    expect(titulos).toContain(titulo)
+  })
+
   it('con todas las tarjetas completas sí cierra', async () => {
     guardarTarjetaEnHistorial.mockResolvedValue({ status: 'insertada', id: 'h1', tarjeta: TARJETA })
     await finalizar()

@@ -10,7 +10,7 @@ import { finalizarRondaLibre } from '@/lib/data/ronda-libre-scores'
 import { conPlazoCancelable } from '@/lib/red/con-timeout'
 import { clienteConSenal } from '@/lib/red/cliente-con-senal'
 import { PLAZO_CARGA_SCORER_MS } from '@/lib/data/ronda-libre-scorer'
-import { descartarRondaLibre, esRechazoDelCierre, esRechazoPorFaltaDeHandicap, RONDA_ERRCODE } from '@/lib/data/ronda-libre-cierre'
+import { descartarRondaLibre, esCierreQueNoCerroLaTarjeta, esRechazoDeTarjetaAjena, esRechazoDelCierre, esRechazoPorFaltaDeHandicap, RONDA_ERRCODE } from '@/lib/data/ronda-libre-cierre'
 import {
   esRondaCerrada,
   fetchEstadoRondaLibre,
@@ -23,7 +23,7 @@ import {
   type RatingsPorTee,
 } from '@/lib/data/ronda-libre-finalizar'
 import { haptic } from '@/lib/ronda/helpers'
-import { AVISO_FALTA_HANDICAP_DE_UN_EQUIPO, AVISO_FINALIZAR_SIN_SERVIDOR, AVISO_MARCAS_SIN_ENVIAR, AVISO_RONDA_NO_EXISTE, AVISO_GRUPO_CAMBIO, AVISO_YA_NO_ESTAS_EN_LA_RONDA, AVISO_RONDA_YA_FINALIZADA } from '@/components/ronda/finalizar-copy'
+import { AVISO_FALTA_HANDICAP_DE_UN_EQUIPO, AVISO_FINALIZAR_SIN_SERVIDOR, AVISO_MARCAS_SIN_ENVIAR, AVISO_RONDA_NO_EXISTE, AVISO_GRUPO_CAMBIO, AVISO_YA_NO_ESTAS_EN_LA_RONDA, AVISO_RONDA_YA_FINALIZADA, AVISO_FINALIZAR_OTRO_ANOTADOR, AVISO_FINALIZAR_SIN_SESION } from '@/components/ronda/finalizar-copy'
 import { limpiarCopiaLocalDeRonda, cerrarCopiaLocalAlFinalizar } from '@/lib/ronda/score-storage'
 import { marcarRespaldosDeRondaCerrada } from '@/lib/ronda/respaldo-local'
 import { confirmarRondaBorrada } from '@/lib/data/ronda-libre-estado'
@@ -382,6 +382,17 @@ export function useFinalizeGrupo(input: {
       if (!input.handicap?.pedirSiFalta(teamEquipos)) {
         addToast({ ...AVISO_FALTA_HANDICAP_DE_UN_EQUIPO, type: 'error', duration: 8000 })
         void input.recargar?.()
+      }
+      return
+    }
+    if (esCierreQueNoCerroLaTarjeta(updateErr)) {
+      // Tarjeta de torneo: la anota otro (el cambio llegó entre la compuerta y el cierre) o se venció la sesión. La
+      // ronda sigue en curso: no se navega a «terminada» ni se reporta como error (es el flujo del cambio de anotador).
+      if (esRechazoDeTarjetaAjena(updateErr)) {
+        addToast({ ...AVISO_FINALIZAR_OTRO_ANOTADOR, type: 'info', duration: 7000 })
+        input.anotadorDeLaTarjeta?.alCambiarElAnotador()
+      } else {
+        addToast({ ...AVISO_FINALIZAR_SIN_SESION, type: 'error', duration: 8000 })
       }
       return
     }

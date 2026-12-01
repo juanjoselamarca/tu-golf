@@ -373,6 +373,20 @@ describe('useFinalizeGrupo', () => {
     expect(limpiarCopiaLocalDeRonda).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['tarjeta_de_otro_anotador', 'No se finalizó'],
+    ['sin sesión', 'Inicia sesión para finalizar'],
+  ])('tarjeta de torneo: el cierre rechazado con "%s" no navega a «terminada», avisa y no reporta error', async (details, titulo) => {
+    finalizarRondaLibre.mockResolvedValue({ finalizada: false, error: { code: 'P0003', details } })
+    const { result } = montar()
+    await act(async () => { await result.current.fin.finalizeRound() })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    expect(push).not.toHaveBeenCalled()
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: titulo }))
+    expect(captureError).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'score_grupo_finalize_update_estado' }))
+    expect(cerrarCopiaLocalAlFinalizar).not.toHaveBeenCalled()
+  })
+
   it('cierre exitoso borra la copia local del scorer de grupo', async () => {
     const { result } = montar()
     await act(async () => { await result.current.fin.finalizeRound() })
