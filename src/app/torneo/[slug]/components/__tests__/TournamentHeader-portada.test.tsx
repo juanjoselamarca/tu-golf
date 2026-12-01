@@ -16,7 +16,7 @@ const props = {
   totalHoyos: 9,
   format: 'match_play',
   modo: 'neto' as const,
-  torneo: { status: 'open', date_start: '2026-12-10' },
+  torneo: { status: 'open', date_start: '2099-12-10' },
   dateDisplay: '10 dic 2026',
   coverImageUrl: 'https://example.com/afiche.jpg',
   codigo: null,
@@ -36,6 +36,19 @@ describe('TournamentHeader — portada', () => {
     render(<TournamentHeader {...props} />)
     expect(screen.getAllByText('LB RYDER CUP 2026')).toHaveLength(1)
     expect(screen.getAllByText(/Club de Golf Los Leones/)).toHaveLength(1)
+  })
+
+  it('con el torneo en curso el afiche se achica (el leaderboard queda a la vista) y abre entero al tocarlo', () => {
+    render(<TournamentHeader {...props} torneo={{ status: 'in_progress', date_start: '2026-12-01' }} />)
+    const img = screen.getByTestId('portada-torneo') as HTMLImageElement
+    expect(img.style.height).toBe('160px')
+    const link = screen.getByRole('link', { name: 'Ver afiche completo' }) as HTMLAnchorElement
+    expect(link.getAttribute('href')).toBe(props.coverImageUrl)
+  })
+
+  it('antes del torneo el afiche no es un link', () => {
+    render(<TournamentHeader {...props} />)
+    expect(screen.queryByRole('link', { name: 'Ver afiche completo' })).toBeNull()
   })
 
   it('sin portada no dibuja la imagen', () => {

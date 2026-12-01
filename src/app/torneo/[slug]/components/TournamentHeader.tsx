@@ -7,6 +7,7 @@
 
 import { TorneoHeader } from '@/components/torneo/TorneoHeader'
 import { badgeDelTorneo } from '@/golf/tournament-status'
+import { estadoDelTorneo } from '@/golf/tournament-live-status'
 import type { TorneoConFechas } from '@/golf/tournament-live-status'
 import { TournamentShareButton } from './TournamentShareButton'
 
@@ -32,33 +33,16 @@ export function TournamentHeader(props: TournamentHeaderProps) {
 
   return (
     <div style={{ maxWidth: '1080px', margin: '0 auto', padding: '16px 16px 0' }}>
-      {/* Portada entera, sin texto encima. La portada suele ser el afiche del torneo (con horarios y
-          logos); recortarla a 16:9 escondía media información y el nombre superpuesto chocaba con el
-          texto del afiche. El nombre y la cancha ya están en <TorneoHeader>, justo abajo. */}
+      {/* Portada sin texto encima: suele ser el afiche del torneo (horarios, logos) y el nombre
+          superpuesto chocaba con él; el nombre y la cancha ya están en <TorneoHeader>, justo abajo.
+          Antes del torneo el afiche es lo útil y se ve entero; en curso o terminado lo útil es el
+          leaderboard, así que el afiche se achica y queda a un toque para verlo completo. */}
       {coverImageUrl && (
-        <div
-          style={{
-            borderRadius: '16px',
-            overflow: 'hidden',
-            marginBottom: '16px',
-            background: 'var(--surface-soft)',
-          }}
-        >
-          <img
-            data-testid="portada-torneo"
-            src={coverImageUrl}
-            alt={`Portada de ${tournamentName}`}
-            loading="eager"
-            style={{
-              width: '100%',
-              height: 'auto',
-              maxHeight: '70vh',
-              objectFit: 'contain',
-              display: 'block',
-              margin: '0 auto',
-            }}
-          />
-        </div>
+        <PortadaDelTorneo
+          url={coverImageUrl}
+          tournamentName={tournamentName}
+          compacta={PORTADA_COMPACTA.has(estadoDelTorneo(torneo, new Date()))}
+        />
       )}
 
       <TorneoHeader
@@ -102,5 +86,34 @@ export function TournamentHeader(props: TournamentHeaderProps) {
         </div>
       )}
     </div>
+  )
+}
+
+/** Estados en que el afiche cede la primera pantalla al leaderboard. */
+const PORTADA_COMPACTA: ReadonlySet<string> = new Set(['en_curso', 'finalizado', 'vencido'])
+/** Alto del afiche: entero antes del torneo; compacto (y tocable para verlo entero) después. */
+const ALTO_PORTADA = { entera: '70vh', compacta: '160px' } as const
+
+function PortadaDelTorneo({ url, tournamentName, compacta }: { url: string; tournamentName: string; compacta: boolean }) {
+  // Compacta: alto fijo, sin salto de layout cuando la imagen carga en pleno torneo.
+  // Entera: alto natural del afiche (vertical u horizontal) con tope, sin franjas vacías.
+  const alto = compacta
+    ? { height: ALTO_PORTADA.compacta }
+    : { height: 'auto', maxHeight: ALTO_PORTADA.entera }
+  const img = (
+    <img
+      data-testid="portada-torneo"
+      src={url}
+      alt={`Portada de ${tournamentName}`}
+      loading="eager"
+      style={{ width: '100%', ...alto, objectFit: 'contain', display: 'block' }}
+    />
+  )
+  const marco = { display: 'block', borderRadius: '16px', overflow: 'hidden', marginBottom: '16px', background: 'var(--surface-soft)' } as const
+  if (!compacta) return <div style={marco}>{img}</div>
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer" aria-label="Ver afiche completo" style={marco}>
+      {img}
+    </a>
   )
 }
