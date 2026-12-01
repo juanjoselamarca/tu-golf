@@ -101,5 +101,36 @@ describe('useIrAlResultadoSiCerrada', () => {
         vi.useRealTimers()
       }
     })
+
+    // Fable LB-I v3 P2-2: la pregunta puede tardar hasta el plazo; en ese rato pueden pasar cosas.
+    const diferido = () => {
+      let soltar: (v: boolean) => void = () => {}
+      const p = new Promise<boolean>(r => { soltar = r })
+      return { p, soltar }
+    }
+    it('arranca un Finalizar mientras se pregunta: no navega encima de él; si se detiene, navega UNA vez', async () => {
+      const d = diferido()
+      porGuardar.valor = d.p
+      const { rerender } = renderHook((p: { finalizing: boolean }) => useIrAlResultadoSiCerrada({
+        rondaCerrada: true, finalizing: p.finalizing, codigo: 'ABC', torneo: copa, ronda: RONDA, userId: 'u1',
+      }), { initialProps: { finalizing: false } })
+      rerender({ finalizing: true })
+      d.soltar(false)
+      await new Promise(r => setTimeout(r, 0))
+      expect(push).not.toHaveBeenCalled()
+      porGuardar.valor = false
+      rerender({ finalizing: false })
+      await waitFor(() => expect(push).toHaveBeenCalledWith('/torneo/lb-open/en-vivo?match=g-3&tarjeta=ABC'))
+      expect(push).toHaveBeenCalledTimes(1)
+    })
+    it('la pantalla se fue mientras se preguntaba: no navega', async () => {
+      const d = diferido()
+      porGuardar.valor = d.p
+      const { unmount } = renderHook(() => useIrAlResultadoSiCerrada({ rondaCerrada: true, finalizing: false, codigo: 'ABC', torneo: copa, ronda: RONDA, userId: 'u1' }))
+      unmount()
+      d.soltar(true)
+      await new Promise(r => setTimeout(r, 0))
+      expect(push).not.toHaveBeenCalled()
+    })
   })
 })

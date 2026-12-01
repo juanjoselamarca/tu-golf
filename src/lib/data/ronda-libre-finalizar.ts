@@ -29,7 +29,9 @@ import {
   type TarjetaHistorica,
 } from '@/golf/ronda-libre/tarjeta-historica'
 import { teeDelJugador } from '@/golf/ronda-libre/tee-del-jugador'
-import { equipoQueJuega, vaSoloPorEstructura } from '@/golf/ronda-libre/equipos-de-club'
+import {
+  equiposConGolpesEnPantalla, tarjetaPropiaParaElHistorial, type EquipoParaElHistorial, type RondaParaElHistorial,
+} from '@/golf/ronda-libre/tarjeta-propia-por-guardar'
 import { courseHandicapsDeRonda } from '@/lib/data/ronda-libre'
 import { leerIndicesDelCliente } from '@/lib/data/indices-de-perfil-lectura'
 import { cargarHoyosDelScorer, fetchEquiposDelScorer } from '@/lib/data/ronda-libre-scorer'
@@ -462,53 +464,12 @@ export async function tarjetaYaEnMiHistorial(supabase: Client, jugadorId: string
   return (data ?? []).length > 0
 }
 
-type GolpesDeTarjeta = Record<string, unknown> | null | undefined
-/** Lo que el predicado lee de una ronda: el formato y las tarjetas (con sus golpes). */
-export interface RondaParaElHistorial {
-  formato_juego?: string | null
-  ronda_libre_jugadores: ReadonlyArray<{ id: string; user_id?: string | null; scores?: GolpesDeTarjeta }>
-}
-/** Lo que el predicado lee de un equipo: sus miembros, si es de club y (bola compartida) los golpes del equipo. */
-export type EquipoParaElHistorial = Parameters<typeof vaSoloPorEstructura>[0][number] & { id?: string; scores?: GolpesDeTarjeta }
-
-/**
- * LA tarjeta propia que se ofrece para guardar en el historial, o null (fuente única, Fable LB-I P2-2). La usan la
- * ronda terminada («Guardar en mi historial», `useGuardarEnMiHistorial`) y el scorer al decidir si una tarjeta de
- * copa va a la copa o a la ronda (`tengoTarjetaPorGuardar`). Se ofrece si: hay sesión y tarjeta propia, el formato
- * va al historial (skins no), no va solo por estructura (equipo de club) y la tarjeta tiene golpes (los del equipo en
- * bola compartida).
- */
-export function tarjetaPropiaParaElHistorial(
-  ronda: RondaParaElHistorial,
-  userId: string | null | undefined,
-  equipos: readonly EquipoParaElHistorial[],
-): string | null {
-  if (!userId || !tarjetaVaAlHistorial(ronda.formato_juego ?? null)) return null
-  const mia = ronda.ronda_libre_jugadores.find(j => j.user_id === userId)
-  if (!mia || vaSoloPorEstructura(equipos, mia.id)) return null
-  const golpes = isSharedBallFormat(ronda.formato_juego ?? null) ? equipoQueJuega(equipos, mia.id)?.scores : mia.scores
-  return Object.values(golpes ?? {}).some(g => typeof g === 'number' && g >= 1) ? mia.id : null
-}
-
-/**
- * La ronda con los golpes que el scorer tiene EN PANTALLA (`scores` por jugador) encima de los de la carga: lo que
- * se decide al cerrar se decide con lo anotado, no con la ronda tal como llegó (Fable LB-I P2-1).
- */
-export function rondaConGolpesEnPantalla<R extends RondaParaElHistorial>(
-  ronda: R,
-  scores: Readonly<Record<string, Readonly<Record<number, number>> | undefined>>,
-): R {
-  return {
-    ...ronda,
-    ronda_libre_jugadores: ronda.ronda_libre_jugadores.map(j => (scores[j.id] ? { ...j, scores: { ...(j.scores ?? {}), ...scores[j.id] } } : j)),
-  }
-}
-
 /**
  * Quien anota una ronda CERRADA tiene su tarjeta fuera de su historial (`tarjetaPropiaParaElHistorial` + no está en
  * `historical_rounds`): la ronda terminada se la ofrece. Decide si una tarjeta de copa cerrada (Finalizar, reabrir el
  * scorer, la cerró otro) lleva a la copa o a la ronda (Fable LB-I P1-1). Los equipos se leen SIEMPRE completos (un
- * celular puede tener solo los suyos, y el de club decide); los golpes de los `equiposEnPantalla` pisan a los leídos.
+ * celular puede tener solo los suyos, y el de club decide); los golpes de los `equiposEnPantalla` van encima de los
+ * leídos, hoyo por hoyo (`equiposConGolpesEnPantalla`).
  * Lectura fallida = true: como la ronda terminada, ante la duda se ofrece.
  */
 export async function tengoTarjetaPorGuardar(
@@ -520,11 +481,7 @@ export async function tengoTarjetaPorGuardar(
   if (!userId || !tarjetaVaAlHistorial(ronda.formato_juego ?? null)) return false
   if (!ronda.ronda_libre_jugadores.some(j => j.user_id === userId)) return false
   const leidos: readonly EquipoParaElHistorial[] = await fetchEquiposDelScorer(supabase, ronda as unknown as Parameters<typeof fetchEquiposDelScorer>[1])
-  const losEquipos = leidos.map(e => {
-    const visto = e.id ? equiposEnPantalla.find(p => p.id === e.id) : undefined
-    return visto?.scores ? { ...e, scores: visto.scores } : e
-  })
-  const mia = tarjetaPropiaParaElHistorial(ronda, userId, losEquipos)
+  const mia = tarjetaPropiaParaElHistorial(ronda, userId, equiposConGolpesEnPantalla(leidos, equiposEnPantalla))
   if (!mia) return false
   return (await tarjetaYaEnMiHistorial(supabase, mia)) !== true
 }

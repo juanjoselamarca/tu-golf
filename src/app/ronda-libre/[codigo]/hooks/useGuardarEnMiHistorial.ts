@@ -26,12 +26,12 @@ import { hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import type { HoyoEstimado } from '@/golf/core/ajuste-whs'
 import { tarjetaParaHistorial } from '@/golf/ronda-libre/tarjeta-para-historial'
 import { equipoQueJuega } from '@/golf/ronda-libre/equipos-de-club'
+import { tarjetaPropiaParaElHistorial } from '@/golf/ronda-libre/tarjeta-propia-por-guardar'
 import { buildHolesArr } from '@/lib/ronda/match'
 import { limitarGolpes } from '@/golf/ronda-libre/golpes-por-hoyo'
 import { golpesHastaElRetiro } from '@/golf/formats/personalizado/retiro'
 import {
   guardarTarjetaEnHistorial,
-  tarjetaPropiaParaElHistorial,
   tarjetaYaEnMiHistorial,
   recalcularIndiceGolfers,
   actualizarNivelDelJugador,

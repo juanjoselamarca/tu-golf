@@ -4,7 +4,10 @@ import { useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
 import { destinoDeLaTarjetaEnLaCopa, resultadoAlCerrarLaTarjeta } from '@/lib/torneo/match-en-la-copa'
-import { rondaConGolpesEnPantalla, tengoTarjetaPorGuardar, type EquipoParaElHistorial, type RondaParaElHistorial } from '@/lib/data/ronda-libre-finalizar'
+import { tengoTarjetaPorGuardar } from '@/lib/data/ronda-libre-finalizar'
+import {
+  rondaConGolpesEnPantalla, type EquipoParaElHistorial, type RondaParaElHistorial,
+} from '@/golf/ronda-libre/tarjeta-propia-por-guardar'
 import { conTimeout } from '@/lib/red/con-timeout'
 import { PLAZO_CARGA_SCORER_MS } from '@/lib/data/ronda-libre-scorer'
 import type { TorneoDeLaTarjetaEnElScorer } from '@/lib/data/tournaments/tarjetas-que-anoto'
@@ -17,7 +20,10 @@ import type { TorneoDeLaTarjetaEnElScorer } from '@/lib/data/tournaments/tarjeta
  * La tarjeta de un match de copa va a su match en la copa (LB-I), salvo que la propia esté fuera del historial: el
  * último Finalizar lo supo (`historialPendiente`) o, si la cerró otro (panel, cierre automático), se pregunta con el
  * predicado de siempre (`tengoTarjetaPorGuardar`) y los golpes EN PANTALLA, con plazo; falla o plazo = a la ronda
- * terminada, donde se guarda (Fable LB-I v2 P1-1).
+ * terminada, donde se guarda (Fable LB-I v2 P1-1). Los golpes en pantalla solo pueden sumar «por guardar»: el sesgo va
+ * a la ronda terminada (lado seguro), aunque ahí el botón no aparezca si el servidor no alcanzó a tener esos golpes.
+ * Mientras se pregunta (hasta el plazo): si arranca un Finalizar, no se navega (lo hace él; si se detiene, el efecto
+ * vuelve a correr); si la pantalla se fue, tampoco.
  * Navega UNA vez: el torneo puede pasar de la copia local al del servidor sin que se repita el push.
  */
 export function useIrAlResultadoSiCerrada({
@@ -39,8 +45,13 @@ export function useIrAlResultadoSiCerrada({
   const router = useRouter()
   const navegado = useRef(false)
   // Lo último en pantalla, para leerlo al momento del cierre sin re-disparar el efecto con cada golpe.
-  const vivo = useRef({ torneo, historialPendiente, ronda, userId, scores, equipos })
-  useEffect(() => { vivo.current = { torneo, historialPendiente, ronda, userId, scores, equipos } })
+  const vivo = useRef({ torneo, historialPendiente, ronda, userId, scores, equipos, finalizing })
+  useEffect(() => { vivo.current = { torneo, historialPendiente, ronda, userId, scores, equipos, finalizing } })
+  const montado = useRef(true)
+  useEffect(() => {
+    montado.current = true
+    return () => { montado.current = false }
+  }, [])
   useEffect(() => {
     if (!rondaCerrada || finalizing || navegado.current) return
     navegado.current = true
@@ -52,6 +63,11 @@ export function useIrAlResultadoSiCerrada({
     const enPantalla = rondaConGolpesEnPantalla(v.ronda, v.scores)
     void conTimeout(tengoTarjetaPorGuardar(createClient(), enPantalla, v.userId, v.equipos), PLAZO_CARGA_SCORER_MS)
       .catch(() => true)
-      .then(irA)
+      .then(pendiente => {
+        if (!montado.current) return
+        // Arrancó un Finalizar durante la espera: navega él; si se detiene, este efecto vuelve a correr.
+        if (vivo.current.finalizing) { navegado.current = false; return }
+        irA(pendiente)
+      })
   }, [rondaCerrada, finalizing, router, codigo])
 }

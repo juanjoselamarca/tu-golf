@@ -32,7 +32,7 @@ import { useRondaScoreData } from './hooks/useRondaScoreData'
 import { useScoreSave } from './hooks/useScoreSave'
 import { useFinalizeRonda } from './hooks/useFinalizeRonda'
 import { destinoDeLaRondaCerrada, useTerminarEnLaCopa } from './hooks/useTerminarEnLaCopa'
-import { rondaConGolpesEnPantalla } from '@/lib/data/ronda-libre-finalizar'
+import { rondaConGolpesEnPantalla } from '@/golf/ronda-libre/tarjeta-propia-por-guardar'
 import type { RondaLibre } from '@/types/ronda'
 import { useOfflineResync } from './hooks/useOfflineResync'
 import { useHoleScoreInput } from './hooks/useHoleScoreInput'
@@ -115,7 +115,8 @@ function ScorePageContent() {
   const authUserIdRef = useRef<string | null>(null)
   const scoresRef = useRef<Record<string, Record<number, number>>>({})
   const onRondaFinalized = useCallback(() => {
-    // Con los golpes en pantalla, no los de la carga (Fable LB-I P2-1).
+    // Con los golpes en pantalla, no los de la carga (Fable LB-I P2-1). Solo pueden sumar «por guardar»: el sesgo va
+    // a la ronda terminada (lado seguro), aunque ahí el botón no aparezca si el servidor no tenía esos golpes.
     const r = rondaRef.current && rondaConGolpesEnPantalla(rondaRef.current, scoresRef.current)
     void destinoDeLaRondaCerrada(codigo, destinoEnLaCopa.current, r, authUserIdRef.current).then(a => router.replace(a))
   }, [router, codigo])
