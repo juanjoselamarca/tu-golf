@@ -14,6 +14,9 @@ import {
 } from '../hooks/useCambiarAnotador'
 
 const textoChico = { margin: 0, fontSize: '14px', lineHeight: 1.45, color: 'var(--text-2)' } as const
+// Botón grande cuyo texto lleva un nombre: con un nombre largo crece en vez de desbordarse (el `h-14` del tamaño lg es
+// fijo). Nunca baja de 56 px (≥44 px táctil).
+const botonQueCrece = { height: 'auto', minHeight: '56px', paddingTop: '8px', paddingBottom: '8px', textAlign: 'center', overflowWrap: 'anywhere' } as const
 /** Indicador de la opción (punto de radio): la marcada no se distingue solo por el borde. */
 function PuntoDeOpcion({ marcada }: { marcada: boolean }) {
   return (
@@ -100,7 +103,7 @@ export function CambiarAnotadorSheet({ cambio, userId }: { cambio: UseCambiarAno
           target="_blank"
           rel="noopener noreferrer"
           className={buttonClassName({ variant: 'nav', size: 'lg', fullWidth: true })}
-          style={{ marginBottom: '14px', overflowWrap: 'anywhere' }}
+          style={{ ...botonQueCrece, marginBottom: '14px' }}
         >
           {textoMandarLinkA(whatsappVigente.nombre)}
         </a>
@@ -165,6 +168,7 @@ export function CambiarAnotadorSheet({ cambio, userId }: { cambio: UseCambiarAno
               loading={enviando}
               disabled={!elegida}
               onClick={() => { void cambio.confirmar() }}
+              style={botonQueCrece}
             >
               <span style={{ overflowWrap: 'anywhere' }}>
                 {!elegida ? 'Elige quién anota' : elegida.esYo ? 'Tomar la tarjeta' : `Pasarle la tarjeta a ${elegida.nombre}`}

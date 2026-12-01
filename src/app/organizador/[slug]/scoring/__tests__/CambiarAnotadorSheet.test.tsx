@@ -116,6 +116,23 @@ describe('CambiarAnotadorSheet', () => {
     expect(texto.style.overflowWrap).toBe('anywhere')
   })
 
+  it('con un nombre largo los botones que lo llevan crecen en alto (el h-14 fijo lo desbordaba), centrados y ≥56 px', () => {
+    const largo = 'María José de las Mercedes Fernández-Larraín Undurraga'
+    const t = { ...tarjeta, anotador: { userId: 'u-juan', nombre: largo }, cuentasDeLaSalida: [{ userId: 'u-juan', nombre: largo, grupo: null }, { userId: 'u-pedro', nombre: largo, grupo: null }] }
+    render(<CambiarAnotadorSheet cambio={cambio({ tarjeta: t })} userId={ORG} />)
+    const link = screen.getByRole('link', { name: `Mandar link a ${largo} por WhatsApp` })
+    cleanup()
+    render(<CambiarAnotadorSheet cambio={cambio({ tarjeta: t, elegido: 'u-pedro' })} userId={ORG} />)
+    const boton = screen.getByRole('button', { name: `Pasarle la tarjeta a ${largo}` })
+    for (const el of [link, boton]) {
+      expect(el.style.height).toBe('auto')
+      expect(el.style.minHeight).toBe('56px')
+      expect(el.style.paddingTop).toBe('8px')
+      expect(el.style.paddingBottom).toBe('8px')
+      expect(el.style.textAlign).toBe('center')
+    }
+  })
+
   it('modo anotador sin anotador (cuenta borrada): «Nadie anota: elige anotador»', () => {
     render(<CambiarAnotadorSheet cambio={cambio({ tarjeta: { ...tarjeta, anotador: null } })} userId={ORG} />)
     expect(screen.getByText('Nadie anota: elige anotador')).toBeTruthy()
