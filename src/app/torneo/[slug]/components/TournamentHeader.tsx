@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 // src/app/torneo/[slug]/components/TournamentHeader.tsx
 //
-// Header del torneo publico: foto de portada (opcional) con nombre overlayed +
+// Header del torneo publico: foto de portada (opcional, entera y sin texto encima) +
 // <TorneoHeader> (fuente unica de la identidad visual del torneo, compartida con
 // /en-vivo y scoring) + codigo de inscripcion.
 
@@ -32,72 +32,32 @@ export function TournamentHeader(props: TournamentHeaderProps) {
 
   return (
     <div style={{ maxWidth: '1080px', margin: '0 auto', padding: '16px 16px 0' }}>
-      {/* Cover image con nombre overlayed */}
+      {/* Portada entera, sin texto encima. La portada suele ser el afiche del torneo (con horarios y
+          logos); recortarla a 16:9 escondía media información y el nombre superpuesto chocaba con el
+          texto del afiche. El nombre y la cancha ya están en <TorneoHeader>, justo abajo. */}
       {coverImageUrl && (
         <div
           style={{
-            position: 'relative',
             borderRadius: '16px',
             overflow: 'hidden',
             marginBottom: '16px',
+            background: 'var(--surface-soft)',
           }}
         >
           <img
+            data-testid="portada-torneo"
             src={coverImageUrl}
             alt={`Portada de ${tournamentName}`}
-            width={1600}
-            height={900}
             loading="eager"
             style={{
               width: '100%',
               height: 'auto',
-              aspectRatio: '16 / 9',
-              objectFit: 'cover',
+              maxHeight: '70vh',
+              objectFit: 'contain',
               display: 'block',
-              background: 'var(--surface-soft)',
+              margin: '0 auto',
             }}
           />
-          {/* Gradiente + nombre overlayed */}
-          <div
-            style={{
-              position: 'absolute',
-              bottom: 0,
-              left: 0,
-              right: 0,
-              padding: '40px 24px 20px',
-              background: 'linear-gradient(to top, rgba(0,0,0,0.7) 0%, rgba(0,0,0,0.3) 60%, transparent 100%)',
-            }}
-          >
-            {/* Decorativo: el <h1> semántico vive en TorneoHeader más abajo.
-                Usar <div> acá evita doble h1 por página (HTML semántico). */}
-            <div
-              aria-hidden="true"
-              style={{
-                margin: 0,
-                fontFamily: "var(--font-playfair, Georgia, serif)",
-                fontSize: '28px',
-                lineHeight: 1.15,
-                fontWeight: 700,
-                color: 'var(--ivory)',
-                letterSpacing: '-0.01em',
-                textShadow: '0 1px 4px rgba(0,0,0,0.3)',
-              }}
-            >
-              {tournamentName}
-            </div>
-            {courseName && (
-              <div
-                style={{
-                  marginTop: '6px',
-                  fontSize: '14px',
-                  color: 'rgba(255,255,255,0.8)',
-                  fontFamily: "var(--font-dm-sans, 'DM Sans', sans-serif)",
-                }}
-              >
-                {courseName}
-              </div>
-            )}
-          </div>
         </div>
       )}
 
