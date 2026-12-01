@@ -12,6 +12,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { colocarInscrito } from '@/lib/data/tournaments/colocarInscrito'
+import { refijarTablaDeSiDelInscrito } from '@/lib/data/tournaments/tabla-si-del-match'
 import { respuestaDeColocar, torneoDelOrganizador } from '@/lib/api/gestion-en-juego'
 import { createClient as createServerClient } from '@/utils/supabase/server'
 
@@ -50,5 +51,7 @@ export async function PUT(
     desde: body.data.desde,
     confirmado: body.data.confirmado === true,
   })
+  // Cambia quién juega el match: re-fija la tabla de SI de su tarjeta (LB-22).
+  if (res.ok) await refijarTablaDeSiDelInscrito(acceso.svc, playerId)
   return respuestaDeColocar(res)
 }

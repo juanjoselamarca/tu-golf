@@ -26,6 +26,7 @@ import {
   TORNEO_PARA_EDITAR_SELECT,
   type TorneoParaEditar,
 } from '@/lib/data/tournaments/editarHandicapInscrito'
+import { refijarTablaDeSiDelInscrito } from '@/lib/data/tournaments/tabla-si-del-match'
 
 export const dynamic = 'force-dynamic'
 
@@ -89,7 +90,11 @@ export async function PUT(
   }
 
   const res = await editarHandicapInscrito(svc, torneo, playerId, esperado, body.value)
-  if (res.ok) return NextResponse.json({ ok: true, value: res.valor })
+  if (res.ok) {
+    // El índice mueve quién recibe golpes en el match: re-fija su tabla de SI (LB-22).
+    await refijarTablaDeSiDelInscrito(svc, playerId)
+    return NextResponse.json({ ok: true, value: res.valor })
+  }
   if (res.motivo === 'no-existe') return NextResponse.json({ error: 'Jugador no encontrado en este torneo' }, { status: 404 })
   if (res.motivo === 'conflicto') return NextResponse.json({ error: ERROR_OTRO_CAMBIO, codigo: 'conflicto' }, { status: 409 })
   return NextResponse.json({ error: 'No se pudo guardar el hándicap. Intenta de nuevo.' }, { status: 500 })

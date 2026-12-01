@@ -135,3 +135,26 @@ async function cartaObjetivo(
     }),
   })
 }
+
+/**
+ * Re-fija la tabla de SI de la(s) tarjeta(s) de un inscrito tras un cambio que puede mover quién recibe golpes
+ * (índice corregido, tee asignado, cambio de grupo). NUNCA lanza; un error queda en Sentry (lo de antes sigue
+ * vigente y el próximo cambio o un reintento lo corrige).
+ */
+export async function refijarTablaDeSiDelInscrito(svc: SupabaseClient, playerId: string): Promise<void> {
+  try {
+    const { data, error } = await svc
+      .from('tournament_group_players')
+      .select('tournament_groups(ronda_libre_id)')
+      .eq('player_id', playerId)
+    if (error) throw error
+    const rondas = new Set(
+      ((data ?? []) as unknown as Array<{ tournament_groups: { ronda_libre_id: string | null } | null }>)
+        .map((f) => f.tournament_groups?.ronda_libre_id)
+        .filter((id): id is string => !!id),
+    )
+    for (const rondaId of rondas) await fijarTablaDeSiDelMatch(svc, rondaId)
+  } catch (err) {
+    void captureError(err, { context: 'tabla-si-del-match.refijar', level: 'error', meta: { playerId } })
+  }
+}

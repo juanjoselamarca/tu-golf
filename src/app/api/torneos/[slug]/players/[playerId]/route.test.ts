@@ -21,6 +21,13 @@ vi.mock('@/lib/supabaseAdmin', () => ({
   createAdminClient: () => ({ from: mockFrom }),
 }))
 
+/** Tees hermanos (LB-24) y tabla de SI (LB-22): probados en su módulo; acá, el cableado. */
+const cartaPorTee = new Map<string, string>()
+const mockRefijar = vi.fn(async () => {})
+vi.mock('@/lib/data/tournaments/tabla-si-del-match', () => ({
+  contextoTeesDelTorneo: async () => ({ teesDelTorneo: null, courseTees: [], cartaPorTee }),
+  refijarTablaDeSiDelInscrito: (...a: unknown[]) => mockRefijar(...(a as [])),
+}))
 vi.mock('@/lib/error-tracking', () => ({
   captureError: vi.fn().mockResolvedValue(undefined),
 }))
@@ -172,6 +179,19 @@ describe('PATCH /api/torneos/[slug]/players/[playerId]', () => {
     expect(res.status).toBe(409)
     const j = await res.json()
     expect(j.error).toBe('tee_belongs_to_other_course')
+  })
+
+  it('LB-24: acepta el tee de la carta hermana (rojo · Damas) y re-fija la tabla de SI del match', async () => {
+    cartaPorTee.set(VALID_TEE_ID, 'course-abc-damas')
+    setupMocks({
+      tournament: { id: TOURNAMENT_ID, course_id: 'course-abc', organizer_id: ORGANIZER_ID },
+      player: { id: 'p1' },
+      courseTee: { course_id: 'course-abc-damas' },
+    })
+    const res = await PATCH(makeReq({ tee_id: VALID_TEE_ID }), { params: Promise.resolve({ slug: 'abc', playerId: 'p1' }) })
+    cartaPorTee.clear()
+    expect(res.status).toBe(200)
+    expect(mockRefijar).toHaveBeenCalledWith(expect.anything(), 'p1')
   })
 
   it('500 si update falla', async () => {
