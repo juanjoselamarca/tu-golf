@@ -43,6 +43,7 @@ function fakeSupabase(filas: Record<string, Array<Record<string, unknown>>>) {
           return builder
         },
         order: () => builder,
+        maybeSingle: () => Promise.resolve({ data: resultado[0] ?? null, error: null }),
         then: (resolve: (r: { data: unknown[]; error: null }) => unknown) =>
           resolve({ data: resultado, error: null }),
       }
@@ -76,7 +77,7 @@ describe('fetchHoyosDeLaRonda — vía 1: la cancha tiene sus propios hoyos', ()
   })
 
   it('fetchHoyosDeLaRondaLibre (ronda libre) devuelve lo mismo que fetchHoyosDeLaRonda con la cancha y recorridos de la ronda', async () => {
-    const ronda = { course_id: 'los-leones', recorridos: null }
+    const ronda = { id: 'r1', course_id: 'los-leones', recorridos: null, formato_juego: 'stroke_play', modo_juego: 'neto' }
     expect(await fetchHoyosDeLaRondaLibre(fakeSupabase(LOS_LEONES), ronda))
       .toEqual(await fetchHoyosDeLaRonda(fakeSupabase(LOS_LEONES), 'los-leones', null))
   })

@@ -83,3 +83,21 @@ export function genderVariantIds(
   }
   return out
 }
+
+/**
+ * Nombre visible de un tee en una lista que mezcla las dos cartas (FedeGolf publica VARONES y DAMAS): si OTRO tee
+ * de la lista se llama igual con otro género, se agrega «· Damas» / «· Varones» («rojo · Damas»). El género nunca
+ * se pregunta: sale del tee que el organizador elige (LB-24).
+ */
+export function etiquetaDelTee(
+  tee: { id: string; nombre: string; genero?: string | null },
+  todos: ReadonlyArray<{ id: string; nombre: string; genero?: string | null }>,
+): string {
+  const genero = normalizeGender(tee.genero)
+  if (!genero) return tee.nombre
+  const nombre = tee.nombre.trim().toLowerCase()
+  const repetido = todos.some(
+    (t) => t.id !== tee.id && t.nombre.trim().toLowerCase() === nombre && normalizeGender(t.genero) !== genero,
+  )
+  return repetido ? `${tee.nombre} · ${genero === 'F' ? 'Damas' : 'Varones'}` : tee.nombre
+}

@@ -6,6 +6,7 @@ import { normalizeStrokeIndexMap } from '@/golf/core/stroke-index'
 import { hoyosPorMarcarAlFinalizar, scoreDelHoyo } from '@/golf/ronda-libre/tarjeta-historica'
 import { hoyosQueNadieJugoEnLaTimba, hoyosQueNoSeRellenan, hoyosQueQuedanSinJugarEnLaTimba, tarjetaAlDiaEnHoyo } from '@/golf/ronda-libre/hoyos-sin-rellenar'
 import { golpesALaDiferenciaDelMasBajo, type MatchResult } from '@/golf/formats/match-play'
+import { golpesDelMatchEnHoyo } from '@/golf/ronda-libre/match-de-la-ronda'
 import { hoyosAnotados, puedeFinalizar, totalesDeTarjeta, type TotalesDeTarjeta } from '@/golf/ronda-libre/progreso-de-ronda'
 import { etiquetaDeModalidad } from '@/golf/ronda-libre/etiqueta-modalidad'
 import { hoyosDeBolaCompartida, isSharedBallFormat, netoSeAplicaAlTotal, totalesBolaCompartida, type TotalesBolaCompartida } from '@/golf/formats'
@@ -56,6 +57,8 @@ export interface GrupoScoreboard {
   getPlayerTotal: (jugadorId: string) => TotalesDeTarjeta
   /** Golpes que recibe el jugador en el hoyo actual. */
   strokesOnHole: (jugadorId: string) => number
+  /** Golpes que recibe un jugador en un hoyo (en match play, los del motor). */
+  strokesEnHoyo: (jugadorId: string, hoyo: number) => number
   /** Máximo de golpes recibidos en el hoyo actual (hint GOLPES): entre jugadores, o entre equipos en bola compartida. */
   maxStrokesOnHole: number
   /** Fila de progreso: el hoyo tiene score en todas las tarjetas que se anotan. */
@@ -138,8 +141,14 @@ export function useGrupoScoreboard(input: {
     // Skins: un hoyo con X está anotado (sin golpes). Golpes y X nunca comparten hoyo.
     const holesWithScores = (jId: string) => hoyosAnotados(scores[jId], ordenHoyos) + hoyosConX(fuera?.[jId], ordenHoyos).length
     const getPlayerTotal = (jId: string) => totalesDeTarjeta(scores[jId], ordenHoyos, parMap)
-    const strokesEnHoyo = (jId: string, h: number) => strokesRecibidosEnHoyo(getDotHcp(jId), siAllocByHole[h] ?? h, totalHoles)
-    const strokesOnHole = (jId: string) => strokesRecibidosEnHoyo(getDotHcp(jId), siAllocByHole[currentHole] ?? holeData.stroke_index, totalHoles)
+    // Match play: el punto de golpe sale del MOTOR (`golpesDelMatchEnHoyo`: diferencia al 100 % repartida por la
+    // tabla de SI del match, LB-2/LB-22), igual que el scorer individual; nunca una cuenta propia.
+    const strokesEnHoyo = (jId: string, h: number) => matchResult
+      ? (golpesDelMatchEnHoyo(matchResult, jugadores, jId, h) ?? 0)
+      : strokesRecibidosEnHoyo(getDotHcp(jId), siAllocByHole[h] ?? h, totalHoles)
+    const strokesOnHole = (jId: string) => matchResult
+      ? strokesEnHoyo(jId, currentHole)
+      : strokesRecibidosEnHoyo(getDotHcp(jId), siAllocByHole[currentHole] ?? holeData.stroke_index, totalHoles)
 
     // Tarjetas que se anotan: una por equipo en bola compartida, una por jugador en el resto.
     const bolaCompartida = isSharedBallFormat(formatoJuego)
@@ -196,7 +205,7 @@ export function useGrupoScoreboard(input: {
     return {
       totalHoles, par, holeData, modoJuego, formatoJuego, modoLabel, showNetStableford, isMatchPlay,
       siAllocByHole, getDotHcp, holesWithScores, maxThru, canFinalize, hoyosPorMarcar, hoyosSinAnotar, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, getPlayerTotal,
-      strokesOnHole, maxStrokesOnHole, hoyoCompleto, hoyoConGolpe, muestraGolpesPorHoyo, totalesDeEquipo,
+      strokesOnHole, strokesEnHoyo, maxStrokesOnHole, hoyoCompleto, hoyoConGolpe, muestraGolpesPorHoyo, totalesDeEquipo,
     }
   }, [holes, modo, formato, hcpPct, jugadores, scores, parMap, holeDataMap, playerHcp, equipos, ordenHoyos, currentHole, isLastHole, matchResult, retiros, sinParAutomatico, fuera])
 }

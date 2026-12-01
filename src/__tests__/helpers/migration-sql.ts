@@ -65,6 +65,8 @@ export const ANON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     'hoyo_inicio', 'admin_mode', 'admin_user_id', 'recorridos', 'formato_juego', 'es_demo', 'hcp_pct',
     // drives_minimo: 20261125200000_drives_scramble_de_club (la vista en vivo muestra los drives).
     'drives_minimo',
+    // si_course_id: 20261202120000_rondas_libres_tabla_si_del_match (la lee el scorer anónimo, LB-22).
+    'si_course_id',
   ],
   // handicap_de_inscripcion: 20261116120000_handicap_de_inscripcion (la vista pública separa fuente y privacidad).
   // fuera_del_hoyo: 20261125100000_skins_ronda_libre (la X del skins; la vista en vivo la muestra).

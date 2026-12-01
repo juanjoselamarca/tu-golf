@@ -153,12 +153,18 @@ export function hoyosPorDefecto(holes: number, hoyoInicio?: number | null): Hoyo
  */
 export async function cargarHoyosDelScorer(
   supabase: Client,
-  ronda: Pick<RondaLibre, 'course_id' | 'recorridos' | 'holes' | 'tees' | 'hoyo_inicio'>,
+  ronda: Pick<RondaLibre, 'id' | 'course_id' | 'recorridos' | 'holes' | 'tees' | 'hoyo_inicio' | 'formato_juego' | 'modo_juego'>,
 ): Promise<HoyosDelScorer> {
   const defaults = hoyosPorDefecto(ronda.holes, ronda.hoyo_inicio)
   if (!ronda.course_id) return defaults
 
-  const holes = await fetchHoyosDeLaRondaLibre(supabase, { course_id: ronda.course_id, recorridos: ronda.recorridos as string[] | null })
+  const holes = await fetchHoyosDeLaRondaLibre(supabase, {
+    id: ronda.id,
+    course_id: ronda.course_id,
+    recorridos: ronda.recorridos as string[] | null,
+    formato_juego: ronda.formato_juego,
+    modo_juego: ronda.modo_juego,
+  })
   if (holes.length === 0) return defaults
 
   const teeCol = getTeeYardageColumn(teeDelJugador(null, ronda))

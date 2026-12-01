@@ -806,7 +806,8 @@ create table public."rondas_libres" (
   "reglas_juego" jsonb,
   "drives_minimo" smallint,
   "anotador_turno" integer default 0 not null,
-  "anotadores_previos" uuid[] default '{}'::uuid[] not null
+  "anotadores_previos" uuid[] default '{}'::uuid[] not null,
+  "si_course_id" uuid
 );
 create table public."round_metrics" (
   "id" uuid default gen_random_uuid() not null,
@@ -1467,7 +1468,8 @@ BEGIN
        OR jsonb_typeof(p_fila->'nombre') IS DISTINCT FROM 'string' OR btrim(p_fila->>'nombre') = ''
        OR (p_fila ? 'handicap' AND jsonb_typeof(p_fila->'handicap') NOT IN ('number', 'null'))
        OR (p_fila ? 'handicap_de_inscripcion' AND jsonb_typeof(p_fila->'handicap_de_inscripcion') <> 'boolean')
-       OR EXISTS (SELECT 1 FROM jsonb_object_keys(p_fila) k WHERE k NOT IN ('nombre', 'handicap', 'handicap_de_inscripcion'))) THEN
+       OR (p_fila ? 'tees' AND jsonb_typeof(p_fila->'tees') NOT IN ('string', 'null'))
+       OR EXISTS (SELECT 1 FROM jsonb_object_keys(p_fila) k WHERE k NOT IN ('nombre', 'handicap', 'handicap_de_inscripcion', 'tees'))) THEN
     RAISE EXCEPTION 'colocar_inscrito_en_grupo: p_fila mal formada';
   END IF;
   IF jsonb_typeof(p_esperado) IS DISTINCT FROM 'object'
@@ -1828,9 +1830,10 @@ BEGIN
       IF p_fila IS NULL THEN
         RAISE EXCEPTION 'colocar_inscrito_en_grupo: falta p_fila para crear la fila del inscrito';
       END IF;
-      INSERT INTO public.ronda_libre_jugadores (ronda_id, nombre, user_id, handicap, handicap_de_inscripcion, scores)
+      -- LB-24: la fila nace con el tee resuelto del inscrito (p_fila.tees; null = hereda el de la ronda, como antes).
+      INSERT INTO public.ronda_libre_jugadores (ronda_id, nombre, user_id, handicap, handicap_de_inscripcion, scores, tees)
       VALUES (v_d_card, btrim(p_fila->>'nombre'), v_user_id, (p_fila->>'handicap')::numeric,
-              COALESCE((p_fila->>'handicap_de_inscripcion')::boolean, false), '{}'::jsonb)
+              COALESCE((p_fila->>'handicap_de_inscripcion')::boolean, false), '{}'::jsonb, NULLIF(btrim(p_fila->>'tees'), ''))
       RETURNING id INTO v_jrid;
     END IF;
 
@@ -3888,6 +3891,21 @@ BEGIN
   RETURN NEW;
 END;
 $function$;
+CREATE OR REPLACE FUNCTION public.rondas_libres_si_solo_servidor()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+BEGIN
+  IF current_user IN ('anon', 'authenticated')
+     AND ((TG_OP = 'INSERT' AND NEW.si_course_id IS NOT NULL)
+          OR (TG_OP = 'UPDATE' AND NEW.si_course_id IS DISTINCT FROM OLD.si_course_id)) THEN
+    RAISE EXCEPTION 'La tabla de SI del match la fija el servidor'
+      USING ERRCODE = '42501', DETAIL = 'si_solo_servidor';
+  END IF;
+  RETURN NEW;
+END;
+$function$;
 CREATE OR REPLACE FUNCTION public.search_chunks_hybrid(query_embedding public.vector, query_text text, alpha numeric DEFAULT 0.7, top_k integer DEFAULT 20, jurisdictions text[] DEFAULT NULL::text[], block_filter text DEFAULT NULL::text)
  RETURNS TABLE(id uuid, source_id uuid, breadcrumb text, content text, vec_score numeric, bm25_score numeric, final_score numeric)
  LANGUAGE plpgsql
@@ -4911,6 +4929,7 @@ alter table public."ronda_libre_scores_orden" add constraint "ronda_libre_scores
 alter table public."rondas_libres" add constraint "rondas_libres_admin_user_id_fkey" FOREIGN KEY (admin_user_id) REFERENCES auth.users(id);
 alter table public."rondas_libres" add constraint "rondas_libres_course_id_fkey" FOREIGN KEY (course_id) REFERENCES public.courses(id);
 alter table public."rondas_libres" add constraint "rondas_libres_creador_id_fkey" FOREIGN KEY (creador_id) REFERENCES public.profiles(id);
+alter table public."rondas_libres" add constraint "rondas_libres_si_course_id_fkey" FOREIGN KEY (si_course_id) REFERENCES public.courses(id);
 alter table public."round_metrics" add constraint "round_metrics_round_id_fkey" FOREIGN KEY (round_id) REFERENCES public.historical_rounds(id) ON DELETE CASCADE;
 alter table public."round_metrics" add constraint "round_metrics_user_id_fkey" FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
 alter table public."round_watchers" add constraint "round_watchers_push_subscription_id_fkey" FOREIGN KEY (push_subscription_id) REFERENCES public.push_subscriptions(id) ON DELETE CASCADE;
@@ -5108,6 +5127,7 @@ CREATE TRIGGER update_ronda_equipos_updated_at BEFORE UPDATE ON public.ronda_equ
 CREATE TRIGGER skins_congelado_tras_el_primer_golpe BEFORE INSERT OR DELETE OR UPDATE OF id, handicap, tees, ronda_id, scores, fuera_del_hoyo ON public.ronda_libre_jugadores FOR EACH ROW EXECUTE FUNCTION public.skins_congelado_jugador();
 CREATE TRIGGER update_ronda_libre_jugadores_updated_at BEFORE UPDATE ON public.ronda_libre_jugadores FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
 CREATE TRIGGER rondas_libres_anotador_solo_por_rpc BEFORE UPDATE OF admin_mode, admin_user_id, anotador_turno, anotadores_previos ON public.rondas_libres FOR EACH ROW EXECUTE FUNCTION public.rondas_libres_anotador_solo_por_rpc();
+CREATE TRIGGER rondas_libres_si_solo_servidor BEFORE INSERT OR UPDATE OF si_course_id ON public.rondas_libres FOR EACH ROW EXECUTE FUNCTION public.rondas_libres_si_solo_servidor();
 CREATE TRIGGER skins_congelado_tras_el_primer_golpe BEFORE INSERT OR UPDATE OF reglas_juego, hcp_pct, modo_juego, tees, course_id, recorridos, holes, hoyo_inicio, formato_juego ON public.rondas_libres FOR EACH ROW EXECUTE FUNCTION public.skins_congelado_ronda();
 CREATE TRIGGER update_taiger_sessions_updated_at BEFORE UPDATE ON public.taiger_sessions FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
 CREATE TRIGGER trg_tournament_drafts_dueno_colaborador AFTER INSERT ON public.tournament_drafts FOR EACH ROW EXECUTE FUNCTION public.tournament_drafts_asegurar_dueno_colaborador();
@@ -5576,6 +5596,7 @@ revoke all on function public.ronda_libre_tarjeta_tiene_golpes(jsonb,jsonb) from
 revoke all on function public.ronda_libre_tiene_golpes(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.ronda_libre_x_sin_golpes(jsonb,jsonb) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.rondas_libres_anotador_solo_por_rpc() from public, anon, authenticated, service_role, postgres;
+revoke all on function public.rondas_libres_si_solo_servidor() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.search_chunks_hybrid(public.vector,text,numeric,integer,text[],text) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.skins_congelado_jugador() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.skins_congelado_ronda() from public, anon, authenticated, service_role, postgres;
@@ -5860,7 +5881,7 @@ grant INSERT ("created_at", "handicap", "handicap_de_inscripcion", "id", "is_gue
 grant SELECT ("created_at", "fuera_del_hoyo", "handicap", "handicap_de_inscripcion", "id", "is_guest", "nombre", "nombre_invitado", "pending_user_id", "ronda_id", "scores", "tarjeta_aceptada", "tees", "user_id") on table public."ronda_libre_jugadores" to authenticated;
 grant UPDATE ("created_at", "handicap", "handicap_de_inscripcion", "id", "is_guest", "nombre", "nombre_invitado", "pending_user_id", "perfil_sugerido_id", "ronda_id", "scores", "tarjeta_aceptada", "tees", "telefono_invitado", "updated_at", "user_id") on table public."ronda_libre_jugadores" to authenticated;
 grant SELECT ("fuera_del_hoyo", "handicap", "handicap_de_inscripcion", "id", "nombre", "ronda_id", "scores", "tees", "user_id") on table public."ronda_libre_jugadores" to anon;
-grant SELECT ("admin_mode", "admin_user_id", "codigo", "course_id", "course_name", "creador_id", "created_at", "drives_minimo", "es_demo", "estado", "fecha", "formato_juego", "hcp_pct", "holes", "hoyo_inicio", "id", "modo_juego", "recorridos", "tees") on table public."rondas_libres" to anon;
+grant SELECT ("admin_mode", "admin_user_id", "codigo", "course_id", "course_name", "creador_id", "created_at", "drives_minimo", "es_demo", "estado", "fecha", "formato_juego", "hcp_pct", "holes", "hoyo_inicio", "id", "modo_juego", "recorridos", "si_course_id", "tees") on table public."rondas_libres" to anon;
 grant SELECT ("closed_at", "id", "player_id", "round_number", "status", "total_gross", "total_net", "total_points", "tournament_id") on table public."rounds" to anon;
 grant SELECT ("group_id", "id", "jugador_ronda_id", "player_id") on table public."tournament_group_players" to anon;
 grant SELECT ("id", "name", "ronda_libre_id", "sort_order", "tee_time", "tournament_id") on table public."tournament_groups" to anon;
@@ -5998,6 +6019,7 @@ grant EXECUTE on function public.ronda_libre_x_sin_golpes(jsonb,jsonb) to authen
 grant EXECUTE on function public.ronda_libre_x_sin_golpes(jsonb,jsonb) to postgres;
 grant EXECUTE on function public.ronda_libre_x_sin_golpes(jsonb,jsonb) to service_role;
 grant EXECUTE on function public.rondas_libres_anotador_solo_por_rpc() to postgres;
+grant EXECUTE on function public.rondas_libres_si_solo_servidor() to postgres;
 grant EXECUTE on function public.search_chunks_hybrid(public.vector,text,numeric,integer,text[],text) to postgres;
 grant EXECUTE on function public.search_chunks_hybrid(public.vector,text,numeric,integer,text[],text) to service_role;
 grant EXECUTE on function public.skins_congelado_jugador() to postgres;

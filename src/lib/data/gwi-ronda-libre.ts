@@ -84,7 +84,13 @@ export async function gwiDeRondaLibre(
   // complejos de 27 hoyos, donde los hoyos cuelgan de los recorridos hijos.
   const catalogo = (await fetchHoyosDeLaRondaLibre(
     supabase,
-    { course_id: ronda.course_id as string | null, recorridos: (ronda.recorridos as string[] | null) ?? null },
+    {
+      id: ronda.id as string,
+      course_id: ronda.course_id as string | null,
+      recorridos: (ronda.recorridos as string[] | null) ?? null,
+      formato_juego: ronda.formato_juego as string | null,
+      modo_juego: ronda.modo_juego as string | null,
+    },
     'numero, par, stroke_index',
   )) as unknown as DBHole[]
   // Los hoyos de la RONDA (fuente única `@/golf/courses/vueltas`): cubre la

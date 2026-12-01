@@ -61,7 +61,7 @@ export async function getSiblingVariantTees(
     // Orden determinista (ficha, nombre): `resolvePlayerTee` toma "el primero"
     // entre iguales, y PostgREST no garantiza orden sin ORDER BY.
     .sort((a, b) => a.course_id.localeCompare(b.course_id) || a.nombre.localeCompare(b.nombre))
-    .map(({ courses: _c, course_id: _id, ...tee }) => tee as CourseTeeRow)
+    .map(({ courses: _c, course_id: _id, ...tee }) => ({ ...tee, deOtraCarta: true }) as CourseTeeRow)
 }
 
 /**

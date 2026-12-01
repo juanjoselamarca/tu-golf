@@ -15,6 +15,9 @@ describe('matchDeLaRonda — el mismo match en scorer, vista en vivo e historial
     expect(matchDeLaRonda({ ronda: ronda({ formato_juego: 'stroke_play' }), scoresPorJugador: {}, hoyos, courseHcpPorJugador: hcp })).toBeNull()
     expect(matchDeLaRonda({ ronda: ronda({ ronda_libre_jugadores: [{ id: 'p1', nombre: 'Ana' }] }), scoresPorJugador: {}, hoyos, courseHcpPorJugador: hcp })).toBeNull()
     expect(matchDeLaRonda({ ronda: ronda(), scoresPorJugador: {}, hoyos: [], courseHcpPorJugador: hcp })).toBeNull()
+    // Fable #950 P2-f: 3 filas no es un match (parDelMatch, la misma regla que la tabla de SI), no "los 2 primeros".
+    const tres = [{ id: 'p1', nombre: 'Ana' }, { id: 'p2', nombre: 'Beto' }, { id: 'p3', nombre: 'Caro' }]
+    expect(matchDeLaRonda({ ronda: ronda({ ronda_libre_jugadores: tres }), scoresPorJugador: {}, hoyos, courseHcpPorJugador: hcp })).toBeNull()
     expect(matchDeLaRonda({ ronda: ronda(), scoresPorJugador: {}, hoyos, courseHcpPorJugador: hcp, perspectivaId: 'x' })).toBeNull()
   })
 

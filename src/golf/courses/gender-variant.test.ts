@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { courseGenderOf, genderVariantKey, genderVariantIds, normalizeGender, type CourseVariantRow } from './gender-variant'
+import { courseGenderOf, etiquetaDelTee, genderVariantKey, genderVariantIds, normalizeGender, type CourseVariantRow } from './gender-variant'
 
 describe('normalizeGender — token exacto, nunca primera letra', () => {
   it('acepta las formas del catálogo y del wizard', () => {
@@ -59,4 +59,18 @@ describe('marcadores de género en otras formas', () => {
     expect(courseGenderOf('Club X - Cancha DAMAS')).toBe('F')
     expect(genderVariantKey('Club X - Cancha DAMAS', 1)).toBe(genderVariantKey('Club X - Cancha (VARONES)', 1))
   })
+})
+
+describe('etiquetaDelTee — LB-24: las dos cartas en una sola lista', () => {
+  const todos = [
+    { id: 'v-rojo', nombre: 'rojo', genero: 'M' },
+    { id: 'v-azul', nombre: 'azul', genero: 'M' },
+    { id: 'd-rojo', nombre: 'rojo', genero: 'F' },
+  ]
+  it('nombre repetido con otro género → se distingue', () => {
+    expect(etiquetaDelTee(todos[2], todos)).toBe('rojo · Damas')
+    expect(etiquetaDelTee(todos[0], todos)).toBe('rojo · Varones')
+  })
+  it('nombre único → tal cual', () => expect(etiquetaDelTee(todos[1], todos)).toBe('azul'))
+  it('sin género → tal cual', () => expect(etiquetaDelTee({ id: 'x', nombre: 'rojo' }, todos)).toBe('rojo'))
 })

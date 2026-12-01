@@ -9,10 +9,11 @@
  * match contra un varón), la tabla es la de esa carta, no la de la ronda.
  *
  * Motor puro: decide QUÉ carta manda y aplica su SI a los hoyos. Leerla y congelarla es de la
- * capa de datos (A2); todavía no se conecta a nada.
+ * capa de datos: `fijarTablaDeSiDelMatch` (escritura) y `fetchHoyosDeLaRondaLibre` (lectura).
  */
 
 import { modoDeJuego } from '@/golf/core/rules'
+import { parDelMatch } from './formato-tarjeta-de-grupo'
 import { esHandicapUsable, golpesALaDiferenciaDelMasBajo } from '@/golf/formats/match-play'
 
 export interface JugadorDelMatchParaSi {
@@ -38,8 +39,9 @@ export interface MatchParaTablaDeSi {
 export function canchaDeLaTablaDeSi(input: MatchParaTablaDeSi): string | null {
   if (input.formato_juego !== 'match_play') return null
   if (modoDeJuego(input.modo_juego) !== 'neto') return null
-  if (input.jugadores.length !== 2) return null
-  const [a, b] = input.jugadores
+  const par = parDelMatch(input.jugadores)
+  if (!par) return null
+  const [a, b] = par
   // Misma regla que el motor: sin CH usable de alguno, nadie recibe.
   if (!esHandicapUsable(a.courseHandicap) || !esHandicapUsable(b.courseHandicap)) return null
   const golpes = golpesALaDiferenciaDelMasBajo([a.courseHandicap, b.courseHandicap])
@@ -55,14 +57,17 @@ function esSiValido(si: unknown): si is number {
 
 /**
  * Los hoyos de la ronda con el SI de la carta del match (`si`, por número de hoyo). TODO O NADA:
- * si a algún hoyo le falta su SI en esa carta (o es inválido), devuelve los hoyos tal cual. Mezclar
- * dos tablas repetiría SI y regalaría o comería golpes.
+ * si a algún hoyo le falta su SI en esa carta, es inválido o se REPITE entre los hoyos de la ronda,
+ * devuelve los hoyos tal cual. Mezclar dos tablas (o una carta con un SI duplicado) daría dos golpes
+ * en el mismo nivel de dificultad y regalaría o comería golpes.
  */
-export function conLaTablaDeSi<H extends { numero: number; stroke_index: number }>(
+export function conLaTablaDeSi<H extends { numero: number; stroke_index: number | null }>(
   hoyos: readonly H[],
   si: ReadonlyArray<{ numero: number; stroke_index: number | null | undefined }>,
 ): H[] {
   const porNumero = new Map(si.map(h => [h.numero, h.stroke_index]))
   if (hoyos.length === 0 || !hoyos.every(h => esSiValido(porNumero.get(h.numero)))) return [...hoyos]
-  return hoyos.map(h => ({ ...h, stroke_index: porNumero.get(h.numero) as number }))
+  const nuevos = hoyos.map(h => porNumero.get(h.numero) as number)
+  if (new Set(nuevos).size !== nuevos.length) return [...hoyos]
+  return hoyos.map((h, i) => ({ ...h, stroke_index: nuevos[i] }))
 }

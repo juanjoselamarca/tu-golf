@@ -19,6 +19,8 @@ import {
   ordenarHoyosDeLosRecorridos,
   type HoyoDelCatalogo,
 } from '@/golf/courses/hoyos-de-la-ronda'
+import { conLaTablaDeSi } from '@/golf/ronda-libre/tabla-si-del-match'
+import { modoDeJuego } from '@/golf/core/rules'
 
 /** Cliente mínimo que necesita este módulo (sirve anon, ssr o service role). */
 type MinimalClient = Pick<SupabaseClient, 'from'>
@@ -80,15 +82,44 @@ export async function fetchHoyosDeLaRonda(
 
 /** Lo que `fetchHoyosDeLaRondaLibre` necesita de la ronda libre. */
 export interface RondaLibreParaHoyos {
+  id: string
   course_id: string | null | undefined
   recorridos: string[] | null | undefined
+  formato_juego: string | null | undefined
+  modo_juego: string | null | undefined
+}
+
+/**
+ * FUENTE ÚNICA: ¿el error de leer `rondas_libres.si_course_id` significa «la columna no está» (migración
+ * 20261202120000 sin aplicar, 42703, o sin su GRANT, 42501)? Entonces rige la carta de la ronda, como antes.
+ */
+export function esSinColumnaDeTablaDeSi(error: unknown): boolean {
+  const code = (error as { code?: string } | null)?.code ?? ''
+  return code === '42703' || code === '42501'
+}
+
+/**
+ * Carta de la tabla de SI congelada del match (`rondas_libres.si_course_id`), o null = rige `course_id`.
+ * Consulta APARTE y solo en match play neto: los SELECT de los consumidores no la piden, así el
+ * código funciona igual antes de aplicar la migración (42703/42501 → null).
+ */
+async function cartaDeLaTablaDeSi(supabase: MinimalClient, ronda: RondaLibreParaHoyos): Promise<string | null> {
+  if (ronda.formato_juego !== 'match_play' || modoDeJuego(ronda.modo_juego) !== 'neto') return null
+  const { data, error } = await supabase.from('rondas_libres').select('si_course_id').eq('id', ronda.id).maybeSingle()
+  if (error) {
+    // Sin la columna rige la carta de la ronda (como antes). Otro error (red, timeout) LANZA, igual que la
+    // lectura de los hoyos: caer a la carta de la ronda repartiría los golpes con la tabla equivocada en silencio.
+    if (esSinColumnaDeTablaDeSi(error)) return null
+    throw error
+  }
+  return (data as { si_course_id?: string | null } | null)?.si_course_id ?? null
 }
 
 /**
  * PUNTO ÚNICO de lectura de los hoyos (par + SI) de una RONDA LIBRE: scorer, vista en vivo,
- * GWI, push y cierre leen por acá. Hoy delega en `fetchHoyosDeLaRonda`; es el lugar donde se
- * aplicará la tabla de SI del match (LB-22: en match play neto, la carta del que recibe golpes)
- * sin tocar a cada consumidor. Sin cancha → `[]` (el caller cae a sus respaldos).
+ * GWI, push y cierre leen por acá. En match play neto aplica la tabla de SI del match (LB-22:
+ * la carta del que recibe golpes, congelada en `si_course_id` por `fijarTablaDeSiDelMatch`),
+ * todo o nada (`conLaTablaDeSi`). Sin cancha → `[]` (el caller cae a sus respaldos).
  * Test de escaneo: `course-holes-ronda-libre.test.ts`.
  */
 export async function fetchHoyosDeLaRondaLibre(
@@ -97,7 +128,13 @@ export async function fetchHoyosDeLaRondaLibre(
   columnas: string = COLUMNAS_HOYOS,
 ): Promise<HoyoDelCatalogo[]> {
   if (!ronda.course_id) return []
-  return fetchHoyosDeLaRonda(supabase, ronda.course_id, ronda.recorridos, columnas)
+  const [hoyos, carta] = await Promise.all([
+    fetchHoyosDeLaRonda(supabase, ronda.course_id, ronda.recorridos, columnas),
+    cartaDeLaTablaDeSi(supabase, ronda),
+  ])
+  if (!carta || carta === ronda.course_id || hoyos.length === 0) return hoyos
+  const tabla = await fetchHoyosDeLaRonda(supabase, carta, ronda.recorridos, 'numero, stroke_index, recorrido')
+  return conLaTablaDeSi(hoyos, tabla)
 }
 
 /**

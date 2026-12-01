@@ -103,6 +103,11 @@ describe('conLaTablaDeSi', () => {
     expect(conLaTablaDeSi(hoyosDeLaRonda, conCero).map(h => h.stroke_index)).toEqual(SI_VARONES)
   })
 
+  it('todo o nada: un SI repetido entre los hoyos de la ronda tampoco mezcla', () => {
+    const repetido = tablaDamas.map(h => (h.numero === 3 ? { ...h, stroke_index: SI_DAMAS[0] } : h))
+    expect(conLaTablaDeSi(hoyosDeLaRonda, repetido).map(h => h.stroke_index)).toEqual(SI_VARONES)
+  })
+
   it('la tabla puede traer más hoyos que la ronda (ronda de 9 sobre carta de 18)', () => {
     const nueve = hoyosDeLaRonda.slice(0, 9)
     expect(conLaTablaDeSi(nueve, tablaDamas).map(h => h.stroke_index)).toEqual(SI_DAMAS.slice(0, 9))

@@ -47,6 +47,8 @@ import {
   completarIndicesInscritos,
 } from '@/lib/data/tournaments/startTournament'
 import { leerParaIniciar } from '@/lib/data/tournaments/leer-para-iniciar'
+import { contextoTeesDelTorneo, fijarTablasDeSiDeLosMatches } from '@/lib/data/tournaments/tabla-si-del-match'
+import { isMatchPlayFormat, resolveFormatoJuego } from '@/golf/formats'
 import { fechasAlIniciar } from '@/golf/tournament-live-status'
 import {
   avisoSinIndice,
@@ -178,9 +180,17 @@ export async function POST(
     // Scramble/foursome: ratings, tees y par de la ronda para el handicap de
     // equipo, una sola vez para todos los grupos (null en otros formatos).
     const hcpEquipos = await fetchContextoHcpDeEquipos(svc, t, ronda1)
+    // Tees de la cancha y de su variante de género: cada fila de la tarjeta nace con el tee del inscrito (LB-24).
+    let teesDelTorneo
+    try {
+      teesDelTorneo = await contextoTeesDelTorneo(svc, ronda1.courseId, t.tees)
+    } catch (err) {
+      void captureError(err, { context: 'start-tournament.tees', level: 'error', meta: { slug } })
+      return NextResponse.json({ error: 'No se pudieron leer los tees de la cancha. Intenta de nuevo.' }, { status: 500 })
+    }
 
     for (const group of groups.filter((g) => !g.ronda_libre_id && g.players.length > 0)) {
-      const res = await materializeGroupScorecard(svc, { tournament: t, group, players: approvedPlayers, ronda1, creatorId: user.id, hcpEquipos })
+      const res = await materializeGroupScorecard(svc, { tournament: t, group, players: approvedPlayers, ronda1, creatorId: user.id, hcpEquipos, teesDelTorneo })
       // Otro inicio ganó este grupo: lo ya armado aquí está completo y es
       // válido (el otro lo saltó al leer) → NO se deshace; el otro termina.
       if (!res.ok && res.conflicto) return NextResponse.json({ error: res.error }, { status: 409 })
@@ -209,6 +219,15 @@ export async function POST(
     const cambiaron = await handicapsCambiaronAlIniciar(svc, approvedPlayers)
     if (cambiaron === 'error') return fallar('No se pudo verificar los hándicaps. Intenta de nuevo.', 500)
     if (cambiaron) return fallar(ERROR_HANDICAP_CAMBIO_AL_INICIAR, 409)
+
+    // Match play neto: la tabla de SI de cada match es la carta del que recibe golpes (LB-22). Con los hándicaps
+    // ya confirmados. Idempotente; sin la columna (migración pendiente) rige la carta de la ronda, como antes.
+    const tarjetasDeMatch = isMatchPlayFormat(resolveFormatoJuego(t))
+      ? finales.map((g) => g.ronda_libre_id).filter((id): id is string => !!id)
+      : []
+    if (!(await fijarTablasDeSiDeLosMatches(svc, tarjetasDeMatch, teesDelTorneo))) {
+      return fallar('No se pudo preparar el hándicap de los matches. Intenta de nuevo.', 500)
+    }
 
     // ÚLTIMO: estado a in_progress, solo si todas las tarjetas quedaron armadas
     // y el torneo sigue sin iniciar. Si otro inicio ganó, lo propio no se deshace.
