@@ -107,19 +107,24 @@ describe('escribirValorEnCopa', () => {
   })
 })
 
-describe('42501 se tolera pero NO en silencio (Fable G v1 P2-5)', () => {
+describe('42501 se tolera pero NO en silencio (Fable G v1 P2-5; una vez por proceso, G v2 P2-2)', () => {
   it('columna ausente (42703 / PGRST204): todo a 1 sin reportar', async () => {
     await leerValoresDeLaCopa(cliente([{ data: null, error: { code: '42703' } }]).cliente, 't1')
     await escribirValorEnCopa(cliente([{ data: null, error: { code: 'PGRST204' } }]).cliente, 't1', { tipo: 'restablecer' })
     expect(captureError).not.toHaveBeenCalled()
   })
-  it('sin permiso (42501): todo a 1, pero se reporta con captureError', async () => {
+  it('sin permiso (42501): todo a 1, pero se reporta con captureError UNA sola vez por proceso', async () => {
+    // Módulo fresco: la marca «ya se reportó» es del proceso y otro test pudo haberla gastado.
+    vi.resetModules()
+    const { leerValoresDeLaCopa, leerMatchesConValor, escribirValorEnCopa } = await import('./valor-en-copa')
     expect((await leerValoresDeLaCopa(cliente([{ data: null, error: { code: '42501' } }]).cliente, 't1')).size).toBe(0)
     expect(captureError).toHaveBeenCalledWith(expect.objectContaining({ code: '42501' }), expect.objectContaining({ context: 'valor-en-copa.leer-valores.sin-permiso' }))
     const { cliente: c } = cliente([{ data: null, error: { code: '42501' } }, { data: [{ id: 'g1', name: 'Match 1' }], error: null }])
     expect((await leerMatchesConValor(c, 't1')).disponible).toBe(false)
     expect(await escribirValorEnCopa(cliente([{ data: null, error: { code: '42501' } }]).cliente, 't1', { tipo: 'restablecer' }))
       .toEqual({ ok: false, motivo: 'sin_columnas' })
-    expect(captureError).toHaveBeenCalledTimes(3)
+    // El polling relee cada pocos segundos: 4 lecturas/escrituras con 42501, un solo reporte.
+    await leerValoresDeLaCopa(cliente([{ data: null, error: { code: '42501' } }]).cliente, 't1')
+    expect(captureError).toHaveBeenCalledTimes(1)
   })
 })

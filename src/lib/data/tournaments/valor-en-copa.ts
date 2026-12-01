@@ -41,9 +41,13 @@ export function esSinColumnasDeValorEnCopa(error: unknown): boolean {
  * Tolera el error «sin columnas» (todo vale 1). La columna ausente (42703/PGRST204) es esperable mientras la migración
  * espera aprobación; un 42501 NO: con la migración aplicada es un GRANT perdido y se reporta, no se calla.
  */
+// Un GRANT perdido no se arregla solo: basta un aviso por proceso (la lectura corre en el polling de la copa).
+let sinPermisoReportado = false
+
 function toleraSinColumnas(error: unknown, contexto: string, torneoId: string): boolean {
   if (!esSinColumnasDeValorEnCopa(error)) return false
-  if ((error as { code?: string }).code === '42501') {
+  if ((error as { code?: string }).code === '42501' && !sinPermisoReportado) {
+    sinPermisoReportado = true
     void captureError(error, { context: `valor-en-copa.${contexto}.sin-permiso`, meta: { torneoId } })
   }
   return true
