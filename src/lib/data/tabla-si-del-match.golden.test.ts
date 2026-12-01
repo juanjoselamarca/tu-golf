@@ -99,6 +99,13 @@ describe('GOLDEN LB-22 — Los Leones, la tabla de SI del match es la del que re
     expect(conGolpe).toEqual(new Set([4, 7, 9, 2, 8, 5]))
   })
 
+  it('Fable #950 P2-b: otro error leyendo si_course_id (red) LANZA; no cae callado a la carta VARONES', async () => {
+    await expect(hoyosConGolpe({
+      holes: 9, ch: { maria: 16, pedro: 10 }, siCourseId: DAMAS, jugadorId: 'maria',
+      errorRonda: { code: '08006', message: 'connection failure' },
+    })).rejects.toMatchObject({ code: '08006' })
+  })
+
   it('18 hoyos, dif. 6 con carta DAMAS → SI 1-6 de damas: hoyos 4, 13, 7, 15, 9 y 12', async () => {
     const { conGolpe } = await hoyosConGolpe({ holes: 18, ch: { maria: 22, pedro: 16 }, siCourseId: DAMAS, jugadorId: 'maria' })
     expect(conGolpe).toEqual(new Set([4, 13, 7, 15, 9, 12]))

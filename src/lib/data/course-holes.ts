@@ -21,7 +21,6 @@ import {
 } from '@/golf/courses/hoyos-de-la-ronda'
 import { conLaTablaDeSi } from '@/golf/ronda-libre/tabla-si-del-match'
 import { modoDeJuego } from '@/golf/core/rules'
-import { captureError } from '@/lib/error-tracking'
 
 /** Cliente mínimo que necesita este módulo (sirve anon, ssr o service role). */
 type MinimalClient = Pick<SupabaseClient, 'from'>
@@ -90,8 +89,14 @@ export interface RondaLibreParaHoyos {
   modo_juego: string | null | undefined
 }
 
-/** Errores de la lectura de `si_course_id` que significan «la columna no está» (migración sin aplicar o sin GRANT). */
-const SIN_COLUMNA = new Set(['42703', '42501'])
+/**
+ * FUENTE ÚNICA: ¿el error de leer `rondas_libres.si_course_id` significa «la columna no está» (migración
+ * 20261202120000 sin aplicar, 42703, o sin su GRANT, 42501)? Entonces rige la carta de la ronda, como antes.
+ */
+export function esSinColumnaDeTablaDeSi(error: unknown): boolean {
+  const code = (error as { code?: string } | null)?.code ?? ''
+  return code === '42703' || code === '42501'
+}
 
 /**
  * Carta de la tabla de SI congelada del match (`rondas_libres.si_course_id`), o null = rige `course_id`.
@@ -102,12 +107,10 @@ async function cartaDeLaTablaDeSi(supabase: MinimalClient, ronda: RondaLibrePara
   if (ronda.formato_juego !== 'match_play' || modoDeJuego(ronda.modo_juego) !== 'neto') return null
   const { data, error } = await supabase.from('rondas_libres').select('si_course_id').eq('id', ronda.id).maybeSingle()
   if (error) {
-    // Sin la columna rige la carta de la ronda (como antes). Otro error (red): también, por esta lectura;
-    // la próxima la corrige. Queda registrado.
-    if (!SIN_COLUMNA.has((error as { code?: string }).code ?? '')) {
-      void captureError(error, { context: 'course-holes.si-del-match', level: 'warning', meta: { rondaId: ronda.id } })
-    }
-    return null
+    // Sin la columna rige la carta de la ronda (como antes). Otro error (red, timeout) LANZA, igual que la
+    // lectura de los hoyos: caer a la carta de la ronda repartiría los golpes con la tabla equivocada en silencio.
+    if (esSinColumnaDeTablaDeSi(error)) return null
+    throw error
   }
   return (data as { si_course_id?: string | null } | null)?.si_course_id ?? null
 }
