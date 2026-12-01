@@ -54,12 +54,13 @@ export default function CopaRyder({ copa, audiencia = 'player', cerrada = false,
   useEffect(() => {
     // El match puede aparecer recién con una respuesta del polling: se abre cuando existe, y una sola vez.
     if (!pedido || llevado.current) return
-    llevado.current = true
     setAbierto(pedido)
     // Tras pintar el match abierto: a la vista bajo la barra fija y con el foco del teclado y del lector en su fila.
+    // «Llevado» recién cuando de verdad se hizo: un efecto cancelado (desmontaje, StrictMode) no se lo salta.
     const raf = requestAnimationFrame(() => {
       const fila = filaPedida.current
       if (!fila) return
+      llevado.current = true
       fila.focus({ preventScroll: true })
       const quieto = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
       window.scrollTo({ top: Math.max(0, fila.getBoundingClientRect().top + window.scrollY - ALTO_NAVBAR_PX - 8), behavior: quieto ? 'auto' : 'smooth' })
