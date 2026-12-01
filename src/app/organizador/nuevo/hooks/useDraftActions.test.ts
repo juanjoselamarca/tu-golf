@@ -16,8 +16,12 @@ vi.mock('@/lib/data/tournament-drafts', () => data)
 
 import { useDraftActions } from './useDraftActions'
 
+// Varios tests reemplazan `flush` del store; los de LB-19 necesitan el real.
+const realFlush = useDraftStore.getState().flush
+
 beforeEach(() => {
   vi.clearAllMocks()
+  useDraftStore.setState({ flush: realFlush })
   useDraftStore.getState().reset()
   window.localStorage.clear()
   data.saveDraftPartial.mockResolvedValue({ kind: 'ok', version: 2, config: createInitialConfig() })
@@ -117,6 +121,55 @@ describe('useDraftActions', () => {
 
     expect(window.localStorage.getItem('draft:d1:queue')).toBeNull()
     expect(window.localStorage.getItem('draft:d1:invalid')).toBeNull()
+  })
+
+  it('LB-19: un cambio tardío durante y después de crear no manda PATCH al torneo ya creado', async () => {
+    initStore('d1')
+    let resolveCreate!: (v: { tournament_id: string; slug: string }) => void
+    data.createTournamentFromDraft.mockImplementation(
+      () => new Promise((r) => { resolveCreate = r }),
+    )
+    const { result } = renderHook(() => useDraftActions())
+    let creating!: Promise<void>
+    act(() => { creating = result.current.createTournament() })
+    await vi.waitFor(() => expect(data.createTournamentFromDraft).toHaveBeenCalled())
+
+    // Blur del nombre mientras el server convierte el borrador.
+    act(() => useDraftStore.getState().applyChange({ name: 'Durante' }, 'manual'))
+    await new Promise((r) => setTimeout(r, 700))
+    expect(data.saveDraftPartial).not.toHaveBeenCalled()
+
+    await act(async () => {
+      resolveCreate({ tournament_id: 't1', slug: 'copa' })
+      await creating
+    })
+    // Efecto o blur tardío antes de que el editor se desmonte.
+    act(() => useDraftStore.getState().applyChange({ name: 'Después' }, 'manual'))
+    await new Promise((r) => setTimeout(r, 700))
+
+    expect(data.saveDraftPartial).not.toHaveBeenCalled()
+    expect(useDraftStore.getState().lastError).toBeNull()
+    expect(router.push).toHaveBeenCalledWith('/organizador/copa/jugadores')
+  })
+
+  it('LB-19: si crear falla, lo editado durante la creación se guarda igual', async () => {
+    initStore('d1')
+    let rejectCreate!: (e: Error) => void
+    data.createTournamentFromDraft.mockImplementation(
+      () => new Promise((_, rej) => { rejectCreate = rej }),
+    )
+    const { result } = renderHook(() => useDraftActions())
+    let creating!: Promise<void>
+    act(() => { creating = result.current.createTournament() })
+    await vi.waitFor(() => expect(data.createTournamentFromDraft).toHaveBeenCalled())
+    act(() => useDraftStore.getState().applyChange({ name: 'Durante' }, 'manual'))
+
+    await act(async () => {
+      rejectCreate(new Error('Falta la cancha'))
+      await expect(creating).rejects.toThrow('Falta la cancha')
+    })
+    await vi.waitFor(() => expect(data.saveDraftPartial).toHaveBeenCalledTimes(1))
+    expect(data.saveDraftPartial.mock.calls[0][0].partial).toEqual({ name: 'Durante' })
   })
 
   it('createTournament propaga el error del server (el footer lo muestra)', async () => {
