@@ -441,9 +441,10 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
         if (repintarRef.current) {
           // Volvió la tarjeta: sin cola, el respaldo local es de antes y lo del servidor (lo que anotó el otro) manda.
           // Con cola (se anotó algo entre medio) no se borra nada: lo pendiente igual va por encima al pintar.
-          repintarRef.current = false
+          // El pedido se suelta DESPUÉS de pintar: si pintar lanza, sigue pedido y el reintento de 15 s lo repite.
           olvidarRespaldoDeGolpes(codigo)
           pintarPrimeraVez(c.ronda, false, c.snap.teamEquipos as EquipoDelScorer[])
+          repintarRef.current = false
           setRepintando(false)
         }
         else if (!cargadaRef.current) pintarPrimeraVez(c.ronda, false, c.snap.teamEquipos as EquipoDelScorer[])
@@ -506,6 +507,9 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
               context: 'score_grupo_load', level: errorDeLecturaReportadoRef.current ? 'warning' : 'error',
             })
             errorDeLecturaReportadoRef.current = true
+            // Repintando una tarjeta que volvió (`repintando` congela la pantalla): sin esto quedaba congelada para
+            // siempre. Como sin señal, corre el reintento de 15 s, que vuelve a pedir el repintado.
+            if (repintarRef.current) setConexion('sin_conexion')
             if (!cargadaRef.current && !eligiendoRef.current) {
               setConexion('sin_conexion')
               setLoadError(MENSAJE_SCORER_SIN_CONEXION)

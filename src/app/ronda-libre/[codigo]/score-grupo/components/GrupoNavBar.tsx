@@ -9,6 +9,11 @@ interface GrupoNavBarProps {
   finalizing: boolean
   /** Tarjeta congelada (`tarjetaCongelada`: finalizando, descartando o cambiando quién anota): Finalizar no responde. */
   congelada: boolean
+  /**
+   * Repintando desde el servidor una tarjeta de torneo que volvió a este teléfono (`repintando`): la tarjeta está
+   * congelada y el botón principal lo dice («Actualizando…»), para que no parezcan botones muertos.
+   */
+  actualizando?: boolean
   onPrev: () => void
   onNext: () => void
   onFinalize: () => void
@@ -22,10 +27,12 @@ interface GrupoNavBarProps {
 
 /** Barra inferior del scorer de grupo: Anterior / Siguiente / Finalizar (o «Terminar mi equipo», un celular por equipo). */
 export function GrupoNavBar({
-  currentHoleIdx, isLastHole, canFinalize, finalizing, congelada,
+  currentHoleIdx, isLastHole, canFinalize, finalizing, congelada, actualizando = false,
   onPrev, onNext, onFinalize, terminaEquipo = false, theme,
 }: GrupoNavBarProps) {
   const finalizarInactivo = finalizing || congelada
+  // Finalizando gana (ya lo dice su botón); si no, el botón principal (Siguiente, o Finalizar en el último hoyo).
+  const avisoActualizando = actualizando && !finalizing
   // Desde el hoyo 9 caben tres botones (Anterior · Siguiente · Finalizar): en 390 px los textos largos partían en dos
   // líneas (Juanjo, 26-nov). Con tres, Anterior queda solo con la flecha y Finalizar sin «ronda ✓» a la vista (el
   // nombre accesible sigue completo). Ningún botón parte su texto.
@@ -37,6 +44,7 @@ export function GrupoNavBar({
       padding: '8px 16px', paddingBottom: 'calc(8px + env(safe-area-inset-bottom))',
       display: 'flex', gap: '8px',
     }}>
+      {avisoActualizando && <span role="status" className="sr-only">Actualizando la tarjeta</span>}
       {currentHoleIdx > 0 && (
         <button
           onClick={onPrev}
@@ -55,15 +63,18 @@ export function GrupoNavBar({
       {!isLastHole && (
         <button
           onClick={onNext}
+          disabled={avisoActualizando}
+          aria-busy={avisoActualizando || undefined}
           style={{
             flex: 2, padding: '14px',
             background: theme.gold, color: 'var(--brand-dark)',
             border: 'none', borderRadius: '12px', fontSize: '16px', fontWeight: 600,
-            cursor: 'pointer', minHeight: '48px', whiteSpace: 'nowrap',
+            cursor: avisoActualizando ? 'wait' : 'pointer', minHeight: '48px', whiteSpace: 'nowrap',
             touchAction: 'manipulation', letterSpacing: '0.01em',
+            opacity: avisoActualizando ? 0.7 : 1,
           }}
         >
-          Siguiente {'→'}
+          {avisoActualizando ? 'Actualizando…' : <>Siguiente {'→'}</>}
         </button>
       )}
       {/* Finalize: secondary from hole 9, primary on last hole */}
@@ -86,9 +97,11 @@ export function GrupoNavBar({
             opacity: finalizarInactivo ? 0.7 : 1,
           }}
         >
-          {terminaEquipo
-            ? (finalizing ? 'Terminando…' : tresBotones ? 'Terminar' : 'Terminar mi equipo')
-            : (finalizing ? 'Finalizando…' : tresBotones ? 'Finalizar' : 'Finalizar ronda ✓')}
+          {avisoActualizando && isLastHole
+            ? 'Actualizando…'
+            : terminaEquipo
+              ? (finalizing ? 'Terminando…' : tresBotones ? 'Terminar' : 'Terminar mi equipo')
+              : (finalizing ? 'Finalizando…' : tresBotones ? 'Finalizar' : 'Finalizar ronda ✓')}
         </button>
       )}
     </div>

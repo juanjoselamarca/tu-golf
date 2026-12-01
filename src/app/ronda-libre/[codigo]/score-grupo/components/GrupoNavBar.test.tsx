@@ -91,3 +91,38 @@ describe('GrupoNavBar — tres botones en una línea', () => {
     expect(screen.getByRole('button', { name: 'Finalizar ronda' }).textContent).toBe('Finalizar ronda ✓')
   })
 })
+
+// Revisión Fable PR2 2ª vuelta (P2-2): repintando una tarjeta de torneo que volvió, la tarjeta congelada lo dice.
+describe('GrupoNavBar — actualizando la tarjeta', () => {
+  const pintar = (p: { isLastHole: boolean; actualizando: boolean; finalizing?: boolean }) => {
+    const onNext = vi.fn()
+    render(
+      <GrupoNavBar
+        currentHoleIdx={3} isLastHole={p.isLastHole} canFinalize={p.isLastHole} finalizing={p.finalizing ?? false}
+        congelada={p.actualizando} actualizando={p.actualizando}
+        onPrev={() => {}} onNext={onNext} onFinalize={() => {}} theme={SCORER_THEME}
+      />,
+    )
+    return { onNext }
+  }
+
+  it('Siguiente dice «Actualizando…», no responde y se anuncia', () => {
+    const { onNext } = pintar({ isLastHole: false, actualizando: true })
+    const boton = screen.getByRole('button', { name: 'Actualizando…' }) as HTMLButtonElement
+    expect(boton.disabled).toBe(true)
+    fireEvent.click(boton)
+    expect(onNext).not.toHaveBeenCalled()
+    expect(screen.getByRole('status').textContent).toBe('Actualizando la tarjeta')
+  })
+
+  it('último hoyo: lo dice el botón de Finalizar', () => {
+    pintar({ isLastHole: true, actualizando: true })
+    expect(screen.getByRole('button', { name: 'Finalizar ronda' }).textContent).toBe('Actualizando…')
+  })
+
+  it('inverso: sin actualizar, Siguiente normal y sin aviso', () => {
+    pintar({ isLastHole: false, actualizando: false })
+    expect(screen.getByRole('button', { name: /Siguiente/ })).toBeTruthy()
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+})
