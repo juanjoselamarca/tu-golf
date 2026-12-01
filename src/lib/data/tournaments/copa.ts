@@ -1,0 +1,229 @@
+// src/lib/data/tournaments/copa.ts
+//
+// Copa estilo Ryder de un torneo de match play por grupos (LB Open: Junior vs Senior, LB-4/LB-9).
+// Cada grupo del torneo es UN match: una tarjeta de ronda libre de exactamente 2 jugadores
+// (`motivoGruposDeMatchPlay`). Cada match se calcula con la MISMA cadena que la vista en vivo de
+// su ronda (`cargarRondaLibreEnVivo` → `buildMatchResult` → `matchDeLaRonda`): hoyos con la tabla
+// de SI del match (A2, `fetchHoyosDeLaRondaLibre`) y el course handicap que puntúa
+// (`courseHandicapsDeRonda`). El marcador lo suma el motor puro `calcularCopaMatchPlay`.
+//
+// Lados de la copa: las DOS categorías del torneo (`players.category_id`), ordenadas por nombre
+// (Junior = A, Senior = B). Con otra cantidad de categorías, o un match cuyos jugadores no son
+// uno de cada lado, se muestran los matches sin marcador de copa (`marcador: null`).
+//
+// Oficial = match terminado con la tarjeta cerrada (`rondas_libres.estado = 'finalizada'`);
+// terminado con la tarjeta abierta = "por cerrar" (virtual). Sin adjudicación de WD: el anotador
+// concede los hoyos que faltan y el match se cierra solo (decisión LB-9).
+
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { calcularCopaMatchPlay, puntosDeMatchDeCopa, type EstadoMatchDeCopa, type LadoDeCopa, type MarcadorDeCopa, type MatchDeCopa } from '@/golf/formats/copa-match-play'
+import { displayDesdeJugador, type HoleResult, type MatchResult } from '@/golf/formats/match-play'
+import { parDelMatch } from '@/golf/ronda-libre/formato-tarjeta-de-grupo'
+import { buildMatchResult } from '@/lib/ronda/match'
+import { cargarRondaLibreEnVivo } from '@/lib/data/ronda-libre'
+import type { LeerIndicesDePerfil } from '@/lib/data/indices-de-perfil-lectura'
+
+/** Estado de la tarjeta que cierra el match (la ronda libre se finalizó). */
+export const ESTADO_TARJETA_CERRADA = 'finalizada'
+
+export interface LadoDeLaCopa { id: string; nombre: string }
+
+export interface HoyoDelMatchEnVivo {
+  numero: number
+  par: number
+  /** Golpes brutos; null = sin anotar o concedido (lo dice `resultado`). */
+  golpesA: number | null
+  golpesB: number | null
+  /** Golpes de ventaja que recibe cada uno en el hoyo (los del motor, LB-2). */
+  recibeA: number
+  recibeB: number
+  resultado: HoleResult
+  /** Estado del match tras el hoyo: + = A arriba, − = B arriba. */
+  estado: number
+  /** El match ya estaba decidido antes de este hoyo (no se jugó). */
+  trasElCierre: boolean
+}
+
+export interface JugadorDelMatch { nombre: string; lado: LadoDeCopa | null }
+
+export interface MatchEnVivo {
+  /** Id del grupo del torneo. */
+  id: string
+  grupo: string
+  /** Código de la ronda libre (tarjeta del match), para abrirla. */
+  codigo: string | null
+  a: JugadorDelMatch
+  b: JugadorDelMatch
+  estado: EstadoMatchDeCopa
+  /** "3&2", "1 UP", "AS"… (terminado) o "2 UP", "AS" (en juego). Vacío sin empezar. */
+  marcador: string
+  /** Quién va arriba o ganó; null = AS o sin empezar. */
+  lider: 'a' | 'b' | null
+  jugados: number
+  hoyos: HoyoDelMatchEnVivo[]
+}
+
+/**
+ * Por qué la copa no tiene marcador. Se le muestra al organizador (`audiencia` organizer) para que lo
+ * corrija antes de que el espectador vea una copa sin puntos; /pre-torneo lo revisa.
+ */
+export type MotivoSinMarcador =
+  | { motivo: 'sin_dos_categorias'; categorias: number }
+  /** La tarjeta del grupo no tiene exactamente 2 jugadores: no es un match. */
+  | { motivo: 'match_incompleto'; grupo: string; jugadores: number }
+  /** Un jugador de la tarjeta sin enlace a su inscripción (`tournament_group_players.jugador_ronda_id`): sin categoría que leer. */
+  | { motivo: 'jugador_sin_enlace'; grupo: string; jugador: string }
+  | { motivo: 'jugador_sin_lado'; grupo: string; jugador: string }
+  | { motivo: 'mismo_lado'; grupo: string; lado: string }
+
+export interface CopaEnVivo {
+  lados: Record<LadoDeCopa, LadoDeLaCopa> | null
+  marcador: MarcadorDeCopa | null
+  /** Vacío si hay marcador. */
+  sinMarcador: MotivoSinMarcador[]
+  matches: MatchEnVivo[]
+}
+
+/** Cómo quedó armado un match, para sus motivos: los que no se pueden leer no se miran por lado. */
+export interface ArmadoDelMatch extends Pick<MatchEnVivo, 'grupo' | 'a' | 'b'> {
+  /** Filas de la tarjeta del grupo (un match = 2). */
+  jugadoresEnTarjeta: number
+  /** Nombres de las filas de la tarjeta sin enlace a su inscripción. */
+  sinEnlace: readonly string[]
+}
+
+/**
+ * Los motivos de un torneo sin marcador de copa, en el orden de sus grupos. Primero lo que impide leer el match
+ * (incompleto, sin enlace), aunque falten las categorías; después, con lados, a quién le falta o sobra un lado.
+ * Un jugador se reporta una sola vez, por el motivo más de fondo.
+ */
+export function motivosSinMarcador(
+  lados: Record<LadoDeCopa, LadoDeLaCopa> | null,
+  categorias: number,
+  matches: ReadonlyArray<ArmadoDelMatch>,
+): MotivoSinMarcador[] {
+  const motivos: MotivoSinMarcador[] = lados ? [] : [{ motivo: 'sin_dos_categorias', categorias }]
+  for (const m of matches) {
+    if (m.jugadoresEnTarjeta !== 2) { motivos.push({ motivo: 'match_incompleto', grupo: m.grupo, jugadores: m.jugadoresEnTarjeta }); continue }
+    const sinEnlace = new Set(m.sinEnlace)
+    for (const jugador of sinEnlace) motivos.push({ motivo: 'jugador_sin_enlace', grupo: m.grupo, jugador })
+    if (!lados || sinEnlace.size > 0) continue
+    const sinLado = [m.a, m.b].filter((j) => !j.lado)
+    for (const j of sinLado) motivos.push({ motivo: 'jugador_sin_lado', grupo: m.grupo, jugador: j.nombre })
+    if (sinLado.length === 0 && m.a.lado === m.b.lado) motivos.push({ motivo: 'mismo_lado', grupo: m.grupo, lado: lados[m.a.lado as LadoDeCopa].nombre })
+  }
+  return motivos
+}
+
+/** Nombre de una fila que falta en un match incompleto. */
+const SIN_RIVAL = '—'
+
+interface GrupoDelTorneo {
+  id: string
+  name: string
+  ronda_libre_id: string | null
+  tournament_group_players: Array<{ player_id: string; jugador_ronda_id?: string | null }> | null
+}
+
+/** Las dos categorías como lados (por nombre: Junior antes que Senior). null si no son exactamente dos. */
+export function ladosDeLaCopa(categorias: ReadonlyArray<{ id: string; name: string }>): Record<LadoDeCopa, LadoDeLaCopa> | null {
+  if (categorias.length !== 2) return null
+  const [a, b] = [...categorias].sort((x, y) => x.name.localeCompare(y.name, 'es'))
+  return { A: { id: a.id, nombre: a.name }, B: { id: b.id, nombre: b.name } }
+}
+
+/** Marcador corto del match y quién lidera (sin perspectiva: A = primer jugador de la tarjeta). */
+export function marcadorDelMatch(r: MatchResult | null): { marcador: string; lider: 'a' | 'b' | null } {
+  if (!r || (!r.isFinished && r.holesPlayed === 0)) return { marcador: '', lider: null }
+  if (r.isFinished) return r.winner == null ? { marcador: 'AS', lider: null } : { marcador: r.display, lider: r.winner }
+  return { marcador: displayDesdeJugador(Math.abs(r.state), 'a'), lider: r.state > 0 ? 'a' : r.state < 0 ? 'b' : null }
+}
+
+/**
+ * Arma la copa de un torneo de match play. Un error al leer cualquier match LANZA: un marcador
+ * con un match de menos sería un resultado incorrecto (la ruta pública responde 503 sin CDN y el
+ * navegador conserva lo último bueno).
+ */
+export async function armarCopaDelTorneo(
+  supabase: SupabaseClient,
+  torneo: { id: string; categories: ReadonlyArray<{ id: string; name: string }> | null; tournament_groups: readonly GrupoDelTorneo[] | null },
+  leerIndices: LeerIndicesDePerfil | null,
+): Promise<CopaEnVivo> {
+  const grupos = (torneo.tournament_groups ?? []).filter((g) => g.ronda_libre_id)
+  const rondaIds = grupos.map((g) => g.ronda_libre_id as string)
+  if (rondaIds.length === 0) {
+    const sinGrupos = ladosDeLaCopa(torneo.categories ?? [])
+    return { lados: sinGrupos, marcador: null, sinMarcador: motivosSinMarcador(sinGrupos, torneo.categories?.length ?? 0, []), matches: [] }
+  }
+
+  const [{ data: rondas, error: rErr }, { data: inscritos, error: pErr }] = await Promise.all([
+    supabase.from('rondas_libres').select('id, codigo').in('id', rondaIds),
+    supabase.from('players').select('id, category_id').eq('tournament_id', torneo.id),
+  ])
+  if (rErr) throw rErr
+  if (pErr) throw pErr
+  const codigoDe = new Map(((rondas ?? []) as Array<{ id: string; codigo: string }>).map((r) => [r.id, r.codigo]))
+  const categoriaDe = new Map(((inscritos ?? []) as Array<{ id: string; category_id: string | null }>).map((p) => [p.id, p.category_id]))
+  const lados = ladosDeLaCopa(torneo.categories ?? [])
+  const ladoDeCategoria = (cat: string | null | undefined): LadoDeCopa | null =>
+    !lados || !cat ? null : cat === lados.A.id ? 'A' : cat === lados.B.id ? 'B' : null
+
+  const cargados = await Promise.all(grupos.map(async (g) => {
+    const codigo = codigoDe.get(g.ronda_libre_id as string) ?? null
+    if (!codigo) throw new Error(`copa: la tarjeta del grupo ${g.id} no tiene código`)
+    const res = await cargarRondaLibreEnVivo(supabase, codigo, leerIndices)
+    if (res.status !== 'ok') throw new Error(`copa: la tarjeta ${codigo} respondió ${res.status}`)
+    return { g, codigo, res }
+  }))
+
+  const deCopa: MatchDeCopa[] = []
+  const armados: ArmadoDelMatch[] = []
+  const matches: MatchEnVivo[] = cargados.map(({ g, codigo, res }) => {
+    const { ronda, parMap, siMap, courseHcpMap } = res
+    const resultado = buildMatchResult(ronda, parMap, siMap, courseHcpMap)
+    const par = parDelMatch(ronda.ronda_libre_jugadores)
+    const filas = ronda.ronda_libre_jugadores
+    const playerDe = new Map((g.tournament_group_players ?? []).flatMap((p) => (p.jugador_ronda_id ? [[p.jugador_ronda_id, p.player_id] as const] : [])))
+    const ladoDe = (jugadorId: string | undefined) => ladoDeCategoria(categoriaDe.get(playerDe.get(jugadorId ?? '') ?? ''))
+    const a: JugadorDelMatch = { nombre: (par?.[0] ?? filas[0])?.nombre || SIN_RIVAL, lado: ladoDe(par?.[0].id) }
+    const b: JugadorDelMatch = { nombre: (par?.[1] ?? filas[1])?.nombre || SIN_RIVAL, lado: ladoDe(par?.[1].id) }
+    armados.push({
+      grupo: g.name, a, b,
+      jugadoresEnTarjeta: filas.length,
+      sinEnlace: filas.filter((f) => !playerDe.has(f.id)).map((f) => f.nombre || SIN_RIVAL),
+    })
+    const match: MatchDeCopa = {
+      id: g.id,
+      ladoDeA: a.lado ?? 'A',
+      resultado,
+      tarjetaCerrada: ronda.estado === ESTADO_TARJETA_CERRADA,
+    }
+    if (a.lado && b.lado && a.lado !== b.lado) deCopa.push(match)
+    return {
+      id: g.id,
+      grupo: g.name,
+      codigo,
+      a,
+      b,
+      estado: puntosDeMatchDeCopa(match).estado,
+      ...marcadorDelMatch(resultado),
+      jugados: resultado?.holesPlayed ?? 0,
+      hoyos: (resultado?.holes ?? []).map((h) => ({
+        numero: h.numero,
+        par: h.par,
+        golpesA: h.grossA,
+        golpesB: h.grossB,
+        recibeA: h.strokesA,
+        recibeB: h.strokesB,
+        resultado: h.result,
+        estado: h.matchState,
+        trasElCierre: h.afterMatchEnd,
+      })),
+    }
+  })
+
+  // Marcador solo si TODOS los matches son uno de cada lado: con uno mal armado la copa mentiría.
+  const sinMarcador = motivosSinMarcador(lados, torneo.categories?.length ?? 0, armados)
+  const marcador = sinMarcador.length === 0 && deCopa.length === matches.length ? calcularCopaMatchPlay(deCopa) : null
+  return { lados, marcador, sinMarcador, matches }
+}

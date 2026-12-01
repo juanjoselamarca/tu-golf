@@ -1,0 +1,150 @@
+// Textos y forma de la copa Ryder en vivo (LB-4, lienzo 10/10b/10c). Puros: los prueba copa-texto.test.ts.
+import type { HoleResult } from '@/golf/formats/match-play'
+import type { CopaEnVivo, HoyoDelMatchEnVivo, LadoDeLaCopa, MatchEnVivo, MotivoSinMarcador } from '@/lib/data/tournaments/copa'
+import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
+import type { HoyoDelDuelo } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchStrip'
+
+/** 3.5 → "3½", 0.5 → "½", 2 → "2". */
+export function puntosDeCopa(n: number): string {
+  const entero = Math.floor(n)
+  const medio = n - entero >= 0.5
+  if (!medio) return String(entero)
+  return entero === 0 ? '½' : `${entero}½`
+}
+
+/** Lo que el organizador tiene que corregir para que la copa tenga marcador. */
+export function textoSinMarcador(m: MotivoSinMarcador, lados: Record<LadoDeCopa, LadoDeLaCopa> | null): string {
+  if (m.motivo === 'sin_dos_categorias') return `La copa necesita exactamente 2 categorías y el torneo tiene ${m.categorias}.`
+  if (m.motivo === 'mismo_lado') return `${m.grupo}: los dos jugadores son ${m.lado}.`
+  if (m.motivo === 'match_incompleto') return `${m.grupo} tiene ${m.jugadores} ${m.jugadores === 1 ? 'jugador' : 'jugadores'}; un match es de 2.`
+  if (m.motivo === 'jugador_sin_enlace') return `${m.jugador} (${m.grupo}) está en la tarjeta pero no enlazado a su inscripción.`
+  const lado = lados ? `${lados.A.nombre} o ${lados.B.nombre}` : 'una categoría'
+  return `Falta asignar ${lado} a ${m.jugador} (${m.grupo}).`
+}
+
+/** Titular de la copa: decidida, virtual o qué falta para ganar. */
+export function titularDeLaCopa(copa: CopaEnVivo): string | null {
+  const { lados, marcador } = copa
+  if (!lados || !marcador) return null
+  if (marcador.decidida === 'empate') return 'Copa empatada'
+  if (marcador.decidida) return `${lados[marcador.decidida].nombre} gana la copa`
+  if (marcador.virtual === 'empate') return 'Copa empatada · falta cerrar tarjetas'
+  if (marcador.virtual) return `${lados[marcador.virtual].nombre} gana · falta cerrar tarjetas`
+  // Ya no se juega nada y quedan matches cortados (tarjeta cerrada a medio match): los resuelve el comité.
+  if (marcador.enJuego === 0 && marcador.sinEmpezar === 0 && marcador.sinTerminar > 0) {
+    return `Falta resolver ${marcador.sinTerminar} ${marcador.sinTerminar === 1 ? 'match' : 'matches'}`
+  }
+  return `Gana el primero en llegar a ${puntosDeCopa(marcador.puntosParaGanar)}`
+}
+
+const ESPEJO: Record<HoleResult, HoleResult> = {
+  won_a: 'won_b', won_b: 'won_a', conceded_a: 'conceded_b', conceded_b: 'conceded_a', halved: 'halved', not_played: 'not_played',
+}
+
+/**
+ * El match con el jugador del primer equipo (Junior) a la izquierda, como la tabla JUNIOR | SENIOR. El motor
+ * arma el match en el orden de la tarjeta, que puede venir al revés: acá se da vuelta todo (jugadores, líder,
+ * golpes, resultado y signo del estado). Sin equipos o con los dos del mismo lado queda como viene.
+ */
+export function orientarMatch(m: MatchEnVivo): MatchEnVivo {
+  if (!(m.a.lado === 'B' && m.b.lado === 'A')) return m
+  return {
+    ...m,
+    a: m.b,
+    b: m.a,
+    lider: m.lider === 'a' ? 'b' : m.lider === 'b' ? 'a' : null,
+    hoyos: m.hoyos.map((h) => ({
+      ...h,
+      golpesA: h.golpesB, golpesB: h.golpesA, recibeA: h.recibeB, recibeB: h.recibeA,
+      resultado: ESPEJO[h.resultado], estado: h.estado === 0 ? 0 : -h.estado,
+    })),
+  }
+}
+
+/** Hoyos que faltan por jugar (los posteriores al cierre no cuentan: ya no se juegan). */
+export function hoyosQueQuedan(m: Pick<MatchEnVivo, 'hoyos'>): number {
+  return m.hoyos.filter((h) => h.resultado === 'not_played' && !h.trasElCierre).length
+}
+
+/**
+ * Nombre corto de cada jugador para el titular y la tabla: el apellido ("Pérez"); si los dos comparten apellido
+ * (padre e hijo), el nombre de pila; si también, el nombre completo. No confundir con `nombresCortos` de
+ * tabla-del-juego.ts (la Timba: primer nombre de N jugadores).
+ */
+export function apellidosDelMatch(a: string, b: string): { a: string; b: string } {
+  const partes = (n: string) => n.trim().split(/\s+/).filter(Boolean)
+  const pa = partes(a)
+  const pb = partes(b)
+  const apellidoA = pa[pa.length - 1] ?? a
+  const apellidoB = pb[pb.length - 1] ?? b
+  if (apellidoA.toLowerCase() !== apellidoB.toLowerCase()) return { a: apellidoA, b: apellidoB }
+  const pilaA = pa[0] ?? a
+  const pilaB = pb[0] ?? b
+  if (pilaA.toLowerCase() !== pilaB.toLowerCase()) return { a: pilaA, b: pilaB }
+  return { a, b }
+}
+
+const terminado = (m: Pick<MatchEnVivo, 'estado'>) => m.estado === 'cerrado' || m.estado === 'por_cerrar'
+const quedanTexto = (n: number) => (n === 1 ? 'queda 1' : `quedan ${n}`)
+
+/** Columna central de la fila: el estado grande y, debajo, lo que queda ("1 UP" / "quedan 3"). */
+export function columnaDelMatch(m: MatchEnVivo): { principal: string; secundaria: string | null } {
+  switch (m.estado) {
+    case 'sin_empezar': return { principal: 'Por salir', secundaria: null }
+    // Tarjeta cerrada a medio match: ya no queda nada por jugar; lo resuelve el comité.
+    case 'sin_terminar': return { principal: 'Sin terminar', secundaria: `${m.jugados} de ${m.hoyos.length}` }
+    case 'en_juego': return { principal: m.lider ? m.marcador : 'Iguales', secundaria: quedanTexto(hoyosQueQuedan(m)) }
+    case 'cerrado':
+    case 'por_cerrar': {
+      const principal = m.lider ? `Ganó ${m.marcador}` : 'Empate'
+      if (m.estado === 'por_cerrar') return { principal, secundaria: 'Falta cerrar la tarjeta' }
+      return { principal, secundaria: m.lider ? 'Final' : '½ y ½' }
+    }
+  }
+}
+
+/** Titular del match abierto: "1 UP Pérez con 3 por jugar" y debajo "6 de 9 hoyos". */
+export function titularDelMatch(m: MatchEnVivo): { titular: string; detalle: string | null } {
+  const cortos = apellidosDelMatch(m.a.nombre, m.b.nombre)
+  const lider = m.lider ? cortos[m.lider] : null
+  const avance = `${m.jugados} de ${m.hoyos.length} hoyos`
+  if (m.estado === 'sin_empezar') return { titular: 'Por salir', detalle: null }
+  if (m.estado === 'sin_terminar') {
+    return { titular: 'Sin terminar', detalle: `${lider ? `${m.marcador} ${lider}` : 'Iguales'} tras ${avance}` }
+  }
+  if (m.estado === 'en_juego') {
+    const q = hoyosQueQuedan(m)
+    return { titular: lider ? `${m.marcador} ${lider} con ${q} por jugar` : `Iguales con ${q} por jugar`, detalle: avance }
+  }
+  const titular = lider ? `Ganó ${lider} ${m.marcador}` : 'Empate, ½ punto cada uno'
+  return { titular, detalle: m.estado === 'por_cerrar' ? 'Falta cerrar la tarjeta' : 'Final' }
+}
+
+/** Texto del marcador con nombre, para el lector de pantalla: "Ana 2 UP", "Ana gana 3&2", "AS", "Empate". */
+export function marcadorConNombre(m: MatchEnVivo): string {
+  if (!m.marcador) return ''
+  if (!m.lider) return terminado(m) ? 'Empate' : 'AS'
+  const nombre = m.lider === 'a' ? m.a.nombre : m.b.nombre
+  return terminado(m) ? `${nombre} gana ${m.marcador}` : `${nombre} ${m.marcador}`
+}
+
+/**
+ * Lo que lee el lector de pantalla en la fila del match: los dos nombres, el estado con el nombre del líder y lo que
+ * dice debajo. Un match sin terminar (tarjeta cerrada a medio match) dice «Sin terminar», nunca un marcador en juego.
+ */
+export function etiquetaDelMatch(m: MatchEnVivo): string {
+  const nombres = `${m.a.nombre} contra ${m.b.nombre}.`
+  if (m.estado === 'sin_terminar') {
+    return `${nombres} Sin terminar tras ${m.jugados} de ${m.hoyos.length} hoyos, ${m.lider ? marcadorConNombre(m) : 'iguales'}`
+  }
+  const { principal, secundaria } = columnaDelMatch(m)
+  return `${nombres} ${marcadorConNombre(m) || principal}${secundaria ? `, ${secundaria}` : ''}`
+}
+
+/** Los hoyos del match en la forma de la vista de espectador de match play (MatchStrip / MatchDetailTable). */
+export function hoyosDelDuelo(hoyos: readonly HoyoDelMatchEnVivo[]): HoyoDelDuelo[] {
+  return hoyos.map((h) => ({
+    numero: h.numero, par: h.par, grossA: h.golpesA, grossB: h.golpesB, strokesA: h.recibeA, strokesB: h.recibeB,
+    netoA: null, netoB: null, result: h.resultado, matchState: h.estado, afterMatchEnd: h.trasElCierre,
+  }))
+}

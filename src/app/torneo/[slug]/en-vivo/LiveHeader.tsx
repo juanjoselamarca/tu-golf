@@ -167,7 +167,8 @@ export default function LiveHeader({ tournament, lastUpdate, audiencia = 'player
           </div>
         )}
         {!showProgress && <div />}
-        <ConnectionStatus />
+        {/* Sin torneo en curso no hay nada «en vivo»: el indicador mentiría sobre una copa ya decidida. */}
+        {tournament.live && <ConnectionStatus />}
       </div>
     </div>
   )

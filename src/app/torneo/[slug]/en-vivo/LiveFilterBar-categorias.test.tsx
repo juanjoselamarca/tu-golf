@@ -19,3 +19,14 @@ describe('LiveFilterBar — filtro de categoría', () => {
     expect(screen.getByLabelText('Categoría')).toBeTruthy()
   })
 })
+
+describe('LiveFilterBar — sin nada que filtrar (copa Ryder: grupos ocultos)', () => {
+  it('sin grupos no muestra un selector con solo «Todos»', () => {
+    render(<LiveFilterBar {...base} groups={[]} categories={[{ id: 'c1', name: 'Damas' }]} />)
+    expect(screen.queryByLabelText('Grupo')).toBeNull()
+  })
+  it('sin categorías, grupos, «Solo mi grupo» ni TV: la barra no se pinta', () => {
+    const { container } = render(<LiveFilterBar {...base} groups={[]} categories={[]} onTVMode={undefined} />)
+    expect(container.firstChild).toBeNull()
+  })
+})

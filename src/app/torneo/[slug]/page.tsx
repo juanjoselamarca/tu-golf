@@ -13,6 +13,7 @@ import Link from 'next/link'
 import { indicesDePerfil } from '@/lib/data/indices-de-perfil'
 import { nombresDePerfil } from '@/lib/data/nombres-de-perfil'
 import { boardPublicoRondaLibre, etiquetaDelFormato, gwiDelBoardPublico, vistaPublica, type VistaPublica } from '@/lib/data/tournaments/vista-publica'
+import { leerTorneoPublicaNetoCompleto } from '@/lib/data/tournaments/neto-completo'
 import { AvisoSoloBruto } from './components/AvisoSoloBruto'
 import TournamentTabs from '@/components/TournamentTabs'
 import type { GroupData } from '@/components/TournamentTabs'
@@ -222,7 +223,9 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
     // Qué puede VER este visor (decisiones de producto 08-oct, `vista-publica.ts`):
     // sin sesión no viaja nada neto, y en un torneo neto la clasificación es la
     // bruta. Sólo el camino de ronda libre (ver la rama legacy, abajo).
-    vista = vistaPublica({ visorConSesion: !!viewer, caminoRondaLibre: hasRondaLibreGroups, modoJuego, formatoJuego })
+    // LB-5 (D1): match play, o equipos con hándicap del comité, se publican completos. Misma lectura que el en vivo.
+    const publicaNetoCompleto = hasRondaLibreGroups && await leerTorneoPublicaNetoCompleto(supabase, formatoJuego, groups.map((g) => g.ronda_libre_id).filter(Boolean) as string[])
+    vista = vistaPublica({ visorConSesion: !!viewer, caminoRondaLibre: hasRondaLibreGroups, modoJuego, formatoJuego, publicaNetoCompleto })
 
     if (hasRondaLibreGroups) {
       const rondaIds = groups.map((g) => g.ronda_libre_id).filter(Boolean) as string[]
@@ -301,9 +304,9 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
   }
 
   // `players` es el ranking PRIMARIO: en Stableford ordena por puntos y `p.total`
-  // son puntos (sin signo). En la vista bruta de un Stableford neto, `vista.formato`
+  // son puntos (sin signo). Con las filas en bruto de un Stableford neto, `vista.formatoFilas`
   // es stroke play y `p.total` es vs par bruto.
-  const rankingPorPuntos = vista.formato === 'stableford'
+  const rankingPorPuntos = vista.formatoFilas === 'stableford'
 
   // ── Podio y resultados para compartir (torneos cerrados) ─────────────
   // Fuente única para el podio (top 3), el texto de WhatsApp y la imagen (top 5).
@@ -517,15 +520,15 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
             playersByGross={playersByGross}
             playersByNeto={playersByNeto}
             groups={groupsData}
-            modoJuego={vista.modo}
+            modoJuego={vista.modoFilas}
             totalHoyos={totalHoyos}
             isLive={isLive}
             gwi={gwiDelBoardPublico(
               { gwiInputs: isLive ? gwiInputs : [], handicapOculto },
-              { totalHoyos, modoJuego: vista.modo, formatoJuego: vista.formato },
+              { totalHoyos, modoJuego: vista.modoFilas, formatoJuego: vista.formatoFilas },
             )}
             playerIdToIndex={playerIdToIndex}
-            formato={vista.formato}
+            formato={vista.formatoFilas}
             courseHoles={courseHoles}
             courseHolesByRound={courseHolesByRound}
             courseName={tournament?.courses?.nombre}

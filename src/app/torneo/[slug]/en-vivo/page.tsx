@@ -1,15 +1,17 @@
 // src/app/torneo/[slug]/en-vivo/page.tsx
-// Server component: exige SESIÓN (cualquier cuenta, gratis incluida) + render inicial.
-// No es PRO (decisión 24-nov-2026: la parte operativa del torneo nunca se bloquea),
-// pero tampoco se abre a anónimos: el polling en pleno torneo pesa sobre Supabase.
+// Server component: render inicial. Ruta PÚBLICA de solo lectura (LB-14: el espectador del
+// LB Open entra por link o QR, sin cuenta). Lo que ve cada visor lo decide la regla canónica
+// (`vistaPublica` + `torneoPublicaNetoCompleto`); el polling del anónimo va a la ruta
+// cacheable `/live` (CDN), no pesa sobre Supabase. No es PRO (decisión 24-nov-2026).
 // El Modo TV (/torneo/[slug]/tv) sí sigue siendo PRO. Los datos salen de la
 // fuente única `armarTorneoEnVivo` (la misma que la ruta pública cacheable
 // `/api/torneo/[slug]/live`, de la que LiveView se actualiza por polling).
 
 import { createClient } from '@/utils/supabase/server'
-import { notFound, redirect } from 'next/navigation'
-import { loginUrl } from '@/lib/auth/login-url'
+import { notFound } from 'next/navigation'
 import LiveView from './LiveView'
+import EnVivoDesdeLive from './EnVivoDesdeLive'
+import { captureError } from '@/lib/error-tracking'
 import { armarTorneoEnVivo, fetchTorneoEnVivoRow } from '@/lib/data/tournaments/en-vivo'
 import { SLUG_TORNEO_VALIDO } from '@/lib/data/tournaments/en-vivo-servidor'
 import { indicesDePerfil } from '@/lib/data/indices-de-perfil'
@@ -28,26 +30,35 @@ export default async function LivePage(props: PageProps) {
   if (!SLUG_TORNEO_VALIDO.test(slug)) notFound()
   const supabase = await createClient()
 
-  // PRIMERO verificar que el torneo exista — un slug inexistente es 404, NO un
-  // pedido de login (haría creer que el torneo existe detrás del login).
+  // Un slug inexistente (o no público) es 404.
   const row = await fetchTorneoEnVivoRow(supabase, slug)
   if (!row) notFound()
 
-  // Sin sesión → login, y vuelve acá al entrar. Ruta pública: getUser() (no getPageUser).
+  // Ruta pública: getUser() (no getPageUser). Sin sesión se arma la vista del anónimo.
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect(loginUrl(`/torneo/${slug}/en-vivo`))
 
-  // Visor con sesión (cualquier plan): ve todo. Índices: lectura canónica de #509.
-  const data = await armarTorneoEnVivo(supabase, row, { visorConSesion: true, leerIndices: indicesDePerfil, leerNombres: nombresDePerfil })
+  // Índices: lectura canónica de #509 (servicio; solo entra al cálculo).
+  // Si el armado falla (base lenta, una tarjeta de la copa que no se leyó), el visor sin sesión no ve una pantalla
+  // de error: su navegador arma la vista desde la respuesta cacheada de `/live` y reintenta solo. Con sesión,
+  // error.tsx (Reintentar): su vista puede ser la privada (`/neto`) y no se le muestra la pública en su lugar.
+  let data: Awaited<ReturnType<typeof armarTorneoEnVivo>>
+  try {
+    data = await armarTorneoEnVivo(supabase, row, { visorConSesion: !!user, leerIndices: indicesDePerfil, leerNombres: nombresDePerfil })
+  } catch (err) {
+    if (user) throw err
+    void captureError(err, { context: 'torneo.en-vivo.render-anonimo', meta: { slug } })
+    return <EnVivoDesdeLive slug={slug} />
+  }
   return (
     <LiveView
       tournament={data.tournament}
       players={data.players}
       teams={data.teams}
-      matches={[]}
+      copa={data.copa}
       categories={data.categories}
       groups={data.groups}
-      audiencia={row.organizer_id === user.id ? 'organizer' : 'player'}
+      audiencia={user && row.organizer_id === user.id ? 'organizer' : 'player'}
+      conSesion={!!user}
       fuera={data.fuera}
     />
   )

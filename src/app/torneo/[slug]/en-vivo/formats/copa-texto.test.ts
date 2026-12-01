@@ -1,0 +1,142 @@
+import { describe, it, expect } from 'vitest'
+import type { CopaEnVivo, HoyoDelMatchEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
+import {
+  columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, textoSinMarcador, hoyosQueQuedan, marcadorConNombre, apellidosDelMatch, orientarMatch, puntosDeCopa,
+  titularDeLaCopa, titularDelMatch,
+} from './copa-texto'
+
+const hoyo = (numero: number, extra: Partial<HoyoDelMatchEnVivo> = {}): HoyoDelMatchEnVivo => ({
+  numero, par: 4, golpesA: 4, golpesB: 5, recibeA: 0, recibeB: 0, resultado: 'won_a', estado: 1, trasElCierre: false, ...extra,
+})
+const match = (extra: Partial<MatchEnVivo> = {}): MatchEnVivo => ({
+  id: 'g1', grupo: 'Match 1', codigo: 'C1', a: { nombre: 'Ana', lado: 'A' }, b: { nombre: 'Beto', lado: 'B' },
+  estado: 'en_juego', marcador: '1 UP', lider: 'a', jugados: 1, hoyos: [hoyo(1), hoyo(2, { resultado: 'not_played', golpesA: null, golpesB: null, estado: 0 })],
+  ...extra,
+})
+const LADOS = { A: { id: 'j', nombre: 'Junior' }, B: { id: 's', nombre: 'Senior' } }
+const marcador = (extra: Partial<NonNullable<CopaEnVivo['marcador']>> = {}): NonNullable<CopaEnVivo['marcador']> => ({
+  oficial: { A: 0, B: 0 }, proyectado: { A: 0, B: 0 }, cerrados: 0, porCerrar: 0, enJuego: 0, sinEmpezar: 6, sinTerminar: 0,
+  puntosParaGanar: 3.5, decidida: null, virtual: null, ...extra,
+})
+
+describe('copa-texto', () => {
+  it('puntos con medio', () => {
+    expect([0, 0.5, 1, 3.5, 6].map(puntosDeCopa)).toEqual(['0', '½', '1', '3½', '6'])
+  })
+
+  it('titular: decidida, virtual, empate y lo que falta', () => {
+    const copa = (m: ReturnType<typeof marcador>): CopaEnVivo => ({ lados: LADOS, marcador: m, sinMarcador: [], matches: [] })
+    expect(titularDeLaCopa(copa(marcador()))).toBe('Gana el primero en llegar a 3½')
+    expect(titularDeLaCopa(copa(marcador({ decidida: 'A' })))).toBe('Junior gana la copa')
+    expect(titularDeLaCopa(copa(marcador({ decidida: 'empate' })))).toBe('Copa empatada')
+    expect(titularDeLaCopa(copa(marcador({ virtual: 'B' })))).toBe('Senior gana · falta cerrar tarjetas')
+    expect(titularDeLaCopa({ lados: null, marcador: null, sinMarcador: [], matches: [] })).toBeNull()
+  })
+
+  it('titular: nada en juego ni por salir y matches sin terminar → lo que tiene que resolver el comité', () => {
+    const copa = (m: ReturnType<typeof marcador>): CopaEnVivo => ({ lados: LADOS, marcador: m, sinMarcador: [], matches: [] })
+    expect(titularDeLaCopa(copa(marcador({ sinEmpezar: 0, cerrados: 5, sinTerminar: 1 })))).toBe('Falta resolver 1 match')
+    expect(titularDeLaCopa(copa(marcador({ sinEmpezar: 0, cerrados: 4, sinTerminar: 2 })))).toBe('Falta resolver 2 matches')
+    // Con algo en juego o por salir, todavía se juega: el titular de siempre.
+    expect(titularDeLaCopa(copa(marcador({ sinEmpezar: 0, enJuego: 1, sinTerminar: 1 })))).toBe('Gana el primero en llegar a 3½')
+    expect(titularDeLaCopa(copa(marcador({ sinEmpezar: 1, sinTerminar: 1 })))).toBe('Gana el primero en llegar a 3½')
+    // Decidida igual manda.
+    expect(titularDeLaCopa(copa(marcador({ sinEmpezar: 0, sinTerminar: 1, decidida: 'A' })))).toBe('Junior gana la copa')
+  })
+
+  // 9 hoyos: 6 jugados (Ana 1 UP) y 3 por jugar, como el lienzo 10b.
+  const nueve = (): MatchEnVivo => match({
+    a: { nombre: 'Agustín Pérez', lado: 'A' }, b: { nombre: 'Cristián Ross', lado: 'B' }, jugados: 6,
+    hoyos: [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => n <= 6 ? hoyo(n) : hoyo(n, { resultado: 'not_played', golpesA: null, golpesB: null })),
+  })
+
+  it('columna central: estado grande y lo que queda', () => {
+    expect(columnaDelMatch(match({ estado: 'sin_empezar', marcador: '', lider: null, jugados: 0 }))).toEqual({ principal: 'Por salir', secundaria: null })
+    expect(columnaDelMatch(nueve())).toEqual({ principal: '1 UP', secundaria: 'quedan 3' })
+    expect(columnaDelMatch({ ...nueve(), marcador: 'AS', lider: null })).toEqual({ principal: 'Iguales', secundaria: 'quedan 3' })
+    expect(columnaDelMatch(match())).toEqual({ principal: '1 UP', secundaria: 'queda 1' })
+    expect(columnaDelMatch(match({ estado: 'cerrado', marcador: '2&1', lider: 'a' }))).toEqual({ principal: 'Ganó 2&1', secundaria: 'Final' })
+    expect(columnaDelMatch(match({ estado: 'cerrado', marcador: 'AS', lider: null }))).toEqual({ principal: 'Empate', secundaria: '½ y ½' })
+    expect(columnaDelMatch(match({ estado: 'por_cerrar', marcador: '2&1', lider: 'b' }))).toEqual({ principal: 'Ganó 2&1', secundaria: 'Falta cerrar la tarjeta' })
+  })
+
+  it('lo que queda no cuenta los hoyos después del cierre', () => {
+    const cerrado = match({ hoyos: [hoyo(1), hoyo(2, { resultado: 'not_played', trasElCierre: true }), hoyo(3, { resultado: 'not_played' })] })
+    expect(hoyosQueQuedan(cerrado)).toBe(1)
+  })
+
+  it('titular del match abierto', () => {
+    expect(titularDelMatch(nueve())).toEqual({ titular: '1 UP Pérez con 3 por jugar', detalle: '6 de 9 hoyos' })
+    expect(titularDelMatch({ ...nueve(), marcador: 'AS', lider: null })).toEqual({ titular: 'Iguales con 3 por jugar', detalle: '6 de 9 hoyos' })
+    expect(titularDelMatch({ ...nueve(), estado: 'cerrado', marcador: '4&3', lider: 'b' })).toEqual({ titular: 'Ganó Ross 4&3', detalle: 'Final' })
+    expect(titularDelMatch({ ...nueve(), estado: 'por_cerrar', marcador: 'AS', lider: null })).toEqual({ titular: 'Empate, ½ punto cada uno', detalle: 'Falta cerrar la tarjeta' })
+    expect(titularDelMatch(match({ estado: 'sin_empezar' }))).toEqual({ titular: 'Por salir', detalle: null })
+  })
+
+  it('nombres cortos: apellido; si se repite, nombre de pila; si también, completo', () => {
+    expect(apellidosDelMatch('Agustín Pérez', 'Cristián Ross')).toEqual({ a: 'Pérez', b: 'Ross' })
+    expect(apellidosDelMatch('Tomás Lamarca', 'Juan José Lamarca')).toEqual({ a: 'Tomás', b: 'Juan' })
+    expect(apellidosDelMatch('Juan Ruiz', 'Juan Ruiz')).toEqual({ a: 'Juan Ruiz', b: 'Juan Ruiz' })
+    expect(apellidosDelMatch('Ana', 'Beto')).toEqual({ a: 'Ana', b: 'Beto' })
+  })
+
+  it('marcador con nombre (lector de pantalla)', () => {
+    expect(marcadorConNombre(match())).toBe('Ana 1 UP')
+    expect(marcadorConNombre(match({ estado: 'cerrado', marcador: '3&2', lider: 'b' }))).toBe('Beto gana 3&2')
+    expect(marcadorConNombre(match({ marcador: 'AS', lider: null }))).toBe('AS')
+    expect(marcadorConNombre(match({ estado: 'cerrado', marcador: 'AS', lider: null }))).toBe('Empate')
+    expect(marcadorConNombre(match({ estado: 'sin_empezar', marcador: '', lider: null }))).toBe('')
+  })
+
+  it('etiqueta de la fila (lector de pantalla): sin terminar dice «Sin terminar», no un marcador en juego', () => {
+    expect(etiquetaDelMatch(match())).toBe('Ana contra Beto. Ana 1 UP, queda 1')
+    expect(etiquetaDelMatch(match({ estado: 'sin_terminar', marcador: '2 UP', jugados: 1 })))
+      .toBe('Ana contra Beto. Sin terminar tras 1 de 2 hoyos, Ana 2 UP')
+    expect(etiquetaDelMatch(match({ estado: 'sin_terminar', marcador: 'AS', lider: null, jugados: 1 })))
+      .toBe('Ana contra Beto. Sin terminar tras 1 de 2 hoyos, iguales')
+    expect(etiquetaDelMatch(match({ estado: 'sin_empezar', marcador: '', lider: null, jugados: 0 }))).toBe('Ana contra Beto. Por salir')
+  })
+
+  it('orientar: el del primer equipo a la izquierda, con todo dado vuelta', () => {
+    const alReves = match({
+      a: { nombre: 'Beto', lado: 'B' }, b: { nombre: 'Ana', lado: 'A' }, lider: 'a',
+      hoyos: [hoyo(1, { golpesA: 4, golpesB: 5, recibeA: 1, recibeB: 0, resultado: 'won_a', estado: 1 }), hoyo(2, { resultado: 'conceded_b', golpesA: null, golpesB: null, estado: 2 })],
+    })
+    const o = orientarMatch(alReves)
+    expect(o.a.nombre).toBe('Ana')
+    expect(o.lider).toBe('b')
+    expect(o.hoyos[0]).toMatchObject({ golpesA: 5, golpesB: 4, recibeA: 0, recibeB: 1, resultado: 'won_b', estado: -1 })
+    expect(o.hoyos[1]).toMatchObject({ resultado: 'conceded_a', estado: -2 })
+    const derecho = match()
+    expect(orientarMatch(derecho)).toBe(derecho)
+    expect(orientarMatch(match({ a: { nombre: 'X', lado: null }, b: { nombre: 'Y', lado: 'A' } })).a.nombre).toBe('X')
+  })
+
+  it('hoyos en la forma de la vista de match play', () => {
+    expect(hoyosDelDuelo([hoyo(3, { recibeB: 1, resultado: 'conceded_a', golpesA: null, golpesB: null, estado: -1, trasElCierre: false })])).toEqual([
+      { numero: 3, par: 4, grossA: null, grossB: null, strokesA: 0, strokesB: 1, netoA: null, netoB: null, result: 'conceded_a', matchState: -1, afterMatchEnd: false },
+    ])
+  })
+
+  it('textoSinMarcador: qué tiene que corregir el organizador', () => {
+    expect(textoSinMarcador({ motivo: 'jugador_sin_lado', grupo: 'Match 2', jugador: 'Cristián Ross' }, LADOS))
+      .toBe('Falta asignar Junior o Senior a Cristián Ross (Match 2).')
+    expect(textoSinMarcador({ motivo: 'mismo_lado', grupo: 'Match 2', lado: 'Junior' }, LADOS))
+      .toBe('Match 2: los dos jugadores son Junior.')
+    expect(textoSinMarcador({ motivo: 'sin_dos_categorias', categorias: 3 }, null))
+      .toBe('La copa necesita exactamente 2 categorías y el torneo tiene 3.')
+    expect(textoSinMarcador({ motivo: 'match_incompleto', grupo: 'Match 2', jugadores: 1 }, LADOS))
+      .toBe('Match 2 tiene 1 jugador; un match es de 2.')
+    expect(textoSinMarcador({ motivo: 'match_incompleto', grupo: 'Match 3', jugadores: 3 }, LADOS))
+      .toBe('Match 3 tiene 3 jugadores; un match es de 2.')
+    expect(textoSinMarcador({ motivo: 'jugador_sin_enlace', grupo: 'Match 2', jugador: 'Cristián Ross' }, LADOS))
+      .toBe('Cristián Ross (Match 2) está en la tarjeta pero no enlazado a su inscripción.')
+  })
+
+  it('tarjeta cerrada con el match sin terminar: «Sin terminar», sin «quedan N»', () => {
+    const cortado = { ...nueve(), estado: 'sin_terminar' as const }
+    expect(columnaDelMatch(cortado)).toEqual({ principal: 'Sin terminar', secundaria: '6 de 9' })
+    expect(titularDelMatch(cortado)).toEqual({ titular: 'Sin terminar', detalle: '1 UP Pérez tras 6 de 9 hoyos' })
+    expect(titularDelMatch({ ...cortado, marcador: 'AS', lider: null })).toEqual({ titular: 'Sin terminar', detalle: 'Iguales tras 6 de 9 hoyos' })
+  })
+})

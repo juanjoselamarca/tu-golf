@@ -35,6 +35,32 @@ description: Smoke test completo antes de un torneo real con jugadores. Protege 
   grupos y `players.tee_id` a los tees equivalentes de la ficha nueva), así que va como migración por PR. Avisar a
   Juanjo y no abrir el torneo hasta que esté aplicada.
 
+- [ ] **Copa de match play por grupos (Ryder): cada match tiene un jugador de cada lado.** Con el torneo ya iniciado:
+  `GET /api/torneo/<slug>/live` → `copa.sinMarcador` tiene que venir vacío (`[]`); cada motivo dice qué corregir
+  (grupo que no es de 2 = `match_incompleto`; jugador de la tarjeta sin enlace a su inscripción = `jugador_sin_enlace`;
+  jugador sin categoría; los dos del mismo lado; el torneo sin exactamente 2 categorías). El organizador lo ve en
+  `/torneo/<slug>/en-vivo`. Antes de iniciarlo, la misma pregunta por SQL de lectura (archivo en el scratchpad, con el slug):
+  ```sql
+  select g.name as grupo, count(*) filter (where c.id is null) as sin_categoria,
+         count(distinct p.category_id) as categorias_distintas, count(*) as jugadores
+  from tournaments t
+  join tournament_groups g on g.tournament_id = t.id
+  join tournament_group_players gp on gp.group_id = g.id
+  join players p on p.id = gp.player_id
+  left join categories c on c.id = p.category_id and c.tournament_id = t.id
+  where t.slug = '<slug>'
+  group by g.name order by g.name;
+  ```
+  Cada fila: `jugadores = 2`, `sin_categoria = 0`, `categorias_distintas = 2`; y el torneo con exactamente 2 categorías.
+  Si no: que el organizador lo corrija antes de abrir (BLOQUEADO).
+- [ ] **Copa: procedimiento del comité para un match «Sin terminar».** Un match cuya tarjeta se cerró a medio camino
+  no suma ni se proyecta; si ya no queda nada en juego ni por salir, la copa dice «Falta resolver N match(es)».
+  Antes de la salida, decirle a cada anotador: (1) no finalizar la tarjeta hasta que el match esté decidido o se
+  jueguen los 9/18 hoyos; (2) si un jugador se retira, «Gana el hoyo» para el rival en cada hoyo que falta (el match
+  se cierra solo, LB-9). Si igual aparece un «Sin terminar»: el comité decide el resultado según las condiciones de
+  la competencia, lo anuncia en el club y avisa a Juanjo/Claude con el grupo y el resultado para corregir la tarjeta
+  después del evento (no se toca prod con el evento en vivo).
+
 ## 3. Smoke test del flujo completo (5 min)
 
 Crear datos reales contra prod, ejecutar el flujo, limpiar al final.
