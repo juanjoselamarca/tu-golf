@@ -32,6 +32,11 @@ function setNavigator(nav: Partial<Navigator>) {
 }
 
 describe('ShareResultsButton', () => {
+  it('mide al menos 44 px de alto (objetivo táctil en cancha)', () => {
+    render(<ShareResultsButton {...props} />)
+    expect(screen.getByRole('button', { name: /compartir resultados/i }).style.minHeight).toBe('44px')
+  })
+
   it('comparte el leaderboard con título = nombre del torneo y los jugadores', async () => {
     const share = vi.fn().mockResolvedValue(undefined)
     setNavigator({ share } as unknown as Navigator)

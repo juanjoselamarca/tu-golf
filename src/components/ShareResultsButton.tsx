@@ -63,6 +63,7 @@ export default function ShareResultsButton({
         border: '1px solid var(--brand-on-bg)',
         color: copied ? 'var(--status-live-fg)' : 'var(--brand-on-bg)',
         padding: '10px 20px',
+        minHeight: '44px', // Objetivo táctil (DESIGN.md): con padding y line-height medía ~43 px.
         borderRadius: '8px',
         fontSize: '14px',
         fontWeight: 600,
