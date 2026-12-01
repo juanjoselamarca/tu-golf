@@ -66,6 +66,8 @@ export interface Player {
   player_name?: string | null
   handicap_at_registration: number | null
   status: string
+  /** Categoría del inscrito; en una copa es su lado (Junior/Senior). null = sin categoría. */
+  category_id?: string | null
   profiles: { name: string; indice: number | null } | null
   categories: { name: string } | null
 }

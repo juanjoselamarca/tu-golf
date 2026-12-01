@@ -148,7 +148,7 @@ export async function deletePlayer(supabase: SupabaseClient, playerId: string): 
  * (sin perfil) salía "—" hasta la primera recarga.
  */
 export const INSCRITOS_DEL_PANEL_SELECT =
-  'id, user_id, player_name, handicap_at_registration, status, profiles(name, indice), categories(name)'
+  'id, user_id, player_name, handicap_at_registration, status, category_id, profiles(name, indice), categories(name)'
 
 /** Inscritos del torneo para el panel del organizador, en orden de inscripción. Lanza si la consulta falla. */
 export async function listInscritosDelPanel<T>(supabase: SupabaseClient, tournamentId: string): Promise<T[]> {

@@ -24,6 +24,7 @@ import { GroupsSection } from './components/GroupsSection'
 import { PuntajeDeLaCopaSection } from './components/PuntajeDeLaCopaSection'
 import { isMatchPlayFormat, resolveFormatoJuego } from '@/golf/formats'
 import { PlayersTable } from './components/PlayersTable'
+import { useCategoriaDeInscrito } from './hooks/useCategoriaDeInscrito'
 import { TournamentActionsBar } from './components/TournamentActionsBar'
 import { AccionesDeGestion } from './components/AccionesDeGestion'
 import { listPlayers, type PlayerRow } from '@/lib/data/tournaments/players'
@@ -64,6 +65,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
     fetchPlayers, inscribirPlayer, inscribirGuest, inscribirBatch, withdrawPlayer, disqualifyPlayer,
     confirmModalProps: playersModalProps,
   } = usePlayers({ tournament, categories, initialPlayers })
+  const categoria = useCategoriaDeInscrito({ slug: tournament.slug, categories, setPlayers })
 
   const handleInscribir = () => inscribirPlayer(selectedProfile, selectedCat, resetSearch)
   const handleInscribirGuest = () =>
@@ -251,6 +253,9 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
           getPlayerGroupId={getPlayerGroupId}
           notaGruposFijos={notaGruposFijos}
           onAssignPlayer={handleAssignPlayer}
+          categories={categories}
+          onAssignCategory={categoria.cambiarCategoria}
+          guardandoCategoriaId={categoria.guardandoId}
           onWithdraw={handleDesinscribir}
           onDisqualify={handleDescalificar}
         />
