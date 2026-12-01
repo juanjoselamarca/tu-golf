@@ -134,6 +134,26 @@ describe('match play neto, visor sin sesión: el hándicap de nadie se puede des
     for (const p of json.players) expect(p.vs_par).toBe(p.gross_total - 4 * p.thru)
     golpesSonLaDiferencia(json.copa)
     expect(JSON.stringify(json)).not.toContain(String(INDICE_ANA))
+    // El código de la tarjeta abre la ronda: no viaja al visor sin sesión (P2 Fable B v3, #954).
+    expect(JSON.stringify(json)).not.toContain('MP1')
+  })
+
+  // P2 Fable B v3 (#954): tarjeta mixta, la jugadora con cuenta sale de las rojas (damas) y la invitada de las azules.
+  it('/live con una tarjeta mixta (tees distintos, cuenta e invitada): tampoco se despeja un hándicap', async () => {
+    const mixta = [{ ...JUGADORES[0], tees: 'rojo' }, JUGADORES[1]]
+    tablas = {
+      ...tablas,
+      ronda_libre_jugadores: mixta,
+      rondas_libres: [{ ...(tablas.rondas_libres as Array<Record<string, unknown>>)[0], ronda_libre_jugadores: mixta }],
+    }
+    const json = await liveAnonimo()
+    expect(json.copa?.matches).toHaveLength(1)
+    expect(json.copa.matches[0].a.nombre).toBe('Ana Fuentes')
+    expect(filtraciones(json)).toEqual([])
+    golpesSonLaDiferencia(json.copa)
+    expect(JSON.stringify(json)).not.toContain(String(INDICE_ANA))
+    expect(JSON.stringify(json)).not.toContain(`"${HCP_INVITADA}"`)
+    expect(JSON.stringify(json)).not.toContain('MP1')
   })
 
   it('payload de /torneo/[slug] (las funciones que llama page.tsx): filas en bruto, sin ranking neto ni GWI', async () => {

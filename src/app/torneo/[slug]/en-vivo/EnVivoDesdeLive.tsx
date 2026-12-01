@@ -18,19 +18,35 @@ export function esperaDelReintentoMs(fallos: number): number {
 /** Fallos seguidos tras los que se avisa y aparece «Reintentar». */
 export const FALLOS_ANTES_DE_AVISAR = 4
 
+/**
+ * Un torneo por instancia (`key={slug}`): si el slug cambia con un pedido en vuelo, la instancia vieja se desmonta
+ * (su respuesta se descarta) y la nueva parte de cero, con su propio pedido. Sin la key, el `enVuelo` del pedido
+ * viejo bloqueaba el nuevo y la respuesta del torneo anterior se pintaba bajo la URL nueva.
+ */
 export default function EnVivoDesdeLive({ slug }: { slug: string }) {
+  return <EnVivoDeUnTorneo key={slug} slug={slug} />
+}
+
+function EnVivoDeUnTorneo({ slug }: { slug: string }) {
   const [data, setData] = useState<TorneoEnVivo | null>(null)
   const [noExiste, setNoExiste] = useState(false)
   const [fallos, setFallos] = useState(0)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const fallosSeguidos = useRef(0)
   const vivo = useRef(true)
+  /** Hay un pedido en curso: «Reintentar» (o un toque doble) no abre otro ni deja dos esperas encadenadas. */
+  const enVuelo = useRef(false)
+  const [pidiendo, setPidiendo] = useState(false)
 
   const pedir = useCallback(async () => {
+    if (enVuelo.current) return
+    enVuelo.current = true
+    setPidiendo(true)
     if (timer.current) clearTimeout(timer.current)
     timer.current = null
-    const res = await loadTorneoEnVivo(slug)
+    const res = await loadTorneoEnVivo(slug).finally(() => { enVuelo.current = false })
     if (!vivo.current) return
+    setPidiendo(false)
     if (res.status === 'ok') { setData(res.data); return }
     if (res.status === 'not_found') { setNoExiste(true); return }
     fallosSeguidos.current += 1
@@ -48,6 +64,7 @@ export default function EnVivoDesdeLive({ slug }: { slug: string }) {
   }, [pedir])
 
   const reintentar = useCallback(() => {
+    if (enVuelo.current) return
     fallosSeguidos.current = 0
     setFallos(0)
     void pedir()
@@ -82,6 +99,8 @@ export default function EnVivoDesdeLive({ slug }: { slug: string }) {
         <button
           type="button"
           onClick={reintentar}
+          disabled={pidiendo}
+          aria-busy={pidiendo}
           className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
           style={{
             marginTop: '16px',
@@ -94,10 +113,11 @@ export default function EnVivoDesdeLive({ slug }: { slug: string }) {
             color: 'var(--text)',
             fontSize: '16px',
             fontWeight: 600,
-            cursor: 'pointer',
+            cursor: pidiendo ? 'wait' : 'pointer',
+            opacity: pidiendo ? 0.6 : 1,
           }}
         >
-          Reintentar
+          {pidiendo ? 'Reintentando…' : 'Reintentar'}
         </button>
       )}
     </div>

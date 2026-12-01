@@ -15,11 +15,46 @@ export function puntosDeCopa(n: number): string {
 /** Lo que el organizador tiene que corregir para que la copa tenga marcador. */
 export function textoSinMarcador(m: MotivoSinMarcador, lados: Record<LadoDeCopa, LadoDeLaCopa> | null): string {
   if (m.motivo === 'sin_dos_categorias') return `La copa necesita exactamente 2 categorías y el torneo tiene ${m.categorias}.`
+  if (m.motivo === 'match_sin_tarjeta') return `${m.grupo} no tiene tarjeta: su match no se puede leer.`
   if (m.motivo === 'mismo_lado') return `${m.grupo}: los dos jugadores son ${m.lado}.`
   if (m.motivo === 'match_incompleto') return `${m.grupo} tiene ${m.jugadores} ${m.jugadores === 1 ? 'jugador' : 'jugadores'}; un match es de 2.`
   if (m.motivo === 'jugador_sin_enlace') return `${m.jugador} (${m.grupo}) está en la tarjeta pero no enlazado a su inscripción.`
   const lado = lados ? `${lados.A.nombre} o ${lados.B.nombre}` : 'una categoría'
   return `Falta asignar ${lado} a ${m.jugador} (${m.grupo}).`
+}
+
+/** Los textos del aviso al organizador, sin repetir uno (dos motivos pueden decir lo mismo: dos «—» de un grupo). */
+export function textosSinMarcador(copa: Pick<CopaEnVivo, 'sinMarcador' | 'lados'>): string[] {
+  return [...new Set(copa.sinMarcador.map((m) => textoSinMarcador(m, copa.lados)))]
+}
+
+/** La copa tiene ganador (o terminó empatada) con puntos oficiales: recién ahí es un resultado final. */
+export function copaDefinida(copa: Pick<CopaEnVivo, 'lados' | 'marcador'>): boolean {
+  return !!copa.lados && copa.marcador?.decidida != null
+}
+
+/**
+ * El aviso que ve solo el organizador sobre la copa, o null. Sin marcador (copa mal armada): qué corregir; en vivo
+ * «todavía no suma», cerrada «no tiene marcador» (cerrada ya no va a sumar sola). Cerrada con marcador pero sin
+ * definir (matches cortados): nada fija un resultado a mano, así que el único camino es reabrir y anotar los hoyos.
+ */
+export function avisoDeLaCopaAlOrganizador(
+  copa: Pick<CopaEnVivo, 'lados' | 'marcador' | 'sinMarcador'>,
+  cerrada: boolean,
+): { titulo: string; textos: string[]; alPanel: boolean } | null {
+  if (copa.sinMarcador.length > 0) {
+    return { titulo: cerrada ? 'La copa no tiene marcador' : 'La copa no suma puntos todavía', textos: textosSinMarcador(copa), alPanel: false }
+  }
+  if (!cerrada || !copa.marcador || copaDefinida(copa)) return null
+  const { porCerrar, enJuego, sinEmpezar, sinTerminar } = copa.marcador
+  const faltan = porCerrar + enJuego + sinEmpezar + sinTerminar
+  return {
+    titulo: 'La copa no está definida',
+    textos: [
+      `${faltan === 1 ? 'Falta 1 match' : `Faltan ${faltan} matches`} por terminar. Para definirla, reabre el torneo y anota los hoyos que faltan.`,
+    ],
+    alPanel: true,
+  }
 }
 
 /** Titular de la copa: decidida, virtual o qué falta para ganar. */
@@ -147,4 +182,37 @@ export function hoyosDelDuelo(hoyos: readonly HoyoDelMatchEnVivo[]): HoyoDelDuel
     numero: h.numero, par: h.par, grossA: h.golpesA, grossB: h.golpesB, strokesA: h.recibeA, strokesB: h.recibeB,
     netoA: null, netoB: null, result: h.resultado, matchState: h.estado, afterMatchEnd: h.trasElCierre,
   }))
+}
+
+/** Marcador de la copa con nombres, el que va arriba primero: "Senior 4 – Junior 2". Null sin marcador. */
+export function marcadorDeLaCopaConNombres(copa: Pick<CopaEnVivo, 'lados' | 'marcador'>): string | null {
+  const { lados, marcador } = copa
+  if (!lados || !marcador) return null
+  const orden: LadoDeCopa[] = marcador.oficial.B > marcador.oficial.A ? ['B', 'A'] : ['A', 'B']
+  return orden.map((l) => `${lados[l].nombre} ${puntosDeCopa(marcador.oficial[l])}`).join(' – ')
+}
+
+/** Resultado de un match en una línea, Junior a la izquierda: "Pérez le ganó 3&2 a Ross", "Lamarca y Lamarca, empate". */
+export function resultadoDelMatchEnLinea(original: MatchEnVivo): string {
+  const m = orientarMatch(original)
+  const vs = `${m.a.nombre} vs ${m.b.nombre}`
+  if (m.estado !== 'cerrado' && m.estado !== 'por_cerrar') {
+    const { principal } = columnaDelMatch(m)
+    return `${m.grupo}: ${vs} · ${principal}`
+  }
+  const cierre = m.estado === 'por_cerrar' ? ' (falta cerrar la tarjeta)' : ''
+  if (!m.lider) return `${m.grupo}: ${m.a.nombre} y ${m.b.nombre}, empate${cierre}`
+  const otro = m.lider === 'a' ? 'b' : 'a'
+  return `${m.grupo}: ${m[m.lider].nombre} le ganó ${m.marcador} a ${m[otro].nombre}${cierre}`
+}
+
+/**
+ * Las líneas del resultado de la copa para compartir por WhatsApp (en vez del podio individual): el titular, el
+ * marcador con nombres y cada match. Sin marcador (copa mal armada), solo los matches.
+ */
+export function lineasDeLaCopaParaCompartir(copa: CopaEnVivo): string[] {
+  const titular = titularDeLaCopa(copa)
+  const marcador = marcadorDeLaCopaConNombres(copa)
+  const cabeza = [titular, marcador].filter((l): l is string => !!l)
+  return [...cabeza, ...(cabeza.length > 0 ? [''] : []), ...copa.matches.map(resultadoDelMatchEnLinea)]
 }

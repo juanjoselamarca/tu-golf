@@ -1,15 +1,15 @@
 import { describe, it, expect } from 'vitest'
 import type { CopaEnVivo, HoyoDelMatchEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import {
-  columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, textoSinMarcador, hoyosQueQuedan, marcadorConNombre, apellidosDelMatch, orientarMatch, puntosDeCopa,
-  titularDeLaCopa, titularDelMatch,
+  columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, textoSinMarcador, textosSinMarcador, lineasDeLaCopaParaCompartir, marcadorDeLaCopaConNombres, hoyosQueQuedan, marcadorConNombre, apellidosDelMatch, orientarMatch, puntosDeCopa,
+  titularDeLaCopa, titularDelMatch, copaDefinida, avisoDeLaCopaAlOrganizador,
 } from './copa-texto'
 
 const hoyo = (numero: number, extra: Partial<HoyoDelMatchEnVivo> = {}): HoyoDelMatchEnVivo => ({
   numero, par: 4, golpesA: 4, golpesB: 5, recibeA: 0, recibeB: 0, resultado: 'won_a', estado: 1, trasElCierre: false, ...extra,
 })
 const match = (extra: Partial<MatchEnVivo> = {}): MatchEnVivo => ({
-  id: 'g1', grupo: 'Match 1', codigo: 'C1', a: { nombre: 'Ana', lado: 'A' }, b: { nombre: 'Beto', lado: 'B' },
+  id: 'g1', grupo: 'Match 1', a: { nombre: 'Ana', lado: 'A' }, b: { nombre: 'Beto', lado: 'B' },
   estado: 'en_juego', marcador: '1 UP', lider: 'a', jugados: 1, hoyos: [hoyo(1), hoyo(2, { resultado: 'not_played', golpesA: null, golpesB: null, estado: 0 })],
   ...extra,
 })
@@ -131,6 +131,45 @@ describe('copa-texto', () => {
       .toBe('Match 3 tiene 3 jugadores; un match es de 2.')
     expect(textoSinMarcador({ motivo: 'jugador_sin_enlace', grupo: 'Match 2', jugador: 'Cristián Ross' }, LADOS))
       .toBe('Cristián Ross (Match 2) está en la tarjeta pero no enlazado a su inscripción.')
+    expect(textoSinMarcador({ motivo: 'match_sin_tarjeta', grupo: 'Match 4' }, LADOS))
+      .toBe('Match 4 no tiene tarjeta: su match no se puede leer.')
+  })
+
+  it('lineasDeLaCopaParaCompartir: la copa cerrada se comparte con su ganador, el marcador y cada match, nunca un podio', () => {
+    const copa: CopaEnVivo = {
+      lados: LADOS,
+      marcador: marcador({ oficial: { A: 2, B: 4 }, cerrados: 6, sinEmpezar: 0, decidida: 'B' }),
+      sinMarcador: [],
+      matches: [
+        // La tarjeta trae primero al senior: la línea va con el junior a la izquierda, como la tabla.
+        match({ id: 'g1', grupo: 'Match 1', a: { nombre: 'Cristián Ross', lado: 'B' }, b: { nombre: 'Agustín Pérez', lado: 'A' }, estado: 'cerrado', marcador: '3&2', lider: 'a' }),
+        match({ id: 'g2', grupo: 'Match 2', estado: 'cerrado', marcador: 'AS', lider: null }),
+        match({ id: 'g3', grupo: 'Match 3', estado: 'cerrado', marcador: '1 UP', lider: 'a' }),
+        match({ id: 'g4', grupo: 'Match 4', estado: 'sin_terminar', marcador: '2 UP', lider: 'b' }),
+      ],
+    }
+    expect(marcadorDeLaCopaConNombres(copa)).toBe('Senior 4 – Junior 2')
+    expect(lineasDeLaCopaParaCompartir(copa)).toEqual([
+      'Senior gana la copa',
+      'Senior 4 – Junior 2',
+      '',
+      'Match 1: Cristián Ross le ganó 3&2 a Agustín Pérez',
+      'Match 2: Ana y Beto, empate',
+      'Match 3: Ana le ganó 1 UP a Beto',
+      'Match 4: Ana vs Beto · Sin terminar',
+    ])
+  })
+
+  it('lineasDeLaCopaParaCompartir: sin marcador (copa mal armada) solo van los matches; empate en puntos, el A primero', () => {
+    const sinMarcador: CopaEnVivo = { lados: null, marcador: null, sinMarcador: [{ motivo: 'sin_dos_categorias', categorias: 1 }], matches: [match({ estado: 'cerrado', marcador: '2&1', lider: 'b' })] }
+    expect(lineasDeLaCopaParaCompartir(sinMarcador)).toEqual(['Match 1: Beto le ganó 2&1 a Ana'])
+    expect(marcadorDeLaCopaConNombres({ lados: LADOS, marcador: marcador({ oficial: { A: 3, B: 3 } }) })).toBe('Junior 3 – Senior 3')
+  })
+
+  it('textosSinMarcador: el aviso no repite un texto (dos filas sin nombre del mismo grupo)', () => {
+    const sinEnlace = { motivo: 'jugador_sin_enlace', grupo: 'Match 2', jugador: '—' } as const
+    expect(textosSinMarcador({ lados: LADOS, sinMarcador: [sinEnlace, sinEnlace, { motivo: 'match_sin_tarjeta', grupo: 'Match 4' }] }))
+      .toEqual(['— (Match 2) está en la tarjeta pero no enlazado a su inscripción.', 'Match 4 no tiene tarjeta: su match no se puede leer.'])
   })
 
   it('tarjeta cerrada con el match sin terminar: «Sin terminar», sin «quedan N»', () => {
@@ -138,5 +177,31 @@ describe('copa-texto', () => {
     expect(columnaDelMatch(cortado)).toEqual({ principal: 'Sin terminar', secundaria: '6 de 9' })
     expect(titularDelMatch(cortado)).toEqual({ titular: 'Sin terminar', detalle: '1 UP Pérez tras 6 de 9 hoyos' })
     expect(titularDelMatch({ ...cortado, marcador: 'AS', lider: null })).toEqual({ titular: 'Sin terminar', detalle: 'Iguales tras 6 de 9 hoyos' })
+  })
+
+  it('copa definida: solo con ganador o empate oficial (nunca con matches sin terminar ni sin marcador)', () => {
+    expect(copaDefinida({ lados: LADOS, marcador: marcador({ decidida: 'A' }) })).toBe(true)
+    expect(copaDefinida({ lados: LADOS, marcador: marcador({ decidida: 'empate' }) })).toBe(true)
+    expect(copaDefinida({ lados: LADOS, marcador: marcador({ sinEmpezar: 0, cerrados: 4, sinTerminar: 2 }) })).toBe(false)
+    expect(copaDefinida({ lados: LADOS, marcador: marcador({ virtual: 'B' }) })).toBe(false)
+    expect(copaDefinida({ lados: null, marcador: null })).toBe(false)
+  })
+
+  it('aviso al organizador: en vivo «todavía», cerrada «no tiene marcador»; cerrada sin definir → reabrir y anotar', () => {
+    const rota = { lados: LADOS, marcador: null, sinMarcador: [{ motivo: 'sin_dos_categorias' as const, categorias: 1 }] }
+    const textos = ['La copa necesita exactamente 2 categorías y el torneo tiene 1.']
+    expect(avisoDeLaCopaAlOrganizador(rota, false)).toEqual({ titulo: 'La copa no suma puntos todavía', textos, alPanel: false })
+    expect(avisoDeLaCopaAlOrganizador(rota, true)).toEqual({ titulo: 'La copa no tiene marcador', textos, alPanel: false })
+    const cortada = { lados: LADOS, marcador: marcador({ sinEmpezar: 0, cerrados: 4, sinTerminar: 2 }), sinMarcador: [] }
+    expect(avisoDeLaCopaAlOrganizador(cortada, true)).toEqual({
+      titulo: 'La copa no está definida',
+      textos: ['Faltan 2 matches por terminar. Para definirla, reabre el torneo y anota los hoyos que faltan.'],
+      alPanel: true,
+    })
+    expect(avisoDeLaCopaAlOrganizador({ ...cortada, marcador: marcador({ sinEmpezar: 0, cerrados: 5, sinTerminar: 1 }) }, true)?.textos[0])
+      .toMatch(/^Falta 1 match por terminar\./)
+    // En vivo, o cerrada y definida: sin aviso.
+    expect(avisoDeLaCopaAlOrganizador(cortada, false)).toBeNull()
+    expect(avisoDeLaCopaAlOrganizador({ ...cortada, marcador: marcador({ sinEmpezar: 0, sinTerminar: 1, decidida: 'A' }) }, true)).toBeNull()
   })
 })

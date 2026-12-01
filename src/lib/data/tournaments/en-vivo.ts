@@ -36,7 +36,7 @@ import type { WithdrawnEntry } from '@/app/torneo/[slug]/types'
 import { fetchWithdrawnPlayers, pieDeTarjetas, separarTarjetasFueraDelRanking } from './fuera-del-ranking'
 import { leerTorneoPublicaNetoCompleto } from './neto-completo'
 import { armarCopaDelTorneo, type CopaEnVivo } from './copa'
-import { isMatchPlayFormat } from '@/golf/formats'
+import { seJuegaComoCopa } from '@/golf/formats'
 
 const VALID_FORMATS: LiveFormat[] = ['stroke_play', 'stableford', 'best_ball', 'scramble', 'match_play', 'foursome']
 
@@ -286,7 +286,7 @@ export async function armarTorneoEnVivo(
 
   // Copa (LB-4): cada grupo es un match. Un error LANZA (la ruta responde 503 y el navegador
   // conserva lo último bueno): un marcador con un match de menos sería un resultado incorrecto.
-  const copa = caminoRondaLibre && isMatchPlayFormat(formatoReal) && !vista.sinNeto
+  const copa = seJuegaComoCopa({ formato: formatoReal, caminoRondaLibre, netoVisible: !vista.sinNeto })
     ? await armarCopaDelTorneo(supabase as unknown as SupabaseClient, row, opciones.leerIndices)
     : undefined
 
