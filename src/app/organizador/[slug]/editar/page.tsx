@@ -38,6 +38,9 @@ export default async function EditarTorneoPage(props: { params: Promise<{ slug: 
   const { data: coursesRaw } = await supabase
     .from('courses')
     .select('id, nombre, ciudad')
+    // Solo fichas vigentes: la manual archivada por «FedeGolf manda» no se ofrece (LB-21).
+    .eq('activa', true)
+    .is('canonical_course_id', null)
     .order('nombre')
 
   const courses = (coursesRaw as CourseOption[]) || []

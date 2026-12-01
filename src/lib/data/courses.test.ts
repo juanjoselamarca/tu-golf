@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { canchaCanonica } from './courses'
+import { canchaCanonica, fichaVigenteParaGuardar } from './courses'
 
 const captureError = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock('@/lib/error-tracking', () => ({ captureError }))
@@ -67,5 +67,17 @@ describe('canchaCanonica', () => {
   it('si la base falla, lo reporta y devuelve null (quien llama no toca sus ids)', async () => {
     expect(await canchaCanonica(cliente({ falla: true }) as never, ['c-manual'])).toBeNull()
     expect(captureError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'courses.canchaCanonica' }))
+  })
+})
+
+describe('fichaVigenteParaGuardar (crear ronda / publicar torneo, LB-21)', () => {
+  it('una ficha redirigida devuelve la vigente', async () => {
+    expect(await fichaVigenteParaGuardar(cliente() as never, 'c-manual')).toMatchObject({ id: 'c-v', nombre: 'C.G. Los Leones - Los Leones (VARONES)' })
+  })
+  it('una ficha vigente, sin id, archivada sin destino o con la base caída: null (se guarda el id recibido)', async () => {
+    expect(await fichaVigenteParaGuardar(cliente() as never, 'c-v')).toBeNull()
+    expect(await fichaVigenteParaGuardar(cliente() as never, null)).toBeNull()
+    expect(await fichaVigenteParaGuardar(cliente() as never, 'c-archivada')).toBeNull()
+    expect(await fichaVigenteParaGuardar(cliente({ falla: true }) as never, 'c-manual')).toBeNull()
   })
 })

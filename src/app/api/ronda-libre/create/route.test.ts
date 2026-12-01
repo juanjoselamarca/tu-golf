@@ -141,6 +141,13 @@ const interruptorSkins = vi.hoisted(() => ({ abierto: true }))
 vi.mock('@/lib/auth/skins-libre-abierto', () => ({ get SKINS_LIBRE_ABIERTO() { return interruptorSkins.abierto } }))
 // Aptitud de la cancha: sin veredicto (la Timba exige course_id y este gate tiene sus propios tests).
 vi.mock('@/lib/data/course-aptitud', () => ({ evaluarRondaLibre: vi.fn(async () => null) }))
+// «FedeGolf manda» (LB-21): MANUAL_ARCHIVADA es la ficha manual que redirige a la VARONES FedeGolf.
+const MANUAL_ARCHIVADA = '8f64cd3a-0000-4000-8000-000000000001'
+const VARONES = 'b1b6ba60-0000-4000-8000-000000000001'
+vi.mock('@/lib/data/courses', () => ({
+  fichaVigenteParaGuardar: vi.fn(async (_s: unknown, id: string | null) =>
+    id === MANUAL_ARCHIVADA ? { id: VARONES, nombre: 'C.G. Los Leones - Los Leones (VARONES)' } : null),
+}))
 
 // Skins: los hoyos de la cancha y su rating salen de la base. 18 hoyos con SI 1..18; sin rating (null), el CH cae
 // al camino por índice, el mismo de la app. `fallaHoyos` simula la base caída.
@@ -314,6 +321,14 @@ describe('POST /api/ronda-libre/create — validación de entrada', () => {
 })
 
 describe('POST /api/ronda-libre/create — escritura', () => {
+  it('una ronda pedida sobre la ficha manual archivada se crea sobre la VARONES vigente (LB-21)', async () => {
+    const res = await POST(req(payload({ course_id: MANUAL_ARCHIVADA })))
+    expect(res.status).toBe(200)
+    const fila = escrituras('rondas_libres')[0].payload as Record<string, unknown>
+    expect(fila.course_id).toBe(VARONES)
+    expect(fila.course_name).toBe('C.G. Los Leones - Los Leones (VARONES)')
+  })
+
   it('crea la ronda por equipos con cada jugador en su equipo', async () => {
     const res = await POST(req(payload()))
     expect(res.status).toBe(200)

@@ -115,3 +115,20 @@ export async function canchaCanonica(
   }
   return out
 }
+
+/**
+ * Para GUARDAR una ronda o un torneo: si `courseId` es una ficha redirigida (un favorito, un borrador o un bundle de
+ * antes de «FedeGolf manda»), devuelve la ficha vigente a la que lleva; si ya es vigente, no se resuelve o la base
+ * falla, devuelve null y quien llama sigue con el id que recibió (la ficha vieja conserva hoyos y tees: no se pierde
+ * nada). Se llama al ENTRAR a la ruta, antes de calcular nada con la cancha, para que todo (hándicaps, Skins, tees,
+ * nombre) salga de la misma ficha que se guarda. Revisión Fable #948.
+ */
+export async function fichaVigenteParaGuardar(
+  supabase: MinimalClient,
+  courseId: string | null | undefined,
+): Promise<CanchaVigente | null> {
+  if (!courseId) return null
+  const mapa = await canchaCanonica(supabase, [courseId])
+  const r = mapa?.get(courseId)
+  return r && r.redirigida ? r.canonica : null
+}
