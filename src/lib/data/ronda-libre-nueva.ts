@@ -7,6 +7,9 @@
 
 import { createClient } from '@/lib/supabase'
 import { captureError } from '@/lib/error-tracking'
+import { canchaCanonica, type CanchaCanonica } from '@/lib/data/courses'
+import { leerGeneroDelPerfil } from '@/lib/data/perfil'
+import { courseGenderOf, normalizeGender, type CourseGender } from '@/golf/courses/gender-variant'
 import { esEquipoDeClub, type HandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
 import { esFormatoSkins, type ConfigSkins } from '@/golf/formats/skins'
 import { leerReglasSkins } from '@/golf/ronda-libre/skins-del-scorer'
@@ -126,6 +129,25 @@ interface FilaDeJugadorReciente {
 }
 
 /**
+ * El id de cancha con que se repite una ronda: el mismo si sigue vigente; si se redirigió, la ficha canónica o su
+ * hermana del género del creador (sin género, la canónica: la VARONES); si no lleva a ninguna ficha vigente, null
+ * (la cancha queda por nombre, como una cancha libre). Si la base falló (`vigentes` null), el id como estaba.
+ */
+export function courseIdParaRepetir(
+  courseId: string | null,
+  vigentes: ReadonlyMap<string, CanchaCanonica> | null,
+  generoCreador: CourseGender | null,
+): string | null {
+  if (!courseId || !vigentes) return courseId
+  const r = vigentes.get(courseId)
+  if (!r) return null
+  if (!r.redirigida) return courseId
+  if (generoCreador && r.hermana && courseGenderOf(r.hermana.nombre) === generoCreador
+    && courseGenderOf(r.canonica.nombre) !== generoCreador) return r.hermana.id
+  return r.canonica.id
+}
+
+/**
  * Últimas rondas finalizadas del creador, para el atajo "jugar como la última vez".
  */
 export async function fetchRondasRecientes(
@@ -153,9 +175,16 @@ export async function fetchRondasRecientes(
   }
   if (!data) return []
 
+  // La cancha de una ronda vieja puede estar archivada (LB-21: la manual de Los Leones, La Dehesa y Lomas redirige
+  // a la FedeGolf): repetirla debe abrir la ficha vigente, la del género del creador.
+  const [vigentes, genero] = await Promise.all([
+    canchaCanonica(supabase, data.map(r => r.course_id).filter((id): id is string => !!id)),
+    leerGeneroDelPerfil(supabase, userId),
+  ])
+
   return data.map(r => ({
     course_name: r.course_name,
-    course_id: r.course_id,
+    course_id: courseIdParaRepetir(r.course_id, vigentes, normalizeGender(genero)),
     tees: r.tees,
     holes: r.holes,
     formato_juego: r.formato_juego,
