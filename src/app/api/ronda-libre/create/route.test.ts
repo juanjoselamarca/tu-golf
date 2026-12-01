@@ -887,6 +887,21 @@ describe('POST /api/ronda-libre/create — Skins', () => {
     expect((await POST(req(skins()))).status).toBe(200)
   })
 
+  it('sobre la ficha manual archivada, los hoyos y el rating del congelado salen de la VARONES vigente (LB-21)', async () => {
+    esAdminElCreador = true
+    const { resolverHoyosDeLaRonda } = await import('@/lib/data/course-holes')
+    vi.mocked(resolverHoyosDeLaRonda).mockClear(); vi.mocked(resolverCourseData).mockClear()
+    const res = await POST(req(skins({ course_id: MANUAL_ARCHIVADA, modo_juego: 'neto', reglas_juego: reglas({ modo: 'neto' }) })))
+    expect(res.status).toBe(200)
+    expect(rondaInsertada()?.course_id).toBe(VARONES)
+    const hoyos = vi.mocked(resolverHoyosDeLaRonda).mock.calls.map(c => c[1])
+    expect(hoyos.length).toBeGreaterThan(0)
+    expect(hoyos.every(c => c === VARONES)).toBe(true)
+    const rating = vi.mocked(resolverCourseData).mock.calls.map(c => c[1])
+    expect(rating.length).toBeGreaterThan(0)
+    expect(rating.every(c => c === VARONES)).toBe(true)
+  })
+
   it('neto sin rating y slope del tee (lectura vacía): 503, nunca CH aproximado por índice', async () => {
     esAdminElCreador = true
     sinRating = true
