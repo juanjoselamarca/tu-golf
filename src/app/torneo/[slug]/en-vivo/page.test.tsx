@@ -38,11 +38,16 @@ vi.mock('@/lib/data/tournaments/en-vivo', () => ({
 }))
 vi.mock('@/lib/data/indices-de-perfil', () => ({ indicesDePerfil: vi.fn() }))
 vi.mock('@/lib/data/nombres-de-perfil', () => ({ nombresDePerfil: vi.fn() }))
+vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
+vi.mock('./EnVivoDesdeLive', () => ({
+  default: ({ slug }: { slug: string }) => <p>DESDE LIVE {slug}</p>,
+}))
 vi.mock('./LiveView', () => ({
   default: ({ audiencia, conSesion }: { audiencia: string; conSesion: boolean }) => <p>LIVEVIEW {audiencia} {conSesion ? 'con-sesion' : 'anonimo'}</p>,
 }))
 
 import { armarTorneoEnVivo, fetchTorneoEnVivoRow } from '@/lib/data/tournaments/en-vivo'
+import { captureError } from '@/lib/error-tracking'
 import LivePage from './page'
 
 async function pintar(slug = 'copa-verano') {
@@ -93,5 +98,19 @@ describe('/torneo/[slug]/en-vivo — con sesión de plan gratis', () => {
     estado.user = { id: 'org-1' }
     await pintar()
     expect(screen.getByText('LIVEVIEW organizer con-sesion')).toBeTruthy()
+  })
+})
+
+describe('/torneo/[slug]/en-vivo — la base falla al armar (P2-2)', () => {
+  it('sin sesión: no tumba la página; la arma el navegador desde la respuesta cacheada de /live', async () => {
+    vi.mocked(armarTorneoEnVivo).mockRejectedValueOnce(new Error('57014 statement timeout'))
+    await pintar()
+    expect(screen.getByText('DESDE LIVE copa-verano')).toBeTruthy()
+    expect(captureError).toHaveBeenCalled()
+  })
+  it('con sesión: el error sube a error.tsx (Reintentar)', async () => {
+    estado.user = { id: 'u-free' }
+    vi.mocked(armarTorneoEnVivo).mockRejectedValueOnce(new Error('57014'))
+    await expect(pintar()).rejects.toThrow('57014')
   })
 })

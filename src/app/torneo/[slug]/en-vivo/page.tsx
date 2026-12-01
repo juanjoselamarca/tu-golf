@@ -10,6 +10,8 @@
 import { createClient } from '@/utils/supabase/server'
 import { notFound } from 'next/navigation'
 import LiveView from './LiveView'
+import EnVivoDesdeLive from './EnVivoDesdeLive'
+import { captureError } from '@/lib/error-tracking'
 import { armarTorneoEnVivo, fetchTorneoEnVivoRow } from '@/lib/data/tournaments/en-vivo'
 import { SLUG_TORNEO_VALIDO } from '@/lib/data/tournaments/en-vivo-servidor'
 import { indicesDePerfil } from '@/lib/data/indices-de-perfil'
@@ -36,7 +38,17 @@ export default async function LivePage(props: PageProps) {
   const { data: { user } } = await supabase.auth.getUser()
 
   // Índices: lectura canónica de #509 (servicio; solo entra al cálculo).
-  const data = await armarTorneoEnVivo(supabase, row, { visorConSesion: !!user, leerIndices: indicesDePerfil, leerNombres: nombresDePerfil })
+  // Si el armado falla (base lenta, una tarjeta de la copa que no se leyó), el visor sin sesión no ve una pantalla
+  // de error: su navegador arma la vista desde la respuesta cacheada de `/live` y reintenta solo. Con sesión,
+  // error.tsx (Reintentar): su vista puede ser la privada (`/neto`) y no se le muestra la pública en su lugar.
+  let data: Awaited<ReturnType<typeof armarTorneoEnVivo>>
+  try {
+    data = await armarTorneoEnVivo(supabase, row, { visorConSesion: !!user, leerIndices: indicesDePerfil, leerNombres: nombresDePerfil })
+  } catch (err) {
+    if (user) throw err
+    void captureError(err, { context: 'torneo.en-vivo.render-anonimo', meta: { slug } })
+    return <EnVivoDesdeLive slug={slug} />
+  }
   return (
     <LiveView
       tournament={data.tournament}
