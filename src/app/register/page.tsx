@@ -11,6 +11,7 @@ import { useToast } from '@/hooks/useToast'
 import { useFormErrors } from '@/hooks/useFormErrors'
 import { Zap, Check, Mail, ArrowLeft, Loader2 } from '@/components/icons'
 import { sanitizeNext, DEFAULT_NEXT, loginUrl, navegarTrasEntrar } from '@/lib/auth/login-url'
+import { useAlVolverDesdeBfcache } from '@/hooks/useAlVolverDesdeBfcache'
 import { PASSWORD_MIN_LENGTH, PASSWORD_TOO_SHORT, translateRegisterError } from '@/lib/auth/register-errors'
 
 function GoogleIcon() {
@@ -81,6 +82,8 @@ function RegisterContent() {
   const [indice,   setIndice]   = useState('')
   const [showPwd,  setShowPwd]  = useState(false)
   const [loading,  setLoading]  = useState(false)
+  // Volver atrás tras entrar puede restaurar esta página desde el bfcache con el botón cargando.
+  useAlVolverDesdeBfcache(() => setLoading(false))
   const [pendingConfirmation, setPendingConfirmation] = useState(false)
   const [resending, setResending] = useState(false)
   const [resent, setResent] = useState(false)

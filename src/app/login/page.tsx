@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
 import { useToast } from '@/hooks/useToast'
 import { sanitizeNext, DEFAULT_NEXT, registerUrl, navegarTrasEntrar } from '@/lib/auth/login-url'
+import { useAlVolverDesdeBfcache } from '@/hooks/useAlVolverDesdeBfcache'
 import { Eye, EyeOff, Loader2 } from '@/components/icons'
 
 function GoogleIcon() {
@@ -54,6 +55,8 @@ function LoginContent() {
   const [password, setPassword] = useState('')
   const [showPwd, setShowPwd] = useState(false)
   const [loading, setLoading] = useState(false)
+  // Volver atrás tras entrar puede restaurar esta página desde el bfcache con el botón cargando.
+  useAlVolverDesdeBfcache(() => setLoading(false))
 
   const handleGoogle = async () => {
     // Guardar destino en localStorage como fallback para WhatsApp WebView

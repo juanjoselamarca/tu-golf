@@ -53,6 +53,16 @@ const boton: CSSProperties = {
   WebkitTapHighlightColor: 'transparent',
 }
 
+/** «Panel de <torneo>»: pisa el alto fijo del botón (h-12) y deja que el texto envuelva, mínimo 48 px. */
+const panelAltoLibre: CSSProperties = {
+  height: 'auto',
+  minHeight: '48px',
+  paddingTop: '12px',
+  paddingBottom: '12px',
+  textAlign: 'center',
+  overflowWrap: 'anywhere',
+}
+
 function ContenidoDelBoton({ torneo, ahora, abierto, conFecha, conFlecha }: {
   torneo: TorneoDelEvento; ahora: Date; abierto: boolean; conFecha: boolean; conFlecha: boolean
 }) {
@@ -168,6 +178,8 @@ export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION }: Props)
                 <Link
                   href={entrada.panel.href}
                   className={buttonClassName({ variant: 'ghost', size: 'md', fullWidth: true })}
+                  // Alto automático: un nombre de torneo largo baja a dos líneas sin montarse sobre la tarjeta siguiente.
+                  style={panelAltoLibre}
                   data-testid="portada-panel"
                 >
                   {entrada.panel.etiqueta}

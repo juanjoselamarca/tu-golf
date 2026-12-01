@@ -15,13 +15,15 @@ let tarjetasDB: Array<{ id: string; codigo: string; admin_user_id: string; torne
 let fallaTarjetas = false
 /** Error de `auth.getUser()` (null = sin error). */
 let errorAuth: { name: string; status: number } | null = null
+/** `auth.getUser()` rechaza la promesa (excepción, no `error`). */
+let getUserRechaza = false
 const consultas: string[] = []
 
 const PUBLICOS = ['open', 'in_progress', 'closed', 'published']
 
 vi.mock('@/utils/supabase/server', () => ({
   createClient: async () => ({
-    auth: { getUser: async () => ({ data: { user: errorAuth ? null : usuario ? { id: usuario } : null }, error: errorAuth }) },
+    auth: { getUser: async () => getUserRechaza ? Promise.reject(new Error('fetch failed')) : ({ data: { user: errorAuth ? null : usuario ? { id: usuario } : null }, error: errorAuth }) },
     from: (tabla: string) => {
       consultas.push(tabla)
       const b: Record<string, unknown> = {}
@@ -86,6 +88,7 @@ beforeEach(() => {
   tarjetasDB = []
   fallaTarjetas = false
   errorAuth = null
+  getUserRechaza = false
   consultas.length = 0
   notFound.mockClear()
   captureError.mockClear()
@@ -225,6 +228,17 @@ describe('/evento/[slug]', () => {
       expect(screen.getByTestId('portada-reintentar')).toBeTruthy()
       expect(screen.queryByTestId('portada-entrar-para-anotar')).toBeNull()
       expect(consultas).not.toContain('rondas_libres')
+    })
+
+    it('getUser rechaza (excepción): portada de espectador con aviso, sin «Entrar», y se registra', async () => {
+      enJuego()
+      usuario = 'u-anota'
+      getUserRechaza = true
+      await renderPortada()
+      expect(screen.getAllByTestId('portada-en-vivo')).toHaveLength(2)
+      expect(screen.getByTestId('portada-reintentar')).toBeTruthy()
+      expect(screen.queryByTestId('portada-entrar-para-anotar')).toBeNull()
+      expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ context: 'evento.portada.get_user' }))
     })
 
     it('sin cookie (AuthSessionMissingError): anónimo normal, sin aviso', async () => {
