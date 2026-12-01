@@ -97,7 +97,7 @@ export async function loadCompetenciaData(
     supabase.from('rondas_libres').select('id, codigo, course_name, fecha, estado, holes, hoyo_inicio, formato_juego, ronda_libre_jugadores(id, user_id)').eq('creador_id', userId).order('created_at', { ascending: false }).limit(5),
     // created_at desempata las rondas del mismo día en el mismo orden que rondas_libres.
     supabase.from('historical_rounds').select(HISTORICO_COMPETENCIA_COLS).eq('user_id', userId).or(OR_EXCLUDE_FEDEGOLF).order('played_at', { ascending: false }).order('created_at', { ascending: false }).limit(50),
-    supabase.from('profiles').select('indice').eq('id', userId).single(),
+    supabase.from('profiles').select('indice, genero').eq('id', userId).single(),
   ])
 
   return {
@@ -107,7 +107,9 @@ export async function loadCompetenciaData(
     rondasLibres: mapRondasLibres(rondasRaw, userId),
     historico: mapHistoricoSlim(historicoRaw),
     rondasNormalizadas:
-      (await normalizarFilasDeHistorial(supabase, (historicoRaw ?? []) as unknown as RawStatsRound[], userId, catalogo)) ?? [],
+      (await normalizarFilasDeHistorial(supabase, (historicoRaw ?? []) as unknown as RawStatsRound[], userId, catalogo, {
+        genero: (profile?.genero as string | null) ?? null,
+      })) ?? [],
     indice: (profile?.indice as number | null) ?? null,
   }
 }

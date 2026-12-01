@@ -11,6 +11,7 @@
 // ============================================================
 
 import { significantTokens, normalizeCourseName, canonicalOrdered } from './course-name'
+import { courseGenderOf, genderVariantKey, normalizeGender, type CourseGender } from './gender-variant'
 
 // Tokens significativos de un nombre de cancha. Delega en la fuente \u00fanica
 // `course-name.ts` (misma normalizaci\u00f3n que espeja el RPC). Antes cortaba
@@ -102,6 +103,34 @@ export interface CourseCandidate {
   fuente?: string | null
   canonical_course_id?: string | null
   activa?: boolean | null
+  /** Club FedeGolf: separa variantes V/D de clubes distintos con el mismo nombre. */
+  fedegolf_club_id?: number | null
+}
+
+export interface CourseMatchOptions {
+  /** Género del jugador (M/F/masculino/Damas…): elige entre las fichas VARONES/DAMAS del mismo recorrido. */
+  genero?: string | null
+}
+
+/**
+ * Entre las fichas de género del mismo recorrido (FedeGolf parte cada cancha en VARONES y DAMAS), la que corresponde:
+ * la del género del jugador; sin él, la del marcador del nombre externo; sin ninguno, VARONES («FedeGolf manda»,
+ * LB-21; misma regla que `resolve_and_link_course`). Solo entre candidatos sin redirigir, y por id si hubiera dos:
+ * el resultado no depende del orden del array.
+ */
+function varianteDeGenero(
+  row: CourseCandidate,
+  candidates: CourseCandidate[],
+  preferido: CourseGender,
+): CourseCandidate {
+  const g = courseGenderOf(row.nombre)
+  if (!g || g === preferido) return row
+  const key = genderVariantKey(row.nombre, row.fedegolf_club_id ?? null)
+  const hermana = candidates
+    .filter(c => !c.canonical_course_id && courseGenderOf(c.nombre) === preferido
+      && genderVariantKey(c.nombre, c.fedegolf_club_id ?? null) === key)
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))[0]
+  return hermana ?? row
 }
 
 /** Umbral de similitud fuzzy para aceptar un match que el overlap de palabras no agarró. */
@@ -118,15 +147,19 @@ const DEFAULT_MIN_SCORE = 2
  * 3. Si nada llega a `minScore` por palabras → fallback fuzzy (ratio ≥ 0.85).
  * 4. Si la fila ganadora tiene `canonical_course_id` apuntando a otro candidato,
  *    se devuelve la canónica (nunca una ficha duplicada/desactivada).
+ * 5. Si es una ficha VARONES/DAMAS, se devuelve la del género que corresponde (`varianteDeGenero`).
+ * Empate total → menor id: el resultado no depende del orden de `candidates`.
  *
  * @param externalName - Name from Garmin, photo, CSV, etc.
  * @param candidates - Array de {id, nombre, fuente?, canonical_course_id?, activa?}
  * @param minScore - Minimum score to consider a match (default 2 = al menos 1 palabra)
+ * @param opts.genero - Género del jugador, si se conoce
  */
 export function findBestCourseMatch(
   externalName: string,
   candidates: CourseCandidate[],
   minScore = 2,
+  opts?: CourseMatchOptions,
 ): CourseMatch | null {
   if (!externalName || candidates.length === 0) return null
 
@@ -150,7 +183,7 @@ export function findBestCourseMatch(
       // Desempate por prioridad: match ordenado exacto → fedegolf → mayor ratio.
       const bk = (best.ord ? 4 : 0) + (isFede(best.c) ? 2 : 0)
       const ck = (ord ? 4 : 0) + (isFede(c) ? 2 : 0)
-      if (ck > bk || (ck === bk && ratio > best.ratio)) best = cand
+      if (ck > bk || (ck === bk && (ratio > best.ratio || (ratio === best.ratio && c.id < best.c.id)))) best = cand
     }
   }
 
@@ -160,7 +193,7 @@ export function findBestCourseMatch(
   if (!best && minScore <= DEFAULT_MIN_SCORE) {
     for (const c of candidates) {
       const ratio = tokenSetRatio(externalName, c.nombre)
-      if (ratio >= FUZZY_FALLBACK_RATIO && (!best || ratio > best.ratio)) {
+      if (ratio >= FUZZY_FALLBACK_RATIO && (!best || ratio > best.ratio || (ratio === best.ratio && c.id < best.c.id))) {
         best = { c, score: minScore, ratio, ord: extOrd !== '' && canonicalOrdered(c.nombre) === extOrd }
       }
     }
@@ -168,18 +201,25 @@ export function findBestCourseMatch(
 
   if (!best) return null
 
+  const preferido: CourseGender =
+    normalizeGender(opts?.genero) ?? courseGenderOf(externalName) ?? 'M'
+
   // Resolver identidad canónica: si la ganadora es alias de otra ficha, devolver la canónica.
   const canonicalId = best.c.canonical_course_id
   if (canonicalId) {
     const canon = candidates.find(x => x.id === canonicalId)
-    if (canon) return { id: canon.id, nombre: canon.nombre, score: best.score }
+    if (canon) {
+      const r = varianteDeGenero(canon, candidates, preferido)
+      return { id: r.id, nombre: r.nombre, score: best.score }
+    }
     // C3: la canónica no quedó en el candidate-set (el `ilike` por palabra no la
     // trajo, p.ej. la fedegolf matchea pero la manual canónica no). Conocemos su
     // id por `canonical_course_id` → devolverla igual, nunca la ficha duplicada.
     return { id: canonicalId, nombre: best.c.nombre, score: best.score }
   }
 
-  return { id: best.c.id, nombre: best.c.nombre, score: best.score }
+  const r = varianteDeGenero(best.c, candidates, preferido)
+  return { id: r.id, nombre: r.nombre, score: best.score }
 }
 
 /**
@@ -192,6 +232,7 @@ export function findBestCourseMatch(
 export async function matchCourseInDB(
   externalName: string,
   supabase: { from: (table: string) => unknown },
+  opts?: CourseMatchOptions,
 ): Promise<CourseMatch | null> {
   // Get significant words for the search
   const words = getSignificantWords(externalName)
@@ -203,7 +244,7 @@ export async function matchCourseInDB(
   // Fetch candidates that contain at least one significant word
   const { data: candidates } = await (supabase as ReturnType<typeof import('@supabase/supabase-js').createClient>)
     .from('courses')
-    .select('id, nombre, fuente, canonical_course_id')
+    .select('id, nombre, fuente, canonical_course_id, fedegolf_club_id')
     .ilike('nombre', `%${searchWord}%`)
 
   if (!candidates || candidates.length === 0) {
@@ -211,15 +252,15 @@ export async function matchCourseInDB(
     if (words.length > 1) {
       const { data: fallback } = await (supabase as ReturnType<typeof import('@supabase/supabase-js').createClient>)
         .from('courses')
-        .select('id, nombre, fuente, canonical_course_id')
+        .select('id, nombre, fuente, canonical_course_id, fedegolf_club_id')
         .ilike('nombre', `%${words[1]}%`)
 
       if (fallback && fallback.length > 0) {
-        return findBestCourseMatch(externalName, fallback)
+        return findBestCourseMatch(externalName, fallback, DEFAULT_MIN_SCORE, opts)
       }
     }
     return null
   }
 
-  return findBestCourseMatch(externalName, candidates)
+  return findBestCourseMatch(externalName, candidates, DEFAULT_MIN_SCORE, opts)
 }
