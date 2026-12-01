@@ -13,7 +13,7 @@ const cerrada: CopaEnVivo = {
   lados: { A: { id: 'j', nombre: 'Junior' }, B: { id: 's', nombre: 'Senior' } },
   marcador: {
     oficial: { A: 2, B: 4 }, proyectado: { A: 2, B: 4 }, cerrados: 6, porCerrar: 0, enJuego: 0, sinEmpezar: 0, sinTerminar: 0,
-    puntosParaGanar: 3.5, decidida: 'B', virtual: null,
+    puntosEnJuego: 6, puntosParaGanar: 3.5, decidida: 'B', virtual: null,
   },
   sinMarcador: [],
   matches: [

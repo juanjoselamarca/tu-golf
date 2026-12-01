@@ -16,7 +16,7 @@ const match = (extra: Partial<MatchEnVivo> = {}): MatchEnVivo => ({
 const LADOS = { A: { id: 'j', nombre: 'Junior' }, B: { id: 's', nombre: 'Senior' } }
 const marcador = (extra: Partial<NonNullable<CopaEnVivo['marcador']>> = {}): NonNullable<CopaEnVivo['marcador']> => ({
   oficial: { A: 0, B: 0 }, proyectado: { A: 0, B: 0 }, cerrados: 0, porCerrar: 0, enJuego: 0, sinEmpezar: 6, sinTerminar: 0,
-  puntosParaGanar: 3.5, decidida: null, virtual: null, ...extra,
+  puntosEnJuego: 6, puntosParaGanar: 3.5, decidida: null, virtual: null, ...extra,
 })
 
 describe('copa-texto', () => {
