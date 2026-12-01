@@ -26,7 +26,7 @@ import { esFormatoSkins } from '@/golf/formats/skins/clave'
 import { hoyosFueraDesdeLaBase, type HoyosFuera } from '@/golf/formats/skins/fuera-del-hoyo'
 import { teeDelJugador } from '@/golf/ronda-libre/tee-del-jugador'
 import { getTeeYardageColumn } from '@/lib/ronda/helpers'
-import { fetchHoyosDeLaRonda } from './course-holes'
+import { fetchHoyosDeLaRondaLibre } from './course-holes'
 import { conPlazoCancelable } from '@/lib/red/con-timeout'
 import { esFilaInexistente } from '@/lib/red/codigos-postgrest'
 import { fetchEquiposConAnotador, courseHandicapsDeRonda } from './ronda-libre'
@@ -143,7 +143,7 @@ export function hoyosPorDefecto(holes: number, hoyoInicio?: number | null): Hoyo
 /**
  * Par, stroke index y yardajes de cada hoyo DE LA RONDA.
  *
- * Fuente única `fetchHoyosDeLaRonda`: ya viene en el orden en que se juegan
+ * Fuente única `fetchHoyosDeLaRondaLibre`: ya viene en el orden en que se juegan
  * los recorridos elegidos y renumerada (en un complejo de 27 hoyos el par
  * cuelga de los recorridos hijos). Una cancha de 9 en una ronda de 18 se
  * recorre dos veces (`hoyosDeLaVuelta`): los hoyos 10-18 son los 1-9 otra
@@ -158,7 +158,7 @@ export async function cargarHoyosDelScorer(
   const defaults = hoyosPorDefecto(ronda.holes, ronda.hoyo_inicio)
   if (!ronda.course_id) return defaults
 
-  const holes = await fetchHoyosDeLaRonda(supabase, ronda.course_id, ronda.recorridos as string[] | null)
+  const holes = await fetchHoyosDeLaRondaLibre(supabase, { course_id: ronda.course_id, recorridos: ronda.recorridos as string[] | null })
   if (holes.length === 0) return defaults
 
   const teeCol = getTeeYardageColumn(teeDelJugador(null, ronda))

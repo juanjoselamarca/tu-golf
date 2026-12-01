@@ -6,7 +6,10 @@ import { describe, it, expect, vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 const catalogo9 = [4, 4, 3, 4, 5, 4, 3, 4, 5].map((par, i) => ({ numero: i + 1, par, stroke_index: i + 1, recorrido: null }))
-vi.mock('@/lib/data/course-holes', () => ({ fetchHoyosDeLaRonda: vi.fn(async () => catalogo9) }))
+vi.mock('@/lib/data/course-holes', () => ({
+  // Como el real: sin cancha ligada no hay catálogo.
+  fetchHoyosDeLaRondaLibre: vi.fn(async (_c: unknown, ronda: { course_id: string | null }) => (ronda.course_id ? catalogo9 : [])),
+}))
 vi.mock('@/lib/data/ronda-libre', () => ({ fetchRondaEquipos: vi.fn(async () => []) }))
 
 import { loadRoundForPush, loadRoundAccess, isRoundParticipant } from './round-snapshot'
