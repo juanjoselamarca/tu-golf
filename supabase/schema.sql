@@ -3580,6 +3580,20 @@ BEGIN
     -- Redirigir a la ficha canónica si existe (dedup).
     v_match_id := COALESCE((SELECT canonical_course_id FROM courses WHERE id = v_match_id), v_match_id);
 
+    -- La redirección apunta a la VARONES (FedeGolf manda, LB-21). Jugadora con DAMAS del mismo recorrido → su DAMAS.
+    IF v_gender = 'D' THEN
+      v_match_id := COALESCE((
+        SELECT d.id
+        FROM courses v
+        JOIN courses d ON d.nombre_canonico = v.nombre_canonico
+                      AND d.fedegolf_club_id IS NOT DISTINCT FROM v.fedegolf_club_id
+                      AND d.genero_norm = 'D'
+                      AND d.canonical_course_id IS NULL
+        WHERE v.id = v_match_id AND v.genero_norm = 'V'
+        ORDER BY d.id
+        LIMIT 1), v_match_id);
+    END IF;
+
     -- Poblar pares SÓLO en match de orden exacto (A0): un match alfabético (A1,
     -- orden de loop distinto) o trigram (B) tiene pares hoyo-a-hoyo que NO alinean
     -- con la ficha destino → poblar metería el back-9 equivocado (bug I1).
