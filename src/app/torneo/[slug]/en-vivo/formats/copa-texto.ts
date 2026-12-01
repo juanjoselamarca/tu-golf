@@ -30,6 +30,10 @@ export function titularDeLaCopa(copa: CopaEnVivo): string | null {
   if (marcador.decidida) return `${lados[marcador.decidida].nombre} gana la copa`
   if (marcador.virtual === 'empate') return 'Copa empatada · falta cerrar tarjetas'
   if (marcador.virtual) return `${lados[marcador.virtual].nombre} gana · falta cerrar tarjetas`
+  // Ya no se juega nada y quedan matches cortados (tarjeta cerrada a medio match): los resuelve el comité.
+  if (marcador.enJuego === 0 && marcador.sinEmpezar === 0 && marcador.sinTerminar > 0) {
+    return `Falta resolver ${marcador.sinTerminar} ${marcador.sinTerminar === 1 ? 'match' : 'matches'}`
+  }
   return `Gana el primero en llegar a ${puntosDeCopa(marcador.puntosParaGanar)}`
 }
 

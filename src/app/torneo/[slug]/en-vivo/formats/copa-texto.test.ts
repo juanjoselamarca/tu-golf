@@ -33,6 +33,17 @@ describe('copa-texto', () => {
     expect(titularDeLaCopa({ lados: null, marcador: null, sinMarcador: [], matches: [] })).toBeNull()
   })
 
+  it('titular: nada en juego ni por salir y matches sin terminar → lo que tiene que resolver el comité', () => {
+    const copa = (m: ReturnType<typeof marcador>): CopaEnVivo => ({ lados: LADOS, marcador: m, sinMarcador: [], matches: [] })
+    expect(titularDeLaCopa(copa(marcador({ sinEmpezar: 0, cerrados: 5, sinTerminar: 1 })))).toBe('Falta resolver 1 match')
+    expect(titularDeLaCopa(copa(marcador({ sinEmpezar: 0, cerrados: 4, sinTerminar: 2 })))).toBe('Falta resolver 2 matches')
+    // Con algo en juego o por salir, todavía se juega: el titular de siempre.
+    expect(titularDeLaCopa(copa(marcador({ sinEmpezar: 0, enJuego: 1, sinTerminar: 1 })))).toBe('Gana el primero en llegar a 3½')
+    expect(titularDeLaCopa(copa(marcador({ sinEmpezar: 1, sinTerminar: 1 })))).toBe('Gana el primero en llegar a 3½')
+    // Decidida igual manda.
+    expect(titularDeLaCopa(copa(marcador({ sinEmpezar: 0, sinTerminar: 1, decidida: 'A' })))).toBe('Junior gana la copa')
+  })
+
   // 9 hoyos: 6 jugados (Ana 1 UP) y 3 por jugar, como el lienzo 10b.
   const nueve = (): MatchEnVivo => match({
     a: { nombre: 'Agustín Pérez', lado: 'A' }, b: { nombre: 'Cristián Ross', lado: 'B' }, jugados: 6,
