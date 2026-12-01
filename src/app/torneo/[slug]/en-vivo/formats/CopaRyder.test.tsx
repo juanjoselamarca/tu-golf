@@ -104,3 +104,36 @@ describe('CopaRyder (lienzo 10 · 10b · 10c)', () => {
     }
   })
 })
+
+describe('CopaRyder: valor por match (decisión 01-dic)', () => {
+  it('con todo a 1: sin «vale», sin «Copa a …» y la proyección de siempre', () => {
+    const { container } = render(<CopaRyder copa={copa} />)
+    expect(container.textContent).not.toMatch(/vale|Capitanes|Copa a/)
+    expect(screen.getByLabelText('Si terminara ahora: Junior 3, Senior 1')).toBeTruthy()
+  })
+
+  it('un match de capitanes a 2: la fila dice «Capitanes · vale 2» y el titular «Copa a 7 · gana con 4»', () => {
+    const conValor: CopaEnVivo = {
+      ...copa,
+      marcador: { ...copa.marcador!, puntosEnJuego: 7, puntosParaGanar: 4 },
+      matches: [ruizCorrea, { ...perezRoss, valor: 2, capitanes: true }],
+    }
+    render(<CopaRyder copa={conValor} />)
+    expect(screen.getByText('Copa a 7 · gana con 4')).toBeTruthy()
+    expect(screen.queryByText(/Gana el primero/)).toBeNull()
+    const fila = screen.getByRole('button', { name: /^Capitanes · vale 2\. Agustín Pérez contra/ })
+    expect(textoDe(fila)).toBe('Capitanes · vale 2Agustín Pérez1 UPquedan 3Cristián Ross')
+  })
+
+  it('decidida: sin «Si terminara ahora»; con valores, «Copa a 7 · gana con 4» bajo el titular', () => {
+    const decidida: CopaEnVivo = {
+      ...copa,
+      marcador: { ...copa.marcador!, oficial: { A: 4, B: 1 }, puntosEnJuego: 7, puntosParaGanar: 4, decidida: 'A' },
+      matches: [ruizCorrea, { ...perezRoss, valor: 2 }],
+    }
+    render(<CopaRyder copa={decidida} />)
+    expect(screen.getByText('Junior gana la copa')).toBeTruthy()
+    expect(screen.getByText('Copa a 7 · gana con 4')).toBeTruthy()
+    expect(screen.queryByLabelText(/Si terminara ahora/)).toBeNull()
+  })
+})

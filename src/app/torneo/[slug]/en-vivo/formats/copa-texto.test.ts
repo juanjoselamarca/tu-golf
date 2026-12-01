@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import type { CopaEnVivo, HoyoDelMatchEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import {
   columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, textoSinMarcador, textosSinMarcador, lineasDeLaCopaParaCompartir, marcadorDeLaCopaConNombres, hoyosQueQuedan, marcadorConNombre, apellidosDelMatch, orientarMatch, puntosDeCopa,
-  titularDeLaCopa, titularDelMatch, copaDefinida, avisoDeLaCopaAlOrganizador,
+  titularDeLaCopa, titularDelMatch, copaDefinida, avisoDeLaCopaAlOrganizador, textoDePuntosDeLaCopa, valorDelMatchEnFila,
 } from './copa-texto'
 
 const hoyo = (numero: number, extra: Partial<HoyoDelMatchEnVivo> = {}): HoyoDelMatchEnVivo => ({
@@ -203,5 +203,41 @@ describe('copa-texto', () => {
     // En vivo, o cerrada y definida: sin aviso.
     expect(avisoDeLaCopaAlOrganizador(cortada, false)).toBeNull()
     expect(avisoDeLaCopaAlOrganizador({ ...cortada, marcador: marcador({ sinEmpezar: 0, sinTerminar: 1, decidida: 'A' }) }, true)).toBeNull()
+  })
+})
+
+describe('valor por match en los textos (decisión 01-dic)', () => {
+  it('textoDePuntosDeLaCopa: «Copa a 7 · gana con 4»; con la palabra, «Copa a 6 puntos · gana con 3½»', () => {
+    expect(textoDePuntosDeLaCopa(7)).toBe('Copa a 7 · gana con 4')
+    expect(textoDePuntosDeLaCopa(8)).toBe('Copa a 8 · gana con 4½')
+    expect(textoDePuntosDeLaCopa(6, { conPalabraPuntos: true })).toBe('Copa a 6 puntos · gana con 3½')
+  })
+  it('valorDelMatchEnFila: solo lo que no es 1 sin marca', () => {
+    expect(valorDelMatchEnFila({ valor: 1, capitanes: false })).toBeNull()
+    expect(valorDelMatchEnFila({ valor: 2, capitanes: false })).toBe('vale 2')
+    expect(valorDelMatchEnFila({ valor: 1, capitanes: true })).toBe('Capitanes')
+    expect(valorDelMatchEnFila({ valor: 3, capitanes: true })).toBe('Capitanes · vale 3')
+  })
+  it('compartir con todo a 1: idéntico a siempre; con valores, la línea de puntos y la marca en el match', () => {
+    const base: CopaEnVivo = {
+      lados: LADOS, marcador: marcador({ oficial: { A: 4, B: 2 }, cerrados: 6, sinEmpezar: 0, decidida: 'A' }), sinMarcador: [],
+      matches: [match({ estado: 'cerrado', marcador: '3&2', lider: 'a' })],
+    }
+    expect(lineasDeLaCopaParaCompartir(base)).toEqual(['Junior gana la copa', 'Junior 4 – Senior 2', '', 'Match 1: Ana le ganó 3&2 a Beto'])
+    const conValor: CopaEnVivo = {
+      ...base,
+      marcador: marcador({ oficial: { A: 4, B: 2 }, cerrados: 6, sinEmpezar: 0, decidida: 'A', puntosEnJuego: 7, puntosParaGanar: 4 }),
+      matches: [match({ estado: 'cerrado', marcador: '3&2', lider: 'a', valor: 2, capitanes: true })],
+    }
+    expect(lineasDeLaCopaParaCompartir(conValor)).toEqual([
+      'Junior gana la copa', 'Junior 4 – Senior 2', 'Copa a 7 · gana con 4', '', 'Match 1 (Capitanes · vale 2): Ana le ganó 3&2 a Beto',
+    ])
+  })
+  it('titular sin decidir con valores: dice cuánto vale la copa (no repite «gana el primero…»)', () => {
+    const copa: CopaEnVivo = {
+      lados: LADOS, marcador: marcador({ puntosEnJuego: 7, puntosParaGanar: 4 }), sinMarcador: [], matches: [match({ valor: 2 })],
+    }
+    expect(titularDeLaCopa(copa)).toBe('Copa a 7 · gana con 4')
+    expect(titularDeLaCopa({ ...copa, matches: [match()] })).toBe('Gana el primero en llegar a 4')
   })
 })

@@ -13,8 +13,8 @@ import type { ColoresDelDuelo } from '@/app/ronda-libre/[codigo]/components/Casi
 import { MatchStrip, type DueloDeEquipos } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchStrip'
 import { MatchDetailTable } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchDetailTable'
 import {
-  avisoDeLaCopaAlOrganizador, columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, apellidosDelMatch, orientarMatch, puntosDeCopa,
-  titularDeLaCopa, titularDelMatch,
+  avisoDeLaCopaAlOrganizador, columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, apellidosDelMatch, lineaDePuntosDeLaCopa, orientarMatch,
+  puntosDeCopa, titularDeLaCopa, titularDelMatch, valorDelMatchEnFila,
 } from './copa-texto'
 
 const SANS = "var(--font-dm-sans, 'DM Sans', sans-serif)"
@@ -106,7 +106,11 @@ function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
   const { lados, marcador } = copa
   if (!lados || !marcador) return null
   const titular = titularDeLaCopa(copa)
-  const hayProyeccion = marcador.enJuego + marcador.porCerrar > 0
+  // Con puntaje personalizado: cuánto vale la copa, si el titular no lo dice ya (copa decidida o virtual).
+  const puntos = lineaDePuntosDeLaCopa(copa)
+  const caption = puntos !== titular ? puntos : null
+  // «Si terminara ahora» solo mientras la copa no está decidida.
+  const hayProyeccion = marcador.enJuego + marcador.porCerrar > 0 && !marcador.decidida
   const tira = (lado: LadoDeCopa) => (
     <div
       aria-label={`${lados[lado].nombre}: ${puntosDeCopa(marcador.oficial[lado])} puntos`}
@@ -126,9 +130,20 @@ function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
         {tira('B')}
       </div>
       {titular && <p style={{ margin: 0, textAlign: 'center', fontSize: '15px', fontWeight: 600 }}>{titular}</p>}
-      {hayProyeccion && !marcador.decidida && (
-        <p style={{ margin: 0, textAlign: 'center', fontSize: '14px', color: 'var(--text-2)' }}>
-          Si terminara ahora: {lados.A.nombre} {puntosDeCopa(marcador.proyectado.A)} · {lados.B.nombre} {puntosDeCopa(marcador.proyectado.B)}
+      {caption && <p className="num" style={{ margin: 0, textAlign: 'center', fontSize: '13px', color: 'var(--text-2)' }}>{caption}</p>}
+      {hayProyeccion && (
+        <p
+          aria-label={`Si terminara ahora: ${lados.A.nombre} ${puntosDeCopa(marcador.proyectado.A)}, ${lados.B.nombre} ${puntosDeCopa(marcador.proyectado.B)}`}
+          style={{ margin: 0, display: 'flex', justifyContent: 'center', alignItems: 'baseline', flexWrap: 'wrap', gap: '2px 8px', fontSize: '13px', lineHeight: 1.4 }}
+        >
+          <span aria-hidden style={{ fontSize: '11px', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-2)' }}>
+            Si terminara ahora
+          </span>
+          <span aria-hidden className="num" style={{ fontVariantNumeric: 'tabular-nums', color: 'var(--text-2)' }}>
+            <span style={{ color: EQUIPO.A.texto, fontWeight: 600 }}>{lados.A.nombre} {puntosDeCopa(marcador.proyectado.A)}</span>
+            {' · '}
+            <span style={{ color: EQUIPO.B.texto, fontWeight: 600 }}>{lados.B.nombre} {puntosDeCopa(marcador.proyectado.B)}</span>
+          </span>
         </p>
       )}
     </div>
@@ -154,6 +169,19 @@ function FilaDelMatch({ match: m, abierto, onToggle }: { match: MatchEnVivo; abi
       </span>
     )
   }
+  // Solo un match que vale ≠ 1 o lleva «Capitanes» suma esta línea: con todo a 1 la fila es la de siempre.
+  const valor = valorDelMatchEnFila(m)
+  const fila = (
+    <>
+      {nombre('a')}
+      <span aria-hidden style={{ width: '92px', flex: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '2px', textAlign: 'center', padding: '6px 0' }}>
+        <span className="num" style={{ fontSize: '17px', fontWeight: 700, lineHeight: 1.2, color: colorLider }}>{principal}</span>
+        {secundaria && <span className="num" style={{ fontSize: '12px', lineHeight: 1.25, color: 'var(--text-2)' }}>{secundaria}</span>}
+      </span>
+      {nombre('b')}
+    </>
+  )
+  const boton = { ...BOTON_LIMPIO, boxSizing: 'border-box', width: '100%', minHeight: '72px', cursor: 'pointer', display: 'flex', fontFamily: SANS } as const
   return (
     <button
       type="button"
@@ -161,14 +189,20 @@ function FilaDelMatch({ match: m, abierto, onToggle }: { match: MatchEnVivo; abi
       aria-expanded={abierto}
       aria-label={etiquetaDelMatch(m)}
       className={FOCO}
-      style={{ ...BOTON_LIMPIO, boxSizing: 'border-box', width: '100%', minHeight: '72px', cursor: 'pointer', display: 'flex', alignItems: 'stretch', fontFamily: SANS }}
+      style={valor ? { ...boton, flexDirection: 'column', alignItems: 'stretch' } : { ...boton, alignItems: 'stretch' }}
     >
-      {nombre('a')}
-      <span aria-hidden style={{ width: '92px', flex: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '2px', textAlign: 'center', padding: '6px 0' }}>
-        <span className="num" style={{ fontSize: '17px', fontWeight: 700, lineHeight: 1.2, color: colorLider }}>{principal}</span>
-        {secundaria && <span className="num" style={{ fontSize: '12px', lineHeight: 1.25, color: 'var(--text-2)' }}>{secundaria}</span>}
-      </span>
-      {nombre('b')}
+      {valor ? (
+        <>
+          <span
+            aria-hidden
+            className="num"
+            style={{ display: 'block', paddingTop: '8px', textAlign: 'center', fontSize: '11px', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--brand-on-bg)' }}
+          >
+            {valor}
+          </span>
+          <span style={{ display: 'flex', alignItems: 'stretch', flex: 1 }}>{fila}</span>
+        </>
+      ) : fila}
     </button>
   )
 }
