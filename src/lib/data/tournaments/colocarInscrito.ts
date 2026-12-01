@@ -41,6 +41,8 @@ import { fetchRoundPlayConfig } from './rounds'
 import { fetchContextoHcpDeEquipos, START_PLAYER_SELECT, type ContextoHcpDeEquipos, type StartPlayer } from './startTournament'
 import { handicapsDeEquipoDelGrupo, isProducerTeamFormat } from './teamRounds'
 import type { TorneoParaEditar } from './editarHandicapInscrito'
+import { teeDeLaTarjetaDeTorneo, type ContextoTeesDelTorneo } from '@/golf/ronda-libre/tee-de-la-tarjeta-de-torneo'
+import { contextoTeesDelTorneo } from './tabla-si-del-match'
 
 // ─── Lectura ─────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -230,7 +232,8 @@ export interface ArgumentosDeColocar {
     inscrito: HuellaDeInscrito & { grupo: string | null }
     grupos: Array<{ group_id: string; ronda_libre_id: string | null; jugadores: Array<HuellaDeInscrito & { player_id: string }> }>
   }
-  p_fila: { nombre: string; handicap?: number | null; handicap_de_inscripcion?: boolean } | null
+  /** `tees`: el tee resuelto del inscrito (LB-24); la RPC lo graba en la fila (migración 20261202120100). */
+  p_fila: { nombre: string; handicap?: number | null; handicap_de_inscripcion?: boolean; tees?: string | null } | null
   p_equipos: Array<{ group_id: string; handicap_equipo: number | null; handicap_equipo_juego: number | null }>
   p_politica: PoliticaDeColocar
   p_borrar_inscrito: boolean
@@ -283,8 +286,10 @@ export function planDeColocar(args: {
   lectura: LecturaDeColocar
   destinoId: string | null
   contexto: ContextoHcpDeEquipos | null
+  /** Tees de la cancha del torneo (y su carta hermana): con ellos la fila nueva nace con el tee del inscrito. */
+  teesDelTorneo?: ContextoTeesDelTorneo | null
 }): PlanDeColocar | { error: 'equipo-sin-contexto' } {
-  const { torneo, lectura, destinoId, contexto } = args
+  const { torneo, lectura, destinoId, contexto, teesDelTorneo } = args
   const formato = resolveFormatoJuego(torneo)
   const politica = politicaDeColocar(formato)
   if (!politica) return rechazo('formato-desconocido')
@@ -382,6 +387,8 @@ export function planDeColocar(args: {
   let p_fila: ArgumentosDeColocar['p_fila'] = null
   if (destino && !jugadorRondaId) {
     p_fila = { nombre: playerName(inscrito), ...filaDeHandicapDeTorneo(inscrito, torneo.hcp_calc_mode, isProducerTeamFormat(formato)) }
+    // LB-24: con el tee resuelto (manual → categoría → global, con género), igual que la fila que nace al iniciar.
+    if (teesDelTorneo) p_fila.tees = teeDeLaTarjetaDeTorneo(inscrito, teesDelTorneo)?.nombre ?? null
   }
 
   const grupos = [origen, destino].filter((g): g is GrupoLeido => !!g)
@@ -469,6 +476,10 @@ export async function colocarInscrito(
       return contexto
     }
     const compartida = isSharedBallFormat(resolveFormatoJuego(torneo))
+    // Con destino puede nacer una fila: necesita el tee del inscrito. Si no se puede leer, no se escribe nada.
+    const teesDelTorneo = destinoId
+      ? await contextoTeesDelTorneo(svc, (await fetchRoundPlayConfig(svc, torneo, 1)).courseId ?? null, torneo.tees ?? null)
+      : null
 
     for (let intento = 1; intento <= MAX_REINTENTOS_COLOCAR; intento++) {
       const lectura = await leerColocar(svc, torneo.id, playerId, destinoId)
@@ -479,7 +490,7 @@ export async function colocarInscrito(
       }
       if (opciones.desde !== undefined && (lectura.origen?.id ?? null) !== opciones.desde) return falla('cambio-el-origen')
 
-      const plan = planDeColocar({ torneo, lectura, destinoId, contexto: compartida ? await leerContexto() : null })
+      const plan = planDeColocar({ torneo, lectura, destinoId, contexto: compartida ? await leerContexto() : null, teesDelTorneo })
       if ('error' in plan) {
         void captureError(new Error(`colocar-inscrito: ${plan.error}`), { context: 'colocar-inscrito.plan', level: 'error', meta })
         return falla('error')
@@ -489,7 +500,14 @@ export async function colocarInscrito(
         return { ok: false, motivo: 'requiere-confirmacion', mensaje: MENSAJE_REQUIERE_CONFIRMACION, ofreceRetirar: false, golpes: plan.golpes }
       }
 
-      const { data, error } = await svc.rpc('colocar_inscrito_en_grupo', plan.args)
+      let { data, error } = await svc.rpc('colocar_inscrito_en_grupo', plan.args)
+      // Migración 20261202120100 sin aplicar: la RPC vieja no conoce p_fila.tees. Se reintenta sin el tee (la fila
+      // hereda el de la ronda, como antes); queda en Sentry para saber que falta aplicarla.
+      if (error && plan.args.p_fila && 'tees' in plan.args.p_fila && /p_fila mal formada/.test(error.message ?? '')) {
+        void captureError(error, { context: 'colocar-inscrito.rpc-sin-tees', level: 'warning', meta })
+        const { tees: _sinTee, ...filaVieja } = plan.args.p_fila
+        ;({ data, error } = await svc.rpc('colocar_inscrito_en_grupo', { ...plan.args, p_fila: filaVieja }))
+      }
       if (error) {
         void captureError(error, { context: 'colocar-inscrito.rpc', level: 'error', meta })
         return falla('error')
