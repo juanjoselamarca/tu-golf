@@ -116,6 +116,7 @@ describe('TorneoDosFormatosCard', () => {
     fireEvent.change(screen.getByLabelText('Nombre del evento'), { target: { value: '  ' } })
     expect((screen.getByText('Guardar nombre').closest('button') as HTMLButtonElement).disabled).toBe(true)
     expect(screen.getAllByRole('alert')).toHaveLength(1)
+    expect((screen.getByText('Cambiar orden').closest('button') as HTMLButtonElement).disabled).toBe(true)
     fireEvent.click(screen.getByText('Cancelar'))
     expect(d.limpiarError).toHaveBeenCalledTimes(2)
     expect(screen.queryByLabelText('Nombre del evento')).toBeNull()

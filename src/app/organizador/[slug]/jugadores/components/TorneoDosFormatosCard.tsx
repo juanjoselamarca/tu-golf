@@ -128,7 +128,8 @@ export function TorneoDosFormatosCard({ dos, tournamentName }: Props) {
         )}
         {nombreNuevo === null && dos.error && <p role="alert" style={{ ...texto, color: 'var(--status-closed-fg)' }}>{dos.error}</p>}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '16px' }}>
-          <Button variant="nav" loading={dos.guardando} onClick={() => void dos.invertirOrden()}>Cambiar orden</Button>
+          {/* Con el form de nombre abierto, un error de orden saldría pegado a «Guardar nombre» (Fable F v3). */}
+          <Button variant="nav" loading={dos.guardando} disabled={nombreNuevo !== null} onClick={() => void dos.invertirOrden()}>Cambiar orden</Button>
           {nombreNuevo === null && (
             <Button variant="ghost" disabled={dos.guardando} onClick={() => { dos.limpiarError(); setNombreNuevo(v.nombre) }}>Cambiar nombre</Button>
           )}
