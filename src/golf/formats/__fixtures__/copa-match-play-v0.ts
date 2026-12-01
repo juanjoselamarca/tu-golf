@@ -1,7 +1,6 @@
 // ORÁCULO CONGELADO para el test de regresión del valor por match: el motor de la copa TAL COMO ESTABA antes del
 // valor por match (main bb01ca3c, src/golf/formats/copa-match-play.ts). No se usa en producción ni se edita: si
 // el motor nuevo con todo a 1 deja de coincidir con este, cambió el resultado de una copa de siempre.
-// eslint-disable
 
 /**
  * src/golf/formats/copa-match-play.ts
