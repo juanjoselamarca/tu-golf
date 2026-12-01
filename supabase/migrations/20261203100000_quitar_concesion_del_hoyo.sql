@@ -4,7 +4,7 @@
 -- quitar uno. Deshacer un hoyo dado (o cambiar de ganador) borra el CONCEDE (-1) del que lo había dado en el teléfono,
 -- pero el servidor lo conservaba: al recargar, o en el tablero, el hoyo seguía dado.
 --
--- Qué cambia (solo el cuerpo de la función; firma, dueño y GRANT iguales):
+-- Qué cambia (solo el cuerpo de la función; firma, dueño y GRANT iguales, re-declarados al final):
 --   · El delta acepta el valor "sin_conceder" (QUITAR_CONCESION en src/golf/formats/match-play.ts). Se separa de los
 --     golpes como la X del skins; sus claves pasan por validate_score_delta (canónicas, 1..27).
 --   · Quita la clave de `scores` SOLO si su valor actual es CONCEDE (-1). Si ya hay golpes (otro teléfono los anotó
@@ -156,3 +156,8 @@ BEGIN
   RETURN v_new_scores;
 END;
 $function$;
+
+-- Privilegios explícitos (canario privado-por-defecto): los mismos que ya tiene la función.
+REVOKE ALL ON FUNCTION public.upsert_ronda_libre_scores(uuid, text, jsonb, bigint, uuid, integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.upsert_ronda_libre_scores(uuid, text, jsonb, bigint, uuid, integer)
+  TO anon, authenticated, service_role;

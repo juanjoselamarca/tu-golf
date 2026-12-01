@@ -130,3 +130,8 @@ BEGIN
   RETURN v_new_scores;
 END;
 $function$;
+
+-- Privilegios explícitos (canario privado-por-defecto): los mismos que ya tiene la función.
+REVOKE ALL ON FUNCTION public.upsert_ronda_libre_scores(uuid, text, jsonb, bigint, uuid, integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.upsert_ronda_libre_scores(uuid, text, jsonb, bigint, uuid, integer)
+  TO anon, authenticated, service_role;
