@@ -16,6 +16,7 @@ export const COPY_PUNTAJE = {
   bloqueo: 'Se bloquea al empezar el primer match',
   noDisponible: 'El puntaje personalizado todavía no está disponible.',
   reintentar: 'Reintentar',
+  reintentando: 'Reintentando…',
   capitanes: 'Capitanes',
   vale: 'vale',
 } as const
@@ -53,12 +54,15 @@ export function PuntajeDeLaCopaVista({ copa }: { copa: ValorEnCopa }) {
         <button
           type="button"
           onClick={copa.reintentar}
+          disabled={copa.leyendo}
+          aria-busy={copa.leyendo}
           style={{
-            minHeight: '44px', padding: '0 18px', borderRadius: '999px', fontSize: '14px', fontWeight: 600, cursor: 'pointer',
+            minHeight: '44px', padding: '0 18px', borderRadius: '999px', fontSize: '14px', fontWeight: 600,
+            cursor: copa.leyendo ? 'progress' : 'pointer', opacity: copa.leyendo ? 0.7 : 1,
             border: '1px solid var(--brand-on-bg)', background: 'transparent', color: 'var(--brand-on-bg)',
           }}
         >
-          {COPY_PUNTAJE.reintentar}
+          {copa.leyendo ? COPY_PUNTAJE.reintentando : COPY_PUNTAJE.reintentar}
         </button>
       </section>
     )

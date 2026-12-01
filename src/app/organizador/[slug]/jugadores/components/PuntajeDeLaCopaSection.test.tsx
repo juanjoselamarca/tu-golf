@@ -7,7 +7,7 @@ import type { ValorEnCopa } from '../hooks/useValorEnCopa'
 const copa = (extra: Partial<ValorEnCopa> = {}): ValorEnCopa => ({
   cargando: false, disponible: true, bloqueado: false, encendido: false, guardando: false, error: null,
   matches: [{ id: 'g1', nombre: 'Match 1', valor: 1, capitanes: false }, { id: 'g6', nombre: 'Match 6', valor: 2, capitanes: true }],
-  puntosEnJuego: 7, reintentar: vi.fn(), alternar: vi.fn(), cambiarValor: vi.fn(), alternarCapitanes: vi.fn(),
+  puntosEnJuego: 7, leyendo: false, reintentar: vi.fn(), alternar: vi.fn(), cambiarValor: vi.fn(), alternarCapitanes: vi.fn(),
   confirmModalProps: { isOpen: false, onConfirm: vi.fn(), onCancel: vi.fn(), title: '', description: '' },
   ...extra,
 })
@@ -40,12 +40,19 @@ describe('PuntajeDeLaCopaVista', () => {
 
   it('no se pudo leer: la tarjeta queda con el error y «Reintentar» de 44 px', () => {
     const reintentar = vi.fn()
-    render(<PuntajeDeLaCopaVista copa={copa({ matches: [], error: 'No se pudo leer el puntaje de la copa. Recarga la página.', reintentar })} />)
-    expect(screen.getByRole('alert').textContent).toBe('No se pudo leer el puntaje de la copa. Recarga la página.')
+    render(<PuntajeDeLaCopaVista copa={copa({ matches: [], error: 'No se pudo leer el puntaje de la copa.', reintentar })} />)
+    expect(screen.getByRole('alert').textContent).toBe('No se pudo leer el puntaje de la copa.')
     const boton = screen.getByRole('button', { name: 'Reintentar' })
     expect(boton.style.minHeight).toBe('44px')
     fireEvent.click(boton)
     expect(reintentar).toHaveBeenCalledTimes(1)
+  })
+
+  it('releyendo: «Reintentando…» y el botón deshabilitado (no se apilan lecturas)', () => {
+    render(<PuntajeDeLaCopaVista copa={copa({ matches: [], error: 'No se pudo leer el puntaje de la copa.', leyendo: true })} />)
+    const boton = screen.getByRole('button', { name: 'Reintentando…' }) as HTMLButtonElement
+    expect(boton.disabled).toBe(true)
+    expect(boton.getAttribute('aria-busy')).toBe('true')
   })
 
   it('sin la migración: no disponible y deshabilitado', () => {

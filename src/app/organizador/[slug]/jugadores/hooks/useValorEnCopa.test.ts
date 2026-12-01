@@ -113,11 +113,29 @@ describe('useValorEnCopa: error al leer (Fable G v1 P2-1)', () => {
       ? ({ ok: false, status: 500, json: async () => ({}) } as Response)
       : ({ ok: true, status: 200, json: async () => structuredClone(servidor) } as Response))))
     const { result } = renderHook(() => useValorEnCopa('lb-open', 'g1'))
-    await waitFor(() => expect(result.current.error).toBe('No se pudo leer el puntaje de la copa. Recarga la página.'))
+    await waitFor(() => expect(result.current.error).toBe('No se pudo leer el puntaje de la copa.'))
+    expect(result.current.leyendo).toBe(false)
     expect(result.current.matches).toEqual([])
     falla = false
     await act(async () => { result.current.reintentar() })
     await waitFor(() => expect(result.current.matches).toHaveLength(6))
     expect(result.current.error).toBeNull()
+  })
+
+  it('reintentar: leyendo mientras la lectura está en curso (G v2 P2-3)', async () => {
+    let soltar: (r: Response) => void = () => {}
+    let primera = true
+    vi.stubGlobal('fetch', vi.fn(() => {
+      if (primera) { primera = false; return Promise.resolve({ ok: false, status: 500, json: async () => ({}) } as Response) }
+      return new Promise<Response>((r) => { soltar = r })
+    }))
+    const { result } = renderHook(() => useValorEnCopa('lb-open', 'g1'))
+    await waitFor(() => expect(result.current.error).not.toBeNull())
+    expect(result.current.leyendo).toBe(false)
+    act(() => { result.current.reintentar() })
+    expect(result.current.leyendo).toBe(true)
+    await act(async () => { soltar({ ok: true, status: 200, json: async () => structuredClone(servidor) } as Response) })
+    await waitFor(() => expect(result.current.leyendo).toBe(false))
+    expect(result.current.matches).toHaveLength(6)
   })
 })

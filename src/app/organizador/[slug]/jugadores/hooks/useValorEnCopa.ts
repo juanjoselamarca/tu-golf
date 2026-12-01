@@ -15,11 +15,13 @@ import type { ConfirmModalProps } from '@/components/ConfirmModal'
 
 interface Respuesta { matches: MatchConValor[]; disponible: boolean; bloqueado: boolean }
 
-const ERROR_AL_LEER = 'No se pudo leer el puntaje de la copa. Recarga la página.'
+const ERROR_AL_LEER = 'No se pudo leer el puntaje de la copa.'
 const ERROR_AL_GUARDAR = 'No se pudo guardar el puntaje. Intenta de nuevo.'
 
 export interface ValorEnCopa {
   cargando: boolean
+  /** Hay una lectura en curso (el botón «Reintentar» queda en «Reintentando…»). */
+  leyendo: boolean
   matches: MatchConValor[]
   /** La migración está aplicada (si no, todo vale 1 y no se puede cambiar). */
   disponible: boolean
@@ -45,23 +47,42 @@ export function useValorEnCopa(slug: string, clave: string): ValorEnCopa {
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirmando, setConfirmando] = useState(false)
+  const [leyendo, setLeyendo] = useState(false)
   const url = `/api/torneos/${encodeURIComponent(slug)}/valor-en-copa`
   const vigente = useRef(0)
 
-  const leer = useCallback(async () => {
-    const pedido = ++vigente.current
+  // Pide sin tocar el estado (null = no se pudo leer); quien la llama aplica el resultado si sigue vigente.
+  const pedir = useCallback(async (): Promise<Respuesta | null> => {
     try {
       const res = await fetch(url, { cache: 'no-store' })
       if (!res.ok) throw new Error(`valor-en-copa GET ${res.status}`)
-      const json = (await res.json()) as Respuesta
-      if (pedido === vigente.current) { setDatos(json); setError(null) }
+      return (await res.json()) as Respuesta
     } catch (err) {
       void captureError(err, { context: 'organizador.valor-en-copa.leer', meta: { slug } })
-      if (pedido === vigente.current) setError(ERROR_AL_LEER)
+      return null
     }
   }, [url, slug])
 
-  useEffect(() => { void leer() }, [leer, clave])
+  const aplicar = useCallback((pedido: number, json: Respuesta | null) => {
+    if (pedido !== vigente.current) return
+    if (json) { setDatos(json); setError(null) } else setError(ERROR_AL_LEER)
+  }, [])
+
+  const leer = useCallback(async () => {
+    const pedido = ++vigente.current
+    aplicar(pedido, await pedir())
+  }, [pedir, aplicar])
+
+  // «Reintentar» marca la lectura en curso (el botón queda en «Reintentando…» y no se apilan lecturas).
+  const reintentar = useCallback(() => {
+    setLeyendo(true)
+    void leer().finally(() => setLeyendo(false))
+  }, [leer])
+
+  useEffect(() => {
+    const pedido = ++vigente.current
+    void pedir().then((json) => aplicar(pedido, json))
+  }, [pedir, aplicar, clave])
 
   const matches = datos?.matches ?? []
   const personalizado = copaConPuntajePersonalizado(matches)
@@ -120,6 +141,7 @@ export function useValorEnCopa(slug: string, clave: string): ValorEnCopa {
 
   return {
     cargando: datos == null && error == null,
+    leyendo,
     matches,
     disponible: datos?.disponible ?? false,
     bloqueado: datos?.bloqueado ?? false,
@@ -127,7 +149,7 @@ export function useValorEnCopa(slug: string, clave: string): ValorEnCopa {
     guardando,
     error,
     puntosEnJuego,
-    reintentar: () => { void leer() },
+    reintentar,
     alternar,
     cambiarValor: (grupoId, valor) => cambiar(grupoId, (m) => ({ ...m, valor })),
     alternarCapitanes: (grupoId) => cambiar(grupoId, (m) => ({ ...m, capitanes: !m.capitanes })),
