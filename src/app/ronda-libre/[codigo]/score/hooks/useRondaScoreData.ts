@@ -120,7 +120,7 @@ export function useRondaScoreData(codigo: string, jugadorParam: string | null): 
       if (esRondaCerrada(r.estado)) {
         const torneo = await conTimeout(fetchTorneoDeLaTarjeta(supabase, r.id), PLAZO_CARGA_SCORER_MS).catch(() => null)
         // A la copa solo si quien abre no tiene su tarjeta por guardar (Fable LB-I P1-1).
-        router.replace(await destinoDeLaRondaCerrada(codigo, destinoDeLaTarjetaEnLaCopa(torneo), r, authUser?.id))
+        router.replace(await destinoDeLaRondaCerrada(codigo, destinoDeLaTarjetaEnLaCopa(torneo, codigo), r, authUser?.id))
         return
       }
       // Demo rondas son spectator-only: cualquier usuario es redirigido al leaderboard.

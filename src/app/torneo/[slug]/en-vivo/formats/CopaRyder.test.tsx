@@ -188,4 +188,22 @@ describe('CopaRyder: llegar con el match abierto (LB-I, ?match=)', () => {
     expect(scroll).not.toHaveBeenCalled()
     scroll.mockRestore()
   })
+
+  it('«Ver la tarjeta» (Fable P1-1): solo en el match pedido y con el código de quien anotó, 44 px, a la ronda', async () => {
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    render(<CopaRyder copa={copa} matchInicial="g3" tarjetaDelMatch="B4F5Y2" />)
+    await pintarFrames()
+    const link = screen.getByRole('link', { name: 'Ver la tarjeta' })
+    expect(link.getAttribute('href')).toBe('/ronda-libre/B4F5Y2')
+    expect(link.style.minHeight).toBe('44px')
+    scroll.mockRestore()
+  })
+
+  it('sin código (cualquier visor que abre un match a mano): sin «Ver la tarjeta»', async () => {
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    render(<CopaRyder copa={copa} matchInicial="g3" />)
+    await pintarFrames()
+    expect(screen.queryByRole('link', { name: 'Ver la tarjeta' })).toBeNull()
+    scroll.mockRestore()
+  })
 })

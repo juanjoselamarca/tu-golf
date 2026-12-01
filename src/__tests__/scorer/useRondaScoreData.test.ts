@@ -145,7 +145,7 @@ describe('useRondaScoreData — reabrir el scorer de un match de copa ya cerrado
     formatoRonda = 'match_play'
     torneoDeLaTarjeta.valor = COPA
     renderHook(() => useRondaScoreData('ABC123', null))
-    await waitFor(() => expect(routerReplace).toHaveBeenCalledWith('/torneo/lb-open/en-vivo?match=g-3'))
+    await waitFor(() => expect(routerReplace).toHaveBeenCalledWith('/torneo/lb-open/en-vivo?match=g-3&tarjeta=ABC123'))
   })
   it('con su tarjeta fuera del historial (o sin poder saberlo): a la ronda, donde la guarda (Fable P1-1)', async () => {
     estadoRonda = 'finalizada'

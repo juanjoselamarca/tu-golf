@@ -44,8 +44,10 @@ const equipoDe = (m: MatchEnVivo, lado: 'a' | 'b'): LadoDeCopa => m[lado].lado ?
  * `matchInicial` (`?match=` de la URL, LB-I): quien acaba de finalizar la tarjeta de un match llega con ese match
  * abierto, a la vista y con el foco en su fila. Una sola vez: después cada toque manda. Un id que no está se ignora.
  */
-export default function CopaRyder({ copa, audiencia = 'player', cerrada = false, panelHref, matchInicial }: {
+export default function CopaRyder({ copa, audiencia = 'player', cerrada = false, panelHref, matchInicial, tarjetaDelMatch }: {
   copa: CopaEnVivo; audiencia?: StatusAudience; cerrada?: boolean; panelHref?: string; matchInicial?: string | null
+  /** Código de la tarjeta del match pedido (`?tarjeta=`): «Ver la tarjeta» en ESE match, salida a la ronda. */
+  tarjetaDelMatch?: string | null
 }) {
   const pedido = matchPedidoEnLaCopa(matchInicial, copa.matches)
   const [abierto, setAbierto] = useState<string | null>(pedido)
@@ -114,6 +116,7 @@ export default function CopaRyder({ copa, audiencia = 'player', cerrada = false,
                 {abierto === m.id && (
                   <MatchAbierto
                     match={m}
+                    tarjeta={m.id === pedido ? tarjetaDelMatch : null}
                     equipos={{
                       colores: COLORES,
                       texto: { a: EQUIPO.A.texto, b: EQUIPO.B.texto },
@@ -239,7 +242,8 @@ function FilaDelMatch({ match: m, abierto, onToggle, filaRef }: {
   )
 }
 
-function MatchAbierto({ match: m, equipos }: { match: MatchEnVivo; equipos: DueloDeEquipos }) {
+/** `tarjeta`: código de la tarjeta, solo en el match al que llegó quien la anotó: «Ver la tarjeta» (salida a la ronda). */
+function MatchAbierto({ match: m, equipos, tarjeta }: { match: MatchEnVivo; equipos: DueloDeEquipos; tarjeta?: string | null }) {
   const [hoyoAHoyo, setHoyoAHoyo] = useState(false)
   const { titular, detalle } = titularDelMatch(m)
   const cortos = apellidosDelMatch(m.a.nombre, m.b.nombre)
@@ -265,6 +269,15 @@ function MatchAbierto({ match: m, equipos }: { match: MatchEnVivo; equipos: Duel
         </button>
       )}
       {hoyoAHoyo && <MatchDetailTable mr={{ holes }} nombreA={cortos.a} nombreB={cortos.b} equipos={equipos} />}
+      {tarjeta && (
+        <a
+          href={`/ronda-libre/${encodeURIComponent(tarjeta)}`}
+          className={FOCO}
+          style={{ alignSelf: 'center', display: 'inline-flex', alignItems: 'center', minHeight: '44px', padding: '0 12px', fontFamily: SANS, fontSize: '14px', fontWeight: 600, color: 'var(--text-2)', textDecoration: 'underline', textUnderlineOffset: '3px' }}
+        >
+          Ver la tarjeta
+        </a>
+      )}
     </div>
   )
 }

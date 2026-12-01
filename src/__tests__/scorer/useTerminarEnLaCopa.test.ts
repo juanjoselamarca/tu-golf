@@ -28,7 +28,7 @@ import {
 } from '@/app/ronda-libre/[codigo]/score/hooks/useTerminarEnLaCopa'
 
 const COPA = { slug: 'lb-open', nombre: 'LB Open', grupo: 'Match 3', grupoId: 'g-3', formato: 'match_play' }
-const MATCH = '/torneo/lb-open/en-vivo?match=g-3'
+const MATCH = '/torneo/lb-open/en-vivo?match=g-3&tarjeta=ABC'
 
 beforeEach(() => {
   replace.mockClear()
@@ -51,7 +51,7 @@ describe('pantallaAlTerminar (LB-I)', () => {
 describe('useTerminarEnLaCopa (LB-I)', () => {
   it('match de copa: mientras se anota no navega; al terminar va a su match (replace: atrás no vuelve al scorer)', async () => {
     respuestas.cola = [COPA]
-    const { result, rerender } = renderHook((p: { terminada: boolean }) => useTerminarEnLaCopa({ rondaId: 'r1', terminada: p.terminada }), { initialProps: { terminada: false } })
+    const { result, rerender } = renderHook((p: { terminada: boolean }) => useTerminarEnLaCopa({ rondaId: 'r1', codigo: 'ABC', terminada: p.terminada }), { initialProps: { terminada: false } })
     await waitFor(() => expect(result.current.destinoEnLaCopa).toBe(MATCH))
     expect(result.current.pantalla).toBe('resumen')
     expect(replace).not.toHaveBeenCalled()
@@ -64,7 +64,7 @@ describe('useTerminarEnLaCopa (LB-I)', () => {
   it('ronda libre o torneo de otro formato: «Ronda terminada» de siempre, sin navegar', async () => {
     for (const torneo of [null, { ...COPA, formato: 'stroke_play' }]) {
       respuestas.cola = [torneo]
-      const { result, unmount } = renderHook(() => useTerminarEnLaCopa({ rondaId: 'r1', terminada: true }))
+      const { result, unmount } = renderHook(() => useTerminarEnLaCopa({ rondaId: 'r1', codigo: 'ABC', terminada: true }))
       await waitFor(() => expect(result.current.pantalla).toBe('resumen'))
       unmount()
     }
@@ -73,7 +73,7 @@ describe('useTerminarEnLaCopa (LB-I)', () => {
 
   it('la lectura al cargar falló (sin señal): reintenta UNA vez al terminar y, si es copa, va a su match', async () => {
     respuestas.cola = ['lanza', COPA]
-    const { result, rerender } = renderHook((p: { terminada: boolean }) => useTerminarEnLaCopa({ rondaId: 'r1', terminada: p.terminada }), { initialProps: { terminada: false } })
+    const { result, rerender } = renderHook((p: { terminada: boolean }) => useTerminarEnLaCopa({ rondaId: 'r1', codigo: 'ABC', terminada: p.terminada }), { initialProps: { terminada: false } })
     await waitFor(() => expect(respuestas.pedidos).toBe(1))
     await act(async () => {})
     expect(result.current.destinoEnLaCopa).toBeNull()
@@ -84,7 +84,7 @@ describe('useTerminarEnLaCopa (LB-I)', () => {
 
   it('falla también al terminar: «Ronda terminada» (nunca pantalla en blanco ni espera sin fin) y no insiste', async () => {
     respuestas.cola = ['lanza']
-    const { result } = renderHook(() => useTerminarEnLaCopa({ rondaId: 'r1', terminada: true }))
+    const { result } = renderHook(() => useTerminarEnLaCopa({ rondaId: 'r1', codigo: 'ABC', terminada: true }))
     await waitFor(() => expect(respuestas.pedidos).toBe(2))
     await waitFor(() => expect(result.current.pantalla).toBe('resumen'))
     await act(async () => {})
@@ -93,7 +93,7 @@ describe('useTerminarEnLaCopa (LB-I)', () => {
   })
 
   it('sin ronda cargada no lee nada', async () => {
-    renderHook(() => useTerminarEnLaCopa({ rondaId: null, terminada: false }))
+    renderHook(() => useTerminarEnLaCopa({ rondaId: null, codigo: 'ABC', terminada: false }))
     await act(async () => {})
     expect(respuestas.pedidos).toBe(0)
   })
@@ -102,7 +102,7 @@ describe('useTerminarEnLaCopa (LB-I)', () => {
 describe('useTerminarEnLaCopa — la navegación a la copa no llega (Fable LB-I P2-2)', () => {
   it('pasado el plazo sin salir de acá: «Ronda terminada», nunca «Abriendo…» para siempre; navega una sola vez', async () => {
     respuestas.cola = [COPA]
-    const { result, rerender } = renderHook((p: { terminada: boolean }) => useTerminarEnLaCopa({ rondaId: 'r1', terminada: p.terminada }), { initialProps: { terminada: false } })
+    const { result, rerender } = renderHook((p: { terminada: boolean }) => useTerminarEnLaCopa({ rondaId: 'r1', codigo: 'ABC', terminada: p.terminada }), { initialProps: { terminada: false } })
     await waitFor(() => expect(result.current.destinoEnLaCopa).toBe(MATCH))
     vi.useFakeTimers()
     try {

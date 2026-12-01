@@ -12,9 +12,21 @@ import { seJuegaComoCopa } from '@/golf/formats'
 /** Nombre del parámetro de `/torneo/[slug]/en-vivo` que abre un match de la copa. */
 export const PARAM_MATCH_DE_LA_COPA = 'match'
 
-/** El en vivo del torneo con el match `grupoId` abierto. */
-export function rutaDelMatchEnLaCopa(slug: string, grupoId: string): string {
-  return `/torneo/${encodeURIComponent(slug)}/en-vivo?${PARAM_MATCH_DE_LA_COPA}=${encodeURIComponent(grupoId)}`
+/**
+ * Código de la tarjeta del match, para «Ver la tarjeta» en el match abierto (salida a la ronda: corregir, guardar en el
+ * historial). Viaja SOLO en la URL de quien la anotó: la copa no lleva códigos (la ve el visor sin sesión).
+ */
+export const PARAM_TARJETA_DEL_MATCH = 'tarjeta'
+
+/** El en vivo del torneo con el match `grupoId` abierto (y, para quien la anotó, el código de su tarjeta). */
+export function rutaDelMatchEnLaCopa(slug: string, grupoId: string, codigo?: string | null): string {
+  const base = `/torneo/${encodeURIComponent(slug)}/en-vivo?${PARAM_MATCH_DE_LA_COPA}=${encodeURIComponent(grupoId)}`
+  return codigo ? `${base}&${PARAM_TARJETA_DEL_MATCH}=${encodeURIComponent(codigo)}` : base
+}
+
+/** El código de tarjeta de la URL si tiene forma de código; si no, `null` (nunca se arma un enlace con basura). */
+export function tarjetaPedidaDelMatch(valor: string | string[] | null | undefined): string | null {
+  return typeof valor === 'string' && /^[A-Za-z0-9]{4,16}$/.test(valor) ? valor : null
 }
 
 /**
@@ -28,10 +40,11 @@ export function rutaDelMatchEnLaCopa(slug: string, grupoId: string): string {
  */
 export function destinoDeLaTarjetaEnLaCopa(
   torneo: { slug: string; grupoId?: string; formato?: string } | null | undefined,
+  codigo?: string | null,
 ): string | null {
   if (!torneo?.grupoId || !torneo.slug) return null
   if (!seJuegaComoCopa({ formato: torneo.formato, caminoRondaLibre: true, netoVisible: true })) return null
-  return rutaDelMatchEnLaCopa(torneo.slug, torneo.grupoId)
+  return rutaDelMatchEnLaCopa(torneo.slug, torneo.grupoId, codigo)
 }
 
 /** Torneo de la tarjeta tal como lo sabe el scorer (`TorneoDeLaTarjetaEnElScorer`; `undefined` = no se sabe). */
@@ -47,7 +60,7 @@ export function resultadoAlCerrarLaTarjeta(
   torneo: TorneoDeLaTarjetaParaElDestino,
   { historialPendiente = false }: { historialPendiente?: boolean } = {},
 ): string {
-  return (historialPendiente ? null : destinoDeLaTarjetaEnLaCopa(torneo)) ?? `/ronda-libre/${codigo}?finished=true`
+  return (historialPendiente ? null : destinoDeLaTarjetaEnLaCopa(torneo, codigo)) ?? `/ronda-libre/${codigo}?finished=true`
 }
 
 /**
@@ -60,7 +73,7 @@ export function rondaCerradaDeLaTarjeta(
   torneo: TorneoDeLaTarjetaParaElDestino,
   { tarjetaPorGuardar = false }: { tarjetaPorGuardar?: boolean } = {},
 ): string {
-  return (tarjetaPorGuardar ? null : destinoDeLaTarjetaEnLaCopa(torneo)) ?? `/ronda-libre/${codigo}`
+  return (tarjetaPorGuardar ? null : destinoDeLaTarjetaEnLaCopa(torneo, codigo)) ?? `/ronda-libre/${codigo}`
 }
 
 /**

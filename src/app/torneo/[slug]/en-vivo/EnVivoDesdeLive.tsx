@@ -23,11 +23,13 @@ export const FALLOS_ANTES_DE_AVISAR = 4
  * (su respuesta se descarta) y la nueva parte de cero, con su propio pedido. Sin la key, el `enVuelo` del pedido
  * viejo bloqueaba el nuevo y la respuesta del torneo anterior se pintaba bajo la URL nueva.
  */
-export default function EnVivoDesdeLive({ slug, matchAbierto = null }: { slug: string; matchAbierto?: string | null }) {
-  return <EnVivoDeUnTorneo key={slug} slug={slug} matchAbierto={matchAbierto} />
+export default function EnVivoDesdeLive({ slug, matchAbierto = null, tarjetaDelMatch = null }: {
+  slug: string; matchAbierto?: string | null; tarjetaDelMatch?: string | null
+}) {
+  return <EnVivoDeUnTorneo key={slug} slug={slug} matchAbierto={matchAbierto} tarjetaDelMatch={tarjetaDelMatch} />
 }
 
-function EnVivoDeUnTorneo({ slug, matchAbierto }: { slug: string; matchAbierto: string | null }) {
+function EnVivoDeUnTorneo({ slug, matchAbierto, tarjetaDelMatch }: { slug: string; matchAbierto: string | null; tarjetaDelMatch: string | null }) {
   const [data, setData] = useState<TorneoEnVivo | null>(null)
   const [noExiste, setNoExiste] = useState(false)
   const [fallos, setFallos] = useState(0)
@@ -83,6 +85,7 @@ function EnVivoDeUnTorneo({ slug, matchAbierto }: { slug: string; matchAbierto: 
         conSesion={false}
         fuera={data.fuera}
         matchAbierto={matchAbierto}
+        tarjetaDelMatch={tarjetaDelMatch}
       />
     )
   }

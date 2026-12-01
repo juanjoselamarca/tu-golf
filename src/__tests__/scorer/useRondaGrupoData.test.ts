@@ -200,7 +200,7 @@ describe('useRondaGrupoData — reabrir el scorer de un match de copa ya cerrado
     carga.valor = { estado: 'ok', ronda: { ...RONDA, estado: 'finalizada' } }
     torneoDeLaTarjeta.valor = COPA
     renderHook(() => useRondaGrupoData('B4F5Y2'))
-    await waitFor(() => expect(replace).toHaveBeenCalledWith('/torneo/lb-open/en-vivo?match=g-3'))
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/torneo/lb-open/en-vivo?match=g-3&tarjeta=B4F5Y2'))
   })
   it('quien abre tiene su tarjeta fuera del historial (o no se pudo saber): a la ronda, donde la guarda (Fable P1-1)', async () => {
     for (const valor of [true, 'lanza']) {

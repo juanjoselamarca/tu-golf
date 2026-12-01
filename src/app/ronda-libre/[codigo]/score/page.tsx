@@ -144,7 +144,7 @@ function ScorePageContent() {
     onDiscardSuccess,
   })
   // Match de copa (LB-I): terminado, a su match en el en vivo de la copa en vez de «Ronda terminada».
-  const alTerminar = useTerminarEnLaCopa({ rondaId: ronda?.id ?? null, terminada: roundDone && cierreConfirmado })
+  const alTerminar = useTerminarEnLaCopa({ rondaId: ronda?.id ?? null, codigo, terminada: roundDone && cierreConfirmado })
   useEffect(() => { destinoEnLaCopa.current = alTerminar.destinoEnLaCopa; rondaRef.current = ronda; authUserIdRef.current = authUserId }, [alTerminar.destinoEnLaCopa, ronda, authUserId])
 
   // Al volver de background (WhatsApp, etc.), flush scores pendientes a BD.

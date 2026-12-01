@@ -115,7 +115,7 @@ describe('useFinalizeGrupo', () => {
       await act(async () => { await result.current.fin.finalizeRound() })
       await act(async () => { await result.current.fin.finalizeRound() })
       expect(finalizarRondaLibre).toHaveBeenCalled()
-      expect(push).toHaveBeenCalledWith('/torneo/lb-open/en-vivo?match=g-3')
+      expect(push).toHaveBeenCalledWith('/torneo/lb-open/en-vivo?match=g-3&tarjeta=ABC')
       expect(push).not.toHaveBeenCalledWith('/ronda-libre/ABC?finished=true')
     })
     it('ya cerrada por el rival (match terminado antes, 4&3): también al match en la copa', async () => {
@@ -123,7 +123,7 @@ describe('useFinalizeGrupo', () => {
       const { result } = montar({ torneo: COPA })
       await act(async () => { await result.current.fin.finalizeRound() })
       await act(async () => { await result.current.fin.finalizeRound() })
-      expect(push).toHaveBeenCalledWith('/torneo/lb-open/en-vivo?match=g-3')
+      expect(push).toHaveBeenCalledWith('/torneo/lb-open/en-vivo?match=g-3&tarjeta=ABC')
     })
     it('sin servidor: no navega a ningún lado (los golpes quedan en el teléfono y se reintenta)', async () => {
       pendientes.hay = true

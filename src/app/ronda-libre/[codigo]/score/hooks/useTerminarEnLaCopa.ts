@@ -59,16 +59,16 @@ export async function destinoDeLaRondaCerrada(
   return porGuardar ? laRonda : destinoEnLaCopa
 }
 
-async function leerDestino(rondaId: string): Promise<CopaDeLaTarjeta> {
+async function leerDestino(rondaId: string, codigo: string): Promise<CopaDeLaTarjeta> {
   try {
     const torneo = await conTimeout(fetchTorneoDeLaTarjeta(createClient(), rondaId), PLAZO_CARGA_SCORER_MS)
-    return { estado: 'listo', destino: destinoDeLaTarjetaEnLaCopa(torneo) }
+    return { estado: 'listo', destino: destinoDeLaTarjetaEnLaCopa(torneo, codigo) }
   } catch {
     return { estado: 'no_se_sabe' }
   }
 }
 
-export function useTerminarEnLaCopa({ rondaId, terminada }: { rondaId: string | null; terminada: boolean }) {
+export function useTerminarEnLaCopa({ rondaId, codigo, terminada }: { rondaId: string | null; codigo: string; terminada: boolean }) {
   const router = useRouter()
   /** Cada lectura por su clave: `<ronda>#1` al cargar y `<ronda>#2`, el único reintento, al terminar. */
   const [lecturas, setLecturas] = useState<Record<string, CopaDeLaTarjeta>>({})
@@ -78,11 +78,11 @@ export function useTerminarEnLaCopa({ rondaId, terminada }: { rondaId: string | 
   useEffect(() => {
     if (!clave || !rondaId || lecturas[clave]) return
     let vigente = true
-    void leerDestino(rondaId).then(c => { if (vigente) setLecturas(l => ({ ...l, [clave]: c })) })
+    void leerDestino(rondaId, codigo).then(c => { if (vigente) setLecturas(l => ({ ...l, [clave]: c })) })
     return () => { vigente = false }
     // Solo cambia la clave: una lectura ya hecha no se repite.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clave, rondaId])
+  }, [clave, rondaId, codigo])
   const copa: CopaDeLaTarjeta = (clave && lecturas[clave]) || { estado: 'leyendo' }
 
   const calculada = pantallaAlTerminar(terminada, copa)

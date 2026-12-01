@@ -31,7 +31,7 @@ describe('useIrAlResultadoSiCerrada', () => {
   it('tarjeta de un match de copa (LB-I): al match en la copa; de otro torneo, al resultado de siempre', () => {
     const copa = { slug: 'lb-open', nombre: 'LB Open', grupo: 'Match 3', grupoId: 'g-3', formato: 'match_play' }
     renderHook(() => useIrAlResultadoSiCerrada({ rondaCerrada: true, finalizing: false, codigo: 'ABC', torneo: copa }))
-    expect(push).toHaveBeenCalledWith('/torneo/lb-open/en-vivo?match=g-3')
+    expect(push).toHaveBeenCalledWith('/torneo/lb-open/en-vivo?match=g-3&tarjeta=ABC')
     push.mockClear()
     renderHook(() => useIrAlResultadoSiCerrada({ rondaCerrada: true, finalizing: false, codigo: 'ABC', torneo: { ...copa, formato: 'stroke_play' } }))
     expect(push).toHaveBeenCalledWith('/ronda-libre/ABC?finished=true')

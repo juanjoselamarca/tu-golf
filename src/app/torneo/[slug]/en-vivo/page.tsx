@@ -16,7 +16,7 @@ import { armarTorneoEnVivo, fetchTorneoEnVivoRow } from '@/lib/data/tournaments/
 import { SLUG_TORNEO_VALIDO } from '@/lib/data/tournaments/en-vivo-servidor'
 import { indicesDePerfil } from '@/lib/data/indices-de-perfil'
 import { nombresDePerfil } from '@/lib/data/nombres-de-perfil'
-import { PARAM_MATCH_DE_LA_COPA } from '@/lib/torneo/match-en-la-copa'
+import { PARAM_MATCH_DE_LA_COPA, PARAM_TARJETA_DEL_MATCH, tarjetaPedidaDelMatch } from '@/lib/torneo/match-en-la-copa'
 
 export const dynamic = 'force-dynamic'
 
@@ -28,8 +28,11 @@ interface PageProps {
 
 export default async function LivePage(props: PageProps) {
   const { slug } = await props.params
-  const pedido = (await props.searchParams)?.[PARAM_MATCH_DE_LA_COPA]
+  const params = await props.searchParams
+  const pedido = params?.[PARAM_MATCH_DE_LA_COPA]
   const matchAbierto = typeof pedido === 'string' ? pedido : null
+  // «Ver la tarjeta» en ese match: solo con el código que trae la URL de quien la anotó.
+  const tarjetaDelMatch = matchAbierto ? tarjetaPedidaDelMatch(params?.[PARAM_TARJETA_DEL_MATCH]) : null
   // Un slug con caracteres que ningún torneo tiene (#, ?, mayúsculas…) es 404 sin
   // consultar la base ni armar un next raro hacia el login. Misma regla que /live y /neto.
   if (!SLUG_TORNEO_VALIDO.test(slug)) notFound()
@@ -52,7 +55,7 @@ export default async function LivePage(props: PageProps) {
   } catch (err) {
     if (user) throw err
     void captureError(err, { context: 'torneo.en-vivo.render-anonimo', meta: { slug } })
-    return <EnVivoDesdeLive slug={slug} matchAbierto={matchAbierto} />
+    return <EnVivoDesdeLive slug={slug} matchAbierto={matchAbierto} tarjetaDelMatch={tarjetaDelMatch} />
   }
   return (
     <LiveView
@@ -66,6 +69,7 @@ export default async function LivePage(props: PageProps) {
       conSesion={!!user}
       fuera={data.fuera}
       matchAbierto={matchAbierto}
+      tarjetaDelMatch={tarjetaDelMatch}
     />
   )
 }
