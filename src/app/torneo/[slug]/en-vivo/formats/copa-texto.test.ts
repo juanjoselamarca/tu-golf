@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { CopaEnVivo, HoyoDelMatchEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import {
-  columnaDelMatch, hoyosDelDuelo, textoSinMarcador, hoyosQueQuedan, marcadorConNombre, nombresCortos, orientarMatch, puntosDeCopa,
+  columnaDelMatch, hoyosDelDuelo, textoSinMarcador, hoyosQueQuedan, marcadorConNombre, apellidosDelMatch, orientarMatch, puntosDeCopa,
   titularDeLaCopa, titularDelMatch,
 } from './copa-texto'
 
@@ -63,10 +63,10 @@ describe('copa-texto', () => {
   })
 
   it('nombres cortos: apellido; si se repite, nombre de pila; si también, completo', () => {
-    expect(nombresCortos('Agustín Pérez', 'Cristián Ross')).toEqual({ a: 'Pérez', b: 'Ross' })
-    expect(nombresCortos('Tomás Lamarca', 'Juan José Lamarca')).toEqual({ a: 'Tomás', b: 'Juan' })
-    expect(nombresCortos('Juan Ruiz', 'Juan Ruiz')).toEqual({ a: 'Juan Ruiz', b: 'Juan Ruiz' })
-    expect(nombresCortos('Ana', 'Beto')).toEqual({ a: 'Ana', b: 'Beto' })
+    expect(apellidosDelMatch('Agustín Pérez', 'Cristián Ross')).toEqual({ a: 'Pérez', b: 'Ross' })
+    expect(apellidosDelMatch('Tomás Lamarca', 'Juan José Lamarca')).toEqual({ a: 'Tomás', b: 'Juan' })
+    expect(apellidosDelMatch('Juan Ruiz', 'Juan Ruiz')).toEqual({ a: 'Juan Ruiz', b: 'Juan Ruiz' })
+    expect(apellidosDelMatch('Ana', 'Beto')).toEqual({ a: 'Ana', b: 'Beto' })
   })
 
   it('marcador con nombre (lector de pantalla)', () => {

@@ -13,7 +13,7 @@ import type { ColoresDelDuelo } from '@/app/ronda-libre/[codigo]/components/Casi
 import { MatchStrip, type DueloDeEquipos } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchStrip'
 import { MatchDetailTable } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchDetailTable'
 import {
-  columnaDelMatch, hoyosDelDuelo, marcadorConNombre, nombresCortos, orientarMatch, puntosDeCopa, titularDeLaCopa,
+  columnaDelMatch, hoyosDelDuelo, marcadorConNombre, apellidosDelMatch, orientarMatch, puntosDeCopa, titularDeLaCopa,
   textoSinMarcador, titularDelMatch,
 } from './copa-texto'
 
@@ -76,8 +76,8 @@ export default function CopaRyder({ copa, audiencia = 'player' }: { copa: CopaEn
                     equipos={{
                       colores: COLORES,
                       texto: { a: EQUIPO.A.texto, b: EQUIPO.B.texto },
-                      etiquetas: etiquetas ?? { a: (nombresCortos(m.a.nombre, m.b.nombre).a[0] ?? 'A').toUpperCase(), b: (nombresCortos(m.a.nombre, m.b.nombre).b[0] ?? 'B').toUpperCase() },
-                      nombres: lados ? { a: lados.A.nombre, b: lados.B.nombre } : nombresCortos(m.a.nombre, m.b.nombre),
+                      etiquetas: etiquetas ?? { a: (apellidosDelMatch(m.a.nombre, m.b.nombre).a[0] ?? 'A').toUpperCase(), b: (apellidosDelMatch(m.a.nombre, m.b.nombre).b[0] ?? 'B').toUpperCase() },
+                      nombres: lados ? { a: lados.A.nombre, b: lados.B.nombre } : apellidosDelMatch(m.a.nombre, m.b.nombre),
                     }}
                   />
                 )}
@@ -164,7 +164,7 @@ function FilaDelMatch({ match: m, abierto, onToggle }: { match: MatchEnVivo; abi
 function MatchAbierto({ match: m, equipos }: { match: MatchEnVivo; equipos: DueloDeEquipos }) {
   const [hoyoAHoyo, setHoyoAHoyo] = useState(false)
   const { titular, detalle } = titularDelMatch(m)
-  const cortos = nombresCortos(m.a.nombre, m.b.nombre)
+  const cortos = apellidosDelMatch(m.a.nombre, m.b.nombre)
   const holes = hoyosDelDuelo(m.hoyos)
   const lider = m.lider && m.estado !== 'sin_terminar' ? EQUIPO[equipoDe(m, m.lider)] : null
   return (

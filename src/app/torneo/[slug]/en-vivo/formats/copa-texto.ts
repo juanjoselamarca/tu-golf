@@ -62,9 +62,10 @@ export function hoyosQueQuedan(m: Pick<MatchEnVivo, 'hoyos'>): number {
 
 /**
  * Nombre corto de cada jugador para el titular y la tabla: el apellido ("Pérez"); si los dos comparten apellido
- * (padre e hijo), el nombre de pila; si también, el nombre completo.
+ * (padre e hijo), el nombre de pila; si también, el nombre completo. No confundir con `nombresCortos` de
+ * tabla-del-juego.ts (la Timba: primer nombre de N jugadores).
  */
-export function nombresCortos(a: string, b: string): { a: string; b: string } {
+export function apellidosDelMatch(a: string, b: string): { a: string; b: string } {
   const partes = (n: string) => n.trim().split(/\s+/).filter(Boolean)
   const pa = partes(a)
   const pb = partes(b)
@@ -98,7 +99,7 @@ export function columnaDelMatch(m: MatchEnVivo): { principal: string; secundaria
 
 /** Titular del match abierto: "1 UP Pérez con 3 por jugar" y debajo "6 de 9 hoyos". */
 export function titularDelMatch(m: MatchEnVivo): { titular: string; detalle: string | null } {
-  const cortos = nombresCortos(m.a.nombre, m.b.nombre)
+  const cortos = apellidosDelMatch(m.a.nombre, m.b.nombre)
   const lider = m.lider ? cortos[m.lider] : null
   const avance = `${m.jugados} de ${m.hoyos.length} hoyos`
   if (m.estado === 'sin_empezar') return { titular: 'Por salir', detalle: null }
