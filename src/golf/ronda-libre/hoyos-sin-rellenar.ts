@@ -97,9 +97,10 @@ type FueraDelGrupo = Readonly<Record<string, HoyosFuera | undefined>>
 
 /**
  * «Siguiente»: jugadores a los que se rellena con par el hoyo que se deja. No se rellena quien ya lo anotó (golpes o
- * X) ni, en un juego con plata (Timba o Skins, `esJuegoConPlata`), quien se retiró en ese hoyo o antes: con par el
- * motor le contaría un hoyo jugado. Los retiros los decide el formato, no el llamador (vuelta 2 Fable: la página
- * los pasaba solo en la Timba y «Siguiente» le ponía par al retirado de un Skins).
+ * X) ni, en un juego con plata (Timba o Skins, `esJuegoConPlata`) o en una tarjeta de torneo (WD,
+ * `retiros-de-torneo.ts`), quien se retiró en ese hoyo o antes: con par el motor le contaría un hoyo jugado. Los
+ * retiros los decide el formato o la tarjeta, no el llamador (vuelta 2 Fable: la página los pasaba solo en la Timba y
+ * «Siguiente» le ponía par al retirado de un Skins).
  */
 export function jugadoresQueSiguienteRellena(input: {
   formato: string | null | undefined
@@ -109,8 +110,10 @@ export function jugadoresQueSiguienteRellena(input: {
   retiros?: Readonly<Record<string, number>> | null
   ordenHoyos: readonly number[]
   fuera?: FueraDelGrupo
+  /** Tarjeta de un grupo de torneo: sus retiros son los WD de la inscripción. */
+  esTarjetaDeTorneo?: boolean
 }): string[] {
-  const retiros = esJuegoConPlata(input.formato) ? input.retiros : undefined
+  const retiros = esJuegoConPlata(input.formato) || input.esTarjetaDeTorneo ? input.retiros : undefined
   return input.jugadores
     .filter(j => !tarjetaAlDiaEnHoyo(input.scores[j.id], j.id, input.hoyo, retiros, input.ordenHoyos, input.fuera?.[j.id]))
     // Hoyo dado: el ganador no lleva golpes (Regla 3.2c).
