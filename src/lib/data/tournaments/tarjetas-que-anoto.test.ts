@@ -54,6 +54,22 @@ describe('tarjetas que anoto (frente D, LB Open)', () => {
     expect(llamadas.map(l => l.tabla)).toEqual(['rondas_libres'])
   })
 
+  it('con torneoIds filtra en la consulta (antes del tope), y Mi Golf sin torneoIds no filtra', async () => {
+    const respuestas = { rondas_libres: { data: [], error: null } }
+    const conFiltro = clienteFalso(respuestas)
+    await fetchTarjetasQueAnoto(conFiltro.supabase, 'u1', { torneoIds: ['t1', 't2'] })
+    expect(conFiltro.llamadas[0].filtros).toContainEqual(['in', 'tournament_groups.tournament_id', ['t1', 't2']])
+    const sinFiltro = clienteFalso(respuestas)
+    await fetchTarjetasQueAnoto(sinFiltro.supabase, 'u1')
+    expect(sinFiltro.llamadas[0].filtros.some(f => f[0] === 'in')).toBe(false)
+  })
+
+  it('con torneoIds vacío no consulta nada', async () => {
+    const { supabase, llamadas } = clienteFalso({})
+    expect(await fetchTarjetasQueAnoto(supabase, 'u1', { torneoIds: [] })).toEqual([])
+    expect(llamadas).toEqual([])
+  })
+
   it('un error de la base se propaga (no es «no tienes tarjetas»)', async () => {
     const { supabase } = clienteFalso({ rondas_libres: { data: null, error: { code: '57014' } } })
     await expect(fetchTarjetasQueAnoto(supabase, 'u1')).rejects.toEqual({ code: '57014' })

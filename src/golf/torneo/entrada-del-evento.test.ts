@@ -6,7 +6,7 @@ const DIA = new Date('2026-12-10T15:00:00Z')
 const ANTES = new Date('2026-12-01T15:00:00Z')
 const DESPUES = new Date('2026-12-20T15:00:00Z')
 
-const RYDER: TorneoDeLaEntrada = { slug: 'lb-ryder', status: 'in_progress', date_start: '2026-12-10', organizer_id: 'org' }
+const RYDER: TorneoDeLaEntrada = { slug: 'lb-ryder', name: 'Ryder Junior vs Senior', status: 'in_progress', date_start: '2026-12-10', organizer_id: 'org' }
 const TARJETA = { torneoSlug: 'lb-ryder', grupo: 'Match 2', href: '/ronda-libre/ABC123/score-grupo' }
 const OTRA = { torneoSlug: 'lb-padre-hijo', grupo: 'Salida 1', href: '/ronda-libre/XYZ999/score-grupo' }
 
@@ -39,8 +39,8 @@ describe('entradaDelTorneo', () => {
     expect(e.anotar).toEqual([])
   })
 
-  it('organizador: «Ir al panel» en cualquier estado, incluso en borrador', () => {
-    expect(entradaDelTorneo(RYDER, DIA, 'org', []).panel).toEqual({ href: '/organizador/lb-ryder/jugadores', etiqueta: 'Ir al panel' })
+  it('organizador: «Panel de <torneo>» en cualquier estado, incluso en borrador', () => {
+    expect(entradaDelTorneo(RYDER, DIA, 'org', []).panel).toEqual({ href: '/organizador/lb-ryder/jugadores', etiqueta: 'Panel de Ryder Junior vs Senior' })
     const borrador = entradaDelTorneo({ ...RYDER, status: 'draft' }, ANTES, 'org', [])
     expect(borrador.panel?.href).toBe('/organizador/lb-ryder/jugadores')
     expect(borrador.ficha).toBeNull()
@@ -90,6 +90,12 @@ describe('ofrecerEntrarParaAnotar', () => {
   })
   it('antes del evento: no (todavía no hay tarjetas)', () => {
     expect(ofrecerEntrarParaAnotar(null, [porJugar, porJugar])).toBe(false)
+  })
+  it('torneo iniciado la víspera (in_progress, fecha mañana): sí, sus tarjetas ya existen', () => {
+    const vispera = entradaDelTorneo(RYDER, new Date('2026-12-09T15:00:00Z'), null, [])
+    expect(vispera.estado).toBe('por_jugar')
+    expect(vispera.iniciado).toBe(true)
+    expect(ofrecerEntrarParaAnotar(null, [porJugar, vispera])).toBe(true)
   })
   it('con sesión: no', () => {
     expect(ofrecerEntrarParaAnotar('u1', [enJuego])).toBe(false)

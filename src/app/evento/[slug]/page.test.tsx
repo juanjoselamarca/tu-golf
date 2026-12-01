@@ -13,23 +13,29 @@ let usuario: string | null = null
 /** Tarjetas en curso (`rondas_libres`) con su grupo de torneo. */
 let tarjetasDB: Array<{ id: string; codigo: string; admin_user_id: string; torneoSlug: string; grupo: string }> = []
 let fallaTarjetas = false
+/** Error de `auth.getUser()` (null = sin error). */
+let errorAuth: { name: string; status: number } | null = null
 const consultas: string[] = []
 
 const PUBLICOS = ['open', 'in_progress', 'closed', 'published']
 
 vi.mock('@/utils/supabase/server', () => ({
   createClient: async () => ({
-    auth: { getUser: async () => ({ data: { user: usuario ? { id: usuario } : null }, error: null }) },
+    auth: { getUser: async () => ({ data: { user: errorAuth ? null : usuario ? { id: usuario } : null }, error: errorAuth }) },
     from: (tabla: string) => {
       consultas.push(tabla)
       const b: Record<string, unknown> = {}
       let quien: string | null = null
-      for (const m of ['select', 'eq', 'in', 'order', 'limit']) b[m] = () => b
+      let soloTorneos: string[] | null = null
+      for (const m of ['select', 'eq', 'order', 'limit']) b[m] = () => b
+      b.in = (c: string, v: string[]) => { if (c === 'tournament_groups.tournament_id') soloTorneos = v; return b }
+      // El join `tournament_groups!inner(tournament_id)` de la consulta: la tarjeta es de un torneo con ese id.
+      const delTorneoPedido = (slug: string) => !soloTorneos || torneos.some(t => t.slug === slug && soloTorneos!.includes(t.id))
       b.match = (f: { admin_user_id: string; admin_mode: boolean }) => { quien = f.admin_mode ? f.admin_user_id : null; return b }
       if (tabla === 'rondas_libres') {
         b.then = (res: (v: unknown) => unknown) => Promise.resolve(fallaTarjetas
           ? { data: null, error: { message: 'timeout' } }
-          : { data: tarjetasDB.filter(t => t.admin_user_id === quien).map(t => ({ id: t.id, codigo: t.codigo, course_name: null })), error: null },
+          : { data: tarjetasDB.filter(t => t.admin_user_id === quien && delTorneoPedido(t.torneoSlug)).map(t => ({ id: t.id, codigo: t.codigo, course_name: null })), error: null },
         ).then(res)
         return b
       }
@@ -79,6 +85,7 @@ beforeEach(() => {
   usuario = null
   tarjetasDB = []
   fallaTarjetas = false
+  errorAuth = null
   consultas.length = 0
   notFound.mockClear()
   captureError.mockClear()
@@ -128,14 +135,14 @@ describe('/evento/[slug]', () => {
     expect(cerrado.textContent).toContain('Todavía no abre')
   })
 
-  it('organizador (con un torneo en borrador) ve «Ir al panel» en los dos', async () => {
+  it('organizador (con un torneo en borrador) ve «Panel de <torneo>» en los dos', async () => {
     esOrganizador = true
     usuario = 'u1'
     torneos = [RYDER, { ...PH, status: 'draft' }]
     await renderPortada()
     const paneles = screen.getAllByTestId('portada-panel')
     expect(paneles.map(p => p.getAttribute('href'))).toEqual(['/organizador/lb-ryder/jugadores', '/organizador/lb-padre-hijo/jugadores'])
-    expect(paneles[0].textContent).toBe('Ir al panel')
+    expect(paneles.map(p => p.textContent)).toEqual(['Panel de Ryder Junior vs Senior', 'Panel de Padre-Hijo'])
   })
 
   it('antes del evento: la ficha para inscribirse y sin «Entrar» (todavía no hay tarjetas)', async () => {
@@ -194,7 +201,41 @@ describe('/evento/[slug]', () => {
       expect(screen.queryByTestId('portada-entrar-para-anotar')).toBeNull()
     })
 
-    it('organizador: «Ver en vivo» e «Ir al panel» en cada torneo', async () => {
+    it('anotador en los dos torneos: un «Anotar» en cada tarjeta, el de su torneo', async () => {
+      enJuego()
+      usuario = 'u-anota'
+      tarjetasDB = [
+        { id: 'r1', codigo: 'ABC123', admin_user_id: 'u-anota', torneoSlug: 'lb-ryder', grupo: 'Match 2' },
+        { id: 'r2', codigo: 'PH0004', admin_user_id: 'u-anota', torneoSlug: 'lb-padre-hijo', grupo: 'Salida 4' },
+      ]
+      await renderPortada()
+      const anotar = screen.getAllByTestId('portada-anotar')
+      expect(anotar.map(a => [a.closest('section')?.getAttribute('aria-label'), a.textContent, a.getAttribute('href')])).toEqual([
+        ['Ryder Junior vs Senior', 'Anotar Match 2', '/ronda-libre/ABC123/score-grupo'],
+        ['Padre-Hijo', 'Anotar Salida 4', '/ronda-libre/PH0004/score-grupo'],
+      ])
+    })
+
+    it('Auth caído (error pasajero): portada de espectador con aviso y «Reintentar», sin «Entrar»', async () => {
+      enJuego()
+      usuario = 'u-anota'
+      errorAuth = { name: 'AuthRetryableFetchError', status: 503 }
+      await renderPortada()
+      expect(screen.getAllByTestId('portada-en-vivo')).toHaveLength(2)
+      expect(screen.getByTestId('portada-reintentar')).toBeTruthy()
+      expect(screen.queryByTestId('portada-entrar-para-anotar')).toBeNull()
+      expect(consultas).not.toContain('rondas_libres')
+    })
+
+    it('sin cookie (AuthSessionMissingError): anónimo normal, sin aviso', async () => {
+      enJuego()
+      errorAuth = { name: 'AuthSessionMissingError', status: 400 }
+      await renderPortada()
+      expect(screen.queryByTestId('portada-sin-lectura')).toBeNull()
+      expect(screen.getByTestId('portada-entrar-para-anotar')).toBeTruthy()
+    })
+
+    it('organizador: «Ver en vivo» y «Panel de <torneo>» en cada torneo', async () => {
       enJuego()
       usuario = 'u1'
       await renderPortada()
@@ -208,7 +249,10 @@ describe('/evento/[slug]', () => {
       fallaTarjetas = true
       await renderPortada()
       expect(screen.getAllByTestId('portada-en-vivo')).toHaveLength(2)
-      expect(screen.getByTestId('portada-sin-lectura').textContent).toBe('No pudimos revisar si anotas un grupo. Recarga la página.')
+      expect(screen.getByTestId('portada-sin-lectura').textContent).toContain('No pudimos revisar si anotas un grupo.')
+      const reintentar = screen.getByTestId('portada-reintentar')
+      expect(reintentar.textContent).toBe('Reintentar')
+      expect(reintentar.getAttribute('href')).toBe('/evento/lb-open-x')
       expect(captureError).toHaveBeenCalledTimes(1)
     })
 

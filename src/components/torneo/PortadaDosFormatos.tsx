@@ -1,7 +1,7 @@
 // Portada del «Torneo dos formatos» (/evento/[slug]): nombre del evento, fecha, cancha y un botón grande por torneo,
 // en el orden guardado (arriba el que se juega primero). Antes y después del juego cada botón lleva a la ficha normal
 // /torneo/[slug]; con el torneo en juego, la tarjeta muestra las acciones de quien mira (`entradaDelTorneo`):
-// «Anotar <grupo>» al anotador, «Ver en vivo» a todos e «Ir al panel» al organizador.
+// «Anotar <grupo>» al anotador, «Ver en vivo» a todos y «Panel de <torneo>» al organizador.
 // Primera pantalla del jugador que abre el link de WhatsApp: una mano, al sol, modo claro y oscuro por tokens.
 
 import Link from 'next/link'
@@ -27,7 +27,8 @@ export interface QuienMira {
 }
 
 export const COPY_ENTRAR_PARA_ANOTAR = '¿Anotas un grupo? Entrar'
-export const COPY_SIN_LECTURA_DE_TARJETAS = 'No pudimos revisar si anotas un grupo. Recarga la página.'
+export const COPY_SIN_LECTURA_DE_TARJETAS = 'No pudimos revisar si anotas un grupo.'
+export const COPY_REINTENTAR = 'Reintentar'
 
 const SIN_SESION: QuienMira = { userId: null, tarjetas: [], sinLecturaDeTarjetas: false }
 
@@ -140,9 +141,13 @@ export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION }: Props)
         {datos && <p style={{ margin: '8px 0 0', fontSize: '16px', color: 'var(--text-2)' }}>{datos}</p>}
 
         {quien.sinLecturaDeTarjetas && (
-          <p role="status" style={{ margin: '16px 0 0', fontSize: '15px', color: 'var(--text)' }} data-testid="portada-sin-lectura">
-            {COPY_SIN_LECTURA_DE_TARJETAS}
-          </p>
+          <div role="status" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '16px' }} data-testid="portada-sin-lectura">
+            <span style={{ fontSize: '15px', color: 'var(--text)' }}>{COPY_SIN_LECTURA_DE_TARJETAS}</span>
+            {/* <a> y no <Link>: recarga de verdad (el caché del router devolvería la misma página sin releer). */}
+            <a href={`/evento/${evento.slug}`} className={buttonClassName({ variant: 'nav', size: 'md' })} data-testid="portada-reintentar">
+              {COPY_REINTENTAR}
+            </a>
+          </div>
         )}
 
         <nav aria-label="Torneos del evento" style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '24px' }}>
@@ -162,7 +167,6 @@ export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION }: Props)
               {entrada.panel && (
                 <Link
                   href={entrada.panel.href}
-                  aria-label={`${entrada.panel.etiqueta}: ${torneo.name}`}
                   className={buttonClassName({ variant: 'ghost', size: 'md', fullWidth: true })}
                   data-testid="portada-panel"
                 >
@@ -173,7 +177,8 @@ export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION }: Props)
           ))}
         </nav>
 
-        {ofrecerEntrarParaAnotar(quien.userId, torneos.map(t => t.entrada)) && (
+        {/* Sin saber si hay sesión (Auth caído) no se ofrece «Entrar»: con sesión, /login lo manda a /dashboard. */}
+        {!quien.sinLecturaDeTarjetas && ofrecerEntrarParaAnotar(quien.userId, torneos.map(t => t.entrada)) && (
           <p style={{ margin: '24px 0 0', textAlign: 'center' }}>
             <Link
               href={loginUrl(`/evento/${evento.slug}`)}
