@@ -23,10 +23,12 @@ vi.mock('@/lib/supabaseAdmin', () => ({
 
 /** Tees hermanos (LB-24) y tabla de SI (LB-22): probados en su módulo; acá, el cableado. */
 const cartaPorTee = new Map<string, string>()
-const mockRefijar = vi.fn(async () => {})
-vi.mock('@/lib/data/tournaments/tabla-si-del-match', () => ({
+const mockRefijar = vi.fn(async (): Promise<'ok' | 'pendiente'> => 'ok')
+vi.mock('@/lib/data/tournaments/tabla-si-del-match', async (orig) => ({
+  avisoDeTablaDeSi: (await orig<typeof import('@/lib/data/tournaments/tabla-si-del-match')>()).avisoDeTablaDeSi,
   contextoTeesDelTorneo: async () => ({ teesDelTorneo: null, courseTees: [], cartaPorTee }),
-  refijarTablaDeSiDelInscrito: (...a: unknown[]) => mockRefijar(...(a as [])),
+  // P1-2: el PATCH alinea el tee de la fila de la tarjeta y re-fija (probado en su módulo); acá, el cableado.
+  alinearTeeYRefijarDelInscrito: (...a: unknown[]) => mockRefijar(...(a as [])),
 }))
 vi.mock('@/lib/error-tracking', () => ({
   captureError: vi.fn().mockResolvedValue(undefined),
@@ -192,6 +194,19 @@ describe('PATCH /api/torneos/[slug]/players/[playerId]', () => {
     cartaPorTee.clear()
     expect(res.status).toBe(200)
     expect(mockRefijar).toHaveBeenCalledWith(expect.anything(), 'p1')
+    expect(await res.json()).toEqual({ ok: true })
+  })
+
+  it('Fable #950 P2-a: si el re-fijado falla, 200 con tablaDeSi: pendiente (no se calla)', async () => {
+    mockRefijar.mockResolvedValueOnce('pendiente')
+    setupMocks({
+      tournament: { id: TOURNAMENT_ID, course_id: 'course-abc', organizer_id: ORGANIZER_ID },
+      player: { id: 'p1' },
+      courseTee: { course_id: 'course-abc' },
+    })
+    const res = await PATCH(makeReq({ tee_id: VALID_TEE_ID }), { params: Promise.resolve({ slug: 'abc', playerId: 'p1' }) })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ ok: true, tablaDeSi: 'pendiente' })
   })
 
   it('500 si update falla', async () => {

@@ -18,6 +18,7 @@ import { teeDeLaTarjetaDeTorneo, type ContextoTeesDelTorneo } from '@/golf/ronda
 import { getSiblingVariantTees, COURSE_VARIANT_COLUMNS } from '@/lib/data/course-tees'
 import { courseHandicapsDeRonda } from '@/lib/data/ronda-libre'
 import { cargarHoyosDelScorer } from '@/lib/data/ronda-libre-scorer'
+import { esSinColumnaDeTablaDeSi } from '@/lib/data/course-holes'
 import { indicesDePerfil } from '@/lib/data/indices-de-perfil'
 import type { RondaLibre } from '@/types/ronda'
 
@@ -62,15 +63,18 @@ interface InscritoDeLaTarjeta {
 
 export type ResultadoTablaDeSi = 'ok' | 'sin-columna' | 'no-aplica' | 'error'
 
-const SIN_COLUMNA = new Set(['42703', '42501'])
-
 /**
  * Fija (o limpia) la tabla de SI del match de la tarjeta `rondaId`. NUNCA lanza.
  * - 'no-aplica': la ronda no es la tarjeta de un grupo de torneo.
  * - 'sin-columna': la migración 20261202120000 no está aplicada (rige la carta de la ronda, como antes).
  * - 'error': no se pudo leer o escribir (queda en Sentry).
  */
-export async function fijarTablaDeSiDelMatch(svc: SupabaseClient, rondaId: string): Promise<ResultadoTablaDeSi> {
+export async function fijarTablaDeSiDelMatch(
+  svc: SupabaseClient,
+  rondaId: string,
+  /** Tees del torneo ya leídos (el inicio los lee una vez para todos los grupos); sin ellos se leen acá. */
+  teesDelTorneo?: ContextoTeesDelTorneo,
+): Promise<ResultadoTablaDeSi> {
   try {
     const { data: ronda, error: rErr } = await svc
       .from('rondas_libres')
@@ -82,7 +86,7 @@ export async function fijarTablaDeSiDelMatch(svc: SupabaseClient, rondaId: strin
 
     const { data: actual, error: aErr } = await svc.from('rondas_libres').select('si_course_id').eq('id', rondaId).maybeSingle()
     if (aErr) {
-      if (SIN_COLUMNA.has((aErr as { code?: string }).code ?? '')) return 'sin-columna'
+      if (esSinColumnaDeTablaDeSi(aErr)) return 'sin-columna'
       throw aErr
     }
     const vigente = (actual as { si_course_id: string | null } | null)?.si_course_id ?? null
@@ -96,7 +100,7 @@ export async function fijarTablaDeSiDelMatch(svc: SupabaseClient, rondaId: strin
     if (!grupo) return 'no-aplica'
     const g = grupo as unknown as { tournaments: { tees: string | null } | null; tournament_group_players: InscritoDeLaTarjeta[] }
 
-    const objetivo = await cartaObjetivo(svc, r, g)
+    const objetivo = await cartaObjetivo(svc, r, g, teesDelTorneo)
     if (objetivo !== vigente) {
       const { error: uErr } = await svc.from('rondas_libres').update({ si_course_id: objetivo }).eq('id', rondaId)
       if (uErr) throw uErr
@@ -108,16 +112,40 @@ export async function fijarTablaDeSiDelMatch(svc: SupabaseClient, rondaId: strin
   }
 }
 
+/** Matches que se fijan a la vez al iniciar: acota las conexiones contra PostgREST en un torneo grande. */
+const FIJAR_EN_PARALELO = 4
+
+/**
+ * Inicio del torneo: fija la tabla de SI de todas las tarjetas, con los tees ya leídos y de a
+ * `FIJAR_EN_PARALELO` (Fable #950 P2-c). `false` si alguna dio 'error' (el inicio se deshace y se reintenta).
+ */
+export async function fijarTablasDeSiDeLosMatches(
+  svc: SupabaseClient,
+  rondaIds: readonly string[],
+  teesDelTorneo: ContextoTeesDelTorneo,
+): Promise<boolean> {
+  const cola = [...rondaIds]
+  let todoOk = true
+  const trabajador = async () => {
+    for (let id = cola.shift(); id !== undefined; id = cola.shift()) {
+      if ((await fijarTablaDeSiDelMatch(svc, id, teesDelTorneo)) === 'error') todoOk = false
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(FIJAR_EN_PARALELO, cola.length) }, trabajador))
+  return todoOk
+}
+
 /** La carta que manda en el match (null = la de la ronda), con el CH que PUNTÚA y el tee resuelto de cada uno. */
 async function cartaObjetivo(
   svc: SupabaseClient,
   ronda: RondaLibre,
   grupo: { tournaments: { tees: string | null } | null; tournament_group_players: InscritoDeLaTarjeta[] },
+  leidos?: ContextoTeesDelTorneo,
 ): Promise<string | null> {
   const jugadores = ronda.ronda_libre_jugadores ?? []
   // Atajo: fuera de match play neto de 2 la tabla es siempre la de la ronda (sin leer nada más).
   if (ronda.formato_juego !== 'match_play' || modoDeJuego(ronda.modo_juego) !== 'neto' || jugadores.length !== 2) return null
-  const ctx = await contextoTeesDelTorneo(svc, ronda.course_id, grupo.tournaments?.tees ?? ronda.tees ?? null)
+  const ctx = leidos ?? await contextoTeesDelTorneo(svc, ronda.course_id, grupo.tournaments?.tees ?? ronda.tees ?? null)
   const { finalParTotal } = await cargarHoyosDelScorer(svc, ronda)
   // El MISMO handicap con que el motor reparte los golpes (también el de un sin índice, que juega con 0).
   const { courseHcpMap } = await courseHandicapsDeRonda(svc, ronda as never, finalParTotal, indicesDePerfil)
@@ -136,25 +164,69 @@ async function cartaObjetivo(
   })
 }
 
+/** Resultado de re-fijar tras un cambio del inscrito; 'pendiente' = no se pudo (queda en Sentry): la API lo avisa. */
+export type ResultadoRefijar = 'ok' | 'pendiente'
+
+/** Lo que la API agrega a su respuesta OK: `tablaDeSi: 'pendiente'` solo si el re-fijado falló (fuente única). */
+export function avisoDeTablaDeSi(r: ResultadoRefijar): { tablaDeSi?: 'pendiente' } {
+  return r === 'pendiente' ? { tablaDeSi: 'pendiente' } : {}
+}
+
+/** Tarjetas de grupo (rondas_libres) donde está el inscrito. Lanza si la lectura falla. */
+async function tarjetasDelInscrito(svc: SupabaseClient, playerId: string) {
+  const { data, error } = await svc
+    .from('tournament_group_players')
+    .select('jugador_ronda_id, players(tee_id, genero, categories(default_tee_color, gender)), tournament_groups(ronda_libre_id, tournaments(tees))')
+    .eq('player_id', playerId)
+  if (error) throw error
+  return ((data ?? []) as unknown as Array<InscritoDeLaTarjeta & {
+    tournament_groups: { ronda_libre_id: string | null; tournaments: { tees: string | null } | null } | null
+  }>).filter((f) => !!f.tournament_groups?.ronda_libre_id)
+}
+
 /**
  * Re-fija la tabla de SI de la(s) tarjeta(s) de un inscrito tras un cambio que puede mover quién recibe golpes
- * (índice corregido, tee asignado, cambio de grupo). NUNCA lanza; un error queda en Sentry (lo de antes sigue
- * vigente y el próximo cambio o un reintento lo corrige).
+ * (índice corregido, tee asignado, cambio de grupo). NUNCA lanza: 'pendiente' si algo falló (queda en Sentry; lo
+ * de antes sigue vigente y la API lo informa para que el organizador reintente, Fable #950 P2-a).
  */
-export async function refijarTablaDeSiDelInscrito(svc: SupabaseClient, playerId: string): Promise<void> {
+export async function refijarTablaDeSiDelInscrito(svc: SupabaseClient, playerId: string): Promise<ResultadoRefijar> {
   try {
-    const { data, error } = await svc
-      .from('tournament_group_players')
-      .select('tournament_groups(ronda_libre_id)')
-      .eq('player_id', playerId)
-    if (error) throw error
-    const rondas = new Set(
-      ((data ?? []) as unknown as Array<{ tournament_groups: { ronda_libre_id: string | null } | null }>)
-        .map((f) => f.tournament_groups?.ronda_libre_id)
-        .filter((id): id is string => !!id),
-    )
-    for (const rondaId of rondas) await fijarTablaDeSiDelMatch(svc, rondaId)
+    const rondas = new Set((await tarjetasDelInscrito(svc, playerId)).map((f) => f.tournament_groups!.ronda_libre_id as string))
+    let pendiente = false
+    for (const rondaId of rondas) if ((await fijarTablaDeSiDelMatch(svc, rondaId)) === 'error') pendiente = true
+    return pendiente ? 'pendiente' : 'ok'
   } catch (err) {
     void captureError(err, { context: 'tabla-si-del-match.refijar', level: 'error', meta: { playerId } })
+    return 'pendiente'
   }
+}
+
+/**
+ * Cambio de tee en juego (LB-24, Fable #950 P1-2): la fila de la tarjeta del inscrito (`ronda_libre_jugadores.tees`)
+ * pasa al tee resuelto AHORA (`teeDeLaTarjetaDeTorneo`: el asignado, o el de su categoría / el del torneo si se
+ * limpió), así el scorer reparte con el tee nuevo y la tabla de SI se re-fija sobre él. Después re-fija.
+ * Un tee que no se resuelve no pisa el que la fila tenía. NUNCA lanza; 'pendiente' si algo falló.
+ */
+export async function alinearTeeYRefijarDelInscrito(svc: SupabaseClient, playerId: string): Promise<ResultadoRefijar> {
+  try {
+    const filas = await tarjetasDelInscrito(svc, playerId)
+    for (const f of filas) {
+      if (!f.jugador_ronda_id || !f.players) continue
+      const rondaId = f.tournament_groups!.ronda_libre_id as string
+      const { data: ronda, error: rErr } = await svc.from('rondas_libres').select('course_id, tees').eq('id', rondaId).maybeSingle()
+      if (rErr || !ronda) throw rErr ?? new Error('tarjeta no encontrada')
+      const r = ronda as { course_id: string | null; tees: string | null }
+      const ctx = await contextoTeesDelTorneo(svc, r.course_id, f.tournament_groups?.tournaments?.tees ?? r.tees ?? null)
+      const nombre = teeDeLaTarjetaDeTorneo(f.players, ctx)?.nombre
+      if (!nombre) continue
+      const { error: uErr } = await svc.from('ronda_libre_jugadores').update({ tees: nombre }).eq('id', f.jugador_ronda_id)
+      if (uErr) throw uErr
+    }
+  } catch (err) {
+    void captureError(err, { context: 'tabla-si-del-match.alinear-tee', level: 'error', meta: { playerId } })
+    // Igual se intenta re-fijar: la tabla de SI no debe quedar peor que antes.
+    await refijarTablaDeSiDelInscrito(svc, playerId)
+    return 'pendiente'
+  }
+  return refijarTablaDeSiDelInscrito(svc, playerId)
 }

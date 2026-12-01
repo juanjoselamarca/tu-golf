@@ -14,7 +14,7 @@ import { createAdminClient } from '@/lib/supabaseAdmin'
 import { captureError } from '@/lib/error-tracking'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { colocarInscrito } from '@/lib/data/tournaments/colocarInscrito'
-import { contextoTeesDelTorneo, refijarTablaDeSiDelInscrito } from '@/lib/data/tournaments/tabla-si-del-match'
+import { alinearTeeYRefijarDelInscrito, avisoDeTablaDeSi, contextoTeesDelTorneo } from '@/lib/data/tournaments/tabla-si-del-match'
 import { respuestaDeColocar, torneoDelOrganizador } from '@/lib/api/gestion-en-juego'
 import { createClient as createSessionClient } from '@/utils/supabase/server'
 
@@ -154,8 +154,9 @@ export async function PATCH(
   }
 
   // El tee define la carta (y el género) del jugador: puede cambiar la tabla de SI de su match (LB-22).
-  await refijarTablaDeSiDelInscrito(supabase, params.playerId)
-  return NextResponse.json({ ok: true })
+  // En juego, la fila de su tarjeta pasa al tee nuevo ANTES de re-fijar la tabla de SI (Fable #950 P1-2).
+  const tabla = await alinearTeeYRefijarDelInscrito(supabase, params.playerId)
+  return NextResponse.json({ ok: true, ...avisoDeTablaDeSi(tabla) })
 }
 
 const deleteSchema = z.object({
