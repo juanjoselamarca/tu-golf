@@ -163,9 +163,10 @@ describe('CambiarAnotadorSheet', () => {
     } finally { vi.useRealTimers() }
   })
 
-  it('la tarjeta ya la anota un jugador: la vista normal ofrece Mandar link por WhatsApp (se recupera al reabrir)', () => {
+  it('la tarjeta ya la anota un jugador: la vista normal ofrece «Mandar link a Juan por WhatsApp» (se recupera al reabrir)', () => {
     render(<CambiarAnotadorSheet cambio={cambio()} userId={ORG} />)
-    const link = screen.getByRole('link', { name: 'Mandar link por WhatsApp' })
+    const link = screen.getByRole('link', { name: 'Mandar link a Juan por WhatsApp' })
+    expect(link.style.overflowWrap).toBe('anywhere')
     expect(link.getAttribute('href')).toBe(linkDeWhatsappAlAnotador('Juan', 'Grupo 1', 'ABC'))
     expect(link.getAttribute('target')).toBe('_blank')
     expect(link.className).toContain('h-14')
@@ -173,17 +174,19 @@ describe('CambiarAnotadorSheet', () => {
     expect(opciones()).toHaveLength(3)
   })
 
-  it('sin link en la vista normal si anota el organizador, nadie, falta el código, la tarjeta se cerró o se está enviando', () => {
+  it('sin link en la vista normal si anota el organizador, nadie, falta el código, la tarjeta se cerró, se está enviando, hay otra persona elegida o un aviso', () => {
     const casos: Partial<UseCambiarAnotadorReturn>[] = [
       { tarjeta: { ...tarjeta, anotador: { userId: ORG, nombre: null } } },
       { tarjeta: { ...tarjeta, adminMode: false, anotador: null } },
       { tarjeta: { ...tarjeta, codigo: null } },
       { tarjeta: { ...tarjeta, cerrada: true } },
       { elegido: ORG, envio: { estado: 'enviando' } },
+      { elegido: 'u-pedro' },
+      { envio: { estado: 'aviso', mensaje: 'Sin señal. Prueba de nuevo.' } },
     ]
     for (const p of casos) {
       render(<CambiarAnotadorSheet cambio={cambio(p)} userId={ORG} />)
-      expect(screen.queryByRole('link', { name: 'Mandar link por WhatsApp' })).toBeNull()
+      expect(screen.queryByRole('link', { name: /Mandar link/ })).toBeNull()
       cleanup()
     }
   })

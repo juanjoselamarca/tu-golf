@@ -10,7 +10,7 @@ import { buttonClassName } from '@/components/ui/button-classes'
 import { admiteCambioDeAnotador } from '@/lib/data/tournaments/tarjetas-de-grupo'
 import { textoDeQuienAnota } from '@/golf/torneo/quien-anota'
 import {
-  advertenciaDelCambio, opcionesDeAnotador, textoListoAhoraAnota, whatsappDelAnotadorVigente, type UseCambiarAnotadorReturn,
+  advertenciaDelCambio, opcionesDeAnotador, textoListoAhoraAnota, textoMandarLinkA, whatsappDelAnotadorVigente, type UseCambiarAnotadorReturn,
 } from '../hooks/useCambiarAnotador'
 
 const textoChico = { margin: 0, fontSize: '14px', lineHeight: 1.45, color: 'var(--text-2)' } as const
@@ -60,7 +60,8 @@ export function CambiarAnotadorSheet({ cambio, userId }: { cambio: UseCambiarAno
   const elegida = opciones.find((o) => o.userId === elegido) ?? null
   const etiqueta = `Quién anota ${tarjeta.nombre}`
   const advertencia = advertenciaDelCambio(tarjeta)
-  const whatsappVigente = abierta && !enviando ? whatsappDelAnotadorVigente(tarjeta, userId) : null
+  // Solo sin una elección en curso ni aviso: con otra persona marcada, el link al que anota hoy confunde.
+  const whatsappVigente = abierta && elegido === null && envio.estado === 'listo' ? whatsappDelAnotadorVigente(tarjeta, userId) : null
 
   if (envio.estado === 'hecho') {
     // La tarjeta pasó a un jugador: se le avisa por WhatsApp con el link a su tarjeta (el contacto se elige en WhatsApp).
@@ -95,13 +96,13 @@ export function CambiarAnotadorSheet({ cambio, userId }: { cambio: UseCambiarAno
       {/* La tarjeta ya la anota un jugador: el link se recupera aunque la confirmación se haya cerrado. */}
       {whatsappVigente && (
         <a
-          href={whatsappVigente}
+          href={whatsappVigente.url}
           target="_blank"
           rel="noopener noreferrer"
           className={buttonClassName({ variant: 'nav', size: 'lg', fullWidth: true })}
-          style={{ marginBottom: '14px' }}
+          style={{ marginBottom: '14px', overflowWrap: 'anywhere' }}
         >
-          Mandar link por WhatsApp
+          {textoMandarLinkA(whatsappVigente.nombre)}
         </a>
       )}
 
