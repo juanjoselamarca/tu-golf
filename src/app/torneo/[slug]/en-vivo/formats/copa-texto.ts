@@ -122,6 +122,19 @@ export function marcadorConNombre(m: MatchEnVivo): string {
   return terminado(m) ? `${nombre} gana ${m.marcador}` : `${nombre} ${m.marcador}`
 }
 
+/**
+ * Lo que lee el lector de pantalla en la fila del match: los dos nombres, el estado con el nombre del líder y lo que
+ * dice debajo. Un match sin terminar (tarjeta cerrada a medio match) dice «Sin terminar», nunca un marcador en juego.
+ */
+export function etiquetaDelMatch(m: MatchEnVivo): string {
+  const nombres = `${m.a.nombre} contra ${m.b.nombre}.`
+  if (m.estado === 'sin_terminar') {
+    return `${nombres} Sin terminar tras ${m.jugados} de ${m.hoyos.length} hoyos, ${m.lider ? marcadorConNombre(m) : 'iguales'}`
+  }
+  const { principal, secundaria } = columnaDelMatch(m)
+  return `${nombres} ${marcadorConNombre(m) || principal}${secundaria ? `, ${secundaria}` : ''}`
+}
+
 /** Los hoyos del match en la forma de la vista de espectador de match play (MatchStrip / MatchDetailTable). */
 export function hoyosDelDuelo(hoyos: readonly HoyoDelMatchEnVivo[]): HoyoDelDuelo[] {
   return hoyos.map((h) => ({

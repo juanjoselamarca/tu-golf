@@ -13,7 +13,7 @@ import type { ColoresDelDuelo } from '@/app/ronda-libre/[codigo]/components/Casi
 import { MatchStrip, type DueloDeEquipos } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchStrip'
 import { MatchDetailTable } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchDetailTable'
 import {
-  columnaDelMatch, hoyosDelDuelo, marcadorConNombre, apellidosDelMatch, orientarMatch, puntosDeCopa, titularDeLaCopa,
+  columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, apellidosDelMatch, orientarMatch, puntosDeCopa, titularDeLaCopa,
   textoSinMarcador, titularDelMatch,
 } from './copa-texto'
 
@@ -147,7 +147,7 @@ function FilaDelMatch({ match: m, abierto, onToggle }: { match: MatchEnVivo; abi
       type="button"
       onClick={onToggle}
       aria-expanded={abierto}
-      aria-label={`${m.a.nombre} contra ${m.b.nombre}. ${marcadorConNombre(m) || principal}${secundaria ? `, ${secundaria}` : ''}`}
+      aria-label={etiquetaDelMatch(m)}
       className={FOCO}
       style={{ ...BOTON_LIMPIO, boxSizing: 'border-box', width: '100%', minHeight: '72px', cursor: 'pointer', display: 'flex', alignItems: 'stretch', fontFamily: SANS }}
     >

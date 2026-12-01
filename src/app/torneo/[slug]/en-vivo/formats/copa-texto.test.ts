@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { CopaEnVivo, HoyoDelMatchEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import {
-  columnaDelMatch, hoyosDelDuelo, textoSinMarcador, hoyosQueQuedan, marcadorConNombre, apellidosDelMatch, orientarMatch, puntosDeCopa,
+  columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, textoSinMarcador, hoyosQueQuedan, marcadorConNombre, apellidosDelMatch, orientarMatch, puntosDeCopa,
   titularDeLaCopa, titularDelMatch,
 } from './copa-texto'
 
@@ -75,6 +75,15 @@ describe('copa-texto', () => {
     expect(marcadorConNombre(match({ marcador: 'AS', lider: null }))).toBe('AS')
     expect(marcadorConNombre(match({ estado: 'cerrado', marcador: 'AS', lider: null }))).toBe('Empate')
     expect(marcadorConNombre(match({ estado: 'sin_empezar', marcador: '', lider: null }))).toBe('')
+  })
+
+  it('etiqueta de la fila (lector de pantalla): sin terminar dice «Sin terminar», no un marcador en juego', () => {
+    expect(etiquetaDelMatch(match())).toBe('Ana contra Beto. Ana 1 UP, queda 1')
+    expect(etiquetaDelMatch(match({ estado: 'sin_terminar', marcador: '2 UP', jugados: 1 })))
+      .toBe('Ana contra Beto. Sin terminar tras 1 de 2 hoyos, Ana 2 UP')
+    expect(etiquetaDelMatch(match({ estado: 'sin_terminar', marcador: 'AS', lider: null, jugados: 1 })))
+      .toBe('Ana contra Beto. Sin terminar tras 1 de 2 hoyos, iguales')
+    expect(etiquetaDelMatch(match({ estado: 'sin_empezar', marcador: '', lider: null, jugados: 0 }))).toBe('Ana contra Beto. Por salir')
   })
 
   it('orientar: el del primer equipo a la izquierda, con todo dado vuelta', () => {
