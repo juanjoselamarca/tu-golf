@@ -1323,6 +1323,27 @@ BEGIN
   RETURN jsonb_build_object('estado', 'ok', 'anotador', p_anotador, 'turno', v_turno);
 END;
 $function$;
+CREATE OR REPLACE FUNCTION public.cancha_vigente_al_guardar()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE
+  v_destino uuid;
+BEGIN
+  IF NEW.course_id IS NULL OR (TG_OP = 'UPDATE' AND NEW.course_id IS NOT DISTINCT FROM OLD.course_id) THEN
+    RETURN NEW;
+  END IF;
+  -- Hasta 3 saltos: 20261202100000 deja el catálogo sin cadenas, pero una cadena futura no debe dejar la fila a medias.
+  FOR i IN 1..3 LOOP
+    SELECT c.canonical_course_id INTO v_destino FROM public.courses c WHERE c.id = NEW.course_id;
+    EXIT WHEN v_destino IS NULL;
+    NEW.course_id := v_destino;
+  END LOOP;
+  RETURN NEW;
+END;
+$function$;
 CREATE OR REPLACE FUNCTION public.cleanup_old_e2e_runs()
  RETURNS TABLE(timed_out integer, deleted integer)
  LANGUAGE plpgsql
@@ -3523,6 +3544,12 @@ BEGIN
     WHEN 'M' THEN 'V' WHEN 'MASCULINO' THEN 'V' WHEN 'V' THEN 'V'
     WHEN 'F' THEN 'D' WHEN 'FEMENINO' THEN 'D' WHEN 'D' THEN 'D'
     ELSE NULL END;
+  -- Sin género del jugador: el marcador del nombre externo, la misma palabra que reconoce courseGenderMarker
+  -- (src/golf/courses/course-name.ts). Misma prioridad que findBestCourseMatch: jugador > marcador > VARONES.
+  IF v_gender IS NULL THEN
+    v_gender := CASE WHEN p_course_name ~* '\mdamas\M' THEN 'D'
+                     WHEN p_course_name ~* '\m(varones|caballeros)\M' THEN 'V' END;
+  END IF;
 
   v_canon := course_name_canonical_ordered(p_course_name);
   v_canon_sorted := course_name_canonical(p_course_name);
@@ -3538,6 +3565,7 @@ BEGIN
   WHERE course_name_canonical_ordered(nombre) = v_canon
   ORDER BY
     (v_gender IS NOT NULL AND genero_norm = v_gender) DESC,
+    (v_gender IS NULL AND genero_norm = 'D') ASC,  -- sin género: VARONES antes que DAMAS (LB-21)
     (fuente = 'fedegolf') DESC,
     (datos_verificados IS TRUE) DESC,
     (genero_norm = 'V') DESC,  -- sin género del jugador o empate V/D: VARONES (LB-21)
@@ -3553,6 +3581,7 @@ BEGIN
     WHERE course_name_canonical(nombre) = v_canon_sorted
     ORDER BY
       (v_gender IS NOT NULL AND genero_norm = v_gender) DESC,
+      (v_gender IS NULL AND genero_norm = 'D') ASC,  -- sin género: VARONES antes que DAMAS (LB-21)
       (fuente = 'fedegolf') DESC,
       (datos_verificados IS TRUE) DESC,
       (genero_norm = 'V') DESC,  -- sin género del jugador o empate V/D: VARONES (LB-21)
@@ -3569,6 +3598,7 @@ BEGIN
     ORDER BY
       similarity(course_name_canonical(nombre), v_canon_sorted) DESC,
       (v_gender IS NOT NULL AND genero_norm = v_gender) DESC,
+      (v_gender IS NULL AND genero_norm = 'D') ASC,  -- sin género: VARONES antes que DAMAS (LB-21)
       (fuente = 'fedegolf') DESC,
       (genero_norm = 'V') DESC,  -- sin género del jugador o empate V/D: VARONES (LB-21)
       id
@@ -3589,6 +3619,7 @@ BEGIN
                       AND d.fedegolf_club_id IS NOT DISTINCT FROM v.fedegolf_club_id
                       AND d.genero_norm = 'D'
                       AND d.canonical_course_id IS NULL
+                      AND d.activa IS NOT FALSE
         WHERE v.id = v_match_id AND v.genero_norm = 'V'
         ORDER BY d.id
         LIMIT 1), v_match_id);
@@ -5095,6 +5126,7 @@ CREATE TRIGGER ronda_equipos_terminado_guard BEFORE INSERT OR UPDATE OF terminad
 CREATE TRIGGER update_ronda_equipos_updated_at BEFORE UPDATE ON public.ronda_equipos FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
 CREATE TRIGGER skins_congelado_tras_el_primer_golpe BEFORE INSERT OR DELETE OR UPDATE OF id, handicap, tees, ronda_id, scores, fuera_del_hoyo ON public.ronda_libre_jugadores FOR EACH ROW EXECUTE FUNCTION public.skins_congelado_jugador();
 CREATE TRIGGER update_ronda_libre_jugadores_updated_at BEFORE UPDATE ON public.ronda_libre_jugadores FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
+CREATE TRIGGER cancha_vigente_al_guardar BEFORE INSERT OR UPDATE OF course_id ON public.rondas_libres FOR EACH ROW EXECUTE FUNCTION public.cancha_vigente_al_guardar();
 CREATE TRIGGER rondas_libres_anotador_solo_por_rpc BEFORE UPDATE OF admin_mode, admin_user_id, anotador_turno, anotadores_previos ON public.rondas_libres FOR EACH ROW EXECUTE FUNCTION public.rondas_libres_anotador_solo_por_rpc();
 CREATE TRIGGER skins_congelado_tras_el_primer_golpe BEFORE INSERT OR UPDATE OF reglas_juego, hcp_pct, modo_juego, tees, course_id, recorridos, holes, hoyo_inicio, formato_juego ON public.rondas_libres FOR EACH ROW EXECUTE FUNCTION public.skins_congelado_ronda();
 CREATE TRIGGER update_taiger_sessions_updated_at BEFORE UPDATE ON public.taiger_sessions FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
@@ -5103,6 +5135,8 @@ CREATE TRIGGER trg_tournament_drafts_owner_change BEFORE UPDATE OF owner_id ON p
 CREATE TRIGGER trg_tournament_drafts_updated_at BEFORE UPDATE ON public.tournament_drafts FOR EACH ROW EXECUTE FUNCTION public.touch_tournament_drafts_updated_at();
 CREATE TRIGGER grupos_fijos_jugadores_de_grupo BEFORE INSERT OR DELETE OR UPDATE ON public.tournament_group_players FOR EACH ROW EXECUTE FUNCTION public.grupos_fijos_guard_jugadores_de_grupo();
 CREATE TRIGGER grupos_fijos_grupo BEFORE DELETE OR UPDATE ON public.tournament_groups FOR EACH ROW EXECUTE FUNCTION public.grupos_fijos_guard_grupo();
+CREATE TRIGGER cancha_vigente_al_guardar BEFORE INSERT OR UPDATE OF course_id ON public.tournament_rounds FOR EACH ROW EXECUTE FUNCTION public.cancha_vigente_al_guardar();
+CREATE TRIGGER cancha_vigente_al_guardar BEFORE INSERT OR UPDATE OF course_id ON public.tournaments FOR EACH ROW EXECUTE FUNCTION public.cancha_vigente_al_guardar();
 CREATE TRIGGER update_tournaments_updated_at BEFORE UPDATE ON public.tournaments FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
 -- ===== 9. RLS =====
 alter table public."ai_usage" enable row level security;
@@ -5514,6 +5548,7 @@ revoke all on function public.asegurar_tarjeta_vigente(uuid,uuid) from public, a
 revoke all on function public.backfill_handicap_de_inscripcion() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.calcular_indice_golfers(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.cambiar_anotador_de_grupo(uuid,uuid,uuid) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.cancha_vigente_al_guardar() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.cleanup_old_e2e_runs() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.colocar_inscrito_en_grupo(uuid,uuid,uuid,jsonb,jsonb,jsonb,jsonb,boolean) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.course_name_canonical_ordered(text) from public, anon, authenticated, service_role, postgres;
@@ -5862,6 +5897,7 @@ grant EXECUTE on function public.calcular_indice_golfers(uuid) to service_role;
 grant EXECUTE on function public.cambiar_anotador_de_grupo(uuid,uuid,uuid) to authenticated;
 grant EXECUTE on function public.cambiar_anotador_de_grupo(uuid,uuid,uuid) to postgres;
 grant EXECUTE on function public.cambiar_anotador_de_grupo(uuid,uuid,uuid) to service_role;
+grant EXECUTE on function public.cancha_vigente_al_guardar() to postgres;
 grant EXECUTE on function public.cleanup_old_e2e_runs() to postgres;
 grant EXECUTE on function public.cleanup_old_e2e_runs() to service_role;
 grant EXECUTE on function public.colocar_inscrito_en_grupo(uuid,uuid,uuid,jsonb,jsonb,jsonb,jsonb,boolean) to postgres;

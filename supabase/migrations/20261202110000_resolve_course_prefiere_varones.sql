@@ -5,9 +5,12 @@
 -- recibe un nombre sin género y el jugador no tiene género conocido, las dos empatan en todos los criterios del
 -- ORDER BY y gana la de menor `id` (un uuid): azar estable, no una regla de golf.
 --
--- Qué cambia: en los tres ORDER BY (A0, A1, B) se agrega `(genero_norm = 'V') DESC` justo antes de `id`.
---   · Jugador con género conocido: sigue ganando la ficha de su género (primer criterio, sin cambio).
---   · Sin género o empate: gana VARONES, la ficha a la que M1 redirige la manual (misma elección en ambos caminos).
+-- Qué cambia: el género es el del jugador o, si no hay, el marcador del nombre externo («… (DAMAS)»), igual que
+-- findBestCourseMatch. En los tres ORDER BY (A0, A1, B):
+--   · Con género: sigue ganando la ficha de su género (primer criterio, sin cambio).
+--   · Sin género: la DAMAS va detrás justo después (una DAMAS verificada no le gana a una VARONES sin verificar), y
+--     `(genero_norm = 'V') DESC` antes de `id` desempata el resto. Gana VARONES, la ficha a la que M1 redirige la
+--     manual (misma elección en ambos caminos).
 --   · Canchas sin variantes de género (genero_norm = 'X'): sin cambio.
 -- Y tras redirigir a la canónica (la manual archivada apunta a la VARONES): si el jugador es de damas y esa VARONES
 -- tiene su DAMAS (mismo nombre_canonico y club FedeGolf, sin redirigir), se devuelve la DAMAS. Misma regla que el
@@ -57,6 +60,12 @@ BEGIN
     WHEN 'M' THEN 'V' WHEN 'MASCULINO' THEN 'V' WHEN 'V' THEN 'V'
     WHEN 'F' THEN 'D' WHEN 'FEMENINO' THEN 'D' WHEN 'D' THEN 'D'
     ELSE NULL END;
+  -- Sin género del jugador: el marcador del nombre externo, la misma palabra que reconoce courseGenderMarker
+  -- (src/golf/courses/course-name.ts). Misma prioridad que findBestCourseMatch: jugador > marcador > VARONES.
+  IF v_gender IS NULL THEN
+    v_gender := CASE WHEN p_course_name ~* '\mdamas\M' THEN 'D'
+                     WHEN p_course_name ~* '\m(varones|caballeros)\M' THEN 'V' END;
+  END IF;
 
   v_canon := course_name_canonical_ordered(p_course_name);
   v_canon_sorted := course_name_canonical(p_course_name);
@@ -72,6 +81,7 @@ BEGIN
   WHERE course_name_canonical_ordered(nombre) = v_canon
   ORDER BY
     (v_gender IS NOT NULL AND genero_norm = v_gender) DESC,
+    (v_gender IS NULL AND genero_norm = 'D') ASC,  -- sin género: VARONES antes que DAMAS (LB-21)
     (fuente = 'fedegolf') DESC,
     (datos_verificados IS TRUE) DESC,
     (genero_norm = 'V') DESC,  -- sin género del jugador o empate V/D: VARONES (LB-21)
@@ -87,6 +97,7 @@ BEGIN
     WHERE course_name_canonical(nombre) = v_canon_sorted
     ORDER BY
       (v_gender IS NOT NULL AND genero_norm = v_gender) DESC,
+      (v_gender IS NULL AND genero_norm = 'D') ASC,  -- sin género: VARONES antes que DAMAS (LB-21)
       (fuente = 'fedegolf') DESC,
       (datos_verificados IS TRUE) DESC,
       (genero_norm = 'V') DESC,  -- sin género del jugador o empate V/D: VARONES (LB-21)
@@ -103,6 +114,7 @@ BEGIN
     ORDER BY
       similarity(course_name_canonical(nombre), v_canon_sorted) DESC,
       (v_gender IS NOT NULL AND genero_norm = v_gender) DESC,
+      (v_gender IS NULL AND genero_norm = 'D') ASC,  -- sin género: VARONES antes que DAMAS (LB-21)
       (fuente = 'fedegolf') DESC,
       (genero_norm = 'V') DESC,  -- sin género del jugador o empate V/D: VARONES (LB-21)
       id
@@ -123,6 +135,7 @@ BEGIN
                       AND d.fedegolf_club_id IS NOT DISTINCT FROM v.fedegolf_club_id
                       AND d.genero_norm = 'D'
                       AND d.canonical_course_id IS NULL
+                      AND d.activa IS NOT FALSE
         WHERE v.id = v_match_id AND v.genero_norm = 'V'
         ORDER BY d.id
         LIMIT 1), v_match_id);
