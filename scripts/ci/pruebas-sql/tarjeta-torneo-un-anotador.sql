@@ -609,14 +609,14 @@ RESET ROLE;
 -- Sin sesión sobre una tarjeta de torneo con anotador (completa): P0003 'sin sesión', no 'otro anotador'.
 SET LOCAL ROLE anon;
 SET LOCAL request.jwt.claims = '{"role":"anon"}';
-DO $ DECLARE d text; BEGIN
+DO $$ DECLARE d text; BEGIN
   PERFORM public.finalizar_ronda_libre('ANOTK4');
   RAISE EXCEPTION 'FALLA: anon cerró la tarjeta de torneo';
 EXCEPTION WHEN SQLSTATE 'P0003' THEN
   GET STACKED DIAGNOSTICS d = PG_EXCEPTION_DETAIL;
   IF d IS DISTINCT FROM 'sin sesión' THEN RAISE EXCEPTION 'FALLA: DETAIL sin sesión inesperado %', d; END IF;
   RAISE NOTICE 'OK sin sesión no cierra -> P0003 sin sesión';
-END $;
+END $$;
 RESET ROLE;
 
 -- service_role cierra una tarjeta de torneo con anotador (como el cierre del torneo o el admin).
