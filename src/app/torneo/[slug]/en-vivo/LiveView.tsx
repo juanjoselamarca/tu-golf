@@ -37,6 +37,7 @@ import {
 } from './filtros-en-vivo'
 import MatchPlayHeadToHead from './formats/MatchPlayHeadToHead'
 import MatchPlayBracket from './formats/MatchPlayBracket'
+import CopaRyder from './formats/CopaRyder'
 
 // Tipo extendido local para campos opcionales que viven en BD pero no en types.ts (no podemos tocarlo en este wave).
 type ExtendedTournament = TorneoEnVivo['tournament'] & {
@@ -47,6 +48,10 @@ export interface LiveViewProps {
   players: ExtendedPlayer[]
   teams?: ExtendedTeam[]
   matches?: ExtendedMatch[]
+  /** Match play por grupos (LB-4): matches y marcador de la copa; después los trae el polling. */
+  copa?: TorneoEnVivo['copa']
+  /** Quien mira tiene sesión. Sin sesión (LB-14) se pollea la ruta pública `/live`. */
+  conSesion?: boolean
   categories: Array<{ id: string; name: string }>
   groups: Array<{ id: string; name: string }>
   /** Retirados y descalificados del primer render (#813); después los trae el polling. */
@@ -62,6 +67,8 @@ export default function LiveView({
   players: playersInicial,
   teams: teamsInicial = [],
   matches = [],
+  copa: copaInicial,
+  conSesion = true,
   categories: categoriesInicial,
   groups: groupsInicial,
   audiencia = 'player',
@@ -89,11 +96,13 @@ export default function LiveView({
     {
       tournament: tournamentInicial, players: playersInicial, teams: teamsInicial, categories: categoriesInicial, groups: groupsInicial,
       ...(fueraInicial?.length ? { fuera: fueraInicial } : {}),
+      ...(copaInicial ? { copa: copaInicial } : {}),
     },
     isLive,
-    // Camino de ronda libre: la ruta pública oculta lo neto a todos (regla canónica);
-    // este visor tiene sesión, así que pollea la privada.
-    tournamentInicial.caminoRondaLibre,
+    // Camino de ronda libre: la ruta pública oculta lo neto (regla canónica), así que un visor con
+    // sesión pollea la privada. Si el torneo publica el neto completo (LB-5) o el visor no tiene
+    // sesión (LB-14), la pública basta: es la misma respuesta, cacheada en el CDN.
+    conSesion && tournamentInicial.caminoRondaLibre && !tournamentInicial.publicaNetoCompleto,
   )
   const tournament: ExtendedTournament = useMemo(() => ({ ...tournamentInicial, ...data.tournament }), [tournamentInicial, data.tournament])
   const { players, teams, groups } = data
@@ -166,6 +175,8 @@ export default function LiveView({
       return <TeamLeaderboard teams={filteredTeams} holeCount={tournament.hole_count} posiciones={posicionesEquipos} />
     }
     if (format === 'match_play') {
+      // Match play por grupos (Ryder del LB Open): la copa con sus matches reales.
+      if (data.copa) return <CopaRyder copa={data.copa} />
       const bracketMode = tournament.bracket_mode || 'one_vs_one'
       if (bracketMode === 'one_vs_one') {
         return <MatchPlayHeadToHead matches={filteredMatches} />
@@ -174,7 +185,7 @@ export default function LiveView({
     }
     // Fallback defensivo: torneos viejos sin formato definido se renderizan como stroke_play gross.
     return <IndividualLeaderboard players={filteredPlayers} format="stroke_play" modo="gross" holeCount={tournament.hole_count} posiciones={posicionesJugadores} />
-  }, [tournament, filteredPlayers, filteredTeams, filteredMatches, equiposFallaDesde, posicionesJugadores, posicionesEquipos])
+  }, [tournament, filteredPlayers, filteredTeams, filteredMatches, equiposFallaDesde, data.copa, data.tournament.vista, posicionesJugadores, posicionesEquipos])
 
   // Aviso de tabla de equipos no disponible / desactualizada: en la vista normal Y en
   // modo TV (las dos ramas: sin tabla previa, o con la última buena y su hora).
@@ -232,7 +243,7 @@ export default function LiveView({
           countdown={countdown}
           maxCountdown={INTERVALO_TORNEO_S}
           onRefresh={refresh}
-          aviso={sinSesion ? (
+          aviso={sinSesion || (!conSesion && data.tournament.vista?.sinNeto && tournament.modoReal === 'neto') ? (
             <Link href={loginUrl(`/torneo/${tournament.slug}/en-vivo`)} style={{ color: 'var(--brand-on-bg)', textDecoration: 'underline', textUnderlineOffset: '3px', minHeight: '44px', display: 'inline-flex', alignItems: 'center' }}>
               Inicia sesión para seguir el neto
             </Link>
@@ -246,7 +257,7 @@ export default function LiveView({
       />
       <LiveFilterBar
         categories={categories}
-        groups={groups}
+        groups={data.copa ? [] : groups}
         selectedCategory={categoryFilter}
         selectedGroup={groupFilter}
         myViewEnabled={myViewEnabled}

@@ -1,9 +1,9 @@
 /**
  * /torneo/[slug]/en-vivo (server component) — quién entra.
  *
- * Decisión de producto 24-nov-2026: el «En vivo» lo ve cualquiera con cuenta
- * (gratis incluida); sin sesión va al login y vuelve acá. Un slug inexistente
- * es 404 antes de pedir login (no se insinúa que el torneo existe).
+ * LB-14 (LB Open, 1-dic-2026): ruta PÚBLICA de solo lectura. Sin sesión se pinta la
+ * vista del anónimo (`visorConSesion: false`), sin redirigir al login. Un slug
+ * inexistente es 404.
  * El Modo TV (/tv) sigue siendo PRO: no es este archivo.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -31,7 +31,7 @@ vi.mock('@/utils/supabase/server', () => ({
 vi.mock('@/golf/billing/server', () => ({ canAccessServer: vi.fn(async () => false) }))
 vi.mock('@/lib/data/tournaments/en-vivo', () => ({
   fetchTorneoEnVivoRow: vi.fn(async () => estado.row),
-  armarTorneoEnVivo: vi.fn(async () => ({
+  armarTorneoEnVivo: vi.fn(async (..._a: unknown[]) => ({
     tournament: { slug: 'copa-verano', name: 'Copa Verano' },
     players: [], teams: [], categories: [], groups: [], fuera: [],
   })),
@@ -39,10 +39,10 @@ vi.mock('@/lib/data/tournaments/en-vivo', () => ({
 vi.mock('@/lib/data/indices-de-perfil', () => ({ indicesDePerfil: vi.fn() }))
 vi.mock('@/lib/data/nombres-de-perfil', () => ({ nombresDePerfil: vi.fn() }))
 vi.mock('./LiveView', () => ({
-  default: ({ audiencia }: { audiencia: string }) => <p>LIVEVIEW {audiencia}</p>,
+  default: ({ audiencia, conSesion }: { audiencia: string; conSesion: boolean }) => <p>LIVEVIEW {audiencia} {conSesion ? 'con-sesion' : 'anonimo'}</p>,
 }))
 
-import { fetchTorneoEnVivoRow } from '@/lib/data/tournaments/en-vivo'
+import { armarTorneoEnVivo, fetchTorneoEnVivoRow } from '@/lib/data/tournaments/en-vivo'
 import LivePage from './page'
 
 async function pintar(slug = 'copa-verano') {
@@ -56,13 +56,11 @@ beforeEach(() => {
   vi.mocked(fetchTorneoEnVivoRow).mockClear()
 })
 
-describe('/torneo/[slug]/en-vivo — sin sesión', () => {
-  it('manda al login con la vuelta a este en vivo', async () => {
-    const error = await pintar().catch((e: unknown) => e)
-    expect(error).toBeInstanceOf(Redireccion)
-    const url = new URL((error as Redireccion).destino, 'https://golfersplus.vercel.app')
-    expect(url.pathname).toBe('/login')
-    expect(url.searchParams.get('next')).toBe('/torneo/copa-verano/en-vivo')
+describe('/torneo/[slug]/en-vivo — sin sesión (LB-14)', () => {
+  it('pinta el en vivo del anónimo, sin redirigir al login', async () => {
+    await pintar()
+    expect(screen.getByText('LIVEVIEW player anonimo')).toBeTruthy()
+    expect(vi.mocked(armarTorneoEnVivo).mock.calls.at(-1)?.[2]).toMatchObject({ visorConSesion: false })
   })
 })
 
@@ -87,13 +85,13 @@ describe('/torneo/[slug]/en-vivo — con sesión de plan gratis', () => {
   it('ve el en vivo, no un upsell', async () => {
     estado.user = { id: 'u-free' }
     await pintar()
-    expect(screen.getByText('LIVEVIEW player')).toBeTruthy()
+    expect(screen.getByText('LIVEVIEW player con-sesion')).toBeTruthy()
     expect(document.body.textContent).not.toMatch(/PRO|Ver planes/)
   })
 
   it('el organizador lo ve como organizador', async () => {
     estado.user = { id: 'org-1' }
     await pintar()
-    expect(screen.getByText('LIVEVIEW organizer')).toBeTruthy()
+    expect(screen.getByText('LIVEVIEW organizer con-sesion')).toBeTruthy()
   })
 })
