@@ -241,3 +241,20 @@ describe('valor por match en los textos (decisión 01-dic)', () => {
     expect(titularDeLaCopa({ ...copa, matches: [match()] })).toBe('Gana el primero en llegar a 4')
   })
 })
+
+describe('empate con valor (Fable v1 P1-1): el reparto sale del valor del match', () => {
+  const empate = (valor: number) => match({ estado: 'cerrado', marcador: '', lider: null, valor, capitanes: false })
+  it('fila: «½ y ½», «1 y 1», «1½ y 1½»', () => {
+    expect([1, 2, 3].map((v) => columnaDelMatch(empate(v)).secundaria)).toEqual(['½ y ½', '1 y 1', '1½ y 1½'])
+  })
+  it('detalle abierto: «½ punto», «1 punto», «1½ puntos» cada uno', () => {
+    expect([1, 2, 3].map((v) => titularDelMatch(empate(v)).titular))
+      .toEqual(['Empate, ½ punto cada uno', 'Empate, 1 punto cada uno', 'Empate, 1½ puntos cada uno'])
+  })
+  it('lector de pantalla: la etiqueta del match de valor 2 dice «1 y 1»', () => {
+    expect(etiquetaDelMatch(empate(2))).toMatch(/^vale 2\. .*, 1 y 1$/)
+  })
+  it('valorDelMatchEnFila normaliza un valor fuera de 1·2·3 a 1 (no muestra «vale 7»)', () => {
+    expect(valorDelMatchEnFila({ valor: 7, capitanes: false })).toBeNull()
+  })
+})

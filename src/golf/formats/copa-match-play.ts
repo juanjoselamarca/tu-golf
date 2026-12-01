@@ -112,6 +112,11 @@ function repartir(ganador: LadoDeCopa | 'empate', valor: number): Record<LadoDeC
   return ganador === 'A' ? { A: valor, B: 0 } : { A: 0, B: valor }
 }
 
+/** Lo que se lleva cada lado si el match termina empatado: la mitad de lo que vale (½, 1 o 1½). */
+export function puntosPorEmpate(valor: unknown): number {
+  return repartir('empate', valorDeMatch(valor)).A
+}
+
 /** Estado de un match dentro de la copa y los puntos que aporta a cada lado. */
 export function puntosDeMatchDeCopa(match: MatchDeCopa): PuntosDeMatchDeCopa {
   const { ladoDeA, resultado, adjudicado } = match

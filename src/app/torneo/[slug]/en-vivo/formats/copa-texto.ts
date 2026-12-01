@@ -1,7 +1,9 @@
 // Textos y forma de la copa Ryder en vivo (LB-4, lienzo 10/10b/10c). Puros: los prueba copa-texto.test.ts.
 import type { HoleResult } from '@/golf/formats/match-play'
 import type { CopaEnVivo, HoyoDelMatchEnVivo, LadoDeLaCopa, MatchEnVivo, MotivoSinMarcador } from '@/lib/data/tournaments/copa'
-import { copaConPuntajePersonalizado, puntosParaGanarLaCopa, VALOR_DE_MATCH_POR_DEFECTO, type LadoDeCopa } from '@/golf/formats/copa-match-play'
+import {
+  copaConPuntajePersonalizado, puntosParaGanarLaCopa, puntosPorEmpate, VALOR_DE_MATCH_POR_DEFECTO, valorDeMatch, type LadoDeCopa,
+} from '@/golf/formats/copa-match-play'
 import type { HoyoDelDuelo } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchStrip'
 
 /** 3.5 → "3½", 0.5 → "½", 2 → "2". */
@@ -32,7 +34,8 @@ export function lineaDePuntosDeLaCopa(copa: Pick<CopaEnVivo, 'marcador' | 'match
 
 /** La marca del match en su fila: «Capitanes · vale 2», «vale 3», «Capitanes»; null si vale 1 y no tiene marca. */
 export function valorDelMatchEnFila(m: Pick<MatchEnVivo, 'valor' | 'capitanes'>): string | null {
-  const vale = m.valor !== VALOR_DE_MATCH_POR_DEFECTO ? `vale ${m.valor}` : null
+  const valor = valorDeMatch(m.valor)
+  const vale = valor !== VALOR_DE_MATCH_POR_DEFECTO ? `vale ${valor}` : null
   return [m.capitanes ? 'Capitanes' : null, vale].filter((x): x is string => !!x).join(' · ') || null
 }
 
@@ -158,9 +161,21 @@ export function columnaDelMatch(m: MatchEnVivo): { principal: string; secundaria
     case 'por_cerrar': {
       const principal = m.lider ? `Ganó ${m.marcador}` : 'Empate'
       if (m.estado === 'por_cerrar') return { principal, secundaria: 'Falta cerrar la tarjeta' }
-      return { principal, secundaria: m.lider ? 'Final' : '½ y ½' }
+      return { principal, secundaria: m.lider ? 'Final' : repartoDelEmpate(m) }
     }
   }
+}
+
+/** El empate reparte la mitad del valor del match a cada lado: «½ y ½», «1 y 1», «1½ y 1½». */
+function repartoDelEmpate(m: Pick<MatchEnVivo, 'valor'>): string {
+  const p = puntosDeCopa(puntosPorEmpate(m.valor))
+  return `${p} y ${p}`
+}
+
+/** «½ punto», «1 punto», «1½ puntos». */
+function puntosDelEmpateConPalabra(m: Pick<MatchEnVivo, 'valor'>): string {
+  const n = puntosPorEmpate(m.valor)
+  return `${puntosDeCopa(n)} ${n > 1 ? 'puntos' : 'punto'}`
 }
 
 /** Titular del match abierto: "1 UP Pérez con 3 por jugar" y debajo "6 de 9 hoyos". */
@@ -176,7 +191,7 @@ export function titularDelMatch(m: MatchEnVivo): { titular: string; detalle: str
     const q = hoyosQueQuedan(m)
     return { titular: lider ? `${m.marcador} ${lider} con ${q} por jugar` : `Iguales con ${q} por jugar`, detalle: avance }
   }
-  const titular = lider ? `Ganó ${lider} ${m.marcador}` : 'Empate, ½ punto cada uno'
+  const titular = lider ? `Ganó ${lider} ${m.marcador}` : `Empate, ${puntosDelEmpateConPalabra(m)} cada uno`
   return { titular, detalle: m.estado === 'por_cerrar' ? 'Falta cerrar la tarjeta' : 'Final' }
 }
 

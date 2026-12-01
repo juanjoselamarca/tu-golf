@@ -8,10 +8,11 @@
 import { describe, it, expect } from 'vitest'
 import { calcularMatchPlay, CONCEDE, type MatchResult } from '@/golf/formats/match-play'
 import {
-  calcularCopaMatchPlay, copaConPuntajePersonalizado, puntosDeMatchDeCopa, puntosParaGanarLaCopa, valorDeMatch,
+  calcularCopaMatchPlay, copaConPuntajePersonalizado, puntosDeMatchDeCopa, puntosParaGanarLaCopa, puntosPorEmpate, valorDeMatch,
   type MatchDeCopa, type LadoDeCopa,
 } from '@/golf/formats/copa-match-play'
 import { LEONES_1_9 } from './__fixtures__/los-leones-1-9'
+import { calcularCopaMatchPlay as calcularCopaAntesDelValor } from './__fixtures__/copa-match-play-v0'
 
 const PAR = [4, 4, 3, 5, 4, 3, 4, 4, 5]
 
@@ -357,14 +358,27 @@ describe('valor por match (decisión 01-dic): 1, 2 o 3 puntos', () => {
     return copa
   }
 
-  it('REGRESIÓN: con todos los matches a 1 el marcador es idéntico al de sin valor (400 copas al azar)', () => {
+  it('REGRESIÓN: con todos los matches a 1 el marcador es idéntico al del motor de ANTES (oráculo congelado, 400 copas al azar)', () => {
     const copaAlAzar = generador(20261201)
     for (let vuelta = 0; vuelta < 400; vuelta++) {
       const sinValor = copaAlAzar(0, false)
       const aUno = sinValor.map((x) => ({ ...x, valor: 1 }))
-      expect(calcularCopaMatchPlay(aUno)).toEqual(calcularCopaMatchPlay(sinValor))
-      expect(calcularCopaMatchPlay(sinValor).puntosParaGanar).toBe(sinValor.length / 2 + 0.5)
+      // El motor de antes no conocía puntosEnJuego: se compara todo lo demás contra él, campo a campo.
+      const antes = calcularCopaAntesDelValor(sinValor)
+      for (const copa of [calcularCopaMatchPlay(aUno), calcularCopaMatchPlay(sinValor)]) {
+        const { puntosEnJuego, ...resto } = copa
+        expect(resto).toEqual(antes)
+        expect(puntosEnJuego).toBe(sinValor.length)
+      }
+      // Y la fórmula de siempre, escrita literal.
+      expect(antes.puntosParaGanar).toBe(sinValor.length / 2 + 0.5)
     }
+  })
+
+  it('empate: cada lado se lleva la mitad del valor (½, 1, 1½) — puntosPorEmpate', () => {
+    expect([1, 2, 3].map(puntosPorEmpate)).toEqual([0.5, 1, 1.5])
+    expect(puntosPorEmpate(undefined)).toBe(0.5)
+    expect(puntosPorEmpate(7)).toBe(0.5)
   })
 
   it('propiedades con valores al azar: oficial y proyectado suman los valores; decidida y virtual coherentes', () => {
