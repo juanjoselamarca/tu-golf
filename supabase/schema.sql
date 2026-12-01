@@ -2645,6 +2645,7 @@ DECLARE
   v_es_demo boolean;
   v_holes int;
   v_completa boolean;
+  v_escritura text;
 BEGIN
   SELECT id, estado, es_demo, COALESCE(holes, 18)
     INTO v_id, v_estado, v_es_demo, v_holes
@@ -2662,7 +2663,15 @@ BEGIN
     RETURN false;
   END IF;
 
-  IF NOT public.puede_anotar_ronda(v_id) THEN
+  -- Tarjeta de torneo con anotador: la cierra solo su anotador vigente (20261201100000). Sin turno: el cliente no lo
+  -- manda al cerrar, y un anotador desactivado ('tarde') tampoco cierra. service_role (cierre del torneo, admin) pasa.
+  v_escritura := CASE WHEN COALESCE(auth.role(), '') = 'service_role' THEN 'libre'
+                      ELSE public.escritura_de_tarjeta_de_torneo(v_id, NULL) END;
+  IF v_escritura IN ('ajeno', 'tarde') THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'tarjeta_de_otro_anotador';
+  END IF;
+
+  IF v_escritura = 'libre' AND NOT public.puede_anotar_ronda(v_id) THEN
     -- Sin autoría sobre la ronda: solo se acepta cerrar una ronda completa (regla de ronda_libre_tarjeta_completa,
     -- espejo de `tarjetaCompleta` en src/lib/ronda/helpers.ts).
     SELECT bool_and(public.ronda_libre_tarjeta_completa(j.scores, v_holes)) INTO v_completa
