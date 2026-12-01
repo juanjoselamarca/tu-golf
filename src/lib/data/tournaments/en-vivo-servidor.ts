@@ -23,7 +23,8 @@ export const SLUG_TORNEO_VALIDO = /^[a-z0-9-]{1,120}$/
  * Qué ve el visor lo decide la regla canónica (`vistaPublica`, vista-publica.ts):
  * sin sesión, en el camino de ronda libre no viaja nada neto (y en un torneo neto,
  * sólo bruto), salvo el torneo que publica su neto completo (LB-5: match play, equipos
- * del comité), donde viaja el neto pero el hándicap de nadie. El índice del perfil
+ * del comité), donde viaja el neto del match o del equipo pero las filas individuales van en
+ * bruto (`filasSoloBruto`): el hándicap de nadie se puede despejar. El índice del perfil
  * sólo entra al cálculo, nunca a la respuesta.
  */
 export async function armarTorneoEnVivoParaRuta(slug: string, opciones: { visorConSesion: boolean }): Promise<TorneoEnVivo | null> {

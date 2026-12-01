@@ -157,7 +157,7 @@ describe('board público — qué VIAJA según el visor (decisiones de producto 
   })
 })
 
-describe('LB-5 (D1): match play publicado completo — el anónimo ve el neto, NO el hándicap de nadie', () => {
+describe('LB-5 (D1): match play publicado completo — el anónimo ve el neto DEL MATCH, nunca el hándicap de nadie', () => {
   const courseHoles = Array.from({ length: 18 }, (_, i) => ({ numero: i + 1, par: 4, stroke_index: i + 1 }))
   const bogeys = Object.fromEntries(Array.from({ length: 18 }, (_, i) => [String(i + 1), 5]))
   async function board(visorConSesion: boolean) {
@@ -172,21 +172,25 @@ describe('LB-5 (D1): match play publicado completo — el anónimo ve el neto, N
     return { vista, gwi, ...out }
   }
 
-  it('sin sesión: el neto viaja; hcp y hcpDisplay de los dos en null; el GWI sin hándicap', async () => {
-    const { vista, players, playersByGross, playersByNeto, handicapOculto, gwi } = await board(false)
-    expect(vista.sinNeto).toBe(false)
-    expect(vista.ocultaHandicap).toBe(true)
-    for (const lista of [players, playersByGross, playersByNeto]) {
+  it('sin sesión: filas individuales solo en bruto (bruto − neto no se puede calcular), sin ranking neto ni GWI', async () => {
+    const { vista, players, playersByGross, playersByNeto, gwiInputs, handicapOculto, gwi } = await board(false)
+    expect(vista).toMatchObject({ sinNeto: false, ocultaHandicap: true, filasSoloBruto: true, modo: 'neto', modoFilas: 'gross' })
+    for (const lista of [players, playersByGross]) {
       expect(lista.length).toBe(2)
       for (const p of lista) {
         expect(p.hcp).toBeNull()
         expect(p.hcpDisplay ?? null).toBeNull()
-        expect(typeof p.netTotal).toBe('number')
+        expect('netTotal' in p).toBe(false)
+        expect('stablefordTotal' in p).toBe(false)
+        // vs par BRUTO: el total no es el neto disfrazado.
+        expect(p.total).toBe((p.grossTotal ?? 0) - 4 * p.holes)
       }
     }
+    expect(playersByNeto).toEqual([])
+    expect(gwiInputs).toEqual([])
+    expect(gwi.results).toEqual([])
     expect([...handicapOculto].sort()).toEqual(['j1', 'j2'])
-    for (const r of gwi.results) expect(r.breakdown.handicapInfo).toBeNull()
-    expect(JSON.stringify({ players, playersByGross, playersByNeto })).not.toMatch(/"hcp(Display)?":(18|12)/)
+    expect(JSON.stringify({ players, playersByGross, playersByNeto, gwi })).not.toMatch(/"(hcp|hcpDisplay|netTotal|handicap)":\d/)
   })
 
   it('con sesión: el hándicap se ve', async () => {

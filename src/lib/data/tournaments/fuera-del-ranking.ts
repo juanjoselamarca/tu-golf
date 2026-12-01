@@ -98,7 +98,7 @@ export function pieDeTarjetas(
 ): WithdrawnEntry[] {
   if (fuera.length === 0) return []
   const filas = new Map(boardPublicoRondaLibre(fuera.map((f) => f.tarjeta), ctx, vista).players.map((p) => [p.id, p]))
-  const esPuntos = vista.formato === 'stableford'
+  const esPuntos = vista.formatoFilas === 'stableford'
   return fuera
     .map(({ tarjeta, inscrito }): WithdrawnEntry => {
       const p = filas.get(tarjeta.id)

@@ -304,9 +304,9 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
   }
 
   // `players` es el ranking PRIMARIO: en Stableford ordena por puntos y `p.total`
-  // son puntos (sin signo). En la vista bruta de un Stableford neto, `vista.formato`
+  // son puntos (sin signo). Con las filas en bruto de un Stableford neto, `vista.formatoFilas`
   // es stroke play y `p.total` es vs par bruto.
-  const rankingPorPuntos = vista.formato === 'stableford'
+  const rankingPorPuntos = vista.formatoFilas === 'stableford'
 
   // ── Podio y resultados para compartir (torneos cerrados) ─────────────
   // Fuente única para el podio (top 3), el texto de WhatsApp y la imagen (top 5).
@@ -520,15 +520,15 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
             playersByGross={playersByGross}
             playersByNeto={playersByNeto}
             groups={groupsData}
-            modoJuego={vista.modo}
+            modoJuego={vista.modoFilas}
             totalHoyos={totalHoyos}
             isLive={isLive}
             gwi={gwiDelBoardPublico(
               { gwiInputs: isLive ? gwiInputs : [], handicapOculto },
-              { totalHoyos, modoJuego: vista.modo, formatoJuego: vista.formato },
+              { totalHoyos, modoJuego: vista.modoFilas, formatoJuego: vista.formatoFilas },
             )}
             playerIdToIndex={playerIdToIndex}
-            formato={vista.formato}
+            formato={vista.formatoFilas}
             courseHoles={courseHoles}
             courseHolesByRound={courseHolesByRound}
             courseName={tournament?.courses?.nombre}

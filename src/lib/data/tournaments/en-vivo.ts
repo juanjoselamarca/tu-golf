@@ -103,7 +103,10 @@ export interface TorneoEnVivo {
    */
   tournament: LiveTournament & {
     vista: VistaPublica; modoReal: LiveMode; caminoRondaLibre: boolean
-    /** `torneoPublicaNetoCompleto` (LB-5): la respuesta pública ya trae el neto; nadie necesita `/neto`. */
+    /**
+     * `torneoPublicaNetoCompleto` (LB-5): la respuesta pública ya trae el neto que se muestra (copa / equipos);
+     * nadie necesita `/neto`. Las filas individuales van en bruto al anónimo (`vista.filasSoloBruto`).
+     */
     publicaNetoCompleto: boolean
   }
   players: JugadorEnVivo[]

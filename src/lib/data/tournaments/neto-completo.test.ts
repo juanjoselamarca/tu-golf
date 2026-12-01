@@ -25,6 +25,10 @@ describe('vistaPublica con publicaNetoCompleto', () => {
   it('el anónimo de un match play neto ve el neto (no la vista bruta)', () => {
     expect(vistaPublica({ ...base, publicaNetoCompleto: true })).toMatchObject({ sinNeto: false, soloBruto: false, modo: 'neto' })
   })
+  it('pero sus filas individuales viajan en bruto: el neto público es el del match, no el de cada jugador', () => {
+    expect(vistaPublica({ ...base, publicaNetoCompleto: true })).toMatchObject({ filasSoloBruto: true, modoFilas: 'gross', formatoFilas: 'match_play' })
+    expect(vistaPublica({ ...base, publicaNetoCompleto: true, visorConSesion: true })).toMatchObject({ filasSoloBruto: false, modoFilas: 'neto' })
+  })
   it('sin el predicado sigue la regla de siempre: solo bruto', () => {
     expect(vistaPublica(base)).toMatchObject({ sinNeto: true, soloBruto: true, modo: 'gross' })
   })
