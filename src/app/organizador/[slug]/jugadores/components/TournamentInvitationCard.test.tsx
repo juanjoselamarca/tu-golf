@@ -8,7 +8,7 @@ import { TournamentInvitationCard } from './TournamentInvitationCard'
 import { TORNEO_VISIBLE_PUBLICO_STATUSES } from '@/golf/tournament-status'
 
 // LB-13 (29-nov): en borrador el panel ofrecía QR, WhatsApp y "Copiar link de invitación", pero ese link
-// lleva a «Este torneo no existe o el link es incorrecto». Si el organizador lo manda antes de abrir
+// todavía no inscribe a nadie (antes decía «no existe»; hoy, «el organizador todavía no abre el torneo»). Si el organizador lo manda antes de abrir
 // inscripciones, todos lo ven roto.
 describe('TournamentInvitationCard', () => {
   it('en borrador no ofrece link, QR, WhatsApp ni código: dice que se activan al abrir inscripciones', () => {

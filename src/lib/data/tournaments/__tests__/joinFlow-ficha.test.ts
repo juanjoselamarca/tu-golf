@@ -19,11 +19,12 @@ describe('ficha de inscripción · columnas', () => {
     const a = admin(fila)
     const t = await fetchJoinInfoPublica(a.client, 'copa')
     expect(a.selects[0].split(", ")).toContain("formato_juego")
-    expect(t?.formato_juego).toBe('scramble')
+    expect(t !== 'borrador' ? t?.formato_juego : t).toBe('scramble')
   })
 
   it('sin sesión no muestra un borrador', async () => {
-    expect(await fetchJoinInfoPublica(admin({ ...fila, status: 'draft' }).client, 'copa')).toBeNull()
+    // Solo dice «borrador» (LB-13), sin la ficha.
+    expect(await fetchJoinInfoPublica(admin({ ...fila, status: 'draft' }).client, 'copa')).toBe('borrador')
   })
 
   it('un error de la base no se disfraza de "torneo no existe"', async () => {

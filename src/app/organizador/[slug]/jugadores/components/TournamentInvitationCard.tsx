@@ -10,7 +10,7 @@ interface Props {
   slug: string
   codigo: string
   tournamentName?: string
-  /** En borrador el link, el QR y el código dan «Este torneo no existe» (LB-13): no se ofrecen hasta abrir inscripciones. */
+  /** En borrador el link, el QR y el código todavía no inscriben a nadie (LB-13): no se ofrecen hasta abrir inscripciones. */
   status: string
 }
 
@@ -85,7 +85,7 @@ export function TournamentInvitationCard({ slug, codigo, tournamentName, status 
           El link y el QR se activan al abrir inscripciones
         </p>
         <p style={{ margin: '6px 0 0', fontSize: '13px', color: 'var(--text-2)', lineHeight: 1.45 }}>
-          Mientras sea borrador, quien abra el link ve «este torneo no existe». Toca «Abrir inscripciones» abajo.
+          Mientras sea borrador, quien abra el link ve que todavía no abres el torneo. Toca «Abrir inscripciones» abajo.
         </p>
       </div>
     )
