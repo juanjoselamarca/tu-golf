@@ -136,3 +136,37 @@ describe('PlayerScoreCard · tecla X del skins', () => {
     expect(screen.getByRole('button', { name: 'Fuera del hoyo' }).style.marginLeft).toBe('8px')
   })
 })
+
+describe('PlayerScoreCard · match play: el golpe y el neto son los del MOTOR (P2 de A1)', () => {
+  // Hándicap 18 daría 1 golpe en el hoyo; en el match el motor dice que NO recibe (el rival tiene más CH).
+  it('sin golpe del match → neto = gross (Net: +1 con 5 golpes en par 4), aunque el CH completo daría 1', () => {
+    render(
+      <PlayerScoreCard
+        jugador={JUGADOR}
+        playerScores={{ 12: 5 }}
+        currentHole={12}
+        par={4}
+        holeData={HOYO}
+        totals={{ gross: 5, vsPar: 1, out: 0, inn: 5, holesPlayed: 1, parJugado: 4 }}
+        played={1}
+        hcp={18}
+        displayHcp={18}
+        dotHcp={0}
+        golpesEnHoyo={() => 0}
+        siAllocByHole={{ 12: 13 }}
+        ordenHoyos={[12]}
+        holeDataMap={{ 12: HOYO }}
+        totalHoles={18}
+        modoJuego="neto"
+        formatoJuego="match_play"
+        showNetStableford
+        muestraGolpes
+        pending={false}
+        onChange={() => {}}
+        theme={SCORER_THEME}
+      />,
+    )
+    expect(screen.getAllByText('Net: +1').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Net: E')).toBeNull()
+  })
+})

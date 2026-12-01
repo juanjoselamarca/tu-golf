@@ -26,6 +26,12 @@ interface PlayerScoreCardProps {
   hcp: number
   displayHcp: number | undefined
   dotHcp: number
+  /**
+   * Golpes que recibe en un hoyo según el scoreboard (`strokesEnHoyo`). En match play son los del MOTOR (diferencia
+   * al 100 % con la tabla de SI del match), y con ellos se arman el neto del hoyo y el NETO total: en un match el
+   * neto que importa es el del match, no el del CH completo (decisión P2 de A1).
+   */
+  golpesEnHoyo?: (hoyo: number) => number
   siAllocByHole: Record<number, number>
   ordenHoyos: readonly number[]
   holeDataMap: Record<number, HoleData>
@@ -49,7 +55,7 @@ interface PlayerScoreCardProps {
 
 /** Tarjeta de UN jugador en el scorer de grupo (stroke play / stableford / match play). */
 export function PlayerScoreCard({
-  jugador: j, playerScores, currentHole, par, holeData, totals, played, hcp, displayHcp, dotHcp,
+  jugador: j, playerScores, currentHole, par, holeData, totals, played, hcp, displayHcp, dotHcp, golpesEnHoyo,
   siAllocByHole, ordenHoyos, holeDataMap, totalHoles, modoJuego, formatoJuego, showNetStableford, muestraGolpes, pending, onChange, theme, accion,
   fuera, onFueraDelHoyo,
 }: PlayerScoreCardProps) {
@@ -66,7 +72,7 @@ export function PlayerScoreCard({
   // (diferencia del más bajo) y lo calcula el motor de cada juego; acá solo se anotan golpes (spec, "Para el PR C").
   const esTimba = esJuegoConPlata(formatoJuego)
   const muestraNeto = showNetStableford && !esTimba
-  const strokesThisHole = esTimba ? 0 : strokesRecibidosEnHoyo(dotHcp, siAllocThisHole, totalHoles)
+  const strokesThisHole = esTimba ? 0 : golpesEnHoyo ? golpesEnHoyo(currentHole) : strokesRecibidosEnHoyo(dotHcp, siAllocThisHole, totalHoles)
   const netScoreThisHole = playerScore != null ? playerScore - strokesThisHole : null
   // Stableford muestra puntos en gross Y en neto; en gross el handicap no entra en juego
   // (`handicapQueJuega`). `showNetStableford` sigue gobernando lo NETO (HCP, net, golpes).
@@ -86,7 +92,7 @@ export function PlayerScoreCard({
         if (hd) {
           const si = siAllocByHole[h] ?? hd.stroke_index
           runningStableford += puntosStablefordHoyo(s, hd.par, hcpJuego, si, totalHoles)
-          runningNetVsPar += (s - strokesRecibidosEnHoyo(hcpJuego, si, totalHoles)) - hd.par
+          runningNetVsPar += (s - (golpesEnHoyo ? golpesEnHoyo(h) : strokesRecibidosEnHoyo(hcpJuego, si, totalHoles))) - hd.par
         }
       }
     }

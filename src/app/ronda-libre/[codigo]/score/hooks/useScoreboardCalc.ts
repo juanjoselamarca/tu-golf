@@ -12,7 +12,8 @@
  * Cleanup 17-may-2026 (nits del code review Task 3 / Task 5):
  *  - Output agrupado en namespaces (mode / current / totals / nines / neto / flags / display)
  *  - `currentHoleIdx` ahora required — sin él isLastHole y canFinalize quedan mal
- *  - `strokeAdvantageOn(si)` expuesto desde el hook (elimina helper duplicado en page.tsx)
+ *  - `strokeAdvantageOn(h)` (por número de hoyo) expuesto desde el hook (elimina helper duplicado en page.tsx)
+ *  - Dic-2026 (P2 de A1): en match play el NETO total resta los golpes del MOTOR, no el CH completo
  *  - Cálculo envuelto en useMemo para evitar recomputar los 4 for-loops por render
  *  - `modoJuego` / `formatoJuego` consistentes (eliminado uso de `ronda.modo_juego` post-resolución)
  */
@@ -220,7 +221,9 @@ export function useScoreboardCalc(input: ScoreboardCalcInput): ScoreboardCalc {
         const hd = holeDataMap[h]
         if (!hd?.stroke_index && (modoJuego === 'neto' || formatoJuego === 'stableford')) missingStrokeIndex = true
         const si = siAlloc[h] ?? hd?.stroke_index ?? h
-        const strk = strokesRecibidosEnHoyo(hcpForPlayer, si, totalHoles)
+        // Match play: el NETO es el del match (los mismos golpes que los puntos y la columna GOLPES, con la
+        // tabla de SI del match); restar el CH completo mostraría un neto que el match no usa.
+        const strk = esMatchPlay ? golpesEnHoyo(h) : strokesRecibidosEnHoyo(hcpForPlayer, si, totalHoles)
         totalNet += s - strk
         totalNetPar += parMap[h] ?? 4
         totalStableford += puntosStablefordHoyo(s, parMap[h] ?? 4, hcpPuntos, si, totalHoles)

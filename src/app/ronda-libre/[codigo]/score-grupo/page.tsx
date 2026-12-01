@@ -205,7 +205,7 @@ function ScorerDeGrupo() {
   })
   const {
     totalHoles, par, holeData, modoJuego, formatoJuego, modoLabel, showNetStableford,
-    siAllocByHole, getDotHcp, holesWithScores, maxThru, canFinalize, hoyosPorMarcar, hoyosSinAnotar, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, getPlayerTotal, maxStrokesOnHole,
+    siAllocByHole, getDotHcp, holesWithScores, maxThru, canFinalize, hoyosPorMarcar, hoyosSinAnotar, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, getPlayerTotal, maxStrokesOnHole, strokesEnHoyo,
     hoyoCompleto, hoyoConGolpe, muestraGolpesPorHoyo, totalesDeEquipo,
   } = board
 
@@ -471,6 +471,7 @@ function ScorerDeGrupo() {
               hcp={playerHcp[j.id] ?? 0}
               displayHcp={playerDisplayHcp[j.id]}
               dotHcp={getDotHcp(j.id)}
+              golpesEnHoyo={formatoJuego === 'match_play' ? (h: number) => strokesEnHoyo(j.id, h) : undefined}
               siAllocByHole={siAllocByHole}
               ordenHoyos={ordenHoyos}
               holeDataMap={holeDataMap}
