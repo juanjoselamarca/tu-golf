@@ -252,10 +252,10 @@ function ScorerDeGrupo() {
   })
   // Tarjeta de torneo: el hoyo arranca vacío y «Siguiente» / el cierre frenan sin golpes (LB-16, `usePasoDeHoyo`).
   const torneo = useTorneoDeLaTarjeta(ronda?.id)
-  const paso = usePasoDeHoyo({ esTarjetaDeTorneo: torneo != null, activo: !congelada && !rondaCerrada, currentHole, formato: formatoJuego, equipos: teamEquipos,
-    noConfirmanElHoyo: noConfirmanElHoyo ?? sinParAutomatico, jugadores, scores, retiros: timba.retiros, ordenHoyos, fuera: fueraSkins })
+  const paso = usePasoDeHoyo({ esTarjetaDeTorneo: torneo != null, activo: !congelada && !rondaCerrada, currentHole, setCurrentHole, formato: formatoJuego, equipos: teamEquipos,
+    noConfirmanElHoyo: noConfirmanElHoyo ?? sinParAutomatico, jugadores, scores, retiros: timba.retiros, ordenHoyos, fuera: fueraSkins, matchResult })
   const siguienteConDrive = () => { if (!paso.frenaEnPantalla() && !freno.frenaEnPantalla()) void goToNextHole() }
-  const finalizarConDrives = () => { if (!paso.frenaEnPantalla() && !freno.frenaAlCerrar()) void (unCelularPorEquipo ? terminar() : finalizeRound()) }
+  const finalizarConDrives = () => { if (!paso.frenaAlCerrar() && !freno.frenaAlCerrar()) void (unCelularPorEquipo ? terminar() : finalizeRound()) }
 
   /* ── Render ── */
   if (loading) return <BrandedLoading message="Preparando scorer" variant="dark" />

@@ -4,7 +4,7 @@ import { renderHook, act } from '@testing-library/react'
 const mocks = vi.hoisted(() => ({ toast: vi.fn() }))
 vi.mock('@/hooks/useToast', () => ({ addToast: mocks.toast }))
 
-import { usePasoDeHoyo, AVISO_FALTAN_GOLPES } from './usePasoDeHoyo'
+import { usePasoDeHoyo, AVISO_FALTAN_GOLPES, avisoFaltaElHoyo } from './usePasoDeHoyo'
 import type { EquipoDelScorer } from '@/lib/data/ronda-libre-scorer'
 
 const equipo = (id: string, scores: Record<string, number>) => ({ id, nombre: id, scores } as unknown as EquipoDelScorer)
@@ -12,7 +12,7 @@ const ORDEN = [1, 2, 3, 4, 5, 6, 7, 8, 9]
 
 type Entrada = Parameters<typeof usePasoDeHoyo>[0]
 const base = (over: Partial<Entrada>): Entrada => ({
-  esTarjetaDeTorneo: true, activo: true, currentHole: 1, formato: 'scramble', equipos: [], noConfirmanElHoyo: undefined,
+  esTarjetaDeTorneo: true, activo: true, currentHole: 1, setCurrentHole: vi.fn(), matchResult: null, formato: 'scramble', equipos: [], noConfirmanElHoyo: undefined,
   jugadores: [], scores: {}, retiros: undefined, ordenHoyos: ORDEN, fuera: undefined, ...over,
 })
 
@@ -64,5 +64,44 @@ describe('usePasoDeHoyo (LB-16): la tarjeta de torneo no inventa golpes', () => 
   it('tarjeta congelada (finalizando) o ronda cerrada: no frena', () => {
     const { result } = renderHook(() => usePasoDeHoyo(base({ activo: false, equipos: [equipo('A', {})] })))
     expect(result.current.frenaEnPantalla()).toBe(false)
+  })
+})
+
+describe('usePasoDeHoyo al cerrar: la tarjeta de torneo no se finaliza con hoyos vacíos', () => {
+  const lleno = (hasta: number, sin: number[] = []) =>
+    Object.fromEntries(ORDEN.filter(h => h <= hasta && !sin.includes(h)).map(h => [String(h), 4]))
+
+  it('hoyo vacío atrás: frena, lleva al primer hoyo que falta y lo marca', () => {
+    const setCurrentHole = vi.fn()
+    const { result, rerender } = renderHook((p: Entrada) => usePasoDeHoyo(p), {
+      initialProps: base({ currentHole: 9, setCurrentHole, equipos: [equipo('A', lleno(9, [4, 7]))] }),
+    })
+    let frena = false
+    act(() => { frena = result.current.frenaAlCerrar() })
+    expect(frena).toBe(true)
+    expect(setCurrentHole).toHaveBeenCalledWith(4)
+    expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: avisoFaltaElHoyo(4) }))
+    rerender(base({ currentHole: 4, setCurrentHole, equipos: [equipo('A', lleno(9, [4, 7]))] }))
+    expect(result.current.faltaGolpe('A')).toBe(true)
+  })
+
+  it('hoyo en pantalla vacío: frena ahí sin moverse', () => {
+    const setCurrentHole = vi.fn()
+    const { result } = renderHook(() => usePasoDeHoyo(base({ currentHole: 9, setCurrentHole, equipos: [equipo('A', lleno(8))] })))
+    let frena = false
+    act(() => { frena = result.current.frenaAlCerrar() })
+    expect(frena).toBe(true)
+    expect(setCurrentHole).not.toHaveBeenCalled()
+    expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: AVISO_FALTAN_GOLPES }))
+  })
+
+  it('tarjeta completa: cierra', () => {
+    const { result } = renderHook(() => usePasoDeHoyo(base({ currentHole: 9, equipos: [equipo('A', lleno(9))] })))
+    expect(result.current.frenaAlCerrar()).toBe(false)
+  })
+
+  it('ronda libre: el cierre sigue completando con par (no frena)', () => {
+    const { result } = renderHook(() => usePasoDeHoyo(base({ esTarjetaDeTorneo: false, currentHole: 9, equipos: [equipo('A', lleno(9, [4]))] })))
+    expect(result.current.frenaAlCerrar()).toBe(false)
   })
 })

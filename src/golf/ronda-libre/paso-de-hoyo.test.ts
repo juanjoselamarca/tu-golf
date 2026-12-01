@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { equiposSinGolpesEnElHoyo, pasoDeHoyoSinValorPorDefecto } from './paso-de-hoyo'
+import { equiposSinGolpesEnElHoyo, pasoDeHoyoSinValorPorDefecto, primerHoyoQueElCierreRellenaria } from './paso-de-hoyo'
+import type { MatchResult } from '@/golf/formats/match-play'
 
 describe('pasoDeHoyoSinValorPorDefecto (LB-16)', () => {
   it('solo en la tarjeta de un torneo', () => {
@@ -22,5 +23,44 @@ describe('equiposSinGolpesEnElHoyo', () => {
   })
   it('un hoyo con golpes no falta aunque sea el 10 (salida por el 10)', () => {
     expect(equiposSinGolpesEnElHoyo([eq('a', { '10': 3 })], 10, new Set())).toEqual([])
+  })
+})
+
+describe('primerHoyoQueElCierreRellenaria: el cierre de un torneo no inventa golpes', () => {
+  const ORDEN = [10, 11, 12, 13, 14, 15, 16, 17, 18]
+  const base = {
+    ordenHoyos: ORDEN, equipos: [], noConfirman: new Set<string>(), jugadores: [], scores: {}, matchResult: null,
+    retiros: undefined, fuera: undefined, hoyoEnPantalla: 18,
+  }
+
+  it('pareja del Padre-Hijo con el 12 vacío: frena en el 12 (el primero, en orden de juego)', () => {
+    const scores = Object.fromEntries(ORDEN.filter(h => h !== 12 && h !== 15).map(h => [String(h), 4]))
+    expect(primerHoyoQueElCierreRellenaria({ ...base, formato: 'scramble', equipos: [{ id: 'A', scores }] }))
+      .toEqual({ hoyo: 12, faltan: ['A'] })
+  })
+
+  it('pareja completa: se puede cerrar', () => {
+    const scores = Object.fromEntries(ORDEN.map(h => [String(h), 4]))
+    expect(primerHoyoQueElCierreRellenaria({ ...base, formato: 'scramble', equipos: [{ id: 'A', scores }] })).toBeNull()
+  })
+
+  it('el equipo de otro celular no frena el cierre de este', () => {
+    expect(primerHoyoQueElCierreRellenaria({ ...base, formato: 'scramble', equipos: [{ id: 'B', scores: {} }], noConfirman: new Set(['B']) })).toBeNull()
+  })
+
+  it('match del Ryder: frena en el hoyo vacío de un jugador', () => {
+    const lleno = Object.fromEntries([1, 2, 3].map(h => [h, 4]))
+    expect(primerHoyoQueElCierreRellenaria({
+      ...base, formato: 'match_play', ordenHoyos: [1, 2, 3], hoyoEnPantalla: 3,
+      jugadores: [{ id: 'j1' }, { id: 'j2' }], scores: { j1: lleno, j2: { 1: 5, 3: 4 } },
+    })).toEqual({ hoyo: 2, faltan: ['j2'] })
+  })
+
+  it('match decidido antes (2&1): los hoyos que ya no se jugaron no frenan', () => {
+    const matchResult = { holes: [1, 2, 3].map(numero => ({ numero, result: 'halved', afterMatchEnd: numero === 3 })) } as unknown as MatchResult
+    expect(primerHoyoQueElCierreRellenaria({
+      ...base, formato: 'match_play', ordenHoyos: [1, 2, 3], hoyoEnPantalla: 2, matchResult,
+      jugadores: [{ id: 'j1' }, { id: 'j2' }], scores: { j1: { 1: 4, 2: 4 }, j2: { 1: 5, 2: 4 } },
+    })).toBeNull()
   })
 })

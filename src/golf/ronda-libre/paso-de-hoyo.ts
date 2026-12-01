@@ -11,6 +11,11 @@
 //   toque): dos toques, el máximo de la misión (§3.6).
 
 import { isSharedBallFormat, isTeamFormat } from '@/golf/formats'
+import type { MatchResult } from '@/golf/formats/match-play'
+import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
+import type { HoyosFuera } from '@/golf/formats/skins/fuera-del-hoyo'
+import { hoyosQueNoSeRellenan } from './hoyos-sin-rellenar'
+import { scoreDelHoyo, type ScoresDeTarjeta } from './tarjeta-historica'
 
 /**
  * ¿El hoyo sin anotar arranca vacío y «Siguiente» frena en vez de guardar el par? Solo en la tarjeta de un torneo, y en
@@ -34,4 +39,47 @@ export function equiposSinGolpesEnElHoyo<T extends { id: string; scores: Record<
 ): T[] {
   const key = String(hoyo)
   return equipos.filter(eq => eq.scores[key] == null && !noConfirman.has(eq.id))
+}
+
+/**
+ * Cierre de una tarjeta de torneo (Finalizar / «Terminar mi equipo»): el PRIMER hoyo, en orden de juego, con alguna
+ * tarjeta que el cierre rellenaría con par, y cuáles son. `null` = se puede cerrar sin inventar golpes.
+ *
+ * En ronda libre el cierre completa con par todo hoyo sin anotar (`completarHoyosSinMarcarConPar`,
+ * `completarEquiposConPar`); en un torneo eso inventaría golpes en un resultado oficial, así que el scorer frena y
+ * lleva al hoyo que falta. Por eso esta función replica EXACTAMENTE lo que el cierre rellenaría:
+ * - bola compartida: los equipos que este celular confirma sin golpes en el hoyo (`equiposSinGolpesEnElHoyo`);
+ * - individuales: el hoyo sin score que NO está en `hoyosQueNoSeRellenan` (no frena por los hoyos que el match ya no
+ *   jugó, 4&3, ni por retiros o X de Skins; en un juego con plata, solo el hoyo en pantalla).
+ */
+export function primerHoyoQueElCierreRellenaria(input: {
+  formato: string | null | undefined
+  ordenHoyos: readonly number[]
+  equipos: ReadonlyArray<{ id: string; scores: Record<string, number | null | undefined> }>
+  noConfirman: ReadonlySet<string>
+  jugadores: ReadonlyArray<{ id: string }>
+  scores: Readonly<Record<string, ScoresDeTarjeta | undefined>>
+  matchResult: MatchResult | null
+  retiros?: Readonly<Record<string, number>> | null
+  fuera?: Readonly<Record<string, HoyosFuera | undefined>>
+  hoyoEnPantalla: number
+}): { hoyo: number; faltan: string[] } | null {
+  const { formato, ordenHoyos } = input
+  let faltanEn: (hoyo: number) => string[]
+  if (isSharedBallFormat(formato)) {
+    faltanEn = hoyo => equiposSinGolpesEnElHoyo(input.equipos, hoyo, input.noConfirman).map(e => e.id)
+  } else {
+    const noRellenar = new Map(input.jugadores.map(j => [j.id, hoyosQueNoSeRellenan({
+      matchResult: input.matchResult, jugadores: input.jugadores, jugadorId: j.id, retiros: input.retiros ?? undefined,
+      ordenHoyos, esTimba: esJuegoConPlata(formato), hoyoEnPantalla: input.hoyoEnPantalla, scores: input.scores, fuera: input.fuera,
+    })]))
+    faltanEn = hoyo => input.jugadores
+      .filter(j => scoreDelHoyo(input.scores[j.id] ?? {}, hoyo) === undefined && !noRellenar.get(j.id)?.includes(hoyo))
+      .map(j => j.id)
+  }
+  for (const hoyo of ordenHoyos) {
+    const faltan = faltanEn(hoyo)
+    if (faltan.length > 0) return { hoyo, faltan }
+  }
+  return null
 }
