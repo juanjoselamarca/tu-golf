@@ -87,7 +87,8 @@ export function CompetenciaTab(props: Props) {
         <HeroProximo torneo={torneoInminente} />
       ) : (() => {
         const ultima = getUltimaRondaReciente(finishedRondas, fechaHoy)
-        return ultima ? <UltimaRondaHero ronda={ultima} /> : <HeroVacio />
+        // Con «Tus tarjetas» arriba hay algo en curso: el hero vacío («Sin torneos ni rondas en curso») lo contradiría.
+        return ultima ? <UltimaRondaHero ronda={ultima} /> : tarjetas.length > 0 ? null : <HeroVacio />
       })()}
 
       {/* ACCIONES — jerarquía 80/20 */}

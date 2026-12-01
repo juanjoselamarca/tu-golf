@@ -6,7 +6,7 @@
 
 import Link from 'next/link'
 import { rutaDeLaTarjeta, type TarjetaQueAnoto } from '@/lib/data/tournaments/tarjetas-que-anoto'
-import { TEXT, TEXT_2, BORDER } from './competencia-tokens'
+import { TEXT, TEXT_2, BORDER, BG_SOFT } from './competencia-tokens'
 
 export function TusTarjetas({ tarjetas }: { tarjetas: readonly TarjetaQueAnoto[] }) {
   if (tarjetas.length === 0) return null
@@ -23,7 +23,7 @@ export function TusTarjetas({ tarjetas }: { tarjetas: readonly TarjetaQueAnoto[]
               style={{
                 display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px',
                 minHeight: '64px', padding: '10px 12px 10px 16px', borderRadius: '12px',
-                border: `1px solid ${BORDER}`, background: 'var(--bg-card, var(--bg))', color: TEXT, textDecoration: 'none',
+                border: `1px solid ${BORDER}`, background: BG_SOFT, color: TEXT, textDecoration: 'none',
               }}
             >
               <span style={{ minWidth: 0 }}>

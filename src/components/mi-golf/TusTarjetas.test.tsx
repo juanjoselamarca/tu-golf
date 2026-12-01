@@ -24,3 +24,13 @@ describe('Tus tarjetas (Mi Golf)', () => {
     expect(links[2].textContent).toContain('Ronda libre')
   })
 })
+
+describe('Tus tarjetas: superficie del tema (claro y oscuro), no el --bg-card heredado', () => {
+  it('la fila usa el token de superficie de Mi Golf', async () => {
+    const { BG_SOFT } = await import('./competencia-tokens')
+    render(<TusTarjetas tarjetas={[{ rondaId: 'r1', codigo: 'RY01', cancha: null, torneo: null }]} />)
+    const fila = screen.getByRole('link')
+    expect(fila.getAttribute('style')).toContain(BG_SOFT)
+    expect(fila.getAttribute('style')).not.toContain('--bg-card')
+  })
+})

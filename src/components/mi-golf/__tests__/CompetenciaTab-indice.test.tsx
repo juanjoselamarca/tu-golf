@@ -32,3 +32,16 @@ describe('CompetenciaTab — índice del saludo', () => {
     expect(getByRole('link', { name: /Agrega tu índice/ }).getAttribute('href')).toBe(RUTA_EDITAR_INDICE)
   })
 })
+
+describe('CompetenciaTab — «Tus tarjetas» no se contradice con el hero vacío (vuelta 2 Fable)', () => {
+  const TARJETA = { rondaId: 'r1', codigo: 'RY01', cancha: 'Los Leones', torneo: { slug: 'ryder', nombre: 'Ryder LB', grupo: 'Match 2' } }
+  it('con tarjetas en curso no dice «Sin torneos ni rondas en curso»', () => {
+    const { container } = render(<CompetenciaTab {...base} indice={indiceVisible({ indice: 8.5 })} tarjetas={[TARJETA]} />)
+    expect(container.textContent).toContain('Tus tarjetas')
+    expect(container.textContent).not.toContain('Sin torneos ni rondas en curso')
+  })
+  it('sin tarjetas ni nada en curso: el hero vacío de siempre', () => {
+    const { container } = render(<CompetenciaTab {...base} indice={indiceVisible({ indice: 8.5 })} />)
+    expect(container.textContent).toContain('Sin torneos ni rondas en curso')
+  })
+})
