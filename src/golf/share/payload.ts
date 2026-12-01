@@ -18,6 +18,7 @@ import {
   joinText,
   joinRoundText,
   teamScorerText,
+  anotadorDeTarjetaText,
   INVITE_TITLE,
   INVITE_TEXT,
 } from './copy'
@@ -90,6 +91,16 @@ export function buildRoundInviteShare(input: { url: string }): SharePayload {
 /** Un celular por equipo: invitar a un jugador de cada equipo a anotar el suyo (el link abre el scorer de grupo). */
 export function buildTeamScorerShare(input: { url: string }): SharePayload {
   return { title: BRAND, text: teamScorerText(), url: input.url }
+}
+
+/** El scorer de grupo de una ronda libre (la tarjeta del grupo): única fuente de su URL absoluta. */
+export function urlDelScorerDeGrupo(codigo: string): string {
+  return `${SITE_URL}/ronda-libre/${codigo}/score-grupo`
+}
+
+/** El organizador le pasó la tarjeta de un grupo a `nombre`: el link a esa tarjeta, con quién y qué anota. */
+export function buildAnotadorDeTarjetaShare(input: { nombre: string; grupo: string; codigo: string }): SharePayload {
+  return { title: BRAND, text: anotadorDeTarjetaText(input.nombre, input.grupo), url: urlDelScorerDeGrupo(input.codigo) }
 }
 
 /** Organizador comparte el link de inscripción ("Únete a jugar"). */

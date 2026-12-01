@@ -38,6 +38,8 @@ export function useTarjetasDeGrupo(tournamentId: string | null | undefined): Use
   const [nonce, setNonce] = useState(0)
   // La próxima lectura no pasa por «Cargando» ni tapa la lista si falla.
   const silenciosa = useRef(false)
+  // Sube con cada `aplicarAnotador`: una lectura que salió antes trae el anotador viejo y no pisa lo pintado.
+  const generacion = useRef(0)
 
   useEffect(() => {
     if (!tournamentId) return
@@ -45,10 +47,17 @@ export function useTarjetasDeGrupo(tournamentId: string | null | undefined): Use
     const sinTapar = silenciosa.current
     silenciosa.current = false
     if (!sinTapar) setLectura({ estado: 'cargando' })
+    const desde = generacion.current
     const supabase = createClient()
     Promise.all([fetchTarjetasDeGrupo(supabase, tournamentId), supabase.auth.getSession()])
       .then(([tarjetas, { data: { session } }]) => {
         if (cancelado) return
+        if (generacion.current !== desde) {
+          // Se leyó antes de un cambio de anotador: se descarta y se vuelve a leer, igual que esta (silenciosa o no).
+          silenciosa.current = sinTapar
+          setNonce((n) => n + 1)
+          return
+        }
         setLectura({
           estado: 'listo',
           porGrupos: juegaConTarjetasDeGrupo(tarjetas.map((t) => ({ ronda_libre_id: t.rondaId }))),
@@ -70,6 +79,7 @@ export function useTarjetasDeGrupo(tournamentId: string | null | undefined): Use
     setNonce((n) => n + 1)
   }, [])
   const aplicarAnotador = useCallback((grupoId: string, anotadorUserId: string) => {
+    generacion.current += 1
     setLectura((l) => l.estado !== 'listo' ? l
       : { ...l, tarjetas: l.tarjetas.map((t) => (t.grupoId === grupoId ? conAnotador(t, anotadorUserId) : t)) })
   }, [])

@@ -95,6 +95,7 @@ export default function ScoringPage() {
   const porGrupos = grupos.lectura.estado === 'listo' && grupos.lectura.porGrupos
   const cambioDeAnotador = useCambiarAnotador({
     tarjetas: grupos.lectura.estado === 'listo' ? grupos.lectura.tarjetas : SIN_TARJETAS,
+    userId: grupos.lectura.estado === 'listo' ? grupos.lectura.userId : null,
     onCambiado: grupos.aplicarAnotador,
     onDesactualizado: grupos.refrescar,
   })

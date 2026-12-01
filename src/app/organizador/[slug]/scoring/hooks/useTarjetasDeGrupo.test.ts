@@ -48,6 +48,23 @@ describe('useTarjetasDeGrupo', () => {
     expect(result.current.lectura).toMatchObject({ estado: 'listo', tarjetas: [{ anotador: { userId: 'u-juan' } }] })
   })
 
+  it('una recarga silenciosa leída antes del cambio no pisa el anotador pintado: se descarta y se relee', async () => {
+    fetchTarjetas.mockResolvedValueOnce([t1])
+    const { result } = renderHook(() => useTarjetasDeGrupo('t1'))
+    await waitFor(() => expect(result.current.lectura.estado).toBe('listo'))
+    let soltarVieja: (v: unknown) => void = () => {}
+    fetchTarjetas.mockReturnValueOnce(new Promise((r) => { soltarVieja = r }))
+    act(() => result.current.refrescar())
+    act(() => result.current.aplicarAnotador('g1', 'u-juan'))
+    // La relectura (salió después del cambio) trae el anotador nuevo.
+    fetchTarjetas.mockResolvedValueOnce([{ ...t1, adminMode: true, anotador: { userId: 'u-juan', nombre: 'Juan' } }])
+    await act(async () => { soltarVieja([t1]) })
+    expect(result.current.lectura).toMatchObject({ estado: 'listo', tarjetas: [{ adminMode: true, anotador: { userId: 'u-juan' } }] })
+    await waitFor(() => expect(fetchTarjetas).toHaveBeenCalledTimes(3))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(result.current.lectura).toMatchObject({ estado: 'listo', tarjetas: [{ adminMode: true, anotador: { userId: 'u-juan' } }] })
+  })
+
   it('reintentar sí muestra Cargando', async () => {
     fetchTarjetas.mockResolvedValue([t1])
     const { result } = renderHook(() => useTarjetasDeGrupo('t1'))

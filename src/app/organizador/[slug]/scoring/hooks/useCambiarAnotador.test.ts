@@ -5,11 +5,13 @@ import type { TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
 
 const cambiar = vi.fn()
 vi.mock('@/lib/supabase', () => ({ createClient: () => ({}) }))
+const toast = vi.fn()
+vi.mock('@/hooks/useToast', () => ({ addToast: (...a: unknown[]) => toast(...a) }))
 vi.mock('@/lib/data/tournaments/cambiar-anotador', () => ({ cambiarAnotadorDeGrupo: (...a: unknown[]) => cambiar(...a) }))
 
 import {
   ADVERTENCIA_CON_ANOTADOR, ADVERTENCIA_POR_EQUIPOS_SIN_ANOTADOR, ADVERTENCIA_SIN_ANOTADOR_FIJO, ADVERTENCIA_SIN_NADIE,
-  MENSAJE_OTRO_CAMBIO, advertenciaDelCambio, mensajeEsperaOtroGrupo, opcionesDeAnotador, useCambiarAnotador,
+  MENSAJE_OTRO_CAMBIO, advertenciaDelCambio, linkDeWhatsappAlAnotador, textoListoAhoraAnota, tituloCambioFallido, mensajeEsperaOtroGrupo, opcionesDeAnotador, useCambiarAnotador,
 } from './useCambiarAnotador'
 import { conAnotador } from './useTarjetasDeGrupo'
 
@@ -24,11 +26,11 @@ const tarjeta: TarjetaDeGrupo = {
 function montar(tarjetas: TarjetaDeGrupo[] = [tarjeta]) {
   const onCambiado = vi.fn()
   const onDesactualizado = vi.fn()
-  const h = renderHook((p: { tarjetas: TarjetaDeGrupo[] }) => useCambiarAnotador({ tarjetas: p.tarjetas, onCambiado, onDesactualizado }), { initialProps: { tarjetas } })
+  const h = renderHook((p: { tarjetas: TarjetaDeGrupo[] }) => useCambiarAnotador({ tarjetas: p.tarjetas, userId: ORG, onCambiado, onDesactualizado }), { initialProps: { tarjetas } })
   return { ...h, onCambiado, onDesactualizado }
 }
 
-beforeEach(() => cambiar.mockReset())
+beforeEach(() => { cambiar.mockReset(); toast.mockReset() })
 
 describe('opcionesDeAnotador', () => {
   it('primero el organizador (Tomar la tarjeta), después los jugadores con cuenta; marca quién anota ahora', () => {
@@ -204,6 +206,7 @@ describe('useCambiarAnotador', () => {
     act(() => h.result.current.elegir('u-juan'))
     await act(() => h.result.current.confirmar())
     expect(cambiar).not.toHaveBeenCalled()
+    expect(h.result.current.envio).toMatchObject({ estado: 'hecho', nombre: 'Juan' })
     act(() => h.result.current.elegir(ORG))
     let p1: Promise<void> = Promise.resolve()
     let p2: Promise<void> = Promise.resolve()
@@ -211,5 +214,84 @@ describe('useCambiarAnotador', () => {
     expect(h.result.current.envio).toEqual({ estado: 'enviando' })
     await act(async () => { soltar({ estado: 'ok', anotador: ORG }); await Promise.all([p1, p2]) })
     expect(cambiar).toHaveBeenCalledTimes(1)
+  })
+  it('sin señal y la recarga trae al elegido como anotador: el cambio entró, se cierra sin volver a llamar', async () => {
+    cambiar.mockResolvedValue({ estado: 'error', motivo: 'sin_respuesta', mensaje: 'Sin señal. Prueba de nuevo.' })
+    const h = montar()
+    act(() => h.result.current.abrir('g1'))
+    act(() => h.result.current.elegir(ORG))
+    await act(() => h.result.current.confirmar())
+    expect(h.result.current.envio).toMatchObject({ estado: 'aviso', sinRespuesta: true })
+    h.rerender({ tarjetas: [conAnotador(tarjeta, ORG)] })
+    expect(h.result.current.tarjeta).toBeNull()
+    expect(h.result.current.envio).toEqual({ estado: 'listo' })
+    expect(cambiar).toHaveBeenCalledTimes(1)
+  })
+
+  it('sin señal a un jugador y la recarga lo trae como anotador: pasa a la confirmación con WhatsApp', async () => {
+    cambiar.mockResolvedValue({ estado: 'error', motivo: 'sin_respuesta', mensaje: 'Sin señal. Prueba de nuevo.' })
+    const h = montar()
+    act(() => h.result.current.abrir('g1'))
+    act(() => h.result.current.elegir('u-pedro'))
+    await act(() => h.result.current.confirmar())
+    h.rerender({ tarjetas: [conAnotador(tarjeta, 'u-pedro')] })
+    expect(h.result.current.envio).toMatchObject({ estado: 'hecho', nombre: 'Pedro' })
+    expect(cambiar).toHaveBeenCalledTimes(1)
+  })
+
+  it('se la pasa a un jugador: la hoja queda abierta con «Listo» y el link de WhatsApp a su tarjeta', async () => {
+    cambiar.mockResolvedValue({ estado: 'ok', anotador: 'u-pedro' })
+    const h = montar()
+    act(() => h.result.current.abrir('g1'))
+    act(() => h.result.current.elegir('u-pedro'))
+    await act(() => h.result.current.confirmar())
+    expect(h.onCambiado).toHaveBeenCalledWith('g1', 'u-pedro')
+    expect(h.result.current.tarjeta?.grupoId).toBe('g1')
+    expect(h.result.current.envio).toEqual({ estado: 'hecho', nombre: 'Pedro', whatsapp: linkDeWhatsappAlAnotador('Pedro', 'Grupo 1', 'ABC') })
+    expect(h.result.current.elegido).toBeNull()
+    act(() => h.result.current.cerrar())
+    expect(h.result.current.tarjeta).toBeNull()
+    expect(h.onDesactualizado).not.toHaveBeenCalled()
+  })
+
+  it('el cambio falla con la hoja ya cerrada: avisa con un toast que nombra el grupo', async () => {
+    let soltar: (v: unknown) => void = () => {}
+    cambiar.mockReturnValueOnce(new Promise((r) => { soltar = r }))
+    const h = montar()
+    act(() => h.result.current.abrir('g1'))
+    act(() => h.result.current.elegir(ORG))
+    let p: Promise<void> = Promise.resolve()
+    act(() => { p = h.result.current.confirmar() })
+    act(() => h.result.current.cerrar())
+    await act(async () => { soltar({ estado: 'error', motivo: 'sin_respuesta', mensaje: 'Sin señal. Prueba de nuevo.' }); await p })
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', title: tituloCambioFallido('Grupo 1'), message: 'Sin señal. Prueba de nuevo.' }))
+    expect(h.onDesactualizado).toHaveBeenCalledTimes(1)
+  })
+
+  it('con la hoja abierta el error va en la hoja, no en un toast', async () => {
+    cambiar.mockResolvedValue({ estado: 'cambio', anotador: 'u-pedro' })
+    const h = montar()
+    act(() => h.result.current.abrir('g1'))
+    act(() => h.result.current.elegir(ORG))
+    await act(() => h.result.current.confirmar())
+    expect(toast).not.toHaveBeenCalled()
+  })
+})
+
+describe('copy del aviso al nuevo anotador', () => {
+  it('textos exactos', () => {
+    expect(textoListoAhoraAnota('Pedro')).toBe('Listo: ahora anota Pedro')
+    expect(tituloCambioFallido('Match 1')).toBe('No se cambió el anotador de Match 1')
+  })
+
+  it('el link abre wa.me sin número, con el mensaje y la URL del scorer de grupo de esa tarjeta', () => {
+    const link = linkDeWhatsappAlAnotador('Pedro', 'Match 1', 'ABC123')
+    expect(link?.startsWith('https://wa.me/?text=')).toBe(true)
+    const texto = decodeURIComponent(link!.slice('https://wa.me/?text='.length))
+    expect(texto).toMatch(/^Pedro, ahora anotas la tarjeta de Match 1\. Ábrela aquí: https?:\/\/\S+\/ronda-libre\/ABC123\/score-grupo$/)
+  })
+
+  it('sin código de tarjeta no hay link', () => {
+    expect(linkDeWhatsappAlAnotador('Pedro', 'Match 1', null)).toBeNull()
   })
 })
