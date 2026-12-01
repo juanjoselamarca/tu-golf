@@ -15,6 +15,7 @@
 
 import { isSharedBallFormat } from '@/golf/formats'
 import { esEquipoDeClub, type HandicapOrigen } from './equipos-de-club'
+import { anotaLaRonda, soloLaAnotaSuAnotador } from './permisos'
 
 /** Lo que estas reglas leen de la ronda. */
 export interface RondaDeEquipos {
@@ -23,6 +24,8 @@ export interface RondaDeEquipos {
   creador_id?: string | null
   admin_user_id?: string | null
   ronda_libre_jugadores?: ReadonlyArray<{ user_id?: string | null }>
+  /** Grupos de torneo que apuntan a la ronda (`soloLaAnotaSuAnotador`). */
+  grupos_de_torneo?: ReadonlyArray<unknown> | null
 }
 
 /** Lo que estas reglas leen de un equipo (`anotador_*` solo lo leen cuentas con sesión: anon no tiene el grant). */
@@ -315,7 +318,9 @@ export type EntradaAlScorerDeEquipos = 'anota' | 'elegir_equipo' | 'en_vivo'
  *    ahí «Corregir mi tarjeta» los reabre); si no, el creador siempre (libera equipos); quien ya anota un equipo, a su
  *    equipo; cualquier otra cuenta, a elegir equipo (el reclamo decide si queda alguno);
  *  - un celular: `puede_anotar_ronda` (creador, marcador designado o jugador con cuenta). El resto va a la ronda
- *    en vivo. Antes, con `admin_mode`, cualquier cuenta con el link veía el scorer y solo la RPC la rechazaba.
+ *    en vivo. Antes, con `admin_mode`, cualquier cuenta con el link veía el scorer y solo la RPC la rechazaba;
+ *  - tarjeta de torneo con anotador (`soloLaAnotaSuAnotador`): solo él (`anotaLaRonda`); el organizador y los jugadores
+ *    a la ronda en vivo, como los rechaza `escritura_de_tarjeta_de_torneo`.
  */
 export function entradaAlScorerDeEquipos(
   ronda: RondaDeEquipos,
@@ -324,6 +329,7 @@ export function entradaAlScorerDeEquipos(
   tomados: EquiposTomadosAMano = NINGUNO_TOMADO,
 ): EntradaAlScorerDeEquipos {
   if (!userId) return 'en_vivo'
+  if (soloLaAnotaSuAnotador(ronda)) return anotaLaRonda(ronda, userId) ? 'anota' : 'en_vivo'
   if (unCelularPorEquipo(ronda, equipos)) {
     if (equiposTerminadosDelCelular(ronda, equipos, userId, tomados).length > 0) return 'en_vivo'
     if (ronda.creador_id === userId) return 'anota'

@@ -43,17 +43,81 @@ export function anotaLaRonda(
 }
 
 /**
+ * Lo que dice si una ronda es la tarjeta de un grupo de torneo: los grupos que la apuntan
+ * (`tournament_groups.ronda_libre_id`; el scorer de grupo lo lee embebido como `grupos_de_torneo`). Vacío o ausente =
+ * ronda libre (o lectura sin el embebido: se trata como hasta hoy).
+ */
+export interface TarjetaDeTorneoConAnotador {
+  admin_mode?: boolean | null
+  admin_user_id?: string | null
+  grupos_de_torneo?: ReadonlyArray<unknown> | null
+}
+
+/**
+ * FUENTE ÚNICA (espejo de la rama 'libre' de `escritura_de_tarjeta_de_torneo`, migración
+ * 20261201100000_tarjeta_de_torneo_un_anotador): ¿esta tarjeta la escribe SOLO su anotador vigente? Tarjeta de un
+ * grupo de torneo con `admin_mode`. Ahí el servidor rechaza a cualquier otra cuenta (creador u organizador incluidos):
+ * solo entra `anotaLaRonda`. Rondas libres, Timba y torneos sin anotador: false (las reglas de siempre).
+ */
+export function soloLaAnotaSuAnotador(ronda: TarjetaDeTorneoConAnotador | null | undefined): boolean {
+  return !!ronda && ronda.admin_mode === true && (ronda.grupos_de_torneo?.length ?? 0) > 0
+}
+
+/** Lo que el teléfono hace con la tarjeta de torneo (`estadoDelAnotador`). */
+export type EstadoDelAnotador = 'anota' | 'entregando' | 'desactivado'
+
+/**
+ * ¿Este teléfono anota la tarjeta de torneo, entrega lo que le quedó o ya no anota? Espejo del cliente de
+ * `escritura_de_tarjeta_de_torneo`:
+ *  - fuera de una tarjeta con un solo anotador (`soloLaAnotaSuAnotador`), siempre 'anota' (nada cambia);
+ *  - con golpes en la cola que el servidor ya no acepta como del anotador vigente (este teléfono dejó de anotar, o
+ *    vuelve a anotar con una cola de un turno anterior: A→B→A), 'entregando': se mandan y caen como tardíos
+ *    (nada se pierde) y recién después la pantalla cambia;
+ *  - el anotador vigente con su cola al día: 'anota'; cualquier otro: 'desactivado'.
+ * `turnoDeLaCola` null = cola sin turno (anterior a este cambio): vale como del turno vigente, igual que en el servidor
+ * (`p_turno` NULL).
+ */
+export function estadoDelAnotador(
+  ronda: (TarjetaDeTorneoConAnotador & { anotador_turno?: number | null }) | null | undefined,
+  userId: string | null | undefined,
+  turnoDeLaCola: number | null,
+  hayPendientes: boolean,
+): EstadoDelAnotador {
+  if (!soloLaAnotaSuAnotador(ronda)) return 'anota'
+  const vigente = anotaLaRonda(ronda, userId)
+  const colaDeOtroTurno = turnoDeLaCola != null && turnoDeLaCola !== (ronda?.anotador_turno ?? 0)
+  if (vigente && !(hayPendientes && colaDeOtroTurno)) return 'anota'
+  if (hayPendientes) return 'entregando'
+  return vigente ? 'anota' : 'desactivado'
+}
+
+/**
+ * ¿Abrir el scorer de una tarjeta de torneo que este usuario ya no anota, en vez de mandarlo a la ronda en vivo? Sí si
+ * la anotó antes (`anotadores_previos`: ve «Esta tarjeta ahora la anota…») o si su teléfono tiene golpes sin entregar
+ * (los entrega primero). El resto sigue a la ronda en vivo.
+ */
+export function abreComoAnotadorAnterior(
+  ronda: (TarjetaDeTorneoConAnotador & { anotadores_previos?: ReadonlyArray<string> | null }) | null | undefined,
+  userId: string | null | undefined,
+  hayPendientes: boolean,
+): boolean {
+  if (!userId || !soloLaAnotaSuAnotador(ronda) || anotaLaRonda(ronda, userId)) return false
+  return hayPendientes || (ronda?.anotadores_previos ?? []).includes(userId)
+}
+
+/**
  * ¿El scorer de grupo deja anotar a este usuario la tarjeta de un grupo de torneo? Espejo de las dos puertas: en un
  * formato individual (con o sin modo admin), solo `anotaLaRonda` entra (`useRondaGrupoData` manda al resto a `/score`, y
  * `/score` los saca a la ronda en vivo). Los formatos por equipo deciden con `entradaAlScorerDeEquipos`, que deja al
- * creador de la ronda (el organizador que inició el torneo). Lo usa el panel del organizador para no ofrecer un
- * «Anotar» que rebota.
+ * creador de la ronda (el organizador que inició el torneo) salvo en una tarjeta con anotador (`soloLaAnotaSuAnotador`:
+ * ahí solo él). Lo usa el panel del organizador para no ofrecer un «Anotar» que rebota.
  */
 export function elScorerDelGrupoDejaAnotar(
-  ronda: { formato_juego?: string | null; admin_mode?: boolean | null; admin_user_id?: string | null },
+  ronda: TarjetaDeTorneoConAnotador & { formato_juego?: string | null },
   userId: string | null | undefined,
 ): boolean {
   if (!userId) return false
+  if (soloLaAnotaSuAnotador(ronda)) return anotaLaRonda(ronda, userId)
   if (isTeamFormat(ronda.formato_juego)) return true
   // Individual sin modo admin: cada jugador anota su fila desde `/score`; quien no juega no tiene fila que anotar.
   return anotaLaRonda(ronda, userId)

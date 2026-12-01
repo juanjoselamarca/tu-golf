@@ -48,6 +48,13 @@ export const COLUMNAS_RONDA_SCORER =
   'id, codigo, course_name, course_id, tees, holes, fecha, estado, modo_juego, formato_juego, admin_mode, admin_user_id, creador_id, hoyo_inicio, recorridos, es_demo, hcp_pct, drives_minimo, ronda_libre_jugadores(id, nombre, user_id, scores, handicap, handicap_de_inscripcion, tees)'
 
 /**
+ * La tarjeta de torneo con un anotador (migración 20261201100000): turno, anotadores anteriores y los grupos que la
+ * apuntan (`soloLaAnotaSuAnotador`); `admin_mode` y `admin_user_id` ya vienen en `COLUMNAS_RONDA_SCORER`. Fuera del
+ * grant de anon: solo con sesión (scorer de grupo). Las relee `leerAnotadorVigente`.
+ */
+export const COLUMNAS_DEL_ANOTADOR = 'anotador_turno, anotadores_previos, grupos_de_torneo:tournament_groups(id)'
+
+/**
  * Más el orden del juego de una Timba (`reglas_juego`, fuera del grant de anon). Solo el scorer de grupo, que exige
  * sesión antes de leer la ronda (`sesionDelScorer`).
  * Y la X del skins (`fuera_del_hoyo`, migración 20261125100000) en un embebido aparte con alias (`jugadores_fuera`):
@@ -55,7 +62,7 @@ export const COLUMNAS_RONDA_SCORER =
  * (`fueraDesdeLaRonda`).
  */
 export const COLUMNAS_RONDA_SCORER_CON_REGLAS =
-  `${COLUMNAS_RONDA_SCORER}, reglas_juego, jugadores_fuera:ronda_libre_jugadores(id, fuera_del_hoyo)`
+  `${COLUMNAS_RONDA_SCORER}, reglas_juego, jugadores_fuera:ronda_libre_jugadores(id, fuera_del_hoyo), ${COLUMNAS_DEL_ANOTADOR}`
 
 /** Plazo para leer la ronda: con la base saturada PostgREST tardaba 20-80 s (caída 04-oct-2026). */
 export const PLAZO_CARGA_SCORER_MS = 10_000
