@@ -58,13 +58,15 @@ export const ANON_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     'player_name', 'tee_id', 'genero',
   ],
   rounds: ['id', 'tournament_id', 'player_id', 'status', 'total_gross', 'total_net', 'total_points', 'closed_at', 'round_number'],
-  tournament_groups: ['id', 'tournament_id', 'name', 'tee_time', 'ronda_libre_id', 'sort_order'],
+  tournament_groups: ['id', 'tournament_id', 'name', 'tee_time', 'ronda_libre_id', 'sort_order', 'valor_en_copa', 'es_capitanes'],
   tournament_group_players: ['id', 'group_id', 'player_id', 'jugador_ronda_id'],
   rondas_libres: [
     'id', 'codigo', 'creador_id', 'course_id', 'course_name', 'tees', 'holes', 'fecha', 'estado', 'created_at', 'modo_juego',
     'hoyo_inicio', 'admin_mode', 'admin_user_id', 'recorridos', 'formato_juego', 'es_demo', 'hcp_pct',
     // drives_minimo: 20261125200000_drives_scramble_de_club (la vista en vivo muestra los drives).
     'drives_minimo',
+    // si_course_id: 20261202120000_rondas_libres_tabla_si_del_match (la lee el scorer anónimo, LB-22).
+    'si_course_id',
   ],
   // handicap_de_inscripcion: 20261116120000_handicap_de_inscripcion (la vista pública separa fuente y privacidad).
   // fuera_del_hoyo: 20261125100000_skins_ronda_libre (la X del skins; la vista en vivo la muestra).
@@ -114,6 +116,8 @@ export const ANON_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> 
   error_logs: ['INSERT'],
   tournament_rounds: ['SELECT'],
   tournaments: ['SELECT'],
+  // Portada pública /evento/[slug] (20261204100000_torneos_dos_formatos): la RLS solo deja ver la fila con sus dos torneos públicos.
+  torneos_dos_formatos: ['SELECT'],
 }
 
 /**

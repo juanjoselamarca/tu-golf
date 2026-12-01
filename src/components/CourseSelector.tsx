@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { createClient } from '@/lib/supabase'
+import { useCanchasGuardadas, saveToStorage, type CanchaGuardada } from '@/hooks/useCanchasGuardadas'
+import { cleanCourseName, isDamas } from '@/components/course-selector/nombre-cancha'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -42,16 +44,7 @@ interface MergedCourse {
   loops: { name: string; id: string; par: number }[]
 }
 
-interface FavoriteCourse {
-  displayName: string
-  clubName: string
-  clubId: number | null
-  varonesId: string | null
-  damasId: string | null
-  varonesParTotal: number | null
-  damasParTotal: number | null
-  fuente: string | null
-}
+type FavoriteCourse = CanchaGuardada
 
 interface ClubGroup {
   clubName: string
@@ -93,33 +86,6 @@ const C = {
 } as const
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
-
-function cleanCourseName(nombre: string): { displayName: string; clubName: string } {
-  const dashIdx = nombre.indexOf(' - ')
-  let clubName = ''
-  let coursePart = nombre
-
-  if (dashIdx !== -1) {
-    clubName = nombre.substring(0, dashIdx).trim()
-    coursePart = nombre.substring(dashIdx + 3).trim()
-  }
-
-  // Remove gender suffixes
-  coursePart = coursePart
-    .replace(/\s*\(VARONES\)\s*/i, '')
-    .replace(/\s*\(DAMAS\)\s*/i, '')
-    .trim()
-
-  return { displayName: coursePart || clubName, clubName }
-}
-
-function isVarones(nombre: string): boolean {
-  return /\(VARONES\)/i.test(nombre)
-}
-
-function isDamas(nombre: string): boolean {
-  return /\(DAMAS\)/i.test(nombre)
-}
 
 /** Merge VARONES/DAMAS pairs into single entries, grouping children under parents */
 function mergeCourses(courses: CourseRow[]): MergedCourse[] {
@@ -197,25 +163,6 @@ function groupByClub(courses: MergedCourse[]): ClubGroup[] {
     map.get(key)!.courses.push(c)
   }
   return Array.from(map.values())
-}
-
-function loadFromStorage<T>(key: string, fallback: T): T {
-  if (typeof window === 'undefined') return fallback
-  try {
-    const raw = localStorage.getItem(key)
-    return raw ? JSON.parse(raw) : fallback
-  } catch {
-    return fallback
-  }
-}
-
-function saveToStorage<T>(key: string, value: T): void {
-  if (typeof window === 'undefined') return
-  try {
-    localStorage.setItem(key, JSON.stringify(value))
-  } catch {
-    // Silently fail
-  }
 }
 
 // ─── Sub-components ──────────────────────────────────────────────────────────
@@ -322,12 +269,9 @@ export default function CourseSelector({ onSelect, initialValue }: CourseSelecto
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState<CourseRow[]>([])
   const [searchLoading, setSearchLoading] = useState(false)
-  const [favorites, setFavorites] = useState<FavoriteCourse[]>(() =>
-    loadFromStorage<FavoriteCourse[]>(FAVORITES_KEY, [])
-  )
-  const [recents, setRecents] = useState<FavoriteCourse[]>(() =>
-    loadFromStorage<FavoriteCourse[]>(RECENTS_KEY, [])
-  )
+  // Al montar, cada entrada guardada se lleva a su ficha vigente (LB-21: la manual archivada → FedeGolf).
+  const [favorites, setFavorites] = useCanchasGuardadas(FAVORITES_KEY)
+  const [recents, setRecents] = useCanchasGuardadas(RECENTS_KEY)
   const [expandedClubKey, setExpandedClubKey] = useState<string | null>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const supabase = createClient()
@@ -454,7 +398,7 @@ export default function CourseSelector({ onSelect, initialValue }: CourseSelecto
       par_total: par ?? null,
       fuente: course.fuente,
     })
-  }, [onSelect])
+  }, [onSelect, setRecents])
 
   // Toggle favorite
   const toggleFavorite = useCallback((course: MergedCourse | FavoriteCourse) => {
@@ -480,7 +424,7 @@ export default function CourseSelector({ onSelect, initialValue }: CourseSelecto
       saveToStorage(FAVORITES_KEY, updated)
       return updated
     })
-  }, [])
+  }, [setFavorites])
 
   const isFavorite = useCallback((displayName: string, clubId: number | null) => {
     return favorites.some(f => f.displayName === displayName && f.clubId === clubId)

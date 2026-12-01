@@ -106,6 +106,14 @@ export function abreComoAnotadorAnterior(
 }
 
 /**
+ * La misma regla que `anotaLaRonda`, como filtro de consulta (`.match()`): las rondas que anota `userId`. Para listar
+ * («Tus tarjetas») sin copiar las columnas a mano: si la regla cambia, cambia en los dos lados.
+ */
+export function filtroQuienAnota(userId: string): { admin_mode: true; admin_user_id: string } {
+  return { admin_mode: true, admin_user_id: userId }
+}
+
+/**
  * ¿El scorer de grupo deja anotar a este usuario la tarjeta de un grupo de torneo? Espejo de las dos puertas: en un
  * formato individual (con o sin modo admin), solo `anotaLaRonda` entra (`useRondaGrupoData` manda al resto a `/score`, y
  * `/score` los saca a la ronda en vivo). Los formatos por equipo deciden con `entradaAlScorerDeEquipos`, que deja al

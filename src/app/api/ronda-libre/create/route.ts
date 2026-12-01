@@ -34,6 +34,7 @@ import { MENSAJE_HANDICAP_UN_DECIMAL, tieneUnDecimalComoMaximo } from '@/golf/ha
 import { checkModoAccess } from '@/golf/billing/require-feature'
 import { filasDeJugadores, jugadorDeRondaSchema, perfilSugerido, verificarPerfilesSugeridos } from '@/lib/data/ronda-libre-jugadores-filas'
 import { skinsParaCrearRonda } from '@/lib/data/skins-ronda-nueva'
+import { fichaVigenteParaGuardar } from '@/lib/data/courses'
 
 export const dynamic = 'force-dynamic'
 
@@ -123,7 +124,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: msg, details: parsed.error.issues }, { status: 400 })
     }
 
-    const body = parsed.data
+    // Un favorito, un reciente o «repetir ronda» de antes de «FedeGolf manda» puede traer la ficha manual archivada.
+    // Se resuelve la vigente ANTES de calcular nada (Skins, hándicap de equipo, aptitud, tees): todo sale de la misma
+    // ficha que se guarda. Los nombres de tee de la manual y de la FedeGolf coinciden en los tres clubes. LB-21.
+    const vigente = await fichaVigenteParaGuardar(supabase, parsed.data.course_id)
+    const body = vigente ? { ...parsed.data, course_id: vigente.id, course_name: vigente.nombre } : parsed.data
     const esTimba = esFormatoPersonalizado(body.formato_juego)
     const esSkins = esFormatoSkins(body.formato_juego)
 

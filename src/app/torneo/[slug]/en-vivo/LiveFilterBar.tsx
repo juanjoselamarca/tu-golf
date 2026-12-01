@@ -65,6 +65,8 @@ export default function LiveFilterBar({
   onMyViewToggle,
   onTVMode,
 }: LiveFilterBarProps) {
+  // Nada que filtrar (p. ej. la copa Ryder, que oculta los grupos): sin barra vacía.
+  if (categories.length === 0 && groups.length === 0 && !canEnableMyView && !onTVMode) return null
   return (
     <div
       style={{
@@ -102,6 +104,8 @@ export default function LiveFilterBar({
       </div>
       )}
 
+      {/* Sin grupos, un selector con solo «Todos» no filtra nada. */}
+      {groups.length > 0 && (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
         <label htmlFor="live-group-filter" style={labelStyle}>
           Grupo
@@ -120,6 +124,7 @@ export default function LiveFilterBar({
           ))}
         </select>
       </div>
+      )}
 
       {canEnableMyView && (
         <label

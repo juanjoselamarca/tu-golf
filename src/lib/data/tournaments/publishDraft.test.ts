@@ -7,6 +7,10 @@
 import { describe, it, expect, vi } from 'vitest'
 
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn(async () => {}) }))
+// «FedeGolf manda» (LB-21): 'cancha-manual' es una ficha archivada que redirige a 'cancha-varones'.
+vi.mock('@/lib/data/courses', () => ({
+  fichaVigenteParaGuardar: vi.fn(async (_s: unknown, id: string | null) => (id === 'cancha-manual' ? { id: 'cancha-varones' } : null)),
+}))
 
 import {
   CREATING_STALE_MS,
@@ -112,6 +116,21 @@ function config(over: Partial<TournamentConfig> = {}): TournamentConfig {
 }
 
 const META = { organizerId: 'org-1', slug: 'mi-torneo-x', code: 'ABC234' }
+
+describe('publishTournamentFromConfig — borrador con la ficha manual archivada (LB-21)', () => {
+  it('publica cada ronda sobre la ficha vigente', async () => {
+    const { client, inserts } = fakeService()
+    await publishTournamentFromConfig(client, config({
+      rounds: [
+        { round_number: 1, date: '2026-12-10', course_id: 'cancha-manual', hole_count: 9, tee_assignment_mode: 'per_player' },
+        { round_number: 2, date: '2026-12-10', course_id: 'cancha-manual', hole_count: 9, tee_assignment_mode: 'per_player' },
+      ],
+    }), META)
+    expect((inserts.find((i) => i.table === 'tournaments')!.rows as Record<string, unknown>).course_id).toBe('cancha-varones')
+    const extra = inserts.find((i) => i.table === 'tournament_rounds')!.rows as Array<Record<string, unknown>>
+    expect(extra.map((r) => r.course_id)).toEqual(['cancha-varones'])
+  })
+})
 
 describe('publishTournamentFromConfig — torneo de 2 rondas en canchas distintas', () => {
   it('crea el torneo y persiste la ronda 2 en tournament_rounds con SU cancha (no en rounds)', async () => {

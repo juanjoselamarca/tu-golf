@@ -39,3 +39,14 @@ export function accionesDeLaTarjeta(a: {
     siguiente: async () => { if (!a.congelada) await a.pasarAlSiguienteHoyo() },
   }
 }
+
+/**
+ * Cierre de la tarjeta (Finalizar / «Terminar mi equipo», el botón Y la hoja de confirmación): corre los frenos en
+ * orden (`usePasoDeHoyo.frenaAlCerrar`, el de los drives) y cierra solo si ninguno frena. El primero que frena ya avisó
+ * y llevó al hoyo; el resto no se evalúa. La hoja re-chequea al confirmar (vuelta 2 Fable): entre abrirla y tocar
+ * «Finalizar» un hoyo puede quedar vacío (se borró un golpe, llegó un equipo de otro celular); `alFrenar` la cierra.
+ */
+export function cerrarSinFrenos(frenos: ReadonlyArray<() => boolean>, cerrar: () => void, alFrenar?: () => void): void {
+  if (frenos.some(frena => frena())) { alFrenar?.(); return }
+  cerrar()
+}

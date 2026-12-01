@@ -14,7 +14,7 @@ import { hcpPctDeRonda, resolverHandicapDeJuego } from '@/golf/core/playing-hand
 import { normalizeStrokeIndexMap } from '@/golf/core/stroke-index'
 import { hoyosDeLaVuelta } from '@/golf/courses/vueltas'
 import { hoyosJugadosDeLaRonda } from '@/golf/core/hoyos-jugados'
-import { fetchHoyosDeLaRonda } from './course-holes'
+import { fetchHoyosDeLaRondaLibre } from './course-holes'
 import type { CourseHole, RondaLibre } from '@/types/ronda'
 import { conJugadoresOrdenados } from '@/lib/ronda/orden-jugadores'
 import type { Equipo, LoadRondaResult } from '@/app/ronda-libre/[codigo]/types'
@@ -211,7 +211,7 @@ export async function courseHandicapsDeRonda(
   return { courseHcpMap, courseHcpCompletoMap, indexByJugador, sinIndice, courseDataByTee }
 }
 
-/** Hoyo de catálogo tal como lo devuelve `fetchHoyosDeLaRonda` (lo que usa la vista en vivo). */
+/** Hoyo de catálogo tal como lo devuelve `fetchHoyosDeLaRondaLibre` (lo que usa la vista en vivo). */
 export interface HoyoDeCatalogoEnVivo {
   numero: number
   par: number
@@ -340,14 +340,17 @@ export async function cargarRondaLibreEnVivo(
     // La X del Skins no depende de los hoyos: se lee en paralelo (y nunca rechaza, ver `conLaXDelSkins`).
     const [ronda, catalogo] = await Promise.all([
       conLaXDelSkins(supabase, base),
-      base.course_id
-        ? (fetchHoyosDeLaRonda(
-            supabase,
-            base.course_id,
-            base.recorridos as string[] | null,
-            'numero, par, stroke_index, recorrido',
-          ) as unknown as Promise<CourseHole[]>)
-        : Promise.resolve([] as CourseHole[]),
+      fetchHoyosDeLaRondaLibre(
+        supabase,
+        {
+          id: base.id,
+          course_id: base.course_id,
+          recorridos: base.recorridos as string[] | null,
+          formato_juego: base.formato_juego,
+          modo_juego: base.modo_juego,
+        },
+        'numero, par, stroke_index, recorrido',
+      ) as unknown as Promise<CourseHole[]>,
     ])
     const { parMap, siMap, parTotal: finalParTotal } = parYSiDeLaRonda(catalogo, ronda.holes, ronda.hoyo_inicio)
 

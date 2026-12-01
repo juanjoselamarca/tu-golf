@@ -38,6 +38,8 @@ import { completarHoyosSinMarcarConPar, completarEquiposSinMarcarConPar } from '
 import { hoyosQueNoSeRellenan } from '@/golf/ronda-libre/hoyos-sin-rellenar'
 import { tarjetaVaAlHistorial } from '@/golf/formats/skins/clave'
 import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
+import { resultadoAlCerrarLaTarjeta } from '@/lib/torneo/match-en-la-copa'
+import type { TorneoDeLaTarjetaEnElScorer } from '@/lib/data/tournaments/tarjetas-que-anoto'
 import type { FueraPorJugador } from '@/golf/formats/skins/fuera-del-hoyo'
 import type { MatchResult } from '@/golf/formats/match-play'
 import type { EquipoDelScorer } from '@/lib/data/ronda-libre-scorer'
@@ -54,6 +56,8 @@ export type CierreEnCurso = 'finalizar' | 'descartar' | 'terminar' | null
 export interface FinalizeGrupo {
   finalizeRound: () => Promise<void>
   finalizing: boolean
+  /** La tarjeta propia quedó fuera del historial en el último Finalizar: la ronda cerrada va a la ronda terminada. */
+  historialPendiente: boolean
   /** Hoja de confirmación abierta: queda así hasta que la persona decide. */
   confirmFinalize: boolean
   setConfirmFinalize: React.Dispatch<React.SetStateAction<boolean>>
@@ -78,6 +82,11 @@ export interface FinalizeGrupo {
 export function useFinalizeGrupo(input: {
   ronda: RondaLibre | null
   codigo: string
+  /**
+   * El torneo de la tarjeta (`useRondaGrupoData`). Un match de copa (LB-I) termina en su match en la copa; null o
+   * undefined (ronda libre, no se sabe), en el resultado de la ronda de siempre.
+   */
+  torneo?: TorneoDeLaTarjetaEnElScorer | null
   /** Hoyos de la ronda en orden de juego — la misma lista que navega la página. */
   hoyos: readonly number[]
   scores: Record<string, Record<number, number>>
@@ -110,6 +119,8 @@ export function useFinalizeGrupo(input: {
    */
   /** Timba libre (solo entonces): retiros, envío de marcas y el hoyo en pantalla (el único que se rellena con par). */
   timba?: { retiros: Readonly<Record<string, number>>; enviarMarcas: () => Promise<boolean>; hoyoEnPantalla: number }
+  /** Tarjeta de torneo: los WD (`useRetirosDelScorer`). Sus hoyos desde el retiro no se rellenan con par. */
+  retirosDelTorneo?: Readonly<Record<string, number>>
   /**
    * Skins: el reenvío de sus puntos especiales (sin retiros ni relleno de la Timba). Igual que en la Timba, con
    * marcas sin enviar NO se cierra.
@@ -126,6 +137,7 @@ export function useFinalizeGrupo(input: {
   anotadorDeLaTarjeta?: { turnoPintado: number | null; alCambiarElAnotador: () => void }
 }): FinalizeGrupo {
   const { ronda, codigo, hoyos, scores, setScores, parMap, teamEquipos, completarEquiposConPar, matchResult, authUserId, enviarPendientes, timba, fuera } = input
+  const retiros = timba?.retiros ?? input.retirosDelTorneo
   const router = useRouter()
 
   const [finalizing, setFinalizing] = useState(false)
@@ -137,6 +149,11 @@ export function useFinalizeGrupo(input: {
 
   // El servidor dijo que esta ronda ya no se descarta (cerrada o con una tarjeta en un historial): no se ofrece más.
   const [descarteCerrado, setDescarteCerrado] = useState(false)
+  /**
+   * La tarjeta propia no entró al historial en el último Finalizar (Fable LB-I P1-1). Con la ronda ya cerrada, la
+   * redirección de la página va a la ronda terminada («Guardar en mi historial»), no al match en la copa.
+   */
+  const [historialPendiente, setHistorialPendiente] = useState(false)
 
   const discardRound = useCallback(async () => {
     if (!ronda || discarding || descarteCerrado || cierreEnCurso.current) return
@@ -177,6 +194,7 @@ export function useFinalizeGrupo(input: {
     setConfirmFinalize(false)
     cierreEnCurso.current = 'finalizar'
     setFinalizing(true)
+    setHistorialPendiente(false)
     haptic(30)
     // Mientras navega al resultado el botón sigue en "Finalizando" (no se toca dos veces). Cualquier otra
     // salida, incluida una excepción, lo libera: la pantalla nunca queda en "Finalizando" para siempre (y
@@ -263,7 +281,7 @@ export function useFinalizeGrupo(input: {
         // jugó": un par inventado decidiría un hoyo con plata) y nunca desde el retiro. Lo decide el formato, no el
         // llamador: sin `timba.hoyoEnPantalla` no se rellena ninguno.
         const noRellenar = hoyosQueNoSeRellenan({
-          matchResult, jugadores: ronda.ronda_libre_jugadores, jugadorId: j.id, retiros: timba?.retiros, ordenHoyos: hoyos,
+          matchResult, jugadores: ronda.ronda_libre_jugadores, jugadorId: j.id, retiros, ordenHoyos: hoyos,
           esTimba: timba != null || esJuegoConPlata(ronda.formato_juego), hoyoEnPantalla: timba?.hoyoEnPantalla, scores, fuera,
         })
         const { scores: completos, rellenados } = completarHoyosSinMarcarConPar(filledScores[j.id] ?? {}, hoyos, parMap, noRellenar)
@@ -316,7 +334,7 @@ export function useFinalizeGrupo(input: {
         }
         const guardado = await guardarTarjetaEnHistorial(supabase, {
           ronda, jugador: j, userId: j.user_id, scores: playerScores, scoresPorJugador: filledScores,
-          hoyos, parMap, ratingsPorTee, retiradoDesde: timba?.retiros[j.id],
+          hoyos, parMap, ratingsPorTee, retiradoDesde: retiros?.[j.id],
         })
         if (guardado.status === 'sin_hoyos') continue // no jugó ningún hoyo
         if (guardado.status === 'duplicada') {
@@ -348,8 +366,10 @@ export function useFinalizeGrupo(input: {
         if (guardado.status === 'error') {
           // Sólo puede fallar la tarjeta PROPIA (las ajenas ya no se insertan). El botón se libera para
           // reintentar; con la ronda cerrada también se puede desde la ronda terminada ("Guardar en mi
-          // historial"), adonde lleva la redirección de ronda cerrada de la página.
+          // historial"), adonde lleva la redirección de ronda cerrada de la página: con `historialPendiente`
+          // va ahí aunque la tarjeta sea de un match de copa (la copa no ofrece guardarla).
           captureError(guardado.error, { context: 'score_grupo_finalize_historical' })
+          setHistorialPendiente(true)
           addToast({ type: 'error', title: 'Error guardando tu tarjeta', message: 'Tus scores están seguros. Intenta de nuevo.', duration: 5000 })
           return
         }
@@ -371,7 +391,7 @@ export function useFinalizeGrupo(input: {
 
     // Cerrada por otro: no se vuelve a cerrar (si la reabrieron entre medio, se cerraría con golpes que no
     // subieron y se borrarían). Los respaldos ya se marcaron arriba.
-    if (rondaYaCerrada) { irA(`/ronda-libre/${codigo}?finished=true`); return }
+    if (rondaYaCerrada) { irA(resultadoAlCerrarLaTarjeta(codigo, input.torneo)); return }
 
     // Finalizar ronda
     const { error: updateErr } = await finalizarRondaLibre(supabase, codigo, { jugadorId: ronda.ronda_libre_jugadores[0]?.id })
@@ -412,8 +432,8 @@ export function useFinalizeGrupo(input: {
       // Respuesta firme del servidor (ya cerrada, sin permiso): no hay nada que reintentar.
       captureError(updateErr, { context: 'score_grupo_finalize_update_estado' })
     }
-    irA(`/ronda-libre/${codigo}?finished=true`)
+    irA(resultadoAlCerrarLaTarjeta(codigo, input.torneo))
   }
 
-  return { finalizeRound, finalizing, confirmFinalize, setConfirmFinalize, discardRound, discarding, descarteCerrado, showDiscardConfirm, setShowDiscardConfirm, cierreEnCurso }
+  return { finalizeRound, finalizing, historialPendiente, confirmFinalize, setConfirmFinalize, discardRound, discarding, descarteCerrado, showDiscardConfirm, setShowDiscardConfirm, cierreEnCurso }
 }

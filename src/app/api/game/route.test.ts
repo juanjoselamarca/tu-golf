@@ -86,6 +86,7 @@ vi.mock('./tournament-lifecycle-actions', () => ({
 vi.mock('./player-status-actions', () => ({
   withdrawPlayer: vi.fn(),
   disqualifyPlayer: vi.fn(),
+  reinstatePlayer: vi.fn(),
 }))
 
 import { POST } from './route'

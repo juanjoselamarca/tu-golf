@@ -55,6 +55,9 @@ function fakeSupabase(porTabla: Record<string, { data?: unknown; error?: unknown
 }
 
 /** Cancha de 9 hoyos: par 36, SI 1..9, yardajes verificados. */
+/** Ronda que no es match play: no lee la tabla de SI del match. */
+const SIN_MATCH = { id: 'r1', formato_juego: 'stroke_play', modo_juego: 'neto' } as const
+
 const CATALOGO_9 = Array.from({ length: 9 }, (_, i) => ({
   numero: i + 1, par: i === 2 ? 3 : i === 3 ? 5 : 4, stroke_index: i + 1, recorrido: null,
   yardaje_negras: 400 + i, yardaje_azul: 380 + i, yardaje_blanco: 360 + i, yardaje_rojo: 300 + i, yardaje_verificado_at: '2026-01-01',
@@ -116,7 +119,7 @@ describe('fetchRondaLibreParaScorer', () => {
 describe('cargarHoyosDelScorer', () => {
   it('sin cancha: par 4, SI = número, sin yardaje, par estándar', async () => {
     const sb = fakeSupabase({})
-    const r = await cargarHoyosDelScorer(sb as never, { course_id: null, recorridos: null, holes: 9, tees: 'azul' })
+    const r = await cargarHoyosDelScorer(sb as never, { ...SIN_MATCH, course_id: null, recorridos: null, holes: 9, tees: 'azul' })
     expect(r).toEqual(hoyosPorDefecto(9))
     expect(r.finalParTotal).toBe(36)
     expect(r.holeDataMap[5]).toEqual({ numero: 5, par: 4, stroke_index: 5, yardaje: null })
@@ -125,7 +128,7 @@ describe('cargarHoyosDelScorer', () => {
 
   // Revisión Fable #602: cancha escrita a mano, 9 hoyos en la vuelta → los defaults son 10-18.
   it('sin cancha y 9 hoyos desde el 10: defaults sobre los hoyos 10-18', async () => {
-    const r = await cargarHoyosDelScorer(fakeSupabase({}) as never, { course_id: null, recorridos: null, holes: 9, tees: 'azul', hoyo_inicio: 10 })
+    const r = await cargarHoyosDelScorer(fakeSupabase({}) as never, { ...SIN_MATCH, course_id: null, recorridos: null, holes: 9, tees: 'azul', hoyo_inicio: 10 })
     expect(Object.keys(r.holeDataMap).map(Number)).toEqual([10, 11, 12, 13, 14, 15, 16, 17, 18])
     expect(r.parMap[18]).toBe(4)
     expect(r.parMap[1]).toBeUndefined()
@@ -134,14 +137,14 @@ describe('cargarHoyosDelScorer', () => {
 
   it('cancha sin course_holes: defaults', async () => {
     const sb = fakeSupabase({ course_holes: { data: [] } })
-    const r = await cargarHoyosDelScorer(sb as never, { course_id: 'c1', recorridos: null, holes: 18, tees: 'azul' })
+    const r = await cargarHoyosDelScorer(sb as never, { ...SIN_MATCH, course_id: 'c1', recorridos: null, holes: 18, tees: 'azul' })
     expect(r.finalParTotal).toBe(72)
     expect(Object.keys(r.parMap)).toHaveLength(18)
   })
 
   it('cancha de 9 jugada a 18: los hoyos 10-18 son los 1-9 otra vez, con yardaje del tee de la ronda', async () => {
     const sb = fakeSupabase({ course_holes: { data: CATALOGO_9 } })
-    const r = await cargarHoyosDelScorer(sb as never, { course_id: 'c1', recorridos: null, holes: 18, tees: 'blanco' })
+    const r = await cargarHoyosDelScorer(sb as never, { ...SIN_MATCH, course_id: 'c1', recorridos: null, holes: 18, tees: 'blanco' })
     expect(Object.keys(r.parMap)).toHaveLength(18)
     expect(r.finalParTotal).toBe(72)
     expect(r.parMap[3]).toBe(3)
@@ -156,14 +159,14 @@ describe('cargarHoyosDelScorer', () => {
   it('yardajes sin verificar no se exponen', async () => {
     const sinVerificar = CATALOGO_9.map(h => ({ ...h, yardaje_verificado_at: null }))
     const sb = fakeSupabase({ course_holes: { data: sinVerificar } })
-    const r = await cargarHoyosDelScorer(sb as never, { course_id: 'c1', recorridos: null, holes: 9, tees: 'azul' })
+    const r = await cargarHoyosDelScorer(sb as never, { ...SIN_MATCH, course_id: 'c1', recorridos: null, holes: 9, tees: 'azul' })
     expect(r.holeDataMap[1].yardaje).toBeNull()
     expect(r.holeDataMap[1].yardajes).toBeUndefined()
   })
 })
 
 describe('resolverHandicapsDelScorer', () => {
-  const ronda = { course_id: 'c1', recorridos: null, holes: 18, tees: 'azul' }
+  const ronda = { ...SIN_MATCH, course_id: 'c1', recorridos: null, holes: 18, tees: 'azul' }
   // #511 — sin sesión no se leen perfiles: el jugador con cuenta sin handicap en la
   // tarjeta sale en sinIndice (su 0 de scoring no se muestra ni se usa como neto).
   it('sin lector (scorer sin sesión): no consulta profiles y el jugador con cuenta queda en sinIndice', async () => {

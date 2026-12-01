@@ -9,6 +9,7 @@ import {
 import { hcpPctDeRonda, resolverHandicapDeJuego } from '@/golf/core/playing-handicap'
 import {
   estadoDelEquipoFoursome,
+  estadoDelEquipoScramble,
   estadoDelEquipoMejorBola,
   nombreConMarca,
   scoresQueCuentanEnMejorBola,
@@ -29,6 +30,8 @@ export interface ScrambleTeamsResult {
    * rankeado con quien queda (decisión de Juanjo, 17-nov).
    */
   estadoPorEquipo: Record<string, EstadoFueraDelRanking>
+  /** Scramble: equipos con TODOS sus miembros fuera (`estadoDelEquipoScramble`): van al pie. */
+  estadoScramblePorEquipo: Record<string, EstadoFueraDelRanking>
 }
 
 export interface BestBallTeamsResult {
@@ -73,7 +76,7 @@ export async function fetchScrambleTeams(
   /** Estado WD/DQ por tarjeta. Sin él, nadie está fuera (scripts y tests de cálculo); el board lo pasa siempre (`armarEquiposDelBoard`). */
   porTarjeta: EstadoPorTarjeta = SIN_ESTADOS,
 ): Promise<ScrambleTeamsResult> {
-  const empty: ScrambleTeamsResult = { teams: [], memberNames: {}, estadoPorEquipo: {} }
+  const empty: ScrambleTeamsResult = { teams: [], memberNames: {}, estadoPorEquipo: {}, estadoScramblePorEquipo: {} }
 
   // 1) Grupos del torneo con su ronda_libre.
   const { data: groups, error: gErr } = await supabase
@@ -108,6 +111,7 @@ export async function fetchScrambleTeams(
   const teams: ScrambleTeam[] = []
   const memberNames: Record<string, string[]> = {}
   const estadoPorEquipo: Record<string, EstadoFueraDelRanking> = {}
+  const estadoScramblePorEquipo: Record<string, EstadoFueraDelRanking> = {}
 
   for (const eq of eqRows) {
     const members = ((eq.ronda_equipo_jugadores ?? []) as Array<{ jugador_id: string; orden: number }>)
@@ -128,9 +132,11 @@ export async function fetchScrambleTeams(
     })
     const estado = estadoDelEquipoFoursome(members.map((m) => m.jugador_id), porTarjeta)
     if (estado) estadoPorEquipo[id] = estado
+    const estadoScramble = estadoDelEquipoScramble(members.map((m) => m.jugador_id), porTarjeta)
+    if (estadoScramble) estadoScramblePorEquipo[id] = estadoScramble
   }
 
-  return { teams, memberNames, estadoPorEquipo }
+  return { teams, memberNames, estadoPorEquipo, estadoScramblePorEquipo }
 }
 
 /**

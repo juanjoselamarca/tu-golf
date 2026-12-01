@@ -88,3 +88,6 @@ export const PLAZO_RELEER_TARJETAS_MS = 10_000
  * nuevo, el servidor la descarta (ver `nuevaSecuencia`).
  */
 export const PLAZO_GUARDADO_MS = 12_000
+
+/** Plazo de las acciones del panel del organizador sobre el vínculo «Torneo dos formatos» (leer, vincular, desvincular). */
+export const PLAZO_DOS_FORMATOS_MS = 12_000

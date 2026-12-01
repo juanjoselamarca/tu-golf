@@ -100,3 +100,42 @@ describe('useRetomarConLosRetiros', () => {
     expect(setCurrentHole).toHaveBeenCalledTimes(1)
   })
 })
+
+// Fable D2 v1 P1 (LB Open, Padre-Hijo scramble por el 10): la pareja Lamarca se retira en el 12; el anotador sigue con
+// las otras hasta el 15 y reabre el scorer. Antes volvía al 12 (la carga no sabe del WD) y el 12-15 quedaban sin ✓.
+describe('tarjeta de torneo de bola compartida con una pareja retirada (WD)', () => {
+  const ordenPH = [10, 11, 12, 13, 14, 15, 16, 17, 18]
+  const rondaPH = { hoyo_inicio: 10, holes: 9, modo_juego: 'neto', formato_juego: 'scramble', ronda_libre_jugadores: [] } as never
+  const hasta15 = Object.fromEntries([10, 11, 12, 13, 14, 15].map(h => [String(h), 4]))
+  const equipos = [
+    { id: 'E1', nombre: 'Lamarca', jugadorIds: ['a', 'b'], scores: { '10': 4, '11': 5 } },
+    { id: 'E2', nombre: 'Ross', jugadorIds: ['c', 'd'], scores: hasta15 },
+  ]
+  const equiposRetirados = { E1: 12 }
+  it('al reabrir lo lleva al 16 (el hoyo que de verdad falta), no al 12', () => {
+    expect(hoyoInicial(rondaPH, {}, equipos)).toBe(12)
+    const setCurrentHole = vi.fn()
+    renderHook(() => useRetomarConLosRetiros({
+      ronda: rondaPH, listo: true, scores: {}, equipos, retiros: {}, equiposRetirados, currentHole: 12, setCurrentHole,
+    }))
+    expect(setCurrentHole).toHaveBeenCalledWith(16)
+  })
+  it('sin retiros de torneo conocidos (null) espera; sin nadie retirado, no mueve', () => {
+    const setCurrentHole = vi.fn()
+    renderHook(() => useRetomarConLosRetiros({ ronda: rondaPH, listo: true, scores: {}, equipos, retiros: null, equiposRetirados, currentHole: 12, setCurrentHole }))
+    renderHook(() => useRetomarConLosRetiros({ ronda: rondaPH, listo: true, scores: {}, equipos, retiros: {}, equiposRetirados: {}, currentHole: 12, setCurrentHole }))
+    expect(setCurrentHole).not.toHaveBeenCalled()
+  })
+  it('✓ del 12 al 15 y «hoyos sin anotar» sin contar a la pareja retirada', () => {
+    const holeDataMap: Record<number, HoleData> = Object.fromEntries(ordenPH.map(h => [h, { numero: h, par: 4, stroke_index: h, yardaje: null }]))
+    const montar = (retirados?: Record<string, number>) => renderHook(() => useGrupoScoreboard({
+      ronda: rondaPH, jugadores: [], scores: {}, parMap: Object.fromEntries(ordenPH.map(h => [h, 4])), holeDataMap, playerHcp: {},
+      equipos: equipos as never, ordenHoyos: ordenPH, currentHole: 16, isLastHole: false, matchResult: null, equiposRetirados: retirados,
+    })).result.current
+    expect(ordenPH.filter(h => montar().hoyoCompleto(h))).toEqual([10, 11])
+    expect(montar().hoyosSinAnotar).toBe(7)
+    const b = montar(equiposRetirados)
+    expect(ordenPH.filter(h => b.hoyoCompleto(h))).toEqual([10, 11, 12, 13, 14, 15])
+    expect(b.hoyosSinAnotar).toBe(3)
+  })
+})

@@ -42,9 +42,11 @@ export function PWAInstallBanner() {
   const pathname = usePathname()
 
   useEffect(() => {
-    // Register service worker
+    // Service worker solo en producción: en `next dev` los archivos de /_next/static no llevan el hash del contenido y
+    // el SW (caché primero) serviría JS viejo sin avisar. En dev se da de baja el que haya quedado.
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js').catch(() => {})
+      if (process.env.NODE_ENV === 'production') navigator.serviceWorker.register('/sw.js').catch(() => {})
+      else navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => void r.unregister())).catch(() => {})
     }
 
     const standalone = detectStandalone()

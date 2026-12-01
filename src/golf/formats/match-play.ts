@@ -225,6 +225,14 @@ function displayResultado(
 export const CONCEDE = -1
 
 /**
+ * Deshacer un hoyo dado: marca que viaja en el delta de `upsert_ronda_libre_scores` (y en la cola de pendientes del
+ * teléfono) para BORRAR el CONCEDE de ese hoyo. Nunca se guarda en `scores`: la RPC quita la clave solo si su valor
+ * es CONCEDE (20261203100000); unos golpes anotados no se borran nunca. Espejo en esa migración.
+ */
+export const QUITAR_CONCESION = 'sin_conceder' as const
+export type QuitarConcesion = typeof QUITAR_CONCESION
+
+/**
  * Calcula el estado completo de un match play neto.
  *
  * @param scoresA - Scores gross del jugador A: Record<"1"|"2"|..., number>

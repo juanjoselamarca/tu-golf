@@ -66,6 +66,7 @@ Definida en `src/app/globals.css` como CSS custom properties. NO inventar colore
 | `--par` | `#6B7280` | Par. Neutro, sin borde. |
 | `--bogey` | `#C4992A` | Bogey (+1). Mismo gold que brand. |
 | `--double` | `#DC2626` | Doble bogey+ (+2+). Rojo. |
+| `--copa-a` / `--copa-b` | `#1D4E89` / `#A1450F` (oscuro `#2F6DB5` / `#B8561A`) | Lados de una copa por equipos (Ryder del LB Open): Junior azul, Senior naranja. Relleno con texto `--copa-sobre-lado` (blanco); `--copa-*-texto` para nombres y estados sobre la superficie; `--copa-*-tinte` para la fila del lado que gana. Solo la copa: los duelos sueltos siguen en verde/rojo (`COLOR_DEL_LADO`). |
 
 **Fuente única de color+forma por resultado:** `getScoreIndicator(gross, par)` y `GARMIN_COLORS` en `src/components/ScoreSymbol.tsx`. Lo consumen Scorecard, HoleBar y MiniScorecardGrid. Los CSS vars de arriba son un espejo (no una segunda fuente): si divergen, gana ScoreSymbol.
 

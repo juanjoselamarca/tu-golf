@@ -14,6 +14,7 @@ import { createAdminClient } from '@/lib/supabaseAdmin'
 import { captureError } from '@/lib/error-tracking'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { colocarInscrito } from '@/lib/data/tournaments/colocarInscrito'
+import { alinearTeeYRefijarDelInscrito, avisoDeTablaDeSi, contextoTeesDelTorneo } from '@/lib/data/tournaments/tabla-si-del-match'
 import { respuestaDeColocar, torneoDelOrganizador } from '@/lib/api/gestion-en-juego'
 import { createClient as createSessionClient } from '@/utils/supabase/server'
 
@@ -111,7 +112,8 @@ export async function PATCH(
     return NextResponse.json({ error: 'player_not_in_tournament' }, { status: 404 })
   }
 
-  // Si tee_id NO es null, validar que pertenezca a la cancha del torneo
+  // Si tee_id NO es null, validar que sea de la cancha del torneo o de su variante de género (LB-24: FedeGolf
+  // publica DAMAS y VARONES como cartas hermanas; «rojo · Damas» es un tee válido del torneo).
   if (tee_id !== null) {
     const { data: ct, error: errCt } = await supabase
       .from('course_tees')
@@ -121,8 +123,16 @@ export async function PATCH(
     if (errCt || !ct) {
       return NextResponse.json({ error: 'tee_not_found' }, { status: 404 })
     }
-    if ((ct as { course_id: string }).course_id !== (t as { course_id: string }).course_id) {
-      return NextResponse.json({ error: 'tee_belongs_to_other_course' }, { status: 409 })
+    const courseId = (t as { course_id: string | null }).course_id
+    if ((ct as { course_id: string }).course_id !== courseId) {
+      let delTorneo = false
+      try {
+        delTorneo = (await contextoTeesDelTorneo(supabase, courseId, null)).cartaPorTee.has(tee_id)
+      } catch (err) {
+        void captureError(err, { context: 'api.players.patch_tee.hermanos', meta: { playerId: params.playerId, tee_id } })
+        return NextResponse.json({ error: 'update_failed' }, { status: 500 })
+      }
+      if (!delTorneo) return NextResponse.json({ error: 'tee_belongs_to_other_course' }, { status: 409 })
     }
   }
 
@@ -143,7 +153,10 @@ export async function PATCH(
     )
   }
 
-  return NextResponse.json({ ok: true })
+  // El tee define la carta (y el género) del jugador: puede cambiar la tabla de SI de su match (LB-22).
+  // En juego, la fila de su tarjeta pasa al tee nuevo ANTES de re-fijar la tabla de SI (Fable #950 P1-2).
+  const tabla = await alinearTeeYRefijarDelInscrito(supabase, params.playerId)
+  return NextResponse.json({ ok: true, ...avisoDeTablaDeSi(tabla) })
 }
 
 const deleteSchema = z.object({

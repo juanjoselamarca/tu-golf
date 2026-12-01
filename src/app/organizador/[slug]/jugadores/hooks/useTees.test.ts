@@ -5,19 +5,18 @@ import { renderHook, act, waitFor } from '@testing-library/react'
 const fetchMock = vi.fn()
 ;(globalThis as unknown as { fetch: typeof fetch }).fetch = fetchMock as unknown as typeof fetch
 
+/** Tees propios de la cancha y, aparte, la ficha (para la carta hermana de género, LB-24). */
+const TEES_PROPIOS = [
+  { id: 't-azul', nombre: 'Azul', rating: 70.3, slope: 129, yardaje_total: 6573 },
+  { id: 't-rojo', nombre: 'Rojo', rating: 69.8, slope: 115, yardaje_total: 5240 },
+]
 vi.mock('@/lib/supabase', () => ({
   createClient: () => ({
-    from: () => ({
+    from: (tabla: string) => ({
       select: () => ({
         eq: () => ({
-          order: () =>
-            Promise.resolve({
-              data: [
-                { id: 't-azul', nombre: 'Azul', rating: 70.3, slope: 129, yardaje_total: 6573 },
-                { id: 't-rojo', nombre: 'Rojo', rating: 69.8, slope: 115, yardaje_total: 5240 },
-              ],
-              error: null,
-            }),
+          order: () => Promise.resolve({ data: TEES_PROPIOS, error: null }),
+          maybeSingle: () => Promise.resolve({ data: tabla === 'courses' ? { id: 'c1', nombre: 'Club', fedegolf_club_id: null } : null, error: null }),
         }),
       }),
     }),
@@ -31,6 +30,11 @@ import { useTees } from './useTees'
 beforeEach(() => { fetchMock.mockReset() })
 
 describe('useTees', () => {
+  it('LB-24: con la ficha sin variante de género, solo los tees propios (sin ir a buscar hermanos)', async () => {
+    const { result } = renderHook(() => useTees({ slug: 'abc', courseId: 'c1' }))
+    await waitFor(() => expect(result.current.courseTees.map((t) => t.id)).toEqual(['t-azul', 't-rojo']))
+  })
+
   it('carga course_tees al montar', async () => {
     const { result } = renderHook(() => useTees({ slug: 'abc', courseId: 'c1' }))
     await waitFor(() => expect(result.current.courseTees.length).toBe(2))

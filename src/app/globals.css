@@ -140,6 +140,16 @@
   --error-fg:     #b91c1c;
   --error-border: #dc2626;
   --error-bg:     rgba(220, 38, 38, 0.10);
+  /* Lados de la copa Ryder (LB Open, lienzo aprobado 30-nov): Junior azul, Senior naranja.
+     Relleno con texto blanco (casilla, marcador), texto sobre superficie y tinte del lado que gana.
+     Contraste compositado: blanco/relleno 8.4 y 6.2; texto/tinte 7.4 y 5.5 (claro). */
+  --copa-a:        #1D4E89;
+  --copa-a-texto:  #1D4E89;
+  --copa-a-tinte:  rgba(29, 78, 137, 0.08);
+  --copa-b:        #A1450F;
+  --copa-b-texto:  #A1450F;
+  --copa-b-tinte:  rgba(161, 69, 15, 0.08);
+  --copa-sobre-lado: #ffffff;
 }
 
 [data-theme="light"] {
@@ -201,6 +211,14 @@
   --error-fg:     #fca5a5;
   --error-border: #f87171;
   --error-bg:     rgba(220, 38, 38, 0.22);
+  /* Copa en oscuro: rellenos más claros (blanco 5.3 y 4.8; contra la superficie 3.2 y 3.6) y texto
+     claro (7.1 y 7.0 sobre el tinte compositado). */
+  --copa-a:        #2F6DB5;
+  --copa-a-texto:  #93BDF0;
+  --copa-a-tinte:  rgba(47, 109, 181, 0.22);
+  --copa-b:        #B8561A;
+  --copa-b-texto:  #F4A574;
+  --copa-b-tinte:  rgba(184, 86, 26, 0.22);
   --border:      rgba(196,153,42,0.12);
   --border-md:   rgba(196,153,42,0.2);
   --shadow-sm:   0 1px 3px rgba(0,0,0,0.3);

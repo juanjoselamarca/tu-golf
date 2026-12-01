@@ -18,9 +18,16 @@ import { posicionDeRondaEnCurso, type PosicionEnLaRonda } from '@/golf/ronda-lib
 import { indiceVisible } from '@/golf/core/indice-visible'
 import { esRondaCerrada } from '@/golf/ronda-libre/estado-ronda'
 import { mejoresDelMes } from '@/golf/stats/mejor-del-mes'
+import { fetchTarjetasQueAnoto, type TarjetaQueAnoto } from '@/lib/data/tournaments/tarjetas-que-anoto'
+import { captureError } from '@/lib/error-tracking'
 
 export async function CompetenciaSection({ userId, userName }: { userId: string; userName: string }) {
   const supabase = await createClient()
+  // «Tus tarjetas» en paralelo con el resto. Si falla, Mi Golf se ve igual sin la sección (y se reporta).
+  const tarjetasPromesa: Promise<TarjetaQueAnoto[]> = fetchTarjetasQueAnoto(supabase, userId).catch((err: unknown) => {
+    captureError(err instanceof Error ? err : new Error(String(err)), { context: 'mi_golf_tus_tarjetas', level: 'warning' })
+    return []
+  })
   const data = await loadCompetenciaData(supabase, userId)
 
   const fechaHoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santiago' })
@@ -45,6 +52,8 @@ export async function CompetenciaSection({ userId, userName }: { userId: string;
 
   const comunidad: ComunidadMensaje = null
 
+  const tarjetas = await tarjetasPromesa
+
   let activeRondaSummary: (PosicionEnLaRonda & { scoreParcial: number | null }) | null = null
   if (activeRonda) {
     const scores = await loadActiveRondaScores(supabase, activeRonda.id, userId)
@@ -57,6 +66,7 @@ export async function CompetenciaSection({ userId, userName }: { userId: string;
       userName={userName}
       indice={indiceVisible({ indice: data.indice })}
       activeRonda={activeRonda}
+      tarjetas={tarjetas}
       activeRondaSummary={activeRondaSummary}
       torneoInminente={torneoInminente}
       playingInTournaments={enriquecidosPlaying}

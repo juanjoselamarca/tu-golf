@@ -130,6 +130,10 @@ describe('fetchHistorialStats', () => {
             select: async () => ({ data: [{ id: 'cA', nombre: 'Club A' }], error: null }),
           }
         }
+        if (table === 'profiles') {
+          // Género del jugador para elegir su ficha VARONES/DAMAS (leerGeneroDelPerfil).
+          return { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { genero: 'M' }, error: null }) }) }) }
+        }
         // course_holes — registra orden y rangos para pinear el fix #254
         const orders: string[] = []
         const chain = {

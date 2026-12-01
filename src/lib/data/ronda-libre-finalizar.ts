@@ -19,6 +19,7 @@ import { hoyosConGolpes, mitadJugada } from '@/golf/core/hoyos-jugados'
 import { ratingsPublicadosDe9 } from '@/golf/core/course-handicap'
 import { hoyosNoJugadosEstimados, type HoyoEstimado } from '@/golf/core/ajuste-whs'
 import { isSharedBallFormat, isTeamFormat } from '@/golf/formats'
+import { tarjetaVaAlHistorial } from '@/golf/formats/skins/clave'
 import { tarjetaParaHistorial } from '@/golf/ronda-libre/tarjeta-para-historial'
 import {
   armarTarjetaHistorica,
@@ -28,9 +29,12 @@ import {
   type TarjetaHistorica,
 } from '@/golf/ronda-libre/tarjeta-historica'
 import { teeDelJugador } from '@/golf/ronda-libre/tee-del-jugador'
+import {
+  equiposConGolpesEnPantalla, tarjetaPropiaParaElHistorial, type EquipoParaElHistorial, type RondaParaElHistorial,
+} from '@/golf/ronda-libre/tarjeta-propia-por-guardar'
 import { courseHandicapsDeRonda } from '@/lib/data/ronda-libre'
 import { leerIndicesDelCliente } from '@/lib/data/indices-de-perfil-lectura'
-import { cargarHoyosDelScorer } from '@/lib/data/ronda-libre-scorer'
+import { cargarHoyosDelScorer, fetchEquiposDelScorer } from '@/lib/data/ronda-libre-scorer'
 import { conTimeout } from '@/lib/red/con-timeout'
 import { RONDA_ERRCODE } from '@/lib/data/ronda-libre-cierre'
 import { RONDA_NO_EXISTE } from '@/lib/data/ronda-libre-estado'
@@ -458,5 +462,27 @@ export async function tarjetaYaEnMiHistorial(supabase: Client, jugadorId: string
     .limit(1)
   if (error) return null
   return (data ?? []).length > 0
+}
+
+/**
+ * Quien anota una ronda CERRADA tiene su tarjeta fuera de su historial (`tarjetaPropiaParaElHistorial` + no está en
+ * `historical_rounds`): la ronda terminada se la ofrece. Decide si una tarjeta de copa cerrada (Finalizar, reabrir el
+ * scorer, la cerró otro) lleva a la copa o a la ronda (Fable LB-I P1-1). Los equipos se leen SIEMPRE completos (un
+ * celular puede tener solo los suyos, y el de club decide); los golpes de los `equiposEnPantalla` van encima de los
+ * leídos, hoyo por hoyo (`equiposConGolpesEnPantalla`).
+ * Lectura fallida = true: como la ronda terminada, ante la duda se ofrece.
+ */
+export async function tengoTarjetaPorGuardar(
+  supabase: Client,
+  ronda: RondaParaElHistorial & { id: string },
+  userId: string | null | undefined,
+  equiposEnPantalla: readonly EquipoParaElHistorial[] = [],
+): Promise<boolean> {
+  if (!userId || !tarjetaVaAlHistorial(ronda.formato_juego ?? null)) return false
+  if (!ronda.ronda_libre_jugadores.some(j => j.user_id === userId)) return false
+  const leidos: readonly EquipoParaElHistorial[] = await fetchEquiposDelScorer(supabase, ronda as unknown as Parameters<typeof fetchEquiposDelScorer>[1])
+  const mia = tarjetaPropiaParaElHistorial(ronda, userId, equiposConGolpesEnPantalla(leidos, equiposEnPantalla))
+  if (!mia) return false
+  return (await tarjetaYaEnMiHistorial(supabase, mia)) !== true
 }
 

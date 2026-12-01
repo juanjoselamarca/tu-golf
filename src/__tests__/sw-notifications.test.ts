@@ -36,7 +36,12 @@ function loadServiceWorker() {
   }
   const caches = { keys: async () => [], delete: async () => true }
   const source = readFileSync(path.resolve(process.cwd(), 'public/sw.js'), 'utf8')
-  vm.runInNewContext(source, { self, caches, Date, Promise, JSON, Set, fetch })
+  // sw.js carga el módulo de sin señal con importScripts: se evalúa en el mismo sandbox.
+  const sandbox: Record<string, unknown> = { self, caches, Date, Promise, JSON, Set, URL, fetch }
+  // Sin la query (`?h=<huella>`): la lleva para que el navegador actualice el SW, no es parte del nombre del archivo.
+  sandbox.importScripts = (ruta: string) =>
+    vm.runInContext(readFileSync(path.resolve(process.cwd(), 'public', ruta.replace(/^\//, '').split('?')[0]), 'utf8'), sandbox)
+  vm.runInNewContext(source, sandbox)
   return { listeners, showNotification, getSubscription, subscribe, fetch, postMessage }
 }
 

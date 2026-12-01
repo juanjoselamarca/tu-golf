@@ -27,6 +27,8 @@ export default function UnirsePage() {
     error,
     success,
     loadFailed,
+    enBorrador,
+    esOrganizador,
     guestName,
     setGuestName,
     guestHandicap,
@@ -46,10 +48,13 @@ export default function UnirsePage() {
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--bg)', padding: '0' }}>
-      <div style={{ padding: '24px 20px 0' }}>
-        <Link href={`/torneo/${slug}`} style={{ color: 'var(--text-2)', fontSize: '13px', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', minHeight: '44px' }}>
-          ← Volver al torneo
-        </Link>
+      {/* En borrador la ficha no es pública: «Volver al torneo» llevaría a «Página no encontrada». */}
+      <div style={{ padding: '24px 20px 0', minHeight: '44px' }}>
+        {!enBorrador && (
+          <Link href={`/torneo/${slug}`} style={{ color: 'var(--text-2)', fontSize: '13px', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', minHeight: '44px' }}>
+            ← Volver al torneo
+          </Link>
+        )}
       </div>
       <div style={{ maxWidth: '480px', margin: '0 auto', padding: '32px 20px' }}>
         <h1
@@ -97,6 +102,11 @@ export default function UnirsePage() {
           </div>
         )}
 
+        {!loading && enBorrador && (
+          /* LB-13: el link se compartió antes de abrir inscripciones. El torneo existe, pero sin ficha pública. */
+          <AvisoInscripcionesCerradas motivo="borrador" slug={slug} onRevisar={reintentarCarga} />
+        )}
+
         {!loading && tournament && (
           <>
             <TarjetaTorneoInscripcion tournament={tournament} />
@@ -119,12 +129,16 @@ export default function UnirsePage() {
                 onJoin={handleGuestJoin}
                 onReintentar={reintentarCarga}
               />
+            ) : motivoCerrado === 'borrador' && esOrganizador ? (
+              /* Antes que «Ya estás inscrito»: el organizador que juega su propio torneo debe saber que el link
+                 todavía no sirve para los demás (Fable E v2). */
+              <AvisoInscripcionesCerradas motivo={motivoCerrado} slug={slug} onRevisar={reintentarCarga} esOrganizador />
             ) : alreadyRegistered ? (
               <AvisoInscripcion tono="ok" titulo="Ya estás inscrito en este torneo">
                 <LinkVerLeaderboard slug={slug} />
               </AvisoInscripcion>
             ) : motivoCerrado ? (
-              <AvisoInscripcionesCerradas motivo={motivoCerrado} slug={slug} />
+              <AvisoInscripcionesCerradas motivo={motivoCerrado} slug={slug} onRevisar={reintentarCarga} esOrganizador={esOrganizador} />
             ) : capacity?.full ? (
               <AvisoTorneoCompleto capacity={capacity} slug={slug} />
             ) : profile && profile.indice == null ? (

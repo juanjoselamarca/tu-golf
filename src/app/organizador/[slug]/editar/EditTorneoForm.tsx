@@ -78,6 +78,8 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
   // `has_scores` solo mira hole_scores; un scramble anota en ronda_equipos, así que el estado es el
   // que cubre un torneo en juego sin golpes individuales.
   const formatLocked = !!tournament.has_scores || (tournament.status != null && tournament.status !== 'draft')
+  // La cancha se bloquea recién cuando el torneo empezó: ahí sus tarjetas ya nacieron sobre ella (LB-21).
+  const canchaLocked = !!tournament.has_scores || (tournament.status != null && tournament.status !== 'draft' && tournament.status !== 'open')
 
   const inputStyle = (field: string): React.CSSProperties => ({
     background: 'var(--input-bg)', border: `1px solid ${fieldError(field) ? 'var(--error-border)' : 'var(--input-border)'}`,
@@ -148,12 +150,14 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
           {/* Cancha */}
           <div ref={dropdownRef} style={{ position: 'relative' }}>
             <label style={labelStyle}>Cancha</label>
-            <input type="text" placeholder="Buscar cancha..." value={courseSearch}
+            {/* Con el torneo en juego la cancha no cambia: sus tarjetas ya nacieron sobre ella. */}
+            <input type="text" placeholder="Buscar cancha..." value={courseSearch} disabled={canchaLocked}
               onChange={(e) => { setCourseSearch(e.target.value); setSelectedCourse(null); setShowCourses(true) }}
-              onFocus={() => setShowCourses(true)}
-              style={{ ...inputStyle('course'), borderColor: fieldError('course') ? 'var(--error-border)' : selectedCourse ? 'var(--brand)' : 'rgba(122,143,168,0.3)' }} />
+              onFocus={() => { if (!canchaLocked) setShowCourses(true) }}
+              style={{ ...inputStyle('course'), opacity: canchaLocked ? 0.5 : 1, cursor: canchaLocked ? 'not-allowed' : undefined, borderColor: fieldError('course') ? 'var(--error-border)' : selectedCourse ? 'var(--brand)' : 'rgba(122,143,168,0.3)' }} />
             {selectedCourse && <div style={{ fontSize: '12px', color: 'var(--brand-on-bg)', marginTop: '4px' }}>✓ {selectedCourse.nombre}</div>}
             <FieldErr msg={fieldError('course')} />
+            {canchaLocked && <p style={{ fontSize: '12px', color: 'var(--text-2)', marginTop: '6px' }}>La cancha ya no se puede cambiar: el torneo empezó.</p>}
             {showCourses && filteredCourses.length > 0 && (
               <div style={{ position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0, background: 'var(--bg-surface)', border: '1px solid var(--border-md)', borderRadius: '8px', maxHeight: '200px', overflowY: 'auto', zIndex: 50 }}>
                 {filteredCourses.slice(0, 15).map((c) => (
