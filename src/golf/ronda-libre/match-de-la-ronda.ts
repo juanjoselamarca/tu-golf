@@ -14,6 +14,7 @@
  */
 
 import { modoDeJuego } from '@/golf/core/rules'
+import { parDelMatch } from './formato-tarjeta-de-grupo'
 import { calcularMatchPlay, hoyosSinTerminarDelMatch, scoresParaMatch, type MatchResult } from '@/golf/formats/match-play'
 import { hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import type { RondaLibre } from '@/types/ronda'
@@ -47,8 +48,9 @@ export function matchDeLaRonda(input: {
 }): MatchResult | null {
   const { ronda, scoresPorJugador, hoyos, courseHcpPorJugador, perspectivaId } = input
   if (ronda.formato_juego !== 'match_play') return null
-  const [j0, j1] = ronda.ronda_libre_jugadores
-  if (!j0 || !j1 || hoyos.length === 0) return null
+  const par = parDelMatch(ronda.ronda_libre_jugadores)
+  if (!par || hoyos.length === 0) return null
+  const [j0, j1] = par
   if (perspectivaId != null && perspectivaId !== j0.id && perspectivaId !== j1.id) return null
   const [a, b] = perspectivaId === j1.id ? [j1, j0] : [j0, j1]
 
@@ -109,5 +111,6 @@ export function golpesDelMatchEnHoyo(
 
 /** Lado del match de un jugador: el primero de la ronda es A (como en `matchDeLaRonda` sin perspectiva). */
 function perspectivaEnElMatch(jugadores: ReadonlyArray<{ id: string }>, jugadorId: string): 'a' | 'b' | null {
-  return jugadores[0]?.id === jugadorId ? 'a' : jugadores[1]?.id === jugadorId ? 'b' : null
+  const par = parDelMatch(jugadores)
+  return par?.[0].id === jugadorId ? 'a' : par?.[1].id === jugadorId ? 'b' : null
 }

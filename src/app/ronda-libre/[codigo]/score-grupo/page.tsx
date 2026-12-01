@@ -142,7 +142,7 @@ function ScorerDeGrupo() {
   const { handleTeamScoreChange, confirmarHoyo, completarEquiposConPar, foursomeInvertido, toggleFoursomeInvertido } =
     useTeamScoreSave({ codigo, parMap, teamEquipos, setTeamEquipos, setHasUnsaved, programarEnvio, enviarYa, sinParAutomatico, noConfirmanElHoyo })
   // Match play: mismo cálculo que el scorer individual y el historial (`matchDeLaRonda`).
-  const { matchResult } = useMatchPlayState({ ronda, scores, holeDataMap, playerHcp })
+  const { isMatchPlay, matchResult } = useMatchPlayState({ ronda, scores, holeDataMap, playerHcp })
   const jugadores = ronda?.ronda_libre_jugadores ?? SIN_JUGADORES
   // Timba libre: puntos, marcas y retiros (todo de GET /juego). En un skins, solo sus puntos especiales. Fuera de
   // los dos no pide nada.
@@ -471,7 +471,7 @@ function ScorerDeGrupo() {
               hcp={playerHcp[j.id] ?? 0}
               displayHcp={playerDisplayHcp[j.id]}
               dotHcp={getDotHcp(j.id)}
-              golpesEnHoyo={formatoJuego === 'match_play' ? (h: number) => strokesEnHoyo(j.id, h) : undefined}
+              golpesEnHoyo={isMatchPlay ? (h: number) => strokesEnHoyo(j.id, h) : undefined}
               siAllocByHole={siAllocByHole}
               ordenHoyos={ordenHoyos}
               holeDataMap={holeDataMap}

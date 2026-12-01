@@ -13,6 +13,7 @@
  */
 
 import { modoDeJuego } from '@/golf/core/rules'
+import { parDelMatch } from './formato-tarjeta-de-grupo'
 import { esHandicapUsable, golpesALaDiferenciaDelMasBajo } from '@/golf/formats/match-play'
 
 export interface JugadorDelMatchParaSi {
@@ -38,8 +39,9 @@ export interface MatchParaTablaDeSi {
 export function canchaDeLaTablaDeSi(input: MatchParaTablaDeSi): string | null {
   if (input.formato_juego !== 'match_play') return null
   if (modoDeJuego(input.modo_juego) !== 'neto') return null
-  if (input.jugadores.length !== 2) return null
-  const [a, b] = input.jugadores
+  const par = parDelMatch(input.jugadores)
+  if (!par) return null
+  const [a, b] = par
   // Misma regla que el motor: sin CH usable de alguno, nadie recibe.
   if (!esHandicapUsable(a.courseHandicap) || !esHandicapUsable(b.courseHandicap)) return null
   const golpes = golpesALaDiferenciaDelMasBajo([a.courseHandicap, b.courseHandicap])
