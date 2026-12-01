@@ -311,7 +311,7 @@ function ScorerDeGrupo() {
       {enTablaEnVivo && ronda ? (
         <div id={PANEL_DE_PESTANA('juego')} role="tabpanel" style={{ flex: 1, overflowY: 'auto', padding: '12px 8px', minHeight: 0 }}>
           <TablaEnVivoDelScorer
-            ronda={ronda} propios={teamEquipos} ajenos={equiposDeOtroCelular}
+            ronda={ronda} propios={teamEquipos} ajenos={equiposDeOtroCelular} torneo={torneo}
             parMap={parMap} holeDataMap={holeDataMap} playerHcp={playerHcp} playerDisplayHcp={playerDisplayHcp}
           />
         </div>
