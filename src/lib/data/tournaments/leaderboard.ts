@@ -380,15 +380,20 @@ export async function fetchRoundContexts(
   return out
 }
 
+/**
+ * Los grupos del torneo. Un error se propaga (no se devuelve `[]`): sin grupos la ficha no sabe que el torneo juega
+ * con tarjetas de grupo ni que es una copa, y mostraría otro resultado (el podio legacy) como si fuera el bueno.
+ */
 export async function fetchTournamentGroups(
   supabase: Client,
   tournamentId: string,
 ): Promise<DBTournamentGroupRow[]> {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('tournament_groups')
     .select('id, ronda_libre_id, name, tee_time, sort_order, tournament_group_players(player_id, jugador_ronda_id)')
     .eq('tournament_id', tournamentId)
     .order('sort_order')
+  if (error) throw error
   return (data as unknown as DBTournamentGroupRow[] | null) ?? []
 }
 
