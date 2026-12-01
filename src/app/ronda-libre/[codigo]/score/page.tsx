@@ -32,6 +32,7 @@ import { useRondaScoreData } from './hooks/useRondaScoreData'
 import { useScoreSave } from './hooks/useScoreSave'
 import { useFinalizeRonda } from './hooks/useFinalizeRonda'
 import { destinoDeLaRondaCerrada, useTerminarEnLaCopa } from './hooks/useTerminarEnLaCopa'
+import { rondaConGolpesEnPantalla } from '@/lib/data/ronda-libre-finalizar'
 import type { RondaLibre } from '@/types/ronda'
 import { useOfflineResync } from './hooks/useOfflineResync'
 import { useHoleScoreInput } from './hooks/useHoleScoreInput'
@@ -112,8 +113,11 @@ function ScorePageContent() {
   const destinoEnLaCopa = useRef<string | null>(null)
   const rondaRef = useRef<RondaLibre | null>(null)
   const authUserIdRef = useRef<string | null>(null)
+  const scoresRef = useRef<Record<string, Record<number, number>>>({})
   const onRondaFinalized = useCallback(() => {
-    void destinoDeLaRondaCerrada(codigo, destinoEnLaCopa.current, rondaRef.current ?? { ronda_libre_jugadores: [] }, authUserIdRef.current).then(a => router.replace(a))
+    // Con los golpes en pantalla, no los de la carga (Fable LB-I P2-1).
+    const r = rondaRef.current && rondaConGolpesEnPantalla(rondaRef.current, scoresRef.current)
+    void destinoDeLaRondaCerrada(codigo, destinoEnLaCopa.current, r, authUserIdRef.current).then(a => router.replace(a))
   }, [router, codigo])
   const onDiscardSuccess = useCallback(() => {
     router.push('/dashboard')
@@ -145,7 +149,7 @@ function ScorePageContent() {
   })
   // Match de copa (LB-I): terminado, a su match en el en vivo de la copa en vez de «Ronda terminada».
   const alTerminar = useTerminarEnLaCopa({ rondaId: ronda?.id ?? null, codigo, terminada: roundDone && cierreConfirmado })
-  useEffect(() => { destinoEnLaCopa.current = alTerminar.destinoEnLaCopa; rondaRef.current = ronda; authUserIdRef.current = authUserId }, [alTerminar.destinoEnLaCopa, ronda, authUserId])
+  useEffect(() => { destinoEnLaCopa.current = alTerminar.destinoEnLaCopa; rondaRef.current = ronda; authUserIdRef.current = authUserId; scoresRef.current = scores }, [alTerminar.destinoEnLaCopa, ronda, authUserId, scores])
 
   // Al volver de background (WhatsApp, etc.), flush scores pendientes a BD.
   // Sin esto, el WebSocket muerto + intervalos congelados causan un freeze

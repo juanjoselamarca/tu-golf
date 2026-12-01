@@ -198,7 +198,7 @@ function ScorerDeGrupo() {
     handicap,
   })
   const cerrando = finalizing || terminando
-  useIrAlResultadoSiCerrada({ rondaCerrada, finalizing: cerrando, codigo, torneo, historialPendiente })
+  useIrAlResultadoSiCerrada({ rondaCerrada, finalizing: cerrando, codigo, torneo, historialPendiente, ronda, userId: authUserId, scores, equipos: teamEquipos })
   // Con el aviso de sesión, "Iniciar sesión" navega a propósito y los golpes quedan en el teléfono: sin advertencia.
   useBeforeUnloadWarning(hasUnsaved && !sesionPerdida)
   // Mientras se finaliza o se descarta, o mientras cambia quién anota un equipo: ni golpes, ni finalizar, ni descartar (`tarjetaCongelada`).

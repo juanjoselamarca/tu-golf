@@ -50,11 +50,12 @@ export const PLAZO_ABRIR_LA_COPA_MS = 8000
 export async function destinoDeLaRondaCerrada(
   codigo: string,
   destinoEnLaCopa: string | null,
-  ronda: Parameters<typeof tengoTarjetaPorGuardar>[1],
+  ronda: Parameters<typeof tengoTarjetaPorGuardar>[1] | null,
   userId: string | null | undefined,
 ): Promise<string> {
   const laRonda = `/ronda-libre/${codigo}`
-  if (!destinoEnLaCopa) return laRonda
+  // Sin la ronda no se sabe si hay tarjeta por guardar: a la ronda (Fable LB-I P2-1).
+  if (!destinoEnLaCopa || !ronda) return laRonda
   const porGuardar = await conTimeout(tengoTarjetaPorGuardar(createClient(), ronda, userId), PLAZO_CARGA_SCORER_MS).catch(() => true)
   return porGuardar ? laRonda : destinoEnLaCopa
 }

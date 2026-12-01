@@ -616,7 +616,7 @@ describe('tengoTarjetaPorGuardar (Fable LB-I P1-1: reabrir un match de copa cerr
     return { from: () => q } as never
   }
   const ronda = (scores: Record<string, number>, formato = 'match_play') => ({
-    formato_juego: formato, ronda_libre_jugadores: [{ id: 'j1', user_id: 'u1', scores }, { id: 'j2', user_id: 'u2', scores: { 1: 4 } }],
+    id: 'r1', formato_juego: formato, ronda_libre_jugadores: [{ id: 'j1', user_id: 'u1', scores }, { id: 'j2', user_id: 'u2', scores: { 1: 4 } }],
   })
   it('mi tarjeta con golpes y fuera del historial: true; ya guardada: false', async () => {
     const { tengoTarjetaPorGuardar } = await import('./ronda-libre-finalizar')
@@ -634,5 +634,39 @@ describe('tengoTarjetaPorGuardar (Fable LB-I P1-1: reabrir un match de copa cerr
     expect(await tengoTarjetaPorGuardar(nunca, ronda({}), 'u1')).toBe(false)
     expect(await tengoTarjetaPorGuardar(nunca, ronda({ 1: 5 }), null)).toBe(false)
     expect(await tengoTarjetaPorGuardar(nunca, ronda({ 1: 5 }, 'skins'), 'u1')).toBe(false)
+  })
+})
+
+describe('tarjetaPropiaParaElHistorial: fuente única de «se ofrece guardar» (Fable LB-I v2 P2-2)', () => {
+  const ronda = (formato: string, scores: Record<string, number>) => ({
+    formato_juego: formato, ronda_libre_jugadores: [{ id: 'j1', user_id: 'u1', scores }, { id: 'j2', user_id: 'u2', scores: { 1: 4 } }],
+  })
+  it('tarjeta propia con golpes: su id; sin golpes, sin sesión, ajena o skins: null', async () => {
+    const { tarjetaPropiaParaElHistorial } = await import('./ronda-libre-finalizar')
+    expect(tarjetaPropiaParaElHistorial(ronda('match_play', { 1: 5 }), 'u1', [])).toBe('j1')
+    expect(tarjetaPropiaParaElHistorial(ronda('match_play', {}), 'u1', [])).toBeNull()
+    expect(tarjetaPropiaParaElHistorial(ronda('match_play', { 1: 5 }), null, [])).toBeNull()
+    expect(tarjetaPropiaParaElHistorial(ronda('match_play', { 1: 5 }), 'otro', [])).toBeNull()
+    expect(tarjetaPropiaParaElHistorial(ronda('skins', { 1: 5 }), 'u1', [])).toBeNull()
+  })
+  it('va solo por estructura (equipo de club): null', async () => {
+    const { tarjetaPropiaParaElHistorial } = await import('./ronda-libre-finalizar')
+    expect(tarjetaPropiaParaElHistorial(ronda('stroke_play', { 1: 5 }), 'u1', [{ jugadorIds: ['j1'], handicap_origen: 'club' }])).toBeNull()
+  })
+  it('bola compartida: cuentan los golpes del equipo, no los de la fila del jugador', async () => {
+    const { tarjetaPropiaParaElHistorial } = await import('./ronda-libre-finalizar')
+    expect(tarjetaPropiaParaElHistorial(ronda('scramble', {}), 'u1', [{ jugadorIds: ['j1', 'j2'], scores: { 1: 4 } }])).toBe('j1')
+    expect(tarjetaPropiaParaElHistorial(ronda('scramble', { 1: 5 }), 'u1', [{ jugadorIds: ['j1', 'j2'], scores: {} }])).toBeNull()
+  })
+})
+
+describe('rondaConGolpesEnPantalla (Fable LB-I v2 P2-1): se decide con lo anotado, no con la carga', () => {
+  it('los golpes en pantalla pisan a los de la carga, por jugador; el resto queda igual', async () => {
+    const { rondaConGolpesEnPantalla } = await import('./ronda-libre-finalizar')
+    const r = { id: 'r', ronda_libre_jugadores: [{ id: 'j1', scores: { 1: 5 } }, { id: 'j2', scores: null }] }
+    const out = rondaConGolpesEnPantalla(r, { j1: { 1: 4, 2: 6 } })
+    expect(out.ronda_libre_jugadores[0].scores).toEqual({ 1: 4, 2: 6 })
+    expect(out.ronda_libre_jugadores[1]).toBe(r.ronda_libre_jugadores[1])
+    expect(rondaConGolpesEnPantalla({ id: 'r', ronda_libre_jugadores: [{ id: 'j1', scores: null }] }, { j1: { 3: 4 } }).ronda_libre_jugadores[0].scores).toEqual({ 3: 4 })
   })
 })

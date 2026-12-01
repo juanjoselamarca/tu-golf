@@ -122,7 +122,7 @@ describe('useTerminarEnLaCopa — la navegación a la copa no llega (Fable LB-I 
 })
 
 describe('destinoDeLaRondaCerrada (Fable LB-I P1-1)', () => {
-  const ronda = { ronda_libre_jugadores: [] }
+  const ronda = { id: 'r1', ronda_libre_jugadores: [] }
   it('copa sin tarjeta propia por guardar: la copa; por guardar o sin poder saberlo: la ronda; sin copa: la ronda', async () => {
     porGuardar.valor = false
     expect(await destinoDeLaRondaCerrada('ABC', MATCH, ronda, 'u1')).toBe(MATCH)
@@ -131,6 +131,9 @@ describe('destinoDeLaRondaCerrada (Fable LB-I P1-1)', () => {
     porGuardar.valor = 'lanza'
     expect(await destinoDeLaRondaCerrada('ABC', MATCH, ronda, 'u1')).toBe('/ronda-libre/ABC')
     expect(await destinoDeLaRondaCerrada('ABC', null, ronda, 'u1')).toBe('/ronda-libre/ABC')
+    // Sin la ronda cargada no se sabe: a la ronda, nunca a la copa (Fable LB-I v2 P2-1).
+    porGuardar.valor = false
+    expect(await destinoDeLaRondaCerrada('ABC', MATCH, null, 'u1')).toBe('/ronda-libre/ABC')
     porGuardar.valor = false
   })
 })
