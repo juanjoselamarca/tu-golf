@@ -24,6 +24,7 @@ import { GroupsSection } from './components/GroupsSection'
 import { PuntajeDeLaCopaSection } from './components/PuntajeDeLaCopaSection'
 import { isMatchPlayFormat, resolveFormatoJuego } from '@/golf/formats'
 import { PlayersTable } from './components/PlayersTable'
+import { useCategoriaDeInscrito } from './hooks/useCategoriaDeInscrito'
 import { TournamentActionsBar } from './components/TournamentActionsBar'
 import { AccionesDeGestion } from './components/AccionesDeGestion'
 import { listPlayers, type PlayerRow } from '@/lib/data/tournaments/players'
@@ -133,13 +134,22 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
     (tournament.rounds ?? []).some((r) => r?.tee_assignment_mode === 'manual')
   const tees = useTees({ slug: tournament.slug, courseId: tournament.course_id })
   const [playersWithTees, setPlayersWithTees] = useState<PlayerRow[]>([])
+  // La categoría define el tee por defecto: tras cambiarla se recargan los tees asignados.
+  const [categoriasCambiadas, setCategoriasCambiadas] = useState(0)
+  const categoria = useCategoriaDeInscrito({
+    slug: tournament.slug, categories, setPlayers, tournamentStatus,
+    onGuardada: () => setCategoriasCambiadas((n) => n + 1),
+  })
   useEffect(() => {
     if (!teesManualMode) return
     const supabase = createClient()
+    // Una recarga por categoría guardada: solo la última vigente escribe (no gana la que llega al final).
+    let vigente = true
     void listPlayers(supabase, tournament.id)
-      .then(setPlayersWithTees)
+      .then((r) => { if (vigente) setPlayersWithTees(r) })
       .catch(() => { /* swallow: motor sigue funcionando con fallback */ })
-  }, [teesManualMode, tournament.id, players.length])
+    return () => { vigente = false }
+  }, [teesManualMode, tournament.id, players.length, categoriasCambiadas])
 
   return (
     // Holgura inferior = altura medida de la barra fija de acciones, así no tapa la tabla.
@@ -251,6 +261,9 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
           getPlayerGroupId={getPlayerGroupId}
           notaGruposFijos={notaGruposFijos}
           onAssignPlayer={handleAssignPlayer}
+          categories={categories}
+          onAssignCategory={categoria.cambiarCategoria}
+          guardandoCategoriaIds={categoria.guardandoIds}
           onWithdraw={handleDesinscribir}
           onDisqualify={handleDescalificar}
         />
@@ -308,6 +321,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
       {/* Modales de confirmación (reemplazan window.confirm nativo) */}
       <ConfirmModal {...lifecycleModalProps} />
       <ConfirmModal {...playersModalProps} />
+      <ConfirmModal {...categoria.confirmModalProps} />
     </div>
   )
 }

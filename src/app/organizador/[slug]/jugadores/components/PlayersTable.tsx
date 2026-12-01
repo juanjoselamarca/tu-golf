@@ -3,8 +3,9 @@
 import { useMemo, useState } from 'react'
 import { Users } from '@/components/icons'
 import { inputStyle } from '../styles'
-import type { Player, TournamentGroup } from '../types'
+import type { Category, Player, TournamentGroup } from '../types'
 import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
+import { torneoAdmiteCambiosDeInscritos } from '@/golf/tournament-status'
 
 type StatusFilter = 'all' | 'approved' | 'withdrawn' | 'disqualified'
 
@@ -26,6 +27,12 @@ interface Props {
    *  muestra como texto, no como select (#810). `null` = todavía se rearman. */
   notaGruposFijos: string | null
   onAssignPlayer: (playerId: string, groupId: string) => void
+  /** Categorías del torneo. Con 2 o más (en una copa son los lados), la categoría de cada jugador se cambia acá. */
+  categories: Category[]
+  onAssignCategory: (player: Player, categoryId: string | null) => void
+  /** Jugador cuya categoría se está guardando (su select queda tomado). */
+  /** Inscritos cuya categoría se está guardando (cada uno se bloquea solo). */
+  guardandoCategoriaIds: ReadonlySet<string>
   onWithdraw: (playerId: string) => void
   onDisqualify: (playerId: string) => void
 }
@@ -41,8 +48,11 @@ interface Props {
  *  inscrito es el índice; en uno 'raw' (viejo), un hándicap ya convertido. */
 export function PlayersTable({
   players, groups, tournamentStatus, hcpCalcMode,
-  getPlayerGroupId, notaGruposFijos, onAssignPlayer, onWithdraw, onDisqualify,
+  getPlayerGroupId, notaGruposFijos, onAssignPlayer, categories, onAssignCategory, guardandoCategoriaIds,
+  onWithdraw, onDisqualify,
 }: Props) {
+  // Con el torneo cerrado la categoría es texto: la copa lee el lado en vivo (la ruta también lo rechaza).
+  const eligeCategoria = categories.length >= 2 && torneoAdmiteCambiosDeInscritos(tournamentStatus)
   const { rotulo: rotuloHcp, formatear } = presentacionHandicapInscrito(hcpCalcMode)
   const [loadingPlayerId, setLoadingPlayerId] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
@@ -185,7 +195,24 @@ export function PlayersTable({
                     )}
                   </td>
                   <td style={{ padding: '12px 16px', color: 'var(--brand-on-bg)', fontSize: '14px', fontWeight: 600, fontFamily: '"DM Mono", monospace' }}>{p.handicap_at_registration != null ? formatear(p.handicap_at_registration) : '—'}</td>
-                  <td style={{ padding: '12px 16px', color: 'var(--text-2)', fontSize: '13px' }}>{p.categories?.name || '—'}</td>
+                  <td style={{ padding: '12px 16px', color: 'var(--text-2)', fontSize: '13px' }}>
+                    {eligeCategoria ? (
+                      <select
+                        aria-label={`Categoría de ${p.profiles?.name ?? p.player_name ?? 'jugador'}`}
+                        value={p.category_id ?? ''}
+                        disabled={guardandoCategoriaIds.has(p.id)}
+                        aria-busy={guardandoCategoriaIds.has(p.id)}
+                        onChange={(e) => onAssignCategory(p, e.target.value || null)}
+                        style={{
+                          ...inputStyle, padding: '6px 8px', minWidth: '120px', minHeight: '44px',
+                          ...(guardandoCategoriaIds.has(p.id) ? { opacity: 0.5, cursor: 'not-allowed' } : {}),
+                        }}
+                      >
+                        <option value="">Sin categoría</option>
+                        {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                      </select>
+                    ) : (p.categories?.name || '—')}
+                  </td>
                   <td style={{ padding: '12px 16px' }}>
                     {groups.length > 0 && notaGruposFijos ? (
                       // Grupos fijos: el nombre como texto pleno (legible al sol), no un select apagado.

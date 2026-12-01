@@ -142,6 +142,14 @@ export function torneoVisiblePublicamente(status: string | null | undefined): bo
   return !!status && (TORNEO_VISIBLE_PUBLICO_STATUSES as readonly string[]).includes(status)
 }
 
+/**
+ * ¿El organizador todavía puede cambiar a un inscrito (categoría/lado)? Antes de empezar y en juego, sí. Cerrado o
+ * publicado, no: el resultado de una copa se lee en vivo de `players.category_id`, y cambiarlo moviría puntos ya jugados.
+ */
+export function torneoAdmiteCambiosDeInscritos(status: string | null | undefined): boolean {
+  return torneoSinEmpezar(status) || torneoAceptaScores(status)
+}
+
 /** ¿El torneo sigue en borrador (el organizador todavía no lo abre)? Status escrito `draft`. */
 export function torneoEnBorrador(status: string | null | undefined): boolean {
   return status === 'draft'
