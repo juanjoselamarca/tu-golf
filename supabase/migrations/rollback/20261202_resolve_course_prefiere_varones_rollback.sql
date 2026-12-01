@@ -152,3 +152,7 @@ BEGIN
                             'holes_populated', v_populated, 'match_score', null);
 END;
 $function$;
+
+-- Privilegios: los mismos de antes (CREATE OR REPLACE los conserva; se declaran para que se lean acá).
+REVOKE ALL ON FUNCTION public.resolve_and_link_course(text, jsonb, real, text) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.resolve_and_link_course(text, jsonb, real, text) TO authenticated, service_role;

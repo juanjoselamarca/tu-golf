@@ -12,7 +12,7 @@
 -- Y tras redirigir a la canónica (la manual archivada apunta a la VARONES): si el jugador es de damas y esa VARONES
 -- tiene su DAMAS (mismo nombre_canonico y club FedeGolf, sin redirigir), se devuelve la DAMAS. Misma regla que el
 -- matcher TS (findBestCourseMatch con género).
--- Solo redefine la función (CREATE OR REPLACE conserva los GRANT). No toca datos.
+-- Solo redefine la función, con los mismos privilegios (se declaran al final). No toca datos.
 -- Rollback: supabase/migrations/rollback/20261202_resolve_course_prefiere_varones_rollback.sql
 
 CREATE OR REPLACE FUNCTION public.resolve_and_link_course(p_course_name text, p_par_per_hole jsonb DEFAULT NULL::jsonb, p_similarity_threshold real DEFAULT 0.8, p_genero text DEFAULT NULL::text)
@@ -183,3 +183,7 @@ BEGIN
                             'holes_populated', v_populated, 'match_score', null);
 END;
 $function$;
+
+-- Privilegios: los mismos de antes (CREATE OR REPLACE los conserva; se declaran para que se lean acá).
+REVOKE ALL ON FUNCTION public.resolve_and_link_course(text, jsonb, real, text) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.resolve_and_link_course(text, jsonb, real, text) TO authenticated, service_role;
