@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { CLAVE, DOMINIO, PREFIJO } from './base'
+import { CLAVE, DOMINIO, PREFIJO, PREFIJO_EMAIL, esCuentaDeLaSimulacion } from './base'
 
 /** Carta FedeGolf VARONES de Los Leones (LB-21): la que debe salir en el buscador. DAMAS es su hermana. */
 export const LEONES_VARONES = 'b1b6ba60-18f0-48a8-97c2-ef10e25fbe26'
@@ -43,8 +43,8 @@ export const EXTRA_PH = [
   j('p7', 'Ignacio Sim Larraín', 'M', 19.0, 'azul', false),
   j('p8', 'Cristián Sim Vial', 'M', 7.0, 'blanco'),
 ]
-export const ORGANIZADOR = { clave: 'org', nombre: 'Juanjo Sim Organizador', email: `org@${DOMINIO}` }
-export const email = (clave: string) => `${clave}@${DOMINIO}`
+export const ORGANIZADOR = { clave: 'org', nombre: 'Juanjo Sim Organizador', email: `${PREFIJO_EMAIL}org@${DOMINIO}` }
+export const email = (clave: string) => `${PREFIJO_EMAIL}${clave}@${DOMINIO}`
 
 /** Matches del Ryder (1-9): [junior, senior, valor]. El de capitanes vale 2. */
 export const MATCHES: Array<{ id: string; junior: string; senior: string; valor: number; anotador: string }> = [
@@ -93,11 +93,11 @@ export async function crearCuentas(admin: SupabaseClient): Promise<Record<string
 
 /**
  * Borra SOLO lo de la simulación: torneos cuyo nombre empieza con PREFIJO y del organizador simulado, sus rondas libres
- * (por FK en cascada o a mano) y las cuentas @DOMINIO. Idempotente.
+ * (por FK en cascada o a mano) y las cuentas `sim-lb-…@golfersplus-test.local`. Idempotente.
  */
 export async function limpiar(admin: SupabaseClient, log: (s: string) => void = console.log): Promise<void> {
   const { data: users } = await admin.auth.admin.listUsers({ perPage: 1000 })
-  const mias = (users?.users ?? []).filter((u) => u.email?.endsWith(`@${DOMINIO}`))
+  const mias = (users?.users ?? []).filter((u) => esCuentaDeLaSimulacion(u.email))
   const org = mias.find((u) => u.email === ORGANIZADOR.email)
   if (org) {
     const { data: ts } = await admin.from('tournaments').select('id, slug, name').eq('organizer_id', org.id)

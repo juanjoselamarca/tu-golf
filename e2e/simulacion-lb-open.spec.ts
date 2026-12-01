@@ -193,7 +193,7 @@ async function explorarInscripcion(browser: Browser, b: Bitacora, ev: Evento) {
   const p1 = await c1.newPage()
   await p1.goto(ev.portada)
   await foto(p1, '20-portada-anonimo')
-  await login(p1, 'j1@sim-lb.golfersplus-test.local')
+  await login(p1, email('j1'))
   await p1.goto(ev.portada)
   await foto(p1, '21-portada-con-sesion')
   await p1.goto(`/torneo/${ev.slugRyder}/unirse`)

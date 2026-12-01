@@ -6,11 +6,16 @@ import { PROD_REF, projectRefDe } from '../../../scripts/lib/supabase-ref.mjs'
 
 /**
  * Simulación del LB Open (jue 10-dic-2026, Los Leones) contra la BASE DE PRUEBAS. Todo lo que crea se marca con
- * PREFIJO (nombres de torneo) y DOMINIO (correos), y `limpiar()` borra solo eso. Nunca corre contra prod: la URL de
+ * PREFIJO (nombres de torneo) y PREFIJO_EMAIL (correos), y `limpiar()` borra solo eso. Nunca corre contra prod: la URL de
  * Supabase se verifica antes de crear el cliente admin.
  */
 export const PREFIJO = 'SIM LB'
-export const DOMINIO = 'sim-lb.golfersplus-test.local'
+/** Correos `sim-lb-<clave>@golfersplus-test.local`: el dominio EXACTO de pruebas, porque el seed diario aborta con
+ * cualquier cuenta fuera de él (un subdominio también cuenta como ajena). */
+export const DOMINIO = 'golfersplus-test.local'
+export const PREFIJO_EMAIL = 'sim-lb-'
+export const esCuentaDeLaSimulacion = (email?: string | null): boolean =>
+  !!email && email.startsWith(PREFIJO_EMAIL) && email.endsWith(`@${DOMINIO}`)
 export const CLAVE = 'SimLB-2026!pruebas'
 /** Raíz del repo principal aunque se corra desde un worktree (<repo>/.claude/worktrees/<slug>). */
 const RAIZ = process.cwd().replace(/[\\/]\.claude[\\/]worktrees[\\/][^\\/]+$/, '')
