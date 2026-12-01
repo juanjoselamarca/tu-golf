@@ -52,6 +52,15 @@ describe('/torneo/[slug]/unirse · organizador en su borrador', () => {
     expect(screen.getByRole('link', { name: 'Abrir inscripciones' }).getAttribute('href')).toBe('/organizador/copa/jugadores')
   })
 
+  it('torneo ya abierto: el organizador inscrito ve «Ya estás inscrito», sin aviso de borrador (Fable E v3)', () => {
+    estado.actual = {
+      ...CON_SESION, tournament: { ...BORRADOR, status: 'open', date_start: '2099-12-20' }, esOrganizador: true, alreadyRegistered: true,
+    }
+    render(<UnirsePage />)
+    expect(screen.getByText('Ya estás inscrito en este torneo')).toBeTruthy()
+    expect(screen.queryByText('Tu torneo está en borrador')).toBeNull()
+  })
+
   it('en borrador sin ser el organizador no hay link al panel: el aviso en tercera persona y «Volver a revisar»', () => {
     estado.actual = { ...CON_SESION, esOrganizador: false }
     render(<UnirsePage />)
