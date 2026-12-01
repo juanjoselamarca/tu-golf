@@ -15,6 +15,7 @@ import {
 } from '@/golf/formats/drives-scramble'
 import {
   drivesPendientes,
+  colaDeDrivesDeOtroTurno,
   marcarDriveConRespaldo,
   reenviarDrivesPendientes,
   type ResultadoDrives,
@@ -39,6 +40,8 @@ export interface DrivesDeUnEquipo {
 
 function cambiosDeLaCola(codigo: string): CambiosPorEquipo {
   const out: CambiosPorEquipo = {}
+  // De un turno anterior (A→B→A): el servidor ya no los toma; pintarlos taparía los drives que marcó el otro.
+  if (colaDeDrivesDeOtroTurno(codigo)) return out
   for (const d of drivesPendientes(codigo)) (out[d.equipoId] ??= {})[String(d.hoyo)] = d.valor
   return out
 }
@@ -61,12 +64,17 @@ export function useDrivesDelScorer(input: {
   currentHole: number
   conexion: string
   deshabilitado: boolean
+  /** Turno de la tarjeta de torneo pintada (`useRondaGrupoData.turnoPintado`): al repintar, lo confirmado antes ya no va encima. */
+  turnoPintado?: number | null
 }): (equipo: EquipoDelScorer) => DrivesDeUnEquipo | null {
-  const { codigo, drivesMinimo, teamEquipos, setTeamEquipos, ordenHoyos, currentHole, conexion, deshabilitado } = input
+  const { codigo, drivesMinimo, teamEquipos, setTeamEquipos, ordenHoyos, currentHole, conexion, deshabilitado, turnoPintado = null } = input
   const algunoAnota = teamEquipos.some(e => !!e.drive_jugadores)
   const [enCola, setEnCola] = useState<CambiosPorEquipo>({})
   const [confirmados, setConfirmados] = useState<CambiosPorEquipo>({})
   const leerCola = useCallback(() => setEnCola(cambiosDeLaCola(codigo)), [codigo])
+  // Repintada (la tarjeta volvió a este teléfono, A→B→A): lo que se confirmó en el turno anterior ya está en lo leído
+  // del servidor, o el otro anotador lo cambió. Quedaba encima toda la sesión y tapaba lo que marcó el otro.
+  useEffect(() => { setConfirmados({}) }, [turnoPintado])
 
   const alResultado = useCallback((r: ResultadoDrives) => {
     if (r.confirmados.length > 0) {

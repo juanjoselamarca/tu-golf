@@ -100,6 +100,17 @@ async function enviarPendientes(supabase: RondaLibreWriteClient, codigo: string,
 }
 
 /**
+ * La cola de drives se marcó en un turno que ya no es el de la pantalla (la tarjeta de torneo cambió de manos, aunque
+ * vuelva a este teléfono): el servidor ya no toma esos drives (un drive no se captura como tardío). No se pintan encima
+ * de lo que anotó el otro y se descartan al marcar uno nuevo.
+ */
+export function colaDeDrivesDeOtroTurno(codigo: string): boolean {
+  const turnoCola = turnoDeLaColaDeDrives.leer(codigo)
+  const vigente = turnoDelAnotador(codigo)
+  return turnoCola != null && vigente != null && turnoCola !== vigente
+}
+
+/**
  * Marca (o, con `jugador: null`, desmarca) el drive del equipo en un hoyo: queda pendiente en el teléfono antes del
  * primer `await` (la pantalla cambia al toque, con o sin señal) y se manda en serie.
  */
@@ -110,9 +121,7 @@ export function marcarDriveConRespaldo(
 ): Promise<ResultadoDrives> {
   // La tarjeta cambió de manos desde que se marcó la cola (subió el turno): esos drives el servidor ya no los toma
   // (`tarde`). Se descartan antes de marcar, para que el drive nuevo no viaje con el turno viejo y rebote con ellos.
-  const turnoCola = turnoDeLaColaDeDrives.leer(codigo)
-  const vigente = turnoDelAnotador(codigo)
-  if (turnoCola != null && vigente != null && turnoCola !== vigente) cola.escribir(codigo, {})
+  if (colaDeDrivesDeOtroTurno(codigo)) cola.escribir(codigo, {})
   turnoDeLaColaDeDrives.fijarSiVacia(codigo)
   cola.marcar(codigo, d.equipoId, { [d.hoyo]: d.jugador ?? SIN_DRIVE })
   return enSerie(codigo, () => enviarPendientes(supabase, codigo, { equipoId: d.equipoId, hoyo: d.hoyo }))

@@ -218,7 +218,7 @@ function ScorerDeGrupo() {
   const congelada = tarjetaCongelada({ finalizing, discarding, anotadorEnCurso: anotador.enCurso, terminando, repintando })
   // Drives del scramble (solo los equipos que los anotan; en el resto, nada cambia).
   const drivesDe = useDrivesDelScorer({
-    codigo, drivesMinimo: ronda?.drives_minimo ?? null, teamEquipos, setTeamEquipos, ordenHoyos, currentHole, conexion, deshabilitado: congelada,
+    codigo, drivesMinimo: ronda?.drives_minimo ?? null, teamEquipos, setTeamEquipos, ordenHoyos, currentHole, conexion, deshabilitado: congelada, turnoPintado,
   })
 
   const board = useGrupoScoreboard({
@@ -561,6 +561,7 @@ function ScorerDeGrupo() {
         finalizing={cerrando}
         terminaEquipo={unCelularPorEquipo}
         congelada={congelada}
+        actualizando={repintando}
         onPrev={nav.goToPrevHole}
         onNext={siguienteConDrive}
         onFinalize={finalizarConDrives}
