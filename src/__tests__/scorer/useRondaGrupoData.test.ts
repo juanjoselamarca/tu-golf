@@ -13,6 +13,7 @@ import { saveScorerGrupoSnapshot, saveGroupScores, loadScorerGrupoSnapshot, marc
 import { MENSAJE_SCORER_SIN_CONEXION, PLAZO_CARGA_SCORER_MS, REINTENTO_CARGA_MS } from '@/lib/data/ronda-libre-scorer'
 import { useAnotadorDeEquipo } from '@/app/ronda-libre/[codigo]/score-grupo/hooks/useAnotadorDeEquipo'
 import { MENSAJE_EQUIPOS_TARDAN } from '@/lib/data/ronda-libre-anotador'
+import { CONCEDE, QUITAR_CONCESION } from '@/golf/formats/match-play'
 import { marcarEquipoTomado } from '@/lib/ronda/equipos-tomados'
 
 const push = vi.fn()
@@ -26,6 +27,16 @@ const reclamarEquipo = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/data/ronda-libre-anotador', async (orig) => ({
   ...(await orig<typeof import('@/lib/data/ronda-libre-anotador')>()),
   reclamarEquipoDeRonda: reclamarEquipo,
+}))
+
+/** El torneo de la tarjeta (`fetchTorneoDeLaTarjeta`): null = ronda libre suelta; 'lanza' = la base falla. */
+const torneoDeLaTarjeta = vi.hoisted(() => ({ valor: null as unknown }))
+vi.mock('@/lib/data/tournaments/tarjetas-que-anoto', async (orig) => ({
+  ...(await orig<typeof import('@/lib/data/tournaments/tarjetas-que-anoto')>()),
+  fetchTorneoDeLaTarjeta: async () => {
+    if (torneoDeLaTarjeta.valor === 'lanza') throw new Error('Failed to fetch')
+    return torneoDeLaTarjeta.valor
+  },
 }))
 
 type SesionMock = { session: unknown; error: unknown } | 'lanza'
@@ -135,8 +146,42 @@ beforeEach(() => {
   replace.mockClear()
   sesion.valor = { session: { user: { id: 'u1', email: 'juanjo@x.cl' } }, error: null }
   carga.valor = { estado: 'ok', ronda: RONDA }
+  torneoDeLaTarjeta.valor = null
 })
 afterEach(() => vi.useRealTimers())
+
+describe('useRondaGrupoData — el torneo de la tarjeta viaja en la misma carga (vuelta 2 Fable, punto 3)', () => {
+  const LB = { slug: 'lb-open', nombre: 'LB Open', grupo: 'Salida 1' }
+  it('tarjeta de torneo: el torneo llega con la carga y queda en la copia local', async () => {
+    torneoDeLaTarjeta.valor = LB
+    const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.torneo).toEqual(LB)
+    expect(loadScorerGrupoSnapshot('B4F5Y2', 'u1')?.torneo).toEqual(LB)
+  })
+  it('ronda libre suelta: null (no undefined)', async () => {
+    const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.torneo).toBeNull()
+  })
+  it('la base no contesta el torneo: la carga cuenta como sin conexión y el torneo NO se da por «ronda libre»', async () => {
+    torneoDeLaTarjeta.valor = 'lanza'
+    const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(result.current.conexion).toBe('sin_conexion'))
+    expect(result.current.torneo).toBeUndefined()
+  })
+  it('sin servidor, desde la copia local: el torneo sale de la copia', async () => {
+    torneoDeLaTarjeta.valor = LB
+    const primera = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(primera.result.current.loading).toBe(false))
+    primera.unmount()
+    carga.valor = { estado: 'sin_conexion' }
+    const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.conexion).toBe('sin_conexion')
+    expect(result.current.torneo).toEqual(LB)
+  })
+})
 
 describe('useRondaGrupoData — quién anota la Timba (anotaLaRonda, sin bucle con /score)', () => {
   it('Timba sin modo admin: va a la ronda en vivo, nunca a /score (que la mandaría de vuelta)', async () => {
@@ -775,5 +820,19 @@ describe('useRondaGrupoData — lecturas vencidas se cancelan y nunca se aplican
     await new Promise(r => setTimeout(r, 20))
     expect(push).not.toHaveBeenCalledWith('/dashboard')
     expect(loadScorerGrupoSnapshot('B4F5Y2', 'u1')).not.toBeNull()
+  })
+})
+
+describe('deshacer «Gana el hoyo» sin red y recargar (vuelta 3 Fable, P0)', () => {
+  it('la BD aún tiene el CONCEDE y la cola el borrado: el hoyo queda vacío; unos golpes en la BD no se borran', async () => {
+    const j1 = { ...RONDA.ronda_libre_jugadores[0], scores: { 11: 4, 12: CONCEDE, 13: 5 } }
+    carga.valor = { estado: 'ok', ronda: { ...RONDA, ronda_libre_jugadores: [j1] } }
+    marcarPendientes('B4F5Y2', 'j1', { 12: QUITAR_CONCESION, 13: QUITAR_CONCESION })
+    const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.scores.j1[12]).toBeUndefined()
+    expect(result.current.scores.j1[13]).toBe(5)
+    expect(result.current.scores.j1[11]).toBe(4)
+    expect(result.current.golpesSinSubir).toBe(true) // el borrado sigue por subir
   })
 })

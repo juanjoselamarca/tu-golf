@@ -15,6 +15,7 @@
 import type { PostgrestError } from '@supabase/supabase-js'
 import { triggerRoundUpdatePush } from '@/lib/round-notifications'
 import type { ScoreSkins } from '@/golf/formats/skins/motor'
+import type { QuitarConcesion } from '@/golf/formats/match-play'
 import { esRechazoDelCierre } from '@/lib/data/ronda-libre-cierre'
 import { conTimeout } from '@/lib/red/con-timeout'
 
@@ -80,8 +81,9 @@ export interface SaveScoresInput {
   /**
    * hoyo → golpes. Se mergea server-side (`scores || delta`), nunca reemplaza. En un skins, un hoyo puede llevar `'X'`
    * («Fuera del hoyo»): la RPC la guarda en `fuera_del_hoyo` y borra los golpes de ese hoyo (y al revés).
+   * `QUITAR_CONCESION` (deshacer «Gana el hoyo»): la RPC borra el CONCEDE de ese hoyo y nada más.
    */
-  delta: Record<string | number, ScoreSkins>
+  delta: Record<string | number, ScoreSkins | QuitarConcesion>
   /** De `nuevaSecuencia()`, para reintentar el mismo contenido. Sin ella, cada llamada es un guardado nuevo. */
   seq?: number
 }

@@ -1,0 +1,74 @@
+import { describe, it, expect } from 'vitest'
+import { fetchTarjetasQueAnoto, fetchTorneoDeLaTarjeta, rutaDeLaTarjeta } from './tarjetas-que-anoto'
+
+type Llamada = { tabla: string; filtros: Array<[string, string, unknown]> }
+
+/** Cliente falso: cada `from(tabla)` responde lo de `respuestas[tabla]` y registra los filtros. */
+function clienteFalso(respuestas: Record<string, { data: unknown; error: unknown }>) {
+  const llamadas: Llamada[] = []
+  const supabase = {
+    from(tabla: string) {
+      const llamada: Llamada = { tabla, filtros: [] }
+      llamadas.push(llamada)
+      const q = {
+        select: () => q,
+        eq: (c: string, v: unknown) => { llamada.filtros.push(['eq', c, v]); return q },
+        match: (f: Record<string, unknown>) => { for (const [c, v] of Object.entries(f)) llamada.filtros.push(['eq', c, v]); return q },
+        in: (c: string, v: unknown) => { llamada.filtros.push(['in', c, v]); return q },
+        order: () => q,
+        limit: () => q,
+        then: (ok: (r: unknown) => unknown, ko?: (e: unknown) => unknown) => Promise.resolve(respuestas[tabla]).then(ok, ko),
+      }
+      return q
+    },
+  }
+  return { supabase: supabase as never, llamadas }
+}
+
+describe('tarjetas que anoto (frente D, LB Open)', () => {
+  it('cruza torneos: el anotador del Ryder ve también su tarjeta del Padre-Hijo, las de torneo primero', async () => {
+    const { supabase, llamadas } = clienteFalso({
+      rondas_libres: { data: [
+        { id: 'libre', codigo: 'LIB1', course_name: 'Los Leones' },
+        { id: 'ph', codigo: 'PH01', course_name: 'Los Leones' },
+        { id: 'ryder', codigo: 'RY01', course_name: 'Los Leones' },
+      ], error: null },
+      tournament_groups: { data: [
+        { ronda_libre_id: 'ryder', name: 'Match 2', tournaments: { slug: 'ryder', name: 'Ryder LB' } },
+        { ronda_libre_id: 'ph', name: 'Salida 4', tournaments: [{ slug: 'padre-hijo', name: 'Padre-Hijo' }] },
+      ], error: null },
+    })
+    const tarjetas = await fetchTarjetasQueAnoto(supabase, 'u1')
+    expect(tarjetas.map(t => t.codigo)).toEqual(['PH01', 'RY01', 'LIB1'])
+    expect(tarjetas[0].torneo).toEqual({ slug: 'padre-hijo', nombre: 'Padre-Hijo', grupo: 'Salida 4' })
+    expect(tarjetas[2].torneo).toBeNull()
+    // Solo las que anota (modo admin + admin_user_id) y en curso.
+    expect(llamadas[0].filtros).toEqual(expect.arrayContaining([
+      ['eq', 'admin_mode', true], ['eq', 'admin_user_id', 'u1'], ['eq', 'estado', 'en_curso'],
+    ]))
+  })
+
+  it('sin rondas no pregunta por los grupos', async () => {
+    const { supabase, llamadas } = clienteFalso({ rondas_libres: { data: [], error: null } })
+    expect(await fetchTarjetasQueAnoto(supabase, 'u1')).toEqual([])
+    expect(llamadas.map(l => l.tabla)).toEqual(['rondas_libres'])
+  })
+
+  it('un error de la base se propaga (no es «no tienes tarjetas»)', async () => {
+    const { supabase } = clienteFalso({ rondas_libres: { data: null, error: { code: '57014' } } })
+    await expect(fetchTarjetasQueAnoto(supabase, 'u1')).rejects.toEqual({ code: '57014' })
+  })
+
+  it('fetchTorneoDeLaTarjeta: null para una ronda libre suelta y el torneo para una tarjeta de grupo', async () => {
+    const vacio = clienteFalso({ tournament_groups: { data: [], error: null } })
+    expect(await fetchTorneoDeLaTarjeta(vacio.supabase, 'r1')).toBeNull()
+    const conTorneo = clienteFalso({ tournament_groups: { data: [{ ronda_libre_id: 'r1', name: null, tournaments: { slug: 's', name: 'LB Open' } }], error: null } })
+    expect(await fetchTorneoDeLaTarjeta(conTorneo.supabase, 'r1')).toEqual({ slug: 's', nombre: 'LB Open', grupo: null })
+    const error = clienteFalso({ tournament_groups: { data: null, error: { code: 'PGRST' } } })
+    await expect(fetchTorneoDeLaTarjeta(error.supabase, 'r1')).rejects.toBeTruthy()
+  })
+
+  it('rutaDeLaTarjeta lleva al scorer de grupo', () => {
+    expect(rutaDeLaTarjeta('AB12')).toBe('/ronda-libre/AB12/score-grupo')
+  })
+})

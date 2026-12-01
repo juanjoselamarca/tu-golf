@@ -22,6 +22,7 @@ import type { LivePlayer, LiveTeam, LiveMatch, LiveTournament } from './types'
 import { useTorneoEnVivo, INTERVALO_TORNEO_S } from './use-live-scores'
 import type { TorneoEnVivo } from '@/lib/data/tournaments/en-vivo'
 import LiveHeader from './LiveHeader'
+import { progresoDelEnVivo } from './progreso-en-vivo'
 import type { StatusAudience } from '@/golf/tournament-status'
 import LiveTabs, { type LiveTabValue } from './LiveTabs'
 import LiveFilterBar from './LiveFilterBar'
@@ -109,12 +110,11 @@ export default function LiveView({
     [players, teams, matches, data.categories],
   )
 
-  // Progreso: cuantos jugadores terminaron (THRU = total hoyos = "F")
-  const { completedCount, totalActivePlayers } = useMemo(() => {
-    const total = players.length
-    const completed = players.filter((p) => p.thru >= tournament.hole_count).length
-    return { completedCount: completed, totalActivePlayers: total }
-  }, [players, tournament.hole_count])
+  // Progreso: cuántos terminaron (THRU = total hoyos = "F"); en equipos cuenta equipos (LB-17).
+  const progreso = useMemo(
+    () => progresoDelEnVivo(tournament.format, tournament.hole_count, players, teams),
+    [tournament.format, tournament.hole_count, players, teams],
+  )
 
   const canEnableMyView = useMemo(() => {
     if (!initialUserId) return false
@@ -225,8 +225,7 @@ export default function LiveView({
         tournament={tournament}
         lastUpdate={lastUpdate}
         audiencia={audiencia}
-        completedCount={completedCount}
-        totalActivePlayers={totalActivePlayers}
+        progreso={progreso}
       />
       {isLive && (
         <RefreshStatus
