@@ -9,6 +9,7 @@ import { disqualifyPlayer, reinstatePlayer, withdrawPlayer } from '../player-sta
 type Fila = { id: string; user_id: string | null; status: string | null }
 let filas: Fila[]
 let updates: Array<{ cambios: Record<string, unknown>; filtros: Array<[string, unknown]> }>
+let estadoEnLaEscritura: Record<string, string>
 
 /** Supabase falso: lee `players` y registra el UPDATE con sus filtros. */
 function svcFalso() {
@@ -18,10 +19,16 @@ function svcFalso() {
       update: (cambios: Record<string, unknown>) => {
         const reg = { cambios, filtros: [] as Array<[string, unknown]> }
         updates.push(reg)
+        // Devuelve las filas que el UPDATE tocaría con sus filtros (id + status); `estadoEnLaEscritura`
+        // simula que alguien cambió el estado entre la lectura y la escritura.
+        const tocadas = () => filas.filter(f => reg.filtros.every(([c, v]) =>
+          c === 'id' ? (v as string[]).includes(f.id)
+            : c === 'status' ? (estadoEnLaEscritura[f.id] ?? f.status) === v
+            : true))
         const q = {
           in: (c: string, v: unknown) => { reg.filtros.push([c, v]); return q },
           eq: (c: string, v: unknown) => { reg.filtros.push([c, v]); return q },
-          then: (r: (x: { error: null }) => unknown) => r({ error: null }),
+          select: () => ({ then: (r: (x: unknown) => unknown) => r({ data: tocadas().map(f => ({ id: f.id })), error: null }) }),
         }
         return q
       },
@@ -33,7 +40,8 @@ const ORG = 'org'
 beforeEach(() => {
   anota.mockReset()
   updates = []
-  filas = [{ id: 'p1', user_id: 'u1', status: 'approved' }, { id: 'p2', user_id: null, status: 'approved' }]
+  estadoEnLaEscritura = {}
+  filas =[{ id: 'p1', user_id: 'u1', status: 'approved' }, { id: 'p2', user_id: null, status: 'approved' }]
 })
 
 describe('retiro (WD) desde el scorer de torneo', () => {
@@ -60,6 +68,25 @@ describe('retiro (WD) desde el scorer de torneo', () => {
     expect((await withdrawPlayer(svcFalso(), ORG, 'T1', ORG, 'in_progress', { player_id: 'p1' })).status).toBe(200)
     expect((await withdrawPlayer(svcFalso(), 'u1', 'T1', ORG, 'in_progress', { player_id: 'p1' })).status).toBe(200)
     expect(anota).not.toHaveBeenCalled()
+  })
+  it('carrera: el organizador pone DQ entre la lectura y la escritura → el anotador no lo pisa (409)', async () => {
+    anota.mockResolvedValue(true)
+    estadoEnLaEscritura = { p2: 'disqualified' }
+    const res = await withdrawPlayer(svcFalso(), 'anotador', 'T1', ORG, 'in_progress', { player_ids: ['p1', 'p2'] })
+    expect(res.status).toBe(409)
+    expect(updates[0].filtros).toContainEqual(['status', 'approved'])
+  })
+  it('carrera al deshacer: uno de la pareja ya no está en WD → 409, nunca éxito parcial', async () => {
+    anota.mockResolvedValue(true)
+    filas = filas.map(f => ({ ...f, status: 'withdrawn' }))
+    estadoEnLaEscritura = { p1: 'approved' }
+    const res = await reinstatePlayer(svcFalso(), 'anotador', 'T1', ORG, 'in_progress', { player_ids: ['p1', 'p2'] })
+    expect(res.status).toBe(409)
+  })
+  it('el organizador retira sin guard de estado (puede retirar a un inscrito pendiente)', async () => {
+    const res = await withdrawPlayer(svcFalso(), ORG, 'T1', ORG, 'in_progress', { player_id: 'p1' })
+    expect(res.status).toBe(200)
+    expect(updates[0].filtros.some(([c]) => c === 'status')).toBe(false)
   })
   it('el anotador no descalifica', async () => {
     anota.mockResolvedValue(true)

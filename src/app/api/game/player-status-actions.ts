@@ -89,11 +89,21 @@ async function setPlayerStatus(
     ? { status: INSCRITO_APROBADO_STATUS, status_reason: null, status_changed_at: new Date().toISOString() }
     : { status: cambio, status_reason: typeof reason === 'string' ? reason : null, status_changed_at: new Date().toISOString() }
   let update = svc.from('players').update(cambios).in('id', ids).eq('tournament_id', tournamentId)
-  // Deshacer solo saca del WD: un DQ (o un inscrito que ya compite) no cambia por acá.
-  if (cambio === 'reinstate') update = update.eq('status', 'withdrawn')
-  const { error } = await update
+  // Guard en la escritura, no solo en la lectura (Fable D2 v2): si el organizador cambia el estado entre ambas
+  // (p. ej. un DQ), el UPDATE no lo pisa. Deshacer solo saca del WD; el anotador solo retira a quien compite.
+  const estadoEsperado = cambio === 'reinstate' ? 'withdrawn'
+    : cambio === 'withdrawn' && !isOrganizer ? INSCRITO_APROBADO_STATUS
+    : null
+  if (estadoEsperado) update = update.eq('status', estadoEsperado)
+  const { data: cambiadas, error } = await update.select('id')
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  // Pareja a medias: si alguien cambió de estado en el intertanto, no se responde éxito por un cambio parcial.
+  if (estadoEsperado && (cambiadas?.length ?? 0) < ids.length) {
+    return NextResponse.json(
+      { error: 'El estado de un jugador cambió recién. Recarga la tarjeta y revisa.' }, { status: 409 },
+    )
+  }
 
   return NextResponse.json({ success: true, status: cambio === 'reinstate' ? INSCRITO_APROBADO_STATUS : cambio })
 }
