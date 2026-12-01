@@ -149,3 +149,21 @@ describe('mapTournamentForInsert — handicap de juego (hcp_pct)', () => {
     expect(mapTournamentForInsert(config({ format: 'match_play', hcp_pct: 90 }), META).hcp_pct).toBe(90)
   })
 })
+
+describe('mapTournamentForInsert — hoyo de salida (Padre-Hijo LB Open por el 10)', () => {
+  const ronda = (hole_count: 9 | 18, hoyo_inicio?: 1 | 10) => [
+    { round_number: 1, date: '2026-12-10', course_id: 'course-uuid', hole_count, hoyo_inicio, tee_assignment_mode: 'per_player' as const },
+  ]
+  it('scramble de 9 por el 10 → hoyo_inicio 10', () => {
+    const row = mapTournamentForInsert(config({ format: 'scramble', team_config: TEAM, rounds: ronda(9, 10) }), META)
+    expect(row).toMatchObject({ hole_count: 9, hoyo_inicio: 10 })
+  })
+  it('sin el campo (borradores viejos) → 1', () => {
+    expect(mapTournamentForInsert(config(), META).hoyo_inicio).toBe(1)
+    expect(mapTournamentForInsert(config({ format: 'scramble', team_config: TEAM, rounds: ronda(9) }), META).hoyo_inicio).toBe(1)
+  })
+  it('un 10 que el motor no juega (18 hoyos o match play) se guarda como 1', () => {
+    expect(mapTournamentForInsert(config({ format: 'scramble', team_config: TEAM, rounds: ronda(18, 10) }), META).hoyo_inicio).toBe(1)
+    expect(mapTournamentForInsert(config({ format: 'match_play', rounds: ronda(9, 10) }), META).hoyo_inicio).toBe(1)
+  })
+})

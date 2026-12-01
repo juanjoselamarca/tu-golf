@@ -17,6 +17,7 @@ import type { TournamentConfig, RoundConfig } from '@/lib/draft/types'
 import { aplicarCambioDeRonda, nuevaRondaDesde, patchAlEliminarRonda } from '@/lib/draft/rounds-defaults'
 import { limitesFechaTorneo } from '@/golf/tournament-fechas'
 import { excedeRondasDeTorneo } from '@/golf/tournament-rounds'
+import { opcionDeHoyosActual, opcionDeHoyosPorValor, opcionesDeHoyosDelTorneo } from '@/golf/torneo/opciones-de-hoyos'
 
 import type { CourseOption } from '../types'
 import { InlineFieldError, useFieldErrors } from '../components/InlineFieldError'
@@ -42,6 +43,8 @@ export function RondasSection({ config, applyChange, courses }: RondasSectionPro
   // vez por montaje: el margen es de días, no de segundos.
   const limitesFecha = useMemo(() => limitesFechaTorneo(new Date()), [])
   const fieldError = useFieldErrors()
+  // «18 hoyos», «Hoyos 1-9» y, si el formato puede salir por el 10 (scramble, foursome), «Hoyos 10-18».
+  const opcionesHoyos = useMemo(() => opcionesDeHoyosDelTorneo(config.format), [config.format])
 
   const updateAt = (idx: number, patch: Partial<RoundConfig>) => {
     const next = aplicarCambioDeRonda(rounds, idx, patch)
@@ -131,13 +134,16 @@ export function RondasSection({ config, applyChange, courses }: RondasSectionPro
                   <select
                     id={`r-holes-${idx}`}
                     style={inputStyle}
-                    value={round.hole_count}
-                    onChange={(e) =>
-                      updateAt(idx, { hole_count: Number(e.target.value) as 9 | 18 })
-                    }
+                    value={opcionDeHoyosActual(round.hole_count, round.hoyo_inicio, config.format).valor}
+                    onChange={(e) => {
+                      // Cantidad y salida viajan juntas: 18 hoyos o «Hoyos 1-9» dejan la salida en el 1.
+                      const elegida = opcionDeHoyosPorValor(e.target.value, config.format)
+                      updateAt(idx, { hole_count: elegida.holeCount, hoyo_inicio: elegida.hoyoInicio })
+                    }}
                   >
-                    <option value={18}>18</option>
-                    <option value={9}>9</option>
+                    {opcionesHoyos.map((o) => (
+                      <option key={o.valor} value={o.valor}>{o.label}</option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -249,6 +255,9 @@ const labelStyle: React.CSSProperties = {
 }
 
 const inputStyle: React.CSSProperties = {
+  // ≥44px de alto: se elige en la cancha o con apuro, con el dedo (checklist de uso en cancha).
+  minHeight: 44,
+  boxSizing: 'border-box',
   padding: '8px 10px',
   borderRadius: 8,
   border: '1px solid var(--border)',

@@ -19,7 +19,7 @@ export async function POST(_req: NextRequest, props: { params: Promise<{ tournam
 
   const { data: src, error: sErr } = await supabase
     .from('tournaments')
-    .select('id, name, format, modo_juego, hcp_pct, team_config, description, hole_count, tees, use_handicap, course_id, organizer_id, total_rounds, date_start')
+    .select('id, name, format, modo_juego, hcp_pct, team_config, description, hole_count, hoyo_inicio, tees, use_handicap, course_id, organizer_id, total_rounds, date_start')
     .eq('id', params.tournamentId)
     .single()
 

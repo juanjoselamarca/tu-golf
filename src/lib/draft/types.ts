@@ -74,6 +74,11 @@ export interface RoundConfig {
   date: string | null              // ISO date
   course_id: string | null
   hole_count: 9 | 18
+  /**
+   * Hoyo de salida (`tournaments.hoyo_inicio`): 10 = un 9 que juega la vuelta (10-18). Sin el campo, por el 1. Al
+   * publicar pasa por `hoyoDeSalidaEfectivo`; el selector lo arma `opcionesDeHoyosDelTorneo`.
+   */
+  hoyo_inicio?: 1 | 10
   tee_assignment_mode: 'per_player' | 'per_category' | 'manual'
   custom_si?: Record<string, number>
   notes?: string
