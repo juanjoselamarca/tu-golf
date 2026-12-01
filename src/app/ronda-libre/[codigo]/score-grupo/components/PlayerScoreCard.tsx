@@ -235,7 +235,7 @@ export function PlayerScoreCard({
         ) : sinValorPorDefecto && playerScore == null && !conX ? (
           <NumeroVacioDelHoyo par={par} onTocar={() => onChange(0)} theme={theme} />
         ) : (
-        <div style={{ textAlign: 'center', minWidth: '80px', ...(porReemplazar ? { background: 'rgba(196,153,42,0.2)', border: '2px solid #C4992A', borderRadius: '12px', padding: '4px 6px' } : {}) }}>
+        <div style={{ textAlign: 'center', minWidth: '80px', ...(porReemplazar ? { background: 'rgba(196,153,42,0.2)', border: '2px solid var(--brand)', borderRadius: '12px', padding: '4px 6px' } : {}) }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
             <div style={{
               fontFamily: 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace',
@@ -365,7 +365,7 @@ function ChipGanaElHoyo({ gano, porConfirmar, onTocar, theme }: { gano: boolean;
         ...(gano
           ? { background: theme.text, color: theme.card, border: `1px solid ${theme.text}` }
           : porConfirmar
-            ? { background: 'rgba(196,153,42,0.16)', color: 'var(--brand-on-bg)', border: '2px solid #C4992A' }
+            ? { background: 'rgba(196,153,42,0.16)', color: 'var(--brand-on-bg)', border: '2px solid var(--brand)' }
             : { background: 'transparent', color: theme.text, border: `1px solid ${theme.buttonBorder}` }),
       }}>
         {gano ? '✓ Ganó el hoyo' : porConfirmar ? 'Toca otra vez' : 'Gana el hoyo'}
