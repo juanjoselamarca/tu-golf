@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import type { CopaEnVivo, HoyoDelMatchEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
+import CopaRyder from './CopaRyder'
+
+const hoyo = (numero: number, extra: Partial<HoyoDelMatchEnVivo> = {}): HoyoDelMatchEnVivo => ({
+  numero, par: 4, golpesA: 4, golpesB: 4, recibeA: 0, recibeB: 0, resultado: 'halved', estado: 0, trasElCierre: false, ...extra,
+})
+const SIN_JUGAR = { resultado: 'not_played' as const, golpesA: null, golpesB: null }
+
+// Lienzo 10b: Pérez (Junior) 1 UP con 3 por jugar. La tarjeta viene al revés (Ross primero): se orienta.
+// Hoyo 5: Ross le da el hoyo a Pérez (concesión). Ross recibe golpe en el 4 y en el 7.
+const perezRoss: MatchEnVivo = {
+  id: 'g3', grupo: 'Match 3', codigo: 'R3', a: { nombre: 'Cristián Ross', lado: 'B' }, b: { nombre: 'Agustín Pérez', lado: 'A' },
+  estado: 'en_juego', marcador: '1 UP', lider: 'b', jugados: 6,
+  hoyos: [
+    hoyo(1), hoyo(2),
+    hoyo(3, { golpesA: 4, golpesB: 3, resultado: 'won_b', estado: -1 }),
+    hoyo(4, { golpesA: 6, golpesB: 5, recibeA: 1, resultado: 'halved', estado: -1 }),
+    hoyo(5, { golpesA: null, golpesB: null, resultado: 'conceded_a', estado: -2 }),
+    hoyo(6, { golpesA: 3, golpesB: 4, resultado: 'won_a', estado: -1 }),
+    hoyo(7, { ...SIN_JUGAR, recibeA: 1, estado: -1 }), hoyo(8, { ...SIN_JUGAR, estado: -1 }), hoyo(9, { ...SIN_JUGAR, estado: -1 }),
+  ],
+}
+const ruizCorrea: MatchEnVivo = {
+  id: 'g1', grupo: 'Match 1', codigo: 'R1', a: { nombre: 'Tomás Lamarca', lado: 'A' }, b: { nombre: 'Juan José Lamarca', lado: 'B' },
+  estado: 'por_cerrar', marcador: '2&1', lider: 'a', jugados: 8,
+  hoyos: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => hoyo(n, { resultado: n <= 2 ? 'won_a' : 'halved', estado: 2 })).concat(hoyo(9, { ...SIN_JUGAR, estado: 2, trasElCierre: true })),
+}
+const copa: CopaEnVivo = {
+  lados: { A: { id: 'j', nombre: 'Junior' }, B: { id: 's', nombre: 'Senior' } },
+  marcador: {
+    oficial: { A: 1.5, B: 0.5 }, proyectado: { A: 3, B: 1 }, cerrados: 2, porCerrar: 1, enJuego: 1, sinEmpezar: 2,
+    puntosParaGanar: 3.5, decidida: null, virtual: null,
+  },
+  matches: [ruizCorrea, perezRoss],
+}
+
+const textoDe = (el: HTMLElement) => el.textContent?.replace(/\s+/g, ' ').trim()
+
+describe('CopaRyder (lienzo 10 · 10b · 10c)', () => {
+  it('lista: marcador por equipo, «primero a 3½», Junior a la izquierda y lo que queda al centro', () => {
+    render(<CopaRyder copa={copa} />)
+    expect(screen.getByLabelText('Junior: 1½ puntos')).toBeTruthy()
+    expect(screen.getByLabelText('Senior: ½ puntos')).toBeTruthy()
+    expect(screen.getByText('Gana el primero en llegar a 3½')).toBeTruthy()
+    const filas = screen.getAllByRole('button', { expanded: false })
+    expect(textoDe(filas[0])).toBe('Tomás LamarcaGanó 2&1Falta cerrar la tarjetaJuan José Lamarca')
+    expect(textoDe(filas[1])).toBe('Agustín Pérez1 UPquedan 3Cristián Ross')
+    expect(filas[1].getAttribute('aria-label')).toBe('Agustín Pérez contra Cristián Ross. Agustín Pérez 1 UP, quedan 3')
+  })
+
+  it('tocar un match lo abre en su lugar con el titular y la tira de 9 hoyos', () => {
+    render(<CopaRyder copa={copa} />)
+    fireEvent.click(screen.getByRole('button', { name: /^Agustín Pérez contra/ }))
+    expect(screen.getByText('1 UP Pérez con 3 por jugar')).toBeTruthy()
+    expect(screen.getByText('6 de 9 hoyos')).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Hoyo 3 · Par 4 · Agustín gana' })).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Hoyo 4 · Par 4 · Empate · con golpe' })).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Hoyo 5 · Par 4 · Agustín gana' })).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Hoyo 7 · Par 4 · Por jugar · con golpe' })).toBeTruthy()
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+
+  it('«Ver hoyo a hoyo» despliega la tabla; en el hoyo dado el ganador lleva su círculo y el otro «—»', () => {
+    render(<CopaRyder copa={copa} />)
+    fireEvent.click(screen.getByRole('button', { name: /^Agustín Pérez contra/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ver hoyo a hoyo' }))
+    const tabla = screen.getByRole('table')
+    const encabezados = within(tabla).getAllByRole('columnheader').map(textoDe)
+    expect(encabezados).toEqual(['HOYO', 'Pérez', 'MATCH', 'Ross'])
+    const fila5 = within(tabla).getAllByRole('row')[5]
+    expect(within(fila5).getByRole('img', { name: 'Pérez: le dieron el hoyo' })).toBeTruthy()
+    const dio = within(fila5).getByRole('img', { name: 'Ross: dio el hoyo' })
+    expect(textoDe(dio)).toBe('—')
+    expect(textoDe(fila5)).toContain('2UP')
+    expect(within(tabla).getByRole('img', { name: 'Ross: 6, recibe 1 golpe' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Ocultar hoyo a hoyo' })).toBeTruthy()
+  })
+})

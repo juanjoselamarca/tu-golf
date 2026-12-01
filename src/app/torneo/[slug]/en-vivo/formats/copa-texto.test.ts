@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import type { CopaEnVivo, HoyoDelMatchEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import {
-  estadoDelMatch, estadoTrasElHoyo, golpesDelHoyo, indiceInicialDelHoyo, marcadorConNombre,
-  marcadorCorto, puntosDeCopa, resultadoDelHoyo, titularDeLaCopa,
+  columnaDelMatch, hoyosDelDuelo, hoyosQueQuedan, marcadorConNombre, nombresCortos, orientarMatch, puntosDeCopa,
+  titularDeLaCopa, titularDelMatch,
 } from './copa-texto'
 
 const hoyo = (numero: number, extra: Partial<HoyoDelMatchEnVivo> = {}): HoyoDelMatchEnVivo => ({
@@ -33,36 +33,68 @@ describe('copa-texto', () => {
     expect(titularDeLaCopa({ lados: null, marcador: null, matches: [] })).toBeNull()
   })
 
-  it('estado del match: por salir, tras el hoyo, por cerrar, final', () => {
-    expect(estadoDelMatch(match({ estado: 'sin_empezar' }))).toBe('Por salir')
-    expect(estadoDelMatch(match())).toBe('Tras el hoyo 1')
-    expect(estadoDelMatch(match({ estado: 'por_cerrar' }))).toBe('Falta cerrar la tarjeta')
-    expect(estadoDelMatch(match({ estado: 'cerrado' }))).toBe('Final')
+  // 9 hoyos: 6 jugados (Ana 1 UP) y 3 por jugar, como el lienzo 10b.
+  const nueve = (): MatchEnVivo => match({
+    a: { nombre: 'Agustín Pérez', lado: 'A' }, b: { nombre: 'Cristián Ross', lado: 'B' }, jugados: 6,
+    hoyos: [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => n <= 6 ? hoyo(n) : hoyo(n, { resultado: 'not_played', golpesA: null, golpesB: null })),
   })
 
-  it('marcador con nombre', () => {
+  it('columna central: estado grande y lo que queda', () => {
+    expect(columnaDelMatch(match({ estado: 'sin_empezar', marcador: '', lider: null, jugados: 0 }))).toEqual({ principal: 'Por salir', secundaria: null })
+    expect(columnaDelMatch(nueve())).toEqual({ principal: '1 UP', secundaria: 'quedan 3' })
+    expect(columnaDelMatch({ ...nueve(), marcador: 'AS', lider: null })).toEqual({ principal: 'Iguales', secundaria: 'quedan 3' })
+    expect(columnaDelMatch(match())).toEqual({ principal: '1 UP', secundaria: 'queda 1' })
+    expect(columnaDelMatch(match({ estado: 'cerrado', marcador: '2&1', lider: 'a' }))).toEqual({ principal: 'Ganó 2&1', secundaria: 'Final' })
+    expect(columnaDelMatch(match({ estado: 'cerrado', marcador: 'AS', lider: null }))).toEqual({ principal: 'Empate', secundaria: '½ y ½' })
+    expect(columnaDelMatch(match({ estado: 'por_cerrar', marcador: '2&1', lider: 'b' }))).toEqual({ principal: 'Ganó 2&1', secundaria: 'Falta cerrar la tarjeta' })
+  })
+
+  it('lo que queda no cuenta los hoyos después del cierre', () => {
+    const cerrado = match({ hoyos: [hoyo(1), hoyo(2, { resultado: 'not_played', trasElCierre: true }), hoyo(3, { resultado: 'not_played' })] })
+    expect(hoyosQueQuedan(cerrado)).toBe(1)
+  })
+
+  it('titular del match abierto', () => {
+    expect(titularDelMatch(nueve())).toEqual({ titular: '1 UP Pérez con 3 por jugar', detalle: '6 de 9 hoyos' })
+    expect(titularDelMatch({ ...nueve(), marcador: 'AS', lider: null })).toEqual({ titular: 'Iguales con 3 por jugar', detalle: '6 de 9 hoyos' })
+    expect(titularDelMatch({ ...nueve(), estado: 'cerrado', marcador: '4&3', lider: 'b' })).toEqual({ titular: 'Ganó Ross 4&3', detalle: 'Final' })
+    expect(titularDelMatch({ ...nueve(), estado: 'por_cerrar', marcador: 'AS', lider: null })).toEqual({ titular: 'Empate, ½ punto cada uno', detalle: 'Falta cerrar la tarjeta' })
+    expect(titularDelMatch(match({ estado: 'sin_empezar' }))).toEqual({ titular: 'Por salir', detalle: null })
+  })
+
+  it('nombres cortos: apellido; si se repite, nombre de pila; si también, completo', () => {
+    expect(nombresCortos('Agustín Pérez', 'Cristián Ross')).toEqual({ a: 'Pérez', b: 'Ross' })
+    expect(nombresCortos('Tomás Lamarca', 'Juan José Lamarca')).toEqual({ a: 'Tomás', b: 'Juan' })
+    expect(nombresCortos('Juan Ruiz', 'Juan Ruiz')).toEqual({ a: 'Juan Ruiz', b: 'Juan Ruiz' })
+    expect(nombresCortos('Ana', 'Beto')).toEqual({ a: 'Ana', b: 'Beto' })
+  })
+
+  it('marcador con nombre (lector de pantalla)', () => {
     expect(marcadorConNombre(match())).toBe('Ana 1 UP')
     expect(marcadorConNombre(match({ estado: 'cerrado', marcador: '3&2', lider: 'b' }))).toBe('Beto gana 3&2')
     expect(marcadorConNombre(match({ marcador: 'AS', lider: null }))).toBe('AS')
     expect(marcadorConNombre(match({ estado: 'cerrado', marcador: 'AS', lider: null }))).toBe('Empate')
     expect(marcadorConNombre(match({ estado: 'sin_empezar', marcador: '', lider: null }))).toBe('')
-    expect(marcadorCorto(match({ estado: 'cerrado', marcador: '3&2', lider: 'b' }))).toBe('3&2')
-    expect(marcadorCorto(match({ estado: 'por_cerrar', marcador: 'AS', lider: null }))).toBe('Empate')
   })
 
-  it('hoyo: golpes, concesión, resultado y estado tras el hoyo', () => {
-    expect(golpesDelHoyo(hoyo(1), 'a')).toBe('4')
-    expect(golpesDelHoyo(hoyo(1, { resultado: 'conceded_b', golpesB: null }), 'b')).toBe('Conc.')
-    expect(golpesDelHoyo(hoyo(1, { golpesA: null }), 'a')).toBe('—')
-    expect(resultadoDelHoyo(hoyo(1, { resultado: 'conceded_b' }), 'Ana', 'Beto')).toBe('Beto concedió')
-    expect(resultadoDelHoyo(hoyo(1, { resultado: 'not_played', trasElCierre: true }), 'Ana', 'Beto')).toBe('No se jugó: el match ya estaba cerrado')
-    expect(estadoTrasElHoyo(hoyo(1, { estado: -2 }), 'Ana', 'Beto')).toBe('Beto 2 UP')
-    expect(estadoTrasElHoyo(hoyo(1, { estado: 0, resultado: 'halved' }), 'Ana', 'Beto')).toBe('AS')
+  it('orientar: el del primer equipo a la izquierda, con todo dado vuelta', () => {
+    const alReves = match({
+      a: { nombre: 'Beto', lado: 'B' }, b: { nombre: 'Ana', lado: 'A' }, lider: 'a',
+      hoyos: [hoyo(1, { golpesA: 4, golpesB: 5, recibeA: 1, recibeB: 0, resultado: 'won_a', estado: 1 }), hoyo(2, { resultado: 'conceded_b', golpesA: null, golpesB: null, estado: 2 })],
+    })
+    const o = orientarMatch(alReves)
+    expect(o.a.nombre).toBe('Ana')
+    expect(o.lider).toBe('b')
+    expect(o.hoyos[0]).toMatchObject({ golpesA: 5, golpesB: 4, recibeA: 0, recibeB: 1, resultado: 'won_b', estado: -1 })
+    expect(o.hoyos[1]).toMatchObject({ resultado: 'conceded_a', estado: -2 })
+    const derecho = match()
+    expect(orientarMatch(derecho)).toBe(derecho)
+    expect(orientarMatch(match({ a: { nombre: 'X', lado: null }, b: { nombre: 'Y', lado: 'A' } })).a.nombre).toBe('X')
   })
 
-  it('al abrir se muestra el último hoyo jugado', () => {
-    expect(indiceInicialDelHoyo(match())).toBe(0)
-    expect(indiceInicialDelHoyo(match({ hoyos: [hoyo(1), hoyo(2), hoyo(3, { resultado: 'not_played' })] }))).toBe(1)
-    expect(indiceInicialDelHoyo(match({ hoyos: [] }))).toBe(0)
+  it('hoyos en la forma de la vista de match play', () => {
+    expect(hoyosDelDuelo([hoyo(3, { recibeB: 1, resultado: 'conceded_a', golpesA: null, golpesB: null, estado: -1, trasElCierre: false })])).toEqual([
+      { numero: 3, par: 4, grossA: null, grossB: null, strokesA: 0, strokesB: 1, netoA: null, netoB: null, result: 'conceded_a', matchState: -1, afterMatchEnd: false },
+    ])
   })
 })

@@ -1,37 +1,78 @@
 'use client'
 
-// Leaderboard de la copa Ryder (LB-4): marcador Junior vs Senior arriba y los matches abajo.
-// Simple y único: el mismo para el espectador, el jugador y el anotador (diseño aprobado por
-// Juanjo, lienzo 30-nov). Tocar un match lo abre EN SU LUGAR, con flechas para pasar hoyo a hoyo.
-// Todo el cálculo viene del servidor (`armarCopaDelTorneo`); acá solo se pinta.
+// Leaderboard de la copa Ryder (LB-4), lienzo aprobado por Juanjo (10 · 10b · 10c): marcador Junior | Senior y la
+// tabla de matches con el estado y lo que queda al centro; el lado que va ganando, tintado. Tocar un match lo abre
+// en su lugar con la vista de espectador de match play (titular, tira de hoyos y, abajo, el hoyo a hoyo). La ven
+// igual el espectador, el jugador y el anotador. Todo el cálculo viene del servidor (`armarCopaDelTorneo`).
 
 import { useState } from 'react'
 import type { CopaEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
+import type { ColoresDelDuelo } from '@/app/ronda-libre/[codigo]/components/CasillaDeHoyo'
+import { MatchStrip, type DueloDeEquipos } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchStrip'
+import { MatchDetailTable } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchDetailTable'
 import {
-  estadoDelMatch, estadoTrasElHoyo, golpesDelHoyo, indiceInicialDelHoyo, marcadorConNombre, marcadorCorto,
-  puntosDeCopa, resultadoDelHoyo, titularDeLaCopa,
+  columnaDelMatch, hoyosDelDuelo, marcadorConNombre, nombresCortos, orientarMatch, puntosDeCopa, titularDeLaCopa,
+  titularDelMatch,
 } from './copa-texto'
 
-/** Color de cada lado: oro de marca y tinta (contraste AA sobre las dos superficies). */
-const COLOR_LADO: Record<LadoDeCopa, string> = { A: 'var(--brand-on-bg)', B: 'var(--text)' }
 const SANS = "var(--font-dm-sans, 'DM Sans', sans-serif)"
+const SERIF = "var(--font-playfair, 'Playfair Display', serif)"
+
+/** Tokens de cada equipo (globals.css, DESIGN.md §3): relleno, texto sobre la superficie y tinte del que gana. */
+const EQUIPO: Record<LadoDeCopa, { relleno: string; texto: string; tinte: string }> = {
+  A: { relleno: 'var(--copa-a)', texto: 'var(--copa-a-texto)', tinte: 'var(--copa-a-tinte)' },
+  B: { relleno: 'var(--copa-b)', texto: 'var(--copa-b-texto)', tinte: 'var(--copa-b-tinte)' },
+}
+const COLORES: ColoresDelDuelo = {
+  a: { bg: EQUIPO.A.relleno, fg: 'var(--copa-sobre-lado)' },
+  b: { bg: EQUIPO.B.relleno, fg: 'var(--copa-sobre-lado)' },
+}
+/** El jugador de la izquierda va con el primer equipo; si el match no tiene equipos, por su posición. */
+const equipoDe = (m: MatchEnVivo, lado: 'a' | 'b'): LadoDeCopa => m[lado].lado ?? (lado === 'a' ? 'A' : 'B')
 
 export default function CopaRyder({ copa }: { copa: CopaEnVivo }) {
   const [abierto, setAbierto] = useState<string | null>(null)
   if (copa.matches.length === 0) {
-    return <p style={{ padding: '32px 16px', textAlign: 'center', color: 'var(--text-3)', fontFamily: SANS, fontSize: '15px', margin: 0 }}>Aún no hay matches armados.</p>
+    return <p style={{ padding: '32px 16px', textAlign: 'center', color: 'var(--text-2)', fontFamily: SANS, fontSize: '15px', margin: 0 }}>Aún no hay matches armados.</p>
   }
+  const lados = copa.lados
+  const etiquetas = lados && lados.A.nombre[0]?.toUpperCase() !== lados.B.nombre[0]?.toUpperCase()
+    ? { a: lados.A.nombre[0].toUpperCase(), b: lados.B.nombre[0].toUpperCase() }
+    : null
   return (
-    <section style={{ display: 'flex', flexDirection: 'column', gap: '12px', fontFamily: SANS, color: 'var(--text)' }}>
+    <section style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontFamily: SANS, color: 'var(--text)' }}>
       <MarcadorDeLaCopa copa={copa} />
-      <ul aria-label="Matches" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
-        {copa.matches.map((m) => (
-          <li key={m.id}>
-            <FilaDelMatch match={m} abierto={abierto === m.id} onToggle={() => setAbierto(abierto === m.id ? null : m.id)} />
-          </li>
-        ))}
-      </ul>
+      <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-md)', borderRadius: '16px', overflow: 'hidden' }}>
+        {lados && (
+          <div aria-hidden style={{ display: 'flex', padding: '10px 14px', borderBottom: '1px solid var(--border-md)', fontSize: '13px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase' }}>
+            <span style={{ flex: 1, color: EQUIPO.A.texto }}>{lados.A.nombre}</span>
+            <span style={{ flex: 1, textAlign: 'right', color: EQUIPO.B.texto }}>{lados.B.nombre}</span>
+          </div>
+        )}
+        <ul aria-label="Matches" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+          {copa.matches.map((original, i) => {
+            const m = orientarMatch(original)
+            const ultimo = i === copa.matches.length - 1
+            return (
+              <li key={m.id} style={{ borderBottom: ultimo ? undefined : '1px solid var(--border-md)' }}>
+                <FilaDelMatch match={m} abierto={abierto === m.id} onToggle={() => setAbierto(abierto === m.id ? null : m.id)} />
+                {abierto === m.id && (
+                  <MatchAbierto
+                    match={m}
+                    equipos={{
+                      colores: COLORES,
+                      texto: { a: EQUIPO.A.texto, b: EQUIPO.B.texto },
+                      etiquetas: etiquetas ?? { a: (nombresCortos(m.a.nombre, m.b.nombre).a[0] ?? 'A').toUpperCase(), b: (nombresCortos(m.a.nombre, m.b.nombre).b[0] ?? 'B').toUpperCase() },
+                      nombres: lados ? { a: lados.A.nombre, b: lados.B.nombre } : nombresCortos(m.a.nombre, m.b.nombre),
+                    }}
+                  />
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      </div>
     </section>
   )
 }
@@ -41,22 +82,27 @@ function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
   if (!lados || !marcador) return null
   const titular = titularDeLaCopa(copa)
   const hayProyeccion = marcador.enJuego + marcador.porCerrar > 0
+  const tira = (lado: LadoDeCopa) => (
+    <div
+      aria-label={`${lados[lado].nombre}: ${puntosDeCopa(marcador.oficial[lado])} puntos`}
+      style={{
+        flex: 1, background: EQUIPO[lado].relleno, color: 'var(--copa-sobre-lado)', borderRadius: '14px', padding: '8px 14px',
+        display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexDirection: lado === 'A' ? 'row' : 'row-reverse',
+      }}
+    >
+      <span aria-hidden style={{ fontSize: '15px', fontWeight: 600 }}>{lados[lado].nombre}</span>
+      <span aria-hidden className="num" style={{ fontSize: '30px', fontWeight: 700, lineHeight: 1.2 }}>{puntosDeCopa(marcador.oficial[lado])}</span>
+    </div>
+  )
   return (
-    <div role="group" aria-label="Marcador de la copa" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-md)', borderRadius: '14px', padding: '16px' }}>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: '8px' }}>
-        {(['A', 'B'] as const).map((lado, i) => (
-          <div key={lado} style={{ gridColumn: i === 0 ? 1 : 3, textAlign: i === 0 ? 'left' : 'right' }}>
-            <div style={{ fontSize: '15px', fontWeight: 700, color: COLOR_LADO[lado], textTransform: 'uppercase', letterSpacing: '0.04em' }}>{lados[lado].nombre}</div>
-            <div aria-label={`${lados[lado].nombre}: ${puntosDeCopa(marcador.oficial[lado])} puntos`} style={{ fontSize: '44px', lineHeight: 1.05, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: COLOR_LADO[lado] }}>
-              {puntosDeCopa(marcador.oficial[lado])}
-            </div>
-          </div>
-        ))}
-        <div aria-hidden style={{ gridColumn: 2, gridRow: 1, fontSize: '22px', color: 'var(--text-3)' }}>–</div>
+    <div role="group" aria-label="Marcador de la copa" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+      <div style={{ display: 'flex', gap: '8px' }}>
+        {tira('A')}
+        {tira('B')}
       </div>
-      {titular && <p style={{ margin: '10px 0 0', fontSize: '15px', fontWeight: 600 }}>{titular}</p>}
+      {titular && <p style={{ margin: 0, textAlign: 'center', fontSize: '15px', fontWeight: 600 }}>{titular}</p>}
       {hayProyeccion && !marcador.decidida && (
-        <p style={{ margin: '4px 0 0', fontSize: '14px', color: 'var(--text-2)' }}>
+        <p style={{ margin: 0, textAlign: 'center', fontSize: '14px', color: 'var(--text-2)' }}>
           Si terminara ahora: {lados.A.nombre} {puntosDeCopa(marcador.proyectado.A)} · {lados.B.nombre} {puntosDeCopa(marcador.proyectado.B)}
         </p>
       )}
@@ -65,93 +111,65 @@ function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
 }
 
 function FilaDelMatch({ match: m, abierto, onToggle }: { match: MatchEnVivo; abierto: boolean; onToggle: () => void }) {
-  const marcador = marcadorCorto(m)
+  const { principal, secundaria } = columnaDelMatch(m)
+  const colorLider = m.lider ? EQUIPO[equipoDe(m, m.lider)].texto : 'var(--text-2)'
   const nombre = (lado: 'a' | 'b') => {
-    const j = m[lado]
+    const gana = m.lider === lado
     return (
-      <span style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, justifyContent: lado === 'a' ? 'flex-start' : 'flex-end' }}>
-        {j.lado && lado === 'a' && <Marca lado={j.lado} />}
-        <span style={{ fontWeight: m.lider === lado ? 700 : 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{j.nombre}</span>
-        {j.lado && lado === 'b' && <Marca lado={j.lado} />}
+      <span style={{
+        flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', padding: '8px 10px',
+        justifyContent: lado === 'a' ? 'flex-start' : 'flex-end', textAlign: lado === 'a' ? 'left' : 'right',
+        background: gana ? EQUIPO[equipoDe(m, lado)].tinte : undefined,
+      }}>
+        <span style={{ fontSize: '15px', fontWeight: gana ? 700 : 500, color: m[lado].lado ? EQUIPO[m[lado].lado].texto : 'var(--text)', overflowWrap: 'anywhere' }}>
+          {m[lado].nombre}
+        </span>
       </span>
     )
   }
   return (
-    <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-md)', borderRadius: '12px', overflow: 'hidden' }}>
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={abierto}
-        style={{ all: 'unset', boxSizing: 'border-box', width: '100%', minHeight: '64px', padding: '10px 14px', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '4px', fontFamily: SANS, color: 'var(--text)' }}
-      >
-        <span style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', fontSize: '16px' }}>
-          {nombre('a')}
-          {nombre('b')}
-        </span>
-        <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', fontSize: '14px' }}>
-          <span style={{ color: 'var(--text-2)' }}>{estadoDelMatch(m)}</span>
-          <span aria-label={marcadorConNombre(m)} style={{ flex: 'none', fontWeight: 700, fontSize: '16px', fontVariantNumeric: 'tabular-nums', color: m.lider ? COLOR_LADO[m[m.lider].lado ?? 'B'] : 'var(--text)' }}>{marcador}</span>
-        </span>
-      </button>
-      {abierto && <HoyoAHoyo match={m} />}
-    </div>
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={abierto}
+      aria-label={`${m.a.nombre} contra ${m.b.nombre}. ${marcadorConNombre(m) || principal}${secundaria ? `, ${secundaria}` : ''}`}
+      style={{ all: 'unset', boxSizing: 'border-box', width: '100%', minHeight: '72px', cursor: 'pointer', display: 'flex', alignItems: 'stretch', fontFamily: SANS }}
+    >
+      {nombre('a')}
+      <span aria-hidden style={{ width: '92px', flex: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '2px', textAlign: 'center', padding: '6px 0' }}>
+        <span className="num" style={{ fontSize: '17px', fontWeight: 700, lineHeight: 1.2, color: colorLider }}>{principal}</span>
+        {secundaria && <span className="num" style={{ fontSize: '12px', lineHeight: 1.25, color: 'var(--text-2)' }}>{secundaria}</span>}
+      </span>
+      {nombre('b')}
+    </button>
   )
 }
 
-function Marca({ lado }: { lado: LadoDeCopa }) {
-  return <span aria-hidden style={{ flex: 'none', width: '4px', height: '18px', borderRadius: '2px', background: lado === 'A' ? 'var(--brand)' : 'var(--text)' }} />
-}
-
-function HoyoAHoyo({ match: m }: { match: MatchEnVivo }) {
-  const [i, setI] = useState(() => indiceInicialDelHoyo(m))
-  if (m.hoyos.length === 0) {
-    return <p style={{ margin: 0, padding: '12px 14px', borderTop: '1px solid var(--border)', color: 'var(--text-2)', fontSize: '14px' }}>Todavía no hay hoyos anotados.</p>
-  }
-  const idx = Math.min(i, m.hoyos.length - 1)
-  const h = m.hoyos[idx]
-  const flecha = (dir: -1 | 1) => {
-    const destino = idx + dir
-    const deshabilitada = destino < 0 || destino >= m.hoyos.length
-    return (
-      <button
-        type="button"
-        onClick={() => setI(destino)}
-        disabled={deshabilitada}
-        aria-label={dir < 0 ? 'Hoyo anterior' : 'Hoyo siguiente'}
-        style={{ minWidth: '48px', minHeight: '48px', borderRadius: '10px', border: '1px solid var(--border-md)', background: 'var(--bg)', color: 'var(--text)', fontSize: '22px', cursor: deshabilitada ? 'default' : 'pointer', opacity: deshabilitada ? 0.35 : 1 }}
-      >
-        {dir < 0 ? '‹' : '›'}
-      </button>
-    )
-  }
-  const golpes = (lado: 'a' | 'b') => {
-    const recibe = lado === 'a' ? h.recibeA : h.recibeB
-    return (
-      <div style={{ textAlign: lado === 'a' ? 'left' : 'right' }}>
-        <div style={{ fontSize: '14px', color: 'var(--text-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m[lado].nombre}</div>
-        <div style={{ fontSize: '30px', fontWeight: 700, fontVariantNumeric: 'tabular-nums', lineHeight: 1.1 }}>{golpesDelHoyo(h, lado)}</div>
-        {recibe > 0 && <div style={{ fontSize: '13px', color: 'var(--text-2)' }}>{recibe === 1 ? 'Recibe 1 golpe' : `Recibe ${recibe} golpes`}</div>}
-      </div>
-    )
-  }
-  const tras = estadoTrasElHoyo(h, m.a.nombre, m.b.nombre)
+function MatchAbierto({ match: m, equipos }: { match: MatchEnVivo; equipos: DueloDeEquipos }) {
+  const [hoyoAHoyo, setHoyoAHoyo] = useState(false)
+  const { titular, detalle } = titularDelMatch(m)
+  const cortos = nombresCortos(m.a.nombre, m.b.nombre)
+  const holes = hoyosDelDuelo(m.hoyos)
+  const lider = m.lider ? EQUIPO[equipoDe(m, m.lider)] : null
   return (
-    <div style={{ borderTop: '1px solid var(--border)', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-        {flecha(-1)}
-        <div aria-live="polite" style={{ textAlign: 'center' }}>
-          <div style={{ fontSize: '17px', fontWeight: 700 }}>Hoyo {h.numero}</div>
-          <div style={{ fontSize: '13px', color: 'var(--text-2)' }}>Par {h.par}</div>
-        </div>
-        {flecha(1)}
+    <div style={{ padding: '12px', display: 'flex', flexDirection: 'column', gap: '10px', borderTop: '1px solid var(--border-md)', boxShadow: 'inset 3px 0 0 var(--brand)' }}>
+      <div aria-live="polite" style={{ borderRadius: '14px', background: lider?.tinte ?? 'var(--surface-soft)', padding: '10px', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '2px' }}>
+        <span style={{ fontFamily: SERIF, fontSize: '24px', fontWeight: 700, lineHeight: 1.15, color: lider?.texto ?? 'var(--text)' }}>{titular}</span>
+        {detalle && <span style={{ fontSize: '14px', color: 'var(--text-2)' }}>{detalle}</span>}
       </div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-        {golpes('a')}
-        {golpes('b')}
-      </div>
-      <p style={{ margin: 0, fontSize: '15px', fontWeight: 600 }}>
-        {resultadoDelHoyo(h, m.a.nombre, m.b.nombre)}{tras ? ` · ${tras}` : ''}
-      </p>
+      {holes.length > 0 && <MatchStrip mr={{ holes }} nombreA={m.a.nombre} nombreB={m.b.nombre} equipos={equipos} />}
+      {m.jugados > 0 && (
+        <button
+          type="button"
+          onClick={() => setHoyoAHoyo(!hoyoAHoyo)}
+          aria-expanded={hoyoAHoyo}
+          style={{ all: 'unset', boxSizing: 'border-box', minHeight: '44px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontFamily: SANS, fontSize: '15px', fontWeight: 600, color: 'var(--brand-on-bg)' }}
+        >
+          {hoyoAHoyo ? 'Ocultar hoyo a hoyo' : 'Ver hoyo a hoyo'}
+          <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ transform: hoyoAHoyo ? 'rotate(180deg)' : undefined }}><path d="m6 9 6 6 6-6" /></svg>
+        </button>
+      )}
+      {hoyoAHoyo && <MatchDetailTable mr={{ holes }} nombreA={cortos.a} nombreB={cortos.b} equipos={equipos} />}
     </div>
   )
 }

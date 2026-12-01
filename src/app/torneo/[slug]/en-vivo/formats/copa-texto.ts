@@ -1,5 +1,7 @@
-// Textos de la copa Ryder en vivo (LB-4). Puros: los prueba copa-texto.test.ts.
+// Textos y forma de la copa Ryder en vivo (LB-4, lienzo 10/10b/10c). Puros: los prueba copa-texto.test.ts.
+import type { HoleResult } from '@/golf/formats/match-play'
 import type { CopaEnVivo, HoyoDelMatchEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
+import type { HoyoDelDuelo } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchStrip'
 
 /** 3.5 → "3½", 0.5 → "½", 2 → "2". */
 export function puntosDeCopa(n: number): string {
@@ -20,73 +22,95 @@ export function titularDeLaCopa(copa: CopaEnVivo): string | null {
   return `Gana el primero en llegar a ${puntosDeCopa(marcador.puntosParaGanar)}`
 }
 
-/** Último hoyo jugado del match (el número, no la cantidad): null si no empezó. */
-export function ultimoHoyoJugado(m: Pick<MatchEnVivo, 'hoyos'>): number | null {
-  const jugados = m.hoyos.filter((h) => h.resultado !== 'not_played' && !h.trasElCierre)
-  return jugados.length > 0 ? jugados[jugados.length - 1].numero : null
+const ESPEJO: Record<HoleResult, HoleResult> = {
+  won_a: 'won_b', won_b: 'won_a', conceded_a: 'conceded_b', conceded_b: 'conceded_a', halved: 'halved', not_played: 'not_played',
 }
 
-/** Línea de estado bajo el match. */
-export function estadoDelMatch(m: MatchEnVivo): string {
+/**
+ * El match con el jugador del primer equipo (Junior) a la izquierda, como la tabla JUNIOR | SENIOR. El motor
+ * arma el match en el orden de la tarjeta, que puede venir al revés: acá se da vuelta todo (jugadores, líder,
+ * golpes, resultado y signo del estado). Sin equipos o con los dos del mismo lado queda como viene.
+ */
+export function orientarMatch(m: MatchEnVivo): MatchEnVivo {
+  if (!(m.a.lado === 'B' && m.b.lado === 'A')) return m
+  return {
+    ...m,
+    a: m.b,
+    b: m.a,
+    lider: m.lider === 'a' ? 'b' : m.lider === 'b' ? 'a' : null,
+    hoyos: m.hoyos.map((h) => ({
+      ...h,
+      golpesA: h.golpesB, golpesB: h.golpesA, recibeA: h.recibeB, recibeB: h.recibeA,
+      resultado: ESPEJO[h.resultado], estado: h.estado === 0 ? 0 : -h.estado,
+    })),
+  }
+}
+
+/** Hoyos que faltan por jugar (los posteriores al cierre no cuentan: ya no se juegan). */
+export function hoyosQueQuedan(m: Pick<MatchEnVivo, 'hoyos'>): number {
+  return m.hoyos.filter((h) => h.resultado === 'not_played' && !h.trasElCierre).length
+}
+
+/**
+ * Nombre corto de cada jugador para el titular y la tabla: el apellido ("Pérez"); si los dos comparten apellido
+ * (padre e hijo), el nombre de pila; si también, el nombre completo.
+ */
+export function nombresCortos(a: string, b: string): { a: string; b: string } {
+  const partes = (n: string) => n.trim().split(/\s+/).filter(Boolean)
+  const pa = partes(a)
+  const pb = partes(b)
+  const apellidoA = pa[pa.length - 1] ?? a
+  const apellidoB = pb[pb.length - 1] ?? b
+  if (apellidoA.toLowerCase() !== apellidoB.toLowerCase()) return { a: apellidoA, b: apellidoB }
+  const pilaA = pa[0] ?? a
+  const pilaB = pb[0] ?? b
+  if (pilaA.toLowerCase() !== pilaB.toLowerCase()) return { a: pilaA, b: pilaB }
+  return { a, b }
+}
+
+const terminado = (m: Pick<MatchEnVivo, 'estado'>) => m.estado === 'cerrado' || m.estado === 'por_cerrar'
+const quedanTexto = (n: number) => (n === 1 ? 'queda 1' : `quedan ${n}`)
+
+/** Columna central de la fila: el estado grande y, debajo, lo que queda ("1 UP" / "quedan 3"). */
+export function columnaDelMatch(m: MatchEnVivo): { principal: string; secundaria: string | null } {
   switch (m.estado) {
-    case 'sin_empezar': return 'Por salir'
-    case 'cerrado': return 'Final'
-    case 'por_cerrar': return 'Falta cerrar la tarjeta'
-    case 'en_juego': {
-      const ultimo = ultimoHoyoJugado(m)
-      return ultimo != null ? `Tras el hoyo ${ultimo}` : 'En juego'
+    case 'sin_empezar': return { principal: 'Por salir', secundaria: null }
+    case 'en_juego': return { principal: m.lider ? m.marcador : 'Iguales', secundaria: quedanTexto(hoyosQueQuedan(m)) }
+    case 'cerrado':
+    case 'por_cerrar': {
+      const principal = m.lider ? `Ganó ${m.marcador}` : 'Empate'
+      if (m.estado === 'por_cerrar') return { principal, secundaria: 'Falta cerrar la tarjeta' }
+      return { principal, secundaria: m.lider ? 'Final' : '½ y ½' }
     }
   }
 }
 
-/** Texto del marcador del match: "Ana 2 UP", "Ana gana 3&2", "AS", "Empate". */
+/** Titular del match abierto: "1 UP Pérez con 3 por jugar" y debajo "6 de 9 hoyos". */
+export function titularDelMatch(m: MatchEnVivo): { titular: string; detalle: string | null } {
+  const cortos = nombresCortos(m.a.nombre, m.b.nombre)
+  const lider = m.lider ? cortos[m.lider] : null
+  const avance = `${m.jugados} de ${m.hoyos.length} hoyos`
+  if (m.estado === 'sin_empezar') return { titular: 'Por salir', detalle: null }
+  if (m.estado === 'en_juego') {
+    const q = hoyosQueQuedan(m)
+    return { titular: lider ? `${m.marcador} ${lider} con ${q} por jugar` : `Iguales con ${q} por jugar`, detalle: avance }
+  }
+  const titular = lider ? `Ganó ${lider} ${m.marcador}` : 'Empate, ½ punto cada uno'
+  return { titular, detalle: m.estado === 'por_cerrar' ? 'Falta cerrar la tarjeta' : 'Final' }
+}
+
+/** Texto del marcador con nombre, para el lector de pantalla: "Ana 2 UP", "Ana gana 3&2", "AS", "Empate". */
 export function marcadorConNombre(m: MatchEnVivo): string {
   if (!m.marcador) return ''
-  const terminado = m.estado === 'cerrado' || m.estado === 'por_cerrar'
-  if (!m.lider) return terminado ? 'Empate' : 'AS'
+  if (!m.lider) return terminado(m) ? 'Empate' : 'AS'
   const nombre = m.lider === 'a' ? m.a.nombre : m.b.nombre
-  return terminado ? `${nombre} gana ${m.marcador}` : `${nombre} ${m.marcador}`
+  return terminado(m) ? `${nombre} gana ${m.marcador}` : `${nombre} ${m.marcador}`
 }
 
-/**
- * Marcador corto de la fila (el líder va en negrita y con el color de su lado): "5&4", "2 UP",
- * "AS", "Empate". El texto con nombre (`marcadorConNombre`) va al lector de pantalla.
- */
-export function marcadorCorto(m: MatchEnVivo): string {
-  if (!m.marcador) return ''
-  if (!m.lider) return m.estado === 'cerrado' || m.estado === 'por_cerrar' ? 'Empate' : 'AS'
-  return m.marcador
-}
-
-/** Golpes de un jugador en el hoyo: "Conc." si lo concedió, "—" sin anotar. */
-export function golpesDelHoyo(h: HoyoDelMatchEnVivo, lado: 'a' | 'b'): string {
-  if (h.resultado === (lado === 'a' ? 'conceded_a' : 'conceded_b')) return 'Conc.'
-  const golpes = lado === 'a' ? h.golpesA : h.golpesB
-  return golpes == null || golpes < 1 ? '—' : String(golpes)
-}
-
-/** Qué pasó en el hoyo, con nombres. */
-export function resultadoDelHoyo(h: HoyoDelMatchEnVivo, a: string, b: string): string {
-  switch (h.resultado) {
-    case 'won_a': return `Gana ${a}`
-    case 'won_b': return `Gana ${b}`
-    case 'halved': return 'Empatado'
-    case 'conceded_a': return `${a} concedió`
-    case 'conceded_b': return `${b} concedió`
-    case 'not_played': return h.trasElCierre ? 'No se jugó: el match ya estaba cerrado' : 'Sin anotar'
-  }
-}
-
-/** Cómo queda el match tras el hoyo: "Ana 1 UP" o "AS". */
-export function estadoTrasElHoyo(h: HoyoDelMatchEnVivo, a: string, b: string): string {
-  if (h.resultado === 'not_played') return ''
-  if (h.estado === 0) return 'AS'
-  return `${h.estado > 0 ? a : b} ${Math.abs(h.estado)} UP`
-}
-
-/** Hoyo que se muestra al abrir el match: el último jugado, o el primero. */
-export function indiceInicialDelHoyo(m: Pick<MatchEnVivo, 'hoyos'>): number {
-  const ultimo = ultimoHoyoJugado(m)
-  const i = ultimo == null ? 0 : m.hoyos.findIndex((h) => h.numero === ultimo)
-  return Math.max(i, 0)
+/** Los hoyos del match en la forma de la vista de espectador de match play (MatchStrip / MatchDetailTable). */
+export function hoyosDelDuelo(hoyos: readonly HoyoDelMatchEnVivo[]): HoyoDelDuelo[] {
+  return hoyos.map((h) => ({
+    numero: h.numero, par: h.par, grossA: h.golpesA, grossB: h.golpesB, strokesA: h.recibeA, strokesB: h.recibeB,
+    netoA: null, netoB: null, result: h.resultado, matchState: h.estado, afterMatchEnd: h.trasElCierre,
+  }))
 }
