@@ -5,7 +5,7 @@ import { strokesRecibidosEnHoyo } from '@/golf/core/scoring'
 import { normalizeStrokeIndexMap } from '@/golf/core/stroke-index'
 import { hoyosPorMarcarAlFinalizar, scoreDelHoyo } from '@/golf/ronda-libre/tarjeta-historica'
 import { hoyosQueNadieJugoEnLaTimba, hoyosQueNoSeRellenan, hoyosQueQuedanSinJugarEnLaTimba, tarjetaAlDiaEnHoyo } from '@/golf/ronda-libre/hoyos-sin-rellenar'
-import type { MatchResult } from '@/golf/formats/match-play'
+import { golpesALaDiferenciaDelMasBajo, type MatchResult } from '@/golf/formats/match-play'
 import { hoyosAnotados, puedeFinalizar, totalesDeTarjeta, type TotalesDeTarjeta } from '@/golf/ronda-libre/progreso-de-ronda'
 import { etiquetaDeModalidad } from '@/golf/ronda-libre/etiqueta-modalidad'
 import { hoyosDeBolaCompartida, isSharedBallFormat, netoSeAplicaAlTotal, totalesBolaCompartida, type TotalesBolaCompartida } from '@/golf/formats'
@@ -126,12 +126,13 @@ export function useGrupoScoreboard(input: {
     const muestraGolpesPorHoyo = showNetStableford && !netoSeAplicaAlTotal(formatoJuego, modoJuego)
     const isMatchPlay = formatoJuego === 'match_play'
 
+    // Match play: la diferencia del motor (`golpesALaDiferenciaDelMasBajo`, la misma de
+    // `calcularMatchPlay`), no una cuenta propia.
+    const golpesDelMatch = isMatchPlay ? golpesALaDiferenciaDelMasBajo(jugadores.map(p => playerHcp[p.id] ?? 0)) : null
     const getDotHcp = (playerId: string): number => {
-      const absHcp = playerHcp[playerId] ?? 0
-      if (!isMatchPlay) return absHcp
-      const hcps = jugadores.map(p => playerHcp[p.id] ?? 0)
-      const minHcp = hcps.length > 0 ? Math.min(...hcps) : 0
-      return Math.max(0, absHcp - minHcp)
+      if (!golpesDelMatch) return playerHcp[playerId] ?? 0
+      const i = jugadores.findIndex(p => p.id === playerId)
+      return i >= 0 ? golpesDelMatch[i] : 0
     }
 
     // Skins: un hoyo con X está anotado (sin golpes). Golpes y X nunca comparten hoyo.

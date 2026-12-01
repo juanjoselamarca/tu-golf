@@ -336,7 +336,6 @@ function ScorePageContent() {
         scores={scores}
         activeJugadorId={activeJugadorId}
         parMap={parMap}
-        holeDataMap={holeDataMap}
         currentHole={currentHole}
         setCurrentHole={setCurrentHole}
         modoJuego={modoJuego}

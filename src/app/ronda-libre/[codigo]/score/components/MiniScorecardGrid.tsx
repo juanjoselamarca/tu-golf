@@ -1,7 +1,6 @@
 'use client'
 
 import type React from 'react'
-import type { HoleData } from '@/types/ronda'
 import { getScoreIndicator } from '@/components/ScoreSymbol'
 import { scoreFgVar } from '@/lib/score-tokens'
 
@@ -30,11 +29,11 @@ interface MiniScorecardGridProps {
   scores: Record<string, Record<number, number>>
   activeJugadorId: string | null
   parMap: Record<number, number>
-  holeDataMap: Record<number, HoleData>
   currentHole: number
   setCurrentHole: React.Dispatch<React.SetStateAction<number>>
   modoJuego: 'gross' | 'neto'
-  hasStrokeAdvantage: (si: number) => boolean
+  /** Punto de golpe en el hoyo `h` (número de hoyo): `useScoreboardCalc.strokeAdvantageOn`. */
+  hasStrokeAdvantage: (hoyo: number) => boolean
   totalGross: number
   totalNet: number
   showNet: boolean
@@ -50,7 +49,6 @@ export function MiniScorecardGrid({
   scores,
   activeJugadorId,
   parMap,
-  holeDataMap,
   currentHole,
   setCurrentHole,
   modoJuego,
@@ -79,7 +77,7 @@ export function MiniScorecardGrid({
     const isCircle = ind?.shape === 'circle' || ind?.shape === 'double-circle'
     const isDoubleMark = ind?.shape === 'double-circle' || ind?.shape === 'double-square'
     const hasMark = ind != null && ind.shape !== 'none'
-    const holeStrokeCount = modoJuego !== 'gross' && !isStrokePlayNeto && hasStrokeAdvantage(holeDataMap[h]?.stroke_index ?? h) ? 1 : 0
+    const holeStrokeCount = modoJuego !== 'gross' && !isStrokePlayNeto && hasStrokeAdvantage(h) ? 1 : 0
     return (
       <div key={h} data-hoyo={h} onClick={() => setCurrentHole(h)} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: '28px', padding: '4px 2px', cursor: 'pointer', position: 'relative' }}>
         {/* Número de hoyo: DM Mono 10px (8px no se lee bajo el sol) y oro accesible

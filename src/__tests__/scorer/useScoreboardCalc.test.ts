@@ -2,6 +2,7 @@ import { renderHook } from '@testing-library/react'
 import { describe, it, expect } from 'vitest'
 import { useScoreboardCalc, type ModoJuego, type FormatoJuego } from '@/app/ronda-libre/[codigo]/score/hooks/useScoreboardCalc'
 import type { HoleData, Jugador } from '@/types/ronda'
+import { matchDeLaRonda } from '@/golf/ronda-libre/match-de-la-ronda'
 
 type RondaInput = Parameters<typeof useScoreboardCalc>[0]['ronda']
 
@@ -114,41 +115,42 @@ describe('useScoreboardCalc', () => {
     expect(result.current.display.displayTotal).toBe(result.current.neto.totalStableford)
   })
 
-  it('edge: match play 2-player con diferencia de hcp → strokeAdvantageOnHole true en SI donde solo Juanjo recibe stroke', () => {
-    // Juanjo (hcp 11) recibe stroke en SI 1..11; rival (hcp 5) recibe en SI 1..5.
-    // Ventaja real para Juanjo: SI 6..11. SI 1..5 empatan (ambos reciben), SI 12..18 vacíos.
+  it('edge: match play 2-player con diferencia de hcp → el punto sale del motor (diferencia al 100 %, LB-2)', () => {
+    // Juanjo (CH 11) vs rival (CH 5): Juanjo recibe 6 golpes, en los SI 1..6. El rival, ninguno.
+    // Antes se comparaba CH completo contra CH completo y daba los SI 6..11 (LB-2).
+    const holeDataMap = Object.fromEntries(
+      Array.from({ length: 18 }, (_, i) => {
+        const numero = i + 1
+        // SI = numero con swap 6↔7: el hoyo 7 tiene SI 6 y el 6 tiene SI 7.
+        const stroke_index = numero === 6 ? 7 : numero === 7 ? 6 : numero
+        return [numero, { numero, par: 4, stroke_index, yardaje: null }]
+      })
+    ) as Record<number, HoleData>
+    const ronda = {
+      ...baseInput.ronda,
+      formato_juego: 'match_play' as const,
+      modo_juego: 'neto' as const,
+      ronda_libre_jugadores: [playerJuanjo, playerRival],
+    }
+    const playerHcp = { p1: 11, p2: 5 }
+    const matchResult = matchDeLaRonda({
+      ronda: { ...ronda, hoyo_inicio: 1 },
+      scoresPorJugador: {},
+      hoyos: Object.values(holeDataMap),
+      courseHcpPorJugador: playerHcp,
+    })
     const input = {
-      ...baseInput,
-      ronda: {
-        ...baseInput.ronda,
-        formato_juego: 'match_play' as const,
-        modo_juego: 'neto' as const,
-        ronda_libre_jugadores: [playerJuanjo, playerRival],
-      },
-      jugadores: [playerJuanjo, playerRival],
-      playerHcp: { p1: 11, p2: 5 },
-      // currentHole apunta a un hoyo cuyo stroke_index cae en 6..11 (ventaja Juanjo).
-      currentHole: 7,
-      currentHoleIdx: 6,
-      // Mapa COMPLETO de 18 hoyos (como en prod: useRondaScoreData carga todo el
-      // recorrido). SI = numero con swap 6↔7 → permutación válida donde el hoyo 7
-      // tiene SI 6. La normalización de golpes es no-op sobre un SI ya válido.
-      holeDataMap: Object.fromEntries(
-        Array.from({ length: 18 }, (_, i) => {
-          const numero = i + 1
-          const stroke_index = numero === 6 ? 7 : numero === 7 ? 6 : numero
-          return [numero, { numero, par: 4, stroke_index, yardaje: null }]
-        })
-      ) as Record<number, HoleData>,
+      ...baseInput, ronda, jugadores: [playerJuanjo, playerRival], playerHcp, holeDataMap, matchResult,
+      currentHole: 7, currentHoleIdx: 6,
     }
     const { result } = renderHook(() => useScoreboardCalc(input))
     expect(result.current.current.strokeAdvantageOnHole).toBe(true)
-    // SI 6..11: solo Juanjo recibe → ventaja.
-    expect(result.current.strokeAdvantageOn(6)).toBe(true)
-    expect(result.current.strokeAdvantageOn(11)).toBe(true)
-    // SI 1..5: ambos reciben stroke → sin ventaja (empate).
-    expect(result.current.strokeAdvantageOn(1)).toBe(false)
-    // SI 12..18: ninguno recibe stroke → sin ventaja.
+    expect(result.current.current.strokesOnHole).toBe(1)
+    // strokeAdvantageOn recibe el NÚMERO de hoyo.
+    expect(result.current.strokeAdvantageOn(1)).toBe(true) // SI 1
+    expect(result.current.strokeAdvantageOn(7)).toBe(true) // SI 6
+    expect(result.current.strokeAdvantageOn(6)).toBe(false) // SI 7
+    expect(result.current.strokeAdvantageOn(11)).toBe(false) // SI 11
     expect(result.current.strokeAdvantageOn(18)).toBe(false)
   })
 
