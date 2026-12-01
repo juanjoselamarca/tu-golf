@@ -54,7 +54,7 @@ import { leerNombresDePerfilCon } from '@/lib/data/nombres-de-perfil-lectura'
 import { conPlazoCancelable, LecturaCanceladaError } from '@/lib/red/con-timeout'
 import { clienteConSenal } from '@/lib/red/cliente-con-senal'
 import { conHandicapDeClubEnPantalla } from '@/golf/ronda-libre/equipos-de-club'
-import { fetchTorneoDeLaTarjeta, type TorneoDeLaTarjeta } from '@/lib/data/tournaments/tarjetas-que-anoto'
+import { fetchTorneoDeLaTarjeta, type TorneoDeLaTarjetaEnElScorer } from '@/lib/data/tournaments/tarjetas-que-anoto'
 
 /**
  * Estado de la conexión del scorer con el servidor.
@@ -105,7 +105,7 @@ export interface RondaGrupoData {
    * El torneo de esta tarjeta (null = ronda libre suelta; `undefined` = no se sabe todavía, p. ej. una copia local de
    * antes). Llega con la misma carga que la ronda.
    */
-  torneo: TorneoDeLaTarjeta | null | undefined
+  torneo: TorneoDeLaTarjetaEnElScorer | null | undefined
   /** Vuelve a leer la ronda y quién anota qué (tras reclamar o liberar un equipo, o si el servidor rechazó uno). */
   recargar: () => Promise<void>
   /** Igual que `recargar`, tras «Dejar este equipo»: vuelve a elegir equipo sin el aviso «Ya no anotas». */
@@ -275,7 +275,7 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
   const [holeDataMap, setHoleDataMap] = useState<Record<number, HoleData>>({})
   const [playerHcp, setPlayerHcp] = useState<Record<string, number>>({})
   const [playerDisplayHcp, setPlayerDisplayHcp] = useState<Record<string, number>>({})
-  const [torneo, setTorneo] = useState<TorneoDeLaTarjeta | null | undefined>(undefined)
+  const [torneo, setTorneo] = useState<TorneoDeLaTarjetaEnElScorer | null | undefined>(undefined)
   const [teamEquipos, setTeamEquipos] = useState<EquipoDelScorer[]>([])
   const [anotadorNombre, setAnotadorNombre] = useState<string>('')
   const [authUserId, setAuthUserId] = useState<string | null>(null)

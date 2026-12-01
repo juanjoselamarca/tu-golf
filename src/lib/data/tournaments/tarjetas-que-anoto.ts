@@ -15,6 +15,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { filtroQuienAnota } from '@/golf/ronda-libre/permisos'
 import { RONDA_EN_CURSO } from '@/golf/ronda-libre/estado-ronda'
+import { jugadorFueraDelTorneo } from '@/golf/tournament-status'
+import type { EstadoFueraDelRanking } from '@/golf/leaderboard/fuera-del-ranking'
 
 type Lector = Pick<SupabaseClient, 'from'>
 
@@ -23,6 +25,27 @@ export interface TorneoDeLaTarjeta {
   nombre: string
   /** Nombre del grupo de salida («Salida 3», «Match 2»). */
   grupo: string | null
+}
+
+/** Un inscrito del grupo con su tarjeta: para marcar «Se retiró» (WD) desde el scorer (frente D2). */
+export interface InscritoDeLaTarjeta {
+  /** `ronda_libre_jugadores.id` (la tarjeta). */
+  jugadorRondaId: string
+  /** `players.id` (la inscripción): lo que recibe `withdraw_player`. */
+  playerId: string
+  /** WD/DQ (`jugadorFueraDelTorneo`); null = compite. */
+  fuera: EstadoFueraDelRanking | null
+}
+
+/** Lo que el scorer sabe del torneo de su tarjeta. `inscritos` puede faltar en una copia local anterior al frente D2. */
+export interface TorneoDeLaTarjetaEnElScorer extends TorneoDeLaTarjeta {
+  /** `tournaments.id`: lo que recibe `/api/game`. Falta en una copia local anterior al frente D2. */
+  torneoId?: string
+  inscritos?: InscritoDeLaTarjeta[]
+}
+
+type FilaDelGrupoDelScorer = FilaGrupo & {
+  tournament_group_players: Array<{ player_id: string | null; jugador_ronda_id: string | null; players: { status: string | null } | { status: string | null }[] | null }> | null
 }
 
 export interface TarjetaQueAnoto {
@@ -67,8 +90,25 @@ async function torneosDeLasRondas(supabase: Lector, rondaIds: readonly string[])
  * «no pude preguntar» no es «no es de torneo» (viaja en la carga del scorer, `useRondaGrupoData`: si falla, falla la carga
  * y se reintenta con ella; nunca se toma como ronda libre).
  */
-export async function fetchTorneoDeLaTarjeta(supabase: Lector, rondaId: string): Promise<TorneoDeLaTarjeta | null> {
-  return (await torneosDeLasRondas(supabase, [rondaId])).get(rondaId) ?? null
+export async function fetchTorneoDeLaTarjeta(supabase: Lector, rondaId: string): Promise<TorneoDeLaTarjetaEnElScorer | null> {
+  const { data, error } = await supabase
+    .from('tournament_groups')
+    .select('ronda_libre_id, name, tournaments(id, slug, name), tournament_group_players(player_id, jugador_ronda_id, players(status))')
+    .eq('ronda_libre_id', rondaId)
+    .limit(1)
+  if (error) throw error
+  const fila = ((data ?? []) as unknown as FilaDelGrupoDelScorer[])[0]
+  const torneo = fila ? torneoDeLaFila(fila) : null
+  if (!fila || !torneo) return null
+  const inscritos: InscritoDeLaTarjeta[] = []
+  for (const tgp of fila.tournament_group_players ?? []) {
+    if (!tgp.player_id || !tgp.jugador_ronda_id) continue
+    const status = (Array.isArray(tgp.players) ? tgp.players[0] : tgp.players)?.status ?? null
+    inscritos.push({ jugadorRondaId: tgp.jugador_ronda_id, playerId: tgp.player_id, fuera: jugadorFueraDelTorneo(status) ? (status as EstadoFueraDelRanking) : null })
+  }
+  const t = Array.isArray(fila.tournaments) ? fila.tournaments[0] : fila.tournaments
+  const torneoId = (t as { id?: string } | null)?.id
+  return { ...torneo, ...(torneoId ? { torneoId } : {}), inscritos }
 }
 
 /** Tope de tarjetas que se listan: un anotador del LB Open tiene 2; más que esto es basura vieja. */

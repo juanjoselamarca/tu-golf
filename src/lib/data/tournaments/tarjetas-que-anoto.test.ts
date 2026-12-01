@@ -63,9 +63,26 @@ describe('tarjetas que anoto (frente D, LB Open)', () => {
     const vacio = clienteFalso({ tournament_groups: { data: [], error: null } })
     expect(await fetchTorneoDeLaTarjeta(vacio.supabase, 'r1')).toBeNull()
     const conTorneo = clienteFalso({ tournament_groups: { data: [{ ronda_libre_id: 'r1', name: null, tournaments: { slug: 's', name: 'LB Open' } }], error: null } })
-    expect(await fetchTorneoDeLaTarjeta(conTorneo.supabase, 'r1')).toEqual({ slug: 's', nombre: 'LB Open', grupo: null })
+    expect(await fetchTorneoDeLaTarjeta(conTorneo.supabase, 'r1')).toEqual({ slug: 's', nombre: 'LB Open', grupo: null, inscritos: [] })
     const error = clienteFalso({ tournament_groups: { data: null, error: { code: 'PGRST' } } })
     await expect(fetchTorneoDeLaTarjeta(error.supabase, 'r1')).rejects.toBeTruthy()
+  })
+
+  it('fetchTorneoDeLaTarjeta trae los inscritos del grupo con su tarjeta y quién está fuera (WD/DQ)', async () => {
+    const c = clienteFalso({ tournament_groups: { data: [{
+      ronda_libre_id: 'r1', name: 'Salida 2', tournaments: { id: 'T1', slug: 's', name: 'LB Open' },
+      tournament_group_players: [
+        { player_id: 'p1', jugador_ronda_id: 'j1', players: { status: 'approved' } },
+        { player_id: 'p2', jugador_ronda_id: 'j2', players: { status: 'withdrawn' } },
+        { player_id: 'p3', jugador_ronda_id: null, players: { status: 'withdrawn' } },
+      ],
+    }], error: null } })
+    const t = await fetchTorneoDeLaTarjeta(c.supabase, 'r1')
+    expect(t?.torneoId).toBe('T1')
+    expect(t?.inscritos).toEqual([
+      { jugadorRondaId: 'j1', playerId: 'p1', fuera: null },
+      { jugadorRondaId: 'j2', playerId: 'p2', fuera: 'withdrawn' },
+    ])
   })
 
   it('rutaDeLaTarjeta lleva al scorer de grupo', () => {
