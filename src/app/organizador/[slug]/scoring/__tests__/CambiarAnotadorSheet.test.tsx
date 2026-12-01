@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, within } from '@testing-library/react'
-import { CambiarAnotadorSheet } from '../components/CambiarAnotadorSheet'
+import { CambiarAnotadorSheet, GRACIA_CIERRE_HECHO_MS } from '../components/CambiarAnotadorSheet'
 import { ADVERTENCIA_CON_ANOTADOR, ADVERTENCIA_SIN_ANOTADOR_FIJO, linkDeWhatsappAlAnotador, type UseCambiarAnotadorReturn } from '../hooks/useCambiarAnotador'
 import type { TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
 
@@ -129,17 +129,63 @@ describe('CambiarAnotadorSheet', () => {
   })
 
   it('hecho: «Listo: ahora anota Pedro», Mandar link por WhatsApp abre wa.me y Cerrar cierra; sin la lista', () => {
-    const whatsapp = linkDeWhatsappAlAnotador('Pedro', 'Grupo 1', 'ABC')
-    const c = cambio({ envio: { estado: 'hecho', nombre: 'Pedro', whatsapp } })
-    render(<CambiarAnotadorSheet cambio={c} userId={ORG} />)
-    expect(screen.getByRole('status').textContent).toBe('Listo: ahora anota Pedro')
+    vi.useFakeTimers()
+    try {
+      const whatsapp = linkDeWhatsappAlAnotador('Pedro', 'Grupo 1', 'ABC')
+      const c = cambio({ envio: { estado: 'hecho', nombre: 'Pedro', whatsapp } })
+      render(<CambiarAnotadorSheet cambio={c} userId={ORG} />)
+      expect(screen.getByRole('status').textContent).toBe('Listo: ahora anota Pedro')
+      const link = screen.getByRole('link', { name: 'Mandar link por WhatsApp' })
+      expect(link.getAttribute('href')).toBe(whatsapp)
+      expect(link.getAttribute('target')).toBe('_blank')
+      expect(link.className).toContain('h-14')
+      expect(screen.queryByRole('group', { name: 'Quién anota' })).toBeNull()
+      vi.advanceTimersByTime(GRACIA_CIERRE_HECHO_MS)
+      fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
+      expect(c.cerrar).toHaveBeenCalled()
+    } finally { vi.useRealTimers() }
+  })
+
+  it('hecho: los toques en Cerrar (o el fondo) del primer medio segundo no cierran; el foco va al título', () => {
+    vi.useFakeTimers()
+    try {
+      const c = cambio({ elegido: 'u-pedro' })
+      const { rerender } = render(<CambiarAnotadorSheet cambio={c} userId={ORG} />)
+      const hecho = { ...c, elegido: null, envio: { estado: 'hecho' as const, nombre: 'Pedro', whatsapp: linkDeWhatsappAlAnotador('Pedro', 'Grupo 1', 'ABC') } }
+      rerender(<CambiarAnotadorSheet cambio={hecho} userId={ORG} />)
+      expect(document.activeElement?.textContent).toBe('Listo: ahora anota Pedro')
+      fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
+      fireEvent.click(screen.getByTestId('bottom-sheet-fondo'))
+      expect(c.cerrar).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(GRACIA_CIERRE_HECHO_MS)
+      fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
+      expect(c.cerrar).toHaveBeenCalledTimes(1)
+    } finally { vi.useRealTimers() }
+  })
+
+  it('la tarjeta ya la anota un jugador: la vista normal ofrece Mandar link por WhatsApp (se recupera al reabrir)', () => {
+    render(<CambiarAnotadorSheet cambio={cambio()} userId={ORG} />)
     const link = screen.getByRole('link', { name: 'Mandar link por WhatsApp' })
-    expect(link.getAttribute('href')).toBe(whatsapp)
+    expect(link.getAttribute('href')).toBe(linkDeWhatsappAlAnotador('Juan', 'Grupo 1', 'ABC'))
     expect(link.getAttribute('target')).toBe('_blank')
     expect(link.className).toContain('h-14')
-    expect(screen.queryByRole('group', { name: 'Quién anota' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
-    expect(c.cerrar).toHaveBeenCalled()
+    // La lista sigue ahí: se puede cambiar de anotador igual.
+    expect(opciones()).toHaveLength(3)
+  })
+
+  it('sin link en la vista normal si anota el organizador, nadie, falta el código, la tarjeta se cerró o se está enviando', () => {
+    const casos: Partial<UseCambiarAnotadorReturn>[] = [
+      { tarjeta: { ...tarjeta, anotador: { userId: ORG, nombre: null } } },
+      { tarjeta: { ...tarjeta, adminMode: false, anotador: null } },
+      { tarjeta: { ...tarjeta, codigo: null } },
+      { tarjeta: { ...tarjeta, cerrada: true } },
+      { elegido: ORG, envio: { estado: 'enviando' } },
+    ]
+    for (const p of casos) {
+      render(<CambiarAnotadorSheet cambio={cambio(p)} userId={ORG} />)
+      expect(screen.queryByRole('link', { name: 'Mandar link por WhatsApp' })).toBeNull()
+      cleanup()
+    }
   })
 
   it('hecho sin código de tarjeta: solo Cerrar', () => {

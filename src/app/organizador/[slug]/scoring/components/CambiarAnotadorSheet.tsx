@@ -3,12 +3,15 @@
 // Hoja «¿Quién anota?» de la tarjeta de un grupo: el organizador la toma (anota y corrige él) o se la pasa a un
 // jugador con cuenta de la salida. Los avisos van dentro de la hoja, nunca en una franja.
 
+import { useEffect, useRef } from 'react'
 import { BottomSheet } from '@/components/ui/BottomSheet'
 import { Button } from '@/components/ui/Button'
 import { buttonClassName } from '@/components/ui/button-classes'
 import { admiteCambioDeAnotador } from '@/lib/data/tournaments/tarjetas-de-grupo'
 import { textoDeQuienAnota } from '@/golf/torneo/quien-anota'
-import { advertenciaDelCambio, opcionesDeAnotador, textoListoAhoraAnota, type UseCambiarAnotadorReturn } from '../hooks/useCambiarAnotador'
+import {
+  advertenciaDelCambio, opcionesDeAnotador, textoListoAhoraAnota, whatsappDelAnotadorVigente, type UseCambiarAnotadorReturn,
+} from '../hooks/useCambiarAnotador'
 
 const textoChico = { margin: 0, fontSize: '14px', lineHeight: 1.45, color: 'var(--text-2)' } as const
 /** Indicador de la opción (punto de radio): la marcada no se distingue solo por el borde. */
@@ -32,8 +35,24 @@ const botonTexto = {
   background: 'transparent', color: 'var(--text)', fontFamily: 'inherit', fontSize: '15px', fontWeight: 600, cursor: 'pointer',
 } as const
 
+/** Tras pasar a «Listo», los toques de este plazo no cierran la hoja (el segundo toque del doble toque con guante). */
+export const GRACIA_CIERRE_HECHO_MS = 500
+
 export function CambiarAnotadorSheet({ cambio, userId }: { cambio: UseCambiarAnotadorReturn; userId: string | null }) {
   const { tarjeta, elegido, envio } = cambio
+  const hecho = tarjeta !== null && envio.estado === 'hecho'
+  const hechoDesde = useRef<number | null>(null)
+  const tituloHecho = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    hechoDesde.current = hecho ? Date.now() : null
+    // El foco va al título: el lector de pantalla anuncia «Listo: ahora anota …» (el botón que se tocó ya no existe).
+    if (hecho) tituloHecho.current?.focus()
+  }, [hecho])
+  const cerrarHecho = () => {
+    if (hechoDesde.current !== null && Date.now() - hechoDesde.current < GRACIA_CIERRE_HECHO_MS) return
+    cambio.cerrar()
+  }
+
   if (!tarjeta) return null
   const enviando = envio.estado === 'enviando'
   const abierta = admiteCambioDeAnotador(tarjeta)
@@ -41,13 +60,14 @@ export function CambiarAnotadorSheet({ cambio, userId }: { cambio: UseCambiarAno
   const elegida = opciones.find((o) => o.userId === elegido) ?? null
   const etiqueta = `Quién anota ${tarjeta.nombre}`
   const advertencia = advertenciaDelCambio(tarjeta)
+  const whatsappVigente = abierta && !enviando ? whatsappDelAnotadorVigente(tarjeta, userId) : null
 
   if (envio.estado === 'hecho') {
     // La tarjeta pasó a un jugador: se le avisa por WhatsApp con el link a su tarjeta (el contacto se elige en WhatsApp).
     return (
-      <BottomSheet abierto onCerrar={cambio.cerrar} etiqueta={etiqueta}>
+      <BottomSheet abierto onCerrar={cerrarHecho} etiqueta={etiqueta}>
         <div role="status">
-          <h2 style={{ margin: '0 0 6px', fontSize: '18px', fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }}>
+          <h2 ref={tituloHecho} tabIndex={-1} style={{ margin: '0 0 6px', fontSize: '18px', fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere', outline: 'none' }}>
             {textoListoAhoraAnota(envio.nombre)}
           </h2>
         </div>
@@ -58,7 +78,7 @@ export function CambiarAnotadorSheet({ cambio, userId }: { cambio: UseCambiarAno
               Mandar link por WhatsApp
             </a>
           )}
-          <Button type="button" variant="nav" size="lg" fullWidth onClick={cambio.cerrar}>Cerrar</Button>
+          <Button type="button" variant="nav" size="lg" fullWidth onClick={cerrarHecho}>Cerrar</Button>
         </div>
       </BottomSheet>
     )
@@ -71,6 +91,19 @@ export function CambiarAnotadorSheet({ cambio, userId }: { cambio: UseCambiarAno
         <button type="button" onClick={cambio.cerrar} style={botonTexto}>Cerrar</button>
       </div>
       <p style={{ ...textoChico, marginBottom: '14px' }}>{textoDeQuienAnota(tarjeta, userId) ?? 'Sin anotador fijo'}</p>
+
+      {/* La tarjeta ya la anota un jugador: el link se recupera aunque la confirmación se haya cerrado. */}
+      {whatsappVigente && (
+        <a
+          href={whatsappVigente}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={buttonClassName({ variant: 'nav', size: 'lg', fullWidth: true })}
+          style={{ marginBottom: '14px' }}
+        >
+          Mandar link por WhatsApp
+        </a>
+      )}
 
       {envio.estado === 'aviso' && (
         <p role="alert" style={{ margin: '0 0 14px', fontSize: '15px', fontWeight: 600, lineHeight: 1.4, color: 'var(--status-closed-fg)' }}>
