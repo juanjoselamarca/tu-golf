@@ -18,6 +18,9 @@ import {
 } from './copa-texto'
 
 const SANS = "var(--font-dm-sans, 'DM Sans', sans-serif)"
+/** Botón sin estilo del navegador que CONSERVA el anillo de foco del teclado (`all: unset` lo borraba). */
+const BOTON_LIMPIO = { appearance: 'none', background: 'transparent', border: 0, padding: 0, margin: 0, color: 'inherit', textAlign: 'inherit' } as const
+const FOCO = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--brand-on-bg)]'
 const SERIF = "var(--font-playfair, 'Playfair Display', serif)"
 
 /** Tokens de cada equipo (globals.css, DESIGN.md §3): relleno, texto sobre la superficie y tinte del que gana. */
@@ -145,7 +148,8 @@ function FilaDelMatch({ match: m, abierto, onToggle }: { match: MatchEnVivo; abi
       onClick={onToggle}
       aria-expanded={abierto}
       aria-label={`${m.a.nombre} contra ${m.b.nombre}. ${marcadorConNombre(m) || principal}${secundaria ? `, ${secundaria}` : ''}`}
-      style={{ all: 'unset', boxSizing: 'border-box', width: '100%', minHeight: '72px', cursor: 'pointer', display: 'flex', alignItems: 'stretch', fontFamily: SANS }}
+      className={FOCO}
+      style={{ ...BOTON_LIMPIO, boxSizing: 'border-box', width: '100%', minHeight: '72px', cursor: 'pointer', display: 'flex', alignItems: 'stretch', fontFamily: SANS }}
     >
       {nombre('a')}
       <span aria-hidden style={{ width: '92px', flex: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '2px', textAlign: 'center', padding: '6px 0' }}>
@@ -175,7 +179,8 @@ function MatchAbierto({ match: m, equipos }: { match: MatchEnVivo; equipos: Duel
           type="button"
           onClick={() => setHoyoAHoyo(!hoyoAHoyo)}
           aria-expanded={hoyoAHoyo}
-          style={{ all: 'unset', boxSizing: 'border-box', minHeight: '44px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontFamily: SANS, fontSize: '15px', fontWeight: 600, color: 'var(--brand-on-bg)' }}
+          className={FOCO}
+          style={{ ...BOTON_LIMPIO, boxSizing: 'border-box', minHeight: '44px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontFamily: SANS, fontSize: '15px', fontWeight: 600, color: 'var(--brand-on-bg)' }}
         >
           {hoyoAHoyo ? 'Ocultar hoyo a hoyo' : 'Ver hoyo a hoyo'}
           <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" style={{ transform: hoyoAHoyo ? 'rotate(180deg)' : undefined }}><path d="m6 9 6 6 6-6" /></svg>

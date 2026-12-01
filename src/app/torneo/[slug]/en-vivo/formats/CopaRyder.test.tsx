@@ -88,4 +88,13 @@ describe('CopaRyder (lienzo 10 · 10b · 10c)', () => {
     expect(screen.queryByText(/Falta asignar/)).toBeNull()
     expect(screen.getAllByRole('button', { expanded: false })).toHaveLength(2)
   })
+
+  it('los botones muestran el foco del teclado (sin all: unset, con anillo en :focus-visible)', () => {
+    render(<CopaRyder copa={copa} />)
+    fireEvent.click(screen.getByRole('button', { name: /^Agustín Pérez contra/ }))
+    for (const b of screen.getAllByRole('button')) {
+      expect(b.getAttribute('style') ?? '').not.toMatch(/(^|;\s*)all\s*:/)
+      expect(b.className).toContain('focus-visible:outline-2')
+    }
+  })
 })
