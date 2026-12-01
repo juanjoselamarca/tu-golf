@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import type { CopaEnVivo, HoyoDelMatchEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import CopaRyder from './CopaRyder'
 
@@ -135,5 +135,57 @@ describe('CopaRyder: valor por match (decisión 01-dic)', () => {
     expect(screen.getByText('Junior gana la copa')).toBeTruthy()
     expect(screen.getByText('Copa a 7 · gana con 4')).toBeTruthy()
     expect(screen.queryByLabelText(/Si terminara ahora/)).toBeNull()
+  })
+})
+
+describe('CopaRyder: llegar con el match abierto (LB-I, ?match=)', () => {
+  /** Corre los requestAnimationFrame pendientes (scroll y foco van tras pintar). */
+  const pintarFrames = async () => { await act(async () => { await new Promise((r) => requestAnimationFrame(() => r(null))) }) }
+
+  it('abre el match pedido, lo lleva a la vista y le da el foco; los demás quedan cerrados', async () => {
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    render(<CopaRyder copa={copa} matchInicial="g3" />)
+    const fila = screen.getByRole('button', { name: /^Agustín Pérez contra/ })
+    expect(fila.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByText('1 UP Pérez con 3 por jugar')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Ver hoyo a hoyo' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^Tomás Lamarca contra/ }).getAttribute('aria-expanded')).toBe('false')
+    await pintarFrames()
+    expect(document.activeElement).toBe(fila)
+    expect(scroll).toHaveBeenCalledTimes(1)
+    scroll.mockRestore()
+  })
+
+  it('una sola vez: cerrarlo a mano no lo vuelve a abrir con la siguiente respuesta del polling', async () => {
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    const { rerender } = render(<CopaRyder copa={copa} matchInicial="g3" />)
+    await pintarFrames()
+    const fila = screen.getByRole('button', { name: /^Agustín Pérez contra/ })
+    fireEvent.click(fila)
+    expect(fila.getAttribute('aria-expanded')).toBe('false')
+    rerender(<CopaRyder copa={{ ...copa, matches: [...copa.matches] }} matchInicial="g3" />)
+    await pintarFrames()
+    expect(screen.getByRole('button', { name: /^Agustín Pérez contra/ }).getAttribute('aria-expanded')).toBe('false')
+    expect(scroll).toHaveBeenCalledTimes(1)
+    scroll.mockRestore()
+  })
+
+  it('el match llega después (polling): se abre cuando aparece', async () => {
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    const { rerender } = render(<CopaRyder copa={{ ...copa, matches: [ruizCorrea] }} matchInicial="g3" />)
+    expect(screen.queryAllByRole('button', { expanded: true })).toHaveLength(0)
+    rerender(<CopaRyder copa={copa} matchInicial="g3" />)
+    await pintarFrames()
+    expect(screen.getByRole('button', { name: /^Agustín Pérez contra/ }).getAttribute('aria-expanded')).toBe('true')
+    scroll.mockRestore()
+  })
+
+  it('un match que no está en la copa se ignora: todo cerrado, sin scroll ni error', async () => {
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    render(<CopaRyder copa={copa} matchInicial="no-existe" />)
+    await pintarFrames()
+    expect(screen.queryAllByRole('button', { expanded: true })).toHaveLength(0)
+    expect(scroll).not.toHaveBeenCalled()
+    scroll.mockRestore()
   })
 })

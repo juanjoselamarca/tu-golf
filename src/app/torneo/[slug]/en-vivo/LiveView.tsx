@@ -60,6 +60,8 @@ export interface LiveViewProps {
   initialUserId?: string
   /** Vocabulario de la cabecera: el organizador lee "En curso"/"Por cerrar"; el espectador, "En vivo"/"Resultados provisorios". */
   audiencia?: StatusAudience
+  /** `?match=` (LB-I): el match de la copa que llega abierto (quien acaba de finalizar su tarjeta). */
+  matchAbierto?: string | null
 }
 
 export default function LiveView({
@@ -74,6 +76,7 @@ export default function LiveView({
   audiencia = 'player',
   fuera: fueraInicial,
   initialUserId,
+  matchAbierto = null,
 }: LiveViewProps) {
   const [selectedRound, setSelectedRound] = useState<LiveTabValue>('cumulative')
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null)
@@ -176,7 +179,7 @@ export default function LiveView({
     }
     if (format === 'match_play') {
       // Match play por grupos (Ryder del LB Open): la copa con sus matches reales.
-      if (data.copa) return <CopaRyder copa={data.copa} audiencia={audiencia} />
+      if (data.copa) return <CopaRyder copa={data.copa} audiencia={audiencia} matchInicial={matchAbierto} />
       const bracketMode = tournament.bracket_mode || 'one_vs_one'
       if (bracketMode === 'one_vs_one') {
         return <MatchPlayHeadToHead matches={filteredMatches} />
