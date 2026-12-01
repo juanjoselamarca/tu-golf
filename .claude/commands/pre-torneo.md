@@ -37,7 +37,7 @@ description: Smoke test completo antes de un torneo real con jugadores. Protege 
 
 - [ ] **Copa de match play por grupos (Ryder): cada match tiene un jugador de cada lado.** Con el torneo ya iniciado:
   `GET /api/torneo/<slug>/live` → `copa.sinMarcador` tiene que venir vacío (`[]`); cada motivo dice qué corregir
-  (grupo que no es de 2 = `match_incompleto`; jugador de la tarjeta sin enlace a su inscripción = `jugador_sin_enlace`;
+  (grupo sin tarjeta = `match_sin_tarjeta`; grupo que no es de 2 = `match_incompleto`; jugador de la tarjeta sin enlace a su inscripción = `jugador_sin_enlace`;
   jugador sin categoría; los dos del mismo lado; el torneo sin exactamente 2 categorías). El organizador lo ve en
   `/torneo/<slug>/en-vivo`. Antes de iniciarlo, la misma pregunta por SQL de lectura (archivo en el scratchpad, con el slug):
   ```sql

@@ -14,7 +14,7 @@ import { MatchStrip, type DueloDeEquipos } from '@/app/ronda-libre/[codigo]/comp
 import { MatchDetailTable } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchDetailTable'
 import {
   columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, apellidosDelMatch, orientarMatch, puntosDeCopa, titularDeLaCopa,
-  textoSinMarcador, titularDelMatch,
+  textosSinMarcador, titularDelMatch,
 } from './copa-texto'
 
 const SANS = "var(--font-dm-sans, 'DM Sans', sans-serif)"
@@ -51,8 +51,8 @@ export default function CopaRyder({ copa, audiencia = 'player' }: { copa: CopaEn
         // Solo el organizador: la copa no suma hasta que lo corrija (el espectador ve los matches sin marcador).
         <div role="status" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-md)', borderRadius: '14px', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
           <p style={{ margin: 0, fontSize: '15px', fontWeight: 700 }}>La copa no suma puntos todavía</p>
-          {copa.sinMarcador.map((m, i) => (
-            <p key={i} style={{ margin: 0, fontSize: '15px', color: 'var(--text-2)' }}>{textoSinMarcador(m, copa.lados)}</p>
+          {textosSinMarcador(copa).map((texto) => (
+            <p key={texto} style={{ margin: 0, fontSize: '15px', color: 'var(--text-2)' }}>{texto}</p>
           ))}
         </div>
       )}

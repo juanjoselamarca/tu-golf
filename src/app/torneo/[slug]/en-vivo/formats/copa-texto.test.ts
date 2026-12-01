@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { CopaEnVivo, HoyoDelMatchEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import {
-  columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, textoSinMarcador, hoyosQueQuedan, marcadorConNombre, apellidosDelMatch, orientarMatch, puntosDeCopa,
+  columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, textoSinMarcador, textosSinMarcador, hoyosQueQuedan, marcadorConNombre, apellidosDelMatch, orientarMatch, puntosDeCopa,
   titularDeLaCopa, titularDelMatch,
 } from './copa-texto'
 
@@ -9,7 +9,7 @@ const hoyo = (numero: number, extra: Partial<HoyoDelMatchEnVivo> = {}): HoyoDelM
   numero, par: 4, golpesA: 4, golpesB: 5, recibeA: 0, recibeB: 0, resultado: 'won_a', estado: 1, trasElCierre: false, ...extra,
 })
 const match = (extra: Partial<MatchEnVivo> = {}): MatchEnVivo => ({
-  id: 'g1', grupo: 'Match 1', codigo: 'C1', a: { nombre: 'Ana', lado: 'A' }, b: { nombre: 'Beto', lado: 'B' },
+  id: 'g1', grupo: 'Match 1', a: { nombre: 'Ana', lado: 'A' }, b: { nombre: 'Beto', lado: 'B' },
   estado: 'en_juego', marcador: '1 UP', lider: 'a', jugados: 1, hoyos: [hoyo(1), hoyo(2, { resultado: 'not_played', golpesA: null, golpesB: null, estado: 0 })],
   ...extra,
 })
@@ -131,6 +131,14 @@ describe('copa-texto', () => {
       .toBe('Match 3 tiene 3 jugadores; un match es de 2.')
     expect(textoSinMarcador({ motivo: 'jugador_sin_enlace', grupo: 'Match 2', jugador: 'Cristián Ross' }, LADOS))
       .toBe('Cristián Ross (Match 2) está en la tarjeta pero no enlazado a su inscripción.')
+    expect(textoSinMarcador({ motivo: 'match_sin_tarjeta', grupo: 'Match 4' }, LADOS))
+      .toBe('Match 4 no tiene tarjeta: su match no se puede leer.')
+  })
+
+  it('textosSinMarcador: el aviso no repite un texto (dos filas sin nombre del mismo grupo)', () => {
+    const sinEnlace = { motivo: 'jugador_sin_enlace', grupo: 'Match 2', jugador: '—' } as const
+    expect(textosSinMarcador({ lados: LADOS, sinMarcador: [sinEnlace, sinEnlace, { motivo: 'match_sin_tarjeta', grupo: 'Match 4' }] }))
+      .toEqual(['— (Match 2) está en la tarjeta pero no enlazado a su inscripción.', 'Match 4 no tiene tarjeta: su match no se puede leer.'])
   })
 
   it('tarjeta cerrada con el match sin terminar: «Sin terminar», sin «quedan N»', () => {

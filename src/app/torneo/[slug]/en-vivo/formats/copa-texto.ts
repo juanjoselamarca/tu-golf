@@ -15,11 +15,17 @@ export function puntosDeCopa(n: number): string {
 /** Lo que el organizador tiene que corregir para que la copa tenga marcador. */
 export function textoSinMarcador(m: MotivoSinMarcador, lados: Record<LadoDeCopa, LadoDeLaCopa> | null): string {
   if (m.motivo === 'sin_dos_categorias') return `La copa necesita exactamente 2 categorías y el torneo tiene ${m.categorias}.`
+  if (m.motivo === 'match_sin_tarjeta') return `${m.grupo} no tiene tarjeta: su match no se puede leer.`
   if (m.motivo === 'mismo_lado') return `${m.grupo}: los dos jugadores son ${m.lado}.`
   if (m.motivo === 'match_incompleto') return `${m.grupo} tiene ${m.jugadores} ${m.jugadores === 1 ? 'jugador' : 'jugadores'}; un match es de 2.`
   if (m.motivo === 'jugador_sin_enlace') return `${m.jugador} (${m.grupo}) está en la tarjeta pero no enlazado a su inscripción.`
   const lado = lados ? `${lados.A.nombre} o ${lados.B.nombre}` : 'una categoría'
   return `Falta asignar ${lado} a ${m.jugador} (${m.grupo}).`
+}
+
+/** Los textos del aviso al organizador, sin repetir uno (dos motivos pueden decir lo mismo: dos «—» de un grupo). */
+export function textosSinMarcador(copa: Pick<CopaEnVivo, 'sinMarcador' | 'lados'>): string[] {
+  return [...new Set(copa.sinMarcador.map((m) => textoSinMarcador(m, copa.lados)))]
 }
 
 /** Titular de la copa: decidida, virtual o qué falta para ganar. */
