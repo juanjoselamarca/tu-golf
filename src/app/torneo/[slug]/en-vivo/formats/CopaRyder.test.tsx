@@ -12,7 +12,7 @@ const SIN_JUGAR = { resultado: 'not_played' as const, golpesA: null, golpesB: nu
 // Hoyo 5: Ross le da el hoyo a Pérez (concesión). Ross recibe golpe en el 4 y en el 7.
 const perezRoss: MatchEnVivo = {
   id: 'g3', grupo: 'Match 3', a: { nombre: 'Cristián Ross', lado: 'B' }, b: { nombre: 'Agustín Pérez', lado: 'A' },
-  estado: 'en_juego', marcador: '1 UP', lider: 'b', jugados: 6,
+  estado: 'en_juego', marcador: '1 UP', lider: 'b', jugados: 6, valor: 1, capitanes: false,
   hoyos: [
     hoyo(1), hoyo(2),
     hoyo(3, { golpesA: 4, golpesB: 3, resultado: 'won_b', estado: -1 }),
@@ -24,7 +24,7 @@ const perezRoss: MatchEnVivo = {
 }
 const ruizCorrea: MatchEnVivo = {
   id: 'g1', grupo: 'Match 1', a: { nombre: 'Tomás Lamarca', lado: 'A' }, b: { nombre: 'Juan José Lamarca', lado: 'B' },
-  estado: 'por_cerrar', marcador: '2&1', lider: 'a', jugados: 8,
+  estado: 'por_cerrar', marcador: '2&1', lider: 'a', jugados: 8, valor: 1, capitanes: false,
   hoyos: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => hoyo(n, { resultado: n <= 2 ? 'won_a' : 'halved', estado: 2 })).concat(hoyo(9, { ...SIN_JUGAR, estado: 2, trasElCierre: true })),
 }
 const copa: CopaEnVivo = {

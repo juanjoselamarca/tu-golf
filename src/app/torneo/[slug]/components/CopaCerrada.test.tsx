@@ -5,7 +5,7 @@ import { CopaCerrada } from './CopaCerrada'
 
 const match = (n: number, extra: Partial<MatchEnVivo>): MatchEnVivo => ({
   id: `g${n}`, grupo: `Match ${n}`, a: { nombre: `Junior ${n}`, lado: 'A' }, b: { nombre: `Senior ${n}`, lado: 'B' },
-  estado: 'cerrado', marcador: '3&2', lider: 'b', jugados: 7, hoyos: [], ...extra,
+  estado: 'cerrado', marcador: '3&2', lider: 'b', jugados: 7, hoyos: [], valor: 1, capitanes: false, ...extra,
 })
 
 // Ryder cerrado, seis singles: Senior gana 3, Junior gana 1 y dos empates → Senior 4, Junior 2.

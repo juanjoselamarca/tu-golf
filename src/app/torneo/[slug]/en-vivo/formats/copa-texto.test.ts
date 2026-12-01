@@ -11,7 +11,7 @@ const hoyo = (numero: number, extra: Partial<HoyoDelMatchEnVivo> = {}): HoyoDelM
 const match = (extra: Partial<MatchEnVivo> = {}): MatchEnVivo => ({
   id: 'g1', grupo: 'Match 1', a: { nombre: 'Ana', lado: 'A' }, b: { nombre: 'Beto', lado: 'B' },
   estado: 'en_juego', marcador: '1 UP', lider: 'a', jugados: 1, hoyos: [hoyo(1), hoyo(2, { resultado: 'not_played', golpesA: null, golpesB: null, estado: 0 })],
-  ...extra,
+  valor: 1, capitanes: false, ...extra,
 })
 const LADOS = { A: { id: 'j', nombre: 'Junior' }, B: { id: 's', nombre: 'Senior' } }
 const marcador = (extra: Partial<NonNullable<CopaEnVivo['marcador']>> = {}): NonNullable<CopaEnVivo['marcador']> => ({
