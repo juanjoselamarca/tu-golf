@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { equiposSinGolpesEnElHoyo, pasoDeHoyoSinValorPorDefecto, primerHoyoQueElCierreRellenaria } from './paso-de-hoyo'
+import { equiposSinGolpesEnElHoyo, pasoDeHoyoSinValorPorDefecto, primerHoyoQueElCierreRellenaria, tarjetasQueFaltanEnElHoyo } from './paso-de-hoyo'
 import type { MatchResult } from '@/golf/formats/match-play'
 
 describe('pasoDeHoyoSinValorPorDefecto (LB-16)', () => {
@@ -62,5 +62,21 @@ describe('primerHoyoQueElCierreRellenaria: el cierre de un torneo no inventa gol
       ...base, formato: 'match_play', ordenHoyos: [1, 2, 3], hoyoEnPantalla: 2, matchResult,
       jugadores: [{ id: 'j1' }, { id: 'j2' }], scores: { j1: { 1: 4, 2: 4 }, j2: { 1: 5, 2: 4 } },
     })).toBeNull()
+  })
+})
+
+describe('tarjetasQueFaltanEnElHoyo: una sola regla para «Siguiente», el cierre y la marca (vuelta 2 Fable)', () => {
+  const ORDEN9 = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+  const MATCH_3_Y_2 = { holes: ORDEN9.map(numero => ({ numero, result: 'won_a', afterMatchEnd: numero > 7 })) } as unknown as MatchResult
+  const base = {
+    formato: 'match_play', ordenHoyos: ORDEN9, equipos: [], noConfirman: new Set<string>(),
+    jugadores: [{ id: 'j1' }, { id: 'j2' }], scores: {}, matchResult: MATCH_3_Y_2, retiros: undefined, fuera: undefined, hoyoEnPantalla: 9,
+  }
+  it('match 3&2: el 8 y el 9 no esperan golpes', () => {
+    expect(tarjetasQueFaltanEnElHoyo({ ...base, hoyo: 8 })).toEqual([])
+    expect(tarjetasQueFaltanEnElHoyo({ ...base, hoyo: 9 })).toEqual([])
+  })
+  it('hoyo del match sin golpes: faltan los dos', () => {
+    expect(tarjetasQueFaltanEnElHoyo({ ...base, hoyo: 7 })).toEqual(['j1', 'j2'])
   })
 })

@@ -3,8 +3,9 @@
 import { useState } from 'react'
 import { addToast } from '@/hooks/useToast'
 import { haptic } from '@/lib/ronda/helpers'
-import { equiposSinGolpesEnElHoyo, pasoDeHoyoSinValorPorDefecto, primerHoyoQueElCierreRellenaria } from '@/golf/ronda-libre/paso-de-hoyo'
-import { jugadoresQueSiguienteRellena } from '@/golf/ronda-libre/hoyos-sin-rellenar'
+import {
+  hoyoSinJugarDelJugador, pasoDeHoyoSinValorPorDefecto, primerHoyoQueElCierreRellenaria, tarjetasQueFaltanEnElHoyo, type TarjetaDelPaso,
+} from '@/golf/ronda-libre/paso-de-hoyo'
 import { isSharedBallFormat } from '@/golf/formats'
 import type { EquipoDelScorer } from '@/lib/data/ronda-libre-scorer'
 import type { HoyosFuera } from '@/golf/formats/skins/fuera-del-hoyo'
@@ -28,15 +29,14 @@ export function avisoFaltaElHoyo(hoyo: number): string {
  * confirma no tiene golpes: vibra, avisa y lleva la vista a la primera; esa tarjeta queda marcada hasta que se anota.
  * En ronda libre no frena nunca: «Siguiente» sigue guardando el par gris de siempre (`pasoDeHoyoSinValorPorDefecto`).
  *
- * Las tarjetas que faltan son las MISMAS que «Siguiente» rellenaría con par: `equiposSinGolpesEnElHoyo` en bola
- * compartida (scramble, foursome: la pareja del Padre-Hijo) y `jugadoresQueSiguienteRellena` en las individuales (el
- * match del Ryder).
+ * Las tarjetas que faltan son las MISMAS que el par automático rellenaría (`tarjetasQueFaltanEnElHoyo`, una sola regla
+ * para «Siguiente», la marca y el cierre): en un match decidido (3&2) los hoyos que ya no se juegan no frenan.
  * Al cerrar (Finalizar / «Terminar mi equipo») la tarjeta de torneo tampoco se completa con par: frena en el PRIMER hoyo
  * que el cierre rellenaría (`primerHoyoQueElCierreRellenaria`) y lleva el scorer ahí (un resultado oficial no lleva
  * golpes que nadie eligió).
  * `activo` en falso (tarjeta congelada, ronda cerrada) no frena. Moverse entre hoyos (swipe, fila de hoyos) es libre.
  */
-export function usePasoDeHoyo({ esTarjetaDeTorneo, activo, currentHole, setCurrentHole, formato, equipos, noConfirmanElHoyo, jugadores, scores, retiros, ordenHoyos, fuera, matchResult }: {
+export function usePasoDeHoyo({ esTarjetaDeTorneo, activo, currentHole, setCurrentHole, formato, equipos, noConfirmanElHoyo, sinParAutomatico, jugadores, scores, retiros, ordenHoyos, fuera, matchResult }: {
   esTarjetaDeTorneo: boolean
   activo: boolean
   currentHole: number
@@ -45,6 +45,8 @@ export function usePasoDeHoyo({ esTarjetaDeTorneo, activo, currentHole, setCurre
   equipos: readonly EquipoDelScorer[]
   /** Un celular por equipo: los que este celular no confirma (los mismos que excluye `confirmarHoyo`). */
   noConfirmanElHoyo: ReadonlyArray<{ id: string }> | undefined
+  /** Los que el CIERRE no rellena (`completarEquiposConPar`): con ellos se miran los hoyos de atrás al cerrar. */
+  sinParAutomatico?: ReadonlyArray<{ id: string }>
   jugadores: ReadonlyArray<{ id: string }>
   scores: Readonly<Record<string, Record<number, number> | undefined>>
   retiros?: Readonly<Record<string, number>> | null
@@ -54,9 +56,11 @@ export function usePasoDeHoyo({ esTarjetaDeTorneo, activo, currentHole, setCurre
   matchResult: MatchResult | null
 }) {
   const sinValorPorDefecto = pasoDeHoyoSinValorPorDefecto({ esTarjetaDeTorneo, formato })
-  const faltanEn = (hoyo: number): string[] => isSharedBallFormat(formato)
-    ? equiposSinGolpesEnElHoyo(equipos, hoyo, new Set((noConfirmanElHoyo ?? []).map(e => e.id))).map(e => e.id)
-    : jugadoresQueSiguienteRellena({ formato, jugadores, scores, hoyo, retiros, ordenHoyos, fuera })
+  const tarjeta = (noConfirman: ReadonlyArray<{ id: string }> | undefined): TarjetaDelPaso => ({
+    formato, ordenHoyos, equipos, noConfirman: new Set((noConfirman ?? []).map(e => e.id)), jugadores, scores, matchResult, retiros, fuera,
+    hoyoEnPantalla: currentHole,
+  })
+  const faltanEn = (hoyo: number): string[] => tarjetasQueFaltanEnElHoyo({ ...tarjeta(noConfirmanElHoyo), hoyo })
   const [frenadoEnHoyo, setFrenadoEnHoyo] = useState<number | null>(null)
 
   const frenar = (hoyo: number, faltan: readonly string[]): true => {
@@ -78,10 +82,7 @@ export function usePasoDeHoyo({ esTarjetaDeTorneo, activo, currentHole, setCurre
     if (!sinValorPorDefecto || !activo) return false
     const enPantalla = faltanEn(currentHole)
     if (enPantalla.length > 0) return frenar(currentHole, enPantalla)
-    const falta = primerHoyoQueElCierreRellenaria({
-      formato, ordenHoyos, equipos, noConfirman: new Set((noConfirmanElHoyo ?? []).map(e => e.id)), jugadores, scores,
-      matchResult, retiros, fuera, hoyoEnPantalla: currentHole,
-    })
+    const falta = primerHoyoQueElCierreRellenaria(tarjeta(sinParAutomatico ?? noConfirmanElHoyo))
     return falta != null && frenar(falta.hoyo, falta.faltan)
   }
 
@@ -97,5 +98,10 @@ export function usePasoDeHoyo({ esTarjetaDeTorneo, activo, currentHole, setCurre
     frenaAlCerrar,
     /** ¿Marcar esta tarjeta como «faltan los golpes»? Solo tras un intento frenado en el hoyo en pantalla. */
     faltaGolpe: (id: string): boolean => marcadas?.has(id) ?? false,
+    /**
+     * ¿El hoyo en pantalla ya no se juega para este jugador (match decidido, 3&2)? El número vacío no invita a anotar.
+     * Solo individuales en una tarjeta de torneo.
+     */
+    noSeJuega: (id: string): boolean => sinValorPorDefecto && !isSharedBallFormat(formato) && hoyoSinJugarDelJugador(tarjeta(noConfirmanElHoyo), id, currentHole),
   }
 }

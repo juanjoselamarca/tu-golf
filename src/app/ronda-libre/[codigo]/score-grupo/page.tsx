@@ -253,7 +253,7 @@ function ScorerDeGrupo() {
   // Tarjeta de torneo: el hoyo arranca vacío y «Siguiente» / el cierre frenan sin golpes (LB-16, `usePasoDeHoyo`).
   const torneo = useTorneoDeLaTarjeta(ronda?.id)
   const paso = usePasoDeHoyo({ esTarjetaDeTorneo: torneo != null, activo: !congelada && !rondaCerrada, currentHole, setCurrentHole, formato: formatoJuego, equipos: teamEquipos,
-    noConfirmanElHoyo: noConfirmanElHoyo ?? sinParAutomatico, jugadores, scores, retiros: timba.retiros, ordenHoyos, fuera: fueraSkins, matchResult })
+    noConfirmanElHoyo: noConfirmanElHoyo ?? sinParAutomatico, sinParAutomatico, jugadores, scores, retiros: timba.retiros, ordenHoyos, fuera: fueraSkins, matchResult })
   const siguienteConDrive = () => { if (!paso.frenaEnPantalla() && !freno.frenaEnPantalla()) void goToNextHole() }
   const finalizarConDrives = () => { if (!paso.frenaAlCerrar() && !freno.frenaAlCerrar()) void (unCelularPorEquipo ? terminar() : finalizeRound()) }
 
@@ -490,7 +490,7 @@ function ScorerDeGrupo() {
               onChange={(delta) => anotar(j.id, delta)}
               fuera={fueraSkins?.[j.id]}
               onFueraDelHoyo={esSkins ? () => anotar(j.id, FUERA_DEL_HOYO) : undefined}
-              sinValorPorDefecto={paso.sinValorPorDefecto} faltaGolpe={paso.faltaGolpe(j.id)}
+              sinValorPorDefecto={paso.sinValorPorDefecto} faltaGolpe={paso.faltaGolpe(j.id)} noSeJuega={paso.noSeJuega(j.id)}
               theme={theme}
               accion={esTimba && !finalizing && timba.jugadoresParaRetiro.some(r => r.id === j.id && r.desdeSiSeVa != null) ? (
                 <button

@@ -105,3 +105,46 @@ describe('usePasoDeHoyo al cerrar: la tarjeta de torneo no se finaliza con hoyos
     expect(result.current.frenaAlCerrar()).toBe(false)
   })
 })
+
+describe('usePasoDeHoyo, vuelta 2 Fable: el freno usa el mismo predicado que el cierre', () => {
+  // Match del Ryder a 9 hoyos, 3&2: decidido en el 7. El 8 y el 9 no se juegan (`afterMatchEnd`).
+  const MATCH_3_Y_2 = { holes: ORDEN.map(numero => ({ numero, result: 'won_a', afterMatchEnd: numero > 7 })), isFinished: true } as unknown as import('@/golf/formats/match-play').MatchResult
+  const hasta7 = Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map(h => [h, 4]))
+  const match = (over: Partial<Entrada>) => base({
+    formato: 'match_play', jugadores: [{ id: 'j1' }, { id: 'j2' }], scores: { j1: hasta7, j2: hasta7 }, matchResult: MATCH_3_Y_2, ...over,
+  })
+
+  it('P0: match 3&2 cerrado en el 7, Finalizar parado en el 9 no frena', () => {
+    const { result } = renderHook(() => usePasoDeHoyo(match({ currentHole: 9 })))
+    let frena = true
+    act(() => { frena = result.current.frenaAlCerrar() })
+    expect(frena).toBe(false)
+    expect(mocks.toast).not.toHaveBeenCalled()
+  })
+
+  it('P0: «Siguiente» en el 8 (después del cierre del match) no frena ni marca', () => {
+    const { result } = renderHook(() => usePasoDeHoyo(match({ currentHole: 8 })))
+    let frena = true
+    act(() => { frena = result.current.frenaEnPantalla() })
+    expect(frena).toBe(false)
+    expect(result.current.faltaGolpe('j1')).toBe(false)
+  })
+
+  it('P0: el hoyo que el match ya no juega no invita a anotar', () => {
+    const { result } = renderHook(() => usePasoDeHoyo(match({ currentHole: 8 })))
+    expect(result.current.noSeJuega('j1')).toBe(true)
+    const abierto = renderHook(() => usePasoDeHoyo(match({ currentHole: 7, scores: { j1: {}, j2: {} } })))
+    expect(abierto.result.current.noSeJuega('j1')).toBe(false)
+  })
+
+  it('al cerrar, los hoyos de atrás se miran con `sinParAutomatico` (el mismo conjunto que el cierre no rellena)', () => {
+    const lleno = Object.fromEntries(ORDEN.map(h => [String(h), 4]))
+    const sinEl4 = Object.fromEntries(ORDEN.filter(h => h !== 4).map(h => [String(h), 4]))
+    // B: sin reclamar. El hoyo en pantalla lo confirma este celular (no está en noConfirmanElHoyo) y lo tiene; el 4
+    // vacío no lo rellena el cierre (`sinParAutomatico`), así que tampoco frena.
+    const { result } = renderHook(() => usePasoDeHoyo(base({
+      currentHole: 9, equipos: [equipo('A', lleno), equipo('B', sinEl4)], noConfirmanElHoyo: [], sinParAutomatico: [{ id: 'B' }],
+    })))
+    expect(result.current.frenaAlCerrar()).toBe(false)
+  })
+})

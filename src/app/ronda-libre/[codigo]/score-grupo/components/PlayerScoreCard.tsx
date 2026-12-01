@@ -13,7 +13,7 @@ import type { FormatoJuego, HoleData, Jugador, ModoJuego } from '@/types/ronda'
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 import { chipLabelCorto } from './chip-label'
 import { puedeSumarGolpe, puedeRestarGolpe } from '@/golf/ronda-libre/golpes-por-hoyo'
-import { AvisoFaltanGolpes, BORDE_FALTAN_GOLPES, NumeroVacioDelHoyo } from './NumeroVacioDelHoyo'
+import { AvisoFaltanGolpes, BORDE_FALTAN_GOLPES, HoyoQueNoSeJuega, NumeroVacioDelHoyo } from './NumeroVacioDelHoyo'
 import { anclaDeTarjetaDelHoyo } from '../hooks/usePasoDeHoyo'
 
 interface PlayerScoreCardProps {
@@ -57,13 +57,15 @@ interface PlayerScoreCardProps {
   sinValorPorDefecto?: boolean
   /** Se intentó avanzar sin los golpes de este jugador en el hoyo (`usePasoDeHoyo.faltaGolpe`). */
   faltaGolpe?: boolean
+  /** Tarjeta de torneo: el match ya se decidió y este hoyo no se juega (`usePasoDeHoyo.noSeJuega`). */
+  noSeJuega?: boolean
 }
 
 /** Tarjeta de UN jugador en el scorer de grupo (stroke play / stableford / match play). */
 export function PlayerScoreCard({
   jugador: j, playerScores, currentHole, par, holeData, totals, played, hcp, displayHcp, dotHcp, golpesEnHoyo,
   siAllocByHole, ordenHoyos, holeDataMap, totalHoles, modoJuego, formatoJuego, showNetStableford, muestraGolpes, pending, onChange, theme, accion,
-  fuera, onFueraDelHoyo, sinValorPorDefecto, faltaGolpe,
+  fuera, onFueraDelHoyo, sinValorPorDefecto, faltaGolpe, noSeJuega,
 }: PlayerScoreCardProps) {
   const playerScore = playerScores?.[currentHole]
   // Skins: X en este hoyo. No es un número: se muestra la X y no hay chip, neto ni puntos.
@@ -204,7 +206,9 @@ export function PlayerScoreCard({
         </button>
 
         {/* Score display (tarjeta de torneo sin anotar: vacío, tocar = par) */}
-        {sinValorPorDefecto && playerScore == null && !conX ? (
+        {sinValorPorDefecto && playerScore == null && !conX && noSeJuega ? (
+          <HoyoQueNoSeJuega theme={theme} />
+        ) : sinValorPorDefecto && playerScore == null && !conX ? (
           <NumeroVacioDelHoyo par={par} onTocar={() => onChange(0)} theme={theme} />
         ) : (
         <div style={{ textAlign: 'center', minWidth: '80px' }}>

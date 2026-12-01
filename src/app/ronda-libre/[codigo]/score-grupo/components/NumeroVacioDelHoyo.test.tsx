@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { cleanup, render, screen, fireEvent } from '@testing-library/react'
 import { SharedBallTeamCard } from './SharedBallTeamCard'
+import { HoyoQueNoSeJuega } from './NumeroVacioDelHoyo'
 import type { EquipoDelScorer } from '@/lib/data/ronda-libre-scorer'
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 
@@ -43,5 +44,13 @@ describe('número del hoyo de la pareja (LB-16)', () => {
   it('tras un «Siguiente» frenado avisa qué falta, con texto', () => {
     tarjeta({}, { sinValorPorDefecto: true, faltaGolpe: true })
     expect(screen.getByRole('alert').textContent).toBe('Elige los golpes de este hoyo')
+  })
+})
+
+describe('HoyoQueNoSeJuega (match decidido)', () => {
+  it('no es un botón: no invita a anotar', () => {
+    render(<HoyoQueNoSeJuega theme={theme} />)
+    expect(screen.getByText('No se juega')).toBeTruthy()
+    expect(screen.queryByRole('button')).toBeNull()
   })
 })
