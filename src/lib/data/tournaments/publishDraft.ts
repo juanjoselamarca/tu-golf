@@ -134,8 +134,12 @@ export async function publishTournamentFromConfig(
   return { tournamentId, slug: tournamentSlug }
 }
 
-/** Borra el torneo recién creado; el cascade FK limpia los hijos. */
-async function conCanchasVigentes(service: WriterClient, config: TournamentConfig): Promise<TournamentConfig> {
+/**
+ * Cada ronda del borrador sobre la ficha vigente (`fichaVigenteParaGuardar`). La ruta la llama antes de validar y del
+ * gate de aptitud; `publishTournamentFromConfig` la repite como red (idempotente). Si la lectura falla, cada ronda
+ * queda con la ficha que traía.
+ */
+export async function conCanchasVigentes(service: WriterClient, config: TournamentConfig): Promise<TournamentConfig> {
   const rounds = await Promise.all(config.rounds.map(async (r) => {
     const vigente = await fichaVigenteParaGuardar(service, r.course_id)
     return vigente ? { ...r, course_id: vigente.id } : r
@@ -143,6 +147,7 @@ async function conCanchasVigentes(service: WriterClient, config: TournamentConfi
   return { ...config, rounds }
 }
 
+/** Borra el torneo recién creado; el cascade FK limpia los hijos. */
 async function compensate(service: WriterClient, tournamentId: string): Promise<void> {
   const { error } = await service.from('tournaments').delete().eq('id', tournamentId)
   if (error) {

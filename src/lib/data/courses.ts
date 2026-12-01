@@ -122,6 +122,11 @@ export async function canchaCanonica(
  * falla, devuelve null y quien llama sigue con el id que recibió (la ficha vieja conserva hoyos y tees: no se pierde
  * nada). Se llama al ENTRAR a la ruta, antes de calcular nada con la cancha, para que todo (hándicaps, Skins, tees,
  * nombre) salga de la misma ficha que se guarda. Revisión Fable #948.
+ *
+ * PRECONDICIÓN de toda migración que redirija una ficha (canonical_course_id): los NOMBRES de tee de la ficha vieja
+ * tienen que existir en la vigente. La ronda guarda el nombre del tee que eligió el cliente sobre la ficha vieja; si
+ * no existe en la vigente, resolverCourseData devuelve null y el neto cae al camino por índice sin aviso. En LB-21
+ * (Los Leones, La Dehesa, Lomas) se verificó por SQL que coinciden.
  */
 export async function fichaVigenteParaGuardar(
   supabase: MinimalClient,

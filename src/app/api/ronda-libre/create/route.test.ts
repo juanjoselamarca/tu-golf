@@ -50,7 +50,7 @@ function builder(tabla: string, admin = false) {
     return { data: null, error: null }
   }
   const b: Record<string, unknown> = {}
-  for (const m of ['select', 'eq', 'not', 'limit']) b[m] = vi.fn(() => b)
+  for (const m of ['select', 'eq', 'not', 'limit', 'order', 'in', 'is', 'ilike']) b[m] = vi.fn(() => b)
   for (const m of ['insert', 'delete', 'update']) {
     b[m] = vi.fn((p?: unknown) => {
       op = m
@@ -173,6 +173,8 @@ import { crearConfigDePlantilla } from '@/golf/formats/personalizado'
 import { MENSAJE_TIMBA_UN_CELULAR } from '@/golf/ronda-libre/juego-de-ronda-nueva'
 import { CONFIG_SKINS_POR_DEFECTO, type ConfigSkins } from '@/golf/formats/skins'
 import { contextoDelSkinsGuardado } from '@/golf/ronda-libre/skins-congelado'
+import { evaluarRondaLibre } from '@/lib/data/course-aptitud'
+import { resolverCourseData } from '@/golf/core/course-handicap'
 
 function req(body: unknown) {
   return new Request('http://test/api/ronda-libre/create', {
@@ -327,6 +329,18 @@ describe('POST /api/ronda-libre/create — escritura', () => {
     const fila = escrituras('rondas_libres')[0].payload as Record<string, unknown>
     expect(fila.course_id).toBe(VARONES)
     expect(fila.course_name).toBe('C.G. Los Leones - Los Leones (VARONES)')
+  })
+
+  it('los cálculos (aptitud, hándicap de equipo) usan la misma ficha vigente que se guarda, nunca la archivada', async () => {
+    tierDelCreador = 'pro'
+    vi.mocked(evaluarRondaLibre).mockClear()
+    vi.mocked(resolverCourseData).mockClear()
+    const res = await POST(req(payload({ course_id: MANUAL_ARCHIVADA, formato_juego: 'scramble' })))
+    expect(res.status).toBe(200)
+    expect(vi.mocked(evaluarRondaLibre).mock.calls.map(c => c[1])).toEqual([VARONES])
+    const canchasDelHandicap = vi.mocked(resolverCourseData).mock.calls.map(c => c[1])
+    expect(canchasDelHandicap.length).toBeGreaterThan(0)
+    expect(canchasDelHandicap.every(c => c === VARONES)).toBe(true)
   })
 
   it('crea la ronda por equipos con cada jugador en su equipo', async () => {
