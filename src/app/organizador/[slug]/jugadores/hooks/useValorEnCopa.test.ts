@@ -43,14 +43,14 @@ describe('useValorEnCopa', () => {
   it('todo a 1: apagado, copa a 6 y gana con 3½', async () => {
     const { result } = await montar()
     expect(result.current.encendido).toBe(false)
-    expect([result.current.puntosEnJuego, result.current.puntosParaGanar]).toEqual([6, 3.5])
+    expect(result.current.puntosEnJuego).toBe(6)
   })
 
   it('el estado se deriva: un match a 2 en el servidor lo muestra prendido', async () => {
     servidor.matches[0] = { ...servidor.matches[0], valor: 2 }
     const { result } = await montar()
     expect(result.current.encendido).toBe(true)
-    expect([result.current.puntosEnJuego, result.current.puntosParaGanar]).toEqual([7, 4])
+    expect(result.current.puntosEnJuego).toBe(7)
   })
 
   it('prender, poner el de capitanes a 2 con la marca: dos PATCH de ese match', async () => {
@@ -62,7 +62,7 @@ describe('useValorEnCopa', () => {
     await act(async () => { result.current.alternarCapitanes('g6') })
     await waitFor(() => expect(result.current.matches[5]).toMatchObject({ valor: 2, capitanes: true }))
     expect(patches).toEqual([{ grupoId: 'g6', valor: 2, capitanes: false }, { grupoId: 'g6', valor: 2, capitanes: true }])
-    expect(result.current.puntosParaGanar).toBe(4)
+    expect(result.current.puntosEnJuego).toBe(7)
   })
 
   it('apagar con algo cambiado pide confirmar; al confirmar, UN restablecer', async () => {
@@ -94,14 +94,30 @@ describe('useValorEnCopa', () => {
     expect(patches).toEqual([])
   })
 
-  it('el servidor rechaza (otro anotó el primer hoyo): vuelve el valor anterior y muestra el mensaje', async () => {
+  it('el servidor rechaza (otro anotó el primer hoyo): vuelve el valor anterior y queda bloqueado, sin repetirlo como error', async () => {
     const { result } = await montar()
     act(() => result.current.alternar())
-    respuestaPatch = { status: 409, body: { error: 'La copa ya empezó: el valor de los matches no se puede cambiar.' } }
+    respuestaPatch = { status: 409, body: { error: 'La copa ya empezó: el puntaje quedó fijo.' } }
     servidor.bloqueado = true
     await act(async () => { result.current.cambiarValor('g1', 2) })
     await waitFor(() => expect(result.current.bloqueado).toBe(true))
     expect(result.current.matches[0].valor).toBe(1)
-    expect(result.current.error).toBe('La copa ya empezó: el valor de los matches no se puede cambiar.')
+    expect(result.current.error).toBeNull()
+  })
+})
+
+describe('useValorEnCopa: error al leer (Fable G v1 P2-1)', () => {
+  it('GET falla: error sin matches; reintentar relee y limpia el error', async () => {
+    let falla = true
+    vi.stubGlobal('fetch', vi.fn(async () => (falla
+      ? ({ ok: false, status: 500, json: async () => ({}) } as Response)
+      : ({ ok: true, status: 200, json: async () => structuredClone(servidor) } as Response))))
+    const { result } = renderHook(() => useValorEnCopa('lb-open', 'g1'))
+    await waitFor(() => expect(result.current.error).toBe('No se pudo leer el puntaje de la copa. Recarga la página.'))
+    expect(result.current.matches).toEqual([])
+    falla = false
+    await act(async () => { result.current.reintentar() })
+    await waitFor(() => expect(result.current.matches).toHaveLength(6))
+    expect(result.current.error).toBeNull()
   })
 })

@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { captureError } from '@/lib/error-tracking'
 import {
-  copaConPuntajePersonalizado, puntosEnJuegoDeLaCopa, puntosParaGanarLaCopa, type ValorDeMatch,
+  copaConPuntajePersonalizado, puntosEnJuegoDeLaCopa, VALOR_DE_MATCH_POR_DEFECTO, type ValorDeMatch,
 } from '@/golf/formats/copa-match-play'
 import type { MatchConValor } from '@/lib/data/tournaments/valor-en-copa'
 import type { ConfirmModalProps } from '@/components/ConfirmModal'
@@ -30,7 +30,8 @@ export interface ValorEnCopa {
   guardando: boolean
   error: string | null
   puntosEnJuego: number
-  puntosParaGanar: number
+  /** Vuelve a pedir los matches (tras un error al leer). */
+  reintentar: () => void
   alternar: () => void
   cambiarValor: (grupoId: string, valor: ValorDeMatch) => void
   alternarCapitanes: (grupoId: string) => void
@@ -53,7 +54,7 @@ export function useValorEnCopa(slug: string, clave: string): ValorEnCopa {
       const res = await fetch(url, { cache: 'no-store' })
       if (!res.ok) throw new Error(`valor-en-copa GET ${res.status}`)
       const json = (await res.json()) as Respuesta
-      if (pedido === vigente.current) setDatos(json)
+      if (pedido === vigente.current) { setDatos(json); setError(null) }
     } catch (err) {
       void captureError(err, { context: 'organizador.valor-en-copa.leer', meta: { slug } })
       if (pedido === vigente.current) setError(ERROR_AL_LEER)
@@ -77,8 +78,8 @@ export function useValorEnCopa(slug: string, clave: string): ValorEnCopa {
       if (!res.ok) {
         const json = (await res.json().catch(() => ({}))) as { error?: string }
         if (antes) setDatos(antes)
-        setError(json.error ?? ERROR_AL_GUARDAR)
-        // Otro dispositivo pudo anotar el primer hoyo: se relee para mostrar el bloqueo.
+        // 409 = otro dispositivo anotó el primer hoyo: se relee y la sección muestra el bloqueo (sin repetirlo como error).
+        if (res.status !== 409) setError(json.error ?? ERROR_AL_GUARDAR)
         if (res.status === 409 || res.status === 404) void leer()
         return false
       }
@@ -106,7 +107,7 @@ export function useValorEnCopa(slug: string, clave: string): ValorEnCopa {
 
   const restablecer = async () => {
     setConfirmando(false)
-    if (await escribir({ restablecer: true }, matches.map((m) => ({ ...m, valor: 1, capitanes: false })))) setAbierto(false)
+    if (await escribir({ restablecer: true }, matches.map((m) => ({ ...m, valor: VALOR_DE_MATCH_POR_DEFECTO, capitanes: false })))) setAbierto(false)
   }
 
   const alternar = () => {
@@ -126,7 +127,7 @@ export function useValorEnCopa(slug: string, clave: string): ValorEnCopa {
     guardando,
     error,
     puntosEnJuego,
-    puntosParaGanar: puntosParaGanarLaCopa(puntosEnJuego),
+    reintentar: () => { void leer() },
     alternar,
     cambiarValor: (grupoId, valor) => cambiar(grupoId, (m) => ({ ...m, valor })),
     alternarCapitanes: (grupoId) => cambiar(grupoId, (m) => ({ ...m, capitanes: !m.capitanes })),

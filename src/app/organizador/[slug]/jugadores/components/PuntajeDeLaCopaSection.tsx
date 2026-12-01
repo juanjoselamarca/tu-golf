@@ -7,6 +7,7 @@ import { Toggle } from '@/components/ui/Toggle'
 import { ConfirmModal } from '@/components/ConfirmModal'
 import { VALORES_DE_MATCH } from '@/golf/formats/copa-match-play'
 import { textoDePuntosDeLaCopa } from '@/app/torneo/[slug]/en-vivo/formats/copa-texto'
+import { MENSAJE_VALOR_EN_COPA } from '@/lib/data/tournaments/valor-en-copa'
 import { useValorEnCopa, type ValorEnCopa } from '../hooks/useValorEnCopa'
 
 /** Copy de la sección. */
@@ -14,6 +15,7 @@ export const COPY_PUNTAJE = {
   titulo: 'Puntaje personalizado',
   bloqueo: 'Se bloquea al empezar el primer match',
   noDisponible: 'El puntaje personalizado todavía no está disponible.',
+  reintentar: 'Reintentar',
   capitanes: 'Capitanes',
   vale: 'vale',
 } as const
@@ -27,6 +29,12 @@ function Candado() {
   )
 }
 
+const TARJETA = {
+  background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: '16px',
+  boxShadow: 'var(--shadow-card)', padding: '20px', marginBottom: '32px',
+} as const
+const TITULO = { fontFamily: '"Playfair Display", serif', fontSize: '18px', color: 'var(--text)', margin: 0 } as const
+
 /** `clave`: cambia al crear o borrar grupos (se releen los matches). */
 export function PuntajeDeLaCopaSection({ slug, clave }: { slug: string; clave: string }) {
   return <PuntajeDeLaCopaVista copa={useValorEnCopa(slug, clave)} />
@@ -34,21 +42,35 @@ export function PuntajeDeLaCopaSection({ slug, clave }: { slug: string; clave: s
 
 export function PuntajeDeLaCopaVista({ copa }: { copa: ValorEnCopa }) {
   const { matches, disponible, bloqueado, encendido, guardando, error, cargando } = copa
-  if (cargando || matches.length === 0) return null
+  if (cargando) return null
+  // No se pudo leer: la tarjeta queda con el error y «Reintentar» (no desaparece en silencio).
+  if (matches.length === 0) {
+    if (!error) return null
+    return (
+      <section aria-labelledby="puntaje-copa-titulo" style={TARJETA}>
+        <h2 id="puntaje-copa-titulo" style={TITULO}>{COPY_PUNTAJE.titulo}</h2>
+        <p role="alert" style={{ fontSize: '13px', color: 'var(--error-fg)', margin: '8px 0 12px' }}>{error}</p>
+        <button
+          type="button"
+          onClick={copa.reintentar}
+          style={{
+            minHeight: '44px', padding: '0 18px', borderRadius: '999px', fontSize: '14px', fontWeight: 600, cursor: 'pointer',
+            border: '1px solid var(--brand-on-bg)', background: 'transparent', color: 'var(--brand-on-bg)',
+          }}
+        >
+          {COPY_PUNTAJE.reintentar}
+        </button>
+      </section>
+    )
+  }
   const fijo = bloqueado || !disponible
   const controlesInactivos = fijo || guardando
 
   return (
-    <section
-      aria-labelledby="puntaje-copa-titulo"
-      style={{
-        background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: '16px',
-        boxShadow: 'var(--shadow-card)', padding: '20px', marginBottom: '32px',
-      }}
-    >
+    <section aria-labelledby="puntaje-copa-titulo" style={TARJETA}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
         <div style={{ minWidth: 0 }}>
-          <h2 id="puntaje-copa-titulo" style={{ fontFamily: '"Playfair Display", serif', fontSize: '18px', color: 'var(--text)', margin: 0 }}>
+          <h2 id="puntaje-copa-titulo" style={TITULO}>
             {COPY_PUNTAJE.titulo}
           </h2>
           <p style={{ fontSize: '13px', color: 'var(--text-2)', margin: '4px 0 0', fontVariantNumeric: 'tabular-nums' }}>
@@ -123,7 +145,8 @@ export function PuntajeDeLaCopaVista({ copa }: { copa: ValorEnCopa }) {
       {disponible ? (
         <p style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--text-2)', margin: '12px 0 0' }}>
           {bloqueado && <Candado />}
-          {COPY_PUNTAJE.bloqueo}
+          {/* Bloqueada: en pasado y con el mismo texto que el rechazo del servidor (una fuente). */}
+          {bloqueado ? MENSAJE_VALOR_EN_COPA.bloqueado : COPY_PUNTAJE.bloqueo}
         </p>
       ) : (
         <p style={{ fontSize: '12px', color: 'var(--text-2)', margin: '12px 0 0' }}>{COPY_PUNTAJE.noDisponible}</p>
