@@ -2035,10 +2035,19 @@ BEGIN
       RAISE EXCEPTION 'La copa ya empezó: el valor de los matches queda fijo'
         USING ERRCODE = 'P0001', HINT = 'copa_valores_bloqueados';
     END IF;
-  ELSIF (NEW.valor_en_copa IS DISTINCT FROM OLD.valor_en_copa OR NEW.es_capitanes IS DISTINCT FROM OLD.es_capitanes)
-     AND COALESCE(public.copa_valores_bloqueados(OLD.tournament_id), false) THEN
-    RAISE EXCEPTION 'La copa ya empezó: el valor de los matches queda fijo'
-      USING ERRCODE = 'P0001', HINT = 'copa_valores_bloqueados';
+  ELSE
+    IF (NEW.valor_en_copa IS DISTINCT FROM OLD.valor_en_copa OR NEW.es_capitanes IS DISTINCT FROM OLD.es_capitanes)
+       AND COALESCE(public.copa_valores_bloqueados(OLD.tournament_id), false) THEN
+      RAISE EXCEPTION 'La copa ya empezó: el valor de los matches queda fijo'
+        USING ERRCODE = 'P0001', HINT = 'copa_valores_bloqueados';
+    END IF;
+    -- Mover un match con valor o marca a una copa ya empezada equivale a insertarlo ahí: mismo rechazo que el INSERT.
+    IF NEW.tournament_id IS DISTINCT FROM OLD.tournament_id
+       AND (NEW.valor_en_copa IS DISTINCT FROM 1 OR NEW.es_capitanes IS TRUE)
+       AND COALESCE(public.copa_valores_bloqueados(NEW.tournament_id), false) THEN
+      RAISE EXCEPTION 'La copa ya empezó: el valor de los matches queda fijo'
+        USING ERRCODE = 'P0001', HINT = 'copa_valores_bloqueados';
+    END IF;
   END IF;
   RETURN NEW;
 END;
@@ -5243,7 +5252,7 @@ CREATE TRIGGER trg_tournament_drafts_dueno_colaborador AFTER INSERT ON public.to
 CREATE TRIGGER trg_tournament_drafts_owner_change BEFORE UPDATE OF owner_id ON public.tournament_drafts FOR EACH ROW EXECUTE FUNCTION public.guard_tournament_drafts_owner_change();
 CREATE TRIGGER trg_tournament_drafts_updated_at BEFORE UPDATE ON public.tournament_drafts FOR EACH ROW EXECUTE FUNCTION public.touch_tournament_drafts_updated_at();
 CREATE TRIGGER grupos_fijos_jugadores_de_grupo BEFORE INSERT OR DELETE OR UPDATE ON public.tournament_group_players FOR EACH ROW EXECUTE FUNCTION public.grupos_fijos_guard_jugadores_de_grupo();
-CREATE TRIGGER copa_valores_guard BEFORE INSERT OR UPDATE OF valor_en_copa, es_capitanes ON public.tournament_groups FOR EACH ROW EXECUTE FUNCTION public.copa_valores_guard();
+CREATE TRIGGER copa_valores_guard BEFORE INSERT OR UPDATE OF valor_en_copa, es_capitanes, tournament_id ON public.tournament_groups FOR EACH ROW EXECUTE FUNCTION public.copa_valores_guard();
 CREATE TRIGGER grupos_fijos_grupo BEFORE DELETE OR UPDATE ON public.tournament_groups FOR EACH ROW EXECUTE FUNCTION public.grupos_fijos_guard_grupo();
 CREATE TRIGGER update_tournaments_updated_at BEFORE UPDATE ON public.tournaments FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
 -- ===== 9. RLS =====

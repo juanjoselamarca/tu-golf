@@ -54,6 +54,8 @@ GRANT EXECUTE ON FUNCTION public.copa_valores_bloqueados(uuid) TO authenticated,
 -- Guarda (SECURITY INVOKER: mira current_user, el rol de quien escribe).
 --   · INSERT con la copa bloqueada: un match nuevo solo entra con el valor de siempre (1, sin marca).
 --   · UPDATE con la copa bloqueada: el valor y la marca no cambian.
+--   · UPDATE que mueve el match a otro torneo (tournament_id): si la copa de destino está bloqueada, solo entra con
+--     el valor de siempre (si no, mover el grupo saltaría el bloqueo).
 CREATE OR REPLACE FUNCTION public.copa_valores_guard()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -71,10 +73,19 @@ BEGIN
       RAISE EXCEPTION 'La copa ya empezó: el valor de los matches queda fijo'
         USING ERRCODE = 'P0001', HINT = 'copa_valores_bloqueados';
     END IF;
-  ELSIF (NEW.valor_en_copa IS DISTINCT FROM OLD.valor_en_copa OR NEW.es_capitanes IS DISTINCT FROM OLD.es_capitanes)
-     AND COALESCE(public.copa_valores_bloqueados(OLD.tournament_id), false) THEN
-    RAISE EXCEPTION 'La copa ya empezó: el valor de los matches queda fijo'
-      USING ERRCODE = 'P0001', HINT = 'copa_valores_bloqueados';
+  ELSE
+    IF (NEW.valor_en_copa IS DISTINCT FROM OLD.valor_en_copa OR NEW.es_capitanes IS DISTINCT FROM OLD.es_capitanes)
+       AND COALESCE(public.copa_valores_bloqueados(OLD.tournament_id), false) THEN
+      RAISE EXCEPTION 'La copa ya empezó: el valor de los matches queda fijo'
+        USING ERRCODE = 'P0001', HINT = 'copa_valores_bloqueados';
+    END IF;
+    -- Mover un match con valor o marca a una copa ya empezada equivale a insertarlo ahí: mismo rechazo que el INSERT.
+    IF NEW.tournament_id IS DISTINCT FROM OLD.tournament_id
+       AND (NEW.valor_en_copa IS DISTINCT FROM 1 OR NEW.es_capitanes IS TRUE)
+       AND COALESCE(public.copa_valores_bloqueados(NEW.tournament_id), false) THEN
+      RAISE EXCEPTION 'La copa ya empezó: el valor de los matches queda fijo'
+        USING ERRCODE = 'P0001', HINT = 'copa_valores_bloqueados';
+    END IF;
   END IF;
   RETURN NEW;
 END;
@@ -84,7 +95,7 @@ $function$;
 REVOKE ALL ON FUNCTION public.copa_valores_guard() FROM PUBLIC, anon, authenticated;
 
 DROP TRIGGER IF EXISTS copa_valores_guard ON public.tournament_groups;
-CREATE TRIGGER copa_valores_guard BEFORE INSERT OR UPDATE OF valor_en_copa, es_capitanes ON public.tournament_groups
+CREATE TRIGGER copa_valores_guard BEFORE INSERT OR UPDATE OF valor_en_copa, es_capitanes, tournament_id ON public.tournament_groups
   FOR EACH ROW EXECUTE FUNCTION public.copa_valores_guard();
 
 -- El visor sin sesión lee el valor y la marca de cada match (copa en vivo y cerrada).
