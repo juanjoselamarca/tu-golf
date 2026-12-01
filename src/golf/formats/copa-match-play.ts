@@ -2,15 +2,22 @@
  * src/golf/formats/copa-match-play.ts
  *
  * Marcador de una copa por equipos estilo Ryder: N matches de match play entre el
- * lado A y el lado B. Cada match vale 1 punto: ganarlo da 1, empatarlo (AS al final)
- * da ½ a cada lado.
+ * lado A y el lado B. Cada match vale `valor` puntos (1, 2 o 3; por defecto 1, decisión
+ * de producto 01-dic): ganarlo da `valor`, empatarlo (AS al final) da `valor`/2 a cada lado.
+ * Con todos los matches a 1 el marcador es idéntico al de antes del valor.
  *
- * - Oficial: solo matches cerrados (`MatchResult.isFinished`) o adjudicados por el
- *   comité (WD, walkover). La adjudicación manda sobre los scores.
+ * - Oficial: solo matches cerrados (`MatchResult.isFinished` con la tarjeta cerrada) o
+ *   adjudicados por el comité (WD, walkover). La adjudicación manda sobre los scores.
+ * - Por cerrar (LB-9): el match terminó en los scores pero su tarjeta sigue abierta. Es
+ *   "virtual": un golpe mal tipeado todavía puede cambiarlo, así que suma al proyectado
+ *   y a `virtual`, nunca al oficial ni a `decidida`.
+ * - Sin terminar: la tarjeta se cerró con el match todavía abierto en los scores (nadie
+ *   concedió los hoyos que faltaban). No suma a nada ni se proyecta: ya no se va a jugar y
+ *   el resultado lo fija el comité (`adjudicado`).
  * - Proyectado: oficial + cómo va cada match en juego ("si terminara ahora"): el que
- *   va arriba suma 1, AS suma ½ a cada lado. Un match sin empezar no suma.
+ *   va arriba suma su valor, AS suma la mitad a cada lado. Un match sin empezar no suma.
  * - Decidida: solo con puntos oficiales. Un lado llegó a `puntosParaGanar`
- *   (mitad + ½), o todos los matches cerraron empatados en puntos.
+ *   (mitad de los puntos en juego + ½), o todos los matches cerraron empatados en puntos.
  *
  * No reimplementa match play: lee el `MatchResult` de `calcularMatchPlay`
  * (`isFinished`, `winner`, `state`, `holesPlayed`). No es un formato de juego del
@@ -29,9 +36,45 @@ export interface MatchDeCopa {
   resultado: MatchResult | null
   /** Resultado que fija el comité (WD, walkover). Manda sobre `resultado`. */
   adjudicado?: LadoDeCopa | 'empate' | null
+  /**
+   * La tarjeta del match está cerrada (la ronda se finalizó). `false` = un match terminado
+   * queda "por cerrar" (virtual). Sin el dato (undefined) se toma como cerrada.
+   */
+  tarjetaCerrada?: boolean
+  /** Puntos que vale el match (`VALORES_DE_MATCH`). Sin el dato, o fuera de rango, vale 1. */
+  valor?: number
 }
 
-export type EstadoMatchDeCopa = 'cerrado' | 'en_juego' | 'sin_empezar'
+/** Lo que puede valer un match de la copa. FUENTE ÚNICA (la columna `tournament_groups.valor_en_copa` tiene el mismo CHECK). */
+export const VALORES_DE_MATCH = [1, 2, 3] as const
+export type ValorDeMatch = (typeof VALORES_DE_MATCH)[number]
+export const VALOR_DE_MATCH_POR_DEFECTO: ValorDeMatch = 1
+
+/** El valor de un match leído de cualquier fuente: lo que no es 1, 2 o 3 vale 1. */
+export function valorDeMatch(valor: unknown): ValorDeMatch {
+  return (VALORES_DE_MATCH as readonly unknown[]).includes(valor) ? (valor as ValorDeMatch) : VALOR_DE_MATCH_POR_DEFECTO
+}
+
+/**
+ * La copa tiene puntaje personalizado: algún match vale distinto de 1 o lleva la marca «Capitanes». FUENTE ÚNICA de
+ * cuándo se muestra el valor (vistas, texto compartido) y del estado del interruptor del organizador: con todo a 1 y sin
+ * marca, la copa se ve exactamente como antes.
+ */
+export function copaConPuntajePersonalizado(matches: ReadonlyArray<{ valor?: number | null; capitanes?: boolean | null }>): boolean {
+  return matches.some((m) => valorDeMatch(m.valor) !== VALOR_DE_MATCH_POR_DEFECTO || m.capitanes === true)
+}
+
+/** Puntos en juego de la copa: la suma de lo que vale cada match. */
+export function puntosEnJuegoDeLaCopa(matches: ReadonlyArray<{ valor?: number | null }>): number {
+  return matches.reduce((total, m) => total + valorDeMatch(m.valor), 0)
+}
+
+/** Puntos con que se gana una copa de `puntosEnJuego`: la mitad + ½ (6 → 3½, 7 → 4, 8 → 4½). */
+export function puntosParaGanarLaCopa(puntosEnJuego: number): number {
+  return puntosEnJuego / 2 + 0.5
+}
+
+export type EstadoMatchDeCopa = 'cerrado' | 'por_cerrar' | 'en_juego' | 'sin_empezar' | 'sin_terminar'
 
 export interface PuntosDeMatchDeCopa {
   estado: EstadoMatchDeCopa
@@ -44,41 +87,64 @@ export interface MarcadorDeCopa {
   proyectado: Record<LadoDeCopa, number>
   /** Cerrados o adjudicados. */
   cerrados: number
+  /** Terminados en los scores con la tarjeta abierta: virtuales. */
+  porCerrar: number
   enJuego: number
   sinEmpezar: number
-  /** Mitad de los puntos en disputa + ½ (6 matches → 3½). */
+  /** Tarjeta cerrada con el match sin terminar: espera la adjudicación del comité. */
+  sinTerminar: number
+  /** Suma de lo que vale cada match (6 matches a 1 → 6). */
+  puntosEnJuego: number
+  /** Mitad de los puntos en juego + ½ (6 → 3½; con un match a 2, 7 → 4). */
   puntosParaGanar: number
   decidida: LadoDeCopa | 'empate' | null
+  /**
+   * Lo que quedaría decidido si se cerraran las tarjetas de los matches ya terminados
+   * (oficial + por cerrar). Solo cuando `decidida` es null: la vista lo muestra "virtual".
+   */
+  virtual: LadoDeCopa | 'empate' | null
 }
 
 const otroLado = (lado: LadoDeCopa): LadoDeCopa => (lado === 'A' ? 'B' : 'A')
 
-function repartir(ganador: LadoDeCopa | 'empate'): Record<LadoDeCopa, number> {
-  if (ganador === 'empate') return { A: 0.5, B: 0.5 }
-  return ganador === 'A' ? { A: 1, B: 0 } : { A: 0, B: 1 }
+function repartir(ganador: LadoDeCopa | 'empate', valor: number): Record<LadoDeCopa, number> {
+  if (ganador === 'empate') return { A: valor / 2, B: valor / 2 }
+  return ganador === 'A' ? { A: valor, B: 0 } : { A: 0, B: valor }
+}
+
+/** Lo que se lleva cada lado si el match termina empatado: la mitad de lo que vale (½, 1 o 1½). */
+export function puntosPorEmpate(valor: unknown): number {
+  return repartir('empate', valorDeMatch(valor)).A
 }
 
 /** Estado de un match dentro de la copa y los puntos que aporta a cada lado. */
 export function puntosDeMatchDeCopa(match: MatchDeCopa): PuntosDeMatchDeCopa {
   const { ladoDeA, resultado, adjudicado } = match
-  if (adjudicado != null) return { estado: 'cerrado', puntos: repartir(adjudicado) }
+  const valor = valorDeMatch(match.valor ?? VALOR_DE_MATCH_POR_DEFECTO)
+  if (adjudicado != null) return { estado: 'cerrado', puntos: repartir(adjudicado, valor) }
+  if (resultado != null && !resultado.isFinished && match.tarjetaCerrada === true) {
+    return { estado: 'sin_terminar', puntos: { A: 0, B: 0 } }
+  }
   if (resultado == null || (!resultado.isFinished && resultado.holesPlayed === 0)) {
     return { estado: 'sin_empezar', puntos: { A: 0, B: 0 } }
   }
   if (resultado.isFinished) {
     const ganador = resultado.winner == null ? 'empate' : resultado.winner === 'a' ? ladoDeA : otroLado(ladoDeA)
-    return { estado: 'cerrado', puntos: repartir(ganador) }
+    return { estado: match.tarjetaCerrada === false ? 'por_cerrar' : 'cerrado', puntos: repartir(ganador, valor) }
   }
   const va = resultado.state === 0 ? 'empate' : resultado.state > 0 ? ladoDeA : otroLado(ladoDeA)
-  return { estado: 'en_juego', puntos: repartir(va) }
+  return { estado: 'en_juego', puntos: repartir(va, valor) }
 }
 
 export function calcularCopaMatchPlay(matches: readonly MatchDeCopa[]): MarcadorDeCopa {
   const oficial: Record<LadoDeCopa, number> = { A: 0, B: 0 }
   const proyectado: Record<LadoDeCopa, number> = { A: 0, B: 0 }
+  const terminado: Record<LadoDeCopa, number> = { A: 0, B: 0 }
   let cerrados = 0
+  let porCerrar = 0
   let enJuego = 0
   let sinEmpezar = 0
+  let sinTerminar = 0
 
   for (const match of matches) {
     const { estado, puntos } = puntosDeMatchDeCopa(match)
@@ -86,22 +152,33 @@ export function calcularCopaMatchPlay(matches: readonly MatchDeCopa[]): Marcador
       cerrados++
       oficial.A += puntos.A
       oficial.B += puntos.B
+    } else if (estado === 'por_cerrar') {
+      porCerrar++
     } else if (estado === 'en_juego') {
       enJuego++
+    } else if (estado === 'sin_terminar') {
+      sinTerminar++
     } else {
       sinEmpezar++
     }
     proyectado.A += puntos.A
     proyectado.B += puntos.B
+    if (estado === 'cerrado' || estado === 'por_cerrar') {
+      terminado.A += puntos.A
+      terminado.B += puntos.B
+    }
   }
 
-  const puntosParaGanar = matches.length / 2 + 0.5
-  const decidida: MarcadorDeCopa['decidida'] =
+  const puntosEnJuego = puntosEnJuegoDeLaCopa(matches)
+  const puntosParaGanar = puntosParaGanarLaCopa(puntosEnJuego)
+  const decidir = (puntos: Record<LadoDeCopa, number>, terminados: number): MarcadorDeCopa['decidida'] =>
     matches.length === 0 ? null
-      : oficial.A >= puntosParaGanar ? 'A'
-        : oficial.B >= puntosParaGanar ? 'B'
-          : cerrados === matches.length ? 'empate'
+      : puntos.A >= puntosParaGanar ? 'A'
+        : puntos.B >= puntosParaGanar ? 'B'
+          : terminados === matches.length ? 'empate'
             : null
+  const decidida = decidir(oficial, cerrados)
+  const virtual = decidida == null ? decidir(terminado, cerrados + porCerrar) : null
 
-  return { oficial, proyectado, cerrados, enJuego, sinEmpezar, puntosParaGanar, decidida }
+  return { oficial, proyectado, cerrados, porCerrar, enJuego, sinEmpezar, sinTerminar, puntosEnJuego, puntosParaGanar, decidida, virtual }
 }

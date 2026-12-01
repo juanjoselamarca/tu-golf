@@ -10,8 +10,13 @@ interface Props {
   slug: string
   codigo: string
   tournamentName?: string
-  /** En borrador el link, el QR y el código dan «Este torneo no existe» (LB-13): no se ofrecen hasta abrir inscripciones. */
+  /** En borrador el link, el QR y el código todavía no inscriben a nadie (LB-13): no se ofrecen hasta abrir inscripciones. */
   status: string
+  /**
+   * «Torneo dos formatos» con los dos torneos públicos: WhatsApp y el link principal comparten la PORTADA
+   * (/evento/[slug]), que lleva a los dos torneos. El QR sigue inscribiendo directo en este torneo.
+   */
+  portada?: { slug: string; nombre: string } | null
 }
 
 const estiloTarjeta = {
@@ -29,14 +34,20 @@ const estiloEyebrow = { fontSize: '12px', color: 'var(--text-2)', textTransform:
 /** Tarjeta de invitación: QR + copiar link de unirse + código del torneo.
  *  El QR codifica la URL de inscripción para que el organizador lo imprima
  *  o lo proyecte en el club y los jugadores escaneen con el celular. */
-export function TournamentInvitationCard({ slug, codigo, tournamentName, status }: Props) {
+export function TournamentInvitationCard({ slug, codigo, tournamentName, status, portada = null }: Props) {
   const [codeCopied, setCodeCopied] = useState(false)
   const [linkCopied, setLinkCopied] = useState(false)
+  const [joinCopied, setJoinCopied] = useState(false)
   const qrRef = useRef<HTMLDivElement>(null)
 
   const joinUrl = typeof window !== 'undefined'
     ? `${window.location.origin}/torneo/${slug}/unirse`
     : `https://golfersplus.vercel.app/torneo/${slug}/unirse`
+  const portadaUrl = portada ? `${SITE_URL}/evento/${portada.slug}` : null
+  const linkPrincipal = portadaUrl ?? joinUrl
+  const textoWhatsApp = portada
+    ? `Te invito al ${portada.nombre} en Golfers+. Inscríbete en cada torneo que juegues: ${portadaUrl}`
+    : `Te invito al torneo ${tournamentName ?? 'de golf'} en Golfers+. Inscríbete acá: ${SITE_URL}/torneo/${slug}/unirse`
 
   const handleDownloadQR = useCallback(() => {
     const svgEl = qrRef.current?.querySelector('svg')
@@ -85,7 +96,7 @@ export function TournamentInvitationCard({ slug, codigo, tournamentName, status 
           El link y el QR se activan al abrir inscripciones
         </p>
         <p style={{ margin: '6px 0 0', fontSize: '13px', color: 'var(--text-2)', lineHeight: 1.45 }}>
-          Mientras sea borrador, quien abra el link ve «este torneo no existe». Toca «Abrir inscripciones» abajo.
+          Mientras sea borrador, quien abra el link ve que todavía no abres el torneo. Toca «Abrir inscripciones» abajo.
         </p>
       </div>
     )
@@ -150,7 +161,8 @@ export function TournamentInvitationCard({ slug, codigo, tournamentName, status 
 
       {/* WhatsApp share - primary CTA */}
       <a
-        href={`https://wa.me/?text=${encodeURIComponent(`Te invito al torneo ${tournamentName ?? 'de golf'} en Golfers+. Inscr\u00edbete ac\u00e1: ${SITE_URL}/torneo/${slug}/unirse`)}`}
+        href={`https://wa.me/?text=${encodeURIComponent(textoWhatsApp)}`}
+        data-testid="invitacion-whatsapp"
         target="_blank"
         rel="noopener noreferrer"
         style={{
@@ -181,7 +193,7 @@ export function TournamentInvitationCard({ slug, codigo, tournamentName, status 
       <button
         type="button"
         onClick={async () => {
-          if (await copyToClipboard(joinUrl)) {
+          if (await copyToClipboard(linkPrincipal)) {
             setLinkCopied(true)
             setTimeout(() => setLinkCopied(false), 2500)
           }
@@ -202,8 +214,36 @@ export function TournamentInvitationCard({ slug, codigo, tournamentName, status 
           marginBottom: '14px',
         }}
       >
-        {linkCopied ? '¡Link copiado!' : 'Copiar link de invitación'}
+        {linkCopied ? '¡Link copiado!' : portada ? 'Copiar link de la portada' : 'Copiar link de invitación'}
       </button>
+
+      {portada && (
+        <div style={{ marginBottom: '14px' }}>
+          <button
+            type="button"
+            data-testid="invitacion-copiar-inscripcion"
+            onClick={async () => {
+              if (await copyToClipboard(joinUrl)) {
+                setJoinCopied(true)
+                setTimeout(() => setJoinCopied(false), 2500)
+              }
+            }}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: joinCopied ? 'var(--status-live-fg)' : 'var(--text-2)',
+              minHeight: '44px',
+              padding: '0 12px',
+              fontSize: '14px',
+              cursor: 'pointer',
+              textDecoration: 'underline',
+              textUnderlineOffset: '2px',
+            }}
+          >
+            {joinCopied ? '¡Copiado!' : 'Copiar solo el link de este torneo'}
+          </button>
+        </div>
+      )}
 
       {/* Code reference - secondary */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px' }}>

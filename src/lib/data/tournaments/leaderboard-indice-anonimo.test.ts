@@ -157,6 +157,50 @@ describe('board público — qué VIAJA según el visor (decisiones de producto 
   })
 })
 
+describe('LB-5 (D1): match play publicado completo — el anónimo ve el neto DEL MATCH, nunca el hándicap de nadie', () => {
+  const courseHoles = Array.from({ length: 18 }, (_, i) => ({ numero: i + 1, par: 4, stroke_index: i + 1 }))
+  const bogeys = Object.fromEntries(Array.from({ length: 18 }, (_, i) => [String(i + 1), 5]))
+  async function board(visorConSesion: boolean) {
+    tarjetas = [
+      { id: 'j1', nombre: 'Ana (cuenta)', user_id: 'u1', handicap_de_inscripcion: false, scores: parEnLos18, handicap: null, tees: 'azul', ronda_id: 'r1' },
+      { id: 'j2', nombre: 'Beto (invitado)', user_id: null, handicap_de_inscripcion: false, scores: bogeys, handicap: 12, tees: 'azul', ronda_id: 'r1' },
+    ]
+    const vista = vistaPublica({ visorConSesion, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'match_play', publicaNetoCompleto: true })
+    const jugadores = await fetchRondaLibreJugadoresConCourseHcp(anon, ['r1'], 72, indicesDePerfil)
+    const out = boardPublicoRondaLibre(jugadores, { parTotal: 72, totalHoyos: 18, modoJuego: 'neto', formatoJuego: 'match_play', courseHoles }, vista)
+    const gwi = gwiDelBoardPublico(out, { totalHoyos: 18, modoJuego: vista.modo, formatoJuego: vista.formato })
+    return { vista, gwi, ...out }
+  }
+
+  it('sin sesión: filas individuales solo en bruto (bruto − neto no se puede calcular), sin ranking neto ni GWI', async () => {
+    const { vista, players, playersByGross, playersByNeto, gwiInputs, handicapOculto, gwi } = await board(false)
+    expect(vista).toMatchObject({ sinNeto: false, ocultaHandicap: true, filasSoloBruto: true, modo: 'neto', modoFilas: 'gross' })
+    for (const lista of [players, playersByGross]) {
+      expect(lista.length).toBe(2)
+      for (const p of lista) {
+        expect(p.hcp).toBeNull()
+        expect(p.hcpDisplay ?? null).toBeNull()
+        expect('netTotal' in p).toBe(false)
+        expect('stablefordTotal' in p).toBe(false)
+        // vs par BRUTO: el total no es el neto disfrazado.
+        expect(p.total).toBe((p.grossTotal ?? 0) - 4 * p.holes)
+      }
+    }
+    expect(playersByNeto).toEqual([])
+    expect(gwiInputs).toEqual([])
+    expect(gwi.results).toEqual([])
+    expect([...handicapOculto].sort()).toEqual(['j1', 'j2'])
+    expect(JSON.stringify({ players, playersByGross, playersByNeto, gwi })).not.toMatch(/"(hcp|hcpDisplay|netTotal|handicap)":\d/)
+  })
+
+  it('con sesión: el hándicap se ve', async () => {
+    const { vista, players, handicapOculto } = await board(true)
+    expect(vista.ocultaHandicap).toBe(false)
+    expect(players.find((p) => p.id === 'j1')!.hcp).toBe(18)
+    expect(handicapOculto.size).toBe(0)
+  })
+})
+
 describe('GWI del board público — el handicap del jugador con cuenta no viaja sin sesión', () => {
   const courseHoles = Array.from({ length: 18 }, (_, i) => ({ numero: i + 1, par: 4, stroke_index: i + 1 }))
   // 13 de 18 hoyos (quedan 5): Ana (índice 18) lidera, así que con su índice la

@@ -1,0 +1,209 @@
+import { describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import type { CopaEnVivo, HoyoDelMatchEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
+import CopaRyder from './CopaRyder'
+
+const hoyo = (numero: number, extra: Partial<HoyoDelMatchEnVivo> = {}): HoyoDelMatchEnVivo => ({
+  numero, par: 4, golpesA: 4, golpesB: 4, recibeA: 0, recibeB: 0, resultado: 'halved', estado: 0, trasElCierre: false, ...extra,
+})
+const SIN_JUGAR = { resultado: 'not_played' as const, golpesA: null, golpesB: null }
+
+// Lienzo 10b: Pérez (Junior) 1 UP con 3 por jugar. La tarjeta viene al revés (Ross primero): se orienta.
+// Hoyo 5: Ross le da el hoyo a Pérez (concesión). Ross recibe golpe en el 4 y en el 7.
+const perezRoss: MatchEnVivo = {
+  id: 'g3', grupo: 'Match 3', a: { nombre: 'Cristián Ross', lado: 'B' }, b: { nombre: 'Agustín Pérez', lado: 'A' },
+  estado: 'en_juego', marcador: '1 UP', lider: 'b', jugados: 6, valor: 1, capitanes: false,
+  hoyos: [
+    hoyo(1), hoyo(2),
+    hoyo(3, { golpesA: 4, golpesB: 3, resultado: 'won_b', estado: -1 }),
+    hoyo(4, { golpesA: 6, golpesB: 5, recibeA: 1, resultado: 'halved', estado: -1 }),
+    hoyo(5, { golpesA: null, golpesB: null, resultado: 'conceded_a', estado: -2 }),
+    hoyo(6, { golpesA: 3, golpesB: 4, resultado: 'won_a', estado: -1 }),
+    hoyo(7, { ...SIN_JUGAR, recibeA: 1, estado: -1 }), hoyo(8, { ...SIN_JUGAR, estado: -1 }), hoyo(9, { ...SIN_JUGAR, estado: -1 }),
+  ],
+}
+const ruizCorrea: MatchEnVivo = {
+  id: 'g1', grupo: 'Match 1', a: { nombre: 'Tomás Lamarca', lado: 'A' }, b: { nombre: 'Juan José Lamarca', lado: 'B' },
+  estado: 'por_cerrar', marcador: '2&1', lider: 'a', jugados: 8, valor: 1, capitanes: false,
+  hoyos: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => hoyo(n, { resultado: n <= 2 ? 'won_a' : 'halved', estado: 2 })).concat(hoyo(9, { ...SIN_JUGAR, estado: 2, trasElCierre: true })),
+}
+const copa: CopaEnVivo = {
+  lados: { A: { id: 'j', nombre: 'Junior' }, B: { id: 's', nombre: 'Senior' } },
+  marcador: {
+    oficial: { A: 1.5, B: 0.5 }, proyectado: { A: 3, B: 1 }, cerrados: 2, porCerrar: 1, enJuego: 1, sinEmpezar: 2, sinTerminar: 0,
+    puntosEnJuego: 6, puntosParaGanar: 3.5, decidida: null, virtual: null,
+  },
+  sinMarcador: [],
+  matches: [ruizCorrea, perezRoss],
+}
+
+const textoDe = (el: HTMLElement) => el.textContent?.replace(/\s+/g, ' ').trim()
+
+describe('CopaRyder (lienzo 10 · 10b · 10c)', () => {
+  it('lista: marcador por equipo, «primero a 3½», Junior a la izquierda y lo que queda al centro', () => {
+    render(<CopaRyder copa={copa} />)
+    expect(screen.getByLabelText('Junior: 1½ puntos')).toBeTruthy()
+    expect(screen.getByLabelText('Senior: ½ puntos')).toBeTruthy()
+    expect(screen.getByText('Gana el primero en llegar a 3½')).toBeTruthy()
+    const filas = screen.getAllByRole('button', { expanded: false })
+    expect(textoDe(filas[0])).toBe('Tomás LamarcaGanó 2&1Falta cerrar la tarjetaJuan José Lamarca')
+    expect(textoDe(filas[1])).toBe('Agustín Pérez1 UPquedan 3Cristián Ross')
+    expect(filas[1].getAttribute('aria-label')).toBe('Agustín Pérez contra Cristián Ross. Agustín Pérez 1 UP, quedan 3')
+  })
+
+  it('tocar un match lo abre en su lugar con el titular y la tira de 9 hoyos', () => {
+    render(<CopaRyder copa={copa} />)
+    fireEvent.click(screen.getByRole('button', { name: /^Agustín Pérez contra/ }))
+    expect(screen.getByText('1 UP Pérez con 3 por jugar')).toBeTruthy()
+    expect(screen.getByText('6 de 9 hoyos')).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Hoyo 3 · Par 4 · Agustín gana' })).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Hoyo 4 · Par 4 · Empate · con golpe' })).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Hoyo 5 · Par 4 · Agustín gana' })).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Hoyo 7 · Par 4 · Por jugar · con golpe' })).toBeTruthy()
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+
+  it('«Ver hoyo a hoyo» despliega la tabla; en el hoyo dado el ganador lleva su círculo y el otro «—»', () => {
+    render(<CopaRyder copa={copa} />)
+    fireEvent.click(screen.getByRole('button', { name: /^Agustín Pérez contra/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ver hoyo a hoyo' }))
+    const tabla = screen.getByRole('table')
+    const encabezados = within(tabla).getAllByRole('columnheader').map(textoDe)
+    expect(encabezados).toEqual(['HOYO', 'Pérez', 'MATCH', 'Ross'])
+    const fila5 = within(tabla).getAllByRole('row')[5]
+    expect(within(fila5).getByRole('img', { name: 'Pérez: le dieron el hoyo' })).toBeTruthy()
+    const dio = within(fila5).getByRole('img', { name: 'Ross: dio el hoyo' })
+    expect(textoDe(dio)).toBe('—')
+    expect(textoDe(fila5)).toContain('2UP')
+    expect(within(tabla).getByRole('img', { name: 'Ross: 6, recibe 1 golpe' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Ocultar hoyo a hoyo' })).toBeTruthy()
+  })
+
+  it('sin marcador por un jugador sin lado: el organizador ve qué corregir; el espectador, solo los matches', () => {
+    const rota: CopaEnVivo = { ...copa, marcador: null, sinMarcador: [{ motivo: 'jugador_sin_lado', grupo: 'Match 3', jugador: 'Cristián Ross' }] }
+    const { unmount } = render(<CopaRyder copa={rota} audiencia="organizer" />)
+    expect(screen.getByText('Falta asignar Junior o Senior a Cristián Ross (Match 3).')).toBeTruthy()
+    expect(screen.getByText('La copa no suma puntos todavía')).toBeTruthy()
+    unmount()
+    // Torneo cerrado: ya no va a sumar sola; el título no promete «todavía».
+    const cerrada = render(<CopaRyder copa={rota} audiencia="organizer" cerrada />)
+    expect(screen.getByText('La copa no tiene marcador')).toBeTruthy()
+    expect(screen.queryByText('La copa no suma puntos todavía')).toBeNull()
+    cerrada.unmount()
+    render(<CopaRyder copa={rota} />)
+    expect(screen.queryByText(/Falta asignar/)).toBeNull()
+    expect(screen.getAllByRole('button', { expanded: false })).toHaveLength(2)
+  })
+
+  it('los botones muestran el foco del teclado (sin all: unset, con anillo en :focus-visible)', () => {
+    render(<CopaRyder copa={copa} />)
+    fireEvent.click(screen.getByRole('button', { name: /^Agustín Pérez contra/ }))
+    for (const b of screen.getAllByRole('button')) {
+      expect(b.getAttribute('style') ?? '').not.toMatch(/(^|;\s*)all\s*:/)
+      expect(b.className).toContain('focus-visible:outline-2')
+    }
+  })
+})
+
+describe('CopaRyder: valor por match (decisión 01-dic)', () => {
+  it('con todo a 1: sin «vale», sin «Copa a …» y la proyección de siempre', () => {
+    const { container } = render(<CopaRyder copa={copa} />)
+    expect(container.textContent).not.toMatch(/vale|Capitanes|Copa a/)
+    expect(screen.getByLabelText('Si terminara ahora: Junior 3, Senior 1')).toBeTruthy()
+  })
+
+  it('un match de capitanes a 2: la fila dice «Capitanes · vale 2» y el titular «Copa a 7 · gana con 4»', () => {
+    const conValor: CopaEnVivo = {
+      ...copa,
+      marcador: { ...copa.marcador!, puntosEnJuego: 7, puntosParaGanar: 4 },
+      matches: [ruizCorrea, { ...perezRoss, valor: 2, capitanes: true }],
+    }
+    render(<CopaRyder copa={conValor} />)
+    expect(screen.getByText('Copa a 7 · gana con 4')).toBeTruthy()
+    expect(screen.queryByText(/Gana el primero/)).toBeNull()
+    const fila = screen.getByRole('button', { name: /^Capitanes · vale 2\. Agustín Pérez contra/ })
+    expect(textoDe(fila)).toBe('Capitanes · vale 2Agustín Pérez1 UPquedan 3Cristián Ross')
+  })
+
+  it('decidida: sin «Si terminara ahora»; con valores, «Copa a 7 · gana con 4» bajo el titular', () => {
+    const decidida: CopaEnVivo = {
+      ...copa,
+      marcador: { ...copa.marcador!, oficial: { A: 4, B: 1 }, puntosEnJuego: 7, puntosParaGanar: 4, decidida: 'A' },
+      matches: [ruizCorrea, { ...perezRoss, valor: 2 }],
+    }
+    render(<CopaRyder copa={decidida} />)
+    expect(screen.getByText('Junior gana la copa')).toBeTruthy()
+    expect(screen.getByText('Copa a 7 · gana con 4')).toBeTruthy()
+    expect(screen.queryByLabelText(/Si terminara ahora/)).toBeNull()
+  })
+})
+
+describe('CopaRyder: llegar con el match abierto (LB-I, ?match=)', () => {
+  /** Corre los requestAnimationFrame pendientes (scroll y foco van tras pintar). */
+  const pintarFrames = async () => { await act(async () => { await new Promise((r) => requestAnimationFrame(() => r(null))) }) }
+
+  it('abre el match pedido, lo lleva a la vista y le da el foco; los demás quedan cerrados', async () => {
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    render(<CopaRyder copa={copa} matchInicial="g3" />)
+    const fila = screen.getByRole('button', { name: /^Agustín Pérez contra/ })
+    expect(fila.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByText('1 UP Pérez con 3 por jugar')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Ver hoyo a hoyo' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^Tomás Lamarca contra/ }).getAttribute('aria-expanded')).toBe('false')
+    await pintarFrames()
+    expect(document.activeElement).toBe(fila)
+    expect(scroll).toHaveBeenCalledTimes(1)
+    scroll.mockRestore()
+  })
+
+  it('una sola vez: cerrarlo a mano no lo vuelve a abrir con la siguiente respuesta del polling', async () => {
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    const { rerender } = render(<CopaRyder copa={copa} matchInicial="g3" />)
+    await pintarFrames()
+    const fila = screen.getByRole('button', { name: /^Agustín Pérez contra/ })
+    fireEvent.click(fila)
+    expect(fila.getAttribute('aria-expanded')).toBe('false')
+    rerender(<CopaRyder copa={{ ...copa, matches: [...copa.matches] }} matchInicial="g3" />)
+    await pintarFrames()
+    expect(screen.getByRole('button', { name: /^Agustín Pérez contra/ }).getAttribute('aria-expanded')).toBe('false')
+    expect(scroll).toHaveBeenCalledTimes(1)
+    scroll.mockRestore()
+  })
+
+  it('el match llega después (polling): se abre cuando aparece', async () => {
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    const { rerender } = render(<CopaRyder copa={{ ...copa, matches: [ruizCorrea] }} matchInicial="g3" />)
+    expect(screen.queryAllByRole('button', { expanded: true })).toHaveLength(0)
+    rerender(<CopaRyder copa={copa} matchInicial="g3" />)
+    await pintarFrames()
+    expect(screen.getByRole('button', { name: /^Agustín Pérez contra/ }).getAttribute('aria-expanded')).toBe('true')
+    scroll.mockRestore()
+  })
+
+  it('un match que no está en la copa se ignora: todo cerrado, sin scroll ni error', async () => {
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    render(<CopaRyder copa={copa} matchInicial="no-existe" />)
+    await pintarFrames()
+    expect(screen.queryAllByRole('button', { expanded: true })).toHaveLength(0)
+    expect(scroll).not.toHaveBeenCalled()
+    scroll.mockRestore()
+  })
+
+  it('«Ver la tarjeta» (Fable P1-1): solo en el match pedido y con el código de quien anotó, 44 px, a la ronda', async () => {
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    render(<CopaRyder copa={copa} matchInicial="g3" tarjetaDelMatch="B4F5Y2" />)
+    await pintarFrames()
+    const link = screen.getByRole('link', { name: 'Ver la tarjeta' })
+    expect(link.getAttribute('href')).toBe('/ronda-libre/B4F5Y2')
+    expect(link.style.minHeight).toBe('44px')
+    scroll.mockRestore()
+  })
+
+  it('sin código (cualquier visor que abre un match a mano): sin «Ver la tarjeta»', async () => {
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    render(<CopaRyder copa={copa} matchInicial="g3" />)
+    await pintarFrames()
+    expect(screen.queryByRole('link', { name: 'Ver la tarjeta' })).toBeNull()
+    scroll.mockRestore()
+  })
+})

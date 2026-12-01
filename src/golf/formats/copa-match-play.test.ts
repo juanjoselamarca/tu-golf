@@ -7,8 +7,12 @@
  */
 import { describe, it, expect } from 'vitest'
 import { calcularMatchPlay, CONCEDE, type MatchResult } from '@/golf/formats/match-play'
-import { calcularCopaMatchPlay, puntosDeMatchDeCopa, type MatchDeCopa, type LadoDeCopa } from '@/golf/formats/copa-match-play'
+import {
+  calcularCopaMatchPlay, copaConPuntajePersonalizado, puntosDeMatchDeCopa, puntosParaGanarLaCopa, puntosPorEmpate, valorDeMatch,
+  type MatchDeCopa, type LadoDeCopa,
+} from '@/golf/formats/copa-match-play'
 import { LEONES_1_9 } from './__fixtures__/los-leones-1-9'
+import { calcularCopaMatchPlay as calcularCopaAntesDelValor } from './__fixtures__/copa-match-play-v0'
 
 const PAR = [4, 4, 3, 5, 4, 3, 4, 4, 5]
 
@@ -47,6 +51,9 @@ const SIN_SCORES = match([], [])
 
 const m = (id: string, ladoDeA: LadoDeCopa, resultado: MatchResult | null, adjudicado?: MatchDeCopa['adjudicado']): MatchDeCopa =>
   ({ id, ladoDeA, resultado, adjudicado })
+/** Match con la tarjeta todavía abierta (la ronda no se finalizó). */
+const abierto = (id: string, ladoDeA: LadoDeCopa, resultado: MatchResult | null): MatchDeCopa =>
+  ({ id, ladoDeA, resultado, tarjetaCerrada: false })
 
 describe('fixtures de match play (verificados a mano)', () => {
   it('M1 cierra 5&4 en el hoyo 5', () => {
@@ -84,9 +91,11 @@ describe('calcularCopaMatchPlay', () => {
     expect(copa).toEqual({
       oficial: { A: 2, B: 1 },
       proyectado: { A: 3.5, B: 2.5 },
-      cerrados: 3, enJuego: 3, sinEmpezar: 0,
+      cerrados: 3, porCerrar: 0, enJuego: 3, sinEmpezar: 0, sinTerminar: 0,
+      puntosEnJuego: 6,
       puntosParaGanar: 3.5,
       decidida: null,
+      virtual: null,
     })
   })
 
@@ -136,7 +145,7 @@ describe('calcularCopaMatchPlay', () => {
   it('lista vacía → todo en cero, sin decidir', () => {
     expect(calcularCopaMatchPlay([])).toEqual({
       oficial: { A: 0, B: 0 }, proyectado: { A: 0, B: 0 },
-      cerrados: 0, enJuego: 0, sinEmpezar: 0, puntosParaGanar: 0.5, decidida: null,
+      cerrados: 0, porCerrar: 0, enJuego: 0, sinEmpezar: 0, sinTerminar: 0, puntosEnJuego: 0, puntosParaGanar: 0.5, decidida: null, virtual: null,
     })
   })
 
@@ -172,6 +181,76 @@ describe('calcularCopaMatchPlay', () => {
   })
 })
 
+describe('oficial contra virtual (LB-9): la tarjeta abierta no da puntos oficiales', () => {
+  it('5&4 con la tarjeta abierta → por cerrar: suma al proyectado, no al oficial', () => {
+    expect(puntosDeMatchDeCopa(abierto('x', 'A', M1_A_GANA_5_Y_4))).toEqual({ estado: 'por_cerrar', puntos: { A: 1, B: 0 } })
+    const copa = calcularCopaMatchPlay([abierto('1', 'A', M1_A_GANA_5_Y_4)])
+    expect(copa).toMatchObject({ oficial: { A: 0, B: 0 }, proyectado: { A: 1, B: 0 }, cerrados: 0, porCerrar: 1, decidida: null, virtual: 'A' })
+  })
+
+  it('el mismo 5&4 con la tarjeta cerrada → oficial y decidida', () => {
+    const copa = calcularCopaMatchPlay([{ ...abierto('1', 'A', M1_A_GANA_5_Y_4), tarjetaCerrada: true }])
+    expect(copa).toMatchObject({ oficial: { A: 1, B: 0 }, cerrados: 1, porCerrar: 0, decidida: 'A', virtual: null })
+  })
+
+  it('3½ con un match por cerrar → virtual, no decidida; al cerrar la tarjeta pasa a decidida', () => {
+    const base = [
+      m('1', 'A', M1_A_GANA_5_Y_4), m('2', 'A', M2_A_GANA_2_Y_1), m('3', 'A', AS_AL_9),
+      m('5', 'B', B_ARRIBA_TRAS_3), m('6', 'A', null),
+    ]
+    const virtual = calcularCopaMatchPlay([...base, abierto('4', 'A', M3_A_GANA_1_UP)])
+    expect(virtual).toMatchObject({ oficial: { A: 2.5, B: 0.5 }, decidida: null, virtual: 'A', porCerrar: 1 })
+    const oficial = calcularCopaMatchPlay([...base, m('4', 'A', M3_A_GANA_1_UP)])
+    expect(oficial).toMatchObject({ oficial: { A: 3.5, B: 0.5 }, decidida: 'A', virtual: null })
+  })
+
+  it('3–3 con un empate AS todavía por cerrar → empate virtual', () => {
+    const copa = calcularCopaMatchPlay([
+      m('1', 'A', M1_A_GANA_5_Y_4), m('2', 'A', M2_A_GANA_2_Y_1), m('3', 'B', M1_A_GANA_5_Y_4),
+      m('4', 'B', M2_A_GANA_2_Y_1), m('5', 'A', AS_AL_9), abierto('6', 'A', AS_AL_9),
+    ])
+    expect(copa).toMatchObject({ oficial: { A: 2.5, B: 2.5 }, proyectado: { A: 3, B: 3 }, decidida: null, virtual: 'empate' })
+  })
+
+  it('un match en juego nunca da virtual (puede darse vuelta)', () => {
+    const copa = calcularCopaMatchPlay([abierto('1', 'B', B_ARRIBA_TRAS_3)])
+    expect(copa).toMatchObject({ enJuego: 1, porCerrar: 0, virtual: null, decidida: null })
+  })
+
+  it('una tarjeta abierta de un match en juego sigue en juego', () => {
+    expect(puntosDeMatchDeCopa(abierto('x', 'A', AS_TRAS_2)).estado).toBe('en_juego')
+  })
+})
+
+describe('tarjeta cerrada con el match sin terminar (P2-1): no suma ni se proyecta', () => {
+  it('B arriba tras el 3 y la tarjeta cerrada → sin terminar, 0 puntos, fuera del «si terminara ahora»', () => {
+    const cerrada = { ...abierto('x', 'B', B_ARRIBA_TRAS_3), tarjetaCerrada: true }
+    expect(puntosDeMatchDeCopa(cerrada)).toEqual({ estado: 'sin_terminar', puntos: { A: 0, B: 0 } })
+    const copa = calcularCopaMatchPlay([cerrada, m('2', 'A', M1_A_GANA_5_Y_4)])
+    expect(copa).toMatchObject({ oficial: { A: 1, B: 0 }, proyectado: { A: 1, B: 0 }, enJuego: 0, sinTerminar: 1, cerrados: 1, decidida: null })
+  })
+  it('todo lo demás empatado no la da por empatada: el match sin terminar lo resuelve el comité', () => {
+    const copa = calcularCopaMatchPlay([m('1', 'A', AS_AL_9), { ...abierto('2', 'A', AS_TRAS_2), tarjetaCerrada: true }])
+    expect(copa).toMatchObject({ decidida: null, virtual: null, sinTerminar: 1 })
+  })
+  it('la adjudicación del comité manda sobre el sin terminar', () => {
+    expect(puntosDeMatchDeCopa({ ...abierto('x', 'B', B_ARRIBA_TRAS_3), tarjetaCerrada: true, adjudicado: 'A' })).toEqual({ estado: 'cerrado', puntos: { A: 1, B: 0 } })
+  })
+})
+
+describe('WD sin adjudicación: el anotador concede los hoyos que faltan y el match se cierra solo', () => {
+  it('B se retira tras el 3 (AS): conceder del 4 al 7 cierra 4&2 para A', () => {
+    // A hace par en los 3 primeros, B también (AS). Desde el 4, B (WD) concede cada hoyo.
+    const a = golpes(PAR.slice(0, 7))
+    const b = golpes([...PAR.slice(0, 3), CONCEDE, CONCEDE, CONCEDE, CONCEDE])
+    const r = calcularMatchPlay(a, b, LEONES_1_9, { courseHandicapA: 0, courseHandicapB: 0, totalHoles: 9, modo: 'gross' })
+    // 4 hoyos concedidos (4-7) → A 4 UP con 2 por jugar → 4&2.
+    expect(r).toMatchObject({ isFinished: true, winner: 'a', display: '4&2' })
+    expect(puntosDeMatchDeCopa(m('wd', 'B', r))).toEqual({ estado: 'cerrado', puntos: { A: 0, B: 1 } })
+    expect(puntosDeMatchDeCopa(abierto('wd', 'B', r)).estado).toBe('por_cerrar')
+  })
+})
+
 describe('propiedades del marcador (matches aleatorios con semilla fija)', () => {
   // LCG determinista: el test no depende de Math.random.
   let semilla = 20261210
@@ -184,7 +263,7 @@ describe('propiedades del marcador (matches aleatorios con semilla fija)', () =>
     const b = PAR.slice(0, jugados).map(p => (azar() < 0.05 ? CONCEDE : p + entero(-1, 2)))
     const r = azar() < 0.1 ? null : match(a, b, entero(0, 18), entero(0, 18))
     const adj = azar() < 0.1 ? (['A', 'B', 'empate'] as const)[entero(0, 2)] : null
-    return m(String(i), azar() < 0.5 ? 'A' : 'B', r, adj)
+    return { ...m(String(i), azar() < 0.5 ? 'A' : 'B', r, adj), tarjetaCerrada: azar() < 0.7 }
   }
 
   it('oficial suma lo cerrado; proyectado ≥ oficial; decidida solo con puntos oficiales', () => {
@@ -192,10 +271,12 @@ describe('propiedades del marcador (matches aleatorios con semilla fija)', () =>
       const matches = Array.from({ length: entero(0, 12) }, (_, i) => matchAzaroso(i))
       const copa = calcularCopaMatchPlay(matches)
       expect(copa.oficial.A + copa.oficial.B).toBe(copa.cerrados)
-      expect(copa.proyectado.A + copa.proyectado.B).toBe(copa.cerrados + copa.enJuego)
+      expect(copa.proyectado.A + copa.proyectado.B).toBe(copa.cerrados + copa.porCerrar + copa.enJuego)
       expect(copa.proyectado.A).toBeGreaterThanOrEqual(copa.oficial.A)
       expect(copa.proyectado.B).toBeGreaterThanOrEqual(copa.oficial.B)
-      expect(copa.cerrados + copa.enJuego + copa.sinEmpezar).toBe(matches.length)
+      expect(copa.cerrados + copa.porCerrar + copa.enJuego + copa.sinEmpezar + copa.sinTerminar).toBe(matches.length)
+      // virtual y decidida nunca a la vez; virtual nunca contradice lo oficial ya decidido.
+      if (copa.decidida != null) expect(copa.virtual).toBeNull()
       if (copa.decidida === 'A') expect(copa.oficial.A).toBeGreaterThanOrEqual(copa.puntosParaGanar)
       if (copa.decidida === 'B') expect(copa.oficial.B).toBeGreaterThanOrEqual(copa.puntosParaGanar)
       if (copa.decidida === 'empate') expect(copa.cerrados).toBe(matches.length)
@@ -203,6 +284,117 @@ describe('propiedades del marcador (matches aleatorios con semilla fija)', () =>
         expect(Math.max(copa.oficial.A, copa.oficial.B)).toBeLessThan(copa.puntosParaGanar)
         expect(copa.cerrados).toBeLessThan(matches.length)
       }
+    }
+  })
+})
+
+describe('valor por match (decisión 01-dic): 1, 2 o 3 puntos', () => {
+  const conValor = (match: MatchDeCopa, valor: number): MatchDeCopa => ({ ...match, valor })
+
+  it('puntos para ganar = puntos en juego / 2 + ½ (6×1 → 3½, un match a 2 → 4, dos a 2 → 4½)', () => {
+    const seis = Array.from({ length: 6 }, (_, i) => m(String(i), 'A', SIN_SCORES))
+    expect(calcularCopaMatchPlay(seis)).toMatchObject({ puntosEnJuego: 6, puntosParaGanar: 3.5 })
+    expect(calcularCopaMatchPlay([conValor(seis[0], 2), ...seis.slice(1)])).toMatchObject({ puntosEnJuego: 7, puntosParaGanar: 4 })
+    expect(calcularCopaMatchPlay([conValor(seis[0], 2), conValor(seis[1], 2), ...seis.slice(2)]))
+      .toMatchObject({ puntosEnJuego: 8, puntosParaGanar: 4.5 })
+    expect(puntosParaGanarLaCopa(7)).toBe(4)
+  })
+
+  it('un match a 2: ganarlo da 2, el AS da 1 y 1, en juego proyecta 2 al que va arriba', () => {
+    expect(puntosDeMatchDeCopa(conValor(m('1', 'A', M1_A_GANA_5_Y_4), 2)).puntos).toEqual({ A: 2, B: 0 })
+    expect(puntosDeMatchDeCopa(conValor(m('1', 'A', AS_AL_9), 2)).puntos).toEqual({ A: 1, B: 1 })
+    expect(puntosDeMatchDeCopa(conValor(m('1', 'A', B_ARRIBA_TRAS_3), 2))).toEqual({ estado: 'en_juego', puntos: { A: 0, B: 2 } })
+    expect(puntosDeMatchDeCopa(conValor(m('1', 'B', AS_TRAS_2), 3)).puntos).toEqual({ A: 1.5, B: 1.5 })
+    expect(puntosDeMatchDeCopa(conValor(m('1', 'A', SIN_SCORES), 3)).puntos).toEqual({ A: 0, B: 0 })
+    expect(puntosDeMatchDeCopa(conValor(m('1', 'A', null, 'B'), 3)).puntos).toEqual({ A: 0, B: 3 })
+  })
+
+  it('con el de capitanes a 2, tres matches de 1 no alcanzan: hace falta el 4º punto', () => {
+    const copa = calcularCopaMatchPlay([
+      m('1', 'A', M1_A_GANA_5_Y_4), m('2', 'A', M2_A_GANA_2_Y_1), m('3', 'A', M3_A_GANA_1_UP),
+      conValor(m('cap', 'A', B_ARRIBA_TRAS_3), 2), m('5', 'A', SIN_SCORES), m('6', 'A', SIN_SCORES),
+    ])
+    expect(copa.oficial).toEqual({ A: 3, B: 0 })
+    expect(copa.proyectado).toEqual({ A: 3, B: 2 })
+    expect(copa.decidida).toBeNull()
+    const conCapitanes = calcularCopaMatchPlay([
+      m('1', 'A', M1_A_GANA_5_Y_4), m('2', 'A', M2_A_GANA_2_Y_1), m('3', 'A', AS_AL_9),
+      conValor(m('cap', 'A', M3_A_GANA_1_UP), 2), m('5', 'A', SIN_SCORES), m('6', 'A', SIN_SCORES),
+    ])
+    expect(conCapitanes.oficial).toEqual({ A: 4.5, B: 0.5 })
+    expect(conCapitanes.decidida).toBe('A')
+  })
+
+  it('empate en puntos con valores: todos cerrados y nadie llega → empate; virtual con la tarjeta abierta', () => {
+    // 2 + 1 + 1 = 4 en juego, gana con 2½. A gana el de 2, B gana los dos de 1 → 2–2.
+    const copa = [conValor(m('cap', 'A', M1_A_GANA_5_Y_4), 2), m('2', 'B', M2_A_GANA_2_Y_1), m('3', 'B', M3_A_GANA_1_UP)]
+    expect(calcularCopaMatchPlay(copa)).toMatchObject({ oficial: { A: 2, B: 2 }, decidida: 'empate', virtual: null })
+    const abiertoElDe2 = [{ ...copa[0], tarjetaCerrada: false }, copa[1], copa[2]]
+    expect(calcularCopaMatchPlay(abiertoElDe2)).toMatchObject({ oficial: { A: 0, B: 2 }, decidida: null, virtual: 'empate' })
+  })
+
+  it('valorDeMatch: solo 1, 2 o 3; lo demás (null, 0, 4, 1.5, "2") vale 1', () => {
+    expect([1, 2, 3].map(valorDeMatch)).toEqual([1, 2, 3])
+    expect([null, undefined, 0, 4, 1.5, '2', -1].map(valorDeMatch)).toEqual([1, 1, 1, 1, 1, 1, 1])
+  })
+
+  it('copaConPuntajePersonalizado: solo si algún match vale ≠ 1 o lleva «Capitanes»', () => {
+    expect(copaConPuntajePersonalizado([])).toBe(false)
+    expect(copaConPuntajePersonalizado([{ valor: 1 }, { valor: null }, { capitanes: false }])).toBe(false)
+    expect(copaConPuntajePersonalizado([{ valor: 1 }, { valor: 2 }])).toBe(true)
+    expect(copaConPuntajePersonalizado([{ valor: 1, capitanes: true }])).toBe(true)
+  })
+
+  const RESULTADOS = [M1_A_GANA_5_Y_4, M2_A_GANA_2_Y_1, M3_A_GANA_1_UP, AS_AL_9, B_ARRIBA_TRAS_3, AS_TRAS_2, SIN_SCORES, null]
+  function generador(inicial: number) {
+    let semilla = inicial
+    const azar = () => { semilla = (semilla * 1664525 + 1013904223) % 2 ** 32; return semilla / 2 ** 32 }
+    const entero = (min: number, max: number) => min + Math.floor(azar() * (max - min + 1))
+    const copa = (min: number, conValores: boolean): MatchDeCopa[] => Array.from({ length: entero(min, 10) }, (_, i) => ({
+      id: String(i), ladoDeA: azar() < 0.5 ? 'A' : 'B', resultado: RESULTADOS[entero(0, RESULTADOS.length - 1)],
+      adjudicado: azar() < 0.1 ? (['A', 'B', 'empate'] as const)[entero(0, 2)] : null, tarjetaCerrada: azar() < 0.7,
+      ...(conValores ? { valor: entero(1, 3) } : {}),
+    }))
+    return copa
+  }
+
+  it('REGRESIÓN: con todos los matches a 1 el marcador es idéntico al del motor de ANTES (oráculo congelado, 400 copas al azar)', () => {
+    const copaAlAzar = generador(20261201)
+    for (let vuelta = 0; vuelta < 400; vuelta++) {
+      const sinValor = copaAlAzar(0, false)
+      const aUno = sinValor.map((x) => ({ ...x, valor: 1 }))
+      // El motor de antes no conocía puntosEnJuego: se compara todo lo demás contra él, campo a campo.
+      const antes = calcularCopaAntesDelValor(sinValor)
+      for (const copa of [calcularCopaMatchPlay(aUno), calcularCopaMatchPlay(sinValor)]) {
+        const { puntosEnJuego, ...resto } = copa
+        expect(resto).toEqual(antes)
+        expect(puntosEnJuego).toBe(sinValor.length)
+      }
+      // Y la fórmula de siempre, escrita literal.
+      expect(antes.puntosParaGanar).toBe(sinValor.length / 2 + 0.5)
+    }
+  })
+
+  it('empate: cada lado se lleva la mitad del valor (½, 1, 1½) — puntosPorEmpate', () => {
+    expect([1, 2, 3].map(puntosPorEmpate)).toEqual([0.5, 1, 1.5])
+    expect(puntosPorEmpate(undefined)).toBe(0.5)
+    expect(puntosPorEmpate(7)).toBe(0.5)
+  })
+
+  it('propiedades con valores al azar: oficial y proyectado suman los valores; decidida y virtual coherentes', () => {
+    const copaAlAzar = generador(1012026)
+    for (let vuelta = 0; vuelta < 400; vuelta++) {
+      const matches = copaAlAzar(1, true)
+      const copa = calcularCopaMatchPlay(matches)
+      const valorDe = (estados: string[]) => matches
+        .filter((x) => estados.includes(puntosDeMatchDeCopa(x).estado)).reduce((t, x) => t + (x.valor ?? 1), 0)
+      expect(copa.puntosEnJuego).toBe(matches.reduce((t, x) => t + (x.valor ?? 1), 0))
+      expect(copa.oficial.A + copa.oficial.B).toBe(valorDe(['cerrado']))
+      expect(copa.proyectado.A + copa.proyectado.B).toBe(valorDe(['cerrado', 'por_cerrar', 'en_juego']))
+      if (copa.decidida != null) expect(copa.virtual).toBeNull()
+      if (copa.decidida === 'A') expect(copa.oficial.A).toBeGreaterThanOrEqual(copa.puntosParaGanar)
+      if (copa.decidida === 'B') expect(copa.oficial.B).toBeGreaterThanOrEqual(copa.puntosParaGanar)
+      if (copa.decidida === 'empate') expect(copa.oficial.A).toBe(copa.oficial.B)
     }
   })
 })

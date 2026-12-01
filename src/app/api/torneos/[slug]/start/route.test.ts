@@ -41,6 +41,16 @@ vi.mock('@/lib/data/tournaments/rounds', () => ({
   fetchRoundPlayConfig: async (_svc: unknown, t: { date_start: string | null }) => ({ courseId: 'c1', holeCount: holeCountRonda1, date: t.date_start ?? '2026-10-30' }),
 }))
 
+/** Tabla de SI del match (LB-22) y tees del torneo (LB-24): se prueban en su módulo; acá, el cableado. */
+const mockFijarSi = vi.fn()
+const mockTeesDelTorneo = vi.fn()
+vi.mock('@/lib/data/tournaments/tabla-si-del-match', () => ({
+  contextoTeesDelTorneo: (...a: unknown[]) => mockTeesDelTorneo(...a),
+  // Cada tarjeta pasa por mockFijarSi con los tees YA leídos (P2-c); el límite de paralelismo se prueba en su módulo.
+  fijarTablasDeSiDeLosMatches: async (svc: unknown, ids: string[], tees: unknown) =>
+    (await Promise.all(ids.map((id) => mockFijarSi(svc, id, tees)))).every((r) => r !== 'error'),
+}))
+
 const mockEnsure = vi.fn()
 const mockMaterialize = vi.fn()
 const mockDeshacer = vi.fn()
@@ -83,6 +93,8 @@ beforeEach(() => {
   statusAlReleer = { data: { status: 'open', course_id: 'c1' }, error: null }
   mockRateLimit.mockReset().mockReturnValue({ allowed: true })
   mockGetUser.mockResolvedValue({ data: { user: { id: 'org' } } })
+  mockFijarSi.mockReset().mockResolvedValue('ok')
+  mockTeesDelTorneo.mockReset().mockResolvedValue({ teesDelTorneo: null, courseTees: [], cartaPorTee: new Map() })
   mockEnsure.mockReset().mockResolvedValue(true)
   mockMaterialize.mockReset().mockImplementation(async (_svc: unknown, a: { group: { id: string } }) => armado(a.group.id))
   mockDeshacer.mockReset().mockResolvedValue(true)
@@ -111,6 +123,43 @@ beforeEach(() => {
 })
 
 describe('POST /api/torneos/[slug]/start', () => {
+  it('LB-22: en match play fija la tabla de SI de cada tarjeta ANTES de poner el torneo en juego', async () => {
+    tables.tournaments = { data: { ...(tables.tournaments as { data: object }).data, format: 'match_play', formato_juego: 'match_play' }, error: null }
+    tables.tournament_groups = { data: [{ id: 'g1', name: 'Match 1', ronda_libre_id: null, tournament_group_players: [{ id: 'a', player_id: 'p1' }, { id: 'b', player_id: 'p2' }] }], error: null }
+    statusAlReleer = { data: { status: 'open', course_id: 'c1', format: 'match_play', formato_juego: 'match_play' }, error: null }
+    mockRelectura.mockResolvedValue({ groups: [{ id: 'g1', name: 'Match 1', ronda_libre_id: 'rl-g1', players: [{ id: 'a', player_id: 'p1', jugador_ronda_id: 'j1' }, { id: 'b', player_id: 'p2', jugador_ronda_id: 'j2' }] }], error: null })
+    const res = await call()
+    expect(res.status).toBe(200)
+    expect(mockFijarSi.mock.calls.map((c) => c[1])).toEqual(['rl-g1'])
+    expect(statusPuesto()).toBe(true)
+  })
+
+  it('LB-22: si no se puede fijar la tabla de SI → 500, deshace y el torneo NO se inicia', async () => {
+    tables.tournaments = { data: { ...(tables.tournaments as { data: object }).data, format: 'match_play', formato_juego: 'match_play' }, error: null }
+    tables.tournament_groups = { data: [{ id: 'g1', name: 'Match 1', ronda_libre_id: null, tournament_group_players: [{ id: 'a', player_id: 'p1' }, { id: 'b', player_id: 'p2' }] }], error: null }
+    statusAlReleer = { data: { status: 'open', course_id: 'c1', format: 'match_play', formato_juego: 'match_play' }, error: null }
+    mockRelectura.mockResolvedValue({ groups: [{ id: 'g1', name: 'Match 1', ronda_libre_id: 'rl-g1', players: [{ id: 'a', player_id: 'p1', jugador_ronda_id: 'j1' }, { id: 'b', player_id: 'p2', jugador_ronda_id: 'j2' }] }], error: null })
+    mockFijarSi.mockResolvedValue('error')
+    const res = await call()
+    expect(res.status).toBe(500)
+    expect(statusPuesto()).toBe(false)
+    expect(mockDeshacer).toHaveBeenCalled()
+  })
+
+  it('fuera de match play no toca la tabla de SI; las tarjetas nacen con los tees del torneo (LB-24)', async () => {
+    await call()
+    expect(mockFijarSi).not.toHaveBeenCalled()
+    expect(mockTeesDelTorneo).toHaveBeenCalledWith(expect.anything(), 'c1', undefined)
+    expect((mockMaterialize.mock.calls[0][1] as { teesDelTorneo: unknown }).teesDelTorneo).toEqual({ teesDelTorneo: null, courseTees: [], cartaPorTee: new Map() })
+  })
+
+  it('LB-24: sin poder leer los tees de la cancha → 500 sin armar nada', async () => {
+    mockTeesDelTorneo.mockRejectedValue(new Error('timeout'))
+    const res = await call()
+    expect(res.status).toBe(500)
+    expect(mockMaterialize).not.toHaveBeenCalled()
+  })
+
   it('todas las tarjetas armadas → in_progress', async () => {
     const res = await call()
     expect(res.status).toBe(200)

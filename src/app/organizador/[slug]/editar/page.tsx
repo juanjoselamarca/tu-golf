@@ -28,16 +28,21 @@ export default async function EditarTorneoPage(props: { params: Promise<{ slug: 
   if (!tournament || tournament.organizer_id !== user.id) redirect('/dashboard')
 
   // Check if any scores exist (hole_scores from any round in this tournament)
-  const { data: scoresData } = await supabase
+  // hole_scores no tiene tournament_id: se cuenta por la tarjeta (rounds.tournament_id). Con head: true, data viene
+  // siempre null; lo que vale es count.
+  const { count: scoresCount } = await supabase
     .from('hole_scores')
-    .select('id', { count: 'exact', head: true })
-    .eq('tournament_id', tournament.id)
+    .select('id, rounds!inner(tournament_id)', { count: 'exact', head: true })
+    .eq('rounds.tournament_id', tournament.id)
 
-  const has_scores = (scoresData && scoresData.length > 0) ? true : false
+  const has_scores = (scoresCount ?? 0) > 0
 
   const { data: coursesRaw } = await supabase
     .from('courses')
     .select('id, nombre, ciudad')
+    // Solo fichas vigentes: la manual archivada por «FedeGolf manda» no se ofrece (LB-21).
+    .eq('activa', true)
+    .is('canonical_course_id', null)
     .order('nombre')
 
   const courses = (coursesRaw as CourseOption[]) || []

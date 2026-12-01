@@ -16,7 +16,7 @@
  * con buildCourseParMap (indexado por `numero`); nunca recalcularlos de otra forma.
  */
 
-import { findBestCourseMatch, type CourseCandidate } from '@/golf/courses/matching'
+import { findBestCourseMatch, type CourseCandidate, type CourseMatchOptions } from '@/golf/courses/matching'
 import { buildCourseParMap } from '@/golf/courses/course-par-map'
 import { resolveRoundParsArray } from '@/golf/coach/hole-pars'
 import { isMatchPlayFormat, isSharedBallFormat } from '@/golf/formats'
@@ -167,6 +167,8 @@ export function normalizarRondas(
   rawRounds: RawStatsRound[],
   allCourses: CourseCandidate[],
   allHoles: CourseHoleRow[],
+  /** Género del jugador: elige su ficha VARONES/DAMAS al matchear por nombre (sin él, VARONES). */
+  matchOpts?: CourseMatchOptions,
 ): RondaNormalizada[] {
   // course_id → pares, INDEXADO por `numero` (no por orden de push). Bug inbox 2268163d.
   const courseParMap = buildCourseParMap(allHoles)
@@ -175,7 +177,7 @@ export function normalizarRondas(
   function findCourseId(courseName: string, existingCourseId: string | null): string | null {
     if (existingCourseId && courseParMap.has(existingCourseId)) return existingCourseId
     if (courseMatchCache.has(courseName)) return courseMatchCache.get(courseName)!
-    const matchedId = findBestCourseMatch(courseName, allCourses)?.id ?? null
+    const matchedId = findBestCourseMatch(courseName, allCourses, undefined, matchOpts)?.id ?? null
     courseMatchCache.set(courseName, matchedId)
     return matchedId
   }

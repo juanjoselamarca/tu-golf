@@ -70,6 +70,38 @@ describe('useInscripcionTorneo · carga', () => {
     expect(result.current.tournament).toBeNull()
   })
 
+  it('torneo en borrador (LB-13) → enBorrador, sin error ni «no existe»; al abrir, revisar de nuevo lo muestra', async () => {
+    const { result } = await montar({ estado: 'borrador' })
+    expect(result.current.enBorrador).toBe(true)
+    expect(result.current.error).toBeNull()
+    expect(result.current.loadFailed).toBe(false)
+    expect(result.current.tournament).toBeNull()
+
+    red.fetchJsonConPlazo.mockResolvedValueOnce(respuesta(200, JOIN_INFO))
+    act(() => result.current.reintentarCarga())
+    await waitFor(() => expect(result.current.tournament?.name).toBe('Copa'))
+    expect(result.current.enBorrador).toBe(false)
+  })
+
+  it.each([
+    ['sin red', () => red.fetchJsonConPlazo.mockRejectedValueOnce(new Error('timeout'))],
+    ['404 (el organizador borró el borrador)', () => red.fetchJsonConPlazo.mockResolvedValueOnce(respuesta(404, { error: 'not_found' }))],
+    ['500', () => red.fetchJsonConPlazo.mockResolvedValueOnce(respuesta(500, { error: 'lookup_failed' }))],
+  ])('borrador → «Volver a revisar» falla (%s): un solo estado, el error; nunca junto al aviso', async (_n, falla) => {
+    const { result } = await montar({ estado: 'borrador' })
+    expect(result.current.enBorrador).toBe(true)
+    falla()
+    act(() => result.current.reintentarCarga())
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.loadFailed).toBe(true)
+    expect(result.current.enBorrador).toBe(false)
+  })
+
+  it('esOrganizador viaja desde join-info (el dueño del borrador recibe la salida al panel)', async () => {
+    const { result } = await montar({ ...JOIN_INFO, tournament: { ...JOIN_INFO.tournament, status: 'draft' }, esOrganizador: true })
+    expect(result.current.esOrganizador).toBe(true)
+  })
+
   it('sin red no se queda en "Cargando..." y el reintento recarga', async () => {
     red.fetchJsonConPlazo.mockRejectedValueOnce(new Error('timeout'))
     const { result } = renderHook(() => useInscripcionTorneo('copa'))

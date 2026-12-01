@@ -1,0 +1,229 @@
+// src/lib/data/torneos-dos-formatos.ts
+//
+// «Torneo dos formatos»: lectura y escritura del vínculo entre dos torneos (tabla `torneos_dos_formatos`,
+// migración 20261204100000). Reglas puras en `src/golf/torneo/dos-formatos.ts`.
+//
+// La tabla puede no existir todavía en prod (la migración se aplica al aprobar `migraciones-prod`, después de que
+// Vercel publica el código): toda lectura la trata como «sin vínculo» para que el panel y la ficha sigan iguales.
+
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { mismaFechaDeInicio, portadaCompartible, type TorneoDeLaPortada } from '@/golf/torneo/dos-formatos'
+import { genTournamentSlug } from '@/lib/data/tournaments/createTournament'
+
+export const TORNEO_DE_LA_PORTADA_SELECT =
+  'id, slug, name, status, formato_juego, modo_juego, hole_count, hoyo_inicio, total_rounds, date_start, date_end, course_name, organizer_id, courses(nombre)'
+
+const EVENTO_SELECT = 'id, slug, nombre, organizer_id, torneo_primero, torneo_segundo'
+
+export interface TorneoDelEvento extends TorneoDeLaPortada {
+  date_start: string | null
+  date_end: string | null
+  course_name: string | null
+  organizer_id: string
+  courses?: { nombre: string | null } | null
+}
+
+export interface EventoDosFormatos {
+  id: string
+  slug: string
+  nombre: string
+  organizer_id: string
+  primero: TorneoDelEvento
+  segundo: TorneoDelEvento
+}
+
+interface FilaEvento {
+  id: string
+  slug: string
+  nombre: string
+  organizer_id: string
+  torneo_primero: string
+  torneo_segundo: string
+}
+
+type ErrorPg = { code?: string | null; message?: string } | null
+
+/** La tabla todavía no existe en esta base (migración sin aplicar): PostgREST 'PGRST205' o Postgres '42P01'. */
+export function esTablaAusente(error: ErrorPg): boolean {
+  return !!error && (error.code === 'PGRST205' || error.code === '42P01')
+}
+
+/** Nombre de la cancha para mostrar: la del catálogo y, si no hay, el texto libre del torneo. */
+export function canchaDelTorneo(t: Pick<TorneoDelEvento, 'courses' | 'course_name'>): string | null {
+  return t.courses?.nombre?.trim() || t.course_name?.trim() || null
+}
+
+async function armarEvento(supabase: SupabaseClient, fila: FilaEvento): Promise<EventoDosFormatos | null> {
+  const { data, error } = await supabase
+    .from('tournaments')
+    .select(TORNEO_DE_LA_PORTADA_SELECT)
+    .in('id', [fila.torneo_primero, fila.torneo_segundo])
+  if (error) throw new Error(error.message)
+  const torneos = (data ?? []) as unknown as TorneoDelEvento[]
+  const primero = torneos.find(t => t.id === fila.torneo_primero)
+  const segundo = torneos.find(t => t.id === fila.torneo_segundo)
+  // La RLS de la fila exige leer los dos torneos; si uno no llegó (carrera con un cambio de estado), no hay portada.
+  if (!primero || !segundo) return null
+  return { id: fila.id, slug: fila.slug, nombre: fila.nombre, organizer_id: fila.organizer_id, primero, segundo }
+}
+
+/**
+ * La portada por su slug, con lo que el que consulta puede ver: un anónimo solo la recibe con los dos torneos
+ * públicos (RLS). `null` = no existe o no es visible para él. Un error de la base lanza (no es un «no existe»).
+ */
+export async function fetchPortadaPorSlug(supabase: SupabaseClient, slug: string): Promise<EventoDosFormatos | null> {
+  const { data, error } = await supabase.from('torneos_dos_formatos').select(EVENTO_SELECT).eq('slug', slug).maybeSingle()
+  if (esTablaAusente(error)) return null
+  if (error) throw new Error(error.message)
+  if (!data) return null
+  return armarEvento(supabase, data as FilaEvento)
+}
+
+/** El evento en que está un torneo (arriba o abajo), o `null`. Para el panel del organizador. */
+export async function fetchEventoDelTorneo(supabase: SupabaseClient, torneoId: string): Promise<EventoDosFormatos | null> {
+  const { data, error } = await supabase
+    .from('torneos_dos_formatos')
+    .select(EVENTO_SELECT)
+    .or(`torneo_primero.eq.${torneoId},torneo_segundo.eq.${torneoId}`)
+    .maybeSingle()
+  if (esTablaAusente(error)) return null
+  if (error) throw new Error(error.message)
+  if (!data) return null
+  return armarEvento(supabase, data as FilaEvento)
+}
+
+export interface TorneoVinculable {
+  id: string
+  slug: string
+  name: string
+  status: string | null
+  date_start: string | null
+  /** Misma fecha que el torneo del panel: se ofrecen primero. */
+  mismaFecha: boolean
+}
+
+/**
+ * Torneos del organizador que se pueden vincular con `torneo`: suyos, distintos y que no estén ya en otro evento.
+ * Primero los de la misma fecha; después del más nuevo al más viejo. Tope 50 (el selector no es un buscador).
+ */
+export async function listarTorneosVinculables(
+  supabase: SupabaseClient,
+  organizerId: string,
+  torneo: { id: string; date_start: string | null },
+): Promise<TorneoVinculable[]> {
+  const [{ data: torneos, error }, { data: eventos, error: errEventos }] = await Promise.all([
+    supabase
+      .from('tournaments')
+      .select('id, slug, name, status, date_start')
+      .eq('organizer_id', organizerId)
+      .eq('es_demo', false)
+      .neq('id', torneo.id)
+      .order('date_start', { ascending: false })
+      .order('id', { ascending: true })
+      .limit(200),
+    supabase.from('torneos_dos_formatos').select('torneo_primero, torneo_segundo').eq('organizer_id', organizerId),
+  ])
+  if (error) throw new Error(error.message)
+  if (errEventos && !esTablaAusente(errEventos)) throw new Error(errEventos.message)
+  const ocupados = new Set<string>()
+  for (const e of (eventos ?? []) as Array<{ torneo_primero: string; torneo_segundo: string }>) {
+    ocupados.add(e.torneo_primero)
+    ocupados.add(e.torneo_segundo)
+  }
+  const lista = ((torneos ?? []) as Array<Omit<TorneoVinculable, 'mismaFecha'>>)
+    .filter(t => !ocupados.has(t.id))
+    .map(t => ({ ...t, mismaFecha: mismaFechaDeInicio(t.date_start, torneo.date_start) }))
+  // sort estable: dentro de cada grupo se conserva el orden de la consulta.
+  return lista.sort((a, b) => Number(b.mismaFecha) - Number(a.mismaFecha)).slice(0, 50)
+}
+
+export type ErrorDelVinculo = 'ya_vinculado' | 'torneo_ajeno' | 'no_disponible' | 'error'
+
+function errorDelVinculo(error: { code?: string | null; message?: string; hint?: string | null; details?: string | null }): ErrorDelVinculo {
+  if (esTablaAusente(error)) return 'no_disponible'
+  const texto = `${error.hint ?? ''} ${error.message ?? ''} ${error.details ?? ''}`
+  if (texto.includes('torneo_ya_vinculado') || texto.includes('torneos_dos_formatos_primero_key') || texto.includes('torneos_dos_formatos_segundo_key')) {
+    return 'ya_vinculado'
+  }
+  if (texto.includes('torneo_ajeno') || error.code === '42501') return 'torneo_ajeno'
+  return 'error'
+}
+
+export type ResultadoDelVinculo = { ok: true; slug: string } | { ok: false; motivo: ErrorDelVinculo; detalle?: string }
+
+/** Crea el evento. `primeroId` va arriba en la portada. El slug sale del nombre (estable aunque cambie el orden). */
+export async function crearVinculo(
+  supabase: SupabaseClient,
+  args: { organizerId: string; nombre: string; primeroId: string; segundoId: string; ahora?: number },
+): Promise<ResultadoDelVinculo> {
+  const slug = genTournamentSlug(args.nombre, args.ahora)
+  const { error } = await supabase.from('torneos_dos_formatos').insert({
+    slug,
+    nombre: args.nombre.trim(),
+    organizer_id: args.organizerId,
+    torneo_primero: args.primeroId,
+    torneo_segundo: args.segundoId,
+  })
+  if (error) return { ok: false, motivo: errorDelVinculo(error), detalle: error.message }
+  return { ok: true, slug }
+}
+
+/** Cambia el nombre y/o el orden. El slug no cambia: el link ya compartido sigue sirviendo. */
+export async function actualizarVinculo(
+  supabase: SupabaseClient,
+  args: { id: string; nombre: string; primeroId: string; segundoId: string },
+): Promise<ResultadoDelVinculo> {
+  const { data, error } = await supabase
+    .from('torneos_dos_formatos')
+    .update({ nombre: args.nombre.trim(), torneo_primero: args.primeroId, torneo_segundo: args.segundoId })
+    .eq('id', args.id)
+    .select('slug')
+    .maybeSingle()
+  if (error) return { ok: false, motivo: errorDelVinculo(error), detalle: error.message }
+  if (!data) return { ok: false, motivo: 'torneo_ajeno' }
+  return { ok: true, slug: (data as { slug: string }).slug }
+}
+
+/** Deshace el vínculo. Los torneos no se tocan; la portada pasa a 404. */
+export async function borrarVinculo(supabase: SupabaseClient, id: string): Promise<{ ok: boolean; detalle?: string }> {
+  const { error } = await supabase.from('torneos_dos_formatos').delete().eq('id', id)
+  if (error) return { ok: false, detalle: error.message }
+  return { ok: true }
+}
+
+/** Un torneo del vínculo tal como lo ve el panel. */
+export interface TorneoDelVinculo {
+  id: string
+  slug: string
+  name: string
+  status: string | null
+}
+
+/** Contrato de GET/POST/PATCH/DELETE `/api/torneos/[slug]/dos-formatos` con el panel. */
+export interface VinculoDelPanel {
+  id: string
+  slug: string
+  nombre: string
+  primero: TorneoDelVinculo
+  segundo: TorneoDelVinculo
+  /** Los dos torneos son públicos: el link de la portada ya sirve para cualquiera. */
+  compartible: boolean
+}
+
+export interface RespuestaDosFormatos {
+  vinculo: VinculoDelPanel | null
+  candidatos: TorneoVinculable[]
+}
+
+/** Lo que el panel necesita del vínculo (sin datos de más). */
+export function vinculoParaElPanel(e: EventoDosFormatos): VinculoDelPanel {
+  const corto = (t: TorneoDelEvento): TorneoDelVinculo => ({ id: t.id, slug: t.slug, name: t.name, status: t.status })
+  return {
+    id: e.id,
+    slug: e.slug,
+    nombre: e.nombre,
+    primero: corto(e.primero),
+    segundo: corto(e.segundo),
+    compartible: portadaCompartible(e.primero, e.segundo),
+  }
+}

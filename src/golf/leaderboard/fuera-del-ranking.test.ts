@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   estadoDelEquipoFoursome,
   estadoDelEquipoMejorBola,
+  estadoDelEquipoScramble,
   nombreConMarca,
   estadoFueraPorTarjeta,
   ordenDelPie,
@@ -146,6 +147,13 @@ describe('equipos (decisiones de Juanjo, 17-nov)', () => {
     expect(estadoDelEquipoFoursome(['j-a', 'j-c'], porTarjeta)).toBe('withdrawn')
     expect(estadoDelEquipoFoursome(['j-a', 'j-b'], porTarjeta)).toBe('disqualified')
     expect(estadoDelEquipoFoursome(['j-c', 'j-z'], porTarjeta)).toBeNull()
+  })
+
+  it('scramble: sigue rankeado con quien queda; con TODOS fuera, al pie (la pareja retirada del Padre-Hijo)', () => {
+    expect(estadoDelEquipoScramble(['j-a', 'j-c'], porTarjeta)).toBeNull()
+    expect(estadoDelEquipoScramble(['j-a', 'j-b'], porTarjeta)).toBe('withdrawn')
+    expect(estadoDelEquipoScramble(['j-b'], porTarjeta)).toBe('disqualified')
+    expect(estadoDelEquipoScramble([], porTarjeta)).toBeNull()
   })
 
   it('mejor bola: los golpes del DQ no cuentan en NINGÚN hoyo; los del WD (R23.4) y del resto, sí', () => {

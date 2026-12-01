@@ -5,7 +5,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { upsertScore } from './actions'
 import { finalizeRound, startNextRound } from './round-actions'
 import { cancelTournament, openInscriptions, revertInscriptions, closeTournamentAction, reopenTournamentAction } from './tournament-lifecycle-actions'
-import { withdrawPlayer, disqualifyPlayer } from './player-status-actions'
+import { withdrawPlayer, disqualifyPlayer, reinstatePlayer } from './player-status-actions'
 import { verifyGuestToken } from '@/lib/guest-token'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { captureError } from '@/lib/error-tracking'
@@ -289,7 +289,8 @@ export async function POST(request: NextRequest) {
   }
 
   // Auth check: organizer or player of the round
-  const selfAuthActions = ['cancel_tournament', 'withdraw_player']
+  // Retirar y deshacer el retiro deciden su permiso adentro (jugador, organizador o anotador de su tarjeta).
+  const selfAuthActions = ['cancel_tournament', 'withdraw_player', 'reinstate_player']
   let isAllowed = tournament.organizer_id === user.id
   if (!isAllowed && action === 'upsert_score') {
     const { round_id } = body
@@ -353,6 +354,8 @@ export async function POST(request: NextRequest) {
       return withdrawPlayer(svc, user.id, tournament_id, tournament.organizer_id, tournament.status, body)
     case 'disqualify_player':
       return disqualifyPlayer(svc, user.id, tournament_id, tournament.organizer_id, tournament.status, body)
+    case 'reinstate_player':
+      return reinstatePlayer(svc, user.id, tournament_id, tournament.organizer_id, tournament.status, body)
     default:
       return NextResponse.json({ error: 'Acción no reconocida' }, { status: 400 })
   }

@@ -15,6 +15,7 @@ import { tournamentConfigSchema } from '@/lib/draft/schema'
 import { validateGolfRules } from '@/golf/tournament-config-validator'
 import {
   DRAFT_FOR_PUBLISH_SELECT,
+  conCanchasVigentes,
   creatingIsStale,
   findRecoverableTournament,
   lockAndPublish,
@@ -69,7 +70,9 @@ export async function POST(_req: NextRequest, props: { params: Promise<{ id: str
     return NextResponse.json({ error: 'Draft no editable' }, { status: 409 })
   }
 
-  const config = upgradeConfig(draft.config as Parameters<typeof upgradeConfig>[0])
+  // Un borrador armado (o duplicado) antes de «FedeGolf manda» puede traer la ficha manual archivada: cada ronda pasa
+  // a la ficha vigente ANTES de validar y del gate de aptitud, para que se juzgue la misma ficha que se publica (LB-21).
+  const config = await conCanchasVigentes(service, upgradeConfig(draft.config as Parameters<typeof upgradeConfig>[0]))
 
   // Validación dura (zod + reglas de golf, fechas incluidas: es la MISMA
   // función que corre en el footer del wizard, así que lo que bloquea acá ya

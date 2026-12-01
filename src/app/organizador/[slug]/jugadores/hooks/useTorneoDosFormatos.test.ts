@@ -1,0 +1,88 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { renderHook, act, waitFor } from '@testing-library/react'
+
+const fetchMock = vi.fn()
+;(globalThis as unknown as { fetch: typeof fetch }).fetch = fetchMock as unknown as typeof fetch
+vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
+
+import { useTorneoDosFormatos, mensajeDelError } from './useTorneoDosFormatos'
+
+const responder = (status: number, body: unknown) =>
+  Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }))
+
+const VINCULO = {
+  id: 'e1', slug: 'lb-open-x', nombre: 'LB Open', compartible: false,
+  primero: { id: 't1', slug: 'ryder', name: 'Ryder', status: 'open' },
+  segundo: { id: 't2', slug: 'ph', name: 'Padre-Hijo', status: 'draft' },
+}
+const CANDIDATO = { id: 't2', slug: 'ph', name: 'Padre-Hijo', status: 'draft', date_start: '2026-12-10', mismaFecha: true }
+
+beforeEach(() => { fetchMock.mockReset() })
+
+describe('useTorneoDosFormatos', () => {
+  it('carga candidatos sin vínculo', async () => {
+    fetchMock.mockImplementationOnce(() => responder(200, { vinculo: null, candidatos: [CANDIDATO] }))
+    const { result } = renderHook(() => useTorneoDosFormatos('ryder'))
+    await waitFor(() => expect(result.current.cargando).toBe(false))
+    expect(result.current.candidatos).toHaveLength(1)
+    expect(result.current.errorDeCarga).toBe(false)
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/torneos/ryder/dos-formatos')
+  })
+
+  it('lectura fallida → errorDeCarga (no «sin vínculo» falso)', async () => {
+    fetchMock.mockImplementationOnce(() => Promise.reject(new TypeError('Failed to fetch')))
+    const { result } = renderHook(() => useTorneoDosFormatos('ryder'))
+    await waitFor(() => expect(result.current.cargando).toBe(false))
+    expect(result.current.errorDeCarga).toBe(true)
+  })
+
+  it('vincular manda el orden y el nombre recortado; queda el vínculo', async () => {
+    fetchMock
+      .mockImplementationOnce(() => responder(200, { vinculo: null, candidatos: [CANDIDATO] }))
+      .mockImplementationOnce(() => responder(200, { vinculo: VINCULO, candidatos: [] }))
+    const { result } = renderHook(() => useTorneoDosFormatos('ryder'))
+    await waitFor(() => expect(result.current.cargando).toBe(false))
+    let ok = false
+    await act(async () => { ok = await result.current.vincular('t2', '  LB Open ', true) })
+    expect(ok).toBe(true)
+    const [, init] = fetchMock.mock.calls[1]
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(init.body)).toEqual({ otroTorneoId: 't2', nombre: 'LB Open', esteArriba: true })
+    expect(result.current.vinculo?.slug).toBe('lb-open-x')
+  })
+
+  it('error del servidor se traduce y no pierde el estado', async () => {
+    fetchMock
+      .mockImplementationOnce(() => responder(200, { vinculo: null, candidatos: [CANDIDATO] }))
+      .mockImplementationOnce(() => responder(409, { error: 'ya_vinculado' }))
+    const { result } = renderHook(() => useTorneoDosFormatos('ryder'))
+    await waitFor(() => expect(result.current.cargando).toBe(false))
+    await act(async () => { await result.current.vincular('t2', 'LB', true) })
+    expect(result.current.error).toBe(mensajeDelError('ya_vinculado'))
+    expect(result.current.candidatos).toHaveLength(1)
+    expect(result.current.guardando).toBe(false)
+  })
+
+  it('invertir orden y desvincular', async () => {
+    fetchMock
+      .mockImplementationOnce(() => responder(200, { vinculo: VINCULO, candidatos: [] }))
+      .mockImplementationOnce(() => responder(200, { vinculo: { ...VINCULO, primero: VINCULO.segundo, segundo: VINCULO.primero }, candidatos: [] }))
+      .mockImplementationOnce(() => responder(200, { vinculo: null, candidatos: [CANDIDATO] }))
+    const { result } = renderHook(() => useTorneoDosFormatos('ryder'))
+    await waitFor(() => expect(result.current.cargando).toBe(false))
+    await act(async () => { await result.current.invertirOrden() })
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ nombre: 'LB Open', invertirOrden: true })
+    expect(result.current.vinculo?.primero.id).toBe('t2')
+    await act(async () => { await result.current.desvincular() })
+    expect(fetchMock.mock.calls[2][1].method).toBe('DELETE')
+    expect(result.current.vinculo).toBeNull()
+  })
+})
+
+describe('mensajeDelError', () => {
+  it('sin voseo y con fallback', () => {
+    expect(mensajeDelError(undefined)).toMatch(/inténtalo/)
+    expect(mensajeDelError('torneo_ajeno')).toBe('Solo puedes vincular torneos que organizas.')
+  })
+})

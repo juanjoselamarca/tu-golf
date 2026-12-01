@@ -4,6 +4,10 @@ import { equiposDeClubDeLaRonda, fetchRondasRecientes } from './ronda-libre-nuev
 const respuesta = vi.hoisted(() => ({ actual: { data: null as unknown, error: null as unknown } }))
 const captureError = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock('@/lib/error-tracking', () => ({ captureError }))
+// La revalidación de la cancha (LB-21) tiene sus propias pruebas (ronda-libre-nueva.repetir-cancha.test.ts):
+// acá la base de canchas "falla" y el id queda como estaba.
+vi.mock('@/lib/data/courses', () => ({ canchaCanonica: async () => null }))
+vi.mock('@/lib/data/perfil', () => ({ leerGeneroDelPerfil: async () => null }))
 vi.mock('@/lib/supabase', () => {
   // Cadena de PostgREST: cada paso devuelve la misma consulta; el await entrega la respuesta.
   const consulta: Record<string, unknown> = {}

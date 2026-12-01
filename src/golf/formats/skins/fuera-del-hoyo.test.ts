@@ -68,3 +68,14 @@ describe('X en Siguiente, tablero y Finalizar', () => {
     expect(hoyosConX({ 2: true, 15: true }, N9)).toEqual([2])
   })
 })
+
+describe('capaDbSinConcesionesDeshechas (Fable v3 #953: lo local manda)', () => {
+  it('quita el CONCEDE de la base que la copia local ya no tiene; deja golpes, X y concesiones que lo local conserva', async () => {
+    const { capaDbSinConcesionesDeshechas, combinarCapasDeTarjeta } = await import('./fuera-del-hoyo')
+    const { CONCEDE } = await import('../match-play')
+    const db = { 1: 4, 2: CONCEDE, 3: CONCEDE, 4: 5 }
+    const local = { 1: 4, 3: CONCEDE }
+    expect(capaDbSinConcesionesDeshechas(db, local)).toEqual({ 1: 4, 3: CONCEDE, 4: 5 })
+    expect(combinarCapasDeTarjeta([capaDbSinConcesionesDeshechas(db, local), local]).golpes).toEqual({ 1: 4, 3: CONCEDE, 4: 5 })
+  })
+})

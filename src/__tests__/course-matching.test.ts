@@ -204,3 +204,56 @@ describe('findBestCourseMatch — fuente fedegolf + canónico', () => {
     expect(findBestCourseMatch('Los Leones', db)!.id).toBe('manual-leones')
   })
 })
+
+describe('findBestCourseMatch — FedeGolf manda: VARONES/DAMAS activas (LB-21)', () => {
+  // Estado tras 20261202100000_fedegolf_manda_canonicidad: las dos FedeGolf activas y sin canónica; la manual
+  // archivada y redirigida a la VARONES. Nombres reales de scripts/test-db/seed-data/courses.json. La DAMAS tiene el
+  // id MENOR a propósito: un desempate por id o por orden del array la elegiría a ella.
+  const manual = { id: 'c-manual', nombre: 'Club de Golf Los Leones', fuente: 'manual', canonical_course_id: 'c-v', activa: false }
+  const varones = { id: 'c-v', nombre: 'C.G. Los Leones - Los Leones (VARONES)', fuente: 'fedegolf', canonical_course_id: null, activa: true, fedegolf_club_id: 30 }
+  const damas = { id: 'c-d', nombre: 'C.G. Los Leones - Los Leones (DAMAS)', fuente: 'fedegolf', canonical_course_id: null, activa: true, fedegolf_club_id: 30 }
+  const ordenes = [
+    [manual, varones, damas],
+    [damas, varones, manual],
+    [varones, damas, manual],
+    [damas, manual, varones],
+  ]
+  const nombres = ['Los Leones', 'Club de Golf Los Leones', 'C.G. Los Leones - Los Leones']
+
+  it.each(nombres)('sin género del jugador gana VARONES en cualquier orden del array: %s', (nombre) => {
+    for (const db of ordenes) expect(findBestCourseMatch(nombre, db)!.id).toBe('c-v')
+  })
+
+  it.each(nombres)('jugadora (F) va a DAMAS en cualquier orden del array: %s', (nombre) => {
+    for (const db of ordenes) {
+      expect(findBestCourseMatch(nombre, db, undefined, { genero: 'F' })!.id).toBe('c-d')
+      expect(findBestCourseMatch(nombre, db, undefined, { genero: 'Femenino' })!.id).toBe('c-d')
+    }
+  })
+
+  it('jugador (M) o género desconocido van a VARONES', () => {
+    for (const db of ordenes) {
+      expect(findBestCourseMatch('Los Leones', db, undefined, { genero: 'M' })!.id).toBe('c-v')
+      expect(findBestCourseMatch('Los Leones', db, undefined, { genero: 'mixto' })!.id).toBe('c-v')
+      expect(findBestCourseMatch('Los Leones', db, undefined, { genero: null })!.id).toBe('c-v')
+    }
+  })
+
+  it('sin género, el marcador del nombre externo decide; el género del jugador manda sobre él', () => {
+    expect(findBestCourseMatch('Los Leones (DAMAS)', [varones, damas])!.id).toBe('c-d')
+    expect(findBestCourseMatch('Los Leones (DAMAS)', [varones, damas], undefined, { genero: 'M' })!.id).toBe('c-v')
+  })
+
+  it('al redirigir la manual archivada, la jugadora va a la DAMAS de ese mismo club', () => {
+    expect(findBestCourseMatch('Club de Golf Los Leones', [manual, varones, damas], undefined, { genero: 'F' })!.id).toBe('c-d')
+  })
+
+  it('no elige una DAMAS redirigida (estado previo a M1: la manual era la canónica)', () => {
+    const antes = [
+      { ...manual, canonical_course_id: null, activa: true },
+      { ...varones, canonical_course_id: 'c-manual', activa: false },
+      { ...damas, canonical_course_id: 'c-manual', activa: false },
+    ]
+    expect(findBestCourseMatch('Los Leones', antes, undefined, { genero: 'F' })!.id).toBe('c-manual')
+  })
+})

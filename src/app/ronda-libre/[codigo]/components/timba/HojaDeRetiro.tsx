@@ -12,8 +12,10 @@ export const AVISO_GOLPES_DESDE_EL_RETIRO = 'Lo que anotó desde ese hoyo deja d
  * Juego y desde su tarjeta. Por defecto se retira desde el hoyo calculado (`hoyoDesdeElQueSeRetira`); si el grupo
  * se acordó tarde, se elige otro entre la salida y el hoyo actual (`hoyosParaElegirElRetiro`).
  */
-export function HojaDeRetiro({ jugador, onConfirmar, onCancelar }: {
+export function HojaDeRetiro({ jugador, detalle, onConfirmar, onCancelar }: {
   jugador: { nombre: string; desdeSiSeVa: number | null; hoyosParaElegir: readonly number[]; conGolpesDesde?: readonly number[] }
+  /** Otro detalle (tarjeta de torneo: el WD). Sin él, el de la Timba. */
+  detalle?: string
   onConfirmar: (desde: number) => void
   onCancelar: () => void
 }) {
@@ -25,7 +27,7 @@ export function HojaDeRetiro({ jugador, onConfirmar, onCancelar }: {
   return (
     <ConfirmarFinalizarHoja
       titulo={`¿${jugador.nombre} se retira desde el hoyo ${desde}?`}
-      detalle={jugador.conGolpesDesde?.includes(desde) ? `${DETALLE_RETIRO} ${AVISO_GOLPES_DESDE_EL_RETIRO}` : DETALLE_RETIRO}
+      detalle={detalle ?? (jugador.conGolpesDesde?.includes(desde) ? `${DETALLE_RETIRO} ${AVISO_GOLPES_DESDE_EL_RETIRO}` : DETALLE_RETIRO)}
       textoConfirmar="Retirar"
       onConfirmar={() => onConfirmar(desde)}
       onCancelar={onCancelar}

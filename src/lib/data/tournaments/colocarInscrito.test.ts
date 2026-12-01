@@ -6,6 +6,16 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { LegacyHcpContext } from '@/golf/leaderboard/types'
 
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn(async () => {}) }))
+/** Tees de la cancha del torneo (LB-24): «rojo» VARONES y «rojo · Damas»; probados en su módulo, acá el cableado. */
+const TEES_LEONES = {
+  teesDelTorneo: null,
+  courseTees: [
+    { id: 'v-rojo', nombre: 'rojo', rating: 74.8, slope: 131, yardaje_total: null, genero: 'M' },
+    { id: 'd-rojo', nombre: 'rojo', rating: 74.8, slope: 131, yardaje_total: null, genero: 'F' },
+  ],
+  cartaPorTee: new Map([['v-rojo', 'leones'], ['d-rojo', 'leones-damas']]),
+}
+vi.mock('./tabla-si-del-match', () => ({ contextoTeesDelTorneo: async () => TEES_LEONES }))
 
 const ctxWhs: LegacyHcpContext = {
   mode: 'whs',
@@ -134,9 +144,16 @@ describe('colocarInscrito — huella de p_esperado y argumentos', () => {
     db.players.push(jugador('a', 12.3), jugador('b', 5))
     grupo('G1', { b: {} }); enGrupo('G1', 'b')
     await colocarInscrito(svc, torneoDe('stableford'), 'a', 'G1', { desde: null })
-    expect(rpcLlamadas[0].p_fila).toEqual({ nombre: 'A', handicap: 12.3, handicap_de_inscripcion: true })
+    expect(rpcLlamadas[0].p_fila).toEqual({ nombre: 'A', handicap: 12.3, handicap_de_inscripcion: true, tees: null })
     expect(rpcLlamadas[0].p_esperado.inscrito.grupo).toBeNull()
     expect(rpcLlamadas[0].p_esperado.grupos.map((g) => g.group_id)).toEqual(['G1'])
+  })
+
+  it('LB-24 (Fable #950 P1-1): la fila que nace en juego lleva el tee resuelto del inscrito («rojo · Damas» → rojo)', async () => {
+    db.players.push(jugador('a', 12.3, 'approved', { tee_id: 'd-rojo' }), jugador('b', 5))
+    grupo('G1', { b: {} }); enGrupo('G1', 'b')
+    await colocarInscrito(svc, torneoDe('stableford'), 'a', 'G1', { desde: null })
+    expect(rpcLlamadas[0].p_fila).toMatchObject({ nombre: 'A', tees: 'rojo' })
   })
 
   it('borrar sin golpes: p_grupo_destino null, p_borrar_inscrito true, sin p_fila', async () => {
@@ -384,7 +401,7 @@ describe('colocarInscrito — hándicap de equipo (bola compartida) con los que 
       { group_id: 'G1', handicap_equipo: 3.3, handicap_equipo_juego: 3 },
       { group_id: 'G2', handicap_equipo: destino.completo, handicap_equipo_juego: destino.juego },
     ])
-    expect(rpcLlamadas[0].p_fila).toEqual({ nombre: 'P', handicap: 30, handicap_de_inscripcion: true })
+    expect(rpcLlamadas[0].p_fila).toEqual({ nombre: 'P', handicap: 30, handicap_de_inscripcion: true, tees: null })
   })
 
   it('un equipo que queda bajo el mínimo y sin golpes va con hándicap null (D7); uno que queda vacío no va', async () => {

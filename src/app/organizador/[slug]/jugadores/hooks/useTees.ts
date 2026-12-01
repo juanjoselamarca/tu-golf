@@ -5,7 +5,8 @@
 
 import { useState, useCallback, useEffect } from 'react'
 import { createClient } from '@/lib/supabase'
-import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
+import { COURSE_TEE_COLUMNS, type CourseTeeRow } from '@/golf/courses/resolve-player-tee'
+import { COURSE_VARIANT_COLUMNS, getTeesWithGenderVariants } from '@/lib/data/course-tees'
 import { captureError } from '@/lib/error-tracking'
 
 export function useTees({
@@ -25,13 +26,20 @@ export function useTees({
     ;(async () => {
       try {
         const supabase = createClient()
-        const { data, error } = await supabase
-          .from('course_tees')
-          .select('id, nombre, rating, slope, yardaje_total, genero, front_course_rating, front_slope_rating, back_course_rating, back_slope_rating')
-          .eq('course_id', courseId)
-          .order('yardaje_total', { ascending: false })
-        if (error) throw error
-        if (!cancelled) setCourseTees((data ?? []) as unknown as CourseTeeRow[])
+        const [{ data, error }, { data: course, error: cErr }] = await Promise.all([
+          supabase
+            .from('course_tees')
+            .select(COURSE_TEE_COLUMNS)
+            .eq('course_id', courseId)
+            .order('yardaje_total', { ascending: false }),
+          supabase.from('courses').select(COURSE_VARIANT_COLUMNS).eq('id', courseId).maybeSingle(),
+        ])
+        if (error || cErr) throw error ?? cErr
+        const propios = (data ?? []) as unknown as CourseTeeRow[]
+        // LB-24: también los tees de la carta hermana (FedeGolf publica DAMAS y VARONES aparte), para que el
+        // organizador pueda asignar «rojo · Damas». Los propios van primero (los busca así resolvePlayerTee).
+        const todos = course ? await getTeesWithGenderVariants(supabase, course as never, propios) : propios
+        if (!cancelled) setCourseTees(todos)
       } catch (err) {
         void captureError(err, {
           context: 'useTees.loadTees',

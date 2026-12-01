@@ -11,6 +11,8 @@ import { fechaDeCalendario } from '@/lib/format'
 import { ROTULO_INDICE, CTA_SIN_INDICE, type IndiceVisible } from '@/golf/core/indice-visible'
 import { RUTA_EDITAR_INDICE } from '@/lib/rutas'
 import { UltimaRondaHero } from '@/components/mi-golf/UltimaRondaHero'
+import { TusTarjetas } from './TusTarjetas'
+import type { TarjetaQueAnoto } from '@/lib/data/tournaments/tarjetas-que-anoto'
 import { getUltimaRondaReciente, type RondaConScores } from '@/lib/mi-golf/ultima-ronda'
 import { HeroActiva, HeroProximo, HeroVacio, Acciones } from './CompetenciaHero'
 import { GOLD, TEXT, TEXT_2, TEXT_3, BORDER_SOFT, BG_SOFT, GREEN } from './competencia-tokens'
@@ -20,6 +22,8 @@ type Props = {
   /** Índice oficial del jugador (`indiceVisible`); el Golfers+ se ve solo en /perfil. */
   indice: IndiceVisible
   activeRonda: RondaLibre | null
+  /** Las tarjetas en curso que anota (`fetchTarjetasQueAnoto`): van arriba de todo. */
+  tarjetas?: readonly TarjetaQueAnoto[]
   activeRondaSummary: (PosicionEnLaRonda & { scoreParcial: number | null }) | null
   torneoInminente: PlayingTournament | null
   playingInTournaments: PlayingTournament[]
@@ -38,6 +42,7 @@ export function CompetenciaTab(props: Props) {
     indice,
     activeRonda,
     activeRondaSummary,
+    tarjetas = [],
     torneoInminente,
     playingInTournaments,
     organizingTournaments,
@@ -72,14 +77,18 @@ export function CompetenciaTab(props: Props) {
         )}
       </div>
 
+      {/* TUS TARJETAS: las que anota (cruza torneos). Si la ronda activa es una de ellas, no se repite en el hero. */}
+      <TusTarjetas tarjetas={tarjetas} />
+
       {/* HERO CONTEXTUAL (4 estados, prioridad descendente) */}
-      {activeRonda ? (
+      {activeRonda && !tarjetas.some((t) => t.rondaId === activeRonda.id) ? (
         <HeroActiva ronda={activeRonda} summary={activeRondaSummary} />
       ) : torneoInminente ? (
         <HeroProximo torneo={torneoInminente} />
       ) : (() => {
         const ultima = getUltimaRondaReciente(finishedRondas, fechaHoy)
-        return ultima ? <UltimaRondaHero ronda={ultima} /> : <HeroVacio />
+        // Con «Tus tarjetas» arriba hay algo en curso: el hero vacío («Sin torneos ni rondas en curso») lo contradiría.
+        return ultima ? <UltimaRondaHero ronda={ultima} /> : tarjetas.length > 0 ? null : <HeroVacio />
       })()}
 
       {/* ACCIONES — jerarquía 80/20 */}

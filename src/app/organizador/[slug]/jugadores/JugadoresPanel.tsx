@@ -16,9 +16,13 @@ import { desinscribir } from './hooks/desinscribir'
 import { useTournamentLifecycle } from './hooks/useTournamentLifecycle'
 import { TeesAssignmentSection } from './components/TeesAssignmentSection'
 import { TournamentInvitationCard } from './components/TournamentInvitationCard'
+import { TorneoDosFormatosCard } from './components/TorneoDosFormatosCard'
+import { useTorneoDosFormatos } from './hooks/useTorneoDosFormatos'
 import { InscribirPlayerForm, type InscribirMode } from './components/InscribirPlayerForm'
 import { CupoSection } from './components/CupoSection'
 import { GroupsSection } from './components/GroupsSection'
+import { PuntajeDeLaCopaSection } from './components/PuntajeDeLaCopaSection'
+import { isMatchPlayFormat, resolveFormatoJuego } from '@/golf/formats'
 import { PlayersTable } from './components/PlayersTable'
 import { TournamentActionsBar } from './components/TournamentActionsBar'
 import { AccionesDeGestion } from './components/AccionesDeGestion'
@@ -47,6 +51,8 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   const [selectedCat] = useState(categories[0]?.id || '')
   const [tournamentStatus, setTournamentStatus] = useState(tournament.status)
   const statusBadge = badgeDelStatusEscrito(tournamentStatus, 'organizer')
+  const dosFormatos = useTorneoDosFormatos(tournament.slug)
+  const portada = dosFormatos.vinculo?.compartible ? { slug: dosFormatos.vinculo.slug, nombre: dosFormatos.vinculo.nombre } : null
 
   // Inscripción: modo búsqueda de perfil existente vs invitado sin cuenta.
   const [mode, setMode] = useState<InscribirMode>('search')
@@ -177,8 +183,10 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
       <div style={{ maxWidth: '900px', margin: '0 auto', padding: '32px 24px' }}>
 
         {tournament.codigo && (
-          <TournamentInvitationCard slug={tournament.slug} codigo={tournament.codigo} tournamentName={tournament.name} status={tournamentStatus} />
+          <TournamentInvitationCard slug={tournament.slug} codigo={tournament.codigo} tournamentName={tournament.name} status={tournamentStatus} portada={portada} />
         )}
+
+        <TorneoDosFormatosCard dos={dosFormatos} tournamentName={tournament.name} />
 
         <CupoSection
           slug={tournament.slug}
@@ -229,6 +237,11 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
           isTeam={teamFormat}
           teamSize={teamSize}
         />
+
+        {/* Copa match play: cada grupo es un match y puede valer 1, 2 o 3 puntos (decisión 01-dic). */}
+        {isMatchPlayFormat(resolveFormatoJuego(tournament)) && (
+          <PuntajeDeLaCopaSection slug={tournament.slug} clave={groups.map((g) => g.id).join(',')} />
+        )}
 
         <PlayersTable
           players={players}

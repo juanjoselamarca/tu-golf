@@ -10,7 +10,7 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { fetchHoyosDeLaRonda } from '@/lib/data/course-holes'
+import { fetchHoyosDeLaRondaLibre } from '@/lib/data/course-holes'
 import { fetchRondaEquipos } from '@/lib/data/ronda-libre'
 import { hoyosDeLaVuelta } from '@/golf/courses/vueltas'
 import { hoyosDelMotor, isSharedBallFormat } from '@/golf/formats'
@@ -134,9 +134,7 @@ export async function loadRoundForPush(admin: SupabaseClient, codigo: string): P
   // cancha de 9 jugada a 18 = dos vueltas (el hoyo 12 tiene el par del 3), sin
   // catálogo = par 4 y SI = número. Antes se usaba el catálogo tal cual y una
   // ronda de 18 en cancha de 9 puntuaba la segunda vuelta a par 4 (review I-1).
-  const catalogo = ronda.course_id
-    ? await fetchHoyosDeLaRonda(admin, ronda.course_id, ronda.recorridos, 'numero, par, stroke_index')
-    : []
+  const catalogo = await fetchHoyosDeLaRondaLibre(admin, ronda, 'numero, par, stroke_index')
   // Sólo los hoyos DE ESTA RONDA (una de 9 desde el 10 juega 10..18; hoyosDeLaVuelta
   // devuelve la cancha entera a propósito), con los MISMOS respaldos que el marcador
   // (hoyosDelMotor: par 4 y SI = número). Filtrar la vuelta por los hoyos jugados

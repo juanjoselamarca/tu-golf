@@ -17,6 +17,7 @@ const joinFlow = vi.hoisted(() => ({
   fetchJoinInfoPublica: vi.fn(),
   condicionesInscripcionPublica: vi.fn(),
   fetchJoinInfo: vi.fn(),
+  FICHA_EN_BORRADOR: 'borrador' as const,
 }))
 vi.mock('@/lib/data/tournaments/joinFlow', () => joinFlow)
 
@@ -62,7 +63,7 @@ describe('GET /api/torneos/[slug]/join-info sin sesión', () => {
     const res = await GET(req(), params)
     user = null
     expect(await res.json()).toEqual({
-      tournament: TORNEO, profile: { id: 'u1' }, alreadyRegistered: true, authenticated: true,
+      tournament: TORNEO, profile: { id: 'u1' }, alreadyRegistered: true, authenticated: true, esOrganizador: false,
     })
     expect(joinFlow.condicionesInscripcionPublica).not.toHaveBeenCalled()
   })

@@ -16,9 +16,9 @@ import {
 } from '@/golf/ronda-libre/anotador-de-equipo'
 import { MENSAJE_YA_NO_ANOTAS } from '@/lib/data/ronda-libre-anotador'
 import { addToast } from '@/hooks/useToast'
-import { tarjetaAlDiaEnHoyo } from '@/golf/ronda-libre/hoyos-sin-rellenar'
+import { grupoAlDiaEnHoyo } from '@/golf/ronda-libre/hoyos-sin-rellenar'
 import { hoyoParaRetomar, hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
-import { capaDeTarjeta, combinarCapasDeTarjeta, soloGolpes, type FueraPorJugador } from '@/golf/formats/skins/fuera-del-hoyo'
+import { capaDbSinConcesionesDeshechas, capaDeTarjeta, combinarCapasDeTarjeta, soloGolpes, type FueraPorJugador } from '@/golf/formats/skins/fuera-del-hoyo'
 import {
   fetchRondaLibreParaScorer,
   cargarHoyosDelScorer,
@@ -56,6 +56,9 @@ import { leerNombresDePerfilCon } from '@/lib/data/nombres-de-perfil-lectura'
 import { conPlazoCancelable, LecturaCanceladaError } from '@/lib/red/con-timeout'
 import { clienteConSenal } from '@/lib/red/cliente-con-senal'
 import { conHandicapDeClubEnPantalla } from '@/golf/ronda-libre/equipos-de-club'
+import { fetchTorneoDeLaTarjeta, type TorneoDeLaTarjetaEnElScorer } from '@/lib/data/tournaments/tarjetas-que-anoto'
+import { destinoDeLaTarjetaEnLaCopa, rondaCerradaDeLaTarjeta } from '@/lib/torneo/match-en-la-copa'
+import { tengoTarjetaPorGuardar } from '@/lib/data/ronda-libre-finalizar'
 
 /**
  * Estado de la conexión del scorer con el servidor.
@@ -102,6 +105,11 @@ export interface RondaGrupoData {
   equiposDeOtroCelular: EquipoDelScorer[]
   /** Este celular todavía no anota ningún equipo: tiene que elegir uno (`ElegirEquipo`). */
   eleccion: { ronda: RondaLibre; equipos: EquipoDelScorer[] } | null
+  /**
+   * El torneo de esta tarjeta (null = ronda libre suelta; `undefined` = no se sabe todavía, p. ej. una copia local de
+   * antes). Llega con la misma carga que la ronda.
+   */
+  torneo: TorneoDeLaTarjetaEnElScorer | null | undefined
   /** Vuelve a leer la ronda y quién anota qué (tras reclamar o liberar un equipo, o si el servidor rechazó uno). */
   recargar: () => Promise<void>
   /** Igual que `recargar`, tras «Dejar este equipo»: vuelve a elegir equipo sin el aviso «Ya no anotas». */
@@ -147,7 +155,7 @@ export function hoyoInicial(
   }
   const jugadores = r.ronda_libre_jugadores
   if (jugadores.length === 0) return orden[0] ?? 1
-  return hoyoParaRetomar(orden, h => jugadores.every(j => tarjetaAlDiaEnHoyo(scores[j.id], j.id, h, retiros, orden, fuera?.[j.id])))
+  return hoyoParaRetomar(orden, h => grupoAlDiaEnHoyo({ jugadores, scores, hoyo: h, retiros, ordenHoyos: orden, fuera }))
 }
 
 /**
@@ -190,9 +198,15 @@ async function cargarDelServidor(codigo: string, signal: AbortSignal): Promise<C
     const a = esJuegoConPlata(r.formato_juego) ? `/ronda-libre/${codigo}` : `/ronda-libre/${codigo}/score`
     return { tipo: 'redirigir', a, reemplazar: true }
   }
-  // Demo rondas son spectator-only (misma regla que /score); finalizada → vista de resultados.
+  // Demo rondas son spectator-only (misma regla que /score); finalizada → vista de resultados, o el match en la copa si
+  // la tarjeta es de una (LB-I). Sin poder leer el torneo, la ronda: nunca una pantalla en blanco.
   if (r.es_demo || esRondaCerrada(r.estado)) {
-    return { tipo: 'redirigir', a: `/ronda-libre/${codigo}`, reemplazar: true }
+    const torneo = r.es_demo ? null : await paso(c => fetchTorneoDeLaTarjeta(c, r.id)).catch(() => null)
+    // A la copa solo si quien abre no tiene su tarjeta fuera del historial: la ronda terminada es donde la guarda.
+    const tarjetaPorGuardar = !!destinoDeLaTarjetaEnLaCopa(torneo)
+      && await paso(c => tengoTarjetaPorGuardar(c, r, userId)).catch(() => true)
+    if (signal.aborted) return { tipo: 'cancelada' }
+    return { tipo: 'redirigir', a: rondaCerradaDeLaTarjeta(codigo, torneo, { tarjetaPorGuardar }), reemplazar: true }
   }
 
   try {
@@ -214,6 +228,10 @@ async function cargarDelServidor(codigo: string, signal: AbortSignal): Promise<C
     const nombreDePerfilP: Promise<string | null> = nombreSinPerfil === NOMBRE_ANOTADOR_GENERICO
       ? paso(c => leerNombresDePerfilCon(c, [userId])).then(m => m.get(userId) ?? null, () => null)
       : Promise.resolve(null)
+    // El torneo de la tarjeta (LB-16: sin valor por defecto) viaja en la MISMA carga y en la copia local: «no pude
+    // preguntar» nunca se lee como «ronda libre» (vuelta 2 Fable). Si falla, falla la carga y se reintenta con ella.
+    const torneoP = paso(c => fetchTorneoDeLaTarjeta(c, r.id))
+    torneoP.catch(() => {})
     const hoyos = await paso(c => cargarHoyosDelScorer(c, r))
     // El scorer de grupo exige sesión (arriba): `profiles` es legible.
     const { hcpMap, displayMap } = await paso(c => resolverHandicapsDelScorer(c, r, hoyos.finalParTotal, leerIndicesDelCliente(c)))
@@ -226,6 +244,7 @@ async function cargarDelServidor(codigo: string, signal: AbortSignal): Promise<C
     const tomados = leerEquiposTomados(codigo)
     const teamEquipos = equiposPorTerminar(r, equipos, userId, tomados)
     const nombreDePerfil = await nombreDePerfilP
+    const torneo = await torneoP
     if (signal.aborted) return { tipo: 'cancelada' }
     const anotadorNombre = nombreSinPerfil === NOMBRE_ANOTADOR_GENERICO
       ? nombreDelAnotadorDelCelular({ ...delCelular, nombreDePerfil })
@@ -239,6 +258,7 @@ async function cargarDelServidor(codigo: string, signal: AbortSignal): Promise<C
         playerHcp: hcpMap, playerDisplayHcp: displayMap, teamEquipos,
         equiposDeOtroCelular: equiposDeOtroCelular(r, equipos, userId, tomados),
         unCelularPorEquipo: unCelularPorEquipo(r, equipos),
+        torneo,
       },
     }
   } catch (err) {
@@ -277,6 +297,7 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
   const [holeDataMap, setHoleDataMap] = useState<Record<number, HoleData>>({})
   const [playerHcp, setPlayerHcp] = useState<Record<string, number>>({})
   const [playerDisplayHcp, setPlayerDisplayHcp] = useState<Record<string, number>>({})
+  const [torneo, setTorneo] = useState<TorneoDeLaTarjetaEnElScorer | null | undefined>(undefined)
   const [teamEquipos, setTeamEquipos] = useState<EquipoDelScorer[]>([])
   const [anotadorNombre, setAnotadorNombre] = useState<string>('')
   const [authUserId, setAuthUserId] = useState<string | null>(null)
@@ -330,6 +351,7 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
     setHoleDataMap(s.holeDataMap as Record<number, HoleData>)
     setPlayerHcp(s.playerHcp)
     setPlayerDisplayHcp(s.playerDisplayHcp)
+    setTorneo(s.torneo)
     // Ya en pantalla (refresco de fondo): los golpes de equipo en pantalla NO se pisan.
     const equipos = s.teamEquipos as EquipoDelScorer[]
     if (cargadaRef.current) {
@@ -373,7 +395,7 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
       // Online: BD manda y lo local aporta lo que falta. Sin servidor: lo local es lo más nuevo. Siempre encima, los
       // rechazados (para revisarlos) y lo pendiente de confirmar.
       const { golpes, fuera: x } = combinarCapasDeTarjeta(localGana
-        ? [capaDb, capaLocal, rech[j.id], pend[j.id]]
+        ? [capaDbSinConcesionesDeshechas(capaDb, capaLocal), capaLocal, rech[j.id], pend[j.id]]
         : [capaLocal, capaDb, rech[j.id], pend[j.id]])
       initialScores[j.id] = golpes
       if (Object.keys(x).length > 0) initialFuera[j.id] = x
@@ -568,5 +590,6 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
     conexion, golpesSinSubir,
     unCelularPorEquipo: unCelular, equiposDeOtroCelular: ajenos, eleccion, recargar, recargarTrasDejarEquipo,
     turnoPintado, repintando, repintarDesdeElServidor,
+    torneo,
   }
 }

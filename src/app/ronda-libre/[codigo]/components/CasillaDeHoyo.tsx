@@ -8,13 +8,16 @@ export type LadoDeLaCasilla = 'a' | 'b' | 'empate' | 'pendiente' | 'sin_jugar'
 /** Color de cada lado del duelo: el mismo en el cuadradito junto al nombre y en la casilla. */
 export const COLOR_DEL_LADO = { a: 'var(--status-live-fg)', b: 'var(--double)' } as const
 
+/** Relleno y texto de la casilla ganada por cada lado. Un duelo suelto usa verde/rojo; la copa, los de sus equipos. */
+export interface ColoresDelDuelo { a: { bg: string; fg: string }; b: { bg: string; fg: string } }
+
 // Texto sobre cada fondo, con contraste AA en claro y oscuro. Sobre --double (rojo fijo en los dos temas) va blanco:
 // el fondo oscuro de la app sobre ese rojo da 4,0:1.
-const FONDO: Record<Exclude<LadoDeLaCasilla, 'pendiente' | 'sin_jugar'>, { bg: string; fg: string }> = {
+export const COLORES_DEL_DUELO: ColoresDelDuelo = {
   a: { bg: COLOR_DEL_LADO.a, fg: 'var(--bg-surface)' },
   b: { bg: COLOR_DEL_LADO.b, fg: '#ffffff' },
-  empate: { bg: 'var(--text-3)', fg: 'var(--bg-surface)' },
 }
+const EMPATE = { bg: 'var(--text-3)', fg: 'var(--bg-surface)' }
 
 /**
  * Letra de la etiqueta según cuánto ocupa y el ancho REAL de la casilla (unidades `cqi` del cuadrado, que es un
@@ -29,7 +32,7 @@ export function tamanoDeLetra(texto: string, tamano: number): { fluido: string; 
   return { fluido: `clamp(9px, 46cqi, ${tope}px)`, respaldo: '11px' }
 }
 
-export function CasillaDeHoyo({ numero, lado, etiqueta, tamano, descripcion }: {
+export function CasillaDeHoyo({ numero, lado, etiqueta, tamano, descripcion, colores = COLORES_DEL_DUELO, golpe }: {
   numero: number
   lado: LadoDeLaCasilla
   /** Lo que va dentro si alguien ganó ("PT", "J"); con empate va "=", y nada si falta jugarlo. */
@@ -38,8 +41,11 @@ export function CasillaDeHoyo({ numero, lado, etiqueta, tamano, descripcion }: {
   tamano: number
   /** Para lectores de pantalla: "Hoyo 7, ganan Pancho y Tomás". */
   descripcion: string
+  colores?: ColoresDelDuelo
+  /** Punto dorado bajo la casilla: alguien recibe golpe en el hoyo. undefined = sin la fila del punto. */
+  golpe?: boolean
 }) {
-  const relleno = lado === 'pendiente' || lado === 'sin_jugar' ? null : FONDO[lado]
+  const relleno = lado === 'pendiente' || lado === 'sin_jugar' ? null : lado === 'empate' ? EMPATE : colores[lado]
   const texto = lado === 'empate' ? '=' : lado === 'sin_jugar' ? '—' : relleno ? etiqueta : ''
   const letra = tamanoDeLetra(texto, tamano)
   return (
@@ -61,6 +67,11 @@ export function CasillaDeHoyo({ numero, lado, etiqueta, tamano, descripcion }: {
       >
         <span style={{ fontSize: letra.fluido }}>{texto}</span>
       </span>
+      {golpe !== undefined && (
+        <span aria-hidden style={{ height: '6px', display: 'flex' }}>
+          {golpe && <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--brand-on-bg)' }} />}
+        </span>
+      )}
     </div>
   )
 }

@@ -4,8 +4,9 @@ import { useMemo } from 'react'
 import { strokesRecibidosEnHoyo } from '@/golf/core/scoring'
 import { normalizeStrokeIndexMap } from '@/golf/core/stroke-index'
 import { hoyosPorMarcarAlFinalizar, scoreDelHoyo } from '@/golf/ronda-libre/tarjeta-historica'
-import { hoyosQueNadieJugoEnLaTimba, hoyosQueNoSeRellenan, hoyosQueQuedanSinJugarEnLaTimba, tarjetaAlDiaEnHoyo } from '@/golf/ronda-libre/hoyos-sin-rellenar'
-import type { MatchResult } from '@/golf/formats/match-play'
+import { hoyosQueNadieJugoEnLaTimba, hoyosQueNoSeRellenan, hoyosQueQuedanSinJugarEnLaTimba, grupoAlDiaEnHoyo } from '@/golf/ronda-libre/hoyos-sin-rellenar'
+import { golpesALaDiferenciaDelMasBajo, type MatchResult } from '@/golf/formats/match-play'
+import { golpesDelMatchEnHoyo } from '@/golf/ronda-libre/match-de-la-ronda'
 import { hoyosAnotados, puedeFinalizar, totalesDeTarjeta, type TotalesDeTarjeta } from '@/golf/ronda-libre/progreso-de-ronda'
 import { etiquetaDeModalidad } from '@/golf/ronda-libre/etiqueta-modalidad'
 import { hoyosDeBolaCompartida, isSharedBallFormat, netoSeAplicaAlTotal, totalesBolaCompartida, type TotalesBolaCompartida } from '@/golf/formats'
@@ -56,6 +57,8 @@ export interface GrupoScoreboard {
   getPlayerTotal: (jugadorId: string) => TotalesDeTarjeta
   /** Golpes que recibe el jugador en el hoyo actual. */
   strokesOnHole: (jugadorId: string) => number
+  /** Golpes que recibe un jugador en un hoyo (en match play, los del motor). */
+  strokesEnHoyo: (jugadorId: string, hoyo: number) => number
   /** Máximo de golpes recibidos en el hoyo actual (hint GOLPES): entre jugadores, o entre equipos en bola compartida. */
   maxStrokesOnHole: number
   /** Fila de progreso: el hoyo tiene score en todas las tarjetas que se anotan. */
@@ -101,10 +104,13 @@ export function useGrupoScoreboard(input: {
    * celular o sin reclamar). No cuentan en `hoyosPorMarcar`: con hoyos vacíos bloquean el cierre, no se marcan.
    */
   sinParAutomatico?: ReadonlyArray<{ id: string }>
+  /** Bola compartida en torneo: parejas retiradas (WD, `useRetirosDelScorer`). No esperan golpes: ni el ✓ del hoyo ni
+   *  «hoyos sin anotar» las cuentan. */
+  equiposRetirados?: Readonly<Record<string, number>>
   /** Skins: hoyos con X de cada tarjeta. Cuentan como anotados (sin golpes): ni se rellenan con par ni faltan. */
   fuera?: FueraPorJugador
 }): GrupoScoreboard {
-  const { ronda, jugadores, scores, parMap, holeDataMap, playerHcp, equipos, ordenHoyos, currentHole, isLastHole, matchResult, retiros, sinParAutomatico, fuera } = input
+  const { ronda, jugadores, scores, parMap, holeDataMap, playerHcp, equipos, ordenHoyos, currentHole, isLastHole, matchResult, retiros, sinParAutomatico, equiposRetirados, fuera } = input
   const holes = ronda?.holes
   const modo = ronda?.modo_juego
   const formato = ronda?.formato_juego
@@ -126,19 +132,26 @@ export function useGrupoScoreboard(input: {
     const muestraGolpesPorHoyo = showNetStableford && !netoSeAplicaAlTotal(formatoJuego, modoJuego)
     const isMatchPlay = formatoJuego === 'match_play'
 
+    // Match play: la diferencia del motor (`golpesALaDiferenciaDelMasBajo`, la misma de
+    // `calcularMatchPlay`), no una cuenta propia.
+    const golpesDelMatch = isMatchPlay ? golpesALaDiferenciaDelMasBajo(jugadores.map(p => playerHcp[p.id] ?? 0)) : null
     const getDotHcp = (playerId: string): number => {
-      const absHcp = playerHcp[playerId] ?? 0
-      if (!isMatchPlay) return absHcp
-      const hcps = jugadores.map(p => playerHcp[p.id] ?? 0)
-      const minHcp = hcps.length > 0 ? Math.min(...hcps) : 0
-      return Math.max(0, absHcp - minHcp)
+      if (!golpesDelMatch) return playerHcp[playerId] ?? 0
+      const i = jugadores.findIndex(p => p.id === playerId)
+      return i >= 0 ? golpesDelMatch[i] : 0
     }
 
     // Skins: un hoyo con X está anotado (sin golpes). Golpes y X nunca comparten hoyo.
     const holesWithScores = (jId: string) => hoyosAnotados(scores[jId], ordenHoyos) + hoyosConX(fuera?.[jId], ordenHoyos).length
     const getPlayerTotal = (jId: string) => totalesDeTarjeta(scores[jId], ordenHoyos, parMap)
-    const strokesEnHoyo = (jId: string, h: number) => strokesRecibidosEnHoyo(getDotHcp(jId), siAllocByHole[h] ?? h, totalHoles)
-    const strokesOnHole = (jId: string) => strokesRecibidosEnHoyo(getDotHcp(jId), siAllocByHole[currentHole] ?? holeData.stroke_index, totalHoles)
+    // Match play: el punto de golpe sale del MOTOR (`golpesDelMatchEnHoyo`: diferencia al 100 % repartida por la
+    // tabla de SI del match, LB-2/LB-22), igual que el scorer individual; nunca una cuenta propia.
+    const strokesEnHoyo = (jId: string, h: number) => matchResult
+      ? (golpesDelMatchEnHoyo(matchResult, jugadores, jId, h) ?? 0)
+      : strokesRecibidosEnHoyo(getDotHcp(jId), siAllocByHole[h] ?? h, totalHoles)
+    const strokesOnHole = (jId: string) => matchResult
+      ? strokesEnHoyo(jId, currentHole)
+      : strokesRecibidosEnHoyo(getDotHcp(jId), siAllocByHole[currentHole] ?? holeData.stroke_index, totalHoles)
 
     // Tarjetas que se anotan: una por equipo en bola compartida, una por jugador en el resto.
     const bolaCompartida = isSharedBallFormat(formatoJuego)
@@ -168,8 +181,10 @@ export function useGrupoScoreboard(input: {
     const sinPar = new Set((sinParAutomatico ?? []).map(e => e.id))
     const tarjetasDeEquipo = equipos.map(e => ({ scores: e.scores, noRellenar: sinPar.has(e.id) ? ordenHoyos : undefined }))
     const hoyosPorMarcar = hoyosPorMarcarAlFinalizar(bolaCompartida ? tarjetasDeEquipo : tarjetasConRelleno, ordenHoyos).length
+    // La pareja retirada ya no juega: sus hoyos vacíos no son «sin anotar» ni le quitan el ✓ al hoyo.
+    const equiposEnJuego = equiposRetirados ? equipos.filter(e => equiposRetirados[e.id] == null) : equipos
     const hoyosSinAnotar = bolaCompartida
-      ? hoyosPorMarcarAlFinalizar(equipos.map(e => ({ scores: e.scores })), ordenHoyos).length
+      ? hoyosPorMarcarAlFinalizar(equiposEnJuego.map(e => ({ scores: e.scores })), ordenHoyos).length
       : hoyosPorMarcar
     const entradaTimba = { jugadores, scores, retiros, ordenHoyos, hoyoEnPantalla: currentHole, fuera }
     const hoyosSinJugarTimba = esTimba ? hoyosQueQuedanSinJugarEnLaTimba(entradaTimba) : []
@@ -185,17 +200,17 @@ export function useGrupoScoreboard(input: {
     // genéricos, del hándicap absoluto, serían otros. Los de la Timba viajan en GET /juego (spec, "Para el PR C").
     const netoPropio = esJuegoConPlata(formatoJuego)
     const maxStrokesOnHole = netoPropio ? 0 : Math.max(...tarjetas.map(t => t.golpesEnHoyo(currentHole)), 0)
-    // Con un retirado (Timba), sus hoyos desde el retiro no esperan golpes: el ✓ no depende de él.
+    // Con un retirado (Timba o WD de torneo), sus hoyos desde el retiro no esperan golpes: el ✓ no depende de él.
     const hoyoCompleto = (h: number) => tarjetas.length > 0 && (bolaCompartida
-      ? tarjetas.every(t => t.scores?.[h] != null)
-      : jugadores.every(j => tarjetaAlDiaEnHoyo(scores[j.id], j.id, h, retiros, ordenHoyos, fuera?.[j.id])))
+      ? equiposEnJuego.length > 0 && equiposEnJuego.every(e => e.scores?.[h] != null)
+      : grupoAlDiaEnHoyo({ jugadores, scores, hoyo: h, retiros, ordenHoyos, fuera }))
     const hoyoConGolpe = (h: number) => !netoPropio && muestraGolpesPorHoyo && tarjetas.some(t => t.golpesEnHoyo(h) > 0)
     const totalesDeEquipo = (id: string) => totalesPorEquipo.get(id) ?? null
 
     return {
       totalHoles, par, holeData, modoJuego, formatoJuego, modoLabel, showNetStableford, isMatchPlay,
       siAllocByHole, getDotHcp, holesWithScores, maxThru, canFinalize, hoyosPorMarcar, hoyosSinAnotar, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, getPlayerTotal,
-      strokesOnHole, maxStrokesOnHole, hoyoCompleto, hoyoConGolpe, muestraGolpesPorHoyo, totalesDeEquipo,
+      strokesOnHole, strokesEnHoyo, maxStrokesOnHole, hoyoCompleto, hoyoConGolpe, muestraGolpesPorHoyo, totalesDeEquipo,
     }
-  }, [holes, modo, formato, hcpPct, jugadores, scores, parMap, holeDataMap, playerHcp, equipos, ordenHoyos, currentHole, isLastHole, matchResult, retiros, sinParAutomatico, fuera])
+  }, [holes, modo, formato, hcpPct, jugadores, scores, parMap, holeDataMap, playerHcp, equipos, ordenHoyos, currentHole, isLastHole, matchResult, retiros, sinParAutomatico, equiposRetirados, fuera])
 }

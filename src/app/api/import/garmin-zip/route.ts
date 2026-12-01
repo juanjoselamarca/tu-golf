@@ -3,6 +3,7 @@ import { createClient } from '@/utils/supabase/server'
 import { validarRonda } from '@/golf/stats/cpi'
 import type { ImportRoundData } from '@/lib/import-types'
 import { findBestCourseMatch } from '@/golf/courses/matching'
+import { leerGeneroDelPerfil } from '@/lib/data/perfil'
 import { extractTeeColor } from '@/golf/courses/tee-resolver'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { fetchParesDeCanchas } from '@/lib/data/course-holes'
@@ -173,9 +174,10 @@ export async function POST(request: NextRequest) {
     }
 
     // 7. Pre-fetch all courses and holes (avoid N+1 per scorecard)
-    const { data: allCourses } = await supabase
-      .from('courses')
-      .select('id, nombre, fuente, canonical_course_id')
+    const [{ data: allCourses }, genero] = await Promise.all([
+      supabase.from('courses').select('id, nombre, fuente, canonical_course_id, fedegolf_club_id'),
+      leerGeneroDelPerfil(supabase, user.id),
+    ])
 
     // Match de cancha una vez por nombre, y hoyos SOLO de las canchas que
     // matchearon, paginado (antes: todo el catálogo en una query → PostgREST
@@ -184,7 +186,7 @@ export async function POST(request: NextRequest) {
     for (const sc of scorecardData.data) {
       const nombre = nombreDeCancha(sc, courseMap)
       if (!matchPorNombre.has(nombre)) {
-        matchPorNombre.set(nombre, allCourses ? findBestCourseMatch(nombre, allCourses) : null)
+        matchPorNombre.set(nombre, allCourses ? findBestCourseMatch(nombre, allCourses, undefined, { genero }) : null)
       }
     }
     const matchedCourseIds = Array.from(matchPorNombre.values()).flatMap(m => (m ? [m.id] : []))

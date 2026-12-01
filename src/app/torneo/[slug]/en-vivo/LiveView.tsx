@@ -22,6 +22,7 @@ import type { LivePlayer, LiveTeam, LiveMatch, LiveTournament } from './types'
 import { useTorneoEnVivo, INTERVALO_TORNEO_S } from './use-live-scores'
 import type { TorneoEnVivo } from '@/lib/data/tournaments/en-vivo'
 import LiveHeader from './LiveHeader'
+import { progresoDelEnVivo } from './progreso-en-vivo'
 import type { StatusAudience } from '@/golf/tournament-status'
 import LiveTabs, { type LiveTabValue } from './LiveTabs'
 import LiveFilterBar from './LiveFilterBar'
@@ -36,6 +37,7 @@ import {
 } from './filtros-en-vivo'
 import MatchPlayHeadToHead from './formats/MatchPlayHeadToHead'
 import MatchPlayBracket from './formats/MatchPlayBracket'
+import CopaRyder from './formats/CopaRyder'
 
 // Tipo extendido local para campos opcionales que viven en BD pero no en types.ts (no podemos tocarlo en este wave).
 type ExtendedTournament = TorneoEnVivo['tournament'] & {
@@ -46,6 +48,10 @@ export interface LiveViewProps {
   players: ExtendedPlayer[]
   teams?: ExtendedTeam[]
   matches?: ExtendedMatch[]
+  /** Match play por grupos (LB-4): matches y marcador de la copa; después los trae el polling. */
+  copa?: TorneoEnVivo['copa']
+  /** Quien mira tiene sesión. Sin sesión (LB-14) se pollea la ruta pública `/live`. */
+  conSesion?: boolean
   categories: Array<{ id: string; name: string }>
   groups: Array<{ id: string; name: string }>
   /** Retirados y descalificados del primer render (#813); después los trae el polling. */
@@ -54,6 +60,10 @@ export interface LiveViewProps {
   initialUserId?: string
   /** Vocabulario de la cabecera: el organizador lee "En curso"/"Por cerrar"; el espectador, "En vivo"/"Resultados provisorios". */
   audiencia?: StatusAudience
+  /** `?match=` (LB-I): el match de la copa que llega abierto (quien acaba de finalizar su tarjeta). */
+  matchAbierto?: string | null
+  /** Código de la tarjeta de ese match (`?tarjeta=`, solo en la URL de quien la anotó): «Ver la tarjeta». */
+  tarjetaDelMatch?: string | null
 }
 
 export default function LiveView({
@@ -61,11 +71,15 @@ export default function LiveView({
   players: playersInicial,
   teams: teamsInicial = [],
   matches = [],
+  copa: copaInicial,
+  conSesion = true,
   categories: categoriesInicial,
   groups: groupsInicial,
   audiencia = 'player',
   fuera: fueraInicial,
   initialUserId,
+  matchAbierto = null,
+  tarjetaDelMatch = null,
 }: LiveViewProps) {
   const [selectedRound, setSelectedRound] = useState<LiveTabValue>('cumulative')
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null)
@@ -88,11 +102,13 @@ export default function LiveView({
     {
       tournament: tournamentInicial, players: playersInicial, teams: teamsInicial, categories: categoriesInicial, groups: groupsInicial,
       ...(fueraInicial?.length ? { fuera: fueraInicial } : {}),
+      ...(copaInicial ? { copa: copaInicial } : {}),
     },
     isLive,
-    // Camino de ronda libre: la ruta pública oculta lo neto a todos (regla canónica);
-    // este visor tiene sesión, así que pollea la privada.
-    tournamentInicial.caminoRondaLibre,
+    // Camino de ronda libre: la ruta pública oculta lo neto (regla canónica), así que un visor con
+    // sesión pollea la privada. Si el torneo publica el neto completo (LB-5) o el visor no tiene
+    // sesión (LB-14), la pública basta: es la misma respuesta, cacheada en el CDN.
+    conSesion && tournamentInicial.caminoRondaLibre && !tournamentInicial.publicaNetoCompleto,
   )
   const tournament: ExtendedTournament = useMemo(() => ({ ...tournamentInicial, ...data.tournament }), [tournamentInicial, data.tournament])
   const { players, teams, groups } = data
@@ -109,12 +125,11 @@ export default function LiveView({
     [players, teams, matches, data.categories],
   )
 
-  // Progreso: cuantos jugadores terminaron (THRU = total hoyos = "F")
-  const { completedCount, totalActivePlayers } = useMemo(() => {
-    const total = players.length
-    const completed = players.filter((p) => p.thru >= tournament.hole_count).length
-    return { completedCount: completed, totalActivePlayers: total }
-  }, [players, tournament.hole_count])
+  // Progreso: cuántos terminaron (THRU = total hoyos = "F"); en equipos cuenta equipos (LB-17).
+  const progreso = useMemo(
+    () => progresoDelEnVivo(tournament.format, tournament.hole_count, players, teams),
+    [tournament.format, tournament.hole_count, players, teams],
+  )
 
   const canEnableMyView = useMemo(() => {
     if (!initialUserId) return false
@@ -166,6 +181,8 @@ export default function LiveView({
       return <TeamLeaderboard teams={filteredTeams} holeCount={tournament.hole_count} posiciones={posicionesEquipos} />
     }
     if (format === 'match_play') {
+      // Match play por grupos (Ryder del LB Open): la copa con sus matches reales.
+      if (data.copa) return <CopaRyder copa={data.copa} audiencia={audiencia} matchInicial={matchAbierto} tarjetaDelMatch={tarjetaDelMatch} />
       const bracketMode = tournament.bracket_mode || 'one_vs_one'
       if (bracketMode === 'one_vs_one') {
         return <MatchPlayHeadToHead matches={filteredMatches} />
@@ -174,7 +191,7 @@ export default function LiveView({
     }
     // Fallback defensivo: torneos viejos sin formato definido se renderizan como stroke_play gross.
     return <IndividualLeaderboard players={filteredPlayers} format="stroke_play" modo="gross" holeCount={tournament.hole_count} posiciones={posicionesJugadores} />
-  }, [tournament, filteredPlayers, filteredTeams, filteredMatches, equiposFallaDesde, posicionesJugadores, posicionesEquipos])
+  }, [tournament, filteredPlayers, filteredTeams, filteredMatches, equiposFallaDesde, data.copa, audiencia, matchAbierto, tarjetaDelMatch, data.tournament.vista, posicionesJugadores, posicionesEquipos])
 
   // Aviso de tabla de equipos no disponible / desactualizada: en la vista normal Y en
   // modo TV (las dos ramas: sin tabla previa, o con la última buena y su hora).
@@ -225,15 +242,14 @@ export default function LiveView({
         tournament={tournament}
         lastUpdate={lastUpdate}
         audiencia={audiencia}
-        completedCount={completedCount}
-        totalActivePlayers={totalActivePlayers}
+        progreso={progreso}
       />
       {isLive && (
         <RefreshStatus
           countdown={countdown}
           maxCountdown={INTERVALO_TORNEO_S}
           onRefresh={refresh}
-          aviso={sinSesion ? (
+          aviso={sinSesion || (!conSesion && data.tournament.vista?.sinNeto && tournament.modoReal === 'neto') ? (
             <Link href={loginUrl(`/torneo/${tournament.slug}/en-vivo`)} style={{ color: 'var(--brand-on-bg)', textDecoration: 'underline', textUnderlineOffset: '3px', minHeight: '44px', display: 'inline-flex', alignItems: 'center' }}>
               Inicia sesión para seguir el neto
             </Link>
@@ -247,7 +263,7 @@ export default function LiveView({
       />
       <LiveFilterBar
         categories={categories}
-        groups={groups}
+        groups={data.copa ? [] : groups}
         selectedCategory={categoryFilter}
         selectedGroup={groupFilter}
         myViewEnabled={myViewEnabled}

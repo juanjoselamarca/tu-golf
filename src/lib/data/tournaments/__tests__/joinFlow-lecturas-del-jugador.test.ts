@@ -31,8 +31,9 @@ const caida = { code: '57014', message: 'canceling statement due to statement ti
 describe('fetchJoinInfo · lecturas del jugador', () => {
   it('con todo bien trae perfil e inscripción', async () => {
     const r = await fetchJoinInfo(admin({ profiles: ok({ name: 'A', indice: 12.3, genero: 'M' }), players: ok({ id: 'p1' }) }), 's', 'u1')
-    expect(r?.profile?.indice).toBe(12.3)
-    expect(r?.alreadyRegistered).toBe(true)
+    if (r === null || r === 'borrador') throw new Error('sin ficha')
+    expect(r.profile?.indice).toBe(12.3)
+    expect(r.alreadyRegistered).toBe(true)
   })
 
   it('un error al leer el perfil no se disfraza de "sin perfil" (ni de "sin índice")', async () => {

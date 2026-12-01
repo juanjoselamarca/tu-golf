@@ -1093,13 +1093,52 @@ describe('autosave — cambio rechazado por el server (4xx)', () => {
     expect(store().config?.name).toBe('Tipeado antes de irme')
   })
 
-  it('forgetPersisted() (torneo creado) borra cola e inválidos de este navegador', () => {
+  it('cerrarBorrador() (torneo creado) borra cola e inválidos de este navegador', () => {
     initStore()
     store().applyChange({ name: 'Copa' }, 'manual')
     store().applyChange({ prizes: [{ id: 'p1', type: 'special', description: '' }] }, 'manual')
-    store().forgetPersisted()
+    store().cerrarBorrador()
     expect(window.localStorage.getItem('draft:d1:queue')).toBeNull()
     expect(window.localStorage.getItem('draft:d1:invalid')).toBeNull()
+  })
+
+  it('LB-19: con el borrador cerrado (ya es torneo) ningún cambio tardío manda un PATCH', async () => {
+    initStore()
+    store().applyChange({ name: 'Copa' }, 'manual')
+    store().cerrarBorrador()
+    // El debounce de antes de cerrar y un cambio tardío (blur, efecto) no salen.
+    store().applyChange({ name: 'Copa tarde' }, 'manual')
+    await vi.advanceTimersByTimeAsync(5000)
+    await store().flush()
+    expect(data.saveDraftPartial).not.toHaveBeenCalled()
+    expect(window.localStorage.getItem('draft:d1:queue')).toBeNull()
+    // Sin "Sincronizando..." colgado por un guardado que no va a ocurrir.
+    expect(store().pendingChanges).toHaveLength(0)
+    expect(store().syncStatus).toBe('idle')
+  })
+
+  it('LB-19: con el autosave pausado lo editado queda en cola y sale al reanudar', async () => {
+    initStore()
+    store().pausarAutosave()
+    store().applyChange({ name: 'Durante la creación' }, 'manual')
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(data.saveDraftPartial).not.toHaveBeenCalled()
+    expect(store().pendingChanges).toHaveLength(1)
+
+    store().reanudarAutosave()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(data.saveDraftPartial).toHaveBeenCalledTimes(1)
+    expect(data.saveDraftPartial.mock.calls[0][0].partial).toEqual({ name: 'Durante la creación' })
+    expect(store().pendingChanges).toHaveLength(0)
+  })
+
+  it('un borrador nuevo (init) vuelve a guardar aunque el anterior se haya cerrado', async () => {
+    initStore()
+    store().cerrarBorrador()
+    initStore()
+    store().applyChange({ name: 'Otro torneo' }, 'manual')
+    await vi.advanceTimersByTimeAsync(600)
+    expect(data.saveDraftPartial).toHaveBeenCalledTimes(1)
   })
 
   it('recarga con una cola que tenía rechazados: se reintentan sin la marca', async () => {

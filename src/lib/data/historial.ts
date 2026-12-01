@@ -14,7 +14,8 @@ import {
   type RawStatsRound,
   type RondaNormalizada,
 } from '@/golf/stats/rondas-normalizadas'
-import { findBestCourseMatch, type CourseCandidate } from '@/golf/courses/matching'
+import { findBestCourseMatch, type CourseCandidate, type CourseMatchOptions } from '@/golf/courses/matching'
+import { leerGeneroDelPerfil } from './perfil'
 
 /**
  * Fila de historical_rounds tal como la consume la lista del historial.
@@ -136,6 +137,7 @@ export async function fetchRondasNormalizadas(
   // Ver bug P12 (auditoría 22-abr-2026).
   // El catálogo se pide en paralelo con las rondas (antes iban en el mismo Promise.all).
   const catalogo = leerCatalogoDeCanchas(supabase)
+  const genero = leerGeneroDelPerfil(supabase, userId)
   const roundsRes = await supabase
     .from('historical_rounds')
     .select(`${COLUMNAS_RONDA_NORMALIZABLE}, garmin_scorecard_id`)
@@ -150,7 +152,9 @@ export async function fetchRondasNormalizadas(
     await captureError(roundsRes.error, { context: 'fetchRondasNormalizadas', userId })
     return null
   }
-  return normalizarFilasDeHistorial(supabase, (roundsRes.data ?? []) as unknown as RawStatsRound[], userId, catalogo)
+  return normalizarFilasDeHistorial(supabase, (roundsRes.data ?? []) as unknown as RawStatsRound[], userId, catalogo, {
+    genero: await genero,
+  })
 }
 
 /**
@@ -158,7 +162,7 @@ export async function fetchRondasNormalizadas(
  * el route original): el matching simplemente no encuentra candidatos.
  */
 export async function leerCatalogoDeCanchas(supabase: SupabaseClient): Promise<CourseCandidate[]> {
-  const { data } = await supabase.from('courses').select('id, nombre, fuente, canonical_course_id')
+  const { data } = await supabase.from('courses').select('id, nombre, fuente, canonical_course_id, fedegolf_club_id')
   return (data ?? []) as CourseCandidate[]
 }
 
@@ -173,6 +177,8 @@ export async function normalizarFilasDeHistorial(
   rawRounds: RawStatsRound[],
   userId: string,
   catalogo: Promise<CourseCandidate[]> = leerCatalogoDeCanchas(supabase),
+  /** Género del jugador: elige su ficha VARONES/DAMAS al matchear por nombre (sin él, VARONES). */
+  matchOpts?: CourseMatchOptions,
 ): Promise<RondaNormalizada[] | null> {
   const PAGE_SIZE = MAX_FILAS_POSTGREST
   const allCourses = await catalogo
@@ -190,7 +196,7 @@ export async function normalizarFilasDeHistorial(
     if (r.course_id) neededCourseIds.add(r.course_id)
     const name = r.course_name
     if (name) {
-      if (!nameMatch.has(name)) nameMatch.set(name, findBestCourseMatch(name, allCourses)?.id ?? null)
+      if (!nameMatch.has(name)) nameMatch.set(name, findBestCourseMatch(name, allCourses, undefined, matchOpts)?.id ?? null)
       const mid = nameMatch.get(name)
       if (mid) neededCourseIds.add(mid)
     }
@@ -222,7 +228,7 @@ export async function normalizarFilasDeHistorial(
     return null
   }
 
-  return normalizarRondas(rawRounds, allCourses, allHoles)
+  return normalizarRondas(rawRounds, allCourses, allHoles, matchOpts)
 }
 
 /**

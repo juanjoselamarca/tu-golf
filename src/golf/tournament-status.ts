@@ -132,14 +132,28 @@ export function torneoSinEmpezar(status: string | null | undefined): boolean {
 
 /**
  * Estados en que un visitante cualquiera (sin ser el organizador) ve el torneo: la ficha, `/unirse`, el código.
- * En borrador el link de invitación da «Este torneo no existe»: por eso el panel no lo ofrece hasta abrir
- * inscripciones (LB-13). Fuente única para el servidor (`joinFlow`, `/api/torneos/[slug]/nombres`) y el panel.
+ * En borrador `/unirse` dice «el organizador todavía no abre el torneo» y la ficha no es pública: por eso el
+ * panel no comparte el link hasta abrir inscripciones (LB-13). Fuente única para el servidor (`joinFlow`,
+ * `/api/torneos/[slug]/nombres`) y el panel.
  */
 export const TORNEO_VISIBLE_PUBLICO_STATUSES = ['open', 'in_progress', 'closed', 'published'] as const
 
 export function torneoVisiblePublicamente(status: string | null | undefined): boolean {
   return !!status && (TORNEO_VISIBLE_PUBLICO_STATUSES as readonly string[]).includes(status)
 }
+
+/** ¿El torneo sigue en borrador (el organizador todavía no lo abre)? Status escrito `draft`. */
+export function torneoEnBorrador(status: string | null | undefined): boolean {
+  return status === 'draft'
+}
+
+/**
+ * Contrato de `/api/torneos/[slug]/join-info` con `/unirse`: el torneo existe pero sigue en borrador y quien abre el
+ * link no es el organizador. El servidor lo responde como `{ estado: FICHA_EN_BORRADOR }` sin ningún dato del torneo
+ * (LB-13) y la pantalla dice «el organizador todavía no abre el torneo» en vez de «no existe».
+ */
+export const FICHA_EN_BORRADOR = 'borrador' as const
+export type FichaEnBorrador = typeof FICHA_EN_BORRADOR
 
 export function motivoSinScores(status: string | null | undefined): MotivoSinScores | null {
   if (torneoAceptaScores(status)) return null
@@ -229,7 +243,7 @@ export type MotivoNoInscribible = 'borrador' | 'fecha_vencida' | 'cerrado'
  */
 export function motivoNoInscribible(t: TorneoConFechas, ahora: Date): MotivoNoInscribible | null {
   const status = t.status ?? ''
-  if (!INSCRIBIBLE_STATUSES.includes(status)) return status === 'draft' ? 'borrador' : 'cerrado'
+  if (!INSCRIBIBLE_STATUSES.includes(status)) return torneoEnBorrador(status) ? 'borrador' : 'cerrado'
   return estadoDelTorneo(t, ahora) === 'por_jugar' ? null : 'fecha_vencida'
 }
 

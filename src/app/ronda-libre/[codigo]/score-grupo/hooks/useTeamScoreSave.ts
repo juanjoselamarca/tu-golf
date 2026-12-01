@@ -8,6 +8,7 @@ import type { EquipoDelScorer } from '@/lib/data/ronda-libre-scorer'
 import { saveGroupTeamScores, marcarPendientes, ID_PENDIENTE_EQUIPO, olvidarRechazado } from '@/lib/ronda/score-storage'
 import { limitarGolpes } from '@/golf/ronda-libre/golpes-por-hoyo'
 import { completarEquiposSinMarcarConPar } from '@/golf/ronda-libre/tarjeta-historica'
+import { equiposSinGolpesEnElHoyo } from '@/golf/ronda-libre/paso-de-hoyo'
 
 export interface TeamScoreSave {
   /** +/- sobre el score COMPARTIDO del equipo (scramble / foursome) en un hoyo. */
@@ -100,8 +101,9 @@ export function useTeamScoreSave(input: {
     // flushSync: el par queda en la cola del teléfono ANTES de enviar (el envío inmediato lee la cola al tiro).
     flushSync(() => {
       setTeamEquipos(prev => {
+        const sinGolpes = new Set(equiposSinGolpesEnElHoyo(prev, hole, noConfirmanRef.current).map(eq => eq.id))
         const next = prev.map(eq => {
-          if (eq.scores[key] != null || noConfirmanRef.current.has(eq.id)) return eq
+          if (!sinGolpes.has(eq.id)) return eq
           marcarPendientes(codigo, ID_PENDIENTE_EQUIPO(eq.id), { [key]: par })
           return { ...eq, scores: { ...eq.scores, [key]: par } }
         })
