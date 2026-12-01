@@ -67,6 +67,7 @@ describe('retiro (WD) desde el scorer de torneo', () => {
   })
   it('deshacer: vuelve a approved SOLO quien está en WD (un DQ no cambia)', async () => {
     anota.mockResolvedValue(true)
+    filas = filas.map(f => ({ ...f, status: 'withdrawn' }))
     const res = await reinstatePlayer(svcFalso(), 'anotador', 'T1', ORG, 'in_progress', { player_ids: ['p1', 'p2'] })
     expect(res.status).toBe(200)
     expect(updates[0].cambios.status).toBe('approved')
@@ -79,5 +80,47 @@ describe('retiro (WD) desde el scorer de torneo', () => {
     expect((await withdrawPlayer(svcFalso(), 'anotador', 'T1', ORG, 'in_progress', { player_ids: ['p1', 'p1'] })).status).toBe(400)
     filas = []
     expect((await withdrawPlayer(svcFalso(), 'anotador', 'T1', ORG, 'in_progress', { player_id: 'p9' })).status).toBe(404)
+  })
+})
+
+describe('nadie deshace una salida que no le toca (Fable D2 v1, P1)', () => {
+  it('el DQ no se retira a sí mismo (DQ → WD) ni el anotador lo convierte en WD: 409 y nada escrito', async () => {
+    filas = [{ id: 'p1', user_id: 'u1', status: 'disqualified' }]
+    expect((await withdrawPlayer(svcFalso(), 'u1', 'T1', ORG, 'in_progress', { player_id: 'p1' })).status).toBe(409)
+    anota.mockResolvedValue(true)
+    expect((await withdrawPlayer(svcFalso(), 'anotador', 'T1', ORG, 'in_progress', { player_id: 'p1' })).status).toBe(409)
+    expect(updates).toHaveLength(0)
+  })
+  it('el propio jugador no deshace su WD (lo haya puesto él o el organizador): 403, ni pregunta si anota', async () => {
+    filas = [{ id: 'p1', user_id: 'u1', status: 'withdrawn' }]
+    anota.mockResolvedValue(false)
+    expect((await reinstatePlayer(svcFalso(), 'u1', 'T1', ORG, 'in_progress', { player_id: 'p1' })).status).toBe(403)
+    expect(updates).toHaveLength(0)
+  })
+  it('el jugador que además anota su tarjeta sí deshace (entra como anotador, no por ser él)', async () => {
+    filas = [{ id: 'p1', user_id: 'u1', status: 'withdrawn' }]
+    anota.mockResolvedValue(true)
+    expect((await reinstatePlayer(svcFalso(), 'u1', 'T1', ORG, 'in_progress', { player_id: 'p1' })).status).toBe(200)
+    expect(anota).toHaveBeenCalledTimes(1)
+  })
+  it('deshacer sobre quien no está en WD (approved, DQ, o una pareja a medias): 409, nunca «success» con 0 filas', async () => {
+    anota.mockResolvedValue(true)
+    filas = [{ id: 'p1', user_id: 'u1', status: 'approved' }]
+    expect((await reinstatePlayer(svcFalso(), ORG, 'T1', ORG, 'in_progress', { player_id: 'p1' })).status).toBe(409)
+    filas = [{ id: 'p1', user_id: 'u1', status: 'disqualified' }]
+    expect((await reinstatePlayer(svcFalso(), ORG, 'T1', ORG, 'in_progress', { player_id: 'p1' })).status).toBe(409)
+    filas = [{ id: 'p1', user_id: 'u1', status: 'withdrawn' }, { id: 'p2', user_id: null, status: 'approved' }]
+    expect((await reinstatePlayer(svcFalso(), 'anotador', 'T1', ORG, 'in_progress', { player_ids: ['p1', 'p2'] })).status).toBe(409)
+    expect(updates).toHaveLength(0)
+  })
+  it('un no-organizador solo retira a quien compite: un WD ya puesto (pareja a medias) da 409', async () => {
+    anota.mockResolvedValue(true)
+    filas = [{ id: 'p1', user_id: 'u1', status: 'withdrawn' }, { id: 'p2', user_id: null, status: 'approved' }]
+    expect((await withdrawPlayer(svcFalso(), 'anotador', 'T1', ORG, 'in_progress', { player_ids: ['p1', 'p2'] })).status).toBe(409)
+    expect(updates).toHaveLength(0)
+  })
+  it('el organizador sigue pudiendo retirar a un DQ o a un pendiente (decide él)', async () => {
+    filas = [{ id: 'p1', user_id: 'u1', status: 'pending' }]
+    expect((await withdrawPlayer(svcFalso(), ORG, 'T1', ORG, 'in_progress', { player_id: 'p1' })).status).toBe(200)
   })
 })

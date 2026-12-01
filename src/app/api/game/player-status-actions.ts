@@ -30,9 +30,11 @@ function idsDelCuerpo(body: Record<string, unknown>): string[] | null {
  * USGA requiere preservar el historial. El leaderboard filtra por status.
  *
  * - WD (withdrawn): el jugador, el organizador o el ANOTADOR de su tarjeta (retiro a mitad de ronda desde el
- *   scorer de torneo, LB Open: `anotaLasTarjetasDeLosInscritos`).
+ *   scorer de torneo, LB Open: `anotaLasTarjetasDeLosInscritos`). Quien no es el organizador solo retira a quien está
+ *   compitiendo (`approved`): un DQ no se convierte en WD ni se re-escribe el WD que puso el organizador (409).
  * - DQ (disqualified): solo organizador.
- * - Deshacer el WD (reinstate): los mismos que pueden retirar; solo vuelve a `approved` quien está en WD (nunca un DQ).
+ * - Deshacer el WD (reinstate): el organizador o el anotador de la tarjeta, NUNCA el propio jugador por ser él (si no,
+ *   revertiría el WD del organizador o volvería sin pasar por el cupo). Exige que todos estén en WD (409 si no).
  */
 async function setPlayerStatus(
   svc: Svc, userId: string, tournamentId: string,
@@ -57,7 +59,9 @@ async function setPlayerStatus(
   if (cambio === 'disqualified' && !isOrganizer) {
     return NextResponse.json({ error: 'Solo el organizador puede descalificar jugadores' }, { status: 403 })
   }
-  if (!isOrganizer && !(ids.length === 1 && jugadores[0].user_id === userId)) {
+  // El propio jugador solo se retira a sí mismo; deshacer nunca entra por ser él.
+  const esElPropioJugador = cambio === 'withdrawn' && ids.length === 1 && jugadores[0].user_id === userId
+  if (!isOrganizer && !esElPropioJugador) {
     let anota: boolean
     try {
       anota = await anotaLasTarjetasDeLosInscritos(svc, { tournamentId, playerIds: ids, userId })
@@ -71,6 +75,12 @@ async function setPlayerStatus(
 
   if (tournamentStatus === 'closed') {
     return NextResponse.json({ error: 'No se puede modificar jugadores de un torneo cerrado' }, { status: 409 })
+  }
+  if (cambio === 'reinstate' && !jugadores.every(j => j.status === 'withdrawn')) {
+    return NextResponse.json({ error: 'Solo se puede deshacer el retiro de quien está retirado' }, { status: 409 })
+  }
+  if (cambio === 'withdrawn' && !isOrganizer && !jugadores.every(j => j.status === INSCRITO_APROBADO_STATUS)) {
+    return NextResponse.json({ error: 'Este jugador ya no está compitiendo' }, { status: 409 })
   }
 
   const cambios = cambio === 'reinstate'
