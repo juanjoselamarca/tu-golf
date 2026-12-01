@@ -21,6 +21,8 @@ import { useTorneoDosFormatos } from './hooks/useTorneoDosFormatos'
 import { InscribirPlayerForm, type InscribirMode } from './components/InscribirPlayerForm'
 import { CupoSection } from './components/CupoSection'
 import { GroupsSection } from './components/GroupsSection'
+import { PuntajeDeLaCopaSection } from './components/PuntajeDeLaCopaSection'
+import { isMatchPlayFormat, resolveFormatoJuego } from '@/golf/formats'
 import { PlayersTable } from './components/PlayersTable'
 import { TournamentActionsBar } from './components/TournamentActionsBar'
 import { AccionesDeGestion } from './components/AccionesDeGestion'
@@ -235,6 +237,11 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
           isTeam={teamFormat}
           teamSize={teamSize}
         />
+
+        {/* Copa match play: cada grupo es un match y puede valer 1, 2 o 3 puntos (decisión 01-dic). */}
+        {isMatchPlayFormat(resolveFormatoJuego(tournament)) && (
+          <PuntajeDeLaCopaSection slug={tournament.slug} clave={groups.map((g) => g.id).join(',')} />
+        )}
 
         <PlayersTable
           players={players}
