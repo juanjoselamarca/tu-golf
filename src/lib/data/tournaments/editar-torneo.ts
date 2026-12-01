@@ -36,7 +36,7 @@ export async function leerTorneoParaEditar(supabase: Cliente, slug: string): Pro
   const { data, error } = await supabase.from('tournaments').select(SELECT_TORNEO).eq('slug', slug).maybeSingle()
   if (error) {
     // Un fallo de lectura no es «no existe»: sin esto la página rebotaba al dashboard sin rastro.
-    void captureError(error, { context: 'torneo.editar.leer', meta: { slug } })
+    await captureError(error, { context: 'torneo.editar.leer', meta: { slug } })
     return null
   }
   if (!data) return null
@@ -44,13 +44,15 @@ export async function leerTorneoParaEditar(supabase: Cliente, slug: string): Pro
 
   // hole_scores no tiene tournament_id: se cuenta por la tarjeta (rounds.tournament_id). Con head: true, data viene
   // siempre null; lo que vale es count.
-  const { count } = await supabase
+  const { count, error: errScores } = await supabase
     .from('hole_scores')
     .select('id, rounds!inner(tournament_id)', { count: 'exact', head: true })
     .eq('rounds.tournament_id', t.id)
+  // Sin saber si hay golpes, se asume que SÍ: el formulario bloquea hoyos en vez de dejar cambiarlos en un torneo jugado.
+  if (errScores) await captureError(errScores, { context: 'torneo.editar.contar-golpes', meta: { slug } })
 
   const { formato_juego, ...resto } = t
-  return { ...resto, format: resolveFormatoJuego({ formato_juego, format: t.format }), has_scores: (count ?? 0) > 0 }
+  return { ...resto, format: resolveFormatoJuego({ formato_juego, format: t.format }), has_scores: errScores ? true : (count ?? 0) > 0 }
 }
 
 /** Canchas que se ofrecen: solo fichas vigentes (la manual archivada por «FedeGolf manda» no, LB-21). */

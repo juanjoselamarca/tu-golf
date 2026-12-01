@@ -58,10 +58,14 @@ describe('la portada dice el mismo rango que eligió el organizador', () => {
   })
 })
 
-describe('rondas siguientes (la salida es del torneo, solo la ronda 1 la guarda)', () => {
-  it('no ofrecen el 10 ni lo leen ni lo devuelven', () => {
-    expect(opcionesDeHoyosDelTorneo('scramble', false).map((o) => o.valor)).toEqual(['18', '9'])
-    expect(opcionDeHoyosActual(9, 10, 'scramble', false)).toMatchObject({ holeCount: 9, hoyoInicio: 1 })
-    expect(opcionDeHoyosPorValor('9-10', 'scramble', false)).toMatchObject({ holeCount: 18, hoyoInicio: 1 })
+describe('rondas siguientes: heredan la salida del torneo (el motor la aplica a toda ronda de 9)', () => {
+  it('ronda 1 por el 10 → el 9 de la ronda 2 es «Hoyos 10-18»; no se elige salida', () => {
+    expect(opcionesDeHoyosDelTorneo('scramble', 10).map((o) => o.label)).toEqual(['18 hoyos', 'Hoyos 10-18'])
+    expect(opcionDeHoyosActual(9, 1, 'scramble', 10)).toMatchObject({ holeCount: 9, hoyoInicio: 10, label: 'Hoyos 10-18' })
+    expect(opcionDeHoyosPorValor('9-10', 'scramble', 10)).toMatchObject({ holeCount: 9, hoyoInicio: 10 })
+  })
+  it('ronda 1 por el 1 → la ronda 2 no ofrece el 10 aunque tenga uno guardado', () => {
+    expect(opcionesDeHoyosDelTorneo('scramble', 1).map((o) => o.label)).toEqual(['18 hoyos', 'Hoyos 1-9'])
+    expect(opcionDeHoyosActual(9, 10, 'scramble', 1)).toMatchObject({ hoyoInicio: 1 })
   })
 })

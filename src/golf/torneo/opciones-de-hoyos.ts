@@ -28,13 +28,24 @@ function opcion(holeCount: 9 | 18, hoyoInicio: HoyoDeSalidaDelTorneo, formato: s
 }
 
 /**
- * Opciones del selector para un formato (el RESUELTO, `resolveFormatoJuego`). Siempre 18 y 9 por el 1; «Hoyos 10-18»
- * solo si un torneo de 9 de ese formato puede salir por el 10 (bola compartida: scramble, foursome) y es la ronda 1:
- * la salida es del torneo (`tournaments.hoyo_inicio`) y las rondas siguientes no la guardan.
+ * Opciones del selector para un formato (el RESUELTO, `resolveFormatoJuego`).
+ *
+ * Ronda 1 (`salidaDelTorneo` sin pasar): 18 y 9 por el 1, y «Hoyos 10-18» si un torneo de 9 de ese formato puede salir
+ * por el 10 (bola compartida: scramble, foursome). Ahí se ELIGE la salida (`tournaments.hoyo_inicio`).
+ *
+ * Rondas siguientes (`salidaDelTorneo` = la salida efectiva de la ronda 1): no se elige salida, la hereda. El motor
+ * aplica la salida del torneo a toda ronda de 9 (`hoyosDeLaRondaDelTorneo` en `/api/game`), así que su «9» se rotula
+ * con ella: si la ronda 1 sale por el 10, el 9 de la ronda 2 dice «Hoyos 10-18», que es lo que se juega.
  */
-export function opcionesDeHoyosDelTorneo(formato: string | null | undefined, esPrimeraRonda = true): OpcionDeHoyos[] {
+export function opcionesDeHoyosDelTorneo(
+  formato: string | null | undefined,
+  salidaDelTorneo?: HoyoDeSalidaDelTorneo,
+): OpcionDeHoyos[] {
+  if (salidaDelTorneo !== undefined) {
+    return [opcion(18, 1, formato), opcion(9, hoyoDeSalidaEfectivo(salidaDelTorneo, 9, formato), formato)]
+  }
   const opciones = [opcion(18, 1, formato), opcion(9, 1, formato)]
-  if (esPrimeraRonda && puedeSalirPorElDiez(9, formato)) opciones.push(opcion(9, 10, formato))
+  if (puedeSalirPorElDiez(9, formato)) opciones.push(opcion(9, 10, formato))
   return opciones
 }
 
@@ -46,13 +57,17 @@ export function opcionDeHoyosActual(
   holeCount: number | null | undefined,
   hoyoInicio: unknown,
   formato: string | null | undefined,
-  esPrimeraRonda = true,
+  salidaDelTorneo?: HoyoDeSalidaDelTorneo,
 ): OpcionDeHoyos {
   const n: 9 | 18 = holeCount === 9 ? 9 : 18
-  return opcion(n, esPrimeraRonda ? hoyoDeSalidaEfectivo(hoyoInicio, n, formato) : 1, formato)
+  return opcion(n, hoyoDeSalidaEfectivo(salidaDelTorneo ?? hoyoInicio, n, formato), formato)
 }
 
 /** La opción de un valor del `<option>`; un valor desconocido cae a 18 hoyos (el default del torneo). */
-export function opcionDeHoyosPorValor(valor: string, formato: string | null | undefined, esPrimeraRonda = true): OpcionDeHoyos {
-  return opcionesDeHoyosDelTorneo(formato, esPrimeraRonda).find((o) => o.valor === valor) ?? opcion(18, 1, formato)
+export function opcionDeHoyosPorValor(
+  valor: string,
+  formato: string | null | undefined,
+  salidaDelTorneo?: HoyoDeSalidaDelTorneo,
+): OpcionDeHoyos {
+  return opcionesDeHoyosDelTorneo(formato, salidaDelTorneo).find((o) => o.valor === valor) ?? opcion(18, 1, formato)
 }

@@ -25,7 +25,7 @@ import type { RoundConfig } from '@/lib/draft/types'
 const HOLE_COUNT_DEFAULT: RoundConfig['hole_count'] = 18
 
 /** La ronda con `round_number` más bajo: es "la ronda 1" aunque el array esté desordenado. */
-function primeraRonda(rounds: readonly RoundConfig[]): RoundConfig | undefined {
+export function primeraRonda(rounds: readonly RoundConfig[]): RoundConfig | undefined {
   return [...rounds].sort((a, b) => a.round_number - b.round_number)[0]
 }
 

@@ -14,7 +14,8 @@ import { useMemo } from 'react'
 import CourseSelector from '@/components/CourseSelector'
 import type { ApplyChangeManual } from '../hooks/useDraftActions'
 import type { TournamentConfig, RoundConfig } from '@/lib/draft/types'
-import { aplicarCambioDeRonda, nuevaRondaDesde, patchAlEliminarRonda } from '@/lib/draft/rounds-defaults'
+import { aplicarCambioDeRonda, nuevaRondaDesde, patchAlEliminarRonda, primeraRonda } from '@/lib/draft/rounds-defaults'
+import { hoyoDeSalidaEfectivo } from '@/golf/torneo/tarjeta-del-grupo'
 import { limitesFechaTorneo } from '@/golf/tournament-fechas'
 import { excedeRondasDeTorneo } from '@/golf/tournament-rounds'
 import { opcionDeHoyosActual, opcionDeHoyosPorValor, opcionesDeHoyosDelTorneo } from '@/golf/torneo/opciones-de-hoyos'
@@ -45,8 +46,14 @@ export function RondasSection({ config, applyChange, courses }: RondasSectionPro
   const fieldError = useFieldErrors()
   // «18 hoyos», «Hoyos 1-9» y, si el formato puede salir por el 10 (scramble, foursome), «Hoyos 10-18».
   const opcionesHoyos = useMemo(() => opcionesDeHoyosDelTorneo(config.format), [config.format])
-  // La salida por el 10 es del torneo: solo la ronda 1 la ofrece (las demás no la guardan).
-  const opcionesHoyosSiguientes = useMemo(() => opcionesDeHoyosDelTorneo(config.format, false), [config.format])
+  // La salida es del torneo y se elige en la ronda 1 (la de menor número, igual que al publicar). Las demás la heredan:
+  // su «9» se rotula con esa salida, que es la que el motor les aplica.
+  const primera = primeraRonda(rounds)
+  const salidaDelTorneo = hoyoDeSalidaEfectivo(primera?.hoyo_inicio, primera?.hole_count ?? 18, config.format)
+  const opcionesHoyosSiguientes = useMemo(
+    () => opcionesDeHoyosDelTorneo(config.format, salidaDelTorneo),
+    [config.format, salidaDelTorneo],
+  )
 
   const updateAt = (idx: number, patch: Partial<RoundConfig>) => {
     const next = aplicarCambioDeRonda(rounds, idx, patch)
@@ -136,14 +143,19 @@ export function RondasSection({ config, applyChange, courses }: RondasSectionPro
                   <select
                     id={`r-holes-${idx}`}
                     style={inputStyle}
-                    value={opcionDeHoyosActual(round.hole_count, round.hoyo_inicio, config.format, round.round_number === 1).valor}
+                    value={opcionDeHoyosActual(round.hole_count, round.hoyo_inicio, config.format, round === primera ? undefined : salidaDelTorneo).valor}
                     onChange={(e) => {
                       // Cantidad y salida viajan juntas: 18 hoyos o «Hoyos 1-9» dejan la salida en el 1.
-                      const elegida = opcionDeHoyosPorValor(e.target.value, config.format, round.round_number === 1)
+                      if (round !== primera) {
+                        // Las rondas siguientes no eligen salida: solo la cantidad de hoyos.
+                        updateAt(idx, { hole_count: opcionDeHoyosPorValor(e.target.value, config.format, salidaDelTorneo).holeCount })
+                        return
+                      }
+                      const elegida = opcionDeHoyosPorValor(e.target.value, config.format)
                       updateAt(idx, { hole_count: elegida.holeCount, hoyo_inicio: elegida.hoyoInicio })
                     }}
                   >
-                    {(round.round_number === 1 ? opcionesHoyos : opcionesHoyosSiguientes).map((o) => (
+                    {(round === primera ? opcionesHoyos : opcionesHoyosSiguientes).map((o) => (
                       <option key={o.valor} value={o.valor}>{o.label}</option>
                     ))}
                   </select>

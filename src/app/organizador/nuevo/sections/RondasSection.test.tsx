@@ -45,11 +45,24 @@ describe('RondasSection — hoyos y salida', () => {
   })
 })
 
-describe('RondasSection — la salida por el 10 es solo de la ronda 1', () => {
-  it('ronda 2 de un scramble: sin «Hoyos 10-18» y un 10 guardado se muestra como 1-9', () => {
-    const r2 = ronda({ round_number: 2, hole_count: 9, hoyo_inicio: 10 })
-    render(<RondasSection config={{ format: 'scramble', rounds: [r2] } as unknown as TournamentConfig} applyChange={vi.fn()} courses={[]} />)
-    expect(opciones()).toEqual(['18 hoyos', 'Hoyos 1-9'])
-    expect(selector().selectedOptions[0].textContent).toBe('Hoyos 1-9')
+describe('RondasSection — rondas siguientes heredan la salida de la ronda 1', () => {
+  const dos = (r1: RoundConfig) =>
+    ({ format: 'scramble', rounds: [r1, ronda({ round_number: 2, hole_count: 9 })] } as unknown as TournamentConfig)
+  const selectores = () => screen.getAllByLabelText('Hoyos') as HTMLSelectElement[]
+
+  it('ronda 1 por el 10: la ronda 2 dice «Hoyos 10-18» (lo que juega el motor) y no ofrece elegir salida', () => {
+    render(<RondasSection config={dos(ronda({ hole_count: 9, hoyo_inicio: 10 }))} applyChange={vi.fn()} courses={[]} />)
+    const r2 = selectores()[1]
+    expect(Array.from(r2.options).map((o) => o.textContent)).toEqual(['18 hoyos', 'Hoyos 10-18'])
+    expect(r2.selectedOptions[0].textContent).toBe('Hoyos 10-18')
+  })
+
+  it('cambiar la ronda 2 solo toca su cantidad de hoyos, nunca la salida', () => {
+    const applyChange = vi.fn()
+    render(<RondasSection config={dos(ronda({ hole_count: 9, hoyo_inicio: 10 }))} applyChange={applyChange} courses={[]} />)
+    fireEvent.change(selectores()[1], { target: { value: '18' } })
+    const r2 = applyChange.mock.calls[0][0].rounds[1]
+    expect(r2.hole_count).toBe(18)
+    expect(r2.hoyo_inicio).toBeUndefined()
   })
 })
