@@ -3,7 +3,7 @@
  * `/api/torneo/[slug]/live` (la misma respuesta cacheada del polling) y reintenta solo.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import type { ResultadoTorneoEnVivo } from '@/lib/data/tournaments/en-vivo-api'
 
 const respuestas: ResultadoTorneoEnVivo[] = []
@@ -34,5 +34,37 @@ describe('EnVivoDesdeLive', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(6000) })
     expect(screen.getByText('LIVEVIEW Copa Verano player anonimo')).toBeTruthy()
     expect(loadTorneoEnVivo).toHaveBeenCalledWith('copa')
+  })
+  it('backoff 5 → 10 → 20 → 40 s (tope 60); tras 4 fallos dice que no pudo y ofrece «Reintentar» (≥ 44 px)', async () => {
+    const llamadas = () => vi.mocked(loadTorneoEnVivo).mock.calls.length
+    render(<EnVivoDesdeLive slug="copa" />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(llamadas()).toBe(1)
+    await act(async () => { await vi.advanceTimersByTimeAsync(4999) })
+    expect(llamadas()).toBe(1)
+    await act(async () => { await vi.advanceTimersByTimeAsync(1) })
+    expect(llamadas()).toBe(2) // 5 s
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000) })
+    expect(llamadas()).toBe(3) // +10 s
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull()
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000) })
+    expect(llamadas()).toBe(4) // +20 s: cuarto fallo
+    expect(screen.getByRole('status').textContent).toMatch(/No pudimos cargar el marcador/)
+    const boton = screen.getByRole('button', { name: 'Reintentar' })
+    expect(parseInt(boton.style.minHeight, 10)).toBeGreaterThanOrEqual(44)
+    await act(async () => { await vi.advanceTimersByTimeAsync(40_000) })
+    expect(llamadas()).toBe(5) // +40 s
+    await act(async () => { await vi.advanceTimersByTimeAsync(59_999) })
+    expect(llamadas()).toBe(5)
+    await act(async () => { await vi.advanceTimersByTimeAsync(1) })
+    expect(llamadas()).toBe(6) // tope 60 s
+    // «Reintentar» pide al tiro y, si responde, pinta el en vivo.
+    respuestas.push(ok)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Reintentar' })); await vi.advanceTimersByTimeAsync(0) })
+    expect(llamadas()).toBe(7)
+    expect(screen.getByText('LIVEVIEW Copa Verano player anonimo')).toBeTruthy()
+    // Con el en vivo pintado no se sigue pidiendo.
+    await act(async () => { await vi.advanceTimersByTimeAsync(120_000) })
+    expect(llamadas()).toBe(7)
   })
 })

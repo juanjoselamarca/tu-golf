@@ -2,25 +2,56 @@
 
 // El servidor no pudo armar el en vivo de un visor SIN sesión (base lenta, una tarjeta que no se leyó): en vez de
 // la pantalla de error, el navegador lo arma desde `/api/torneo/[slug]/live`, la misma respuesta cacheada en el
-// CDN que usa el polling, y reintenta solo cada 5 s hasta tenerla. El espectador del QR no tiene que tocar nada.
+// CDN que usa el polling, y reintenta solo con espera creciente (5, 10, 20, 40 s; tope 60 s) para no martillar
+// una base que ya está lenta. Tras 4 fallos lo dice y ofrece «Reintentar», que pide al tiro y reinicia la espera.
 
-import { useCallback, useState } from 'react'
-import { useLivePoll } from '@/hooks/ronda/useLivePoll'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { loadTorneoEnVivo } from '@/lib/data/tournaments/en-vivo-api'
 import type { TorneoEnVivo } from '@/lib/data/tournaments/en-vivo'
 import LiveView from './LiveView'
 
-const REINTENTO_MS = 5000
+/** Espera antes del reintento tras `fallos` fallos seguidos (≥ 1): 5, 10, 20, 40, 60, 60… s. */
+export function esperaDelReintentoMs(fallos: number): number {
+  return Math.min(5000 * 2 ** Math.max(fallos - 1, 0), 60_000)
+}
+
+/** Fallos seguidos tras los que se avisa y aparece «Reintentar». */
+export const FALLOS_ANTES_DE_AVISAR = 4
 
 export default function EnVivoDesdeLive({ slug }: { slug: string }) {
   const [data, setData] = useState<TorneoEnVivo | null>(null)
   const [noExiste, setNoExiste] = useState(false)
-  const poll = useCallback(async () => {
+  const [fallos, setFallos] = useState(0)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const fallosSeguidos = useRef(0)
+  const vivo = useRef(true)
+
+  const pedir = useCallback(async () => {
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = null
     const res = await loadTorneoEnVivo(slug)
-    if (res.status === 'ok') setData(res.data)
-    else if (res.status === 'not_found') setNoExiste(true)
+    if (!vivo.current) return
+    if (res.status === 'ok') { setData(res.data); return }
+    if (res.status === 'not_found') { setNoExiste(true); return }
+    fallosSeguidos.current += 1
+    setFallos(fallosSeguidos.current)
+    timer.current = setTimeout(() => { void pedir() }, esperaDelReintentoMs(fallosSeguidos.current))
   }, [slug])
-  useLivePoll(poll, { intervalMs: REINTENTO_MS, enabled: data == null && !noExiste, immediate: true })
+
+  useEffect(() => {
+    vivo.current = true
+    void pedir()
+    return () => {
+      vivo.current = false
+      if (timer.current) clearTimeout(timer.current)
+    }
+  }, [pedir])
+
+  const reintentar = useCallback(() => {
+    fallosSeguidos.current = 0
+    setFallos(0)
+    void pedir()
+  }, [pedir])
 
   if (data) {
     return (
@@ -37,9 +68,38 @@ export default function EnVivoDesdeLive({ slug }: { slug: string }) {
       />
     )
   }
+  const avisar = !noExiste && fallos >= FALLOS_ANTES_DE_AVISAR
   return (
-    <p role="status" style={{ padding: '48px 16px', margin: 0, textAlign: 'center', color: 'var(--text-2)', fontSize: '16px' }}>
-      {noExiste ? 'No encontramos este torneo.' : 'Cargando el marcador…'}
-    </p>
+    <div style={{ padding: '48px 16px', textAlign: 'center' }}>
+      <p role="status" style={{ margin: 0, color: 'var(--text-2)', fontSize: '16px' }}>
+        {noExiste
+          ? 'No encontramos este torneo.'
+          : avisar
+            ? 'No pudimos cargar el marcador. Seguimos intentando solos.'
+            : 'Cargando el marcador…'}
+      </p>
+      {avisar && (
+        <button
+          type="button"
+          onClick={reintentar}
+          className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+          style={{
+            marginTop: '16px',
+            minHeight: '48px',
+            minWidth: '160px',
+            padding: '0 24px',
+            borderRadius: '12px',
+            border: '1px solid var(--border)',
+            background: 'var(--bg-card)',
+            color: 'var(--text)',
+            fontSize: '16px',
+            fontWeight: 600,
+            cursor: 'pointer',
+          }}
+        >
+          Reintentar
+        </button>
+      )}
+    </div>
   )
 }
