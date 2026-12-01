@@ -511,9 +511,10 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
 
       {resultados && <TournamentResults resultados={resultados} />}
 
-      {/* Se comparte como resultado solo una copa definida (con matches sin terminar no es final). */}
+      {/* Se comparte como resultado solo una copa definida (con matches sin terminar no es final).
+          El aire sobre «Compartir» lo pone la copa (paddingBottom): la copa sin definir no queda pegada (Fable B2 v2). */}
       {piezas.copa && copa && copa.matches.length > 0 && copaDefinida(copa) && (
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 text-center">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pb-6 text-center">
           <ShareResultsButton
             tournamentName={tournamentName}
             courseName={tournament?.courses?.nombre ?? 'Cancha'}

@@ -12,7 +12,7 @@ const SANS = "var(--font-dm-sans, 'DM Sans', sans-serif)"
 /** `copa` null = no se pudo leer (el error ya se reportó): se dice y se ofrece recargar, nunca un podio de reemplazo. */
 export function CopaCerrada({ copa, audiencia, slug }: { copa: CopaEnVivo | null; audiencia: StatusAudience; slug: string }) {
   return (
-    <section aria-labelledby="copa-cerrada-titulo" className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8" style={{ paddingTop: '16px', fontFamily: SANS }}>
+    <section aria-labelledby="copa-cerrada-titulo" className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8" style={{ paddingTop: '16px', paddingBottom: '24px', fontFamily: SANS }}>
       <h2
         id="copa-cerrada-titulo"
         style={{ margin: '0 0 10px', fontSize: '13px', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-2)' }}
