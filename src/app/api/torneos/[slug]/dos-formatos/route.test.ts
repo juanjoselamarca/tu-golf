@@ -1,0 +1,127 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import type { NextRequest } from 'next/server'
+
+const USER = '11111111-1111-4111-8111-111111111111'
+const OTRO = '22222222-2222-4222-8222-222222222222'
+const ESTE = '33333333-3333-4333-8333-333333333333'
+
+let usuario: { id: string } | null = { id: USER }
+let torneo: { id: string; organizer_id: string; date_start: string } | null = { id: ESTE, organizer_id: USER, date_start: '2026-12-10' }
+
+vi.mock('@/utils/supabase/server', () => ({
+  createClient: async () => ({
+    auth: { getUser: async () => ({ data: { user: usuario } }) },
+    from: () => {
+      const b: Record<string, unknown> = {}
+      for (const m of ['select', 'eq']) b[m] = () => b
+      b.maybeSingle = async () => ({ data: torneo, error: null })
+      return b
+    },
+  }),
+}))
+vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: () => ({ allowed: true }), rateLimitHeaders: () => ({}) }))
+vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
+
+const evento = {
+  id: 'e1', slug: 'lb-open-x', nombre: 'LB Open', organizer_id: USER,
+  primero: { id: ESTE, slug: 'ryder', name: 'Ryder', status: 'open' },
+  segundo: { id: OTRO, slug: 'ph', name: 'Padre-Hijo', status: 'draft' },
+}
+const fetchEventoDelTorneo = vi.fn()
+const crearVinculo = vi.fn()
+const actualizarVinculo = vi.fn()
+const borrarVinculo = vi.fn()
+const listarTorneosVinculables = vi.fn()
+vi.mock('@/lib/data/torneos-dos-formatos', async (orig) => {
+  const real = await orig<typeof import('@/lib/data/torneos-dos-formatos')>()
+  return {
+    ...real,
+    fetchEventoDelTorneo: (...a: unknown[]) => fetchEventoDelTorneo(...a),
+    crearVinculo: (...a: unknown[]) => crearVinculo(...a),
+    actualizarVinculo: (...a: unknown[]) => actualizarVinculo(...a),
+    borrarVinculo: (...a: unknown[]) => borrarVinculo(...a),
+    listarTorneosVinculables: (...a: unknown[]) => listarTorneosVinculables(...a),
+  }
+})
+
+import { GET, POST, PATCH, DELETE } from './route'
+
+const props = { params: Promise.resolve({ slug: 'ryder' }) }
+const req = (body?: unknown) => ({ json: async () => body } as unknown as NextRequest)
+
+beforeEach(() => {
+  usuario = { id: USER }
+  torneo = { id: ESTE, organizer_id: USER, date_start: '2026-12-10' }
+  vi.clearAllMocks()
+  fetchEventoDelTorneo.mockResolvedValue(null)
+  listarTorneosVinculables.mockResolvedValue([{ id: OTRO, slug: 'ph', name: 'Padre-Hijo', status: 'draft', date_start: '2026-12-10', mismaFecha: true }])
+})
+
+describe('/api/torneos/[slug]/dos-formatos', () => {
+  it('sin sesión 401; torneo ajeno 403; inexistente 404', async () => {
+    usuario = null
+    expect((await GET(req(), props)).status).toBe(401)
+    usuario = { id: USER }
+    torneo = { id: ESTE, organizer_id: OTRO, date_start: '2026-12-10' }
+    expect((await POST(req({ otroTorneoId: OTRO, nombre: 'X', esteArriba: true }), props)).status).toBe(403)
+    torneo = null
+    expect((await DELETE(req(), props)).status).toBe(404)
+    expect(crearVinculo).not.toHaveBeenCalled()
+  })
+
+  it('GET sin vínculo trae los candidatos', async () => {
+    const res = await GET(req(), props)
+    const json = await res.json()
+    expect(json.vinculo).toBeNull()
+    expect(json.candidatos).toHaveLength(1)
+    expect(listarTorneosVinculables.mock.calls[0][1]).toBe(USER)
+  })
+
+  it('GET con vínculo: compartible solo con los dos públicos', async () => {
+    fetchEventoDelTorneo.mockResolvedValue(evento)
+    const json = await (await GET(req(), props)).json()
+    expect(json.vinculo).toMatchObject({ slug: 'lb-open-x', compartible: false })
+    expect(listarTorneosVinculables).not.toHaveBeenCalled()
+    fetchEventoDelTorneo.mockResolvedValue({ ...evento, segundo: { ...evento.segundo, status: 'open' } })
+    expect((await (await GET(req(), props)).json()).vinculo.compartible).toBe(true)
+  })
+
+  it('POST arma el orden explícito según esteArriba', async () => {
+    crearVinculo.mockResolvedValue({ ok: true, slug: 'lb-open-x' })
+    await POST(req({ otroTorneoId: OTRO, nombre: 'LB Open', esteArriba: false }), props)
+    expect(crearVinculo.mock.calls[0][1]).toMatchObject({ organizerId: USER, nombre: 'LB Open', primeroId: OTRO, segundoId: ESTE })
+  })
+
+  it('POST valida cuerpo y rechaza vincularse consigo mismo', async () => {
+    expect((await POST(req({ otroTorneoId: 'x', nombre: 'A', esteArriba: true }), props)).status).toBe(400)
+    expect((await POST(req({ otroTorneoId: OTRO, nombre: '   ', esteArriba: true }), props)).status).toBe(400)
+    expect((await POST(req({ otroTorneoId: ESTE, nombre: 'A', esteArriba: true }), props)).status).toBe(400)
+    expect(crearVinculo).not.toHaveBeenCalled()
+  })
+
+  it('POST traduce ya_vinculado a 409', async () => {
+    crearVinculo.mockResolvedValue({ ok: false, motivo: 'ya_vinculado' })
+    const res = await POST(req({ otroTorneoId: OTRO, nombre: 'LB', esteArriba: true }), props)
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).toBe('ya_vinculado')
+  })
+
+  it('PATCH invierte el orden guardado', async () => {
+    fetchEventoDelTorneo.mockResolvedValue(evento)
+    actualizarVinculo.mockResolvedValue({ ok: true, slug: 'lb-open-x' })
+    await PATCH(req({ nombre: 'LB Open', invertirOrden: true }), props)
+    expect(actualizarVinculo.mock.calls[0][1]).toEqual({ id: 'e1', nombre: 'LB Open', primeroId: OTRO, segundoId: ESTE })
+  })
+
+  it('PATCH sin vínculo 404', async () => {
+    expect((await PATCH(req({ nombre: 'LB', invertirOrden: false }), props)).status).toBe(404)
+  })
+
+  it('DELETE borra el evento del torneo y devuelve el panel sin vínculo', async () => {
+    fetchEventoDelTorneo.mockResolvedValueOnce(evento).mockResolvedValueOnce(null)
+    borrarVinculo.mockResolvedValue({ ok: true })
+    const json = await (await DELETE(req(), props)).json()
+    expect(borrarVinculo.mock.calls[0][1]).toBe('e1')
+    expect(json.vinculo).toBeNull()
+  })
+})

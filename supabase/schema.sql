@@ -899,6 +899,15 @@ create table public."timba_probadores" (
   "user_id" uuid not null,
   "creado_en" timestamp with time zone default now() not null
 );
+create table public."torneos_dos_formatos" (
+  "id" uuid default gen_random_uuid() not null,
+  "slug" text not null,
+  "nombre" text not null,
+  "organizer_id" uuid not null,
+  "torneo_primero" uuid not null,
+  "torneo_segundo" uuid not null,
+  "created_at" timestamp with time zone default now() not null
+);
 create table public."tournament_draft_collaborators" (
   "draft_id" uuid not null,
   "user_id" uuid not null,
@@ -4262,6 +4271,41 @@ AS $function$
               AND g.ronda_libre_id IS NOT NULL
          );
 $function$;
+CREATE OR REPLACE FUNCTION public.torneos_dos_formatos_coherencia()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+BEGIN
+  -- Los BEFORE ROW corren antes del WITH CHECK de la RLS: sin esto, un organizer_id ajeno pasaría la propiedad
+  -- y el error (23505 vs 42501) revelaría vínculos ajenos. service_role (auth.uid() NULL) sigue pasando.
+  IF auth.uid() IS NOT NULL AND NEW.organizer_id IS DISTINCT FROM auth.uid() THEN
+    RAISE EXCEPTION 'Solo el organizador vincula sus torneos'
+      USING ERRCODE = '42501', HINT = 'torneo_ajeno';
+  END IF;
+  -- Propiedad antes que «ya vinculado»: un torneo ajeno da 403 antes que 409.
+  IF (SELECT count(*) FROM public.tournaments t
+      WHERE t.id IN (NEW.torneo_primero, NEW.torneo_segundo) AND t.organizer_id = NEW.organizer_id) <> 2 THEN
+    RAISE EXCEPTION 'Solo se vinculan dos torneos del mismo organizador'
+      USING ERRCODE = '42501', HINT = 'torneo_ajeno';
+  END IF;
+  -- Serializa vínculos concurrentes que comparten un torneo: (A,B) y (B,C) desde dos pestañas no ven la fila
+  -- de la otra transacción y los UNIQUE por columna no cubren el cruce. Orden fijo (menor, mayor) = sin deadlock.
+  PERFORM pg_advisory_xact_lock(hashtextextended(LEAST(NEW.torneo_primero, NEW.torneo_segundo)::text, 0));
+  PERFORM pg_advisory_xact_lock(hashtextextended(GREATEST(NEW.torneo_primero, NEW.torneo_segundo)::text, 0));
+  IF EXISTS (
+    SELECT 1 FROM public.torneos_dos_formatos e
+    WHERE e.id <> NEW.id
+      AND (e.torneo_primero IN (NEW.torneo_primero, NEW.torneo_segundo)
+           OR e.torneo_segundo IN (NEW.torneo_primero, NEW.torneo_segundo))
+  ) THEN
+    RAISE EXCEPTION 'Ese torneo ya se juega junto a otro'
+      USING ERRCODE = '23505', HINT = 'torneo_ya_vinculado';
+  END IF;
+  RETURN NEW;
+END;
+$function$;
 CREATE OR REPLACE FUNCTION public.touch_tournament_drafts_updated_at()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -4834,6 +4878,13 @@ alter table public."taiger_sessions" add constraint "taiger_sessions_pkey" PRIMA
 alter table public."taiger_sessions" add constraint "taiger_sessions_rating_check" CHECK (((rating >= 1) AND (rating <= 5)));
 alter table public."taiger_sessions" add constraint "taiger_sessions_session_type_check" CHECK ((session_type = ANY (ARRAY['continuous'::text, 'post_round'::text, 'weekly_plan'::text, 'pre_tournament'::text, 'onboarding'::text, 'free'::text])));
 alter table public."timba_probadores" add constraint "timba_probadores_pkey" PRIMARY KEY (user_id);
+alter table public."torneos_dos_formatos" add constraint "torneos_dos_formatos_distintos_check" CHECK ((torneo_primero <> torneo_segundo));
+alter table public."torneos_dos_formatos" add constraint "torneos_dos_formatos_nombre_check" CHECK (((char_length(btrim(nombre)) >= 1) AND (char_length(btrim(nombre)) <= 80)));
+alter table public."torneos_dos_formatos" add constraint "torneos_dos_formatos_pkey" PRIMARY KEY (id);
+alter table public."torneos_dos_formatos" add constraint "torneos_dos_formatos_primero_key" UNIQUE (torneo_primero);
+alter table public."torneos_dos_formatos" add constraint "torneos_dos_formatos_segundo_key" UNIQUE (torneo_segundo);
+alter table public."torneos_dos_formatos" add constraint "torneos_dos_formatos_slug_check" CHECK (((slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'::text) AND (char_length(slug) <= 90)));
+alter table public."torneos_dos_formatos" add constraint "torneos_dos_formatos_slug_key" UNIQUE (slug);
 alter table public."tournament_draft_collaborators" add constraint "tournament_draft_collaborators_pkey" PRIMARY KEY (draft_id, user_id);
 alter table public."tournament_draft_collaborators" add constraint "tournament_draft_collaborators_role_check" CHECK ((role = ANY (ARRAY['owner'::text, 'collaborator'::text])));
 alter table public."tournament_draft_events" add constraint "tournament_draft_events_pkey" PRIMARY KEY (id);
@@ -4959,6 +5010,9 @@ alter table public."taiger_sessions" add constraint "taiger_sessions_ronda_libre
 alter table public."taiger_sessions" add constraint "taiger_sessions_tournament_id_fkey" FOREIGN KEY (tournament_id) REFERENCES public.tournaments(id);
 alter table public."taiger_sessions" add constraint "taiger_sessions_user_id_fkey" FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
 alter table public."timba_probadores" add constraint "timba_probadores_user_id_fkey" FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+alter table public."torneos_dos_formatos" add constraint "torneos_dos_formatos_organizer_id_fkey" FOREIGN KEY (organizer_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
+alter table public."torneos_dos_formatos" add constraint "torneos_dos_formatos_torneo_primero_fkey" FOREIGN KEY (torneo_primero) REFERENCES public.tournaments(id) ON DELETE CASCADE;
+alter table public."torneos_dos_formatos" add constraint "torneos_dos_formatos_torneo_segundo_fkey" FOREIGN KEY (torneo_segundo) REFERENCES public.tournaments(id) ON DELETE CASCADE;
 alter table public."tournament_draft_collaborators" add constraint "tournament_draft_collaborators_added_by_fkey" FOREIGN KEY (added_by) REFERENCES auth.users(id) ON DELETE CASCADE;
 alter table public."tournament_draft_collaborators" add constraint "tournament_draft_collaborators_draft_id_fkey" FOREIGN KEY (draft_id) REFERENCES public.tournament_drafts(id) ON DELETE CASCADE;
 alter table public."tournament_draft_collaborators" add constraint "tournament_draft_collaborators_user_id_fkey" FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
@@ -5108,6 +5162,7 @@ CREATE UNIQUE INDEX players_tournament_id_pending_user_id_key ON public.players 
 CREATE INDEX rate_limit_hits_reset_at_idx ON public.rate_limit_hits USING btree (reset_at);
 CREATE UNIQUE INDEX ronda_equipos_un_equipo_por_anotador ON public.ronda_equipos USING btree (ronda_id, anotador_user_id) WHERE (anotador_user_id IS NOT NULL);
 CREATE UNIQUE INDEX taiger_sessions_user_primary_unique ON public.taiger_sessions USING btree (user_id) WHERE (is_primary = true);
+CREATE INDEX torneos_dos_formatos_organizer_idx ON public.torneos_dos_formatos USING btree (organizer_id);
 CREATE UNIQUE INDEX uq_course_tees_identity ON public.course_tees USING btree (course_id, lower(nombre), COALESCE(genero, ''::text));
 CREATE UNIQUE INDEX uq_courses_fedegolf_natural ON public.courses USING btree (fedegolf_club_id, fedegolf_cancha_id);
 CREATE UNIQUE INDEX uq_courses_user_added_nombre ON public.courses USING btree (lower(nombre)) WHERE (fuente = 'user_added'::text);
@@ -5141,6 +5196,7 @@ CREATE TRIGGER rondas_libres_anotador_solo_por_rpc BEFORE UPDATE OF admin_mode, 
 CREATE TRIGGER rondas_libres_si_solo_servidor BEFORE INSERT OR UPDATE OF si_course_id ON public.rondas_libres FOR EACH ROW EXECUTE FUNCTION public.rondas_libres_si_solo_servidor();
 CREATE TRIGGER skins_congelado_tras_el_primer_golpe BEFORE INSERT OR UPDATE OF reglas_juego, hcp_pct, modo_juego, tees, course_id, recorridos, holes, hoyo_inicio, formato_juego ON public.rondas_libres FOR EACH ROW EXECUTE FUNCTION public.skins_congelado_ronda();
 CREATE TRIGGER update_taiger_sessions_updated_at BEFORE UPDATE ON public.taiger_sessions FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
+CREATE TRIGGER torneos_dos_formatos_coherencia BEFORE INSERT OR UPDATE ON public.torneos_dos_formatos FOR EACH ROW EXECUTE FUNCTION public.torneos_dos_formatos_coherencia();
 CREATE TRIGGER trg_tournament_drafts_dueno_colaborador AFTER INSERT ON public.tournament_drafts FOR EACH ROW EXECUTE FUNCTION public.tournament_drafts_asegurar_dueno_colaborador();
 CREATE TRIGGER trg_tournament_drafts_owner_change BEFORE UPDATE OF owner_id ON public.tournament_drafts FOR EACH ROW EXECUTE FUNCTION public.guard_tournament_drafts_owner_change();
 CREATE TRIGGER trg_tournament_drafts_updated_at BEFORE UPDATE ON public.tournament_drafts FOR EACH ROW EXECUTE FUNCTION public.touch_tournament_drafts_updated_at();
@@ -5216,6 +5272,7 @@ alter table public."taiger_message_feedback" enable row level security;
 alter table public."taiger_recommendations" enable row level security;
 alter table public."taiger_sessions" enable row level security;
 alter table public."timba_probadores" enable row level security;
+alter table public."torneos_dos_formatos" enable row level security;
 alter table public."tournament_draft_collaborators" enable row level security;
 alter table public."tournament_draft_events" enable row level security;
 alter table public."tournament_draft_share_tokens" enable row level security;
@@ -5416,6 +5473,14 @@ create policy "Users can insert own recommendations" on "public"."taiger_recomme
 create policy "Users can read own recommendations" on "public"."taiger_recommendations" as permissive for select to public using ((auth.uid() = user_id));
 create policy "Users can update own recommendations" on "public"."taiger_recommendations" as permissive for update to public using ((auth.uid() = user_id));
 create policy "own_sessions" on "public"."taiger_sessions" as permissive for all to public using ((auth.uid() = user_id));
+create policy "Dos formatos visibles con sus dos torneos" on "public"."torneos_dos_formatos" as permissive for select to public using (((EXISTS ( SELECT 1
+   FROM public.tournaments t
+  WHERE (t.id = torneos_dos_formatos.torneo_primero))) AND (EXISTS ( SELECT 1
+   FROM public.tournaments t
+  WHERE (t.id = torneos_dos_formatos.torneo_segundo)))));
+create policy "Organizador borra sus dos formatos" on "public"."torneos_dos_formatos" as permissive for delete to public using ((organizer_id = auth.uid()));
+create policy "Organizador crea sus dos formatos" on "public"."torneos_dos_formatos" as permissive for insert to public with check ((organizer_id = auth.uid()));
+create policy "Organizador edita sus dos formatos" on "public"."torneos_dos_formatos" as permissive for update to public using ((organizer_id = auth.uid())) with check ((organizer_id = auth.uid()));
 create policy "tdc_delete" on "public"."tournament_draft_collaborators" as permissive for delete to public using ((draft_id IN ( SELECT tournament_drafts.id
    FROM public.tournament_drafts
   WHERE (tournament_drafts.owner_id = auth.uid()))));
@@ -5535,6 +5600,7 @@ revoke all on table public."taiger_message_feedback" from public, anon, authenti
 revoke all on table public."taiger_recommendations" from public, anon, authenticated, service_role, postgres;
 revoke all on table public."taiger_sessions" from public, anon, authenticated, service_role, postgres;
 revoke all on table public."timba_probadores" from public, anon, authenticated, service_role, postgres;
+revoke all on table public."torneos_dos_formatos" from public, anon, authenticated, service_role, postgres;
 revoke all on table public."tournament_draft_collaborators" from public, anon, authenticated, service_role, postgres;
 revoke all on table public."tournament_draft_events" from public, anon, authenticated, service_role, postgres;
 revoke all on table public."tournament_draft_share_tokens" from public, anon, authenticated, service_role, postgres;
@@ -5617,6 +5683,7 @@ revoke all on function public.terminar_equipo_de_ronda(text,uuid) from public, a
 revoke all on function public.timba_registrar_secuencia(uuid,text,bigint,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.timba_ronda_para_escribir(text,uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.torneo_con_grupos_fijos(uuid) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.torneos_dos_formatos_coherencia() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.touch_tournament_drafts_updated_at() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.tournament_drafts_asegurar_dueno_colaborador() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.unaccent_immutable(text) from public, anon, authenticated, service_role, postgres;
@@ -5847,6 +5914,10 @@ grant DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE on
 grant DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE on table public."taiger_sessions" to service_role;
 grant DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE on table public."timba_probadores" to postgres;
 grant DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE on table public."timba_probadores" to service_role;
+grant SELECT on table public."torneos_dos_formatos" to anon;
+grant DELETE, INSERT, SELECT, UPDATE on table public."torneos_dos_formatos" to authenticated;
+grant DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE on table public."torneos_dos_formatos" to postgres;
+grant DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE on table public."torneos_dos_formatos" to service_role;
 grant DELETE, INSERT, SELECT, UPDATE on table public."tournament_draft_collaborators" to authenticated;
 grant DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE on table public."tournament_draft_collaborators" to postgres;
 grant DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE on table public."tournament_draft_collaborators" to service_role;
@@ -6051,6 +6122,7 @@ grant EXECUTE on function public.timba_ronda_para_escribir(text,uuid) to service
 grant EXECUTE on function public.torneo_con_grupos_fijos(uuid) to authenticated;
 grant EXECUTE on function public.torneo_con_grupos_fijos(uuid) to postgres;
 grant EXECUTE on function public.torneo_con_grupos_fijos(uuid) to service_role;
+grant EXECUTE on function public.torneos_dos_formatos_coherencia() to postgres;
 grant EXECUTE on function public.touch_tournament_drafts_updated_at() to anon;
 grant EXECUTE on function public.touch_tournament_drafts_updated_at() to authenticated;
 grant EXECUTE on function public.touch_tournament_drafts_updated_at() to postgres;

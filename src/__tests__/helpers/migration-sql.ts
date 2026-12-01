@@ -116,6 +116,8 @@ export const ANON_TABLE_PRIVILEGES: Readonly<Record<string, readonly string[]>> 
   error_logs: ['INSERT'],
   tournament_rounds: ['SELECT'],
   tournaments: ['SELECT'],
+  // Portada pública /evento/[slug] (20261204100000_torneos_dos_formatos): la RLS solo deja ver la fila con sus dos torneos públicos.
+  torneos_dos_formatos: ['SELECT'],
 }
 
 /**

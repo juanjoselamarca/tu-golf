@@ -28,4 +28,22 @@ describe('TournamentInvitationCard', () => {
     expect(screen.getByText(/Copiar link de invitación/)).toBeTruthy()
     expect(screen.queryByTestId('invitacion-borrador')).toBeNull()
   })
+
+  it("vinculado y compartible: WhatsApp y el link principal llevan a la PORTADA; el QR sigue inscribiendo aquí", () => {
+    render(<TournamentInvitationCard slug="ryder" codigo="ABC123" tournamentName="Ryder" status="open" portada={{ slug: "lb-open-x", nombre: "LB Open" }} />)
+    const wa = decodeURIComponent(screen.getByTestId("invitacion-whatsapp").getAttribute("href") ?? "")
+    expect(wa).toMatch(/LB Open/)
+    expect(wa.endsWith('/evento/lb-open-x')).toBe(true)
+    expect(wa).not.toMatch(/unirse/)
+    expect(screen.getByText("Copiar link de la portada")).toBeTruthy()
+    expect(screen.getByTestId("invitacion-copiar-inscripcion")).toBeTruthy()
+    expect(screen.getByTestId("qr").getAttribute("data-value")?.endsWith('/torneo/ryder/unirse')).toBe(true)
+  })
+
+  it("sin portada no cambia nada: WhatsApp a /unirse y sin el link extra", () => {
+    render(<TournamentInvitationCard slug="ryder" codigo="ABC123" tournamentName="Ryder" status="open" portada={null} />)
+    const wa = decodeURIComponent(screen.getByTestId("invitacion-whatsapp").getAttribute("href") ?? "")
+    expect(wa.endsWith('/torneo/ryder/unirse')).toBe(true)
+    expect(screen.queryByTestId("invitacion-copiar-inscripcion")).toBeNull()
+  })
 })
