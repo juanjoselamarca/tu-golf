@@ -18,7 +18,16 @@ export function esperaDelReintentoMs(fallos: number): number {
 /** Fallos seguidos tras los que se avisa y aparece «Reintentar». */
 export const FALLOS_ANTES_DE_AVISAR = 4
 
+/**
+ * Un torneo por instancia (`key={slug}`): si el slug cambia con un pedido en vuelo, la instancia vieja se desmonta
+ * (su respuesta se descarta) y la nueva parte de cero, con su propio pedido. Sin la key, el `enVuelo` del pedido
+ * viejo bloqueaba el nuevo y la respuesta del torneo anterior se pintaba bajo la URL nueva.
+ */
 export default function EnVivoDesdeLive({ slug }: { slug: string }) {
+  return <EnVivoDeUnTorneo key={slug} slug={slug} />
+}
+
+function EnVivoDeUnTorneo({ slug }: { slug: string }) {
   const [data, setData] = useState<TorneoEnVivo | null>(null)
   const [noExiste, setNoExiste] = useState(false)
   const [fallos, setFallos] = useState(0)

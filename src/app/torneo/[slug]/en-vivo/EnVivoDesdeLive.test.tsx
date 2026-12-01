@@ -89,4 +89,18 @@ describe('EnVivoDesdeLive', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(59_999) })
     expect(llamadas()).toBe(6)
   })
+  it('si el slug cambia con un pedido en vuelo, la respuesta vieja no se pinta bajo la URL nueva', async () => {
+    let soltarViejo: (r: ResultadoTorneoEnVivo) => void = () => {}
+    vi.mocked(loadTorneoEnVivo)
+      .mockImplementationOnce(() => new Promise((r) => { soltarViejo = r }))
+      .mockImplementationOnce(async () => ({ ...ok, data: { ...(ok as { data: object }).data, tournament: { slug: 'otra', name: 'Copa Otoño' } } }) as unknown as ResultadoTorneoEnVivo)
+    const { rerender } = render(<EnVivoDesdeLive slug="copa" />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    rerender(<EnVivoDesdeLive slug="otra" />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(loadTorneoEnVivo).toHaveBeenLastCalledWith('otra')
+    await act(async () => { soltarViejo(ok); await vi.advanceTimersByTimeAsync(0) })
+    expect(screen.getByText('LIVEVIEW Copa Otoño player anonimo')).toBeTruthy()
+    expect(screen.queryByText(/Copa Verano/)).toBeNull()
+  })
 })
