@@ -15,11 +15,41 @@ import { AVISO_FINALIZAR_OTRO_ANOTADOR, AVISO_RONDA_YA_FINALIZADA, avisoTarjetas
 import type { EquipoDelScorer } from '@/lib/data/ronda-libre-scorer'
 import type { RondaLibre } from '@/types/ronda'
 import type { ResultadoEnvio } from './useGrupoScoreSave'
+import { leerAnotadorVigente } from '@/lib/data/anotador-de-tarjeta'
+import { soloLaAnotaSuAnotador } from '@/golf/ronda-libre/permisos'
 
 /** Nombre de una tarjeta del envío: el jugador, o el equipo (`eq:<id>`) en scramble / foursome. */
 function nombreDeTarjeta(ronda: RondaLibre, equipos: readonly EquipoDelScorer[], id: string): string {
   if (esIdDeEquipo(id)) return equipos.find(eq => eq.id === equipoIdDeClave(id))?.nombre || 'un equipo'
   return ronda.ronda_libre_jugadores.find(j => j.id === id)?.nombre || 'un jugador'
+}
+
+/**
+ * Compuerta del anotador, ANTES de rellenar, enviar y guardar el historial (Finalizar y «Terminar mi equipo»). Tarjeta
+ * de torneo con un anotador (`soloLaAnotaSuAnotador`): se lee quién la anota ahora. Si es otra cuenta, o la misma con
+ * otro turno que el pintado (A→B→A sin repintar), cerrar mandaría esta pantalla vieja al historial y cerraría la ronda
+ * encima de lo que anotó el otro. El envío de pendientes no lo detecta solo: con la tarjeta completa (bola compartida,
+ * cola vacía) no sale ningún golpe que rebote. Sin respuesta no se cierra a ciegas. En cualquier otra ronda no lee nada.
+ */
+export async function compuertaDelAnotador(supabase: ReturnType<typeof createClient>, ronda: RondaLibre, ctx: {
+  authUserId: string
+  /** Turno de la ronda pintada en pantalla (`useRondaGrupoData.turnoPintado`); sin él, el de la ronda cargada. */
+  turnoPintado: number | null | undefined
+  avisarSinServidor: () => void
+  /** Relee el anotador vigente (`useAnotadorVigente.releer`): la pantalla pasa a «la anota…» o repinta. */
+  alCambiarElAnotador?: () => void
+}): Promise<'sigue' | 'corta'> {
+  if (!soloLaAnotaSuAnotador(ronda)) return 'sigue'
+  const vigente = await leerAnotadorVigente(supabase, ronda.id)
+  if (!vigente) { ctx.avisarSinServidor(); return 'corta' }
+  // El organizador apagó el anotador único: rigen las reglas de siempre.
+  if (vigente.admin_mode !== true) return 'sigue'
+  const pintado = ctx.turnoPintado ?? ronda.anotador_turno ?? 0
+  if (vigente.admin_user_id === ctx.authUserId && vigente.anotador_turno === pintado) return 'sigue'
+  addToast({ ...AVISO_FINALIZAR_OTRO_ANOTADOR, type: 'info', duration: 7000 })
+  haptic([30, 60, 30])
+  ctx.alCambiarElAnotador?.()
+  return 'corta'
 }
 
 /**

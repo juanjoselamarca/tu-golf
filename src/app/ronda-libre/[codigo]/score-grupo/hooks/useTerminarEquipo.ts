@@ -16,7 +16,7 @@ import type { RondaLibre } from '@/types/ronda'
 import type { ResultadoEnvio } from './useGrupoScoreSave'
 import type { CierreEnCurso } from './useFinalizeGrupo'
 import type { HandicapDeEquipo } from './useHandicapDeEquipo'
-import { resolverEnvioDelCierre, subirDrivesAntesDeCerrar } from './cierre-compartido'
+import { compuertaDelAnotador, resolverEnvioDelCierre, subirDrivesAntesDeCerrar } from './cierre-compartido'
 
 export interface TerminarEquipo {
   /** Primer toque: abre la hoja (o avisa qué equipo está incompleto). Con la hoja abierta: termina. */
@@ -62,6 +62,8 @@ export function useTerminarEquipo(input: {
   recargar: () => Promise<void>
   /** Equipo de club en neto sin hándicap: no termina; se abre su hoja (`useHandicapDeEquipo`). */
   handicap: Pick<HandicapDeEquipo, 'pedirSiFalta' | 'abrir'>
+  /** Igual que en Finalizar (`compuertaDelAnotador`). Hoy no se cruza: un celular por equipo es sin `admin_mode`. */
+  anotadorDeLaTarjeta?: { turnoPintado: number | null; alCambiarElAnotador: () => void }
 }): TerminarEquipo {
   const { ronda, codigo, hoyos, teamEquipos, authUserId, hoyoEnPantalla, cierreEnCurso } = input
   const router = useRouter()
@@ -115,6 +117,14 @@ export function useTerminarEquipo(input: {
     const porTerminar = teamEquipos.filter(e => !equipoTerminado(e))
     // Sin equipos que terminar (la lista cambió): se relee; si todos los suyos terminaron, la carga lleva a la vista en vivo.
     if (porTerminar.length === 0) { await input.recargar(); return }
+
+    // 0. Tarjeta de torneo con un anotador que cambió: no se completa ni se termina (`compuertaDelAnotador`). Un celular
+    //    por equipo exige `admin_mode` apagado, así que hoy no lee nada; queda por si las reglas se cruzan.
+    const compuerta = await compuertaDelAnotador(createClient(), ronda, {
+      authUserId, turnoPintado: input.anotadorDeLaTarjeta?.turnoPintado, avisarSinServidor,
+      alCambiarElAnotador: input.anotadorDeLaTarjeta?.alCambiarElAnotador,
+    })
+    if (compuerta === 'corta') return
 
     // 1. Primero el par del equipo reclamado (encola su `setTeamEquipos`) y después el hoyo en pantalla: `confirmarHoyo`
     //    actualiza sobre el estado anterior con flushSync, así que no pisa lo que se acaba de completar.
