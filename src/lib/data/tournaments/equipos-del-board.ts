@@ -69,11 +69,12 @@ export async function armarEquiposDelBoard(
   // Los hoyos que juega la ronda (`hoyosDeLaRondaDelTorneo`): par, SI, «thru» y countback salen de esos.
   const hoyos = hoyosDeLaRondaDelTorneo(args.hoyoInicio, totalHoyos, args.formatoReal)
   if (isSharedBallFormat(args.formatoReal)) {
-    const { teams, memberNames, estadoPorEquipo } = await fetchScrambleTeams(supabase, args.tournamentId, args.porTarjeta)
+    const { teams, memberNames, estadoPorEquipo, estadoScramblePorEquipo } = await fetchScrambleTeams(supabase, args.tournamentId, args.porTarjeta)
     if (teams.length === 0) return null
+    // Foursome: un miembro fuera deja al equipo al pie (Regla 22). Scramble: solo sin ningún miembro compitiendo.
     const equipos = args.formatoReal === 'foursome'
       ? separarEquiposFuera(computeFoursomeStandings(teams, memberNames, courseHoles, parTotal, formato, modo, hoyos), estadoPorEquipo, modoLive)
-      : { enRanking: computeScrambleStandings(teams, courseHoles, parTotal, formato, modo, hoyos), fuera: [] }
+      : separarEquiposFuera(computeScrambleStandings(teams, courseHoles, parTotal, formato, modo, hoyos), estadoScramblePorEquipo, modoLive)
     return { ordenados: equipos.enRanking, live: scrambleResultsToLiveTeams(equipos.enRanking, memberNames, modoLive), memberNames, fuera: equipos.fuera }
   }
   if (args.formatoReal === 'best_ball') {

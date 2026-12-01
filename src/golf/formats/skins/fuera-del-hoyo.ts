@@ -83,6 +83,21 @@ export function combinarCapasDeTarjeta(capas: readonly (CapaDeTarjeta | undefine
   return { golpes, fuera }
 }
 
+/**
+ * Con lo local mandando (abierto sin servidor): la capa de la base SIN los hoyos dados (CONCEDE) que la copia local no
+ * tiene. Lo local es lo más nuevo; si ahí el hoyo ya no está dado es porque se deshizo, y un CONCEDE viejo de la base no
+ * puede revivirlo al pintar (Fable vuelta 3, #953). Los golpes y las X de la base siguen aportando lo que falta.
+ */
+export function capaDbSinConcesionesDeshechas(capaDb: Readonly<Record<number, ScoreSkins>>, capaLocal: Readonly<Record<number, ScoreSkins>>): Record<number, ScoreSkins> {
+  const out: Record<number, ScoreSkins> = {}
+  for (const [k, v] of Object.entries(capaDb)) {
+    const h = Number(k)
+    if (v === CONCEDE && capaLocal[h] === undefined) continue
+    out[h] = v
+  }
+  return out
+}
+
 /** Solo los golpes de una capa (la tarjeta de un equipo nunca lleva X: la RPC de equipos no la acepta). */
 export function soloGolpes(capa: CapaDeTarjeta | undefined): Record<string, number> {
   const out: Record<string, number> = {}

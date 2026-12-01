@@ -1,5 +1,7 @@
 'use client'
 
+import type { ReactNode } from 'react'
+
 import { scoreChipStyle, scoreFgVar } from '@/lib/score-tokens'
 import { formatearHandicap } from '@/golf/handicap-index-range'
 import { teePlayerEnHoyo, type TotalesBolaCompartida } from '@/golf/formats'
@@ -43,13 +45,15 @@ interface SharedBallTeamCardProps {
   sinValorPorDefecto?: boolean
   /** Se intentó avanzar sin los golpes de este equipo en el hoyo (`usePasoDeHoyo.faltaGolpe`). */
   faltaGolpe?: boolean
+  /** Acción junto al nombre (tarjeta de torneo: «Se retiró»). */
+  accion?: ReactNode
 }
 
 /** Scramble / Foursome: UN score por equipo por hoyo (vive en ronda_equipos). */
 export function SharedBallTeamCard({
   equipo, formatoJuego, modoJuego, currentHole, par, totales: tot,
   foursomeInvertido, onToggleInvertido, onChange, drives, drivesDeshabilitados, faltaDrive, theme, onHandicap,
-  sinValorPorDefecto, faltaGolpe,
+  sinValorPorDefecto, faltaGolpe, accion,
 }: SharedBallTeamCardProps) {
   const teamScore = equipo.scores[String(currentHole)]
   const displayTeamScore = teamScore ?? par
@@ -73,7 +77,10 @@ export function SharedBallTeamCard({
     }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
         <div>
-          <div style={{ fontSize: '13px', fontWeight: 700, color: theme.text, letterSpacing: '0.02em', textTransform: 'uppercase' as const }}>{equipo.nombre}</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+            <div style={{ fontSize: '13px', fontWeight: 700, color: theme.text, letterSpacing: '0.02em', textTransform: 'uppercase' as const }}>{equipo.nombre}</div>
+            {accion}
+          </div>
           {/* Un equipo de club en gross no tiene ni integrantes ni HCP: sin fila vacía bajo el nombre. */}
           {(integrantes.length > 0 || conChipDeHcp) && (
             <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap', marginTop: '4px' }}>

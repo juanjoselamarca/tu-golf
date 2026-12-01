@@ -18,7 +18,7 @@ import { MENSAJE_YA_NO_ANOTAS } from '@/lib/data/ronda-libre-anotador'
 import { addToast } from '@/hooks/useToast'
 import { grupoAlDiaEnHoyo } from '@/golf/ronda-libre/hoyos-sin-rellenar'
 import { hoyoParaRetomar, hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
-import { capaDeTarjeta, combinarCapasDeTarjeta, soloGolpes, type FueraPorJugador } from '@/golf/formats/skins/fuera-del-hoyo'
+import { capaDbSinConcesionesDeshechas, capaDeTarjeta, combinarCapasDeTarjeta, soloGolpes, type FueraPorJugador } from '@/golf/formats/skins/fuera-del-hoyo'
 import {
   fetchRondaLibreParaScorer,
   cargarHoyosDelScorer,
@@ -54,7 +54,7 @@ import { leerNombresDePerfilCon } from '@/lib/data/nombres-de-perfil-lectura'
 import { conPlazoCancelable, LecturaCanceladaError } from '@/lib/red/con-timeout'
 import { clienteConSenal } from '@/lib/red/cliente-con-senal'
 import { conHandicapDeClubEnPantalla } from '@/golf/ronda-libre/equipos-de-club'
-import { fetchTorneoDeLaTarjeta, type TorneoDeLaTarjeta } from '@/lib/data/tournaments/tarjetas-que-anoto'
+import { fetchTorneoDeLaTarjeta, type TorneoDeLaTarjetaEnElScorer } from '@/lib/data/tournaments/tarjetas-que-anoto'
 
 /**
  * Estado de la conexión del scorer con el servidor.
@@ -105,7 +105,7 @@ export interface RondaGrupoData {
    * El torneo de esta tarjeta (null = ronda libre suelta; `undefined` = no se sabe todavía, p. ej. una copia local de
    * antes). Llega con la misma carga que la ronda.
    */
-  torneo: TorneoDeLaTarjeta | null | undefined
+  torneo: TorneoDeLaTarjetaEnElScorer | null | undefined
   /** Vuelve a leer la ronda y quién anota qué (tras reclamar o liberar un equipo, o si el servidor rechazó uno). */
   recargar: () => Promise<void>
   /** Igual que `recargar`, tras «Dejar este equipo»: vuelve a elegir equipo sin el aviso «Ya no anotas». */
@@ -275,7 +275,7 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
   const [holeDataMap, setHoleDataMap] = useState<Record<number, HoleData>>({})
   const [playerHcp, setPlayerHcp] = useState<Record<string, number>>({})
   const [playerDisplayHcp, setPlayerDisplayHcp] = useState<Record<string, number>>({})
-  const [torneo, setTorneo] = useState<TorneoDeLaTarjeta | null | undefined>(undefined)
+  const [torneo, setTorneo] = useState<TorneoDeLaTarjetaEnElScorer | null | undefined>(undefined)
   const [teamEquipos, setTeamEquipos] = useState<EquipoDelScorer[]>([])
   const [anotadorNombre, setAnotadorNombre] = useState<string>('')
   const [authUserId, setAuthUserId] = useState<string | null>(null)
@@ -365,7 +365,7 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
       // Online: BD manda y lo local aporta lo que falta. Sin servidor: lo local es lo más nuevo. Siempre encima, los
       // rechazados (para revisarlos) y lo pendiente de confirmar.
       const { golpes, fuera: x } = combinarCapasDeTarjeta(localGana
-        ? [capaDb, capaLocal, rech[j.id], pend[j.id]]
+        ? [capaDbSinConcesionesDeshechas(capaDb, capaLocal), capaLocal, rech[j.id], pend[j.id]]
         : [capaLocal, capaDb, rech[j.id], pend[j.id]])
       initialScores[j.id] = golpes
       if (Object.keys(x).length > 0) initialFuera[j.id] = x

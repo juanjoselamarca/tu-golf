@@ -14,6 +14,8 @@ export interface HoyoDadoDeJugador {
   estado: EstadoHoyoDado
   /** 1er toque sobre golpes ya anotados del rival: falta el 2º (anti-toque, 2 s). */
   porConfirmar: boolean
+  /** El chip del RIVAL espera su 2º toque: los golpes de este jugador son los que se reemplazarían (se resaltan). */
+  golpesPorReemplazar: boolean
   onTocar: () => void
 }
 
@@ -73,9 +75,11 @@ export function useHoyoDado({ codigo, matchResult, currentHole, jugadores, score
     void enviar(next)
   }
 
+  const chipPorConfirmar = (id: string) => pendingScoreConfirm?.jugadorId === claveDelChip(id) && pendingScoreConfirm.hole === currentHole
   return (jugadorId: string) => ({
     estado: estadoDelHoyoDado(jugadores, scores, currentHole, jugadorId),
-    porConfirmar: pendingScoreConfirm?.jugadorId === claveDelChip(jugadorId) && pendingScoreConfirm.hole === currentHole,
+    porConfirmar: chipPorConfirmar(jugadorId),
+    golpesPorReemplazar: jugadores.some(j => j.id !== jugadorId && chipPorConfirmar(j.id)),
     onTocar: () => tocar(jugadorId),
   })
 }

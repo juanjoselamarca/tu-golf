@@ -72,6 +72,8 @@ import { PanelDelJuego } from '../components/timba/PanelDelJuego'
 import { PuntosEspecialesDelHoyo } from '../components/PuntosEspecialesDelHoyo'
 import { RetiroDeJugadores } from '../components/timba/RetiroDeJugadores'
 import { HojaDeRetiro } from '../components/timba/HojaDeRetiro'
+import { BotonSeRetiro, DETALLE_RETIRO_TORNEO, FilaDelRetirado } from './components/RetiroEnLaTarjeta'
+import { useRetirosDelScorer } from './hooks/useRetirosDelScorer'
 import { useRetomarConLosRetiros } from './hooks/useRetomarConLosRetiros'
 import { useReleerSiCambianLosJugadoresDelSkins } from './hooks/useReleerSiCambianLosJugadoresDelSkins'
 import { AvisoMarcasRechazadas } from '../components/timba/AvisoMarcasRechazadas'
@@ -140,9 +142,6 @@ function ScorerDeGrupo() {
   }, [rondaNoExiste, router])
   // Con servidor (al abrir o al reconectar), enviar lo que quedó sólo en el teléfono.
   useEnviarAlReconectar({ loading, conexion, hasUnsaved, golpesSinSubir, enviar: saveAllScores })
-  const { sinParAutomatico, noConfirmanElHoyo } = useParAutomaticoDelCelular({ codigo, unCelularPorEquipo, ronda, teamEquipos, equiposDeOtroCelular, authUserId })
-  const { handleTeamScoreChange, confirmarHoyo, completarEquiposConPar, foursomeInvertido, toggleFoursomeInvertido } =
-    useTeamScoreSave({ codigo, parMap, teamEquipos, setTeamEquipos, setHasUnsaved, programarEnvio, enviarYa, sinParAutomatico, noConfirmanElHoyo })
   // Match play: mismo cálculo que el scorer individual y el historial (`matchDeLaRonda`).
   const { isMatchPlay, matchResult } = useMatchPlayState({ ronda, scores, holeDataMap, playerHcp })
   const jugadores = ronda?.ronda_libre_jugadores ?? SIN_JUGADORES
@@ -156,13 +155,19 @@ function ScorerDeGrupo() {
   // sus golpes viven por jugador en `scores` y la tabla del espectador los lee de la ronda cargada (revisión Fable).
   const conPestanas = scorerConPestanas(ronda?.formato_juego, esTimba)
   const enTablaEnVivo = conPestanas && !esTimba && pestana === 'juego'
-  // Retiro pedido (desde Juego o desde la tarjeta del jugador): la misma hoja para los dos.
-  const [retiroPedido, setRetiroPedido] = useState<string | null>(null)
   const timba = useTimbaDelScorer({
     codigo, activo: conPuntosEspeciales, conexion, jugadores, scores, firma: String(guardados),
     // Sin par conocido no se inventa: el greenie (solo par 3) no se ofrece.
     currentHole, ordenHoyos, par: parMap[currentHole], fuera: fueraSkins,
   })
+  const parAutomatico = useParAutomaticoDelCelular({ codigo, unCelularPorEquipo, ronda, teamEquipos, equiposDeOtroCelular, authUserId })
+  // Retiros (Timba/Skins y WD de una tarjeta de torneo, frente D2): no frenan ni se rellenan con par. Una sola fuente.
+  const retiro = useRetirosDelScorer({ timba: conPuntosEspeciales ? timba : null, torneo, formato: ronda?.formato_juego, esMatchPlay: isMatchPlay,
+    jugadores, scores, equipos: teamEquipos, ordenHoyos, retirarEnLaTimba: timba.marcas.retirar, recargar, ...parAutomatico })
+  // `noConfirmanElHoyo` llega resuelto (undefined = sinPar ya aplicado en `equiposQueNoSeTocan`): una sola regla.
+  const { sinParAutomatico, noConfirmanElHoyo } = retiro
+  const { handleTeamScoreChange, confirmarHoyo, completarEquiposConPar, foursomeInvertido, toggleFoursomeInvertido } =
+    useTeamScoreSave({ codigo, parMap, teamEquipos, setTeamEquipos, setHasUnsaved, programarEnvio, enviarYa, sinParAutomatico, noConfirmanElHoyo })
   // Skins editado en otro lado: la vista trae los jugadores nuevos y la ronda en pantalla, los viejos → se relee.
   useReleerSiCambianLosJugadoresDelSkins({ vista: esSkins ? timba.vistaSkins : null, jugadores: ronda?.ronda_libre_jugadores, recargar })
   // «Vale N skins»: el mismo cálculo que la tabla en vivo, con los mismos retiros.
@@ -171,15 +176,17 @@ function ScorerDeGrupo() {
   // Abrir "Finalizar" a propósito NO cuenta como interacción: si el salto llega con la hoja abierta, la hoja se
   // recalcula con el mismo estado que usará finalizeRound (el hoyo que de verdad falta), que es lo correcto.
   const { marcarInteraccion } = useRetomarConLosRetiros({
-    ronda, listo: !loading, scores, equipos: teamEquipos, retiros: conPuntosEspeciales && timba.juego.estado === 'ok' ? timba.retiros : null,
-    currentHole, setCurrentHole,
+    ronda, listo: !loading, scores, equipos: teamEquipos, currentHole, setCurrentHole,
+    // Timba/Skins: cuando llega GET /juego. Torneo: el WD de los inscritos (llega con la carga; undefined = no se sabe).
+    retiros: conPuntosEspeciales ? (timba.juego.estado === 'ok' ? timba.retiros : null) : retiro.deTorneo ? retiro.retiros : null,
+    equiposRetirados: retiro.equiposRetirados,
   })
   // Equipos de club en neto: el hándicap del club se escribe en la ronda; cerrar lo exige.
   const handicap = useHandicapDeEquipo({ ronda, codigo, authUserId, setTeamEquipos, recargar })
   const { finalizeRound, finalizing, confirmFinalize, setConfirmFinalize, discardRound, discarding, descarteCerrado, showDiscardConfirm, setShowDiscardConfirm, cierreEnCurso } =
     useFinalizeGrupo({ handicap, recargar,
       ronda, codigo, hoyos: ordenHoyos, scores, setScores, parMap, teamEquipos, completarEquiposConPar, matchResult,
-      authUserId, enviarPendientes: saveAllScores, fuera: fueraSkins,
+      authUserId, enviarPendientes: saveAllScores, fuera: fueraSkins, retirosDelTorneo: retiro.deTorneo ? retiro.retiros : undefined,
       // Timba y Skins: al cerrar no se inventan pares (solo el hoyo en pantalla, si alguien lo anotó) ni desde un retiro.
       timba: conPuntosEspeciales ? { retiros: timba.retiros, enviarMarcas: timba.marcas.enviarPendientes, hoyoEnPantalla: currentHole } : undefined,
     })
@@ -203,7 +210,7 @@ function ScorerDeGrupo() {
 
   const board = useGrupoScoreboard({
     ronda, jugadores, scores, parMap, holeDataMap, playerHcp, equipos: teamEquipos, ordenHoyos, currentHole, isLastHole, matchResult,
-    retiros: conPuntosEspeciales ? timba.retiros : undefined, sinParAutomatico, fuera: fueraSkins,
+    retiros: retiro.retiros, equiposRetirados: retiro.equiposRetirados, sinParAutomatico, fuera: fueraSkins,
   })
   const {
     totalHoles, par, holeData, modoJuego, formatoJuego, modoLabel, showNetStableford,
@@ -224,7 +231,7 @@ function ScorerDeGrupo() {
       // Auto-fill ALL players who don't have a score for the current hole with par
       const updatedScores = { ...scores }
       const aRellenar = jugadoresQueSiguienteRellena({
-        formato: formatoJuego, jugadores, scores: updatedScores, hoyo: currentHole, retiros: timba.retiros, ordenHoyos, fuera: fueraSkins,
+        formato: formatoJuego, jugadores, scores: updatedScores, hoyo: currentHole, retiros: retiro.retiros, ordenHoyos, fuera: fueraSkins,
       })
       for (const id of aRellenar) updatedScores[id] = { ...(updatedScores[id] ?? {}), [currentHole]: par }
       setScores(updatedScores)
@@ -251,7 +258,7 @@ function ScorerDeGrupo() {
   })
   // Tarjeta de torneo (LB-16): frena sin golpes. Torneo undefined (sin red ni copia) = torneo: conservador, aceptado.
   const paso = usePasoDeHoyo({ esTarjetaDeTorneo: torneo !== null, activo: !congelada && !rondaCerrada, currentHole, setCurrentHole, formato: formatoJuego, equipos: teamEquipos,
-    noConfirmanElHoyo: noConfirmanElHoyo ?? sinParAutomatico, sinParAutomatico, jugadores, scores, retiros: timba.retiros, ordenHoyos, fuera: fueraSkins, matchResult })
+    noConfirmanElHoyo, sinParAutomatico, jugadores, scores, retiros: retiro.retiros, ordenHoyos, fuera: fueraSkins, matchResult })
   const hoyoDadoDe = useHoyoDado( // match de 2: «Gana el hoyo» (Regla 3.2b)
     { codigo, matchResult, currentHole, jugadores, scoresRef, setScores, setHasUnsaved, enviar: saveAllScores, congelada, marcarInteraccion })
   const siguienteConDrive = () => { if (!paso.frenaEnPantalla() && !freno.frenaEnPantalla()) void goToNextHole() }
@@ -327,7 +334,7 @@ function ScorerDeGrupo() {
               <RetiroDeJugadores
                 jugadores={timba.jugadoresParaRetiro}
                 ocupado={timba.marcas.retirando || finalizing}
-                onPedirRetiro={id => { marcarInteraccion(); setRetiroPedido(id) }}
+                onPedirRetiro={id => { marcarInteraccion(); retiro.pedir(id) }}
                 onDeshacer={(id) => { void timba.marcas.retirar(id, null) }}
               />
             )}
@@ -403,8 +410,11 @@ function ScorerDeGrupo() {
           })()}
 
           {/* Team scoring for Scramble/Foursome */}
-          {isSharedBallFormat(formatoJuego) && teamEquipos.length > 0 && teamEquipos.map(equipo => (
+          {isSharedBallFormat(formatoJuego) && teamEquipos.length > 0 && teamEquipos.map(equipo => retiro.retiradoEn(equipo.id, currentHole) != null ? (
+            <FilaDelRetirado key={equipo.id} nombre={equipo.nombre} desde={retiro.retiradoEn(equipo.id, currentHole) as number} deTorneo descalificado={retiro.descalificado(equipo.id)} onDeshacer={() => retiro.deshacer(equipo.id)} ocupado={retiro.enCurso || cerrando} />
+          ) : (
             <SharedBallTeamCard
+              accion={!cerrando && !congelada && retiro.ofrece(equipo.id) ? <BotonSeRetiro etiqueta="Se retiró" nombre={equipo.nombre} disabled={retiro.enCurso} onClick={() => retiro.pedir(equipo.id)} /> : undefined}
               key={equipo.id}
               equipo={equipo}
               formatoJuego={formatoJuego}
@@ -460,10 +470,9 @@ function ScorerDeGrupo() {
           )}
 
           {/* Individual scoring (hidden for team scoring formats: scramble, foursome, best_ball) */}
-          {!isTeamFormat(formatoJuego) && jugadores.map(j => esTimba && timba.retiradoEn(j.id, currentHole) ? (
-            <p key={j.id} style={{ margin: 0, padding: '12px 14px', borderRadius: '12px', border: '1px dashed var(--border-md)', color: 'var(--text-2)', fontSize: '14px' }}>
-              {j.nombre} se retiró en el hoyo {timba.retiros[j.id]}: no juega este hoyo.
-            </p>
+          {!isTeamFormat(formatoJuego) && jugadores.map(j => (esTimba || retiro.deTorneo) && retiro.retiradoEn(j.id, currentHole) != null ? (
+            <FilaDelRetirado key={j.id} nombre={j.nombre} desde={retiro.retiradoEn(j.id, currentHole) as number} deTorneo={retiro.deTorneo} descalificado={retiro.descalificado(j.id)}
+              onDeshacer={retiro.deTorneo ? () => retiro.deshacer(j.id) : undefined} ocupado={retiro.enCurso || cerrando} />
           ) : (
             <PlayerScoreCard
               key={j.id}
@@ -492,16 +501,9 @@ function ScorerDeGrupo() {
               onFueraDelHoyo={esSkins ? () => anotar(j.id, FUERA_DEL_HOYO) : undefined}
               sinValorPorDefecto={paso.sinValorPorDefecto} faltaGolpe={paso.faltaGolpe(j.id)} noSeJuega={paso.noSeJuega(j.id)} hoyoDado={hoyoDadoDe(j.id)}
               theme={theme}
-              accion={esTimba && !finalizing && timba.jugadoresParaRetiro.some(r => r.id === j.id && r.desdeSiSeVa != null) ? (
-                <button
-                  type="button"
-                  onClick={() => { marcarInteraccion(); setRetiroPedido(j.id) }}
-                  disabled={timba.marcas.retirando}
-                  aria-label={`Retirar a ${j.nombre}`}
-                  style={{ minHeight: '44px', minWidth: '44px', margin: '-14px 0', padding: '0 8px', border: 'none', background: 'transparent', color: 'var(--text-2)', fontFamily: 'inherit', fontSize: '13px', textDecoration: 'underline', textUnderlineOffset: '3px', cursor: 'pointer' }}
-                >
-                  Retirar
-                </button>
+              accion={(esTimba || retiro.deTorneo) && !cerrando && !congelada && retiro.ofrece(j.id) ? (
+                <BotonSeRetiro etiqueta={retiro.deTorneo ? 'Se retiró' : 'Retirar'} nombre={j.nombre} disabled={timba.marcas.retirando || retiro.enCurso}
+                  onClick={() => { marcarInteraccion(); retiro.pedir(j.id) }} />
               ) : undefined}
             />
           ))}
@@ -542,16 +544,10 @@ function ScorerDeGrupo() {
       </>
       )}
 
-      {(() => {
-        const jugador = retiroPedido ? timba.jugadoresParaRetiro.find(j => j.id === retiroPedido) : undefined
-        return jugador ? (
-          <HojaDeRetiro
-            jugador={jugador}
-            onConfirmar={(desde) => { setRetiroPedido(null); marcarInteraccion(); void timba.marcas.retirar(jugador.id, desde) }}
-            onCancelar={() => setRetiroPedido(null)}
-          />
-        ) : null
-      })()}
+      {retiro.pedido && (
+        <HojaDeRetiro key={retiro.pedido.id} jugador={retiro.pedido} detalle={retiro.deTorneo ? DETALLE_RETIRO_TORNEO : undefined}
+          onConfirmar={(desde) => { marcarInteraccion(); retiro.confirmar(retiro.pedido!.id, desde) }} onCancelar={retiro.cancelar} />
+      )}
 
       {confirmFinalize && (
         <ConfirmarFinalizarHoja
