@@ -9,7 +9,7 @@ afterEach(cleanup)
 const ORGANIZADOR = 'u-org'
 const base: TarjetaDeGrupo = {
   grupoId: 'g1', nombre: 'Grupo 1', teeTime: '2026-12-10T11:30:00Z', rondaId: 'r1', codigo: 'ABC123', cerrada: false,
-  jugadores: ['Juan', 'Pedro'], jugadoresUserIds: ['juan'], formatoJuego: 'scramble', adminMode: false, anotador: null,
+  jugadores: ['Juan', 'Pedro'], esDemo: false, cuentas: [{ userId: 'juan', nombre: 'Juan' }], formatoJuego: 'scramble', adminMode: false, anotador: null,
 }
 
 describe('TarjetasDeGrupo (panel del organizador en torneo por grupos)', () => {
@@ -44,7 +44,7 @@ describe('TarjetasDeGrupo (panel del organizador en torneo por grupos)', () => {
   })
 
   it('stroke play sin anotador y el organizador juega en el grupo: Anotar lleva a su fila', () => {
-    render(<TarjetasDeGrupo tarjetas={[{ ...base, formatoJuego: 'stroke_play', jugadoresUserIds: [ORGANIZADOR] }]} slug="lb-open" userId={ORGANIZADOR} />)
+    render(<TarjetasDeGrupo tarjetas={[{ ...base, formatoJuego: 'stroke_play', cuentas: [{ userId: ORGANIZADOR, nombre: 'Org' }] }]} slug="lb-open" userId={ORGANIZADOR} />)
     expect(screen.getByRole('link', { name: 'Anotar' }).getAttribute('href')).toBe('/ronda-libre/ABC123/score')
   })
 

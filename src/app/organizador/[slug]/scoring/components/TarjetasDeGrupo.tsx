@@ -30,7 +30,7 @@ export function TarjetasDeGrupo({ tarjetas, slug, userId }: { tarjetas: TarjetaD
           const quienAnota = isTeamFormat(t.formatoJuego) ? null
             : t.adminMode ? `Anota ${t.anotador?.nombre ?? 'otra persona'}` : 'Anota cada jugador'
           // Individual sin anotador y el organizador juega en el grupo: anota su propia fila, como cada jugador.
-          const anotaSuFila = !puedeAnotar && !t.adminMode && !isTeamFormat(t.formatoJuego) && !!userId && t.jugadoresUserIds.includes(userId)
+          const anotaSuFila = !puedeAnotar && !t.adminMode && !isTeamFormat(t.formatoJuego) && !!userId && t.cuentas.some((c) => c.userId === userId)
           return (
             <li
               key={t.grupoId}

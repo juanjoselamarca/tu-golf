@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { fetchTarjetasDeGrupo } from './tarjetas-de-grupo'
+import { admiteCambioDeAnotador, fetchTarjetasDeGrupo } from './tarjetas-de-grupo'
 
 function clienteCon(resultado: { data: unknown; error: { message: string } | null }) {
   const chain: Record<string, unknown> = {}
@@ -14,22 +14,45 @@ describe('fetchTarjetasDeGrupo', () => {
     const supabase = clienteCon({
       data: [
         { id: 'g1', name: 'Grupo 1', tee_time: '2026-12-10T11:30:00Z', sort_order: 0, ronda_libre_id: 'r1',
-          rondas_libres: { codigo: 'ABC123', estado: 'en_curso', formato_juego: 'match_play', admin_mode: true, admin_user_id: 'u1', ronda_libre_jugadores: [{ nombre: 'Juan', user_id: 'u1' }, { nombre: ' ', user_id: null }] } },
+          rondas_libres: { codigo: 'ABC123', estado: 'en_curso', es_demo: false, formato_juego: 'match_play', admin_mode: true, admin_user_id: 'u1', ronda_libre_jugadores: [{ nombre: 'Juan', user_id: 'u1' }, { nombre: ' ', user_id: null }, { nombre: ' ', user_id: 'u2' }, { nombre: 'Juan bis', user_id: 'u1' }] } },
         { id: 'g2', name: '', tee_time: null, sort_order: 1, ronda_libre_id: 'r2',
-          rondas_libres: { codigo: 'XYZ789', estado: 'finalizada', formato_juego: 'scramble', admin_mode: false, admin_user_id: 'u9', ronda_libre_jugadores: [] } },
+          rondas_libres: { codigo: 'XYZ789', estado: 'finalizada', es_demo: true, formato_juego: 'scramble', admin_mode: false, admin_user_id: 'u9', ronda_libre_jugadores: [] } },
         { id: 'g3', name: 'Grupo 3', tee_time: null, sort_order: 2, ronda_libre_id: null, rondas_libres: null },
       ],
       error: null,
     })
     const tarjetas = await fetchTarjetasDeGrupo(supabase, 't1')
     expect(tarjetas).toEqual([
-      { grupoId: 'g1', nombre: 'Grupo 1', teeTime: '2026-12-10T11:30:00Z', rondaId: 'r1', codigo: 'ABC123', cerrada: false, jugadores: ['Juan', 'Jugador'], jugadoresUserIds: ['u1'], formatoJuego: 'match_play', adminMode: true, anotador: { userId: 'u1', nombre: 'Juan' } },
-      { grupoId: 'g2', nombre: 'Grupo', teeTime: null, rondaId: 'r2', codigo: 'XYZ789', cerrada: true, jugadores: [], jugadoresUserIds: [], formatoJuego: 'scramble', adminMode: false, anotador: null },
-      { grupoId: 'g3', nombre: 'Grupo 3', teeTime: null, rondaId: null, codigo: null, cerrada: false, jugadores: [], jugadoresUserIds: [], formatoJuego: null, adminMode: false, anotador: null },
+      { grupoId: 'g1', nombre: 'Grupo 1', teeTime: '2026-12-10T11:30:00Z', rondaId: 'r1', codigo: 'ABC123', cerrada: false, jugadores: ['Juan', 'Jugador', 'Jugador', 'Juan bis'], esDemo: false, cuentas: [{ userId: 'u1', nombre: 'Juan' }, { userId: 'u2', nombre: 'Jugador' }], formatoJuego: 'match_play', adminMode: true, anotador: { userId: 'u1', nombre: 'Juan' } },
+      { grupoId: 'g2', nombre: 'Grupo', teeTime: null, rondaId: 'r2', codigo: 'XYZ789', cerrada: true, jugadores: [], esDemo: true, cuentas: [], formatoJuego: 'scramble', adminMode: false, anotador: null },
+      { grupoId: 'g3', nombre: 'Grupo 3', teeTime: null, rondaId: null, codigo: null, cerrada: false, jugadores: [], esDemo: false, cuentas: [], formatoJuego: null, adminMode: false, anotador: null },
     ])
   })
 
   it('si la lectura falla, lanza (el panel muestra Reintentar, no un panel vacío)', async () => {
     await expect(fetchTarjetasDeGrupo(clienteCon({ data: null, error: { message: 'boom' } }), 't1')).rejects.toThrow('boom')
+  })
+
+  it('el anotador sale de la tarjeta (admin_user_id), no del grupo; sin admin_mode no hay anotador', async () => {
+    const [con, sin] = await fetchTarjetasDeGrupo(clienteCon({
+      data: [
+        { id: 'g1', name: 'G1', tee_time: null, sort_order: 0, ronda_libre_id: 'r1', anotador_user_id: 'u-grupo',
+          rondas_libres: { codigo: 'A', estado: 'en_curso', es_demo: false, formato_juego: 'scramble', admin_mode: true, admin_user_id: 'u-org', ronda_libre_jugadores: [] } },
+        { id: 'g2', name: 'G2', tee_time: null, sort_order: 1, ronda_libre_id: 'r2', anotador_user_id: 'u-grupo',
+          rondas_libres: { codigo: 'B', estado: 'en_curso', es_demo: false, formato_juego: 'scramble', admin_mode: false, admin_user_id: 'u-org', ronda_libre_jugadores: [] } },
+      ],
+      error: null,
+    }), 't1')
+    expect(con.anotador).toEqual({ userId: 'u-org', nombre: null })
+    expect(sin.anotador).toBeNull()
+  })
+})
+
+describe('admiteCambioDeAnotador (espejo de cambiar_anotador_de_grupo)', () => {
+  it('solo una tarjeta que existe, en curso y no demo', () => {
+    expect(admiteCambioDeAnotador({ codigo: 'A', cerrada: false, esDemo: false })).toBe(true)
+    expect(admiteCambioDeAnotador({ codigo: null, cerrada: false, esDemo: false })).toBe(false)
+    expect(admiteCambioDeAnotador({ codigo: 'A', cerrada: true, esDemo: false })).toBe(false)
+    expect(admiteCambioDeAnotador({ codigo: 'A', cerrada: false, esDemo: true })).toBe(false)
   })
 })

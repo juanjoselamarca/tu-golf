@@ -16,8 +16,13 @@ export interface TarjetaDeGrupo {
   /** La tarjeta ya se cerró: se mira, no se anota. */
   cerrada: boolean
   jugadores: string[]
-  /** Cuentas que juegan en la tarjeta: en formato individual sin anotador, cada una anota su fila (`/score`). */
-  jugadoresUserIds: string[]
+  /** La tarjeta es de demo: no cambia de anotador (`cambiar_anotador_de_grupo` la rechaza). */
+  esDemo: boolean
+  /**
+   * Jugadores de la tarjeta con cuenta (una vez cada cuenta): en formato individual sin anotador, cada uno anota su fila
+   * (`/score`); son también a quiénes el organizador puede pasarle la tarjeta.
+   */
+  cuentas: Array<{ userId: string; nombre: string }>
   /** Lo que el scorer mira para dejar entrar (`elScorerDelGrupoDejaAnotar`). */
   formatoJuego: string | null
   adminMode: boolean
@@ -34,6 +39,7 @@ interface FilaGrupo {
   rondas_libres: {
     codigo: string | null
     estado: string | null
+    es_demo: boolean | null
     formato_juego: string | null
     admin_mode: boolean | null
     admin_user_id: string | null
@@ -41,11 +47,28 @@ interface FilaGrupo {
   } | null
 }
 
+function cuentasDe(jugadores: Array<{ nombre: string | null; user_id: string | null }>): TarjetaDeGrupo['cuentas'] {
+  const vistas = new Set<string>()
+  return jugadores.flatMap((j) => {
+    if (!j.user_id || vistas.has(j.user_id)) return []
+    vistas.add(j.user_id)
+    return [{ userId: j.user_id, nombre: j.nombre?.trim() || 'Jugador' }]
+  })
+}
+
+/**
+ * ¿Se le ofrece al organizador cambiar quién anota esta tarjeta? Espejo de lo que `cambiar_anotador_de_grupo` acepta:
+ * la tarjeta existe (torneo iniciado), sigue en curso y no es demo.
+ */
+export function admiteCambioDeAnotador(t: Pick<TarjetaDeGrupo, 'codigo' | 'cerrada' | 'esDemo'>): boolean {
+  return t.codigo != null && !t.cerrada && !t.esDemo
+}
+
 /** Grupos del torneo en el orden de salida, con su tarjeta. Lanza si la lectura falla. */
 export async function fetchTarjetasDeGrupo(supabase: SupabaseClient, tournamentId: string): Promise<TarjetaDeGrupo[]> {
   const { data, error } = await supabase
     .from('tournament_groups')
-    .select('id, name, tee_time, sort_order, ronda_libre_id, rondas_libres(codigo, estado, formato_juego, admin_mode, admin_user_id, ronda_libre_jugadores(nombre, user_id))')
+    .select('id, name, tee_time, sort_order, ronda_libre_id, rondas_libres(codigo, estado, es_demo, formato_juego, admin_mode, admin_user_id, ronda_libre_jugadores(nombre, user_id))')
     .eq('tournament_id', tournamentId)
     .order('sort_order', { ascending: true })
     .order('id', { ascending: true })
@@ -62,7 +85,8 @@ export async function fetchTarjetasDeGrupo(supabase: SupabaseClient, tournamentI
       codigo: r?.codigo ?? null,
       cerrada: esRondaCerrada(r?.estado ?? null),
       jugadores: jugadores.map((j) => j.nombre?.trim() || 'Jugador'),
-      jugadoresUserIds: jugadores.flatMap((j) => (j.user_id ? [j.user_id] : [])),
+      esDemo: !!r?.es_demo,
+      cuentas: cuentasDe(jugadores),
       formatoJuego: r?.formato_juego ?? null,
       adminMode: !!r?.admin_mode,
       anotador: anotadorId
