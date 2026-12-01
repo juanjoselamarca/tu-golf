@@ -117,7 +117,21 @@ describe('useGrupoScoreSave — tarjeta de torneo con un anotador', () => {
     // Con sesión válida (se mira una vez): de verdad es ajena. Finalizar la nombra.
     expect(getSession).toHaveBeenCalledTimes(1)
     expect(envio?.rechazadas).toEqual([{ id: 'p1', code: 'P0003' }])
+    expect(envio?.otroAnotador).toBe(true)
     expect(addToast).not.toHaveBeenCalled()
+  })
+
+  it('Finalizar con el centinela en el envío: `otroAnotador` (el cierre no sigue); el envío siguiente ya no lo arrastra', async () => {
+    saveRondaLibreScores.mockResolvedValue({ error: DESACTIVADO })
+    const { result } = montar()
+    let envio: Awaited<ReturnType<typeof result.current.saveAllScores>> | undefined
+    await act(async () => { envio = await result.current.saveAllScores({ p1: { 1: 4 }, p2: { 1: 5 } }, { reintentarRechazados: true }) })
+    // Sin rechazadas y con la cola vacía: sin `otroAnotador` el cierre seguía con la tarjeta vieja.
+    expect(envio).toMatchObject({ estado: 'ronda_abierta', rechazadas: [], otroAnotador: true })
+    expect(hayPendientes(COD)).toBe(false)
+    saveRondaLibreScores.mockResolvedValue({ error: null })
+    await act(async () => { envio = await result.current.saveAllScores({ p1: { 2: 4 } }) })
+    expect(envio?.otroAnotador).toBe(false)
   })
 
   it('P0003 tarjeta_de_otro_anotador SIN sesión (auth.uid() NULL): es la sesión; los golpes siguen pendientes', async () => {

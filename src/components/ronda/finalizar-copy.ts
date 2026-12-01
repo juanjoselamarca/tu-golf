@@ -63,6 +63,15 @@ export const AVISO_YA_NO_ESTAS_EN_LA_RONDA_TERMINADA = {
  * Finalizar encontró la ronda ya cerrada (por otro dispositivo, el organizador o el ganador del match): el
  * mismo aviso en los dos scorers, al leerla cerrada o cuando el envío de Finalizar responde que ya cerró.
  */
+/**
+ * Finalizar (o «Terminar mi equipo») en una tarjeta de torneo que mientras tanto cambió de anotador: lo enviado quedó
+ * como tardío (lo revisa el organizador) y no se cierra con la pantalla de antes.
+ */
+export const AVISO_FINALIZAR_OTRO_ANOTADOR = {
+  title: 'No se finalizó',
+  message: 'Esta tarjeta cambió de anotador.',
+} as const
+
 export const AVISO_RONDA_YA_FINALIZADA = {
   title: 'Esta ronda ya fue finalizada',
 } as const
