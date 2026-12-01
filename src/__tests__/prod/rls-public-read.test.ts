@@ -44,10 +44,12 @@ const PUBLIC_VIEW_TABLES = Object.keys(ANON_COLUMNS)
 // hole_scores_orden: privada (20261121100000), solo la toca la RPC del guardado de golpes de torneo (orden por
 // dispositivo, #832).
 // ronda_libre_primer_golpe: privada (20261125140000, Skins), solo la escribe el trigger de las tarjetas.
+// ronda_libre_golpes_tardios: privada (20261201100000), solo la escriben las RPC de golpes (anotador desactivado).
 // timba_probadores: privada (20261117020000), la lee usuario_puede_crear_timba() y el servidor con service role.
 const RLS_WITHOUT_POLICY = [
-  'hole_scores_orden', 'inbox_reports', 'rate_limit_hits', 'ronda_equipos_scores_orden', 'ronda_libre_juego_orden', 'ronda_libre_primer_golpe',
-  'ronda_libre_puntitos', 'ronda_libre_retiros', 'ronda_libre_scores_orden', 'timba_probadores',
+  'hole_scores_orden', 'inbox_reports', 'rate_limit_hits', 'ronda_equipos_scores_orden', 'ronda_libre_golpes_tardios',
+  'ronda_libre_juego_orden', 'ronda_libre_primer_golpe', 'ronda_libre_puntitos', 'ronda_libre_retiros', 'ronda_libre_scores_orden',
+  'timba_probadores',
 ]
 
 type Policy = { table: string; policy: string; cmd: string }
