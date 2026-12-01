@@ -2664,9 +2664,14 @@ BEGIN
   END IF;
 
   -- Tarjeta de torneo con anotador: la cierra solo su anotador vigente (20261201100000). Sin turno: el cliente no lo
-  -- manda al cerrar, y un anotador desactivado ('tarde') tampoco cierra. service_role (cierre del torneo, admin) pasa.
+  -- manda al cerrar, y un anotador desactivado ('tarde') tampoco cierra. service_role (cierre del torneo, admin) salta la compuerta,
+  -- no la regla de ronda completa de más abajo.
   v_escritura := CASE WHEN COALESCE(auth.role(), '') = 'service_role' THEN 'libre'
                       ELSE public.escritura_de_tarjeta_de_torneo(v_id, NULL) END;
+  -- Sin sesión no es «otro anotador»: el vigente que perdió la sesión debe ver «inicia sesión», no un rechazo firme.
+  IF v_escritura = 'ajeno' AND auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'sin sesión';
+  END IF;
   IF v_escritura IN ('ajeno', 'tarde') THEN
     RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'tarjeta_de_otro_anotador';
   END IF;

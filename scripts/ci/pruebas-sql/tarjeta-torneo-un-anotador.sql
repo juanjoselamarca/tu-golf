@@ -547,6 +547,9 @@ INSERT INTO public.tournament_groups (id, tournament_id, name, ronda_libre_id, a
   ('e7d00000-0000-4000-8000-000000000011', 'd7d00000-0000-4000-8000-000000000001', 'K1', 'b7d00000-0000-4000-8000-000000000011', 'a7d00000-0000-4000-8000-000000000003'),
   ('e7d00000-0000-4000-8000-000000000013', 'd7d00000-0000-4000-8000-000000000001', 'K3', 'b7d00000-0000-4000-8000-000000000013', NULL),
   ('e7d00000-0000-4000-8000-000000000014', 'd7d00000-0000-4000-8000-000000000001', 'K4', 'b7d00000-0000-4000-8000-000000000014', 'a7d00000-0000-4000-8000-000000000003');
+-- K4 completa: service_role salta la compuerta, pero no la regla de ronda completa (en main tampoco cierra una incompleta).
+UPDATE public.ronda_libre_jugadores SET scores = (SELECT jsonb_object_agg(g::text, 4) FROM generate_series(1, 18) g)
+ WHERE id = 'c7d00000-0000-4000-8000-000000000141';
 
 -- A: anotador anterior que juega en la tarjeta (puede_anotar_ronda lo deja pasar) → no cierra.
 SET LOCAL ROLE authenticated;
@@ -601,6 +604,19 @@ DO $$ BEGIN
   IF public.finalizar_ronda_libre('ANOTK1') IS NOT FALSE THEN RAISE EXCEPTION 'FALLA: el segundo cierre no dio false'; END IF;
   RAISE NOTICE 'OK el anotador vigente cierra la tarjeta de torneo';
 END $$;
+RESET ROLE;
+
+-- Sin sesión sobre una tarjeta de torneo con anotador (completa): P0003 'sin sesión', no 'otro anotador'.
+SET LOCAL ROLE anon;
+SET LOCAL request.jwt.claims = '{"role":"anon"}';
+DO $ DECLARE d text; BEGIN
+  PERFORM public.finalizar_ronda_libre('ANOTK4');
+  RAISE EXCEPTION 'FALLA: anon cerró la tarjeta de torneo';
+EXCEPTION WHEN SQLSTATE 'P0003' THEN
+  GET STACKED DIAGNOSTICS d = PG_EXCEPTION_DETAIL;
+  IF d IS DISTINCT FROM 'sin sesión' THEN RAISE EXCEPTION 'FALLA: DETAIL sin sesión inesperado %', d; END IF;
+  RAISE NOTICE 'OK sin sesión no cierra -> P0003 sin sesión';
+END $;
 RESET ROLE;
 
 -- service_role cierra una tarjeta de torneo con anotador (como el cierre del torneo o el admin).
