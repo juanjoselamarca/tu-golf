@@ -29,7 +29,7 @@ import { checkFeatureAccess, rechazoDeFeature } from '@/golf/billing/require-fea
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { courseDataDeInscripcion, esIndiceDeHandicapValido, MENSAJE_INDICE_FUERA_DE_RANGO } from '@/golf/handicap-index-range'
 import { colocarInscrito, prechequearAltaConGrupo } from '@/lib/data/tournaments/colocarInscrito'
-import { avisoDeTablaDeSi, refijarTablaDeSiDelInscrito } from '@/lib/data/tournaments/tabla-si-del-match'
+import { avisoDeTablaDeSi, alinearTeeYRefijarDelInscrito } from '@/lib/data/tournaments/tabla-si-del-match'
 import { cuerpoDeColocarFallido, leerTorneoParaColocar, respuestaDeColocar } from '@/lib/api/gestion-en-juego'
 
 export const dynamic = 'force-dynamic'
@@ -230,7 +230,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
     confirmado: body.confirmado === true,
   })
   if (colocado.ok) {
-    const tabla = await refijarTablaDeSiDelInscrito(admin, result.playerId)
+    const tabla = await alinearTeeYRefijarDelInscrito(admin, result.playerId)
     return NextResponse.json({ ok: true, playerId: result.playerId, colocado, ...avisoDeTablaDeSi(tabla) })
   }
   // Inscrito, pero sin grupo: 207 con el motivo (la UI ofrece asignarlo a otro grupo).

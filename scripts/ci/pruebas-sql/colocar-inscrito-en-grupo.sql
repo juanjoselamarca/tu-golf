@@ -404,7 +404,7 @@ BEGIN
 END $$;
 
 -- p_fila.tees (20261202120100, LB-24): solo string o null; otro tipo es «p_fila mal formada» y no escribe.
-DO $
+DO $$
 BEGIN
   BEGIN
     PERFORM pg_temp.colocar('b8140000-0000-4000-8000-000000000001', 'c8140000-0000-4000-8000-000000000104',
@@ -414,10 +414,10 @@ BEGIN
     IF SQLERRM NOT LIKE '%p_fila mal formada%' THEN RAISE; END IF;
   END;
   RAISE NOTICE 'OK p_fila.tees de otro tipo → mal formada';
-END $;
+END $$;
 
 -- Agregar a un aprobado sin grupo a un grupo vacío con tarjeta, con su tee resuelto (LB-24: «rojo · Damas» → rojo).
-DO $
+DO $$
 DECLARE r jsonb;
 BEGIN
   r := pg_temp.colocar('b8140000-0000-4000-8000-000000000001', 'c8140000-0000-4000-8000-000000000104',

@@ -39,7 +39,7 @@ SET LOCAL request.jwt.claims = '{"sub":"a7e00000-0000-4000-8000-000000000001","r
 
 -- El 42501 tiene que venir del TRIGGER (DETAIL si_solo_servidor), no de RLS ni de un grant: si no, la prueba
 -- pasaría aunque el trigger no existiera.
-DO $
+DO $$
 DECLARE d text;
 BEGIN
   UPDATE public.rondas_libres SET si_course_id = 'd7e00000-0000-4000-8000-000000000002'
@@ -49,9 +49,9 @@ EXCEPTION WHEN insufficient_privilege THEN
   GET STACKED DIAGNOSTICS d = PG_EXCEPTION_DETAIL;
   IF d IS DISTINCT FROM 'si_solo_servidor' THEN RAISE EXCEPTION 'FALLA: el 42501 no vino del trigger (DETAIL %)', d; END IF;
   RAISE NOTICE 'OK el creador no cambia si_course_id -> 42501 del trigger';
-END $;
+END $$;
 
-DO $
+DO $$
 DECLARE d text;
 BEGIN
   INSERT INTO public.rondas_libres (codigo, course_name, course_id, fecha, creador_id, formato_juego, modo_juego, si_course_id)
@@ -62,7 +62,7 @@ EXCEPTION WHEN insufficient_privilege THEN
   GET STACKED DIAGNOSTICS d = PG_EXCEPTION_DETAIL;
   IF d IS DISTINCT FROM 'si_solo_servidor' THEN RAISE EXCEPTION 'FALLA: el 42501 no vino del trigger (DETAIL %)', d; END IF;
   RAISE NOTICE 'OK el creador no crea con si_course_id -> 42501 del trigger';
-END $;
+END $$;
 
 DO $$
 DECLARE n integer;

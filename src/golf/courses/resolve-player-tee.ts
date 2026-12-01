@@ -35,6 +35,12 @@ export interface CourseTeeRow {
   front_slope_rating?: number | null
   back_course_rating?: number | null
   back_slope_rating?: number | null
+  /**
+   * true = el tee viene de la carta HERMANA (variante de género de la cancha del torneo), no de la propia. Lo marca
+   * `getSiblingVariantTees`. Un `tee_id` explícito de la carta hermana es una elección deliberada del organizador
+   * («rojo · Damas»): manda sobre el género del jugador.
+   */
+  deOtraCarta?: boolean
 }
 
 /**
@@ -100,6 +106,9 @@ export function resolvePlayerTee(input: ResolvePlayerTeeInput): ResolvePlayerTee
     // género a la que el admin le asigna "rojo · Damas" juega la carta DAMAS;
     // sin esto el nombre "rojo" devolvía el primero, el de VARONES. No se le
     // pregunta el género a nadie: sale del tee asignado.
+    // Elegido de la carta hermana («rojo · Damas» en el panel): esa elección manda, aunque el género congelado diga
+    // otra cosa (revisión Fable #950, P2d). Ningún torneo previo lo tiene: el PATCH lo rechazaba hasta LB-24.
+    if (manual?.deOtraCarta) return { tee: manual, source: 'manual' }
     if (manual) {
       const genero = input.playerGender ?? normalizeGender(manual.genero)
       return { tee: findByName(input.courseTees, manual.nombre, genero) ?? manual, source: 'manual' }
