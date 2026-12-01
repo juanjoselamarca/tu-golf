@@ -85,6 +85,18 @@ describe('tarjetas que anoto (frente D, LB Open)', () => {
     ])
   })
 
+  it('fetchTorneoDeLaTarjeta trae el grupo (el match en la copa) y el formato del torneo, legacy incluido (LB-I)', async () => {
+    const fila = (tournaments: Record<string, unknown>) => clienteFalso({ tournament_groups: { data: [{
+      id: 'G1', ronda_libre_id: 'r1', name: 'Match 3', tournaments: { id: 'T1', slug: 's', name: 'LB Open', ...tournaments }, tournament_group_players: [],
+    }], error: null } })
+    const nuevo = await fetchTorneoDeLaTarjeta(fila({ formato_juego: 'match_play', format: 'stroke_play' }).supabase, 'r1')
+    expect(nuevo).toMatchObject({ grupoId: 'G1', formato: 'match_play' })
+    const legacy = await fetchTorneoDeLaTarjeta(fila({ formato_juego: null, format: 'match_play' }).supabase, 'r1')
+    expect(legacy?.formato).toBe('match_play')
+    const sinFormato = await fetchTorneoDeLaTarjeta(fila({ formato_juego: null, format: null }).supabase, 'r1')
+    expect(sinFormato).not.toHaveProperty('formato')
+  })
+
   it('rutaDeLaTarjeta lleva al scorer de grupo', () => {
     expect(rutaDeLaTarjeta('AB12')).toBe('/ronda-libre/AB12/score-grupo')
   })

@@ -42,9 +42,14 @@ export interface TorneoDeLaTarjetaEnElScorer extends TorneoDeLaTarjeta {
   /** `tournaments.id`: lo que recibe `/api/game`. Falta en una copia local anterior al frente D2. */
   torneoId?: string
   inscritos?: InscritoDeLaTarjeta[]
+  /** `tournament_groups.id`: el match en la copa (`destinoDeLaTarjetaEnLaCopa`). Falta en una copia local anterior a LB-I. */
+  grupoId?: string
+  /** Formato del torneo (`formato_juego`, si no `format` legacy). Falta en una copia local anterior a LB-I. */
+  formato?: string
 }
 
 type FilaDelGrupoDelScorer = FilaGrupo & {
+  id?: string | null
   tournament_group_players: Array<{ player_id: string | null; jugador_ronda_id: string | null; players: { status: string | null } | { status: string | null }[] | null }> | null
 }
 
@@ -93,7 +98,7 @@ async function torneosDeLasRondas(supabase: Lector, rondaIds: readonly string[])
 export async function fetchTorneoDeLaTarjeta(supabase: Lector, rondaId: string): Promise<TorneoDeLaTarjetaEnElScorer | null> {
   const { data, error } = await supabase
     .from('tournament_groups')
-    .select('ronda_libre_id, name, tournaments(id, slug, name), tournament_group_players(player_id, jugador_ronda_id, players(status))')
+    .select('id, ronda_libre_id, name, tournaments(id, slug, name, formato_juego, format), tournament_group_players(player_id, jugador_ronda_id, players(status))')
     .eq('ronda_libre_id', rondaId)
     .limit(1)
   if (error) throw error
@@ -106,9 +111,14 @@ export async function fetchTorneoDeLaTarjeta(supabase: Lector, rondaId: string):
     const status = (Array.isArray(tgp.players) ? tgp.players[0] : tgp.players)?.status ?? null
     inscritos.push({ jugadorRondaId: tgp.jugador_ronda_id, playerId: tgp.player_id, fuera: jugadorFueraDelTorneo(status) ? (status as EstadoFueraDelRanking) : null })
   }
-  const t = Array.isArray(fila.tournaments) ? fila.tournaments[0] : fila.tournaments
-  const torneoId = (t as { id?: string } | null)?.id
-  return { ...torneo, ...(torneoId ? { torneoId } : {}), inscritos }
+  const t = (Array.isArray(fila.tournaments) ? fila.tournaments[0] : fila.tournaments) as
+    { id?: string; formato_juego?: string | null; format?: string | null } | null
+  const torneoId = t?.id
+  const formato = t?.formato_juego ?? t?.format ?? null
+  return {
+    ...torneo, ...(torneoId ? { torneoId } : {}), inscritos,
+    ...(fila.id ? { grupoId: fila.id } : {}), ...(formato ? { formato } : {}),
+  }
 }
 
 /** Tope de tarjetas que se listan: un anotador del LB Open tiene 2; más que esto es basura vieja. */

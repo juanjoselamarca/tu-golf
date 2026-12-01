@@ -1,0 +1,47 @@
+/**
+ * El match de una tarjeta en la copa (LB-I, decisión de Juanjo 01-dic): en un torneo que se juega como copa
+ * (`seJuegaComoCopa`), quien finaliza la tarjeta de un match cae en el en vivo de la copa con SU match abierto.
+ * Fuente única del enlace (`?match=<id del grupo>`) para quien lo arma (los scorers) y quien lo lee (`CopaRyder`).
+ *
+ * El match se identifica con `tournament_groups.id`: es el `id` de cada `MatchEnVivo` (cada grupo es un match), así
+ * que la copa lo encuentra sin traducir nada. Un id que no está en la copa se ignora.
+ */
+
+import { seJuegaComoCopa } from '@/golf/formats'
+
+/** Nombre del parámetro de `/torneo/[slug]/en-vivo` que abre un match de la copa. */
+export const PARAM_MATCH_DE_LA_COPA = 'match'
+
+/** El en vivo del torneo con el match `grupoId` abierto. */
+export function rutaDelMatchEnLaCopa(slug: string, grupoId: string): string {
+  return `/torneo/${encodeURIComponent(slug)}/en-vivo?${PARAM_MATCH_DE_LA_COPA}=${encodeURIComponent(grupoId)}`
+}
+
+/**
+ * Adónde va quien cierra la tarjeta: el match en la copa, o `null` = lo de siempre (el resultado de la ronda).
+ *
+ * `torneo`: el torneo de la tarjeta (`fetchTorneoDeLaTarjeta`). `null` = ronda libre suelta; `undefined` = no se sabe
+ * (lectura fallida o copia local anterior): en ambos casos `null`, nunca se adivina una copa.
+ *
+ * `caminoRondaLibre` va en true por definición (la tarjeta ES la ronda libre de un grupo del torneo) y `netoVisible`
+ * también: quien anota tiene sesión, y un match play publica el neto completo hasta al visor sin sesión (LB-5).
+ */
+export function destinoDeLaTarjetaEnLaCopa(
+  torneo: { slug: string; grupoId?: string; formato?: string } | null | undefined,
+): string | null {
+  if (!torneo?.grupoId || !torneo.slug) return null
+  if (!seJuegaComoCopa({ formato: torneo.formato, caminoRondaLibre: true, netoVisible: true })) return null
+  return rutaDelMatchEnLaCopa(torneo.slug, torneo.grupoId)
+}
+
+/**
+ * El match a abrir según el parámetro de la URL: su id si está en la copa; si no (vacío, repetido, de otro torneo,
+ * de un match borrado), `null`, sin error.
+ */
+export function matchPedidoEnLaCopa(
+  pedido: string | string[] | null | undefined,
+  matches: ReadonlyArray<{ id: string }>,
+): string | null {
+  if (typeof pedido !== 'string' || pedido === '') return null
+  return matches.some((m) => m.id === pedido) ? pedido : null
+}
