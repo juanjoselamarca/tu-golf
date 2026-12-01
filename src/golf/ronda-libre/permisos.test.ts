@@ -99,3 +99,11 @@ describe('elScorerDelGrupoDejaAnotar (panel del organizador: no ofrecer un Anota
     expect(elScorerDelGrupoDejaAnotar({ formato_juego: 'scramble', admin_mode: false }, null)).toBe(false)
   })
 })
+
+describe('filtroQuienAnota: la regla de anotaLaRonda como filtro de consulta', () => {
+  it('una ronda que cumple el filtro la anota ese usuario, y solo él', async () => {
+    const { anotaLaRonda, filtroQuienAnota } = await import('./permisos')
+    expect(anotaLaRonda(filtroQuienAnota('u1'), 'u1')).toBe(true)
+    expect(anotaLaRonda(filtroQuienAnota('u1'), 'u2')).toBe(false)
+  })
+})

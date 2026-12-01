@@ -13,6 +13,8 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { filtroQuienAnota } from '@/golf/ronda-libre/permisos'
+import { RONDA_EN_CURSO } from '@/golf/ronda-libre/estado-ronda'
 
 type Lector = Pick<SupabaseClient, 'from'>
 
@@ -80,10 +82,9 @@ export async function fetchTarjetasQueAnoto(supabase: Lector, userId: string): P
   const { data, error } = await supabase
     .from('rondas_libres')
     .select('id, codigo, course_name, created_at')
-    // El anotador de la tarjeta (`anotaLaRonda`): modo admin y `admin_user_id` = yo.
-    .eq('admin_mode', true)
-    .eq('admin_user_id', userId)
-    .eq('estado', 'en_curso')
+    // El anotador de la tarjeta: la regla de `anotaLaRonda` como filtro (`filtroQuienAnota`), solo en curso.
+    .match(filtroQuienAnota(userId))
+    .eq('estado', RONDA_EN_CURSO)
     .order('created_at', { ascending: false })
     .order('id', { ascending: true })
     .limit(MAX_TARJETAS_QUE_ANOTO)

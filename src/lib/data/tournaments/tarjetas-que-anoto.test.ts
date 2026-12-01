@@ -13,6 +13,7 @@ function clienteFalso(respuestas: Record<string, { data: unknown; error: unknown
       const q = {
         select: () => q,
         eq: (c: string, v: unknown) => { llamada.filtros.push(['eq', c, v]); return q },
+        match: (f: Record<string, unknown>) => { for (const [c, v] of Object.entries(f)) llamada.filtros.push(['eq', c, v]); return q },
         in: (c: string, v: unknown) => { llamada.filtros.push(['in', c, v]); return q },
         order: () => q,
         limit: () => q,
