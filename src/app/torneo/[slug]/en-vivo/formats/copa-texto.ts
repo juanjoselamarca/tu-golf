@@ -31,7 +31,7 @@ export function estadoDelMatch(m: MatchEnVivo): string {
   switch (m.estado) {
     case 'sin_empezar': return 'Por salir'
     case 'cerrado': return 'Final'
-    case 'por_cerrar': return 'Terminado · falta cerrar la tarjeta'
+    case 'por_cerrar': return 'Falta cerrar la tarjeta'
     case 'en_juego': {
       const ultimo = ultimoHoyoJugado(m)
       return ultimo != null ? `Tras el hoyo ${ultimo}` : 'En juego'
@@ -48,6 +48,16 @@ export function marcadorConNombre(m: MatchEnVivo): string {
   return terminado ? `${nombre} gana ${m.marcador}` : `${nombre} ${m.marcador}`
 }
 
+/**
+ * Marcador corto de la fila (el líder va en negrita y con el color de su lado): "5&4", "2 UP",
+ * "AS", "Empate". El texto con nombre (`marcadorConNombre`) va al lector de pantalla.
+ */
+export function marcadorCorto(m: MatchEnVivo): string {
+  if (!m.marcador) return ''
+  if (!m.lider) return m.estado === 'cerrado' || m.estado === 'por_cerrar' ? 'Empate' : 'AS'
+  return m.marcador
+}
+
 /** Golpes de un jugador en el hoyo: "Conc." si lo concedió, "—" sin anotar. */
 export function golpesDelHoyo(h: HoyoDelMatchEnVivo, lado: 'a' | 'b'): string {
   if (h.resultado === (lado === 'a' ? 'conceded_a' : 'conceded_b')) return 'Conc.'
@@ -61,8 +71,8 @@ export function resultadoDelHoyo(h: HoyoDelMatchEnVivo, a: string, b: string): s
     case 'won_a': return `Gana ${a}`
     case 'won_b': return `Gana ${b}`
     case 'halved': return 'Empatado'
-    case 'conceded_a': return `${b} gana · ${a} concedió`
-    case 'conceded_b': return `${a} gana · ${b} concedió`
+    case 'conceded_a': return `${a} concedió`
+    case 'conceded_b': return `${b} concedió`
     case 'not_played': return h.trasElCierre ? 'No se jugó: el match ya estaba cerrado' : 'Sin anotar'
   }
 }

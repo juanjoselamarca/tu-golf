@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import type { CopaEnVivo, HoyoDelMatchEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import {
   estadoDelMatch, estadoTrasElHoyo, golpesDelHoyo, indiceInicialDelHoyo, marcadorConNombre,
-  puntosDeCopa, resultadoDelHoyo, titularDeLaCopa,
+  marcadorCorto, puntosDeCopa, resultadoDelHoyo, titularDeLaCopa,
 } from './copa-texto'
 
 const hoyo = (numero: number, extra: Partial<HoyoDelMatchEnVivo> = {}): HoyoDelMatchEnVivo => ({
@@ -36,7 +36,7 @@ describe('copa-texto', () => {
   it('estado del match: por salir, tras el hoyo, por cerrar, final', () => {
     expect(estadoDelMatch(match({ estado: 'sin_empezar' }))).toBe('Por salir')
     expect(estadoDelMatch(match())).toBe('Tras el hoyo 1')
-    expect(estadoDelMatch(match({ estado: 'por_cerrar' }))).toBe('Terminado · falta cerrar la tarjeta')
+    expect(estadoDelMatch(match({ estado: 'por_cerrar' }))).toBe('Falta cerrar la tarjeta')
     expect(estadoDelMatch(match({ estado: 'cerrado' }))).toBe('Final')
   })
 
@@ -46,13 +46,15 @@ describe('copa-texto', () => {
     expect(marcadorConNombre(match({ marcador: 'AS', lider: null }))).toBe('AS')
     expect(marcadorConNombre(match({ estado: 'cerrado', marcador: 'AS', lider: null }))).toBe('Empate')
     expect(marcadorConNombre(match({ estado: 'sin_empezar', marcador: '', lider: null }))).toBe('')
+    expect(marcadorCorto(match({ estado: 'cerrado', marcador: '3&2', lider: 'b' }))).toBe('3&2')
+    expect(marcadorCorto(match({ estado: 'por_cerrar', marcador: 'AS', lider: null }))).toBe('Empate')
   })
 
   it('hoyo: golpes, concesión, resultado y estado tras el hoyo', () => {
     expect(golpesDelHoyo(hoyo(1), 'a')).toBe('4')
     expect(golpesDelHoyo(hoyo(1, { resultado: 'conceded_b', golpesB: null }), 'b')).toBe('Conc.')
     expect(golpesDelHoyo(hoyo(1, { golpesA: null }), 'a')).toBe('—')
-    expect(resultadoDelHoyo(hoyo(1, { resultado: 'conceded_b' }), 'Ana', 'Beto')).toBe('Ana gana · Beto concedió')
+    expect(resultadoDelHoyo(hoyo(1, { resultado: 'conceded_b' }), 'Ana', 'Beto')).toBe('Beto concedió')
     expect(resultadoDelHoyo(hoyo(1, { resultado: 'not_played', trasElCierre: true }), 'Ana', 'Beto')).toBe('No se jugó: el match ya estaba cerrado')
     expect(estadoTrasElHoyo(hoyo(1, { estado: -2 }), 'Ana', 'Beto')).toBe('Beto 2 UP')
     expect(estadoTrasElHoyo(hoyo(1, { estado: 0, resultado: 'halved' }), 'Ana', 'Beto')).toBe('AS')

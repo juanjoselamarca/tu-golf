@@ -9,14 +9,13 @@ import { useState } from 'react'
 import type { CopaEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import {
-  estadoDelMatch, estadoTrasElHoyo, golpesDelHoyo, indiceInicialDelHoyo, marcadorConNombre,
+  estadoDelMatch, estadoTrasElHoyo, golpesDelHoyo, indiceInicialDelHoyo, marcadorConNombre, marcadorCorto,
   puntosDeCopa, resultadoDelHoyo, titularDeLaCopa,
 } from './copa-texto'
 
 /** Color de cada lado: oro de marca y tinta (contraste AA sobre las dos superficies). */
 const COLOR_LADO: Record<LadoDeCopa, string> = { A: 'var(--brand-on-bg)', B: 'var(--text)' }
 const SANS = "var(--font-dm-sans, 'DM Sans', sans-serif)"
-const MONO = "var(--font-dm-mono, 'DM Mono', monospace)"
 
 export default function CopaRyder({ copa }: { copa: CopaEnVivo }) {
   const [abierto, setAbierto] = useState<string | null>(null)
@@ -48,12 +47,12 @@ function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
         {(['A', 'B'] as const).map((lado, i) => (
           <div key={lado} style={{ gridColumn: i === 0 ? 1 : 3, textAlign: i === 0 ? 'left' : 'right' }}>
             <div style={{ fontSize: '15px', fontWeight: 700, color: COLOR_LADO[lado], textTransform: 'uppercase', letterSpacing: '0.04em' }}>{lados[lado].nombre}</div>
-            <div aria-label={`${lados[lado].nombre}: ${puntosDeCopa(marcador.oficial[lado])} puntos`} style={{ fontSize: '44px', lineHeight: 1.05, fontWeight: 700, fontFamily: MONO, fontVariantNumeric: 'tabular-nums', color: COLOR_LADO[lado] }}>
+            <div aria-label={`${lados[lado].nombre}: ${puntosDeCopa(marcador.oficial[lado])} puntos`} style={{ fontSize: '44px', lineHeight: 1.05, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: COLOR_LADO[lado] }}>
               {puntosDeCopa(marcador.oficial[lado])}
             </div>
           </div>
         ))}
-        <div aria-hidden style={{ gridColumn: 2, gridRow: 1, fontSize: '22px', color: 'var(--text-3)', fontFamily: MONO }}>–</div>
+        <div aria-hidden style={{ gridColumn: 2, gridRow: 1, fontSize: '22px', color: 'var(--text-3)' }}>–</div>
       </div>
       {titular && <p style={{ margin: '10px 0 0', fontSize: '15px', fontWeight: 600 }}>{titular}</p>}
       {hayProyeccion && !marcador.decidida && (
@@ -66,7 +65,7 @@ function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
 }
 
 function FilaDelMatch({ match: m, abierto, onToggle }: { match: MatchEnVivo; abierto: boolean; onToggle: () => void }) {
-  const marcador = marcadorConNombre(m)
+  const marcador = marcadorCorto(m)
   const nombre = (lado: 'a' | 'b') => {
     const j = m[lado]
     return (
@@ -91,7 +90,7 @@ function FilaDelMatch({ match: m, abierto, onToggle }: { match: MatchEnVivo; abi
         </span>
         <span style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', fontSize: '14px' }}>
           <span style={{ color: 'var(--text-2)' }}>{estadoDelMatch(m)}</span>
-          <span style={{ fontWeight: 700, fontFamily: MONO, color: m.lider ? COLOR_LADO[m[m.lider].lado ?? 'B'] : 'var(--text)' }}>{marcador}</span>
+          <span aria-label={marcadorConNombre(m)} style={{ flex: 'none', fontWeight: 700, fontSize: '16px', fontVariantNumeric: 'tabular-nums', color: m.lider ? COLOR_LADO[m[m.lider].lado ?? 'B'] : 'var(--text)' }}>{marcador}</span>
         </span>
       </button>
       {abierto && <HoyoAHoyo match={m} />}
@@ -130,7 +129,7 @@ function HoyoAHoyo({ match: m }: { match: MatchEnVivo }) {
     return (
       <div style={{ textAlign: lado === 'a' ? 'left' : 'right' }}>
         <div style={{ fontSize: '14px', color: 'var(--text-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m[lado].nombre}</div>
-        <div style={{ fontSize: '30px', fontWeight: 700, fontFamily: MONO, lineHeight: 1.1 }}>{golpesDelHoyo(h, lado)}</div>
+        <div style={{ fontSize: '30px', fontWeight: 700, fontVariantNumeric: 'tabular-nums', lineHeight: 1.1 }}>{golpesDelHoyo(h, lado)}</div>
         {recibe > 0 && <div style={{ fontSize: '13px', color: 'var(--text-2)' }}>{recibe === 1 ? 'Recibe 1 golpe' : `Recibe ${recibe} golpes`}</div>}
       </div>
     )
