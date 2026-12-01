@@ -19,6 +19,7 @@ import { hoyosConGolpes, mitadJugada } from '@/golf/core/hoyos-jugados'
 import { ratingsPublicadosDe9 } from '@/golf/core/course-handicap'
 import { hoyosNoJugadosEstimados, type HoyoEstimado } from '@/golf/core/ajuste-whs'
 import { isSharedBallFormat, isTeamFormat } from '@/golf/formats'
+import { tarjetaVaAlHistorial } from '@/golf/formats/skins/clave'
 import { tarjetaParaHistorial } from '@/golf/ronda-libre/tarjeta-para-historial'
 import {
   armarTarjetaHistorica,
@@ -458,5 +459,24 @@ export async function tarjetaYaEnMiHistorial(supabase: Client, jugadorId: string
     .limit(1)
   if (error) return null
   return (data ?? []).length > 0
+}
+
+/**
+ * Quien abre una ronda CERRADA tiene su tarjeta (con golpes) fuera de su historial: la ronda terminada se la ofrece
+ * («Guardar en mi historial», `useGuardarEnMiHistorial`). Decide si reabrir el scorer de un match de copa lleva a la
+ * copa o a la ronda (Fable LB-I P1-1). Lectura fallida = true: como la ronda terminada, ante la duda se ofrece.
+ */
+export async function tengoTarjetaPorGuardar(
+  supabase: Client,
+  ronda: {
+    formato_juego?: string | null
+    ronda_libre_jugadores: ReadonlyArray<{ id: string; user_id?: string | null; scores?: Record<string, unknown> | null }>
+  },
+  userId: string | null | undefined,
+): Promise<boolean> {
+  if (!userId || !tarjetaVaAlHistorial(ronda.formato_juego ?? null)) return false
+  const mia = ronda.ronda_libre_jugadores.find(j => j.user_id === userId)
+  if (!mia || !Object.values(mia.scores ?? {}).some(g => typeof g === 'number' && g >= 1)) return false
+  return (await tarjetaYaEnMiHistorial(supabase, mia.id)) !== true
 }
 

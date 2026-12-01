@@ -56,6 +56,8 @@ export type CierreEnCurso = 'finalizar' | 'descartar' | 'terminar' | null
 export interface FinalizeGrupo {
   finalizeRound: () => Promise<void>
   finalizing: boolean
+  /** La tarjeta propia quedó fuera del historial en el último Finalizar: la ronda cerrada va a la ronda terminada. */
+  historialPendiente: boolean
   /** Hoja de confirmación abierta: queda así hasta que la persona decide. */
   confirmFinalize: boolean
   setConfirmFinalize: React.Dispatch<React.SetStateAction<boolean>>
@@ -142,6 +144,11 @@ export function useFinalizeGrupo(input: {
 
   // El servidor dijo que esta ronda ya no se descarta (cerrada o con una tarjeta en un historial): no se ofrece más.
   const [descarteCerrado, setDescarteCerrado] = useState(false)
+  /**
+   * La tarjeta propia no entró al historial en el último Finalizar (Fable LB-I P1-1). Con la ronda ya cerrada, la
+   * redirección de la página va a la ronda terminada («Guardar en mi historial»), no al match en la copa.
+   */
+  const [historialPendiente, setHistorialPendiente] = useState(false)
 
   const discardRound = useCallback(async () => {
     if (!ronda || discarding || descarteCerrado || cierreEnCurso.current) return
@@ -182,6 +189,7 @@ export function useFinalizeGrupo(input: {
     setConfirmFinalize(false)
     cierreEnCurso.current = 'finalizar'
     setFinalizing(true)
+    setHistorialPendiente(false)
     haptic(30)
     // Mientras navega al resultado el botón sigue en "Finalizando" (no se toca dos veces). Cualquier otra
     // salida, incluida una excepción, lo libera: la pantalla nunca queda en "Finalizando" para siempre (y
@@ -347,8 +355,10 @@ export function useFinalizeGrupo(input: {
         if (guardado.status === 'error') {
           // Sólo puede fallar la tarjeta PROPIA (las ajenas ya no se insertan). El botón se libera para
           // reintentar; con la ronda cerrada también se puede desde la ronda terminada ("Guardar en mi
-          // historial"), adonde lleva la redirección de ronda cerrada de la página.
+          // historial"), adonde lleva la redirección de ronda cerrada de la página: con `historialPendiente`
+          // va ahí aunque la tarjeta sea de un match de copa (la copa no ofrece guardarla).
           captureError(guardado.error, { context: 'score_grupo_finalize_historical' })
+          setHistorialPendiente(true)
           addToast({ type: 'error', title: 'Error guardando tu tarjeta', message: 'Tus scores están seguros. Intenta de nuevo.', duration: 5000 })
           return
         }
@@ -403,5 +413,5 @@ export function useFinalizeGrupo(input: {
     irA(resultadoAlCerrarLaTarjeta(codigo, input.torneo))
   }
 
-  return { finalizeRound, finalizing, confirmFinalize, setConfirmFinalize, discardRound, discarding, descarteCerrado, showDiscardConfirm, setShowDiscardConfirm, cierreEnCurso }
+  return { finalizeRound, finalizing, historialPendiente, confirmFinalize, setConfirmFinalize, discardRound, discarding, descarteCerrado, showDiscardConfirm, setShowDiscardConfirm, cierreEnCurso }
 }

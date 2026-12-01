@@ -32,3 +32,17 @@ describe('match en la copa (LB-I)', () => {
     expect(matchPedidoEnLaCopa('g-1', [])).toBeNull()
   })
 })
+
+describe('destino con la tarjeta propia fuera del historial (Fable LB-I P1-1)', () => {
+  const copa = { slug: 'lb-open', grupoId: 'g-3', formato: 'match_play' }
+  it('Finalizar con el historial pendiente: la ronda terminada, aunque sea copa', async () => {
+    const { resultadoAlCerrarLaTarjeta } = await import('./match-en-la-copa')
+    expect(resultadoAlCerrarLaTarjeta('ABC', copa, { historialPendiente: true })).toBe('/ronda-libre/ABC?finished=true')
+    expect(resultadoAlCerrarLaTarjeta('ABC', copa, { historialPendiente: false })).toBe('/torneo/lb-open/en-vivo?match=g-3')
+  })
+  it('reabrir cerrada con tarjeta por guardar: la ronda; sin ella, la copa', async () => {
+    const { rondaCerradaDeLaTarjeta } = await import('./match-en-la-copa')
+    expect(rondaCerradaDeLaTarjeta('ABC', copa, { tarjetaPorGuardar: true })).toBe('/ronda-libre/ABC')
+    expect(rondaCerradaDeLaTarjeta('ABC', copa)).toBe('/torneo/lb-open/en-vivo?match=g-3')
+  })
+})

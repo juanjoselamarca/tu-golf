@@ -39,17 +39,28 @@ type TorneoDeLaTarjetaParaElDestino = Parameters<typeof destinoDeLaTarjetaEnLaCo
 
 /**
  * Adónde lleva Finalizar (o la ronda cerrada en otro teléfono) al scorer de grupo: el match en la copa si la tarjeta
- * es de una copa; si no, el resultado de la ronda de siempre.
+ * es de una copa; si no, el resultado de la ronda de siempre. `historialPendiente` (la tarjeta propia no entró al
+ * historial): siempre la ronda terminada, el único lugar donde se reintenta («Guardar en mi historial»).
  */
-export function resultadoAlCerrarLaTarjeta(codigo: string, torneo: TorneoDeLaTarjetaParaElDestino): string {
-  return destinoDeLaTarjetaEnLaCopa(torneo) ?? `/ronda-libre/${codigo}?finished=true`
+export function resultadoAlCerrarLaTarjeta(
+  codigo: string,
+  torneo: TorneoDeLaTarjetaParaElDestino,
+  { historialPendiente = false }: { historialPendiente?: boolean } = {},
+): string {
+  return (historialPendiente ? null : destinoDeLaTarjetaEnLaCopa(torneo)) ?? `/ronda-libre/${codigo}?finished=true`
 }
 
 /**
  * Adónde va quien abre el scorer de una ronda ya cerrada: su match en la copa, o la ronda (solo lectura).
+ * `tarjetaPorGuardar` (`tengoTarjetaPorGuardar`): quien abre tiene su tarjeta fuera del historial → la ronda, donde
+ * la guarda; la copa no lo ofrece.
  */
-export function rondaCerradaDeLaTarjeta(codigo: string, torneo: TorneoDeLaTarjetaParaElDestino): string {
-  return destinoDeLaTarjetaEnLaCopa(torneo) ?? `/ronda-libre/${codigo}`
+export function rondaCerradaDeLaTarjeta(
+  codigo: string,
+  torneo: TorneoDeLaTarjetaParaElDestino,
+  { tarjetaPorGuardar = false }: { tarjetaPorGuardar?: boolean } = {},
+): string {
+  return (tarjetaPorGuardar ? null : destinoDeLaTarjetaEnLaCopa(torneo)) ?? `/ronda-libre/${codigo}`
 }
 
 /**

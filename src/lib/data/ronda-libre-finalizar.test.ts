@@ -609,3 +609,30 @@ describe('fetchRondaParaCierre — ronda borrada vs falla de red', () => {
     expect(await fetchRondaParaCierre(red as never, 'ABC')).toBeNull()
   })
 })
+
+describe('tengoTarjetaPorGuardar (Fable LB-I P1-1: reabrir un match de copa cerrado)', () => {
+  const ya = (r: { data: unknown; error: unknown }) => {
+    const q = { select: () => q, eq: () => q, limit: async () => r }
+    return { from: () => q } as never
+  }
+  const ronda = (scores: Record<string, number>, formato = 'match_play') => ({
+    formato_juego: formato, ronda_libre_jugadores: [{ id: 'j1', user_id: 'u1', scores }, { id: 'j2', user_id: 'u2', scores: { 1: 4 } }],
+  })
+  it('mi tarjeta con golpes y fuera del historial: true; ya guardada: false', async () => {
+    const { tengoTarjetaPorGuardar } = await import('./ronda-libre-finalizar')
+    expect(await tengoTarjetaPorGuardar(ya({ data: [], error: null }), ronda({ 1: 5 }), 'u1')).toBe(true)
+    expect(await tengoTarjetaPorGuardar(ya({ data: [{ id: 'h' }], error: null }), ronda({ 1: 5 }), 'u1')).toBe(false)
+  })
+  it('lectura fallida: true (ante la duda se ofrece guardar, como la ronda terminada)', async () => {
+    const { tengoTarjetaPorGuardar } = await import('./ronda-libre-finalizar')
+    expect(await tengoTarjetaPorGuardar(ya({ data: null, error: { message: 'x' } }), ronda({ 1: 5 }), 'u1')).toBe(true)
+  })
+  it('sin tarjeta propia, sin golpes, sin sesión o skins: false sin preguntar', async () => {
+    const { tengoTarjetaPorGuardar } = await import('./ronda-libre-finalizar')
+    const nunca = { from: () => { throw new Error('no debía leer') } } as never
+    expect(await tengoTarjetaPorGuardar(nunca, ronda({ 1: 5 }), 'otro')).toBe(false)
+    expect(await tengoTarjetaPorGuardar(nunca, ronda({}), 'u1')).toBe(false)
+    expect(await tengoTarjetaPorGuardar(nunca, ronda({ 1: 5 }), null)).toBe(false)
+    expect(await tengoTarjetaPorGuardar(nunca, ronda({ 1: 5 }, 'skins'), 'u1')).toBe(false)
+  })
+})

@@ -36,4 +36,18 @@ describe('useIrAlResultadoSiCerrada', () => {
     renderHook(() => useIrAlResultadoSiCerrada({ rondaCerrada: true, finalizing: false, codigo: 'ABC', torneo: { ...copa, formato: 'stroke_play' } }))
     expect(push).toHaveBeenCalledWith('/ronda-libre/ABC?finished=true')
   })
+
+  it('match de copa con la tarjeta propia fuera del historial: a la ronda terminada, donde se reintenta (Fable P1-1)', () => {
+    const copa = { slug: 'lb-open', nombre: 'LB Open', grupo: 'Match 3', grupoId: 'g-3', formato: 'match_play' }
+    renderHook(() => useIrAlResultadoSiCerrada({ rondaCerrada: true, finalizing: false, codigo: 'ABC', torneo: copa, historialPendiente: true }))
+    expect(push).toHaveBeenCalledWith('/ronda-libre/ABC?finished=true')
+    expect(push).toHaveBeenCalledTimes(1)
+  })
+
+  it('navega UNA vez aunque el torneo pase de la copia local al del servidor (Fable P2-3)', () => {
+    const copa = { slug: 'lb-open', nombre: 'LB Open', grupo: 'Match 3', grupoId: 'g-3', formato: 'match_play' }
+    const { rerender } = renderHook((p: { torneo: typeof copa | undefined }) => useIrAlResultadoSiCerrada({ rondaCerrada: true, finalizing: false, codigo: 'ABC', torneo: p.torneo }), { initialProps: { torneo: undefined as typeof copa | undefined } })
+    rerender({ torneo: copa })
+    expect(push).toHaveBeenCalledTimes(1)
+  })
 })

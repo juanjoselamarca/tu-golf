@@ -515,6 +515,13 @@ describe('useFinalizeGrupo', () => {
     expect(result.current.fin.finalizing).toBe(false)
     expect(finalizarRondaLibre).not.toHaveBeenCalled()
     expect(push).not.toHaveBeenCalled()
+    // La redirección de ronda cerrada de la página lleva a la ronda terminada, no a la copa (Fable LB-I P1-1).
+    expect(result.current.fin.historialPendiente).toBe(true)
+    // Reintentar con éxito lo apaga.
+    guardarTarjetaEnHistorial.mockResolvedValue({ status: 'insertada', id: 'h1', tarjeta: {} })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    expect(result.current.fin.historialPendiente).toBe(false)
   })
 
   it('la descartaron mientras se guardaba (P0001): «Esta ronda ya no existe», limpia lo local y va al dashboard sin cerrar', async () => {
