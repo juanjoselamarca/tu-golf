@@ -341,7 +341,8 @@ export function PlayerScoreCard({
  * «Gana el hoyo» (hoyo dado): el área de toque mide 44 px de alto; la píldora visible, 32. Ganado: lleno con el color
  * del texto (contraste máximo en claro y oscuro, al sol) y «✓»; tocarlo de nuevo deshace. Sin color de equipo: los
  * tokens de la copa (--copa-a/--copa-b, frente B) aún no están en main; cuando lleguen, el ganado toma el de su equipo.
- * Por confirmar (el toque reemplazaría golpes del rival): el dorado del anti-toque y «Toca otra vez», como los golpes.
+ * Por confirmar (el toque reemplazaría golpes del rival): dorado fijo (sin pulso: al sol el pulso baja el contraste) y
+ * «Toca otra vez».
  */
 function ChipGanaElHoyo({ gano, porConfirmar, onTocar, theme }: { gano: boolean; porConfirmar: boolean; onTocar: () => void; theme: ScorerTheme }) {
   return (
@@ -361,7 +362,7 @@ function ChipGanaElHoyo({ gano, porConfirmar, onTocar, theme }: { gano: boolean;
         ...(gano
           ? { background: theme.text, color: theme.card, border: `1px solid ${theme.text}` }
           : porConfirmar
-            ? { background: 'rgba(196,153,42,0.12)', color: 'var(--brand-on-bg)', border: '1px solid rgba(196,153,42,0.55)', animation: 'livePulse 1.2s ease-in-out infinite' }
+            ? { background: 'rgba(196,153,42,0.16)', color: 'var(--brand-on-bg)', border: '2px solid #C4992A' }
             : { background: 'transparent', color: theme.text, border: `1px solid ${theme.buttonBorder}` }),
       }}>
         {gano ? '✓ Ganó el hoyo' : porConfirmar ? 'Toca otra vez' : 'Gana el hoyo'}
