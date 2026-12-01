@@ -36,14 +36,8 @@ import type { WithdrawnEntry } from '@/app/torneo/[slug]/types'
 import { fetchWithdrawnPlayers, pieDeTarjetas, separarTarjetasFueraDelRanking } from './fuera-del-ranking'
 import { leerTorneoPublicaNetoCompleto } from './neto-completo'
 import { armarCopaDelTorneo, type CopaEnVivo } from './copa'
-import { seJuegaComoCopa } from '@/golf/formats'
+import { formatoRealDelTorneo, seJuegaComoCopa } from '@/golf/formats'
 
-const VALID_FORMATS: LiveFormat[] = ['stroke_play', 'stableford', 'best_ball', 'scramble', 'match_play', 'foursome']
-
-function normalizeFormat(raw: unknown): LiveFormat {
-  if (typeof raw === 'string' && (VALID_FORMATS as string[]).includes(raw)) return raw as LiveFormat
-  return 'stroke_play'
-}
 
 function normalizeModo(raw: unknown): LiveMode {
   if (raw === 'neto' || raw === 'gross') return raw
@@ -165,8 +159,8 @@ export async function armarTorneoEnVivo(
 ): Promise<TorneoEnVivo> {
   const holeCount = row.hole_count ?? 18
   const modoReal = normalizeModo(row.modo_juego)
-  // Formato canónico: `formato_juego` (nuevo) y si no, `format` legacy.
-  const formatoReal = normalizeFormat(row.formato_juego ?? row.format ?? 'stroke_play')
+  // Formato real (fuente única, la misma con que el scorer decide si la tarjeta termina en la copa).
+  const formatoReal = formatoRealDelTorneo(row) as LiveFormat
   const grupos = row.tournament_groups ?? []
   const caminoRondaLibre = juegaConTarjetasDeGrupo(grupos)
   const rondaIdsDeGrupos = grupos.map((g) => g.ronda_libre_id).filter(Boolean) as string[]
@@ -234,7 +228,7 @@ export async function armarTorneoEnVivo(
     id: row.id,
     slug: row.slug,
     name: row.name,
-    format: normalizeFormat(vista.formato),
+    format: vista.formato as LiveFormat,
     modo: vista.modo as LiveMode,
     modoReal,
     vista,

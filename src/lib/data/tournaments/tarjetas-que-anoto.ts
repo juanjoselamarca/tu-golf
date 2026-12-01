@@ -13,6 +13,7 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { formatoRealDelTorneo } from '@/golf/formats'
 import { filtroQuienAnota } from '@/golf/ronda-libre/permisos'
 import { RONDA_EN_CURSO } from '@/golf/ronda-libre/estado-ronda'
 import { jugadorFueraDelTorneo } from '@/golf/tournament-status'
@@ -114,7 +115,8 @@ export async function fetchTorneoDeLaTarjeta(supabase: Lector, rondaId: string):
   const t = (Array.isArray(fila.tournaments) ? fila.tournaments[0] : fila.tournaments) as
     { id?: string; formato_juego?: string | null; format?: string | null } | null
   const torneoId = t?.id
-  const formato = t?.formato_juego ?? t?.format ?? null
+  // Formato real del torneo (fuente única, la misma que usa el en vivo para mostrar la copa).
+  const formato = t ? formatoRealDelTorneo(t) : null
   return {
     ...torneo, ...(torneoId ? { torneoId } : {}), inscritos,
     ...(fila.id ? { grupoId: fila.id } : {}), ...(formato ? { formato } : {}),
