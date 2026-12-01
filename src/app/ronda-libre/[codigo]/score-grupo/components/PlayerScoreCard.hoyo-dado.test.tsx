@@ -11,7 +11,7 @@ afterEach(cleanup)
 const HOYO: HoleData = { numero: 7, par: 4, stroke_index: 1, yardaje: null }
 const JUGADOR: Jugador = { id: 'a', nombre: 'Agustín Pérez', user_id: null, handicap_de_inscripcion: false, scores: {}, handicap: 10 }
 
-function tarjeta(estado: EstadoHoyoDado, golpes?: number) {
+function tarjeta(estado: EstadoHoyoDado, golpes?: number, extra: { porConfirmar?: boolean; noSeJuega?: boolean; sinHoyoDado?: boolean } = {}) {
   const onTocar = vi.fn()
   const onChange = vi.fn()
   render(
@@ -20,7 +20,8 @@ function tarjeta(estado: EstadoHoyoDado, golpes?: number) {
       totals={{ gross: 0, vsPar: 0, out: 0, inn: 0, holesPlayed: 0, parJugado: 0 }} played={0} hcp={10} displayHcp={10} dotHcp={0}
       siAllocByHole={{ 7: 1 }} ordenHoyos={[7]} holeDataMap={{ 7: HOYO }} totalHoles={9} modoJuego="neto" formatoJuego="match_play"
       showNetStableford={false} muestraGolpes={false} pending={false} onChange={onChange} theme={SCORER_THEME} sinValorPorDefecto
-      hoyoDado={{ estado, onTocar }}
+      noSeJuega={extra.noSeJuega}
+      hoyoDado={extra.sinHoyoDado ? undefined : { estado, onTocar, porConfirmar: extra.porConfirmar }}
     />,
   )
   return { onTocar, onChange }
@@ -51,5 +52,33 @@ describe('PlayerScoreCard — «Gana el hoyo» (hoyo dado, Regla 3.2b)', () => {
     expect(screen.queryByRole('button', { name: '−' })).toBeNull()
     expect(screen.queryByRole('button', { name: '+' })).toBeNull()
     expect(screen.queryByRole('button', { name: /Gana el hoyo/ })).toBeNull()
+  })
+
+  it('ganó sin golpes («—»): − y + deshabilitados (no se le anotan golpes a un hoyo ganado)', () => {
+    const { onChange } = tarjeta('gano')
+    const menos = screen.getByRole('button', { name: '−' }) as HTMLButtonElement
+    const mas = screen.getByRole('button', { name: '+' }) as HTMLButtonElement
+    expect(menos.disabled).toBe(true)
+    expect(mas.disabled).toBe(true)
+    fireEvent.click(mas)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+  it('ganó con golpes anotados: − y + siguen activos (sus golpes se pueden corregir)', () => {
+    tarjeta('gano', 4)
+    expect((screen.getByRole('button', { name: '+' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+  it('«No se juega» (match decidido): − y + deshabilitados', () => {
+    const { onChange } = tarjeta('libre', undefined, { noSeJuega: true, sinHoyoDado: true })
+    const mas = screen.getByRole('button', { name: '+' }) as HTMLButtonElement
+    expect(mas.disabled).toBe(true)
+    expect((screen.getByRole('button', { name: '−' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(mas)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+  it('por confirmar (reemplazaría golpes del rival): «Toca otra vez», 44 px', () => {
+    tarjeta('libre', undefined, { porConfirmar: true })
+    const chip = screen.getByRole('button', { name: /toca otra vez para confirmar/ })
+    expect(chip.textContent).toBe('Toca otra vez')
+    expect(parseInt(chip.style.minHeight, 10)).toBeGreaterThanOrEqual(44)
   })
 })
