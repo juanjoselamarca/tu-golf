@@ -6,13 +6,21 @@
 --   · tournament_groups.es_capitanes: marca «Capitanes» del match (solo una etiqueta; no cambia el puntaje).
 --
 -- Bloqueo: cuando algún match de la copa tiene un hoyo anotado (`ronda_libre_tiene_golpes` de su tarjeta), los valores
--- ya no cambian. Lo exige el trigger `copa_valores_guard` para cualquier rol (la API lo revisa antes y responde con un
--- mensaje claro; el trigger cierra la carrera y el UPDATE directo por PostgREST que la RLS del organizador permite).
--- `copa_valores_bloqueados(torneo)` es la fuente única del predicado: la usan el trigger y la API (service_role).
+-- ya no cambian. Lo exige el trigger `copa_valores_guard` (la API lo revisa antes y responde con un mensaje claro; el
+-- trigger cierra la carrera y el UPDATE/INSERT directo por PostgREST que la RLS del organizador permite).
+-- `copa_valores_bloqueados(torneo)` es la fuente única del predicado: la usan el trigger y la API.
+--
+-- A quién bloquea el trigger: solo a los roles del cliente (`anon`, `authenticated`), igual que
+-- `grupos_fijos_guard_grupo`. La exención de service_role y postgres es DELIBERADA: deja abierta la corrección del
+-- valor de un match por migración o por /api/admin si el comité lo decide con la copa ya empezada. Por eso la guarda es
+-- SECURITY INVOKER (mira current_user, el rol de quien escribe; una SECURITY DEFINER correría como postgres y quedaría
+-- exenta siempre). ⚠️ Falla abierta igual que grupos_fijos: una RPC SECURITY DEFINER futura que escriba estas columnas
+-- debe validar `copa_valores_bloqueados()` adentro.
 --
 -- Permisos: el organizador ya escribe tournament_groups (policy «Organizer manage tournament_groups» + GRANT UPDATE a
 -- authenticated). El visor sin sesión lee la copa con el cliente anónimo, que tiene SELECT por columna: se le agregan
--- las dos columnas nuevas (y a ANON_COLUMN_SELECT del canario).
+-- las dos columnas nuevas (y a ANON_COLUMN_SELECT del canario). La guarda corre como authenticated, así que el
+-- predicado necesita EXECUTE para authenticated (solo responde sí/no; mismo criterio que torneo_con_grupos_fijos).
 --
 -- Aditiva. El código tolera las columnas ausentes (todo vale 1; escribir responde 503) mientras la migración espera
 -- aprobación. Idempotente. Rollback: supabase/migrations/rollback/20261205_valor_de_match_en_copa_rollback.sql
@@ -40,18 +48,31 @@ AS $function$
   );
 $function$;
 
-REVOKE ALL ON FUNCTION public.copa_valores_bloqueados(uuid) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.copa_valores_bloqueados(uuid) TO service_role;
+REVOKE ALL ON FUNCTION public.copa_valores_bloqueados(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.copa_valores_bloqueados(uuid) TO authenticated, service_role;
 
+-- Guarda (SECURITY INVOKER: mira current_user, el rol de quien escribe).
+--   · INSERT con la copa bloqueada: un match nuevo solo entra con el valor de siempre (1, sin marca).
+--   · UPDATE con la copa bloqueada: el valor y la marca no cambian.
 CREATE OR REPLACE FUNCTION public.copa_valores_guard()
  RETURNS trigger
  LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
+ SET search_path TO ''
 AS $function$
 BEGIN
-  IF (NEW.valor_en_copa IS DISTINCT FROM OLD.valor_en_copa OR NEW.es_capitanes IS DISTINCT FROM OLD.es_capitanes)
-     AND public.copa_valores_bloqueados(OLD.tournament_id) THEN
+  -- Exención deliberada de service_role y postgres (migración 20261205100000): corrección por migración o comité.
+  IF current_user NOT IN ('anon', 'authenticated') THEN
+    RETURN NEW;
+  END IF;
+
+  IF TG_OP = 'INSERT' THEN
+    IF (NEW.valor_en_copa IS DISTINCT FROM 1 OR NEW.es_capitanes IS TRUE)
+       AND COALESCE(public.copa_valores_bloqueados(NEW.tournament_id), false) THEN
+      RAISE EXCEPTION 'La copa ya empezó: el valor de los matches queda fijo'
+        USING ERRCODE = 'P0001', HINT = 'copa_valores_bloqueados';
+    END IF;
+  ELSIF (NEW.valor_en_copa IS DISTINCT FROM OLD.valor_en_copa OR NEW.es_capitanes IS DISTINCT FROM OLD.es_capitanes)
+     AND COALESCE(public.copa_valores_bloqueados(OLD.tournament_id), false) THEN
     RAISE EXCEPTION 'La copa ya empezó: el valor de los matches queda fijo'
       USING ERRCODE = 'P0001', HINT = 'copa_valores_bloqueados';
   END IF;
@@ -59,10 +80,11 @@ BEGIN
 END;
 $function$;
 
+-- Las funciones de trigger no se llaman directo: sin EXECUTE para nadie del cliente.
 REVOKE ALL ON FUNCTION public.copa_valores_guard() FROM PUBLIC, anon, authenticated;
 
 DROP TRIGGER IF EXISTS copa_valores_guard ON public.tournament_groups;
-CREATE TRIGGER copa_valores_guard BEFORE UPDATE OF valor_en_copa, es_capitanes ON public.tournament_groups
+CREATE TRIGGER copa_valores_guard BEFORE INSERT OR UPDATE OF valor_en_copa, es_capitanes ON public.tournament_groups
   FOR EACH ROW EXECUTE FUNCTION public.copa_valores_guard();
 
 -- El visor sin sesión lee el valor y la marca de cada match (copa en vivo y cerrada).

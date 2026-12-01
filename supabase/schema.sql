@@ -2021,12 +2021,22 @@ $function$;
 CREATE OR REPLACE FUNCTION public.copa_valores_guard()
  RETURNS trigger
  LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public'
+ SET search_path TO ''
 AS $function$
 BEGIN
-  IF (NEW.valor_en_copa IS DISTINCT FROM OLD.valor_en_copa OR NEW.es_capitanes IS DISTINCT FROM OLD.es_capitanes)
-     AND public.copa_valores_bloqueados(OLD.tournament_id) THEN
+  -- Exención deliberada de service_role y postgres (migración 20261205100000): corrección por migración o comité.
+  IF current_user NOT IN ('anon', 'authenticated') THEN
+    RETURN NEW;
+  END IF;
+
+  IF TG_OP = 'INSERT' THEN
+    IF (NEW.valor_en_copa IS DISTINCT FROM 1 OR NEW.es_capitanes IS TRUE)
+       AND COALESCE(public.copa_valores_bloqueados(NEW.tournament_id), false) THEN
+      RAISE EXCEPTION 'La copa ya empezó: el valor de los matches queda fijo'
+        USING ERRCODE = 'P0001', HINT = 'copa_valores_bloqueados';
+    END IF;
+  ELSIF (NEW.valor_en_copa IS DISTINCT FROM OLD.valor_en_copa OR NEW.es_capitanes IS DISTINCT FROM OLD.es_capitanes)
+     AND COALESCE(public.copa_valores_bloqueados(OLD.tournament_id), false) THEN
     RAISE EXCEPTION 'La copa ya empezó: el valor de los matches queda fijo'
       USING ERRCODE = 'P0001', HINT = 'copa_valores_bloqueados';
   END IF;
@@ -5233,7 +5243,7 @@ CREATE TRIGGER trg_tournament_drafts_dueno_colaborador AFTER INSERT ON public.to
 CREATE TRIGGER trg_tournament_drafts_owner_change BEFORE UPDATE OF owner_id ON public.tournament_drafts FOR EACH ROW EXECUTE FUNCTION public.guard_tournament_drafts_owner_change();
 CREATE TRIGGER trg_tournament_drafts_updated_at BEFORE UPDATE ON public.tournament_drafts FOR EACH ROW EXECUTE FUNCTION public.touch_tournament_drafts_updated_at();
 CREATE TRIGGER grupos_fijos_jugadores_de_grupo BEFORE INSERT OR DELETE OR UPDATE ON public.tournament_group_players FOR EACH ROW EXECUTE FUNCTION public.grupos_fijos_guard_jugadores_de_grupo();
-CREATE TRIGGER copa_valores_guard BEFORE UPDATE OF valor_en_copa, es_capitanes ON public.tournament_groups FOR EACH ROW EXECUTE FUNCTION public.copa_valores_guard();
+CREATE TRIGGER copa_valores_guard BEFORE INSERT OR UPDATE OF valor_en_copa, es_capitanes ON public.tournament_groups FOR EACH ROW EXECUTE FUNCTION public.copa_valores_guard();
 CREATE TRIGGER grupos_fijos_grupo BEFORE DELETE OR UPDATE ON public.tournament_groups FOR EACH ROW EXECUTE FUNCTION public.grupos_fijos_guard_grupo();
 CREATE TRIGGER update_tournaments_updated_at BEFORE UPDATE ON public.tournaments FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
 -- ===== 9. RLS =====
@@ -6016,6 +6026,7 @@ grant EXECUTE on function public.cleanup_old_e2e_runs() to postgres;
 grant EXECUTE on function public.cleanup_old_e2e_runs() to service_role;
 grant EXECUTE on function public.colocar_inscrito_en_grupo(uuid,uuid,uuid,jsonb,jsonb,jsonb,jsonb,boolean) to postgres;
 grant EXECUTE on function public.colocar_inscrito_en_grupo(uuid,uuid,uuid,jsonb,jsonb,jsonb,jsonb,boolean) to service_role;
+grant EXECUTE on function public.copa_valores_bloqueados(uuid) to authenticated;
 grant EXECUTE on function public.copa_valores_bloqueados(uuid) to postgres;
 grant EXECUTE on function public.copa_valores_bloqueados(uuid) to service_role;
 grant EXECUTE on function public.copa_valores_guard() to postgres;
