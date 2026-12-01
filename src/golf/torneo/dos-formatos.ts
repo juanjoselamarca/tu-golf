@@ -53,6 +53,11 @@ export function portadaCompartible(primero: Pick<TorneoDeLaPortada, 'status'>, s
   return botonAbierto(primero) && botonAbierto(segundo)
 }
 
+/** ¿Empiezan el mismo día? Compara solo la fecha (YYYY-MM-DD), aunque llegue con hora. Sin fecha = no. */
+export function mismaFechaDeInicio(a: string | null | undefined, b: string | null | undefined): boolean {
+  return !!a && !!b && a.slice(0, 10) === b.slice(0, 10)
+}
+
 const SEPARADORES_FINALES = /[\s\-–—·:|,/]+$/
 
 /**

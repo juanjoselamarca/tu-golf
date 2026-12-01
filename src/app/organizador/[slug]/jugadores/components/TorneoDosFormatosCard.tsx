@@ -95,34 +95,42 @@ export function TorneoDosFormatosCard({ dos, tournamentName }: Props) {
           </p>
         )}
         {nombreNuevo !== null && (
-          <>
+          // form: «Ir»/Enter del teclado guarda (Fable F v2, P2-3).
+          <form
+            onSubmit={async e => {
+              e.preventDefault()
+              if (dos.guardando || !nombreDelEventoValido(nombreNuevo)) return
+              if (await dos.renombrar(nombreNuevo)) setNombreNuevo(null)
+            }}
+          >
             <label htmlFor={`${ids}-renombrar`} style={etiqueta}>Nombre del evento</label>
             <input
               id={`${ids}-renombrar`}
               value={nombreNuevo}
               maxLength={NOMBRE_EVENTO_MAX}
               onChange={e => setNombreNuevo(e.target.value)}
+              autoFocus
+              enterKeyHint="done"
               style={{ ...inputStyle, width: '100%' }}
             />
             <p style={texto}>El link de la portada no cambia.</p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>
-              <Button
-                variant="nav"
-                loading={dos.guardando}
-                disabled={!nombreDelEventoValido(nombreNuevo)}
-                onClick={async () => { if (await dos.renombrar(nombreNuevo)) setNombreNuevo(null) }}
-              >
+              <Button type="submit" variant="nav" loading={dos.guardando} disabled={!nombreDelEventoValido(nombreNuevo)}>
                 Guardar nombre
               </Button>
-              <Button variant="ghost" disabled={dos.guardando} onClick={() => setNombreNuevo(null)}>Cancelar</Button>
+              <Button type="button" variant="ghost" disabled={dos.guardando} onClick={() => { dos.limpiarError(); setNombreNuevo(null) }}>
+                Cancelar
+              </Button>
             </div>
-          </>
+            {/* El error va junto a la acción que lo causó (Fable F v2, P2-4). */}
+            {dos.error && <p role="alert" style={{ ...texto, color: 'var(--status-closed-fg)' }}>{dos.error}</p>}
+          </form>
         )}
-        {dos.error && <p role="alert" style={{ ...texto, color: 'var(--status-closed-fg)' }}>{dos.error}</p>}
+        {nombreNuevo === null && dos.error && <p role="alert" style={{ ...texto, color: 'var(--status-closed-fg)' }}>{dos.error}</p>}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '16px' }}>
           <Button variant="nav" loading={dos.guardando} onClick={() => void dos.invertirOrden()}>Cambiar orden</Button>
           {nombreNuevo === null && (
-            <Button variant="ghost" disabled={dos.guardando} onClick={() => setNombreNuevo(v.nombre)}>Cambiar nombre</Button>
+            <Button variant="ghost" disabled={dos.guardando} onClick={() => { dos.limpiarError(); setNombreNuevo(v.nombre) }}>Cambiar nombre</Button>
           )}
           <Link
             href={portada}
@@ -140,7 +148,7 @@ export function TorneoDosFormatosCard({ dos, tournamentName }: Props) {
           cancelText="Cancelar"
           variant="warning"
           onCancel={() => setConfirmarDesvincular(false)}
-          onConfirm={() => { setConfirmarDesvincular(false); void dos.desvincular() }}
+          onConfirm={() => { setConfirmarDesvincular(false); setNombreNuevo(null); void dos.desvincular() }}
         />
       </section>
     )

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+  mismaFechaDeInicio,
   bajadaDelTorneo,
   botonAbierto,
   etiquetaDeLosHoyos,
@@ -68,5 +69,17 @@ describe('nombreDelEventoValido', () => {
     expect(nombreDelEventoValido('  ')).toBe(false)
     expect(nombreDelEventoValido('LB Open')).toBe(true)
     expect(nombreDelEventoValido('a'.repeat(81))).toBe(false)
+  })
+})
+
+describe('mismaFechaDeInicio', () => {
+  it('compara solo el día, aunque venga con hora', () => {
+    expect(mismaFechaDeInicio('2026-12-10', '2026-12-10')).toBe(true)
+    expect(mismaFechaDeInicio('2026-12-10T08:00:00Z', '2026-12-10')).toBe(true)
+    expect(mismaFechaDeInicio('2026-12-10', '2026-12-11')).toBe(false)
+  })
+  it('sin fecha nunca es la misma', () => {
+    expect(mismaFechaDeInicio(null, null)).toBe(false)
+    expect(mismaFechaDeInicio('2026-12-10', undefined)).toBe(false)
   })
 })

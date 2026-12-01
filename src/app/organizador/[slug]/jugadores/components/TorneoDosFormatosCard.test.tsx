@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { TorneoDosFormatosCard } from './TorneoDosFormatosCard'
 import type { useTorneoDosFormatos } from '../hooks/useTorneoDosFormatos'
 
@@ -10,7 +10,7 @@ function dos(parcial: Partial<Dos>): Dos {
   return {
     cargando: false, errorDeCarga: false, guardando: false, error: null, vinculo: null, candidatos: [],
     recargar: vi.fn(), vincular: vi.fn(async () => true), invertirOrden: vi.fn(async () => true),
-    renombrar: vi.fn(async () => true), desvincular: vi.fn(async () => true),
+    renombrar: vi.fn(async () => true), desvincular: vi.fn(async () => true), limpiarError: vi.fn(),
     ...parcial,
   }
 }
@@ -88,5 +88,47 @@ describe('TorneoDosFormatosCard', () => {
     fireEvent.change(screen.getByLabelText('Nombre del evento'), { target: { value: 'LB Open 2026' } })
     fireEvent.click(screen.getByText('Guardar nombre'))
     expect(d.renombrar).toHaveBeenCalledWith('LB Open 2026')
+  })
+
+  const VINCULO = {
+    id: 'e1', slug: 'lb-open-x', nombre: 'LB Open', compartible: true,
+    primero: { id: 't1', slug: 'ryder', name: 'Ryder', status: 'open' },
+    segundo: { id: 't2', slug: 'ph', name: 'Padre-Hijo', status: 'open' },
+  }
+
+  it('cambiar nombre: Enter guarda; si falla el formulario sigue abierto', async () => {
+    const d = dos({ vinculo: VINCULO, renombrar: vi.fn(async () => false) } as Partial<Dos>)
+    render(<TorneoDosFormatosCard dos={d} tournamentName="Ryder" />)
+    fireEvent.click(screen.getByText('Cambiar nombre'))
+    const input = screen.getByLabelText('Nombre del evento')
+    expect(document.activeElement).toBe(input)
+    fireEvent.change(input, { target: { value: 'LB Open 2026' } })
+    fireEvent.submit(input.closest('form')!)
+    await waitFor(() => expect(d.renombrar).toHaveBeenCalledWith('LB Open 2026'))
+    expect(screen.getByLabelText('Nombre del evento')).toBeTruthy()
+  })
+
+  it('cambiar nombre: vacío no se puede guardar; cancelar cierra y limpia el error', () => {
+    const d = dos({ vinculo: VINCULO, error: 'No se pudo guardar.' } as Partial<Dos>)
+    render(<TorneoDosFormatosCard dos={d} tournamentName="Ryder" />)
+    fireEvent.click(screen.getByText('Cambiar nombre'))
+    expect(d.limpiarError).toHaveBeenCalledTimes(1)
+    fireEvent.change(screen.getByLabelText('Nombre del evento'), { target: { value: '  ' } })
+    expect((screen.getByText('Guardar nombre').closest('button') as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    fireEvent.click(screen.getByText('Cancelar'))
+    expect(d.limpiarError).toHaveBeenCalledTimes(2)
+    expect(screen.queryByLabelText('Nombre del evento')).toBeNull()
+  })
+
+  it('desvincular cierra el formulario de nombre abierto', () => {
+    const d = dos({ vinculo: VINCULO } as Partial<Dos>)
+    const { rerender } = render(<TorneoDosFormatosCard dos={d} tournamentName="Ryder" />)
+    fireEvent.click(screen.getByText('Cambiar nombre'))
+    fireEvent.click(screen.getByText('Desvincular'))
+    fireEvent.click(screen.getAllByText('Desvincular').at(-1)!)
+    rerender(<TorneoDosFormatosCard dos={{ ...d, vinculo: { ...VINCULO, id: 'e2', nombre: 'Otro' } }} tournamentName="Ryder" />)
+    expect(screen.queryByLabelText('Nombre del evento')).toBeNull()
+    expect(screen.getByText('Cambiar nombre')).toBeTruthy()
   })
 })

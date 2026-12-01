@@ -51,7 +51,13 @@ SECURITY DEFINER
 SET search_path TO ''
 AS $function$
 BEGIN
-  -- Propiedad primero: así un uuid ajeno nunca revela si ese torneo ya está en un evento (403 antes que 409).
+  -- Los BEFORE ROW corren antes del WITH CHECK de la RLS: sin esto, un organizer_id ajeno pasaría la propiedad
+  -- y el error (23505 vs 42501) revelaría vínculos ajenos. service_role (auth.uid() NULL) sigue pasando.
+  IF auth.uid() IS NOT NULL AND NEW.organizer_id IS DISTINCT FROM auth.uid() THEN
+    RAISE EXCEPTION 'Solo el organizador vincula sus torneos'
+      USING ERRCODE = '42501', HINT = 'torneo_ajeno';
+  END IF;
+  -- Propiedad antes que «ya vinculado»: un torneo ajeno da 403 antes que 409.
   IF (SELECT count(*) FROM public.tournaments t
       WHERE t.id IN (NEW.torneo_primero, NEW.torneo_segundo) AND t.organizer_id = NEW.organizer_id) <> 2 THEN
     RAISE EXCEPTION 'Solo se vinculan dos torneos del mismo organizador'

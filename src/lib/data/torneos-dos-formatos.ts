@@ -7,7 +7,7 @@
 // Vercel publica el código): toda lectura la trata como «sin vínculo» para que el panel y la ficha sigan iguales.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { portadaCompartible, type TorneoDeLaPortada } from '@/golf/torneo/dos-formatos'
+import { mismaFechaDeInicio, portadaCompartible, type TorneoDeLaPortada } from '@/golf/torneo/dos-formatos'
 import { genTournamentSlug } from '@/lib/data/tournaments/createTournament'
 
 export const TORNEO_DE_LA_PORTADA_SELECT =
@@ -132,7 +132,7 @@ export async function listarTorneosVinculables(
   }
   const lista = ((torneos ?? []) as Array<Omit<TorneoVinculable, 'mismaFecha'>>)
     .filter(t => !ocupados.has(t.id))
-    .map(t => ({ ...t, mismaFecha: !!torneo.date_start && t.date_start === torneo.date_start }))
+    .map(t => ({ ...t, mismaFecha: mismaFechaDeInicio(t.date_start, torneo.date_start) }))
   // sort estable: dentro de cada grupo se conserva el orden de la consulta.
   return lista.sort((a, b) => Number(b.mismaFecha) - Number(a.mismaFecha)).slice(0, 50)
 }

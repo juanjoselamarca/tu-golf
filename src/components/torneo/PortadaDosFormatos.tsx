@@ -7,7 +7,7 @@ import type { CSSProperties } from 'react'
 import { ChevronRight } from '@/components/icons'
 import { formatDate } from '@/lib/format'
 import { badgeDelTorneo } from '@/golf/tournament-status'
-import { bajadaDelTorneo, botonAbierto } from '@/golf/torneo/dos-formatos'
+import { bajadaDelTorneo, botonAbierto, mismaFechaDeInicio } from '@/golf/torneo/dos-formatos'
 import { canchaDelTorneo, type EventoDosFormatos, type TorneoDelEvento } from '@/lib/data/torneos-dos-formatos'
 
 interface Props {
@@ -66,7 +66,7 @@ function ContenidoDelBoton({ torneo, ahora, abierto, conFecha }: {
 
 export function PortadaDosFormatos({ evento, ahora }: Props) {
   // Fechas distintas (el selector permite «Otras fechas»): la cabecera no afirma una sola; cada botón lleva la suya.
-  const mismaFecha = evento.primero.date_start === evento.segundo.date_start
+  const mismaFecha = mismaFechaDeInicio(evento.primero.date_start, evento.segundo.date_start)
   const fecha = mismaFecha && evento.primero.date_start ? formatDate(evento.primero.date_start, 'long') : null
   const cancha = canchaDelTorneo(evento.primero)
   const datos = [fecha, cancha].filter(Boolean).join(' · ')

@@ -95,6 +95,8 @@ export function useTorneoDosFormatos(slug: string) {
   }, [escribir, estado.vinculo])
   const renombrar = useCallback((nombre: string) => escribir('PATCH', { nombre: nombre.trim(), invertirOrden: false }), [escribir])
   const desvincular = useCallback(() => escribir('DELETE'), [escribir])
+  /** Al abrir o cancelar una acción: un error de otra acción no queda colgando como si fuera suyo. */
+  const limpiarError = useCallback(() => setEstado(e => (e.error ? { ...e, error: null } : e)), [])
 
-  return { ...estado, recargar: cargar, vincular, invertirOrden, renombrar, desvincular }
+  return { ...estado, recargar: cargar, vincular, invertirOrden, renombrar, desvincular, limpiarError }
 }
