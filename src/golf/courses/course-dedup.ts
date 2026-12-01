@@ -1,10 +1,14 @@
 /**
  * Lógica pura del dedup de canchas duplicadas (manual ↔ fedegolf).
  *
- * Decisión de diseño (spec 2026-06-10 §3, v2): la ficha MANUAL mixta es la
- * canónica. Sus tees se CORRIGEN a los valores oficiales fedegolf (fuente de
- * verdad de CR/slope 18h), conservando los front/back-9 que el oficial no traiga.
- * Las fichas fedegolf V/D se redirigen vía `canonical_course_id` y se desactivan.
+ * REGLA VIGENTE (Juanjo, 1-dic-2026): «FedeGolf manda». Una ficha fedegolf V/D NUNCA
+ * se redirige: es la canónica, y la manual duplicada queda inactiva apuntando a la
+ * VARONES (migración 20261202100000_fedegolf_manda_canonicidad; la base lo exige con
+ * el CHECK `courses_fedegolf_no_se_redirige`). La spec 2026-06-10 §3 (la manual mixta
+ * canónica, fedegolf redirigidas) quedó DEROGADA: la manual no puede guardar dos
+ * tablas de SI (V y D) y su SI y par no se corrigieron, solo los ratings.
+ * Lo que sigue sirviendo de este módulo: `planTeeCorrections` (ratings oficiales
+ * sobre una ficha manual) y la detección de rondas duplicadas.
  *
  * Sin acceso a BD acá: solo cálculo (testeado). La aplicación vive en
  * `src/lib/data/course-dedup.ts`.

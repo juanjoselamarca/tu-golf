@@ -4624,8 +4624,10 @@ alter table public."course_tees" add constraint "course_tees_pkey" PRIMARY KEY (
 alter table public."course_tees" add constraint "course_tees_rating_range_check" CHECK (((rating IS NULL) OR ((rating >= (50)::numeric) AND (rating <= (85)::numeric))));
 alter table public."course_tees" add constraint "course_tees_slope_range_check" CHECK (((slope IS NULL) OR ((slope >= 55) AND (slope <= 155))));
 alter table public."courses" add constraint "courses_course_rating_range_check" CHECK (((course_rating IS NULL) OR ((course_rating >= (50)::numeric) AND (course_rating <= (85)::numeric))));
+alter table public."courses" add constraint "courses_fedegolf_no_se_redirige" CHECK (((fuente IS DISTINCT FROM 'fedegolf'::text) OR (canonical_course_id IS NULL)));
 alter table public."courses" add constraint "courses_par_total_range_check" CHECK (((par_total IS NULL) OR ((par_total >= 27) AND (par_total <= 78))));
 alter table public."courses" add constraint "courses_pkey" PRIMARY KEY (id);
+alter table public."courses" add constraint "courses_redirigida_inactiva" CHECK (((canonical_course_id IS NULL) OR (activa = false)));
 alter table public."courses" add constraint "courses_slope_range_check" CHECK (((slope_rating IS NULL) OR ((slope_rating >= 55) AND (slope_rating <= 155))));
 alter table public."courses" add constraint "courses_slope_rating_check" CHECK (((slope_rating >= 55) AND (slope_rating <= 155)));
 alter table public."courses" add constraint "courses_tipo_recorrido_check" CHECK ((tipo_recorrido = ANY (ARRAY['9h'::text, '18h'::text, '27h'::text, '36h'::text])));

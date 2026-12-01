@@ -27,6 +27,13 @@ description: Smoke test completo antes de un torneo real con jugadores. Protege 
 - [ ] Si hay rondas zombie → cerrarlas o reportar a Juanjo si son del torneo activo
 - [ ] Tablas críticas no llenas: `rounds`, `round_players`, `round_player_scores`, `tournaments`
 - [ ] RLS activo en todas las tablas con datos de usuarios (verificar `pg_policies` count > 0 en cada una)
+- [ ] **El torneo está sobre la carta FedeGolf** («FedeGolf manda», 1-dic-2026). La `tournaments.course_id` del evento es
+  una ficha `fuente='fedegolf'`, activa y sin `canonical_course_id`; nunca una manual archivada. Los Leones (LB Open):
+  `b1b6ba60-18f0-48a8-97c2-ef10e25fbe26` (VARONES). Si apunta a otra ficha: el SI y los golpes de ventaja salen
+  distintos (LB-21). Si el torneo todavía no tiene golpes: que el organizador lo rehaga sobre la ficha FedeGolf. Si ya
+  tiene jugadores con tee: repuntarlo es escritura en prod (`tournaments.course_id`, `rondas_libres.course_id` de sus
+  grupos y `players.tee_id` a los tees equivalentes de la ficha nueva), así que va como migración por PR. Avisar a
+  Juanjo y no abrir el torneo hasta que esté aplicada.
 
 ## 3. Smoke test del flujo completo (5 min)
 
