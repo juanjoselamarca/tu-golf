@@ -24,7 +24,7 @@ const HOLES = Array.from({ length: 18 }, (_, i) => ({
 }))
 
 /** Fake supabase que cubre los chains de matchCourseInDB + getCourseDetails. */
-function fakeSupabase(): ToolExecutionContext['supabase'] {
+function fakeSupabase(genero: string | null = null): ToolExecutionContext['supabase'] {
   return {
     from(table: string) {
       if (table === 'courses') {
@@ -64,6 +64,10 @@ function fakeSupabase(): ToolExecutionContext['supabase'] {
             }
           },
         }
+      }
+      if (table === 'profiles') {
+        // leerGeneroDelPerfil: el género del jugador para elegir la ficha VARONES/DAMAS (LB-21).
+        return { select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: { genero }, error: null }) }) }) }
       }
       throw new Error(`tabla inesperada: ${table}`)
     },
