@@ -8,14 +8,46 @@ type Torneo = Record<string, unknown> & { id: string; status: string }
 let fila: Record<string, unknown> | null = null
 let torneos: Torneo[] = []
 let esOrganizador = false
+/** Sesión de quien abre la portada (null = anónimo). */
+let usuario: string | null = null
+/** Tarjetas en curso (`rondas_libres`) con su grupo de torneo. */
+let tarjetasDB: Array<{ id: string; codigo: string; admin_user_id: string; torneoSlug: string; grupo: string }> = []
+let fallaTarjetas = false
+/** Error de `auth.getUser()` (null = sin error). */
+let errorAuth: { name: string; status: number } | null = null
+/** `auth.getUser()` rechaza la promesa (excepción, no `error`). */
+let getUserRechaza = false
+const consultas: string[] = []
 
 const PUBLICOS = ['open', 'in_progress', 'closed', 'published']
 
 vi.mock('@/utils/supabase/server', () => ({
   createClient: async () => ({
+    auth: { getUser: async () => getUserRechaza ? Promise.reject(new Error('fetch failed')) : ({ data: { user: errorAuth ? null : usuario ? { id: usuario } : null }, error: errorAuth }) },
     from: (tabla: string) => {
+      consultas.push(tabla)
       const b: Record<string, unknown> = {}
-      for (const m of ['select', 'eq', 'in']) b[m] = () => b
+      let quien: string | null = null
+      let soloTorneos: string[] | null = null
+      for (const m of ['select', 'eq', 'order', 'limit']) b[m] = () => b
+      b.in = (c: string, v: string[]) => { if (c === 'tournament_groups.tournament_id') soloTorneos = v; return b }
+      // El join `tournament_groups!inner(tournament_id)` de la consulta: la tarjeta es de un torneo con ese id.
+      const delTorneoPedido = (slug: string) => !soloTorneos || torneos.some(t => t.slug === slug && soloTorneos!.includes(t.id))
+      b.match = (f: { admin_user_id: string; admin_mode: boolean }) => { quien = f.admin_mode ? f.admin_user_id : null; return b }
+      if (tabla === 'rondas_libres') {
+        b.then = (res: (v: unknown) => unknown) => Promise.resolve(fallaTarjetas
+          ? { data: null, error: { message: 'timeout' } }
+          : { data: tarjetasDB.filter(t => t.admin_user_id === quien && delTorneoPedido(t.torneoSlug)).map(t => ({ id: t.id, codigo: t.codigo, course_name: null })), error: null },
+        ).then(res)
+        return b
+      }
+      if (tabla === 'tournament_groups') {
+        b.then = (res: (v: unknown) => unknown) => Promise.resolve({
+          data: tarjetasDB.map(t => ({ ronda_libre_id: t.id, name: t.grupo, tournaments: { slug: t.torneoSlug, name: t.torneoSlug } })),
+          error: null,
+        }).then(res)
+        return b
+      }
       // RLS: tournaments → públicos o del organizador; la fila del evento → solo si se leen los dos torneos.
       const visibles = () => torneos.filter(t => esOrganizador || PUBLICOS.includes(t.status))
       b.maybeSingle = async () => {
@@ -31,6 +63,8 @@ vi.mock('@/utils/supabase/server', () => ({
 }))
 const notFound = vi.fn(() => { throw new Error('NEXT_NOT_FOUND') })
 vi.mock('next/navigation', () => ({ notFound: () => notFound() }))
+const captureError = vi.fn(async (..._a: unknown[]) => {})
+vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => captureError(...a) }))
 
 import EventoPage, { generateMetadata } from './page'
 
@@ -50,8 +84,23 @@ beforeEach(() => {
   fila = { id: 'e1', slug: 'lb-open-x', nombre: 'LB Open', organizer_id: 'u1', torneo_primero: 't1', torneo_segundo: 't2' }
   torneos = [PH, RYDER]
   esOrganizador = false
+  usuario = null
+  tarjetasDB = []
+  fallaTarjetas = false
+  errorAuth = null
+  getUserRechaza = false
+  consultas.length = 0
   notFound.mockClear()
+  captureError.mockClear()
+  vi.useRealTimers()
 })
+
+/** El día del evento, con los dos torneos iniciados. */
+function enJuego() {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-10T15:00:00Z'))
+  torneos = [{ ...PH, status: 'in_progress' }, { ...RYDER, status: 'in_progress' }]
+}
 
 describe('/evento/[slug]', () => {
   it('anónimo con los dos públicos: nombre, fecha, cancha y dos botones en el orden guardado', async () => {
@@ -87,6 +136,149 @@ describe('/evento/[slug]', () => {
     expect(cerrado.getAttribute('aria-disabled')).toBe('true')
     expect(cerrado.getAttribute('href')).toBeNull()
     expect(cerrado.textContent).toContain('Todavía no abre')
+  })
+
+  it('organizador (con un torneo en borrador) ve «Panel de <torneo>» en los dos', async () => {
+    esOrganizador = true
+    usuario = 'u1'
+    torneos = [RYDER, { ...PH, status: 'draft' }]
+    await renderPortada()
+    const paneles = screen.getAllByTestId('portada-panel')
+    expect(paneles.map(p => p.getAttribute('href'))).toEqual(['/organizador/lb-ryder/jugadores', '/organizador/lb-padre-hijo/jugadores'])
+    expect(paneles.map(p => p.textContent)).toEqual(['Panel de Ryder Junior vs Senior', 'Panel de Padre-Hijo'])
+  })
+
+  it('antes del evento: la ficha para inscribirse y sin «Entrar» (todavía no hay tarjetas)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-01T15:00:00Z'))
+    await renderPortada()
+    expect(screen.getAllByTestId('portada-boton')).toHaveLength(2)
+    expect(screen.queryByTestId('portada-en-vivo')).toBeNull()
+    expect(screen.queryByTestId('portada-entrar-para-anotar')).toBeNull()
+  })
+
+  describe('evento en juego: cada uno ve lo suyo', () => {
+    it('espectador anónimo: «Ver en vivo» en cada torneo, «Entrar» discreto y cero consultas de quién anota', async () => {
+      enJuego()
+      tarjetasDB = [{ id: 'r1', codigo: 'ABC123', admin_user_id: 'u-anota', torneoSlug: 'lb-ryder', grupo: 'Match 2' }]
+      await renderPortada()
+      const vivos = screen.getAllByTestId('portada-en-vivo')
+      expect(vivos.map(v => v.getAttribute('href'))).toEqual(['/torneo/lb-ryder/en-vivo', '/torneo/lb-padre-hijo/en-vivo'])
+      expect(vivos[0].textContent).toBe('Ver en vivo')
+      expect(screen.queryByTestId('portada-anotar')).toBeNull()
+      expect(screen.queryByTestId('portada-panel')).toBeNull()
+      const entrar = screen.getByTestId('portada-entrar-para-anotar')
+      expect(entrar.textContent).toBe('¿Anotas un grupo? Entrar')
+      expect(entrar.getAttribute('href')).toBe('/login?next=%2Fevento%2Flb-open-x')
+      // Privacidad: el anónimo no consulta tarjetas ni grupos (no recibe quién anota).
+      expect(consultas).not.toContain('rondas_libres')
+      expect(consultas).not.toContain('tournament_groups')
+    })
+
+    it('con sesión y sin rol: «Ver en vivo», sin «Entrar» ni «Anotar» ni panel', async () => {
+      enJuego()
+      usuario = 'u-mira'
+      tarjetasDB = [{ id: 'r1', codigo: 'ABC123', admin_user_id: 'u-anota', torneoSlug: 'lb-ryder', grupo: 'Match 2' }]
+      await renderPortada()
+      expect(screen.getAllByTestId('portada-en-vivo')).toHaveLength(2)
+      expect(screen.queryByTestId('portada-anotar')).toBeNull()
+      expect(screen.queryByTestId('portada-entrar-para-anotar')).toBeNull()
+      expect(screen.queryByTestId('portada-panel')).toBeNull()
+    })
+
+    it('anotador: «Anotar Match 2» directo a su tarjeta, solo en su torneo', async () => {
+      enJuego()
+      usuario = 'u-anota'
+      tarjetasDB = [
+        { id: 'r1', codigo: 'ABC123', admin_user_id: 'u-anota', torneoSlug: 'lb-ryder', grupo: 'Match 2' },
+        { id: 'r2', codigo: 'ZZZ999', admin_user_id: 'u-otro', torneoSlug: 'lb-padre-hijo', grupo: 'Salida 1' },
+        { id: 'r3', codigo: 'OTRO01', admin_user_id: 'u-anota', torneoSlug: 'otro-torneo', grupo: 'Grupo 1' },
+      ]
+      await renderPortada()
+      const anotar = screen.getAllByTestId('portada-anotar')
+      expect(anotar).toHaveLength(1)
+      expect(anotar[0].textContent).toBe('Anotar Match 2')
+      expect(anotar[0].getAttribute('href')).toBe('/ronda-libre/ABC123/score-grupo')
+      expect(anotar[0].closest('section')?.getAttribute('aria-label')).toBe('Ryder Junior vs Senior')
+      expect(screen.getAllByTestId('portada-en-vivo')).toHaveLength(2)
+      expect(screen.queryByTestId('portada-entrar-para-anotar')).toBeNull()
+    })
+
+    it('anotador en los dos torneos: un «Anotar» en cada tarjeta, el de su torneo', async () => {
+      enJuego()
+      usuario = 'u-anota'
+      tarjetasDB = [
+        { id: 'r1', codigo: 'ABC123', admin_user_id: 'u-anota', torneoSlug: 'lb-ryder', grupo: 'Match 2' },
+        { id: 'r2', codigo: 'PH0004', admin_user_id: 'u-anota', torneoSlug: 'lb-padre-hijo', grupo: 'Salida 4' },
+      ]
+      await renderPortada()
+      const anotar = screen.getAllByTestId('portada-anotar')
+      expect(anotar.map(a => [a.closest('section')?.getAttribute('aria-label'), a.textContent, a.getAttribute('href')])).toEqual([
+        ['Ryder Junior vs Senior', 'Anotar Match 2', '/ronda-libre/ABC123/score-grupo'],
+        ['Padre-Hijo', 'Anotar Salida 4', '/ronda-libre/PH0004/score-grupo'],
+      ])
+    })
+
+    it('Auth caído (error pasajero): portada de espectador con aviso y «Reintentar», sin «Entrar»', async () => {
+      enJuego()
+      usuario = 'u-anota'
+      errorAuth = { name: 'AuthRetryableFetchError', status: 503 }
+      await renderPortada()
+      expect(screen.getAllByTestId('portada-en-vivo')).toHaveLength(2)
+      expect(screen.getByTestId('portada-reintentar')).toBeTruthy()
+      expect(screen.queryByTestId('portada-entrar-para-anotar')).toBeNull()
+      expect(consultas).not.toContain('rondas_libres')
+    })
+
+    it('getUser rechaza (excepción): portada de espectador con aviso, sin «Entrar», y se registra', async () => {
+      enJuego()
+      usuario = 'u-anota'
+      getUserRechaza = true
+      await renderPortada()
+      expect(screen.getAllByTestId('portada-en-vivo')).toHaveLength(2)
+      expect(screen.getByTestId('portada-reintentar')).toBeTruthy()
+      expect(screen.queryByTestId('portada-entrar-para-anotar')).toBeNull()
+      expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ context: 'evento.portada.get_user' }))
+    })
+
+    it('sin cookie (AuthSessionMissingError): anónimo normal, sin aviso', async () => {
+      enJuego()
+      errorAuth = { name: 'AuthSessionMissingError', status: 400 }
+      await renderPortada()
+      expect(screen.queryByTestId('portada-sin-lectura')).toBeNull()
+      expect(screen.getByTestId('portada-entrar-para-anotar')).toBeTruthy()
+    })
+
+    it('organizador: «Ver en vivo» y «Panel de <torneo>» en cada torneo', async () => {
+      enJuego()
+      usuario = 'u1'
+      await renderPortada()
+      expect(screen.getAllByTestId('portada-en-vivo')).toHaveLength(2)
+      expect(screen.getAllByTestId('portada-panel')).toHaveLength(2)
+    })
+
+    it('si no se puede leer si anota: la portada sale igual, avisa y registra el error', async () => {
+      enJuego()
+      usuario = 'u-anota'
+      fallaTarjetas = true
+      await renderPortada()
+      expect(screen.getAllByTestId('portada-en-vivo')).toHaveLength(2)
+      expect(screen.getByTestId('portada-sin-lectura').textContent).toContain('No pudimos revisar si anotas un grupo.')
+      const reintentar = screen.getByTestId('portada-reintentar')
+      expect(reintentar.textContent).toBe('Reintentar')
+      expect(reintentar.getAttribute('href')).toBe('/evento/lb-open-x')
+      expect(captureError).toHaveBeenCalledTimes(1)
+    })
+
+    it('terminado: vuelve a la ficha, sin «Ver en vivo» ni «Entrar»', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2026-12-20T15:00:00Z'))
+      torneos = [{ ...PH, status: 'closed' }, { ...RYDER, status: 'closed' }]
+      await renderPortada()
+      expect(screen.getAllByTestId('portada-boton')).toHaveLength(2)
+      expect(screen.queryByTestId('portada-en-vivo')).toBeNull()
+      expect(screen.queryByTestId('portada-entrar-para-anotar')).toBeNull()
+    })
   })
 
   it('desvinculado (sin fila) o slug inexistente: 404', async () => {

@@ -37,8 +37,8 @@ export function enlacesDeRondaLibre(
 }
 
 /**
- * Un torneo se invita a seguir por su página pública (`/torneo/<slug>`): `/en-vivo` pide sesión (cuenta
- * gratis basta), y quien recibe el link por WhatsApp sin cuenta se toparía con el login.
+ * Un torneo se invita a seguir por su ficha pública (`/torneo/<slug>`), que lleva al en vivo. `/en-vivo` también es
+ * público (sin sesión arma la vista del anónimo); la ficha sigue siendo la entrada del link.
  */
 export function enlacesDeTorneo(slug: string, nombre: string): EnlacesDeLaRonda {
   return { seguir: buildFollowTournamentShare({ tournamentName: nombre, url: `${SITE_URL}/torneo/${slug}` }) }

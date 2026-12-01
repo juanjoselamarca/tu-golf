@@ -129,19 +129,34 @@ export const MAX_TARJETAS_QUE_ANOTO = 10
 /**
  * «Tus tarjetas»: rondas EN CURSO que anota `userId` (`anotaLaRonda`: modo admin y `admin_user_id`), las de torneo primero y, dentro, la más reciente
  * arriba. Un error de la base se propaga (Mi Golf lo captura y no muestra la sección).
+ *
+ * `torneoIds`: solo las tarjetas de grupo de esos torneos (la portada /evento/[slug] pide las de sus dos torneos). El
+ * filtro va en la consulta (join con `tournament_groups`), así el tope no se gasta en tarjetas de otros torneos.
+ * Lista vacía = ninguna tarjeta, sin consultar.
  */
-export async function fetchTarjetasQueAnoto(supabase: Lector, userId: string): Promise<TarjetaQueAnoto[]> {
-  const { data, error } = await supabase
+export async function fetchTarjetasQueAnoto(
+  supabase: Lector,
+  userId: string,
+  opciones: { torneoIds?: readonly string[] } = {},
+): Promise<TarjetaQueAnoto[]> {
+  const { torneoIds } = opciones
+  if (torneoIds && torneoIds.length === 0) return []
+  const columnas: string = torneoIds
+    ? 'id, codigo, course_name, created_at, tournament_groups!inner(tournament_id)'
+    : 'id, codigo, course_name, created_at'
+  const base = supabase
     .from('rondas_libres')
-    .select('id, codigo, course_name, created_at')
+    .select(columnas)
     // El anotador de la tarjeta: la regla de `anotaLaRonda` como filtro (`filtroQuienAnota`), solo en curso.
     .match(filtroQuienAnota(userId))
     .eq('estado', RONDA_EN_CURSO)
+  const filtrada = torneoIds ? base.in('tournament_groups.tournament_id', [...torneoIds]) : base
+  const { data, error } = await filtrada
     .order('created_at', { ascending: false })
     .order('id', { ascending: true })
     .limit(MAX_TARJETAS_QUE_ANOTO)
   if (error) throw error
-  const filas = (data ?? []) as Array<{ id: string; codigo: string; course_name: string | null }>
+  const filas = (data ?? []) as unknown as Array<{ id: string; codigo: string; course_name: string | null }>
   const torneos = await torneosDeLasRondas(supabase, filas.map(f => f.id))
   return ordenarTarjetasQueAnoto(filas.map(f => ({
     rondaId: f.id,

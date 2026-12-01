@@ -312,7 +312,7 @@ describe('F7.2 — Validation (peso 2)', () => {
 describe('F7.3 — First login UX (peso 3)', () => {
 
   it('after email/password login: redirects to redirectTo param (default /dashboard)', () => {
-    // login/page.tsx handleSubmit: if no error → router.push(redirectTo)
+    // login/page.tsx handleSubmit: if no error → navegarTrasEntrar(redirectTo) (navegación dura)
     // redirectTo defaults to '/dashboard' if no ?redirect= or ?next= param
     const defaultRedirect = '/dashboard'
     expect(defaultRedirect).toBe('/dashboard')

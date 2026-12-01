@@ -1,19 +1,42 @@
 // Portada del «Torneo dos formatos» (/evento/[slug]): nombre del evento, fecha, cancha y un botón grande por torneo,
-// en el orden guardado (arriba el que se juega primero). Cada botón lleva a la ficha normal /torneo/[slug].
+// en el orden guardado (arriba el que se juega primero). Antes y después del juego cada botón lleva a la ficha normal
+// /torneo/[slug]; con el torneo en juego, la tarjeta muestra las acciones de quien mira (`entradaDelTorneo`):
+// «Anotar <grupo>» al anotador, «Ver en vivo» a todos y «Panel de <torneo>» al organizador.
 // Primera pantalla del jugador que abre el link de WhatsApp: una mano, al sol, modo claro y oscuro por tokens.
 
 import Link from 'next/link'
 import type { CSSProperties } from 'react'
 import { ChevronRight } from '@/components/icons'
+import { buttonClassName } from '@/components/ui/button-classes'
 import { formatDate } from '@/lib/format'
+import { loginUrl } from '@/lib/auth/login-url'
 import { badgeDelTorneo } from '@/golf/tournament-status'
-import { bajadaDelTorneo, botonAbierto, mismaFechaDeInicio } from '@/golf/torneo/dos-formatos'
+import { bajadaDelTorneo, mismaFechaDeInicio } from '@/golf/torneo/dos-formatos'
+import {
+  entradaDelTorneo, ofrecerEntrarParaAnotar, type EntradaDelTorneo, type TarjetaQueAnotaEnElEvento,
+} from '@/golf/torneo/entrada-del-evento'
 import { canchaDelTorneo, type EventoDosFormatos, type TorneoDelEvento } from '@/lib/data/torneos-dos-formatos'
+
+/** Quién abre la portada. `userId` null = sin sesión. */
+export interface QuienMira {
+  userId: string | null
+  /** Tarjetas en curso del evento que anota (`fetchTarjetasQueAnoto`, filtradas a los dos torneos). */
+  tarjetas: TarjetaQueAnotaEnElEvento[]
+  /** No se pudo leer si anota: la portada lo dice en vez de esconder su botón sin aviso. */
+  sinLecturaDeTarjetas: boolean
+}
+
+export const COPY_ENTRAR_PARA_ANOTAR = '¿Anotas un grupo? Entrar'
+export const COPY_SIN_LECTURA_DE_TARJETAS = 'No pudimos revisar si anotas un grupo.'
+export const COPY_REINTENTAR = 'Reintentar'
+
+const SIN_SESION: QuienMira = { userId: null, tarjetas: [], sinLecturaDeTarjetas: false }
 
 interface Props {
   evento: EventoDosFormatos
   /** «Ahora» del servidor: el badge de cada torneo depende de la fecha (en vivo, finalizado). */
   ahora: Date
+  quien?: QuienMira
 }
 
 const boton: CSSProperties = {
@@ -30,8 +53,18 @@ const boton: CSSProperties = {
   WebkitTapHighlightColor: 'transparent',
 }
 
-function ContenidoDelBoton({ torneo, ahora, abierto, conFecha }: {
-  torneo: TorneoDelEvento; ahora: Date; abierto: boolean; conFecha: boolean
+/** «Panel de <torneo>»: pisa el alto fijo del botón (h-12) y deja que el texto envuelva, mínimo 48 px. */
+const panelAltoLibre: CSSProperties = {
+  height: 'auto',
+  minHeight: '48px',
+  paddingTop: '12px',
+  paddingBottom: '12px',
+  textAlign: 'center',
+  overflowWrap: 'anywhere',
+}
+
+function ContenidoDelBoton({ torneo, ahora, abierto, conFecha, conFlecha }: {
+  torneo: TorneoDelEvento; ahora: Date; abierto: boolean; conFecha: boolean; conFlecha: boolean
 }) {
   const badge = badgeDelTorneo(torneo, ahora, 'player', 'lista')
   return (
@@ -59,17 +92,54 @@ function ContenidoDelBoton({ torneo, ahora, abierto, conFecha }: {
           {abierto ? badge.label : 'Todavía no abre'}
         </span>
       </span>
-      {abierto && <ChevronRight size={24} strokeWidth={1.75} aria-hidden="true" style={{ flexShrink: 0, color: 'var(--text-2)' }} />}
+      {conFlecha && <ChevronRight size={24} strokeWidth={1.75} aria-hidden="true" style={{ flexShrink: 0, color: 'var(--text-2)' }} />}
     </>
   )
 }
 
-export function PortadaDosFormatos({ evento, ahora }: Props) {
+/** Torneo en juego (o con una tarjeta que anota quien mira): datos arriba, acciones abajo. */
+function TorneoEnJuego({ torneo, ahora, conFecha, entrada }: {
+  torneo: TorneoDelEvento; ahora: Date; conFecha: boolean; entrada: EntradaDelTorneo
+}) {
+  return (
+    <section
+      aria-label={torneo.name}
+      style={{ ...boton, flexDirection: 'column', alignItems: 'stretch', gap: '16px' }}
+      data-testid="portada-torneo-en-juego"
+    >
+      <span style={{ display: 'flex', alignItems: 'center' }}>
+        <ContenidoDelBoton torneo={torneo} ahora={ahora} abierto conFecha={conFecha} conFlecha={false} />
+      </span>
+      <span style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        {entrada.anotar.map(a => (
+          <Link key={a.href} href={a.href} className={buttonClassName({ variant: 'commit', size: 'lg', fullWidth: true })} data-testid="portada-anotar">
+            {a.etiqueta}
+          </Link>
+        ))}
+        {entrada.verEnVivo && (
+          <Link
+            href={entrada.verEnVivo.href}
+            className={buttonClassName({ variant: entrada.verEnVivo.principal ? 'nav' : 'ghost', size: 'lg', fullWidth: true })}
+            data-testid="portada-en-vivo"
+          >
+            {entrada.verEnVivo.etiqueta}
+          </Link>
+        )}
+      </span>
+    </section>
+  )
+}
+
+export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION }: Props) {
   // Fechas distintas (el selector permite «Otras fechas»): la cabecera no afirma una sola; cada botón lleva la suya.
   const mismaFecha = mismaFechaDeInicio(evento.primero.date_start, evento.segundo.date_start)
   const fecha = mismaFecha && evento.primero.date_start ? formatDate(evento.primero.date_start, 'long') : null
   const cancha = canchaDelTorneo(evento.primero)
   const datos = [fecha, cancha].filter(Boolean).join(' · ')
+  const torneos = [evento.primero, evento.segundo].map(torneo => ({
+    torneo,
+    entrada: entradaDelTorneo(torneo, ahora, quien.userId, quien.tarjetas),
+  }))
 
   return (
     <main style={{ minHeight: '100dvh', background: 'var(--bg)', color: 'var(--text)' }}>
@@ -80,20 +150,57 @@ export function PortadaDosFormatos({ evento, ahora }: Props) {
         </h1>
         {datos && <p style={{ margin: '8px 0 0', fontSize: '16px', color: 'var(--text-2)' }}>{datos}</p>}
 
+        {quien.sinLecturaDeTarjetas && (
+          <div role="status" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '16px' }} data-testid="portada-sin-lectura">
+            <span style={{ fontSize: '15px', color: 'var(--text)' }}>{COPY_SIN_LECTURA_DE_TARJETAS}</span>
+            {/* <a> y no <Link>: recarga de verdad (el caché del router devolvería la misma página sin releer). */}
+            <a href={`/evento/${evento.slug}`} className={buttonClassName({ variant: 'nav', size: 'md' })} data-testid="portada-reintentar">
+              {COPY_REINTENTAR}
+            </a>
+          </div>
+        )}
+
         <nav aria-label="Torneos del evento" style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '24px' }}>
-          {[evento.primero, evento.segundo].map(torneo => {
-            const abierto = botonAbierto(torneo)
-            return abierto ? (
-              <Link key={torneo.id} href={`/torneo/${torneo.slug}`} style={boton} data-testid="portada-boton">
-                <ContenidoDelBoton torneo={torneo} ahora={ahora} abierto conFecha={!mismaFecha} />
-              </Link>
-            ) : (
-              <div key={torneo.id} role="link" aria-disabled="true" style={{ ...boton, color: 'var(--text-2)', borderStyle: 'dashed' }} data-testid="portada-boton-cerrado">
-                <ContenidoDelBoton torneo={torneo} ahora={ahora} abierto={false} conFecha={!mismaFecha} />
-              </div>
-            )
-          })}
+          {torneos.map(({ torneo, entrada }) => (
+            <div key={torneo.id} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              {entrada.verEnVivo ? (
+                <TorneoEnJuego torneo={torneo} ahora={ahora} conFecha={!mismaFecha} entrada={entrada} />
+              ) : entrada.ficha ? (
+                <Link href={entrada.ficha} style={boton} data-testid="portada-boton">
+                  <ContenidoDelBoton torneo={torneo} ahora={ahora} abierto conFecha={!mismaFecha} conFlecha />
+                </Link>
+              ) : (
+                <div role="link" aria-disabled="true" style={{ ...boton, color: 'var(--text-2)', borderStyle: 'dashed' }} data-testid="portada-boton-cerrado">
+                  <ContenidoDelBoton torneo={torneo} ahora={ahora} abierto={false} conFecha={!mismaFecha} conFlecha={false} />
+                </div>
+              )}
+              {entrada.panel && (
+                <Link
+                  href={entrada.panel.href}
+                  className={buttonClassName({ variant: 'ghost', size: 'md', fullWidth: true })}
+                  // Alto automático: un nombre de torneo largo baja a dos líneas sin montarse sobre la tarjeta siguiente.
+                  style={panelAltoLibre}
+                  data-testid="portada-panel"
+                >
+                  {entrada.panel.etiqueta}
+                </Link>
+              )}
+            </div>
+          ))}
         </nav>
+
+        {/* Sin saber si hay sesión (Auth caído) no se ofrece «Entrar»: con sesión, /login lo manda a /dashboard. */}
+        {!quien.sinLecturaDeTarjetas && ofrecerEntrarParaAnotar(quien.userId, torneos.map(t => t.entrada)) && (
+          <p style={{ margin: '24px 0 0', textAlign: 'center' }}>
+            <Link
+              href={loginUrl(`/evento/${evento.slug}`)}
+              className={buttonClassName({ variant: 'ghost', size: 'md' })}
+              data-testid="portada-entrar-para-anotar"
+            >
+              {COPY_ENTRAR_PARA_ANOTAR}
+            </Link>
+          </p>
+        )}
       </div>
     </main>
   )

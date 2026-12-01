@@ -2,11 +2,11 @@
 
 import { Suspense, useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
 import { useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
 import { useToast } from '@/hooks/useToast'
-import { sanitizeNext, DEFAULT_NEXT, registerUrl } from '@/lib/auth/login-url'
+import { sanitizeNext, DEFAULT_NEXT, registerUrl, navegarTrasEntrar } from '@/lib/auth/login-url'
+import { useAlVolverDesdeBfcache } from '@/hooks/useAlVolverDesdeBfcache'
 import { Eye, EyeOff, Loader2 } from '@/components/icons'
 
 function GoogleIcon() {
@@ -44,7 +44,6 @@ function translateLoginError(message: string): { title: string; body: string; ty
 }
 
 function LoginContent() {
-  const router  = useRouter()
   const { showError, showWarning } = useToast()
   const searchParams = useSearchParams()
   // Sólo rutas internas: `next` viene en la URL y un link armado podía mandar
@@ -56,6 +55,8 @@ function LoginContent() {
   const [password, setPassword] = useState('')
   const [showPwd, setShowPwd] = useState(false)
   const [loading, setLoading] = useState(false)
+  // Volver atrás tras entrar puede restaurar esta página desde el bfcache con el botón cargando.
+  useAlVolverDesdeBfcache(() => setLoading(false))
 
   const handleGoogle = async () => {
     // Guardar destino en localStorage como fallback para WhatsApp WebView
@@ -86,7 +87,7 @@ function LoginContent() {
       else showError(title, body)
       setLoading(false)
     } else {
-      router.push(redirectTo)
+      navegarTrasEntrar(redirectTo)
     }
   }
 

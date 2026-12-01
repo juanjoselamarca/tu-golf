@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, it, expect } from 'vitest'
-import { sanitizeNext, loginUrl, registerUrl, DEFAULT_NEXT } from '@/lib/auth/login-url'
+import { sanitizeNext, loginUrl, registerUrl, DEFAULT_NEXT, navegarTrasEntrar } from '@/lib/auth/login-url'
 
 describe('DEFAULT_NEXT', () => {
   it('es /dashboard', () => {
@@ -204,5 +204,24 @@ describe('canario: links a login/registro solo vía loginUrl()/registerUrl()', (
     const navbar = fs.readFileSync(path.join(SRC, 'components', 'Navbar.tsx'), 'utf8')
     expect(navbar).not.toMatch(/href=["']\/login["']/)
     expect(navbar.match(/href=\{loginUrl\(pathname\)\}/g)?.length).toBe(2)
+  })
+})
+
+describe('navegarTrasEntrar (vuelta tras entrar con email)', () => {
+  it('navega DURO al destino saneado (nada de caché del router con la vista anónima)', () => {
+    const vistos: string[] = []
+    const ubicacion = { assign: (u: string | URL) => { vistos.push(String(u)) } }
+    navegarTrasEntrar('/evento/lb-open-x', ubicacion)
+    navegarTrasEntrar('https://phishing.example', ubicacion)
+    navegarTrasEntrar('/dashboard?welcome=true', ubicacion)
+    expect(vistos).toEqual(['/evento/lb-open-x', '/dashboard', '/dashboard?welcome=true'])
+  })
+
+  it('login y register vuelven con navegarTrasEntrar, nunca con router.push', () => {
+    for (const rel of ['app/login/page.tsx', 'app/register/page.tsx']) {
+      const src = fs.readFileSync(path.join(process.cwd(), 'src', rel), 'utf8')
+      expect(src, rel).toContain('navegarTrasEntrar(')
+      expect(src, rel).not.toMatch(/router\.push\(/)
+    }
   })
 })

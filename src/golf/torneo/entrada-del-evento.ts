@@ -1,0 +1,106 @@
+// La portada del «Torneo dos formatos» (/evento/[slug]) como entrada única por link (LB Open 10-dic-2026): el mismo
+// link de WhatsApp le muestra a cada uno lo suyo, sin que nadie elija su nombre.
+//  - Espectador (anónimo, o con sesión sin rol): antes del juego, la ficha (inscribirse); con el torneo en juego,
+//    «Ver en vivo».
+//  - Anotador: «Anotar <grupo>» directo a su tarjeta. Quién anota lo decide la tarjeta (`anotaLaRonda`); acá llegan ya
+//    filtradas por esa regla (`fetchTarjetasQueAnoto`), nunca se vuelve a decidir.
+//  - Organizador: además «Panel de <torneo>».
+// Reglas puras; los datos los arma `src/app/evento/[slug]/page.tsx`.
+
+import { botonAbierto } from './dos-formatos'
+import { estadoDelTorneo, torneoAceptaScores, type EstadoDelTorneo } from '../tournament-live-status'
+
+/** Una tarjeta en curso que anota quien mira la portada, ya con la ruta de su scorer. */
+export interface TarjetaQueAnotaEnElEvento {
+  torneoSlug: string
+  /** Nombre del grupo de salida («Match 2», «Salida 3»); null si el grupo no tiene nombre. */
+  grupo: string | null
+  href: string
+}
+
+export interface TorneoDeLaEntrada {
+  slug: string
+  name: string
+  status: string | null
+  date_start: string | null
+  date_end?: string | null
+  organizer_id: string
+}
+
+export interface AccionDeLaEntrada {
+  href: string
+  etiqueta: string
+}
+
+export interface EntradaDelTorneo {
+  estado: EstadoDelTorneo
+  /** Iniciado y público (`torneoAceptaScores`): ya tiene tarjetas que anotar, aunque la fecha sea mañana. */
+  iniciado: boolean
+  /** Antes o después del juego la tarjeta entera lleva a la ficha; null = en juego (botones) o borrador (cerrada). */
+  ficha: string | null
+  /** «Anotar <grupo>»: la acción principal de quien anota una tarjeta de este torneo. */
+  anotar: AccionDeLaEntrada[]
+  /** «Ver en vivo» con el torneo en juego; `principal` si quien mira no anota nada en él. */
+  verEnVivo: (AccionDeLaEntrada & { principal: boolean }) | null
+  /** «Panel de <torneo>», solo para el organizador del torneo. */
+  panel: AccionDeLaEntrada | null
+}
+
+export const ETIQUETA_VER_EN_VIVO = 'Ver en vivo'
+/** «Panel de Padre-Hijo»: el nombre dice de qué torneo es (el link va bajo la tarjeta, no dentro). */
+export function etiquetaPanel(nombreDelTorneo: string): string {
+  return `Panel de ${nombreDelTorneo.trim()}`
+}
+
+/** «Anotar Match 2». Sin nombre de grupo, «Anotar tu tarjeta». */
+export function etiquetaAnotar(grupo: string | null | undefined): string {
+  const g = grupo?.trim()
+  return g ? `Anotar ${g}` : 'Anotar tu tarjeta'
+}
+
+export function rutaEnVivoDelTorneo(slug: string): string {
+  return `/torneo/${encodeURIComponent(slug)}/en-vivo`
+}
+
+export function rutaPanelDelTorneo(slug: string): string {
+  return `/organizador/${encodeURIComponent(slug)}/jugadores`
+}
+
+/**
+ * Lo que la portada le ofrece a quien la mira en un torneo. Una tarjeta que anota manda sobre el estado de pantalla:
+ * si la tarjeta sigue en curso, el anotador la encuentra aunque la fecha ya diga «Finalizado» (el servidor decide con
+ * el status escrito, no con la fecha).
+ */
+export function entradaDelTorneo(
+  torneo: TorneoDeLaEntrada,
+  ahora: Date,
+  userId: string | null,
+  tarjetas: ReadonlyArray<TarjetaQueAnotaEnElEvento>,
+): EntradaDelTorneo {
+  const estado = estadoDelTorneo(torneo, ahora)
+  const publico = botonAbierto(torneo)
+  const anotar = userId
+    ? tarjetas.filter(t => t.torneoSlug === torneo.slug).map(t => ({ href: t.href, etiqueta: etiquetaAnotar(t.grupo) }))
+    : []
+  const enJuego = publico && (estado === 'en_curso' || anotar.length > 0)
+  return {
+    estado,
+    iniciado: publico && torneoAceptaScores(torneo.status),
+    ficha: publico && !enJuego ? `/torneo/${torneo.slug}` : null,
+    anotar,
+    verEnVivo: enJuego ? { href: rutaEnVivoDelTorneo(torneo.slug), etiqueta: ETIQUETA_VER_EN_VIVO, principal: anotar.length === 0 } : null,
+    panel: userId && torneo.organizer_id === userId ? { href: rutaPanelDelTorneo(torneo.slug), etiqueta: etiquetaPanel(torneo.name) } : null,
+  }
+}
+
+/**
+ * ¿Se le ofrece «¿Anotas un grupo? Entrar» a quien no tiene sesión? Con algún torneo en juego o ya iniciado (el
+ * organizador puede iniciarlo la víspera: las tarjetas ya existen aunque la fecha diga «Por jugar»). Antes de iniciar
+ * no hay tarjeta que anotar (la arma el inicio) y entrar no le mostraría nada nuevo.
+ */
+export function ofrecerEntrarParaAnotar(
+  userId: string | null,
+  entradas: ReadonlyArray<Pick<EntradaDelTorneo, 'verEnVivo' | 'iniciado'>>,
+): boolean {
+  return !userId && entradas.some(e => e.verEnVivo != null || e.iniciado)
+}
