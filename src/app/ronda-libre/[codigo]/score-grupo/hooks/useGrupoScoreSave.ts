@@ -130,6 +130,11 @@ export interface ResultadoEnvio {
   sesionPerdida?: boolean
   /** Rebotó un golpe de un equipo ya terminado (apartado y avisado): «Terminar mi equipo» no sigue. */
   equipoTerminado?: boolean
+  /**
+   * Tarjeta de torneo: en este envío el servidor dijo que la anota otro (centinela: guardó lo enviado como tardío, o
+   * tarjeta ajena). Lo de esta pantalla ya no es la tarjeta: el cierre no sigue.
+   */
+  otroAnotador?: boolean
 }
 
 /**
@@ -204,6 +209,11 @@ export function useGrupoScoreSave(input: {
   const avisoDefinitivoRef = useRef(false)
   /** Tarjetas rechazadas en firme en esta sesión y todavía no aceptadas (id → código del rechazo). */
   const rechazadasRef = useRef(new Map<string, string>())
+  /**
+   * Cuántos ciclos de envío vieron que la tarjeta la anota otro (centinela o ajena). Un contador, no un booleano: un
+   * envío lo compara antes y después, y la vuelta extra anidada (`sincronizarRef`) no le borra lo visto.
+   */
+  const otroAnotadorVistoRef = useRef(0)
   /** Tarjetas que el servidor confirmó fuera de la ronda (P0001 con la ronda viva): apartadas, no bloquean. */
   const fueraDeRondaRef = useRef(new Set<string>())
   /**
@@ -445,7 +455,7 @@ export function useGrupoScoreSave(input: {
       // Terminado también se relee: si era el único de este celular, la carga lleva a la vista en vivo («Corregir»).
       if (equipoPerdido || equipoYaTerminado) porCelularRef.current?.alPerderEquipo()
       if (faltaUnJugador) alFaltarUnJugadorRef.current?.()
-      if (otroAnotador) alCambiarElAnotadorRef.current?.()
+      if (otroAnotador) { otroAnotadorVistoRef.current++; alCambiarElAnotadorRef.current?.() }
       if (noExiste) {
         // Igual que el scorer individual: se borra toda la copia local de la ronda, se avisa y se sale.
         rondaBorradaRef.current = true
@@ -556,6 +566,7 @@ export function useGrupoScoreSave(input: {
     }
     // Sólo Finalizar silencia, y deja el silencio como estaba: la vuelta extra (`sincronizarRef`, sin opciones)
     // corre dentro de su ciclo y no debe des-silenciarlo (salía el genérico encima del aviso con nombre).
+    const otroAnotadorAntes = otroAnotadorVistoRef.current
     const silenciar = Boolean(opciones?.reintentarRechazados)
     const silencioPrevio = silenciarAvisoRef.current
     if (silenciar) silenciarAvisoRef.current = true
@@ -571,7 +582,11 @@ export function useGrupoScoreSave(input: {
       .filter(([id]) => despues.has(id) && Object.keys(pendientes[id] ?? {}).length === 0)
       .map(([id, code]) => ({ id, code }))
     const estado = rondaCerradaRef.current ? 'ronda_cerrada' : 'ronda_abierta'
-    return { estado, rechazadas, sesionPerdida: sesionPerdidaRef.current, equipoTerminado: hayEquipoTerminadoConApartados(equiposTerminadosRef.current, antes, leerRechazados(codigo)) }
+    return {
+      estado, rechazadas, sesionPerdida: sesionPerdidaRef.current,
+      equipoTerminado: hayEquipoTerminadoConApartados(equiposTerminadosRef.current, antes, leerRechazados(codigo)),
+      otroAnotador: otroAnotadorVistoRef.current > otroAnotadorAntes,
+    }
   }, [enviarTodo, ronda, codigo])
 
   useEffect(() => {

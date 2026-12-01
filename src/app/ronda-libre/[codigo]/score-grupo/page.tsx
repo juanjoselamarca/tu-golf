@@ -135,7 +135,7 @@ function ScorerDeGrupo() {
   const fueraDelHoyo = useMemo(() => (esSkins ? { setFuera, fueraRef } : undefined), [esSkins, setFuera, fueraRef])
   const fueraSkins = esSkins ? fuera : undefined
   // Tarjeta de torneo con un anotador: si el organizador la pasa a otro teléfono, este deja de anotar.
-  const tarjeta = useAnotadorVigente({ ronda, codigo, userId: authUserId })
+  const tarjeta = useAnotadorVigente({ ronda, codigo, userId: authUserId, turnoPintado })
   const anotadorDeLaTarjeta = useMemo(() => ({ estado: tarjeta.estado, alCambiarElAnotador: tarjeta.releer }), [tarjeta.estado, tarjeta.releer])
   // Se la devolvieron (A→B→A, por turno): repinta desde el servidor (lo que anotó el otro) antes de seguir anotando.
   useTarjetaDeVuelta({
@@ -208,7 +208,7 @@ function ScorerDeGrupo() {
   const congelada = tarjetaCongelada({ finalizing, discarding, anotadorEnCurso: anotador.enCurso, terminando, repintando })
   // Drives del scramble (solo los equipos que los anotan; en el resto, nada cambia).
   const drivesDe = useDrivesDelScorer({
-    codigo, drivesMinimo: ronda?.drives_minimo ?? null, teamEquipos, setTeamEquipos, ordenHoyos, currentHole, conexion, deshabilitado: congelada,
+    codigo, drivesMinimo: ronda?.drives_minimo ?? null, teamEquipos, setTeamEquipos, ordenHoyos, currentHole, conexion, deshabilitado: congelada, turnoPintado,
   })
 
   const board = useGrupoScoreboard({
@@ -542,6 +542,7 @@ function ScorerDeGrupo() {
         finalizing={cerrando}
         terminaEquipo={unCelularPorEquipo}
         congelada={congelada}
+        actualizando={repintando}
         onPrev={nav.goToPrevHole}
         onNext={siguienteConDrive}
         onFinalize={finalizarConDrives}

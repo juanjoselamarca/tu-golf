@@ -811,6 +811,22 @@ describe('useRondaGrupoData — la tarjeta de torneo vuelve a este teléfono (A�
     expect(result.current.turnoPintado).toBe(1)
   })
 
+  it('si la lectura del repintado lanza (un bug): no queda congelada, corre el reintento de 15 s y repinta (Fable PR2 2ª, P2-2)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    carga.valor = { estado: 'ok', ronda: { ...RONDA, es_demo: true } } // redirige…
+    replace.mockImplementationOnce(() => { throw new Error('navegación') }) // …y la navegación revienta
+    await act(async () => { await result.current.repintarDesdeElServidor() })
+    expect(result.current.repintando).toBe(true)
+    expect(result.current.conexion).toBe('sin_conexion')
+    carga.valor = { estado: 'ok', ronda: { ...RONDA, anotador_turno: 2 } }
+    await act(async () => { await vi.advanceTimersByTimeAsync(REINTENTO_CARGA_MS + 50) })
+    await waitFor(() => expect(result.current.repintando).toBe(false))
+    expect(result.current.turnoPintado).toBe(2)
+    expect(result.current.conexion).toBe('ok')
+  })
+
   it('con golpes en la cola no se borra el respaldo: lo pendiente sigue por encima', async () => {
     const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
     await waitFor(() => expect(result.current.loading).toBe(false))

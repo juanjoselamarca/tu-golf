@@ -11,7 +11,7 @@ import { hayPendientes, esIdDeEquipo, equipoIdDeClave } from '@/lib/ronda/score-
 import { marcarRespaldosDeRondaCerrada } from '@/lib/ronda/respaldo-local'
 import { hayDrivesPendientes, reenviarDrivesPendientes, PLAZO_DRIVES_AL_FINALIZAR_MS } from '@/lib/ronda/drives-pendientes'
 import { avisoFinalizarSinSesion } from '@/lib/auth/aviso-sesion-cerrada'
-import { AVISO_RONDA_YA_FINALIZADA, avisoTarjetasNoGuardadas } from '@/components/ronda/finalizar-copy'
+import { AVISO_FINALIZAR_OTRO_ANOTADOR, AVISO_RONDA_YA_FINALIZADA, avisoTarjetasNoGuardadas } from '@/components/ronda/finalizar-copy'
 import type { EquipoDelScorer } from '@/lib/data/ronda-libre-scorer'
 import type { RondaLibre } from '@/types/ronda'
 import type { ResultadoEnvio } from './useGrupoScoreSave'
@@ -42,6 +42,14 @@ export function resolverEnvioDelCierre(envio: ResultadoEnvio, ctx: {
     addToast({ ...AVISO_RONDA_YA_FINALIZADA, type: 'info' })
     marcarRespaldosDeRondaCerrada(codigo)
     return 'cerrada'
+  }
+  // Tarjeta de torneo que cambió de anotador en pleno cierre (A→B, o A→B→A con la pantalla sin repintar): lo enviado
+  // quedó como tardío o apartado, y cerrar mandaría esta tarjeta vieja al historial encima de lo que anotó el otro. La
+  // pantalla ya relee el anotador (pasa a «Esta tarjeta ahora la anota…» o repinta si volvió).
+  if (envio.otroAnotador) {
+    addToast({ ...AVISO_FINALIZAR_OTRO_ANOTADOR, type: 'info', duration: 7000 })
+    haptic([30, 60, 30])
+    return 'corta'
   }
   // Un celular por equipo: el equipo ya estaba terminado y rebotó un golpe distinto. El envío ya avisó, lo apartó y
   // relee la pantalla; seguir terminaría de nuevo (ok, es idempotente) con ese golpe fuera de la tarjeta. Lo apartado

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { useRefreshOnResume } from '@/hooks/ronda/useRefreshOnResume'
+import { addToast } from '@/hooks/useToast'
 import { leerAnotadorVigente, type AnotadorVigente } from '@/lib/data/anotador-de-tarjeta'
 import { leerNombresDePerfilCon } from '@/lib/data/nombres-de-perfil-lectura'
 import { estadoDelAnotador, soloLaAnotaSuAnotador, type EstadoDelAnotador } from '@/golf/ronda-libre/permisos'
@@ -12,6 +13,9 @@ import type { RondaLibre } from '@/types/ronda'
 
 /** Cada cuánto el scorer pregunta quién anota la tarjeta (sin Realtime: incidente Los Leones 04-oct). */
 export const SONDEO_ANOTADOR_MS = 20_000
+
+/** Volvió a anotarla (A→B→A) tras entregar golpes como tardíos: sin esto desaparecían sin aviso. */
+export const AVISO_TARDIOS_AL_VOLVER = 'Lo que anotaste sin señal lo revisa el organizador.'
 
 /** Si no se sabe el nombre del nuevo anotador. */
 export const NOMBRE_OTRO_ANOTADOR = 'otra persona'
@@ -51,8 +55,24 @@ export function entregaDeLaTarjeta(i: { entregando: boolean; sinEnviar: boolean;
  * pasarla a otro teléfono en plena ronda: este sondea cada 20 s y al volver a la app, recuerda el turno vigente
  * (los golpes nuevos viajan con él) y dice si este teléfono anota, entrega lo que le quedó o ya no anota.
  */
-export function useAnotadorVigente(input: { ronda: RondaLibre | null; codigo: string; userId: string | null }): AnotadorDeLaTarjeta {
-  const { ronda, codigo, userId } = input
+/**
+ * El turno con que se anotan los golpes de esta pantalla: el vigente, salvo que la pantalla pintada sea de un turno
+ * anterior (A→B→A todavía sin repintar). Entonces el de la pantalla: lo que se toque o se finalice sobre ella es de
+ * antes, viaja con el turno viejo y el servidor lo guarda como tardío en vez de pisar lo que anotó el otro.
+ */
+export function turnoConQueSeAnota(vigente: number | null, pintado: number | null | undefined): number | null {
+  if (vigente == null) return null
+  return pintado != null && vigente > pintado ? pintado : vigente
+}
+
+export function useAnotadorVigente(input: {
+  ronda: RondaLibre | null
+  codigo: string
+  userId: string | null
+  /** Turno de la ronda que está pintada en pantalla (`useRondaGrupoData.turnoPintado`). */
+  turnoPintado?: number | null
+}): AnotadorDeLaTarjeta {
+  const { ronda, codigo, userId, turnoPintado = null } = input
   const conAnotador = soloLaAnotaSuAnotador(ronda)
   const rondaId = ronda?.id ?? null
   const [vigente, setVigente] = useState<AnotadorVigente | null>(null)
@@ -63,8 +83,9 @@ export function useAnotadorVigente(input: { ronda: RondaLibre | null; codigo: st
   const turnoDeLaRonda = conAnotador ? (ronda?.anotador_turno ?? 0) : null
   useEffect(() => { setVigente(null) }, [rondaId])
   useEffect(() => {
-    recordarTurnoDelAnotador(codigo, vigente && turnoDeLaRonda != null ? Math.max(vigente.anotador_turno, turnoDeLaRonda) : turnoDeLaRonda)
-  }, [codigo, conAnotador, turnoDeLaRonda, vigente])
+    const turnoVigente = vigente && turnoDeLaRonda != null ? Math.max(vigente.anotador_turno, turnoDeLaRonda) : turnoDeLaRonda
+    recordarTurnoDelAnotador(codigo, turnoConQueSeAnota(turnoVigente, turnoPintado))
+  }, [codigo, conAnotador, turnoDeLaRonda, vigente, turnoPintado])
 
   const enCurso = useRef(false)
   const releer = useCallback(() => {
@@ -92,8 +113,14 @@ export function useAnotadorVigente(input: { ronda: RondaLibre | null; codigo: st
   const estado = estadoDelAnotador(tarjeta, userId, turnoDeLaCola(codigo), hayPendientes(codigo))
   const anotadorId = tarjeta?.admin_user_id ?? null
 
-  // Volvió a anotarla: lo entregado antes como tardío ya no se anuncia la próxima vez.
-  useEffect(() => { if (conAnotador && estado === 'anota') olvidarEntregaTardia(codigo) }, [codigo, conAnotador, estado])
+  // Volvió a anotarla: lo entregado antes como tardío se dice una vez (un aviso que se cierra solo, nunca una franja;
+  // de 'entregando' pasa directo a 'anota' sin la pantalla de «ahora la anota…») y ya no se anuncia la próxima vez.
+  const tardiosAlVolver = conAnotador && estado === 'anota' && entregoTardios(codigo)
+  useEffect(() => {
+    if (!tardiosAlVolver) return
+    addToast({ type: 'info', title: AVISO_TARDIOS_AL_VOLVER, duration: 6000 })
+    olvidarEntregaTardia(codigo)
+  }, [codigo, tardiosAlVolver])
 
   const nombreSinPerfil = nombreDelAnotadorDelCelular({ jugadores: ronda?.ronda_libre_jugadores ?? [], equipos: [], userId: anotadorId })
   const faltaPerfil = estado !== 'anota' && !!anotadorId && nombreSinPerfil === NOMBRE_ANOTADOR_GENERICO && !(anotadorId in nombresDePerfil)
