@@ -249,7 +249,7 @@ function ScorerDeGrupo() {
   const freno = useFrenoPorDrive({
     equipos: teamEquipos, noConfirmanElHoyo, drivesDe, activo: !congelada && !rondaCerrada, currentHole, setCurrentHole, ordenHoyos,
   })
-  // Tarjeta de torneo (LB-16): «Siguiente» / el cierre frenan sin golpes. Sin saber el torneo (undefined), como torneo.
+  // Tarjeta de torneo (LB-16): frena sin golpes. Torneo undefined (sin red ni copia) = torneo: conservador, aceptado.
   const paso = usePasoDeHoyo({ esTarjetaDeTorneo: torneo !== null, activo: !congelada && !rondaCerrada, currentHole, setCurrentHole, formato: formatoJuego, equipos: teamEquipos,
     noConfirmanElHoyo: noConfirmanElHoyo ?? sinParAutomatico, sinParAutomatico, jugadores, scores, retiros: timba.retiros, ordenHoyos, fuera: fueraSkins, matchResult })
   const hoyoDadoDe = useHoyoDado( // match de 2: «Gana el hoyo» (Regla 3.2b)

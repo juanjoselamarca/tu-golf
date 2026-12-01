@@ -97,3 +97,18 @@ describe('golpesQueReemplaza (anti-toque de «Gana el hoyo»)', () => {
     expect(golpesQueReemplaza(J, { a: { 7: 4 }, b: { 7: CONCEDE } }, 7, 'b')).toEqual({ jugadorId: 'a', golpes: 4 })
   })
 })
+
+describe('Finalizar con un hoyo dado: la hoja no lo cuenta como «por marcar» (vuelta 3 Fable, punto 7)', () => {
+  it('B dio el 7 y el 6 está completo: 0 hoyos por marcar', async () => {
+    const { hoyosPorMarcarAlFinalizar } = await import('./tarjeta-historica')
+    const { textoConfirmarFinalizar } = await import('@/components/ronda/finalizar-copy')
+    const scores = { a: { 6: 4 }, b: { 6: 5, 7: CONCEDE } }
+    const tarjetas = J.map(j => ({
+      scores: scores[j.id as 'a' | 'b'],
+      noRellenar: hoyosQueNoSeRellenan({ matchResult: null, jugadores: J, jugadorId: j.id, ordenHoyos: [6, 7], scores }),
+    }))
+    const n = hoyosPorMarcarAlFinalizar(tarjetas, [6, 7]).length
+    expect(n).toBe(0)
+    expect(textoConfirmarFinalizar(n)).toBe(textoConfirmarFinalizar(0))
+  })
+})
