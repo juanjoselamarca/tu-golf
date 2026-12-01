@@ -44,7 +44,6 @@ import { useRondaGrupoData } from './hooks/useRondaGrupoData'
 import { useEnviarAlReconectar } from './hooks/useEnviarAlReconectar'
 import { useParAutomaticoDelCelular } from './hooks/useParAutomaticoDelCelular'
 import { usePasoDeHoyo } from './hooks/usePasoDeHoyo'
-import { useTorneoDeLaTarjeta } from './hooks/useTorneoDeLaTarjeta'
 import { useAnotadorDeEquipo } from './hooks/useAnotadorDeEquipo'
 import { useGrupoScoreSave } from './hooks/useGrupoScoreSave'
 import { useTeamScoreSave } from './hooks/useTeamScoreSave'
@@ -102,7 +101,7 @@ function ScorerDeGrupo() {
     ronda, loading, loadError, currentHole, setCurrentHole,
     scores, setScores, scoresRef, fuera, setFuera, fueraRef, parMap, holeDataMap, playerHcp, playerDisplayHcp,
     teamEquipos, setTeamEquipos, anotadorNombre, authUserId, conexion, golpesSinSubir,
-    unCelularPorEquipo, equiposDeOtroCelular, eleccion, recargar, recargarTrasDejarEquipo,
+    unCelularPorEquipo, equiposDeOtroCelular, eleccion, recargar, recargarTrasDejarEquipo, torneo,
   } = useRondaGrupoData(codigo)
   // Un celular por equipo: elegir equipo, liberar uno de otro celular y no pisar nunca lo suyo.
   const anotador = useAnotadorDeEquipo({ codigo, recargar, recargarTrasDejarEquipo })
@@ -251,8 +250,8 @@ function ScorerDeGrupo() {
     equipos: teamEquipos, noConfirmanElHoyo, drivesDe, activo: !congelada && !rondaCerrada, currentHole, setCurrentHole, ordenHoyos,
   })
   // Tarjeta de torneo: el hoyo arranca vacío y «Siguiente» / el cierre frenan sin golpes (LB-16, `usePasoDeHoyo`).
-  const torneo = useTorneoDeLaTarjeta(ronda?.id)
-  const paso = usePasoDeHoyo({ esTarjetaDeTorneo: torneo != null, activo: !congelada && !rondaCerrada, currentHole, setCurrentHole, formato: formatoJuego, equipos: teamEquipos,
+  // `torneo` llega con la carga (`useRondaGrupoData`); sin saberlo (undefined) se trata como torneo: no inventa golpes.
+  const paso = usePasoDeHoyo({ esTarjetaDeTorneo: torneo !== null, activo: !congelada && !rondaCerrada, currentHole, setCurrentHole, formato: formatoJuego, equipos: teamEquipos,
     noConfirmanElHoyo: noConfirmanElHoyo ?? sinParAutomatico, sinParAutomatico, jugadores, scores, retiros: timba.retiros, ordenHoyos, fuera: fueraSkins, matchResult })
   const siguienteConDrive = () => { if (!paso.frenaEnPantalla() && !freno.frenaEnPantalla()) void goToNextHole() }
   const finalizarConDrives = () => { if (!paso.frenaAlCerrar() && !freno.frenaAlCerrar()) void (unCelularPorEquipo ? terminar() : finalizeRound()) }

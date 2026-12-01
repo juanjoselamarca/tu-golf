@@ -62,8 +62,8 @@ async function torneosDeLasRondas(supabase: Lector, rondaIds: readonly string[])
 
 /**
  * El torneo de la tarjeta de grupo `rondaId`; null si es una ronda libre suelta. Un error de la base se PROPAGA:
- * «no pude preguntar» no es «no es de torneo» (el scorer reintenta y, mientras, se queda con el comportamiento de
- * ronda libre, que es el de siempre).
+ * «no pude preguntar» no es «no es de torneo» (viaja en la carga del scorer, `useRondaGrupoData`: si falla, falla la carga
+ * y se reintenta con ella; nunca se toma como ronda libre).
  */
 export async function fetchTorneoDeLaTarjeta(supabase: Lector, rondaId: string): Promise<TorneoDeLaTarjeta | null> {
   return (await torneosDeLasRondas(supabase, [rondaId])).get(rondaId) ?? null

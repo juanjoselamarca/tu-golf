@@ -28,6 +28,16 @@ vi.mock('@/lib/data/ronda-libre-anotador', async (orig) => ({
   reclamarEquipoDeRonda: reclamarEquipo,
 }))
 
+/** El torneo de la tarjeta (`fetchTorneoDeLaTarjeta`): null = ronda libre suelta; 'lanza' = la base falla. */
+const torneoDeLaTarjeta = vi.hoisted(() => ({ valor: null as unknown }))
+vi.mock('@/lib/data/tournaments/tarjetas-que-anoto', async (orig) => ({
+  ...(await orig<typeof import('@/lib/data/tournaments/tarjetas-que-anoto')>()),
+  fetchTorneoDeLaTarjeta: async () => {
+    if (torneoDeLaTarjeta.valor === 'lanza') throw new Error('Failed to fetch')
+    return torneoDeLaTarjeta.valor
+  },
+}))
+
 type SesionMock = { session: unknown; error: unknown } | 'lanza'
 const sesion = { valor: { session: { user: { id: 'u1', email: 'juanjo@x.cl' } }, error: null } as SesionMock }
 /** Señales que las lecturas del scorer ataron a sus consultas (`clienteConSenal` → `.abortSignal`). */
@@ -135,8 +145,42 @@ beforeEach(() => {
   replace.mockClear()
   sesion.valor = { session: { user: { id: 'u1', email: 'juanjo@x.cl' } }, error: null }
   carga.valor = { estado: 'ok', ronda: RONDA }
+  torneoDeLaTarjeta.valor = null
 })
 afterEach(() => vi.useRealTimers())
+
+describe('useRondaGrupoData — el torneo de la tarjeta viaja en la misma carga (vuelta 2 Fable, punto 3)', () => {
+  const LB = { slug: 'lb-open', nombre: 'LB Open', grupo: 'Salida 1' }
+  it('tarjeta de torneo: el torneo llega con la carga y queda en la copia local', async () => {
+    torneoDeLaTarjeta.valor = LB
+    const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.torneo).toEqual(LB)
+    expect(loadScorerGrupoSnapshot('B4F5Y2', 'u1')?.torneo).toEqual(LB)
+  })
+  it('ronda libre suelta: null (no undefined)', async () => {
+    const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.torneo).toBeNull()
+  })
+  it('la base no contesta el torneo: la carga cuenta como sin conexión y el torneo NO se da por «ronda libre»', async () => {
+    torneoDeLaTarjeta.valor = 'lanza'
+    const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(result.current.conexion).toBe('sin_conexion'))
+    expect(result.current.torneo).toBeUndefined()
+  })
+  it('sin servidor, desde la copia local: el torneo sale de la copia', async () => {
+    torneoDeLaTarjeta.valor = LB
+    const primera = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(primera.result.current.loading).toBe(false))
+    primera.unmount()
+    carga.valor = { estado: 'sin_conexion' }
+    const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.conexion).toBe('sin_conexion')
+    expect(result.current.torneo).toEqual(LB)
+  })
+})
 
 describe('useRondaGrupoData — quién anota la Timba (anotaLaRonda, sin bucle con /score)', () => {
   it('Timba sin modo admin: va a la ronda en vivo, nunca a /score (que la mandaría de vuelta)', async () => {

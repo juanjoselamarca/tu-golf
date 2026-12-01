@@ -22,7 +22,7 @@ interface TablaEnVivoDelScorerProps {
   playerHcp: Record<string, number>
   playerDisplayHcp: Record<string, number>
   /**
-   * La tarjeta es de un torneo (`useTorneoDeLaTarjeta`): la tabla es la del torneo entero, la del espectador (LB-15).
+   * La tarjeta es de un torneo (`useRondaGrupoData.torneo`): la tabla es la del torneo entero, la del espectador (LB-15).
    * `undefined` mientras no se sabe: se muestra la de la ronda, como siempre.
    */
   torneo?: TorneoDeLaTarjeta | null

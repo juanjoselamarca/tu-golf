@@ -136,6 +136,11 @@ export interface ScorerGrupoSnapshot<R = unknown, H = unknown, E = unknown> {
   equiposDeOtroCelular?: E[]
   /** La ronda es de un celular por equipo (`unCelularPorEquipo`). Falta en copias de antes: no. */
   unCelularPorEquipo?: boolean
+  /**
+   * El torneo de la tarjeta (`fetchTorneoDeLaTarjeta`): null = ronda libre suelta. Falta en copias de antes: no se
+   * sabe (`undefined`), y el scorer se porta como tarjeta de torneo (no inventa golpes).
+   */
+  torneo?: { slug: string; nombre: string; grupo: string | null } | null
 }
 
 export function saveScorerGrupoSnapshot(codigo: string, snap: Omit<ScorerGrupoSnapshot, 'v'>): void {
