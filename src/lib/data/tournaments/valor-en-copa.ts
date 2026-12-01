@@ -11,7 +11,8 @@
 // `copa_valores_guard`, que rechaza el UPDATE con HINT `copa_valores_bloqueados`).
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { valorDeMatch, type ValorDeMatch } from '@/golf/formats/copa-match-play'
+import { VALOR_DE_MATCH_POR_DEFECTO, valorDeMatch, type ValorDeMatch } from '@/golf/formats/copa-match-play'
+import { captureError } from '@/lib/error-tracking'
 import { esFuncionInexistente } from '@/lib/data/funcion-inexistente'
 
 type Cliente = Pick<SupabaseClient, 'from'>
@@ -26,8 +27,6 @@ export interface MatchConValor extends ValorDelMatch {
   nombre: string
 }
 
-/** El valor de un match sin dato (columna ausente o grupo sin fila): 1 punto, sin marca. */
-export const VALOR_DEL_MATCH_POR_DEFECTO: ValorDelMatch = { valor: 1, capitanes: false }
 
 /**
  * FUENTE ÚNICA: ¿el error dice «las columnas del valor en copa no están» (migración sin aplicar: 42703 en un SELECT,
@@ -36,6 +35,18 @@ export const VALOR_DEL_MATCH_POR_DEFECTO: ValorDelMatch = { valor: 1, capitanes:
 export function esSinColumnasDeValorEnCopa(error: unknown): boolean {
   const code = (error as { code?: string } | null)?.code ?? ''
   return code === '42703' || code === 'PGRST204' || code === '42501'
+}
+
+/**
+ * Tolera el error «sin columnas» (todo vale 1). La columna ausente (42703/PGRST204) es esperable mientras la migración
+ * espera aprobación; un 42501 NO: con la migración aplicada es un GRANT perdido y se reporta, no se calla.
+ */
+function toleraSinColumnas(error: unknown, contexto: string, torneoId: string): boolean {
+  if (!esSinColumnasDeValorEnCopa(error)) return false
+  if ((error as { code?: string }).code === '42501') {
+    void captureError(error, { context: `valor-en-copa.${contexto}.sin-permiso`, meta: { torneoId } })
+  }
+  return true
 }
 
 /** ¿El error es el rechazo del trigger `copa_valores_guard` (la copa ya empezó)? */
@@ -63,7 +74,7 @@ export async function leerValoresDeLaCopa(supabase: Cliente, torneoId: string): 
     .select('id, valor_en_copa, es_capitanes')
     .eq('tournament_id', torneoId)
   if (error) {
-    if (esSinColumnasDeValorEnCopa(error)) return new Map()
+    if (toleraSinColumnas(error, 'leer-valores', torneoId)) return new Map()
     throw error
   }
   return new Map(((data ?? []) as FilaDelGrupo[]).map((fila) => [fila.id, valorDeFila(fila)]))
@@ -86,10 +97,10 @@ export async function leerMatchesConValor(
   if (!conValor.error) {
     return { matches: ((conValor.data ?? []) as FilaDelGrupo[]).map((f) => ({ id: f.id, nombre: f.name ?? '', ...valorDeFila(f) })), disponible: true }
   }
-  if (!esSinColumnasDeValorEnCopa(conValor.error)) throw conValor.error
+  if (!toleraSinColumnas(conValor.error, 'leer-matches', torneoId)) throw conValor.error
   const { data, error } = await supabase.from('tournament_groups').select('id, name').eq('tournament_id', torneoId).order('sort_order').order('id')
   if (error) throw error
-  return { matches: ((data ?? []) as FilaDelGrupo[]).map((f) => ({ id: f.id, nombre: f.name ?? '', ...VALOR_DEL_MATCH_POR_DEFECTO })), disponible: false }
+  return { matches: ((data ?? []) as FilaDelGrupo[]).map((f) => ({ id: f.id, nombre: f.name ?? '', valor: VALOR_DE_MATCH_POR_DEFECTO, capitanes: false })), disponible: false }
 }
 
 /**
@@ -125,14 +136,14 @@ export async function escribirValorEnCopa(
 ): Promise<ResultadoDeValorEnCopa> {
   const base = supabase.from('tournament_groups')
   const { data, error } = cambio.tipo === 'restablecer'
-    ? await base.update({ valor_en_copa: 1, es_capitanes: false }).eq('tournament_id', torneoId).select('id')
+    ? await base.update({ valor_en_copa: VALOR_DE_MATCH_POR_DEFECTO, es_capitanes: false }).eq('tournament_id', torneoId).select('id')
     : await base
       .update({ valor_en_copa: cambio.valor, es_capitanes: cambio.capitanes })
       .eq('id', cambio.grupoId)
       .eq('tournament_id', torneoId)
       .select('id')
   if (error) {
-    if (esSinColumnasDeValorEnCopa(error)) return { ok: false, motivo: 'sin_columnas' }
+    if (toleraSinColumnas(error, 'escribir', torneoId)) return { ok: false, motivo: 'sin_columnas' }
     if (esCopaBloqueada(error)) return { ok: false, motivo: 'bloqueado' }
     throw error
   }
@@ -143,6 +154,6 @@ export async function escribirValorEnCopa(
 /** Lo que responde la ruta a cada rechazo (copy para el organizador). */
 export const MENSAJE_VALOR_EN_COPA = {
   sin_columnas: 'El puntaje personalizado todavía no está disponible. Intenta en unos minutos.',
-  bloqueado: 'La copa ya empezó: el valor de los matches no se puede cambiar.',
+  bloqueado: 'La copa ya empezó: el puntaje quedó fijo.',
   no_encontrado: 'Ese match ya no existe. Recarga la página.',
 } as const

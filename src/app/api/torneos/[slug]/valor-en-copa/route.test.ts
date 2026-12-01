@@ -86,7 +86,7 @@ describe('PATCH valor-en-copa', () => {
     bloqueado = true
     const res = await patch({ grupoId: GRUPO, valor: 2, capitanes: false })
     expect(res.status).toBe(409)
-    expect((await res.json()).error).toBe('La copa ya empezó: el valor de los matches no se puede cambiar.')
+    expect((await res.json()).error).toBe('La copa ya empezó: el puntaje quedó fijo.')
     expect(escrituras).toEqual([])
   })
   it('el trigger la bloquea en la carrera → 409; sin columnas → 503; grupo ajeno → 404', async () => {

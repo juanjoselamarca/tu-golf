@@ -16,13 +16,16 @@
 // concede los hoyos que faltan y el match se cierra solo (decisión LB-9).
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { calcularCopaMatchPlay, puntosDeMatchDeCopa, type EstadoMatchDeCopa, type LadoDeCopa, type MarcadorDeCopa, type MatchDeCopa } from '@/golf/formats/copa-match-play'
+import {
+  calcularCopaMatchPlay, puntosDeMatchDeCopa, VALOR_DE_MATCH_POR_DEFECTO,
+  type EstadoMatchDeCopa, type LadoDeCopa, type MarcadorDeCopa, type MatchDeCopa,
+} from '@/golf/formats/copa-match-play'
 import { displayDesdeJugador, type HoleResult, type MatchResult } from '@/golf/formats/match-play'
 import { parDelMatch } from '@/golf/ronda-libre/formato-tarjeta-de-grupo'
 import { buildMatchResult } from '@/lib/ronda/match'
 import { cargarRondaLibreEnVivo } from '@/lib/data/ronda-libre'
 import type { LeerIndicesDePerfil } from '@/lib/data/indices-de-perfil-lectura'
-import { leerValoresDeLaCopa, VALOR_DEL_MATCH_POR_DEFECTO } from '@/lib/data/tournaments/valor-en-copa'
+import { leerValoresDeLaCopa } from '@/lib/data/tournaments/valor-en-copa'
 
 /** Estado de la tarjeta que cierra el match (la ronda libre se finalizó). */
 export const ESTADO_TARJETA_CERRADA = 'finalizada'
@@ -203,7 +206,7 @@ export async function armarCopaDelTorneo(
       jugadoresEnTarjeta: filas.length,
       sinEnlace: filas.filter((f) => !playerDe.has(f.id)).map((f) => f.nombre || SIN_RIVAL),
     })
-    const { valor, capitanes } = valores.get(g.id) ?? VALOR_DEL_MATCH_POR_DEFECTO
+    const { valor, capitanes } = valores.get(g.id) ?? { valor: VALOR_DE_MATCH_POR_DEFECTO, capitanes: false }
     const match: MatchDeCopa = {
       id: g.id,
       valor,

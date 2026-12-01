@@ -1,5 +1,9 @@
 // Valor por match de la copa: lectura con respaldo a 1 sin la migración, escritura con sus rechazos.
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+
+const captureError = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/error-tracking', () => ({ captureError }))
+beforeEach(() => captureError.mockClear())
 import {
   copaValoresBloqueados, escribirValorEnCopa, esCopaBloqueada, esSinColumnasDeValorEnCopa, leerMatchesConValor, leerValoresDeLaCopa,
 } from './valor-en-copa'
@@ -100,5 +104,22 @@ describe('escribirValorEnCopa', () => {
       .toEqual({ ok: false, motivo: 'bloqueado' })
     expect(await escribirValorEnCopa(cliente([{ data: [], error: null }]).cliente, 't1', cambio)).toEqual({ ok: false, motivo: 'no_encontrado' })
     await expect(escribirValorEnCopa(cliente([{ data: null, error: { code: '57014' } }]).cliente, 't1', cambio)).rejects.toBeTruthy()
+  })
+})
+
+describe('42501 se tolera pero NO en silencio (Fable G v1 P2-5)', () => {
+  it('columna ausente (42703 / PGRST204): todo a 1 sin reportar', async () => {
+    await leerValoresDeLaCopa(cliente([{ data: null, error: { code: '42703' } }]).cliente, 't1')
+    await escribirValorEnCopa(cliente([{ data: null, error: { code: 'PGRST204' } }]).cliente, 't1', { tipo: 'restablecer' })
+    expect(captureError).not.toHaveBeenCalled()
+  })
+  it('sin permiso (42501): todo a 1, pero se reporta con captureError', async () => {
+    expect((await leerValoresDeLaCopa(cliente([{ data: null, error: { code: '42501' } }]).cliente, 't1')).size).toBe(0)
+    expect(captureError).toHaveBeenCalledWith(expect.objectContaining({ code: '42501' }), expect.objectContaining({ context: 'valor-en-copa.leer-valores.sin-permiso' }))
+    const { cliente: c } = cliente([{ data: null, error: { code: '42501' } }, { data: [{ id: 'g1', name: 'Match 1' }], error: null }])
+    expect((await leerMatchesConValor(c, 't1')).disponible).toBe(false)
+    expect(await escribirValorEnCopa(cliente([{ data: null, error: { code: '42501' } }]).cliente, 't1', { tipo: 'restablecer' }))
+      .toEqual({ ok: false, motivo: 'sin_columnas' })
+    expect(captureError).toHaveBeenCalledTimes(3)
   })
 })
