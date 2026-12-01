@@ -147,6 +147,14 @@ export function torneoEnBorrador(status: string | null | undefined): boolean {
   return status === 'draft'
 }
 
+/**
+ * Contrato de `/api/torneos/[slug]/join-info` con `/unirse`: el torneo existe pero sigue en borrador y quien abre el
+ * link no es el organizador. El servidor lo responde como `{ estado: FICHA_EN_BORRADOR }` sin ningún dato del torneo
+ * (LB-13) y la pantalla dice «el organizador todavía no abre el torneo» en vez de «no existe».
+ */
+export const FICHA_EN_BORRADOR = 'borrador' as const
+export type FichaEnBorrador = typeof FICHA_EN_BORRADOR
+
 export function motivoSinScores(status: string | null | undefined): MotivoSinScores | null {
   if (torneoAceptaScores(status)) return null
   return torneoSinEmpezar(status) ? 'no_empezo' : 'cerrado'

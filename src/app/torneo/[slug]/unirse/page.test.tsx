@@ -36,3 +36,27 @@ describe('/torneo/[slug]/unirse · torneo en borrador', () => {
     expect(screen.getByRole('link', { name: /Volver al torneo/ })).toBeTruthy()
   })
 })
+
+// Fable E v2: el organizador que abre el link de SU borrador recibe la salida al panel, aun si ya se inscribió
+// como jugador (el caso del LB Open: el organizador juega). Si viera «Ya estás inscrito», compartiría un link que
+// todavía no sirve para los demás.
+describe('/torneo/[slug]/unirse · organizador en su borrador', () => {
+  const BORRADOR = { id: 't1', name: 'Copa', slug: 'copa', status: 'draft', organizer_id: 'o1', format: 'stroke_play', date_start: '2026-12-20' }
+  const CON_SESION = { ...BASE, tournament: BORRADOR, authenticated: true, profile: { name: 'Ana', indice: 12.3 } }
+
+  it.each([false, true])('muestra «Tu torneo está en borrador» con el link al panel (inscrito=%s)', (inscrito) => {
+    estado.actual = { ...CON_SESION, esOrganizador: true, alreadyRegistered: inscrito }
+    render(<UnirsePage />)
+    expect(screen.getByText('Tu torneo está en borrador')).toBeTruthy()
+    expect(screen.queryByText('Ya estás inscrito en este torneo')).toBeNull()
+    expect(screen.getByRole('link', { name: 'Abrir inscripciones' }).getAttribute('href')).toBe('/organizador/copa/jugadores')
+  })
+
+  it('en borrador sin ser el organizador no hay link al panel: el aviso en tercera persona y «Volver a revisar»', () => {
+    estado.actual = { ...CON_SESION, esOrganizador: false }
+    render(<UnirsePage />)
+    expect(screen.getByText('El organizador todavía no abre el torneo')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Abrir inscripciones' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Volver a revisar' })).toBeTruthy()
+  })
+})

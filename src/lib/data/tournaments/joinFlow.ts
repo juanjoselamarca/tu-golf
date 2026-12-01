@@ -23,7 +23,7 @@ import {
   type EnrollResult,
   type CapacityInfo,
 } from './enrollPlayer'
-import { TORNEO_VISIBLE_PUBLICO_STATUSES, torneoEnBorrador, torneoInscribible, torneoVisiblePublicamente } from '@/golf/tournament-status'
+import { FICHA_EN_BORRADOR, type FichaEnBorrador, TORNEO_VISIBLE_PUBLICO_STATUSES, torneoEnBorrador, torneoInscribible, torneoVisiblePublicamente } from '@/golf/tournament-status'
 import type { TorneoConFechas } from '@/golf/tournament-live-status'
 
 const PUBLIC_VISIBLE_STATUSES = TORNEO_VISIBLE_PUBLICO_STATUSES
@@ -116,20 +116,14 @@ export async function buscarSlugPorCodigo(supabase: SupabaseClient, codigo: stri
 const COLUMNAS_FICHA =
   'id, name, slug, format, formato_juego, status, organizer_id, hcp_calc_mode, date_start, date_end, codigo, course_name, courses(nombre, ciudad, slope_rating, course_rating, par_total)'
 
-/** Ficha pública del torneo para un visitante sin sesión; null si no existe o no es visible públicamente. */
-/**
- * La ficha no es visible para quien abre el link pero el torneo existe y sigue en borrador: `/unirse` dice «el
- * organizador todavía no abre el torneo» en vez de «no existe» (LB-13). Sale de la MISMA lectura que la ficha
- * (sin segunda consulta ni carrera con el organizador que abre en ese instante) y no lleva ningún dato del torneo.
- */
-export const FICHA_EN_BORRADOR = 'borrador' as const
-export type FichaEnBorrador = typeof FICHA_EN_BORRADOR
+export { FICHA_EN_BORRADOR, type FichaEnBorrador }
 
 /** Ficha no visible: borrador (se dice, sin datos) o nada (404). */
 function sinFicha(status: string | null | undefined): FichaEnBorrador | null {
   return torneoEnBorrador(status) ? FICHA_EN_BORRADOR : null
 }
 
+/** Ficha pública del torneo para un visitante sin sesión; FICHA_EN_BORRADOR si sigue en borrador; null si no existe o no es visible. */
 export async function fetchJoinInfoPublica(
   admin: SupabaseClient,
   slug: string,

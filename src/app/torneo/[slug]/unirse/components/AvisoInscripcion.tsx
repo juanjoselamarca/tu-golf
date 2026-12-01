@@ -96,18 +96,20 @@ const COPY_NO_INSCRIBIBLE: Record<MotivoNoInscribible, { titulo: string; detalle
   },
 }
 
+/** El organizador abre el link de SU borrador: no se le habla en tercera persona, se le da la salida al panel. */
+const COPY_BORRADOR_ORGANIZADOR = {
+  titulo: 'Tu torneo está en borrador',
+  detalle: 'Abre las inscripciones y este link empieza a servir.',
+}
+
 /**
  * Guard CERO FALLOS: el torneo NO acepta auto-inscripción (`motivoNoInscribible`: borrador,
  * fecha vencida o cerrado). Estado honesto en vez de un botón que falla.
  *
  * En borrador la ficha del torneo no es pública (el link al leaderboard daría «Página no encontrada»):
  * la salida es volver a revisar, que recarga y muestra el formulario apenas el organizador abre (LB-13).
+ * El organizador del borrador recibe, en cambio, el link a su panel para abrir inscripciones.
  */
-/** El organizador abre el link de SU borrador: no se le habla en tercera persona, se le da la salida al panel. */
-const COPY_BORRADOR_ORGANIZADOR = {
-  titulo: 'Tu torneo está en borrador',
-  detalle: 'Abre las inscripciones y este link empieza a servir.',
-}
 
 export function AvisoInscripcionesCerradas({
   motivo,

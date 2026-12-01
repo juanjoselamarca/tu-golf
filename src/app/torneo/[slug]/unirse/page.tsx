@@ -129,6 +129,10 @@ export default function UnirsePage() {
                 onJoin={handleGuestJoin}
                 onReintentar={reintentarCarga}
               />
+            ) : motivoCerrado === 'borrador' && esOrganizador ? (
+              /* Antes que «Ya estás inscrito»: el organizador que juega su propio torneo debe saber que el link
+                 todavía no sirve para los demás (Fable E v2). */
+              <AvisoInscripcionesCerradas motivo={motivoCerrado} slug={slug} onRevisar={reintentarCarga} esOrganizador />
             ) : alreadyRegistered ? (
               <AvisoInscripcion tono="ok" titulo="Ya estás inscrito en este torneo">
                 <LinkVerLeaderboard slug={slug} />

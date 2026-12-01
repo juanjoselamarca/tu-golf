@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { campoHandicapSePuedeEnviar, leerCampoHandicap, mensajeHandicapNoEsNumero, REGLA_INVITADO } from '@/golf/handicap-index-range'
 import { MENSAJE_NOMBRE_INVITADO_CORTO, nombreDeInvitadoValido } from '@/lib/inscripcion/nombre-invitado'
 import { useRouter } from 'next/navigation'
+import { FICHA_EN_BORRADOR } from '@/golf/tournament-status'
 import type {
   JoinInfoTournament,
   JoinInfoProfile,
@@ -92,7 +93,7 @@ export function useInscripcionTorneo(slug: string) {
       return
     }
 
-    if ((res.body as { estado?: string } | null)?.estado === 'borrador') {
+    if ((res.body as { estado?: string } | null)?.estado === FICHA_EN_BORRADOR) {
       setTournament(null)
       setEnBorrador(true)
       setLoadFailed(false)
