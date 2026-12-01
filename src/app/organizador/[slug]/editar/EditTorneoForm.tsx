@@ -10,11 +10,11 @@ import type { CourseOption } from './page'
 import { FORMAT_META } from '@/golf/core/rules'
 import type { FormatoJuego } from '@/golf/core/rules'
 import { opcionDeHoyosActual, opcionesDeHoyosDelTorneo } from '@/golf/torneo/opciones-de-hoyos'
-import { guardarEdicionDelTorneo, type TorneoParaEditar } from '@/lib/data/tournaments/editar-torneo'
+import { guardarEdicionDelTorneo, type TorneoDelFormularioDeEdicion } from '@/lib/data/tournaments/editar-torneo'
 
-type TournamentData = Pick<TorneoParaEditar,
-  'id' | 'name' | 'slug' | 'format' | 'hole_count' | 'tees' | 'use_handicap' | 'date_start' | 'cover_image_url' | 'courses' | 'status'>
-  & { hoyo_inicio?: number | null; has_scores?: boolean }
+type TournamentData = Pick<TorneoDelFormularioDeEdicion,
+  'id' | 'name' | 'slug' | 'format' | 'hole_count' | 'hoyo_inicio' | 'tees' | 'use_handicap' | 'date_start' | 'cover_image_url' | 'courses' | 'status'>
+  & { has_scores?: boolean }
 
 interface Props { tournament: TournamentData; courses: CourseOption[] }
 
@@ -222,7 +222,7 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
               <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                 {TEES.map((t) => (
                   <button key={t.value} type="button" onClick={() => setTees(t.value)}
-                    style={{ padding: '8px 12px', border: tees === t.value ? '2px solid var(--brand)' : '1px solid var(--border)', borderRadius: '6px', background: tees === t.value ? 'rgba(196,153,42,0.08)' : 'var(--input-bg)', color: tees === t.value ? 'var(--text)' : 'var(--text-2)', cursor: 'pointer', fontSize: '13px', fontWeight: tees === t.value ? 600 : 400 }}>
+                    style={{ minHeight: 44, padding: '8px 12px', border: tees === t.value ? '2px solid var(--brand)' : '1px solid var(--border)', borderRadius: '6px', background: tees === t.value ? 'rgba(196,153,42,0.08)' : 'var(--input-bg)', color: tees === t.value ? 'var(--text)' : 'var(--text-2)', cursor: 'pointer', fontSize: '13px', fontWeight: tees === t.value ? 600 : 400 }}>
                     {t.label}
                   </button>
                 ))}

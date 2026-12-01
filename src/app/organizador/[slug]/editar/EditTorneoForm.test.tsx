@@ -14,7 +14,7 @@ vi.mock('@/hooks/useToast', () => ({ useToast: () => ({ showError: vi.fn(), show
 import EditTorneoForm from './EditTorneoForm'
 
 const torneo = (status: string, has_scores = false) => ({
-  id: 't1', name: 'Padre-Hijo', slug: 'padre-hijo', format: 'scramble', hole_count: 9,
+  id: 't1', name: 'Padre-Hijo', slug: 'padre-hijo', format: 'scramble', hole_count: 9, hoyo_inicio: null as number | null,
   tees: 'blanco', use_handicap: true, date_start: '2026-12-10', cover_image_url: null,
   courses: { id: 'c1', nombre: 'La Dehesa' }, has_scores, status,
 })

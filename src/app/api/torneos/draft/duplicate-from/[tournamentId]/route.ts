@@ -46,6 +46,8 @@ export async function POST(_req: NextRequest, props: { params: Promise<{ tournam
       use_handicap: (src.use_handicap as boolean | null) ?? null,
       // Antes se leía hcp_pct pero no se pasaba: el duplicado volvía al 100 %.
       hcp_pct: (src.hcp_pct as number | null) ?? null,
+      // El Padre-Hijo del LB Open sale por el 10: sin esto el duplicado volvía a «Hoyos 1-9».
+      hoyo_inicio: (src.hoyo_inicio as number | null) ?? null,
       team_config: src.team_config,
       description: (src.description as string | null) ?? null,
     },

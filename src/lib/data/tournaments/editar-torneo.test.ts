@@ -1,7 +1,11 @@
 // «Editar torneo»: la fila que se guarda. El hoyo de salida pasa por la regla del motor y el formato va a las dos
 // columnas (formato_juego manda en el motor).
-import { describe, it, expect } from 'vitest'
-import { filaDeLaEdicion, type EdicionDelTorneo } from './editar-torneo'
+import { describe, it, expect, vi } from 'vitest'
+
+const mockCapture = vi.fn()
+vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => mockCapture(...a) }))
+
+import { filaDeLaEdicion, leerTorneoParaEditar, type EdicionDelTorneo } from './editar-torneo'
 
 const base: EdicionDelTorneo = {
   name: 'Padre-Hijo', courseId: 'c1', format: 'scramble', holeCount: 9, hoyoInicio: 10, tees: 'blanco',
@@ -17,5 +21,25 @@ describe('filaDeLaEdicion', () => {
     expect(filaDeLaEdicion({ ...base, holeCount: 18 }).hoyo_inicio).toBe(1)
     expect(filaDeLaEdicion({ ...base, format: 'match_play' }).hoyo_inicio).toBe(1)
     expect(filaDeLaEdicion({ ...base, hoyoInicio: null }).hoyo_inicio).toBe(1)
+  })
+})
+
+describe('leerTorneoParaEditar', () => {
+  const cliente = (resultado: unknown) => {
+    const q: Record<string, unknown> = {}
+    q.select = () => q
+    q.eq = () => q
+    q.maybeSingle = async () => resultado
+    return { from: () => q } as never
+  }
+  it('falla la base: null, pero queda registrado (no es «no existe»)', async () => {
+    mockCapture.mockClear()
+    expect(await leerTorneoParaEditar(cliente({ data: null, error: { message: 'column hoyo_inicio does not exist' } }), 's')).toBeNull()
+    expect(mockCapture).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'torneo.editar.leer' }))
+  })
+  it('no existe: null sin registrar', async () => {
+    mockCapture.mockClear()
+    expect(await leerTorneoParaEditar(cliente({ data: null, error: null }), 's')).toBeNull()
+    expect(mockCapture).not.toHaveBeenCalled()
   })
 })

@@ -45,6 +45,8 @@ export function RondasSection({ config, applyChange, courses }: RondasSectionPro
   const fieldError = useFieldErrors()
   // «18 hoyos», «Hoyos 1-9» y, si el formato puede salir por el 10 (scramble, foursome), «Hoyos 10-18».
   const opcionesHoyos = useMemo(() => opcionesDeHoyosDelTorneo(config.format), [config.format])
+  // La salida por el 10 es del torneo: solo la ronda 1 la ofrece (las demás no la guardan).
+  const opcionesHoyosSiguientes = useMemo(() => opcionesDeHoyosDelTorneo(config.format, false), [config.format])
 
   const updateAt = (idx: number, patch: Partial<RoundConfig>) => {
     const next = aplicarCambioDeRonda(rounds, idx, patch)
@@ -134,14 +136,14 @@ export function RondasSection({ config, applyChange, courses }: RondasSectionPro
                   <select
                     id={`r-holes-${idx}`}
                     style={inputStyle}
-                    value={opcionDeHoyosActual(round.hole_count, round.hoyo_inicio, config.format).valor}
+                    value={opcionDeHoyosActual(round.hole_count, round.hoyo_inicio, config.format, round.round_number === 1).valor}
                     onChange={(e) => {
                       // Cantidad y salida viajan juntas: 18 hoyos o «Hoyos 1-9» dejan la salida en el 1.
-                      const elegida = opcionDeHoyosPorValor(e.target.value, config.format)
+                      const elegida = opcionDeHoyosPorValor(e.target.value, config.format, round.round_number === 1)
                       updateAt(idx, { hole_count: elegida.holeCount, hoyo_inicio: elegida.hoyoInicio })
                     }}
                   >
-                    {opcionesHoyos.map((o) => (
+                    {(round.round_number === 1 ? opcionesHoyos : opcionesHoyosSiguientes).map((o) => (
                       <option key={o.valor} value={o.valor}>{o.label}</option>
                     ))}
                   </select>

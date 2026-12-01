@@ -57,3 +57,11 @@ describe('la portada dice el mismo rango que eligió el organizador', () => {
       .toContain('Hoyos 1-9')
   })
 })
+
+describe('rondas siguientes (la salida es del torneo, solo la ronda 1 la guarda)', () => {
+  it('no ofrecen el 10 ni lo leen ni lo devuelven', () => {
+    expect(opcionesDeHoyosDelTorneo('scramble', false).map((o) => o.valor)).toEqual(['18', '9'])
+    expect(opcionDeHoyosActual(9, 10, 'scramble', false)).toMatchObject({ holeCount: 9, hoyoInicio: 1 })
+    expect(opcionDeHoyosPorValor('9-10', 'scramble', false)).toMatchObject({ holeCount: 18, hoyoInicio: 1 })
+  })
+})

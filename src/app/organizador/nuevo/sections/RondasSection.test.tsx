@@ -44,3 +44,12 @@ describe('RondasSection — hoyos y salida', () => {
     expect(selector().selectedOptions[0].textContent).toBe('Hoyos 1-9')
   })
 })
+
+describe('RondasSection — la salida por el 10 es solo de la ronda 1', () => {
+  it('ronda 2 de un scramble: sin «Hoyos 10-18» y un 10 guardado se muestra como 1-9', () => {
+    const r2 = ronda({ round_number: 2, hole_count: 9, hoyo_inicio: 10 })
+    render(<RondasSection config={{ format: 'scramble', rounds: [r2] } as unknown as TournamentConfig} applyChange={vi.fn()} courses={[]} />)
+    expect(opciones()).toEqual(['18 hoyos', 'Hoyos 1-9'])
+    expect(selector().selectedOptions[0].textContent).toBe('Hoyos 1-9')
+  })
+})

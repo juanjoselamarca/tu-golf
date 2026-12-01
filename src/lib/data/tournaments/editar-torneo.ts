@@ -5,6 +5,7 @@
 // salida del Padre-Hijo del LB Open).
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { captureError } from '@/lib/error-tracking'
 import { resolveFormatoJuego } from '@/golf/formats'
 import { hoyoDeSalidaEfectivo, type HoyoDeSalidaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
 
@@ -12,7 +13,7 @@ type Cliente = Pick<SupabaseClient, 'from'>
 
 export interface CanchaParaEditar { id: string; nombre: string; ciudad: string | null }
 
-export interface TorneoParaEditar {
+export interface TorneoDelFormularioDeEdicion {
   id: string; name: string; slug: string
   /** Formato REAL (`resolveFormatoJuego`): el que juega el motor, aunque `format` diga otro. */
   format: string
@@ -31,10 +32,15 @@ const SELECT_TORNEO =
   'id, name, slug, format, formato_juego, hole_count, hoyo_inicio, tees, use_handicap, date_start, cover_image_url, organizer_id, status, courses(id, nombre)'
 
 /** El torneo del formulario, o null si no existe. El dueño lo valida la página. */
-export async function leerTorneoParaEditar(supabase: Cliente, slug: string): Promise<TorneoParaEditar | null> {
-  const { data } = await supabase.from('tournaments').select(SELECT_TORNEO).eq('slug', slug).single()
+export async function leerTorneoParaEditar(supabase: Cliente, slug: string): Promise<TorneoDelFormularioDeEdicion | null> {
+  const { data, error } = await supabase.from('tournaments').select(SELECT_TORNEO).eq('slug', slug).maybeSingle()
+  if (error) {
+    // Un fallo de lectura no es «no existe»: sin esto la página rebotaba al dashboard sin rastro.
+    void captureError(error, { context: 'torneo.editar.leer', meta: { slug } })
+    return null
+  }
   if (!data) return null
-  const t = data as unknown as Omit<TorneoParaEditar, 'has_scores'> & { formato_juego: string | null }
+  const t = data as unknown as Omit<TorneoDelFormularioDeEdicion, 'has_scores'> & { formato_juego: string | null }
 
   // hole_scores no tiene tournament_id: se cuenta por la tarjeta (rounds.tournament_id). Con head: true, data viene
   // siempre null; lo que vale es count.
