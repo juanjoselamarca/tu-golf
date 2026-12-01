@@ -15,6 +15,7 @@ import { chipLabelCorto } from './chip-label'
 import { puedeSumarGolpe, puedeRestarGolpe } from '@/golf/ronda-libre/golpes-por-hoyo'
 import { AvisoFaltanGolpes, BORDE_FALTAN_GOLPES, HoyoQueNoSeJuega, NumeroVacioDelHoyo } from './NumeroVacioDelHoyo'
 import { anclaDeTarjetaDelHoyo } from '../hooks/usePasoDeHoyo'
+import type { EstadoHoyoDado } from '@/golf/ronda-libre/hoyo-dado'
 
 interface PlayerScoreCardProps {
   jugador: Jugador
@@ -59,13 +60,18 @@ interface PlayerScoreCardProps {
   faltaGolpe?: boolean
   /** Tarjeta de torneo: el match ya se decidió y este hoyo no se juega (`usePasoDeHoyo.noSeJuega`). */
   noSeJuega?: boolean
+  /**
+   * Match de 2 (Regla 3.2b, `useHoyoDado`): el chip «Gana el hoyo» bajo el nombre. `gano`: «✓ Ganó el hoyo» (tocar
+   * deshace); `perdio`: dio el hoyo, sin golpes ni − / +. Sin esto (otros formatos, match decidido) no hay chip.
+   */
+  hoyoDado?: { estado: EstadoHoyoDado; onTocar: () => void }
 }
 
 /** Tarjeta de UN jugador en el scorer de grupo (stroke play / stableford / match play). */
 export function PlayerScoreCard({
   jugador: j, playerScores, currentHole, par, holeData, totals, played, hcp, displayHcp, dotHcp, golpesEnHoyo,
   siAllocByHole, ordenHoyos, holeDataMap, totalHoles, modoJuego, formatoJuego, showNetStableford, muestraGolpes, pending, onChange, theme, accion,
-  fuera, onFueraDelHoyo, sinValorPorDefecto, faltaGolpe, noSeJuega,
+  fuera, onFueraDelHoyo, sinValorPorDefecto, faltaGolpe, noSeJuega, hoyoDado,
 }: PlayerScoreCardProps) {
   const playerScore = playerScores?.[currentHole]
   // Skins: X en este hoyo. No es un número: se muestra la X y no hay chip, neto ni puntos.
@@ -126,6 +132,7 @@ export function PlayerScoreCard({
               HCP {formatearHandicap(displayHcp ?? hcp)}
             </div>
           )}
+          {hoyoDado && hoyoDado.estado !== 'perdio' && <ChipGanaElHoyo gano={hoyoDado.estado === 'gano'} onTocar={hoyoDado.onTocar} theme={theme} />}
         </div>
         <div style={{ display: 'flex', alignItems: 'flex-end', flexDirection: 'column', gap: '2px' }}>
           {played > 0 && (
@@ -184,7 +191,13 @@ export function PlayerScoreCard({
         </div>
       )}
 
-      {/* Score + controls */}
+      {/* Score + controls (dio el hoyo: ni golpes ni − / +) */}
+      {hoyoDado?.estado === 'perdio' ? (
+        <div aria-label="Dio el hoyo" style={{ minHeight: '64px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '2px' }}>
+          <span aria-hidden="true" style={{ fontFamily: 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace', fontSize: '36px', fontWeight: 700, lineHeight: 1, color: theme.scoreDimmed }}>—</span>
+          <span aria-hidden="true" style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-2)', lineHeight: 1.2 }}>Dio el hoyo</span>
+        </div>
+      ) : (
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '16px' }}>
         {/* Minus button */}
         <button
@@ -206,7 +219,9 @@ export function PlayerScoreCard({
         </button>
 
         {/* Score display (tarjeta de torneo sin anotar: vacío, tocar = par) */}
-        {sinValorPorDefecto && playerScore == null && !conX && noSeJuega ? (
+        {hoyoDado?.estado === 'gano' && playerScore == null ? (
+          <HoyoQueNoSeJuega theme={theme} sinTexto />
+        ) : sinValorPorDefecto && playerScore == null && !conX && noSeJuega ? (
           <HoyoQueNoSeJuega theme={theme} />
         ) : sinValorPorDefecto && playerScore == null && !conX ? (
           <NumeroVacioDelHoyo par={par} onTocar={() => onChange(0)} theme={theme} />
@@ -309,7 +324,36 @@ export function PlayerScoreCard({
           </button>
         )}
       </div>
+      )}
       {faltaGolpe && <AvisoFaltanGolpes />}
     </div>
+  )
+}
+
+/**
+ * «Gana el hoyo» (hoyo dado): el área de toque mide 44 px de alto; la píldora visible, 32. Ganado: lleno con el color
+ * del texto (contraste máximo en claro y oscuro, al sol) y «✓»; tocarlo de nuevo deshace.
+ */
+function ChipGanaElHoyo({ gano, onTocar, theme }: { gano: boolean; onTocar: () => void; theme: ScorerTheme }) {
+  return (
+    <button
+      type="button"
+      onClick={onTocar}
+      aria-pressed={gano}
+      style={{
+        minHeight: '44px', padding: '6px 0', margin: '-2px 0 -8px', background: 'transparent', border: 'none',
+        display: 'inline-flex', alignItems: 'center', cursor: 'pointer', touchAction: 'manipulation', userSelect: 'none', fontFamily: 'inherit',
+      }}
+    >
+      <span style={{
+        display: 'inline-flex', alignItems: 'center', gap: '4px', height: '32px', padding: '0 12px', borderRadius: '999px', whiteSpace: 'nowrap',
+        fontSize: '13px', fontWeight: 700,
+        ...(gano
+          ? { background: theme.text, color: theme.card, border: `1px solid ${theme.text}` }
+          : { background: 'transparent', color: theme.text, border: `1px solid ${theme.buttonBorder}` }),
+      }}>
+        {gano ? '✓ Ganó el hoyo' : 'Gana el hoyo'}
+      </span>
+    </button>
   )
 }

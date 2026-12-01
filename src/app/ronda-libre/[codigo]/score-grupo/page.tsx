@@ -44,6 +44,7 @@ import { useRondaGrupoData } from './hooks/useRondaGrupoData'
 import { useEnviarAlReconectar } from './hooks/useEnviarAlReconectar'
 import { useParAutomaticoDelCelular } from './hooks/useParAutomaticoDelCelular'
 import { usePasoDeHoyo } from './hooks/usePasoDeHoyo'
+import { useHoyoDado } from './hooks/useHoyoDado'
 import { useAnotadorDeEquipo } from './hooks/useAnotadorDeEquipo'
 import { useGrupoScoreSave } from './hooks/useGrupoScoreSave'
 import { useTeamScoreSave } from './hooks/useTeamScoreSave'
@@ -210,7 +211,6 @@ function ScorerDeGrupo() {
     hoyoCompleto, hoyoConGolpe, muestraGolpesPorHoyo, totalesDeEquipo,
   } = board
 
-
   const pasarAlSiguienteHoyo = async () => {
     if (!ronda) return
     haptic(30)
@@ -249,10 +249,11 @@ function ScorerDeGrupo() {
   const freno = useFrenoPorDrive({
     equipos: teamEquipos, noConfirmanElHoyo, drivesDe, activo: !congelada && !rondaCerrada, currentHole, setCurrentHole, ordenHoyos,
   })
-  // Tarjeta de torneo: el hoyo arranca vacío y «Siguiente» / el cierre frenan sin golpes (LB-16, `usePasoDeHoyo`).
-  // `torneo` llega con la carga (`useRondaGrupoData`); sin saberlo (undefined) se trata como torneo: no inventa golpes.
+  // Tarjeta de torneo (LB-16): «Siguiente» / el cierre frenan sin golpes. Sin saber el torneo (undefined), como torneo.
   const paso = usePasoDeHoyo({ esTarjetaDeTorneo: torneo !== null, activo: !congelada && !rondaCerrada, currentHole, setCurrentHole, formato: formatoJuego, equipos: teamEquipos,
     noConfirmanElHoyo: noConfirmanElHoyo ?? sinParAutomatico, sinParAutomatico, jugadores, scores, retiros: timba.retiros, ordenHoyos, fuera: fueraSkins, matchResult })
+  const hoyoDadoDe = useHoyoDado( // match de 2: «Gana el hoyo» (Regla 3.2b)
+    { codigo, matchResult, currentHole, jugadores, scoresRef, setScores, setHasUnsaved, enviar: saveAllScores, congelada, marcarInteraccion })
   const siguienteConDrive = () => { if (!paso.frenaEnPantalla() && !freno.frenaEnPantalla()) void goToNextHole() }
   const finalizarConDrives = () => { if (!paso.frenaAlCerrar() && !freno.frenaAlCerrar()) void (unCelularPorEquipo ? terminar() : finalizeRound()) }
 
@@ -489,7 +490,7 @@ function ScorerDeGrupo() {
               onChange={(delta) => anotar(j.id, delta)}
               fuera={fueraSkins?.[j.id]}
               onFueraDelHoyo={esSkins ? () => anotar(j.id, FUERA_DEL_HOYO) : undefined}
-              sinValorPorDefecto={paso.sinValorPorDefecto} faltaGolpe={paso.faltaGolpe(j.id)} noSeJuega={paso.noSeJuega(j.id)}
+              sinValorPorDefecto={paso.sinValorPorDefecto} faltaGolpe={paso.faltaGolpe(j.id)} noSeJuega={paso.noSeJuega(j.id)} hoyoDado={hoyoDadoDe(j.id)}
               theme={theme}
               accion={esTimba && !finalizing && timba.jugadoresParaRetiro.some(r => r.id === j.id && r.desdeSiSeVa != null) ? (
                 <button

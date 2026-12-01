@@ -4,6 +4,7 @@ import { hoyosSinTerminarDeJugador } from './match-de-la-ronda'
 import { scoreDelHoyo, type ScoresDeTarjeta } from './tarjeta-historica'
 import { estaFueraDelHoyo, hoyosConX, type HoyosFuera } from '@/golf/formats/skins/fuera-del-hoyo'
 import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
+import { ganoElHoyoPorConcesion } from './hoyo-dado'
 
 /**
  * Hoyos de un jugador que NO se rellenan con par al cerrar ni al pasar de hoyo. Fuente única para el scorer de
@@ -16,6 +17,7 @@ import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
  *   rellena (es el par gris que el anotador está viendo, igual que "Siguiente": bug del 30-abr) SOLO si alguien
  *   que sigue jugando ya lo anotó (`hoyoEnPantallaQueSeRellenaEnLaTimba`); si nadie lo tocó, no se jugó.
  * - Skins: los hoyos con X («Fuera del hoyo»). La X es un valor anotado, no un hueco: un par ahí inventaría golpes.
+ * - match play: el hoyo que el rival le dio (`ganoElHoyoPorConcesion`): completo sin golpes.
  */
 export function hoyosQueNoSeRellenan(input: {
   matchResult: MatchResult | null
@@ -38,8 +40,12 @@ export function hoyosQueNoSeRellenan(input: {
   fuera?: FueraDelGrupo
 }): number[] {
   const { matchResult, jugadores, jugadorId, retiros, ordenHoyos, esTimba, hoyoEnPantalla, scores, fuera } = input
-  // Hoyos de ESTE jugador que no esperan golpes: desde su retiro (Timba) y los que marcó con X (skins).
-  const propios = [...hoyosNoJugadosPorRetiro(retiros?.[jugadorId], ordenHoyos), ...hoyosConX(fuera?.[jugadorId], ordenHoyos)]
+  // Hoyos de ESTE jugador que no esperan golpes: desde su retiro (Timba), los que marcó con X (skins) y los que ganó
+  // porque el rival se los dio (match play, Regla 3.2c: sin score).
+  const propios = [
+    ...hoyosNoJugadosPorRetiro(retiros?.[jugadorId], ordenHoyos), ...hoyosConX(fuera?.[jugadorId], ordenHoyos),
+    ...ordenHoyos.filter(h => ganoElHoyoPorConcesion(jugadores, scores ?? {}, jugadorId, h)),
+  ]
   if (esTimba) {
     const seRellena = hoyoEnPantalla == null ? undefined
       : hoyoEnPantallaQueSeRellenaEnLaTimba({ jugadores, scores: scores ?? {}, retiros, ordenHoyos, hoyoEnPantalla, fuera })
@@ -68,6 +74,24 @@ export function tarjetaAlDiaEnHoyo(
   return scoreDelHoyo(scores ?? {}, hoyo) !== undefined || estaFueraDelHoyo(fuera, hoyo) || estaRetiradoEn(retiros?.[jugadorId], hoyo, ordenHoyos)
 }
 
+/**
+ * ¿El hoyo está al día para TODO el grupo de individuales? Cada tarjeta al día (`tarjetaAlDiaEnHoyo`) o, en un match,
+ * ganado porque el rival lo dio (sin golpes, Regla 3.2c). Fuente del ✓ de la fila de hoyos y del hoyo en que se retoma
+ * el scorer: sin el hoyo dado, el scorer reabría en un hoyo ya decidido.
+ */
+export function grupoAlDiaEnHoyo(input: {
+  jugadores: ReadonlyArray<{ id: string }>
+  scores: Readonly<Record<string, ScoresDeTarjeta | undefined>>
+  hoyo: number
+  retiros?: Readonly<Record<string, number>> | null
+  ordenHoyos: readonly number[]
+  fuera?: FueraDelGrupo
+}): boolean {
+  const { jugadores, scores, hoyo, retiros, ordenHoyos, fuera } = input
+  return jugadores.every(j => tarjetaAlDiaEnHoyo(scores[j.id], j.id, hoyo, retiros, ordenHoyos, fuera?.[j.id])
+    || ganoElHoyoPorConcesion(jugadores, scores, j.id, hoyo))
+}
+
 /** Skins: hoyos con X de cada jugador del grupo. */
 type FueraDelGrupo = Readonly<Record<string, HoyosFuera | undefined>>
 
@@ -89,6 +113,8 @@ export function jugadoresQueSiguienteRellena(input: {
   const retiros = esJuegoConPlata(input.formato) ? input.retiros : undefined
   return input.jugadores
     .filter(j => !tarjetaAlDiaEnHoyo(input.scores[j.id], j.id, input.hoyo, retiros, input.ordenHoyos, input.fuera?.[j.id]))
+    // Hoyo dado: el ganador no lleva golpes (Regla 3.2c).
+    .filter(j => !ganoElHoyoPorConcesion(input.jugadores, input.scores, j.id, input.hoyo))
     .map(j => j.id)
 }
 

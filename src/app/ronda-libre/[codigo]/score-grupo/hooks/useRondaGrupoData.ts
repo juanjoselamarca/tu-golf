@@ -16,7 +16,7 @@ import {
 } from '@/golf/ronda-libre/anotador-de-equipo'
 import { MENSAJE_YA_NO_ANOTAS } from '@/lib/data/ronda-libre-anotador'
 import { addToast } from '@/hooks/useToast'
-import { tarjetaAlDiaEnHoyo } from '@/golf/ronda-libre/hoyos-sin-rellenar'
+import { grupoAlDiaEnHoyo } from '@/golf/ronda-libre/hoyos-sin-rellenar'
 import { hoyoParaRetomar, hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { capaDeTarjeta, combinarCapasDeTarjeta, soloGolpes, type FueraPorJugador } from '@/golf/formats/skins/fuera-del-hoyo'
 import {
@@ -142,7 +142,7 @@ export function hoyoInicial(
   }
   const jugadores = r.ronda_libre_jugadores
   if (jugadores.length === 0) return orden[0] ?? 1
-  return hoyoParaRetomar(orden, h => jugadores.every(j => tarjetaAlDiaEnHoyo(scores[j.id], j.id, h, retiros, orden, fuera?.[j.id])))
+  return hoyoParaRetomar(orden, h => grupoAlDiaEnHoyo({ jugadores, scores, hoyo: h, retiros, ordenHoyos: orden, fuera }))
 }
 
 /**

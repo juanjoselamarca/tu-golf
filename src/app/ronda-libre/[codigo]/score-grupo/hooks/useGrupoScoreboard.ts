@@ -4,7 +4,7 @@ import { useMemo } from 'react'
 import { strokesRecibidosEnHoyo } from '@/golf/core/scoring'
 import { normalizeStrokeIndexMap } from '@/golf/core/stroke-index'
 import { hoyosPorMarcarAlFinalizar, scoreDelHoyo } from '@/golf/ronda-libre/tarjeta-historica'
-import { hoyosQueNadieJugoEnLaTimba, hoyosQueNoSeRellenan, hoyosQueQuedanSinJugarEnLaTimba, tarjetaAlDiaEnHoyo } from '@/golf/ronda-libre/hoyos-sin-rellenar'
+import { hoyosQueNadieJugoEnLaTimba, hoyosQueNoSeRellenan, hoyosQueQuedanSinJugarEnLaTimba, grupoAlDiaEnHoyo } from '@/golf/ronda-libre/hoyos-sin-rellenar'
 import { golpesALaDiferenciaDelMasBajo, type MatchResult } from '@/golf/formats/match-play'
 import { golpesDelMatchEnHoyo } from '@/golf/ronda-libre/match-de-la-ronda'
 import { hoyosAnotados, puedeFinalizar, totalesDeTarjeta, type TotalesDeTarjeta } from '@/golf/ronda-libre/progreso-de-ronda'
@@ -198,7 +198,7 @@ export function useGrupoScoreboard(input: {
     // Con un retirado (Timba), sus hoyos desde el retiro no esperan golpes: el ✓ no depende de él.
     const hoyoCompleto = (h: number) => tarjetas.length > 0 && (bolaCompartida
       ? tarjetas.every(t => t.scores?.[h] != null)
-      : jugadores.every(j => tarjetaAlDiaEnHoyo(scores[j.id], j.id, h, retiros, ordenHoyos, fuera?.[j.id])))
+      : grupoAlDiaEnHoyo({ jugadores, scores, hoyo: h, retiros, ordenHoyos, fuera }))
     const hoyoConGolpe = (h: number) => !netoPropio && muestraGolpesPorHoyo && tarjetas.some(t => t.golpesEnHoyo(h) > 0)
     const totalesDeEquipo = (id: string) => totalesPorEquipo.get(id) ?? null
 

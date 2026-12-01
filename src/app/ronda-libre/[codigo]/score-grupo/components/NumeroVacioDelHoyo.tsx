@@ -29,13 +29,14 @@ export function NumeroVacioDelHoyo({ par, onTocar, theme }: { par: number; onToc
 
 /**
  * El hoyo que el match ya no juega (decidido antes, 3&2) en la tarjeta de un torneo: un «—» que NO es botón ni invita a
- * anotar (el número vacío de al lado sí lo es). Mismo tamaño que el número para que la tarjeta no salte.
+ * anotar (el número vacío de al lado sí lo es). Mismo tamaño que el número para que la tarjeta no salte. `sinTexto`: el
+ * ganador de un hoyo dado (el chip ya dice «✓ Ganó el hoyo»).
  */
-export function HoyoQueNoSeJuega({ theme }: { theme: ScorerTheme }) {
+export function HoyoQueNoSeJuega({ theme, sinTexto }: { theme: ScorerTheme; sinTexto?: boolean }) {
   return (
     <div style={{ minWidth: '80px', minHeight: '64px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '2px' }}>
       <span aria-hidden="true" style={{ fontFamily: 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace', fontSize: '36px', fontWeight: 700, lineHeight: 1, color: theme.scoreDimmed }}>—</span>
-      <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-2)', lineHeight: 1.2 }}>No se juega</span>
+      {!sinTexto && <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-2)', lineHeight: 1.2 }}>No se juega</span>}
     </div>
   )
 }
