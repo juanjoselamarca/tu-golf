@@ -17,7 +17,11 @@ import {
   tarjetasDesdeLaRonda,
   MENSAJE_SCORER_SIN_CONEXION,
   REINTENTO_CARGA_MS,
+  PLAZO_CARGA_SCORER_MS,
 } from '@/lib/data/ronda-libre-scorer'
+import { conTimeout } from '@/lib/red/con-timeout'
+import { fetchTorneoDeLaTarjeta } from '@/lib/data/tournaments/tarjetas-que-anoto'
+import { rondaCerradaDeLaTarjeta } from '@/lib/torneo/match-en-la-copa'
 import type { HcpAMostrar } from '@/lib/data/ronda-libre-live-api'
 import { loadScores as lsLoad } from '@/lib/ronda/score-storage'
 import { leerRespaldoPendiente } from '@/lib/ronda/respaldo-local'
@@ -110,8 +114,13 @@ export function useRondaScoreData(codigo: string, jugadorParam: string | null): 
       const sesion = await sesionDelScorer(supabase)
       if (sesion.estado === 'sin_conexion') { sinConexion(); return }
       const authUser = sesion.estado === 'ok' ? { id: sesion.userId } : null
-      // If ronda was closed (by admin or player), redirect to detail view (read-only)
-      if (esRondaCerrada(r.estado)) { router.replace(`/ronda-libre/${codigo}`); return }
+      // If ronda was closed (by admin or player), redirect to detail view (read-only). La tarjeta de un match de copa
+      // va a su match en la copa (LB-I); sin poder leer el torneo, a la ronda (nunca una pantalla en blanco).
+      if (esRondaCerrada(r.estado)) {
+        const torneo = await conTimeout(fetchTorneoDeLaTarjeta(supabase, r.id), PLAZO_CARGA_SCORER_MS).catch(() => null)
+        router.replace(rondaCerradaDeLaTarjeta(codigo, torneo))
+        return
+      }
       // Demo rondas son spectator-only: cualquier usuario es redirigido al leaderboard.
       // El scoring usa la UI real en /score, no queremos que toquen demo data.
       if (r.es_demo) { router.replace(`/ronda-libre/${codigo}`); return }

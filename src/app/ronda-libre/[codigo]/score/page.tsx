@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback, useMemo, Suspense } from 'react'
+import { useState, useCallback, useEffect, useMemo, useRef, Suspense } from 'react'
 import { useParams, useSearchParams, useRouter } from 'next/navigation'
 import { BrandedLoading } from '@/components/ronda/BrandedLoading'
 import { useScorerPageView } from '@/hooks/ronda/useScorerPageView'
@@ -31,6 +31,7 @@ import { useScoreboardCalc } from './hooks/useScoreboardCalc'
 import { useRondaScoreData } from './hooks/useRondaScoreData'
 import { useScoreSave } from './hooks/useScoreSave'
 import { useFinalizeRonda } from './hooks/useFinalizeRonda'
+import { useTerminarEnLaCopa } from './hooks/useTerminarEnLaCopa'
 import { useOfflineResync } from './hooks/useOfflineResync'
 import { useHoleScoreInput } from './hooks/useHoleScoreInput'
 import { useMatchPlayState } from '../hooks/useMatchPlayState'
@@ -106,8 +107,10 @@ function ScorePageContent() {
     // El push a quienes siguen la ronda lo dispara la capa de datos
     // (saveRondaLibreScores) junto con cada guardado — en todos los scorers.
   }, [mostrarCheckGuardado])
+  /** El match de la tarjeta en la copa (LB-I), si ya se sabe: la ronda cerrada mientras se anotaba también va ahí. */
+  const destinoEnLaCopa = useRef<string | null>(null)
   const onRondaFinalized = useCallback(() => {
-    router.replace(`/ronda-libre/${codigo}`)
+    router.replace(destinoEnLaCopa.current ?? `/ronda-libre/${codigo}`)
   }, [router, codigo])
   const onDiscardSuccess = useCallback(() => {
     router.push('/dashboard')
@@ -137,6 +140,9 @@ function ScorePageContent() {
     setHistoricalRoundId,
     onDiscardSuccess,
   })
+  // Match de copa (LB-I): terminado, a su match en el en vivo de la copa en vez de «Ronda terminada».
+  const alTerminar = useTerminarEnLaCopa({ rondaId: ronda?.id ?? null, terminada: roundDone })
+  useEffect(() => { destinoEnLaCopa.current = alTerminar.destinoEnLaCopa }, [alTerminar.destinoEnLaCopa])
 
   // Al volver de background (WhatsApp, etc.), flush scores pendientes a BD.
   // Sin esto, el WebSocket muerto + intervalos congelados causan un freeze
@@ -261,6 +267,7 @@ function ScorePageContent() {
     </div>
   )
   if (loading) return <BrandedLoading message="Preparando scorer" variant="dark" />
+  if (alTerminar.pantalla !== 'resumen') return <BrandedLoading message={alTerminar.pantalla === 'copa' ? 'Abriendo tu match en la copa' : 'Cerrando tu tarjeta'} variant="dark" />
   if (loadError) return <ScorerMessageScreen message={loadError} codigo={codigo} reload />
   if (!ronda || !activeJugadorId) return <ScorerMessageScreen message="No hay jugadores en esta ronda" codigo={codigo} />
 
