@@ -46,7 +46,9 @@ const mockFijarSi = vi.fn()
 const mockTeesDelTorneo = vi.fn()
 vi.mock('@/lib/data/tournaments/tabla-si-del-match', () => ({
   contextoTeesDelTorneo: (...a: unknown[]) => mockTeesDelTorneo(...a),
-  fijarTablaDeSiDelMatch: (...a: unknown[]) => mockFijarSi(...a),
+  // Cada tarjeta pasa por mockFijarSi con los tees YA leídos (P2-c); el límite de paralelismo se prueba en su módulo.
+  fijarTablasDeSiDeLosMatches: async (svc: unknown, ids: string[], tees: unknown) =>
+    (await Promise.all(ids.map((id) => mockFijarSi(svc, id, tees)))).every((r) => r !== 'error'),
 }))
 
 const mockEnsure = vi.fn()

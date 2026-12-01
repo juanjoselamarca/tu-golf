@@ -47,7 +47,7 @@ import {
   completarIndicesInscritos,
 } from '@/lib/data/tournaments/startTournament'
 import { leerParaIniciar } from '@/lib/data/tournaments/leer-para-iniciar'
-import { contextoTeesDelTorneo, fijarTablaDeSiDelMatch } from '@/lib/data/tournaments/tabla-si-del-match'
+import { contextoTeesDelTorneo, fijarTablasDeSiDeLosMatches } from '@/lib/data/tournaments/tabla-si-del-match'
 import { isMatchPlayFormat, resolveFormatoJuego } from '@/golf/formats'
 import { fechasAlIniciar } from '@/golf/tournament-live-status'
 import {
@@ -222,11 +222,11 @@ export async function POST(
 
     // Match play neto: la tabla de SI de cada match es la carta del que recibe golpes (LB-22). Con los hándicaps
     // ya confirmados. Idempotente; sin la columna (migración pendiente) rige la carta de la ronda, como antes.
-    for (const g of isMatchPlayFormat(resolveFormatoJuego(t)) ? finales : []) {
-      if (!g.ronda_libre_id) continue
-      if ((await fijarTablaDeSiDelMatch(svc, g.ronda_libre_id)) === 'error') {
-        return fallar('No se pudo preparar el hándicap de los matches. Intenta de nuevo.', 500)
-      }
+    const tarjetasDeMatch = isMatchPlayFormat(resolveFormatoJuego(t))
+      ? finales.map((g) => g.ronda_libre_id).filter((id): id is string => !!id)
+      : []
+    if (!(await fijarTablasDeSiDeLosMatches(svc, tarjetasDeMatch, teesDelTorneo))) {
+      return fallar('No se pudo preparar el hándicap de los matches. Intenta de nuevo.', 500)
     }
 
     // ÚLTIMO: estado a in_progress, solo si todas las tarjetas quedaron armadas
