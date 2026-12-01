@@ -177,6 +177,33 @@ describe('useTorneoEnVivo (polling a la ruta cacheable, sin Realtime ni router.r
     expect(result.current.data.teams).toEqual([])
   })
 
+  it('un armado MÁS VIEJO que el que se ve (CDN) se descarta; uno más nuevo se aplica (Fable LB-I, punto 4)', async () => {
+    const inicial = { ...torneo([jugador('p1', 'Ana Pérez', 4)]), armadoEn: 5_000 }
+    const viejo = { ...torneo([jugador('p1', 'Ana Pérez', 99)]), armadoEn: 4_000 }
+    const nuevo = { ...torneo([jugador('p1', 'Ana Pérez', 7)]), armadoEn: 6_000 }
+    loadTorneoEnVivo.mockResolvedValueOnce({ status: 'ok', data: viejo, edadSegundos: 30 })
+    const { result } = renderHook(() => useTorneoEnVivo('copa', inicial, true))
+    const antes = result.current.lastUpdate
+    await avanzar(INTERVALO_TORNEO_S * 1000)
+    expect(result.current.data.players[0].gross_total).toBe(4) // el del servidor, no el del CDN viejo
+    expect(result.current.lastUpdate).toBe(antes)
+    loadTorneoEnVivo.mockResolvedValueOnce({ status: 'ok', data: nuevo, edadSegundos: 0 })
+    await avanzar(INTERVALO_TORNEO_S * 1000)
+    expect(result.current.data.players[0].gross_total).toBe(7)
+    // Monótono: tras aplicar el de 6000, uno de 5500 (posterior al inicial) tampoco se aplica.
+    loadTorneoEnVivo.mockResolvedValueOnce({ status: 'ok', data: { ...viejo, armadoEn: 5_500 }, edadSegundos: 0 })
+    await avanzar(INTERVALO_TORNEO_S * 1000)
+    expect(result.current.data.players[0].gross_total).toBe(7)
+  })
+
+  it('una respuesta sin armadoEn (de antes del campo) se aplica: nada deja de actualizarse', async () => {
+    const inicial = { ...torneo([jugador('p1', 'Ana Pérez', 4)]), armadoEn: 5_000 }
+    loadTorneoEnVivo.mockResolvedValueOnce({ status: 'ok', data: torneo([jugador('p1', 'Ana Pérez', 8)]), edadSegundos: 0 })
+    const { result } = renderHook(() => useTorneoEnVivo('copa', inicial, true))
+    await avanzar(INTERVALO_TORNEO_S * 1000)
+    expect(result.current.data.players[0].gross_total).toBe(8)
+  })
+
   it('conservarNombres: sólo pisa por id, un jugador nuevo queda con lo que trae la ruta', () => {
     const r = conservarNombres(torneo([jugador('p1', 'Jugador', 4), jugador('p2', 'Invitado X', 5)]), new Map([['p1', 'Ana Pérez']]))
     expect(r.players.map(p => p.name)).toEqual(['Ana Pérez', 'Invitado X'])

@@ -113,6 +113,11 @@ export interface TorneoEnVivo {
   groups: Array<{ id: string; name: string }>
   /** Match play por grupos: los matches y el marcador de la copa (LB-4). */
   copa?: CopaEnVivo
+  /**
+   * Cuándo empezó a leerse este armado (ms, reloj del servidor). El navegador descarta una respuesta más vieja que la
+   * que ya muestra (`esArmadoMasViejo`): el CDN puede servir un armado anterior después de uno nuevo.
+   */
+  armadoEn?: number
 }
 
 /**
@@ -157,6 +162,8 @@ export async function armarTorneoEnVivo(
   row: TorneoEnVivoRow,
   opciones: { visorConSesion: boolean; leerIndices: LeerIndicesDePerfil; leerNombres: LeerNombresDePerfil },
 ): Promise<TorneoEnVivo> {
+  // Antes de leer nada más: todo lo que este armado lee es posterior a este instante.
+  const armadoEn = Date.now()
   const holeCount = row.hole_count ?? 18
   const modoReal = normalizeModo(row.modo_juego)
   // Formato real (fuente única, la misma con que el scorer decide si la tarjeta termina en la copa).
@@ -293,5 +300,6 @@ export async function armarTorneoEnVivo(
     ...(fuera.length > 0 ? { fuera } : {}),
     categories: row.categories ?? [],
     groups: grupos.map((g) => ({ id: g.id, name: g.name })),
+    armadoEn,
   }
 }
