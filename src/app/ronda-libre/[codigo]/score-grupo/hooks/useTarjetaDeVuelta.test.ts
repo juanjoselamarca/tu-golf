@@ -5,8 +5,10 @@
 import { renderHook } from '@testing-library/react'
 import { describe, it, expect, vi } from 'vitest'
 import { tarjetaDeVuelta, useTarjetaDeVuelta } from './useTarjetaDeVuelta'
+import type { EstadoDelAnotador } from '@/golf/ronda-libre/permisos'
 
-const base = { estado: 'anota' as const, turno: 2, turnoPintado: 0, hayPendientes: false, repintando: false }
+type Props = { estado: EstadoDelAnotador; turno: number | null; turnoPintado: number | null; hayPendientes: boolean; repintando: boolean }
+const base: Props = { estado: 'anota', turno: 2, turnoPintado: 0, hayPendientes: false, repintando: false }
 
 describe('tarjetaDeVuelta', () => {
   it('anota con un turno mayor que el pintado y la cola vacía: vuelve', () => {
@@ -26,7 +28,7 @@ describe('tarjetaDeVuelta', () => {
 describe('useTarjetaDeVuelta', () => {
   it('A nunca salió de «anota» (sin señal en el turno de B): al conocer el turno nuevo repinta una vez', () => {
     const repintar = vi.fn(async () => {})
-    const { rerender } = renderHook((p: typeof base) => useTarjetaDeVuelta({ ...p, repintar }), { initialProps: { ...base, turno: 0 } })
+    const { rerender } = renderHook((p: Props) => useTarjetaDeVuelta({ ...p, repintar }), { initialProps: { ...base, turno: 0 } })
     expect(repintar).not.toHaveBeenCalled()
     rerender({ ...base, turno: 2 })
     expect(repintar).toHaveBeenCalledTimes(1)
@@ -38,8 +40,8 @@ describe('useTarjetaDeVuelta', () => {
 
   it('venía de «entregando»: repinta recién cuando la cola quedó vacía', () => {
     const repintar = vi.fn(async () => {})
-    const { rerender } = renderHook((p: typeof base) => useTarjetaDeVuelta({ ...p, repintar }), {
-      initialProps: { ...base, estado: 'entregando' as never, hayPendientes: true },
+    const { rerender } = renderHook((p: Props) => useTarjetaDeVuelta({ ...p, repintar }), {
+      initialProps: { ...base, estado: 'entregando', hayPendientes: true },
     })
     rerender({ ...base, hayPendientes: true })
     expect(repintar).not.toHaveBeenCalled()
