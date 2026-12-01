@@ -10,7 +10,7 @@ import { createClient } from '@/lib/supabase'
 import { captureError } from '@/lib/error-tracking'
 import { isSharedBallFormat, isTeamFormat } from '@/golf/formats'
 import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
-import { anotaLaRonda } from '@/golf/ronda-libre/permisos'
+import { abreComoAnotadorAnterior, anotaLaRonda } from '@/golf/ronda-libre/permisos'
 import {
   entradaAlScorerDeEquipos, equiposDeOtroCelular, equiposPorTerminar, equipoTerminado, unCelularPorEquipo, nombreDelAnotadorDelCelular, NOMBRE_ANOTADOR_GENERICO,
 } from '@/golf/ronda-libre/anotador-de-equipo'
@@ -44,6 +44,7 @@ import {
   clearScorerGrupoSnapshot,
   type ScorerGrupoSnapshot,
   limpiarCopiaLocalDeRonda,
+  hayPendientes,
 } from '@/lib/ronda/score-storage'
 import { useRefreshOnResume } from '@/hooks/ronda/useRefreshOnResume'
 import type { HoleData, RondaLibre } from '@/types/ronda'
@@ -172,7 +173,10 @@ async function cargarDelServidor(codigo: string, signal: AbortSignal): Promise<C
   // Team formats MUST use score-grupo (individual scoring doesn't support them).
   // Non-team rounds require admin_mode + matching admin user (`anotaLaRonda`, la misma regla que usa /score).
   // Timba libre y Skins: quien no anota va a la ronda en vivo (el individual nunca se usa en esos juegos).
-  if (!isTeamFormat(r.formato_juego) && !anotaLaRonda(r, userId)) {
+  // Tarjeta de torneo que este teléfono anotaba y pasó a otro: entra igual, para entregar lo pendiente y ver a quién
+  // pasó (`TarjetaEnOtroTelefono`); no anota nada nuevo (`useAnotadorVigente`).
+  const anotadorAnterior = abreComoAnotadorAnterior(r, userId, hayPendientes(codigo))
+  if (!isTeamFormat(r.formato_juego) && !anotaLaRonda(r, userId) && !anotadorAnterior) {
     const a = esJuegoConPlata(r.formato_juego) ? `/ronda-libre/${codigo}` : `/ronda-libre/${codigo}/score`
     return { tipo: 'redirigir', a, reemplazar: true }
   }
@@ -189,7 +193,7 @@ async function cargarDelServidor(codigo: string, signal: AbortSignal): Promise<C
     // un celular: solo quien puede anotar la ronda; el resto, a la ronda en vivo).
     if (isTeamFormat(r.formato_juego)) {
       const entrada = entradaAlScorerDeEquipos(r, equipos, userId, leerEquiposTomados(codigo))
-      if (entrada === 'en_vivo') return { tipo: 'redirigir', a: `/ronda-libre/${codigo}`, reemplazar: true }
+      if (entrada === 'en_vivo' && !anotadorAnterior) return { tipo: 'redirigir', a: `/ronda-libre/${codigo}`, reemplazar: true }
       if (entrada === 'elegir_equipo') return { tipo: 'elegir_equipo', ronda: r, equipos }
     }
     // Identidad del anotador (`nombreDelAnotadorDelCelular`): nunca el correo. Su perfil se lee solo si la ronda no

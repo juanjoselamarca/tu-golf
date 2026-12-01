@@ -1,0 +1,103 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { createClient } from '@/lib/supabase'
+import { useRefreshOnResume } from '@/hooks/ronda/useRefreshOnResume'
+import { leerAnotadorVigente, type AnotadorVigente } from '@/lib/data/anotador-de-tarjeta'
+import { leerNombresDePerfilCon } from '@/lib/data/nombres-de-perfil-lectura'
+import { estadoDelAnotador, soloLaAnotaSuAnotador, type EstadoDelAnotador } from '@/golf/ronda-libre/permisos'
+import { NOMBRE_ANOTADOR_GENERICO, nombreDelAnotadorDelCelular } from '@/golf/ronda-libre/anotador-de-equipo'
+import {
+  entregoTardios, hayPendientes, olvidarEntregaTardia, recordarTurnoDelAnotador, turnoDeLaCola,
+} from '@/lib/ronda/score-storage'
+import type { RondaLibre } from '@/types/ronda'
+
+/** Cada cuánto el scorer pregunta quién anota la tarjeta (sin Realtime: incidente Los Leones 04-oct). */
+export const SONDEO_ANOTADOR_MS = 20_000
+
+/** Si no se sabe el nombre del nuevo anotador. */
+export const NOMBRE_OTRO_ANOTADOR = 'otra persona'
+
+export interface AnotadorDeLaTarjeta {
+  /** 'anota' fuera de una tarjeta de torneo con un anotador (ronda libre, Timba): nada cambia. */
+  estado: EstadoDelAnotador
+  /** Quién anota ahora la tarjeta (para «Esta tarjeta ahora la anota {nombre}»). */
+  nombre: string
+  /** Este teléfono entregó golpes que el servidor guardó como tardíos (los revisa el organizador). */
+  entrego: boolean
+  /** Relee el anotador ya (el servidor acaba de decir que la tarjeta la anota otro). */
+  releer: () => void
+}
+
+/**
+ * Quién anota la tarjeta de torneo que tiene abierta este scorer (migración 20261201100000). El organizador puede
+ * pasarla a otro teléfono en plena ronda: este sondea cada 20 s y al volver a la app, recuerda el turno vigente
+ * (los golpes nuevos viajan con él) y dice si este teléfono anota, entrega lo que le quedó o ya no anota.
+ */
+export function useAnotadorVigente(input: { ronda: RondaLibre | null; codigo: string; userId: string | null }): AnotadorDeLaTarjeta {
+  const { ronda, codigo, userId } = input
+  const conAnotador = soloLaAnotaSuAnotador(ronda)
+  const rondaId = ronda?.id ?? null
+  const [vigente, setVigente] = useState<AnotadorVigente | null>(null)
+  const [nombresDePerfil, setNombresDePerfil] = useState<Record<string, string>>({})
+  const [, setTic] = useState(0)
+
+  // La ronda (fresca o del respaldo) trae su turno; el sondeo lo pisa con el último que contestó el servidor.
+  const turnoDeLaRonda = conAnotador ? (ronda?.anotador_turno ?? 0) : null
+  useEffect(() => { setVigente(null) }, [rondaId])
+  useEffect(() => {
+    recordarTurnoDelAnotador(codigo, vigente && turnoDeLaRonda != null ? Math.max(vigente.anotador_turno, turnoDeLaRonda) : turnoDeLaRonda)
+  }, [codigo, conAnotador, turnoDeLaRonda, vigente])
+
+  const enCurso = useRef(false)
+  const releer = useCallback(() => {
+    if (!conAnotador || !rondaId || enCurso.current) return
+    enCurso.current = true
+    void leerAnotadorVigente(createClient(), rondaId).then(v => {
+      enCurso.current = false
+      if (v) setVigente(v)
+      // Sin respuesta: queda lo que se sabía; igual se recalcula (la cola pudo vaciarse entre tanto).
+      setTic(t => t + 1)
+    })
+  }, [conAnotador, rondaId])
+
+  useEffect(() => {
+    if (!conAnotador) return
+    releer()
+    const id = setInterval(releer, SONDEO_ANOTADOR_MS)
+    return () => clearInterval(id)
+  }, [conAnotador, releer])
+  useRefreshOnResume(releer, conAnotador)
+
+  // El turno solo sube: gana la lectura más nueva (el sondeo o una recarga de la ronda).
+  const usarVigente = !!ronda && !!vigente && vigente.anotador_turno >= (ronda.anotador_turno ?? 0)
+  const tarjeta = ronda && vigente && usarVigente ? { ...ronda, ...vigente } : ronda
+  const estado = estadoDelAnotador(tarjeta, userId, turnoDeLaCola(codigo), hayPendientes(codigo))
+  const anotadorId = tarjeta?.admin_user_id ?? null
+
+  // Volvió a anotarla: lo entregado antes como tardío ya no se anuncia la próxima vez.
+  useEffect(() => { if (conAnotador && estado === 'anota') olvidarEntregaTardia(codigo) }, [codigo, conAnotador, estado])
+
+  const nombreSinPerfil = nombreDelAnotadorDelCelular({ jugadores: ronda?.ronda_libre_jugadores ?? [], equipos: [], userId: anotadorId })
+  const faltaPerfil = estado !== 'anota' && !!anotadorId && nombreSinPerfil === NOMBRE_ANOTADOR_GENERICO && !(anotadorId in nombresDePerfil)
+  useEffect(() => {
+    if (!faltaPerfil || !anotadorId) return
+    let vivo = true
+    // Una falla deja el genérico («otra persona»): no frena la pantalla.
+    void leerNombresDePerfilCon(createClient(), [anotadorId]).then(
+      m => { if (vivo) setNombresDePerfil(p => ({ ...p, [anotadorId]: m.get(anotadorId) ?? '' })) },
+      () => { if (vivo) setNombresDePerfil(p => ({ ...p, [anotadorId]: '' })) },
+    )
+    return () => { vivo = false }
+  }, [faltaPerfil, anotadorId])
+
+  const nombre = nombreDelAnotadorDelCelular({
+    jugadores: ronda?.ronda_libre_jugadores ?? [], equipos: [], userId: anotadorId,
+    nombreDePerfil: anotadorId ? nombresDePerfil[anotadorId] || null : null,
+  })
+
+  return {
+    estado,
+    nombre: nombre === NOMBRE_ANOTADOR_GENERICO ? NOMBRE_OTRO_ANOTADOR : nombre,
+    entrego: estado !== 'anota' && entregoTardios(codigo),
+    releer,
+  }
+}

@@ -330,6 +330,11 @@ export function marcarEntregaTardia(codigo: string): void {
   try { localStorage.setItem(ENTREGO_TARDIOS_KEY(codigo), '1') } catch { /* cuota / modo privado */ }
 }
 
+/** Vuelve a anotar la tarjeta: lo entregado como tardío ya no es noticia para la próxima vez que pase a otro. */
+export function olvidarEntregaTardia(codigo: string): void {
+  try { localStorage.removeItem(ENTREGO_TARDIOS_KEY(codigo)) } catch { /* modo privado */ }
+}
+
 export function entregoTardios(codigo: string): boolean {
   try { return localStorage.getItem(ENTREGO_TARDIOS_KEY(codigo)) != null } catch { return false }
 }
