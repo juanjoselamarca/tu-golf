@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server'
 import type { Svc } from './game-errors'
 import { captureError } from '@/lib/error-tracking'
 import { INSCRITO_APROBADO_STATUS } from '@/golf/tournament-status'
+import { FINALIZADO_STATUSES } from '@/golf/tournament-live-status'
 import { anotaLasTarjetasDeLosInscritos } from '@/lib/data/tournaments/anotador-del-inscrito'
 
 // ═══════════════════════════════════════════════════════════
@@ -73,7 +74,8 @@ async function setPlayerStatus(
     if (!anota) return NextResponse.json({ error: 'No autorizado' }, { status: 403 })
   }
 
-  if (tournamentStatus === 'closed') {
+  // Torneo terminado (cerrado, publicado o finalizado): el resultado es definitivo; nadie cambia un estado.
+  if (FINALIZADO_STATUSES.has(tournamentStatus)) {
     return NextResponse.json({ error: 'No se puede modificar jugadores de un torneo cerrado' }, { status: 409 })
   }
   if (cambio === 'reinstate' && !jugadores.every(j => j.status === 'withdrawn')) {

@@ -123,4 +123,11 @@ describe('nadie deshace una salida que no le toca (Fable D2 v1, P1)', () => {
     filas = [{ id: 'p1', user_id: 'u1', status: 'pending' }]
     expect((await withdrawPlayer(svcFalso(), ORG, 'T1', ORG, 'in_progress', { player_id: 'p1' })).status).toBe(200)
   })
+  it('torneo publicado o finalizado (no solo «closed»): 409 para todos, organizador incluido', async () => {
+    for (const status of ['published', 'finished']) {
+      expect((await withdrawPlayer(svcFalso(), ORG, 'T1', ORG, status, { player_id: 'p1' })).status).toBe(409)
+      expect((await disqualifyPlayer(svcFalso(), ORG, 'T1', ORG, status, { player_id: 'p1' })).status).toBe(409)
+    }
+    expect(updates).toHaveLength(0)
+  })
 })
