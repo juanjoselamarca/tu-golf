@@ -223,14 +223,15 @@ export function gwiDelBoardPublico(
 }
 
 /**
- * Label del formato para este visor: el REAL del torneo. En la vista bruta,
- * "<Formato> · Clasificación bruta" (no "Stroke Play Gross" sobre un Stableford).
+ * Label del formato de las FILAS individuales para este visor: el REAL del torneo. Con las filas en bruto
+ * (`filasSoloBruto`: la vista bruta y, sin sesión, el match play que publica solo el neto del match),
+ * "<Formato> · Clasificación bruta" (no "Stroke Play Gross" sobre un Stableford, ni "Match Play Neto" sobre filas brutas).
  */
 export function etiquetaDelFormato(vista: VistaPublica, formatoJuego: FormatoJuego, modoJuego: ModoJuego): string {
   // La Timba nunca muestra una clasificación bruta: sus puntos, también los de la vista sin sesión
   // (/juego/publico), ya vienen en su modalidad real (QA 18-nov).
   if (esJuegoConPlata(formatoJuego)) return formatLabel(formatoJuego, modoJuego)
-  return vista.soloBruto ? `${formatLabel(formatoJuego)} · ${COPY_CLASIFICACION_BRUTA}` : formatLabel(formatoJuego, modoJuego)
+  return vista.filasSoloBruto ? `${formatLabel(formatoJuego)} · ${COPY_CLASIFICACION_BRUTA}` : formatLabel(formatoJuego, modoJuego)
 }
 
 /**
