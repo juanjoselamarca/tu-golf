@@ -55,7 +55,13 @@ import {
   type TournamentLeaderboardContext,
   type TeamStandingForPodium,
 } from '@/golf/leaderboard'
-import { isTeamFormat, resolveFormatoJuego } from '@/golf/formats'
+import { isTeamFormat, resolveFormatoJuego, seJuegaComoCopa } from '@/golf/formats'
+import { leerCopaDelTorneo, type CopaEnVivo } from '@/lib/data/tournaments/copa'
+import { lineasDeLaCopaParaCompartir } from './en-vivo/formats/copa-texto'
+import { CopaCerrada } from './components/CopaCerrada'
+import { piezasDelCierre } from './piezas-del-cierre'
+import { captureError } from '@/lib/error-tracking'
+import type { SupabaseClient } from '@supabase/supabase-js'
 
 import { TournamentHeader } from './components/TournamentHeader'
 import { TournamentCountdown } from './components/TournamentCountdown'
@@ -160,6 +166,10 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
   /** Ids cuyo handicap no viaja a este visor (tabla y GWI). */
   let handicapOculto: ReadonlySet<string> = new Set()
   /** Lo que puede ver este visor; por defecto, todo (se recalcula abajo). */
+  /** Match play por tarjetas de grupo con el neto a la vista (`seJuegaComoCopa`): el resultado es la copa. */
+  let esCopa = false
+  /** La copa cerrada; null si no aplica o no se pudo leer (ya reportado). */
+  let copa: CopaEnVivo | null = null
   let vista: VistaPublica = vistaPublica({ visorConSesion: true, caminoRondaLibre: false, modoJuego, formatoJuego })
 
   // Datos para la tarjeta de evento (torneos abiertos)
@@ -225,6 +235,16 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
     // LB-5 (D1): match play, o equipos con hándicap del comité, se publican completos. Misma lectura que el en vivo.
     const publicaNetoCompleto = hasRondaLibreGroups && await leerTorneoPublicaNetoCompleto(supabase, formatoJuego, groups.map((g) => g.ronda_libre_id).filter(Boolean) as string[])
     vista = vistaPublica({ visorConSesion: !!viewer, caminoRondaLibre: hasRondaLibreGroups, modoJuego, formatoJuego, publicaNetoCompleto })
+    // Copa cerrada (Ryder): el resultado es la copa, con el mismo cálculo que el en vivo. Si no se puede leer, se dice;
+    // nunca se cae al podio individual (sería un ganador falso).
+    esCopa = seJuegaComoCopa({ formato: formatoJuego, caminoRondaLibre: hasRondaLibreGroups, netoVisible: !vista.sinNeto })
+    if (isClosed && esCopa) {
+      try {
+        copa = await leerCopaDelTorneo(supabase as unknown as SupabaseClient, tournament.id, groups, indicesDePerfil)
+      } catch (err) {
+        void captureError(err, { context: 'torneo.ficha.copa', meta: { torneo: params.slug } })
+      }
+    }
 
     if (hasRondaLibreGroups) {
       const rondaIds = groups.map((g) => g.ronda_libre_id).filter(Boolean) as string[]
@@ -293,7 +313,10 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
     }
   }
 
-  if (isClosed) {
+  // Qué muestra la ficha: una copa cerrada se cuenta con la copa, no con un podio individual por gross.
+  const piezas = piezasDelCierre({ cerrado: isClosed, esCopa })
+
+  if (piezas.podio) {
     if (isTeamFormat(formatoJuego) && hayEquipos) {
       // Aunque todos los equipos hayan quedado al pie: nunca cae al podio individual.
       resultados = orderedTeams.length > 0 ? computeTeamTournamentResults(orderedTeams, teamMemberNames, vista.modo, formatoJuego) : null
@@ -319,7 +342,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
     }
     return podioIndividual(players, limite, rankingPorPuntos)
   }
-  const podiumEntries = isClosed ? podio(3) : []
+  const podiumEntries = piezas.podio ? podio(3) : []
 
   // Un inscrito con tarjeta vacía no es un resultado: un vencido ("Sin iniciar") o un finalizado sin un
   // solo hoyo muestran el estado vacío honesto, no una tabla de inscritos en cero. Por jugar o en curso
@@ -415,7 +438,12 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
       />
 
       {/* ── Podio top 3 (torneo cerrado) ── */}
-      {isClosed && podiumEntries.length > 0 && (
+      {/* ── Copa match play cerrada: el resultado de la copa en vez del podio ── */}
+      {piezas.copa && (
+        <CopaCerrada copa={copa} audiencia={viewer?.id === tournament.organizer_id ? 'organizer' : 'player'} slug={params.slug} />
+      )}
+
+      {piezas.podio && podiumEntries.length > 0 && (
         <div style={{ marginTop: '16px' }}>
           <TournamentPodium entries={podiumEntries} />
         </div>
@@ -423,8 +451,9 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
 
       {/* ── Leaderboard / Empty state ── */}
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-7">
-        {vista.soloBruto && hasData && <AvisoSoloBruto slug={params.slug} />}
-        {hasData && hayEquipos ? (
+        {/* Filas individuales en bruto (también el match play sin sesión): el aviso va con la tabla individual. */}
+        {piezas.tabla && hasData && (vista.soloBruto || (vista.filasSoloBruto && !hayEquipos)) && <AvisoSoloBruto slug={params.slug} />}
+        {!piezas.tabla ? null : hasData && hayEquipos ? (
           <TeamLeaderboard teams={teamStandings} holeCount={totalHoyos} />
         ) : hasData && players.length > 0 ? (
           <TournamentTabs
@@ -475,7 +504,20 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
 
       {resultados && <TournamentResults resultados={resultados} />}
 
-      {isClosed && (players.length > 0 || orderedTeams.length > 0) && (
+      {piezas.copa && copa && copa.matches.length > 0 && (
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 text-center">
+          <ShareResultsButton
+            tournamentName={tournamentName}
+            courseName={tournament?.courses?.nombre ?? 'Cancha'}
+            dateDisplay={dateDisplay}
+            parTotal={parTotal}
+            topPlayers={[]}
+            lineas={lineasDeLaCopaParaCompartir(copa)}
+          />
+        </div>
+      )}
+
+      {piezas.podio && (players.length > 0 || orderedTeams.length > 0) && (
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pb-8 text-center">
           <ShareResultsButton
             tournamentName={tournamentName}

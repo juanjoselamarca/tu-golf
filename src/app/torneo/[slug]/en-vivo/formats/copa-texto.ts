@@ -154,3 +154,36 @@ export function hoyosDelDuelo(hoyos: readonly HoyoDelMatchEnVivo[]): HoyoDelDuel
     netoA: null, netoB: null, result: h.resultado, matchState: h.estado, afterMatchEnd: h.trasElCierre,
   }))
 }
+
+/** Marcador de la copa con nombres, el que va arriba primero: "Senior 4 – Junior 2". Null sin marcador. */
+export function marcadorDeLaCopaConNombres(copa: Pick<CopaEnVivo, 'lados' | 'marcador'>): string | null {
+  const { lados, marcador } = copa
+  if (!lados || !marcador) return null
+  const orden: LadoDeCopa[] = marcador.oficial.B > marcador.oficial.A ? ['B', 'A'] : ['A', 'B']
+  return orden.map((l) => `${lados[l].nombre} ${puntosDeCopa(marcador.oficial[l])}`).join(' – ')
+}
+
+/** Resultado de un match en una línea, Junior a la izquierda: "Pérez le ganó 3&2 a Ross", "Lamarca y Lamarca, empate". */
+export function resultadoDelMatchEnLinea(original: MatchEnVivo): string {
+  const m = orientarMatch(original)
+  const vs = `${m.a.nombre} vs ${m.b.nombre}`
+  if (m.estado !== 'cerrado' && m.estado !== 'por_cerrar') {
+    const { principal } = columnaDelMatch(m)
+    return `${m.grupo}: ${vs} · ${principal}`
+  }
+  const cierre = m.estado === 'por_cerrar' ? ' (falta cerrar la tarjeta)' : ''
+  if (!m.lider) return `${m.grupo}: ${m.a.nombre} y ${m.b.nombre}, empate${cierre}`
+  const otro = m.lider === 'a' ? 'b' : 'a'
+  return `${m.grupo}: ${m[m.lider].nombre} le ganó ${m.marcador} a ${m[otro].nombre}${cierre}`
+}
+
+/**
+ * Las líneas del resultado de la copa para compartir por WhatsApp (en vez del podio individual): el titular, el
+ * marcador con nombres y cada match. Sin marcador (copa mal armada), solo los matches.
+ */
+export function lineasDeLaCopaParaCompartir(copa: CopaEnVivo): string[] {
+  const titular = titularDeLaCopa(copa)
+  const marcador = marcadorDeLaCopaConNombres(copa)
+  const cabeza = [titular, marcador].filter((l): l is string => !!l)
+  return [...cabeza, ...(cabeza.length > 0 ? [''] : []), ...copa.matches.map(resultadoDelMatchEnLinea)]
+}

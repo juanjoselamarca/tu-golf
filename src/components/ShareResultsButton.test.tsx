@@ -48,6 +48,19 @@ describe('ShareResultsButton', () => {
     expect(arg.url).toBeTruthy() // ahora comparte CON el link del leaderboard
   })
 
+  it('con `lineas` (copa match play) comparte esas líneas y no el podio', async () => {
+    const share = vi.fn().mockResolvedValue(undefined)
+    setNavigator({ share } as unknown as Navigator)
+    render(<ShareResultsButton {...props} lineas={['Senior gana la copa', 'Senior 4 – Junior 2']} />)
+
+    fireEvent.click(screen.getByRole('button', { name: /compartir resultados/i }))
+    await flush()
+
+    const arg = share.mock.calls[0][0] as { text: string }
+    expect(arg.text).toContain('Senior gana la copa\nSenior 4 – Junior 2\n')
+    expect(arg.text).not.toContain('Pedro')
+  })
+
   it('sin navigator.share cae a wa.me con el texto del leaderboard', async () => {
     setNavigator({} as unknown as Navigator)
     const open = vi.fn().mockReturnValue({} as Window)

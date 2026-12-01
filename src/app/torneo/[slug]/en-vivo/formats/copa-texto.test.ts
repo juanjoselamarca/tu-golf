@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { CopaEnVivo, HoyoDelMatchEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import {
-  columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, textoSinMarcador, textosSinMarcador, hoyosQueQuedan, marcadorConNombre, apellidosDelMatch, orientarMatch, puntosDeCopa,
+  columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, textoSinMarcador, textosSinMarcador, lineasDeLaCopaParaCompartir, marcadorDeLaCopaConNombres, hoyosQueQuedan, marcadorConNombre, apellidosDelMatch, orientarMatch, puntosDeCopa,
   titularDeLaCopa, titularDelMatch,
 } from './copa-texto'
 
@@ -133,6 +133,37 @@ describe('copa-texto', () => {
       .toBe('Cristián Ross (Match 2) está en la tarjeta pero no enlazado a su inscripción.')
     expect(textoSinMarcador({ motivo: 'match_sin_tarjeta', grupo: 'Match 4' }, LADOS))
       .toBe('Match 4 no tiene tarjeta: su match no se puede leer.')
+  })
+
+  it('lineasDeLaCopaParaCompartir: la copa cerrada se comparte con su ganador, el marcador y cada match, nunca un podio', () => {
+    const copa: CopaEnVivo = {
+      lados: LADOS,
+      marcador: marcador({ oficial: { A: 2, B: 4 }, cerrados: 6, sinEmpezar: 0, decidida: 'B' }),
+      sinMarcador: [],
+      matches: [
+        // La tarjeta trae primero al senior: la línea va con el junior a la izquierda, como la tabla.
+        match({ id: 'g1', grupo: 'Match 1', a: { nombre: 'Cristián Ross', lado: 'B' }, b: { nombre: 'Agustín Pérez', lado: 'A' }, estado: 'cerrado', marcador: '3&2', lider: 'a' }),
+        match({ id: 'g2', grupo: 'Match 2', estado: 'cerrado', marcador: 'AS', lider: null }),
+        match({ id: 'g3', grupo: 'Match 3', estado: 'cerrado', marcador: '1 UP', lider: 'a' }),
+        match({ id: 'g4', grupo: 'Match 4', estado: 'sin_terminar', marcador: '2 UP', lider: 'b' }),
+      ],
+    }
+    expect(marcadorDeLaCopaConNombres(copa)).toBe('Senior 4 – Junior 2')
+    expect(lineasDeLaCopaParaCompartir(copa)).toEqual([
+      'Senior gana la copa',
+      'Senior 4 – Junior 2',
+      '',
+      'Match 1: Cristián Ross le ganó 3&2 a Agustín Pérez',
+      'Match 2: Ana y Beto, empate',
+      'Match 3: Ana le ganó 1 UP a Beto',
+      'Match 4: Ana vs Beto · Sin terminar',
+    ])
+  })
+
+  it('lineasDeLaCopaParaCompartir: sin marcador (copa mal armada) solo van los matches; empate en puntos, el A primero', () => {
+    const sinMarcador: CopaEnVivo = { lados: null, marcador: null, sinMarcador: [{ motivo: 'sin_dos_categorias', categorias: 1 }], matches: [match({ estado: 'cerrado', marcador: '2&1', lider: 'b' })] }
+    expect(lineasDeLaCopaParaCompartir(sinMarcador)).toEqual(['Match 1: Beto le ganó 2&1 a Ana'])
+    expect(marcadorDeLaCopaConNombres({ lados: LADOS, marcador: marcador({ oficial: { A: 3, B: 3 } }) })).toBe('Junior 3 – Senior 3')
   })
 
   it('textosSinMarcador: el aviso no repite un texto (dos filas sin nombre del mismo grupo)', () => {

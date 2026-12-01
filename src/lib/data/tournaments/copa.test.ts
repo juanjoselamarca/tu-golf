@@ -12,7 +12,7 @@ vi.mock('@/lib/data/ronda-libre', () => ({
   cargarRondaLibreEnVivo: vi.fn(async (_sb: unknown, codigo: string) => tarjetas.get(codigo) ?? { status: 'error' }),
 }))
 
-import { armarCopaDelTorneo, ladosDeLaCopa, marcadorDelMatch } from './copa'
+import { armarCopaDelTorneo, leerCopaDelTorneo, ladosDeLaCopa, marcadorDelMatch } from './copa'
 import { orientarMatch } from '@/app/torneo/[slug]/en-vivo/formats/copa-texto'
 
 const PAR = LEONES_1_9.map((h) => h.par)
@@ -73,7 +73,7 @@ function torneo(matches: MatchDePrueba[], categorias = [SENIOR, JUNIOR]) {
     from: (tabla: string) => ({
       select: () => ({
         in: async () => ({ data: matches.map((m) => ({ id: `r${m.n}`, codigo: `C${m.n}` })), error: null }),
-        eq: async () => ({ data: tabla === 'players' ? players : [], error: null }),
+        eq: async () => ({ data: tabla === 'players' ? players : tabla === 'categories' ? categorias : [], error: null }),
       }),
     }),
   }
@@ -210,6 +210,20 @@ describe('armarCopaDelTorneo', () => {
     expect(copa.sinMarcador).toEqual([{ motivo: 'match_sin_tarjeta', grupo: 'Match 9' }])
     expect(copa.marcador).toBeNull()
     expect(copa.matches).toHaveLength(2)
+  })
+
+  it('leerCopaDelTorneo (la ficha): lee las categorías del torneo y arma la misma copa que el en vivo', async () => {
+    const { sb, row } = torneo([JUNIOR_5_Y_4, EMPATE_AS])
+    const enVivo = await armarCopaDelTorneo(sb, row, null)
+    const ficha = await leerCopaDelTorneo(sb, row.id, row.tournament_groups, null)
+    expect(ficha).toEqual(enVivo)
+    expect(ficha.marcador).toMatchObject({ oficial: { A: 1.5, B: 0.5 }, cerrados: 2 })
+  })
+
+  it('leerCopaDelTorneo: si no puede leer las categorías LANZA (nunca una copa sin lados que parezca mal armada)', async () => {
+    const { row } = torneo([JUNIOR_5_Y_4])
+    const roto = { from: () => ({ select: () => ({ eq: async () => ({ data: null, error: new Error('timeout') }) }) }) }
+    await expect(leerCopaDelTorneo(roto as never, row.id, row.tournament_groups, null)).rejects.toThrow('timeout')
   })
 
   it('el código de la tarjeta no viaja en la copa (la ve el visor sin sesión)', async () => {

@@ -11,6 +11,8 @@ interface ShareResultsProps {
   dateDisplay: string
   parTotal: number
   topPlayers: PodiumEntry[]
+  /** El resultado ya en líneas, en vez del podio (la copa match play: ganador, marcador y cada match). */
+  lineas?: readonly string[]
 }
 
 export default function ShareResultsButton({
@@ -19,6 +21,7 @@ export default function ShareResultsButton({
   dateDisplay,
   parTotal,
   topPlayers,
+  lineas,
 }: ShareResultsProps) {
   const [copied, setCopied] = useState(false)
   const { share } = useShare()
@@ -27,7 +30,8 @@ export default function ShareResultsButton({
     let text = `${tournamentName}\n`
     text += `${courseName} | Par ${parTotal} | ${dateDisplay}\n\n`
     text += `Resultados finales:\n`
-    topPlayers.forEach((p) => {
+    if (lineas) text += lineas.map((l) => `${l}\n`).join('')
+    else topPlayers.forEach((p) => {
       // Share text — emoji OK for external platforms
       const medal = p.pos === 1 ? '🏆' : p.pos === 2 ? '🥈' : p.pos === 3 ? '🥉' : `${p.etiqueta}.`
       text += `${medal} ${p.name} — ${p.score}\n`
