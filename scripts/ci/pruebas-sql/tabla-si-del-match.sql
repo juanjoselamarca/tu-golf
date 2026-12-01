@@ -37,20 +37,32 @@ RESET ROLE;
 SET LOCAL ROLE authenticated;
 SET LOCAL request.jwt.claims = '{"sub":"a7e00000-0000-4000-8000-000000000001","role":"authenticated"}';
 
-DO $$ BEGIN
+-- El 42501 tiene que venir del TRIGGER (DETAIL si_solo_servidor), no de RLS ni de un grant: si no, la prueba
+-- pasaría aunque el trigger no existiera.
+DO $
+DECLARE d text;
+BEGIN
   UPDATE public.rondas_libres SET si_course_id = 'd7e00000-0000-4000-8000-000000000002'
    WHERE id = 'b7e00000-0000-4000-8000-000000000001';
   RAISE EXCEPTION 'FALLA: el creador escribió si_course_id';
-EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'OK el creador no cambia si_course_id -> 42501';
-END $$;
+EXCEPTION WHEN insufficient_privilege THEN
+  GET STACKED DIAGNOSTICS d = PG_EXCEPTION_DETAIL;
+  IF d IS DISTINCT FROM 'si_solo_servidor' THEN RAISE EXCEPTION 'FALLA: el 42501 no vino del trigger (DETAIL %)', d; END IF;
+  RAISE NOTICE 'OK el creador no cambia si_course_id -> 42501 del trigger';
+END $;
 
-DO $$ BEGIN
+DO $
+DECLARE d text;
+BEGIN
   INSERT INTO public.rondas_libres (codigo, course_name, course_id, fecha, creador_id, formato_juego, modo_juego, si_course_id)
   VALUES ('SIM002', 'Cancha', 'd7e00000-0000-4000-8000-000000000001', current_date,
           'a7e00000-0000-4000-8000-000000000001', 'match_play', 'neto', 'd7e00000-0000-4000-8000-000000000002');
   RAISE EXCEPTION 'FALLA: el creador creó una ronda con si_course_id';
-EXCEPTION WHEN insufficient_privilege THEN RAISE NOTICE 'OK el creador no crea con si_course_id -> 42501';
-END $$;
+EXCEPTION WHEN insufficient_privilege THEN
+  GET STACKED DIAGNOSTICS d = PG_EXCEPTION_DETAIL;
+  IF d IS DISTINCT FROM 'si_solo_servidor' THEN RAISE EXCEPTION 'FALLA: el 42501 no vino del trigger (DETAIL %)', d; END IF;
+  RAISE NOTICE 'OK el creador no crea con si_course_id -> 42501 del trigger';
+END $;
 
 DO $$
 DECLARE n integer;
