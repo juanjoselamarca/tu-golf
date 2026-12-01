@@ -1,20 +1,40 @@
-import { useState, type Dispatch, type SetStateAction } from 'react'
+import { useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { useToast } from '@/hooks/useToast'
+import { useConfirmModal } from '@/hooks/useConfirmModal'
 import { captureError } from '@/lib/error-tracking'
 import type { Category, Player } from '../types'
 
+const SIN_CONEXION = 'Sin conexión. Revisa la señal e intenta de nuevo.'
+
+/** Rechazo del servidor (respuesta no-ok): su mensaje se muestra tal cual. Lo distingue de un fallo de red. */
+class RechazoDelServidor extends Error {}
+
 /**
  * Cambiar la categoría de un inscrito desde la tabla del panel. En una copa (LB Open) la categoría es el lado
- * (Junior/Senior) y quien se inscribió por link llega sin ella. Optimista: la tabla cambia al tiro y, si el servidor
- * no la guarda, vuelve a la de antes con un aviso. Un cambio a la vez por jugador (`guardandoId`).
+ * (Junior/Senior) y quien se inscribió por link llega sin ella.
+ *
+ * - Optimista: la tabla cambia al tiro y, si el servidor no la guarda, vuelve a la de antes con un aviso.
+ * - Varios jugadores en paralelo (asignar los lados de 40 inscritos seguidos): solo se bloquea el que está guardando.
+ * - En juego pide confirmar: la categoría puede definir el tee del jugador y con él sus golpes.
+ * - `onGuardada` avisa al panel para recargar lo que depende de la categoría (tees asignados).
  */
-export function useCategoriaDeInscrito({ slug, categories, setPlayers }: {
+export function useCategoriaDeInscrito({ slug, categories, setPlayers, tournamentStatus, onGuardada }: {
   slug: string
   categories: Category[]
   setPlayers: Dispatch<SetStateAction<Player[]>>
+  tournamentStatus?: string
+  onGuardada?: () => void
 }) {
-  const { showError } = useToast()
-  const [guardandoId, setGuardandoId] = useState<string | null>(null)
+  const { showError, showWarning } = useToast()
+  const { confirm, modalProps } = useConfirmModal()
+  const enVuelo = useRef(new Set<string>())
+  const [guardandoIds, setGuardandoIds] = useState<ReadonlySet<string>>(new Set())
+
+  const marcar = (playerId: string, guardando: boolean) => {
+    if (guardando) enVuelo.current.add(playerId)
+    else enVuelo.current.delete(playerId)
+    setGuardandoIds(new Set(enVuelo.current))
+  }
 
   const ponerCategoria = (playerId: string, categoryId: string | null) => {
     const cat = categoryId ? categories.find((c) => c.id === categoryId) ?? null : null
@@ -25,30 +45,48 @@ export function useCategoriaDeInscrito({ slug, categories, setPlayers }: {
 
   const cambiarCategoria = async (player: Player, categoryId: string | null) => {
     const antes = player.category_id ?? null
-    if (antes === categoryId || guardandoId) return
-    setGuardandoId(player.id)
+    if (antes === categoryId || enVuelo.current.has(player.id)) return
+    if (tournamentStatus === 'in_progress') {
+      const ok = await confirm({
+        title: 'El torneo está en juego',
+        description: 'Cambiar la categoría puede cambiarle el tee y, con él, los golpes que recibe. ¿Cambiarla igual?',
+        confirmText: 'Cambiar',
+        variant: 'warning',
+      })
+      if (!ok) return
+    }
+    marcar(player.id, true)
     ponerCategoria(player.id, categoryId)
     try {
-      const res = await fetch(`/api/torneos/${encodeURIComponent(slug)}/players/${player.id}/categoria`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ category_id: categoryId }),
-      })
-      if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string }
-        throw new Error(body.error || 'No se pudo guardar la categoría. Intenta de nuevo.')
+      let res: Response
+      try {
+        res = await fetch(`/api/torneos/${encodeURIComponent(slug)}/players/${player.id}/categoria`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ category_id: categoryId }),
+        })
+      } catch (err) {
+        // `fetch` solo lanza por red (Chrome «Failed to fetch», Safari «Load failed», Firefox «NetworkError…»).
+        throw new Error(SIN_CONEXION, { cause: err })
+      }
+      const body = (await res.json().catch(() => ({}))) as { error?: string; tablaDeSi?: string }
+      if (!res.ok) throw new RechazoDelServidor(body.error || 'No se pudo guardar la categoría. Intenta de nuevo.')
+      onGuardada?.()
+      if (body.tablaDeSi === 'pendiente') {
+        showWarning(
+          'Categoría guardada, falta su tarjeta',
+          'No se alcanzó a ajustar su tee en la tarjeta. Ponle «Sin categoría» y vuelve a asignarla.',
+        )
       }
     } catch (err) {
       ponerCategoria(player.id, antes)
-      const mensaje = err instanceof Error && err.message !== 'Failed to fetch'
-        ? err.message
-        : 'Sin conexión. Revisa la señal e intenta de nuevo.'
+      const mensaje = err instanceof RechazoDelServidor ? err.message : SIN_CONEXION
       void captureError(err, { context: 'organizador-jugadores.categoria', level: 'warning', meta: { playerId: player.id } })
       showError('No se guardó la categoría', mensaje)
     } finally {
-      setGuardandoId(null)
+      marcar(player.id, false)
     }
   }
 
-  return { cambiarCategoria, guardandoId }
+  return { cambiarCategoria, guardandoIds, confirmModalProps: modalProps }
 }

@@ -3,7 +3,8 @@ import { renderHook, act } from '@testing-library/react'
 import { useState } from 'react'
 
 const showError = vi.fn()
-vi.mock('@/hooks/useToast', () => ({ useToast: () => ({ showError }) }))
+const showWarning = vi.fn()
+vi.mock('@/hooks/useToast', () => ({ useToast: () => ({ showError, showWarning }) }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 
 import { useCategoriaDeInscrito } from './useCategoriaDeInscrito'
@@ -15,15 +16,17 @@ const CATS: Category[] = [
 ]
 const SIN_LADO: Player = { id: 'p1', handicap_at_registration: 10, status: 'approved', category_id: null, profiles: null, categories: null, player_name: 'Ana' }
 
-function montar() {
+const BETO: Player = { ...SIN_LADO, id: 'p2', player_name: 'Beto' }
+
+function montar(tournamentStatus = 'open', onGuardada = vi.fn()) {
   return renderHook(() => {
-    const [players, setPlayers] = useState<Player[]>([SIN_LADO])
-    return { players, ...useCategoriaDeInscrito({ slug: 'lb-open', categories: CATS, setPlayers }) }
+    const [players, setPlayers] = useState<Player[]>([SIN_LADO, BETO])
+    return { players, ...useCategoriaDeInscrito({ slug: 'lb-open', categories: CATS, setPlayers, tournamentStatus, onGuardada }) }
   })
 }
 
 describe('useCategoriaDeInscrito', () => {
-  beforeEach(() => { vi.restoreAllMocks(); showError.mockClear() })
+  beforeEach(() => { vi.restoreAllMocks(); showError.mockClear(); showWarning.mockClear() })
 
   it('asigna el lado: la tabla cambia y se manda a la API del jugador', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"ok":true}', { status: 200 }))
@@ -31,7 +34,7 @@ describe('useCategoriaDeInscrito', () => {
     await act(async () => { await result.current.cambiarCategoria(result.current.players[0], 'cs') })
     expect(result.current.players[0]).toMatchObject({ category_id: 'cs', categories: { name: 'Senior' } })
     expect(fetchMock).toHaveBeenCalledWith('/api/torneos/lb-open/players/p1/categoria', expect.objectContaining({ method: 'PUT', body: '{"category_id":"cs"}' }))
-    expect(result.current.guardandoId).toBeNull()
+    expect(result.current.guardandoIds.size).toBe(0)
     expect(showError).not.toHaveBeenCalled()
   })
 
@@ -43,8 +46,8 @@ describe('useCategoriaDeInscrito', () => {
     expect(showError).toHaveBeenCalledWith('No se guardó la categoría', 'Esa categoría no es de este torneo')
   })
 
-  it('sin señal: vuelve atrás y lo dice en simple', async () => {
-    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+  it('sin señal (cualquier navegador): vuelve atrás y lo dice en simple', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Load failed'))
     const { result } = montar()
     await act(async () => { await result.current.cambiarCategoria(result.current.players[0], 'cj') })
     expect(result.current.players[0].category_id).toBeNull()
@@ -56,5 +59,47 @@ describe('useCategoriaDeInscrito', () => {
     const { result } = montar()
     await act(async () => { await result.current.cambiarCategoria(result.current.players[0], null) })
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('dos jugadores seguidos sin esperar: se guardan los dos', async () => {
+    let soltar: (r: Response) => void = () => {}
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+      .mockImplementationOnce(() => new Promise<Response>((r) => { soltar = r }))
+      .mockResolvedValueOnce(new Response('{"ok":true}', { status: 200 }))
+    const { result } = montar()
+    let primero: Promise<void> = Promise.resolve()
+    act(() => { primero = result.current.cambiarCategoria(result.current.players[0], 'cj') })
+    expect(result.current.guardandoIds.has('p1')).toBe(true)
+    await act(async () => { await result.current.cambiarCategoria(result.current.players[1], 'cs') })
+    await act(async () => { soltar(new Response('{"ok":true}', { status: 200 })); await primero })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(result.current.players.map((p) => p.category_id)).toEqual(['cj', 'cs'])
+  })
+
+  it('tarjeta sin ajustar (tablaDeSi pendiente): queda guardada y avisa cómo reintentar', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"ok":true,"tablaDeSi":"pendiente"}', { status: 200 }))
+    const { result } = montar()
+    await act(async () => { await result.current.cambiarCategoria(result.current.players[0], 'cj') })
+    expect(result.current.players[0].category_id).toBe('cj')
+    expect(showWarning).toHaveBeenCalledWith('Categoría guardada, falta su tarjeta', expect.stringContaining('Sin categoría'))
+  })
+
+  it('en juego pide confirmar; si cancela no llama a la API', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
+    const { result } = montar('in_progress')
+    let cambio: Promise<void> = Promise.resolve()
+    act(() => { cambio = result.current.cambiarCategoria(result.current.players[0], 'cj') })
+    expect(result.current.confirmModalProps.isOpen).toBe(true)
+    await act(async () => { result.current.confirmModalProps.onCancel(); await cambio })
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(result.current.players[0].category_id).toBeNull()
+  })
+
+  it('guardada: avisa al panel para recargar los tees', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"ok":true}', { status: 200 }))
+    const onGuardada = vi.fn()
+    const { result } = montar('open', onGuardada)
+    await act(async () => { await result.current.cambiarCategoria(result.current.players[0], 'cs') })
+    expect(onGuardada).toHaveBeenCalledTimes(1)
   })
 })

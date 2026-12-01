@@ -4,14 +4,16 @@
 // lado del jugador (Junior/Senior): quien se inscribió por link llega sin categoría y la copa no tiene marcador.
 // Body: `{ category_id }` (uuid de una categoría del torneo, o null para quitarla).
 //
-// Auth: sesión + organizer_id del torneo. Escribe con service role (`asignarCategoriaInscrito`). Después alinea el
-// tee de su tarjeta y re-fija la tabla de SI, porque la categoría también define el tee por defecto.
+// Auth y tope: `torneoDelOrganizador` (sesión + organizer_id, como las demás rutas de inscritos). Con el torneo
+// cerrado no se cambia: la copa lee el lado en vivo y movería puntos ya jugados. Escribe con service role
+// (`asignarCategoriaInscrito`) y después alinea el tee de su tarjeta y re-fija la tabla de SI, porque la categoría
+// también define el tee por defecto.
 
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServerClient } from '@/utils/supabase/server'
-import { createAdminClient } from '@/lib/supabaseAdmin'
-import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
+import { torneoDelOrganizador } from '@/lib/api/gestion-en-juego'
 import { isUuid } from '@/lib/uuid'
+import { torneoAdmiteCambiosDeInscritos } from '@/golf/tournament-status'
 import { asignarCategoriaInscrito } from '@/lib/data/tournaments/categoria-inscrito'
 import { alinearTeeYRefijarDelInscrito, avisoDeTablaDeSi } from '@/lib/data/tournaments/tabla-si-del-match'
 
@@ -40,24 +42,14 @@ export async function PUT(
     return NextResponse.json({ error: 'Datos inválidos' }, { status: 400 })
   }
 
-  // Holgado: asignar los lados de una copa entera son decenas de cambios; solo frena un bucle.
-  const rl = checkRateLimit(`categoria-inscrito:${user.id}`, 120, 10 * 60 * 1000)
-  if (!rl.allowed) {
-    return NextResponse.json(
-      { error: 'Demasiados cambios seguidos. Espera unos minutos y vuelve a intentar.' },
-      { status: 429, headers: rateLimitHeaders(rl) },
-    )
+  const auth = await torneoDelOrganizador(slug, user)
+  if (!auth.ok) return auth.respuesta
+  const { svc, torneo } = auth
+  if (!torneoAdmiteCambiosDeInscritos(torneo.status)) {
+    return NextResponse.json({ error: 'El torneo está cerrado: la categoría ya no se puede cambiar.' }, { status: 409 })
   }
 
-  const svc = createAdminClient()
-  const { data: torneo, error } = await svc.from('tournaments').select('id, organizer_id').eq('slug', slug).maybeSingle()
-  if (error) return NextResponse.json({ error: 'No se pudo leer el torneo. Intenta de nuevo.' }, { status: 500 })
-  if (!torneo) return NextResponse.json({ error: 'Torneo no encontrado' }, { status: 404 })
-  if ((torneo as { organizer_id: string }).organizer_id !== user.id) {
-    return NextResponse.json({ error: 'Solo el organizador puede cambiar la categoría' }, { status: 403 })
-  }
-
-  const res = await asignarCategoriaInscrito(svc, (torneo as { id: string }).id, playerId, categoryId)
+  const res = await asignarCategoriaInscrito(svc, torneo.id, playerId, categoryId)
   if (res === 'ok') {
     // La categoría es un eslabón del tee (`categories.default_tee_color`): sin tee propio, el jugador puede cambiar
     // de tee y de género, y con eso la tabla de SI de su match. En juego, igual que al cambiar el tee (LB-24).

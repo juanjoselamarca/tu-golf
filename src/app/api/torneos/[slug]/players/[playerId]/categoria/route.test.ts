@@ -7,19 +7,10 @@ const mockGetUser = vi.fn()
 vi.mock('@/utils/supabase/server', () => ({
   createClient: async () => ({ auth: { getUser: mockGetUser } }),
 }))
-let torneo: { data: unknown; error: unknown }
-vi.mock('@/lib/supabaseAdmin', () => ({
-  createAdminClient: () => ({
-    from: () => {
-      const q: Record<string, unknown> = {}
-      q.select = () => q
-      q.eq = () => q
-      q.maybeSingle = async () => torneo
-      return q
-    },
-  }),
-}))
-vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: () => ({ allowed: true }), rateLimitHeaders: () => ({}) }))
+// Auth del organizador y tope: los prueba gestion-en-juego; acá solo importa el resultado que devuelve.
+let auth: unknown
+vi.mock('@/lib/api/gestion-en-juego', () => ({ torneoDelOrganizador: async () => auth }))
+const torneoEn = (status: string) => ({ ok: true, svc: {}, torneo: { id: 't1', status }, userId: 'org' })
 const mockAsignar = vi.fn()
 vi.mock('@/lib/data/tournaments/categoria-inscrito', () => ({ asignarCategoriaInscrito: (...a: unknown[]) => mockAsignar(...a) }))
 const mockAlinear = vi.fn()
@@ -39,7 +30,7 @@ describe('PUT /api/torneos/[slug]/players/[playerId]/categoria', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockGetUser.mockResolvedValue({ data: { user: { id: 'org' } } })
-    torneo = { data: { id: 't1', organizer_id: 'org' }, error: null }
+    auth = torneoEn('open')
     mockAsignar.mockResolvedValue('ok')
     mockAlinear.mockResolvedValue('ok')
   })
@@ -58,14 +49,22 @@ describe('PUT /api/torneos/[slug]/players/[playerId]/categoria', () => {
     expect(mockAsignar).toHaveBeenCalledWith(expect.anything(), 't1', P1, null)
   })
 
-  it('sin sesión 401; otro usuario 403; torneo inexistente 404 — sin escribir', async () => {
+  it('sin sesión 401; si no es el organizador, la respuesta de torneoDelOrganizador — sin escribir', async () => {
     mockGetUser.mockResolvedValueOnce({ data: { user: null } })
     expect((await put({ category_id: C1 })).status).toBe(401)
-    torneo = { data: { id: 't1', organizer_id: 'otro' }, error: null }
+    auth = { ok: false, respuesta: new Response('{}', { status: 403 }) }
     expect((await put({ category_id: C1 })).status).toBe(403)
-    torneo = { data: null, error: null }
-    expect((await put({ category_id: C1 })).status).toBe(404)
     expect(mockAsignar).not.toHaveBeenCalled()
+  })
+
+  it('torneo cerrado o publicado: 409 sin escribir (la copa lee el lado en vivo); en juego sí', async () => {
+    for (const status of ['closed', 'published']) {
+      auth = torneoEn(status)
+      expect((await put({ category_id: C1 })).status).toBe(409)
+    }
+    expect(mockAsignar).not.toHaveBeenCalled()
+    auth = torneoEn('in_progress')
+    expect((await put({ category_id: C1 })).status).toBe(200)
   })
 
   it('body inválido o id de jugador que no es uuid: sin escribir', async () => {

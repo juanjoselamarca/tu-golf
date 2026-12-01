@@ -42,7 +42,7 @@ export async function torneoDelOrganizador(slug: string, user: { id: string }): 
   if (torneo === 'error') return { ok: false, respuesta: NextResponse.json({ error: 'No se pudo leer el torneo. Intenta de nuevo.' }, { status: 500 }) }
   if (!torneo) return { ok: false, respuesta: NextResponse.json({ error: 'Torneo no encontrado' }, { status: 404 }) }
   if (torneo.organizer_id !== user.id) {
-    return { ok: false, respuesta: NextResponse.json({ error: 'Solo el organizador puede cambiar los grupos' }, { status: 403 }) }
+    return { ok: false, respuesta: NextResponse.json({ error: 'Solo el organizador puede cambiar los inscritos' }, { status: 403 }) }
   }
   return { ok: true, svc, torneo, userId: user.id }
 }

@@ -65,7 +65,6 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
     fetchPlayers, inscribirPlayer, inscribirGuest, inscribirBatch, withdrawPlayer, disqualifyPlayer,
     confirmModalProps: playersModalProps,
   } = usePlayers({ tournament, categories, initialPlayers })
-  const categoria = useCategoriaDeInscrito({ slug: tournament.slug, categories, setPlayers })
 
   const handleInscribir = () => inscribirPlayer(selectedProfile, selectedCat, resetSearch)
   const handleInscribirGuest = () =>
@@ -135,13 +134,19 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
     (tournament.rounds ?? []).some((r) => r?.tee_assignment_mode === 'manual')
   const tees = useTees({ slug: tournament.slug, courseId: tournament.course_id })
   const [playersWithTees, setPlayersWithTees] = useState<PlayerRow[]>([])
+  // La categoría define el tee por defecto: tras cambiarla se recargan los tees asignados.
+  const [categoriasCambiadas, setCategoriasCambiadas] = useState(0)
+  const categoria = useCategoriaDeInscrito({
+    slug: tournament.slug, categories, setPlayers, tournamentStatus,
+    onGuardada: () => setCategoriasCambiadas((n) => n + 1),
+  })
   useEffect(() => {
     if (!teesManualMode) return
     const supabase = createClient()
     void listPlayers(supabase, tournament.id)
       .then(setPlayersWithTees)
       .catch(() => { /* swallow: motor sigue funcionando con fallback */ })
-  }, [teesManualMode, tournament.id, players.length])
+  }, [teesManualMode, tournament.id, players.length, categoriasCambiadas])
 
   return (
     // Holgura inferior = altura medida de la barra fija de acciones, así no tapa la tabla.
@@ -255,7 +260,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
           onAssignPlayer={handleAssignPlayer}
           categories={categories}
           onAssignCategory={categoria.cambiarCategoria}
-          guardandoCategoriaId={categoria.guardandoId}
+          guardandoCategoriaIds={categoria.guardandoIds}
           onWithdraw={handleDesinscribir}
           onDisqualify={handleDescalificar}
         />
@@ -313,6 +318,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
       {/* Modales de confirmación (reemplazan window.confirm nativo) */}
       <ConfirmModal {...lifecycleModalProps} />
       <ConfirmModal {...playersModalProps} />
+      <ConfirmModal {...categoria.confirmModalProps} />
     </div>
   )
 }

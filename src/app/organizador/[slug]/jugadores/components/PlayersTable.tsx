@@ -5,6 +5,7 @@ import { Users } from '@/components/icons'
 import { inputStyle } from '../styles'
 import type { Category, Player, TournamentGroup } from '../types'
 import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
+import { torneoAdmiteCambiosDeInscritos } from '@/golf/tournament-status'
 
 type StatusFilter = 'all' | 'approved' | 'withdrawn' | 'disqualified'
 
@@ -30,7 +31,8 @@ interface Props {
   categories: Category[]
   onAssignCategory: (player: Player, categoryId: string | null) => void
   /** Jugador cuya categoría se está guardando (su select queda tomado). */
-  guardandoCategoriaId: string | null
+  /** Inscritos cuya categoría se está guardando (cada uno se bloquea solo). */
+  guardandoCategoriaIds: ReadonlySet<string>
   onWithdraw: (playerId: string) => void
   onDisqualify: (playerId: string) => void
 }
@@ -46,10 +48,11 @@ interface Props {
  *  inscrito es el índice; en uno 'raw' (viejo), un hándicap ya convertido. */
 export function PlayersTable({
   players, groups, tournamentStatus, hcpCalcMode,
-  getPlayerGroupId, notaGruposFijos, onAssignPlayer, categories, onAssignCategory, guardandoCategoriaId,
+  getPlayerGroupId, notaGruposFijos, onAssignPlayer, categories, onAssignCategory, guardandoCategoriaIds,
   onWithdraw, onDisqualify,
 }: Props) {
-  const eligeCategoria = categories.length >= 2
+  // Con el torneo cerrado la categoría es texto: la copa lee el lado en vivo (la ruta también lo rechaza).
+  const eligeCategoria = categories.length >= 2 && torneoAdmiteCambiosDeInscritos(tournamentStatus)
   const { rotulo: rotuloHcp, formatear } = presentacionHandicapInscrito(hcpCalcMode)
   const [loadingPlayerId, setLoadingPlayerId] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
@@ -197,9 +200,13 @@ export function PlayersTable({
                       <select
                         aria-label={`Categoría de ${p.profiles?.name ?? p.player_name ?? 'jugador'}`}
                         value={p.category_id ?? ''}
-                        disabled={guardandoCategoriaId === p.id}
+                        disabled={guardandoCategoriaIds.has(p.id)}
+                        aria-busy={guardandoCategoriaIds.has(p.id)}
                         onChange={(e) => onAssignCategory(p, e.target.value || null)}
-                        style={{ ...inputStyle, padding: '6px 8px', minWidth: '120px', minHeight: '44px' }}
+                        style={{
+                          ...inputStyle, padding: '6px 8px', minWidth: '120px', minHeight: '44px',
+                          ...(guardandoCategoriaIds.has(p.id) ? { opacity: 0.5, cursor: 'not-allowed' } : {}),
+                        }}
                       >
                         <option value="">Sin categoría</option>
                         {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
