@@ -2,6 +2,7 @@ import { useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { useToast } from '@/hooks/useToast'
 import { useConfirmModal } from '@/hooks/useConfirmModal'
 import { captureError } from '@/lib/error-tracking'
+import { torneoAceptaScores } from '@/golf/tournament-status'
 import type { Category, Player } from '../types'
 
 const SIN_CONEXION = 'Sin conexión. Revisa la señal e intenta de nuevo.'
@@ -46,7 +47,7 @@ export function useCategoriaDeInscrito({ slug, categories, setPlayers, tournamen
   const cambiarCategoria = async (player: Player, categoryId: string | null) => {
     const antes = player.category_id ?? null
     if (antes === categoryId || enVuelo.current.has(player.id)) return
-    if (tournamentStatus === 'in_progress') {
+    if (torneoAceptaScores(tournamentStatus)) {
       const ok = await confirm({
         title: 'El torneo está en juego',
         description: 'Cambiar la categoría puede cambiarle el tee y, con él, los golpes que recibe. ¿Cambiarla igual?',
@@ -57,7 +58,7 @@ export function useCategoriaDeInscrito({ slug, categories, setPlayers, tournamen
     }
     marcar(player.id, true)
     ponerCategoria(player.id, categoryId)
-    try {
+    const enviar = async () => {
       let res: Response
       try {
         res = await fetch(`/api/torneos/${encodeURIComponent(slug)}/players/${player.id}/categoria`, {
@@ -71,11 +72,18 @@ export function useCategoriaDeInscrito({ slug, categories, setPlayers, tournamen
       }
       const body = (await res.json().catch(() => ({}))) as { error?: string; tablaDeSi?: string }
       if (!res.ok) throw new RechazoDelServidor(body.error || 'No se pudo guardar la categoría. Intenta de nuevo.')
+      return body.tablaDeSi === 'pendiente'
+    }
+    try {
+      // Tarjeta sin ajustar: la categoría ya quedó, y reenviar la misma vuelve a alinear el tee. Un reintento
+      // automático, sin dejar al jugador sin lado entre medio.
+      let pendiente = await enviar()
+      if (pendiente) pendiente = await enviar().catch(() => true)
       onGuardada?.()
-      if (body.tablaDeSi === 'pendiente') {
+      if (pendiente) {
         showWarning(
           'Categoría guardada, falta su tarjeta',
-          'No se alcanzó a ajustar su tee en la tarjeta. Ponle «Sin categoría» y vuelve a asignarla.',
+          'No se alcanzó a ajustar su tee. Revisa la señal y vuelve a elegirle la categoría.',
         )
       }
     } catch (err) {

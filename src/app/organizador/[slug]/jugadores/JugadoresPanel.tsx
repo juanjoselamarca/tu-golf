@@ -143,9 +143,12 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   useEffect(() => {
     if (!teesManualMode) return
     const supabase = createClient()
+    // Una recarga por categoría guardada: solo la última vigente escribe (no gana la que llega al final).
+    let vigente = true
     void listPlayers(supabase, tournament.id)
-      .then(setPlayersWithTees)
+      .then((r) => { if (vigente) setPlayersWithTees(r) })
       .catch(() => { /* swallow: motor sigue funcionando con fallback */ })
+    return () => { vigente = false }
   }, [teesManualMode, tournament.id, players.length, categoriasCambiadas])
 
   return (

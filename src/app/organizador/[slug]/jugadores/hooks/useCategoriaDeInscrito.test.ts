@@ -76,12 +76,34 @@ describe('useCategoriaDeInscrito', () => {
     expect(result.current.players.map((p) => p.category_id)).toEqual(['cj', 'cs'])
   })
 
-  it('tarjeta sin ajustar (tablaDeSi pendiente): queda guardada y avisa cómo reintentar', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"ok":true,"tablaDeSi":"pendiente"}', { status: 200 }))
+  it('tarjeta sin ajustar dos veces: queda guardada, reintentó una vez y avisa', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('{"ok":true,"tablaDeSi":"pendiente"}', { status: 200 }))
+    const { result } = montar()
+    await act(async () => { await result.current.cambiarCategoria(result.current.players[0], 'cj') })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(result.current.players[0].category_id).toBe('cj')
+    expect(showWarning).toHaveBeenCalledWith('Categoría guardada, falta su tarjeta', expect.any(String))
+  })
+
+  it('tarjeta sin ajustar y el reintento la ajusta: sin aviso', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response('{"ok":true,"tablaDeSi":"pendiente"}', { status: 200 }))
+      .mockResolvedValueOnce(new Response('{"ok":true}', { status: 200 }))
     const { result } = montar()
     await act(async () => { await result.current.cambiarCategoria(result.current.players[0], 'cj') })
     expect(result.current.players[0].category_id).toBe('cj')
-    expect(showWarning).toHaveBeenCalledWith('Categoría guardada, falta su tarjeta', expect.stringContaining('Sin categoría'))
+    expect(showWarning).not.toHaveBeenCalled()
+  })
+
+  it('en juego y confirma: guarda', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{"ok":true}', { status: 200 }))
+    const { result } = montar('active')
+    let cambio: Promise<void> = Promise.resolve()
+    act(() => { cambio = result.current.cambiarCategoria(result.current.players[0], 'cj') })
+    expect(result.current.confirmModalProps.isOpen).toBe(true)
+    await act(async () => { result.current.confirmModalProps.onConfirm(); await cambio })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(result.current.players[0].category_id).toBe('cj')
   })
 
   it('en juego pide confirmar; si cancela no llama a la API', async () => {
