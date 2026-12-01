@@ -280,9 +280,15 @@ export function useCambiarAnotador({ tarjetas, userId, onCambiado, onDesactualiz
         setEnvio(envioTrasEntrar(t, pendiente.pedido, userId))
         return
       }
-      // Ya anota otra persona (otro cambio llegó después, con la hoja cerrada; el panel ya lo muestra): el aviso guardado
-      // no corresponde y la hoja abre normal.
-      if (estado === 'obsoleto') { sinSenal.current = null; pendiente = null }
+      // Ya anota otra persona (otro cambio llegó después, con la hoja cerrada): el «Sin señal» guardado no corresponde,
+      // pero se avisa igual que con la hoja abierta. Si no, el organizador reintenta creyendo que su cambio sigue
+      // pendiente y le quita la tarjeta a quien anota ahora sin saberlo.
+      if (estado === 'obsoleto') {
+        sinSenal.current = null
+        setElegido(null)
+        setEnvio(viaja ? { estado: 'enviando' } : { estado: 'aviso', mensaje: MENSAJE_OTRO_CAMBIO })
+        return
+      }
     }
     setElegido(pendiente ? pendiente.pedido : null)
     setEnvio(viaja ? { estado: 'enviando' }

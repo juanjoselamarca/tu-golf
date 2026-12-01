@@ -391,7 +391,7 @@ describe('useCambiarAnotador', () => {
     expect(cambiar).toHaveBeenCalledTimes(1)
   })
 
-  it('sin señal y después anota otra persona (ni la que se veía ni la pedida): reabrir descarta el aviso y abre en listo', async () => {
+  it('sin señal y después anota otra persona (ni la que se veía ni la pedida): reabrir avisa el otro cambio, una sola vez', async () => {
     cambiar.mockResolvedValue({ estado: 'error', motivo: 'sin_respuesta', mensaje: 'Sin señal. Prueba de nuevo.' })
     const h = montar()
     act(() => h.result.current.abrir('g1'))
@@ -400,8 +400,12 @@ describe('useCambiarAnotador', () => {
     act(() => h.result.current.cerrar())
     h.rerender({ tarjetas: [conAnotador(tarjeta, 'u-pedro')] })
     act(() => h.result.current.abrir('g1'))
-    expect(h.result.current.envio).toEqual({ estado: 'listo' })
+    expect(h.result.current.envio).toEqual({ estado: 'aviso', mensaje: MENSAJE_OTRO_CAMBIO })
     expect(h.result.current.elegido).toBeNull()
+    // Avisado: reabrir otra vez abre normal.
+    act(() => h.result.current.cerrar())
+    act(() => h.result.current.abrir('g1'))
+    expect(h.result.current.envio).toEqual({ estado: 'listo' })
     // Aunque vuelva a anotar el que se veía al pedir, el aviso ya se descartó.
     h.rerender({ tarjetas: [tarjeta] })
     act(() => h.result.current.cerrar())
