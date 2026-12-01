@@ -56,7 +56,7 @@ import { HandicapDeEquipoSheet } from './components/HandicapDeEquipoSheet'
 import { useIrAlResultadoSiCerrada } from './hooks/useIrAlResultadoSiCerrada'
 import { useMatchPlayState } from '../hooks/useMatchPlayState'
 import { useGrupoScoreboard } from './hooks/useGrupoScoreboard'
-import { accionesDeLaTarjeta, tarjetaCongelada } from './hooks/tarjeta-congelada'
+import { accionesDeLaTarjeta, cerrarSinFrenos, tarjetaCongelada } from './hooks/tarjeta-congelada'
 import { teeDelJugador } from '@/golf/ronda-libre/tee-del-jugador'
 import { llevaHandicapDeClub } from '@/golf/ronda-libre/equipos-de-club'
 import { esFormatoPersonalizado } from '@/golf/formats/personalizado'
@@ -255,7 +255,7 @@ function ScorerDeGrupo() {
   const hoyoDadoDe = useHoyoDado( // match de 2: «Gana el hoyo» (Regla 3.2b)
     { codigo, matchResult, currentHole, jugadores, scoresRef, setScores, setHasUnsaved, enviar: saveAllScores, congelada, marcarInteraccion })
   const siguienteConDrive = () => { if (!paso.frenaEnPantalla() && !freno.frenaEnPantalla()) void goToNextHole() }
-  const finalizarConDrives = () => { if (!paso.frenaAlCerrar() && !freno.frenaAlCerrar()) void (unCelularPorEquipo ? terminar() : finalizeRound()) }
+  const cerrarSiNoFrena = (cerrar: () => Promise<unknown>, alFrenar?: () => void) => cerrarSinFrenos([paso.frenaAlCerrar, freno.frenaAlCerrar], () => { void cerrar() }, alFrenar)
 
   /* ── Render ── */
   if (loading) return <BrandedLoading message="Preparando scorer" variant="dark" />
@@ -536,7 +536,7 @@ function ScorerDeGrupo() {
         congelada={congelada}
         onPrev={nav.goToPrevHole}
         onNext={siguienteConDrive}
-        onFinalize={finalizarConDrives}
+        onFinalize={() => cerrarSiNoFrena(unCelularPorEquipo ? terminar : finalizeRound)}
         theme={theme}
       />
       </>
@@ -560,7 +560,7 @@ function ScorerDeGrupo() {
             : esSkins
               ? hojaFinalizarSkins({ hoyosSinAnotar: hoyosSinJugarTimba, parEnPantalla: parEnPantallaTimba })
               : { titulo: textoConfirmarFinalizar(hoyosPorMarcar), detalle: undefined })}
-          onConfirmar={() => { void finalizeRound() }}
+          onConfirmar={() => cerrarSiNoFrena(finalizeRound, () => setConfirmFinalize(false))}
           onCancelar={() => setConfirmFinalize(false)}
         />
       )}
@@ -570,7 +570,7 @@ function ScorerDeGrupo() {
       {confirmarTerminar && (
         <ConfirmarFinalizarHoja
           {...hojaTerminarEquipo(hoyosPorMarcar)}
-          onConfirmar={() => { void terminar() }}
+          onConfirmar={() => cerrarSiNoFrena(terminar, () => setConfirmarTerminar(false))}
           onCancelar={() => setConfirmarTerminar(false)}
         />
       )}
