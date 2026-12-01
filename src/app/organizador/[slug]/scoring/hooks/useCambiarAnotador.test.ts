@@ -11,7 +11,9 @@ vi.mock('@/lib/data/tournaments/cambiar-anotador', () => ({ cambiarAnotadorDeGru
 
 import {
   ADVERTENCIA_CON_ANOTADOR, ADVERTENCIA_POR_EQUIPOS_SIN_ANOTADOR, ADVERTENCIA_SIN_ANOTADOR_FIJO, ADVERTENCIA_SIN_NADIE,
-  MENSAJE_OTRO_CAMBIO, advertenciaDelCambio, linkDeWhatsappAlAnotador, textoListoAhoraAnota, tituloCambioFallido, mensajeEsperaOtroGrupo, opcionesDeAnotador, useCambiarAnotador,
+  MENSAJE_OTRO_CAMBIO, RELECTURA_SIN_SENAL_MS, advertenciaDelCambio, avisoDelCambioConLaHojaCerrada, linkDeWhatsappAlAnotador,
+  textoListoAhoraAnota, tituloCambioFallido, tituloSinSenal, mensajeEsperaOtroGrupo, opcionesDeAnotador, useCambiarAnotador,
+  whatsappDelAnotadorVigente,
 } from './useCambiarAnotador'
 import { conAnotador } from './useTarjetasDeGrupo'
 
@@ -221,7 +223,7 @@ describe('useCambiarAnotador', () => {
     act(() => h.result.current.abrir('g1'))
     act(() => h.result.current.elegir(ORG))
     await act(() => h.result.current.confirmar())
-    expect(h.result.current.envio).toMatchObject({ estado: 'aviso', sinRespuesta: true })
+    expect(h.result.current.envio).toMatchObject({ estado: 'aviso', pedido: ORG })
     h.rerender({ tarjetas: [conAnotador(tarjeta, ORG)] })
     expect(h.result.current.tarjeta).toBeNull()
     expect(h.result.current.envio).toEqual({ estado: 'listo' })
@@ -254,7 +256,7 @@ describe('useCambiarAnotador', () => {
     expect(h.onDesactualizado).not.toHaveBeenCalled()
   })
 
-  it('el cambio falla con la hoja ya cerrada: avisa con un toast que nombra el grupo', async () => {
+  it('sin señal con la hoja ya cerrada: el toast no afirma que no cambió, pide revisar quién anota', async () => {
     let soltar: (v: unknown) => void = () => {}
     cambiar.mockReturnValueOnce(new Promise((r) => { soltar = r }))
     const h = montar()
@@ -264,8 +266,105 @@ describe('useCambiarAnotador', () => {
     act(() => { p = h.result.current.confirmar() })
     act(() => h.result.current.cerrar())
     await act(async () => { soltar({ estado: 'error', motivo: 'sin_respuesta', mensaje: 'Sin señal. Prueba de nuevo.' }); await p })
-    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', title: tituloCambioFallido('Grupo 1'), message: 'Sin señal. Prueba de nuevo.' }))
+    expect(toast).toHaveBeenCalledTimes(1)
+    expect(toast.mock.calls[0][0]).toEqual({ type: 'warning', title: 'Sin señal: revisa quién anota Grupo 1', duration: 8000 })
     expect(h.onDesactualizado).toHaveBeenCalledTimes(1)
+  })
+
+  it('error definitivo con la hoja ya cerrada: el toast dice que no se cambió, con el motivo', async () => {
+    let soltar: (v: unknown) => void = () => {}
+    cambiar.mockReturnValueOnce(new Promise((r) => { soltar = r }))
+    const h = montar()
+    act(() => h.result.current.abrir('g1'))
+    act(() => h.result.current.elegir(ORG))
+    let p: Promise<void> = Promise.resolve()
+    act(() => { p = h.result.current.confirmar() })
+    act(() => h.result.current.cerrar())
+    await act(async () => { soltar({ estado: 'error', motivo: 'cerrada', mensaje: 'Esta tarjeta ya se cerró.' }); await p })
+    expect(toast.mock.calls[0][0]).toEqual({ type: 'error', title: 'No se cambió el anotador de Grupo 1', message: 'Esta tarjeta ya se cerró.', duration: 8000 })
+  })
+
+  it('sin señal: una segunda recarga silenciosa a los 15 s (el panel no tiene polling); no se repite sola', async () => {
+    vi.useFakeTimers()
+    try {
+      cambiar.mockResolvedValue({ estado: 'error', motivo: 'sin_respuesta', mensaje: 'Sin señal. Prueba de nuevo.' })
+      const h = montar()
+      act(() => h.result.current.abrir('g1'))
+      act(() => h.result.current.elegir(ORG))
+      await act(() => h.result.current.confirmar())
+      expect(h.onDesactualizado).toHaveBeenCalledTimes(1)
+      act(() => { vi.advanceTimersByTime(RELECTURA_SIN_SENAL_MS - 1) })
+      expect(h.onDesactualizado).toHaveBeenCalledTimes(1)
+      act(() => { vi.advanceTimersByTime(1) })
+      expect(h.onDesactualizado).toHaveBeenCalledTimes(2)
+      act(() => { vi.advanceTimersByTime(RELECTURA_SIN_SENAL_MS * 3) })
+      expect(h.onDesactualizado).toHaveBeenCalledTimes(2)
+    } finally { vi.useRealTimers() }
+  })
+
+  it('un error definitivo no programa la segunda recarga; desmontar cancela la pendiente', async () => {
+    vi.useFakeTimers()
+    try {
+      cambiar.mockResolvedValueOnce({ estado: 'error', motivo: 'cerrada', mensaje: 'Esta tarjeta ya se cerró.' })
+      const h = montar()
+      act(() => h.result.current.abrir('g1'))
+      act(() => h.result.current.elegir(ORG))
+      await act(() => h.result.current.confirmar())
+      act(() => { vi.advanceTimersByTime(RELECTURA_SIN_SENAL_MS) })
+      expect(h.onDesactualizado).toHaveBeenCalledTimes(1)
+      cambiar.mockResolvedValueOnce({ estado: 'error', motivo: 'sin_respuesta', mensaje: 'Sin señal. Prueba de nuevo.' })
+      act(() => h.result.current.elegir(ORG))
+      await act(() => h.result.current.confirmar())
+      h.unmount()
+      act(() => { vi.advanceTimersByTime(RELECTURA_SIN_SENAL_MS) })
+      expect(h.onDesactualizado).toHaveBeenCalledTimes(2)
+    } finally { vi.useRealTimers() }
+  })
+
+  it('sin señal, cerrar y reabrir: vuelve el aviso con lo pedido; si la recarga lo trae, es un éxito', async () => {
+    vi.useFakeTimers()
+    try {
+      cambiar.mockResolvedValue({ estado: 'error', motivo: 'sin_respuesta', mensaje: 'Sin señal. Prueba de nuevo.' })
+      const h = montar()
+      act(() => h.result.current.abrir('g1'))
+      act(() => h.result.current.elegir('u-pedro'))
+      await act(() => h.result.current.confirmar())
+      act(() => h.result.current.cerrar())
+      act(() => h.result.current.abrir('g1'))
+      expect(h.result.current.envio).toEqual({ estado: 'aviso', mensaje: 'Sin señal. Prueba de nuevo.', pedido: 'u-pedro' })
+      expect(h.result.current.elegido).toBe('u-pedro')
+      // Vence el plazo y la recarga trae al pedido como anotador.
+      act(() => { vi.advanceTimersByTime(RELECTURA_SIN_SENAL_MS) })
+      h.rerender({ tarjetas: [conAnotador(tarjeta, 'u-pedro')] })
+      expect(h.result.current.envio).toEqual({ estado: 'hecho', nombre: 'Pedro', whatsapp: linkDeWhatsappAlAnotador('Pedro', 'Grupo 1', 'ABC') })
+      expect(cambiar).toHaveBeenCalledTimes(1)
+      // Ya terminó: reabrir otra vez no revive el aviso.
+      act(() => h.result.current.cerrar())
+      act(() => h.result.current.abrir('g1'))
+      expect(h.result.current.envio).toEqual({ estado: 'listo' })
+    } finally { vi.useRealTimers() }
+  })
+
+  it('el éxito compara con lo pedido, no con la elección: elegir a otro tras «Sin señal» no tapa el cambio que entró', async () => {
+    cambiar.mockResolvedValue({ estado: 'error', motivo: 'sin_respuesta', mensaje: 'Sin señal. Prueba de nuevo.' })
+    const h = montar()
+    act(() => h.result.current.abrir('g1'))
+    act(() => h.result.current.elegir('u-pedro'))
+    await act(() => h.result.current.confirmar())
+    act(() => h.result.current.cerrar())
+    // Con la hoja cerrada la recarga ya trajo a Pedro: reabrir lo da por hecho de inmediato.
+    h.rerender({ tarjetas: [conAnotador(tarjeta, 'u-pedro')] })
+    act(() => h.result.current.abrir('g1'))
+    expect(h.result.current.envio).toMatchObject({ estado: 'hecho', nombre: 'Pedro' })
+  })
+
+  it('el respaldo del nombre nunca es el anotador anterior', async () => {
+    cambiar.mockResolvedValue({ estado: 'ok', anotador: 'u-otro' })
+    const h = montar()
+    act(() => h.result.current.abrir('g1'))
+    act(() => h.result.current.elegir('u-pedro'))
+    await act(() => h.result.current.confirmar())
+    expect(h.result.current.envio).toMatchObject({ estado: 'hecho', nombre: 'el nuevo anotador' })
   })
 
   it('con la hoja abierta el error va en la hoja, no en un toast', async () => {
@@ -282,6 +381,22 @@ describe('copy del aviso al nuevo anotador', () => {
   it('textos exactos', () => {
     expect(textoListoAhoraAnota('Pedro')).toBe('Listo: ahora anota Pedro')
     expect(tituloCambioFallido('Match 1')).toBe('No se cambió el anotador de Match 1')
+    expect(tituloSinSenal('Match 1')).toBe('Sin señal: revisa quién anota Match 1')
+  })
+
+  it('título del toast por motivo: sin respuesta no afirma que no cambió; el error definitivo sí', () => {
+    expect(avisoDelCambioConLaHojaCerrada('Match 1', true, 'Sin señal. Prueba de nuevo.'))
+      .toEqual({ type: 'warning', title: 'Sin señal: revisa quién anota Match 1', duration: 8000 })
+    expect(avisoDelCambioConLaHojaCerrada('Match 1', false, 'Otro cambio llegó antes. Revisa quién anota ahora.'))
+      .toEqual({ type: 'error', title: 'No se cambió el anotador de Match 1', message: 'Otro cambio llegó antes. Revisa quién anota ahora.', duration: 8000 })
+  })
+
+  it('whatsappDelAnotadorVigente: el link del que anota ahora; nada si anota el organizador, nadie o falta el código', () => {
+    expect(whatsappDelAnotadorVigente(tarjeta, ORG)).toBe(linkDeWhatsappAlAnotador('Juan', 'Grupo 1', 'ABC'))
+    expect(whatsappDelAnotadorVigente(conAnotador(tarjeta, ORG), ORG)).toBeNull()
+    expect(whatsappDelAnotadorVigente({ ...tarjeta, anotador: null }, ORG)).toBeNull()
+    expect(whatsappDelAnotadorVigente({ ...tarjeta, codigo: null }, ORG)).toBeNull()
+    expect(whatsappDelAnotadorVigente({ ...tarjeta, cuentasDeLaSalida: [], anotador: { userId: 'u-x', nombre: null } }, ORG)).toBeNull()
   })
 
   it('el link abre wa.me sin número, con el mensaje y la URL del scorer de grupo de esa tarjeta', () => {

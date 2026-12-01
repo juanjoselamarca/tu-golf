@@ -25,10 +25,35 @@ export function textoListoAhoraAnota(nombre: string): string {
   return `Listo: ahora anota ${nombre}`
 }
 
-/** Título del aviso (toast) cuando el cambio de un grupo falla con su hoja ya cerrada. */
+/** Título del aviso (toast) cuando el cambio de un grupo falla con su hoja ya cerrada (error definitivo). */
 export function tituloCambioFallido(nombreDelGrupo: string): string {
   return `No se cambió el anotador de ${nombreDelGrupo}`
 }
+
+/** Título del aviso (toast) cuando el cambio no tuvo respuesta: pudo haber entrado, así que no afirma que no cambió. */
+export function tituloSinSenal(nombreDelGrupo: string): string {
+  return `Sin señal: revisa quién anota ${nombreDelGrupo}`
+}
+
+/**
+ * El aviso (toast) cuando el cambio de un grupo no entró con su hoja ya cerrada. Sin respuesta no se sabe si entró:
+ * se pide revisar quién anota, sin afirmar que no cambió.
+ */
+export function avisoDelCambioConLaHojaCerrada(
+  nombreDelGrupo: string,
+  sinRespuesta: boolean,
+  mensaje: string,
+): { type: 'warning' | 'error'; title: string; message?: string; duration: number } {
+  return sinRespuesta
+    ? { type: 'warning', title: tituloSinSenal(nombreDelGrupo), duration: 8000 }
+    : { type: 'error', title: tituloCambioFallido(nombreDelGrupo), message: mensaje, duration: 8000 }
+}
+
+/**
+ * Tras «Sin señal», una segunda recarga silenciosa a este plazo: el panel no tiene polling y la primera recarga puede
+ * haber salido sin señal también; así muestra quién anota de verdad sin que el organizador toque nada.
+ */
+export const RELECTURA_SIN_SENAL_MS = 15_000
 
 /**
  * El link de WhatsApp para avisarle al nuevo anotador: `wa.me/?text=` deja elegir el contacto (el panel no tiene su
@@ -37,6 +62,20 @@ export function tituloCambioFallido(nombreDelGrupo: string): string {
 export function linkDeWhatsappAlAnotador(nombre: string, grupo: string, codigo: string | null): string | null {
   if (!codigo) return null
   return whatsappShareUrl(buildAnotadorDeTarjetaShare({ nombre, grupo, codigo }))
+}
+
+/**
+ * El link de WhatsApp para el anotador que la tarjeta ya tiene (si no es el organizador): reabrir la hoja recupera el
+ * link aunque la confirmación se haya cerrado. Sin nombre conocido no se arma (el mensaje lo nombra).
+ */
+export function whatsappDelAnotadorVigente(
+  t: Pick<TarjetaDeGrupo, 'anotador' | 'cuentasDeLaSalida' | 'nombre' | 'codigo'>,
+  userId: string | null,
+): string | null {
+  const vigente = t.anotador?.userId ?? null
+  if (!vigente || vigente === userId) return null
+  const nombre = t.cuentasDeLaSalida.find((c) => c.userId === vigente)?.nombre ?? t.anotador?.nombre ?? null
+  return nombre ? linkDeWhatsappAlAnotador(nombre, t.nombre, t.codigo) : null
 }
 
 /** Lo que pasa al confirmar el cambio, dicho en la hoja antes de tocar el botón. */
@@ -92,8 +131,11 @@ export function opcionesDeAnotador(
 export type EnvioCambioDeAnotador =
   | { estado: 'listo' }
   | { estado: 'enviando' }
-  /** `mensaje` va dentro de la hoja (sin franjas). `sinRespuesta`: el cambio pudo haber entrado igual. */
-  | { estado: 'aviso'; mensaje: string; sinRespuesta?: boolean }
+  /**
+   * `mensaje` va dentro de la hoja (sin franjas). `pedido`: sin respuesta, el anotador que se pidió (el cambio pudo
+   * haber entrado igual); si la recarga lo trae como anotador, es un éxito.
+   */
+  | { estado: 'aviso'; mensaje: string; pedido?: string }
   /** La tarjeta pasó a `nombre` (no al organizador): la hoja ofrece mandarle el link por WhatsApp. */
   | { estado: 'hecho'; nombre: string; whatsapp: string | null }
 
@@ -128,12 +170,24 @@ export function useCambiarAnotador({ tarjetas, userId, onCambiado, onDesactualiz
   const abierto = useRef<string | null>(null)
   // El envío en vuelo (uno a la vez): un doble toque con guante no manda dos cambios (el segundo volvería 'cambio').
   const enVuelo = useRef<{ grupoId: string; nombre: string } | null>(null)
+  // El último cambio sin respuesta: sobrevive a cerrar y reabrir la hoja (la recarga puede traerlo hecho después).
+  const sinSenal = useRef<{ grupoId: string; pedido: string; mensaje: string } | null>(null)
+  // La segunda recarga tras «Sin señal» (una a la vez; se cancela al desmontar).
+  const relectura = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const recargar = useRef(onDesactualizado)
+  useEffect(() => { recargar.current = onDesactualizado }, [onDesactualizado])
+  useEffect(() => () => { if (relectura.current) clearTimeout(relectura.current) }, [])
+  const releerMasTarde = useCallback(() => {
+    if (relectura.current) clearTimeout(relectura.current)
+    relectura.current = setTimeout(() => { relectura.current = null; recargar.current() }, RELECTURA_SIN_SENAL_MS)
+  }, [])
 
   const tarjeta = grupoId ? tarjetas.find((t) => t.grupoId === grupoId) ?? null : null
 
   // El cambio entró (la RPC dijo ok, o tras «Sin señal» la tarjeta ya trae al elegido): si la tomó el organizador se
   // cierra la hoja; si se la pasó a otro, la hoja confirma y ofrece mandarle el link.
   const terminar = useCallback((t: TarjetaDeGrupo, anotadorUserId: string) => {
+    if (sinSenal.current?.grupoId === t.grupoId) sinSenal.current = null
     setElegido(null)
     if (anotadorUserId === userId) {
       abierto.current = null
@@ -141,22 +195,29 @@ export function useCambiarAnotador({ tarjetas, userId, onCambiado, onDesactualiz
       setEnvio({ estado: 'listo' })
       return
     }
-    const nombre = t.cuentasDeLaSalida.find((c) => c.userId === anotadorUserId)?.nombre ?? t.anotador?.nombre ?? 'el nuevo anotador'
+    const nombre = t.cuentasDeLaSalida.find((c) => c.userId === anotadorUserId)?.nombre ?? 'el nuevo anotador'
     setEnvio({ estado: 'hecho', nombre, whatsapp: linkDeWhatsappAlAnotador(nombre, t.nombre, t.codigo) })
   }, [userId])
 
-  // Tras «Sin señal» la recarga muestra que el cambio sí entró: no se queda diciendo «Sin señal».
+  // Tras «Sin señal» la recarga muestra que el cambio sí entró: no se queda diciendo «Sin señal». Se compara con lo
+  // pedido (guardado en el envío), no con la elección de la hoja, que reabrir borra.
   const vigente = tarjeta?.anotador?.userId ?? null
+  const pedidoQueEntro = envio.estado === 'aviso' && envio.pedido && vigente === envio.pedido ? envio.pedido : null
   useEffect(() => {
-    if (tarjeta && envio.estado === 'aviso' && envio.sinRespuesta && elegido && vigente === elegido) terminar(tarjeta, elegido)
-  }, [tarjeta, envio, elegido, vigente, terminar])
+    if (tarjeta && pedidoQueEntro) terminar(tarjeta, pedidoQueEntro)
+  }, [tarjeta, pedidoQueEntro, terminar])
 
   const abrir = useCallback((id: string) => {
     abierto.current = id
     setGrupoId(id)
-    setElegido(null)
-    // Reabrir la hoja del grupo cuyo cambio todavía viaja: se ve que se está guardando.
-    setEnvio(enVuelo.current?.grupoId === id ? { estado: 'enviando' } : { estado: 'listo' })
+    // Reabrir la hoja del grupo cuyo cambio todavía viaja: se ve que se está guardando. La de un cambio sin respuesta
+    // vuelve con su aviso y lo pedido elegido (reintentar es un toque; si la recarga lo trae, es un éxito).
+    const viaja = enVuelo.current?.grupoId === id
+    const pendiente = !viaja && sinSenal.current?.grupoId === id ? sinSenal.current : null
+    setElegido(pendiente ? pendiente.pedido : null)
+    setEnvio(viaja ? { estado: 'enviando' }
+      : pendiente ? { estado: 'aviso', mensaje: pendiente.mensaje, pedido: pendiente.pedido }
+        : { estado: 'listo' })
   }, [])
 
   const cerrar = useCallback(() => {
@@ -181,14 +242,18 @@ export function useCambiarAnotador({ tarjetas, userId, onCambiado, onDesactualiz
       setEnvio(enCurso.grupoId === tarjeta.grupoId ? { estado: 'enviando' } : { estado: 'aviso', mensaje: mensajeEsperaOtroGrupo(enCurso.nombre) })
       return
     }
-    // Ya anota el elegido (un cambio sin respuesta que sí entró): es un éxito, sin volver a llamar.
-    if (elegido === (tarjeta.anotador?.userId ?? null)) { terminar(tarjeta, elegido); return }
+    // Lo pedido sin respuesta ya anota (el cambio sí entró), o se eligió al que ya anota: éxito, sin volver a llamar.
+    if (pedidoQueEntro) { terminar(tarjeta, pedidoQueEntro); return }
+    if (elegido === vigente) { terminar(tarjeta, elegido); return }
     const grupo = tarjeta.grupoId
+    // Lo pedido, capturado antes del await: la hoja puede cerrarse y reabrirse (y borrar la elección) mientras viaja.
+    const pedido = elegido
+    if (sinSenal.current?.grupoId === grupo) sinSenal.current = null
     enVuelo.current = { grupoId: grupo, nombre: tarjeta.nombre }
     setEnvio({ estado: 'enviando' })
     const esLaHoja = () => abierto.current === grupo
     try {
-      const r = await cambiarAnotadorDeGrupo(createClient(), grupo, elegido, tarjeta.anotador?.userId ?? null)
+      const r = await cambiarAnotadorDeGrupo(createClient(), grupo, pedido, vigente)
       if (r.estado === 'ok') {
         onCambiado(grupo, r.anotador)
         if (esLaHoja()) terminar(tarjeta, r.anotador)
@@ -198,21 +263,27 @@ export function useCambiarAnotador({ tarjetas, userId, onCambiado, onDesactualiz
       // sin señal un cambio que sí entró). La recarga es silenciosa: no tapa la lista.
       onDesactualizado()
       const mensaje = r.estado === 'cambio' ? MENSAJE_OTRO_CAMBIO : r.mensaje
+      const sinRespuesta = r.estado === 'error' && r.motivo === 'sin_respuesta'
+      if (sinRespuesta) {
+        // No se sabe si entró: se recuerda lo pedido (reabrir la hoja lo retoma) y se relee otra vez más tarde.
+        sinSenal.current = { grupoId: grupo, pedido, mensaje }
+        releerMasTarde()
+      }
       if (!esLaHoja()) {
         // La hoja ya se cerró (o es la de otro grupo): el error no se pierde en silencio.
-        addToast({ type: 'error', title: tituloCambioFallido(tarjeta.nombre), message: mensaje, duration: 8000 })
+        addToast(avisoDelCambioConLaHojaCerrada(tarjeta.nombre, sinRespuesta, mensaje))
         return
       }
       // Sin señal se conserva la elección: reintentar es un toque (si el primero sí entró, la RPC lo dice con 'cambio'
       // y el vigente igual al pedido, que cuenta como ok).
-      if (r.estado === 'cambio' || r.motivo !== 'sin_respuesta') setElegido(null)
-      setEnvio(r.estado === 'error' && r.motivo === 'sin_respuesta' ? { estado: 'aviso', mensaje, sinRespuesta: true } : { estado: 'aviso', mensaje })
+      if (!sinRespuesta) setElegido(null)
+      setEnvio(sinRespuesta ? { estado: 'aviso', mensaje, pedido } : { estado: 'aviso', mensaje })
     } finally {
       enVuelo.current = null
       // La hoja de otro grupo que pidió esperar ya puede confirmar.
       if (!esLaHoja()) setEnvio((e) => (e.estado === 'aviso' && e.mensaje === mensajeEsperaOtroGrupo(tarjeta.nombre) ? { estado: 'listo' } : e))
     }
-  }, [tarjeta, elegido, onCambiado, onDesactualizado, terminar])
+  }, [tarjeta, elegido, vigente, pedidoQueEntro, onCambiado, onDesactualizado, terminar, releerMasTarde])
 
   return { tarjeta, elegido, envio, abrir, cerrar, elegir, confirmar }
 }
