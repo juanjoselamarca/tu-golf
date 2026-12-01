@@ -83,17 +83,21 @@ export function useDraftActions(): DraftActions {
     // convertido vuelve 409 y el editor mostraba «ya no es un borrador» +
     // «Descartar 1 cambio» antes de navegar (LB-19).
     after.pausarAutosave()
+    const draftId = store.draftId
+    // Si mientras tanto el editor se montó sobre otro borrador, la respuesta
+    // de este no lo toca.
+    const sigueEsteBorrador = () => useDraftStore.getState().draftId === draftId
     let slug: string
     try {
-      ;({ slug } = await createTournamentFromDraft(store.draftId))
+      ;({ slug } = await createTournamentFromDraft(draftId))
     } catch (err) {
-      useDraftStore.getState().reanudarAutosave()
+      if (sigueEsteBorrador()) useDraftStore.getState().reanudarAutosave()
       throw err
     }
     // El borrador ya es torneo: lo persistido en este navegador deja de tener
     // sentido (es el único momento, junto con "Descartar", en que se borra) y
     // el store no guarda más.
-    useDraftStore.getState().cerrarBorrador()
+    if (sigueEsteBorrador()) useDraftStore.getState().cerrarBorrador()
     router.push(`/organizador/${slug}/jugadores`)
   }, [router])
 

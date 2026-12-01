@@ -759,6 +759,9 @@ export const useDraftStore = create<DraftStore>((set, get) => {
       _retryTimer = clearTimer(_retryTimer)
       const state = get()
       if (state.draftId) clearQueue(state.draftId)
+      // Lo que quedó en cola ya no tiene dónde guardarse: no se muestra
+      // "Sincronizando..." por un guardado que nunca va a ocurrir.
+      commit({ pendingChanges: [], invalidChanges: [], syncStatus: 'idle' })
     },
 
     reset: () => {

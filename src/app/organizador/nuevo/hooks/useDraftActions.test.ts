@@ -152,6 +152,30 @@ describe('useDraftActions', () => {
     expect(router.push).toHaveBeenCalledWith('/organizador/copa/jugadores')
   })
 
+  it('LB-19: la respuesta tardía de crear no cierra otro borrador que se abrió mientras tanto', async () => {
+    initStore('d1')
+    let resolveCreate!: (v: { tournament_id: string; slug: string }) => void
+    data.createTournamentFromDraft.mockImplementation(
+      () => new Promise((r) => { resolveCreate = r }),
+    )
+    const { result } = renderHook(() => useDraftActions())
+    let creating!: Promise<void>
+    act(() => { creating = result.current.createTournament() })
+    await vi.waitFor(() => expect(data.createTournamentFromDraft).toHaveBeenCalled())
+
+    useDraftStore.getState().reset()
+    initStore('d2')
+    act(() => useDraftStore.getState().applyChange({ name: 'Otro borrador' }, 'manual'))
+    await act(async () => {
+      resolveCreate({ tournament_id: 't1', slug: 'copa' })
+      await creating
+    })
+
+    expect(window.localStorage.getItem('draft:d2:queue')).not.toBeNull()
+    await vi.waitFor(() => expect(data.saveDraftPartial).toHaveBeenCalledTimes(1))
+    expect(data.saveDraftPartial.mock.calls[0][0].partial).toEqual({ name: 'Otro borrador' })
+  })
+
   it('LB-19: si crear falla, lo editado durante la creación se guarda igual', async () => {
     initStore('d1')
     let rejectCreate!: (e: Error) => void

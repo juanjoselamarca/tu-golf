@@ -1111,8 +1111,10 @@ describe('autosave — cambio rechazado por el server (4xx)', () => {
     await vi.advanceTimersByTimeAsync(5000)
     await store().flush()
     expect(data.saveDraftPartial).not.toHaveBeenCalled()
-    expect(store().config?.name).toBe('Copa')
     expect(window.localStorage.getItem('draft:d1:queue')).toBeNull()
+    // Sin "Sincronizando..." colgado por un guardado que no va a ocurrir.
+    expect(store().pendingChanges).toHaveLength(0)
+    expect(store().syncStatus).toBe('idle')
   })
 
   it('LB-19: con el autosave pausado lo editado queda en cola y sale al reanudar', async () => {
