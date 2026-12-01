@@ -207,3 +207,41 @@ describe('useGrupoScoreSave — tarjeta de torneo con un anotador', () => {
     expect(turnoDeLaCola(COD)).toBe(2)
   })
 })
+
+// Revisión Fable 3ª vuelta: el reenvío de confirmación (30 s / 180 s tras una caída) compara el turno VIGENTE, no el
+// de anotar (que queda en el pintado, `turnoConQueSeAnota`). A→B→A entre que se agenda y que dispara: no reenvía.
+describe('useGrupoScoreSave — reenvío de confirmación con la tarjeta que cambió de turno', () => {
+  function montarConTurno() {
+    return renderHook(({ turno }: { turno: number }) => {
+      const [, setScores, scoresRef] = useEstadoConRef<Record<string, Record<number, number>>>({ p1: {}, p2: {} })
+      return useGrupoScoreSave({
+        ronda, codigo: COD, currentHole: 1, setScores, scoresRef, parMap: { 1: 4 },
+        anotador: { estado: 'anota', alCambiarElAnotador: vi.fn(), turno },
+      })
+    }, { initialProps: { turno: 0 } })
+  }
+  async function caidaYVuelta(result: ReturnType<typeof montarConTurno>['result']) {
+    saveRondaLibreScores.mockResolvedValue({ error: { code: 'SIN_RESPUESTA' } })
+    act(() => { result.current.handleScoreChange('p1', 1, 1) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(600) })
+    saveRondaLibreScores.mockResolvedValue({ error: null })
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_100) })
+    expect(hayPendientes(COD)).toBe(false)
+    saveRondaLibreScores.mockClear()
+  }
+
+  it('el turno vigente no cambió: reenvía a los 30 s', async () => {
+    const { result } = montarConTurno()
+    await caidaYVuelta(result)
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_100) })
+    expect(saveRondaLibreScores).toHaveBeenCalled()
+  })
+
+  it('el turno vigente subió (A→B→A) con el de anotar igual al pintado: no reenvía la copia vieja', async () => {
+    const { result, rerender } = montarConTurno()
+    await caidaYVuelta(result)
+    rerender({ turno: 2 })
+    await act(async () => { await vi.advanceTimersByTimeAsync(181_000) })
+    expect(saveRondaLibreScores).not.toHaveBeenCalled()
+  })
+})

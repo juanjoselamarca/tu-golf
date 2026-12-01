@@ -186,8 +186,10 @@ export function useGrupoScoreSave(input: {
    *    ('entregando' lo manda ya) y el servidor lo guarda como tardío (nada se pierde).
    *  - `alCambiarElAnotador`: el servidor dijo que la tarjeta la anota otro (centinela o P0003
    *    `tarjeta_de_otro_anotador`): la pantalla relee el anotador sin esperar el próximo sondeo.
+   *  - `turno`: el turno VIGENTE de la tarjeta (`useAnotadorVigente.turno`, no el pintado). El reenvío de confirmación
+   *    se salta si cambió entre que se agendó y que dispara (A→B→A: la copia de esta pantalla es de antes).
    */
-  anotador?: { estado: EstadoDelAnotador; alCambiarElAnotador: () => void }
+  anotador?: { estado: EstadoDelAnotador; alCambiarElAnotador: () => void; turno?: number | null }
 }): GrupoScoreSave {
   const { ronda, codigo, currentHole, setScores, scoresRef, parMap } = input
 
@@ -264,6 +266,8 @@ export function useGrupoScoreSave(input: {
   useEffect(() => { escrituraCortadaRef.current = estadoDelAnotador !== 'anota' }, [estadoDelAnotador])
   const alCambiarElAnotadorRef = useRef(input.anotador?.alCambiarElAnotador)
   useEffect(() => { alCambiarElAnotadorRef.current = input.anotador?.alCambiarElAnotador }, [input.anotador?.alCambiarElAnotador])
+  const turnoVigenteRef = useRef(input.anotador?.turno ?? null)
+  useEffect(() => { turnoVigenteRef.current = input.anotador?.turno ?? null }, [input.anotador?.turno])
   // La X se lee de su ref al día (`useEstadoConRef`); fuera del skins no hay mapa ni tecla. `fuenteFueraRef` solo
   // cambia una vez (al cargar la ronda y saber que es skins): lo leen los reenvíos programados, que viven más que un render.
   const sinFueraRef = useRef<FueraPorJugador>({})
@@ -498,13 +502,15 @@ export function useGrupoScoreSave(input: {
         setTimeout(() => setSaveStatus('idle'), 1500)
         if (veniaDeCaida && !desmontadoRef.current) {
           // Tarjeta de torneo: si cambia de manos antes del reenvío (aunque vuelva a este teléfono), la copia de esta
-          // pantalla es de antes y pisaría lo que anotó el otro con el turno nuevo.
+          // pantalla es de antes y pisaría lo que anotó el otro con el turno nuevo. Se mira el turno VIGENTE (el que
+          // anota golpes puede quedar en el pintado, `turnoConQueSeAnota`) y también el de anotar.
           const turnoAlAgendar = turnoDelAnotador(codigo)
+          const vigenteAlAgendar = turnoVigenteRef.current
           for (const ms of REENVIO_CONFIRMACION_MS) {
             // Reenvía los valores actuales: deja en el servidor lo último aunque un envío vencido aterrice tarde.
             confirmacionesRef.current.push(setTimeout(() => {
               // Este teléfono dejó de anotar la tarjeta de torneo: reenviar su copia caería toda como tardía.
-              if (escrituraCortadaRef.current || turnoDelAnotador(codigo) !== turnoAlAgendar) return
+              if (escrituraCortadaRef.current || turnoVigenteRef.current !== vigenteAlAgendar || turnoDelAnotador(codigo) !== turnoAlAgendar) return
               for (const eq of equiposRef.current) marcarPendientes(codigo, ID_PENDIENTE_EQUIPO(eq.id), eq.scores)
               // Skins: las X también (no van en `scores`).
               for (const [id, hoyos] of Object.entries(fuenteFueraRef.current.current)) {

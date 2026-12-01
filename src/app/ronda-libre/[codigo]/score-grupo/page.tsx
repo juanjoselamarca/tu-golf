@@ -130,7 +130,10 @@ function ScorerDeGrupo() {
   const fueraSkins = esSkins ? fuera : undefined
   // Tarjeta de torneo con un anotador: si el organizador la pasa a otro teléfono, este deja de anotar.
   const tarjeta = useAnotadorVigente({ ronda, codigo, userId: authUserId, turnoPintado })
-  const anotadorDeLaTarjeta = useMemo(() => ({ estado: tarjeta.estado, alCambiarElAnotador: tarjeta.releer }), [tarjeta.estado, tarjeta.releer])
+  const anotadorDeLaTarjeta = useMemo(
+    () => ({ estado: tarjeta.estado, alCambiarElAnotador: tarjeta.releer, turno: tarjeta.turno }),
+    [tarjeta.estado, tarjeta.releer, tarjeta.turno],
+  )
   // Los cierres (Finalizar / Terminar) leen el anotador antes de cerrar y comparan con el turno pintado.
   const anotadorDelCierre = { turnoPintado, alCambiarElAnotador: tarjeta.releer }
   // Se la devolvieron (A→B→A, por turno): repinta desde el servidor (lo que anotó el otro) antes de seguir anotando.
