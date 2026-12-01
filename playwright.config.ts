@@ -72,6 +72,7 @@ export default defineConfig({
         'coach-progreso-datos.spec.ts',
         'torneo-anotar-mi-score.spec.ts',
         'torneo-iniciar-match-play-scramble.spec.ts',
+        'torneo-cerrar-match-play-scramble.spec.ts',
         'import-fotos-lotes.spec.ts',
         'envivo-feed-render.spec.ts',
         'torneo-empates-t10.spec.ts',

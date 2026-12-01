@@ -1,0 +1,156 @@
+import { randomUUID } from 'node:crypto'
+import { expect, type Page } from '@playwright/test'
+import { adminClient, DEFAULT_COURSE_ID, sinError, sufijo } from './ronda-fixture'
+
+/**
+ * Torneos que juegan con una tarjeta de ronda libre por grupo (match play de a 2, scramble de parejas): los dos
+ * formatos del LB Open. Siembra, inicio desde el panel, lectura de las tarjetas y limpieza, compartidos por los specs
+ * `torneo-iniciar-match-play-scramble` y `torneo-cerrar-match-play-scramble`.
+ */
+
+export interface Jugador { nombre: string; indice: number; conCuenta?: boolean }
+export interface Sembrado { tournamentId: string; slug: string }
+
+/**
+ * Torneo de 9 hoyos en Los Leones (tee blanco, WHS) con inscripciones abiertas y cada inscrito ya en su grupo, tal
+ * como queda cuando el organizador termina de armar los grupos y está por iniciar. El organizador es `organizerId`.
+ * El id del torneo se agrega a `registro` apenas existe, para que la limpieza lo encuentre aunque algo falle después.
+ */
+export async function sembrarTorneoAbierto(opts: {
+  organizerId: string
+  registro: string[]
+  slugPrefijo: string
+  nombre: string
+  formato: 'match_play' | 'scramble'
+  grupos: Array<{ nombre: string; jugadores: Jugador[] }>
+}): Promise<Sembrado> {
+  const admin = adminClient()
+  const slug = `${opts.slugPrefijo}-${opts.formato.replace('_', '-')}-${sufijo()}`
+  const fecha = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santiago' })
+  const t = await sinError('insert tournaments', admin.from('tournaments').insert({
+    name: opts.nombre,
+    slug,
+    organizer_id: opts.organizerId,
+    course_id: DEFAULT_COURSE_ID,
+    course_name: 'Los Leones',
+    tees: 'blanco',
+    date_start: fecha,
+    format: opts.formato,
+    formato_juego: opts.formato,
+    modo_juego: 'neto',
+    hcp_calc_mode: 'whs',
+    hcp_pct: 100,
+    hole_count: 9,
+    total_rounds: 1,
+    status: 'open',
+    team_config: opts.formato === 'scramble'
+      ? { size: 2, handicap: { modo: 'oficial' }, formation_mode: 'manual' }
+      : null,
+  }).select('id').single()) as { id: string }
+  opts.registro.push(t.id)
+
+  for (let gi = 0; gi < opts.grupos.length; gi++) {
+    const g = opts.grupos[gi]
+    const grupo = await sinError('insert tournament_groups', admin.from('tournament_groups').insert({
+      tournament_id: t.id, name: g.nombre, sort_order: gi,
+    }).select('id').single()) as { id: string }
+    for (const j of g.jugadores) {
+      const p = await sinError('insert players', admin.from('players').insert({
+        tournament_id: t.id,
+        user_id: j.conCuenta ? opts.organizerId : null,
+        // players exige user_id XOR pending_user_id: el invitado precargado lleva un id propio (como guest-join).
+        pending_user_id: j.conCuenta ? null : randomUUID(),
+        player_name: j.conCuenta ? null : j.nombre,
+        handicap_at_registration: j.indice,
+        status: 'approved',
+        tees: 'blanco',
+        genero: 'M',
+      }).select('id').single()) as { id: string }
+      await sinError('insert tournament_group_players', admin.from('tournament_group_players').insert({
+        group_id: grupo.id, player_id: p.id,
+      }).select('id'))
+    }
+  }
+  return { tournamentId: t.id, slug }
+}
+
+/** Abre el panel de inscritos, aprieta «Iniciar torneo», confirma y espera que el torneo quede en juego. */
+export async function iniciarDesdeElPanel(page: Page, s: Sembrado, inscritos: number) {
+  await page.goto(`/organizador/${s.slug}/jugadores`)
+  expect(page.url()).not.toContain('/login')
+  const boton = page.getByRole('button', { name: `Iniciar torneo (${inscritos} jugadores)` })
+  await expect(boton).toBeEnabled({ timeout: 30_000 })
+  await boton.click()
+  // La confirmación (useConfirmModal): su botón también dice «Iniciar torneo», sin el conteo.
+  const confirmar = page.getByRole('button', { name: 'Iniciar torneo', exact: true })
+  await expect(confirmar).toBeVisible()
+  await confirmar.click()
+  await expect.poll(async () => {
+    const { data } = await adminClient().from('tournaments').select('status').eq('id', s.tournamentId).single()
+    return data?.status
+  }, { timeout: 30_000, message: 'el torneo pasa a en juego' }).toBe('in_progress')
+}
+
+export interface TarjetaDelGrupo {
+  grupo: string
+  codigo: string
+  rondaId: string
+  formato_juego: string
+  modo_juego: string
+  holes: number
+  hoyo_inicio: number
+  hcp_pct: number | null
+  estado: string
+  jugadores: Array<{ nombre: string; handicap: number | null; handicap_de_inscripcion: boolean | null; user_id: string | null }>
+}
+
+/** La tarjeta (ronda libre) de cada grupo, en el orden de los grupos, con sus jugadores por nombre. */
+export async function tarjetasDelTorneo(tournamentId: string): Promise<TarjetaDelGrupo[]> {
+  const admin = adminClient()
+  const grupos = await sinError('grupos', admin.from('tournament_groups')
+    .select('name, ronda_libre_id, tournament_group_players(jugador_ronda_id)')
+    .eq('tournament_id', tournamentId).order('sort_order')) as Array<{
+      name: string; ronda_libre_id: string | null; tournament_group_players: Array<{ jugador_ronda_id: string | null }>
+    }>
+  const out: TarjetaDelGrupo[] = []
+  for (const g of grupos) {
+    expect(g.ronda_libre_id, `el grupo «${g.name}» quedó enlazado a su tarjeta`).toBeTruthy()
+    expect(g.tournament_group_players.every(gp => gp.jugador_ronda_id), `todos los de «${g.name}» están en la tarjeta`).toBe(true)
+    const r = await sinError('ronda', admin.from('rondas_libres')
+      .select('id, codigo, formato_juego, modo_juego, holes, hoyo_inicio, hcp_pct, estado')
+      .eq('id', g.ronda_libre_id as string).single()) as Omit<TarjetaDelGrupo, 'grupo' | 'jugadores' | 'rondaId'> & { id: string }
+    const jugadores = await sinError('jugadores', admin.from('ronda_libre_jugadores')
+      .select('nombre, handicap, handicap_de_inscripcion, user_id').eq('ronda_id', r.id).order('nombre')) as TarjetaDelGrupo['jugadores']
+    out.push({ ...r, rondaId: r.id, grupo: g.name, jugadores })
+  }
+  return out
+}
+
+/**
+ * Borra los torneos sembrados y las tarjetas que armó el inicio. Las tarjetas cuelgan del grupo (RESTRICT): se leen
+ * antes de borrar el torneo. Si esa lectura fallara y se siguiera, el torneo se borraría y sus rondas (FK sin ON
+ * DELETE) quedarían huérfanas. Lanza con todo lo que no pudo borrar.
+ */
+export async function limpiarTorneos(ids: string[]): Promise<void> {
+  const admin = adminClient()
+  const errores: string[] = []
+  for (const id of ids) {
+    const { data: grupos, error: eG } = await admin.from('tournament_groups').select('ronda_libre_id').eq('tournament_id', id)
+    if (eG) { errores.push(`tournament_groups ${id}: ${eG.message}`); continue }
+    const rondas = (grupos ?? []).map(g => g.ronda_libre_id as string | null).filter((r): r is string => Boolean(r))
+    const { error: eT } = await admin.from('tournaments').delete().eq('id', id)
+    if (eT) errores.push(`tournaments ${id}: ${eT.message}`)
+    if (rondas.length > 0) {
+      const { error: eR } = await admin.from('rondas_libres').delete().in('id', rondas)
+      if (eR) errores.push(`rondas_libres ${rondas.join(',')}: ${eR.message}`)
+    }
+  }
+  if (errores.length > 0) throw new Error(`Limpieza incompleta: ${errores.join(' · ')}`)
+}
+
+/** Junta los errores de JavaScript de la página (un crash del cliente que la UI podría tapar). */
+export function erroresDePagina(page: Page): string[] {
+  const errores: string[] = []
+  page.on('pageerror', e => errores.push(e.message))
+  return errores
+}
