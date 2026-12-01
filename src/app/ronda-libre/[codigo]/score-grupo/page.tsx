@@ -44,6 +44,8 @@ import { useRondaGrupoData } from './hooks/useRondaGrupoData'
 import { useEnviarAlReconectar } from './hooks/useEnviarAlReconectar'
 import { useParAutomaticoDelCelular } from './hooks/useParAutomaticoDelCelular'
 import { useAnotadorDeEquipo } from './hooks/useAnotadorDeEquipo'
+import { useAnotadorVigente } from './hooks/useAnotadorVigente'
+import { TarjetaEnOtroTelefono } from './components/TarjetaEnOtroTelefono'
 import { useGrupoScoreSave } from './hooks/useGrupoScoreSave'
 import { useTeamScoreSave } from './hooks/useTeamScoreSave'
 import { useDrivesDelScorer } from './hooks/useDrivesDelScorer'
@@ -130,8 +132,18 @@ function ScorerDeGrupo() {
   const esSkins = esFormatoSkins(ronda?.formato_juego)
   const fueraDelHoyo = useMemo(() => (esSkins ? { setFuera, fueraRef } : undefined), [esSkins, setFuera, fueraRef])
   const fueraSkins = esSkins ? fuera : undefined
+  // Tarjeta de torneo con un anotador: si el organizador la pasa a otro teléfono, este deja de anotar.
+  const tarjeta = useAnotadorVigente({ ronda, codigo, userId: authUserId })
+  const anotadorDeLaTarjeta = useMemo(() => ({ estado: tarjeta.estado, alCambiarElAnotador: tarjeta.releer }), [tarjeta.estado, tarjeta.releer])
+  // Se la devolvieron: relee la ronda (lo que anotó el otro teléfono) antes de seguir anotando.
+  const estadoAnteriorDeLaTarjeta = useRef(tarjeta.estado)
+  useEffect(() => {
+    const antes = estadoAnteriorDeLaTarjeta.current
+    estadoAnteriorDeLaTarjeta.current = tarjeta.estado
+    if (antes === 'desactivado' && tarjeta.estado === 'anota') void recargar()
+  }, [tarjeta.estado, recargar])
   const { saveStatus, guardados, hasUnsaved, setHasUnsaved, pendingScoreConfirm, handleScoreChange, saveAllScores, programarEnvio, enviarYa, pendienteDeEnvio, rondaCerrada, rondaNoExiste, sesionPerdida } =
-    useGrupoScoreSave({ ronda, codigo, currentHole, setScores, scoresRef, parMap, teamEquipos, unCelularPorEquipo: porCelular, fueraDelHoyo, alFaltarUnJugador: recargar })
+    useGrupoScoreSave({ ronda, codigo, currentHole, setScores, scoresRef, parMap, teamEquipos, unCelularPorEquipo: porCelular, fueraDelHoyo, alFaltarUnJugador: recargar, anotador: anotadorDeLaTarjeta })
   // La ronda se borró mientras se anotaba: el guardado ya avisó y limpió la copia local.
   useEffect(() => {
     if (rondaNoExiste) router.push('/dashboard')
@@ -269,6 +281,9 @@ function ScorerDeGrupo() {
     )
   }
   if (!ronda) return <ScorerMessageScreen message="No se pudo cargar la ronda" codigo={codigo} />
+  if (tarjeta.estado !== 'anota') {
+    return <TarjetaEnOtroTelefono codigo={codigo} nombre={tarjeta.nombre} entregando={tarjeta.estado === 'entregando'} entrego={tarjeta.entrego} />
+  }
 
   // Admin es quien opera la UI. Si admin es jugador de la ronda, usar su tee.
   // Sino fallback al tee default de la ronda (r.tees).

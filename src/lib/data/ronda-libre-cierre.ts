@@ -76,6 +76,37 @@ export function esRechazoDeEquipoTerminado(error: { code?: string | null; detail
   return error?.code === RONDA_ERRCODE.FORBIDDEN && error.details === EQUIPO_TERMINADO_DETAIL
 }
 
+/**
+ * DETAIL del P0003 de `upsert_ronda_libre_scores`, `upsert_ronda_equipos_scores` y `marcar_drive_equipo` cuando la
+ * tarjeta es de un torneo con anotador (`admin_mode`) y quien escribe nunca la anotó (migración
+ * 20261201100000_tarjeta_de_torneo_un_anotador, rama 'ajeno' de `escritura_de_tarjeta_de_torneo`). Los drives lo dan
+ * también al anotador desactivado ('tarde'). Definitivo: reintentar da lo mismo y no es sesión vencida.
+ */
+export const TARJETA_DE_OTRO_ANOTADOR_DETAIL = 'tarjeta_de_otro_anotador'
+
+/**
+ * DETAIL del error SINTÉTICO que arma la capa de datos (`ronda-libre-scores.ts`) cuando la RPC de golpes responde el
+ * centinela `{"anotador_desactivado": true}` (misma migración, rama 'tarde'): el servidor guardó los golpes como
+ * tardíos para que los revise el organizador, sin tocar la tarjeta. Salen de pendientes (ya están en el servidor) y no
+ * se reintentan; este teléfono dejó de anotar.
+ */
+export const ANOTADOR_DESACTIVADO_DETAIL = 'anotador_desactivado'
+
+/** Los golpes llegaron como tardíos: este teléfono ya no anota la tarjeta (`ANOTADOR_DESACTIVADO_DETAIL`). */
+export function esRechazoDeAnotadorDesactivado(error: { code?: string | null; details?: string | null } | null | undefined): boolean {
+  return error?.code === RONDA_ERRCODE.FORBIDDEN && error.details === ANOTADOR_DESACTIVADO_DETAIL
+}
+
+/** La tarjeta de torneo la anota otra cuenta y esta nunca la anotó (`TARJETA_DE_OTRO_ANOTADOR_DETAIL`). */
+export function esRechazoDeTarjetaAjena(error: { code?: string | null; details?: string | null } | null | undefined): boolean {
+  return error?.code === RONDA_ERRCODE.FORBIDDEN && error.details === TARJETA_DE_OTRO_ANOTADOR_DETAIL
+}
+
+/** Rechazo porque la tarjeta de torneo la anota otro teléfono (tardío o ajeno): definitivo y nunca de sesión. */
+export function esRechazoPorOtroAnotador(error: { code?: string | null; details?: string | null } | null | undefined): boolean {
+  return esRechazoDeAnotadorDesactivado(error) || esRechazoDeTarjetaAjena(error)
+}
+
 /** Código del error sintético de "venció el plazo". Sin red postgrest-js no lanza: devuelve `code: ''`. */
 export const ERRCODE_SIN_RESPUESTA = 'SIN_RESPUESTA'
 
@@ -88,7 +119,7 @@ export const ERRCODE_SIN_RESPUESTA = 'SIN_RESPUESTA'
  */
 export function rechazoQuePuedeSerSesion(error: { code?: string | null; details?: string | null } | null | undefined): boolean {
   if (!error?.code || error.code === ERRCODE_SIN_RESPUESTA) return false
-  return !(error.code === RONDA_ERRCODE.FORBIDDEN && (error.details === RONDA_DEMO_DETAIL || esRechazoDeEquipoAjeno(error) || esRechazoDeEquipoTerminado(error)))
+  return !(error.code === RONDA_ERRCODE.FORBIDDEN && (error.details === RONDA_DEMO_DETAIL || esRechazoDeEquipoAjeno(error) || esRechazoDeEquipoTerminado(error) || esRechazoPorOtroAnotador(error)))
 }
 
 /**
@@ -122,8 +153,10 @@ const RECHAZOS_DEFINITIVOS: readonly string[] = [
 ]
 
 export function esNoReintentable(error: { code?: string | null; details?: string | null } | null | undefined): boolean {
-  // P0003 de equipo ajeno o terminado: definitivo (no es sesión vencida; reintentar da lo mismo).
-  return !!error?.code && (RECHAZOS_DEFINITIVOS.includes(error.code) || esRechazoDeEquipoAjeno(error) || esRechazoDeEquipoTerminado(error))
+  // P0003 de equipo ajeno o terminado, o de tarjeta de torneo de otro anotador: definitivo (no es sesión vencida;
+  // reintentar da lo mismo).
+  return !!error?.code && (RECHAZOS_DEFINITIVOS.includes(error.code) || esRechazoDeEquipoAjeno(error) || esRechazoDeEquipoTerminado(error)
+    || esRechazoPorOtroAnotador(error))
 }
 
 /**
