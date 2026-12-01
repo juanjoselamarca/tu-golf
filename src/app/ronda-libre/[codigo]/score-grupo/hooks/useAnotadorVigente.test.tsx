@@ -4,10 +4,10 @@
  */
 import { renderHook, act, render, screen } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { useAnotadorVigente, SONDEO_ANOTADOR_MS, NOMBRE_OTRO_ANOTADOR } from './useAnotadorVigente'
+import { useAnotadorVigente, entregaDeLaTarjeta, SONDEO_ANOTADOR_MS, NOMBRE_OTRO_ANOTADOR } from './useAnotadorVigente'
 import { TarjetaEnOtroTelefono } from '../components/TarjetaEnOtroTelefono'
 import {
-  entregoTardios, marcarEntregaTardia, marcarPendientes, confirmarPendientes, recordarTurnoDelAnotador, turnoDelAnotador,
+  apartarRechazados, entregoTardios, marcarEntregaTardia, marcarPendientes, confirmarPendientes, recordarTurnoDelAnotador, turnoDelAnotador,
 } from '@/lib/ronda/score-storage'
 import { leerAnotadorVigente } from '@/lib/data/anotador-de-tarjeta'
 
@@ -69,6 +69,24 @@ describe('useAnotadorVigente', () => {
     expect(result.current.estado).toBe('anota')
   })
 
+  it('expone el turno vigente (el más alto entre la ronda y el sondeo) y null fuera de una tarjeta de torneo', async () => {
+    leer.mockResolvedValue(vigente({ anotador_turno: 3 }))
+    const { result } = montar(ronda({ anotador_turno: 1 }))
+    await flush()
+    expect(result.current.turno).toBe(3)
+    const libre = montar(ronda({ grupos_de_torneo: [] }))
+    expect(libre.result.current.turno).toBeNull()
+  })
+
+  it('golpes apartados en el teléfono (tarjeta ajena): `apartados` para que la pantalla avise al organizador', async () => {
+    leer.mockResolvedValue(pasadaABeto)
+    apartarRechazados(COD, 'p1', { 1: 4 })
+    const { result } = montar()
+    await flush()
+    expect(result.current.estado).toBe('desactivado')
+    expect(result.current.apartados).toBe(true)
+  })
+
   it('la pasaron a otro teléfono sin nada pendiente: desactivado, con el nombre del nuevo anotador', async () => {
     leer.mockResolvedValue(pasadaABeto)
     const { result } = montar()
@@ -128,8 +146,10 @@ describe('useAnotadorVigente', () => {
 })
 
 describe('TarjetaEnOtroTelefono', () => {
-  it('dice quién la anota, la entrega tardía y lleva a la ronda en vivo', () => {
-    render(<TarjetaEnOtroTelefono codigo={COD} nombre="Beto" entregando={false} entrego />)
+  const ninguno = { entrego: false, apartados: false }
+
+  it('entregada: dice quién la anota, la entrega tardía y lleva a la ronda en vivo', () => {
+    render(<TarjetaEnOtroTelefono codigo={COD} nombre="Beto" entrega="entregada" entrego apartados={false} />)
     expect(screen.getByRole('heading').textContent).toBe('Esta tarjeta ahora la anota Beto')
     expect(screen.getByText('Lo que anotaste sin señal lo revisa el organizador')).toBeTruthy()
     const link = screen.getByRole('link', { name: 'Ver la ronda en vivo' })
@@ -137,12 +157,64 @@ describe('TarjetaEnOtroTelefono', () => {
     expect(link.style.minHeight).toBe('48px')
   })
 
-  it('sin entrega tardía no la menciona; entregando, solo lo dice', () => {
-    const { rerender } = render(<TarjetaEnOtroTelefono codigo={COD} nombre="Beto" entregando={false} entrego={false} />)
+  it('el landmark <main> se conserva; el aviso vivo va en un contenedor interno', () => {
+    render(<TarjetaEnOtroTelefono codigo={COD} nombre="Beto" entrega="enviando" {...ninguno} />)
+    expect(screen.getByRole('main')).toBeTruthy()
+    const status = screen.getByRole('status')
+    expect(status.tagName).not.toBe('MAIN')
+    expect(status.getAttribute('aria-live')).toBe('polite')
+  })
+
+  it('sin entrega tardía no la menciona; golpes apartados: avisa al organizador', () => {
+    const { rerender } = render(<TarjetaEnOtroTelefono codigo={COD} nombre="Beto" entrega="entregada" {...ninguno} />)
     expect(screen.queryByText(/revisa el organizador/)).toBeNull()
-    rerender(<TarjetaEnOtroTelefono codigo={COD} nombre="Beto" entregando entrego={false} />)
+    expect(screen.queryByText(/Avisa al organizador/)).toBeNull()
+    rerender(<TarjetaEnOtroTelefono codigo={COD} nombre="Beto" entrega="entregada" entrego={false} apartados />)
+    expect(screen.getByText(/quedó en este teléfono. Avisa al organizador/)).toBeTruthy()
+  })
+
+  it('enviando: lo dice, con actividad y SIN la ronda en vivo (esa pantalla no vacía la cola)', () => {
+    const { container } = render(<TarjetaEnOtroTelefono codigo={COD} nombre="Beto" entrega="enviando" {...ninguno} />)
     expect(screen.getByText('Enviando lo que anotaste…')).toBeTruthy()
+    expect(container.querySelector('.animate-spin')).toBeTruthy()
+    expect(screen.queryByRole('link')).toBeNull()
     expect(screen.queryByRole('heading')).toBeNull()
+  })
+
+  it('sin señal: pide no cerrar, con actividad y sin salida', () => {
+    const { container } = render(<TarjetaEnOtroTelefono codigo={COD} nombre="Beto" entrega="sin_senal" {...ninguno} />)
+    expect(screen.getByText('Sin señal')).toBeTruthy()
+    expect(screen.getByText('No cierres esta pantalla: se envía apenas vuelva')).toBeTruthy()
+    expect(container.querySelector('.animate-spin')).toBeTruthy()
+    expect(screen.queryByRole('link')).toBeNull()
+  })
+
+  it('sin sesión: solo «Iniciar sesión», que vuelve al scorer', () => {
+    render(<TarjetaEnOtroTelefono codigo={COD} nombre="Beto" entrega="sin_sesion" {...ninguno} />)
+    const links = screen.getAllByRole('link')
+    expect(links).toHaveLength(1)
+    expect(links[0].textContent).toBe('Iniciar sesión')
+    expect(decodeURIComponent(links[0].getAttribute('href') ?? '')).toContain(`/ronda-libre/${COD}/score-grupo`)
+  })
+
+  it('ronda cerrada: estado final (no «Enviando…» para siempre), lo pendiente no entró y avisa al organizador', () => {
+    const { container } = render(<TarjetaEnOtroTelefono codigo={COD} nombre="Beto" entrega="ronda_cerrada" {...ninguno} />)
+    expect(screen.queryByText('Enviando lo que anotaste…')).toBeNull()
+    expect(container.querySelector('.animate-spin')).toBeNull()
+    expect(screen.getByRole('heading').textContent).toBe('La ronda se cerró antes de enviar lo que anotaste')
+    expect(screen.getByText(/no entró.*Avisa al organizador/)).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Ver la ronda en vivo' })).toBeTruthy()
+  })
+})
+
+describe('entregaDeLaTarjeta', () => {
+  const base = { entregando: true, sinEnviar: false, sesionPerdida: false, rondaCerrada: false }
+  it('prioridad: ronda cerrada > sin sesión > sin señal > enviando; sin cola, entregada', () => {
+    expect(entregaDeLaTarjeta(base)).toBe('enviando')
+    expect(entregaDeLaTarjeta({ ...base, sinEnviar: true })).toBe('sin_senal')
+    expect(entregaDeLaTarjeta({ ...base, sinEnviar: true, sesionPerdida: true })).toBe('sin_sesion')
+    expect(entregaDeLaTarjeta({ ...base, sinEnviar: true, sesionPerdida: true, rondaCerrada: true })).toBe('ronda_cerrada')
+    expect(entregaDeLaTarjeta({ ...base, entregando: false, rondaCerrada: true })).toBe('entregada')
   })
 })
 

@@ -358,6 +358,21 @@ export function entregoTardios(codigo: string): boolean {
   try { return localStorage.getItem(ENTREGO_TARDIOS_KEY(codigo)) != null } catch { return false }
 }
 
+/**
+ * La tarjeta de torneo volvió a este teléfono después de que otro la anotó (A→B→A): el respaldo local de golpes
+ * (jugadores, X del skins y equipos) es de antes y pisaría lo que anotó el otro. Se borra para repintar desde el
+ * servidor. Nunca con golpes pendientes (esos son lo único que hay de ellos): devuelve si borró.
+ */
+export function olvidarRespaldoDeGolpes(codigo: string): boolean {
+  if (golpesPendientes.hay(codigo)) return false
+  try {
+    localStorage.removeItem(GROUP_KEY(codigo))
+    localStorage.removeItem(GROUP_FUERA_KEY(codigo))
+    localStorage.removeItem(TEAM_KEY(codigo))
+  } catch { /* modo privado */ }
+  return true
+}
+
 export function leerPendientes(codigo: string): PendientesGrupo {
   return golpesPendientes.leer(codigo)
 }

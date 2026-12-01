@@ -7,10 +7,12 @@ import type { FUERA_DEL_HOYO } from '@/golf/formats/skins/motor'
  * (P0003, ya no es tuyo) y se descarta sin aviso. Congelada tampoco se ofrece «Descartar ronda» (`DiscardRoundModal`):
  * descartar con «Finalizando…» borraba la ronda en pleno cierre (P0 24-nov). Y al revés: con «Descartando…» la ronda
  * se está borrando, así que tampoco se finaliza (`GrupoNavBar`) ni se anotan golpes. «Terminar mi equipo» en curso
- * (`terminando`) congela igual que finalizar.
+ * (`terminando`) congela igual que finalizar. Y mientras se repinta una tarjeta de torneo que volvió a este teléfono
+ * (`repintando`): lo de pantalla es de antes y «Siguiente» lo reenviaría encima de lo que anotó el otro.
  */
-export function tarjetaCongelada(estado: { finalizing: boolean; discarding: boolean; anotadorEnCurso: string | null; terminando?: boolean }): boolean {
+export function tarjetaCongelada(estado: { finalizing: boolean; discarding: boolean; anotadorEnCurso: string | null; terminando?: boolean; repintando?: boolean }): boolean {
   return estado.finalizing || estado.discarding || estado.anotadorEnCurso != null || estado.terminando === true
+    || estado.repintando === true
 }
 
 /**
