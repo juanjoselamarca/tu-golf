@@ -249,7 +249,7 @@ async function explorarAnotador(browser: Browser, b: Bitacora, admin: SupabaseCl
   let toques = 0
   await p.goto(`/torneo/${ev.slugRyder}/unirse`); await foto(p, '40-anotador-link-unirse')
   await p.goto(`/torneo/${ev.slugRyder}`); await foto(p, '41-anotador-ficha-torneo')
-  const cta = p.getByRole('link', { name: /anotar|score|tarjeta/i }).or(p.getByRole('button', { name: /anotar|score|tarjeta/i }))
+  const cta = p.getByRole('main').getByRole('link', { name: /Anotar mi score/ })
   b.log(`anotador j1: CTA en la ficha = ${await cta.allTextContents()}`)
   if (await cta.count()) { await cta.first().click(); toques++; await p.waitForTimeout(2500); await foto(p, '42-anotador-tras-cta') }
   const { data: t } = await admin.from('tournaments').select('id').eq('slug', ev.slugRyder).single()
