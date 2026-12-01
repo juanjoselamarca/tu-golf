@@ -67,4 +67,26 @@ describe('EnVivoDesdeLive', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(120_000) })
     expect(llamadas()).toBe(7)
   })
+  it('«Reintentar» con un reintento automático en vuelo no abre otro ni encadena dos esperas', async () => {
+    const llamadas = () => vi.mocked(loadTorneoEnVivo).mock.calls.length
+    render(<EnVivoDesdeLive slug="copa" />)
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000 + 10_000 + 20_000) })
+    expect(llamadas()).toBe(4)
+    // El 5.º pedido (automático, a los 40 s) queda colgado con «Reintentar» a la vista.
+    let soltar: (r: ResultadoTorneoEnVivo) => void = () => {}
+    vi.mocked(loadTorneoEnVivo).mockImplementationOnce(() => new Promise((r) => { soltar = r }))
+    await act(async () => { await vi.advanceTimersByTimeAsync(40_000) })
+    expect(llamadas()).toBe(5)
+    const boton = screen.getByRole('button', { name: 'Reintentando…' }) as HTMLButtonElement
+    expect(boton.disabled).toBe(true)
+    await act(async () => { fireEvent.click(boton); fireEvent.click(boton); await vi.advanceTimersByTimeAsync(0) })
+    expect(llamadas()).toBe(5)
+    // Falla: UNA espera (60 s, el 5.º fallo), no dos cadenas.
+    await act(async () => { soltar({ status: 'transient' }); await vi.advanceTimersByTimeAsync(0) })
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeTruthy()
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+    expect(llamadas()).toBe(6)
+    await act(async () => { await vi.advanceTimersByTimeAsync(59_999) })
+    expect(llamadas()).toBe(6)
+  })
 })
