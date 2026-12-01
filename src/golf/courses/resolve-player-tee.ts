@@ -97,7 +97,8 @@ function findByName(courseTees: CourseTeeRow[], name: string, gender: CourseGend
 export function resolvePlayerTee(input: ResolvePlayerTeeInput): ResolvePlayerTeeResult {
   if (input.playerTeeId) {
     const manual = input.courseTees.find(ct => ct.id === input.playerTeeId)
-    // El admin elige un NOMBRE de tee ("blanco"), no una fila: `tee_id` apunta
+    // Tee de la carta PROPIA del torneo (el de la carta hermana se devuelve tal cual, abajo):
+    // el admin elige un NOMBRE de tee ("blanco"), no una fila: `tee_id` apunta
     // a la fila de la cancha del torneo, y el rating correcto para una jugadora
     // es el de ese mismo nombre en la fila DAMAS. Se resuelve por nombre y
     // género, igual que los otros dos eslabones — si no, "blanco" manual daba

@@ -178,12 +178,6 @@ describe('resolvePlayerTee — género del jugador contra las dos filas de la ca
     })
     expect(r.tee?.id).toBe('d-rojo')
     expect(r.source).toBe('manual')
-    // El género conocido del jugador sigue mandando (WHS: rating del género de quien juega).
-    const m = resolvePlayerTee({
-      playerTeeId: 'd-rojo', categoryDefaultTeeColor: null, tournamentTeesGlobal: null,
-      courseTees: AMBAS, playerGender: 'M',
-    })
-    expect(m.tee?.id).toBe('v-rojo')
   })
 
   it('P2d (#950): un tee_id de la carta HERMANA manda sobre el género congelado (elección deliberada del organizador)', () => {
