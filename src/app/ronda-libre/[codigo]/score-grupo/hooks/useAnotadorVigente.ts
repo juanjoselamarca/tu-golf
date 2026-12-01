@@ -6,7 +6,7 @@ import { leerNombresDePerfilCon } from '@/lib/data/nombres-de-perfil-lectura'
 import { estadoDelAnotador, soloLaAnotaSuAnotador, type EstadoDelAnotador } from '@/golf/ronda-libre/permisos'
 import { NOMBRE_ANOTADOR_GENERICO, nombreDelAnotadorDelCelular } from '@/golf/ronda-libre/anotador-de-equipo'
 import {
-  entregoTardios, hayPendientes, olvidarEntregaTardia, recordarTurnoDelAnotador, turnoDeLaCola,
+  entregoTardios, hayPendientes, leerRechazados, olvidarEntregaTardia, recordarTurnoDelAnotador, turnoDeLaCola,
 } from '@/lib/ronda/score-storage'
 import type { RondaLibre } from '@/types/ronda'
 
@@ -23,8 +23,27 @@ export interface AnotadorDeLaTarjeta {
   nombre: string
   /** Este teléfono entregó golpes que el servidor guardó como tardíos (los revisa el organizador). */
   entrego: boolean
+  /** Golpes que el servidor no tomó (tarjeta ajena, rechazo firme) y quedaron guardados en este teléfono. */
+  apartados: boolean
+  /** Turno vigente de la tarjeta según este teléfono (`null` fuera de una tarjeta de torneo con anotador). */
+  turno: number | null
   /** Relee el anotador ya (el servidor acaba de decir que la tarjeta la anota otro). */
   releer: () => void
+}
+
+/** En qué va la entrega de lo que quedó en este teléfono cuando la tarjeta ya no es suya (`TarjetaEnOtroTelefono`). */
+export type EntregaDeLaTarjeta = 'enviando' | 'sin_senal' | 'sin_sesion' | 'ronda_cerrada' | 'entregada'
+
+/**
+ * Con la cola entregándose, qué le falta: la ronda cerrada (P0002 corta los reintentos: estado final) gana a la
+ * sesión perdida, y esa a la falta de señal. Sin cola, entregada.
+ */
+export function entregaDeLaTarjeta(i: { entregando: boolean; sinEnviar: boolean; sesionPerdida: boolean; rondaCerrada: boolean }): EntregaDeLaTarjeta {
+  if (!i.entregando) return 'entregada'
+  if (i.rondaCerrada) return 'ronda_cerrada'
+  if (i.sesionPerdida) return 'sin_sesion'
+  if (i.sinEnviar) return 'sin_senal'
+  return 'enviando'
 }
 
 /**
@@ -98,6 +117,8 @@ export function useAnotadorVigente(input: { ronda: RondaLibre | null; codigo: st
     estado,
     nombre: nombre === NOMBRE_ANOTADOR_GENERICO ? NOMBRE_OTRO_ANOTADOR : nombre,
     entrego: estado !== 'anota' && entregoTardios(codigo),
+    apartados: estado !== 'anota' && Object.keys(leerRechazados(codigo)).length > 0,
+    turno: conAnotador ? (tarjeta?.anotador_turno ?? 0) : null,
     releer,
   }
 }

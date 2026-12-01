@@ -7,7 +7,9 @@ import { saveRondaLibreScores, nuevaSecuencia } from '@/lib/data/ronda-libre-sco
 import { addToast } from '@/hooks/useToast'
 import type { SaveStatus } from '../types'
 import type { useScoreSync } from '@/hooks/useScoreSync'
-import { RONDA_ERRCODE, esRechazoQueDescarta, rechazoQuePuedeSerSesion } from '@/lib/data/ronda-libre-cierre'
+import {
+  RONDA_ERRCODE, esRechazoDeAnotadorDesactivado, esRechazoDeTarjetaAjena, esRechazoQueDescarta, rechazoQuePuedeSerSesion,
+} from '@/lib/data/ronda-libre-cierre'
 import { confirmarRondaBorrada } from '@/lib/data/ronda-libre-estado'
 import { AVISO_RONDA_NO_EXISTE, AVISO_TARJETA_RECHAZADA } from '@/components/ronda/finalizar-copy'
 import { avisoFinalizarSinSesion, avisoSesionCerrada, type AvisoSesionCerrada } from '@/lib/auth/aviso-sesion-cerrada'
@@ -114,7 +116,11 @@ export function useScoreSave(opts: UseScoreSaveOptions): UseScoreSaveResult {
       for (const [k, v] of Object.entries(pending.holeScores)) scoresObj[String(k)] = v
       const { jugadorId, holeScores } = pending
       saveRondaLibreScores(supabase, { codigo, jugadorId, delta: scoresObj }).then(({ error }) => {
-        if (!error) marcarRespaldoSincronizado(codigo, jugadorId, holeScores)
+        // Tarjeta de torneo que ya anota otro teléfono: el servidor los guardó como tardíos (ya están allá).
+        if (!error || esRechazoDeAnotadorDesactivado(error)) marcarRespaldoSincronizado(codigo, jugadorId, holeScores)
+        // Tarjeta ajena: con `auth.uid()` NULL también sale así (sesión perdida). Queda pendiente: al volver al scorer
+        // se mira la sesión del teléfono antes de darla por ajena.
+        else if (esRechazoDeTarjetaAjena(error)) return
         // Ronda cerrada: lo sin enviar sale del banner y se guarda (se puede reabrir).
         else if (error.code === RONDA_ERRCODE.FINALIZED) marcarRespaldosDeRondaCerrada(codigo)
         // P0001 sólo se limpia con la ronda confirmada como borrada (también sale si falta el jugador).
@@ -160,6 +166,7 @@ export function useScoreSave(opts: UseScoreSaveOptions): UseScoreSaveResult {
     let sinSesion = false
     let noExisteRpc = false
     let rechazadoRpc = false
+    let entregadoComoTardio = false
     let intentos = 0
     while (!success && intentos < 3) {
       const supabase = createClient()
@@ -168,6 +175,9 @@ export function useScoreSave(opts: UseScoreSaveOptions): UseScoreSaveResult {
       const { error } = await saveRondaLibreScores(supabase, { codigo, jugadorId: jugadorId, delta: scoresObj, seq })
       if (!error) { success = true }
       else if (error.code === RONDA_ERRCODE.FINALIZED) { rondaFinalizedRpc = true; break }
+      // Tarjeta de torneo que ya anota otro teléfono (centinela de la RPC): el servidor guardó estos golpes como
+      // tardíos para el organizador. Ya están allá: no se reintentan ni quedan pendientes.
+      else if (esRechazoDeAnotadorDesactivado(error)) { entregadoComoTardio = true; break }
       // Sin permiso sobre esta tarjeta: reintentar no cambia nada. Si el teléfono ya no tiene sesión (expiró o
       // se cerró en otro dispositivo), el RPC corrió como anónimo: no es la tarjeta, es la sesión.
       else if (error.code === RONDA_ERRCODE.FORBIDDEN) {
@@ -240,6 +250,13 @@ export function useScoreSave(opts: UseScoreSaveOptions): UseScoreSaveResult {
       // Avisa también el guardado de Finalizar (que se detiene sin cerrar); no los anteriores en vuelo.
       if (paraFinalizar || !finalizandoRef.current) addToast({ ...AVISO_TARJETA_RECHAZADA, type: 'error', duration: 8000 })
       return 'rechazado'
+    }
+    if (entregadoComoTardio) {
+      setSaveStatus('idle')
+      setHasUnsaved(false)
+      scoreSync.marcarSincronizado(holeScores)
+      addToast({ type: 'info', title: 'Esta tarjeta la anota otro teléfono', message: 'Lo que anotaste lo revisa el organizador.', duration: 8000 })
+      return 'sin_permiso'
     }
     if (forbiddenRpc && sinSesion) {
       setSaveStatus('error')

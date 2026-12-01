@@ -28,6 +28,13 @@ describe('turno de la cola', () => {
     expect(turnoDeLaCola('T')).toBe(0)
   })
 
+  it('cola con golpes sin turno (de antes del cambio): no se le fija un turno que no los vio', () => {
+    marcarPendientes('T', 'j1', { 1: 4 })
+    recordarTurnoDelAnotador('T', 3)
+    marcarPendientes('T', 'j2', { 1: 5 })
+    expect(turnoDeLaCola('T')).toBeNull()
+  })
+
   it('se suelta al vaciarse la cola: el próximo golpe va con el turno vigente', () => {
     recordarTurnoDelAnotador('T', 0)
     marcarPendientes('T', 'j1', { 1: 4 })

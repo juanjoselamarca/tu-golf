@@ -777,3 +777,46 @@ describe('useRondaGrupoData — lecturas vencidas se cancelan y nunca se aplican
     expect(loadScorerGrupoSnapshot('B4F5Y2', 'u1')).not.toBeNull()
   })
 })
+
+describe('useRondaGrupoData — la tarjeta de torneo vuelve a este teléfono (A→B→A, revisión Fable PR2 P1-1)', () => {
+  it('repinta desde el servidor: lo de B gana al respaldo de A y «Siguiente» no tiene valores viejos para reenviar', async () => {
+    // A anotó 11-13 y perdió señal; su respaldo local tiene el 12 en 6.
+    carga.valor = { estado: 'ok', ronda: { ...RONDA, anotador_turno: 0, ronda_libre_jugadores: [{ ...RONDA.ronda_libre_jugadores[0], scores: { 11: 4, 12: 6, 13: 5 } }] } }
+    saveGroupScores('B4F5Y2', { j1: { 11: 4, 12: 6, 13: 5 } })
+    const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.turnoPintado).toBe(0)
+    // B corrigió el 12 (a 7) y anotó 14-15; la tarjeta volvió a A con el turno 2.
+    const deB = { 11: 4, 12: 7, 13: 5, 14: 4, 15: 3 }
+    carga.valor = { estado: 'ok', ronda: { ...RONDA, anotador_turno: 2, ronda_libre_jugadores: [{ ...RONDA.ronda_libre_jugadores[0], scores: deB }] } }
+    // Una recarga común no toca los golpes en pantalla (lo de A seguiría ahí).
+    await act(async () => { await result.current.recargar() })
+    expect(result.current.scores.j1[12]).toBe(6)
+    await act(async () => { await result.current.repintarDesdeElServidor() })
+    expect(result.current.scores.j1).toEqual(deB)
+    expect(result.current.turnoPintado).toBe(2)
+    expect(result.current.repintando).toBe(false)
+    expect(result.current.currentHole).toBe(16)
+  })
+
+  it('sin señal al repintar: queda pendiente (congelada) hasta la próxima lectura buena', async () => {
+    const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    carga.valor = { estado: 'sin_conexion' }
+    await act(async () => { await result.current.repintarDesdeElServidor() })
+    expect(result.current.repintando).toBe(true)
+    carga.valor = { estado: 'ok', ronda: { ...RONDA, anotador_turno: 1 } }
+    await act(async () => { await result.current.recargar() })
+    expect(result.current.repintando).toBe(false)
+    expect(result.current.turnoPintado).toBe(1)
+  })
+
+  it('con golpes en la cola no se borra el respaldo: lo pendiente sigue por encima', async () => {
+    const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    marcarPendientes('B4F5Y2', 'j1', { 13: 5 })
+    carga.valor = { estado: 'ok', ronda: { ...RONDA, anotador_turno: 1 } }
+    await act(async () => { await result.current.repintarDesdeElServidor() })
+    expect(result.current.scores.j1[13]).toBe(5)
+  })
+})

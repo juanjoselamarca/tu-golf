@@ -34,6 +34,7 @@ import {
 import { sesionDelScorer } from '@/lib/auth/sesion-del-scorer'
 import {
   loadGroupScores,
+  olvidarRespaldoDeGolpes,
   loadGroupFuera,
   loadGroupTeamScores,
   leerPendientes,
@@ -105,6 +106,15 @@ export interface RondaGrupoData {
   recargar: () => Promise<void>
   /** Igual que `recargar`, tras «Dejar este equipo»: vuelve a elegir equipo sin el aviso «Ya no anotas». */
   recargarTrasDejarEquipo: () => Promise<void>
+  /** Turno del anotador de la ronda pintada (tarjeta de torneo; `null` hasta pintar). */
+  turnoPintado: number | null
+  /** Repintando desde el servidor (`repintarDesdeElServidor`): la pantalla no acepta golpes. */
+  repintando: boolean
+  /**
+   * La tarjeta de torneo volvió a este teléfono con un turno nuevo y la cola vacía (A→B→A): borra el respaldo local de
+   * golpes y repinta desde el servidor (lo que anotó el otro teléfono). Sin señal, se repinta con la próxima lectura.
+   */
+  repintarDesdeElServidor: () => Promise<void>
 }
 
 type Carga =
@@ -279,6 +289,14 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
   /** ¿Ya hay una ronda en pantalla? (la recarga de fondo no toca golpes ni hoyo) */
   const cargadaRef = useRef(false)
   /**
+   * La tarjeta de torneo volvió a este teléfono (`repintarDesdeElServidor`): la próxima lectura buena repinta los
+   * golpes desde el servidor en vez de dejar los de pantalla. Mientras tanto la pantalla está congelada (`repintando`).
+   */
+  const repintarRef = useRef(false)
+  const [repintando, setRepintando] = useState(false)
+  /** Turno del anotador de la ronda que se pintó (tarjeta de torneo): la página repinta si vuelve con uno mayor. */
+  const [turnoPintado, setTurnoPintado] = useState<number | null>(null)
+  /**
    * La corrida de lecturas en vuelo (una o más vueltas). Quien pide leer mientras hay una recibe ESTA promesa, que no
    * se resuelve hasta la vuelta que atiende su pedido: `useAnotadorDeEquipo` espera la lista de verdad nueva tras
    * reclamar o liberar, no una lectura que salió antes (revisión Fable).
@@ -376,6 +394,7 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
     setTeamEquipos(equiposIniciales)
     setGolpesSinSubir(Object.keys(pend).length > 0)
     setCurrentHole(hoyoInicial(r, initialScores, equiposIniciales, undefined, initialFuera))
+    setTurnoPintado(r.anotador_turno ?? 0)
     cargadaRef.current = true
     setLoadError(null)
     setLoading(false)
@@ -419,7 +438,15 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
         setEleccion(null)
         saveScorerGrupoSnapshot(codigo, c.snap)
         aplicarMetadatos(c.snap)
-        if (!cargadaRef.current) pintarPrimeraVez(c.ronda, false, c.snap.teamEquipos as EquipoDelScorer[])
+        if (repintarRef.current) {
+          // Volvió la tarjeta: sin cola, el respaldo local es de antes y lo del servidor (lo que anotó el otro) manda.
+          // Con cola (se anotó algo entre medio) no se borra nada: lo pendiente igual va por encima al pintar.
+          repintarRef.current = false
+          olvidarRespaldoDeGolpes(codigo)
+          pintarPrimeraVez(c.ronda, false, c.snap.teamEquipos as EquipoDelScorer[])
+          setRepintando(false)
+        }
+        else if (!cargadaRef.current) pintarPrimeraVez(c.ronda, false, c.snap.teamEquipos as EquipoDelScorer[])
         setConexion('ok')
         return
       }
@@ -499,6 +526,7 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
   }, [leerUnaVez])
   const recargar = useCallback(() => cargar(), [cargar])
   const recargarTrasDejarEquipo = useCallback(() => { dejoElEquipoRef.current = true; return cargar() }, [cargar])
+  const repintarDesdeElServidor = useCallback(() => { repintarRef.current = true; setRepintando(true); return cargar() }, [cargar])
 
   // Vida por `codigo`. Al desmontar (o con un `codigo` nuevo) muere la vida y se cancela la vuelta en curso: su fetch se
   // corta, lo que llegue tarde no navega ni pinta, y ninguna vuelta encolada arranca. Va ANTES de la carga inicial: con
@@ -535,5 +563,6 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
     anotadorNombre, authUserId,
     conexion, golpesSinSubir,
     unCelularPorEquipo: unCelular, equiposDeOtroCelular: ajenos, eleccion, recargar, recargarTrasDejarEquipo,
+    turnoPintado, repintando, repintarDesdeElServidor,
   }
 }

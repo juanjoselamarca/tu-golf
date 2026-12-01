@@ -29,6 +29,7 @@ import {
   olvidarRechazado,
   saveGroupFuera,
   turnoDeLaCola,
+  turnoDelAnotador,
   marcarEntregaTardia,
   type ValorPendiente,
 } from '@/lib/ronda/score-storage'
@@ -372,9 +373,17 @@ export function useGrupoScoreSave(input: {
             otroAnotador = true
             return { error: null }
           }
-          // Tarjeta de torneo que este usuario nunca anotó: definitivo. Los golpes quedan apartados en el teléfono.
+          // Tarjeta de torneo que esta cuenta nunca anotó. Sin sesión el servidor también la da por ajena (`auth.uid()`
+          // NULL, anon conserva EXECUTE): primero se mira la sesión; perdida, los golpes siguen pendientes y el aviso
+          // pide iniciar sesión. Con sesión es definitivo: quedan apartados en el teléfono, Finalizar los nombra y la
+          // pantalla avisa que se los muestre al organizador.
           else if (esRechazoDeTarjetaAjena(r.error)) {
+            if ((await sesion()).estado !== 'ok') {
+              rechazoDeSesion = rechazoDeSesion || (await sesion()).estado === 'sin_sesion'
+              return r
+            }
             apartarRechazados(codigo, id, golpes)
+            rechazadasRef.current.set(id, r.error.code)
             otroAnotador = true
             return { error: null }
           }
@@ -478,11 +487,14 @@ export function useGrupoScoreSave(input: {
         haptic(20)
         setTimeout(() => setSaveStatus('idle'), 1500)
         if (veniaDeCaida && !desmontadoRef.current) {
+          // Tarjeta de torneo: si cambia de manos antes del reenvío (aunque vuelva a este teléfono), la copia de esta
+          // pantalla es de antes y pisaría lo que anotó el otro con el turno nuevo.
+          const turnoAlAgendar = turnoDelAnotador(codigo)
           for (const ms of REENVIO_CONFIRMACION_MS) {
             // Reenvía los valores actuales: deja en el servidor lo último aunque un envío vencido aterrice tarde.
             confirmacionesRef.current.push(setTimeout(() => {
               // Este teléfono dejó de anotar la tarjeta de torneo: reenviar su copia caería toda como tardía.
-              if (escrituraCortadaRef.current) return
+              if (escrituraCortadaRef.current || turnoDelAnotador(codigo) !== turnoAlAgendar) return
               for (const eq of equiposRef.current) marcarPendientes(codigo, ID_PENDIENTE_EQUIPO(eq.id), eq.scores)
               // Skins: las X también (no van en `scores`).
               for (const [id, hoyos] of Object.entries(fuenteFueraRef.current.current)) {

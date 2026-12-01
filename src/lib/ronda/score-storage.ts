@@ -292,32 +292,51 @@ export function turnoDelAnotador(codigo: string): number | null {
   return turnosConocidos.get(codigo) ?? null
 }
 
-/** Turno con que se anotó lo pendiente (`p_turno`). `null`: cola vacía, ronda libre o cola anterior a este cambio. */
-export function turnoDeLaCola(codigo: string): number | null {
-  try {
-    const v = localStorage.getItem(TURNO_COLA_KEY(codigo))
-    if (v == null) return null
-    const n = Number(v)
-    return Number.isInteger(n) ? n : null
-  } catch {
-    return null
+/**
+ * El turno con que se anotó una cola (golpes o drives). Una sola regla para las dos: se fija al marcar con la cola
+ * VACÍA (nunca sobre pendientes que ya estaban sin turno: esos no se atribuyen a un turno que no los vio) y se suelta
+ * cuando la cola se vacía.
+ */
+function turnoDeUnaCola(clave: (codigo: string) => string, hay: (codigo: string) => boolean) {
+  return {
+    leer(codigo: string): number | null {
+      try {
+        const v = localStorage.getItem(clave(codigo))
+        if (v == null) return null
+        const n = Number(v)
+        return Number.isInteger(n) ? n : null
+      } catch {
+        return null
+      }
+    },
+    /** Antes de marcar: con la cola vacía, la cola nueva toma el turno vigente que conoce el teléfono. */
+    fijarSiVacia(codigo: string): void {
+      if (hay(codigo)) return
+      try {
+        localStorage.removeItem(clave(codigo))
+        const turno = turnoDelAnotador(codigo)
+        if (turno != null) localStorage.setItem(clave(codigo), String(turno))
+      } catch {
+        // modo privado / cuota: sin turno la RPC lo trata como del anotador vigente (p_turno NULL)
+      }
+    },
+    soltarSiVacia(codigo: string): void {
+      if (hay(codigo)) return
+      try { localStorage.removeItem(clave(codigo)) } catch { /* noop */ }
+    },
   }
 }
 
-function fijarTurnoDeLaCola(codigo: string): void {
-  try {
-    if (localStorage.getItem(TURNO_COLA_KEY(codigo)) != null) return
-    const turno = turnoDelAnotador(codigo)
-    if (turno != null) localStorage.setItem(TURNO_COLA_KEY(codigo), String(turno))
-  } catch {
-    // modo privado / cuota: sin turno la RPC lo trata como del anotador vigente (p_turno NULL)
-  }
+const turnoGolpes = turnoDeUnaCola(TURNO_COLA_KEY, c => golpesPendientes.hay(c))
+
+/** Turno con que se anotó lo pendiente (`p_turno`). `null`: cola vacía, ronda libre o cola anterior a este cambio. */
+export function turnoDeLaCola(codigo: string): number | null {
+  return turnoGolpes.leer(codigo)
 }
 
 /** Cola vacía: el próximo golpe se anota con el turno vigente. */
 function soltarTurnoSiVacia(codigo: string): void {
-  if (golpesPendientes.hay(codigo)) return
-  try { localStorage.removeItem(TURNO_COLA_KEY(codigo)) } catch { /* noop */ }
+  turnoGolpes.soltarSiVacia(codigo)
 }
 
 const ENTREGO_TARDIOS_KEY = (codigo: string) => `ronda_grupo_entrego_tardios_${codigo}`
@@ -339,6 +358,21 @@ export function entregoTardios(codigo: string): boolean {
   try { return localStorage.getItem(ENTREGO_TARDIOS_KEY(codigo)) != null } catch { return false }
 }
 
+/**
+ * La tarjeta de torneo volvió a este teléfono después de que otro la anotó (A→B→A): el respaldo local de golpes
+ * (jugadores, X del skins y equipos) es de antes y pisaría lo que anotó el otro. Se borra para repintar desde el
+ * servidor. Nunca con golpes pendientes (esos son lo único que hay de ellos): devuelve si borró.
+ */
+export function olvidarRespaldoDeGolpes(codigo: string): boolean {
+  if (golpesPendientes.hay(codigo)) return false
+  try {
+    localStorage.removeItem(GROUP_KEY(codigo))
+    localStorage.removeItem(GROUP_FUERA_KEY(codigo))
+    localStorage.removeItem(TEAM_KEY(codigo))
+  } catch { /* modo privado */ }
+  return true
+}
+
 export function leerPendientes(codigo: string): PendientesGrupo {
   return golpesPendientes.leer(codigo)
 }
@@ -346,10 +380,7 @@ export function leerPendientes(codigo: string): PendientesGrupo {
 /** Marca golpes como pendientes (último valor gana). El primero fija el turno de la cola (`turnoDeLaCola`). */
 export function marcarPendientes(codigo: string, id: string, golpes: Record<string | number, ValorPendiente>): void {
   // El turno ANTES que los golpes: si algo falla entre los dos, queda un turno sin golpes (inocuo), nunca al revés.
-  if (!golpesPendientes.hay(codigo)) {
-    try { localStorage.removeItem(TURNO_COLA_KEY(codigo)) } catch { /* noop */ }
-  }
-  fijarTurnoDeLaCola(codigo)
+  turnoGolpes.fijarSiVacia(codigo)
   golpesPendientes.marcar(codigo, id, golpes)
   soltarTurnoSiVacia(codigo)
 }
@@ -462,6 +493,10 @@ export const PUNTITOS_PEND_KEY = (codigo: string) => `ronda_puntitos_pendientes_
 
 /** Drives del scramble pendientes de confirmar (ver `drives-pendientes.ts`). */
 export const DRIVES_PEND_KEY = (codigo: string) => `ronda_drives_pendientes_${codigo}`
+/** Turno con que se marcó la cola de drives (tarjeta de torneo): viaja como `p_turno` de `marcar_drive_equipo`. */
+const DRIVES_TURNO_KEY = (codigo: string) => `ronda_drives_pendientes_turno_${codigo}`
+/** Mismas reglas que el turno de la cola de golpes (`turnoDeUnaCola`). Lo usa `drives-pendientes.ts`. */
+export const turnoDeLaColaDeDrives = turnoDeUnaCola(DRIVES_TURNO_KEY, c => crearColaDePendientes(DRIVES_PEND_KEY).hay(c))
 
 /** Retiros de Timba libre confirmados por el servidor que la vista del juego aún no trae (`retiros-confirmados.ts`). */
 export const RETIROS_TIMBA_KEY = (codigo: string) => `ronda_timba_retiros_${codigo}`
@@ -491,7 +526,7 @@ function borrarCopiaDelGrupo(codigo: string, alFinalizar = false, conservarApart
     } else borrarRechazados(codigo)
     localStorage.removeItem(RETIROS_TIMBA_KEY(codigo))
     if (!(alFinalizar && crearColaDePendientes(PUNTITOS_PEND_KEY).hay(codigo))) localStorage.removeItem(PUNTITOS_PEND_KEY(codigo))
-    if (!(alFinalizar && crearColaDePendientes(DRIVES_PEND_KEY).hay(codigo))) localStorage.removeItem(DRIVES_PEND_KEY(codigo))
+    if (!(alFinalizar && crearColaDePendientes(DRIVES_PEND_KEY).hay(codigo))) { localStorage.removeItem(DRIVES_PEND_KEY(codigo)); localStorage.removeItem(DRIVES_TURNO_KEY(codigo)) }
   } catch {
     // noop
   }

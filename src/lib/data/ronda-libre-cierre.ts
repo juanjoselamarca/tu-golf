@@ -119,7 +119,9 @@ export const ERRCODE_SIN_RESPUESTA = 'SIN_RESPUESTA'
  */
 export function rechazoQuePuedeSerSesion(error: { code?: string | null; details?: string | null } | null | undefined): boolean {
   if (!error?.code || error.code === ERRCODE_SIN_RESPUESTA) return false
-  return !(error.code === RONDA_ERRCODE.FORBIDDEN && (error.details === RONDA_DEMO_DETAIL || esRechazoDeEquipoAjeno(error) || esRechazoDeEquipoTerminado(error) || esRechazoPorOtroAnotador(error)))
+  // La tarjeta de torneo ajena NO se excluye: con `auth.uid()` NULL (sesión perdida, anon conserva EXECUTE) el servidor
+  // también la da por ajena. Solo el centinela del anotador desactivado es con certeza "no es la sesión".
+  return !(error.code === RONDA_ERRCODE.FORBIDDEN && (error.details === RONDA_DEMO_DETAIL || esRechazoDeEquipoAjeno(error) || esRechazoDeEquipoTerminado(error) || esRechazoDeAnotadorDesactivado(error)))
 }
 
 /**
