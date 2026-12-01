@@ -1,4 +1,6 @@
 -- Rollback de 20261201100000_tarjeta_de_torneo_un_anotador. Solo si la migración rompe algo.
+-- ORDEN: si 20261203100000_quitar_concesion_del_hoyo está aplicada, primero su rollback
+-- (rollback/20261203_quitar_concesion_del_hoyo_rollback.sql): esta borra la versión de 6 argumentos que aquella redefine.
 -- ANTES: el código que manda p_turno, llama a cambiar_anotador_de_grupo o lee ronda_libre_golpes_tardios /
 -- anotador_turno / anotadores_previos tiene que estar fuera de prod (con p_turno, el cliente fallaría PGRST202).
 -- Se pierden los golpes tardíos sin resolver y el historial de anotadores desactivados. Las tarjetas quedan con el
