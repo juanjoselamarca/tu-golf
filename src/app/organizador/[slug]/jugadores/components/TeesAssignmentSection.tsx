@@ -10,6 +10,7 @@
 import { Avatar } from '@/components/ui/Avatar'
 import { ChevronDown, Loader2, Users } from '@/components/icons'
 import { playerGenderOf, resolvePlayerTee, type CourseTeeRow } from '@/golf/courses/resolve-player-tee'
+import { etiquetaDelTee } from '@/golf/courses/gender-variant'
 import { inscritoAprobado } from '@/golf/tournament-status'
 import type { PlayerRow } from '@/lib/data/tournaments/players'
 import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
@@ -106,7 +107,7 @@ export function TeesAssignmentSection({
               // que reparte los golpes (con el género del jugador).
               playerGender: playerGenderOf(p),
             })
-            const displayName = r.tee?.nombre ?? '—'
+            const displayName = r.tee ? etiquetaDelTee(r.tee, courseTees) : '—'
             const c = colorOf(r.tee?.nombre)
             const isAssigned = r.source === 'manual'
             const hcp = p.handicap_at_registration
@@ -207,7 +208,7 @@ export function TeesAssignmentSection({
                     <option value="">— Sin asignar (hereda) —</option>
                     {courseTees.map(t => (
                       <option key={t.id} value={t.id}>
-                        {t.nombre}
+                        {etiquetaDelTee(t, courseTees)}
                         {t.yardaje_total ? `   ${t.yardaje_total} yd · slope ${t.slope ?? '—'}` : ''}
                       </option>
                     ))}
