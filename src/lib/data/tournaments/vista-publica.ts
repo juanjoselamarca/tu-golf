@@ -22,6 +22,7 @@ import type { Player } from '@/lib/golf-data'
 import type { HcpConSesion } from '@/lib/data/ronda-libre-live-api'
 import { formatLabel, modoDeJuego, type FormatoJuego, type ModoJuego } from '@/golf/core/rules'
 import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
+import { isMatchPlayFormat, isTeamFormat } from '@/golf/formats'
 import { handicapOcultoSinSesion, type FilaIndice } from '@/golf/ronda-libre/permisos'
 import { esRondaDeEquiposDeClub, type HandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
 import { COPY_CLASIFICACION_BRUTA } from '@/lib/vista-publica-copy'
@@ -43,13 +44,33 @@ export interface VistaPublica {
   formato: FormatoJuego
 }
 
+/**
+ * Decisión D1 del LB Open (29-nov, LB-5): el TORNEO cuyo neto se publica completo también al visor
+ * sin sesión. En match play el resultado ES el neto (un match neto publicado en bruto puede mostrar
+ * otro ganador). En equipos, cuando TODOS los hándicaps de equipo los fijó el comité: ese número es
+ * del equipo, no el índice de nadie (mismo criterio que los equipos de club, decisión 25-nov).
+ * `origenesDeEquipos`: `ronda_equipos.handicap_origen` de las tarjetas del torneo
+ * (`origenesDeHandicapDeEquipos`); solo importa en formatos de equipos.
+ */
+export function torneoPublicaNetoCompleto(args: {
+  formatoJuego: FormatoJuego | string | null | undefined
+  origenesDeEquipos?: ReadonlyArray<HandicapOrigen | string | null | undefined>
+}): boolean {
+  if (isMatchPlayFormat(args.formatoJuego)) return true
+  if (!isTeamFormat(args.formatoJuego)) return false
+  const origenes = args.origenesDeEquipos ?? []
+  return origenes.length > 0 && origenes.every((o) => o === 'comite')
+}
+
 export function vistaPublica(args: {
   visorConSesion: boolean
   caminoRondaLibre: boolean
   modoJuego: ModoJuego
   formatoJuego: FormatoJuego
+  /** `torneoPublicaNetoCompleto` del torneo: el visor sin sesión ve lo mismo que uno con sesión. */
+  publicaNetoCompleto?: boolean
 }): VistaPublica {
-  const sinNeto = !args.visorConSesion && args.caminoRondaLibre
+  const sinNeto = !args.visorConSesion && args.caminoRondaLibre && !args.publicaNetoCompleto
   const soloBruto = sinNeto && args.modoJuego === 'neto'
   return {
     sinNeto,
