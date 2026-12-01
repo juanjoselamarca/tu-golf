@@ -164,6 +164,7 @@ function ScorerDeGrupo() {
   // Retiros (Timba/Skins y WD de una tarjeta de torneo, frente D2): no frenan ni se rellenan con par. Una sola fuente.
   const retiro = useRetirosDelScorer({ timba: conPuntosEspeciales ? timba : null, torneo, formato: ronda?.formato_juego, esMatchPlay: isMatchPlay,
     jugadores, scores, equipos: teamEquipos, ordenHoyos, retirarEnLaTimba: timba.marcas.retirar, recargar, ...parAutomatico })
+  // `noConfirmanElHoyo` llega resuelto (undefined = sinPar ya aplicado en `equiposQueNoSeTocan`): una sola regla.
   const { sinParAutomatico, noConfirmanElHoyo } = retiro
   const { handleTeamScoreChange, confirmarHoyo, completarEquiposConPar, foursomeInvertido, toggleFoursomeInvertido } =
     useTeamScoreSave({ codigo, parMap, teamEquipos, setTeamEquipos, setHasUnsaved, programarEnvio, enviarYa, sinParAutomatico, noConfirmanElHoyo })
@@ -175,8 +176,10 @@ function ScorerDeGrupo() {
   // Abrir "Finalizar" a propósito NO cuenta como interacción: si el salto llega con la hoja abierta, la hoja se
   // recalcula con el mismo estado que usará finalizeRound (el hoyo que de verdad falta), que es lo correcto.
   const { marcarInteraccion } = useRetomarConLosRetiros({
-    ronda, listo: !loading, scores, equipos: teamEquipos, retiros: conPuntosEspeciales && timba.juego.estado === 'ok' ? timba.retiros : null,
-    currentHole, setCurrentHole,
+    ronda, listo: !loading, scores, equipos: teamEquipos, currentHole, setCurrentHole,
+    // Timba/Skins: cuando llega GET /juego. Torneo: el WD de los inscritos (llega con la carga; undefined = no se sabe).
+    retiros: conPuntosEspeciales ? (timba.juego.estado === 'ok' ? timba.retiros : null) : retiro.deTorneo ? retiro.retiros : null,
+    equiposRetirados: retiro.equiposRetirados,
   })
   // Equipos de club en neto: el hándicap del club se escribe en la ronda; cerrar lo exige.
   const handicap = useHandicapDeEquipo({ ronda, codigo, authUserId, setTeamEquipos, recargar })
@@ -207,7 +210,7 @@ function ScorerDeGrupo() {
 
   const board = useGrupoScoreboard({
     ronda, jugadores, scores, parMap, holeDataMap, playerHcp, equipos: teamEquipos, ordenHoyos, currentHole, isLastHole, matchResult,
-    retiros: retiro.retiros, sinParAutomatico, fuera: fueraSkins,
+    retiros: retiro.retiros, equiposRetirados: retiro.equiposRetirados, sinParAutomatico, fuera: fueraSkins,
   })
   const {
     totalHoles, par, holeData, modoJuego, formatoJuego, modoLabel, showNetStableford,
@@ -255,7 +258,7 @@ function ScorerDeGrupo() {
   })
   // Tarjeta de torneo (LB-16): frena sin golpes. Torneo undefined (sin red ni copia) = torneo: conservador, aceptado.
   const paso = usePasoDeHoyo({ esTarjetaDeTorneo: torneo !== null, activo: !congelada && !rondaCerrada, currentHole, setCurrentHole, formato: formatoJuego, equipos: teamEquipos,
-    noConfirmanElHoyo: noConfirmanElHoyo ?? sinParAutomatico, sinParAutomatico, jugadores, scores, retiros: retiro.retiros, ordenHoyos, fuera: fueraSkins, matchResult })
+    noConfirmanElHoyo, sinParAutomatico, jugadores, scores, retiros: retiro.retiros, ordenHoyos, fuera: fueraSkins, matchResult })
   const hoyoDadoDe = useHoyoDado( // match de 2: «Gana el hoyo» (Regla 3.2b)
     { codigo, matchResult, currentHole, jugadores, scoresRef, setScores, setHasUnsaved, enviar: saveAllScores, congelada, marcarInteraccion })
   const siguienteConDrive = () => { if (!paso.frenaEnPantalla() && !freno.frenaEnPantalla()) void goToNextHole() }
@@ -408,7 +411,7 @@ function ScorerDeGrupo() {
 
           {/* Team scoring for Scramble/Foursome */}
           {isSharedBallFormat(formatoJuego) && teamEquipos.length > 0 && teamEquipos.map(equipo => retiro.retiradoEn(equipo.id, currentHole) != null ? (
-            <FilaDelRetirado key={equipo.id} nombre={equipo.nombre} desde={retiro.retiradoEn(equipo.id, currentHole) as number} deTorneo onDeshacer={() => retiro.deshacer(equipo.id)} ocupado={retiro.enCurso || cerrando} />
+            <FilaDelRetirado key={equipo.id} nombre={equipo.nombre} desde={retiro.retiradoEn(equipo.id, currentHole) as number} deTorneo descalificado={retiro.descalificado(equipo.id)} onDeshacer={() => retiro.deshacer(equipo.id)} ocupado={retiro.enCurso || cerrando} />
           ) : (
             <SharedBallTeamCard
               accion={!cerrando && !congelada && retiro.ofrece(equipo.id) ? <BotonSeRetiro etiqueta="Se retiró" nombre={equipo.nombre} disabled={retiro.enCurso} onClick={() => retiro.pedir(equipo.id)} /> : undefined}
@@ -468,7 +471,7 @@ function ScorerDeGrupo() {
 
           {/* Individual scoring (hidden for team scoring formats: scramble, foursome, best_ball) */}
           {!isTeamFormat(formatoJuego) && jugadores.map(j => (esTimba || retiro.deTorneo) && retiro.retiradoEn(j.id, currentHole) != null ? (
-            <FilaDelRetirado key={j.id} nombre={j.nombre} desde={retiro.retiradoEn(j.id, currentHole) as number} deTorneo={retiro.deTorneo}
+            <FilaDelRetirado key={j.id} nombre={j.nombre} desde={retiro.retiradoEn(j.id, currentHole) as number} deTorneo={retiro.deTorneo} descalificado={retiro.descalificado(j.id)}
               onDeshacer={retiro.deTorneo ? () => retiro.deshacer(j.id) : undefined} ocupado={retiro.enCurso || cerrando} />
           ) : (
             <PlayerScoreCard

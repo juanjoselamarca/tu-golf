@@ -28,21 +28,26 @@ export function BotonSeRetiro({ etiqueta, nombre, disabled, onClick }: {
 
 /**
  * En lugar de la tarjeta, en los hoyos desde el retiro: quién se fue y desde qué hoyo. En torneo, con «Deshacer»
- * (vuelve a competir; los golpes que tenía siguen). En la Timba se deshace desde la pestaña Juego.
+ * (vuelve a competir; los golpes que tenía siguen). En la Timba se deshace desde la pestaña Juego. Un descalificado
+ * (DQ, lo pone solo el organizador) se muestra como tal y nunca ofrece «Deshacer».
  */
-export function FilaDelRetirado({ nombre, desde, deTorneo, onDeshacer, ocupado }: {
+export function FilaDelRetirado({ nombre, desde, deTorneo, descalificado = false, onDeshacer, ocupado }: {
   nombre: string
   desde: number
   deTorneo: boolean
+  descalificado?: boolean
   onDeshacer?: () => void
   ocupado: boolean
 }) {
+  const texto = descalificado
+    ? `${nombre}: descalificado (DQ).`
+    : deTorneo ? `${nombre} se retiró en el hoyo ${desde} (WD).` : `${nombre} se retiró en el hoyo ${desde}: no juega este hoyo.`
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', padding: '6px 6px 6px 14px', borderRadius: '12px', border: '1px dashed var(--border-md)' }}>
       <p style={{ margin: 0, color: 'var(--text-2)', fontSize: '14px', padding: '6px 0' }}>
-        {deTorneo ? `${nombre} se retiró en el hoyo ${desde} (WD).` : `${nombre} se retiró en el hoyo ${desde}: no juega este hoyo.`}
+        {texto}
       </p>
-      {onDeshacer && (
+      {onDeshacer && !descalificado && (
         <button
           type="button"
           onClick={onDeshacer}

@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest'
-import { retirosDelScorer, type EntradaDeRetiros } from '@/app/ronda-libre/[codigo]/score-grupo/hooks/useRetirosDelScorer'
+import { act, renderHook } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { equiposQueNoSeTocan, retirosDelScorer, useRetirosDelScorer, type EntradaDeRetiros } from '@/app/ronda-libre/[codigo]/score-grupo/hooks/useRetirosDelScorer'
+
+vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
+vi.mock('@/hooks/useToast', () => ({ addToast: vi.fn() }))
 
 const nueve = [1, 2, 3, 4, 5, 6, 7, 8, 9]
 const torneo = (fuera: Record<string, 'withdrawn' | 'disqualified' | null>) => ({
@@ -13,7 +17,7 @@ const base: EntradaDeRetiros = {
 
 describe('retirosDelScorer (frente D2: retiro en torneo)', () => {
   it('ronda libre suelta: sin retiros ni «Se retiró»', () => {
-    expect(retirosDelScorer(base)).toEqual({ retiros: {}, equiposRetirados: {}, deTorneo: false, paraRetirar: [] })
+    expect(retirosDelScorer(base)).toEqual({ retiros: {}, equiposRetirados: {}, deTorneo: false, paraRetirar: [], descalificados: [] })
   })
   it('torneo individual: el WD no juega desde su primer hoyo vacío; al resto se le ofrece desde el suyo', () => {
     const r = retirosDelScorer({ ...base, torneo: torneo({ a: null, b: 'withdrawn' }) })
@@ -39,7 +43,7 @@ describe('retirosDelScorer (frente D2: retiro en torneo)', () => {
   })
   it('copia local sin inscritos (anterior al frente D2): nada que retirar, nada retirado', () => {
     const r = retirosDelScorer({ ...base, torneo: { slug: 's', nombre: 'LB', grupo: null } })
-    expect(r).toEqual({ retiros: {}, equiposRetirados: {}, deTorneo: false, paraRetirar: [] })
+    expect(r).toEqual({ retiros: {}, equiposRetirados: {}, deTorneo: false, paraRetirar: [], descalificados: [] })
   })
   it('Timba: manda lo de GET /juego, como siempre', () => {
     const r = retirosDelScorer({ ...base, timba: { retiros: { b: 4 }, jugadoresParaRetiro: [
@@ -48,5 +52,48 @@ describe('retirosDelScorer (frente D2: retiro en torneo)', () => {
     ] as never } })
     expect(r.retiros).toEqual({ b: 4 })
     expect(r.paraRetirar.map(q => q.id)).toEqual(['a', 'b'])
+  })
+  it('DQ: la tarjeta queda fuera pero marcada como descalificada (no se ofrece «Deshacer»); la pareja con un DQ también', () => {
+    const r = retirosDelScorer({ ...base, torneo: torneo({ a: null, b: 'disqualified' }) })
+    expect(r.retiros).toEqual({ b: 2 })
+    expect(r.descalificados).toEqual(['b'])
+    const equipos = [{ id: 'E1', nombre: 'Lamarca', jugadorIds: ['a', 'b'], scores: { 1: 4 } }, { id: 'E2', nombre: 'Ross', jugadorIds: ['c', 'd'], scores: {} }]
+    const s = retirosDelScorer({ ...base, formato: 'scramble', equipos, torneo: torneo({ a: 'withdrawn', b: 'disqualified', c: 'withdrawn', d: 'withdrawn' }) })
+    expect(Object.keys(s.equiposRetirados).sort()).toEqual(['E1', 'E2'])
+    expect(s.descalificados).toEqual(['E1'])
+  })
+})
+
+describe('equiposQueNoSeTocan (Fable D2 v1 P1: el freno por drive recibía undefined)', () => {
+  it('anotador único (noConfirmanElHoyo undefined): la pareja retirada llega a las DOS listas, ya resueltas', () => {
+    const r = equiposQueNoSeTocan(undefined, undefined, { E1: 12 })
+    expect(r.sinParAutomatico).toEqual([{ id: 'E1' }])
+    expect(r.noConfirmanElHoyo).toEqual([{ id: 'E1' }])
+  })
+  it('un celular por equipo: cada lista conserva lo suyo y suma la retirada', () => {
+    const r = equiposQueNoSeTocan([{ id: 'E2' }], [{ id: 'E3' }], { E1: 12 })
+    expect(r.sinParAutomatico).toEqual([{ id: 'E2' }, { id: 'E1' }])
+    expect(r.noConfirmanElHoyo).toEqual([{ id: 'E3' }, { id: 'E1' }])
+  })
+  it('sin retiros ni listas: nada cambia', () => {
+    expect(equiposQueNoSeTocan(undefined, undefined, {})).toEqual({ sinParAutomatico: undefined, noConfirmanElHoyo: undefined })
+  })
+})
+
+describe('useRetirosDelScorer: el 200 del servidor manda aunque la recarga falle (Fable D2 v1 P2)', () => {
+  afterEach(() => { vi.unstubAllGlobals() })
+  it('retirar con la recarga caída: el jugador queda fuera YA (no frena); deshacer lo devuelve', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200 })))
+    const recargar = vi.fn(async () => { throw new Error('sin señal') })
+    const t = torneo({ a: null, b: null })
+    const { result } = renderHook(() => useRetirosDelScorer({
+      ...base, torneo: t, sinParAutomatico: undefined, noConfirmanElHoyo: undefined, retirarEnLaTimba: vi.fn(), recargar,
+    }))
+    expect(result.current.retiros).toEqual({})
+    await act(async () => { result.current.confirmar('b', 2); await Promise.resolve() })
+    await vi.waitFor(() => expect(result.current.retiros).toEqual({ b: 2 }))
+    expect(recargar).toHaveBeenCalled()
+    await act(async () => { result.current.deshacer('b'); await Promise.resolve() })
+    await vi.waitFor(() => expect(result.current.retiros).toEqual({}))
   })
 })

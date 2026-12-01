@@ -6,11 +6,13 @@ import { estaRetiradoEn } from '@/golf/formats/personalizado/retiro'
 import { desdeDelRetiroEnTorneo, retirosDeLaTarjetaDeTorneo } from '@/golf/ronda-libre/retiros-de-torneo'
 import type { ScoresDeTarjeta } from '@/golf/ronda-libre/tarjeta-historica'
 import type { TorneoDeLaTarjetaEnElScorer } from '@/lib/data/tournaments/tarjetas-que-anoto'
+import type { EstadoFueraDelRanking } from '@/golf/leaderboard/fuera-del-ranking'
 import { captureError } from '@/lib/error-tracking'
 import { addToast } from '@/hooks/useToast'
 import type { JugadorParaRetiro, TimbaDelScorer } from './useTimbaDelScorer'
 
 const SIN_RETIROS: Readonly<Record<string, number>> = {}
+const SIN_DQ: readonly string[] = []
 
 /** Lo que la hoja de retiro necesita de quien se va (`HojaDeRetiro`): un jugador o una pareja. */
 export type QuienSeRetira = Pick<JugadorParaRetiro, 'id' | 'nombre' | 'desdeSiSeVa' | 'hoyosParaElegir' | 'conGolpesDesde'>
@@ -33,22 +35,45 @@ function conEquipos<T extends { id: string }>(lista: readonly T[] | undefined, r
   return nuevos.length === 0 ? lista : [...(lista ?? []), ...nuevos.map(id => ({ id }))]
 }
 
+/** La carga con los estados que el servidor ya aceptó encima (por tarjeta: `jugadorRondaId`). */
+function conEstadosAceptados<T extends TorneoDeLaTarjetaEnElScorer | null | undefined>(torneo: T, fuera: Readonly<Record<string, EstadoFueraDelRanking | null>>): T {
+  if (!torneo?.inscritos) return torneo
+  return { ...torneo, inscritos: torneo.inscritos.map(i => (i.jugadorRondaId in fuera ? { ...i, fuera: fuera[i.jugadorRondaId] } : i)) }
+}
+
+/**
+ * Equipos que el cierre / «Siguiente» no rellenan con par (`sinParAutomatico`) y los que este celular no confirma ni
+ * frena (`noConfirmanElHoyo`), con las parejas retiradas sumadas a los dos. `noConfirmanElHoyo` undefined significa «los
+ * mismos que sinPar» (anotador único): se devuelve YA resuelto, para que ningún consumidor (paso de hoyo, freno por
+ * drive, confirmar el hoyo) reciba undefined y deje a la pareja retirada frenando (Fable D2 v1, P1).
+ */
+export function equiposQueNoSeTocan(
+  sinParAutomatico: ReadonlyArray<{ id: string }> | undefined,
+  noConfirmanElHoyo: ReadonlyArray<{ id: string }> | undefined,
+  equiposRetirados: Readonly<Record<string, number>>,
+): { sinParAutomatico: ReadonlyArray<{ id: string }> | undefined; noConfirmanElHoyo: ReadonlyArray<{ id: string }> | undefined } {
+  const sinPar = conEquipos(sinParAutomatico, equiposRetirados)
+  return { sinParAutomatico: sinPar, noConfirmanElHoyo: noConfirmanElHoyo == null ? sinPar : conEquipos(noConfirmanElHoyo, equiposRetirados) }
+}
+
 /** Retiros que aplica el scorer y a quién se le ofrece retirarse. Pura (testeable). */
 export function retirosDelScorer(input: EntradaDeRetiros): {
   retiros: Readonly<Record<string, number>>
   equiposRetirados: Readonly<Record<string, number>>
   deTorneo: boolean
   paraRetirar: QuienSeRetira[]
+  /** Tarjetas (jugador o pareja) fuera por DQ: se muestran como descalificadas y no se ofrecen para «Deshacer». */
+  descalificados: readonly string[]
 } {
   const { timba, torneo, formato, ordenHoyos } = input
   if (timba) {
-    return { retiros: timba.retiros, equiposRetirados: SIN_RETIROS, deTorneo: false, paraRetirar: timba.jugadoresParaRetiro }
+    return { retiros: timba.retiros, equiposRetirados: SIN_RETIROS, deTorneo: false, paraRetirar: timba.jugadoresParaRetiro, descalificados: SIN_DQ }
   }
   // Match play (Ryder): un retiro pierde el match. Runbook: el anotador da los hoyos que faltan con «Gana el hoyo» y el
   // match se cierra solo; un WD no va «al fondo» de una copa. Mejor bola: su tarjeta no tiene el número vacío (LB-16).
   const individual = !isTeamFormat(formato)
   if (!torneo?.inscritos || !torneo.torneoId || input.esMatchPlay || !(individual || isSharedBallFormat(formato))) {
-    return { retiros: SIN_RETIROS, equiposRetirados: SIN_RETIROS, deTorneo: false, paraRetirar: [] }
+    return { retiros: SIN_RETIROS, equiposRetirados: SIN_RETIROS, deTorneo: false, paraRetirar: [], descalificados: SIN_DQ }
   }
   const compiten = new Set(torneo.inscritos.filter(i => i.fuera == null).map(i => i.jugadorRondaId))
   const fuera = new Set(torneo.inscritos.filter(i => i.fuera != null).map(i => i.jugadorRondaId))
@@ -64,7 +89,13 @@ export function retirosDelScorer(input: EntradaDeRetiros): {
     const desde = desdeDelRetiroEnTorneo(c.scores, ordenHoyos)
     if (desde != null) paraRetirar.push({ id: c.id, nombre: c.nombre, desdeSiSeVa: desde, hoyosParaElegir: [desde], conGolpesDesde: [] })
   }
-  return { retiros: r.jugadores, equiposRetirados: r.equipos, deTorneo: true, paraRetirar }
+  // DQ: el jugador con su inscripción en DQ; la pareja retirada con algún miembro en DQ (deshacerla daría 409).
+  const dq = new Set(torneo.inscritos.filter(i => i.fuera === 'disqualified').map(i => i.jugadorRondaId))
+  const descalificados = [
+    ...Object.keys(r.jugadores).filter(id => dq.has(id)),
+    ...Object.keys(r.equipos).filter(id => input.equipos.find(e => e.id === id)?.jugadorIds.some(j => dq.has(j))),
+  ]
+  return { retiros: r.jugadores, equiposRetirados: r.equipos, deTorneo: true, paraRetirar, descalificados }
 }
 
 /**
@@ -80,18 +111,23 @@ export function useRetirosDelScorer(input: EntradaDeRetiros & {
   retirarEnLaTimba: (jugadorId: string, desde: number | null) => Promise<boolean>
   recargar: () => Promise<unknown>
 }) {
-  const { timba, torneo, formato, esMatchPlay, jugadores, scores, equipos, ordenHoyos, retirarEnLaTimba, recargar } = input
+  const { timba, torneo: torneoCargado, formato, esMatchPlay, jugadores, scores, equipos, ordenHoyos, retirarEnLaTimba, recargar } = input
+  // Lo que el servidor YA aceptó (200) y la recarga todavía no trae: vale mientras la carga sea la misma (`base`). Si
+  // la recarga falla, el retirado igual deja de frenar; cuando llega una carga nueva, manda la carga.
+  const [aceptado, setAceptado] = useState<{ base: typeof torneoCargado; fuera: Record<string, EstadoFueraDelRanking | null> } | null>(null)
+  const torneo = useMemo(
+    () => (aceptado && aceptado.base === torneoCargado ? conEstadosAceptados(torneoCargado, aceptado.fuera) : torneoCargado),
+    [aceptado, torneoCargado],
+  )
   const calc = useMemo(
     () => retirosDelScorer({ timba, torneo, formato, esMatchPlay, jugadores, scores, equipos, ordenHoyos }),
     [timba, torneo, formato, esMatchPlay, jugadores, scores, equipos, ordenHoyos],
   )
   // La pareja retirada no se confirma ni se rellena con par: entra a las listas de equipos que no se tocan.
   const { sinParAutomatico, noConfirmanElHoyo } = input
-  const sinPar = useMemo(() => conEquipos(sinParAutomatico, calc.equiposRetirados), [sinParAutomatico, calc.equiposRetirados])
-  // `noConfirmanElHoyo` undefined = «los mismos que sinPar» (`useTeamScoreSave`): se respeta.
-  const noConfirman = useMemo(
-    () => (noConfirmanElHoyo == null ? undefined : conEquipos(noConfirmanElHoyo, calc.equiposRetirados)),
-    [noConfirmanElHoyo, calc.equiposRetirados],
+  const listas = useMemo(
+    () => equiposQueNoSeTocan(sinParAutomatico, noConfirmanElHoyo, calc.equiposRetirados),
+    [sinParAutomatico, noConfirmanElHoyo, calc.equiposRetirados],
   )
   const [pedido, setPedido] = useState<string | null>(null)
   const [enCurso, setEnCurso] = useState(false)
@@ -119,7 +155,17 @@ export function useRetirosDelScorer(input: EntradaDeRetiros & {
         })
         return false
       }
-      await recargar()
+      // Aceptado: se aplica ya (no espera a la recarga, que con mala señal puede fallar sin aviso).
+      const estado: EstadoFueraDelRanking | null = accion === 'withdraw_player' ? 'withdrawn' : null
+      setAceptado(prev => ({
+        base: torneoCargado,
+        fuera: { ...(prev && prev.base === torneoCargado ? prev.fuera : {}), ...Object.fromEntries(tarjetas.map(t => [t, estado])) },
+      }))
+      try {
+        await recargar()
+      } catch (e) {
+        void captureError(e, { context: 'scorer.retiro-torneo.recarga', level: 'warning', meta: { accion } })
+      }
       return true
     } catch (e) {
       void captureError(e, { context: 'scorer.retiro-torneo', meta: { accion } })
@@ -128,7 +174,7 @@ export function useRetirosDelScorer(input: EntradaDeRetiros & {
     } finally {
       setEnCurso(false)
     }
-  }, [equipos, torneo, recargar])
+  }, [equipos, torneo, torneoCargado, recargar])
 
   const confirmar = useCallback((id: string, desde: number) => {
     setPedido(null)
@@ -147,10 +193,13 @@ export function useRetirosDelScorer(input: EntradaDeRetiros & {
     return estaRetiradoEn(desde, hoyo, ordenHoyos) ? desde : undefined
   }, [calc, ordenHoyos])
 
+  const descalificado = useCallback((id: string) => calc.descalificados.includes(id), [calc.descalificados])
+
   return {
     ...calc,
-    sinParAutomatico: sinPar,
-    noConfirmanElHoyo: noConfirman,
+    descalificado,
+    sinParAutomatico: listas.sinParAutomatico,
+    noConfirmanElHoyo: listas.noConfirmanElHoyo,
     retiradoEn,
     /** El botón de la tarjeta: solo con un hoyo calculado desde el que se va (la Timba elige otro en su hoja). */
     ofrece: (id: string) => calc.paraRetirar.some(q => q.id === id && q.desdeSiSeVa != null),

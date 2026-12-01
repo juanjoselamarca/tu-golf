@@ -104,10 +104,13 @@ export function useGrupoScoreboard(input: {
    * celular o sin reclamar). No cuentan en `hoyosPorMarcar`: con hoyos vacíos bloquean el cierre, no se marcan.
    */
   sinParAutomatico?: ReadonlyArray<{ id: string }>
+  /** Bola compartida en torneo: parejas retiradas (WD, `useRetirosDelScorer`). No esperan golpes: ni el ✓ del hoyo ni
+   *  «hoyos sin anotar» las cuentan. */
+  equiposRetirados?: Readonly<Record<string, number>>
   /** Skins: hoyos con X de cada tarjeta. Cuentan como anotados (sin golpes): ni se rellenan con par ni faltan. */
   fuera?: FueraPorJugador
 }): GrupoScoreboard {
-  const { ronda, jugadores, scores, parMap, holeDataMap, playerHcp, equipos, ordenHoyos, currentHole, isLastHole, matchResult, retiros, sinParAutomatico, fuera } = input
+  const { ronda, jugadores, scores, parMap, holeDataMap, playerHcp, equipos, ordenHoyos, currentHole, isLastHole, matchResult, retiros, sinParAutomatico, equiposRetirados, fuera } = input
   const holes = ronda?.holes
   const modo = ronda?.modo_juego
   const formato = ronda?.formato_juego
@@ -178,8 +181,10 @@ export function useGrupoScoreboard(input: {
     const sinPar = new Set((sinParAutomatico ?? []).map(e => e.id))
     const tarjetasDeEquipo = equipos.map(e => ({ scores: e.scores, noRellenar: sinPar.has(e.id) ? ordenHoyos : undefined }))
     const hoyosPorMarcar = hoyosPorMarcarAlFinalizar(bolaCompartida ? tarjetasDeEquipo : tarjetasConRelleno, ordenHoyos).length
+    // La pareja retirada ya no juega: sus hoyos vacíos no son «sin anotar» ni le quitan el ✓ al hoyo.
+    const equiposEnJuego = equiposRetirados ? equipos.filter(e => equiposRetirados[e.id] == null) : equipos
     const hoyosSinAnotar = bolaCompartida
-      ? hoyosPorMarcarAlFinalizar(equipos.map(e => ({ scores: e.scores })), ordenHoyos).length
+      ? hoyosPorMarcarAlFinalizar(equiposEnJuego.map(e => ({ scores: e.scores })), ordenHoyos).length
       : hoyosPorMarcar
     const entradaTimba = { jugadores, scores, retiros, ordenHoyos, hoyoEnPantalla: currentHole, fuera }
     const hoyosSinJugarTimba = esTimba ? hoyosQueQuedanSinJugarEnLaTimba(entradaTimba) : []
@@ -195,9 +200,9 @@ export function useGrupoScoreboard(input: {
     // genéricos, del hándicap absoluto, serían otros. Los de la Timba viajan en GET /juego (spec, "Para el PR C").
     const netoPropio = esJuegoConPlata(formatoJuego)
     const maxStrokesOnHole = netoPropio ? 0 : Math.max(...tarjetas.map(t => t.golpesEnHoyo(currentHole)), 0)
-    // Con un retirado (Timba), sus hoyos desde el retiro no esperan golpes: el ✓ no depende de él.
+    // Con un retirado (Timba o WD de torneo), sus hoyos desde el retiro no esperan golpes: el ✓ no depende de él.
     const hoyoCompleto = (h: number) => tarjetas.length > 0 && (bolaCompartida
-      ? tarjetas.every(t => t.scores?.[h] != null)
+      ? equiposEnJuego.length > 0 && equiposEnJuego.every(e => e.scores?.[h] != null)
       : grupoAlDiaEnHoyo({ jugadores, scores, hoyo: h, retiros, ordenHoyos, fuera }))
     const hoyoConGolpe = (h: number) => !netoPropio && muestraGolpesPorHoyo && tarjetas.some(t => t.golpesEnHoyo(h) > 0)
     const totalesDeEquipo = (id: string) => totalesPorEquipo.get(id) ?? null
@@ -207,5 +212,5 @@ export function useGrupoScoreboard(input: {
       siAllocByHole, getDotHcp, holesWithScores, maxThru, canFinalize, hoyosPorMarcar, hoyosSinAnotar, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, getPlayerTotal,
       strokesOnHole, strokesEnHoyo, maxStrokesOnHole, hoyoCompleto, hoyoConGolpe, muestraGolpesPorHoyo, totalesDeEquipo,
     }
-  }, [holes, modo, formato, hcpPct, jugadores, scores, parMap, holeDataMap, playerHcp, equipos, ordenHoyos, currentHole, isLastHole, matchResult, retiros, sinParAutomatico, fuera])
+  }, [holes, modo, formato, hcpPct, jugadores, scores, parMap, holeDataMap, playerHcp, equipos, ordenHoyos, currentHole, isLastHole, matchResult, retiros, sinParAutomatico, equiposRetirados, fuera])
 }
