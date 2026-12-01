@@ -270,13 +270,69 @@ export function crearColaDePendientes<V extends number | string = number>(clave:
 
 const golpesPendientes = crearColaDePendientes<ValorPendiente>(PEND_KEY)
 
+// ─── Turno del anotador (tarjeta de torneo, migración 20261201100000) ──────
+// El servidor acepta los golpes de una tarjeta de torneo solo del anotador vigente con el turno vigente: cada cambio
+// de anotador sube `rondas_libres.anotador_turno`. La cola lleva el turno con que se anotó su PRIMER golpe pendiente,
+// y viaja como `p_turno`: si mientras tanto la tarjeta cambió de manos (aunque vuelva a este mismo anotador, A→B→A),
+// esos golpes caen como tardíos en vez de pisar lo que anotó el otro. Se fija al marcar el primer pendiente y se borra
+// cuando la cola se vacía. El turno que el teléfono conoce lo deja el scorer (`recordarTurnoDelAnotador`).
+
+const TURNO_COLA_KEY = (codigo: string) => `ronda_grupo_pendientes_turno_${codigo}`
+/** Turno vigente según este teléfono, por ronda (lo último leído del servidor o de la copia local). */
+const turnosConocidos = new Map<string, number>()
+
+/** El scorer leyó la tarjeta (al cargar o al releer el anotador): el turno con que se anotan los golpes nuevos. */
+export function recordarTurnoDelAnotador(codigo: string, turno: number | null | undefined): void {
+  if (turno == null) turnosConocidos.delete(codigo)
+  else turnosConocidos.set(codigo, turno)
+}
+
+/** El turno vigente que conoce este teléfono (`null` = no lo conoce: ronda libre o sin leer todavía). */
+export function turnoDelAnotador(codigo: string): number | null {
+  return turnosConocidos.get(codigo) ?? null
+}
+
+/** Turno con que se anotó lo pendiente (`p_turno`). `null`: cola vacía, ronda libre o cola anterior a este cambio. */
+export function turnoDeLaCola(codigo: string): number | null {
+  try {
+    const v = localStorage.getItem(TURNO_COLA_KEY(codigo))
+    if (v == null) return null
+    const n = Number(v)
+    return Number.isInteger(n) ? n : null
+  } catch {
+    return null
+  }
+}
+
+function fijarTurnoDeLaCola(codigo: string): void {
+  try {
+    if (localStorage.getItem(TURNO_COLA_KEY(codigo)) != null) return
+    const turno = turnoDelAnotador(codigo)
+    if (turno != null) localStorage.setItem(TURNO_COLA_KEY(codigo), String(turno))
+  } catch {
+    // modo privado / cuota: sin turno la RPC lo trata como del anotador vigente (p_turno NULL)
+  }
+}
+
+/** Cola vacía: el próximo golpe se anota con el turno vigente. */
+function soltarTurnoSiVacia(codigo: string): void {
+  if (golpesPendientes.hay(codigo)) return
+  try { localStorage.removeItem(TURNO_COLA_KEY(codigo)) } catch { /* noop */ }
+}
+
 export function leerPendientes(codigo: string): PendientesGrupo {
   return golpesPendientes.leer(codigo)
 }
 
-/** Marca golpes como pendientes (último valor gana). */
+/** Marca golpes como pendientes (último valor gana). El primero fija el turno de la cola (`turnoDeLaCola`). */
 export function marcarPendientes(codigo: string, id: string, golpes: Record<string | number, ValorPendiente>): void {
+  // El turno ANTES que los golpes: si algo falla entre los dos, queda un turno sin golpes (inocuo), nunca al revés.
+  if (!golpesPendientes.hay(codigo)) {
+    try { localStorage.removeItem(TURNO_COLA_KEY(codigo)) } catch { /* noop */ }
+  }
+  fijarTurnoDeLaCola(codigo)
   golpesPendientes.marcar(codigo, id, golpes)
+  soltarTurnoSiVacia(codigo)
 }
 
 /**
@@ -285,6 +341,7 @@ export function marcarPendientes(codigo: string, id: string, golpes: Record<stri
  */
 export function confirmarPendientes(codigo: string, id: string, enviados: Record<string | number, ValorPendiente>): void {
   golpesPendientes.confirmar(codigo, id, enviados)
+  soltarTurnoSiVacia(codigo)
 }
 
 export function hayPendientes(codigo: string): boolean {
@@ -352,6 +409,7 @@ export function apartarRechazados(codigo: string, id: string, golpes: Record<str
     Object.entries(golpes).filter(([h, v]) => pendiente[String(h)] == null || pendiente[String(h)] === v),
   )
   golpesPendientes.confirmar(codigo, id, golpes)
+  soltarTurnoSiVacia(codigo)
   if (Object.keys(apartados).length === 0) return
   golpesRechazados.marcar(codigo, id, apartados)
   try { localStorage.setItem(RECH_EN_KEY(codigo), String(Date.now())) } catch { /* cuota / modo privado */ }
@@ -401,6 +459,7 @@ function borrarCopiaDelGrupo(codigo: string, alFinalizar = false, conservarApart
     localStorage.removeItem(GROUP_FUERA_KEY(codigo))
     localStorage.removeItem(TEAM_KEY(codigo))
     localStorage.removeItem(PEND_KEY(codigo))
+    localStorage.removeItem(TURNO_COLA_KEY(codigo))
     // Al finalizar sólo pueden quedar apartados los de quien el servidor confirmó fuera de la ronda
     // (Finalizar no cierra con una tarjeta rechazada de alguien que sigue): nadie los reenvía (ya no está
     // en la ronda), así que también se van. «Terminar mi equipo» es otra cosa: un golpe de equipo que rebotó porque el

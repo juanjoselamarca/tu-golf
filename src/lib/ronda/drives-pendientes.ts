@@ -9,7 +9,7 @@
 // podrían llegar al revés y dejar en el servidor el drive viejo. Con la cola en serie y la confirmación por valor
 // exacto, lo último que se tocó es lo último que se manda.
 
-import { crearColaDePendientes, DRIVES_PEND_KEY } from './score-storage'
+import { crearColaDePendientes, DRIVES_PEND_KEY, turnoDelAnotador } from './score-storage'
 import { esRechazoDefinitivoDeTimba } from '@/lib/data/ronda-libre-cierre'
 import { marcarDriveEquipo, type RondaLibreWriteClient } from '@/lib/data/ronda-libre-scores'
 import type { PostgrestError } from '@supabase/supabase-js'
@@ -84,7 +84,9 @@ async function enviarPendientes(supabase: RondaLibreWriteClient, codigo: string,
   for (const { equipoId, hoyo } of lista) {
     const valor = cola.leer(codigo)[equipoId]?.[String(hoyo)]
     if (typeof valor !== 'number') continue
-    const r = await marcarDriveEquipo(supabase, { codigo, equipoId, hoyo, jugador: valor === SIN_DRIVE ? null : valor })
+    // Tarjeta de torneo con anotador: el turno vigente que conoce el teléfono. Si ya no anota, el servidor responde
+    // P0003 `tarjeta_de_otro_anotador` (un drive no se captura como tardío): rechazo definitivo, sale de la cola.
+    const r = await marcarDriveEquipo(supabase, { codigo, equipoId, hoyo, jugador: valor === SIN_DRIVE ? null : valor, turno: turnoDelAnotador(codigo) })
     if (quedaPendiente(r.error)) break
     cola.confirmar(codigo, equipoId, { [hoyo]: valor })
     if (r.error) rechazados.push({ drive: { equipoId, hoyo, valor }, code: r.error.code })
