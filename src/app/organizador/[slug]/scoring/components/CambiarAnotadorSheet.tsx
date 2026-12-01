@@ -5,9 +5,10 @@
 
 import { BottomSheet } from '@/components/ui/BottomSheet'
 import { Button } from '@/components/ui/Button'
+import { buttonClassName } from '@/components/ui/button-classes'
 import { admiteCambioDeAnotador } from '@/lib/data/tournaments/tarjetas-de-grupo'
 import { textoDeQuienAnota } from '@/golf/torneo/quien-anota'
-import { advertenciaDelCambio, opcionesDeAnotador, type UseCambiarAnotadorReturn } from '../hooks/useCambiarAnotador'
+import { advertenciaDelCambio, opcionesDeAnotador, textoListoAhoraAnota, type UseCambiarAnotadorReturn } from '../hooks/useCambiarAnotador'
 
 const textoChico = { margin: 0, fontSize: '14px', lineHeight: 1.45, color: 'var(--text-2)' } as const
 /** Indicador de la opción (punto de radio): la marcada no se distingue solo por el borde. */
@@ -41,6 +42,28 @@ export function CambiarAnotadorSheet({ cambio, userId }: { cambio: UseCambiarAno
   const etiqueta = `Quién anota ${tarjeta.nombre}`
   const advertencia = advertenciaDelCambio(tarjeta)
 
+  if (envio.estado === 'hecho') {
+    // La tarjeta pasó a un jugador: se le avisa por WhatsApp con el link a su tarjeta (el contacto se elige en WhatsApp).
+    return (
+      <BottomSheet abierto onCerrar={cambio.cerrar} etiqueta={etiqueta}>
+        <div role="status">
+          <h2 style={{ margin: '0 0 6px', fontSize: '18px', fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }}>
+            {textoListoAhoraAnota(envio.nombre)}
+          </h2>
+        </div>
+        <p style={{ ...textoChico, marginBottom: '16px' }}>Mándale el link para que abra la tarjeta de {tarjeta.nombre}.</p>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          {envio.whatsapp && (
+            <a href={envio.whatsapp} target="_blank" rel="noopener noreferrer" className={buttonClassName({ variant: 'commit', size: 'lg', fullWidth: true })}>
+              Mandar link por WhatsApp
+            </a>
+          )}
+          <Button type="button" variant="nav" size="lg" fullWidth onClick={cambio.cerrar}>Cerrar</Button>
+        </div>
+      </BottomSheet>
+    )
+  }
+
   return (
     <BottomSheet abierto onCerrar={cambio.cerrar} etiqueta={etiqueta}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '4px' }}>
@@ -57,6 +80,13 @@ export function CambiarAnotadorSheet({ cambio, userId }: { cambio: UseCambiarAno
 
       {abierta && (
         <>
+          {/* Arriba de la lista: con varias salidas a la misma hora la lista es larga y no queda bajo el scroll. */}
+          <p style={advertencia.irreversible
+            ? { ...textoChico, marginBottom: '12px', fontWeight: 600, color: 'var(--text)' }
+            : { ...textoChico, marginBottom: '12px' }}
+          >
+            {advertencia.texto}
+          </p>
           <div role="group" aria-label="Quién anota" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             {opciones.map((o) => {
               const marcada = o.userId === elegido
@@ -92,26 +122,21 @@ export function CambiarAnotadorSheet({ cambio, userId }: { cambio: UseCambiarAno
             <p style={{ ...textoChico, marginTop: '8px' }}>Nadie más de la salida tiene cuenta en Golfers+.</p>
           )}
 
-          <p style={advertencia.irreversible
-            ? { ...textoChico, margin: '16px 0', fontWeight: 600, color: 'var(--text)' }
-            : { ...textoChico, margin: '16px 0' }}
-          >
-            {advertencia.texto}
-          </p>
-
-          <Button
-            type="button"
-            variant="commit"
-            size="lg"
-            fullWidth
-            loading={enviando}
-            disabled={!elegida}
-            onClick={() => { void cambio.confirmar() }}
-          >
-            <span style={{ overflowWrap: 'anywhere' }}>
-              {!elegida ? 'Elige quién anota' : elegida.esYo ? 'Tomar la tarjeta' : `Pasarle la tarjeta a ${elegida.nombre}`}
-            </span>
-          </Button>
+          <div style={{ marginTop: '16px' }}>
+            <Button
+              type="button"
+              variant="commit"
+              size="lg"
+              fullWidth
+              loading={enviando}
+              disabled={!elegida}
+              onClick={() => { void cambio.confirmar() }}
+            >
+              <span style={{ overflowWrap: 'anywhere' }}>
+                {!elegida ? 'Elige quién anota' : elegida.esYo ? 'Tomar la tarjeta' : `Pasarle la tarjeta a ${elegida.nombre}`}
+              </span>
+            </Button>
+          </div>
         </>
       )}
     </BottomSheet>

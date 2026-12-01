@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, within } from '@testing-library/react'
 import { CambiarAnotadorSheet } from '../components/CambiarAnotadorSheet'
-import { ADVERTENCIA_CON_ANOTADOR, ADVERTENCIA_SIN_ANOTADOR_FIJO, type UseCambiarAnotadorReturn } from '../hooks/useCambiarAnotador'
+import { ADVERTENCIA_CON_ANOTADOR, ADVERTENCIA_SIN_ANOTADOR_FIJO, linkDeWhatsappAlAnotador, type UseCambiarAnotadorReturn } from '../hooks/useCambiarAnotador'
 import type { TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
 
 afterEach(cleanup)
@@ -119,5 +119,32 @@ describe('CambiarAnotadorSheet', () => {
   it('modo anotador sin anotador (cuenta borrada): «Nadie anota: elige anotador»', () => {
     render(<CambiarAnotadorSheet cambio={cambio({ tarjeta: { ...tarjeta, anotador: null } })} userId={ORG} />)
     expect(screen.getByText('Nadie anota: elige anotador')).toBeTruthy()
+  })
+
+  it('la advertencia va ARRIBA de la lista de candidatos (no queda bajo el scroll)', () => {
+    render(<CambiarAnotadorSheet cambio={cambio({ tarjeta: { ...tarjeta, adminMode: false, anotador: null } })} userId={ORG} />)
+    const advertencia = screen.getByText(ADVERTENCIA_SIN_ANOTADOR_FIJO)
+    const lista = screen.getByRole('group', { name: 'Quién anota' })
+    expect(advertencia.compareDocumentPosition(lista) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('hecho: «Listo: ahora anota Pedro», Mandar link por WhatsApp abre wa.me y Cerrar cierra; sin la lista', () => {
+    const whatsapp = linkDeWhatsappAlAnotador('Pedro', 'Grupo 1', 'ABC')
+    const c = cambio({ envio: { estado: 'hecho', nombre: 'Pedro', whatsapp } })
+    render(<CambiarAnotadorSheet cambio={c} userId={ORG} />)
+    expect(screen.getByRole('status').textContent).toBe('Listo: ahora anota Pedro')
+    const link = screen.getByRole('link', { name: 'Mandar link por WhatsApp' })
+    expect(link.getAttribute('href')).toBe(whatsapp)
+    expect(link.getAttribute('target')).toBe('_blank')
+    expect(link.className).toContain('h-14')
+    expect(screen.queryByRole('group', { name: 'Quién anota' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar' }))
+    expect(c.cerrar).toHaveBeenCalled()
+  })
+
+  it('hecho sin código de tarjeta: solo Cerrar', () => {
+    render(<CambiarAnotadorSheet cambio={cambio({ envio: { estado: 'hecho', nombre: 'Pedro', whatsapp: null } })} userId={ORG} />)
+    expect(screen.queryByRole('link', { name: 'Mandar link por WhatsApp' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Cerrar' })).toBeTruthy()
   })
 })
