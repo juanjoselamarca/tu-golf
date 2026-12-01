@@ -45,6 +45,8 @@ export function TorneoDosFormatosCard({ dos, tournamentName }: Props) {
   const [nombreTocado, setNombreTocado] = useState(false)
   const [esteArriba, setEsteArriba] = useState(true)
   const [confirmarDesvincular, setConfirmarDesvincular] = useState(false)
+  // Renombrar conserva el slug: el link de la portada ya enviado sigue sirviendo (Fable F v1, P2-9).
+  const [nombreNuevo, setNombreNuevo] = useState<string | null>(null)
 
   const otro = dos.candidatos.find(t => t.id === otroId) ?? null
   // El nombre sugerido sigue al torneo elegido hasta que el organizador lo escribe a mano.
@@ -92,9 +94,36 @@ export function TorneoDosFormatosCard({ dos, tournamentName }: Props) {
             La portada se abre a todos cuando los dos torneos abran inscripciones.
           </p>
         )}
+        {nombreNuevo !== null && (
+          <>
+            <label htmlFor={`${ids}-renombrar`} style={etiqueta}>Nombre del evento</label>
+            <input
+              id={`${ids}-renombrar`}
+              value={nombreNuevo}
+              maxLength={NOMBRE_EVENTO_MAX}
+              onChange={e => setNombreNuevo(e.target.value)}
+              style={{ ...inputStyle, width: '100%' }}
+            />
+            <p style={texto}>El link de la portada no cambia.</p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>
+              <Button
+                variant="nav"
+                loading={dos.guardando}
+                disabled={!nombreDelEventoValido(nombreNuevo)}
+                onClick={async () => { if (await dos.renombrar(nombreNuevo)) setNombreNuevo(null) }}
+              >
+                Guardar nombre
+              </Button>
+              <Button variant="ghost" disabled={dos.guardando} onClick={() => setNombreNuevo(null)}>Cancelar</Button>
+            </div>
+          </>
+        )}
         {dos.error && <p role="alert" style={{ ...texto, color: 'var(--status-closed-fg)' }}>{dos.error}</p>}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '16px' }}>
           <Button variant="nav" loading={dos.guardando} onClick={() => void dos.invertirOrden()}>Cambiar orden</Button>
+          {nombreNuevo === null && (
+            <Button variant="ghost" disabled={dos.guardando} onClick={() => setNombreNuevo(v.nombre)}>Cambiar nombre</Button>
+          )}
           <Link
             href={portada}
             style={{ display: 'inline-flex', alignItems: 'center', minHeight: '48px', padding: '0 16px', fontSize: '16px', fontWeight: 600, color: 'var(--brand-on-bg)', textDecoration: 'none' }}
@@ -162,7 +191,8 @@ export function TorneoDosFormatosCard({ dos, tournamentName }: Props) {
               />
 
               <fieldset style={{ border: 'none', margin: 0, padding: 0 }}>
-                <legend style={etiqueta}>Arriba en la portada (se juega primero)</legend>
+                {/* margin no aplica en <legend>: el aire va como padding (Fable F v1, P2-11). */}
+                <legend style={{ ...etiqueta, margin: 0, padding: '16px 0 4px' }}>Arriba en la portada (se juega primero)</legend>
                 {[{ arriba: true, nombre: tournamentName }, { arriba: false, nombre: otro.name }].map(op => (
                   <label key={String(op.arriba)} style={{ ...fila, cursor: 'pointer' }}>
                     <input

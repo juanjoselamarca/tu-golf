@@ -3,7 +3,9 @@
 // «Torneo dos formatos»: el ORGANIZADOR vincula su torneo con otro suyo que se juega junto (una portada con dos
 // botones, /evento/[slug]). GET = vínculo actual + torneos vinculables; POST = vincular; PATCH = nombre/orden;
 // DELETE = desvincular. Escribe con la sesión del usuario: la RLS (filas propias) y el trigger de coherencia
-// (los dos torneos suyos, un torneo en un solo evento) son la defensa de la base; acá se chequea antes para responder claro.
+// (los dos torneos suyos, un torneo en un solo evento) son la defensa de la base. Acá solo se valida que ESTE torneo
+// sea del usuario; la propiedad del otro la decide el trigger (42501 → 403).
+// No usa `torneoDelOrganizador` (gestion-en-juego): esa lee con service_role y trae rate limit y copy de grupos.
 
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'

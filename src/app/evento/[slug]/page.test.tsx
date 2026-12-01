@@ -97,7 +97,7 @@ describe('/evento/[slug]', () => {
 
   it('metadata para el preview de WhatsApp', async () => {
     const m = await generateMetadata({ params: Promise.resolve({ slug: 'lb-open-x' }) })
-    expect(m.title).toBe('LB Open | Golfers+')
-    expect(m.description).toBe('Ryder Junior vs Senior y Padre-Hijo. Elige tu torneo en Golfers+.')
+    expect(m.title).toBe('LB Open — Golfers+')
+    expect(m.description).toBe('Ryder Junior vs Senior y Padre-Hijo. Inscríbete en cada torneo que juegues.')
   })
 })

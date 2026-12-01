@@ -74,4 +74,19 @@ describe('TorneoDosFormatosCard', () => {
     fireEvent.click(screen.getAllByText('Desvincular').at(-1)!)
     expect(d.desvincular).toHaveBeenCalled()
   })
+  it('cambiar nombre: guarda con el nombre nuevo y avisa que el link no cambia', async () => {
+    const d = dos({
+      vinculo: {
+        id: 'e1', slug: 'lb-open-x', nombre: 'LB Open', compartible: true,
+        primero: { id: 't1', slug: 'ryder', name: 'Ryder', status: 'open' },
+        segundo: { id: 't2', slug: 'ph', name: 'Padre-Hijo', status: 'open' },
+      },
+    } as Partial<Dos>)
+    render(<TorneoDosFormatosCard dos={d} tournamentName="Ryder" />)
+    fireEvent.click(screen.getByText('Cambiar nombre'))
+    expect(screen.getByText('El link de la portada no cambia.')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Nombre del evento'), { target: { value: 'LB Open 2026' } })
+    fireEvent.click(screen.getByText('Guardar nombre'))
+    expect(d.renombrar).toHaveBeenCalledWith('LB Open 2026')
+  })
 })

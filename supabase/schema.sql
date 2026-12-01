@@ -4278,6 +4278,16 @@ CREATE OR REPLACE FUNCTION public.torneos_dos_formatos_coherencia()
  SET search_path TO ''
 AS $function$
 BEGIN
+  -- Propiedad primero: así un uuid ajeno nunca revela si ese torneo ya está en un evento (403 antes que 409).
+  IF (SELECT count(*) FROM public.tournaments t
+      WHERE t.id IN (NEW.torneo_primero, NEW.torneo_segundo) AND t.organizer_id = NEW.organizer_id) <> 2 THEN
+    RAISE EXCEPTION 'Solo se vinculan dos torneos del mismo organizador'
+      USING ERRCODE = '42501', HINT = 'torneo_ajeno';
+  END IF;
+  -- Serializa vínculos concurrentes que comparten un torneo: (A,B) y (B,C) desde dos pestañas no ven la fila
+  -- de la otra transacción y los UNIQUE por columna no cubren el cruce. Orden fijo (menor, mayor) = sin deadlock.
+  PERFORM pg_advisory_xact_lock(hashtextextended(LEAST(NEW.torneo_primero, NEW.torneo_segundo)::text, 0));
+  PERFORM pg_advisory_xact_lock(hashtextextended(GREATEST(NEW.torneo_primero, NEW.torneo_segundo)::text, 0));
   IF EXISTS (
     SELECT 1 FROM public.torneos_dos_formatos e
     WHERE e.id <> NEW.id
@@ -4286,11 +4296,6 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'Ese torneo ya se juega junto a otro'
       USING ERRCODE = '23505', HINT = 'torneo_ya_vinculado';
-  END IF;
-  IF (SELECT count(*) FROM public.tournaments t
-      WHERE t.id IN (NEW.torneo_primero, NEW.torneo_segundo) AND t.organizer_id = NEW.organizer_id) <> 2 THEN
-    RAISE EXCEPTION 'Solo se vinculan dos torneos del mismo organizador'
-      USING ERRCODE = '42501', HINT = 'torneo_ajeno';
   END IF;
   RETURN NEW;
 END;

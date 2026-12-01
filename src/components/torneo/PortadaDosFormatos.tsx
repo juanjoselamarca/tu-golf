@@ -30,7 +30,9 @@ const boton: CSSProperties = {
   WebkitTapHighlightColor: 'transparent',
 }
 
-function ContenidoDelBoton({ torneo, ahora, abierto }: { torneo: TorneoDelEvento; ahora: Date; abierto: boolean }) {
+function ContenidoDelBoton({ torneo, ahora, abierto, conFecha }: {
+  torneo: TorneoDelEvento; ahora: Date; abierto: boolean; conFecha: boolean
+}) {
   const badge = badgeDelTorneo(torneo, ahora, 'player', 'lista')
   return (
     <>
@@ -40,6 +42,7 @@ function ContenidoDelBoton({ torneo, ahora, abierto }: { torneo: TorneoDelEvento
         </span>
         <span style={{ display: 'block', marginTop: '4px', fontSize: '14px', color: 'var(--text-2)' }}>
           {bajadaDelTorneo(torneo)}
+          {conFecha && torneo.date_start ? ` · ${formatDate(torneo.date_start, 'short')}` : null}
         </span>
         <span
           style={{
@@ -62,7 +65,9 @@ function ContenidoDelBoton({ torneo, ahora, abierto }: { torneo: TorneoDelEvento
 }
 
 export function PortadaDosFormatos({ evento, ahora }: Props) {
-  const fecha = evento.primero.date_start ? formatDate(evento.primero.date_start, 'long') : null
+  // Fechas distintas (el selector permite «Otras fechas»): la cabecera no afirma una sola; cada botón lleva la suya.
+  const mismaFecha = evento.primero.date_start === evento.segundo.date_start
+  const fecha = mismaFecha && evento.primero.date_start ? formatDate(evento.primero.date_start, 'long') : null
   const cancha = canchaDelTorneo(evento.primero)
   const datos = [fecha, cancha].filter(Boolean).join(' · ')
 
@@ -80,11 +85,11 @@ export function PortadaDosFormatos({ evento, ahora }: Props) {
             const abierto = botonAbierto(torneo)
             return abierto ? (
               <Link key={torneo.id} href={`/torneo/${torneo.slug}`} style={boton} data-testid="portada-boton">
-                <ContenidoDelBoton torneo={torneo} ahora={ahora} abierto />
+                <ContenidoDelBoton torneo={torneo} ahora={ahora} abierto conFecha={!mismaFecha} />
               </Link>
             ) : (
               <div key={torneo.id} role="link" aria-disabled="true" style={{ ...boton, color: 'var(--text-2)', borderStyle: 'dashed' }} data-testid="portada-boton-cerrado">
-                <ContenidoDelBoton torneo={torneo} ahora={ahora} abierto={false} />
+                <ContenidoDelBoton torneo={torneo} ahora={ahora} abierto={false} conFecha={!mismaFecha} />
               </div>
             )
           })}

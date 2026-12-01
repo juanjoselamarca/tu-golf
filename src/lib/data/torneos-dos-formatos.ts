@@ -11,12 +11,13 @@ import { portadaCompartible, type TorneoDeLaPortada } from '@/golf/torneo/dos-fo
 import { genTournamentSlug } from '@/lib/data/tournaments/createTournament'
 
 export const TORNEO_DE_LA_PORTADA_SELECT =
-  'id, slug, name, status, formato_juego, modo_juego, hole_count, hoyo_inicio, total_rounds, date_start, course_name, organizer_id, courses(nombre)'
+  'id, slug, name, status, formato_juego, modo_juego, hole_count, hoyo_inicio, total_rounds, date_start, date_end, course_name, organizer_id, courses(nombre)'
 
 const EVENTO_SELECT = 'id, slug, nombre, organizer_id, torneo_primero, torneo_segundo'
 
 export interface TorneoDelEvento extends TorneoDeLaPortada {
   date_start: string | null
+  date_end: string | null
   course_name: string | null
   organizer_id: string
   courses?: { nombre: string | null } | null

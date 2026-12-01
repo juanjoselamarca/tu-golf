@@ -46,7 +46,7 @@ export function TournamentInvitationCard({ slug, codigo, tournamentName, status,
   const portadaUrl = portada ? `${SITE_URL}/evento/${portada.slug}` : null
   const linkPrincipal = portadaUrl ?? joinUrl
   const textoWhatsApp = portada
-    ? `Te invito al ${portada.nombre} en Golfers+. Elige tu torneo e inscríbete acá: ${portadaUrl}`
+    ? `Te invito al ${portada.nombre} en Golfers+. Inscríbete en cada torneo que juegues: ${portadaUrl}`
     : `Te invito al torneo ${tournamentName ?? 'de golf'} en Golfers+. Inscríbete acá: ${SITE_URL}/torneo/${slug}/unirse`
 
   const handleDownloadQR = useCallback(() => {

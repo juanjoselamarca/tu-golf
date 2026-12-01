@@ -22,11 +22,14 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
   const { slug } = await props.params
   const evento = await portadaDe(slug).catch(() => null)
   if (!evento) return { title: 'Golfers+' }
-  const descripcion = `${evento.primero.name} y ${evento.segundo.name}. Elige tu torneo en Golfers+.`
+  // «en cada torneo que juegues»: los mismos jugadores suelen jugar los dos (LB Open: Ryder 1-9 y Padre-Hijo 10-18).
+  const descripcion = `${evento.primero.name} y ${evento.segundo.name}. Inscríbete en cada torneo que juegues.`
+  const title = `${evento.nombre} — Golfers+`
   return {
-    title: `${evento.nombre} | Golfers+`,
+    title,
     description: descripcion,
-    openGraph: { title: evento.nombre, description: descripcion, type: 'website' },
+    openGraph: { title, description: descripcion, siteName: 'Golfers+', locale: 'es_CL', type: 'website' },
+    twitter: { card: 'summary', title, description: descripcion },
   }
 }
 
