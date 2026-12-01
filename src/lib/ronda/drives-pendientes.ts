@@ -86,7 +86,8 @@ async function enviarPendientes(supabase: RondaLibreWriteClient, codigo: string,
     if (typeof valor !== 'number') continue
     // Tarjeta de torneo con anotador: el turno vigente que conoce el teléfono. Si ya no anota, el servidor responde
     // P0003 `tarjeta_de_otro_anotador` (un drive no se captura como tardío): rechazo definitivo, sale de la cola.
-    const r = await marcarDriveEquipo(supabase, { codigo, equipoId, hoyo, jugador: valor === SIN_DRIVE ? null : valor, turno: turnoDelAnotador(codigo) })
+    const turno = turnoDelAnotador(codigo)
+    const r = await marcarDriveEquipo(supabase, { codigo, equipoId, hoyo, jugador: valor === SIN_DRIVE ? null : valor, ...(turno == null ? {} : { turno }) })
     if (quedaPendiente(r.error)) break
     cola.confirmar(codigo, equipoId, { [hoyo]: valor })
     if (r.error) rechazados.push({ drive: { equipoId, hoyo, valor }, code: r.error.code })

@@ -320,6 +320,20 @@ function soltarTurnoSiVacia(codigo: string): void {
   try { localStorage.removeItem(TURNO_COLA_KEY(codigo)) } catch { /* noop */ }
 }
 
+const ENTREGO_TARDIOS_KEY = (codigo: string) => `ronda_grupo_entrego_tardios_${codigo}`
+
+/**
+ * Este teléfono entregó golpes que el servidor guardó como tardíos (ya no anotaba la tarjeta): la pantalla
+ * «Esta tarjeta ahora la anota…» le dice que los revisa el organizador, también tras recargar.
+ */
+export function marcarEntregaTardia(codigo: string): void {
+  try { localStorage.setItem(ENTREGO_TARDIOS_KEY(codigo), '1') } catch { /* cuota / modo privado */ }
+}
+
+export function entregoTardios(codigo: string): boolean {
+  try { return localStorage.getItem(ENTREGO_TARDIOS_KEY(codigo)) != null } catch { return false }
+}
+
 export function leerPendientes(codigo: string): PendientesGrupo {
   return golpesPendientes.leer(codigo)
 }
@@ -460,6 +474,7 @@ function borrarCopiaDelGrupo(codigo: string, alFinalizar = false, conservarApart
     localStorage.removeItem(TEAM_KEY(codigo))
     localStorage.removeItem(PEND_KEY(codigo))
     localStorage.removeItem(TURNO_COLA_KEY(codigo))
+    localStorage.removeItem(ENTREGO_TARDIOS_KEY(codigo))
     // Al finalizar sólo pueden quedar apartados los de quien el servidor confirmó fuera de la ronda
     // (Finalizar no cierra con una tarjeta rechazada de alguien que sigue): nadie los reenvía (ya no está
     // en la ronda), así que también se van. «Terminar mi equipo» es otra cosa: un golpe de equipo que rebotó porque el
