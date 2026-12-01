@@ -2,6 +2,8 @@ import { describe, it, expect, vi } from 'vitest'
 import {
   COLUMNAS_RONDA_SCORER,
   COLUMNAS_RONDA_SCORER_CON_REGLAS,
+  COLUMNAS_RONDA_SCORER_SIN_ANOTADOR,
+  COLUMNAS_DEL_ANOTADOR,
   fetchRondaLibreParaScorer,
   hoyosPorDefecto,
   cargarHoyosDelScorer,
@@ -24,6 +26,9 @@ vi.mock('@/golf/core/course-handicap', async (importOriginal) => {
     resolverHandicapDisplayDeRonda: vi.fn(async (index: number) => Math.round(index) + 100),
   }
 })
+
+const captureError = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/error-tracking', () => ({ captureError }))
 
 type Cadena = Array<[string, unknown[]]>
 
@@ -282,5 +287,40 @@ describe('scorer individual — nunca pide reglas_juego', () => {
     const fuente = readFileSync(path.resolve(process.cwd(), 'src/app/ronda-libre/[codigo]/score/hooks/useRondaScoreData.ts'), 'utf8')
     expect(fuente).toContain('fetchRondaLibreParaScorer(')
     expect(fuente).not.toMatch(/conReglasDelJuego|COLUMNAS_RONDA_SCORER_CON_REGLAS/)
+  })
+})
+
+// Revisión Fable PR2 (b): la base sin la migración del anotador no puede dejar al scorer de grupo sin cargar.
+describe('fetchRondaLibreParaScorer — base sin la migración del anotador', () => {
+  const pideAnotador = (cadena: Cadena) => String(cadena.find(([op]) => op === 'select')?.[1][0]).includes('anotador_turno')
+  for (const code of ['42703', 'PGRST204', 'PGRST200']) {
+    it(`${code}: relee sin esas columnas, carga y lo reporta`, async () => {
+      captureError.mockClear()
+      const sb = fakeSupabase({
+        rondas_libres: cadena => pideAnotador(cadena)
+          ? { data: null, error: { code, message: 'column rondas_libres.anotador_turno does not exist' } }
+          : { data: { id: 'r1', codigo: 'ABC', ronda_libre_jugadores: [] } },
+      })
+      const r = await fetchRondaLibreParaScorer(sb as never, 'ABC', { conReglasDelJuego: true })
+      expect(r.estado).toBe('ok')
+      expect(sb.llamadas).toHaveLength(2)
+      expect(sb.llamadas[1].cadena[0]).toEqual(['select', [COLUMNAS_RONDA_SCORER_SIN_ANOTADOR]])
+      expect(captureError).toHaveBeenCalledTimes(1)
+      expect(captureError.mock.calls[0][1]).toMatchObject({ level: 'warning' })
+    })
+  }
+
+  it('las columnas de respaldo son las de siempre menos las del anotador', () => {
+    expect(COLUMNAS_RONDA_SCORER_SIN_ANOTADOR).not.toContain('anotador_turno')
+    expect(COLUMNAS_RONDA_SCORER_SIN_ANOTADOR).not.toContain('tournament_groups')
+    expect(COLUMNAS_RONDA_SCORER_SIN_ANOTADOR).toContain('reglas_juego')
+    expect(`${COLUMNAS_RONDA_SCORER_SIN_ANOTADOR}, ${COLUMNAS_DEL_ANOTADOR}`).toBe(COLUMNAS_RONDA_SCORER_CON_REGLAS)
+  })
+
+  it('otro error (5xx, permiso) no relee: sin conexión como siempre', async () => {
+    const sb = fakeSupabase({ rondas_libres: { data: null, error: { code: '42501' } } })
+    const r = await fetchRondaLibreParaScorer(sb as never, 'ABC', { conReglasDelJuego: true })
+    expect(r.estado).toBe('sin_conexion')
+    expect(sb.llamadas).toHaveLength(1)
   })
 })

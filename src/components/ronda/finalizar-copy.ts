@@ -63,6 +63,15 @@ export const AVISO_YA_NO_ESTAS_EN_LA_RONDA_TERMINADA = {
  * Finalizar encontró la ronda ya cerrada (por otro dispositivo, el organizador o el ganador del match): el
  * mismo aviso en los dos scorers, al leerla cerrada o cuando el envío de Finalizar responde que ya cerró.
  */
+/**
+ * Finalizar (o «Terminar mi equipo») en una tarjeta de torneo que mientras tanto cambió de anotador: lo enviado quedó
+ * como tardío (lo revisa el organizador) y no se cierra con la pantalla de antes.
+ */
+export const AVISO_FINALIZAR_OTRO_ANOTADOR = {
+  title: 'No se finalizó',
+  message: 'Esta tarjeta cambió de anotador.',
+} as const
+
 export const AVISO_RONDA_YA_FINALIZADA = {
   title: 'Esta ronda ya fue finalizada',
 } as const
@@ -88,6 +97,12 @@ export function avisoTarjetasNoGuardadas(nombres: readonly string[]): { title: s
   const tarjetas = nombres.length > 1 ? `las tarjetas de ${lista}` : `la tarjeta de ${lista}`
   return { title: `No pudimos guardar ${tarjetas}.`, message: 'Revisa sus golpes y vuelve a finalizar.' }
 }
+
+/** El servidor no vio sesión al cerrar una tarjeta de torneo: la ronda sigue en curso y los golpes, anotados. */
+export const AVISO_FINALIZAR_SIN_SESION = {
+  title: 'Inicia sesión para finalizar',
+  message: 'Tu sesión venció. Tus golpes siguen anotados.',
+} as const
 
 /**
  * Match play NETO sin sesión con un jugador cuyo índice está en su perfil (#511):

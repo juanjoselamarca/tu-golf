@@ -43,10 +43,10 @@ import { armarTarjetaHistorica, completarHoyosSinMarcarConPar, hoyosSinMarcar } 
 import { hoyosSinTerminarDeJugador, matchDeLaRonda } from '@/golf/ronda-libre/match-de-la-ronda'
 import { saveScores as lsSave, limpiarCopiaLocalDeRonda } from '@/lib/ronda/score-storage'
 import { captureError } from '@/lib/error-tracking'
-import { descartarRondaLibre, esRechazoDelCierre, RONDA_ERRCODE } from '@/lib/data/ronda-libre-cierre'
+import { descartarRondaLibre, esCierreQueNoCerroLaTarjeta, esRechazoDeTarjetaAjena, esRechazoDelCierre, RONDA_ERRCODE } from '@/lib/data/ronda-libre-cierre'
 import { marcarRespaldosDeRondaCerrada } from '@/lib/ronda/respaldo-local'
 import { confirmarRondaBorrada } from '@/lib/data/ronda-libre-estado'
-import { AVISO_FINALIZAR_SIN_SERVIDOR, AVISO_FINALIZAR_MATCH_SIN_SESION, AVISO_RONDA_NO_EXISTE, AVISO_YA_NO_ESTAS_EN_LA_RONDA, AVISO_RONDA_YA_FINALIZADA } from '@/components/ronda/finalizar-copy'
+import { AVISO_FINALIZAR_SIN_SERVIDOR, AVISO_FINALIZAR_MATCH_SIN_SESION, AVISO_RONDA_NO_EXISTE, AVISO_YA_NO_ESTAS_EN_LA_RONDA, AVISO_RONDA_YA_FINALIZADA, AVISO_FINALIZAR_OTRO_ANOTADOR, AVISO_FINALIZAR_SIN_SESION } from '@/components/ronda/finalizar-copy'
 import { MS_ANTES_DE_ARMAR } from '@/components/ronda/HojaDelScorer'
 import type { ResultadoGuardado } from './useScoreSave'
 import type { HoleData, RondaLibre } from '@/types/ronda'
@@ -431,6 +431,13 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
         const { error: finErr } = await finalizarRondaLibre(supabase, codigo, { jugadorId: activeJugadorId ?? undefined })
         // Sin una respuesta firme (sin red, plazo vencido, 5xx) no sabemos si cerró: no se
         // pasa a "terminada" en falso. Reintentar es seguro: devuelve P0002 si ya había cerrado.
+        // Tarjeta de torneo que anota otro, o sin sesión: la ronda sigue en curso; no hay modal final ni error reportado.
+        if (esCierreQueNoCerroLaTarjeta(finErr)) {
+          addToast(esRechazoDeTarjetaAjena(finErr)
+            ? { ...AVISO_FINALIZAR_OTRO_ANOTADOR, type: 'info', duration: 7000 }
+            : { ...AVISO_FINALIZAR_SIN_SESION, type: 'error', duration: 8000 })
+          return
+        }
         if (finErr && !esRechazoDelCierre(finErr)) {
           void captureError(finErr, { context: 'finalize-ronda.finalizar_ronda_libre', level: 'warning', meta: { codigo } })
           addToast({ ...AVISO_FINALIZAR_SIN_SERVIDOR, type: 'error', duration: 7000 })

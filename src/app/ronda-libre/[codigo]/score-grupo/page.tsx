@@ -46,6 +46,9 @@ import { useParAutomaticoDelCelular } from './hooks/useParAutomaticoDelCelular'
 import { usePasoDeHoyo } from './hooks/usePasoDeHoyo'
 import { useHoyoDado } from './hooks/useHoyoDado'
 import { useAnotadorDeEquipo } from './hooks/useAnotadorDeEquipo'
+import { entregaDeLaTarjeta, useAnotadorVigente } from './hooks/useAnotadorVigente'
+import { TarjetaEnOtroTelefono } from './components/TarjetaEnOtroTelefono'
+import { useTarjetaDeVuelta } from './hooks/useTarjetaDeVuelta'
 import { useGrupoScoreSave } from './hooks/useGrupoScoreSave'
 import { useTeamScoreSave } from './hooks/useTeamScoreSave'
 import { useDrivesDelScorer } from './hooks/useDrivesDelScorer'
@@ -105,6 +108,7 @@ function ScorerDeGrupo() {
     scores, setScores, scoresRef, fuera, setFuera, fueraRef, parMap, holeDataMap, playerHcp, playerDisplayHcp,
     teamEquipos, setTeamEquipos, anotadorNombre, authUserId, conexion, golpesSinSubir,
     unCelularPorEquipo, equiposDeOtroCelular, eleccion, recargar, recargarTrasDejarEquipo, torneo,
+    turnoPintado, repintando, repintarDesdeElServidor,
   } = useRondaGrupoData(codigo)
   // Un celular por equipo: elegir equipo, liberar uno de otro celular y no pisar nunca lo suyo.
   const anotador = useAnotadorDeEquipo({ codigo, recargar, recargarTrasDejarEquipo })
@@ -134,8 +138,20 @@ function ScorerDeGrupo() {
   const esSkins = esFormatoSkins(ronda?.formato_juego)
   const fueraDelHoyo = useMemo(() => (esSkins ? { setFuera, fueraRef } : undefined), [esSkins, setFuera, fueraRef])
   const fueraSkins = esSkins ? fuera : undefined
+  // Tarjeta de torneo con un anotador: si el organizador la pasa a otro teléfono, este deja de anotar.
+  const tarjeta = useAnotadorVigente({ ronda, codigo, userId: authUserId, turnoPintado })
+  const anotadorDeLaTarjeta = useMemo(
+    () => ({ estado: tarjeta.estado, alCambiarElAnotador: tarjeta.releer, turno: tarjeta.turno }),
+    [tarjeta.estado, tarjeta.releer, tarjeta.turno],
+  )
+  // Los cierres (Finalizar / Terminar) leen el anotador antes de cerrar y comparan con el turno pintado.
+  const anotadorDelCierre = { turnoPintado, alCambiarElAnotador: tarjeta.releer }
+  // Se la devolvieron (A→B→A, por turno): repinta desde el servidor (lo que anotó el otro) antes de seguir anotando.
+  useTarjetaDeVuelta({
+    estado: tarjeta.estado, turno: tarjeta.turno, turnoPintado, repintando, hayPendientes: hayPendientes(codigo), repintar: repintarDesdeElServidor,
+  })
   const { saveStatus, guardados, hasUnsaved, setHasUnsaved, pendingScoreConfirm, handleScoreChange, saveAllScores, programarEnvio, enviarYa, pendienteDeEnvio, rondaCerrada, rondaNoExiste, sesionPerdida } =
-    useGrupoScoreSave({ ronda, codigo, currentHole, setScores, scoresRef, parMap, teamEquipos, unCelularPorEquipo: porCelular, fueraDelHoyo, alFaltarUnJugador: recargar })
+    useGrupoScoreSave({ ronda, codigo, currentHole, setScores, scoresRef, parMap, teamEquipos, unCelularPorEquipo: porCelular, fueraDelHoyo, alFaltarUnJugador: recargar, anotador: anotadorDeLaTarjeta })
   // La ronda se borró mientras se anotaba: el guardado ya avisó y limpió la copia local.
   useEffect(() => {
     if (rondaNoExiste) router.push('/dashboard')
@@ -184,7 +200,7 @@ function ScorerDeGrupo() {
   // Equipos de club en neto: el hándicap del club se escribe en la ronda; cerrar lo exige.
   const handicap = useHandicapDeEquipo({ ronda, codigo, authUserId, setTeamEquipos, recargar })
   const { finalizeRound, finalizing, historialPendiente, confirmFinalize, setConfirmFinalize, discardRound, discarding, descarteCerrado, showDiscardConfirm, setShowDiscardConfirm, cierreEnCurso } =
-    useFinalizeGrupo({ handicap, recargar, torneo,
+    useFinalizeGrupo({ handicap, recargar, torneo, anotadorDeLaTarjeta: anotadorDelCierre,
       ronda, codigo, hoyos: ordenHoyos, scores, setScores, parMap, teamEquipos, completarEquiposConPar, matchResult,
       authUserId, enviarPendientes: saveAllScores, fuera: fueraSkins, retirosDelTorneo: retiro.deTorneo ? retiro.retiros : undefined,
       // Timba y Skins: al cerrar no se inventan pares (solo el hoyo en pantalla, si alguien lo anotó) ni desde un retiro.
@@ -195,17 +211,20 @@ function ScorerDeGrupo() {
     ronda, codigo, hoyos: ordenHoyos, teamEquipos, authUserId, hoyoEnPantalla: currentHole,
     // `par` es el del hoyo en pantalla (`useGrupoScoreboard`, más abajo): se lee al tocar, no al renderizar.
     confirmarHoyoEnPantalla: () => confirmarHoyo(currentHole, par), completarEquiposConPar, enviarPendientes: saveAllScores, cierreEnCurso, recargar,
-    handicap,
+    handicap, anotadorDeLaTarjeta: anotadorDelCierre,
   })
   const cerrando = finalizing || terminando
-  useIrAlResultadoSiCerrada({ rondaCerrada, finalizing: cerrando, codigo, torneo, historialPendiente, ronda, userId: authUserId, scores, equipos: teamEquipos })
+  // La tarjeta ya no es de este teléfono: con la ronda cerrada se queda en su pantalla (dice qué no entró).
+  useIrAlResultadoSiCerrada({
+    rondaCerrada, finalizing: cerrando || tarjeta.estado !== 'anota', codigo, torneo, historialPendiente, ronda, userId: authUserId, scores, equipos: teamEquipos,
+  })
   // Con el aviso de sesión, "Iniciar sesión" navega a propósito y los golpes quedan en el teléfono: sin advertencia.
   useBeforeUnloadWarning(hasUnsaved && !sesionPerdida)
   // Mientras se finaliza o se descarta, o mientras cambia quién anota un equipo: ni golpes, ni finalizar, ni descartar (`tarjetaCongelada`).
-  const congelada = tarjetaCongelada({ finalizing, discarding, anotadorEnCurso: anotador.enCurso, terminando })
+  const congelada = tarjetaCongelada({ finalizing, discarding, anotadorEnCurso: anotador.enCurso, terminando, repintando })
   // Drives del scramble (solo los equipos que los anotan; en el resto, nada cambia).
   const drivesDe = useDrivesDelScorer({
-    codigo, drivesMinimo: ronda?.drives_minimo ?? null, teamEquipos, setTeamEquipos, ordenHoyos, currentHole, conexion, deshabilitado: congelada,
+    codigo, drivesMinimo: ronda?.drives_minimo ?? null, teamEquipos, setTeamEquipos, ordenHoyos, currentHole, conexion, deshabilitado: congelada, turnoPintado,
   })
 
   const board = useGrupoScoreboard({
@@ -281,6 +300,10 @@ function ScorerDeGrupo() {
     )
   }
   if (!ronda) return <ScorerMessageScreen message="No se pudo cargar la ronda" codigo={codigo} />
+  if (tarjeta.estado !== 'anota') {
+    const entrega = entregaDeLaTarjeta({ entregando: tarjeta.estado === 'entregando', sinEnviar: pendienteDeEnvio, sesionPerdida, rondaCerrada })
+    return <TarjetaEnOtroTelefono codigo={codigo} nombre={tarjeta.nombre} entrega={entrega} entrego={tarjeta.entrego} apartados={tarjeta.apartados} />
+  }
 
   // Admin es quien opera la UI. Si admin es jugador de la ronda, usar su tee.
   // Sino fallback al tee default de la ronda (r.tees).
@@ -536,6 +559,7 @@ function ScorerDeGrupo() {
         finalizing={cerrando}
         terminaEquipo={unCelularPorEquipo}
         congelada={congelada}
+        actualizando={repintando}
         onPrev={nav.goToPrevHole}
         onNext={siguienteConDrive}
         onFinalize={() => cerrarSiNoFrena(unCelularPorEquipo ? terminar : finalizeRound)}

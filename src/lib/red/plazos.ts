@@ -27,6 +27,12 @@ export const PLAZO_LECTURA_INDICE_MS = 10_000
  */
 export const PLAZO_TARJETA_VIGENTE_MS = 10_000
 
+/**
+ * Sondeo del anotador vigente de una tarjeta de torneo (`leerAnotadorVigente`, cada 20 s): una lectura chica en
+ * segundo plano; si no contesta, se reintenta en el próximo sondeo.
+ */
+export const PLAZO_ANOTADOR_VIGENTE_MS = 8_000
+
 /** Chequeo de salud del banner de estado (`/api/health`). */
 export const PLAZO_SALUD_MS = 10_000
 

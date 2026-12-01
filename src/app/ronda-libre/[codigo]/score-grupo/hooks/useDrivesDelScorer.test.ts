@@ -1,6 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { EquipoDelScorer } from '@/lib/data/ronda-libre-scorer'
 
 const mocks = vi.hoisted(() => ({ rpc: vi.fn(), toast: vi.fn() }))
@@ -12,6 +12,7 @@ vi.mock('@/lib/data/ronda-libre-scores', () => ({ marcarDriveEquipo: mocks.rpc }
 
 import { useDrivesDelScorer } from './useDrivesDelScorer'
 import { hayDrivesPendientes } from '@/lib/ronda/drives-pendientes'
+import { recordarTurnoDelAnotador } from '@/lib/ronda/score-storage'
 
 const H18 = Array.from({ length: 18 }, (_, i) => i + 1)
 const base: EquipoDelScorer = {
@@ -102,5 +103,74 @@ describe('useDrivesDelScorer', () => {
     const drives = Object.fromEntries(H18.slice(0, 15).map(h => [String(h), 0]))
     const { result } = montar([{ ...conDrives, drives }])
     expect(result.current.drives[0]?.aviso).toMatch(/^A Pedro le faltan 4 drives/)
+  })
+})
+
+// Revisión Fable PR2 2ª vuelta (P2-2): la tarjeta de torneo vuelve a este teléfono (A→B→A) y se repinta desde el servidor.
+describe('useDrivesDelScorer — tarjeta repintada', () => {
+  const montarConTurno = (conexion: string) => renderHook(
+    ({ turno, equipos }: { turno: number; equipos: EquipoDelScorer[] | null }) => {
+      const [teamEquipos, setTeamEquipos] = useState([conDrives])
+      useEffect(() => { if (equipos) setTeamEquipos(equipos) }, [equipos])
+      const drivesDe = useDrivesDelScorer({
+        codigo: 'DRV1', drivesMinimo: 4, teamEquipos, setTeamEquipos, ordenHoyos: H18, currentHole: 3, conexion,
+        deshabilitado: false, turnoPintado: turno,
+      })
+      return { drives: teamEquipos.map(drivesDe) }
+    },
+    { initialProps: { turno: 0, equipos: null as EquipoDelScorer[] | null } },
+  )
+  const deB = { ...conDrives, drives: { '1': 0, '2': 0, '3': 2 } }
+
+  beforeEach(() => recordarTurnoDelAnotador('DRV1', 0))
+  afterEach(() => recordarTurnoDelAnotador('DRV1', null))
+
+  it('lo que A confirmó antes no tapa el drive que marcó B', async () => {
+    mocks.rpc.mockResolvedValue({ drives: { '1': 0, '2': 0, '3': 1 }, error: null })
+    const { result, rerender } = montarConTurno('ok')
+    act(() => result.current.drives[0]!.elegir(1))
+    await waitFor(() => expect(hayDrivesPendientes('DRV1')).toBe(false))
+    expect(result.current.drives[0]?.driveDelHoyo).toBe(1)
+    recordarTurnoDelAnotador('DRV1', 2)
+    rerender({ turno: 2, equipos: [deB] })
+    await waitFor(() => expect(result.current.drives[0]?.driveDelHoyo).toBe(2))
+  })
+
+  it('un drive en cola del turno anterior no se pinta encima de lo leído', async () => {
+    mocks.rpc.mockResolvedValue(SIN_SENAL)
+    const { result, rerender } = montarConTurno('sin_conexion')
+    act(() => result.current.drives[0]!.elegir(3))
+    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledTimes(1))
+    expect(result.current.drives[0]?.driveDelHoyo).toBe(3)
+    recordarTurnoDelAnotador('DRV1', 2)
+    rerender({ turno: 2, equipos: [deB] })
+    await waitFor(() => expect(result.current.drives[0]?.driveDelHoyo).toBe(2))
+  })
+
+  // Revisión Fable 3ª vuelta: al volver la señal, la cola del turno anterior se vacía sin mandar (rebotaría P0003) y
+  // el anotador vigente no ve «La ronda ya no acepta cambios de este teléfono».
+  it('al volver la señal, la cola del turno anterior no se reenvía ni avisa', async () => {
+    mocks.rpc.mockResolvedValue(SIN_SENAL)
+    const sinSenal = montarConTurno('sin_conexion')
+    act(() => sinSenal.result.current.drives[0]!.elegir(3))
+    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledTimes(1))
+    expect(hayDrivesPendientes('DRV1')).toBe(true)
+    sinSenal.unmount()
+    // La tarjeta volvió repintada (turno 2) y vuelve la señal: el reenvío al abrir encuentra la cola del turno 0.
+    recordarTurnoDelAnotador('DRV1', 2)
+    mocks.rpc.mockResolvedValue({ drives: null, error: { code: 'P0003', details: 'tarjeta_de_otro_anotador', message: 'RONDA_FORBIDDEN' } })
+    montarConTurno('ok')
+    await waitFor(() => expect(hayDrivesPendientes('DRV1')).toBe(false))
+    expect(mocks.rpc).toHaveBeenCalledTimes(1)
+    expect(mocks.toast).not.toHaveBeenCalled()
+  })
+
+  it('un drive que rebota por otro anotador (pantalla sin repintar) sale de la cola sin el aviso de «ya no acepta cambios»', async () => {
+    mocks.rpc.mockResolvedValue({ drives: null, error: { code: 'P0003', details: 'tarjeta_de_otro_anotador', message: 'RONDA_FORBIDDEN' } })
+    const { result } = montarConTurno('ok')
+    act(() => result.current.drives[0]!.elegir(1))
+    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(hayDrivesPendientes('DRV1')).toBe(false))
+    expect(mocks.toast).not.toHaveBeenCalled()
   })
 })

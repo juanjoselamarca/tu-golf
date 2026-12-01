@@ -10,7 +10,8 @@ import { useFinalizeGrupo } from '@/app/ronda-libre/[codigo]/score-grupo/hooks/u
 import { hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { leerPendientes, leerRechazados, hayPendientes, apartarRechazados } from '@/lib/ronda/score-storage'
 import { contarHoyosPendientes, leerRespaldoPendiente } from '@/lib/ronda/respaldo-local'
-import { AVISO_FINALIZAR_SIN_SERVIDOR, AVISO_RONDA_YA_FINALIZADA, avisoTarjetasNoGuardadas } from '@/components/ronda/finalizar-copy'
+import { AVISO_FINALIZAR_OTRO_ANOTADOR, AVISO_FINALIZAR_SIN_SERVIDOR, AVISO_RONDA_YA_FINALIZADA, avisoTarjetasNoGuardadas } from '@/components/ronda/finalizar-copy'
+import type { AnotadorVigente } from '@/lib/data/anotador-de-tarjeta'
 
 const push = vi.fn()
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: vi.fn() }) }))
@@ -56,6 +57,10 @@ vi.mock('@/lib/data/ronda-libre-finalizar', async () => {
     avisarAlCoachRondaNueva: vi.fn(),
   }
 })
+
+// Anotador vigente de una tarjeta de torneo (`compuertaDelAnotador`): en ronda libre no se lee nunca.
+const leerAnotadorVigente = vi.fn(async (): Promise<AnotadorVigente | null> => null)
+vi.mock('@/lib/data/anotador-de-tarjeta', () => ({ leerAnotadorVigente: (...a: unknown[]) => leerAnotadorVigente(...(a as [])) }))
 
 const PAR: Record<number, number> = { 10: 4, 11: 3, 12: 4, 13: 4, 14: 3, 15: 4, 16: 4, 17: 5, 18: 5 }
 const back9 = hoyosDeLaRonda(10, 9)
@@ -106,6 +111,8 @@ describe('Finalizar (grupo) usa la clasificación del envío', () => {
     expect(finalizarRondaLibre).toHaveBeenCalledTimes(1)
     expect(localStorage.getItem('ronda_grupo_ABC')).toBeNull()
     expect(push).toHaveBeenCalledWith('/ronda-libre/ABC?finished=true')
+    // Ronda libre: la compuerta del anotador no hace ninguna lectura extra.
+    expect(leerAnotadorVigente).not.toHaveBeenCalled()
   })
 
   it('P0001 con la ronda CERRADA (el RPC busca la fila antes del estado): no es "sin servidor"; historial sí, cierre no, golpes guardados', async () => {
@@ -371,5 +378,70 @@ describe('golpes rechazados y correcciones del marcador', () => {
     const { result } = montar(ronda, [equipo])
     await act(async () => { await result.current.save.saveAllScores(undefined, { reintentarRechazados: true }) })
     expect(saveRondaEquiposScores).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ equipoId: 'e1', delta: { 10: 4 } }))
+  })
+})
+
+// Revisión Fable 3ª vuelta (PR2 anotador único): scramble / foursome de torneo con la tarjeta COMPLETA. El envío no
+// lleva golpes (cola vacía), así que nada rebota: sin la compuerta, la pantalla vieja iba al historial y cerraba la ronda.
+describe('Finalizar: compuerta del anotador en una tarjeta de torneo', () => {
+  const llena = Object.fromEntries(back9.map(h => [h, PAR[h]]))
+  const equipo = { id: 'e1', nombre: 'Padre-Hijo', jugadorIds: ['p1', 'p2'], jugadorNombres: ['Ana', 'Beto'], scores: llena } as never
+  const tarjetaDeTorneo = {
+    ...rondaCompleta, formato_juego: 'scramble', admin_mode: true, admin_user_id: 'u1', anotador_turno: 1, grupos_de_torneo: [{ id: 'g1' }],
+  } as never
+  const vigente = (v: Partial<AnotadorVigente>): AnotadorVigente => ({ admin_mode: true, admin_user_id: 'u1', anotador_turno: 1, anotadores_previos: [], ...v })
+
+  function montarTorneo(turnoPintado: number | null = 1) {
+    const releer = vi.fn()
+    const r = renderHook(() => {
+      const [scores, setScores, scoresRef] = useEstadoConRef<Record<string, Record<number, number>>>({})
+      const save = useGrupoScoreSave({ ronda: tarjetaDeTorneo, codigo: 'ABC', currentHole: 18, setScores, scoresRef, parMap: PAR, teamEquipos: [equipo] })
+      const fin = useFinalizeGrupo({
+        ronda: tarjetaDeTorneo, codigo: 'ABC', hoyos: back9, scores, setScores, parMap: PAR, teamEquipos: [equipo],
+        completarEquiposConPar: ((e: unknown) => e) as never, matchResult: null, authUserId: 'u1', enviarPendientes: save.saveAllScores,
+        anotadorDeLaTarjeta: { turnoPintado, alCambiarElAnotador: releer },
+      })
+      return { save, fin }
+    })
+    return { ...r, releer }
+  }
+
+  it('turno del servidor mayor que el pintado (A→B→A): no guarda historial, no cierra, avisa y relee', async () => {
+    leerAnotadorVigente.mockResolvedValue(vigente({ anotador_turno: 3 }))
+    const { result, releer } = montarTorneo(1)
+    await finalizar(result)
+    expect(leerAnotadorVigente).toHaveBeenCalled()
+    expect(saveRondaEquiposScores).not.toHaveBeenCalled()
+    expect(guardarTarjetaEnHistorial).not.toHaveBeenCalled()
+    expect(finalizarRondaLibre).not.toHaveBeenCalled()
+    expect(push).not.toHaveBeenCalled()
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: AVISO_FINALIZAR_OTRO_ANOTADOR.title }))
+    expect(releer).toHaveBeenCalledTimes(1)
+    expect(result.current.fin.finalizing).toBe(false)
+  })
+
+  it('la anota otra cuenta: tampoco cierra', async () => {
+    leerAnotadorVigente.mockResolvedValue(vigente({ admin_user_id: 'u9', anotador_turno: 2 }))
+    const { result } = montarTorneo(1)
+    await finalizar(result)
+    expect(guardarTarjetaEnHistorial).not.toHaveBeenCalled()
+    expect(finalizarRondaLibre).not.toHaveBeenCalled()
+  })
+
+  it('sin respuesta al leer el anotador: «sin servidor», no cierra', async () => {
+    leerAnotadorVigente.mockResolvedValue(null)
+    const { result } = montarTorneo(1)
+    await finalizar(result)
+    expect(addToast).toHaveBeenCalledWith(avisoSinServidor)
+    expect(guardarTarjetaEnHistorial).not.toHaveBeenCalled()
+    expect(finalizarRondaLibre).not.toHaveBeenCalled()
+  })
+
+  it('el mismo anotador con el turno pintado: cierra', async () => {
+    leerAnotadorVigente.mockResolvedValue(vigente({}))
+    const { result } = montarTorneo(1)
+    await finalizar(result)
+    expect(finalizarRondaLibre).toHaveBeenCalledTimes(1)
+    expect(push).toHaveBeenCalledWith('/ronda-libre/ABC?finished=true')
   })
 })

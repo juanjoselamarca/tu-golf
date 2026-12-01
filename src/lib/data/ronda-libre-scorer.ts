@@ -28,6 +28,7 @@ import { teeDelJugador } from '@/golf/ronda-libre/tee-del-jugador'
 import { getTeeYardageColumn } from '@/lib/ronda/helpers'
 import { fetchHoyosDeLaRondaLibre } from './course-holes'
 import { conPlazoCancelable } from '@/lib/red/con-timeout'
+import { captureError } from '@/lib/error-tracking'
 import { esFilaInexistente } from '@/lib/red/codigos-postgrest'
 import { fetchEquiposConAnotador, courseHandicapsDeRonda } from './ronda-libre'
 import type { LeerIndicesDePerfil } from './indices-de-perfil-lectura'
@@ -48,6 +49,13 @@ export const COLUMNAS_RONDA_SCORER =
   'id, codigo, course_name, course_id, tees, holes, fecha, estado, modo_juego, formato_juego, admin_mode, admin_user_id, creador_id, hoyo_inicio, recorridos, es_demo, hcp_pct, drives_minimo, ronda_libre_jugadores(id, nombre, user_id, scores, handicap, handicap_de_inscripcion, tees)'
 
 /**
+ * La tarjeta de torneo con un anotador (migración 20261201100000): turno, anotadores anteriores y los grupos que la
+ * apuntan (`soloLaAnotaSuAnotador`); `admin_mode` y `admin_user_id` ya vienen en `COLUMNAS_RONDA_SCORER`. Fuera del
+ * grant de anon: solo con sesión (scorer de grupo). Las relee `leerAnotadorVigente`.
+ */
+export const COLUMNAS_DEL_ANOTADOR = 'anotador_turno, anotadores_previos, grupos_de_torneo:tournament_groups(id)'
+
+/**
  * Más el orden del juego de una Timba (`reglas_juego`, fuera del grant de anon). Solo el scorer de grupo, que exige
  * sesión antes de leer la ronda (`sesionDelScorer`).
  * Y la X del skins (`fuera_del_hoyo`, migración 20261125100000) en un embebido aparte con alias (`jugadores_fuera`):
@@ -55,7 +63,18 @@ export const COLUMNAS_RONDA_SCORER =
  * (`fueraDesdeLaRonda`).
  */
 export const COLUMNAS_RONDA_SCORER_CON_REGLAS =
-  `${COLUMNAS_RONDA_SCORER}, reglas_juego, jugadores_fuera:ronda_libre_jugadores(id, fuera_del_hoyo)`
+  `${COLUMNAS_RONDA_SCORER}, reglas_juego, jugadores_fuera:ronda_libre_jugadores(id, fuera_del_hoyo), ${COLUMNAS_DEL_ANOTADOR}`
+
+/** `COLUMNAS_RONDA_SCORER_CON_REGLAS` sin `COLUMNAS_DEL_ANOTADOR`: respaldo si la base no tiene la migración del anotador. */
+export const COLUMNAS_RONDA_SCORER_SIN_ANOTADOR = COLUMNAS_RONDA_SCORER_CON_REGLAS.replace(`, ${COLUMNAS_DEL_ANOTADOR}`, '')
+
+/**
+ * Columna inexistente (42703, PGRST204) o relación embebida inexistente (PGRST200): lo que responde PostgREST si la
+ * migración 20261201100000 no está aplicada.
+ */
+function esFaltaDeColumnaDelAnotador(code: string | undefined): boolean {
+  return code === '42703' || code === 'PGRST204' || code === 'PGRST200'
+}
 
 /** Plazo para leer la ronda: con la base saturada PostgREST tardaba 20-80 s (caída 04-oct-2026). */
 export const PLAZO_CARGA_SCORER_MS = 10_000
@@ -96,16 +115,26 @@ export async function fetchRondaLibreParaScorer(
 ): Promise<CargaRondaScorer> {
   try {
     // Al vencer el plazo la lectura se cancela de verdad (no queda ocupando la conexión ni contesta tarde).
-    const { data, error } = await conPlazoCancelable(
+    const leer = (columnas: string) => conPlazoCancelable(
       s => supabase
         .from('rondas_libres')
-        .select(conReglasDelJuego ? COLUMNAS_RONDA_SCORER_CON_REGLAS : COLUMNAS_RONDA_SCORER)
+        .select(columnas)
         .eq('codigo', codigo)
         .abortSignal(s)
         .single(),
       PLAZO_CARGA_SCORER_MS,
       { signal },
     )
+    let { data, error } = await leer(conReglasDelJuego ? COLUMNAS_RONDA_SCORER_CON_REGLAS : COLUMNAS_RONDA_SCORER)
+    // La base todavía sin la migración del anotador (columna o relación inexistente): se relee sin esas columnas y el
+    // scorer sigue como siempre (ronda libre, Timba, skins y torneos sin un anotador). Se reporta: la función queda
+    // apagada hasta aplicar la migración, nunca en silencio.
+    if (conReglasDelJuego && !data && esFaltaDeColumnaDelAnotador(error?.code) && !signal?.aborted) {
+      void captureError(new Error('Scorer sin las columnas del anotador (¿migración 20261201100000 sin aplicar?)'), {
+        context: 'fetchRondaLibreParaScorer', level: 'warning', meta: { code: error?.code },
+      })
+      ;({ data, error } = await leer(COLUMNAS_RONDA_SCORER_SIN_ANOTADOR))
+    }
     // Orden estable de los jugadores: el embebido llega en orden físico, que cambia con cada guardado. En una Timba,
     // el del juego (`reglas_juego`, solo con `conReglasDelJuego`: el scorer de grupo), sin esperar a `GET /juego`.
     if (data) return { estado: 'ok', ronda: conJugadoresOrdenados(data as unknown as RondaLibre) }

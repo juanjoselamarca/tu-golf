@@ -16,7 +16,7 @@ import type { PostgrestError } from '@supabase/supabase-js'
 import { triggerRoundUpdatePush } from '@/lib/round-notifications'
 import type { ScoreSkins } from '@/golf/formats/skins/motor'
 import type { QuitarConcesion } from '@/golf/formats/match-play'
-import { esRechazoDelCierre } from '@/lib/data/ronda-libre-cierre'
+import { esRechazoDelCierre, ANOTADOR_DESACTIVADO_DETAIL, RONDA_ERRCODE } from '@/lib/data/ronda-libre-cierre'
 import { conTimeout } from '@/lib/red/con-timeout'
 
 // Plazo de un guardado de score (y del cierre y el descarte de la ronda): vive en la fuente única de plazos.
@@ -50,6 +50,39 @@ async function rpcConPlazo(llamada: () => RpcResult): Promise<{ data?: unknown; 
 }
 
 type RpcResult = PromiseLike<{ data?: unknown; error: PostgrestError | null }>
+
+/**
+ * ¿La RPC de golpes respondió el centinela de la tarjeta de torneo (migración 20261201100000, rama 'tarde')? El
+ * servidor guardó los golpes como tardíos sin tocar la tarjeta: NO es un guardado.
+ */
+export function esCentinelaDeAnotadorDesactivado(data: unknown): boolean {
+  return typeof data === 'object' && data !== null && (data as Record<string, unknown>).anotador_desactivado === true
+}
+
+/** El centinela como error sintético P0003 (`esRechazoDeAnotadorDesactivado`): quien guarda lo trata como rechazo. */
+function errorDeAnotadorDesactivado(): PostgrestError {
+  return {
+    name: 'PostgrestError',
+    code: RONDA_ERRCODE.FORBIDDEN,
+    message: 'anotador desactivado',
+    details: ANOTADOR_DESACTIVADO_DETAIL,
+    hint: '',
+  } as unknown as PostgrestError
+}
+
+/** Resultado de una RPC de golpes: el centinela pasa a error sintético (y no se avisa a los seguidores: nada cambió). */
+function resultadoDeGolpes(r: { data?: unknown; error: PostgrestError | null }): PostgrestError | null {
+  if (r.error) return r.error
+  return esCentinelaDeAnotadorDesactivado(r.data) ? errorDeAnotadorDesactivado() : null
+}
+
+/**
+ * `p_turno` solo si el teléfono conoce el turno de la tarjeta de torneo (`turnoDeLaCola`). Sin él la RPC usa su
+ * DEFAULT NULL (= anotador vigente, como una app sin turno): las rondas libres no cambian su llamada.
+ */
+function conTurno(args: Record<string, unknown>, turno: number | null | undefined): Record<string, unknown> {
+  return turno == null ? args : { ...args, p_turno: turno }
+}
 
 /**
  * Lo mínimo que necesitamos del cliente (browser o server, con o sin RLS).
@@ -86,25 +119,28 @@ export interface SaveScoresInput {
   delta: Record<string | number, ScoreSkins | QuitarConcesion>
   /** De `nuevaSecuencia()`, para reintentar el mismo contenido. Sin ella, cada llamada es un guardado nuevo. */
   seq?: number
+  /** Turno del anotador con que se anotaron estos golpes (tarjeta de torneo, `turnoDeLaCola`). */
+  turno?: number | null
 }
 
 /**
  * Guarda el delta de puntajes de un jugador (merge atómico en la RPC, audit
  * 2026-05-17 P0 #1) y, si salió bien, avisa a quienes siguen la ronda. El
  * jugadorId viaja con el aviso: un invitado sin cuenta prueba con él que anota
- * en la ronda. Devuelve el error de la RPC tal cual (P0002 = ronda finalizada).
+ * en la ronda. Devuelve el error de la RPC tal cual (P0002 = ronda finalizada); el centinela de la tarjeta de
+ * torneo vuelve como error sintético `ANOTADOR_DESACTIVADO_DETAIL` (los golpes quedaron como tardíos).
  */
 export async function saveRondaLibreScores(
   supabase: RondaLibreWriteClient,
   input: SaveScoresInput,
 ): Promise<{ error: PostgrestError | null }> {
-  const { error } = await rpcConPlazo(() => supabase.rpc('upsert_ronda_libre_scores', {
+  const error = resultadoDeGolpes(await rpcConPlazo(() => supabase.rpc('upsert_ronda_libre_scores', conTurno({
     p_jugador_id: input.jugadorId,
     p_codigo: input.codigo,
     p_delta: toJsonbDelta(input.delta),
     p_seq: input.seq ?? nuevaSecuencia(),
     p_dispositivo: DISPOSITIVO,
-  }))
+  }, input.turno))))
   if (!error) triggerRoundUpdatePush(input.codigo, { jugadorId: input.jugadorId })
   return { error: error ?? null }
 }
@@ -115,20 +151,22 @@ export interface SaveEquipoScoresInput {
   delta: Record<string | number, number>
   /** Un jugador del equipo: con él un invitado sin cuenta prueba que anota en la ronda. */
   jugadorId?: string
+  /** Turno del anotador con que se anotaron estos golpes (tarjeta de torneo, `turnoDeLaCola`). */
+  turno?: number | null
 }
 
-/** Scramble / foursome: el score compartido vive en ronda_equipos. Mismo aviso. */
+/** Scramble / foursome: el score compartido vive en ronda_equipos. Mismo aviso y mismo centinela. */
 export async function saveRondaEquiposScores(
   supabase: RondaLibreWriteClient,
   input: SaveEquipoScoresInput,
 ): Promise<{ error: PostgrestError | null }> {
-  const { error } = await rpcConPlazo(() => supabase.rpc('upsert_ronda_equipos_scores', {
+  const error = resultadoDeGolpes(await rpcConPlazo(() => supabase.rpc('upsert_ronda_equipos_scores', conTurno({
     p_equipo_id: input.equipoId,
     p_codigo: input.codigo,
     p_delta: toJsonbDelta(input.delta),
     p_seq: nuevaSecuencia(),
     p_dispositivo: DISPOSITIVO,
-  }))
+  }, input.turno))))
   if (!error) triggerRoundUpdatePush(input.codigo, { jugadorId: input.jugadorId })
   return { error: error ?? null }
 }
@@ -208,16 +246,18 @@ export async function marcarRetiroTimba(
  * Drive del scramble (`@/golf/formats/drives-scramble`): quién tiró el drive del equipo en un hoyo (`jugador` =
  * índice en `drive_jugadores`), o `jugador: null` para desmarcarlo. Último valor gana; sin `seq`: el envío de un
  * equipo va en serie (`drives-pendientes.ts`). `drives` = los drives del equipo como quedaron en el servidor.
+ * `turno`: el del anotador de la tarjeta de torneo; un drive de un anotador desactivado no se captura (P0003
+ * `TARJETA_DE_OTRO_ANOTADOR_DETAIL`, definitivo en la cola de drives).
  */
 export async function marcarDriveEquipo(
   supabase: RondaLibreWriteClient,
-  input: { codigo: string; equipoId: string; hoyo: number; jugador: number | null },
+  input: { codigo: string; equipoId: string; hoyo: number; jugador: number | null; turno?: number | null },
 ): Promise<{ drives: unknown; error: PostgrestError | null }> {
-  const { data, error } = await rpcConPlazo(() => supabase.rpc('marcar_drive_equipo', {
+  const { data, error } = await rpcConPlazo(() => supabase.rpc('marcar_drive_equipo', conTurno({
     p_equipo_id: input.equipoId,
     p_codigo: input.codigo,
     p_hoyo: input.hoyo,
     p_jugador: input.jugador,
-  }))
+  }, input.turno)))
   return { drives: error ? null : data ?? null, error: error ?? null }
 }

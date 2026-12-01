@@ -975,3 +975,15 @@ Fuera de alcance (pendiente):
 - **Hallazgo (fuera de alcance):** en un torneo en curso, un jugador del roster SIN fila en `rounds`
   ve la tarjeta habilitada; lo que anota no se guarda ni se avisa (`guardarHoyo` sale sin `roundId`).
   Visto en `copa-cabros-mo7nce53` (4 de 5 jugadores sin ronda).
+
+## Excepción de torneo inminente — un anotador por tarjeta de torneo, PR2 (30-nov-2026, LB Open 10-dic)
+
+El PR2 de "un solo anotador por tarjeta de torneo" tocó dos archivos sucios del scorer de grupo sin refactorizarlos
+primero (excepción de torneo inminente de `CLAUDE.md` → "El que toca, ordena"). La lógica nueva quedó fuera de ellos:
+predicados en `src/golf/ronda-libre/permisos.ts`, sondeo en `score-grupo/hooks/useAnotadorVigente.ts`, lectura en
+`src/lib/data/anotador-de-tarjeta.ts` y la pantalla en `score-grupo/components/TarjetaEnOtroTelefono.tsx`.
+
+| # | Archivo | LOC | Qué se le agregó | Refactor pendiente |
+|---|---|---|---|---|
+| 1 | `src/app/ronda-libre/[codigo]/score-grupo/hooks/useGrupoScoreSave.ts` | 678 | Input `anotador` (corta toques, copia de pantalla y reenvíos; entrega la cola al pasar a 'entregando'), turno de la cola en cada envío y las dos ramas de rechazo por otro anotador. | Partir: cola/envío (`enviarCola`), clasificación de rechazos y efectos de sincronización en módulos propios con tests. Después del 10-dic. |
+| 2 | `src/app/ronda-libre/[codigo]/score-grupo/page.tsx` | 626 | Llamada a `useAnotadorVigente`, relectura al devolverle la tarjeta y el retorno temprano a `TarjetaEnOtroTelefono`. | Sacar a hooks el armado de avisos/hojas de cierre y el render de tarjetas por formato. Después del 10-dic. |

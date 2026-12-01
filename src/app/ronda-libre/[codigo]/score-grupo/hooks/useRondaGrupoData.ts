@@ -10,7 +10,7 @@ import { createClient } from '@/lib/supabase'
 import { captureError } from '@/lib/error-tracking'
 import { isSharedBallFormat, isTeamFormat } from '@/golf/formats'
 import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
-import { anotaLaRonda } from '@/golf/ronda-libre/permisos'
+import { abreComoAnotadorAnterior, anotaLaRonda } from '@/golf/ronda-libre/permisos'
 import {
   entradaAlScorerDeEquipos, equiposDeOtroCelular, equiposPorTerminar, equipoTerminado, unCelularPorEquipo, nombreDelAnotadorDelCelular, NOMBRE_ANOTADOR_GENERICO,
 } from '@/golf/ronda-libre/anotador-de-equipo'
@@ -34,6 +34,7 @@ import {
 import { sesionDelScorer } from '@/lib/auth/sesion-del-scorer'
 import {
   loadGroupScores,
+  olvidarRespaldoDeGolpes,
   loadGroupFuera,
   loadGroupTeamScores,
   leerPendientes,
@@ -44,6 +45,7 @@ import {
   clearScorerGrupoSnapshot,
   type ScorerGrupoSnapshot,
   limpiarCopiaLocalDeRonda,
+  hayPendientes,
 } from '@/lib/ronda/score-storage'
 import { useRefreshOnResume } from '@/hooks/ronda/useRefreshOnResume'
 import type { HoleData, RondaLibre } from '@/types/ronda'
@@ -112,6 +114,15 @@ export interface RondaGrupoData {
   recargar: () => Promise<void>
   /** Igual que `recargar`, tras «Dejar este equipo»: vuelve a elegir equipo sin el aviso «Ya no anotas». */
   recargarTrasDejarEquipo: () => Promise<void>
+  /** Turno del anotador de la ronda pintada (tarjeta de torneo; `null` hasta pintar). */
+  turnoPintado: number | null
+  /** Repintando desde el servidor (`repintarDesdeElServidor`): la pantalla no acepta golpes. */
+  repintando: boolean
+  /**
+   * La tarjeta de torneo volvió a este teléfono con un turno nuevo y la cola vacía (A→B→A): borra el respaldo local de
+   * golpes y repinta desde el servidor (lo que anotó el otro teléfono). Sin señal, se repinta con la próxima lectura.
+   */
+  repintarDesdeElServidor: () => Promise<void>
 }
 
 type Carga =
@@ -180,7 +191,10 @@ async function cargarDelServidor(codigo: string, signal: AbortSignal): Promise<C
   // Team formats MUST use score-grupo (individual scoring doesn't support them).
   // Non-team rounds require admin_mode + matching admin user (`anotaLaRonda`, la misma regla que usa /score).
   // Timba libre y Skins: quien no anota va a la ronda en vivo (el individual nunca se usa en esos juegos).
-  if (!isTeamFormat(r.formato_juego) && !anotaLaRonda(r, userId)) {
+  // Tarjeta de torneo que este teléfono anotaba y pasó a otro: entra igual, para entregar lo pendiente y ver a quién
+  // pasó (`TarjetaEnOtroTelefono`); no anota nada nuevo (`useAnotadorVigente`).
+  const anotadorAnterior = abreComoAnotadorAnterior(r, userId, hayPendientes(codigo))
+  if (!isTeamFormat(r.formato_juego) && !anotaLaRonda(r, userId) && !anotadorAnterior) {
     const a = esJuegoConPlata(r.formato_juego) ? `/ronda-libre/${codigo}` : `/ronda-libre/${codigo}/score`
     return { tipo: 'redirigir', a, reemplazar: true }
   }
@@ -203,7 +217,7 @@ async function cargarDelServidor(codigo: string, signal: AbortSignal): Promise<C
     // un celular: solo quien puede anotar la ronda; el resto, a la ronda en vivo).
     if (isTeamFormat(r.formato_juego)) {
       const entrada = entradaAlScorerDeEquipos(r, equipos, userId, leerEquiposTomados(codigo))
-      if (entrada === 'en_vivo') return { tipo: 'redirigir', a: `/ronda-libre/${codigo}`, reemplazar: true }
+      if (entrada === 'en_vivo' && !anotadorAnterior) return { tipo: 'redirigir', a: `/ronda-libre/${codigo}`, reemplazar: true }
       if (entrada === 'elegir_equipo') return { tipo: 'elegir_equipo', ronda: r, equipos }
     }
     // Identidad del anotador (`nombreDelAnotadorDelCelular`): nunca el correo. Su perfil se lee solo si la ronda no
@@ -295,6 +309,14 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
 
   /** ¿Ya hay una ronda en pantalla? (la recarga de fondo no toca golpes ni hoyo) */
   const cargadaRef = useRef(false)
+  /**
+   * La tarjeta de torneo volvió a este teléfono (`repintarDesdeElServidor`): la próxima lectura buena repinta los
+   * golpes desde el servidor en vez de dejar los de pantalla. Mientras tanto la pantalla está congelada (`repintando`).
+   */
+  const repintarRef = useRef(false)
+  const [repintando, setRepintando] = useState(false)
+  /** Turno del anotador de la ronda que se pintó (tarjeta de torneo): la página repinta si vuelve con uno mayor. */
+  const [turnoPintado, setTurnoPintado] = useState<number | null>(null)
   /**
    * La corrida de lecturas en vuelo (una o más vueltas). Quien pide leer mientras hay una recibe ESTA promesa, que no
    * se resuelve hasta la vuelta que atiende su pedido: `useAnotadorDeEquipo` espera la lista de verdad nueva tras
@@ -394,6 +416,7 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
     setTeamEquipos(equiposIniciales)
     setGolpesSinSubir(Object.keys(pend).length > 0)
     setCurrentHole(hoyoInicial(r, initialScores, equiposIniciales, undefined, initialFuera))
+    setTurnoPintado(r.anotador_turno ?? 0)
     cargadaRef.current = true
     setLoadError(null)
     setLoading(false)
@@ -437,7 +460,16 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
         setEleccion(null)
         saveScorerGrupoSnapshot(codigo, c.snap)
         aplicarMetadatos(c.snap)
-        if (!cargadaRef.current) pintarPrimeraVez(c.ronda, false, c.snap.teamEquipos as EquipoDelScorer[])
+        if (repintarRef.current) {
+          // Volvió la tarjeta: sin cola, el respaldo local es de antes y lo del servidor (lo que anotó el otro) manda.
+          // Con cola (se anotó algo entre medio) no se borra nada: lo pendiente igual va por encima al pintar.
+          // El pedido se suelta DESPUÉS de pintar: si pintar lanza, sigue pedido y el reintento de 15 s lo repite.
+          olvidarRespaldoDeGolpes(codigo)
+          pintarPrimeraVez(c.ronda, false, c.snap.teamEquipos as EquipoDelScorer[])
+          repintarRef.current = false
+          setRepintando(false)
+        }
+        else if (!cargadaRef.current) pintarPrimeraVez(c.ronda, false, c.snap.teamEquipos as EquipoDelScorer[])
         setConexion('ok')
         return
       }
@@ -497,6 +529,9 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
               context: 'score_grupo_load', level: errorDeLecturaReportadoRef.current ? 'warning' : 'error',
             })
             errorDeLecturaReportadoRef.current = true
+            // Repintando una tarjeta que volvió (`repintando` congela la pantalla): sin esto quedaba congelada para
+            // siempre. Como sin señal, corre el reintento de 15 s, que vuelve a pedir el repintado.
+            if (repintarRef.current) setConexion('sin_conexion')
             if (!cargadaRef.current && !eligiendoRef.current) {
               setConexion('sin_conexion')
               setLoadError(MENSAJE_SCORER_SIN_CONEXION)
@@ -517,6 +552,7 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
   }, [leerUnaVez])
   const recargar = useCallback(() => cargar(), [cargar])
   const recargarTrasDejarEquipo = useCallback(() => { dejoElEquipoRef.current = true; return cargar() }, [cargar])
+  const repintarDesdeElServidor = useCallback(() => { repintarRef.current = true; setRepintando(true); return cargar() }, [cargar])
 
   // Vida por `codigo`. Al desmontar (o con un `codigo` nuevo) muere la vida y se cancela la vuelta en curso: su fetch se
   // corta, lo que llegue tarde no navega ni pinta, y ninguna vuelta encolada arranca. Va ANTES de la carga inicial: con
@@ -553,6 +589,7 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
     anotadorNombre, authUserId,
     conexion, golpesSinSubir,
     unCelularPorEquipo: unCelular, equiposDeOtroCelular: ajenos, eleccion, recargar, recargarTrasDejarEquipo,
+    turnoPintado, repintando, repintarDesdeElServidor,
     torneo,
   }
 }

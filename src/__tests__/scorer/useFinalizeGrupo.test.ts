@@ -84,7 +84,7 @@ const completarEquiposConPar = vi.fn((eqs: EquipoT[], hoyos: readonly number[]) 
   const faltan = hoyos.filter(h => e.scores[String(h)] == null)
   return faltan.length === 0 ? e : { ...e, scores: { ...e.scores, ...Object.fromEntries(faltan.map(h => [String(h), PAR[h]])) } }
 }))
-function montar(opts: { ronda?: typeof rondaBase; scores?: Record<string, Record<number, number>>; teamEquipos?: unknown[]; authUserId?: string | null; timba?: { retiros: Record<string, number>; enviarMarcas: () => Promise<boolean>; hoyoEnPantalla: number }; fuera?: Record<string, Record<number, true>>; enviarMarcas?: () => Promise<boolean>; handicap?: { pedirSiFalta: (e: unknown[]) => boolean }; recargar?: () => Promise<void>; torneo?: unknown } = {}) {
+function montar(opts: { ronda?: typeof rondaBase; scores?: Record<string, Record<number, number>>; teamEquipos?: unknown[]; authUserId?: string | null; timba?: { retiros: Record<string, number>; enviarMarcas: () => Promise<boolean>; hoyoEnPantalla: number }; fuera?: Record<string, Record<number, true>>; enviarMarcas?: () => Promise<boolean>; handicap?: { pedirSiFalta: (e: unknown[]) => boolean }; recargar?: () => Promise<void>; anotadorDeLaTarjeta?: { turnoPintado: number | null; alCambiarElAnotador: () => void }; torneo?: unknown } = {}) {
   const r = opts.ronda ?? rondaBase
   return renderHook(() => {
     const [scores, setScores] = useState(opts.scores ?? { p1: { 10: 4, 11: 3, 12: 4, 13: 4, 14: 3, 15: 4, 16: 4, 17: 5 }, p2: { 10: 5 } })
@@ -92,7 +92,7 @@ function montar(opts: { ronda?: typeof rondaBase; scores?: Record<string, Record
       ronda: r as never, codigo: 'ABC', hoyos: back9, scores, setScores, parMap: PAR,
       teamEquipos: (opts.teamEquipos ?? []) as never, completarEquiposConPar: completarEquiposConPar as never, matchResult: null,
       authUserId: opts.authUserId === undefined ? 'u1' : opts.authUserId, enviarPendientes, timba: opts.timba, fuera: opts.fuera, enviarMarcas: opts.enviarMarcas,
-      handicap: opts.handicap as never, recargar: opts.recargar, torneo: opts.torneo as never,
+      handicap: opts.handicap as never, recargar: opts.recargar, anotadorDeLaTarjeta: opts.anotadorDeLaTarjeta, torneo: opts.torneo as never,
     })
     return { scores, fin }
   })
@@ -406,6 +406,23 @@ describe('useFinalizeGrupo', () => {
     expect(push).not.toHaveBeenCalled()
     expect(result.current.fin.finalizing).toBe(false)
     expect(limpiarCopiaLocalDeRonda).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['tarjeta_de_otro_anotador', 'No se finalizó'],
+    ['sin sesión', 'Inicia sesión para finalizar'],
+  ])('tarjeta de torneo: el cierre rechazado con "%s" no navega a «terminada», avisa y no reporta error', async (details, titulo) => {
+    finalizarRondaLibre.mockResolvedValue({ finalizada: false, error: { code: 'P0003', details } })
+    const alCambiarElAnotador = vi.fn()
+    const { result } = montar({ anotadorDeLaTarjeta: { turnoPintado: null, alCambiarElAnotador } })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    expect(push).not.toHaveBeenCalled()
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: titulo }))
+    expect(captureError).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'score_grupo_finalize_update_estado' }))
+    expect(cerrarCopiaLocalAlFinalizar).not.toHaveBeenCalled()
+    // Otro anotador: la pantalla relee quién anota; sin sesión no hay nada que releer.
+    expect(alCambiarElAnotador).toHaveBeenCalledTimes(details === 'tarjeta_de_otro_anotador' ? 1 : 0)
   })
 
   it('cierre exitoso borra la copia local del scorer de grupo', async () => {

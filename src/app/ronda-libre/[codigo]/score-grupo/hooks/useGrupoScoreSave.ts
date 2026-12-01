@@ -5,7 +5,11 @@ import type React from 'react'
 import { createClient } from '@/lib/supabase'
 import { captureError } from '@/lib/error-tracking'
 import { saveRondaLibreScores, saveRondaEquiposScores, ERRCODE_SIN_RESPUESTA } from '@/lib/data/ronda-libre-scores'
-import { RONDA_ERRCODE, esNoReintentable, esRechazoDeEquipoAjeno, esRechazoDeEquipoTerminado, esRechazoQueDescarta, rechazoQuePuedeSerSesion } from '@/lib/data/ronda-libre-cierre'
+import {
+  RONDA_ERRCODE, esNoReintentable, esRechazoDeAnotadorDesactivado, esRechazoDeEquipoAjeno, esRechazoDeEquipoTerminado, esRechazoDeTarjetaAjena,
+  esRechazoQueDescarta, rechazoQuePuedeSerSesion,
+} from '@/lib/data/ronda-libre-cierre'
+import type { EstadoDelAnotador } from '@/golf/ronda-libre/permisos'
 import { sesionDelScorer } from '@/lib/auth/sesion-del-scorer'
 import { addToast } from '@/hooks/useToast'
 import { haptic } from '@/lib/ronda/helpers'
@@ -24,6 +28,9 @@ import {
   confirmarRechazados,
   olvidarRechazado,
   saveGroupFuera,
+  turnoDeLaCola,
+  turnoDelAnotador,
+  marcarEntregaTardia,
   type ValorPendiente,
 } from '@/lib/ronda/score-storage'
 import { esFueraDelHoyo, estaFueraDelHoyo, soloGolpes, type FueraPorJugador } from '@/golf/formats/skins/fuera-del-hoyo'
@@ -123,6 +130,11 @@ export interface ResultadoEnvio {
   sesionPerdida?: boolean
   /** Rebotó un golpe de un equipo ya terminado (apartado y avisado): «Terminar mi equipo» no sigue. */
   equipoTerminado?: boolean
+  /**
+   * Tarjeta de torneo: en este envío el servidor dijo que la anota otro (centinela: guardó lo enviado como tardío, o
+   * tarjeta ajena). Lo de esta pantalla ya no es la tarjeta: el cierre no sigue.
+   */
+  otroAnotador?: boolean
 }
 
 /**
@@ -168,6 +180,16 @@ export function useGrupoScoreSave(input: {
   }
   /** La ronda sigue viva pero un jugador ya no está (Skins editado en otro lado): la pantalla relee la ronda. */
   alFaltarUnJugador?: () => void
+  /**
+   * Tarjeta de torneo con un anotador (`useAnotadorVigente`). Sin esto (ronda libre, Timba) nada cambia.
+   *  - `estado` distinto de 'anota': no se anota ni se reenvía nada nuevo; lo que quedó en la cola se entrega
+   *    ('entregando' lo manda ya) y el servidor lo guarda como tardío (nada se pierde).
+   *  - `alCambiarElAnotador`: el servidor dijo que la tarjeta la anota otro (centinela o P0003
+   *    `tarjeta_de_otro_anotador`): la pantalla relee el anotador sin esperar el próximo sondeo.
+   *  - `turno`: el turno VIGENTE de la tarjeta (`useAnotadorVigente.turno`, no el pintado). El reenvío de confirmación
+   *    se salta si cambió entre que se agendó y que dispara (A→B→A: la copia de esta pantalla es de antes).
+   */
+  anotador?: { estado: EstadoDelAnotador; alCambiarElAnotador: () => void; turno?: number | null }
 }): GrupoScoreSave {
   const { ronda, codigo, currentHole, setScores, scoresRef, parMap } = input
 
@@ -189,6 +211,11 @@ export function useGrupoScoreSave(input: {
   const avisoDefinitivoRef = useRef(false)
   /** Tarjetas rechazadas en firme en esta sesión y todavía no aceptadas (id → código del rechazo). */
   const rechazadasRef = useRef(new Map<string, string>())
+  /**
+   * Cuántos ciclos de envío vieron que la tarjeta la anota otro (centinela o ajena). Un contador, no un booleano: un
+   * envío lo compara antes y después, y la vuelta extra anidada (`sincronizarRef`) no le borra lo visto.
+   */
+  const otroAnotadorVistoRef = useRef(0)
   /** Tarjetas que el servidor confirmó fuera de la ronda (P0001 con la ronda viva): apartadas, no bloquean. */
   const fueraDeRondaRef = useRef(new Set<string>())
   /**
@@ -233,6 +260,14 @@ export function useGrupoScoreSave(input: {
   useEffect(() => { porCelularRef.current = input.unCelularPorEquipo }, [input.unCelularPorEquipo])
   const alFaltarUnJugadorRef = useRef(input.alFaltarUnJugador)
   useEffect(() => { alFaltarUnJugadorRef.current = input.alFaltarUnJugador }, [input.alFaltarUnJugador])
+  // Tarjeta de torneo que este teléfono ya no anota (o que entrega una cola de otro turno): no entra nada nuevo.
+  const estadoDelAnotador = input.anotador?.estado ?? 'anota'
+  const escrituraCortadaRef = useRef(estadoDelAnotador !== 'anota')
+  useEffect(() => { escrituraCortadaRef.current = estadoDelAnotador !== 'anota' }, [estadoDelAnotador])
+  const alCambiarElAnotadorRef = useRef(input.anotador?.alCambiarElAnotador)
+  useEffect(() => { alCambiarElAnotadorRef.current = input.anotador?.alCambiarElAnotador }, [input.anotador?.alCambiarElAnotador])
+  const turnoVigenteRef = useRef(input.anotador?.turno ?? null)
+  useEffect(() => { turnoVigenteRef.current = input.anotador?.turno ?? null }, [input.anotador?.turno])
   // La X se lee de su ref al día (`useEstadoConRef`); fuera del skins no hay mapa ni tecla. `fuenteFueraRef` solo
   // cambia una vez (al cargar la ronda y saber que es skins): lo leen los reenvíos programados, que viven más que un render.
   const sinFueraRef = useRef<FueraPorJugador>({})
@@ -244,7 +279,8 @@ export function useGrupoScoreSave(input: {
   /* ── Envía TODO lo pendiente (jugadores y equipos) ── */
   const enviarTodo = useCallback(async (overrideScores?: Record<string, Record<number, number>>) => {
     if (!ronda || rondaBorradaRef.current) return
-    if (overrideScores) {
+    // Con la escritura cortada (`anotador`), la pantalla no agrega golpes: solo sale lo que ya estaba en la cola.
+    if (overrideScores && !escrituraCortadaRef.current) {
       // Respaldo local SIEMPRE primero — sobrevive offline y reload — y quedan pendientes.
       saveGroupScores(codigo, overrideScores)
       for (const j of ronda.ronda_libre_jugadores) {
@@ -287,6 +323,8 @@ export function useGrupoScoreSave(input: {
       let equipoPerdido = false
       let faltaUnJugador = false
       let equipoYaTerminado = false
+      // La tarjeta de torneo la anota otro teléfono (centinela o P0003 `tarjeta_de_otro_anotador`).
+      let otroAnotador = false
       // La sesión del teléfono se consulta a lo más UNA vez por ciclo (antes, con sesión válida y un rebote en
       // cada intento, eran hasta 3 getSession seguidos).
       let sesionDelCiclo: ReturnType<typeof sesionDelScorer> | null = null
@@ -325,18 +363,43 @@ export function useGrupoScoreSave(input: {
         const noEncontrados: [string, Record<string, ValorPendiente>][] = []
         const porCelular = porCelularRef.current
         const ajenos = new Set((porCelular?.ajenos ?? []).map(e => ID_PENDIENTE_EQUIPO(e.id)))
+        // Toda la cola viaja con el turno de su primer golpe (tarjeta de torneo). Sin turno (ronda libre), la llamada de siempre.
+        const turnoCola = turnoDeLaCola(codigo)
+        const turno = turnoCola == null ? {} : { turno: turnoCola }
         const envios = Object.entries(leerPendientes(codigo)).map(async ([id, golpes]) => {
           // Equipo de otro celular: lo suyo no se pisa desde acá.
           if (ajenos.has(id)) { confirmarPendientes(codigo, id, golpes); return { error: null } }
           const r = esIdDeEquipo(id)
-            ? await saveRondaEquiposScores(supabase, { codigo, equipoId: equipoIdDeClave(id), delta: soloGolpes(golpes) })
-            : await saveRondaLibreScores(supabase, { codigo, jugadorId: id, delta: golpes })
+            ? await saveRondaEquiposScores(supabase, { codigo, equipoId: equipoIdDeClave(id), delta: soloGolpes(golpes), ...turno })
+            : await saveRondaLibreScores(supabase, { codigo, jugadorId: id, delta: golpes, ...turno })
           if (!r.error) {
             entraron++
             confirmarPendientes(codigo, id, golpes)
             confirmarRechazados(codigo, id, golpes)
             equiposTerminadosRef.current.delete(id)
             if (!leerRechazados(codigo)[id]) rechazadasRef.current.delete(id)
+          }
+          // Tarjeta de torneo que ya anota otro: el servidor guardó estos golpes como tardíos (los revisa el
+          // organizador). Ya están allá: salen de la cola y no se reintentan.
+          else if (esRechazoDeAnotadorDesactivado(r.error)) {
+            confirmarPendientes(codigo, id, golpes)
+            marcarEntregaTardia(codigo)
+            otroAnotador = true
+            return { error: null }
+          }
+          // Tarjeta de torneo que esta cuenta nunca anotó. Sin sesión el servidor también la da por ajena (`auth.uid()`
+          // NULL, anon conserva EXECUTE): primero se mira la sesión; perdida, los golpes siguen pendientes y el aviso
+          // pide iniciar sesión. Con sesión es definitivo: quedan apartados en el teléfono, Finalizar los nombra y la
+          // pantalla avisa que se los muestre al organizador.
+          else if (esRechazoDeTarjetaAjena(r.error)) {
+            if ((await sesion()).estado !== 'ok') {
+              rechazoDeSesion = rechazoDeSesion || (await sesion()).estado === 'sin_sesion'
+              return r
+            }
+            apartarRechazados(codigo, id, golpes)
+            rechazadasRef.current.set(id, r.error.code)
+            otroAnotador = true
+            return { error: null }
           }
           // No encontró ronda+jugador (o equipo): se decide abajo, con UNA lectura de la ronda.
           else if (r.error.code === RONDA_ERRCODE.NOT_FOUND) { noEncontrados.push([id, golpes]); return { error: null } }
@@ -396,6 +459,7 @@ export function useGrupoScoreSave(input: {
       // Terminado también se relee: si era el único de este celular, la carga lleva a la vista en vivo («Corregir»).
       if (equipoPerdido || equipoYaTerminado) porCelularRef.current?.alPerderEquipo()
       if (faltaUnJugador) alFaltarUnJugadorRef.current?.()
+      if (otroAnotador) { otroAnotadorVistoRef.current++; alCambiarElAnotadorRef.current?.() }
       if (noExiste) {
         // Igual que el scorer individual: se borra toda la copia local de la ronda, se avisa y se sale.
         rondaBorradaRef.current = true
@@ -405,6 +469,13 @@ export function useGrupoScoreSave(input: {
         setSaveStatus('error')
         addToast({ ...AVISO_RONDA_NO_EXISTE, type: 'info', duration: 8000 })
         setRondaNoExiste(true)
+      } else if (otroAnotador) {
+        // No es un guardado (ni vibración ni «guardado»): lo que quede en la cola sigue reintentándose.
+        const quedan = hayPendientes(codigo)
+        marcarSinEnviar(quedan)
+        setSaveStatus(quedan ? 'error' : 'idle')
+        if (!quedan) setHasUnsaved(false)
+        if (!rechazoDeSesion) setSesionPerdida(false)
       } else if (rechazoDefinitivo) {
         // Otro jugador del mismo envío puede haber quedado sin respuesta (o la ronda está cerrada y lo
         // pendiente se guarda): sigue "sin enviar". Con la ronda cerrada no se reintenta (ver abajo).
@@ -430,9 +501,16 @@ export function useGrupoScoreSave(input: {
         haptic(20)
         setTimeout(() => setSaveStatus('idle'), 1500)
         if (veniaDeCaida && !desmontadoRef.current) {
+          // Tarjeta de torneo: si cambia de manos antes del reenvío (aunque vuelva a este teléfono), la copia de esta
+          // pantalla es de antes y pisaría lo que anotó el otro con el turno nuevo. Se mira el turno VIGENTE (el que
+          // anota golpes puede quedar en el pintado, `turnoConQueSeAnota`) y también el de anotar.
+          const turnoAlAgendar = turnoDelAnotador(codigo)
+          const vigenteAlAgendar = turnoVigenteRef.current
           for (const ms of REENVIO_CONFIRMACION_MS) {
             // Reenvía los valores actuales: deja en el servidor lo último aunque un envío vencido aterrice tarde.
             confirmacionesRef.current.push(setTimeout(() => {
+              // Este teléfono dejó de anotar la tarjeta de torneo: reenviar su copia caería toda como tardía.
+              if (escrituraCortadaRef.current || turnoVigenteRef.current !== vigenteAlAgendar || turnoDelAnotador(codigo) !== turnoAlAgendar) return
               for (const eq of equiposRef.current) marcarPendientes(codigo, ID_PENDIENTE_EQUIPO(eq.id), eq.scores)
               // Skins: las X también (no van en `scores`).
               for (const [id, hoyos] of Object.entries(fuenteFueraRef.current.current)) {
@@ -494,6 +572,7 @@ export function useGrupoScoreSave(input: {
     }
     // Sólo Finalizar silencia, y deja el silencio como estaba: la vuelta extra (`sincronizarRef`, sin opciones)
     // corre dentro de su ciclo y no debe des-silenciarlo (salía el genérico encima del aviso con nombre).
+    const otroAnotadorAntes = otroAnotadorVistoRef.current
     const silenciar = Boolean(opciones?.reintentarRechazados)
     const silencioPrevio = silenciarAvisoRef.current
     if (silenciar) silenciarAvisoRef.current = true
@@ -509,7 +588,11 @@ export function useGrupoScoreSave(input: {
       .filter(([id]) => despues.has(id) && Object.keys(pendientes[id] ?? {}).length === 0)
       .map(([id, code]) => ({ id, code }))
     const estado = rondaCerradaRef.current ? 'ronda_cerrada' : 'ronda_abierta'
-    return { estado, rechazadas, sesionPerdida: sesionPerdidaRef.current, equipoTerminado: hayEquipoTerminadoConApartados(equiposTerminadosRef.current, antes, leerRechazados(codigo)) }
+    return {
+      estado, rechazadas, sesionPerdida: sesionPerdidaRef.current,
+      equipoTerminado: hayEquipoTerminadoConApartados(equiposTerminadosRef.current, antes, leerRechazados(codigo)),
+      otroAnotador: otroAnotadorVistoRef.current > otroAnotadorAntes,
+    }
   }, [enviarTodo, ronda, codigo])
 
   useEffect(() => {
@@ -558,7 +641,7 @@ export function useGrupoScoreSave(input: {
 
   /* ── Score change ── */
   const handleScoreChange = useCallback((jugadorId: string, hole: number, cambio: number | typeof FUERA_DEL_HOYO) => {
-    if (rondaBorradaRef.current) return
+    if (rondaBorradaRef.current || escrituraCortadaRef.current) return
     // Sin el mapa de la X (fuera de un skins) la tecla no existe: una X que llegara igual no se anota.
     const marcaX = esFueraDelHoyo(cambio)
     if (marcaX && !setFuera) return
@@ -604,6 +687,11 @@ export function useGrupoScoreSave(input: {
     haptic(10)
     programarEnvio()
   }, [parMap, codigo, programarEnvio, setScores, scoresRef, fueraRef, puedeCambiar, setFuera])
+
+  /* ── Tarjeta de torneo: la cola de un teléfono que dejó de anotar sale YA (pre-mortem: nada se pierde) ── */
+  useEffect(() => {
+    if (estadoDelAnotador === 'entregando') void enviarYa()
+  }, [estadoDelAnotador, enviarYa])
 
   /* ── Sincronización automática: reintento periódico + al recuperar la red ── */
   // Con la ronda cerrada no: cada intento daría P0002. Lo pendiente espera a que se reabra.

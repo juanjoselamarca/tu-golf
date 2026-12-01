@@ -10,7 +10,7 @@ import { finalizarRondaLibre } from '@/lib/data/ronda-libre-scores'
 import { conPlazoCancelable } from '@/lib/red/con-timeout'
 import { clienteConSenal } from '@/lib/red/cliente-con-senal'
 import { PLAZO_CARGA_SCORER_MS } from '@/lib/data/ronda-libre-scorer'
-import { descartarRondaLibre, esRechazoDelCierre, esRechazoPorFaltaDeHandicap, RONDA_ERRCODE } from '@/lib/data/ronda-libre-cierre'
+import { descartarRondaLibre, esCierreQueNoCerroLaTarjeta, esRechazoDeTarjetaAjena, esRechazoDelCierre, esRechazoPorFaltaDeHandicap, RONDA_ERRCODE } from '@/lib/data/ronda-libre-cierre'
 import {
   esRondaCerrada,
   fetchEstadoRondaLibre,
@@ -23,13 +23,13 @@ import {
   type RatingsPorTee,
 } from '@/lib/data/ronda-libre-finalizar'
 import { haptic } from '@/lib/ronda/helpers'
-import { AVISO_FALTA_HANDICAP_DE_UN_EQUIPO, AVISO_FINALIZAR_SIN_SERVIDOR, AVISO_MARCAS_SIN_ENVIAR, AVISO_RONDA_NO_EXISTE, AVISO_GRUPO_CAMBIO, AVISO_YA_NO_ESTAS_EN_LA_RONDA, AVISO_RONDA_YA_FINALIZADA } from '@/components/ronda/finalizar-copy'
+import { AVISO_FALTA_HANDICAP_DE_UN_EQUIPO, AVISO_FINALIZAR_SIN_SERVIDOR, AVISO_MARCAS_SIN_ENVIAR, AVISO_RONDA_NO_EXISTE, AVISO_GRUPO_CAMBIO, AVISO_YA_NO_ESTAS_EN_LA_RONDA, AVISO_RONDA_YA_FINALIZADA, AVISO_FINALIZAR_OTRO_ANOTADOR, AVISO_FINALIZAR_SIN_SESION } from '@/components/ronda/finalizar-copy'
 import { limpiarCopiaLocalDeRonda, cerrarCopiaLocalAlFinalizar } from '@/lib/ronda/score-storage'
 import { marcarRespaldosDeRondaCerrada } from '@/lib/ronda/respaldo-local'
 import { confirmarRondaBorrada } from '@/lib/data/ronda-libre-estado'
 import type { ResultadoEnvio } from './useGrupoScoreSave'
 import type { HandicapDeEquipo } from './useHandicapDeEquipo'
-import { resolverEnvioDelCierre, subirDrivesAntesDeCerrar } from './cierre-compartido'
+import { compuertaDelAnotador, resolverEnvioDelCierre, subirDrivesAntesDeCerrar } from './cierre-compartido'
 import { isSharedBallFormat } from '@/golf/formats'
 import { anotaSinSerJugador } from '@/golf/ronda-libre/anotador-de-equipo'
 import { esMiTarjeta } from '@/golf/ronda-libre/permisos'
@@ -130,6 +130,11 @@ export function useFinalizeGrupo(input: {
   handicap?: Pick<HandicapDeEquipo, 'pedirSiFalta'>
   /** Relee la ronda (el rechazo por falta de hándicap llegó con lo local atrasado: así aparece el equipo que falta). */
   recargar?: () => Promise<void>
+  /**
+   * Tarjeta de torneo con un anotador (`compuertaDelAnotador`): el turno pintado en pantalla y cómo releer el anotador
+   * si cambió. Sin esto, la compuerta usa el turno de la ronda cargada.
+   */
+  anotadorDeLaTarjeta?: { turnoPintado: number | null; alCambiarElAnotador: () => void }
 }): FinalizeGrupo {
   const { ronda, codigo, hoyos, scores, setScores, parMap, teamEquipos, completarEquiposConPar, matchResult, authUserId, enviarPendientes, timba, fuera } = input
   const retiros = timba?.retiros ?? input.retirosDelTorneo
@@ -238,6 +243,12 @@ export function useFinalizeGrupo(input: {
     // Sin estado no hay respuesta del servidor: más abajo se rellenan hoyos con par,
     // y eso no se hace a ciegas.
     if (estado === null) { avisarSinServidor(); return }
+    // Tarjeta de torneo que cambió de anotador (o volvió con otro turno): no se rellena, ni se envía, ni va al historial.
+    const compuerta = await compuertaDelAnotador(supabase, ronda, {
+      authUserId, turnoPintado: input.anotadorDeLaTarjeta?.turnoPintado, avisarSinServidor,
+      alCambiarElAnotador: input.anotadorDeLaTarjeta?.alCambiarElAnotador,
+    })
+    if (compuerta === 'corta') return
     // Ya cerrada (otro dispositivo, el organizador o el ganador del match): igual que el individual,
     // no se reescriben golpes ni se vuelve a cerrar, pero la tarjeta propia SÍ va al historial
     // (idempotente) y se recalcula el índice: el mismo camino que si se cierra entre la lectura y el envío.
@@ -391,6 +402,17 @@ export function useFinalizeGrupo(input: {
       if (!input.handicap?.pedirSiFalta(teamEquipos)) {
         addToast({ ...AVISO_FALTA_HANDICAP_DE_UN_EQUIPO, type: 'error', duration: 8000 })
         void input.recargar?.()
+      }
+      return
+    }
+    if (esCierreQueNoCerroLaTarjeta(updateErr)) {
+      // Tarjeta de torneo: la anota otro (el cambio llegó entre la compuerta y el cierre) o se venció la sesión. La
+      // ronda sigue en curso: no se navega a «terminada» ni se reporta como error (es el flujo del cambio de anotador).
+      if (esRechazoDeTarjetaAjena(updateErr)) {
+        addToast({ ...AVISO_FINALIZAR_OTRO_ANOTADOR, type: 'info', duration: 7000 })
+        input.anotadorDeLaTarjeta?.alCambiarElAnotador()
+      } else {
+        addToast({ ...AVISO_FINALIZAR_SIN_SESION, type: 'error', duration: 8000 })
       }
       return
     }

@@ -91,6 +91,12 @@ export interface RondaLibre {
   hoyo_inicio?:          number | null
   admin_mode?:           boolean
   admin_user_id?:        string
+  /** Tarjeta de torneo: sube con cada cambio de anotador (`cambiar_anotador_de_grupo`). Solo con sesión (`COLUMNAS_RONDA_SCORER_CON_REGLAS`). */
+  anotador_turno?:       number
+  /** Tarjeta de torneo: quienes la anotaron antes (sus golpes tardíos los revisa el organizador). Solo con sesión. */
+  anotadores_previos?:   string[]
+  /** Grupos de torneo que apuntan a esta ronda (`soloLaAnotaSuAnotador`). Solo lo trae el scorer de grupo. */
+  grupos_de_torneo?:     { id: string }[]
   es_demo?:              boolean
   creador_id?:           string
   recorridos?:           string[] | null
