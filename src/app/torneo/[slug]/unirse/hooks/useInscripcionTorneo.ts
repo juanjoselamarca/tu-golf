@@ -48,6 +48,7 @@ export function useInscripcionTorneo(slug: string) {
   const [loadFailed, setLoadFailed] = useState(false)
   /** El torneo existe pero sigue en borrador (join-info `{ estado: 'borrador' }`, sin ficha): LB-13. */
   const [enBorrador, setEnBorrador] = useState(false)
+  const [esOrganizador, setEsOrganizador] = useState(false)
 
   // Guest form state
   const [guestName, setGuestName] = useState('')
@@ -69,6 +70,8 @@ export function useInscripcionTorneo(slug: string) {
       // promesa quedaba sin capturar y la pantalla se congelaba en
       // "Cargando..." para siempre.
       setError('No pudimos cargar el torneo. Revisa tu señal y vuelve a intentarlo.')
+      // Un solo estado en pantalla: el error con «Reintentar», nunca junto al aviso de borrador (Fable E v1).
+      setEnBorrador(false)
       setLoadFailed(true)
       setLoading(false)
       return
@@ -76,12 +79,14 @@ export function useInscripcionTorneo(slug: string) {
 
     if (res.status === 404) {
       setError('Este torneo no existe o el link es incorrecto.')
+      setEnBorrador(false)
       setLoadFailed(true)
       setLoading(false)
       return
     }
     if (!res.ok) {
       setError('No se pudo cargar la información del torneo. Intenta nuevamente.')
+      setEnBorrador(false)
       setLoadFailed(true)
       setLoading(false)
       return
@@ -100,6 +105,7 @@ export function useInscripcionTorneo(slug: string) {
       profile: JoinInfoProfile | null
       alreadyRegistered: boolean
       authenticated: boolean
+      esOrganizador?: boolean
       capacity?: CapacityInfo | null
       invitados?: InvitadosInfo
     }
@@ -109,6 +115,7 @@ export function useInscripcionTorneo(slug: string) {
     setCapacity(data.capacity ?? null)
     setInvitados(data.invitados ?? { permitido: true })
     setAuthenticated(data.authenticated ?? false)
+    setEsOrganizador(data.esOrganizador === true)
     setEnBorrador(false)
     setLoadFailed(false)
     setLoading(false)
@@ -249,6 +256,7 @@ export function useInscripcionTorneo(slug: string) {
     success,
     loadFailed,
     enBorrador,
+    esOrganizador,
     guestName,
     setGuestName,
     guestHandicap,

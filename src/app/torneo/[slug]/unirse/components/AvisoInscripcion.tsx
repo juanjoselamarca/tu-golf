@@ -2,6 +2,7 @@ import Link from 'next/link'
 import type { CSSProperties, ReactNode } from 'react'
 import { CheckCircle } from '@/components/icons'
 import { Button } from '@/components/ui/Button'
+import { buttonClassName } from '@/components/ui/button-classes'
 import type { CapacityInfo } from '@/lib/data/tournaments/enrollPlayer'
 import type { MotivoNoInscribible } from '@/golf/tournament-status'
 
@@ -102,20 +103,34 @@ const COPY_NO_INSCRIBIBLE: Record<MotivoNoInscribible, { titulo: string; detalle
  * En borrador la ficha del torneo no es pública (el link al leaderboard daría «Página no encontrada»):
  * la salida es volver a revisar, que recarga y muestra el formulario apenas el organizador abre (LB-13).
  */
+/** El organizador abre el link de SU borrador: no se le habla en tercera persona, se le da la salida al panel. */
+const COPY_BORRADOR_ORGANIZADOR = {
+  titulo: 'Tu torneo está en borrador',
+  detalle: 'Abre las inscripciones y este link empieza a servir.',
+}
+
 export function AvisoInscripcionesCerradas({
   motivo,
   slug,
   onRevisar,
+  esOrganizador = false,
 }: {
   motivo: MotivoNoInscribible
   slug: string
   onRevisar: () => void
+  esOrganizador?: boolean
 }) {
-  const { titulo, detalle } = COPY_NO_INSCRIBIBLE[motivo]
+  const organizadorEnBorrador = motivo === 'borrador' && esOrganizador
+  const { titulo, detalle } = organizadorEnBorrador ? COPY_BORRADOR_ORGANIZADOR : COPY_NO_INSCRIBIBLE[motivo]
   return (
     <AvisoInscripcion titulo={titulo} detalle={detalle}>
-      {motivo === 'borrador' ? (
-        <Button type="button" variant="nav" size="lg" fullWidth onClick={onRevisar}>
+      {organizadorEnBorrador ? (
+        <Link href={`/organizador/${slug}/jugadores`} className={buttonClassName({ variant: 'commit', size: 'lg', fullWidth: true })}>
+          Abrir inscripciones
+        </Link>
+      ) : motivo === 'borrador' ? (
+        /* commit (texto oscuro sobre oro): `nav` daba 4.43:1 sobre --surface-soft en claro (Fable E v1). */
+        <Button type="button" variant="commit" size="lg" fullWidth onClick={onRevisar}>
           Volver a revisar
         </Button>
       ) : (

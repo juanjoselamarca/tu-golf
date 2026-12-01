@@ -117,31 +117,36 @@ const COLUMNAS_FICHA =
   'id, name, slug, format, formato_juego, status, organizer_id, hcp_calc_mode, date_start, date_end, codigo, course_name, courses(nombre, ciudad, slope_rating, course_rating, par_total)'
 
 /** Ficha pública del torneo para un visitante sin sesión; null si no existe o no es visible públicamente. */
-export async function fetchJoinInfoPublica(admin: SupabaseClient, slug: string): Promise<JoinInfoTournament | null> {
+/**
+ * La ficha no es visible para quien abre el link pero el torneo existe y sigue en borrador: `/unirse` dice «el
+ * organizador todavía no abre el torneo» en vez de «no existe» (LB-13). Sale de la MISMA lectura que la ficha
+ * (sin segunda consulta ni carrera con el organizador que abre en ese instante) y no lleva ningún dato del torneo.
+ */
+export const FICHA_EN_BORRADOR = 'borrador' as const
+export type FichaEnBorrador = typeof FICHA_EN_BORRADOR
+
+/** Ficha no visible: borrador (se dice, sin datos) o nada (404). */
+function sinFicha(status: string | null | undefined): FichaEnBorrador | null {
+  return torneoEnBorrador(status) ? FICHA_EN_BORRADOR : null
+}
+
+export async function fetchJoinInfoPublica(
+  admin: SupabaseClient,
+  slug: string,
+): Promise<JoinInfoTournament | FichaEnBorrador | null> {
   // "No pude preguntar" no es "no existe": un error de la base sube como 500 y el hook ofrece reintentar.
   const { data: tournament, error } = await admin.from('tournaments').select(COLUMNAS_FICHA).eq('slug', slug).maybeSingle()
   if (error) throw error
   if (!tournament) return null
   const t = tournament as unknown as JoinInfoTournament
-  return esVisiblePublicamente(t.status) ? t : null
-}
-
-/**
- * ¿El slug es de un torneo que sigue en borrador? Solo se pregunta cuando la ficha no es visible para quien abre
- * el link: así `/unirse` dice «el organizador todavía no abre el torneo» en vez de «no existe» (LB-13). Lee solo
- * el status; el borrador sigue sin exponerse. Un error de la base sube (500 reintentable), nunca «no existe».
- */
-export async function torneoEnBorradorPorSlug(admin: SupabaseClient, slug: string): Promise<boolean> {
-  const { data, error } = await admin.from('tournaments').select('status').eq('slug', slug).maybeSingle()
-  if (error) throw error
-  return torneoEnBorrador((data as { status: string | null } | null)?.status)
+  return esVisiblePublicamente(t.status) ? t : sinFicha(t.status)
 }
 
 export async function fetchJoinInfo(
   admin: SupabaseClient,
   slug: string,
   userId: string
-): Promise<JoinInfoPayload | null> {
+): Promise<JoinInfoPayload | FichaEnBorrador | null> {
   const { data: tournament, error } = await admin
     .from('tournaments')
     .select(COLUMNAS_FICHA)
@@ -151,7 +156,7 @@ export async function fetchJoinInfo(
   if (error) throw error
   if (!tournament) return null
   const t = tournament as unknown as JoinInfoTournament
-  if (!isVisibleToUser(t, userId)) return null
+  if (!isVisibleToUser(t, userId)) return sinFicha(t.status)
 
   const [{ data: profile, error: errorPerfil }, { data: existing, error: errorInscripcion }, capacity] = await Promise.all([
     admin.from('profiles').select('name, indice, genero').eq('id', userId).maybeSingle(),

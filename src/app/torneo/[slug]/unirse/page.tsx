@@ -28,6 +28,7 @@ export default function UnirsePage() {
     success,
     loadFailed,
     enBorrador,
+    esOrganizador,
     guestName,
     setGuestName,
     guestHandicap,
@@ -133,7 +134,7 @@ export default function UnirsePage() {
                 <LinkVerLeaderboard slug={slug} />
               </AvisoInscripcion>
             ) : motivoCerrado ? (
-              <AvisoInscripcionesCerradas motivo={motivoCerrado} slug={slug} onRevisar={reintentarCarga} />
+              <AvisoInscripcionesCerradas motivo={motivoCerrado} slug={slug} onRevisar={reintentarCarga} esOrganizador={esOrganizador} />
             ) : capacity?.full ? (
               <AvisoTorneoCompleto capacity={capacity} slug={slug} />
             ) : profile && profile.indice == null ? (

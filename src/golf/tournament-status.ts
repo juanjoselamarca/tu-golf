@@ -132,18 +132,19 @@ export function torneoSinEmpezar(status: string | null | undefined): boolean {
 
 /**
  * Estados en que un visitante cualquiera (sin ser el organizador) ve el torneo: la ficha, `/unirse`, el código.
- * En borrador el link de invitación da «Este torneo no existe»: por eso el panel no lo ofrece hasta abrir
- * inscripciones (LB-13). Fuente única para el servidor (`joinFlow`, `/api/torneos/[slug]/nombres`) y el panel.
+ * En borrador `/unirse` dice «el organizador todavía no abre el torneo» y la ficha no es pública: por eso el
+ * panel no comparte el link hasta abrir inscripciones (LB-13). Fuente única para el servidor (`joinFlow`,
+ * `/api/torneos/[slug]/nombres`) y el panel.
  */
-/** ¿El torneo sigue en borrador (el organizador todavía no lo abre)? Status escrito `draft`. */
-export function torneoEnBorrador(status: string | null | undefined): boolean {
-  return status === 'draft'
-}
-
 export const TORNEO_VISIBLE_PUBLICO_STATUSES = ['open', 'in_progress', 'closed', 'published'] as const
 
 export function torneoVisiblePublicamente(status: string | null | undefined): boolean {
   return !!status && (TORNEO_VISIBLE_PUBLICO_STATUSES as readonly string[]).includes(status)
+}
+
+/** ¿El torneo sigue en borrador (el organizador todavía no lo abre)? Status escrito `draft`. */
+export function torneoEnBorrador(status: string | null | undefined): boolean {
+  return status === 'draft'
 }
 
 export function motivoSinScores(status: string | null | undefined): MotivoSinScores | null {
