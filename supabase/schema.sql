@@ -3540,6 +3540,7 @@ BEGIN
     (v_gender IS NOT NULL AND genero_norm = v_gender) DESC,
     (fuente = 'fedegolf') DESC,
     (datos_verificados IS TRUE) DESC,
+    (genero_norm = 'V') DESC,  -- sin género del jugador o empate V/D: VARONES (LB-21)
     id
   LIMIT 1;
   IF v_match_id IS NOT NULL THEN v_exact_order := true; END IF;
@@ -3554,6 +3555,7 @@ BEGIN
       (v_gender IS NOT NULL AND genero_norm = v_gender) DESC,
       (fuente = 'fedegolf') DESC,
       (datos_verificados IS TRUE) DESC,
+      (genero_norm = 'V') DESC,  -- sin género del jugador o empate V/D: VARONES (LB-21)
       id
     LIMIT 1;
   END IF;
@@ -3568,6 +3570,7 @@ BEGIN
       similarity(course_name_canonical(nombre), v_canon_sorted) DESC,
       (v_gender IS NOT NULL AND genero_norm = v_gender) DESC,
       (fuente = 'fedegolf') DESC,
+      (genero_norm = 'V') DESC,  -- sin género del jugador o empate V/D: VARONES (LB-21)
       id
     LIMIT 1;
   END IF;
