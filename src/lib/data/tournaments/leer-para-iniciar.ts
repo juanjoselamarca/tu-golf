@@ -122,6 +122,7 @@ export async function leerParaIniciar(
       holeCount: ronda1.holeCount,
       organizerId: torneo.organizer_id,
       hoyoInicio: torneo.hoyo_inicio,
+      totalRounds: torneo.total_rounds,
     }),
     sinIndice: jugadoresSinIndice(aprobados, torneo.hcp_calc_mode),
   }

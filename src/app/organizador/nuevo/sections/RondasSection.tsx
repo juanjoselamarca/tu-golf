@@ -16,6 +16,7 @@ import type { ApplyChangeManual } from '../hooks/useDraftActions'
 import type { TournamentConfig, RoundConfig } from '@/lib/draft/types'
 import { aplicarCambioDeRonda, nuevaRondaDesde, patchAlEliminarRonda } from '@/lib/draft/rounds-defaults'
 import { limitesFechaTorneo } from '@/golf/tournament-fechas'
+import { excedeRondasDeTorneo } from '@/golf/tournament-rounds'
 
 import type { CourseOption } from '../types'
 import { InlineFieldError, useFieldErrors } from '../components/InlineFieldError'
@@ -163,9 +164,12 @@ export function RondasSection({ config, applyChange, courses }: RondasSectionPro
         })}
       </div>
 
-      <button type="button" style={addBtnStyle} onClick={addRound}>
-        + Agregar ronda
-      </button>
+      {/* Tope de rondas (fuente única): con el tope alcanzado no se ofrece agregar otra. */}
+      {!excedeRondasDeTorneo(rounds.length + 1) && (
+        <button type="button" style={addBtnStyle} onClick={addRound}>
+          + Agregar ronda
+        </button>
+      )}
     </section>
   )
 }

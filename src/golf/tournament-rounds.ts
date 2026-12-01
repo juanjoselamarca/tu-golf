@@ -191,3 +191,14 @@ export function activeRoundOf<T extends RoundRef>(rounds: readonly T[] | null | 
 export function roundDiffersFromBase(base: RoundPlayConfig, round: RoundPlayConfig): boolean {
   return round.courseId !== base.courseId || round.holeCount !== base.holeCount
 }
+
+/**
+ * Rondas que puede tener un torneo HOY. Cada grupo juega en su tarjeta (ronda libre) y el inicio la arma solo para la
+ * ronda 1: una ronda 2 no tendría dónde anotarse (revisión Fable, LB Open dic-2026). Fuente única del tope: el
+ * asistente no ofrece agregar más, el validador no publica más y el inicio no arranca un torneo con más.
+ */
+export const MAX_RONDAS_DE_TORNEO = 1
+
+export function excedeRondasDeTorneo(cantidad: number | null | undefined): boolean {
+  return (cantidad ?? 1) > MAX_RONDAS_DE_TORNEO
+}

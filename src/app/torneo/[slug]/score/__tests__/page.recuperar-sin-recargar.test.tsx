@@ -17,6 +17,7 @@ vi.mock('@/lib/data/tournaments/scoring', () => ({
   fetchScoringCourseContext: async () => ({ holes: [], tees: [] }),
 }))
 vi.mock('@/lib/data/tournaments/guest-player', () => ({ fetchMiJugadorInvitado: async () => null }))
+vi.mock('@/lib/data/tournaments/players', () => ({ fetchJuegaConTarjetasDeGrupo: async () => false }))
 const accesoRecuperado = vi.fn()
 vi.mock('../hooks/useGuardadoTorneo', () => ({
   useGuardadoTorneo: () => ({
