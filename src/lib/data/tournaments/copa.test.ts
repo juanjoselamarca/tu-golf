@@ -37,6 +37,10 @@ interface MatchDePrueba {
   si?: Record<number, number>
   /** Categoría del B (por defecto senior; null = sin categoría). */
   catB?: string | null
+  /** La tarjeta tiene solo al A (grupo de 1). */
+  soloA?: boolean
+  /** El inscrito B no quedó enlazado a su fila de la tarjeta (`jugador_ronda_id` null). */
+  sinEnlaceB?: boolean
 }
 
 function torneo(matches: MatchDePrueba[], categorias = [SENIOR, JUNIOR]) {
@@ -48,7 +52,7 @@ function torneo(matches: MatchDePrueba[], categorias = [SENIOR, JUNIOR]) {
       estado: m.estado ?? 'finalizada',
       ronda_libre_jugadores: [
         { id: `j${m.n}a`, nombre: `Junior ${m.n}`, scores: golpes(m.a) },
-        { id: `j${m.n}b`, nombre: `Senior ${m.n}`, scores: golpes(m.b) },
+        ...(m.soloA ? [] : [{ id: `j${m.n}b`, nombre: `Senior ${m.n}`, scores: golpes(m.b) }]),
       ],
     }
     const [chA, chB] = m.ch ?? [0, 0]
@@ -58,7 +62,7 @@ function torneo(matches: MatchDePrueba[], categorias = [SENIOR, JUNIOR]) {
       id: `g${m.n}`, name: `Match ${m.n}`, ronda_libre_id: `r${m.n}`,
       tournament_group_players: [
         { player_id: `p${m.n}a`, jugador_ronda_id: `j${m.n}a` },
-        { player_id: `p${m.n}b`, jugador_ronda_id: `j${m.n}b` },
+        ...(m.soloA ? [] : [{ player_id: `p${m.n}b`, jugador_ronda_id: m.sinEnlaceB ? null : `j${m.n}b` }]),
       ],
     }
   })
@@ -157,6 +161,29 @@ describe('armarCopaDelTorneo', () => {
     const copa = await copaDe([JUNIOR_5_Y_4, { ...EMPATE_AS, catB: null }])
     expect(copa.marcador).toBeNull()
     expect(copa.sinMarcador).toEqual([{ motivo: 'jugador_sin_lado', grupo: 'Match 2', jugador: 'Senior 2' }])
+  })
+
+  it('un grupo con un solo jugador: «match incompleto», sin nombres vacíos ni «falta asignar»', async () => {
+    const copa = await copaDe([JUNIOR_5_Y_4, { ...EMPATE_AS, soloA: true }])
+    expect(copa.marcador).toBeNull()
+    expect(copa.sinMarcador).toEqual([{ motivo: 'match_incompleto', grupo: 'Match 2', jugadores: 1 }])
+    expect(copa.matches[1].a.nombre).toBe('Junior 2')
+    expect(copa.matches[1].b.nombre).not.toBe('')
+  })
+
+  it('un inscrito sin enlace a su fila de la tarjeta: «sin enlace» (no «falta asignar»), con su nombre', async () => {
+    const copa = await copaDe([JUNIOR_5_Y_4, { ...EMPATE_AS, sinEnlaceB: true }])
+    expect(copa.marcador).toBeNull()
+    expect(copa.sinMarcador).toEqual([{ motivo: 'jugador_sin_enlace', grupo: 'Match 2', jugador: 'Senior 2' }])
+  })
+
+  it('los motivos del armado se reportan aunque falten las categorías, sin duplicados', async () => {
+    const copa = await copaDe([{ ...JUNIOR_5_Y_4, soloA: true }, { ...EMPATE_AS, sinEnlaceB: true }], [JUNIOR])
+    expect(copa.sinMarcador).toEqual([
+      { motivo: 'sin_dos_categorias', categorias: 1 },
+      { motivo: 'match_incompleto', grupo: 'Match 1', jugadores: 1 },
+      { motivo: 'jugador_sin_enlace', grupo: 'Match 2', jugador: 'Senior 2' },
+    ])
   })
 
   it('con todo bien armado no hay motivo', async () => {

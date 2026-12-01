@@ -69,6 +69,10 @@ export interface MatchEnVivo {
  */
 export type MotivoSinMarcador =
   | { motivo: 'sin_dos_categorias'; categorias: number }
+  /** La tarjeta del grupo no tiene exactamente 2 jugadores: no es un match. */
+  | { motivo: 'match_incompleto'; grupo: string; jugadores: number }
+  /** Un jugador de la tarjeta sin enlace a su inscripción (`tournament_group_players.jugador_ronda_id`): sin categoría que leer. */
+  | { motivo: 'jugador_sin_enlace'; grupo: string; jugador: string }
   | { motivo: 'jugador_sin_lado'; grupo: string; jugador: string }
   | { motivo: 'mismo_lado'; grupo: string; lado: string }
 
@@ -80,21 +84,39 @@ export interface CopaEnVivo {
   matches: MatchEnVivo[]
 }
 
-/** Los motivos de un torneo sin marcador de copa, en el orden de sus grupos. */
+/** Cómo quedó armado un match, para sus motivos: los que no se pueden leer no se miran por lado. */
+export interface ArmadoDelMatch extends Pick<MatchEnVivo, 'grupo' | 'a' | 'b'> {
+  /** Filas de la tarjeta del grupo (un match = 2). */
+  jugadoresEnTarjeta: number
+  /** Nombres de las filas de la tarjeta sin enlace a su inscripción. */
+  sinEnlace: readonly string[]
+}
+
+/**
+ * Los motivos de un torneo sin marcador de copa, en el orden de sus grupos. Primero lo que impide leer el match
+ * (incompleto, sin enlace), aunque falten las categorías; después, con lados, a quién le falta o sobra un lado.
+ * Un jugador se reporta una sola vez, por el motivo más de fondo.
+ */
 export function motivosSinMarcador(
   lados: Record<LadoDeCopa, LadoDeLaCopa> | null,
   categorias: number,
-  matches: ReadonlyArray<Pick<MatchEnVivo, 'grupo' | 'a' | 'b'>>,
+  matches: ReadonlyArray<ArmadoDelMatch>,
 ): MotivoSinMarcador[] {
-  if (!lados) return [{ motivo: 'sin_dos_categorias', categorias }]
-  const motivos: MotivoSinMarcador[] = []
+  const motivos: MotivoSinMarcador[] = lados ? [] : [{ motivo: 'sin_dos_categorias', categorias }]
   for (const m of matches) {
+    if (m.jugadoresEnTarjeta !== 2) { motivos.push({ motivo: 'match_incompleto', grupo: m.grupo, jugadores: m.jugadoresEnTarjeta }); continue }
+    const sinEnlace = new Set(m.sinEnlace)
+    for (const jugador of sinEnlace) motivos.push({ motivo: 'jugador_sin_enlace', grupo: m.grupo, jugador })
+    if (!lados || sinEnlace.size > 0) continue
     const sinLado = [m.a, m.b].filter((j) => !j.lado)
     for (const j of sinLado) motivos.push({ motivo: 'jugador_sin_lado', grupo: m.grupo, jugador: j.nombre })
     if (sinLado.length === 0 && m.a.lado === m.b.lado) motivos.push({ motivo: 'mismo_lado', grupo: m.grupo, lado: lados[m.a.lado as LadoDeCopa].nombre })
   }
   return motivos
 }
+
+/** Nombre de una fila que falta en un match incompleto. */
+const SIN_RIVAL = '—'
 
 interface GrupoDelTorneo {
   id: string
@@ -155,14 +177,21 @@ export async function armarCopaDelTorneo(
   }))
 
   const deCopa: MatchDeCopa[] = []
+  const armados: ArmadoDelMatch[] = []
   const matches: MatchEnVivo[] = cargados.map(({ g, codigo, res }) => {
     const { ronda, parMap, siMap, courseHcpMap } = res
     const resultado = buildMatchResult(ronda, parMap, siMap, courseHcpMap)
     const par = parDelMatch(ronda.ronda_libre_jugadores)
-    const playerDe = new Map((g.tournament_group_players ?? []).map((p) => [p.jugador_ronda_id ?? '', p.player_id]))
+    const filas = ronda.ronda_libre_jugadores
+    const playerDe = new Map((g.tournament_group_players ?? []).flatMap((p) => (p.jugador_ronda_id ? [[p.jugador_ronda_id, p.player_id] as const] : [])))
     const ladoDe = (jugadorId: string | undefined) => ladoDeCategoria(categoriaDe.get(playerDe.get(jugadorId ?? '') ?? ''))
-    const a: JugadorDelMatch = { nombre: par?.[0].nombre ?? '', lado: ladoDe(par?.[0].id) }
-    const b: JugadorDelMatch = { nombre: par?.[1].nombre ?? '', lado: ladoDe(par?.[1].id) }
+    const a: JugadorDelMatch = { nombre: (par?.[0] ?? filas[0])?.nombre || SIN_RIVAL, lado: ladoDe(par?.[0].id) }
+    const b: JugadorDelMatch = { nombre: (par?.[1] ?? filas[1])?.nombre || SIN_RIVAL, lado: ladoDe(par?.[1].id) }
+    armados.push({
+      grupo: g.name, a, b,
+      jugadoresEnTarjeta: filas.length,
+      sinEnlace: filas.filter((f) => !playerDe.has(f.id)).map((f) => f.nombre || SIN_RIVAL),
+    })
     const match: MatchDeCopa = {
       id: g.id,
       ladoDeA: a.lado ?? 'A',
@@ -194,7 +223,7 @@ export async function armarCopaDelTorneo(
   })
 
   // Marcador solo si TODOS los matches son uno de cada lado: con uno mal armado la copa mentiría.
-  const sinMarcador = motivosSinMarcador(lados, torneo.categories?.length ?? 0, matches)
+  const sinMarcador = motivosSinMarcador(lados, torneo.categories?.length ?? 0, armados)
   const marcador = sinMarcador.length === 0 && deCopa.length === matches.length ? calcularCopaMatchPlay(deCopa) : null
   return { lados, marcador, sinMarcador, matches }
 }

@@ -16,6 +16,8 @@ export function puntosDeCopa(n: number): string {
 export function textoSinMarcador(m: MotivoSinMarcador, lados: Record<LadoDeCopa, LadoDeLaCopa> | null): string {
   if (m.motivo === 'sin_dos_categorias') return `La copa necesita exactamente 2 categorías y el torneo tiene ${m.categorias}.`
   if (m.motivo === 'mismo_lado') return `${m.grupo}: los dos jugadores son ${m.lado}.`
+  if (m.motivo === 'match_incompleto') return `${m.grupo} tiene ${m.jugadores} ${m.jugadores === 1 ? 'jugador' : 'jugadores'}; un match es de 2.`
+  if (m.motivo === 'jugador_sin_enlace') return `${m.jugador} (${m.grupo}) está en la tarjeta pero no enlazado a su inscripción.`
   const lado = lados ? `${lados.A.nombre} o ${lados.B.nombre}` : 'una categoría'
   return `Falta asignar ${lado} a ${m.jugador} (${m.grupo}).`
 }

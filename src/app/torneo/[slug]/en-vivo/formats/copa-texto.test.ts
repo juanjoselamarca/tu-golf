@@ -114,6 +114,12 @@ describe('copa-texto', () => {
       .toBe('Match 2: los dos jugadores son Junior.')
     expect(textoSinMarcador({ motivo: 'sin_dos_categorias', categorias: 3 }, null))
       .toBe('La copa necesita exactamente 2 categorías y el torneo tiene 3.')
+    expect(textoSinMarcador({ motivo: 'match_incompleto', grupo: 'Match 2', jugadores: 1 }, LADOS))
+      .toBe('Match 2 tiene 1 jugador; un match es de 2.')
+    expect(textoSinMarcador({ motivo: 'match_incompleto', grupo: 'Match 3', jugadores: 3 }, LADOS))
+      .toBe('Match 3 tiene 3 jugadores; un match es de 2.')
+    expect(textoSinMarcador({ motivo: 'jugador_sin_enlace', grupo: 'Match 2', jugador: 'Cristián Ross' }, LADOS))
+      .toBe('Cristián Ross (Match 2) está en la tarjeta pero no enlazado a su inscripción.')
   })
 
   it('tarjeta cerrada con el match sin terminar: «Sin terminar», sin «quedan N»', () => {
