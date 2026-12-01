@@ -24,6 +24,8 @@ export interface SourceTournament {
   team_config?: unknown
   /** `tournaments.description`. */
   description?: string | null
+  /** `tournaments.hoyo_inicio`: un 9 por el 10 se duplica por el 10 (el selector lo valida contra el formato). */
+  hoyo_inicio?: number | null
 }
 
 /** Esquema de la descripción del borrador (mismo campo del schema). */
@@ -87,6 +89,8 @@ export function configFromTournament(
       date: null,
       course_id: r.courseId,
       hole_count: r.holeCount === 9 ? 9 : 18,
+      // La salida es del torneo (`tournaments.hoyo_inicio`) y solo la ronda 1 la tiene.
+      ...(r.roundNumber === 1 && src.hoyo_inicio === 10 ? { hoyo_inicio: 10 as const } : {}),
       tee_assignment_mode: teeMode,
     }))
   }

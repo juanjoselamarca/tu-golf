@@ -14,9 +14,11 @@ import { useMemo } from 'react'
 import CourseSelector from '@/components/CourseSelector'
 import type { ApplyChangeManual } from '../hooks/useDraftActions'
 import type { TournamentConfig, RoundConfig } from '@/lib/draft/types'
-import { aplicarCambioDeRonda, nuevaRondaDesde, patchAlEliminarRonda } from '@/lib/draft/rounds-defaults'
+import { aplicarCambioDeRonda, nuevaRondaDesde, patchAlEliminarRonda, primeraRonda } from '@/lib/draft/rounds-defaults'
+import { hoyoDeSalidaEfectivo } from '@/golf/torneo/tarjeta-del-grupo'
 import { limitesFechaTorneo } from '@/golf/tournament-fechas'
 import { excedeRondasDeTorneo } from '@/golf/tournament-rounds'
+import { opcionDeHoyosActual, opcionDeHoyosPorValor, opcionesDeHoyosDelTorneo } from '@/golf/torneo/opciones-de-hoyos'
 
 import type { CourseOption } from '../types'
 import { InlineFieldError, useFieldErrors } from '../components/InlineFieldError'
@@ -42,6 +44,16 @@ export function RondasSection({ config, applyChange, courses }: RondasSectionPro
   // vez por montaje: el margen es de días, no de segundos.
   const limitesFecha = useMemo(() => limitesFechaTorneo(new Date()), [])
   const fieldError = useFieldErrors()
+  // «18 hoyos», «Hoyos 1-9» y, si el formato puede salir por el 10 (scramble, foursome), «Hoyos 10-18».
+  const opcionesHoyos = useMemo(() => opcionesDeHoyosDelTorneo(config.format), [config.format])
+  // La salida es del torneo y se elige en la ronda 1 (la de menor número, igual que al publicar). Las demás la heredan:
+  // su «9» se rotula con esa salida, que es la que el motor les aplica.
+  const primera = primeraRonda(rounds)
+  const salidaDelTorneo = hoyoDeSalidaEfectivo(primera?.hoyo_inicio, primera?.hole_count ?? 18, config.format)
+  const opcionesHoyosSiguientes = useMemo(
+    () => opcionesDeHoyosDelTorneo(config.format, salidaDelTorneo),
+    [config.format, salidaDelTorneo],
+  )
 
   const updateAt = (idx: number, patch: Partial<RoundConfig>) => {
     const next = aplicarCambioDeRonda(rounds, idx, patch)
@@ -131,13 +143,21 @@ export function RondasSection({ config, applyChange, courses }: RondasSectionPro
                   <select
                     id={`r-holes-${idx}`}
                     style={inputStyle}
-                    value={round.hole_count}
-                    onChange={(e) =>
-                      updateAt(idx, { hole_count: Number(e.target.value) as 9 | 18 })
-                    }
+                    value={opcionDeHoyosActual(round.hole_count, round.hoyo_inicio, config.format, round === primera ? undefined : salidaDelTorneo).valor}
+                    onChange={(e) => {
+                      // Cantidad y salida viajan juntas: 18 hoyos o «Hoyos 1-9» dejan la salida en el 1.
+                      if (round !== primera) {
+                        // Las rondas siguientes no eligen salida: solo la cantidad de hoyos.
+                        updateAt(idx, { hole_count: opcionDeHoyosPorValor(e.target.value, config.format, salidaDelTorneo).holeCount })
+                        return
+                      }
+                      const elegida = opcionDeHoyosPorValor(e.target.value, config.format)
+                      updateAt(idx, { hole_count: elegida.holeCount, hoyo_inicio: elegida.hoyoInicio })
+                    }}
                   >
-                    <option value={18}>18</option>
-                    <option value={9}>9</option>
+                    {(round === primera ? opcionesHoyos : opcionesHoyosSiguientes).map((o) => (
+                      <option key={o.valor} value={o.valor}>{o.label}</option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -249,6 +269,9 @@ const labelStyle: React.CSSProperties = {
 }
 
 const inputStyle: React.CSSProperties = {
+  // ≥44px de alto: se elige en la cancha o con apuro, con el dedo (checklist de uso en cancha).
+  minHeight: 44,
+  boxSizing: 'border-box',
   padding: '8px 10px',
   borderRadius: 8,
   border: '1px solid var(--border)',

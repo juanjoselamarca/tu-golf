@@ -22,6 +22,13 @@ describe('configFromTournament', () => {
     expect(tournamentConfigSchema.safeParse(config).success).toBe(true)
   })
 
+  it('un 9 por el 10 se duplica por el 10; sin el dato, por el 1 (campo ausente)', () => {
+    const porEl10 = configFromTournament({ ...src, hoyo_inicio: 10 }, [], unaRonda9h)
+    expect(porEl10.rounds[0]).toMatchObject({ hole_count: 9, hoyo_inicio: 10 })
+    expect(tournamentConfigSchema.safeParse(porEl10).success).toBe(true)
+    expect(configFromTournament(src, [], unaRonda9h).rounds[0].hoyo_inicio).toBeUndefined()
+  })
+
   // Un formato legacy o mal escrito en `tournaments` no puede producir un
   // borrador con base inválida (bloquearía el autosave de todo el wizard).
   it('un formato o modo fuera del schema cae al default y la config resultante es válida', () => {

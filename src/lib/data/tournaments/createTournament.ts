@@ -11,6 +11,7 @@
 
 import type { TeamConfig, TournamentConfig } from '@/lib/draft/types'
 import { hcpPctEfectivo } from '@/golf/core/playing-handicap'
+import { hoyoDeSalidaEfectivo, type HoyoDeSalidaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
 
 /**
  * Slug único a partir del nombre: kebab-case sin acentos + sufijo temporal
@@ -63,6 +64,8 @@ export interface TournamentInsertRow {
   modo_juego: TournamentConfig['modo']
   team_config: TeamConfig | null
   hole_count: 9 | 18
+  /** Hoyo de salida (1 o 10), ya pasado por `hoyoDeSalidaEfectivo`: la columna nunca dice un 10 que no se juega. */
+  hoyo_inicio: HoyoDeSalidaDelTorneo
   tees: TeesMode
   use_handicap: boolean
   afecta_estadisticas: boolean
@@ -132,6 +135,7 @@ export function mapTournamentForInsert(
     modo_juego: config.modo,
     team_config: config.team_config ?? null,
     hole_count: firstRound.hole_count,
+    hoyo_inicio: hoyoDeSalidaEfectivo(firstRound.hoyo_inicio, firstRound.hole_count, config.format),
     tees: teesFromAssignmentMode(firstRound.tee_assignment_mode),
     use_handicap: config.use_handicap,
     afecta_estadisticas: !config.is_practice,

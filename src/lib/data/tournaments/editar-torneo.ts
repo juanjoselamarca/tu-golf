@@ -1,0 +1,105 @@
+// src/lib/data/tournaments/editar-torneo.ts
+//
+// Datos de «Editar torneo» (`/organizador/[slug]/editar`): la lectura del torneo y sus canchas para el formulario, y
+// el guardado. Antes vivían inline en la página y en el formulario (regla "el que toca, ordena", al sumar el hoyo de
+// salida del Padre-Hijo del LB Open).
+
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { captureError } from '@/lib/error-tracking'
+import { resolveFormatoJuego } from '@/golf/formats'
+import { hoyoDeSalidaEfectivo, type HoyoDeSalidaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
+
+type Cliente = Pick<SupabaseClient, 'from'>
+
+export interface CanchaParaEditar { id: string; nombre: string; ciudad: string | null }
+
+export interface TorneoDelFormularioDeEdicion {
+  id: string; name: string; slug: string
+  /** Formato REAL (`resolveFormatoJuego`): el que juega el motor, aunque `format` diga otro. */
+  format: string
+  hole_count: number
+  /** `tournaments.hoyo_inicio` (1 o 10). */
+  hoyo_inicio: number | null
+  tees: string; use_handicap: boolean; date_start: string | null
+  cover_image_url: string | null; courses: { id: string; nombre: string } | null
+  organizer_id: string
+  status?: string
+  /** Hay golpes en `hole_scores` (tarjetas individuales). */
+  has_scores: boolean
+}
+
+const SELECT_TORNEO =
+  'id, name, slug, format, formato_juego, hole_count, hoyo_inicio, tees, use_handicap, date_start, cover_image_url, organizer_id, status, courses(id, nombre)'
+
+/** El torneo del formulario, o null si no existe. El dueño lo valida la página. */
+export async function leerTorneoParaEditar(supabase: Cliente, slug: string): Promise<TorneoDelFormularioDeEdicion | null> {
+  const { data, error } = await supabase.from('tournaments').select(SELECT_TORNEO).eq('slug', slug).maybeSingle()
+  if (error) {
+    // Un fallo de lectura no es «no existe»: sin esto la página rebotaba al dashboard sin rastro.
+    await captureError(error, { context: 'torneo.editar.leer', meta: { slug } })
+    return null
+  }
+  if (!data) return null
+  const t = data as unknown as Omit<TorneoDelFormularioDeEdicion, 'has_scores'> & { formato_juego: string | null }
+
+  // hole_scores no tiene tournament_id: se cuenta por la tarjeta (rounds.tournament_id). Con head: true, data viene
+  // siempre null; lo que vale es count.
+  const { count, error: errScores } = await supabase
+    .from('hole_scores')
+    .select('id, rounds!inner(tournament_id)', { count: 'exact', head: true })
+    .eq('rounds.tournament_id', t.id)
+  // Sin saber si hay golpes, se asume que SÍ: el formulario bloquea hoyos en vez de dejar cambiarlos en un torneo jugado.
+  if (errScores) await captureError(errScores, { context: 'torneo.editar.contar-golpes', meta: { slug } })
+
+  const { formato_juego, ...resto } = t
+  return { ...resto, format: resolveFormatoJuego({ formato_juego, format: t.format }), has_scores: errScores ? true : (count ?? 0) > 0 }
+}
+
+/** Canchas que se ofrecen: solo fichas vigentes (la manual archivada por «FedeGolf manda» no, LB-21). */
+export async function leerCanchasParaEditar(supabase: Cliente): Promise<CanchaParaEditar[]> {
+  const { data } = await supabase
+    .from('courses')
+    .select('id, nombre, ciudad')
+    .eq('activa', true)
+    .is('canonical_course_id', null)
+    .order('nombre')
+  return (data as CanchaParaEditar[] | null) ?? []
+}
+
+export interface EdicionDelTorneo {
+  name: string
+  courseId: string
+  format: string
+  holeCount: number
+  hoyoInicio: number | null | undefined
+  tees: string
+  useHandicap: boolean
+  coverImageUrl: string | null
+  dateStart: string
+}
+
+/** La fila que se escribe. Pura para testearla. */
+export function filaDeLaEdicion(e: EdicionDelTorneo) {
+  const hoyoInicio: HoyoDeSalidaDelTorneo = hoyoDeSalidaEfectivo(e.hoyoInicio, e.holeCount, e.format)
+  return {
+    name: e.name,
+    course_id: e.courseId,
+    // `formato_juego` es la columna que manda (`resolveFormatoJuego`): se escriben las dos, como al publicar el
+    // borrador. Antes solo `format`, y un cambio de formato acá no llegaba al motor.
+    format: e.format,
+    formato_juego: e.format,
+    hole_count: e.holeCount,
+    // Un 10 que el motor no juega (18 hoyos, match play) se guarda como 1: la columna nunca dice algo que no se juega.
+    hoyo_inicio: hoyoInicio,
+    tees: e.tees,
+    use_handicap: e.useHandicap,
+    cover_image_url: e.coverImageUrl,
+    date_start: e.dateStart,
+  }
+}
+
+/** Guarda la edición. Devuelve false si la base la rechazó. */
+export async function guardarEdicionDelTorneo(supabase: Cliente, torneoId: string, e: EdicionDelTorneo): Promise<boolean> {
+  const { error } = await supabase.from('tournaments').update(filaDeLaEdicion(e)).eq('id', torneoId)
+  return !error
+}

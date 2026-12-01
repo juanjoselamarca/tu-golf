@@ -9,14 +9,12 @@ import { useFormErrors } from '@/hooks/useFormErrors'
 import type { CourseOption } from './page'
 import { FORMAT_META } from '@/golf/core/rules'
 import type { FormatoJuego } from '@/golf/core/rules'
+import { opcionDeHoyosActual, opcionesDeHoyosDelTorneo } from '@/golf/torneo/opciones-de-hoyos'
+import { guardarEdicionDelTorneo, type TorneoDelFormularioDeEdicion } from '@/lib/data/tournaments/editar-torneo'
 
-interface TournamentData {
-  id: string; name: string; slug: string; format: string; hole_count: number
-  tees: string; use_handicap: boolean; date_start: string | null
-  cover_image_url: string | null; courses: { id: string; nombre: string } | null
-  has_scores?: boolean
-  status?: string
-}
+type TournamentData = Pick<TorneoDelFormularioDeEdicion,
+  'id' | 'name' | 'slug' | 'format' | 'hole_count' | 'hoyo_inicio' | 'tees' | 'use_handicap' | 'date_start' | 'cover_image_url' | 'courses' | 'status'>
+  & { has_scores?: boolean }
 
 interface Props { tournament: TournamentData; courses: CourseOption[] }
 
@@ -51,6 +49,7 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
   const [showCourses,    setShowCourses]    = useState(false)
   const [format,         setFormat]         = useState(tournament.format)
   const [holeCount,      setHoleCount]      = useState(tournament.hole_count)
+  const [hoyoInicio,     setHoyoInicio]     = useState<number | null>(tournament.hoyo_inicio ?? 1)
   const [tees,           setTees]           = useState(tournament.tees)
   const [useHandicap,    setUseHandicap]    = useState(tournament.use_handicap)
   const [dateValue,      setDateValue]      = useState(tournament.date_start ?? '')
@@ -77,6 +76,8 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
   // Formato y cantidad de hoyos son la estructura del torneo: se fijan apenas deja de ser borrador.
   // `has_scores` solo mira hole_scores; un scramble anota en ronda_equipos, así que el estado es el
   // que cubre un torneo en juego sin golpes individuales.
+  // Lo que juega de verdad (un 10 guardado que el formato ya no admite se lee como 1).
+  const opcionHoyos = opcionDeHoyosActual(holeCount, hoyoInicio, format)
   const formatLocked = !!tournament.has_scores || (tournament.status != null && tournament.status !== 'draft')
   // La cancha se bloquea recién cuando el torneo empezó: ahí sus tarjetas ya nacieron sobre ella (LB-21).
   const canchaLocked = !!tournament.has_scores || (tournament.status != null && tournament.status !== 'draft' && tournament.status !== 'open')
@@ -98,20 +99,16 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
     if (hasErrors) return
 
     setLoading(true)
-    const supabase = createClient()
-    const { error } = await supabase
-      .from('tournaments')
-      .update({
-        name: name.trim(),
-        course_id: selectedCourse!.id,
-        format, hole_count: holeCount, tees,
-        use_handicap: useHandicap,
-        cover_image_url: coverUrl.trim() || null,
-        date_start: dateISO,
-      })
-      .eq('id', tournament.id)
+    const ok = await guardarEdicionDelTorneo(createClient(), tournament.id, {
+      name: name.trim(),
+      courseId: selectedCourse!.id,
+      format, holeCount, hoyoInicio, tees,
+      useHandicap,
+      coverImageUrl: coverUrl.trim() || null,
+      dateStart: dateISO,
+    })
 
-    if (error) {
+    if (!ok) {
       showError('Error al guardar', 'No pudimos guardar los cambios. Intenta nuevamente.')
       setLoading(false)
       return
@@ -195,17 +192,23 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
             )}
           </div>
 
-          {/* Hoyos + Tees */}
-          <div style={{ display: 'flex', gap: '20px' }}>
-            <div style={{ flex: 1 }}>
-              <label style={labelStyle}>Hoyos</label>
-              <div style={{ display: 'flex', gap: '10px' }}>
-                {[18, 9].map((n) => (
-                  <button key={n} type="button" onClick={() => setHoleCount(n)} disabled={formatLocked}
-                    style={{ flex: 1, padding: '10px', border: holeCount === n ? '2px solid var(--brand)' : '1px solid var(--border)', borderRadius: '8px', background: holeCount === n ? 'rgba(196,153,42,0.08)' : 'var(--input-bg)', color: holeCount === n ? 'var(--text)' : 'var(--text-2)', cursor: formatLocked ? 'not-allowed' : 'pointer', fontSize: '14px', fontWeight: holeCount === n ? 600 : 400, opacity: formatLocked ? 0.5 : 1 }}>
-                    {n} hoyos
-                  </button>
-                ))}
+          {/* Hoyos + Tees (se apilan en el teléfono: «Hoyos 10-18» necesita el ancho) */}
+          <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' }}>
+            <div style={{ flex: '1 1 240px' }}>
+              <label style={labelStyle} id="editar-hoyos">Hoyos</label>
+              {/* Cantidad y salida en un solo control (`opcionesDeHoyosDelTorneo`): «Hoyos 10-18» solo si el formato
+                  puede salir por el 10. Se bloquea con el mismo predicado que el formato. */}
+              <div role="group" aria-labelledby="editar-hoyos" style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                {opcionesDeHoyosDelTorneo(format).map((o) => {
+                  const activa = opcionHoyos.valor === o.valor
+                  return (
+                    <button key={o.valor} type="button" aria-pressed={activa} disabled={formatLocked}
+                      onClick={() => { setHoleCount(o.holeCount); setHoyoInicio(o.hoyoInicio) }}
+                      style={{ flex: '1 1 auto', minHeight: '44px', padding: '10px 12px', whiteSpace: 'nowrap', border: activa ? '2px solid var(--brand)' : '1px solid var(--border)', borderRadius: '8px', background: activa ? 'rgba(196,153,42,0.08)' : 'var(--input-bg)', color: activa ? 'var(--text)' : 'var(--text-2)', cursor: formatLocked ? 'not-allowed' : 'pointer', fontSize: '14px', fontWeight: activa ? 600 : 400, opacity: formatLocked ? 0.5 : 1 }}>
+                      {o.label}
+                    </button>
+                  )
+                })}
               </div>
               {tournament.has_scores && (
                 <p style={{ fontSize: '12px', color: 'var(--error-fg)', marginTop: '8px' }}>No se puede cambiar el número de hoyos después de que los jugadores comenzaron a scorear.</p>
@@ -214,12 +217,12 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
                 <p style={{ fontSize: '12px', color: 'var(--error-fg)', marginTop: '8px' }}>{tournament.status === 'open' ? 'Para cambiar los hoyos, vuelve el torneo a borrador.' : 'Los hoyos ya no se pueden cambiar: el torneo empezó.'}</p>
               )}
             </div>
-            <div style={{ flex: 1 }}>
+            <div style={{ flex: '1 1 240px' }}>
               <label style={labelStyle}>Tee</label>
               <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                 {TEES.map((t) => (
                   <button key={t.value} type="button" onClick={() => setTees(t.value)}
-                    style={{ padding: '8px 12px', border: tees === t.value ? '2px solid var(--brand)' : '1px solid var(--border)', borderRadius: '6px', background: tees === t.value ? 'rgba(196,153,42,0.08)' : 'var(--input-bg)', color: tees === t.value ? 'var(--text)' : 'var(--text-2)', cursor: 'pointer', fontSize: '13px', fontWeight: tees === t.value ? 600 : 400 }}>
+                    style={{ minHeight: 44, padding: '8px 12px', border: tees === t.value ? '2px solid var(--brand)' : '1px solid var(--border)', borderRadius: '6px', background: tees === t.value ? 'rgba(196,153,42,0.08)' : 'var(--input-bg)', color: tees === t.value ? 'var(--text)' : 'var(--text-2)', cursor: 'pointer', fontSize: '13px', fontWeight: tees === t.value ? 600 : 400 }}>
                     {t.label}
                   </button>
                 ))}
