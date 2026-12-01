@@ -18,6 +18,7 @@ import {
   relojPlausible,
 } from '@/lib/ronda/respaldo-local'
 import type { ScoreSkins } from '@/golf/formats/skins/motor'
+import type { QuitarConcesion } from '@/golf/formats/match-play'
 
 const KEY = (codigo: string, jugadorId: string) => `ronda_${codigo}_${jugadorId}`
 
@@ -205,8 +206,11 @@ export function loadGroupTeamScores(codigo: string): Record<string, Record<strin
 // exactamente qué falta enviar. Clave: jugadorId, o `eq:<equipoId>` para equipos.
 
 const PEND_KEY = (codigo: string) => `ronda_grupo_pendientes_${codigo}`
-/** Valor de un hoyo en la cola: golpes, o la X del skins («Fuera del hoyo», `FUERA_DEL_HOYO`), que viaja en el mismo delta. */
-export type ValorPendiente = ScoreSkins
+/**
+ * Valor de un hoyo en la cola: golpes, la X del skins («Fuera del hoyo», `FUERA_DEL_HOYO`) o el borrado de un hoyo dado
+ * (`QUITAR_CONCESION`): todo viaja en el mismo delta.
+ */
+export type ValorPendiente = ScoreSkins | QuitarConcesion
 export type PendientesDe<V> = Record<string, Record<string, V>>
 export type PendientesGrupo = PendientesDe<ValorPendiente>
 export const ID_PENDIENTE_EQUIPO = (equipoId: string) => `eq:${equipoId}`
@@ -416,6 +420,7 @@ function borrarCopiaDelGrupo(codigo: string, alFinalizar = false, conservarApart
       else golpesRechazados.escribir(codigo, Object.fromEntries(deEquipos))
     } else borrarRechazados(codigo)
     localStorage.removeItem(RETIROS_TIMBA_KEY(codigo))
+    localStorage.removeItem(HOYO_DADO_PREVIOS_KEY(codigo))
     if (!(alFinalizar && crearColaDePendientes(PUNTITOS_PEND_KEY).hay(codigo))) localStorage.removeItem(PUNTITOS_PEND_KEY(codigo))
     if (!(alFinalizar && crearColaDePendientes(DRIVES_PEND_KEY).hay(codigo))) localStorage.removeItem(DRIVES_PEND_KEY(codigo))
   } catch {
@@ -446,4 +451,29 @@ export function limpiarCopiaLocalDeRonda(codigo: string): void {
 export function cerrarCopiaLocalAlFinalizar(codigo: string, opciones?: { conservarApartadosDeEquipos?: boolean }): void {
   borrarCopiaDelGrupo(codigo, true, Boolean(opciones?.conservarApartadosDeEquipos))
   marcarRespaldosDeRondaCerrada(codigo)
+}
+
+// ─── «Gana el hoyo»: los golpes que un CONCEDE reemplazó ────────────────────
+// Para que deshacer devuelva lo que estaba anotado (no deje el hoyo vacío), también tras recargar.
+const HOYO_DADO_PREVIOS_KEY = (codigo: string) => `ronda_grupo_hoyo_dado_previos_${codigo}`
+/** jugadorId → { hoyo: golpes que tenía cuando le pusieron CONCEDE }. */
+export type PreviosDelHoyoDado = Record<string, Record<string, number>>
+
+export function leerPreviosDelHoyoDado(codigo: string): PreviosDelHoyoDado {
+  try {
+    const v = JSON.parse(localStorage.getItem(HOYO_DADO_PREVIOS_KEY(codigo)) ?? '{}')
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {}
+  } catch {
+    return {}
+  }
+}
+
+export function guardarPreviosDelHoyoDado(codigo: string, p: PreviosDelHoyoDado): void {
+  try {
+    const limpio = Object.fromEntries(Object.entries(p).filter(([, h]) => Object.keys(h).length > 0))
+    if (Object.keys(limpio).length === 0) localStorage.removeItem(HOYO_DADO_PREVIOS_KEY(codigo))
+    else localStorage.setItem(HOYO_DADO_PREVIOS_KEY(codigo), JSON.stringify(limpio))
+  } catch {
+    // noop
+  }
 }

@@ -4442,6 +4442,7 @@ DECLARE
   v_is_service boolean := COALESCE(auth.role(), '') = 'service_role';
   v_new_scores jsonb;
   v_x text[] := ARRAY[]::text[];
+  v_quitar text[] := ARRAY[]::text[];
   v_golpes jsonb := p_delta;
   v_escritura text;
 BEGIN
@@ -4453,6 +4454,13 @@ BEGIN
     WHERE e.value = '"X"'::jsonb;
     v_golpes := p_delta - v_x;
     PERFORM public.validate_score_delta((SELECT jsonb_object_agg(k, 1) FROM unnest(v_x) k));
+    -- "sin_conceder" (deshacer «Gana el hoyo», QUITAR_CONCESION en src/golf/formats/match-play.ts): borra el CONCEDE
+    -- (-1) de ese hoyo y nada más. Nunca se guarda; sus claves pasan por el mismo validador (20261203100000).
+    SELECT COALESCE(array_agg(e.key), ARRAY[]::text[]) INTO v_quitar
+    FROM jsonb_each(p_delta) e
+    WHERE e.value = '"sin_conceder"'::jsonb;
+    v_golpes := v_golpes - v_quitar;
+    PERFORM public.validate_score_delta((SELECT jsonb_object_agg(k, 1) FROM unnest(v_quitar) k));
   END IF;
   PERFORM public.validate_score_delta(v_golpes);
 
@@ -4540,8 +4548,11 @@ BEGIN
   END IF;
 
   -- Golpes y X en la misma sentencia: la X borra los golpes de su hoyo y los golpes borran la X del suyo.
+  -- "sin_conceder" quita la clave solo si vale CONCEDE (-1): unos golpes anotados no se borran nunca por acá.
   UPDATE public.ronda_libre_jugadores
-  SET scores = (COALESCE(scores, '{}'::jsonb) - v_x) || COALESCE(v_golpes, '{}'::jsonb),
+  SET scores = ((COALESCE(scores, '{}'::jsonb) - v_x)
+      - ARRAY(SELECT k FROM unnest(v_quitar) k WHERE COALESCE(scores, '{}'::jsonb) -> k = '-1'::jsonb))
+      || COALESCE(v_golpes, '{}'::jsonb),
       fuera_del_hoyo = (fuera_del_hoyo - ARRAY(SELECT jsonb_object_keys(COALESCE(v_golpes, '{}'::jsonb))))
         || COALESCE((SELECT jsonb_object_agg(k, true) FROM unnest(v_x) k), '{}'::jsonb)
   WHERE id = p_jugador_id

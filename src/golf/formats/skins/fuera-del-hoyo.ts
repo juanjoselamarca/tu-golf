@@ -8,6 +8,7 @@
  * en la entrada del motor (`ScoreSkins`).
  */
 import { FUERA_DEL_HOYO, type ScoreSkins } from './motor'
+import { CONCEDE, QUITAR_CONCESION, type QuitarConcesion } from '../match-play'
 
 /** Hoyos de una tarjeta marcados con X. */
 export type HoyosFuera = Readonly<Record<number, true>>
@@ -43,8 +44,11 @@ export function hoyosFueraDesdeLaBase(valor: unknown, ordenHoyos: readonly numbe
   return out
 }
 
-/** Una capa de la tarjeta: hoyo → golpes o X (la cola de pendientes, los rechazados, un respaldo). */
-export type CapaDeTarjeta = Readonly<Record<string | number, ScoreSkins | null | undefined>>
+/**
+ * Una capa de la tarjeta: hoyo → golpes o X (la cola de pendientes, los rechazados, un respaldo). La cola puede traer
+ * además `QUITAR_CONCESION` (deshacer un hoyo dado, aún sin confirmar).
+ */
+export type CapaDeTarjeta = Readonly<Record<string | number, ScoreSkins | QuitarConcesion | null | undefined>>
 
 /** Golpes y X de una tarjeta como una sola capa (para combinarla con otras). */
 export function capaDeTarjeta(golpes: Readonly<Record<number, number>> | undefined, fuera: HoyosFuera | undefined): Record<number, ScoreSkins> {
@@ -64,6 +68,9 @@ export function combinarCapasDeTarjeta(capas: readonly (CapaDeTarjeta | undefine
     for (const [k, v] of Object.entries(capa ?? {})) {
       const h = Number(k)
       if (!Number.isInteger(h)) continue
+      // Deshacer un hoyo dado: borra el CONCEDE de las capas anteriores y nada más (espejo de la RPC, 20261203100000).
+      // Un deshacer sin confirmar sobrevive a recargar y nunca borra golpes que otro teléfono anotó después.
+      if (v === QUITAR_CONCESION) { if (valores.get(h) === CONCEDE) valores.delete(h); continue }
       if (esFueraDelHoyo(v) || (typeof v === 'number' && Number.isFinite(v))) valores.set(h, v)
     }
   }

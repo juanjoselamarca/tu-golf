@@ -3,8 +3,11 @@
 // «Gana el hoyo» (hoyo dado, Regla 3.2b) en el scorer de grupo de un match individual. La representación es la del
 // motor y la del scorer individual (`handleConcedeHole`): quien PIERDE el hoyo queda con `CONCEDE` (-1) y quien lo
 // gana sin golpes (Regla 3.2c: en un hoyo concedido no se registra score). No se inventa otra.
+//
+// Deshacer (o cambiar de ganador) BORRA un CONCEDE. El delta al servidor se mergea (`scores || delta`) y no puede
+// quitar una clave: el borrado viaja como `QUITAR_CONCESION`, que la RPC aplica solo sobre un CONCEDE (20261203100000).
 
-import { CONCEDE } from '@/golf/formats/match-play'
+import { CONCEDE, QUITAR_CONCESION, type QuitarConcesion } from '@/golf/formats/match-play'
 import { parDelMatch } from './formato-tarjeta-de-grupo'
 import { scoreDelHoyo, type ScoresDeTarjeta } from './tarjeta-historica'
 
@@ -12,6 +15,20 @@ type Golpes = Readonly<Record<string, ScoresDeTarjeta | undefined>>
 
 /** Estado de un jugador en el hoyo: lo ganó porque se lo dieron, lo dio (perdió), o nada. */
 export type EstadoHoyoDado = 'gano' | 'perdio' | 'libre'
+
+/** Lo que el toque manda al servidor por tarjeta y hoyo: CONCEDE, los golpes que se restauran o el borrado. */
+export type ValorDelHoyoDado = number | QuitarConcesion
+
+export interface HoyoDadoAplicado {
+  /** Las tarjetas de todos con el cambio aplicado (lo que se pinta y se respalda). */
+  scores: Record<string, Record<number, number>>
+  /** jugadorId → { hoyo: valor } a enviar. Va a la cola de pendientes tal cual (el borrado incluido). */
+  envio: Record<string, Record<number, ValorDelHoyoDado>>
+}
+
+export function esQuitarConcesion(v: unknown): v is QuitarConcesion {
+  return v === QUITAR_CONCESION
+}
 
 function rivalDe(jugadores: ReadonlyArray<{ id: string }>, jugadorId: string): string | null {
   const par = parDelMatch(jugadores)
@@ -41,28 +58,57 @@ export function estadoDelHoyoDado(jugadores: ReadonlyArray<{ id: string }>, scor
 }
 
 /**
+ * Golpes anotados (≥ 1) que el toque de «Gana el hoyo» de `ganadorId` reemplazaría con CONCEDE: los del rival. Con
+ * golpes el toque pide confirmar (anti-toque, como cambiar un valor ya anotado). null: no reemplaza golpes (hoyo vacío,
+ * o el toque deshace).
+ */
+export function golpesQueReemplaza(jugadores: ReadonlyArray<{ id: string }>, scores: Golpes, hoyo: number, ganadorId: string): { jugadorId: string; golpes: number } | null {
+  const rival = rivalDe(jugadores, ganadorId)
+  if (rival == null || ganoElHoyoPorConcesion(jugadores, scores, ganadorId, hoyo)) return null
+  const g = scoreDelHoyo(scores[rival] ?? {}, hoyo)
+  return typeof g === 'number' && g >= 1 ? { jugadorId: rival, golpes: g } : null
+}
+
+/**
  * Tocar «Gana el hoyo» de `ganadorId`: el rival queda con CONCEDE (sus golpes de ese hoyo se reemplazan) y los del
- * ganador no se tocan. Si ya lo había ganado así, deshace: el CONCEDE del rival se borra y el hoyo queda vacío. Sin un
- * match de 2, no cambia nada. Devuelve las tarjetas de todos con el cambio aplicado.
+ * ganador no se tocan. Si ya lo había ganado así, deshace. Cambio de ganador: el que antes lo había dado deja de
+ * tenerlo concedido. Quien deja de tener CONCEDE vuelve a sus golpes de antes (`previos`: los que tenía cuando se lo
+ * pusieron) o, sin ellos, queda vacío y al servidor viaja `QUITAR_CONCESION`. Sin un match de 2, no cambia nada.
  */
 export function darElHoyo(
   jugadores: ReadonlyArray<{ id: string }>,
   scores: Golpes,
   hoyo: number,
   ganadorId: string,
-): Record<string, Record<number, number>> {
+  previos: Readonly<Record<string, number | undefined>> = {},
+): HoyoDadoAplicado {
   const todas = { ...scores } as Record<string, Record<number, number>>
+  const envio: Record<string, Record<number, ValorDelHoyoDado>> = {}
   const rival = rivalDe(jugadores, ganadorId)
-  if (rival == null) return todas
+  if (rival == null) return { scores: todas, envio }
   const sin = (id: string): Record<number, number> => {
     const copia = { ...(scores[id] ?? {}) } as Record<number | string, number | null | undefined>
     delete copia[hoyo]
     delete copia[String(hoyo)]
     return copia as Record<number, number>
   }
-  if (ganoElHoyoPorConcesion(jugadores, scores, ganadorId, hoyo)) return { ...todas, [rival]: sin(rival) }
+  const quitarConcesion = (id: string) => {
+    const previo = previos[id]
+    if (typeof previo === 'number' && previo >= 1) {
+      todas[id] = { ...sin(id), [hoyo]: previo }
+      envio[id] = { [hoyo]: previo }
+    } else {
+      todas[id] = sin(id)
+      envio[id] = { [hoyo]: QUITAR_CONCESION }
+    }
+  }
+  if (ganoElHoyoPorConcesion(jugadores, scores, ganadorId, hoyo)) {
+    quitarConcesion(rival)
+    return { scores: todas, envio }
+  }
   todas[rival] = { ...sin(rival), [hoyo]: CONCEDE }
+  envio[rival] = { [hoyo]: CONCEDE }
   // Cambio de ganador: el que antes lo había dado deja de tenerlo concedido.
-  if (concedio(scores, ganadorId, hoyo)) todas[ganadorId] = sin(ganadorId)
-  return todas
+  if (concedio(scores, ganadorId, hoyo)) quitarConcesion(ganadorId)
+  return { scores: todas, envio }
 }
