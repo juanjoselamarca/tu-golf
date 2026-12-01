@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { useRefreshOnResume } from '@/hooks/ronda/useRefreshOnResume'
+import { addToast } from '@/hooks/useToast'
 import { leerAnotadorVigente, type AnotadorVigente } from '@/lib/data/anotador-de-tarjeta'
 import { leerNombresDePerfilCon } from '@/lib/data/nombres-de-perfil-lectura'
 import { estadoDelAnotador, soloLaAnotaSuAnotador, type EstadoDelAnotador } from '@/golf/ronda-libre/permisos'
@@ -12,6 +13,9 @@ import type { RondaLibre } from '@/types/ronda'
 
 /** Cada cuánto el scorer pregunta quién anota la tarjeta (sin Realtime: incidente Los Leones 04-oct). */
 export const SONDEO_ANOTADOR_MS = 20_000
+
+/** Volvió a anotarla (A→B→A) tras entregar golpes como tardíos: sin esto desaparecían sin aviso. */
+export const AVISO_TARDIOS_AL_VOLVER = 'Lo que anotaste sin señal lo revisa el organizador.'
 
 /** Si no se sabe el nombre del nuevo anotador. */
 export const NOMBRE_OTRO_ANOTADOR = 'otra persona'
@@ -109,8 +113,14 @@ export function useAnotadorVigente(input: {
   const estado = estadoDelAnotador(tarjeta, userId, turnoDeLaCola(codigo), hayPendientes(codigo))
   const anotadorId = tarjeta?.admin_user_id ?? null
 
-  // Volvió a anotarla: lo entregado antes como tardío ya no se anuncia la próxima vez.
-  useEffect(() => { if (conAnotador && estado === 'anota') olvidarEntregaTardia(codigo) }, [codigo, conAnotador, estado])
+  // Volvió a anotarla: lo entregado antes como tardío se dice una vez (un aviso que se cierra solo, nunca una franja;
+  // de 'entregando' pasa directo a 'anota' sin la pantalla de «ahora la anota…») y ya no se anuncia la próxima vez.
+  const tardiosAlVolver = conAnotador && estado === 'anota' && entregoTardios(codigo)
+  useEffect(() => {
+    if (!tardiosAlVolver) return
+    addToast({ type: 'info', title: AVISO_TARDIOS_AL_VOLVER, duration: 6000 })
+    olvidarEntregaTardia(codigo)
+  }, [codigo, tardiosAlVolver])
 
   const nombreSinPerfil = nombreDelAnotadorDelCelular({ jugadores: ronda?.ronda_libre_jugadores ?? [], equipos: [], userId: anotadorId })
   const faltaPerfil = estado !== 'anota' && !!anotadorId && nombreSinPerfil === NOMBRE_ANOTADOR_GENERICO && !(anotadorId in nombresDePerfil)

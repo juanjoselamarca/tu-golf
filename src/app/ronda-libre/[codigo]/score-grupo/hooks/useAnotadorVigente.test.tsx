@@ -4,7 +4,7 @@
  */
 import { renderHook, act, render, screen } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { useAnotadorVigente, turnoConQueSeAnota, entregaDeLaTarjeta, SONDEO_ANOTADOR_MS, NOMBRE_OTRO_ANOTADOR } from './useAnotadorVigente'
+import { useAnotadorVigente, turnoConQueSeAnota, AVISO_TARDIOS_AL_VOLVER, entregaDeLaTarjeta, SONDEO_ANOTADOR_MS, NOMBRE_OTRO_ANOTADOR } from './useAnotadorVigente'
 import { TarjetaEnOtroTelefono } from '../components/TarjetaEnOtroTelefono'
 import {
   apartarRechazados, entregoTardios, marcarEntregaTardia, marcarPendientes, confirmarPendientes, recordarTurnoDelAnotador, turnoDelAnotador,
@@ -19,6 +19,8 @@ vi.mock('@/lib/data/anotador-de-tarjeta', async (orig) => ({
   ...(await orig<typeof import('@/lib/data/anotador-de-tarjeta')>()),
   leerAnotadorVigente: (...a: unknown[]) => leer(...a),
 }))
+const addToast = vi.fn()
+vi.mock('@/hooks/useToast', () => ({ addToast: (...a: unknown[]) => addToast(...a) }))
 vi.mock('@/lib/data/nombres-de-perfil-lectura', () => ({ leerNombresDePerfilCon: (...a: unknown[]) => leerPerfiles(...(a as [])) }))
 
 const COD = 'TV1'
@@ -45,6 +47,7 @@ beforeEach(() => {
   leer.mockReset()
   leer.mockResolvedValue(vigente())
   leerPerfiles.mockClear()
+  addToast.mockClear()
   recordarTurnoDelAnotador(COD, null)
 })
 afterEach(() => { vi.useRealTimers(); recordarTurnoDelAnotador(COD, null) })
@@ -138,10 +141,33 @@ describe('useAnotadorVigente', () => {
     expect(result.current.nombre).toBe(NOMBRE_OTRO_ANOTADOR)
   })
 
-  it('vuelve a anotarla: se olvida la entrega tardía anterior', async () => {
+  it('vuelve a anotarla: avisa una vez (aviso que se cierra solo) y se olvida la entrega tardía anterior', async () => {
     marcarEntregaTardia(COD)
-    montar()
+    const { rerender } = montar()
     await flush()
+    expect(entregoTardios(COD)).toBe(false)
+    expect(addToast).toHaveBeenCalledTimes(1)
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: AVISO_TARDIOS_AL_VOLVER, duration: expect.any(Number) }))
+    rerender({ r: ronda() })
+    await act(async () => { await vi.advanceTimersByTimeAsync(SONDEO_ANOTADOR_MS) })
+    expect(addToast).toHaveBeenCalledTimes(1)
+  })
+
+  it('A→B→A: de «entregando» pasa directo a «anota» y los tardíos no desaparecen sin aviso', async () => {
+    // A tenía cola del turno 0; la tarjeta pasó a B y volvió a A (turno 2).
+    recordarTurnoDelAnotador(COD, 0)
+    marcarPendientes(COD, 'p1', { 3: 5 })
+    leer.mockResolvedValue(vigente({ anotador_turno: 2, anotadores_previos: [A, B] }))
+    const { result } = montar()
+    await flush()
+    expect(result.current.estado).toBe('entregando')
+    expect(addToast).not.toHaveBeenCalled()
+    // El envío los entregó como tardíos.
+    confirmarPendientes(COD, 'p1', { 3: 5 })
+    marcarEntregaTardia(COD)
+    await act(async () => { result.current.releer(); await vi.advanceTimersByTimeAsync(0) })
+    expect(result.current.estado).toBe('anota')
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: AVISO_TARDIOS_AL_VOLVER }))
     expect(entregoTardios(COD)).toBe(false)
   })
 
