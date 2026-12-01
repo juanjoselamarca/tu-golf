@@ -4,10 +4,11 @@
  */
 import { renderHook, act, render, screen } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { useAnotadorVigente, entregaDeLaTarjeta, SONDEO_ANOTADOR_MS, NOMBRE_OTRO_ANOTADOR } from './useAnotadorVigente'
+import { useAnotadorVigente, turnoConQueSeAnota, entregaDeLaTarjeta, SONDEO_ANOTADOR_MS, NOMBRE_OTRO_ANOTADOR } from './useAnotadorVigente'
 import { TarjetaEnOtroTelefono } from '../components/TarjetaEnOtroTelefono'
 import {
   apartarRechazados, entregoTardios, marcarEntregaTardia, marcarPendientes, confirmarPendientes, recordarTurnoDelAnotador, turnoDelAnotador,
+  turnoDeLaCola,
 } from '@/lib/ronda/score-storage'
 import { leerAnotadorVigente } from '@/lib/data/anotador-de-tarjeta'
 
@@ -142,6 +143,35 @@ describe('useAnotadorVigente', () => {
     montar()
     await flush()
     expect(entregoTardios(COD)).toBe(false)
+  })
+
+  it('Finalizar en vuelo (A→B→A sin repintar): sube el turno y lo que se marca lleva el turno de la pantalla', async () => {
+    // Pantalla pintada en el turno 1; mientras Finalizar espera, el sondeo trae el turno 3 (la tarjeta volvió a A).
+    leer.mockResolvedValue(vigente({ anotador_turno: 3, anotadores_previos: [A, B] }))
+    const { result, rerender } = renderHook(
+      ({ pintado }) => useAnotadorVigente({ ronda: ronda({ anotador_turno: 1 }), codigo: COD, userId: A, turnoPintado: pintado }),
+      { initialProps: { pintado: 1 as number | null } },
+    )
+    await flush()
+    expect(result.current.turno).toBe(3)
+    expect(turnoDelAnotador(COD)).toBe(1)
+    // El cierre marca la tarjeta entera desde la pantalla vieja: viaja con el turno 1 y el servidor la guarda tardía.
+    marcarPendientes(COD, 'p1', { 1: 4, 2: 5 })
+    expect(turnoDeLaCola(COD)).toBe(1)
+    // Repintada (turno 3 en pantalla), lo nuevo se anota con el turno vigente.
+    confirmarPendientes(COD, 'p1', { 1: 4, 2: 5 })
+    rerender({ pintado: 3 })
+    expect(turnoDelAnotador(COD)).toBe(3)
+  })
+})
+
+describe('turnoConQueSeAnota', () => {
+  it('el vigente, salvo que la pantalla sea de un turno anterior', () => {
+    expect(turnoConQueSeAnota(3, 1)).toBe(1)
+    expect(turnoConQueSeAnota(3, 3)).toBe(3)
+    expect(turnoConQueSeAnota(3, null)).toBe(3)
+    expect(turnoConQueSeAnota(2, 4)).toBe(2)
+    expect(turnoConQueSeAnota(null, 1)).toBeNull()
   })
 })
 

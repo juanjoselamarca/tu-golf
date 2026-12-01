@@ -51,8 +51,24 @@ export function entregaDeLaTarjeta(i: { entregando: boolean; sinEnviar: boolean;
  * pasarla a otro teléfono en plena ronda: este sondea cada 20 s y al volver a la app, recuerda el turno vigente
  * (los golpes nuevos viajan con él) y dice si este teléfono anota, entrega lo que le quedó o ya no anota.
  */
-export function useAnotadorVigente(input: { ronda: RondaLibre | null; codigo: string; userId: string | null }): AnotadorDeLaTarjeta {
-  const { ronda, codigo, userId } = input
+/**
+ * El turno con que se anotan los golpes de esta pantalla: el vigente, salvo que la pantalla pintada sea de un turno
+ * anterior (A→B→A todavía sin repintar). Entonces el de la pantalla: lo que se toque o se finalice sobre ella es de
+ * antes, viaja con el turno viejo y el servidor lo guarda como tardío en vez de pisar lo que anotó el otro.
+ */
+export function turnoConQueSeAnota(vigente: number | null, pintado: number | null | undefined): number | null {
+  if (vigente == null) return null
+  return pintado != null && vigente > pintado ? pintado : vigente
+}
+
+export function useAnotadorVigente(input: {
+  ronda: RondaLibre | null
+  codigo: string
+  userId: string | null
+  /** Turno de la ronda que está pintada en pantalla (`useRondaGrupoData.turnoPintado`). */
+  turnoPintado?: number | null
+}): AnotadorDeLaTarjeta {
+  const { ronda, codigo, userId, turnoPintado = null } = input
   const conAnotador = soloLaAnotaSuAnotador(ronda)
   const rondaId = ronda?.id ?? null
   const [vigente, setVigente] = useState<AnotadorVigente | null>(null)
@@ -63,8 +79,9 @@ export function useAnotadorVigente(input: { ronda: RondaLibre | null; codigo: st
   const turnoDeLaRonda = conAnotador ? (ronda?.anotador_turno ?? 0) : null
   useEffect(() => { setVigente(null) }, [rondaId])
   useEffect(() => {
-    recordarTurnoDelAnotador(codigo, vigente && turnoDeLaRonda != null ? Math.max(vigente.anotador_turno, turnoDeLaRonda) : turnoDeLaRonda)
-  }, [codigo, conAnotador, turnoDeLaRonda, vigente])
+    const turnoVigente = vigente && turnoDeLaRonda != null ? Math.max(vigente.anotador_turno, turnoDeLaRonda) : turnoDeLaRonda
+    recordarTurnoDelAnotador(codigo, turnoConQueSeAnota(turnoVigente, turnoPintado))
+  }, [codigo, conAnotador, turnoDeLaRonda, vigente, turnoPintado])
 
   const enCurso = useRef(false)
   const releer = useCallback(() => {
