@@ -34,6 +34,24 @@ export function destinoDeLaTarjetaEnLaCopa(
   return rutaDelMatchEnLaCopa(torneo.slug, torneo.grupoId)
 }
 
+/** Torneo de la tarjeta tal como lo sabe el scorer (`TorneoDeLaTarjetaEnElScorer`; `undefined` = no se sabe). */
+type TorneoDeLaTarjetaParaElDestino = Parameters<typeof destinoDeLaTarjetaEnLaCopa>[0]
+
+/**
+ * Adónde lleva Finalizar (o la ronda cerrada en otro teléfono) al scorer de grupo: el match en la copa si la tarjeta
+ * es de una copa; si no, el resultado de la ronda de siempre.
+ */
+export function resultadoAlCerrarLaTarjeta(codigo: string, torneo: TorneoDeLaTarjetaParaElDestino): string {
+  return destinoDeLaTarjetaEnLaCopa(torneo) ?? `/ronda-libre/${codigo}?finished=true`
+}
+
+/**
+ * Adónde va quien abre el scorer de una ronda ya cerrada: su match en la copa, o la ronda (solo lectura).
+ */
+export function rondaCerradaDeLaTarjeta(codigo: string, torneo: TorneoDeLaTarjetaParaElDestino): string {
+  return destinoDeLaTarjetaEnLaCopa(torneo) ?? `/ronda-libre/${codigo}`
+}
+
 /**
  * El match a abrir según el parámetro de la URL: su id si está en la copa; si no (vacío, repetido, de otro torneo,
  * de un match borrado), `null`, sin error.

@@ -183,6 +183,26 @@ describe('useRondaGrupoData — el torneo de la tarjeta viaja en la misma carga 
   })
 })
 
+describe('useRondaGrupoData — reabrir el scorer de un match de copa ya cerrado (LB-I)', () => {
+  const COPA = { slug: 'lb-open', nombre: 'LB Open', grupo: 'Match 3', grupoId: 'g-3', formato: 'match_play' }
+  it('va al match en la copa', async () => {
+    carga.valor = { estado: 'ok', ronda: { ...RONDA, estado: 'finalizada' } }
+    torneoDeLaTarjeta.valor = COPA
+    renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/torneo/lb-open/en-vivo?match=g-3'))
+  })
+  it('torneo de otro formato, ronda libre o sin poder leer el torneo: a la ronda, como siempre', async () => {
+    for (const valor of [{ ...COPA, formato: 'stroke_play' }, null, 'lanza']) {
+      replace.mockClear()
+      carga.valor = { estado: 'ok', ronda: { ...RONDA, estado: 'finalizada' } }
+      torneoDeLaTarjeta.valor = valor
+      const { unmount } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+      await waitFor(() => expect(replace).toHaveBeenCalledWith('/ronda-libre/B4F5Y2'))
+      unmount()
+    }
+  })
+})
+
 describe('useRondaGrupoData — quién anota la Timba (anotaLaRonda, sin bucle con /score)', () => {
   it('Timba sin modo admin: va a la ronda en vivo, nunca a /score (que la mandaría de vuelta)', async () => {
     carga.valor = { estado: 'ok', ronda: { ...RONDA, formato_juego: FORMATO_PERSONALIZADO, admin_mode: false } }
