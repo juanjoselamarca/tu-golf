@@ -18,7 +18,7 @@ import { MENSAJE_YA_NO_ANOTAS } from '@/lib/data/ronda-libre-anotador'
 import { addToast } from '@/hooks/useToast'
 import { grupoAlDiaEnHoyo } from '@/golf/ronda-libre/hoyos-sin-rellenar'
 import { hoyoParaRetomar, hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
-import { capaDeTarjeta, combinarCapasDeTarjeta, soloGolpes, type FueraPorJugador } from '@/golf/formats/skins/fuera-del-hoyo'
+import { capaDbSinConcesionesDeshechas, capaDeTarjeta, combinarCapasDeTarjeta, soloGolpes, type FueraPorJugador } from '@/golf/formats/skins/fuera-del-hoyo'
 import {
   fetchRondaLibreParaScorer,
   cargarHoyosDelScorer,
@@ -365,7 +365,7 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
       // Online: BD manda y lo local aporta lo que falta. Sin servidor: lo local es lo más nuevo. Siempre encima, los
       // rechazados (para revisarlos) y lo pendiente de confirmar.
       const { golpes, fuera: x } = combinarCapasDeTarjeta(localGana
-        ? [capaDb, capaLocal, rech[j.id], pend[j.id]]
+        ? [capaDbSinConcesionesDeshechas(capaDb, capaLocal), capaLocal, rech[j.id], pend[j.id]]
         : [capaLocal, capaDb, rech[j.id], pend[j.id]])
       initialScores[j.id] = golpes
       if (Object.keys(x).length > 0) initialFuera[j.id] = x

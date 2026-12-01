@@ -11,7 +11,7 @@ afterEach(cleanup)
 const HOYO: HoleData = { numero: 7, par: 4, stroke_index: 1, yardaje: null }
 const JUGADOR: Jugador = { id: 'a', nombre: 'Agustín Pérez', user_id: null, handicap_de_inscripcion: false, scores: {}, handicap: 10 }
 
-function tarjeta(estado: EstadoHoyoDado, golpes?: number, extra: { porConfirmar?: boolean; noSeJuega?: boolean; sinHoyoDado?: boolean } = {}) {
+function tarjeta(estado: EstadoHoyoDado, golpes?: number, extra: { porConfirmar?: boolean; golpesPorReemplazar?: boolean; noSeJuega?: boolean; sinHoyoDado?: boolean } = {}) {
   const onTocar = vi.fn()
   const onChange = vi.fn()
   render(
@@ -21,7 +21,7 @@ function tarjeta(estado: EstadoHoyoDado, golpes?: number, extra: { porConfirmar?
       siAllocByHole={{ 7: 1 }} ordenHoyos={[7]} holeDataMap={{ 7: HOYO }} totalHoles={9} modoJuego="neto" formatoJuego="match_play"
       showNetStableford={false} muestraGolpes={false} pending={false} onChange={onChange} theme={SCORER_THEME} sinValorPorDefecto
       noSeJuega={extra.noSeJuega}
-      hoyoDado={extra.sinHoyoDado ? undefined : { estado, onTocar, porConfirmar: extra.porConfirmar }}
+      hoyoDado={extra.sinHoyoDado ? undefined : { estado, onTocar, porConfirmar: extra.porConfirmar, golpesPorReemplazar: extra.golpesPorReemplazar }}
     />,
   )
   return { onTocar, onChange }
@@ -80,5 +80,11 @@ describe('PlayerScoreCard — «Gana el hoyo» (hoyo dado, Regla 3.2b)', () => {
     const chip = screen.getByRole('button', { name: /toca otra vez para confirmar/ })
     expect(chip.textContent).toBe('Toca otra vez')
     expect(parseInt(chip.style.minHeight, 10)).toBeGreaterThanOrEqual(44)
+  })
+  it('golpes del rival por reemplazar (su chip espera el 2º toque): el número se resalta en dorado, sin el aviso de cambiar score', () => {
+    tarjeta('libre', 5, { golpesPorReemplazar: true })
+    const numero = screen.getByText('5', { selector: 'div' })
+    expect(numero.parentElement?.parentElement?.style.border).toContain('2px solid')
+    expect(screen.queryByText(/Toca otra vez para cambiar el score/)).toBeNull()
   })
 })

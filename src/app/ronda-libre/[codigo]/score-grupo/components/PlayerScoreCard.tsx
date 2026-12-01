@@ -65,7 +65,7 @@ interface PlayerScoreCardProps {
    * deshace); `perdio`: dio el hoyo, sin golpes ni − / +; `porConfirmar`: el toque reemplazaría golpes del rival y
    * falta el 2º. Sin esto (otros formatos, match decidido) no hay chip.
    */
-  hoyoDado?: Pick<HoyoDadoDeJugador, 'estado' | 'onTocar'> & { porConfirmar?: boolean }
+  hoyoDado?: Pick<HoyoDadoDeJugador, 'estado' | 'onTocar'> & { porConfirmar?: boolean; golpesPorReemplazar?: boolean }
 }
 
 /** Tarjeta de UN jugador en el scorer de grupo (stroke play / stableford / match play). */
@@ -86,6 +86,9 @@ export function PlayerScoreCard({
   const diff = playerScore != null ? playerScore - par : 0
   const { gross, vsPar, out, inn } = totals
   const chipStyle = playerScore != null ? scoreChipStyle(playerScore, par) : null
+  // El rival tocó «Gana el hoyo» y falta su 2º toque: estos golpes son los que se reemplazarían (Fable v3, #953).
+  const porReemplazar = Boolean(hoyoDado?.golpesPorReemplazar) && playerScore != null
+  const resaltado = pending || porReemplazar
   const siAllocThisHole = siAllocByHole[currentHole] ?? holeData.stroke_index
   // Timba libre y Skins (`esJuegoConPlata`): ni HCP, ni neto, ni golpes recibidos genéricos. Su neto es otro
   // (diferencia del más bajo) y lo calcula el motor de cada juego; acá solo se anotan golpes (spec, "Para el PR C").
@@ -211,9 +214,9 @@ export function PlayerScoreCard({
           style={{
             width: '52px', height: '52px', borderRadius: '14px',
             fontSize: '24px', fontWeight: 300,
-            background: pending ? 'rgba(196,153,42,0.2)' : 'var(--bg)',
+            background: resaltado ? 'rgba(196,153,42,0.2)' : 'var(--bg)',
             color: theme.text,
-            border: pending ? '1px solid rgba(196,153,42,0.55)' : `1px solid ${theme.buttonBorder}`,
+            border: resaltado ? '1px solid rgba(196,153,42,0.55)' : `1px solid ${theme.buttonBorder}`,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             touchAction: 'manipulation', userSelect: 'none',
             opacity: !sinGolpesQueAnotar && puedeRestarGolpe(playerScore) ? 1 : 0.3,
@@ -232,7 +235,7 @@ export function PlayerScoreCard({
         ) : sinValorPorDefecto && playerScore == null && !conX ? (
           <NumeroVacioDelHoyo par={par} onTocar={() => onChange(0)} theme={theme} />
         ) : (
-        <div style={{ textAlign: 'center', minWidth: '80px' }}>
+        <div style={{ textAlign: 'center', minWidth: '80px', ...(porReemplazar ? { background: 'rgba(196,153,42,0.2)', border: '2px solid #C4992A', borderRadius: '12px', padding: '4px 6px' } : {}) }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
             <div style={{
               fontFamily: 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace',
@@ -321,7 +324,7 @@ export function PlayerScoreCard({
               fontFamily: 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace',
               background: conX ? theme.text : 'var(--bg)',
               color: conX ? 'var(--bg)' : theme.text,
-              border: pending ? '1px solid rgba(196,153,42,0.55)' : `1px solid ${conX ? theme.text : theme.buttonBorder}`,
+              border: resaltado ? '1px solid rgba(196,153,42,0.55)' : `1px solid ${conX ? theme.text : theme.buttonBorder}`,
               cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
               touchAction: 'manipulation', userSelect: 'none',
               transition: 'background 0.2s, border 0.2s',

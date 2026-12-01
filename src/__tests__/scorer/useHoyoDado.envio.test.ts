@@ -124,8 +124,12 @@ describe('anti-toque: «Gana el hoyo» sobre golpes ya anotados del rival', () =
     await act(async () => { result.current.de('a')?.onTocar() })
     expect(result.current.scores.b[7]).toBe(5)
     expect(result.current.de('a')?.porConfirmar).toBe(true)
+    // Fable v3 #953: mientras falta el 2º toque se resaltan los golpes del rival (los que se reemplazarían).
+    expect(result.current.de('b')?.golpesPorReemplazar).toBe(true)
+    expect(result.current.de('a')?.golpesPorReemplazar).toBe(false)
     expect(saveRondaLibreScores).not.toHaveBeenCalled()
     await tocar(result, 'a')
+    expect(result.current.de('b')?.golpesPorReemplazar).toBe(false)
     expect(result.current.scores.b[7]).toBe(CONCEDE)
     expect(hoyo7Enviado()).toEqual({ b: CONCEDE })
     saveRondaLibreScores.mockClear()
