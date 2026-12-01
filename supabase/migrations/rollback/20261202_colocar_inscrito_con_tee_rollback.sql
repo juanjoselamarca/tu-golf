@@ -637,4 +637,10 @@ BEGIN
 END;
 $function$;
 
+-- Privada para el cliente (igual que 20261122100000): solo la ruta del servidor (service role) la llama.
+REVOKE ALL ON FUNCTION public.colocar_inscrito_en_grupo(uuid, uuid, uuid, jsonb, jsonb, jsonb, jsonb, boolean)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.colocar_inscrito_en_grupo(uuid, uuid, uuid, jsonb, jsonb, jsonb, jsonb, boolean)
+  TO service_role;
+
 COMMIT;
