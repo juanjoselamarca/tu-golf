@@ -87,11 +87,12 @@ describe('rechazos por otro anotador', () => {
     expect(TARJETA_DE_OTRO_ANOTADOR_DETAIL).toBe('tarjeta_de_otro_anotador')
   })
 
-  it('definitivos y nunca sesión perdida', () => {
+  it('definitivos; el centinela nunca es sesión perdida, la tarjeta ajena puede serlo (auth.uid() NULL)', () => {
+    expect(rechazoQuePuedeSerSesion(desactivado)).toBe(false)
+    expect(rechazoQuePuedeSerSesion(ajena)).toBe(true)
     for (const e of [desactivado, ajena]) {
       expect(esRechazoPorOtroAnotador(e)).toBe(true)
       expect(esNoReintentable(e)).toBe(true)
-      expect(rechazoQuePuedeSerSesion(e)).toBe(false)
       expect(esRechazoQueDescarta(e)).toBe(true)
       // Cola de drives: sale de la cola (no traba el envío en serie).
       expect(esRechazoDefinitivoDeTimba(e)).toBe(true)

@@ -106,15 +106,35 @@ describe('useGrupoScoreSave — tarjeta de torneo con un anotador', () => {
     saveRondaLibreScores.mockResolvedValue({ error: AJENA })
     marcarPendientes(COD, 'p1', { 2: 6 })
     const { result, alCambiarElAnotador } = montar()
-    await act(async () => { await result.current.saveAllScores() })
+    let envio: Awaited<ReturnType<typeof result.current.saveAllScores>> | undefined
+    await act(async () => { envio = await result.current.saveAllScores() })
     expect(saveRondaLibreScores).toHaveBeenCalledTimes(1)
     expect(hayPendientes(COD)).toBe(false)
     expect(leerRechazados(COD)).toEqual({ p1: { 2: 6 } })
     expect(entregoTardios(COD)).toBe(false)
     expect(alCambiarElAnotador).toHaveBeenCalledTimes(1)
     expect(result.current.sesionPerdida).toBe(false)
-    expect(getSession).not.toHaveBeenCalled()
+    // Con sesión válida (se mira una vez): de verdad es ajena. Finalizar la nombra.
+    expect(getSession).toHaveBeenCalledTimes(1)
+    expect(envio?.rechazadas).toEqual([{ id: 'p1', code: 'P0003' }])
     expect(addToast).not.toHaveBeenCalled()
+  })
+
+  it('P0003 tarjeta_de_otro_anotador SIN sesión (auth.uid() NULL): es la sesión; los golpes siguen pendientes', async () => {
+    saveRondaLibreScores.mockResolvedValue({ error: AJENA })
+    getSession.mockResolvedValueOnce({ data: { session: null }, error: null } as never)
+    marcarPendientes(COD, 'p1', { 2: 6 })
+    const { result, alCambiarElAnotador } = montar()
+    let envio: Awaited<ReturnType<typeof result.current.saveAllScores>> | undefined
+    await act(async () => { envio = await result.current.saveAllScores() })
+    expect(leerPendientes(COD)).toEqual({ p1: { 2: 6 } })
+    expect(leerRechazados(COD)).toEqual({})
+    expect(result.current.sesionPerdida).toBe(true)
+    expect(envio?.sesionPerdida).toBe(true)
+    expect(envio?.rechazadas).toEqual([])
+    expect(alCambiarElAnotador).not.toHaveBeenCalled()
+    // No se reintenta a los 400 ms (daría lo mismo): un solo envío.
+    expect(saveRondaLibreScores).toHaveBeenCalledTimes(1)
   })
 
   it('equipos: el mismo centinela', async () => {
