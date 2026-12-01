@@ -5,7 +5,8 @@
 // La respuesta vuelve como resultado con el copy para el usuario: la pantalla no interpreta códigos SQL.
 //   {estado:'ok', anotador, turno} · {estado:'cambio', anotador, turno}: `p_esperado` no era el anotador vigente.
 //   P0001 grupo o tarjeta no existe · P0002 la tarjeta no está en curso · P0003 sin sesión, no es el organizador o
-//   tarjeta demo · P0004 el anotador no tiene perfil.
+//   tarjeta demo · P0004 el anotador no tiene perfil. Fuera de la RPC: 42501 / PGRST301 / PGRST303 = la sesión venció
+//   (sin permiso de ejecutar o JWT vencido/inválido) · PGRST202 = la función no existe (migración sin aplicar).
 
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js'
 import { conTimeout } from '@/lib/red/con-timeout'
@@ -19,20 +20,30 @@ export type ResultadoCambioDeAnotador =
   | { estado: 'ok'; anotador: string }
   /** Otro cambio llegó antes: `anotador` es el vigente (null = nadie anota por todos). */
   | { estado: 'cambio'; anotador: string | null }
-  | { estado: 'error'; motivo: 'cerrada' | 'demo' | 'sin_permiso' | 'sin_sesion' | 'no_existe' | 'invalido' | 'sin_respuesta'; mensaje: string }
+  | { estado: 'error'; motivo: MotivoDeError; mensaje: string }
+
+type MotivoDeError = 'cerrada' | 'demo' | 'sin_permiso' | 'sin_sesion' | 'no_existe' | 'invalido' | 'no_disponible' | 'sin_respuesta'
+
+/** Códigos de PostgREST/Postgres que significan «la sesión venció»: reintentar no sirve, hay que volver a entrar. */
+const CODIGOS_SESION_VENCIDA: ReadonlySet<string> = new Set(['42501', 'PGRST301', 'PGRST303'])
+/** La RPC no existe en la base (migración sin aplicar): es un error nuestro, no de señal. */
+const CODIGO_FUNCION_INEXISTENTE = 'PGRST202'
 
 const MENSAJES = {
   cerrada: 'Esta tarjeta ya se cerró.',
   demo: 'Es una tarjeta de demo: no cambia de anotador.',
   sin_permiso: 'Solo el organizador cambia el anotador.',
-  sin_sesion: 'Tu sesión expiró. Vuelve a entrar.',
+  sin_sesion: 'Tu sesión venció. Inicia sesión y vuelve a intentarlo.',
   no_existe: 'Ese grupo ya no está en el torneo.',
   invalido: 'Esa persona ya no tiene cuenta. Elige otra.',
+  no_disponible: 'No se pudo cambiar el anotador. Ya nos llegó el aviso del error.',
   sin_respuesta: 'Sin señal. Prueba de nuevo.',
-} as const
+} as const satisfies Record<MotivoDeError, string>
 
 function errorDe(error: Pick<PostgrestError, 'code' | 'details'>): Extract<ResultadoCambioDeAnotador, { estado: 'error' }> {
-  const motivo = error.code === RONDA_ERRCODE.FINALIZED ? 'cerrada'
+  const motivo: MotivoDeError = CODIGOS_SESION_VENCIDA.has(error.code) ? 'sin_sesion'
+    : error.code === CODIGO_FUNCION_INEXISTENTE ? 'no_disponible'
+    : error.code === RONDA_ERRCODE.FINALIZED ? 'cerrada'
     : error.code === RONDA_ERRCODE.NOT_FOUND ? 'no_existe'
     : error.code === RONDA_ERRCODE.INVALID_DELTA ? 'invalido'
     : error.code === RONDA_ERRCODE.FORBIDDEN
@@ -65,7 +76,8 @@ export async function cambiarAnotadorDeGrupo(
   }
   if (error) {
     void captureError(new Error(`cambiar_anotador_de_grupo: ${error.code} ${error.details ?? ''}`.trim()), {
-      context: 'organizador.cambiar-anotador', level: 'warning', meta,
+      // Sin la función en la base nadie puede cambiar el anotador: error, no aviso.
+      context: 'organizador.cambiar-anotador', level: error.code === CODIGO_FUNCION_INEXISTENTE ? 'error' : 'warning', meta,
     })
     return errorDe(error)
   }

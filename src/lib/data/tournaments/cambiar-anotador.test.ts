@@ -5,6 +5,8 @@ vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => capt
 
 import { cambiarAnotadorDeGrupo } from './cambiar-anotador'
 
+const SESION = 'Tu sesión venció. Inicia sesión y vuelve a intentarlo.'
+
 function cliente(respuesta: { data?: unknown; error?: { code: string; details?: string } | null } | 'cuelga' | 'lanza') {
   const rpc = vi.fn(() => {
     if (respuesta === 'lanza') return Promise.reject(new Error('fetch failed'))
@@ -45,7 +47,10 @@ describe('cambiarAnotadorDeGrupo', () => {
     [{ code: 'P0002' }, 'cerrada', 'Esta tarjeta ya se cerró.'],
     [{ code: 'P0003', details: 'ronda demo' }, 'demo', 'Es una tarjeta de demo: no cambia de anotador.'],
     [{ code: 'P0003', details: 'solo el organizador' }, 'sin_permiso', 'Solo el organizador cambia el anotador.'],
-    [{ code: 'P0003', details: 'sin sesión' }, 'sin_sesion', 'Tu sesión expiró. Vuelve a entrar.'],
+    [{ code: 'P0003', details: 'sin sesión' }, 'sin_sesion', SESION],
+    [{ code: '42501' }, 'sin_sesion', SESION],
+    [{ code: 'PGRST301' }, 'sin_sesion', SESION],
+    [{ code: 'PGRST303' }, 'sin_sesion', SESION],
     [{ code: 'P0004' }, 'invalido', 'Esa persona ya no tiene cuenta. Elige otra.'],
     [{ code: 'P0001' }, 'no_existe', 'Ese grupo ya no está en el torneo.'],
     [{ code: '57014' }, 'sin_respuesta', 'Sin señal. Prueba de nuevo.'],
@@ -53,6 +58,19 @@ describe('cambiarAnotadorDeGrupo', () => {
     const r = await cambiarAnotadorDeGrupo(cliente({ error }) as never, 'g1', 'u-org', null)
     expect(r).toEqual({ estado: 'error', motivo, mensaje })
     expect(captureError).toHaveBeenCalledTimes(1)
+  })
+
+  it('PGRST202 (la función no está en la base): no dice «Sin señal» y va a captureError como error', async () => {
+    const r = await cambiarAnotadorDeGrupo(cliente({ error: { code: 'PGRST202' } }) as never, 'g1', 'u-org', null)
+    expect(r).toMatchObject({ estado: 'error', motivo: 'no_disponible' })
+    if (r.estado !== 'error') throw new Error('esperaba error')
+    expect(r.mensaje).not.toMatch(/señal/i)
+    expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ level: 'error' }))
+  })
+
+  it('los demás errores de la RPC van a captureError como aviso', async () => {
+    await cambiarAnotadorDeGrupo(cliente({ error: { code: 'P0002' } }) as never, 'g1', 'u-org', null)
+    expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ level: 'warning' }))
   })
 
   it('sin red (lanza) o respuesta desconocida: sin_respuesta, nunca lanza', async () => {
