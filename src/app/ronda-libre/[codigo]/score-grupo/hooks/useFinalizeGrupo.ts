@@ -29,7 +29,7 @@ import { marcarRespaldosDeRondaCerrada } from '@/lib/ronda/respaldo-local'
 import { confirmarRondaBorrada } from '@/lib/data/ronda-libre-estado'
 import type { ResultadoEnvio } from './useGrupoScoreSave'
 import type { HandicapDeEquipo } from './useHandicapDeEquipo'
-import { resolverEnvioDelCierre, subirDrivesAntesDeCerrar } from './cierre-compartido'
+import { compuertaDelAnotador, resolverEnvioDelCierre, subirDrivesAntesDeCerrar } from './cierre-compartido'
 import { isSharedBallFormat } from '@/golf/formats'
 import { anotaSinSerJugador } from '@/golf/ronda-libre/anotador-de-equipo'
 import { esMiTarjeta } from '@/golf/ronda-libre/permisos'
@@ -119,6 +119,11 @@ export function useFinalizeGrupo(input: {
   handicap?: Pick<HandicapDeEquipo, 'pedirSiFalta'>
   /** Relee la ronda (el rechazo por falta de hándicap llegó con lo local atrasado: así aparece el equipo que falta). */
   recargar?: () => Promise<void>
+  /**
+   * Tarjeta de torneo con un anotador (`compuertaDelAnotador`): el turno pintado en pantalla y cómo releer el anotador
+   * si cambió. Sin esto, la compuerta usa el turno de la ronda cargada.
+   */
+  anotadorDeLaTarjeta?: { turnoPintado: number | null; alCambiarElAnotador: () => void }
 }): FinalizeGrupo {
   const { ronda, codigo, hoyos, scores, setScores, parMap, teamEquipos, completarEquiposConPar, matchResult, authUserId, enviarPendientes, timba, fuera } = input
   const router = useRouter()
@@ -220,6 +225,12 @@ export function useFinalizeGrupo(input: {
     // Sin estado no hay respuesta del servidor: más abajo se rellenan hoyos con par,
     // y eso no se hace a ciegas.
     if (estado === null) { avisarSinServidor(); return }
+    // Tarjeta de torneo que cambió de anotador (o volvió con otro turno): no se rellena, ni se envía, ni va al historial.
+    const compuerta = await compuertaDelAnotador(supabase, ronda, {
+      authUserId, turnoPintado: input.anotadorDeLaTarjeta?.turnoPintado, avisarSinServidor,
+      alCambiarElAnotador: input.anotadorDeLaTarjeta?.alCambiarElAnotador,
+    })
+    if (compuerta === 'corta') return
     // Ya cerrada (otro dispositivo, el organizador o el ganador del match): igual que el individual,
     // no se reescriben golpes ni se vuelve a cerrar, pero la tarjeta propia SÍ va al historial
     // (idempotente) y se recalcula el índice: el mismo camino que si se cierra entre la lectura y el envío.

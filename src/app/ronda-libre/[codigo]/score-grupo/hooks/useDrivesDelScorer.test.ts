@@ -146,4 +146,31 @@ describe('useDrivesDelScorer — tarjeta repintada', () => {
     rerender({ turno: 2, equipos: [deB] })
     await waitFor(() => expect(result.current.drives[0]?.driveDelHoyo).toBe(2))
   })
+
+  // Revisión Fable 3ª vuelta: al volver la señal, la cola del turno anterior se vacía sin mandar (rebotaría P0003) y
+  // el anotador vigente no ve «La ronda ya no acepta cambios de este teléfono».
+  it('al volver la señal, la cola del turno anterior no se reenvía ni avisa', async () => {
+    mocks.rpc.mockResolvedValue(SIN_SENAL)
+    const sinSenal = montarConTurno('sin_conexion')
+    act(() => sinSenal.result.current.drives[0]!.elegir(3))
+    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledTimes(1))
+    expect(hayDrivesPendientes('DRV1')).toBe(true)
+    sinSenal.unmount()
+    // La tarjeta volvió repintada (turno 2) y vuelve la señal: el reenvío al abrir encuentra la cola del turno 0.
+    recordarTurnoDelAnotador('DRV1', 2)
+    mocks.rpc.mockResolvedValue({ drives: null, error: { code: 'P0003', details: 'tarjeta_de_otro_anotador', message: 'RONDA_FORBIDDEN' } })
+    montarConTurno('ok')
+    await waitFor(() => expect(hayDrivesPendientes('DRV1')).toBe(false))
+    expect(mocks.rpc).toHaveBeenCalledTimes(1)
+    expect(mocks.toast).not.toHaveBeenCalled()
+  })
+
+  it('un drive que rebota por otro anotador (pantalla sin repintar) sale de la cola sin el aviso de «ya no acepta cambios»', async () => {
+    mocks.rpc.mockResolvedValue({ drives: null, error: { code: 'P0003', details: 'tarjeta_de_otro_anotador', message: 'RONDA_FORBIDDEN' } })
+    const { result } = montarConTurno('ok')
+    act(() => result.current.drives[0]!.elegir(1))
+    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(hayDrivesPendientes('DRV1')).toBe(false))
+    expect(mocks.toast).not.toHaveBeenCalled()
+  })
 })

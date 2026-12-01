@@ -136,7 +136,12 @@ function ScorerDeGrupo() {
   const fueraSkins = esSkins ? fuera : undefined
   // Tarjeta de torneo con un anotador: si el organizador la pasa a otro teléfono, este deja de anotar.
   const tarjeta = useAnotadorVigente({ ronda, codigo, userId: authUserId, turnoPintado })
-  const anotadorDeLaTarjeta = useMemo(() => ({ estado: tarjeta.estado, alCambiarElAnotador: tarjeta.releer }), [tarjeta.estado, tarjeta.releer])
+  const anotadorDeLaTarjeta = useMemo(
+    () => ({ estado: tarjeta.estado, alCambiarElAnotador: tarjeta.releer, turno: tarjeta.turno }),
+    [tarjeta.estado, tarjeta.releer, tarjeta.turno],
+  )
+  // Los cierres (Finalizar / Terminar) leen el anotador antes de cerrar y comparan con el turno pintado.
+  const anotadorDelCierre = { turnoPintado, alCambiarElAnotador: tarjeta.releer }
   // Se la devolvieron (A→B→A, por turno): repinta desde el servidor (lo que anotó el otro) antes de seguir anotando.
   useTarjetaDeVuelta({
     estado: tarjeta.estado, turno: tarjeta.turno, turnoPintado, repintando, hayPendientes: hayPendientes(codigo), repintar: repintarDesdeElServidor,
@@ -186,7 +191,7 @@ function ScorerDeGrupo() {
   // Equipos de club en neto: el hándicap del club se escribe en la ronda; cerrar lo exige.
   const handicap = useHandicapDeEquipo({ ronda, codigo, authUserId, setTeamEquipos, recargar })
   const { finalizeRound, finalizing, confirmFinalize, setConfirmFinalize, discardRound, discarding, descarteCerrado, showDiscardConfirm, setShowDiscardConfirm, cierreEnCurso } =
-    useFinalizeGrupo({ handicap, recargar,
+    useFinalizeGrupo({ handicap, recargar, anotadorDeLaTarjeta: anotadorDelCierre,
       ronda, codigo, hoyos: ordenHoyos, scores, setScores, parMap, teamEquipos, completarEquiposConPar, matchResult,
       authUserId, enviarPendientes: saveAllScores, fuera: fueraSkins,
       // Timba y Skins: al cerrar no se inventan pares (solo el hoyo en pantalla, si alguien lo anotó) ni desde un retiro.
@@ -197,7 +202,7 @@ function ScorerDeGrupo() {
     ronda, codigo, hoyos: ordenHoyos, teamEquipos, authUserId, hoyoEnPantalla: currentHole,
     // `par` es el del hoyo en pantalla (`useGrupoScoreboard`, más abajo): se lee al tocar, no al renderizar.
     confirmarHoyoEnPantalla: () => confirmarHoyo(currentHole, par), completarEquiposConPar, enviarPendientes: saveAllScores, cierreEnCurso, recargar,
-    handicap,
+    handicap, anotadorDeLaTarjeta: anotadorDelCierre,
   })
   const cerrando = finalizing || terminando
   // La tarjeta ya no es de este teléfono: con la ronda cerrada se queda en su pantalla (dice qué no entró).

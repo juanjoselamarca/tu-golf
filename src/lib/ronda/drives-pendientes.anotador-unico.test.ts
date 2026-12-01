@@ -57,7 +57,7 @@ describe('drives con un anotador', () => {
     expect(llamadas).toHaveLength(2)
   })
 
-  it('A→B→A: un drive que quedó en cola sin señal viaja con el turno con que se marcó, no con el vigente', async () => {
+  it('A→B→A: un drive que quedó en cola sin señal no se reenvía con el turno nuevo: la cola de otro turno se vacía sin mandar', async () => {
     recordarTurnoDelAnotador(COD, 0)
     let sinSenal = true
     const llamadas: Record<string, unknown>[] = []
@@ -73,8 +73,26 @@ describe('drives con un anotador', () => {
     // La tarjeta pasó a B y volvió a A: turno 2.
     recordarTurnoDelAnotador(COD, 2)
     sinSenal = false
-    await reenviarDrivesPendientes(c, COD)
-    expect(llamadas.at(-1)?.p_turno).toBe(0)
+    const r = await reenviarDrivesPendientes(c, COD)
+    // Solo el primer intento (sin señal): el reenvío no manda nada, ni con el turno viejo (rebotaría P0003) ni con el nuevo.
+    expect(llamadas).toHaveLength(1)
+    expect(r).toEqual({ confirmados: [], rechazados: [], pendientes: 0 })
+    expect(drivesPendientes(COD)).toEqual([])
+  })
+
+  it('cola del mismo turno con que se anota (pantalla sin repintar) que rebota P0003: sale de la cola marcada como de otro anotador', async () => {
+    recordarTurnoDelAnotador(COD, 0)
+    let sinSenal = true
+    const c: RondaLibreWriteClient = {
+      rpc: () => Promise.resolve(sinSenal
+        ? { data: null, error: { code: '', message: 'sin red' } as PostgrestError }
+        : { data: null, error: { code: 'P0003', details: TARJETA_DE_OTRO_ANOTADOR_DETAIL, message: 'RONDA_FORBIDDEN' } as PostgrestError }),
+    }
+    await marcarDriveConRespaldo(c, COD, { equipoId: 'e1', hoyo: 3, jugador: 0 })
+    sinSenal = false
+    const r = await reenviarDrivesPendientes(c, COD)
+    expect(r.rechazados).toEqual([expect.objectContaining({ code: 'P0003', deOtroAnotador: true })])
+    expect(drivesPendientes(COD)).toEqual([])
   })
 
   it('sube el turno con drives en cola: se descartan y el drive nuevo viaja con el turno vigente', async () => {

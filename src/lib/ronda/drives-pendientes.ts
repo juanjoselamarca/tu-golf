@@ -10,7 +10,7 @@
 // exacto, lo último que se tocó es lo último que se manda.
 
 import { crearColaDePendientes, DRIVES_PEND_KEY, turnoDelAnotador, turnoDeLaColaDeDrives } from './score-storage'
-import { esRechazoDefinitivoDeTimba } from '@/lib/data/ronda-libre-cierre'
+import { esRechazoDefinitivoDeTimba, esRechazoPorOtroAnotador } from '@/lib/data/ronda-libre-cierre'
 import { marcarDriveEquipo, type RondaLibreWriteClient } from '@/lib/data/ronda-libre-scores'
 import type { PostgrestError } from '@supabase/supabase-js'
 
@@ -37,7 +37,15 @@ export interface DriveConfirmado extends DrivePendiente {
 export interface ResultadoDrives {
   confirmados: DriveConfirmado[]
   /** Rechazo definitivo (`esRechazoDefinitivoDeTimba`): salió de la cola y no cuenta. */
-  rechazados: Array<{ drive: DrivePendiente; code: string }>
+  rechazados: Array<{
+    drive: DrivePendiente
+    code: string
+    /**
+     * P0003 `tarjeta_de_otro_anotador` (`esRechazoPorOtroAnotador`): el drive era de un turno que ya no es el vigente
+     * (la tarjeta de torneo cambió de manos). No es que «la ronda ya no acepte cambios»: la pantalla no lo avisa así.
+     */
+    deOtroAnotador: boolean
+  }>
   /** Quedan en la cola (sin señal, plazo, 5xx, sesión vencida, ronda cerrada que se puede reabrir). */
   pendientes: number
 }
@@ -93,7 +101,7 @@ async function enviarPendientes(supabase: RondaLibreWriteClient, codigo: string,
     if (quedaPendiente(r.error)) break
     cola.confirmar(codigo, equipoId, { [hoyo]: valor })
     turnoDeLaColaDeDrives.soltarSiVacia(codigo)
-    if (r.error) rechazados.push({ drive: { equipoId, hoyo, valor }, code: r.error.code })
+    if (r.error) rechazados.push({ drive: { equipoId, hoyo, valor }, code: r.error.code, deOtroAnotador: esRechazoPorOtroAnotador(r.error) })
     else confirmados.push({ equipoId, hoyo, valor, drives: r.drives })
   }
   return { confirmados, rechazados, pendientes: drivesPendientes(codigo).length }
@@ -111,6 +119,17 @@ export function colaDeDrivesDeOtroTurno(codigo: string): boolean {
 }
 
 /**
+ * Cola de un turno que ya no es el de la pantalla (`colaDeDrivesDeOtroTurno`): se vacía sin mandar. El servidor la
+ * rechazaría entera (P0003) y el anotador vigente vería un aviso que no es cierto. Devuelve si la vació.
+ */
+function descartarColaDeOtroTurno(codigo: string): boolean {
+  if (!colaDeDrivesDeOtroTurno(codigo)) return false
+  cola.escribir(codigo, {})
+  turnoDeLaColaDeDrives.soltarSiVacia(codigo)
+  return true
+}
+
+/**
  * Marca (o, con `jugador: null`, desmarca) el drive del equipo en un hoyo: queda pendiente en el teléfono antes del
  * primer `await` (la pantalla cambia al toque, con o sin señal) y se manda en serie.
  */
@@ -121,13 +140,19 @@ export function marcarDriveConRespaldo(
 ): Promise<ResultadoDrives> {
   // La tarjeta cambió de manos desde que se marcó la cola (subió el turno): esos drives el servidor ya no los toma
   // (`tarde`). Se descartan antes de marcar, para que el drive nuevo no viaje con el turno viejo y rebote con ellos.
-  if (colaDeDrivesDeOtroTurno(codigo)) cola.escribir(codigo, {})
+  descartarColaDeOtroTurno(codigo)
   turnoDeLaColaDeDrives.fijarSiVacia(codigo)
   cola.marcar(codigo, d.equipoId, { [d.hoyo]: d.jugador ?? SIN_DRIVE })
   return enSerie(codigo, () => enviarPendientes(supabase, codigo, { equipoId: d.equipoId, hoyo: d.hoyo }))
 }
 
-/** Reenvía todo lo pendiente de la ronda (al abrir o al volver la señal). */
+/**
+ * Reenvía todo lo pendiente de la ronda (al abrir, al volver la señal y antes de cerrar). Una cola de otro turno
+ * (la tarjeta de torneo cambió de manos) no se manda: se vacía (`descartarColaDeOtroTurno`).
+ */
 export function reenviarDrivesPendientes(supabase: RondaLibreWriteClient, codigo: string): Promise<ResultadoDrives> {
-  return enSerie(codigo, () => enviarPendientes(supabase, codigo))
+  return enSerie(codigo, () => {
+    if (descartarColaDeOtroTurno(codigo)) return Promise.resolve({ confirmados: [], rechazados: [], pendientes: 0 })
+    return enviarPendientes(supabase, codigo)
+  })
 }
