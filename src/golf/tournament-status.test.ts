@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  badgeDelTorneo, badgeDelStatusEscrito, contarInscritos, torneoAceptaScores, jugadorFueraDelTorneo, visorPuedeAnotar, motivoSinScores, torneoInscribible, motivoNoInscribible, gruposFijos,
+  badgeDelTorneo, badgeDelStatusEscrito, contarInscritos, torneoAceptaScores, jugadorFueraDelTorneo, visorPuedeAnotar, motivoSinScores, torneoInscribible, motivoNoInscribible, gruposFijos, torneoEnBorrador,
 } from './tournament-status'
 
 // Mediodía de Chile del 17-nov-2026 (15:00 UTC).
@@ -238,6 +238,15 @@ describe('torneoInscribible / motivoNoInscribible — fuente única de la inscri
     expect(motivoNoInscribible({ status: 'draft', date_start: '2026-11-20' }, AHORA)).toBe('borrador')
     for (const status of ['in_progress', 'active', 'closed', 'published', 'cancelled', '', null]) {
       expect(motivoNoInscribible({ status, date_start: '2026-11-20' }, AHORA)).toBe('cerrado')
+    }
+  })
+})
+
+describe('torneoEnBorrador (LB-13)', () => {
+  it('solo el status draft', () => {
+    expect(torneoEnBorrador('draft')).toBe(true)
+    for (const s of ['open', 'in_progress', 'closed', 'published', '', null, undefined]) {
+      expect(torneoEnBorrador(s)).toBe(false)
     }
   })
 })

@@ -135,6 +135,11 @@ export function torneoSinEmpezar(status: string | null | undefined): boolean {
  * En borrador el link de invitación da «Este torneo no existe»: por eso el panel no lo ofrece hasta abrir
  * inscripciones (LB-13). Fuente única para el servidor (`joinFlow`, `/api/torneos/[slug]/nombres`) y el panel.
  */
+/** ¿El torneo sigue en borrador (el organizador todavía no lo abre)? Status escrito `draft`. */
+export function torneoEnBorrador(status: string | null | undefined): boolean {
+  return status === 'draft'
+}
+
 export const TORNEO_VISIBLE_PUBLICO_STATUSES = ['open', 'in_progress', 'closed', 'published'] as const
 
 export function torneoVisiblePublicamente(status: string | null | undefined): boolean {
@@ -229,7 +234,7 @@ export type MotivoNoInscribible = 'borrador' | 'fecha_vencida' | 'cerrado'
  */
 export function motivoNoInscribible(t: TorneoConFechas, ahora: Date): MotivoNoInscribible | null {
   const status = t.status ?? ''
-  if (!INSCRIBIBLE_STATUSES.includes(status)) return status === 'draft' ? 'borrador' : 'cerrado'
+  if (!INSCRIBIBLE_STATUSES.includes(status)) return torneoEnBorrador(status) ? 'borrador' : 'cerrado'
   return estadoDelTorneo(t, ahora) === 'por_jugar' ? null : 'fecha_vencida'
 }
 

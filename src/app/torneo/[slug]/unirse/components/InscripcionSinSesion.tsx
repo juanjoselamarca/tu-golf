@@ -70,7 +70,7 @@ export function InscripcionSinSesion({
   }
   const motivo = motivoNoInscribible(tournament, new Date())
   if (motivo) {
-    return <AvisoInscripcionesCerradas motivo={motivo} slug={slug} />
+    return <AvisoInscripcionesCerradas motivo={motivo} slug={slug} onRevisar={onReintentar} />
   }
   if (capacity?.full) {
     return <AvisoTorneoCompleto capacity={capacity} slug={slug} />

@@ -70,6 +70,19 @@ describe('useInscripcionTorneo · carga', () => {
     expect(result.current.tournament).toBeNull()
   })
 
+  it('torneo en borrador (LB-13) → enBorrador, sin error ni «no existe»; al abrir, revisar de nuevo lo muestra', async () => {
+    const { result } = await montar({ estado: 'borrador' })
+    expect(result.current.enBorrador).toBe(true)
+    expect(result.current.error).toBeNull()
+    expect(result.current.loadFailed).toBe(false)
+    expect(result.current.tournament).toBeNull()
+
+    red.fetchJsonConPlazo.mockResolvedValueOnce(respuesta(200, JOIN_INFO))
+    act(() => result.current.reintentarCarga())
+    await waitFor(() => expect(result.current.tournament?.name).toBe('Copa'))
+    expect(result.current.enBorrador).toBe(false)
+  })
+
   it('sin red no se queda en "Cargando..." y el reintento recarga', async () => {
     red.fetchJsonConPlazo.mockRejectedValueOnce(new Error('timeout'))
     const { result } = renderHook(() => useInscripcionTorneo('copa'))

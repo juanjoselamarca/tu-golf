@@ -17,6 +17,7 @@ const joinFlow = vi.hoisted(() => ({
   fetchJoinInfoPublica: vi.fn(),
   condicionesInscripcionPublica: vi.fn(),
   fetchJoinInfo: vi.fn(),
+  torneoEnBorradorPorSlug: vi.fn(async () => false),
 }))
 vi.mock('@/lib/data/tournaments/joinFlow', () => joinFlow)
 

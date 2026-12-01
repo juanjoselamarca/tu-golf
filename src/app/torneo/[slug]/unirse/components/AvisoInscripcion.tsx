@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import type { CSSProperties, ReactNode } from 'react'
 import { CheckCircle } from '@/components/icons'
+import { Button } from '@/components/ui/Button'
 import type { CapacityInfo } from '@/lib/data/tournaments/enrollPlayer'
 import type { MotivoNoInscribible } from '@/golf/tournament-status'
 
@@ -81,8 +82,8 @@ export function LinkVerLeaderboard({ slug }: { slug: string }) {
 
 const COPY_NO_INSCRIBIBLE: Record<MotivoNoInscribible, { titulo: string; detalle: string }> = {
   borrador: {
-    titulo: 'Las inscripciones de este torneo aún no están abiertas',
-    detalle: 'El organizador todavía no abrió las inscripciones. Vuelve a intentarlo más tarde.',
+    titulo: 'El organizador todavía no abre el torneo',
+    detalle: 'Cuando abra las inscripciones, este mismo link te sirve para inscribirte.',
   },
   fecha_vencida: {
     titulo: 'La fecha de este torneo ya pasó',
@@ -97,15 +98,29 @@ const COPY_NO_INSCRIBIBLE: Record<MotivoNoInscribible, { titulo: string; detalle
 /**
  * Guard CERO FALLOS: el torneo NO acepta auto-inscripción (`motivoNoInscribible`: borrador,
  * fecha vencida o cerrado). Estado honesto en vez de un botón que falla.
+ *
+ * En borrador la ficha del torneo no es pública (el link al leaderboard daría «Página no encontrada»):
+ * la salida es volver a revisar, que recarga y muestra el formulario apenas el organizador abre (LB-13).
  */
-export function AvisoInscripcionesCerradas({ motivo, slug }: { motivo: MotivoNoInscribible; slug: string }) {
+export function AvisoInscripcionesCerradas({
+  motivo,
+  slug,
+  onRevisar,
+}: {
+  motivo: MotivoNoInscribible
+  slug: string
+  onRevisar: () => void
+}) {
   const { titulo, detalle } = COPY_NO_INSCRIBIBLE[motivo]
   return (
-    <AvisoInscripcion
-      titulo={titulo}
-      detalle={detalle}
-    >
-      <LinkVerLeaderboard slug={slug} />
+    <AvisoInscripcion titulo={titulo} detalle={detalle}>
+      {motivo === 'borrador' ? (
+        <Button type="button" variant="nav" size="lg" fullWidth onClick={onRevisar}>
+          Volver a revisar
+        </Button>
+      ) : (
+        <LinkVerLeaderboard slug={slug} />
+      )}
     </AvisoInscripcion>
   )
 }

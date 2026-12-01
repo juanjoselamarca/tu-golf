@@ -46,6 +46,8 @@ export function useInscripcionTorneo(slug: string) {
   /** La carga falló y no hay torneo que mostrar → ofrecer reintento, no una
    *  pantalla en blanco con un banner rojo huérfano. */
   const [loadFailed, setLoadFailed] = useState(false)
+  /** El torneo existe pero sigue en borrador (join-info `{ estado: 'borrador' }`, sin ficha): LB-13. */
+  const [enBorrador, setEnBorrador] = useState(false)
 
   // Guest form state
   const [guestName, setGuestName] = useState('')
@@ -85,6 +87,14 @@ export function useInscripcionTorneo(slug: string) {
       return
     }
 
+    if ((res.body as { estado?: string } | null)?.estado === 'borrador') {
+      setTournament(null)
+      setEnBorrador(true)
+      setLoadFailed(false)
+      setLoading(false)
+      return
+    }
+
     const data = res.body as {
       tournament: JoinInfoTournament
       profile: JoinInfoProfile | null
@@ -99,6 +109,7 @@ export function useInscripcionTorneo(slug: string) {
     setCapacity(data.capacity ?? null)
     setInvitados(data.invitados ?? { permitido: true })
     setAuthenticated(data.authenticated ?? false)
+    setEnBorrador(false)
     setLoadFailed(false)
     setLoading(false)
   }, [slug])
@@ -237,6 +248,7 @@ export function useInscripcionTorneo(slug: string) {
     error,
     success,
     loadFailed,
+    enBorrador,
     guestName,
     setGuestName,
     guestHandicap,

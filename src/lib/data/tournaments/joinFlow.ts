@@ -23,7 +23,7 @@ import {
   type EnrollResult,
   type CapacityInfo,
 } from './enrollPlayer'
-import { TORNEO_VISIBLE_PUBLICO_STATUSES, torneoInscribible, torneoVisiblePublicamente } from '@/golf/tournament-status'
+import { TORNEO_VISIBLE_PUBLICO_STATUSES, torneoEnBorrador, torneoInscribible, torneoVisiblePublicamente } from '@/golf/tournament-status'
 import type { TorneoConFechas } from '@/golf/tournament-live-status'
 
 const PUBLIC_VISIBLE_STATUSES = TORNEO_VISIBLE_PUBLICO_STATUSES
@@ -124,6 +124,17 @@ export async function fetchJoinInfoPublica(admin: SupabaseClient, slug: string):
   if (!tournament) return null
   const t = tournament as unknown as JoinInfoTournament
   return esVisiblePublicamente(t.status) ? t : null
+}
+
+/**
+ * ¿El slug es de un torneo que sigue en borrador? Solo se pregunta cuando la ficha no es visible para quien abre
+ * el link: así `/unirse` dice «el organizador todavía no abre el torneo» en vez de «no existe» (LB-13). Lee solo
+ * el status; el borrador sigue sin exponerse. Un error de la base sube (500 reintentable), nunca «no existe».
+ */
+export async function torneoEnBorradorPorSlug(admin: SupabaseClient, slug: string): Promise<boolean> {
+  const { data, error } = await admin.from('tournaments').select('status').eq('slug', slug).maybeSingle()
+  if (error) throw error
+  return torneoEnBorrador((data as { status: string | null } | null)?.status)
 }
 
 export async function fetchJoinInfo(
