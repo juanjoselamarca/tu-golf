@@ -66,6 +66,11 @@ export function teamScorerText(): string {
   return `Anota el score de tu equipo en ${BRAND}`
 }
 
+/** El organizador le pasó la tarjeta de un grupo a un jugador: el mensaje que le manda con el link (sin voseo). */
+export function anotadorDeTarjetaText(nombre: string, grupo: string): string {
+  return `${nombre}, ahora anotas la tarjeta de ${grupo}. Ábrela aquí:`
+}
+
 /** Unirse a jugar (organizador comparte el link de inscripción). */
 export function joinText(): string {
   return `Únete a jugar en ${BRAND}`

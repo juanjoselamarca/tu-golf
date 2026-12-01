@@ -26,6 +26,11 @@ import { ScorecardPanel } from './components/ScorecardPanel'
 import { AvisoSinScores } from './components/AvisoSinScores'
 import { useTarjetasDeGrupo } from './hooks/useTarjetasDeGrupo'
 import { TarjetasDeGrupo, EsperandoTarjetas } from './components/TarjetasDeGrupo'
+import { useCambiarAnotador } from './hooks/useCambiarAnotador'
+import { CambiarAnotadorSheet } from './components/CambiarAnotadorSheet'
+import type { TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
+
+const SIN_TARJETAS: TarjetaDeGrupo[] = []
 
 function CenteredScreen({ children }: { children: React.ReactNode }) {
   return (
@@ -88,6 +93,12 @@ export default function ScoringPage() {
   // Torneo por grupos: se anota en la tarjeta de cada grupo, no por jugador (LB-12).
   const grupos = useTarjetasDeGrupo(tournament?.id)
   const porGrupos = grupos.lectura.estado === 'listo' && grupos.lectura.porGrupos
+  const cambioDeAnotador = useCambiarAnotador({
+    tarjetas: grupos.lectura.estado === 'listo' ? grupos.lectura.tarjetas : SIN_TARJETAS,
+    userId: grupos.lectura.estado === 'listo' ? grupos.lectura.userId : null,
+    onCambiado: grupos.aplicarAnotador,
+    onDesactualizado: grupos.refrescar,
+  })
 
   if (loading) {
     return <CenteredScreen><div style={{ color: 'var(--text-2)' }}>Cargando torneo...</div></CenteredScreen>
@@ -214,7 +225,10 @@ export default function ScoringPage() {
         )}
 
         {activeTab === 'scoring' && sinScores !== 'no_empezo' && porGrupos && grupos.lectura.estado === 'listo' && (
-          <TarjetasDeGrupo tarjetas={grupos.lectura.tarjetas} slug={tournament.slug} userId={grupos.lectura.userId} />
+          <>
+            <TarjetasDeGrupo tarjetas={grupos.lectura.tarjetas} slug={tournament.slug} userId={grupos.lectura.userId} onCambiarAnotador={cambioDeAnotador.abrir} />
+            <CambiarAnotadorSheet cambio={cambioDeAnotador} userId={grupos.lectura.userId} />
+          </>
         )}
 
         {/* Sin empezar no hay tarjetas que mostrar; cerrado o publicado, las tarjetas se siguen leyendo (revisarlas

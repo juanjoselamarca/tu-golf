@@ -1,12 +1,12 @@
 // ¿El torneo juega con tarjetas de grupo? Y si sí, cuáles son. Con tarjetas de grupo el panel de scoring del
 // organizador NO anota por jugador (eso escribe en `hole_scores`, que el leaderboard no lee: LB-12): lleva a la
-// tarjeta de cada grupo, donde el organizador anota como creador de la ronda (`puede_anotar_ronda`).
+// tarjeta de cada grupo, donde anota quien la tiene (el organizador, si la tomó).
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { captureError } from '@/lib/error-tracking'
-import { juegaConTarjetasDeGrupo } from '@/golf/torneo/tarjeta-del-grupo'
-import { fetchTarjetasDeGrupo, type TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
+import { anotacionDeLaTarjeta, juegaConTarjetasDeGrupo } from '@/golf/torneo/tarjeta-del-grupo'
+import { anotadorDe, fetchTarjetasDeGrupo, type TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
 
 export type EstadoTarjetasDeGrupo =
   | { estado: 'cargando' }
@@ -15,21 +15,49 @@ export type EstadoTarjetasDeGrupo =
 
 export interface UseTarjetasDeGrupoReturn {
   lectura: EstadoTarjetasDeGrupo
+  /** Vuelve a leer mostrando «Cargando» (tras un error). */
   reintentar: () => void
+  /** Vuelve a leer sin tapar la lista (otro cambio de anotador llegó antes); si falla, la lista queda como estaba. */
+  refrescar: () => void
+  /** La tarjeta del grupo pasó a `anotadorUserId` (respuesta ok de `cambiar_anotador_de_grupo`). */
+  aplicarAnotador: (grupoId: string, anotadorUserId: string) => void
+}
+
+/** La tarjeta con su nuevo anotador, por la misma regla que arma la tarjeta al iniciar (`anotacionDeLaTarjeta`). */
+export function conAnotador(t: TarjetaDeGrupo, anotadorUserId: string): TarjetaDeGrupo {
+  const { admin_mode, admin_user_id } = anotacionDeLaTarjeta(anotadorUserId)
+  return {
+    ...t,
+    adminMode: admin_mode,
+    anotador: anotadorDe(admin_user_id, t.cuentasDeLaSalida),
+  }
 }
 
 export function useTarjetasDeGrupo(tournamentId: string | null | undefined): UseTarjetasDeGrupoReturn {
   const [lectura, setLectura] = useState<EstadoTarjetasDeGrupo>({ estado: 'cargando' })
   const [nonce, setNonce] = useState(0)
+  // La próxima lectura no pasa por «Cargando» ni tapa la lista si falla.
+  const silenciosa = useRef(false)
+  // Sube con cada `aplicarAnotador`: una lectura que salió antes trae el anotador viejo y no pisa lo pintado.
+  const generacion = useRef(0)
 
   useEffect(() => {
     if (!tournamentId) return
     let cancelado = false
-    setLectura({ estado: 'cargando' })
+    const sinTapar = silenciosa.current
+    silenciosa.current = false
+    if (!sinTapar) setLectura({ estado: 'cargando' })
+    const desde = generacion.current
     const supabase = createClient()
     Promise.all([fetchTarjetasDeGrupo(supabase, tournamentId), supabase.auth.getSession()])
       .then(([tarjetas, { data: { session } }]) => {
         if (cancelado) return
+        if (generacion.current !== desde) {
+          // Se leyó antes de un cambio de anotador: se descarta y se vuelve a leer, igual que esta (silenciosa o no).
+          silenciosa.current = sinTapar
+          setNonce((n) => n + 1)
+          return
+        }
         setLectura({
           estado: 'listo',
           porGrupos: juegaConTarjetasDeGrupo(tarjetas.map((t) => ({ ronda_libre_id: t.rondaId }))),
@@ -40,11 +68,20 @@ export function useTarjetasDeGrupo(tournamentId: string | null | undefined): Use
       .catch((err) => {
         if (cancelado) return
         void captureError(err, { context: 'organizador.scoring.tarjetas-de-grupo', meta: { tournamentId } })
-        setLectura({ estado: 'error' })
+        if (!sinTapar) setLectura({ estado: 'error' })
       })
     return () => { cancelado = true }
   }, [tournamentId, nonce])
 
   const reintentar = useCallback(() => setNonce((n) => n + 1), [])
-  return { lectura, reintentar }
+  const refrescar = useCallback(() => {
+    silenciosa.current = true
+    setNonce((n) => n + 1)
+  }, [])
+  const aplicarAnotador = useCallback((grupoId: string, anotadorUserId: string) => {
+    generacion.current += 1
+    setLectura((l) => l.estado !== 'listo' ? l
+      : { ...l, tarjetas: l.tarjetas.map((t) => (t.grupoId === grupoId ? conAnotador(t, anotadorUserId) : t)) })
+  }, [])
+  return { lectura, reintentar, refrescar, aplicarAnotador }
 }

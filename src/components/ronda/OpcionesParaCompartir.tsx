@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Check } from '@/components/icons'
 import { useShare } from '@/components/share/useShare'
-import { buildLiveShare, buildRoundInviteShare, buildFollowTournamentShare, buildTeamScorerShare } from '@/golf/share/payload'
+import { buildLiveShare, buildRoundInviteShare, buildFollowTournamentShare, buildTeamScorerShare, urlDelScorerDeGrupo } from '@/golf/share/payload'
 import type { SharePayload } from '@/golf/share/types'
 import { SITE_URL } from '@/lib/site-url'
 
@@ -32,7 +32,7 @@ export function enlacesDeRondaLibre(
 ): EnlacesDeLaRonda {
   const url = `${SITE_URL}/ronda-libre/${codigo}`
   const seguir = buildLiveShare({ url })
-  if (unCelularPorEquipo) return { anotar: buildTeamScorerShare({ url: `${url}/score-grupo` }), seguir }
+  if (unCelularPorEquipo) return { anotar: buildTeamScorerShare({ url: urlDelScorerDeGrupo(codigo) }), seguir }
   return conJugar ? { jugar: buildRoundInviteShare({ url: `${url}/score` }), seguir } : { seguir }
 }
 
