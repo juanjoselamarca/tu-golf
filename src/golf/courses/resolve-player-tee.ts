@@ -96,7 +96,14 @@ export function resolvePlayerTee(input: ResolvePlayerTeeInput): ResolvePlayerTee
     // es el de ese mismo nombre en la fila DAMAS. Se resuelve por nombre y
     // género, igual que los otros dos eslabones — si no, "blanco" manual daba
     // el rating VARONES y "blanco" global daba el DAMAS a la misma jugadora.
-    if (manual) return { tee: findByName(input.courseTees, manual.nombre, input.playerGender) ?? manual, source: 'manual' }
+    // Sin género del jugador manda el del tee elegido (LB-24): una invitada sin
+    // género a la que el admin le asigna "rojo · Damas" juega la carta DAMAS;
+    // sin esto el nombre "rojo" devolvía el primero, el de VARONES. No se le
+    // pregunta el género a nadie: sale del tee asignado.
+    if (manual) {
+      const genero = input.playerGender ?? normalizeGender(manual.genero)
+      return { tee: findByName(input.courseTees, manual.nombre, genero) ?? manual, source: 'manual' }
+    }
   }
   if (input.categoryDefaultTeeColor) {
     const t = findByName(input.courseTees, input.categoryDefaultTeeColor, input.playerGender)

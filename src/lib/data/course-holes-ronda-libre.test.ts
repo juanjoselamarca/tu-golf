@@ -53,7 +53,7 @@ describe('fetchHoyosDeLaRondaLibre: punto único de lectura de los hoyos de una 
   it('sin cancha devuelve [] sin consultar (con cancha: course-holes.test.ts)', async () => {
     const { fetchHoyosDeLaRondaLibre } = await import('./course-holes')
     const from = vi.fn(() => { throw new Error('no debía consultar') })
-    expect(await fetchHoyosDeLaRondaLibre({ from } as never, { course_id: null, recorridos: null })).toEqual([])
+    expect(await fetchHoyosDeLaRondaLibre({ from } as never, { id: 'r1', course_id: null, recorridos: null, formato_juego: 'match_play', modo_juego: 'neto' })).toEqual([])
     expect(from).not.toHaveBeenCalled()
   })
 })

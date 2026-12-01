@@ -169,6 +169,23 @@ describe('resolvePlayerTee — género del jugador contra las dos filas de la ca
     expect(sin.tee?.id).toBe('v-blanco')
   })
 
+  it('LB-24: sin género del jugador, el tee manual de la carta DAMAS queda en DAMAS (el género sale del tee)', () => {
+    // Invitada sin género: el admin le asigna "rojo · Damas". Antes el nombre "rojo"
+    // devolvía el primero (rojo/M de VARONES) y jugaba con la carta de varones.
+    const r = resolvePlayerTee({
+      playerTeeId: 'd-rojo', categoryDefaultTeeColor: null, tournamentTeesGlobal: 'blanco',
+      courseTees: AMBAS, playerGender: null,
+    })
+    expect(r.tee?.id).toBe('d-rojo')
+    expect(r.source).toBe('manual')
+    // El género conocido del jugador sigue mandando (WHS: rating del género de quien juega).
+    const m = resolvePlayerTee({
+      playerTeeId: 'd-rojo', categoryDefaultTeeColor: null, tournamentTeesGlobal: null,
+      courseTees: AMBAS, playerGender: 'M',
+    })
+    expect(m.tee?.id).toBe('v-rojo')
+  })
+
   it('genero en minúscula o largo ("f", "Femenino") también desambigua', () => {
     const tees = [{ ...VARONES[1] }, { ...DAMAS[0], genero: 'Femenino' }]
     const r = resolvePlayerTee({

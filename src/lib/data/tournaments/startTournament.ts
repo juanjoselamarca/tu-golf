@@ -31,6 +31,7 @@ import { formatoDeLaTarjetaDelGrupo } from '@/golf/ronda-libre/formato-tarjeta-d
 import { filaDeHandicapDeTorneo } from '@/golf/ronda-libre/handicap-tarjeta-de-torneo'
 import { esHandicapDeClubValido, handicapsDeEquipoDeClub } from '@/golf/ronda-libre/equipos-de-club'
 import { anotacionDeLaTarjeta, hoyoDeSalidaEfectivo } from '@/golf/torneo/tarjeta-del-grupo'
+import { teeDeLaTarjetaDeTorneo, type ContextoTeesDelTorneo } from '@/golf/ronda-libre/tee-de-la-tarjeta-de-torneo'
 import { TORNEO_SIN_EMPEZAR_STATUSES, torneoAceptaScores, torneoSinEmpezar } from '@/golf/tournament-status'
 import {
   handicapsDeEquipoDelGrupo,
@@ -336,9 +337,14 @@ export async function materializeGroupScorecard(
     creatorId: string
     /** Obligatorio en scramble/foursome (`fetchContextoHcpDeEquipos`); sin él, el grupo no se arma. */
     hcpEquipos?: ContextoHcpDeEquipos | null
+    /**
+     * Tees de la cancha con su variante de género (`contextoTeesDelTorneo`): cada fila nace con el tee resuelto
+     * del inscrito (LB-24). Sin él la fila hereda el tee de la ronda (conducta previa).
+     */
+    teesDelTorneo?: ContextoTeesDelTorneo | null
   },
 ): Promise<GroupResult> {
-  const { tournament: t, group, players, ronda1, creatorId, hcpEquipos } = args
+  const { tournament: t, group, players, ronda1, creatorId, hcpEquipos, teesDelTorneo } = args
   // La tarjeta del grupo juega lo mismo que el torneo: formato (fuente única, no la columna vieja `format`)
   // y modo. Antes no copiaba el modo y el scorer del grupo mostraba gross en un torneo neto (#510).
   const formato = resolveFormatoJuego(t)
@@ -403,6 +409,8 @@ export async function materializeGroupScorecard(
           ronda_id: rondaId,
           nombre: playerName(player),
           user_id: player.user_id || null,
+          // El tee del inscrito (asignado, de su categoría o el global, con su género): el mismo que usa el board.
+          tees: teesDelTorneo ? teeDeLaTarjetaDeTorneo(player, teesDelTorneo)?.nombre ?? null : null,
           ...filaDeHandicapDeTorneo(player, t.hcp_calc_mode, teamFormat),
           scores: {},
         })

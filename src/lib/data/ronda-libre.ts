@@ -342,7 +342,13 @@ export async function cargarRondaLibreEnVivo(
       conLaXDelSkins(supabase, base),
       fetchHoyosDeLaRondaLibre(
         supabase,
-        { course_id: base.course_id, recorridos: base.recorridos as string[] | null },
+        {
+          id: base.id,
+          course_id: base.course_id,
+          recorridos: base.recorridos as string[] | null,
+          formato_juego: base.formato_juego,
+          modo_juego: base.modo_juego,
+        },
         'numero, par, stroke_index, recorrido',
       ) as unknown as Promise<CourseHole[]>,
     ])
