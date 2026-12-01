@@ -51,6 +51,10 @@ export interface CreateRondaOptions {
   creadorName?: string
   /** Tarjeta del creador, ej {"1":4,"2":5}. Default sin hoyos jugados. */
   scores?: Record<string, number>
+  /** Ronda en modo admin (la anota el creador desde `/score-grupo`). Default false. */
+  adminMode?: boolean
+  /** Invitados (sin cuenta) que juegan además del creador. */
+  invitados?: string[]
 }
 
 /** Genera un course_snapshot mínimo viable desde course_holes + course_tees. */
@@ -121,7 +125,8 @@ export async function createRondaFixture(opts: CreateRondaOptions): Promise<Rond
       hoyo_inicio: 1,
       formato_juego,
       modo_juego,
-      admin_mode: false,
+      admin_mode: opts.adminMode ?? false,
+      ...(opts.adminMode ? { admin_user_id: opts.creadorUserId } : {}),
       estado: 'en_curso',
       creador_id: opts.creadorUserId,
       course_snapshot,
@@ -150,6 +155,16 @@ export async function createRondaFixture(opts: CreateRondaOptions): Promise<Rond
     // Cleanup parcial — borrar la ronda huérfana
     await admin.from('rondas_libres').delete().eq('id', ronda.id)
     throw new Error(`insert jugador falló: ${jugErr.message}`)
+  }
+
+  for (const nombre of opts.invitados ?? []) {
+    const { error } = await admin.from('ronda_libre_jugadores').insert({
+      ronda_id: ronda.id, user_id: null, nombre, handicap: null, tees: 'blanco', scores: {}, is_guest: true,
+    })
+    if (error) {
+      await cleanupRondaFixture(ronda.id)
+      throw new Error(`insert invitado falló: ${error.message}`)
+    }
   }
 
   return ronda as RondaFixture

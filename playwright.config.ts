@@ -65,6 +65,7 @@ export default defineConfig({
         'importar-page.spec.ts',
         'scorer-resultados-ronda.spec.ts',
         'score-grupo-scoring.spec.ts',
+        'score-grupo-sin-senal-recarga.spec.ts',
         'historial-data-integrity.spec.ts',
         'import-csv-flow.spec.ts',
         'coach-deep.spec.ts',

@@ -4,6 +4,7 @@ import { useState, useCallback, useMemo, Suspense } from 'react'
 import { useParams, useSearchParams, useRouter } from 'next/navigation'
 import { BrandedLoading } from '@/components/ronda/BrandedLoading'
 import { useScorerPageView } from '@/hooks/ronda/useScorerPageView'
+import { useGuardarParaSinSenal } from '@/hooks/useGuardarParaSinSenal'
 import { AvisoTarjetaCompleta } from '@/components/ronda/AvisoTarjetaCompleta'
 import { ConfirmarFinalizarHoja } from '@/components/ronda/ConfirmarFinalizarHoja'
 import { textoConfirmarFinalizar } from '@/components/ronda/finalizar-copy'
@@ -148,6 +149,8 @@ function ScorePageContent() {
   }, [hasUnsaved, finalizando, activeJugadorId, scores, saveScores]))
 
   useScorerPageView('/score', codigo)
+  // Recargado sin señal: abre la pantalla propia de «sin conexión» (reintenta sola), no la del navegador.
+  useGuardarParaSinSenal()
 
   // Con el cierre en pantalla tampoco: la tarjeta ya está en el historial y la ronda puede estar cerrada.
   useOfflineResync({ isOnline, activeJugadorId, finalizando: finalizando || roundDone, scoreSync, saveImmediately })
