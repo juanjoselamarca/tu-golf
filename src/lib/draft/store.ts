@@ -109,11 +109,21 @@ interface DraftStoreActions {
    */
   discardUnsaved: () => Promise<void>
   /**
-   * Borra lo persistido en este navegador (cola + inválidos). Solo cuando el
-   * borrador dejó de existir como tal: se creó el torneo. Navegar fuera del
-   * editor NO borra nada: `init()` lo reenvía al volver.
+   * "Crear torneo" en curso: el autosave no manda nada (un PATCH que cruza la
+   * conversión vuelve 409 «ya no es un borrador», LB-19). Lo que se edite
+   * mientras tanto queda en cola y sale con `reanudarAutosave()` si la
+   * creación falla.
    */
-  forgetPersisted: () => void
+  pausarAutosave: () => void
+  /** La creación falló: el borrador sigue siendo borrador y la cola se drena. */
+  reanudarAutosave: () => void
+  /**
+   * El borrador ya es torneo: borra lo persistido en este navegador (cola +
+   * inválidos) y el store deja de aceptar cambios y de guardar hasta el próximo
+   * `init()`/`reset()`. Navegar fuera del editor NO llama esto: `init()`
+   * reenvía la cola al volver.
+   */
+  cerrarBorrador: () => void
   reset: () => void
   setSyncStatus: (s: SyncStatus) => void
 }
@@ -138,6 +148,8 @@ let _drain: Promise<void> | null = null
 /** Cambios que viajan en el PATCH en vuelo. La compactación nunca los toca:
  *  la rama ok los saca de la cola por identidad (`sent`). */
 let _inFlight: Set<PendingChange> = new Set()
+/** Ver `pausarAutosave`/`cerrarBorrador`. Solo 'activo' guarda. */
+let _autosave: 'activo' | 'pausado' | 'cerrado' = 'activo'
 
 function clearTimer(timer: ReturnType<typeof setTimeout> | null): null {
   if (timer) clearTimeout(timer)
@@ -532,6 +544,7 @@ export const useDraftStore = create<DraftStore>((set, get) => {
     // ──── actions ────
 
     init: (draftId, initial) => {
+      _autosave = 'activo'
       // Cola persistida (cambios que no llegaron al server) y partials
       // inválidos persistidos (en pantalla, sin guardar): los dos se vuelven a
       // validar contra la config cargada, key por key. Lo que sigue válido va
@@ -577,6 +590,8 @@ export const useDraftStore = create<DraftStore>((set, get) => {
     applyChange: (partial, source) => {
       const state = get()
       if (!state.config || !state.draftId) return
+      // El borrador ya es torneo: un cambio acá no tiene dónde guardarse.
+      if (_autosave === 'cerrado') return
 
       // Misma validación que el PATCH del server, KEY RAÍZ POR KEY RAÍZ: un
       // partial multi-key (`{format, modo, prizes}` al cambiar de formato) no se
@@ -671,6 +686,7 @@ export const useDraftStore = create<DraftStore>((set, get) => {
 
       // Debounce: si llegan más cambios en 500ms, cancelamos y reagendamos.
       _debounceTimer = clearTimer(_debounceTimer)
+      if (_autosave !== 'activo') return
       _debounceTimer = setTimeout(() => {
         _debounceTimer = null
         void get().flush()
@@ -688,6 +704,7 @@ export const useDraftStore = create<DraftStore>((set, get) => {
 
     flush: () => {
       if (_drain) return _drain
+      if (_autosave !== 'activo') return Promise.resolve()
       _drain = drainQueue().finally(() => {
         _drain = null
       })
@@ -723,9 +740,28 @@ export const useDraftStore = create<DraftStore>((set, get) => {
       else if (pending.length === 0 && invalid.length === 0 && !keepsStatus) scheduleSavedToIdle()
     },
 
-    forgetPersisted: () => {
+    pausarAutosave: () => {
+      if (_autosave === 'cerrado') return
+      _autosave = 'pausado'
+      _debounceTimer = clearTimer(_debounceTimer)
+      _retryTimer = clearTimer(_retryTimer)
+    },
+
+    reanudarAutosave: () => {
+      if (_autosave !== 'pausado') return
+      _autosave = 'activo'
+      if (get().pendingChanges.some(isDrainable)) void get().flush()
+    },
+
+    cerrarBorrador: () => {
+      _autosave = 'cerrado'
+      _debounceTimer = clearTimer(_debounceTimer)
+      _retryTimer = clearTimer(_retryTimer)
       const state = get()
       if (state.draftId) clearQueue(state.draftId)
+      // Lo que quedó en cola ya no tiene dónde guardarse: no se muestra
+      // "Sincronizando..." por un guardado que nunca va a ocurrir.
+      commit({ pendingChanges: [], invalidChanges: [], syncStatus: 'idle' })
     },
 
     reset: () => {
@@ -735,6 +771,7 @@ export const useDraftStore = create<DraftStore>((set, get) => {
       _debounceTimer = clearTimer(_debounceTimer)
       _retryTimer = clearTimer(_retryTimer)
       _savedTimer = clearTimer(_savedTimer)
+      _autosave = 'activo'
       set({
         draftId: null,
         serverConfig: null,
