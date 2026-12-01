@@ -42,13 +42,18 @@ describe('TournamentHeader — portada', () => {
     render(<TournamentHeader {...props} torneo={{ status: 'in_progress', date_start: '2026-12-01' }} />)
     const img = screen.getByTestId('portada-torneo') as HTMLImageElement
     expect(img.style.height).toBe('160px')
-    const link = screen.getByRole('link', { name: 'Ver afiche completo' }) as HTMLAnchorElement
+    const link = screen.getByRole('link', { name: /Ver afiche completo/ }) as HTMLAnchorElement
     expect(link.getAttribute('href')).toBe(props.coverImageUrl)
   })
 
   it('antes del torneo el afiche no es un link', () => {
     render(<TournamentHeader {...props} />)
-    expect(screen.queryByRole('link', { name: 'Ver afiche completo' })).toBeNull()
+    expect(screen.queryByRole('link', { name: /Ver afiche completo/ })).toBeNull()
+  })
+
+  it('una portada que no es http(s) no se vuelve link', () => {
+    render(<TournamentHeader {...props} coverImageUrl="javascript:alert(1)" torneo={{ status: 'in_progress', date_start: '2026-12-01' }} />)
+    expect(screen.queryByRole('link')).toBeNull()
   })
 
   it('sin portada no dibuja la imagen', () => {

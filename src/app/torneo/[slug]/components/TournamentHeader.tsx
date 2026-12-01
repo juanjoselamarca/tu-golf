@@ -109,11 +109,22 @@ function PortadaDelTorneo({ url, tournamentName, compacta }: { url: string; tour
       style={{ width: '100%', ...alto, objectFit: 'contain', display: 'block' }}
     />
   )
-  const marco = { display: 'block', borderRadius: '16px', overflow: 'hidden', marginBottom: '16px', background: 'var(--surface-soft)' } as const
-  if (!compacta) return <div style={marco}>{img}</div>
+  const marco = { display: 'block', position: 'relative', borderRadius: '16px', overflow: 'hidden', marginBottom: '16px', background: 'var(--surface-soft)' } as const
+  // La URL la escribe el organizador (texto libre): solo se vuelve link si es http(s).
+  if (!compacta || !/^https?:\/\//i.test(url)) return <div style={marco}>{img}</div>
   return (
-    <a href={url} target="_blank" rel="noopener noreferrer" aria-label="Ver afiche completo" style={marco}>
+    <a href={url} target="_blank" rel="noopener noreferrer" style={marco}>
       {img}
+      {/* Rótulo visible: sin él no se nota que la miniatura se amplía. Fondo opaco = contraste fijo sobre cualquier afiche. */}
+      <span
+        style={{
+          position: 'absolute', right: '8px', bottom: '8px', padding: '4px 10px', borderRadius: '999px',
+          background: 'var(--bg-surface)', color: 'var(--text)', fontSize: '13px', fontWeight: 600,
+          fontFamily: "var(--font-dm-sans, 'DM Sans', sans-serif)", boxShadow: '0 1px 3px rgba(0,0,0,0.25)',
+        }}
+      >
+        Ver afiche completo
+      </span>
     </a>
   )
 }
