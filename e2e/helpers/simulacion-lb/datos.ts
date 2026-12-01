@@ -123,3 +123,24 @@ export async function limpiar(admin: SupabaseClient, log: (s: string) => void = 
     if (d.error) log(`[sim-lb] borrar usuario ${u.email}: ${d.error.message}`)
   }
 }
+
+/**
+ * Tarjetas prediseñadas del Ryder (gross hoyo a hoyo, 1-9; 'gana-a'/'gana-b' = hoyo concedido). Escenarios:
+ * M1 Capitanes (vale 2) llega al último hoyo · M2 termina antes (4&3 o más) · M3 empate AS (mitad del valor) ·
+ * M4 hoyo concedido · M5 corrección de un hoyo anterior (se tipea mal y se corrige) · M6 anotador sin señal 3 hoyos.
+ */
+export const TARJETAS_RYDER: Record<string, { junior: Array<number | 'gana-a' | 'gana-b'>; senior: Array<number | 'gana-a' | 'gana-b'>; correccion?: { hoyo: number; mal: number } }> = {
+  M1: { junior: [4, 4, 3, 5, 4, 3, 4, 4, 4], senior: [4, 5, 3, 5, 5, 3, 4, 4, 5] },
+  M2: { junior: [3, 3, 2, 4, 4, 3, 4, 4, 5], senior: [5, 5, 4, 6, 4, 3, 5, 5, 6] },
+  M3: { junior: [5, 4, 4, 6, 4, 3, 5, 4, 6], senior: [5, 5, 4, 6, 5, 3, 5, 4, 6] },
+  M4: { junior: [4, 'gana-b', 3, 5, 4, 3, 4, 4, 5], senior: [5, 'gana-b', 4, 6, 5, 4, 5, 5, 6] },
+  M5: { junior: [6, 5, 4, 7, 5, 4, 6, 5, 7], senior: [4, 4, 3, 5, 4, 3, 4, 4, 5], correccion: { hoyo: 2, mal: 9 } },
+  M6: { junior: [5, 5, 4, 6, 5, 4, 5, 5, 6], senior: [6, 6, 4, 7, 6, 4, 6, 6, 7] },
+}
+
+/** Tarjetas del Padre-Hijo (gross de la pareja, hoyos 10-18). P3 y P4 empatan en neto para probar el desempate. */
+export const TARJETAS_PH: Record<string, number[]> = {
+  P1: [4, 3, 4, 4, 3, 4, 4, 5, 5], P2: [4, 3, 4, 4, 3, 4, 4, 5, 5], P3: [5, 3, 4, 5, 3, 4, 4, 5, 5],
+  P4: [4, 3, 4, 4, 3, 4, 5, 5, 6], P5: [5, 4, 4, 4, 3, 5, 4, 5, 5], P6: [5, 4, 5, 5, 3, 4, 5, 6, 5],
+  P7: [5, 4, 5, 5, 4, 5, 5, 6, 6], P8: [6, 4, 5, 5, 4, 5, 5, 6, 6],
+}

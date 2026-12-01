@@ -50,6 +50,7 @@ test('LB Open: simulación completa', async ({ browser }) => {
       await chequeosDeBase(admin, b, ev)
     }
     if (llegaA('armado')) await armarMatchesRyder(org, b, ev)
+    if (llegaA('juego')) await explorarAnotador(browser, b, admin, ev)
   } finally {
     b.volcar()
   }
@@ -179,7 +180,7 @@ async function chequeosDeBase(admin: SupabaseClient, b: Bitacora, ev: Evento) {
   if (ry?.modo_juego !== 'neto') b.hallazgo({ sev: 'P0', rol: 'organizador', que: `El Ryder quedó en modo ${ry?.modo_juego} aunque se eligió Neto` })
   for (const t of [ry, ph]) if (t?.course_id !== LEONES_VARONES) b.hallazgo({ sev: 'P1', rol: 'organizador', que: `${t?.slug} quedó en la carta ${t?.course_id}, no en FedeGolf VARONES` })
   const { data: cats } = await admin.from('categories').select('id, name').eq('tournament_id', ry!.id)
-  const { data: pls, error: ePls } = await admin.from('players').select('id, name, category_id, handicap_at_registration').eq('tournament_id', ry!.id)
+  const { data: pls, error: ePls } = await admin.from('players').select('id, category_id, handicap_at_registration').eq('tournament_id', ry!.id)
   if (ePls) b.log(`players: ${ePls.message}`)
   const sinCat = (pls ?? []).filter((x) => !x.category_id)
   b.log(`ryder categorías ${JSON.stringify(cats)} · jugadores ${JSON.stringify(pls)}`)
@@ -228,6 +229,34 @@ async function armarMatchesRyder(p: Page, b: Bitacora, ev: Evento) {
   await p.getByRole('switch', { name: 'Puntaje personalizado' }).click()
   await p.waitForTimeout(1500)
   await foto(p, '34-ryder-puntaje-personalizado')
+  await p.getByRole('button', { name: 'Capitanes vale 2 puntos' }).click()
+  await p.getByRole('button', { name: 'Capitanes: match de capitanes' }).click()
+  await p.waitForTimeout(1500)
+  await foto(p, '35-ryder-capitanes-vale-2')
   const iniciar = p.getByRole('button', { name: /^Iniciar torneo/ })
   b.log(`iniciar: ${await iniciar.textContent()} habilitado=${await iniciar.isEnabled()} motivo=${await p.getByRole('status').allTextContents()}`)
+  await iniciar.click()
+  await p.getByRole('button', { name: 'Iniciar torneo', exact: true }).click()
+  await p.waitForTimeout(4000)
+  await foto(p, '36-ryder-iniciado')
+}
+
+/** Primer anotador (capitán junior): desde el link que recibió hasta poder anotar el hoyo 1, contando toques. */
+async function explorarAnotador(browser: Browser, b: Bitacora, admin: SupabaseClient, ev: Evento) {
+  const ctx = await nuevoContexto(browser, b, 'anotador-j1')
+  const p = await ctx.newPage()
+  await login(p, email('j1'))
+  let toques = 0
+  await p.goto(`/torneo/${ev.slugRyder}/unirse`); await foto(p, '40-anotador-link-unirse')
+  await p.goto(`/torneo/${ev.slugRyder}`); await foto(p, '41-anotador-ficha-torneo')
+  const cta = p.getByRole('link', { name: /anotar|score|tarjeta/i }).or(p.getByRole('button', { name: /anotar|score|tarjeta/i }))
+  b.log(`anotador j1: CTA en la ficha = ${await cta.allTextContents()}`)
+  if (await cta.count()) { await cta.first().click(); toques++; await p.waitForTimeout(2500); await foto(p, '42-anotador-tras-cta') }
+  const { data: t } = await admin.from('tournaments').select('id').eq('slug', ev.slugRyder).single()
+  const { data: gs } = await admin.from('tournament_groups').select('name, ronda_libre_id, rondas_libres(codigo, admin_user_id, admin_mode, hoyo_inicio)').eq('tournament_id', t!.id)
+  b.log(`grupos ryder: ${JSON.stringify(gs)}`)
+  const cap = (gs ?? []).find((g) => g.name === 'Capitanes') as unknown as { rondas_libres: { codigo: string } } | undefined
+  if (cap) { await p.goto(`/ronda-libre/${cap.rondas_libres.codigo}/score`); await foto(p, '43-anotador-score-capitanes') }
+  b.ux.push({ rol: 'anotador j1', medida: 'toques del link a la tarjeta (sin contar login)', valor: `${toques} (${p.url()})` })
+  await ctx.close()
 }
