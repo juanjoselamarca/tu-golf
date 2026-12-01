@@ -148,11 +148,14 @@ export function useRetirosDelScorer(input: EntradaDeRetiros & {
         body: JSON.stringify({ action: accion, tournament_id: torneo.torneoId, player_ids: playerIds }),
       })
       if (!res.ok) {
-        const definitivo = res.status === 403 || res.status === 409
+        // 409: el estado ya cambió (otro lo retiró, un DQ, torneo terminado): el servidor dice cuál, y se relee.
+        const motivo = res.status === 409 ? await res.json().then((b: { error?: unknown }) => (typeof b?.error === 'string' ? b.error : null), () => null) : null
         addToast({
           type: 'error', title: titulo, duration: 6000,
-          message: definitivo ? 'Solo quien anota la tarjeta o el organizador puede hacerlo, con el torneo abierto.' : 'Revisa la señal e intenta de nuevo.',
+          message: res.status === 403 ? 'Solo quien anota la tarjeta o el organizador puede hacerlo.'
+            : res.status === 409 ? (motivo ?? 'Su estado ya cambió. Recarga la tarjeta.') : 'Revisa la señal e intenta de nuevo.',
         })
+        if (res.status === 409) void recargar().catch(() => {})
         return false
       }
       // Aceptado: se aplica ya (no espera a la recarga, que con mala señal puede fallar sin aviso).
