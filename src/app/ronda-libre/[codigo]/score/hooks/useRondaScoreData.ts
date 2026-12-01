@@ -21,7 +21,8 @@ import {
 } from '@/lib/data/ronda-libre-scorer'
 import { conTimeout } from '@/lib/red/con-timeout'
 import { fetchTorneoDeLaTarjeta } from '@/lib/data/tournaments/tarjetas-que-anoto'
-import { rondaCerradaDeLaTarjeta } from '@/lib/torneo/match-en-la-copa'
+import { destinoDeLaTarjetaEnLaCopa } from '@/lib/torneo/match-en-la-copa'
+import { destinoDeLaRondaCerrada } from './useTerminarEnLaCopa'
 import type { HcpAMostrar } from '@/lib/data/ronda-libre-live-api'
 import { loadScores as lsLoad } from '@/lib/ronda/score-storage'
 import { leerRespaldoPendiente } from '@/lib/ronda/respaldo-local'
@@ -118,7 +119,8 @@ export function useRondaScoreData(codigo: string, jugadorParam: string | null): 
       // va a su match en la copa (LB-I); sin poder leer el torneo, a la ronda (nunca una pantalla en blanco).
       if (esRondaCerrada(r.estado)) {
         const torneo = await conTimeout(fetchTorneoDeLaTarjeta(supabase, r.id), PLAZO_CARGA_SCORER_MS).catch(() => null)
-        router.replace(rondaCerradaDeLaTarjeta(codigo, torneo))
+        // A la copa solo si quien abre no tiene su tarjeta por guardar (Fable LB-I P1-1).
+        router.replace(await destinoDeLaRondaCerrada(codigo, destinoDeLaTarjetaEnLaCopa(torneo), r, authUser?.id))
         return
       }
       // Demo rondas son spectator-only: cualquier usuario es redirigido al leaderboard.

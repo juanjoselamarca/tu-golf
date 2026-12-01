@@ -15,7 +15,17 @@ vi.mock('@/lib/data/tournaments/tarjetas-que-anoto', () => ({
   },
 }))
 
-import { pantallaAlTerminar, useTerminarEnLaCopa } from '@/app/ronda-libre/[codigo]/score/hooks/useTerminarEnLaCopa'
+const porGuardar = vi.hoisted(() => ({ valor: false as unknown }))
+vi.mock('@/lib/data/ronda-libre-finalizar', () => ({
+  tengoTarjetaPorGuardar: async () => {
+    if (porGuardar.valor === 'lanza') throw new Error('Failed to fetch')
+    return porGuardar.valor
+  },
+}))
+
+import {
+  PLAZO_ABRIR_LA_COPA_MS, destinoDeLaRondaCerrada, pantallaAlTerminar, useTerminarEnLaCopa,
+} from '@/app/ronda-libre/[codigo]/score/hooks/useTerminarEnLaCopa'
 
 const COPA = { slug: 'lb-open', nombre: 'LB Open', grupo: 'Match 3', grupoId: 'g-3', formato: 'match_play' }
 const MATCH = '/torneo/lb-open/en-vivo?match=g-3'
@@ -86,5 +96,41 @@ describe('useTerminarEnLaCopa (LB-I)', () => {
     renderHook(() => useTerminarEnLaCopa({ rondaId: null, terminada: false }))
     await act(async () => {})
     expect(respuestas.pedidos).toBe(0)
+  })
+})
+
+describe('useTerminarEnLaCopa — la navegación a la copa no llega (Fable LB-I P2-2)', () => {
+  it('pasado el plazo sin salir de acá: «Ronda terminada», nunca «Abriendo…» para siempre; navega una sola vez', async () => {
+    respuestas.cola = [COPA]
+    const { result, rerender } = renderHook((p: { terminada: boolean }) => useTerminarEnLaCopa({ rondaId: 'r1', terminada: p.terminada }), { initialProps: { terminada: false } })
+    await waitFor(() => expect(result.current.destinoEnLaCopa).toBe(MATCH))
+    vi.useFakeTimers()
+    try {
+      rerender({ terminada: true })
+      expect(result.current.pantalla).toBe('copa')
+      expect(replace).toHaveBeenCalledTimes(1)
+      act(() => { vi.advanceTimersByTime(PLAZO_ABRIR_LA_COPA_MS - 1) })
+      expect(result.current.pantalla).toBe('copa')
+      act(() => { vi.advanceTimersByTime(1) })
+      expect(result.current.pantalla).toBe('resumen')
+      rerender({ terminada: true })
+      expect(replace).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('destinoDeLaRondaCerrada (Fable LB-I P1-1)', () => {
+  const ronda = { ronda_libre_jugadores: [] }
+  it('copa sin tarjeta propia por guardar: la copa; por guardar o sin poder saberlo: la ronda; sin copa: la ronda', async () => {
+    porGuardar.valor = false
+    expect(await destinoDeLaRondaCerrada('ABC', MATCH, ronda, 'u1')).toBe(MATCH)
+    porGuardar.valor = true
+    expect(await destinoDeLaRondaCerrada('ABC', MATCH, ronda, 'u1')).toBe('/ronda-libre/ABC')
+    porGuardar.valor = 'lanza'
+    expect(await destinoDeLaRondaCerrada('ABC', MATCH, ronda, 'u1')).toBe('/ronda-libre/ABC')
+    expect(await destinoDeLaRondaCerrada('ABC', null, ronda, 'u1')).toBe('/ronda-libre/ABC')
+    porGuardar.valor = false
   })
 })

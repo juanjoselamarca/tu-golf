@@ -15,6 +15,14 @@ let adminModeRonda = false
 let estadoRonda = 'en_curso'
 /** El torneo de la tarjeta (`fetchTorneoDeLaTarjeta`): null = ronda libre; 'lanza' = la base falla. */
 const torneoDeLaTarjeta = vi.hoisted(() => ({ valor: null as unknown }))
+const porGuardar = vi.hoisted(() => ({ valor: false as unknown }))
+vi.mock('@/lib/data/ronda-libre-finalizar', async (orig) => ({
+  ...(await orig<typeof import('@/lib/data/ronda-libre-finalizar')>()),
+  tengoTarjetaPorGuardar: async () => {
+    if (porGuardar.valor === 'lanza') throw new Error('Failed to fetch')
+    return porGuardar.valor
+  },
+}))
 vi.mock('@/lib/data/tournaments/tarjetas-que-anoto', async (orig) => ({
   ...(await orig<typeof import('@/lib/data/tournaments/tarjetas-que-anoto')>()),
   fetchTorneoDeLaTarjeta: async () => {
@@ -138,6 +146,19 @@ describe('useRondaScoreData — reabrir el scorer de un match de copa ya cerrado
     torneoDeLaTarjeta.valor = COPA
     renderHook(() => useRondaScoreData('ABC123', null))
     await waitFor(() => expect(routerReplace).toHaveBeenCalledWith('/torneo/lb-open/en-vivo?match=g-3'))
+  })
+  it('con su tarjeta fuera del historial (o sin poder saberlo): a la ronda, donde la guarda (Fable P1-1)', async () => {
+    estadoRonda = 'finalizada'
+    formatoRonda = 'match_play'
+    torneoDeLaTarjeta.valor = COPA
+    for (const valor of [true, 'lanza']) {
+      routerReplace.mockClear()
+      porGuardar.valor = valor
+      const { unmount } = renderHook(() => useRondaScoreData('ABC123', null))
+      await waitFor(() => expect(routerReplace).toHaveBeenCalledWith('/ronda-libre/ABC123'))
+      unmount()
+    }
+    porGuardar.valor = false
   })
   it('otro formato, ronda libre o sin poder leer el torneo: a la ronda, como siempre', async () => {
     estadoRonda = 'finalizada'

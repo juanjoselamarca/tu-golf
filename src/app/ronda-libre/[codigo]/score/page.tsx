@@ -31,7 +31,8 @@ import { useScoreboardCalc } from './hooks/useScoreboardCalc'
 import { useRondaScoreData } from './hooks/useRondaScoreData'
 import { useScoreSave } from './hooks/useScoreSave'
 import { useFinalizeRonda } from './hooks/useFinalizeRonda'
-import { useTerminarEnLaCopa } from './hooks/useTerminarEnLaCopa'
+import { destinoDeLaRondaCerrada, useTerminarEnLaCopa } from './hooks/useTerminarEnLaCopa'
+import type { RondaLibre } from '@/types/ronda'
 import { useOfflineResync } from './hooks/useOfflineResync'
 import { useHoleScoreInput } from './hooks/useHoleScoreInput'
 import { useMatchPlayState } from '../hooks/useMatchPlayState'
@@ -109,8 +110,10 @@ function ScorePageContent() {
   }, [mostrarCheckGuardado])
   /** El match de la tarjeta en la copa (LB-I), si ya se sabe: la ronda cerrada mientras se anotaba también va ahí. */
   const destinoEnLaCopa = useRef<string | null>(null)
+  const rondaRef = useRef<RondaLibre | null>(null)
+  const authUserIdRef = useRef<string | null>(null)
   const onRondaFinalized = useCallback(() => {
-    router.replace(destinoEnLaCopa.current ?? `/ronda-libre/${codigo}`)
+    void destinoDeLaRondaCerrada(codigo, destinoEnLaCopa.current, rondaRef.current ?? { ronda_libre_jugadores: [] }, authUserIdRef.current).then(a => router.replace(a))
   }, [router, codigo])
   const onDiscardSuccess = useCallback(() => {
     router.push('/dashboard')
@@ -133,7 +136,7 @@ function ScorePageContent() {
     finalizeRound, discardRound,
     confirmFinalize, setConfirmFinalize, finalizando,
     confirmDiscard,
-    discarding, descarteCerrado, roundDone, setRoundDone, finalScore,
+    discarding, descarteCerrado, roundDone, cierreConfirmado, setRoundDone, finalScore,
   } = useFinalizeRonda({
     ronda, activeJugadorId, scores, parMap, holeDataMap, playerHcp, codigo, authUserId, netoNoDisponible,
     guardarAhora, marcarFinalizando, setScores, setHasUnsaved,
@@ -141,8 +144,8 @@ function ScorePageContent() {
     onDiscardSuccess,
   })
   // Match de copa (LB-I): terminado, a su match en el en vivo de la copa en vez de «Ronda terminada».
-  const alTerminar = useTerminarEnLaCopa({ rondaId: ronda?.id ?? null, terminada: roundDone })
-  useEffect(() => { destinoEnLaCopa.current = alTerminar.destinoEnLaCopa }, [alTerminar.destinoEnLaCopa])
+  const alTerminar = useTerminarEnLaCopa({ rondaId: ronda?.id ?? null, terminada: roundDone && cierreConfirmado })
+  useEffect(() => { destinoEnLaCopa.current = alTerminar.destinoEnLaCopa; rondaRef.current = ronda; authUserIdRef.current = authUserId }, [alTerminar.destinoEnLaCopa, ronda, authUserId])
 
   // Al volver de background (WhatsApp, etc.), flush scores pendientes a BD.
   // Sin esto, el WebSocket muerto + intervalos congelados causan un freeze
