@@ -48,6 +48,24 @@ async function asignarGrupo(p: Page, b: Bitacora, clave: string, grupo: string) 
   await p.waitForTimeout(700)
 }
 
+/** Torneo con tees por jugador: el organizador asigna el tee de cada inscrito en el panel (la inscripción no lo pide). */
+async function asignarTees(p: Page, b: Bitacora, claves: string[], torneo: string) {
+  const sinAsignar: string[] = []
+  for (const clave of claves) {
+    const jj = jugador(clave)
+    const sel = p.getByRole('combobox', { name: `Tee de ${jj.nombre}` })
+    if (!(await sel.count())) { sinAsignar.push(jj.nombre); continue }
+    const opciones = await sel.locator('option').evaluateAll((os) => os.map((o) => ({ v: (o as HTMLOptionElement).value, t: (o.textContent ?? '').trim().toLowerCase() })))
+    const nombreTee = jj.tee === 'negras' ? 'negr' : jj.tee
+    const op = opciones.find((o) => o.v && o.t.startsWith(nombreTee))
+    if (!op) { b.log(`${torneo}: sin tee «${jj.tee}» para ${jj.nombre}; opciones ${JSON.stringify(opciones.map((o) => o.t))}`); sinAsignar.push(jj.nombre); continue }
+    await sel.selectOption(op.v)
+    await p.waitForTimeout(500)
+  }
+  if (sinAsignar.length) b.hallazgo({ sev: 'P1', rol: 'organizador', que: `${torneo}: no se pudo asignar el tee a ${sinAsignar.join(', ')}` })
+  else b.log(`${torneo}: tee asignado a los ${claves.length} en el panel`)
+}
+
 async function iniciar(p: Page, b: Bitacora, nombre: string): Promise<string> {
   const motivo = (await p.getByRole('status').allTextContents()).join(' | ')
   const iniciarBtn = p.getByRole('button', { name: /^Iniciar torneo/ })
@@ -74,6 +92,7 @@ export async function armarRyder(p: Page, b: Bitacora, ev: Evento) {
       await asignarGrupo(p, b, clave, nombreMatch(k))
     }
   }
+  await asignarTees(p, b, MATCHES.flatMap((m) => [m.junior, m.senior]), 'ryder')
   await foto(p, '33-ryder-matches-armados')
   await p.getByRole('switch', { name: 'Puntaje personalizado' }).click()
   await p.waitForTimeout(1500)
@@ -94,6 +113,7 @@ export async function armarPadreHijo(p: Page, b: Bitacora, admin: SupabaseClient
   await p.goto(ev.ph)
   await crearGrupos(p, b, PAREJAS.map((x) => nombrePareja(x.id)), PAREJAS.map((x) => `08:${String(x.salida * 10).padStart(2, '0')}`))
   for (const pa of PAREJAS) for (const k of [pa.hijo, pa.padre]) await asignarGrupo(p, b, k, nombrePareja(pa.id))
+  await asignarTees(p, b, PAREJAS.flatMap((x) => [x.hijo, x.padre]), 'padre-hijo')
   await foto(p, '37-ph-parejas-armadas')
   const { data: t } = await admin.from('tournaments').select('id').eq('slug', ev.slugPh).single()
   const comites: Record<string, number | null> = {}
@@ -216,8 +236,17 @@ async function finalizar(p: Page, b: Bitacora, rol: string, cont: { n: number },
   const fin = p.getByRole('button', { name: 'Finalizar ronda' })
   if (!(await fin.isVisible().catch(() => false))) {
     await foto(p, `${fotoNombre}-sin-finalizar`)
-    b.hallazgo({ sev: 'P1', rol, que: 'No aparece «Finalizar ronda» donde terminó la tarjeta', evidencia: `${fotoNombre}-sin-finalizar.png` })
-    return
+    // Como en la cancha: avanza con «Siguiente» por los hoyos que no se juegan hasta encontrar cómo terminar.
+    let saltos = 0
+    while (saltos < 9 && !(await fin.isVisible().catch(() => false))) {
+      const sig = p.getByRole('button', { name: /^Siguiente/ })
+      if (!(await sig.isVisible().catch(() => false))) break
+      await tocar(sig, cont); saltos++
+      await p.waitForTimeout(400)
+    }
+    const aparece = await fin.isVisible().catch(() => false)
+    b.hallazgo({ sev: 'P1', rol, que: `Match decidido antes del 9 y el anotador no ve «Finalizar ronda» ni el resultado del match en la tarjeta; ${aparece ? `aparece recién tras ${saltos} «Siguiente» por hoyos que no se juegan` : 'tampoco avanzando hasta el último hoyo'}. Mientras no finaliza, la copa lo deja «por cerrar» y el marcador oficial no lo suma.`, evidencia: `${fotoNombre}-sin-finalizar.png` })
+    if (!aparece) return
   }
   await tocar(fin, cont)
   await p.waitForTimeout(600)
@@ -252,7 +281,11 @@ async function jugarMatch(browser: Browser, b: Bitacora, ev: Evento, k: number) 
         const ganador = (gj === 'gana-b' || gs === 'gana-b') ? nS : nJ
         const chip = tarjetaDe(p, ganador).getByRole('button', { name: /Gana el hoyo/ })
         await tocar(chip, cont)
-        await tocar(tarjetaDe(p, ganador).getByRole('button', { name: /Gana el hoyo|Toca otra vez/ }), cont)
+        // Unas veces pide confirmar («Toca otra vez»), otras queda marcado al primer toque («✓ Ganó el hoyo»).
+        await p.waitForTimeout(300)
+        const confirmar = tarjetaDe(p, ganador).getByRole('button', { name: /toca otra vez/i })
+        if (await confirmar.count()) await tocar(confirmar, cont)
+        else b.log(`${rol}: hoyo ${h + 1}: «Gana el hoyo» quedó marcado con un solo toque`)
         await foto(p, `${fotoBase}-h${h + 1}-gana-el-hoyo`)
       } else {
         const mal = t.correccion?.hoyo === h + 1 ? t.correccion.mal : null
@@ -413,10 +446,58 @@ export async function compararConOraculo(browser: Browser, b: Bitacora, admin: S
     await foto(p, `80-final-en-vivo-${k}`)
     writeFileSync(join(dir, `ui-final-${k}.txt`), await p.locator('body').innerText())
   }
+  verificar(b, e, api as { ryder: ApiRyder | null; ph: ApiPh | null }, comites)
   // Base: los golpes que quedaron guardados (control de que lo anotado llegó).
   const { data: gs } = await admin.from('tournament_groups').select('name, handicap_comite, ronda_libre_id, tournaments!inner(slug)').in('tournaments.slug', [ev.slugRyder, ev.slugPh])
   writeFileSync(join(dir, 'grupos-final.json'), JSON.stringify(gs, null, 2))
   await ctx.close()
+}
+
+type ApiMatch = { grupo: string; a: { nombre: string; lado: 'A' | 'B' }; b: { nombre: string; lado: 'A' | 'B' }; estado: string; marcador: string; lider: 'a' | 'b' | null; jugados: number; hoyos: Array<{ recibeA: number; recibeB: number }> }
+type ApiRyder = { copa?: { lados: Record<'A' | 'B', { nombre: string }>; marcador: { oficial: Record<'A' | 'B', number>; proyectado: Record<'A' | 'B', number> }; matches: ApiMatch[] } }
+type ApiPh = { teams?: Array<{ name: string; team_total: number; team_scores_per_hole: number[]; thru: number }> }
+const normMarcador = (x: string) => x.replace(/\s+/g, '').replace(/^A\/?S$|^All ?Square$|^Empatado$/i, 'AS').toUpperCase()
+
+/** Oráculo vs API en vivo: cada diferencia es un P0. Devuelve las coincidencias para el informe. */
+function verificar(b: Bitacora, e: ReturnType<typeof esperado>, api: { ryder: ApiRyder | null; ph: ApiPh | null }, comites: Record<string, number | null>) {
+  const ok: string[] = []
+  const p0 = (que: string) => b.hallazgo({ sev: 'P0', rol: 'oráculo', que, evidencia: 'api-final-ryder.json / api-final-ph.json', donde: 'src/golf/' })
+  const copa = api.ryder?.copa
+  if (!copa) p0('La API en vivo del Ryder no trae la copa')
+  else {
+    const ladoDe = (l: 'A' | 'B') => copa.lados[l].nombre
+    for (const [k, m] of e.matches.entries()) {
+      const am = copa.matches.find((x) => x.grupo === nombreMatch(k))
+      if (!am) { p0(`${m.id}: el match no está en la copa`); continue }
+      const recibe = am.hoyos.reduce((s, h) => s + h.recibeA + h.recibeB, 0)
+      const dif = Math.abs(m.ch[0] - m.ch[1])
+      const ganadorApi = am.lider ? ladoDe(am[am.lider].lado) : null
+      const marcadorOk = normMarcador(am.marcador) === normMarcador(m.r.texto)
+      const linea = `${m.id} oráculo ${m.ganadorLado ?? 'AS'} ${m.r.texto} (golpes ${dif}) · API ${ganadorApi ?? 'AS'} ${am.marcador} (golpes ${recibe}, ${am.estado})`
+      if (recibe !== dif) p0(`${m.id}: golpes de ventaja ${recibe} en la app, ${dif} según WHS 9h (CH ${m.ch.join(' vs ')}). ${linea}`)
+      if (!marcadorOk || ganadorApi !== m.ganadorLado) p0(`${m.id}: resultado distinto. ${linea}`)
+      else ok.push(linea)
+      if (am.estado !== 'cerrado') b.hallazgo({ sev: 'P1', rol: 'oráculo', que: `${m.id}: terminado pero en estado «${am.estado}» en la copa (no suma al oficial)`, evidencia: 'api-final-ryder.json' })
+    }
+    const j = copa.lados.A.nombre === 'Junior' ? 'A' : 'B', sn = j === 'A' ? 'B' : 'A'
+    const lin = `copa oráculo J ${e.copa.junior}–S ${e.copa.senior} · API oficial J ${copa.marcador.oficial[j]}–S ${copa.marcador.oficial[sn]} (proyectado ${copa.marcador.proyectado[j]}–${copa.marcador.proyectado[sn]})`
+    if (copa.marcador.oficial[j] !== e.copa.junior || copa.marcador.oficial[sn] !== e.copa.senior) p0(`Copa distinta: ${lin}`)
+    else ok.push(lin)
+  }
+  // Padre-Hijo en main: el número del comité se aplica TAL CUAL en los 9 hoyos (la conversión está en el PR #964).
+  for (const pa of e.parejas) {
+    const t = api.ph?.teams?.find((x) => x.name === nombrePareja(pa.id))
+    const gross = pa.gross.reduce((s: number, x: number) => s + x, 0)
+    const hcpMain = comites[pa.id] ?? pa.juego
+    const lin = `${pa.id} gross ${gross} − ${hcpMain} = ${gross - hcpMain} · API ${t?.team_total} (thru ${t?.thru}) · con la conversión del PR #964: ${gross - pa.juego}`
+    if (!t) { p0(`${pa.id}: la pareja no está en la API`); continue }
+    if (t.team_scores_per_hole.join(',') !== pa.gross.join(',')) p0(`${pa.id}: golpes por hoyo distintos: app ${t.team_scores_per_hole.join(',')} vs ${pa.gross.join(',')}`)
+    if (t.team_total !== gross - hcpMain) p0(`${pa.id}: neto distinto. ${lin}`)
+    else ok.push(lin)
+  }
+  const SALTO = String.fromCharCode(10)
+  b.log(`oráculo: ${ok.length} coincidencias: ${ok.join(' | ')}`)
+  writeFileSync(join(evidenciaDir(), 'oraculo-coincidencias.txt'), ok.join(SALTO))
 }
 
 /** Cierre: el organizador cierra los dos torneos y lee el compartir por WhatsApp. */
