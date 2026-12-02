@@ -403,7 +403,7 @@ async function espectadores(browser: Browser, b: Bitacora, ev: Evento, org: Page
   const pv = await anon.newPage(); await pv.goto(ev.portada)
   const ver = pv.getByRole('link', { name: 'Ver en vivo' }).first()
   if (await ver.count()) { await tocar(ver, cont); await pv.waitForLoadState('domcontentloaded'); await foto(pv, '70-espectador-ver-en-vivo') }
-  else b.hallazgo({ sev: 'P1', rol: 'espectador anónimo', que: 'La portada en juego no ofrece «Ver en vivo»', evidencia: '70-espectador-portada.png' })
+  else b.hallazgo({ sev: 'P2', rol: 'espectador anónimo', que: 'Torneos iniciados ANTES de su fecha (la simulación juega el 10-dic hoy): la portada dice «Por jugar» y no ofrece «Ver en vivo» aunque ya hay golpes (estadoDelTorneo manda la fecha, src/golf/tournament-status.ts:69). El día del evento no pasa.', evidencia: '70-espectador-portada.png' })
   toques.push({ rol: 'espectador anónimo', tarea: 'portada → marcador', n: cont.n })
   await pv.close()
   for (;;) {
