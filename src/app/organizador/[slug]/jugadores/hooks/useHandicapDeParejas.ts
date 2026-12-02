@@ -5,7 +5,7 @@
 // las mismas funciones que el inicio). `firma` cambia cuando cambia algo que mueve el calculado (integrantes, índices,
 // tees): entonces se relee.
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { captureError } from '@/lib/error-tracking'
 import { fetchJsonConPlazo, JsonInvalidoError } from '@/lib/red/fetch-json-con-plazo'
 
@@ -78,14 +78,18 @@ export function useHandicapDeParejas({
   const [errorLectura, setErrorLectura] = useState(false)
   // «Reintentar» tocado y la relectura aún no vuelve: el botón lo dice (sin señal, un aviso idéntico parece muerto).
   const [reintentando, setReintentando] = useState(false)
+  // Orden de las lecturas (efecto y verificación de un guardado): solo la última que salió escribe el mapa, para que
+  // una lectura lenta no pise con calculados viejos a otra más nueva.
+  const lecturaSeq = useRef(0)
 
   useEffect(() => {
     if (!activo) return
     let vigente = true
     void (async () => {
       try {
+        const mia = ++lecturaSeq.current
         const leidas = await leerParejas(slug)
-        if (!vigente) return
+        if (!vigente || mia !== lecturaSeq.current) return
         setParejas(leidas)
         setErrorLectura(false)
         setReintentando(false)
@@ -116,8 +120,9 @@ export function useHandicapDeParejas({
        */
       const verificar = async (motivo: string): Promise<string | null> => {
         try {
+          const mia = ++lecturaSeq.current
           const leidas = await leerParejas(slug)
-          setParejas(leidas)
+          if (mia === lecturaSeq.current) setParejas(leidas)
           if (leidas.has(grupoId) && (leidas.get(grupoId)?.comite ?? null) === nuevo) {
             onGuardado()
             return null
@@ -136,7 +141,13 @@ export function useHandicapDeParejas({
           { leerCuerpoSiNoOk: true },
         )
         const body = (json ?? {}) as { comite?: number | null; error?: string }
-        if (!res.ok) return await verificar(body.error ?? 'No se pudo guardar el hándicap. Intenta de nuevo.')
+        if (!res.ok) {
+          const motivo = body.error ?? 'No se pudo guardar el hándicap. Intenta de nuevo.'
+          // Solo un 409 o un 5xx pueden esconder un guardado que sí quedó; el resto (400, 401, 429) es claro.
+          if (res.status === 409 || res.status >= 500) return await verificar(motivo)
+          setVersion((v) => v + 1)
+          return motivo
+        }
         setParejas((prev) => new Map(prev).set(grupoId, { calculado: actual?.calculado ?? null, comite: body.comite ?? null }))
         onGuardado()
         return null

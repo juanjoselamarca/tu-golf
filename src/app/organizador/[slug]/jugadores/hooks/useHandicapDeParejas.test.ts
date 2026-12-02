@@ -80,11 +80,12 @@ describe('useHandicapDeParejas', () => {
   })
 
   it('un 409 de otro cambio devuelve el mensaje del servidor y muestra lo que quedó', async () => {
-    const { result } = await montado()
+    const { result, onGuardado } = await montado()
     fetchMock.mockResolvedValueOnce(respuesta(409, { error: 'Otro cambio ganó.' }))
     fetchMock.mockResolvedValueOnce(respuesta(200, { parejas: [{ grupoId: 'g1', calculado: 9, comite: 10 }] }))
     expect(await guardar(result, 12)).toBe('Otro cambio ganó.')
     expect(result.current.parejas.get('g1')).toEqual({ calculado: 9, comite: 10 })
+    expect(onGuardado).not.toHaveBeenCalled()
   })
 
   it('un 409 por el propio guardado anterior (ya está el número pedido) es éxito', async () => {
@@ -92,5 +93,62 @@ describe('useHandicapDeParejas', () => {
     fetchMock.mockResolvedValueOnce(respuesta(409, { error: 'Otro cambio ganó.' }))
     fetchMock.mockResolvedValueOnce(respuesta(200, { parejas: [{ grupoId: 'g1', calculado: 9, comite: 12 }] }))
     expect(await guardar(result, 12)).toBeNull()
+  })
+
+  it('volver al calculado de una pareja que la relectura ya no trae (409) no es éxito', async () => {
+    fetchMock.mockResolvedValueOnce(respuesta(200, { parejas: [{ grupoId: 'g1', calculado: 9, comite: 11 }] }))
+    const onGuardado = vi.fn()
+    const { result } = renderHook(() => useHandicapDeParejas({ ...props, onGuardado }))
+    await waitFor(() => expect(result.current.parejas.get('g1')).toBeDefined())
+    fetchMock.mockResolvedValueOnce(respuesta(409, { error: 'Esa pareja ya no existe.' }))
+    fetchMock.mockResolvedValueOnce(respuesta(200, { parejas: [] }))
+    expect(await guardar(result, 9)).toBe('Esa pareja ya no existe.')
+    expect(onGuardado).not.toHaveBeenCalled()
+  })
+
+  it('un 409 «en juego» con el torneo ya iniciado deja el motivo', async () => {
+    const { result, onGuardado } = await montado()
+    fetchMock.mockResolvedValueOnce(respuesta(409, { error: 'Esta pareja ya está jugando.' }))
+    fetchMock.mockResolvedValueOnce(respuesta(409, { error: 'Solo se puede iniciar un torneo en borrador.' }))
+    expect(await guardar(result, 12)).toBe('Esta pareja ya está jugando.')
+    expect(onGuardado).not.toHaveBeenCalled()
+  })
+
+  it('si la relectura también falla: deja el motivo y vuelve a leer después', async () => {
+    const { result, onGuardado } = await montado()
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    fetchMock.mockResolvedValueOnce(respuesta(200, { parejas: [{ grupoId: 'g1', calculado: 9, comite: 12 }] }))
+    expect(await guardar(result, 12)).toBe('Sin conexión. Revisa la señal y vuelve a intentar.')
+    expect(onGuardado).not.toHaveBeenCalled()
+    await waitFor(() => expect(result.current.parejas.get('g1')).toEqual({ calculado: 9, comite: 12 }))
+  })
+
+  it('un 400 se muestra sin releer al tiro', async () => {
+    const { result } = await montado()
+    fetchMock.mockResolvedValueOnce(respuesta(400, { error: 'Va de 0 a 36.' }))
+    fetchMock.mockResolvedValue(respuesta(200, { parejas: [{ grupoId: 'g1', calculado: 9, comite: null }] }))
+    expect(await guardar(result, 12)).toBe('Va de 0 a 36.')
+  })
+
+  it('una verificación lenta no pisa una lectura más nueva', async () => {
+    let soltarVerificacion: (r: Response) => void = () => {}
+    fetchMock.mockResolvedValueOnce(respuesta(200, { parejas: [{ grupoId: 'g1', calculado: 9, comite: null }] }))
+    const onGuardado = vi.fn()
+    const { result, rerender } = renderHook((p: typeof props) => useHandicapDeParejas({ ...p, onGuardado }), { initialProps: props })
+    await waitFor(() => expect(result.current.parejas.get('g1')).toBeDefined())
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((ok) => { soltarVerificacion = ok }))
+    let pendiente: Promise<string | null> = Promise.resolve(null)
+    await act(async () => { pendiente = result.current.guardar('g1', 12) })
+    // Cambia un índice: el efecto relee y trae el calculado nuevo antes que la verificación.
+    fetchMock.mockResolvedValueOnce(respuesta(200, { parejas: [{ grupoId: 'g1', calculado: 7, comite: null }] }))
+    rerender({ ...props, firma: 'f2' })
+    await waitFor(() => expect(result.current.parejas.get('g1')).toEqual({ calculado: 7, comite: null }))
+    await act(async () => {
+      soltarVerificacion(respuesta(200, { parejas: [{ grupoId: 'g1', calculado: 9, comite: null }] }))
+      await pendiente
+    })
+    expect(result.current.parejas.get('g1')).toEqual({ calculado: 7, comite: null })
   })
 })
