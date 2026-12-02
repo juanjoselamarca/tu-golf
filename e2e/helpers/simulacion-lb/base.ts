@@ -28,6 +28,16 @@ export function evidenciaDir(): string {
   return dir
 }
 
+/**
+ * ¿Se puede correr acá? Solo contra la app LOCAL y la base de PRUEBAS. El workflow «E2E Trigger (admin)» corre
+ * `npx playwright test` sin --project contra prod: ahí la simulación se salta (no crea cuentas ni ensucia el run).
+ */
+export function simulacionHabilitada(): boolean {
+  const base = process.env.PLAYWRIGHT_BASE_URL ?? ''
+  const ref = projectRefDe(process.env.NEXT_PUBLIC_SUPABASE_URL)
+  return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(base) && !!ref && ref !== PROD_REF
+}
+
 export function adminDePruebas(): SupabaseClient {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const ref = projectRefDe(url)

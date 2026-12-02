@@ -1,6 +1,6 @@
 import { test, type Browser, type Page } from '@playwright/test'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { adminDePruebas, Bitacora, foto, login, nuevoContexto, type Evento } from './helpers/simulacion-lb/base'
+import { adminDePruebas, simulacionHabilitada, Bitacora, foto, login, nuevoContexto, type Evento } from './helpers/simulacion-lb/base'
 import { crearCuentas, email, LEONES_VARONES, jugador, JUNIORS, limpiar, ORGANIZADOR, PAREJAS, SENIORS, type Jugador } from './helpers/simulacion-lb/datos'
 import { armarRyder, armarPadreHijo, asignarAnotadores, jugarTodo, compararConOraculo, cierre, limpiarSiSePide } from './helpers/simulacion-lb/juego'
 
@@ -19,6 +19,7 @@ const ETAPAS = ['organizador', 'inscripcion', 'armado', 'juego', 'botones', 'tod
 const llegaA = (e: string) => ETAPAS.indexOf(HASTA) >= ETAPAS.indexOf(e)
 
 test('LB Open: simulación completa', async ({ browser }) => {
+  test.skip(!simulacionHabilitada(), 'solo corre local contra la base de pruebas (e2e-local.mjs)')
   const admin = adminDePruebas()
   const b = new Bitacora()
   b.log(`=== corrida ${new Date().toISOString()} hasta=${HASTA}`)
