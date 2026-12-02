@@ -10,7 +10,7 @@ vi.mock('next/navigation', () => ({
   useParams: () => ({ slug: 'padre-hijo' }),
   useRouter: () => ({ replace, push: vi.fn() }),
 }))
-const supabase = { auth: { getUser: async () => ({ data: { user: { id: 'u1' } } }) } }
+const supabase = { auth: { getSession: async () => ({ data: { session: { user: { id: 'u1' } } }, error: null }) } }
 vi.mock('@/lib/supabase', () => ({ createClient: () => supabase }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn().mockResolvedValue(undefined) }))
 let status = 'open'

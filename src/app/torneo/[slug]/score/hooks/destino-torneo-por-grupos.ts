@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { fetchInscripcionDelVisor, fetchScorerDeTarjetaDeGrupo } from '@/lib/data/tournaments/players'
 import { jugadorFueraDelTorneo } from '@/golf/tournament-status'
 import { captureError } from '@/lib/error-tracking'
+import { sesionDelScorer } from '@/lib/auth/sesion-del-scorer'
 
 /**
  * A dónde va el scorer legacy en un torneo que juega con tarjetas de grupo (acá no se anota: LB-11).
@@ -17,9 +18,10 @@ export async function destinoTorneoPorGrupos(
   const ficha = `/torneo/${slug}`
   if (!elegido) return ficha
   try {
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return ficha
-    const inscripcion = await fetchInscripcionDelVisor(supabase, tournamentId, user.id)
+    // La sesión del camino de anotar (local, con plazo: caída del 04-oct), no getUser().
+    const sesion = await sesionDelScorer(supabase)
+    if (sesion.estado !== 'ok') return ficha
+    const inscripcion = await fetchInscripcionDelVisor(supabase, tournamentId, sesion.userId)
     if (!inscripcion || inscripcion.id !== elegido || jugadorFueraDelTorneo(inscripcion.status)) return ficha
     return (await fetchScorerDeTarjetaDeGrupo(supabase, tournamentId, elegido)) ?? ficha
   } catch (err) {

@@ -12,12 +12,16 @@ vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn().mockResolvedValue
 import { destinoTorneoPorGrupos } from './destino-torneo-por-grupos'
 
 let usuario: { id: string } | null = { id: 'u1' }
-const supabase = { auth: { getUser: async () => ({ data: { user: usuario } }) } } as unknown as SupabaseClient
+let errorDeAuth: { message: string } | null = null
+const supabase = {
+  auth: { getSession: async () => ({ data: { session: usuario ? { user: usuario } : null }, error: errorDeAuth }) },
+} as unknown as SupabaseClient
 const FICHA = '/torneo/padre-hijo'
 const destino = (elegido = 'p1') => destinoTorneoPorGrupos(supabase, 't1', 'padre-hijo', elegido)
 
 beforeEach(() => {
   usuario = { id: 'u1' }
+  errorDeAuth = null
   fetchInscripcionDelVisor.mockReset().mockResolvedValue({ id: 'p1', status: 'approved' })
   fetchScorerDeTarjetaDeGrupo.mockReset().mockResolvedValue('/ronda-libre/ABC123/score')
 })
@@ -35,6 +39,13 @@ describe('destinoTorneoPorGrupos', () => {
     usuario = null
     expect(await destino()).toBe(FICHA)
     expect(fetchScorerDeTarjetaDeGrupo).not.toHaveBeenCalled()
+  })
+
+  it('Auth sin conexión: a la ficha', async () => {
+    usuario = null
+    errorDeAuth = { message: 'fetch failed' }
+    expect(await destino()).toBe(FICHA)
+    expect(fetchInscripcionDelVisor).not.toHaveBeenCalled()
   })
 
   it('con sesión pero eligió el nombre de otro: a la ficha, nunca a la tarjeta del grupo ajeno', async () => {
