@@ -139,9 +139,11 @@ export function handicapsDeEquipoDelGrupo(args: {
  * 9 hoyos, índice/2 × slope9/113 + CR9 − par9). El número del comité se lee como un corrimiento parejo del índice de
  * los dos jugadores que lleva el equipo de 18 hoyos de su valor calculado al del comité, y ese mismo corrimiento se
  * aplica en los hoyos de la ronda. Consecuencias:
- *  - si el comité escribe el calculado, `juego` es exactamente el calculado (sin un golpe de diferencia por redondeo);
- *  - el resultado no depende de los índices (se cancelan), solo de tees, ratings y par de los hoyos jugados: por eso
- *    un jugador sin índice cuenta como 0 y corregir un índice no lo cambia (el número del comité queda fijo).
+ *  - si el comité escribe el mismo número que el calculado, `juego` sale igual al calculado de la ronda salvo un golpe
+ *    por redondeo (el calculado se redondea a 18 antes; aquí se parte del sin redondear). Volver al calculado desde el
+ *    panel («Usar calculado») borra el número del comité y juega exactamente el calculado;
+ *  - con los dos jugadores en el mismo tee los índices se cancelan: el resultado depende de ratings y par de los hoyos
+ *    jugados. Con tees distintos, cada índice mueve un poco el peso de cada tee. Un jugador sin índice cuenta como 0.
  *
  * Modo raw/legacy: `juego` null, como el equipo calculado de ese modo (el motor lo parte como siempre). `null` en los
  * dos si el equipo no tiene hándicap calculable con la configuración: el inicio no arma un equipo así.

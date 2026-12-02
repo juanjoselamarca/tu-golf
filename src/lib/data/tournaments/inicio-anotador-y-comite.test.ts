@@ -78,6 +78,24 @@ describe('motivoParaNoIniciar — hándicap del comité por pareja (siempre a 18
   it('best ball no tiene hándicap de equipo: el número del comité no cuenta', () => {
     expect(motivoParaNoIniciar('best_ball', cuatro, parejas(7, null), null, { holeCount: 9 })).toBeNull()
   })
+
+  it('ronda de 9 sin WHS: el número del comité no se puede llevar al nueve, no inicia (nunca se parte en 2)', () => {
+    for (const modo of ['raw', 'legacy', null]) {
+      expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), null, { holeCount: 9, hcpCalcMode: modo }))
+        .toMatch(/es de 18 hoyos .* Cambia el cálculo del torneo a WHS o usa el hándicap calculado\.$/)
+    }
+    expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), null, { holeCount: 9, hcpCalcMode: 'whs' })).toBeNull()
+    // 18 hoyos: el número se juega tal cual, en cualquier modo. Sin números del comité, tampoco frena.
+    expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), null, { holeCount: 18, hcpCalcMode: 'raw' })).toBeNull()
+    expect(motivoParaNoIniciar('scramble', cuatro, parejas(null, null), null, { holeCount: 9, hcpCalcMode: 'raw' })).toBeNull()
+  })
+
+  it('ronda de 9 con el hándicap de equipo en 0 %: no hay con qué medir el nueve, no inicia', () => {
+    const cero = { size: 2, formation_mode: 'manual', handicap: { modo: 'personalizado', porcentajes: [0, 0] } }
+    expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), cero, { holeCount: 9, hcpCalcMode: 'whs' }))
+      .toMatch(/^Con el hándicap de equipo en 0 % no se puede ajustar a 9 hoyos/)
+    expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), cero, { holeCount: 18, hcpCalcMode: 'whs' })).toBeNull()
+  })
 })
 
 describe('motivoAnotadores — todo o nada; organizador o aprobado con cuenta', () => {

@@ -34,6 +34,7 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
   const [texto, setTexto] = useState(textoDe(vigente))
   const [error, setError] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
+  const [textoFueraDeRango, setTextoFueraDeRango] = useState(false)
 
   // Lo que llega del servidor manda (relectura, otro cambio): el campo vuelve a mostrarlo (ajuste en el render).
   const [mostrado, setMostrado] = useState(vigente)
@@ -44,6 +45,7 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
 
   const confirmar = async (valor: number | null) => {
     setError(null)
+    setTextoFueraDeRango(false)
     setGuardando(true)
     const err = await guardar(grupoId, valor)
     setGuardando(false)
@@ -59,6 +61,7 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
     if (valor === null) return void confirmar(null)
     if (!esHandicapDelComiteValido(valor)) {
       setError(`Va de 0 a ${HANDICAP_DEL_COMITE_MAXIMO}, sin decimales.`)
+      setTextoFueraDeRango(true)
       return
     }
     void confirmar(valor)
@@ -82,6 +85,8 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
           {delComite && editable && (
             <button
               type="button"
+              // Sin esto, tocarlo con el campo editado dispara primero el blur (guarda lo escrito) y el toque se pierde.
+              onPointerDown={(e) => e.preventDefault()}
               onClick={() => void confirmar(null)}
               disabled={guardando}
               style={{
@@ -99,7 +104,8 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
             style={{
               position: 'relative', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
               width: '64px', height: '48px', borderRadius: '10px',
-              border: delComite ? '1.5px solid var(--brand)' : '1px solid var(--border-md)',
+              // Error (fuera de rango o rechazado): borde de error, aunque el número vigente sea del comité.
+              border: error ? '1.5px solid var(--error-fg)' : delComite ? '1.5px solid var(--brand)' : '1px solid var(--border-md)',
               background: delComite ? 'rgba(196,153,42,0.12)' : 'var(--bg-surface)',
               opacity: guardando ? 0.6 : 1,
             }}
@@ -109,6 +115,8 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
             )}
             <input
               aria-label={`Hándicap de ${nombre} (18 hoyos)`}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? `hcp-pareja-error-${grupoId}` : undefined}
               inputMode="numeric"
               enterKeyHint="done"
               value={texto}
@@ -116,6 +124,7 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
               readOnly={!editable || guardando}
               onChange={(e) => {
                 setError(null)
+                setTextoFueraDeRango(false)
                 setTexto(textoDeHandicapDeClub(e.target.value))
               }}
               onBlur={editable ? alSalir : undefined}
@@ -133,8 +142,8 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
         </div>
       </div>
       {error && (
-        <div role="alert" style={{ fontSize: '12px', color: 'var(--error-fg)', marginTop: '6px' }}>
-          {error}
+        <div id={`hcp-pareja-error-${grupoId}`} role="alert" style={{ fontSize: '12px', color: 'var(--error-fg)', marginTop: '6px' }}>
+          {textoFueraDeRango ? `${error} Queda ${vigente ?? 'sin número'}.` : error}
         </div>
       )}
     </div>

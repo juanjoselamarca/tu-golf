@@ -51,6 +51,11 @@ export interface TorneoParaIniciarMotivo {
   hoyoInicio?: number | null
   /** `tournaments.total_rounds`. Sin el dato, 1. */
   totalRounds?: number | null
+  /**
+   * `tournaments.hcp_calc_mode`. El hándicap del comité en una ronda de menos de 18 hoyos se lleva a esos hoyos con
+   * WHS (`handicapsDeEquipoDelComite`); sin WHS no hay con qué. `undefined` = no leído: no se bloquea por esto.
+   */
+  hcpCalcMode?: string | null
 }
 
 /** Un torneo de varias rondas no se puede iniciar todavía (ver `motivoParaNoIniciar`). */
@@ -131,7 +136,8 @@ export function motivoParaNoIniciar(
     // El comité puede fijar el de una pareja y dejar el resto calculado (por pareja, decisión 02-dic). La
     // configuración de equipo vale para todas: el número del comité se lleva a los hoyos de la ronda con ella.
     const motivoHcp = hayHandicapDelComite(format, groups)
-      ? motivoHandicapDelComite(groups) ?? motivoHandicapDeEquipo(format, groups, leerHandicapDeEquipo(teamConfig))
+      ? motivoHandicapDelComite(groups, leerHandicapDeEquipo(teamConfig), torneo) ??
+        motivoHandicapDeEquipo(format, groups, leerHandicapDeEquipo(teamConfig))
       : motivoHandicapDeEquipo(format, groups, leerHandicapDeEquipo(teamConfig))
     if (motivoHcp) return motivoHcp
   }
@@ -196,12 +202,30 @@ export function hayHandicapDelComite(format: string | null, groups: GrupoParaIni
 /**
  * Hándicap del comité, por pareja: el comité fija el de las parejas que quiere y el resto queda calculado (35/15).
  * Cada número escrito es el de 18 hoyos, también en una ronda de 9 (`esHandicapDelComiteValido`): a los hoyos de la
- * ronda lo lleva el inicio con la dificultad de esa vuelta.
+ * ronda lo lleva el inicio con la dificultad de esa vuelta (`handicapsDeEquipoDelComite`), y para eso necesita WHS y
+ * una configuración de equipo que dependa del hándicap de los jugadores (un personalizado en 0 % no da con qué
+ * medir). Sin eso no se inicia: nunca se parte el número en 2 a ciegas (decisión de Juanjo 02-dic).
  */
-export function motivoHandicapDelComite(groups: GrupoParaIniciar[]): string | null {
-  const invalidos = conJugadores(groups).filter((g) => g.handicap_comite != null && !esHandicapDelComiteValido(g.handicap_comite))
-  if (invalidos.length === 0) return null
-  return `El hándicap del comité de ${nombresDe(invalidos)} va de 0 a ${HANDICAP_DEL_COMITE_MAXIMO}, sin decimales.`
+export function motivoHandicapDelComite(
+  groups: GrupoParaIniciar[],
+  handicap?: TeamHandicapConfig | null,
+  torneo: Pick<TorneoParaIniciarMotivo, 'holeCount' | 'hcpCalcMode'> = {},
+): string | null {
+  const conComite = conJugadores(groups).filter((g) => g.handicap_comite != null)
+  if (conComite.length === 0) return null
+  const invalidos = conComite.filter((g) => !esHandicapDelComiteValido(g.handicap_comite))
+  if (invalidos.length > 0) {
+    return `El hándicap del comité de ${nombresDe(invalidos)} va de 0 a ${HANDICAP_DEL_COMITE_MAXIMO}, sin decimales.`
+  }
+  if ((torneo.holeCount ?? 18) >= 18) return null
+  if (torneo.hcpCalcMode !== undefined && !esModoHcpWhs(torneo.hcpCalcMode)) {
+    return `El hándicap del comité en ${nombresDe(conComite)} es de 18 hoyos y, en una ronda de 9, se ajusta a la dificultad de esos hoyos con el cálculo WHS. Cambia el cálculo del torneo a WHS o usa el hándicap calculado.`
+  }
+  if (handicap?.modo === 'personalizado' && 'porcentajes' in handicap && Array.isArray(handicap.porcentajes) &&
+    handicap.porcentajes.length > 0 && handicap.porcentajes.every((p) => !(Number(p) > 0))) {
+    return `Con el hándicap de equipo en 0 % no se puede ajustar a 9 hoyos el hándicap del comité de ${nombresDe(conComite)}. Revisa los porcentajes o usa el hándicap calculado.`
+  }
+  return null
 }
 
 /**

@@ -31,7 +31,14 @@ interface Props {
   isTeam: boolean
   teamSize: number
   /** Scramble/foursome: el hándicap de cada pareja (calculado y del comité). null = el formato no tiene uno. */
-  handicapDeParejas: { parejas: ReadonlyMap<string, HandicapDePareja>; guardar: GuardarHandicap; editable: boolean } | null
+  handicapDeParejas: {
+    parejas: ReadonlyMap<string, HandicapDePareja>
+    guardar: GuardarHandicap
+    editable: boolean
+    /** La lectura falló: se avisa y no se edita (sin saber el número vigente, la escritura no tiene `esperado`). */
+    errorLectura: boolean
+    releer: () => void
+  } | null
 }
 
 /** Sección de grupos de salida: crear grupo, generar horarios, cards de grupo.
@@ -167,6 +174,29 @@ export function GroupsSection({
         </div>
       ) : (
         <div style={{ display: 'grid', gap: '12px', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))' }}>
+          {handicapDeParejas?.errorLectura && (
+            <div
+              role="alert"
+              style={{
+                gridColumn: '1 / -1', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px',
+                background: 'var(--error-bg)', border: '1px solid var(--error-border)', borderRadius: '10px', padding: '8px 12px',
+                fontSize: '13px', color: 'var(--error-fg)',
+              }}
+            >
+              No se pudo leer el hándicap de las parejas.
+              <button
+                type="button"
+                onClick={handicapDeParejas.releer}
+                style={{
+                  minHeight: '44px', padding: '0 12px', borderRadius: '8px', border: '1px solid var(--error-border)',
+                  background: 'transparent', color: 'var(--error-fg)', fontSize: '13px', fontWeight: 600, cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                Reintentar
+              </button>
+            </div>
+          )}
           {groups.map((g) => (
             <div
               key={g.id}
@@ -231,7 +261,7 @@ export function GroupsSection({
                   grupoId={g.id}
                   nombre={g.name}
                   pareja={handicapDeParejas.parejas.get(g.id)}
-                  editable={handicapDeParejas.editable && g.ronda_libre_id == null}
+                  editable={handicapDeParejas.editable && !handicapDeParejas.errorLectura && g.ronda_libre_id == null}
                   guardar={handicapDeParejas.guardar}
                 />
               )}

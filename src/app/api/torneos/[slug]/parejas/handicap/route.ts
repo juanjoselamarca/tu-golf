@@ -17,8 +17,8 @@ export const dynamic = 'force-dynamic'
 
 const bodySchema = z.object({
   grupoId: z.string().uuid(),
-  valor: z.number().nullable(),
-  esperado: z.number().nullable(),
+  valor: z.number().int().nullable(),
+  esperado: z.number().int().nullable(),
 })
 
 async function usuario() {

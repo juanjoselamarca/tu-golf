@@ -25,7 +25,7 @@ import { PuntajeDeLaCopaSection } from './components/PuntajeDeLaCopaSection'
 import { isMatchPlayFormat, isSharedBallFormat, resolveFormatoJuego } from '@/golf/formats'
 import { PlayersTable } from './components/PlayersTable'
 import { useCategoriaDeInscrito } from './hooks/useCategoriaDeInscrito'
-import { useHandicapDeParejas } from './hooks/useHandicapDeParejas'
+import { firmaDeParejas, useHandicapDeParejas } from './hooks/useHandicapDeParejas'
 import { TournamentActionsBar } from './components/TournamentActionsBar'
 import { AccionesDeGestion } from './components/AccionesDeGestion'
 import { listPlayers, type PlayerRow } from '@/lib/data/tournaments/players'
@@ -129,9 +129,13 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
 
   // ───── Tee por jugador (bug #6 inbox; LB Open: en todo torneo, no solo en modo manual) ─────
   // El tee manual del inscrito manda sobre el de su categoría y el del torneo (`resolvePlayerTee`), en cualquier modo:
-  // la sección aparece siempre que la cancha tenga tees.
+  // antes de iniciar, la sección aparece siempre que la cancha tenga tees. En juego, solo en modo manual (como antes):
+  // la tarjeta ya se armó con el tee de cada uno y cambiarlo ahí no la toca.
+  const teesManualMode =
+    tournament.tees === 'manual' ||
+    (tournament.rounds ?? []).some((r) => r?.tee_assignment_mode === 'manual')
   const tees = useTees({ slug: tournament.slug, courseId: tournament.course_id })
-  const mostrarTees = tees.courseTees.length > 0
+  const mostrarTees = tees.courseTees.length > 0 && (torneoSinEmpezar(tournamentStatus) || teesManualMode)
   const [playersWithTees, setPlayersWithTees] = useState<PlayerRow[]>([])
   // La categoría define el tee por defecto: tras cambiarla se recargan los tees asignados.
   const [categoriasCambiadas, setCategoriasCambiadas] = useState(0)
@@ -150,15 +154,9 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
     return () => { vigente = false }
   }, [mostrarTees, tournament.id, players.length, categoriasCambiadas])
 
-  // Hándicap de pareja (scramble/foursome, LB Open): el calculado y el del comité, antes de iniciar. Se relee cuando
-  // cambia algo que mueve el calculado: integrantes, índice inscrito o tee de un jugador.
+  // Hándicap de pareja (scramble/foursome, LB Open): el calculado y el del comité, antes de iniciar.
   const parejasActivas = isSharedBallFormat(resolveFormatoJuego(tournament)) && torneoSinEmpezar(tournamentStatus)
-  // Firma de relectura (no se muestra): JSON de los datos que mueven el calculado.
-  const firmaParejas = JSON.stringify([
-    groups.map((g) => [g.id, g.players.map((p) => p.player_id)]),
-    players.map((p) => [p.id, p.status, p.handicap_at_registration]),
-    playersWithTees.map((p) => [p.id, p.tee_id]),
-  ])
+  const firmaParejas = firmaDeParejas(groups, players, playersWithTees)
   const handicapDeParejas = useHandicapDeParejas({
     slug: tournament.slug,
     activo: parejasActivas,
@@ -263,7 +261,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
           teamSize={teamSize}
           handicapDeParejas={
             isSharedBallFormat(resolveFormatoJuego(tournament))
-              ? { parejas: handicapDeParejas.parejas, guardar: handicapDeParejas.guardar, editable: parejasActivas }
+              ? { ...handicapDeParejas, editable: parejasActivas }
               : null
           }
         />
@@ -313,7 +311,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
         onAltura={setAltoBarra}
       />
 
-      {/* Tee por jugador (bug #6 inbox): en todo torneo cuya cancha tenga tees */}
+      {/* Tee por jugador (bug #6 inbox): antes de iniciar en todo torneo cuya cancha tenga tees */}
       {mostrarTees && (
         <div style={{ maxWidth: 900, margin: '0 auto', padding: '0 24px' }}>
           <TeesAssignmentSection

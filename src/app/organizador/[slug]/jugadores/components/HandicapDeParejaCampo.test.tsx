@@ -34,7 +34,9 @@ describe('HandicapDeParejaCampo', () => {
     render(<HandicapDeParejaCampo {...p} />)
     fireEvent.change(campo(), { target: { value: '37' } })
     fireEvent.blur(campo())
-    expect(screen.getByRole('alert').textContent).toBe('Va de 0 a 36, sin decimales.')
+    // Dice qué número queda (el texto escrito sigue en el campo para corregirlo) y marca el campo inválido.
+    expect(screen.getByRole('alert').textContent).toBe('Va de 0 a 36, sin decimales. Queda 11.')
+    expect(campo().getAttribute('aria-invalid')).toBe('true')
     expect(p.guardar).not.toHaveBeenCalled()
     fireEvent.change(campo(), { target: { value: '8' } })
     fireEvent.blur(campo())

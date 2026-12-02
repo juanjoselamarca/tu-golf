@@ -98,6 +98,7 @@ export function useTournamentLifecycle({
         organizerId: tournament.organizer_id,
         hoyoInicio: tournament.hoyo_inicio,
         totalRounds: tournament.total_rounds,
+        hcpCalcMode: tournament.hcp_calc_mode,
       })
     : null
   const aprobadosCount = players.filter((p) => inscritoAprobado(p.status)).length

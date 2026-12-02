@@ -102,6 +102,11 @@ export async function guardarHandicapDelComite(
     void captureError(error, { context: 'handicap-de-parejas.guardar', level: 'error', meta: { grupoId: grupo.id } })
     return { ok: false, status: 500, error: 'No se pudo guardar el hándicap. Intenta de nuevo.' }
   }
-  if (!data || data.length === 0) return { ok: false, status: 409, error: ERROR_COMITE_OTRO_CAMBIO }
+  if (!data || data.length === 0) {
+    // Ninguna fila: o cambió el número, o el inicio le armó la tarjeta entre la lectura y la escritura.
+    const { data: ahora } = await svc.from('tournament_groups').select('ronda_libre_id').eq('id', grupo.id).maybeSingle()
+    const enJuego = (ahora as { ronda_libre_id: string | null } | null)?.ronda_libre_id != null
+    return { ok: false, status: 409, error: enJuego ? ERROR_COMITE_EN_JUEGO : ERROR_COMITE_OTRO_CAMBIO }
+  }
   return { ok: true, comite: (data[0] as { handicap_comite: number | null }).handicap_comite ?? null }
 }

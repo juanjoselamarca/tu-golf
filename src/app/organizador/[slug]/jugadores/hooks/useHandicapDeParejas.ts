@@ -22,6 +22,30 @@ export function valorAGuardar(valor: number | null, calculado: number | null): n
   return valor !== null && valor === calculado ? null : valor
 }
 
+/**
+ * Firma de relectura (no se muestra): cambia cuando cambia algo que mueve el calculado. Integrantes de cada grupo y,
+ * por inscrito, lo que entra a su huella (`huellaDe` en colocarInscrito.ts: estado, índice, tee, género y categoría)
+ * más el índice del perfil (lo usa quien no tiene índice inscrito). `conTees` (tee y género) solo llega si la cancha
+ * tiene tees: se usan las dos listas.
+ */
+export function firmaDeParejas(
+  grupos: ReadonlyArray<{ id: string; players: ReadonlyArray<{ player_id: string }> }>,
+  inscritos: ReadonlyArray<{
+    id: string
+    status: string
+    handicap_at_registration: number | null
+    category_id?: string | null
+    profiles: { indice: number | null } | null
+  }>,
+  conTees: ReadonlyArray<{ id: string; tee_id: string | null; genero: string | null; category_id: string | null }>,
+): string {
+  return JSON.stringify([
+    grupos.map((g) => [g.id, g.players.map((p) => p.player_id)]),
+    inscritos.map((p) => [p.id, p.status, p.handicap_at_registration, p.category_id ?? null, p.profiles?.indice ?? null]),
+    conTees.map((p) => [p.id, p.tee_id, p.genero, p.category_id]),
+  ])
+}
+
 export function useHandicapDeParejas({
   slug,
   activo,
@@ -37,6 +61,7 @@ export function useHandicapDeParejas({
 }) {
   const [parejas, setParejas] = useState<Map<string, HandicapDePareja>>(new Map())
   const [version, setVersion] = useState(0)
+  const [errorLectura, setErrorLectura] = useState(false)
 
   useEffect(() => {
     if (!activo) return
@@ -44,11 +69,14 @@ export function useHandicapDeParejas({
     void (async () => {
       try {
         const res = await fetch(`/api/torneos/${encodeURIComponent(slug)}/parejas/handicap`, { cache: 'no-store' })
-        if (!res.ok) return
+        if (!res.ok) throw new Error(`GET parejas/handicap ${res.status}`)
         const body = (await res.json()) as { parejas?: Array<HandicapDePareja & { grupoId: string }> }
-        if (vigente) setParejas(new Map((body.parejas ?? []).map((p) => [p.grupoId, { calculado: p.calculado, comite: p.comite }])))
+        if (!vigente) return
+        setParejas(new Map((body.parejas ?? []).map((p) => [p.grupoId, { calculado: p.calculado, comite: p.comite }])))
+        setErrorLectura(false)
       } catch (err) {
         void captureError(err, { context: 'useHandicapDeParejas.leer', meta: { slug } })
+        if (vigente) setErrorLectura(true)
       }
     })()
     return () => {
@@ -87,5 +115,6 @@ export function useHandicapDeParejas({
   )
 
   // Torneo ya iniciado o formato sin hándicap de pareja: nada que mostrar (lo leído antes no vale).
-  return { parejas: activo ? parejas : SIN_PAREJAS, guardar }
+  const releer = useCallback(() => setVersion((v) => v + 1), [])
+  return { parejas: activo ? parejas : SIN_PAREJAS, guardar, errorLectura: activo && errorLectura, releer }
 }
