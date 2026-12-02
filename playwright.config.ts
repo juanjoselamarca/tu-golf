@@ -101,5 +101,18 @@ export default defineConfig({
         storageState: 'e2e/.auth/user.json',
       },
     },
+    // Simulación completa del LB Open (10-dic-2026): solo corre si se la nombra (`--project=simulacion-lb`).
+    // Crea sus propias cuentas y contextos (organizador, anotadores, espectadores), sin el storageState del e2e.
+    {
+      name: 'simulacion-lb',
+      testMatch: ['simulacion-lb-open.spec.ts'],
+      timeout: 60 * 60_000,
+      use: {
+        ...devices['Pixel 5'],
+        viewport: { width: 390, height: 844 },
+        actionTimeout: 20_000,
+        navigationTimeout: 45_000,
+      },
+    },
   ],
 })
