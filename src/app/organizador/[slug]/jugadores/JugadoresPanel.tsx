@@ -153,11 +153,12 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   // Hándicap de pareja (scramble/foursome, LB Open): el calculado y el del comité, antes de iniciar. Se relee cuando
   // cambia algo que mueve el calculado: integrantes, índice inscrito o tee de un jugador.
   const parejasActivas = isSharedBallFormat(resolveFormatoJuego(tournament)) && torneoSinEmpezar(tournamentStatus)
-  const firmaParejas = [
-    groups.map((g) => `${g.id}:${g.players.map((p) => p.player_id).join(',')}`).join('|'),
-    players.map((p) => `${p.id}:${p.status}:${p.handicap_at_registration ?? ''}`).join('|'),
-    playersWithTees.map((p) => `${p.id}:${p.tee_id ?? ''}`).join('|'),
-  ].join('#')
+  // Firma de relectura (no se muestra): JSON de los datos que mueven el calculado.
+  const firmaParejas = JSON.stringify([
+    groups.map((g) => [g.id, g.players.map((p) => p.player_id)]),
+    players.map((p) => [p.id, p.status, p.handicap_at_registration]),
+    playersWithTees.map((p) => [p.id, p.tee_id]),
+  ])
   const handicapDeParejas = useHandicapDeParejas({
     slug: tournament.slug,
     activo: parejasActivas,
