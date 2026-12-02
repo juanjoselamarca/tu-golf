@@ -93,6 +93,19 @@ export function porcentajesScramble(n: number, handicap?: TeamHandicapConfig | n
 }
 
 /** Redondeo WHS sin −0 (−0,5 → 0, no −0: se escribe en un smallint y se muestra). Único redondeo del equipo. */
+/**
+ * ¿El hándicap de equipo se mueve con el de sus jugadores? No, si la configuración es un personalizado que suma 0 %
+ * (scramble con todos los porcentajes en 0, o foursome con `porcentaje_suma` 0): el equipo juega con 0 haga lo que
+ * haga el índice. Lo necesita el hándicap del comité en 9 hoyos (`handicapsDeEquipoDelComite`), que mide la
+ * dificultad del nueve con cuánto mueve un golpe de índice al equipo: sin pendiente no hay con qué. Oficial o
+ * ausente: sí depende.
+ */
+export function handicapDeEquipoDependeDeLosJugadores(handicap: TeamHandicapConfig | null | undefined): boolean {
+  if (!handicap || handicap.modo !== 'personalizado') return true
+  if ('porcentajes' in handicap) return Array.isArray(handicap.porcentajes) && handicap.porcentajes.some((p) => Number(p) > 0)
+  return Number(handicap.porcentaje_suma) > 0
+}
+
 export function redondearEquipo(valor: number): number {
   return redondearHandicapWHS(valor) + 0
 }

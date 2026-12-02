@@ -62,6 +62,8 @@ export function useHandicapDeParejas({
   const [parejas, setParejas] = useState<Map<string, HandicapDePareja>>(new Map())
   const [version, setVersion] = useState(0)
   const [errorLectura, setErrorLectura] = useState(false)
+  // «Reintentar» tocado y la relectura aún no vuelve: el botón lo dice (sin señal, un aviso idéntico parece muerto).
+  const [reintentando, setReintentando] = useState(false)
 
   useEffect(() => {
     if (!activo) return
@@ -74,9 +76,13 @@ export function useHandicapDeParejas({
         if (!vigente) return
         setParejas(new Map((body.parejas ?? []).map((p) => [p.grupoId, { calculado: p.calculado, comite: p.comite }])))
         setErrorLectura(false)
+        setReintentando(false)
       } catch (err) {
         void captureError(err, { context: 'useHandicapDeParejas.leer', meta: { slug } })
-        if (vigente) setErrorLectura(true)
+        if (vigente) {
+          setErrorLectura(true)
+          setReintentando(false)
+        }
       }
     })()
     return () => {
@@ -115,6 +121,15 @@ export function useHandicapDeParejas({
   )
 
   // Torneo ya iniciado o formato sin hándicap de pareja: nada que mostrar (lo leído antes no vale).
-  const releer = useCallback(() => setVersion((v) => v + 1), [])
-  return { parejas: activo ? parejas : SIN_PAREJAS, guardar, errorLectura: activo && errorLectura, releer }
+  const releer = useCallback(() => {
+    setReintentando(true)
+    setVersion((v) => v + 1)
+  }, [])
+  return {
+    parejas: activo ? parejas : SIN_PAREJAS,
+    guardar,
+    errorLectura: activo && errorLectura,
+    reintentando: activo && reintentando,
+    releer,
+  }
 }

@@ -37,6 +37,7 @@ interface Props {
     editable: boolean
     /** La lectura falló: se avisa y no se edita (sin saber el número vigente, la escritura no tiene `esperado`). */
     errorLectura: boolean
+    reintentando: boolean
     releer: () => void
   } | null
 }
@@ -187,13 +188,16 @@ export function GroupsSection({
               <button
                 type="button"
                 onClick={handicapDeParejas.releer}
+                disabled={handicapDeParejas.reintentando}
                 style={{
+                  opacity: handicapDeParejas.reintentando ? 0.6 : 1,
                   minHeight: '44px', padding: '0 12px', borderRadius: '8px', border: '1px solid var(--error-border)',
-                  background: 'transparent', color: 'var(--error-fg)', fontSize: '13px', fontWeight: 600, cursor: 'pointer',
+                  background: 'transparent', color: 'var(--error-fg)', fontSize: '13px', fontWeight: 600,
+                  cursor: handicapDeParejas.reintentando ? 'wait' : 'pointer',
                   whiteSpace: 'nowrap',
                 }}
               >
-                Reintentar
+                {handicapDeParejas.reintentando ? 'Reintentando…' : 'Reintentar'}
               </button>
             </div>
           )}

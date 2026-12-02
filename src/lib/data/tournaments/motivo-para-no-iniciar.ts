@@ -13,7 +13,7 @@ import { inscritoAprobado } from '@/golf/tournament-status'
 import { isMatchPlayFormat, isSharedBallFormat, isTeamFormat } from '@/golf/formats'
 import { JUGADORES_POR_MATCH } from '@/golf/ronda-libre/formato-tarjeta-de-grupo'
 import { esHandicapDelComiteValido, HANDICAP_DEL_COMITE_MAXIMO } from '@/golf/ronda-libre/equipos-de-club'
-import type { TeamHandicapConfig } from '@/golf/formats/team-handicap'
+import { handicapDeEquipoDependeDeLosJugadores, type TeamHandicapConfig } from '@/golf/formats/team-handicap'
 import { handicapDeEquipoCalculable, listaCorta, motivoTamanoDeEquipo } from '@/golf/torneo/gestion-en-juego'
 import { puedeSalirPorElDiez } from '@/golf/torneo/tarjeta-del-grupo'
 import { excedeRondasDeTorneo } from '@/golf/tournament-rounds'
@@ -218,11 +218,11 @@ export function motivoHandicapDelComite(
     return `El hándicap del comité de ${nombresDe(invalidos)} va de 0 a ${HANDICAP_DEL_COMITE_MAXIMO}, sin decimales.`
   }
   if ((torneo.holeCount ?? 18) >= 18) return null
+  // El hcp_calc_mode no se edita desde la UI: el mensaje solo pide lo que el organizador puede hacer.
   if (torneo.hcpCalcMode !== undefined && !esModoHcpWhs(torneo.hcpCalcMode)) {
-    return `El hándicap del comité en ${nombresDe(conComite)} es de 18 hoyos y, en una ronda de 9, se ajusta a la dificultad de esos hoyos con el cálculo WHS. Cambia el cálculo del torneo a WHS o usa el hándicap calculado.`
+    return `Este torneo no calcula con WHS, así que el hándicap del comité de ${nombresDe(conComite)} (de 18 hoyos) no se puede ajustar a 9 hoyos. Usa el hándicap calculado.`
   }
-  if (handicap?.modo === 'personalizado' && 'porcentajes' in handicap && Array.isArray(handicap.porcentajes) &&
-    handicap.porcentajes.length > 0 && handicap.porcentajes.every((p) => !(Number(p) > 0))) {
+  if (!handicapDeEquipoDependeDeLosJugadores(handicap)) {
     return `Con el hándicap de equipo en 0 % no se puede ajustar a 9 hoyos el hándicap del comité de ${nombresDe(conComite)}. Revisa los porcentajes o usa el hándicap calculado.`
   }
   return null

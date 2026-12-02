@@ -86,7 +86,9 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
             <button
               type="button"
               // Sin esto, tocarlo con el campo editado dispara primero el blur (guarda lo escrito) y el toque se pierde.
+              // (Pointer y mouse: no todos los navegadores respetan el preventDefault de uno solo para el foco.)
               onPointerDown={(e) => e.preventDefault()}
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => void confirmar(null)}
               disabled={guardando}
               style={{

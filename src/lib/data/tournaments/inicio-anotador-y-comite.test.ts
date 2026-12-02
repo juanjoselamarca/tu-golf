@@ -1,6 +1,7 @@
 // LB Open (10-dic-2026): lo que el inicio del torneo exige y arma con el hoyo de salida, el anotador del grupo y el
 // hándicap del comité (migración 20261130120000). Ryder: match play neto 1–9, un match por grupo, un anotador por
 // salida de dos matches. Padre-Hijo: scramble de parejas neto por el 10, hándicap de la pareja escrito por el comité.
+import { handicapDeEquipoDependeDeLosJugadores } from '@/golf/formats/team-handicap'
 import { describe, it, expect } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
@@ -82,7 +83,7 @@ describe('motivoParaNoIniciar — hándicap del comité por pareja (siempre a 18
   it('ronda de 9 sin WHS: el número del comité no se puede llevar al nueve, no inicia (nunca se parte en 2)', () => {
     for (const modo of ['raw', 'legacy', null]) {
       expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), null, { holeCount: 9, hcpCalcMode: modo }))
-        .toMatch(/es de 18 hoyos .* Cambia el cálculo del torneo a WHS o usa el hándicap calculado\.$/)
+        .toMatch(/^Este torneo no calcula con WHS, .* Usa el hándicap calculado\.$/)
     }
     expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), null, { holeCount: 9, hcpCalcMode: 'whs' })).toBeNull()
     // 18 hoyos: el número se juega tal cual, en cualquier modo. Sin números del comité, tampoco frena.
@@ -95,6 +96,20 @@ describe('motivoParaNoIniciar — hándicap del comité por pareja (siempre a 18
     expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), cero, { holeCount: 9, hcpCalcMode: 'whs' }))
       .toMatch(/^Con el hándicap de equipo en 0 % no se puede ajustar a 9 hoyos/)
     expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), cero, { holeCount: 18, hcpCalcMode: 'whs' })).toBeNull()
+    // Foursome: su personalizado es una suma (`porcentaje_suma`), también en 0.
+    const ceroFoursome = { size: 2, formation_mode: 'manual', handicap: { modo: 'personalizado', porcentaje_suma: 0 } }
+    expect(motivoParaNoIniciar('foursome', cuatro, parejas(7, null), ceroFoursome, { holeCount: 9, hcpCalcMode: 'whs' }))
+      .toMatch(/^Con el hándicap de equipo en 0 % no se puede ajustar a 9 hoyos/)
+    expect(motivoParaNoIniciar('foursome', cuatro, parejas(7, null), ceroFoursome, { holeCount: 18, hcpCalcMode: 'whs' })).toBeNull()
+  })
+
+  it('handicapDeEquipoDependeDeLosJugadores: solo un personalizado en 0 % no depende', () => {
+    expect(handicapDeEquipoDependeDeLosJugadores(null)).toBe(true)
+    expect(handicapDeEquipoDependeDeLosJugadores({ modo: 'oficial' })).toBe(true)
+    expect(handicapDeEquipoDependeDeLosJugadores({ modo: 'personalizado', porcentajes: [0, 10] })).toBe(true)
+    expect(handicapDeEquipoDependeDeLosJugadores({ modo: 'personalizado', porcentajes: [0, 0] })).toBe(false)
+    expect(handicapDeEquipoDependeDeLosJugadores({ modo: 'personalizado', porcentaje_suma: 50 })).toBe(true)
+    expect(handicapDeEquipoDependeDeLosJugadores({ modo: 'personalizado', porcentaje_suma: 0 })).toBe(false)
   })
 })
 
