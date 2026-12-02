@@ -25,12 +25,14 @@ import { useEsperarInicioDelTorneo } from './hooks/useEsperarInicioDelTorneo'
 import { useBuscarTarjeta } from './hooks/useBuscarTarjeta'
 import { AvisoSinTarjeta } from './components/AvisoSinTarjeta'
 import { EsperandoInicio } from './components/EsperandoInicio'
+import { BotonCambiarJugador } from './components/BotonCambiarJugador'
 import { CTA_RELLENO } from '@/components/torneo/cta-aviso'
 import { AvisoSinAccesoBanner } from './components/AvisoSinAccesoBanner'
 import { useRecuperarAccesoInvitado } from './hooks/useRecuperarAccesoInvitado'
 import { useSondeoRoster, rondaSiguienteYaAbierta } from './hooks/useSondeoRoster'
 import { playerDisplayName, faltanNombres } from './hooks/nombres-del-roster'
 import { fetchJuegaConTarjetasDeGrupo } from '@/lib/data/tournaments/players'
+import { destinoTorneoPorGrupos } from './hooks/destino-torneo-por-grupos'
 import {
   fetchScoringTournament,
   fetchScoringRoster,
@@ -66,6 +68,9 @@ export default function PlayerScoringPage() {
   // slope/CR del jugador y caería al camino seguro (índice crudo).
   const [courseTees,    setCourseTees]    = useState<CourseTeeRow[]>([])
   const [selectedId,    setSelectedId]    = useState<string>('')
+  // La carga lee el jugador elegido por ref (no recarga al elegir): al iniciar el torneo lo lleva a su tarjeta.
+  const elegidoRef = useRef('')
+  useEffect(() => { elegidoRef.current = selectedId }, [selectedId])
   const [loading,       setLoading]       = useState(true)
   // Falló la carga (red, no "torneo inexistente"). `loadNonce` re-dispara el
   // efecto sin recargar la página: en cancha, recargar es perder el teclado
@@ -208,7 +213,11 @@ export default function PlayerScoringPage() {
           return
         }
         // Torneo por grupos: se anota en la tarjeta del grupo (la que lee el leaderboard). Acá no contaría (LB-11).
-        if (await fetchJuegaConTarjetasDeGrupo(supabase, t.id)) { router.replace(`/torneo/${slug}`); return }
+        if (await fetchJuegaConTarjetasDeGrupo(supabase, t.id)) {
+          const destino = await destinoTorneoPorGrupos(supabase, t.id, slug, elegidoRef.current)
+          if (!cancelled) router.replace(destino)
+          return
+        }
         setTournament(t)
 
         const [roster, courseCtx] = await Promise.all([
@@ -305,6 +314,8 @@ export default function PlayerScoringPage() {
   const sinScores = torneoInactivo ? 'cerrado' : motivoSinScores(tournament.status)
   // Sin tarjeta donde guardar no se dibujan hoyos editables: lo anotado se perdía sin aviso.
   const sinTarjeta = ronda.sinTarjeta && sinScores === null ? avisoSinTarjeta(slug) : null
+  // Antes del inicio no se dibuja la tarjeta (ni se espera su cancha): solo la espera.
+  const esperandoInicio = sinScores === 'no_empezo' && !rondaCerrada
   // Sin sesión (al buscar la tarjeta, o el sondeo de la ronda siguiente respondió 401): el mismo login del
   // scorer, que vuelve a esta tarjeta.
   const loginSinSesion = avisoSinAcceso({ slug, motivo: 'sin_sesion', jugadorId: selectedId || null })
@@ -401,17 +412,21 @@ export default function PlayerScoringPage() {
             par/slope de otra cancha deja el neto mal guardado. */}
         {selectedPlayer && sinTarjeta && (
           <>
-            <button type="button" onClick={() => setSelectedId('')}
-              style={{ background: 'none', border: 'none', color: 'var(--text-2)', fontSize: '14px', cursor: 'pointer', marginBottom: '8px', padding: '0 12px 0 0', minHeight: '44px', display: 'inline-flex', alignItems: 'center' }}>
-              ← Cambiar jugador
-            </button>
+            <BotonCambiarJugador onClick={() => setSelectedId('')} />
             <AvisoSinTarjeta
               aviso={sinTarjeta} buscando={busqueda.buscando} resultado={busqueda.resultado}
               buscar={() => { void busqueda.buscar() }} login={loginParaBuscar}
             />
           </>
         )}
-        {selectedPlayer && !sinTarjeta && !rondaCtx && (
+        {selectedPlayer && esperandoInicio && (
+          <>
+            <BotonCambiarJugador onClick={() => setSelectedId('')} />
+            <AvisoSinAccesoBanner aviso={sinAcceso} recuperacion={recuperacionInvitado} />
+            <EsperandoInicio slug={slug} />
+          </>
+        )}
+        {selectedPlayer && !esperandoInicio && !sinTarjeta && !rondaCtx && (
           <div style={{ textAlign: 'center', padding: '32px 16px', color: 'var(--text-2)', fontSize: '15px' }}>
             {ronda.error ? (
               <>
@@ -426,14 +441,10 @@ export default function PlayerScoringPage() {
             )}
           </div>
         )}
-        {selectedPlayer && !sinTarjeta && rondaCtx && (
+        {selectedPlayer && !esperandoInicio && !sinTarjeta && rondaCtx && (
           <>
-            <button type="button" onClick={() => setSelectedId('')}
-              style={{ background: 'none', border: 'none', color: 'var(--text-2)', fontSize: '14px', cursor: 'pointer', marginBottom: '8px', padding: '0 12px 0 0', minHeight: '44px', display: 'inline-flex', alignItems: 'center' }}>
-              ← Cambiar jugador
-            </button>
+            <BotonCambiarJugador onClick={() => setSelectedId('')} />
             <AvisoSinAccesoBanner aviso={sinAcceso} recuperacion={recuperacionInvitado} />
-            {sinScores === 'no_empezo' && !rondaCerrada && <EsperandoInicio slug={slug} />}
             {sinScores === 'cerrado' && !rondaCerrada && (
               <div role="status" style={{ marginBottom: '16px', padding: '12px 14px', borderRadius: '10px', background: 'rgba(196,153,42,0.10)', border: '1px solid rgba(196,153,42,0.35)', color: 'var(--text)', fontSize: '14px', lineHeight: 1.4 }}>
                 <strong>Torneo cerrado.</strong> Ya no acepta scores; la tarjeta es sólo lectura.
@@ -462,7 +473,7 @@ export default function PlayerScoringPage() {
                 ) : 'La tarjeta es sólo lectura. Cuando el organizador abra la siguiente ronda, aparece acá sola.'}
               </div>
             )}
-            {(sinScores !== 'no_empezo' || rondaCerrada) && <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {holes.map(holeNum => {
                 const hole    = hoyosRonda.find(h => h.numero === holeNum)
                 const par     = hole?.par ?? 4
@@ -511,7 +522,7 @@ export default function PlayerScoringPage() {
                   </div>
                 )
               })}
-            </div>}
+            </div>
           </>
         )}
       </div>

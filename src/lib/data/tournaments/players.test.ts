@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
   listPlayers, setPlayerTeeId,
-  withdrawPlayer, disqualifyPlayer, destinoDelScorer, inscritoSinGrupo,
+  withdrawPlayer, disqualifyPlayer, destinoDelScorer, inscritoSinGrupo, fetchScorerDeTarjetaDeGrupo,
 } from './players'
 
 const mockFrom = vi.fn()
@@ -115,5 +115,41 @@ describe('inscritoSinGrupo — por qué un inscrito no ve "Anotar mi score"', ()
   it('torneo sin rondas de grupo (camino legacy, anota igual) → false', () => {
     expect(inscritoSinGrupo('p9', [])).toBe(false)
     expect(inscritoSinGrupo('p9', [{ ronda_libre_id: null, tournament_group_players: [] }])).toBe(false)
+  })
+})
+
+describe('fetchScorerDeTarjetaDeGrupo (LB Open 02-dic: de la espera directo a la tarjeta del grupo)', () => {
+  const grupos = [
+    { ronda_libre_id: 'r1', tournament_group_players: [{ player_id: 'p1' }] },
+    { ronda_libre_id: 'r2', tournament_group_players: [{ player_id: 'p2' }] },
+  ]
+  function conRonda(ronda: { codigo: string | null; estado: string | null; es_demo: boolean | null } | null) {
+    mockFrom.mockImplementation((tabla: string) => {
+      if (tabla === 'tournament_groups') {
+        return { select: vi.fn().mockReturnThis(), eq: vi.fn().mockResolvedValue({ data: grupos, error: null }) }
+      }
+      const q = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), maybeSingle: vi.fn().mockResolvedValue({ data: ronda }) }
+      return q
+    })
+  }
+
+  it('la tarjeta del grupo del jugador', async () => {
+    conRonda({ codigo: 'ABC123', estado: 'en_curso', es_demo: false })
+    expect(await fetchScorerDeTarjetaDeGrupo(mockSupabase, 't1', 'p1')).toBe('/ronda-libre/ABC123/score')
+  })
+
+  it('jugador sin grupo: null (cae a la ficha)', async () => {
+    conRonda({ codigo: 'ABC123', estado: 'en_curso', es_demo: false })
+    expect(await fetchScorerDeTarjetaDeGrupo(mockSupabase, 't1', 'p9')).toBeNull()
+  })
+
+  it('ronda del grupo ya cerrada: null', async () => {
+    conRonda({ codigo: 'ABC123', estado: 'finalizada', es_demo: false })
+    expect(await fetchScorerDeTarjetaDeGrupo(mockSupabase, 't1', 'p1')).toBeNull()
+  })
+
+  it('propaga el error de lectura de los grupos', async () => {
+    mockFrom.mockReturnValue({ select: vi.fn().mockReturnThis(), eq: vi.fn().mockResolvedValue({ data: null, error: { message: 'rls' } }) })
+    await expect(fetchScorerDeTarjetaDeGrupo(mockSupabase, 't1', 'p1')).rejects.toThrow('rls')
   })
 })

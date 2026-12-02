@@ -14,7 +14,7 @@ import {
  *
  * Antes, en un torneo con inscripciones abiertas el scorer dejaba escribir, `/api/game` respondía 409 y el aviso decía
  * "Torneo cerrado — ya no acepta scores" sobre un torneo que faltaban dos meses para jugar. Ahora:
- *  - borrador / inscripciones abiertas → "El torneo todavía no empieza." y la tarjeta deshabilitada desde la carga;
+ *  - borrador / inscripciones abiertas → "El torneo todavía no empieza." sin tarjeta que escribir, solo la espera (LB Open 02-dic);
  *  - cuando el organizador lo inicia, el scorer se habilita SOLO (consulta cada 30 s y al volver a la pestaña) y
  *    vuelve a resolver la cancha: si el organizador la corrigió antes de iniciar, se puntúa con la nueva;
  *  - cerrado / publicado → "Torneo cerrado." y la tarjeta en sólo lectura con lo ya anotado;
