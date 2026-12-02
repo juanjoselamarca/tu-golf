@@ -1,8 +1,8 @@
 'use client'
 
 import type { MatchResult } from '@/golf/formats/match-play'
-import { hoyoFueraDelMatch, resultadoDelMatchDecidido } from '@/golf/ronda-libre/match-de-la-ronda'
-import { AvisoMatchDecidido } from '@/components/ronda/AvisoMatchDecidido'
+import { hoyoFueraDelMatch, hoyoPendienteDelMatch, resultadoDelMatchDecidido } from '@/golf/ronda-libre/match-de-la-ronda'
+import { AvisoFaltaHoyoDelMatch, AvisoMatchDecidido } from '@/components/ronda/AvisoMatchDecidido'
 import { AvisoTarjetaCompleta } from '@/components/ronda/AvisoTarjetaCompleta'
 import { GrupoNavBar, type GrupoNavBarProps } from './GrupoNavBar'
 
@@ -15,6 +15,8 @@ interface PieDelScorerGrupoProps extends Omit<GrupoNavBarProps, 'matchDecidido' 
   /** «Tarjeta completa»: ya no falta ningún hoyo por anotar. */
   tarjetaCompleta: boolean
   textoTarjetaCompleta?: string
+  /** Ir a un hoyo (el que falta anotar para cerrar el match). */
+  irAlHoyo: (hoyo: number) => void
 }
 
 /**
@@ -23,13 +25,15 @@ interface PieDelScorerGrupoProps extends Omit<GrupoNavBarProps, 'matchDecidido' 
  * hoyos que no se juegan. Si una corrección devuelve el match a estar vivo, vuelve el pie de siempre.
  */
 export function PieDelScorerGrupo({
-  matchResult, jugadores, hoyoSiguiente, tarjetaCompleta, textoTarjetaCompleta, ...nav
+  matchResult, jugadores, hoyoSiguiente, tarjetaCompleta, textoTarjetaCompleta, irAlHoyo, ...nav
 }: PieDelScorerGrupoProps) {
   const resultado = resultadoDelMatchDecidido(matchResult, jugadores)
+  const falta = hoyoPendienteDelMatch(matchResult)
   return (
     <>
       {resultado != null
         ? <AvisoMatchDecidido resultado={resultado} />
+        : falta != null ? <AvisoFaltaHoyoDelMatch hoyo={falta} onIr={irAlHoyo} />
         : nav.canFinalize && (
           <AvisoTarjetaCompleta completa={tarjetaCompleta && !nav.finalizing} enUltimoHoyo={nav.isLastHole} texto={textoTarjetaCompleta} />
         )}

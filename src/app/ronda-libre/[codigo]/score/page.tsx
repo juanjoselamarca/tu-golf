@@ -6,8 +6,8 @@ import { BrandedLoading } from '@/components/ronda/BrandedLoading'
 import { useScorerPageView } from '@/hooks/ronda/useScorerPageView'
 import { useGuardarParaSinSenal } from '@/hooks/useGuardarParaSinSenal'
 import { AvisoTarjetaCompleta } from '@/components/ronda/AvisoTarjetaCompleta'
-import { AvisoMatchDecidido } from '@/components/ronda/AvisoMatchDecidido'
-import { hoyoFueraDelMatch, resultadoDelMatchDecidido } from '@/golf/ronda-libre/match-de-la-ronda'
+import { AvisoFaltaHoyoDelMatch, AvisoMatchDecidido } from '@/components/ronda/AvisoMatchDecidido'
+import { hoyoFueraDelMatch, hoyoPendienteDelMatch, resultadoDelMatchDecidido } from '@/golf/ronda-libre/match-de-la-ronda'
 import { ConfirmarFinalizarHoja } from '@/components/ronda/ConfirmarFinalizarHoja'
 import { textoConfirmarFinalizar } from '@/components/ronda/finalizar-copy'
 import { getYardajeForTee } from '@/types/ronda'
@@ -185,6 +185,7 @@ function ScorePageContent() {
   const { ordenHoyos, currentHoleIdx } = nav
   // Match play decidido (4&3): el resultado reemplaza a «Tarjeta completa» y «Finalizar match» pasa a principal.
   const resultadoMatch = ronda ? resultadoDelMatchDecidido(matchResult, ronda.ronda_libre_jugadores) : null
+  const hoyoFaltante = hoyoPendienteDelMatch(matchResult)
   const celebrations = useScoreCelebrations()
   const ranking = useMiniRanking(ronda, scores, parMap)
 
@@ -243,7 +244,8 @@ function ScorePageContent() {
     //    recién programado por handleScoreChange. Computamos el objeto final acá.
     const currentPlayerScores = scores[activeJugadorId] ?? {}
     let scoresToSave: Record<number, number> = currentPlayerScores
-    if (currentPlayerScores[currentHole] == null) {
+    // Hoyo jugado con el match ya decidido: no se juega, no se le pone par (revisión Fable 02-dic).
+    if (currentPlayerScores[currentHole] == null && !hoyoFueraDelMatch(matchResult, currentHole)) {
       const holePar = parMap[currentHole] ?? 4
       handleScoreChange(currentHole, holePar)  // sync UI
       scoresToSave = { ...currentPlayerScores, [currentHole]: holePar }
@@ -472,6 +474,7 @@ function ScorePageContent() {
 
       {resultadoMatch != null
         ? <AvisoMatchDecidido resultado={resultadoMatch} />
+        : hoyoFaltante != null ? <AvisoFaltaHoyoDelMatch hoyo={hoyoFaltante} onIr={setCurrentHole} />
         : canFinalize && <AvisoTarjetaCompleta completa={hoyosPorMarcar === 0 && !finalizando} enUltimoHoyo={isLastHole} />}
 
       <ScorerNavBar

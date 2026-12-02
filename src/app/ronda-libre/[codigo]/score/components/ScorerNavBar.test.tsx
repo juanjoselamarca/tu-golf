@@ -68,6 +68,8 @@ describe('ScorerNavBar', () => {
       bar({ currentHoleIdx: 3, siguienteSeJuega: true })
       expect(screen.getByRole('button', { name: 'Siguiente hoyo' }).textContent).toBe('Siguiente')
       expect(screen.getByRole('button', { name: 'Finalizar match' })).toBeTruthy()
+      // Tres botones en 390 px: Anterior solo con la flecha (nombre accesible completo).
+      expect(screen.getByRole('button', { name: 'Hoyo anterior' }).textContent).toBe('←')
     })
   })
 })

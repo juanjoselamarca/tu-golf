@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { CONCEDE } from '@/golf/formats/match-play'
-import { hoyoFueraDelMatch, hoyosSinTerminarDeJugador, matchDecidido, matchDeLaRonda, resultadoDelMatchDecidido } from './match-de-la-ronda'
+import { hoyoFueraDelMatch, hoyoPendienteDelMatch, hoyosSinTerminarDeJugador, matchDecidido, matchDeLaRonda, resultadoDelMatchDecidido } from './match-de-la-ronda'
 
 const hoyos = [1, 2, 3].map(n => ({ numero: n, par: 4, stroke_index: n }))
 const ronda = (extra: Record<string, unknown> = {}) => ({
@@ -90,6 +90,8 @@ describe('resultadoDelMatchDecidido / hoyoFueraDelMatch — Ryder a 9 hoyos (LB 
     expect(m?.isFinished).toBe(true)
     expect(matchDecidido(m)).toBe(false)
     expect(resultadoDelMatchDecidido(m, jugadores)).toBeNull()
+    expect(hoyoPendienteDelMatch(m)).toBe(3)
+    expect(hoyoPendienteDelMatch(match({ ...a, 3: 4 }, { ...b, 3: 4 }))).toBeNull()
     // Anotado el 3, sí.
     expect(matchDecidido(match({ ...a, 3: 4 }, { ...b, 3: 4 }))).toBe(true)
   })

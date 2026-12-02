@@ -115,6 +115,10 @@ describe('jugadoresQueSiguienteRellena', () => {
   it('stroke play sin retiros (llegan vacíos fuera de la Timba y del torneo): quien no anotó lleva par', () => {
     expect(jugadoresQueSiguienteRellena({ ...base, formato: 'stroke_play', retiros: {} })).toEqual(['b', 'c'])
   })
+  it('revisión Fable 02-dic: hoyo fuera del match (match play ya decidido) → «Siguiente» no le pone par a nadie', () => {
+    expect(jugadoresQueSiguienteRellena({ ...base, formato: 'match_play', retiros: {}, fueraDelMatch: true })).toEqual([])
+    expect(jugadoresQueSiguienteRellena({ ...base, formato: 'match_play', retiros: {}, fueraDelMatch: false })).toEqual(['b', 'c'])
+  })
   it('Skins: la X cuenta como anotado', () => {
     expect(jugadoresQueSiguienteRellena({ ...base, formato: 'skins', fuera: { b: { 8: true } } })).toEqual([])
   })

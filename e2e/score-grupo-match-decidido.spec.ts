@@ -98,3 +98,59 @@ test('match decidido 4&3: la tarjeta dice el resultado y se cierra sin recorrer 
   }
   expect(errores).toEqual([])
 })
+
+test('revisión Fable 02-dic: hoyo saltado antes del cierre → «Falta anotar el hoyo 3», sin golpes inventados', async ({ page }) => {
+  // Anita gana el 1, 2, 4, 5 y 6; el 3 quedó sin anotar: el motor cierra el match pero no se da por decidido.
+  const ronda = await createRondaFixture({
+    creadorUserId: testUserId, creadorName: ANA, formato_juego: 'match_play', modo_juego: 'gross', holes: 9,
+    adminMode: true, scores: { 1: 4, 2: 4, 4: 4, 5: 4, 6: 4 },
+  })
+  creadas.push(ronda.id)
+  await sinError('insert Bruno', adminClient().from('ronda_libre_jugadores').insert({
+    ronda_id: ronda.id, user_id: null, nombre: BRUNO, handicap: null, tees: 'blanco',
+    scores: { 1: 5, 2: 5, 4: 5, 5: 5, 6: 5 }, is_guest: true,
+  }))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await marcarAvisoNoMolestarVisto(page, ronda.codigo)
+  await page.goto(`/ronda-libre/${ronda.codigo}/score-grupo`, { waitUntil: 'domcontentloaded' })
+  await page.locator('[data-hoyo="7"]').click()
+  const falta = page.getByRole('status').filter({ hasText: 'Falta anotar el hoyo 3' })
+  await expect(falta).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByText('Match terminado')).toHaveCount(0)
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: '.claude/shots/match-hueco-hoyo7.png' })
+  // «Siguiente» desde el 7 no le pone par a nadie en un hoyo que no se juega.
+  const sig = page.getByRole('button', { name: /Siguiente/ })
+  if (await sig.isVisible().catch(() => false)) { await sig.click(); await page.waitForTimeout(1500) }
+  await page.getByRole('button', { name: 'Ir al hoyo 3' }).click()
+  await expect(page.getByText('Falta anotar el hoyo 3')).toBeVisible()
+  await page.waitForTimeout(1500)
+  const filas = await sinError('scores', adminClient().from('ronda_libre_jugadores').select('nombre, scores').eq('ronda_id', ronda.id))
+  for (const f of (filas ?? []) as Array<{ nombre: string; scores: Record<string, number> }>) {
+    expect(Object.keys(f.scores ?? {}).filter(k => Number(k) >= 7), `${f.nombre}: sin par inventado en el 7 y 8`).toEqual([])
+  }
+})
+
+test('tarjeta individual: match decidido 4&3 → resultado, «Finalizar match» y hoja con el resultado', async ({ page }) => {
+  const ronda = await createRondaFixture({
+    creadorUserId: testUserId, creadorName: ANA, formato_juego: 'match_play', modo_juego: 'gross', holes: 9,
+    scores: hoyos(1, 6, 4),
+  })
+  creadas.push(ronda.id)
+  await sinError('insert Bruno', adminClient().from('ronda_libre_jugadores').insert({
+    ronda_id: ronda.id, user_id: null, nombre: BRUNO, handicap: null, tees: 'blanco',
+    scores: { ...hoyos(1, 4, 5), ...hoyos(5, 6, 4) }, is_guest: true,
+  }))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await marcarAvisoNoMolestarVisto(page, ronda.codigo)
+  await page.goto(`/ronda-libre/${ronda.codigo}/score`, { waitUntil: 'domcontentloaded' })
+  const aviso = page.getByRole('status').filter({ hasText: 'Match terminado' })
+  await expect(aviso).toBeVisible({ timeout: 20_000 })
+  await expect(aviso).toContainText(`${ANA} gana 4&3`)
+  const finalizar = page.getByRole('button', { name: 'Finalizar match' })
+  await expect(finalizar).toBeVisible()
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: '.claude/shots/individual-match-decidido.png' })
+  await finalizar.click()
+  await expect(page.getByText('¿Finalizar el match?')).toBeVisible()
+  await expect(page.getByText(`${ANA} gana 4&3`).last()).toBeVisible()
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: '.claude/shots/individual-match-hoja.png' })
+})

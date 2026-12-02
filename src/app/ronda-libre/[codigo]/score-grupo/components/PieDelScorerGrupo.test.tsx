@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { describe, it, expect, afterEach } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { describe, it, expect, afterEach, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { matchDeLaRonda } from '@/golf/ronda-libre/match-de-la-ronda'
 import { SCORER_THEME } from '@/components/ronda/scorer-theme'
 import { PieDelScorerGrupo } from './PieDelScorerGrupo'
@@ -17,11 +17,12 @@ const match = (p1: Record<number, number>) => matchDeLaRonda({
 })
 const decidido = { 1: 3, 2: 3, 3: 3, 4: 3, 5: 4, 6: 4 }
 
+const irAlHoyo = vi.fn()
 const pintar = (p1: Record<number, number>, idx: number) => render(
   <PieDelScorerGrupo
     matchResult={match(p1)} jugadores={jugadores} hoyoSiguiente={idx + 2} tarjetaCompleta={false}
     currentHoleIdx={idx} isLastHole={false} canFinalize finalizing={false} congelada={false}
-    onPrev={() => {}} onNext={() => {}} onFinalize={() => {}} theme={SCORER_THEME}
+    onPrev={() => {}} onNext={() => {}} onFinalize={() => {}} theme={SCORER_THEME} irAlHoyo={irAlHoyo}
   />,
 )
 
@@ -38,5 +39,14 @@ describe('PieDelScorerGrupo — match play decidido', () => {
     expect(screen.queryByText(/gana/)).toBeNull()
     expect(screen.queryByRole('button', { name: 'Finalizar match' })).toBeNull()
     expect(screen.getByRole('button', { name: /Siguiente/ })).toBeTruthy()
+  })
+
+  it('revisión Fable 02-dic: el motor cerró el match pero el 3 quedó sin anotar → «Falta anotar el hoyo 3» y lleva al 3', () => {
+    pintar({ 1: 3, 2: 3, 4: 3, 5: 3, 6: 3 }, 6)
+    expect(screen.queryByText(/gana/)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Finalizar match' })).toBeNull()
+    expect(screen.getByRole('status').textContent).toContain('Falta anotar el hoyo 3')
+    fireEvent.click(screen.getByRole('button', { name: 'Ir al hoyo 3' }))
+    expect(irAlHoyo).toHaveBeenCalledWith(3)
   })
 })

@@ -79,7 +79,7 @@ import { useRetirosDelScorer } from './hooks/useRetirosDelScorer'
 import { useRetomarConLosRetiros } from './hooks/useRetomarConLosRetiros'
 import { useReleerSiCambianLosJugadoresDelSkins } from './hooks/useReleerSiCambianLosJugadoresDelSkins'
 import { AvisoMarcasRechazadas } from '../components/timba/AvisoMarcasRechazadas'
-import { resultadoDelMatchDecidido } from '@/golf/ronda-libre/match-de-la-ronda'
+import { hoyoFueraDelMatch, resultadoDelMatchDecidido } from '@/golf/ronda-libre/match-de-la-ronda'
 
 const SIN_JUGADORES: Jugador[] = []
 /** Padding superior del panel Juego: el encabezado fijo de la tabla sube lo mismo para pegarse al borde. */
@@ -251,6 +251,7 @@ function ScorerDeGrupo() {
       const updatedScores = { ...scores }
       const aRellenar = jugadoresQueSiguienteRellena({
         formato: formatoJuego, jugadores, scores: updatedScores, hoyo: currentHole, retiros: retiro.retiros, ordenHoyos, fuera: fueraSkins,
+        fueraDelMatch: hoyoFueraDelMatch(matchResult, currentHole),
       })
       for (const id of aRellenar) updatedScores[id] = { ...(updatedScores[id] ?? {}), [currentHole]: par }
       setScores(updatedScores)
@@ -542,6 +543,7 @@ function ScorerDeGrupo() {
         matchResult={matchResult} jugadores={jugadores} hoyoSiguiente={ordenHoyos[currentHoleIdx + 1]}
         tarjetaCompleta={hoyosSinAnotar === 0 && hoyosSinJugarTimba.length === 0}
         textoTarjetaCompleta={unCelularPorEquipo ? TEXTO_TARJETA_COMPLETA_EQUIPO : undefined}
+        irAlHoyo={setCurrentHole}
         currentHoleIdx={currentHoleIdx}
         isLastHole={isLastHole}
         canFinalize={canFinalize}

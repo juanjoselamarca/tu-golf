@@ -123,8 +123,17 @@ function perspectivaEnElMatch(jugadores: ReadonlyArray<{ id: string }>, jugadorI
  * `matchDeCopaTerminado`.
  */
 export function matchDecidido(match: MatchResult | null): boolean {
-  if (!match?.isFinished) return false
-  return !match.holes.some(d => d.result === 'not_played' && !d.afterMatchEnd)
+  return match?.isFinished === true && hoyoPendienteDelMatch(match) == null
+}
+
+/**
+ * El hoyo que falta anotar para dar el match por decidido: el motor ya lo cerró (`isFinished`) pero un hoyo anterior al
+ * cierre quedó sin anotar (saltado con la fila de hoyos). El scorer lo dice («Falta anotar el hoyo 3») en vez de
+ * mostrar «No se juega» sin explicación. `null` si no hay match cerrado o no falta nada. Revisión Fable 02-dic.
+ */
+export function hoyoPendienteDelMatch(match: MatchResult | null): number | null {
+  if (!match?.isFinished) return null
+  return match.holes.find(d => d.result === 'not_played' && !d.afterMatchEnd)?.numero ?? null
 }
 
 /**

@@ -33,6 +33,8 @@ export function ScorerNavBar({
   const cierreMatch = matchDecidido && canFinalize
   const finalizarPrincipal = isLastHole || cierreMatch
   const conSiguiente = !isLastHole && (!cierreMatch || siguienteSeJuega)
+  // Tres botones (Anterior · Siguiente · Finalizar) en 390 px: Anterior queda solo con la flecha, como en `GrupoNavBar`.
+  const tresBotones = currentHoleIdx > 0 && conSiguiente && canFinalize
   return (
     <div style={{
       flexShrink: 0, background: theme.navBg,
@@ -47,12 +49,12 @@ export function ScorerNavBar({
           disabled={finalizando}
           aria-label="Hoyo anterior"
           style={{
-            flex: 1, padding: '14px', minHeight: '48px', background: 'transparent',
-            color: theme.textMuted, border: `1px solid var(--border)`,
-            borderRadius: '12px', fontSize: '14px', fontWeight: 400,
+            flex: tresBotones ? '0 0 52px' : 1, padding: tresBotones ? '0' : '14px', minHeight: '48px', background: 'transparent',
+            color: theme.textMuted, border: `1px solid var(--border)`, whiteSpace: 'nowrap',
+            borderRadius: '12px', fontSize: tresBotones ? '18px' : '14px', fontWeight: 400,
             cursor: finalizando ? 'wait' : 'pointer', opacity: finalizando ? 0.5 : 1, WebkitTapHighlightColor: 'transparent',
           }}
-        >{'←'} Anterior</button>
+        >{tresBotones ? '←' : <>{'←'} Anterior</>}</button>
       )}
       {/* Primary button: Siguiente (secundario o fuera con el match decidido) or Finalizar (on last hole) */}
       {conSiguiente && (

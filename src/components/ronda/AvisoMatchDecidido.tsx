@@ -10,6 +10,33 @@ interface AvisoMatchDecididoProps {
  * lugar de «Tarjeta completa» (`AvisoTarjetaCompleta`): con el match decidido no queda nada por anotar. Si una
  * corrección devuelve el match a estar vivo, el scorer deja de pintarlo.
  */
+/**
+ * El motor ya cerró el match pero un hoyo anterior al cierre quedó sin anotar (`hoyoPendienteDelMatch`): los hoyos
+ * siguientes dicen «No se juega» y nada se puede finalizar. Sin este aviso la tarjeta parece trabada. Lleva al hoyo.
+ */
+export function AvisoFaltaHoyoDelMatch({ hoyo, onIr }: { hoyo: number; onIr: (hoyo: number) => void }) {
+  return (
+    <div
+      role="status"
+      style={{
+        flexShrink: 0, padding: '8px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px',
+        background: 'var(--bg-surface)', borderTop: '1px solid var(--border)',
+      }}
+    >
+      <span style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text)' }}>Falta anotar el hoyo {hoyo}</span>
+      <button
+        type="button"
+        onClick={() => onIr(hoyo)}
+        style={{
+          minHeight: '44px', padding: '0 16px', borderRadius: '12px', border: '1px solid rgba(196,153,42,0.4)',
+          background: 'transparent', color: 'var(--brand-on-bg)', fontSize: '14px', fontWeight: 600, whiteSpace: 'nowrap',
+          cursor: 'pointer', touchAction: 'manipulation',
+        }}
+      >Ir al hoyo {hoyo}</button>
+    </div>
+  )
+}
+
 export function AvisoMatchDecidido({ resultado }: AvisoMatchDecididoProps) {
   return (
     <div
