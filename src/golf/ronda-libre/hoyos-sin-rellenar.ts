@@ -111,7 +111,10 @@ export function jugadoresQueSiguienteRellena(input: {
   retiros?: Readonly<Record<string, number>> | null
   ordenHoyos: readonly number[]
   fuera?: FueraDelGrupo
+  /** Hoyo jugado con el match ya decidido (`hoyoFueraDelMatch`): no se juega, «Siguiente» no le pone par a nadie. */
+  fueraDelMatch?: boolean
 }): string[] {
+  if (input.fueraDelMatch) return []
   const retiros = input.retiros ?? undefined
   return input.jugadores
     .filter(j => !tarjetaAlDiaEnHoyo(input.scores[j.id], j.id, input.hoyo, retiros, input.ordenHoyos, input.fuera?.[j.id]))

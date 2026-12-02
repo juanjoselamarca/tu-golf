@@ -25,7 +25,7 @@ import { handicapQueJuega } from '@/golf/core/rules'
 import { normalizedStrokeIndexByHole } from '@/golf/core/stroke-index'
 import type { Jugador, RondaLibre, HoleData } from '@/types/ronda'
 import { hoyosPorMarcarAlFinalizar } from '@/golf/ronda-libre/tarjeta-historica'
-import { golpesDelMatchEnHoyo, hoyosSinTerminarDeJugador } from '@/golf/ronda-libre/match-de-la-ronda'
+import { golpesDelMatchEnHoyo, hoyosSinTerminarDeJugador, matchDecidido } from '@/golf/ronda-libre/match-de-la-ronda'
 import type { MatchResult } from '@/golf/formats/match-play'
 import { puedeFinalizar } from '@/golf/ronda-libre/progreso-de-ronda'
 import { etiquetaDeModalidad } from '@/golf/ronda-libre/etiqueta-modalidad'
@@ -156,7 +156,8 @@ export function useScoreboardCalc(input: ScoreboardCalcInput): ScoreboardCalc {
     }
     const totalOverUnder = totalGross - totalParPlayed
     const holesPlayed = Object.keys(playerScores ?? {}).length
-    const canFinalize = puedeFinalizar(holesPlayed, isLastHole)
+    // Match play decidido (4&3): se cierra sin pasar por los hoyos que no se juegan.
+    const canFinalize = puedeFinalizar(holesPlayed, isLastHole, matchDecidido(matchResult))
 
     const hoyosPorMarcar = activeJugadorId
       ? hoyosPorMarcarAlFinalizar([{

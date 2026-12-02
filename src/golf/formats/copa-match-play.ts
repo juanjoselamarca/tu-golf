@@ -76,6 +76,15 @@ export function puntosParaGanarLaCopa(puntosEnJuego: number): number {
 
 export type EstadoMatchDeCopa = 'cerrado' | 'por_cerrar' | 'en_juego' | 'sin_empezar' | 'sin_terminar'
 
+/**
+ * ¿El match ya terminó? Decidido (4&3, 1 UP, empate a 9), con la tarjeta cerrada o por cerrar. FUENTE ÚNICA de
+ * «terminado» en la copa: el texto de la fila («gana» / «Empate») y el progreso del en vivo (un 4&3 juega 6 hoyos y
+ * igual terminó su ronda).
+ */
+export function matchDeCopaTerminado(estado: EstadoMatchDeCopa): boolean {
+  return estado === 'cerrado' || estado === 'por_cerrar'
+}
+
 export interface PuntosDeMatchDeCopa {
   estado: EstadoMatchDeCopa
   /** Puntos de este match para cada lado: oficiales si está cerrado, proyectados si va en juego. */
@@ -163,7 +172,7 @@ export function calcularCopaMatchPlay(matches: readonly MatchDeCopa[]): Marcador
     }
     proyectado.A += puntos.A
     proyectado.B += puntos.B
-    if (estado === 'cerrado' || estado === 'por_cerrar') {
+    if (matchDeCopaTerminado(estado)) {
       terminado.A += puntos.A
       terminado.B += puntos.B
     }

@@ -27,4 +27,12 @@ describe('progresoDelEnVivo (LB-17)', () => {
   it('formato de equipos sin equipos todavía: total 0 (el encabezado no muestra la barra)', () => {
     expect(progresoDelEnVivo('scramble', 9, [p(0), p(0)], []).total).toBe(0)
   })
+
+  it('copa: el match decidido antes del último hoyo (4&3, THRU 6) cuenta como ronda completada', () => {
+    const j = (thru: number, group_id: string) => ({ thru, group_id })
+    const jugadores = [j(9, 'g1'), j(9, 'g1'), j(6, 'g2'), j(6, 'g2'), j(5, 'g3'), j(5, 'g3')]
+    expect(progresoDelEnVivo('match_play', 9, jugadores, [], new Set(['g1', 'g2'])).texto).toBe('4 de 6 rondas completadas')
+    // Sin la copa, el THRU solo: el 4&3 quedaba como no terminado.
+    expect(progresoDelEnVivo('match_play', 9, jugadores, []).texto).toBe('2 de 6 rondas completadas')
+  })
 })

@@ -7,9 +7,8 @@ import { useParams, useRouter } from 'next/navigation'
 import { BrandedLoading } from '@/components/ronda/BrandedLoading'
 import { ScorerMessageScreen } from '@/components/ronda/ScorerMessageScreen'
 import { AvisoNoMolestar } from '@/components/ronda/AvisoNoMolestar'
-import { AvisoTarjetaCompleta } from '@/components/ronda/AvisoTarjetaCompleta'
 import { ConfirmarFinalizarHoja } from '@/components/ronda/ConfirmarFinalizarHoja'
-import { hojaFinalizarSkins, hojaFinalizarTimba, hojaTerminarEquipo, textoConfirmarFinalizar, TEXTO_TARJETA_COMPLETA_EQUIPO } from '@/components/ronda/finalizar-copy'
+import { hojaFinalizarGrupo, hojaTerminarEquipo, TEXTO_TARJETA_COMPLETA_EQUIPO } from '@/components/ronda/finalizar-copy'
 import { useScorerPageView } from '@/hooks/ronda/useScorerPageView'
 import { claveAvisoAntesDeEmpezar, claveAvisoRondaLibre } from '@/hooks/ronda/useAvisoNoMolestar'
 import { SCORER_THEME as theme } from '@/components/ronda/scorer-theme'
@@ -32,7 +31,7 @@ import { enlacesDeRondaLibre } from '@/components/ronda/OpcionesParaCompartir'
 import { SharedBallTeamCard } from './components/SharedBallTeamCard'
 import { useFrenoPorDrive } from './hooks/useFrenoPorDrive'
 import { PlayerScoreCard } from './components/PlayerScoreCard'
-import { GrupoNavBar } from './components/GrupoNavBar'
+import { PieDelScorerGrupo } from './components/PieDelScorerGrupo'
 import { DiscardRoundModal } from './components/DiscardRoundModal'
 import { ConexionScorerBanner } from './components/ConexionScorerBanner'
 import { BarraDeGuardado } from './components/BarraDeGuardado'
@@ -80,6 +79,7 @@ import { useRetirosDelScorer } from './hooks/useRetirosDelScorer'
 import { useRetomarConLosRetiros } from './hooks/useRetomarConLosRetiros'
 import { useReleerSiCambianLosJugadoresDelSkins } from './hooks/useReleerSiCambianLosJugadoresDelSkins'
 import { AvisoMarcasRechazadas } from '../components/timba/AvisoMarcasRechazadas'
+import { hoyoFueraDelMatch, resultadoDelMatchDecidido } from '@/golf/ronda-libre/match-de-la-ronda'
 
 const SIN_JUGADORES: Jugador[] = []
 /** Padding superior del panel Juego: el encabezado fijo de la tabla sube lo mismo para pegarse al borde. */
@@ -233,7 +233,7 @@ function ScorerDeGrupo() {
   })
   const {
     totalHoles, par, holeData, modoJuego, formatoJuego, modoLabel, showNetStableford,
-    siAllocByHole, getDotHcp, holesWithScores, maxThru, canFinalize, hoyosPorMarcar, hoyosSinAnotar, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, getPlayerTotal, maxStrokesOnHole, strokesEnHoyo,
+    siAllocByHole, getDotHcp, holesWithScores, maxThru, canFinalize, hoyosPorMarcar, hoyosSinAnotar, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, getPlayerTotal, maxStrokesOnHole, strokesEnHoyo, bestBall,
     hoyoCompleto, hoyoConGolpe, muestraGolpesPorHoyo, totalesDeEquipo,
   } = board
 
@@ -251,6 +251,7 @@ function ScorerDeGrupo() {
       const updatedScores = { ...scores }
       const aRellenar = jugadoresQueSiguienteRellena({
         formato: formatoJuego, jugadores, scores: updatedScores, hoyo: currentHole, retiros: retiro.retiros, ordenHoyos, fuera: fueraSkins,
+        fueraDelMatch: hoyoFueraDelMatch(matchResult, currentHole),
       })
       for (const id of aRellenar) updatedScores[id] = { ...(updatedScores[id] ?? {}), [currentHole]: par }
       setScores(updatedScores)
@@ -402,35 +403,28 @@ function ScorerDeGrupo() {
             />
           )}
           {/* Best Ball — 1 score por jugador, agrupados por equipo */}
-          {formatoJuego === 'best_ball' && teamEquipos.length > 0 && (() => {
-            // Pre-compute dot HCPs y SI por hoyo (consumidos por el componente y sus helpers)
-            const playerDotHcps: Record<string, number> = {}
-            for (const j of jugadores) playerDotHcps[j.id] = getDotHcp(j.id)
-            const strokeIndexByHole: Record<number, number> = {}
-            for (const h of ordenHoyos) strokeIndexByHole[h] = holeDataMap[h]?.stroke_index ?? h
-            return teamEquipos.map((equipo) => (
-              <BestBallTeamCard
-                key={equipo.id}
-                equipo={equipo}
-                jugadores={jugadores}
-                scores={scores}
-                playerHcp={playerHcp}
-                playerDisplayHcp={playerDisplayHcp}
-                playerDotHcps={playerDotHcps}
-                modoJuego={modoJuego}
-                currentHole={currentHole}
-                par={par}
-                strokeIndex={holeData.stroke_index}
-                parMap={parMap}
-                strokeIndexByHole={strokeIndexByHole}
-                totalHoles={totalHoles}
-                hoyos={ordenHoyos}
-                onIncrement={(jid) => anotar(jid, 1)}
-                onDecrement={(jid) => anotar(jid, -1)}
-                theme={theme}
-              />
-            ))
-          })()}
+          {bestBall && teamEquipos.map((equipo) => (
+            <BestBallTeamCard
+              key={equipo.id}
+              equipo={equipo}
+              jugadores={jugadores}
+              scores={scores}
+              playerHcp={playerHcp}
+              playerDisplayHcp={playerDisplayHcp}
+              playerDotHcps={bestBall.playerDotHcps}
+              modoJuego={modoJuego}
+              currentHole={currentHole}
+              par={par}
+              strokeIndex={holeData.stroke_index}
+              parMap={parMap}
+              strokeIndexByHole={bestBall.strokeIndexByHole}
+              totalHoles={totalHoles}
+              hoyos={ordenHoyos}
+              onIncrement={(jid) => anotar(jid, 1)}
+              onDecrement={(jid) => anotar(jid, -1)}
+              theme={theme}
+            />
+          ))}
 
           {/* Team scoring for Scramble/Foursome */}
           {isSharedBallFormat(formatoJuego) && teamEquipos.length > 0 && teamEquipos.map(equipo => retiro.retiradoEn(equipo.id, currentHole) != null ? (
@@ -544,15 +538,12 @@ function ScorerDeGrupo() {
         </div>
       </div>
 
-      {canFinalize && (
-        <AvisoTarjetaCompleta
-          completa={hoyosSinAnotar === 0 && hoyosSinJugarTimba.length === 0 && !finalizing}
-          enUltimoHoyo={isLastHole}
-          texto={unCelularPorEquipo ? TEXTO_TARJETA_COMPLETA_EQUIPO : undefined}
-        />
-      )}
-
-      <GrupoNavBar
+      {/* Aviso sobre la barra (tarjeta completa o, en match play decidido, el resultado) + Anterior / Siguiente / Finalizar. */}
+      <PieDelScorerGrupo
+        matchResult={matchResult} jugadores={jugadores} hoyoSiguiente={ordenHoyos[currentHoleIdx + 1]}
+        tarjetaCompleta={hoyosSinAnotar === 0 && hoyosSinJugarTimba.length === 0}
+        textoTarjetaCompleta={unCelularPorEquipo ? TEXTO_TARJETA_COMPLETA_EQUIPO : undefined}
+        irAlHoyo={setCurrentHole}
         currentHoleIdx={currentHoleIdx}
         isLastHole={isLastHole}
         canFinalize={canFinalize}
@@ -575,11 +566,7 @@ function ScorerDeGrupo() {
 
       {confirmFinalize && (
         <ConfirmarFinalizarHoja
-          {...(esTimba
-            ? hojaFinalizarTimba({ hoyosSinJugar: hoyosSinJugarTimba, hoyosQueNadieJugo: hoyosNadieJugoTimba, parEnPantalla: parEnPantallaTimba })
-            : esSkins
-              ? hojaFinalizarSkins({ hoyosSinAnotar: hoyosSinJugarTimba, parEnPantalla: parEnPantallaTimba })
-              : { titulo: textoConfirmarFinalizar(hoyosPorMarcar), detalle: undefined })}
+          {...hojaFinalizarGrupo({ esTimba, esSkins, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, hoyosPorMarcar, resultadoMatch: resultadoDelMatchDecidido(matchResult, jugadores) })}
           onConfirmar={() => cerrarSiNoFrena(finalizeRound, () => setConfirmFinalize(false))}
           onCancelar={() => setConfirmFinalize(false)}
         />
@@ -607,14 +594,6 @@ function ScorerDeGrupo() {
           onDiscard={discardRound}
         />
       )}
-
-      {/* Animations */}
-      <style>{`
-        @keyframes savePulse {
-          0%, 100% { opacity: 1; }
-          50% { opacity: 0.4; }
-        }
-      `}</style>
     </div>
   )
 }

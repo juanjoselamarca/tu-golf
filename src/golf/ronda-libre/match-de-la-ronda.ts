@@ -114,3 +114,47 @@ function perspectivaEnElMatch(jugadores: ReadonlyArray<{ id: string }>, jugadorI
   const par = parDelMatch(jugadores)
   return par?.[0].id === jugadorId ? 'a' : par?.[1].id === jugadorId ? 'b' : null
 }
+
+/**
+ * ¿El scorer trata el match como decidido? `MatchResult.isFinished` (un lado gana por más hoyos de los que quedan, o se
+ * jugaron todos) Y ningún hoyo del match quedó sin anotar antes del cierre. Con un hueco (hoyo 3 saltado y 4 arriba tras
+ * anotar 6) el resultado anunciado podría cambiar al anotarlo: no se pinta el resultado ni se ofrece cerrar como match
+ * decidido hasta completarlo. Fuente única del scorer (aviso, «Finalizar match», hoja); la copa y el en vivo usan
+ * `matchDeCopaTerminado`.
+ */
+export function matchDecidido(match: MatchResult | null): boolean {
+  return match?.isFinished === true && hoyoPendienteDelMatch(match) == null
+}
+
+/**
+ * El hoyo que falta anotar para dar el match por decidido: el motor ya lo cerró (`isFinished`) pero un hoyo anterior al
+ * cierre quedó sin anotar (saltado con la fila de hoyos). El scorer lo dice («Falta anotar el hoyo 3») en vez de
+ * mostrar «No se juega» sin explicación. `null` si no hay match cerrado o no falta nada. Revisión Fable 02-dic.
+ */
+export function hoyoPendienteDelMatch(match: MatchResult | null): number | null {
+  if (!match?.isFinished) return null
+  return match.holes.find(d => d.result === 'not_played' && !d.afterMatchEnd)?.numero ?? null
+}
+
+/**
+ * Lo que el scorer dice de un match ya decidido (`MatchResult.isFinished`: un lado gana por más hoyos de los que
+ * quedan, 4&3, o se jugaron todos): «Benja gana 4&3», «Benja gana 1 UP» o «Match empatado». `null` mientras se
+ * juega: si una corrección devuelve el match a estar vivo, el aviso desaparece solo. `match` debe venir de
+ * `matchDeLaRonda` SIN perspectiva (A = primer jugador). Con un match decidido el scorer ofrece cerrar sin pasar por
+ * los hoyos que no se juegan (`puedeFinalizar`).
+ */
+export function resultadoDelMatchDecidido(
+  match: MatchResult | null,
+  jugadores: ReadonlyArray<{ id: string; nombre: string }>,
+): string | null {
+  if (!match || !matchDecidido(match)) return null
+  if (match.winner == null) return 'Match empatado'
+  const par = parDelMatch(jugadores)
+  const ganador = match.winner === 'a' ? par?.[0] : par?.[1]
+  return ganador ? `${ganador.nombre} gana ${match.display}` : null
+}
+
+/** ¿El hoyo quedó fuera del match porque ya estaba decidido (el 7, 8 y 9 de un 4&3 a 9 hoyos)? */
+export function hoyoFueraDelMatch(match: MatchResult | null, hoyo: number): boolean {
+  return match?.holes.find(d => d.numero === hoyo)?.afterMatchEnd === true
+}

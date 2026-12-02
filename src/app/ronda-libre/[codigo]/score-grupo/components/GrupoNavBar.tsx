@@ -2,7 +2,7 @@
 
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 
-interface GrupoNavBarProps {
+export interface GrupoNavBarProps {
   currentHoleIdx: number
   isLastHole: boolean
   canFinalize: boolean
@@ -22,21 +22,34 @@ interface GrupoNavBarProps {
    * sola con el último), en el mismo lugar y tamaño que Finalizar.
    */
   terminaEquipo?: boolean
+  /**
+   * Match play decidido (4&3, `MatchResult.isFinished`): cerrar es la acción principal («Finalizar match») desde
+   * cualquier hoyo, y «Siguiente» solo se ofrece hacia un hoyo que el match sí jugó (para corregir). Los hoyos que no se
+   * juegan no se recorren.
+   */
+  matchDecidido?: boolean
+  /** Con el match decidido: ¿el hoyo siguiente se jugó? (`hoyoFueraDelMatch`). Sin match, no se mira. */
+  siguienteSeJuega?: boolean
   theme: ScorerTheme
 }
 
 /** Barra inferior del scorer de grupo: Anterior / Siguiente / Finalizar (o «Terminar mi equipo», un celular por equipo). */
 export function GrupoNavBar({
   currentHoleIdx, isLastHole, canFinalize, finalizing, congelada, actualizando = false,
-  onPrev, onNext, onFinalize, terminaEquipo = false, theme,
+  onPrev, onNext, onFinalize, terminaEquipo = false, matchDecidido = false, siguienteSeJuega = true, theme,
 }: GrupoNavBarProps) {
   const finalizarInactivo = finalizing || congelada
+  // Finalizar es el botón principal en el último hoyo o con el match decidido; «Siguiente» se oculta en el último hoyo
+  // y, con el match decidido, cuando el siguiente ya no se juega.
+  const cierreMatch = matchDecidido && canFinalize && !terminaEquipo
+  const finalizarPrincipal = isLastHole || cierreMatch
+  const conSiguiente = !isLastHole && (!cierreMatch || siguienteSeJuega)
   // Finalizando gana (ya lo dice su botón); si no, el botón principal (Siguiente, o Finalizar en el último hoyo).
   const avisoActualizando = actualizando && !finalizing
   // Desde el hoyo 9 caben tres botones (Anterior · Siguiente · Finalizar): en 390 px los textos largos partían en dos
   // líneas (Juanjo, 26-nov). Con tres, Anterior queda solo con la flecha y Finalizar sin «ronda ✓» a la vista (el
   // nombre accesible sigue completo). Ningún botón parte su texto.
-  const tresBotones = currentHoleIdx > 0 && !isLastHole && canFinalize
+  const tresBotones = currentHoleIdx > 0 && conSiguiente && canFinalize
   return (
     <div style={{
       flexShrink: 0, background: theme.navBg,
@@ -59,49 +72,50 @@ export function GrupoNavBar({
           {tresBotones ? '←' : '← Anterior'}
         </button>
       )}
-      {/* Primary: Siguiente (hidden on last hole) */}
-      {!isLastHole && (
+      {/* Primary: Siguiente (oculto en el último hoyo; con el match decidido, secundario o fuera) */}
+      {conSiguiente && (
         <button
           onClick={onNext}
           disabled={avisoActualizando}
           aria-busy={avisoActualizando || undefined}
           style={{
-            flex: 2, padding: '14px',
-            background: theme.gold, color: 'var(--brand-dark)',
-            border: 'none', borderRadius: '12px', fontSize: '16px', fontWeight: 600,
+            flex: cierreMatch ? 1 : 2, padding: cierreMatch ? '12px' : '14px',
+            background: cierreMatch ? 'transparent' : theme.gold, color: cierreMatch ? 'var(--brand-on-bg)' : 'var(--brand-dark)',
+            border: cierreMatch ? '1px solid rgba(196,153,42,0.4)' : 'none', borderRadius: '12px',
+            fontSize: cierreMatch ? '14px' : '16px', fontWeight: cierreMatch ? 500 : 600,
             cursor: avisoActualizando ? 'wait' : 'pointer', minHeight: '48px', whiteSpace: 'nowrap',
             touchAction: 'manipulation', letterSpacing: '0.01em',
             opacity: avisoActualizando ? 0.7 : 1,
           }}
         >
-          {avisoActualizando ? 'Actualizando…' : <>Siguiente {'→'}</>}
+          {avisoActualizando ? 'Actualizando…' : cierreMatch ? 'Siguiente' : <>Siguiente {'→'}</>}
         </button>
       )}
-      {/* Finalize: secondary from hole 9, primary on last hole */}
+      {/* Finalize: secundario desde el hoyo 9; principal en el último hoyo o con el match decidido */}
       {canFinalize && (
         <button
           onClick={onFinalize}
           disabled={finalizarInactivo}
-          aria-label={finalizing ? undefined : terminaEquipo ? 'Terminar mi equipo' : 'Finalizar ronda'}
+          aria-label={finalizing ? undefined : terminaEquipo ? 'Terminar mi equipo' : cierreMatch ? 'Finalizar match' : 'Finalizar ronda'}
           style={{
-            flex: isLastHole ? 2 : 1, padding: isLastHole ? '14px' : '12px',
-            background: finalizing ? '#9ca3af' : isLastHole ? theme.gold : 'transparent',
-            color: finalizing || isLastHole ? 'var(--brand-dark)' : 'var(--brand-on-bg)',
-            border: isLastHole ? 'none' : `1px solid rgba(196,153,42,0.4)`,
+            flex: finalizarPrincipal ? 2 : 1, padding: finalizarPrincipal ? '14px' : '12px',
+            background: finalizing ? '#9ca3af' : finalizarPrincipal ? theme.gold : 'transparent',
+            color: finalizing || finalizarPrincipal ? 'var(--brand-dark)' : 'var(--brand-on-bg)',
+            border: finalizarPrincipal ? 'none' : `1px solid rgba(196,153,42,0.4)`,
             borderRadius: '12px',
-            fontSize: isLastHole ? '16px' : '13px',
-            fontWeight: isLastHole ? 600 : 500,
+            fontSize: finalizarPrincipal ? '16px' : '13px',
+            fontWeight: finalizarPrincipal ? 600 : 500,
             cursor: finalizarInactivo ? 'not-allowed' : 'pointer', minHeight: '48px', whiteSpace: 'nowrap',
             touchAction: 'manipulation', letterSpacing: '0.01em',
             transition: 'background 0.2s ease',
             opacity: finalizarInactivo ? 0.7 : 1,
           }}
         >
-          {avisoActualizando && isLastHole
+          {avisoActualizando && !conSiguiente
             ? 'Actualizando…'
             : terminaEquipo
               ? (finalizing ? 'Terminando…' : tresBotones ? 'Terminar' : 'Terminar mi equipo')
-              : (finalizing ? 'Finalizando…' : tresBotones ? 'Finalizar' : 'Finalizar ronda ✓')}
+              : finalizing ? 'Finalizando…' : cierreMatch ? 'Finalizar match' : tresBotones ? 'Finalizar' : 'Finalizar ronda ✓'}
         </button>
       )}
     </div>

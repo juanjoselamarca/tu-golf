@@ -49,4 +49,27 @@ describe('ScorerNavBar', () => {
     expect(onNext).toHaveBeenCalledTimes(1)
     expect(onPrev).toHaveBeenCalledTimes(1)
   })
+
+  describe('match play decidido (4&3): igual que la tarjeta de grupo', () => {
+    const bar = (over: { currentHoleIdx?: number; siguienteSeJuega?: boolean; isLastHole?: boolean }) => render(
+      <ScorerNavBar
+        currentHoleIdx={over.currentHoleIdx ?? 5} isLastHole={over.isLastHole ?? false} canFinalize finalizando={false} descartando={false}
+        onPrev={vi.fn()} onNext={vi.fn()} onFinalize={vi.fn()} matchDecidido siguienteSeJuega={over.siguienteSeJuega ?? false} theme={SCORER_THEME}
+      />,
+    )
+
+    it('en el hoyo del cierre: «Finalizar match» principal y sin «Siguiente» hacia hoyos que no se juegan', () => {
+      bar({})
+      expect(screen.getByRole('button', { name: 'Finalizar match' }).textContent).toBe('Finalizar match')
+      expect(screen.queryByRole('button', { name: 'Siguiente hoyo' })).toBeNull()
+    })
+
+    it('corrigiendo un hoyo anterior: «Siguiente» sigue (secundario) hacia hoyos que el match jugó', () => {
+      bar({ currentHoleIdx: 3, siguienteSeJuega: true })
+      expect(screen.getByRole('button', { name: 'Siguiente hoyo' }).textContent).toBe('Siguiente')
+      expect(screen.getByRole('button', { name: 'Finalizar match' })).toBeTruthy()
+      // Tres botones en 390 px: Anterior solo con la flecha (nombre accesible completo).
+      expect(screen.getByRole('button', { name: 'Hoyo anterior' }).textContent).toBe('←')
+    })
+  })
 })

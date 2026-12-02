@@ -58,7 +58,7 @@ interface PlayerScoreCardProps {
   sinValorPorDefecto?: boolean
   /** Se intentó avanzar sin los golpes de este jugador en el hoyo (`usePasoDeHoyo.faltaGolpe`). */
   faltaGolpe?: boolean
-  /** Tarjeta de torneo: el match ya se decidió y este hoyo no se juega (`usePasoDeHoyo.noSeJuega`). */
+  /** El match ya se decidió (o el formato lo dice) y este hoyo no se juega (`usePasoDeHoyo.noSeJuega`). */
   noSeJuega?: boolean
   /**
    * Match de 2 (Regla 3.2b, `useHoyoDado`): el chip «Gana el hoyo» bajo el nombre. `gano`: «✓ Ganó el hoyo» (tocar
@@ -78,7 +78,7 @@ export function PlayerScoreCard({
   // Sin golpes que anotar en este hoyo: ganado por concesión («—») o el match ya se decidió («No se juega»). − / + no
   // hacen nada útil ahí (un toque daría golpes a un hoyo que no los lleva): deshabilitados.
   const sinGolpesQueAnotar = playerScore == null && !estaFueraDelHoyo(fuera, currentHole)
-    && (hoyoDado?.estado === 'gano' || (Boolean(sinValorPorDefecto) && Boolean(noSeJuega)))
+    && (hoyoDado?.estado === 'gano' || Boolean(noSeJuega))
   // Skins: X en este hoyo. No es un número: se muestra la X y no hay chip, neto ni puntos.
   const conX = estaFueraDelHoyo(fuera, currentHole)
   const cuantasX = hoyosConX(fuera, ordenHoyos).length
@@ -230,7 +230,7 @@ export function PlayerScoreCard({
         {/* Score display (tarjeta de torneo sin anotar: vacío, tocar = par) */}
         {hoyoDado?.estado === 'gano' && playerScore == null ? (
           <HoyoQueNoSeJuega theme={theme} sinTexto />
-        ) : sinValorPorDefecto && playerScore == null && !conX && noSeJuega ? (
+        ) : playerScore == null && !conX && noSeJuega ? (
           <HoyoQueNoSeJuega theme={theme} />
         ) : sinValorPorDefecto && playerScore == null && !conX ? (
           <NumeroVacioDelHoyo par={par} onTocar={() => onChange(0)} theme={theme} />

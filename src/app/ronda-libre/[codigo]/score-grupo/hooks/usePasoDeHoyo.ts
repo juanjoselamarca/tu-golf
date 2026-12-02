@@ -10,6 +10,7 @@ import { isSharedBallFormat } from '@/golf/formats'
 import type { EquipoDelScorer } from '@/lib/data/ronda-libre-scorer'
 import type { HoyosFuera } from '@/golf/formats/skins/fuera-del-hoyo'
 import type { MatchResult } from '@/golf/formats/match-play'
+import { hoyoFueraDelMatch } from '@/golf/ronda-libre/match-de-la-ronda'
 
 /** Ancla de la tarjeta (jugador o equipo) en el hoyo: el scorer lleva la vista ahí cuando le faltan los golpes. */
 export function anclaDeTarjetaDelHoyo(id: string): string {
@@ -99,9 +100,16 @@ export function usePasoDeHoyo({ esTarjetaDeTorneo, activo, currentHole, setCurre
     /** ¿Marcar esta tarjeta como «faltan los golpes»? Solo tras un intento frenado en el hoyo en pantalla. */
     faltaGolpe: (id: string): boolean => marcadas?.has(id) ?? false,
     /**
-     * ¿El hoyo en pantalla ya no se juega para este jugador (match decidido, 3&2)? El número vacío no invita a anotar.
-     * Solo individuales en una tarjeta de torneo.
+     * ¿El hoyo en pantalla ya no se juega para este jugador? «No se juega» con − / + deshabilitados: un toque daría
+     * golpes a un hoyo que no los lleva. Dos fuentes:
+     *  - el match play de la tarjeta ya se decidió antes de este hoyo (`hoyoFueraDelMatch`: el 7, 8 y 9 de un 4&3), en
+     *    torneo y en ronda libre (revisión Fable 02-dic: en ronda libre se podía anotar un 5 en el 7 de un 4&3);
+     *  - tarjeta de torneo: el motor del formato dice que el jugador no juega el hoyo (`hoyoSinJugarDelJugador`).
+     * Nunca en bola compartida (la tarjeta es del equipo).
      */
-    noSeJuega: (id: string): boolean => sinValorPorDefecto && !isSharedBallFormat(formato) && hoyoSinJugarDelJugador(tarjeta(noConfirmanElHoyo), id, currentHole),
+    noSeJuega: (id: string): boolean => !isSharedBallFormat(formato) && (
+      hoyoFueraDelMatch(matchResult, currentHole)
+      || (sinValorPorDefecto && hoyoSinJugarDelJugador(tarjeta(noConfirmanElHoyo), id, currentHole))
+    ),
   }
 }

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { CONCEDE } from '@/golf/formats/match-play'
-import { hoyosSinTerminarDeJugador, matchDeLaRonda } from './match-de-la-ronda'
+import { hoyoFueraDelMatch, hoyoPendienteDelMatch, hoyosSinTerminarDeJugador, matchDecidido, matchDeLaRonda, resultadoDelMatchDecidido } from './match-de-la-ronda'
 
 const hoyos = [1, 2, 3].map(n => ({ numero: n, par: 4, stroke_index: n }))
 const ronda = (extra: Record<string, unknown> = {}) => ({
@@ -47,5 +47,69 @@ describe('hoyosSinTerminarDeJugador', () => {
     expect(hoyosSinTerminarDeJugador(m, jugadores, 'p2')).toEqual([3])
     expect(hoyosSinTerminarDeJugador(m, jugadores, 'otro')).toEqual([])
     expect(hoyosSinTerminarDeJugador(null, jugadores, 'p1')).toEqual([])
+  })
+})
+
+describe('resultadoDelMatchDecidido / hoyoFueraDelMatch — Ryder a 9 hoyos (LB Open)', () => {
+  const nueve = Array.from({ length: 9 }, (_, i) => ({ numero: i + 1, par: 4, stroke_index: i + 1 }))
+  const ronda9 = ronda({ holes: 9 })
+  const jugadores = ronda9.ronda_libre_jugadores
+  const match = (p1: Record<number, number>, p2: Record<number, number>) =>
+    matchDeLaRonda({ ronda: ronda9, scoresPorJugador: { p1, p2 }, hoyos: nueve, courseHcpPorJugador: hcp })
+  // Ana gana los hoyos 1 a 4, empatan el 5 y el 6: 4 arriba con 3 por jugar → 4&3.
+  const decididoA = { 1: 3, 2: 3, 3: 3, 4: 3, 5: 4, 6: 4 }
+  const decididoB = { 1: 4, 2: 4, 3: 4, 4: 4, 5: 4, 6: 4 }
+
+  it('4&3 en el hoyo 6: dice quién ganó y por cuánto, sin jugar el 7, 8 y 9', () => {
+    const m = match(decididoA, decididoB)
+    expect(resultadoDelMatchDecidido(m, jugadores)).toBe('Ana gana 4&3')
+    expect(hoyoFueraDelMatch(m, 6)).toBe(false)
+    expect([7, 8, 9].every(h => hoyoFueraDelMatch(m, h))).toBe(true)
+  })
+
+  it('gana el segundo jugador (B): el nombre es el suyo', () => {
+    expect(resultadoDelMatchDecidido(match(decididoB, decididoA), jugadores)).toBe('Beto gana 4&3')
+  })
+
+  it('en juego (3 arriba con 3 por jugar, dormie) no hay resultado', () => {
+    const m = match({ ...decididoA, 4: 4 }, decididoB)
+    expect(resultadoDelMatchDecidido(m, jugadores)).toBeNull()
+    expect(hoyoFueraDelMatch(m, 7)).toBe(false)
+  })
+
+  it('corregir un hoyo que deja el match vivo borra el resultado', () => {
+    expect(resultadoDelMatchDecidido(match(decididoA, decididoB), jugadores)).not.toBeNull()
+    expect(resultadoDelMatchDecidido(match({ ...decididoA, 2: 5 }, decididoB), jugadores)).toBeNull()
+  })
+
+  it('revisión Fable 02-dic: con un hoyo del match sin anotar no se da por decidido (el resultado podría cambiar)', () => {
+    // Ana gana 1, 2, 4 y 5; el 3 quedó sin anotar; empatan el 6 y el 7: 4 arriba con 2 por jugar más el 3 pendiente.
+    const a = { 1: 3, 2: 3, 4: 3, 5: 3, 6: 4, 7: 4 }
+    const b = { 1: 4, 2: 4, 4: 4, 5: 4, 6: 4, 7: 4 }
+    const m = match(a, b)
+    expect(m?.isFinished).toBe(true)
+    expect(matchDecidido(m)).toBe(false)
+    expect(resultadoDelMatchDecidido(m, jugadores)).toBeNull()
+    expect(hoyoPendienteDelMatch(m)).toBe(3)
+    expect(hoyoPendienteDelMatch(match({ ...a, 3: 4 }, { ...b, 3: 4 }))).toBeNull()
+    // Anotado el 3, sí.
+    expect(matchDecidido(match({ ...a, 3: 4 }, { ...b, 3: 4 }))).toBe(true)
+  })
+
+  it('matchDecidido: sin match o en juego, false', () => {
+    expect(matchDecidido(null)).toBe(false)
+    expect(matchDecidido(match({ 1: 3 }, { 1: 4 }))).toBe(false)
+    expect(matchDecidido(match(decididoA, decididoB))).toBe(true)
+  })
+
+  it('9 hoyos jugados: «1 UP» o «Match empatado»', () => {
+    const todos = (v: number) => Object.fromEntries(nueve.map(h => [h.numero, v]))
+    expect(resultadoDelMatchDecidido(match(todos(4), todos(4)), jugadores)).toBe('Match empatado')
+    expect(resultadoDelMatchDecidido(match({ ...todos(4), 9: 3 }, todos(4)), jugadores)).toBe('Ana gana 1 UP')
+  })
+
+  it('sin match → null', () => {
+    expect(resultadoDelMatchDecidido(null, jugadores)).toBeNull()
+    expect(hoyoFueraDelMatch(null, 7)).toBe(false)
   })
 })

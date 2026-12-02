@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { render, screen, fireEvent, cleanup } from '@testing-library/react'
 import { GrupoNavBar } from './GrupoNavBar'
 import { SCORER_THEME } from '@/components/ronda/scorer-theme'
 
@@ -124,5 +124,43 @@ describe('GrupoNavBar — actualizando la tarjeta', () => {
     pintar({ isLastHole: false, actualizando: false })
     expect(screen.getByRole('button', { name: /Siguiente/ })).toBeTruthy()
     expect(screen.queryByRole('status')).toBeNull()
+  })
+})
+
+// LB Open (2-dic): un 4&3 a 9 hoyos terminaba en el 6 y había que pasar por el 7, 8 y 9 para encontrar Finalizar.
+describe('GrupoNavBar — match play decidido', () => {
+  const pintar = (p: { idx: number; isLastHole?: boolean; siguienteSeJuega: boolean; matchDecidido?: boolean }) => {
+    const onFinalize = vi.fn()
+    render(
+      <GrupoNavBar
+        currentHoleIdx={p.idx} isLastHole={p.isLastHole ?? false} canFinalize finalizing={false} congelada={false}
+        matchDecidido={p.matchDecidido ?? true} siguienteSeJuega={p.siguienteSeJuega}
+        onPrev={() => {}} onNext={() => {}} onFinalize={onFinalize} theme={SCORER_THEME}
+      />,
+    )
+    return { onFinalize }
+  }
+  afterEach(cleanup)
+
+  it('en el hoyo que lo decidió: «Finalizar match» es el botón principal y no hay «Siguiente» hacia hoyos que no se juegan', () => {
+    const { onFinalize } = pintar({ idx: 5, siguienteSeJuega: false })
+    const finalizar = screen.getByRole('button', { name: 'Finalizar match' })
+    expect(finalizar.textContent).toBe('Finalizar match')
+    expect(finalizar.style.flex).toContain('2')
+    expect(screen.queryByRole('button', { name: /Siguiente/ })).toBeNull()
+    fireEvent.click(finalizar)
+    expect(onFinalize).toHaveBeenCalledTimes(1)
+  })
+
+  it('corrigiendo un hoyo anterior: «Siguiente» sigue (secundario) y «Finalizar match» a mano', () => {
+    pintar({ idx: 2, siguienteSeJuega: true })
+    expect(screen.getByRole('button', { name: /Siguiente/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Finalizar match' }).style.flex).toContain('2')
+  })
+
+  it('inverso: sin match decidido, el pie de siempre (Siguiente principal, Finalizar secundario)', () => {
+    pintar({ idx: 5, siguienteSeJuega: false, matchDecidido: false })
+    expect(screen.getByRole('button', { name: /Siguiente/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Finalizar match' })).toBeNull()
   })
 })

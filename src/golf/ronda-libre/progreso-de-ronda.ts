@@ -5,7 +5,7 @@
  * de ronda libre (individual y de grupo/admin) contestaban cada uno por su
  * lado, con loops casi iguales:
  *   - ¿cuántos hoyos de la ronda llevan score?
- *   - ¿ya se puede finalizar? (desde el hoyo 9, o parado en el último)
+ *   - ¿ya se puede finalizar? (desde el hoyo 9, parado en el último o con el match decidido)
  *   - total bruto / vs par / OUT / IN de una tarjeta
  *   - racha de hoyos en par o mejor (celebración del scorer individual)
  *
@@ -24,9 +24,12 @@ import { hoyosSinMarcar, scoreDelHoyo, type ScoresDeTarjeta } from './tarjeta-hi
  */
 export const MIN_HOYOS_PARA_FINALIZAR = 9
 
-/** ¿Se ofrece el botón de finalizar? Desde el hoyo 9, o parado en el último. */
-export function puedeFinalizar(hoyosAnotados: number, esUltimoHoyo: boolean): boolean {
-  return hoyosAnotados >= MIN_HOYOS_PARA_FINALIZAR || esUltimoHoyo
+/**
+ * ¿Se ofrece el botón de finalizar? Desde el hoyo 9, parado en el último, o con el match play ya decidido
+ * (`MatchResult.isFinished`): un 4&3 a 9 hoyos termina en el 6 y los hoyos que quedan no se juegan (LB Open, 2-dic).
+ */
+export function puedeFinalizar(hoyosAnotados: number, esUltimoHoyo: boolean, matchDecidido = false): boolean {
+  return hoyosAnotados >= MIN_HOYOS_PARA_FINALIZAR || esUltimoHoyo || matchDecidido
 }
 
 /**
