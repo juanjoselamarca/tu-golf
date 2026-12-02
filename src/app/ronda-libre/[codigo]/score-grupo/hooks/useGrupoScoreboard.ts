@@ -55,6 +55,8 @@ export interface GrupoScoreboard {
   /** Timba libre: hoyo en pantalla y quienes quedan con par en él al cerrar; `null` si nadie (o fuera de una Timba). */
   parEnPantallaTimba: { hoyo: number; nombres: string[] } | null
   getPlayerTotal: (jugadorId: string) => TotalesDeTarjeta
+  /** Best ball: punto de golpe (dot HCP) por jugador y SI por hoyo, lo que pinta `BestBallTeamCard`; null en otro formato. */
+  bestBall: { playerDotHcps: Record<string, number>; strokeIndexByHole: Record<number, number> } | null
   /** Golpes que recibe el jugador en el hoyo actual. */
   strokesOnHole: (jugadorId: string) => number
   /** Golpes que recibe un jugador en un hoyo (en match play, los del motor). */
@@ -166,7 +168,8 @@ export function useGrupoScoreboard(input: {
       : jugadores.map(j => ({ scores: scores[j.id], anotados: holesWithScores(j.id), golpesEnHoyo: (h: number) => strokesEnHoyo(j.id, h) }))
 
     const maxThru = Math.max(...tarjetas.map(t => t.anotados), 0)
-    const canFinalize = puedeFinalizar(maxThru, isLastHole)
+    // Match play decidido (4&3): se cierra sin pasar por los hoyos que no se juegan.
+    const canFinalize = puedeFinalizar(maxThru, isLastHole, matchResult?.isFinished === true)
     // Timba libre y Skins: al cerrar, un hoyo vacío es «no jugado», no un par inventado (en un juego con plata, un par
     // inventado decide un hoyo). Solo el hoyo en pantalla se rellena si alguien ya lo anotó. Skins: spec «Pozo y
     // liquidación», un hoyo sin anotar al cierre no se liquida solo.
@@ -206,10 +209,16 @@ export function useGrupoScoreboard(input: {
       : grupoAlDiaEnHoyo({ jugadores, scores, hoyo: h, retiros, ordenHoyos, fuera }))
     const hoyoConGolpe = (h: number) => !netoPropio && muestraGolpesPorHoyo && tarjetas.some(t => t.golpesEnHoyo(h) > 0)
     const totalesDeEquipo = (id: string) => totalesPorEquipo.get(id) ?? null
+    const bestBall = formatoJuego === 'best_ball'
+      ? {
+        playerDotHcps: Object.fromEntries(jugadores.map(j => [j.id, getDotHcp(j.id)])),
+        strokeIndexByHole: Object.fromEntries(ordenHoyos.map(h => [h, holeDataMap[h]?.stroke_index ?? h])) as Record<number, number>,
+      }
+      : null
 
     return {
       totalHoles, par, holeData, modoJuego, formatoJuego, modoLabel, showNetStableford, isMatchPlay,
-      siAllocByHole, getDotHcp, holesWithScores, maxThru, canFinalize, hoyosPorMarcar, hoyosSinAnotar, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, getPlayerTotal,
+      siAllocByHole, getDotHcp, holesWithScores, maxThru, canFinalize, hoyosPorMarcar, hoyosSinAnotar, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, getPlayerTotal, bestBall,
       strokesOnHole, strokesEnHoyo, maxStrokesOnHole, hoyoCompleto, hoyoConGolpe, muestraGolpesPorHoyo, totalesDeEquipo,
     }
   }, [holes, modo, formato, hcpPct, jugadores, scores, parMap, holeDataMap, playerHcp, equipos, ordenHoyos, currentHole, isLastHole, matchResult, retiros, sinParAutomatico, equiposRetirados, fuera])

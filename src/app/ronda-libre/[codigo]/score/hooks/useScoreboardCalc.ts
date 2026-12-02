@@ -156,7 +156,8 @@ export function useScoreboardCalc(input: ScoreboardCalcInput): ScoreboardCalc {
     }
     const totalOverUnder = totalGross - totalParPlayed
     const holesPlayed = Object.keys(playerScores ?? {}).length
-    const canFinalize = puedeFinalizar(holesPlayed, isLastHole)
+    // Match play decidido (4&3): se cierra sin pasar por los hoyos que no se juegan.
+    const canFinalize = puedeFinalizar(holesPlayed, isLastHole, matchResult?.isFinished === true)
 
     const hoyosPorMarcar = activeJugadorId
       ? hoyosPorMarcarAlFinalizar([{

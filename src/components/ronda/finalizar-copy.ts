@@ -119,8 +119,9 @@ export const AVISO_FINALIZAR_MATCH_SIN_SESION = {
  * scorers: avisa cuántos hoyos se marcarán como par. `hoyosPorMarcar` sale de
  * `hoyosPorMarcarAlFinalizar`; en 0 ya no falta nada.
  */
-export function textoConfirmarFinalizar(hoyosPorMarcar: number): string {
-  if (hoyosPorMarcar === 0) return '¿Finalizar ronda?'
+export function textoConfirmarFinalizar(hoyosPorMarcar: number, matchDecidido = false): string {
+  // Match play decidido (4&3): el botón dice «Finalizar match» y la hoja pregunta lo mismo.
+  if (hoyosPorMarcar === 0) return matchDecidido ? '¿Finalizar el match?' : '¿Finalizar ronda?'
   return `¿Marcar ${hoyosPorMarcar} hoyo${hoyosPorMarcar > 1 ? 's' : ''} como par y finalizar?`
 }
 
@@ -249,4 +250,23 @@ export const AYUDA_CREADOR_FALTA_QUE_TERMINEN = '¿No puede terminar? Corrige tu
 export function avisoEquipoIncompletoAlTerminar(nombreEquipo: string, hoyo: number | null): string {
   if (hoyo == null) return `A ${nombreEquipo} le faltan hoyos. Anótalos y vuelve a tocar Terminar mi equipo.`
   return `${nombreEquipo} no tiene golpes en el hoyo ${hoyo}. Anótalo y vuelve a tocar Terminar mi equipo.`
+}
+
+/**
+ * Hoja de Finalizar del scorer de grupo: Timba y Skins dicen qué hoyos quedan sin jugar; el resto, cuántos hoyos se
+ * marcan como par (o, con el match play decidido, «¿Finalizar el match?»).
+ */
+export function hojaFinalizarGrupo(input: {
+  esTimba: boolean
+  esSkins: boolean
+  hoyosSinJugarTimba: readonly number[]
+  hoyosNadieJugoTimba: readonly number[]
+  parEnPantallaTimba: { hoyo: number; nombres: readonly string[] } | null
+  hoyosPorMarcar: number
+  matchDecidido: boolean
+}): { titulo: string; detalle: string | undefined } {
+  const { esTimba, esSkins, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, hoyosPorMarcar, matchDecidido } = input
+  if (esTimba) return hojaFinalizarTimba({ hoyosSinJugar: hoyosSinJugarTimba, hoyosQueNadieJugo: hoyosNadieJugoTimba, parEnPantalla: parEnPantallaTimba })
+  if (esSkins) return hojaFinalizarSkins({ hoyosSinAnotar: hoyosSinJugarTimba, parEnPantalla: parEnPantallaTimba })
+  return { titulo: textoConfirmarFinalizar(hoyosPorMarcar, matchDecidido), detalle: undefined }
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { textoConfirmarFinalizar, avisoTarjetasNoGuardadas, detalleHoyosSinAnotarTimba, hojaFinalizarTimba, TEXTO_TARJETA_COMPLETA, TEXTO_TARJETA_COMPLETA_EQUIPO, hojaTerminarEquipo, avisoEquipoIncompletoAlTerminar, textoFaltaQueTerminen } from './finalizar-copy'
+import { hojaFinalizarGrupo, textoConfirmarFinalizar, avisoTarjetasNoGuardadas, detalleHoyosSinAnotarTimba, hojaFinalizarTimba, TEXTO_TARJETA_COMPLETA, TEXTO_TARJETA_COMPLETA_EQUIPO, hojaTerminarEquipo, avisoEquipoIncompletoAlTerminar, textoFaltaQueTerminen } from './finalizar-copy'
 
 describe('textoConfirmarFinalizar', () => {
   it('avisa los hoyos que se marcan como par', () => {
@@ -97,5 +97,16 @@ describe('textoFaltaQueTerminen (vista en vivo, un celular por equipo)', () => {
   })
   it('ninguno: nada', () => {
     expect(textoFaltaQueTerminen([])).toBeNull()
+  })
+})
+
+describe('hojaFinalizarGrupo — match play decidido', () => {
+  const base = { esTimba: false, esSkins: false, hoyosSinJugarTimba: [], hoyosNadieJugoTimba: [], parEnPantallaTimba: null, hoyosPorMarcar: 0 }
+  it('con el match decidido la hoja pregunta por el match; sin él, por la ronda', () => {
+    expect(hojaFinalizarGrupo({ ...base, matchDecidido: true }).titulo).toBe('¿Finalizar el match?')
+    expect(hojaFinalizarGrupo({ ...base, matchDecidido: false }).titulo).toBe('¿Finalizar ronda?')
+  })
+  it('si quedan hoyos por marcar como par, eso manda (no se esconde)', () => {
+    expect(hojaFinalizarGrupo({ ...base, hoyosPorMarcar: 1, matchDecidido: true }).titulo).toBe('¿Marcar 1 hoyo como par y finalizar?')
   })
 })
