@@ -474,7 +474,12 @@ function ScorePageContent() {
 
       {resultadoMatch != null
         ? <AvisoMatchDecidido resultado={resultadoMatch} />
-        : hoyoFaltante != null ? <AvisoFaltaHoyoDelMatch hoyo={hoyoFaltante} onIr={setCurrentHole} />
+        : hoyoFaltante != null ? (
+          // Cada uno anota lo suyo: si el hoyo que falta es del rival, ir no sirve; solo se dice de quién es.
+          activeJugadorId && scores[activeJugadorId]?.[hoyoFaltante] != null
+            ? <AvisoFaltaHoyoDelMatch hoyo={hoyoFaltante} deQuien={ronda?.ronda_libre_jugadores.find(j => j.id !== activeJugadorId)?.nombre} />
+            : <AvisoFaltaHoyoDelMatch hoyo={hoyoFaltante} onIr={setCurrentHole} />
+        )
         : canFinalize && <AvisoTarjetaCompleta completa={hoyosPorMarcar === 0 && !finalizando} enUltimoHoyo={isLastHole} />}
 
       <ScorerNavBar

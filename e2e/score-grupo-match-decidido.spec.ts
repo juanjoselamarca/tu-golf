@@ -120,7 +120,9 @@ test('revisión Fable 02-dic: hoyo saltado antes del cierre → «Falta anotar e
   if (process.env.E2E_SHOTS) await page.screenshot({ path: '.claude/shots/match-hueco-hoyo7.png' })
   // «Siguiente» desde el 7 no le pone par a nadie en un hoyo que no se juega.
   const sig = page.getByRole('button', { name: /Siguiente/ })
-  if (await sig.isVisible().catch(() => false)) { await sig.click(); await page.waitForTimeout(1500) }
+  await expect(sig).toBeVisible()
+  await sig.click()
+  await page.waitForTimeout(1500)
   await page.getByRole('button', { name: 'Ir al hoyo 3' }).click()
   await expect(page.getByText('Falta anotar el hoyo 3')).toBeVisible()
   await page.waitForTimeout(1500)
@@ -153,4 +155,30 @@ test('tarjeta individual: match decidido 4&3 → resultado, «Finalizar match» 
   await expect(page.getByText('¿Finalizar el match?')).toBeVisible()
   await expect(page.getByText(`${ANA} gana 4&3`).last()).toBeVisible()
   if (process.env.E2E_SHOTS) await page.screenshot({ path: '.claude/shots/individual-match-hoja.png' })
+})
+
+test('tarjeta individual con el 3 sin anotar: «Siguiente» en el 7 no guarda par', async ({ page }) => {
+  const ronda = await createRondaFixture({
+    creadorUserId: testUserId, creadorName: ANA, formato_juego: 'match_play', modo_juego: 'gross', holes: 9,
+    scores: { 1: 4, 2: 4, 4: 4, 5: 4, 6: 4 },
+  })
+  creadas.push(ronda.id)
+  await sinError('insert Bruno', adminClient().from('ronda_libre_jugadores').insert({
+    ronda_id: ronda.id, user_id: null, nombre: BRUNO, handicap: null, tees: 'blanco',
+    scores: { 1: 5, 2: 5, 3: 5, 4: 5, 5: 5, 6: 5 }, is_guest: true,
+  }))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await marcarAvisoNoMolestarVisto(page, ronda.codigo)
+  await page.goto(`/ronda-libre/${ronda.codigo}/score`, { waitUntil: 'domcontentloaded' })
+  await expect(page.getByRole('status').filter({ hasText: 'Falta anotar el hoyo 3' })).toBeVisible({ timeout: 20_000 })
+  await page.locator('[data-hoyo="7"]').first().click()
+  const sig = page.getByRole('button', { name: 'Siguiente hoyo' })
+  await expect(sig).toBeVisible()
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: '.claude/shots/individual-hueco-hoyo7.png' })
+  await sig.click()
+  await page.waitForTimeout(2000)
+  const filas = await sinError('scores', adminClient().from('ronda_libre_jugadores').select('nombre, scores').eq('ronda_id', ronda.id))
+  for (const f of (filas ?? []) as Array<{ nombre: string; scores: Record<string, number> }>) {
+    expect(Object.keys(f.scores ?? {}).filter(k => Number(k) >= 7), `${f.nombre}: sin par inventado en el 7`).toEqual([])
+  }
 })

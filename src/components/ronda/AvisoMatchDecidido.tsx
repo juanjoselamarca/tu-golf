@@ -12,9 +12,10 @@ interface AvisoMatchDecididoProps {
  */
 /**
  * El motor ya cerró el match pero un hoyo anterior al cierre quedó sin anotar (`hoyoPendienteDelMatch`): los hoyos
- * siguientes dicen «No se juega» y nada se puede finalizar. Sin este aviso la tarjeta parece trabada. Lleva al hoyo.
+ * siguientes dicen «No se juega» y no se ofrece «Finalizar match» hasta anotarlo. Sin este aviso la tarjeta parece
+ * trabada. Lleva al hoyo; si el que falta es el del rival (tarjeta individual: cada uno anota lo suyo), solo lo dice.
  */
-export function AvisoFaltaHoyoDelMatch({ hoyo, onIr }: { hoyo: number; onIr: (hoyo: number) => void }) {
+export function AvisoFaltaHoyoDelMatch({ hoyo, onIr, deQuien }: { hoyo: number; onIr?: (hoyo: number) => void; deQuien?: string }) {
   return (
     <div
       role="status"
@@ -23,8 +24,10 @@ export function AvisoFaltaHoyoDelMatch({ hoyo, onIr }: { hoyo: number; onIr: (ho
         background: 'var(--bg-surface)', borderTop: '1px solid var(--border)',
       }}
     >
-      <span style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text)' }}>Falta anotar el hoyo {hoyo}</span>
-      <button
+      <span style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text)', minHeight: onIr ? undefined : '44px', display: 'flex', alignItems: 'center' }}>
+        {deQuien ? `Falta el hoyo ${hoyo} de ${deQuien}` : `Falta anotar el hoyo ${hoyo}`}
+      </span>
+      {onIr && <button
         type="button"
         onClick={() => onIr(hoyo)}
         style={{
@@ -32,7 +35,7 @@ export function AvisoFaltaHoyoDelMatch({ hoyo, onIr }: { hoyo: number; onIr: (ho
           background: 'transparent', color: 'var(--brand-on-bg)', fontSize: '14px', fontWeight: 600, whiteSpace: 'nowrap',
           cursor: 'pointer', touchAction: 'manipulation',
         }}
-      >Ir al hoyo {hoyo}</button>
+      >Ir al hoyo {hoyo}</button>}
     </div>
   )
 }
