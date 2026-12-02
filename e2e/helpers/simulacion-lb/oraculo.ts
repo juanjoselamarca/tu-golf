@@ -86,3 +86,35 @@ export function leaderboardScramble(parejas: Array<{ id: string; gross: number[]
   }
   return parejas.map(fila).sort((x, y) => x.neto - y.neto || x.cb[0] - y.cb[0] || x.cb[1] - y.cb[1] || x.cb[2] - y.cb[2])
 }
+
+// ── Hándicap de pareja del scramble (35/15, WHS 6.1/Apéndice C) y el del comité llevado a 9 hoyos ───────────────────
+const PAR18 = PAR_LEONES.reduce((a, b) => a + b, 0)
+
+/** Course handicap SIN redondear: 18 hoyos (índice × slope/113 + CR − par) o la mitad pedida (índice/2 × slope9/113 + CR9 − par9). */
+export function chContinuo(indice: number, tee: Tee, mitad: 'front' | 'back' | null): number {
+  if (!mitad) return indice * (tee.slope / 113) + (tee.rating - PAR18)
+  const par9 = (mitad === 'front' ? PAR_LEONES.slice(0, 9) : PAR_LEONES.slice(9)).reduce((a, b) => a + b, 0)
+  const [cr, slope] = tee.cr9?.[mitad] ?? [tee.rating / 2, tee.slope]
+  return (indice / 2) * (slope / 113) + (cr - par9)
+}
+
+/** Scramble de 2: 35 % del menor + 15 % del mayor, sobre los course handicaps sin redondear (Apéndice C). */
+const equipo3515 = (a: number, b: number) => 0.35 * Math.min(a, b) + 0.15 * Math.max(a, b)
+
+export type MiembroPareja = { indice: number; tee: Tee }
+
+/** HCP de juego de la pareja en la vuelta (10-18): calculado (35/15) o el del comité (número de 18) convertido con
+ *  la dificultad de esos 9 hoyos (decisión Juanjo 02-dic: nunca la mitad). */
+export function hcpParejaVuelta(m: [MiembroPareja, MiembroPareja], comite18: number | null): { completo: number; juego: number; calculado18: number } {
+  const en = (delta: number, mitad: 'back' | null) => equipo3515(chContinuo(m[0].indice + delta, m[0].tee, mitad), chContinuo(m[1].indice + delta, m[1].tee, mitad))
+  const calculado18 = redondear(en(0, null))
+  if (comite18 == null) return { completo: calculado18, juego: redondear(en(0, 'back')), calculado18 }
+  const pendiente18 = en(0, null) - en(-1, null)
+  const juego = en(0, 'back') + ((comite18 - en(0, null)) * (en(0, 'back') - en(-1, 'back'))) / pendiente18
+  return { completo: comite18, juego: redondear(juego), calculado18 }
+}
+
+/** Ranking neto del scramble con el HCP de juego YA a 9 hoyos (sin partir en 2). Desempate últimos 6/3/1 prorrateado. */
+export function rankingScramble(parejas: Array<{ id: string; gross: number[]; juego: number }>) {
+  return leaderboardScramble(parejas.map((p) => ({ id: p.id, gross: p.gross, hcp18: p.juego })), (h) => h)
+}

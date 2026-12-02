@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { mkdirSync, writeFileSync, appendFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { BrowserContext, Page } from '@playwright/test'
+import type { Browser, BrowserContext, Page } from '@playwright/test'
 import { PROD_REF, projectRefDe } from '../../../scripts/lib/supabase-ref.mjs'
 
 /**
@@ -95,3 +95,18 @@ export async function login(page: Page, email: string, clave = CLAVE): Promise<v
     page.locator('button[type="submit"]').first().click(),
   ])
 }
+
+export type Evento = { ryder: string; ph: string; portada: string; slugRyder: string; slugPh: string }
+
+/** Un celular: 390×844, táctil, con la bitácora escuchando consola y red. */
+export async function nuevoContexto(browser: Browser, b: Bitacora, rol: string, opts: { video?: boolean; oscuro?: boolean } = {}): Promise<BrowserContext> {
+  const ctx = await browser.newContext({
+    viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
+    colorScheme: opts.oscuro ? 'dark' : 'light',
+    baseURL: process.env.PLAYWRIGHT_BASE_URL,
+    ...(opts.video ? { recordVideo: { dir: `${process.env.SIM_LB_EVIDENCIA ?? '.'}/video-${rol}`, size: { width: 390, height: 844 } } } : {}),
+  })
+  b.vigilar(ctx, rol)
+  return ctx
+}
+

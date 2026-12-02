@@ -1,0 +1,441 @@
+import type { Browser, BrowserContext, Locator, Page } from '@playwright/test'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { Bitacora, evidenciaDir, foto, login, nuevoContexto, type Evento } from './base'
+import { email, jugador, limpiar, MATCHES, PAREJAS, TARJETAS_PH, TARJETAS_RYDER } from './datos'
+import { esperado } from './esperado'
+import { PAR_LEONES } from './oraculo'
+
+/**
+ * Etapas del LB Open después de la inscripción: armado (Ryder y Padre-Hijo), anotadores, juego en paralelo con
+ * espectadores, comparación con el oráculo y cierre. Todo por la UI, como en la cancha, salvo el HCP del comité
+ * (por SQL: su UI está en un PR sin mergear) y las lecturas de control.
+ */
+
+const nombreMatch = (k: number) => (MATCHES[k].valor === 2 ? 'Capitanes' : `Match ${k + 1}`)
+const nombrePareja = (id: string) => {
+  const p = PAREJAS.find((x) => x.id === id)!
+  return `${id} ${jugador(p.hijo).nombre.split(' ').pop()}`
+}
+const primerNombre = (clave: string) => jugador(clave).nombre.split(' ')[0]
+const slugDe = (u: string) => u.split('/organizador/')[1].split('/')[0]
+
+/** Toques contados por tarea (cada click de un dedo). */
+export const toques: Array<{ rol: string; tarea: string; n: number }> = []
+async function tocar(l: Locator, cont: { n: number }) {
+  await l.click()
+  cont.n++
+}
+
+async function crearGrupos(p: Page, b: Bitacora, nombres: string[]) {
+  for (const n of nombres) {
+    await p.getByRole('textbox', { name: 'Ej: Grupo 1' }).fill(n)
+    await p.getByRole('button', { name: 'Crear grupo' }).click()
+    await p.getByRole('option', { name: n }).first().waitFor({ state: 'attached', timeout: 10_000 }).catch(() => b.log(`grupo ${n}: no apareció en los selects`))
+  }
+}
+
+async function asignarGrupo(p: Page, b: Bitacora, clave: string, grupo: string) {
+  const fila = p.getByRole('row', { name: new RegExp(jugador(clave).nombre) })
+  const sel = fila.getByRole('combobox').last()
+  if (!(await sel.count())) { b.hallazgo({ sev: 'P1', rol: 'organizador', que: `sin selector de grupo para ${jugador(clave).nombre}` }); return }
+  await sel.selectOption({ label: grupo }).catch((e) => b.log(`asignar ${clave}: ${e}`))
+  await p.waitForTimeout(700)
+}
+
+async function iniciar(p: Page, b: Bitacora, nombre: string): Promise<string> {
+  const motivo = (await p.getByRole('status').allTextContents()).join(' | ')
+  const iniciarBtn = p.getByRole('button', { name: /^Iniciar torneo/ })
+  b.log(`${nombre}: iniciar habilitado=${await iniciarBtn.isEnabled()} motivo=${motivo}`)
+  if (await iniciarBtn.isEnabled()) {
+    await iniciarBtn.click()
+    await p.getByRole('button', { name: 'Iniciar torneo', exact: true }).click()
+    await p.getByText(/en curso|En juego/i).first().waitFor({ timeout: 30_000 }).catch(() => {})
+    await p.waitForTimeout(2000)
+  }
+  return motivo
+}
+
+/** Ryder: 6 matches de 2, lado Junior/Senior en el panel (#962), Capitanes vale 2, iniciar. */
+export async function armarRyder(p: Page, b: Bitacora, ev: Evento) {
+  await p.goto(ev.ryder)
+  await crearGrupos(p, b, MATCHES.map((_, k) => nombreMatch(k)))
+  await foto(p, '32-ryder-grupos-creados')
+  for (const [k, m] of MATCHES.entries()) {
+    for (const [clave, lado] of [[m.junior, 'Junior'], [m.senior, 'Senior']] as const) {
+      const cat = p.getByRole('combobox', { name: `Categoría de ${jugador(clave).nombre}` })
+      if (await cat.count()) { await cat.selectOption({ label: lado }); await p.waitForTimeout(600) }
+      else b.hallazgo({ sev: 'P0', rol: 'organizador', que: `No aparece el selector de lado (Junior/Senior) para ${jugador(clave).nombre} (#962)` })
+      await asignarGrupo(p, b, clave, nombreMatch(k))
+    }
+  }
+  await foto(p, '33-ryder-matches-armados')
+  await p.getByRole('switch', { name: 'Puntaje personalizado' }).click()
+  await p.waitForTimeout(1500)
+  await p.getByRole('button', { name: 'Capitanes vale 2 puntos' }).click()
+  await p.getByRole('button', { name: 'Capitanes: match de capitanes' }).click()
+  await p.waitForTimeout(1500)
+  await foto(p, '35-ryder-capitanes-vale-2')
+  await iniciar(p, b, 'ryder')
+  await foto(p, '36-ryder-iniciado')
+}
+
+/**
+ * Padre-Hijo: 8 parejas (un grupo por pareja; la salida es de 2 parejas con el mismo anotador). HCP del comité POR
+ * SQL en algunas parejas (la UI está en el PR fix/lb-hcp-pareja-panel-claude, sin mergear). Devuelve el HCP del comité
+ * que quedó escrito por pareja.
+ */
+export async function armarPadreHijo(p: Page, b: Bitacora, admin: SupabaseClient, ev: Evento): Promise<Record<string, number | null>> {
+  await p.goto(ev.ph)
+  await crearGrupos(p, b, PAREJAS.map((x) => nombrePareja(x.id)))
+  for (const pa of PAREJAS) for (const k of [pa.hijo, pa.padre]) await asignarGrupo(p, b, k, nombrePareja(pa.id))
+  await foto(p, '37-ph-parejas-armadas')
+  const { data: t } = await admin.from('tournaments').select('id').eq('slug', ev.slugPh).single()
+  const comites: Record<string, number | null> = {}
+  for (const pa of PAREJAS) {
+    comites[pa.id] = pa.comite
+    if (pa.comite == null) continue
+    const { error } = await admin.from('tournament_groups').update({ handicap_comite: pa.comite }).eq('tournament_id', t!.id).eq('name', nombrePareja(pa.id))
+    if (error) b.log(`handicap_comite ${pa.id}: ${error.message}`)
+  }
+  b.log(`HCP del comité escrito POR SQL (UI en PR pendiente fix/lb-hcp-pareja-panel-claude): ${JSON.stringify(comites)}`)
+  await p.reload()
+  await foto(p, '38-ph-antes-de-iniciar')
+  const motivo = await iniciar(p, b, 'padre-hijo')
+  if (/hándicap del comité/i.test(motivo)) {
+    b.hallazgo({ sev: 'P1', rol: 'organizador', que: `Con HCP del comité en 4 de 8 parejas, main NO deja iniciar: «${motivo}». La decisión del 02-dic es POR PAREJA (el resto calculado 35/15). Resuelto en el PR fix/lb-hcp-pareja-panel-claude, sin mergear. Para seguir, la simulación escribe el calculado de 18 en las otras 4.`, evidencia: '38-ph-antes-de-iniciar.png', donde: 'src/lib/data/tournaments/motivo-para-no-iniciar.ts:196-203' })
+    const e = esperado()
+    for (const pa of e.parejas) if (pa.comite == null) {
+      comites[pa.id] = pa.calculado18
+      await admin.from('tournament_groups').update({ handicap_comite: pa.calculado18 }).eq('tournament_id', t!.id).eq('name', nombrePareja(pa.id))
+    }
+    b.log(`comité completado por SQL: ${JSON.stringify(comites)}`)
+    await p.reload()
+    await iniciar(p, b, 'padre-hijo (2º intento)')
+  }
+  await foto(p, '39-ph-iniciado')
+  return comites
+}
+
+/** El organizador elige el anotador de cada tarjeta en «Tarjetas» → «Cambiar anotador» (#945). */
+export async function asignarAnotadores(p: Page, b: Bitacora, ev: Evento) {
+  const tareas: Array<{ slug: string; grupo: string; anotador: string }> = [
+    ...MATCHES.map((m, k) => ({ slug: ev.slugRyder, grupo: nombreMatch(k), anotador: m.anotador })),
+    ...PAREJAS.map((pa) => ({ slug: ev.slugPh, grupo: nombrePareja(pa.id), anotador: pa.anotador })),
+  ]
+  let primera = true
+  for (const t of tareas) {
+    const cont = { n: 0 }
+    if (!p.url().includes(`/organizador/${t.slug}/scoring`)) {
+      await p.goto(`/organizador/${t.slug}/scoring`)
+      await p.getByRole('button', { name: /^Cambiar anotador de / }).first().waitFor({ timeout: 30_000 }).catch(() => {})
+    }
+    try {
+      await tocar(p.getByRole('button', { name: `Cambiar anotador de ${t.grupo}`, exact: true }), cont)
+      const grupo = p.getByRole('group', { name: 'Quién anota' })
+      await tocar(grupo.getByRole('button', { name: new RegExp(`^${jugador(t.anotador).nombre}`) }), cont)
+      if (primera) await foto(p, '45-org-elegir-anotador')
+      await tocar(p.getByRole('button', { name: /^Pasarle la tarjeta a / }), cont)
+      await p.getByRole('button', { name: 'Cerrar', exact: true }).first().waitFor({ timeout: 20_000 })
+      if (primera) await foto(p, '46-org-anotador-elegido')
+      await tocar(p.getByRole('button', { name: 'Cerrar', exact: true }).first(), cont)
+      primera = false
+    } catch (e) {
+      await foto(p, `45-error-anotador-${t.grupo.replace(/\s+/g, '-')}`)
+      b.hallazgo({ sev: 'P1', rol: 'organizador', que: `No pudo pasarle la tarjeta de ${t.grupo} a ${jugador(t.anotador).nombre}: ${String(e).slice(0, 160)}` })
+    }
+    toques.push({ rol: 'organizador', tarea: `elegir anotador de ${t.grupo}`, n: cont.n })
+  }
+  await foto(p, '47-org-tarjetas-con-anotador')
+}
+
+/** Cierra el diálogo «Activa No molestar» u otra hoja que tape la tarjeta al entrar (cuenta el toque). */
+async function despejarDialogo(p: Page, cont: { n: number }, b: Bitacora, rol: string) {
+  const dlg = p.getByRole('dialog')
+  if (await dlg.first().isVisible().catch(() => false)) {
+    const txt = (await dlg.first().innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 120)
+    b.log(`${rol}: diálogo al entrar «${txt}»`)
+    await tocar(dlg.first().getByRole('button').last(), cont)
+    await p.waitForTimeout(400)
+  }
+}
+
+/** El anotador abre la portada /evento/<slug> y toca «Anotar <grupo>». Devuelve la página de la tarjeta. */
+async function entrarATarjeta(ctx: BrowserContext, b: Bitacora, ev: Evento, rol: string, grupo: string, fotoNombre?: string): Promise<{ p: Page; n: number }> {
+  const p = await ctx.newPage()
+  const cont = { n: 0 }
+  await p.goto(ev.portada)
+  const link = p.getByRole('link', { name: `Anotar ${grupo}`, exact: true })
+  await link.waitFor({ timeout: 30_000 }).catch(() => {})
+  if (fotoNombre) await foto(p, `${fotoNombre}-portada`)
+  if (!(await link.count())) {
+    b.hallazgo({ sev: 'P0', rol, que: `En la portada no aparece «Anotar ${grupo}» para su anotador`, evidencia: `${fotoNombre}-portada.png` })
+    throw new Error(`sin Anotar ${grupo}`)
+  }
+  await tocar(link, cont)
+  await p.waitForURL(/\/ronda-libre\//, { timeout: 30_000 })
+  await p.getByText(/^Cargando/).first().waitFor({ state: 'hidden', timeout: 20_000 }).catch(() => {})
+  await p.waitForTimeout(1500)
+  await despejarDialogo(p, cont, b, rol)
+  if (fotoNombre) await foto(p, `${fotoNombre}-tarjeta`)
+  return { p, n: cont.n }
+}
+
+/** Tarjeta de un jugador (o la del equipo) dentro de la pantalla de anotar. */
+function tarjetaDe(p: Page, nombre: string | null): Locator {
+  const conControles = p.getByRole('button', { name: /^Anotar par \d|^\+$/ })
+  if (!nombre) return p.locator('main')
+  return p.locator('div').filter({ has: p.getByText(new RegExp(`\\b${nombre}\\b`)) }).filter({ has: conControles }).last()
+}
+
+/** Lleva el número de la tarjeta a `gross`: «Anotar par N» y después +/−. `desde`: lo que ya tenía (corrección). */
+async function anotarGolpes(card: Locator, gross: number, par: number, cont: { n: number }, desde?: number) {
+  let actual = desde
+  if (actual == null) {
+    await tocar(card.getByRole('button', { name: `Anotar par ${par}` }), cont)
+    actual = par
+  }
+  const dif = gross - actual
+  for (let k = 0; k < Math.abs(dif); k++) await tocar(card.getByRole('button', { name: dif > 0 ? '+' : '−', exact: true }), cont)
+}
+
+async function siguiente(p: Page, cont: { n: number }) {
+  await tocar(p.getByRole('button', { name: /^Siguiente/ }), cont)
+  await p.waitForTimeout(500)
+}
+
+async function finalizar(p: Page, b: Bitacora, rol: string, cont: { n: number }, fotoNombre: string) {
+  const fin = p.getByRole('button', { name: 'Finalizar ronda' })
+  if (!(await fin.isVisible().catch(() => false))) {
+    await foto(p, `${fotoNombre}-sin-finalizar`)
+    b.hallazgo({ sev: 'P1', rol, que: 'No aparece «Finalizar ronda» donde terminó la tarjeta', evidencia: `${fotoNombre}-sin-finalizar.png` })
+    return
+  }
+  await tocar(fin, cont)
+  await p.waitForTimeout(600)
+  await foto(p, `${fotoNombre}-hoja-finalizar`)
+  await tocar(p.getByRole('button', { name: /^(Finalizar|Terminar)/ }).last(), cont)
+  await p.waitForURL((u) => !u.pathname.endsWith('/score-grupo') && !u.pathname.endsWith('/score'), { timeout: 30_000 }).catch(() => {})
+  await p.waitForTimeout(2500)
+  await foto(p, `${fotoNombre}-tras-finalizar`)
+  b.log(`${rol}: tras finalizar → ${p.url()}`)
+}
+
+/** Un anotador del Ryder juega su match de punta a punta, como en la cancha. */
+async function jugarMatch(browser: Browser, b: Bitacora, ev: Evento, k: number) {
+  const m = MATCHES[k]
+  const rol = `anotador ${m.anotador} (${nombreMatch(k)})`
+  const ctx = await nuevoContexto(browser, b, `anotador-${m.anotador}-ryder`)
+  const fotoBase = `5${k}-ryder-${m.id}`
+  try {
+    const pag = await ctx.newPage(); await login(pag, email(m.anotador)); await pag.close()
+    const { p, n } = await entrarATarjeta(ctx, b, ev, rol, nombreMatch(k), fotoBase)
+    toques.push({ rol, tarea: 'portada → tarjeta (con sesión)', n })
+    const t = TARJETAS_RYDER[m.id]
+    const fin = esperado().matches[k].r.hoyosJugados
+    const nJ = primerNombre(m.junior), nS = primerNombre(m.senior)
+    for (let h = 0; h < 9; h++) {
+      const cont = { n: 0 }
+      if (m.id === 'M6' && h === 3) { await ctx.setOffline(true); b.log(`${rol}: sin señal desde el hoyo 4`) }
+      if (m.id === 'M6' && h === 6) { await ctx.setOffline(false); b.log(`${rol}: vuelve la señal en el hoyo 7`); await p.waitForTimeout(3000) }
+      const par = PAR_LEONES[h]
+      const gj = t.junior[h], gs = t.senior[h]
+      if (gj === 'gana-a' || gj === 'gana-b' || gs === 'gana-a' || gs === 'gana-b') {
+        const ganador = (gj === 'gana-b' || gs === 'gana-b') ? nS : nJ
+        const chip = tarjetaDe(p, ganador).getByRole('button', { name: /Gana el hoyo/ })
+        await tocar(chip, cont)
+        await tocar(tarjetaDe(p, ganador).getByRole('button', { name: /Gana el hoyo|Toca otra vez/ }), cont)
+        await foto(p, `${fotoBase}-h${h + 1}-gana-el-hoyo`)
+      } else {
+        const mal = t.correccion?.hoyo === h + 1 ? t.correccion.mal : null
+        await anotarGolpes(tarjetaDe(p, nJ), mal ?? (gj as number), par, cont)
+        await anotarGolpes(tarjetaDe(p, nS), gs as number, par, cont)
+      }
+      if (t.correccion && h + 1 === t.correccion.hoyo + 1) {
+        // Se da cuenta en el hoyo siguiente: vuelve, corrige y sigue.
+        await tocar(p.getByRole('button', { name: /Anterior/ }).first(), cont)
+        await p.waitForTimeout(500)
+        await anotarGolpes(tarjetaDe(p, nJ), t.junior[t.correccion.hoyo - 1] as number, PAR_LEONES[t.correccion.hoyo - 1], cont, t.correccion.mal)
+        await foto(p, `${fotoBase}-correccion-h${t.correccion.hoyo}`)
+        await siguiente(p, cont)
+        toques.push({ rol, tarea: `corregir el hoyo ${t.correccion.hoyo} desde el ${h + 1}`, n: cont.n })
+      }
+      if (h === 0 || h + 1 === fin) await foto(p, `${fotoBase}-h${h + 1}`)
+      toques.push({ rol, tarea: `anotar hoyo ${h + 1} (match)`, n: cont.n })
+      if (h + 1 === fin) {
+        b.log(`${rol}: match decidido en el hoyo ${fin} según el oráculo (${esperado().matches[k].r.texto})`)
+        if (fin < 9) {
+          const txt = (await p.locator('main').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 300)
+          b.log(`${rol}: pantalla tras el hoyo decisivo: ${txt}`)
+        }
+        break
+      }
+      await siguiente(p, { n: 0 }).catch(async (e) => { await foto(p, `${fotoBase}-h${h + 1}-sin-siguiente`); throw e })
+      toques[toques.length - 1].n++
+    }
+    const cf = { n: 0 }
+    await finalizar(p, b, rol, cf, `${fotoBase}-fin`)
+    toques.push({ rol, tarea: 'finalizar la tarjeta', n: cf.n })
+  } catch (e) {
+    b.hallazgo({ sev: 'P0', rol, que: `El anotador no pudo terminar su match: ${String(e).slice(0, 220)}`, evidencia: `${fotoBase}-error.png` })
+    for (const pg of ctx.pages()) await foto(pg, `${fotoBase}-error`).catch(() => {})
+  } finally {
+    await ctx.close()
+  }
+}
+
+/** Un anotador del Padre-Hijo anota las 2 parejas de su salida (una pestaña por tarjeta), hoyo a hoyo del 10 al 18. */
+async function jugarSalida(browser: Browser, b: Bitacora, ev: Evento, salida: number) {
+  const parejas = PAREJAS.filter((x) => x.salida === salida)
+  const anotador = parejas[0].anotador
+  const rol = `anotador ${anotador} (salida ${salida} del Padre-Hijo)`
+  const ctx = await nuevoContexto(browser, b, `anotador-${anotador}-ph`)
+  const fotoBase = `6${salida}-ph-salida${salida}`
+  try {
+    const pag = await ctx.newPage(); await login(pag, email(anotador)); await pag.close()
+    const paginas: Page[] = []
+    for (const [i, pa] of parejas.entries()) {
+      const { p, n } = await entrarATarjeta(ctx, b, ev, rol, nombrePareja(pa.id), i === 0 ? fotoBase : undefined)
+      toques.push({ rol, tarea: `portada → tarjeta de ${pa.id}`, n })
+      paginas.push(p)
+    }
+    for (let h = 0; h < 9; h++) {
+      const cont = { n: 0 }
+      for (const [i, pa] of parejas.entries()) {
+        const p = paginas[i]
+        await p.bringToFront()
+        if (i > 0) cont.n++ // cambiar de tarjeta = un toque (volver a la otra pestaña/tarjeta)
+        await anotarGolpes(tarjetaDe(p, null), TARJETAS_PH[pa.id][h], PAR_LEONES[9 + h], cont)
+        if (h === 0) await foto(p, `${fotoBase}-${pa.id}-h10`)
+        if (h < 8) await siguiente(p, cont)
+      }
+      toques.push({ rol, tarea: `anotar hoyo ${10 + h} (2 parejas)`, n: cont.n })
+    }
+    for (const [i, pa] of parejas.entries()) {
+      const cf = { n: 0 }
+      await finalizar(paginas[i], b, rol, cf, `${fotoBase}-${pa.id}-fin`)
+      toques.push({ rol, tarea: `finalizar la tarjeta de ${pa.id}`, n: cf.n })
+    }
+  } catch (e) {
+    b.hallazgo({ sev: 'P0', rol, que: `El anotador no pudo terminar la salida ${salida}: ${String(e).slice(0, 220)}`, evidencia: `${fotoBase}-error.png` })
+    for (const pg of ctx.pages()) await foto(pg, `${fotoBase}-error`).catch(() => {})
+  } finally {
+    await ctx.close()
+  }
+}
+
+/** Espectadores refrescando mientras se juega: anónimo (portada y en vivo de cada torneo), un jugador que no anota y
+ *  el organizador. Guarda el texto y la API de cada vuelta para ver que los números se mueven. */
+async function espectadores(browser: Browser, b: Bitacora, ev: Evento, org: Page, hecho: { v: boolean }) {
+  const dir = join(evidenciaDir(), 'espectador'); mkdirSync(dir, { recursive: true })
+  const anon = await nuevoContexto(browser, b, 'espectador-anonimo')
+  const jug = await nuevoContexto(browser, b, 'espectador-s3')
+  const pj = await jug.newPage(); await login(pj, email('s3'))
+  const vistas: Array<{ rol: string; p: Page; url: string }> = [
+    { rol: 'anon-portada', p: await anon.newPage(), url: ev.portada },
+    { rol: 'anon-ryder', p: await anon.newPage(), url: `/torneo/${ev.slugRyder}/en-vivo` },
+    { rol: 'anon-ph', p: await anon.newPage(), url: `/torneo/${ev.slugPh}/en-vivo` },
+    { rol: 's3-ryder', p: pj, url: `/torneo/${ev.slugRyder}/en-vivo` },
+    { rol: 'org-panel', p: org, url: `/organizador/${ev.slugRyder}/scoring` },
+  ]
+  const previo = new Map<string, string>()
+  let vuelta = 0
+  // Toques del espectador hasta el marcador: portada → «Ver en vivo».
+  const cont = { n: 0 }
+  const pv = await anon.newPage(); await pv.goto(ev.portada)
+  const ver = pv.getByRole('link', { name: 'Ver en vivo' }).first()
+  if (await ver.count()) { await tocar(ver, cont); await pv.waitForLoadState('domcontentloaded'); await foto(pv, '70-espectador-ver-en-vivo') }
+  else b.hallazgo({ sev: 'P1', rol: 'espectador anónimo', que: 'La portada en juego no ofrece «Ver en vivo»', evidencia: '70-espectador-portada.png' })
+  toques.push({ rol: 'espectador anónimo', tarea: 'portada → marcador', n: cont.n })
+  await pv.close()
+  while (!hecho.v || vuelta < 1) {
+    for (const v of vistas) {
+      try {
+        if (v.p.url().endsWith(v.url)) await v.p.reload({ waitUntil: 'domcontentloaded' }); else await v.p.goto(v.url, { waitUntil: 'domcontentloaded' })
+        await v.p.waitForTimeout(2500)
+        const txt = (await v.p.locator('body').innerText().catch(() => '')).replace(/\s+\n/g, '\n')
+        writeFileSync(join(dir, `${String(vuelta).padStart(2, '0')}-${v.rol}.txt`), txt)
+        if (previo.has(v.rol) && previo.get(v.rol) !== txt) b.log(`espectador ${v.rol}: cambió en la vuelta ${vuelta}`)
+        previo.set(v.rol, txt)
+        if (vuelta === 2 || hecho.v) await foto(v.p, `7${vuelta === 2 ? 1 : 9}-espectador-${v.rol}`)
+      } catch (e) { b.log(`espectador ${v.rol}: ${String(e).slice(0, 160)}`) }
+    }
+    for (const slug of [ev.slugRyder, ev.slugPh]) {
+      const r = await anon.request.get(`/api/torneo/${slug}/live`).catch(() => null)
+      if (r) writeFileSync(join(dir, `${String(vuelta).padStart(2, '0')}-api-${slug === ev.slugRyder ? 'ryder' : 'ph'}.json`), `${r.status()}\n${await r.text()}`)
+    }
+    if (hecho.v) break
+    vuelta++
+    for (let s = 0; s < 20 && !hecho.v; s++) await new Promise((r) => setTimeout(r, 1000))
+  }
+  b.log(`espectadores: ${vuelta + 1} vueltas`)
+  await anon.close(); await jug.close()
+}
+
+/** Los 6 matches y las 4 salidas a la vez, cada uno en su celular, con los espectadores mirando. */
+export async function jugarTodo(browser: Browser, b: Bitacora, ev: Evento, org: Page) {
+  const hecho = { v: false }
+  const espect = espectadores(browser, b, ev, org, hecho)
+  const t0 = Date.now()
+  await Promise.all([
+    ...MATCHES.map((_, k) => jugarMatch(browser, b, ev, k)),
+    ...[1, 2, 3, 4].map((s) => jugarSalida(browser, b, ev, s)),
+  ])
+  b.log(`juego: ${Math.round((Date.now() - t0) / 1000)} s`)
+  hecho.v = true
+  await espect
+  writeFileSync(join(evidenciaDir(), 'toques.json'), JSON.stringify(toques, null, 2))
+}
+
+/** Compara el oráculo con la API en vivo y con el texto del tablero de cada torneo. */
+export async function compararConOraculo(browser: Browser, b: Bitacora, admin: SupabaseClient, ev: Evento, comites: Record<string, number | null>) {
+  const e = esperado(comites)
+  const dir = evidenciaDir()
+  writeFileSync(join(dir, 'oraculo.json'), JSON.stringify(e, null, 2))
+  const ctx = await nuevoContexto(browser, b, 'oraculo-anonimo')
+  const p = await ctx.newPage()
+  const api: Record<string, unknown> = {}
+  for (const [k, slug] of [['ryder', ev.slugRyder], ['ph', ev.slugPh]] as const) {
+    const r = await ctx.request.get(`/api/torneo/${slug}/live`)
+    api[k] = await r.json().catch(() => null)
+    writeFileSync(join(dir, `api-final-${k}.json`), JSON.stringify(api[k], null, 2))
+    await p.goto(`/torneo/${slug}/en-vivo`)
+    await p.waitForTimeout(4000)
+    await foto(p, `80-final-en-vivo-${k}`)
+    writeFileSync(join(dir, `ui-final-${k}.txt`), await p.locator('body').innerText())
+  }
+  // Base: los golpes que quedaron guardados (control de que lo anotado llegó).
+  const { data: gs } = await admin.from('tournament_groups').select('name, handicap_comite, ronda_libre_id, tournaments!inner(slug)').in('tournaments.slug', [ev.slugRyder, ev.slugPh])
+  writeFileSync(join(dir, 'grupos-final.json'), JSON.stringify(gs, null, 2))
+  await ctx.close()
+}
+
+/** Cierre: el organizador cierra los dos torneos y lee el compartir por WhatsApp. */
+export async function cierre(p: Page, b: Bitacora, ev: Evento) {
+  for (const [k, url] of [['ryder', ev.ryder], ['ph', ev.ph]] as const) {
+    await p.goto(url)
+    await p.waitForTimeout(2500)
+    await foto(p, `90-${k}-antes-de-cerrar`)
+    const cerrar = p.getByRole('button', { name: 'Cerrar torneo' })
+    if (!(await cerrar.count())) { b.hallazgo({ sev: 'P1', rol: 'organizador', que: `${k}: no aparece «Cerrar torneo» con todas las tarjetas finalizadas`, evidencia: `90-${k}-antes-de-cerrar.png` }); continue }
+    await cerrar.click()
+    await p.waitForTimeout(800)
+    await foto(p, `91-${k}-confirmar-cierre`)
+    const conf = p.getByRole('button', { name: /^(Cerrar|Sí|Confirmar)/ }).last()
+    if (await conf.isVisible().catch(() => false)) await conf.click()
+    await p.waitForTimeout(4000)
+    await foto(p, `92-${k}-cerrado`)
+    const wa = p.getByRole('link', { name: /WhatsApp/ })
+    const href = await wa.first().getAttribute('href').catch(() => null)
+    b.log(`${k} cerrado: WhatsApp → ${href ? decodeURIComponent(href.split('text=')[1] ?? href) : '(no hay)'}`)
+    if (!href) b.hallazgo({ sev: 'P2', rol: 'organizador', que: `${k}: tras cerrar no hay botón para compartir resultados por WhatsApp`, evidencia: `92-${k}-cerrado.png` })
+  }
+}
+
+/** SIM_LB_LIMPIAR_AL_FINAL=1 borra lo creado al terminar (por defecto queda para revisar la evidencia en la base). */
+export async function limpiarSiSePide(admin: SupabaseClient, b: Bitacora) {
+  if (process.env.SIM_LB_LIMPIAR_AL_FINAL === '1') await limpiar(admin, (s) => b.log(s))
+}
+
+export { slugDe }

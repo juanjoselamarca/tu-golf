@@ -56,17 +56,20 @@ export const MATCHES: Array<{ id: string; junior: string; senior: string; valor:
   { id: 'M6', junior: 'j6', senior: 's6', valor: 1, anotador: 's6' },
 ]
 
-/** Parejas del Padre-Hijo (10-18): [hijo, padre, hcp que escribe el comité]. Salidas de 2 parejas. */
-export const PAREJAS: Array<{ id: string; hijo: string; padre: string; hcp: number; salida: number; anotador: string }> = [
-  { id: 'P1', hijo: 'j1', padre: 's1', hcp: 3, salida: 1, anotador: 's1' },
-  { id: 'P2', hijo: 'j2', padre: 's2', hcp: 7, salida: 1, anotador: 's1' },
-  { id: 'P3', hijo: 'j3', padre: 's3', hcp: 10, salida: 2, anotador: 'j3' },
-  { id: 'P4', hijo: 'j4', padre: 's4', hcp: 8, salida: 2, anotador: 'j3' },
-  { id: 'P5', hijo: 'j5', padre: 's5', hcp: 8, salida: 3, anotador: 's5' },
-  { id: 'P6', hijo: 'j6', padre: 's6', hcp: 12, salida: 3, anotador: 's5' },
-  { id: 'P7', hijo: 'j7', padre: 'p7', hcp: 15, salida: 4, anotador: 'j7' },
-  { id: 'P8', hijo: 'j8', padre: 'p8', hcp: 14, salida: 4, anotador: 'j7' },
+/** Parejas del Padre-Hijo (10-18). `comite`: HCP de 18 hoyos que escribe el comité (null = calculado 35/15). La regla es
+ *  POR PAREJA (decisión 02-dic): unas con número del comité, otras calculadas. Salidas de 2 parejas, un anotador por salida. */
+export const PAREJAS: Array<{ id: string; hijo: string; padre: string; comite: number | null; salida: number; anotador: string }> = [
+  { id: 'P1', hijo: 'j1', padre: 's1', comite: 3, salida: 1, anotador: 's1' },
+  { id: 'P2', hijo: 'j2', padre: 's2', comite: null, salida: 1, anotador: 's1' },
+  { id: 'P3', hijo: 'j3', padre: 's3', comite: 10, salida: 2, anotador: 'j3' },
+  { id: 'P4', hijo: 'j4', padre: 's4', comite: null, salida: 2, anotador: 'j3' },
+  { id: 'P5', hijo: 'j5', padre: 's5', comite: null, salida: 3, anotador: 's5' },
+  { id: 'P6', hijo: 'j6', padre: 's6', comite: 12, salida: 3, anotador: 's5' },
+  { id: 'P7', hijo: 'j7', padre: 'p7', comite: null, salida: 4, anotador: 'j7' },
+  { id: 'P8', hijo: 'j8', padre: 'p8', comite: 14, salida: 4, anotador: 'j7' },
 ]
+/** Índice con el que queda inscrito el junior sin índice (lo carga y se reinscribe, como en la vida real). */
+export const INDICE_REINSCRITO = 22.0
 
 export const TODOS = [...JUNIORS, ...SENIORS, ...EXTRA_PH]
 export const jugador = (clave: string) => TODOS.find((x) => x.clave === clave)!
