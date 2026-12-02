@@ -22,7 +22,7 @@ export function mensajeDelError(codigo: string | undefined): string {
   }
 }
 
-/** Una relectura de fondo que falla se reintenta UNA vez pasado este tiempo (señal mala en el club). */
+/** Una lectura automática que falla (la inicial o la del cambio de status) se reintenta UNA vez pasado este tiempo. */
 export const REINTENTO_RELECTURA_MS = 4_000
 
 export interface EstadoDosFormatos {
@@ -117,7 +117,9 @@ export function useTorneoDosFormatos(slug: string, estadoDelTorneo?: string) {
       headers: body ? { 'Content-Type': 'application/json' } : undefined,
       body: body ? JSON.stringify(body) : undefined,
     })
-    if (r.ok) escrituras.current += 1
+    // También sin respuesta clara (red, plazo): pudo haber llegado, así que un GET en vuelo ya no es confiable.
+    // Un error con código (409, 403) es definitivo: no cambió nada en el servidor.
+    if (r.ok || r.codigo === undefined) escrituras.current += 1
     setEstado(e => r.ok
       ? { ...e, guardando: false, error: null, vinculo: r.datos.vinculo, candidatos: r.datos.candidatos }
       : { ...e, guardando: false, error: mensajeDelError(r.codigo) })

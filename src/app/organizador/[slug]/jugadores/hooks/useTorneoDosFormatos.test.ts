@@ -124,6 +124,26 @@ describe('useTorneoDosFormatos', () => {
     expect(result.current.vinculo?.slug).toBe('lb-open-x')
   })
 
+  it('el reintento automático es uno solo y no corre tras desmontar', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      fetchMock.mockImplementation(() => Promise.reject(new TypeError('Failed to fetch')))
+      const { unmount } = renderHook(() => useTorneoDosFormatos('ryder', 'draft'))
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+      await act(async () => { await vi.advanceTimersByTimeAsync(REINTENTO_RELECTURA_MS * 3) })
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+      unmount()
+      const { unmount: unmount2 } = renderHook(() => useTorneoDosFormatos('ryder', 'draft'))
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3))
+      unmount2()
+      await act(async () => { await vi.advanceTimersByTimeAsync(REINTENTO_RELECTURA_MS * 2) })
+      expect(fetchMock).toHaveBeenCalledTimes(3)
+    } finally {
+      fetchMock.mockReset()
+      vi.useRealTimers()
+    }
+  })
+
   it('una relectura de fondo que falla se reintenta una vez y deja la tarjeta al día', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
