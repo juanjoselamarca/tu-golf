@@ -6,7 +6,7 @@ import { normalizeStrokeIndexMap } from '@/golf/core/stroke-index'
 import { hoyosPorMarcarAlFinalizar, scoreDelHoyo } from '@/golf/ronda-libre/tarjeta-historica'
 import { hoyosQueNadieJugoEnLaTimba, hoyosQueNoSeRellenan, hoyosQueQuedanSinJugarEnLaTimba, grupoAlDiaEnHoyo } from '@/golf/ronda-libre/hoyos-sin-rellenar'
 import { golpesALaDiferenciaDelMasBajo, type MatchResult } from '@/golf/formats/match-play'
-import { golpesDelMatchEnHoyo } from '@/golf/ronda-libre/match-de-la-ronda'
+import { golpesDelMatchEnHoyo, matchDecidido } from '@/golf/ronda-libre/match-de-la-ronda'
 import { hoyosAnotados, puedeFinalizar, totalesDeTarjeta, type TotalesDeTarjeta } from '@/golf/ronda-libre/progreso-de-ronda'
 import { etiquetaDeModalidad } from '@/golf/ronda-libre/etiqueta-modalidad'
 import { hoyosDeBolaCompartida, isSharedBallFormat, netoSeAplicaAlTotal, totalesBolaCompartida, type TotalesBolaCompartida } from '@/golf/formats'
@@ -169,7 +169,7 @@ export function useGrupoScoreboard(input: {
 
     const maxThru = Math.max(...tarjetas.map(t => t.anotados), 0)
     // Match play decidido (4&3): se cierra sin pasar por los hoyos que no se juegan.
-    const canFinalize = puedeFinalizar(maxThru, isLastHole, matchResult?.isFinished === true)
+    const canFinalize = puedeFinalizar(maxThru, isLastHole, matchDecidido(matchResult))
     // Timba libre y Skins: al cerrar, un hoyo vacío es «no jugado», no un par inventado (en un juego con plata, un par
     // inventado decide un hoyo). Solo el hoyo en pantalla se rellena si alguien ya lo anotó. Skins: spec «Pozo y
     // liquidación», un hoyo sin anotar al cierre no se liquida solo.

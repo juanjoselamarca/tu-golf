@@ -116,6 +116,18 @@ function perspectivaEnElMatch(jugadores: ReadonlyArray<{ id: string }>, jugadorI
 }
 
 /**
+ * ¿El scorer trata el match como decidido? `MatchResult.isFinished` (un lado gana por más hoyos de los que quedan, o se
+ * jugaron todos) Y ningún hoyo del match quedó sin anotar antes del cierre. Con un hueco (hoyo 3 saltado y 4 arriba tras
+ * anotar 6) el resultado anunciado podría cambiar al anotarlo: no se pinta el resultado ni se ofrece cerrar como match
+ * decidido hasta completarlo. Fuente única del scorer (aviso, «Finalizar match», hoja); la copa y el en vivo usan
+ * `matchDeCopaTerminado`.
+ */
+export function matchDecidido(match: MatchResult | null): boolean {
+  if (!match?.isFinished) return false
+  return !match.holes.some(d => d.result === 'not_played' && !d.afterMatchEnd)
+}
+
+/**
  * Lo que el scorer dice de un match ya decidido (`MatchResult.isFinished`: un lado gana por más hoyos de los que
  * quedan, 4&3, o se jugaron todos): «Benja gana 4&3», «Benja gana 1 UP» o «Match empatado». `null` mientras se
  * juega: si una corrección devuelve el match a estar vivo, el aviso desaparece solo. `match` debe venir de
@@ -126,7 +138,7 @@ export function resultadoDelMatchDecidido(
   match: MatchResult | null,
   jugadores: ReadonlyArray<{ id: string; nombre: string }>,
 ): string | null {
-  if (!match?.isFinished) return null
+  if (!match || !matchDecidido(match)) return null
   if (match.winner == null) return 'Match empatado'
   const par = parDelMatch(jugadores)
   const ganador = match.winner === 'a' ? par?.[0] : par?.[1]

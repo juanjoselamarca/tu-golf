@@ -69,8 +69,22 @@ test('match decidido 4&3: la tarjeta dice el resultado y se cierra sin recorrer 
     await page.evaluate(() => document.documentElement.removeAttribute('data-theme'))
   }
 
+  // Revisión Fable 02-dic: en el 7 (fuera del match) no hay golpes que anotar: «No se juega» y − / + deshabilitados.
+  await page.locator('[data-hoyo="7"]').click()
+  await expect(page.getByText('No se juega')).toHaveCount(2)
+  for (const boton of await page.getByRole('button', { name: '+', exact: true }).all()) await expect(boton).toBeDisabled()
+
+  // Corrigiendo un hoyo que el match sí jugó: «Siguiente» vuelve (secundario) junto a «Finalizar match».
+  await page.locator('[data-hoyo="5"]').click()
+  await expect(page.getByRole('button', { name: /Siguiente/ })).toBeVisible()
+  await expect(finalizar).toBeVisible()
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: '.claude/shots/match-decidido-corrigiendo.png' })
+  await page.locator('[data-hoyo="7"]').click()
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: '.claude/shots/match-decidido-hoyo7.png' })
+
   await finalizar.click()
   await expect(page.getByText('¿Finalizar el match?')).toBeVisible()
+  await expect(page.getByText(`${ANA} gana 4&3`).last()).toBeVisible()
   if (process.env.E2E_SHOTS) await page.screenshot({ path: '.claude/shots/match-decidido-hoja.png' })
   await page.getByRole('button', { name: 'Finalizar', exact: true }).click()
 

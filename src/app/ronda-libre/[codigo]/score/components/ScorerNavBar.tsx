@@ -14,15 +14,25 @@ interface ScorerNavBarProps {
   onPrev: () => void
   onNext: () => void
   onFinalize: () => void
+  /**
+   * Match play decidido (4&3, `matchDecidido`): «Finalizar match» es la acción principal desde cualquier hoyo y
+   * «Siguiente» solo se ofrece hacia un hoyo que el match sí jugó (para corregir). Igual que `GrupoNavBar`.
+   */
+  matchDecidido?: boolean
+  /** Con el match decidido: ¿el hoyo siguiente se jugó? (`hoyoFueraDelMatch`). Sin match, no se mira. */
+  siguienteSeJuega?: boolean
   theme: ScorerTheme
 }
 
-/** Barra inferior: Anterior / Siguiente / Finalizar (secundario desde el 9, primario en el último). */
+/** Barra inferior: Anterior / Siguiente / Finalizar (secundario desde el 9; primario en el último o con el match decidido). */
 export function ScorerNavBar({
   currentHoleIdx, isLastHole, canFinalize, finalizando, descartando,
-  onPrev, onNext, onFinalize, theme,
+  onPrev, onNext, onFinalize, matchDecidido = false, siguienteSeJuega = true, theme,
 }: ScorerNavBarProps) {
   const finalizarInactivo = finalizando || descartando
+  const cierreMatch = matchDecidido && canFinalize
+  const finalizarPrincipal = isLastHole || cierreMatch
+  const conSiguiente = !isLastHole && (!cierreMatch || siguienteSeJuega)
   return (
     <div style={{
       flexShrink: 0, background: theme.navBg,
@@ -44,44 +54,45 @@ export function ScorerNavBar({
           }}
         >{'←'} Anterior</button>
       )}
-      {/* Primary button: Siguiente or Finalizar (on last hole) */}
-      {!isLastHole && (
+      {/* Primary button: Siguiente (secundario o fuera con el match decidido) or Finalizar (on last hole) */}
+      {conSiguiente && (
         <button
           onTouchStart={() => {}}
           onClick={onNext}
           disabled={finalizando}
           aria-label="Siguiente hoyo"
           style={{
-            flex: 2, padding: '14px', minHeight: '48px',
-            background: 'var(--brand)', color: 'var(--brand-dark)',
-            border: 'none', borderRadius: '12px', fontSize: '16px', fontWeight: 600,
+            flex: cierreMatch ? 1 : 2, padding: cierreMatch ? '12px' : '14px', minHeight: '48px',
+            background: cierreMatch ? 'transparent' : 'var(--brand)', color: cierreMatch ? 'var(--brand-on-bg)' : 'var(--brand-dark)',
+            border: cierreMatch ? '1px solid rgba(196,153,42,0.4)' : 'none', borderRadius: '12px',
+            fontSize: cierreMatch ? '14px' : '16px', fontWeight: cierreMatch ? 500 : 600, whiteSpace: 'nowrap',
             cursor: finalizando ? 'wait' : 'pointer', opacity: finalizando ? 0.5 : 1, WebkitTapHighlightColor: 'transparent',
             touchAction: 'manipulation', letterSpacing: '0.01em',
           }}
-        >Siguiente {'→'}</button>
+        >{cierreMatch ? 'Siguiente' : <>Siguiente {'→'}</>}</button>
       )}
-      {/* Finalize button: secondary from hole 9, primary on last hole */}
+      {/* Finalize button: secondary from hole 9, primary on last hole or with the match decided */}
       {canFinalize && (
         <button
           onTouchStart={() => {}}
           onClick={onFinalize}
           disabled={finalizarInactivo}
           aria-busy={finalizando}
-          aria-label={finalizando ? 'Finalizando ronda' : 'Finalizar ronda'}
+          aria-label={finalizando ? 'Finalizando ronda' : cierreMatch ? 'Finalizar match' : 'Finalizar ronda'}
           style={{
-            flex: isLastHole ? 2 : 1, padding: isLastHole ? '14px' : '12px',
-            background: isLastHole ? 'var(--brand)' : 'transparent',
-            color: isLastHole ? 'var(--brand-dark)' : 'var(--brand-on-bg)',
-            border: isLastHole ? 'none' : '1px solid rgba(196,153,42,0.4)',
+            flex: finalizarPrincipal ? 2 : 1, padding: finalizarPrincipal ? '14px' : '12px',
+            background: finalizarPrincipal ? 'var(--brand)' : 'transparent',
+            color: finalizarPrincipal ? 'var(--brand-dark)' : 'var(--brand-on-bg)',
+            border: finalizarPrincipal ? 'none' : '1px solid rgba(196,153,42,0.4)',
             borderRadius: '12px',
-            fontSize: isLastHole ? '16px' : '13px',
-            fontWeight: isLastHole ? 600 : 500,
+            fontSize: finalizarPrincipal ? '16px' : '13px',
+            fontWeight: finalizarPrincipal ? 600 : 500,
             cursor: finalizando ? 'wait' : descartando ? 'not-allowed' : 'pointer', opacity: finalizarInactivo ? 0.7 : 1,
             WebkitTapHighlightColor: 'transparent',
-            touchAction: 'manipulation', letterSpacing: '0.01em',
+            touchAction: 'manipulation', letterSpacing: '0.01em', minHeight: '48px', whiteSpace: 'nowrap',
             transition: 'background 0.3s ease',
           }}
-        >{finalizando ? 'Finalizando...' : 'Finalizar ronda ✓'}</button>
+        >{finalizando ? 'Finalizando...' : cierreMatch ? 'Finalizar match' : 'Finalizar ronda ✓'}</button>
       )}
     </div>
   )

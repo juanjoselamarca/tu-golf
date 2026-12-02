@@ -254,7 +254,8 @@ export function avisoEquipoIncompletoAlTerminar(nombreEquipo: string, hoyo: numb
 
 /**
  * Hoja de Finalizar del scorer de grupo: Timba y Skins dicen qué hoyos quedan sin jugar; el resto, cuántos hoyos se
- * marcan como par (o, con el match play decidido, «¿Finalizar el match?»).
+ * marcan como par (o, con el match play decidido, «¿Finalizar el match?» y el resultado debajo: es el último punto
+ * para ver un marcador mal anotado antes de cerrar un punto de la copa).
  */
 export function hojaFinalizarGrupo(input: {
   esTimba: boolean
@@ -263,10 +264,11 @@ export function hojaFinalizarGrupo(input: {
   hoyosNadieJugoTimba: readonly number[]
   parEnPantallaTimba: { hoyo: number; nombres: readonly string[] } | null
   hoyosPorMarcar: number
-  matchDecidido: boolean
+  /** `resultadoDelMatchDecidido` («Anita gana 4&3»); null mientras el match se juega. */
+  resultadoMatch: string | null
 }): { titulo: string; detalle: string | undefined } {
-  const { esTimba, esSkins, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, hoyosPorMarcar, matchDecidido } = input
+  const { esTimba, esSkins, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, hoyosPorMarcar, resultadoMatch } = input
   if (esTimba) return hojaFinalizarTimba({ hoyosSinJugar: hoyosSinJugarTimba, hoyosQueNadieJugo: hoyosNadieJugoTimba, parEnPantalla: parEnPantallaTimba })
   if (esSkins) return hojaFinalizarSkins({ hoyosSinAnotar: hoyosSinJugarTimba, parEnPantalla: parEnPantallaTimba })
-  return { titulo: textoConfirmarFinalizar(hoyosPorMarcar, matchDecidido), detalle: undefined }
+  return { titulo: textoConfirmarFinalizar(hoyosPorMarcar, resultadoMatch != null), detalle: resultadoMatch ?? undefined }
 }

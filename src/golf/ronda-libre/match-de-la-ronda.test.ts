@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { CONCEDE } from '@/golf/formats/match-play'
-import { hoyoFueraDelMatch, hoyosSinTerminarDeJugador, matchDeLaRonda, resultadoDelMatchDecidido } from './match-de-la-ronda'
+import { hoyoFueraDelMatch, hoyosSinTerminarDeJugador, matchDecidido, matchDeLaRonda, resultadoDelMatchDecidido } from './match-de-la-ronda'
 
 const hoyos = [1, 2, 3].map(n => ({ numero: n, par: 4, stroke_index: n }))
 const ronda = (extra: Record<string, unknown> = {}) => ({
@@ -80,6 +80,24 @@ describe('resultadoDelMatchDecidido / hoyoFueraDelMatch — Ryder a 9 hoyos (LB 
   it('corregir un hoyo que deja el match vivo borra el resultado', () => {
     expect(resultadoDelMatchDecidido(match(decididoA, decididoB), jugadores)).not.toBeNull()
     expect(resultadoDelMatchDecidido(match({ ...decididoA, 2: 5 }, decididoB), jugadores)).toBeNull()
+  })
+
+  it('revisión Fable 02-dic: con un hoyo del match sin anotar no se da por decidido (el resultado podría cambiar)', () => {
+    // Ana gana 1, 2, 4 y 5; el 3 quedó sin anotar; empatan el 6 y el 7: 4 arriba con 2 por jugar más el 3 pendiente.
+    const a = { 1: 3, 2: 3, 4: 3, 5: 3, 6: 4, 7: 4 }
+    const b = { 1: 4, 2: 4, 4: 4, 5: 4, 6: 4, 7: 4 }
+    const m = match(a, b)
+    expect(m?.isFinished).toBe(true)
+    expect(matchDecidido(m)).toBe(false)
+    expect(resultadoDelMatchDecidido(m, jugadores)).toBeNull()
+    // Anotado el 3, sí.
+    expect(matchDecidido(match({ ...a, 3: 4 }, { ...b, 3: 4 }))).toBe(true)
+  })
+
+  it('matchDecidido: sin match o en juego, false', () => {
+    expect(matchDecidido(null)).toBe(false)
+    expect(matchDecidido(match({ 1: 3 }, { 1: 4 }))).toBe(false)
+    expect(matchDecidido(match(decididoA, decididoB))).toBe(true)
   })
 
   it('9 hoyos jugados: «1 UP» o «Match empatado»', () => {

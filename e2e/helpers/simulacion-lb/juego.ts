@@ -245,7 +245,8 @@ async function siguiente(p: Page, cont: { n: number }) {
 }
 
 async function finalizar(p: Page, b: Bitacora, rol: string, cont: { n: number }, fotoNombre: string) {
-  const fin = p.getByRole('button', { name: 'Finalizar ronda' })
+  // Match decidido antes del 9: el botón dice «Finalizar match» (PR del match decidido, 02-dic).
+  const fin = p.getByRole('button', { name: /^Finalizar (ronda|match)$/ })
   if (!(await fin.isVisible().catch(() => false))) {
     await foto(p, `${fotoNombre}-sin-finalizar`)
     // Como en la cancha: avanza con «Siguiente» por los hoyos que no se juegan hasta encontrar cómo terminar.
@@ -501,12 +502,12 @@ function verificar(b: Bitacora, e: ReturnType<typeof esperado>, api: { ryder: Ap
     if (copa.marcador.oficial[j] !== e.copa.junior || copa.marcador.oficial[sn] !== e.copa.senior) p0(`Copa distinta: ${lin}`)
     else ok.push(lin)
   }
-  // Padre-Hijo en main: el número del comité se aplica TAL CUAL en los 9 hoyos (la conversión está en el PR #964).
+  // Padre-Hijo: el HCP del comité es de 18 y se convierte a la vuelta jugada (PR #964, mergeado 02-dic).
   for (const pa of e.parejas) {
     const t = api.ph?.teams?.find((x) => x.name === nombrePareja(pa.id))
     const gross = pa.gross.reduce((s: number, x: number) => s + x, 0)
-    const hcpMain = comites[pa.id] ?? pa.juego
-    const lin = `${pa.id} gross ${gross} − ${hcpMain} = ${gross - hcpMain} · API ${t?.team_total} (thru ${t?.thru}) · con la conversión del PR #964: ${gross - pa.juego}`
+    const hcpMain = pa.juego
+    const lin = `${pa.id} gross ${gross} − ${hcpMain} = ${gross - hcpMain} · API ${t?.team_total} (thru ${t?.thru}) (HCP comité de 18: ${comites[pa.id] ?? '—'})`
     if (!t) { p0(`${pa.id}: la pareja no está en la API`); continue }
     if (t.team_scores_per_hole.join(',') !== pa.gross.join(',')) p0(`${pa.id}: golpes por hoyo distintos: app ${t.team_scores_per_hole.join(',')} vs ${pa.gross.join(',')}`)
     if (t.team_total !== gross - hcpMain) p0(`${pa.id}: neto distinto. ${lin}`)

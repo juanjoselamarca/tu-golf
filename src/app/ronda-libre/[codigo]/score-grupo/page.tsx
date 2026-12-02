@@ -79,6 +79,7 @@ import { useRetirosDelScorer } from './hooks/useRetirosDelScorer'
 import { useRetomarConLosRetiros } from './hooks/useRetomarConLosRetiros'
 import { useReleerSiCambianLosJugadoresDelSkins } from './hooks/useReleerSiCambianLosJugadoresDelSkins'
 import { AvisoMarcasRechazadas } from '../components/timba/AvisoMarcasRechazadas'
+import { resultadoDelMatchDecidido } from '@/golf/ronda-libre/match-de-la-ronda'
 
 const SIN_JUGADORES: Jugador[] = []
 /** Padding superior del panel Juego: el encabezado fijo de la tabla sube lo mismo para pegarse al borde. */
@@ -563,7 +564,7 @@ function ScorerDeGrupo() {
 
       {confirmFinalize && (
         <ConfirmarFinalizarHoja
-          {...hojaFinalizarGrupo({ esTimba, esSkins, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, hoyosPorMarcar, matchDecidido: matchResult?.isFinished === true })}
+          {...hojaFinalizarGrupo({ esTimba, esSkins, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, hoyosPorMarcar, resultadoMatch: resultadoDelMatchDecidido(matchResult, jugadores) })}
           onConfirmar={() => cerrarSiNoFrena(finalizeRound, () => setConfirmFinalize(false))}
           onCancelar={() => setConfirmFinalize(false)}
         />

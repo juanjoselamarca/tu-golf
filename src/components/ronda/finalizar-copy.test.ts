@@ -103,10 +103,10 @@ describe('textoFaltaQueTerminen (vista en vivo, un celular por equipo)', () => {
 describe('hojaFinalizarGrupo — match play decidido', () => {
   const base = { esTimba: false, esSkins: false, hoyosSinJugarTimba: [], hoyosNadieJugoTimba: [], parEnPantallaTimba: null, hoyosPorMarcar: 0 }
   it('con el match decidido la hoja pregunta por el match; sin él, por la ronda', () => {
-    expect(hojaFinalizarGrupo({ ...base, matchDecidido: true }).titulo).toBe('¿Finalizar el match?')
-    expect(hojaFinalizarGrupo({ ...base, matchDecidido: false }).titulo).toBe('¿Finalizar ronda?')
+    expect(hojaFinalizarGrupo({ ...base, resultadoMatch: 'Anita gana 4&3' })).toEqual({ titulo: '¿Finalizar el match?', detalle: 'Anita gana 4&3' })
+    expect(hojaFinalizarGrupo({ ...base, resultadoMatch: null })).toEqual({ titulo: '¿Finalizar ronda?', detalle: undefined })
   })
   it('si quedan hoyos por marcar como par, eso manda (no se esconde)', () => {
-    expect(hojaFinalizarGrupo({ ...base, hoyosPorMarcar: 1, matchDecidido: true }).titulo).toBe('¿Marcar 1 hoyo como par y finalizar?')
+    expect(hojaFinalizarGrupo({ ...base, hoyosPorMarcar: 1, resultadoMatch: 'Anita gana 4&3' }).titulo).toBe('¿Marcar 1 hoyo como par y finalizar?')
   })
 })

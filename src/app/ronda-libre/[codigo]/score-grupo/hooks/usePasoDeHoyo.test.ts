@@ -137,6 +137,14 @@ describe('usePasoDeHoyo, vuelta 2 Fable: el freno usa el mismo predicado que el 
     expect(abierto.result.current.noSeJuega('j1')).toBe(false)
   })
 
+  it('revisión Fable 02-dic: en ronda libre (no torneo) el hoyo fuera del match tampoco se anota', () => {
+    const { result } = renderHook(() => usePasoDeHoyo(match({ esTarjetaDeTorneo: false, currentHole: 8 })))
+    expect(result.current.sinValorPorDefecto).toBe(false)
+    expect(result.current.noSeJuega('j1')).toBe(true)
+    const dentro = renderHook(() => usePasoDeHoyo(match({ esTarjetaDeTorneo: false, currentHole: 7 })))
+    expect(dentro.result.current.noSeJuega('j1')).toBe(false)
+  })
+
   it('al cerrar, los hoyos de atrás se miran con `sinParAutomatico` (el mismo conjunto que el cierre no rellena)', () => {
     const lleno = Object.fromEntries(ORDEN.map(h => [String(h), 4]))
     const sinEl4 = Object.fromEntries(ORDEN.filter(h => h !== 4).map(h => [String(h), 4]))
