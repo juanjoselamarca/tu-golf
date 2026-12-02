@@ -84,6 +84,11 @@ async function crearTorneoPorUI(p: Page, b: Bitacora, cfg: ConfigTorneo): Promis
   await main.locator('div[style*="cursor: pointer"]', { hasText: 'Los Leones' }).first().click()
   await main.getByRole('combobox', { name: 'Hoyos' }).selectOption({ label: cfg.hoyos })
   await p.waitForTimeout(1500)
+  // Tees: en el LB cada jugador juega su tee (negras/azul/blanco/rojo). «Cada jugador elige su tee» (el default) no lo
+  // pide en ninguna inscripción y deja tee_id vacío: el organizador elige «Manual» y lo asigna en el panel.
+  const manual = main.locator('input[name="tee-mode"][value="manual"]')
+  if (await manual.count()) await manual.check({ force: true })
+  else b.hallazgo({ sev: 'P1', rol: 'organizador', que: 'El editor no ofrece el modo de tee «Manual»', evidencia: `${cfg.foto}-b-editor-lleno.png` })
   await foto(p, `${cfg.foto}-b-editor-lleno`)
   const crear = p.getByRole('button', { name: /Crear torneo/i })
   b.log(`crear habilitado=${await crear.isEnabled()}`)

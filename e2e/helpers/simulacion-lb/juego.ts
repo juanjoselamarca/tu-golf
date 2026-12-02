@@ -57,7 +57,8 @@ async function asignarTees(p: Page, b: Bitacora, claves: string[], torneo: strin
     if (!(await sel.count())) { sinAsignar.push(jj.nombre); continue }
     const opciones = await sel.locator('option').evaluateAll((os) => os.map((o) => ({ v: (o as HTMLOptionElement).value, t: (o.textContent ?? '').trim().toLowerCase() })))
     const nombreTee = jj.tee === 'negras' ? 'negr' : jj.tee
-    const op = opciones.find((o) => o.v && o.t.startsWith(nombreTee))
+    const delTee = opciones.filter((o) => o.v && o.t.startsWith(nombreTee))
+    const op = (jj.genero === 'F' ? delTee.find((o) => o.t.includes('damas')) : delTee.find((o) => !o.t.includes('damas'))) ?? delTee[0]
     if (!op) { b.log(`${torneo}: sin tee «${jj.tee}» para ${jj.nombre}; opciones ${JSON.stringify(opciones.map((o) => o.t))}`); sinAsignar.push(jj.nombre); continue }
     await sel.selectOption(op.v)
     await p.waitForTimeout(500)
@@ -275,6 +276,11 @@ async function jugarMatch(browser: Browser, b: Bitacora, ev: Evento, k: number) 
       const cont = { n: 0 }
       if (m.id === 'M6' && h === 3) { await ctx.setOffline(true); b.log(`${rol}: sin señal desde el hoyo 4`) }
       if (m.id === 'M6' && h === 6) { await ctx.setOffline(false); b.log(`${rol}: vuelve la señal en el hoyo 7`); await p.waitForTimeout(3000) }
+      if (h > 0 && (await p.getByText('No se juega').first().isVisible().catch(() => false))) {
+        b.log(`${rol}: la app dio el match por terminado tras el hoyo ${h} (el oráculo lo termina en el ${fin}): hoyo ${h + 1} «No se juega»`)
+        await foto(p, `${fotoBase}-h${h + 1}-no-se-juega`)
+        break
+      }
       const par = PAR_LEONES[h]
       const gj = t.junior[h], gs = t.senior[h]
       if (gj === 'gana-a' || gj === 'gana-b' || gs === 'gana-a' || gs === 'gana-b') {
