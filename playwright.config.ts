@@ -86,6 +86,7 @@ export default defineConfig({
         'torneo-live-api.spec.ts',
         'ronda-libre-equipos-leaderboard.spec.ts',
         'scorer-match-play.spec.ts',
+        'score-grupo-match-decidido.spec.ts',
         'torneo-invitado-join-claim.spec.ts',
         'organizador-hoja-salida.spec.ts',
         'ronda-libre-neto-leaderboard.spec.ts',
