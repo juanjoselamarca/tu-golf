@@ -75,25 +75,26 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
             HCP pareja
           </div>
           {delComite && (
-            <div style={{ fontSize: '12px', color: 'var(--text-2)', marginTop: '2px' }}>
+            <div style={{ fontSize: '12px', color: 'var(--text-2)', marginTop: '2px', whiteSpace: 'nowrap' }}>
               Comité{calculado !== null ? ` · calculado ${calculado}` : ''}
             </div>
           )}
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           {delComite && editable && (
             <button
               type="button"
               onClick={() => void confirmar(null)}
               disabled={guardando}
               style={{
-                minHeight: '44px', padding: '0 10px', borderRadius: '8px', border: 'none', background: 'transparent',
-                color: 'var(--brand-on-bg)', fontSize: '13px', fontWeight: 600, cursor: guardando ? 'wait' : 'pointer',
+                minHeight: '44px', padding: '0', marginTop: '2px', border: 'none', background: 'transparent',
+                color: 'var(--brand-on-bg)', fontSize: '13px', fontWeight: 600, whiteSpace: 'nowrap',
+                cursor: guardando ? 'wait' : 'pointer',
               }}
             >
               Usar calculado
             </button>
           )}
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', flexShrink: 0 }}>
           <label
             style={{
               position: 'relative', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',

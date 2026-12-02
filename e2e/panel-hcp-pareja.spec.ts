@@ -87,7 +87,7 @@ test('el comité fija y suelta el HCP de una pareja, y el inicio lo respeta por 
   const calculadoSoto = Number(await soto.inputValue())
   expect(Number.isInteger(calculadoSoto)).toBe(true)
   await expect(page.getByText(/^Comité · calculado \d+$/)).toHaveCount(1)
-  await perez.scrollIntoViewIfNeeded()
+  await perez.evaluate((el) => el.scrollIntoView({ block: 'center' }))
   if (capturas) await page.screenshot({ path: `${capturas}/hcp-pareja-1-inicial.png` })
 
   // El comité fija Los Soto.
@@ -96,13 +96,14 @@ test('el comité fija y suelta el HCP de una pareja, y el inicio lo respeta por 
   await soto.press('Enter')
   await expect.poll(() => comiteDe('Los Soto'), { timeout: 15_000 }).toBe(fijado)
   await expect(page.getByText(/^Comité · calculado \d+$/)).toHaveCount(2)
-  await soto.scrollIntoViewIfNeeded()
+  await soto.evaluate((el) => el.scrollIntoView({ block: 'center' }))
   if (capturas) await page.screenshot({ path: `${capturas}/hcp-pareja-2-dos-fijadas.png` })
 
   // Fuera de rango: avisa y no escribe.
   await soto.fill('40')
   await soto.press('Enter')
   await expect(page.getByRole('alert').filter({ hasText: 'Va de 0 a 36, sin decimales.' })).toBeVisible()
+  await soto.evaluate((el) => el.scrollIntoView({ block: 'center' }))
   if (capturas) await page.screenshot({ path: `${capturas}/hcp-pareja-3-fuera-de-rango.png` })
   expect(await comiteDe('Los Soto')).toBe(fijado)
   await soto.fill(String(fijado))
