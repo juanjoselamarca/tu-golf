@@ -134,9 +134,11 @@ export function formatLabel(formato: FormatoJuego | string, modo?: ModoJuego | s
   if (esFormatoSkins(formato)) return modo === 'neto' ? `${NOMBRE_FORMATO_SKINS} ${nombreDelModo(modo)}` : NOMBRE_FORMATO_SKINS
   const meta = FORMAT_META[formato as FormatoJuego]
   const base = meta?.label ?? 'Stroke Play'
-  // Stableford + Match Play son SIEMPRE neto en Golfers+ (cultura Chile / R&A)
-  // → no tiene sentido mostrar el sufijo "Neto" porque es redundante
-  if (formato === 'stableford' || formato === 'match_play') return base
+  // Stableford no lleva sufijo, ni en gross ni en neto (pendiente: igualarlo a match play, que sí dice el neto).
+  if (formato === 'stableford') return base
+  // Match Play se juega gross (libre) o neto (Pro): el neto se dice, el gross queda como «Match Play», igual que
+  // `etiquetaDeModalidad`. Antes ambos decían «Match Play» y el Ryder neto del LB Open no se distinguía (02-dic).
+  if (formato === 'match_play') return modo === 'neto' ? `${base} ${nombreDelModo('neto')}` : base
   if (modo === 'neto' || modo === 'gross') return `${base} ${nombreDelModo(modo)}`
   return base
 }

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { SITE_URL } from '@/lib/site-url'
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 
@@ -23,7 +24,7 @@ describe('TournamentInvitationCard', () => {
 
   it.each(TORNEO_VISIBLE_PUBLICO_STATUSES)('con el torneo visible (%s) ofrece QR, WhatsApp y el link de /unirse', (status) => {
     render(<TournamentInvitationCard slug="lb-open" codigo="ABC123" tournamentName="LB Open" status={status} />)
-    expect(screen.getByTestId('qr').getAttribute('data-value')).toMatch(/\/torneo\/lb-open\/unirse$/)
+    expect(screen.getByTestId('qr').getAttribute('data-value')).toBe(`${SITE_URL}/torneo/lb-open/unirse`)
     expect(document.querySelector('a[href*="wa.me"]')).not.toBeNull()
     expect(screen.getByText(/Copiar link de invitación/)).toBeTruthy()
     expect(screen.queryByTestId('invitacion-borrador')).toBeNull()

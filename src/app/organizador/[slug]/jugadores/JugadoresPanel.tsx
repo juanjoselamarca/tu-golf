@@ -53,7 +53,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   const [selectedCat] = useState(categories[0]?.id || '')
   const [tournamentStatus, setTournamentStatus] = useState(tournament.status)
   const statusBadge = badgeDelStatusEscrito(tournamentStatus, 'organizer')
-  const dosFormatos = useTorneoDosFormatos(tournament.slug)
+  const dosFormatos = useTorneoDosFormatos(tournament.slug, tournamentStatus)
   const portada = dosFormatos.vinculo?.compartible ? { slug: dosFormatos.vinculo.slug, nombre: dosFormatos.vinculo.nombre } : null
 
   // Inscripción: modo búsqueda de perfil existente vs invitado sin cuenta.
@@ -297,6 +297,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
       <TournamentActionsBar
         tournamentStatus={tournamentStatus}
         slug={tournament.slug}
+        portadaSlug={portada?.slug ?? null}
         playersCount={aprobadosCount}
         motivoNoIniciar={motivoNoIniciar}
         starting={starting}

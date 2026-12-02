@@ -118,7 +118,7 @@ export function scoreColor(vsPar: number | null): string {
 
 /**
  * ¿La tarjeta del historial lleva el chip "NETO"? Solo cuando el formato es una modalidad de golpes jugada en neto.
- * Stableford y match play son siempre netos (el chip sobra). En una Timba libre el neto era el del juego de puntos:
+ * En Stableford y match play el chip sobra: el label del formato ya dice el modo (`formatLabel`). En una Timba libre el neto era el del juego de puntos:
  * la tarjeta guardada son los golpes del jugador, y el chip la haría pasar por un neto que no es.
  */
 export function llevaChipNeto(formato: string | null | undefined, modo: string | null | undefined): boolean {
