@@ -73,6 +73,19 @@ Crear datos reales contra prod, ejecutar el flujo, limpiar al final.
 
 Si cualquier paso falla → BLOQUEAR torneo y reportar a Juanjo con detalle.
 
+## 3b. Simulación del evento en la base de pruebas (~8 min, con el código que se va a promover)
+
+Para eventos con formato propio (LB Open: Ryder match play neto + Padre-Hijo scramble), correr la simulación completa
+**en local contra la base de pruebas** (nunca en prod: el spec se salta solo si no es localhost + base de pruebas):
+
+```
+node --env-file=.env.local scripts/test-db/e2e-local.mjs -- simulacion-lb-open.spec.ts --project=simulacion-lb
+```
+
+Arma los torneos por la UI, inscribe, juega con anotadores en paralelo y espectadores abiertos, y compara cada
+resultado con un oráculo calculado a mano (matches, copa, neto de parejas). Evidencia y bitácora en
+`.claude/evidencia/simulacion-lb-open/`. **Cualquier P0 o diferencia con el oráculo → BLOQUEAR** y reportar.
+
 ## 4. APIs críticas responden (2 min)
 
 GET a cada uno, validar 200 + JSON parseable:
