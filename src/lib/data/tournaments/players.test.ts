@@ -148,6 +148,21 @@ describe('fetchScorerDeTarjetaDeGrupo (LB Open 02-dic: de la espera directo a la
     expect(await fetchScorerDeTarjetaDeGrupo(mockSupabase, 't1', 'p1')).toBeNull()
   })
 
+  it('ronda de demo: null', async () => {
+    conRonda({ codigo: 'ABC123', estado: 'en_curso', es_demo: true })
+    expect(await fetchScorerDeTarjetaDeGrupo(mockSupabase, 't1', 'p1')).toBeNull()
+  })
+
+  it('su grupo aún sin tarjeta (aunque otro grupo sí tenga): null', async () => {
+    grupos[0].ronda_libre_id = null as unknown as string
+    try {
+      conRonda({ codigo: 'ABC123', estado: 'en_curso', es_demo: false })
+      expect(await fetchScorerDeTarjetaDeGrupo(mockSupabase, 't1', 'p1')).toBeNull()
+    } finally {
+      grupos[0].ronda_libre_id = 'r1'
+    }
+  })
+
   it('propaga el error de lectura de los grupos', async () => {
     mockFrom.mockReturnValue({ select: vi.fn().mockReturnThis(), eq: vi.fn().mockResolvedValue({ data: null, error: { message: 'rls' } }) })
     await expect(fetchScorerDeTarjetaDeGrupo(mockSupabase, 't1', 'p1')).rejects.toThrow('rls')

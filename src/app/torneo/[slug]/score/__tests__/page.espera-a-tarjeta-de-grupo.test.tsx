@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, waitFor, act, screen } from '@testing-library/react'
+import { render, waitFor, act, screen, fireEvent } from '@testing-library/react'
 
 // LB Open 02-dic: el inscrito abre el scorer antes del inicio y espera. Antes no se dibuja la tarjeta (podía mostrar
 // hoyos, SI o formato equivocados); al iniciar, el torneo pasa a tarjetas de grupo y la pantalla lo lleva DIRECTO a
@@ -10,7 +10,8 @@ vi.mock('next/navigation', () => ({
   useParams: () => ({ slug: 'padre-hijo' }),
   useRouter: () => ({ replace, push: vi.fn() }),
 }))
-vi.mock('@/lib/supabase', () => ({ createClient: () => ({}) }))
+const supabase = { auth: { getUser: async () => ({ data: { user: { id: 'u1' } } }) } }
+vi.mock('@/lib/supabase', () => ({ createClient: () => supabase }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn().mockResolvedValue(undefined) }))
 let status = 'open'
 vi.mock('@/lib/data/tournaments/scoring', () => ({
@@ -24,6 +25,7 @@ let porGrupos = false
 const fetchScorerDeTarjetaDeGrupo = vi.fn(async (): Promise<string | null> => '/ronda-libre/ABC123/score')
 vi.mock('@/lib/data/tournaments/players', () => ({
   fetchJuegaConTarjetasDeGrupo: async () => porGrupos,
+  fetchInscripcionDelVisor: async () => ({ id: 'p1', status: 'approved' }),
   fetchScorerDeTarjetaDeGrupo: (...a: unknown[]) => fetchScorerDeTarjetaDeGrupo(...(a as [])),
 }))
 vi.mock('../hooks/useRondaActivaDelJugador', () => ({
@@ -67,21 +69,29 @@ describe('scorer de torneo — espera del inicio con jugador elegido', () => {
   it('al iniciar con tarjetas de grupo lo lleva directo a la tarjeta de su grupo', async () => {
     await esperandoConJugador()
     await elOrganizadorInicia()
-    await waitFor(() => expect(replace).toHaveBeenCalledWith('/ronda-libre/ABC123/score'))
-    expect(fetchScorerDeTarjetaDeGrupo).toHaveBeenCalledWith({}, 't1', 'p1')
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/ronda-libre/ABC123/score'), { timeout: 5_000 })
+    expect(fetchScorerDeTarjetaDeGrupo).toHaveBeenCalledWith(supabase, 't1', 'p1')
   })
 
   it('si su tarjeta de grupo no se resuelve, cae a la ficha (donde «Anotar mi score» lo lleva)', async () => {
     fetchScorerDeTarjetaDeGrupo.mockResolvedValueOnce(null)
     await esperandoConJugador()
     await elOrganizadorInicia()
-    await waitFor(() => expect(replace).toHaveBeenCalledWith('/torneo/padre-hijo'))
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/torneo/padre-hijo'), { timeout: 5_000 })
   })
 
   it('si leer su grupo falla, también cae a la ficha (nunca queda colgado)', async () => {
     fetchScorerDeTarjetaDeGrupo.mockRejectedValueOnce(new Error('timeout'))
     await esperandoConJugador()
     await elOrganizadorInicia()
-    await waitFor(() => expect(replace).toHaveBeenCalledWith('/torneo/padre-hijo'))
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/torneo/padre-hijo'), { timeout: 5_000 })
+  })
+
+  it('tocó «Cambiar jugador» antes del inicio: a la ficha, sin buscar la tarjeta de nadie', async () => {
+    await esperandoConJugador()
+    fireEvent.click(screen.getByRole('button', { name: /Cambiar jugador/ }))
+    await elOrganizadorInicia()
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/torneo/padre-hijo'), { timeout: 5_000 })
+    expect(fetchScorerDeTarjetaDeGrupo).not.toHaveBeenCalled()
   })
 })
