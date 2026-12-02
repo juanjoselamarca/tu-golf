@@ -297,6 +297,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
       <TournamentActionsBar
         tournamentStatus={tournamentStatus}
         slug={tournament.slug}
+        portadaSlug={portada?.slug ?? null}
         playersCount={aprobadosCount}
         motivoNoIniciar={motivoNoIniciar}
         starting={starting}

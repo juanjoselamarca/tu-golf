@@ -110,7 +110,7 @@ describe('/evento/[slug]', () => {
     const botones = screen.getAllByTestId('portada-boton')
     expect(botones).toHaveLength(2)
     expect(botones[0].getAttribute('href')).toBe('/torneo/lb-ryder')
-    expect(botones[0].textContent).toContain('Match Play · Hoyos 1-9')
+    expect(botones[0].textContent).toContain('Match Play Neto · Hoyos 1-9')
     expect(botones[1].getAttribute('href')).toBe('/torneo/lb-padre-hijo')
     expect(botones[1].textContent).toContain('Scramble Neto · Hoyos 10-18')
     expect(botones[0].style.minHeight).toBe('88px')

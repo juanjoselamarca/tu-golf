@@ -30,6 +30,11 @@ const estiloSecundario: CSSProperties = {
 interface Props {
   tournamentStatus: string
   slug: string
+  /**
+   * Slug de la portada del «Torneo dos formatos» si ya se puede compartir: «Compartir link» copia /evento/<slug>,
+   * el mismo link que manda el WhatsApp de la tarjeta de invitación. Sin portada, el link de inscripción del torneo.
+   */
+  portadaSlug?: string | null
   /** Jugadores APROBADOS (los que reciben tarjeta al iniciar). */
   playersCount: number
   /** Por qué todavía no se puede iniciar (`motivoParaNoIniciar`), o null si se puede. */
@@ -51,7 +56,7 @@ interface Props {
  *  (draft → abrir inscripciones/iniciar; open → compartir link/iniciar;
  *  in_progress → salida/scoring/cerrar; closed → reabrir/leaderboard). */
 export function TournamentActionsBar({
-  tournamentStatus, slug, playersCount, motivoNoIniciar, starting, preparandoInicio, closing, opening, allRoundsClosed,
+  tournamentStatus, slug, portadaSlug = null, playersCount, motivoNoIniciar, starting, preparandoInicio, closing, opening, allRoundsClosed,
   onStart, onOpenInscriptions, onClose, onReopen, onAltura,
 }: Props) {
   const router = useRouter()
@@ -76,7 +81,9 @@ export function TournamentActionsBar({
   }, [onAltura])
 
   const handleShareLink = async () => {
-    const url = `${window.location.origin}/torneo/${slug}/unirse`
+    const url = portadaSlug
+      ? `${window.location.origin}/evento/${portadaSlug}`
+      : `${window.location.origin}/torneo/${slug}/unirse`
     try {
       await navigator.clipboard.writeText(url)
       setCopied(true)
@@ -84,7 +91,7 @@ export function TournamentActionsBar({
     } catch {
       // Fallback: si clipboard falla (http inseguro / permisos), abrir el link
       // para que el organizador lo copie a mano. Nunca dejamos sin salida.
-      window.prompt('Copia el link de inscripción:', url)
+      window.prompt(portadaSlug ? 'Copia el link del evento:' : 'Copia el link de inscripción:', url)
     }
   }
 

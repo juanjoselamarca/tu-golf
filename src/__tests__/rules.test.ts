@@ -78,8 +78,9 @@ describe('formatLabel', () => {
     expect(formatLabel('stableford')).toBe('Stableford')
   })
 
-  it('match_play never shows Neto suffix (always neto by rule)', () => {
-    expect(formatLabel('match_play', 'neto')).toBe('Match Play')
+  it('match_play: el neto se dice; gross o sin modo queda «Match Play» (como etiquetaDeModalidad)', () => {
+    expect(formatLabel('match_play', 'neto')).toBe('Match Play Neto')
+    expect(formatLabel('match_play', 'gross')).toBe('Match Play')
     expect(formatLabel('match_play')).toBe('Match Play')
   })
 

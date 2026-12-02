@@ -26,11 +26,11 @@ describe('etiquetaDeLosHoyos', () => {
 
 describe('bajadaDelTorneo', () => {
   it('formato canónico + hoyos', () => {
-    expect(bajadaDelTorneo(base)).toBe('Match Play · Hoyos 1-9')
+    expect(bajadaDelTorneo(base)).toBe('Match Play Neto · Hoyos 1-9')
     expect(bajadaDelTorneo({ ...base, formato_juego: 'scramble', hoyo_inicio: 10 })).toBe('Scramble Neto · Hoyos 10-18')
   })
   it('varias rondas lo dice', () => {
-    expect(bajadaDelTorneo({ ...base, hole_count: 18, total_rounds: 2 })).toBe('Match Play · 18 hoyos · 2 rondas')
+    expect(bajadaDelTorneo({ ...base, hole_count: 18, total_rounds: 2 })).toBe('Match Play Neto · 18 hoyos · 2 rondas')
   })
 })
 

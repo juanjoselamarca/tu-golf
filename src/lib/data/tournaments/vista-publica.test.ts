@@ -206,7 +206,7 @@ describe('etiquetaDelFormato', () => {
     expect(mp.soloBruto).toBe(false)
     expect(etiquetaDelFormato(mp, 'match_play', 'neto')).toBe('Match Play · Clasificación bruta')
     const conSesion = vistaPublica({ visorConSesion: true, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'match_play', publicaNetoCompleto: true })
-    expect(etiquetaDelFormato(conSesion, 'match_play', 'neto')).toBe('Match Play')
+    expect(etiquetaDelFormato(conSesion, 'match_play', 'neto')).toBe('Match Play Neto')
   })
   // QA 18-nov: la Timba no tiene tabla bruta; sus puntos sin sesión ya vienen en la modalidad real.
   it('la Timba dice su modalidad real aunque el visor no tenga el neto', () => {
