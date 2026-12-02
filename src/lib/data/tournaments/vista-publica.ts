@@ -26,7 +26,7 @@ import type { Player } from '@/lib/golf-data'
 import type { HcpConSesion } from '@/lib/data/ronda-libre-live-api'
 import { formatLabel, modoDeJuego, type FormatoJuego, type ModoJuego } from '@/golf/core/rules'
 import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
-import { isMatchPlayFormat, isTeamFormat } from '@/golf/formats'
+import { isMatchPlayFormat, isSharedBallFormat } from '@/golf/formats'
 import { handicapOcultoSinSesion, type FilaIndice } from '@/golf/ronda-libre/permisos'
 import { esRondaDeEquiposDeClub, type HandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
 import { COPY_CLASIFICACION_BRUTA } from '@/lib/vista-publica-copy'
@@ -63,21 +63,15 @@ export interface VistaPublica {
 }
 
 /**
- * Decisión D1 del LB Open (29-nov, LB-5): el TORNEO cuyo neto se publica completo también al visor
- * sin sesión. En match play el resultado ES el neto (un match neto publicado en bruto puede mostrar
- * otro ganador). En equipos, cuando TODOS los hándicaps de equipo los fijó el comité: ese número es
- * del equipo, no el índice de nadie (mismo criterio que los equipos de club, decisión 25-nov).
- * `origenesDeEquipos`: `ronda_equipos.handicap_origen` de las tarjetas del torneo
- * (`origenesDeHandicapDeEquipos`); solo importa en formatos de equipos.
+ * Decisión D1 del LB Open (LB-5): el TORNEO cuyo neto se publica completo también al visor sin sesión.
+ *  - Match play: el resultado ES el neto (un match neto publicado en bruto puede mostrar otro ganador).
+ *  - Bola compartida (scramble, foursome): el hándicap es del equipo, no el índice de nadie, sea calculado o del
+ *    comité (Juanjo, 02-dic: «Neto, igual que el Ryder»; antes solo si todos eran del comité). Las filas
+ *    individuales igual viajan en bruto (`filasSoloBruto`).
+ * Mejor bola no: cada jugador juega con su propio hándicap, y su neto lo despeja.
  */
-export function torneoPublicaNetoCompleto(args: {
-  formatoJuego: FormatoJuego | string | null | undefined
-  origenesDeEquipos?: ReadonlyArray<HandicapOrigen | string | null | undefined>
-}): boolean {
-  if (isMatchPlayFormat(args.formatoJuego)) return true
-  if (!isTeamFormat(args.formatoJuego)) return false
-  const origenes = args.origenesDeEquipos ?? []
-  return origenes.length > 0 && origenes.every((o) => o === 'comite')
+export function torneoPublicaNetoCompleto(args: { formatoJuego: FormatoJuego | string | null | undefined }): boolean {
+  return isMatchPlayFormat(args.formatoJuego) || isSharedBallFormat(args.formatoJuego)
 }
 
 export function vistaPublica(args: {

@@ -132,8 +132,8 @@ export const ERROR_RELEER_RONDA_AL_INICIAR = 'No se pudo verificar la configurac
  * grupos leídos al empezar el inicio; `finales`: la relectura antes de ponerlo en juego. Solo compara los grupos que
  * siguen: uno que ya no está no es un cambio del comité. OJO: un grupo borrado a mitad del inicio NO lo frena
  * `gruposSinTarjeta` (solo mira grupos existentes); ese hueco es anterior a esta función. Tampoco compara grupos ya
- * enlazados en un intento anterior contra su `ronda_equipos`: hoy nadie escribe `handicap_comite` tras armar la
- * tarjeta; el PR del panel que lo haga debe cubrirlo. Puro: la relectura la hace la ruta (`fetchStartGroups`).
+ * enlazados en un intento anterior contra su `ronda_equipos`: no hace falta, el panel solo escribe `handicap_comite` en
+ * un grupo sin tarjeta (`guardarHandicapDelComite` filtra `ronda_libre_id IS NULL`). Puro: la relectura la hace la ruta (`fetchStartGroups`).
  */
 export function gruposDelComiteCambiaron(
   usados: ReadonlyArray<Pick<StartGroup, 'id' | 'handicap_comite' | 'anotador_user_id'>>,

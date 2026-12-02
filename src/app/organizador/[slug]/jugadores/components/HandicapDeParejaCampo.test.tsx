@@ -1,0 +1,60 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi } from 'vitest'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { HandicapDeParejaCampo } from './HandicapDeParejaCampo'
+
+const campo = () => screen.getByLabelText('Hándicap de Los Pérez (18 hoyos)') as HTMLInputElement
+const props = (over: Partial<Parameters<typeof HandicapDeParejaCampo>[0]> = {}) => ({
+  grupoId: 'g1',
+  nombre: 'Los Pérez',
+  pareja: { calculado: 11, comite: null },
+  editable: true,
+  guardar: vi.fn(async () => null),
+  ...over,
+})
+
+describe('HandicapDeParejaCampo', () => {
+  it('sin número del comité muestra el calculado (18 hoyos) y no ofrece volver', () => {
+    render(<HandicapDeParejaCampo {...props()} />)
+    expect(campo().value).toBe('11')
+    expect(screen.queryByText('Usar calculado')).toBeNull()
+  })
+
+  it('con número del comité lo muestra, dice el calculado y vuelve a él', async () => {
+    const p = props({ pareja: { calculado: 11, comite: 7 } })
+    render(<HandicapDeParejaCampo {...p} />)
+    expect(campo().value).toBe('7')
+    expect(screen.getByText('Comité · calculado 11')).toBeTruthy()
+    fireEvent.click(screen.getByText('Usar calculado'))
+    await waitFor(() => expect(p.guardar).toHaveBeenCalledWith('g1', null))
+  })
+
+  it('escribe y al salir guarda el número; fuera de rango avisa sin guardar', async () => {
+    const p = props()
+    render(<HandicapDeParejaCampo {...p} />)
+    fireEvent.change(campo(), { target: { value: '37' } })
+    fireEvent.blur(campo())
+    // Dice qué número queda (el texto escrito sigue en el campo para corregirlo) y marca el campo inválido.
+    expect(screen.getByRole('alert').textContent).toBe('Va de 0 a 36, sin decimales. Queda 11.')
+    expect(campo().getAttribute('aria-invalid')).toBe('true')
+    expect(p.guardar).not.toHaveBeenCalled()
+    fireEvent.change(campo(), { target: { value: '8' } })
+    fireEvent.blur(campo())
+    await waitFor(() => expect(p.guardar).toHaveBeenCalledWith('g1', 8))
+  })
+
+  it('si el servidor rechaza, muestra su mensaje y vuelve al número vigente', async () => {
+    const p = props({ guardar: vi.fn(async () => 'Alguien cambió el hándicap de esta pareja recién.') })
+    render(<HandicapDeParejaCampo {...p} />)
+    fireEvent.change(campo(), { target: { value: '9' } })
+    fireEvent.blur(campo())
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/Alguien cambió/))
+    expect(campo().value).toBe('11')
+  })
+
+  it('no editable (pareja ya con tarjeta): solo lectura', () => {
+    render(<HandicapDeParejaCampo {...props({ editable: false, pareja: { calculado: 11, comite: 7 } })} />)
+    expect(campo().readOnly).toBe(true)
+    expect(screen.queryByText('Usar calculado')).toBeNull()
+  })
+})

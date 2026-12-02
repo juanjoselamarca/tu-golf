@@ -389,13 +389,21 @@ describe('useTournamentLifecycle — motivo para no iniciar', () => {
     expect(result.current.aprobadosCount).toBe(2)
   })
 
-  it('LB Open: hándicap del comité en todas las parejas → el panel deja iniciar aunque la config no calcule el equipo', () => {
+  it('LB Open: hándicap del comité por pareja → el panel deja iniciar con una fijada y otra calculada; fuera de rango, no', () => {
     const args = buildArgsSizes('scramble', [2, 2])
-    // Personalizado para 3: sin el comité, el panel bloquearía por «hándicap personalizado definido para 3».
-    ;(args.tournament as unknown as { team_config: unknown }).team_config = { handicap: { modo: 'personalizado', porcentajes: [35, 25, 15] } }
-    expect(renderHook(() => useTournamentLifecycle(args)).result.current.motivoNoIniciar).toMatch(/personalizado/)
-    args.groups.forEach((g) => { g.handicap_comite = 7 })
+    args.groups[0].handicap_comite = 7
     expect(renderHook(() => useTournamentLifecycle(args)).result.current.motivoNoIniciar).toBeNull()
+    args.groups[0].handicap_comite = 37
+    expect(renderHook(() => useTournamentLifecycle(args)).result.current.motivoNoIniciar).toBe(
+      'El hándicap del comité de "Equipo 1" va de 0 a 36, sin decimales.',
+    )
+  })
+
+  it('LB Open: con hándicap del comité la configuración de equipo igual tiene que servir (con ella se lleva a 9 hoyos)', () => {
+    const args = buildArgsSizes('scramble', [2, 2])
+    ;(args.tournament as unknown as { team_config: unknown }).team_config = { handicap: { modo: 'personalizado', porcentajes: [35, 25, 15] } }
+    args.groups.forEach((g) => { g.handicap_comite = 7 })
+    expect(renderHook(() => useTournamentLifecycle(args)).result.current.motivoNoIniciar).toMatch(/personalizado/)
   })
 
   it('LB Open: anotador en un grupo y no en el otro → el panel lo dice antes de apretar (igual que la ruta)', () => {

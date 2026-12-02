@@ -18,7 +18,7 @@ import type { LivePlayer, LiveTournament, LiveFormat, LiveMode, LiveTeam } from 
 import type { Player } from '@/lib/golf-data'
 import type { LeerIndicesDePerfil } from '@/lib/data/indices-de-perfil-lectura'
 import type { LeerNombresDePerfil } from '@/lib/data/nombres-de-perfil-lectura'
-import { boardPublicoRondaLibre, vistaPublica, type VistaPublica } from './vista-publica'
+import { boardPublicoRondaLibre, torneoPublicaNetoCompleto, vistaPublica, type VistaPublica } from './vista-publica'
 import { torneoEnVivo } from '@/golf/tournament-live-status'
 import type { EstadoPorTarjeta } from './teamLeaderboard'
 import { armarEquiposDelBoard } from './equipos-del-board'
@@ -34,7 +34,6 @@ import { hoyoDeSalidaEfectivo, juegaConTarjetasDeGrupo } from '@/golf/torneo/tar
 import { captureError } from '@/lib/error-tracking'
 import type { WithdrawnEntry } from '@/app/torneo/[slug]/types'
 import { fetchWithdrawnPlayers, pieDeTarjetas, separarTarjetasFueraDelRanking } from './fuera-del-ranking'
-import { leerTorneoPublicaNetoCompleto } from './neto-completo'
 import { armarCopaDelTorneo, type CopaEnVivo } from './copa'
 import { formatoRealDelTorneo, seJuegaComoCopa } from '@/golf/formats'
 
@@ -171,8 +170,8 @@ export async function armarTorneoEnVivo(
   const grupos = row.tournament_groups ?? []
   const caminoRondaLibre = juegaConTarjetasDeGrupo(grupos)
   const rondaIdsDeGrupos = grupos.map((g) => g.ronda_libre_id).filter(Boolean) as string[]
-  // LB-5 (D1): match play, o equipos con hándicap del comité, se publican completos.
-  const publicaNetoCompleto = caminoRondaLibre && await leerTorneoPublicaNetoCompleto(supabase, formatoReal, rondaIdsDeGrupos)
+  // LB-5 (D1): match play y bola compartida se publican completos.
+  const publicaNetoCompleto = caminoRondaLibre && torneoPublicaNetoCompleto({ formatoJuego: formatoReal })
   // Qué puede ver este visor (regla canónica). Legacy: completo (decisión 2 de #509).
   const vista = vistaPublica({
     visorConSesion: opciones.visorConSesion,

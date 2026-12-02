@@ -1,6 +1,7 @@
 // LB Open (10-dic-2026): lo que el inicio del torneo exige y arma con el hoyo de salida, el anotador del grupo y el
 // hándicap del comité (migración 20261130120000). Ryder: match play neto 1–9, un match por grupo, un anotador por
 // salida de dos matches. Padre-Hijo: scramble de parejas neto por el 10, hándicap de la pareja escrito por el comité.
+import { handicapDeEquipoDependeDeLosJugadores } from '@/golf/formats/team-handicap'
 import { describe, it, expect } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
@@ -47,37 +48,82 @@ describe('motivoParaNoIniciar — match play: un grupo es un match de 2 (QA N1)'
   })
 })
 
-describe('motivoParaNoIniciar — hándicap del comité (todo o nada, origen comite)', () => {
+describe('motivoParaNoIniciar — hándicap del comité por pareja (siempre a 18 hoyos)', () => {
   const cuatro = ['a', 'b', 'c', 'd'].map((id) => jugador(id))
   const parejas = (h1: number | null, h2: number | null) => [
     grupo('Pareja 1', ['a', 'b'], { handicap_comite: h1 }),
     grupo('Pareja 2', ['c', 'd'], { handicap_comite: h2 }),
   ]
 
-  it('el comité puso el de una pareja y no el de otra: no inicia', () => {
-    expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), null, { holeCount: 9 })).toBe(
-      'Falta el hándicap del comité de "Pareja 2". Si el comité pone el de un equipo, pone el de todos.',
-    )
+  it('el comité fija el de una pareja y la otra queda calculada: inicia (decisión 02-dic)', () => {
+    expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), null, { holeCount: 9 })).toBeNull()
   })
 
-  it('todas con número: inicia aunque la configuración de equipo no lo pudiera calcular', () => {
+  it('con número del comité la configuración de equipo igual tiene que servir (con ella se lleva a los hoyos de la ronda)', () => {
     const incalculable = { size: 2, formation_mode: 'manual', handicap: { modo: 'personalizado', porcentajes: [1, 2, 3] } }
-    expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, 4), incalculable, { holeCount: 9 })).toBeNull()
+    expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, 4), incalculable, { holeCount: 9 })).toMatch(
+      /hándicap personalizado está definido para 3/,
+    )
   })
 
-  it('a 9 hoyos el tope es 18 (2 por hoyo): 19 no es válido; a 18 hoyos sí', () => {
-    expect(motivoHandicapDelComite(parejas(19, 4), 9)).toBe(
-      'El hándicap del comité de "Pareja 1" va de 0 a 18, sin decimales.',
-    )
-    expect(motivoHandicapDelComite(parejas(19, 4), 18)).toBeNull()
+  it('el número es a 18 hoyos también en una ronda de 9: 19 vale, 37 no', () => {
+    expect(motivoHandicapDelComite(parejas(19, null))).toBeNull()
+    expect(motivoHandicapDelComite(parejas(37, 4))).toBe('El hándicap del comité de "Pareja 1" va de 0 a 36, sin decimales.')
+    expect(motivoHandicapDelComite(parejas(7.5, 4))).toBe('El hándicap del comité de "Pareja 1" va de 0 a 36, sin decimales.')
   })
 
   it('0 es un hándicap válido (pareja scratch)', () => {
-    expect(motivoHandicapDelComite(parejas(0, 0), 9)).toBeNull()
+    expect(motivoHandicapDelComite(parejas(0, 0))).toBeNull()
   })
 
   it('best ball no tiene hándicap de equipo: el número del comité no cuenta', () => {
     expect(motivoParaNoIniciar('best_ball', cuatro, parejas(7, null), null, { holeCount: 9 })).toBeNull()
+  })
+
+  it('ronda de 9 sin WHS: el número del comité no se puede llevar al nueve, no inicia (nunca se parte en 2)', () => {
+    for (const modo of ['raw', 'legacy', null]) {
+      expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), null, { holeCount: 9, hcpCalcMode: modo }))
+        .toMatch(/^Este torneo no calcula con WHS, .* Usa el hándicap calculado\.$/)
+    }
+    expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), null, { holeCount: 9, hcpCalcMode: 'whs' })).toBeNull()
+    // 18 hoyos: el número se juega tal cual, en cualquier modo. Sin números del comité, tampoco frena.
+    expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), null, { holeCount: 18, hcpCalcMode: 'raw' })).toBeNull()
+    expect(motivoParaNoIniciar('scramble', cuatro, parejas(null, null), null, { holeCount: 9, hcpCalcMode: 'raw' })).toBeNull()
+  })
+
+  it('ronda de 9 con el hándicap de equipo en 0 %: no hay con qué medir el nueve, no inicia', () => {
+    const cero = { size: 2, formation_mode: 'manual', handicap: { modo: 'personalizado', porcentajes: [0, 0] } }
+    expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), cero, { holeCount: 9, hcpCalcMode: 'whs' }))
+      .toMatch(/^Con el hándicap de equipo en 0 % no se puede ajustar a 9 hoyos/)
+    expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), cero, { holeCount: 18, hcpCalcMode: 'whs' })).toBeNull()
+    // Foursome: su personalizado es una suma (`porcentaje_suma`), también en 0.
+    const ceroFoursome = { size: 2, formation_mode: 'manual', handicap: { modo: 'personalizado', porcentaje_suma: 0 } }
+    expect(motivoParaNoIniciar('foursome', cuatro, parejas(7, null), ceroFoursome, { holeCount: 9, hcpCalcMode: 'whs' }))
+      .toMatch(/^Con el hándicap de equipo en 0 % no se puede ajustar a 9 hoyos/)
+    expect(motivoParaNoIniciar('foursome', cuatro, parejas(7, null), ceroFoursome, { holeCount: 18, hcpCalcMode: 'whs' })).toBeNull()
+  })
+
+  it('handicapDeEquipoDependeDeLosJugadores: solo un personalizado en 0 % no depende', () => {
+    const depende = handicapDeEquipoDependeDeLosJugadores
+    expect(depende('scramble', null)).toBe(true)
+    expect(depende('scramble', { modo: 'oficial' })).toBe(true)
+    expect(depende('scramble', { modo: 'personalizado', porcentajes: [0, 10] })).toBe(true)
+    expect(depende('scramble', { modo: 'personalizado', porcentajes: [0, 0] })).toBe(false)
+    expect(depende('foursome', { modo: 'personalizado', porcentaje_suma: 50 })).toBe(true)
+    expect(depende('foursome', { modo: 'personalizado', porcentaje_suma: 0 })).toBe(false)
+    // Mira la llave del formato, como el cálculo: una llave sobrante no engaña.
+    const ambas = (porcentajes: number[], porcentaje_suma: number) =>
+      ({ modo: 'personalizado', porcentajes, porcentaje_suma }) as unknown as Parameters<typeof depende>[1]
+    expect(depende('foursome', ambas([35, 15], 0))).toBe(false)
+    expect(depende('foursome', ambas([0, 0], 50))).toBe(true)
+    expect(depende('scramble', ambas([0, 0], 50))).toBe(false)
+  })
+
+  it('configuración de equipo incalculable con número del comité: dice el motivo real, no el del 0 %', () => {
+    const vacia = { size: 2, formation_mode: 'manual', handicap: { modo: 'personalizado', porcentajes: [] } }
+    expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), vacia, { holeCount: 9, hcpCalcMode: 'whs' }))
+      .not.toMatch(/0 %/)
+    expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), vacia, { holeCount: 9, hcpCalcMode: 'whs' })).not.toBeNull()
   })
 })
 
@@ -187,7 +233,7 @@ const insertado = (ops: Op[], table: string) =>
   ops.find((o) => o.kind === 'insert' && o.table === table)?.payload as Record<string, unknown> | undefined
 
 describe('materializeGroupScorecard — LB Open', () => {
-  it('Padre-Hijo: sale por el 10, la anota el anotador y la pareja juega con el hándicap del comité tal cual (9 hoyos, sin partir)', async () => {
+  it('Padre-Hijo: sale por el 10, la anota el anotador; la pareja muestra el hándicap del comité (18) y juega el de sus 9 hoyos', async () => {
     const db = fakeDb()
     const res = await materializeGroupScorecard(db.svc, {
       tournament: { format: 'scramble', formato_juego: 'scramble', modo_juego: 'neto', tees: 'azul', course_name: 'Los Leones', courses: null, hcp_calc_mode: 'whs', hoyo_inicio: 10 },
@@ -199,7 +245,8 @@ describe('materializeGroupScorecard — LB Open', () => {
     })
     expect(res.ok).toBe(true)
     expect(insertado(db.ops, 'rondas_libres')).toMatchObject({ hoyo_inicio: 10, holes: 9, admin_mode: true, admin_user_id: 'u-otro-padre' })
-    expect(insertado(db.ops, 'ronda_equipos')).toMatchObject({ handicap_equipo: 7, handicap_equipo_juego: 7, handicap_origen: 'comite' })
+    // Cancha 72/113 y par 36 por vuelta: el comité corre 1 golpe sobre el calculado (6) → 3 + 1 × ½ = 3,5 → 4.
+    expect(insertado(db.ops, 'ronda_equipos')).toMatchObject({ handicap_equipo: 7, handicap_equipo_juego: 4, handicap_origen: 'comite' })
   })
 
   it('sin hándicap del comité: el equipo se calcula como siempre (origen calculado)', async () => {
@@ -218,11 +265,11 @@ describe('materializeGroupScorecard — LB Open', () => {
     expect(insertado(db.ops, 'rondas_libres')).toMatchObject({ hoyo_inicio: 1, admin_mode: false, admin_user_id: null })
   })
 
-  it('hándicap del comité fuera de rango para 9 hoyos: no arma el equipo y deshace la ronda', async () => {
+  it('hándicap del comité fuera de rango (más de 36): no arma el equipo y deshace la ronda', async () => {
     const db = fakeDb()
     const res = await materializeGroupScorecard(db.svc, {
       tournament: { format: 'scramble', formato_juego: 'scramble', modo_juego: 'neto', tees: 'azul', course_name: 'Los Leones', courses: null, hcp_calc_mode: 'whs', hoyo_inicio: 1 },
-      group: startGroup(['p', 'h'], { handicap_comite: 25 }),
+      group: startGroup(['p', 'h'], { handicap_comite: 37 }),
       players: [player('p'), player('h')],
       ronda1: ronda9,
       creatorId: 'org',

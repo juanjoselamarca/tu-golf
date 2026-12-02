@@ -1,0 +1,153 @@
+'use client'
+// components/HandicapDeParejaCampo.tsx
+//
+// Caja «HCP» de una pareja en su tarjeta del panel (LB Open, canvas Parejas aprobado). El número es el de 18 hoyos,
+// siempre (regla de Juanjo 12-nov): el calculado (35/15) va sobrio; el que fija el comité, en dorado con lápiz y con el
+// calculado al lado para volver a él. En una ronda de 9 la pareja juega el de la dificultad de esos hoyos: eso lo
+// resuelve el inicio, aquí no se muestra otro número.
+
+import { useState } from 'react'
+import { Pencil } from '@/components/icons'
+import {
+  esHandicapDelComiteValido,
+  handicapDeClubDesdeTexto,
+  HANDICAP_DEL_COMITE_MAXIMO,
+  textoDeHandicapDeClub,
+} from '@/golf/ronda-libre/equipos-de-club'
+import type { GuardarHandicap, HandicapDePareja } from '../hooks/useHandicapDeParejas'
+
+interface Props {
+  grupoId: string
+  nombre: string
+  pareja: HandicapDePareja | undefined
+  /** Torneo sin empezar y pareja sin tarjeta: se puede fijar. Si no, solo se muestra. */
+  editable: boolean
+  guardar: GuardarHandicap
+}
+
+const textoDe = (v: number | null | undefined) => (v == null ? '' : String(v))
+
+export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guardar }: Props) {
+  const calculado = pareja?.calculado ?? null
+  const comite = pareja?.comite ?? null
+  const vigente = comite ?? calculado
+  const [texto, setTexto] = useState(textoDe(vigente))
+  const [error, setError] = useState<string | null>(null)
+  const [guardando, setGuardando] = useState(false)
+  const [textoFueraDeRango, setTextoFueraDeRango] = useState(false)
+
+  // Lo que llega del servidor manda (relectura, otro cambio): el campo vuelve a mostrarlo (ajuste en el render).
+  const [mostrado, setMostrado] = useState(vigente)
+  if (mostrado !== vigente) {
+    setMostrado(vigente)
+    setTexto(textoDe(vigente))
+  }
+
+  const confirmar = async (valor: number | null) => {
+    setError(null)
+    setTextoFueraDeRango(false)
+    setGuardando(true)
+    const err = await guardar(grupoId, valor)
+    setGuardando(false)
+    if (err) {
+      setError(err)
+      setTexto(textoDe(vigente))
+    }
+  }
+
+  const alSalir = () => {
+    const valor = handicapDeClubDesdeTexto(texto)
+    // Vacío = sin número del comité (vuelve al calculado).
+    if (valor === null) return void confirmar(null)
+    if (!esHandicapDelComiteValido(valor)) {
+      setError(`Va de 0 a ${HANDICAP_DEL_COMITE_MAXIMO}, sin decimales.`)
+      setTextoFueraDeRango(true)
+      return
+    }
+    void confirmar(valor)
+  }
+
+  if (!pareja && !editable) return null
+  const delComite = comite !== null
+
+  return (
+    <div style={{ borderTop: '1px solid var(--border)', marginTop: '6px', paddingTop: '10px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: '12px', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-2)' }}>
+            HCP pareja
+          </div>
+          {delComite && (
+            <div style={{ fontSize: '12px', color: 'var(--text-2)', marginTop: '2px', whiteSpace: 'nowrap' }}>
+              Comité{calculado !== null ? ` · calculado ${calculado}` : ''}
+            </div>
+          )}
+          {delComite && editable && (
+            <button
+              type="button"
+              // Sin esto, tocarlo con el campo editado dispara primero el blur (guarda lo escrito) y el toque se pierde.
+              // (Pointer y mouse: no todos los navegadores respetan el preventDefault de uno solo para el foco.)
+              onPointerDown={(e) => e.preventDefault()}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => void confirmar(null)}
+              disabled={guardando}
+              style={{
+                minHeight: '44px', padding: '0', marginTop: '2px', border: 'none', background: 'transparent',
+                color: 'var(--brand-on-bg)', fontSize: '13px', fontWeight: 600, whiteSpace: 'nowrap',
+                cursor: guardando ? 'wait' : 'pointer',
+              }}
+            >
+              Usar calculado
+            </button>
+          )}
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', flexShrink: 0 }}>
+          <label
+            style={{
+              position: 'relative', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+              width: '64px', height: '48px', borderRadius: '10px',
+              // Error (fuera de rango o rechazado): borde de error, aunque el número vigente sea del comité.
+              border: error ? '1.5px solid var(--error-fg)' : delComite ? '1.5px solid var(--brand)' : '1px solid var(--border-md)',
+              background: delComite ? 'rgba(196,153,42,0.12)' : 'var(--bg-surface)',
+              opacity: guardando ? 0.6 : 1,
+            }}
+          >
+            {delComite && (
+              <Pencil size={11} aria-hidden style={{ position: 'absolute', top: '5px', right: '5px', color: 'var(--brand-on-bg)' }} />
+            )}
+            <input
+              aria-label={`Hándicap de ${nombre} (18 hoyos)`}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? `hcp-pareja-error-${grupoId}` : undefined}
+              inputMode="numeric"
+              enterKeyHint="done"
+              value={texto}
+              placeholder="—"
+              readOnly={!editable || guardando}
+              onChange={(e) => {
+                setError(null)
+                setTextoFueraDeRango(false)
+                setTexto(textoDeHandicapDeClub(e.target.value))
+              }}
+              onBlur={editable ? alSalir : undefined}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur()
+              }}
+              style={{
+                width: '100%', height: '100%', border: 'none', background: 'transparent', textAlign: 'center',
+                fontFamily: 'var(--font-dm-mono), monospace', fontSize: '18px', fontWeight: 600,
+                fontVariantNumeric: 'tabular-nums', color: 'var(--text)', outline: 'none',
+                cursor: editable ? 'text' : 'default',
+              }}
+            />
+          </label>
+        </div>
+      </div>
+      {error && (
+        <div id={`hcp-pareja-error-${grupoId}`} role="alert" style={{ fontSize: '12px', color: 'var(--error-fg)', marginTop: '6px' }}>
+          {textoFueraDeRango ? `${error} Queda ${vigente ?? 'sin número'}.` : error}
+        </div>
+      )}
+    </div>
+  )
+}
