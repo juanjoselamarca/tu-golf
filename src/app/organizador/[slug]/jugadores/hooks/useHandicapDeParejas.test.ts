@@ -196,4 +196,35 @@ describe('useHandicapDeParejas', () => {
       expect(result.current.errorLectura).toBe(false)
     })
   })
+
+  it('un guardado exitoso no lo pisa una lectura que salió antes', async () => {
+    fetchMock.mockResolvedValueOnce(respuesta(200, { parejas: [
+      { grupoId: 'g1', calculado: 9, comite: null }, { grupoId: 'g2', calculado: 8, comite: null },
+    ] }))
+    const { result } = renderHook(() => useHandicapDeParejas(props))
+    await waitFor(() => expect(result.current.parejas.get('g2')).toBeDefined())
+    // A: el PUT se corta y la verificación queda pendiente.
+    let soltarVerificacion: (r: Response) => void = () => {}
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((ok) => { soltarVerificacion = ok }))
+    let pendienteA: Promise<string | null> = Promise.resolve(null)
+    await act(async () => { pendienteA = result.current.guardar('g1', 12) })
+    // B: se guarda bien.
+    fetchMock.mockResolvedValueOnce(respuesta(200, { comite: 12 }))
+    fetchMock.mockResolvedValue(respuesta(200, { parejas: [
+      { grupoId: 'g1', calculado: 9, comite: null }, { grupoId: 'g2', calculado: 8, comite: 12 },
+    ] }))
+    let errorB: string | null = 'sin llamar'
+    await act(async () => { errorB = await result.current.guardar('g2', 12) })
+    expect(errorB).toBeNull()
+    // Vuelve la verificación de A con B todavía sin el número.
+    await act(async () => {
+      soltarVerificacion(respuesta(200, { parejas: [
+        { grupoId: 'g1', calculado: 9, comite: null }, { grupoId: 'g2', calculado: 8, comite: null },
+      ] }))
+      await pendienteA
+    })
+    await waitFor(() => expect(result.current.parejas.get('g2')).toEqual({ calculado: 8, comite: 12 }))
+    expect(result.current.errorLectura).toBe(false)
+  })
 })

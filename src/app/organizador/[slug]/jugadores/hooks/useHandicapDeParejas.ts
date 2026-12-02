@@ -22,7 +22,16 @@ export const PLAZO_HANDICAP_PAREJAS_MS = 15_000
 const urlDe = (slug: string) => `/api/torneos/${encodeURIComponent(slug)}/parejas/handicap`
 
 /** Lee el HCP de las parejas. Plazo sobre fetch y cuerpo, sin AbortSignal.timeout (no existe en iOS 15). */
-async function leerParejas(slug: string): Promise<Map<string, HandicapDePareja>> {
+async function leerParejas(slug: string, enVuelo: { current: number }): Promise<Map<string, HandicapDePareja>> {
+  enVuelo.current += 1
+  try {
+    return await leerParejasSinContar(slug)
+  } finally {
+    enVuelo.current -= 1
+  }
+}
+
+async function leerParejasSinContar(slug: string): Promise<Map<string, HandicapDePareja>> {
   const { res, json } = await fetchJsonConPlazo(urlDe(slug), { cache: 'no-store' }, PLAZO_HANDICAP_PAREJAS_MS)
   if (!res.ok) throw new Error(`GET parejas/handicap ${res.status}`)
   const body = (json ?? {}) as { parejas?: Array<HandicapDePareja & { grupoId: string }> }
@@ -81,6 +90,8 @@ export function useHandicapDeParejas({
   // Orden de las lecturas (efecto y verificación de un guardado): solo la última que salió escribe el mapa, para que
   // una lectura lenta no pise con calculados viejos a otra más nueva.
   const lecturaSeq = useRef(0)
+  // Lecturas en vuelo: un guardado que responde 200 las deja viejas (salieron antes de que quedara grabado).
+  const lecturasEnVuelo = useRef(0)
 
   useEffect(() => {
     if (!activo) return
@@ -90,7 +101,7 @@ export function useHandicapDeParejas({
       // podría quedar pegado cuando una verificación más nueva gana la secuencia).
       const mia = ++lecturaSeq.current
       try {
-        const leidas = await leerParejas(slug)
+        const leidas = await leerParejas(slug, lecturasEnVuelo)
         if (!vigente) return
         if (mia === lecturaSeq.current) setParejas(leidas)
         setErrorLectura(false)
@@ -124,7 +135,7 @@ export function useHandicapDeParejas({
       const verificar = async (motivo: string): Promise<string | null> => {
         try {
           const mia = ++lecturaSeq.current
-          const leidas = await leerParejas(slug)
+          const leidas = await leerParejas(slug, lecturasEnVuelo)
           if (mia === lecturaSeq.current) {
             setParejas(leidas)
             setErrorLectura(false)
@@ -153,6 +164,11 @@ export function useHandicapDeParejas({
           if (res.status === 409 || res.status >= 500) return await verificar(motivo)
           setVersion((v) => v + 1)
           return motivo
+        }
+        if (lecturasEnVuelo.current > 0) {
+          // Una lectura que salió antes del guardado volvería con el número viejo: se descarta y se relee después.
+          lecturaSeq.current += 1
+          setVersion((v) => v + 1)
         }
         setParejas((prev) => new Map(prev).set(grupoId, { calculado: actual?.calculado ?? null, comite: body.comite ?? null }))
         onGuardado()
