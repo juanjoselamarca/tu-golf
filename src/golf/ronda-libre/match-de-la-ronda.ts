@@ -114,3 +114,26 @@ function perspectivaEnElMatch(jugadores: ReadonlyArray<{ id: string }>, jugadorI
   const par = parDelMatch(jugadores)
   return par?.[0].id === jugadorId ? 'a' : par?.[1].id === jugadorId ? 'b' : null
 }
+
+/**
+ * Lo que el scorer dice de un match ya decidido (`MatchResult.isFinished`: un lado gana por más hoyos de los que
+ * quedan, 4&3, o se jugaron todos): «Benja gana 4&3», «Benja gana 1 UP» o «Match empatado». `null` mientras se
+ * juega: si una corrección devuelve el match a estar vivo, el aviso desaparece solo. `match` debe venir de
+ * `matchDeLaRonda` SIN perspectiva (A = primer jugador). Con un match decidido el scorer ofrece cerrar sin pasar por
+ * los hoyos que no se juegan (`puedeFinalizar`).
+ */
+export function resultadoDelMatchDecidido(
+  match: MatchResult | null,
+  jugadores: ReadonlyArray<{ id: string; nombre: string }>,
+): string | null {
+  if (!match?.isFinished) return null
+  if (match.winner == null) return 'Match empatado'
+  const par = parDelMatch(jugadores)
+  const ganador = match.winner === 'a' ? par?.[0] : par?.[1]
+  return ganador ? `${ganador.nombre} gana ${match.display}` : null
+}
+
+/** ¿El hoyo quedó fuera del match porque ya estaba decidido (el 7, 8 y 9 de un 4&3 a 9 hoyos)? */
+export function hoyoFueraDelMatch(match: MatchResult | null, hoyo: number): boolean {
+  return match?.holes.find(d => d.numero === hoyo)?.afterMatchEnd === true
+}

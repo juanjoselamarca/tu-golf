@@ -24,6 +24,12 @@ describe('puedeFinalizar', () => {
     expect(puedeFinalizar(9, false)).toBe(true)
     expect(puedeFinalizar(0, true)).toBe(true)
   })
+
+  it('con el match play decidido (4&3 a 9 hoyos: 6 anotados) se ofrece sin llegar al último hoyo', () => {
+    expect(puedeFinalizar(6, false, true)).toBe(true)
+    expect(puedeFinalizar(6, false, false)).toBe(false)
+    expect(puedeFinalizar(6, false)).toBe(false)
+  })
 })
 
 describe('hoyosAnotados', () => {

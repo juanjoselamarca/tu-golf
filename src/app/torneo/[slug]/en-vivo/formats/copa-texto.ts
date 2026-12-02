@@ -2,7 +2,7 @@
 import type { HoleResult } from '@/golf/formats/match-play'
 import type { CopaEnVivo, HoyoDelMatchEnVivo, LadoDeLaCopa, MatchEnVivo, MotivoSinMarcador } from '@/lib/data/tournaments/copa'
 import {
-  copaConPuntajePersonalizado, puntosParaGanarLaCopa, puntosPorEmpate, VALOR_DE_MATCH_POR_DEFECTO, valorDeMatch, type LadoDeCopa,
+  copaConPuntajePersonalizado, matchDeCopaTerminado, puntosParaGanarLaCopa, puntosPorEmpate, VALOR_DE_MATCH_POR_DEFECTO, valorDeMatch, type LadoDeCopa,
 } from '@/golf/formats/copa-match-play'
 import type { HoyoDelDuelo } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchStrip'
 
@@ -147,7 +147,7 @@ export function apellidosDelMatch(a: string, b: string): { a: string; b: string 
   return { a, b }
 }
 
-const terminado = (m: Pick<MatchEnVivo, 'estado'>) => m.estado === 'cerrado' || m.estado === 'por_cerrar'
+const terminado = (m: Pick<MatchEnVivo, 'estado'>) => matchDeCopaTerminado(m.estado)
 const quedanTexto = (n: number) => (n === 1 ? 'queda 1' : `quedan ${n}`)
 
 /** Columna central de la fila: el estado grande y, debajo, lo que queda ("1 UP" / "quedan 3"). */
@@ -239,7 +239,7 @@ export function resultadoDelMatchEnLinea(original: MatchEnVivo): string {
   const valor = valorDelMatchEnFila(m)
   const grupo = valor ? `${m.grupo} (${valor})` : m.grupo
   const vs = `${m.a.nombre} vs ${m.b.nombre}`
-  if (m.estado !== 'cerrado' && m.estado !== 'por_cerrar') {
+  if (!terminado(m)) {
     const { principal } = columnaDelMatch(m)
     return `${grupo}: ${vs} · ${principal}`
   }

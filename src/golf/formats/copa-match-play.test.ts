@@ -8,7 +8,7 @@
 import { describe, it, expect } from 'vitest'
 import { calcularMatchPlay, CONCEDE, type MatchResult } from '@/golf/formats/match-play'
 import {
-  calcularCopaMatchPlay, copaConPuntajePersonalizado, puntosDeMatchDeCopa, puntosParaGanarLaCopa, puntosPorEmpate, valorDeMatch,
+  calcularCopaMatchPlay, copaConPuntajePersonalizado, matchDeCopaTerminado, puntosDeMatchDeCopa, puntosParaGanarLaCopa, puntosPorEmpate, valorDeMatch,
   type MatchDeCopa, type LadoDeCopa,
 } from '@/golf/formats/copa-match-play'
 import { LEONES_1_9 } from './__fixtures__/los-leones-1-9'
@@ -396,5 +396,15 @@ describe('valor por match (decisión 01-dic): 1, 2 o 3 puntos', () => {
       if (copa.decidida === 'B') expect(copa.oficial.B).toBeGreaterThanOrEqual(copa.puntosParaGanar)
       if (copa.decidida === 'empate') expect(copa.oficial.A).toBe(copa.oficial.B)
     }
+  })
+})
+
+describe('matchDeCopaTerminado', () => {
+  it('terminado = decidido, con la tarjeta cerrada o por cerrar; nunca en juego, sin empezar ni sin terminar', () => {
+    expect(matchDeCopaTerminado('cerrado')).toBe(true)
+    expect(matchDeCopaTerminado('por_cerrar')).toBe(true)
+    expect(matchDeCopaTerminado('en_juego')).toBe(false)
+    expect(matchDeCopaTerminado('sin_empezar')).toBe(false)
+    expect(matchDeCopaTerminado('sin_terminar')).toBe(false)
   })
 })

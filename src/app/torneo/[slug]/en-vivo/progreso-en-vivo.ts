@@ -4,6 +4,9 @@
 // En un formato de equipos (scramble, best ball, foursome) la unidad que termina es el
 // equipo, no el jugador: contar jugadores mostraba «0 de 4 rondas completadas» en un
 // torneo de 2 parejas (LB-17).
+//
+// Match play por grupos (la copa): un match decidido antes del último hoyo (4&3) terminó su ronda aunque su THRU
+// no llegue al total (`matchDeCopaTerminado`); antes el Ryder del LB Open mostraba «4 de 12» con 5 matches cerrados.
 
 import { isTeamFormat } from '@/golf/formats'
 
@@ -14,7 +17,7 @@ export interface ProgresoEnVivo {
   texto: string
 }
 
-interface ConThru { thru: number }
+interface ConThru { thru: number; group_id?: string | null }
 interface EquipoConThru extends ConThru { players?: unknown[] }
 
 export function progresoDelEnVivo(
@@ -22,6 +25,8 @@ export function progresoDelEnVivo(
   holeCount: number,
   players: ConThru[],
   teams: EquipoConThru[],
+  /** Copa: ids de grupo (= match) ya terminados (`matchDeCopaTerminado`). */
+  gruposTerminados: ReadonlySet<string> = new Set(),
 ): ProgresoEnVivo {
   if (isTeamFormat(format)) {
     const total = teams.length
@@ -34,6 +39,6 @@ export function progresoDelEnVivo(
     return { completados, total, texto: `${completados} de ${total} ${unidad} ${verbo}` }
   }
   const total = players.length
-  const completados = players.filter((p) => p.thru >= holeCount).length
+  const completados = players.filter((p) => p.thru >= holeCount || (p.group_id != null && gruposTerminados.has(p.group_id))).length
   return { completados, total, texto: `${completados} de ${total} rondas completadas` }
 }
