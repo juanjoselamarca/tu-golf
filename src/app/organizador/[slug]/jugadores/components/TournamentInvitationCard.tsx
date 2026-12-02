@@ -40,14 +40,12 @@ export function TournamentInvitationCard({ slug, codigo, tournamentName, status,
   const [joinCopied, setJoinCopied] = useState(false)
   const qrRef = useRef<HTMLDivElement>(null)
 
-  const joinUrl = typeof window !== 'undefined'
-    ? `${window.location.origin}/torneo/${slug}/unirse`
-    : `https://golfersplus.vercel.app/torneo/${slug}/unirse`
+  const joinUrl = `${SITE_URL}/torneo/${slug}/unirse`
   const portadaUrl = portada ? `${SITE_URL}/evento/${portada.slug}` : null
   const linkPrincipal = portadaUrl ?? joinUrl
   const textoWhatsApp = portada
     ? `Te invito al ${portada.nombre} en Golfers+. Inscríbete en cada torneo que juegues: ${portadaUrl}`
-    : `Te invito al torneo ${tournamentName ?? 'de golf'} en Golfers+. Inscríbete acá: ${SITE_URL}/torneo/${slug}/unirse`
+    : `Te invito al torneo ${tournamentName ?? 'de golf'} en Golfers+. Inscríbete acá: ${joinUrl}`
 
   const handleDownloadQR = useCallback(() => {
     const svgEl = qrRef.current?.querySelector('svg')

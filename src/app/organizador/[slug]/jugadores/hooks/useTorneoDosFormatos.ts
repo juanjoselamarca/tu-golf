@@ -3,7 +3,7 @@
 // «Torneo dos formatos» en el panel del organizador: lee el vínculo del torneo y lo crea, reordena o deshace
 // contra `/api/torneos/[slug]/dos-formatos`. La vista es `components/TorneoDosFormatosCard.tsx`.
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchJsonConPlazo } from '@/lib/red/fetch-json-con-plazo'
 import { PLAZO_DOS_FORMATOS_MS } from '@/lib/red/plazos'
 import { captureError } from '@/lib/error-tracking'
@@ -21,6 +21,9 @@ export function mensajeDelError(codigo: string | undefined): string {
     default: return 'No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.'
   }
 }
+
+/** Una relectura de fondo que falla se reintenta UNA vez pasado este tiempo (señal mala en el club). */
+export const REINTENTO_RELECTURA_MS = 4_000
 
 export interface EstadoDosFormatos {
   cargando: boolean
@@ -68,19 +71,43 @@ export function useTorneoDosFormatos(slug: string, estadoDelTorneo?: string) {
     }
   }, [url, slug])
 
-  const leer = useCallback(() => pedir({ method: 'GET', cache: 'no-store' }), [pedir])
+  /**
+   * Escrituras exitosas (vincular, invertir, renombrar, desvincular). Una lectura que salió antes de una de ellas y
+   * vuelve después traería el vínculo viejo y lo pisaría: se descarta y se relee (la nueva ya ve lo escrito).
+   */
+  const escrituras = useRef(0)
+
+  /** GET que no pisa una escritura: si alguna terminó mientras estaba en vuelo, relee. null = se rindió (no aplicar). */
+  const leer = useCallback(async (): Promise<Respuesta | null> => {
+    for (let intento = 0; intento < 3; intento++) {
+      const marca = escrituras.current
+      const r = await pedir({ method: 'GET', cache: 'no-store' })
+      if (marca === escrituras.current) return r
+    }
+    return null
+  }, [pedir])
 
   // El estado inicial ya es «cargando»: el efecto solo lee y aplica la respuesta si el panel sigue montado. Al
   // cambiar el status del torneo relee sin volver a «cargando»: la tarjeta muestra lo anterior hasta que llega lo nuevo.
+  // Si esa lectura falla, se reintenta una vez: si no, la tarjeta quedaría con el status viejo sin aviso.
   useEffect(() => {
     let vivo = true
-    void leer().then(r => { if (vivo) setEstado(conLectura(r)) })
-    return () => { vivo = false }
+    let reintento: ReturnType<typeof setTimeout> | undefined
+    const leerYAplicar = async (esReintento: boolean) => {
+      const r = await leer()
+      if (!vivo || !r) return
+      setEstado(conLectura(r))
+      if (!r.ok && !esReintento) reintento = setTimeout(() => { void leerYAplicar(true) }, REINTENTO_RELECTURA_MS)
+    }
+    void leerYAplicar(false)
+    return () => { vivo = false; clearTimeout(reintento) }
   }, [leer, estadoDelTorneo])
 
   const cargar = useCallback(async () => {
     setEstado(e => ({ ...e, cargando: true, errorDeCarga: false }))
-    setEstado(conLectura(await leer()))
+    const r = await leer()
+    // Sin lectura aplicable (las escrituras ya dejaron el estado al día): solo se baja el «cargando».
+    setEstado(r ? conLectura(r) : (e => ({ ...e, cargando: false })))
   }, [leer])
 
   const escribir = useCallback(async (method: 'POST' | 'PATCH' | 'DELETE', body?: unknown): Promise<boolean> => {
@@ -90,6 +117,7 @@ export function useTorneoDosFormatos(slug: string, estadoDelTorneo?: string) {
       headers: body ? { 'Content-Type': 'application/json' } : undefined,
       body: body ? JSON.stringify(body) : undefined,
     })
+    if (r.ok) escrituras.current += 1
     setEstado(e => r.ok
       ? { ...e, guardando: false, error: null, vinculo: r.datos.vinculo, candidatos: r.datos.candidatos }
       : { ...e, guardando: false, error: mensajeDelError(r.codigo) })

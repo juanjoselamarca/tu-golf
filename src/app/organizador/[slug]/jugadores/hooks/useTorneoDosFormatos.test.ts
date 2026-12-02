@@ -6,7 +6,7 @@ const fetchMock = vi.fn()
 ;(globalThis as unknown as { fetch: typeof fetch }).fetch = fetchMock as unknown as typeof fetch
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 
-import { useTorneoDosFormatos, mensajeDelError } from './useTorneoDosFormatos'
+import { useTorneoDosFormatos, mensajeDelError, REINTENTO_RELECTURA_MS } from './useTorneoDosFormatos'
 
 const responder = (status: number, body: unknown) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }))
@@ -78,13 +78,6 @@ describe('useTorneoDosFormatos', () => {
     expect(fetchMock.mock.calls[2][1].method).toBe('DELETE')
     expect(result.current.vinculo).toBeNull()
   })
-})
-
-describe('mensajeDelError', () => {
-  it('sin voseo y con fallback', () => {
-    expect(mensajeDelError(undefined)).toMatch(/inténtalo/)
-    expect(mensajeDelError('torneo_ajeno')).toBe('Solo puedes vincular torneos que organizas.')
-  })
 
   // Simulación LB 02-dic: al abrir inscripciones la tarjeta seguía en «Borrador» y la portada no se ofrecía.
   it('al cambiar el status del torneo relee el vínculo (la portada pasa a compartible)', async () => {
@@ -109,5 +102,51 @@ describe('mensajeDelError', () => {
     await new Promise(r => setTimeout(r, 0))
     expect(result.current.errorDeCarga).toBe(false)
     expect(result.current.vinculo?.slug).toBe('lb-open-x')
+  })
+
+  it('una relectura que salió antes de vincular no pisa el vínculo recién escrito (relee)', async () => {
+    fetchMock.mockImplementationOnce(() => responder(200, { vinculo: null, candidatos: [CANDIDATO] }))
+    const { result, rerender } = renderHook(({ status }) => useTorneoDosFormatos('ryder', status), { initialProps: { status: 'draft' } })
+    await waitFor(() => expect(result.current.cargando).toBe(false))
+    let soltarGet!: () => void
+    fetchMock.mockImplementationOnce(() => new Promise<Response>(res => {
+      soltarGet = () => res(new Response(JSON.stringify({ vinculo: null, candidatos: [CANDIDATO] }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    }))
+    rerender({ status: 'open' })
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    fetchMock.mockImplementationOnce(() => responder(200, { vinculo: VINCULO, candidatos: [] }))
+    await act(async () => { await result.current.vincular('t2', 'LB Open', true) })
+    expect(result.current.vinculo?.slug).toBe('lb-open-x')
+    fetchMock.mockImplementationOnce(() => responder(200, { vinculo: VINCULO, candidatos: [] }))
+    await act(async () => { soltarGet() })
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4))
+    await act(async () => { await new Promise(r => setTimeout(r, 0)) })
+    expect(result.current.vinculo?.slug).toBe('lb-open-x')
+  })
+
+  it('una relectura de fondo que falla se reintenta una vez y deja la tarjeta al día', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      fetchMock.mockImplementationOnce(() => responder(200, { vinculo: VINCULO, candidatos: [] }))
+      const { result, rerender } = renderHook(({ status }) => useTorneoDosFormatos('ryder', status), { initialProps: { status: 'draft' } })
+      await waitFor(() => expect(result.current.vinculo).not.toBeNull())
+      fetchMock.mockImplementationOnce(() => Promise.reject(new TypeError('Failed to fetch')))
+      const abierto = { ...VINCULO, compartible: true }
+      fetchMock.mockImplementationOnce(() => responder(200, { vinculo: abierto, candidatos: [] }))
+      rerender({ status: 'open' })
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+      await act(async () => { await vi.advanceTimersByTimeAsync(REINTENTO_RELECTURA_MS) })
+      await waitFor(() => expect(result.current.vinculo?.compartible).toBe(true))
+      expect(fetchMock).toHaveBeenCalledTimes(3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('mensajeDelError', () => {
+  it('sin voseo y con fallback', () => {
+    expect(mensajeDelError(undefined)).toMatch(/inténtalo/)
+    expect(mensajeDelError('torneo_ajeno')).toBe('Solo puedes vincular torneos que organizas.')
   })
 })

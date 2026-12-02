@@ -82,7 +82,7 @@ export function TournamentActionsBar({
   }, [onAltura])
 
   const handleShareLink = async () => {
-    // SITE_URL, como el WhatsApp de la tarjeta de invitación: los dos links son el mismo también en un preview.
+    // SITE_URL, como la tarjeta de invitación (WhatsApp, QR y copiar): el mismo link también en un preview.
     const url = portadaSlug ? `${SITE_URL}/evento/${portadaSlug}` : `${SITE_URL}/torneo/${slug}/unirse`
     try {
       await navigator.clipboard.writeText(url)
