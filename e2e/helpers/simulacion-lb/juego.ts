@@ -28,10 +28,14 @@ async function tocar(l: Locator, cont: { n: number }) {
   cont.n++
 }
 
-async function crearGrupos(p: Page, b: Bitacora, nombres: string[]) {
-  for (const n of nombres) {
-    await p.getByRole('textbox', { name: 'Ej: Grupo 1' }).fill(n)
-    await p.getByRole('button', { name: 'Crear grupo' }).click()
+async function crearGrupos(p: Page, b: Bitacora, nombres: string[], horas: Array<string | null> = []) {
+  for (const [k, n] of nombres.entries()) {
+    // «Hora de salida (opc.)»: el input no tiene nombre accesible (hallazgo a11y); va justo después del nombre. Con la
+    // misma hora, dos parejas son una salida y el organizador puede darle las dos tarjetas a un mismo anotador.
+    if (horas[k]) await p.getByRole('textbox', { name: /^Ej: (Grupo|Equipo) 1$/ }).locator('xpath=following::input[1]').fill(horas[k]!)
+    // Ryder: «Ej: Grupo 1» / «Crear grupo»; scramble: «Ej: Equipo 1» / «Crear equipo».
+    await p.getByRole('textbox', { name: /^Ej: (Grupo|Equipo) 1$/ }).fill(n)
+    await p.getByRole('button', { name: /^Crear (grupo|equipo)$/ }).click()
     await p.getByRole('option', { name: n }).first().waitFor({ state: 'attached', timeout: 10_000 }).catch(() => b.log(`grupo ${n}: no apareció en los selects`))
   }
 }
@@ -88,7 +92,7 @@ export async function armarRyder(p: Page, b: Bitacora, ev: Evento) {
  */
 export async function armarPadreHijo(p: Page, b: Bitacora, admin: SupabaseClient, ev: Evento): Promise<Record<string, number | null>> {
   await p.goto(ev.ph)
-  await crearGrupos(p, b, PAREJAS.map((x) => nombrePareja(x.id)))
+  await crearGrupos(p, b, PAREJAS.map((x) => nombrePareja(x.id)), PAREJAS.map((x) => `08:${String(x.salida * 10).padStart(2, '0')}`))
   for (const pa of PAREJAS) for (const k of [pa.hijo, pa.padre]) await asignarGrupo(p, b, k, nombrePareja(pa.id))
   await foto(p, '37-ph-parejas-armadas')
   const { data: t } = await admin.from('tournaments').select('id').eq('slug', ev.slugPh).single()
@@ -137,9 +141,11 @@ export async function asignarAnotadores(p: Page, b: Bitacora, ev: Evento) {
       await tocar(grupo.getByRole('button', { name: new RegExp(`^${jugador(t.anotador).nombre}`) }), cont)
       if (primera) await foto(p, '45-org-elegir-anotador')
       await tocar(p.getByRole('button', { name: /^Pasarle la tarjeta a / }), cont)
-      await p.getByRole('button', { name: 'Cerrar', exact: true }).first().waitFor({ timeout: 20_000 })
+      const hoja = p.getByRole('dialog', { name: `Quién anota ${t.grupo}` })
+      await hoja.getByRole('heading', { name: /^Listo: ahora anota/ }).waitFor({ timeout: 20_000 })
       if (primera) await foto(p, '46-org-anotador-elegido')
-      await tocar(p.getByRole('button', { name: 'Cerrar', exact: true }).first(), cont)
+      await tocar(hoja.getByRole('button', { name: 'Cerrar', exact: true }).last(), cont)
+      await hoja.waitFor({ state: 'hidden', timeout: 10_000 })
       primera = false
     } catch (e) {
       await foto(p, `45-error-anotador-${t.grupo.replace(/\s+/g, '-')}`)
@@ -349,7 +355,8 @@ async function espectadores(browser: Browser, b: Bitacora, ev: Evento, org: Page
   else b.hallazgo({ sev: 'P1', rol: 'espectador anónimo', que: 'La portada en juego no ofrece «Ver en vivo»', evidencia: '70-espectador-portada.png' })
   toques.push({ rol: 'espectador anónimo', tarea: 'portada → marcador', n: cont.n })
   await pv.close()
-  while (!hecho.v || vuelta < 1) {
+  for (;;) {
+    const ultima = hecho.v
     for (const v of vistas) {
       try {
         if (v.p.url().endsWith(v.url)) await v.p.reload({ waitUntil: 'domcontentloaded' }); else await v.p.goto(v.url, { waitUntil: 'domcontentloaded' })
@@ -358,16 +365,16 @@ async function espectadores(browser: Browser, b: Bitacora, ev: Evento, org: Page
         writeFileSync(join(dir, `${String(vuelta).padStart(2, '0')}-${v.rol}.txt`), txt)
         if (previo.has(v.rol) && previo.get(v.rol) !== txt) b.log(`espectador ${v.rol}: cambió en la vuelta ${vuelta}`)
         previo.set(v.rol, txt)
-        if (vuelta === 2 || hecho.v) await foto(v.p, `7${vuelta === 2 ? 1 : 9}-espectador-${v.rol}`)
+        if (vuelta === 3 || ultima) await foto(v.p, `7${ultima ? 9 : 1}-espectador-${v.rol}`)
       } catch (e) { b.log(`espectador ${v.rol}: ${String(e).slice(0, 160)}`) }
     }
     for (const slug of [ev.slugRyder, ev.slugPh]) {
       const r = await anon.request.get(`/api/torneo/${slug}/live`).catch(() => null)
       if (r) writeFileSync(join(dir, `${String(vuelta).padStart(2, '0')}-api-${slug === ev.slugRyder ? 'ryder' : 'ph'}.json`), `${r.status()}\n${await r.text()}`)
     }
-    if (hecho.v) break
+    if (ultima) break
     vuelta++
-    for (let s = 0; s < 20 && !hecho.v; s++) await new Promise((r) => setTimeout(r, 1000))
+    for (let s = 0; s < 8 && !hecho.v; s++) await new Promise((r) => setTimeout(r, 1000))
   }
   b.log(`espectadores: ${vuelta + 1} vueltas`)
   await anon.close(); await jug.close()
