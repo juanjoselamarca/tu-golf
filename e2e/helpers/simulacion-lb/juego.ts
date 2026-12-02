@@ -193,6 +193,13 @@ async function despejarDialogo(p: Page, cont: { n: number }, b: Bitacora, rol: s
 async function entrarATarjeta(ctx: BrowserContext, b: Bitacora, ev: Evento, rol: string, grupo: string, fotoNombre?: string): Promise<{ p: Page; n: number }> {
   const p = await ctx.newPage()
   const cont = { n: 0 }
+  // «Activa No molestar» puede abrirse tarde (después del primer vistazo): se despeja cuando tape un toque, y se cuenta.
+  let tarde = 0
+  await p.addLocatorHandler(p.getByRole('button', { name: 'Ahora no', exact: true }), async (l) => {
+    tarde++
+    b.log(`${rol}: «Activa No molestar» se abrió encima de la tarjeta a mitad del juego (vez ${tarde})`)
+    await l.click()
+  })
   await p.goto(ev.portada)
   const link = p.getByRole('link', { name: `Anotar ${grupo}`, exact: true })
   await link.waitFor({ timeout: 30_000 }).catch(() => {})
