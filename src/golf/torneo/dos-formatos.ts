@@ -33,7 +33,7 @@ export function etiquetaDeLosHoyos(t: Pick<TorneoDeLaPortada, 'hole_count' | 'ho
   return `Hoyos ${Math.min(...hoyos)}-${Math.max(...hoyos)}`
 }
 
-/** Bajada del botón: «Match Play · Hoyos 1-9», «Scramble Neto · Hoyos 10-18». Formato con `formatLabel` (canónico). */
+/** Bajada del botón: «Match Play Neto · Hoyos 1-9», «Scramble Neto · Hoyos 10-18». Formato con `formatLabel` (canónico). */
 export function bajadaDelTorneo(t: TorneoDeLaPortada): string {
   const formato = formatLabel(t.formato_juego ?? 'stroke_play', t.modo_juego)
   const rondas = (t.total_rounds ?? 1) > 1 ? ` · ${t.total_rounds} rondas` : ''

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { CSSProperties } from 'react'
 import { useTecladoAbierto } from '../hooks/useTecladoAbierto'
+import { SITE_URL } from '@/lib/site-url'
 
 /** id del texto con el motivo para no iniciar (lo referencia el botón con aria-describedby). */
 const MOTIVO_ID = 'motivo-no-iniciar'
@@ -81,9 +82,8 @@ export function TournamentActionsBar({
   }, [onAltura])
 
   const handleShareLink = async () => {
-    const url = portadaSlug
-      ? `${window.location.origin}/evento/${portadaSlug}`
-      : `${window.location.origin}/torneo/${slug}/unirse`
+    // SITE_URL, como el WhatsApp de la tarjeta de invitación: los dos links son el mismo también en un preview.
+    const url = portadaSlug ? `${SITE_URL}/evento/${portadaSlug}` : `${SITE_URL}/torneo/${slug}/unirse`
     try {
       await navigator.clipboard.writeText(url)
       setCopied(true)

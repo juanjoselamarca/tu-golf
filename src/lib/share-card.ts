@@ -183,7 +183,7 @@ function drawHolesBadge(ctx: CanvasRenderingContext2D, holes: number, cx: number
   ctx.restore()
 }
 
-// Badge de formato de juego — "STROKE PLAY NETO", "STABLEFORD", "MATCH PLAY"
+// Badge de formato de juego — "STROKE PLAY NETO", "STABLEFORD", "MATCH PLAY NETO"
 // Es defensivo: el receptor de la share card siempre sabe qué modalidad se jugó.
 // Pill dorada sólida, estilo premium — mismo lenguaje visual que drawHolesBadge.
 function drawFormatBadge(
