@@ -16,6 +16,7 @@ import { captureError } from '@/lib/error-tracking'
 import type { IndicesDelJugador } from '@/lib/ronda/aviso-indices-ronda'
 import { calcularNivel, diferencialDeTarjeta } from '@/lib/indice-golfers'
 import { hoyosConGolpes, mitadJugada } from '@/golf/core/hoyos-jugados'
+import { elegirTeePorNombre } from '@/golf/courses/tee-resolver'
 import { ratingsPublicadosDe9 } from '@/golf/core/course-handicap'
 import { hoyosNoJugadosEstimados, type HoyoEstimado } from '@/golf/core/ajuste-whs'
 import { isSharedBallFormat, isTeamFormat } from '@/golf/formats'
@@ -100,13 +101,13 @@ export async function fetchRatingsDelTee(
   if (!courseId) return { slope, cr, nineHole }
 
   if (tee) {
-    const { data: teeData } = await supabase
+    // Todas las filas del prefijo y la exacta gana (`elegirTeePorNombre`): "rojo" no puede leer "rojo - caballeros".
+    const { data: teeRows } = await supabase
       .from('course_tees')
-      .select('rating, slope, front_course_rating, front_slope_rating, back_course_rating, back_slope_rating')
+      .select('nombre, rating, slope, front_course_rating, front_slope_rating, back_course_rating, back_slope_rating')
       .eq('course_id', courseId)
       .ilike('nombre', `${tee}%`)
-      .limit(1)
-      .single()
+    const teeData = elegirTeePorNombre(teeRows, tee)
     if (teeData?.rating && teeData?.slope) { cr = teeData.rating; slope = teeData.slope }
     const mitad = mitadJugada(hoyos)
     if (mitad) nineHole = ratingsPublicadosDe9(teeData, mitad)
