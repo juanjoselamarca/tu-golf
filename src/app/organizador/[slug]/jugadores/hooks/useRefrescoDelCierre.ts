@@ -14,9 +14,11 @@ export function useRefrescoDelCierre(enJuego: boolean, revisar: () => unknown): 
 
   useEffect(() => {
     if (!enJuego) return
+    const visible = () => document.visibilityState === 'visible'
     const tick = () => { void revisarRef.current() }
-    const id = setInterval(tick, INTERVALO_REFRESCO_CIERRE_MS)
-    const alVolver = () => { if (document.visibilityState === 'visible') tick() }
+    // Con la pestaña oculta no se consulta: al volver se revisa de inmediato.
+    const id = setInterval(() => { if (visible()) tick() }, INTERVALO_REFRESCO_CIERRE_MS)
+    const alVolver = () => { if (visible()) tick() }
     document.addEventListener('visibilitychange', alVolver)
     return () => {
       clearInterval(id)

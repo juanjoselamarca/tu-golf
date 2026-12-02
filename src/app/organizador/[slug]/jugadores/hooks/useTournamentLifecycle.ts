@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
 import { useToast } from '@/hooks/useToast'
@@ -81,9 +81,14 @@ export function useTournamentLifecycle({
   const [opening, setOpening] = useState(false)
   const [allRoundsClosed, setAllRoundsClosed] = useState(false)
 
-  // ¿Están cerradas todas las tarjetas de la última ronda? Habilita "Cerrar torneo".
+  // ¿Están cerradas todas las tarjetas de la última ronda? Habilita "Cerrar torneo". Se revisa también en juego cada
+  // 30 s (`useRefrescoDelCierre`): una lectura fallida (null) no toca lo que se muestra, y una respuesta vieja que
+  // llega después de una nueva se descarta.
+  const revisionDelCierre = useRef(0)
   const checkAllRoundsClosed = async () => {
-    setAllRoundsClosed(await ultimaRondaCerrada(createClient(), tournament.id))
+    const esta = ++revisionDelCierre.current
+    const cerrada = await ultimaRondaCerrada(createClient(), tournament.id)
+    if (cerrada !== null && esta === revisionDelCierre.current) setAllRoundsClosed(cerrada)
   }
 
   // Por qué todavía no se puede iniciar: el MISMO cálculo que la ruta de inicio
