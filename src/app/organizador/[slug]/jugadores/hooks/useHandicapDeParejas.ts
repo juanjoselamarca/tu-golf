@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { captureError } from '@/lib/error-tracking'
+import { fetchJsonConPlazo } from '@/lib/red/fetch-json-con-plazo'
 
 export interface HandicapDePareja {
   calculado: number | null
@@ -14,6 +15,9 @@ export interface HandicapDePareja {
 }
 
 const SIN_PAREJAS: ReadonlyMap<string, HandicapDePareja> = new Map()
+
+/** Con señal mala en cancha no se espera minutos: pasado este plazo la lectura cae al aviso con «Reintentar». */
+export const PLAZO_HANDICAP_PAREJAS_MS = 15_000
 
 export type GuardarHandicap = (grupoId: string, valor: number | null) => Promise<string | null>
 
@@ -70,13 +74,14 @@ export function useHandicapDeParejas({
     let vigente = true
     void (async () => {
       try {
-        const res = await fetch(`/api/torneos/${encodeURIComponent(slug)}/parejas/handicap`, {
-          cache: 'no-store',
-          // Con señal mala en cancha no se espera minutos: a los 15 s cae al aviso con «Reintentar».
-          signal: AbortSignal.timeout(15_000),
-        })
+        // Plazo sobre fetch y cuerpo, sin AbortSignal.timeout (no existe en iOS 15): fuente única.
+        const { res, json } = await fetchJsonConPlazo(
+          `/api/torneos/${encodeURIComponent(slug)}/parejas/handicap`,
+          { cache: 'no-store' },
+          PLAZO_HANDICAP_PAREJAS_MS,
+        )
         if (!res.ok) throw new Error(`GET parejas/handicap ${res.status}`)
-        const body = (await res.json()) as { parejas?: Array<HandicapDePareja & { grupoId: string }> }
+        const body = (json ?? {}) as { parejas?: Array<HandicapDePareja & { grupoId: string }> }
         if (!vigente) return
         setParejas(new Map((body.parejas ?? []).map((p) => [p.grupoId, { calculado: p.calculado, comite: p.comite }])))
         setErrorLectura(false)
@@ -102,12 +107,13 @@ export function useHandicapDeParejas({
       const esperado = actual?.comite ?? null
       if (nuevo === esperado) return null
       try {
-        const res = await fetch(`/api/torneos/${encodeURIComponent(slug)}/parejas/handicap`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ grupoId, valor: nuevo, esperado }),
-        })
-        const body = (await res.json().catch(() => ({}))) as { comite?: number | null; error?: string }
+        const { res, json } = await fetchJsonConPlazo(
+          `/api/torneos/${encodeURIComponent(slug)}/parejas/handicap`,
+          { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ grupoId, valor: nuevo, esperado }) },
+          PLAZO_HANDICAP_PAREJAS_MS,
+          { leerCuerpoSiNoOk: true },
+        )
+        const body = (json ?? {}) as { comite?: number | null; error?: string }
         if (!res.ok) {
           // Otro cambio ganó (409) o el torneo ya partió: se relee para mostrar lo que quedó.
           setVersion((v) => v + 1)
@@ -118,6 +124,8 @@ export function useHandicapDeParejas({
         return null
       } catch (err) {
         void captureError(err, { context: 'useHandicapDeParejas.guardar', meta: { slug, grupoId } })
+        // Cortado por plazo, el cambio pudo haber llegado igual: se relee para mostrar lo que quedó.
+        setVersion((v) => v + 1)
         return 'Sin conexión. Revisa la señal y vuelve a intentar.'
       }
     },
