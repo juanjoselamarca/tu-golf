@@ -135,10 +135,12 @@ export function motivoParaNoIniciar(
     if (motivoTamano) return motivoTamano
     // El comité puede fijar el de una pareja y dejar el resto calculado (por pareja, decisión 02-dic). La
     // configuración de equipo vale para todas: el número del comité se lleva a los hoyos de la ronda con ella.
+    const handicap = leerHandicapDeEquipo(teamConfig)
     const motivoHcp = hayHandicapDelComite(format, groups)
-      ? motivoHandicapDelComite(groups, leerHandicapDeEquipo(teamConfig), torneo) ??
-        motivoHandicapDeEquipo(format, groups, leerHandicapDeEquipo(teamConfig))
-      : motivoHandicapDeEquipo(format, groups, leerHandicapDeEquipo(teamConfig))
+      ? motivoHandicapDelComite(groups) ??
+        motivoHandicapDeEquipo(format, groups, handicap) ??
+        motivoComiteEnNueveHoyos(format, groups, handicap, torneo)
+      : motivoHandicapDeEquipo(format, groups, handicap)
     if (motivoHcp) return motivoHcp
   }
   return motivoAnotadores(approvedPlayers, groups, torneo.organizerId)
@@ -201,28 +203,34 @@ export function hayHandicapDelComite(format: string | null, groups: GrupoParaIni
 
 /**
  * Hándicap del comité, por pareja: el comité fija el de las parejas que quiere y el resto queda calculado (35/15).
- * Cada número escrito es el de 18 hoyos, también en una ronda de 9 (`esHandicapDelComiteValido`): a los hoyos de la
- * ronda lo lleva el inicio con la dificultad de esa vuelta (`handicapsDeEquipoDelComite`), y para eso necesita WHS y
- * una configuración de equipo que dependa del hándicap de los jugadores (un personalizado en 0 % no da con qué
- * medir). Sin eso no se inicia: nunca se parte el número en 2 a ciegas (decisión de Juanjo 02-dic).
+ * Cada número escrito es el de 18 hoyos, también en una ronda de 9 (`esHandicapDelComiteValido`).
  */
-export function motivoHandicapDelComite(
+export function motivoHandicapDelComite(groups: GrupoParaIniciar[]): string | null {
+  const invalidos = conJugadores(groups).filter((g) => g.handicap_comite != null && !esHandicapDelComiteValido(g.handicap_comite))
+  if (invalidos.length === 0) return null
+  return `El hándicap del comité de ${nombresDe(invalidos)} va de 0 a ${HANDICAP_DEL_COMITE_MAXIMO}, sin decimales.`
+}
+
+/**
+ * En una ronda de menos de 18 hoyos el inicio lleva el número del comité a esos hoyos con la dificultad de esa
+ * vuelta (`handicapsDeEquipoDelComite`): necesita WHS y una configuración de equipo que dependa del hándicap de los
+ * jugadores (un personalizado en 0 % no da con qué medir). Sin eso no se inicia: nunca se parte el número en 2 a
+ * ciegas (decisión de Juanjo 02-dic). Va DESPUÉS de `motivoHandicapDeEquipo`: si la configuración ni siquiera se
+ * puede calcular, ese es el motivo real.
+ */
+export function motivoComiteEnNueveHoyos(
+  format: string | null,
   groups: GrupoParaIniciar[],
-  handicap?: TeamHandicapConfig | null,
-  torneo: Pick<TorneoParaIniciarMotivo, 'holeCount' | 'hcpCalcMode'> = {},
+  handicap: TeamHandicapConfig | null,
+  torneo: Pick<TorneoParaIniciarMotivo, 'holeCount' | 'hcpCalcMode'>,
 ): string | null {
   const conComite = conJugadores(groups).filter((g) => g.handicap_comite != null)
-  if (conComite.length === 0) return null
-  const invalidos = conComite.filter((g) => !esHandicapDelComiteValido(g.handicap_comite))
-  if (invalidos.length > 0) {
-    return `El hándicap del comité de ${nombresDe(invalidos)} va de 0 a ${HANDICAP_DEL_COMITE_MAXIMO}, sin decimales.`
-  }
-  if ((torneo.holeCount ?? 18) >= 18) return null
+  if (conComite.length === 0 || (torneo.holeCount ?? 18) >= 18) return null
   // El hcp_calc_mode no se edita desde la UI: el mensaje solo pide lo que el organizador puede hacer.
   if (torneo.hcpCalcMode !== undefined && !esModoHcpWhs(torneo.hcpCalcMode)) {
     return `Este torneo no calcula con WHS, así que el hándicap del comité de ${nombresDe(conComite)} (de 18 hoyos) no se puede ajustar a 9 hoyos. Usa el hándicap calculado.`
   }
-  if (!handicapDeEquipoDependeDeLosJugadores(handicap)) {
+  if (!handicapDeEquipoDependeDeLosJugadores(format, handicap)) {
     return `Con el hándicap de equipo en 0 % no se puede ajustar a 9 hoyos el hándicap del comité de ${nombresDe(conComite)}. Revisa los porcentajes o usa el hándicap calculado.`
   }
   return null

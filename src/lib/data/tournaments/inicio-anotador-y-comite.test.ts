@@ -104,12 +104,26 @@ describe('motivoParaNoIniciar — hándicap del comité por pareja (siempre a 18
   })
 
   it('handicapDeEquipoDependeDeLosJugadores: solo un personalizado en 0 % no depende', () => {
-    expect(handicapDeEquipoDependeDeLosJugadores(null)).toBe(true)
-    expect(handicapDeEquipoDependeDeLosJugadores({ modo: 'oficial' })).toBe(true)
-    expect(handicapDeEquipoDependeDeLosJugadores({ modo: 'personalizado', porcentajes: [0, 10] })).toBe(true)
-    expect(handicapDeEquipoDependeDeLosJugadores({ modo: 'personalizado', porcentajes: [0, 0] })).toBe(false)
-    expect(handicapDeEquipoDependeDeLosJugadores({ modo: 'personalizado', porcentaje_suma: 50 })).toBe(true)
-    expect(handicapDeEquipoDependeDeLosJugadores({ modo: 'personalizado', porcentaje_suma: 0 })).toBe(false)
+    const depende = handicapDeEquipoDependeDeLosJugadores
+    expect(depende('scramble', null)).toBe(true)
+    expect(depende('scramble', { modo: 'oficial' })).toBe(true)
+    expect(depende('scramble', { modo: 'personalizado', porcentajes: [0, 10] })).toBe(true)
+    expect(depende('scramble', { modo: 'personalizado', porcentajes: [0, 0] })).toBe(false)
+    expect(depende('foursome', { modo: 'personalizado', porcentaje_suma: 50 })).toBe(true)
+    expect(depende('foursome', { modo: 'personalizado', porcentaje_suma: 0 })).toBe(false)
+    // Mira la llave del formato, como el cálculo: una llave sobrante no engaña.
+    const ambas = (porcentajes: number[], porcentaje_suma: number) =>
+      ({ modo: 'personalizado', porcentajes, porcentaje_suma }) as unknown as Parameters<typeof depende>[1]
+    expect(depende('foursome', ambas([35, 15], 0))).toBe(false)
+    expect(depende('foursome', ambas([0, 0], 50))).toBe(true)
+    expect(depende('scramble', ambas([0, 0], 50))).toBe(false)
+  })
+
+  it('configuración de equipo incalculable con número del comité: dice el motivo real, no el del 0 %', () => {
+    const vacia = { size: 2, formation_mode: 'manual', handicap: { modo: 'personalizado', porcentajes: [] } }
+    expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), vacia, { holeCount: 9, hcpCalcMode: 'whs' }))
+      .not.toMatch(/0 %/)
+    expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), vacia, { holeCount: 9, hcpCalcMode: 'whs' })).not.toBeNull()
   })
 })
 

@@ -70,7 +70,11 @@ export function useHandicapDeParejas({
     let vigente = true
     void (async () => {
       try {
-        const res = await fetch(`/api/torneos/${encodeURIComponent(slug)}/parejas/handicap`, { cache: 'no-store' })
+        const res = await fetch(`/api/torneos/${encodeURIComponent(slug)}/parejas/handicap`, {
+          cache: 'no-store',
+          // Con señal mala en cancha no se espera minutos: a los 15 s cae al aviso con «Reintentar».
+          signal: AbortSignal.timeout(15_000),
+        })
         if (!res.ok) throw new Error(`GET parejas/handicap ${res.status}`)
         const body = (await res.json()) as { parejas?: Array<HandicapDePareja & { grupoId: string }> }
         if (!vigente) return
