@@ -165,6 +165,28 @@ export async function listInscritosDelPanel<T>(supabase: SupabaseClient, tournam
  * ¿El torneo juega con tarjetas de grupo? (`juegaConTarjetasDeGrupo`, leído en la base). Lanza si la lectura falla:
  * quien llama decide (en `/api/game` es un 503 reintentable, nunca un «sí» o «no» inventado).
  */
+/**
+ * El scorer de la tarjeta de grupo de un jugador (`/ronda-libre/<codigo>/score`), con la misma resolución que el
+ * «Anotar mi score» de la ficha (`destinoDelScorer` + `fetchCodigoSiSeAnota`). null si no tiene grupo con tarjeta o
+ * la ronda ya no acepta scores: quien llama cae a la ficha. Lo usa el scorer legacy cuando el torneo arranca con
+ * el jugador esperando en la pantalla: lo lleva directo a su tarjeta, no a buscarla (LB Open 02-dic).
+ */
+export async function fetchScorerDeTarjetaDeGrupo(
+  supabase: SupabaseClient,
+  tournamentId: string,
+  playerId: string,
+): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('tournament_groups')
+    .select('ronda_libre_id, tournament_group_players(player_id)')
+    .eq('tournament_id', tournamentId)
+  if (error) throw new Error(error.message)
+  const destino = destinoDelScorer(playerId, (data ?? []) as GrupoParaScorer[])
+  if (destino?.tipo !== 'ronda') return null
+  const codigo = await fetchCodigoSiSeAnota(supabase, destino.rondaId)
+  return codigo ? `/ronda-libre/${codigo}/score` : null
+}
+
 export async function fetchJuegaConTarjetasDeGrupo(supabase: SupabaseClient, tournamentId: string): Promise<boolean> {
   const { data, error } = await supabase
     .from('tournament_groups')
