@@ -144,6 +144,7 @@ export async function asignarAnotadores(p: Page, b: Bitacora, ev: Evento) {
       const hoja = p.getByRole('dialog', { name: `Quién anota ${t.grupo}` })
       await hoja.getByRole('heading', { name: /^Listo: ahora anota/ }).waitFor({ timeout: 20_000 })
       if (primera) await foto(p, '46-org-anotador-elegido')
+      await p.waitForTimeout(700) // «Cerrar» ignora los toques de los primeros 500 ms (GRACIA_CIERRE_HECHO_MS, anti toque fantasma)
       await tocar(hoja.getByRole('button', { name: 'Cerrar', exact: true }).last(), cont)
       await hoja.waitFor({ state: 'hidden', timeout: 10_000 })
       primera = false
