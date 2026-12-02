@@ -24,6 +24,7 @@ import { elegirJugadorInicial, urlSinJugador } from './hooks/jugador-del-link'
 import { useEsperarInicioDelTorneo } from './hooks/useEsperarInicioDelTorneo'
 import { useBuscarTarjeta } from './hooks/useBuscarTarjeta'
 import { AvisoSinTarjeta } from './components/AvisoSinTarjeta'
+import { EsperandoInicio } from './components/EsperandoInicio'
 import { CTA_RELLENO } from '@/components/torneo/cta-aviso'
 import { AvisoSinAccesoBanner } from './components/AvisoSinAccesoBanner'
 import { useRecuperarAccesoInvitado } from './hooks/useRecuperarAccesoInvitado'
@@ -432,11 +433,7 @@ export default function PlayerScoringPage() {
               ← Cambiar jugador
             </button>
             <AvisoSinAccesoBanner aviso={sinAcceso} recuperacion={recuperacionInvitado} />
-            {sinScores === 'no_empezo' && !rondaCerrada && (
-              <div role="status" style={{ marginBottom: '16px', padding: '12px 14px', borderRadius: '10px', background: 'rgba(196,153,42,0.10)', border: '1px solid rgba(196,153,42,0.35)', color: 'var(--text)', fontSize: '14px', lineHeight: 1.4 }}>
-                <strong>El torneo todavía no empieza.</strong> Podrás anotar tu score cuando el organizador lo inicie.
-              </div>
-            )}
+            {sinScores === 'no_empezo' && !rondaCerrada && <EsperandoInicio slug={slug} />}
             {sinScores === 'cerrado' && !rondaCerrada && (
               <div role="status" style={{ marginBottom: '16px', padding: '12px 14px', borderRadius: '10px', background: 'rgba(196,153,42,0.10)', border: '1px solid rgba(196,153,42,0.35)', color: 'var(--text)', fontSize: '14px', lineHeight: 1.4 }}>
                 <strong>Torneo cerrado.</strong> Ya no acepta scores; la tarjeta es sólo lectura.
@@ -465,7 +462,7 @@ export default function PlayerScoringPage() {
                 ) : 'La tarjeta es sólo lectura. Cuando el organizador abra la siguiente ronda, aparece acá sola.'}
               </div>
             )}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            {(sinScores !== 'no_empezo' || rondaCerrada) && <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {holes.map(holeNum => {
                 const hole    = hoyosRonda.find(h => h.numero === holeNum)
                 const par     = hole?.par ?? 4
@@ -514,7 +511,7 @@ export default function PlayerScoringPage() {
                   </div>
                 )
               })}
-            </div>
+            </div>}
           </>
         )}
       </div>
