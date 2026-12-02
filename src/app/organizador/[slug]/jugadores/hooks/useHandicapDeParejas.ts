@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { captureError } from '@/lib/error-tracking'
-import { fetchJsonConPlazo } from '@/lib/red/fetch-json-con-plazo'
+import { fetchJsonConPlazo, JsonInvalidoError } from '@/lib/red/fetch-json-con-plazo'
 
 export interface HandicapDePareja {
   calculado: number | null
@@ -18,6 +18,16 @@ const SIN_PAREJAS: ReadonlyMap<string, HandicapDePareja> = new Map()
 
 /** Con señal mala en cancha no se espera minutos: pasado este plazo la lectura cae al aviso con «Reintentar». */
 export const PLAZO_HANDICAP_PAREJAS_MS = 15_000
+
+const urlDe = (slug: string) => `/api/torneos/${encodeURIComponent(slug)}/parejas/handicap`
+
+/** Lee el HCP de las parejas. Plazo sobre fetch y cuerpo, sin AbortSignal.timeout (no existe en iOS 15). */
+async function leerParejas(slug: string): Promise<Map<string, HandicapDePareja>> {
+  const { res, json } = await fetchJsonConPlazo(urlDe(slug), { cache: 'no-store' }, PLAZO_HANDICAP_PAREJAS_MS)
+  if (!res.ok) throw new Error(`GET parejas/handicap ${res.status}`)
+  const body = (json ?? {}) as { parejas?: Array<HandicapDePareja & { grupoId: string }> }
+  return new Map((body.parejas ?? []).map((p) => [p.grupoId, { calculado: p.calculado, comite: p.comite }]))
+}
 
 export type GuardarHandicap = (grupoId: string, valor: number | null) => Promise<string | null>
 
@@ -74,16 +84,9 @@ export function useHandicapDeParejas({
     let vigente = true
     void (async () => {
       try {
-        // Plazo sobre fetch y cuerpo, sin AbortSignal.timeout (no existe en iOS 15): fuente única.
-        const { res, json } = await fetchJsonConPlazo(
-          `/api/torneos/${encodeURIComponent(slug)}/parejas/handicap`,
-          { cache: 'no-store' },
-          PLAZO_HANDICAP_PAREJAS_MS,
-        )
-        if (!res.ok) throw new Error(`GET parejas/handicap ${res.status}`)
-        const body = (json ?? {}) as { parejas?: Array<HandicapDePareja & { grupoId: string }> }
+        const leidas = await leerParejas(slug)
         if (!vigente) return
-        setParejas(new Map((body.parejas ?? []).map((p) => [p.grupoId, { calculado: p.calculado, comite: p.comite }])))
+        setParejas(leidas)
         setErrorLectura(false)
         setReintentando(false)
       } catch (err) {
@@ -106,27 +109,45 @@ export function useHandicapDeParejas({
       const nuevo = valorAGuardar(valor, actual?.calculado ?? null)
       const esperado = actual?.comite ?? null
       if (nuevo === esperado) return null
+      /**
+       * Sin respuesta clara (corte, cuerpo raro, 409): se relee al tiro. Si en el servidor ya está el número pedido,
+       * quedó guardado (el corte fue a la vuelta, o el 409 es por el propio guardado anterior): éxito, sin aviso. Si
+       * no, se muestra lo que quedó y el motivo.
+       */
+      const verificar = async (motivo: string): Promise<string | null> => {
+        try {
+          const leidas = await leerParejas(slug)
+          setParejas(leidas)
+          if (leidas.has(grupoId) && (leidas.get(grupoId)?.comite ?? null) === nuevo) {
+            onGuardado()
+            return null
+          }
+        } catch {
+          // La relectura tampoco pasó: queda el aviso de la tarjeta y el campo con lo último conocido.
+          setVersion((v) => v + 1)
+        }
+        return motivo
+      }
       try {
         const { res, json } = await fetchJsonConPlazo(
-          `/api/torneos/${encodeURIComponent(slug)}/parejas/handicap`,
+          urlDe(slug),
           { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ grupoId, valor: nuevo, esperado }) },
           PLAZO_HANDICAP_PAREJAS_MS,
           { leerCuerpoSiNoOk: true },
         )
         const body = (json ?? {}) as { comite?: number | null; error?: string }
-        if (!res.ok) {
-          // Otro cambio ganó (409) o el torneo ya partió: se relee para mostrar lo que quedó.
-          setVersion((v) => v + 1)
-          return body.error ?? 'No se pudo guardar el hándicap. Intenta de nuevo.'
-        }
+        if (!res.ok) return await verificar(body.error ?? 'No se pudo guardar el hándicap. Intenta de nuevo.')
         setParejas((prev) => new Map(prev).set(grupoId, { calculado: actual?.calculado ?? null, comite: body.comite ?? null }))
         onGuardado()
         return null
       } catch (err) {
         void captureError(err, { context: 'useHandicapDeParejas.guardar', meta: { slug, grupoId } })
-        // Cortado por plazo, el cambio pudo haber llegado igual: se relee para mostrar lo que quedó.
-        setVersion((v) => v + 1)
-        return 'Sin conexión. Revisa la señal y vuelve a intentar.'
+        // Un cuerpo que no es JSON (502 en HTML) no es culpa de la señal del organizador.
+        return await verificar(
+          err instanceof JsonInvalidoError
+            ? 'No se pudo guardar el hándicap. Intenta de nuevo.'
+            : 'Sin conexión. Revisa la señal y vuelve a intentar.',
+        )
       }
     },
     [parejas, slug, onGuardado],

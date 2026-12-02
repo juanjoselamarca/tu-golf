@@ -42,26 +42,55 @@ describe('useHandicapDeParejas', () => {
     expect(result.current.reintentando).toBe(false)
   })
 
-  it('guardar cortado por la red relee (el cambio pudo haber llegado)', async () => {
+  const montado = async () => {
     fetchMock.mockResolvedValueOnce(respuesta(200, { parejas: [{ grupoId: 'g1', calculado: 9, comite: null }] }))
-    const { result } = renderHook(() => useHandicapDeParejas(props))
-    await waitFor(() => expect(result.current.parejas.get('g1')).toBeDefined())
+    const onGuardado = vi.fn()
+    const r = renderHook(() => useHandicapDeParejas({ ...props, onGuardado }))
+    await waitFor(() => expect(r.result.current.parejas.get('g1')).toBeDefined())
+    return { ...r, onGuardado }
+  }
+  const guardar = async (result: { current: ReturnType<typeof useHandicapDeParejas> }, valor: number) => {
+    let error: string | null = 'sin llamar'
+    await act(async () => { error = await result.current.guardar('g1', valor) })
+    return error
+  }
+
+  it('guardar cortado que sí llegó: lo confirma releyendo y no avisa', async () => {
+    const { result, onGuardado } = await montado()
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     fetchMock.mockResolvedValueOnce(respuesta(200, { parejas: [{ grupoId: 'g1', calculado: 9, comite: 12 }] }))
-    let error: string | null = null
-    await act(async () => { error = await result.current.guardar('g1', 12) })
-    expect(error).toBe('Sin conexión. Revisa la señal y vuelve a intentar.')
-    await waitFor(() => expect(result.current.parejas.get('g1')).toEqual({ calculado: 9, comite: 12 }))
+    expect(await guardar(result, 12)).toBeNull()
+    expect(result.current.parejas.get('g1')).toEqual({ calculado: 9, comite: 12 })
+    expect(onGuardado).toHaveBeenCalledTimes(1)
   })
 
-  it('un 409 devuelve el mensaje del servidor', async () => {
+  it('guardar cortado que no llegó: avisa sin conexión y muestra lo que quedó', async () => {
+    const { result, onGuardado } = await montado()
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     fetchMock.mockResolvedValueOnce(respuesta(200, { parejas: [{ grupoId: 'g1', calculado: 9, comite: null }] }))
-    const { result } = renderHook(() => useHandicapDeParejas(props))
-    await waitFor(() => expect(result.current.parejas.get('g1')).toBeDefined())
+    expect(await guardar(result, 12)).toBe('Sin conexión. Revisa la señal y vuelve a intentar.')
+    expect(onGuardado).not.toHaveBeenCalled()
+  })
+
+  it('un 502 en HTML no culpa a la señal', async () => {
+    const { result } = await montado()
+    fetchMock.mockResolvedValueOnce(new Response('<html>Bad gateway</html>', { status: 502 }))
+    fetchMock.mockResolvedValueOnce(respuesta(200, { parejas: [{ grupoId: 'g1', calculado: 9, comite: null }] }))
+    expect(await guardar(result, 12)).toBe('No se pudo guardar el hándicap. Intenta de nuevo.')
+  })
+
+  it('un 409 de otro cambio devuelve el mensaje del servidor y muestra lo que quedó', async () => {
+    const { result } = await montado()
     fetchMock.mockResolvedValueOnce(respuesta(409, { error: 'Otro cambio ganó.' }))
     fetchMock.mockResolvedValueOnce(respuesta(200, { parejas: [{ grupoId: 'g1', calculado: 9, comite: 10 }] }))
-    let error: string | null = null
-    await act(async () => { error = await result.current.guardar('g1', 12) })
-    expect(error).toBe('Otro cambio ganó.')
+    expect(await guardar(result, 12)).toBe('Otro cambio ganó.')
+    expect(result.current.parejas.get('g1')).toEqual({ calculado: 9, comite: 10 })
+  })
+
+  it('un 409 por el propio guardado anterior (ya está el número pedido) es éxito', async () => {
+    const { result } = await montado()
+    fetchMock.mockResolvedValueOnce(respuesta(409, { error: 'Otro cambio ganó.' }))
+    fetchMock.mockResolvedValueOnce(respuesta(200, { parejas: [{ grupoId: 'g1', calculado: 9, comite: 12 }] }))
+    expect(await guardar(result, 12)).toBeNull()
   })
 })
