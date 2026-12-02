@@ -151,4 +151,49 @@ describe('useHandicapDeParejas', () => {
     })
     expect(result.current.parejas.get('g1')).toEqual({ calculado: 7, comite: null })
   })
+
+  describe('una lectura descartada por una verificación más nueva igual resuelve el aviso', () => {
+    const preparar = async (finalLecturaE: 'ok' | 'falla') => {
+      // 1. La lectura inicial falla: aviso con «Reintentar».
+      fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      const onGuardado = vi.fn()
+      const { result } = renderHook(() => useHandicapDeParejas({ ...props, onGuardado }))
+      await waitFor(() => expect(result.current.errorLectura).toBe(true))
+      // 2. Un PUT en vuelo y, mientras, «Reintentar» deja la lectura E pendiente.
+      let soltarPut: (r: Response) => void = () => {}
+      let soltarE: (r: Response) => void = () => {}
+      let fallarE: (e: Error) => void = () => {}
+      fetchMock.mockImplementationOnce(() => new Promise<Response>((ok) => { soltarPut = ok }))
+      let pendiente: Promise<string | null> = Promise.resolve(null)
+      act(() => { pendiente = result.current.guardar('g1', 12) })
+      fetchMock.mockImplementationOnce(() => new Promise<Response>((ok, falla) => { soltarE = ok; fallarE = falla }))
+      act(() => { result.current.releer() })
+      await waitFor(() => expect(result.current.reintentando).toBe(true))
+      // 3. El PUT responde 500 y la verificación (más nueva que E) pasa.
+      fetchMock.mockResolvedValueOnce(respuesta(200, { parejas: [{ grupoId: 'g1', calculado: 9, comite: 12 }] }))
+      await act(async () => {
+        soltarPut(respuesta(500, { error: 'Falla del servidor.' }))
+        await pendiente
+      })
+      // 4. Se resuelve E.
+      await act(async () => {
+        if (finalLecturaE === 'ok') soltarE(respuesta(200, { parejas: [{ grupoId: 'g1', calculado: 9, comite: null }] }))
+        else fallarE(new TypeError('Failed to fetch'))
+      })
+      return result
+    }
+
+    it('E vuelve bien: sin aviso, sin «Reintentando…» y con el mapa de la verificación', async () => {
+      const result = await preparar('ok')
+      await waitFor(() => expect(result.current.reintentando).toBe(false))
+      expect(result.current.errorLectura).toBe(false)
+      expect(result.current.parejas.get('g1')).toEqual({ calculado: 9, comite: 12 })
+    })
+
+    it('E falla: sin «Reintentando…» pegado y sin bloquear las tarjetas', async () => {
+      const result = await preparar('falla')
+      await waitFor(() => expect(result.current.reintentando).toBe(false))
+      expect(result.current.errorLectura).toBe(false)
+    })
+  })
 })

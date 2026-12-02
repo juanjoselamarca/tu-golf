@@ -86,18 +86,21 @@ export function useHandicapDeParejas({
     if (!activo) return
     let vigente = true
     void (async () => {
+      // La secuencia decide solo quién escribe el mapa; las banderas se resuelven siempre (si no, «Reintentando…»
+      // podría quedar pegado cuando una verificación más nueva gana la secuencia).
+      const mia = ++lecturaSeq.current
       try {
-        const mia = ++lecturaSeq.current
         const leidas = await leerParejas(slug)
-        if (!vigente || mia !== lecturaSeq.current) return
-        setParejas(leidas)
+        if (!vigente) return
+        if (mia === lecturaSeq.current) setParejas(leidas)
         setErrorLectura(false)
         setReintentando(false)
       } catch (err) {
         void captureError(err, { context: 'useHandicapDeParejas.leer', meta: { slug } })
         if (vigente) {
-          setErrorLectura(true)
           setReintentando(false)
+          // Si una verificación más nueva ya trajo datos, esta lectura vieja no bloquea las tarjetas.
+          if (mia === lecturaSeq.current) setErrorLectura(true)
         }
       }
     })()
@@ -122,7 +125,10 @@ export function useHandicapDeParejas({
         try {
           const mia = ++lecturaSeq.current
           const leidas = await leerParejas(slug)
-          if (mia === lecturaSeq.current) setParejas(leidas)
+          if (mia === lecturaSeq.current) {
+            setParejas(leidas)
+            setErrorLectura(false)
+          }
           if (leidas.has(grupoId) && (leidas.get(grupoId)?.comite ?? null) === nuevo) {
             onGuardado()
             return null
