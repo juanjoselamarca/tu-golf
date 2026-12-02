@@ -4,6 +4,8 @@ import { inputStyle } from '../styles'
 import type { TournamentGroup } from '../types'
 import { grupoConJuego } from '../hooks/useGroups'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
+import { HandicapDeParejaCampo } from './HandicapDeParejaCampo'
+import type { GuardarHandicap, HandicapDePareja } from '../hooks/useHandicapDeParejas'
 
 interface Props {
   tournamentStatus: string
@@ -28,6 +30,8 @@ interface Props {
    *  equipo: la sección se re-etiqueta y valida el tamaño esperado. */
   isTeam: boolean
   teamSize: number
+  /** Scramble/foursome: el hándicap de cada pareja (calculado y del comité). null = el formato no tiene uno. */
+  handicapDeParejas: { parejas: ReadonlyMap<string, HandicapDePareja>; guardar: GuardarHandicap; editable: boolean } | null
 }
 
 /** Sección de grupos de salida: crear grupo, generar horarios, cards de grupo.
@@ -38,7 +42,7 @@ export function GroupsSection({
   creatingGroup, onCreateGroup,
   teeStartTime, setTeeStartTime, teeInterval, setTeeInterval,
   generatingTees, onGenerateTeeTimes, onDeleteGroup, notaGruposFijos,
-  isTeam, teamSize,
+  isTeam, teamSize, handicapDeParejas,
 }: Props) {
   const noun = isTeam ? 'equipo' : 'grupo'
   return (
@@ -221,6 +225,15 @@ export function GroupsSection({
                     {gp.playerName}
                   </div>
                 ))
+              )}
+              {handicapDeParejas && g.players.length > 0 && (
+                <HandicapDeParejaCampo
+                  grupoId={g.id}
+                  nombre={g.name}
+                  pareja={handicapDeParejas.parejas.get(g.id)}
+                  editable={handicapDeParejas.editable && g.ronda_libre_id == null}
+                  guardar={handicapDeParejas.guardar}
+                />
               )}
             </div>
           ))}

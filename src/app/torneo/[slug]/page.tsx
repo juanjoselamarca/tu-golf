@@ -11,8 +11,7 @@
 
 import { indicesDePerfil } from '@/lib/data/indices-de-perfil'
 import { nombresDePerfil } from '@/lib/data/nombres-de-perfil'
-import { boardPublicoRondaLibre, etiquetaDelFormato, gwiDelBoardPublico, vistaPublica, type VistaPublica } from '@/lib/data/tournaments/vista-publica'
-import { leerTorneoPublicaNetoCompleto } from '@/lib/data/tournaments/neto-completo'
+import { boardPublicoRondaLibre, etiquetaDelFormato, gwiDelBoardPublico, torneoPublicaNetoCompleto, vistaPublica, type VistaPublica } from '@/lib/data/tournaments/vista-publica'
 import { AvisoSoloBruto } from './components/AvisoSoloBruto'
 import TournamentTabs from '@/components/TournamentTabs'
 import type { GroupData } from '@/components/TournamentTabs'
@@ -234,8 +233,8 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
     // Qué puede VER este visor (decisiones de producto 08-oct, `vista-publica.ts`):
     // sin sesión no viaja nada neto, y en un torneo neto la clasificación es la
     // bruta. Sólo el camino de ronda libre (ver la rama legacy, abajo).
-    // LB-5 (D1): match play, o equipos con hándicap del comité, se publican completos. Misma lectura que el en vivo.
-    const publicaNetoCompleto = hasRondaLibreGroups && await leerTorneoPublicaNetoCompleto(supabase, formatoJuego, groups.map((g) => g.ronda_libre_id).filter(Boolean) as string[])
+    // LB-5 (D1): match play y bola compartida se publican completos. Mismo predicado que el en vivo.
+    const publicaNetoCompleto = hasRondaLibreGroups && torneoPublicaNetoCompleto({ formatoJuego })
     vista = vistaPublica({ visorConSesion: !!viewer, caminoRondaLibre: hasRondaLibreGroups, modoJuego, formatoJuego, publicaNetoCompleto })
     // Copa cerrada (Ryder): el resultado es la copa, con el mismo cálculo que el en vivo. Si no se puede leer, se dice;
     // nunca se cae al podio individual (sería un ganador falso).

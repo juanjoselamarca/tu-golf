@@ -22,13 +22,14 @@ import { InscribirPlayerForm, type InscribirMode } from './components/InscribirP
 import { CupoSection } from './components/CupoSection'
 import { GroupsSection } from './components/GroupsSection'
 import { PuntajeDeLaCopaSection } from './components/PuntajeDeLaCopaSection'
-import { isMatchPlayFormat, resolveFormatoJuego } from '@/golf/formats'
+import { isMatchPlayFormat, isSharedBallFormat, resolveFormatoJuego } from '@/golf/formats'
 import { PlayersTable } from './components/PlayersTable'
 import { useCategoriaDeInscrito } from './hooks/useCategoriaDeInscrito'
+import { useHandicapDeParejas } from './hooks/useHandicapDeParejas'
 import { TournamentActionsBar } from './components/TournamentActionsBar'
 import { AccionesDeGestion } from './components/AccionesDeGestion'
 import { listPlayers, type PlayerRow } from '@/lib/data/tournaments/players'
-import { badgeDelStatusEscrito } from '@/golf/tournament-status'
+import { badgeDelStatusEscrito, torneoSinEmpezar } from '@/golf/tournament-status'
 
 import type { Tournament, Category, Player } from './types'
 import { isTeamFormat } from './types'
@@ -126,13 +127,11 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [players, tournamentStatus])
 
-  // ───── Feature bug #6 inbox: asignación manual de tee por jugador ─────
-  // El modo manual se persiste en tournaments.tees por el create-tournament route.
-  // También aceptamos lectura desde tournament.rounds (Fase 11 futura).
-  const teesManualMode =
-    tournament.tees === 'manual' ||
-    (tournament.rounds ?? []).some((r) => r?.tee_assignment_mode === 'manual')
+  // ───── Tee por jugador (bug #6 inbox; LB Open: en todo torneo, no solo en modo manual) ─────
+  // El tee manual del inscrito manda sobre el de su categoría y el del torneo (`resolvePlayerTee`), en cualquier modo:
+  // la sección aparece siempre que la cancha tenga tees.
   const tees = useTees({ slug: tournament.slug, courseId: tournament.course_id })
+  const mostrarTees = tees.courseTees.length > 0
   const [playersWithTees, setPlayersWithTees] = useState<PlayerRow[]>([])
   // La categoría define el tee por defecto: tras cambiarla se recargan los tees asignados.
   const [categoriasCambiadas, setCategoriasCambiadas] = useState(0)
@@ -141,7 +140,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
     onGuardada: () => setCategoriasCambiadas((n) => n + 1),
   })
   useEffect(() => {
-    if (!teesManualMode) return
+    if (!mostrarTees) return
     const supabase = createClient()
     // Una recarga por categoría guardada: solo la última vigente escribe (no gana la que llega al final).
     let vigente = true
@@ -149,7 +148,22 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
       .then((r) => { if (vigente) setPlayersWithTees(r) })
       .catch(() => { /* swallow: motor sigue funcionando con fallback */ })
     return () => { vigente = false }
-  }, [teesManualMode, tournament.id, players.length, categoriasCambiadas])
+  }, [mostrarTees, tournament.id, players.length, categoriasCambiadas])
+
+  // Hándicap de pareja (scramble/foursome, LB Open): el calculado y el del comité, antes de iniciar. Se relee cuando
+  // cambia algo que mueve el calculado: integrantes, índice inscrito o tee de un jugador.
+  const parejasActivas = isSharedBallFormat(resolveFormatoJuego(tournament)) && torneoSinEmpezar(tournamentStatus)
+  const firmaParejas = [
+    groups.map((g) => `${g.id}:${g.players.map((p) => p.player_id).join(',')}`).join('|'),
+    players.map((p) => `${p.id}:${p.status}:${p.handicap_at_registration ?? ''}`).join('|'),
+    playersWithTees.map((p) => `${p.id}:${p.tee_id ?? ''}`).join('|'),
+  ].join('#')
+  const handicapDeParejas = useHandicapDeParejas({
+    slug: tournament.slug,
+    activo: parejasActivas,
+    firma: firmaParejas,
+    onGuardado: fetchGroups,
+  })
 
   return (
     // Holgura inferior = altura medida de la barra fija de acciones, así no tapa la tabla.
@@ -246,6 +260,11 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
           notaGruposFijos={notaGruposFijos}
           isTeam={teamFormat}
           teamSize={teamSize}
+          handicapDeParejas={
+            isSharedBallFormat(resolveFormatoJuego(tournament))
+              ? { parejas: handicapDeParejas.parejas, guardar: handicapDeParejas.guardar, editable: parejasActivas }
+              : null
+          }
         />
 
         {/* Copa match play: cada grupo es un match y puede valer 1, 2 o 3 puntos (decisión 01-dic). */}
@@ -293,16 +312,15 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
         onAltura={setAltoBarra}
       />
 
-      {/* Bug #6 inbox: asignación manual de tee por jugador */}
-      {teesManualMode && (
+      {/* Tee por jugador (bug #6 inbox): en todo torneo cuya cancha tenga tees */}
+      {mostrarTees && (
         <div style={{ maxWidth: 900, margin: '0 auto', padding: '0 24px' }}>
           <TeesAssignmentSection
             players={playersWithTees}
             courseTees={tees.courseTees}
-            // tournaments.tees guarda 'per_player'|'mixed'|'manual' (no un nombre de tee).
-            // Por eso pasamos null acá — el fallback efectivo se resuelve via category
-            // o queda en source='none' (motor decide).
-            tournamentTeesGlobal={null}
+            // El tee del torneo, como lo lee el motor: un nombre («Azules») hace de fallback; 'manual' o
+            // 'per_player' no calzan con ningún tee y quedan en source='none' (motor decide).
+            tournamentTeesGlobal={tournament.tees ?? null}
             hcpCalcMode={tournament.hcp_calc_mode}
             loading={tees.loading}
             errors={tees.errors}

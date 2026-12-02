@@ -29,11 +29,12 @@ import type { PlayerForCourseHcp } from '@/golf/core/compute-player-course-hcp'
 import { leerHandicapDeEquipo } from '@/lib/draft/team-config-legacy'
 import { formatoDeLaTarjetaDelGrupo } from '@/golf/ronda-libre/formato-tarjeta-de-grupo'
 import { filaDeHandicapDeTorneo } from '@/golf/ronda-libre/handicap-tarjeta-de-torneo'
-import { esHandicapDeClubValido, handicapsDeEquipoDeClub } from '@/golf/ronda-libre/equipos-de-club'
+import { esHandicapDelComiteValido } from '@/golf/ronda-libre/equipos-de-club'
 import { anotacionDeLaTarjeta, hoyoDeSalidaEfectivo } from '@/golf/torneo/tarjeta-del-grupo'
 import { teeDeLaTarjetaDeTorneo, type ContextoTeesDelTorneo } from '@/golf/ronda-libre/tee-de-la-tarjeta-de-torneo'
 import { TORNEO_SIN_EMPEZAR_STATUSES, torneoAceptaScores, torneoSinEmpezar } from '@/golf/tournament-status'
 import {
+  handicapsDeEquipoDelComite,
   handicapsDeEquipoDelGrupo,
   isProducerTeamFormat,
 } from './teamRounds'
@@ -427,14 +428,25 @@ export async function materializeGroupScorecard(
       // Scramble/foursome: handicap completo (18 hoyos, el que se muestra) y de
       // juego (hoyos de la ronda, el que reparte golpes). Best ball: ambos null.
       let hcp: { completo: number | null; juego: number | null } = { completo: null, juego: null }
-      // Hándicap del comité: es el del equipo tal cual (se graba como el de club, `handicapsDeEquipoDeClub`: en 9 hoyos no se parte).
-      // `motivoParaNoIniciar` ya lo validó; si igual llega fuera de rango, no se arma.
+      // Hándicap del comité: el número de 18 hoyos que escribió, convertido a los hoyos de la ronda con la dificultad
+      // de esa vuelta (`handicapsDeEquipoDelComite`, nunca la mitad). `motivoParaNoIniciar` ya lo validó; si igual
+      // llega fuera de rango, no se arma.
       const delComite = isSharedBallFormat(formato) && group.handicap_comite != null
       if (delComite) {
-        if (!esHandicapDeClubValido(group.handicap_comite, ronda1.holeCount)) {
+        if (!esHandicapDelComiteValido(group.handicap_comite)) {
           return abortar('hcp-comite-invalido', new Error(`hándicap del comité fuera de rango en "${group.name}"`))
         }
-        hcp = handicapsDeEquipoDeClub(group.handicap_comite as number)
+        if (!hcpEquipos) return abortar('sin-contexto-hcp-equipo', new Error('falta el contexto del handicap de equipo'))
+        hcp = handicapsDeEquipoDelComite({
+          comite: group.handicap_comite as number,
+          formato,
+          members: members.map((m) => m.player),
+          handicap: leerHandicapDeEquipo(t.team_config),
+          contexto: hcpEquipos,
+        })
+        if (hcp.completo === null) {
+          return abortar('hcp-equipo-incalculable', new Error(`sin handicap de equipo para "${group.name}"`))
+        }
       } else if (isSharedBallFormat(formato)) {
         if (!hcpEquipos) return abortar('sin-contexto-hcp-equipo', new Error('falta el contexto del handicap de equipo'))
         hcp = handicapsDeEquipoDelGrupo({

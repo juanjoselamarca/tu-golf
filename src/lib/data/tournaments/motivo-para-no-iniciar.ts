@@ -12,7 +12,7 @@
 import { inscritoAprobado } from '@/golf/tournament-status'
 import { isMatchPlayFormat, isSharedBallFormat, isTeamFormat } from '@/golf/formats'
 import { JUGADORES_POR_MATCH } from '@/golf/ronda-libre/formato-tarjeta-de-grupo'
-import { esHandicapDeClubValido, handicapDeClubMaximo } from '@/golf/ronda-libre/equipos-de-club'
+import { esHandicapDelComiteValido, HANDICAP_DEL_COMITE_MAXIMO } from '@/golf/ronda-libre/equipos-de-club'
 import type { TeamHandicapConfig } from '@/golf/formats/team-handicap'
 import { handicapDeEquipoCalculable, listaCorta, motivoTamanoDeEquipo } from '@/golf/torneo/gestion-en-juego'
 import { puedeSalirPorElDiez } from '@/golf/torneo/tarjeta-del-grupo'
@@ -43,7 +43,7 @@ export interface GrupoParaIniciar {
 
 /** Lo que el motivo necesita del torneo además del formato. */
 export interface TorneoParaIniciarMotivo {
-  /** Hoyos de la ronda (9 o 18): tope del hándicap del comité (`esHandicapDeClubValido`). Sin él, 18. */
+  /** Hoyos de la ronda (9 o 18): si puede salir por el 10 (`motivoHoyoDeSalida`). */
   holeCount?: number | null
   /** El organizador también puede ser el anotador de un grupo. */
   organizerId?: string | null
@@ -128,9 +128,10 @@ export function motivoParaNoIniciar(
   if (isTeamFormat(format)) {
     const motivoTamano = motivoTamanoDeEquipo(format, groups)
     if (motivoTamano) return motivoTamano
-    // Con hándicap del comité el equipo no se calcula: lo escribió el comité.
+    // El comité puede fijar el de una pareja y dejar el resto calculado (por pareja, decisión 02-dic). La
+    // configuración de equipo vale para todas: el número del comité se lleva a los hoyos de la ronda con ella.
     const motivoHcp = hayHandicapDelComite(format, groups)
-      ? motivoHandicapDelComite(groups, torneo.holeCount)
+      ? motivoHandicapDelComite(groups) ?? motivoHandicapDeEquipo(format, groups, leerHandicapDeEquipo(teamConfig))
       : motivoHandicapDeEquipo(format, groups, leerHandicapDeEquipo(teamConfig))
     if (motivoHcp) return motivoHcp
   }
@@ -193,25 +194,18 @@ export function hayHandicapDelComite(format: string | null, groups: GrupoParaIni
 }
 
 /**
- * Hándicap del comité: todo o nada. Si el comité escribió el de un equipo, escribe el de todos (mezclar equipos con
- * hándicap del comité y calculados deja netos que nadie validó). Cada número, un entero de 0 al máximo de los hoyos.
+ * Hándicap del comité, por pareja: el comité fija el de las parejas que quiere y el resto queda calculado (35/15).
+ * Cada número escrito es el de 18 hoyos, también en una ronda de 9 (`esHandicapDelComiteValido`): a los hoyos de la
+ * ronda lo lleva el inicio con la dificultad de esa vuelta.
  */
-export function motivoHandicapDelComite(groups: GrupoParaIniciar[], holeCount: number | null | undefined): string | null {
-  const grupos = conJugadores(groups)
-  const sinNumero = grupos.filter((g) => g.handicap_comite == null)
-  if (sinNumero.length > 0) {
-    return `Falta el hándicap del comité de ${nombresDe(sinNumero)}. Si el comité pone el de un equipo, pone el de todos.`
-  }
-  const hoyos = holeCount ?? 18
-  const invalidos = grupos.filter((g) => !esHandicapDeClubValido(g.handicap_comite, hoyos))
-  if (invalidos.length > 0) {
-    return `El hándicap del comité de ${nombresDe(invalidos)} va de 0 a ${handicapDeClubMaximo(hoyos)}, sin decimales.`
-  }
-  return null
+export function motivoHandicapDelComite(groups: GrupoParaIniciar[]): string | null {
+  const invalidos = conJugadores(groups).filter((g) => g.handicap_comite != null && !esHandicapDelComiteValido(g.handicap_comite))
+  if (invalidos.length === 0) return null
+  return `El hándicap del comité de ${nombresDe(invalidos)} va de 0 a ${HANDICAP_DEL_COMITE_MAXIMO}, sin decimales.`
 }
 
 /**
- * Anotador: todo o nada, como el hándicap del comité. Si un grupo tiene anotador, todos lo tienen (un grupo sin él
+ * Anotador: todo o nada. Si un grupo tiene anotador, todos lo tienen (un grupo sin él
  * quedaría con cada jugador anotando su fila mientras los demás anotan por todos). El anotador es el organizador o un
  * aprobado con cuenta: el `admin_user_id` de la tarjeta le da permiso de anotar por todos.
  * Sin ningún anotador el torneo inicia como hasta ahora (cada jugador anota su fila). Lo vuelve obligatorio el panel

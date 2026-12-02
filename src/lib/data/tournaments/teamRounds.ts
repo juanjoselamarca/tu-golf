@@ -18,10 +18,17 @@
 // handicap individual en el torneo (`courseHandicapSinRedondearDelTorneo`).
 
 import { TEAM_FORMAT_KEYS, isTeamFormat } from '@/golf/formats'
-import { handicapDeEquipo, type HandicapsDeEquipo, type TeamHandicapConfig } from '@/golf/formats/team-handicap'
+import {
+  handicapDeEquipo,
+  handicapDeEquipoSinRedondear,
+  redondearEquipo,
+  type HandicapsDeEquipo,
+  type TeamHandicapConfig,
+} from '@/golf/formats/team-handicap'
 import {
   courseHandicapSinRedondearDelTorneo,
   esModoHcpWhs,
+  handicapInscrito,
   type PlayerForCourseHcp,
 } from '@/golf/core/compute-player-course-hcp'
 import type { LegacyHcpContext } from '@/golf/leaderboard/types'
@@ -118,4 +125,65 @@ export function handicapsDeEquipoDelGrupo(args: {
   if (completo == null) return { completo: null, juego: null }
   if (!esModoHcpWhs(ctx.mode)) return { completo, juego: null }
   return { completo, juego: holeCount >= 18 ? completo : equipoEn(parTotal, holeCount) }
+}
+
+/**
+ * Handicaps de equipo de una pareja cuyo hándicap escribió el comité (`tournament_groups.handicap_comite`, LB Open).
+ *
+ * El comité escribe SIEMPRE el número de 18 hoyos, el mismo que se ve en toda la app (regla de Juanjo 12-nov: nunca
+ * un HCP partido en 2). `completo` es ese número tal cual. En una ronda de menos de 18 hoyos, `juego` NO es la mitad
+ * (decisión de Juanjo 02-dic): sale de la dificultad de los hoyos que se juegan, con la misma cadena WHS que el
+ * hándicap calculado de esa pareja (sus tees, la mitad jugada y sus ratings de 9, `handicapsDeEquipoDelGrupo`).
+ *
+ * Cómo: el equipo calculado es lineal en el índice de sus jugadores (WHS 6.1: CH = índice × slope/113 + CR − par; en
+ * 9 hoyos, índice/2 × slope9/113 + CR9 − par9). El número del comité se lee como un corrimiento parejo del índice de
+ * los dos jugadores que lleva el equipo de 18 hoyos de su valor calculado al del comité, y ese mismo corrimiento se
+ * aplica en los hoyos de la ronda. Consecuencias:
+ *  - si el comité escribe el calculado, `juego` es exactamente el calculado (sin un golpe de diferencia por redondeo);
+ *  - el resultado no depende de los índices (se cancelan), solo de tees, ratings y par de los hoyos jugados: por eso
+ *    un jugador sin índice cuenta como 0 y corregir un índice no lo cambia (el número del comité queda fijo).
+ *
+ * Modo raw/legacy: `juego` null, como el equipo calculado de ese modo (el motor lo parte como siempre). `null` en los
+ * dos si el equipo no tiene hándicap calculable con la configuración: el inicio no arma un equipo así.
+ */
+export function handicapsDeEquipoDelComite(args: {
+  comite: number
+  formato: string | null | undefined
+  members: readonly PlayerForCourseHcp[]
+  handicap: TeamHandicapConfig | null | undefined
+  contexto: ContextoHcpDeEquipos
+}): HandicapsDeEquipo {
+  const { comite, formato, members, handicap } = args
+  const { ctx, parTotal, holeCount, parDe18Hoyos, hoyoInicio } = args.contexto
+  if (holeCount >= 18) return { completo: comite, juego: comite }
+  if (!esModoHcpWhs(ctx.mode)) return { completo: comite, juego: null }
+  const torneo = { tees: ctx.tees, courses: ctx.course }
+  const mitad = mitadJugada(hoyosDeLaRonda(hoyoInicio, holeCount)) ?? 'front'
+  // Equipo sin redondear con el índice de cada jugador corrido en `delta` (sin índice = 0). Se baja un golpe y no se
+  // sube: subir podría topar el índice máximo (54) y aplanar la pendiente.
+  const equipoEn = (delta: number, par: number, hoyos: number) =>
+    handicapDeEquipoSinRedondear(
+      formato,
+      members.map((p) =>
+        courseHandicapSinRedondearDelTorneo(
+          ctx.mode,
+          { ...p, handicap_at_registration: handicapInscrito(p) + delta },
+          torneo,
+          ctx.courseTees,
+          par,
+          hoyos,
+          mitad,
+        ),
+      ),
+      handicap,
+    )
+  const de18 = equipoEn(0, parDe18Hoyos, 18)
+  const de18Menos1 = equipoEn(-1, parDe18Hoyos, 18)
+  const enRonda = equipoEn(0, parTotal, holeCount)
+  const enRondaMenos1 = equipoEn(-1, parTotal, holeCount)
+  if (de18 == null || de18Menos1 == null || enRonda == null || enRondaMenos1 == null) return { completo: null, juego: null }
+  const pendiente18 = de18 - de18Menos1
+  if (!(pendiente18 > 0)) return { completo: null, juego: null }
+  const juego = enRonda + ((comite - de18) * (enRonda - enRondaMenos1)) / pendiente18
+  return { completo: comite, juego: redondearEquipo(juego) }
 }

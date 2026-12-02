@@ -92,8 +92,8 @@ export function porcentajesScramble(n: number, handicap?: TeamHandicapConfig | n
   return pcts.length === n && pcts.every(esPorcentajeDeEquipo) ? pcts : null
 }
 
-/** Redondeo WHS sin −0 (−0,5 → 0, no −0: se escribe en un smallint y se muestra). */
-function redondearEquipo(valor: number): number {
+/** Redondeo WHS sin −0 (−0,5 → 0, no −0: se escribe en un smallint y se muestra). Único redondeo del equipo. */
+export function redondearEquipo(valor: number): number {
   return redondearHandicapWHS(valor) + 0
 }
 
@@ -113,12 +113,20 @@ export function handicapEquipoScramble(
   chSinRedondear: readonly number[],
   handicap?: TeamHandicapConfig | null,
 ): number | null {
+  const v = handicapEquipoScrambleSinRedondear(chSinRedondear, handicap)
+  return v == null ? null : redondearEquipo(v)
+}
+
+/** `handicapEquipoScramble` antes de su único redondeo (lo necesita la conversión del hándicap del comité). */
+function handicapEquipoScrambleSinRedondear(
+  chSinRedondear: readonly number[],
+  handicap?: TeamHandicapConfig | null,
+): number | null {
   if (!sonHandicapsValidos(chSinRedondear)) return null
   const pcts = porcentajesScramble(chSinRedondear.length, handicap)
   if (!pcts) return null
   const ordenados = [...chSinRedondear].sort((a, b) => a - b)
-  const suma = ordenados.reduce((acc, ch, i) => acc + pcts[i] * ch, 0)
-  return redondearEquipo(suma / 100)
+  return ordenados.reduce((acc, ch, i) => acc + pcts[i] * ch, 0) / 100
 }
 
 /**
@@ -132,6 +140,15 @@ export function handicapEquipoFoursome(
   chSinRedondear: readonly number[],
   handicap?: TeamHandicapConfig | null,
 ): number | null {
+  const v = handicapEquipoFoursomeSinRedondear(chSinRedondear, handicap)
+  return v == null ? null : redondearEquipo(v)
+}
+
+/** `handicapEquipoFoursome` antes de su único redondeo. */
+function handicapEquipoFoursomeSinRedondear(
+  chSinRedondear: readonly number[],
+  handicap?: TeamHandicapConfig | null,
+): number | null {
   if (chSinRedondear.length !== 2 || !sonHandicapsValidos(chSinRedondear)) return null
   let pct: number = FOURSOME_PCT_SUMA_OFICIAL
   // Mismo predicado que scramble: solo `oficial` (o sin config) cae al 50 %;
@@ -140,7 +157,7 @@ export function handicapEquipoFoursome(
     if (handicap.modo !== 'personalizado' || !('porcentaje_suma' in handicap) || !esPorcentajeDeEquipo(handicap.porcentaje_suma)) return null
     pct = handicap.porcentaje_suma
   }
-  return redondearEquipo((pct * (chSinRedondear[0] + chSinRedondear[1])) / 100)
+  return (pct * (chSinRedondear[0] + chSinRedondear[1])) / 100
 }
 
 /**
@@ -154,6 +171,21 @@ export function handicapDeEquipo(
 ): number | null {
   if (formato === 'scramble') return handicapEquipoScramble(chSinRedondear, handicap)
   if (formato === 'foursome') return handicapEquipoFoursome(chSinRedondear, handicap)
+  return null
+}
+
+/**
+ * `handicapDeEquipo` SIN su redondeo final: el valor continuo del equipo. Solo para convertir el hándicap que escribió
+ * el comité a los hoyos de la ronda (`handicapsDeEquipoDelComite`), que necesita la pendiente exacta; lo que se graba
+ * o se muestra pasa siempre por `handicapDeEquipo` o `redondearEquipo`.
+ */
+export function handicapDeEquipoSinRedondear(
+  formato: string | null | undefined,
+  chSinRedondear: readonly number[],
+  handicap?: TeamHandicapConfig | null,
+): number | null {
+  if (formato === 'scramble') return handicapEquipoScrambleSinRedondear(chSinRedondear, handicap)
+  if (formato === 'foursome') return handicapEquipoFoursomeSinRedondear(chSinRedondear, handicap)
   return null
 }
 

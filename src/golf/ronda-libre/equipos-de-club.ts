@@ -69,6 +69,18 @@ export function esHandicapDeClubValido(v: unknown, holes: number): v is number {
 }
 
 /**
+ * Hándicap de pareja/equipo que escribe el comité en un torneo (`tournament_groups.handicap_comite`, LB Open): SIEMPRE
+ * a 18 hoyos, también si el torneo juega 9 (regla de Juanjo 12-nov y 02-dic). Entero de 0 a 36, como el CHECK de la
+ * columna. A los hoyos de la ronda lo convierte `handicapsDeEquipoDelComite` (no se parte en 2).
+ */
+export function esHandicapDelComiteValido(v: unknown): v is number {
+  return esHandicapDeClubValido(v, 18)
+}
+
+/** Tope del hándicap del comité (18 hoyos): el del CHECK de `tournament_groups.handicap_comite`. */
+export const HANDICAP_DEL_COMITE_MAXIMO = handicapDeClubMaximo(18)
+
+/**
  * Lo que el campo del hándicap deja escribir: dígitos y un separador decimal (coma o punto), no más de 4
  * caracteres. Un decimal se deja escribir a propósito: lo frena el validador con su frase («sin decimales») en vez
  * de que el campo se trague la coma y "8,5" quede como 85. Lo usan el formulario de Nueva ronda y el scorer.

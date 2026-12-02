@@ -19,7 +19,7 @@ import { HEADERS_EN_VIVO_CDN, HEADERS_EN_VIVO_NO_ENCONTRADA, rechazarQueryString
 // visor SIN sesión. Camino de ronda libre: nada neto, y en un torneo neto sólo
 // bruto (sin HCP, neto ni puntos: de ellos se deduce el handicap); el neto lo pide
 // un visor con sesión a `/neto` (privada). EXCEPCIÓN LB-5 (`torneoPublicaNetoCompleto`:
-// match play, o equipos con hándicap del comité): viaja el neto DEL MATCH o del equipo
+// match play y bola compartida): viaja el neto DEL MATCH o del equipo
 // (copa, equipos), pero el hándicap de NADIE: las filas individuales van solo en bruto
 // (`vista.filasSoloBruto`, decisión CTO 1-dic; bruto y neto juntos lo despejan). Torneos LEGACY: completos para cualquiera,
 // también en neto (HCP de inscripción y net_total públicos) — ACEPTADO por la
