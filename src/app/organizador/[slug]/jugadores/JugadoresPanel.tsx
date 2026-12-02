@@ -13,6 +13,7 @@ import { useProfileSearch } from './hooks/useProfileSearch'
 import { usePlayers } from './hooks/usePlayers'
 import { useGroups, NOTA_GRUPOS_FIJOS } from './hooks/useGroups'
 import { desinscribir } from './hooks/desinscribir'
+import { useRefrescoDelCierre } from './hooks/useRefrescoDelCierre'
 import { useTournamentLifecycle } from './hooks/useTournamentLifecycle'
 import { TeesAssignmentSection } from './components/TeesAssignmentSection'
 import { TournamentInvitationCard } from './components/TournamentInvitationCard'
@@ -126,6 +127,8 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [players, tournamentStatus])
+  // En juego, «Cerrar torneo» aparece apenas se finaliza la última tarjeta, sin recargar el panel.
+  useRefrescoDelCierre(tournamentStatus === 'in_progress', checkAllRoundsClosed)
 
   // ───── Tee por jugador (bug #6 inbox; LB Open: en todo torneo, no solo en modo manual) ─────
   // El tee manual del inscrito manda sobre el de su categoría y el del torneo (`resolvePlayerTee`), en cualquier modo:
