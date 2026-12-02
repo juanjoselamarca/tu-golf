@@ -85,4 +85,29 @@ describe('mensajeDelError', () => {
     expect(mensajeDelError(undefined)).toMatch(/inténtalo/)
     expect(mensajeDelError('torneo_ajeno')).toBe('Solo puedes vincular torneos que organizas.')
   })
+
+  // Simulación LB 02-dic: al abrir inscripciones la tarjeta seguía en «Borrador» y la portada no se ofrecía.
+  it('al cambiar el status del torneo relee el vínculo (la portada pasa a compartible)', async () => {
+    fetchMock.mockImplementationOnce(() => responder(200, { vinculo: VINCULO, candidatos: [] }))
+    const { result, rerender } = renderHook(({ status }) => useTorneoDosFormatos('ryder', status), { initialProps: { status: 'draft' } })
+    await waitFor(() => expect(result.current.vinculo?.compartible).toBe(false))
+    const abierto = { ...VINCULO, compartible: true, segundo: { ...VINCULO.segundo, status: 'open' } }
+    fetchMock.mockImplementationOnce(() => responder(200, { vinculo: abierto, candidatos: [] }))
+    rerender({ status: 'open' })
+    await waitFor(() => expect(result.current.vinculo?.compartible).toBe(true))
+    expect(result.current.cargando).toBe(false)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('una relectura de fondo que falla deja la tarjeta como estaba (sin aviso de error)', async () => {
+    fetchMock.mockImplementationOnce(() => responder(200, { vinculo: VINCULO, candidatos: [] }))
+    const { result, rerender } = renderHook(({ status }) => useTorneoDosFormatos('ryder', status), { initialProps: { status: 'draft' } })
+    await waitFor(() => expect(result.current.vinculo).not.toBeNull())
+    fetchMock.mockImplementationOnce(() => Promise.reject(new TypeError('Failed to fetch')))
+    rerender({ status: 'open' })
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    await new Promise(r => setTimeout(r, 0))
+    expect(result.current.errorDeCarga).toBe(false)
+    expect(result.current.vinculo?.slug).toBe('lb-open-x')
+  })
 })

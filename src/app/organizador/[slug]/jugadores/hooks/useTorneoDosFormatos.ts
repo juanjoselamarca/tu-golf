@@ -34,14 +34,24 @@ export interface EstadoDosFormatos {
 
 type Respuesta = { ok: true; datos: RespuestaDosFormatos } | { ok: false; codigo?: string }
 
-/** Aplica una lectura al estado: con error queda errorDeCarga (no se borra lo que ya había). */
+/**
+ * Aplica una lectura al estado: con error queda errorDeCarga (no se borra lo que ya había). Una relectura de fondo
+ * (sin «cargando») que falla con la tarjeta ya mostrada no la cambia por el aviso: queda lo último bueno.
+ */
 function conLectura(r: Respuesta) {
-  return (e: EstadoDosFormatos): EstadoDosFormatos => r.ok
-    ? { ...e, cargando: false, errorDeCarga: false, vinculo: r.datos.vinculo, candidatos: r.datos.candidatos }
-    : { ...e, cargando: false, errorDeCarga: true }
+  return (e: EstadoDosFormatos): EstadoDosFormatos => {
+    if (r.ok) return { ...e, cargando: false, errorDeCarga: false, vinculo: r.datos.vinculo, candidatos: r.datos.candidatos }
+    if (!e.cargando && !e.errorDeCarga) return e
+    return { ...e, cargando: false, errorDeCarga: true }
+  }
 }
 
-export function useTorneoDosFormatos(slug: string) {
+/**
+ * `estadoDelTorneo`: el status de ESTE torneo según el panel. Cuando cambia (abrir inscripciones, volver a borrador,
+ * iniciar) se relee el vínculo: trae el status de los dos torneos y si la portada ya se puede compartir. Sin esto la
+ * tarjeta seguía diciendo «Borrador» y el WhatsApp no ofrecía la portada hasta recargar la página (simulación LB 02-dic).
+ */
+export function useTorneoDosFormatos(slug: string, estadoDelTorneo?: string) {
   const [estado, setEstado] = useState<EstadoDosFormatos>({
     cargando: true, errorDeCarga: false, guardando: false, error: null, vinculo: null, candidatos: [],
   })
@@ -60,12 +70,13 @@ export function useTorneoDosFormatos(slug: string) {
 
   const leer = useCallback(() => pedir({ method: 'GET', cache: 'no-store' }), [pedir])
 
-  // El estado inicial ya es «cargando»: el efecto solo lee y aplica la respuesta si el panel sigue montado.
+  // El estado inicial ya es «cargando»: el efecto solo lee y aplica la respuesta si el panel sigue montado. Al
+  // cambiar el status del torneo relee sin volver a «cargando»: la tarjeta muestra lo anterior hasta que llega lo nuevo.
   useEffect(() => {
     let vivo = true
     void leer().then(r => { if (vivo) setEstado(conLectura(r)) })
     return () => { vivo = false }
-  }, [leer])
+  }, [leer, estadoDelTorneo])
 
   const cargar = useCallback(async () => {
     setEstado(e => ({ ...e, cargando: true, errorDeCarga: false }))
