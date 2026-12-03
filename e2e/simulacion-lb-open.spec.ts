@@ -37,7 +37,8 @@ test('LB Open: simulación completa', async ({ browser }) => {
       await inscribirTodos(browser, b, ev)
       await org.goto(ev.ryder)
       await org.getByRole('button', { name: 'Agregar invitado' }).click()
-      if (!(await org.getByRole('radiogroup', { name: 'Tee de salida' }).count())) b.hallazgo({ sev: 'P1', rol: 'organizador', que: '«Agregar invitado» no pide el tee de salida' })
+      const pideTee = await org.getByRole('radiogroup', { name: 'Tee de salida' }).waitFor({ timeout: 15_000 }).then(() => true, () => false)
+      if (!pideTee) b.hallazgo({ sev: 'P1', rol: 'organizador', que: '«Agregar invitado» no pide el tee de salida' })
       await foto(org, '29-panel-agregar-invitado')
       for (const [nombre, url] of [['30-panel-ryder-inscritos', ev.ryder], ['31-panel-ph-inscritos', ev.ph]]) {
         await org.goto(url); await foto(org, nombre)
@@ -219,8 +220,14 @@ async function explorarInscripcion(browser: Browser, b: Bitacora, ev: Evento) {
   const p2 = await c2.newPage()
   await p2.goto(`/torneo/${ev.slugPh}/unirse`)
   await foto(p2, '23-unirse-ph-invitado')
-  await p2.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'))
-  await foto(p2, '23-unirse-ph-invitado-oscuro', false)
-  await c1.close(); await c2.close()
+  const c3 = await nuevoContexto(browser, b, 'invitado-oscuro', { oscuro: true })
+  const p3 = await c3.newPage()
+  await p3.addInitScript(() => localStorage.setItem('golfers-theme', 'dark'))
+  await p3.goto(`/torneo/${ev.slugPh}/unirse`)
+  await p3.getByRole('radiogroup', { name: 'Tee de salida' }).waitFor({ timeout: 15_000 }).catch(() => {})
+  await p3.getByRole('radio').first().click().catch(() => {})
+  await p3.waitForTimeout(600)
+  await foto(p3, '23-unirse-ph-invitado-oscuro')
+  await c1.close(); await c2.close(); await c3.close()
 }
 

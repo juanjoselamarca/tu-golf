@@ -90,7 +90,9 @@ export async function getTeesElegiblesDelTorneo(supabase: MinimalClient, courseI
       .from('course_tees')
       .select(COURSE_TEE_COLUMNS)
       .eq('course_id', courseId)
-      .order('yardaje_total', { ascending: false }),
+      // Sin yardaje publicado, al final: con el orden por defecto «Dorado» salía antes que «Negras».
+      .order('yardaje_total', { ascending: false, nullsFirst: false })
+      .order('rating', { ascending: false, nullsFirst: false }),
     supabase.from('courses').select(COURSE_VARIANT_COLUMNS).eq('id', courseId).maybeSingle(),
   ])
   if (error || cErr) throw error ?? cErr
