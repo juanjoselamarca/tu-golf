@@ -35,6 +35,11 @@ test('LB Open: simulación completa', async ({ browser }) => {
     if (llegaA('inscripcion')) {
       await explorarInscripcion(browser, b, ev)
       await inscribirTodos(browser, b, ev)
+      await org.goto(ev.ryder)
+      await org.getByRole('button', { name: 'Agregar invitado' }).click()
+      const pideTee = await org.getByRole('radiogroup', { name: 'Tee de salida' }).waitFor({ timeout: 15_000 }).then(() => true, () => false)
+      if (!pideTee) b.hallazgo({ sev: 'P1', rol: 'organizador', que: '«Agregar invitado» no pide el tee de salida' })
+      await foto(org, '29-panel-agregar-invitado')
       for (const [nombre, url] of [['30-panel-ryder-inscritos', ev.ryder], ['31-panel-ph-inscritos', ev.ph]]) {
         await org.goto(url); await foto(org, nombre)
       }
@@ -152,6 +157,11 @@ async function inscribirTodos(browser: Browser, b: Bitacora, ev: Evento) {
         } else {
           await p.getByRole('textbox', { name: /Tu nombre/ }).fill(j.nombre)
           if (j.indice != null) await p.getByRole('textbox', { name: /Índice de handicap/ }).fill(String(j.indice))
+          // Invitado sin cuenta: nombre, índice y tee de salida (decisión 30-nov). El de damas es otro chip.
+          const tee = p.getByRole('radio', { name: new RegExp(`^${j.tee === 'negras' ? 'negr' : j.tee}.*${j.genero === 'F' ? 'damas' : ''}`, 'i') }).first()
+          if (await tee.count()) await tee.click()
+          else b.hallazgo({ sev: 'P1', rol: `invitado ${clave}`, que: `El formulario de invitado no ofrece el tee «${j.tee}» (${e.torneo})` })
+          if (clave === 'j8') await foto(p, `23-invitado-con-tee-${e.torneo}`)
           await p.getByRole('button', { name: 'Scorear como invitado' }).click()
         }
         await p.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {})
@@ -210,6 +220,14 @@ async function explorarInscripcion(browser: Browser, b: Bitacora, ev: Evento) {
   const p2 = await c2.newPage()
   await p2.goto(`/torneo/${ev.slugPh}/unirse`)
   await foto(p2, '23-unirse-ph-invitado')
-  await c1.close(); await c2.close()
+  const c3 = await nuevoContexto(browser, b, 'invitado-oscuro', { oscuro: true })
+  const p3 = await c3.newPage()
+  await p3.addInitScript(() => localStorage.setItem('golfers-theme', 'dark'))
+  await p3.goto(`/torneo/${ev.slugPh}/unirse`)
+  await p3.getByRole('radiogroup', { name: 'Tee de salida' }).waitFor({ timeout: 15_000 }).catch(() => {})
+  await p3.getByRole('radio').first().click().catch(() => {})
+  await p3.waitForTimeout(600)
+  await foto(p3, '23-unirse-ph-invitado-oscuro')
+  await c1.close(); await c2.close(); await c3.close()
 }
 

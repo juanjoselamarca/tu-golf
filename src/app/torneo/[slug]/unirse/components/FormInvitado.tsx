@@ -5,6 +5,7 @@ import { useAvisoDeCampo } from '@/hooks/useAvisoDeCampo'
 import { MENSAJE_NOMBRE_INVITADO_CORTO, NOMBRE_INVITADO_MAX, nombreDeInvitadoValido } from '@/lib/inscripcion/nombre-invitado'
 import { AvisoCampo } from '@/components/ui/AvisoCampo'
 import { loginUrl } from '@/lib/auth/login-url'
+import { SelectorTeeInvitado, useTeeAlEnviar, type TeeDelInvitado } from '@/components/torneo/SelectorTeeInvitado'
 import { Input } from '@/components/ui/Input'
 import { Button } from '@/components/ui/Button'
 
@@ -19,6 +20,7 @@ export function FormInvitado({
   onGuestName,
   guestHandicap,
   onGuestHandicap,
+  teeDelInvitado,
   guestJoining,
   onJoin,
 }: {
@@ -27,6 +29,7 @@ export function FormInvitado({
   onGuestName: (v: string) => void
   guestHandicap: string
   onGuestHandicap: (v: string) => void
+  teeDelInvitado: TeeDelInvitado
   guestJoining: boolean
   onJoin: () => void
 }) {
@@ -34,12 +37,13 @@ export function FormInvitado({
   // se avisan al tocarlo, en el campo, y se le da el foco: un botón apagado no dice qué falta.
   const campoNombre = useAvisoDeCampo(guestName, 'guest-name')
   const campoHcp = useAvisoIndiceAlEnviar(guestHandicap, 'guest-handicap', REGLA_INVITADO)
+  const campoTee = useTeeAlEnviar(teeDelInvitado)
   const enviar = () => {
     if (!nombreDeInvitadoValido(guestName)) {
       campoNombre.avisar(MENSAJE_NOMBRE_INVITADO_CORTO)
       return
     }
-    if (campoHcp.validarAlEnviar()) onJoin()
+    if (campoHcp.validarAlEnviar() && campoTee.validarAlEnviar()) onJoin()
   }
   return (
     <div>
@@ -96,6 +100,12 @@ export function FormInvitado({
           />
           {campoHcp.aviso != null && <AvisoCampo id={campoHcp.idAviso}>{campoHcp.aviso}</AvisoCampo>}
         </div>
+
+        {teeDelInvitado.courseTees.length > 0 && (
+          <div style={{ marginBottom: '20px' }}>
+            <SelectorTeeInvitado {...teeDelInvitado} campo={campoTee} deshabilitado={guestJoining} />
+          </div>
+        )}
 
         <Button type="button" variant="commit" size="lg" fullWidth onClick={enviar} disabled={guestJoining}>
           {guestJoining ? 'Inscribiendo...' : 'Scorear como invitado'}

@@ -11,7 +11,7 @@ vi.mock('@/lib/supabaseAdmin', () => ({ createAdminClient: () => ({ admin: true 
 const captureError = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/error-tracking', () => ({ captureError }))
 
-const TORNEO = { id: 't1', name: 'Copa', slug: 'copa', status: 'open', organizer_id: 'o1' }
+const TORNEO = { id: 't1', name: 'Copa', slug: 'copa', status: 'open', organizer_id: 'o1', course_id: 'c1' }
 const joinFlow = vi.hoisted(() => ({
   fetchJoinInfoPublica: vi.fn(),
   fetchJoinInfo: vi.fn(),
@@ -20,6 +20,9 @@ const joinFlow = vi.hoisted(() => ({
 vi.mock('@/lib/data/tournaments/joinFlow', () => joinFlow)
 const tournamentCapacity = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/data/tournaments/enrollPlayer', () => ({ tournamentCapacity }))
+
+const getTees = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []))
+vi.mock('@/lib/data/course-tees', () => ({ getTeesElegiblesDelTorneo: getTees }))
 
 import { GET } from '../route'
 
@@ -35,6 +38,7 @@ describe('GET /api/torneos/[slug]/join-info sin sesión', () => {
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({
       tournament: TORNEO,
+      courseTees: [],
       profile: null,
       alreadyRegistered: false,
       authenticated: false,
@@ -87,5 +91,25 @@ describe('GET join-info sin sesión · no se pudo leer el cupo', () => {
     expect(res.status).toBe(500)
     expect((await res.json()).error).toBe('lookup_failed')
     expect(captureError).toHaveBeenCalledWith({ code: '57014' }, expect.objectContaining({ context: 'join-info.publica' }))
+  })
+})
+
+describe('GET join-info sin sesión · tees de la cancha', () => {
+  const CUPO = { full: false, maxPlayers: 24, approved: 3 }
+  it('trae los tees de la cancha del torneo', async () => {
+    joinFlow.fetchJoinInfoPublica.mockResolvedValueOnce(TORNEO)
+    tournamentCapacity.mockResolvedValueOnce(CUPO)
+    getTees.mockResolvedValueOnce([{ id: 't-azul' }])
+    expect((await (await GET(req(), params)).json()).courseTees).toEqual([{ id: 't-azul' }])
+    expect(getTees).toHaveBeenLastCalledWith({ admin: true }, 'c1')
+  })
+  it('no se pudieron leer: 200 sin el campo (es opcional) y se registra', async () => {
+    joinFlow.fetchJoinInfoPublica.mockResolvedValueOnce(TORNEO)
+    tournamentCapacity.mockResolvedValueOnce(CUPO)
+    getTees.mockRejectedValueOnce({ code: '57014' })
+    const res = await GET(req(), params)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ courseTees: [], teesNoLeidos: true })
+    expect(captureError).toHaveBeenCalledWith({ code: '57014' }, expect.objectContaining({ context: 'join-info.tees' }))
   })
 })

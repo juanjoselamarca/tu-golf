@@ -78,6 +78,28 @@ export async function getTeesWithGenderVariants(
   return siblingTees.length > 0 ? [...ownTees, ...siblingTees] : ownTees
 }
 
+/**
+ * Los tees que se pueden elegir en un torneo de esa cancha: los propios (del más largo al más corto) y después los de
+ * la carta hermana (LB-24: FedeGolf publica DAMAS y VARONES aparte, así se puede elegir «rojo · Damas»). Es la lista
+ * de la asignación de tees del panel y del campo «Tee de salida» del invitado. Un error LANZA.
+ */
+export async function getTeesElegiblesDelTorneo(supabase: MinimalClient, courseId: string | null): Promise<CourseTeeRow[]> {
+  if (!courseId) return []
+  const [{ data, error }, { data: course, error: cErr }] = await Promise.all([
+    supabase
+      .from('course_tees')
+      .select(COURSE_TEE_COLUMNS)
+      .eq('course_id', courseId)
+      // Sin yardaje publicado, al final: con el orden por defecto «Dorado» salía antes que «Negras».
+      .order('yardaje_total', { ascending: false, nullsFirst: false })
+      .order('rating', { ascending: false, nullsFirst: false }),
+    supabase.from('courses').select(COURSE_VARIANT_COLUMNS).eq('id', courseId).maybeSingle(),
+  ])
+  if (error || cErr) throw error ?? cErr
+  const propios = (data ?? []) as unknown as CourseTeeRow[]
+  return course ? getTeesWithGenderVariants(supabase, course as never, propios) : propios
+}
+
 /** Columnas reales de course_tees usadas por el resolver. */
 const TEE_COLUMNS = 'nombre, genero, rating, slope, front_course_rating, front_slope_rating, back_course_rating, back_slope_rating'
 

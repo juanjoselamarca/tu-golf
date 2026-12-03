@@ -18,6 +18,9 @@ const guest = vi.hoisted(() => ({
 }))
 vi.mock('@/lib/guest-session', () => guest)
 
+const toast = vi.hoisted(() => ({ showWarning: vi.fn() }))
+vi.mock('@/hooks/useToast', () => ({ useToast: () => toast }))
+
 import { useInscripcionTorneo } from './useInscripcionTorneo'
 
 const respuesta = (status: number, json: unknown) => ({ res: { status, ok: status >= 200 && status < 300 } as Response, json })
@@ -285,5 +288,67 @@ describe('useInscripcionTorneo · hándicap del invitado', () => {
     await act(() => result.current.handleGuestJoin())
     expect(red.fetchJsonConPlazo).toHaveBeenCalledTimes(1)
     expect(result.current.error).toBe('Escribe un número (12.4, o +2 si es plus) o déjalo vacío.')
+  })
+})
+
+describe('useInscripcionTorneo · tee de salida del invitado', () => {
+  const TEES = [
+    { id: 't-azul', nombre: 'azul', rating: 70, slope: 129, yardaje_total: 6500 },
+    { id: 't-blanco', nombre: 'blanco', rating: 68, slope: 120, yardaje_total: 6000 },
+  ]
+  const info = (tees: string | null) => ({
+    ...JOIN_INFO, tournament: { ...JOIN_INFO.tournament, tees }, profile: null, authenticated: false, courseTees: TEES,
+  })
+  const inscribir = async (hook: Awaited<ReturnType<typeof montar>>) => {
+    act(() => hook.result.current.setGuestName('Ana Soto'))
+    red.fetchJsonConPlazo.mockResolvedValueOnce(respuesta(200, { ok: true, guestToken: 'tok' }))
+    await act(() => hook.result.current.handleGuestJoin())
+    return JSON.parse(red.fetchJsonConPlazo.mock.calls.at(-1)![1].body)
+  }
+
+  it('preselecciona el del torneo y, sin tocarlo, no lo manda (lo hereda)', async () => {
+    const hook = await montar(info('Blanco'))
+    expect(hook.result.current.teeDelInvitado.teeId).toBe('t-blanco')
+    expect(await inscribir(hook)).not.toHaveProperty('teeId')
+  })
+
+  it('el que toca queda marcado y se manda', async () => {
+    const hook = await montar(info('Blanco'))
+    act(() => hook.result.current.teeDelInvitado.onTee('t-azul'))
+    expect(hook.result.current.teeDelInvitado.teeId).toBe('t-azul')
+    expect((await inscribir(hook)).teeId).toBe('t-azul')
+  })
+
+  it.each([[true, 1], [undefined, 0]])('teeSinGuardar=%s: %s aviso, y entra al scorer igual', async (teeSinGuardar, avisos) => {
+    toast.showWarning.mockClear()
+    router.push.mockClear()
+    const hook = await montar(info('Blanco'))
+    act(() => hook.result.current.setGuestName('Ana Soto'))
+    red.fetchJsonConPlazo.mockResolvedValueOnce(respuesta(200, { ok: true, guestToken: 'tok', teeSinGuardar }))
+    await act(() => hook.result.current.handleGuestJoin())
+    expect(toast.showWarning).toHaveBeenCalledTimes(avisos)
+    expect(router.push).toHaveBeenCalledTimes(1)
+  })
+
+  it('sin heredado ni elegido no llama al servidor y dice por qué', async () => {
+    const hook = await montar(info('manual'))
+    act(() => hook.result.current.setGuestName('Ana Soto'))
+    const antes = red.fetchJsonConPlazo.mock.calls.length
+    await act(() => hook.result.current.handleGuestJoin())
+    expect(red.fetchJsonConPlazo.mock.calls.length).toBe(antes)
+    expect(hook.result.current.error).toBe('Elige el tee de salida.')
+  })
+
+  it('los tees no se pudieron leer: entra y se le avisa', async () => {
+    toast.showWarning.mockClear()
+    const hook = await montar({ ...info('manual'), courseTees: [], teesNoLeidos: true })
+    await inscribir(hook)
+    expect(toast.showWarning).toHaveBeenCalledTimes(1)
+    expect(toast.showWarning).toHaveBeenCalledWith('No pudimos mostrarte los tees', expect.any(String), { duration: 12_000 })
+  })
+
+  it('el tee del torneo no calza con ninguno → nada marcado; join-info viejo sin tees → lista vacía', async () => {
+    expect((await montar(info('manual'))).result.current.teeDelInvitado.teeId).toBeNull()
+    expect((await montar()).result.current.teeDelInvitado.courseTees).toEqual([])
   })
 })

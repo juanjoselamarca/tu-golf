@@ -49,6 +49,9 @@ export interface JoinInfoTournament {
   date_end: string | null
   codigo: string | null
   course_name: string | null
+  course_id: string | null
+  /** Tee del torneo: el que se preselecciona al invitado si calza con uno de la cancha. */
+  tees: string | null
   courses: JoinInfoCourse | null
 }
 
@@ -112,7 +115,7 @@ export async function buscarSlugPorCodigo(supabase: SupabaseClient, codigo: stri
 
 /** Columnas de la ficha del torneo que ve quien se inscribe, con o sin sesión (una sola lista: antes eran dos y divergieron). */
 const COLUMNAS_FICHA =
-  'id, name, slug, format, formato_juego, status, organizer_id, hcp_calc_mode, date_start, date_end, codigo, course_name, courses(nombre, ciudad, slope_rating, course_rating, par_total)'
+  'id, name, slug, format, formato_juego, status, organizer_id, hcp_calc_mode, date_start, date_end, codigo, course_name, course_id, tees, courses(nombre, ciudad, slope_rating, course_rating, par_total)'
 
 export { FICHA_EN_BORRADOR, type FichaEnBorrador }
 

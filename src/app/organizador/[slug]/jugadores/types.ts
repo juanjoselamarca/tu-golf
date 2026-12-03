@@ -57,6 +57,8 @@ export interface Category {
   name: string
   handicap_min: number | null
   handicap_max: number | null
+  default_tee_color?: string | null
+  gender?: string | null
 }
 
 export interface Player {

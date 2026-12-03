@@ -1,5 +1,6 @@
 'use client'
 
+import { ChipsRadio } from '@/components/ui/ChipsRadio'
 import { teeEsDeLosRecorridos, teesDeLosRecorridos } from '@/golf/courses/tees-de-recorridos'
 import type { CourseTee } from '@/lib/data/ronda-libre-nueva'
 import { colores, etiqueta, opcion } from './estilos'
@@ -30,34 +31,13 @@ export function SelectorTees({ tees, recorridosElegidos, valor, onElegir }: Prop
 
   if (aMostrar.length === 0) {
     return (
-      <div>
-        <label style={etiqueta}>Tees</label>
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          {TEES_GENERICOS.map(t => {
-            const val = t.toLowerCase()
-            const activo = valor === val
-            return (
-              <button
-                key={t}
-                type="button"
-                aria-pressed={activo}
-                onClick={() => onElegir(val)}
-                style={{
-                  padding: '10px 18px', borderRadius: '24px', minHeight: '44px',
-                  border: `1px solid ${activo ? colores.oro : colores.inputBorde}`,
-                  background: activo ? colores.oro : colores.fondo,
-                  color: activo ? colores.oroSobreTexto : colores.texto2,
-                  fontSize: '14px', fontWeight: activo ? 600 : 400,
-                  cursor: 'pointer', transition: 'all 0.15s',
-                  WebkitTapHighlightColor: 'transparent',
-                }}
-              >
-                {t}
-              </button>
-            )
-          })}
-        </div>
-      </div>
+      <ChipsRadio
+        etiqueta="Tees"
+        estiloEtiqueta={etiqueta}
+        opciones={TEES_GENERICOS.map(t => ({ valor: t.toLowerCase(), texto: t }))}
+        valor={valor}
+        onElegir={onElegir}
+      />
     )
   }
 

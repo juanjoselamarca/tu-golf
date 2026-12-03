@@ -15,7 +15,7 @@ vi.mock('@/lib/supabase', () => ({
     from: (tabla: string) => ({
       select: () => ({
         eq: () => ({
-          order: () => Promise.resolve({ data: TEES_PROPIOS, error: null }),
+          order: () => ({ order: () => Promise.resolve({ data: TEES_PROPIOS, error: null }) }),
           maybeSingle: () => Promise.resolve({ data: tabla === 'courses' ? { id: 'c1', nombre: 'Club', fedegolf_club_id: null } : null, error: null }),
         }),
       }),

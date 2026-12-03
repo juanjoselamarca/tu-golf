@@ -3,6 +3,9 @@ import { useState, useEffect, useCallback } from 'react'
 import { campoHandicapSePuedeEnviar, leerCampoHandicap, mensajeHandicapNoEsNumero, REGLA_INVITADO } from '@/golf/handicap-index-range'
 import { MENSAJE_NOMBRE_INVITADO_CORTO, nombreDeInvitadoValido } from '@/lib/inscripcion/nombre-invitado'
 import { useRouter } from 'next/navigation'
+import { useToast } from '@/hooks/useToast'
+import { resolvePlayerTee, type CourseTeeRow } from '@/golf/courses/resolve-player-tee'
+import { faltaElegirTee, MENSAJE_ELIGE_TEE } from '@/components/torneo/SelectorTeeInvitado'
 import { FICHA_EN_BORRADOR } from '@/golf/tournament-status'
 import type {
   JoinInfoTournament,
@@ -30,6 +33,7 @@ const aRespuestaJson = ({ res, json }: { res: Response; json: unknown }): Respue
  */
 export function useInscripcionTorneo(slug: string) {
   const router = useRouter()
+  const { showWarning } = useToast()
 
   const [loading, setLoading] = useState(true)
   const [tournament, setTournament] = useState<JoinInfoTournament | null>(null)
@@ -50,6 +54,10 @@ export function useInscripcionTorneo(slug: string) {
   // Guest form state
   const [guestName, setGuestName] = useState('')
   const [guestHandicap, setGuestHandicap] = useState('')
+  const [courseTees, setCourseTees] = useState<CourseTeeRow[]>([])
+  const [teesNoLeidos, setTeesNoLeidos] = useState(false)
+  /** Tee TOCADO por el invitado. Sin tocar nada no se manda: hereda el del torneo, que es el que se ve marcado. */
+  const [teeElegido, setTeeElegido] = useState<string | null>(null)
   const [guestJoining, setGuestJoining] = useState(false)
   // Ya inscrito en ESTE torneo y el teléfono sin cómo probarlo: no hay formulario que sirva (Fable #833 v2).
   const [accesoInvitadoPerdido, setAccesoInvitadoPerdido] = useState(false)
@@ -104,12 +112,19 @@ export function useInscripcionTorneo(slug: string) {
       authenticated: boolean
       esOrganizador?: boolean
       capacity?: CapacityInfo | null
+      courseTees?: CourseTeeRow[]
+      teesNoLeidos?: boolean
     }
     setTournament(data.tournament)
     setProfile(data.profile)
     setAlreadyRegistered(data.alreadyRegistered)
     setCapacity(data.capacity ?? null)
     setAuthenticated(data.authenticated ?? false)
+    const tees = data.courseTees ?? []
+    setCourseTees(tees)
+    setTeesNoLeidos(data.teesNoLeidos === true)
+    // Al recargar, un tee que ya no está en la lista no puede quedar elegido sin verse.
+    setTeeElegido(previo => (tees.some(t => t.id === previo) ? previo : null))
     setEsOrganizador(data.esOrganizador === true)
     setEnBorrador(false)
     setLoadFailed(false)
@@ -163,6 +178,11 @@ export function useInscripcionTorneo(slug: string) {
     setInscribing(false)
   }
 
+  const teeDelTorneo = resolvePlayerTee({
+    playerTeeId: null, categoryDefaultTeeColor: null, tournamentTeesGlobal: tournament?.tees ?? null, courseTees,
+  }).tee
+  const teeDelInvitado = { courseTees, teeId: teeElegido ?? teeDelTorneo?.id ?? null, onTee: setTeeElegido }
+
   const handleGuestJoin = async () => {
     if (!tournament || guestJoining) return
     const trimmedName = guestName.trim()
@@ -177,6 +197,10 @@ export function useInscripcionTorneo(slug: string) {
       setError(mensajeHandicapNoEsNumero(REGLA_INVITADO.opcional))
       return
     }
+    if (faltaElegirTee(teeDelInvitado)) {
+      setError(MENSAJE_ELIGE_TEE)
+      return
+    }
     setGuestJoining(true)
     setError(null)
 
@@ -189,6 +213,7 @@ export function useInscripcionTorneo(slug: string) {
           guestId,
           name: trimmedName,
           handicap: handicapNum,
+          teeId: teeElegido ?? undefined,
           guestToken,
           guestProof: prueba ?? undefined,
         }),
@@ -214,7 +239,7 @@ export function useInscripcionTorneo(slug: string) {
     }
 
     if (res.ok) {
-      const body = res.body as { guestToken?: string }
+      const body = res.body as { guestToken?: string; teeSinGuardar?: boolean }
       // Guardar datos de sesión de invitado
       saveGuestName(trimmedName)
       if (handicapNum != null) {
@@ -222,6 +247,12 @@ export function useInscripcionTorneo(slug: string) {
       }
       if (body.guestToken) {
         setGuestToken(body.guestToken)
+      }
+      if (body.teeSinGuardar) {
+        showWarning('Tu tee no quedó guardado', 'Pídele al organizador que lo ponga antes de salir.', { duration: 12_000 })
+      } else if (teesNoLeidos) {
+        // Nunca vio los tees: no se le dice que «no quedó» algo que no eligió.
+        showWarning('No pudimos mostrarte los tees', 'Confirma el tuyo con el organizador antes de salir.', { duration: 12_000 })
       }
       // Redirigir directo al scorer
       router.push(`/torneo/${slug}/score`)
@@ -255,6 +286,7 @@ export function useInscripcionTorneo(slug: string) {
     setGuestName,
     guestHandicap,
     setGuestHandicap,
+    teeDelInvitado,
     guestJoining,
     accesoInvitadoPerdido,
     reintentarCarga,

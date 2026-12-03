@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServerClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { captureError } from '@/lib/error-tracking'
+import { getTeesElegiblesDelTorneo } from '@/lib/data/course-tees'
+import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 import { tournamentCapacity, type CapacityInfo } from '@/lib/data/tournaments/enrollPlayer'
 import { fetchJoinInfo, fetchJoinInfoPublica, FICHA_EN_BORRADOR } from '@/lib/data/tournaments/joinFlow'
 
@@ -53,8 +55,21 @@ export async function GET(_req: NextRequest, props: { params: Promise<{ slug: st
     return NextResponse.json({ error: 'lookup_failed' }, { status: 500 })
   }
 
+  // El tee es opcional: si no se pudo leer, el formulario sale sin ese campo (no se le cierra la puerta al invitado).
+  // `teesNoLeidos` deja que el cliente se lo avise al inscribirlo.
+  let courseTees: CourseTeeRow[] = []
+  let teesNoLeidos = false
+  try {
+    courseTees = await getTeesElegiblesDelTorneo(admin, tournament.course_id)
+  } catch (e) {
+    teesNoLeidos = true
+    void captureError(e, { context: 'join-info.tees', level: 'error', meta: { tournamentId: tournament.id } })
+  }
+
   return NextResponse.json({
     tournament,
+    courseTees,
+    ...(teesNoLeidos ? { teesNoLeidos } : {}),
     profile: null,
     alreadyRegistered: false,
     authenticated: false,

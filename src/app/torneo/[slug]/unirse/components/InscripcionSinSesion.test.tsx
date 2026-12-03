@@ -23,6 +23,7 @@ function pintar(props: Partial<Parameters<typeof InscripcionSinSesion>[0]> = {})
       onGuestName={() => {}}
       guestHandicap=""
       onGuestHandicap={() => {}}
+      teeDelInvitado={{ courseTees: [], teeId: null, onTee: () => {} }}
       guestJoining={false}
       onJoin={() => {}}
       onReintentar={onReintentar}

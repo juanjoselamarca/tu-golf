@@ -2,6 +2,7 @@ import type { CapacityInfo } from '@/lib/data/tournaments/enrollPlayer'
 import { motivoNoInscribible } from '@/golf/tournament-status'
 import type { JoinInfoTournament } from '@/lib/data/tournaments/joinFlow'
 import { AvisoInscripcion, AvisoInscripcionesCerradas, AvisoTorneoCompleto, LinkVerLeaderboard } from './AvisoInscripcion'
+import type { TeeDelInvitado } from '@/components/torneo/SelectorTeeInvitado'
 import { FormInvitado } from './FormInvitado'
 
 /**
@@ -27,6 +28,7 @@ export function InscripcionSinSesion({
   onGuestName,
   guestHandicap,
   onGuestHandicap,
+  teeDelInvitado,
   guestJoining,
   accesoPerdido = false,
   onJoin,
@@ -39,6 +41,7 @@ export function InscripcionSinSesion({
   onGuestName: (v: string) => void
   guestHandicap: string
   onGuestHandicap: (v: string) => void
+  teeDelInvitado: TeeDelInvitado
   guestJoining: boolean
   accesoPerdido?: boolean
   onJoin: () => void
@@ -65,6 +68,7 @@ export function InscripcionSinSesion({
       onGuestName={onGuestName}
       guestHandicap={guestHandicap}
       onGuestHandicap={onGuestHandicap}
+      teeDelInvitado={teeDelInvitado}
       guestJoining={guestJoining}
       onJoin={onJoin}
     />
