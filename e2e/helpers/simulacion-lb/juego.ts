@@ -149,8 +149,8 @@ export async function armarRyder(p: Page, b: Bitacora, ev: Evento) {
 }
 
 /**
- * Padre-Hijo: 8 parejas (un grupo por pareja; la salida es de 2 parejas con el mismo anotador). HCP del comité POR
- * SQL en algunas parejas (la UI está en el PR fix/lb-hcp-pareja-panel-claude, sin mergear). Devuelve el HCP del comité
+ * Padre-Hijo: 8 parejas (un grupo por pareja; la salida es de 2 parejas con el mismo anotador). El comité escribe el HCP
+ * de algunas parejas en el panel. Devuelve el HCP del comité
  * que quedó escrito por pareja.
  */
 export async function armarPadreHijo(p: Page, b: Bitacora, admin: SupabaseClient, ev: Evento): Promise<Record<string, number | null>> {
@@ -166,6 +166,12 @@ export async function armarPadreHijo(p: Page, b: Bitacora, admin: SupabaseClient
   for (const pa of PAREJAS) {
     comites[pa.id] = pa.comite
     if (pa.comite == null) continue
+    // Si el campo ya muestra ese número es el calculado: la app no guarda nada (es volver al calculado) y no se probaría el campo.
+    if ((await campoHcp(pa.id).inputValue()) === String(pa.comite)) {
+      b.hallazgo({ sev: 'P2', rol: 'organizador', que: `Datos de la simulación: el comité de ${pa.id} (${pa.comite}) es igual a su calculado; elegir otro número para probar el campo` })
+      comites[pa.id] = null
+      continue
+    }
     const guardado = p.waitForResponse((r) => r.request().method() !== 'GET' && r.url().includes(`/api/torneos/${ev.slugPh}/`), { timeout: 15_000 }).catch(() => null)
     await campoHcp(pa.id).fill(String(pa.comite))
     await campoHcp(pa.id).press('Enter')
@@ -179,7 +185,7 @@ export async function armarPadreHijo(p: Page, b: Bitacora, admin: SupabaseClient
   const { data: enBase } = await admin.from('tournament_groups').select('name, handicap_comite').eq('tournament_id', t!.id)
   for (const pa of PAREJAS) {
     const fila = (enBase ?? []).find((g) => g.name === nombrePareja(pa.id))
-    if ((fila?.handicap_comite ?? null) !== pa.comite) b.hallazgo({ sev: 'P1', rol: 'organizador', que: `HCP de comité de ${pa.id}: se escribió ${pa.comite} en el panel y quedó ${fila?.handicap_comite ?? null}` })
+    if ((fila?.handicap_comite ?? null) !== comites[pa.id]) b.hallazgo({ sev: 'P1', rol: 'organizador', que: `HCP de comité de ${pa.id}: se escribió ${pa.comite} en el panel y quedó ${fila?.handicap_comite ?? null}` })
   }
   b.log(`HCP del comité escrito en el panel: ${JSON.stringify(comites)}`)
   const motivo = await iniciar(p, b, 'padre-hijo')
