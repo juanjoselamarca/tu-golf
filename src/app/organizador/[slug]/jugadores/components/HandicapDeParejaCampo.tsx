@@ -34,10 +34,17 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
   // Lo escrito y aún sin confirmar. Sin borrador el campo muestra lo que dice el servidor: una relectura (p. ej. tras
   // asignar tees) no borra lo que el comité está escribiendo, y tras cualquier guardado se ve el número vigente.
   const [borrador, setBorrador] = useState<string | null>(null)
-  const texto = borrador ?? textoDe(vigente)
+  const texto = editable ? (borrador ?? textoDe(vigente)) : textoDe(vigente)
   const [error, setError] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
   const [textoFueraDeRango, setTextoFueraDeRango] = useState(false)
+  // Un borrador solo vale mientras se puede confirmar: si el campo deja de ser editable (lectura caída, torneo iniciado),
+  // se descarta para que no reaparezca después como si fuera el número guardado (ajuste en el render).
+  if (!editable && borrador !== null) {
+    setBorrador(null)
+    setError(null)
+    setTextoFueraDeRango(false)
+  }
 
   const confirmar = async (valor: number | null) => {
     setError(null)
@@ -51,6 +58,8 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
   }
 
   const alSalir = () => {
+    // Sin nada escrito no hay qué guardar; con un guardado en vuelo, ese manda (su respuesta limpia el borrador).
+    if (borrador === null || guardando) return
     const valor = handicapDeClubDesdeTexto(texto)
     // Vacío = sin número del comité (vuelve al calculado).
     if (valor === null) return void confirmar(null)

@@ -88,8 +88,43 @@ describe('HandicapDeParejaCampo', () => {
     rerender(<HandicapDeParejaCampo {...p} pareja={{ calculado: 12, comite: null }} />)
     await waitFor(() => expect(campo().value).toBe('12'))
     fireEvent.blur(campo())
-    await waitFor(() => expect(p.guardar).toHaveBeenLastCalledWith('g1', 12))
-    expect(p.guardar).not.toHaveBeenCalledWith('g1', 15)
+    expect(p.guardar).toHaveBeenCalledTimes(1)
+  })
+
+  it('si el campo deja de ser editable, lo escrito se descarta y no reaparece', () => {
+    const p = props()
+    const { rerender } = render(<HandicapDeParejaCampo {...p} />)
+    fireEvent.change(campo(), { target: { value: '14' } })
+    rerender(<HandicapDeParejaCampo {...p} editable={false} />)
+    expect(campo().value).toBe('11')
+    rerender(<HandicapDeParejaCampo {...p} editable />)
+    expect(campo().value).toBe('11')
+    fireEvent.blur(campo())
+    expect(p.guardar).not.toHaveBeenCalled()
+  })
+
+  it('salir mientras otro guardado viaja no manda un segundo', async () => {
+    let soltar: (v: string | null) => void = () => {}
+    const p = props({ pareja: { calculado: 12, comite: 8 }, guardar: vi.fn(() => new Promise<string | null>((ok) => { soltar = ok })) })
+    render(<HandicapDeParejaCampo {...p} />)
+    fireEvent.change(campo(), { target: { value: '12' } })
+    fireEvent.click(screen.getByText('Usar calculado'))
+    fireEvent.blur(campo())
+    expect(p.guardar).toHaveBeenCalledTimes(1)
+    soltar(null)
+    await waitFor(() => expect(campo().readOnly).toBe(false))
+  })
+
+  it('enfocar y salir sin escribir no guarda; «011» igual al vigente queda «11» sin error', async () => {
+    const p = props()
+    render(<HandicapDeParejaCampo {...p} />)
+    fireEvent.focus(campo())
+    fireEvent.blur(campo())
+    expect(p.guardar).not.toHaveBeenCalled()
+    fireEvent.change(campo(), { target: { value: '011' } })
+    fireEvent.blur(campo())
+    await waitFor(() => expect(campo().value).toBe('11'))
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('no editable (pareja ya con tarjeta): solo lectura', () => {
