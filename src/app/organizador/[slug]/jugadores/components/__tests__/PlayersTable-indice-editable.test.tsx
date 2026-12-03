@@ -46,10 +46,12 @@ describe('PlayersTable — índice editable en el panel', () => {
     expect(screen.queryByRole('button', { name: /Editar índice/ })).toBeNull()
   })
 
-  it('buscar o filtrar cierra el editor: la fila no reaparece abierta con el texto viejo', () => {
+  it('buscar o filtrar sale de la casilla abierta: guarda lo escrito y la fila no reaparece con el texto viejo', () => {
     const e = pintar('open', { editingId: 'p1', editValue: '10' })
     fireEvent.change(screen.getByPlaceholderText('Buscar jugador...'), { target: { value: 'x' } })
-    expect(e.cancel).toHaveBeenCalled()
+    expect(e.salir).toHaveBeenCalledWith('p1')
+    fireEvent.click(screen.getByRole('button', { name: 'Todos' }))
+    expect(e.salir).toHaveBeenCalledTimes(2)
   })
 
   it('torneo cerrado: es texto', () => {

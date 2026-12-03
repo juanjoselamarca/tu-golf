@@ -82,6 +82,9 @@ export function PlayersTable({
     return result
   }, [players, searchQuery, statusFilter])
 
+  // Filtrar puede desmontar la casilla abierta: se guarda como al salir de ella (en el iPhone el blur puede no llegar).
+  const cerrarEdicion = () => { if (hcpEditor.editingId !== null) hcpEditor.salir(hcpEditor.editingId) }
+
   const handleWithdraw = async (playerId: string) => {
     setLoadingPlayerId(playerId)
     try {
@@ -124,7 +127,7 @@ export function PlayersTable({
               <input
                 type="text"
                 value={searchQuery}
-                onChange={(e) => { hcpEditor.cancel(); setSearchQuery(e.target.value) }}
+                onChange={(e) => { cerrarEdicion(); setSearchQuery(e.target.value) }}
                 placeholder="Buscar jugador..."
                 style={{ ...inputStyle, paddingLeft: '32px', fontSize: '13px', width: '100%', boxSizing: 'border-box' as const }}
               />
@@ -137,7 +140,7 @@ export function PlayersTable({
                 return (
                   <button
                     key={f.value}
-                    onClick={() => { hcpEditor.cancel(); setStatusFilter(f.value) }}
+                    onClick={() => { cerrarEdicion(); setStatusFilter(f.value) }}
                     style={{
                       padding: '5px 12px', borderRadius: '16px', fontSize: '12px', fontWeight: 500,
                       border: active ? '1px solid var(--brand)' : '1px solid var(--border)',

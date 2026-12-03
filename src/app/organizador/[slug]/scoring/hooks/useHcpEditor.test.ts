@@ -267,6 +267,11 @@ describe('useHcpEditor', () => {
     expect(updatePlayerHandicap).toHaveBeenCalledTimes(1)
     expect(updatePlayerHandicap).toHaveBeenCalledWith('s', 'p1', 12, 10, expect.anything())
     expect(result.current.editingId).toBe('p2')
+    // Con p1 ya guardado, un blur tardío suyo no puede guardarle el texto de p2.
+    act(() => result.current.setEditValue('25'))
+    await act(async () => { result.current.salir('p1') })
+    expect(updatePlayerHandicap).toHaveBeenCalledTimes(1)
+    expect(result.current.editingId).toBe('p2')
   })
 
   it('con la tarjeta pendiente, salir sin cambiar el texto reintenta; resuelta, solo cierra', async () => {
