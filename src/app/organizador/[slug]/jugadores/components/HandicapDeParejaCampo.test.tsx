@@ -69,6 +69,29 @@ describe('HandicapDeParejaCampo', () => {
     expect(campo().value).toBe('14')
   })
 
+  it('borrar el número del comité vuelve a mostrar el calculado', async () => {
+    const p = props({ pareja: { calculado: 12, comite: 10 } })
+    const { rerender } = render(<HandicapDeParejaCampo {...p} />)
+    fireEvent.change(campo(), { target: { value: '' } })
+    fireEvent.blur(campo())
+    await waitFor(() => expect(p.guardar).toHaveBeenCalledWith('g1', null))
+    rerender(<HandicapDeParejaCampo {...p} pareja={{ calculado: 12, comite: null }} />)
+    await waitFor(() => expect(campo().value).toBe('12'))
+  })
+
+  it('escribir y tocar «Usar calculado» deja el calculado, y salir después no guarda lo escrito', async () => {
+    const p = props({ pareja: { calculado: 12, comite: 10 } })
+    const { rerender } = render(<HandicapDeParejaCampo {...p} />)
+    fireEvent.change(campo(), { target: { value: '15' } })
+    fireEvent.click(screen.getByText('Usar calculado'))
+    await waitFor(() => expect(p.guardar).toHaveBeenCalledWith('g1', null))
+    rerender(<HandicapDeParejaCampo {...p} pareja={{ calculado: 12, comite: null }} />)
+    await waitFor(() => expect(campo().value).toBe('12'))
+    fireEvent.blur(campo())
+    await waitFor(() => expect(p.guardar).toHaveBeenLastCalledWith('g1', 12))
+    expect(p.guardar).not.toHaveBeenCalledWith('g1', 15)
+  })
+
   it('no editable (pareja ya con tarjeta): solo lectura', () => {
     render(<HandicapDeParejaCampo {...props({ editable: false, pareja: { calculado: 11, comite: 7 } })} />)
     expect(campo().readOnly).toBe(true)

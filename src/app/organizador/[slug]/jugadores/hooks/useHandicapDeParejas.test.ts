@@ -227,4 +227,19 @@ describe('useHandicapDeParejas', () => {
     await waitFor(() => expect(result.current.parejas.get('g2')).toEqual({ calculado: 8, comite: 12 }))
     expect(result.current.errorLectura).toBe(false)
   })
+  it('un guardado que vuelve después de una relectura no repone el calculado viejo', async () => {
+    fetchMock.mockResolvedValueOnce(respuesta(200, { parejas: [{ grupoId: 'g1', calculado: 9, comite: null }] }))
+    const { result, rerender } = renderHook((pr) => useHandicapDeParejas(pr), { initialProps: props })
+    await waitFor(() => expect(result.current.parejas.get('g1')).toBeDefined())
+    let soltarPut: (r: Response) => void = () => {}
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((ok) => { soltarPut = ok }))
+    let pendiente: Promise<string | null> = Promise.resolve(null)
+    await act(async () => { pendiente = result.current.guardar('g1', 15) })
+    // Se asignan tees mientras el PUT viaja: la relectura trae el calculado nuevo y vuelve antes.
+    fetchMock.mockResolvedValueOnce(respuesta(200, { parejas: [{ grupoId: 'g1', calculado: 14, comite: null }] }))
+    rerender({ ...props, firma: 'f2' })
+    await waitFor(() => expect(result.current.parejas.get('g1')?.calculado).toBe(14))
+    await act(async () => { soltarPut(respuesta(200, { comite: 15 })); await pendiente })
+    expect(result.current.parejas.get('g1')).toEqual({ calculado: 14, comite: 15 })
+  })
 })

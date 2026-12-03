@@ -170,7 +170,8 @@ export function useHandicapDeParejas({
           lecturaSeq.current += 1
           setVersion((v) => v + 1)
         }
-        setParejas((prev) => new Map(prev).set(grupoId, { calculado: actual?.calculado ?? null, comite: body.comite ?? null }))
+        // El calculado, del mapa actual: una relectura que llegó durante el guardado ya pudo traer uno nuevo.
+        setParejas((prev) => new Map(prev).set(grupoId, { calculado: prev.get(grupoId)?.calculado ?? null, comite: body.comite ?? null }))
         onGuardado()
         return null
       } catch (err) {
