@@ -40,7 +40,8 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
   const [textoFueraDeRango, setTextoFueraDeRango] = useState(false)
   // Un borrador solo vale mientras se puede confirmar: si el campo deja de ser editable (lectura caída, torneo iniciado),
   // se descarta para que no reaparezca después como si fuera el número guardado (ajuste en el render).
-  if (!editable && borrador !== null) {
+  // Con eso también se va un error viejo: sobre un campo de solo lectura no hay nada que corregir.
+  if (!editable && (borrador !== null || error !== null)) {
     setBorrador(null)
     setError(null)
     setTextoFueraDeRango(false)

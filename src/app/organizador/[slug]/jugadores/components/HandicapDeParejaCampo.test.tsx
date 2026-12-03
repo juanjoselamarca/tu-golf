@@ -103,6 +103,16 @@ describe('HandicapDeParejaCampo', () => {
     expect(p.guardar).not.toHaveBeenCalled()
   })
 
+  it('un rechazo del servidor no queda marcado cuando el campo pasa a solo lectura', async () => {
+    const p = props({ guardar: vi.fn(async () => 'Alguien cambió el hándicap de esta pareja recién.') })
+    const { rerender } = render(<HandicapDeParejaCampo {...p} />)
+    fireEvent.change(campo(), { target: { value: '9' } })
+    fireEvent.blur(campo())
+    await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy())
+    rerender(<HandicapDeParejaCampo {...p} editable={false} />)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('salir mientras otro guardado viaja no manda un segundo', async () => {
     let soltar: (v: string | null) => void = () => {}
     const p = props({ pareja: { calculado: 12, comite: 8 }, guardar: vi.fn(() => new Promise<string | null>((ok) => { soltar = ok })) })
