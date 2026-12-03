@@ -10,7 +10,7 @@ import {
   PLACEHOLDER_CAMPO_HANDICAP,
   REGLA_INVITADO,
 } from '@/golf/handicap-index-range'
-import { SelectorTeeInvitado, type TeeDelInvitado } from '@/components/torneo/SelectorTeeInvitado'
+import { SelectorTeeInvitado, useTeeAlEnviar, type TeeDelInvitado } from '@/components/torneo/SelectorTeeInvitado'
 import { AvisoCampo } from '@/components/ui/AvisoCampo'
 import { useAvisoIndiceAlEnviar } from '@/hooks/useAvisoIndiceAlEnviar'
 
@@ -84,6 +84,7 @@ export function InscribirPlayerForm({
   // El botón no se apaga por el hándicap: a medio escribir ("+", "-") se avisa en el campo al tocarlo, con foco.
   // El rango depende de lo que guarda el torneo: lo valida quien inscribe.
   const campoGuestHcp = useAvisoIndiceAlEnviar(guestHcp, 'guest-hcp', REGLA_INVITADO)
+  const campoTee = useTeeAlEnviar(teeDelInvitado)
   const guestReady = guestName.trim() !== ''
 
   // Batch state
@@ -275,14 +276,14 @@ export function InscribirPlayerForm({
 
           {teeDelInvitado.courseTees.length > 0 && (
             <div style={{ flex: '1 1 100%' }}>
-              <SelectorTeeInvitado {...teeDelInvitado} deshabilitado={loading} />
+              <SelectorTeeInvitado {...teeDelInvitado} campo={campoTee} deshabilitado={loading} />
             </div>
           )}
 
           {/* Button */}
           <button
             type="button"
-            onClick={() => { if (campoGuestHcp.validarAlEnviar()) onInscribirGuest() }}
+            onClick={() => { if (campoGuestHcp.validarAlEnviar() && campoTee.validarAlEnviar()) onInscribirGuest() }}
             disabled={loading || !guestReady}
             style={{
               background: 'var(--brand)',

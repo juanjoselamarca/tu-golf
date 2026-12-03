@@ -101,10 +101,16 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
   const tokenValido = (typeof guestTokenDelCliente === 'string' && verifyGuestToken(guestId, guestTokenDelCliente))
     || await pruebaDeInvitadoValida(guestId, guestProof)
 
+  const teeId = teeDelCliente == null ? null : String(teeDelCliente)
+  // Un ya inscrito que manda otro tee (reintento tras una respuesta perdida) sigue con el suyo, que el comité pudo
+  // haber corregido: no se pisa, se avisa (el cliente muestra `teeSinGuardar`).
+  const avisoDeTee = (inscrito: { tee_id: string | null }) =>
+    teeId !== null && inscrito.tee_id !== teeId ? { teeSinGuardar: true } : {}
+
   // Verificar si este guestId ya está inscrito en este torneo
   const { data: existing, error: yaInscritoError } = await admin
     .from('players')
-    .select('id')
+    .select('id, tee_id')
     .eq('tournament_id', tournament.id)
     .eq('pending_user_id', guestId)
     .maybeSingle()
@@ -123,6 +129,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
     return NextResponse.json({
       ok: true,
       playerId: existing.id,
+      ...avisoDeTee(existing),
       guestToken: signGuestToken(guestId),
       alreadyRegistered: true,
     })
@@ -149,7 +156,6 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
   }
 
   // El tee se valida ANTES de inscribir: uno ajeno a la cancha no deja un inscrito a medias.
-  const teeId = teeDelCliente == null ? null : String(teeDelCliente)
   if (teeId !== null) {
     let validacion: ValidacionDeTee
     try {
@@ -187,7 +193,9 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
   let { error: linkError } = await vincular(teeId === null ? { pending_user_id: guestId } : { pending_user_id: guestId, tee_id: teeId })
   // Con tee y un error que no es el doble submit: se reintenta solo el vínculo. El tee no puede costarle la entrada
   // al invitado (queda con el del torneo y el organizador lo puede cambiar en el panel).
+  let teeSinGuardar = false
   if (linkError && teeId !== null && linkError.code !== '23505') {
+    teeSinGuardar = true
     void captureError(linkError, { context: 'guest-join.tee-sin-guardar', level: 'error', meta: { playerId: result.playerId, teeId } })
     linkError = (await vincular({ pending_user_id: guestId })).error
   }
@@ -213,7 +221,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
     if (linkError.code === '23505') {
       const { data: ganador } = await admin
         .from('players')
-        .select('id')
+        .select('id, tee_id')
         .eq('tournament_id', tournament.id)
         .eq('pending_user_id', guestId)
         .maybeSingle()
@@ -221,6 +229,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
         return NextResponse.json({
           ok: true,
           playerId: ganador.id,
+          ...avisoDeTee(ganador),
           guestToken: signGuestToken(guestId),
           alreadyRegistered: true,
         })
@@ -235,7 +244,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
   }
 
   const guestToken = signGuestToken(guestId)
-  return NextResponse.json({ ok: true, playerId: result.playerId, guestToken })
+  return NextResponse.json({ ok: true, playerId: result.playerId, guestToken, ...(teeSinGuardar ? { teeSinGuardar } : {}) })
 }
 
 /**

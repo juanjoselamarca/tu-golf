@@ -30,7 +30,7 @@ let linkError: { message: string; code?: string } | null
 let teeError: { message: string; code?: string } | null = null
 let undoError: { message: string } | null
 // Respuestas sucesivas al lookup de players por guestId EN ESTE torneo (1º: ¿ya inscrito?, 2º: tras un 23505).
-let lookups: Array<{ id: string } | null>
+let lookups: Array<{ id: string; tee_id?: string | null } | null>
 // El lookup del guestId en cualquier torneo (sin filtro por tournament_id).
 let torneoStatus = 'open'
 // Error de la base en el lookup del torneo / en el «¿ya inscrito?» de este torneo.
@@ -319,12 +319,24 @@ describe('guest-join · tee de salida', () => {
     teeError = { message: 'fk', code: '23503' }
     const res = await POST(req(undefined, { teeId: TEE }), params)
     expect(res.status).toBe(200)
-    expect(await res.json()).toMatchObject({ ok: true, playerId: 'p-nuevo', guestToken: `tok-${GUEST}` })
+    expect(await res.json()).toMatchObject({ ok: true, playerId: 'p-nuevo', guestToken: `tok-${GUEST}`, teeSinGuardar: true })
     expect(ops.map(o => [o.op, o.values])).toEqual([
       ['update', { pending_user_id: GUEST, tee_id: TEE }], ['update', { pending_user_id: GUEST }],
     ])
     expect(enrollPlayer).toHaveBeenCalledOnce()
     expect(captureError).toHaveBeenCalledWith(teeError, expect.objectContaining({ context: 'guest-join.tee-sin-guardar' }))
+  })
+
+  it.each([
+    ['otro tee', 'otro-tee', { teeId: TEE }, true],
+    ['el mismo tee', TEE, { teeId: TEE }, undefined],
+    ['sin tee en el reintento', 'otro-tee', {}, undefined],
+  ])('ya inscrito que reintenta con %s: no se pisa el suyo, y se avisa solo si difiere', async (_n, guardado, extra, aviso) => {
+    lookups = [{ id: 'p-viejo', tee_id: guardado }]
+    const body = await (await POST(req(`tok-${GUEST}`, extra), params)).json()
+    expect(body.playerId).toBe('p-viejo')
+    expect(body.teeSinGuardar).toBe(aviso)
+    expect(ops).toEqual([])
   })
 
   it('si tampoco entra el vínculo solo: se deshace como siempre', async () => {

@@ -1,5 +1,6 @@
 'use client'
 
+import { Check } from 'lucide-react'
 import { useId, useRef, type CSSProperties, type KeyboardEvent } from 'react'
 
 interface Props {
@@ -9,12 +10,15 @@ interface Props {
   valor: string | null
   onElegir: (valor: string) => void
   deshabilitado?: boolean
+  /** Aviso del envío (`useAvisoDeCampo`): `idCampo` va en el chip que recibe el foco; `idAviso` describe al grupo. */
+  idCampo?: string
+  idAviso?: string
 }
 
 const PASO: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }
 
 /** Elegir UNA opción corta con chips de 44 px (radiogroup: Tab entra una vez, las flechas cambian). */
-export function ChipsRadio({ etiqueta, estiloEtiqueta, opciones, valor, onElegir, deshabilitado = false }: Props) {
+export function ChipsRadio({ etiqueta, estiloEtiqueta, opciones, valor, onElegir, deshabilitado = false, idCampo, idAviso }: Props) {
   const idEtiqueta = useId()
   const botones = useRef<Array<HTMLButtonElement | null>>([])
   const elegida = opciones.findIndex(o => o.valor === valor)
@@ -34,12 +38,13 @@ export function ChipsRadio({ etiqueta, estiloEtiqueta, opciones, valor, onElegir
       <span id={idEtiqueta} style={{ display: 'block', fontSize: '13px', color: 'var(--text-2)', marginBottom: '8px', ...estiloEtiqueta }}>
         {etiqueta}
       </span>
-      <div role="radiogroup" aria-labelledby={idEtiqueta} style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+      <div role="radiogroup" aria-labelledby={idEtiqueta} aria-invalid={idAviso != null || undefined} aria-describedby={idAviso} style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
         {opciones.map((o, i) => {
           const activo = i === elegida
           return (
             <button
               key={o.valor}
+              id={i === enfocable ? idCampo : undefined}
               ref={el => { botones.current[i] = el }}
               type="button"
               role="radio"
@@ -49,7 +54,7 @@ export function ChipsRadio({ etiqueta, estiloEtiqueta, opciones, valor, onElegir
               onClick={() => onElegir(o.valor)}
               onKeyDown={e => alTeclear(e, i)}
               style={{
-                padding: '10px 18px', borderRadius: '24px', minHeight: '44px', maxWidth: '100%',
+                display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px', padding: '10px 18px', borderRadius: '24px', minHeight: '44px', maxWidth: '100%',
                 border: `1px solid ${activo ? 'var(--brand)' : 'var(--input-border)'}`,
                 background: activo ? 'var(--brand)' : 'var(--bg)',
                 color: activo ? 'var(--brand-dark)' : 'var(--text-2)',
@@ -58,6 +63,8 @@ export function ChipsRadio({ etiqueta, estiloEtiqueta, opciones, valor, onElegir
                 WebkitTapHighlightColor: 'transparent',
               }}
             >
+              {/* Bajo el sol el relleno dorado sobre claro no alcanza 3:1: el check marca la elegida sin depender del color. */}
+              {activo && <Check size={16} strokeWidth={3} aria-hidden="true" />}
               {o.texto}
             </button>
           )

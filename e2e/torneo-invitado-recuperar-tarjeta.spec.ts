@@ -147,6 +147,9 @@ test.describe('Torneo: el invitado con el token roto recupera su tarjeta desde e
     expect(res?.status()).toBeLessThan(400)
     await page.locator('#guest-name').fill(NOMBRE_INVITADO)
     await page.locator('#guest-handicap').fill('14.2')
+    // El torneo no define tee: hay que elegirlo (si la cancha tiene tees cargados).
+    const tee = page.getByRole('radiogroup', { name: 'Tee de salida' }).getByRole('radio').first()
+    if (await tee.isVisible()) await tee.click()
     await page.getByRole('button', { name: 'Scorear como invitado' }).click()
     await page.waitForURL(new RegExp(`/torneo/${slug}/score`), { timeout: 20_000 })
 

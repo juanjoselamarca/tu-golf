@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { campoHandicapSePuedeEnviar, leerCampoHandicap, mensajeHandicapNoEsNumero, REGLA_INVITADO } from '@/golf/handicap-index-range'
 import { MENSAJE_NOMBRE_INVITADO_CORTO, nombreDeInvitadoValido } from '@/lib/inscripcion/nombre-invitado'
 import { useRouter } from 'next/navigation'
+import { useToast } from '@/hooks/useToast'
 import { resolvePlayerTee, type CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 import { FICHA_EN_BORRADOR } from '@/golf/tournament-status'
 import type {
@@ -31,6 +32,7 @@ const aRespuestaJson = ({ res, json }: { res: Response; json: unknown }): Respue
  */
 export function useInscripcionTorneo(slug: string) {
   const router = useRouter()
+  const { showWarning } = useToast()
 
   const [loading, setLoading] = useState(true)
   const [tournament, setTournament] = useState<JoinInfoTournament | null>(null)
@@ -224,7 +226,7 @@ export function useInscripcionTorneo(slug: string) {
     }
 
     if (res.ok) {
-      const body = res.body as { guestToken?: string }
+      const body = res.body as { guestToken?: string; teeSinGuardar?: boolean }
       // Guardar datos de sesión de invitado
       saveGuestName(trimmedName)
       if (handicapNum != null) {
@@ -233,6 +235,7 @@ export function useInscripcionTorneo(slug: string) {
       if (body.guestToken) {
         setGuestToken(body.guestToken)
       }
+      if (body.teeSinGuardar) showWarning('Tu tee no quedó guardado', 'Pídele al organizador que lo cambie antes de salir.')
       // Redirigir directo al scorer
       router.push(`/torneo/${slug}/score`)
       return

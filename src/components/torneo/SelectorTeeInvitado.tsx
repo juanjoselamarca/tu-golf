@@ -1,6 +1,8 @@
 'use client'
 
+import { AvisoCampo } from '@/components/ui/AvisoCampo'
 import { ChipsRadio } from '@/components/ui/ChipsRadio'
+import { useAvisoDeCampo } from '@/hooks/useAvisoDeCampo'
 import { etiquetaDelTee } from '@/golf/courses/gender-variant'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 
@@ -12,19 +14,44 @@ export interface TeeDelInvitado {
   onTee: (teeId: string) => void
 }
 
+const ID_CAMPO = 'tee-salida'
+
+/**
+ * Sin tee heredado hay que elegirlo: el tee es lo único que dice con qué rating juega un invitado (no se le pregunta el
+ * género), y sin él el neto saldría con la carta del torneo sin que nadie lo note.
+ */
+export function useTeeAlEnviar({ courseTees, teeId }: TeeDelInvitado) {
+  const { avisoDelEnvio, idAviso, avisar, limpiar } = useAvisoDeCampo(teeId ?? '', ID_CAMPO)
+  const validarAlEnviar = () => {
+    limpiar()
+    if (courseTees.length === 0 || teeId !== null) return true
+    avisar('Elige el tee de salida.')
+    return false
+  }
+  return { aviso: avisoDelEnvio, idAviso, validarAlEnviar }
+}
+
 /** «Tee de salida» de un invitado sin cuenta: el mismo campo en el panel y en la autoinscripción. */
-export function SelectorTeeInvitado({ courseTees, teeId, onTee, deshabilitado }: TeeDelInvitado & { deshabilitado?: boolean }) {
+export function SelectorTeeInvitado({ courseTees, teeId, onTee, deshabilitado, campo }: TeeDelInvitado & {
+  deshabilitado?: boolean
+  campo: Pick<ReturnType<typeof useTeeAlEnviar>, 'aviso' | 'idAviso'>
+}) {
   if (courseTees.length === 0) return null
   return (
-    <ChipsRadio
-      etiqueta="Tee de salida"
-      opciones={courseTees.map(t => {
-        const texto = etiquetaDelTee(t, courseTees)
-        return { valor: t.id, texto: texto.charAt(0).toUpperCase() + texto.slice(1) }
-      })}
-      valor={teeId}
-      onElegir={onTee}
-      deshabilitado={deshabilitado}
-    />
+    <>
+      <ChipsRadio
+        etiqueta="Tee de salida"
+        opciones={courseTees.map(t => {
+          const texto = etiquetaDelTee(t, courseTees)
+          return { valor: t.id, texto: texto.charAt(0).toUpperCase() + texto.slice(1) }
+        })}
+        valor={teeId}
+        onElegir={onTee}
+        deshabilitado={deshabilitado}
+        idCampo={ID_CAMPO}
+        idAviso={campo.aviso != null ? campo.idAviso : undefined}
+      />
+      {campo.aviso != null && <AvisoCampo id={campo.idAviso}>{campo.aviso}</AvisoCampo>}
+    </>
   )
 }

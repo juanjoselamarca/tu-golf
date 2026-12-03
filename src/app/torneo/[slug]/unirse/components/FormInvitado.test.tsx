@@ -120,3 +120,27 @@ describe('tee de salida del invitado', () => {
     expect(screen.queryByRole('radiogroup')).toBeNull()
   })
 })
+
+describe('tee de salida sin heredado', () => {
+  const tee = (teeId: string | null): TeeDelInvitado => ({
+    courseTees: [{ id: 't-azul', nombre: 'azul', rating: 70, slope: 129, yardaje_total: 6500 }], teeId, onTee: () => {},
+  })
+
+  it('sin ninguno marcado no se envía: avisa en el grupo y enfoca el primer chip', () => {
+    const onJoin = pintar('12', 'Pedro Pérez', tee(null))
+    fireEvent.click(boton())
+    expect(onJoin).not.toHaveBeenCalled()
+    const aviso = screen.getByRole('alert')
+    expect(aviso.textContent).toBe('Elige el tee de salida.')
+    const grupo = screen.getByRole('radiogroup', { name: 'Tee de salida' })
+    expect(grupo.getAttribute('aria-describedby')).toBe(aviso.id)
+    expect(grupo.getAttribute('aria-invalid')).toBe('true')
+    expect(document.activeElement).toBe(within(grupo).getAllByRole('radio')[0])
+  })
+
+  it('con uno marcado (heredado o tocado) se envía', () => {
+    const onJoin = pintar('12', 'Pedro Pérez', tee('t-azul'))
+    fireEvent.click(boton())
+    expect(onJoin).toHaveBeenCalledTimes(1)
+  })
+})

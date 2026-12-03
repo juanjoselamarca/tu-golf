@@ -18,6 +18,9 @@ const guest = vi.hoisted(() => ({
 }))
 vi.mock('@/lib/guest-session', () => guest)
 
+const toast = vi.hoisted(() => ({ showWarning: vi.fn() }))
+vi.mock('@/hooks/useToast', () => ({ useToast: () => toast }))
+
 import { useInscripcionTorneo } from './useInscripcionTorneo'
 
 const respuesta = (status: number, json: unknown) => ({ res: { status, ok: status >= 200 && status < 300 } as Response, json })
@@ -314,6 +317,17 @@ describe('useInscripcionTorneo · tee de salida del invitado', () => {
     act(() => hook.result.current.teeDelInvitado.onTee('t-azul'))
     expect(hook.result.current.teeDelInvitado.teeId).toBe('t-azul')
     expect((await inscribir(hook)).teeId).toBe('t-azul')
+  })
+
+  it.each([[true, 1], [undefined, 0]])('teeSinGuardar=%s: %s aviso, y entra al scorer igual', async (teeSinGuardar, avisos) => {
+    toast.showWarning.mockClear()
+    router.push.mockClear()
+    const hook = await montar(info('Blanco'))
+    act(() => hook.result.current.setGuestName('Ana Soto'))
+    red.fetchJsonConPlazo.mockResolvedValueOnce(respuesta(200, { ok: true, guestToken: 'tok', teeSinGuardar }))
+    await act(() => hook.result.current.handleGuestJoin())
+    expect(toast.showWarning).toHaveBeenCalledTimes(avisos)
+    expect(router.push).toHaveBeenCalledTimes(1)
   })
 
   it('el tee del torneo no calza con ninguno → nada marcado; join-info viejo sin tees → lista vacía', async () => {
