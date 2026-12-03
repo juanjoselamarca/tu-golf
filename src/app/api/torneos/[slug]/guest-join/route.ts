@@ -4,7 +4,7 @@
  * Inscripción de un jugador invitado (sin cuenta) a un torneo.
  * No requiere autenticación — esa es la razón de ser del guest scoring.
  *
- * Body: { guestId: string, name: string, handicap?: number, guestToken?: string, guestProof?: string }
+ * Body: { guestId: string, name: string, handicap?: number, teeId?: string, guestToken?: string, guestProof?: string }
  *
  * Si ese guestId ya tiene jugador, reemitir el token exige probar que el dispositivo es su dueño
  * (si no, el endpoint reparte el token de cualquier invitado a quien adivine o lea su guestId):
@@ -30,6 +30,7 @@ import { signGuestToken, verifyGuestToken } from '@/lib/guest-token'
 import { pruebaDeInvitadoValida } from '@/lib/guest-identity'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { esIndiceDeHandicapValido, MENSAJE_INDICE_FUERA_DE_RANGO } from '@/golf/handicap-index-range'
+import { MENSAJE_TEE_AJENO, validarTeeDelTorneo, type ValidacionDeTee } from '@/lib/data/tournaments/tee-del-inscrito'
 import { captureError } from '@/lib/error-tracking'
 
 export const dynamic = 'force-dynamic'
@@ -56,10 +57,12 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
     return NextResponse.json({ error: 'invalid_body', message: 'Cuerpo inválido.' }, { status: 400 })
   }
 
-  const { guestId, name, handicap, guestToken: guestTokenDelCliente, guestProof, soloRecuperar } = body as {
+  const { guestId, name, handicap, teeId: teeDelCliente, guestToken: guestTokenDelCliente, guestProof, soloRecuperar } = body as {
     guestId?: string
     name?: string
     handicap?: number
+    /** Tee de salida elegido. Opcional (clientes viejos no lo mandan): sin él hereda el del torneo. */
+    teeId?: unknown
     guestToken?: string
     guestProof?: unknown
     /** "Recuperar mi tarjeta" del scorer: reemitir el token del ya inscrito, NUNCA inscribir. */
@@ -84,7 +87,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
   // Buscar torneo por slug
   const { data: tournament, error: torneoError } = await admin
     .from('tournaments')
-    .select('id, status, date_start, date_end')
+    .select('id, status, date_start, date_end, course_id')
     .eq('slug', params.slug)
     .maybeSingle()
   // "No pude preguntar" no es "no existe": 5xx reintentable (el scorer dice «Intenta de nuevo», no «no se pudo»).
@@ -145,6 +148,18 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
     if (enOtroTorneo) return tokenRequerido()
   }
 
+  // El tee se valida ANTES de inscribir: uno ajeno a la cancha no deja un inscrito a medias.
+  const teeId = teeDelCliente == null ? null : String(teeDelCliente)
+  if (teeId !== null) {
+    let validacion: ValidacionDeTee
+    try {
+      validacion = await validarTeeDelTorneo(admin, tournament.course_id, teeId)
+    } catch (err) {
+      return lecturaFallida(err, 'guest-join.tee')
+    }
+    if (validacion !== 'ok') return NextResponse.json({ error: 'invalid_tee', message: MENSAJE_TEE_AJENO }, { status: 400 })
+  }
+
   // Inscribir como invitado
   const result = await enrollPlayer(admin, {
     tournamentId: tournament.id,
@@ -167,10 +182,15 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
 
   // Actualizar el pending_user_id del player recién creado con el guestId del cliente
   // (el RPC usa gen_random_uuid() — necesitamos el guestId del cliente para linkear)
-  const { error: linkError } = await admin
-    .from('players')
-    .update({ pending_user_id: guestId })
-    .eq('id', result.playerId)
+  const vincular = (valores: { pending_user_id: string; tee_id?: string }) =>
+    admin.from('players').update(valores).eq('id', result.playerId)
+  let { error: linkError } = await vincular(teeId === null ? { pending_user_id: guestId } : { pending_user_id: guestId, tee_id: teeId })
+  // Con tee y un error que no es el doble submit: se reintenta solo el vínculo. El tee no puede costarle la entrada
+  // al invitado (queda con el del torneo y el organizador lo puede cambiar en el panel).
+  if (linkError && teeId !== null && linkError.code !== '23505') {
+    void captureError(linkError, { context: 'guest-join.tee-sin-guardar', level: 'error', meta: { playerId: result.playerId, teeId } })
+    linkError = (await vincular({ pending_user_id: guestId })).error
+  }
 
   if (linkError) {
     // Sin el vínculo, el token de abajo no apunta a ningún jugador: el invitado entraba al

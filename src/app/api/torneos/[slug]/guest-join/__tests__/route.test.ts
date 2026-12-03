@@ -26,6 +26,8 @@ vi.mock('@/lib/data/tournaments/enrollPlayer', () => ({ enrollPlayer: (...a: unk
 type Op = { table: string; op: 'update' | 'delete'; values?: Record<string, unknown>; filtros: Array<[string, unknown]> }
 const ops: Op[] = []
 let linkError: { message: string; code?: string } | null
+// Falla solo el update que lleva tee_id.
+let teeError: { message: string; code?: string } | null = null
 let undoError: { message: string } | null
 // Respuestas sucesivas al lookup de players por guestId EN ESTE torneo (1º: ¿ya inscrito?, 2º: tras un 23505).
 let lookups: Array<{ id: string } | null>
@@ -46,18 +48,23 @@ function builder(table: string) {
     update: (values: Record<string, unknown>) => { op = { table, op: 'update', values, filtros }; return b },
     delete: () => { op = { table, op: 'delete', filtros }; return b },
     maybeSingle: async () => {
-      if (table === 'tournaments') return torneoError ? { data: null, error: torneoError } : { data: { id: 't1', status: torneoStatus, organizer_id: 'o1' } }
+      if (table === 'tournaments') return torneoError ? { data: null, error: torneoError } : { data: { id: 't1', status: torneoStatus, organizer_id: 'o1', course_id: 'c1' } }
       if (table === 'players' && !filtros.some(([col]) => col === 'tournament_id')) return enOtroTorneo
       if (table === 'players') return yaInscritoError ? { data: null, error: yaInscritoError } : { data: lookups.shift() ?? null }
       return { data: null }
     },
     then: (resolve: (v: { error: unknown }) => void) => {
       if (op) ops.push(op)
-      resolve({ error: op?.op === 'update' ? linkError : op?.op === 'delete' ? undoError : null })
+      resolve({ error: op?.op === 'update' ? ('tee_id' in (op.values ?? {}) && teeError) || linkError : op?.op === 'delete' ? undoError : null })
     },
   }
   return b
 }
+const validarTee = vi.fn()
+vi.mock('@/lib/data/tournaments/tee-del-inscrito', () => ({
+  validarTeeDelTorneo: (...a: unknown[]) => validarTee(...a),
+  MENSAJE_TEE_AJENO: 'Ese tee no es de la cancha del torneo. Elige otro.',
+}))
 vi.mock('@/lib/supabaseAdmin', () => ({ createAdminClient: () => ({ from: (t: string) => builder(t) }) }))
 
 import { POST } from '../route'
@@ -65,7 +72,7 @@ import { guestIdDePrueba, nuevaPruebaDeInvitado } from '@/lib/guest-identity'
 
 const GUEST = '22222222-2222-4222-8222-222222222222'
 const params = { params: Promise.resolve({ slug: 'copa' }) }
-const req = (guestToken?: string, extra: { guestId?: string; guestProof?: unknown; soloRecuperar?: unknown } = {}) => new NextRequest('https://golfersplus.vercel.app/api/torneos/copa/guest-join', {
+const req = (guestToken?: string, extra: { guestId?: string; guestProof?: unknown; soloRecuperar?: unknown; teeId?: unknown } = {}) => new NextRequest('https://golfersplus.vercel.app/api/torneos/copa/guest-join', {
   method: 'POST',
   headers: { 'content-type': 'application/json' },
   body: JSON.stringify({ guestId: GUEST, name: 'Juan Pérez', handicap: 18, guestToken, ...extra }),
@@ -75,6 +82,8 @@ beforeEach(() => {
   ops.length = 0
   linkError = null
   undoError = null
+  teeError = null
+  validarTee.mockReset().mockResolvedValue('ok')
   lookups = []
   torneoStatus = 'open'
   torneoError = null
@@ -273,5 +282,62 @@ describe('POST guest-join · lecturas que fallan no se leen como «no existe»',
     const res = await POST(req(`tok-${GUEST}`, { soloRecuperar: true }), params)
     expect(res.status).toBeGreaterThanOrEqual(500)
     expect((await res.json()).error).toBe('lookup_failed')
+  })
+})
+
+describe('guest-join · tee de salida', () => {
+  const TEE = '33333333-3333-4333-8333-333333333333'
+
+  it('válido: se escribe en el MISMO update del vínculo', async () => {
+    const res = await POST(req(undefined, { teeId: TEE }), params)
+    expect(res.status).toBe(200)
+    expect(validarTee).toHaveBeenCalledWith(expect.anything(), 'c1', TEE)
+    expect(ops.map(o => o.values)).toEqual([{ pending_user_id: GUEST, tee_id: TEE }])
+  })
+
+  it.each(['otra_cancha', 'no_existe'])('%s: 400 en español y no inscribe', async (v) => {
+    validarTee.mockResolvedValue(v)
+    const res = await POST(req(undefined, { teeId: TEE }), params)
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: 'invalid_tee', message: 'Ese tee no es de la cancha del torneo. Elige otro.' })
+    expect(enrollPlayer).not.toHaveBeenCalled()
+  })
+
+  it('no se pudo leer el tee: 500 reintentable y no inscribe', async () => {
+    validarTee.mockRejectedValue({ code: '57014' })
+    expect((await POST(req(undefined, { teeId: TEE }), params)).status).toBe(500)
+    expect(enrollPlayer).not.toHaveBeenCalled()
+  })
+
+  it('ausente (cliente viejo): inscribe sin validar ni escribir tee', async () => {
+    expect((await POST(req(), params)).status).toBe(200)
+    expect(validarTee).not.toHaveBeenCalled()
+    expect(ops.map(o => o.values)).toEqual([{ pending_user_id: GUEST }])
+  })
+
+  it('falla al escribir el tee: entra igual con su token, sin deshacer ni duplicar, y se registra', async () => {
+    teeError = { message: 'fk', code: '23503' }
+    const res = await POST(req(undefined, { teeId: TEE }), params)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ ok: true, playerId: 'p-nuevo', guestToken: `tok-${GUEST}` })
+    expect(ops.map(o => [o.op, o.values])).toEqual([
+      ['update', { pending_user_id: GUEST, tee_id: TEE }], ['update', { pending_user_id: GUEST }],
+    ])
+    expect(enrollPlayer).toHaveBeenCalledOnce()
+    expect(captureError).toHaveBeenCalledWith(teeError, expect.objectContaining({ context: 'guest-join.tee-sin-guardar' }))
+  })
+
+  it('si tampoco entra el vínculo solo: se deshace como siempre', async () => {
+    linkError = { message: 'timeout' }
+    expect((await POST(req(undefined, { teeId: TEE }), params)).status).toBe(500)
+    expect(ops.map(o => o.op)).toEqual(['update', 'update', 'delete'])
+  })
+
+  it('doble submit con tee (23505): sin reintento, deshace y responde con el ganador', async () => {
+    linkError = { message: 'duplicate key', code: '23505' }
+    lookups = [null, { id: 'p-ganador' }]
+    const res = await POST(req(undefined, { teeId: TEE }), params)
+    expect(await res.json()).toMatchObject({ playerId: 'p-ganador', alreadyRegistered: true })
+    expect(ops.map(o => o.op)).toEqual(['update', 'delete'])
   })
 })
