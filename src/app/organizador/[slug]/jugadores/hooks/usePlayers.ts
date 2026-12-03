@@ -95,6 +95,8 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
   const inscribirGuest = async (
     nombre: string,
     handicapIndex: number | null,
+    /** Tee de salida tocado por el organizador; null = hereda el de su categoría o el del torneo. */
+    teeId: string | null,
     selectedCat: string,
     onInscribed: () => void,
   ) => {
@@ -108,7 +110,7 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
       const res = await fetch(`/api/torneos/${tournament.slug}/players`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: 'guest', guestName: name, handicapIndex, categoryId: catId }),
+        body: JSON.stringify({ mode: 'guest', guestName: name, handicapIndex, categoryId: catId, teeId: teeId ?? undefined }),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
@@ -117,7 +119,11 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
       }
       onInscribed()
       await fetchPlayers()
-      showSuccess('¡Invitado inscrito!', `${name} fue agregado al torneo.`)
+      if (data?.teeSinGuardar) {
+        showWarning('Invitado inscrito sin su tee', `${name} quedó inscrito, pero no se guardó su tee. Revísalo.`)
+      } else {
+        showSuccess('¡Invitado inscrito!', `${name} fue agregado al torneo.`)
+      }
     } finally {
       setLoading(false)
     }

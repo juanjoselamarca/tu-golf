@@ -1,15 +1,16 @@
 // Invitado del organizador: el hándicap se tipea como texto y se lee con leerCampoHandicap.
 // Con type="number", "+2" dejaba el campo en '' y el invitado quedaba inscrito sin hándicap, sin aviso.
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, within } from '@testing-library/react'
 import { createRef } from 'react'
 
 import { InscribirPlayerForm } from '../InscribirPlayerForm'
+import type { TeeDelInvitado } from '@/components/torneo/SelectorTeeInvitado'
 
 const AVISO = 'Escribe un número (12.4, o +2 si es plus) o déjalo vacío.'
 let onInscribirGuest = vi.fn()
 
-function pintar(guestHcp: string) {
+function pintar(guestHcp: string, teeDelInvitado: TeeDelInvitado = { courseTees: [], teeId: null, onTee: () => {} }) {
   const noop = () => {}
   onInscribirGuest = vi.fn()
   return render(
@@ -17,7 +18,7 @@ function pintar(guestHcp: string) {
       dropdownRef={createRef<HTMLDivElement>()} search="" setSearch={noop} results={[]} showResults={false}
       setShowResults={noop} selectedProfile={null} setSelectedProfile={noop} loading={false} onInscribir={noop}
       mode="guest" setMode={noop} guestName="Juan" setGuestName={noop} guestHcp={guestHcp} setGuestHcp={noop}
-      onInscribirGuest={onInscribirGuest}
+      teeDelInvitado={teeDelInvitado} onInscribirGuest={onInscribirGuest}
     />,
   )
 }
@@ -64,5 +65,34 @@ describe('InscribirPlayerForm — hándicap a medio escribir', () => {
     const input = screen.getByLabelText('HCP (opcional)')
     expect(input.getAttribute('aria-invalid')).toBe('true')
     expect(input.getAttribute('aria-describedby')).toBe(screen.getByRole('alert').id)
+  })
+})
+
+describe('tee de salida del invitado', () => {
+  const TEES = [
+  { id: 't-azul', nombre: 'azul', rating: 70, slope: 129, yardaje_total: 6500, genero: 'M' },
+  { id: 't-rojo-v', nombre: 'rojo', rating: 66, slope: 115, yardaje_total: 5200, genero: 'M' },
+  { id: 't-rojo-d', nombre: 'rojo', rating: 72, slope: 125, yardaje_total: 5200, genero: 'F', deOtraCarta: true },
+]
+
+  it('muestra los tees de la cancha con el que le toca marcado, y avisa el que se toca', () => {
+    const onTee = vi.fn()
+    pintar('', { courseTees: TEES, teeId: 't-azul', onTee })
+    const grupo = screen.getByRole('radiogroup', { name: 'Tee de salida' })
+    const chips = within(grupo).getAllByRole('radio')
+    expect(chips.map(c => c.textContent)).toEqual(['Azul', 'Rojo · Varones', 'Rojo · Damas'])
+    expect(chips.map(c => c.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false'])
+    expect(chips.map(c => c.tabIndex)).toEqual([0, -1, -1])
+    expect(chips.every(c => c.style.minHeight === '44px')).toBe(true)
+    fireEvent.click(chips[2])
+    expect(onTee).toHaveBeenLastCalledWith('t-rojo-d')
+    fireEvent.keyDown(chips[0], { key: 'ArrowRight' })
+    expect(onTee).toHaveBeenLastCalledWith('t-rojo-v')
+    expect(document.activeElement).toBe(chips[1])
+  })
+
+  it('cancha sin tees: el campo no aparece', () => {
+    pintar('', { courseTees: [], teeId: null, onTee: vi.fn() })
+    expect(screen.queryByRole('radiogroup')).toBeNull()
   })
 })

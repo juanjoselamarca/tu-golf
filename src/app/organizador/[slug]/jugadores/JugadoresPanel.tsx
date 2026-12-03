@@ -31,6 +31,7 @@ import { firmaDeParejas, useHandicapDeParejas } from './hooks/useHandicapDeParej
 import { TournamentActionsBar } from './components/TournamentActionsBar'
 import { AccionesDeGestion } from './components/AccionesDeGestion'
 import { listPlayers, type PlayerRow } from '@/lib/data/tournaments/players'
+import { playerGenderOf, resolvePlayerTee } from '@/golf/courses/resolve-player-tee'
 import { badgeDelStatusEscrito, torneoSinEmpezar } from '@/golf/tournament-status'
 
 import type { Tournament, Category, Player } from './types'
@@ -62,6 +63,9 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   const [mode, setMode] = useState<InscribirMode>('search')
   const [guestName, setGuestName] = useState('')
   const [guestHcp, setGuestHcp] = useState('')
+  // Solo el tee TOCADO se guarda como manual: sin tocar nada el invitado hereda el de su categoría o el del torneo
+  // (el que se ve marcado) y lo sigue si después cambia de categoría.
+  const [guestTee, setGuestTee] = useState<string | null>(null)
 
   const {
     players, setPlayers, loading,
@@ -72,9 +76,10 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   const handleInscribir = () => inscribirPlayer(selectedProfile, selectedCat, resetSearch)
   const handleInscribirGuest = () =>
     // El botón solo se habilita con el campo vacío (null) u ok (el número leído).
-    inscribirGuest(guestName, leerCampoHandicap(guestHcp).valor, selectedCat, () => {
+    inscribirGuest(guestName, leerCampoHandicap(guestHcp).valor, guestTee, selectedCat, () => {
       setGuestName('')
       setGuestHcp('')
+      setGuestTee(null)
     })
   const handleInscribirBatch = async (entries: Array<{ name: string; hcp: number | null }>) =>
     inscribirBatch(entries, selectedCat)
@@ -139,6 +144,14 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
     tournament.tees === 'manual' ||
     (tournament.rounds ?? []).some((r) => r?.tee_assignment_mode === 'manual')
   const tees = useTees({ slug: tournament.slug, courseId: tournament.course_id })
+  const categoriaDelAlta = categories.find((c) => c.id === selectedCat) ?? null
+  const teeHeredado = resolvePlayerTee({
+    playerTeeId: null,
+    categoryDefaultTeeColor: categoriaDelAlta?.default_tee_color ?? null,
+    tournamentTeesGlobal: tournament.tees ?? null,
+    courseTees: tees.courseTees,
+    playerGender: playerGenderOf({ categories: categoriaDelAlta }),
+  }).tee
   const mostrarTees = tees.courseTees.length > 0 && (torneoSinEmpezar(tournamentStatus) || teesManualMode)
   const [playersWithTees, setPlayersWithTees] = useState<PlayerRow[]>([])
   // La sección de tees lleva su propia lista (tee por defecto de la categoría, índice y HCP): tras cambiar la
@@ -252,6 +265,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
           setGuestName={setGuestName}
           guestHcp={guestHcp}
           setGuestHcp={setGuestHcp}
+          teeDelInvitado={{ courseTees: tees.courseTees, teeId: guestTee ?? teeHeredado?.id ?? null, onTee: setGuestTee }}
           onInscribirGuest={handleInscribirGuest}
           onInscribirBatch={handleInscribirBatch}
           hcpCalcMode={tournament.hcp_calc_mode}

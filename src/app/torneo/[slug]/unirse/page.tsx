@@ -32,6 +32,7 @@ export default function UnirsePage() {
     setGuestName,
     guestHandicap,
     setGuestHandicap,
+    teeDelInvitado,
     guestJoining,
     accesoInvitadoPerdido,
     reintentarCarga,
@@ -122,6 +123,7 @@ export default function UnirsePage() {
                 onGuestName={setGuestName}
                 guestHandicap={guestHandicap}
                 onGuestHandicap={setGuestHandicap}
+                teeDelInvitado={teeDelInvitado}
                 guestJoining={guestJoining}
                 accesoPerdido={accesoInvitadoPerdido}
                 onJoin={handleGuestJoin}

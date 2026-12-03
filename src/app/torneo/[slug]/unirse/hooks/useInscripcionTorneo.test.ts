@@ -287,3 +287,37 @@ describe('useInscripcionTorneo · hándicap del invitado', () => {
     expect(result.current.error).toBe('Escribe un número (12.4, o +2 si es plus) o déjalo vacío.')
   })
 })
+
+describe('useInscripcionTorneo · tee de salida del invitado', () => {
+  const TEES = [
+    { id: 't-azul', nombre: 'azul', rating: 70, slope: 129, yardaje_total: 6500 },
+    { id: 't-blanco', nombre: 'blanco', rating: 68, slope: 120, yardaje_total: 6000 },
+  ]
+  const info = (tees: string | null) => ({
+    ...JOIN_INFO, tournament: { ...JOIN_INFO.tournament, tees }, profile: null, authenticated: false, courseTees: TEES,
+  })
+  const inscribir = async (hook: Awaited<ReturnType<typeof montar>>) => {
+    act(() => hook.result.current.setGuestName('Ana Soto'))
+    red.fetchJsonConPlazo.mockResolvedValueOnce(respuesta(200, { ok: true, guestToken: 'tok' }))
+    await act(() => hook.result.current.handleGuestJoin())
+    return JSON.parse(red.fetchJsonConPlazo.mock.calls.at(-1)![1].body)
+  }
+
+  it('preselecciona el del torneo y, sin tocarlo, no lo manda (lo hereda)', async () => {
+    const hook = await montar(info('Blanco'))
+    expect(hook.result.current.teeDelInvitado.teeId).toBe('t-blanco')
+    expect(await inscribir(hook)).not.toHaveProperty('teeId')
+  })
+
+  it('el que toca queda marcado y se manda', async () => {
+    const hook = await montar(info('Blanco'))
+    act(() => hook.result.current.teeDelInvitado.onTee('t-azul'))
+    expect(hook.result.current.teeDelInvitado.teeId).toBe('t-azul')
+    expect((await inscribir(hook)).teeId).toBe('t-azul')
+  })
+
+  it('el tee del torneo no calza con ninguno → nada marcado; join-info viejo sin tees → lista vacía', async () => {
+    expect((await montar(info('manual'))).result.current.teeDelInvitado.teeId).toBeNull()
+    expect((await montar()).result.current.teeDelInvitado.courseTees).toEqual([])
+  })
+})

@@ -10,6 +10,7 @@ import {
   PLACEHOLDER_CAMPO_HANDICAP,
   REGLA_INVITADO,
 } from '@/golf/handicap-index-range'
+import { SelectorTeeInvitado, type TeeDelInvitado } from '@/components/torneo/SelectorTeeInvitado'
 import { AvisoCampo } from '@/components/ui/AvisoCampo'
 import { useAvisoIndiceAlEnviar } from '@/hooks/useAvisoIndiceAlEnviar'
 
@@ -56,6 +57,8 @@ interface Props {
   setGuestName: (v: string) => void
   guestHcp: string
   setGuestHcp: (v: string) => void
+  /** Tee de salida del invitado (sin tees en la cancha, el campo no aparece). */
+  teeDelInvitado: TeeDelInvitado
   onInscribirGuest: () => void
   /** Inscripcion masiva: recibe array de {name, hcp} y retorna cuantos se agregaron. */
   onInscribirBatch?: (entries: Array<{ name: string; hcp: number | null }>) => Promise<number>
@@ -71,7 +74,7 @@ interface Props {
 export function InscribirPlayerForm({
   dropdownRef, search, setSearch, results, showResults, setShowResults,
   selectedProfile, setSelectedProfile, loading, onInscribir,
-  mode, setMode, guestName, setGuestName, guestHcp, setGuestHcp, onInscribirGuest,
+  mode, setMode, guestName, setGuestName, guestHcp, setGuestHcp, teeDelInvitado, onInscribirGuest,
   onInscribirBatch, hcpCalcMode, avisoSinGrupo = null,
 }: Props) {
   const presentacionHcp = presentacionHandicapInscrito(hcpCalcMode)
@@ -269,6 +272,12 @@ export function InscribirPlayerForm({
             />
             {campoGuestHcp.aviso != null && <AvisoCampo id={campoGuestHcp.idAviso}>{campoGuestHcp.aviso}</AvisoCampo>}
           </div>
+
+          {teeDelInvitado.courseTees.length > 0 && (
+            <div style={{ flex: '1 1 100%' }}>
+              <SelectorTeeInvitado {...teeDelInvitado} deshabilitado={loading} />
+            </div>
+          )}
 
           {/* Button */}
           <button

@@ -2,14 +2,15 @@
 // Invitado que se autoinscribe por el link: el hándicap se tipea como texto ("+2" plus, "18,5" con coma).
 // Con type="number", "+2" dejaba el campo en '' y entraba sin hándicap, sin aviso.
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, within } from '@testing-library/react'
 import { FormInvitado } from './FormInvitado'
+import type { TeeDelInvitado } from '@/components/torneo/SelectorTeeInvitado'
 
-function pintar(guestHandicap: string, guestName = 'Pedro Pérez') {
+function pintar(guestHandicap: string, guestName = 'Pedro Pérez', teeDelInvitado: TeeDelInvitado = { courseTees: [], teeId: null, onTee: () => {} }) {
   const onJoin = vi.fn()
   render(
     <FormInvitado slug="copa" guestName={guestName} onGuestName={vi.fn()} guestHandicap={guestHandicap}
-      onGuestHandicap={vi.fn()} guestJoining={false} onJoin={onJoin} />,
+      onGuestHandicap={vi.fn()} teeDelInvitado={teeDelInvitado} guestJoining={false} onJoin={onJoin} />,
   )
   return onJoin
 }
@@ -85,8 +86,37 @@ describe('FormInvitado — nombre', () => {
   it('mientras se inscribe, el botón se apaga', () => {
     render(
       <FormInvitado slug="copa" guestName="Pedro Pérez" onGuestName={vi.fn()} guestHandicap=""
-        onGuestHandicap={vi.fn()} guestJoining onJoin={vi.fn()} />,
+        onGuestHandicap={vi.fn()} teeDelInvitado={{ courseTees: [], teeId: null, onTee: () => {} }} guestJoining onJoin={vi.fn()} />,
     )
     expect((screen.getByRole('button', { name: 'Inscribiendo...' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+})
+
+describe('tee de salida del invitado', () => {
+  const TEES = [
+  { id: 't-azul', nombre: 'azul', rating: 70, slope: 129, yardaje_total: 6500, genero: 'M' },
+  { id: 't-rojo-v', nombre: 'rojo', rating: 66, slope: 115, yardaje_total: 5200, genero: 'M' },
+  { id: 't-rojo-d', nombre: 'rojo', rating: 72, slope: 125, yardaje_total: 5200, genero: 'F', deOtraCarta: true },
+]
+
+  it('muestra los tees de la cancha con el que le toca marcado, y avisa el que se toca', () => {
+    const onTee = vi.fn()
+    pintar('', 'Ana Soto', { courseTees: TEES, teeId: 't-azul', onTee })
+    const grupo = screen.getByRole('radiogroup', { name: 'Tee de salida' })
+    const chips = within(grupo).getAllByRole('radio')
+    expect(chips.map(c => c.textContent)).toEqual(['Azul', 'Rojo · Varones', 'Rojo · Damas'])
+    expect(chips.map(c => c.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false'])
+    expect(chips.map(c => c.tabIndex)).toEqual([0, -1, -1])
+    expect(chips.every(c => c.style.minHeight === '44px')).toBe(true)
+    fireEvent.click(chips[2])
+    expect(onTee).toHaveBeenLastCalledWith('t-rojo-d')
+    fireEvent.keyDown(chips[0], { key: 'ArrowRight' })
+    expect(onTee).toHaveBeenLastCalledWith('t-rojo-v')
+    expect(document.activeElement).toBe(chips[1])
+  })
+
+  it('cancha sin tees: el campo no aparece', () => {
+    pintar('', 'Ana Soto', { courseTees: [], teeId: null, onTee: vi.fn() })
+    expect(screen.queryByRole('radiogroup')).toBeNull()
   })
 })
