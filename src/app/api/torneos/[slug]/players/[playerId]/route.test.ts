@@ -61,6 +61,7 @@ function chain(result: { data: unknown; error: unknown }) {
   obj.select = vi.fn().mockReturnValue(obj)
   obj.eq = vi.fn().mockReturnValue(obj)
   obj.single = vi.fn().mockResolvedValue(result)
+  obj.maybeSingle = vi.fn().mockResolvedValue(result)
   obj.update = vi.fn().mockReturnValue(obj)
   // Make it thenable so `await supabase.from(...).update(...).eq(...).eq(...)` works
   obj.then = (resolve: (v: unknown) => void) => Promise.resolve(result).then(resolve)
@@ -91,8 +92,7 @@ function setupMocks(opts: {
       return chain({ data: null, error: opts.updateError ?? null })
     }
     if (table === 'course_tees') {
-      const data = opts.courseTee ?? null
-      return chain({ data, error: data ? null : { message: 'not found' } })
+      return chain({ data: opts.courseTee ?? null, error: null })
     }
     return chain({ data: null, error: null })
   })
