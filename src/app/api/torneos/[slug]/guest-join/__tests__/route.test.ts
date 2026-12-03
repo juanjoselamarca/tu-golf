@@ -44,6 +44,7 @@ function builder(table: string) {
   const b = {
     select: () => b,
     limit: () => b,
+    is: () => b,
     eq: (col: string, val: unknown) => { filtros.push([col, val]); return b },
     update: (values: Record<string, unknown>) => { op = { table, op: 'update', values, filtros }; return b },
     delete: () => { op = { table, op: 'delete', filtros }; return b },
@@ -337,6 +338,20 @@ describe('guest-join · tee de salida', () => {
     expect(body.playerId).toBe('p-viejo')
     expect(body.teeSinGuardar).toBe(aviso)
     expect(ops).toEqual([])
+  })
+
+  it.each([
+    ['sin empezar: se guarda', 'open', null, 1, undefined],
+    ['en juego: no se toca y se avisa', 'in_progress', null, 0, true],
+    ['falla la escritura: se avisa', 'open', { message: 'x' }, 1, true],
+  ])('ya inscrito sin tee que manda uno, %s', async (_n, status, error, escrituras, aviso) => {
+    torneoStatus = status
+    teeError = error
+    lookups = [{ id: 'p-viejo', tee_id: null }]
+    const body = await (await POST(req(`tok-${GUEST}`, { teeId: TEE }), params)).json()
+    expect(body).toMatchObject({ ok: true, playerId: 'p-viejo' })
+    expect(body.teeSinGuardar).toBe(aviso)
+    expect(ops.map(o => o.values)).toEqual(Array(escrituras).fill({ tee_id: TEE }))
   })
 
   it('si tampoco entra el vínculo solo: se deshace como siempre', async () => {

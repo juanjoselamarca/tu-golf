@@ -24,6 +24,7 @@
 
 import { NextRequest, NextResponse } from 'next/server'
 import { MENSAJE_NOMBRE_INVITADO_INVALIDO, nombreDeInvitadoValido } from '@/lib/inscripcion/nombre-invitado'
+import { torneoSinEmpezar } from '@/golf/tournament-status'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { enrollPlayer } from '@/lib/data/tournaments/enrollPlayer'
 import { signGuestToken, verifyGuestToken } from '@/lib/guest-token'
@@ -102,10 +103,24 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
     || await pruebaDeInvitadoValida(guestId, guestProof)
 
   const teeId = teeDelCliente == null ? null : String(teeDelCliente)
-  // Un ya inscrito que manda otro tee (reintento tras una respuesta perdida) sigue con el suyo, que el comité pudo
-  // haber corregido: no se pisa, se avisa (el cliente muestra `teeSinGuardar`).
-  const avisoDeTee = (inscrito: { tee_id: string | null }) =>
-    teeId !== null && inscrito.tee_id !== teeId ? { teeSinGuardar: true } : {}
+  // Un ya inscrito que manda otro tee (reintento tras una respuesta perdida): si no tenía ninguno y el torneo no ha
+  // empezado, se guarda; si tenía, sigue con el suyo, que el comité pudo haber corregido. Si no queda el que tocó, se
+  // avisa (el cliente muestra `teeSinGuardar`).
+  const avisoDeTee = async (inscrito: { id: string; tee_id: string | null }): Promise<{ teeSinGuardar?: true }> => {
+    if (teeId === null || inscrito.tee_id === teeId) return {}
+    if (inscrito.tee_id === null && torneoSinEmpezar(tournament.status)) {
+      try {
+        if (await validarTeeDelTorneo(admin, tournament.course_id, teeId) === 'ok') {
+          const { error } = await admin.from('players').update({ tee_id: teeId }).eq('id', inscrito.id).is('tee_id', null)
+          if (!error) return {}
+          throw error
+        }
+      } catch (err) {
+        void captureError(err, { context: 'guest-join.tee-del-reintento', level: 'error', meta: { playerId: inscrito.id, teeId } })
+      }
+    }
+    return { teeSinGuardar: true }
+  }
 
   // Verificar si este guestId ya está inscrito en este torneo
   const { data: existing, error: yaInscritoError } = await admin
@@ -129,7 +144,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
     return NextResponse.json({
       ok: true,
       playerId: existing.id,
-      ...avisoDeTee(existing),
+      ...(await avisoDeTee(existing)),
       guestToken: signGuestToken(guestId),
       alreadyRegistered: true,
     })
@@ -229,7 +244,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
         return NextResponse.json({
           ok: true,
           playerId: ganador.id,
-          ...avisoDeTee(ganador),
+          ...(await avisoDeTee(ganador)),
           guestToken: signGuestToken(guestId),
           alreadyRegistered: true,
         })

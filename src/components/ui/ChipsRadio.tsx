@@ -54,7 +54,7 @@ export function ChipsRadio({ etiqueta, estiloEtiqueta, opciones, valor, onElegir
               onClick={() => onElegir(o.valor)}
               onKeyDown={e => alTeclear(e, i)}
               style={{
-                display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px', padding: '10px 18px', borderRadius: '24px', minHeight: '44px', maxWidth: '100%',
+                position: 'relative', padding: '10px 20px', borderRadius: '24px', minHeight: '44px', maxWidth: '100%',
                 border: `1px solid ${activo ? 'var(--brand)' : 'var(--input-border)'}`,
                 background: activo ? 'var(--brand)' : 'var(--bg)',
                 color: activo ? 'var(--brand-dark)' : 'var(--text-2)',
@@ -63,8 +63,9 @@ export function ChipsRadio({ etiqueta, estiloEtiqueta, opciones, valor, onElegir
                 WebkitTapHighlightColor: 'transparent',
               }}
             >
-              {/* Bajo el sol el relleno dorado sobre claro no alcanza 3:1: el check marca la elegida sin depender del color. */}
-              {activo && <Check size={16} strokeWidth={3} aria-hidden="true" />}
+              {/* Bajo el sol el relleno dorado sobre claro no alcanza 3:1: el check marca la elegida sin depender del color.
+                  Absoluto: elegir no ensancha el chip ni mueve los demás. */}
+              {activo && <Check size={14} strokeWidth={3.5} aria-hidden="true" style={{ position: 'absolute', left: '4px', top: '50%', transform: 'translateY(-50%)' }} />}
               {o.texto}
             </button>
           )

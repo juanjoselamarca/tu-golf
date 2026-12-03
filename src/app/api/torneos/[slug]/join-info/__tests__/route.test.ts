@@ -109,7 +109,7 @@ describe('GET join-info sin sesión · tees de la cancha', () => {
     getTees.mockRejectedValueOnce({ code: '57014' })
     const res = await GET(req(), params)
     expect(res.status).toBe(200)
-    expect((await res.json()).courseTees).toEqual([])
+    expect(await res.json()).toMatchObject({ courseTees: [], teesNoLeidos: true })
     expect(captureError).toHaveBeenCalledWith({ code: '57014' }, expect.objectContaining({ context: 'join-info.tees' }))
   })
 })

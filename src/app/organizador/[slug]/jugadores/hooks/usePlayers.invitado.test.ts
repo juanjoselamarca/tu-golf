@@ -34,7 +34,7 @@ describe('usePlayers.inscribirGuest · tee', () => {
   it('inscrito sin su tee: limpia el formulario (no se repite el alta) y avisa', async () => {
     const { onInscribed } = await inscribir('t-azul', { ok: true, teeSinGuardar: true })
     expect(onInscribed).toHaveBeenCalledOnce()
-    expect(toast.showWarning).toHaveBeenCalledWith('Invitado inscrito sin su tee', expect.stringContaining('Ana quedó inscrito'))
+    expect(toast.showWarning).toHaveBeenCalledWith('Invitado inscrito sin su tee', expect.stringContaining('Ana quedó inscrito'), { duration: 12_000 })
     expect(toast.showSuccess).not.toHaveBeenCalled()
   })
 

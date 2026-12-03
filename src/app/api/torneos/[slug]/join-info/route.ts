@@ -56,16 +56,20 @@ export async function GET(_req: NextRequest, props: { params: Promise<{ slug: st
   }
 
   // El tee es opcional: si no se pudo leer, el formulario sale sin ese campo (no se le cierra la puerta al invitado).
+  // `teesNoLeidos` deja que el cliente se lo avise al inscribirlo.
   let courseTees: CourseTeeRow[] = []
+  let teesNoLeidos = false
   try {
     courseTees = await getTeesElegiblesDelTorneo(admin, tournament.course_id)
   } catch (e) {
+    teesNoLeidos = true
     void captureError(e, { context: 'join-info.tees', level: 'error', meta: { tournamentId: tournament.id } })
   }
 
   return NextResponse.json({
     tournament,
     courseTees,
+    ...(teesNoLeidos ? { teesNoLeidos } : {}),
     profile: null,
     alreadyRegistered: false,
     authenticated: false,

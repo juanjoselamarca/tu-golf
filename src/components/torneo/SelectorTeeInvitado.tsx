@@ -15,6 +15,11 @@ export interface TeeDelInvitado {
 }
 
 const ID_CAMPO = 'tee-salida'
+export const MENSAJE_ELIGE_TEE = 'Elige el tee de salida.'
+
+/** Hay tees para elegir y ninguno marcado (ni tocado ni heredado). */
+export const faltaElegirTee = ({ courseTees, teeId }: Pick<TeeDelInvitado, 'courseTees' | 'teeId'>) =>
+  courseTees.length > 0 && teeId === null
 
 /**
  * Sin tee heredado hay que elegirlo: el tee es lo único que dice con qué rating juega un invitado (no se le pregunta el
@@ -24,8 +29,8 @@ export function useTeeAlEnviar({ courseTees, teeId }: TeeDelInvitado) {
   const { avisoDelEnvio, idAviso, avisar, limpiar } = useAvisoDeCampo(teeId ?? '', ID_CAMPO)
   const validarAlEnviar = () => {
     limpiar()
-    if (courseTees.length === 0 || teeId !== null) return true
-    avisar('Elige el tee de salida.')
+    if (!faltaElegirTee({ courseTees, teeId })) return true
+    avisar(MENSAJE_ELIGE_TEE)
     return false
   }
   return { aviso: avisoDelEnvio, idAviso, validarAlEnviar }

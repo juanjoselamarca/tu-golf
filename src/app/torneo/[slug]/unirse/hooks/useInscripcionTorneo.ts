@@ -5,6 +5,7 @@ import { MENSAJE_NOMBRE_INVITADO_CORTO, nombreDeInvitadoValido } from '@/lib/ins
 import { useRouter } from 'next/navigation'
 import { useToast } from '@/hooks/useToast'
 import { resolvePlayerTee, type CourseTeeRow } from '@/golf/courses/resolve-player-tee'
+import { faltaElegirTee, MENSAJE_ELIGE_TEE } from '@/components/torneo/SelectorTeeInvitado'
 import { FICHA_EN_BORRADOR } from '@/golf/tournament-status'
 import type {
   JoinInfoTournament,
@@ -54,6 +55,7 @@ export function useInscripcionTorneo(slug: string) {
   const [guestName, setGuestName] = useState('')
   const [guestHandicap, setGuestHandicap] = useState('')
   const [courseTees, setCourseTees] = useState<CourseTeeRow[]>([])
+  const [teesNoLeidos, setTeesNoLeidos] = useState(false)
   /** Tee TOCADO por el invitado. Sin tocar nada no se manda: hereda el del torneo, que es el que se ve marcado. */
   const [teeElegido, setTeeElegido] = useState<string | null>(null)
   const [guestJoining, setGuestJoining] = useState(false)
@@ -111,6 +113,7 @@ export function useInscripcionTorneo(slug: string) {
       esOrganizador?: boolean
       capacity?: CapacityInfo | null
       courseTees?: CourseTeeRow[]
+      teesNoLeidos?: boolean
     }
     setTournament(data.tournament)
     setProfile(data.profile)
@@ -119,6 +122,7 @@ export function useInscripcionTorneo(slug: string) {
     setAuthenticated(data.authenticated ?? false)
     const tees = data.courseTees ?? []
     setCourseTees(tees)
+    setTeesNoLeidos(data.teesNoLeidos === true)
     // Al recargar, un tee que ya no está en la lista no puede quedar elegido sin verse.
     setTeeElegido(previo => (tees.some(t => t.id === previo) ? previo : null))
     setEsOrganizador(data.esOrganizador === true)
@@ -174,6 +178,11 @@ export function useInscripcionTorneo(slug: string) {
     setInscribing(false)
   }
 
+  const teeDelTorneo = resolvePlayerTee({
+    playerTeeId: null, categoryDefaultTeeColor: null, tournamentTeesGlobal: tournament?.tees ?? null, courseTees,
+  }).tee
+  const teeDelInvitado = { courseTees, teeId: teeElegido ?? teeDelTorneo?.id ?? null, onTee: setTeeElegido }
+
   const handleGuestJoin = async () => {
     if (!tournament || guestJoining) return
     const trimmedName = guestName.trim()
@@ -186,6 +195,10 @@ export function useInscripcionTorneo(slug: string) {
     // "+2" es un plus (−2) y "18,5" lleva coma: se lee como en el resto de la app. parseFloat("+2") daba 2.
     if (!campoHandicapSePuedeEnviar(guestHandicap, REGLA_INVITADO)) {
       setError(mensajeHandicapNoEsNumero(REGLA_INVITADO.opcional))
+      return
+    }
+    if (faltaElegirTee(teeDelInvitado)) {
+      setError(MENSAJE_ELIGE_TEE)
       return
     }
     setGuestJoining(true)
@@ -235,7 +248,9 @@ export function useInscripcionTorneo(slug: string) {
       if (body.guestToken) {
         setGuestToken(body.guestToken)
       }
-      if (body.teeSinGuardar) showWarning('Tu tee no quedó guardado', 'Pídele al organizador que lo cambie antes de salir.')
+      if (body.teeSinGuardar || teesNoLeidos) {
+        showWarning('Tu tee no quedó guardado', 'Pídele al organizador que lo ponga antes de salir.', { duration: 12_000 })
+      }
       // Redirigir directo al scorer
       router.push(`/torneo/${slug}/score`)
       return
@@ -250,11 +265,6 @@ export function useInscripcionTorneo(slug: string) {
     setError(body.message ?? 'No se pudo completar la inscripción. Intenta nuevamente.')
     setGuestJoining(false)
   }
-
-  const teeDelTorneo = resolvePlayerTee({
-    playerTeeId: null, categoryDefaultTeeColor: null, tournamentTeesGlobal: tournament?.tees ?? null, courseTees,
-  }).tee
-  const teeDelInvitado = { courseTees, teeId: teeElegido ?? teeDelTorneo?.id ?? null, onTee: setTeeElegido }
 
   return {
     loading,

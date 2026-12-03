@@ -120,7 +120,7 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
       onInscribed()
       await fetchPlayers()
       if (data?.teeSinGuardar) {
-        showWarning('Invitado inscrito sin su tee', `${name} quedó inscrito, pero no se guardó su tee. Revísalo.`)
+        showWarning('Invitado inscrito sin su tee', `${name} quedó inscrito, pero no se guardó su tee. Revísalo.`, { duration: 12_000 })
       } else {
         showSuccess('¡Invitado inscrito!', `${name} fue agregado al torneo.`)
       }

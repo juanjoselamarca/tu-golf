@@ -330,6 +330,22 @@ describe('useInscripcionTorneo · tee de salida del invitado', () => {
     expect(router.push).toHaveBeenCalledTimes(1)
   })
 
+  it('sin heredado ni elegido no llama al servidor y dice por qué', async () => {
+    const hook = await montar(info('manual'))
+    act(() => hook.result.current.setGuestName('Ana Soto'))
+    const antes = red.fetchJsonConPlazo.mock.calls.length
+    await act(() => hook.result.current.handleGuestJoin())
+    expect(red.fetchJsonConPlazo.mock.calls.length).toBe(antes)
+    expect(hook.result.current.error).toBe('Elige el tee de salida.')
+  })
+
+  it('los tees no se pudieron leer: entra y se le avisa', async () => {
+    toast.showWarning.mockClear()
+    const hook = await montar({ ...info('manual'), courseTees: [], teesNoLeidos: true })
+    await inscribir(hook)
+    expect(toast.showWarning).toHaveBeenCalledTimes(1)
+  })
+
   it('el tee del torneo no calza con ninguno → nada marcado; join-info viejo sin tees → lista vacía', async () => {
     expect((await montar(info('manual'))).result.current.teeDelInvitado.teeId).toBeNull()
     expect((await montar()).result.current.teeDelInvitado.courseTees).toEqual([])
