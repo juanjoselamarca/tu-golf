@@ -39,6 +39,7 @@ export function CeldaHandicapInscrito({ playerId, nombre, inscrito, respaldo = '
       {/* ≥44 px de alto y 16 px de fuente: tocable con guante y sin el zoom de iOS al enfocar. */}
       <input
         type="text"
+        enterKeyHint="done"
         aria-label={`${rotulo} de inscripción`}
         aria-busy={guardando}
         autoFocus

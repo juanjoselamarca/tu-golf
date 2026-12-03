@@ -255,4 +255,21 @@ describe('useHcpEditor', () => {
     expect(showWarning).toHaveBeenCalledWith('Otro cambio llegó primero', expect.any(String))
     expect(showError).not.toHaveBeenCalled()
   })
+
+  it('con la tarjeta pendiente, salir sin cambiar el texto reintenta; resuelta, solo cierra', async () => {
+    updatePlayerHandicap
+      .mockResolvedValueOnce({ value: 12, tarjetaPendiente: true })
+      .mockResolvedValueOnce({ value: 12, tarjetaPendiente: true })
+    const { result } = renderHook(() => useHcpEditor({ slug: 's', onSaved: vi.fn(), hcpCalcMode: 'whs', course: null, onConflicto: vi.fn() }))
+    act(() => result.current.startEdit('p1', 10))
+    act(() => result.current.setEditValue('12'))
+    await act(async () => { await result.current.save('p1') })
+    expect(updatePlayerHandicap).toHaveBeenCalledTimes(2)
+    act(() => result.current.startEdit('p1', 12))
+    await act(async () => { result.current.salir('p1') })
+    expect(updatePlayerHandicap).toHaveBeenCalledTimes(3)
+    act(() => result.current.startEdit('p1', 12))
+    await act(async () => { result.current.salir('p1') })
+    expect(updatePlayerHandicap).toHaveBeenCalledTimes(3)
+  })
 })

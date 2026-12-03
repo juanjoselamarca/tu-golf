@@ -197,7 +197,7 @@ export function PlayersTable({
                   onMouseEnter={(e) => ((e.currentTarget as HTMLTableRowElement).style.background = 'rgba(var(--text-2-rgb), 0.04)')}
                   onMouseLeave={(e) => ((e.currentTarget as HTMLTableRowElement).style.background = 'transparent')}
                 >
-                  <td role="cell" className="hidden sm:table-cell" style={{ padding: '12px 16px', color: 'var(--text-2)', fontSize: '14px' }}>{i + 1}</td>
+                  <td role="cell" className="sr-only sm:not-sr-only sm:table-cell sm:!px-4 sm:!py-3" style={{ color: 'var(--text-2)', fontSize: '14px' }}>{i + 1}</td>
                   <td role="cell" className="col-span-2 px-4 pb-1 pt-2 text-base sm:py-3 sm:text-sm" style={{ color: 'var(--text)', fontWeight: 500 }}>
                     {p.profiles?.name ?? p.player_name ?? '—'}
                     {p.status === 'withdrawn' && (
@@ -225,12 +225,13 @@ export function PlayersTable({
                     {eligeCategoria ? (
                       <select
                         aria-label={`Categoría de ${p.profiles?.name ?? p.player_name ?? 'jugador'}`}
+                        className="min-w-0 sm:min-w-[120px]"
                         value={p.category_id ?? ''}
                         disabled={guardandoCategoriaIds.has(p.id)}
                         aria-busy={guardandoCategoriaIds.has(p.id)}
                         onChange={(e) => onAssignCategory(p, e.target.value || null)}
                         style={{
-                          ...inputStyle, padding: '6px 8px', width: '100%', minWidth: '120px', minHeight: '44px',
+                          ...inputStyle, padding: '6px 8px', width: '100%', minHeight: '44px',
                           ...(guardandoCategoriaIds.has(p.id) ? { opacity: 0.5, cursor: 'not-allowed' } : {}),
                         }}
                       >
@@ -248,9 +249,11 @@ export function PlayersTable({
                       </span>
                     ) : groups.length > 0 ? (
                       <select
+                        aria-label={`Grupo de ${p.profiles?.name ?? p.player_name ?? 'jugador'}`}
+                        className="min-w-0 sm:min-w-[120px]"
                         value={getPlayerGroupId(p.id)}
                         onChange={(e) => onAssignPlayer(p.id, e.target.value)}
-                        style={{ ...inputStyle, padding: '6px 8px', width: '100%', minWidth: '120px', minHeight: '44px' }}
+                        style={{ ...inputStyle, padding: '6px 8px', width: '100%', minHeight: '44px' }}
                       >
                         <option value="">Sin grupo</option>
                         {groups.map((g) => (

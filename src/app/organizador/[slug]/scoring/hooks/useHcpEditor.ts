@@ -73,6 +73,9 @@ export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }
   const cancel = useCallback(() => setEditingId(null), [])
   const cerrarSi = useCallback((playerId: string) => setEditingId((id) => (id === playerId ? null : id)), [])
 
+  // Guardados cuya tarjeta quedó pendiente: al tocar el número y salir se reintenta aunque el texto no cambie.
+  const pendientes = useRef(new Set<string>())
+
   const save = useCallback(
     async (playerId: string) => {
       if (enVuelo.current.has(playerId)) return
@@ -102,8 +105,10 @@ export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }
         }
         onSaved(playerId, guardado)
         if (tarjetaPendiente) {
-          showWarning(`${rotulo} guardado, falta su tarjeta`, 'No se alcanzó a ajustar su match. Revisa la señal, toca el número y confirma con Enter.')
+          pendientes.current.add(playerId)
+          showWarning(`${rotulo} guardado, falta su tarjeta`, 'No se alcanzó a ajustar su match. Revisa la señal, toca el número y sal de la casilla para reintentar.')
         } else {
+          pendientes.current.delete(playerId)
           showSuccess(`${rotulo} actualizado`, '', { duration: 1500 })
         }
       } catch (e) {
@@ -131,11 +136,11 @@ export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }
     [cerrarSi, editValue, enFrase, esperado, onConflicto, onSaved, rango, rotulo, showError, showSuccess, showWarning, slug],
   )
 
-  /** Al perder el foco: sin cambios cierra; con cambios guarda. */
+  /** Al perder el foco: sin cambios cierra (salvo que falte su tarjeta, ahí reintenta); con cambios guarda. */
   const salir = useCallback(
     (playerId: string) => {
       if (enVuelo.current.has(playerId)) return
-      if (editValue.trim() === textoInicial) cerrarSi(playerId)
+      if (editValue.trim() === textoInicial && !pendientes.current.has(playerId)) cerrarSi(playerId)
       else void save(playerId)
     },
     [cerrarSi, editValue, save, textoInicial],
