@@ -248,8 +248,11 @@ export function useInscripcionTorneo(slug: string) {
       if (body.guestToken) {
         setGuestToken(body.guestToken)
       }
-      if (body.teeSinGuardar || teesNoLeidos) {
+      if (body.teeSinGuardar) {
         showWarning('Tu tee no quedó guardado', 'Pídele al organizador que lo ponga antes de salir.', { duration: 12_000 })
+      } else if (teesNoLeidos) {
+        // Nunca vio los tees: no se le dice que «no quedó» algo que no eligió.
+        showWarning('No pudimos mostrarte los tees', 'Confirma el tuyo con el organizador antes de salir.', { duration: 12_000 })
       }
       // Redirigir directo al scorer
       router.push(`/torneo/${slug}/score`)

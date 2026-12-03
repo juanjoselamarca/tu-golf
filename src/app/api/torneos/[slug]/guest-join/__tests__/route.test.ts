@@ -28,6 +28,10 @@ const ops: Op[] = []
 let linkError: { message: string; code?: string } | null
 // Falla solo el update que lleva tee_id.
 let teeError: { message: string; code?: string } | null = null
+// Filas que toca el update del tee (0 = el comité le puso uno entre medio).
+let filasTee = 1
+const alinear = vi.fn()
+vi.mock('@/lib/data/tournaments/tabla-si-del-match', () => ({ alinearTeeYRefijarDelInscrito: (...a: unknown[]) => alinear(...a) }))
 let undoError: { message: string } | null
 // Respuestas sucesivas al lookup de players por guestId EN ESTE torneo (1º: ¿ya inscrito?, 2º: tras un 23505).
 let lookups: Array<{ id: string; tee_id?: string | null } | null>
@@ -44,7 +48,7 @@ function builder(table: string) {
   const b = {
     select: () => b,
     limit: () => b,
-    is: () => b,
+    is: (col: string, val: unknown) => { filtros.push([`is:${col}`, val]); return b },
     eq: (col: string, val: unknown) => { filtros.push([col, val]); return b },
     update: (values: Record<string, unknown>) => { op = { table, op: 'update', values, filtros }; return b },
     delete: () => { op = { table, op: 'delete', filtros }; return b },
@@ -56,7 +60,8 @@ function builder(table: string) {
     },
     then: (resolve: (v: { error: unknown }) => void) => {
       if (op) ops.push(op)
-      resolve({ error: op?.op === 'update' ? ('tee_id' in (op.values ?? {}) && teeError) || linkError : op?.op === 'delete' ? undoError : null })
+      const deTee = op?.op === 'update' && 'tee_id' in (op.values ?? {})
+      resolve({ error: op?.op === 'update' ? (deTee && teeError) || linkError : op?.op === 'delete' ? undoError : null, ...(deTee && !teeError ? { data: Array(filasTee).fill({ id: 'p-viejo' }) } : {}) } as { error: unknown })
     },
   }
   return b
@@ -84,6 +89,8 @@ beforeEach(() => {
   linkError = null
   undoError = null
   teeError = null
+  filasTee = 1
+  alinear.mockReset().mockResolvedValue('ok')
   validarTee.mockReset().mockResolvedValue('ok')
   lookups = []
   torneoStatus = 'open'
@@ -352,6 +359,34 @@ describe('guest-join · tee de salida', () => {
     expect(body).toMatchObject({ ok: true, playerId: 'p-viejo' })
     expect(body.teeSinGuardar).toBe(aviso)
     expect(ops.map(o => o.values)).toEqual(Array(escrituras).fill({ tee_id: TEE }))
+    if (escrituras) expect(ops[0].filtros).toContainEqual(['is:tee_id', null])
+    expect(alinear).toHaveBeenCalledTimes(aviso ? 0 : 1)
+  })
+
+  it('ya inscrito sin tee: si el comité le puso uno entre medio, queda ese y se avisa', async () => {
+    filasTee = 0
+    lookups = [{ id: 'p-viejo', tee_id: null }]
+    const body = await (await POST(req(`tok-${GUEST}`, { teeId: TEE }), params)).json()
+    expect(body.teeSinGuardar).toBe(true)
+    expect(alinear).not.toHaveBeenCalled()
+    expect(captureError).not.toHaveBeenCalled()
+  })
+
+  it('ya inscrito sin tee que manda uno de otra cancha: no escribe y avisa', async () => {
+    validarTee.mockResolvedValue('otra_cancha')
+    lookups = [{ id: 'p-viejo', tee_id: null }]
+    const body = await (await POST(req(`tok-${GUEST}`, { teeId: TEE }), params)).json()
+    expect(body.teeSinGuardar).toBe(true)
+    expect(ops).toEqual([])
+  })
+
+  it('ya inscrito sin tee y la validación del tee falla: avisa y lo registra', async () => {
+    validarTee.mockRejectedValue({ code: '57014' })
+    lookups = [{ id: 'p-viejo', tee_id: null }]
+    const body = await (await POST(req(`tok-${GUEST}`, { teeId: TEE }), params)).json()
+    expect(body.teeSinGuardar).toBe(true)
+    expect(ops).toEqual([])
+    expect(captureError).toHaveBeenCalledWith({ code: '57014' }, expect.objectContaining({ context: 'guest-join.tee-del-reintento' }))
   })
 
   it('si tampoco entra el vínculo solo: se deshace como siempre', async () => {

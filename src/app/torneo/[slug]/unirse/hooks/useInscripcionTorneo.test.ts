@@ -344,6 +344,7 @@ describe('useInscripcionTorneo · tee de salida del invitado', () => {
     const hook = await montar({ ...info('manual'), courseTees: [], teesNoLeidos: true })
     await inscribir(hook)
     expect(toast.showWarning).toHaveBeenCalledTimes(1)
+    expect(toast.showWarning).toHaveBeenCalledWith('No pudimos mostrarte los tees', expect.any(String), { duration: 12_000 })
   })
 
   it('el tee del torneo no calza con ninguno → nada marcado; join-info viejo sin tees → lista vacía', async () => {

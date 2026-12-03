@@ -25,6 +25,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { MENSAJE_NOMBRE_INVITADO_INVALIDO, nombreDeInvitadoValido } from '@/lib/inscripcion/nombre-invitado'
 import { torneoSinEmpezar } from '@/golf/tournament-status'
+import { alinearTeeYRefijarDelInscrito } from '@/lib/data/tournaments/tabla-si-del-match'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { enrollPlayer } from '@/lib/data/tournaments/enrollPlayer'
 import { signGuestToken, verifyGuestToken } from '@/lib/guest-token'
@@ -111,9 +112,14 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
     if (inscrito.tee_id === null && torneoSinEmpezar(tournament.status)) {
       try {
         if (await validarTeeDelTorneo(admin, tournament.course_id, teeId) === 'ok') {
-          const { error } = await admin.from('players').update({ tee_id: teeId }).eq('id', inscrito.id).is('tee_id', null)
-          if (!error) return {}
-          throw error
+          // Si el comité le puso uno entre medio, no hay fila que tocar: queda el del comité y se avisa.
+          const { data, error } = await admin.from('players').update({ tee_id: teeId })
+            .eq('id', inscrito.id).is('tee_id', null).select('id')
+          if (error) throw error
+          if (data?.length !== 1) return { teeSinGuardar: true }
+          // Si el torneo se inició entre medio y ya tiene tarjeta, que la tarjeta juegue desde el mismo tee.
+          await alinearTeeYRefijarDelInscrito(admin, inscrito.id)
+          return {}
         }
       } catch (err) {
         void captureError(err, { context: 'guest-join.tee-del-reintento', level: 'error', meta: { playerId: inscrito.id, teeId } })
