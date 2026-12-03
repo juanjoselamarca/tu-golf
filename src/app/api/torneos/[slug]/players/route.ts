@@ -25,7 +25,6 @@ import { enrollPlayer } from '@/lib/data/tournaments/enrollPlayer'
 import { resolverCourseHandicap } from '@/golf/core/course-handicap'
 import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
 import { captureError } from '@/lib/error-tracking'
-import { checkFeatureAccess, rechazoDeFeature } from '@/golf/billing/require-feature'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { courseDataDeInscripcion, esIndiceDeHandicapValido, MENSAJE_INDICE_FUERA_DE_RANGO } from '@/golf/handicap-index-range'
 import { colocarInscrito, prechequearAltaConGrupo } from '@/lib/data/tournaments/colocarInscrito'
@@ -134,13 +133,6 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
   }
   if (tournament.organizer_id !== user.id) {
     return NextResponse.json({ error: 'forbidden' }, { status: 403 })
-  }
-
-  // Gate Pro: inscribir invitados requiere plan Pro del organizador
-  if (body.mode === 'guest') {
-    const access = await checkFeatureAccess(supabase, user.id, 'guest-tournament')
-    const rechazo = rechazoDeFeature(access, 'guest-tournament')
-    if (rechazo) return NextResponse.json(rechazo.body, { status: rechazo.status })
   }
 
   // Con grupo: ANTES de inscribir se valida todo lo que se sabe sin el jugador (torneo en juego de una ronda, grupo

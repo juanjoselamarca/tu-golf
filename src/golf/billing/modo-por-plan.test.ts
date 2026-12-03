@@ -172,8 +172,8 @@ describe('rechazoDeFeature (respuesta de las API routes)', () => {
   })
 
   it('free de verdad → 403 pro_required con feature, tier requerido y SIEMPRE un texto humano', () => {
-    expect(rechazoDeFeature({ allowed: false, tier: 'free', requiredTier: 'pro' }, 'guest-tournament')).toEqual({
-      status: 403, body: { error: 'pro_required', feature: 'guest-tournament', requiredTier: 'pro', message: MENSAJE_FUNCION_PRO },
+    expect(rechazoDeFeature({ allowed: false, tier: 'free', requiredTier: 'pro' }, 'tournament-quota')).toEqual({
+      status: 403, body: { error: 'pro_required', feature: 'tournament-quota', requiredTier: 'pro', message: MENSAJE_FUNCION_PRO },
     })
     expect(rechazoDeFeature({ allowed: false, tier: 'free', requiredTier: 'pro' }, 'tournament-quota', { proRequerido: 'propio' }))
       .toMatchObject({ status: 403, body: { message: 'propio' } })
@@ -181,7 +181,7 @@ describe('rechazoDeFeature (respuesta de las API routes)', () => {
 
   it('respeta los mensajes propios de la ruta (plan del organizador)', () => {
     const r = rechazoDeFeature(
-      { allowed: false, tier: 'free', requiredTier: 'pro', planNoVerificado: true }, 'guest-tournament',
+      { allowed: false, tier: 'free', requiredTier: 'pro', planNoVerificado: true }, 'tournament-quota',
       { planNoVerificado: 'otro copy' },
     )
     expect(r).toEqual({ status: 503, body: { error: 'plan_unavailable', message: 'otro copy' } })

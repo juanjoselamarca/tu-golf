@@ -21,7 +21,6 @@ export default function UnirsePage() {
     profile,
     alreadyRegistered,
     capacity,
-    invitados,
     authenticated,
     inscribing,
     error,
@@ -114,12 +113,11 @@ export default function UnirsePage() {
             {profile && <TarjetaPerfilInscripcion profile={profile} />}
 
             {!authenticated ? (
-              /* Visitor sin sesión: cerrado / completo / sin invitados / formulario de invitado */
+              /* Visitor sin sesión: cerrado / completo / formulario de invitado */
               <InscripcionSinSesion
                 slug={slug}
                 tournament={tournament}
                 capacity={capacity}
-                invitados={invitados}
                 guestName={guestName}
                 onGuestName={setGuestName}
                 guestHandicap={guestHandicap}

@@ -3,8 +3,6 @@
 import { type RefObject, useState } from 'react'
 import { inputStyle } from '../styles'
 import type { Profile } from '../hooks/useProfileSearch'
-import { useEntitlement } from '@/hooks/useEntitlement'
-import { UpsellCard } from '@/components/billing/UpsellCard'
 import {
   formatearIndice,
   parsearHandicap,
@@ -76,7 +74,6 @@ export function InscribirPlayerForm({
   mode, setMode, guestName, setGuestName, guestHcp, setGuestHcp, onInscribirGuest,
   onInscribirBatch, hcpCalcMode, avisoSinGrupo = null,
 }: Props) {
-  const { allowed: guestAllowed } = useEntitlement('guest-tournament')
   const presentacionHcp = presentacionHandicapInscrito(hcpCalcMode)
 
   // Handicap es opcional: si está vacío se inscribe con null. Si tiene valor se lee como en el
@@ -170,14 +167,7 @@ export function InscribirPlayerForm({
         </button>
       </div>
 
-      {/* Gate: si el usuario no tiene acceso al guest-tournament, mostrar upsell */}
-      {!guestAllowed && (mode === 'guest' || mode === 'batch') ? (
-        <UpsellCard
-          feature="guest-tournament"
-          title="Sistema de invitados"
-          description="Inscribe jugadores sin cuenta y agrega varios de una vez"
-        />
-      ) : mode === 'search' ? (
+      {mode === 'search' ? (
         <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'flex-end' }}>
           {/* Search */}
           <div ref={dropdownRef} style={{ flex: '1 1 220px', position: 'relative' }}>

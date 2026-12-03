@@ -15,11 +15,12 @@ vi.mock('@/lib/error-tracking', () => ({ captureError }))
 
 const joinFlow = vi.hoisted(() => ({
   fetchJoinInfoPublica: vi.fn(),
-  condicionesInscripcionPublica: vi.fn(),
   fetchJoinInfo: vi.fn(),
   FICHA_EN_BORRADOR: 'borrador' as const,
 }))
 vi.mock('@/lib/data/tournaments/joinFlow', () => joinFlow)
+const tournamentCapacity = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/data/tournaments/enrollPlayer', () => ({ tournamentCapacity }))
 
 import { GET } from '../route'
 
@@ -37,7 +38,7 @@ describe('GET join-info · torneo en borrador', () => {
     const res = await GET(req(), params)
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ estado: 'borrador' })
-    expect(joinFlow.condicionesInscripcionPublica).not.toHaveBeenCalled()
+    expect(tournamentCapacity).not.toHaveBeenCalled()
   })
 
   it('con sesión (no organizador): mismo 200 { estado: "borrador" }', async () => {
