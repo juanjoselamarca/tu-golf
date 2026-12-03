@@ -52,6 +52,91 @@ describe('HandicapDeParejaCampo', () => {
     expect(campo().value).toBe('11')
   })
 
+  it('una relectura mientras el comité escribe no le borra el número', async () => {
+    const p = props({ pareja: undefined })
+    const { rerender } = render(<HandicapDeParejaCampo {...p} />)
+    fireEvent.change(campo(), { target: { value: '3' } })
+    rerender(<HandicapDeParejaCampo {...p} pareja={{ calculado: 11, comite: null }} />)
+    expect(campo().value).toBe('3')
+    fireEvent.blur(campo())
+    await waitFor(() => expect(p.guardar).toHaveBeenCalledWith('g1', 3))
+  })
+
+  it('sin nada escrito, una relectura sí actualiza el número mostrado', () => {
+    const p = props()
+    const { rerender } = render(<HandicapDeParejaCampo {...p} />)
+    rerender(<HandicapDeParejaCampo {...p} pareja={{ calculado: 14, comite: null }} />)
+    expect(campo().value).toBe('14')
+  })
+
+  it('borrar el número del comité vuelve a mostrar el calculado', async () => {
+    const p = props({ pareja: { calculado: 12, comite: 10 } })
+    const { rerender } = render(<HandicapDeParejaCampo {...p} />)
+    fireEvent.change(campo(), { target: { value: '' } })
+    fireEvent.blur(campo())
+    await waitFor(() => expect(p.guardar).toHaveBeenCalledWith('g1', null))
+    rerender(<HandicapDeParejaCampo {...p} pareja={{ calculado: 12, comite: null }} />)
+    await waitFor(() => expect(campo().value).toBe('12'))
+  })
+
+  it('escribir y tocar «Usar calculado» deja el calculado, y salir después no guarda lo escrito', async () => {
+    const p = props({ pareja: { calculado: 12, comite: 10 } })
+    const { rerender } = render(<HandicapDeParejaCampo {...p} />)
+    fireEvent.change(campo(), { target: { value: '15' } })
+    fireEvent.click(screen.getByText('Usar calculado'))
+    await waitFor(() => expect(p.guardar).toHaveBeenCalledWith('g1', null))
+    rerender(<HandicapDeParejaCampo {...p} pareja={{ calculado: 12, comite: null }} />)
+    await waitFor(() => expect(campo().value).toBe('12'))
+    fireEvent.blur(campo())
+    expect(p.guardar).toHaveBeenCalledTimes(1)
+  })
+
+  it('si el campo deja de ser editable, lo escrito se descarta y no reaparece', () => {
+    const p = props()
+    const { rerender } = render(<HandicapDeParejaCampo {...p} />)
+    fireEvent.change(campo(), { target: { value: '14' } })
+    rerender(<HandicapDeParejaCampo {...p} editable={false} />)
+    expect(campo().value).toBe('11')
+    rerender(<HandicapDeParejaCampo {...p} editable />)
+    expect(campo().value).toBe('11')
+    fireEvent.blur(campo())
+    expect(p.guardar).not.toHaveBeenCalled()
+  })
+
+  it('un rechazo del servidor no queda marcado cuando el campo pasa a solo lectura', async () => {
+    const p = props({ guardar: vi.fn(async () => 'Alguien cambió el hándicap de esta pareja recién.') })
+    const { rerender } = render(<HandicapDeParejaCampo {...p} />)
+    fireEvent.change(campo(), { target: { value: '9' } })
+    fireEvent.blur(campo())
+    await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy())
+    rerender(<HandicapDeParejaCampo {...p} editable={false} />)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('salir mientras otro guardado viaja no manda un segundo', async () => {
+    let soltar: (v: string | null) => void = () => {}
+    const p = props({ pareja: { calculado: 12, comite: 8 }, guardar: vi.fn(() => new Promise<string | null>((ok) => { soltar = ok })) })
+    render(<HandicapDeParejaCampo {...p} />)
+    fireEvent.change(campo(), { target: { value: '12' } })
+    fireEvent.click(screen.getByText('Usar calculado'))
+    fireEvent.blur(campo())
+    expect(p.guardar).toHaveBeenCalledTimes(1)
+    soltar(null)
+    await waitFor(() => expect(campo().readOnly).toBe(false))
+  })
+
+  it('enfocar y salir sin escribir no guarda; «011» igual al vigente queda «11» sin error', async () => {
+    const p = props()
+    render(<HandicapDeParejaCampo {...p} />)
+    fireEvent.focus(campo())
+    fireEvent.blur(campo())
+    expect(p.guardar).not.toHaveBeenCalled()
+    fireEvent.change(campo(), { target: { value: '011' } })
+    fireEvent.blur(campo())
+    await waitFor(() => expect(campo().value).toBe('11'))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('no editable (pareja ya con tarjeta): solo lectura', () => {
     render(<HandicapDeParejaCampo {...props({ editable: false, pareja: { calculado: 11, comite: 7 } })} />)
     expect(campo().readOnly).toBe(true)

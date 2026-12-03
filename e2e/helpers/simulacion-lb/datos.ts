@@ -57,9 +57,10 @@ export const MATCHES: Array<{ id: string; junior: string; senior: string; valor:
 ]
 
 /** Parejas del Padre-Hijo (10-18). `comite`: HCP de 18 hoyos que escribe el comité (null = calculado 35/15). La regla es
- *  POR PAREJA (decisión 02-dic): unas con número del comité, otras calculadas. Salidas de 2 parejas, un anotador por salida. */
+ *  POR PAREJA (decisión 02-dic): unas con número del comité, otras calculadas. Salidas de 2 parejas, un anotador por salida.
+ *  Cada `comite` distinto de su calculado: escribir el calculado no guarda nada (es volver al calculado) y no se probaría el campo. */
 export const PAREJAS: Array<{ id: string; hijo: string; padre: string; comite: number | null; salida: number; anotador: string }> = [
-  { id: 'P1', hijo: 'j1', padre: 's1', comite: 3, salida: 1, anotador: 's1' },
+  { id: 'P1', hijo: 'j1', padre: 's1', comite: 5, salida: 1, anotador: 's1' },
   { id: 'P2', hijo: 'j2', padre: 's2', comite: null, salida: 1, anotador: 's1' },
   { id: 'P3', hijo: 'j3', padre: 's3', comite: 10, salida: 2, anotador: 'j3' },
   { id: 'P4', hijo: 'j4', padre: 's4', comite: null, salida: 2, anotador: 'j3' },

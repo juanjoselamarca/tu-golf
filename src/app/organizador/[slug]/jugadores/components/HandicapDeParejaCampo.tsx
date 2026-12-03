@@ -31,16 +31,20 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
   const calculado = pareja?.calculado ?? null
   const comite = pareja?.comite ?? null
   const vigente = comite ?? calculado
-  const [texto, setTexto] = useState(textoDe(vigente))
+  // Lo escrito y aún sin confirmar. Sin borrador el campo muestra lo que dice el servidor: una relectura (p. ej. tras
+  // asignar tees) no borra lo que el comité está escribiendo, y tras cualquier guardado se ve el número vigente.
+  const [borrador, setBorrador] = useState<string | null>(null)
+  const texto = editable ? (borrador ?? textoDe(vigente)) : textoDe(vigente)
   const [error, setError] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
   const [textoFueraDeRango, setTextoFueraDeRango] = useState(false)
-
-  // Lo que llega del servidor manda (relectura, otro cambio): el campo vuelve a mostrarlo (ajuste en el render).
-  const [mostrado, setMostrado] = useState(vigente)
-  if (mostrado !== vigente) {
-    setMostrado(vigente)
-    setTexto(textoDe(vigente))
+  // Un borrador solo vale mientras se puede confirmar: si el campo deja de ser editable (lectura caída, torneo iniciado),
+  // se descarta para que no reaparezca después como si fuera el número guardado (ajuste en el render).
+  // Con eso también se va un error viejo: sobre un campo de solo lectura no hay nada que corregir.
+  if (!editable && (borrador !== null || error !== null)) {
+    setBorrador(null)
+    setError(null)
+    setTextoFueraDeRango(false)
   }
 
   const confirmar = async (valor: number | null) => {
@@ -49,13 +53,14 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
     setGuardando(true)
     const err = await guardar(grupoId, valor)
     setGuardando(false)
-    if (err) {
-      setError(err)
-      setTexto(textoDe(vigente))
-    }
+    // Guardado o rechazado, el campo vuelve a lo que dice el servidor.
+    setBorrador(null)
+    if (err) setError(err)
   }
 
   const alSalir = () => {
+    // Sin nada escrito no hay qué guardar; con un guardado en vuelo, ese manda (su respuesta limpia el borrador).
+    if (borrador === null || guardando) return
     const valor = handicapDeClubDesdeTexto(texto)
     // Vacío = sin número del comité (vuelve al calculado).
     if (valor === null) return void confirmar(null)
@@ -127,7 +132,7 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
               onChange={(e) => {
                 setError(null)
                 setTextoFueraDeRango(false)
-                setTexto(textoDeHandicapDeClub(e.target.value))
+                setBorrador(textoDeHandicapDeClub(e.target.value))
               }}
               onBlur={editable ? alSalir : undefined}
               onKeyDown={(e) => {
