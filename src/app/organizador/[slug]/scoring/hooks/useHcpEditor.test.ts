@@ -265,6 +265,9 @@ describe('useHcpEditor', () => {
     act(() => result.current.setEditValue('12'))
     await act(async () => { await result.current.save('p1') })
     expect(updatePlayerHandicap).toHaveBeenCalledTimes(2)
+    // El blur de la casilla que se desmonta al guardar no vuelve a guardar.
+    await act(async () => { result.current.salir('p1') })
+    expect(updatePlayerHandicap).toHaveBeenCalledTimes(2)
     act(() => result.current.startEdit('p1', 12))
     await act(async () => { result.current.salir('p1') })
     expect(updatePlayerHandicap).toHaveBeenCalledTimes(3)

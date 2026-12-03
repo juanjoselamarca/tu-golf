@@ -201,12 +201,12 @@ describe('etiquetaDelFormato', () => {
     expect(etiquetaDelFormato(sinNeto, 'stroke_play', 'neto')).toBe('Stroke Play · Clasificación bruta')
   })
   // P2 Fable B v3 (#954): el match play sin sesión publica el neto del match, pero sus filas individuales van en bruto.
-  it('match play neto sin sesión: las filas en bruto no dicen «Match Play Neto»', () => {
+  it('match play neto, con y sin sesión: las filas en bruto no dicen «Match Play Neto»', () => {
     const mp = vistaPublica({ visorConSesion: false, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'match_play', publicaNetoCompleto: true })
     expect(mp.soloBruto).toBe(false)
     expect(etiquetaDelFormato(mp, 'match_play', 'neto')).toBe('Match Play · Clasificación bruta')
     const conSesion = vistaPublica({ visorConSesion: true, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'match_play', publicaNetoCompleto: true })
-    expect(etiquetaDelFormato(conSesion, 'match_play', 'neto')).toBe('Match Play Neto')
+    expect(etiquetaDelFormato(conSesion, 'match_play', 'neto')).toBe('Match Play · Clasificación bruta')
   })
   // QA 18-nov: la Timba no tiene tabla bruta; sus puntos sin sesión ya vienen en la modalidad real.
   it('la Timba dice su modalidad real aunque el visor no tenga el neto', () => {

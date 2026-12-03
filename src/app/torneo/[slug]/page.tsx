@@ -458,7 +458,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
       {/* Copa cerrada: sin tabla, el contenedor no deja un hueco vacío entre la copa y «Compartir». */}
       <div className={`max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 ${piezas.tabla ? 'py-7' : ''}`}>
         {/* Filas individuales en bruto (también el match play sin sesión): el aviso va con la tabla individual. */}
-        {piezas.tabla && hasData && (vista.soloBruto || (vista.filasSoloBruto && !hayEquipos)) && <AvisoSoloBruto slug={params.slug} />}
+        {piezas.tabla && hasData && (vista.soloBruto || (vista.ocultaHandicap && vista.filasSoloBruto && !hayEquipos)) && <AvisoSoloBruto slug={params.slug} />}
         {!piezas.tabla ? null : hasData && hayEquipos ? (
           <TeamLeaderboard teams={teamStandings} holeCount={totalHoyos} />
         ) : hasData && players.length > 0 ? (

@@ -38,6 +38,7 @@ interface UseHcpEditorArgs {
 export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }: UseHcpEditorArgs) {
   const { showError, showSuccess, showWarning } = useToast()
   const [editingId, setEditingId] = useState<string | null>(null)
+  const editandoRef = useRef<string | null>(null)
   const [editValue, setEditValue] = useState('')
   // Lo que el organizador VIO al abrir el editor: la ruta lo exige para no pisar otro cambio.
   const [esperado, setEsperado] = useState<number | null>(null)
@@ -62,6 +63,7 @@ export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }
   const { rotulo, enFrase, formatear } = useMemo(() => presentacionHandicapInscrito(hcpCalcMode), [hcpCalcMode])
 
   const startEdit = useCallback((playerId: string, current: number | null) => {
+    editandoRef.current = playerId
     setEditingId(playerId)
     setEsperado(current)
     // Se precarga exactamente como se muestra ("+2.0"), no como lo guarda la base ("-2").
@@ -70,8 +72,14 @@ export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }
     setTextoInicial(texto)
   }, [formatear])
 
-  const cancel = useCallback(() => setEditingId(null), [])
-  const cerrarSi = useCallback((playerId: string) => setEditingId((id) => (id === playerId ? null : id)), [])
+  const cancel = useCallback(() => {
+    editandoRef.current = null
+    setEditingId(null)
+  }, [])
+  const cerrarSi = useCallback((playerId: string) => {
+    if (editandoRef.current === playerId) editandoRef.current = null
+    setEditingId((id) => (id === playerId ? null : id))
+  }, [])
 
   // Guardados cuya tarjeta quedó pendiente: al tocar el número y salir se reintenta aunque el texto no cambie.
   const pendientes = useRef(new Set<string>())
@@ -106,7 +114,7 @@ export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }
         onSaved(playerId, guardado)
         if (tarjetaPendiente) {
           pendientes.current.add(playerId)
-          showWarning(`${rotulo} guardado, falta su tarjeta`, 'No se alcanzó a ajustar su match. Revisa la señal, toca el número y sal de la casilla para reintentar.')
+          showWarning(`${rotulo} guardado, falta su tarjeta`, 'No se alcanzó a ajustar su match. Revisa la señal, toca el número y confirma para reintentar.')
         } else {
           pendientes.current.delete(playerId)
           showSuccess(`${rotulo} actualizado`, '', { duration: 1500 })
@@ -140,6 +148,8 @@ export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }
   const salir = useCallback(
     (playerId: string) => {
       if (enVuelo.current.has(playerId)) return
+      // El navegador puede avisar que la casilla perdió el foco al desmontarla tras guardar: ya no se edita.
+      if (editandoRef.current !== playerId) return
       if (editValue.trim() === textoInicial && !pendientes.current.has(playerId)) cerrarSi(playerId)
       else void save(playerId)
     },

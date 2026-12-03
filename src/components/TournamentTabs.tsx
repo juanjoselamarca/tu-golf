@@ -77,7 +77,7 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
   // no es match_play (modo exclusivo: un solo bracket válido), (c) hay
   // jugadores con datos en ambas listas. Default: el modo del torneo.
   const supportsDualLeaderboard =
-    formato !== 'match_play'
+    !isMatchPlayFormat(formato)
     && (playersByGross?.length ?? 0) > 0
     && (playersByNeto?.length ?? 0) > 0
   const [viewMode, setViewMode] = useState<ViewMode>(modoJuego === 'neto' ? 'neto' : 'gross')
