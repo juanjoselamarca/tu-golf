@@ -156,7 +156,10 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
       setPlayers((prev) => prev.map((p) => (p.id === playerId ? { ...p, handicap_at_registration: value } : p)))
       setInscritosCambiados((n) => n + 1)
     },
-    onConflicto: () => void fetchPlayers(),
+    onConflicto: () => {
+      void fetchPlayers()
+      setInscritosCambiados((n) => n + 1)
+    },
   })
   useEffect(() => {
     if (!mostrarTees) return

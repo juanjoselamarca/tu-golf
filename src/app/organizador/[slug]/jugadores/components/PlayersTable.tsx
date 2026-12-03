@@ -5,7 +5,7 @@ import { Users } from '@/components/icons'
 import { inputStyle } from '../styles'
 import type { Category, Player, TournamentGroup } from '../types'
 import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
-import { torneoAdmiteCambiosDeInscritos } from '@/golf/tournament-status'
+import { inscritoAprobado, torneoAdmiteCambiosDeInscritos } from '@/golf/tournament-status'
 import { CeldaHandicapInscrito } from '../../components/CeldaHandicapInscrito'
 import type { UseHcpEditorReturn } from '../../scoring/hooks/useHcpEditor'
 
@@ -34,11 +34,15 @@ interface Props {
   /** Categorías del torneo. Con 2 o más (en una copa son los lados), la categoría de cada jugador se cambia acá. */
   categories: Category[]
   onAssignCategory: (player: Player, categoryId: string | null) => void
-  /** Jugador cuya categoría se está guardando (su select queda tomado). */
   /** Inscritos cuya categoría se está guardando (cada uno se bloquea solo). */
   guardandoCategoriaIds: ReadonlySet<string>
   onWithdraw: (playerId: string) => void
   onDisqualify: (playerId: string) => void
+}
+
+/** Rótulo de la celda en teléfono, donde la fila es una ficha y no hay encabezados a la vista. */
+function RotuloMovil({ children }: { children: string }) {
+  return <span aria-hidden className="block sm:hidden" style={{ fontSize: '12px', color: 'var(--text-2)', fontFamily: 'var(--font-dm-sans), sans-serif', fontWeight: 500, marginBottom: '4px' }}>{children}</span>
 }
 
 /** Tabla de jugadores inscritos: hándicap inscrito, categoría, selector de
@@ -120,7 +124,7 @@ export function PlayersTable({
               <input
                 type="text"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => { hcpEditor.cancel(); setSearchQuery(e.target.value) }}
                 placeholder="Buscar jugador..."
                 style={{ ...inputStyle, paddingLeft: '32px', fontSize: '13px', width: '100%', boxSizing: 'border-box' as const }}
               />
@@ -133,7 +137,7 @@ export function PlayersTable({
                 return (
                   <button
                     key={f.value}
-                    onClick={() => setStatusFilter(f.value)}
+                    onClick={() => { hcpEditor.cancel(); setStatusFilter(f.value) }}
                     style={{
                       padding: '5px 12px', borderRadius: '16px', fontSize: '12px', fontWeight: 500,
                       border: active ? '1px solid var(--brand)' : '1px solid var(--border)',
@@ -164,20 +168,22 @@ export function PlayersTable({
               {notaGruposFijos}
             </p>
           )}
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid var(--border)' }}>
+          {/* En teléfono cada inscrito es una ficha: con seis columnas, el grupo (lo que más se toca) quedaba fuera de
+              pantalla. Los roles explícitos conservan la tabla para el lector de pantalla con `display` cambiado. */}
+          <table role="table" className="block sm:table" style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <thead role="rowgroup" className="sr-only sm:not-sr-only sm:table-header-group">
+              <tr role="row" style={{ borderBottom: '1px solid var(--border)' }}>
                 {['#', 'Nombre', rotuloHcp, 'Categoría', 'Grupo', ''].map((h) => (
-                  <th key={h} style={{ padding: '10px 16px', textAlign: 'left', fontSize: '12px', color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600 }}>
+                  <th key={h} role="columnheader" style={{ padding: '10px 16px', textAlign: 'left', fontSize: '12px', color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600 }}>
                     {h}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup" className="block sm:table-row-group">
               {filteredPlayers.length === 0 && (
-                <tr>
-                  <td colSpan={6}style={{ padding: '24px 16px', textAlign: 'center', color: 'var(--text-2)', fontSize: '14px' }}>
+                <tr role="row" className="block sm:table-row">
+                  <td role="cell" className="block sm:table-cell" colSpan={6} style={{ padding: '24px 16px', textAlign: 'center', color: 'var(--text-2)', fontSize: '14px' }}>
                     No se encontraron jugadores{searchQuery ? ` con "${searchQuery}"` : ''}
                   </td>
                 </tr>
@@ -185,12 +191,14 @@ export function PlayersTable({
               {filteredPlayers.map((p, i) => (
                 <tr
                   key={p.id}
+                  role="row"
+                  className="grid grid-cols-2 items-end py-2 sm:table-row"
                   style={{ borderBottom: '1px solid var(--border)', transition: 'background 150ms' }}
                   onMouseEnter={(e) => ((e.currentTarget as HTMLTableRowElement).style.background = 'rgba(var(--text-2-rgb), 0.04)')}
                   onMouseLeave={(e) => ((e.currentTarget as HTMLTableRowElement).style.background = 'transparent')}
                 >
-                  <td style={{ padding: '12px 16px', color: 'var(--text-2)', fontSize: '14px' }}>{i + 1}</td>
-                  <td style={{ padding: '12px 16px', color: 'var(--text)', fontSize: '14px', fontWeight: 500 }}>
+                  <td role="cell" className="hidden sm:table-cell" style={{ padding: '12px 16px', color: 'var(--text-2)', fontSize: '14px' }}>{i + 1}</td>
+                  <td role="cell" className="col-span-2 px-4 pb-1 pt-2 text-base sm:py-3 sm:text-sm" style={{ color: 'var(--text)', fontWeight: 500 }}>
                     {p.profiles?.name ?? p.player_name ?? '—'}
                     {p.status === 'withdrawn' && (
                       <span style={{ marginLeft: '8px', fontSize: '12px', fontWeight: 700, padding: '2px 6px', borderRadius: '4px', background: 'rgba(148,168,192,0.15)', color: 'var(--text-2)', letterSpacing: '0.05em' }}>WD</span>
@@ -199,8 +207,10 @@ export function PlayersTable({
                       <span style={{ marginLeft: '8px', fontSize: '12px', fontWeight: 700, padding: '2px 6px', borderRadius: '4px', background: 'var(--error-bg)', color: 'var(--error-fg)', letterSpacing: '0.05em' }}>DQ</span>
                     )}
                   </td>
-                  <td style={{ padding: '12px 16px', color: 'var(--brand-on-bg)', fontSize: '14px', fontWeight: 600, fontFamily: '"DM Mono", monospace' }}>
-                    {admiteCambios ? (
+                  <td role="cell" className="px-4 py-2 sm:py-3" style={{ color: 'var(--brand-on-bg)', fontSize: '14px', fontWeight: 600, fontFamily: '"DM Mono", monospace' }}>
+                    <RotuloMovil>{rotuloHcp}</RotuloMovil>
+                    {/* Retirado o descalificado: texto. En bola compartida, corregirlo movería el hándicap del equipo. */}
+                    {admiteCambios && inscritoAprobado(p.status) ? (
                       <CeldaHandicapInscrito
                         playerId={p.id}
                         nombre={p.profiles?.name ?? p.player_name ?? 'jugador'}
@@ -210,7 +220,8 @@ export function PlayersTable({
                       />
                     ) : p.handicap_at_registration != null ? formatear(p.handicap_at_registration) : '—'}
                   </td>
-                  <td style={{ padding: '12px 16px', color: 'var(--text-2)', fontSize: '13px' }}>
+                  <td role="cell" className="px-4 py-2 sm:py-3" style={{ color: 'var(--text-2)', fontSize: '13px' }}>
+                    <RotuloMovil>Categoría</RotuloMovil>
                     {eligeCategoria ? (
                       <select
                         aria-label={`Categoría de ${p.profiles?.name ?? p.player_name ?? 'jugador'}`}
@@ -219,7 +230,7 @@ export function PlayersTable({
                         aria-busy={guardandoCategoriaIds.has(p.id)}
                         onChange={(e) => onAssignCategory(p, e.target.value || null)}
                         style={{
-                          ...inputStyle, padding: '6px 8px', minWidth: '120px', minHeight: '44px',
+                          ...inputStyle, padding: '6px 8px', width: '100%', minWidth: '120px', minHeight: '44px',
                           ...(guardandoCategoriaIds.has(p.id) ? { opacity: 0.5, cursor: 'not-allowed' } : {}),
                         }}
                       >
@@ -228,7 +239,8 @@ export function PlayersTable({
                       </select>
                     ) : (p.categories?.name || '—')}
                   </td>
-                  <td style={{ padding: '12px 16px' }}>
+                  <td role="cell" className="px-4 py-2 sm:py-3">
+                    <RotuloMovil>Grupo</RotuloMovil>
                     {groups.length > 0 && notaGruposFijos ? (
                       // Grupos fijos: el nombre como texto pleno (legible al sol), no un select apagado.
                       <span style={{ color: 'var(--text)', fontSize: '14px', fontWeight: 500 }}>
@@ -238,7 +250,7 @@ export function PlayersTable({
                       <select
                         value={getPlayerGroupId(p.id)}
                         onChange={(e) => onAssignPlayer(p.id, e.target.value)}
-                        style={{ ...inputStyle, padding: '6px 8px', minWidth: '120px', minHeight: '44px' }}
+                        style={{ ...inputStyle, padding: '6px 8px', width: '100%', minWidth: '120px', minHeight: '44px' }}
                       >
                         <option value="">Sin grupo</option>
                         {groups.map((g) => (
@@ -249,7 +261,7 @@ export function PlayersTable({
                       <span style={{ color: 'var(--text-2)', fontSize: '12px' }}>—</span>
                     )}
                   </td>
-                  <td style={{ padding: '12px 16px', display: 'flex', gap: '6px' }}>
+                  <td role="cell" className="flex justify-end gap-1.5 px-4 py-2 sm:py-3">
                     {tournamentStatus !== 'closed' && p.status !== 'withdrawn' && p.status !== 'disqualified' && (
                       <>
                         <button

@@ -12,7 +12,7 @@ const jugador = (over: Partial<Player>): Player => ({
 
 function pintar(status: string, editor: Partial<UseHcpEditorReturn> = {}, players = [jugador({})]) {
   const hcpEditor: UseHcpEditorReturn = {
-    editingId: null, editValue: '', setEditValue: vi.fn(), startEdit: vi.fn(), cancel: vi.fn(), save: vi.fn(), guardando: new Set(), ...editor,
+    editingId: null, editValue: '', setEditValue: vi.fn(), startEdit: vi.fn(), cancel: vi.fn(), save: vi.fn(), salir: vi.fn(), guardando: new Set(), ...editor,
   }
   render(
     <PlayersTable players={players} groups={[]} tournamentStatus={status} hcpCalcMode="whs" hcpEditor={hcpEditor}
@@ -39,6 +39,17 @@ describe('PlayersTable — índice editable en el panel', () => {
     const e = pintar('open', { editingId: 'p1', editValue: '10' })
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'Índice de inscripción' }), { key: 'Enter' })
     expect(e.save).toHaveBeenCalledWith('p1')
+  })
+
+  it.each(['withdrawn', 'disqualified'])('%s: es texto (no mueve el hándicap del equipo)', (status) => {
+    pintar('in_progress', {}, [jugador({ status })])
+    expect(screen.queryByRole('button', { name: /Editar índice/ })).toBeNull()
+  })
+
+  it('buscar o filtrar cierra el editor: la fila no reaparece abierta con el texto viejo', () => {
+    const e = pintar('open', { editingId: 'p1', editValue: '10' })
+    fireEvent.change(screen.getByPlaceholderText('Buscar jugador...'), { target: { value: 'x' } })
+    expect(e.cancel).toHaveBeenCalled()
   })
 
   it('torneo cerrado: es texto', () => {

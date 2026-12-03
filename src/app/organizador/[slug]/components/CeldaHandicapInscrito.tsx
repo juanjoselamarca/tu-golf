@@ -45,7 +45,7 @@ export function CeldaHandicapInscrito({ playerId, nombre, inscrito, respaldo = '
         disabled={guardando}
         value={editor.editValue}
         onChange={(e) => editor.setEditValue(e.target.value)}
-        onBlur={() => editor.save(playerId)}
+        onBlur={() => editor.salir(playerId)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') editor.save(playerId)
           if (e.key === 'Escape') editor.cancel()

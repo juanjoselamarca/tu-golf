@@ -348,7 +348,8 @@ export class HandicapCambiadoError extends Error {
  * equipo: lo escribe la ruta del servidor (`PUT /api/torneos/[slug]/players/
  * [playerId]/handicap`, `editarHandicapInscrito`), que valida de nuevo y
  * propaga todo en una transacción. `esperado` es el valor que vio el organizador:
- * si ya no es ese, `HandicapCambiadoError` (409). Devuelve el valor que guardó la ruta.
+ * si ya no es ese, `HandicapCambiadoError` (409). Devuelve el valor que guardó la ruta y si quedó
+ * pendiente la tabla de SI de su match (`avisoDeTablaDeSi`): re-guardar el mismo número la re-fija.
  *
  * Se valida también ACÁ, antes de la red: es la puerta por la que entraron a
  * prod los 7 jugadores con handicap entre −59 y −38 del torneo "a"
@@ -362,17 +363,17 @@ export async function updatePlayerHandicap(
   esperado: number | null,
   rango: RangoHandicap,
   fetchImpl: typeof fetch = fetch,
-): Promise<number> {
+): Promise<{ value: number; tarjetaPendiente: boolean }> {
   if (!esHandicapDeInscripcionValido(value, rango)) throw new Error(mensajeHandicapFueraDeRango(rango))
   if (!tieneUnDecimalComoMaximo(value)) throw new Error(MENSAJE_HANDICAP_UN_DECIMAL)
   const res = await fetchImpl(
     `/api/torneos/${encodeURIComponent(slug)}/players/${encodeURIComponent(playerId)}/handicap`,
     { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value, esperado }) },
   )
-  const body = (await res.json().catch(() => null)) as { error?: string; value?: unknown } | null
+  const body = (await res.json().catch(() => null)) as { error?: string; value?: unknown; tablaDeSi?: string } | null
   if (res.ok) {
     if (typeof body?.value !== 'number') throw new Error('respuesta sin el valor guardado')
-    return body.value
+    return { value: body.value, tarjetaPendiente: body.tablaDeSi === 'pendiente' }
   }
   if (res.status === 409) throw new HandicapCambiadoError(body?.error || 'HTTP 409')
   // 4xx con mensaje de la ruta: es para el organizador. 5xx o sin mensaje: error genérico.

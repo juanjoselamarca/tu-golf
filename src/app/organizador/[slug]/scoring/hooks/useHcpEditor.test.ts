@@ -13,7 +13,7 @@ import { renderHook } from '@testing-library/react'
 import { MENSAJE_INDICE_FUERA_DE_RANGO } from '@/golf/handicap-index-range'
 import { HandicapCambiadoError, HandicapNoGuardadoError, type ScoringCourse } from '@/lib/data/tournaments/scoring'
 
-const updatePlayerHandicap = vi.fn(async (...args: unknown[]) => args[2] as number)
+const updatePlayerHandicap = vi.fn(async (...args: unknown[]) => ({ value: args[2] as number, tarjetaPendiente: false }))
 const showWarning = vi.fn()
 const showError = vi.fn()
 const showSuccess = vi.fn()
@@ -59,10 +59,47 @@ beforeEach(() => {
 
 describe('useHcpEditor', () => {
   it.each([['12.4', 12.4], ['', null]])('salir sin cambiar nada (%j) cierra sin guardar ni avisar', async (texto, actual) => {
-    const { result } = await editar(texto, {}, actual)
+    const { result } = renderHook(() => useHcpEditor({ slug: 's', onSaved: vi.fn(), hcpCalcMode: 'whs', course: null, onConflicto: vi.fn() }))
+    act(() => result.current.startEdit('p1', actual))
+    expect(result.current.editValue).toBe(texto)
+    act(() => result.current.salir('p1'))
     expect(updatePlayerHandicap).not.toHaveBeenCalled()
     expect(showWarning).not.toHaveBeenCalled()
     expect(result.current.editingId).toBeNull()
+  })
+
+  it('salir con el número cambiado guarda', async () => {
+    const { result } = renderHook(() => useHcpEditor({ slug: 's', onSaved: vi.fn(), hcpCalcMode: 'whs', course: null, onConflicto: vi.fn() }))
+    act(() => result.current.startEdit('p1', 12.4))
+    act(() => result.current.setEditValue('10'))
+    await act(async () => { result.current.salir('p1') })
+    expect(updatePlayerHandicap).toHaveBeenCalledWith('s', 'p1', 10, 12.4, expect.anything())
+  })
+
+  it('confirmar (Enter) el mismo número lo re-guarda: el servidor re-propaga a tarjeta y equipo', async () => {
+    const { onSaved } = await editar('12.4', {}, 12.4)
+    expect(updatePlayerHandicap).toHaveBeenCalledWith('mi-torneo', 'p1', 12.4, 12.4, expect.anything())
+    expect(onSaved).toHaveBeenCalledWith('p1', 12.4)
+  })
+
+  it('tabla de SI pendiente: reintenta una vez con el valor guardado; si sale, avisa éxito', async () => {
+    updatePlayerHandicap.mockResolvedValueOnce({ value: 10, tarjetaPendiente: true })
+    await editar('10', {}, 12.4)
+    expect(updatePlayerHandicap.mock.calls.map((c) => c.slice(2, 4))).toEqual([[10, 12.4], [10, 10]])
+    expect(showSuccess).toHaveBeenCalled()
+    expect(showWarning).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['sigue pendiente', () => updatePlayerHandicap.mockResolvedValueOnce({ value: 10, tarjetaPendiente: true })],
+    ['el reintento falla', () => updatePlayerHandicap.mockRejectedValueOnce(new Error('red'))],
+  ])('tabla de SI pendiente y %s: queda guardado y lo dice', async (_caso, segundo) => {
+    updatePlayerHandicap.mockResolvedValueOnce({ value: 10, tarjetaPendiente: true })
+    segundo()
+    const { onSaved } = await editar('10', {}, 12.4)
+    expect(onSaved).toHaveBeenCalledWith('p1', 10)
+    expect(showWarning).toHaveBeenCalledWith('Índice guardado, falta su tarjeta', expect.any(String))
+    expect(showSuccess).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -177,7 +214,7 @@ describe('useHcpEditor', () => {
   })
 
   it('onSaved recibe el valor que devolvió la ruta, no el tipeado', async () => {
-    updatePlayerHandicap.mockResolvedValueOnce(12.5)
+    updatePlayerHandicap.mockResolvedValueOnce({ value: 12.5, tarjetaPendiente: false })
     const { onSaved } = await editar('12.4')
     expect(onSaved).toHaveBeenCalledWith('p1', 12.5)
   })
@@ -191,8 +228,8 @@ describe('useHcpEditor', () => {
 
   // Revisión Fable P1-1: blur + Enter = un solo PUT.
   it('dos save seguidos mientras el primero está en vuelo: una sola llamada', async () => {
-    let soltar: (v: number) => void = () => {}
-    updatePlayerHandicap.mockImplementationOnce(() => new Promise<number>((r) => { soltar = r }))
+    let soltar: (v: { value: number; tarjetaPendiente: boolean }) => void = () => {}
+    updatePlayerHandicap.mockImplementationOnce(() => new Promise((r) => { soltar = r }))
     const { result } = renderHook(() => useHcpEditor({ slug: 's', onSaved: vi.fn(), hcpCalcMode: 'whs', course: null, onConflicto: vi.fn() }))
     act(() => result.current.startEdit('p1', 10))
     act(() => result.current.setEditValue('12'))
@@ -200,7 +237,7 @@ describe('useHcpEditor', () => {
     act(() => { primero = result.current.save('p1') })
     expect(result.current.guardando.has('p1')).toBe(true)
     await act(async () => { await result.current.save('p1') })
-    await act(async () => { soltar(12); await primero })
+    await act(async () => { soltar({ value: 12, tarjetaPendiente: false }); await primero })
     expect(updatePlayerHandicap).toHaveBeenCalledTimes(1)
     expect(result.current.guardando.size).toBe(0)
   })

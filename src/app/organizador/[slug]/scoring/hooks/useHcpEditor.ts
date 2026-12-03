@@ -41,7 +41,8 @@ export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }
   const [editValue, setEditValue] = useState('')
   // Lo que el organizador VIO al abrir el editor: la ruta lo exige para no pisar otro cambio.
   const [esperado, setEsperado] = useState<number | null>(null)
-  // El texto con que se abrió: salir sin cambiarlo no guarda ni avisa (tocar por error la celda de otro jugador).
+  // El texto con que se abrió: salir (blur) sin cambiarlo no guarda ni avisa (tocar por error la celda de otro jugador).
+  // Enter con el mismo número SÍ guarda: es el reintento que re-propaga a tarjeta, equipo y tabla de SI.
   const [textoInicial, setTextoInicial] = useState('')
   // Blur y Enter llaman los dos a `save`: el segundo, con el mismo esperado, sería un 409 falso.
   // El ref corta la reentrada en el mismo tick; `guardando` deshabilita el input y lo muestra.
@@ -75,10 +76,6 @@ export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }
   const save = useCallback(
     async (playerId: string) => {
       if (enVuelo.current.has(playerId)) return
-      if (editValue.trim() === textoInicial) {
-        cerrarSi(playerId)
-        return
-      }
       // "+2" (notación del golf) y "-2" (como lo guarda la app) son el mismo plus.
       const value = parsearHandicap(editValue)
       if (!esHandicapDeInscripcionValido(value, rango)) {
@@ -96,9 +93,19 @@ export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }
       setGuardando((s) => new Set(s).add(playerId))
       try {
         // El que quedó en la base (lo devuelve la ruta), no el tipeado.
-        const guardado = await updatePlayerHandicap(slug, playerId, value, esperado, rango)
+        let { value: guardado, tarjetaPendiente } = await updatePlayerHandicap(slug, playerId, value, esperado, rango)
+        // El número quedó, la tabla de SI de su match no: re-guardar el mismo la vuelve a fijar. Un reintento automático.
+        if (tarjetaPendiente) {
+          tarjetaPendiente = await updatePlayerHandicap(slug, playerId, guardado, guardado, rango)
+            .then((r) => r.tarjetaPendiente)
+            .catch(() => true)
+        }
         onSaved(playerId, guardado)
-        showSuccess(`${rotulo} actualizado`, '', { duration: 1500 })
+        if (tarjetaPendiente) {
+          showWarning(`${rotulo} guardado, falta su tarjeta`, 'No se alcanzó a ajustar su match. Revisa la señal, toca el número y confirma con Enter.')
+        } else {
+          showSuccess(`${rotulo} actualizado`, '', { duration: 1500 })
+        }
       } catch (e) {
         if (e instanceof HandicapCambiadoError) {
           showWarning('Otro cambio llegó primero', 'Recargamos los datos: revisa y vuelve a intentarlo.')
@@ -121,10 +128,20 @@ export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }
         cerrarSi(playerId)
       }
     },
-    [cerrarSi, editValue, enFrase, esperado, onConflicto, onSaved, rango, rotulo, showError, showSuccess, showWarning, slug, textoInicial],
+    [cerrarSi, editValue, enFrase, esperado, onConflicto, onSaved, rango, rotulo, showError, showSuccess, showWarning, slug],
   )
 
-  return { editingId, editValue, setEditValue, startEdit, cancel, save, guardando }
+  /** Al perder el foco: sin cambios cierra; con cambios guarda. */
+  const salir = useCallback(
+    (playerId: string) => {
+      if (enVuelo.current.has(playerId)) return
+      if (editValue.trim() === textoInicial) cerrarSi(playerId)
+      else void save(playerId)
+    },
+    [cerrarSi, editValue, save, textoInicial],
+  )
+
+  return { editingId, editValue, setEditValue, startEdit, cancel, save, salir, guardando }
 }
 
 export type UseHcpEditorReturn = ReturnType<typeof useHcpEditor>

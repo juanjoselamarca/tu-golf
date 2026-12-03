@@ -44,6 +44,7 @@ function editor(over: Partial<UseHcpEditorReturn> = {}): UseHcpEditorReturn {
     cancel: vi.fn(),
     guardando: new Set<string>(),
     save: vi.fn(),
+    salir: vi.fn(),
     ...over,
   }
 }

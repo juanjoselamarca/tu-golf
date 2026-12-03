@@ -152,7 +152,12 @@ describe('updatePlayerHandicap', () => {
 
   it('devuelve el valor que guardó la ruta', async () => {
     const { impl } = fetchQueRegistra(200, { ok: true, value: 12.5 })
-    expect(await updatePlayerHandicap('s', 'p1', 12.4, null, RANGO_INDICE, impl)).toBe(12.5)
+    expect(await updatePlayerHandicap('s', 'p1', 12.4, null, RANGO_INDICE, impl)).toEqual({ value: 12.5, tarjetaPendiente: false })
+  })
+
+  it('dice si la tabla de SI del match quedó pendiente', async () => {
+    const { impl } = fetchQueRegistra(200, { ok: true, value: 12.5, tablaDeSi: 'pendiente' })
+    expect(await updatePlayerHandicap('s', 'p1', 12.5, null, RANGO_INDICE, impl)).toEqual({ value: 12.5, tarjetaPendiente: true })
   })
 
   it('más de un decimal: rechaza sin llamar a la ruta', async () => {
