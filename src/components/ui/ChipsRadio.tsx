@@ -1,0 +1,68 @@
+'use client'
+
+import { useId, useRef, type CSSProperties, type KeyboardEvent } from 'react'
+
+interface Props {
+  etiqueta: string
+  estiloEtiqueta?: CSSProperties
+  opciones: ReadonlyArray<{ valor: string; texto: string }>
+  valor: string | null
+  onElegir: (valor: string) => void
+  deshabilitado?: boolean
+}
+
+const PASO: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }
+
+/** Elegir UNA opción corta con chips de 44 px (radiogroup: Tab entra una vez, las flechas cambian). */
+export function ChipsRadio({ etiqueta, estiloEtiqueta, opciones, valor, onElegir, deshabilitado = false }: Props) {
+  const idEtiqueta = useId()
+  const botones = useRef<Array<HTMLButtonElement | null>>([])
+  const elegida = opciones.findIndex(o => o.valor === valor)
+  const enfocable = Math.max(elegida, 0)
+
+  const alTeclear = (e: KeyboardEvent, i: number) => {
+    const paso = PASO[e.key]
+    if (!paso) return
+    e.preventDefault()
+    const destino = (i + paso + opciones.length) % opciones.length
+    botones.current[destino]?.focus()
+    onElegir(opciones[destino].valor)
+  }
+
+  return (
+    <div>
+      <span id={idEtiqueta} style={{ display: 'block', fontSize: '13px', color: 'var(--text-2)', marginBottom: '8px', ...estiloEtiqueta }}>
+        {etiqueta}
+      </span>
+      <div role="radiogroup" aria-labelledby={idEtiqueta} style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+        {opciones.map((o, i) => {
+          const activo = i === elegida
+          return (
+            <button
+              key={o.valor}
+              ref={el => { botones.current[i] = el }}
+              type="button"
+              role="radio"
+              aria-checked={activo}
+              tabIndex={i === enfocable ? 0 : -1}
+              disabled={deshabilitado}
+              onClick={() => onElegir(o.valor)}
+              onKeyDown={e => alTeclear(e, i)}
+              style={{
+                padding: '10px 18px', borderRadius: '24px', minHeight: '44px', maxWidth: '100%',
+                border: `1px solid ${activo ? 'var(--brand)' : 'var(--input-border)'}`,
+                background: activo ? 'var(--brand)' : 'var(--bg)',
+                color: activo ? 'var(--brand-dark)' : 'var(--text-2)',
+                fontSize: '14px', fontWeight: activo ? 600 : 400,
+                cursor: deshabilitado ? 'not-allowed' : 'pointer', transition: 'all 0.15s',
+                WebkitTapHighlightColor: 'transparent',
+              }}
+            >
+              {o.texto}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
