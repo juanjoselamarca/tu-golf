@@ -52,6 +52,23 @@ describe('HandicapDeParejaCampo', () => {
     expect(campo().value).toBe('11')
   })
 
+  it('una relectura mientras el comité escribe no le borra el número', async () => {
+    const p = props({ pareja: undefined })
+    const { rerender } = render(<HandicapDeParejaCampo {...p} />)
+    fireEvent.change(campo(), { target: { value: '3' } })
+    rerender(<HandicapDeParejaCampo {...p} pareja={{ calculado: 11, comite: null }} />)
+    expect(campo().value).toBe('3')
+    fireEvent.blur(campo())
+    await waitFor(() => expect(p.guardar).toHaveBeenCalledWith('g1', 3))
+  })
+
+  it('sin nada escrito, una relectura sí actualiza el número mostrado', () => {
+    const p = props()
+    const { rerender } = render(<HandicapDeParejaCampo {...p} />)
+    rerender(<HandicapDeParejaCampo {...p} pareja={{ calculado: 14, comite: null }} />)
+    expect(campo().value).toBe('14')
+  })
+
   it('no editable (pareja ya con tarjeta): solo lectura', () => {
     render(<HandicapDeParejaCampo {...props({ editable: false, pareja: { calculado: 11, comite: 7 } })} />)
     expect(campo().readOnly).toBe(true)

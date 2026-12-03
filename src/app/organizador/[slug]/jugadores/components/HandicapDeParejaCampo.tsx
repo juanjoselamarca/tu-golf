@@ -37,10 +37,11 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
   const [textoFueraDeRango, setTextoFueraDeRango] = useState(false)
 
   // Lo que llega del servidor manda (relectura, otro cambio): el campo vuelve a mostrarlo (ajuste en el render).
+  // Salvo que el comité ya haya escrito otro número: una relectura (p. ej. tras asignar tees) no se lo borra.
   const [mostrado, setMostrado] = useState(vigente)
   if (mostrado !== vigente) {
     setMostrado(vigente)
-    setTexto(textoDe(vigente))
+    if (texto === textoDe(mostrado)) setTexto(textoDe(vigente))
   }
 
   const confirmar = async (valor: number | null) => {
