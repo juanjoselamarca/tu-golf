@@ -108,10 +108,7 @@ test.describe.configure({ mode: 'serial' })
 test.describe('Torneo: el invitado con el token roto recupera su tarjeta desde el scorer', () => {
   test.beforeAll(async ({ browser }, testInfo) => {
     organizadorId = await createEphemeralUser('e2e-org-recupera')
-    // `guest-tournament` es feature Pro: con un organizador Free el join responde 403 pro_required.
-    await sinError('update organizador pro', adminClient().from('profiles')
-      .update({ subscription_tier: 'pro', subscription_status: 'active' })
-      .eq('id', organizadorId).select('id').single())
+    // Organizador Free a propósito: inscribir invitados es gratis para todos.
     const t = await sinError('insert tournaments', adminClient().from('tournaments').insert({
       name: nombreTorneo,
       slug,

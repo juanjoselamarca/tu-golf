@@ -4,9 +4,6 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { createRef } from 'react'
 
-vi.mock('@/hooks/useEntitlement', () => ({ useEntitlement: () => ({ allowed: true }) }))
-vi.mock('@/components/billing/UpsellCard', () => ({ UpsellCard: () => null }))
-
 import { InscribirPlayerForm } from '../InscribirPlayerForm'
 
 const AVISO = 'Escribe un número (12.4, o +2 si es plus) o déjalo vacío.'

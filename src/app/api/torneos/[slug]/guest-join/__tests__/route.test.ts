@@ -13,10 +13,6 @@ vi.mock('@/lib/rate-limit', () => ({
   checkRateLimit: () => ({ allowed: true }),
   rateLimitHeaders: () => ({}),
 }))
-vi.mock('@/golf/billing/require-feature', async () => ({
-  rechazoDeFeature: (await vi.importActual<typeof import('@/golf/billing/require-feature')>('@/golf/billing/require-feature')).rechazoDeFeature,
-  checkFeatureAccess: vi.fn(async () => ({ allowed: true })),
-}))
 vi.mock('@/lib/guest-token', () => ({
   signGuestToken: (id: string) => `tok-${id}`,
   // Como el real, lee el token con charCodeAt: lo que no es string revienta.
@@ -65,7 +61,6 @@ function builder(table: string) {
 vi.mock('@/lib/supabaseAdmin', () => ({ createAdminClient: () => ({ from: (t: string) => builder(t) }) }))
 
 import { POST } from '../route'
-import { checkFeatureAccess } from '@/golf/billing/require-feature'
 import { guestIdDePrueba, nuevaPruebaDeInvitado } from '@/lib/guest-identity'
 
 const GUEST = '22222222-2222-4222-8222-222222222222'
@@ -84,7 +79,6 @@ beforeEach(() => {
   torneoStatus = 'open'
   torneoError = null
   yaInscritoError = null
-  vi.mocked(checkFeatureAccess).mockReset().mockResolvedValue({ allowed: true } as never)
   enOtroTorneo = { data: null, error: null }
   captureError.mockReset()
   enrollPlayer.mockReset().mockResolvedValue({ ok: true, playerId: 'p-nuevo' })
@@ -172,11 +166,9 @@ describe('POST /api/torneos/[slug]/guest-join', () => {
     expect(enrollPlayer).not.toHaveBeenCalled()
   })
 
-  // Fable #833 v2 P1: la recuperación ocurre desde el scorer, con el torneo EN JUEGO, y el gate Pro del
-  // organizador (que rige el ALTA de invitados) no debe dejar sin anotar a quien ya está inscrito.
-  it('torneo en juego y gate Pro cerrado: el ya inscrito con su prueba recupera su token igual', async () => {
+  // Fable #833 v2 P1: la recuperación ocurre desde el scorer, con el torneo EN JUEGO.
+  it('torneo en juego: el ya inscrito con su prueba recupera su token igual', async () => {
     torneoStatus = 'in_progress'
-    vi.mocked(checkFeatureAccess).mockResolvedValueOnce({ allowed: false } as never)
     const prueba = nuevaPruebaDeInvitado()
     const guestId = await guestIdDePrueba(prueba)
     lookups = [{ id: 'p-viejo' }]
@@ -192,13 +184,6 @@ describe('POST /api/torneos/[slug]/guest-join', () => {
     const res = await POST(req(undefined, { guestId, guestProof: prueba, soloRecuperar: true }), params)
     expect(res.status).toBe(404)
     expect((await res.json()).guestToken).toBeUndefined()
-    expect(enrollPlayer).not.toHaveBeenCalled()
-  })
-
-  it('gate Pro cerrado y NO inscrito: no inscribe', async () => {
-    vi.mocked(checkFeatureAccess).mockResolvedValueOnce({ allowed: false } as never)
-    const res = await POST(req(), params)
-    expect(res.status).not.toBe(200)
     expect(enrollPlayer).not.toHaveBeenCalled()
   })
 

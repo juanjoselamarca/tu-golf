@@ -26,7 +26,6 @@ import { NextRequest, NextResponse } from 'next/server'
 import { MENSAJE_NOMBRE_INVITADO_INVALIDO, nombreDeInvitadoValido } from '@/lib/inscripcion/nombre-invitado'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { enrollPlayer } from '@/lib/data/tournaments/enrollPlayer'
-import { rechazoInvitados } from '@/lib/data/tournaments/joinFlow'
 import { signGuestToken, verifyGuestToken } from '@/lib/guest-token'
 import { pruebaDeInvitadoValida } from '@/lib/guest-identity'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
@@ -131,12 +130,6 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
   if (soloRecuperar === true) {
     return NextResponse.json({ error: 'not_registered', message: 'Este teléfono no tiene una inscripción en este torneo.' }, { status: 404 })
   }
-
-  // Gate Pro (fuente única con join-info, que lo adelanta a la pantalla de inscripción). Va DESPUÉS de la
-  // reemisión: el invitado ya inscrito que recupera su token (scorer, "Recuperar mi tarjeta") no se inscribe
-  // de nuevo, y el gate no debe dejarlo sin anotar en pleno torneo (Fable #833 v2).
-  const rechazo = await rechazoInvitados(admin, tournament.organizer_id)
-  if (rechazo) return NextResponse.json(rechazo.body, { status: rechazo.status })
 
   // El token firma sólo el guestId, no el torneo: inscribir un guestId ajeno en OTRO torneo
   // abierto devolvía su token y con él se anotaba y reclamaba en el torneo original. Un

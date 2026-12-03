@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServerClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { captureError } from '@/lib/error-tracking'
-import { condicionesInscripcionPublica, fetchJoinInfo, fetchJoinInfoPublica, FICHA_EN_BORRADOR } from '@/lib/data/tournaments/joinFlow'
+import { tournamentCapacity, type CapacityInfo } from '@/lib/data/tournaments/enrollPlayer'
+import { fetchJoinInfo, fetchJoinInfoPublica, FICHA_EN_BORRADOR } from '@/lib/data/tournaments/joinFlow'
 
 export const dynamic = 'force-dynamic'
 
@@ -39,19 +40,18 @@ export async function GET(_req: NextRequest, props: { params: Promise<{ slug: st
     return NextResponse.json({ ...info, authenticated: true, esOrganizador: info.tournament.organizer_id === user.id })
   }
 
-  // Unauthenticated → public tournament info (no redirect, no 401) + cupo y gate de invitados,
+  // Unauthenticated → public tournament info (no redirect, no 401) + cupo,
   // para que la pantalla no ofrezca un formulario que el backend va a rechazar.
   const tournament = await fetchJoinInfoPublica(admin, params.slug)
   if (!tournament || tournament === FICHA_EN_BORRADOR) return respuestaSinFicha(tournament)
-  let condiciones: Awaited<ReturnType<typeof condicionesInscripcionPublica>>
+  let capacity: CapacityInfo
   try {
-    condiciones = await condicionesInscripcionPublica(admin, tournament)
+    capacity = await tournamentCapacity(admin, tournament.id)
   } catch (e) {
     // El cupo no se pudo leer: 500 reintentable, igual que la rama con sesión (nunca «cupo libre» inventado).
     void captureError(e, { context: 'join-info.publica', level: 'error' })
     return NextResponse.json({ error: 'lookup_failed' }, { status: 500 })
   }
-  const { capacity, invitados } = condiciones
 
   return NextResponse.json({
     tournament,
@@ -59,6 +59,5 @@ export async function GET(_req: NextRequest, props: { params: Promise<{ slug: st
     alreadyRegistered: false,
     authenticated: false,
     capacity,
-    invitados,
   })
 }
