@@ -161,15 +161,27 @@ export async function armarPadreHijo(p: Page, b: Bitacora, admin: SupabaseClient
   await foto(p, '37-ph-parejas-armadas')
   const { data: t } = await admin.from('tournaments').select('id').eq('slug', ev.slugPh).single()
   const comites: Record<string, number | null> = {}
+  // El comité escribe el HCP de la pareja en su campo del panel (#968), no por SQL; al recargar tiene que seguir ahí.
+  const campoHcp = (id: string) => p.getByRole('textbox', { name: `Hándicap de ${nombrePareja(id)} (18 hoyos)` })
   for (const pa of PAREJAS) {
     comites[pa.id] = pa.comite
     if (pa.comite == null) continue
-    const { error } = await admin.from('tournament_groups').update({ handicap_comite: pa.comite }).eq('tournament_id', t!.id).eq('name', nombrePareja(pa.id))
-    if (error) b.log(`handicap_comite ${pa.id}: ${error.message}`)
+    const guardado = p.waitForResponse((r) => r.request().method() !== 'GET' && r.url().includes(`/api/torneos/${ev.slugPh}/`), { timeout: 15_000 }).catch(() => null)
+    await campoHcp(pa.id).fill(String(pa.comite))
+    await campoHcp(pa.id).press('Enter')
+    const res = await guardado
+    if (!res?.ok()) b.hallazgo({ sev: 'P1', rol: 'organizador', que: `El HCP de la pareja ${pa.id} no se guardó desde el panel (${res?.status() ?? 'sin respuesta'})` })
   }
-  b.log(`HCP del comité escrito POR SQL (UI en PR pendiente fix/lb-hcp-pareja-panel-claude): ${JSON.stringify(comites)}`)
   await p.reload()
+  await campoHcp(PAREJAS[0].id).waitFor({ timeout: 20_000 }).catch(() => {})
+  await p.waitForTimeout(1500)
   await foto(p, '38-ph-antes-de-iniciar')
+  const { data: enBase } = await admin.from('tournament_groups').select('name, handicap_comite').eq('tournament_id', t!.id)
+  for (const pa of PAREJAS) {
+    const fila = (enBase ?? []).find((g) => g.name === nombrePareja(pa.id))
+    if ((fila?.handicap_comite ?? null) !== pa.comite) b.hallazgo({ sev: 'P1', rol: 'organizador', que: `HCP de comité de ${pa.id}: se escribió ${pa.comite} en el panel y quedó ${fila?.handicap_comite ?? null}` })
+  }
+  b.log(`HCP del comité escrito en el panel: ${JSON.stringify(comites)}`)
   const motivo = await iniciar(p, b, 'padre-hijo')
   if (/hándicap del comité/i.test(motivo)) {
     b.hallazgo({ sev: 'P1', rol: 'organizador', que: `Con HCP del comité en 4 de 8 parejas, main NO deja iniciar: «${motivo}». La decisión del 02-dic es POR PAREJA (el resto calculado 35/15). Resuelto en el PR fix/lb-hcp-pareja-panel-claude, sin mergear. Para seguir, la simulación escribe el calculado de 18 en las otras 4.`, evidencia: '38-ph-antes-de-iniciar.png', donde: 'src/lib/data/tournaments/motivo-para-no-iniciar.ts:196-203' })
