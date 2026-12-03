@@ -193,8 +193,11 @@ describe('LB-5 (D1): match play publicado completo — el anónimo ve el neto DE
     expect(JSON.stringify({ players, playersByGross, playersByNeto, gwi })).not.toMatch(/"(hcp|hcpDisplay|netTotal|handicap)":\d/)
   })
 
-  it('con sesión: el hándicap se ve', async () => {
-    const { vista, players, handicapOculto } = await board(true)
+  it('con sesión: el hándicap se ve; las filas van en bruto, sin ranking neto ni GWI', async () => {
+    const { vista, players, playersByNeto, gwiInputs, handicapOculto } = await board(true)
+    for (const p of players) expect(p.total).toBe((p.grossTotal ?? 0) - 4 * p.holes)
+    expect(playersByNeto).toEqual([])
+    expect(gwiInputs).toEqual([])
     expect(vista.ocultaHandicap).toBe(false)
     expect(players.find((p) => p.id === 'j1')!.hcp).toBe(18)
     expect(handicapOculto.size).toBe(0)

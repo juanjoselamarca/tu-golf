@@ -1,4 +1,5 @@
-// Edición inline del handicap de inscripción desde el tab Resumen (Scoring → Resumen).
+// Edición inline del handicap de inscripción: en la tabla de jugadores del panel (antes de iniciar y en juego)
+// y en Scoring → Resumen. La celda es `CeldaHandicapInscrito`.
 // Persistencia vía la ruta del servidor (`updatePlayerHandicap`), que con el torneo
 // iniciado lleva la corrección a la tarjeta del grupo y al hándicap del equipo.
 // El caller decide qué refrescar al guardar (roster local + board del Resumen, que
@@ -11,7 +12,6 @@ import {
   HandicapCambiadoError,
   HandicapNoGuardadoError,
   updatePlayerHandicap,
-  type ScoringCourse,
 } from '@/lib/data/tournaments/scoring'
 import {
   courseDataDeInscripcion,
@@ -30,7 +30,7 @@ interface UseHcpEditorArgs {
   /** `tournaments.hcp_calc_mode`: en WHS la columna guarda el ÍNDICE; en raw, el course handicap. */
   hcpCalcMode: string | null | undefined
   /** Cancha de la ronda 1: en raw el rango creíble sale de SU fórmula. */
-  course: ScoringCourse | null
+  course: Parameters<typeof courseDataDeInscripcion>[0]
   /** Otro cambio del mismo hándicap llegó primero (409): recargar lo que muestra el panel. */
   onConflicto: () => void
 }
@@ -38,9 +38,13 @@ interface UseHcpEditorArgs {
 export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }: UseHcpEditorArgs) {
   const { showError, showSuccess, showWarning } = useToast()
   const [editingId, setEditingId] = useState<string | null>(null)
+  const editandoRef = useRef<string | null>(null)
   const [editValue, setEditValue] = useState('')
   // Lo que el organizador VIO al abrir el editor: la ruta lo exige para no pisar otro cambio.
   const [esperado, setEsperado] = useState<number | null>(null)
+  // El texto con que se abrió: salir (blur) sin cambiarlo no guarda ni avisa (tocar por error la celda de otro jugador).
+  // Enter con el mismo número SÍ guarda: es el reintento que re-propaga a tarjeta, equipo y tabla de SI.
+  const [textoInicial, setTextoInicial] = useState('')
   // Blur y Enter llaman los dos a `save`: el segundo, con el mismo esperado, sería un 409 falso.
   // El ref corta la reentrada en el mismo tick; `guardando` deshabilita el input y lo muestra.
   // Ambos son POR JUGADOR: mientras se guarda A (blur) el organizador ya puede estar editando B.
@@ -58,15 +62,17 @@ export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }
   // Rótulo y formato del panel (Índice en WHS, HCP en el resto): el editor habla igual que la columna.
   const { rotulo, enFrase, formatear } = useMemo(() => presentacionHandicapInscrito(hcpCalcMode), [hcpCalcMode])
 
-  const startEdit = useCallback((playerId: string, current: number | null) => {
-    setEditingId(playerId)
-    setEsperado(current)
-    // Se precarga exactamente como se muestra ("+2.0"), no como lo guarda la base ("-2").
-    setEditValue(current == null ? '' : formatear(current))
-  }, [formatear])
+  const cancel = useCallback(() => {
+    editandoRef.current = null
+    setEditingId(null)
+  }, [])
+  const cerrarSi = useCallback((playerId: string) => {
+    if (editandoRef.current === playerId) editandoRef.current = null
+    setEditingId((id) => (id === playerId ? null : id))
+  }, [])
 
-  const cancel = useCallback(() => setEditingId(null), [])
-  const cerrarSi = useCallback((playerId: string) => setEditingId((id) => (id === playerId ? null : id)), [])
+  // Guardados cuya tarjeta quedó pendiente: al tocar el número y salir se reintenta aunque el texto no cambie.
+  const pendientes = useRef(new Set<string>())
 
   const save = useCallback(
     async (playerId: string) => {
@@ -88,9 +94,21 @@ export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }
       setGuardando((s) => new Set(s).add(playerId))
       try {
         // El que quedó en la base (lo devuelve la ruta), no el tipeado.
-        const guardado = await updatePlayerHandicap(slug, playerId, value, esperado, rango)
+        let { value: guardado, tarjetaPendiente } = await updatePlayerHandicap(slug, playerId, value, esperado, rango)
+        // El número quedó, la tabla de SI de su match no: re-guardar el mismo la vuelve a fijar. Un reintento automático.
+        if (tarjetaPendiente) {
+          tarjetaPendiente = await updatePlayerHandicap(slug, playerId, guardado, guardado, rango)
+            .then((r) => r.tarjetaPendiente)
+            .catch(() => true)
+        }
         onSaved(playerId, guardado)
-        showSuccess(`${rotulo} actualizado`, '', { duration: 1500 })
+        if (tarjetaPendiente) {
+          pendientes.current.add(playerId)
+          showWarning(`${rotulo} guardado, falta su tarjeta`, 'No se alcanzó a ajustar su match. Revisa la señal, toca el número y confirma para reintentar.')
+        } else {
+          pendientes.current.delete(playerId)
+          showSuccess(`${rotulo} actualizado`, '', { duration: 1500 })
+        }
       } catch (e) {
         if (e instanceof HandicapCambiadoError) {
           showWarning('Otro cambio llegó primero', 'Recargamos los datos: revisa y vuelve a intentarlo.')
@@ -116,7 +134,32 @@ export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }
     [cerrarSi, editValue, enFrase, esperado, onConflicto, onSaved, rango, rotulo, showError, showSuccess, showWarning, slug],
   )
 
-  return { editingId, editValue, setEditValue, startEdit, cancel, save, guardando }
+  /** Al perder el foco: sin cambios cierra (salvo que falte su tarjeta, ahí reintenta); con cambios guarda. */
+  const salir = useCallback(
+    (playerId: string) => {
+      if (enVuelo.current.has(playerId)) return
+      // El navegador puede avisar que la casilla perdió el foco al desmontarla tras guardar: ya no se edita.
+      if (editandoRef.current !== playerId) return
+      if (editValue.trim() === textoInicial && !pendientes.current.has(playerId)) cerrarSi(playerId)
+      else void save(playerId)
+    },
+    [cerrarSi, editValue, save, textoInicial],
+  )
+
+  const startEdit = useCallback((playerId: string, current: number | null) => {
+    // En el iPhone tocar otro número puede no avisar que la casilla anterior perdió el foco: se guarda acá.
+    const abierta = editandoRef.current
+    if (abierta !== null && abierta !== playerId) salir(abierta)
+    editandoRef.current = playerId
+    setEditingId(playerId)
+    setEsperado(current)
+    // Se precarga exactamente como se muestra ("+2.0"), no como lo guarda la base ("-2").
+    const texto = current == null ? '' : formatear(current)
+    setEditValue(texto)
+    setTextoInicial(texto)
+  }, [formatear, salir])
+
+  return { editingId, editValue, setEditValue, startEdit, cancel, save, salir, guardando }
 }
 
 export type UseHcpEditorReturn = ReturnType<typeof useHcpEditor>

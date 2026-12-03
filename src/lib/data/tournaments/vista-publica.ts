@@ -52,6 +52,7 @@ export interface VistaPublica {
    * Las filas INDIVIDUALES viajan solo en bruto: la vista bruta (`soloBruto`) y, sin sesión, un torneo neto que
    * publica su neto completo (LB-5, decisión CTO 1-dic, vuelta 3): ahí lo público es el neto DEL MATCH o del
    * equipo (copa, equipos), no el de cada jugador. Bruto y neto del mismo jugador juntos despejan su hándicap.
+   * En match play neto por tarjetas de grupo, también con sesión (3-dic): el neto que vale es el del match.
    */
   filasSoloBruto: boolean
   /** Modo y formato con los que se ARMA lo que viaja (gross/stroke play en la vista bruta). Equipos y copa. */
@@ -85,7 +86,10 @@ export function vistaPublica(args: {
   const ocultaHandicap = !args.visorConSesion && args.caminoRondaLibre
   const sinNeto = ocultaHandicap && !args.publicaNetoCompleto
   const soloBruto = sinNeto && args.modoJuego === 'neto'
-  const filasSoloBruto = ocultaHandicap && args.modoJuego === 'neto'
+  // Match play: en bruto para TODO visor. El match reparte la diferencia de hándicaps; un neto individual con el
+  // hándicap completo mostraría otros golpes que los del match.
+  const matchPorTarjetas = args.caminoRondaLibre && isMatchPlayFormat(args.formatoJuego)
+  const filasSoloBruto = (ocultaHandicap || matchPorTarjetas) && args.modoJuego === 'neto'
   // Stableford neto sin neto = golpes brutos (los puntos netos delatan el handicap).
   const enBruto = (solo: boolean): FormatoJuego => (solo && args.formatoJuego === 'stableford' ? 'stroke_play' : args.formatoJuego)
   return {
@@ -188,7 +192,12 @@ export function boardPublicoRondaLibre(
   vista: VistaPublica,
 ): BoardPublicoRondaLibre {
   const out = buildLeaderboardFromRondaLibre(jugadores, { ...ctx, modoJuego: vista.modoFilas, formatoJuego: vista.formatoFilas })
-  if (!vista.ocultaHandicap) return { ...out, handicapOculto: new Set() }
+  // Con sesión solo el match play neto llega con las filas en bruto: ni ranking neto ni GWI individual.
+  if (!vista.ocultaHandicap) {
+    return vista.filasSoloBruto
+      ? { ...out, playersByNeto: [], gwiInputs: [], handicapOculto: new Set() }
+      : { ...out, handicapOculto: new Set() }
+  }
   // Sin sesión. Con el neto publicado completo (LB-5) el hándicap de NADIE viaja (tampoco de invitados): lo
   // público es el neto del match o del equipo (copa, equipos), no el de cada jugador.
   const ocultos: ReadonlySet<string> = vista.sinNeto ? idsConHandicapOculto(jugadores, false) : new Set(jugadores.map((j) => j.id))
@@ -218,7 +227,7 @@ export function gwiDelBoardPublico(
 
 /**
  * Label del formato de las FILAS individuales para este visor: el REAL del torneo. Con las filas en bruto
- * (`filasSoloBruto`: la vista bruta y, sin sesión, el match play que publica solo el neto del match),
+ * (`filasSoloBruto`: la vista bruta y el match play neto, que publica solo el neto del match),
  * "<Formato> · Clasificación bruta" (no "Stroke Play Gross" sobre un Stableford, ni "Match Play Neto" sobre filas brutas).
  */
 export function etiquetaDelFormato(vista: VistaPublica, formatoJuego: FormatoJuego, modoJuego: ModoJuego): string {

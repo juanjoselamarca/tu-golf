@@ -81,6 +81,44 @@ async function iniciar(p: Page, b: Bitacora, nombre: string): Promise<string> {
 }
 
 /** Ryder: 6 matches de 2, lado Junior/Senior en el panel (#962), Capitanes vale 2, iniciar. */
+/**
+ * El comité corrige un índice en la tabla de jugadores (teléfono): lo cambia con Enter y lo deja como estaba, para que
+ * el oráculo siga valiendo. Con fotos de la celda en reposo y en edición, claro y oscuro.
+ */
+async function corregirIndiceEnLaTabla(p: Page, b: Bitacora, clave: string, momento: string) {
+  const { nombre } = jugador(clave)
+  const boton = () => p.getByRole('button', { name: new RegExp(`^Editar índice de ${nombre}: `) })
+  const campo = p.getByRole('textbox', { name: 'Índice de inscripción' })
+  if (!(await boton().count())) return b.hallazgo({ sev: 'P1', rol: 'organizador', que: `No se puede corregir el índice de ${nombre} en la tabla (${momento})` })
+  const original = ((await boton().textContent()) ?? '').trim()
+  const tema = (t: string) => p.evaluate((v) => document.documentElement.setAttribute('data-theme', v), t)
+  const antes = (await p.evaluate(() => document.documentElement.getAttribute('data-theme'))) ?? 'light'
+  const guardar = async (texto: string) => {
+    await boton().click()
+    await campo.fill(texto)
+    const put = p.waitForResponse((res) => res.url().includes('/handicap') && res.request().method() === 'PUT')
+    await campo.press('Enter')
+    const res = await put
+    if (!res.ok()) b.hallazgo({ sev: 'P0', rol: 'organizador', que: `Corregir el índice de ${nombre} (${momento}) respondió ${res.status()}` })
+    await boton().waitFor()
+  }
+  for (const t of ['light', 'dark']) {
+    await tema(t)
+    await boton().evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await p.screenshot({ path: join(evidenciaDir(), `34-indice-${momento}-${t}-reposo.png`) })
+    await boton().click()
+    await p.screenshot({ path: join(evidenciaDir(), `34-indice-${momento}-${t}-edicion.png`) })
+    await campo.press('Escape')
+  }
+  await tema(antes)
+  await guardar('30.5')
+  const visto = ((await boton().textContent()) ?? '').trim()
+  if (visto !== '30.5') b.hallazgo({ sev: 'P1', rol: 'organizador', que: `Índice de ${nombre} corregido a 30.5 y la tabla muestra ${visto}` })
+  await guardar(original)
+  const final = ((await boton().textContent()) ?? '').trim()
+  if (final !== original) b.hallazgo({ sev: 'P0', rol: 'organizador', que: `Índice de ${nombre} devuelto a ${original} y la tabla muestra ${final}` })
+}
+
 export async function armarRyder(p: Page, b: Bitacora, ev: Evento) {
   await p.goto(ev.ryder)
   await crearGrupos(p, b, MATCHES.map((_, k) => nombreMatch(k)))
@@ -95,6 +133,7 @@ export async function armarRyder(p: Page, b: Bitacora, ev: Evento) {
   }
   await asignarTees(p, b, MATCHES.flatMap((m) => [m.junior, m.senior]), 'ryder')
   await foto(p, '33-ryder-matches-armados')
+  await corregirIndiceEnLaTabla(p, b, MATCHES[0].junior, 'antes')
   await p.getByRole('switch', { name: 'Puntaje personalizado' }).click()
   await p.waitForTimeout(1500)
   await p.getByRole('button', { name: 'Capitanes vale 2 puntos' }).click()
@@ -103,6 +142,10 @@ export async function armarRyder(p: Page, b: Bitacora, ev: Evento) {
   await foto(p, '35-ryder-capitanes-vale-2')
   await iniciar(p, b, 'ryder')
   await foto(p, '36-ryder-iniciado')
+  // Iniciado, el panel salta a Tarjetas: la tabla de inscritos queda en «Jugadores».
+  await p.goto(`/organizador/${slugDe(p.url())}/jugadores`)
+  await p.getByRole('button', { name: /^Editar índice de / }).first().waitFor({ timeout: 20_000 }).catch(() => {})
+  await corregirIndiceEnLaTabla(p, b, MATCHES[0].junior, 'en-juego')
 }
 
 /**
@@ -118,15 +161,27 @@ export async function armarPadreHijo(p: Page, b: Bitacora, admin: SupabaseClient
   await foto(p, '37-ph-parejas-armadas')
   const { data: t } = await admin.from('tournaments').select('id').eq('slug', ev.slugPh).single()
   const comites: Record<string, number | null> = {}
+  // El comité escribe el HCP de la pareja en su campo del panel (#968), no por SQL; al recargar tiene que seguir ahí.
+  const campoHcp = (id: string) => p.getByRole('textbox', { name: `Hándicap de ${nombrePareja(id)} (18 hoyos)` })
   for (const pa of PAREJAS) {
     comites[pa.id] = pa.comite
     if (pa.comite == null) continue
-    const { error } = await admin.from('tournament_groups').update({ handicap_comite: pa.comite }).eq('tournament_id', t!.id).eq('name', nombrePareja(pa.id))
-    if (error) b.log(`handicap_comite ${pa.id}: ${error.message}`)
+    const guardado = p.waitForResponse((r) => r.request().method() !== 'GET' && r.url().includes(`/api/torneos/${ev.slugPh}/`), { timeout: 15_000 }).catch(() => null)
+    await campoHcp(pa.id).fill(String(pa.comite))
+    await campoHcp(pa.id).press('Enter')
+    const res = await guardado
+    if (!res?.ok()) b.hallazgo({ sev: 'P1', rol: 'organizador', que: `El HCP de la pareja ${pa.id} no se guardó desde el panel (${res?.status() ?? 'sin respuesta'})` })
   }
-  b.log(`HCP del comité escrito POR SQL (UI en PR pendiente fix/lb-hcp-pareja-panel-claude): ${JSON.stringify(comites)}`)
   await p.reload()
+  await campoHcp(PAREJAS[0].id).waitFor({ timeout: 20_000 }).catch(() => {})
+  await p.waitForTimeout(1500)
   await foto(p, '38-ph-antes-de-iniciar')
+  const { data: enBase } = await admin.from('tournament_groups').select('name, handicap_comite').eq('tournament_id', t!.id)
+  for (const pa of PAREJAS) {
+    const fila = (enBase ?? []).find((g) => g.name === nombrePareja(pa.id))
+    if ((fila?.handicap_comite ?? null) !== pa.comite) b.hallazgo({ sev: 'P1', rol: 'organizador', que: `HCP de comité de ${pa.id}: se escribió ${pa.comite} en el panel y quedó ${fila?.handicap_comite ?? null}` })
+  }
+  b.log(`HCP del comité escrito en el panel: ${JSON.stringify(comites)}`)
   const motivo = await iniciar(p, b, 'padre-hijo')
   if (/hándicap del comité/i.test(motivo)) {
     b.hallazgo({ sev: 'P1', rol: 'organizador', que: `Con HCP del comité en 4 de 8 parejas, main NO deja iniciar: «${motivo}». La decisión del 02-dic es POR PAREJA (el resto calculado 35/15). Resuelto en el PR fix/lb-hcp-pareja-panel-claude, sin mergear. Para seguir, la simulación escribe el calculado de 18 en las otras 4.`, evidencia: '38-ph-antes-de-iniciar.png', donde: 'src/lib/data/tournaments/motivo-para-no-iniciar.ts:196-203' })
@@ -383,6 +438,27 @@ async function jugarSalida(browser: Browser, b: Bitacora, ev: Evento, salida: nu
   }
 }
 
+/** Match play neto: la tabla individual va en bruto y rotulada para todos, sin prometer el neto, y la tarjeta se abre. */
+async function tarjetaIndividual(ctx: BrowserContext, b: Bitacora, ev: Evento, visor: 'con-sesion' | 'anonimo') {
+  const p = await ctx.newPage()
+  const falla = (que: string) => b.hallazgo({ sev: 'P1', rol: visor, que, evidencia: `72-ryder-tarjeta-${visor}.png` })
+  try {
+    await p.goto(`/torneo/${ev.slugRyder}`)
+    const fila = p.getByText(/^T?1$/).first()
+    await fila.waitFor({ timeout: 15_000 })
+    if (!(await p.getByText('Clasificación bruta', { exact: true }).count())) falla('La tabla individual del Ryder no dice «Clasificación bruta»')
+    if (await p.getByText('Inicia sesión para ver el neto').count()) falla('La tabla del Ryder promete el neto al iniciar sesión, y no cambia')
+    await foto(p, `72-ryder-tabla-${visor}`)
+    await fila.click()
+    await p.waitForTimeout(800)
+    if (!(await p.getByText('OUT', { exact: true }).count())) falla('La tarjeta individual del Ryder no se abrió')
+    await foto(p, `72-ryder-tarjeta-${visor}`)
+  } catch (e) {
+    falla(`No se pudo revisar la tabla individual del Ryder: ${String(e).slice(0, 160)}`)
+  }
+  await p.close()
+}
+
 /** Espectadores refrescando mientras se juega: anónimo (portada y en vivo de cada torneo), un jugador que no anota y
  *  el organizador. Guarda el texto y la API de cada vuelta para ver que los números se mueven. */
 async function espectadores(browser: Browser, b: Bitacora, ev: Evento, org: Page, hecho: { v: boolean }) {
@@ -399,6 +475,7 @@ async function espectadores(browser: Browser, b: Bitacora, ev: Evento, org: Page
   ]
   const previo = new Map<string, string>()
   let vuelta = 0
+  let revisada = false
   // Toques del espectador hasta el marcador: portada → «Ver en vivo».
   const cont = { n: 0 }
   const pv = await anon.newPage(); await pv.goto(ev.portada)
@@ -424,6 +501,7 @@ async function espectadores(browser: Browser, b: Bitacora, ev: Evento, org: Page
       const r = await anon.request.get(`/api/torneo/${slug}/live`).catch(() => null)
       if (r) writeFileSync(join(dir, `${String(vuelta).padStart(2, '0')}-api-${slug === ev.slugRyder ? 'ryder' : 'ph'}.json`), `${r.status()}\n${await r.text()}`)
     }
+    if (!revisada && (vuelta >= 3 || ultima)) { revisada = true; await tarjetaIndividual(jug, b, ev, 'con-sesion'); await tarjetaIndividual(anon, b, ev, 'anonimo') }
     if (ultima) break
     vuelta++
     for (let s = 0; s < 8 && !hecho.v; s++) await new Promise((r) => setTimeout(r, 1000))

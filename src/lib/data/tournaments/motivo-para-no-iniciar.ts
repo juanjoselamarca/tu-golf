@@ -336,16 +336,15 @@ export function jugadoresSinIndice(
  * (`handicapDeLaTarjeta`) y lo que pasa por `handicapInscrito` toma 0; el aviso
  * solo lo advierte. Unificar esa fuente es otro PR.
  *
- * Los dos dicen dónde se corrige: con el torneo iniciado, el link "Scoring" del panel
- * del organizador → pestaña "Resumen" → tocar el hándicap del jugador
- * (`useHcpEditor`). Esa corrección llega al board, a la tarjeta del grupo y al
+ * Los dos dicen dónde se corrige: en la tabla de jugadores del mismo panel, tocando el hándicap del
+ * jugador (`useHcpEditor`), antes o después de iniciar; en juego también está en Scoring → Resumen. Esa corrección llega al board, a la tarjeta del grupo y al
  * hándicap del equipo (`editarHandicapInscrito`; en raw, a la tarjeta de un individual
  * con cuenta no, porque ahí la tarjeta toma el índice del perfil).
  */
 export function avisoSinIndice(sinIndice: JugadorSinIndice[], hcpCalcMode: string | null | undefined): string | null {
   if (sinIndice.length === 0) return null
   const nombres = listaCorta(sinIndice.map((j) => j.nombre))
-  const corrige = `${sinIndice.length === 1 ? 'Corrígelo' : 'Corrígelos'} en Scoring → Resumen.`
+  const corrige = `${sinIndice.length === 1 ? 'Corrígelo' : 'Corrígelos'} en la lista de jugadores.`
   if (!esModoHcpWhs(hcpCalcMode)) {
     return `Sin hándicap inscrito: ${nombres}. Su neto puede salir mal. ${corrige}`
   }

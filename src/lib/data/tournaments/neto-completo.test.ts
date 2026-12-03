@@ -26,7 +26,12 @@ describe('vistaPublica con publicaNetoCompleto', () => {
   })
   it('pero sus filas individuales viajan en bruto: el neto público es el del match, no el de cada jugador', () => {
     expect(vistaPublica({ ...base, publicaNetoCompleto: true })).toMatchObject({ filasSoloBruto: true, modoFilas: 'gross', formatoFilas: 'match_play' })
-    expect(vistaPublica({ ...base, publicaNetoCompleto: true, visorConSesion: true })).toMatchObject({ filasSoloBruto: false, modoFilas: 'neto' })
+  })
+  it('con sesión, las filas del match play neto también van en bruto (el match sigue neto); en bola compartida y legacy, no', () => {
+    const conSesion = { ...base, publicaNetoCompleto: true, visorConSesion: true }
+    expect(vistaPublica(conSesion)).toMatchObject({ filasSoloBruto: true, modoFilas: 'gross', modo: 'neto', sinNeto: false, ocultaHandicap: false })
+    expect(vistaPublica({ ...conSesion, formatoJuego: 'scramble' })).toMatchObject({ filasSoloBruto: false, modoFilas: 'neto' })
+    expect(vistaPublica({ ...conSesion, caminoRondaLibre: false })).toMatchObject({ filasSoloBruto: false, modoFilas: 'neto' })
   })
   it('sin el predicado sigue la regla de siempre: solo bruto', () => {
     expect(vistaPublica(base)).toMatchObject({ sinNeto: true, soloBruto: true, modo: 'gross' })

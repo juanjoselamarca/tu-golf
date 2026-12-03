@@ -44,6 +44,7 @@ function editor(over: Partial<UseHcpEditorReturn> = {}): UseHcpEditorReturn {
     cancel: vi.fn(),
     guardando: new Set<string>(),
     save: vi.fn(),
+    salir: vi.fn(),
     ...over,
   }
 }
@@ -132,7 +133,7 @@ describe('ResumenTab · uso en cancha', () => {
     const { rerender } = render(
       <ResumenTab board={board([fila('p1', 'Ana', -2)])} roster={[jugador('p1', -2)]} hcpEditor={editor()} hcpCalcMode="whs" />,
     )
-    const boton = screen.getByRole('button', { name: '+2.0' })
+    const boton = screen.getByRole('button', { name: /Editar índice de .*: \+2\.0$/ })
     expect(boton.style.minHeight).toBe('44px')
     expect(boton.style.fontSize).toBe('16px')
     rerender(
@@ -159,7 +160,7 @@ describe('ResumenTab · editar el handicap en el DOM', () => {
   ])('tipear %s guarda %p', async (texto, valor) => {
     updatePlayerHandicap.mockClear()
     render(<ResumenConEditor roster={[jugador('p1', -2)]} />)
-    fireEvent.click(screen.getByRole('button', { name: '+2.0' }))
+    fireEvent.click(screen.getByRole('button', { name: /Editar índice de .*: \+2\.0$/ }))
     const input = screen.getByRole('textbox', { name: 'Índice de inscripción' }) as HTMLInputElement
     // Precarga igual que el botón: "+2.0", no "+2".
     expect(input.value).toBe('+2.0')
@@ -178,11 +179,11 @@ describe('ResumenTab · editar el handicap en el DOM', () => {
     let soltar: (v: number) => void = () => {}
     updatePlayerHandicap.mockImplementationOnce(() => new Promise<number>((r) => { soltar = r }))
     render(<ResumenConEditorDos />)
-    fireEvent.click(screen.getByRole('button', { name: '+2.0' }))
+    fireEvent.click(screen.getByRole('button', { name: /Editar índice de .*: \+2\.0$/ }))
     const inputA = screen.getByRole('textbox', { name: 'Índice de inscripción' }) as HTMLInputElement
     fireEvent.change(inputA, { target: { value: '12' } })
     fireEvent.blur(inputA)
-    fireEvent.click(screen.getByRole('button', { name: '8.0' }))
+    fireEvent.click(screen.getByRole('button', { name: /Editar índice de .*: 8\.0$/ }))
     const inputB = screen.getByRole('textbox', { name: 'Índice de inscripción' }) as HTMLInputElement
     expect(inputB.value).toBe('8.0')
     expect(inputB.disabled).toBe(false)
@@ -201,7 +202,7 @@ describe('ResumenTab · editar el handicap en el DOM', () => {
     let soltar: (v: number) => void = () => {}
     updatePlayerHandicap.mockImplementationOnce(() => new Promise<number>((r) => { soltar = r }))
     render(<ResumenConEditor roster={[jugador('p1', -2)]} />)
-    fireEvent.click(screen.getByRole('button', { name: '+2.0' }))
+    fireEvent.click(screen.getByRole('button', { name: /Editar índice de .*: \+2\.0$/ }))
     const input = screen.getByRole('textbox', { name: 'Índice de inscripción' }) as HTMLInputElement
     fireEvent.change(input, { target: { value: '12' } })
     fireEvent.keyDown(input, { key: 'Enter' })
