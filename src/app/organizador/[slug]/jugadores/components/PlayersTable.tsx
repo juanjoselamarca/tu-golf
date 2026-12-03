@@ -62,7 +62,7 @@ export function PlayersTable({
   // Con el torneo cerrado la categoría es texto: la copa lee el lado en vivo (la ruta también lo rechaza).
   const admiteCambios = torneoAdmiteCambiosDeInscritos(tournamentStatus)
   const eligeCategoria = categories.length >= 2 && admiteCambios
-  const { rotulo: rotuloHcp, formatear } = presentacionHandicapInscrito(hcpCalcMode)
+  const { rotulo: rotuloColumna, formatear } = presentacionHandicapInscrito(hcpCalcMode)
   const [loadingPlayerId, setLoadingPlayerId] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
@@ -176,7 +176,7 @@ export function PlayersTable({
           <table role="table" className="block sm:table" style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead role="rowgroup" className="sr-only sm:not-sr-only sm:table-header-group">
               <tr role="row" style={{ borderBottom: '1px solid var(--border)' }}>
-                {['#', 'Nombre', rotuloHcp, 'Categoría', 'Grupo', ''].map((h) => (
+                {['#', 'Nombre', rotuloColumna, 'Categoría', 'Grupo', ''].map((h) => (
                   <th key={h} role="columnheader" style={{ padding: '10px 16px', textAlign: 'left', fontSize: '12px', color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.05em', fontWeight: 600 }}>
                     {h}
                   </th>
@@ -211,7 +211,7 @@ export function PlayersTable({
                     )}
                   </td>
                   <td role="cell" className="px-4 py-2 sm:py-3" style={{ color: 'var(--brand-on-bg)', fontSize: '14px', fontWeight: 600, fontFamily: '"DM Mono", monospace' }}>
-                    <RotuloMovil>{rotuloHcp}</RotuloMovil>
+                    <RotuloMovil>{rotuloColumna}</RotuloMovil>
                     {/* Retirado o descalificado: texto. En bola compartida, corregirlo movería el hándicap del equipo. */}
                     {admiteCambios && inscritoAprobado(p.status) ? (
                       <CeldaHandicapInscrito
