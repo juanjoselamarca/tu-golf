@@ -58,6 +58,13 @@ beforeEach(() => {
 })
 
 describe('useHcpEditor', () => {
+  it.each([['12.4', 12.4], ['', null]])('salir sin cambiar nada (%j) cierra sin guardar ni avisar', async (texto, actual) => {
+    const { result } = await editar(texto, {}, actual)
+    expect(updatePlayerHandicap).not.toHaveBeenCalled()
+    expect(showWarning).not.toHaveBeenCalled()
+    expect(result.current.editingId).toBeNull()
+  })
+
   it.each([
     ['-2', -2],
     ['-2.4', -2.4],
@@ -86,7 +93,7 @@ describe('useHcpEditor', () => {
   it.each(['55', '54.1', '-10.1', '-59', 'abc', '', '60'])(
     'WHS: rechaza %p sin tocar la base, con el mensaje canónico',
     async (texto) => {
-      const { onSaved } = await editar(texto)
+      const { onSaved } = await editar(texto, {}, 12.4)
       expect(updatePlayerHandicap).not.toHaveBeenCalled()
       expect(onSaved).not.toHaveBeenCalled()
       expect(showWarning).toHaveBeenCalledWith('Índice inválido', MENSAJE_INDICE_FUERA_DE_RANGO)

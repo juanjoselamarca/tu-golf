@@ -1,4 +1,5 @@
-// Edición inline del handicap de inscripción desde el tab Resumen (Scoring → Resumen).
+// Edición inline del handicap de inscripción: en la tabla de jugadores del panel (antes de iniciar y en juego)
+// y en Scoring → Resumen. La celda es `CeldaHandicapInscrito`.
 // Persistencia vía la ruta del servidor (`updatePlayerHandicap`), que con el torneo
 // iniciado lleva la corrección a la tarjeta del grupo y al hándicap del equipo.
 // El caller decide qué refrescar al guardar (roster local + board del Resumen, que
@@ -11,7 +12,6 @@ import {
   HandicapCambiadoError,
   HandicapNoGuardadoError,
   updatePlayerHandicap,
-  type ScoringCourse,
 } from '@/lib/data/tournaments/scoring'
 import {
   courseDataDeInscripcion,
@@ -30,7 +30,7 @@ interface UseHcpEditorArgs {
   /** `tournaments.hcp_calc_mode`: en WHS la columna guarda el ÍNDICE; en raw, el course handicap. */
   hcpCalcMode: string | null | undefined
   /** Cancha de la ronda 1: en raw el rango creíble sale de SU fórmula. */
-  course: ScoringCourse | null
+  course: Parameters<typeof courseDataDeInscripcion>[0]
   /** Otro cambio del mismo hándicap llegó primero (409): recargar lo que muestra el panel. */
   onConflicto: () => void
 }
@@ -41,6 +41,8 @@ export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }
   const [editValue, setEditValue] = useState('')
   // Lo que el organizador VIO al abrir el editor: la ruta lo exige para no pisar otro cambio.
   const [esperado, setEsperado] = useState<number | null>(null)
+  // El texto con que se abrió: salir sin cambiarlo no guarda ni avisa (tocar por error la celda de otro jugador).
+  const [textoInicial, setTextoInicial] = useState('')
   // Blur y Enter llaman los dos a `save`: el segundo, con el mismo esperado, sería un 409 falso.
   // El ref corta la reentrada en el mismo tick; `guardando` deshabilita el input y lo muestra.
   // Ambos son POR JUGADOR: mientras se guarda A (blur) el organizador ya puede estar editando B.
@@ -62,7 +64,9 @@ export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }
     setEditingId(playerId)
     setEsperado(current)
     // Se precarga exactamente como se muestra ("+2.0"), no como lo guarda la base ("-2").
-    setEditValue(current == null ? '' : formatear(current))
+    const texto = current == null ? '' : formatear(current)
+    setEditValue(texto)
+    setTextoInicial(texto)
   }, [formatear])
 
   const cancel = useCallback(() => setEditingId(null), [])
@@ -71,6 +75,10 @@ export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }
   const save = useCallback(
     async (playerId: string) => {
       if (enVuelo.current.has(playerId)) return
+      if (editValue.trim() === textoInicial) {
+        cerrarSi(playerId)
+        return
+      }
       // "+2" (notación del golf) y "-2" (como lo guarda la app) son el mismo plus.
       const value = parsearHandicap(editValue)
       if (!esHandicapDeInscripcionValido(value, rango)) {
@@ -113,7 +121,7 @@ export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }
         cerrarSi(playerId)
       }
     },
-    [cerrarSi, editValue, enFrase, esperado, onConflicto, onSaved, rango, rotulo, showError, showSuccess, showWarning, slug],
+    [cerrarSi, editValue, enFrase, esperado, onConflicto, onSaved, rango, rotulo, showError, showSuccess, showWarning, slug, textoInicial],
   )
 
   return { editingId, editValue, setEditValue, startEdit, cancel, save, guardando }

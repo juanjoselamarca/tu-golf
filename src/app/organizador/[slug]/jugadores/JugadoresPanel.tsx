@@ -26,6 +26,7 @@ import { PuntajeDeLaCopaSection } from './components/PuntajeDeLaCopaSection'
 import { isMatchPlayFormat, isSharedBallFormat, resolveFormatoJuego } from '@/golf/formats'
 import { PlayersTable } from './components/PlayersTable'
 import { useCategoriaDeInscrito } from './hooks/useCategoriaDeInscrito'
+import { useHcpEditor } from '../scoring/hooks/useHcpEditor'
 import { firmaDeParejas, useHandicapDeParejas } from './hooks/useHandicapDeParejas'
 import { TournamentActionsBar } from './components/TournamentActionsBar'
 import { AccionesDeGestion } from './components/AccionesDeGestion'
@@ -140,22 +141,33 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   const tees = useTees({ slug: tournament.slug, courseId: tournament.course_id })
   const mostrarTees = tees.courseTees.length > 0 && (torneoSinEmpezar(tournamentStatus) || teesManualMode)
   const [playersWithTees, setPlayersWithTees] = useState<PlayerRow[]>([])
-  // La categoría define el tee por defecto: tras cambiarla se recargan los tees asignados.
-  const [categoriasCambiadas, setCategoriasCambiadas] = useState(0)
+  // La sección de tees lleva su propia lista (tee por defecto de la categoría, índice y HCP): tras cambiar la
+  // categoría o el hándicap de un inscrito se relee.
+  const [inscritosCambiados, setInscritosCambiados] = useState(0)
   const categoria = useCategoriaDeInscrito({
     slug: tournament.slug, categories, setPlayers, tournamentStatus,
-    onGuardada: () => setCategoriasCambiadas((n) => n + 1),
+    onGuardada: () => setInscritosCambiados((n) => n + 1),
+  })
+  const hcpEditor = useHcpEditor({
+    slug: tournament.slug,
+    hcpCalcMode: tournament.hcp_calc_mode,
+    course: tournament.courses ?? null,
+    onSaved: (playerId, value) => {
+      setPlayers((prev) => prev.map((p) => (p.id === playerId ? { ...p, handicap_at_registration: value } : p)))
+      setInscritosCambiados((n) => n + 1)
+    },
+    onConflicto: () => void fetchPlayers(),
   })
   useEffect(() => {
     if (!mostrarTees) return
     const supabase = createClient()
-    // Una recarga por categoría guardada: solo la última vigente escribe (no gana la que llega al final).
+    // Una recarga por cambio guardado: solo la última vigente escribe (no gana la que llega al final).
     let vigente = true
     void listPlayers(supabase, tournament.id)
       .then((r) => { if (vigente) setPlayersWithTees(r) })
       .catch(() => { /* swallow: motor sigue funcionando con fallback */ })
     return () => { vigente = false }
-  }, [mostrarTees, tournament.id, players.length, categoriasCambiadas])
+  }, [mostrarTees, tournament.id, players.length, inscritosCambiados])
 
   // Hándicap de pareja (scramble/foursome, LB Open): el calculado y el del comité, antes de iniciar.
   const parejasActivas = isSharedBallFormat(resolveFormatoJuego(tournament)) && torneoSinEmpezar(tournamentStatus)
@@ -279,6 +291,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
           groups={groups}
           tournamentStatus={tournamentStatus}
           hcpCalcMode={tournament.hcp_calc_mode}
+          hcpEditor={hcpEditor}
           getPlayerGroupId={getPlayerGroupId}
           notaGruposFijos={notaGruposFijos}
           onAssignPlayer={handleAssignPlayer}

@@ -6,6 +6,8 @@ import { inputStyle } from '../styles'
 import type { Category, Player, TournamentGroup } from '../types'
 import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
 import { torneoAdmiteCambiosDeInscritos } from '@/golf/tournament-status'
+import { CeldaHandicapInscrito } from '../../components/CeldaHandicapInscrito'
+import type { UseHcpEditorReturn } from '../../scoring/hooks/useHcpEditor'
 
 type StatusFilter = 'all' | 'approved' | 'withdrawn' | 'disqualified'
 
@@ -22,6 +24,8 @@ interface Props {
   tournamentStatus: string
   /** `tournaments.hcp_calc_mode`: decide si lo inscrito es índice o hándicap. */
   hcpCalcMode: string | null | undefined
+  /** Editor del hándicap inscrito: el organizador lo corrige acá mismo, también antes de iniciar (LB Open). */
+  hcpEditor: UseHcpEditorReturn
   getPlayerGroupId: (playerId: string) => string
   /** Con los grupos fijos (`notaDeGruposFijos`), por qué el grupo de cada jugador ya no se cambia: se
    *  muestra como texto, no como select (#810). `null` = todavía se rearman. */
@@ -47,12 +51,13 @@ interface Props {
  *  página pública "HCP 9" (el hándicap de cancha real). En un torneo WHS lo
  *  inscrito es el índice; en uno 'raw' (viejo), un hándicap ya convertido. */
 export function PlayersTable({
-  players, groups, tournamentStatus, hcpCalcMode,
+  players, groups, tournamentStatus, hcpCalcMode, hcpEditor,
   getPlayerGroupId, notaGruposFijos, onAssignPlayer, categories, onAssignCategory, guardandoCategoriaIds,
   onWithdraw, onDisqualify,
 }: Props) {
   // Con el torneo cerrado la categoría es texto: la copa lee el lado en vivo (la ruta también lo rechaza).
-  const eligeCategoria = categories.length >= 2 && torneoAdmiteCambiosDeInscritos(tournamentStatus)
+  const admiteCambios = torneoAdmiteCambiosDeInscritos(tournamentStatus)
+  const eligeCategoria = categories.length >= 2 && admiteCambios
   const { rotulo: rotuloHcp, formatear } = presentacionHandicapInscrito(hcpCalcMode)
   const [loadingPlayerId, setLoadingPlayerId] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
@@ -194,7 +199,17 @@ export function PlayersTable({
                       <span style={{ marginLeft: '8px', fontSize: '12px', fontWeight: 700, padding: '2px 6px', borderRadius: '4px', background: 'var(--error-bg)', color: 'var(--error-fg)', letterSpacing: '0.05em' }}>DQ</span>
                     )}
                   </td>
-                  <td style={{ padding: '12px 16px', color: 'var(--brand-on-bg)', fontSize: '14px', fontWeight: 600, fontFamily: '"DM Mono", monospace' }}>{p.handicap_at_registration != null ? formatear(p.handicap_at_registration) : '—'}</td>
+                  <td style={{ padding: '12px 16px', color: 'var(--brand-on-bg)', fontSize: '14px', fontWeight: 600, fontFamily: '"DM Mono", monospace' }}>
+                    {admiteCambios ? (
+                      <CeldaHandicapInscrito
+                        playerId={p.id}
+                        nombre={p.profiles?.name ?? p.player_name ?? 'jugador'}
+                        inscrito={p.handicap_at_registration}
+                        editor={hcpEditor}
+                        hcpCalcMode={hcpCalcMode}
+                      />
+                    ) : p.handicap_at_registration != null ? formatear(p.handicap_at_registration) : '—'}
+                  </td>
                   <td style={{ padding: '12px 16px', color: 'var(--text-2)', fontSize: '13px' }}>
                     {eligeCategoria ? (
                       <select
