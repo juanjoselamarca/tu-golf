@@ -81,6 +81,44 @@ async function iniciar(p: Page, b: Bitacora, nombre: string): Promise<string> {
 }
 
 /** Ryder: 6 matches de 2, lado Junior/Senior en el panel (#962), Capitanes vale 2, iniciar. */
+/**
+ * El comité corrige un índice en la tabla de jugadores (teléfono): lo cambia con Enter y lo deja como estaba, para que
+ * el oráculo siga valiendo. Con fotos de la celda en reposo y en edición, claro y oscuro.
+ */
+async function corregirIndiceEnLaTabla(p: Page, b: Bitacora, clave: string, momento: string) {
+  const { nombre } = jugador(clave)
+  const boton = () => p.getByRole('button', { name: new RegExp(`^Editar índice de ${nombre}: `) })
+  const campo = p.getByRole('textbox', { name: 'Índice de inscripción' })
+  if (!(await boton().count())) return b.hallazgo({ sev: 'P1', rol: 'organizador', que: `No se puede corregir el índice de ${nombre} en la tabla (${momento})` })
+  const original = ((await boton().textContent()) ?? '').trim()
+  const tema = (t: string) => p.evaluate((v) => document.documentElement.setAttribute('data-theme', v), t)
+  const antes = (await p.evaluate(() => document.documentElement.getAttribute('data-theme'))) ?? 'light'
+  const guardar = async (texto: string) => {
+    await boton().click()
+    await campo.fill(texto)
+    const put = p.waitForResponse((res) => res.url().includes('/handicap') && res.request().method() === 'PUT')
+    await campo.press('Enter')
+    const res = await put
+    if (!res.ok()) b.hallazgo({ sev: 'P0', rol: 'organizador', que: `Corregir el índice de ${nombre} (${momento}) respondió ${res.status()}` })
+    await boton().waitFor()
+  }
+  for (const t of ['light', 'dark']) {
+    await tema(t)
+    await boton().evaluate((el) => el.scrollIntoView({ block: 'center' }))
+    await p.screenshot({ path: join(evidenciaDir(), `34-indice-${momento}-${t}-reposo.png`) })
+    await boton().click()
+    await p.screenshot({ path: join(evidenciaDir(), `34-indice-${momento}-${t}-edicion.png`) })
+    await campo.press('Escape')
+  }
+  await tema(antes)
+  await guardar('30.5')
+  const visto = ((await boton().textContent()) ?? '').trim()
+  if (visto !== '30.5') b.hallazgo({ sev: 'P1', rol: 'organizador', que: `Índice de ${nombre} corregido a 30.5 y la tabla muestra ${visto}` })
+  await guardar(original)
+  const final = ((await boton().textContent()) ?? '').trim()
+  if (final !== original) b.hallazgo({ sev: 'P0', rol: 'organizador', que: `Índice de ${nombre} devuelto a ${original} y la tabla muestra ${final}` })
+}
+
 export async function armarRyder(p: Page, b: Bitacora, ev: Evento) {
   await p.goto(ev.ryder)
   await crearGrupos(p, b, MATCHES.map((_, k) => nombreMatch(k)))
@@ -95,6 +133,7 @@ export async function armarRyder(p: Page, b: Bitacora, ev: Evento) {
   }
   await asignarTees(p, b, MATCHES.flatMap((m) => [m.junior, m.senior]), 'ryder')
   await foto(p, '33-ryder-matches-armados')
+  await corregirIndiceEnLaTabla(p, b, MATCHES[0].junior, 'antes')
   await p.getByRole('switch', { name: 'Puntaje personalizado' }).click()
   await p.waitForTimeout(1500)
   await p.getByRole('button', { name: 'Capitanes vale 2 puntos' }).click()
@@ -103,6 +142,10 @@ export async function armarRyder(p: Page, b: Bitacora, ev: Evento) {
   await foto(p, '35-ryder-capitanes-vale-2')
   await iniciar(p, b, 'ryder')
   await foto(p, '36-ryder-iniciado')
+  // Iniciado, el panel salta a Tarjetas: la tabla de inscritos queda en «Jugadores».
+  await p.goto(`/organizador/${slugDe(p.url())}/jugadores`)
+  await p.getByRole('button', { name: /^Editar índice de / }).first().waitFor({ timeout: 20_000 }).catch(() => {})
+  await corregirIndiceEnLaTabla(p, b, MATCHES[0].junior, 'en-juego')
 }
 
 /**
