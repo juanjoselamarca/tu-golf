@@ -11,6 +11,7 @@ import type { ScorecardHole, ScorecardProps } from '@/components/Scorecard'
 import { ChevronDown } from '@/components/icons'
 import { hasPlayData } from '@/golf/leaderboard/board-rules'
 import { hoyosDeLaVuelta } from '@/golf/courses/vueltas'
+import { hoyosJugadosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { AvisoHcpPct } from '@/components/AvisoHcpPct'
 import { formatearHandicap } from '@/golf/handicap-index-range'
 import { redondearHandicapWHS } from '@/golf/core/stroke-index'
@@ -101,8 +102,14 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
   const resolvedHoles: ScorecardHole[] = hoyosDeLaVuelta(courseHoles ?? [], totalHoyos)
   // Los hoyos contra los que se pinta la tarjeta de UN jugador: los de la
   // ronda a la que pertenecen sus `scores` (multi-ronda con canchas distintas).
-  const holesFor = (p: Player): ScorecardHole[] =>
-    (p.latestRound != null && courseHolesByRound?.get(p.latestRound)) || resolvedHoles
+  // Solo los hoyos que juega esa ronda: el catálogo trae los 18, y una tarjeta de 9 con los 18 muestra nueve en
+  // blanco y reparte los golpes entre 18 hoyos (otro neto que el de la tabla). `scores` trae un lugar por hoyo de
+  // SU ronda. Este board siempre parte en el 1 (`puedeSalirPorElDiez`: por el 10 solo bola compartida).
+  const holesFor = (p: Player): ScorecardHole[] => {
+    const holes = (p.latestRound != null && courseHolesByRound?.get(p.latestRound)) || resolvedHoles
+    const juega = new Set(hoyosJugadosDeLaRonda(1, p.scores?.length || totalHoyos))
+    return holes.filter((h) => juega.has(h.numero))
+  }
 
   // Columna HCP sólo si algún jugador tiene un handicap que mostrar: sin sesión, en
   // la vista bruta, no viaja ninguno, y una cabecera sobre celdas vacías es ruido.
