@@ -62,16 +62,6 @@ export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }
   // Rótulo y formato del panel (Índice en WHS, HCP en el resto): el editor habla igual que la columna.
   const { rotulo, enFrase, formatear } = useMemo(() => presentacionHandicapInscrito(hcpCalcMode), [hcpCalcMode])
 
-  const startEdit = useCallback((playerId: string, current: number | null) => {
-    editandoRef.current = playerId
-    setEditingId(playerId)
-    setEsperado(current)
-    // Se precarga exactamente como se muestra ("+2.0"), no como lo guarda la base ("-2").
-    const texto = current == null ? '' : formatear(current)
-    setEditValue(texto)
-    setTextoInicial(texto)
-  }, [formatear])
-
   const cancel = useCallback(() => {
     editandoRef.current = null
     setEditingId(null)
@@ -149,13 +139,25 @@ export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }
     (playerId: string) => {
       if (enVuelo.current.has(playerId)) return
       // El navegador puede avisar que la casilla perdió el foco al desmontarla tras guardar: ya no se edita.
-      // Con OTRA fila abierta sí se guarda: en el iPhone el blur puede llegar después de abrir la siguiente.
-      if (editandoRef.current === null) return
+      if (editandoRef.current !== playerId) return
       if (editValue.trim() === textoInicial && !pendientes.current.has(playerId)) cerrarSi(playerId)
       else void save(playerId)
     },
     [cerrarSi, editValue, save, textoInicial],
   )
+
+  const startEdit = useCallback((playerId: string, current: number | null) => {
+    // En el iPhone tocar otro número puede no avisar que la casilla anterior perdió el foco: se guarda acá.
+    const abierta = editandoRef.current
+    if (abierta !== null && abierta !== playerId) salir(abierta)
+    editandoRef.current = playerId
+    setEditingId(playerId)
+    setEsperado(current)
+    // Se precarga exactamente como se muestra ("+2.0"), no como lo guarda la base ("-2").
+    const texto = current == null ? '' : formatear(current)
+    setEditValue(texto)
+    setTextoInicial(texto)
+  }, [formatear, salir])
 
   return { editingId, editValue, setEditValue, startEdit, cancel, save, salir, guardando }
 }

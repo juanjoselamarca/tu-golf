@@ -256,6 +256,19 @@ describe('useHcpEditor', () => {
     expect(showError).not.toHaveBeenCalled()
   })
 
+  it('abrir otra fila sin blur (iPhone) guarda la anterior una sola vez, aunque el blur llegue después', async () => {
+    updatePlayerHandicap.mockClear()
+    updatePlayerHandicap.mockResolvedValueOnce({ value: 12, tarjetaPendiente: false })
+    const { result } = renderHook(() => useHcpEditor({ slug: 's', onSaved: vi.fn(), hcpCalcMode: 'whs', course: null, onConflicto: vi.fn() }))
+    act(() => result.current.startEdit('p1', 10))
+    act(() => result.current.setEditValue('12'))
+    const salirDeP1 = result.current.salir
+    await act(async () => { result.current.startEdit('p2', 20); salirDeP1('p1') })
+    expect(updatePlayerHandicap).toHaveBeenCalledTimes(1)
+    expect(updatePlayerHandicap).toHaveBeenCalledWith('s', 'p1', 12, 10, expect.anything())
+    expect(result.current.editingId).toBe('p2')
+  })
+
   it('con la tarjeta pendiente, salir sin cambiar el texto reintenta; resuelta, solo cierra', async () => {
     updatePlayerHandicap
       .mockResolvedValueOnce({ value: 12, tarjetaPendiente: true })
