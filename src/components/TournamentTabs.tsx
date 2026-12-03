@@ -9,6 +9,7 @@ import Scorecard from '@/components/Scorecard'
 import { formatScoreDelRanking } from '@/golf/leaderboard/formato-score'
 import type { ScorecardHole, ScorecardProps } from '@/components/Scorecard'
 import { ChevronDown } from '@/components/icons'
+import { isMatchPlayFormat } from '@/golf/formats'
 import { hasPlayData } from '@/golf/leaderboard/board-rules'
 import { hoyosDeLaVuelta } from '@/golf/courses/vueltas'
 import { hoyosJugadosDeLaRonda } from '@/golf/core/hoyos-jugados'
@@ -350,14 +351,16 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
                       <Scorecard
                         holes={holesFor(p)}
                         scores={scoresRecord}
-                        {...(p.hcp == null
+                        {...(p.hcp == null || isMatchPlayFormat(formato)
+                          // Match play: en bruto. El match reparte la DIFERENCIA de hándicaps con la tabla del que
+                          // recibe; esta tarjeta individual repartiría el hándicap completo y lo contradiría.
                           // Handicap oculto a este visor: la tarjeta muestra sólo golpes brutos.
                           // Sin el handicap no se puede repartir golpes hoyo a hoyo, y un neto o
                           // unos puntos netos recalculados con 0 serían falsos.
                           ? {
                               courseHandicap: 0,
                               modo: 'gross' as const,
-                              formato: (formato === 'stableford' && modoJuego === 'neto' ? 'stroke_play' : formato ?? 'stroke_play') as ScorecardProps['formato'],
+                              formato: (isMatchPlayFormat(formato) || (formato === 'stableford' && modoJuego === 'neto') ? 'stroke_play' : formato ?? 'stroke_play') as ScorecardProps['formato'],
                             }
                           : {
                               courseHandicap: redondearHandicapWHS(p.hcp),
