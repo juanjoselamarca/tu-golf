@@ -9,12 +9,13 @@ import { COPY_CLASIFICACION_BRUTA, COPY_SOLO_BRUTO_CTA, COPY_SOLO_BRUTO_ERROR } 
 /**
  * `volverA`: a dónde vuelve el login (por defecto, el torneo `slug`; la ronda libre
  * pasa `/ronda-libre/<codigo>`). `error`: el visor tiene sesión pero el neto no
- * cargó: en vez del CTA de login, el aviso de reintento.
+ * cargó: en vez del CTA de login, el aviso de reintento. `sinCta`: iniciar sesión no cambia estas filas (match play
+ * neto: el neto es el del match), así que solo se rotula la tabla.
  */
-export type AvisoSoloBrutoProps = ({ slug: string } | { volverA: string }) & { error?: boolean }
+export type AvisoSoloBrutoProps = ({ slug: string } | { volverA: string }) & { error?: boolean; sinCta?: boolean }
 
 export function AvisoSoloBruto(props: AvisoSoloBrutoProps) {
-  const { error = false } = props
+  const { error = false, sinCta = false } = props
   const volverA = 'volverA' in props ? props.volverA : `/torneo/${props.slug}`
   return (
     <p
@@ -32,8 +33,8 @@ export function AvisoSoloBruto(props: AvisoSoloBrutoProps) {
       }}
     >
       <span style={{ fontWeight: 600 }}>{COPY_CLASIFICACION_BRUTA}</span>
-      <span aria-hidden="true">·</span>
-      {error ? (
+      {!sinCta && <span aria-hidden="true">·</span>}
+      {sinCta ? null : error ? (
         <span>{COPY_SOLO_BRUTO_ERROR}</span>
       ) : (
       <Link

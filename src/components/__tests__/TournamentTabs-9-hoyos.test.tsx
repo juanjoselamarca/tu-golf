@@ -17,7 +17,7 @@ function abrir(hoyos: number, courseHolesByRound?: Map<number, typeof catalogo>,
     status: 'F', scores: Array.from({ length: hoyos }, () => 6), claveEmpate: '0#0', latestRound: 1,
   }
   const r = render(
-    <TournamentTabs players={[p]} groups={[]} modoJuego="neto" totalHoyos={hoyos} isLive={false}
+    <TournamentTabs players={[p]} groups={[]} modoJuego={formato === 'match_play' ? 'gross' : 'neto'} totalHoyos={hoyos} isLive={false}
       gwi={{ jugadores: [], results: [] }} playerIdToIndex={{}} formato={formato}
       courseHoles={catalogo} courseHolesByRound={courseHolesByRound} />,
   )

@@ -426,6 +426,25 @@ async function jugarSalida(browser: Browser, b: Bitacora, ev: Evento, salida: nu
   }
 }
 
+/** Match play neto con sesión: la fila individual y su tarjeta van las dos en bruto (nunca una neta y la otra no). */
+async function tarjetaIndividualConSesion(ctx: BrowserContext, b: Bitacora, ev: Evento) {
+  const p = await ctx.newPage()
+  try {
+    await p.goto(`/torneo/${ev.slugRyder}`)
+    const fila = p.getByTestId('celda-hcp').first()
+    await fila.waitFor({ timeout: 15_000 })
+    const rotulada = await p.getByText('Clasificación bruta', { exact: true }).count()
+    await foto(p, '72-ryder-tabla-con-sesion')
+    await fila.click()
+    await p.waitForTimeout(800)
+    await foto(p, '72-ryder-fila-y-tarjeta-con-sesion')
+    if (!rotulada) b.hallazgo({ sev: 'P1', rol: 'jugador con sesión', que: 'La tabla individual del Ryder no dice «Clasificación bruta»', evidencia: '72-ryder-fila-y-tarjeta-con-sesion.png' })
+  } catch (e) {
+    b.hallazgo({ sev: 'P1', rol: 'jugador con sesión', que: `No se pudo abrir la tarjeta individual del Ryder: ${String(e).slice(0, 160)}`, evidencia: '72-ryder-fila-y-tarjeta-con-sesion.png' })
+  }
+  await p.close()
+}
+
 /** Espectadores refrescando mientras se juega: anónimo (portada y en vivo de cada torneo), un jugador que no anota y
  *  el organizador. Guarda el texto y la API de cada vuelta para ver que los números se mueven. */
 async function espectadores(browser: Browser, b: Bitacora, ev: Evento, org: Page, hecho: { v: boolean }) {
@@ -467,6 +486,7 @@ async function espectadores(browser: Browser, b: Bitacora, ev: Evento, org: Page
       const r = await anon.request.get(`/api/torneo/${slug}/live`).catch(() => null)
       if (r) writeFileSync(join(dir, `${String(vuelta).padStart(2, '0')}-api-${slug === ev.slugRyder ? 'ryder' : 'ph'}.json`), `${r.status()}\n${await r.text()}`)
     }
+    if (vuelta === 3) await tarjetaIndividualConSesion(jug, b, ev)
     if (ultima) break
     vuelta++
     for (let s = 0; s < 8 && !hecho.v; s++) await new Promise((r) => setTimeout(r, 1000))

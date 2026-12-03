@@ -149,7 +149,8 @@ export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }
     (playerId: string) => {
       if (enVuelo.current.has(playerId)) return
       // El navegador puede avisar que la casilla perdió el foco al desmontarla tras guardar: ya no se edita.
-      if (editandoRef.current !== playerId) return
+      // Con OTRA fila abierta sí se guarda: en el iPhone el blur puede llegar después de abrir la siguiente.
+      if (editandoRef.current === null) return
       if (editValue.trim() === textoInicial && !pendientes.current.has(playerId)) cerrarSi(playerId)
       else void save(playerId)
     },

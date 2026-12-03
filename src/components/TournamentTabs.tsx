@@ -351,8 +351,8 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
                       <Scorecard
                         holes={holesFor(p)}
                         scores={scoresRecord}
-                        {...(p.hcp == null || isMatchPlayFormat(formato)
-                          // Match play: en bruto. El match reparte la DIFERENCIA de hándicaps con la tabla del que
+                        {...(p.hcp == null || (isMatchPlayFormat(formato) && modoJuego === 'gross')
+                          // Match play con las filas en bruto: la tarjeta también. El match reparte la DIFERENCIA de hándicaps con la tabla del que
                           // recibe; esta tarjeta individual repartiría el hándicap completo y lo contradiría.
                           // Handicap oculto a este visor: la tarjeta muestra sólo golpes brutos.
                           // Sin el handicap no se puede repartir golpes hoyo a hoyo, y un neto o
