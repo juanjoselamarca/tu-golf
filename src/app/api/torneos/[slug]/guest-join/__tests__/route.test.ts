@@ -361,6 +361,7 @@ describe('guest-join · tee de salida', () => {
     expect(ops.map(o => o.values)).toEqual(Array(escrituras).fill({ tee_id: TEE }))
     if (escrituras) expect(ops[0].filtros).toContainEqual(['is:tee_id', null])
     expect(alinear).toHaveBeenCalledTimes(aviso ? 0 : 1)
+    if (!aviso) expect(alinear).toHaveBeenCalledWith(expect.anything(), 'p-viejo')
   })
 
   it('ya inscrito sin tee: si el comité le puso uno entre medio, queda ese y se avisa', async () => {
