@@ -84,7 +84,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
   // Buscar torneo por slug
   const { data: tournament, error: torneoError } = await admin
     .from('tournaments')
-    .select('id, status, organizer_id, date_start, date_end')
+    .select('id, status, date_start, date_end')
     .eq('slug', params.slug)
     .maybeSingle()
   // "No pude preguntar" no es "no existe": 5xx reintentable (el scorer dice «Intenta de nuevo», no «no se pudo»).
