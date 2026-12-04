@@ -15,7 +15,10 @@ import { leerActividadDeSalidas } from '@/lib/data/tournaments/actividad-de-sali
 
 export const dynamic = 'force-dynamic'
 
-/** Lecturas por organizador cada 10 min: el panel pide 1 cada 30 s (20); holgura para dos pestañas y reintentos. */
+/**
+ * Lecturas por organizador y torneo cada 10 min: el panel pide 1 cada 30 s (20); holgura para dos pestañas y
+ * reintentos. Por torneo: el que sigue el Ryder y el Padre-Hijo a la vez no se queda sin uno por mirar el otro.
+ */
 const LECTURAS_POR_VENTANA = 60
 const VENTANA_MS = 10 * 60 * 1000
 
@@ -25,7 +28,7 @@ export async function GET(_req: NextRequest, props: { params: Promise<{ slug: st
     const supabase = await createServerClient()
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return NextResponse.json({ error: 'unauthorized' }, { status: 401, headers: HEADERS_PRIVADO_NO_STORE })
-    const rl = checkRateLimit(`actividad-de-salidas:${user.id}`, LECTURAS_POR_VENTANA, VENTANA_MS)
+    const rl = checkRateLimit(`actividad-de-salidas:${user.id}:${slug}`, LECTURAS_POR_VENTANA, VENTANA_MS)
     if (!rl.allowed) return NextResponse.json({ error: 'rate_limited' }, { status: 429, headers: { ...HEADERS_PRIVADO_NO_STORE, ...rateLimitHeaders(rl) } })
     const admin = createAdminClient()
     const { data: t, error } = await admin.from('tournaments').select('id, organizer_id').eq('slug', slug).maybeSingle()

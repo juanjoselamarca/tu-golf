@@ -30,8 +30,8 @@ vi.mock('@/lib/data/tournaments/actividad-de-salidas', () => ({
 
 import { GET } from './route'
 
-const params = () => ({ params: Promise.resolve({ slug: 'lb-open' }) })
-const pedir = () => GET(new NextRequest('http://x/api'), params())
+const params = (slug: string) => ({ params: Promise.resolve({ slug }) })
+const pedir = (slug = 'lb-open') => GET(new NextRequest('http://x/api'), params(slug))
 
 beforeEach(() => {
   authUser = { id: `org-${Math.random()}` }
@@ -68,5 +68,10 @@ describe('GET actividad-de-salidas', () => {
     let ultimo = 200
     for (let i = 0; i < 61; i++) ultimo = (await pedir()).status
     expect(ultimo).toBe(429)
+  })
+  it('el límite es por torneo: el organizador de dos torneos sigue viendo el otro', async () => {
+    for (let i = 0; i < 61; i++) await pedir('lb-open')
+    expect((await pedir('lb-open')).status).toBe(429)
+    expect((await pedir('padre-hijo')).status).toBe(200)
   })
 })
