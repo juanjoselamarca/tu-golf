@@ -472,7 +472,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
         {/* Filas individuales en bruto: el aviso va con la tabla individual. En match play van así para todos: sin CTA de login. */}
         {piezas.tabla && hasData && (vista.soloBruto || (vista.filasSoloBruto && !hayEquipos)) && <AvisoSoloBruto slug={params.slug} sinCta={isMatchPlayFormat(formatoJuego)} />}
         {!piezas.tabla ? null : hasData && hayEquipos ? (
-          <TeamLeaderboard teams={teamStandings} holeCount={totalHoyos} />
+          <TeamLeaderboard teams={teamStandings} holeCount={totalHoyos} formato={formatoJuego} />
         ) : hasData && players.length > 0 ? (
           <TournamentTabs
             players={players}

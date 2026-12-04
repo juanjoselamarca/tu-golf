@@ -1,12 +1,19 @@
 'use client'
 
 // src/app/torneo/[slug]/en-vivo/formats/TeamLeaderboard.tsx
-// Tabla de equipos para best_ball, scramble y foursome.
+// Tabla de equipos para best_ball, scramble y foursome (diseño v26 · 11, Padre-Hijo del LB Open):
+// POS · PAREJA/EQUIPO · NETO · GROSS · THRU. En un torneo neto la columna principal dice NETO y al lado va el bruto;
+// en la vista bruta (sin sesión en un torneo neto que no publica el neto) la principal es GROSS y no hay neto.
+// Tocar un equipo abre su tarjeta: integrantes, handicap del equipo (solo con el neto) y el hoyo a hoyo bruto.
 
+import { Fragment, useState } from 'react'
 import type { LiveTeam } from '../types'
 import { formatVsPar, formatThru, vsParColor } from './golf-format'
 import { esPrimerLugar } from '@/golf/core/posiciones'
 import { hasPlayData } from '@/golf/leaderboard/board-rules'
+import { etiquetaDeMitad } from '@/golf/core/hoyos-jugados'
+import { formatLabel } from '@/golf/core/rules'
+import ScoreSymbol from '@/components/ScoreSymbol'
 import { posicionesDeEquipos, type PosicionesPorId } from '../posiciones-en-vivo'
 
 export interface TeamLeaderboardProps {
@@ -15,141 +22,184 @@ export interface TeamLeaderboardProps {
   holeCount: number
   /** Posiciones dentro de la competencia, por id (ver IndividualLeaderboard). Sin esto, sobre `teams`. */
   posiciones?: PosicionesPorId
+  /** Formato del torneo, para la tarjeta del equipo («Scramble · HCP 4 · neto −4»). */
+  formato?: string | null
 }
 
 const EMPTY = '—'
+const SANS = "var(--font-dm-sans, 'DM Sans', sans-serif)"
+const MONO = "var(--font-dm-mono, 'DM Mono', monospace)"
 
-function joinPlayerNames(team: LiveTeam): string {
-  if (!team.players || team.players.length === 0) return '-'
-  return team.players.map((p) => p.name).join(' / ')
+/** «Pareja» si todos los equipos son de dos (Padre-Hijo); si no, «Equipo». */
+function rotuloDelEquipo(teams: LiveTeam[]): string {
+  return teams.length > 0 && teams.every((t) => t.players?.length === 2) ? 'Pareja' : 'Equipo'
 }
 
-export default function TeamLeaderboard({ teams, holeCount, posiciones }: TeamLeaderboardProps) {
+export default function TeamLeaderboard({ teams, holeCount, posiciones, formato }: TeamLeaderboardProps) {
   // El orden lo decide el motor (`rankTeamsWithCountback`): vs par, más hoyos
   // arriba entre empatados, countback cuando el grupo terminó y sin hoyos al final.
   // Re-ordenar acá por vs par perdía el countback y contradecía al podio.
   const sorted = teams
-  // Empates estilo golf con la clave del motor (T2, T2, 4); sin hoyos, sin posición.
+  // Empates estilo golf con la clave del motor (T2, T2, 4); sin hoyos, sin posición. Un empate que el countback
+  // separó (equipos que terminaron) no lleva T: es la misma clave del motor.
   const positions = posiciones ?? posicionesDeEquipos(sorted)
-
-  const tableStyle: React.CSSProperties = {
-    width: '100%',
-    borderCollapse: 'collapse',
-    fontFamily: "var(--font-dm-sans, 'DM Sans', sans-serif)",
-    fontSize: '14px',
-    color: 'var(--text)',
-  }
-  const theadStyle: React.CSSProperties = {
-    position: 'sticky',
-    top: 0,
-    background: 'var(--bg-surface)',
-    borderBottom: '1px solid var(--border-md)',
-    fontWeight: 600,
-    fontSize: '12px',
-    textTransform: 'uppercase',
-    letterSpacing: '0.04em',
-    color: 'var(--text-2)',
-  }
-  const thStyle: React.CSSProperties = { padding: '12px 8px', textAlign: 'left' }
-  const thNumStyle: React.CSSProperties = { ...thStyle, textAlign: 'right' }
-  const tdStyle: React.CSSProperties = {
-    padding: '14px 8px',
-    borderBottom: '1px solid var(--border)',
-  }
-  const tdNumStyle: React.CSSProperties = {
-    ...tdStyle,
-    textAlign: 'right',
-    fontVariantNumeric: 'tabular-nums',
-    fontFamily: "var(--font-dm-mono, 'DM Mono', monospace)",
-  }
+  const [abierto, setAbierto] = useState<string | null>(null)
 
   if (sorted.length === 0) {
     return (
-      <div
-        style={{
-          padding: '32px 16px',
-          textAlign: 'center',
-          color: 'var(--text-3)',
-          fontFamily: "var(--font-dm-sans, 'DM Sans', sans-serif)",
-          fontSize: '14px',
-        }}
-      >
+      <div style={{ padding: '32px 16px', textAlign: 'center', color: 'var(--text-3)', fontFamily: SANS, fontSize: '14px' }}>
         Aún no hay equipos con scores.
       </div>
     )
   }
 
+  const neto = sorted.some((t) => t.modo === 'neto')
+  const conGross = neto && sorted.some((t) => t.gross_vs_par !== undefined)
+  const principal = neto ? 'Neto' : sorted.some((t) => t.modo === 'gross') ? 'Gross' : 'Score'
+  const columnas = conGross ? 5 : 4
+
+  const th: React.CSSProperties = {
+    padding: '10px 6px', fontFamily: MONO, fontSize: '12px', fontWeight: 500, letterSpacing: '0.06em',
+    textTransform: 'uppercase', color: 'var(--text-2)', whiteSpace: 'nowrap',
+  }
+  const td: React.CSSProperties = { padding: '0 6px', height: '56px', borderBottom: '1px solid var(--border-md)' }
+  const num: React.CSSProperties = { ...td, textAlign: 'center', fontVariantNumeric: 'tabular-nums' }
+
   return (
-    <div style={{ overflowX: 'auto' }}>
-      <table style={tableStyle}>
-        <thead style={theadStyle}>
+    <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-md)', borderRadius: '16px', overflow: 'hidden' }}>
+      <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: SANS, color: 'var(--text)', tableLayout: 'auto' }}>
+        <thead style={{ borderBottom: '1px solid var(--border-md)' }}>
           <tr>
-            <th style={thNumStyle}>Pos</th>
-            <th style={thStyle}>Equipo</th>
-            <th style={thStyle} className="team-lb-col-jugadores">Jugadores</th>
-            <th style={thNumStyle}>Score</th>
-            <th style={{ ...thNumStyle, whiteSpace: 'nowrap' }}>
-              <span className="team-lb-apar-full">A par</span>
-              <span className="team-lb-apar-short">&#177;</span>
-            </th>
-            <th style={thNumStyle}>THRU</th>
+            <th style={{ ...th, textAlign: 'left', paddingLeft: '14px', width: '44px' }}>Pos</th>
+            <th style={{ ...th, textAlign: 'left' }}>{rotuloDelEquipo(sorted)}</th>
+            <th style={{ ...th, textAlign: 'center', width: '56px' }}>{principal}</th>
+            {conGross && <th style={{ ...th, textAlign: 'center', width: '52px' }}>Gross</th>}
+            <th style={{ ...th, textAlign: 'right', paddingRight: '14px', width: '48px' }}>Thru</th>
           </tr>
         </thead>
         <tbody>
-          {sorted.map((t, idx) => {
+          {sorted.map((t) => {
             const posicion = positions.get(t.id) ?? null
             // Sin hoyos jugados no hay score: «0 · E» parecía un equipo jugando a par (LB-15).
             const sinHoyos = !hasPlayData({ holesPlayed: t.thru })
             const isLeader = esPrimerLugar(posicion)
-            const isEvenRow = idx % 2 === 1
-            const rowStyle: React.CSSProperties = {
-              background: isLeader
-                ? 'var(--leader-row-bg)'
-                : isEvenRow
-                  ? 'var(--zebra-row-bg)'
-                  : undefined,
-            }
+            const estaAbierto = abierto === t.id
+            const alternar = () => setAbierto(estaAbierto ? null : t.id)
             return (
-              <tr key={t.id} style={rowStyle}>
-                <td style={tdNumStyle}>{posicion ?? '—'}</td>
-                <td style={tdStyle}>
-                  <span style={{ fontWeight: isLeader ? 700 : 600 }}>{t.name}</span>
-                  {/* En el celular los jugadores van bajo el equipo: con su propia columna el nombre se partía en 3 líneas. */}
-                  {t.players?.length > 0 && (
-                    <span className="team-lb-jugadores-inline" style={{ fontSize: '13px', color: 'var(--text-2)', marginTop: '2px' }}>
-                      {joinPlayerNames(t)}
-                    </span>
+              <Fragment key={t.id}>
+                <tr onClick={alternar} style={{ cursor: 'pointer', background: isLeader ? 'var(--leader-row-bg)' : undefined }}>
+                  <td style={{ ...td, paddingLeft: '14px', fontSize: '16px', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: isLeader ? 'var(--brand-on-bg)' : 'var(--text-2)' }}>
+                    {posicion ?? EMPTY}
+                  </td>
+                  <td style={td}>
+                    <button
+                      type="button"
+                      aria-expanded={estaAbierto}
+                      onClick={(e) => { e.stopPropagation(); alternar() }}
+                      className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                      style={{
+                        appearance: 'none', background: 'transparent', border: 0, padding: 0, margin: 0, color: 'inherit', font: 'inherit',
+                        minHeight: '44px', display: 'inline-flex', alignItems: 'center', gap: '6px', textAlign: 'left', cursor: 'pointer',
+                        fontSize: '16px', fontWeight: 500,
+                      }}
+                    >
+                      <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                        <span style={{ fontWeight: isLeader ? 700 : 600 }}>{t.name}</span>
+                        {t.players?.length > 0 && (
+                          <span data-testid="integrantes" style={{ fontSize: '13px', fontWeight: 400, color: 'var(--text-2)' }}>
+                            {t.players.map((p) => p.name).join(' / ')}
+                          </span>
+                        )}
+                      </span>
+                      <svg aria-hidden width="12" height="12" viewBox="0 0 12 12" style={{ flex: 'none', color: 'var(--text-3)', transform: estaAbierto ? 'rotate(180deg)' : undefined }}>
+                        <path d="M2 4h8L6 9z" fill="currentColor" />
+                      </svg>
+                    </button>
+                  </td>
+                  <td style={{ ...num, fontSize: '17px', fontWeight: 700, color: sinHoyos ? 'var(--text-3)' : vsParColor(t.vs_par) }}>
+                    {sinHoyos ? EMPTY : formatVsPar(t.vs_par)}
+                  </td>
+                  {conGross && (
+                    <td style={{ ...num, fontSize: '15px', color: 'var(--text-2)' }}>
+                      {sinHoyos || t.gross_vs_par === undefined ? EMPTY : formatVsPar(t.gross_vs_par)}
+                    </td>
                   )}
-                </td>
-                <td style={{ ...tdStyle, color: 'var(--text-2)' }} className="team-lb-col-jugadores">{joinPlayerNames(t)}</td>
-                <td style={tdNumStyle}>{sinHoyos ? EMPTY : t.team_total}</td>
-                <td style={{
-                  ...tdNumStyle,
-                  fontWeight: isLeader ? 700 : 600,
-                  fontSize: isLeader ? '16px' : undefined,
-                  color: sinHoyos ? 'var(--text-3)' : vsParColor(t.vs_par),
-                }}>
-                  {sinHoyos ? EMPTY : formatVsPar(t.vs_par)}
-                </td>
-                <td style={{ ...tdNumStyle, color: 'var(--text-2)' }}>{formatThru(t.thru, holeCount)}</td>
-              </tr>
+                  <td style={{ ...num, textAlign: 'right', paddingRight: '14px', fontSize: '15px', color: 'var(--text-2)' }}>
+                    {formatThru(t.thru, holeCount)}
+                  </td>
+                </tr>
+                {estaAbierto && (
+                  <tr>
+                    <td colSpan={columnas} style={{ padding: 0, borderBottom: '1px solid var(--border-md)' }}>
+                      <TarjetaDelEquipo team={t} formato={formato} sinHoyos={sinHoyos} />
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
             )
           })}
         </tbody>
       </table>
+    </div>
+  )
+}
 
-      {/* Mobile: "A par" → "±" para evitar line break */}
-      <style>{`
-        .team-lb-apar-short { display: none; }
-        .team-lb-apar-full { display: inline; }
-        .team-lb-jugadores-inline { display: none; }
-        @media (max-width: 639px) {
-          .team-lb-apar-short { display: inline; }
-          .team-lb-apar-full { display: none; }
-          .team-lb-col-jugadores { display: none; }
-          .team-lb-jugadores-inline { display: block; }
-        }
-      `}</style>
+/** Tarjeta del equipo abierta en su lugar: quiénes son, su handicap y su neto, el bruto y el hoyo a hoyo. */
+function TarjetaDelEquipo({ team: t, formato, sinHoyos }: { team: LiveTeam; formato?: string | null; sinHoyos: boolean }) {
+  const integrantes = (t.players ?? []).map((p) => p.name).join(' · ')
+  const linea = [
+    formato ? formatLabel(formato) : null,
+    t.hcp_equipo !== undefined ? `HCP ${t.hcp_equipo}` : null,
+    t.modo === 'neto' && !sinHoyos ? `neto ${formatVsPar(t.vs_par)}` : null,
+  ].filter(Boolean).join(' · ')
+  const bruto = t.gross_total ?? (t.modo === 'gross' ? t.team_total : undefined)
+  const brutoVsPar = t.gross_vs_par ?? (t.modo === 'gross' ? t.vs_par : undefined)
+  // Mitades de 9 (OUT 1-9, IN 10-18): 18 columnas no caben en un celular.
+  const hoyos = [...(t.hoyos ?? [])].sort((a, b) => a.numero - b.numero)
+  const mitades = hoyos.length > 9 ? [hoyos.filter((h) => h.numero <= 9), hoyos.filter((h) => h.numero >= 10)] : [hoyos]
+
+  return (
+    <div data-testid="tarjeta-del-equipo" style={{ background: 'var(--bg-surface)' }}>
+      <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: '12px', padding: '12px 14px 8px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+          {integrantes && <span style={{ fontSize: '15px', fontWeight: 600, overflowWrap: 'anywhere' }}>{integrantes}</span>}
+          {linea && <span style={{ fontSize: '13px', color: 'var(--brand-on-bg)' }}>{linea}</span>}
+        </div>
+        {!sinHoyos && bruto !== undefined && (
+          <span style={{ fontSize: '26px', fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }} aria-label={`${bruto} golpes`}>
+            {bruto}
+            {brutoVsPar !== undefined && <span style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-2)', marginLeft: '4px' }}>{formatVsPar(brutoVsPar)}</span>}
+          </span>
+        )}
+      </div>
+      {mitades.filter((m) => m.length > 0).map((mitad) => {
+        const jugados = mitad.filter((h) => h.gross != null)
+        const total = jugados.reduce((s, h) => s + (h.gross ?? 0), 0)
+        const celda: React.CSSProperties = { flex: 1, minWidth: 0, textAlign: 'center', fontSize: '14px', fontVariantNumeric: 'tabular-nums' }
+        const totalCelda: React.CSSProperties = { ...celda, fontWeight: 700, background: 'var(--surface-soft)' }
+        return (
+          <div key={mitad[0].numero} role="group" aria-label={`Hoyos ${mitad[0].numero} a ${mitad[mitad.length - 1].numero}`}>
+            <div style={{ display: 'flex', background: 'var(--surface-soft)', padding: '4px 0', color: 'var(--text-2)', fontWeight: 600 }}>
+              {mitad.map((h) => <span key={h.numero} style={celda}>{h.numero}</span>)}
+              <span style={totalCelda}>{etiquetaDeMitad(mitad.map((h) => h.numero))}</span>
+            </div>
+            <div style={{ display: 'flex', background: 'var(--surface-soft)', padding: '2px 0 4px', color: 'var(--text-2)' }}>
+              {mitad.map((h) => <span key={h.numero} style={celda}>{h.par}</span>)}
+              <span style={totalCelda}>{mitad.reduce((s, h) => s + h.par, 0)}</span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', padding: '6px 0' }}>
+              {mitad.map((h) => (
+                <span key={h.numero} style={{ ...celda, display: 'flex', justifyContent: 'center' }}>
+                  {h.gross == null
+                    ? <span style={{ color: 'var(--text-3)' }}>–</span>
+                    : <ScoreSymbol score={h.gross} par={h.par} size="sm" theme="auto" />}
+                </span>
+              ))}
+              <span style={{ ...celda, fontWeight: 700, fontSize: '16px' }}>{jugados.length > 0 ? total : '–'}</span>
+            </div>
+          </div>
+        )
+      })}
     </div>
   )
 }

@@ -37,7 +37,9 @@ describe('equipos de un torneo NETO según el visor', () => {
     expect(teams.map((t) => t.vs_par)).toEqual([1, 3])
     // clave_empate es opaca (grupo#subgrupo del orden BRUTO): no lleva score ni neto.
     for (const t of teams) {
-      expect(Object.keys(t).sort()).toEqual(['clave_empate', 'id', 'name', 'players', 'team_scores_per_hole', 'team_total', 'thru', 'vs_par'])
+      // Bruto, modo y hoyo a hoyo bruto son públicos; ni `hcp_equipo` ni nada neto existe como clave.
+      expect(Object.keys(t).sort()).toEqual(['clave_empate', 'gross_total', 'gross_vs_par', 'hoyos', 'id', 'modo', 'name', 'players', 'team_scores_per_hole', 'team_total', 'thru', 'vs_par'])
+      expect(t.hoyos?.every((h) => Object.keys(h).sort().join() === 'gross,numero,par')).toBe(true)
       expect(t.clave_empate).toMatch(/^[0-9]+#[0-9]+$/)
     }
     // Los integrantes viajan sólo con su nombre: ni `handicap_index` (antes un 0 de
