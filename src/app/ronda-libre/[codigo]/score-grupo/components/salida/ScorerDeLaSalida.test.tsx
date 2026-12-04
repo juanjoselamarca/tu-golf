@@ -123,6 +123,29 @@ describe('VistaDeLaSalida (copa) — correcciones de la 1ª revisión', () => {
     expect(screen.queryByText('Match finalizado.')).toBeNull()
   })
 
+  it('la hoja de Finalizar dice cuál match y cuántos hoyos se marcan como par', () => {
+    pantalla(motor('M3', ['a3', 'b3'], { confirmFinalize: true, hoyosPorMarcar: 1 }), motor('M4', ['a4', 'b4']))
+    expect(screen.getByText('¿Finalizar match 3?')).toBeTruthy()
+    expect(screen.getByText('Se marcará 1 hoyo como par.')).toBeTruthy()
+  })
+
+  it('un match sin número se nombra en la hoja («¿Finalizar Capitanes?»)', () => {
+    render(<VistaDeLaSalida tipo="copa" ancla="M3" slug="lb" tarjetas={[{ codigo: 'M3', grupo: 'Capitanes' }, { codigo: 'M4', grupo: 'Match 4' }] as never}
+      motores={[motor('M3', ['a3', 'b3'], { confirmFinalize: true }), motor('M4', ['a4', 'b4'])]} cerradas={{}}
+      marcarInteraccion={vi.fn()} reubicar={vi.fn()} informarAbiertas={vi.fn()} />)
+    expect(screen.getByText('¿Finalizar Capitanes?')).toBeTruthy()
+  })
+
+  it('«En otro teléfono» no ofrece «Ver la tarjeta» mientras la otra se anota; con la otra cerrada, sí', () => {
+    const ajena = () => motor('M4', ['a4', 'b4'], { tarjeta: { estado: 'desactivado', nombre: 'Max' } })
+    pantalla(motor('M3', ['a3', 'b3']), ajena())
+    expect(within(tarjeta(4)).getByText('Ahora la anota Max.')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Ver la tarjeta →' })).toBeNull()
+    cleanup()
+    pantalla(motor('M3', ['a3', 'b3']), ajena(), { M3: { motivo: 'cierre', destino: '/x' } } as never)
+    expect(within(tarjeta(4)).getByRole('link', { name: 'Ver la tarjeta →' })).toBeTruthy()
+  })
+
   it('una tarjeta propia «Sin cargar» sigue contando como abierta: finalizar la otra no saca la pantalla a la copa', () => {
     const informar = vi.fn()
     render(<VistaDeLaSalida tipo="copa" ancla="M3" slug="lb" tarjetas={TARJETAS}

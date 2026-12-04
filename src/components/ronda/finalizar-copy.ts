@@ -277,7 +277,7 @@ export function hojaFinalizarGrupo(input: {
   resultadoMatch: string | null
   /**
    * Varias tarjetas en una pantalla (la salida de un torneo): el botón que se tocó («Finalizar Lamarca», «Finalizar
-   * Match 3»). La hoja pregunta por ESA tarjeta y los hoyos que se marcan como par bajan al detalle.
+   * match 3»). La hoja pregunta por ESA tarjeta y los hoyos que se marcan como par bajan al detalle.
    */
   finalizarCual?: string | null
 }): { titulo: string; detalle: string | undefined } {

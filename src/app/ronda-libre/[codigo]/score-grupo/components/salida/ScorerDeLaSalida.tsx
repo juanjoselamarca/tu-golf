@@ -102,7 +102,10 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
   /** El rótulo del botón Finalizar de una tarjeta, el mismo que pinta `TarjetaDeLaSalida`. */
   const finalizarDe = (m: (typeof motores)[number]): string => {
     const grupo = tarjetas.find(t => t.codigo === m.codigo)?.grupo ?? m.torneo?.grupo ?? null
-    return (tipo === 'copa' ? tituloDelMatch(grupo) : tituloDeLaPareja(grupo, m.teamEquipos)).finalizar
+    if (tipo !== 'copa') return tituloDeLaPareja(grupo, m.teamEquipos).finalizar
+    const match = tituloDelMatch(grupo)
+    // Un match sin número («Capitanes»): al pie de su tarjeta basta «Finalizar match»; la hoja tapa la tarjeta y lo nombra.
+    return /\d/.test(match.titulo) || match.titulo === 'Match' ? match.finalizar : `Finalizar ${match.titulo}`
   }
 
   const algunaCargando = motores.some(m => (m.loading || (!m.ronda && !m.loadError)) && !cerradas[m.codigo])
@@ -272,7 +275,7 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
           {...hojaFinalizarGrupo({
             esTimba: false, esSkins: false, hoyosSinJugarTimba: [], hoyosNadieJugoTimba: [], parEnPantallaTimba: conHoja.parEnPantallaTimba,
             hoyosPorMarcar: conHoja.hoyosPorMarcar, resultadoMatch: resultadoDelMatchDecidido(conHoja.matchResult, conHoja.jugadores),
-            // Varias tarjetas en pantalla: la hoja dice CUÁL se finaliza («¿Finalizar Lamarca?», «¿Finalizar Match 3?»).
+            // Varias tarjetas en pantalla: la hoja dice CUÁL se finaliza («¿Finalizar Lamarca?», «¿Finalizar match 3?»).
             finalizarCual: finalizarDe(conHoja),
           })}
           onConfirmar={() => conHoja.cerrarSiNoFrena(conHoja.finalizeRound, () => conHoja.setConfirmFinalize(false))}
