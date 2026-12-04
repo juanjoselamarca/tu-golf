@@ -7,7 +7,7 @@
 import Link from 'next/link'
 import type { CSSProperties } from 'react'
 import { ChevronRight } from '@/components/icons'
-import { buttonClassName } from '@/components/ui/button-classes'
+import { buttonClassName, FOCO_VISIBLE } from '@/components/ui/button-classes'
 import { formatDate } from '@/lib/format'
 import { loginUrl } from '@/lib/auth/login-url'
 import { badgeDelTorneo } from '@/golf/tournament-status'
@@ -18,7 +18,7 @@ import { cleanCourseName } from '@/components/course-selector/nombre-cancha'
 import { SelloDelEvento } from '@/components/torneo/CabeceraDelEvento'
 import { MarcadorDeLaCopaEnVivo } from '@/components/torneo/MarcadorDeLaCopaEnVivo'
 import {
-  entradaDelTorneo, ofrecerEntrarParaAnotar, type EntradaDelTorneo, type TarjetaQueAnotaEnElEvento,
+  entradaDelTorneo, ofrecerEntrarParaAnotar, type AccionDeLaEntrada, type EntradaDelTorneo, type TarjetaQueAnotaEnElEvento,
 } from '@/golf/torneo/entrada-del-evento'
 import { canchaDelTorneo, type EventoDosFormatos, type TorneoDelEvento } from '@/lib/data/torneos-dos-formatos'
 
@@ -141,37 +141,35 @@ function ContenidoDelBoton({ torneo, ahora, abierto, conFecha, conFlecha, delEve
   )
 }
 
-/** Torneo en juego (o con una tarjeta que anota quien mira): datos arriba, acciones abajo. */
-function TorneoEnJuego({ torneo, ahora, conFecha, entrada, delEvento }: {
-  torneo: TorneoDelEvento; ahora: Date; conFecha: boolean; entrada: EntradaDelTorneo; delEvento: DelEvento
+/**
+ * Torneo en juego (o con una tarjeta que anota quien mira): la tarjeta entera lleva al en vivo, con su chevron y, en la
+ * copa, el marcador al día (diseño v26 · 1). «Anotar <grupo>» va bajo la tarjeta, fuera del enlace.
+ */
+function TorneoEnJuego({ torneo, ahora, conFecha, entrada, verEnVivo, delEvento }: {
+  torneo: TorneoDelEvento; ahora: Date; conFecha: boolean; entrada: EntradaDelTorneo
+  verEnVivo: AccionDeLaEntrada; delEvento: DelEvento
 }) {
   return (
-    <section
-      aria-label={torneo.name}
-      style={{ ...boton, flexDirection: 'column', alignItems: 'stretch', gap: '16px' }}
-      data-testid="portada-torneo-en-juego"
-    >
-      <span style={{ display: 'flex', alignItems: 'center' }}>
-        <ContenidoDelBoton torneo={torneo} ahora={ahora} abierto conFecha={conFecha} conFlecha={false} delEvento={delEvento} />
-      </span>
-      {/* Copa (Ryder) en juego: el marcador al día de los dos equipos, antes de las acciones. */}
-      {isMatchPlayFormat(torneo.formato_juego) && <MarcadorDeLaCopaEnVivo slug={torneo.slug} />}
-      <span style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-        {entrada.anotar.map(a => (
-          <Link key={a.href} href={a.href} className={buttonClassName({ variant: 'commit', size: 'lg', fullWidth: true })} data-testid="portada-anotar">
-            {a.etiqueta}
-          </Link>
-        ))}
-        {entrada.verEnVivo && (
-          <Link
-            href={entrada.verEnVivo.href}
-            className={buttonClassName({ variant: entrada.verEnVivo.principal ? 'nav' : 'ghost', size: 'lg', fullWidth: true })}
-            data-testid="portada-en-vivo"
-          >
-            {entrada.verEnVivo.etiqueta}
-          </Link>
-        )}
-      </span>
+    <section aria-label={torneo.name} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }} data-testid="portada-torneo-en-juego">
+      <Link
+        href={verEnVivo.href}
+        className={FOCO_VISIBLE}
+        style={{ ...boton, flexDirection: 'column', alignItems: 'stretch', gap: '16px' }}
+        data-testid="portada-en-vivo"
+      >
+        <span style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <ContenidoDelBoton torneo={torneo} ahora={ahora} abierto conFecha={conFecha} conFlecha delEvento={delEvento} />
+        </span>
+        {/* Copa (Ryder) en juego: el marcador al día de los dos equipos. */}
+        {isMatchPlayFormat(torneo.formato_juego) && <MarcadorDeLaCopaEnVivo slug={torneo.slug} />}
+        {/* Adónde lleva, para el lector de pantalla (a la vista lo dicen la pastilla y el chevron). */}
+        <span className="sr-only">{verEnVivo.etiqueta}</span>
+      </Link>
+      {entrada.anotar.map(a => (
+        <Link key={a.href} href={a.href} className={buttonClassName({ variant: 'commit', size: 'lg', fullWidth: true })} data-testid="portada-anotar">
+          {a.etiqueta}
+        </Link>
+      ))}
     </section>
   )
 }
@@ -235,9 +233,9 @@ export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION, salidas 
           {torneos.map(({ torneo, entrada }) => (
             <div key={torneo.id} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
               {entrada.verEnVivo ? (
-                <TorneoEnJuego torneo={torneo} ahora={ahora} conFecha={!mismaFecha} entrada={entrada} delEvento={delEvento} />
+                <TorneoEnJuego torneo={torneo} ahora={ahora} conFecha={!mismaFecha} entrada={entrada} verEnVivo={entrada.verEnVivo} delEvento={delEvento} />
               ) : entrada.ficha ? (
-                <Link href={entrada.ficha} style={boton} data-testid="portada-boton">
+                <Link href={entrada.ficha} className={FOCO_VISIBLE} style={boton} data-testid="portada-boton">
                   <ContenidoDelBoton torneo={torneo} ahora={ahora} abierto conFecha={!mismaFecha} conFlecha delEvento={delEvento} />
                 </Link>
               ) : (

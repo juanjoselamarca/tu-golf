@@ -2,7 +2,7 @@
 // Portada del «Torneo dos formatos» renderizada por la página real con la capa de datos real y un cliente de
 // Supabase falso que imita la RLS: el anónimo no recibe la fila si uno de los dos torneos no es público.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 
 type Torneo = Record<string, unknown> & { id: string; status: string }
 let fila: Record<string, unknown> | null = null
@@ -86,6 +86,7 @@ vi.mock('@/lib/data/tournaments/en-vivo-api', () => ({
 }))
 vi.mock('@/app/torneo/[slug]/en-vivo/formats/CopaRyder', () => ({
   ALTO_TIRA_DE_LA_COPA_PX: 52,
+  ALTO_DEL_MARCADOR_DE_LA_COPA_PX: 104,
   MarcadorDeLaCopa: ({ copa }: { copa: typeof copaEnVivo }) => <p>{`${copa.lados.A.nombre} ${copa.marcador.oficial.A} · ${copa.lados.B.nombre} ${copa.marcador.oficial.B}`}</p>,
 }))
 const notFound = vi.fn(() => { throw new Error('NEXT_NOT_FOUND') })
@@ -211,7 +212,12 @@ describe('/evento/[slug]', () => {
       await renderPortada()
       const vivos = screen.getAllByTestId('portada-en-vivo')
       expect(vivos.map(v => v.getAttribute('href'))).toEqual(['/torneo/lb-ryder/en-vivo', '/torneo/lb-padre-hijo/en-vivo'])
-      expect(vivos[0].textContent).toBe('Ver en vivo')
+      // La tarjeta entera es el enlace al en vivo (diseño v26 · 1): nombre, pastilla, chevron y el marcador adentro.
+      expect(vivos[0].textContent).toContain('Ryder')
+      expect(vivos[0].textContent).toContain('En vivo')
+      expect(vivos[0].querySelector('.sr-only')?.textContent).toBe('Ver en vivo')
+      expect(vivos[0].className).toContain('focus-visible:ring-2')
+      expect(await within(vivos[0]).findByTestId('portada-marcador-copa')).toBeTruthy()
       expect(screen.queryByTestId('portada-anotar')).toBeNull()
       expect(screen.queryByTestId('portada-panel')).toBeNull()
       const entrar = screen.getByTestId('portada-entrar-para-anotar')
@@ -252,6 +258,8 @@ describe('/evento/[slug]', () => {
       expect(anotar[0].textContent).toBe('Anotar Match 2')
       expect(anotar[0].getAttribute('href')).toBe('/ronda-libre/ABC123/score-grupo')
       expect(anotar[0].closest('section')?.getAttribute('aria-label')).toBe('Ryder Junior vs Senior')
+      // «Anotar» va bajo la tarjeta, nunca dentro del enlace al en vivo (un enlace dentro de otro no es válido).
+      expect(anotar[0].closest('[data-testid="portada-en-vivo"]')).toBeNull()
       expect(screen.getAllByTestId('portada-en-vivo')).toHaveLength(2)
       expect(screen.queryByTestId('portada-entrar-para-anotar')).toBeNull()
     })
