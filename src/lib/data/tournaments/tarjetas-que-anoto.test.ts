@@ -1,23 +1,32 @@
 import { describe, it, expect } from 'vitest'
-import { fetchTarjetasQueAnoto, fetchTorneoDeLaTarjeta, rutaDeLaTarjeta } from './tarjetas-que-anoto'
+import { fetchTarjetasDeMiSalida, fetchTarjetasQueAnoto, fetchTorneoDeLaTarjeta, rutaDeLaTarjeta } from './tarjetas-que-anoto'
 
-type Llamada = { tabla: string; filtros: Array<[string, string, unknown]> }
+type Llamada = { tabla: string; columnas?: string; filtros: Array<[string, string, unknown]> }
+type Respuesta = { data: unknown; error: unknown }
 
-/** Cliente falso: cada `from(tabla)` responde lo de `respuestas[tabla]` y registra los filtros. */
-function clienteFalso(respuestas: Record<string, { data: unknown; error: unknown }>) {
+/**
+ * Cliente falso: cada `from(tabla)` responde lo de `respuestas[tabla]` y registra columnas y filtros. Con una lista,
+ * cada llamada a la tabla responde la siguiente.
+ */
+function clienteFalso(respuestas: Record<string, Respuesta | Respuesta[]>) {
   const llamadas: Llamada[] = []
+  const vueltas: Record<string, number> = {}
   const supabase = {
     from(tabla: string) {
       const llamada: Llamada = { tabla, filtros: [] }
       llamadas.push(llamada)
       const q = {
-        select: () => q,
+        select: (c: string) => { llamada.columnas = c; return q },
         eq: (c: string, v: unknown) => { llamada.filtros.push(['eq', c, v]); return q },
         match: (f: Record<string, unknown>) => { for (const [c, v] of Object.entries(f)) llamada.filtros.push(['eq', c, v]); return q },
         in: (c: string, v: unknown) => { llamada.filtros.push(['in', c, v]); return q },
         order: () => q,
         limit: () => q,
-        then: (ok: (r: unknown) => unknown, ko?: (e: unknown) => unknown) => Promise.resolve(respuestas[tabla]).then(ok, ko),
+        then: (ok: (r: unknown) => unknown, ko?: (e: unknown) => unknown) => {
+          const r = respuestas[tabla]
+          const n = (vueltas[tabla] = (vueltas[tabla] ?? -1) + 1)
+          return Promise.resolve(Array.isArray(r) ? r[n] : r).then(ok, ko)
+        },
       }
       return q
     },
@@ -96,8 +105,8 @@ describe('tarjetas que anoto (frente D, LB Open)', () => {
     const t = await fetchTorneoDeLaTarjeta(c.supabase, 'r1')
     expect(t?.torneoId).toBe('T1')
     expect(t?.inscritos).toEqual([
-      { jugadorRondaId: 'j1', playerId: 'p1', fuera: null },
-      { jugadorRondaId: 'j2', playerId: 'p2', fuera: 'withdrawn' },
+      { jugadorRondaId: 'j1', playerId: 'p1', fuera: null, lado: null },
+      { jugadorRondaId: 'j2', playerId: 'p2', fuera: 'withdrawn', lado: null },
     ])
   })
 
@@ -114,6 +123,94 @@ describe('tarjetas que anoto (frente D, LB Open)', () => {
     expect(sinFormato?.formato).toBe('stroke_play')
     const raro = await fetchTorneoDeLaTarjeta(fila({ formato_juego: 'Match Play', format: 'match_play' }).supabase, 'r1')
     expect(raro?.formato).toBe('stroke_play')
+  })
+
+  it('fetchTorneoDeLaTarjeta: el lado de cada inscrito sale de su categoría (Junior = A, Senior = B)', async () => {
+    const c = clienteFalso({ tournament_groups: { data: [{
+      id: 'G1', ronda_libre_id: 'r1', name: 'Match 3',
+      tournaments: { id: 'T1', slug: 's', name: 'LB Open', formato_juego: 'match_play', categories: [{ id: 'cs', name: 'Senior' }, { id: 'cj', name: 'Junior' }] },
+      tournament_group_players: [
+        { player_id: 'p1', jugador_ronda_id: 'j1', players: { status: 'approved', category_id: 'cj' } },
+        { player_id: 'p2', jugador_ronda_id: 'j2', players: { status: 'approved', category_id: 'cs' } },
+        { player_id: 'p3', jugador_ronda_id: 'j3', players: { status: 'approved', category_id: null } },
+      ],
+    }], error: null } })
+    const t = await fetchTorneoDeLaTarjeta(c.supabase, 'r1')
+    expect(t?.inscritos?.map(i => i.lado)).toEqual(['A', 'B', null])
+    expect(c.llamadas[0].columnas).toContain('category_id')
+  })
+
+  it('fetchTorneoDeLaTarjeta: sin dos categorías no hay lados', async () => {
+    const c = clienteFalso({ tournament_groups: { data: [{
+      id: 'G1', ronda_libre_id: 'r1', name: 'Match 3',
+      tournaments: { id: 'T1', slug: 's', name: 'LB Open', categories: [{ id: 'cj', name: 'Junior' }] },
+      tournament_group_players: [{ player_id: 'p1', jugador_ronda_id: 'j1', players: { status: 'approved', category_id: 'cj' } }],
+    }], error: null } })
+    expect((await fetchTorneoDeLaTarjeta(c.supabase, 'r1'))?.inscritos?.[0].lado).toBeNull()
+  })
+
+  it('fetchTorneoDeLaTarjeta: si leer los lados falla, lee sin ellos (lado null) y la carga no cae', async () => {
+    const c = clienteFalso({ tournament_groups: [
+      { data: null, error: { code: '42501', message: 'permission denied for column category_id' } },
+      { data: [{ id: 'G1', ronda_libre_id: 'r1', name: 'Match 3', tournaments: { id: 'T1', slug: 's', name: 'LB Open' },
+        tournament_group_players: [{ player_id: 'p1', jugador_ronda_id: 'j1', players: { status: 'approved' } }] }], error: null },
+    ] })
+    const t = await fetchTorneoDeLaTarjeta(c.supabase, 'r1')
+    expect(t?.inscritos).toEqual([{ jugadorRondaId: 'j1', playerId: 'p1', fuera: null, lado: null }])
+    expect(c.llamadas[1].columnas).not.toContain('category_id')
+  })
+
+  it('fetchTorneoDeLaTarjeta: si también falla la lectura sin lados, el error se propaga', async () => {
+    const c = clienteFalso({ tournament_groups: [{ data: null, error: { code: 'X' } }, { data: null, error: { code: 'PGRST' } }] })
+    await expect(fetchTorneoDeLaTarjeta(c.supabase, 'r1')).rejects.toEqual({ code: 'PGRST' })
+  })
+
+  describe('fetchTarjetasDeMiSalida', () => {
+    const T = '2026-12-10T12:00:00+00:00'
+    const grupo = (id: string, ronda: string, extra: Record<string, unknown> = {}, rondaExtra: Record<string, unknown> = {}) => ({
+      id, name: `Match ${id}`, tee_time: T, tournament_id: 'T1',
+      rondas_libres: { id: ronda, codigo: `C${ronda}`, estado: 'en_curso', hoyo_inicio: 1, holes: 9, ...rondaExtra }, ...extra,
+    })
+
+    it('las tarjetas que anoto en mi salida, en orden de salida, filtradas por quién anota', async () => {
+      const c = clienteFalso({ tournament_groups: [
+        { data: [grupo('4', 'r4')], error: null },
+        { data: [grupo('3', 'r3', {}, { estado: 'finalizada' }), grupo('4', 'r4')], error: null },
+      ] })
+      const t = await fetchTarjetasDeMiSalida(c.supabase, 'u1', 'r4')
+      expect(t.map(x => [x.codigo, x.grupo, x.estado])).toEqual([['Cr3', 'Match 3', 'finalizada'], ['Cr4', 'Match 4', 'en_curso']])
+      expect(c.llamadas[0].filtros).toEqual(expect.arrayContaining([['eq', 'ronda_libre_id', 'r4'], ['eq', 'rondas_libres.admin_user_id', 'u1'], ['eq', 'rondas_libres.admin_mode', true]]))
+      expect(c.llamadas[1].filtros).toEqual(expect.arrayContaining([['eq', 'tournament_id', 'T1'], ['eq', 'tee_time', T], ['eq', 'rondas_libres.admin_user_id', 'u1']]))
+    })
+
+    it('un grupo de la salida con otros hoyos (inicio o cantidad) no se une', async () => {
+      const c = clienteFalso({ tournament_groups: [
+        { data: [grupo('3', 'r3')], error: null },
+        { data: [grupo('3', 'r3'), grupo('4', 'r4', {}, { hoyo_inicio: 10 }), grupo('5', 'r5', {}, { holes: 18 })], error: null },
+      ] })
+      expect((await fetchTarjetasDeMiSalida(c.supabase, 'u1', 'r3')).map(x => x.rondaId)).toEqual(['r3'])
+    })
+
+    it('sin hora de salida: solo la propia, sin buscar otras', async () => {
+      const c = clienteFalso({ tournament_groups: { data: [grupo('3', 'r3', { tee_time: null })], error: null } })
+      expect((await fetchTarjetasDeMiSalida(c.supabase, 'u1', 'r3')).map(x => x.rondaId)).toEqual(['r3'])
+      expect(c.llamadas).toHaveLength(1)
+    })
+
+    it('una tarjeta que no anoto (o que no es de grupo): vacío', async () => {
+      const c = clienteFalso({ tournament_groups: { data: [], error: null } })
+      expect(await fetchTarjetasDeMiSalida(c.supabase, 'u1', 'r3')).toEqual([])
+    })
+
+    it('si la segunda lectura no trae la propia, queda la propia sola', async () => {
+      const c = clienteFalso({ tournament_groups: [{ data: [grupo('3', 'r3')], error: null }, { data: [grupo('4', 'r4')], error: null }] })
+      expect((await fetchTarjetasDeMiSalida(c.supabase, 'u1', 'r3')).map(x => x.rondaId)).toEqual(['r3'])
+    })
+
+    it('un error de la base se propaga', async () => {
+      const c = clienteFalso({ tournament_groups: [{ data: [grupo('3', 'r3')], error: null }, { data: null, error: { code: 'PGRST' } }] })
+      await expect(fetchTarjetasDeMiSalida(c.supabase, 'u1', 'r3')).rejects.toEqual({ code: 'PGRST' })
+    })
   })
 
   it('rutaDeLaTarjeta lleva al scorer de grupo', () => {

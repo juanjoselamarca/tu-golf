@@ -18,6 +18,9 @@ import { filtroQuienAnota } from '@/golf/ronda-libre/permisos'
 import { RONDA_EN_CURSO } from '@/golf/ronda-libre/estado-ronda'
 import { jugadorFueraDelTorneo } from '@/golf/tournament-status'
 import type { EstadoFueraDelRanking } from '@/golf/leaderboard/fuera-del-ranking'
+import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
+import { seAnotanJuntas } from '@/golf/torneo/salidas'
+import { ladosDeLaCopa } from './copa'
 
 type Lector = Pick<SupabaseClient, 'from'>
 
@@ -36,6 +39,12 @@ export interface InscritoDeLaTarjeta {
   playerId: string
   /** WD/DQ (`jugadorFueraDelTorneo`); null = compite. */
   fuera: EstadoFueraDelRanking | null
+  /**
+   * Lado de la copa (su categoría, `ladosDeLaCopa`): el anillo y el color del anotador de la copa, también sin señal
+   * (viaja en la copia local). null = no se sabe (sin dos categorías, sin categoría o la lectura falló); falta en una
+   * copia local anterior al anotador de la copa.
+   */
+  lado?: LadoDeCopa | null
 }
 
 /** Lo que el scorer sabe del torneo de su tarjeta. `inscritos` puede faltar en una copia local anterior al frente D2. */
@@ -49,9 +58,20 @@ export interface TorneoDeLaTarjetaEnElScorer extends TorneoDeLaTarjeta {
   formato?: string
 }
 
+type InscripcionDeLaFila = { status: string | null; category_id?: string | null }
 type FilaDelGrupoDelScorer = FilaGrupo & {
   id?: string | null
-  tournament_group_players: Array<{ player_id: string | null; jugador_ronda_id: string | null; players: { status: string | null } | { status: string | null }[] | null }> | null
+  tournament_group_players: Array<{ player_id: string | null; jugador_ronda_id: string | null; players: InscripcionDeLaFila | InscripcionDeLaFila[] | null }> | null
+}
+
+/** Lo que lee `fetchTorneoDeLaTarjeta`; la versión con lados agrega la categoría de cada inscrito y las del torneo. */
+const COLUMNAS_TORNEO_DE_LA_TARJETA = 'id, ronda_libre_id, name, tournaments(id, slug, name, formato_juego, format), tournament_group_players(player_id, jugador_ronda_id, players(status))'
+const COLUMNAS_TORNEO_DE_LA_TARJETA_CON_LADOS = 'id, ronda_libre_id, name, tournaments(id, slug, name, formato_juego, format, categories(id, name)), tournament_group_players(player_id, jugador_ronda_id, players(status, category_id))'
+
+/** Lado de un inscrito según su categoría; null si no hay lados o su categoría no es ninguno. */
+function ladoDeLaCategoria(lados: ReturnType<typeof ladosDeLaCopa>, categoria: string | null | undefined): LadoDeCopa | null {
+  if (!lados || !categoria) return null
+  return lados.A.id === categoria ? 'A' : lados.B.id === categoria ? 'B' : null
 }
 
 export interface TarjetaQueAnoto {
@@ -97,23 +117,28 @@ async function torneosDeLasRondas(supabase: Lector, rondaIds: readonly string[])
  * y se reintenta con ella; nunca se toma como ronda libre).
  */
 export async function fetchTorneoDeLaTarjeta(supabase: Lector, rondaId: string): Promise<TorneoDeLaTarjetaEnElScorer | null> {
-  const { data, error } = await supabase
-    .from('tournament_groups')
-    .select('id, ronda_libre_id, name, tournaments(id, slug, name, formato_juego, format), tournament_group_players(player_id, jugador_ronda_id, players(status))')
-    .eq('ronda_libre_id', rondaId)
-    .limit(1)
+  const leer = (columnas: string) => supabase.from('tournament_groups').select(columnas).eq('ronda_libre_id', rondaId).limit(1)
+  // Con lados (la categoría de cada inscrito). Si esa lectura falla (permiso de columna, RLS), se lee sin ellos: el lado
+  // es un color, y por él nunca cae la carga del scorer. El error de la lectura de siempre sí se propaga.
+  let { data, error } = await leer(COLUMNAS_TORNEO_DE_LA_TARJETA_CON_LADOS)
+  if (error) ({ data, error } = await leer(COLUMNAS_TORNEO_DE_LA_TARJETA))
   if (error) throw error
   const fila = ((data ?? []) as unknown as FilaDelGrupoDelScorer[])[0]
   const torneo = fila ? torneoDeLaFila(fila) : null
   if (!fila || !torneo) return null
+  const t = (Array.isArray(fila.tournaments) ? fila.tournaments[0] : fila.tournaments) as
+    { id?: string; formato_juego?: string | null; format?: string | null; categories?: Array<{ id: string; name: string }> | null } | null
+  const lados = Array.isArray(t?.categories) ? ladosDeLaCopa(t.categories) : null
   const inscritos: InscritoDeLaTarjeta[] = []
   for (const tgp of fila.tournament_group_players ?? []) {
     if (!tgp.player_id || !tgp.jugador_ronda_id) continue
-    const status = (Array.isArray(tgp.players) ? tgp.players[0] : tgp.players)?.status ?? null
-    inscritos.push({ jugadorRondaId: tgp.jugador_ronda_id, playerId: tgp.player_id, fuera: jugadorFueraDelTorneo(status) ? (status as EstadoFueraDelRanking) : null })
+    const inscripcion = Array.isArray(tgp.players) ? tgp.players[0] : tgp.players
+    const status = inscripcion?.status ?? null
+    inscritos.push({
+      jugadorRondaId: tgp.jugador_ronda_id, playerId: tgp.player_id, fuera: jugadorFueraDelTorneo(status) ? (status as EstadoFueraDelRanking) : null,
+      lado: ladoDeLaCategoria(lados, inscripcion?.category_id),
+    })
   }
-  const t = (Array.isArray(fila.tournaments) ? fila.tournaments[0] : fila.tournaments) as
-    { id?: string; formato_juego?: string | null; format?: string | null } | null
   const torneoId = t?.id
   // Formato real del torneo (fuente única, la misma que usa el en vivo para mostrar la copa).
   const formato = t ? formatoRealDelTorneo(t) : null
@@ -121,6 +146,76 @@ export async function fetchTorneoDeLaTarjeta(supabase: Lector, rondaId: string):
     ...torneo, ...(torneoId ? { torneoId } : {}), inscritos,
     ...(fila.id ? { grupoId: fila.id } : {}), ...(formato ? { formato } : {}),
   }
+}
+
+/** Una tarjeta de grupo de la salida del anotador (`fetchTarjetasDeMiSalida`). */
+export interface TarjetaDeMiSalida {
+  rondaId: string
+  codigo: string
+  /** `tournament_groups.id`. */
+  grupoId: string
+  /** Nombre del grupo («Match 3»). */
+  grupo: string | null
+  /** `rondas_libres.estado`: cualquiera (una cerrada sigue en la pantalla de su salida, como «Finalizado»). */
+  estado: string | null
+}
+
+type FilaDeLaSalida = {
+  id: string
+  name: string | null
+  tee_time: string | null
+  tournament_id: string
+  rondas_libres: FilaRondaDeLaSalida | FilaRondaDeLaSalida[] | null
+}
+type FilaRondaDeLaSalida = { id: string; codigo: string; estado: string | null; hoyo_inicio: number | null; holes: number | null }
+
+const COLUMNAS_DE_LA_SALIDA = 'id, name, tee_time, tournament_id, rondas_libres!inner(id, codigo, estado, hoyo_inicio, holes)'
+
+/**
+ * Las tarjetas que `userId` anota (`filtroQuienAnota`, en cualquier estado) en la salida de la tarjeta `rondaId`: la suya
+ * y las de los grupos que salen con ella y juegan los mismos hoyos (`seAnotanJuntas`), en el orden de salida
+ * (`sort_order`). Sin hora de salida, solo la propia. Vacío si `rondaId` no es una tarjeta de grupo que anota
+ * `userId`. Un error de la base se propaga (quien la usa cae a la tarjeta sola).
+ */
+export async function fetchTarjetasDeMiSalida(supabase: Lector, userId: string, rondaId: string): Promise<TarjetaDeMiSalida[]> {
+  const quienAnota = Object.fromEntries(Object.entries(filtroQuienAnota(userId)).map(([c, v]) => [`rondas_libres.${c}`, v]))
+  const { data: propia, error } = await supabase
+    .from('tournament_groups')
+    .select(COLUMNAS_DE_LA_SALIDA)
+    .eq('ronda_libre_id', rondaId)
+    .match(quienAnota)
+    .limit(1)
+  if (error) throw error
+  const ancla = ((propia ?? []) as unknown as FilaDeLaSalida[])[0]
+  const rondaDe = (f: FilaDeLaSalida) => (Array.isArray(f.rondas_libres) ? f.rondas_libres[0] : f.rondas_libres) ?? null
+  const comoTarjeta = (f: FilaDeLaSalida): TarjetaDeMiSalida | null => {
+    const r = rondaDe(f)
+    return r ? { rondaId: r.id, codigo: r.codigo, grupoId: f.id, grupo: f.name, estado: r.estado } : null
+  }
+  if (!ancla || !rondaDe(ancla)) return []
+  const unaSola = [comoTarjeta(ancla) as TarjetaDeMiSalida]
+  if (ancla.tee_time == null) return unaSola
+  const { data: salida, error: e2 } = await supabase
+    .from('tournament_groups')
+    .select(COLUMNAS_DE_LA_SALIDA)
+    .eq('tournament_id', ancla.tournament_id)
+    .eq('tee_time', ancla.tee_time)
+    .match(quienAnota)
+    .order('sort_order', { ascending: true })
+    .order('id', { ascending: true })
+  if (e2) throw e2
+  const deLaSalida = (f: FilaDeLaSalida) => {
+    const r = rondaDe(f)
+    return r ? { teeTime: f.tee_time, hoyoInicio: r.hoyo_inicio, holes: r.holes } : null
+  }
+  const delAncla = deLaSalida(ancla)
+  const filas = ((salida ?? []) as unknown as FilaDeLaSalida[]).filter((f) => {
+    const d = deLaSalida(f)
+    return f.id === ancla.id || (d != null && delAncla != null && seAnotanJuntas(delAncla, d))
+  })
+  const tarjetas = filas.map(comoTarjeta).filter((t): t is TarjetaDeMiSalida => t != null)
+  // La propia siempre está (la segunda lectura podría no traerla si cambió entre medio).
+  return tarjetas.some((t) => t.rondaId === rondaId) ? tarjetas : unaSola
 }
 
 /** Tope de tarjetas que se listan: un anotador del LB Open tiene 2; más que esto es basura vieja. */
