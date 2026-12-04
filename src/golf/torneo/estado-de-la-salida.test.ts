@@ -47,6 +47,13 @@ describe('estadoDeLaTarjeta', () => {
     expect(estadoDeLaTarjeta(abierta(0, 300), AHORA)).toEqual({ tipo: 'sin_partir', minutos: null })
     expect(estadoDeLaTarjeta(abierta(0, null), AHORA)).toEqual({ tipo: 'sin_partir', minutos: null })
   })
+  it('ya partió (alguien anotó) aunque el más atrasado lleve 0 hoyos: nunca «Sin partir»; corre el reloj de «Sin anotar»', () => {
+    const partida = (ultimaMin: number) => ({ ...abierta(0, ultimaMin, 50), partio: true })
+    expect(estadoDeLaTarjeta(partida(5), AHORA)).toEqual({ tipo: 'en_curso', tras: 0 })
+    expect(estadoDeLaTarjeta(partida(MINUTOS_SIN_ANOTAR), AHORA)).toEqual({ tipo: 'sin_anotar', tras: 0, minutos: MINUTOS_SIN_ANOTAR })
+    // Sin el dato, partió = tiene hoyos (lo de siempre).
+    expect(estadoDeLaTarjeta(abierta(0, 5, 50), AHORA)).toEqual({ tipo: 'sin_partir', minutos: 50 })
+  })
   it('con hoyos y sin hora de lo último guardado: en curso, sin inventar una alerta', () => {
     expect(estadoDeLaTarjeta(abierta(3, null, 200), AHORA)).toEqual({ tipo: 'en_curso', tras: 3 })
   })

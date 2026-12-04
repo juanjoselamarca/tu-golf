@@ -90,6 +90,7 @@ export function armarSalidas({ tarjetas, actividad, copa, liveLeido, equipos, en
       const e = estadoDeLaTarjeta({
         terminada: tarjetaTerminada({ cerrada: t.cerrada, hoyosJugados, totalHoyos: a?.totalHoyos ?? 0, matchDecidido: !!match && matchDeCopaTerminado(match.estado) }),
         hoyosJugados,
+        partio: a?.partio ?? hoyosJugados > 0,
         ultimaAnotacionMs: a?.ultimaAnotacion ? Date.parse(a.ultimaAnotacion) : null,
         salidaMs: t.teeTime ? Date.parse(t.teeTime) : null,
       }, ahora)

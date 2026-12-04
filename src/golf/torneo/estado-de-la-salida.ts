@@ -29,6 +29,11 @@ export interface TarjetaDeLaSalidaEnJuego {
   terminada: boolean
   /** Hoyos de la ronda con algo anotado (`hoyosAnotados`). */
   hoyosJugados: number
+  /**
+   * ¿Ya partió (algún hoyo anotado en cualquier fila)? En individual `hoyosJugados` es el del más atrasado y puede ser
+   * 0 con la tarjeta en juego. Sin el dato: partió si tiene hoyos.
+   */
+  partio?: boolean
   /** Última vez que se guardó algo en la tarjeta (ms, reloj del servidor); null = no se sabe. */
   ultimaAnotacionMs: number | null
   /** Su hora de salida (ms); null = sin hora. */
@@ -63,14 +68,14 @@ function minutosDesde(desdeMs: number | null, ahoraMs: number): number | null {
 /**
  * El estado de UNA tarjeta:
  *   - terminada → «Terminada»;
- *   - sin ningún hoyo → «Sin partir»; alerta solo si su hora de salida pasó hace `MINUTOS_PARA_PARTIR` o más (sin
+ *   - sin ningún hoyo en ninguna fila → «Sin partir»; alerta solo si su hora de salida pasó hace `MINUTOS_PARA_PARTIR` o más (sin
  *     hora de salida, nunca: lo último guardado de una tarjeta sin hoyos es cuando se armó, no cuando salió);
  *   - con hoyos → «tras N»; alerta «Sin anotar» si lo último guardado fue hace `MINUTOS_SIN_ANOTAR` o más (sin esa
  *     hora, no se inventa la alerta).
  */
 export function estadoDeLaTarjeta(t: TarjetaDeLaSalidaEnJuego, ahoraMs: number): EstadoDeLaSalida {
   if (t.terminada) return { tipo: 'terminada' }
-  if (t.hoyosJugados <= 0) {
+  if (!(t.partio ?? t.hoyosJugados > 0)) {
     const minutos = minutosDesde(t.salidaMs, ahoraMs)
     return { tipo: 'sin_partir', minutos: minutos != null && minutos >= MINUTOS_PARA_PARTIR ? minutos : null }
   }
