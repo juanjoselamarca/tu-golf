@@ -1,10 +1,13 @@
 /**
- * La salida de la copa guardada en el teléfono: qué tarjetas anota este teléfono en la misma salida (dos matches en
- * una pantalla). Sin señal tras una recarga, el anotador abre igual con las dos (cada una con su copia local del
+ * La salida guardada en el teléfono (de la copa o de parejas, `TipoDeSalida`): qué tarjetas anota este teléfono en la
+ * misma salida (dos matches, o dos parejas, en una pantalla). Sin señal tras una recarga, el anotador abre igual con las dos (cada una con su copia local del
  * scorer, `saveScorerGrupoSnapshot`). Se guarda bajo el código de CADA tarjeta: abrir el link del Match 4 sin señal
  * también abre la salida entera.
  */
 
+import type { TipoDeSalida } from '@/lib/torneo/pantalla-de-la-salida'
+
+// La clave no cambia aunque ahora guarde también salidas de parejas: una copia ya guardada sigue abriendo sin señal.
 const PREFIJO = 'golfers-salida-copa:'
 const VERSION = 1
 
@@ -20,6 +23,8 @@ export interface SalidaDeCopaLocal {
   userId: string
   /** Slug del torneo: la pestaña Leaderboard. */
   slug: string
+  /** Qué pantalla de salida (`TipoDeSalida`). Una copia anterior a las parejas no lo trae: es de la copa. */
+  tipo: TipoDeSalida
   /** En el orden de salida (`sort_order`). */
   tarjetas: TarjetaDeLaSalidaLocal[]
 }
@@ -69,7 +74,7 @@ function leerCruda(codigo: string): SalidaDeCopaLocal | null {
     const s = JSON.parse(raw) as Partial<SalidaDeCopaLocal>
     if (s.v !== VERSION || typeof s.userId !== 'string' || typeof s.slug !== 'string' || !Array.isArray(s.tarjetas)) return null
     const tarjetas = s.tarjetas.filter((t): t is TarjetaDeLaSalidaLocal => typeof t?.codigo === 'string' && t.codigo !== '')
-    return { v: VERSION, userId: s.userId, slug: s.slug, tarjetas }
+    return { v: VERSION, userId: s.userId, slug: s.slug, tipo: s.tipo === 'parejas' ? 'parejas' : 'copa', tarjetas }
   } catch {
     return null
   }
@@ -77,7 +82,7 @@ function leerCruda(codigo: string): SalidaDeCopaLocal | null {
 
 /**
  * La salida guardada de `codigo`, o null (no hay, corrupta, de otra versión, de otro usuario o sin esa tarjeta).
- * `userId` null: se acepta la copia sin mirar de quién es. Lo usa `useSalidaDeCopa` para abrir AL TIRO (leer la sesión
+ * `userId` null: se acepta la copia sin mirar de quién es. Lo usa `useSalidaDelAnotador` para abrir AL TIRO (leer la sesión
  * puede tardar hasta 8 s sin señal) y después descarta la copia si la sesión es de otro usuario.
  */
 export function leerSalidaDeCopa(codigo: string, userId: string | null): SalidaDeCopaLocal | null {

@@ -1,5 +1,5 @@
 import type { Browser, Page } from '@playwright/test'
-import { Bitacora, evidenciaDir, foto, login, nuevoContexto, type Evento } from './base'
+import { Bitacora, CLAVE, evidenciaDir, foto, login, nuevoContexto, type Evento } from './base'
 import { email, jugador, MATCHES, TARJETAS_RYDER } from './datos'
 import { esperado } from './esperado'
 import { PAR_LEONES } from './oraculo'
@@ -119,9 +119,11 @@ export async function jugarMatch(browser: Browser, b: Bitacora, ev: Evento, k: n
   const ctx = await nuevoContexto(browser, b, `anotador-${m.anotador}-ryder`)
   const fotoBase = `5${k}-ryder-${m.id}`
   try {
-    const pag = await ctx.newPage(); await login(pag, email(m.anotador)); await pag.close()
-    const { p, n } = await entrarATarjeta(ctx, b, ev, rol, nombreMatch(k), fotoBase)
-    toques.push({ rol, tarea: 'portada → tarjeta (con sesión)', n })
+    // El primer anotador llega SIN sesión (link → «Soy anotador» → entra → tarjeta); el resto, con la sesión abierta.
+    const sinSesion = k === 0
+    if (!sinSesion) { const pag = await ctx.newPage(); await login(pag, email(m.anotador)); await pag.close() }
+    const { p, n } = await entrarATarjeta(ctx, b, ev, rol, nombreMatch(k), fotoBase, sinSesion ? { email: email(m.anotador), clave: CLAVE } : undefined)
+    toques.push({ rol, tarea: sinSesion ? 'link → «Soy anotador» → entrar → tarjeta (sin sesión)' : 'link → tarjeta (con sesión)', n })
     const t = TARJETAS_RYDER[m.id]
     const fin = esperado().matches[k].r.hoyosJugados
     const nJ = primerNombre(m.junior), nS = primerNombre(m.senior)

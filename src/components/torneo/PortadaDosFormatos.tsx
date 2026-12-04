@@ -10,6 +10,8 @@ import { ChevronRight } from '@/components/icons'
 import { buttonClassName, FOCO_VISIBLE } from '@/components/ui/button-classes'
 import { formatDate } from '@/lib/format'
 import { loginUrl } from '@/lib/auth/login-url'
+import { SITE_URL } from '@/lib/site-url'
+import { ShareButton } from '@/components/share/ShareButton'
 import { badgeDelTorneo } from '@/golf/tournament-status'
 import { bajadaDelTorneo, mismaFechaDeInicio, nombreEnElEvento } from '@/golf/torneo/dos-formatos'
 import { isMatchPlayFormat } from '@/golf/formats'
@@ -19,7 +21,7 @@ import { SelloDelEvento } from '@/components/torneo/CabeceraDelEvento'
 import { StatusChip } from '@/components/torneo/TorneoHeader'
 import { MarcadorDeLaCopaEnVivo } from '@/components/torneo/MarcadorDeLaCopaEnVivo'
 import {
-  entradaDelTorneo, ofrecerEntrarParaAnotar, type AccionDeLaEntrada, type EntradaDelTorneo, type TarjetaQueAnotaEnElEvento,
+  entradaDelTorneo, ofrecerEntrarParaAnotar, textoParaSeguirElEvento, type AccionDeLaEntrada, type EntradaDelTorneo, type TarjetaQueAnotaEnElEvento,
 } from '@/golf/torneo/entrada-del-evento'
 import { canchaDelTorneo, type EventoDosFormatos, type TorneoDelEvento } from '@/lib/data/torneos-dos-formatos'
 
@@ -32,7 +34,8 @@ export interface QuienMira {
   sinLecturaDeTarjetas: boolean
 }
 
-export const COPY_ENTRAR_PARA_ANOTAR = 'Soy jugador'
+export const COPY_ENTRAR_PARA_ANOTAR = 'Soy anotador'
+export const COPY_COMPARTIR_EVENTO = 'Compartir'
 export const COPY_SIN_LECTURA_DE_TARJETAS = 'No pudimos revisar si anotas un grupo.'
 export const COPY_REINTENTAR = 'Reintentar'
 
@@ -236,6 +239,17 @@ export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION, salidas 
             </div>
           ))}
         </nav>
+
+        {/* Compartir con todos (diseño v26 · 1): el jugador se lo manda a sus amigos por WhatsApp. */}
+        <div style={{ marginTop: '24px' }} data-testid="portada-compartir">
+          <ShareButton
+            payload={{ title: evento.nombre, text: textoParaSeguirElEvento(evento.nombre), url: `${SITE_URL}/evento/${evento.slug}` }}
+            label={COPY_COMPARTIR_EVENTO}
+            variant="nav"
+            size="lg"
+            fullWidth
+          />
+        </div>
 
         {/* Sin saber si hay sesión (Auth caído) no se ofrece «Entrar»: con sesión, /login lo manda a /dashboard. */}
         {!quien.sinLecturaDeTarjetas && ofrecerEntrarParaAnotar(quien.userId, torneos.map(t => t.entrada)) && (

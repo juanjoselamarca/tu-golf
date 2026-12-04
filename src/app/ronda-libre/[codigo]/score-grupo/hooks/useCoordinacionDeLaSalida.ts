@@ -64,7 +64,7 @@ export function hoyoMasTemprano(semillas: ReadonlyArray<{ hoyo: number; orden: r
 }
 
 /**
- * Lo que comparten los motores de la salida de la copa (`ScorerDeSalidaDeCopa`): UN hoyo en pantalla y UNA salida de la
+ * Lo que comparten los motores de la salida (`ScorerDeLaSalida`: copa o parejas): UN hoyo en pantalla y UNA salida de la
  * pantalla. Cada motor recibe sus opciones (estables por código): su `navegar` marca la tarjeta como cerrada y solo
  * navega si es la última abierta; `hoyo.sembrar` lleva al hoyo más temprano que falte entre las abiertas, hasta que el
  * anotador toca algo (`marcarInteraccion`).

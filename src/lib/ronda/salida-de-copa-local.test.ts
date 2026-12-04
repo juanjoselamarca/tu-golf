@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { guardarSalidaDeCopa, leerSalidaDeCopa, olvidarSalidaDeCopa } from './salida-de-copa-local'
 
-const SALIDA = { userId: 'u1', slug: 'lb', tarjetas: [{ codigo: 'M3', grupo: 'Match 3' }, { codigo: 'M4', grupo: 'Match 4' }] }
+const SALIDA = { userId: 'u1', slug: 'lb', tipo: 'copa' as const, tarjetas: [{ codigo: 'M3', grupo: 'Match 3' }, { codigo: 'M4', grupo: 'Match 4' }] }
 
 describe('salida de la copa en el teléfono (abrir las dos tarjetas sin señal)', () => {
   beforeEach(() => localStorage.clear())
@@ -10,6 +10,13 @@ describe('salida de la copa en el teléfono (abrir las dos tarjetas sin señal)'
     guardarSalidaDeCopa(SALIDA)
     expect(leerSalidaDeCopa('M3', 'u1')?.tarjetas.map(t => t.codigo)).toEqual(['M3', 'M4'])
     expect(leerSalidaDeCopa('M4', null)?.tarjetas.map(t => t.codigo)).toEqual(['M3', 'M4'])
+  })
+
+  it('guarda el tipo de la salida; una copia anterior a las parejas (sin tipo) es de la copa', () => {
+    guardarSalidaDeCopa({ ...SALIDA, tipo: 'parejas' })
+    expect(leerSalidaDeCopa('M3', 'u1')?.tipo).toBe('parejas')
+    localStorage.setItem('golfers-salida-copa:M3', JSON.stringify({ v: 1, userId: 'u1', slug: 'lb', tarjetas: SALIDA.tarjetas }))
+    expect(leerSalidaDeCopa('M3', 'u1')?.tipo).toBe('copa')
   })
 
   it('de otro usuario, corrupta o borrada: null', () => {

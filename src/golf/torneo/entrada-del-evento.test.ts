@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { entradaDelTorneo, etiquetaAnotar, ofrecerEntrarParaAnotar, type TorneoDeLaEntrada } from './entrada-del-evento'
+import { entradaDelTorneo, etiquetaAnotar, ofrecerEntrarParaAnotar, type TorneoDeLaEntrada, destinoDirectoDelAnotador } from './entrada-del-evento'
 
 // 10-dic-2026 al mediodía en Chile (UTC-3).
 const DIA = new Date('2026-12-10T15:00:00Z')
@@ -7,8 +7,8 @@ const ANTES = new Date('2026-12-01T15:00:00Z')
 const DESPUES = new Date('2026-12-20T15:00:00Z')
 
 const RYDER: TorneoDeLaEntrada = { slug: 'lb-ryder', name: 'Ryder Junior vs Senior', status: 'in_progress', date_start: '2026-12-10', organizer_id: 'org' }
-const TARJETA = { torneoSlug: 'lb-ryder', grupo: 'Match 2', href: '/ronda-libre/ABC123/score-grupo' }
-const OTRA = { torneoSlug: 'lb-padre-hijo', grupo: 'Salida 1', href: '/ronda-libre/XYZ999/score-grupo' }
+const TARJETA = { torneoSlug: 'lb-ryder', grupos: ['Match 2'], href: '/ronda-libre/ABC123/score-grupo' }
+const OTRA = { torneoSlug: 'lb-padre-hijo', grupos: ['Salida 1'], href: '/ronda-libre/XYZ999/score-grupo' }
 
 describe('entradaDelTorneo', () => {
   it('espectador anónimo con el torneo en juego: la tarjeta lleva a «Ver en vivo», sin anotar ni panel', () => {
@@ -79,6 +79,30 @@ describe('etiquetaAnotar', () => {
     expect(etiquetaAnotar(' Grupo 3 ')).toBe('Anotar Grupo 3')
     expect(etiquetaAnotar(null)).toBe('Anotar tu tarjeta')
     expect(etiquetaAnotar('  ')).toBe('Anotar tu tarjeta')
+    expect(etiquetaAnotar(['Match 2'])).toBe('Anotar Match 2')
+  })
+  it('una pantalla con varias tarjetas (su salida): lo común una vez', () => {
+    expect(etiquetaAnotar(['Match 3', 'Match 4'])).toBe('Anotar Match 3 y 4')
+    expect(etiquetaAnotar(['Match 2', 'Match 3', 'Match 4'])).toBe('Anotar Match 2, 3 y 4')
+    expect(etiquetaAnotar(['Grupo  1 A', 'Grupo 1 B'])).toBe('Anotar Grupo 1 A y B')
+  })
+  it('sin palabra común, los nombres enteros; con un grupo sin nombre, «tus tarjetas»', () => {
+    expect(etiquetaAnotar(['P1 Lamarca', 'P2 Undurraga'])).toBe('Anotar P1 Lamarca y P2 Undurraga')
+    expect(etiquetaAnotar(['Capitanes', 'Match 4'])).toBe('Anotar Capitanes y Match 4')
+    // «Match» y «Match 4»: la palabra común no puede ser el nombre entero de uno.
+    expect(etiquetaAnotar(['Match', 'Match 4'])).toBe('Anotar Match y Match 4')
+    expect(etiquetaAnotar(['Match 3', null])).toBe('Anotar tus tarjetas')
+  })
+})
+
+describe('entradaDelTorneo con una salida', () => {
+  it('un botón por pantalla: la salida M3 + M4 es «Anotar Match 3 y 4» a la primera; una sola sigue igual', () => {
+    const salida = { torneoSlug: 'lb-ryder', grupos: ['Match 3', 'Match 4'], href: '/ronda-libre/M3/score-grupo' }
+    const e = entradaDelTorneo(RYDER, DIA, 'u-anota', [salida, TARJETA])
+    expect(e.anotar).toEqual([
+      { href: '/ronda-libre/M3/score-grupo', etiqueta: 'Anotar Match 3 y 4' },
+      { href: '/ronda-libre/ABC123/score-grupo', etiqueta: 'Anotar Match 2' },
+    ])
   })
 })
 
@@ -99,5 +123,26 @@ describe('ofrecerEntrarParaAnotar', () => {
   })
   it('con sesión: no', () => {
     expect(ofrecerEntrarParaAnotar('u1', [enJuego])).toBe(false)
+  })
+})
+
+describe('destinoDirectoDelAnotador', () => {
+  const t = (href: string) => ({ torneoSlug: 'lb-ryder', grupos: ['Match 3', 'Match 4'], href })
+  const EN_JUEGO = [{ slug: 'lb-ryder', status: 'in_progress' }, { slug: 'lb-ph', status: 'in_progress' }]
+  it('una sola pantalla en curso: directo a ella', () => {
+    expect(destinoDirectoDelAnotador([t('/ronda-libre/A/score-grupo')], false, EN_JUEGO)).toBe('/ronda-libre/A/score-grupo')
+  })
+  it('sin tarjetas, con dos pantallas o pidiendo la portada: la portada', () => {
+    expect(destinoDirectoDelAnotador([], false, EN_JUEGO)).toBeNull()
+    expect(destinoDirectoDelAnotador([t('/a'), t('/b')], false, EN_JUEGO)).toBeNull()
+    expect(destinoDirectoDelAnotador([t('/a')], true, EN_JUEGO)).toBeNull()
+  })
+  it('una tarjeta que quedó «en curso» en un torneo ya cerrado no se lleva el link: la portada con los resultados', () => {
+    const cerrado = [{ slug: 'lb-ryder', status: 'closed' }, { slug: 'lb-ph', status: 'in_progress' }]
+    expect(destinoDirectoDelAnotador([t('/a')], false, cerrado)).toBeNull()
+  })
+  it('con el Ryder cerrado y una tarjeta en el Padre-Hijo, va directo a la del Padre-Hijo', () => {
+    const cerrado = [{ slug: 'lb-ryder', status: 'closed' }, { slug: 'lb-ph', status: 'in_progress' }]
+    expect(destinoDirectoDelAnotador([t('/a'), { torneoSlug: 'lb-ph', grupos: ['P1'], href: '/ph' }], false, cerrado)).toBe('/ph')
   })
 })

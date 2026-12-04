@@ -5,9 +5,10 @@ import { createClient } from '@/lib/supabase'
 import { sesionDelScorer } from '@/lib/auth/sesion-del-scorer'
 import { conTimeout } from '@/lib/red/con-timeout'
 import { PLAZO_CARGA_SCORER_MS } from '@/lib/data/ronda-libre-scorer'
-import { isMatchPlayFormat } from '@/golf/formats'
 import { fetchRondaDelCodigo, fetchTarjetasDeMiSalida, fetchTorneoDeLaTarjeta } from '@/lib/data/tournaments/tarjetas-que-anoto'
-import { destinoDeLaTarjetaEnLaCopa } from '@/lib/torneo/match-en-la-copa'
+import {
+  abreLaPantallaDeLaSalida, formatoConPantallaDeSalida, tipoDeSalidaDeLaTarjeta, type TipoDeSalida,
+} from '@/lib/torneo/pantalla-de-la-salida'
 import {
   guardarSalidaDeCopa, leerSalidaDeCopa, olvidarSalidaDeCopa, type SalidaDeCopaLocal, type TarjetaDeLaSalidaLocal,
 } from '@/lib/ronda/salida-de-copa-local'
@@ -17,23 +18,26 @@ export type SalidaDelScorer =
   | { modo: 'resolviendo' }
   /** El scorer de una tarjeta, el de siempre (también `?clasico=1` y cualquier duda). */
   | { modo: 'clasico' }
-  /** Match play de una copa: todas las tarjetas que este teléfono anota en la salida, en orden de salida. */
-  | { modo: 'copa'; slug: string; tarjetas: TarjetaDeLaSalidaLocal[] }
+  /**
+   * La pantalla de la salida (`TipoDeSalida`): todas las tarjetas que este teléfono anota en la salida, en orden de
+   * salida. `copa`: los matches de la copa; `parejas`: las parejas del scramble.
+   */
+  | { modo: 'salida'; tipo: TipoDeSalida; slug: string; tarjetas: TarjetaDeLaSalidaLocal[] }
 
 /** `sin_servidor.userId`: la sesión se leyó (es de este usuario) pero el servidor no respondió. */
 export type Resolucion =
   | { modo: 'clasico' }
   | { modo: 'sin_servidor'; userId?: string }
-  | { modo: 'copa'; salida: Omit<SalidaDeCopaLocal, 'v'> }
+  | { modo: 'salida'; salida: Omit<SalidaDeCopaLocal, 'v'> }
 
 type Cliente = ReturnType<typeof createClient>
 
 /**
- * ¿El código es la tarjeta de un match de copa (`destinoDeLaTarjetaEnLaCopa` + match play) que este usuario anota? Si
- * sí, las tarjetas de su salida (`fetchTarjetasDeMiSalida`). Sin servidor o con un error: `sin_servidor` (decide la
- * copia local); nunca lanza.
+ * ¿El código es una tarjeta que se anota en la pantalla de su salida (`tipoDeSalidaDeLaTarjeta` +
+ * `abreLaPantallaDeLaSalida`) y la anota este usuario? Si sí, las tarjetas de su salida (`fetchTarjetasDeMiSalida`).
+ * Sin servidor o con un error: `sin_servidor` (decide la copia local); nunca lanza.
  */
-export async function resolverSalidaDeCopa(supabase: Cliente, codigo: string): Promise<Resolucion> {
+export async function resolverSalidaDelAnotador(supabase: Cliente, codigo: string): Promise<Resolucion> {
   let userId: string | undefined
   try {
     const sesion = await sesionDelScorer(supabase)
@@ -41,12 +45,14 @@ export async function resolverSalidaDeCopa(supabase: Cliente, codigo: string): P
     if (sesion.estado === 'sin_sesion') return { modo: 'clasico' }
     userId = sesion.userId
     const ronda = await conTimeout(fetchRondaDelCodigo(supabase, codigo), PLAZO_CARGA_SCORER_MS)
-    if (!ronda || !isMatchPlayFormat(ronda.formato)) return { modo: 'clasico' }
+    // Stroke play individual y el resto: sin leer el torneo (el scorer de siempre abre sin esperar más).
+    if (!ronda || !formatoConPantallaDeSalida(ronda.formato)) return { modo: 'clasico' }
     const torneo = await conTimeout(fetchTorneoDeLaTarjeta(supabase, ronda.id), PLAZO_CARGA_SCORER_MS)
-    if (!torneo || !destinoDeLaTarjetaEnLaCopa(torneo)) return { modo: 'clasico' }
+    const tipo = tipoDeSalidaDeLaTarjeta(ronda.formato, torneo)
+    if (!torneo || !tipo) return { modo: 'clasico' }
     const tarjetas = await conTimeout(fetchTarjetasDeMiSalida(supabase, sesion.userId, ronda.id), PLAZO_CARGA_SCORER_MS)
-    if (!tarjetas.some(t => t.codigo === codigo)) return { modo: 'clasico' }
-    return { modo: 'copa', salida: { userId: sesion.userId, slug: torneo.slug, tarjetas: tarjetas.map(t => ({ codigo: t.codigo, grupo: t.grupo })) } }
+    if (!tarjetas.some(t => t.codigo === codigo) || !abreLaPantallaDeLaSalida(tipo, tarjetas.length)) return { modo: 'clasico' }
+    return { modo: 'salida', salida: { userId: sesion.userId, slug: torneo.slug, tipo, tarjetas: tarjetas.map(t => ({ codigo: t.codigo, grupo: t.grupo })) } }
   } catch {
     return { modo: 'sin_servidor', userId }
   }
@@ -69,44 +75,51 @@ export function unirTarjetas(
 
 /**
  * Lo que abre la pantalla con la respuesta del servidor. `inicial`: la primera pregunta del montaje (decide la vista);
- * después (volvió la señal o la pestaña) solo SUMA tarjetas a una salida de copa, o pasa a la copa una pantalla que cayó
- * al scorer de siempre por falta de servidor; nunca saca de la copa a quien ya anota en ella.
+ * después (volvió la señal o la pestaña) solo SUMA tarjetas a la pantalla de la salida, o pasa a ella una pantalla que
+ * cayó al scorer de siempre por falta de servidor; nunca saca de la salida a quien ya anota en ella (a una salida de
+ * parejas a la que le traspasaron una pareja, el servidor ya no le dice `salida`: igual se queda).
  * `copia`: la salida guardada en el teléfono con la que se abrió (o null).
  * `reintentar`: si vale la pena volver a preguntar al volver la señal o la pestaña.
  */
 export function aplicarResolucion(
   prev: SalidaDelScorer, r: Resolucion, inicial: boolean, copia: SalidaDeCopaLocal | null,
 ): { salida: SalidaDelScorer; reintentar: boolean } {
-  if (r.modo === 'copa') {
+  if (r.modo === 'salida') {
+    const { slug, tipo } = r.salida
     // Al abrir manda el servidor (la copia pudo nombrar una tarjeta que ya no es de este teléfono); después, solo suma.
-    if (prev.modo === 'copa' && !inicial) {
+    if (prev.modo === 'salida' && !inicial) {
       const tarjetas = unirTarjetas(prev.tarjetas, r.salida.tarjetas)
-      return { salida: tarjetas === prev.tarjetas && prev.slug === r.salida.slug ? prev : { modo: 'copa', slug: r.salida.slug, tarjetas: [...tarjetas] }, reintentar: true }
+      const igual = tarjetas === prev.tarjetas && prev.slug === slug && prev.tipo === tipo
+      return { salida: igual ? prev : { modo: 'salida', tipo, slug, tarjetas: [...tarjetas] }, reintentar: true }
     }
-    return { salida: { modo: 'copa', slug: r.salida.slug, tarjetas: r.salida.tarjetas }, reintentar: true }
+    return { salida: { modo: 'salida', tipo, slug, tarjetas: r.salida.tarjetas }, reintentar: true }
   }
   if (r.modo === 'clasico') {
-    if (inicial || prev.modo !== 'copa') return { salida: { modo: 'clasico' }, reintentar: false }
+    if (inicial || prev.modo !== 'salida') return { salida: { modo: 'clasico' }, reintentar: false }
     return { salida: prev, reintentar: true }
   }
   // Sin servidor. La copia de OTRO usuario (la sesión se leyó y no es la suya) no se usa.
   const copiaAjena = !!(copia && r.userId && copia.userId !== r.userId)
   if (inicial && copiaAjena) return { salida: { modo: 'clasico' }, reintentar: true }
   if (prev.modo === 'resolviendo') {
-    return { salida: copia ? { modo: 'copa', slug: copia.slug, tarjetas: copia.tarjetas } : { modo: 'clasico' }, reintentar: true }
+    return { salida: copia ? desdeLaCopia(copia) : { modo: 'clasico' }, reintentar: true }
   }
   return { salida: prev, reintentar: true }
+}
+
+function desdeLaCopia(copia: SalidaDeCopaLocal): SalidaDelScorer {
+  return { modo: 'salida', tipo: copia.tipo, slug: copia.slug, tarjetas: copia.tarjetas }
 }
 
 /**
  * La salida del scorer de `codigo`. Con una copia local de la salida, abre al tiro con ella (sin señal, las dos
  * tarjetas) y el servidor la confirma o la corrige. Sin copia: espera al servidor; sin servidor, el scorer de siempre.
  * Al volver la señal (`online`) o la pestaña (`visibilitychange`) vuelve a preguntar: la pantalla que cayó al scorer
- * de siempre sin servidor pasa a la copa, y a una salida de copa se suma la tarjeta que le traspasaron a este teléfono
- * (sin remontar las que ya están ni mover el hoyo: `ScorerDeSalidaDeCopa`).
+ * de siempre sin servidor pasa a la salida, y a la salida se suma la tarjeta que le traspasaron a este teléfono
+ * (sin remontar las que ya están ni mover el hoyo: `ScorerDeLaSalida`).
  * `clasico` (`?clasico=1`): el scorer de una tarjeta, sin preguntar nada.
  */
-export function useSalidaDeCopa(codigo: string, clasico: boolean): SalidaDelScorer {
+export function useSalidaDelAnotador(codigo: string, clasico: boolean): SalidaDelScorer {
   const [salida, setSalida] = useState<SalidaDelScorer>(() => (clasico ? { modo: 'clasico' } : { modo: 'resolviendo' }))
   const salidaRef = useRef(salida)
   useEffect(() => {
@@ -121,17 +134,17 @@ export function useSalidaDeCopa(codigo: string, clasico: boolean): SalidaDelScor
     // otro usuario, `aplicarResolucion` la descarta (con señal, el servidor manda igual).
     const copia = leerSalidaDeCopa(codigo, null)
     if (copia) {
-      salidaRef.current = { modo: 'copa', slug: copia.slug, tarjetas: copia.tarjetas }
+      salidaRef.current = desdeLaCopia(copia)
       setSalida(salidaRef.current)
     }
     const preguntar = (inicial: boolean) => {
       if (enVuelo) { if (!inicial) pendiente = true; return }
       if (!inicial && !reintentar) return
       enVuelo = true
-      void resolverSalidaDeCopa(createClient(), codigo).then(r => {
+      void resolverSalidaDelAnotador(createClient(), codigo).then(r => {
         enVuelo = false
         if (!vigente) return
-        if (r.modo === 'copa') guardarSalidaDeCopa(r.salida)
+        if (r.modo === 'salida') guardarSalidaDeCopa(r.salida)
         else if (r.modo === 'clasico') olvidarSalidaDeCopa(codigo)
         const siguiente = aplicarResolucion(salidaRef.current, r, inicial, copia)
         reintentar = siguiente.reintentar

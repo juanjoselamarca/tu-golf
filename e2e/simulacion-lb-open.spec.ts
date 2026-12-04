@@ -142,7 +142,9 @@ async function explorarOrganizador(p: Page, b: Bitacora): Promise<Evento> {
   await p.getByText('Portada del evento', { exact: true }).click()
   const portada = await p.getByRole('link', { name: 'Ver portada' }).getAttribute('href')
   const slugDe = (u: string) => u.split('/organizador/')[1].split('/')[0]
-  return { ryder, ph, portada: portada!, slugRyder: slugDe(ryder), slugPh: slugDe(ph) }
+  // «Ver portada» del panel lleva «?portada=1» (el organizador quiere VER la portada). El link que se comparte es el
+  // limpio: con él, el anotador con una pantalla en curso cae directo en su tarjeta, y eso es lo que se simula.
+  return { ryder, ph, portada: portada!.split('?')[0], slugRyder: slugDe(ryder), slugPh: slugDe(ph) }
 }
 
 /** Cada jugador se inscribe por el link de su torneo: con cuenta (login + «Inscribirme») o como invitado. */
