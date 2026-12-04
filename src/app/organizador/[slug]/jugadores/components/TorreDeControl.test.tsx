@@ -35,9 +35,9 @@ const elegir = vi.fn()
 const abrirTardios = vi.fn()
 const reintentar = vi.fn()
 
-function conLectura(lectura: UseTorreDeControlReturn['lectura']): UseTorreDeControlReturn {
+function conLectura(lectura: UseTorreDeControlReturn['lectura'], reintentando = false): UseTorreDeControlReturn {
   return {
-    lectura, reintentar, userId: 'org',
+    lectura, reintentar, reintentando, userId: 'org',
     cambio: { tarjeta: null, elegido: null, envio: { estado: 'listo' }, abrir, cerrar: vi.fn(), elegir, confirmar: vi.fn() },
     tardios: { envios: [], cargando: false, error: null, resolviendo: null, recargar: vi.fn(), resolver: vi.fn() },
     envioAbierto: null, abrirTardios, cerrarTardios: vi.fn(),
@@ -67,6 +67,22 @@ describe('TorreDeControl', () => {
     torre = conLectura(lista([salida(2, { tipo: 'en_curso', tras: 6 })]))
     render(<TorreDeControl slug="lb" tournamentId="t1" />)
     expect(screen.queryByTestId('torre-desactualizada')).toBeNull()
+  })
+
+  it('«Reintentar» mientras relee: deshabilitado con «Actualizando…», sin perder el alto táctil (aviso y error)', () => {
+    torre = conLectura(lista([salida(2, { tipo: 'en_curso', tras: 6 })], { desactualizado: true, horaDeLosDatos: '09:42' }), true)
+    const { unmount } = render(<TorreDeControl slug="lb" tournamentId="t1" />)
+    const boton = within(screen.getByTestId('torre-desactualizada')).getByRole('button', { name: 'Actualizando…' }) as HTMLButtonElement
+    expect(boton.disabled).toBe(true)
+    expect(parseInt(boton.style.minHeight, 10)).toBeGreaterThanOrEqual(44)
+    fireEvent.click(boton)
+    expect(reintentar).not.toHaveBeenCalled()
+    unmount()
+    torre = conLectura({ estado: 'error' }, true)
+    render(<TorreDeControl slug="lb" tournamentId="t1" />)
+    const enError = screen.getByRole('button', { name: 'Actualizando…' }) as HTMLButtonElement
+    expect(enError.disabled).toBe(true)
+    expect(parseInt(enError.style.minHeight, 10)).toBeGreaterThanOrEqual(44)
   })
 
   it('error: «Reintentar»', () => {

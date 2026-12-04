@@ -69,7 +69,7 @@ describe('useTorreDeControl', () => {
     pedirActividad.mockResolvedValueOnce({ estado: 'error' })
     const { result } = renderHook(() => useTorreDeControl({ slug: 'lb', tournamentId: 't1', activo: true }))
     await waitFor(() => expect(result.current.lectura.estado).toBe('error'))
-    act(() => result.current.reintentar())
+    act(() => { void result.current.reintentar() })
     await waitFor(() => expect(result.current.lectura.estado).toBe('listo'))
     expect(pedirActividad).toHaveBeenCalledTimes(2)
   })
@@ -177,11 +177,23 @@ describe('useTorreDeControl', () => {
     expect(listo(result.current.lectura).salidas[0].estado).toEqual({ tipo: 'en_curso', tras: 4 })
   })
 
+  it('«Reintentar» marca `reintentando` mientras dura la lectura', async () => {
+    const { result } = renderHook(() => useTorreDeControl({ slug: 'lb', tournamentId: 't1', activo: true }))
+    await waitFor(() => expect(result.current.lectura.estado).toBe('listo'))
+    expect(result.current.reintentando).toBe(false)
+    let responder: (v: unknown) => void = () => {}
+    pedirActividad.mockImplementationOnce(() => new Promise((r) => { responder = r }))
+    act(() => { void result.current.reintentar() })
+    expect(result.current.reintentando).toBe(true)
+    await act(async () => { responder({ estado: 'ok', actividad: ACTIVIDAD }); await new Promise((r) => setTimeout(r, 10)) })
+    expect(result.current.reintentando).toBe(false)
+  })
+
   it('las tarjetas no cargan: error, y «Reintentar» las relee', async () => {
     lecturaGrupos = { estado: 'error' }
     const { result } = renderHook(() => useTorreDeControl({ slug: 'lb', tournamentId: 't1', activo: true }))
     await waitFor(() => expect(result.current.lectura.estado).toBe('error'))
-    act(() => result.current.reintentar())
+    act(() => { void result.current.reintentar() })
     expect(reintentarGrupos).toHaveBeenCalled()
   })
 })

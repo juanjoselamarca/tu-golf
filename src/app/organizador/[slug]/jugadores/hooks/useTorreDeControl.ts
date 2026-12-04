@@ -54,7 +54,9 @@ export type LecturaDeLaTorre =
 
 export interface UseTorreDeControlReturn {
   lectura: LecturaDeLaTorre
-  reintentar: () => void
+  reintentar: () => Promise<void>
+  /** «Reintentar» está releyendo: el botón lo muestra y no se vuelve a tocar. */
+  reintentando: boolean
   /** El organizador (para saber si él anota una tarjeta). */
   userId: string | null
   cambio: UseCambiarAnotadorReturn
@@ -81,6 +83,7 @@ export function useTorreDeControl({ slug, tournamentId, activo }: { slug: string
   /** La última lectura de `/live` no fue buena (nunca respondió o dejó de responder). */
   const [fallaLive, setFallaLive] = useState(false)
   const primera = useRef(true)
+  const [reintentando, setReintentando] = useState(false)
 
   // Refs: el sondeo no reinicia su ciclo cuando cambian estas funciones.
   const refrescarGrupos = useRef(grupos.refrescar)
@@ -167,11 +170,16 @@ export function useTorreDeControl({ slug, tournamentId, activo }: { slug: string
   }, [listos, actividad, live, tardios.envios, grupos.lectura.estado, fallaActividad, fallaLive, recibidaEn, volvioEn, reloj])
 
   const hayActividad = actividad != null
-  const reintentar = useCallback(() => {
+  const reintentar = useCallback(async () => {
     if (grupos.lectura.estado === 'error') grupos.reintentar()
     // Sin nada que mostrar, vuelve a «cargando»; con una lista vieja, el aviso sigue hasta que llegue una buena.
     if (!hayActividad) setFallaActividad(false)
-    void pollNow()
+    setReintentando(true)
+    try {
+      await pollNow()
+    } finally {
+      setReintentando(false)
+    }
   }, [grupos, pollNow, hayActividad])
 
   const envioAbierto = claveTardios ? tardios.envios.find((e) => e.clave === claveTardios) ?? null : null
@@ -183,5 +191,5 @@ export function useTorreDeControl({ slug, tournamentId, activo }: { slug: string
   const abrirTardios = useCallback((envio: EnvioTardio) => setClaveTardios(envio.clave), [])
   const cerrarTardios = useCallback(() => setClaveTardios(null), [])
 
-  return { lectura, reintentar, userId: listos?.userId ?? null, cambio, tardios, envioAbierto, abrirTardios, cerrarTardios }
+  return { lectura, reintentar, reintentando, userId: listos?.userId ?? null, cambio, tardios, envioAbierto, abrirTardios, cerrarTardios }
 }

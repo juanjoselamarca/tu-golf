@@ -29,6 +29,8 @@ const botonBase = {
   minHeight: 52, borderRadius: 14, fontFamily: 'inherit', fontSize: 16, fontWeight: 700, cursor: 'pointer',
   display: 'inline-flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none', padding: '0 16px',
 } as const
+/** «Actualizando…»: el botón sigue a la vista (mismo alto), pero no se puede tocar de nuevo. */
+const enEspera = { cursor: 'default', opacity: 0.7 } as const
 
 export function TorreDeControl({ slug, tournamentId }: { slug: string; tournamentId: string }) {
   const torre = useTorreDeControl({ slug, tournamentId, activo: true })
@@ -48,10 +50,11 @@ export function TorreDeControl({ slug, tournamentId }: { slug: string; tournamen
           <p style={{ margin: 0, color: 'var(--text)', fontSize: 15 }}>No pudimos cargar cómo van las salidas.</p>
           <button
             type="button"
-            onClick={torre.reintentar}
-            style={{ ...botonBase, background: 'transparent', color: 'var(--brand-on-bg)', border: '1.5px solid var(--brand-on-bg)' }}
+            onClick={() => { void torre.reintentar() }}
+            disabled={torre.reintentando}
+            style={{ ...botonBase, background: 'transparent', color: 'var(--brand-on-bg)', border: '1.5px solid var(--brand-on-bg)', ...(torre.reintentando ? enEspera : null) }}
           >
-            Reintentar
+            {torre.reintentando ? 'Actualizando…' : 'Reintentar'}
           </button>
         </div>
       )}
@@ -68,10 +71,11 @@ export function TorreDeControl({ slug, tournamentId }: { slug: string; tournamen
               </span>
               <button
                 type="button"
-                onClick={torre.reintentar}
-                style={{ ...botonBase, minHeight: 44, fontSize: 15, padding: '0 12px', background: 'transparent', border: 'none', color: 'var(--brand-on-bg)' }}
+                onClick={() => { void torre.reintentar() }}
+                disabled={torre.reintentando}
+                style={{ ...botonBase, minHeight: 44, fontSize: 15, padding: '0 12px', background: 'transparent', border: 'none', color: 'var(--brand-on-bg)', ...(torre.reintentando ? enEspera : null) }}
               >
-                Reintentar
+                {torre.reintentando ? 'Actualizando…' : 'Reintentar'}
               </button>
             </div>
           )}
