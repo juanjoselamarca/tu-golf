@@ -275,9 +275,21 @@ export function hojaFinalizarGrupo(input: {
   hoyosPorMarcar: number
   /** `resultadoDelMatchDecidido` («Anita gana 4&3»); null mientras el match se juega. */
   resultadoMatch: string | null
+  /**
+   * Varias tarjetas en una pantalla (la salida de un torneo): el botón que se tocó («Finalizar Lamarca», «Finalizar
+   * match 3»). La hoja pregunta por ESA tarjeta y los hoyos que se marcan como par bajan al detalle.
+   */
+  finalizarCual?: string | null
 }): { titulo: string; detalle: string | undefined } {
   const { esTimba, esSkins, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, hoyosPorMarcar, resultadoMatch } = input
   if (esTimba) return hojaFinalizarTimba({ hoyosSinJugar: hoyosSinJugarTimba, hoyosQueNadieJugo: hoyosNadieJugoTimba, parEnPantalla: parEnPantallaTimba })
   if (esSkins) return hojaFinalizarSkins({ hoyosSinAnotar: hoyosSinJugarTimba, parEnPantalla: parEnPantallaTimba })
+  if (input.finalizarCual) {
+    const marca = hoyosPorMarcar > 0
+      ? `Se marcará${hoyosPorMarcar > 1 ? 'n' : ''} ${hoyosPorMarcar} hoyo${hoyosPorMarcar > 1 ? 's' : ''} como par.`
+      : null
+    const detalle = resultadoMatch && marca ? `${resultadoMatch}. ${marca}` : resultadoMatch ?? marca ?? undefined
+    return { titulo: `¿${input.finalizarCual}?`, detalle }
+  }
   return { titulo: textoConfirmarFinalizar(hoyosPorMarcar, resultadoMatch != null), detalle: resultadoMatch ?? undefined }
 }

@@ -2,7 +2,8 @@
 // link de WhatsApp le muestra a cada uno lo suyo, sin que nadie elija su nombre.
 //  - Espectador (anónimo, o con sesión sin rol): antes del juego, la ficha (inscribirse); con el torneo en juego,
 //    «Ver en vivo».
-//  - Anotador: «Anotar <grupo>» directo a su tarjeta. Quién anota lo decide la tarjeta (`anotaLaRonda`); acá llegan ya
+//  - Anotador: «Anotar <grupo>» directo a su tarjeta; las tarjetas que el scorer abre en UNA pantalla (su salida,
+//    `pantallasDeLasTarjetas`) son un solo botón: «Anotar Match 3 y 4». Quién anota lo decide la tarjeta (`anotaLaRonda`); acá llegan ya
 //    filtradas por esa regla (`fetchTarjetasQueAnoto`), nunca se vuelve a decidir.
 //  - Organizador: además «Panel de <torneo>».
 // Reglas puras; los datos los arma `src/app/evento/[slug]/page.tsx`.
@@ -10,11 +11,12 @@
 import { botonAbierto } from './dos-formatos'
 import { estadoDelTorneo, torneoAceptaScores, type EstadoDelTorneo } from '../tournament-live-status'
 
-/** Una tarjeta en curso que anota quien mira la portada, ya con la ruta de su scorer. */
+/** Una pantalla del scorer que anota quien mira la portada (una tarjeta, o las de su salida), con su ruta. */
 export interface TarjetaQueAnotaEnElEvento {
   torneoSlug: string
-  /** Nombre del grupo de salida («Match 2», «Salida 3»); null si el grupo no tiene nombre. */
-  grupo: string | null
+  /** Los grupos de la pantalla en orden de salida («Match 3», «Match 4»); null si un grupo no tiene nombre. */
+  grupos: ReadonlyArray<string | null>
+  /** El scorer de la primera tarjeta de la pantalla. */
   href: string
 }
 
@@ -52,10 +54,26 @@ export function etiquetaPanel(nombreDelTorneo: string): string {
   return `Panel de ${nombreDelTorneo.trim()}`
 }
 
-/** «Anotar Match 2». Sin nombre de grupo, «Anotar tu tarjeta». */
-export function etiquetaAnotar(grupo: string | null | undefined): string {
-  const g = grupo?.trim()
-  return g ? `Anotar ${g}` : 'Anotar tu tarjeta'
+/** «A y B», «A, B y C». */
+function enumerar(partes: readonly string[]): string {
+  return partes.length <= 1 ? (partes[0] ?? '') : `${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}`
+}
+
+/**
+ * «Anotar Match 2». Una pantalla con varias tarjetas: lo común una vez («Anotar Match 3 y 4»); si los nombres no
+ * comparten la primera palabra, enteros («Anotar P1 Lamarca y P2 Undurraga»). Sin nombre de grupo, «Anotar tu
+ * tarjeta» (o «Anotar tus tarjetas»).
+ */
+export function etiquetaAnotar(grupo: string | null | undefined | ReadonlyArray<string | null>): string {
+  const lista = typeof grupo === 'string' || grupo == null ? [grupo] : grupo
+  const nombres = lista.map(g => g?.trim().replace(/\s+/g, ' ') ?? '')
+  if (nombres.length <= 1) return nombres[0] ? `Anotar ${nombres[0]}` : 'Anotar tu tarjeta'
+  if (nombres.some(n => !n)) return 'Anotar tus tarjetas'
+  const palabras = nombres.map(n => n.split(' '))
+  const comun: string[] = []
+  for (let i = 0; palabras.every(p => p.length > i + 1 && p[i] === palabras[0][i]); i++) comun.push(palabras[0][i])
+  if (comun.length === 0) return `Anotar ${enumerar(nombres)}`
+  return `Anotar ${comun.join(' ')} ${enumerar(palabras.map(p => p.slice(comun.length).join(' ')))}`
 }
 
 export function rutaEnVivoDelTorneo(slug: string): string {
@@ -80,7 +98,7 @@ export function entradaDelTorneo(
   const estado = estadoDelTorneo(torneo, ahora)
   const publico = botonAbierto(torneo)
   const anotar = userId
-    ? tarjetas.filter(t => t.torneoSlug === torneo.slug).map(t => ({ href: t.href, etiqueta: etiquetaAnotar(t.grupo) }))
+    ? tarjetas.filter(t => t.torneoSlug === torneo.slug).map(t => ({ href: t.href, etiqueta: etiquetaAnotar(t.grupos) }))
     : []
   const enJuego = publico && (estado === 'en_curso' || anotar.length > 0)
   return {
@@ -93,8 +111,37 @@ export function entradaDelTorneo(
   }
 }
 
+/** `?portada=1`: ver la portada aunque se anote (el organizador que la revisa); sin él, el anotador va directo. */
+export const PARAMETRO_VER_PORTADA = 'portada'
+
 /**
- * ¿Se le ofrece «Soy jugador» a quien no tiene sesión? Con algún torneo en juego o ya iniciado (el
+ * Lo que se comparte del evento por WhatsApp (portada e invitación del panel): en un evento inscribe el comité, así que
+ * el link es para seguirlo en vivo; el anotador que lo abre cae directo en su tarjeta. Sin el link: lo agrega quien
+ * comparte (wa.me junta texto y link).
+ */
+export function textoParaSeguirElEvento(nombre: string): string {
+  return `Sigue el ${nombre} en vivo en Golfers+.`
+}
+
+/**
+ * Adónde va DIRECTO el anotador que abre el link del evento: a su única pantalla del scorer en curso, sin tocar nada
+ * (Juanjo 4-dic: el mismo link para todos, cero toques para quien anota). Con dos pantallas en curso (raro: anota en
+ * los dos torneos a la vez) no se adivina: la portada le muestra un botón por pantalla. null = mostrar la portada.
+ */
+export function destinoDirectoDelAnotador(
+  tarjetas: ReadonlyArray<TarjetaQueAnotaEnElEvento>,
+  pideLaPortada: boolean,
+  torneos: ReadonlyArray<Pick<TorneoDeLaEntrada, 'slug' | 'status'>>,
+): string | null {
+  if (pideLaPortada) return null
+  // Solo cuentan las tarjetas de un torneo que todavía acepta golpes: una tarjeta que quedó «en curso» en un torneo
+  // ya cerrado no secuestra el link para siempre (después del evento, el link muestra la portada con los resultados).
+  const anotables = tarjetas.filter(t => torneos.some(x => x.slug === t.torneoSlug && torneoAceptaScores(x.status)))
+  return anotables.length === 1 ? anotables[0].href : null
+}
+
+/**
+ * ¿Se le ofrece «Soy anotador» (entrar) a quien no tiene sesión? Con algún torneo en juego o ya iniciado (el
  * organizador puede iniciarlo la víspera: las tarjetas ya existen aunque la fecha diga «Por jugar»). Antes de iniciar
  * no hay tarjeta que anotar (la arma el inicio) y entrar no le mostraría nada nuevo.
  */

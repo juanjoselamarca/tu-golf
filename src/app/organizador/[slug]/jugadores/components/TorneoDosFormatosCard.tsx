@@ -75,7 +75,8 @@ export function TorneoDosFormatosCard({ dos, tournamentName }: Props) {
 
   const v = dos.vinculo
   if (v) {
-    const portada = `/evento/${v.slug}`
+    // `?portada=1`: el organizador que también anota la ve igual, no cae en su tarjeta.
+    const portada = `/evento/${v.slug}?portada=1`
     return (
       <section style={tarjeta} data-testid="dos-formatos-vinculado">
         <h2 style={titulo}>Torneo dos formatos · {v.nombre}</h2>

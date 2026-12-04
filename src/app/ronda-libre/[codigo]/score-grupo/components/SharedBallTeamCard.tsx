@@ -16,6 +16,7 @@ import type { DrivesDeUnEquipo } from '../hooks/useDrivesDelScorer'
 import { DrivesDelEquipo } from './DrivesDelEquipo'
 import { AvisoFaltanGolpes, BORDE_FALTAN_GOLPES, NumeroVacioDelHoyo } from './NumeroVacioDelHoyo'
 import { anclaDeTarjetaDelHoyo } from '../hooks/usePasoDeHoyo'
+import { lineaDeNombresDeLaPareja } from '@/lib/ronda/nombres-de-la-pareja'
 
 interface SharedBallTeamCardProps {
   equipo: EquipoDelScorer
@@ -47,13 +48,18 @@ interface SharedBallTeamCardProps {
   faltaGolpe?: boolean
   /** Acción junto al nombre (tarjeta de torneo: «Se retiró»). */
   accion?: ReactNode
+  /**
+   * `salida`: la cabecera del anotador de la salida (diseño v26, dos parejas en una pantalla): el apellido grande, los
+   * nombres de pila en una línea («Juan José · Tomás»), el resultado a la derecha y el HCP debajo. Sin esto, la de siempre.
+   */
+  cabecera?: 'tarjeta' | 'salida'
 }
 
 /** Scramble / Foursome: UN score por equipo por hoyo (vive en ronda_equipos). */
 export function SharedBallTeamCard({
   equipo, formatoJuego, modoJuego, currentHole, par, totales: tot,
   foursomeInvertido, onToggleInvertido, onChange, drives, drivesDeshabilitados, faltaDrive, theme, onHandicap,
-  sinValorPorDefecto, faltaGolpe, accion,
+  sinValorPorDefecto, faltaGolpe, accion, cabecera = 'tarjeta',
 }: SharedBallTeamCardProps) {
   const teamScore = equipo.scores[String(currentHole)]
   const displayTeamScore = teamScore ?? par
@@ -70,11 +76,44 @@ export function SharedBallTeamCard({
   const hcpQueSeMuestra = esNeto ? equipo.handicap_equipo : null
   const conChipDeHcp = hcpQueSeMuestra != null || faltaHcp
 
+  const tiraDelFoursome = formatoJuego === 'foursome' && equipo.jugadorNombres.length === 2 ? (
+    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '2px' }}>
+      <span style={{ fontSize: '10px', color: 'var(--brand-on-bg)' }}>
+        Tira: {teePlayerEnHoyo(currentHole, equipo.jugadorNombres[0], equipo.jugadorNombres[1], foursomeInvertido)}
+      </span>
+      <button
+        onClick={(e) => {
+          e.stopPropagation()
+          onToggleInvertido()
+        }}
+        style={{
+          fontSize: '9px', fontWeight: 600, color: 'var(--text-3)',
+          background: foursomeInvertido ? 'rgba(196,153,42,0.12)' : 'rgba(0,0,0,0.04)',
+          border: `1px solid ${foursomeInvertido ? 'rgba(196,153,42,0.3)' : 'var(--border)'}`,
+          borderRadius: '8px', padding: '2px 8px', cursor: 'pointer',
+          lineHeight: 1.4,
+        }}
+      >
+        {foursomeInvertido ? 'Orden invertido' : 'Invertir orden'}
+      </button>
+    </div>
+  ) : null
+
   return (
     <div id={anclaDeTarjetaDelHoyo(equipo.id)} style={{
       background: theme.card, borderRadius: '14px', scrollMarginTop: '96px',
       border: faltaGolpe ? BORDE_FALTAN_GOLPES : `1px solid ${theme.border}`, padding: '12px 14px',
     }}>
+      {cabecera === 'salida' ? (
+        <CabeceraEnLaSalida
+          nombre={equipo.nombre} integrantes={integrantes} accion={accion}
+          resultado={tot && tot.holesPlayed > 0 ? vsParPrincipal : null}
+          chip={conChipDeHcp ? <ChipDeHandicap nombre={equipo.nombre} handicap={hcpQueSeMuestra} falta={faltaHcp} onTocar={onHandicap} theme={theme} grande /> : null}
+          theme={theme}
+        >
+          {tiraDelFoursome}
+        </CabeceraEnLaSalida>
+      ) : (
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '10px' }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -112,28 +151,7 @@ export function SharedBallTeamCard({
               )}
             </div>
           )}
-          {formatoJuego === 'foursome' && equipo.jugadorNombres.length === 2 && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '2px' }}>
-              <span style={{ fontSize: '10px', color: 'var(--brand-on-bg)' }}>
-                Tira: {teePlayerEnHoyo(currentHole, equipo.jugadorNombres[0], equipo.jugadorNombres[1], foursomeInvertido)}
-              </span>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation()
-                  onToggleInvertido()
-                }}
-                style={{
-                  fontSize: '9px', fontWeight: 600, color: 'var(--text-3)',
-                  background: foursomeInvertido ? 'rgba(196,153,42,0.12)' : 'rgba(0,0,0,0.04)',
-                  border: `1px solid ${foursomeInvertido ? 'rgba(196,153,42,0.3)' : 'var(--border)'}`,
-                  borderRadius: '8px', padding: '2px 8px', cursor: 'pointer',
-                  lineHeight: 1.4,
-                }}
-              >
-                {foursomeInvertido ? 'Orden invertido' : 'Invertir orden'}
-              </button>
-            </div>
-          )}
+          {tiraDelFoursome}
         </div>
         {tot && tot.holesPlayed > 0 && (
           <div style={{ textAlign: 'right', flexShrink: 0 }}>
@@ -147,6 +165,7 @@ export function SharedBallTeamCard({
           </div>
         )}
       </div>
+      )}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '16px' }}>
         <button
           onClick={() => onChange(-1)}
@@ -215,23 +234,70 @@ export function anclaDeDrives(equipoId: string): string {
 }
 
 /**
+ * Cabecera de la pareja en el anotador de la salida (diseño v26): a la izquierda el nombre del equipo (grande, una
+ * línea) con su acción («Se retiró») y los nombres de pila; a la derecha cómo va (neto, o gross si no hay neto) y el HCP.
+ */
+function CabeceraEnLaSalida({ nombre, integrantes, accion, resultado, chip, theme, children }: {
+  nombre: string
+  integrantes: readonly string[]
+  accion?: ReactNode
+  /** Contra el par (`formatVsPar`); null = todavía sin hoyos jugados. */
+  resultado: number | null
+  /** El chip del hándicap (`ChipDeHandicap`), ya formateado. */
+  chip: ReactNode
+  theme: ScorerTheme
+  children?: ReactNode
+}) {
+  const nombres = lineaDeNombresDeLaPareja(integrantes)
+  return (
+    <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px', marginBottom: '8px' }}>
+      <div style={{ minWidth: 0, flex: 1 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', minWidth: 0 }}>
+          <div style={{
+            fontSize: '16px', fontWeight: 700, color: theme.text, letterSpacing: '0.04em', textTransform: 'uppercase' as const,
+            whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0,
+          }}>{nombre}</div>
+          {accion}
+        </div>
+        {nombres && (
+          <div style={{ fontSize: '14px', color: theme.textMuted, marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {nombres}
+          </div>
+        )}
+        {children}
+      </div>
+      <div style={{ textAlign: 'right', flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
+        {resultado != null && (
+          <span style={{ fontSize: '20px', fontWeight: 700, lineHeight: 1.2, color: scoreFgVar(resultado), fontFamily: '"DM Mono", monospace' }}>
+            {formatVsPar(resultado)}
+          </span>
+        )}
+        {chip}
+      </div>
+    </div>
+  )
+}
+
+/**
  * El hándicap del equipo bajo su nombre. Falta (equipo de club en neto sin número): «Poner hándicap» (botón) o «Falta el hándicap» (texto), en dorado
  * de texto (`--brand-on-bg`, AA sobre la tarjeta en los dos temas). Con `onTocar` es un botón de 44 px de alto que
  * abre la hoja para escribirlo o corregirlo; sin él es texto (lo escribe otro celular).
  */
-function ChipDeHandicap({ nombre, handicap, falta, onTocar, theme }: {
+function ChipDeHandicap({ nombre, handicap, falta, onTocar, theme, grande = false }: {
   nombre: string
   handicap: number | null
   falta: boolean
   onTocar?: () => void
   theme: ScorerTheme
+  /** En la cabecera de la salida: «HCP 4» a 14 px, con el texto de los nombres. */
+  grande?: boolean
 }) {
   const texto = falta ? (onTocar ? 'Poner hándicap' : 'Falta el hándicap') : `HCP ${formatearHandicap(handicap ?? 0)}`
   if (!onTocar) {
     return (
       <span style={{
-        fontSize: falta ? '12px' : '11px', fontWeight: falta ? 600 : 400,
-        color: falta ? 'var(--brand-on-bg)' : theme.textFaint, fontFamily: falta ? undefined : '"DM Mono", monospace',
+        fontSize: grande ? '14px' : falta ? '12px' : '11px', fontWeight: falta ? 600 : 400,
+        color: falta ? 'var(--brand-on-bg)' : grande ? theme.textMuted : theme.textFaint, fontFamily: falta ? undefined : '"DM Mono", monospace',
       }}>
         {texto}
       </span>

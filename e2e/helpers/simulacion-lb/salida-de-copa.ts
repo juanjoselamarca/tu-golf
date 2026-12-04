@@ -5,7 +5,7 @@ import { Bitacora, EVIDENCIA, foto, login, nuevoContexto, type Evento } from './
 import { email, jugador, MATCHES, ORGANIZADOR, SALIDA_COMPARTIDA, TARJETAS_RYDER } from './datos'
 import { esperado } from './esperado'
 import { PAR_LEONES } from './oraculo'
-import { anotarGolpes, entrarATarjeta, nombreMatch, pasarTarjeta, primerNombre, siguiente, tarjetaDe, tocar, toques } from './comun'
+import { anotarGolpes, entrarATarjeta, nombreMatch, nombresDeLaSalida, pasarTarjeta, primerNombre, siguiente, tarjetaDe, tocar, toques } from './comun'
 
 /**
  * La salida compartida del Ryder (M3 + M4, misma hora, un anotador): los dos matches en UNA pantalla del anotador de la
@@ -107,7 +107,8 @@ export async function jugarSalidaRyder(browser: Browser, b: Bitacora, ev: Evento
   try {
     const pag = await ctx.newPage(); await login(pag, email(anotador)); await pag.close()
     const pOrg = await orgCtx.newPage(); await login(pOrg, ORGANIZADOR.email)
-    const { p, n } = await entrarATarjeta(ctx, b, ev, rol, nombreMatch(k3), fotoBase)
+    // Un botón por salida en la portada: «Anotar Match 3 y 4» abre la pantalla de los dos.
+    const { p, n } = await entrarATarjeta(ctx, b, ev, rol, nombresDeLaSalida(ks.map(nombreMatch)), fotoBase)
     toques.push({ rol, tarea: 'portada → salida (con sesión)', n })
     const codigo = new URL(p.url()).pathname.split('/')[2]
 

@@ -5,9 +5,9 @@ import { useScorerPageView } from '@/hooks/ronda/useScorerPageView'
 import { useGuardarParaSinSenal } from '@/hooks/useGuardarParaSinSenal'
 import { BrandedLoading } from '@/components/ronda/BrandedLoading'
 import { useMotorDeTarjeta } from './hooks/useMotorDeTarjeta'
-import { useSalidaDeCopa } from './hooks/useSalidaDeCopa'
+import { useSalidaDelAnotador } from './hooks/useSalidaDelAnotador'
 import { VistaDelScorerDeGrupo } from './components/VistaDelScorerDeGrupo'
-import { ScorerDeSalidaDeCopa } from './components/copa/ScorerDeSalidaDeCopa'
+import { ScorerDeLaSalida } from './components/salida/ScorerDeLaSalida'
 
 /**
  * Un scorer por ronda: con otro `codigo` se monta de cero (key). Sin la key, refs y estado de la ronda anterior
@@ -15,7 +15,7 @@ import { ScorerDeSalidaDeCopa } from './components/copa/ScorerDeSalidaDeCopa'
  */
 export default function ScoreGrupoPage() {
   const codigo = useParams().codigo as string
-  // `?clasico=1`: el scorer de una tarjeta aunque sea un match de copa (escape y «Ver la tarjeta» de otro teléfono).
+  // `?clasico=1`: el scorer de una tarjeta aunque vaya en la pantalla de su salida (escape y «Ver la tarjeta» de otro teléfono).
   const clasico = useSearchParams().get('clasico') === '1'
   return <ScorerDeGrupo key={`${codigo}:${clasico}`} codigo={codigo} clasico={clasico} />
 }
@@ -24,10 +24,11 @@ function ScorerDeGrupo({ codigo, clasico }: { codigo: string; clasico: boolean }
   useScorerPageView('/score-grupo', codigo)
   // Sin señal tras una recarga (pestaña descartada en la cancha): el scorer abre igual (`public/sw-sin-senal.js`).
   useGuardarParaSinSenal()
-  // Match play de una copa: las tarjetas de la salida en una pantalla. Cualquier duda: el scorer de siempre.
-  const salida = useSalidaDeCopa(codigo, clasico)
+  // Los matches de una copa o las parejas de un scramble que este teléfono anota en la misma salida: en una pantalla
+  // (`pantalla-de-la-salida`). Cualquier duda: el scorer de siempre.
+  const salida = useSalidaDelAnotador(codigo, clasico)
   if (salida.modo === 'resolviendo') return <BrandedLoading message="Preparando scorer" variant="dark" />
-  if (salida.modo === 'copa') return <ScorerDeSalidaDeCopa ancla={codigo} slug={salida.slug} tarjetas={salida.tarjetas} />
+  if (salida.modo === 'salida') return <ScorerDeLaSalida tipo={salida.tipo} ancla={codigo} slug={salida.slug} tarjetas={salida.tarjetas} />
   return <ScorerDeUnaTarjeta codigo={codigo} />
 }
 
