@@ -28,6 +28,12 @@ async function tocar(l: Locator, cont: { n: number }) {
   cont.n++
 }
 
+/** El panel del organizador va por pestañas (`?paso=`, diseño v26): cada sección vive en la suya. */
+async function irAPaso(p: Page, etiqueta: 'Preparar' | 'Inscritos' | 'Grupos' | 'En juego' | 'Cierre') {
+  await p.getByRole('tab', { name: etiqueta, exact: true }).click()
+  await p.waitForURL(/[?&]paso=/, { timeout: 10_000 }).catch(() => {})
+}
+
 async function crearGrupos(p: Page, b: Bitacora, nombres: string[], horas: Array<string | null> = []) {
   for (const [k, n] of nombres.entries()) {
     // «Hora de salida (opc.)»: el input no tiene nombre accesible (hallazgo a11y); va justo después del nombre. Con la
@@ -121,8 +127,10 @@ async function corregirIndiceEnLaTabla(p: Page, b: Bitacora, clave: string, mome
 
 export async function armarRyder(p: Page, b: Bitacora, ev: Evento) {
   await p.goto(ev.ryder)
+  await irAPaso(p, 'Grupos')
   await crearGrupos(p, b, MATCHES.map((_, k) => nombreMatch(k)))
   await foto(p, '32-ryder-grupos-creados')
+  await irAPaso(p, 'Inscritos')
   for (const [k, m] of MATCHES.entries()) {
     for (const [clave, lado] of [[m.junior, 'Junior'], [m.senior, 'Senior']] as const) {
       const cat = p.getByRole('combobox', { name: `Categoría de ${jugador(clave).nombre}` })
@@ -134,6 +142,7 @@ export async function armarRyder(p: Page, b: Bitacora, ev: Evento) {
   await asignarTees(p, b, MATCHES.flatMap((m) => [m.junior, m.senior]), 'ryder')
   await foto(p, '33-ryder-matches-armados')
   await corregirIndiceEnLaTabla(p, b, MATCHES[0].junior, 'antes')
+  await irAPaso(p, 'Grupos')
   await p.getByRole('switch', { name: 'Puntaje personalizado' }).click()
   await p.waitForTimeout(1500)
   await p.getByRole('button', { name: 'Capitanes vale 2 puntos' }).click()
@@ -143,7 +152,7 @@ export async function armarRyder(p: Page, b: Bitacora, ev: Evento) {
   await iniciar(p, b, 'ryder')
   await foto(p, '36-ryder-iniciado')
   // Iniciado, el panel salta a Tarjetas: la tabla de inscritos queda en «Jugadores».
-  await p.goto(`/organizador/${slugDe(p.url())}/jugadores`)
+  await p.goto(`/organizador/${slugDe(p.url())}/jugadores?paso=inscritos`)
   await p.getByRole('button', { name: /^Editar índice de / }).first().waitFor({ timeout: 20_000 }).catch(() => {})
   await corregirIndiceEnLaTabla(p, b, MATCHES[0].junior, 'en-juego')
 }
@@ -155,10 +164,13 @@ export async function armarRyder(p: Page, b: Bitacora, ev: Evento) {
  */
 export async function armarPadreHijo(p: Page, b: Bitacora, admin: SupabaseClient, ev: Evento): Promise<Record<string, number | null>> {
   await p.goto(ev.ph)
+  await irAPaso(p, 'Grupos')
   await crearGrupos(p, b, PAREJAS.map((x) => nombrePareja(x.id)), PAREJAS.map((x) => `08:${String(x.salida * 10).padStart(2, '0')}`))
+  await irAPaso(p, 'Inscritos')
   for (const pa of PAREJAS) for (const k of [pa.hijo, pa.padre]) await asignarGrupo(p, b, k, nombrePareja(pa.id))
   await asignarTees(p, b, PAREJAS.flatMap((x) => [x.hijo, x.padre]), 'padre-hijo')
   await foto(p, '37-ph-parejas-armadas')
+  await irAPaso(p, 'Grupos')
   const { data: t } = await admin.from('tournaments').select('id').eq('slug', ev.slugPh).single()
   const comites: Record<string, number | null> = {}
   // El comité escribe el HCP de la pareja en su campo del panel (#968), no por SQL; al recargar tiene que seguir ahí.

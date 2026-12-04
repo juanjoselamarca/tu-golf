@@ -2,11 +2,9 @@
 
 import { useEffect, useState, type CSSProperties } from 'react'
 import { leerCampoHandicap } from '@/golf/handicap-index-range'
-import Link from 'next/link'
 import { createClient } from '@/lib/supabase'
 import { captureError } from '@/lib/error-tracking'
 import { useToast } from '@/hooks/useToast'
-import { Flag } from '@/components/icons'
 import { ConfirmModal } from '@/components/ConfirmModal'
 import { useTees } from './hooks/useTees'
 import { useProfileSearch } from './hooks/useProfileSearch'
@@ -32,7 +30,11 @@ import { TournamentActionsBar } from './components/TournamentActionsBar'
 import { AccionesDeGestion } from './components/AccionesDeGestion'
 import { listPlayers, type PlayerRow } from '@/lib/data/tournaments/players'
 import { playerGenderOf, resolvePlayerTee } from '@/golf/courses/resolve-player-tee'
-import { badgeDelStatusEscrito, torneoSinEmpezar } from '@/golf/tournament-status'
+import { torneoSinEmpezar } from '@/golf/tournament-status'
+import { usePestanaDelPanel } from './hooks/usePestanaDelPanel'
+import { PestanasDelPanel, idDelPanelDePestana, idDeLaPestana } from './components/PestanasDelPanel'
+import { EncabezadoDelPanel } from './components/EncabezadoDelPanel'
+import { EnlaceDelPanel, PasoSinContenido } from './components/PiezasDelPaso'
 
 import type { Tournament, Category, Player } from './types'
 import { isTeamFormat } from './types'
@@ -55,7 +57,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   const { showError } = useToast()
   const [selectedCat] = useState(categories[0]?.id || '')
   const [tournamentStatus, setTournamentStatus] = useState(tournament.status)
-  const statusBadge = badgeDelStatusEscrito(tournamentStatus, 'organizer')
+  const { pestana, irA } = usePestanaDelPanel(tournamentStatus)
   const dosFormatos = useTorneoDosFormatos(tournament.slug, tournamentStatus)
   const portada = dosFormatos.vinculo?.compartible ? { slug: dosFormatos.vinculo.slug, nombre: dosFormatos.vinculo.nombre } : null
 
@@ -195,136 +197,160 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
     onGuardado: fetchGroups,
   })
 
+  const conTees = mostrarTees && (
+    <TeesAssignmentSection
+      players={playersWithTees}
+      courseTees={tees.courseTees}
+      // El tee del torneo, como lo lee el motor: un nombre («Azules») hace de fallback; 'manual' o
+      // 'per_player' no calzan con ningún tee y quedan en source='none' (motor decide).
+      tournamentTeesGlobal={tournament.tees ?? null}
+      hcpCalcMode={tournament.hcp_calc_mode}
+      loading={tees.loading}
+      errors={tees.errors}
+      onAssign={async (playerId, teeId) => {
+        try {
+          await tees.assignTee(playerId, teeId)
+          const supabase = createClient()
+          const fresh = await listPlayers(supabase, tournament.id)
+          setPlayersWithTees(fresh)
+        } catch { /* el useTees ya populated errors map */ }
+      }}
+    />
+  )
+
   return (
     // Holgura inferior = altura medida de la barra fija de acciones, así no tapa la tabla.
     <div className="organizador-jugadores-panel" style={{ '--alto-barra': `${altoBarra}px`, background: 'var(--bg)', minHeight: '100vh', paddingBottom: 'calc(var(--alto-barra) + 24px)' } as CSSProperties}>
+      <EncabezadoDelPanel
+        nombre={tournament.name}
+        cancha={tournament.courses ? (tournament.courses as unknown as { nombre?: string }).nombre || 'Cancha' : null}
+        status={tournamentStatus}
+      >
+        <PestanasDelPanel vigente={pestana} onCambiar={irA} />
+      </EncabezadoDelPanel>
 
-      {/* Header */}
-      <div style={{ background: 'var(--bg-surface)', borderBottom: '1px solid var(--border)', padding: '24px 32px' }}>
-        <div style={{ display: 'flex', gap: '16px', alignItems: 'center', marginBottom: '12px' }}>
-          <Link href="/dashboard" style={{ color: 'var(--text-2)', fontSize: '13px', textDecoration: 'none' }}>
-            ← Dashboard
-          </Link>
-          {tournamentStatus === 'in_progress' && (
-            <Link href={`/organizador/${tournament.slug}/scoring`} style={{ color: 'var(--brand-on-bg)', fontSize: '13px', textDecoration: 'none', fontWeight: 500 }}>
-              Scoring
-            </Link>
-          )}
-          <Link href={`/organizador/${tournament.slug}/salida`} style={{ color: 'var(--text-2)', fontSize: '13px', textDecoration: 'none' }}>
-            Salida
-          </Link>
-        </div>
-        <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: '28px', color: 'var(--text)', margin: '0 0 8px' }}>
-          {tournament.name}
-        </h1>
-        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-          {tournament.courses && (
-            <span style={{ background: 'rgba(196,153,42,0.12)', color: 'var(--brand-on-bg)', border: '1px solid var(--border-md)', padding: '3px 10px', borderRadius: '20px', fontSize: '12px' }}>
-              <Flag size={14} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 4 }} />{(tournament.courses as unknown as { nombre: string }).nombre || 'Cancha'}
-            </span>
-          )}
-          <span style={{
-            background: statusBadge.bg,
-            color: statusBadge.fg,
-            border: `1px solid ${statusBadge.bg}`,
-            padding: '3px 10px', borderRadius: '20px', fontSize: '12px',
-          }}>
-            {statusBadge.label}
-          </span>
-        </div>
-      </div>
-
-      <div style={{ maxWidth: '900px', margin: '0 auto', padding: '32px 24px' }}>
-
-        {tournament.codigo && (
-          <TournamentInvitationCard slug={tournament.slug} codigo={tournament.codigo} tournamentName={tournament.name} status={tournamentStatus} portada={portada} />
+      <div role="tabpanel" id={idDelPanelDePestana(pestana)} aria-labelledby={idDeLaPestana(pestana)} style={{ maxWidth: '900px', margin: '0 auto', padding: '20px 16px' }}>
+        {pestana === 'preparar' && (
+          <>
+            <TorneoDosFormatosCard dos={dosFormatos} tournamentName={tournament.name} />
+            <CupoSection slug={tournament.slug} initialMax={tournament.max_players ?? null} approvedCount={aprobadosCount} />
+          </>
         )}
 
-        <TorneoDosFormatosCard dos={dosFormatos} tournamentName={tournament.name} />
-
-        <CupoSection
-          slug={tournament.slug}
-          initialMax={tournament.max_players ?? null}
-          approvedCount={aprobadosCount}
-        />
-
-        <InscribirPlayerForm
-          dropdownRef={dropdownRef}
-          search={search}
-          setSearch={setSearch}
-          results={results}
-          showResults={showResults}
-          setShowResults={setShowResults}
-          selectedProfile={selectedProfile}
-          setSelectedProfile={setSelectedProfile}
-          loading={loading}
-          onInscribir={handleInscribir}
-          mode={mode}
-          setMode={setMode}
-          guestName={guestName}
-          setGuestName={setGuestName}
-          guestHcp={guestHcp}
-          setGuestHcp={setGuestHcp}
-          teeDelInvitado={{ courseTees: tees.courseTees, teeId: guestTee ?? teeHeredado?.id ?? null, onTee: setGuestTee }}
-          onInscribirGuest={handleInscribirGuest}
-          onInscribirBatch={handleInscribirBatch}
-          hcpCalcMode={tournament.hcp_calc_mode}
-          avisoSinGrupo={gruposFijos ? NOTA_GRUPOS_FIJOS.altaSinGrupo : null}
-        />
-
-        <GroupsSection
-          tournamentStatus={tournamentStatus}
-          groups={groups}
-          newGroupName={newGroupName}
-          setNewGroupName={setNewGroupName}
-          newGroupTeeTime={newGroupTeeTime}
-          setNewGroupTeeTime={setNewGroupTeeTime}
-          creatingGroup={creatingGroup}
-          onCreateGroup={handleCreateGroup}
-          teeStartTime={teeStartTime}
-          setTeeStartTime={setTeeStartTime}
-          teeInterval={teeInterval}
-          setTeeInterval={setTeeInterval}
-          generatingTees={generatingTees}
-          onGenerateTeeTimes={handleGenerateTeeTimes}
-          onDeleteGroup={handleDeleteGroup}
-          notaGruposFijos={notaGruposFijos}
-          isTeam={teamFormat}
-          teamSize={teamSize}
-          handicapDeParejas={
-            isSharedBallFormat(resolveFormatoJuego(tournament))
-              ? { ...handicapDeParejas, editable: parejasActivas }
-              : null
-          }
-        />
-
-        {/* Copa match play: cada grupo es un match y puede valer 1, 2 o 3 puntos (decisión 01-dic). */}
-        {isMatchPlayFormat(resolveFormatoJuego(tournament)) && (
-          <PuntajeDeLaCopaSection slug={tournament.slug} clave={groups.map((g) => g.id).join(',')} />
+        {pestana === 'inscritos' && (
+          <>
+            {tournament.codigo && (
+              <TournamentInvitationCard slug={tournament.slug} codigo={tournament.codigo} tournamentName={tournament.name} status={tournamentStatus} portada={portada} />
+            )}
+            <InscribirPlayerForm
+              dropdownRef={dropdownRef}
+              search={search}
+              setSearch={setSearch}
+              results={results}
+              showResults={showResults}
+              setShowResults={setShowResults}
+              selectedProfile={selectedProfile}
+              setSelectedProfile={setSelectedProfile}
+              loading={loading}
+              onInscribir={handleInscribir}
+              mode={mode}
+              setMode={setMode}
+              guestName={guestName}
+              setGuestName={setGuestName}
+              guestHcp={guestHcp}
+              setGuestHcp={setGuestHcp}
+              teeDelInvitado={{ courseTees: tees.courseTees, teeId: guestTee ?? teeHeredado?.id ?? null, onTee: setGuestTee }}
+              onInscribirGuest={handleInscribirGuest}
+              onInscribirBatch={handleInscribirBatch}
+              hcpCalcMode={tournament.hcp_calc_mode}
+              avisoSinGrupo={gruposFijos ? NOTA_GRUPOS_FIJOS.altaSinGrupo : null}
+            />
+            <PlayersTable
+              players={players}
+              groups={groups}
+              tournamentStatus={tournamentStatus}
+              hcpCalcMode={tournament.hcp_calc_mode}
+              hcpEditor={hcpEditor}
+              getPlayerGroupId={getPlayerGroupId}
+              notaGruposFijos={notaGruposFijos}
+              onAssignPlayer={handleAssignPlayer}
+              categories={categories}
+              onAssignCategory={categoria.cambiarCategoria}
+              guardandoCategoriaIds={categoria.guardandoIds}
+              onWithdraw={handleDesinscribir}
+              onDisqualify={handleDescalificar}
+            />
+            {/* Tee por jugador (bug #6 inbox): antes de iniciar en todo torneo cuya cancha tenga tees */}
+            {conTees}
+          </>
         )}
 
-        <PlayersTable
-          players={players}
-          groups={groups}
-          tournamentStatus={tournamentStatus}
-          hcpCalcMode={tournament.hcp_calc_mode}
-          hcpEditor={hcpEditor}
-          getPlayerGroupId={getPlayerGroupId}
-          notaGruposFijos={notaGruposFijos}
-          onAssignPlayer={handleAssignPlayer}
-          categories={categories}
-          onAssignCategory={categoria.cambiarCategoria}
-          guardandoCategoriaIds={categoria.guardandoIds}
-          onWithdraw={handleDesinscribir}
-          onDisqualify={handleDescalificar}
-        />
+        {pestana === 'grupos' && (
+          <>
+            <GroupsSection
+              tournamentStatus={tournamentStatus}
+              groups={groups}
+              newGroupName={newGroupName}
+              setNewGroupName={setNewGroupName}
+              newGroupTeeTime={newGroupTeeTime}
+              setNewGroupTeeTime={setNewGroupTeeTime}
+              creatingGroup={creatingGroup}
+              onCreateGroup={handleCreateGroup}
+              teeStartTime={teeStartTime}
+              setTeeStartTime={setTeeStartTime}
+              teeInterval={teeInterval}
+              setTeeInterval={setTeeInterval}
+              generatingTees={generatingTees}
+              onGenerateTeeTimes={handleGenerateTeeTimes}
+              onDeleteGroup={handleDeleteGroup}
+              notaGruposFijos={notaGruposFijos}
+              isTeam={teamFormat}
+              teamSize={teamSize}
+              handicapDeParejas={
+                isSharedBallFormat(resolveFormatoJuego(tournament))
+                  ? { ...handicapDeParejas, editable: parejasActivas }
+                  : null
+              }
+            />
+            {/* Copa match play: cada grupo es un match y puede valer 1, 2 o 3 puntos (decisión 01-dic). */}
+            {isMatchPlayFormat(resolveFormatoJuego(tournament)) && (
+              <PuntajeDeLaCopaSection slug={tournament.slug} clave={groups.map((g) => g.id).join(',')} />
+            )}
+            <EnlaceDelPanel href={`/organizador/${tournament.slug}/salida`}>Hoja de salida</EnlaceDelPanel>
+          </>
+        )}
 
-        <AccionesDeGestion
-          tournamentStatus={tournamentStatus}
-          opening={opening}
-          onCancel={handleCancelTournament}
-          onRevertToDraft={handleRevertToDraft}
-        />
+        {pestana === 'en_juego' && (
+          tournamentStatus === 'in_progress' ? (
+            <>
+              <EnlaceDelPanel href={`/organizador/${tournament.slug}/scoring`}>Ver scoring</EnlaceDelPanel>
+              <EnlaceDelPanel href={`/organizador/${tournament.slug}/salida`}>Hoja de salida</EnlaceDelPanel>
+            </>
+          ) : (
+            <PasoSinContenido>
+              {torneoSinEmpezar(tournamentStatus) ? 'Cuando inicies el torneo, aquí sigues el juego.' : 'El torneo ya terminó.'}
+            </PasoSinContenido>
+          )
+        )}
+
+        {pestana === 'cierre' && (
+          <>
+            {tournamentStatus === 'in_progress' && (
+              <PasoSinContenido>
+                {allRoundsClosed ? 'Todas las tarjetas están cerradas: ya puedes cerrar el torneo.' : 'Cuando se cierren todas las tarjetas, aquí cierras el torneo.'}
+              </PasoSinContenido>
+            )}
+            {(tournamentStatus === 'closed' || tournamentStatus === 'published') && (
+              <EnlaceDelPanel href={`/torneo/${tournament.slug}`}>Ver leaderboard</EnlaceDelPanel>
+            )}
+            <AccionesDeGestion
+              tournamentStatus={tournamentStatus}
+              opening={opening}
+              onCancel={handleCancelTournament}
+              onRevertToDraft={handleRevertToDraft}
+            />
+          </>
+        )}
       </div>
 
       <TournamentActionsBar
@@ -344,30 +370,6 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
         onReopen={handleReopenTournament}
         onAltura={setAltoBarra}
       />
-
-      {/* Tee por jugador (bug #6 inbox): antes de iniciar en todo torneo cuya cancha tenga tees */}
-      {mostrarTees && (
-        <div style={{ maxWidth: 900, margin: '0 auto', padding: '0 24px' }}>
-          <TeesAssignmentSection
-            players={playersWithTees}
-            courseTees={tees.courseTees}
-            // El tee del torneo, como lo lee el motor: un nombre («Azules») hace de fallback; 'manual' o
-            // 'per_player' no calzan con ningún tee y quedan en source='none' (motor decide).
-            tournamentTeesGlobal={tournament.tees ?? null}
-            hcpCalcMode={tournament.hcp_calc_mode}
-            loading={tees.loading}
-            errors={tees.errors}
-            onAssign={async (playerId, teeId) => {
-              try {
-                await tees.assignTee(playerId, teeId)
-                const supabase = createClient()
-                const fresh = await listPlayers(supabase, tournament.id)
-                setPlayersWithTees(fresh)
-              } catch { /* el useTees ya populated errors map */ }
-            }}
-          />
-        </div>
-      )}
 
       {/* Modales de confirmación (reemplazan window.confirm nativo) */}
       <ConfirmModal {...lifecycleModalProps} />
