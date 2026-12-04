@@ -56,6 +56,8 @@ export interface TorneoDeLaTarjetaEnElScorer extends TorneoDeLaTarjeta {
   grupoId?: string
   /** Formato del torneo (`formato_juego`, si no `format` legacy). Falta en una copia local anterior a LB-I. */
   formato?: string
+  /** Los dos lados de la copa (`ladosDeLaCopa`: «Junior» / «Senior»); null = no es copa o no se leyeron. Falta en copias anteriores. */
+  lados?: Record<LadoDeCopa, { nombre: string }> | null
 }
 
 type InscripcionDeLaFila = { status: string | null; category_id?: string | null }
@@ -157,7 +159,16 @@ export async function fetchTorneoDeLaTarjeta(supabase: Lector, rondaId: string):
   return {
     ...torneo, ...(torneoId ? { torneoId } : {}), inscritos,
     ...(fila.id ? { grupoId: fila.id } : {}), ...(formato ? { formato } : {}),
+    lados: lados ? { A: { nombre: lados.A.nombre }, B: { nombre: lados.B.nombre } } : null,
   }
+}
+
+/** Lo mínimo de la ronda de un código para decidir si su scorer es el de la salida de la copa. null = no existe. */
+export async function fetchRondaDelCodigo(supabase: Lector, codigo: string): Promise<{ id: string; formato: string | null; estado: string | null } | null> {
+  const { data, error } = await supabase.from('rondas_libres').select('id, formato_juego, estado').eq('codigo', codigo).limit(1)
+  if (error) throw error
+  const r = ((data ?? []) as Array<{ id: string; formato_juego: string | null; estado: string | null }>)[0]
+  return r ? { id: r.id, formato: r.formato_juego, estado: r.estado } : null
 }
 
 /** Una tarjeta de grupo de la salida del anotador (`fetchTarjetasDeMiSalida`). */

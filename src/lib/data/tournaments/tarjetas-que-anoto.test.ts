@@ -88,7 +88,7 @@ describe('tarjetas que anoto (frente D, LB Open)', () => {
     const vacio = clienteFalso({ tournament_groups: { data: [], error: null } })
     expect(await fetchTorneoDeLaTarjeta(vacio.supabase, 'r1')).toBeNull()
     const conTorneo = clienteFalso({ tournament_groups: { data: [{ ronda_libre_id: 'r1', name: null, tournaments: { slug: 's', name: 'LB Open' } }], error: null } })
-    expect(await fetchTorneoDeLaTarjeta(conTorneo.supabase, 'r1')).toEqual({ slug: 's', nombre: 'LB Open', grupo: null, inscritos: [], formato: 'stroke_play' })
+    expect(await fetchTorneoDeLaTarjeta(conTorneo.supabase, 'r1')).toEqual({ slug: 's', nombre: 'LB Open', grupo: null, inscritos: [], formato: 'stroke_play', lados: null })
     const error = clienteFalso({ tournament_groups: { data: null, error: { code: 'PGRST' } } })
     await expect(fetchTorneoDeLaTarjeta(error.supabase, 'r1')).rejects.toBeTruthy()
   })
