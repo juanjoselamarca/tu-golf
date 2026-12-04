@@ -60,7 +60,7 @@ export function GrupoNavBar({
       padding: '8px 16px', paddingBottom: 'calc(8px + env(safe-area-inset-bottom))',
       display: 'flex', gap: '8px',
     }}>
-      {avisoActualizando && <span role="status" className="sr-only">Actualizando la tarjeta</span>}
+      {siguienteInactivo && <span role="status" className="sr-only">{avisoActualizando ? 'Actualizando la tarjeta' : 'Guardando la tarjeta'}</span>}
       {currentHoleIdx > 0 && (
         <button
           onClick={onPrev}
