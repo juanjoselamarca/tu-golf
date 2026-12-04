@@ -20,15 +20,20 @@
 --       tarjetas: las filas de jugador/equipo de cada ronda con tardíos, con sus golpes actuales, para que la hoja
 --                 muestre el hoyo completo («Pérez 4 · Ross 5») y no solo la fila que difiere.
 --
---   · resolver_golpes_tardios(p_ronda_id, p_de_user_id, p_ids, p_usar) → jsonb {estado, filas, omitidos}. Resuelve
---     SOLO los tardíos que la hoja mostró (p_ids) de esa tarjeta y ese teléfono: lo que llegó después queda para la
---     próxima.
+--   · resolver_golpes_tardios(p_ronda_id, p_de_user_id, p_vistos, p_usar) → jsonb {estado, filas, omitidos, cambiados}.
+--     Resuelve SOLO los tardíos que la hoja mostró (p_vistos = [{id, actual}]: el id del tardío y los golpes que la hoja
+--     mostró en «Ahora» para esa fila y ese hoyo, null = vacío) de esa tarjeta y ese teléfono: lo que llegó después
+--     queda para la próxima.
 --       p_usar = false → descarta: borra esas filas. Vale también con la tarjeta ya cerrada (no toca la tarjeta).
 --       p_usar = true  → aplica y borra. Ronda no en_curso → P0002. Equipo ya terminado → P0003 'equipo_terminado'
 --                        (nada se aplica; ronda_equipos_terminado_guard es el respaldo).
 --                        Un hoyo dado no se reabre: si alguna tarjeta de la ronda (= el match) tiene CONCEDE (-1) en
 --                        ese hoyo, o lo que llegó trae dos −1 en el mismo hoyo, las filas de ESE hoyo no se aplican,
 --                        quedan pendientes (para descartarlas) y vuelven en `omitidos`; el resto se aplica.
+--                        «Usar» no pisa lo que la hoja no mostró: bajo el FOR UPDATE de las filas, si los golpes de la
+--                        tarjeta en el hoyo de un tardío ya no son los `actual` vistos (el anotador vigente lo cambió
+--                        con la hoja abierta), las filas de ESE hoyo no se aplican, quedan pendientes y vuelven en
+--                        `cambiados`; la hoja relee y avisa.
 --     Escritura: la misma expresión que upsert_ronda_libre_scores y upsert_ronda_equipos_scores aplican a un delta de
 --     golpes: `scores || delta` y, en jugadores, los golpes borran la X (fuera_del_hoyo) de su hoyo. No se llama a esas
 --     RPC: su compuerta (escritura_de_tarjeta_de_torneo) responde 'ajeno' al organizador que no tomó la tarjeta, que es
@@ -45,6 +50,9 @@
 --     tabla; anon no (no está en su grant de columnas ni lo necesita).
 --     Locks: al usar, la ronda se toma FOR NO KEY UPDATE (en vez de FOR SHARE) para marcar el sello sin escalar el lock
 --     a mitad de camino (un upsert con la ronda FOR SHARE esperando la fila del jugador sería un deadlock).
+--
+--   · finalizar_ronda_libre(p_codigo, p_sello_tardios DEFAULT NULL): el cierre manda el sello que pintó; si el de la
+--     ronda es más nuevo, P0005 'tardios_usados' (el cliente repinta y avisa). Firma nueva (se saca la de un parámetro).
 --
 --   · upsert_ronda_libre_scores (cuerpo de 20261203100000, un solo cambio): en la rama 'tarde', "sin_conceder" borra
 --     también el −1 que ESE teléfono había dejado en tardíos en ese hoyo (antes quedaba vivo y al usarlo daba un hoyo
@@ -89,6 +97,8 @@ CREATE TRIGGER tournament_groups_ronda_solo_por_servidor
 
 -- La firma sin ids (borrador previo a la revisión) no debe quedar en ninguna base.
 DROP FUNCTION IF EXISTS public.resolver_golpes_tardios(uuid, uuid, boolean);
+-- Ni la de ids sin lo visto (borrador de la 1ª revisión).
+DROP FUNCTION IF EXISTS public.resolver_golpes_tardios(uuid, uuid, uuid[], boolean);
 
 -- ── golpes_tardios_del_torneo ────────────────────────────────────────────────────────────────────────────────────
 CREATE OR REPLACE FUNCTION public.golpes_tardios_del_torneo(p_tournament_id uuid)
@@ -176,7 +186,7 @@ REVOKE ALL ON FUNCTION public.golpes_tardios_del_torneo(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.golpes_tardios_del_torneo(uuid) TO authenticated, service_role;
 
 -- ── resolver_golpes_tardios ──────────────────────────────────────────────────────────────────────────────────────
-CREATE OR REPLACE FUNCTION public.resolver_golpes_tardios(p_ronda_id uuid, p_de_user_id uuid, p_ids uuid[], p_usar boolean)
+CREATE OR REPLACE FUNCTION public.resolver_golpes_tardios(p_ronda_id uuid, p_de_user_id uuid, p_vistos jsonb, p_usar boolean)
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -188,14 +198,24 @@ DECLARE
   v_es_demo boolean;
   v_ids uuid[];
   v_omitidos smallint[];
+  v_cambiados smallint[];
   v_aplicar uuid[];
+  v_visto_ids uuid[];
 BEGIN
   IF v_uid IS NULL THEN
     RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'sin sesión';
   END IF;
-  IF p_usar IS NULL OR p_de_user_id IS NULL OR p_ids IS NULL THEN
+  IF p_usar IS NULL OR p_de_user_id IS NULL OR p_vistos IS NULL OR jsonb_typeof(p_vistos) <> 'array' THEN
     RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE = 'P0004';
   END IF;
+  -- Cada visto: {"id": uuid, "actual": golpes | null}. Un id que no es uuid es un cliente roto: P0004, no 22P02.
+  IF EXISTS (SELECT 1 FROM jsonb_array_elements(p_vistos) v
+             WHERE jsonb_typeof(v) <> 'object' OR jsonb_typeof(v -> 'id') IS DISTINCT FROM 'string'
+                OR (v ->> 'id') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') THEN
+    RAISE EXCEPTION 'INVALID_INPUT' USING ERRCODE = 'P0004';
+  END IF;
+  SELECT COALESCE(array_agg((v ->> 'id')::uuid), ARRAY[]::uuid[]) INTO v_visto_ids
+  FROM jsonb_array_elements(p_vistos) v;
 
   -- La tarjeta es de un grupo de torneo y TODOS los grupos que apuntan a ella son de torneos de quien resuelve (la
   -- guarda tournament_groups_ronda_solo_por_servidor impide el enlace ajeno; esto es su respaldo).
@@ -235,15 +255,17 @@ BEGIN
   -- Solo lo que la hoja mostró, de esta tarjeta y este teléfono.
   SELECT COALESCE(array_agg(gt.id), ARRAY[]::uuid[]) INTO v_ids
   FROM public.ronda_libre_golpes_tardios gt
-  WHERE gt.ronda_id = p_ronda_id AND gt.de_user_id = p_de_user_id AND gt.id = ANY (p_ids);
+  WHERE gt.ronda_id = p_ronda_id AND gt.de_user_id = p_de_user_id AND gt.id = ANY (v_visto_ids);
 
   IF cardinality(v_ids) = 0 THEN
-    RETURN jsonb_build_object('estado', 'nada', 'filas', 0, 'omitidos', '[]'::jsonb);
+    RETURN jsonb_build_object('estado', 'nada', 'filas', 0, 'omitidos', '[]'::jsonb, 'cambiados', '[]'::jsonb);
   END IF;
 
+  -- Descartar no toca la tarjeta: lo visto no importa.
   IF NOT p_usar THEN
     DELETE FROM public.ronda_libre_golpes_tardios gt WHERE gt.id = ANY (v_ids);
-    RETURN jsonb_build_object('estado', 'descartado', 'filas', cardinality(v_ids), 'omitidos', '[]'::jsonb);
+    RETURN jsonb_build_object('estado', 'descartado', 'filas', cardinality(v_ids), 'omitidos', '[]'::jsonb,
+                              'cambiados', '[]'::jsonb);
   END IF;
 
   -- Un equipo ya terminado no se reabre (ronda_equipos_terminado_guard lo corta igual; acá con su motivo).
@@ -265,9 +287,21 @@ BEGIN
          OR (SELECT count(*) FROM public.ronda_libre_golpes_tardios o
              WHERE o.id = ANY (v_ids) AND o.hoyo = gt.hoyo AND o.golpes = -1) > 1);
 
+  -- Hoyos que cambiaron en la tarjeta desde que la hoja los mostró (bajo el FOR UPDATE de arriba: nadie escribe la
+  -- tarjeta entre esta comparación y el UPDATE). JSON null y ausente valen lo mismo: vacío. Un dado ya está en
+  -- `omitidos` y no se repite acá.
+  SELECT COALESCE(array_agg(DISTINCT gt.hoyo ORDER BY gt.hoyo), ARRAY[]::smallint[]) INTO v_cambiados
+  FROM public.ronda_libre_golpes_tardios gt
+  INNER JOIN jsonb_array_elements(p_vistos) v ON (v ->> 'id')::uuid = gt.id
+  LEFT JOIN public.ronda_libre_jugadores j ON j.id = gt.jugador_id AND j.ronda_id = p_ronda_id
+  LEFT JOIN public.ronda_equipos e ON e.id = gt.equipo_id AND e.ronda_id = p_ronda_id
+  WHERE gt.id = ANY (v_ids) AND NOT (gt.hoyo = ANY (v_omitidos))
+    AND NULLIF(COALESCE(j.scores, e.scores) -> gt.hoyo::text, 'null'::jsonb)
+        IS DISTINCT FROM NULLIF(v -> 'actual', 'null'::jsonb);
+
   SELECT COALESCE(array_agg(gt.id), ARRAY[]::uuid[]) INTO v_aplicar
   FROM public.ronda_libre_golpes_tardios gt
-  WHERE gt.id = ANY (v_ids) AND NOT (gt.hoyo = ANY (v_omitidos));
+  WHERE gt.id = ANY (v_ids) AND NOT (gt.hoyo = ANY (v_omitidos)) AND NOT (gt.hoyo = ANY (v_cambiados));
 
   -- La misma escritura que upsert_ronda_libre_scores con un delta de golpes: `scores || delta` y los golpes
   -- borran la X de su hoyo.
@@ -302,12 +336,107 @@ BEGIN
     UPDATE public.rondas_libres SET tardios_usados_at = clock_timestamp() WHERE id = p_ronda_id;
   END IF;
 
-  RETURN jsonb_build_object('estado', 'usado', 'filas', cardinality(v_aplicar), 'omitidos', to_jsonb(v_omitidos));
+  RETURN jsonb_build_object('estado', 'usado', 'filas', cardinality(v_aplicar), 'omitidos', to_jsonb(v_omitidos),
+                            'cambiados', to_jsonb(v_cambiados));
 END;
 $function$;
 
-REVOKE ALL ON FUNCTION public.resolver_golpes_tardios(uuid, uuid, uuid[], boolean) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.resolver_golpes_tardios(uuid, uuid, uuid[], boolean) TO authenticated, service_role;
+REVOKE ALL ON FUNCTION public.resolver_golpes_tardios(uuid, uuid, jsonb, boolean) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.resolver_golpes_tardios(uuid, uuid, jsonb, boolean) TO authenticated, service_role;
+
+-- ── finalizar_ronda_libre: no cierra encima de golpes tardíos usados ─────────────────────────────────────────────
+-- Cuerpo de 20261201100000 con un parámetro nuevo, p_sello_tardios (el sello que la pantalla pintó; NULL = no se
+-- mira). Cierra la ventana entre la compuerta del cliente (compuertaDelAnotador) y el cierre: el organizador usa justo
+-- entonces y el sello queda más nuevo → P0005 'tardios_usados'. La firma cambia: se saca la de un parámetro (un
+-- CREATE OR REPLACE con otra firma dejaría dos sobrecargas y PostgREST no sabría cuál llamar con solo p_codigo).
+-- terminar_equipo_de_ronda no se toca: rechaza toda ronda de torneo ('ronda de torneo') y los tardíos solo existen
+-- en tarjetas de grupos de torneo.
+-- Residual (documentado, no se cierra acá): el envío de pendientes del cierre corre entre la compuerta y este RPC y
+-- reescribe la tarjeta completa de la pantalla. Si el organizador usa en ESE segundo, el envío pisa lo usado antes de
+-- que este cierre lo rechace; el rechazo evita que la tarjeta se cierre así y la pantalla repinta y avisa
+-- («revisa la tarjeta»). Cerrarlo del todo exige el sello en upsert_ronda_libre_scores y upsert_ronda_equipos_scores
+-- (firma nueva en el camino de guardado del scorer): fuera del alcance a 6 días del LB Open.
+DROP FUNCTION IF EXISTS public.finalizar_ronda_libre(text);
+CREATE OR REPLACE FUNCTION public.finalizar_ronda_libre(p_codigo text, p_sello_tardios timestamp with time zone DEFAULT NULL::timestamp with time zone)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_id uuid;
+  v_estado text;
+  v_es_demo boolean;
+  v_holes int;
+  v_completa boolean;
+  v_escritura text;
+  v_sello timestamptz;
+BEGIN
+  SELECT id, estado, es_demo, COALESCE(holes, 18), tardios_usados_at
+    INTO v_id, v_estado, v_es_demo, v_holes, v_sello
+  FROM public.rondas_libres
+  WHERE codigo = p_codigo
+  FOR UPDATE;
+
+  IF v_id IS NULL THEN
+    RAISE EXCEPTION 'RONDA_NOT_FOUND' USING ERRCODE = 'P0001';
+  END IF;
+  IF v_es_demo THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'ronda demo';
+  END IF;
+  IF v_estado <> 'en_curso' THEN
+    RETURN false;
+  END IF;
+
+  -- Tarjeta de torneo con anotador: la cierra solo su anotador vigente (20261201100000). Sin turno: el cliente no lo
+  -- manda al cerrar, y un anotador desactivado ('tarde') tampoco cierra. service_role (cierre del torneo, admin) salta la compuerta,
+  -- no la regla de ronda completa de más abajo.
+  v_escritura := CASE WHEN COALESCE(auth.role(), '') = 'service_role' THEN 'libre'
+                      ELSE public.escritura_de_tarjeta_de_torneo(v_id, NULL) END;
+  -- Sin sesión no es «otro anotador»: el vigente que perdió la sesión debe ver «inicia sesión», no un rechazo firme.
+  IF v_escritura = 'ajeno' AND auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'sin sesión';
+  END IF;
+  IF v_escritura IN ('ajeno', 'tarde') THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'tarjeta_de_otro_anotador';
+  END IF;
+
+  -- El organizador usó golpes que llegaron tarde después de lo que esta pantalla pintó (20261207100000): cerrar
+  -- mandaría su tarjeta vieja al historial. Se rechaza con su código; el cliente repinta y avisa. Sin sello (NULL)
+  -- no se mira: los cierres que no lo mandan (individual, service_role, pruebas) siguen igual. '-infinity' = pintó
+  -- sin sello. Bajo el FOR UPDATE de la ronda: el resolver (FOR NO KEY UPDATE) ya confirmó o espera a este cierre.
+  IF p_sello_tardios IS NOT NULL AND v_sello IS NOT NULL AND v_sello > p_sello_tardios THEN
+    RAISE EXCEPTION 'TARDIOS_USADOS' USING ERRCODE = 'P0005', DETAIL = 'tardios_usados';
+  END IF;
+
+  IF v_escritura = 'libre' AND NOT public.puede_anotar_ronda(v_id) THEN
+    -- Sin autoría sobre la ronda: solo se acepta cerrar una ronda completa (regla de ronda_libre_tarjeta_completa,
+    -- espejo de `tarjetaCompleta` en src/lib/ronda/helpers.ts).
+    SELECT bool_and(public.ronda_libre_tarjeta_completa(j.scores, v_holes)) INTO v_completa
+    FROM public.ronda_libre_jugadores j
+    WHERE j.ronda_id = v_id;
+
+    IF NOT COALESCE(v_completa, false) THEN
+      RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003';
+    END IF;
+  END IF;
+
+  -- Un equipo de club de una ronda neto sin su hándicap: el resultado neto no existe todavía.
+  IF public.ronda_libre_falta_handicap_de_club(v_id) THEN
+    RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'falta_handicap_equipo';
+  END IF;
+
+  UPDATE public.rondas_libres
+  SET estado = 'finalizada'
+  WHERE id = v_id AND estado = 'en_curso';
+
+  RETURN FOUND;
+END;
+$function$;
+
+-- Los mismos que ya tenía: anon, authenticated y service_role.
+REVOKE ALL ON FUNCTION public.finalizar_ronda_libre(text, timestamp with time zone) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.finalizar_ronda_libre(text, timestamp with time zone) TO anon, authenticated, service_role;
 
 -- ── upsert_ronda_libre_scores: "sin_conceder" también deshace el −1 tardío de ese teléfono ───────────────────────
 -- Cuerpo de 20261203100000 con un solo cambio en la rama 'tarde' (marcado con 20261207100000).
