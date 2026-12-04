@@ -11,19 +11,21 @@ import type { TournamentConfig, CategoryConfig } from '@/lib/draft/types'
 import { useCourseTeeNames } from '../hooks/useCourseTeeNames'
 import { CategoryTeeSelect } from '../components/CategoryTeeSelect'
 import { InlineFieldError, useFieldErrors } from '../components/InlineFieldError'
+import { esCopaPorEquipos } from '@/golf/torneo/copa-por-equipos'
 
 export interface CategoriasSectionProps {
   config: TournamentConfig
   applyChange: ApplyChangeManual
 }
 
-function newCategory(): CategoryConfig {
+/** Una categoría nueva del borrador (también la de un equipo de la copa: `MatchPlaySection`). */
+export function newCategory(name = 'Nueva categoría'): CategoryConfig {
   return {
     id:
       typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
         ? crypto.randomUUID()
         : `cat-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    name: 'Nueva categoría',
+    name,
     handicap_min: null,
     handicap_max: null,
     gender: null,
@@ -33,6 +35,8 @@ function newCategory(): CategoryConfig {
 
 export function CategoriasSection({ config, applyChange }: CategoriasSectionProps) {
   const cats = config.categories ?? []
+  // Copa por equipos: sus dos categorías SON los equipos y se editan como «Equipos» en la sección Match Play.
+  const esCopa = esCopaPorEquipos(config.format, cats)
   const teeNames = useCourseTeeNames((config.rounds ?? []).map((r) => r.course_id))
 
   const fieldError = useFieldErrors()
@@ -49,6 +53,8 @@ export function CategoriasSection({ config, applyChange }: CategoriasSectionProp
   const addCategory = () => {
     applyChange({ categories: [...cats, newCategory()] })
   }
+
+  if (esCopa) return null
 
   return (
     <section style={cardStyle}>
