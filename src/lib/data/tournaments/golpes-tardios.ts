@@ -1,21 +1,26 @@
 // ─── Capa de datos — hoyos que llegaron tarde (anotador desactivado) ─────────────────────────────────────────────
 //
 // Únicas llamadas del cliente a `golpes_tardios_del_torneo(p_tournament_id)` y
-// `resolver_golpes_tardios(p_ronda_id, p_de_user_id, p_usar)` (migración 20261207100000_golpes_tardios_del_torneo;
+// `resolver_golpes_tardios(p_ronda_id, p_de_user_id, p_ids, p_usar)` (migración 20261207100000_golpes_tardios_del_torneo;
 // contrato: scripts/ci/pruebas-sql/golpes-tardios.sql). Cuando el organizador cambia el anotador de un grupo en plena
 // ronda, lo que anota el teléfono desactivado queda aparte; acá el organizador lo ve y decide: usarlo o descartarlo.
+// Se resuelve SOLO lo que la hoja mostró (`ids`): lo que llegue mientras tanto queda para la próxima. Un hoyo ya dado
+// (CONCEDE) no se reabre: la RPC lo omite, lo informa en `omitidos` y queda pendiente para descartarlo.
+// Usado lo que llegó, se avisa a quienes siguen la tarjeta (el mismo push que un guardado de golpes).
 //
 // Errores de la RPC → resultado con el copy para el usuario (la pantalla no interpreta códigos SQL):
 //   P0001 la tarjeta/torneo no existe · P0002 la tarjeta ya se cerró (solo se puede descartar) · P0003 sin sesión,
-//   no es el organizador, tarjeta demo, hoyo dado ('hoyo_concedido', HINT = hoyos "7,8") o equipo terminado
-//   ('equipo_terminado'). Fuera de la RPC: 42501 / PGRST301 / PGRST303 = sesión vencida · PGRST202 = la función no
-//   existe (migración sin aplicar: la lectura responde «no disponible» y el panel sigue sin el aviso).
+//   no es el organizador, tarjeta demo o equipo terminado ('equipo_terminado') · P0004 pedido inválido (un bug, no
+//   falta de señal). Fuera de la RPC: 42501 / PGRST301 / PGRST303 = sesión vencida · PGRST202 = la función no existe
+//   (migración sin aplicar: la lectura responde «no disponible» y el panel sigue sin el aviso).
 
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js'
 import { conTimeout } from '@/lib/red/con-timeout'
 import { RONDA_ERRCODE, esRechazoSinSesion } from '@/lib/data/ronda-libre-cierre'
 import { captureError } from '@/lib/error-tracking'
 import { CONCEDE } from '@/golf/formats/match-play'
+import { nombresDeCelda } from '@/golf/ronda-libre/tabla-del-juego'
+import { triggerRoundUpdatePush } from '@/lib/round-notifications'
 
 /** Plazo de las RPC: el organizador puede estar en la cancha, con señal de cancha. */
 const PLAZO_GOLPES_TARDIOS_MS = 12_000
@@ -26,9 +31,11 @@ const CODIGO_FUNCION_INEXISTENTE = 'PGRST202'
 // ── Forma que devuelve la RPC de lectura ─────────────────────────────────────────────────────────────────────────
 
 interface FilaRpc {
+  id: string
   grupo_id: string
   grupo_nombre: string | null
   ronda_id: string
+  codigo: string
   ronda_estado: string | null
   jugador_id: string | null
   equipo_id: string | null
@@ -53,6 +60,7 @@ interface TarjetaRpc {
 
 /** Golpes de una fila de la tarjeta en un hoyo: null = vacío, CONCEDE (-1) = dio el hoyo. */
 export interface GolpesDeFila {
+  /** Corto, para la celda (`nombresDeCelda`). */
   nombre: string
   golpes: number | null
   /** En «Llegó»: este valor es distinto del de «Ahora» (lo que de verdad cambia si se usa). */
@@ -69,7 +77,11 @@ export interface HoyoTardio {
 export interface EnvioTardio {
   /** `${rondaId}:${deUserId}`. */
   clave: string
+  /** Los golpes tardíos que la hoja muestra: se resuelven estos y no otros. */
+  ids: string[]
   rondaId: string
+  /** Código de la tarjeta (para avisar a quienes la siguen). */
+  codigo: string
   grupoId: string
   grupoNombre: string
   deUserId: string
@@ -87,48 +99,53 @@ export type LecturaDeTardios =
   | { estado: 'error'; motivo: MotivoDeError; mensaje: string }
 
 export type ResultadoDeResolver =
-  | { estado: 'ok'; accion: 'usado' | 'descartado' | 'nada' }
+  | {
+      estado: 'ok'
+      accion: 'usado' | 'descartado' | 'nada'
+      /** Hoyos ya dados que no se usaron (quedan pendientes, para descartarlos). */
+      omitidos: number[]
+      /** Copy si hubo omitidos; null si se resolvió todo. */
+      aviso: string | null
+    }
   | { estado: 'error'; motivo: MotivoDeError; mensaje: string }
 
 export type MotivoDeError =
-  | 'cerrada' | 'hoyo_dado' | 'equipo_terminado' | 'demo' | 'sin_permiso' | 'sin_sesion' | 'no_existe'
+  | 'cerrada' | 'equipo_terminado' | 'demo' | 'sin_permiso' | 'sin_sesion' | 'no_existe' | 'invalido'
   | 'no_disponible' | 'sin_respuesta'
 
 const MENSAJES = {
   cerrada: 'Esta tarjeta ya se cerró: solo puedes descartar lo que llegó.',
-  hoyo_dado: 'Ese hoyo ya se dio por ganado. Descarta lo que llegó o corrige el hoyo en la tarjeta.',
   equipo_terminado: 'Ese equipo ya terminó su tarjeta. Descarta lo que llegó o reabre el equipo.',
   demo: 'Es una tarjeta de demo.',
   sin_permiso: 'Solo el organizador resuelve los hoyos que llegaron tarde.',
   sin_sesion: 'Tu sesión venció. Inicia sesión y vuelve a intentarlo.',
   no_existe: 'Esa tarjeta ya no está en el torneo.',
+  invalido: 'No se pudo resolver. Cierra y vuelve a abrir los hoyos que llegaron tarde. Ya nos llegó el aviso del error.',
   no_disponible: 'No se pudieron revisar los hoyos que llegaron tarde. Ya nos llegó el aviso del error.',
   sin_respuesta: 'Sin señal. Prueba de nuevo.',
 } as const satisfies Record<MotivoDeError, string>
 
-/** «Ese hoyo» → «El hoyo 8» / «Los hoyos 7 y 8» con el HINT de la RPC ("7,8"). */
-function mensajeHoyoDado(hint: string | null | undefined): string {
-  const hoyos = (hint ?? '').split(',').map(s => s.trim()).filter(s => /^\d+$/.test(s))
-  if (hoyos.length === 0) return MENSAJES.hoyo_dado
-  const lista = hoyos.length === 1 ? hoyos[0] : `${hoyos.slice(0, -1).join(', ')} y ${hoyos[hoyos.length - 1]}`
-  const sujeto = hoyos.length === 1 ? `El hoyo ${lista} ya se dio por ganado` : `Los hoyos ${lista} ya se dieron por ganados`
-  return `${sujeto}. Descarta lo que llegó o corrige el hoyo en la tarjeta.`
+/** Lo que no se usó por estar dado: «El hoyo 8 ya se dio por ganado: no se usó…» / «Los hoyos 8 y 11 …». */
+export function avisoDeHoyosDados(hoyos: readonly number[]): string | null {
+  if (hoyos.length === 0) return null
+  if (hoyos.length === 1) return `El hoyo ${hoyos[0]} ya se dio por ganado: no se usó. Descártalo o corrige el hoyo en la tarjeta.`
+  const lista = `${hoyos.slice(0, -1).join(', ')} y ${hoyos[hoyos.length - 1]}`
+  return `Los hoyos ${lista} ya se dieron por ganados: no se usaron. Descártalos o corrige los hoyos en la tarjeta.`
 }
 
-function errorDe(error: Pick<PostgrestError, 'code' | 'details' | 'hint'>): { estado: 'error'; motivo: MotivoDeError; mensaje: string } {
+function errorDe(error: Pick<PostgrestError, 'code' | 'details'>): { estado: 'error'; motivo: MotivoDeError; mensaje: string } {
   const motivo: MotivoDeError = CODIGOS_SESION_VENCIDA.has(error.code) ? 'sin_sesion'
     : error.code === CODIGO_FUNCION_INEXISTENTE ? 'no_disponible'
     : error.code === RONDA_ERRCODE.FINALIZED ? 'cerrada'
     : error.code === RONDA_ERRCODE.NOT_FOUND ? 'no_existe'
+    : error.code === RONDA_ERRCODE.INVALID_DELTA ? 'invalido'
     : esRechazoSinSesion(error) ? 'sin_sesion'
     : error.code === RONDA_ERRCODE.FORBIDDEN
-      ? (error.details === 'hoyo_concedido' ? 'hoyo_dado'
-        : error.details === 'equipo_terminado' ? 'equipo_terminado'
+      ? (error.details === 'equipo_terminado' ? 'equipo_terminado'
         : error.details === 'ronda demo' ? 'demo'
         : 'sin_permiso')
     : 'sin_respuesta'
-  const mensaje = motivo === 'hoyo_dado' ? mensajeHoyoDado(error.hint) : MENSAJES[motivo]
-  return { estado: 'error', motivo, mensaje }
+  return { estado: 'error', motivo, mensaje: MENSAJES[motivo] }
 }
 
 const golpesONull = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
@@ -153,11 +170,14 @@ export function enviosTardios(filas: readonly FilaRpc[], tarjetas: readonly Tarj
     const llegoPorFila = new Map(lista.map(f => [`${f.equipo_id ?? f.jugador_id}:${f.hoyo}`, f.golpes]))
     const filasDeTarjeta = tarjetas.filter(t => t.ronda_id === primera.ronda_id && tipos.has(t.tipo))
     // Sin la tarjeta (no debería pasar: la RPC la trae), al menos las filas que llegaron.
-    const filasAMostrar: Array<{ id: string; nombre: string; scores: Record<string, unknown> }> = filasDeTarjeta.length > 0
+    const filasCompletas: Array<{ id: string; nombre: string; scores: Record<string, unknown> }> = filasDeTarjeta.length > 0
       ? filasDeTarjeta.map(t => ({ id: t.id, nombre: t.nombre ?? '', scores: t.scores ?? {} }))
       : [...new Map(lista.map(f => [f.equipo_id ?? f.jugador_id ?? '', {
           id: f.equipo_id ?? f.jugador_id ?? '', nombre: f.nombre ?? '', scores: {} as Record<string, unknown>,
         }])).values()]
+    // Nombres cortos de celda (la misma fuente que la tira del juego): la hoja se lee a 360 px.
+    const cortos = nombresDeCelda(filasCompletas.map(fila => fila.nombre))
+    const filasAMostrar = filasCompletas.map((fila, i) => ({ ...fila, nombre: cortos[i] }))
     const actualPorFila = new Map(lista.map(f => [`${f.equipo_id ?? f.jugador_id}:${f.hoyo}`, f.golpes_actuales]))
 
     const hoyos = [...new Set(lista.map(f => f.hoyo))].sort((a, b) => a - b).map((hoyo): HoyoTardio => {
@@ -176,7 +196,9 @@ export function enviosTardios(filas: readonly FilaRpc[], tarjetas: readonly Tarj
 
     envios.push({
       clave,
+      ids: lista.map(f => f.id),
       rondaId: primera.ronda_id,
+      codigo: primera.codigo,
       grupoId: primera.grupo_id,
       grupoNombre: primera.grupo_nombre ?? '',
       deUserId: primera.de_user_id,
@@ -228,12 +250,13 @@ export async function leerGolpesTardios(
 }
 
 /**
- * Usa (`usar` true) o descarta lo que un teléfono dejó en una tarjeta. Todo o nada: si un hoyo ya se dio por ganado o
- * el equipo terminó, no se aplica nada. Nunca lanza; todo error va a `captureError`.
+ * Usa (`usar` true) o descarta lo que la hoja mostró (`envio.ids`). Un hoyo ya dado no se usa: vuelve en `omitidos`
+ * con su `aviso` y queda pendiente. Equipo terminado: no se aplica nada. Usado algo, avisa a quienes siguen la
+ * tarjeta. Nunca lanza; todo error va a `captureError`.
  */
 export async function resolverGolpesTardios(
   supabase: Pick<SupabaseClient, 'rpc'>,
-  envio: Pick<EnvioTardio, 'rondaId' | 'deUserId'>,
+  envio: Pick<EnvioTardio, 'rondaId' | 'deUserId' | 'ids' | 'codigo'>,
   usar: boolean,
 ): Promise<ResultadoDeResolver> {
   const meta = { rondaId: envio.rondaId, usar }
@@ -241,7 +264,9 @@ export async function resolverGolpesTardios(
   let error: PostgrestError | null
   try {
     ;({ data, error } = await conTimeout(
-      supabase.rpc('resolver_golpes_tardios', { p_ronda_id: envio.rondaId, p_de_user_id: envio.deUserId, p_usar: usar }),
+      supabase.rpc('resolver_golpes_tardios', {
+        p_ronda_id: envio.rondaId, p_de_user_id: envio.deUserId, p_ids: envio.ids, p_usar: usar,
+      }),
       PLAZO_GOLPES_TARDIOS_MS,
     ))
   } catch (err) {
@@ -250,12 +275,19 @@ export async function resolverGolpesTardios(
   }
   if (error) {
     void captureError(new Error(`resolver_golpes_tardios: ${error.code} ${error.details ?? ''}`.trim()), {
-      context: 'organizador.golpes-tardios.resolver', level: error.code === CODIGO_FUNCION_INEXISTENTE ? 'error' : 'warning', meta,
+      context: 'organizador.golpes-tardios.resolver', level: error.code === CODIGO_FUNCION_INEXISTENTE || error.code === RONDA_ERRCODE.INVALID_DELTA ? 'error' : 'warning', meta,
     })
     return errorDe(error)
   }
-  const estado = (data as { estado?: string } | null)?.estado
-  if (estado === 'usado' || estado === 'descartado' || estado === 'nada') return { estado: 'ok', accion: estado }
+  const d = (data ?? {}) as { estado?: string; filas?: unknown; omitidos?: unknown }
+  const estado = d.estado
+  if (estado === 'usado' || estado === 'descartado' || estado === 'nada') {
+    const omitidos = Array.isArray(d.omitidos)
+      ? d.omitidos.filter((h): h is number => typeof h === 'number' && Number.isInteger(h))
+      : []
+    if (estado === 'usado' && typeof d.filas === 'number' && d.filas > 0) triggerRoundUpdatePush(envio.codigo)
+    return { estado: 'ok', accion: estado, omitidos, aviso: avisoDeHoyosDados(omitidos) }
+  }
   void captureError(new Error('resolver_golpes_tardios: respuesta desconocida'), {
     context: 'organizador.golpes-tardios.resolver', meta: { ...meta, estado: estado ?? null },
   })

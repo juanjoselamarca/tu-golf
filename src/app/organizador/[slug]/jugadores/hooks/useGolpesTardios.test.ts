@@ -3,11 +3,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, waitFor, act } from '@testing-library/react'
 
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
+vi.mock('@/lib/round-notifications', () => ({ triggerRoundUpdatePush: vi.fn() }))
 
 import { useGolpesTardios } from './useGolpesTardios'
 
 const FILA = {
-  grupo_id: 'g2', grupo_nombre: 'Salida 2', ronda_id: 'r1', ronda_estado: 'en_curso',
+  id: 'gt1', grupo_id: 'g2', grupo_nombre: 'Salida 2', ronda_id: 'r1', codigo: 'TARD01', ronda_estado: 'en_curso',
   jugador_id: 'j1', equipo_id: null, nombre: 'Ross', hoyo: 5, golpes: 4, golpes_actuales: 5,
   de_user_id: 'u-diego', de_nombre: 'Diego', llego_at: '2026-12-10T14:00:00Z',
 }
@@ -52,15 +53,15 @@ describe('useGolpesTardios', () => {
 
   it('usar: llama a resolver, saca el envío y relee', async () => {
     rpc.mockImplementation((fn: string) => Promise.resolve(
-      fn === 'resolver_golpes_tardios' ? { data: { estado: 'usado', filas: 1 }, error: null }
+      fn === 'resolver_golpes_tardios' ? { data: { estado: 'usado', filas: 1, omitidos: [] }, error: null }
         : rpc.mock.calls.filter(c => c[0] === 'golpes_tardios_del_torneo').length > 1 ? SIN_TARDIOS : CON_TARDIOS,
     ))
     const { result } = renderHook(() => useGolpesTardios({ supabase, tournamentId: 't1', activo: true }))
     await waitFor(() => expect(result.current.envios).toHaveLength(1))
     let r: unknown
     await act(async () => { r = await result.current.resolver(result.current.envios[0], true) })
-    expect(r).toEqual({ estado: 'ok', accion: 'usado' })
-    expect(rpc).toHaveBeenCalledWith('resolver_golpes_tardios', { p_ronda_id: 'r1', p_de_user_id: 'u-diego', p_usar: true })
+    expect(r).toEqual({ estado: 'ok', accion: 'usado', omitidos: [], aviso: null })
+    expect(rpc).toHaveBeenCalledWith('resolver_golpes_tardios', { p_ronda_id: 'r1', p_de_user_id: 'u-diego', p_ids: ['gt1'], p_usar: true })
     expect(result.current.envios).toEqual([])
     expect(result.current.resolviendo).toBeNull()
   })
@@ -82,17 +83,29 @@ describe('useGolpesTardios', () => {
     expect(result.current.resolviendo).toBeNull()
   })
 
-  it('hoyo dado: devuelve el copy y relee (la tarjeta cambió)', async () => {
+  it('hoyos dados omitidos: el envío sigue en la lista (releído) con su clave', async () => {
+    rpc.mockImplementation((fn: string) => Promise.resolve(
+      fn === 'resolver_golpes_tardios' ? { data: { estado: 'usado', filas: 0, omitidos: [5] }, error: null } : CON_TARDIOS,
+    ))
+    const { result } = renderHook(() => useGolpesTardios({ supabase, tournamentId: 't1', activo: true }))
+    await waitFor(() => expect(result.current.envios).toHaveLength(1))
+    let r: unknown
+    await act(async () => { r = await result.current.resolver(result.current.envios[0], true) })
+    expect(r).toMatchObject({ estado: 'ok', omitidos: [5] })
+    expect(result.current.envios.map(e => e.clave)).toEqual(['r1:u-diego'])
+  })
+
+  it('equipo terminado: devuelve el copy y relee (la tarjeta cambió)', async () => {
     rpc.mockImplementation((fn: string) => Promise.resolve(
       fn === 'resolver_golpes_tardios'
-        ? { data: null, error: { code: 'P0003', details: 'hoyo_concedido', hint: '8' } }
+        ? { data: null, error: { code: 'P0003', details: 'equipo_terminado' } }
         : CON_TARDIOS,
     ))
     const { result } = renderHook(() => useGolpesTardios({ supabase, tournamentId: 't1', activo: true }))
     await waitFor(() => expect(result.current.envios).toHaveLength(1))
     let r: unknown
     await act(async () => { r = await result.current.resolver(result.current.envios[0], true) })
-    expect(r).toMatchObject({ estado: 'error', motivo: 'hoyo_dado' })
+    expect(r).toMatchObject({ estado: 'error', motivo: 'equipo_terminado' })
     expect(rpc.mock.calls.filter(c => c[0] === 'golpes_tardios_del_torneo')).toHaveLength(2)
     expect(result.current.envios).toHaveLength(1)
   })

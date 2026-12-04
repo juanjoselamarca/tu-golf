@@ -11,6 +11,7 @@ import { HojaDelScorer, estiloBotonDeHoja } from '@/components/ronda/HojaDelScor
 import { textoDeGolpes, type EnvioTardio, type GolpesDeFila, type ResultadoDeResolver } from '@/lib/data/tournaments/golpes-tardios'
 
 interface Props {
+  /** El envío vigente: tras resolver con hoyos omitidos, el padre pasa el releído (misma `clave`, solo esos hoyos). */
   envio: EnvioTardio
   /** true mientras este envío se está guardando (el hook lo sabe). */
   resolviendo: boolean
@@ -39,15 +40,19 @@ const celda = { padding: '14px 8px', textAlign: 'center' as const, fontSize: '16
 
 export function HoyosTardiosSheet({ envio, resolviendo, onResolver, onCerrar }: Props) {
   const [error, setError] = useState<string | null>(null)
+  const [aviso, setAviso] = useState<string | null>(null)
   const [pedido, setPedido] = useState<'usar' | 'descartar' | null>(null)
 
   const resolver = async (usar: boolean) => {
     if (resolviendo) return
     setError(null)
+    setAviso(null)
     setPedido(usar ? 'usar' : 'descartar')
     const r = await onResolver(envio, usar)
     setPedido(null)
-    if (r.estado === 'ok') onCerrar()
+    // Con hoyos dados sin usar, la hoja queda abierta con ellos para descartarlos.
+    if (r.estado === 'ok' && r.aviso) setAviso(r.aviso)
+    else if (r.estado === 'ok') onCerrar()
     else setError(r.mensaje)
   }
 
@@ -82,6 +87,11 @@ export function HoyosTardiosSheet({ envio, resolviendo, onResolver, onCerrar }: 
       {!envio.tarjetaEnCurso && (
         <p style={{ margin: '4px 0 0', fontSize: '15px', lineHeight: 1.45, color: 'var(--text-2)' }}>
           Esta tarjeta ya se cerró: solo puedes descartar lo que llegó.
+        </p>
+      )}
+      {aviso && (
+        <p role="status" style={{ margin: '4px 0 0', fontSize: '15px', lineHeight: 1.45, color: 'var(--text)', fontWeight: 600 }}>
+          {aviso}
         </p>
       )}
       {error && (

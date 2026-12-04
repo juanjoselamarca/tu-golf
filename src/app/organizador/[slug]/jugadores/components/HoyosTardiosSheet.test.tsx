@@ -8,7 +8,7 @@ import type { EnvioTardio } from '@/lib/data/tournaments/golpes-tardios'
 afterEach(cleanup)
 
 const ENVIO: EnvioTardio = {
-  clave: 'r1:u-diego', rondaId: 'r1', grupoId: 'g2', grupoNombre: 'Salida 2', deUserId: 'u-diego', deNombre: 'Diego',
+  clave: 'r1:u-diego', ids: ['gt1', 'gt2', 'gt3'], rondaId: 'r1', codigo: 'TARD01', grupoId: 'g2', grupoNombre: 'Salida 2', deUserId: 'u-diego', deNombre: 'Diego',
   tarjetaEnCurso: true, llegoAt: '2026-12-10T14:05:00Z',
   hoyos: [
     {
@@ -54,7 +54,7 @@ describe('HoyosTardiosSheet', () => {
   })
 
   it('Usar: resuelve con usar=true y cierra', async () => {
-    const onResolver = vi.fn(async () => ({ estado: 'ok' as const, accion: 'usado' as const }))
+    const onResolver = vi.fn(async () => ({ estado: 'ok' as const, accion: 'usado' as const, omitidos: [], aviso: null }))
     const onCerrar = vi.fn()
     render(<HoyosTardiosSheet envio={ENVIO} resolviendo={false} onResolver={onResolver} onCerrar={onCerrar} />)
     fireEvent.click(screen.getByRole('button', { name: 'Usar lo que llegó' }))
@@ -63,17 +63,27 @@ describe('HoyosTardiosSheet', () => {
   })
 
   it('Descartar: resuelve con usar=false', async () => {
-    const onResolver = vi.fn(async () => ({ estado: 'ok' as const, accion: 'descartado' as const }))
+    const onResolver = vi.fn(async () => ({ estado: 'ok' as const, accion: 'descartado' as const, omitidos: [], aviso: null }))
     render(<HoyosTardiosSheet envio={ENVIO} resolviendo={false} onResolver={onResolver} onCerrar={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: 'Descartar' }))
     await waitFor(() => expect(onResolver).toHaveBeenCalledWith(ENVIO, false))
   })
 
-  it('un rechazo deja el aviso y la hoja abierta', async () => {
-    const mensaje = 'El hoyo 6 ya se dio por ganado. Descarta lo que llegó o corrige el hoyo en la tarjeta.'
+  it('hoyos dados sin usar: dice cuáles y la hoja queda abierta para descartarlos', async () => {
+    const aviso = 'El hoyo 6 ya se dio por ganado: no se usó. Descártalo o corrige el hoyo en la tarjeta.'
     const onCerrar = vi.fn()
     render(<HoyosTardiosSheet envio={ENVIO} resolviendo={false}
-      onResolver={vi.fn(async () => ({ estado: 'error' as const, motivo: 'hoyo_dado' as const, mensaje }))} onCerrar={onCerrar} />)
+      onResolver={vi.fn(async () => ({ estado: 'ok' as const, accion: 'usado' as const, omitidos: [6], aviso }))} onCerrar={onCerrar} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Usar lo que llegó' }))
+    expect((await screen.findByRole('status')).textContent).toBe(aviso)
+    expect(onCerrar).not.toHaveBeenCalled()
+  })
+
+  it('un rechazo deja el aviso y la hoja abierta', async () => {
+    const mensaje = 'Ese equipo ya terminó su tarjeta. Descarta lo que llegó o reabre el equipo.'
+    const onCerrar = vi.fn()
+    render(<HoyosTardiosSheet envio={ENVIO} resolviendo={false}
+      onResolver={vi.fn(async () => ({ estado: 'error' as const, motivo: 'equipo_terminado' as const, mensaje }))} onCerrar={onCerrar} />)
     fireEvent.click(screen.getByRole('button', { name: 'Usar lo que llegó' }))
     expect((await screen.findByRole('alert')).textContent).toBe(mensaje)
     expect(onCerrar).not.toHaveBeenCalled()
