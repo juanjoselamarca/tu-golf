@@ -7,7 +7,7 @@
 // Vercel publica el código): toda lectura la trata como «sin vínculo» para que el panel y la ficha sigan iguales.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { mismaFechaDeInicio, portadaCompartible, type TorneoDeLaPortada } from '@/golf/torneo/dos-formatos'
+import { mismaFechaDeInicio, pestanasDelEvento, portadaCompartible, type EventoDelEnVivo, type TorneoDeLaPortada } from '@/golf/torneo/dos-formatos'
 import { captureError } from '@/lib/error-tracking'
 import { genTournamentSlug } from '@/lib/data/tournaments/createTournament'
 
@@ -106,6 +106,27 @@ export async function codigoParaUnirseQueSeMuestra(
     return (await fetchEventoDelTorneo(supabase, torneo.id)) ? null : torneo.codigo
   } catch (err) {
     void captureError(err, { context: 'torneo.ficha.evento-del-torneo', level: 'warning', meta: { torneo: torneo.id } })
+    return null
+  }
+}
+
+/**
+ * El evento del torneo para su en vivo (cabecera oscura y pestañas), o `null` si no es parte de uno. Si no se puede
+ * leer, `null` y se reporta: el en vivo sigue con su cabecera normal, nunca una pantalla de error por esto.
+ */
+export async function fetchEventoDelEnVivo(supabase: SupabaseClient, torneoId: string): Promise<EventoDelEnVivo | null> {
+  try {
+    const evento = await fetchEventoDelTorneo(supabase, torneoId)
+    if (!evento) return null
+    const torneo = evento.primero.id === torneoId ? evento.primero : evento.segundo
+    return {
+      nombre: evento.nombre,
+      cancha: canchaDelTorneo(torneo),
+      fecha: torneo.date_start?.slice(0, 10) ?? null,
+      pestanas: pestanasDelEvento(evento, torneoId),
+    }
+  } catch (err) {
+    void captureError(err, { context: 'torneo.en-vivo.evento', level: 'warning', meta: { torneo: torneoId } })
     return null
   }
 }

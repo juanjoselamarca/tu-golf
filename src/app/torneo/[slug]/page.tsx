@@ -508,7 +508,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
             fontSize: '14px',
             margin: 0,
           }}>
-            Los demas jugadores estan en cancha...
+            Los demás jugadores están en cancha…
           </p>
         )}
       </div>

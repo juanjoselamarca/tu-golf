@@ -84,3 +84,46 @@ export function nombreDelEventoValido(nombre: string): boolean {
   const n = nombre.trim()
   return n.length >= 1 && n.length <= NOMBRE_EVENTO_MAX
 }
+
+/**
+ * Nombre del torneo dentro de su evento (pestañas del en vivo, tarjetas de la portada): sin el nombre del evento al
+ * inicio, que ya está en la cabecera («LB Open 2026 — Ryder» en «LB Open 2026» → «Ryder»). Si no lo repite, o si
+ * quitarlo lo deja vacío, el nombre completo.
+ */
+export function nombreEnElEvento(nombreTorneo: string, nombreEvento: string): string {
+  const t = nombreTorneo.trim()
+  const e = nombreEvento.trim()
+  if (!e || t.length <= e.length || t.slice(0, e.length).toLowerCase() !== e.toLowerCase()) return t
+  // Solo en palabra completa: «LB Opener» no empieza con el evento «LB Open».
+  if (/[\p{L}\p{N}]/u.test(t[e.length])) return t
+  const resto = t.slice(e.length).replace(/^[\s\-–—·:|,/]+/, '').trim()
+  return resto || t
+}
+
+/** Una pestaña del en vivo de un evento: los dos torneos, en el orden de la portada. */
+export interface PestanaDelEvento {
+  slug: string
+  etiqueta: string
+  actual: boolean
+}
+
+export function pestanasDelEvento(
+  evento: { nombre: string; primero: Pick<TorneoDeLaPortada, 'id' | 'slug' | 'name'>; segundo: Pick<TorneoDeLaPortada, 'id' | 'slug' | 'name'> },
+  torneoActualId: string,
+): PestanaDelEvento[] {
+  return [evento.primero, evento.segundo].map(t => ({
+    slug: t.slug,
+    etiqueta: nombreEnElEvento(t.name, evento.nombre),
+    actual: t.id === torneoActualId,
+  }))
+}
+
+/** Lo que el en vivo de un torneo muestra de su evento: cabecera y pestañas (diseño v26 · 10 y 11). */
+export interface EventoDelEnVivo {
+  nombre: string
+  /** Nombre de la cancha tal como viene (la vista lo acorta), o null. */
+  cancha: string | null
+  /** YYYY-MM-DD del torneo que se mira, o null. */
+  fecha: string | null
+  pestanas: PestanaDelEvento[]
+}

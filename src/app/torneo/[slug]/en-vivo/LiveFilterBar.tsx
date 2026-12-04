@@ -67,6 +67,16 @@ export default function LiveFilterBar({
 }: LiveFilterBarProps) {
   // Nada que filtrar (p. ej. la copa Ryder, que oculta los grupos): sin barra vacía.
   if (categories.length === 0 && groups.length === 0 && !canEnableMyView && !onTVMode) return null
+  // Solo el Modo TV: el botón suelto a la derecha, sin la tarjeta (una caja vacía con un botón parecía un error).
+  if (categories.length === 0 && groups.length === 0 && !canEnableMyView) {
+    return (
+      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+        <button type="button" style={tvButtonStyle} onClick={onTVMode}>
+          TV mode
+        </button>
+      </div>
+    )
+  }
   return (
     <div
       style={{

@@ -8,6 +8,8 @@ import {
   nombreSugeridoDelEvento,
   portadaCompartible,
   type TorneoDeLaPortada,
+  nombreEnElEvento,
+  pestanasDelEvento,
 } from './dos-formatos'
 
 const base: TorneoDeLaPortada = {
@@ -81,5 +83,33 @@ describe('mismaFechaDeInicio', () => {
   it('sin fecha nunca es la misma', () => {
     expect(mismaFechaDeInicio(null, null)).toBe(false)
     expect(mismaFechaDeInicio('2026-12-10', undefined)).toBe(false)
+  })
+})
+
+describe('nombreEnElEvento', () => {
+  it('quita el nombre del evento al inicio, con su separador', () => {
+    expect(nombreEnElEvento('LB Open 2026 — Ryder', 'LB Open 2026')).toBe('Ryder')
+    expect(nombreEnElEvento('lb open 2026 - Padre-Hijo', 'LB Open 2026')).toBe('Padre-Hijo')
+    expect(nombreEnElEvento('LB Open: Ryder Junior vs Senior', 'LB Open')).toBe('Ryder Junior vs Senior')
+  })
+  it('si no lo repite, o queda vacío, o corta una palabra: el nombre completo', () => {
+    expect(nombreEnElEvento('Ryder Junior vs Senior', 'LB Open 2026')).toBe('Ryder Junior vs Senior')
+    expect(nombreEnElEvento('LB Open', 'LB Open')).toBe('LB Open')
+    expect(nombreEnElEvento('LB Opener Ryder', 'LB Open')).toBe('LB Opener Ryder')
+    expect(nombreEnElEvento('LB Open — ', 'LB Open')).toBe('LB Open —')
+  })
+})
+
+describe('pestanasDelEvento', () => {
+  it('los dos torneos en el orden de la portada, con el actual marcado', () => {
+    const evento = {
+      nombre: 'LB Open',
+      primero: { id: 'a', slug: 'ryder', name: 'LB Open — Ryder' },
+      segundo: { id: 'b', slug: 'ph', name: 'LB Open — Padre-Hijo' },
+    }
+    expect(pestanasDelEvento(evento, 'b')).toEqual([
+      { slug: 'ryder', etiqueta: 'Ryder', actual: false },
+      { slug: 'ph', etiqueta: 'Padre-Hijo', actual: true },
+    ])
   })
 })
