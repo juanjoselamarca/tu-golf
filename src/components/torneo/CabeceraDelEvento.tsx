@@ -62,7 +62,7 @@ export function CabeceraDelEvento({ evento, enVivo, lastUpdate }: {
         <SelloDelEvento size={40} />
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
           <span style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-            <h1 style={{ margin: 0, fontFamily: "var(--font-playfair, 'Playfair Display', serif)", fontSize: '24px', fontWeight: 700, lineHeight: 1.2, overflowWrap: 'anywhere' }}>
+            <h1 style={{ margin: 0, color: '#ffffff', fontFamily: "var(--font-playfair, 'Playfair Display', serif)", fontSize: '24px', fontWeight: 700, lineHeight: 1.2, overflowWrap: 'anywhere' }}>
               {evento.nombre}
             </h1>
             {enVivo && (

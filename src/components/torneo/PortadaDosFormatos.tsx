@@ -175,7 +175,7 @@ export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION, salidas 
           }}
         >
           <SelloDelEvento size={56} />
-          <h1 style={{ margin: 0, fontFamily: "var(--font-playfair, 'Playfair Display', serif)", fontSize: '32px', fontWeight: 700, lineHeight: 1.15, overflowWrap: 'anywhere' }}>
+          <h1 style={{ margin: 0, color: '#ffffff', fontFamily: "var(--font-playfair, 'Playfair Display', serif)", fontSize: '32px', fontWeight: 700, lineHeight: 1.15, overflowWrap: 'anywhere' }}>
             {evento.nombre}
           </h1>
           {datos && <p style={{ margin: 0, fontFamily: MONO, fontSize: '14px', color: '#E4E7EC' }}>{datos}</p>}
