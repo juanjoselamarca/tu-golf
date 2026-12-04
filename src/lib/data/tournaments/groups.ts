@@ -127,6 +127,25 @@ export async function setGroupTeeTime(
 }
 
 /**
+ * Fija (o quita, con null) quién anota la tarjeta de esos grupos (`tournament_groups.anotador_user_id`). Antes del
+ * inicio: el inicio lo copia a la tarjeta. Con la tarjeta ya armada se cambia con `cambiarAnotadorDeGrupo`.
+ */
+export async function setGroupsAnotador(
+  supabase: SupabaseClient,
+  groupIds: readonly string[],
+  userId: string | null,
+): Promise<void> {
+  if (groupIds.length === 0) return
+  const { error } = await supabase
+    .from('tournament_groups')
+    .update({ anotador_user_id: userId })
+    .in('id', [...groupIds])
+    // La tarjeta ya armada tiene su propio anotador: este campo ya no la cambia.
+    .is('ronda_libre_id', null)
+  if (error) throw new Error(error.message)
+}
+
+/**
  * Reasigna un jugador a un grupo: lo saca de CUALQUIER grupo previo (regla
  * "1 jugador ≤ 1 grupo") y, si `groupId` no es null, lo inserta en el elegido.
  * `groupId === null` = sólo quitarlo. No atómico (delete-then-insert), aceptable

@@ -39,6 +39,7 @@ import { EncabezadoDelPanel } from './components/EncabezadoDelPanel'
 import { EnlaceDelPanel, PasoSinContenido } from './components/PiezasDelPaso'
 import { RevisarEIniciarSheet } from './components/RevisarEIniciarSheet'
 import { useHojaDeInicio } from './hooks/useHojaDeInicio'
+import { useAnotadorDeGrupos } from './hooks/useAnotadorDeGrupos'
 import { useHoyosDelTorneo } from './hooks/useHoyosDelTorneo'
 import { ResumenDelTorneo } from './components/ResumenDelTorneo'
 import { SelectorDeHoyos } from './components/SelectorDeHoyos'
@@ -109,7 +110,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   const {
     groups, gruposCargados, gruposFijos, notaGruposFijos, newGroupName, setNewGroupName, newGroupTeeTime, setNewGroupTeeTime,
     creatingGroup, teeStartTime, setTeeStartTime, teeInterval, setTeeInterval,
-    generatingTees, fetchGroups, handleCreateGroup, handleDeleteGroup,
+    generatingTees, fetchGroups, handleCreateGroup, handleDeleteGroup, handleSetTeeTime, gruposPorSalida, setGruposPorSalida,
     handleGenerateTeeTimes, handleAssignPlayer, getPlayerGroupId,
     removePlayerAndRebalance,
   } = useGroups({ tournament, players, tournamentStatus })
@@ -214,6 +215,10 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
     onGuardado: fetchGroups,
   })
 
+  const anotadorDeGrupos = useAnotadorDeGrupos({
+    groups, players, organizerId: tournament.organizer_id, activo: torneoSinEmpezar(tournamentStatus) && !gruposFijos, fetchGroups,
+  })
+
   const hojaDeInicio = useHojaDeInicio({
     tournament, players, groups, gruposCargados, courseTees: tees.courseTees, teesCargados: tees.cargados, categorias: categories,
   })
@@ -301,6 +306,11 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
               setTeeInterval={setTeeInterval}
               generatingTees={generatingTees}
               onGenerateTeeTimes={handleGenerateTeeTimes}
+              gruposPorSalida={gruposPorSalida}
+              setGruposPorSalida={setGruposPorSalida}
+              onSetTeeTime={handleSetTeeTime}
+              anotador={anotadorDeGrupos}
+              esMatchPlay={isMatchPlayFormat(resolveFormatoJuego(tournament))}
               onDeleteGroup={handleDeleteGroup}
               notaGruposFijos={notaGruposFijos}
               isTeam={teamFormat}

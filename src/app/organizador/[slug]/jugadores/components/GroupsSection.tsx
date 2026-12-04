@@ -6,6 +6,8 @@ import { grupoConJuego } from '../hooks/useGroups'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import { HandicapDeParejaCampo } from './HandicapDeParejaCampo'
 import type { GuardarHandicap, HandicapDePareja } from '../hooks/useHandicapDeParejas'
+import type { AnotadorDeGrupos } from '../hooks/useAnotadorDeGrupos'
+import { AnotadorDelGrupoCampo } from './AnotadorDelGrupoCampo'
 
 interface Props {
   tournamentStatus: string
@@ -22,6 +24,15 @@ interface Props {
   setTeeInterval: (v: number) => void
   generatingTees: boolean
   onGenerateTeeTimes: () => void
+  /** Cuántos grupos comparten hora al generar (los que la comparten se anotan en una pantalla). */
+  gruposPorSalida: number
+  setGruposPorSalida: (v: number) => void
+  /** La hora de un grupo, a mano («HH:MM»; vacío = sin hora). */
+  onSetTeeTime: (groupId: string, hhmm: string) => void
+  /** Quién anota cada grupo, antes de iniciar. null = ya no se elige acá (torneo iniciado). */
+  anotador: AnotadorDeGrupos | null
+  /** Match play: cada grupo es un match (rotula «Matches por salida»). */
+  esMatchPlay: boolean
   onDeleteGroup: (groupId: string) => void
   /** Con los grupos fijos (`notaDeGruposFijos`), por qué: no se crean grupos ni se borra uno con tarjeta o
    *  jugadores (#810). `null` = todavía se rearman. */
@@ -49,10 +60,14 @@ export function GroupsSection({
   newGroupName, setNewGroupName, newGroupTeeTime, setNewGroupTeeTime,
   creatingGroup, onCreateGroup,
   teeStartTime, setTeeStartTime, teeInterval, setTeeInterval,
-  generatingTees, onGenerateTeeTimes, onDeleteGroup, notaGruposFijos,
+  generatingTees, onGenerateTeeTimes, gruposPorSalida, setGruposPorSalida, onSetTeeTime, anotador, esMatchPlay,
+  onDeleteGroup, notaGruposFijos,
   isTeam, teamSize, handicapDeParejas,
 }: Props) {
   const noun = isTeam ? 'equipo' : 'grupo'
+  // Con el torneo en juego la hora decide qué tarjetas se anotan juntas: se muestra, no se cambia.
+  const horaEditable = tournamentStatus !== 'closed' && !notaGruposFijos
+  const rotuloPorSalida = esMatchPlay ? 'Matches por salida' : isTeam ? 'Equipos por salida' : 'Grupos por salida'
   return (
     <div
       style={{
@@ -69,7 +84,7 @@ export function GroupsSection({
       </h2>
       {isTeam && (
         <div style={{ fontSize: '13px', color: 'var(--text-2)', margin: '0 0 20px' }}>
-          Cada grupo es un equipo. Arma equipos de {teamSize} jugador{teamSize !== 1 ? 'es' : ''} y asigna cada jugador desde la tabla de abajo.
+          Cada grupo es un equipo. Arma equipos de {teamSize} jugador{teamSize !== 1 ? 'es' : ''} y asigna cada jugador en la pestaña Inscritos.
         </div>
       )}
 
@@ -123,7 +138,7 @@ export function GroupsSection({
       )}
 
       {/* Generate tee times */}
-      {tournamentStatus !== 'closed' && groups.length > 0 && (
+      {horaEditable && groups.length > 0 && (
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: '20px', padding: '16px', background: 'var(--bg)', borderRadius: '10px', border: '1px solid var(--border)' }}>
           <div>
             <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-2)', marginBottom: '6px' }}>Hora inicio</label>
@@ -142,6 +157,18 @@ export function GroupsSection({
               onChange={(e) => setTeeInterval(Math.max(1, parseInt(e.target.value) || 10))}
               min={1}
               max={30}
+              style={{ ...inputStyle, width: '80px' }}
+            />
+          </div>
+          <div>
+            <label htmlFor="grupos-por-salida" style={{ display: 'block', fontSize: '12px', color: 'var(--text-2)', marginBottom: '6px' }}>{rotuloPorSalida}</label>
+            <input
+              id="grupos-por-salida"
+              type="number"
+              value={gruposPorSalida}
+              onChange={(e) => setGruposPorSalida(Math.min(4, Math.max(1, parseInt(e.target.value) || 1)))}
+              min={1}
+              max={4}
               style={{ ...inputStyle, width: '80px' }}
             />
           </div>
@@ -229,7 +256,20 @@ export function GroupsSection({
                   )}
                 </span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  {g.tee_time && (
+                  {horaEditable ? (
+                    <input
+                      type="time"
+                      aria-label={`Hora de salida de ${g.name}`}
+                      // La clave trae la hora guardada: al releer los grupos el campo muestra lo que quedó en la base.
+                      key={g.tee_time ?? 'sin-hora'}
+                      defaultValue={(g.tee_time?.includes('T') ? horaDeSalidaEnChile(g.tee_time) : g.tee_time) ?? ''}
+                      onBlur={(e) => {
+                        const antes = (g.tee_time?.includes('T') ? horaDeSalidaEnChile(g.tee_time) : g.tee_time) ?? ''
+                        if (e.target.value !== antes) onSetTeeTime(g.id, e.target.value)
+                      }}
+                      style={{ ...inputStyle, width: '112px', minHeight: '44px', fontFamily: 'monospace', color: 'var(--brand-on-bg)' }}
+                    />
+                  ) : g.tee_time && (
                     <span style={{ fontSize: '12px', color: 'var(--brand-on-bg)', fontFamily: 'monospace' }}>
                       {g.tee_time.includes('T') ? horaDeSalidaEnChile(g.tee_time) : g.tee_time}
                     </span>
@@ -259,6 +299,17 @@ export function GroupsSection({
                     {gp.playerName}
                   </div>
                 ))
+              )}
+              {anotador && g.players.length > 0 && (
+                <AnotadorDelGrupoCampo
+                  grupoId={g.id}
+                  nombre={g.name}
+                  anotadorUserId={g.anotador_user_id ?? null}
+                  candidatos={anotador.candidatos.get(g.id) ?? []}
+                  guardando={anotador.guardando === g.id}
+                  enEspera={anotador.guardando != null && anotador.guardando !== g.id}
+                  onElegir={anotador.elegir}
+                />
               )}
               {handicapDeParejas && g.players.length > 0 && (
                 <HandicapDeParejaCampo

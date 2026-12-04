@@ -12,7 +12,8 @@ import {
   esErrorGruposFijos,
   type GroupRow,
 } from '@/lib/data/tournaments/groups'
-import { isTeamFormat } from '@/golf/formats'
+import { isTeamFormat, resolveFormatoJuego } from '@/golf/formats'
+import { gruposPorSalidaPorDefecto, horasDeSalida } from '@/golf/torneo/salidas'
 import { gruposFijos as calcularGruposFijos, torneoSinEmpezar } from '@/golf/tournament-status'
 import { captureError } from '@/lib/error-tracking'
 import type { Player, Tournament, TournamentGroup } from '../types'
@@ -72,6 +73,9 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
   const [teeStartTime, setTeeStartTime] = useState('08:00')
   const [teeInterval, setTeeInterval] = useState(10)
   const [generatingTees, setGeneratingTees] = useState(false)
+  // Cuántos grupos comparten hora al generar: los que la comparten se anotan juntos (`mismaSalida`).
+  const [gruposPorSalida, setGruposPorSalida] = useState(() =>
+    gruposPorSalidaPorDefecto(resolveFormatoJuego(tournament), tournament.team_config?.size ?? 2))
 
   // Con el torneo en juego los grupos no se rearman: cada uno ya tiene su tarjeta (#810).
   const gruposFijos = calcularGruposFijos(tournamentStatus, groups)
@@ -137,18 +141,29 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     await fetchGroups()
   }
 
+  /** La hora de UN grupo, escrita a mano en su tarjeta («HH:MM»; vacío = sin hora). */
+  const handleSetTeeTime = async (groupId: string, hhmm: string) => {
+    if (gruposFijos) { avisarGruposFijos(); return }
+    try {
+      const dateBase = tournament.date_start || hoyEnChile()
+      await setGroupTeeTime(createClient(), groupId, hhmm ? teeTimeDesdeHoraLocal(dateBase, hhmm) : null)
+    } catch (e) {
+      showError('No se guardó la hora', e instanceof Error ? e.message : 'Intenta de nuevo.')
+    }
+    await fetchGroups()
+  }
+
   const handleGenerateTeeTimes = async () => {
+    // Con el torneo en juego la hora decide qué tarjetas se anotan juntas: no se regenera.
+    if (gruposFijos) { avisarGruposFijos(); return }
     if (groups.length === 0) { showWarning('Sin grupos', 'Crea grupos primero antes de generar horarios.'); return }
     setGeneratingTees(true)
     const supabase = createClient()
     const dateBase = tournament.date_start || hoyEnChile()
-    const [startH, startM] = teeStartTime.split(':').map(Number)
     try {
+      const horas = horasDeSalida(groups.length, teeStartTime, teeInterval, gruposPorSalida)
       for (let i = 0; i < groups.length; i++) {
-        const totalMinutes = startH * 60 + startM + (i * teeInterval)
-        const h = Math.floor(totalMinutes / 60).toString().padStart(2, '0')
-        const m = (totalMinutes % 60).toString().padStart(2, '0')
-        await setGroupTeeTime(supabase, groups[i].id, teeTimeDesdeHoraLocal(dateBase, `${h}:${m}`))
+        await setGroupTeeTime(supabase, groups[i].id, teeTimeDesdeHoraLocal(dateBase, horas[i]))
       }
       await fetchGroups()
       // noun canónico (equipo/grupo) desde isTeamFormat — regla "un concepto, una fuente".
@@ -287,7 +302,7 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     teeInterval, setTeeInterval,
     generatingTees,
     fetchGroups, handleCreateGroup, handleDeleteGroup,
-    handleGenerateTeeTimes, handleAssignPlayer, getPlayerGroupId,
+    handleGenerateTeeTimes, handleSetTeeTime, gruposPorSalida, setGruposPorSalida, handleAssignPlayer, getPlayerGroupId,
     removePlayerAndRebalance,
   }
 }

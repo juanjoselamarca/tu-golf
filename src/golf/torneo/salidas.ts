@@ -6,6 +6,32 @@
  * mismo celular anota en una sola pantalla).
  */
 
+import { isMatchPlayFormat, isSharedBallFormat } from '@/golf/formats'
+
+/**
+ * Cuántos grupos del torneo parten juntos del tee, por defecto, al generar horarios: en match play cada grupo es un
+ * match y salen dos; en parejas de una sola bola (scramble/foursome de 2) salen dos parejas. En el resto, el grupo ya
+ * es la salida. El comité lo cambia en el panel.
+ */
+export function gruposPorSalidaPorDefecto(formato: string | null | undefined, tamanoDeEquipo: number): number {
+  if (isMatchPlayFormat(formato)) return 2
+  if (isSharedBallFormat(formato) && tamanoDeEquipo === 2) return 2
+  return 1
+}
+
+/**
+ * La hora «HH:MM» de cada grupo, en orden: `gruposPorSalida` grupos comparten hora y la siguiente salida parte
+ * `intervaloMin` después. Los que comparten hora son la misma salida (`mismaSalida`): se anotan en una pantalla.
+ */
+export function horasDeSalida(cuantos: number, inicio: string, intervaloMin: number, gruposPorSalida: number): string[] {
+  const [h0, m0] = inicio.split(':').map(Number)
+  const porSalida = Math.max(1, Math.floor(gruposPorSalida) || 1)
+  return Array.from({ length: cuantos }, (_, i) => {
+    const total = h0 * 60 + m0 + Math.floor(i / porSalida) * intervaloMin
+    return `${Math.floor(total / 60).toString().padStart(2, '0')}:${(total % 60).toString().padStart(2, '0')}`
+  })
+}
+
 /** Hora de salida de un grupo (`tournament_groups.tee_time`); null = sin hora asignada. */
 type HoraDeSalida = string | null | undefined
 
