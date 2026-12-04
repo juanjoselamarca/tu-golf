@@ -97,30 +97,27 @@ describe('valorAGuardar — escribir el calculado es volver a él', () => {
 
 describe('firmaDeParejas', () => {
   const grupos = [{ id: 'g1', players: [{ player_id: 'p1' }, { player_id: 'p2' }] }]
+  // Los inscritos del panel ya traen su tee y su género (una sola lista).
   const inscritos = [
-    { id: 'p1', status: 'approved', handicap_at_registration: 8.4, category_id: 'c1', profiles: { indice: 8.4 } },
-    { id: 'p2', status: 'approved', handicap_at_registration: null, category_id: 'c1', profiles: { indice: 22.1 } },
+    { id: 'p1', status: 'approved', handicap_at_registration: 8.4, category_id: 'c1', profiles: { indice: 8.4 }, tee_id: 't1', genero: 'M' },
+    { id: 'p2', status: 'approved', handicap_at_registration: null, category_id: 'c1', profiles: { indice: 22.1 }, tee_id: 't1', genero: 'M' },
   ]
-  const conTees = [
-    { id: 'p1', tee_id: 't1', genero: 'M', category_id: 'c1' },
-    { id: 'p2', tee_id: 't1', genero: 'M', category_id: 'c1' },
-  ]
-  const firma = firmaDeParejas(grupos, inscritos, conTees)
+  const firma = firmaDeParejas(grupos, inscritos)
 
   it('cambia con todo lo que mueve el calculado: categoría, género, tee, índice inscrito o del perfil, integrantes', () => {
     const variantes = [
-      firmaDeParejas(grupos, [{ ...inscritos[0], category_id: 'c2' }, inscritos[1]], conTees),
-      firmaDeParejas(grupos, inscritos, [{ ...conTees[0], genero: 'F' }, conTees[1]]),
-      firmaDeParejas(grupos, inscritos, [conTees[0], { ...conTees[1], tee_id: 't2' }]),
-      firmaDeParejas(grupos, [{ ...inscritos[0], handicap_at_registration: 9 }, inscritos[1]], conTees),
-      firmaDeParejas(grupos, [inscritos[0], { ...inscritos[1], profiles: { indice: 20 } }], conTees),
-      firmaDeParejas([{ id: 'g1', players: [{ player_id: 'p1' }] }], inscritos, conTees),
-      firmaDeParejas(grupos, [{ ...inscritos[0], status: 'pending' }, inscritos[1]], conTees),
+      firmaDeParejas(grupos, [{ ...inscritos[0], category_id: 'c2' }, inscritos[1]]),
+      firmaDeParejas(grupos, [{ ...inscritos[0], genero: 'F' }, inscritos[1]]),
+      firmaDeParejas(grupos, [inscritos[0], { ...inscritos[1], tee_id: 't2' }]),
+      firmaDeParejas(grupos, [{ ...inscritos[0], handicap_at_registration: 9 }, inscritos[1]]),
+      firmaDeParejas(grupos, [inscritos[0], { ...inscritos[1], profiles: { indice: 20 } }]),
+      firmaDeParejas([{ id: 'g1', players: [{ player_id: 'p1' }] }], inscritos),
+      firmaDeParejas(grupos, [{ ...inscritos[0], status: 'pending' }, inscritos[1]]),
     ]
     for (const v of variantes) expect(v).not.toBe(firma)
   })
 
   it('misma información, misma firma (no relee de más)', () => {
-    expect(firmaDeParejas(grupos.map((g) => ({ ...g })), inscritos.map((p) => ({ ...p })), conTees.map((p) => ({ ...p })))).toBe(firma)
+    expect(firmaDeParejas(grupos.map((g) => ({ ...g })), inscritos.map((p) => ({ ...p })))).toBe(firma)
   })
 })

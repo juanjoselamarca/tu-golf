@@ -21,8 +21,44 @@ import {
   parsearHandicap,
   presentacionHandicapInscrito,
   rangoDeHandicapDeInscripcion,
+  textoCampoHandicap,
   tieneUnDecimalComoMaximo,
 } from '@/golf/handicap-index-range'
+
+/**
+ * Editar por el HCP (torneo WHS, «escribes uno, sale el otro»): el comité escribe el HCP de 18 hoyos y se guarda el
+ * índice que lo da con su tee (`indiceDesdeHcpVisibleDelInscrito`). Mismo guardado, misma ruta, misma validación.
+ */
+export interface EdicionPorHcp {
+  /** El HCP que se ve hoy (null si no hay): escribir el mismo conserva el índice inscrito, no lo mueve al centro. */
+  actual: number | null
+  /** HCP entero → índice que lo da; null si ninguno. */
+  aIndice: (hcp: number) => number | null
+}
+
+/** Qué casilla de la fila se edita: la del índice inscrito (o el HCP en raw) o la del HCP derivado. */
+export type CampoEditado = 'inscrito' | 'hcp'
+
+/**
+ * Una casilla abierta. La identidad es (jugador, casilla): una fila tiene DOS (índice y HCP), así que el jugador solo
+ * no alcanza. Todo lo que el guardado necesita vive en la sesión y no en estado compartido: abrir otra casilla no
+ * puede cambiarle la conversión, el esperado ni el texto a la que se está guardando.
+ */
+interface Sesion {
+  playerId: string
+  campo: CampoEditado
+  /** La conversión del HCP abierto; null = se edita lo inscrito tal cual. */
+  porHcp: EdicionPorHcp | null
+  /** Lo que el organizador VIO al abrir el editor: la ruta lo exige para no pisar otro cambio. */
+  esperado: number | null
+  /** El texto con que se abrió: salir (blur) sin cambiarlo no guarda ni avisa. */
+  textoInicial: string
+  /** Lo escrito hasta ahora. */
+  texto: string
+}
+
+const esLaSesion = (s: Sesion, playerId: string, campo?: CampoEditado): boolean =>
+  s.playerId === playerId && (campo == null || s.campo === campo)
 
 interface UseHcpEditorArgs {
   slug: string
@@ -37,14 +73,15 @@ interface UseHcpEditorArgs {
 
 export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }: UseHcpEditorArgs) {
   const { showError, showSuccess, showWarning } = useToast()
-  const [editingId, setEditingId] = useState<string | null>(null)
-  const editandoRef = useRef<string | null>(null)
-  const [editValue, setEditValue] = useState('')
-  // Lo que el organizador VIO al abrir el editor: la ruta lo exige para no pisar otro cambio.
-  const [esperado, setEsperado] = useState<number | null>(null)
-  // El texto con que se abrió: salir (blur) sin cambiarlo no guarda ni avisa (tocar por error la celda de otro jugador).
-  // Enter con el mismo número SÍ guarda: es el reintento que re-propaga a tarjeta, equipo y tabla de SI.
-  const [textoInicial, setTextoInicial] = useState('')
+  // La sesión viva (ref: la leen los handlers de un render anterior, como el blur que llega al desmontar) y lo que se
+  // pinta (estado). Enter con el mismo número SÍ guarda: es el reintento que re-propaga a tarjeta, equipo y tabla de SI.
+  const sesionRef = useRef<Sesion | null>(null)
+  const [abierta, setAbierta] = useState<{ playerId: string; campo: CampoEditado } | null>(null)
+  const [editValue, setEditValueState] = useState('')
+  const setEditValue = useCallback((texto: string) => {
+    if (sesionRef.current) sesionRef.current.texto = texto
+    setEditValueState(texto)
+  }, [])
   // Blur y Enter llaman los dos a `save`: el segundo, con el mismo esperado, sería un 409 falso.
   // El ref corta la reentrada en el mismo tick; `guardando` deshabilita el input y lo muestra.
   // Ambos son POR JUGADOR: mientras se guarda A (blur) el organizador ya puede estar editando B.
@@ -63,31 +100,51 @@ export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }
   const { rotulo, enFrase, formatear } = useMemo(() => presentacionHandicapInscrito(hcpCalcMode), [hcpCalcMode])
 
   const cancel = useCallback(() => {
-    editandoRef.current = null
-    setEditingId(null)
+    sesionRef.current = null
+    setAbierta(null)
   }, [])
-  const cerrarSi = useCallback((playerId: string) => {
-    if (editandoRef.current === playerId) editandoRef.current = null
-    setEditingId((id) => (id === playerId ? null : id))
+  /** Cierra ESA sesión; si el organizador ya abrió otra casilla, esa queda abierta. */
+  const cerrar = useCallback((sesion: Sesion) => {
+    if (sesionRef.current !== sesion) return
+    sesionRef.current = null
+    setAbierta(null)
   }, [])
 
   // Guardados cuya tarjeta quedó pendiente: al tocar el número y salir se reintenta aunque el texto no cambie.
   const pendientes = useRef(new Set<string>())
 
+  /** Guarda la casilla abierta de ese jugador (`campo`: la que dice el que llama; sin él, la que esté abierta). */
   const save = useCallback(
-    async (playerId: string) => {
+    async (playerId: string, campo?: CampoEditado) => {
+      const sesion = sesionRef.current
+      if (!sesion || !esLaSesion(sesion, playerId, campo)) return
       if (enVuelo.current.has(playerId)) return
+      const { porHcp, esperado } = sesion
+      const cerrarSi = () => cerrar(sesion)
       // "+2" (notación del golf) y "-2" (como lo guarda la app) son el mismo plus.
-      const value = parsearHandicap(editValue)
+      const escrito = parsearHandicap(sesion.texto)
+      let value = escrito
+      if (porHcp) {
+        // El HCP es entero: con decimales o sin índice que lo dé con su tee, no se adivina.
+        const indice = !Number.isInteger(escrito) ? null
+          : escrito === porHcp.actual && esperado != null ? esperado
+          : porHcp.aIndice(escrito)
+        if (indice == null) {
+          showWarning('HCP inválido', Number.isInteger(escrito) ? 'Con su tee, ningún índice da ese HCP.' : 'Escribe un HCP entero (14, o +2 si es plus).')
+          cerrarSi()
+          return
+        }
+        value = indice
+      }
       if (!esHandicapDeInscripcionValido(value, rango)) {
         showWarning(`${rotulo} inválido`, mensajeHandicapFueraDeRango(rango))
-        cerrarSi(playerId)
+        cerrarSi()
         return
       }
       // La columna es numeric(4,1): "12.45" se guardaría 12.5 y la tarjeta quedaría con otro número.
       if (!tieneUnDecimalComoMaximo(value)) {
         showWarning(`${rotulo} inválido`, MENSAJE_HANDICAP_UN_DECIMAL)
-        cerrarSi(playerId)
+        cerrarSi()
         return
       }
       enVuelo.current.add(playerId)
@@ -102,12 +159,16 @@ export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }
             .catch(() => true)
         }
         onSaved(playerId, guardado)
+        // Si ya se abrió la OTRA casilla de este jugador, nació con el esperado de antes de este guardado: se pone al
+        // día, o su envío sería un 409 falso («Otro cambio llegó primero») que bota lo escrito.
+        const abiertaAhora = sesionRef.current
+        if (abiertaAhora && abiertaAhora.playerId === playerId && abiertaAhora.esperado === esperado) abiertaAhora.esperado = guardado
         if (tarjetaPendiente) {
           pendientes.current.add(playerId)
           showWarning(`${rotulo} guardado, falta su tarjeta`, 'No se alcanzó a ajustar su match. Revisa la señal, toca el número y confirma para reintentar.')
         } else {
           pendientes.current.delete(playerId)
-          showSuccess(`${rotulo} actualizado`, '', { duration: 1500 })
+          showSuccess(`${porHcp ? 'HCP' : rotulo} actualizado`, '', { duration: 1500 })
         }
       } catch (e) {
         if (e instanceof HandicapCambiadoError) {
@@ -127,39 +188,46 @@ export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }
           n.delete(playerId)
           return n
         })
-        // Cierra SU editor; si el organizador ya abrió otra fila, esa queda abierta.
-        cerrarSi(playerId)
+        // Cierra SU editor; si el organizador ya abrió otra casilla, esa queda abierta.
+        cerrarSi()
       }
     },
-    [cerrarSi, editValue, enFrase, esperado, onConflicto, onSaved, rango, rotulo, showError, showSuccess, showWarning, slug],
+    [cerrar, enFrase, onConflicto, onSaved, rango, rotulo, showError, showSuccess, showWarning, slug],
   )
 
-  /** Al perder el foco: sin cambios cierra (salvo que falte su tarjeta, ahí reintenta); con cambios guarda. */
+  /**
+   * Al perder el foco: sin cambios cierra (salvo que falte su tarjeta, ahí reintenta); con cambios guarda. `campo`: la
+   * casilla que perdió el foco. El navegador puede avisarlo al desmontarla, cuando ya se abrió la otra casilla del mismo
+   * jugador: sin el campo, ese blur tardío guardaría la casilla nueva.
+   */
   const salir = useCallback(
-    (playerId: string) => {
+    (playerId: string, campo?: CampoEditado) => {
+      const sesion = sesionRef.current
+      if (!sesion || !esLaSesion(sesion, playerId, campo)) return
       if (enVuelo.current.has(playerId)) return
-      // El navegador puede avisar que la casilla perdió el foco al desmontarla tras guardar: ya no se edita.
-      if (editandoRef.current !== playerId) return
-      if (editValue.trim() === textoInicial && !pendientes.current.has(playerId)) cerrarSi(playerId)
-      else void save(playerId)
+      if (sesion.texto.trim() === sesion.textoInicial && !pendientes.current.has(playerId)) cerrar(sesion)
+      else void save(playerId, sesion.campo)
     },
-    [cerrarSi, editValue, save, textoInicial],
+    [cerrar, save],
   )
 
-  const startEdit = useCallback((playerId: string, current: number | null) => {
-    // En el iPhone tocar otro número puede no avisar que la casilla anterior perdió el foco: se guarda acá.
-    const abierta = editandoRef.current
-    if (abierta !== null && abierta !== playerId) salir(abierta)
-    editandoRef.current = playerId
-    setEditingId(playerId)
-    setEsperado(current)
+  /** `porHcp`: se abre la casilla del HCP (torneo WHS); sin él, la del índice inscrito. */
+  const startEdit = useCallback((playerId: string, current: number | null, porHcp?: EdicionPorHcp) => {
+    const campo: CampoEditado = porHcp ? 'hcp' : 'inscrito'
+    // En el iPhone tocar otra casilla puede no avisar que la anterior perdió el foco: se guarda acá. También la otra
+    // casilla del MISMO jugador (índice → HCP): sin esto lo escrito en el índice se perdía en silencio.
+    const previa = sesionRef.current
+    if (previa && !esLaSesion(previa, playerId, campo)) salir(previa.playerId, previa.campo)
     // Se precarga exactamente como se muestra ("+2.0"), no como lo guarda la base ("-2").
-    const texto = current == null ? '' : formatear(current)
-    setEditValue(texto)
-    setTextoInicial(texto)
+    const texto = porHcp ? textoCampoHandicap(porHcp.actual) : current == null ? '' : formatear(current)
+    sesionRef.current = { playerId, campo, porHcp: porHcp ?? null, esperado: current, textoInicial: texto, texto }
+    setAbierta({ playerId, campo })
+    setEditValueState(texto)
   }, [formatear, salir])
 
-  return { editingId, editValue, setEditValue, startEdit, cancel, save, salir, guardando }
+  const editingId = abierta?.playerId ?? null
+  const campo: CampoEditado = abierta?.campo ?? 'inscrito'
+  return { editingId, campo, editValue, setEditValue, startEdit, cancel, save, salir, guardando }
 }
 
 export type UseHcpEditorReturn = ReturnType<typeof useHcpEditor>

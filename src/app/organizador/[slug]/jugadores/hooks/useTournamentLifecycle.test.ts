@@ -476,6 +476,57 @@ describe('useTournamentLifecycle — confirmación con jugadores sin índice', (
     expect(pushMock).toHaveBeenCalledWith('/organizador/test/scoring')
   })
 
+  it('desde la hoja «Iniciar torneo» que ya nombró a los sin índice → sin segundo modal', async () => {
+    fetchMock
+      .mockResolvedValueOnce(respuesta(200, { motivo: null, sinIndice: [{ id: 'p2', nombre: 'Beto' }] }))
+      .mockResolvedValueOnce(respuesta(200, { success: true }))
+    const { result } = renderHook(() => useTournamentLifecycle(buildArgsSizes('stroke_play', [2])))
+    await act(async () => { await result.current.handleStartTournament(['p2']) })
+    expect(confirmMock).not.toHaveBeenCalled()
+    expect(vistosDel(0)).toEqual(['p2'])
+    expect(pushMock).toHaveBeenCalledWith('/organizador/test/scoring')
+  })
+
+  it('desde la hoja sin modal: la hoja NO se cierra (muestra «Iniciando…»; al iniciar se cierra sola)', async () => {
+    fetchMock
+      .mockResolvedValueOnce(respuesta(200, { motivo: null, sinIndice: [] }))
+      .mockResolvedValueOnce(respuesta(200, { success: true }))
+    const cerrarHoja = vi.fn()
+    const { result } = renderHook(() => useTournamentLifecycle(buildArgsSizes('stroke_play', [2])))
+    await act(async () => { await result.current.handleStartTournament([], cerrarHoja) })
+    expect(cerrarHoja).not.toHaveBeenCalled()
+    expect(posts()).toHaveLength(1)
+  })
+
+  it('si hay que confirmar con el modal, la hoja se cierra antes de mostrarlo', async () => {
+    fetchMock
+      .mockResolvedValueOnce(respuesta(200, { motivo: null, sinIndice: [{ id: 'p2', nombre: 'Beto' }] }))
+      .mockResolvedValueOnce(respuesta(200, { success: true }))
+    const orden: string[] = []
+    confirmMock.mockImplementationOnce(async () => { orden.push('modal'); return true })
+    const { result } = renderHook(() => useTournamentLifecycle(buildArgsSizes('stroke_play', [2])))
+    await act(async () => { await result.current.handleStartTournament([], () => orden.push('cerrar')) })
+    expect(orden).toEqual(['cerrar', 'modal'])
+  })
+
+  it('el servidor ve un sin índice que la hoja no mostró → se confirma con el modal', async () => {
+    fetchMock
+      .mockResolvedValueOnce(respuesta(200, { motivo: null, sinIndice: [{ id: 'p2', nombre: 'Beto' }] }))
+      .mockResolvedValueOnce(respuesta(200, { success: true }))
+    const { result } = renderHook(() => useTournamentLifecycle(buildArgsSizes('stroke_play', [2])))
+    await act(async () => { await result.current.handleStartTournament([]) })
+    expect(confirmMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('un evento de click como argumento no cuenta como hoja vista', async () => {
+    fetchMock
+      .mockResolvedValueOnce(respuesta(200, { motivo: null, sinIndice: [] }))
+      .mockResolvedValueOnce(respuesta(200, { success: true }))
+    const { result } = renderHook(() => useTournamentLifecycle(buildArgsSizes('stroke_play', [2])))
+    await act(async () => { await result.current.handleStartTournament({ type: 'click' } as unknown as string[]) })
+    expect(confirmMock).toHaveBeenCalledTimes(1)
+  })
+
   it('mientras consulta al servidor el botón dice Preparando, no Iniciando', async () => {
     let soltarGet: (r: unknown) => void = () => {}
     fetchMock.mockReturnValueOnce(new Promise((r) => { soltarGet = r }))

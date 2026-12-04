@@ -21,7 +21,7 @@ import { jugadorFueraDelTorneo } from '@/golf/tournament-status'
 import type { EstadoFueraDelRanking } from '@/golf/leaderboard/fuera-del-ranking'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import { seAnotanJuntas } from '@/golf/torneo/salidas'
-import { ladosDeLaCopa } from './copa'
+import { ladoDeLaCategoria, ladosDeLaCopa } from './copa'
 
 type Lector = Pick<SupabaseClient, 'from'>
 
@@ -70,12 +70,6 @@ type FilaDelGrupoDelScorer = FilaGrupo & {
 /** Lo que lee `fetchTorneoDeLaTarjeta`; la versión con lados agrega la categoría de cada inscrito y las del torneo. */
 const COLUMNAS_TORNEO_DE_LA_TARJETA = 'id, ronda_libre_id, name, tournaments(id, slug, name, formato_juego, format), tournament_group_players(player_id, jugador_ronda_id, players(status))'
 const COLUMNAS_TORNEO_DE_LA_TARJETA_CON_LADOS = 'id, ronda_libre_id, name, tournaments(id, slug, name, formato_juego, format, categories(id, name)), tournament_group_players(player_id, jugador_ronda_id, players(status, category_id))'
-
-/** Lado de un inscrito según su categoría; null si no hay lados o su categoría no es ninguno. */
-function ladoDeLaCategoria(lados: ReturnType<typeof ladosDeLaCopa>, categoria: string | null | undefined): LadoDeCopa | null {
-  if (!lados || !categoria) return null
-  return lados.A.id === categoria ? 'A' : lados.B.id === categoria ? 'B' : null
-}
 
 export interface TarjetaQueAnoto {
   rondaId: string
@@ -164,7 +158,7 @@ export async function fetchTorneoDeLaTarjeta(supabase: Lector, rondaId: string):
     const status = inscripcion?.status ?? null
     inscritos.push({
       jugadorRondaId: tgp.jugador_ronda_id, playerId: tgp.player_id, fuera: jugadorFueraDelTorneo(status) ? (status as EstadoFueraDelRanking) : null,
-      lado: ladoDeLaCategoria(lados, inscripcion?.category_id),
+      lado: ladoDeLaCategoria(inscripcion?.category_id, lados),
     })
   }
   const torneoId = t?.id

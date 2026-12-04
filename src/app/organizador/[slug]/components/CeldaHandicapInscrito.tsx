@@ -1,8 +1,10 @@
 // El hándicap inscrito (índice en WHS) de un jugador, editable al tocarlo. La comparten la tabla de jugadores
 // (antes de iniciar y en juego) y Scoring → Resumen: mismo editor (`useHcpEditor`), misma celda.
+// En un torneo WHS la fila del panel suma la casilla del HCP (`CeldaHcpDelInscrito`): escribes uno, sale el otro.
 
-import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
-import type { UseHcpEditorReturn } from '../scoring/hooks/useHcpEditor'
+import type { CSSProperties } from 'react'
+import { formatearHandicap, presentacionHandicapInscrito } from '@/golf/handicap-index-range'
+import type { CampoEditado, EdicionPorHcp, UseHcpEditorReturn } from '../scoring/hooks/useHcpEditor'
 
 interface Props {
   playerId: string
@@ -14,28 +16,25 @@ interface Props {
   editor: UseHcpEditorReturn
   /** `tournaments.hcp_calc_mode`: rótulo y formato. */
   hcpCalcMode: string | null | undefined
+  /** Le falta el dato con que puntúa (`sinIndiceEnNingunaParte`): la casilla se marca. */
+  falta?: boolean
 }
 
-export function CeldaHandicapInscrito({ playerId, nombre, inscrito, respaldo = '--', editor, hcpCalcMode }: Props) {
-  const { rotulo, enFrase, formatear } = presentacionHandicapInscrito(hcpCalcMode)
-  const guardando = editor.guardando.has(playerId)
-
-  if (editor.editingId !== playerId) {
-    const texto = inscrito != null ? formatear(inscrito) : respaldo
-    return (
-      <button
-        type="button"
-        onClick={() => editor.startEdit(playerId, inscrito)}
-        aria-label={`Editar ${enFrase} de ${nombre}: ${texto}`}
-        title={`Editar ${enFrase}`}
-        style={{ background: 'transparent', border: '1px solid var(--border-md)', borderRadius: '8px', color: 'var(--brand-on-bg)', cursor: 'pointer', minHeight: '44px', minWidth: '56px', padding: '8px 12px', fontSize: '16px', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}
-      >
-        {texto}
-      </button>
-    )
+/** Casilla de número tocable: ≥44 px, cifras tabulares; borde dorado si falta el dato. */
+function estiloCasilla(falta: boolean): CSSProperties {
+  return {
+    background: 'transparent', border: falta ? '2px solid var(--brand)' : '1px solid var(--border-md)', borderRadius: '8px',
+    color: 'var(--brand-on-bg)', cursor: 'pointer', minHeight: '44px', minWidth: '56px', padding: '8px 12px',
+    fontSize: '16px', fontWeight: 600, fontVariantNumeric: 'tabular-nums',
   }
+}
+
+/** La casilla abierta: la misma para el índice y el HCP (el editor sabe cuál guarda). */
+function CasillaEnEdicion({ playerId, campo, rotulo, editor }: { playerId: string; campo: CampoEditado; rotulo: string; editor: UseHcpEditorReturn }) {
+  const guardando = editor.guardando.has(playerId)
+  // Una columna: «Guardando…» va bajo la casilla, no como otra columna que aplasta el nombre en la fila.
   return (
-    <>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
       {/* ≥44 px de alto y 16 px de fuente: tocable con guante y sin el zoom de iOS al enfocar. */}
       <input
         type="text"
@@ -46,14 +45,65 @@ export function CeldaHandicapInscrito({ playerId, nombre, inscrito, respaldo = '
         disabled={guardando}
         value={editor.editValue}
         onChange={(e) => editor.setEditValue(e.target.value)}
-        onBlur={() => editor.salir(playerId)}
+        onBlur={() => editor.salir(playerId, campo)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') editor.save(playerId)
+          if (e.key === 'Enter') editor.save(playerId, campo)
           if (e.key === 'Escape') editor.cancel()
         }}
         style={{ width: '72px', minHeight: '44px', background: 'var(--bg)', border: '1px solid var(--brand-on-bg)', borderRadius: '8px', color: 'var(--text)', textAlign: 'center', fontSize: '16px', padding: '8px', outline: 'none', opacity: guardando ? 0.6 : 1 }}
       />
       {guardando && <div role="status" style={{ color: 'var(--text-2)', fontSize: '12px', marginTop: '4px' }}>Guardando…</div>}
-    </>
+    </div>
+  )
+}
+
+const abierta = (editor: UseHcpEditorReturn, playerId: string, campo: CampoEditado) =>
+  editor.editingId === playerId && editor.campo === campo
+
+export function CeldaHandicapInscrito({ playerId, nombre, inscrito, respaldo = '--', editor, hcpCalcMode, falta = false }: Props) {
+  const { rotulo, enFrase, formatear } = presentacionHandicapInscrito(hcpCalcMode)
+  if (abierta(editor, playerId, 'inscrito')) return <CasillaEnEdicion playerId={playerId} campo="inscrito" rotulo={rotulo} editor={editor} />
+  const texto = inscrito != null ? formatear(inscrito) : respaldo
+  return (
+    <button
+      type="button"
+      onClick={() => editor.startEdit(playerId, inscrito)}
+      aria-label={`Editar ${enFrase} de ${nombre}: ${texto}`}
+      title={`Editar ${enFrase}`}
+      style={estiloCasilla(falta)}
+    >
+      {texto}
+    </button>
+  )
+}
+
+/**
+ * El HCP de 18 hoyos del inscrito con su tee (`hcpVisibleDelInscrito`), editable en un torneo WHS: lo escrito se
+ * guarda como el índice que lo da (`useHcpEditor` con `porHcp`). Sin conversión posible (sin cancha), solo se lee.
+ */
+export function CeldaHcpDelInscrito({ playerId, nombre, inscrito, hcp, aIndice, editor, falta = false }: {
+  playerId: string
+  nombre: string
+  inscrito: number | null
+  /** HCP que se ve hoy; null si no hay índice o la cancha no lo permite calcular. */
+  hcp: number | null
+  /** null = no editable acá (retirado, torneo cerrado, sin cancha). */
+  aIndice: EdicionPorHcp['aIndice'] | null
+  editor: UseHcpEditorReturn
+  falta?: boolean
+}) {
+  if (abierta(editor, playerId, 'hcp')) return <CasillaEnEdicion playerId={playerId} campo="hcp" rotulo="HCP" editor={editor} />
+  const texto = hcp != null ? formatearHandicap(hcp) : '--'
+  if (!aIndice) return <span style={{ ...estiloCasilla(false), cursor: 'default', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: '1px solid transparent' }}>{texto}</span>
+  return (
+    <button
+      type="button"
+      onClick={() => editor.startEdit(playerId, inscrito, { actual: hcp, aIndice })}
+      aria-label={`Editar HCP de ${nombre}: ${texto}`}
+      title="Editar HCP"
+      style={estiloCasilla(falta)}
+    >
+      {texto}
+    </button>
   )
 }

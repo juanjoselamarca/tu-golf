@@ -10,7 +10,7 @@ import { SITE_URL } from '@/lib/site-url'
 // LB Open (02-dic): con la portada del «Torneo dos formatos» ya compartible, «Compartir link» de la barra copiaba
 // el link de inscripción de UN torneo; el WhatsApp de la tarjeta ya mandaba la portada. Ahora ambos dicen lo mismo.
 const props = {
-  tournamentStatus: 'open', slug: 'lb-ryder', playersCount: 4, motivoNoIniciar: null, starting: false,
+  tournamentStatus: 'open', slug: 'lb-ryder', playersCount: 4, starting: false,
   preparandoInicio: false, closing: false, opening: false, allRoundsClosed: false,
   onStart: vi.fn(), onOpenInscriptions: vi.fn(), onClose: vi.fn(), onReopen: vi.fn(),
 }

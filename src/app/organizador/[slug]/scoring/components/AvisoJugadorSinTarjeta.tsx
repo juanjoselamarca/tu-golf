@@ -38,7 +38,7 @@ export function casoSinTarjeta(
 const CAJA = { margin: '16px 20px 0', padding: '12px 16px', borderRadius: '12px', color: 'var(--text)', fontSize: '14px', lineHeight: 1.4 } as const
 /** Error (el golpe no se guarda): tokens de error, que en oscuro suben la opacidad (un rgba fijo casi no se ve sobre navy). */
 const CAJA_ERROR: React.CSSProperties = { ...CAJA, background: 'var(--error-bg)', border: '1px solid var(--error-border)' }
-/** Informativo (no juega / no jugó): neutro, como el WD de PlayersTable. */
+/** Informativo (no juega / no jugó): neutro, como el WD de la lista de inscritos. */
 const CAJA_NEUTRA: React.CSSProperties = { ...CAJA, background: 'var(--surface-soft)', border: '1px solid var(--surface-border)' }
 
 /**
