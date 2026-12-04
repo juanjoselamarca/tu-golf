@@ -1,0 +1,48 @@
+'use client'
+
+import type { ScorerTheme } from '@/components/ronda/scorer-theme'
+import { TEXTO_SOBRE_LADO } from '@/lib/torneo/colores-de-copa'
+
+/**
+ * «Gana el hoyo» (hoyo dado, Regla 3.2b): el área de toque mide 44 px de alto; la píldora visible, 32. Ganado: lleno
+ * y «✓»; tocarlo de nuevo deshace. Sin `colorEquipo`, el lleno es el color del texto (contraste máximo en claro y
+ * oscuro, al sol); en la copa, el relleno del equipo del que lo ganó (`EQUIPO_DE_COPA`) con el texto de la copa
+ * encima (`--copa-sobre-lado`, AA sobre los dos lados en los dos temas). Por confirmar (el toque reemplazaría golpes
+ * del rival): dorado fijo (sin pulso: al sol el pulso baja el contraste) y «Toca otra vez».
+ */
+export function ChipGanaElHoyo({ gano, porConfirmar, onTocar, theme, colorEquipo }: {
+  gano: boolean
+  porConfirmar: boolean
+  onTocar: () => void
+  theme: ScorerTheme
+  /** Relleno del equipo (`var(--copa-a)` / `var(--copa-b)`); sin él, el color del texto. */
+  colorEquipo?: string
+}) {
+  const lleno = colorEquipo
+    ? { background: colorEquipo, color: TEXTO_SOBRE_LADO, border: `1px solid ${colorEquipo}` }
+    : { background: theme.text, color: theme.card, border: `1px solid ${theme.text}` }
+  return (
+    <button
+      type="button"
+      onClick={onTocar}
+      aria-pressed={gano}
+      aria-label={porConfirmar ? 'Gana el hoyo: toca otra vez para confirmar' : undefined}
+      style={{
+        minHeight: '44px', padding: '6px 0', margin: '-2px 0 -8px', background: 'transparent', border: 'none',
+        display: 'inline-flex', alignItems: 'center', cursor: 'pointer', touchAction: 'manipulation', userSelect: 'none', fontFamily: 'inherit',
+      }}
+    >
+      <span style={{
+        display: 'inline-flex', alignItems: 'center', gap: '4px', height: '32px', padding: '0 12px', borderRadius: '999px', whiteSpace: 'nowrap',
+        fontSize: '13px', fontWeight: 700,
+        ...(gano
+          ? lleno
+          : porConfirmar
+            ? { background: 'rgba(196,153,42,0.16)', color: 'var(--brand-on-bg)', border: '2px solid var(--brand)' }
+            : { background: 'transparent', color: theme.text, border: `1px solid ${theme.buttonBorder}` }),
+      }}>
+        {gano ? '✓ Ganó el hoyo' : porConfirmar ? 'Toca otra vez' : 'Gana el hoyo'}
+      </span>
+    </button>
+  )
+}

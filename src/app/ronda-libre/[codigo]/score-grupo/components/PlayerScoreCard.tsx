@@ -12,10 +12,11 @@ import type { TotalesDeTarjeta } from '@/golf/ronda-libre/progreso-de-ronda'
 import type { FormatoJuego, HoleData, Jugador, ModoJuego } from '@/types/ronda'
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 import { chipLabelCorto } from './chip-label'
-import { puedeSumarGolpe, puedeRestarGolpe } from '@/golf/ronda-libre/golpes-por-hoyo'
 import { AvisoFaltanGolpes, BORDE_FALTAN_GOLPES, HoyoQueNoSeJuega, NumeroVacioDelHoyo } from './NumeroVacioDelHoyo'
 import { anclaDeTarjetaDelHoyo } from '../hooks/usePasoDeHoyo'
 import type { HoyoDadoDeJugador } from '../hooks/useHoyoDado'
+import { ControlesDeGolpes } from './ControlesDeGolpes'
+import { ChipGanaElHoyo } from './ChipGanaElHoyo'
 
 interface PlayerScoreCardProps {
   jugador: Jugador
@@ -206,27 +207,33 @@ export function PlayerScoreCard({
           <span aria-hidden="true" style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-2)', lineHeight: 1.2 }}>Dio el hoyo</span>
         </div>
       ) : (
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '16px' }}>
-        {/* Minus button */}
-        <button
-          onClick={() => onChange(-1)}
-          disabled={sinGolpesQueAnotar || !puedeRestarGolpe(playerScore)}
-          style={{
-            width: '52px', height: '52px', borderRadius: '14px',
-            fontSize: '24px', fontWeight: 300,
-            background: resaltado ? 'rgba(196,153,42,0.2)' : 'var(--bg)',
-            color: theme.text,
-            border: resaltado ? '1px solid rgba(196,153,42,0.55)' : `1px solid ${theme.buttonBorder}`,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            touchAction: 'manipulation', userSelect: 'none',
-            opacity: !sinGolpesQueAnotar && puedeRestarGolpe(playerScore) ? 1 : 0.3,
-            cursor: sinGolpesQueAnotar ? 'default' : 'pointer',
-            transition: 'background 0.2s, border 0.2s',
-          }}
-        >
-          {'−'}
-        </button>
-
+      <ControlesDeGolpes
+        golpes={playerScore} sinGolpesQueAnotar={sinGolpesQueAnotar} resaltado={resaltado} pending={pending} onChange={onChange} theme={theme}
+        // Skins: tecla X («Fuera del hoyo»). Marca el hoyo sin golpes; con valor anotado pide el 2º toque (A1).
+        despues={onFueraDelHoyo && (
+          <button
+            type="button"
+            onClick={onFueraDelHoyo}
+            aria-label="Fuera del hoyo"
+            aria-pressed={conX}
+            style={{
+              // 8 px más de aire que entre − y +: la X no es un golpe más, y un dedo apurado no la toca por el +.
+              marginLeft: '8px',
+              width: '48px', height: '52px', borderRadius: '14px',
+              fontSize: '20px', fontWeight: 700,
+              fontFamily: 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace',
+              background: conX ? theme.text : 'var(--bg)',
+              color: conX ? 'var(--bg)' : theme.text,
+              border: resaltado ? '1px solid rgba(196,153,42,0.55)' : `1px solid ${conX ? theme.text : theme.buttonBorder}`,
+              cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
+              touchAction: 'manipulation', userSelect: 'none',
+              transition: 'background 0.2s, border 0.2s',
+            }}
+          >
+            X
+          </button>
+        )}
+      >
         {/* Score display (tarjeta de torneo sin anotar: vacío, tocar = par) */}
         {hoyoDado?.estado === 'gano' && playerScore == null ? (
           <HoyoQueNoSeJuega theme={theme} sinTexto />
@@ -288,88 +295,9 @@ export function PlayerScoreCard({
           </div>
         </div>
         )}
-
-        {/* Plus button */}
-        <button
-          onClick={() => onChange(1)}
-          disabled={sinGolpesQueAnotar || !puedeSumarGolpe(playerScore)}
-          style={{
-            width: '52px', height: '52px', borderRadius: '14px',
-            fontSize: '24px', fontWeight: 600,
-            background: pending ? '#d4a843' : theme.gold,
-            color: 'var(--brand-dark)',
-            border: pending ? '2px solid rgba(255,255,255,0.6)' : 'none',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            touchAction: 'manipulation', userSelect: 'none',
-            opacity: !sinGolpesQueAnotar && puedeSumarGolpe(playerScore) ? 1 : 0.3,
-            cursor: sinGolpesQueAnotar ? 'default' : 'pointer',
-            transition: 'background 0.2s, border 0.2s',
-          }}
-        >
-          +
-        </button>
-
-        {/* Skins: tecla X («Fuera del hoyo»). Marca el hoyo sin golpes; con valor anotado pide el 2º toque (A1). */}
-        {onFueraDelHoyo && (
-          <button
-            type="button"
-            onClick={onFueraDelHoyo}
-            aria-label="Fuera del hoyo"
-            aria-pressed={conX}
-            style={{
-              // 8 px más de aire que entre − y +: la X no es un golpe más, y un dedo apurado no la toca por el +.
-              marginLeft: '8px',
-              width: '48px', height: '52px', borderRadius: '14px',
-              fontSize: '20px', fontWeight: 700,
-              fontFamily: 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace',
-              background: conX ? theme.text : 'var(--bg)',
-              color: conX ? 'var(--bg)' : theme.text,
-              border: resaltado ? '1px solid rgba(196,153,42,0.55)' : `1px solid ${conX ? theme.text : theme.buttonBorder}`,
-              cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
-              touchAction: 'manipulation', userSelect: 'none',
-              transition: 'background 0.2s, border 0.2s',
-            }}
-          >
-            X
-          </button>
-        )}
-      </div>
+      </ControlesDeGolpes>
       )}
       {faltaGolpe && <AvisoFaltanGolpes />}
     </div>
-  )
-}
-
-/**
- * «Gana el hoyo» (hoyo dado): el área de toque mide 44 px de alto; la píldora visible, 32. Ganado: lleno con el color
- * del texto (contraste máximo en claro y oscuro, al sol) y «✓»; tocarlo de nuevo deshace. Sin color de equipo: los
- * tokens de la copa (--copa-a/--copa-b, frente B) aún no están en main; cuando lleguen, el ganado toma el de su equipo.
- * Por confirmar (el toque reemplazaría golpes del rival): dorado fijo (sin pulso: al sol el pulso baja el contraste) y
- * «Toca otra vez».
- */
-function ChipGanaElHoyo({ gano, porConfirmar, onTocar, theme }: { gano: boolean; porConfirmar: boolean; onTocar: () => void; theme: ScorerTheme }) {
-  return (
-    <button
-      type="button"
-      onClick={onTocar}
-      aria-pressed={gano}
-      aria-label={porConfirmar ? 'Gana el hoyo: toca otra vez para confirmar' : undefined}
-      style={{
-        minHeight: '44px', padding: '6px 0', margin: '-2px 0 -8px', background: 'transparent', border: 'none',
-        display: 'inline-flex', alignItems: 'center', cursor: 'pointer', touchAction: 'manipulation', userSelect: 'none', fontFamily: 'inherit',
-      }}
-    >
-      <span style={{
-        display: 'inline-flex', alignItems: 'center', gap: '4px', height: '32px', padding: '0 12px', borderRadius: '999px', whiteSpace: 'nowrap',
-        fontSize: '13px', fontWeight: 700,
-        ...(gano
-          ? { background: theme.text, color: theme.card, border: `1px solid ${theme.text}` }
-          : porConfirmar
-            ? { background: 'rgba(196,153,42,0.16)', color: 'var(--brand-on-bg)', border: '2px solid var(--brand)' }
-            : { background: 'transparent', color: theme.text, border: `1px solid ${theme.buttonBorder}` }),
-      }}>
-        {gano ? '✓ Ganó el hoyo' : porConfirmar ? 'Toca otra vez' : 'Gana el hoyo'}
-      </span>
-    </button>
   )
 }
