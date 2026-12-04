@@ -1,12 +1,15 @@
 // hooks/useTees.ts
 //
 // Estado + handler para asignar tee_id a jugadores (feature bug #6 inbox).
-// Carga course_tees del course del torneo y dispara PATCH al API route.
+// Carga course_tees del course del torneo y dispara PATCH al API route. También el catálogo de hoyos de la cancha: el
+// HCP visible del inscrito mide contra el par de 18 del motor (`hcpVisibleDelInscrito`), no contra la ficha.
 
 import { useState, useCallback, useEffect } from 'react'
 import { createClient } from '@/lib/supabase'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 import { getTeesElegiblesDelTorneo } from '@/lib/data/course-tees'
+import { fetchCourseHoles, type Client } from '@/lib/data/tournaments/leaderboard'
+import type { CatalogoDeHoyos } from '@/golf/core/hcp-visible-del-inscrito'
 import { captureError } from '@/lib/error-tracking'
 
 export function useTees({
@@ -17,6 +20,11 @@ export function useTees({
   courseId: string | null
 }) {
   const [courseTees, setCourseTees] = useState<CourseTeeRow[]>([])
+  const [catalogo, setCatalogo] = useState<CatalogoDeHoyos>([])
+  // La lectura de la cancha falló: sin esto el HCP quedaría en «--» para siempre, sin decir por qué.
+  const [errorAlCargar, setErrorAlCargar] = useState(false)
+  const [intento, setIntento] = useState(0)
+  const reintentar = useCallback(() => { setErrorAlCargar(false); setIntento((n) => n + 1) }, [])
   const [loading, setLoading] = useState<Set<string>>(new Set())
   const [errors, setErrors] = useState<Map<string, string>>(new Map())
   // Los tees de la cancha ya se leyeron: antes, un HCP calculado caería a los ratings de la cancha y no al tee del
@@ -28,12 +36,20 @@ export function useTees({
     let cancelled = false
     ;(async () => {
       try {
-        const todos = await getTeesElegiblesDelTorneo(createClient(), courseId)
+        const supabase = createClient()
+        // El mismo catálogo que lee el inicio del torneo (`fetchContextoHcpDeEquipos`), ordenado por número.
+        const [todos, hoyos] = await Promise.all([
+          getTeesElegiblesDelTorneo(supabase, courseId),
+          fetchCourseHoles(supabase as unknown as Client, courseId),
+        ])
         if (!cancelled) {
           setCourseTees(todos)
+          setCatalogo(hoyos)
+          setErrorAlCargar(false)
           setCargados(true)
         }
       } catch (err) {
+        if (!cancelled) setErrorAlCargar(true)
         void captureError(err, {
           context: 'useTees.loadTees',
           meta: { courseId },
@@ -43,7 +59,7 @@ export function useTees({
     return () => {
       cancelled = true
     }
-  }, [courseId])
+  }, [courseId, intento])
 
   const assignTee = useCallback(
     async (playerId: string, teeId: string | null) => {
@@ -93,5 +109,5 @@ export function useTees({
     [slug]
   )
 
-  return { courseTees, cargados, loading, errors, assignTee }
+  return { courseTees, catalogo, cargados, errorAlCargar, reintentar, loading, errors, assignTee }
 }

@@ -11,7 +11,7 @@ import { playerGenderOf, resolvePlayerTee, type CourseTeeRow } from '@/golf/cour
 import { etiquetaDelTee } from '@/golf/courses/gender-variant'
 import { swatchDeTee } from '@/golf/courses/tee-colors'
 import { esModoHcpWhs, sinIndiceEnNingunaParte, type TournamentForCourseHcp } from '@/golf/core/compute-player-course-hcp'
-import { hcpVisibleDelInscrito, indiceDesdeHcpVisibleDelInscrito } from '@/golf/core/hcp-visible-del-inscrito'
+import { hcpVisibleDelInscrito, indiceDesdeHcpVisibleDelInscrito, type CatalogoDeHoyos } from '@/golf/core/hcp-visible-del-inscrito'
 import { formatearIndice, presentacionHandicapInscrito } from '@/golf/handicap-index-range'
 import { inscritoAprobado, torneoAdmiteCambiosDeInscritos } from '@/golf/tournament-status'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
@@ -31,6 +31,8 @@ export interface ContextoDeFila {
   /** Tee global y cancha del torneo: con esto se calcula el HCP como el motor. */
   torneoHcp: TournamentForCourseHcp
   courseTees: CourseTeeRow[]
+  /** Hoyos de la cancha: el par de 18 contra el que mide el motor (no la ficha). */
+  catalogo: CatalogoDeHoyos
   /** Los tees ya se leyeron: antes no se muestra ni se convierte un HCP (caería a los ratings de la cancha). */
   teesCargados: boolean
   /** El tee se cambia acá (antes de iniciar, o en juego con tees manuales). */
@@ -176,9 +178,9 @@ export function FilaDeInscrito({ p, c }: { p: Player; c: ContextoDeFila }) {
     tee_id: p.tee_id ?? null, genero: p.genero ?? null,
     categories: p.categories ? { default_tee_color: p.categories.default_tee_color ?? null, gender: p.categories.gender ?? null } : null,
   }
-  const hcp = whs && c.teesCargados ? hcpVisibleDelInscrito(indice, inscritoHcp, c.torneoHcp, c.courseTees) : null
+  const hcp = whs && c.teesCargados ? hcpVisibleDelInscrito(indice, inscritoHcp, c.torneoHcp, c.courseTees, c.catalogo) : null
   const aIndice = whs && admite && c.teesCargados && c.torneoHcp.courses
-    ? (h: number) => indiceDesdeHcpVisibleDelInscrito(h, inscritoHcp, c.torneoHcp, c.courseTees)
+    ? (h: number) => indiceDesdeHcpVisibleDelInscrito(h, inscritoHcp, c.torneoHcp, c.courseTees, c.catalogo)
     : null
   const error = c.teesErrores.get(p.id)
 

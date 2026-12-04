@@ -29,7 +29,7 @@ function pintar({ status = 'open', editor = {}, players = [jugador()], over = {}
     save: vi.fn(), salir: vi.fn(), guardando: new Set(), ...editor,
   }
   const c: ContextoDeFila = {
-    tournamentStatus: status, hcpCalcMode: 'whs', editor: e, torneoHcp: TORNEO, courseTees: TEES, teesCargados: true,
+    tournamentStatus: status, hcpCalcMode: 'whs', editor: e, torneoHcp: TORNEO, courseTees: TEES, catalogo: [], teesCargados: true,
     teeEditable: true, teesGuardando: new Set(), teesErrores: new Map(), onTee: vi.fn(), lados: null, categories: [],
     rotuloCategoria: 'Categoría', onCategoria: vi.fn(), guardandoCategoriaIds: new Set(), groups: [], notaGruposFijos: null,
     grupoDe: () => '', onGrupo: vi.fn(), onWithdraw: vi.fn(), onDisqualify: vi.fn(), ...over,
@@ -93,7 +93,7 @@ describe('ListaDeInscritos — índice editable', () => {
 describe('ListaDeInscritos — HCP de juego (escribes uno, sale el otro)', () => {
   it('muestra el HCP a 18 con su tee, el mismo del motor', () => {
     pintar()
-    const hcp = hcpVisibleDelInscrito(20.4, { tee_id: 'azul', categories: null, genero: 'M' }, TORNEO, TEES)
+    const hcp = hcpVisibleDelInscrito(20.4, { tee_id: 'azul', categories: null, genero: 'M' }, TORNEO, TEES, [])
     expect(screen.getByRole('button', { name: `Editar HCP de Ana: ${hcp}` })).toBeTruthy()
   })
 

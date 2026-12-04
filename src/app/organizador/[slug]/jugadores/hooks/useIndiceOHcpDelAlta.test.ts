@@ -10,7 +10,7 @@ const TEES: CourseTeeRow[] = [
 ]
 const TORNEO = { tees: 'Azul', courses: { par_total: 72, slope_rating: 125, course_rating: 71 } }
 const args = (over: Partial<Parameters<typeof useIndiceOHcpDelAlta>[0]> = {}) => ({
-  whs: true, inscrito: { tee_id: 'azul', categories: null, genero: 'M' }, torneoHcp: TORNEO, courseTees: TEES, teesCargados: true, ...over,
+  whs: true, inscrito: { tee_id: 'azul', categories: null, genero: 'M' }, torneoHcp: TORNEO, courseTees: TEES, catalogo: [], teesCargados: true, ...over,
 })
 
 describe('useIndiceOHcpDelAlta', () => {

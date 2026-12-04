@@ -7,7 +7,7 @@
 
 import { useState } from 'react'
 import type { TournamentForCourseHcp } from '@/golf/core/compute-player-course-hcp'
-import { hcpVisibleDelInscrito, indiceDesdeHcpVisibleDelInscrito, type InscritoParaHcp } from '@/golf/core/hcp-visible-del-inscrito'
+import { hcpVisibleDelInscrito, indiceDesdeHcpVisibleDelInscrito, type InscritoParaHcp, type CatalogoDeHoyos } from '@/golf/core/hcp-visible-del-inscrito'
 import { formatearHandicap, formatearIndice, leerCampoHandicap } from '@/golf/handicap-index-range'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 
@@ -21,11 +21,13 @@ interface Args {
   inscrito: InscritoParaHcp
   torneoHcp: TournamentForCourseHcp
   courseTees: CourseTeeRow[]
+  /** Hoyos de la cancha: el par de 18 contra el que mide el motor. */
+  catalogo: CatalogoDeHoyos
   /** Sin los tees leídos el HCP caería a los ratings de la cancha: se espera. */
   teesCargados: boolean
 }
 
-export function useIndiceOHcpDelAlta({ whs, inscrito, torneoHcp, courseTees, teesCargados }: Args) {
+export function useIndiceOHcpDelAlta({ whs, inscrito, torneoHcp, courseTees, catalogo, teesCargados }: Args) {
   const [indiceEscrito, setIndiceEscrito] = useState('')
   const [hcpEscrito, setHcpEscrito] = useState('')
   const [origen, setOrigen] = useState<'indice' | 'hcp'>('indice')
@@ -40,13 +42,13 @@ export function useIndiceOHcpDelAlta({ whs, inscrito, torneoHcp, courseTees, tee
   if (activo && origen === 'indice') {
     // Se recalcula en cada render: cambiar el tee mueve el HCP a la vista.
     const l = leerCampoHandicap(indiceEscrito)
-    const hcp = l.estado === 'ok' ? hcpVisibleDelInscrito(l.valor, inscrito, torneoHcp, courseTees) : null
+    const hcp = l.estado === 'ok' ? hcpVisibleDelInscrito(l.valor, inscrito, torneoHcp, courseTees, catalogo) : null
     hcpTexto = hcp == null ? '' : formatearHandicap(hcp)
   } else if (activo) {
     const l = leerCampoHandicap(hcpEscrito)
     indiceTexto = ''
     if (l.estado === 'ok' && Number.isInteger(l.valor)) {
-      const indice = indiceDesdeHcpVisibleDelInscrito(l.valor, inscrito, torneoHcp, courseTees)
+      const indice = indiceDesdeHcpVisibleDelInscrito(l.valor, inscrito, torneoHcp, courseTees, catalogo)
       if (indice == null) aviso = MENSAJE_HCP_SIN_INDICE
       else { indiceTexto = formatearIndice(indice); derivado = true }
     } else if (l.estado === 'ok' || l.estado === 'invalido') {

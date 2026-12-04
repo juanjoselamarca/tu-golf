@@ -188,7 +188,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
       categories: categoriaDelAlta ? { default_tee_color: categoriaDelAlta.default_tee_color ?? null, gender: categoriaDelAlta.gender ?? null } : null,
       genero: null,
     },
-    torneoHcp, courseTees: tees.courseTees, teesCargados: tees.cargados,
+    torneoHcp, courseTees: tees.courseTees, catalogo: tees.catalogo, teesCargados: tees.cargados,
   })
   const esCopa = isMatchPlayFormat(resolveFormatoJuego(tournament)) && ladosDeLaCopa(categories) != null
   const lados = ladosDeLaCopa(categories)
@@ -250,11 +250,18 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
             {tournament.codigo && (
               <TournamentInvitationCard slug={tournament.slug} codigo={tournament.codigo} tournamentName={tournament.name} status={tournamentStatus} portada={portada} />
             )}
+            {tees.errorAlCargar && (
+              // Sin los tees no hay HCP que mostrar (quedaría «--» sin explicación): se dice y se ofrece reintentar.
+              <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, margin: '0 0 12px', fontSize: 14, color: 'var(--error-fg)' }}>
+                <span>No se pudieron leer los tees de la cancha.</span>
+                <button type="button" onClick={tees.reintentar} style={{ minHeight: 44, padding: '0 14px', borderRadius: 10, border: '1px solid var(--surface-border-strong)', background: 'var(--bg-surface)', color: 'var(--text)', fontWeight: 600, fontSize: 14, cursor: 'pointer' }}>Reintentar</button>
+              </div>
+            )}
             <ListaDeInscritos
               players={players}
               contexto={{
                 tournamentStatus, hcpCalcMode: tournament.hcp_calc_mode, editor: hcpEditor, torneoHcp,
-                courseTees: tees.courseTees, teesCargados: tees.cargados, teeEditable: mostrarTees,
+                courseTees: tees.courseTees, catalogo: tees.catalogo, teesCargados: tees.cargados, teeEditable: mostrarTees,
                 teesGuardando: tees.loading, teesErrores: tees.errors, onTee: (id, tee) => void onTee(id, tee),
                 lados, categories, rotuloCategoria: esCopa ? 'Equipo' : 'Categoría',
                 onCategoria: categoria.cambiarCategoria, guardandoCategoriaIds: categoria.guardandoIds,
