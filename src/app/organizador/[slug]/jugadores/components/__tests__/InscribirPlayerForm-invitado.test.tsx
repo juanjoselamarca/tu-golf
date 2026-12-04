@@ -19,6 +19,7 @@ function pintar(guestHcp: string, teeDelInvitado: TeeDelInvitado = { courseTees:
       setShowResults={noop} selectedProfile={null} setSelectedProfile={noop} loading={false} onInscribir={noop}
       mode="guest" setMode={noop} guestName="Juan" setGuestName={noop} guestHcp={guestHcp} setGuestHcp={noop}
       teeDelInvitado={teeDelInvitado} onInscribirGuest={onInscribirGuest}
+      lote={{ texto: '', setTexto: noop, resultado: null, setResultado: noop }}
     />,
   )
 }

@@ -31,12 +31,17 @@ describe('useHojaDeInicio', () => {
   const grupos = [{ id: 'g', name: 'Match 1', tee_time: null, sort_order: 0, ronda_libre_id: null, players: [{ id: 'x', player_id: 'a', playerName: 'a' }, { id: 'y', player_id: 'b', playerName: 'b' }] }] as TournamentGroup[]
 
   it('sin grupos leídos no afirma nada', () => {
-    const { result } = renderHook(() => useHojaDeInicio({ tournament: torneo, players: jugadores, groups: [], gruposCargados: false, courseTees: [] }))
+    const { result } = renderHook(() => useHojaDeInicio({ tournament: torneo, players: jugadores, groups: [], gruposCargados: false, courseTees: [], teesCargados: true }))
+    expect(result.current.lista).toBeNull()
+  })
+
+  it('sin los tees leídos tampoco: «tee de todos» saldría en verde sin haberlos mirado', () => {
+    const { result } = renderHook(() => useHojaDeInicio({ tournament: torneo, players: jugadores, groups: grupos, gruposCargados: true, courseTees: [], teesCargados: false }))
     expect(result.current.lista).toBeNull()
   })
 
   it('con grupos, la lista sale del motivo de la fuente única', () => {
-    const { result } = renderHook(() => useHojaDeInicio({ tournament: torneo, players: jugadores, groups: grupos, gruposCargados: true, courseTees: [] }))
+    const { result } = renderHook(() => useHojaDeInicio({ tournament: torneo, players: jugadores, groups: grupos, gruposCargados: true, courseTees: [], teesCargados: true }))
     expect(result.current.lista?.motivo).toBeNull()
     expect(result.current.lista?.resumen).toBe('2 jugadores · 1 match')
   })

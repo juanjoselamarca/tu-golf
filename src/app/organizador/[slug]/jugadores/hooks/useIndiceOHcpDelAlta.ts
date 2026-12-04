@@ -13,6 +13,8 @@ import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 
 export const MENSAJE_HCP_ENTERO = 'Escribe un HCP entero (14, o +2 si es plus).'
 export const MENSAJE_HCP_SIN_INDICE = 'Con ese tee, ningún índice da ese HCP.'
+/** El id de la casilla HCP del alta: el envío le devuelve el foco cuando falta terminarla. */
+export const ID_CAMPO_HCP_DEL_ALTA = 'guest-hcp-juego'
 
 interface Args {
   /** El torneo guarda índices (WHS): si no, no hay HCP que derivar y la casilla no aparece. */
@@ -31,6 +33,8 @@ export function useIndiceOHcpDelAlta({ whs, inscrito, torneoHcp, courseTees, cat
   const [indiceEscrito, setIndiceEscrito] = useState('')
   const [hcpEscrito, setHcpEscrito] = useState('')
   const [origen, setOrigen] = useState<'indice' | 'hcp'>('indice')
+  // Lo que dejó el envío con el HCP a medio escribir («+»): se va apenas se vuelve a escribir.
+  const [avisoDelEnvio, setAvisoDelEnvio] = useState<string | null>(null)
   const activo = whs && teesCargados && torneoHcp.courses != null
 
   let indiceTexto = indiceEscrito
@@ -60,9 +64,24 @@ export function useIndiceOHcpDelAlta({ whs, inscrito, torneoHcp, courseTees, cat
 
   return {
     /** null = el torneo no admite la casilla HCP (raw) o todavía no se puede calcular. */
-    campoHcp: activo ? { texto: hcpTexto, onTexto: (v: string) => { setOrigen('hcp'); setHcpEscrito(v) }, aviso, derivado, bloquea: aviso != null || incompleto } : null,
+    campoHcp: activo ? {
+      texto: hcpTexto,
+      onTexto: (v: string) => { setOrigen('hcp'); setHcpEscrito(v); setAvisoDelEnvio(null) },
+      aviso: aviso ?? (incompleto ? avisoDelEnvio : null),
+      derivado,
+      bloquea: aviso != null || incompleto,
+      /** Al tocar «Agregar»: con el HCP a medio escribir no se envía y se dice por qué (antes el botón no hacía nada). */
+      validarAlEnviar: (): boolean => {
+        if (incompleto) {
+          setAvisoDelEnvio(MENSAJE_HCP_ENTERO)
+          document.getElementById(ID_CAMPO_HCP_DEL_ALTA)?.focus()
+          return false
+        }
+        return aviso == null
+      },
+    } : null,
     indiceTexto,
     setIndice: (v: string) => { setOrigen('indice'); setIndiceEscrito(v) },
-    limpiar: () => { setOrigen('indice'); setIndiceEscrito(''); setHcpEscrito('') },
+    limpiar: () => { setOrigen('indice'); setIndiceEscrito(''); setHcpEscrito(''); setAvisoDelEnvio(null) },
   }
 }

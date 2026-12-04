@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { resolveFormatoJuego } from '@/golf/formats'
+import { isMatchPlayFormat, resolveFormatoJuego } from '@/golf/formats'
 import { formatLabel, modoDeJuego, nombreDelModo } from '@/golf/core/rules'
 import { ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import { formatDate } from '@/lib/format'
@@ -16,7 +16,7 @@ export function filasDelResumen(tournament: Tournament, categories: ReadonlyArra
   ]
   if (categories.length > 0) {
     // Dos categorías en match play son los dos lados de la copa (Junior y Senior del Ryder).
-    const lados = formato === 'match_play' ? ladosDeLaCopa(categories) : null
+    const lados = isMatchPlayFormat(formato) ? ladosDeLaCopa(categories) : null
     filas.push({
       etiqueta: lados ? 'Equipos' : 'Categorías',
       valor: lados ? `${lados.A.nombre} · ${lados.B.nombre}` : categories.map((c) => c.name).join(' · '),

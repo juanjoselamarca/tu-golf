@@ -8,7 +8,7 @@ import { useMemo, useState } from 'react'
 import { Users } from '@/components/icons'
 import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
 import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
-import { inscritoAprobado } from '@/golf/tournament-status'
+import { inscritoAprobado, contarInscritos } from '@/golf/tournament-status'
 import { conteoPorLado } from '@/lib/data/tournaments/copa'
 import { inputStyle } from '../styles'
 import type { Player } from '../types'
@@ -36,6 +36,7 @@ export function ListaDeInscritos({ players, contexto }: { players: Player[]; con
   const hayRetirados = players.some((p) => !inscritoAprobado(p.status))
   const aprobados = players.filter((p) => inscritoAprobado(p.status))
   const conteo = contexto.lados ? conteoPorLado(aprobados, contexto.lados) : null
+  const inscritos = contarInscritos(players)
   const whs = esModoHcpWhs(contexto.hcpCalcMode)
 
   const visibles = useMemo(() => {
@@ -49,7 +50,8 @@ export function ListaDeInscritos({ players, contexto }: { players: Player[]; con
     <section aria-labelledby="titulo-inscritos" style={{ marginTop: 24 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 8 }}>
         <h2 id="titulo-inscritos" style={{ margin: 0, fontSize: 22, fontWeight: 600, color: 'var(--text)' }}>
-          {players.length} {players.length === 1 ? 'inscrito' : 'inscritos'}
+          {/* Los aprobados (fuente única `contarInscritos`): el mismo número que «Iniciar torneo (N jugadores)». */}
+          {inscritos} {inscritos === 1 ? 'inscrito' : 'inscritos'}
         </h2>
         {conteo && <span style={{ fontSize: 15, color: 'var(--text-2)' }}>{conteo.map((l) => `${l.n} ${l.nombre}`).join(' · ')}</span>}
       </div>

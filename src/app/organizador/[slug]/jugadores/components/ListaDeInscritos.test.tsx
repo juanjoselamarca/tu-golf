@@ -90,6 +90,13 @@ describe('ListaDeInscritos — índice editable', () => {
   })
 })
 
+describe('ListaDeInscritos — título', () => {
+  it('cuenta los aprobados, no los retirados ni descalificados (igual que «Iniciar torneo (N)»)', () => {
+    pintar({ players: [jugador(), jugador({ id: 'p2', player_name: 'Beto' }), jugador({ id: 'w', player_name: 'W', status: 'withdrawn' }), jugador({ id: 'd', player_name: 'D', status: 'disqualified' })] })
+    expect(screen.getByRole('heading', { name: '2 inscritos' })).toBeTruthy()
+  })
+})
+
 describe('ListaDeInscritos — HCP de juego (escribes uno, sale el otro)', () => {
   it('muestra el HCP a 18 con su tee, el mismo del motor', () => {
     pintar()

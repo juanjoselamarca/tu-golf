@@ -14,6 +14,20 @@ const args = (over: Partial<Parameters<typeof useIndiceOHcpDelAlta>[0]> = {}) =>
 })
 
 describe('useIndiceOHcpDelAlta', () => {
+  it('enviar con el HCP a medio escribir («+») no envía y avisa; volver a escribir quita el aviso', () => {
+    const { result } = renderHook(() => useIndiceOHcpDelAlta(args()))
+    act(() => result.current.campoHcp!.onTexto('+'))
+    expect(result.current.campoHcp?.aviso).toBeNull()
+    let enviado = true
+    act(() => { enviado = result.current.campoHcp!.validarAlEnviar() })
+    expect(enviado).toBe(false)
+    expect(result.current.campoHcp?.aviso).toBe(MENSAJE_HCP_ENTERO)
+    act(() => result.current.campoHcp!.onTexto('+2'))
+    expect(result.current.campoHcp?.aviso).toBeNull()
+    act(() => { enviado = result.current.campoHcp!.validarAlEnviar() })
+    expect(enviado).toBe(true)
+  })
+
   it('escribir el índice muestra el HCP con su tee (20,4 en azul → 24)', () => {
     const { result } = renderHook(() => useIndiceOHcpDelAlta(args()))
     act(() => result.current.setIndice('20.4'))

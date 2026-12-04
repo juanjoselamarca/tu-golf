@@ -12,6 +12,8 @@ import {
 } from '@/golf/handicap-index-range'
 import { SelectorTeeInvitado, useTeeAlEnviar, type TeeDelInvitado } from '@/components/torneo/SelectorTeeInvitado'
 import { AvisoCampo } from '@/components/ui/AvisoCampo'
+import type { LoteDelAlta } from '../hooks/useLoteDelAlta'
+import { ID_CAMPO_HCP_DEL_ALTA } from '../hooks/useIndiceOHcpDelAlta'
 import { useAvisoIndiceAlEnviar } from '@/hooks/useAvisoIndiceAlEnviar'
 
 export type InscribirMode = 'search' | 'guest' | 'batch'
@@ -70,7 +72,9 @@ interface Props {
   /** El equipo (o categoría) del alta, justo antes del botón (`SelectorDeEquipoDelAlta`). */
   campoEquipo?: ReactNode
   /** Torneo WHS: la casilla HCP junto al índice del invitado («escribes uno, sale el otro», `useIndiceOHcpDelAlta`). */
-  hcpDelInvitado?: { texto: string; onTexto: (v: string) => void; aviso: string | null; derivado: boolean; bloquea: boolean } | null
+  hcpDelInvitado?: { texto: string; onTexto: (v: string) => void; aviso: string | null; derivado: boolean; bloquea: boolean; validarAlEnviar: () => boolean } | null
+  /** La lista de «Varios» y su resultado: los guarda el panel (`useLoteDelAlta`), así cerrar la hoja no la borra. */
+  lote: LoteDelAlta
 }
 
 /** Botón principal del alta: ancho completo, dorado, ≥52 px (se toca con el pulgar). */
@@ -88,7 +92,7 @@ export function InscribirPlayerForm({
   dropdownRef, search, setSearch, results, showResults, setShowResults,
   selectedProfile, setSelectedProfile, loading, onInscribir,
   mode, setMode, guestName, setGuestName, guestHcp, setGuestHcp, teeDelInvitado, onInscribirGuest,
-  onInscribirBatch, hcpCalcMode, avisoSinGrupo = null, campoEquipo = null, hcpDelInvitado = null,
+  onInscribirBatch, hcpCalcMode, avisoSinGrupo = null, campoEquipo = null, hcpDelInvitado = null, lote,
 }: Props) {
   const presentacionHcp = presentacionHandicapInscrito(hcpCalcMode)
 
@@ -101,10 +105,9 @@ export function InscribirPlayerForm({
   const guestReady = guestName.trim() !== ''
 
   // Batch state
-  const [batchText, setBatchText] = useState('')
+  const { texto: batchText, setTexto: setBatchText, resultado: batchResult, setResultado: setBatchResult } = lote
   const [batchConfirm, setBatchConfirm] = useState(false)
   const [batchAdding, setBatchAdding] = useState(false)
-  const [batchResult, setBatchResult] = useState<{ added: number; total: number } | null>(null)
 
   const parsedBatch = batchText
     .split('\n')
@@ -270,9 +273,9 @@ export function InscribirPlayerForm({
             </div>
             {hcpDelInvitado && (
               <div style={{ flex: '1 1 0', minWidth: 0 }}>
-                <label htmlFor="guest-hcp-juego" style={rotuloCampo}>HCP</label>
+                <label htmlFor={ID_CAMPO_HCP_DEL_ALTA} style={rotuloCampo}>HCP</label>
                 <input
-                  id="guest-hcp-juego"
+                  id={ID_CAMPO_HCP_DEL_ALTA}
                   type="text"
                   inputMode="text"
                   autoComplete="off"
@@ -295,7 +298,7 @@ export function InscribirPlayerForm({
           {campoEquipo}
           <button
             type="button"
-            onClick={() => { if (!hcpDelInvitado?.bloquea && campoGuestHcp.validarAlEnviar() && campoTee.validarAlEnviar()) onInscribirGuest() }}
+            onClick={() => { if ((hcpDelInvitado ? hcpDelInvitado.validarAlEnviar() : true) && campoGuestHcp.validarAlEnviar() && campoTee.validarAlEnviar()) onInscribirGuest() }}
             disabled={loading || !guestReady}
             style={botonAgregar(loading || !guestReady)}
           >

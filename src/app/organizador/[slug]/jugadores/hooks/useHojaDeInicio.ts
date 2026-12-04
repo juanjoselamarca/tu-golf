@@ -36,13 +36,15 @@ interface Args {
   gruposCargados: boolean
   /** Los tees de la cancha; vacía si no tiene tees. */
   courseTees: CourseTeeRow[]
+  /** Los tees ya se leyeron: antes, una lista vacía diría «Índice y tee de todos» en verde sin haberlos mirado. */
+  teesCargados: boolean
 }
 
-/** La hoja «Iniciar torneo»: abierta o no, y su lista de chequeo (null hasta leer los grupos). */
-export function useHojaDeInicio({ tournament, players, groups, gruposCargados, courseTees }: Args) {
+/** La hoja «Iniciar torneo»: abierta o no, y su lista de chequeo (null hasta leer los grupos y los tees). */
+export function useHojaDeInicio({ tournament, players, groups, gruposCargados, courseTees, teesCargados }: Args) {
   const [abierta, setAbierta] = useState(false)
   const lista = useMemo<ListaDeChequeoDeInicio | null>(() => {
-    if (!gruposCargados) return null
+    if (!gruposCargados || !teesCargados) return null
     return listaDeChequeoDeInicio({
       format: resolveFormatoJuego(tournament),
       players,
@@ -59,7 +61,7 @@ export function useHojaDeInicio({ tournament, players, groups, gruposCargados, c
       },
       sinTeeIds: idsSinTee(players, courseTees, tournament.tees ?? null),
     })
-  }, [tournament, players, groups, gruposCargados, courseTees])
+  }, [tournament, players, groups, gruposCargados, courseTees, teesCargados])
 
   return { abierta, abrir: () => setAbierta(true), cerrar: () => setAbierta(false), lista }
 }

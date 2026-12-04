@@ -13,6 +13,8 @@ interface Props {
   ocupado: boolean
   onElegir: (paso: PasoDondeSeArregla) => void
   onIniciar: () => void
+  /** La lectura que la lista necesita falló (los tees): se dice y se reintenta, en vez de «Revisando…» para siempre. */
+  errorDeLectura?: { texto: string; onReintentar: () => void } | null
 }
 
 /**
@@ -20,7 +22,7 @@ interface Props {
  * El botón queda gris mientras algo bloquee (la misma regla que la ruta de inicio, `listaDeChequeoDeInicio`). Su
  * toque ES la confirmación: los sin índice ya se nombran en la lista.
  */
-export function RevisarEIniciarSheet({ abierto, onCerrar, lista, ocupado, onElegir, onIniciar }: Props) {
+export function RevisarEIniciarSheet({ abierto, onCerrar, lista, ocupado, onElegir, onIniciar, errorDeLectura = null }: Props) {
   const bloqueado = lista == null || lista.items.some((i) => i.bloquea)
   const habilitado = !bloqueado && !ocupado
   return (
@@ -31,7 +33,14 @@ export function RevisarEIniciarSheet({ abierto, onCerrar, lista, ocupado, onEleg
           <X size={22} />
         </button>
       </div>
-      <p style={{ margin: '2px 0 16px', color: 'var(--text-2)', fontSize: 14 }}>{lista ? lista.resumen : 'Revisando…'}</p>
+      {lista == null && errorDeLectura ? (
+        <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, margin: '2px 0 16px', color: 'var(--error-fg)', fontSize: 14 }}>
+          <span>{errorDeLectura.texto}</span>
+          <button type="button" onClick={errorDeLectura.onReintentar} style={{ minHeight: 44, padding: '0 14px', borderRadius: 10, border: '1px solid var(--surface-border-strong)', background: 'var(--bg-surface)', color: 'var(--text)', fontWeight: 600, fontSize: 14, cursor: 'pointer' }}>Reintentar</button>
+        </div>
+      ) : (
+        <p style={{ margin: '2px 0 16px', color: 'var(--text-2)', fontSize: 14 }}>{lista ? lista.resumen : 'Revisando…'}</p>
+      )}
 
       {lista && (
         <ul style={{ listStyle: 'none', margin: 0, padding: 0, border: '1px solid var(--border)', borderRadius: 14, overflow: 'hidden' }}>

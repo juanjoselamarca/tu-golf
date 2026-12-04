@@ -17,6 +17,7 @@ import { TorneoDosFormatosCard } from './components/TorneoDosFormatosCard'
 import { useTorneoDosFormatos } from './hooks/useTorneoDosFormatos'
 import type { InscribirMode } from './components/InscribirPlayerForm'
 import { AgregarJugadorSheet, BotonAgregarJugador } from './components/AgregarJugadorSheet'
+import { useLoteDelAlta } from './hooks/useLoteDelAlta'
 import { ListaDeInscritos } from './components/ListaDeInscritos'
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 import { useIndiceOHcpDelAlta } from './hooks/useIndiceOHcpDelAlta'
@@ -48,6 +49,9 @@ import { ladoDeLaCategoria, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import type { Tournament, Category, Player } from './types'
 import { isTeamFormat } from './types'
 
+/** Sin los tees no hay HCP ni lista de inicio: lo dicen el panel y la hoja, con las mismas palabras. */
+const TEXTO_TEES_SIN_LEER = 'No se pudieron leer los tees de la cancha.'
+
 export type { Player } from './types'
 
 interface Props {
@@ -75,6 +79,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   // Inscripción: modo búsqueda de perfil existente vs invitado sin cuenta.
   const [mode, setMode] = useState<InscribirMode>('search')
   const [guestName, setGuestName] = useState('')
+  const lote = useLoteDelAlta()
   // La hoja «Agregar jugador» (diseño v26 · 3).
   const [agregando, setAgregando] = useState(false)
   // Solo el tee TOCADO se guarda como manual: sin tocar nada el invitado hereda el de su categoría o el del torneo
@@ -210,7 +215,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   })
 
   const hojaDeInicio = useHojaDeInicio({
-    tournament, players, groups, gruposCargados, courseTees: tees.courseTees,
+    tournament, players, groups, gruposCargados, courseTees: tees.courseTees, teesCargados: tees.cargados,
   })
 
   return (
@@ -253,7 +258,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
             {tees.errorAlCargar && (
               // Sin los tees no hay HCP que mostrar (quedaría «--» sin explicación): se dice y se ofrece reintentar.
               <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, margin: '0 0 12px', fontSize: 14, color: 'var(--error-fg)' }}>
-                <span>No se pudieron leer los tees de la cancha.</span>
+                <span>{TEXTO_TEES_SIN_LEER}</span>
                 <button type="button" onClick={tees.reintentar} style={{ minHeight: 44, padding: '0 14px', borderRadius: 10, border: '1px solid var(--surface-border-strong)', background: 'var(--bg-surface)', color: 'var(--text)', fontWeight: 600, fontSize: 14, cursor: 'pointer' }}>Reintentar</button>
               </div>
             )}
@@ -383,6 +388,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
         mode={mode}
         setMode={setMode}
         guestName={guestName}
+        lote={lote}
         setGuestName={setGuestName}
         guestHcp={alta.indiceTexto}
         setGuestHcp={alta.setIndice}
@@ -400,7 +406,8 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
         lista={hojaDeInicio.lista}
         ocupado={starting || preparandoInicio}
         onElegir={(paso) => { hojaDeInicio.cerrar(); irA(paso) }}
-        onIniciar={() => { hojaDeInicio.cerrar(); void handleStartTournament(hojaDeInicio.lista?.sinIndiceIds ?? []) }}
+        errorDeLectura={tees.errorAlCargar ? { texto: TEXTO_TEES_SIN_LEER, onReintentar: tees.reintentar } : null}
+        onIniciar={() => { void handleStartTournament(hojaDeInicio.lista?.sinIndiceIds ?? [], hojaDeInicio.cerrar) }}
       />
 
       {/* Modales de confirmación (reemplazan window.confirm nativo) */}

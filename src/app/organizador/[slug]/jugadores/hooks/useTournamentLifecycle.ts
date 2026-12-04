@@ -210,7 +210,9 @@ export function useTournamentLifecycle({
   //
   // `vistosEnLaHoja`: los sin índice que el organizador ya vio nombrados en la hoja «Iniciar torneo» (su botón es
   // la confirmación). Si el servidor no ve a nadie más, no se pide una segunda; si ve a alguien nuevo, sí.
-  const handleStartTournament = async (vistosEnLaHoja?: readonly string[]) => {
+  // `alPedirConfirmacion`: la hoja queda abierta mostrando «Iniciando…» (y su botón bloqueado ante un doble toque) y
+  // se cierra solo si hay que mostrar el modal de confirmación encima; al iniciar se cierra sola (deja de estar sin empezar).
+  const handleStartTournament = async (vistosEnLaHoja?: readonly string[], alPedirConfirmacion?: () => void) => {
     // Un `onClick` le pasa el evento: solo cuenta una lista de ids.
     const vistosAntes = Array.isArray(vistosEnLaHoja) ? vistosEnLaHoja : null
     if (motivoNoIniciar) {
@@ -238,6 +240,7 @@ export function useTournamentLifecycle({
         setPreparandoInicio(false)
         setStarting(false)
         const yaVisto = intento === 0 && vistosAntes != null && sinIndiceNoVistos(sinIndice, vistosAntes).length === 0
+        if (!yaVisto) alPedirConfirmacion?.()
         const ok = yaVisto || await confirm({
           title: 'Iniciar torneo',
           description: descripcionDeInicio(aprobadosCount, sinIndice, tournament.hcp_calc_mode),
