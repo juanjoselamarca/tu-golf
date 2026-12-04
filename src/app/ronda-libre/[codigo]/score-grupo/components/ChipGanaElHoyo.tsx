@@ -10,13 +10,15 @@ import { TEXTO_SOBRE_LADO } from '@/lib/torneo/colores-de-copa'
  * encima (`--copa-sobre-lado`, AA sobre los dos lados en los dos temas). Por confirmar (el toque reemplazaría golpes
  * del rival): dorado fijo (sin pulso: al sol el pulso baja el contraste) y «Toca otra vez».
  */
-export function ChipGanaElHoyo({ gano, porConfirmar, onTocar, theme, colorEquipo }: {
+export function ChipGanaElHoyo({ gano, porConfirmar, onTocar, theme, colorEquipo, disabled = false }: {
   gano: boolean
   porConfirmar: boolean
   onTocar: () => void
   theme: ScorerTheme
   /** Relleno del equipo (`var(--copa-a)` / `var(--copa-b)`); sin él, el color del texto. */
   colorEquipo?: string
+  /** Tarjeta congelada (repintando, finalizando): no responde y se ve apagado. */
+  disabled?: boolean
 }) {
   const lleno = colorEquipo
     ? { background: colorEquipo, color: TEXTO_SOBRE_LADO, border: `1px solid ${colorEquipo}` }
@@ -25,11 +27,12 @@ export function ChipGanaElHoyo({ gano, porConfirmar, onTocar, theme, colorEquipo
     <button
       type="button"
       onClick={onTocar}
+      disabled={disabled}
       aria-pressed={gano}
       aria-label={porConfirmar ? 'Gana el hoyo: toca otra vez para confirmar' : undefined}
       style={{
         minHeight: '44px', padding: '6px 0', margin: '-2px 0 -8px', background: 'transparent', border: 'none',
-        display: 'inline-flex', alignItems: 'center', cursor: 'pointer', touchAction: 'manipulation', userSelect: 'none', fontFamily: 'inherit',
+        display: 'inline-flex', alignItems: 'center', cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.4 : 1, touchAction: 'manipulation', userSelect: 'none', fontFamily: 'inherit',
       }}
     >
       <span style={{

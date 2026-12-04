@@ -25,7 +25,7 @@ const ANCHO_BOTON = 'clamp(44px, 13.4vw, 52px)'
  * apaga y no lleva − / +); segundo toque pendiente; faltan sus golpes para avanzar.
  */
 export function FilaDeJugadorDelMatch({
-  jugador, golpes, par, golpesQueRecibe, sinValorPorDefecto, noSeJuega, faltaGolpe, pending, hoyoDado, onChange, theme, accion,
+  jugador, golpes, par, golpesQueRecibe, sinValorPorDefecto, noSeJuega, faltaGolpe, pending, hoyoDado, onChange, theme, accion, bloqueada = false,
 }: {
   jugador: { id: string; nombre: string; lado: LadoDeCopa | null }
   /** Golpes anotados en el hoyo (undefined = sin anotar). */
@@ -42,6 +42,11 @@ export function FilaDeJugadorDelMatch({
   theme: ScorerTheme
   /** Acción junto al nombre (tarjeta de torneo: «Se retiró»). */
   accion?: ReactNode
+  /**
+   * Tarjeta congelada (`congelada`: repintando desde el servidor, finalizando, cambiando quién anota): el motor descarta
+   * los toques, así que − / +, el «—» y «Gana el hoyo» se ven y quedan deshabilitados (no parecen botones muertos).
+   */
+  bloqueada?: boolean
 }) {
   const dio = hoyoDado?.estado === 'perdio'
   const gano = hoyoDado?.estado === 'gano'
@@ -70,7 +75,7 @@ export function FilaDeJugadorDelMatch({
             <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: '6px' }}>
               {hoyoDado && !dio && (
                 <ChipGanaElHoyo
-                  gano={gano} porConfirmar={Boolean(hoyoDado.porConfirmar)} onTocar={hoyoDado.onTocar} theme={theme}
+                  gano={gano} porConfirmar={Boolean(hoyoDado.porConfirmar)} onTocar={hoyoDado.onTocar} theme={theme} disabled={bloqueada}
                   colorEquipo={jugador.lado ? EQUIPO_DE_COPA[jugador.lado].relleno : undefined}
                 />
               )}
@@ -85,12 +90,12 @@ export function FilaDeJugadorDelMatch({
         ) : (
           <ControlesDeGolpes
             golpes={golpes} sinGolpesQueAnotar={sinGolpesQueAnotar} resaltado={pending || porReemplazar} pending={pending}
-            onChange={onChange} theme={theme} estilo={{ gap: '4px', flex: '0 0 auto' }} anchoBoton={ANCHO_BOTON}
+            onChange={onChange} theme={theme} estilo={{ gap: '4px', flex: '0 0 auto' }} anchoBoton={ANCHO_BOTON} bloqueada={bloqueada}
           >
             {golpes == null && (gano || noSeJuega) ? (
               <HoyoQueNoSeJuega theme={theme} sinTexto compacto />
             ) : sinValorPorDefecto && golpes == null ? (
-              <NumeroVacioDelHoyo par={par} onTocar={() => onChange(0)} theme={theme} compacto />
+              <NumeroVacioDelHoyo par={par} onTocar={() => onChange(0)} theme={theme} compacto disabled={bloqueada} />
             ) : (
               <span style={{
                 minWidth: '44px', textAlign: 'center', fontFamily: MONO, fontSize: '42px', fontWeight: 700, lineHeight: 1,

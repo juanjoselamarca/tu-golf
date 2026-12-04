@@ -8,8 +8,10 @@ import { AVISO_FALTAN_GOLPES } from '../hooks/usePasoDeHoyo'
  * que «Siguiente» guardaría sin que nadie lo eligiera. Es un botón: tocarlo anota el par (con − y + anota par−1 y
  * par+1), así cualquier score frecuente se anota con un toque y se confirma con «Siguiente». 80×64 px, legible al sol.
  */
-export function NumeroVacioDelHoyo({ par, onTocar, theme, compacto }: {
+export function NumeroVacioDelHoyo({ par, onTocar, theme, compacto, disabled = false }: {
   par: number; onTocar: () => void; theme: ScorerTheme
+  /** Fila compacta con la tarjeta congelada (repintando, finalizando): el «—» no anota y se ve apagado. */
+  disabled?: boolean
   /** Fila del match de la copa: solo el «—» tenue, del ancho de un número (el lector igual dice «Anotar par N»). */
   compacto?: boolean
 }) {
@@ -18,9 +20,10 @@ export function NumeroVacioDelHoyo({ par, onTocar, theme, compacto }: {
       <button
         type="button"
         onClick={onTocar}
+        disabled={disabled}
         aria-label={`Anotar par ${par}`}
         style={{
-          minWidth: '44px', minHeight: '52px', padding: 0, border: 'none', background: 'transparent', color: theme.scoreDimmed,
+          minWidth: '44px', minHeight: '52px', padding: 0, border: 'none', background: 'transparent', color: theme.scoreDimmed, opacity: disabled ? 0.4 : 1,
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           cursor: 'pointer', touchAction: 'manipulation', userSelect: 'none', fontFamily: 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace',
           fontSize: '36px', fontWeight: 700, lineHeight: 1,

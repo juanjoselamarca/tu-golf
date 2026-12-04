@@ -10,7 +10,7 @@ import { puedeSumarGolpe, puedeRestarGolpe } from '@/golf/ronda-libre/golpes-por
  * `sinGolpesQueAnotar`: hoyo ganado por concesión o que ya no se juega: − / + deshabilitados.
  */
 export function ControlesDeGolpes({
-  golpes, sinGolpesQueAnotar, resaltado, pending, onChange, theme, children, despues, estilo, anchoBoton = '52px',
+  golpes, sinGolpesQueAnotar, resaltado, pending, onChange, theme, children, despues, estilo, anchoBoton = '52px', bloqueada = false,
 }: {
   /** Golpes anotados en el hoyo (undefined = sin anotar). */
   golpes: number | undefined
@@ -29,9 +29,11 @@ export function ControlesDeGolpes({
   estilo?: CSSProperties
   /** Ancho de − y + (la fila del match en 360 px los angosta; nunca bajo 44 px). Por defecto 52 px. */
   anchoBoton?: string
+  /** Tarjeta congelada (repintando desde el servidor, finalizando): − / + deshabilitados y con aspecto de tal. */
+  bloqueada?: boolean
 }) {
-  const puedeRestar = !sinGolpesQueAnotar && puedeRestarGolpe(golpes)
-  const puedeSumar = !sinGolpesQueAnotar && puedeSumarGolpe(golpes)
+  const puedeRestar = !bloqueada && !sinGolpesQueAnotar && puedeRestarGolpe(golpes)
+  const puedeSumar = !bloqueada && !sinGolpesQueAnotar && puedeSumarGolpe(golpes)
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '16px', ...estilo }}>
       <button
