@@ -5,25 +5,23 @@ import { Bitacora, evidenciaDir, foto, login, nuevoContexto, type Evento } from 
 import { email } from './datos'
 import { tocar, toques } from './comun'
 
-/** Match play neto: la tabla individual va en bruto y rotulada para todos, sin prometer el neto, y la tarjeta se abre. */
-async function tarjetaIndividual(ctx: BrowserContext, b: Bitacora, ev: Evento, visor: 'con-sesion' | 'anonimo') {
+/**
+ * La ficha de la copa (`/torneo/[slug]`) se cuenta con la copa, nunca con una tabla individual por golpes (su
+ * «Clasificación bruta» contradecía la tarjeta del match; `piezasDelCierre`). Antes de su fecha es la tarjeta del evento.
+ */
+async function fichaDeLaCopa(ctx: BrowserContext, b: Bitacora, ev: Evento, visor: 'con-sesion' | 'anonimo') {
   const p = await ctx.newPage()
-  const falla = (que: string) => b.hallazgo({ sev: 'P1', rol: visor, que, evidencia: `72-ryder-tarjeta-${visor}.png` })
+  const falla = (que: string) => b.hallazgo({ sev: 'P1', rol: visor, que, evidencia: `72-ryder-ficha-${visor}.png` })
   try {
     await p.goto(`/torneo/${ev.slugRyder}`)
-    const fila = p.getByText(/^T?1$/).first()
-    await fila.waitFor({ timeout: 15_000 })
-    if (!(await p.getByText('Clasificación bruta', { exact: true }).count())) falla('La tabla individual del Ryder no dice «Clasificación bruta»')
-    if (await p.getByText('Inicia sesión para ver el neto').count()) falla('La tabla del Ryder promete el neto al iniciar sesión, y no cambia')
-    await foto(p, `72-ryder-tabla-${visor}`)
-    await fila.click()
-    await p.waitForTimeout(800)
-    if (!(await p.getByText('OUT', { exact: true }).count())) falla('La tarjeta individual del Ryder no se abrió')
-    await foto(p, `72-ryder-tarjeta-${visor}`)
+    await p.getByRole('heading', { level: 1 }).first().waitFor({ timeout: 15_000 })
+    await p.waitForTimeout(1500)
+    if (await p.getByText('Clasificación bruta', { exact: true }).count()) falla('La ficha de la copa muestra una tabla individual por golpes («Clasificación bruta»)')
+    if (await p.getByText('Inicia sesión para ver el neto').count()) falla('La ficha de la copa promete el neto al iniciar sesión')
+    await foto(p, `72-ryder-ficha-${visor}`)
   } catch (e) {
-    // Foto de lo que había en pantalla: sin ella el hallazgo no dice si faltó la tabla o solo tardó.
-    await foto(p, `72-ryder-tabla-${visor}-falla`).catch(() => {})
-    falla(`No se pudo revisar la tabla individual del Ryder: ${String(e).slice(0, 160)}`)
+    await foto(p, `72-ryder-ficha-${visor}`).catch(() => {})
+    falla(`No se pudo abrir la ficha de la copa: ${String(e).slice(0, 160)}`)
   }
   await p.close()
 }
@@ -70,7 +68,7 @@ export async function espectadores(browser: Browser, b: Bitacora, ev: Evento, or
       const r = await anon.request.get(`/api/torneo/${slug}/live`).catch(() => null)
       if (r) writeFileSync(join(dir, `${String(vuelta).padStart(2, '0')}-api-${slug === ev.slugRyder ? 'ryder' : 'ph'}.json`), `${r.status()}\n${await r.text()}`)
     }
-    if (!revisada && (vuelta >= 3 || ultima)) { revisada = true; await tarjetaIndividual(jug, b, ev, 'con-sesion'); await tarjetaIndividual(anon, b, ev, 'anonimo') }
+    if (!revisada && (vuelta >= 3 || ultima)) { revisada = true; await fichaDeLaCopa(jug, b, ev, 'con-sesion'); await fichaDeLaCopa(anon, b, ev, 'anonimo') }
     if (ultima) break
     vuelta++
     for (let s = 0; s < 8 && !hecho.v; s++) await new Promise((r) => setTimeout(r, 1000))
