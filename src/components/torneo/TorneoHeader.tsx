@@ -23,10 +23,14 @@ import type { TorneoConFechas } from '@/golf/tournament-live-status'
 
 /** CSS keyframes para el punto pulsante del badge "En vivo". Inyectado inline
  *  para no depender de globals.css ni de Tailwind @keyframes. */
+// El punto late solo si el sistema no pide menos movimiento (WCAG 2.3.3): quieto sigue diciendo «en vivo».
 const LIVE_PULSE_KEYFRAMES = `
 @keyframes statusLivePulse {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.4; transform: scale(0.85); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .status-live-dot { animation: statusLivePulse 2s ease-in-out infinite; }
 }
 `
 
@@ -93,10 +97,7 @@ export function StatusChip({ label, bg, fg, tone, onDark }: { label: string; bg:
       {tone === 'live' && (
         <>
           <style>{LIVE_PULSE_KEYFRAMES}</style>
-          <span style={{
-            width: '7px', height: '7px', borderRadius: '50%', background: 'currentColor',
-            animation: 'statusLivePulse 2s ease-in-out infinite',
-          }} />
+          <span className="status-live-dot" style={{ width: '7px', height: '7px', borderRadius: '50%', background: 'currentColor' }} />
         </>
       )}
       {label}
