@@ -188,6 +188,7 @@ export default function LiveView({
       // Sin ninguna tabla buena todavía y el servidor no pudo armarla: sólo el aviso
       // de arriba (nada de "Aún no hay equipos", que contradiría el aviso).
       if (equiposFallaDesde === null && filteredTeams.length === 0) return null
+      // Misma regla que la ficha (`seVeComoEvento`): `evento` llega null si no es de uno o si la lectura cayó → la de siempre.
       return <TeamLeaderboard teams={filteredTeams} holeCount={tournament.hole_count} posiciones={posicionesEquipos} formato={tournament.format} delEvento={!!evento} />
     }
     if (format === 'match_play') {

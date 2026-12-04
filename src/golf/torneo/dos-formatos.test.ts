@@ -11,6 +11,7 @@ import {
   nombreEnElEvento,
   pestanasDelEvento,
   seUnePorSuCuenta,
+  seVeComoEvento,
 } from './dos-formatos'
 
 const base: TorneoDeLaPortada = {
@@ -126,11 +127,23 @@ describe('pestanasDelEvento', () => {
   })
 })
 
-describe('seUnePorSuCuenta (código, pestaña «Unirse», inscribirse y hoja «¿Estás jugando?» de la ficha)', () => {
+describe('seUnePorSuCuenta (código, pestaña «Unirse» e inscribirse en la ficha)', () => {
   it('solo un torneo inscribible que no es parte de un evento', () => {
     expect(seUnePorSuCuenta({ inscribible: true, enEvento: false })).toBe(true)
     expect(seUnePorSuCuenta({ inscribible: true, enEvento: true })).toBe(false)
     expect(seUnePorSuCuenta({ inscribible: false, enEvento: false })).toBe(false)
     expect(seUnePorSuCuenta({ inscribible: false, enEvento: true })).toBe(false)
+  })
+  it('sin saber si es de un evento (lectura caída) no ofrece unirse: inscribe el comité', () => {
+    expect(seUnePorSuCuenta({ inscribible: true, enEvento: null })).toBe(false)
+    expect(seUnePorSuCuenta({ inscribible: false, enEvento: null })).toBe(false)
+  })
+})
+
+describe('seVeComoEvento (neto verde / ámbar y hoja «¿Estás jugando?» en la ficha y el en vivo)', () => {
+  it('solo si se sabe que es de un evento; con la lectura caída se ve como torneo suelto', () => {
+    expect(seVeComoEvento(true)).toBe(true)
+    expect(seVeComoEvento(false)).toBe(false)
+    expect(seVeComoEvento(null)).toBe(false)
   })
 })

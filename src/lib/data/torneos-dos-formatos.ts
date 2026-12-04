@@ -7,7 +7,7 @@
 // Vercel publica el código): toda lectura la trata como «sin vínculo» para que el panel y la ficha sigan iguales.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { mismaFechaDeInicio, pestanasDelEvento, portadaCompartible, type EventoDelEnVivo, type TorneoDeLaPortada } from '@/golf/torneo/dos-formatos'
+import { mismaFechaDeInicio, pestanasDelEvento, portadaCompartible, type EnEvento, type EventoDelEnVivo, type TorneoDeLaPortada } from '@/golf/torneo/dos-formatos'
 import { captureError } from '@/lib/error-tracking'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { ladosDeLaCopa } from '@/lib/data/tournaments/copa'
@@ -124,15 +124,15 @@ export async function fetchEventoDelTorneo(supabase: SupabaseClient, torneoId: s
 }
 
 /**
- * ¿El torneo es parte de un evento de dos formatos? Lo usa la ficha para no ofrecer unirse (`seUnePorSuCuenta`). Si no
- * se puede saber, `true` y se reporta: ofrecer unirse de más manda a alguien a inscribirse donde inscribe el comité.
+ * ¿El torneo es parte de un evento de dos formatos? `null` si no se puede saber (se reporta): la capa de datos no decide
+ * hacia dónde caer. Unirse trata `null` como evento (`seUnePorSuCuenta`); la vista, como torneo suelto (`seVeComoEvento`).
  */
-export async function esParteDeUnEvento(supabase: SupabaseClient, torneoId: string): Promise<boolean> {
+export async function esParteDeUnEvento(supabase: SupabaseClient, torneoId: string): Promise<EnEvento> {
   try {
     return (await fetchEventoDelTorneo(supabase, torneoId)) !== null
   } catch (err) {
     void captureError(err, { context: 'torneo.ficha.evento-del-torneo', level: 'warning', meta: { torneo: torneoId } })
-    return true
+    return null
   }
 }
 

@@ -60,7 +60,7 @@ import { copaDefinida, lineasDeLaCopaParaCompartir } from './en-vivo/formats/cop
 import { CopaCerrada } from './components/CopaCerrada'
 import { CopaEnJuego } from './components/CopaEnJuego'
 import { esParteDeUnEvento } from '@/lib/data/torneos-dos-formatos'
-import { seUnePorSuCuenta } from '@/golf/torneo/dos-formatos'
+import { seUnePorSuCuenta, seVeComoEvento } from '@/golf/torneo/dos-formatos'
 import { torneoEnVivoDeLaFicha } from '@/lib/data/tournaments/en-vivo-de-la-ficha'
 import { piezasDelCierre, type PiezasDelCierre } from './piezas-del-cierre'
 import { captureError } from '@/lib/error-tracking'
@@ -141,6 +141,8 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
   const antesDeJugarse = estado === 'por_jugar' || estado === 'borrador'
   // Unirse por su cuenta (código, pestaña, botón y hoja «¿Estás jugando?»): un solo predicado. En un evento inscribe el comité.
   const admiteUnirse = seUnePorSuCuenta({ inscribible: isOpen, enEvento })
+  // La vista del evento (neto verde / ámbar, sin la hoja) solo si se SABE que es de uno; con la lectura caída, la de siempre.
+  const vistaDeEvento = seVeComoEvento(enEvento)
   const canJoin = admiteUnirse && !viewerIsParticipant
   // El jugador inscrito con el torneo en curso anota su tarjeta. Antes ninguna pantalla lo llevaba al scorer:
   // solo veía "Ver leaderboard" (hunter 16-oct-2026). Se resuelve con los grupos (más abajo).
@@ -480,7 +482,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
         {/* Filas individuales en bruto: el aviso va con la tabla individual. En match play van así para todos: sin CTA de login. */}
         {piezas.tabla && hasData && (vista.soloBruto || (vista.filasSoloBruto && !hayEquipos)) && <AvisoSoloBruto slug={params.slug} sinCta={isMatchPlayFormat(formatoJuego)} />}
         {!piezas.tabla ? null : hasData && hayEquipos ? (
-          <TeamLeaderboard teams={teamStandings} holeCount={totalHoyos} formato={formatoJuego} delEvento={enEvento} />
+          <TeamLeaderboard teams={teamStandings} holeCount={totalHoyos} formato={formatoJuego} delEvento={vistaDeEvento} />
         ) : hasData && players.length > 0 ? (
           <TournamentTabs
             players={players}
@@ -578,7 +580,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
 
       {/* En un torneo de evento no: «Soy jugador» llevaba a unirse (inscribe el comité) y la hoja tapaba la copa. Quien
           anota llega por «Anotar mi score» (arriba) o por la portada del evento. */}
-      {tournament && !enEvento && (
+      {tournament && !vistaDeEvento && (
         <TournamentBottomSheet slug={tournament.slug} isLive={isLive} isDemo={!!tournament.es_demo} scoreHref={scoreHref} />
       )}
 

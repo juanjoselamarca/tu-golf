@@ -22,12 +22,29 @@ export interface TorneoDeLaPortada {
 }
 
 /**
- * ¿El visor puede unirse por su cuenta (código «Únete», pestaña «Unirse», botón de inscribirse, hoja «¿Estás jugando?»)?
+ * ¿El visor puede unirse por su cuenta (código «Únete», pestaña «Unirse», botón de inscribirse)?
  * Solo un torneo que acepta inscripciones y NO es parte de un evento de dos formatos: en un evento (LB Open) inscribe el
- * comité (decisión de Juanjo, 1-dic-2026). Predicado ÚNICO de la ficha: todo lo que ofrece unirse sale de acá.
+ * comité (decisión de Juanjo, 1-dic-2026). Predicado ÚNICO de la ficha: todo lo que ofrece unirse sale de acá. La hoja
+ * «¿Estás jugando?» es vista, no unirse: va con `seVeComoEvento`.
  */
-export function seUnePorSuCuenta(args: { inscribible: boolean; enEvento: boolean }): boolean {
-  return args.inscribible && !args.enEvento
+export function seUnePorSuCuenta(args: { inscribible: boolean; enEvento: EnEvento }): boolean {
+  // `null` (no se pudo leer) cuenta como evento: ofrecer unirse de más manda a alguien a inscribirse donde inscribe el comité.
+  return args.inscribible && args.enEvento === false
+}
+
+/**
+ * ¿El torneo es parte de un evento de dos formatos? `null` = no se pudo leer. Cada pantalla decide hacia dónde caer:
+ * unirse (`seUnePorSuCuenta`) cae a «evento»; la vista (`seVeComoEvento`) cae a «torneo suelto».
+ */
+export type EnEvento = boolean | null
+
+/**
+ * ¿La vista se pinta como la del evento (neto en verde / ámbar, sin la hoja «¿Estás jugando?»)? Solo si se SABE que es
+ * de un evento: con la lectura caída el torneo se ve como siempre. Lo usan la ficha y el en vivo (misma lectura:
+ * `fetchEventoDelTorneo`).
+ */
+export function seVeComoEvento(enEvento: EnEvento): boolean {
+  return enEvento === true
 }
 
 /** Largo máximo del nombre del evento (CHECK torneos_dos_formatos_nombre_check). */

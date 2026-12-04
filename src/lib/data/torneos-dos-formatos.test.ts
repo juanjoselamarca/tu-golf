@@ -91,9 +91,9 @@ describe('esParteDeUnEvento', () => {
     const { client } = cliente({ torneos_dos_formatos: { data: FILA }, tournaments: { data: [T1, T2] } })
     expect(await esParteDeUnEvento(client, 't1')).toBe(true)
   })
-  it('no se puede saber si está en un evento → true (no se ofrece unirse)', async () => {
+  it('no se puede saber si está en un evento → null (cada pantalla decide hacia dónde caer)', async () => {
     const { client } = cliente({ torneos_dos_formatos: { error: { code: '500', message: 'caída' } } })
-    expect(await esParteDeUnEvento(client, 't9')).toBe(true)
+    expect(await esParteDeUnEvento(client, 't9')).toBeNull()
   })
 })
 
