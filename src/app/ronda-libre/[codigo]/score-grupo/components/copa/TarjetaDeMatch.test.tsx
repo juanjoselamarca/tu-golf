@@ -9,7 +9,7 @@ afterEach(cleanup)
 describe('TarjetaDeMatch', () => {
   it('cabecera «Match N» + estado con el color del equipo que va arriba; filas separadas por una línea', () => {
     render(
-      <TarjetaDeMatch numero={3} estado={{ texto: 'Junior 1 UP', lado: 'A' }} theme={SCORER_THEME}>
+      <TarjetaDeMatch titulo="Match 3" estado={{ texto: 'Junior 1 UP', lado: 'A' }} theme={SCORER_THEME}>
         <div>Pérez</div>
         <div>Ross</div>
       </TarjetaDeMatch>,
@@ -20,7 +20,7 @@ describe('TarjetaDeMatch', () => {
   })
 
   it('iguales: gris', () => {
-    render(<TarjetaDeMatch numero={1} estado={{ texto: 'Iguales', lado: null }} theme={SCORER_THEME}><div>x</div></TarjetaDeMatch>)
+    render(<TarjetaDeMatch titulo="Match 1" estado={{ texto: 'Iguales', lado: null }} theme={SCORER_THEME}><div>x</div></TarjetaDeMatch>)
     expect(screen.getByText('Iguales').style.color).toBe('var(--text-2)')
     expect(screen.queryByRole('separator')).toBeNull()
   })

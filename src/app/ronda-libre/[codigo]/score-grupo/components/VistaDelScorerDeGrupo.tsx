@@ -275,7 +275,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
           )}
 
           {/* Individual scoring (hidden for team scoring formats: scramble, foursome, best_ball) */}
-          {tarjetaDeMatch && <TarjetaDelMatchEnJuego motor={motor} numero={null} alTocar={marcarInteraccion} theme={theme} />}
+          {tarjetaDeMatch && <TarjetaDelMatchEnJuego motor={motor} alTocar={marcarInteraccion} theme={theme} />}
           {!isTeamFormat(formatoJuego) && !tarjetaDeMatch && jugadores.map(j => (esTimba || retiro.deTorneo) && retiro.retiradoEn(j.id, currentHole) != null ? (
             <FilaDelRetirado key={j.id} nombre={j.nombre} desde={retiro.retiradoEn(j.id, currentHole) as number} deTorneo={retiro.deTorneo} descalificado={retiro.descalificado(j.id)}
               onDeshacer={retiro.deTorneo ? () => retiro.deshacer(j.id) : undefined} ocupado={retiro.enCurso || cerrando} />

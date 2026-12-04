@@ -11,9 +11,9 @@ import type { EstadoDelMatchEnElScorer } from './estado-del-match'
  * (`FilaDeJugadorDelMatch`) separadas por una línea. El estado sale de `estadoDelMatchEnElScorer`; la tarjeta no
  * calcula nada.
  */
-export function TarjetaDeMatch({ numero, estado, theme, children, detalle, pie }: {
-  /** null: el único match de la tarjeta (ronda libre match play): «Match», sin número. */
-  numero: number | null
+export function TarjetaDeMatch({ titulo, estado, theme, children, detalle, pie, actualizando = false }: {
+  /** «Match 3», «Capitanes» (`tituloDelMatch`); el único match de una ronda libre match play: «Match». */
+  titulo: string
   /** Par / SI del match cuando no son los mismos para toda la salida (match mixto, LB-22): «PAR 4 · SI 7». */
   detalle?: string
   /** Al pie de la tarjeta (el botón «Finalizar match N»). */
@@ -21,9 +21,11 @@ export function TarjetaDeMatch({ numero, estado, theme, children, detalle, pie }
   estado: EstadoDelMatchEnElScorer
   theme: ScorerTheme
   children: ReactNode
+  /** La tarjeta se está repintando desde el servidor (volvió a este teléfono): la cabecera dice «Actualizando…». */
+  actualizando?: boolean
 }) {
   const filas = Children.toArray(children)
-  const titulo = numero == null ? 'Match' : `Match ${numero}`
+  if (actualizando) estado = { texto: 'Actualizando…', lado: null }
   return (
     <section
       aria-label={`${titulo}: ${estado.texto}`}
@@ -34,6 +36,7 @@ export function TarjetaDeMatch({ numero, estado, theme, children, detalle, pie }
           {titulo}{detalle ? ` · ${detalle}` : ''}
         </span>
         <span
+          role={actualizando ? 'status' : undefined}
           aria-live="polite"
           data-lado={estado.lado ?? 'ninguno'}
           style={{

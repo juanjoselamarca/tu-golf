@@ -11,10 +11,26 @@ import { TarjetaDeMatch } from './TarjetaDeMatch'
 import { FilaDeJugadorDelMatch } from './FilaDeJugadorDelMatch'
 import { estadoDelMatchEnElScorer, type JugadorDelMatchEnElScorer } from './estado-del-match'
 
-/** «Match 3» → 3; un nombre sin número («Salida»), la posición en la salida. */
-export function numeroDelMatch(grupo: string | null | undefined, posicion: number): number {
-  const n = grupo?.match(/\d+/)?.[0]
-  return n ? Number(n) : posicion
+/**
+ * Cómo se llama el match en su tarjeta y en su botón: «Match 3» si el grupo trae número; si no, el nombre del grupo
+ * («Capitanes»), nunca la posición en la salida (el Leaderboard de la copa lo llama igual). Sin grupo: «Match».
+ */
+export function tituloDelMatch(grupo: string | null | undefined): { titulo: string; finalizar: string } {
+  const nombre = grupo?.trim()
+  const n = nombre?.match(/\d+/)?.[0]
+  if (n) return { titulo: `Match ${Number(n)}`, finalizar: `Finalizar match ${Number(n)}` }
+  if (nombre) return { titulo: nombre, finalizar: `Finalizar ${nombre}` }
+  return { titulo: 'Match', finalizar: 'Finalizar match' }
+}
+
+/** Qué dice la tarjeta que ya no se anota en esta pantalla, según por qué se cerró. */
+function avisoDeCerrada(motivo: TarjetaCerrada['motivo'] | null, codigo: string, destino: string | null) {
+  if (motivo === 'redirigir' || motivo === 'equipo') {
+    return { estado: 'En otro teléfono', texto: 'Ahora la anota otro teléfono.', link: { href: `/ronda-libre/${codigo}/score-grupo?clasico=1`, texto: 'Ver la tarjeta →' } }
+  }
+  if (motivo === 'borrada' || motivo === 'descartada') return { estado: 'Sin tarjeta', texto: 'Esta tarjeta ya no existe.', link: null }
+  // Cierre (aquí o en otro teléfono) o ronda cerrada.
+  return { estado: null, texto: 'Match finalizado.', link: destino ? { href: destino, texto: 'Ver en la copa →' } : null }
 }
 
 /** Los dos jugadores del match (con su lado) y cómo va, nombrando al que gana el hoyo dado. */
@@ -38,9 +54,10 @@ const LINK = { display: 'inline-flex', alignItems: 'center', minHeight: '44px', 
  * cola, su hoyo dado, su retiro, su Finalizar): un golpe del Match 4 nunca entra a la cola del Match 3.
  * `cerrada`: la tarjeta ya no se anota acá (finalizada aquí o en otro lado): queda «Finalizado», sin navegar.
  */
-export function MatchDeLaSalida({ motor, numero, detalle, cerrada, alTocar, theme }: {
+export function MatchDeLaSalida({ motor, grupo, detalle, cerrada, alTocar, theme }: {
   motor: MotorDeTarjeta
-  numero: number
+  /** Nombre del grupo («Match 3», «Capitanes»): `tituloDelMatch`. */
+  grupo: string | null
   /** Par / SI propios del match cuando difieren en la salida (LB-22). */
   detalle?: string
   cerrada: TarjetaCerrada | null
@@ -50,10 +67,11 @@ export function MatchDeLaSalida({ motor, numero, detalle, cerrada, alTocar, them
 }) {
   const m = motor
   const { estado } = estadoDeLaTarjeta(m)
+  const { titulo, finalizar } = tituloDelMatch(grupo)
 
   if (m.loadError) {
     return (
-      <TarjetaDeMatch numero={numero} estado={{ texto: 'Sin cargar', lado: null }} theme={theme}>
+      <TarjetaDeMatch titulo={titulo} estado={{ texto: 'Sin cargar', lado: null }} theme={theme}>
         <div>
           <p style={AVISO}>{m.loadError}</p>
           <button type="button" onClick={() => { void m.recargar() }} style={{ ...LINK, background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontFamily: 'inherit' }}>
@@ -64,19 +82,28 @@ export function MatchDeLaSalida({ motor, numero, detalle, cerrada, alTocar, them
     )
   }
   if (cerrada || m.rondaCerrada) {
-    const terminado = m.matchResult?.isFinished ? estado : { texto: 'Finalizado', lado: null }
+    const aviso = avisoDeCerrada(cerrada?.motivo ?? null, m.codigo, cerrada?.destino ?? null)
+    const cabecera = aviso.estado ? { texto: aviso.estado, lado: null } : m.matchResult?.isFinished ? estado : { texto: 'Finalizado', lado: null }
     return (
-      <TarjetaDeMatch numero={numero} estado={terminado} theme={theme}>
+      <TarjetaDeMatch titulo={titulo} estado={cabecera} theme={theme}>
         <div>
-          <p style={AVISO}>Match finalizado.</p>
-          {cerrada?.destino && <Link href={cerrada.destino} style={LINK}>Ver en la copa →</Link>}
+          <p style={AVISO}>{aviso.texto}</p>
+          {aviso.link && <Link href={aviso.link.href} style={LINK}>{aviso.link.texto}</Link>}
         </div>
+      </TarjetaDeMatch>
+    )
+  }
+  // Una tarjeta que se sumó a la salida (se la traspasaron a este teléfono) carga en su lugar, sin tapar la pantalla.
+  if (m.loading || !m.ronda) {
+    return (
+      <TarjetaDeMatch titulo={titulo} estado={{ texto: 'Cargando…', lado: null }} theme={theme}>
+        <p role="status" style={AVISO}>Cargando la tarjeta…</p>
       </TarjetaDeMatch>
     )
   }
   if (m.tarjeta.estado !== 'anota') {
     return (
-      <TarjetaDeMatch numero={numero} estado={{ texto: 'En otro teléfono', lado: null }} theme={theme}>
+      <TarjetaDeMatch titulo={titulo} estado={{ texto: 'En otro teléfono', lado: null }} theme={theme}>
         <div>
           <p style={AVISO}>{m.tarjeta.nombre ? `Ahora la anota ${m.tarjeta.nombre}.` : 'Ahora la anota otro teléfono.'}</p>
           <Link href={`/ronda-libre/${m.codigo}/score-grupo?clasico=1`} style={LINK}>Ver la tarjeta →</Link>
@@ -93,16 +120,16 @@ export function MatchDeLaSalida({ motor, numero, detalle, cerrada, alTocar, them
         disabled={m.cerrando || m.congelada}
         style={{
           width: '100%', minHeight: '48px', borderRadius: '12px', border: 'none', background: theme.gold, color: 'var(--brand-dark)',
-          fontSize: '16px', fontWeight: 600, cursor: m.cerrando ? 'wait' : 'pointer', touchAction: 'manipulation', fontFamily: 'inherit',
+          fontSize: '16px', fontWeight: 600, cursor: m.cerrando || m.congelada ? 'wait' : 'pointer', touchAction: 'manipulation', fontFamily: 'inherit',
           opacity: m.cerrando || m.congelada ? 0.7 : 1,
         }}
       >
-        {m.cerrando ? 'Finalizando…' : `Finalizar match ${numero}`}
+        {m.cerrando ? 'Finalizando…' : m.repintando ? 'Actualizando…' : finalizar}
       </button>
     </div>
   ) : undefined
 
-  return <TarjetaDelMatchEnJuego motor={m} numero={numero} detalle={detalle} pie={pie} alTocar={alTocar} theme={theme} />
+  return <TarjetaDelMatchEnJuego motor={m} titulo={titulo} detalle={detalle} pie={pie} alTocar={alTocar} theme={theme} />
 }
 
 /**
@@ -110,9 +137,9 @@ export function MatchDeLaSalida({ motor, numero, detalle, cerrada, alTocar, them
  * sus golpes de ventaja, el hoyo dado y el retiro. La usan la salida de la copa (un match por tarjeta) y el scorer de
  * una ronda libre match play (PR-4). Todo va al `motor` de la tarjeta.
  */
-export function TarjetaDelMatchEnJuego({ motor: m, numero, detalle, pie, alTocar, theme }: {
+export function TarjetaDelMatchEnJuego({ motor: m, titulo = 'Match', detalle, pie, alTocar, theme }: {
   motor: MotorDeTarjeta
-  numero: number | null
+  titulo?: string
   detalle?: string
   pie?: ReactNode
   alTocar: () => void
@@ -121,7 +148,7 @@ export function TarjetaDelMatchEnJuego({ motor: m, numero, detalle, pie, alTocar
   const { delMatch, estado } = estadoDeLaTarjeta(m)
   const hoyo = m.currentHole
   return (
-    <TarjetaDeMatch numero={numero} estado={estado} detalle={detalle} theme={theme} pie={pie}>
+    <TarjetaDeMatch titulo={titulo} estado={estado} detalle={detalle} theme={theme} pie={pie} actualizando={m.repintando}>
       {delMatch.map(j => {
         const desde = m.retiro.retiradoEn(j.id, hoyo)
         if (m.retiro.deTorneo && desde != null) {
@@ -145,6 +172,7 @@ export function TarjetaDelMatchEnJuego({ motor: m, numero, detalle, pie, alTocar
             hoyoDado={dado ? { ...dado, onTocar: () => { alTocar(); dado.onTocar() } } : undefined}
             onChange={(delta) => { alTocar(); m.anotar(j.id, delta) }}
             theme={theme}
+            bloqueada={m.congelada}
             accion={m.retiro.deTorneo && !m.cerrando && !m.congelada && m.retiro.ofrece(j.id) ? (
               <BotonSeRetiro etiqueta="Se retiró" nombre={j.nombre} disabled={m.retiro.enCurso}
                 onClick={() => { alTocar(); m.retiro.pedir(j.id) }} />
