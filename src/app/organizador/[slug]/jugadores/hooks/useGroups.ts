@@ -80,6 +80,7 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
   // La palabra de la sección (match / equipo / grupo), la misma en los avisos.
   const unidad = unidadDelGrupo(isMatchPlayFormat(resolveFormatoJuego(tournament)), isTeamFormat(tournament.format))
   const Unidad = unidad.uno[0].toUpperCase() + unidad.uno.slice(1)
+  const Unidades = unidad.varios[0].toUpperCase() + unidad.varios.slice(1)
   // Con el torneo en juego los grupos no se rearman: cada uno ya tiene su tarjeta (#810).
   const gruposFijos = calcularGruposFijos(tournamentStatus, groups)
   const notaGruposFijos = notaDeGruposFijos(tournamentStatus, groups)
@@ -145,7 +146,7 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     try {
       await deleteGroup(createClient(), groupId)
     } catch (e) {
-      showError('Error', e instanceof Error ? e.message : 'No se pudo borrar el grupo.')
+      showError('Error', e instanceof Error ? e.message : `No se pudo borrar el ${unidad.uno}.`)
     }
     await fetchGroups()
   }
@@ -215,7 +216,7 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
         'No se pudo asignar',
         isStale
           ? 'Ese jugador ya no está inscrito. Actualizamos la lista.'
-          : 'No se pudo asignar al grupo. Intenta de nuevo.',
+          : `No se pudo asignar al ${unidad.uno}. Intenta de nuevo.`,
       )
       return
     }
@@ -296,7 +297,7 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     await fetchGroups()
 
     if (rebalanced || emptyGroups.length > 0) {
-      showSuccess(`${Unidad}s actualizados`.replace('Matchs', 'Matches'), `${unidad.varios.charAt(0).toUpperCase() + unidad.varios.slice(1)} rebalanceados automáticamente.`)
+      showSuccess(`${Unidades} actualizados`, `${Unidades} rebalanceados automáticamente.`)
     }
 
     return rebalanced

@@ -18,9 +18,12 @@ export function esCopaPorEquipos(formato: string | null | undefined, categorias:
   return isMatchPlayFormat(formato) && (categorias?.length ?? 0) === EQUIPOS_DE_UNA_COPA
 }
 
+/** El aviso de nombres repetidos o vacíos: el mismo en el editor y al crear. */
+export const COPY_NOMBRES_DE_EQUIPO = 'Cada equipo necesita un nombre distinto.'
+
 /** ¿Los dos equipos tienen nombre y son distintos? (sin mirar mayúsculas ni espacios de más). */
 export function nombresDeEquiposValidos(categorias: ReadonlyArray<CategoriaDelBorrador>): boolean {
-  const nombres = categorias.map((c) => c.name.trim().toLocaleLowerCase('es'))
+  const nombres = categorias.map((c) => (c.name ?? '').trim().toLocaleLowerCase('es'))
   return nombres.every((n) => n.length > 0) && new Set(nombres).size === nombres.length
 }
 
