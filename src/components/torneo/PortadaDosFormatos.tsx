@@ -26,7 +26,7 @@ export interface QuienMira {
   sinLecturaDeTarjetas: boolean
 }
 
-export const COPY_ENTRAR_PARA_ANOTAR = '¿Anotas un grupo? Entrar'
+export const COPY_ENTRAR_PARA_ANOTAR = 'Soy anotador'
 export const COPY_SIN_LECTURA_DE_TARJETAS = 'No pudimos revisar si anotas un grupo.'
 export const COPY_REINTENTAR = 'Reintentar'
 

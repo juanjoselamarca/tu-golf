@@ -111,8 +111,23 @@ export function entradaDelTorneo(
   }
 }
 
+/** `?portada=1`: ver la portada aunque se anote (el organizador que la revisa); sin él, el anotador va directo. */
+export const PARAMETRO_VER_PORTADA = 'portada'
+
 /**
- * ¿Se le ofrece «¿Anotas un grupo? Entrar» a quien no tiene sesión? Con algún torneo en juego o ya iniciado (el
+ * Adónde va DIRECTO el anotador que abre el link del evento: a su única pantalla del scorer en curso, sin tocar nada
+ * (Juanjo 4-dic: el mismo link para todos, cero toques para quien anota). Con dos pantallas en curso (raro: anota en
+ * los dos torneos a la vez) no se adivina: la portada le muestra un botón por pantalla. null = mostrar la portada.
+ */
+export function destinoDirectoDelAnotador(
+  tarjetas: ReadonlyArray<TarjetaQueAnotaEnElEvento>,
+  pideLaPortada: boolean,
+): string | null {
+  return !pideLaPortada && tarjetas.length === 1 ? tarjetas[0].href : null
+}
+
+/**
+ * ¿Se le ofrece «Soy anotador» (entrar) a quien no tiene sesión? Con algún torneo en juego o ya iniciado (el
  * organizador puede iniciarlo la víspera: las tarjetas ya existen aunque la fecha diga «Por jugar»). Antes de iniciar
  * no hay tarjeta que anotar (la arma el inicio) y entrar no le mostraría nada nuevo.
  */

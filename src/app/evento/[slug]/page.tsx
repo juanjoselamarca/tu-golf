@@ -10,14 +10,14 @@
 
 import { cache } from 'react'
 import type { Metadata } from 'next'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { createClient } from '@/utils/supabase/server'
 import { fetchPortadaPorSlug } from '@/lib/data/torneos-dos-formatos'
 import { fetchTarjetasQueAnoto, rutaDeLaTarjeta } from '@/lib/data/tournaments/tarjetas-que-anoto'
 import { captureError } from '@/lib/error-tracking'
 import { pantallasDeLasTarjetas } from '@/lib/torneo/pantalla-de-la-salida'
 import { esFalloTransitorioDeAuth } from '@/lib/auth/fallo-transitorio-auth'
-import type { TarjetaQueAnotaEnElEvento } from '@/golf/torneo/entrada-del-evento'
+import { destinoDirectoDelAnotador, PARAMETRO_VER_PORTADA, type TarjetaQueAnotaEnElEvento } from '@/golf/torneo/entrada-del-evento'
 import { PortadaDosFormatos, type QuienMira } from '@/components/torneo/PortadaDosFormatos'
 
 export const dynamic = 'force-dynamic'
@@ -32,7 +32,8 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
   const evento = await portadaDe(slug).catch(() => null)
   if (!evento) return { title: 'Golfers+' }
   // «en cada torneo que juegues»: los mismos jugadores suelen jugar los dos (LB Open: Ryder 1-9 y Padre-Hijo 10-18).
-  const descripcion = `${evento.primero.name} y ${evento.segundo.name}. Inscríbete en cada torneo que juegues.`
+  // Lo lee quien recibe el link por WhatsApp (familia, amigos): a qué entra, no «inscríbete» (inscribe el comité).
+  const descripcion = `${evento.primero.name} y ${evento.segundo.name}. Sigue el marcador en vivo.`
   const title = `${evento.nombre} — Golfers+`
   return {
     title,
@@ -42,11 +43,18 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
   }
 }
 
-export default async function EventoPage(props: { params: Promise<{ slug: string }> }) {
+export default async function EventoPage(props: {
+  params: Promise<{ slug: string }>
+  searchParams?: Promise<Record<string, string | string[] | undefined>>
+}) {
   const { slug } = await props.params
   const evento = await portadaDe(slug)
   if (!evento) notFound()
   const quien = await quienMira(evento.primero, evento.segundo)
+  // El anotador cae directo en su tarjeta: el mismo link para todos, cero toques para quien anota.
+  const pideLaPortada = (await props.searchParams)?.[PARAMETRO_VER_PORTADA] != null
+  const destino = destinoDirectoDelAnotador(quien.tarjetas, pideLaPortada)
+  if (destino) redirect(destino)
   return <PortadaDosFormatos evento={evento} ahora={new Date()} quien={quien} />
 }
 
