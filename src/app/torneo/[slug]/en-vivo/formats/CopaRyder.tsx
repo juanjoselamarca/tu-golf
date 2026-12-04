@@ -134,7 +134,8 @@ export default function CopaRyder({ copa, audiencia = 'player', cerrada = false,
   )
 }
 
-function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
+/** Marcador de la copa (tiras de los dos equipos + titular): también lo usa la portada del evento. */
+export function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
   const { lados, marcador } = copa
   if (!lados || !marcador) return null
   const titular = titularDeLaCopa(copa)

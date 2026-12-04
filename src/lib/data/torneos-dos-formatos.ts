@@ -266,3 +266,28 @@ export function vinculoParaElPanel(e: EventoDosFormatos): VinculoDelPanel {
     compartible: portadaCompartible(e.primero, e.segundo),
   }
 }
+
+/**
+ * Primera salida de cada torneo (ISO del `tee_time` más temprano de sus grupos), por id: la hora que la portada del
+ * evento muestra («Padre-Hijo · 10:30»). Torneo sin grupos con hora: sin entrada. Si la lectura falla, mapa vacío
+ * (la portada se muestra igual, sin hora).
+ */
+export async function fetchPrimerasSalidas(supabase: SupabaseClient, torneoIds: string[]): Promise<Map<string, string>> {
+  const salidas = new Map<string, string>()
+  try {
+    const { data, error } = await supabase
+      .from('tournament_groups')
+      .select('tournament_id, tee_time')
+      .in('tournament_id', torneoIds)
+      .not('tee_time', 'is', null)
+      .order('tee_time', { ascending: true })
+    if (error) throw error
+    for (const g of (data ?? []) as Array<{ tournament_id: string; tee_time: string | null }>) {
+      if (g.tee_time && !salidas.has(g.tournament_id)) salidas.set(g.tournament_id, g.tee_time)
+    }
+  } catch (error) {
+    void captureError(error, { context: 'evento.portada.primeras_salidas', level: 'warning' })
+    salidas.clear()
+  }
+  return salidas
+}

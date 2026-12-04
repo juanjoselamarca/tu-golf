@@ -1,4 +1,4 @@
-// Portada del «Torneo dos formatos» (/evento/[slug]): nombre del evento, fecha, cancha y un botón grande por torneo,
+// Portada del evento de dos torneos (/evento/[slug]): cabecera con foto, sello, nombre, cancha y día; un botón por torneo,
 // en el orden guardado (arriba el que se juega primero). Antes y después del juego cada botón lleva a la ficha normal
 // /torneo/[slug]; con el torneo en juego, la tarjeta muestra las acciones de quien mira (`entradaDelTorneo`):
 // «Anotar <grupo>» al anotador, «Ver en vivo» a todos y «Panel de <torneo>» al organizador.
@@ -11,7 +11,12 @@ import { buttonClassName } from '@/components/ui/button-classes'
 import { formatDate } from '@/lib/format'
 import { loginUrl } from '@/lib/auth/login-url'
 import { badgeDelTorneo } from '@/golf/tournament-status'
-import { bajadaDelTorneo, mismaFechaDeInicio } from '@/golf/torneo/dos-formatos'
+import { bajadaDelTorneo, mismaFechaDeInicio, nombreEnElEvento } from '@/golf/torneo/dos-formatos'
+import { isMatchPlayFormat } from '@/golf/formats'
+import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
+import { cleanCourseName } from '@/components/course-selector/nombre-cancha'
+import { SelloDelEvento } from '@/components/torneo/CabeceraDelEvento'
+import { MarcadorDeLaCopaEnVivo } from '@/components/torneo/MarcadorDeLaCopaEnVivo'
 import {
   entradaDelTorneo, ofrecerEntrarParaAnotar, type EntradaDelTorneo, type TarjetaQueAnotaEnElEvento,
 } from '@/golf/torneo/entrada-del-evento'
@@ -37,7 +42,11 @@ interface Props {
   /** «Ahora» del servidor: el badge de cada torneo depende de la fecha (en vivo, finalizado). */
   ahora: Date
   quien?: QuienMira
+  /** Primera salida de cada torneo (ISO del `tee_time`), por id: «Padre-Hijo · 10:30». */
+  salidas?: Record<string, string>
 }
+
+const MONO = "var(--font-dm-mono, 'DM Mono', monospace)"
 
 const boton: CSSProperties = {
   display: 'flex',
@@ -63,19 +72,24 @@ const panelAltoLibre: CSSProperties = {
   overflowWrap: 'anywhere',
 }
 
-function ContenidoDelBoton({ torneo, ahora, abierto, conFecha, conFlecha }: {
-  torneo: TorneoDelEvento; ahora: Date; abierto: boolean; conFecha: boolean; conFlecha: boolean
+/** Lo que cada tarjeta necesita del evento: su nombre (para acortar el del torneo) y las horas de salida. */
+interface DelEvento { nombre: string; salidas: Record<string, string> }
+
+function ContenidoDelBoton({ torneo, ahora, abierto, conFecha, conFlecha, delEvento }: {
+  torneo: TorneoDelEvento; ahora: Date; abierto: boolean; conFecha: boolean; conFlecha: boolean; delEvento: DelEvento
 }) {
   const badge = badgeDelTorneo(torneo, ahora, 'player', 'lista')
+  const salida = horaDeSalidaEnChile(delEvento.salidas[torneo.id])
   return (
     <>
       <span style={{ flex: 1, minWidth: 0 }}>
         <span style={{ display: 'block', fontSize: '18px', fontWeight: 600, lineHeight: 1.3, overflowWrap: 'anywhere' }}>
-          {torneo.name}
+          {nombreEnElEvento(torneo.name, delEvento.nombre)}
         </span>
         <span style={{ display: 'block', marginTop: '4px', fontSize: '14px', color: 'var(--text-2)' }}>
           {bajadaDelTorneo(torneo)}
           {conFecha && torneo.date_start ? ` · ${formatDate(torneo.date_start, 'short')}` : null}
+          {salida ? ` · ${salida}` : null}
         </span>
         <span
           style={{
@@ -98,8 +112,8 @@ function ContenidoDelBoton({ torneo, ahora, abierto, conFecha, conFlecha }: {
 }
 
 /** Torneo en juego (o con una tarjeta que anota quien mira): datos arriba, acciones abajo. */
-function TorneoEnJuego({ torneo, ahora, conFecha, entrada }: {
-  torneo: TorneoDelEvento; ahora: Date; conFecha: boolean; entrada: EntradaDelTorneo
+function TorneoEnJuego({ torneo, ahora, conFecha, entrada, delEvento }: {
+  torneo: TorneoDelEvento; ahora: Date; conFecha: boolean; entrada: EntradaDelTorneo; delEvento: DelEvento
 }) {
   return (
     <section
@@ -108,8 +122,10 @@ function TorneoEnJuego({ torneo, ahora, conFecha, entrada }: {
       data-testid="portada-torneo-en-juego"
     >
       <span style={{ display: 'flex', alignItems: 'center' }}>
-        <ContenidoDelBoton torneo={torneo} ahora={ahora} abierto conFecha={conFecha} conFlecha={false} />
+        <ContenidoDelBoton torneo={torneo} ahora={ahora} abierto conFecha={conFecha} conFlecha={false} delEvento={delEvento} />
       </span>
+      {/* Copa (Ryder) en juego: el marcador al día de los dos equipos, antes de las acciones. */}
+      {isMatchPlayFormat(torneo.formato_juego) && <MarcadorDeLaCopaEnVivo slug={torneo.slug} />}
       <span style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
         {entrada.anotar.map(a => (
           <Link key={a.href} href={a.href} className={buttonClassName({ variant: 'commit', size: 'lg', fullWidth: true })} data-testid="portada-anotar">
@@ -130,12 +146,15 @@ function TorneoEnJuego({ torneo, ahora, conFecha, entrada }: {
   )
 }
 
-export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION }: Props) {
+export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION, salidas = {} }: Props) {
+  const delEvento: DelEvento = { nombre: evento.nombre, salidas }
   // Fechas distintas (el selector permite «Otras fechas»): la cabecera no afirma una sola; cada botón lleva la suya.
   const mismaFecha = mismaFechaDeInicio(evento.primero.date_start, evento.segundo.date_start)
-  const fecha = mismaFecha && evento.primero.date_start ? formatDate(evento.primero.date_start, 'long') : null
-  const cancha = canchaDelTorneo(evento.primero)
-  const datos = [fecha, cancha].filter(Boolean).join(' · ')
+  const fecha = mismaFecha && evento.primero.date_start ? formatDate(evento.primero.date_start, 'dia-semana') : null
+  // «C.G. Los Leones - Los Leones (VARONES)» → «Los Leones» (la limpieza del selector de canchas).
+  const nombreCancha = canchaDelTorneo(evento.primero)
+  const cancha = nombreCancha ? cleanCourseName(nombreCancha).displayName : null
+  const datos = [cancha, fecha].filter(Boolean).join(' · ')
   const torneos = [evento.primero, evento.segundo].map(torneo => ({
     torneo,
     entrada: entradaDelTorneo(torneo, ahora, quien.userId, quien.tarjetas),
@@ -144,11 +163,23 @@ export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION }: Props)
   return (
     <main style={{ minHeight: '100dvh', background: 'var(--bg)', color: 'var(--text)' }}>
       <div style={{ maxWidth: '480px', margin: '0 auto', padding: '32px 16px 48px' }}>
-        <p style={{ margin: 0, fontSize: '13px', fontWeight: 500, color: 'var(--text-2)' }}>Torneo dos formatos</p>
-        <h1 style={{ margin: '8px 0 0', fontFamily: 'var(--font-playfair), serif', fontSize: '28px', fontWeight: 600, lineHeight: 1.2, overflowWrap: 'anywhere' }}>
-          {evento.nombre}
-        </h1>
-        {datos && <p style={{ margin: '8px 0 0', fontSize: '16px', color: 'var(--text-2)' }}>{datos}</p>}
+        {/* Portada del evento (diseño v26 · 1): foto de cancha con degradado, sello, nombre y «cancha · día». La banda es
+            oscura en los dos modos: el texto blanco va siempre sobre el degradado. */}
+        <header
+          data-testid="portada-cabecera"
+          style={{
+            margin: '-32px -16px 0', minHeight: '232px', padding: '24px 16px 20px', display: 'flex', flexDirection: 'column',
+            justifyContent: 'flex-end', gap: '10px', color: '#ffffff', backgroundColor: '#070d18',
+            backgroundImage: "linear-gradient(180deg, rgba(7,13,24,0.15) 0%, rgba(7,13,24,0.55) 45%, rgba(7,13,24,0.94) 100%), url('/home/hero-2.webp')",
+            backgroundSize: 'cover', backgroundPosition: 'center',
+          }}
+        >
+          <SelloDelEvento size={56} />
+          <h1 style={{ margin: 0, fontFamily: "var(--font-playfair, 'Playfair Display', serif)", fontSize: '32px', fontWeight: 700, lineHeight: 1.15, overflowWrap: 'anywhere' }}>
+            {evento.nombre}
+          </h1>
+          {datos && <p style={{ margin: 0, fontFamily: MONO, fontSize: '14px', color: '#E4E7EC' }}>{datos}</p>}
+        </header>
 
         {quien.sinLecturaDeTarjetas && (
           <div role="status" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '16px' }} data-testid="portada-sin-lectura">
@@ -164,14 +195,14 @@ export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION }: Props)
           {torneos.map(({ torneo, entrada }) => (
             <div key={torneo.id} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
               {entrada.verEnVivo ? (
-                <TorneoEnJuego torneo={torneo} ahora={ahora} conFecha={!mismaFecha} entrada={entrada} />
+                <TorneoEnJuego torneo={torneo} ahora={ahora} conFecha={!mismaFecha} entrada={entrada} delEvento={delEvento} />
               ) : entrada.ficha ? (
                 <Link href={entrada.ficha} style={boton} data-testid="portada-boton">
-                  <ContenidoDelBoton torneo={torneo} ahora={ahora} abierto conFecha={!mismaFecha} conFlecha />
+                  <ContenidoDelBoton torneo={torneo} ahora={ahora} abierto conFecha={!mismaFecha} conFlecha delEvento={delEvento} />
                 </Link>
               ) : (
                 <div role="link" aria-disabled="true" style={{ ...boton, color: 'var(--text-2)', borderStyle: 'dashed' }} data-testid="portada-boton-cerrado">
-                  <ContenidoDelBoton torneo={torneo} ahora={ahora} abierto={false} conFecha={!mismaFecha} conFlecha={false} />
+                  <ContenidoDelBoton torneo={torneo} ahora={ahora} abierto={false} conFecha={!mismaFecha} conFlecha={false} delEvento={delEvento} />
                 </div>
               )}
               {entrada.panel && (

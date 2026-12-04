@@ -18,6 +18,8 @@ let errorAuth: { name: string; status: number } | null = null
 /** `auth.getUser()` rechaza la promesa (excepción, no `error`). */
 let getUserRechaza = false
 const consultas: string[] = []
+/** Columnas pedidas a `tournament_groups`: la hora de salida es pública; quién anota no. */
+const columnasDeGrupos: string[] = []
 
 const PUBLICOS = ['open', 'in_progress', 'closed', 'published']
 
@@ -29,7 +31,9 @@ vi.mock('@/utils/supabase/server', () => ({
       const b: Record<string, unknown> = {}
       let quien: string | null = null
       let soloTorneos: string[] | null = null
-      for (const m of ['select', 'eq', 'order', 'limit']) b[m] = () => b
+      let columnas = ''
+      for (const m of ['eq', 'order', 'limit', 'not']) b[m] = () => b
+      b.select = (c: string) => { columnas = c; if (tabla === 'tournament_groups') columnasDeGrupos.push(c); return b }
       b.in = (c: string, v: string[]) => { if (c === 'tournament_groups.tournament_id') soloTorneos = v; return b }
       // El join `tournament_groups!inner(tournament_id)` de la consulta: la tarjeta es de un torneo con ese id.
       const delTorneoPedido = (slug: string) => !soloTorneos || torneos.some(t => t.slug === slug && soloTorneos!.includes(t.id))
@@ -42,7 +46,11 @@ vi.mock('@/utils/supabase/server', () => ({
         return b
       }
       if (tabla === 'tournament_groups') {
-        b.then = (res: (v: unknown) => unknown) => Promise.resolve({
+        // Primera salida de cada torneo (portada): el Padre-Hijo sale a las 10:30 de Chile.
+        b.then = (res: (v: unknown) => unknown) => Promise.resolve(columnas === 'tournament_id, tee_time' ? {
+          data: torneos.filter(t => t.slug === 'lb-padre-hijo').map(t => ({ tournament_id: t.id, tee_time: '2026-12-10T13:30:00Z' })),
+          error: null,
+        } : {
           data: tarjetasDB.map(t => ({ ronda_libre_id: t.id, name: t.grupo, tournaments: { slug: t.torneoSlug, name: t.torneoSlug } })),
           error: null,
         }).then(res)
@@ -60,6 +68,17 @@ vi.mock('@/utils/supabase/server', () => ({
       return b
     },
   }),
+}))
+// Marcador de la Ryder en la portada: el `/live` responde una copa 2 a 1 (Junior arriba).
+const copaEnVivo = {
+  lados: { A: { nombre: 'Junior' }, B: { nombre: 'Senior' } },
+  marcador: { oficial: { A: 2, B: 1 }, proyectado: { A: 2, B: 1 }, enJuego: 0, porCerrar: 0, decidida: false },
+}
+vi.mock('@/lib/data/tournaments/en-vivo-api', () => ({
+  loadTorneoEnVivo: async () => ({ status: 'ok', data: { copa: copaEnVivo }, edadSegundos: 0 }),
+}))
+vi.mock('@/app/torneo/[slug]/en-vivo/formats/CopaRyder', () => ({
+  MarcadorDeLaCopa: ({ copa }: { copa: typeof copaEnVivo }) => <p>{`${copa.lados.A.nombre} ${copa.marcador.oficial.A} · ${copa.lados.B.nombre} ${copa.marcador.oficial.B}`}</p>,
 }))
 const notFound = vi.fn(() => { throw new Error('NEXT_NOT_FOUND') })
 vi.mock('next/navigation', () => ({ notFound: () => notFound() }))
@@ -92,6 +111,7 @@ beforeEach(() => {
   consultas.length = 0
   notFound.mockClear()
   captureError.mockClear()
+  columnasDeGrupos.length = 0
   vi.useRealTimers()
 })
 
@@ -106,7 +126,8 @@ describe('/evento/[slug]', () => {
   it('anónimo con los dos públicos: nombre, fecha, cancha y dos botones en el orden guardado', async () => {
     await renderPortada()
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('LB Open')
-    expect(screen.getByText('10 de diciembre de 2026 · Los Leones')).toBeTruthy()
+    expect(screen.getByText('Los Leones · jueves 10 dic')).toBeTruthy()
+    expect(screen.queryByText('Torneo dos formatos')).toBeNull()
     const botones = screen.getAllByTestId('portada-boton')
     expect(botones).toHaveLength(2)
     expect(botones[0].getAttribute('href')).toBe('/torneo/lb-ryder')
@@ -172,7 +193,12 @@ describe('/evento/[slug]', () => {
       expect(entrar.getAttribute('href')).toBe('/login?next=%2Fevento%2Flb-open-x')
       // Privacidad: el anónimo no consulta tarjetas ni grupos (no recibe quién anota).
       expect(consultas).not.toContain('rondas_libres')
-      expect(consultas).not.toContain('tournament_groups')
+      // La Ryder en juego trae su marcador al día; el Padre-Hijo, su hora de salida.
+      expect((await screen.findByTestId('portada-marcador-copa')).textContent).toBe('Junior 2 · Senior 1')
+      expect(screen.getAllByTestId('portada-marcador-copa')).toHaveLength(1)
+      expect(screen.getByText(/· 10:30$/)).toBeTruthy()
+      // De los grupos solo lee la hora de salida (pública), nunca quién anota.
+      expect(columnasDeGrupos).toEqual(['tournament_id, tee_time'])
     })
 
     it('con sesión y sin rol: «Ver en vivo», sin «Entrar» ni «Anotar» ni panel', async () => {
