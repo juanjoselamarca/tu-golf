@@ -164,12 +164,13 @@ export function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
     <div
       aria-label={`${lados[lado].nombre}: ${puntosDeCopa(marcador.oficial[lado])} puntos`}
       style={{
-        flex: 1, minHeight: `${ALTO_TIRA_DE_LA_COPA_PX}px`, background: EQUIPO[lado].relleno, color: 'var(--copa-sobre-lado)', borderRadius: '14px', padding: '8px 14px',
-        display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexDirection: lado === 'A' ? 'row' : 'row-reverse',
+        flex: 1, minWidth: 0, minHeight: `${ALTO_TIRA_DE_LA_COPA_PX}px`, background: EQUIPO[lado].relleno, color: 'var(--copa-sobre-lado)', borderRadius: '14px', padding: '8px 14px',
+        display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexDirection: lado === 'A' ? 'row' : 'row-reverse',
       }}
     >
-      <span aria-hidden style={{ fontSize: '15px', fontWeight: 600 }}>{lados[lado].nombre}</span>
-      <span aria-hidden className="num" style={{ fontSize: '30px', fontWeight: 700, lineHeight: 1.2 }}>{puntosDeCopa(marcador.oficial[lado])}</span>
+      {/* Una línea con «…»: un nombre largo nunca se monta sobre el puntaje ni cambia el alto reservado (aria-label entero). */}
+      <span aria-hidden style={{ fontSize: '15px', fontWeight: 600, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{lados[lado].nombre}</span>
+      <span aria-hidden className="num" style={{ flexShrink: 0, fontSize: '30px', fontWeight: 700, lineHeight: 1.2 }}>{puntosDeCopa(marcador.oficial[lado])}</span>
     </div>
   )
   return (
