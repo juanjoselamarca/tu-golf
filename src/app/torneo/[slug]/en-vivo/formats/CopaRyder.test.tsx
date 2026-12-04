@@ -221,3 +221,39 @@ describe('MarcadorDeLaCopa: alto reservable (la portada lo guarda mientras carga
     for (const l of lineas) expect(l.style.lineHeight).toBe('20px')
   })
 })
+
+describe('MarcadorDeLaCopa: la leyenda nunca pasa de dos líneas (Fable 3ª vuelta P2-2)', () => {
+  const conValor = [ruizCorrea, { ...perezRoss, valor: 2, capitanes: true }]
+  const m = copa.marcador!
+  const estados: Array<[string, CopaEnVivo]> = [
+    ['en juego', copa],
+    ['en juego con valores', { ...copa, matches: conValor, marcador: { ...m, puntosEnJuego: 7, puntosParaGanar: 4 } }],
+    ['decidida con valores', { ...copa, matches: conValor, marcador: { ...m, puntosEnJuego: 7, puntosParaGanar: 4, decidida: 'A' } }],
+    ['virtual', { ...copa, marcador: { ...m, enJuego: 0, sinEmpezar: 0, porCerrar: 2, virtual: 'A' } }],
+    ['virtual con valores', { ...copa, matches: conValor, marcador: { ...m, enJuego: 0, sinEmpezar: 0, porCerrar: 2, puntosEnJuego: 7, puntosParaGanar: 4, virtual: 'A' } }],
+    ['virtual empatada con valores', { ...copa, matches: conValor, marcador: { ...m, enJuego: 0, sinEmpezar: 0, porCerrar: 2, puntosEnJuego: 7, puntosParaGanar: 4, virtual: 'empate' } }],
+    ['matches por resolver con valores y tarjetas por cerrar', { ...copa, matches: conValor, marcador: { ...m, enJuego: 0, sinEmpezar: 0, sinTerminar: 1, porCerrar: 1, puntosEnJuego: 7, puntosParaGanar: 4 } }],
+  ]
+
+  it.each(estados)('%s: como mucho dos líneas', (_nombre, c) => {
+    render(<MarcadorDeLaCopa copa={c} />)
+    const lineas = screen.getAllByTestId('leyenda-del-marcador').at(-1)!.children
+    expect(lineas.length).toBeGreaterThan(0)
+    expect(lineas.length).toBeLessThanOrEqual(2)
+  })
+
+  it('copa virtual: el titular dice quién gana y no se pinta «Si terminara ahora»', () => {
+    render(<MarcadorDeLaCopa copa={estados[3][1]} />)
+    expect(screen.getByText('Junior gana · falta cerrar tarjetas')).toBeTruthy()
+    expect(screen.queryByLabelText(/Si terminara ahora/)).toBeNull()
+  })
+
+  it('la proyección va en una sola línea: sin envolver, con «…» si no cabe', () => {
+    render(<MarcadorDeLaCopa copa={copa} />)
+    const proyeccion = screen.getByTestId('proyeccion-de-la-copa')
+    expect(proyeccion.style.whiteSpace).toBe('nowrap')
+    expect(proyeccion.style.flexWrap).toBe('')
+    expect((proyeccion.lastElementChild as HTMLElement).style.textOverflow).toBe('ellipsis')
+  })
+})
+

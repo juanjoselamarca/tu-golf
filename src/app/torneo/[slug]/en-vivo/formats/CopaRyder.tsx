@@ -134,7 +134,6 @@ export default function CopaRyder({ copa, audiencia = 'player', cerrada = false,
   )
 }
 
-/** Marcador de la copa (tiras de los dos equipos + titular): también lo usa la portada del evento. */
 /** Alto de la tira de cada equipo (8 + 36 + 8). */
 export const ALTO_TIRA_DE_LA_COPA_PX = 52
 /** Separación entre las tiras y cada línea de la leyenda. */
@@ -142,13 +141,15 @@ const GAP_DEL_MARCADOR_PX = 6
 /** Alto de cada línea de la leyenda (titular, puntos, «Si terminara ahora»): fijo, para poder reservarlo. */
 const LINEA_DEL_MARCADOR_PX = 20
 /**
- * La leyenda reserva siempre dos líneas: titular + «Si terminara ahora» en juego, titular + puntos con la copa
- * decidida. Solo la copa virtual con puntaje personalizado suma una tercera (al cierre, nunca mientras se carga).
+ * La leyenda tiene como mucho dos líneas y las reserva siempre: titular + «Si terminara ahora» en juego; titular + lo
+ * que vale la copa (puntaje personalizado) decidida, virtual o con matches por resolver. La proyección no va con la
+ * copa virtual (el titular ya dice quién gana) ni junto a la línea de puntos (sería la tercera).
  */
 const ALTO_LEYENDA_DEL_MARCADOR_PX = LINEA_DEL_MARCADOR_PX * 2 + GAP_DEL_MARCADOR_PX
 /** Alto completo del marcador (tiras + leyenda): la portada lo reserva mientras el marcador carga (sin salto). */
 export const ALTO_DEL_MARCADOR_DE_LA_COPA_PX = ALTO_TIRA_DE_LA_COPA_PX + GAP_DEL_MARCADOR_PX + ALTO_LEYENDA_DEL_MARCADOR_PX
 
+/** Marcador de la copa (tiras de los dos equipos + titular + leyenda): también lo usa la portada del evento. */
 export function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
   const { lados, marcador } = copa
   if (!lados || !marcador) return null
@@ -156,8 +157,9 @@ export function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
   // Con puntaje personalizado: cuánto vale la copa, si el titular no lo dice ya (copa decidida o virtual).
   const puntos = lineaDePuntosDeLaCopa(copa)
   const caption = puntos !== titular ? puntos : null
-  // «Si terminara ahora» solo mientras la copa no está decidida.
-  const hayProyeccion = marcador.enJuego + marcador.porCerrar > 0 && !marcador.decidida
+  // «Si terminara ahora» solo mientras se juega: ni decidida ni virtual (el titular ya dice quién gana), y sin la línea
+  // de puntos al lado (el tope de la leyenda es de dos líneas).
+  const hayProyeccion = marcador.enJuego + marcador.porCerrar > 0 && !marcador.decidida && !marcador.virtual && !caption
   const tira = (lado: LadoDeCopa) => (
     <div
       aria-label={`${lados[lado].nombre}: ${puntosDeCopa(marcador.oficial[lado])} puntos`}
@@ -182,12 +184,14 @@ export function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
       {hayProyeccion && (
         <p
           aria-label={`Si terminara ahora: ${lados.A.nombre} ${puntosDeCopa(marcador.proyectado.A)}, ${lados.B.nombre} ${puntosDeCopa(marcador.proyectado.B)}`}
-          style={{ margin: 0, display: 'flex', justifyContent: 'center', alignItems: 'baseline', flexWrap: 'wrap', gap: '2px 8px', fontSize: '13px', lineHeight: `${LINEA_DEL_MARCADOR_PX}px` }}
+          // Una línea siempre (alto reservado): a 360 px con nombres largos se corta en «…» y el aria-label lo dice entero.
+          data-testid="proyeccion-de-la-copa"
+          style={{ margin: 0, display: 'flex', justifyContent: 'center', alignItems: 'baseline', gap: '8px', fontSize: '13px', lineHeight: `${LINEA_DEL_MARCADOR_PX}px`, whiteSpace: 'nowrap', minWidth: 0 }}
         >
-          <span aria-hidden style={{ fontSize: '11px', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-2)' }}>
+          <span aria-hidden style={{ flexShrink: 0, fontSize: '11px', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-2)' }}>
             Si terminara ahora
           </span>
-          <span aria-hidden className="num" style={{ fontVariantNumeric: 'tabular-nums', color: 'var(--text-2)' }}>
+          <span aria-hidden className="num" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', fontVariantNumeric: 'tabular-nums', color: 'var(--text-2)' }}>
             <span style={{ color: EQUIPO.A.texto, fontWeight: 600 }}>{lados.A.nombre} {puntosDeCopa(marcador.proyectado.A)}</span>
             {' · '}
             <span style={{ color: EQUIPO.B.texto, fontWeight: 600 }}>{lados.B.nombre} {puntosDeCopa(marcador.proyectado.B)}</span>
