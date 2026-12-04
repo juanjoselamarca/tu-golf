@@ -13,7 +13,6 @@ import { enlacesDeRondaLibre } from '@/components/ronda/OpcionesParaCompartir'
 import { haptic } from '@/lib/ronda/helpers'
 import { guardarParaSinSenal } from '@/lib/pwa/sin-senal'
 import { resultadoDelMatchDecidido } from '@/golf/ronda-libre/match-de-la-ronda'
-import { nombreCortoDeLaCancha } from '@/golf/courses/course-name'
 import type { TarjetaDeLaSalidaLocal } from '@/lib/ronda/salida-de-copa-local'
 import CopaRyder from '@/app/torneo/[slug]/en-vivo/formats/CopaRyder'
 import { PestanasDeLaTimba, PANEL_DE_PESTANA, ETIQUETAS_DE_EQUIPOS, type PestanaDeLaTimba } from '../../../components/timba/PestanasDeLaTimba'
@@ -97,7 +96,10 @@ export function VistaDeLaSalidaDeCopa({ ancla, slug, tarjetas, motores: enMontaj
   const abiertos = motores.filter(m => abierta(m, cerradas))
 
   const algunaCargando = motores.some(m => (m.loading || (!m.ronda && !m.loadError)) && !cerradas[m.codigo])
-  const firmaAbiertas = algunaCargando ? null : abiertos.map(m => m.codigo).join(',')
+  // Para salir a la copa cuentan también las propias «Sin cargar»: siguen siendo de este teléfono y sin cerrar, y salir
+  // las dejaría atrás (solo una tarjeta que anota otro es ajena).
+  const propiasPendientes = motores.filter(m => !cerradas[m.codigo] && !m.rondaCerrada && m.tarjeta.estado === 'anota')
+  const firmaAbiertas = algunaCargando ? null : propiasPendientes.map(m => m.codigo).join(',')
   useEffect(() => {
     informarAbiertas(firmaAbiertas == null ? null : firmaAbiertas.split(',').filter(Boolean))
   }, [firmaAbiertas, informarAbiertas])
@@ -178,7 +180,7 @@ export function VistaDeLaSalidaDeCopa({ ancla, slug, tarjetas, motores: enMontaj
       <GrupoScorerHeader
         currentHole={hoyo}
         modoLabel={guia.modoLabel}
-        courseName={nombreCortoDeLaCancha(guia.ronda.course_name)}
+        courseName={guia.ronda.course_name}
         anotadorNombre={guia.anotadorNombre}
         maxThru={thru}
         totalHoles={guia.totalHoles}
