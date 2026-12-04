@@ -21,6 +21,8 @@ async function tarjetaIndividual(ctx: BrowserContext, b: Bitacora, ev: Evento, v
     if (!(await p.getByText('OUT', { exact: true }).count())) falla('La tarjeta individual del Ryder no se abrió')
     await foto(p, `72-ryder-tarjeta-${visor}`)
   } catch (e) {
+    // Foto de lo que había en pantalla: sin ella el hallazgo no dice si faltó la tabla o solo tardó.
+    await foto(p, `72-ryder-tabla-${visor}-falla`).catch(() => {})
     falla(`No se pudo revisar la tabla individual del Ryder: ${String(e).slice(0, 160)}`)
   }
   await p.close()
