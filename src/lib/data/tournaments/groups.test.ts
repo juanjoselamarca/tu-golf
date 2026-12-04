@@ -5,6 +5,7 @@ import {
   createGroup,
   deleteGroup,
   setGroupTeeTime,
+  setGroupsAnotador,
   assignPlayerToGroup,
   teeTimeDesdeHoraLocal,
 } from './groups'
@@ -69,13 +70,50 @@ describe('deleteGroup', () => {
 })
 
 describe('setGroupTeeTime', () => {
-  it('actualiza tee_time del grupo por id', async () => {
-    const eq = vi.fn().mockResolvedValue({ error: null })
+  const montar = (filas: Array<{ id: string }>) => {
+    const select = vi.fn().mockResolvedValue({ data: filas, error: null })
+    const eq = vi.fn().mockReturnValue({ select })
     const update = vi.fn().mockReturnValue({ eq })
     mockFrom.mockReturnValue({ update })
+    return { update, eq }
+  }
+
+  it('actualiza tee_time del grupo por id', async () => {
+    const { update, eq } = montar([{ id: 'g1' }])
     await setGroupTeeTime(mockSupabase, 'g1', '2026-01-01T09:10:00')
     expect(update).toHaveBeenCalledWith({ tee_time: '2026-01-01T09:10:00' })
     expect(eq).toHaveBeenCalledWith('id', 'g1')
+  })
+
+  it('si no tocó ninguna fila (sin permiso) no lo da por guardado', async () => {
+    montar([])
+    await expect(setGroupTeeTime(mockSupabase, 'g1', '2026-01-01T09:10:00')).rejects.toThrow('No se guardó la hora de salida.')
+  })
+})
+
+describe('setGroupsAnotador', () => {
+  const montar = (filas: Array<{ id: string }>) => {
+    const select = vi.fn().mockResolvedValue({ data: filas, error: null })
+    const is = vi.fn().mockReturnValue({ select })
+    const inn = vi.fn().mockReturnValue({ is })
+    const update = vi.fn().mockReturnValue({ in: inn })
+    mockFrom.mockReturnValue({ update })
+    return { update, inn, is }
+  }
+
+  it('pone el anotador en esos grupos, solo si todavía no tienen tarjeta', async () => {
+    const { update, inn, is } = montar([{ id: 'g1' }, { id: 'g2' }])
+    await setGroupsAnotador(mockSupabase, ['g1', 'g2'], 'u-a')
+    expect(update).toHaveBeenCalledWith({ anotador_user_id: 'u-a' })
+    expect(inn).toHaveBeenCalledWith('id', ['g1', 'g2'])
+    expect(is).toHaveBeenCalledWith('ronda_libre_id', null)
+  })
+
+  it('sin grupos no llama a la base; sin filas tocadas no lo da por guardado', async () => {
+    await setGroupsAnotador(mockSupabase, [], 'u-a')
+    expect(mockFrom).not.toHaveBeenCalled()
+    montar([])
+    await expect(setGroupsAnotador(mockSupabase, ['g1'], null)).rejects.toThrow('No se guardó el anotador.')
   })
 })
 

@@ -1,0 +1,67 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import { GroupsSection } from './GroupsSection'
+
+type Props = Parameters<typeof GroupsSection>[0]
+const grupo = (id: string, anotador: string | null, ids = ['a', 'b']) => ({
+  id, name: `Match ${id}`, tee_time: '2026-12-10T11:00:00.000Z', sort_order: 0, ronda_libre_id: null, anotador_user_id: anotador,
+  players: ids.map((p) => ({ id: `gp-${id}-${p}`, player_id: `${id}-${p}`, playerName: `J ${p}` })),
+})
+const anotador = { candidatos: new Map(), nombres: new Map(), elegir: vi.fn(async () => {}), guardando: null }
+const props = (over: Partial<Props> = {}): Props => ({
+  tournamentStatus: 'open', groups: [grupo('1', 'u-a'), grupo('2', null), grupo('3', null), grupo('4', null, [])],
+  newGroupName: '', setNewGroupName: vi.fn(), newGroupTeeTime: '', setNewGroupTeeTime: vi.fn(),
+  creatingGroup: false, onCreateGroup: vi.fn(),
+  teeStartTime: '08:00', setTeeStartTime: vi.fn(), teeInterval: 10, setTeeInterval: vi.fn(),
+  generatingTees: false, onGenerateTeeTimes: vi.fn(), gruposPorSalida: 2, setGruposPorSalida: vi.fn(),
+  onSetTeeTime: vi.fn(async () => true), anotador, esMatchPlay: true,
+  onDeleteGroup: vi.fn(), notaGruposFijos: null, isTeam: false, teamSize: 2, handicapDeParejas: null,
+  ...over,
+})
+
+describe('GroupsSection', () => {
+  it('match play: toda la sección dice «match»', () => {
+    render(<GroupsSection {...props()} />)
+    expect(screen.getByRole('heading', { name: 'Matches (4)' })).toBeTruthy()
+    expect(screen.getByText('Nombre del match')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Crear match' })).toBeTruthy()
+    expect(screen.getByLabelText('Matches por salida')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Generar horarios (4 matches)' })).toBeTruthy()
+  })
+
+  it('con algunos anotadores elegidos dice cuántos faltan (los grupos vacíos no cuentan)', () => {
+    render(<GroupsSection {...props()} />)
+    expect(screen.getByRole('status').textContent).toBe('Falta elegir quién anota 2 matches. Para iniciar, todos con anotador o ninguno.')
+  })
+
+  it('con todos o con ninguno no dice nada', () => {
+    const { unmount } = render(<GroupsSection {...props({ groups: [grupo('1', null), grupo('2', null)] })} />)
+    expect(screen.queryByRole('status')).toBeNull()
+    unmount()
+    render(<GroupsSection {...props({ groups: [grupo('1', 'u-a'), grupo('2', 'u-a')] })} />)
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('antes de iniciar la hora de cada grupo se edita; con los grupos fijos solo se lee y no se elige anotador', () => {
+    const { unmount } = render(<GroupsSection {...props()} />)
+    expect((screen.getByLabelText('Hora de salida de Match 1') as HTMLInputElement).value).toBe('08:00')
+    expect(screen.getByLabelText('Quién anota Match 1')).toBeTruthy()
+    unmount()
+    render(<GroupsSection {...props({ tournamentStatus: 'in_progress', notaGruposFijos: 'El torneo ya empezó.', anotador: null })} />)
+    expect(screen.queryByLabelText('Hora de salida de Match 1')).toBeNull()
+    expect(screen.queryByLabelText('Quién anota Match 1')).toBeNull()
+    expect(screen.getAllByText('08:00').length).toBe(4)
+    expect(screen.queryByLabelText('Matches por salida')).toBeNull()
+  })
+
+  it('stroke play y equipos conservan sus palabras', () => {
+    const { unmount } = render(<GroupsSection {...props({ esMatchPlay: false })} />)
+    expect(screen.getByRole('button', { name: 'Crear grupo' })).toBeTruthy()
+    expect(screen.getByLabelText('Grupos por salida')).toBeTruthy()
+    unmount()
+    render(<GroupsSection {...props({ esMatchPlay: false, isTeam: true })} />)
+    expect(screen.getByRole('button', { name: 'Crear equipo' })).toBeTruthy()
+    expect(screen.getByLabelText('Equipos por salida')).toBeTruthy()
+  })
+})

@@ -96,6 +96,8 @@ export interface StartGroup {
   handicap_comite?: number | null
   /** Quién anota la tarjeta del grupo, o null: cada jugador anota su fila. */
   anotador_user_id?: string | null
+  /** Su hora de salida: el anotador sale con el grupo (`motivoAnotadores`). */
+  tee_time?: string | null
 }
 
 /** Lo que la ronda 1 necesita de la tarjeta compartida (sale de `fetchRoundPlayConfig`). */
@@ -141,7 +143,7 @@ export async function fetchStartGroups(
 ): Promise<{ groups: StartGroup[]; error: unknown }> {
   const { data, error } = await svc
     .from('tournament_groups')
-    .select('id, name, ronda_libre_id, handicap_comite, anotador_user_id, tournament_group_players(id, player_id, jugador_ronda_id)')
+    .select('id, name, tee_time, ronda_libre_id, handicap_comite, anotador_user_id, tournament_group_players(id, player_id, jugador_ronda_id)')
     .eq('tournament_id', tournamentId)
     // El orden del panel (orden-de-grupos.ts): `sort_order` puede repetirse, el id desempata.
     .order('sort_order', { ascending: true })
@@ -152,6 +154,7 @@ export async function fetchStartGroups(
     ronda_libre_id: g.ronda_libre_id as string | null,
     handicap_comite: (g.handicap_comite as number | null) ?? null,
     anotador_user_id: (g.anotador_user_id as string | null) ?? null,
+    tee_time: (g.tee_time as string | null) ?? null,
     players: (g.tournament_group_players as StartGroup['players']) || [],
   }))
   return { groups, error }

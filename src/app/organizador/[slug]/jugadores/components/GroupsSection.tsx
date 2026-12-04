@@ -8,6 +8,8 @@ import { HandicapDeParejaCampo } from './HandicapDeParejaCampo'
 import type { GuardarHandicap, HandicapDePareja } from '../hooks/useHandicapDeParejas'
 import type { AnotadorDeGrupos } from '../hooks/useAnotadorDeGrupos'
 import { AnotadorDelGrupoCampo } from './AnotadorDelGrupoCampo'
+import { HoraDelGrupoCampo } from './HoraDelGrupoCampo'
+import { MAX_GRUPOS_POR_SALIDA } from '@/golf/torneo/salidas'
 
 interface Props {
   tournamentStatus: string
@@ -27,11 +29,11 @@ interface Props {
   /** Cuántos grupos comparten hora al generar (los que la comparten se anotan en una pantalla). */
   gruposPorSalida: number
   setGruposPorSalida: (v: number) => void
-  /** La hora de un grupo, a mano («HH:MM»; vacío = sin hora). */
-  onSetTeeTime: (groupId: string, hhmm: string) => void
+  /** La hora de un grupo, a mano («HH:MM»). false = no se guardó. */
+  onSetTeeTime: (groupId: string, hhmm: string) => Promise<boolean>
   /** Quién anota cada grupo, antes de iniciar. null = ya no se elige acá (torneo iniciado). */
   anotador: AnotadorDeGrupos | null
-  /** Match play: cada grupo es un match (rotula «Matches por salida»). */
+  /** Match play: cada grupo es un match (toda la sección dice «match»). */
   esMatchPlay: boolean
   onDeleteGroup: (groupId: string) => void
   /** Con los grupos fijos (`notaDeGruposFijos`), por qué: no se crean grupos ni se borra uno con tarjeta o
@@ -64,10 +66,17 @@ export function GroupsSection({
   onDeleteGroup, notaGruposFijos,
   isTeam, teamSize, handicapDeParejas,
 }: Props) {
-  const noun = isTeam ? 'equipo' : 'grupo'
+  // Una sola palabra para la sección entera: en match play cada grupo es un match; en equipos, un equipo.
+  const noun = esMatchPlay ? 'match' : isTeam ? 'equipo' : 'grupo'
+  const nouns = esMatchPlay ? 'matches' : `${noun}s`
+  const Nouns = nouns[0].toUpperCase() + nouns.slice(1)
+  // Anotador: todo o nada (`motivoAnotadores`). Con algunos elegidos y otros no, se dice acá cuántos faltan.
+  const conJugadores = groups.filter((g) => g.players.length > 0)
+  const sinAnotador = conJugadores.filter((g) => !g.anotador_user_id).length
+  const faltaAnotador = anotador != null && sinAnotador > 0 && sinAnotador < conJugadores.length
   // Con el torneo en juego la hora decide qué tarjetas se anotan juntas: se muestra, no se cambia.
   const horaEditable = tournamentStatus !== 'closed' && !notaGruposFijos
-  const rotuloPorSalida = esMatchPlay ? 'Matches por salida' : isTeam ? 'Equipos por salida' : 'Grupos por salida'
+  const rotuloPorSalida = `${Nouns} por salida`
   return (
     <div
       style={{
@@ -80,7 +89,7 @@ export function GroupsSection({
       }}
     >
       <h2 style={{ fontFamily: '"Playfair Display", serif', fontSize: '20px', color: 'var(--text)', margin: isTeam ? '0 0 6px' : '0 0 20px' }}>
-        {isTeam ? `Equipos (${groups.length})` : `Grupos de salida (${groups.length})`}
+        {esMatchPlay ? `Matches (${groups.length})` : isTeam ? `Equipos (${groups.length})` : `Grupos de salida (${groups.length})`}
       </h2>
       {isTeam && (
         <div style={{ fontSize: '13px', color: 'var(--text-2)', margin: '0 0 20px' }}>
@@ -99,7 +108,7 @@ export function GroupsSection({
             <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-2)', marginBottom: '6px' }}>Nombre del {noun}</label>
             <input
               type="text"
-              placeholder={isTeam ? 'Ej: Equipo 1' : 'Ej: Grupo 1'}
+              placeholder={esMatchPlay ? 'Ej: Match 1' : isTeam ? 'Ej: Equipo 1' : 'Ej: Grupo 1'}
               value={newGroupName}
               onChange={(e) => setNewGroupName(e.target.value)}
               style={{ ...inputStyle, width: '100%' }}
@@ -166,9 +175,9 @@ export function GroupsSection({
               id="grupos-por-salida"
               type="number"
               value={gruposPorSalida}
-              onChange={(e) => setGruposPorSalida(Math.min(4, Math.max(1, parseInt(e.target.value) || 1)))}
+              onChange={(e) => setGruposPorSalida(Math.min(MAX_GRUPOS_POR_SALIDA, Math.max(1, parseInt(e.target.value) || 1)))}
               min={1}
-              max={4}
+              max={MAX_GRUPOS_POR_SALIDA}
               style={{ ...inputStyle, width: '80px' }}
             />
           </div>
@@ -190,7 +199,7 @@ export function GroupsSection({
               whiteSpace: 'nowrap',
             }}
           >
-            {generatingTees ? 'Generando...' : `Generar horarios (${groups.length} ${noun}${groups.length !== 1 ? 's' : ''})`}
+            {generatingTees ? 'Generando...' : `Generar horarios (${groups.length} ${groups.length !== 1 ? nouns : noun})`}
           </button>
         </div>
       )}
@@ -228,6 +237,11 @@ export function GroupsSection({
               </button>
             </div>
           )}
+          {faltaAnotador && (
+            <p role="status" style={{ fontSize: '13px', color: 'var(--text)', margin: 0 }}>
+              Falta elegir quién anota {sinAnotador} {sinAnotador !== 1 ? nouns : noun}. Para iniciar, todos con anotador o ninguno.
+            </p>
+          )}
           {groups.map((g) => (
             <div
               key={g.id}
@@ -257,17 +271,13 @@ export function GroupsSection({
                 </span>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   {horaEditable ? (
-                    <input
-                      type="time"
-                      aria-label={`Hora de salida de ${g.name}`}
+                    <HoraDelGrupoCampo
                       // La clave trae la hora guardada: al releer los grupos el campo muestra lo que quedó en la base.
                       key={g.tee_time ?? 'sin-hora'}
-                      defaultValue={(g.tee_time?.includes('T') ? horaDeSalidaEnChile(g.tee_time) : g.tee_time) ?? ''}
-                      onBlur={(e) => {
-                        const antes = (g.tee_time?.includes('T') ? horaDeSalidaEnChile(g.tee_time) : g.tee_time) ?? ''
-                        if (e.target.value !== antes) onSetTeeTime(g.id, e.target.value)
-                      }}
-                      style={{ ...inputStyle, width: '112px', minHeight: '44px', fontFamily: 'monospace', color: 'var(--brand-on-bg)' }}
+                      grupoId={g.id}
+                      nombre={g.name}
+                      guardada={(g.tee_time?.includes('T') ? horaDeSalidaEnChile(g.tee_time) : g.tee_time) ?? ''}
+                      onGuardar={onSetTeeTime}
                     />
                   ) : g.tee_time && (
                     <span style={{ fontSize: '12px', color: 'var(--brand-on-bg)', fontFamily: 'monospace' }}>
@@ -306,6 +316,7 @@ export function GroupsSection({
                   nombre={g.name}
                   anotadorUserId={g.anotador_user_id ?? null}
                   candidatos={anotador.candidatos.get(g.id) ?? []}
+                  nombreDelElegido={g.anotador_user_id ? anotador.nombres.get(g.anotador_user_id) ?? null : null}
                   guardando={anotador.guardando === g.id}
                   enEspera={anotador.guardando != null && anotador.guardando !== g.id}
                   onElegir={anotador.elegir}

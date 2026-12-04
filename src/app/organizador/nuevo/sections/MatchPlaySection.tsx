@@ -10,7 +10,7 @@
 import { useEffect } from 'react'
 import { LIST_ITEM_KEY, listPatchFrom } from '@/lib/draft/list-markers'
 import type { TournamentConfig, MatchPlayConfig, CategoryConfig } from '@/lib/draft/types'
-import { categoriasDeUnaCopa, categoriasSinCopa, COPY_POR_EQUIPOS, esCopaPorEquipos } from '@/golf/torneo/copa-por-equipos'
+import { categoriasDeUnaCopa, categoriasSinCopa, COPY_POR_EQUIPOS, esCopaPorEquipos, nombresDeEquiposValidos } from '@/golf/torneo/copa-por-equipos'
 import type { ApplyChangeManual } from '../hooks/useDraftActions'
 import { InlineFieldError, useFieldErrors } from '../components/InlineFieldError'
 import { newCategory } from './CategoriasSection'
@@ -97,6 +97,11 @@ export function MatchPlaySection({ config, applyChange }: MatchPlaySectionProps)
               <InlineFieldError state={fieldError(`categories.${idx}.name`)} />
             </div>
           ))}
+          {!nombresDeEquiposValidos(cats) && (
+            <p role="alert" style={{ gridColumn: '1 / -1', margin: 0, fontSize: 13, color: 'var(--error-fg)' }}>
+              Cada equipo necesita un nombre distinto.
+            </p>
+          )}
         </div>
       ) : (
         <div style={fieldStyle}>

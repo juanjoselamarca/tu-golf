@@ -23,6 +23,9 @@ export function gruposPorSalidaPorDefecto(formato: string | null | undefined, ta
  * La hora «HH:MM» de cada grupo, en orden: `gruposPorSalida` grupos comparten hora y la siguiente salida parte
  * `intervaloMin` después. Los que comparten hora son la misma salida (`mismaSalida`): se anotan en una pantalla.
  */
+/** Tope de grupos que comparten una hora: una salida es a lo más un fourball de matches o cuatro parejas. */
+export const MAX_GRUPOS_POR_SALIDA = 4
+
 export function horasDeSalida(cuantos: number, inicio: string, intervaloMin: number, gruposPorSalida: number): string[] {
   const [h0, m0] = inicio.split(':').map(Number)
   const porSalida = Math.max(1, Math.floor(gruposPorSalida) || 1)

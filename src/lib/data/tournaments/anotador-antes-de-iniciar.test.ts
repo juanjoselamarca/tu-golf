@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { candidatosAAnotar, gruposQueTomanElAnotador, COPY_ANOTA_EL_ORGANIZADOR } from './anotador-antes-de-iniciar'
+import { candidatosAAnotar, gruposQueTomanElAnotador, nombresPorCuenta, COPY_ANOTA_EL_ORGANIZADOR } from './anotador-antes-de-iniciar'
 import { motivoAnotadores } from './motivo-para-no-iniciar'
 
 const H8 = '2026-12-10T11:00:00.000Z'
@@ -44,10 +44,54 @@ describe('candidatosAAnotar', () => {
     const gs = grupos()
     for (const [grupoId, lista] of candidatosAAnotar(gs, inscritos, 'org')) {
       for (const c of lista) {
-        const conAnotador = gs.map((g) => ({ ...g, anotador_user_id: g.id === grupoId ? c.userId : 'u-a' }))
+        const conAnotador = gs.map((g) => ({ ...g, anotador_user_id: g.id === grupoId ? c.userId : 'org' }))
         expect(motivoAnotadores(inscritos, conAnotador, 'org')).toBeNull()
       }
     }
+  })
+
+  it('y el inicio NO acepta a quien no es candidato: un jugador de otra salida', () => {
+    const gs = grupos().map((g) => ({ ...g, anotador_user_id: 'u-a' }))
+    expect(motivoAnotadores(inscritos, gs, 'org')).toBe('El anotador de "Match 3" no sale con ese grupo. Elige a alguien de su salida.')
+  })
+})
+
+describe('el anotador elegido que después deja de salir con el grupo', () => {
+  const elegidos = () => [grupo('1', H8, ['a', 'b'], 'u-a'), grupo('2', H8, ['c', 'd'], 'u-a'), grupo('3', H810, ['e', 'f'], 'u-e')]
+
+  it('elegido en su salida: inicia', () => {
+    expect(motivoAnotadores(inscritos, elegidos(), 'org')).toBeNull()
+  })
+
+  it('al match le cambian la hora: su anotador quedó en otra salida y no inicia', () => {
+    const gs = elegidos().map((g) => (g.id === '2' ? { ...g, tee_time: H810 } : g))
+    expect(motivoAnotadores(inscritos, gs, 'org')).toBe('El anotador de "Match 2" no sale con ese grupo. Elige a alguien de su salida.')
+  })
+
+  it('al anotador lo mueven a otra salida: los grupos que anotaba no inician', () => {
+    const gs = [grupo('1', H8, ['b']), grupo('2', H8, ['c', 'd']), grupo('3', H810, ['e', 'f', 'a'])]
+      .map((g, k) => ({ ...g, anotador_user_id: k < 2 ? 'u-a' : 'u-e' }))
+    expect(motivoAnotadores(inscritos, gs, 'org')).toBe('El anotador de "Match 1", "Match 2" no sale con ese grupo. Elige a alguien de su salida.')
+  })
+
+  it('sin hora, anota solo alguien del mismo grupo (o el organizador)', () => {
+    const gs = [grupo('1', null, ['a', 'b'], 'u-a'), grupo('2', null, ['c', 'd'], 'u-a')]
+    expect(motivoAnotadores(inscritos, gs, 'org')).toMatch(/^El anotador de "Match 2" no sale con ese grupo/)
+    expect(motivoAnotadores(inscritos, gs.map((g) => ({ ...g, anotador_user_id: 'org' })), 'org')).toBeNull()
+  })
+
+  it('una lectura sin la hora (campo ausente) no inventa el bloqueo', () => {
+    const gs = elegidos().map(({ tee_time: _t, ...g }) => ({ ...g, anotador_user_id: 'u-a' }))
+    expect(motivoAnotadores(inscritos, gs, 'org')).toBeNull()
+  })
+})
+
+describe('nombresPorCuenta', () => {
+  it('nombra a cada cuenta que juega en algún grupo y al organizador', () => {
+    const n = nombresPorCuenta(grupos(), inscritos, 'org')
+    expect(n.get('u-e')).toBe('J e')
+    expect(n.get('org')).toBe(COPY_ANOTA_EL_ORGANIZADOR)
+    expect(n.get('u-nadie')).toBeUndefined()
   })
 })
 

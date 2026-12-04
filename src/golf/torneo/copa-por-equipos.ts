@@ -2,10 +2,11 @@
 //
 // Copa por equipos (tipo Ryder) en el editor de torneos. FUENTE ÚNICA de la regla del editor, que es la MISMA del
 // motor (`ladosDeLaCopa`, src/lib/data/tournaments/copa.ts): un torneo de match play con EXACTAMENTE dos categorías es
-// una copa, y esas dos categorías son sus equipos. El editor las muestra como «Equipos» para que el organizador no
+// una copa, y esas dos categorías son sus equipos. `esCopaPorEquipos` es el predicado de todos: editor, inicio y hoja. El editor las muestra como «Equipos» para que el organizador no
 // tenga que saber ese detalle: elige «Por equipos (copa)» y escribe los dos nombres.
 
-export const FORMATO_MATCH_PLAY = 'match_play'
+import { isMatchPlayFormat } from '@/golf/formats'
+
 export const EQUIPOS_DE_UNA_COPA = 2
 export const COPY_POR_EQUIPOS = 'Por equipos (copa)'
 
@@ -14,7 +15,18 @@ export type CategoriaDelBorrador = { id: string; name: string }
 
 /** ¿El borrador es una copa por equipos? Match play con exactamente dos categorías (la regla del motor). */
 export function esCopaPorEquipos(formato: string | null | undefined, categorias: ReadonlyArray<unknown> | null | undefined): boolean {
-  return formato === FORMATO_MATCH_PLAY && (categorias?.length ?? 0) === EQUIPOS_DE_UNA_COPA
+  return isMatchPlayFormat(formato) && (categorias?.length ?? 0) === EQUIPOS_DE_UNA_COPA
+}
+
+/** ¿Los dos equipos tienen nombre y son distintos? (sin mirar mayúsculas ni espacios de más). */
+export function nombresDeEquiposValidos(categorias: ReadonlyArray<CategoriaDelBorrador>): boolean {
+  const nombres = categorias.map((c) => c.name.trim().toLocaleLowerCase('es'))
+  return nombres.every((n) => n.length > 0) && new Set(nombres).size === nombres.length
+}
+
+/** ¿Agregar una categoría más convertiría el borrador en copa sin que el organizador lo elija? */
+export function agregarCategoriaLoHariaCopa(formato: string | null | undefined, categorias: ReadonlyArray<unknown> | null | undefined): boolean {
+  return isMatchPlayFormat(formato) && (categorias?.length ?? 0) === EQUIPOS_DE_UNA_COPA - 1
 }
 
 /**

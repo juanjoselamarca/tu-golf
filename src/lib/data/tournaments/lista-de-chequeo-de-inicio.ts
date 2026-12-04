@@ -9,6 +9,7 @@
 
 import { inscritoAprobado } from '@/golf/tournament-status'
 import { isMatchPlayFormat, isTeamFormat } from '@/golf/formats'
+import { esCopaPorEquipos } from '@/golf/torneo/copa-por-equipos'
 import { motivoTamanoDeEquipo } from '@/golf/torneo/gestion-en-juego'
 import type { InscritoConIndice } from '@/golf/core/compute-player-course-hcp'
 import {
@@ -28,7 +29,6 @@ import {
   type JugadorParaIniciar,
   type TorneoParaIniciarMotivo,
 } from './motivo-para-no-iniciar'
-import { ladosDeLaCopa } from './copa'
 
 /** La pestaña del panel donde se arregla un ítem (`PestanaDelPanel`; acá como texto para no depender de la UI). */
 export type PasoDondeSeArregla = 'inscritos' | 'grupos'
@@ -135,14 +135,15 @@ export function listaDeChequeoDeInicio({
   }
 
   // Copa por equipos: uno de cada equipo en cada match (solo si los matches ya están completos: un ítem a la vez).
-  const esCopa = esMatch && ladosDeLaCopa(torneo.categorias ?? []) != null
+  const esCopa = esCopaPorEquipos(format, torneo.categorias)
   if (esCopa && motivoArmado == null && conJugadores.length > 0) {
     const motivoEquipos = motivoEquiposDeLaCopa(format, aprobados, grupos, torneo.categorias)
     items.push({
       clave: 'equipos_de_la_copa',
       ok: motivoEquipos == null,
       bloquea: motivoEquipos != null,
-      titulo: motivoEquipos == null ? 'Un jugador de cada equipo por match' : 'Match con dos del mismo equipo',
+      // El detalle dice cuál de los dos casos es (un jugador sin equipo o dos del mismo en un match).
+      titulo: motivoEquipos == null ? 'Un jugador de cada equipo por match' : 'Revisa los equipos',
       detalle: motivoEquipos,
       // El equipo de un jugador se cambia en su fila de la lista de inscritos.
       pestana: 'inscritos',

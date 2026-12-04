@@ -101,6 +101,15 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     }
   }
 
+  /**
+   * El día de una hora escrita a mano: el mismo de las salidas que ya tienen hora. Dos grupos «a las 8:20» son una
+   * salida solo si es el mismo instante (`mismaSalida`), y la fecha del torneo pudo cambiar después de generarlas.
+   */
+  const diaDeLasSalidas = (salvo?: string): string => {
+    const otra = groups.find((g) => g.id !== salvo && g.tee_time?.includes('T'))?.tee_time
+    return otra ? hoyEnChile(new Date(otra)) : tournament.date_start || hoyEnChile()
+  }
+
   const handleCreateGroup = async () => {
     // Con los grupos fijos nadie puede poblar un grupo nuevo (#810).
     if (gruposFijos) { avisarGruposFijos(); return }
@@ -108,10 +117,7 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     setCreatingGroup(true)
     // Convierte "HH:MM" a TIMESTAMPTZ usando la fecha del torneo.
     let teeTimeValue: string | null = null
-    if (newGroupTeeTime) {
-      const dateBase = tournament.date_start || hoyEnChile()
-      teeTimeValue = teeTimeDesdeHoraLocal(dateBase, newGroupTeeTime)
-    }
+    if (newGroupTeeTime) teeTimeValue = teeTimeDesdeHoraLocal(diaDeLasSalidas(), newGroupTeeTime)
     try {
       await createGroup(createClient(), {
         tournamentId: tournament.id,
@@ -141,16 +147,19 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     await fetchGroups()
   }
 
-  /** La hora de UN grupo, escrita a mano en su tarjeta («HH:MM»; vacío = sin hora). */
-  const handleSetTeeTime = async (groupId: string, hhmm: string) => {
-    if (gruposFijos) { avisarGruposFijos(); return }
+  /** La hora de UN grupo, escrita a mano en su tarjeta («HH:MM»). false = no se guardó. */
+  const handleSetTeeTime = async (groupId: string, hhmm: string): Promise<boolean> => {
+    if (gruposFijos) { avisarGruposFijos(); return false }
+    let guardada = true
     try {
-      const dateBase = tournament.date_start || hoyEnChile()
-      await setGroupTeeTime(createClient(), groupId, hhmm ? teeTimeDesdeHoraLocal(dateBase, hhmm) : null)
+      await setGroupTeeTime(createClient(), groupId, teeTimeDesdeHoraLocal(diaDeLasSalidas(groupId), hhmm))
     } catch (e) {
-      showError('No se guardó la hora', e instanceof Error ? e.message : 'Intenta de nuevo.')
+      guardada = false
+      captureError(e, { context: 'organizador.jugadores.hora-de-grupo', meta: { groupId } })
+      showError('No se guardó la hora', 'Revisa tu conexión e intenta de nuevo.')
     }
     await fetchGroups()
+    return guardada
   }
 
   const handleGenerateTeeTimes = async () => {

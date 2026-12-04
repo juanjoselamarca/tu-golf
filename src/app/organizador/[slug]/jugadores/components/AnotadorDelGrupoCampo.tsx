@@ -1,6 +1,6 @@
 'use client'
 
-import { COPY_SIN_ANOTADOR, type CandidatoAAnotar } from '@/lib/data/tournaments/anotador-antes-de-iniciar'
+import { COPY_NO_SALE_CON_EL_GRUPO, COPY_SIN_ANOTADOR, type CandidatoAAnotar } from '@/lib/data/tournaments/anotador-antes-de-iniciar'
 import { inputStyle } from '../styles'
 
 interface Props {
@@ -8,6 +8,8 @@ interface Props {
   nombre: string
   anotadorUserId: string | null
   candidatos: readonly CandidatoAAnotar[]
+  /** El nombre del anotador guardado, para mostrarlo también cuando ya no sale con este grupo. */
+  nombreDelElegido: string | null
   guardando: boolean
   /** Otro grupo se está guardando: este espera. */
   enEspera: boolean
@@ -15,7 +17,7 @@ interface Props {
 }
 
 /** «Anota»: quién lleva la tarjeta del grupo. Antes de iniciar, en el paso Grupos. */
-export function AnotadorDelGrupoCampo({ grupoId, nombre, anotadorUserId, candidatos, guardando, enEspera, onElegir }: Props) {
+export function AnotadorDelGrupoCampo({ grupoId, nombre, anotadorUserId, candidatos, nombreDelElegido, guardando, enEspera, onElegir }: Props) {
   const fuera = anotadorUserId != null && !candidatos.some((c) => c.userId === anotadorUserId)
   return (
     <label style={{ display: 'block', marginTop: '10px', fontSize: '12px', color: 'var(--text-2)' }}>
@@ -33,8 +35,13 @@ export function AnotadorDelGrupoCampo({ grupoId, nombre, anotadorUserId, candida
           <option key={c.userId} value={c.userId}>{c.grupo ? `${c.nombre} · ${c.grupo}` : c.nombre}</option>
         ))}
         {/* Quedó elegido alguien que ya no sale con este grupo (cambió la hora o el grupo): se muestra, no se esconde. */}
-        {fuera && <option value={anotadorUserId}>Alguien de otra salida</option>}
+        {fuera && <option value={anotadorUserId}>{nombreDelElegido ?? 'Alguien'} · {COPY_NO_SALE_CON_EL_GRUPO}</option>}
       </select>
+      {fuera && (
+        <span role="alert" style={{ display: 'block', marginTop: '6px', fontSize: '12px', color: 'var(--error-fg)' }}>
+          Elige a alguien de esta salida para poder iniciar.
+        </span>
+      )}
     </label>
   )
 }

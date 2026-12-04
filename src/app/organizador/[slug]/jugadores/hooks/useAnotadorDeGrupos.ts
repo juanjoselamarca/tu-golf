@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase'
 import { useToast } from '@/hooks/useToast'
 import { captureError } from '@/lib/error-tracking'
 import { setGroupsAnotador } from '@/lib/data/tournaments/groups'
-import { candidatosAAnotar, gruposQueTomanElAnotador, type CandidatoAAnotar } from '@/lib/data/tournaments/anotador-antes-de-iniciar'
+import { candidatosAAnotar, gruposQueTomanElAnotador, nombresPorCuenta, type CandidatoAAnotar } from '@/lib/data/tournaments/anotador-antes-de-iniciar'
 import type { Player, TournamentGroup } from '../types'
 
 interface Args {
@@ -17,6 +17,8 @@ interface Args {
 
 export interface AnotadorDeGrupos {
   candidatos: ReadonlyMap<string, CandidatoAAnotar[]>
+  /** Nombre por cuenta: el del anotador guardado aunque ya no sea candidato de ese grupo. */
+  nombres: ReadonlyMap<string, string>
   /** `userId` null = sin anotador (cada jugador la suya). */
   elegir: (grupoId: string, userId: string | null) => Promise<void>
   /** El grupo cuyo anotador se está guardando (los demás esperan). */
@@ -28,6 +30,7 @@ export function useAnotadorDeGrupos({ groups, players, organizerId, activo, fetc
   const { showError } = useToast()
   const [guardando, setGuardando] = useState<string | null>(null)
   const candidatos = useMemo(() => candidatosAAnotar(groups, players, organizerId), [groups, players, organizerId])
+  const nombres = useMemo(() => nombresPorCuenta(groups, players, organizerId), [groups, players, organizerId])
 
   const elegir = async (grupoId: string, userId: string | null) => {
     if (guardando) return
@@ -44,5 +47,5 @@ export function useAnotadorDeGrupos({ groups, players, organizerId, activo, fetc
     }
   }
 
-  return activo ? { candidatos, elegir, guardando } : null
+  return activo ? { candidatos, nombres, elegir, guardando } : null
 }

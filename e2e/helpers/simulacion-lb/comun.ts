@@ -51,10 +51,10 @@ export async function crearGrupos(p: Page, b: Bitacora, nombres: string[], horas
   for (const [k, n] of nombres.entries()) {
     // «Hora de salida (opc.)»: el input no tiene nombre accesible (hallazgo a11y); va justo después del nombre. Con la
     // misma hora, dos parejas son una salida y el organizador puede darle las dos tarjetas a un mismo anotador.
-    if (horas[k]) await p.getByRole('textbox', { name: /^Ej: (Grupo|Equipo) 1$/ }).locator('xpath=following::input[1]').fill(horas[k]!)
-    // Ryder: «Ej: Grupo 1» / «Crear grupo»; scramble: «Ej: Equipo 1» / «Crear equipo».
-    await p.getByRole('textbox', { name: /^Ej: (Grupo|Equipo) 1$/ }).fill(n)
-    await p.getByRole('button', { name: /^Crear (grupo|equipo)$/ }).click()
+    if (horas[k]) await p.getByRole('textbox', { name: /^Ej: (Grupo|Equipo|Match) 1$/ }).locator('xpath=following::input[1]').fill(horas[k]!)
+    // Ryder: «Ej: Match 1» / «Crear match»; scramble: «Ej: Equipo 1» / «Crear equipo».
+    await p.getByRole('textbox', { name: /^Ej: (Grupo|Equipo|Match) 1$/ }).fill(n)
+    await p.getByRole('button', { name: /^Crear (grupo|equipo|match)$/ }).click()
     await p.getByRole('option', { name: n }).first().waitFor({ state: 'attached', timeout: 10_000 }).catch(() => b.log(`grupo ${n}: no apareció en los selects`))
   }
 }

@@ -9,18 +9,19 @@ vi.mock('@/hooks/useToast', () => ({
 vi.mock('@/lib/supabase', () => ({ createClient: () => ({}) }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 
-type Fila = { id: string; name: string; tee_time: null; sort_order: number; ronda_libre_id: string | null; tournament_group_players: Array<{ id: string; player_id: string; jugador_ronda_id: string | null }> }
+type Fila = { id: string; name: string; tee_time: string | null; sort_order: number; ronda_libre_id: string | null; tournament_group_players: Array<{ id: string; player_id: string; jugador_ronda_id: string | null }> }
 let filas: Fila[] = []
 const assignPlayerToGroup = vi.fn(async () => {})
 const deleteGroup = vi.fn(async () => {})
 const createGroup = vi.fn(async () => {})
+const setGroupTeeTime = vi.fn(async () => {})
 vi.mock('@/lib/data/tournaments/groups', () => ({
   listGroups: vi.fn(async () => filas),
   createGroup: (...a: unknown[]) => createGroup(...(a as [])),
   deleteGroup: (...a: unknown[]) => deleteGroup(...(a as [])),
-  setGroupTeeTime: vi.fn(),
+  setGroupTeeTime: (...a: unknown[]) => setGroupTeeTime(...(a as [])),
   assignPlayerToGroup: (...a: unknown[]) => assignPlayerToGroup(...(a as [])),
-  teeTimeDesdeHoraLocal: vi.fn(),
+  teeTimeDesdeHoraLocal: (dia: string, hhmm: string) => `${dia}|${hhmm}`,
   esErrorGruposFijos: (e: unknown) => e instanceof Error && e.message.startsWith('El torneo ya empezó'),
 }))
 
@@ -110,6 +111,37 @@ describe('useGroups con el torneo iniciado (#810)', () => {
     await act(async () => { await h.result.current.handleCreateGroup() })
     expect(createGroup).not.toHaveBeenCalled()
     expect(showWarning).toHaveBeenCalledWith('Grupos fijos', NOTA_GRUPOS_FIJOS.torneoEmpezado)
+  })
+})
+
+describe('la hora de un grupo, a mano', () => {
+  beforeEach(() => { setGroupTeeTime.mockReset(); setGroupTeeTime.mockResolvedValue(undefined) })
+
+  it('se guarda en el mismo día de las salidas que ya tienen hora, no en el de hoy', async () => {
+    filas = [{ ...grupo('g1', null, ['p1']), tee_time: '2026-12-10T11:00:00.000Z' }, grupo('g2', null, ['p2'])]
+    const h = await montar('open')
+    let ok: boolean | undefined
+    await act(async () => { ok = await h.result.current.handleSetTeeTime('g2', '08:00') })
+    expect(ok).toBe(true)
+    expect(setGroupTeeTime).toHaveBeenCalledWith(expect.anything(), 'g2', '2026-12-10|08:00')
+  })
+
+  it('si la base no la guarda devuelve false (el campo vuelve a la anterior)', async () => {
+    filas = [grupo('g1', null, ['p1'])]
+    setGroupTeeTime.mockRejectedValueOnce(new Error('No se guardó la hora de salida.'))
+    const h = await montar('open')
+    let ok: boolean | undefined
+    await act(async () => { ok = await h.result.current.handleSetTeeTime('g1', '08:00') })
+    expect(ok).toBe(false)
+  })
+
+  it('con el torneo en juego no se cambia', async () => {
+    filas = [grupo('g1', 'r1', ['p1'])]
+    const h = await montar('in_progress')
+    let ok: boolean | undefined
+    await act(async () => { ok = await h.result.current.handleSetTeeTime('g1', '08:00') })
+    expect(ok).toBe(false)
+    expect(setGroupTeeTime).not.toHaveBeenCalled()
   })
 })
 

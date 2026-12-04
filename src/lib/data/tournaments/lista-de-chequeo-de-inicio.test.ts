@@ -42,14 +42,15 @@ describe('copa por equipos: uno de cada equipo por match', () => {
   it('dos del mismo equipo en un match: bloquea, nombra el match y manda a Inscritos', () => {
     const l = listaDeChequeoDeInicio(copa({ a: 'jun', b: 'jun', c: 'jun', d: 'sen' }))
     expect(l.motivo).toBe('En "Match 1" juegan dos de Juniors. Cada match es uno de Juniors contra uno de Seniors.')
-    expect(item(l, 'equipos_de_la_copa')).toMatchObject({ ok: false, bloquea: true, pestana: 'inscritos', detalle: l.motivo })
+    expect(item(l, 'equipos_de_la_copa')).toMatchObject({ ok: false, bloquea: true, pestana: 'inscritos', detalle: l.motivo, titulo: 'Revisa los equipos' })
     expect(item(l, 'otro')).toBeUndefined()
   })
 
   it('un jugador sin equipo: bloquea y lo nombra', () => {
     const l = listaDeChequeoDeInicio(copa({ a: 'jun', b: 'sen', c: null, d: 'sen' }))
     expect(l.motivo).toBe('J c no tiene equipo. Elige si juega por Juniors o por Seniors.')
-    expect(item(l, 'equipos_de_la_copa')?.bloquea).toBe(true)
+    // El título vale para los dos casos: el detalle dice cuál es.
+    expect(item(l, 'equipos_de_la_copa')).toMatchObject({ bloquea: true, titulo: 'Revisa los equipos', detalle: l.motivo })
   })
 
   it('match play sin copa (una o tres categorías) o sin categorías leídas: no hay ítem ni bloqueo', () => {

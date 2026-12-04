@@ -11,7 +11,7 @@ import type { TournamentConfig, CategoryConfig } from '@/lib/draft/types'
 import { useCourseTeeNames } from '../hooks/useCourseTeeNames'
 import { CategoryTeeSelect } from '../components/CategoryTeeSelect'
 import { InlineFieldError, useFieldErrors } from '../components/InlineFieldError'
-import { esCopaPorEquipos } from '@/golf/torneo/copa-por-equipos'
+import { agregarCategoriaLoHariaCopa, COPY_POR_EQUIPOS, esCopaPorEquipos } from '@/golf/torneo/copa-por-equipos'
 
 export interface CategoriasSectionProps {
   config: TournamentConfig
@@ -182,9 +182,14 @@ export function CategoriasSection({ config, applyChange }: CategoriasSectionProp
         )})}
       </div>
 
-      <button type="button" style={addBtnStyle} onClick={addCategory}>
-        + Agregar categoría
-      </button>
+      {/* Match play con dos categorías ES una copa (regla del motor): eso se elige arriba, no agregando una categoría. */}
+      {agregarCategoriaLoHariaCopa(config.format, cats) ? (
+        <p style={emptyStyle}>Para jugar con dos equipos, elige «{COPY_POR_EQUIPOS}» en Match Play.</p>
+      ) : (
+        <button type="button" style={addBtnStyle} onClick={addCategory}>
+          + Agregar categoría
+        </button>
+      )}
     </section>
   )
 }

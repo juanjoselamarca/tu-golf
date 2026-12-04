@@ -9,7 +9,9 @@ import { cuentasPorSalida } from './tarjetas-de-grupo'
 /** Cómo se nombra el organizador cuando anota él y no juega en la salida. */
 export const COPY_ANOTA_EL_ORGANIZADOR = 'Yo (organizador)'
 /** La opción de no tener anotador: cada jugador anota su fila (`ningunGrupoConAnotador`). */
-export const COPY_SIN_ANOTADOR = 'Cada jugador la suya'
+export const COPY_SIN_ANOTADOR = 'Sin anotador (cada uno anota lo suyo)'
+/** El anotador guardado ya no sale con el grupo (cambió de grupo o de hora): el inicio lo frena (`motivoAnotadores`). */
+export const COPY_NO_SALE_CON_EL_GRUPO = 'no sale con este grupo'
 
 export interface CandidatoAAnotar {
   userId: string
@@ -65,6 +67,22 @@ export function candidatosAAnotar(
     candidatos.set(g.id, lista)
   }
   return candidatos
+}
+
+/** El nombre de cada cuenta que juega en algún grupo (y el del organizador): para nombrar al anotador guardado. */
+export function nombresPorCuenta(
+  grupos: ReadonlyArray<GrupoDelPanel>,
+  inscritos: ReadonlyArray<InscritoDelPanel>,
+  organizerId: string | null | undefined,
+): Map<string, string> {
+  const cuentaDe = new Map(inscritos.filter((p) => p.user_id).map((p) => [p.id, p.user_id as string]))
+  const nombres = new Map<string, string>()
+  if (organizerId) nombres.set(organizerId, COPY_ANOTA_EL_ORGANIZADOR)
+  for (const g of grupos) for (const gp of g.players) {
+    const userId = cuentaDe.get(gp.player_id)
+    if (userId) nombres.set(userId, gp.playerName)
+  }
+  return nombres
 }
 
 /**

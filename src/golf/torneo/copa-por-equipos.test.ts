@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { categoriasDeUnaCopa, categoriasSinCopa, esCopaPorEquipos } from './copa-por-equipos'
+import { agregarCategoriaLoHariaCopa, categoriasDeUnaCopa, categoriasSinCopa, esCopaPorEquipos, nombresDeEquiposValidos } from './copa-por-equipos'
 import { ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 
 const cat = (id: string, name: string) => ({ id, name })
@@ -19,6 +19,24 @@ describe('esCopaPorEquipos', () => {
     for (const cats of [[cat('a', 'General')], [cat('a', 'Junior'), cat('b', 'Senior')], [cat('a', 'A'), cat('b', 'B'), cat('c', 'C')]]) {
       expect(esCopaPorEquipos('match_play', cats)).toBe(ladosDeLaCopa(cats) != null)
     }
+  })
+})
+
+describe('nombresDeEquiposValidos', () => {
+  const eq = (a: string, b: string) => [{ id: '1', name: a }, { id: '2', name: b }]
+  it('dos nombres distintos valen; iguales (sin mirar mayúsculas ni espacios) o vacíos, no', () => {
+    expect(nombresDeEquiposValidos(eq('Junior', 'Senior'))).toBe(true)
+    expect(nombresDeEquiposValidos(eq('Junior', ' junior '))).toBe(false)
+    expect(nombresDeEquiposValidos(eq('Junior', '   '))).toBe(false)
+  })
+})
+
+describe('agregarCategoriaLoHariaCopa', () => {
+  it('solo en match play con una categoría: la segunda lo volvería copa', () => {
+    expect(agregarCategoriaLoHariaCopa('match_play', [{}])).toBe(true)
+    expect(agregarCategoriaLoHariaCopa('match_play', [{}, {}, {}])).toBe(false)
+    expect(agregarCategoriaLoHariaCopa('match_play', [])).toBe(false)
+    expect(agregarCategoriaLoHariaCopa('stroke_play', [{}])).toBe(false)
   })
 })
 
