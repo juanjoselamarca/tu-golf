@@ -30,10 +30,11 @@ function estiloCasilla(falta: boolean): CSSProperties {
 }
 
 /** La casilla abierta: la misma para el índice y el HCP (el editor sabe cuál guarda). */
-function CasillaEnEdicion({ playerId, rotulo, editor }: { playerId: string; rotulo: string; editor: UseHcpEditorReturn }) {
+function CasillaEnEdicion({ playerId, campo, rotulo, editor }: { playerId: string; campo: CampoEditado; rotulo: string; editor: UseHcpEditorReturn }) {
   const guardando = editor.guardando.has(playerId)
+  // Una columna: «Guardando…» va bajo la casilla, no como otra columna que aplasta el nombre en la fila.
   return (
-    <>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
       {/* ≥44 px de alto y 16 px de fuente: tocable con guante y sin el zoom de iOS al enfocar. */}
       <input
         type="text"
@@ -44,15 +45,15 @@ function CasillaEnEdicion({ playerId, rotulo, editor }: { playerId: string; rotu
         disabled={guardando}
         value={editor.editValue}
         onChange={(e) => editor.setEditValue(e.target.value)}
-        onBlur={() => editor.salir(playerId)}
+        onBlur={() => editor.salir(playerId, campo)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') editor.save(playerId)
+          if (e.key === 'Enter') editor.save(playerId, campo)
           if (e.key === 'Escape') editor.cancel()
         }}
         style={{ width: '72px', minHeight: '44px', background: 'var(--bg)', border: '1px solid var(--brand-on-bg)', borderRadius: '8px', color: 'var(--text)', textAlign: 'center', fontSize: '16px', padding: '8px', outline: 'none', opacity: guardando ? 0.6 : 1 }}
       />
       {guardando && <div role="status" style={{ color: 'var(--text-2)', fontSize: '12px', marginTop: '4px' }}>Guardando…</div>}
-    </>
+    </div>
   )
 }
 
@@ -61,7 +62,7 @@ const abierta = (editor: UseHcpEditorReturn, playerId: string, campo: CampoEdita
 
 export function CeldaHandicapInscrito({ playerId, nombre, inscrito, respaldo = '--', editor, hcpCalcMode, falta = false }: Props) {
   const { rotulo, enFrase, formatear } = presentacionHandicapInscrito(hcpCalcMode)
-  if (abierta(editor, playerId, 'inscrito')) return <CasillaEnEdicion playerId={playerId} rotulo={rotulo} editor={editor} />
+  if (abierta(editor, playerId, 'inscrito')) return <CasillaEnEdicion playerId={playerId} campo="inscrito" rotulo={rotulo} editor={editor} />
   const texto = inscrito != null ? formatear(inscrito) : respaldo
   return (
     <button
@@ -91,7 +92,7 @@ export function CeldaHcpDelInscrito({ playerId, nombre, inscrito, hcp, aIndice, 
   editor: UseHcpEditorReturn
   falta?: boolean
 }) {
-  if (abierta(editor, playerId, 'hcp')) return <CasillaEnEdicion playerId={playerId} rotulo="HCP" editor={editor} />
+  if (abierta(editor, playerId, 'hcp')) return <CasillaEnEdicion playerId={playerId} campo="hcp" rotulo="HCP" editor={editor} />
   const texto = hcp != null ? formatearHandicap(hcp) : '--'
   if (!aIndice) return <span style={{ ...estiloCasilla(false), cursor: 'default', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: '1px solid transparent' }}>{texto}</span>
   return (

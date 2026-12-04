@@ -1,10 +1,11 @@
+// @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 
-const replace = vi.fn()
 let query = ''
+const router = { replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ replace }),
+  useRouter: () => router,
   usePathname: () => '/organizador/lb-open/jugadores',
   useSearchParams: () => new URLSearchParams(query),
 }))
@@ -38,19 +39,30 @@ describe('pestanaVigente', () => {
 })
 
 describe('usePestanaDelPanel', () => {
-  beforeEach(() => { replace.mockClear(); query = '' })
+  beforeEach(() => {
+    query = ''
+    Object.values(router).forEach((f) => f.mockClear())
+    window.history.replaceState(null, '', '/organizador/lb-open/jugadores')
+  })
 
   it('sin ?paso= usa la inicial', () => {
     const { result } = renderHook(() => usePestanaDelPanel('open'))
     expect(result.current.pestana).toBe('inscritos')
   })
 
-  it('cambiar reemplaza la URL, conserva otros parámetros y no mueve el scroll', () => {
+  it('cambiar reemplaza la URL sin ir al servidor, conserva otros parámetros y no apila historial', () => {
     query = 'x=1&paso=preparar'
+    window.history.replaceState(null, '', '/organizador/lb-open/jugadores?x=1&paso=preparar')
+    const largo = window.history.length
     const { result } = renderHook(() => usePestanaDelPanel('draft'))
     expect(result.current.pestana).toBe('preparar')
     act(() => result.current.irA('grupos'))
-    expect(replace).toHaveBeenCalledWith('/organizador/lb-open/jugadores?x=1&paso=grupos', { scroll: false })
+    expect(window.location.pathname + window.location.search).toBe('/organizador/lb-open/jugadores?x=1&paso=grupos')
+    expect(window.history.length).toBe(largo)
+    // Ni replace ni push ni refresh: una navegación del router vuelve a correr la página en el servidor.
+    expect(router.replace).not.toHaveBeenCalled()
+    expect(router.push).not.toHaveBeenCalled()
+    expect(router.refresh).not.toHaveBeenCalled()
   })
 
   it('son cinco pestañas en el orden de armar un torneo', () => {

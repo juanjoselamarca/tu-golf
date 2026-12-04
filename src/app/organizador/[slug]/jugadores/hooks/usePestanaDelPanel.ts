@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback } from 'react'
-import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 
 /**
  * Las pestañas del panel del organizador, en el orden en que se arma un torneo (diseño v26, 4-dic). Viven en
@@ -51,18 +51,21 @@ export function pestanaVigente(paso: string | null | undefined, status: string |
 /**
  * La pestaña vigente y cómo cambiarla. Cambiar reemplaza la URL (no apila historial: «atrás» sale del panel, no
  * recorre pestañas) y no mueve el scroll del navegador por su cuenta.
+ *
+ * Con `window.history.replaceState`, no con `router.replace`: Next lo integra a `useSearchParams` sin ir al servidor.
+ * `router.replace` volvía a correr la página (sesión, torneo e inscritos: 3 consultas por toque) y la pestaña no
+ * cambiaba hasta que llegaba la respuesta: en cancha con mala señal, el toque parecía no hacer nada.
  */
 export function usePestanaDelPanel(status: string | null | undefined) {
-  const router = useRouter()
-  const pathname = usePathname()
   const params = useSearchParams()
   const pestana = pestanaVigente(params?.get(PARAMETRO_DE_LA_PESTANA), status)
 
   const irA = useCallback((destino: PestanaDelPanel) => {
-    const nuevos = new URLSearchParams(params?.toString() ?? '')
+    // Se lee la URL del momento (no la del render): otro cambio de parámetros entre medio no se pisa.
+    const nuevos = new URLSearchParams(window.location.search)
     nuevos.set(PARAMETRO_DE_LA_PESTANA, destino)
-    router.replace(`${pathname}?${nuevos.toString()}`, { scroll: false })
-  }, [params, pathname, router])
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}?${nuevos.toString()}`)
+  }, [])
 
   return { pestana, irA }
 }

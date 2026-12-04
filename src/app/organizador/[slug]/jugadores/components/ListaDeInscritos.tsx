@@ -32,7 +32,7 @@ export function ListaDeInscritos({ players, contexto }: { players: Player[]; con
   const [filtro, setFiltro] = useState<FiltroDeEstado>('all')
   const editor = contexto.editor
   // Filtrar puede desmontar la casilla abierta: se guarda como al salir de ella (en el iPhone el blur puede no llegar).
-  const cerrarEdicion = () => { if (editor.editingId !== null) editor.salir(editor.editingId) }
+  const cerrarEdicion = () => { if (editor.editingId !== null) editor.salir(editor.editingId, editor.campo) }
   const hayRetirados = players.some((p) => !inscritoAprobado(p.status))
   const aprobados = players.filter((p) => inscritoAprobado(p.status))
   const conteo = contexto.lados ? conteoPorLado(aprobados, contexto.lados) : null

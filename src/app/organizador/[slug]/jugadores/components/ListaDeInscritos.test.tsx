@@ -60,7 +60,7 @@ describe('ListaDeInscritos — índice editable', () => {
   it('en edición, Enter guarda a ese jugador', () => {
     const { e } = pintar({ editor: { editingId: 'p1', editValue: '10' } })
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'Índice de inscripción' }), { key: 'Enter' })
-    expect(e.save).toHaveBeenCalledWith('p1')
+    expect(e.save).toHaveBeenCalledWith('p1', 'inscrito')
   })
 
   it.each(['withdrawn', 'disqualified'])('%s: es texto (no mueve el hándicap del equipo)', (st) => {
@@ -84,7 +84,7 @@ describe('ListaDeInscritos — índice editable', () => {
     const muchos = Array.from({ length: 13 }, (_, i) => jugador({ id: `p${i}`, player_name: `J${i}` }))
     const { e } = pintar({ editor: { editingId: 'p1', editValue: '10' }, players: [...muchos, jugador({ id: 'w', player_name: 'W', status: 'withdrawn' })] })
     fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar jugador' }), { target: { value: 'x' } })
-    expect(e.salir).toHaveBeenCalledWith('p1')
+    expect(e.salir).toHaveBeenCalledWith('p1', 'inscrito')
     fireEvent.click(screen.getByRole('button', { name: 'Todos' }))
     expect(e.salir).toHaveBeenCalledTimes(2)
   })

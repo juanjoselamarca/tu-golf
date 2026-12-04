@@ -294,3 +294,45 @@ describe('useHcpEditor', () => {
     expect(updatePlayerHandicap).toHaveBeenCalledTimes(3)
   })
 })
+
+describe('useHcpEditor — dos casillas por jugador (índice y HCP)', () => {
+  // HCP = índice + 4 (conversión de juguete): lo que importa es QUÉ conversión usa cada guardado.
+  const porHcp = { actual: 14, aIndice: (h: number) => h - 4 }
+  const editor = () => renderHook(() => useHcpEditor({ slug: 's', onSaved: vi.fn(), hcpCalcMode: 'whs', course: null, onConflicto: vi.fn() }))
+  beforeEach(() => { updatePlayerHandicap.mockClear(); showWarning.mockClear() })
+
+  it('escribir el índice y tocar su HCP sin blur (iPhone) guarda el índice escrito, una vez, tal cual', async () => {
+    const { result } = editor()
+    act(() => result.current.startEdit('p1', 10))
+    act(() => result.current.setEditValue('12'))
+    const blurDelIndice = result.current.salir
+    await act(async () => { result.current.startEdit('p1', 10, porHcp) })
+    expect(updatePlayerHandicap).toHaveBeenCalledTimes(1)
+    // 12,0 y no «el índice que da HCP 12» (8): la conversión del HCP no se le aplica al índice.
+    expect(updatePlayerHandicap).toHaveBeenCalledWith('s', 'p1', 12, 10, expect.anything())
+    expect(result.current.campo).toBe('hcp')
+    // El blur tardío de la casilla del índice (al desmontarse) no guarda la del HCP recién abierta.
+    act(() => result.current.setEditValue('20'))
+    await act(async () => { blurDelIndice('p1', 'inscrito') })
+    expect(updatePlayerHandicap).toHaveBeenCalledTimes(1)
+  })
+
+  it('al abrir el HCP del mismo jugador sin haber escrito nada, no guarda nada', async () => {
+    const { result } = editor()
+    act(() => result.current.startEdit('p1', 10))
+    await act(async () => { result.current.startEdit('p1', 10, porHcp) })
+    expect(updatePlayerHandicap).not.toHaveBeenCalled()
+    expect(result.current.editingId).toBe('p1')
+    expect(result.current.campo).toBe('hcp')
+  })
+
+  it('el HCP guarda con SU conversión aunque después se abra la casilla del índice', async () => {
+    const { result } = editor()
+    act(() => result.current.startEdit('p1', 10, porHcp))
+    act(() => result.current.setEditValue('16'))
+    await act(async () => { result.current.startEdit('p1', 10) })
+    expect(updatePlayerHandicap).toHaveBeenCalledWith('s', 'p1', 12, 10, expect.anything())
+    expect(result.current.campo).toBe('inscrito')
+    expect(result.current.editValue).toBe('10.0')
+  })
+})
