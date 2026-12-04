@@ -32,7 +32,7 @@ import { firmaDeParejas, useHandicapDeParejas } from './hooks/useHandicapDeParej
 import { TournamentActionsBar } from './components/TournamentActionsBar'
 import { AccionesDeGestion } from './components/AccionesDeGestion'
 import { playerGenderOf, resolvePlayerTee } from '@/golf/courses/resolve-player-tee'
-import { torneoSinEmpezar } from '@/golf/tournament-status'
+import { inscritoAprobado, torneoSinEmpezar } from '@/golf/tournament-status'
 import { usePestanaDelPanel } from './hooks/usePestanaDelPanel'
 import { PestanasDelPanel, idDelPanelDePestana, idDeLaPestana } from './components/PestanasDelPanel'
 import { EncabezadoDelPanel } from './components/EncabezadoDelPanel'
@@ -143,6 +143,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
 
   // Formato de equipos: el grupo de salida ES el equipo (modelo PM 2026-06-02).
   const teamFormat = isTeamFormat(tournament.format)
+  const idsAprobados = new Set(players.filter((p) => inscritoAprobado(p.status)).map((p) => p.id))
   const teamSize = tournament.team_config?.size ?? 2
 
   // Fetch groups with their players
@@ -294,6 +295,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
             <GroupsSection
               tournamentStatus={tournamentStatus}
               groups={groups}
+              aprobados={idsAprobados}
               newGroupName={newGroupName}
               setNewGroupName={setNewGroupName}
               newGroupTeeTime={newGroupTeeTime}

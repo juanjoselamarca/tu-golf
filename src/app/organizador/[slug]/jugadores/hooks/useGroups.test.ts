@@ -135,6 +135,17 @@ describe('la hora de un grupo, a mano', () => {
     expect(ok).toBe(false)
   })
 
+  it('generar horarios relee aunque se corte a medio camino (la pantalla no queda desfasada de la base)', async () => {
+    filas = [grupo('g1', null, ['p1']), grupo('g2', null, ['p2'])]
+    const h = await montar('open')
+    setGroupTeeTime.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('No se guardó la hora de salida.'))
+    // Lo que quedó en la base tras el corte: solo la primera hora.
+    filas = [{ ...grupo('g1', null, ['p1']), tee_time: '2026-12-10T11:00:00.000Z' }, grupo('g2', null, ['p2'])]
+    await act(async () => { await h.result.current.handleGenerateTeeTimes() })
+    expect(setGroupTeeTime).toHaveBeenCalledTimes(2)
+    expect(h.result.current.groups.map((g) => g.tee_time)).toEqual(['2026-12-10T11:00:00.000Z', null])
+  })
+
   it('con el torneo en juego no se cambia', async () => {
     filas = [grupo('g1', 'r1', ['p1'])]
     const h = await montar('in_progress')

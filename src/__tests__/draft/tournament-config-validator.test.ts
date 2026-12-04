@@ -55,6 +55,20 @@ describe('validateGolfRules', () => {
     expect(r.errors.some((e) => e.code === 'scramble_requires_team_config')).toBe(true)
   })
 
+  it('copa por equipos: los dos equipos necesitan nombre distinto', () => {
+    const c = makeBaseConfig()
+    c.format = 'match_play'
+    const cat = c.categories[0]
+    c.categories = [{ ...cat, id: 'a', name: 'Junior' }, { ...cat, id: 'b', name: ' junior' }]
+    expect(validateGolfRules(c).errors.some((e) => e.code === 'copa_team_names')).toBe(true)
+    c.categories[1].name = 'Senior'
+    expect(validateGolfRules(c).errors.some((e) => e.code === 'copa_team_names')).toBe(false)
+    // Fuera de match play, dos categorías con el mismo nombre no son asunto de esta regla.
+    c.format = 'stroke_play'
+    c.categories[1].name = 'Junior'
+    expect(validateGolfRules(c).errors.some((e) => e.code === 'copa_team_names')).toBe(false)
+  })
+
   it('match_play sin match_play_config tira error', () => {
     const c = makeBaseConfig()
     c.format = 'match_play'

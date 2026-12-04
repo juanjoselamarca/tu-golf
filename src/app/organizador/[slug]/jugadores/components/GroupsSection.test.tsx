@@ -35,6 +35,14 @@ describe('GroupsSection', () => {
     expect(screen.getByRole('status').textContent).toBe('Falta elegir quién anota 2 matches. Para iniciar, todos con anotador o ninguno.')
   })
 
+  it('cuenta como el inicio: un grupo solo con pendientes no pide anotador; y sin matches lo dice con su palabra', () => {
+    const { unmount } = render(<GroupsSection {...props({ aprobados: new Set(['1-a', '1-b', '2-a', '2-b']) })} />)
+    expect(screen.getByRole('status').textContent).toMatch(/^Falta elegir quién anota 1 match./)
+    unmount()
+    render(<GroupsSection {...props({ groups: [] })} />)
+    expect(screen.getByText('Sin matches aún. Crea matches y asigna jugadores.')).toBeTruthy()
+  })
+
   it('con todos o con ninguno no dice nada', () => {
     const { unmount } = render(<GroupsSection {...props({ groups: [grupo('1', null), grupo('2', null)] })} />)
     expect(screen.queryByRole('status')).toBeNull()

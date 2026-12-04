@@ -23,6 +23,15 @@ export function gruposPorSalidaPorDefecto(formato: string | null | undefined, ta
  * La hora «HH:MM» de cada grupo, en orden: `gruposPorSalida` grupos comparten hora y la siguiente salida parte
  * `intervaloMin` después. Los que comparten hora son la misma salida (`mismaSalida`): se anotan en una pantalla.
  */
+/**
+ * Cómo se le dice al grupo de salida según el formato: en match play cada grupo es un match; en formatos de equipo,
+ * un equipo. FUENTE ÚNICA de la palabra para la sección Grupos, sus avisos y la hoja de inicio.
+ */
+export function unidadDelGrupo(esMatchPlay: boolean, esEquipo: boolean): { uno: string; varios: string } {
+  if (esMatchPlay) return { uno: 'match', varios: 'matches' }
+  return esEquipo ? { uno: 'equipo', varios: 'equipos' } : { uno: 'grupo', varios: 'grupos' }
+}
+
 /** Tope de grupos que comparten una hora: una salida es a lo más un fourball de matches o cuatro parejas. */
 export const MAX_GRUPOS_POR_SALIDA = 4
 

@@ -127,6 +127,14 @@ describe('listaDeChequeoDeInicio', () => {
     expect(item(listaDeChequeoDeInicio(r), 'anotador')).toMatchObject({ ok: true, bloquea: false })
   })
 
+  it('todos con anotador pero uno no sale con su match: no «falta», se revisa', () => {
+    const r = ryder()
+    r.groups = [grupo('Match 1', ['a', 'b'], { tee_time: null, anotador_user_id: 'u-a' }), grupo('Match 2', ['c', 'd'], { tee_time: null, anotador_user_id: 'u-a' })]
+    const l = listaDeChequeoDeInicio(r)
+    expect(item(l, 'anotador')).toMatchObject({ bloquea: true, titulo: 'Revisa el anotador', pestana: 'grupos' })
+    expect(item(l, 'anotador')?.detalle).toContain('"Match 2" no sale con ese grupo')
+  })
+
   it('lo que el motivo frena sin ítem propio va en «otro» con el mismo texto', () => {
     const l = listaDeChequeoDeInicio({ ...ryder(), torneo: { totalRounds: 2 } })
     expect(item(l, 'otro')).toMatchObject({ bloquea: true, detalle: l.motivo, pestana: null })

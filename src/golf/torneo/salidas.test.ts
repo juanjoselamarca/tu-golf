@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { mismaSalida, seAnotanJuntas, gruposPorSalidaPorDefecto, horasDeSalida } from './salidas'
+import { mismaSalida, seAnotanJuntas, gruposPorSalidaPorDefecto, horasDeSalida, unidadDelGrupo } from './salidas'
+
+describe('unidadDelGrupo', () => {
+  it('match play manda sobre equipo; sin ninguno es grupo', () => {
+    expect(unidadDelGrupo(true, false)).toEqual({ uno: 'match', varios: 'matches' })
+    expect(unidadDelGrupo(true, true).uno).toBe('match')
+    expect(unidadDelGrupo(false, true)).toEqual({ uno: 'equipo', varios: 'equipos' })
+    expect(unidadDelGrupo(false, false)).toEqual({ uno: 'grupo', varios: 'grupos' })
+  })
+})
 
 const T = '2026-12-10T12:00:00+00:00'
 

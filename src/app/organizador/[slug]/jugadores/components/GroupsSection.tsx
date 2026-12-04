@@ -9,7 +9,7 @@ import type { GuardarHandicap, HandicapDePareja } from '../hooks/useHandicapDePa
 import type { AnotadorDeGrupos } from '../hooks/useAnotadorDeGrupos'
 import { AnotadorDelGrupoCampo } from './AnotadorDelGrupoCampo'
 import { HoraDelGrupoCampo } from './HoraDelGrupoCampo'
-import { MAX_GRUPOS_POR_SALIDA } from '@/golf/torneo/salidas'
+import { MAX_GRUPOS_POR_SALIDA, unidadDelGrupo } from '@/golf/torneo/salidas'
 
 interface Props {
   tournamentStatus: string
@@ -33,6 +33,8 @@ interface Props {
   onSetTeeTime: (groupId: string, hhmm: string) => Promise<boolean>
   /** Quién anota cada grupo, antes de iniciar. null = ya no se elige acá (torneo iniciado). */
   anotador: AnotadorDeGrupos | null
+  /** Inscritos aprobados (ids): el aviso de «falta elegir quién anota» cuenta los mismos grupos que el inicio. */
+  aprobados?: ReadonlySet<string>
   /** Match play: cada grupo es un match (toda la sección dice «match»). */
   esMatchPlay: boolean
   onDeleteGroup: (groupId: string) => void
@@ -62,16 +64,16 @@ export function GroupsSection({
   newGroupName, setNewGroupName, newGroupTeeTime, setNewGroupTeeTime,
   creatingGroup, onCreateGroup,
   teeStartTime, setTeeStartTime, teeInterval, setTeeInterval,
-  generatingTees, onGenerateTeeTimes, gruposPorSalida, setGruposPorSalida, onSetTeeTime, anotador, esMatchPlay,
+  generatingTees, onGenerateTeeTimes, gruposPorSalida, setGruposPorSalida, onSetTeeTime, anotador, aprobados, esMatchPlay,
   onDeleteGroup, notaGruposFijos,
   isTeam, teamSize, handicapDeParejas,
 }: Props) {
   // Una sola palabra para la sección entera: en match play cada grupo es un match; en equipos, un equipo.
-  const noun = esMatchPlay ? 'match' : isTeam ? 'equipo' : 'grupo'
-  const nouns = esMatchPlay ? 'matches' : `${noun}s`
+  const { uno: noun, varios: nouns } = unidadDelGrupo(esMatchPlay, isTeam)
   const Nouns = nouns[0].toUpperCase() + nouns.slice(1)
   // Anotador: todo o nada (`motivoAnotadores`). Con algunos elegidos y otros no, se dice acá cuántos faltan.
-  const conJugadores = groups.filter((g) => g.players.length > 0)
+  // Cuenta como el inicio: solo los grupos con algún inscrito aprobado.
+  const conJugadores = groups.filter((g) => g.players.some((p) => !aprobados || aprobados.has(p.player_id)))
   const sinAnotador = conJugadores.filter((g) => !g.anotador_user_id).length
   const faltaAnotador = anotador != null && sinAnotador > 0 && sinAnotador < conJugadores.length
   // Con el torneo en juego la hora decide qué tarjetas se anotan juntas: se muestra, no se cambia.
@@ -207,7 +209,7 @@ export function GroupsSection({
       {/* Group cards */}
       {groups.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '24px', color: 'var(--text-2)', fontSize: '13px' }}>
-          {isTeam ? `Sin equipos aún. Crea equipos de ${teamSize} y asigna jugadores.` : 'Sin grupos aún. Crea grupos y asigna jugadores.'}
+          {isTeam && !esMatchPlay ? `Sin equipos aún. Crea equipos de ${teamSize} y asigna jugadores.` : `Sin ${nouns} aún. Crea ${nouns} y asigna jugadores.`}
         </div>
       ) : (
         <div style={{ display: 'grid', gap: '12px', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))' }}>
@@ -290,7 +292,7 @@ export function GroupsSection({
                       onClick={() => {
                         const playerCount = g.players.length
                         const msg = playerCount > 0
-                          ? `¿Eliminar "${g.name}"? ${playerCount} jugador${playerCount !== 1 ? 'es' : ''} asignado${playerCount !== 1 ? 's' : ''} quedará${playerCount !== 1 ? 'n' : ''} sin ${isTeam ? 'equipo' : 'grupo'}.`
+                          ? `¿Eliminar "${g.name}"? ${playerCount} jugador${playerCount !== 1 ? 'es' : ''} asignado${playerCount !== 1 ? 's' : ''} quedará${playerCount !== 1 ? 'n' : ''} sin ${noun}.`
                           : `¿Eliminar "${g.name}"?`
                         if (window.confirm(msg)) onDeleteGroup(g.id)
                       }}

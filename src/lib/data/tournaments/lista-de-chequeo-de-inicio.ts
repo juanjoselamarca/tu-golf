@@ -10,6 +10,7 @@
 import { inscritoAprobado } from '@/golf/tournament-status'
 import { isMatchPlayFormat, isTeamFormat } from '@/golf/formats'
 import { esCopaPorEquipos } from '@/golf/torneo/copa-por-equipos'
+import { unidadDelGrupo } from '@/golf/torneo/salidas'
 import { motivoTamanoDeEquipo } from '@/golf/torneo/gestion-en-juego'
 import type { InscritoConIndice } from '@/golf/core/compute-player-course-hcp'
 import {
@@ -156,7 +157,8 @@ export function listaDeChequeoDeInicio({
     clave: 'anotador',
     ok: motivoAnotador == null && !ninguno,
     bloquea: motivoAnotador != null,
-    titulo: motivoAnotador != null ? 'Falta anotador' : ninguno ? 'Sin anotador' : 'Anotador en cada grupo',
+    // «Falta» solo si hay un grupo sin anotador; si el elegido ya no sale con su grupo, se revisa.
+    titulo: motivoAnotador != null ? (conJugadores.some((g) => !g.anotador_user_id) ? 'Falta anotador' : 'Revisa el anotador') : ninguno ? 'Sin anotador' : 'Anotador en cada grupo',
     detalle: motivoAnotador ?? (ninguno ? 'Cada jugador anota su tarjeta.' : null),
     pestana: 'grupos',
   })
@@ -169,11 +171,11 @@ export function listaDeChequeoDeInicio({
     items.push({ clave: 'otro', ok: false, bloquea: true, titulo: 'Falta un paso', detalle: motivo, pestana: null })
   }
 
-  const unidad = esMatch ? ['match', 'matches'] : esEquipo ? ['equipo', 'equipos'] : ['grupo', 'grupos']
+  const unidad = unidadDelGrupo(esMatch, esEquipo)
   return {
     items,
     motivo,
-    resumen: `${plural(aprobados.length, 'jugador', 'jugadores')} · ${plural(conJugadores.length, unidad[0], unidad[1])}`,
+    resumen: `${plural(aprobados.length, 'jugador', 'jugadores')} · ${plural(conJugadores.length, unidad.uno, unidad.varios)}`,
     sinIndiceIds: sinIndice.map((j) => j.id),
   }
 }
