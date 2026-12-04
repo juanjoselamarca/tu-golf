@@ -114,6 +114,9 @@ export function useSalidaDeCopa(codigo: string, clasico: boolean): SalidaDelScor
     let vigente = true
     let enVuelo = false
     let reintentar = true
+    // Llegó la señal (o la pestaña) con una pregunta en vuelo: se vuelve a preguntar al terminar esa, para que una
+    // primera respuesta «sin servidor» no deje la pantalla en el clásico hasta el próximo cambio de pestaña.
+    let pendiente = false
     // Sin usuario: leer la sesión puede tardar hasta 8 s sin señal y la copia abre al tiro. Si la sesión resulta de
     // otro usuario, `aplicarResolucion` la descarta (con señal, el servidor manda igual).
     const copia = leerSalidaDeCopa(codigo, null)
@@ -122,7 +125,8 @@ export function useSalidaDeCopa(codigo: string, clasico: boolean): SalidaDelScor
       setSalida(salidaRef.current)
     }
     const preguntar = (inicial: boolean) => {
-      if (enVuelo || (!inicial && !reintentar)) return
+      if (enVuelo) { if (!inicial) pendiente = true; return }
+      if (!inicial && !reintentar) return
       enVuelo = true
       void resolverSalidaDeCopa(createClient(), codigo).then(r => {
         enVuelo = false
@@ -135,6 +139,7 @@ export function useSalidaDeCopa(codigo: string, clasico: boolean): SalidaDelScor
           salidaRef.current = siguiente.salida
           setSalida(siguiente.salida)
         }
+        if (pendiente) { pendiente = false; preguntar(false) }
       })
     }
     preguntar(true)

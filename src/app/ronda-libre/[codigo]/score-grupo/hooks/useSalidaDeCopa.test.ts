@@ -77,6 +77,16 @@ describe('useSalidaDeCopa — vuelve a preguntar', () => {
     await waitFor(() => expect(result.current).toEqual(COPA()))
   })
 
+  it('la señal vuelve con la primera pregunta en vuelo: al terminar «sin servidor» pregunta de nuevo y pasa a la copa', async () => {
+    let soltar!: (v: unknown) => void
+    resolver.siguiente = [new Promise((r) => { soltar = r })]
+    const { result } = renderHook(() => useSalidaDeCopa('M3', false))
+    await act(async () => { window.dispatchEvent(new Event('online')) })
+    resolver.siguiente = [{ estado: 'ok', userId: 'u1', email: null }, [M3, M4]]
+    await act(async () => { soltar({ estado: 'sin_conexion' }) })
+    await waitFor(() => expect(result.current).toEqual(COPA()))
+  })
+
   it('en la copa con una tarjeta: al volver la pestaña entra la que le traspasaron', async () => {
     resolver.siguiente = [{ estado: 'ok', userId: 'u1', email: null }, [M3]]
     const { result } = renderHook(() => useSalidaDeCopa('M3', false))

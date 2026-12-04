@@ -121,6 +121,22 @@ describe('VistaDeLaSalidaDeCopa — correcciones de la 1ª revisión', () => {
     expect(screen.queryByText('Match finalizado.')).toBeNull()
   })
 
+  it('una tarjeta propia «Sin cargar» sigue contando como abierta: finalizar la otra no saca la pantalla a la copa', () => {
+    const informar = vi.fn()
+    render(<VistaDeLaSalidaDeCopa ancla="M3" slug="lb" tarjetas={TARJETAS}
+      motores={[motor('M3', ['a3', 'b3']), motor('M4', ['a4', 'b4'], { ronda: null, loadError: 'sin red' })]} cerradas={{}}
+      marcarInteraccion={vi.fn()} reubicar={vi.fn()} informarAbiertas={informar} />)
+    expect(informar).toHaveBeenLastCalledWith(['M3', 'M4'])
+  })
+
+  it('una tarjeta que anota otro teléfono no cuenta como abierta', () => {
+    const informar = vi.fn()
+    render(<VistaDeLaSalidaDeCopa ancla="M3" slug="lb" tarjetas={TARJETAS}
+      motores={[motor('M3', ['a3', 'b3']), motor('M4', ['a4', 'b4'], { tarjeta: { estado: 'desactivado', nombre: 'Max' } })]} cerradas={{}}
+      marcarInteraccion={vi.fn()} reubicar={vi.fn()} informarAbiertas={informar} />)
+    expect(informar).toHaveBeenLastCalledWith(['M3'])
+  })
+
   it('un grupo sin número se llama por su nombre (nunca por la posición en la salida)', () => {
     render(<VistaDeLaSalidaDeCopa ancla="M3" slug="lb" tarjetas={[{ codigo: 'M3', grupo: 'Capitanes' }] as never}
       motores={[motor('M3', ['a3', 'b3'], { canFinalize: true })]} cerradas={{}} marcarInteraccion={vi.fn()} reubicar={vi.fn()} informarAbiertas={vi.fn()} />)
