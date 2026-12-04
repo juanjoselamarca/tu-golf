@@ -20,6 +20,7 @@ import { loadTorneoEnVivo } from '@/lib/data/tournaments/en-vivo-api'
 import type { TorneoEnVivo } from '@/lib/data/tournaments/en-vivo'
 import { pedirActividadDeSalidas, type ActividadDeSalidas } from '@/lib/data/tournaments/actividad-de-salidas'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
+import { isMatchPlayFormat } from '@/golf/formats'
 import { useTarjetasDeGrupo } from '../../scoring/hooks/useTarjetasDeGrupo'
 import { useCambiarAnotador, type UseCambiarAnotadorReturn } from '../../scoring/hooks/useCambiarAnotador'
 import { useGolpesTardios, type GolpesTardiosState } from './useGolpesTardios'
@@ -42,7 +43,10 @@ export type LecturaDeLaTorre =
     estado: 'listo'
     salidas: SalidaDeLaTorre[]
     copa: CopaEnVivo | null
-    /** La última lectura falló o es más vieja que `ANTIGUEDAD_MAXIMA_DE_LA_TORRE_MS`: lo que se ve puede no estar al día. */
+    /**
+     * La última lectura falló (la actividad, o `/live` si hay match play) o es más vieja que
+     * `ANTIGUEDAD_MAXIMA_DE_LA_TORRE_MS`: lo que se ve puede no estar al día.
+     */
     desactualizado: boolean
     /** «14:05»: la hora (de Chile, reloj del servidor) de los datos que se ven. */
     horaDeLosDatos: string | null
@@ -72,6 +76,8 @@ export function useTorreDeControl({ slug, tournamentId, activo }: { slug: string
   const [reloj, setReloj] = useState(0)
   const [fallaActividad, setFallaActividad] = useState(false)
   const [live, setLive] = useState<TorneoEnVivo | null>(null)
+  /** La última lectura de `/live` no fue buena (nunca respondió o dejó de responder). */
+  const [fallaLive, setFallaLive] = useState(false)
   const primera = useRef(true)
 
   // Refs: el sondeo no reinicia su ciclo cuando cambian estas funciones.
@@ -98,6 +104,7 @@ export function useTorreDeControl({ slug, tournamentId, activo }: { slug: string
       setFallaActividad(true)
     }
     if (l.status === 'ok') setLive(l.data)
+    setFallaLive(l.status !== 'ok')
   }, { intervalMs: INTERVALO_TORRE_DE_CONTROL_MS, enabled: activo })
 
   // La antigüedad se mira solo con la pestaña visible: al volver de segundo plano el sondeo relee enseguida, y el reloj
@@ -122,16 +129,19 @@ export function useTorreDeControl({ slug, tournamentId, activo }: { slug: string
         tarjetas: listos.tarjetas, actividad, copa: live?.copa ?? null, liveLeido: live != null, equipos: live?.teams ?? [], envios: tardios.envios,
       })
       const viejo = recibidaEn != null && reloj - recibidaEn > ANTIGUEDAD_MAXIMA_DE_LA_TORRE_MS
+      // Match play: sin `/live` al día no se sabe si un match ya se decidió, y sus alertas se apagan (`armarSalidas`).
+      // Apagadas en silencio esconderían una tarjeta caída: el aviso lo dice. Los demás formatos no lo necesitan.
+      const usaLive = listos.tarjetas.some((t) => isMatchPlayFormat(t.formatoJuego))
       return {
         estado: 'listo', salidas, copa: live?.copa ?? null,
-        desactualizado: fallaActividad || viejo,
+        desactualizado: fallaActividad || (usaLive && fallaLive) || viejo,
         horaDeLosDatos: horaDeSalidaEnChile(actividad.ahora),
       }
     }
     // Error solo si no hay nada bueno que mostrar: un fallo después de una lectura buena conserva la lista.
     if (grupos.lectura.estado === 'error' || (fallaActividad && !actividad)) return { estado: 'error' }
     return { estado: 'cargando' }
-  }, [listos, actividad, live, tardios.envios, grupos.lectura.estado, fallaActividad, recibidaEn, reloj])
+  }, [listos, actividad, live, tardios.envios, grupos.lectura.estado, fallaActividad, fallaLive, recibidaEn, reloj])
 
   const hayActividad = actividad != null
   const reintentar = useCallback(() => {

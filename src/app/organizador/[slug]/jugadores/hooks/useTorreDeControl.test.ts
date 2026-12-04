@@ -30,10 +30,12 @@ import { ANTIGUEDAD_MAXIMA_DE_LA_TORRE_MS, useTorreDeControl } from './useTorreD
 
 const ACTIVIDAD = { ahora: '2026-12-10T12:00:00.000Z', tarjetas: [{ grupoId: 'g1', hoyosJugados: 4, totalHoyos: 9, ultimaAnotacion: '2026-12-10T11:58:00.000Z', equipoIds: [] }] }
 
+const LIVE = { copa: null, teams: [] }
+
 beforeEach(() => {
   lecturaGrupos = { estado: 'listo', porGrupos: true, tarjetas, userId: 'org' }
   pedirActividad.mockReset().mockResolvedValue({ estado: 'ok', actividad: ACTIVIDAD })
-  loadLive.mockReset().mockResolvedValue({ status: 'transient' })
+  loadLive.mockReset().mockResolvedValue({ status: 'ok', data: LIVE, edadSegundos: 0 })
   refrescar.mockReset()
   reintentarGrupos.mockReset()
 })
@@ -102,7 +104,34 @@ describe('useTorreDeControl', () => {
     expect(listo(result.current.lectura).desactualizado).toBe(true)
   })
 
+  it('match play: la actividad llega pero /live nunca respondió → desactualizado (sin /live las alertas no se afirman)', async () => {
+    loadLive.mockResolvedValue({ status: 'transient' })
+    const { result } = renderHook(() => useTorreDeControl({ slug: 'lb', tournamentId: 't1', activo: true }))
+    await waitFor(() => expect(result.current.lectura.estado).toBe('listo'))
+    expect(listo(result.current.lectura).desactualizado).toBe(true)
+  })
+
+  it('match play: /live deja de responder después de una lectura buena → desactualizado; vuelve → se quita', async () => {
+    const { result } = renderHook(() => useTorreDeControl({ slug: 'lb', tournamentId: 't1', activo: true }))
+    await waitFor(() => expect(result.current.lectura.estado).toBe('listo'))
+    expect(listo(result.current.lectura).desactualizado).toBe(false)
+    loadLive.mockResolvedValueOnce({ status: 'error' })
+    await act(async () => { await result.current.reintentar() })
+    expect(listo(result.current.lectura).desactualizado).toBe(true)
+    await act(async () => { await result.current.reintentar() })
+    expect(listo(result.current.lectura).desactualizado).toBe(false)
+  })
+
+  it('formato que no usa /live (stroke play): /live caído no enciende el aviso', async () => {
+    lecturaGrupos = { estado: 'listo', porGrupos: true, tarjetas: [{ ...tarjetas[0], formatoJuego: 'stroke_play' }], userId: 'org' }
+    loadLive.mockResolvedValue({ status: 'transient' })
+    const { result } = renderHook(() => useTorreDeControl({ slug: 'lb', tournamentId: 't1', activo: true }))
+    await waitFor(() => expect(result.current.lectura.estado).toBe('listo'))
+    expect(listo(result.current.lectura).desactualizado).toBe(false)
+  })
+
   it('sin /live todavía, un match play en alerta no se marca (pudo decidirse 4&3)', async () => {
+    loadLive.mockResolvedValue({ status: 'transient' })
     pedirActividad.mockResolvedValue({ estado: 'ok', actividad: { ...ACTIVIDAD, tarjetas: [{ ...ACTIVIDAD.tarjetas[0], ultimaAnotacion: '2026-12-10T11:30:00.000Z' }] } })
     const { result } = renderHook(() => useTorreDeControl({ slug: 'lb', tournamentId: 't1', activo: true }))
     await waitFor(() => expect(result.current.lectura.estado).toBe('listo'))
