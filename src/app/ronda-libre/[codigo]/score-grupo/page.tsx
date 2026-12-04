@@ -108,7 +108,7 @@ function ScorerDeGrupo() {
     scores, setScores, scoresRef, fuera, setFuera, fueraRef, parMap, holeDataMap, playerHcp, playerDisplayHcp,
     teamEquipos, setTeamEquipos, anotadorNombre, authUserId, conexion, golpesSinSubir,
     unCelularPorEquipo, equiposDeOtroCelular, eleccion, recargar, recargarTrasDejarEquipo, torneo,
-    turnoPintado, repintando, repintarDesdeElServidor,
+    turnoPintado, selloPintado, repintando, repintarDesdeElServidor,
   } = useRondaGrupoData(codigo)
   // Un celular por equipo: elegir equipo, liberar uno de otro celular y no pisar nunca lo suyo.
   const anotador = useAnotadorDeEquipo({ codigo, recargar, recargarTrasDejarEquipo })
@@ -144,11 +144,12 @@ function ScorerDeGrupo() {
     () => ({ estado: tarjeta.estado, alCambiarElAnotador: tarjeta.releer, turno: tarjeta.turno }),
     [tarjeta.estado, tarjeta.releer, tarjeta.turno],
   )
-  // Los cierres (Finalizar / Terminar) leen el anotador antes de cerrar y comparan con el turno pintado.
-  const anotadorDelCierre = { turnoPintado, alCambiarElAnotador: tarjeta.releer }
-  // Se la devolvieron (A→B→A, por turno): repinta desde el servidor (lo que anotó el otro) antes de seguir anotando.
+  // Los cierres (Finalizar / Terminar) leen el anotador antes de cerrar y comparan con el turno y el sello pintados.
+  const anotadorDelCierre = { turnoPintado, selloPintado, alCambiarElAnotador: tarjeta.releer, alUsarseTardios: () => repintarDesdeElServidor('tardios') }
+  // Se la devolvieron (A→B→A, por turno) o el organizador usó tardíos (sello): repinta desde el servidor antes de seguir.
   useTarjetaDeVuelta({
     estado: tarjeta.estado, turno: tarjeta.turno, turnoPintado, repintando, hayPendientes: hayPendientes(codigo), repintar: repintarDesdeElServidor,
+    sello: tarjeta.selloTardios, selloPintado,
   })
   const { saveStatus, guardados, hasUnsaved, setHasUnsaved, pendingScoreConfirm, handleScoreChange, saveAllScores, programarEnvio, enviarYa, pendienteDeEnvio, rondaCerrada, rondaNoExiste, sesionPerdida } =
     useGrupoScoreSave({ ronda, codigo, currentHole, setScores, scoresRef, parMap, teamEquipos, unCelularPorEquipo: porCelular, fueraDelHoyo, alFaltarUnJugador: recargar, anotador: anotadorDeLaTarjeta })

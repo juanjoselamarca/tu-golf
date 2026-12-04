@@ -12,6 +12,11 @@ interface HojaDelScorerProps {
   onCerrar: () => void
   /** `data-testid` del fondo, para los tests que tocan fuera. */
   fondoTestId?: string
+  /**
+   * Cabecera de hoja de revisión (panel del organizador): título y detalle a la izquierda y una X de 44 px para cerrar
+   * (la misma salida que tocar fuera). Por defecto, la cabecera centrada de las preguntas del scorer.
+   */
+  conCerrar?: boolean
   children: ReactNode
 }
 
@@ -27,7 +32,7 @@ export const MS_ANTES_DE_ARMAR = 400
  * caía en lo que hubiera bajo el dedo (cerraba la ronda, el "Sí" de compartir abría la hoja del teléfono, o el
  * fondo la cerraba apenas abierta). El foco entra a la hoja y vuelve a donde estaba al cerrarla.
  */
-export function HojaDelScorer({ titulo, detalle, onCerrar, fondoTestId, children }: HojaDelScorerProps) {
+export function HojaDelScorer({ titulo, detalle, onCerrar, fondoTestId, conCerrar = false, children }: HojaDelScorerProps) {
   const tituloId = useId()
   const dialogoRef = useRef<HTMLDivElement>(null)
   const [armada, setArmada] = useState(false)
@@ -76,11 +81,30 @@ export function HojaDelScorer({ titulo, detalle, onCerrar, fondoTestId, children
             display: 'flex', flexDirection: 'column', gap: '10px', outline: 'none',
           }}
         >
-          <div id={tituloId} style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text)', textAlign: 'center', marginBottom: '8px', lineHeight: 1.3 }}>
-            {titulo}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+            <div id={tituloId} style={{ flex: 1, fontSize: '18px', fontWeight: 700, color: 'var(--text)', textAlign: conCerrar ? 'left' : 'center', lineHeight: 1.3 }}>
+              {titulo}
+            </div>
+            {conCerrar && (
+              <button
+                type="button"
+                aria-label="Cerrar"
+                onClick={armada ? onCerrar : undefined}
+                style={{
+                  width: '44px', height: '44px', flexShrink: 0, margin: '-10px -10px -10px 0',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  background: 'transparent', border: 'none', color: 'var(--text)', cursor: 'pointer',
+                  touchAction: 'manipulation',
+                }}
+              >
+                <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" style={{ display: 'block' }}>
+                  <path d="M4 4l12 12M16 4L4 16" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                </svg>
+              </button>
+            )}
           </div>
           {detalle && (
-            <p style={{ margin: '-4px 0 8px', fontSize: '15px', lineHeight: 1.45, color: 'var(--text-2)', textAlign: 'center' }}>
+            <p style={{ margin: '-4px 0 8px', fontSize: '15px', lineHeight: 1.45, color: 'var(--text-2)', textAlign: conCerrar ? 'left' : 'center' }}>
               {detalle}
             </p>
           )}

@@ -31,6 +31,7 @@ import { conPlazoCancelable } from '@/lib/red/con-timeout'
 import { captureError } from '@/lib/error-tracking'
 import { esFilaInexistente } from '@/lib/red/codigos-postgrest'
 import { fetchEquiposConAnotador, courseHandicapsDeRonda } from './ronda-libre'
+import { COLUMNA_SELLO_TARDIOS } from './anotador-de-tarjeta'
 import type { LeerIndicesDePerfil } from './indices-de-perfil-lectura'
 import { crearHcpAMostrar, type HcpAMostrar } from './ronda-libre-live-api'
 import type { HoleData, RondaLibre } from '@/types/ronda'
@@ -62,11 +63,18 @@ export const COLUMNAS_DEL_ANOTADOR = 'anotador_turno, anotadores_previos, grupos
  * así el SELECT de jugadores que comparten los dos scorers no cambia, y fuera del skins nadie la lee
  * (`fueraDesdeLaRonda`).
  */
+/** Con el sello de los tardíos usados (`COLUMNA_SELLO_TARDIOS`, migración 20261207100000): el scorer pinta y lo recuerda. */
 export const COLUMNAS_RONDA_SCORER_CON_REGLAS =
-  `${COLUMNAS_RONDA_SCORER}, reglas_juego, jugadores_fuera:ronda_libre_jugadores(id, fuera_del_hoyo), ${COLUMNAS_DEL_ANOTADOR}`
+  `${COLUMNAS_RONDA_SCORER}, reglas_juego, jugadores_fuera:ronda_libre_jugadores(id, fuera_del_hoyo), ${COLUMNAS_DEL_ANOTADOR}, ${COLUMNA_SELLO_TARDIOS}`
 
-/** `COLUMNAS_RONDA_SCORER_CON_REGLAS` sin `COLUMNAS_DEL_ANOTADOR`: respaldo si la base no tiene la migración del anotador. */
-export const COLUMNAS_RONDA_SCORER_SIN_ANOTADOR = COLUMNAS_RONDA_SCORER_CON_REGLAS.replace(`, ${COLUMNAS_DEL_ANOTADOR}`, '')
+/**
+ * `COLUMNAS_RONDA_SCORER_CON_REGLAS` sin el sello: respaldo si la base tiene el anotador pero no la migración del sello
+ * (el anotador sigue andando; solo no se repinta por tardíos usados).
+ */
+export const COLUMNAS_RONDA_SCORER_SIN_SELLO = COLUMNAS_RONDA_SCORER_CON_REGLAS.replace(`, ${COLUMNA_SELLO_TARDIOS}`, '')
+
+/** `COLUMNAS_RONDA_SCORER_SIN_SELLO` sin `COLUMNAS_DEL_ANOTADOR`: respaldo si la base no tiene la migración del anotador. */
+export const COLUMNAS_RONDA_SCORER_SIN_ANOTADOR = COLUMNAS_RONDA_SCORER_SIN_SELLO.replace(`, ${COLUMNAS_DEL_ANOTADOR}`, '')
 
 /**
  * Columna inexistente (42703, PGRST204) o relación embebida inexistente (PGRST200): lo que responde PostgREST si la
@@ -129,11 +137,20 @@ export async function fetchRondaLibreParaScorer(
     // La base todavía sin la migración del anotador (columna o relación inexistente): se relee sin esas columnas y el
     // scorer sigue como siempre (ronda libre, Timba, skins y torneos sin un anotador). Se reporta: la función queda
     // apagada hasta aplicar la migración, nunca en silencio.
+    // Primero sin el sello de tardíos (migración 20261207100000); si aún falta, sin el anotador.
     if (conReglasDelJuego && !data && esFaltaDeColumnaDelAnotador(error?.code) && !signal?.aborted) {
-      void captureError(new Error('Scorer sin las columnas del anotador (¿migración 20261201100000 sin aplicar?)'), {
-        context: 'fetchRondaLibreParaScorer', level: 'warning', meta: { code: error?.code },
-      })
-      ;({ data, error } = await leer(COLUMNAS_RONDA_SCORER_SIN_ANOTADOR))
+      const codigoSinSello = error?.code
+      ;({ data, error } = await leer(COLUMNAS_RONDA_SCORER_SIN_SELLO))
+      if (!data && esFaltaDeColumnaDelAnotador(error?.code) && !signal?.aborted) {
+        void captureError(new Error('Scorer sin las columnas del anotador (¿migración 20261201100000 sin aplicar?)'), {
+          context: 'fetchRondaLibreParaScorer', level: 'warning', meta: { code: error?.code },
+        })
+        ;({ data, error } = await leer(COLUMNAS_RONDA_SCORER_SIN_ANOTADOR))
+      } else if (data) {
+        void captureError(new Error('Scorer sin el sello de tardíos (¿migración 20261207100000 sin aplicar?)'), {
+          context: 'fetchRondaLibreParaScorer', level: 'warning', meta: { code: codigoSinSello },
+        })
+      }
     }
     // Orden estable de los jugadores: el embebido llega en orden físico, que cambia con cada guardado. En una Timba,
     // el del juego (`reglas_juego`, solo con `conReglasDelJuego`: el scorer de grupo), sin esperar a `GET /juego`.
