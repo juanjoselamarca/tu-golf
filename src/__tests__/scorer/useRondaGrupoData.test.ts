@@ -883,7 +883,7 @@ describe('useRondaGrupoData — la tarjeta de torneo vuelve a este teléfono (A�
     // Una recarga común no toca los golpes en pantalla (lo de A seguiría ahí).
     await act(async () => { await result.current.recargar() })
     expect(result.current.scores.j1[12]).toBe(6)
-    await act(async () => { await result.current.repintarDesdeElServidor() })
+    await act(async () => { await result.current.repintarDesdeElServidor('vuelta') })
     expect(result.current.scores.j1).toEqual(deB)
     expect(result.current.turnoPintado).toBe(2)
     expect(result.current.repintando).toBe(false)
@@ -894,7 +894,7 @@ describe('useRondaGrupoData — la tarjeta de torneo vuelve a este teléfono (A�
     const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
     await waitFor(() => expect(result.current.loading).toBe(false))
     carga.valor = { estado: 'sin_conexion' }
-    await act(async () => { await result.current.repintarDesdeElServidor() })
+    await act(async () => { await result.current.repintarDesdeElServidor('vuelta') })
     expect(result.current.repintando).toBe(true)
     carga.valor = { estado: 'ok', ronda: { ...RONDA, anotador_turno: 1 } }
     await act(async () => { await result.current.recargar() })
@@ -908,7 +908,7 @@ describe('useRondaGrupoData — la tarjeta de torneo vuelve a este teléfono (A�
     await waitFor(() => expect(result.current.loading).toBe(false))
     carga.valor = { estado: 'ok', ronda: { ...RONDA, es_demo: true } } // redirige…
     replace.mockImplementationOnce(() => { throw new Error('navegación') }) // …y la navegación revienta
-    await act(async () => { await result.current.repintarDesdeElServidor() })
+    await act(async () => { await result.current.repintarDesdeElServidor('vuelta') })
     expect(result.current.repintando).toBe(true)
     expect(result.current.conexion).toBe('sin_conexion')
     carga.valor = { estado: 'ok', ronda: { ...RONDA, anotador_turno: 2 } }
@@ -923,7 +923,7 @@ describe('useRondaGrupoData — la tarjeta de torneo vuelve a este teléfono (A�
     await waitFor(() => expect(result.current.loading).toBe(false))
     marcarPendientes('B4F5Y2', 'j1', { 13: 5 })
     carga.valor = { estado: 'ok', ronda: { ...RONDA, anotador_turno: 1 } }
-    await act(async () => { await result.current.repintarDesdeElServidor() })
+    await act(async () => { await result.current.repintarDesdeElServidor('vuelta') })
     expect(result.current.scores.j1[13]).toBe(5)
   })
 })
@@ -968,6 +968,51 @@ describe('useRondaGrupoData — el organizador usó tardíos (sello tardios_usad
     rerender({ sello: SELLO })
     await new Promise(r => setTimeout(r, 20))
     expect(codigosDeCarga.length).toBe(lecturas + 1)
+  })
+
+  it('abierto desde la copia local (sin señal): el sello pintado queda null aunque la copia traiga uno, y repinta al ver el del servidor', async () => {
+    saveScorerGrupoSnapshot('B4F5Y2', {
+      at: Date.now(), authUserId: 'u1', anotadorNombre: 'Juan José Lamarca', ronda: { ...RONDA, anotador_turno: 1, tardios_usados_at: SELLO },
+      parMap: { 11: 3, 12: 4, 13: 4 }, holeDataMap: {}, playerHcp: { j1: 10 }, playerDisplayHcp: { j1: 10 }, teamEquipos: [],
+    })
+    carga.valor = { estado: 'sin_conexion' }
+    const { result, rerender } = montar()
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.conexion).toBe('sin_conexion')
+    // La copia es de antes: su sello no dice qué hay en pantalla (lo local ganó).
+    expect(result.current.selloPintado).toBeNull()
+    carga.valor = conGolpes({ 11: 4, 13: 5 }, SELLO)
+    rerender({ sello: SELLO })
+    await waitFor(() => expect(result.current.selloPintado).toBe(SELLO))
+    expect(result.current.scores.j1[13]).toBe(5)
+  })
+
+  it('la lectura del repintado vuelve sin señal: suelta «repintando» (nunca congelado), no lo pide otra vez y la próxima lectura buena repinta', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      carga.valor = conGolpes({ 11: 4 }, null)
+      const { result, rerender } = montar()
+      await waitFor(() => expect(result.current.loading).toBe(false))
+      carga.valor = { estado: 'sin_conexion' }
+      const lecturas = codigosDeCarga.length
+      rerender({ sello: SELLO })
+      await waitFor(() => expect(codigosDeCarga.length).toBe(lecturas + 1))
+      await waitFor(() => expect(result.current.repintando).toBe(false))
+      expect(result.current.conexion).toBe('sin_conexion')
+      expect(result.current.selloPintado).toBeNull()
+      // El mismo pedido no se repite (cada uno congelaría la pantalla sin señal).
+      rerender({ sello: SELLO })
+      await act(async () => { await vi.advanceTimersByTimeAsync(50) })
+      expect(codigosDeCarga.length).toBe(lecturas + 1)
+      // Vuelve la señal: el reintento de 15 s repinta lo pendiente.
+      carga.valor = conGolpes({ 11: 4, 13: 5 }, SELLO)
+      await act(async () => { await vi.advanceTimersByTimeAsync(REINTENTO_CARGA_MS + 50) })
+      await waitFor(() => expect(result.current.selloPintado).toBe(SELLO))
+      expect(result.current.scores.j1[13]).toBe(5)
+      expect(result.current.repintando).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

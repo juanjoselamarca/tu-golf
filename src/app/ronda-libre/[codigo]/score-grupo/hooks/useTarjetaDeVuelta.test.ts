@@ -33,6 +33,7 @@ describe('useTarjetaDeVuelta', () => {
     expect(repintar).not.toHaveBeenCalled()
     rerender({ ...base, turno: 2 })
     expect(repintar).toHaveBeenCalledTimes(1)
+    expect(repintar).toHaveBeenCalledWith('vuelta')
     // Repintando y después con el turno nuevo ya pintado: no vuelve a pedir.
     rerender({ ...base, turno: 2, repintando: true })
     rerender({ ...base, turno: 2, turnoPintado: 2 })
@@ -92,6 +93,15 @@ describe('useTarjetaDeVuelta — sello de tardíos', () => {
     expect(repintar).not.toHaveBeenCalled()
     rerender({ sello: '2026-12-04T15:00:00+00:00', selloPintado: null })
     expect(repintar).toHaveBeenCalledTimes(1)
+    expect(repintar).toHaveBeenCalledWith('tardios')
+  })
+  it('la misma situación no se pide dos veces (sin señal, cada pedido congelaría la pantalla); un sello nuevo sí', () => {
+    const { rerender, repintar } = montar({ sello: '2026-12-04T15:00:00+00:00', selloPintado: null })
+    expect(repintar).toHaveBeenCalledTimes(1)
+    rerender({ sello: '2026-12-04T15:00:00+00:00', selloPintado: null })
+    expect(repintar).toHaveBeenCalledTimes(1)
+    rerender({ sello: '2026-12-04T15:05:00+00:00', selloPintado: null })
+    expect(repintar).toHaveBeenCalledTimes(2)
   })
   it('sello igual al pintado: no repinta', () => {
     const { rerender, repintar } = montar({ sello: '2026-12-04T15:00:00+00:00', selloPintado: '2026-12-04T15:00:00+00:00' })

@@ -1,6 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import type { EstadoDelAnotador } from '@/golf/ronda-libre/permisos'
 import { tardiosUsadosDespuesDe } from '@/lib/data/anotador-de-tarjeta'
+import type { MotivoDeRepintado } from './usePedidoDeRepintado'
 
 /**
  * ¿La tarjeta de torneo volvió a este teléfono después de pasar por otro (A→B→A)? Sí si este teléfono la anota con un
@@ -45,6 +46,11 @@ export function tardiosPorRepintar(i: {
 /**
  * Repinta desde el servidor (`useRondaGrupoData.repintarDesdeElServidor`) al volver la tarjeta (`tarjetaDeVuelta`) o
  * al usarse tardíos después de lo pintado (`tardiosPorRepintar`).
+ * Un pedido por situación (turnos y sellos): si la lectura del repintado vuelve sin señal, el pedido queda pendiente y
+ * lo atiende la próxima lectura buena de `useRondaGrupoData` (reintento de 15 s); por tardíos suelta `repintando` ya
+ * (el anotador vigente nunca queda congelado sin señal, `usePedidoDeRepintado`). No se vuelve a pedir lo mismo: cada
+ * pedido congelaría la pantalla otra vez mientras no hay señal.
+ * Si el próximo sondeo trae otra situación (otro sello u otro turno), se pide de nuevo.
  */
 export function useTarjetaDeVuelta(input: {
   estado: EstadoDelAnotador
@@ -53,15 +59,24 @@ export function useTarjetaDeVuelta(input: {
   repintando: boolean
   /** Leído en cada render (`hayPendientes(codigo)`): al vaciarse la cola el efecto vuelve a mirar. */
   hayPendientes: boolean
-  repintar: () => Promise<void>
+  repintar: (motivo: MotivoDeRepintado) => Promise<void>
   /** `useAnotadorVigente.selloTardios` (sin él, solo la vuelta). */
   sello?: string | null
   /** `useRondaGrupoData.selloPintado`. */
   selloPintado?: string | null
 }): void {
   const { estado, turno, turnoPintado, repintando, hayPendientes, repintar, sello = null, selloPintado = null } = input
+  const pedidoRef = useRef<string | null>(null)
   useEffect(() => {
-    if (tarjetaDeVuelta({ estado, turno, turnoPintado, repintando, hayPendientes })
-      || tardiosPorRepintar({ estado, sello, selloPintado, turnoPintado, repintando })) void repintar()
+    const vuelta = tarjetaDeVuelta({ estado, turno, turnoPintado, repintando, hayPendientes })
+    if (!vuelta && !tardiosPorRepintar({ estado, sello, selloPintado, turnoPintado, repintando })) {
+      // Con `repintando` todavía en curso no se olvida el pedido (vuelve a mirarse al soltarse).
+      if (!repintando) pedidoRef.current = null
+      return
+    }
+    const situacion = `${turno}|${turnoPintado}|${sello}|${selloPintado}`
+    if (pedidoRef.current === situacion) return
+    pedidoRef.current = situacion
+    void repintar(vuelta ? 'vuelta' : 'tardios')
   }, [estado, turno, turnoPintado, repintando, hayPendientes, repintar, sello, selloPintado])
 }

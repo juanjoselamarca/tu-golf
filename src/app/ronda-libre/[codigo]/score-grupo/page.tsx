@@ -145,7 +145,7 @@ function ScorerDeGrupo() {
     [tarjeta.estado, tarjeta.releer, tarjeta.turno],
   )
   // Los cierres (Finalizar / Terminar) leen el anotador antes de cerrar y comparan con el turno y el sello pintados.
-  const anotadorDelCierre = { turnoPintado, selloPintado, alCambiarElAnotador: tarjeta.releer, alUsarseTardios: repintarDesdeElServidor }
+  const anotadorDelCierre = { turnoPintado, selloPintado, alCambiarElAnotador: tarjeta.releer, alUsarseTardios: () => repintarDesdeElServidor('tardios') }
   // Se la devolvieron (A→B→A, por turno) o el organizador usó tardíos (sello): repinta desde el servidor antes de seguir.
   useTarjetaDeVuelta({
     estado: tarjeta.estado, turno: tarjeta.turno, turnoPintado, repintando, hayPendientes: hayPendientes(codigo), repintar: repintarDesdeElServidor,

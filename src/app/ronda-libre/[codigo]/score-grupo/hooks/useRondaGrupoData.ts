@@ -59,6 +59,7 @@ import { conHandicapDeClubEnPantalla } from '@/golf/ronda-libre/equipos-de-club'
 import { fetchTorneoDeLaTarjeta, type TorneoDeLaTarjetaEnElScorer } from '@/lib/data/tournaments/tarjetas-que-anoto'
 import { destinoDeLaTarjetaEnLaCopa, rondaCerradaDeLaTarjeta } from '@/lib/torneo/match-en-la-copa'
 import { tengoTarjetaPorGuardar } from '@/lib/data/ronda-libre-finalizar'
+import { usePedidoDeRepintado, type MotivoDeRepintado } from './usePedidoDeRepintado'
 
 /**
  * Estado de la conexión del scorer con el servidor.
@@ -124,7 +125,7 @@ export interface RondaGrupoData {
    * La tarjeta de torneo volvió a este teléfono con un turno nuevo y la cola vacía (A→B→A): borra el respaldo local de
    * golpes y repinta desde el servidor (lo que anotó el otro teléfono). Sin señal, se repinta con la próxima lectura.
    */
-  repintarDesdeElServidor: () => Promise<void>
+  repintarDesdeElServidor: (motivo: MotivoDeRepintado) => Promise<void>
 }
 
 type Carga =
@@ -311,12 +312,9 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
 
   /** ¿Ya hay una ronda en pantalla? (la recarga de fondo no toca golpes ni hoyo) */
   const cargadaRef = useRef(false)
-  /**
-   * La tarjeta de torneo volvió a este teléfono (`repintarDesdeElServidor`): la próxima lectura buena repinta los
-   * golpes desde el servidor en vez de dejar los de pantalla. Mientras tanto la pantalla está congelada (`repintando`).
-   */
-  const repintarRef = useRef(false)
-  const [repintando, setRepintando] = useState(false)
+  /** Repintado pedido (`repintarDesdeElServidor`): la próxima lectura buena repinta desde el servidor (`MotivoDeRepintado`). */
+  const repintado = usePedidoDeRepintado()
+  const { repintando } = repintado
   /** Turno del anotador de la ronda que se pintó (tarjeta de torneo): la página repinta si vuelve con uno mayor. */
   const [turnoPintado, setTurnoPintado] = useState<number | null>(null)
   const [selloPintado, setSelloPintado] = useState<string | null>(null)
@@ -420,7 +418,7 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
     setGolpesSinSubir(Object.keys(pend).length > 0)
     setCurrentHole(hoyoInicial(r, initialScores, equiposIniciales, undefined, initialFuera))
     setTurnoPintado(r.anotador_turno ?? 0)
-    setSelloPintado(r.tardios_usados_at ?? null)
+    setSelloPintado(localGana ? null : (r.tardios_usados_at ?? null)) // copia local: sello desconocido, repinta al ver uno
     cargadaRef.current = true
     setLoadError(null)
     setLoading(false)
@@ -464,14 +462,13 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
         setEleccion(null)
         saveScorerGrupoSnapshot(codigo, c.snap)
         aplicarMetadatos(c.snap)
-        if (repintarRef.current) {
+        if (repintado.hayPedido()) {
           // Volvió la tarjeta (o el organizador usó tardíos): sin cola, el respaldo local es de antes y lo del servidor manda.
           // Con cola (se anotó algo entre medio) no se borra nada: lo pendiente igual va por encima al pintar.
           // El pedido se suelta DESPUÉS de pintar: si pintar lanza, sigue pedido y el reintento de 15 s lo repite.
           olvidarRespaldoDeGolpes(codigo)
           pintarPrimeraVez(c.ronda, false, c.snap.teamEquipos as EquipoDelScorer[])
-          repintarRef.current = false
-          setRepintando(false)
+          repintado.atendido()
         }
         else if (!cargadaRef.current) pintarPrimeraVez(c.ronda, false, c.snap.teamEquipos as EquipoDelScorer[])
         setConexion('ok')
@@ -479,7 +476,8 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
       }
       // Sin servidor o sin sesión: nunca se expulsa a alguien que ya está anotando.
       setConexion(c.tipo)
-      if (cargadaRef.current) return
+      // Repintando sin señal: el pedido sigue y lo atiende la próxima lectura buena (15 s); por tardíos, se descongela.
+      if (cargadaRef.current) { repintado.sinSenal(); return }
       // «Elige tu equipo» (sin copia local: se borró al entrar): la lista sigue en pantalla y se relee sola.
       if (c.tipo === 'sin_conexion' && eligiendoRef.current) return
       const snap = loadScorerGrupoSnapshot(codigo, c.tipo === 'sin_conexion' ? c.userId : null)
@@ -533,9 +531,9 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
               context: 'score_grupo_load', level: errorDeLecturaReportadoRef.current ? 'warning' : 'error',
             })
             errorDeLecturaReportadoRef.current = true
-            // Repintando una tarjeta que volvió (`repintando` congela la pantalla): sin esto quedaba congelada para
-            // siempre. Como sin señal, corre el reintento de 15 s, que vuelve a pedir el repintado.
-            if (repintarRef.current) setConexion('sin_conexion')
+            // Repintando: como sin señal, corre el reintento de 15 s y la próxima lectura buena repinta (sin esto, una
+            // vuelta quedaba congelada para siempre; por tardíos se descongela ya, `usePedidoDeRepintado`).
+            if (repintado.hayPedido()) { setConexion('sin_conexion'); repintado.sinSenal() }
             if (!cargadaRef.current && !eligiendoRef.current) {
               setConexion('sin_conexion')
               setLoadError(MENSAJE_SCORER_SIN_CONEXION)
@@ -556,7 +554,8 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
   }, [leerUnaVez])
   const recargar = useCallback(() => cargar(), [cargar])
   const recargarTrasDejarEquipo = useCallback(() => { dejoElEquipoRef.current = true; return cargar() }, [cargar])
-  const repintarDesdeElServidor = useCallback(() => { repintarRef.current = true; setRepintando(true); return cargar() }, [cargar])
+  const { pedir: pedirRepintado } = repintado
+  const repintarDesdeElServidor = useCallback((motivo: MotivoDeRepintado) => { pedirRepintado(motivo); return cargar() }, [cargar, pedirRepintado])
 
   // Vida por `codigo`. Al desmontar (o con un `codigo` nuevo) muere la vida y se cancela la vuelta en curso: su fetch se
   // corta, lo que llegue tarde no navega ni pinta, y ninguna vuelta encolada arranca. Va ANTES de la carga inicial: con
