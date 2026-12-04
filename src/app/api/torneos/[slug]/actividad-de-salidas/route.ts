@@ -17,10 +17,19 @@ export const dynamic = 'force-dynamic'
 
 /**
  * Lecturas por organizador y torneo cada 10 min: el panel pide 1 cada 30 s (20); holgura para dos pestañas y
- * reintentos. Por torneo: el que sigue el Ryder y el Padre-Hijo a la vez no se queda sin uno por mirar el otro.
+ * reintentos. Por torneo (su id, ya autorizado): el que sigue el Ryder y el Padre-Hijo a la vez no se queda sin uno
+ * por mirar el otro.
  */
 const LECTURAS_POR_VENTANA = 60
+/**
+ * Tope por usuario, ANTES de leer la base: con slugs inventados nadie abre cubos sin fin ni consultas gratis. Holgado:
+ * tres torneos seguidos a la vez caben.
+ */
+const LECTURAS_POR_USUARIO = 3 * LECTURAS_POR_VENTANA
 const VENTANA_MS = 10 * 60 * 1000
+
+const limitado = (rl: ReturnType<typeof checkRateLimit>) =>
+  NextResponse.json({ error: 'rate_limited' }, { status: 429, headers: { ...HEADERS_PRIVADO_NO_STORE, ...rateLimitHeaders(rl) } })
 
 export async function GET(_req: NextRequest, props: { params: Promise<{ slug: string }> }) {
   const { slug } = await props.params
@@ -28,8 +37,8 @@ export async function GET(_req: NextRequest, props: { params: Promise<{ slug: st
     const supabase = await createServerClient()
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return NextResponse.json({ error: 'unauthorized' }, { status: 401, headers: HEADERS_PRIVADO_NO_STORE })
-    const rl = checkRateLimit(`actividad-de-salidas:${user.id}:${slug}`, LECTURAS_POR_VENTANA, VENTANA_MS)
-    if (!rl.allowed) return NextResponse.json({ error: 'rate_limited' }, { status: 429, headers: { ...HEADERS_PRIVADO_NO_STORE, ...rateLimitHeaders(rl) } })
+    const porUsuario = checkRateLimit(`actividad-de-salidas:${user.id}`, LECTURAS_POR_USUARIO, VENTANA_MS)
+    if (!porUsuario.allowed) return limitado(porUsuario)
     const admin = createAdminClient()
     const { data: t, error } = await admin.from('tournaments').select('id, organizer_id').eq('slug', slug).maybeSingle()
     if (error) throw error
@@ -37,7 +46,10 @@ export async function GET(_req: NextRequest, props: { params: Promise<{ slug: st
     if ((t as { organizer_id: string | null }).organizer_id !== user.id) {
       return NextResponse.json({ error: 'forbidden' }, { status: 403, headers: HEADERS_PRIVADO_NO_STORE })
     }
-    const actividad = await leerActividadDeSalidas(admin, (t as { id: string }).id)
+    const torneoId = (t as { id: string }).id
+    const porTorneo = checkRateLimit(`actividad-de-salidas:${user.id}:${torneoId}`, LECTURAS_POR_VENTANA, VENTANA_MS)
+    if (!porTorneo.allowed) return limitado(porTorneo)
+    const actividad = await leerActividadDeSalidas(admin, torneoId)
     return NextResponse.json(actividad, { headers: HEADERS_PRIVADO_NO_STORE })
   } catch (err) {
     void captureError(err, { context: 'api.torneos.actividad-de-salidas', meta: { slug } })

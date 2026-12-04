@@ -9,10 +9,17 @@ let authUser: { id: string } | null
 vi.mock('@/utils/supabase/server', () => ({ createClient: async () => ({ auth: { getUser: async () => ({ data: { user: authUser } }) } }) }))
 
 let torneo: { id: string; organizer_id: string } | null
+/** Torneos por slug (además de `torneo`, que responde a cualquier slug que no esté acá). */
+let porSlug: Record<string, { id: string; organizer_id: string } | null>
 vi.mock('@/lib/supabaseAdmin', () => ({
   createAdminClient: () => ({
     from: () => {
-      const b = { select: () => b, eq: () => b, maybeSingle: async () => ({ data: torneo, error: null }) }
+      let slug = ''
+      const b = {
+        select: () => b,
+        eq: (_c: string, v: string) => { slug = v; return b },
+        maybeSingle: async () => ({ data: slug in porSlug ? porSlug[slug] : torneo, error: null }),
+      }
       return b
     },
   }),
@@ -36,6 +43,7 @@ const pedir = (slug = 'lb-open') => GET(new NextRequest('http://x/api'), params(
 beforeEach(() => {
   authUser = { id: `org-${Math.random()}` }
   torneo = { id: 't1', organizer_id: authUser.id }
+  porSlug = {}
   falla = false
   lecturas.length = 0
   captureError.mockReset()
@@ -69,9 +77,21 @@ describe('GET actividad-de-salidas', () => {
     for (let i = 0; i < 61; i++) ultimo = (await pedir()).status
     expect(ultimo).toBe(429)
   })
-  it('el límite es por torneo: el organizador de dos torneos sigue viendo el otro', async () => {
+  it('el límite es por torneo (su id, no el slug): el organizador de dos torneos sigue viendo el otro', async () => {
+    porSlug = { 'padre-hijo': { id: 't2', organizer_id: authUser!.id } }
     for (let i = 0; i < 61; i++) await pedir('lb-open')
     expect((await pedir('lb-open')).status).toBe(429)
     expect((await pedir('padre-hijo')).status).toBe(200)
+  })
+  it('slugs inventados no abren cubos nuevos: el tope por usuario corta antes de leer la base', async () => {
+    porSlug = {}
+    torneo = null
+    let ultimo = 404
+    for (let i = 0; i < 400 && ultimo !== 429; i++) ultimo = (await pedir(`inventado-${i}`)).status
+    expect(ultimo).toBe(429)
+    // Cortado por usuario: tampoco lee su torneo real.
+    torneo = { id: 't1', organizer_id: authUser!.id }
+    expect((await pedir('lb-open')).status).toBe(429)
+    expect(lecturas).toEqual([])
   })
 })
