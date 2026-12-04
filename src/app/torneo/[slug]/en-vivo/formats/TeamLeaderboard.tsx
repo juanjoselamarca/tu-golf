@@ -25,6 +25,11 @@ export interface TeamLeaderboardProps {
   posiciones?: PosicionesPorId
   /** Formato del torneo, para la tarjeta del equipo («Scramble · HCP 4 · neto −4»). */
   formato?: string | null
+  /**
+   * El torneo es parte de un evento de dos formatos (LB Open, diseño v26 · 11): el neto va en verde / ámbar
+   * (`vsParColorDelEvento`). Fuera de un evento, el color de siempre (`vsParColor`).
+   */
+  delEvento?: boolean
 }
 
 const EMPTY = '—'
@@ -36,7 +41,7 @@ function rotuloDelEquipo(teams: LiveTeam[]): string {
   return teams.length > 0 && teams.every((t) => t.players?.length === 2) ? 'Pareja' : 'Equipo'
 }
 
-export default function TeamLeaderboard({ teams, holeCount, posiciones, formato }: TeamLeaderboardProps) {
+export default function TeamLeaderboard({ teams, holeCount, posiciones, formato, delEvento = false }: TeamLeaderboardProps) {
   // El orden lo decide el motor (`rankTeamsWithCountback`): vs par, más hoyos
   // arriba entre empatados, countback cuando el grupo terminó y sin hoyos al final.
   // Re-ordenar acá por vs par perdía el countback y contradecía al podio.
@@ -111,7 +116,7 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato 
                       </svg>
                     </button>
                   </td>
-                  <td style={{ ...num, fontSize: '17px', fontWeight: 700, color: sinHoyos ? 'var(--text-3)' : neto ? vsParColorDelEvento(t.vs_par) : vsParColor(t.vs_par) }}>
+                  <td style={{ ...num, fontSize: '17px', fontWeight: 700, color: sinHoyos ? 'var(--text-3)' : neto && delEvento ? vsParColorDelEvento(t.vs_par) : vsParColor(t.vs_par) }}>
                     {sinHoyos ? EMPTY : formatVsPar(t.vs_par)}
                   </td>
                   {conGross && (

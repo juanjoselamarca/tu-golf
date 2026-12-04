@@ -24,7 +24,8 @@ export function vsParColor(vsPar: number): string | undefined {
 }
 
 /**
- * Color del score contra el par en el tablero del evento (diseño v26 · 11): bajo par verde, sobre par ámbar, E neutro.
+ * Color del neto contra el par en el tablero de un torneo que es parte de un evento de dos formatos (diseño v26 · 11):
+ * bajo par verde, sobre par ámbar, E neutro. Solo en eventos; el resto de los tableros usa `vsParColor`.
  * Tokens existentes que cumplen AA en cada tema (claro #15803d / #92400e sobre blanco y la fila líder; oscuro
  * #4ade80 / #fcd34d sobre la superficie navy).
  */

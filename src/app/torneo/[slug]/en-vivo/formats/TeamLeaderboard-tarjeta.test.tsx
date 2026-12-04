@@ -20,7 +20,7 @@ afterEach(cleanup)
 
 describe('TeamLeaderboard — tablero neto de parejas (diseño v26 · 11)', () => {
   it('columnas Pos · Pareja · Neto · Gross · Thru, con el neto y el bruto de cada pareja', () => {
-    render(<TeamLeaderboard holeCount={9} formato="scramble" teams={[lider, segundo]} />)
+    render(<TeamLeaderboard holeCount={9} formato="scramble" teams={[lider, segundo]} delEvento />)
     expect(encabezados()).toEqual(['Pos', 'Pareja', 'Neto', 'Gross', 'Thru'])
     const fila = Array.from(document.querySelectorAll('tbody tr')[0].querySelectorAll('td')).map((td) => td.textContent)
     expect(fila[2]).toBe('−4')
@@ -29,6 +29,12 @@ describe('TeamLeaderboard — tablero neto de parejas (diseño v26 · 11)', () =
     // Neto bajo par en verde y sobre par en ámbar (tokens AA de cada tema).
     const netos = Array.from(document.querySelectorAll('tbody tr')).map((tr) => (tr.querySelectorAll('td')[2] as HTMLElement).style.color)
     expect(netos).toEqual(['var(--status-live-fg)', 'var(--score-bogey-fg)'])
+  })
+
+  it('fuera de un evento el neto conserva el color de siempre (dorado bajo par, neutro sobre par)', () => {
+    render(<TeamLeaderboard holeCount={9} formato="scramble" teams={[lider, segundo]} />)
+    const netos = Array.from(document.querySelectorAll('tbody tr')).map((tr) => (tr.querySelectorAll('td')[2] as HTMLElement).style.color)
+    expect(netos).toEqual(['var(--brand-on-bg)', ''])
   })
 
   it('tocar la pareja abre su tarjeta: integrantes, formato · HCP · neto, bruto y hoyo a hoyo con «–» sin jugar', () => {
