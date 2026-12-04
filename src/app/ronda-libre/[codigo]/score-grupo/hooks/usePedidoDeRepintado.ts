@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
+import { captureError } from '@/lib/error-tracking'
 import { leerPendientes, loadGroupFuera, loadGroupScores, loadGroupTeamScores } from '@/lib/ronda/score-storage'
 
 /**
@@ -51,6 +52,8 @@ export function usePedidoDeRepintado(codigo: string) {
     if (pedidoRef.current !== 'tardios') return 'pintar_sin_respaldo'
     const cambio = lectura.firma === null || lectura.firma !== firmaDeLoAnotado(codigo)
     if (cambio && relecturasRef.current < MAX_RELECTURAS_POR_TARDIOS) { relecturasRef.current += 1; return 'releer' }
+    // Se pinta aunque lo anotado siguió cambiando: queda constancia para auditar la tarjeta si algo no calza.
+    if (cambio) void captureError(new Error('repintado por tardíos: tope de relecturas'), { context: 'score_grupo_repintado.tope', level: 'warning', meta: { codigo } })
     return 'pintar'
   }, [codigo])
   const sinSenal = useCallback(() => {

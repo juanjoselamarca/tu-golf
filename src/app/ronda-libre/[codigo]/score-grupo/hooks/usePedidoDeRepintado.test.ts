@@ -1,11 +1,13 @@
 import { renderHook, act } from '@testing-library/react'
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+const { captureError } = vi.hoisted(() => ({ captureError: vi.fn() }))
+vi.mock('@/lib/error-tracking', () => ({ captureError }))
 import { usePedidoDeRepintado } from './usePedidoDeRepintado'
 import { marcarPendientes, saveGroupScores } from '@/lib/ronda/score-storage'
 
 const COD = 'PEDIDO1'
 
-beforeEach(() => { localStorage.clear() })
+beforeEach(() => { localStorage.clear(); captureError.mockClear() })
 
 describe('usePedidoDeRepintado.alLlegar', () => {
   it("'vuelta': pinta borrando el respaldo, aunque lo anotado cambie", () => {
@@ -33,6 +35,9 @@ describe('usePedidoDeRepintado.alLlegar', () => {
       pasos.push(result.current.alLlegar(lectura))
     }
     expect(pasos).toEqual(['releer', 'releer', 'releer', 'pintar'])
+    // Pintar con lo anotado todavía cambiando deja constancia (una vez, en el tope).
+    expect(captureError).toHaveBeenCalledTimes(1)
+    expect(captureError.mock.calls[0][1]).toMatchObject({ context: 'score_grupo_repintado.tope', level: 'warning' })
     // Atendido, el contador vuelve a cero.
     act(() => result.current.atendido())
     act(() => result.current.pedir('tardios'))
