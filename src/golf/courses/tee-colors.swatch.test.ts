@@ -9,6 +9,13 @@ describe('swatchDeTee', () => {
     for (const n of ['Rojo', 'Rojas', 'roja']) expect(swatchDeTee(n)?.swatch).toBe(de('rojo'))
     for (const n of ['Negro', 'Negras']) expect(swatchDeTee(n)?.swatch).toBe(de('negro'))
   })
+  it('un tee con apellido por espacio («Rojo Damas», «Azul Campeonato») se pinta con su color', () => {
+    expect(swatchDeTee('Rojo Damas')?.swatch).toBe(de('rojo'))
+    expect(swatchDeTee('Azules Campeonato')?.swatch).toBe(de('azul'))
+  })
+  it('naranja (del historial) también es un color conocido', () => {
+    expect(swatchDeTee('Naranja')?.swatch).toBe('#f97316')
+  })
   it('el blanco trae borde para no desaparecer sobre fondo claro', () => {
     expect(swatchDeTee('Blancas')?.border).toBeTruthy()
   })

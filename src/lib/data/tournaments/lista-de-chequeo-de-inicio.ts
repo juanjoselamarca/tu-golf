@@ -110,7 +110,8 @@ export function listaDeChequeoDeInicio({
     bloquea: sinGrupo.length > 0,
     titulo: sinGrupo.length === 0 ? 'Todos en una salida' : plural(sinGrupo.length, 'jugador sin salida', 'jugadores sin salida'),
     detalle: sinGrupo.length === 0 ? null : listaCorta(sinGrupo.map(playerName)),
-    pestana: 'inscritos',
+    // Las salidas se arman en «Grupos», no en la lista de inscritos.
+    pestana: 'grupos',
   })
 
   // Matches (match play) o equipos (formatos de equipo): el mismo predicado que el motivo, con el mismo filtro.
@@ -122,9 +123,12 @@ export function listaDeChequeoDeInicio({
       clave: 'matches_completos',
       ok: motivoArmado == null && n > 0,
       bloquea: motivoArmado != null,
-      titulo: motivoArmado == null ? plural(n, nombre[0], nombre[1]) : esMatch ? 'Matches incompletos' : 'Equipos incompletos',
+      // Sin ninguno armado, «0 matches completos» confunde: se dice que falta armarlos.
+      titulo: motivoArmado != null ? (esMatch ? 'Matches incompletos' : 'Equipos incompletos')
+        : n === 0 ? (esMatch ? 'Sin matches armados' : 'Sin equipos armados')
+        : plural(n, nombre[0], nombre[1]),
       detalle: motivoArmado,
-      pestana: 'inscritos',
+      pestana: 'grupos',
     })
   }
 

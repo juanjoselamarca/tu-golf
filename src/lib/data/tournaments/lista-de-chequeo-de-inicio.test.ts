@@ -56,7 +56,7 @@ describe('listaDeChequeoDeInicio', () => {
     const r = ryder()
     r.players.push(jugador('e'), jugador('f', { status: 'pending' }))
     const l = listaDeChequeoDeInicio(r)
-    expect(item(l, 'todos_en_salida')).toMatchObject({ ok: false, bloquea: true, detalle: 'J e' })
+    expect(item(l, 'todos_en_salida')).toMatchObject({ ok: false, bloquea: true, detalle: 'J e', pestana: 'grupos' })
     expect(l.items.find((i) => i.clave === 'otro')).toBeUndefined()
   })
 
@@ -65,8 +65,13 @@ describe('listaDeChequeoDeInicio', () => {
     r.players.push(jugador('e'))
     r.groups[1] = grupo('Match 2', ['c', 'd', 'e'])
     const l = listaDeChequeoDeInicio(r)
-    expect(item(l, 'matches_completos')).toMatchObject({ bloquea: true, titulo: 'Matches incompletos' })
+    expect(item(l, 'matches_completos')).toMatchObject({ bloquea: true, titulo: 'Matches incompletos', pestana: 'grupos' })
     expect(item(l, 'matches_completos')?.detalle).toBe(l.motivo)
+  })
+
+  it('sin ningún match armado no dice «0 matches completos»', () => {
+    const l = listaDeChequeoDeInicio({ ...ryder(), groups: [] })
+    expect(item(l, 'matches_completos')).toMatchObject({ ok: false, titulo: 'Sin matches armados', pestana: 'grupos' })
   })
 
   it('sin ningún anotador no bloquea (cada jugador anota lo suyo); a medias sí', () => {

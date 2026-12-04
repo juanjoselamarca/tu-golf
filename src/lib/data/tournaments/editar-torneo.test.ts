@@ -63,12 +63,27 @@ describe('filaDeLosHoyos', () => {
 })
 
 describe('guardarHoyosDelTorneo', () => {
-  const cliente = (resp: { data: unknown; error: unknown }) => {
+  const cliente = (resp: { data: unknown; error: unknown }, golpes: { count: number | null; error: unknown } = { count: 0, error: null }) => {
     const llamadas: unknown[][] = []
     const q: Record<string, unknown> = {}
     for (const m of ['update', 'eq', 'select']) q[m] = (...a: unknown[]) => { llamadas.push([m, ...a]); return m === 'select' ? Promise.resolve(resp) : q }
-    return { sb: { from: () => q } as never, llamadas }
+    // El conteo de golpes: select(..., head) → eq → la respuesta.
+    const conteo = { select: () => ({ eq: () => Promise.resolve(golpes) }) }
+    return { sb: { from: (tabla: string) => (tabla === 'hole_scores' ? conteo : q) } as never, llamadas }
   }
+
+  it('un borrador con golpes anotados no cambia sus hoyos: false sin escribir', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, { count: 3, error: null })
+    expect(await guardarHoyosDelTorneo(sb, 't', { holeCount: 9, hoyoInicio: 1, format: 'match_play' })).toBe(false)
+    expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
+  })
+
+  it('sin poder contar los golpes se asume que hay: false y se reporta', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, { count: null, error: { message: 'x' } })
+    expect(await guardarHoyosDelTorneo(sb, 't', { holeCount: 9, hoyoInicio: 1, format: 'match_play' })).toBe(false)
+    expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
+    expect(mockCapture).toHaveBeenCalled()
+  })
 
   it('solo escribe en borrador y confirma que tocó la fila', async () => {
     const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null })

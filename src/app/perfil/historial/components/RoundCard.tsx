@@ -20,7 +20,7 @@ import HoleBar from '@/components/HoleBar'
 import { ChevronDown, MoreVertical } from '@/components/icons'
 import { RoundMenu, ConfirmDeleteSheet } from './RoundMenu'
 import { InlineEditScores } from './InlineEditScores'
-import { TEE_COLORS } from '../lib/constants'
+import { swatchDeTee } from '@/golf/courses/tee-colors'
 import { computeStats, formatDateShort, formatOv, llevaChipNeto, scoreColor } from '../lib/helpers'
 import type { HistoricalRound } from '../lib/types'
 
@@ -72,7 +72,8 @@ export function RoundCard({
   const playedScores = r.scores?.filter((s: number | null) => s != null).length ?? 0
   const isComplete   = playedScores >= holes && playedScores > 0
   const ov           = (r.total_gross != null && !isMatchPlay && isComplete) ? r.total_gross - par : null
-  const teeHex       = r.tee_color ? TEE_COLORS[r.tee_color] || '#9ca3af' : null
+  // Color del tee: la tabla única del motor (`swatchDeTee`); gris si no es un color conocido.
+  const teeSwatch    = r.tee_color ? swatchDeTee(r.tee_color) ?? { swatch: '#9ca3af' } : null
 
   return (
     <div
@@ -154,11 +155,11 @@ export function RoundCard({
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '3px' }}>
             <span style={{ fontSize: '12px', color: 'var(--text-3)' }}>{dateStr}</span>
-            {teeHex && (
+            {teeSwatch && (
               <span style={{
                 width: '8px', height: '8px', borderRadius: '50%',
-                background: teeHex,
-                border: teeHex === '#ffffff' ? '1px solid #d1d5db' : 'none',
+                background: teeSwatch.swatch,
+                border: teeSwatch.border ? `1px solid ${teeSwatch.border}` : 'none',
                 display: 'inline-block', flexShrink: 0,
               }} />
             )}

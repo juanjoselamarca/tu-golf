@@ -42,17 +42,26 @@ export async function leerTorneoParaEditar(supabase: Cliente, slug: string): Pro
   if (!data) return null
   const t = data as unknown as Omit<TorneoDelFormularioDeEdicion, 'has_scores'> & { formato_juego: string | null }
 
-  // hole_scores no tiene tournament_id: se cuenta por la tarjeta (rounds.tournament_id). Con head: true, data viene
-  // siempre null; lo que vale es count.
-  const { count, error: errScores } = await supabase
+  const hasScores = await torneoTieneGolpes(supabase, t.id)
+  const { formato_juego, ...resto } = t
+  return { ...resto, format: resolveFormatoJuego({ formato_juego, format: t.format }), has_scores: hasScores }
+}
+
+/**
+ * ¿El torneo ya tiene golpes anotados? hole_scores no tiene tournament_id: se cuenta por la tarjeta
+ * (rounds.tournament_id). Con head: true, data viene siempre null; lo que vale es count. Sin saber si hay golpes se
+ * asume que SÍ: se bloquean los hoyos en vez de dejar cambiarlos en un torneo jugado.
+ */
+export async function torneoTieneGolpes(supabase: Cliente, torneoId: string): Promise<boolean> {
+  const { count, error } = await supabase
     .from('hole_scores')
     .select('id, rounds!inner(tournament_id)', { count: 'exact', head: true })
-    .eq('rounds.tournament_id', t.id)
-  // Sin saber si hay golpes, se asume que SÍ: el formulario bloquea hoyos en vez de dejar cambiarlos en un torneo jugado.
-  if (errScores) await captureError(errScores, { context: 'torneo.editar.contar-golpes', meta: { slug } })
-
-  const { formato_juego, ...resto } = t
-  return { ...resto, format: resolveFormatoJuego({ formato_juego, format: t.format }), has_scores: errScores ? true : (count ?? 0) > 0 }
+    .eq('rounds.tournament_id', torneoId)
+  if (error) {
+    await captureError(error, { context: 'torneo.editar.contar-golpes', meta: { torneoId } })
+    return true
+  }
+  return (count ?? 0) > 0
 }
 
 /** Canchas que se ofrecen: solo fichas vigentes (la manual archivada por «FedeGolf manda» no, LB-21). */
@@ -117,14 +126,16 @@ export function filaDeLosHoyos(e: Pick<EdicionDelTorneo, 'holeCount' | 'hoyoInic
 }
 
 /**
- * Guarda solo los hoyos (selector «Hoyos» de Preparar). Solo en borrador: la condición va en el UPDATE, así que un
- * torneo que otra pestaña ya abrió no cambia. Devuelve false si la base lo rechazó o no tocó ninguna fila.
+ * Guarda solo los hoyos (selector «Hoyos» de Preparar). Solo en borrador y sin golpes anotados (la misma regla que
+ * `estructuraDelTorneoBloqueada`): el estado va en el UPDATE, así que un torneo que otra pestaña ya abrió no cambia.
+ * Devuelve false si hay golpes, si la base lo rechazó o si no tocó ninguna fila.
  */
 export async function guardarHoyosDelTorneo(
   supabase: Cliente,
   torneoId: string,
   e: Pick<EdicionDelTorneo, 'holeCount' | 'hoyoInicio' | 'format'>,
 ): Promise<boolean> {
+  if (await torneoTieneGolpes(supabase, torneoId)) return false
   const { data, error } = await supabase
     .from('tournaments')
     .update(filaDeLosHoyos(e))

@@ -24,16 +24,21 @@ export const TEE_COLOR_OPTIONS: TeeColorOption[] = [
   { color: 'rojo', label: 'Rojo', swatch: '#dc2626' },
 ]
 
-/** Colores de tee fuera de las 4 opciones del perfil que igual aparecen en canchas chilenas. */
+/** Colores de tee fuera de las 4 opciones del perfil que igual aparecen en canchas chilenas (y en el historial). */
 const OTROS_SWATCHES: Record<string, Omit<TeeColorOption, 'color' | 'label'>> = {
   dorado: { swatch: '#c4992a' },
   amarillo: { swatch: '#eab308' },
   verde: { swatch: '#16a34a' },
+  naranja: { swatch: '#f97316' },
 }
 
-/** Plural y femenino del catálogo («Azules», «Blancas», «Negras») → el color de `TEE_COLOR_OPTIONS`. */
+/**
+ * Plural y femenino del catálogo («Azules», «Blancas», «Negras») → el color de `TEE_COLOR_OPTIONS`. Solo la primera
+ * palabra cuenta: «Rojo Damas» y «rojo_norte_sur» se pintan rojos. (`colorDeTee` corta solo en «_» porque decide qué
+ * tees son el mismo para elegir; el punto de color solo necesita el color.)
+ */
 function colorBase(nombre: string): string {
-  const c = colorDeTee(nombre)
+  const c = colorDeTee(nombre).split(/\s+/)[0]
   for (const [variante, base] of [['as', 'o'], ['es', ''], ['s', ''], ['a', 'o']] as const) {
     if (c.endsWith(variante)) {
       const candidato = c.slice(0, -variante.length) + base
