@@ -1,0 +1,243 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { BrandedLoading } from '@/components/ronda/BrandedLoading'
+import { AvisoNoMolestar } from '@/components/ronda/AvisoNoMolestar'
+import { ConfirmarFinalizarHoja } from '@/components/ronda/ConfirmarFinalizarHoja'
+import { hojaFinalizarGrupo } from '@/components/ronda/finalizar-copy'
+import { claveAvisoAntesDeEmpezar, claveAvisoRondaLibre } from '@/hooks/ronda/useAvisoNoMolestar'
+import { SCORER_THEME as theme } from '@/components/ronda/scorer-theme'
+import { CompartirEnJuego } from '@/components/ronda/CompartirEnJuego'
+import { enlacesDeRondaLibre } from '@/components/ronda/OpcionesParaCompartir'
+import { haptic } from '@/lib/ronda/helpers'
+import { guardarParaSinSenal } from '@/lib/pwa/sin-senal'
+import { resultadoDelMatchDecidido } from '@/golf/ronda-libre/match-de-la-ronda'
+import type { TarjetaDeLaSalidaLocal } from '@/lib/ronda/salida-de-copa-local'
+import CopaRyder from '@/app/torneo/[slug]/en-vivo/formats/CopaRyder'
+import { PestanasDeLaTimba, PANEL_DE_PESTANA, ETIQUETAS_DE_EQUIPOS, type PestanaDeLaTimba } from '../../../components/timba/PestanasDeLaTimba'
+import { HojaDeRetiro } from '../../../components/timba/HojaDeRetiro'
+import type { MotorDeTarjeta } from '../../hooks/useMotorDeTarjeta'
+import { useCoordinacionDeLaSalida, type TarjetaCerrada } from '../../hooks/useCoordinacionDeLaSalida'
+import { useTablaDelTorneoEnVivo } from '../../hooks/useTablaDelTorneoEnVivo'
+import type { GrupoSaveStatus } from '../../hooks/useGrupoScoreSave'
+import { GrupoScorerHeader } from '../GrupoScorerHeader'
+import { HoleProgressRow } from '../HoleProgressRow'
+import { GrupoHoleInfoRow } from '../GrupoHoleInfoRow'
+import { GrupoNavBar } from '../GrupoNavBar'
+import { BarraDeGuardado } from '../BarraDeGuardado'
+import { ConexionScorerBanner } from '../ConexionScorerBanner'
+import { DETALLE_RETIRO_TORNEO } from '../RetiroEnLaTarjeta'
+import { ConMotores } from './ConMotores'
+import { MatchDeLaSalida, numeroDelMatch } from './MatchDeLaSalida'
+
+/**
+ * El anotador de la salida de una copa (pantallas 9 / 9d / 9e): las tarjetas que este teléfono anota en la misma
+ * salida (Match 3 y Match 4), un motor por tarjeta (`ConMotores`), UN hoyo y UNA barra Anterior / Siguiente. Cada
+ * match se finaliza en su tarjeta («Finalizar match N»); cerrar uno no saca al anotador del otro; al cerrar el último,
+ * su match en la copa (LB-I).
+ */
+export function ScorerDeSalidaDeCopa({ ancla, slug, tarjetas }: { ancla: string; slug: string; tarjetas: readonly TarjetaDeLaSalidaLocal[] }) {
+  const codigos = tarjetas.map(t => t.codigo)
+  const coord = useCoordinacionDeLaSalida(codigos)
+  // Sin señal tras una recarga: el link de CUALQUIER tarjeta de la salida abre (el SW guarda cada scorer).
+  const firma = codigos.join(',')
+  useEffect(() => {
+    for (const c of firma.split(',')) if (c !== ancla) void guardarParaSinSenal(true, `/ronda-libre/${c}/score-grupo`)
+  }, [firma, ancla])
+  return (
+    <ConMotores codigos={codigos} opcionesDe={coord.opcionesDe}>
+      {(motores) => (
+        <VistaDeLaSalidaDeCopa
+          ancla={ancla} slug={slug} tarjetas={tarjetas} motores={motores} cerradas={coord.cerradas}
+          marcarInteraccion={coord.marcarInteraccion} reubicar={coord.reubicar}
+        />
+      )}
+    </ConMotores>
+  )
+}
+
+/** La tarjeta se anota en esta pantalla (cargada, sin cerrar, de este teléfono). */
+function abierta(m: MotorDeTarjeta, cerradas: Readonly<Record<string, TarjetaCerrada>>): boolean {
+  return !cerradas[m.codigo] && !m.rondaCerrada && !m.loadError && !!m.ronda && m.tarjeta.estado === 'anota'
+}
+
+const PRIORIDAD_GUARDADO: GrupoSaveStatus[] = ['error', 'saving', 'saved', 'idle']
+
+/** Una sola cifra si todas las tarjetas abiertas la comparten; si no, null (va en la cabecera de cada match). */
+function comun(valores: number[]): number | null {
+  return valores.length > 0 && valores.every(v => v === valores[0]) ? valores[0] : null
+}
+
+export function VistaDeLaSalidaDeCopa({ ancla, slug, tarjetas, motores, cerradas, marcarInteraccion, reubicar }: {
+  ancla: string
+  slug: string
+  tarjetas: readonly TarjetaDeLaSalidaLocal[]
+  motores: MotorDeTarjeta[]
+  cerradas: Readonly<Record<string, TarjetaCerrada>>
+  marcarInteraccion: () => void
+  reubicar: (soloEstas?: readonly string[]) => void
+}) {
+  const router = useRouter()
+  const [pestana, setPestana] = useState<PestanaDeLaTimba>('tarjeta')
+  const tabla = useTablaDelTorneoEnVivo(slug, pestana === 'juego')
+  const cargando = motores.some(m => m.loading && !cerradas[m.codigo])
+  const abiertos = motores.filter(m => abierta(m, cerradas))
+
+  // Ya cargadas todas: el hoyo va al más temprano que falte entre los matches que siguen en juego (un match decidido
+  // 4&3 no arrastra la pantalla a un hoyo que ya no juega). Una vez; después lo mueve solo el anotador.
+  const reubicado = useRef(false)
+  useEffect(() => {
+    if (cargando || reubicado.current || abiertos.length === 0) return
+    reubicado.current = true
+    const enJuego = abiertos.filter(m => !m.matchResult?.isFinished).map(m => m.codigo)
+    if (enJuego.length > 0) reubicar(enJuego)
+  })
+
+  if (cargando) return <BrandedLoading message="Preparando scorer" variant="dark" />
+  // Todas cerradas: la última ya va a su match en la copa.
+  if (motores.length > 0 && motores.every(m => cerradas[m.codigo])) return <BrandedLoading message="Abriendo la copa" variant="dark" />
+  // Ninguna tarjeta se pudo leer: la primera dice por qué (con Reintentar), como el scorer de siempre.
+  const guia = abiertos[0] ?? motores.find(m => m.ronda) ?? motores[0]
+  if (!guia?.ronda) {
+    return <ScorerSinTarjetas motores={motores} />
+  }
+
+  const marcarTodo = () => { marcarInteraccion(); for (const m of motores) m.marcarInteraccion() }
+  const hoyo = guia.currentHole
+  const enCurso = abiertos.length > 0 ? abiertos : [guia]
+  const thru = Math.min(...enCurso.map(m => m.maxThru))
+  const parComun = comun(enCurso.map(m => m.par))
+  const siComun = comun(enCurso.map(m => m.holeData.stroke_index))
+  const detalleDe = (m: MotorDeTarjeta) => (parComun == null || siComun == null)
+    ? [parComun == null ? `Par ${m.par}` : null, siComun == null ? `SI ${m.holeData.stroke_index}` : null].filter(Boolean).join(' · ')
+    : undefined
+  const peorGuardado = PRIORIDAD_GUARDADO.find(s => motores.some(m => m.saveStatus === s)) ?? 'idle'
+  const conProblema = motores.find(m => m.conexion !== 'ok' || m.pendienteDeEnvio || m.sesionPerdida) ?? guia
+  const congelada = abiertos.some(m => m.congelada)
+
+  const siguiente = async () => {
+    if (congelada || abiertos.length === 0) return
+    marcarTodo()
+    // Cada match frena por lo suyo (golpes que faltan, LB-16): se marcan todos y no se avanza.
+    const frenan = abiertos.map(m => m.paso.frenaEnPantalla() || m.freno.frenaEnPantalla())
+    if (frenan.some(Boolean)) return
+    haptic(30)
+    // Cada tarjeta confirma SU hoyo (relleno, respaldo y cola propios); el hoyo avanza una sola vez.
+    if (guia.currentHoleIdx >= 0) await Promise.all(abiertos.map(m => m.confirmarHoyoEnPantalla()))
+    guia.nav.advanceHole()
+  }
+
+  const conPedido = motores.find(m => m.retiro.pedido)
+  const conHoja = motores.find(m => m.confirmFinalize)
+
+  return (
+    <div className="scorer-pantalla" style={{ background: theme.bg, height: '100dvh', overflow: 'hidden', display: 'flex', flexDirection: 'column', userSelect: 'none' }}>
+      <AvisoNoMolestar claveRonda={claveAvisoAntesDeEmpezar(claveAvisoRondaLibre(ancla), thru)} />
+      <BarraDeGuardado estado={peorGuardado} />
+      <ConexionScorerBanner conexion={conProblema.conexion} pendienteDeEnvio={motores.some(m => m.pendienteDeEnvio)} codigo={conProblema.codigo} sesionPerdida={motores.some(m => m.sesionPerdida)} />
+
+      <GrupoScorerHeader
+        currentHole={hoyo}
+        modoLabel={guia.modoLabel}
+        courseName={guia.ronda.course_name}
+        anotadorNombre={guia.anotadorNombre}
+        maxThru={thru}
+        totalHoles={guia.totalHoles}
+        onExit={() => router.push(`/ronda-libre/${ancla}`)}
+        theme={theme}
+      />
+
+      <div style={{ padding: '8px 8px 0' }}>
+        <PestanasDeLaTimba activa={pestana} onCambiar={setPestana} etiquetas={ETIQUETAS_DE_EQUIPOS} />
+      </div>
+
+      {pestana === 'juego' && (
+        <div id={PANEL_DE_PESTANA('juego')} role="tabpanel" style={{ flex: 1, overflowY: 'auto', padding: '12px 8px', minHeight: 0 }}>
+          {tabla.estado === 'ok' && tabla.copa
+            ? <CopaRyder copa={tabla.copa} audiencia="player" />
+            : <p role="status" style={{ padding: '24px 12px', textAlign: 'center', fontSize: '14px', color: 'var(--text-2)' }}>
+                {tabla.estado === 'sin_tabla' ? 'No pudimos cargar la copa. Reintentando…' : 'Cargando la copa…'}
+              </p>}
+        </div>
+      )}
+
+      {/* Scorecard: oculta (no desmontada) mientras se mira el Leaderboard: nada de lo anotado se pierde. */}
+      <div hidden={pestana === 'juego'} style={{ display: pestana === 'juego' ? 'none' : 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+        <HoleProgressRow
+          ordenHoyos={guia.ordenHoyos}
+          currentHole={hoyo}
+          setCurrentHole={(h) => { marcarTodo(); guia.setCurrentHole(h) }}
+          hoyoCompleto={(h) => enCurso.every(m => m.hoyoCompleto(h))}
+          hoyoConGolpe={(h) => enCurso.some(m => m.hoyoConGolpe(h))}
+          progressRowRef={guia.nav.progressRowRef}
+          theme={theme}
+        />
+        <GrupoHoleInfoRow
+          par={parComun}
+          strokeIndex={siComun}
+          yardaje={null}
+          showNetStableford={false}
+          maxStrokes={0}
+          accion={<CompartirEnJuego de="ronda" enlaces={enlacesDeRondaLibre(ancla, { conJugar: false, unCelularPorEquipo: false })} color={theme.textFaint} />}
+          theme={theme}
+        />
+        <div id={PANEL_DE_PESTANA('tarjeta')} role="tabpanel" style={{ flex: 1, overflowY: 'auto', padding: '12px 8px', minHeight: 0 }}>
+          {motores.map((m, i) => (
+            <MatchDeLaSalida
+              key={m.codigo}
+              motor={m}
+              numero={numeroDelMatch(tarjetas[i]?.grupo ?? m.torneo?.grupo, i + 1)}
+              detalle={detalleDe(m)}
+              cerrada={cerradas[m.codigo] ?? null}
+              alTocar={marcarTodo}
+              theme={theme}
+            />
+          ))}
+        </div>
+      </div>
+
+      <GrupoNavBar
+        currentHoleIdx={guia.currentHoleIdx}
+        isLastHole={guia.isLastHole}
+        canFinalize={false}
+        finalizing={abiertos.some(m => m.cerrando)}
+        congelada={congelada}
+        actualizando={abiertos.some(m => m.repintando)}
+        onPrev={() => { marcarTodo(); guia.nav.goToPrevHole() }}
+        onNext={() => { void siguiente() }}
+        onFinalize={() => {}}
+        theme={theme}
+      />
+
+      {conPedido?.retiro.pedido && (
+        <HojaDeRetiro key={`${conPedido.codigo}-${conPedido.retiro.pedido.id}`} jugador={conPedido.retiro.pedido} detalle={DETALLE_RETIRO_TORNEO}
+          onConfirmar={(desde) => { marcarTodo(); conPedido.retiro.confirmar(conPedido.retiro.pedido!.id, desde) }} onCancelar={conPedido.retiro.cancelar} />
+      )}
+      {conHoja && (
+        <ConfirmarFinalizarHoja
+          {...hojaFinalizarGrupo({
+            esTimba: false, esSkins: false, hoyosSinJugarTimba: [], hoyosNadieJugoTimba: [], parEnPantallaTimba: conHoja.parEnPantallaTimba,
+            hoyosPorMarcar: conHoja.hoyosPorMarcar, resultadoMatch: resultadoDelMatchDecidido(conHoja.matchResult, conHoja.jugadores),
+          })}
+          onConfirmar={() => conHoja.cerrarSiNoFrena(conHoja.finalizeRound, () => conHoja.setConfirmFinalize(false))}
+          onCancelar={() => conHoja.setConfirmFinalize(false)}
+        />
+      )}
+    </div>
+  )
+}
+
+/** Ninguna tarjeta de la salida cargó: el motivo de la primera y Reintentar (todas). */
+function ScorerSinTarjetas({ motores }: { motores: MotorDeTarjeta[] }) {
+  const motivo = motores.find(m => m.loadError)?.loadError ?? 'No se pudo cargar la salida'
+  return (
+    <div className="scorer-pantalla" style={{ background: theme.bg, minHeight: '100dvh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '16px', padding: '24px', textAlign: 'center' }}>
+      <p style={{ margin: 0, fontSize: '16px', color: theme.text }}>{motivo}</p>
+      <button type="button" onClick={() => { for (const m of motores) void m.recargar() }}
+        style={{ minHeight: '48px', padding: '0 24px', borderRadius: '12px', border: 'none', background: theme.gold, color: 'var(--brand-dark)', fontSize: '16px', fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer' }}>
+        Reintentar
+      </button>
+    </div>
+  )
+}

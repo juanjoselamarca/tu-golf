@@ -11,8 +11,12 @@ import type { EstadoDelMatchEnElScorer } from './estado-del-match'
  * (`FilaDeJugadorDelMatch`) separadas por una línea. El estado sale de `estadoDelMatchEnElScorer`; la tarjeta no
  * calcula nada.
  */
-export function TarjetaDeMatch({ numero, estado, theme, children }: {
+export function TarjetaDeMatch({ numero, estado, theme, children, detalle, pie }: {
   numero: number
+  /** Par / SI del match cuando no son los mismos para toda la salida (match mixto, LB-22): «PAR 4 · SI 7». */
+  detalle?: string
+  /** Al pie de la tarjeta (el botón «Finalizar match N»). */
+  pie?: ReactNode
   estado: EstadoDelMatchEnElScorer
   theme: ScorerTheme
   children: ReactNode
@@ -25,7 +29,7 @@ export function TarjetaDeMatch({ numero, estado, theme, children }: {
     >
       <header style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '12px' }}>
         <span style={{ fontSize: '13px', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: theme.textMuted, flex: '0 0 auto' }}>
-          Match {numero}
+          Match {numero}{detalle ? ` · ${detalle}` : ''}
         </span>
         <span
           aria-live="polite"
@@ -44,6 +48,7 @@ export function TarjetaDeMatch({ numero, estado, theme, children }: {
           {fila}
         </Fragment>
       ))}
+      {pie}
     </section>
   )
 }
