@@ -191,8 +191,9 @@ export async function jugarSalidaRyder(browser: Browser, b: Bitacora, ev: Evento
         await finalizarMatch(p, k, cf, fotoBase)
         toques.push({ rol, tarea: `finalizar ${nombreMatch(k)} (${e.matches[k].r.texto})`, n: cf.n })
         abiertos.delete(k)
-        await p.waitForTimeout(1500)
-        const cerrado = await tarjetaDelMatch(p, k).getByText('Match finalizado.').isVisible().catch(() => false)
+        // El cierre viaja al servidor: con la máquina cargada «Finalizando…» dura más de 1,5 s (corrida del 4-dic). Un
+        // anotador real espera a que la tarjeta diga «Match finalizado.»; pasados 20 s sí es un problema.
+        const cerrado = await tarjetaDelMatch(p, k).getByText('Match finalizado.').waitFor({ timeout: 20_000 }).then(() => true, () => false)
         const sigue = p.url().includes('/score-grupo')
         await foto(p, `${fotoBase}-${MATCHES[k].id}-finalizado`)
         if (!cerrado || !sigue) b.hallazgo({ sev: 'P0', rol, que: `Finalizar ${nombreMatch(k)} con el otro match en juego: tarjeta «Match finalizado» ${cerrado}, sigue en la pantalla ${sigue} (${p.url()})`, evidencia: `${fotoBase}-${MATCHES[k].id}-finalizado.png` })

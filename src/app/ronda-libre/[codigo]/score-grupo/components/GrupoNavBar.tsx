@@ -7,7 +7,7 @@ export interface GrupoNavBarProps {
   isLastHole: boolean
   canFinalize: boolean
   finalizing: boolean
-  /** Tarjeta congelada (`tarjetaCongelada`: finalizando, descartando o cambiando quién anota): Finalizar no responde. */
+  /** Tarjeta congelada (`tarjetaCongelada`: finalizando, descartando o cambiando quién anota): ni Finalizar ni Siguiente responden, y se ven inactivos. */
   congelada: boolean
   /**
    * Repintando desde el servidor una tarjeta de torneo que volvió a este teléfono (`repintando`): la tarjeta está
@@ -46,6 +46,9 @@ export function GrupoNavBar({
   const conSiguiente = !isLastHole && (!cierreMatch || siguienteSeJuega)
   // Finalizando gana (ya lo dice su botón); si no, el botón principal (Siguiente, o Finalizar en el último hoyo).
   const avisoActualizando = actualizando && !finalizing
+  // Con la tarjeta congelada el toque en «Siguiente» no hace nada (`accionesDeLaTarjeta`): se ve inactivo. En una salida
+  // de dos matches, uno dice «Finalizando…» en su tarjeta y el pie se tragaba el toque con cara de activo (4-dic).
+  const siguienteInactivo = avisoActualizando || congelada
   // Desde el hoyo 9 caben tres botones (Anterior · Siguiente · Finalizar): en 390 px los textos largos partían en dos
   // líneas (Juanjo, 26-nov). Con tres, Anterior queda solo con la flecha y Finalizar sin «ronda ✓» a la vista (el
   // nombre accesible sigue completo). Ningún botón parte su texto.
@@ -76,16 +79,16 @@ export function GrupoNavBar({
       {conSiguiente && (
         <button
           onClick={onNext}
-          disabled={avisoActualizando}
-          aria-busy={avisoActualizando || undefined}
+          disabled={siguienteInactivo}
+          aria-busy={siguienteInactivo || undefined}
           style={{
             flex: cierreMatch ? 1 : 2, padding: cierreMatch ? '12px' : '14px',
             background: cierreMatch ? 'transparent' : theme.gold, color: cierreMatch ? 'var(--brand-on-bg)' : 'var(--brand-dark)',
             border: cierreMatch ? '1px solid rgba(196,153,42,0.4)' : 'none', borderRadius: '12px',
             fontSize: cierreMatch ? '14px' : '16px', fontWeight: cierreMatch ? 500 : 600,
-            cursor: avisoActualizando ? 'wait' : 'pointer', minHeight: '48px', whiteSpace: 'nowrap',
+            cursor: siguienteInactivo ? 'wait' : 'pointer', minHeight: '48px', whiteSpace: 'nowrap',
             touchAction: 'manipulation', letterSpacing: '0.01em',
-            opacity: avisoActualizando ? 0.7 : 1,
+            opacity: siguienteInactivo ? 0.7 : 1,
           }}
         >
           {avisoActualizando ? 'Actualizando…' : cierreMatch ? 'Siguiente' : <>Siguiente {'→'}</>}
