@@ -1,4 +1,7 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
+
+const captureError = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/error-tracking', () => ({ captureError }))
 import { fetchTarjetasDeMiSalida, fetchTarjetasQueAnoto, fetchTorneoDeLaTarjeta, ladoDelInscrito, rutaDeLaTarjeta } from './tarjetas-que-anoto'
 
 type Llamada = { tabla: string; columnas?: string; filtros: Array<[string, string, unknown]> }
@@ -158,6 +161,8 @@ describe('tarjetas que anoto (frente D, LB Open)', () => {
     const t = await fetchTorneoDeLaTarjeta(c.supabase, 'r1')
     expect(t?.inscritos).toEqual([{ jugadorRondaId: 'j1', playerId: 'p1', fuera: null, lado: null }])
     expect(c.llamadas[1].columnas).not.toContain('category_id')
+    // La lectura sin lados no es silenciosa: queda registrada (warning) para ver un permiso que cambió.
+    expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ context: 'scorer.copa.lados', level: 'warning' }))
   })
 
   it('fetchTorneoDeLaTarjeta: si también falla la lectura sin lados, el error se propaga', async () => {

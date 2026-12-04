@@ -13,6 +13,7 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { captureError } from '@/lib/error-tracking'
 import { formatoRealDelTorneo } from '@/golf/formats'
 import { filtroQuienAnota } from '@/golf/ronda-libre/permisos'
 import { RONDA_EN_CURSO } from '@/golf/ronda-libre/estado-ronda'
@@ -135,7 +136,14 @@ export async function fetchTorneoDeLaTarjeta(supabase: Lector, rondaId: string):
   // es un color, y por él nunca cae la carga del scorer. El error de la lectura de siempre sí se propaga.
   let { data, error } = await leer(COLUMNAS_TORNEO_DE_LA_TARJETA_CON_LADOS)
   // Solo un rechazo de la base (permiso, RLS, columna) se reintenta sin lados; un error de red se propaga como siempre.
-  if (error && esRechazoDeLaBase(error)) ({ data, error } = await leer(COLUMNAS_TORNEO_DE_LA_TARJETA))
+  if (error && esRechazoDeLaBase(error)) {
+    // Sin lados el anotador pierde los colores del equipo: que se sepa (un permiso de columna que cambió en prod).
+    const e = error as { code?: string; message?: string }
+    void captureError(new Error(`tarjeta sin lados de la copa: ${e.code ?? ''} ${e.message ?? ''}`.trim()), {
+      context: 'scorer.copa.lados', level: 'warning', meta: { rondaId },
+    })
+    ;({ data, error } = await leer(COLUMNAS_TORNEO_DE_LA_TARJETA))
+  }
   if (error) throw error
   const fila = ((data ?? []) as unknown as FilaDelGrupoDelScorer[])[0]
   const torneo = fila ? torneoDeLaFila(fila) : null
