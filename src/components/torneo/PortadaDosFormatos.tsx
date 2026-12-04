@@ -11,7 +11,7 @@ import { buttonClassName } from '@/components/ui/button-classes'
 import { formatDate } from '@/lib/format'
 import { loginUrl } from '@/lib/auth/login-url'
 import { badgeDelTorneo } from '@/golf/tournament-status'
-import { bajadaDelTorneo, mismaFechaDeInicio, nombreEnElEvento } from '@/golf/torneo/dos-formatos'
+import { bajadaDelTorneo, botonAbierto, mismaFechaDeInicio, nombreEnElEvento } from '@/golf/torneo/dos-formatos'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import { cleanCourseName } from '@/components/course-selector/nombre-cancha'
@@ -79,15 +79,29 @@ function aMinuscula(texto: string): string {
   return bajo.charAt(0).toLocaleUpperCase('es-CL') + bajo.slice(1)
 }
 
-interface DelEvento { nombre: string; salidas: Record<string, string> }
+interface DelEvento {
+  nombre: string
+  salidas: Record<string, string>
+  /**
+   * La hora de salida va a la derecha de cada torneo por jugar (diseño v26 · 1) solo si TODOS los por jugar la tienen:
+   * si a uno le falta, los dos llevan la pastilla a la derecha y la hora (si hay) en la bajada. Mismo tratamiento en ambos.
+   */
+  horasALaDerecha: boolean
+}
+
+/** ¿El torneo está abierto y por jugar? (lo que decide si su lado derecho es la hora o la pastilla). */
+function porJugar(torneo: TorneoDelEvento, ahora: Date): boolean {
+  return botonAbierto(torneo) && badgeDelTorneo(torneo, ahora, 'player', 'lista').estado === 'por_jugar'
+}
 
 function ContenidoDelBoton({ torneo, ahora, abierto, conFecha, conFlecha, delEvento }: {
   torneo: TorneoDelEvento; ahora: Date; abierto: boolean; conFecha: boolean; conFlecha: boolean; delEvento: DelEvento
 }) {
   const badge = badgeDelTorneo(torneo, ahora, 'player', 'lista')
   const salida = horaDeSalidaEnChile(delEvento.salidas[torneo.id])
-  // Por jugar y con hora de salida: la hora va a la derecha en lugar de la pastilla (diseño v26 · 1).
-  const horaALaDerecha = abierto && badge.estado === 'por_jugar' && !!salida
+  const esPorJugar = abierto && badge.estado === 'por_jugar'
+  // Por jugar: la hora de salida a la derecha en vez de la pastilla (diseño v26 · 1), si todos los por jugar la tienen.
+  const horaALaDerecha = esPorJugar && !!salida && delEvento.horasALaDerecha
   return (
     <>
       <span style={{ flex: 1, minWidth: 0 }}>
@@ -98,26 +112,28 @@ function ContenidoDelBoton({ torneo, ahora, abierto, conFecha, conFlecha, delEve
         <span style={{ display: 'block', marginTop: '4px', fontSize: '14px', color: 'var(--text-2)' }}>
           {aMinuscula(bajadaDelTorneo(torneo))}
           {conFecha && torneo.date_start ? ` · ${formatDate(torneo.date_start, 'short')}` : null}
-          {salida && !horaALaDerecha ? ` · ${salida}` : null}
+          {esPorJugar && salida && !horaALaDerecha ? ` · ${salida}` : null}
         </span>
-        {!horaALaDerecha && <span
+      </span>
+      {/* A la derecha, como en el diseño: la hora de salida (por jugar) o la pastilla de estado. */}
+      {horaALaDerecha ? (
+        <span aria-label={`Sale a las ${salida}`} style={{ flexShrink: 0, fontSize: '16px', fontWeight: 500, color: 'var(--text-2)', fontVariantNumeric: 'tabular-nums' }}>
+          {salida}
+        </span>
+      ) : (
+        <span
           style={{
-            display: 'inline-block',
-            marginTop: '8px',
-            padding: '2px 8px',
+            flexShrink: 0,
+            padding: '4px 10px',
             borderRadius: '999px',
             fontSize: '13px',
-            fontWeight: 500,
+            fontWeight: 600,
+            whiteSpace: 'nowrap',
             background: abierto ? badge.bg : 'var(--status-draft-bg)',
             color: abierto ? badge.fg : 'var(--status-draft-fg)',
           }}
         >
           {abierto ? badge.label : 'Todavía no abre'}
-        </span>}
-      </span>
-      {horaALaDerecha && (
-        <span aria-label={`Sale a las ${salida}`} style={{ flexShrink: 0, fontFamily: MONO, fontSize: '18px', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
-          {salida}
         </span>
       )}
       {conFlecha && <ChevronRight size={24} strokeWidth={1.75} aria-hidden="true" style={{ flexShrink: 0, color: 'var(--text-2)' }} />}
@@ -161,7 +177,12 @@ function TorneoEnJuego({ torneo, ahora, conFecha, entrada, delEvento }: {
 }
 
 export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION, salidas = {} }: Props) {
-  const delEvento: DelEvento = { nombre: evento.nombre, salidas }
+  const porJugarDelEvento = [evento.primero, evento.segundo].filter(t => porJugar(t, ahora))
+  const delEvento: DelEvento = {
+    nombre: evento.nombre,
+    salidas,
+    horasALaDerecha: porJugarDelEvento.every(t => !!horaDeSalidaEnChile(salidas[t.id])),
+  }
   // Fechas distintas (el selector permite «Otras fechas»): la cabecera no afirma una sola; cada botón lleva la suya.
   const mismaFecha = mismaFechaDeInicio(evento.primero.date_start, evento.segundo.date_start)
   const fecha = mismaFecha && evento.primero.date_start ? formatDate(evento.primero.date_start, 'dia-semana') : null
@@ -188,11 +209,16 @@ export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION, salidas 
             backgroundSize: 'cover', backgroundPosition: 'center',
           }}
         >
-          <SelloDelEvento size={56} />
-          <h1 style={{ margin: 0, color: '#ffffff', fontFamily: "var(--font-playfair, 'Playfair Display', serif)", fontSize: '32px', fontWeight: 700, lineHeight: 1.15, overflowWrap: 'anywhere' }}>
-            {evento.nombre}
-          </h1>
-          {datos && <p style={{ margin: 0, fontFamily: MONO, fontSize: '14px', color: '#E4E7EC' }}>{datos}</p>}
+          {/* Sello en fila con el nombre y «cancha · día» (diseño v26 · 1). */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+            <SelloDelEvento size={56} />
+            <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <h1 style={{ margin: 0, color: '#ffffff', fontFamily: "var(--font-playfair, 'Playfair Display', serif)", fontSize: '32px', fontWeight: 700, lineHeight: 1.15, overflowWrap: 'anywhere' }}>
+                {evento.nombre}
+              </h1>
+              {datos && <p style={{ margin: 0, fontFamily: MONO, fontSize: '14px', color: '#E4E7EC' }}>{datos}</p>}
+            </div>
+          </div>
         </header>
 
         {quien.sinLecturaDeTarjetas && (

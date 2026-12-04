@@ -186,6 +186,22 @@ describe('/evento/[slug]', () => {
     expect(screen.getAllByTestId('portada-boton')).toHaveLength(2)
     expect(screen.queryByTestId('portada-en-vivo')).toBeNull()
     expect(screen.queryByTestId('portada-entrar-para-anotar')).toBeNull()
+    // A la Ryder le falta la hora: mismo tratamiento en los dos (pastilla a la derecha), la hora del PH en su bajada.
+    expect(screen.queryByLabelText(/^Sale a las/)).toBeNull()
+    const [ryder, ph] = screen.getAllByTestId('portada-boton')
+    expect(ph.textContent).toContain('Scramble neto · hoyos 10-18 · 10:30')
+    expect(ryder.textContent).not.toContain('10:30')
+  })
+
+  it('Ryder en juego y Padre-Hijo por jugar con hora: la hora a la derecha del Padre-Hijo (diseño v26 · 1)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-10T12:00:00Z'))
+    torneos = [PH, { ...RYDER, status: 'in_progress' }]
+    await renderPortada()
+    const hora = screen.getByLabelText('Sale a las 10:30')
+    expect(hora.textContent).toBe('10:30')
+    expect(screen.getByTestId('portada-boton').textContent).toContain('Scramble neto · hoyos 10-18')
+    expect(screen.getByTestId('portada-boton').textContent).not.toContain('· 10:30')
   })
 
   describe('evento en juego: cada uno ve lo suyo', () => {
@@ -203,10 +219,10 @@ describe('/evento/[slug]', () => {
       expect(entrar.getAttribute('href')).toBe('/login?next=%2Fevento%2Flb-open-x')
       // Privacidad: el anónimo no consulta tarjetas ni grupos (no recibe quién anota).
       expect(consultas).not.toContain('rondas_libres')
-      // La Ryder en juego trae su marcador al día; el Padre-Hijo, su hora de salida.
+      // La Ryder en juego trae su marcador al día; en juego la hora de salida ya no se muestra (diseño v26 · 1).
       expect((await screen.findByTestId('portada-marcador-copa')).textContent).toBe('Junior 2 · Senior 1')
       expect(screen.getAllByTestId('portada-marcador-copa')).toHaveLength(1)
-      expect(screen.getByText(/· 10:30$/)).toBeTruthy()
+      expect(screen.queryByText(/10:30/)).toBeNull()
       // De los grupos solo lee la hora de salida (pública), nunca quién anota.
       expect(columnasDeGrupos).toEqual(['tournament_id, tee_time'])
     })
