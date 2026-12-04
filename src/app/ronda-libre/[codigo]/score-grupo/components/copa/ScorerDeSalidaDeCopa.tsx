@@ -172,6 +172,7 @@ export function VistaDeLaSalidaDeCopa({ ancla, slug, tarjetas, motores, cerradas
           hoyoConGolpe={(h) => enCurso.some(m => m.hoyoConGolpe(h))}
           progressRowRef={guia.nav.progressRowRef}
           theme={theme}
+          llena={guia.ordenHoyos.length <= 9}
         />
         <GrupoHoleInfoRow
           par={parComun}

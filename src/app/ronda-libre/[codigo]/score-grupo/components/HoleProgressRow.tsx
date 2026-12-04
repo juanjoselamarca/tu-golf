@@ -14,12 +14,21 @@ interface HoleProgressRowProps {
   /** De `useHoleNavigation`: centra el hoyo actual (celdas con `data-hoyo`). */
   progressRowRef: React.RefObject<HTMLDivElement | null>
   theme: ScorerTheme
+  /**
+   * Una vuelta de 9 a lo ancho (anotador de la copa, pantalla 9): cada hoyo es un botón de ≥44 px que reparte el ancho,
+   * en vez de la tira compacta de 22 px donde caben 18 hoyos.
+   */
+  llena?: boolean
 }
 
 /** Fila de hoyos en orden de juego: ✓ cuando todas las tarjetas anotaron, activo resaltado. */
 export function HoleProgressRow({
-  ordenHoyos, currentHole, setCurrentHole, hoyoCompleto, hoyoConGolpe, progressRowRef, theme,
+  ordenHoyos, currentHole, setCurrentHole, hoyoCompleto, hoyoConGolpe, progressRowRef, theme, llena = false,
 }: HoleProgressRowProps) {
+  if (llena) {
+    return <FilaDeHoyosLlena ordenHoyos={ordenHoyos} currentHole={currentHole} setCurrentHole={setCurrentHole}
+      hoyoCompleto={hoyoCompleto} hoyoConGolpe={hoyoConGolpe} progressRowRef={progressRowRef} theme={theme} />
+  }
   return (
     <div style={{ borderBottom: `1px solid ${theme.border}`, flexShrink: 0, overflow: 'hidden' }}>
       <div ref={progressRowRef} style={{ display: 'flex', overflowX: 'auto', padding: '5px 6px', gap: '2px', WebkitOverflowScrolling: 'touch' }}>
@@ -48,6 +57,49 @@ export function HoleProgressRow({
           )
         })}
       </div>
+    </div>
+  )
+}
+
+/** La vuelta a lo ancho: número arriba, casilla debajo (✓ anotado en todas, borde dorado el actual, punto = golpe). */
+function FilaDeHoyosLlena({
+  ordenHoyos, currentHole, setCurrentHole, hoyoCompleto, hoyoConGolpe, progressRowRef, theme,
+}: Omit<HoleProgressRowProps, 'llena'>) {
+  return (
+    <div ref={progressRowRef} style={{ display: 'flex', gap: '6px', padding: '4px 8px 8px', borderBottom: `1px solid ${theme.border}`, flexShrink: 0 }}>
+      {ordenHoyos.map(h => {
+        const activo = h === currentHole
+        const completo = hoyoCompleto(h)
+        const conGolpe = hoyoConGolpe(h)
+        return (
+          <button
+            key={h}
+            type="button"
+            data-hoyo={h}
+            onClick={() => setCurrentHole(h)}
+            aria-label={`Hoyo ${h}${completo ? ', anotado' : ''}${conGolpe ? ', con golpe de ventaja' : ''}`}
+            aria-current={activo ? 'step' : undefined}
+            style={{
+              flex: '1 1 0', minWidth: 0, minHeight: '56px', padding: 0, border: 'none', background: 'none', cursor: 'pointer',
+              display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', fontFamily: 'inherit', touchAction: 'manipulation',
+            }}
+          >
+            <span style={{ fontSize: '13px', lineHeight: 1, color: activo ? 'var(--brand-on-bg)' : theme.textMuted, fontWeight: activo ? 700 : 500 }}>{h}</span>
+            <span style={{
+              position: 'relative', width: '100%', height: '36px', borderRadius: '8px', boxSizing: 'border-box',
+              background: completo || activo ? 'rgba(196,153,42,0.12)' : theme.card,
+              border: activo ? `2px solid ${theme.gold}` : completo ? '1px solid rgba(196,153,42,0.45)' : `1px solid ${theme.border}`,
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              fontSize: '16px', fontWeight: 700, color: 'var(--brand-on-bg)',
+            }}>
+              {completo ? '✓' : ''}
+              {conGolpe && (
+                <span aria-hidden="true" style={{ position: 'absolute', bottom: '3px', right: '3px', width: '6px', height: '6px', borderRadius: '50%', background: 'var(--brand-on-bg)' }} />
+              )}
+            </span>
+          </button>
+        )
+      })}
     </div>
   )
 }
