@@ -142,7 +142,9 @@ export async function cargarHojaSalida(
     .from('tournament_groups')
     .select(`name, tee_time, tournament_group_players(player_id, players(${COLUMNAS_JUGADOR}))`)
     .eq('tournament_id', row.id)
+    // El orden del panel (orden-de-grupos.ts): `sort_order` puede repetirse, el id desempata.
     .order('sort_order')
+    .order('id')
   if (errG) throw errG
 
   if (tGroups && tGroups.length > 0) {
