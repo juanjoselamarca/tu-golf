@@ -12,7 +12,8 @@ import {
   esErrorGruposFijos,
   type GroupRow,
 } from '@/lib/data/tournaments/groups'
-import { isTeamFormat } from '@/golf/formats'
+import { isMatchPlayFormat, isTeamFormat, resolveFormatoJuego } from '@/golf/formats'
+import { gruposPorSalidaPorDefecto, horasDeSalida, unidadDelGrupo } from '@/golf/torneo/salidas'
 import { gruposFijos as calcularGruposFijos, torneoSinEmpezar } from '@/golf/tournament-status'
 import { captureError } from '@/lib/error-tracking'
 import type { Player, Tournament, TournamentGroup } from '../types'
@@ -72,7 +73,14 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
   const [teeStartTime, setTeeStartTime] = useState('08:00')
   const [teeInterval, setTeeInterval] = useState(10)
   const [generatingTees, setGeneratingTees] = useState(false)
+  // Cuántos grupos comparten hora al generar: los que la comparten se anotan juntos (`mismaSalida`).
+  const [gruposPorSalida, setGruposPorSalida] = useState(() =>
+    gruposPorSalidaPorDefecto(resolveFormatoJuego(tournament), tournament.team_config?.size ?? 2))
 
+  // La palabra de la sección (match / equipo / grupo), la misma en los avisos.
+  const unidad = unidadDelGrupo(isMatchPlayFormat(resolveFormatoJuego(tournament)), isTeamFormat(tournament.format))
+  const Unidad = unidad.uno[0].toUpperCase() + unidad.uno.slice(1)
+  const Unidades = unidad.varios[0].toUpperCase() + unidad.varios.slice(1)
   // Con el torneo en juego los grupos no se rearman: cada uno ya tiene su tarjeta (#810).
   const gruposFijos = calcularGruposFijos(tournamentStatus, groups)
   const notaGruposFijos = notaDeGruposFijos(tournamentStatus, groups)
@@ -97,17 +105,23 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     }
   }
 
+  /**
+   * El día de una hora escrita a mano: el mismo de las salidas que ya tienen hora. Dos grupos «a las 8:20» son una
+   * salida solo si es el mismo instante (`mismaSalida`), y la fecha del torneo pudo cambiar después de generarlas.
+   */
+  const diaDeLasSalidas = (salvo?: string): string => {
+    const otra = groups.find((g) => g.id !== salvo && g.tee_time?.includes('T'))?.tee_time
+    return otra ? hoyEnChile(new Date(otra)) : tournament.date_start || hoyEnChile()
+  }
+
   const handleCreateGroup = async () => {
     // Con los grupos fijos nadie puede poblar un grupo nuevo (#810).
     if (gruposFijos) { avisarGruposFijos(); return }
-    if (!newGroupName.trim()) { showWarning('Nombre requerido', 'Escribe un nombre para el grupo.'); return }
+    if (!newGroupName.trim()) { showWarning('Nombre requerido', `Escribe un nombre para el ${unidad.uno}.`); return }
     setCreatingGroup(true)
     // Convierte "HH:MM" a TIMESTAMPTZ usando la fecha del torneo.
     let teeTimeValue: string | null = null
-    if (newGroupTeeTime) {
-      const dateBase = tournament.date_start || hoyEnChile()
-      teeTimeValue = teeTimeDesdeHoraLocal(dateBase, newGroupTeeTime)
-    }
+    if (newGroupTeeTime) teeTimeValue = teeTimeDesdeHoraLocal(diaDeLasSalidas(), newGroupTeeTime)
     try {
       await createGroup(createClient(), {
         tournamentId: tournament.id,
@@ -115,12 +129,12 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
         teeTime: teeTimeValue,
         sortOrder: groups.length,
       })
-      showSuccess('Grupo creado', `"${newGroupName.trim()}" agregado.`)
+      showSuccess(`${Unidad} creado`, `"${newGroupName.trim()}" agregado.`)
       setNewGroupName('')
       setNewGroupTeeTime('')
       await fetchGroups()
     } catch (e) {
-      showError('Error al crear grupo', e instanceof Error ? e.message : 'No se pudo crear el grupo.')
+      showError(`Error al crear ${unidad.uno}`, e instanceof Error ? e.message : `No se pudo crear el ${unidad.uno}.`)
     } finally {
       setCreatingGroup(false)
     }
@@ -132,32 +146,44 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     try {
       await deleteGroup(createClient(), groupId)
     } catch (e) {
-      showError('Error', e instanceof Error ? e.message : 'No se pudo borrar el grupo.')
+      showError('Error', e instanceof Error ? e.message : `No se pudo borrar el ${unidad.uno}.`)
     }
     await fetchGroups()
   }
 
+  /** La hora de UN grupo, escrita a mano en su tarjeta («HH:MM»). false = no se guardó. */
+  const handleSetTeeTime = async (groupId: string, hhmm: string): Promise<boolean> => {
+    if (gruposFijos) { avisarGruposFijos(); return false }
+    let guardada = true
+    try {
+      await setGroupTeeTime(createClient(), groupId, teeTimeDesdeHoraLocal(diaDeLasSalidas(groupId), hhmm))
+    } catch (e) {
+      guardada = false
+      captureError(e, { context: 'organizador.jugadores.hora-de-grupo', meta: { groupId } })
+      showError('No se guardó la hora', 'Revisa tu conexión e intenta de nuevo.')
+    }
+    await fetchGroups()
+    return guardada
+  }
+
   const handleGenerateTeeTimes = async () => {
-    if (groups.length === 0) { showWarning('Sin grupos', 'Crea grupos primero antes de generar horarios.'); return }
+    // Con el torneo en juego la hora decide qué tarjetas se anotan juntas: no se regenera.
+    if (gruposFijos) { avisarGruposFijos(); return }
+    if (groups.length === 0) { showWarning(`Sin ${unidad.varios}`, `Crea ${unidad.varios} antes de generar horarios.`); return }
     setGeneratingTees(true)
     const supabase = createClient()
     const dateBase = tournament.date_start || hoyEnChile()
-    const [startH, startM] = teeStartTime.split(':').map(Number)
     try {
+      const horas = horasDeSalida(groups.length, teeStartTime, teeInterval, gruposPorSalida)
       for (let i = 0; i < groups.length; i++) {
-        const totalMinutes = startH * 60 + startM + (i * teeInterval)
-        const h = Math.floor(totalMinutes / 60).toString().padStart(2, '0')
-        const m = (totalMinutes % 60).toString().padStart(2, '0')
-        await setGroupTeeTime(supabase, groups[i].id, teeTimeDesdeHoraLocal(dateBase, `${h}:${m}`))
+        await setGroupTeeTime(supabase, groups[i].id, teeTimeDesdeHoraLocal(dateBase, horas[i]))
       }
-      await fetchGroups()
-      // noun canónico (equipo/grupo) desde isTeamFormat — regla "un concepto, una fuente".
-      const noun = isTeamFormat(tournament.format) ? 'equipo' : 'grupo'
-      const plural = groups.length !== 1 ? 's' : ''
-      showSuccess('Horarios generados', `${groups.length} ${noun}${plural} con horarios desde las ${teeStartTime} cada ${teeInterval} min.`)
+      showSuccess('Horarios generados', `${groups.length} ${groups.length !== 1 ? unidad.varios : unidad.uno} con horarios desde las ${teeStartTime} cada ${teeInterval} min.`)
     } catch (e) {
       showError('Error', e instanceof Error ? e.message : 'No se pudieron generar los horarios.')
     } finally {
+      // Siempre se relee: si se cortó a medio camino, la pantalla muestra las horas que sí quedaron en la base.
+      await fetchGroups()
       setGeneratingTees(false)
     }
   }
@@ -190,7 +216,7 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
         'No se pudo asignar',
         isStale
           ? 'Ese jugador ya no está inscrito. Actualizamos la lista.'
-          : 'No se pudo asignar al grupo. Intenta de nuevo.',
+          : `No se pudo asignar al ${unidad.uno}. Intenta de nuevo.`,
       )
       return
     }
@@ -271,8 +297,7 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     await fetchGroups()
 
     if (rebalanced || emptyGroups.length > 0) {
-      const noun = isTeamFormat(tournament.format) ? 'equipos' : 'grupos'
-      showSuccess('Grupos actualizados', `${noun.charAt(0).toUpperCase() + noun.slice(1)} rebalanceados automáticamente.`)
+      showSuccess(`${Unidades} actualizados`, `${Unidades} rebalanceados automáticamente.`)
     }
 
     return rebalanced
@@ -287,7 +312,7 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     teeInterval, setTeeInterval,
     generatingTees,
     fetchGroups, handleCreateGroup, handleDeleteGroup,
-    handleGenerateTeeTimes, handleAssignPlayer, getPlayerGroupId,
+    handleGenerateTeeTimes, handleSetTeeTime, gruposPorSalida, setGruposPorSalida, handleAssignPlayer, getPlayerGroupId,
     removePlayerAndRebalance,
   }
 }

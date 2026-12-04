@@ -9,6 +9,8 @@
 
 import { inscritoAprobado } from '@/golf/tournament-status'
 import { isMatchPlayFormat, isTeamFormat } from '@/golf/formats'
+import { esCopaPorEquipos } from '@/golf/torneo/copa-por-equipos'
+import { unidadDelGrupo } from '@/golf/torneo/salidas'
 import { motivoTamanoDeEquipo } from '@/golf/torneo/gestion-en-juego'
 import type { InscritoConIndice } from '@/golf/core/compute-player-course-hcp'
 import {
@@ -17,6 +19,7 @@ import {
   jugadoresSinIndice,
   listaCorta,
   motivoAnotadores,
+  motivoEquiposDeLaCopa,
   motivoGruposDeMatchPlay,
   motivoParaNoIniciar,
   motivoSinGrupo,
@@ -31,7 +34,7 @@ import {
 /** La pestaña del panel donde se arregla un ítem (`PestanaDelPanel`; acá como texto para no depender de la UI). */
 export type PasoDondeSeArregla = 'inscritos' | 'grupos'
 
-export type ClaveDeChequeo = 'indice_y_tee' | 'todos_en_salida' | 'matches_completos' | 'anotador' | 'otro'
+export type ClaveDeChequeo = 'indice_y_tee' | 'todos_en_salida' | 'matches_completos' | 'equipos_de_la_copa' | 'anotador' | 'otro'
 
 export interface ItemDeChequeo {
   clave: ClaveDeChequeo
@@ -132,13 +135,30 @@ export function listaDeChequeoDeInicio({
     })
   }
 
+  // Copa por equipos: uno de cada equipo en cada match (solo si los matches ya están completos: un ítem a la vez).
+  const esCopa = esCopaPorEquipos(format, torneo.categorias)
+  if (esCopa && motivoArmado == null && conJugadores.length > 0) {
+    const motivoEquipos = motivoEquiposDeLaCopa(format, aprobados, grupos, torneo.categorias)
+    items.push({
+      clave: 'equipos_de_la_copa',
+      ok: motivoEquipos == null,
+      bloquea: motivoEquipos != null,
+      // El detalle dice cuál de los dos casos es (un jugador sin equipo o dos del mismo en un match).
+      titulo: motivoEquipos == null ? 'Un jugador de cada equipo por match' : 'Revisa los equipos',
+      detalle: motivoEquipos,
+      // El equipo de un jugador se cambia en su fila de la lista de inscritos.
+      pestana: 'inscritos',
+    })
+  }
+
   const motivoAnotador = motivoAnotadores(aprobados, grupos, torneo.organizerId)
   const ninguno = ningunGrupoConAnotador(grupos)
   items.push({
     clave: 'anotador',
     ok: motivoAnotador == null && !ninguno,
     bloquea: motivoAnotador != null,
-    titulo: motivoAnotador != null ? 'Falta anotador' : ninguno ? 'Sin anotador' : 'Anotador en cada grupo',
+    // «Falta» solo si hay un grupo sin anotador; si el elegido ya no sale con su grupo, se revisa.
+    titulo: motivoAnotador != null ? (conJugadores.some((g) => !g.anotador_user_id) ? 'Falta anotador' : 'Revisa el anotador') : ninguno ? 'Sin anotador' : 'Anotador en cada grupo',
     detalle: motivoAnotador ?? (ninguno ? 'Cada jugador anota su tarjeta.' : null),
     pestana: 'grupos',
   })
@@ -151,11 +171,11 @@ export function listaDeChequeoDeInicio({
     items.push({ clave: 'otro', ok: false, bloquea: true, titulo: 'Falta un paso', detalle: motivo, pestana: null })
   }
 
-  const unidad = esMatch ? ['match', 'matches'] : esEquipo ? ['equipo', 'equipos'] : ['grupo', 'grupos']
+  const unidad = unidadDelGrupo(esMatch, esEquipo)
   return {
     items,
     motivo,
-    resumen: `${plural(aprobados.length, 'jugador', 'jugadores')} · ${plural(conJugadores.length, unidad[0], unidad[1])}`,
+    resumen: `${plural(aprobados.length, 'jugador', 'jugadores')} · ${plural(conJugadores.length, unidad.uno, unidad.varios)}`,
     sinIndiceIds: sinIndice.map((j) => j.id),
   }
 }

@@ -52,6 +52,8 @@ interface UseTournamentLifecycleArgs {
   groups: TournamentGroup[]
   /** false hasta la primera lectura buena de grupos (ver `useGroups`). */
   gruposCargados: boolean
+  /** Las categorías del torneo: en una copa, sus dos equipos (el motivo del panel dice lo mismo que la ruta). */
+  categorias: ReadonlyArray<{ id: string; name: string }>
   setTournamentStatus: (status: string) => void
 }
 
@@ -68,6 +70,7 @@ export function useTournamentLifecycle({
   players,
   groups,
   gruposCargados,
+  categorias,
   setTournamentStatus,
 }: UseTournamentLifecycleArgs) {
   const router = useRouter()
@@ -105,6 +108,7 @@ export function useTournamentLifecycle({
         hoyoInicio: tournament.hoyo_inicio,
         totalRounds: tournament.total_rounds,
         hcpCalcMode: tournament.hcp_calc_mode,
+        categorias,
       })
     : null
   const aprobadosCount = players.filter((p) => inscritoAprobado(p.status)).length

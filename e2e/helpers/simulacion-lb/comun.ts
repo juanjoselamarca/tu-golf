@@ -51,10 +51,10 @@ export async function crearGrupos(p: Page, b: Bitacora, nombres: string[], horas
   for (const [k, n] of nombres.entries()) {
     // «Hora de salida (opc.)»: el input no tiene nombre accesible (hallazgo a11y); va justo después del nombre. Con la
     // misma hora, dos parejas son una salida y el organizador puede darle las dos tarjetas a un mismo anotador.
-    if (horas[k]) await p.getByRole('textbox', { name: /^Ej: (Grupo|Equipo) 1$/ }).locator('xpath=following::input[1]').fill(horas[k]!)
-    // Ryder: «Ej: Grupo 1» / «Crear grupo»; scramble: «Ej: Equipo 1» / «Crear equipo».
-    await p.getByRole('textbox', { name: /^Ej: (Grupo|Equipo) 1$/ }).fill(n)
-    await p.getByRole('button', { name: /^Crear (grupo|equipo)$/ }).click()
+    if (horas[k]) await p.getByRole('textbox', { name: /^Ej: (Grupo|Equipo|Match) 1$/ }).locator('xpath=following::input[1]').fill(horas[k]!)
+    // Ryder: «Ej: Match 1» / «Crear match»; scramble: «Ej: Equipo 1» / «Crear equipo».
+    await p.getByRole('textbox', { name: /^Ej: (Grupo|Equipo|Match) 1$/ }).fill(n)
+    await p.getByRole('button', { name: /^Crear (grupo|equipo|match)$/ }).click()
     await p.getByRole('option', { name: n }).first().waitFor({ state: 'attached', timeout: 10_000 }).catch(() => b.log(`grupo ${n}: no apareció en los selects`))
   }
 }
@@ -99,7 +99,10 @@ export async function iniciar(p: Page, b: Bitacora, nombre: string): Promise<str
     await confirmar.click()
     // Si el servidor ve un sin índice que la hoja no mostró, vuelve a preguntar con el modal de siempre.
     await p.getByRole('button', { name: 'Iniciar torneo', exact: true }).click({ timeout: 3000 }).catch(() => {})
-    await p.getByText(/en curso|En juego/i).first().waitFor({ timeout: 30_000 }).catch(() => {})
+    // Esperar a que el inicio TERMINE (la pestaña «En juego» existe siempre: no sirve de señal). Irse antes corta
+    // el inicio a medio camino y el torneo queda sin partir.
+    await p.getByText('Inscripciones abiertas', { exact: true }).first().waitFor({ state: 'hidden', timeout: 90_000 })
+      .catch(() => b.log(`${nombre}: a los 90 s sigue con «Inscripciones abiertas»`))
     await p.waitForTimeout(2000)
   } else {
     await hoja.getByRole('button', { name: 'Cerrar', exact: true }).click()

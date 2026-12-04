@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { mismaSalida, seAnotanJuntas } from './salidas'
+import { mismaSalida, seAnotanJuntas, gruposPorSalidaPorDefecto, horasDeSalida, unidadDelGrupo } from './salidas'
+
+describe('unidadDelGrupo', () => {
+  it('match play manda sobre equipo; sin ninguno es grupo', () => {
+    expect(unidadDelGrupo(true, false)).toEqual({ uno: 'match', varios: 'matches' })
+    expect(unidadDelGrupo(true, true).uno).toBe('match')
+    expect(unidadDelGrupo(false, true)).toEqual({ uno: 'equipo', varios: 'equipos' })
+    expect(unidadDelGrupo(false, false)).toEqual({ uno: 'grupo', varios: 'grupos' })
+  })
+})
 
 const T = '2026-12-10T12:00:00+00:00'
 
@@ -29,5 +38,35 @@ describe('seAnotanJuntas', () => {
   })
   it('sin hora de salida: separadas', () => {
     expect(seAnotanJuntas({ ...base, teeTime: null }, { ...base, teeTime: null })).toBe(false)
+  })
+})
+
+describe('horasDeSalida', () => {
+  it('de a uno por salida: cada grupo parte un intervalo después', () => {
+    expect(horasDeSalida(3, '08:00', 10, 1)).toEqual(['08:00', '08:10', '08:20'])
+  })
+  it('de a dos por salida: los dos matches comparten hora (se anotan en una pantalla)', () => {
+    expect(horasDeSalida(5, '08:00', 10, 2)).toEqual(['08:00', '08:00', '08:10', '08:10', '08:20'])
+  })
+  it('pasa de hora y rellena con cero', () => {
+    expect(horasDeSalida(3, '09:50', 8, 1)).toEqual(['09:50', '09:58', '10:06'])
+  })
+  it('un «por salida» inválido cuenta como uno', () => {
+    expect(horasDeSalida(2, '08:00', 10, 0)).toEqual(['08:00', '08:10'])
+    expect(horasDeSalida(2, '08:00', 10, Number.NaN)).toEqual(['08:00', '08:10'])
+  })
+})
+
+describe('gruposPorSalidaPorDefecto', () => {
+  it('match play: dos matches por salida', () => {
+    expect(gruposPorSalidaPorDefecto('match_play', 2)).toBe(2)
+  })
+  it('parejas de una sola bola: dos parejas por salida; equipos de 4, uno', () => {
+    expect(gruposPorSalidaPorDefecto('scramble', 2)).toBe(2)
+    expect(gruposPorSalidaPorDefecto('scramble', 4)).toBe(1)
+  })
+  it('juego individual: el grupo ya es la salida', () => {
+    expect(gruposPorSalidaPorDefecto('stroke_play', 2)).toBe(1)
+    expect(gruposPorSalidaPorDefecto(null, 2)).toBe(1)
   })
 })

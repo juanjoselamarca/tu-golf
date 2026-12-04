@@ -19,6 +19,9 @@ import { puedeSalirPorElDiez } from '@/golf/torneo/tarjeta-del-grupo'
 import { excedeRondasDeTorneo } from '@/golf/tournament-rounds'
 import { leerHandicapDeEquipo } from '@/lib/draft/team-config-legacy'
 import { esModoHcpWhs, sinIndiceEnNingunaParte, type InscritoConIndice } from '@/golf/core/compute-player-course-hcp'
+import { ladoDeLaCategoria, ladosDeLaCopa } from './copa'
+import { mismaSalida } from '@/golf/torneo/salidas'
+import { esCopaPorEquipos } from '@/golf/torneo/copa-por-equipos'
 
 /** Lo que el motivo necesita de un jugador aprobado. `StartPlayer` lo cumple. */
 export interface JugadorParaIniciar {
@@ -27,6 +30,8 @@ export interface JugadorParaIniciar {
   user_id?: string | null
   player_name?: string | null
   profiles: { name: string } | null
+  /** Su categoría: en una copa por equipos, su equipo (`motivoEquiposDeLaCopa`). */
+  category_id?: string | null
 }
 
 /** Lo que el motivo necesita de un grupo de salida. `StartGroup` lo cumple. */
@@ -39,6 +44,8 @@ export interface GrupoParaIniciar {
   handicap_comite?: number | null
   /** `tournament_groups.anotador_user_id`: quién anota la tarjeta del grupo. */
   anotador_user_id?: string | null
+  /** `tournament_groups.tee_time`: su salida (`mismaSalida`). `undefined` = no leído: no se exige que el anotador salga con el grupo. */
+  tee_time?: string | null
 }
 
 /** Lo que el motivo necesita del torneo además del formato. */
@@ -56,6 +63,11 @@ export interface TorneoParaIniciarMotivo {
    * WHS (`handicapsDeEquipoDelComite`); sin WHS no hay con qué. `undefined` = no leído: no se bloquea por esto.
    */
   hcpCalcMode?: string | null
+  /**
+   * Las categorías del torneo. En match play, exactamente dos = copa por equipos (`ladosDeLaCopa`): cada match
+   * enfrenta a uno de cada equipo. `undefined` = no leídas: no se bloquea por esto.
+   */
+  categorias?: ReadonlyArray<{ id: string; name: string }>
 }
 
 /** Un torneo de varias rondas no se puede iniciar todavía (ver `motivoParaNoIniciar`). */
@@ -136,6 +148,8 @@ export function motivoParaNoIniciar(
 
   const motivoMatch = motivoGruposDeMatchPlay(format, groups)
   if (motivoMatch) return motivoMatch
+  const motivoEquipos = motivoEquiposDeLaCopa(format, approvedPlayers, groups, torneo.categorias)
+  if (motivoEquipos) return motivoEquipos
 
   // `isTeamFormat` = `isProducerTeamFormat` (teamRounds.ts es su alias).
   if (isTeamFormat(format)) {
@@ -205,6 +219,34 @@ export function motivoGruposDeMatchPlay(format: string | null, groups: GrupoPara
 }
 
 /** El comité escribió el hándicap de algún equipo (solo cuenta en scramble y foursome, donde el equipo tiene uno). */
+/**
+ * Copa por equipos (match play con dos categorías): cada match es uno de un equipo contra uno del otro. Con dos del
+ * mismo equipo (o uno sin equipo) el match no le suma a nadie y la copa queda sin marcador (`copa.ts`): antes eso se
+ * descubría recién en el en vivo, con el torneo ya iniciado.
+ */
+export function motivoEquiposDeLaCopa(
+  format: string | null,
+  approvedPlayers: JugadorParaIniciar[],
+  groups: GrupoParaIniciar[],
+  categorias: ReadonlyArray<{ id: string; name: string }> | undefined,
+): string | null {
+  if (!categorias || !esCopaPorEquipos(format, categorias)) return null
+  const lados = ladosDeLaCopa(categorias)
+  if (!lados) return null
+  const porId = new Map(approvedPlayers.map((p) => [p.id, p]))
+  for (const g of conJugadores(groups)) {
+    const jugadores = g.players.map((x) => porId.get(x.player_id)).filter((p): p is JugadorParaIniciar => p != null)
+    const sinEquipo = jugadores.find((p) => ladoDeLaCategoria(p.category_id, lados) == null)
+    if (sinEquipo) return `${playerName(sinEquipo)} no tiene equipo. Elige si juega por ${lados.A.nombre} o por ${lados.B.nombre}.`
+    const ladosDelMatch = jugadores.map((p) => ladoDeLaCategoria(p.category_id, lados))
+    if (jugadores.length === JUGADORES_POR_MATCH && ladosDelMatch[0] === ladosDelMatch[1]) {
+      const equipo = lados[ladosDelMatch[0] as 'A' | 'B'].nombre
+      return `En "${g.name}" juegan dos de ${equipo}. Cada match es uno de ${lados.A.nombre} contra uno de ${lados.B.nombre}.`
+    }
+  }
+  return null
+}
+
 export function hayHandicapDelComite(format: string | null, groups: GrupoParaIniciar[]): boolean {
   return isSharedBallFormat(format) && groups.some((g) => g.handicap_comite != null)
 }
@@ -253,6 +295,8 @@ export function ningunGrupoConAnotador(groups: GrupoParaIniciar[]): boolean {
  * Anotador: todo o nada. Si un grupo tiene anotador, todos lo tienen (un grupo sin él
  * quedaría con cada jugador anotando su fila mientras los demás anotan por todos). El anotador es el organizador o un
  * aprobado con cuenta: el `admin_user_id` de la tarjeta le da permiso de anotar por todos.
+ * Un jugador anota solo su salida (su grupo o uno que sale a la misma hora, `mismaSalida`): el que quedó elegido y
+ * después cambió de grupo o de hora estaría anotando a gente que juega en otro lado de la cancha.
  * Sin ningún anotador el torneo inicia como hasta ahora (cada jugador anota su fila). Lo vuelve obligatorio el panel
  * por etapas, que es donde se elige: exigirlo antes dejaría sin poder iniciar a todo torneo armado con el panel actual.
  */
@@ -272,6 +316,15 @@ export function motivoAnotadores(
   const ajenos = grupos.filter((g) => !habilitados.has(g.anotador_user_id as string))
   if (ajenos.length > 0) {
     return `El anotador de ${nombresDe(ajenos)} no está inscrito en el torneo. Elige a otro antes de iniciar.`
+  }
+  const cuentaDe = new Map(approvedPlayers.map((p) => [p.id, p.user_id ?? null]))
+  const saleCon = (g: GrupoParaIniciar, userId: string) =>
+    grupos.some((o) => (o === g || mismaSalida(o.tee_time, g.tee_time)) && o.players.some((x) => cuentaDe.get(x.player_id) === userId))
+  const deOtraSalida = grupos.filter(
+    (g) => g.tee_time !== undefined && g.anotador_user_id !== organizerId && !saleCon(g, g.anotador_user_id as string),
+  )
+  if (deOtraSalida.length > 0) {
+    return `El anotador de ${nombresDe(deOtraSalida)} no sale con ese grupo. Elige a alguien de su salida.`
   }
   return null
 }

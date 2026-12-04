@@ -32,13 +32,14 @@ import { firmaDeParejas, useHandicapDeParejas } from './hooks/useHandicapDeParej
 import { TournamentActionsBar } from './components/TournamentActionsBar'
 import { AccionesDeGestion } from './components/AccionesDeGestion'
 import { playerGenderOf, resolvePlayerTee } from '@/golf/courses/resolve-player-tee'
-import { torneoSinEmpezar } from '@/golf/tournament-status'
+import { inscritoAprobado, torneoSinEmpezar } from '@/golf/tournament-status'
 import { usePestanaDelPanel } from './hooks/usePestanaDelPanel'
 import { PestanasDelPanel, idDelPanelDePestana, idDeLaPestana } from './components/PestanasDelPanel'
 import { EncabezadoDelPanel } from './components/EncabezadoDelPanel'
 import { EnlaceDelPanel, PasoSinContenido } from './components/PiezasDelPaso'
 import { RevisarEIniciarSheet } from './components/RevisarEIniciarSheet'
 import { useHojaDeInicio } from './hooks/useHojaDeInicio'
+import { useAnotadorDeGrupos } from './hooks/useAnotadorDeGrupos'
 import { useHoyosDelTorneo } from './hooks/useHoyosDelTorneo'
 import { ResumenDelTorneo } from './components/ResumenDelTorneo'
 import { SelectorDeHoyos } from './components/SelectorDeHoyos'
@@ -109,7 +110,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   const {
     groups, gruposCargados, gruposFijos, notaGruposFijos, newGroupName, setNewGroupName, newGroupTeeTime, setNewGroupTeeTime,
     creatingGroup, teeStartTime, setTeeStartTime, teeInterval, setTeeInterval,
-    generatingTees, fetchGroups, handleCreateGroup, handleDeleteGroup,
+    generatingTees, fetchGroups, handleCreateGroup, handleDeleteGroup, handleSetTeeTime, gruposPorSalida, setGruposPorSalida,
     handleGenerateTeeTimes, handleAssignPlayer, getPlayerGroupId,
     removePlayerAndRebalance,
   } = useGroups({ tournament, players, tournamentStatus })
@@ -135,13 +136,14 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
     handleCancelTournament, handleCloseTournament,
     handleReopenTournament,
     confirmModalProps: lifecycleModalProps,
-  } = useTournamentLifecycle({ tournament, players, groups, gruposCargados, setTournamentStatus })
+  } = useTournamentLifecycle({ tournament, players, groups, gruposCargados, categorias: categories, setTournamentStatus })
 
   // Alto de la barra fija de acciones; 180 hasta que se mide (primer paint).
   const [altoBarra, setAltoBarra] = useState(180)
 
   // Formato de equipos: el grupo de salida ES el equipo (modelo PM 2026-06-02).
   const teamFormat = isTeamFormat(tournament.format)
+  const idsAprobados = new Set(players.filter((p) => inscritoAprobado(p.status)).map((p) => p.id))
   const teamSize = tournament.team_config?.size ?? 2
 
   // Fetch groups with their players
@@ -214,8 +216,12 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
     onGuardado: fetchGroups,
   })
 
+  const anotadorDeGrupos = useAnotadorDeGrupos({
+    groups, players, organizerId: tournament.organizer_id, activo: torneoSinEmpezar(tournamentStatus) && !gruposFijos, fetchGroups,
+  })
+
   const hojaDeInicio = useHojaDeInicio({
-    tournament, players, groups, gruposCargados, courseTees: tees.courseTees, teesCargados: tees.cargados,
+    tournament, players, groups, gruposCargados, courseTees: tees.courseTees, teesCargados: tees.cargados, categorias: categories,
   })
 
   return (
@@ -289,6 +295,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
             <GroupsSection
               tournamentStatus={tournamentStatus}
               groups={groups}
+              aprobados={idsAprobados}
               newGroupName={newGroupName}
               setNewGroupName={setNewGroupName}
               newGroupTeeTime={newGroupTeeTime}
@@ -301,6 +308,11 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
               setTeeInterval={setTeeInterval}
               generatingTees={generatingTees}
               onGenerateTeeTimes={handleGenerateTeeTimes}
+              gruposPorSalida={gruposPorSalida}
+              setGruposPorSalida={setGruposPorSalida}
+              onSetTeeTime={handleSetTeeTime}
+              anotador={anotadorDeGrupos}
+              esMatchPlay={isMatchPlayFormat(resolveFormatoJuego(tournament))}
               onDeleteGroup={handleDeleteGroup}
               notaGruposFijos={notaGruposFijos}
               isTeam={teamFormat}
