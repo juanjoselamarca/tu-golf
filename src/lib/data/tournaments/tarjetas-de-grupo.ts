@@ -3,6 +3,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { esRondaCerrada } from '@/golf/ronda-libre/estado-ronda'
+import { mismaSalida } from '@/golf/torneo/salidas'
 
 export interface TarjetaDeGrupo {
   grupoId: string
@@ -78,14 +79,14 @@ export function admiteCambioDeAnotador(t: Pick<TarjetaDeGrupo, 'codigo' | 'cerra
 
 /**
  * Las cuentas de la salida de cada tarjeta (`cuentasDeLaSalida`): las del grupo primero, después las de los otros
- * grupos con el mismo `tee_time`, una vez cada cuenta. Exportada para los tests.
+ * grupos de la misma salida (`mismaSalida`), una vez cada cuenta. Exportada para los tests.
  */
 export function cuentasPorSalida(
   tarjetas: Array<Pick<TarjetaDeGrupo, 'grupoId' | 'nombre' | 'teeTime' | 'cuentas'>>,
 ): Map<string, TarjetaDeGrupo['cuentasDeLaSalida']> {
   const porGrupo = new Map<string, TarjetaDeGrupo['cuentasDeLaSalida']>()
   for (const t of tarjetas) {
-    const otras = t.teeTime == null ? [] : tarjetas.filter((o) => o.grupoId !== t.grupoId && o.teeTime === t.teeTime)
+    const otras = tarjetas.filter((o) => o.grupoId !== t.grupoId && mismaSalida(o.teeTime, t.teeTime))
     const vistas = new Set<string>()
     const lista: TarjetaDeGrupo['cuentasDeLaSalida'] = []
     for (const g of [t, ...otras]) {

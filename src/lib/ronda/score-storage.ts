@@ -10,6 +10,7 @@
 // - load devuelve {} si no hay nada o si el JSON está corrupto
 
 import { borrarClavesConPrefijo } from '@/lib/local-storage-prefijo'
+import type { TorneoDeLaTarjetaEnElScorer } from '@/lib/data/tournaments/tarjetas-que-anoto'
 import {
   borrarRespaldosDeRonda,
   DIAS_RETENCION_RECHAZADO_EN_FIRME,
@@ -139,9 +140,10 @@ export interface ScorerGrupoSnapshot<R = unknown, H = unknown, E = unknown> {
   unCelularPorEquipo?: boolean
   /**
    * El torneo de la tarjeta (`fetchTorneoDeLaTarjeta`): null = ronda libre suelta. Falta en copias de antes: no se
-   * sabe (`undefined`), y el scorer se porta como tarjeta de torneo (no inventa golpes).
+   * sabe (`undefined`), y el scorer se porta como tarjeta de torneo (no inventa golpes). Viaja entero (inscritos con
+   * su lado de la copa): en una copia anterior faltan campos, por eso se lee con `ladoDelInscrito` (falta → null).
    */
-  torneo?: { slug: string; nombre: string; grupo: string | null } | null
+  torneo?: TorneoDeLaTarjetaEnElScorer | null
 }
 
 export function saveScorerGrupoSnapshot(codigo: string, snap: Omit<ScorerGrupoSnapshot, 'v'>): void {

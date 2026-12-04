@@ -4,8 +4,9 @@ import type { ReactNode } from 'react'
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 
 interface GrupoHoleInfoRowProps {
-  par: number
-  strokeIndex: number
+  /** null: distinto entre los matches de la salida (va en la cabecera de cada match, LB-22); la columna no va. */
+  par: number | null
+  strokeIndex: number | null
   /** Yardaje del tee de referencia (el del admin si juega; si no, el de la ronda). */
   yardaje: number | null
   showNetStableford: boolean
@@ -59,8 +60,8 @@ function cifraDelValorSkins(valor: number): string {
 export function GrupoHoleInfoRow({ par, strokeIndex, yardaje, showNetStableford, maxStrokes, accion, theme, skins }: GrupoHoleInfoRowProps) {
   const conGolpesGrupo = showNetStableford && skins === undefined
   const cols = [
-    { label: 'PAR', value: String(par) },
-    { label: 'SI', value: String(strokeIndex) },
+    ...(par != null ? [{ label: 'PAR', value: String(par) }] : []),
+    ...(strokeIndex != null ? [{ label: 'SI', value: String(strokeIndex) }] : []),
     // Sin yardaje auditado la columna no se dibuja. Un "—" fijo se come un
     // tercio de la fila sin decir nada, y hoy NINGUNA cancha tiene yardajes
     // verificados: el guión era lo único que veía el 100 % de los jugadores.

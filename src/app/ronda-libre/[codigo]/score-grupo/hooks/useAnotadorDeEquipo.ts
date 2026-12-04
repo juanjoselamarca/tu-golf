@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useNavegarDelMotor, type NavegarDelMotor } from './navegar-del-motor'
 import { createClient } from '@/lib/supabase'
 import { haptic } from '@/lib/ronda/helpers'
 import { addToast } from '@/hooks/useToast'
@@ -15,13 +15,14 @@ import { releerConPlazo } from './releer-con-plazo'
  *  - `enCurso`: el equipo cuyo pedido está en vuelo (un segundo toque no dispara otro).
  *  - `aviso`: el mensaje del último intento que no resultó, junto al equipo que lo produjo.
  */
-export function useAnotadorDeEquipo({ codigo, recargar, recargarTrasDejarEquipo }: {
+export function useAnotadorDeEquipo({ codigo, recargar, recargarTrasDejarEquipo, navegar: navegarInyectado }: {
+  navegar?: NavegarDelMotor
   codigo: string
   recargar: () => Promise<void>
   /** Tras dejar el equipo propio: vuelve a «Elige tu equipo» sin el aviso «Ya no anotas» (`useRondaGrupoData`). */
   recargarTrasDejarEquipo: () => Promise<void>
 }) {
-  const router = useRouter()
+  const navegar = useNavegarDelMotor(navegarInyectado)
   const [enCurso, setEnCurso] = useState<string | null>(null)
   const [aviso, setAviso] = useState<{ equipoId: string; mensaje: string } | null>(null)
 
@@ -34,7 +35,7 @@ export function useAnotadorDeEquipo({ codigo, recargar, recargarTrasDejarEquipo 
     try {
       const r = await reclamarEquipoDeRonda(createClient(), codigo, equipoId)
       if (r.estado === 'error' && r.ronda === 'cerrada') {
-        router.replace(`/ronda-libre/${codigo}`)
+        navegar(`/ronda-libre/${codigo}`, { motivo: 'equipo', reemplazar: true })
         return
       }
       // ok / ya_tienes_equipo: al releer, el scorer abre en su equipo. tomado / error: queda el aviso y la lista al día.
@@ -44,7 +45,7 @@ export function useAnotadorDeEquipo({ codigo, recargar, recargarTrasDejarEquipo 
     } finally {
       setEnCurso(null)
     }
-  }, [codigo, enCurso, recargar, router])
+  }, [codigo, enCurso, recargar, navegar])
 
   /** `alLiberar`: corre solo si el servidor liberó el equipo, antes de releer (con un error, el equipo sigue del otro). */
   const liberar = useCallback(async (equipoId: string, nombreEquipo: string, alLiberar?: () => void) => {

@@ -1,0 +1,183 @@
+import type { BrowserContext, Locator, Page } from '@playwright/test'
+import { Bitacora, foto, type Evento } from './base'
+import { jugador, MATCHES, PAREJAS } from './datos'
+
+/** Piezas que comparten las etapas del LB Open: nombres, toques contados y los gestos del organizador y del anotador. */
+
+export const nombreMatch = (k: number) => (MATCHES[k].valor === 2 ? 'Capitanes' : `Match ${k + 1}`)
+export const nombrePareja = (id: string) => {
+  const p = PAREJAS.find((x) => x.id === id)!
+  return `${id} ${jugador(p.hijo).nombre.split(' ').pop()}`
+}
+export const primerNombre = (clave: string) => jugador(clave).nombre.split(' ')[0]
+export const slugDe = (u: string) => u.split('/organizador/')[1].split('/')[0]
+
+/** Toques contados por tarea (cada click de un dedo). */
+export const toques: Array<{ rol: string; tarea: string; n: number }> = []
+export async function tocar(l: Locator, cont: { n: number }) {
+  await l.click()
+  cont.n++
+}
+
+export async function crearGrupos(p: Page, b: Bitacora, nombres: string[], horas: Array<string | null> = []) {
+  for (const [k, n] of nombres.entries()) {
+    // «Hora de salida (opc.)»: el input no tiene nombre accesible (hallazgo a11y); va justo después del nombre. Con la
+    // misma hora, dos parejas son una salida y el organizador puede darle las dos tarjetas a un mismo anotador.
+    if (horas[k]) await p.getByRole('textbox', { name: /^Ej: (Grupo|Equipo) 1$/ }).locator('xpath=following::input[1]').fill(horas[k]!)
+    // Ryder: «Ej: Grupo 1» / «Crear grupo»; scramble: «Ej: Equipo 1» / «Crear equipo».
+    await p.getByRole('textbox', { name: /^Ej: (Grupo|Equipo) 1$/ }).fill(n)
+    await p.getByRole('button', { name: /^Crear (grupo|equipo)$/ }).click()
+    await p.getByRole('option', { name: n }).first().waitFor({ state: 'attached', timeout: 10_000 }).catch(() => b.log(`grupo ${n}: no apareció en los selects`))
+  }
+}
+
+export async function asignarGrupo(p: Page, b: Bitacora, clave: string, grupo: string) {
+  const fila = p.getByRole('row', { name: new RegExp(jugador(clave).nombre) })
+  const sel = fila.getByRole('combobox').last()
+  if (!(await sel.count())) { b.hallazgo({ sev: 'P1', rol: 'organizador', que: `sin selector de grupo para ${jugador(clave).nombre}` }); return }
+  await sel.selectOption({ label: grupo }).catch((e) => b.log(`asignar ${clave}: ${e}`))
+  await p.waitForTimeout(700)
+}
+
+/** Torneo con tees por jugador: el organizador asigna el tee de cada inscrito en el panel (la inscripción no lo pide). */
+export async function asignarTees(p: Page, b: Bitacora, claves: string[], torneo: string) {
+  const sinAsignar: string[] = []
+  for (const clave of claves) {
+    const jj = jugador(clave)
+    const sel = p.getByRole('combobox', { name: `Tee de ${jj.nombre}` })
+    if (!(await sel.count())) { sinAsignar.push(jj.nombre); continue }
+    const opciones = await sel.locator('option').evaluateAll((os) => os.map((o) => ({ v: (o as HTMLOptionElement).value, t: (o.textContent ?? '').trim().toLowerCase() })))
+    const nombreTee = jj.tee === 'negras' ? 'negr' : jj.tee
+    const delTee = opciones.filter((o) => o.v && o.t.startsWith(nombreTee))
+    const op = (jj.genero === 'F' ? delTee.find((o) => o.t.includes('damas')) : delTee.find((o) => !o.t.includes('damas'))) ?? delTee[0]
+    if (!op) { b.log(`${torneo}: sin tee «${jj.tee}» para ${jj.nombre}; opciones ${JSON.stringify(opciones.map((o) => o.t))}`); sinAsignar.push(jj.nombre); continue }
+    await sel.selectOption(op.v)
+    await p.waitForTimeout(500)
+  }
+  if (sinAsignar.length) b.hallazgo({ sev: 'P1', rol: 'organizador', que: `${torneo}: no se pudo asignar el tee a ${sinAsignar.join(', ')}` })
+  else b.log(`${torneo}: tee asignado a los ${claves.length} en el panel`)
+}
+
+export async function iniciar(p: Page, b: Bitacora, nombre: string): Promise<string> {
+  const motivo = (await p.getByRole('status').allTextContents()).join(' | ')
+  const iniciarBtn = p.getByRole('button', { name: /^Iniciar torneo/ })
+  b.log(`${nombre}: iniciar habilitado=${await iniciarBtn.isEnabled()} motivo=${motivo}`)
+  if (await iniciarBtn.isEnabled()) {
+    await iniciarBtn.click()
+    await p.getByRole('button', { name: 'Iniciar torneo', exact: true }).click()
+    await p.getByText(/en curso|En juego/i).first().waitFor({ timeout: 30_000 }).catch(() => {})
+    await p.waitForTimeout(2000)
+  }
+  return motivo
+}
+
+/** Cierra el diálogo «Activa No molestar» u otra hoja que tape la tarjeta al entrar (cuenta el toque). */
+async function despejarDialogo(p: Page, cont: { n: number }, b: Bitacora, rol: string) {
+  const dlg = p.getByRole('dialog')
+  if (await dlg.first().isVisible().catch(() => false)) {
+    const txt = (await dlg.first().innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 120)
+    b.log(`${rol}: diálogo al entrar «${txt}»`)
+    // Puede cerrarlo antes el manejador de «Ahora no» (entrarATarjeta): el toque se cuenta igual.
+    await dlg.first().getByRole('button').last().click({ timeout: 3000 }).catch(() => {})
+    cont.n++
+    await p.waitForTimeout(400)
+  }
+}
+
+/** El anotador abre la portada /evento/<slug> y toca «Anotar <grupo>». Devuelve la página de la tarjeta. */
+export async function entrarATarjeta(ctx: BrowserContext, b: Bitacora, ev: Evento, rol: string, grupo: string, fotoNombre?: string): Promise<{ p: Page; n: number }> {
+  const p = await ctx.newPage()
+  const cont = { n: 0 }
+  // «Activa No molestar» puede abrirse tarde (después del primer vistazo): se despeja cuando tape un toque, y se cuenta.
+  let tarde = 0
+  await p.addLocatorHandler(p.getByRole('button', { name: 'Ahora no', exact: true }), async (l) => {
+    tarde++
+    if (tarde > 1) b.log(`${rol}: «Activa No molestar» se volvió a abrir encima de la tarjeta (vez ${tarde})`)
+    await l.click({ timeout: 3000 }).catch(() => {})
+  })
+  await p.goto(ev.portada)
+  const link = p.getByRole('link', { name: `Anotar ${grupo}`, exact: true })
+  await link.waitFor({ timeout: 30_000 }).catch(() => {})
+  if (fotoNombre) await foto(p, `${fotoNombre}-portada`)
+  if (!(await link.count())) {
+    b.hallazgo({ sev: 'P0', rol, que: `En la portada no aparece «Anotar ${grupo}» para su anotador`, evidencia: `${fotoNombre}-portada.png` })
+    throw new Error(`sin Anotar ${grupo}`)
+  }
+  await tocar(link, cont)
+  await p.waitForURL(/\/ronda-libre\//, { timeout: 30_000 })
+  await p.getByText(/^Cargando/).first().waitFor({ state: 'hidden', timeout: 20_000 }).catch(() => {})
+  await p.waitForTimeout(1500)
+  await despejarDialogo(p, cont, b, rol)
+  if (fotoNombre) await foto(p, `${fotoNombre}-tarjeta`)
+  return { p, n: cont.n }
+}
+
+/** Tarjeta de un jugador (o la del equipo) dentro de la pantalla de anotar; `dentro`: solo en esa tarjeta de match. */
+export function tarjetaDe(p: Page, nombre: string | null, dentro?: Locator): Locator {
+  const conControles = p.getByRole('button', { name: /^Anotar par \d|^\+$/ })
+  if (!nombre) return dentro ?? p.locator('main')
+  return (dentro ?? p).locator('div').filter({ has: p.getByText(new RegExp(`\\b${nombre}\\b`)) }).filter({ has: conControles }).last()
+}
+
+/**
+ * El organizador, en «Tarjetas» del panel, le pasa la tarjeta de `grupo` a `anotador` (#945): «Cambiar anotador de …»
+ * → el jugador → «Pasarle la tarjeta a …» → «Listo» → Cerrar. `fotos`: [al elegir, al quedar elegido].
+ */
+export async function pasarTarjeta(p: Page, grupo: string, anotador: string, cont: { n: number }, fotos?: [string, string]) {
+  await tocar(p.getByRole('button', { name: `Cambiar anotador de ${grupo}`, exact: true }), cont)
+  const quien = p.getByRole('group', { name: 'Quién anota' })
+  await tocar(quien.getByRole('button', { name: new RegExp(`^${jugador(anotador).nombre}`) }), cont)
+  if (fotos) await foto(p, fotos[0])
+  await tocar(p.getByRole('button', { name: /^Pasarle la tarjeta a / }), cont)
+  const hoja = p.getByRole('dialog', { name: `Quién anota ${grupo}` })
+  await hoja.getByRole('heading', { name: /^Listo: ahora anota/ }).waitFor({ timeout: 20_000 })
+  if (fotos) await foto(p, fotos[1])
+  await p.waitForTimeout(700) // «Cerrar» ignora los toques de los primeros 500 ms (GRACIA_CIERRE_HECHO_MS, anti toque fantasma)
+  await tocar(hoja.getByRole('button', { name: 'Cerrar', exact: true }).last(), cont)
+  await hoja.waitFor({ state: 'hidden', timeout: 10_000 })
+}
+
+/** Lleva el número de la tarjeta a `gross`: «Anotar par N» y después +/−. `desde`: lo que ya tenía (corrección). */
+export async function anotarGolpes(card: Locator, gross: number, par: number, cont: { n: number }, desde?: number) {
+  let actual = desde
+  if (actual == null) {
+    await tocar(card.getByRole('button', { name: `Anotar par ${par}` }), cont)
+    actual = par
+  }
+  const dif = gross - actual
+  // Cambiar un número ya anotado pide 2 toques (anti-toque A1, useAntiToque.ts): el 1º solo arma «toca otra vez».
+  if (desde != null && dif !== 0) await tocar(card.getByRole('button', { name: dif > 0 ? '+' : '−', exact: true }), cont)
+  for (let k = 0; k < Math.abs(dif); k++) await tocar(card.getByRole('button', { name: dif > 0 ? '+' : '−', exact: true }), cont)
+}
+
+export async function siguiente(p: Page, cont: { n: number }) {
+  await tocar(p.getByRole('button', { name: /^Siguiente/ }), cont)
+  await p.waitForTimeout(500)
+}
+
+export async function finalizar(p: Page, b: Bitacora, rol: string, cont: { n: number }, fotoNombre: string) {
+  // Match decidido antes del 9: «Finalizar match» (02-dic); en la copa, «Finalizar match N» al pie de su tarjeta.
+  const fin = p.getByRole('button', { name: /^Finalizar (ronda|match)( \d+)?$/ })
+  if (!(await fin.isVisible().catch(() => false))) {
+    await foto(p, `${fotoNombre}-sin-finalizar`)
+    // Como en la cancha: avanza con «Siguiente» por los hoyos que no se juegan hasta encontrar cómo terminar.
+    let saltos = 0
+    while (saltos < 9 && !(await fin.isVisible().catch(() => false))) {
+      const sig = p.getByRole('button', { name: /^Siguiente/ })
+      if (!(await sig.isVisible().catch(() => false))) break
+      await tocar(sig, cont); saltos++
+      await p.waitForTimeout(400)
+    }
+    const aparece = await fin.isVisible().catch(() => false)
+    b.hallazgo({ sev: 'P1', rol, que: `Match decidido antes del 9 y el anotador no ve «Finalizar ronda» ni el resultado del match en la tarjeta; ${aparece ? `aparece recién tras ${saltos} «Siguiente» por hoyos que no se juegan` : 'tampoco avanzando hasta el último hoyo'}. Mientras no finaliza, la copa lo deja «por cerrar» y el marcador oficial no lo suma.`, evidencia: `${fotoNombre}-sin-finalizar.png` })
+    if (!aparece) return
+  }
+  await tocar(fin, cont)
+  await p.waitForTimeout(600)
+  await foto(p, `${fotoNombre}-hoja-finalizar`)
+  await tocar(p.getByRole('button', { name: /^(Finalizar|Terminar)/ }).last(), cont)
+  await p.waitForURL((u) => !u.pathname.endsWith('/score-grupo') && !u.pathname.endsWith('/score'), { timeout: 30_000 }).catch(() => {})
+  await p.waitForTimeout(2500)
+  await foto(p, `${fotoNombre}-tras-finalizar`)
+  b.log(`${rol}: tras finalizar → ${p.url()}`)
+}

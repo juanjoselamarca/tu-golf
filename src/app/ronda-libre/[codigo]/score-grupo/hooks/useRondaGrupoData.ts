@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useEstadoConRef } from '@/hooks/useEstadoConRef'
 import { esRondaCerrada } from '@/lib/data/ronda-libre-estado'
 import type React from 'react'
-import { useRouter } from 'next/navigation'
+import { useNavegarDelMotor, type MotivoParaNavegar, type OpcionesDelMotor } from './navegar-del-motor'
 import { createClient } from '@/lib/supabase'
 import { captureError } from '@/lib/error-tracking'
 import { isSharedBallFormat, isTeamFormat } from '@/golf/formats'
@@ -131,7 +131,7 @@ export interface RondaGrupoData {
 type Carga =
   /** `terminados`: ids de los equipos que ya terminaron su tarjeta (salen de la pantalla sin el aviso «Ya no anotas»). */
   | { tipo: 'ok'; ronda: RondaLibre; userId: string; email: string | null; snap: Omit<ScorerGrupoSnapshot, 'v'>; terminados: ReadonlySet<string> }
-  | { tipo: 'redirigir'; a: string; reemplazar: boolean }
+  | { tipo: 'redirigir'; a: string; reemplazar: boolean; motivo: MotivoParaNavegar }
   | { tipo: 'elegir_equipo'; ronda: RondaLibre; equipos: EquipoDelScorer[] }
   | { tipo: 'sin_conexion'; userId: string | null }
   | { tipo: 'sin_sesion' }
@@ -187,7 +187,7 @@ async function cargarDelServidor(codigo: string, signal: AbortSignal): Promise<C
   const carga = await fetchRondaLibreParaScorer(supabase, codigo, { conReglasDelJuego: true, signal })
   if (signal.aborted) return { tipo: 'cancelada' }
   // Ronda borrada (PGRST116, confirmado por el servidor): su copia local ya no tiene dónde subirse.
-  if (carga.estado === 'no_existe') { limpiarCopiaLocalDeRonda(codigo); return { tipo: 'redirigir', a: '/dashboard', reemplazar: false } }
+  if (carga.estado === 'no_existe') { limpiarCopiaLocalDeRonda(codigo); return { tipo: 'redirigir', a: '/dashboard', reemplazar: false, motivo: 'borrada' } }
   if (carga.estado === 'sin_conexion') return { tipo: 'sin_conexion', userId }
   const r = carga.ronda
 
@@ -199,7 +199,7 @@ async function cargarDelServidor(codigo: string, signal: AbortSignal): Promise<C
   const anotadorAnterior = abreComoAnotadorAnterior(r, userId, hayPendientes(codigo))
   if (!isTeamFormat(r.formato_juego) && !anotaLaRonda(r, userId) && !anotadorAnterior) {
     const a = esJuegoConPlata(r.formato_juego) ? `/ronda-libre/${codigo}` : `/ronda-libre/${codigo}/score`
-    return { tipo: 'redirigir', a, reemplazar: true }
+    return { tipo: 'redirigir', a, reemplazar: true, motivo: 'redirigir' }
   }
   // Demo rondas son spectator-only (misma regla que /score); finalizada → vista de resultados, o el match en la copa si
   // la tarjeta es de una (LB-I). Sin poder leer el torneo, la ronda: nunca una pantalla en blanco.
@@ -209,7 +209,7 @@ async function cargarDelServidor(codigo: string, signal: AbortSignal): Promise<C
     const tarjetaPorGuardar = !!destinoDeLaTarjetaEnLaCopa(torneo)
       && await paso(c => tengoTarjetaPorGuardar(c, r, userId)).catch(() => true)
     if (signal.aborted) return { tipo: 'cancelada' }
-    return { tipo: 'redirigir', a: rondaCerradaDeLaTarjeta(codigo, torneo, { tarjetaPorGuardar }), reemplazar: true }
+    return { tipo: 'redirigir', a: rondaCerradaDeLaTarjeta(codigo, torneo, { tarjetaPorGuardar }), reemplazar: true, motivo: 'ronda_cerrada' }
   }
 
   try {
@@ -220,7 +220,7 @@ async function cargarDelServidor(codigo: string, signal: AbortSignal): Promise<C
     // un celular: solo quien puede anotar la ronda; el resto, a la ronda en vivo).
     if (isTeamFormat(r.formato_juego)) {
       const entrada = entradaAlScorerDeEquipos(r, equipos, userId, leerEquiposTomados(codigo))
-      if (entrada === 'en_vivo' && !anotadorAnterior) return { tipo: 'redirigir', a: `/ronda-libre/${codigo}`, reemplazar: true }
+      if (entrada === 'en_vivo' && !anotadorAnterior) return { tipo: 'redirigir', a: `/ronda-libre/${codigo}`, reemplazar: true, motivo: 'redirigir' }
       if (entrada === 'elegir_equipo') return { tipo: 'elegir_equipo', ronda: r, equipos }
     }
     // Identidad del anotador (`nombreDelAnotadorDelCelular`): nunca el correo. Su perfil se lee solo si la ronda no
@@ -285,13 +285,19 @@ async function cargarDelServidor(codigo: string, signal: AbortSignal): Promise<C
  * reintenta solo cada 15 s y al volver a la app. Al reconectar se refrescan los
  * datos de la ronda SIN pisar los golpes locales (los envía useGrupoScoreSave).
  */
-export function useRondaGrupoData(codigo: string): RondaGrupoData {
-  const router = useRouter()
+export function useRondaGrupoData(codigo: string, opciones: OpcionesDelMotor = {}): RondaGrupoData {
+  const navegar = useNavegarDelMotor(opciones.navegar)
 
   const [ronda, setRonda] = useState<RondaLibre | null>(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [currentHole, setCurrentHole] = useState(1)
+  const [hoyoPropio, setHoyoPropio] = useState(1)
+  // Hoyo compartido (la salida de la copa: un hoyo en pantalla para todos los motores) o el propio de la tarjeta.
+  const currentHole = opciones.hoyo ? opciones.hoyo.actual : hoyoPropio
+  const setCurrentHole = opciones.hoyo ? opciones.hoyo.set : setHoyoPropio
+  // El hoyo de la primera pintura: compartido, lo decide quien reparte (el más temprano que falte entre las tarjetas).
+  const sembrarRef = useRef(opciones.hoyo?.sembrar)
+  sembrarRef.current = opciones.hoyo?.sembrar
   // Con ref al día en el mismo `set`: un toque que llega antes del render ve lo último (relleno de «Siguiente»,
   // primera pintura, finalizar). Toda escritura de golpes y X pasa por estos setters.
   const [scores, setScores, scoresRef] = useEstadoConRef<Record<string, Record<number, number>>>({})
@@ -416,7 +422,9 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
     }))
     setTeamEquipos(equiposIniciales)
     setGolpesSinSubir(Object.keys(pend).length > 0)
-    setCurrentHole(hoyoInicial(r, initialScores, equiposIniciales, undefined, initialFuera))
+    const inicial = hoyoInicial(r, initialScores, equiposIniciales, undefined, initialFuera)
+    if (sembrarRef.current) sembrarRef.current(inicial, hoyosDeLaRonda(r.hoyo_inicio ?? 1, r.holes))
+    else setHoyoPropio(inicial)
     setTurnoPintado(r.anotador_turno ?? 0)
     setSelloPintado(localGana ? null : (r.tardios_usados_at ?? null)) // copia local: sello desconocido, repinta al ver uno
     cargadaRef.current = true
@@ -432,8 +440,7 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
       // Vuelta vencida (desmontada o `codigo` nuevo): nada de lo leído se aplica (ni navegación ni copia local).
       if (c.tipo === 'cancelada' || signal.aborted) return
       if (c.tipo === 'redirigir') {
-        if (c.reemplazar) router.replace(c.a)
-        else router.push(c.a)
+        navegar(c.a, { motivo: c.motivo, reemplazar: c.reemplazar })
         return
       }
       if (c.tipo === 'elegir_equipo') {
@@ -489,14 +496,13 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
         return
       }
       if (c.tipo === 'sin_sesion') {
-        router.push(loginUrl(`/ronda-libre/${codigo}/score-grupo`))
+        navegar(loginUrl(`/ronda-libre/${codigo}/score-grupo`), { motivo: 'login' })
         return
       }
       setLoadError(MENSAJE_SCORER_SIN_CONEXION)
       setLoading(false)
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- router is stable (Next.js App Router)
-  }, [codigo, aplicarMetadatos, pintarPrimeraVez])
+  }, [codigo, aplicarMetadatos, pintarPrimeraVez, navegar])
   const leerRef = useRef(leerUnaVez)
   useEffect(() => { leerRef.current = leerUnaVez }, [leerUnaVez])
 

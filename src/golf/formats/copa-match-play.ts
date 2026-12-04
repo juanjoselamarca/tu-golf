@@ -24,7 +24,7 @@
  * registry: suma matches que ya se juegan como match play.
  */
 
-import type { MatchResult } from './match-play'
+import { displayDesdeJugador, type MatchResult } from './match-play'
 
 export type LadoDeCopa = 'A' | 'B'
 
@@ -190,4 +190,11 @@ export function calcularCopaMatchPlay(matches: readonly MatchDeCopa[]): Marcador
   const virtual = decidida == null ? decidir(terminado, cerrados + porCerrar) : null
 
   return { oficial, proyectado, cerrados, porCerrar, enJuego, sinEmpezar, sinTerminar, puntosEnJuego, puntosParaGanar, decidida, virtual }
+}
+
+/** Marcador corto del match y quién lidera (sin perspectiva: A = primer jugador de la tarjeta). */
+export function marcadorDelMatch(r: MatchResult | null): { marcador: string; lider: 'a' | 'b' | null } {
+  if (!r || (!r.isFinished && r.holesPlayed === 0)) return { marcador: '', lider: null }
+  if (r.isFinished) return r.winner == null ? { marcador: 'AS', lider: null } : { marcador: r.display, lider: r.winner }
+  return { marcador: displayDesdeJugador(Math.abs(r.state), 'a'), lider: r.state > 0 ? 'a' : r.state < 0 ? 'b' : null }
 }

@@ -26,6 +26,8 @@ export const SCORER_THEME = {
   headerBg: 'var(--bg-surface)',
   /** Dorado de marca (= `--brand`). */
   gold: '#C4992A',
+  /** Dorado COMO TEXTO (= `--brand-on-bg`: #8A6A16 en claro, AA sobre blanco; el `gold` da ~2.5:1). */
+  goldText: 'var(--brand-on-bg)',
 } as const
 
 export type ScorerTheme = typeof SCORER_THEME

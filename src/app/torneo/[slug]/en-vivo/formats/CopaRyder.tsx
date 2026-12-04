@@ -11,6 +11,7 @@ import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import type { StatusAudience } from '@/golf/tournament-status'
 import { ALTO_NAVBAR_PX } from '@/lib/constants'
 import { matchPedidoEnLaCopa } from '@/lib/torneo/match-en-la-copa'
+import { COLORES_DEL_DUELO_DE_COPA, EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 import type { ColoresDelDuelo } from '@/app/ronda-libre/[codigo]/components/CasillaDeHoyo'
 import { MatchStrip, type DueloDeEquipos } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchStrip'
 import { MatchDetailTable } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchDetailTable'
@@ -25,15 +26,9 @@ const BOTON_LIMPIO = { appearance: 'none', background: 'transparent', border: 0,
 const FOCO = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[color:var(--brand-on-bg)]'
 const SERIF = "var(--font-playfair, 'Playfair Display', serif)"
 
-/** Tokens de cada equipo (globals.css, DESIGN.md §3): relleno, texto sobre la superficie y tinte del que gana. */
-const EQUIPO: Record<LadoDeCopa, { relleno: string; texto: string; tinte: string }> = {
-  A: { relleno: 'var(--copa-a)', texto: 'var(--copa-a-texto)', tinte: 'var(--copa-a-tinte)' },
-  B: { relleno: 'var(--copa-b)', texto: 'var(--copa-b-texto)', tinte: 'var(--copa-b-tinte)' },
-}
-const COLORES: ColoresDelDuelo = {
-  a: { bg: EQUIPO.A.relleno, fg: 'var(--copa-sobre-lado)' },
-  b: { bg: EQUIPO.B.relleno, fg: 'var(--copa-sobre-lado)' },
-}
+/** Tokens de cada equipo (fuente única: `colores-de-copa`). */
+const EQUIPO = EQUIPO_DE_COPA
+const COLORES: ColoresDelDuelo = COLORES_DEL_DUELO_DE_COPA
 /** El jugador de la izquierda va con el primer equipo; si el match no tiene equipos, por su posición. */
 const equipoDe = (m: MatchEnVivo, lado: 'a' | 'b'): LadoDeCopa => m[lado].lado ?? (lado === 'a' ? 'A' : 'B')
 

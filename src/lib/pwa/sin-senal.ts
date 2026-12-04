@@ -36,13 +36,17 @@ export function recursosEstaticosCargados(doc: Document, perf: Pick<Performance,
   return [...urls]
 }
 
-/** Le pide al service worker activo que guarde esta página para sin señal. Sin SW (o sin soporte), no hace nada. */
-export async function guardarParaSinSenal(pagina: boolean): Promise<void> {
+/**
+ * Le pide al service worker activo que guarde esta página para sin señal. Sin SW (o sin soporte), no hace nada.
+ * `url`: otro scorer a guardar con los mismos archivos (la salida de la copa guarda el de cada tarjeta hermana: así el
+ * link del Match 4 abre sin señal aunque se haya anotado desde el del Match 3).
+ */
+export async function guardarParaSinSenal(pagina: boolean, url?: string): Promise<void> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return
   try {
     const reg = await navigator.serviceWorker.ready
     const payload: PedidoGuardarParaSinSenal = {
-      url: location.pathname,
+      url: url ?? location.pathname,
       recursos: recursosEstaticosCargados(document, typeof performance === 'undefined' ? undefined : performance),
       pagina,
     }

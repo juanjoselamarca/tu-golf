@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { normalizeCourseName, canonicalOrdered, courseGenderMarker } from './course-name'
+import { normalizeCourseName, canonicalOrdered, courseGenderMarker, nombreCortoDeLaCancha } from './course-name'
 
 describe('normalizeCourseName — canónica para matching', () => {
   it('quita acentos y baja a minúsculas', () => {
@@ -80,5 +80,25 @@ describe('courseGenderMarker — extrae género de un nombre de catálogo', () =
   })
   it('sin marcador → null', () => {
     expect(courseGenderMarker('Club de Golf Chicureo')).toBeNull()
+  })
+})
+
+describe('nombreCortoDeLaCancha — cabecera del anotador de la copa', () => {
+  it('club sin recorrido, género ni prefijo', () => {
+    expect(nombreCortoDeLaCancha('C.G. Los Leones - Los Leones (VARONES)')).toBe('Los Leones')
+    expect(nombreCortoDeLaCancha('Club de Golf La Dehesa — Norte')).toBe('La Dehesa')
+    expect(nombreCortoDeLaCancha('Marbella Country Club - Recorrido A (DAMAS)')).toBe('Marbella Country Club')
+  })
+
+  it('sin separador ni prefijo: el nombre tal cual (sin género); vacío no revienta', () => {
+    expect(nombreCortoDeLaCancha('Granadilla')).toBe('Granadilla')
+    expect(nombreCortoDeLaCancha('Club de Golf')).toBe('Club de Golf')
+    expect(nombreCortoDeLaCancha('')).toBe('')
+  })
+})
+
+describe('nombreCortoDeLaCancha — otros clubes', () => {
+  it('«Club» suelto no se corta (Club de Campo, Club Hípico)', () => {
+    expect(nombreCortoDeLaCancha('Club de Campo Sur - A')).toBe('Club de Campo Sur')
   })
 })
