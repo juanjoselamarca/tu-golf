@@ -18,15 +18,18 @@ export function CopaEnJuego({ inicial, audiencia, conSesion, slug }: {
 }) {
   return (
     <section aria-label="Copa en juego" className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8" style={{ paddingTop: '16px', paddingBottom: '24px', fontFamily: SANS }}>
-      {inicial ? <CopaAlDia inicial={inicial} audiencia={audiencia} conSesion={conSesion} /> : <AvisoCopaSinCargar slug={slug} />}
+      {inicial ? <CopaAlDia inicial={inicial} audiencia={audiencia} conSesion={conSesion} slug={slug} /> : <AvisoCopaSinCargar slug={slug} />}
     </section>
   )
 }
 
-function CopaAlDia({ inicial, audiencia, conSesion }: { inicial: TorneoEnVivo; audiencia: StatusAudience; conSesion: boolean }) {
+function CopaAlDia({ inicial, audiencia, conSesion, slug }: {
+  inicial: TorneoEnVivo; audiencia: StatusAudience; conSesion: boolean; slug: string
+}) {
   const t = inicial.tournament
   // Mismo criterio que LiveView: la pública basta salvo ronda libre neta sin el neto completo publicado.
   const { data } = useTorneoEnVivo(t.slug, inicial, t.live, conSesion && t.caminoRondaLibre && !t.publicaNetoCompleto)
-  if (!data.copa) return null
+  // Sin copa (no se pudo leer): se dice y se ofrece reintentar; la ficha de una copa nunca queda en blanco.
+  if (!data.copa) return <AvisoCopaSinCargar slug={slug} />
   return <CopaRyder copa={data.copa} audiencia={audiencia} panelHref={`/organizador/${t.slug}/jugadores`} />
 }
