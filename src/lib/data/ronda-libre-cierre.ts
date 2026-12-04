@@ -19,7 +19,17 @@ export const RONDA_ERRCODE = {
   FINALIZED: 'P0002',
   FORBIDDEN: 'P0003',
   INVALID_DELTA: 'P0004',
+  /** `finalizar_ronda_libre` (migración 20261207100000): el organizador usó tardíos después del sello pintado. */
+  TARDIOS_USADOS: 'P0005',
 } as const
+
+/**
+ * ¿El cierre no salió porque el organizador usó hoyos que llegaron tarde que esta pantalla no muestra? La ronda sigue
+ * en curso: se repinta y se vuelve a finalizar con la tarjeta al día.
+ */
+export function esRechazoPorTardiosUsados(error: { code?: string | null } | null | undefined): boolean {
+  return error?.code === RONDA_ERRCODE.TARDIOS_USADOS
+}
 
 /**
  * DETAIL del P0003 que `upsert_ronda_libre_scores` da para la ronda demo (migración

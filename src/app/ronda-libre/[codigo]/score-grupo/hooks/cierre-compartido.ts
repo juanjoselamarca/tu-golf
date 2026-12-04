@@ -44,6 +44,11 @@ export interface AnotadorDelCierre {
  * cola vacía) no sale ningún golpe que rebote. Sin respuesta no se cierra a ciegas. En cualquier otra ronda no lee nada.
  * Lo mismo si el organizador usó golpes que llegaron tarde después de lo pintado (sello `tardios_usados_at`): el cierre
  * reenvía la tarjeta completa de la pantalla y pisaría lo usado. Se corta y se repinta (el siguiente intento ya va al día).
+ * Si lo usa justo después de esta lectura, el cierre lo ataja en el servidor: Finalizar manda el sello pintado y
+ * `finalizar_ronda_libre` no cierra con uno más nuevo (P0005, `useFinalizeGrupo`). «Terminar mi equipo» no lo necesita:
+ * `terminar_equipo_de_ronda` rechaza toda ronda de torneo, y los tardíos solo existen en tarjetas de torneo. Queda una
+ * ventana de un segundo: el envío de pendientes entre esta lectura y el cierre puede pisar lo recién usado (cerrarla
+ * pide el sello también en las RPC de golpes; documentado en la migración 20261207100000).
  */
 export async function compuertaDelAnotador(supabase: ReturnType<typeof createClient>, ronda: RondaLibre, ctx: {
   authUserId: string

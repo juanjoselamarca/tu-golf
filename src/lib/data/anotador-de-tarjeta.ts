@@ -51,7 +51,7 @@ export interface AnotadorVigente {
 export async function leerAnotadorVigente(supabase: Pick<SupabaseClient, 'from'>, rondaId: string): Promise<AnotadorVigente | null> {
   try {
     let { data, error }: { data: unknown; error: { code?: string } | null } = await conTimeout(
-      supabase.from('rondas_libres').select('admin_mode, admin_user_id, anotador_turno, anotadores_previos, tardios_usados_at').eq('id', rondaId).single(),
+      supabase.from('rondas_libres').select(`${COLUMNAS_ANOTADOR_VIGENTE}, ${COLUMNA_SELLO_TARDIOS}`).eq('id', rondaId).single(),
       PLAZO_ANOTADOR_VIGENTE_MS,
     )
     // Base sin la migración del sello: el anotador se sigue leyendo (sin sello no se repinta por tardíos).

@@ -10,7 +10,7 @@ import { finalizarRondaLibre } from '@/lib/data/ronda-libre-scores'
 import { conPlazoCancelable } from '@/lib/red/con-timeout'
 import { clienteConSenal } from '@/lib/red/cliente-con-senal'
 import { PLAZO_CARGA_SCORER_MS } from '@/lib/data/ronda-libre-scorer'
-import { descartarRondaLibre, esCierreQueNoCerroLaTarjeta, esRechazoDeTarjetaAjena, esRechazoDelCierre, esRechazoPorFaltaDeHandicap, RONDA_ERRCODE } from '@/lib/data/ronda-libre-cierre'
+import { descartarRondaLibre, esCierreQueNoCerroLaTarjeta, esRechazoDeTarjetaAjena, esRechazoDelCierre, esRechazoPorFaltaDeHandicap, esRechazoPorTardiosUsados, RONDA_ERRCODE } from '@/lib/data/ronda-libre-cierre'
 import {
   esRondaCerrada,
   fetchEstadoRondaLibre,
@@ -23,7 +23,7 @@ import {
   type RatingsPorTee,
 } from '@/lib/data/ronda-libre-finalizar'
 import { haptic } from '@/lib/ronda/helpers'
-import { AVISO_FALTA_HANDICAP_DE_UN_EQUIPO, AVISO_FINALIZAR_SIN_SERVIDOR, AVISO_MARCAS_SIN_ENVIAR, AVISO_RONDA_NO_EXISTE, AVISO_GRUPO_CAMBIO, AVISO_YA_NO_ESTAS_EN_LA_RONDA, AVISO_RONDA_YA_FINALIZADA, AVISO_FINALIZAR_OTRO_ANOTADOR, AVISO_FINALIZAR_SIN_SESION } from '@/components/ronda/finalizar-copy'
+import { AVISO_FALTA_HANDICAP_DE_UN_EQUIPO, AVISO_FINALIZAR_SIN_SERVIDOR, AVISO_MARCAS_SIN_ENVIAR, AVISO_RONDA_NO_EXISTE, AVISO_GRUPO_CAMBIO, AVISO_YA_NO_ESTAS_EN_LA_RONDA, AVISO_RONDA_YA_FINALIZADA, AVISO_FINALIZAR_OTRO_ANOTADOR, AVISO_FINALIZAR_SIN_SESION, AVISO_FINALIZAR_TARDIOS_USADOS } from '@/components/ronda/finalizar-copy'
 import { limpiarCopiaLocalDeRonda, cerrarCopiaLocalAlFinalizar } from '@/lib/ronda/score-storage'
 import { marcarRespaldosDeRondaCerrada } from '@/lib/ronda/respaldo-local'
 import { confirmarRondaBorrada } from '@/lib/data/ronda-libre-estado'
@@ -393,7 +393,16 @@ export function useFinalizeGrupo(input: {
     if (rondaYaCerrada) { irA(resultadoAlCerrarLaTarjeta(codigo, input.torneo)); return }
 
     // Finalizar ronda
-    const { error: updateErr } = await finalizarRondaLibre(supabase, codigo, { jugadorId: ronda.ronda_libre_jugadores[0]?.id })
+    const { error: updateErr } = await finalizarRondaLibre(supabase, codigo, {
+      jugadorId: ronda.ronda_libre_jugadores[0]?.id, selloTardios: input.anotadorDeLaTarjeta?.selloPintado,
+    })
+    if (esRechazoPorTardiosUsados(updateErr)) {
+      // El organizador usó tardíos entre la compuerta y el cierre: no cerró. Se repinta y se vuelve a finalizar.
+      addToast({ ...AVISO_FINALIZAR_TARDIOS_USADOS, type: 'info', duration: 7000 })
+      haptic([30, 60, 30])
+      void input.anotadorDeLaTarjeta?.alUsarseTardios?.()
+      return
+    }
     if (esRechazoPorFaltaDeHandicap(updateErr)) {
       // No cerró: falta el hándicap de un equipo de club. Si este teléfono ya ve cuál, se abre la hoja; si lo que
       // veía estaba atrasado, se avisa y se relee la ronda para que aparezca «Poner hándicap» en ese equipo. Nunca se

@@ -506,6 +506,20 @@ describe('Finalizar: tardíos que usó el organizador (sello tardios_usados_at)'
     const deBeto = saveRondaLibreScores.mock.calls.filter(([, a]) => a.jugadorId === 'p2')
     expect(deBeto.length).toBeGreaterThan(0)
     for (const [, a] of deBeto) expect((a as unknown as { delta: Record<number, number> }).delta[11]).toBe(6)
+    // El cierre manda el sello pintado: el servidor lo compara bajo lock.
+    expect(finalizarRondaLibre).toHaveBeenCalledWith(expect.anything(), 'ABC', expect.objectContaining({ selloTardios: SELLO }))
+  })
+
+  it('el organizador los usa entre la compuerta y el cierre (P0005): no navega, avisa y repinta', async () => {
+    leerAnotadorVigente.mockResolvedValue(vigente({}))
+    finalizarRondaLibre.mockResolvedValueOnce({ finalizada: false, error: { code: 'P0005', details: 'tardios_usados' } })
+    const { result, repintar } = montarConPantalla({ p1: llena(3), p2: llena(6) }, SELLO)
+    await finalizar(result)
+    expect(finalizarRondaLibre).toHaveBeenCalledTimes(1)
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: AVISO_FINALIZAR_TARDIOS_USADOS.title }))
+    expect(repintar).toHaveBeenCalledTimes(1)
+    expect(push).not.toHaveBeenCalled()
+    expect(result.current.fin.finalizing).toBe(false)
   })
 })
 
