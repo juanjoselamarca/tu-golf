@@ -257,6 +257,17 @@ describe('VistaDeLaSalida (parejas) — las dos parejas del Padre-Hijo en una pa
     expect(screen.queryByText('¿Finalizar ronda?')).toBeNull()
   })
 
+  it('si a esa pareja le faltan hoyos, la hoja lo dice (se marcan como par): no se cierra a ciegas', () => {
+    salidaPH(pareja('P1', 'e1', 'Lamarca', ['Juan José Lamarca', 'Tomás Lamarca'], { confirmFinalize: true, hoyosPorMarcar: 2 }), P2())
+    expect(screen.getByText('¿Finalizar Lamarca?')).toBeTruthy()
+    expect(screen.getByText('Se marcarán 2 hoyos como par.')).toBeTruthy()
+  })
+
+  it('con la otra pareja «Sin cargar», la finalizada tampoco ofrece irse (misma regla que salir de la pantalla)', () => {
+    salidaPH(P1(), pareja('P2', 'e2', 'Undurraga', ['Max Undurraga', 'Benja Undurraga'], { loading: false, ronda: null, loadError: 'sin señal' }), { P1: { motivo: 'cierre', destino: '/ronda-libre/P1?finished=true' } })
+    expect(screen.queryByRole('link', { name: 'Ver la tarjeta →' })).toBeNull()
+  })
+
   it('el Leaderboard trae el enlace al en vivo completo (la salida del anotador hacia la otra competencia)', () => {
     salidaPH(P1(), P2())
     fireEvent.click(screen.getByRole('tab', { name: 'Leaderboard' }))

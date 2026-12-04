@@ -106,6 +106,13 @@ describe('hojaFinalizarGrupo — match play decidido', () => {
     expect(hojaFinalizarGrupo({ ...base, resultadoMatch: 'Anita gana 4&3' })).toEqual({ titulo: '¿Finalizar el match?', detalle: 'Anita gana 4&3' })
     expect(hojaFinalizarGrupo({ ...base, resultadoMatch: null })).toEqual({ titulo: '¿Finalizar ronda?', detalle: undefined })
   })
+  it('varias tarjetas en pantalla: pregunta por ESA tarjeta y los hoyos que se marcan como par bajan al detalle', () => {
+    expect(hojaFinalizarGrupo({ ...base, resultadoMatch: null, finalizarCual: 'Finalizar Lamarca' })).toEqual({ titulo: '¿Finalizar Lamarca?', detalle: undefined })
+    expect(hojaFinalizarGrupo({ ...base, hoyosPorMarcar: 1, resultadoMatch: null, finalizarCual: 'Finalizar Lamarca' }))
+      .toEqual({ titulo: '¿Finalizar Lamarca?', detalle: 'Se marcará 1 hoyo como par.' })
+    expect(hojaFinalizarGrupo({ ...base, hoyosPorMarcar: 2, resultadoMatch: 'Anita gana 4&3', finalizarCual: 'Finalizar Match 3' }))
+      .toEqual({ titulo: '¿Finalizar Match 3?', detalle: 'Anita gana 4&3. Se marcarán 2 hoyos como par.' })
+  })
   it('si quedan hoyos por marcar como par, eso manda (no se esconde)', () => {
     expect(hojaFinalizarGrupo({ ...base, hoyosPorMarcar: 1, resultadoMatch: 'Anita gana 4&3' }).titulo).toBe('¿Marcar 1 hoyo como par y finalizar?')
   })

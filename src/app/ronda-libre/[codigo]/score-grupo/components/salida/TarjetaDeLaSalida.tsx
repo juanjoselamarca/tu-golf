@@ -91,7 +91,7 @@ export function TarjetaDeLaSalida({ tipo, motor, grupo, detalle, cerrada, quedan
     return marco('En otro teléfono', (
       <div>
         <p style={AVISO}>{m.tarjeta.nombre ? `Ahora la anota ${m.tarjeta.nombre}.` : 'Ahora la anota otro teléfono.'}</p>
-        <Link href={`/ronda-libre/${m.codigo}/score-grupo?clasico=1`} style={LINK}>Ver la tarjeta →</Link>
+        {!quedanAbiertas && <Link href={`/ronda-libre/${m.codigo}/score-grupo?clasico=1`} style={LINK}>Ver la tarjeta →</Link>}
       </div>
     ))
   }

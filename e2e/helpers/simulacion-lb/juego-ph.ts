@@ -6,7 +6,7 @@ import { Bitacora, EVIDENCIA, foto, login, nuevoContexto, type Evento } from './
 import { email, PAREJAS, TARJETAS_PH } from './datos'
 import { esperado } from './esperado'
 import { PAR_LEONES } from './oraculo'
-import { irAPaso, anotarGolpes, asignarGrupo, asignarTees, crearGrupos, entrarATarjeta, finalizar, iniciar, nombrePareja, nombresDeLaSalida, siguiente, tarjetaDe, tocar, toques } from './comun'
+import { irAPaso, anotarGolpes, asignarGrupo, asignarTees, crearGrupos, entrarATarjeta, iniciar, nombrePareja, nombresDeLaSalida, siguiente, tocar, toques } from './comun'
 
 /**
  * Padre-Hijo: 8 parejas (un grupo por pareja; la salida es de 2 parejas con el mismo anotador). El comité escribe el HCP

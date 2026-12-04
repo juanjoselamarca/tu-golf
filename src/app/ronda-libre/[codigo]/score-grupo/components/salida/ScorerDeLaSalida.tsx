@@ -33,6 +33,7 @@ import { HandicapDeEquipoSheet } from '../HandicapDeEquipoSheet'
 import { EnlaceAlEnVivoDelTorneo, TablaDelTorneoEnVivo } from '../TablaEnVivoDelScorer'
 import { ConMotores } from './ConMotores'
 import { TarjetaDeLaSalida, tituloDeLaPareja } from './TarjetaDeLaSalida'
+import { tituloDelMatch } from '../copa/MatchDeLaSalida'
 
 /**
  * El anotador de la salida (`TipoDeSalida`): las tarjetas que este teléfono anota en la misma salida, un motor por
@@ -98,6 +99,11 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
   const cargando = !yaAbrio.current && motores.some(m => m.loading && !cerradas[m.codigo])
   if (!cargando) yaAbrio.current = true
   const abiertos = motores.filter(m => abierta(m, cerradas))
+  /** El rótulo del botón Finalizar de una tarjeta, el mismo que pinta `TarjetaDeLaSalida`. */
+  const finalizarDe = (m: (typeof motores)[number]): string => {
+    const grupo = tarjetas.find(t => t.codigo === m.codigo)?.grupo ?? m.torneo?.grupo ?? null
+    return (tipo === 'copa' ? tituloDelMatch(grupo) : tituloDeLaPareja(grupo, m.teamEquipos)).finalizar
+  }
 
   const algunaCargando = motores.some(m => (m.loading || (!m.ronda && !m.loadError)) && !cerradas[m.codigo])
   // Para salir de la pantalla cuentan también las propias «Sin cargar» y las que se están entregando (traspasada con golpes en
@@ -234,7 +240,8 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
               grupo={tarjetas.find(t => t.codigo === m.codigo)?.grupo ?? m.torneo?.grupo ?? null}
               detalle={detalleDe(m)}
               cerrada={cerradas[m.codigo] ?? null}
-              quedanAbiertas={abiertos.some(a => a.codigo !== m.codigo)}
+              // Misma regla que «salir de la pantalla» (`propiasPendientes`): también cuentan las «Sin cargar» y las que se entregan.
+              quedanAbiertas={propiasPendientes.some(a => a.codigo !== m.codigo)}
               alTocar={marcarTodo}
               theme={theme}
             />
@@ -265,9 +272,9 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
           {...hojaFinalizarGrupo({
             esTimba: false, esSkins: false, hoyosSinJugarTimba: [], hoyosNadieJugoTimba: [], parEnPantallaTimba: conHoja.parEnPantallaTimba,
             hoyosPorMarcar: conHoja.hoyosPorMarcar, resultadoMatch: resultadoDelMatchDecidido(conHoja.matchResult, conHoja.jugadores),
+            // Varias tarjetas en pantalla: la hoja dice CUÁL se finaliza («¿Finalizar Lamarca?», «¿Finalizar Match 3?»).
+            finalizarCual: finalizarDe(conHoja),
           })}
-          // Dos parejas en pantalla: la hoja dice CUÁL se finaliza («¿Finalizar P1 Lamarca?»), no «¿Finalizar ronda?».
-          {...(tipo === 'parejas' ? { titulo: `¿${tituloDeLaPareja(tarjetas.find(t => t.codigo === conHoja.codigo)?.grupo ?? conHoja.torneo?.grupo ?? null, conHoja.teamEquipos).finalizar}?` } : {})}
           onConfirmar={() => conHoja.cerrarSiNoFrena(conHoja.finalizeRound, () => conHoja.setConfirmFinalize(false))}
           onCancelar={() => conHoja.setConfirmFinalize(false)}
         />
