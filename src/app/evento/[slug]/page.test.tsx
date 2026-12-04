@@ -2,7 +2,7 @@
 // Portada del «Torneo dos formatos» renderizada por la página real con la capa de datos real y un cliente de
 // Supabase falso que imita la RLS: el anónimo no recibe la fila si uno de los dos torneos no es público.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 
 type Torneo = Record<string, unknown> & { id: string; status: string }
 let fila: Record<string, unknown> | null = null
@@ -163,6 +163,18 @@ describe('/evento/[slug]', () => {
     // Nombre corto: sin el prefijo del evento ni los lados de la copa.
     expect(botones[0].textContent?.startsWith('Ryder')).toBe(true)
     expect(botones[0].style.minHeight).toBe('88px')
+  })
+
+  it('todos pueden compartir el evento: «Compartir» abre el link de la portada con el texto de seguirlo en vivo', async () => {
+    await renderPortada()
+    const compartir = within(screen.getByTestId('portada-compartir')).getByRole('button', { name: 'Compartir' })
+    fireEvent.click(compartir)
+    const abrir = vi.spyOn(window, 'open').mockReturnValue({} as Window)
+    fireEvent.click(screen.getByRole('button', { name: 'WhatsApp' }))
+    const url = decodeURIComponent(String(abrir.mock.calls[0]?.[0]))
+    abrir.mockRestore()
+    expect(url).toContain('Sigue el LB Open en vivo en Golfers+.')
+    expect(url).toContain('/evento/lb-open-x')
   })
 
   it('el orden guardado manda aunque se invierta', async () => {

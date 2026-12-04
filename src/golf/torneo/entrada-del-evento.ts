@@ -115,6 +115,15 @@ export function entradaDelTorneo(
 export const PARAMETRO_VER_PORTADA = 'portada'
 
 /**
+ * Lo que se comparte del evento por WhatsApp (portada e invitación del panel): en un evento inscribe el comité, así que
+ * el link es para seguirlo en vivo; el anotador que lo abre cae directo en su tarjeta. Sin el link: lo agrega quien
+ * comparte (wa.me junta texto y link).
+ */
+export function textoParaSeguirElEvento(nombre: string): string {
+  return `Sigue el ${nombre} en vivo en Golfers+.`
+}
+
+/**
  * Adónde va DIRECTO el anotador que abre el link del evento: a su única pantalla del scorer en curso, sin tocar nada
  * (Juanjo 4-dic: el mismo link para todos, cero toques para quien anota). Con dos pantallas en curso (raro: anota en
  * los dos torneos a la vez) no se adivina: la portada le muestra un botón por pantalla. null = mostrar la portada.

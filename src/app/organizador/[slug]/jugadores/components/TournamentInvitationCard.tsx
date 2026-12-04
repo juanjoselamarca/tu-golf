@@ -4,6 +4,7 @@ import { useCallback, useRef, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import { copyToClipboard } from '@/lib/clipboard'
 import { SITE_URL } from '@/lib/site-url'
+import { textoParaSeguirElEvento } from '@/golf/torneo/entrada-del-evento'
 import { torneoVisiblePublicamente } from '@/golf/tournament-status'
 
 interface Props {
@@ -44,8 +45,7 @@ export function TournamentInvitationCard({ slug, codigo, tournamentName, status,
   const portadaUrl = portada ? `${SITE_URL}/evento/${portada.slug}` : null
   const linkPrincipal = portadaUrl ?? joinUrl
   const textoWhatsApp = portada
-    // En un evento inscribe el comité: el link es para seguirlo en vivo (y el anotador cae directo en su tarjeta).
-    ? `Sigue el ${portada.nombre} en vivo en Golfers+: ${portadaUrl}`
+    ? `${textoParaSeguirElEvento(portada.nombre)} ${portadaUrl}`
     : `Te invito al torneo ${tournamentName ?? 'de golf'} en Golfers+. Inscríbete acá: ${joinUrl}`
 
   const handleDownloadQR = useCallback(() => {
