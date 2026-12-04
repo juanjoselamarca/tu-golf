@@ -43,6 +43,7 @@ import { useHoyosDelTorneo } from './hooks/useHoyosDelTorneo'
 import { ResumenDelTorneo } from './components/ResumenDelTorneo'
 import { SelectorDeHoyos } from './components/SelectorDeHoyos'
 import { TarjetaDelOtroFormato } from './components/TarjetaDelOtroFormato'
+import { TorreDeControl } from './components/TorreDeControl'
 import { SelectorDeEquipoDelAlta } from './components/SelectorDeEquipoDelAlta'
 import { ladoDeLaCategoria, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 
@@ -321,10 +322,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
 
         {pestana === 'en_juego' && (
           tournamentStatus === 'in_progress' ? (
-            <>
-              <EnlaceDelPanel href={`/organizador/${tournament.slug}/scoring`}>Ver scoring</EnlaceDelPanel>
-              <EnlaceDelPanel href={`/organizador/${tournament.slug}/salida`}>Hoja de salida</EnlaceDelPanel>
-            </>
+            <TorreDeControl slug={tournament.slug} tournamentId={tournament.id} />
           ) : (
             <PasoSinContenido>
               {torneoSinEmpezar(tournamentStatus) ? 'Cuando inicies el torneo, aquí sigues el juego.' : 'El torneo ya terminó.'}
