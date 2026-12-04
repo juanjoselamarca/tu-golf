@@ -50,6 +50,8 @@ export type LecturaDeLaTorre =
      * `ANTIGUEDAD_MAXIMA_DE_LA_TORRE_MS`: lo que se ve puede no estar al día.
      */
     desactualizado: boolean
+    /** Desactualizado solo porque falló `/neto`: las salidas están al día, los resultados de los matches no. */
+    soloFaltanResultados: boolean
     /** «14:05»: la hora (de Chile, reloj del servidor) de los datos que se ven. */
     horaDeLosDatos: string | null
   }
@@ -163,6 +165,8 @@ export function useTorreDeControl({ slug, tournamentId, activo }: { slug: string
       return {
         estado: 'listo', salidas, copa: live?.copa ?? null,
         desactualizado: fallaActividad || (usaLive && fallaLive) || viejo,
+        // Las salidas sí están al día; lo único sin leer son los resultados de los matches: se dice eso, no «Sin conexión».
+        soloFaltanResultados: usaLive && fallaLive && !fallaActividad && !viejo,
         horaDeLosDatos: horaDeSalidaEnChile(actividad.ahora),
       }
     }

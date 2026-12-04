@@ -87,7 +87,7 @@ describe('useTorreDeControl', () => {
     pedirActividad.mockResolvedValueOnce({ estado: 'error' })
     await act(async () => { result.current.reintentar() })
     await waitFor(() => expect(pedirActividad).toHaveBeenCalledTimes(2))
-    expect(listo(result.current.lectura)).toMatchObject({ desactualizado: true, horaDeLosDatos: '09:00' })
+    expect(listo(result.current.lectura)).toMatchObject({ desactualizado: true, soloFaltanResultados: false, horaDeLosDatos: '09:00' })
     expect(listo(result.current.lectura).salidas).toHaveLength(1)
     expect(refrescar).toHaveBeenCalled()
     expect(recargarTardios).toHaveBeenCalled()
@@ -113,7 +113,7 @@ describe('useTorreDeControl', () => {
     loadLive.mockResolvedValue({ status: 'transient' })
     const { result } = renderHook(() => useTorreDeControl({ slug: 'lb', tournamentId: 't1', activo: true }))
     await waitFor(() => expect(result.current.lectura.estado).toBe('listo'))
-    expect(listo(result.current.lectura).desactualizado).toBe(true)
+    expect(listo(result.current.lectura)).toMatchObject({ desactualizado: true, soloFaltanResultados: true })
   })
 
   it('match play: /live deja de responder después de una lectura buena → desactualizado; vuelve → se quita', async () => {

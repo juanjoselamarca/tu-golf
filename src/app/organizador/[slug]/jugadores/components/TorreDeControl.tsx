@@ -67,7 +67,9 @@ export function TorreDeControl({ slug, tournamentId }: { slug: string; tournamen
               style={{ ...tarjeta, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '4px 4px 4px 16px' }}
             >
               <span style={{ fontSize: 15, fontWeight: 600, color: 'var(--text)' }}>
-                {lectura.horaDeLosDatos ? `Sin conexión · datos de las ${lectura.horaDeLosDatos}` : 'Sin conexión'}
+                {lectura.soloFaltanResultados
+                  ? 'Resultados de los matches sin actualizar'
+                  : lectura.horaDeLosDatos ? `Sin conexión · datos de las ${lectura.horaDeLosDatos}` : 'Sin conexión'}
               </span>
               <button
                 type="button"

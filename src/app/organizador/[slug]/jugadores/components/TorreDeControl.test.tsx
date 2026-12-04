@@ -27,8 +27,8 @@ const salida = (numero: number, estado: SalidaDeLaTorre['estado'], extra: Partia
     tardios: { hoyos: 0, envio: null }, ...extra,
   }
 }
-const lista = (salidas: SalidaDeLaTorre[], extra: { desactualizado?: boolean; horaDeLosDatos?: string | null } = {}): UseTorreDeControlReturn['lectura'] =>
-  ({ estado: 'listo', copa: null, salidas, desactualizado: false, horaDeLosDatos: '09:00', ...extra })
+const lista = (salidas: SalidaDeLaTorre[], extra: { desactualizado?: boolean; soloFaltanResultados?: boolean; horaDeLosDatos?: string | null } = {}): UseTorreDeControlReturn['lectura'] =>
+  ({ estado: 'listo', copa: null, salidas, desactualizado: false, soloFaltanResultados: false, horaDeLosDatos: '09:00', ...extra })
 
 const abrir = vi.fn()
 const elegir = vi.fn()
@@ -53,6 +53,14 @@ describe('TorreDeControl', () => {
     expect(screen.getByTestId('torre-cargando')).toBeTruthy()
     expect(screen.queryByText('Ver scoring')).toBeNull()
     expect(screen.queryByText('Hoja de salida')).toBeNull()
+  })
+
+  it('si lo único sin leer son los resultados de los matches, lo dice así (no «Sin conexión»)', () => {
+    torre = conLectura(lista([salida(2, { tipo: 'en_curso', tras: 6 })], { desactualizado: true, soloFaltanResultados: true }))
+    render(<TorreDeControl slug="lb" tournamentId="t1" />)
+    const aviso = screen.getByTestId('torre-desactualizada')
+    expect(aviso.textContent).toContain('Resultados de los matches sin actualizar')
+    expect(aviso.textContent).not.toContain('Sin conexión')
   })
 
   it('lista desactualizada: «Sin conexión · datos de las HH:MM» con «Reintentar»; al día, nada', () => {

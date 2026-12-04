@@ -61,7 +61,7 @@ export async function torreDeControl(browser: Browser, b: Bitacora, ev: Evento, 
           b.hallazgo({ sev: 'P1', rol: 'organizador', que: `No se pudo revisar la torre de control ${k} (${modo}): ${String(e).slice(0, 200)}` })
         }
       }
-      // Una vez, en el Padre-Hijo (sin /live de por medio) y solo en la página del organizador: «Sin partir · N min»
+      // Una vez, en el Padre-Hijo (sin /neto de por medio) y solo en la página del organizador: «Sin partir · N min»
       // y el aviso «Sin conexión». El juego que corre en paralelo no se toca.
       if (k === 'ph') {
         const p = contextos[0].p

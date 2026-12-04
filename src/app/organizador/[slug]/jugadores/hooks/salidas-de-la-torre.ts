@@ -3,7 +3,7 @@
 // Las salidas de la «torre de control» (pestaña En juego del panel): junta las tarjetas de grupo por salida
 // (`mismaSalida`), les pone el estado de cada tarjeta y el de la salida (`estadoDeLaTarjeta`, `estadoDeLaSalida`: manda
 // la más atrasada) y la bajada de cada una: el estado de cada match de la copa
-// (el mismo `/live` que la copa en vivo, nunca recalculado acá) o el neto de cada pareja (las mismas filas que el
+// (el mismo `/neto` que la copa en vivo, nunca recalculado acá) o el neto de cada pareja (las mismas filas que el
 // leaderboard de equipos). Sin eso, los nombres del grupo. Puro, para los tests; lo usa `useTorreDeControl`.
 
 import { mismaSalida } from '@/golf/torneo/salidas'
@@ -64,7 +64,7 @@ export interface FuentesDeLaTorre {
   actividad: ActividadDeSalidas
   copa: CopaEnVivo | null
   /**
-   * ¿Ya se leyó `/live` alguna vez? Sin esa lectura (o sin su match en la copa) no se sabe si un match ya se decidió
+   * ¿Ya se leyó `/neto` alguna vez? Sin esa lectura (o sin su match en la copa) no se sabe si un match ya se decidió
    * (un 4&3 no anota los hoyos que quedan): un match play no se marca «Sin anotar» hasta tenerla.
    */
   liveLeido: boolean
@@ -94,7 +94,7 @@ export function armarSalidas({ tarjetas, actividad, copa, liveLeido, equipos, en
         ultimaAnotacionMs: a?.ultimaAnotacion ? Date.parse(a.ultimaAnotacion) : null,
         salidaMs: t.teeTime ? Date.parse(t.teeTime) : null,
       }, ahora)
-      // Un match play que no está en `/live` (sin lectura todavía, o sin copa) pudo decidirse antes del último hoyo y
+      // Un match play que no está en `/neto` (sin lectura todavía, o sin copa) pudo decidirse antes del último hoyo y
       // dejar de anotar: «Sin anotar» no se afirma. «Sin partir» sí (sin hoyos no hay match decidido).
       const sinSaberSiSeDecidio = isMatchPlayFormat(t.formatoJuego) && (!liveLeido || !match)
       estadoDeTarjeta[t.grupoId] = sinSaberSiSeDecidio && e.tipo === 'sin_anotar' ? sinAlerta(e) : e
