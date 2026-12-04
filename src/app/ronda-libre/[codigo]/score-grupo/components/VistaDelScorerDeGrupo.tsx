@@ -1,0 +1,383 @@
+'use client'
+
+import { marcarEquipoTomado } from '@/lib/ronda/equipos-tomados'
+import { useRouter } from 'next/navigation'
+import { BrandedLoading } from '@/components/ronda/BrandedLoading'
+import { ScorerMessageScreen } from '@/components/ronda/ScorerMessageScreen'
+import { AvisoNoMolestar } from '@/components/ronda/AvisoNoMolestar'
+import { ConfirmarFinalizarHoja } from '@/components/ronda/ConfirmarFinalizarHoja'
+import { hojaFinalizarGrupo, hojaTerminarEquipo, TEXTO_TARJETA_COMPLETA_EQUIPO } from '@/components/ronda/finalizar-copy'
+import { claveAvisoAntesDeEmpezar, claveAvisoRondaLibre } from '@/hooks/ronda/useAvisoNoMolestar'
+import { SCORER_THEME as theme } from '@/components/ronda/scorer-theme'
+import { getYardajeForTee } from '@/types/ronda'
+import { isTeamFormat, isSharedBallFormat } from '@/golf/formats'
+import { puedeDescartarRonda } from '@/golf/ronda-libre/permisos'
+import { nombreDelCreador } from '@/golf/ronda-libre/anotador-de-equipo'
+import { hayPendientes } from '@/lib/ronda/score-storage'
+import { BestBallTeamCard } from './BestBallTeamCard'
+import { GrupoScorerHeader } from './GrupoScorerHeader'
+import { HoleProgressRow } from './HoleProgressRow'
+import { GrupoHoleInfoRow } from './GrupoHoleInfoRow'
+import { CompartirEnJuego } from '@/components/ronda/CompartirEnJuego'
+import { enlacesDeRondaLibre } from '@/components/ronda/OpcionesParaCompartir'
+import { SharedBallTeamCard } from './SharedBallTeamCard'
+import { PlayerScoreCard } from './PlayerScoreCard'
+import { PieDelScorerGrupo } from './PieDelScorerGrupo'
+import { DiscardRoundModal } from './DiscardRoundModal'
+import { ConexionScorerBanner } from './ConexionScorerBanner'
+import { BarraDeGuardado } from './BarraDeGuardado'
+import { ElegirEquipo } from './ElegirEquipo'
+import { EquiposDeOtroCelular } from './EquiposDeOtroCelular'
+import { DejarEsteEquipo } from './DejarEsteEquipo'
+import { entregaDeLaTarjeta } from '../hooks/useAnotadorVigente'
+import { TarjetaEnOtroTelefono } from './TarjetaEnOtroTelefono'
+import { HandicapDeEquipoSheet } from './HandicapDeEquipoSheet'
+import { teeDelJugador } from '@/golf/ronda-libre/tee-del-jugador'
+import { llevaHandicapDeClub } from '@/golf/ronda-libre/equipos-de-club'
+import { FUERA_DEL_HOYO } from '@/golf/formats/skins/motor'
+import { EditarSkinsDelScorer } from './EditarSkinsDelScorer'
+import { PestanasDeLaTimba, PANEL_DE_PESTANA, ETIQUETAS_DE_EQUIPOS } from '../../components/timba/PestanasDeLaTimba'
+import { TablaEnVivoDelScorer } from './TablaEnVivoDelScorer'
+import { PanelDelJuego } from '../../components/timba/PanelDelJuego'
+import { PuntosEspecialesDelHoyo } from '../../components/PuntosEspecialesDelHoyo'
+import { RetiroDeJugadores } from '../../components/timba/RetiroDeJugadores'
+import { HojaDeRetiro } from '../../components/timba/HojaDeRetiro'
+import { BotonSeRetiro, DETALLE_RETIRO_TORNEO, FilaDelRetirado } from './RetiroEnLaTarjeta'
+import { AvisoMarcasRechazadas } from '../../components/timba/AvisoMarcasRechazadas'
+import { resultadoDelMatchDecidido } from '@/golf/ronda-libre/match-de-la-ronda'
+import type { MotorDeTarjeta } from '../hooks/useMotorDeTarjeta'
+
+/** Padding superior del panel Juego: el encabezado fijo de la tabla sube lo mismo para pegarse al borde. */
+const PADDING_PANEL_JUEGO_PX = 16
+
+/** Pantalla del scorer de grupo: pinta el estado de UNA tarjeta (`useMotorDeTarjeta`). Sin lógica propia. */
+export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
+  const router = useRouter()
+  const {
+    codigo, ronda, loading, loadError, eleccion, anotador, conexion, tarjeta, pendienteDeEnvio, sesionPerdida, rondaCerrada,
+    holeData, maxThru, saveStatus, currentHole, setCurrentHole, modoLabel, anotadorNombre, totalHoles,
+    conPuntosEspeciales, timba, conPestanas, pestana, setPestana, esTimba, esSkins, enTablaEnVivo,
+    teamEquipos, equiposDeOtroCelular, torneo, parMap, holeDataMap, playerHcp, playerDisplayHcp,
+    finalizing, cerrando, congelada, repintando, marcarInteraccion, retiro, nav, ordenHoyos, currentHoleIdx, isLastHole,
+    hoyoCompleto, hoyoConGolpe, par, muestraGolpesPorHoyo, maxStrokesOnHole, unCelularPorEquipo, liberaEsteCelular,
+    valorSkins, authUserId, scores, fueraSkins, recargar, saveAllScores, bestBall, jugadores, modoJuego, formatoJuego,
+    anotar, anotarEquipo, totalesDeEquipo, foursomeInvertido, toggleFoursomeInvertido, drivesDe, freno, paso, handicap,
+    getPlayerTotal, holesWithScores, getDotHcp, isMatchPlay, matchResult, strokesEnHoyo, siAllocByHole, showNetStableford,
+    pendingScoreConfirm, hoyoDadoDe, hoyosSinAnotar, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba,
+    hoyosPorMarcar, canFinalize, siguienteConDrive, cerrarSiNoFrena,
+    terminar, finalizeRound, confirmFinalize, setConfirmFinalize, confirmarTerminar, setConfirmarTerminar,
+    descarteCerrado, showDiscardConfirm, setShowDiscardConfirm, discarding, discardRound,
+  } = motor
+
+  if (loading) return <BrandedLoading message="Preparando scorer" variant="dark" />
+  if (loadError) return <ScorerMessageScreen message={loadError} codigo={codigo} reload />
+  if (eleccion) {
+    return (
+      <ElegirEquipo
+        codigo={codigo}
+        courseName={eleccion.ronda.course_name}
+        equipos={eleccion.equipos}
+        enCurso={anotador.enCurso}
+        aviso={anotador.aviso}
+        onElegir={(id) => { void anotador.reclamar(id) }}
+        conexion={conexion}
+      />
+    )
+  }
+  if (!ronda) return <ScorerMessageScreen message="No se pudo cargar la ronda" codigo={codigo} />
+  if (tarjeta.estado !== 'anota') {
+    const entrega = entregaDeLaTarjeta({ entregando: tarjeta.estado === 'entregando', sinEnviar: pendienteDeEnvio, sesionPerdida, rondaCerrada })
+    return <TarjetaEnOtroTelefono codigo={codigo} nombre={tarjeta.nombre} entrega={entrega} entrego={tarjeta.entrego} apartados={tarjeta.apartados} />
+  }
+
+  // Admin es quien opera la UI. Si admin es jugador de la ronda, usar su tee.
+  // Sino fallback al tee default de la ronda (r.tees).
+  const adminPlayer = ronda.ronda_libre_jugadores?.find(p => p.user_id === ronda.admin_user_id)
+  const yardaje = getYardajeForTee(holeData, teeDelJugador(adminPlayer, ronda))
+
+  return (
+    <div className="scorer-pantalla" style={{ background: theme.bg, height: '100dvh', overflow: 'hidden', display: 'flex', flexDirection: 'column', userSelect: 'none' }}>
+
+      {/* Aviso "No molestar": una vez por ronda (misma clave que el scorer individual) y solo antes del primer hoyo. */}
+      <AvisoNoMolestar claveRonda={claveAvisoAntesDeEmpezar(claveAvisoRondaLibre(codigo), maxThru)} />
+
+      <BarraDeGuardado estado={saveStatus} />
+
+      <ConexionScorerBanner conexion={conexion} pendienteDeEnvio={pendienteDeEnvio} codigo={codigo} sesionPerdida={sesionPerdida} />
+
+      <GrupoScorerHeader
+        currentHole={currentHole}
+        modoLabel={modoLabel}
+        courseName={ronda.course_name}
+        anotadorNombre={anotadorNombre}
+        maxThru={maxThru}
+        totalHoles={totalHoles}
+        onExit={() => router.push(`/ronda-libre/${codigo}`)}
+        theme={theme}
+      />
+
+      {conPuntosEspeciales && <AvisoMarcasRechazadas lineas={timba.lineasRechazadas} onEntendido={timba.marcas.descartarRechazadas} />}
+      {conPestanas && (
+        <div style={{ padding: '8px 8px 0' }}>
+          <PestanasDeLaTimba activa={pestana} onCambiar={setPestana} etiquetas={esTimba ? undefined : ETIQUETAS_DE_EQUIPOS} />
+        </div>
+      )}
+
+      {enTablaEnVivo && ronda ? (
+        <div id={PANEL_DE_PESTANA('juego')} role="tabpanel" style={{ flex: 1, overflowY: 'auto', padding: '12px 8px', minHeight: 0 }}>
+          <TablaEnVivoDelScorer
+            ronda={ronda} propios={teamEquipos} ajenos={equiposDeOtroCelular} torneo={torneo}
+            parMap={parMap} holeDataMap={holeDataMap} playerHcp={playerHcp} playerDisplayHcp={playerDisplayHcp}
+          />
+        </div>
+      ) : esTimba && pestana === 'juego' ? (
+        <div id={PANEL_DE_PESTANA('juego')} role="tabpanel" style={{ flex: 1, overflowY: 'auto', padding: `${PADDING_PANEL_JUEGO_PX}px 12px`, minHeight: 0, userSelect: 'text' }}>
+          <PanelDelJuego
+            juego={timba.juego}
+            nombres={timba.nombres}
+            hoyoActual={currentHole}
+            encabezadoFijoEn={`-${PADDING_PANEL_JUEGO_PX}px`}
+            onReintentar={() => { void timba.recargar() }}
+            pie={(
+              <RetiroDeJugadores
+                jugadores={timba.jugadoresParaRetiro}
+                ocupado={timba.marcas.retirando || finalizing}
+                onPedirRetiro={id => { marcarInteraccion(); retiro.pedir(id) }}
+                onDeshacer={(id) => { void timba.marcas.retirar(id, null) }}
+              />
+            )}
+          />
+        </div>
+      ) : (
+      <>
+      <HoleProgressRow
+        ordenHoyos={ordenHoyos}
+        currentHole={currentHole}
+        setCurrentHole={setCurrentHole}
+        hoyoCompleto={hoyoCompleto}
+        hoyoConGolpe={hoyoConGolpe}
+        progressRowRef={nav.progressRowRef}
+        theme={theme}
+      />
+
+      <GrupoHoleInfoRow
+        par={par}
+        strokeIndex={holeData.stroke_index}
+        yardaje={yardaje}
+        showNetStableford={muestraGolpesPorHoyo}
+        maxStrokes={maxStrokesOnHole}
+        // Un celular: anota por todo el grupo, solo se invita a seguir. Un celular por equipo: también a anotar el suyo.
+        accion={<CompartirEnJuego de="ronda" enlaces={enlacesDeRondaLibre(codigo, { conJugar: false, unCelularPorEquipo })} color={theme.textFaint} />}
+        theme={theme}
+        skins={esSkins ? valorSkins : undefined}
+      />
+
+      {/* Player columns — scrollable main area */}
+      <div
+        id={conPestanas ? PANEL_DE_PESTANA('tarjeta') : undefined}
+        role={conPestanas ? 'tabpanel' : undefined}
+        style={{ flex: 1, overflowY: 'auto', padding: '12px 8px', minHeight: 0 }}
+        {...nav.swipeHandlers}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          {esSkins && (
+            <EditarSkinsDelScorer
+              ronda={ronda} vista={timba.vistaSkins} userId={authUserId} enElHoyoDeSalida={currentHole === ordenHoyos[0]}
+              scores={scores} fuera={fueraSkins} onGuardado={() => { void recargar(); void timba.recargar() }}
+            />
+          )}
+          {/* Best Ball — 1 score por jugador, agrupados por equipo */}
+          {bestBall && teamEquipos.map((equipo) => (
+            <BestBallTeamCard
+              key={equipo.id}
+              equipo={equipo}
+              jugadores={jugadores}
+              scores={scores}
+              playerHcp={playerHcp}
+              playerDisplayHcp={playerDisplayHcp}
+              playerDotHcps={bestBall.playerDotHcps}
+              modoJuego={modoJuego}
+              currentHole={currentHole}
+              par={par}
+              strokeIndex={holeData.stroke_index}
+              parMap={parMap}
+              strokeIndexByHole={bestBall.strokeIndexByHole}
+              totalHoles={totalHoles}
+              hoyos={ordenHoyos}
+              onIncrement={(jid) => anotar(jid, 1)}
+              onDecrement={(jid) => anotar(jid, -1)}
+              theme={theme}
+            />
+          ))}
+
+          {/* Team scoring for Scramble/Foursome */}
+          {isSharedBallFormat(formatoJuego) && teamEquipos.length > 0 && teamEquipos.map(equipo => retiro.retiradoEn(equipo.id, currentHole) != null ? (
+            <FilaDelRetirado key={equipo.id} nombre={equipo.nombre} desde={retiro.retiradoEn(equipo.id, currentHole) as number} deTorneo descalificado={retiro.descalificado(equipo.id)} onDeshacer={() => retiro.deshacer(equipo.id)} ocupado={retiro.enCurso || cerrando} />
+          ) : (
+            <SharedBallTeamCard
+              accion={!cerrando && !congelada && retiro.ofrece(equipo.id) ? <BotonSeRetiro etiqueta="Se retiró" nombre={equipo.nombre} disabled={retiro.enCurso} onClick={() => retiro.pedir(equipo.id)} /> : undefined}
+              key={equipo.id}
+              equipo={equipo}
+              formatoJuego={formatoJuego}
+              modoJuego={modoJuego}
+              currentHole={currentHole}
+              par={par}
+              totales={totalesDeEquipo(equipo.id)}
+              foursomeInvertido={foursomeInvertido[equipo.id] ?? false}
+              onToggleInvertido={() => toggleFoursomeInvertido(equipo.id)}
+              onChange={(delta) => anotarEquipo(equipo.id, delta)}
+              drives={drivesDe(equipo)}
+              drivesDeshabilitados={congelada}
+              faltaDrive={freno.faltaDriveEnHoyo === currentHole && drivesDe(equipo)?.driveDelHoyo == null}
+              sinValorPorDefecto={paso.sinValorPorDefecto} faltaGolpe={paso.faltaGolpe(equipo.id)}
+              theme={theme}
+              // Equipo de club en neto que este celular escribe: el chip abre la hoja del hándicap.
+              onHandicap={llevaHandicapDeClub(equipo, modoJuego) && !congelada && handicap.puedeEscribir(equipo)
+                ? () => handicap.abrir(equipo) : undefined}
+            />
+          ))}
+
+          {/* Quien anota un equipo sin ser el creador puede soltarlo (antes sube lo anotado). */}
+          {unCelularPorEquipo && !liberaEsteCelular && teamEquipos.map(equipo => (
+            <DejarEsteEquipo
+              key={`dejar-${equipo.id}`}
+              equipo={equipo}
+              nombreCreador={nombreDelCreador(ronda)}
+              enCurso={anotador.enCurso}
+              onDejar={(id, nombre) => {
+                void anotador.dejar(id, nombre, async () => {
+                  const envio = await saveAllScores()
+                  // Cerrada o borrada: la RPC lo dice con su propio aviso.
+                  return envio.estado !== 'ronda_abierta' || !hayPendientes(codigo)
+                })
+              }}
+            />
+          ))}
+
+          {unCelularPorEquipo && (
+            <EquiposDeOtroCelular
+              codigo={codigo}
+              equipos={equiposDeOtroCelular}
+              nombreCreador={nombreDelCreador(ronda)}
+              puedeLiberar={liberaEsteCelular}
+              // Link a la vista mientras un equipo no tenga celular (también uno tomado con «Anotarlo yo»: es la vuelta atrás).
+              hayEquipoSinCelular={liberaEsteCelular && [...teamEquipos, ...equiposDeOtroCelular].some(e => e.anotador_user_id == null)}
+              enCurso={anotador.enCurso}
+              // Liberar lo pasa a este celular aunque no tenga golpes; se marca solo si la RPC respondió bien (Fable).
+              onLiberar={(id, nombre) => { void anotador.liberar(id, nombre, () => marcarEquipoTomado(codigo, id)) }}
+              // «Anotarlo yo» (discreto): un equipo que nadie tomó pasa a este celular.
+              onTomar={(id) => { marcarEquipoTomado(codigo, id); void recargar() }}
+            />
+          )}
+
+          {/* Individual scoring (hidden for team scoring formats: scramble, foursome, best_ball) */}
+          {!isTeamFormat(formatoJuego) && jugadores.map(j => (esTimba || retiro.deTorneo) && retiro.retiradoEn(j.id, currentHole) != null ? (
+            <FilaDelRetirado key={j.id} nombre={j.nombre} desde={retiro.retiradoEn(j.id, currentHole) as number} deTorneo={retiro.deTorneo} descalificado={retiro.descalificado(j.id)}
+              onDeshacer={retiro.deTorneo ? () => retiro.deshacer(j.id) : undefined} ocupado={retiro.enCurso || cerrando} />
+          ) : (
+            <PlayerScoreCard
+              key={j.id}
+              jugador={j}
+              playerScores={scores[j.id]}
+              currentHole={currentHole}
+              par={par}
+              holeData={holeData}
+              totals={getPlayerTotal(j.id)}
+              played={holesWithScores(j.id)}
+              hcp={playerHcp[j.id] ?? 0}
+              displayHcp={playerDisplayHcp[j.id]}
+              dotHcp={getDotHcp(j.id)}
+              golpesEnHoyo={isMatchPlay ? (h: number) => strokesEnHoyo(j.id, h) : undefined}
+              siAllocByHole={siAllocByHole}
+              ordenHoyos={ordenHoyos}
+              holeDataMap={holeDataMap}
+              totalHoles={totalHoles}
+              modoJuego={modoJuego}
+              formatoJuego={formatoJuego}
+              showNetStableford={showNetStableford}
+              muestraGolpes={muestraGolpesPorHoyo}
+              pending={pendingScoreConfirm?.jugadorId === j.id && pendingScoreConfirm?.hole === currentHole}
+              onChange={(delta) => anotar(j.id, delta)}
+              fuera={fueraSkins?.[j.id]}
+              onFueraDelHoyo={esSkins ? () => anotar(j.id, FUERA_DEL_HOYO) : undefined}
+              sinValorPorDefecto={paso.sinValorPorDefecto} faltaGolpe={paso.faltaGolpe(j.id)} noSeJuega={paso.noSeJuega(j.id)} hoyoDado={hoyoDadoDe(j.id)}
+              theme={theme}
+              accion={(esTimba || retiro.deTorneo) && !cerrando && !congelada && retiro.ofrece(j.id) ? (
+                <BotonSeRetiro etiqueta={retiro.deTorneo ? 'Se retiró' : 'Retirar'} nombre={j.nombre} disabled={timba.marcas.retirando || retiro.enCurso}
+                  onClick={() => { marcarInteraccion(); retiro.pedir(j.id) }} />
+              ) : undefined}
+            />
+          ))}
+
+          {conPuntosEspeciales && (
+            <PuntosEspecialesDelHoyo
+              hoyo={currentHole}
+              grupos={timba.puntosDelHoyo}
+              nombres={timba.nombres}
+              birdieAutomatico={timba.birdieAutomatico}
+              unidad={esSkins ? ' skin' : undefined}
+              onAlternar={(jugadorId, puntito) => { if (!finalizing) { marcarInteraccion(); timba.marcas.alternar(jugadorId, puntito, currentHole) } }}
+            />
+          )}
+        </div>
+      </div>
+
+      {/* Aviso sobre la barra (tarjeta completa o, en match play decidido, el resultado) + Anterior / Siguiente / Finalizar. */}
+      <PieDelScorerGrupo
+        matchResult={matchResult} jugadores={jugadores} hoyoSiguiente={ordenHoyos[currentHoleIdx + 1]}
+        tarjetaCompleta={hoyosSinAnotar === 0 && hoyosSinJugarTimba.length === 0}
+        textoTarjetaCompleta={unCelularPorEquipo ? TEXTO_TARJETA_COMPLETA_EQUIPO : undefined}
+        irAlHoyo={setCurrentHole}
+        currentHoleIdx={currentHoleIdx}
+        isLastHole={isLastHole}
+        canFinalize={canFinalize}
+        finalizing={cerrando}
+        terminaEquipo={unCelularPorEquipo}
+        congelada={congelada}
+        actualizando={repintando}
+        onPrev={nav.goToPrevHole}
+        onNext={siguienteConDrive}
+        onFinalize={() => cerrarSiNoFrena(unCelularPorEquipo ? terminar : finalizeRound)}
+        theme={theme}
+      />
+      </>
+      )}
+
+      {retiro.pedido && (
+        <HojaDeRetiro key={retiro.pedido.id} jugador={retiro.pedido} detalle={retiro.deTorneo ? DETALLE_RETIRO_TORNEO : undefined}
+          onConfirmar={(desde) => { marcarInteraccion(); retiro.confirmar(retiro.pedido!.id, desde) }} onCancelar={retiro.cancelar} />
+      )}
+
+      {confirmFinalize && (
+        <ConfirmarFinalizarHoja
+          {...hojaFinalizarGrupo({ esTimba, esSkins, hoyosSinJugarTimba, hoyosNadieJugoTimba, parEnPantallaTimba, hoyosPorMarcar, resultadoMatch: resultadoDelMatchDecidido(matchResult, jugadores) })}
+          onConfirmar={() => cerrarSiNoFrena(finalizeRound, () => setConfirmFinalize(false))}
+          onCancelar={() => setConfirmFinalize(false)}
+        />
+      )}
+
+      <HandicapDeEquipoSheet h={handicap} />
+
+      {confirmarTerminar && (
+        <ConfirmarFinalizarHoja
+          {...hojaTerminarEquipo(hoyosPorMarcar)}
+          onConfirmar={() => cerrarSiNoFrena(terminar, () => setConfirmarTerminar(false))}
+          onCancelar={() => setConfirmarTerminar(false)}
+        />
+      )}
+
+      {/* Sólo el creador puede descartar (el RPC rechaza al resto con P0003): a los demás no se les ofrece. Tampoco
+          cuando el servidor ya dijo que esta ronda no se descarta (`descarteCerrado`). En «Leaderboard» no va: quedaba
+          solo bajo la tabla y se leía como el botón principal (usuario sintético 27-nov). */}
+      {puedeDescartarRonda(ronda, authUserId) && !descarteCerrado && !enTablaEnVivo && (
+        <DiscardRoundModal
+          showConfirm={showDiscardConfirm}
+          setShowConfirm={setShowDiscardConfirm}
+          discarding={discarding}
+          bloqueado={congelada}
+          onDiscard={discardRound}
+        />
+      )}
+    </div>
+  )
+}
