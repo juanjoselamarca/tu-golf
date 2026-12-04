@@ -3,9 +3,10 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Bitacora, evidenciaDir, foto, type Evento } from './base'
-import { jugador, limpiar, MATCHES, PAREJAS } from './datos'
-import { nombreMatch, nombrePareja, slugDe, tocar, toques } from './comun'
+import { jugador, limpiar, MATCHES, PAREJAS, SALIDA_COMPARTIDA } from './datos'
+import { nombreMatch, nombrePareja, pasarTarjeta, slugDe, toques } from './comun'
 import { jugarMatch } from './juego-ryder'
+import { jugarSalidaRyder } from './salida-de-copa'
 import { jugarSalida } from './juego-ph'
 import { espectadores } from './espectadores'
 
@@ -33,17 +34,7 @@ export async function asignarAnotadores(p: Page, b: Bitacora, ev: Evento) {
       await p.getByRole('button', { name: /^Cambiar anotador de / }).first().waitFor({ timeout: 30_000 }).catch(() => {})
     }
     try {
-      await tocar(p.getByRole('button', { name: `Cambiar anotador de ${t.grupo}`, exact: true }), cont)
-      const grupo = p.getByRole('group', { name: 'Quién anota' })
-      await tocar(grupo.getByRole('button', { name: new RegExp(`^${jugador(t.anotador).nombre}`) }), cont)
-      if (primera) await foto(p, '45-org-elegir-anotador')
-      await tocar(p.getByRole('button', { name: /^Pasarle la tarjeta a / }), cont)
-      const hoja = p.getByRole('dialog', { name: `Quién anota ${t.grupo}` })
-      await hoja.getByRole('heading', { name: /^Listo: ahora anota/ }).waitFor({ timeout: 20_000 })
-      if (primera) await foto(p, '46-org-anotador-elegido')
-      await p.waitForTimeout(700) // «Cerrar» ignora los toques de los primeros 500 ms (GRACIA_CIERRE_HECHO_MS, anti toque fantasma)
-      await tocar(hoja.getByRole('button', { name: 'Cerrar', exact: true }).last(), cont)
-      await hoja.waitFor({ state: 'hidden', timeout: 10_000 })
+      await pasarTarjeta(p, t.grupo, t.anotador, cont, primera ? ['45-org-elegir-anotador', '46-org-anotador-elegido'] : undefined)
       primera = false
     } catch (e) {
       await foto(p, `45-error-anotador-${t.grupo.replace(/\s+/g, '-')}`)
@@ -54,13 +45,15 @@ export async function asignarAnotadores(p: Page, b: Bitacora, ev: Evento) {
   await foto(p, '47-org-tarjetas-con-anotador')
 }
 
-/** Los 6 matches y las 4 salidas a la vez, cada uno en su celular, con los espectadores mirando. */
+/** Los matches (M3 y M4 en una pantalla: misma salida) y las 4 salidas a la vez, cada uno en su celular, con los
+ *  espectadores mirando. */
 export async function jugarTodo(browser: Browser, b: Bitacora, ev: Evento, org: Page) {
   const hecho = { v: false }
   const espect = espectadores(browser, b, ev, org, hecho)
   const t0 = Date.now()
   await Promise.all([
-    ...MATCHES.map((_, k) => jugarMatch(browser, b, ev, k)),
+    ...MATCHES.flatMap((m, k) => (SALIDA_COMPARTIDA.includes(m.id) ? [] : [jugarMatch(browser, b, ev, k)])),
+    jugarSalidaRyder(browser, b, ev),
     ...[1, 2, 3, 4].map((s) => jugarSalida(browser, b, ev, s)),
   ])
   b.log(`juego: ${Math.round((Date.now() - t0) / 1000)} s`)

@@ -112,11 +112,29 @@ export async function entrarATarjeta(ctx: BrowserContext, b: Bitacora, ev: Event
   return { p, n: cont.n }
 }
 
-/** Tarjeta de un jugador (o la del equipo) dentro de la pantalla de anotar. */
-export function tarjetaDe(p: Page, nombre: string | null): Locator {
+/** Tarjeta de un jugador (o la del equipo) dentro de la pantalla de anotar; `dentro`: solo en esa tarjeta de match. */
+export function tarjetaDe(p: Page, nombre: string | null, dentro?: Locator): Locator {
   const conControles = p.getByRole('button', { name: /^Anotar par \d|^\+$/ })
-  if (!nombre) return p.locator('main')
-  return p.locator('div').filter({ has: p.getByText(new RegExp(`\\b${nombre}\\b`)) }).filter({ has: conControles }).last()
+  if (!nombre) return dentro ?? p.locator('main')
+  return (dentro ?? p).locator('div').filter({ has: p.getByText(new RegExp(`\\b${nombre}\\b`)) }).filter({ has: conControles }).last()
+}
+
+/**
+ * El organizador, en «Tarjetas» del panel, le pasa la tarjeta de `grupo` a `anotador` (#945): «Cambiar anotador de …»
+ * → el jugador → «Pasarle la tarjeta a …» → «Listo» → Cerrar. `fotos`: [al elegir, al quedar elegido].
+ */
+export async function pasarTarjeta(p: Page, grupo: string, anotador: string, cont: { n: number }, fotos?: [string, string]) {
+  await tocar(p.getByRole('button', { name: `Cambiar anotador de ${grupo}`, exact: true }), cont)
+  const quien = p.getByRole('group', { name: 'Quién anota' })
+  await tocar(quien.getByRole('button', { name: new RegExp(`^${jugador(anotador).nombre}`) }), cont)
+  if (fotos) await foto(p, fotos[0])
+  await tocar(p.getByRole('button', { name: /^Pasarle la tarjeta a / }), cont)
+  const hoja = p.getByRole('dialog', { name: `Quién anota ${grupo}` })
+  await hoja.getByRole('heading', { name: /^Listo: ahora anota/ }).waitFor({ timeout: 20_000 })
+  if (fotos) await foto(p, fotos[1])
+  await p.waitForTimeout(700) // «Cerrar» ignora los toques de los primeros 500 ms (GRACIA_CIERRE_HECHO_MS, anti toque fantasma)
+  await tocar(hoja.getByRole('button', { name: 'Cerrar', exact: true }).last(), cont)
+  await hoja.waitFor({ state: 'hidden', timeout: 10_000 })
 }
 
 /** Lleva el número de la tarjeta a `gross`: «Anotar par N» y después +/−. `desde`: lo que ya tenía (corrección). */
@@ -138,8 +156,8 @@ export async function siguiente(p: Page, cont: { n: number }) {
 }
 
 export async function finalizar(p: Page, b: Bitacora, rol: string, cont: { n: number }, fotoNombre: string) {
-  // Match decidido antes del 9: el botón dice «Finalizar match» (PR del match decidido, 02-dic).
-  const fin = p.getByRole('button', { name: /^Finalizar (ronda|match)$/ })
+  // Match decidido antes del 9: «Finalizar match» (02-dic); en la copa, «Finalizar match N» al pie de su tarjeta.
+  const fin = p.getByRole('button', { name: /^Finalizar (ronda|match)( \d+)?$/ })
   if (!(await fin.isVisible().catch(() => false))) {
     await foto(p, `${fotoNombre}-sin-finalizar`)
     // Como en la cancha: avanza con «Siguiente» por los hoyos que no se juegan hasta encontrar cómo terminar.
