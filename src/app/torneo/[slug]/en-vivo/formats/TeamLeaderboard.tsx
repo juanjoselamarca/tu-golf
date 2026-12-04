@@ -8,7 +8,7 @@
 
 import { Fragment, useState } from 'react'
 import type { LiveTeam } from '../types'
-import { formatVsPar, formatThru, vsParColor } from './golf-format'
+import { formatVsPar, formatThru, vsParColor, vsParColorDelEvento } from './golf-format'
 import { esPrimerLugar } from '@/golf/core/posiciones'
 import { hasPlayData } from '@/golf/leaderboard/board-rules'
 import { etiquetaDeMitad } from '@/golf/core/hoyos-jugados'
@@ -104,20 +104,14 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato 
                         fontSize: '16px', fontWeight: 500,
                       }}
                     >
-                      <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                        <span style={{ fontWeight: isLeader ? 700 : 600 }}>{t.name}</span>
-                        {t.players?.length > 0 && (
-                          <span data-testid="integrantes" style={{ fontSize: '13px', fontWeight: 400, color: 'var(--text-2)' }}>
-                            {t.players.map((p) => p.name).join(' / ')}
-                          </span>
-                        )}
-                      </span>
+                      {/* Una línea: el nombre del equipo; sus integrantes van en la tarjeta al tocarlo (diseño v26 · 11). */}
+                      <span style={{ fontWeight: isLeader ? 700 : 600 }}>{t.name}</span>
                       <svg aria-hidden width="12" height="12" viewBox="0 0 12 12" style={{ flex: 'none', color: 'var(--text-3)', transform: estaAbierto ? 'rotate(180deg)' : undefined }}>
                         <path d="M2 4h8L6 9z" fill="currentColor" />
                       </svg>
                     </button>
                   </td>
-                  <td style={{ ...num, fontSize: '17px', fontWeight: 700, color: sinHoyos ? 'var(--text-3)' : vsParColor(t.vs_par) }}>
+                  <td style={{ ...num, fontSize: '17px', fontWeight: 700, color: sinHoyos ? 'var(--text-3)' : neto ? vsParColorDelEvento(t.vs_par) : vsParColor(t.vs_par) }}>
                     {sinHoyos ? EMPTY : formatVsPar(t.vs_par)}
                   </td>
                   {conGross && (

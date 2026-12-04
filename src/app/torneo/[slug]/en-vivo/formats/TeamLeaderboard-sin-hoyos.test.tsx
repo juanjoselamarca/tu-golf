@@ -26,8 +26,8 @@ describe('TeamLeaderboard del torneo en vivo — pareja sin hoyos (LB-15)', () =
     const [, , aPar] = celdas(0)
     expect(aPar).toBe('E')
   })
-  it('los jugadores van bajo el nombre del equipo', () => {
+  it('la fila es de una línea: los jugadores van en la tarjeta, no bajo el nombre', () => {
     render(<TeamLeaderboard holeCount={9} teams={[equipo('Los A', 16, 0, 4)]} />)
-    expect(document.querySelector('tbody [data-testid="integrantes"]')?.textContent).toBe('Los A Padre / Los A Hijo')
+    expect(document.querySelector('tbody td button')?.textContent).toBe('Los A')
   })
 })

@@ -26,6 +26,9 @@ describe('TeamLeaderboard — tablero neto de parejas (diseño v26 · 11)', () =
     expect(fila[2]).toBe('−4')
     expect(fila[3]).toBe('−2')
     expect(fila[4]).toBe('5')
+    // Neto bajo par en verde y sobre par en ámbar (tokens AA de cada tema).
+    const netos = Array.from(document.querySelectorAll('tbody tr')).map((tr) => (tr.querySelectorAll('td')[2] as HTMLElement).style.color)
+    expect(netos).toEqual(['var(--status-live-fg)', 'var(--score-bogey-fg)'])
   })
 
   it('tocar la pareja abre su tarjeta: integrantes, formato · HCP · neto, bruto y hoyo a hoyo con «–» sin jugar', () => {

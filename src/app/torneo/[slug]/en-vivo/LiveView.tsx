@@ -279,7 +279,8 @@ export default function LiveView({
       />
       <LiveFilterBar
         categories={categories}
-        groups={data.copa ? [] : groups}
+        // Copa o torneo de un evento (diseño v26): sin el filtro por grupo; la tabla del evento va completa.
+        groups={data.copa || evento ? [] : groups}
         selectedCategory={categoryFilter}
         selectedGroup={groupFilter}
         myViewEnabled={myViewEnabled}
