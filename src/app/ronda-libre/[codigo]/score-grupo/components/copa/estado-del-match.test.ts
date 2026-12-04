@@ -33,6 +33,15 @@ describe('estadoDelMatchEnElScorer (cabecera de cada match en el anotador de la 
     expect(estadoDelMatchEnElScorer(terminado('a', '4&3'), LADOS, [PEREZ, ROSS], 'a')).toEqual({ texto: 'Pérez gana el hoyo · ganó 4&3', lado: 'A' })
   })
 
+  it('hoyo dado al que va abajo: el marcador nombra al líder (Fable PR-2)', () => {
+    expect(estadoDelMatchEnElScorer(enJuego(-2), LADOS, [PEREZ, ROSS], 'a')).toEqual({ texto: 'Pérez gana el hoyo · Ross 2 UP', lado: 'B' })
+    expect(estadoDelMatchEnElScorer(terminado('b', '4&3'), LADOS, [PEREZ, ROSS], 'a')).toEqual({ texto: 'Pérez gana el hoyo · Ross ganó 4&3', lado: 'B' })
+  })
+
+  it('dos jugadores del mismo lado (dato mal armado): por apellido, nunca «Junior 1 UP» ambiguo', () => {
+    expect(estadoDelMatchEnElScorer(enJuego(1), LADOS, [PEREZ, { ...ROSS, lado: 'A' }]).texto).toBe('Pérez 1 UP')
+  })
+
   it('match terminado: quién ganó y por cuánto; empate', () => {
     expect(estadoDelMatchEnElScorer(terminado('a', '4&3'), LADOS, [PEREZ, ROSS])).toEqual({ texto: 'Junior ganó 4&3', lado: 'A' })
     expect(estadoDelMatchEnElScorer(terminado(null, 'AS'), LADOS, [PEREZ, ROSS])).toEqual({ texto: 'Empate', lado: null })

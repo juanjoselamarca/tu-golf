@@ -34,14 +34,18 @@ export function estadoDelMatchEnElScorer(
   const { marcador, lider } = marcadorDelMatch(match)
   const apellidos = apellidosDelMatch(jugadores[0].nombre, jugadores[1].nombre)
   const de = (x: 'a' | 'b') => jugadores[x === 'a' ? 0 : 1]
+  // Por equipo solo si los dos tienen lado y son de lados distintos: dos del mismo lado (dato mal armado) → apellidos.
+  const porEquipo = !!lados && !!jugadores[0].lado && !!jugadores[1].lado && jugadores[0].lado !== jugadores[1].lado
   const nombre = (x: 'a' | 'b') => {
     const lado = de(x).lado
-    return lado && lados ? lados[lado].nombre : apellidos[x]
+    return porEquipo && lado && lados ? lados[lado].nombre : apellidos[x]
   }
   const terminado = match?.isFinished === true
   const lado = lider ? de(lider).lado : null
   if (ganoElHoyoDado) {
-    const resto = terminado ? (lider ? `ganó ${marcador}` : 'empate') : lider ? marcador : 'iguales'
+    // El marcador es del líder: si no es quien ganó el hoyo, se nombra (por apellido, como el que ganó el hoyo).
+    const quien = lider && lider !== ganoElHoyoDado ? `${apellidos[lider]} ` : ''
+    const resto = terminado ? (lider ? `${quien}ganó ${marcador}` : 'empate') : lider ? `${quien}${marcador}` : 'iguales'
     return { texto: `${apellidos[ganoElHoyoDado]} gana el hoyo · ${resto}`, lado }
   }
   if (terminado) return { texto: lider ? `${nombre(lider)} ganó ${marcador}` : 'Empate', lado }
