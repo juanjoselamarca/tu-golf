@@ -10,6 +10,7 @@ import {
   type TorneoDeLaPortada,
   nombreEnElEvento,
   pestanasDelEvento,
+  seUnePorSuCuenta,
 } from './dos-formatos'
 
 const base: TorneoDeLaPortada = {
@@ -122,5 +123,14 @@ describe('pestanasDelEvento', () => {
       { slug: 'ryder', etiqueta: 'Ryder', actual: false },
       { slug: 'ph', etiqueta: 'Padre-Hijo', actual: true },
     ])
+  })
+})
+
+describe('seUnePorSuCuenta (código, pestaña «Unirse», inscribirse y hoja «¿Estás jugando?» de la ficha)', () => {
+  it('solo un torneo inscribible que no es parte de un evento', () => {
+    expect(seUnePorSuCuenta({ inscribible: true, enEvento: false })).toBe(true)
+    expect(seUnePorSuCuenta({ inscribible: true, enEvento: true })).toBe(false)
+    expect(seUnePorSuCuenta({ inscribible: false, enEvento: false })).toBe(false)
+    expect(seUnePorSuCuenta({ inscribible: false, enEvento: true })).toBe(false)
   })
 })

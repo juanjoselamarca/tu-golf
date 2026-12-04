@@ -59,7 +59,8 @@ import { leerCopaDelTorneo, type CopaEnVivo } from '@/lib/data/tournaments/copa'
 import { copaDefinida, lineasDeLaCopaParaCompartir } from './en-vivo/formats/copa-texto'
 import { CopaCerrada } from './components/CopaCerrada'
 import { CopaEnJuego } from './components/CopaEnJuego'
-import { codigoParaUnirseQueSeMuestra } from '@/lib/data/torneos-dos-formatos'
+import { esParteDeUnEvento } from '@/lib/data/torneos-dos-formatos'
+import { seUnePorSuCuenta } from '@/golf/torneo/dos-formatos'
 import { torneoEnVivoDeLaFicha } from '@/lib/data/tournaments/en-vivo-de-la-ficha'
 import { piezasDelCierre, type PiezasDelCierre } from './piezas-del-cierre'
 import { captureError } from '@/lib/error-tracking'
@@ -123,7 +124,10 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
   if (!tournament) notFound()
 
   // ── Check si el viewer ya esta inscrito ─────────────────────────────
-  const inscripcion = viewer ? await fetchInscripcionDelVisor(supabase, tournament.id, viewer.id) : null
+  const [inscripcion, enEvento] = await Promise.all([
+    viewer ? fetchInscripcionDelVisor(supabase, tournament.id, viewer.id) : Promise.resolve(null),
+    esParteDeUnEvento(supabase as unknown as SupabaseClient, tournament.id),
+  ])
   const viewerIsParticipant = !!inscripcion
   // Una sola lectura de «el visor es el organizador» para toda la ficha (CTAs, copa, «Crear otro igual»).
   const esOrganizador = !!viewer && viewer.id === tournament.organizer_id
@@ -135,7 +139,9 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
   const isOpen = torneoInscribible(tournament, ahora)
   // Antes de jugarse (por jugar o borrador) la ficha es la tarjeta del evento con los inscritos.
   const antesDeJugarse = estado === 'por_jugar' || estado === 'borrador'
-  const canJoin = isOpen && !viewerIsParticipant
+  // Unirse por su cuenta (código, pestaña, botón y hoja «¿Estás jugando?»): un solo predicado. En un evento inscribe el comité.
+  const admiteUnirse = seUnePorSuCuenta({ inscribible: isOpen, enEvento })
+  const canJoin = admiteUnirse && !viewerIsParticipant
   // El jugador inscrito con el torneo en curso anota su tarjeta. Antes ninguna pantalla lo llevaba al scorer:
   // solo veía "Ver leaderboard" (hunter 16-oct-2026). Se resuelve con los grupos (más abajo).
   let scoreHref: string | null = null
@@ -365,7 +371,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
   const hayScores = hayScoresEn(players, teamStandings)
     || (hayEquipos && withdrawnPlayers.some((w) => (w.score?.hoyos ?? 0) > 0))
   const hasData = (players.length > 0 || hayEquipos) && (hayScores || antesDeJugarse || estado === 'en_curso')
-  const codigoParaUnirse = await codigoParaUnirseQueSeMuestra(supabase as unknown as SupabaseClient, tournament, isOpen)
+  const codigoParaUnirse = admiteUnirse ? tournament.codigo ?? null : null
   const showEventCard = muestraTarjetaDelEvento(piezas, isOpen, isClosed, estado, players, hayEquipos)
 
   return (
@@ -570,7 +576,9 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
       {/* Footer CTA registro/demo -- solo a usuarios sin sesion Y sin data */}
       {!viewer && players.length === 0 && !hayEquipos && !piezas.copa && <TournamentFooter />}
 
-      {tournament && (
+      {/* En un torneo de evento no: «Soy jugador» llevaba a unirse (inscribe el comité) y la hoja tapaba la copa. Quien
+          anota llega por «Anotar mi score» (arriba) o por la portada del evento. */}
+      {tournament && !enEvento && (
         <TournamentBottomSheet slug={tournament.slug} isLive={isLive} isDemo={!!tournament.es_demo} scoreHref={scoreHref} />
       )}
 

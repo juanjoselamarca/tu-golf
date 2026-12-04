@@ -124,19 +124,15 @@ export async function fetchEventoDelTorneo(supabase: SupabaseClient, torneoId: s
 }
 
 /**
- * «Únete con <código>»: solo si el torneo todavía acepta inscripciones y no es parte de un evento de dos formatos.
- * En un evento (LB Open) inscribe el comité: nadie se une por código (decisión de Juanjo, 1-dic-2026). Si no se puede
- * saber si está en un evento, no se muestra (un código de más manda a alguien a unirse donde no corresponde).
+ * ¿El torneo es parte de un evento de dos formatos? Lo usa la ficha para no ofrecer unirse (`seUnePorSuCuenta`). Si no
+ * se puede saber, `true` y se reporta: ofrecer unirse de más manda a alguien a inscribirse donde inscribe el comité.
  */
-export async function codigoParaUnirseQueSeMuestra(
-  supabase: SupabaseClient, torneo: { id: string; codigo?: string | null }, inscribible: boolean,
-): Promise<string | null> {
-  if (!torneo.codigo || !inscribible) return null
+export async function esParteDeUnEvento(supabase: SupabaseClient, torneoId: string): Promise<boolean> {
   try {
-    return (await fetchEventoDelTorneo(supabase, torneo.id)) ? null : torneo.codigo
+    return (await fetchEventoDelTorneo(supabase, torneoId)) !== null
   } catch (err) {
-    void captureError(err, { context: 'torneo.ficha.evento-del-torneo', level: 'warning', meta: { torneo: torneo.id } })
-    return null
+    void captureError(err, { context: 'torneo.ficha.evento-del-torneo', level: 'warning', meta: { torneo: torneoId } })
+    return true
   }
 }
 

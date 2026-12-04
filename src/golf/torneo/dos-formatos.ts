@@ -21,6 +21,15 @@ export interface TorneoDeLaPortada {
   lados?: readonly [string, string] | null
 }
 
+/**
+ * ¿El visor puede unirse por su cuenta (código «Únete», pestaña «Unirse», botón de inscribirse, hoja «¿Estás jugando?»)?
+ * Solo un torneo que acepta inscripciones y NO es parte de un evento de dos formatos: en un evento (LB Open) inscribe el
+ * comité (decisión de Juanjo, 1-dic-2026). Predicado ÚNICO de la ficha: todo lo que ofrece unirse sale de acá.
+ */
+export function seUnePorSuCuenta(args: { inscribible: boolean; enEvento: boolean }): boolean {
+  return args.inscribible && !args.enEvento
+}
+
 /** Largo máximo del nombre del evento (CHECK torneos_dos_formatos_nombre_check). */
 export const NOMBRE_EVENTO_MAX = 80
 

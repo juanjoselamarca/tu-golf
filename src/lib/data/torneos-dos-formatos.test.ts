@@ -4,7 +4,7 @@ import {
   actualizarVinculo,
   borrarVinculo,
   canchaDelTorneo,
-  codigoParaUnirseQueSeMuestra,
+  esParteDeUnEvento,
   crearVinculo,
   fetchEventoDelTorneo,
   fetchPortadaPorSlug,
@@ -82,24 +82,18 @@ describe('fetchEventoDelTorneo', () => {
   })
 })
 
-describe('codigoParaUnirseQueSeMuestra', () => {
-  it('torneo suelto e inscribible → el código', async () => {
+describe('esParteDeUnEvento', () => {
+  it('torneo suelto → false', async () => {
     const { client } = cliente({ torneos_dos_formatos: { data: null } })
-    expect(await codigoParaUnirseQueSeMuestra(client, { id: 't9', codigo: 'ABC123' }, true)).toBe('ABC123')
+    expect(await esParteDeUnEvento(client, 't9')).toBe(false)
   })
-  it('torneo de un evento (inscribe el comité) → sin código', async () => {
+  it('torneo de un evento (inscribe el comité) → true', async () => {
     const { client } = cliente({ torneos_dos_formatos: { data: FILA }, tournaments: { data: [T1, T2] } })
-    expect(await codigoParaUnirseQueSeMuestra(client, { id: 't1', codigo: 'ABC123' }, true)).toBeNull()
+    expect(await esParteDeUnEvento(client, 't1')).toBe(true)
   })
-  it('ya no inscribible o sin código → sin código y sin consultar', async () => {
-    const { client, llamadas } = cliente({})
-    expect(await codigoParaUnirseQueSeMuestra(client, { id: 't9', codigo: 'ABC123' }, false)).toBeNull()
-    expect(await codigoParaUnirseQueSeMuestra(client, { id: 't9', codigo: null }, true)).toBeNull()
-    expect(llamadas).toHaveLength(0)
-  })
-  it('no se puede saber si está en un evento → sin código', async () => {
+  it('no se puede saber si está en un evento → true (no se ofrece unirse)', async () => {
     const { client } = cliente({ torneos_dos_formatos: { error: { code: '500', message: 'caída' } } })
-    expect(await codigoParaUnirseQueSeMuestra(client, { id: 't9', codigo: 'ABC123' }, true)).toBeNull()
+    expect(await esParteDeUnEvento(client, 't9')).toBe(true)
   })
 })
 
