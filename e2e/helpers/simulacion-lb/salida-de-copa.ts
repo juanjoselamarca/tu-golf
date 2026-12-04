@@ -171,6 +171,13 @@ export async function jugarSalidaRyder(browser: Browser, b: Bitacora, ev: Evento
           await p.reload()
           await vuelve.waitFor({ timeout: 30_000 })
         } else paso(`${nombreMatch(k4)} volvió y se anota de nuevo`)
+        // Al volver, la tarjeta se repinta desde el servidor (lo que anotó el otro teléfono) y no toma golpes mientras
+        // tanto: la barra dice «Actualizando…». Un anotador real espera a que vuelva «Siguiente».
+        const actualizando = p.getByRole('status').filter({ hasText: 'Actualizando la tarjeta' })
+        const t0 = Date.now()
+        await p.waitForTimeout(1500) // el repintado arranca en el efecto que sigue a la vuelta
+        await actualizando.waitFor({ state: 'hidden', timeout: 30_000 }).catch(() => {})
+        paso(`repintado tras la vuelta: ${Date.now() - t0} ms`)
       }
       for (const k of ks) if (abiertos.has(k) && h < fin[k]) await anotarHoyoDelMatch(p, b, rol, k, h, cont, fotoBase)
       if (h === 1) { await capturar(p, 'scorer-gana-390'); await capturarAnchos(p, k4, 'fila-gana') ; await capturarAnchos(p, k3, 'fila-nombre-largo') }
