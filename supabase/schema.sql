@@ -807,7 +807,8 @@ create table public."rondas_libres" (
   "drives_minimo" smallint,
   "anotador_turno" integer default 0 not null,
   "anotadores_previos" uuid[] default '{}'::uuid[] not null,
-  "si_course_id" uuid
+  "si_course_id" uuid,
+  "tardios_usados_at" timestamp with time zone
 );
 create table public."round_metrics" (
   "id" uuid default gen_random_uuid() not null,

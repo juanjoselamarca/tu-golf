@@ -228,7 +228,15 @@ DO $$ BEGIN
     RAISE EXCEPTION 'FALLA: resolver lo de A tocó lo de C';
   END IF;
   RAISE NOTICE 'OK usar: la tarjeta tiene lo visto, lo nuevo de A y lo de C siguen pendientes';
+  IF (SELECT tardios_usados_at FROM public.rondas_libres WHERE id = 'b8e00000-0000-4000-8000-000000000001') IS NULL
+     OR (SELECT tardios_usados_at FROM public.rondas_libres WHERE id = 'b8e00000-0000-4000-8000-000000000002') IS NULL
+     OR (SELECT tardios_usados_at FROM public.rondas_libres WHERE id = 'b8e00000-0000-4000-8000-000000000003') IS NOT NULL THEN
+    RAISE EXCEPTION 'FALLA: usar no marcó el sello de la tarjeta (o lo marcó en otra)';
+  END IF;
+  RAISE NOTICE 'OK usar marca el sello tardios_usados_at de su tarjeta';
 END $$;
+-- Sin sello de nuevo: descartar y un usar que no aplica nada no lo marcan.
+UPDATE public.rondas_libres SET tardios_usados_at = NULL WHERE id = 'b8e00000-0000-4000-8000-000000000001';
 
 -- ── Descartar ────────────────────────────────────────────────────────────────────────────────────────────────
 SET LOCAL ROLE authenticated;
@@ -241,7 +249,14 @@ BEGIN
   IF (SELECT scores FROM public.ronda_libre_jugadores WHERE id = 'c8e00000-0000-4000-8000-000000000011') <> '{"5":4,"6":4}'::jsonb THEN
     RAISE EXCEPTION 'FALLA: descartar tocó la tarjeta';
   END IF;
-  RAISE NOTICE 'OK descartar: borra sin tocar la tarjeta';
+  IF (SELECT tardios_usados_at FROM public.rondas_libres WHERE id = 'b8e00000-0000-4000-8000-000000000001') IS NOT NULL THEN
+    RAISE EXCEPTION 'FALLA: descartar marcó el sello';
+  END IF;
+  v := public.resolver_golpes_tardios('b8e00000-0000-4000-8000-000000000001', 'a8e00000-0000-4000-8000-000000000002', ARRAY[]::uuid[], true);
+  IF v ->> 'estado' <> 'nada' OR (SELECT tardios_usados_at FROM public.rondas_libres WHERE id = 'b8e00000-0000-4000-8000-000000000001') IS NOT NULL THEN
+    RAISE EXCEPTION 'FALLA: un usar sin nada marcó el sello';
+  END IF;
+  RAISE NOTICE 'OK descartar: borra sin tocar la tarjeta ni el sello';
 END $$;
 
 -- ── "sin_conceder" del teléfono desactivado borra su −1 tardío ─────────────────────────────────────────────────

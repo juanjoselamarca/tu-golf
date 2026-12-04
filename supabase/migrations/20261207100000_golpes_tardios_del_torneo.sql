@@ -37,6 +37,15 @@
 --     Locks: el orden de los upsert de golpes: la ronda FOR SHARE y después las filas de la tarjeta FOR UPDATE (todas
 --     las de la ronda, por id: el chequeo de concesión no cruza con un golpe en vuelo).
 --
+--   · rondas_libres.tardios_usados_at (timestamptz, null = nunca): el sello que el resolver pone al USAR algo. El
+--     anotador vigente no relee los golpes del servidor mientras tiene señal, y al Finalizar reenvía la tarjeta completa
+--     de su pantalla: sin aviso pisaba lo usado. Su sondeo del anotador (leerAnotadorVigente, 20 s) lee el sello; si
+--     cambió respecto de lo que pintó, repinta desde el servidor (BD manda, sus pendientes encima), y la compuerta de
+--     Finalizar / «Terminar mi equipo» corta y repinta si el sello no es el pintado. authenticated lo lee por su grant de
+--     tabla; anon no (no está en su grant de columnas ni lo necesita).
+--     Locks: al usar, la ronda se toma FOR NO KEY UPDATE (en vez de FOR SHARE) para marcar el sello sin escalar el lock
+--     a mitad de camino (un upsert con la ronda FOR SHARE esperando la fila del jugador sería un deadlock).
+--
 --   · upsert_ronda_libre_scores (cuerpo de 20261203100000, un solo cambio): en la rama 'tarde', "sin_conceder" borra
 --     también el −1 que ESE teléfono había dejado en tardíos en ese hoyo (antes quedaba vivo y al usarlo daba un hoyo
 --     ya deshecho). Firma, dueño y GRANT iguales.
@@ -47,6 +56,11 @@
 -- Permisos: EXECUTE de las RPC nuevas a authenticated y service_role; anon no. SECURITY DEFINER con search_path fijo.
 -- Prueba con roles reales: scripts/ci/pruebas-sql/golpes-tardios.sql.
 -- Rollback: supabase/migrations/rollback/20261207_golpes_tardios_del_torneo_rollback.sql.
+
+-- ── Sello de «se usó lo que llegó tarde» ─────────────────────────────────────────────────────────────────────────
+ALTER TABLE public.rondas_libres ADD COLUMN IF NOT EXISTS tardios_usados_at timestamptz;
+COMMENT ON COLUMN public.rondas_libres.tardios_usados_at IS
+  'Último uso de golpes tardíos (resolver_golpes_tardios). El scorer del anotador vigente repinta si cambia.';
 
 -- ── Solo el servidor enlaza un grupo a una tarjeta ───────────────────────────────────────────────────────────────
 -- SECURITY INVOKER: mira current_user (el rol de quien escribe), como grupos_fijos_guard_grupo.
@@ -194,11 +208,16 @@ BEGIN
     RAISE EXCEPTION 'RONDA_FORBIDDEN' USING ERRCODE = 'P0003', DETAIL = 'solo el organizador';
   END IF;
 
-  -- Mismo orden que los upsert de golpes: la ronda FOR SHARE, después las filas de la tarjeta FOR UPDATE.
-  SELECT rl.estado, rl.es_demo INTO v_estado, v_es_demo
-  FROM public.rondas_libres rl
-  WHERE rl.id = p_ronda_id
-  FOR SHARE;
+  -- Mismo orden que los upsert de golpes: la ronda primero, después las filas de la tarjeta FOR UPDATE. Al usar se
+  -- marca el sello en la ronda: se toma FOR NO KEY UPDATE desde el principio (subirlo después, con un upsert esperando
+  -- con la ronda FOR SHARE, sería un deadlock). Descartar no escribe la ronda: FOR SHARE.
+  IF p_usar THEN
+    SELECT rl.estado, rl.es_demo INTO v_estado, v_es_demo
+    FROM public.rondas_libres rl WHERE rl.id = p_ronda_id FOR NO KEY UPDATE;
+  ELSE
+    SELECT rl.estado, rl.es_demo INTO v_estado, v_es_demo
+    FROM public.rondas_libres rl WHERE rl.id = p_ronda_id FOR SHARE;
+  END IF;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'RONDA_NOT_FOUND' USING ERRCODE = 'P0001';
   END IF;
@@ -277,6 +296,11 @@ BEGIN
   WHERE e.id = d.equipo_id AND e.ronda_id = p_ronda_id;
 
   DELETE FROM public.ronda_libre_golpes_tardios gt WHERE gt.id = ANY (v_aplicar);
+
+  -- El sello: el anotador vigente repinta (su pantalla y su reenvío de Finalizar no pisan lo usado).
+  IF cardinality(v_aplicar) > 0 THEN
+    UPDATE public.rondas_libres SET tardios_usados_at = clock_timestamp() WHERE id = p_ronda_id;
+  END IF;
 
   RETURN jsonb_build_object('estado', 'usado', 'filas', cardinality(v_aplicar), 'omitidos', to_jsonb(v_omitidos));
 END;
