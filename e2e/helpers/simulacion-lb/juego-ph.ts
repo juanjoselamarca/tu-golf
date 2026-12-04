@@ -1,10 +1,12 @@
-import type { Browser, Page } from '@playwright/test'
+import type { Browser, Locator, Page } from '@playwright/test'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { Bitacora, foto, login, nuevoContexto, type Evento } from './base'
+import { Bitacora, EVIDENCIA, foto, login, nuevoContexto, type Evento } from './base'
 import { email, PAREJAS, TARJETAS_PH } from './datos'
 import { esperado } from './esperado'
 import { PAR_LEONES } from './oraculo'
-import { anotarGolpes, asignarGrupo, asignarTees, crearGrupos, entrarATarjeta, finalizar, iniciar, nombrePareja, siguiente, tarjetaDe, toques } from './comun'
+import { anotarGolpes, asignarGrupo, asignarTees, crearGrupos, entrarATarjeta, iniciar, nombrePareja, nombresDeLaSalida, siguiente, tocar, toques } from './comun'
 
 /**
  * Padre-Hijo: 8 parejas (un grupo por pareja; la salida es de 2 parejas con el mismo anotador). El comité escribe el HCP
@@ -62,38 +64,94 @@ export async function armarPadreHijo(p: Page, b: Bitacora, admin: SupabaseClient
   return comites
 }
 
-/** Un anotador del Padre-Hijo anota las 2 parejas de su salida (una pestaña por tarjeta), hoyo a hoyo del 10 al 18. */
+const DIR_V26_PH = join(EVIDENCIA, '..', '..', 'evidencia-v26-ph')
+
+/** La tarjeta de la pareja en la pantalla de la salida (`SharedBallTeamCard`, ancla `tarjeta-del-hoyo-<equipo>`). */
+const tarjetaDeLaPareja = (p: Page, id: string): Locator => p.locator('[id^="tarjeta-del-hoyo-"]').filter({ hasText: nombrePareja(id) })
+
+/** Captura a `ancho` px en claro y oscuro (diseño v26, ScorerPH). */
+async function capturarPH(p: Page, nombre: string, ancho = 390) {
+  mkdirSync(DIR_V26_PH, { recursive: true })
+  if (ancho !== 390) { await p.setViewportSize({ width: ancho, height: 844 }); await p.waitForTimeout(300) }
+  const antes = await p.evaluate(() => document.documentElement.getAttribute('data-theme'))
+  for (const tema of ['light', 'dark']) {
+    await p.evaluate((t) => document.documentElement.setAttribute('data-theme', t), tema)
+    await p.waitForTimeout(300)
+    await p.screenshot({ path: join(DIR_V26_PH, `${nombre}-${ancho}-${tema}.png`) })
+  }
+  await p.evaluate((t) => { if (t) document.documentElement.setAttribute('data-theme', t) }, antes)
+  if (ancho !== 390) { await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(300) }
+}
+
+/**
+ * Un anotador del Padre-Hijo anota las 2 parejas de su salida en UNA pantalla (diseño v26): un hoyo y un «Siguiente»
+ * para las dos, cada pareja con su − / +, y «Finalizar <pareja>» al pie de cada tarjeta. La salida 1 además recarga sin
+ * señal en el hoyo 13 (las dos parejas abren igual) y deja las capturas de diseño.
+ */
 export async function jugarSalida(browser: Browser, b: Bitacora, ev: Evento, salida: number) {
   const parejas = PAREJAS.filter((x) => x.salida === salida)
   const anotador = parejas[0].anotador
   const rol = `anotador ${anotador} (salida ${salida} del Padre-Hijo)`
   const ctx = await nuevoContexto(browser, b, `anotador-${anotador}-ph`)
   const fotoBase = `6${salida}-ph-salida${salida}`
+  const paso = (que: string) => b.log(`${rol}: ${que}`)
+  const conCapturas = salida === 1
   try {
     const pag = await ctx.newPage(); await login(pag, email(anotador)); await pag.close()
-    const paginas: Page[] = []
-    for (const [i, pa] of parejas.entries()) {
-      const { p, n } = await entrarATarjeta(ctx, b, ev, rol, nombrePareja(pa.id), i === 0 ? fotoBase : undefined)
-      toques.push({ rol, tarea: `portada → tarjeta de ${pa.id}`, n })
-      paginas.push(p)
+    const { p, n } = await entrarATarjeta(ctx, b, ev, rol, nombresDeLaSalida(parejas.map((x) => nombrePareja(x.id))), fotoBase)
+    toques.push({ rol, tarea: `portada → salida (${parejas.map((x) => x.id).join(' + ')})`, n })
+    for (const pa of parejas) await tarjetaDeLaPareja(p, pa.id).waitFor({ timeout: 20_000 }).catch(() => {})
+    const visibles = await Promise.all(parejas.map((pa) => tarjetaDeLaPareja(p, pa.id).isVisible().catch(() => false)))
+    if (visibles.some((v) => !v)) {
+      b.hallazgo({ sev: 'P0', rol, que: `La salida ${salida} (misma hora, mismo anotador) no muestra las dos parejas en una pantalla (${parejas.map((pa, i) => `${pa.id} ${visibles[i] ? 'sí' : 'no'}`).join(', ')})`, evidencia: `${fotoBase}-tarjeta.png` })
+      throw new Error('sin las dos parejas en la pantalla de la salida')
     }
+    paso('las dos parejas en una pantalla')
+    if (conCapturas) await capturarPH(p, 'ph-salida-inicio')
+
     for (let h = 0; h < 9; h++) {
       const cont = { n: 0 }
-      for (const [i, pa] of parejas.entries()) {
-        const p = paginas[i]
-        await p.bringToFront()
-        if (i > 0) cont.n++ // cambiar de tarjeta = un toque (volver a la otra pestaña/tarjeta)
-        await anotarGolpes(tarjetaDe(p, null), TARJETAS_PH[pa.id][h], PAR_LEONES[9 + h], cont)
-        if (h === 0) await foto(p, `${fotoBase}-${pa.id}-h10`)
-        if (h < 8) await siguiente(p, cont)
+      if (conCapturas && h === 3) {
+        // Sin señal desde el hoyo 13: recarga y la salida abre igual con las dos parejas y lo anotado.
+        await ctx.setOffline(true)
+        await p.reload({ waitUntil: 'domcontentloaded' }).catch((err) => paso(`recarga sin señal: ${String(err).slice(0, 120)}`))
+        await p.getByText(/^Cargando|^Preparando/).first().waitFor({ state: 'hidden', timeout: 20_000 }).catch(() => {})
+        await p.waitForTimeout(1500)
+        const ok = await Promise.all(parejas.map((pa) => tarjetaDeLaPareja(p, pa.id).isVisible().catch(() => false)))
+        await foto(p, `${fotoBase}-sin-senal-recarga`)
+        if (ok.some((v) => !v)) b.hallazgo({ sev: 'P0', rol, que: `Sin señal, al recargar la salida del Padre-Hijo no abre con las dos parejas`, evidencia: `${fotoBase}-sin-senal-recarga.png` })
+        else paso('sin señal + recarga: abre con las dos parejas')
       }
-      toques.push({ rol, tarea: `anotar hoyo ${10 + h} (2 parejas)`, n: cont.n })
+      if (conCapturas && h === 5) { await ctx.setOffline(false); await p.waitForTimeout(3000); paso('vuelve la señal en el hoyo 15') }
+      for (const pa of parejas) await anotarGolpes(tarjetaDeLaPareja(p, pa.id), TARJETAS_PH[pa.id][h], PAR_LEONES[9 + h], cont)
+      if (h === 0) await foto(p, `${fotoBase}-h10`)
+      if (conCapturas && h === 3) { await capturarPH(p, 'ph-salida-h13'); await capturarPH(p, 'ph-salida-h13', 360) }
+      toques.push({ rol, tarea: `anotar hoyo ${10 + h} (2 parejas, una pantalla)`, n: cont.n })
+      if (h < 8) await siguiente(p, { n: 0 })
     }
+    // Cada pareja se finaliza en SU tarjeta: la primera queda «Tarjeta finalizada» y la pantalla sigue con la otra.
     for (const [i, pa] of parejas.entries()) {
       const cf = { n: 0 }
-      await finalizar(paginas[i], b, rol, cf, `${fotoBase}-${pa.id}-fin`)
+      const ultima = i === parejas.length - 1
+      await tocar(p.getByRole('button', { name: `Finalizar ${nombrePareja(pa.id)}`, exact: true }), cf)
+      await p.waitForTimeout(600)
+      if (conCapturas && i === 0) await capturarPH(p, 'ph-salida-hoja-finalizar')
+      await tocar(p.getByRole('button', { name: 'Finalizar', exact: true }), cf)
       toques.push({ rol, tarea: `finalizar la tarjeta de ${pa.id}`, n: cf.n })
+      if (!ultima) {
+        const cerrada = await p.getByText('Tarjeta finalizada.').waitFor({ timeout: 30_000 }).then(() => true, () => false)
+        const sigue = p.url().includes('/score-grupo')
+        await foto(p, `${fotoBase}-${pa.id}-fin`)
+        if (!cerrada || !sigue) b.hallazgo({ sev: 'P0', rol, que: `Finalizar ${pa.id} con la otra pareja en juego: «Tarjeta finalizada» ${cerrada}, sigue en la pantalla ${sigue} (${p.url()})`, evidencia: `${fotoBase}-${pa.id}-fin.png` })
+        else paso(`${pa.id} finalizada; la pantalla sigue con la otra pareja`)
+        if (conCapturas) await capturarPH(p, 'ph-salida-una-finalizada')
+      }
     }
+    const aterriza = await p.waitForURL(/finished=true/, { timeout: 30_000 }).then(() => true, () => false)
+    await p.waitForTimeout(2000)
+    await foto(p, `${fotoBase}-tras-finalizar`)
+    if (!aterriza) b.hallazgo({ sev: 'P1', rol, que: `Al finalizar la última pareja de la salida no aterriza en la tarjeta finalizada: ${p.url()}`, evidencia: `${fotoBase}-tras-finalizar.png` })
+    else paso(`tras finalizar → ${p.url()}`)
   } catch (e) {
     b.hallazgo({ sev: 'P0', rol, que: `El anotador no pudo terminar la salida ${salida}: ${String(e).slice(0, 220)}`, evidencia: `${fotoBase}-error.png` })
     for (const pg of ctx.pages()) await foto(pg, `${fotoBase}-error`).catch(() => {})
