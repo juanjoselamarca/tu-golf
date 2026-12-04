@@ -128,14 +128,17 @@ export function filaDeLosHoyos(e: Pick<EdicionDelTorneo, 'holeCount' | 'hoyoInic
 /**
  * Guarda solo los hoyos (selector «Hoyos» de Preparar). Solo en borrador y sin golpes anotados (la misma regla que
  * `estructuraDelTorneoBloqueada`): el estado va en el UPDATE, así que un torneo que otra pestaña ya abrió no cambia.
- * Devuelve false si hay golpes, si la base lo rechazó o si no tocó ninguna fila.
+ * 'con-golpes' si ya hay golpes anotados (o no se pudo saber); 'rechazado' si la base falló o no tocó ninguna fila.
+ * Solo se mira hole_scores: las tarjetas de equipo (ronda_equipos) nacen al INICIAR, así que un borrador no las tiene.
  */
+export type ResultadoDeGuardarHoyos = 'ok' | 'con-golpes' | 'rechazado'
+
 export async function guardarHoyosDelTorneo(
   supabase: Cliente,
   torneoId: string,
   e: Pick<EdicionDelTorneo, 'holeCount' | 'hoyoInicio' | 'format'>,
-): Promise<boolean> {
-  if (await torneoTieneGolpes(supabase, torneoId)) return false
+): Promise<ResultadoDeGuardarHoyos> {
+  if (await torneoTieneGolpes(supabase, torneoId)) return 'con-golpes'
   const { data, error } = await supabase
     .from('tournaments')
     .update(filaDeLosHoyos(e))
@@ -144,7 +147,7 @@ export async function guardarHoyosDelTorneo(
     .select('id')
   if (error) {
     await captureError(error, { context: 'torneo.preparar.hoyos', meta: { torneoId } })
-    return false
+    return 'rechazado'
   }
-  return (data ?? []).length > 0
+  return (data ?? []).length > 0 ? 'ok' : 'rechazado'
 }

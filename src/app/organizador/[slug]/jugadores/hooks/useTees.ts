@@ -8,7 +8,7 @@ import { useState, useCallback, useEffect } from 'react'
 import { createClient } from '@/lib/supabase'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 import { getTeesElegiblesDelTorneo } from '@/lib/data/course-tees'
-import { fetchCourseHoles, type Client } from '@/lib/data/tournaments/leaderboard'
+import { fetchCourseHolesOLanza, type Client } from '@/lib/data/tournaments/leaderboard'
 import type { CatalogoDeHoyos } from '@/golf/core/hcp-visible-del-inscrito'
 import { captureError } from '@/lib/error-tracking'
 
@@ -40,7 +40,7 @@ export function useTees({
         // El mismo catálogo que lee el inicio del torneo (`fetchContextoHcpDeEquipos`), ordenado por número.
         const [todos, hoyos] = await Promise.all([
           getTeesElegiblesDelTorneo(supabase, courseId),
-          fetchCourseHoles(supabase as unknown as Client, courseId),
+          fetchCourseHolesOLanza(supabase as unknown as Client, courseId),
         ])
         if (!cancelled) {
           setCourseTees(todos)

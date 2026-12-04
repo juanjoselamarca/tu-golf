@@ -159,6 +159,10 @@ export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }
             .catch(() => true)
         }
         onSaved(playerId, guardado)
+        // Si ya se abrió la OTRA casilla de este jugador, nació con el esperado de antes de este guardado: se pone al
+        // día, o su envío sería un 409 falso («Otro cambio llegó primero») que bota lo escrito.
+        const abiertaAhora = sesionRef.current
+        if (abiertaAhora && abiertaAhora.playerId === playerId && abiertaAhora.esperado === esperado) abiertaAhora.esperado = guardado
         if (tarjetaPendiente) {
           pendientes.current.add(playerId)
           showWarning(`${rotulo} guardado, falta su tarjeta`, 'No se alcanzó a ajustar su match. Revisa la señal, toca el número y confirma para reintentar.')

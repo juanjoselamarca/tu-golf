@@ -26,7 +26,7 @@ describe('useHoyosDelTorneo', () => {
   })
 
   it('elegir guarda los hoyos con el formato real y refresca', async () => {
-    guardar.mockResolvedValue(true)
+    guardar.mockResolvedValue('ok')
     const { result } = renderHook(() => useHoyosDelTorneo(ryder, 'draft'))
     await act(() => result.current.elegir(result.current.opciones[0]))
     expect(guardar).toHaveBeenCalledWith({}, 't', { holeCount: 18, hoyoInicio: 1, format: 'match_play' })
@@ -35,11 +35,19 @@ describe('useHoyosDelTorneo', () => {
   })
 
   it('si la base lo rechaza, vuelve a lo guardado y avisa', async () => {
-    guardar.mockResolvedValue(false)
+    guardar.mockResolvedValue('rechazado')
     const { result } = renderHook(() => useHoyosDelTorneo(ryder, 'draft'))
     await act(() => result.current.elegir(result.current.opciones[0]))
     expect(result.current.actual.label).toBe('Hoyos 1-9')
     expect(result.current.error).toMatch(/No pudimos/)
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it('con golpes anotados dice por qué, sin invitar a reintentar', async () => {
+    guardar.mockResolvedValue('con-golpes')
+    const { result } = renderHook(() => useHoyosDelTorneo(ryder, 'draft'))
+    await act(() => result.current.elegir(result.current.opciones[0]))
+    expect(result.current.error).toBe('Ya hay golpes anotados: los hoyos no se pueden cambiar.')
     expect(refresh).not.toHaveBeenCalled()
   })
 

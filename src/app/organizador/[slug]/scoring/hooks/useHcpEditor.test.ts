@@ -256,6 +256,21 @@ describe('useHcpEditor', () => {
     expect(showError).not.toHaveBeenCalled()
   })
 
+  it('índice → HCP del mismo jugador con el índice guardándose: el HCP manda como esperado lo recién guardado (sin 409 falso)', async () => {
+    let soltar: (v: { value: number; tarjetaPendiente: boolean }) => void = () => {}
+    updatePlayerHandicap.mockClear()
+    updatePlayerHandicap.mockImplementationOnce(() => new Promise((r) => { soltar = r }))
+    const { result } = renderHook(() => useHcpEditor({ slug: 's', onSaved: vi.fn(), hcpCalcMode: 'whs', course: null, onConflicto: vi.fn() }))
+    act(() => result.current.startEdit('p1', 10))
+    act(() => result.current.setEditValue('12'))
+    act(() => result.current.startEdit('p1', 10, { actual: 14, aIndice: (h) => h + 2 }))
+    expect(result.current.campo).toBe('hcp')
+    await act(async () => { soltar({ value: 12, tarjetaPendiente: false }) })
+    act(() => result.current.setEditValue('15'))
+    await act(async () => { await result.current.save('p1', 'hcp') })
+    expect(updatePlayerHandicap).toHaveBeenLastCalledWith('s', 'p1', 17, 12, expect.anything())
+  })
+
   it('abrir otra fila sin blur (iPhone) guarda la anterior una sola vez, aunque el blur llegue después', async () => {
     updatePlayerHandicap.mockClear()
     updatePlayerHandicap.mockResolvedValueOnce({ value: 12, tarjetaPendiente: false })

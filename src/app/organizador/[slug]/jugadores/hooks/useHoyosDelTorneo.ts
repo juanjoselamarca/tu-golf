@@ -29,11 +29,12 @@ export function useHoyosDelTorneo(tournament: Tournament, status: string) {
     setError(null)
     setElegida(o.valor)
     setGuardando(true)
-    const ok = await guardarHoyosDelTorneo(createClient(), tournament.id, { holeCount: o.holeCount, hoyoInicio: o.hoyoInicio, format: formato })
+    const resultado = await guardarHoyosDelTorneo(createClient(), tournament.id, { holeCount: o.holeCount, hoyoInicio: o.hoyoInicio, format: formato })
     setGuardando(false)
-    if (!ok) {
+    if (resultado !== 'ok') {
       setElegida(null)
-      setError('No pudimos cambiar los hoyos. Intenta nuevamente.')
+      // Con golpes anotados reintentar no sirve: se dice por qué no cambia.
+      setError(resultado === 'con-golpes' ? 'Ya hay golpes anotados: los hoyos no se pueden cambiar.' : 'No pudimos cambiar los hoyos. Intenta nuevamente.')
       return
     }
     router.refresh()

@@ -72,34 +72,34 @@ describe('guardarHoyosDelTorneo', () => {
     return { sb: { from: (tabla: string) => (tabla === 'hole_scores' ? conteo : q) } as never, llamadas }
   }
 
-  it('un borrador con golpes anotados no cambia sus hoyos: false sin escribir', async () => {
+  it('un borrador con golpes anotados no cambia sus hoyos: con-golpes sin escribir', async () => {
     const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, { count: 3, error: null })
-    expect(await guardarHoyosDelTorneo(sb, 't', { holeCount: 9, hoyoInicio: 1, format: 'match_play' })).toBe(false)
+    expect(await guardarHoyosDelTorneo(sb, 't', { holeCount: 9, hoyoInicio: 1, format: 'match_play' })).toBe('con-golpes')
     expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
   })
 
-  it('sin poder contar los golpes se asume que hay: false y se reporta', async () => {
+  it('sin poder contar los golpes se asume que hay: con-golpes y se reporta', async () => {
     const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, { count: null, error: { message: 'x' } })
-    expect(await guardarHoyosDelTorneo(sb, 't', { holeCount: 9, hoyoInicio: 1, format: 'match_play' })).toBe(false)
+    expect(await guardarHoyosDelTorneo(sb, 't', { holeCount: 9, hoyoInicio: 1, format: 'match_play' })).toBe('con-golpes')
     expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
     expect(mockCapture).toHaveBeenCalled()
   })
 
   it('solo escribe en borrador y confirma que tocó la fila', async () => {
     const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null })
-    expect(await guardarHoyosDelTorneo(sb, 't', { holeCount: 9, hoyoInicio: 1, format: 'match_play' })).toBe(true)
+    expect(await guardarHoyosDelTorneo(sb, 't', { holeCount: 9, hoyoInicio: 1, format: 'match_play' })).toBe('ok')
     expect(llamadas).toContainEqual(['update', { hole_count: 9, hoyo_inicio: 1 }])
     expect(llamadas).toContainEqual(['eq', 'status', 'draft'])
   })
 
-  it('un torneo que ya no es borrador no cambia: false', async () => {
+  it('un torneo que ya no es borrador no cambia: rechazado', async () => {
     const { sb } = cliente({ data: [], error: null })
-    expect(await guardarHoyosDelTorneo(sb, 't', { holeCount: 18, hoyoInicio: 1, format: 'match_play' })).toBe(false)
+    expect(await guardarHoyosDelTorneo(sb, 't', { holeCount: 18, hoyoInicio: 1, format: 'match_play' })).toBe('rechazado')
   })
 
-  it('error de la base: false y se reporta', async () => {
+  it('error de la base: rechazado y se reporta', async () => {
     const { sb } = cliente({ data: null, error: { message: 'x' } })
-    expect(await guardarHoyosDelTorneo(sb, 't', { holeCount: 18, hoyoInicio: 1, format: 'match_play' })).toBe(false)
+    expect(await guardarHoyosDelTorneo(sb, 't', { holeCount: 18, hoyoInicio: 1, format: 'match_play' })).toBe('rechazado')
     expect(mockCapture).toHaveBeenCalled()
   })
 })
