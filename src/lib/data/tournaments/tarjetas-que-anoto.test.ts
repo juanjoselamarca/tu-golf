@@ -158,11 +158,19 @@ describe('tarjetas que anoto (frente D, LB Open)', () => {
       { data: [{ id: 'G1', ronda_libre_id: 'r1', name: 'Match 3', tournaments: { id: 'T1', slug: 's', name: 'LB Open' },
         tournament_group_players: [{ player_id: 'p1', jugador_ronda_id: 'j1', players: { status: 'approved' } }] }], error: null },
     ] })
-    const t = await fetchTorneoDeLaTarjeta(c.supabase, 'r1')
+    const t = await fetchTorneoDeLaTarjeta(c.supabase, 'r-sin-lados')
     expect(t?.inscritos).toEqual([{ jugadorRondaId: 'j1', playerId: 'p1', fuera: null, lado: null }])
     expect(c.llamadas[1].columnas).not.toContain('category_id')
     // La lectura sin lados no es silenciosa: queda registrada (warning) para ver un permiso que cambió.
     expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ context: 'scorer.copa.lados', level: 'warning' }))
+  })
+
+  it('fetchTorneoDeLaTarjeta: sin lados, el aviso sale una vez por tarjeta aunque se relea en cada desbloqueo', async () => {
+    const falla = { data: null, error: { code: '42501', message: 'permission denied for column category_id' } }
+    const sinLados = { data: [], error: null }
+    const antes = vi.mocked(captureError).mock.calls.length
+    for (let i = 0; i < 3; i++) await fetchTorneoDeLaTarjeta(clienteFalso({ tournament_groups: [falla, sinLados] }).supabase, 'r-relee')
+    expect(vi.mocked(captureError).mock.calls.length - antes).toBe(1)
   })
 
   it('fetchTorneoDeLaTarjeta: si también falla la lectura sin lados, el error se propaga', async () => {

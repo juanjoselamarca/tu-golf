@@ -125,6 +125,8 @@ export function ladoDelInscrito(torneo: TorneoDeLaTarjetaEnElScorer | null | und
   return torneo?.inscritos?.find((i) => i.jugadorRondaId === jugadorRondaId)?.lado ?? null
 }
 
+const tarjetasSinLadosAvisadas = new Set<string>()
+
 /**
  * El torneo de la tarjeta de grupo `rondaId`; null si es una ronda libre suelta. Un error de la base se PROPAGA:
  * «no pude preguntar» no es «no es de torneo» (viaja en la carga del scorer, `useRondaGrupoData`: si falla, falla la carga
@@ -139,9 +141,13 @@ export async function fetchTorneoDeLaTarjeta(supabase: Lector, rondaId: string):
   if (error && esRechazoDeLaBase(error)) {
     // Sin lados el anotador pierde los colores del equipo: que se sepa (un permiso de columna que cambió en prod).
     const e = error as { code?: string; message?: string }
-    void captureError(new Error(`tarjeta sin lados de la copa: ${e.code ?? ''} ${e.message ?? ''}`.trim()), {
-      context: 'scorer.copa.lados', level: 'warning', meta: { rondaId },
-    })
+    // Una vez por tarjeta y sesión: se relee en cada desbloqueo, y un permiso caído no debe mandar un aviso por cada uno.
+    if (!tarjetasSinLadosAvisadas.has(rondaId)) {
+      tarjetasSinLadosAvisadas.add(rondaId)
+      void captureError(new Error(`tarjeta sin lados de la copa: ${e.code ?? ''} ${e.message ?? ''}`.trim()), {
+        context: 'scorer.copa.lados', level: 'warning', meta: { rondaId },
+      })
+    }
     ;({ data, error } = await leer(COLUMNAS_TORNEO_DE_LA_TARJETA))
   }
   if (error) throw error
