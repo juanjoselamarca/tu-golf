@@ -513,4 +513,19 @@ DO $$ BEGIN
   RAISE NOTICE 'OK grupo colado: tampoco el organizador legítimo (P0003) hasta que se saque';
 END $$;
 
+-- El sello lo lee el scorer con su sesión (leerAnotadorVigente, rol authenticated): sin el privilegio de columna, el
+-- PostgREST da 42501 y el cliente cae al respaldo sin sello (nunca ve lo usado). anon no aplica: tampoco lee
+-- anotador_turno, y el anotador único de una tarjeta de torneo siempre es una cuenta.
+RESET ROLE;
+DO $$ BEGIN
+  IF NOT has_column_privilege('authenticated', 'public.rondas_libres', 'tardios_usados_at', 'SELECT') THEN
+    RAISE EXCEPTION 'FALLA: authenticated no puede leer rondas_libres.tardios_usados_at';
+  END IF;
+  IF has_column_privilege('anon', 'public.rondas_libres', 'anotador_turno', 'SELECT')
+     AND NOT has_column_privilege('anon', 'public.rondas_libres', 'tardios_usados_at', 'SELECT') THEN
+    RAISE EXCEPTION 'FALLA: anon lee el anotador vigente pero no el sello de tardíos';
+  END IF;
+  RAISE NOTICE 'OK privilegios: authenticated lee tardios_usados_at';
+END $$;
+
 ROLLBACK;
