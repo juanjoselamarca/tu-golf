@@ -129,6 +129,14 @@ describe('VistaDeLaSalidaDeCopa — correcciones de la 1ª revisión', () => {
     expect(informar).toHaveBeenLastCalledWith(['M3', 'M4'])
   })
 
+  it('una tarjeta traspasada que aún entrega su cola cuenta como abierta: salir la dejaría con golpes sin entregar', () => {
+    const informar = vi.fn()
+    render(<VistaDeLaSalidaDeCopa ancla="M3" slug="lb" tarjetas={TARJETAS}
+      motores={[motor('M3', ['a3', 'b3']), motor('M4', ['a4', 'b4'], { tarjeta: { estado: 'entregando', nombre: 'Max' } })]} cerradas={{}}
+      marcarInteraccion={vi.fn()} reubicar={vi.fn()} informarAbiertas={informar} />)
+    expect(informar).toHaveBeenLastCalledWith(['M3', 'M4'])
+  })
+
   it('una tarjeta que anota otro teléfono no cuenta como abierta', () => {
     const informar = vi.fn()
     render(<VistaDeLaSalidaDeCopa ancla="M3" slug="lb" tarjetas={TARJETAS}

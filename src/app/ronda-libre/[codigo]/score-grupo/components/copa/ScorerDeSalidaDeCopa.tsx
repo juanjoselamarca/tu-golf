@@ -96,9 +96,9 @@ export function VistaDeLaSalidaDeCopa({ ancla, slug, tarjetas, motores: enMontaj
   const abiertos = motores.filter(m => abierta(m, cerradas))
 
   const algunaCargando = motores.some(m => (m.loading || (!m.ronda && !m.loadError)) && !cerradas[m.codigo])
-  // Para salir a la copa cuentan también las propias «Sin cargar»: siguen siendo de este teléfono y sin cerrar, y salir
-  // las dejaría atrás (solo una tarjeta que anota otro es ajena).
-  const propiasPendientes = motores.filter(m => !cerradas[m.codigo] && !m.rondaCerrada && m.tarjeta.estado === 'anota')
+  // Para salir a la copa cuentan también las propias «Sin cargar» y las que se están entregando (traspasada con golpes en
+  // cola): siguen siendo de este teléfono y sin cerrar, y salir las dejaría atrás. Solo una ya entregada es ajena.
+  const propiasPendientes = motores.filter(m => !cerradas[m.codigo] && !m.rondaCerrada && m.tarjeta.estado !== 'desactivado')
   const firmaAbiertas = algunaCargando ? null : propiasPendientes.map(m => m.codigo).join(',')
   useEffect(() => {
     informarAbiertas(firmaAbiertas == null ? null : firmaAbiertas.split(',').filter(Boolean))

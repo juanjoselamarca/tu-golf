@@ -13,8 +13,8 @@ export interface TarjetaCerrada {
 /**
  * ¿Sale de la pantalla cuando el motor de `codigo` quiere navegar? Solo si no queda OTRA tarjeta abierta en la salida
  * (cerrar el Match 3 no saca al anotador del Match 4) o si es por la sesión (`login`: vale para todas).
- * `abiertas`: las que este teléfono anota en pantalla (sin las «En otro teléfono» ni las «Sin cargar»); null mientras
- * no se sabe (cargando): cuentan todas las de la salida.
+ * `abiertas`: las de este teléfono sin cerrar (incluidas las «Sin cargar» y las que entregan su cola; sin las ya
+ * entregadas a otro teléfono); null mientras no se sabe (cargando): cuentan todas las de la salida.
  */
 export function saleDeLaSalida(
   codigos: readonly string[], cerradas: Readonly<Record<string, unknown>>, codigo: string, motivo: MotivoParaNavegar,
