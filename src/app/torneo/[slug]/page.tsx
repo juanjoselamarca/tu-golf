@@ -60,7 +60,7 @@ import { copaDefinida, lineasDeLaCopaParaCompartir } from './en-vivo/formats/cop
 import { CopaCerrada } from './components/CopaCerrada'
 import { CopaEnJuego } from './components/CopaEnJuego'
 import { esParteDeUnEvento } from '@/lib/data/torneos-dos-formatos'
-import { seUnePorSuCuenta, seVeComoEvento } from '@/golf/torneo/dos-formatos'
+import { inscribeElComite, ofreceHojaSoyJugador, seUnePorSuCuenta, seVeComoEvento } from '@/golf/torneo/dos-formatos'
 import { torneoEnVivoDeLaFicha } from '@/lib/data/tournaments/en-vivo-de-la-ficha'
 import { piezasDelCierre, type PiezasDelCierre } from './piezas-del-cierre'
 import { captureError } from '@/lib/error-tracking'
@@ -392,6 +392,8 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
         coverImageUrl={tournament?.cover_image_url ?? null}
         codigo={codigoParaUnirse}
         slug={params.slug}
+        // En un evento inscribe el comité: el estado que se comparte dice «Por jugar», no «Inscripciones abiertas».
+        inscribeElComite={inscribeElComite(enEvento)}
       />
 
       {/* ── Descripción del torneo ── */}
@@ -579,8 +581,9 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
       {!viewer && players.length === 0 && !hayEquipos && !piezas.copa && <TournamentFooter />}
 
       {/* En un torneo de evento no: «Soy jugador» llevaba a unirse (inscribe el comité) y la hoja tapaba la copa. Quien
-          anota llega por «Anotar mi score» (arriba) o por la portada del evento. */}
-      {tournament && !vistaDeEvento && (
+          anota llega por «Anotar mi score» (arriba) o por la portada del evento. Sin saber si es de un evento, solo si
+          «Soy jugador» lleva a anotar (`ofreceHojaSoyJugador`). */}
+      {tournament && ofreceHojaSoyJugador({ enEvento, puedeAnotar: !!scoreHref }) && (
         <TournamentBottomSheet slug={tournament.slug} isLive={isLive} isDemo={!!tournament.es_demo} scoreHref={scoreHref} />
       )}
 

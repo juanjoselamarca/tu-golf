@@ -11,6 +11,8 @@ import {
   nombreEnElEvento,
   pestanasDelEvento,
   seUnePorSuCuenta,
+  inscribeElComite,
+  ofreceHojaSoyJugador,
   seVeComoEvento,
 } from './dos-formatos'
 
@@ -124,6 +126,25 @@ describe('pestanasDelEvento', () => {
       { slug: 'ryder', etiqueta: 'Ryder', actual: false },
       { slug: 'ph', etiqueta: 'Padre-Hijo', actual: true },
     ])
+  })
+})
+
+describe('inscribeElComite (label «Por jugar» en vez de «Inscripciones abiertas»)', () => {
+  it('evento sí → inscribe el comité; suelto → no; sin lectura (null) → se trata como evento', () => {
+    expect(inscribeElComite(true)).toBe(true)
+    expect(inscribeElComite(false)).toBe(false)
+    expect(inscribeElComite(null)).toBe(true)
+  })
+})
+
+describe('ofreceHojaSoyJugador («Soy jugador» nunca lleva a inscribirse en un evento)', () => {
+  it('suelto: siempre; evento: nunca; sin lectura (null): solo si lleva a anotar', () => {
+    expect(ofreceHojaSoyJugador({ enEvento: false, puedeAnotar: false })).toBe(true)
+    expect(ofreceHojaSoyJugador({ enEvento: false, puedeAnotar: true })).toBe(true)
+    expect(ofreceHojaSoyJugador({ enEvento: true, puedeAnotar: false })).toBe(false)
+    expect(ofreceHojaSoyJugador({ enEvento: true, puedeAnotar: true })).toBe(false)
+    expect(ofreceHojaSoyJugador({ enEvento: null, puedeAnotar: false })).toBe(false)
+    expect(ofreceHojaSoyJugador({ enEvento: null, puedeAnotar: true })).toBe(true)
   })
 })
 

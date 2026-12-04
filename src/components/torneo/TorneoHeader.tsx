@@ -73,9 +73,10 @@ function metaLine(p: TorneoHeaderProps): string {
   ].filter(Boolean).join('  ·  ')
 }
 
-/** Chip de estado canónico. `onDark` fuerza el verde brillante sobre el navy
- *  (los tokens `--status-*` están calibrados para superficies claras). */
-function StatusChip({ label, bg, fg, tone, onDark }: { label: string; bg: string; fg: string; tone: string; onDark?: boolean }) {
+/** Chip de estado canónico (cabecera del torneo y portada del evento). `onDark` fuerza el verde brillante sobre el navy
+ *  (los tokens `--status-*` están calibrados para superficies claras). En vivo va con punto y en mayúsculas
+ *  («● EN VIVO», como la píldora de la ronda activa `LiveBadge` y el diseño v26 · 1); el texto del DOM no cambia. */
+export function StatusChip({ label, bg, fg, tone, onDark }: { label: string; bg: string; fg: string; tone: string; onDark?: boolean }) {
   const liveDark = onDark && tone === 'live'
   return (
     <span
@@ -84,6 +85,7 @@ function StatusChip({ label, bg, fg, tone, onDark }: { label: string; bg: string
         padding: '5px 11px', borderRadius: '999px',
         fontSize: '12px', fontWeight: 700, letterSpacing: '0.06em',
         fontFamily: "var(--font-dm-sans, 'DM Sans', sans-serif)",
+        textTransform: tone === 'live' ? 'uppercase' : undefined,
         background: liveDark ? 'rgba(74,222,128,0.14)' : bg,
         color: liveDark ? '#4ade80' : fg,
       }}

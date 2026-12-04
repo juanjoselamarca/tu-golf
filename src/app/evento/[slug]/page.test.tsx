@@ -22,6 +22,8 @@ const consultas: string[] = []
 const columnasDeGrupos: string[] = []
 
 const PUBLICOS = ['open', 'in_progress', 'closed', 'published']
+/** Primera salida de cada torneo por slug (por defecto solo el Padre-Hijo, a las 10:30 de Chile). */
+let salidasPorSlug: Record<string, string> = {}
 
 vi.mock('@/utils/supabase/server', () => ({
   createClient: async () => ({
@@ -48,7 +50,7 @@ vi.mock('@/utils/supabase/server', () => ({
       if (tabla === 'tournament_groups') {
         // Primera salida de cada torneo (portada): el Padre-Hijo sale a las 10:30 de Chile.
         b.then = (res: (v: unknown) => unknown) => Promise.resolve(columnas === 'tournament_id, tee_time' ? {
-          data: torneos.filter(t => t.slug === 'lb-padre-hijo').map(t => ({ tournament_id: t.id, tee_time: '2026-12-10T13:30:00Z' })),
+          data: torneos.filter(t => salidasPorSlug[t.slug as string]).map(t => ({ tournament_id: t.id, tee_time: salidasPorSlug[t.slug as string] })),
           error: null,
         } : {
           data: tarjetasDB.map(t => ({ ronda_libre_id: t.id, name: t.grupo, tournaments: { slug: t.torneoSlug, name: t.torneoSlug } })),
@@ -121,6 +123,7 @@ beforeEach(() => {
   notFound.mockClear()
   captureError.mockClear()
   columnasDeGrupos.length = 0
+  salidasPorSlug = { 'lb-padre-hijo': '2026-12-10T13:30:00Z' }
   vi.useRealTimers()
 })
 
@@ -180,18 +183,39 @@ describe('/evento/[slug]', () => {
     expect(paneles.map(p => p.textContent)).toEqual(['Panel de Ryder Junior vs Senior', 'Panel de Padre-Hijo'])
   })
 
-  it('antes del evento: la ficha para inscribirse y sin «Entrar» (todavía no hay tarjetas)', async () => {
+  it('antes del evento: la ficha, sin «Entrar» (todavía no hay tarjetas); cada uno con su hora o «Por jugar»', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-12-01T15:00:00Z'))
     await renderPortada()
     expect(screen.getAllByTestId('portada-boton')).toHaveLength(2)
     expect(screen.queryByTestId('portada-en-vivo')).toBeNull()
     expect(screen.queryByTestId('portada-entrar-para-anotar')).toBeNull()
-    // A la Ryder le falta la hora: mismo tratamiento en los dos (pastilla a la derecha), la hora del PH en su bajada.
-    expect(screen.queryByLabelText(/^Sale a las/)).toBeNull()
+    // Una sola hora: el PH la lleva a la derecha; la Ryder, sin hora, la pastilla «Por jugar» (cada tarjeta lo suyo).
     const [ryder, ph] = screen.getAllByTestId('portada-boton')
-    expect(ph.textContent).toContain('Scramble neto · hoyos 10-18 · 10:30')
+    expect(within(ph).getByLabelText('Sale a las 10:30').textContent).toBe('10:30')
+    expect(ph.textContent).not.toContain('· 10:30')
+    expect(within(ryder).getByTestId('portada-pastilla').textContent).toBe('Por jugar')
     expect(ryder.textContent).not.toContain('10:30')
+  })
+
+  it('en el evento un torneo con inscripciones abiertas nunca dice «Inscripciones abiertas» (inscribe el comité)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-01T15:00:00Z'))
+    salidasPorSlug = {}
+    await renderPortada()
+    expect(screen.queryByText('Inscripciones abiertas')).toBeNull()
+    expect(screen.getAllByTestId('portada-pastilla').map(p => p.textContent)).toEqual(['Por jugar', 'Por jugar'])
+    expect(screen.queryByLabelText(/^Sale a las/)).toBeNull()
+  })
+
+  it('los dos con hora: cada uno la suya a la derecha, sin pastillas', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-01T15:00:00Z'))
+    salidasPorSlug = { 'lb-ryder': '2026-12-10T11:00:00Z', 'lb-padre-hijo': '2026-12-10T13:30:00Z' }
+    await renderPortada()
+    expect(screen.getByLabelText('Sale a las 08:00')).toBeTruthy()
+    expect(screen.getByLabelText('Sale a las 10:30')).toBeTruthy()
+    expect(screen.queryByTestId('portada-pastilla')).toBeNull()
   })
 
   it('Ryder en juego y Padre-Hijo por jugar con hora: la hora a la derecha del Padre-Hijo (diseño v26 · 1)', async () => {
@@ -215,6 +239,10 @@ describe('/evento/[slug]', () => {
       // La tarjeta entera es el enlace al en vivo (diseño v26 · 1): nombre, pastilla, chevron y el marcador adentro.
       expect(vivos[0].textContent).toContain('Ryder')
       expect(vivos[0].textContent).toContain('En vivo')
+      // La pastilla canónica (StatusChip): punto + mayúsculas, «● EN VIVO» como el diseño v26 · 1.
+      const chip = within(vivos[0]).getByTestId('portada-pastilla').firstElementChild as HTMLElement
+      expect(chip.style.textTransform).toBe('uppercase')
+      expect(chip.querySelector('span')?.style.borderRadius).toBe('50%')
       expect(vivos[0].querySelector('.sr-only')?.textContent).toBe('Ver en vivo')
       expect(vivos[0].className).toContain('focus-visible:ring-2')
       expect(await within(vivos[0]).findByTestId('portada-marcador-copa')).toBeTruthy()

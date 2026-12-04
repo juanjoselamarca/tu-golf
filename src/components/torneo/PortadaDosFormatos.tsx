@@ -11,11 +11,12 @@ import { buttonClassName, FOCO_VISIBLE } from '@/components/ui/button-classes'
 import { formatDate } from '@/lib/format'
 import { loginUrl } from '@/lib/auth/login-url'
 import { badgeDelTorneo } from '@/golf/tournament-status'
-import { bajadaDelTorneo, botonAbierto, mismaFechaDeInicio, nombreEnElEvento } from '@/golf/torneo/dos-formatos'
+import { bajadaDelTorneo, mismaFechaDeInicio, nombreEnElEvento } from '@/golf/torneo/dos-formatos'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import { cleanCourseName } from '@/components/course-selector/nombre-cancha'
 import { SelloDelEvento } from '@/components/torneo/CabeceraDelEvento'
+import { StatusChip } from '@/components/torneo/TorneoHeader'
 import { MarcadorDeLaCopaEnVivo } from '@/components/torneo/MarcadorDeLaCopaEnVivo'
 import {
   entradaDelTorneo, ofrecerEntrarParaAnotar, type AccionDeLaEntrada, type EntradaDelTorneo, type TarjetaQueAnotaEnElEvento,
@@ -72,36 +73,28 @@ const panelAltoLibre: CSSProperties = {
   overflowWrap: 'anywhere',
 }
 
-/** Lo que cada tarjeta necesita del evento: su nombre (para acortar el del torneo) y las horas de salida. */
 /** «Match Play Neto · Hoyos 1-9» → «Match play neto · hoyos 1-9»: en la portada va en minúscula (diseño v26 · 1). */
 function aMinuscula(texto: string): string {
   const bajo = texto.toLocaleLowerCase('es-CL')
   return bajo.charAt(0).toLocaleUpperCase('es-CL') + bajo.slice(1)
 }
 
+/** Lo que cada tarjeta necesita del evento: su nombre (para acortar el del torneo) y las horas de salida. */
 interface DelEvento {
   nombre: string
   salidas: Record<string, string>
-  /**
-   * La hora de salida va a la derecha de cada torneo por jugar (diseño v26 · 1) solo si TODOS los por jugar la tienen:
-   * si a uno le falta, los dos llevan la pastilla a la derecha y la hora (si hay) en la bajada. Mismo tratamiento en ambos.
-   */
-  horasALaDerecha: boolean
 }
 
-/** ¿El torneo está abierto y por jugar? (lo que decide si su lado derecho es la hora o la pastilla). */
-function porJugar(torneo: TorneoDelEvento, ahora: Date): boolean {
-  return botonAbierto(torneo) && badgeDelTorneo(torneo, ahora, 'player', 'lista').estado === 'por_jugar'
-}
+/** En el evento inscribe el comité: un torneo por jugar dice «Por jugar», nunca «Inscripciones abiertas». */
+const OPCIONES_DEL_EVENTO = { inscribeElComite: true } as const
 
 function ContenidoDelBoton({ torneo, ahora, abierto, conFecha, conFlecha, delEvento }: {
   torneo: TorneoDelEvento; ahora: Date; abierto: boolean; conFecha: boolean; conFlecha: boolean; delEvento: DelEvento
 }) {
-  const badge = badgeDelTorneo(torneo, ahora, 'player', 'lista')
+  const badge = badgeDelTorneo(torneo, ahora, 'player', 'lista', OPCIONES_DEL_EVENTO)
   const salida = horaDeSalidaEnChile(delEvento.salidas[torneo.id])
-  const esPorJugar = abierto && badge.estado === 'por_jugar'
-  // Por jugar: la hora de salida a la derecha en vez de la pastilla (diseño v26 · 1), si todos los por jugar la tienen.
-  const horaALaDerecha = esPorJugar && !!salida && delEvento.horasALaDerecha
+  // Por jugar con hora de salida: la hora a la derecha en vez de la pastilla (diseño v26 · 1). Sin hora, «Por jugar».
+  const horaALaDerecha = abierto && badge.estado === 'por_jugar' && !!salida
   return (
     <>
       <span style={{ flex: 1, minWidth: 0 }}>
@@ -112,7 +105,6 @@ function ContenidoDelBoton({ torneo, ahora, abierto, conFecha, conFlecha, delEve
         <span style={{ display: 'block', marginTop: '4px', fontSize: '14px', color: 'var(--text-2)' }}>
           {aMinuscula(bajadaDelTorneo(torneo))}
           {conFecha && torneo.date_start ? ` · ${formatDate(torneo.date_start, 'short')}` : null}
-          {esPorJugar && salida && !horaALaDerecha ? ` · ${salida}` : null}
         </span>
       </span>
       {/* A la derecha, como en el diseño: la hora de salida (por jugar) o la pastilla de estado. */}
@@ -121,19 +113,11 @@ function ContenidoDelBoton({ torneo, ahora, abierto, conFecha, conFlecha, delEve
           {salida}
         </span>
       ) : (
-        <span
-          style={{
-            flexShrink: 0,
-            padding: '4px 10px',
-            borderRadius: '999px',
-            fontSize: '13px',
-            fontWeight: 600,
-            whiteSpace: 'nowrap',
-            background: abierto ? badge.bg : 'var(--status-draft-bg)',
-            color: abierto ? badge.fg : 'var(--status-draft-fg)',
-          }}
-        >
-          {abierto ? badge.label : 'Todavía no abre'}
+        // La pastilla canónica del estado (en vivo: «● EN VIVO», diseño v26 · 1).
+        <span style={{ flexShrink: 0 }} data-testid="portada-pastilla">
+          {abierto
+            ? <StatusChip label={badge.label} bg={badge.bg} fg={badge.fg} tone={badge.tone} />
+            : <StatusChip label="Todavía no abre" bg="var(--status-draft-bg)" fg="var(--status-draft-fg)" tone="neutral" />}
         </span>
       )}
       {conFlecha && <ChevronRight size={24} strokeWidth={1.75} aria-hidden="true" style={{ flexShrink: 0, color: 'var(--text-2)' }} />}
@@ -175,12 +159,7 @@ function TorneoEnJuego({ torneo, ahora, conFecha, entrada, verEnVivo, delEvento 
 }
 
 export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION, salidas = {} }: Props) {
-  const porJugarDelEvento = [evento.primero, evento.segundo].filter(t => porJugar(t, ahora))
-  const delEvento: DelEvento = {
-    nombre: evento.nombre,
-    salidas,
-    horasALaDerecha: porJugarDelEvento.every(t => !!horaDeSalidaEnChile(salidas[t.id])),
-  }
+  const delEvento: DelEvento = { nombre: evento.nombre, salidas }
   // Fechas distintas (el selector permite «Otras fechas»): la cabecera no afirma una sola; cada botón lleva la suya.
   const mismaFecha = mismaFechaDeInicio(evento.primero.date_start, evento.segundo.date_start)
   const fecha = mismaFecha && evento.primero.date_start ? formatDate(evento.primero.date_start, 'dia-semana') : null

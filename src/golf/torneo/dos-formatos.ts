@@ -28,8 +28,16 @@ export interface TorneoDeLaPortada {
  * «¿Estás jugando?» es vista, no unirse: va con `seVeComoEvento`.
  */
 export function seUnePorSuCuenta(args: { inscribible: boolean; enEvento: EnEvento }): boolean {
-  // `null` (no se pudo leer) cuenta como evento: ofrecer unirse de más manda a alguien a inscribirse donde inscribe el comité.
-  return args.inscribible && args.enEvento === false
+  return args.inscribible && !inscribeElComite(args.enEvento)
+}
+
+/**
+ * ¿Inscribe el comité (torneo de un evento de dos formatos)? `null` (no se pudo leer) cuenta como evento: invitar a
+ * inscribirse de más manda a alguien a hacerlo donde inscribe el comité. Lo usan unirse (`seUnePorSuCuenta`) y el
+ * label del estado («Por jugar» en vez de «Inscripciones abiertas», `badgeDelTorneo`).
+ */
+export function inscribeElComite(enEvento: EnEvento): boolean {
+  return enEvento !== false
 }
 
 /**
@@ -45,6 +53,16 @@ export type EnEvento = boolean | null
  */
 export function seVeComoEvento(enEvento: EnEvento): boolean {
   return enEvento === true
+}
+
+/**
+ * ¿La ficha ofrece la hoja «¿Estás jugando?» (`TournamentBottomSheet`)? Su «Soy jugador» lleva a anotar si el visor ya
+ * tiene dónde (`puedeAnotar`) y si no, a unirse. En un evento no va (`seVeComoEvento`: tapaba la copa); con la lectura
+ * caída (`null`) solo si lleva a anotar: a unirse no, porque en el evento inscribe el comité (`inscribeElComite`).
+ */
+export function ofreceHojaSoyJugador(args: { enEvento: EnEvento; puedeAnotar: boolean }): boolean {
+  if (seVeComoEvento(args.enEvento)) return false
+  return args.puedeAnotar || !inscribeElComite(args.enEvento)
 }
 
 /** Largo máximo del nombre del evento (CHECK torneos_dos_formatos_nombre_check). */
