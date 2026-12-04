@@ -192,10 +192,15 @@ export function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
           <span aria-hidden style={{ flexShrink: 0, fontSize: '11px', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-2)' }}>
             Si terminara ahora
           </span>
-          <span aria-hidden className="num" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', fontVariantNumeric: 'tabular-nums', color: 'var(--text-2)' }}>
-            <span style={{ color: EQUIPO.A.texto, fontWeight: 600 }}>{lados.A.nombre} {puntosDeCopa(marcador.proyectado.A)}</span>
-            {' · '}
-            <span style={{ color: EQUIPO.B.texto, fontWeight: 600 }}>{lados.B.nombre} {puntosDeCopa(marcador.proyectado.B)}</span>
+          {/* Se cortan los nombres, nunca los números: cada equipo es nombre (cede) + puntos (fijo). */}
+          <span aria-hidden className="num" style={{ display: 'flex', alignItems: 'baseline', minWidth: 0, fontVariantNumeric: 'tabular-nums', color: 'var(--text-2)' }}>
+            {(['A', 'B'] as const).map((lado) => (
+              <span key={lado} data-testid={`proyeccion-${lado}`} style={{ display: 'flex', alignItems: 'baseline', gap: '4px', minWidth: 0, color: EQUIPO[lado].texto, fontWeight: 600 }}>
+                {lado === 'B' && <span style={{ flexShrink: 0, color: 'var(--text-2)', fontWeight: 400, whiteSpace: 'pre' }}>{' · '}</span>}
+                <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{lados[lado].nombre}</span>
+                <span data-testid={`proyeccion-puntos-${lado}`} style={{ flexShrink: 0 }}>{puntosDeCopa(marcador.proyectado[lado])}</span>
+              </span>
+            ))}
           </span>
         </p>
       )}

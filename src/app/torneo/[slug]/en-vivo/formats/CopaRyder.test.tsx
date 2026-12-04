@@ -248,12 +248,20 @@ describe('MarcadorDeLaCopa: la leyenda nunca pasa de dos líneas (Fable 3ª vuel
     expect(screen.queryByLabelText(/Si terminara ahora/)).toBeNull()
   })
 
-  it('la proyección va en una sola línea: sin envolver, con «…» si no cabe', () => {
+  it('la proyección va en una sola línea: sin envolver; si no cabe se cortan los nombres, nunca los puntos', () => {
     render(<MarcadorDeLaCopa copa={copa} />)
     const proyeccion = screen.getByTestId('proyeccion-de-la-copa')
     expect(proyeccion.style.whiteSpace).toBe('nowrap')
     expect(proyeccion.style.flexWrap).toBe('')
-    expect((proyeccion.lastElementChild as HTMLElement).style.textOverflow).toBe('ellipsis')
+    for (const lado of ['A', 'B']) {
+      const puntos = screen.getByTestId(`proyeccion-puntos-${lado}`)
+      // El número no se encoge ni vive dentro de un span que corta con «…».
+      expect(puntos.style.flexShrink).toBe('0')
+      for (let el: HTMLElement | null = puntos; el && el !== proyeccion; el = el.parentElement) expect(el.style.textOverflow).not.toBe('ellipsis')
+      // El nombre sí cede.
+      expect((puntos.previousElementSibling as HTMLElement).style.textOverflow).toBe('ellipsis')
+    }
+    expect(screen.getByTestId('proyeccion-puntos-B').textContent).toBe('1')
   })
 })
 
