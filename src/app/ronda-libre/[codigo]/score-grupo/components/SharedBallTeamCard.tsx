@@ -108,7 +108,7 @@ export function SharedBallTeamCard({
         <CabeceraEnLaSalida
           nombre={equipo.nombre} integrantes={integrantes} accion={accion}
           resultado={tot && tot.holesPlayed > 0 ? vsParPrincipal : null}
-          hcp={conChipDeHcp ? <ChipDeHandicap nombre={equipo.nombre} handicap={hcpQueSeMuestra} falta={faltaHcp} onTocar={onHandicap} theme={theme} grande /> : null}
+          chip={conChipDeHcp ? <ChipDeHandicap nombre={equipo.nombre} handicap={hcpQueSeMuestra} falta={faltaHcp} onTocar={onHandicap} theme={theme} grande /> : null}
           theme={theme}
         >
           {tiraDelFoursome}
@@ -237,13 +237,14 @@ export function anclaDeDrives(equipoId: string): string {
  * Cabecera de la pareja en el anotador de la salida (diseño v26): a la izquierda el nombre del equipo (grande, una
  * línea) con su acción («Se retiró») y los nombres de pila; a la derecha cómo va (neto, o gross si no hay neto) y el HCP.
  */
-function CabeceraEnLaSalida({ nombre, integrantes, accion, resultado, hcp, theme, children }: {
+function CabeceraEnLaSalida({ nombre, integrantes, accion, resultado, chip, theme, children }: {
   nombre: string
   integrantes: readonly string[]
   accion?: ReactNode
   /** Contra el par (`formatVsPar`); null = todavía sin hoyos jugados. */
   resultado: number | null
-  hcp: ReactNode
+  /** El chip del hándicap (`ChipDeHandicap`), ya formateado. */
+  chip: ReactNode
   theme: ScorerTheme
   children?: ReactNode
 }) {
@@ -271,7 +272,7 @@ function CabeceraEnLaSalida({ nombre, integrantes, accion, resultado, hcp, theme
             {formatVsPar(resultado)}
           </span>
         )}
-        {hcp}
+        {chip}
       </div>
     </div>
   )
