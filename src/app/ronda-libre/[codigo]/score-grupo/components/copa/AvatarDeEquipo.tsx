@@ -15,11 +15,11 @@ export function AvatarDeEquipo({ nombre, lado, theme }: { nombre: string; lado: 
       aria-hidden="true"
       data-lado={lado ?? 'ninguno'}
       style={{
-        flex: '0 0 auto', width: '44px', height: '44px', borderRadius: '50%', boxSizing: 'border-box',
+        flex: '0 0 auto', width: '40px', height: '40px', borderRadius: '50%', boxSizing: 'border-box',
         border: `3px solid ${lado ? EQUIPO_DE_COPA[lado].relleno : theme.buttonBorder}`,
         background: theme.bg, color: theme.textMuted,
         display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-        fontSize: '14px', fontWeight: 700, letterSpacing: '0.02em',
+        fontSize: '13px', fontWeight: 700, letterSpacing: '0.02em',
       }}
     >
       {getInitials(nombre)}

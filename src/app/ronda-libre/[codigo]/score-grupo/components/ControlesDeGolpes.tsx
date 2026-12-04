@@ -10,7 +10,7 @@ import { puedeSumarGolpe, puedeRestarGolpe } from '@/golf/ronda-libre/golpes-por
  * `sinGolpesQueAnotar`: hoyo ganado por concesión o que ya no se juega: − / + deshabilitados.
  */
 export function ControlesDeGolpes({
-  golpes, sinGolpesQueAnotar, resaltado, pending, onChange, theme, children, despues, estilo,
+  golpes, sinGolpesQueAnotar, resaltado, pending, onChange, theme, children, despues, estilo, anchoBoton = '52px',
 }: {
   /** Golpes anotados en el hoyo (undefined = sin anotar). */
   golpes: number | undefined
@@ -27,6 +27,8 @@ export function ControlesDeGolpes({
   despues?: ReactNode
   /** Ajustes del contenedor (la fila del match va alineada a la derecha). */
   estilo?: CSSProperties
+  /** Ancho de − y + (la fila del match en 360 px los angosta; nunca bajo 44 px). Por defecto 52 px. */
+  anchoBoton?: string
 }) {
   const puedeRestar = !sinGolpesQueAnotar && puedeRestarGolpe(golpes)
   const puedeSumar = !sinGolpesQueAnotar && puedeSumarGolpe(golpes)
@@ -36,7 +38,7 @@ export function ControlesDeGolpes({
         onClick={() => onChange(-1)}
         disabled={!puedeRestar}
         style={{
-          width: '52px', height: '52px', borderRadius: '14px',
+          width: anchoBoton, height: '52px', borderRadius: '14px',
           fontSize: '24px', fontWeight: 300,
           background: resaltado ? 'rgba(196,153,42,0.2)' : 'var(--bg)',
           color: theme.text,
@@ -57,7 +59,7 @@ export function ControlesDeGolpes({
         onClick={() => onChange(1)}
         disabled={!puedeSumar}
         style={{
-          width: '52px', height: '52px', borderRadius: '14px',
+          width: anchoBoton, height: '52px', borderRadius: '14px',
           fontSize: '24px', fontWeight: 600,
           background: pending ? '#d4a843' : theme.gold,
           color: 'var(--brand-dark)',

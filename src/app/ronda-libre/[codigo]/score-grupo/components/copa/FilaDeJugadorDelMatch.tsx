@@ -12,6 +12,8 @@ import type { HoyoDadoDeJugador } from '../../hooks/useHoyoDado'
 import { AvatarDeEquipo } from './AvatarDeEquipo'
 
 const MONO = 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace'
+/** − y + de la fila: 52 px desde 390 px de ancho, 48 px en 360 (nunca bajo 44: uso con guante). */
+const ANCHO_BOTON = 'clamp(44px, 13.4vw, 52px)'
 
 /**
  * Un jugador del match en el anotador de la copa (pantalla 9): anillo de su equipo, nombre, un punto dorado por cada
@@ -46,7 +48,7 @@ export function FilaDeJugadorDelMatch({
   const sinGolpesQueAnotar = golpes == null && (gano || Boolean(noSeJuega))
   const porReemplazar = Boolean(hoyoDado?.golpesPorReemplazar) && golpes != null
   const puntos = golpesQueRecibe > 0 && (
-    <span aria-label={golpesQueRecibe === 1 ? 'Recibe 1 golpe' : `Recibe ${golpesQueRecibe} golpes`} style={{ display: 'inline-flex', gap: '3px', flex: '0 0 auto' }}>
+    <span role="img" aria-label={golpesQueRecibe === 1 ? 'Recibe 1 golpe' : `Recibe ${golpesQueRecibe} golpes`} style={{ display: 'inline-flex', gap: '3px', flex: '0 0 auto' }}>
       {Array.from({ length: golpesQueRecibe }, (_, i) => (
         <span key={i} style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--brand-on-bg)' }} />
       ))}
@@ -56,29 +58,34 @@ export function FilaDeJugadorDelMatch({
   return (
     <div id={anclaDeTarjetaDelHoyo(jugador.id)} style={{ scrollMarginTop: '96px', padding: '12px 0' }}>
       {pending && <AvisoSegundoToque />}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', opacity: dio ? 0.55 : 1 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', opacity: dio ? 0.55 : 1 }}>
         <AvatarDeEquipo nombre={jugador.nombre} lado={jugador.lado} theme={theme} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <span style={{ fontSize: '16px', fontWeight: 600, color: theme.text, overflowWrap: 'anywhere', lineHeight: 1.2 }}>{jugador.nombre}</span>
+            {/* Una línea: un nombre largo se corta con «…», nunca letra a letra. */}
+            <span style={{ fontSize: '16px', fontWeight: 600, color: theme.text, lineHeight: 1.2, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{jugador.nombre}</span>
             {puntos}
-            {accion}
           </div>
-          {hoyoDado && !dio && (
-            <ChipGanaElHoyo
-              gano={gano} porConfirmar={Boolean(hoyoDado.porConfirmar)} onTocar={hoyoDado.onTocar} theme={theme}
-              colorEquipo={jugador.lado ? EQUIPO_DE_COPA[jugador.lado].relleno : undefined}
-            />
+          {((hoyoDado && !dio) || accion) && (
+            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: '6px' }}>
+              {hoyoDado && !dio && (
+                <ChipGanaElHoyo
+                  gano={gano} porConfirmar={Boolean(hoyoDado.porConfirmar)} onTocar={hoyoDado.onTocar} theme={theme}
+                  colorEquipo={jugador.lado ? EQUIPO_DE_COPA[jugador.lado].relleno : undefined}
+                />
+              )}
+              {accion}
+            </div>
           )}
         </div>
         {dio ? (
-          <div aria-label="Dio el hoyo" style={{ minWidth: '56px', minHeight: '52px', marginRight: '60px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div role="img" aria-label="Dio el hoyo" style={{ minWidth: '44px', minHeight: '52px', marginRight: `calc(${ANCHO_BOTON} + 4px)`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <span aria-hidden="true" style={{ fontFamily: MONO, fontSize: '36px', fontWeight: 700, lineHeight: 1, color: theme.scoreDimmed }}>—</span>
           </div>
         ) : (
           <ControlesDeGolpes
             golpes={golpes} sinGolpesQueAnotar={sinGolpesQueAnotar} resaltado={pending || porReemplazar} pending={pending}
-            onChange={onChange} theme={theme} estilo={{ gap: '8px', flex: '0 0 auto' }}
+            onChange={onChange} theme={theme} estilo={{ gap: '4px', flex: '0 0 auto' }} anchoBoton={ANCHO_BOTON}
           >
             {golpes == null && (gano || noSeJuega) ? (
               <HoyoQueNoSeJuega theme={theme} sinTexto compacto />
@@ -86,7 +93,7 @@ export function FilaDeJugadorDelMatch({
               <NumeroVacioDelHoyo par={par} onTocar={() => onChange(0)} theme={theme} compacto />
             ) : (
               <span style={{
-                minWidth: '56px', textAlign: 'center', fontFamily: MONO, fontSize: '42px', fontWeight: 700, lineHeight: 1,
+                minWidth: '44px', textAlign: 'center', fontFamily: MONO, fontSize: '42px', fontWeight: 700, lineHeight: 1,
                 fontVariantNumeric: 'tabular-nums', color: golpes != null ? theme.scoreText : theme.scoreDimmed,
                 ...(porReemplazar ? { background: 'rgba(196,153,42,0.2)', border: '2px solid var(--brand)', borderRadius: '12px', padding: '4px 2px' } : {}),
               }}>

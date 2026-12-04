@@ -12,7 +12,7 @@ describe('AvatarDeEquipo', () => {
     const a = container.firstElementChild as HTMLElement
     expect(a.textContent).toBe('AP')
     expect(a.style.border).toContain(EQUIPO_DE_COPA.A.relleno)
-    expect(a.style.width).toBe('44px')
+    expect(a.style.width).toBe('40px')
     expect(a.getAttribute('aria-hidden')).toBe('true')
   })
 

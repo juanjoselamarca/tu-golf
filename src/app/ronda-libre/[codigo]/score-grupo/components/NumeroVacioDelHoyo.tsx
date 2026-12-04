@@ -20,7 +20,7 @@ export function NumeroVacioDelHoyo({ par, onTocar, theme, compacto }: {
         onClick={onTocar}
         aria-label={`Anotar par ${par}`}
         style={{
-          minWidth: '56px', minHeight: '52px', padding: 0, border: 'none', background: 'transparent', color: theme.scoreDimmed,
+          minWidth: '44px', minHeight: '52px', padding: 0, border: 'none', background: 'transparent', color: theme.scoreDimmed,
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           cursor: 'pointer', touchAction: 'manipulation', userSelect: 'none', fontFamily: 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace',
           fontSize: '36px', fontWeight: 700, lineHeight: 1,
@@ -55,7 +55,7 @@ export function NumeroVacioDelHoyo({ par, onTocar, theme, compacto }: {
  */
 export function HoyoQueNoSeJuega({ theme, sinTexto, compacto }: { theme: ScorerTheme; sinTexto?: boolean; compacto?: boolean }) {
   return (
-    <div style={{ minWidth: compacto ? '56px' : '80px', minHeight: '64px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '2px' }}>
+    <div style={{ minWidth: compacto ? '44px' : '80px', minHeight: compacto ? '52px' : '64px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '2px' }}>
       <span aria-hidden="true" style={{ fontFamily: 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace', fontSize: '36px', fontWeight: 700, lineHeight: 1, color: theme.scoreDimmed }}>—</span>
       {!sinTexto && <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-2)', lineHeight: 1.2 }}>No se juega</span>}
     </div>

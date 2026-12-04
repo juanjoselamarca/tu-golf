@@ -21,7 +21,7 @@ export function TarjetaDeMatch({ numero, estado, theme, children }: {
   return (
     <section
       aria-label={`Match ${numero}: ${estado.texto}`}
-      style={{ background: theme.card, border: `1px solid ${theme.border}`, borderRadius: '16px', padding: '12px 16px 4px', marginBottom: '12px' }}
+      style={{ background: theme.card, border: `1px solid ${theme.border}`, borderRadius: '16px', padding: '12px 12px 4px', marginBottom: '12px' }}
     >
       <header style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '12px' }}>
         <span style={{ fontSize: '13px', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: theme.textMuted, flex: '0 0 auto' }}>
