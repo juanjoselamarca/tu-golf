@@ -15,7 +15,7 @@ import { chipLabelCorto } from './chip-label'
 import { AvisoFaltanGolpes, BORDE_FALTAN_GOLPES, HoyoQueNoSeJuega, NumeroVacioDelHoyo } from './NumeroVacioDelHoyo'
 import { anclaDeTarjetaDelHoyo } from '../hooks/usePasoDeHoyo'
 import type { HoyoDadoDeJugador } from '../hooks/useHoyoDado'
-import { ControlesDeGolpes } from './ControlesDeGolpes'
+import { AvisoSegundoToque, ControlesDeGolpes } from './ControlesDeGolpes'
 import { ChipGanaElHoyo } from './ChipGanaElHoyo'
 
 interface PlayerScoreCardProps {
@@ -187,18 +187,7 @@ export function PlayerScoreCard({
       </div>
 
       {/* A1 anti-toque: aviso cuando hay pending confirm para este jugador/hoyo */}
-      {pending && (
-        <div style={{
-          textAlign: 'center', marginBottom: '8px',
-          fontSize: '11px', fontWeight: 600, color: 'var(--brand-on-bg)',
-          background: 'rgba(196,153,42,0.12)',
-          border: '1px solid rgba(196,153,42,0.35)',
-          borderRadius: '8px', padding: '6px 10px',
-          animation: 'livePulse 1.2s ease-in-out infinite',
-        }}>
-          Toca otra vez para cambiar el score
-        </div>
-      )}
+      {pending && <AvisoSegundoToque />}
 
       {/* Score + controls (dio el hoyo: ni golpes ni − / +) */}
       {hoyoDado?.estado === 'perdio' ? (

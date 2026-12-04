@@ -8,7 +8,28 @@ import { AVISO_FALTAN_GOLPES } from '../hooks/usePasoDeHoyo'
  * que «Siguiente» guardaría sin que nadie lo eligiera. Es un botón: tocarlo anota el par (con − y + anota par−1 y
  * par+1), así cualquier score frecuente se anota con un toque y se confirma con «Siguiente». 80×64 px, legible al sol.
  */
-export function NumeroVacioDelHoyo({ par, onTocar, theme }: { par: number; onTocar: () => void; theme: ScorerTheme }) {
+export function NumeroVacioDelHoyo({ par, onTocar, theme, compacto }: {
+  par: number; onTocar: () => void; theme: ScorerTheme
+  /** Fila del match de la copa: solo el «—» tenue, del ancho de un número (el lector igual dice «Anotar par N»). */
+  compacto?: boolean
+}) {
+  if (compacto) {
+    return (
+      <button
+        type="button"
+        onClick={onTocar}
+        aria-label={`Anotar par ${par}`}
+        style={{
+          minWidth: '56px', minHeight: '52px', padding: 0, border: 'none', background: 'transparent', color: theme.scoreDimmed,
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          cursor: 'pointer', touchAction: 'manipulation', userSelect: 'none', fontFamily: 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace',
+          fontSize: '36px', fontWeight: 700, lineHeight: 1,
+        }}
+      >
+        <span aria-hidden="true">—</span>
+      </button>
+    )
+  }
   return (
     <button
       type="button"
@@ -32,9 +53,9 @@ export function NumeroVacioDelHoyo({ par, onTocar, theme }: { par: number; onToc
  * anotar (el número vacío de al lado sí lo es). Mismo tamaño que el número para que la tarjeta no salte. `sinTexto`: el
  * ganador de un hoyo dado (el chip ya dice «✓ Ganó el hoyo»).
  */
-export function HoyoQueNoSeJuega({ theme, sinTexto }: { theme: ScorerTheme; sinTexto?: boolean }) {
+export function HoyoQueNoSeJuega({ theme, sinTexto, compacto }: { theme: ScorerTheme; sinTexto?: boolean; compacto?: boolean }) {
   return (
-    <div style={{ minWidth: '80px', minHeight: '64px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '2px' }}>
+    <div style={{ minWidth: compacto ? '56px' : '80px', minHeight: '64px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '2px' }}>
       <span aria-hidden="true" style={{ fontFamily: 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace', fontSize: '36px', fontWeight: 700, lineHeight: 1, color: theme.scoreDimmed }}>—</span>
       {!sinTexto && <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-2)', lineHeight: 1.2 }}>No se juega</span>}
     </div>

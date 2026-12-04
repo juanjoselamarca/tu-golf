@@ -76,3 +76,19 @@ export function ControlesDeGolpes({
     </div>
   )
 }
+
+/** A1 anti-toque: el cambio de este jugador en el hoyo espera el segundo toque. */
+export function AvisoSegundoToque() {
+  return (
+    <div style={{
+      textAlign: 'center', marginBottom: '8px',
+      fontSize: '11px', fontWeight: 600, color: 'var(--brand-on-bg)',
+      background: 'rgba(196,153,42,0.12)',
+      border: '1px solid rgba(196,153,42,0.35)',
+      borderRadius: '8px', padding: '6px 10px',
+      animation: 'livePulse 1.2s ease-in-out infinite',
+    }}>
+      Toca otra vez para cambiar el score
+    </div>
+  )
+}
