@@ -20,7 +20,7 @@ import { RONDA_EN_CURSO } from '@/golf/ronda-libre/estado-ronda'
 import { jugadorFueraDelTorneo } from '@/golf/tournament-status'
 import type { EstadoFueraDelRanking } from '@/golf/leaderboard/fuera-del-ranking'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
-import { seAnotanJuntas } from '@/golf/torneo/salidas'
+import { seAnotanJuntas, type TarjetaDeLaSalida } from '@/golf/torneo/salidas'
 import { ladosDeLaCopa } from './copa'
 
 type Lector = Pick<SupabaseClient, 'from'>
@@ -84,6 +84,23 @@ export interface TarjetaQueAnoto {
   torneo: TorneoDeLaTarjeta | null
   /** La cancha (título cuando no es de torneo). */
   cancha: string | null
+  /**
+   * Con qué otras se anota en una pantalla (`pantallasDeLasTarjetas`, la misma regla que el scorer): el formato de la
+   * ronda, el grupo con su hora de salida, su orden y el formato de su torneo. null = ronda libre suelta.
+   */
+  salida?: SalidaDeLaTarjetaQueAnoto | null
+}
+
+/** Lo de una tarjeta de grupo que decide su pantalla de salida (`src/lib/torneo/pantalla-de-la-salida.ts`). */
+export interface SalidaDeLaTarjetaQueAnoto extends TarjetaDeLaSalida {
+  /** `rondas_libres.formato_juego`. */
+  formatoDeLaRonda: string | null
+  /** `tournament_groups.id`. */
+  grupoId: string
+  /** `tournament_groups.sort_order`: el orden de salida. */
+  orden: number | null
+  /** Formato real del torneo (`formatoRealDelTorneo`). */
+  formatoDelTorneo: string | null
 }
 
 type FilaGrupo = {
@@ -98,20 +115,35 @@ function torneoDeLaFila(fila: FilaGrupo): TorneoDeLaTarjeta | null {
   return { slug: t.slug, nombre: t.name ?? t.slug, grupo: fila.name ?? null }
 }
 
-/** Los torneos de un conjunto de rondas, por id de ronda. Un error de la base se propaga. */
-async function torneosDeLasRondas(supabase: Lector, rondaIds: readonly string[]): Promise<Map<string, TorneoDeLaTarjeta>> {
-  const porRonda = new Map<string, TorneoDeLaTarjeta>()
+type FilaGrupoDeLaLista = FilaGrupo & { id?: string | null; tee_time?: string | null; sort_order?: number | null }
+type TorneoDeLaFilaDeLaLista = { formato_juego?: string | null; format?: string | null }
+
+/** El grupo de cada ronda: su torneo y su salida (hora, orden, formato del torneo), por id de ronda. Un error de la base se propaga. */
+async function gruposDeLasRondas(supabase: Lector, rondaIds: readonly string[]): Promise<Map<string, { torneo: TorneoDeLaTarjeta; fila: FilaGrupoDeLaLista }>> {
+  const porRonda = new Map<string, { torneo: TorneoDeLaTarjeta; fila: FilaGrupoDeLaLista }>()
   if (rondaIds.length === 0) return porRonda
   const { data, error } = await supabase
     .from('tournament_groups')
-    .select('ronda_libre_id, name, tournaments(slug, name)')
+    .select('id, ronda_libre_id, name, tee_time, sort_order, tournaments(slug, name, formato_juego, format)')
     .in('ronda_libre_id', [...rondaIds])
   if (error) throw error
-  for (const fila of (data ?? []) as unknown as FilaGrupo[]) {
+  for (const fila of (data ?? []) as unknown as FilaGrupoDeLaLista[]) {
     const torneo = torneoDeLaFila(fila)
-    if (fila.ronda_libre_id && torneo) porRonda.set(fila.ronda_libre_id, torneo)
+    if (fila.ronda_libre_id && torneo) porRonda.set(fila.ronda_libre_id, { torneo, fila })
   }
   return porRonda
+}
+
+type FilaRondaQueAnoto = { id: string; codigo: string; course_name: string | null; formato_juego?: string | null; hoyo_inicio?: number | null; holes?: number | null }
+
+function salidaDeLaTarjeta(ronda: FilaRondaQueAnoto, fila: FilaGrupoDeLaLista | undefined): SalidaDeLaTarjetaQueAnoto | null {
+  if (!fila?.id) return null
+  const t = (Array.isArray(fila.tournaments) ? fila.tournaments[0] : fila.tournaments) as TorneoDeLaFilaDeLaLista | null
+  return {
+    grupoId: fila.id, teeTime: fila.tee_time ?? null, orden: fila.sort_order ?? null,
+    hoyoInicio: ronda.hoyo_inicio ?? null, holes: ronda.holes ?? null,
+    formatoDeLaRonda: ronda.formato_juego ?? null, formatoDelTorneo: t ? formatoRealDelTorneo(t) : null,
+  }
 }
 
 /** Error con código de PostgREST (`PGRST…`) o de Postgres (SQLSTATE de 5 caracteres): la base contestó y rechazó. */
@@ -274,8 +306,8 @@ export async function fetchTarjetasQueAnoto(
   const { torneoIds } = opciones
   if (torneoIds && torneoIds.length === 0) return []
   const columnas: string = torneoIds
-    ? 'id, codigo, course_name, created_at, tournament_groups!inner(tournament_id)'
-    : 'id, codigo, course_name, created_at'
+    ? 'id, codigo, course_name, created_at, formato_juego, hoyo_inicio, holes, tournament_groups!inner(tournament_id)'
+    : 'id, codigo, course_name, created_at, formato_juego, hoyo_inicio, holes'
   const base = supabase
     .from('rondas_libres')
     .select(columnas)
@@ -288,14 +320,12 @@ export async function fetchTarjetasQueAnoto(
     .order('id', { ascending: true })
     .limit(MAX_TARJETAS_QUE_ANOTO)
   if (error) throw error
-  const filas = (data ?? []) as unknown as Array<{ id: string; codigo: string; course_name: string | null }>
-  const torneos = await torneosDeLasRondas(supabase, filas.map(f => f.id))
-  return ordenarTarjetasQueAnoto(filas.map(f => ({
-    rondaId: f.id,
-    codigo: f.codigo,
-    torneo: torneos.get(f.id) ?? null,
-    cancha: f.course_name,
-  })))
+  const filas = (data ?? []) as unknown as FilaRondaQueAnoto[]
+  const grupos = await gruposDeLasRondas(supabase, filas.map(f => f.id))
+  return ordenarTarjetasQueAnoto(filas.map(f => {
+    const g = grupos.get(f.id)
+    return { rondaId: f.id, codigo: f.codigo, torneo: g?.torneo ?? null, cancha: f.course_name, salida: g ? salidaDeLaTarjeta(f, g.fila) : null }
+  }))
 }
 
 /** Las de torneo primero (el día del evento son las que importan); el resto del orden (reciente arriba) se respeta. */

@@ -12,6 +12,7 @@
  */
 
 import { isMatchPlayFormat, isSharedBallFormat } from '@/golf/formats'
+import { seAnotanJuntas, type TarjetaDeLaSalida } from '@/golf/torneo/salidas'
 import { destinoDeLaTarjetaEnLaCopa } from './match-en-la-copa'
 
 export type TipoDeSalida = 'copa' | 'parejas'
@@ -40,4 +41,53 @@ export function abreLaPantallaDeLaSalida(tipo: TipoDeSalida | null, cuantas: num
   if (tipo === 'copa') return cuantas >= 1
   if (tipo === 'parejas') return cuantas >= 2
   return false
+}
+
+/** Lo que `pantallasDeLasTarjetas` necesita de cada tarjeta que anota (`TarjetaQueAnoto` lo trae). */
+export interface TarjetaConSalida {
+  torneo: { slug: string } | null
+  salida?: (TarjetaDeLaSalida & {
+    formatoDeLaRonda: string | null
+    grupoId: string
+    orden: number | null
+    formatoDelTorneo: string | null
+  }) | null
+}
+
+/** El tipo de pantalla de la tarjeta, con la misma regla que el scorer (`useSalidaDelAnotador`). */
+function tipoDe(t: TarjetaConSalida): TipoDeSalida | null {
+  if (!t.torneo || !t.salida || !formatoConPantallaDeSalida(t.salida.formatoDeLaRonda)) return null
+  return tipoDeSalidaDeLaTarjeta(t.salida.formatoDeLaRonda, { slug: t.torneo.slug, grupoId: t.salida.grupoId, formato: t.salida.formatoDelTorneo ?? undefined })
+}
+
+/** Orden de salida (`sort_order`, después el id del grupo), el mismo de `fetchTarjetasDeMiSalida`. */
+function porOrdenDeSalida(a: TarjetaConSalida, b: TarjetaConSalida): number {
+  const oa = a.salida?.orden ?? Number.POSITIVE_INFINITY, ob = b.salida?.orden ?? Number.POSITIVE_INFINITY
+  if (oa !== ob) return oa < ob ? -1 : 1
+  const ga = a.salida?.grupoId ?? '', gb = b.salida?.grupoId ?? ''
+  return ga < gb ? -1 : ga > gb ? 1 : 0
+}
+
+/**
+ * Las tarjetas que anota alguien, agrupadas en las pantallas que abriría el scorer: un grupo por pantalla de salida
+ * (mismo torneo, mismo tipo, `seAnotanJuntas`, y `abreLaPantallaDeLaSalida`), cada uno en orden de salida; el resto
+ * va de a una. Los grupos respetan el orden de la lista (donde aparece su primera tarjeta). La portada del evento
+ * muestra un botón por grupo, que abre la primera.
+ */
+export function pantallasDeLasTarjetas<T extends TarjetaConSalida>(tarjetas: readonly T[]): T[][] {
+  const grupos: Array<{ tipo: TipoDeSalida | null; tarjetas: T[] }> = []
+  for (const t of tarjetas) {
+    const tipo = tipoDe(t)
+    const junto = tipo == null ? undefined : grupos.find((g) => {
+      const primera = g.tarjetas[0]
+      return g.tipo === tipo && primera.torneo?.slug === t.torneo?.slug && seAnotanJuntas(primera.salida!, t.salida!)
+    })
+    if (junto) junto.tarjetas.push(t)
+    else grupos.push({ tipo, tarjetas: [t] })
+  }
+  return grupos.flatMap((g) => (
+    g.tarjetas.length > 1 && abreLaPantallaDeLaSalida(g.tipo, g.tarjetas.length)
+      ? [[...g.tarjetas].sort(porOrdenDeSalida)]
+      : g.tarjetas.map((t) => [t])
+  ))
 }

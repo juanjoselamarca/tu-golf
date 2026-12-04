@@ -54,10 +54,23 @@ describe('tarjetas que anoto (frente D, LB Open)', () => {
     expect(tarjetas.map(t => t.codigo)).toEqual(['PH01', 'RY01', 'LIB1'])
     expect(tarjetas[0].torneo).toEqual({ slug: 'padre-hijo', nombre: 'Padre-Hijo', grupo: 'Salida 4' })
     expect(tarjetas[2].torneo).toBeNull()
+    expect(tarjetas[2].salida).toBeNull()
     // Solo las que anota (modo admin + admin_user_id) y en curso.
     expect(llamadas[0].filtros).toEqual(expect.arrayContaining([
       ['eq', 'admin_mode', true], ['eq', 'admin_user_id', 'u1'], ['eq', 'estado', 'en_curso'],
     ]))
+  })
+
+  it('trae la salida de cada tarjeta (hora, orden, hoyos, formatos): la portada la agrupa como el scorer', async () => {
+    const { supabase, llamadas } = clienteFalso({
+      rondas_libres: { data: [{ id: 'm3', codigo: 'M3', course_name: null, formato_juego: 'match_play', hoyo_inicio: 1, holes: 9 }], error: null },
+      tournament_groups: { data: [
+        { id: 'g3', ronda_libre_id: 'm3', name: 'Match 3', tee_time: '08:30', sort_order: 3, tournaments: { slug: 'ryder', name: 'Ryder', formato_juego: null, format: 'match_play' } },
+      ], error: null },
+    })
+    const [t] = await fetchTarjetasQueAnoto(supabase, 'u1')
+    expect(t.salida).toEqual({ grupoId: 'g3', teeTime: '08:30', orden: 3, hoyoInicio: 1, holes: 9, formatoDeLaRonda: 'match_play', formatoDelTorneo: 'match_play' })
+    expect(llamadas[1].columnas).toContain('tee_time')
   })
 
   it('sin rondas no pregunta por los grupos', async () => {

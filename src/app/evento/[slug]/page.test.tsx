@@ -11,7 +11,11 @@ let esOrganizador = false
 /** Sesión de quien abre la portada (null = anónimo). */
 let usuario: string | null = null
 /** Tarjetas en curso (`rondas_libres`) con su grupo de torneo. */
-let tarjetasDB: Array<{ id: string; codigo: string; admin_user_id: string; torneoSlug: string; grupo: string }> = []
+let tarjetasDB: Array<{
+  id: string; codigo: string; admin_user_id: string; torneoSlug: string; grupo: string
+  /** La salida del grupo (sin hora = sola) y su orden; el formato y los hoyos salen del torneo. */
+  tee?: string | null; orden?: number
+}> = []
 let fallaTarjetas = false
 /** Error de `auth.getUser()` (null = sin error). */
 let errorAuth: { name: string; status: number } | null = null
@@ -37,13 +41,22 @@ vi.mock('@/utils/supabase/server', () => ({
       if (tabla === 'rondas_libres') {
         b.then = (res: (v: unknown) => unknown) => Promise.resolve(fallaTarjetas
           ? { data: null, error: { message: 'timeout' } }
-          : { data: tarjetasDB.filter(t => t.admin_user_id === quien && delTorneoPedido(t.torneoSlug)).map(t => ({ id: t.id, codigo: t.codigo, course_name: null })), error: null },
+          : { data: tarjetasDB.filter(t => t.admin_user_id === quien && delTorneoPedido(t.torneoSlug)).map(t => {
+            const tor = torneos.find(x => x.slug === t.torneoSlug)
+            return { id: t.id, codigo: t.codigo, course_name: null, formato_juego: tor?.formato_juego ?? 'stroke_play', hoyo_inicio: tor?.hoyo_inicio ?? 1, holes: tor?.hole_count ?? 18 }
+          }), error: null },
         ).then(res)
         return b
       }
       if (tabla === 'tournament_groups') {
         b.then = (res: (v: unknown) => unknown) => Promise.resolve({
-          data: tarjetasDB.map(t => ({ ronda_libre_id: t.id, name: t.grupo, tournaments: { slug: t.torneoSlug, name: t.torneoSlug } })),
+          data: tarjetasDB.map(t => {
+            const tor = torneos.find(x => x.slug === t.torneoSlug)
+            return {
+              id: `g-${t.id}`, ronda_libre_id: t.id, name: t.grupo, tee_time: t.tee ?? null, sort_order: t.orden ?? null,
+              tournaments: { slug: t.torneoSlug, name: t.torneoSlug, formato_juego: tor?.formato_juego ?? 'stroke_play' },
+            }
+          }),
           error: null,
         }).then(res)
         return b
@@ -216,6 +229,25 @@ describe('/evento/[slug]', () => {
       expect(anotar.map(a => [a.closest('section')?.getAttribute('aria-label'), a.textContent, a.getAttribute('href')])).toEqual([
         ['Ryder Junior vs Senior', 'Anotar Match 2', '/ronda-libre/ABC123/score-grupo'],
         ['Padre-Hijo', 'Anotar Salida 4', '/ronda-libre/PH0004/score-grupo'],
+      ])
+    })
+
+    it('anotador de una salida: un botón por pantalla del scorer («Anotar Match 3 y 4» a la primera); la suelta sigue igual', async () => {
+      enJuego()
+      usuario = 'u-anota'
+      tarjetasDB = [
+        { id: 'r4', codigo: 'MATCH4', admin_user_id: 'u-anota', torneoSlug: 'lb-ryder', grupo: 'Match 4', tee: '08:30', orden: 4 },
+        { id: 'r3', codigo: 'MATCH3', admin_user_id: 'u-anota', torneoSlug: 'lb-ryder', grupo: 'Match 3', tee: '08:30', orden: 3 },
+        { id: 'r1', codigo: 'PH0001', admin_user_id: 'u-anota', torneoSlug: 'lb-padre-hijo', grupo: 'P1 Lamarca', tee: '08:10', orden: 1 },
+        { id: 'r2', codigo: 'PH0002', admin_user_id: 'u-anota', torneoSlug: 'lb-padre-hijo', grupo: 'P2 Undurraga', tee: '08:10', orden: 2 },
+        { id: 'r5', codigo: 'PH0005', admin_user_id: 'u-anota', torneoSlug: 'lb-padre-hijo', grupo: 'P5 Ross', tee: '08:30', orden: 5 },
+      ]
+      await renderPortada()
+      const anotar = screen.getAllByTestId('portada-anotar')
+      expect(anotar.map(a => [a.closest('section')?.getAttribute('aria-label'), a.textContent, a.getAttribute('href')])).toEqual([
+        ['Ryder Junior vs Senior', 'Anotar Match 3 y 4', '/ronda-libre/MATCH3/score-grupo'],
+        ['Padre-Hijo', 'Anotar P1 Lamarca y P2 Undurraga', '/ronda-libre/PH0001/score-grupo'],
+        ['Padre-Hijo', 'Anotar P5 Ross', '/ronda-libre/PH0005/score-grupo'],
       ])
     })
 

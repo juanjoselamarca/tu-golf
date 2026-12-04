@@ -5,6 +5,17 @@ import { jugador, MATCHES, PAREJAS } from './datos'
 /** Piezas que comparten las etapas del LB Open: nombres, toques contados y los gestos del organizador y del anotador. */
 
 export const nombreMatch = (k: number) => (MATCHES[k].valor === 2 ? 'Capitanes' : `Match ${k + 1}`)
+/**
+ * El botón de la portada para una salida que se anota en una pantalla (oráculo del caso LB Open, a mano a propósito):
+ * «Match 3 y 4» (lo común una vez) o «P1 Lamarca y P2 Undurraga» (sin palabra común).
+ */
+export function nombresDeLaSalida(nombres: string[]): string {
+  if (nombres.length === 1) return nombres[0]
+  const [a, b] = nombres.map((n) => n.split(' '))
+  if (nombres.length === 2 && a.length > 1 && b.length > 1 && a[0] === b[0]) return `${a[0]} ${a.slice(1).join(' ')} y ${b.slice(1).join(' ')}`
+  return `${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}`
+}
+
 export const nombrePareja = (id: string) => {
   const p = PAREJAS.find((x) => x.id === id)!
   return `${id} ${jugador(p.hijo).nombre.split(' ').pop()}`

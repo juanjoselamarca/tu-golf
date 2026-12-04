@@ -4,7 +4,8 @@
 // cada uno: un anónimo solo la recibe con los dos torneos públicos (si no, 404 como la ficha en borrador); el
 // organizador la ve siempre, con el botón del borrador deshabilitado.
 // Entrada única por link (LB Open 10-dic): con sesión se busca si quien la abre anota una tarjeta de alguno de los dos
-// torneos (`fetchTarjetasQueAnoto`: la regla `anotaLaRonda`, solo sus propias tarjetas). Un anónimo no consulta nada
+// torneos (`fetchTarjetasQueAnoto`: la regla `anotaLaRonda`, solo sus propias tarjetas), un botón por pantalla del
+// scorer (`pantallasDeLasTarjetas`). Un anónimo no consulta nada
 // de quién anota.
 
 import { cache } from 'react'
@@ -14,6 +15,7 @@ import { createClient } from '@/utils/supabase/server'
 import { fetchPortadaPorSlug } from '@/lib/data/torneos-dos-formatos'
 import { fetchTarjetasQueAnoto, rutaDeLaTarjeta } from '@/lib/data/tournaments/tarjetas-que-anoto'
 import { captureError } from '@/lib/error-tracking'
+import { pantallasDeLasTarjetas } from '@/lib/torneo/pantalla-de-la-salida'
 import { esFalloTransitorioDeAuth } from '@/lib/auth/fallo-transitorio-auth'
 import type { TarjetaQueAnotaEnElEvento } from '@/golf/torneo/entrada-del-evento'
 import { PortadaDosFormatos, type QuienMira } from '@/components/torneo/PortadaDosFormatos'
@@ -71,11 +73,13 @@ async function quienMira(...torneos: Array<{ id: string; slug: string }>): Promi
   const slugs = torneos.map(t => t.slug)
   try {
     const leidas = await fetchTarjetasQueAnoto(supabase, user.id, { torneoIds: torneos.map(t => t.id) })
-    const tarjetas: TarjetaQueAnotaEnElEvento[] = leidas.flatMap(t =>
-      t.torneo && slugs.includes(t.torneo.slug)
-        ? [{ torneoSlug: t.torneo.slug, grupo: t.torneo.grupo, href: rutaDeLaTarjeta(t.codigo) }]
-        : [],
-    )
+    // Un botón por pantalla del scorer: las tarjetas de una salida que se anotan juntas van en uno («Anotar Match 3 y 4»).
+    const tarjetas: TarjetaQueAnotaEnElEvento[] = pantallasDeLasTarjetas(leidas.filter(t => t.torneo && slugs.includes(t.torneo.slug)))
+      .map(pantalla => ({
+        torneoSlug: pantalla[0].torneo!.slug,
+        grupos: pantalla.map(t => t.torneo!.grupo),
+        href: rutaDeLaTarjeta(pantalla[0].codigo),
+      }))
     return { userId: user.id, tarjetas, sinLecturaDeTarjetas: false }
   } catch (error) {
     void captureError(error, { context: 'evento.portada.tarjetas_que_anoto', userId: user.id })
