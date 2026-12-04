@@ -1,0 +1,43 @@
+import { describe, it, expect } from 'vitest'
+import { renderHook } from '@testing-library/react'
+import { idsSinTee, useHojaDeInicio } from './useHojaDeInicio'
+import type { PlayerRow } from '@/lib/data/tournaments/players'
+import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
+import type { Player, Tournament, TournamentGroup } from '../types'
+
+const tee = (id: string, nombre: string): CourseTeeRow => ({ id, nombre, genero: 'M', course_rating: 70, slope_rating: 120 } as unknown as CourseTeeRow)
+const fila = (id: string, o: Partial<PlayerRow> = {}): PlayerRow => ({
+  id, tournament_id: 't', user_id: null, category_id: null, player_name: id, handicap_at_registration: 10, status: 'approved',
+  tee_id: null, genero: 'M', profiles: null, categories: null, ...o,
+})
+
+describe('idsSinTee', () => {
+  const tees = [tee('t-azul', 'Azul'), tee('t-blanco', 'Blanco')]
+
+  it('sin tees en la cancha nadie falta', () => {
+    expect(idsSinTee([fila('a')], [], null)).toEqual([])
+  })
+
+  it('el tee propio o el del torneo alcanzan; sin ninguno, falta', () => {
+    const inscritos = [fila('a', { tee_id: 't-azul' }), fila('b'), fila('c', { status: 'withdrawn' })]
+    expect(idsSinTee(inscritos, tees, null)).toEqual(['b'])
+    expect(idsSinTee(inscritos, tees, 'Blanco')).toEqual([])
+  })
+})
+
+describe('useHojaDeInicio', () => {
+  const torneo = { id: 't', name: 'LB', slug: 'lb', course_id: 'c', status: 'draft', format: 'match_play' } as Tournament
+  const jugadores = ['a', 'b'].map((id) => ({ id, player_name: id, handicap_at_registration: 5, status: 'approved', profiles: null, categories: null })) as Player[]
+  const grupos = [{ id: 'g', name: 'Match 1', tee_time: null, sort_order: 0, ronda_libre_id: null, players: [{ id: 'x', player_id: 'a', playerName: 'a' }, { id: 'y', player_id: 'b', playerName: 'b' }] }] as TournamentGroup[]
+
+  it('sin grupos leídos no afirma nada', () => {
+    const { result } = renderHook(() => useHojaDeInicio({ tournament: torneo, players: jugadores, groups: [], gruposCargados: false, inscritosConTee: [], courseTees: [] }))
+    expect(result.current.lista).toBeNull()
+  })
+
+  it('con grupos, la lista sale del motivo de la fuente única', () => {
+    const { result } = renderHook(() => useHojaDeInicio({ tournament: torneo, players: jugadores, groups: grupos, gruposCargados: true, inscritosConTee: [], courseTees: [] }))
+    expect(result.current.lista?.motivo).toBeNull()
+    expect(result.current.lista?.resumen).toBe('2 jugadores · 1 match')
+  })
+})

@@ -476,6 +476,35 @@ describe('useTournamentLifecycle — confirmación con jugadores sin índice', (
     expect(pushMock).toHaveBeenCalledWith('/organizador/test/scoring')
   })
 
+  it('desde la hoja «Iniciar torneo» que ya nombró a los sin índice → sin segundo modal', async () => {
+    fetchMock
+      .mockResolvedValueOnce(respuesta(200, { motivo: null, sinIndice: [{ id: 'p2', nombre: 'Beto' }] }))
+      .mockResolvedValueOnce(respuesta(200, { success: true }))
+    const { result } = renderHook(() => useTournamentLifecycle(buildArgsSizes('stroke_play', [2])))
+    await act(async () => { await result.current.handleStartTournament(['p2']) })
+    expect(confirmMock).not.toHaveBeenCalled()
+    expect(vistosDel(0)).toEqual(['p2'])
+    expect(pushMock).toHaveBeenCalledWith('/organizador/test/scoring')
+  })
+
+  it('el servidor ve un sin índice que la hoja no mostró → se confirma con el modal', async () => {
+    fetchMock
+      .mockResolvedValueOnce(respuesta(200, { motivo: null, sinIndice: [{ id: 'p2', nombre: 'Beto' }] }))
+      .mockResolvedValueOnce(respuesta(200, { success: true }))
+    const { result } = renderHook(() => useTournamentLifecycle(buildArgsSizes('stroke_play', [2])))
+    await act(async () => { await result.current.handleStartTournament([]) })
+    expect(confirmMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('un evento de click como argumento no cuenta como hoja vista', async () => {
+    fetchMock
+      .mockResolvedValueOnce(respuesta(200, { motivo: null, sinIndice: [] }))
+      .mockResolvedValueOnce(respuesta(200, { success: true }))
+    const { result } = renderHook(() => useTournamentLifecycle(buildArgsSizes('stroke_play', [2])))
+    await act(async () => { await result.current.handleStartTournament({ type: 'click' } as unknown as string[]) })
+    expect(confirmMock).toHaveBeenCalledTimes(1)
+  })
+
   it('mientras consulta al servidor el botón dice Preparando, no Iniciando', async () => {
     let soltarGet: (r: unknown) => void = () => {}
     fetchMock.mockReturnValueOnce(new Promise((r) => { soltarGet = r }))

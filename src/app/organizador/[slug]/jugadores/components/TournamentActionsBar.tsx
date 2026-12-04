@@ -6,9 +6,6 @@ import type { CSSProperties } from 'react'
 import { useTecladoAbierto } from '../hooks/useTecladoAbierto'
 import { SITE_URL } from '@/lib/site-url'
 
-/** id del texto con el motivo para no iniciar (lo referencia el botón con aria-describedby). */
-const MOTIVO_ID = 'motivo-no-iniciar'
-
 /** Acción secundaria de la barra (Abrir inscripciones / Compartir link).
  *  Variante nav (DESIGN §5): sin relleno, borde y texto --brand-on-bg (con el
  *  tinte dorado de fondo el texto bajaba a 4,37:1 en claro). */
@@ -38,18 +35,17 @@ interface Props {
   portadaSlug?: string | null
   /** Jugadores APROBADOS (los que reciben tarjeta al iniciar). */
   playersCount: number
-  /** Por qué todavía no se puede iniciar (`motivoParaNoIniciar`), o null si se puede. */
-  motivoNoIniciar: string | null
   starting: boolean
   preparandoInicio: boolean
   closing: boolean
   opening: boolean
   allRoundsClosed: boolean
+  /** Abre la hoja «Iniciar torneo» (`RevisarEIniciarSheet`): ahí se ve qué falta y se inicia. */
   onStart: () => void
   onOpenInscriptions: () => void
   onClose: () => void
   onReopen: () => void
-  /** Altura real de la barra (cambia con el motivo y el ancho): la página la usa de holgura inferior. */
+  /** Altura real de la barra (cambia con el ancho): la página la usa de holgura inferior. */
   onAltura?: (px: number) => void
 }
 
@@ -57,7 +53,7 @@ interface Props {
  *  (draft → abrir inscripciones/iniciar; open → compartir link/iniciar;
  *  in_progress → salida/scoring/cerrar; closed → reabrir/leaderboard). */
 export function TournamentActionsBar({
-  tournamentStatus, slug, portadaSlug = null, playersCount, motivoNoIniciar, starting, preparandoInicio, closing, opening, allRoundsClosed,
+  tournamentStatus, slug, portadaSlug = null, playersCount, starting, preparandoInicio, closing, opening, allRoundsClosed,
   onStart, onOpenInscriptions, onClose, onReopen, onAltura,
 }: Props) {
   const router = useRouter()
@@ -67,7 +63,7 @@ export function TournamentActionsBar({
   // está escribiendo: se esconde (y su alto pasa a 0) mientras dure.
   const tecladoAbierto = useTecladoAbierto()
 
-  // La barra es fija y su alto depende del motivo (largo variable) y de cuántas
+  // La barra es fija y su alto depende de cuántas
   // filas ocupan los botones: se mide en vez de estimarlo, para que nunca tape
   // la última fila de la tabla.
   useEffect(() => {
@@ -103,27 +99,6 @@ export function TournamentActionsBar({
 
   return (
     <div ref={barraRef} className="organizador-barra-acciones" style={{ position: 'fixed', bottom: 0, left: 0, right: 0, background: 'var(--bg)', borderTop: '1px solid var(--border-md)', padding: preInicio ? '10px 16px' : '16px 24px', paddingBottom: `calc(${preInicio ? 22 : 16}px + env(safe-area-inset-bottom, 0px))` /* ≥20: el botón JUGAR del nav sobresale ~15 px hacia arriba */, display: tecladoAbierto ? 'none' : 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: preInicio ? '8px' : '12px', zIndex: 50 }}>
-      {preInicio && motivoNoIniciar && (
-        // El motivo se ve ANTES de apretar "Iniciar" (antes llegaba como toast
-        // del 400 recién al apretarlo). Una línea de texto, sin caja.
-        <p
-          id={MOTIVO_ID}
-          role="status"
-          style={{
-            flexBasis: '100%',
-            maxWidth: '640px',
-            margin: 0,
-            color: 'var(--text-2)',
-            fontSize: '13px',
-            lineHeight: 1.4,
-            textAlign: 'center',
-          }}
-        >
-          <strong style={{ fontWeight: 600, color: 'var(--text)' }}>Aún no puedes iniciar: </strong>
-          {motivoNoIniciar}
-        </p>
-      )}
-
       {preInicio && (
         <div style={{ display: 'flex', gap: '10px', width: '100%', maxWidth: '640px' }}>
           {tournamentStatus === 'draft' ? (
@@ -140,7 +115,7 @@ export function TournamentActionsBar({
               {copied ? '¡Link copiado!' : 'Compartir link'}
             </button>
           )}
-          <BotonIniciar playersCount={playersCount} motivo={motivoNoIniciar} starting={starting} preparando={preparandoInicio} onStart={onStart} />
+          <BotonIniciar playersCount={playersCount} starting={starting} preparando={preparandoInicio} onStart={onStart} />
         </div>
       )}
 
@@ -252,25 +227,23 @@ export function TournamentActionsBar({
 
 
 /**
- * "Iniciar torneo": deshabilitado mientras haya un motivo para no iniciar (el
- * mismo que valida la ruta). El conteo es de jugadores aprobados.
+ * "Iniciar torneo": abre la hoja que revisa qué falta (`RevisarEIniciarSheet`), así que solo se apaga mientras
+ * inicia. El conteo es de jugadores aprobados.
  */
-function BotonIniciar({ playersCount, motivo, starting, preparando, onStart }: {
+function BotonIniciar({ playersCount, starting, preparando, onStart }: {
   playersCount: number
-  motivo: string | null
   starting: boolean
   preparando: boolean
   onStart: () => void
 }) {
-  const habilitado = !motivo && !starting && !preparando
+  const ocupado = starting || preparando
   return (
     <button
-      onClick={onStart}
-      disabled={!habilitado}
-      aria-describedby={motivo ? MOTIVO_ID : undefined}
+      onClick={() => onStart()}
+      disabled={ocupado}
       style={{
-        background: !motivo ? 'var(--brand)' : 'rgba(122,143,168,0.2)',
-        color: !motivo ? '#070d18' : 'var(--text-2)',
+        background: 'var(--brand)',
+        color: '#070d18',
         fontWeight: 700,
         fontSize: '15px',
         lineHeight: 1.25,
@@ -278,7 +251,7 @@ function BotonIniciar({ playersCount, motivo, starting, preparando, onStart }: {
         minHeight: '48px',
         borderRadius: '8px',
         border: 'none',
-        cursor: habilitado ? 'pointer' : 'not-allowed',
+        cursor: ocupado ? 'not-allowed' : 'pointer',
         transition: 'all 200ms',
         // Comparte la fila con la acción secundaria: en 390 px el texto puede
         // partirse en dos líneas antes que empujar la barra a dos filas.

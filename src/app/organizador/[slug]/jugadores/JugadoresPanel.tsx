@@ -35,6 +35,8 @@ import { usePestanaDelPanel } from './hooks/usePestanaDelPanel'
 import { PestanasDelPanel, idDelPanelDePestana, idDeLaPestana } from './components/PestanasDelPanel'
 import { EncabezadoDelPanel } from './components/EncabezadoDelPanel'
 import { EnlaceDelPanel, PasoSinContenido } from './components/PiezasDelPaso'
+import { RevisarEIniciarSheet } from './components/RevisarEIniciarSheet'
+import { useHojaDeInicio } from './hooks/useHojaDeInicio'
 
 import type { Tournament, Category, Player } from './types'
 import { isTeamFormat } from './types'
@@ -111,7 +113,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   const {
     starting, preparandoInicio, closing, opening, allRoundsClosed,
     checkAllRoundsClosed, handleStartTournament,
-    motivoNoIniciar, aprobadosCount,
+    aprobadosCount,
     handleOpenInscriptions, handleRevertToDraft,
     handleCancelTournament, handleCloseTournament,
     handleReopenTournament,
@@ -195,6 +197,10 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
     activo: parejasActivas,
     firma: firmaParejas,
     onGuardado: fetchGroups,
+  })
+
+  const hojaDeInicio = useHojaDeInicio({
+    tournament, players, groups, gruposCargados, inscritosConTee: playersWithTees, courseTees: tees.courseTees,
   })
 
   const conTees = mostrarTees && (
@@ -358,17 +364,25 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
         slug={tournament.slug}
         portadaSlug={portada?.slug ?? null}
         playersCount={aprobadosCount}
-        motivoNoIniciar={motivoNoIniciar}
         starting={starting}
         preparandoInicio={preparandoInicio}
         closing={closing}
         opening={opening}
         allRoundsClosed={allRoundsClosed}
-        onStart={handleStartTournament}
+        onStart={hojaDeInicio.abrir}
         onOpenInscriptions={handleOpenInscriptions}
         onClose={handleCloseTournament}
         onReopen={handleReopenTournament}
         onAltura={setAltoBarra}
+      />
+
+      <RevisarEIniciarSheet
+        abierto={hojaDeInicio.abierta && torneoSinEmpezar(tournamentStatus)}
+        onCerrar={hojaDeInicio.cerrar}
+        lista={hojaDeInicio.lista}
+        ocupado={starting || preparandoInicio}
+        onElegir={(paso) => { hojaDeInicio.cerrar(); irA(paso) }}
+        onIniciar={() => { hojaDeInicio.cerrar(); void handleStartTournament(hojaDeInicio.lista?.sinIndiceIds ?? []) }}
       />
 
       {/* Modales de confirmación (reemplazan window.confirm nativo) */}

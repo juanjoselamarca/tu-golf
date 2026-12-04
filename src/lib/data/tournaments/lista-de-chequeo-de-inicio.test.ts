@@ -1,0 +1,128 @@
+import { describe, it, expect } from 'vitest'
+import { KNOWN_FORMAT_KEYS } from '@/golf/formats'
+import { listaDeChequeoDeInicio } from './lista-de-chequeo-de-inicio'
+import { motivoParaNoIniciarDesdeInscritos, type GrupoParaIniciar } from './motivo-para-no-iniciar'
+
+type Inscrito = {
+  id: string; user_id: string | null; player_name: string; profiles: { name: string; indice: number | null } | null
+  handicap_at_registration: number | null; status: string
+}
+
+const jugador = (id: string, o: Partial<Inscrito> = {}): Inscrito => ({
+  id, user_id: `u-${id}`, player_name: `J ${id}`, profiles: { name: `J ${id}`, indice: 10 },
+  handicap_at_registration: 10, status: 'approved', ...o,
+})
+const grupo = (name: string, ids: string[], o: Partial<GrupoParaIniciar> = {}): GrupoParaIniciar => ({
+  name, ronda_libre_id: null, players: ids.map((player_id) => ({ player_id })), ...o,
+})
+
+/** El Ryder del LB Open: 4 jugadores, 2 matches. */
+const ryder = () => ({
+  format: 'match_play',
+  players: ['a', 'b', 'c', 'd'].map((id) => jugador(id)),
+  groups: [grupo('Match 1', ['a', 'b']), grupo('Match 2', ['c', 'd'])],
+})
+
+const item = (l: ReturnType<typeof listaDeChequeoDeInicio>, clave: string) => l.items.find((i) => i.clave === clave)
+
+describe('listaDeChequeoDeInicio', () => {
+  it('todo listo: nada bloquea y el resumen cuenta jugadores y matches', () => {
+    const l = listaDeChequeoDeInicio(ryder())
+    expect(l.motivo).toBeNull()
+    expect(l.items.some((i) => i.bloquea)).toBe(false)
+    expect(l.resumen).toBe('4 jugadores · 2 matches')
+    expect(item(l, 'matches_completos')?.titulo).toBe('2 matches completos')
+    expect(item(l, 'todos_en_salida')?.ok).toBe(true)
+  })
+
+  it('sin índice avisa con el nombre y no bloquea', () => {
+    const r = ryder()
+    r.players[0] = jugador('a', { profiles: { name: 'Benjamín Ross', indice: null }, handicap_at_registration: null })
+    const l = listaDeChequeoDeInicio({ ...r, hcpCalcMode: 'whs' })
+    const i = item(l, 'indice_y_tee')!
+    expect(i).toMatchObject({ ok: false, bloquea: false, pestana: 'inscritos' })
+    expect(i.detalle).toContain('Benjamín Ross')
+    expect(l.sinIndiceIds).toEqual(['a'])
+    expect(l.motivo).toBeNull()
+  })
+
+  it('sin tee avisa y no bloquea', () => {
+    const l = listaDeChequeoDeInicio({ ...ryder(), sinTeeIds: ['c'] })
+    expect(item(l, 'indice_y_tee')).toMatchObject({ ok: false, bloquea: false })
+    expect(item(l, 'indice_y_tee')?.detalle).toContain('J c')
+  })
+
+  it('un aprobado sin grupo bloquea y lo nombra; un pendiente sin grupo no', () => {
+    const r = ryder()
+    r.players.push(jugador('e'), jugador('f', { status: 'pending' }))
+    const l = listaDeChequeoDeInicio(r)
+    expect(item(l, 'todos_en_salida')).toMatchObject({ ok: false, bloquea: true, detalle: 'J e' })
+    expect(l.items.find((i) => i.clave === 'otro')).toBeUndefined()
+  })
+
+  it('match de 3 bloquea con el motivo de la fuente única', () => {
+    const r = ryder()
+    r.players.push(jugador('e'))
+    r.groups[1] = grupo('Match 2', ['c', 'd', 'e'])
+    const l = listaDeChequeoDeInicio(r)
+    expect(item(l, 'matches_completos')).toMatchObject({ bloquea: true, titulo: 'Matches incompletos' })
+    expect(item(l, 'matches_completos')?.detalle).toBe(l.motivo)
+  })
+
+  it('sin ningún anotador no bloquea (cada jugador anota lo suyo); a medias sí', () => {
+    expect(item(listaDeChequeoDeInicio(ryder()), 'anotador')).toMatchObject({ ok: false, bloquea: false, titulo: 'Sin anotador' })
+    const r = ryder()
+    r.groups[0].anotador_user_id = 'u-a'
+    const l = listaDeChequeoDeInicio(r)
+    expect(item(l, 'anotador')).toMatchObject({ bloquea: true, titulo: 'Falta anotador', pestana: 'grupos' })
+    expect(item(l, 'anotador')?.detalle).toContain('Match 2')
+    r.groups[1].anotador_user_id = 'u-c'
+    expect(item(listaDeChequeoDeInicio(r), 'anotador')).toMatchObject({ ok: true, bloquea: false })
+  })
+
+  it('lo que el motivo frena sin ítem propio va en «otro» con el mismo texto', () => {
+    const l = listaDeChequeoDeInicio({ ...ryder(), torneo: { totalRounds: 2 } })
+    expect(item(l, 'otro')).toMatchObject({ bloquea: true, detalle: l.motivo, pestana: null })
+  })
+
+  it('stroke play no tiene ítem de matches', () => {
+    const l = listaDeChequeoDeInicio({ ...ryder(), format: 'stroke_play' })
+    expect(item(l, 'matches_completos')).toBeUndefined()
+    expect(l.resumen).toBe('4 jugadores · 2 grupos')
+  })
+})
+
+describe('invariante: motivoParaNoIniciar === null ⇔ ningún ítem bloquea', () => {
+  // Combinaciones de formato × armado × anotador × rondas × hoyo de salida: la hoja nunca deja iniciar lo que la
+  // ruta rechaza, ni frena lo que la ruta deja pasar.
+  const armados: Array<{ nombre: string; players: Inscrito[]; groups: GrupoParaIniciar[] }> = [
+    { nombre: 'parejas', players: ['a', 'b', 'c', 'd'].map((id) => jugador(id)), groups: [grupo('G1', ['a', 'b']), grupo('G2', ['c', 'd'])] },
+    { nombre: 'cuartetos', players: ['a', 'b', 'c', 'd'].map((id) => jugador(id)), groups: [grupo('G1', ['a', 'b', 'c', 'd'])] },
+    { nombre: 'uno suelto', players: ['a', 'b', 'c'].map((id) => jugador(id)), groups: [grupo('G1', ['a', 'b'])] },
+    { nombre: 'de a tres', players: ['a', 'b', 'c'].map((id) => jugador(id)), groups: [grupo('G1', ['a', 'b', 'c'])] },
+    { nombre: 'uno solo', players: [jugador('a')], groups: [grupo('G1', ['a'])] },
+    { nombre: 'retirado en grupo', players: [jugador('a'), jugador('b'), jugador('c', { status: 'withdrawn' })], groups: [grupo('G1', ['a', 'b', 'c'])] },
+    { nombre: 'tarjeta incompleta', players: ['a', 'b'].map((id) => jugador(id)), groups: [grupo('G1', ['a', 'b'], { ronda_libre_id: 'r1' })] },
+  ]
+  const anotadores: Array<(g: GrupoParaIniciar[]) => GrupoParaIniciar[]> = [
+    (g) => g,
+    (g) => g.map((x, i) => (i === 0 ? { ...x, anotador_user_id: 'u-a' } : x)),
+    (g) => g.map((x) => ({ ...x, anotador_user_id: 'u-a' })),
+    (g) => g.map((x) => ({ ...x, anotador_user_id: 'u-ajeno' })),
+  ]
+  const torneos = [{}, { totalRounds: 2 }, { hoyoInicio: 10, holeCount: 18 }, { organizerId: 'u-ajeno' }]
+
+  for (const format of [...KNOWN_FORMAT_KEYS, null]) {
+    for (const a of armados) {
+      it(`${format ?? 'sin formato'} · ${a.nombre}`, () => {
+        for (const anot of anotadores) for (const torneo of torneos) {
+          const groups = anot(a.groups)
+          const motivo = motivoParaNoIniciarDesdeInscritos(format, a.players, groups, undefined, torneo)
+          const l = listaDeChequeoDeInicio({ format, players: a.players, groups, torneo })
+          expect(l.motivo).toBe(motivo)
+          expect(l.items.some((i) => i.bloquea)).toBe(motivo !== null)
+        }
+      })
+    }
+  }
+})

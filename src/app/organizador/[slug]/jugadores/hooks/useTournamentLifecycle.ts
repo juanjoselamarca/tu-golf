@@ -10,6 +10,7 @@ import {
   avisoSinIndice,
   CODIGO_CONFIRMAR_SIN_INDICE,
   motivoParaNoIniciarDesdeInscritos,
+  sinIndiceNoVistos,
   type JugadorSinIndice,
 } from '@/lib/data/tournaments/motivo-para-no-iniciar'
 import { inscritoAprobado } from '@/golf/tournament-status'
@@ -206,7 +207,12 @@ export function useTournamentLifecycle({
   // los que el organizador vio. Si entre el GET y el POST alguien quedó sin
   // índice, el servidor responde 409 con la lista nueva y se vuelve a confirmar
   // (un modal por intento, nunca dos seguidos). Sin índice nunca bloquea.
-  const handleStartTournament = async () => {
+  //
+  // `vistosEnLaHoja`: los sin índice que el organizador ya vio nombrados en la hoja «Iniciar torneo» (su botón es
+  // la confirmación). Si el servidor no ve a nadie más, no se pide una segunda; si ve a alguien nuevo, sí.
+  const handleStartTournament = async (vistosEnLaHoja?: readonly string[]) => {
+    // Un `onClick` le pasa el evento: solo cuenta una lista de ids.
+    const vistosAntes = Array.isArray(vistosEnLaHoja) ? vistosEnLaHoja : null
     if (motivoNoIniciar) {
       showError('Aún no se puede iniciar', motivoNoIniciar)
       return
@@ -231,7 +237,8 @@ export function useTournamentLifecycle({
       for (let intento = 0; intento < MAX_CONFIRMACIONES_DE_INICIO; intento++) {
         setPreparandoInicio(false)
         setStarting(false)
-        const ok = await confirm({
+        const yaVisto = intento === 0 && vistosAntes != null && sinIndiceNoVistos(sinIndice, vistosAntes).length === 0
+        const ok = yaVisto || await confirm({
           title: 'Iniciar torneo',
           description: descripcionDeInicio(aprobadosCount, sinIndice, tournament.hcp_calc_mode),
           confirmText: 'Iniciar torneo',

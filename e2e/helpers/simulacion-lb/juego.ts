@@ -74,14 +74,22 @@ async function asignarTees(p: Page, b: Bitacora, claves: string[], torneo: strin
 }
 
 async function iniciar(p: Page, b: Bitacora, nombre: string): Promise<string> {
-  const motivo = (await p.getByRole('status').allTextContents()).join(' | ')
-  const iniciarBtn = p.getByRole('button', { name: /^Iniciar torneo/ })
-  b.log(`${nombre}: iniciar habilitado=${await iniciarBtn.isEnabled()} motivo=${motivo}`)
-  if (await iniciarBtn.isEnabled()) {
-    await iniciarBtn.click()
-    await p.getByRole('button', { name: 'Iniciar torneo', exact: true }).click()
+  // «Iniciar torneo (N jugadores)» abre la hoja que revisa qué falta (v26); su botón «Iniciar torneo» es la confirmación.
+  await p.getByRole('button', { name: /^Iniciar torneo \(/ }).click()
+  const hoja = p.getByRole('dialog', { name: 'Iniciar torneo' })
+  await hoja.getByText(/jugador/).first().waitFor({ timeout: 20_000 }).catch(() => {})
+  const confirmar = hoja.getByRole('button', { name: 'Iniciar torneo', exact: true })
+  const habilitado = await confirmar.isEnabled()
+  const motivo = habilitado ? '' : (await hoja.innerText()).replace(/\s+/g, ' ')
+  b.log(`${nombre}: iniciar habilitado=${habilitado} hoja=${motivo}`)
+  if (habilitado) {
+    await confirmar.click()
+    // Si el servidor ve un sin índice que la hoja no mostró, vuelve a preguntar con el modal de siempre.
+    await p.getByRole('button', { name: 'Iniciar torneo', exact: true }).click({ timeout: 3000 }).catch(() => {})
     await p.getByText(/en curso|En juego/i).first().waitFor({ timeout: 30_000 }).catch(() => {})
     await p.waitForTimeout(2000)
+  } else {
+    await hoja.getByRole('button', { name: 'Cerrar', exact: true }).click()
   }
   return motivo
 }
