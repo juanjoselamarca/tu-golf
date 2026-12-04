@@ -239,7 +239,7 @@ export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION, salidas 
           <p style={{ margin: '24px 0 0' }}>
             <Link
               href={loginUrl(`/evento/${evento.slug}`)}
-              className={buttonClassName({ variant: 'ghost', size: 'lg', fullWidth: true })}
+              className={buttonClassName({ variant: 'nav', size: 'lg', fullWidth: true })}
               data-testid="portada-entrar-para-anotar"
             >
               {COPY_ENTRAR_PARA_ANOTAR}
