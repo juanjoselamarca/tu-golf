@@ -25,7 +25,7 @@ function match(id: string, extra: Partial<MatchEnVivo> = {}): MatchEnVivo {
   }
 }
 const act = (grupoId: string, hoyosJugados: number, ultimaMin: number | null, equipoIds: string[] = []) =>
-  ({ grupoId, hoyosJugados, totalHoyos: 9, ultimaAnotacion: ultimaMin == null ? null : hace(ultimaMin), equipoIds })
+  ({ grupoId, hoyosJugados, partio: hoyosJugados > 0, totalHoyos: 9, ultimaAnotacion: ultimaMin == null ? null : hace(ultimaMin), equipoIds })
 
 describe('textoDelMatchEnLaTorre', () => {
   it('en juego: el equipo del que va arriba con su marcador; parejo, «Iguales»', () => {
