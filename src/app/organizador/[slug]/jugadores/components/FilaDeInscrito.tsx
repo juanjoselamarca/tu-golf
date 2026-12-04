@@ -81,7 +81,8 @@ function ChipDelTee({ p, c, nombre }: { p: Player; c: ContextoDeFila; nombre: st
       opacity: guardando ? 0.6 : 1,
     }}>
       <span aria-hidden style={{ width: 12, height: 12, borderRadius: '50%', flexShrink: 0, boxSizing: 'border-box', ...punto }} />
-      <span>{tee ? conMayuscula(etiquetaDelTee(tee, c.courseTees)) : 'Elegir tee'}</span>
+      {/* «Rojo · Damas» en una línea: partido en dos, el chip doblaba el alto de la fila. */}
+      <span style={{ whiteSpace: 'nowrap' }}>{tee ? conMayuscula(etiquetaDelTee(tee, c.courseTees)) : 'Elegir tee'}</span>
       {editable && (guardando ? <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} /> : <ChevronDown size={14} />)}
       {editable && (
         <select

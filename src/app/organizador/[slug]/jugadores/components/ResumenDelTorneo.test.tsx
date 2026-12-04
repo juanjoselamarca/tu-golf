@@ -11,7 +11,7 @@ describe('filasDelResumen', () => {
     expect(filasDelResumen(ryder, [cat('s', 'Senior'), cat('j', 'Junior')])).toEqual([
       { etiqueta: 'Formato', valor: 'Match Play' },
       { etiqueta: 'Modalidad', valor: 'Neto' },
-      { etiqueta: 'Equipos', valor: 'Junior · Senior' },
+      { etiqueta: 'Equipos', valor: 'Junior · Senior', lados: [{ nombre: 'Junior', color: 'var(--copa-a)' }, { nombre: 'Senior', color: 'var(--copa-b)' }] },
       { etiqueta: 'Fecha', valor: '10 dic 2026' },
     ])
   })

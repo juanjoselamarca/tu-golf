@@ -2,10 +2,16 @@ import Link from 'next/link'
 import { isMatchPlayFormat, resolveFormatoJuego } from '@/golf/formats'
 import { formatLabel, modoDeJuego, nombreDelModo } from '@/golf/core/rules'
 import { ladosDeLaCopa } from '@/lib/data/tournaments/copa'
+import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 import { formatDate } from '@/lib/format'
 import type { Category, Tournament } from '../types'
 
-interface Fila { etiqueta: string; valor: string }
+interface Fila {
+  etiqueta: string
+  valor: string
+  /** Los dos lados de la copa con su color (diseño v26: «● Junior · ● Senior»); el valor queda para el lector. */
+  lados?: Array<{ nombre: string; color: string }>
+}
 
 /** Las filas del resumen de Preparar (diseño v26). Pura para testearla. */
 export function filasDelResumen(tournament: Tournament, categories: ReadonlyArray<Pick<Category, 'id' | 'name'>>): Fila[] {
@@ -20,6 +26,7 @@ export function filasDelResumen(tournament: Tournament, categories: ReadonlyArra
     filas.push({
       etiqueta: lados ? 'Equipos' : 'Categorías',
       valor: lados ? `${lados.A.nombre} · ${lados.B.nombre}` : categories.map((c) => c.name).join(' · '),
+      ...(lados ? { lados: (['A', 'B'] as const).map((l) => ({ nombre: lados[l].nombre, color: EQUIPO_DE_COPA[l].relleno })) } : {}),
     })
   }
   filas.push({ etiqueta: 'Fecha', valor: tournament.date_start ? formatDate(tournament.date_start) : 'Sin fecha' })
@@ -39,7 +46,15 @@ export function ResumenDelTorneo({ tournament, categories }: { tournament: Tourn
             style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 56, padding: '0 16px', textDecoration: 'none', color: 'var(--text)' }}
           >
             <span style={{ color: 'var(--text-2)', fontSize: 16 }}>{f.etiqueta}</span>
-            <span style={{ flex: 1, textAlign: 'right', fontWeight: 600, fontSize: 16, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.valor}</span>
+            <span style={{ flex: 1, textAlign: 'right', fontWeight: 600, fontSize: 16, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {f.lados ? f.lados.map((l, i) => (
+                <span key={l.nombre}>
+                  {i > 0 && ' · '}
+                  <span aria-hidden="true" style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: l.color, marginRight: 6, verticalAlign: 'middle' }} />
+                  {l.nombre}
+                </span>
+              )) : f.valor}
+            </span>
             <span aria-hidden="true" style={{ color: 'var(--text-2)', fontSize: 20 }}>›</span>
           </Link>
         </li>

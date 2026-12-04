@@ -252,9 +252,15 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
 
         {pestana === 'inscritos' && (
           <>
-            {tournament.codigo && (
+            {tournament.codigo && (torneoSinEmpezar(tournamentStatus) ? (
               <TournamentInvitationCard slug={tournament.slug} codigo={tournament.codigo} tournamentName={tournament.name} status={tournamentStatus} portada={portada} />
-            )}
+            ) : (
+              // Ya en juego, el QR de inscripción no es lo primero: queda plegado arriba de la lista (sigue a mano para el link).
+              <details style={{ marginBottom: 12 }}>
+                <summary style={{ minHeight: 44, display: 'flex', alignItems: 'center', cursor: 'pointer', color: 'var(--text-2)', fontSize: 15 }}>Invitación: QR y link</summary>
+                <TournamentInvitationCard slug={tournament.slug} codigo={tournament.codigo} tournamentName={tournament.name} status={tournamentStatus} portada={portada} />
+              </details>
+            ))}
             {tees.errorAlCargar && (
               // Sin los tees no hay HCP que mostrar (quedaría «--» sin explicación): se dice y se ofrece reintentar.
               <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, margin: '0 0 12px', fontSize: 14, color: 'var(--error-fg)' }}>
