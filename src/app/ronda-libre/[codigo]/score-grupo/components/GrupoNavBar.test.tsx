@@ -164,3 +164,35 @@ describe('GrupoNavBar — match play decidido', () => {
     expect(screen.queryByRole('button', { name: 'Finalizar match' })).toBeNull()
   })
 })
+
+// Simulación LB Open (4-dic): en una salida de dos matches, mientras uno dice «Finalizando…» el pie se tragaba el toque
+// en «Siguiente» con cara de botón activo.
+describe('GrupoNavBar — Siguiente con la tarjeta congelada', () => {
+  afterEach(cleanup)
+
+  function pintar(congelada: boolean) {
+    const onNext = vi.fn()
+    render(
+      <GrupoNavBar
+        currentHoleIdx={5} isLastHole={false} canFinalize={false} finalizing={congelada} congelada={congelada}
+        onPrev={() => {}} onNext={onNext} onFinalize={() => {}} theme={SCORER_THEME}
+      />,
+    )
+    return { onNext, boton: screen.getByRole('button', { name: /Siguiente/ }) as HTMLButtonElement }
+  }
+
+  it('congelada: Siguiente se ve inactivo y no responde', () => {
+    const { onNext, boton } = pintar(true)
+    expect(boton.disabled).toBe(true)
+    expect(boton.getAttribute('aria-busy')).toBe('true')
+    fireEvent.click(boton)
+    expect(onNext).not.toHaveBeenCalled()
+  })
+
+  it('inverso: sin congelar, Siguiente responde', () => {
+    const { onNext, boton } = pintar(false)
+    expect(boton.disabled).toBe(false)
+    fireEvent.click(boton)
+    expect(onNext).toHaveBeenCalledTimes(1)
+  })
+})
