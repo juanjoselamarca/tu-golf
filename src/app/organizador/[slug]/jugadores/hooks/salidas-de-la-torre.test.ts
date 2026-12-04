@@ -119,8 +119,20 @@ describe('armarSalidas', () => {
     const [sinLive] = armarSalidas({ ...fuentes, liveLeido: false })
     expect(sinLive.estadoDeTarjeta['1']).toEqual({ tipo: 'en_curso', tras: 6 })
     expect(sinLive.estadoDeTarjeta['2']).toEqual({ tipo: 'sin_anotar', tras: 6, minutos: 30 })
-    const [conLive] = armarSalidas({ ...fuentes, liveLeido: true })
+    const [conLive] = armarSalidas({ ...fuentes, copa: { lados: LADOS, marcador: null, sinMarcador: [], matches: [match('1')] }, liveLeido: true })
     expect(conLive.estado).toEqual({ tipo: 'sin_anotar', tras: 6, minutos: 45 })
+  })
+
+  it('match play sin su match en /live (sin copa): un 4&3 a 9 hoyos que dejó de anotar no es falsa alarma; «Sin partir» sí se alerta', () => {
+    const [s] = armarSalidas({
+      tarjetas: [tarjeta('1', S1), tarjeta('2', hace(50))],
+      actividad: { ahora: AHORA, tarjetas: [act('1', 6, 40), act('2', 0, null)] }, copa: null, liveLeido: true, equipos: [], envios: [],
+    })
+    expect(s.estadoDeTarjeta['1']).toEqual({ tipo: 'en_curso', tras: 6 })
+    const [t] = armarSalidas({
+      tarjetas: [tarjeta('2', hace(50))], actividad: { ahora: AHORA, tarjetas: [act('2', 0, null)] }, copa: null, liveLeido: false, equipos: [], envios: [],
+    })
+    expect(t.estado).toEqual({ tipo: 'sin_partir', minutos: 50 })
   })
 
   it('grupos sin hora de salida: cada uno su salida', () => {

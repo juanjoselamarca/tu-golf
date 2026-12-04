@@ -24,7 +24,11 @@ vi.mock('./useGolpesTardios', () => ({
 const pedirActividad = vi.fn()
 vi.mock('@/lib/data/tournaments/actividad-de-salidas', () => ({ pedirActividadDeSalidas: (s: string) => pedirActividad(s) }))
 const loadLive = vi.fn()
-vi.mock('@/lib/data/tournaments/en-vivo-api', () => ({ loadTorneoEnVivo: (s: string) => loadLive(s) }))
+vi.mock('@/lib/data/tournaments/en-vivo-api', () => ({
+  loadTorneoNeto: (s: string) => loadLive(s),
+  // El /live público de un torneo que esconde el hándicap no trae la copa: la torre no lo usa.
+  loadTorneoEnVivo: () => { throw new Error('la torre lee /neto, no /live') },
+}))
 
 import { ANTIGUEDAD_MAXIMA_DE_LA_TORRE_MS, useTorreDeControl } from './useTorreDeControl'
 
@@ -63,6 +67,7 @@ describe('useTorreDeControl', () => {
     expect(l.salidas[0].estado).toEqual({ tipo: 'en_curso', tras: 4 })
     expect(l.salidas[0].bajada).toEqual(['Ana Pérez, Bea Ross'])
     expect(pedirActividad).toHaveBeenCalledWith('lb')
+    expect(loadLive).toHaveBeenCalledWith('lb')
   })
 
   it('la primera lectura de la actividad falla: error; «Reintentar» vuelve a pedir y queda listo', async () => {

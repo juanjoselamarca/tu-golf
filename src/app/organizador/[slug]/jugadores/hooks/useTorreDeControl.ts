@@ -6,7 +6,9 @@
 // Fuentes (ninguna recalcula golf acá):
 //   · las tarjetas de grupo y su anotador          → `useTarjetasDeGrupo` (la misma lista que el panel de scoring)
 //   · hoyos jugados y último guardado (hora servidor) → `pedirActividadDeSalidas` (ruta del organizador)
-//   · marcador y matches de la copa, neto de parejas → `/live` (público, cacheado en el CDN: el mismo que el espectador)
+//   · marcador y matches de la copa, neto de parejas → `/neto` (`loadTorneoNeto`: el mismo armado del en vivo, compartido
+//     en el servidor cada 10 s, con neto porque el organizador tiene sesión). NO el `/live` público: si el torneo
+//     esconde el hándicap, ese no trae la copa, y sin ella un match decidido 4&3 no se distingue de una tarjeta caída.
 //   · hoyos que llegaron tarde                     → `useGolpesTardios`
 // Refresco: sondeo cada `INTERVALO_TORRE_DE_CONTROL_MS` con la pestaña visible (`useLivePoll`: nunca dos a la vez, nada
 // en segundo plano; nunca Realtime, incidente Leones 04-oct). Un fallo después de una lectura buena conserva la lista,
@@ -16,7 +18,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { useLivePoll } from '@/hooks/ronda/useLivePoll'
-import { loadTorneoEnVivo } from '@/lib/data/tournaments/en-vivo-api'
+import { loadTorneoNeto } from '@/lib/data/tournaments/en-vivo-api'
 import type { TorneoEnVivo } from '@/lib/data/tournaments/en-vivo'
 import { pedirActividadDeSalidas, type ActividadDeSalidas } from '@/lib/data/tournaments/actividad-de-salidas'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
@@ -44,7 +46,7 @@ export type LecturaDeLaTorre =
     salidas: SalidaDeLaTorre[]
     copa: CopaEnVivo | null
     /**
-     * La última lectura falló (la actividad, o `/live` si hay match play) o es más vieja que
+     * La última lectura falló (la actividad, o `/neto` si hay match play) o es más vieja que
      * `ANTIGUEDAD_MAXIMA_DE_LA_TORRE_MS`: lo que se ve puede no estar al día.
      */
     desactualizado: boolean
@@ -80,7 +82,7 @@ export function useTorreDeControl({ slug, tournamentId, activo }: { slug: string
   const [volvioEn, setVolvioEn] = useState<number | null>(null)
   const [fallaActividad, setFallaActividad] = useState(false)
   const [live, setLive] = useState<TorneoEnVivo | null>(null)
-  /** La última lectura de `/live` no fue buena (nunca respondió o dejó de responder). */
+  /** La última lectura de `/neto` no fue buena (nunca respondió o dejó de responder). */
   const [fallaLive, setFallaLive] = useState(false)
   const primera = useRef(true)
   const [reintentando, setReintentando] = useState(false)
@@ -100,7 +102,7 @@ export function useTorreDeControl({ slug, tournamentId, activo }: { slug: string
       void recargarTardios.current()
     }
     primera.current = false
-    const [a, l] = await Promise.all([pedirActividadDeSalidas(slug), loadTorneoEnVivo(slug)])
+    const [a, l] = await Promise.all([pedirActividadDeSalidas(slug), loadTorneoNeto(slug)])
     if (a.estado === 'ok') {
       setActividad(a.actividad)
       setRecibidaEn(Date.now())
@@ -155,7 +157,7 @@ export function useTorreDeControl({ slug, tournamentId, activo }: { slug: string
         tarjetas: listos.tarjetas, actividad, copa: live?.copa ?? null, liveLeido: live != null, equipos: live?.teams ?? [], envios: tardios.envios,
       })
       const viejo = recibidaEn != null && reloj - Math.max(recibidaEn, volvioEn ?? 0) > ANTIGUEDAD_MAXIMA_DE_LA_TORRE_MS
-      // Match play: sin `/live` al día no se sabe si un match ya se decidió, y sus alertas se apagan (`armarSalidas`).
+      // Match play: sin `/neto` al día no se sabe si un match ya se decidió, y sus alertas se apagan (`armarSalidas`).
       // Apagadas en silencio esconderían una tarjeta caída: el aviso lo dice. Los demás formatos no lo necesitan.
       const usaLive = listos.tarjetas.some((t) => isMatchPlayFormat(t.formatoJuego))
       return {
