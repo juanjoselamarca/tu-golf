@@ -66,7 +66,7 @@ describe('TorneoDosFormatosCard', () => {
     expect(items[0]).toContain('Ryder')
     expect(items[1]).toContain('Padre-Hijo')
     expect(screen.getByTestId('dos-formatos-no-compartible')).toBeTruthy()
-    expect(screen.getByText('Ver portada').getAttribute('href')).toBe('/evento/lb-open-x')
+    expect(screen.getByText('Ver portada').getAttribute('href')).toBe('/evento/lb-open-x?portada=1')
     fireEvent.click(screen.getByText('Cambiar orden'))
     expect(d.invertirOrden).toHaveBeenCalled()
     fireEvent.click(screen.getByText('Desvincular'))

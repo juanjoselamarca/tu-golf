@@ -119,11 +119,38 @@ export async function setGroupTeeTime(
   groupId: string,
   teeTime: string | null
 ): Promise<void> {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('tournament_groups')
     .update({ tee_time: teeTime })
     .eq('id', groupId)
+    .select('id')
   if (error) throw new Error(error.message)
+  // Sin permiso (RLS) el update no da error: no toca ninguna fila. Eso no es «guardado».
+  if (!data?.length) throw new Error('No se guardó la hora de salida.')
+}
+
+/**
+ * Fija (o quita, con null) quién anota la tarjeta de esos grupos (`tournament_groups.anotador_user_id`). Antes del
+ * inicio: el inicio lo copia a la tarjeta. Con la tarjeta ya armada se cambia con `cambiarAnotadorDeGrupo`.
+ * No usa esa RPC porque ella exige tarjeta armada, no acepta null ni varios grupos; acá no hay tarjeta que proteger y
+ * el inicio vuelve a validar al anotador (`motivoAnotadores`: inscrito, con cuenta y de la salida).
+ */
+export async function setGroupsAnotador(
+  supabase: SupabaseClient,
+  groupIds: readonly string[],
+  userId: string | null,
+): Promise<void> {
+  if (groupIds.length === 0) return
+  const { data, error } = await supabase
+    .from('tournament_groups')
+    .update({ anotador_user_id: userId })
+    .in('id', [...groupIds])
+    // La tarjeta ya armada tiene su propio anotador: este campo ya no la cambia.
+    .is('ronda_libre_id', null)
+    .select('id')
+  if (error) throw new Error(error.message)
+  // Sin permiso (RLS) o con el torneo ya iniciado no toca ninguna fila y no da error: no es «guardado».
+  if (!data?.length) throw new Error('No se guardó el anotador.')
 }
 
 /**

@@ -5,7 +5,7 @@ import { motivoParaNoIniciarDesdeInscritos, type GrupoParaIniciar } from './moti
 
 type Inscrito = {
   id: string; user_id: string | null; player_name: string; profiles: { name: string; indice: number | null } | null
-  handicap_at_registration: number | null; status: string
+  handicap_at_registration: number | null; status: string; category_id?: string | null
 }
 
 const jugador = (id: string, o: Partial<Inscrito> = {}): Inscrito => ({
@@ -24,6 +24,48 @@ const ryder = () => ({
 })
 
 const item = (l: ReturnType<typeof listaDeChequeoDeInicio>, clave: string) => l.items.find((i) => i.clave === clave)
+
+/** La copa: dos equipos (categorías). a y c juegan por Juniors; b y d por Seniors. */
+const categorias = [{ id: 'jun', name: 'Juniors' }, { id: 'sen', name: 'Seniors' }]
+const copa = (equipos: Record<string, string | null> = { a: 'jun', b: 'sen', c: 'jun', d: 'sen' }) => {
+  const r = ryder()
+  return { ...r, players: r.players.map((p) => ({ ...p, category_id: equipos[p.id] })), torneo: { categorias } }
+}
+
+describe('copa por equipos: uno de cada equipo por match', () => {
+  it('bien armada: ítem en verde y se puede iniciar', () => {
+    const l = listaDeChequeoDeInicio(copa())
+    expect(l.motivo).toBeNull()
+    expect(item(l, 'equipos_de_la_copa')).toMatchObject({ ok: true, bloquea: false, titulo: 'Un jugador de cada equipo por match' })
+  })
+
+  it('dos del mismo equipo en un match: bloquea, nombra el match y manda a Inscritos', () => {
+    const l = listaDeChequeoDeInicio(copa({ a: 'jun', b: 'jun', c: 'jun', d: 'sen' }))
+    expect(l.motivo).toBe('En "Match 1" juegan dos de Juniors. Cada match es uno de Juniors contra uno de Seniors.')
+    expect(item(l, 'equipos_de_la_copa')).toMatchObject({ ok: false, bloquea: true, pestana: 'inscritos', detalle: l.motivo, titulo: 'Revisa los equipos' })
+    expect(item(l, 'otro')).toBeUndefined()
+  })
+
+  it('un jugador sin equipo: bloquea y lo nombra', () => {
+    const l = listaDeChequeoDeInicio(copa({ a: 'jun', b: 'sen', c: null, d: 'sen' }))
+    expect(l.motivo).toBe('J c no tiene equipo. Elige si juega por Juniors o por Seniors.')
+    // El título vale para los dos casos: el detalle dice cuál es.
+    expect(item(l, 'equipos_de_la_copa')).toMatchObject({ bloquea: true, titulo: 'Revisa los equipos', detalle: l.motivo })
+  })
+
+  it('match play sin copa (una o tres categorías) o sin categorías leídas: no hay ítem ni bloqueo', () => {
+    for (const cats of [undefined, [], [categorias[0]], [...categorias, { id: 'x', name: 'Damas' }]]) {
+      const l = listaDeChequeoDeInicio({ ...copa({ a: 'jun', b: 'jun', c: 'jun', d: 'jun' }), torneo: { categorias: cats } })
+      expect(l.motivo).toBeNull()
+      expect(item(l, 'equipos_de_la_copa')).toBeUndefined()
+    }
+  })
+
+  it('stroke play con dos categorías no es copa: no bloquea', () => {
+    const l = listaDeChequeoDeInicio({ ...copa({ a: 'jun', b: 'jun', c: 'jun', d: 'jun' }), format: 'stroke_play' })
+    expect(l.motivo).toBeNull()
+  })
+})
 
 describe('listaDeChequeoDeInicio', () => {
   it('todo listo: nada bloquea y el resumen cuenta jugadores y matches', () => {
@@ -83,6 +125,14 @@ describe('listaDeChequeoDeInicio', () => {
     expect(item(l, 'anotador')?.detalle).toContain('Match 2')
     r.groups[1].anotador_user_id = 'u-c'
     expect(item(listaDeChequeoDeInicio(r), 'anotador')).toMatchObject({ ok: true, bloquea: false })
+  })
+
+  it('todos con anotador pero uno no sale con su match: no «falta», se revisa', () => {
+    const r = ryder()
+    r.groups = [grupo('Match 1', ['a', 'b'], { tee_time: null, anotador_user_id: 'u-a' }), grupo('Match 2', ['c', 'd'], { tee_time: null, anotador_user_id: 'u-a' })]
+    const l = listaDeChequeoDeInicio(r)
+    expect(item(l, 'anotador')).toMatchObject({ bloquea: true, titulo: 'Revisa el anotador', pestana: 'grupos' })
+    expect(item(l, 'anotador')?.detalle).toContain('"Match 2" no sale con ese grupo')
   })
 
   it('lo que el motivo frena sin ítem propio va en «otro» con el mismo texto', () => {

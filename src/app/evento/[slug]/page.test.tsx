@@ -2,7 +2,7 @@
 // Portada del «Torneo dos formatos» renderizada por la página real con la capa de datos real y un cliente de
 // Supabase falso que imita la RLS: el anónimo no recibe la fila si uno de los dos torneos no es público.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 
 type Torneo = Record<string, unknown> & { id: string; status: string }
 let fila: Record<string, unknown> | null = null
@@ -11,7 +11,11 @@ let esOrganizador = false
 /** Sesión de quien abre la portada (null = anónimo). */
 let usuario: string | null = null
 /** Tarjetas en curso (`rondas_libres`) con su grupo de torneo. */
-let tarjetasDB: Array<{ id: string; codigo: string; admin_user_id: string; torneoSlug: string; grupo: string }> = []
+let tarjetasDB: Array<{
+  id: string; codigo: string; admin_user_id: string; torneoSlug: string; grupo: string
+  /** La salida del grupo (sin hora = sola) y su orden; el formato y los hoyos salen del torneo. */
+  tee?: string | null; orden?: number
+}> = []
 let fallaTarjetas = false
 /** Error de `auth.getUser()` (null = sin error). */
 let errorAuth: { name: string; status: number } | null = null
@@ -43,7 +47,10 @@ vi.mock('@/utils/supabase/server', () => ({
       if (tabla === 'rondas_libres') {
         b.then = (res: (v: unknown) => unknown) => Promise.resolve(fallaTarjetas
           ? { data: null, error: { message: 'timeout' } }
-          : { data: tarjetasDB.filter(t => t.admin_user_id === quien && delTorneoPedido(t.torneoSlug)).map(t => ({ id: t.id, codigo: t.codigo, course_name: null })), error: null },
+          : { data: tarjetasDB.filter(t => t.admin_user_id === quien && delTorneoPedido(t.torneoSlug)).map(t => {
+            const tor = torneos.find(x => x.slug === t.torneoSlug)
+            return { id: t.id, codigo: t.codigo, course_name: null, formato_juego: tor?.formato_juego ?? 'stroke_play', hoyo_inicio: tor?.hoyo_inicio ?? 1, holes: tor?.hole_count ?? 18 }
+          }), error: null },
         ).then(res)
         return b
       }
@@ -53,7 +60,13 @@ vi.mock('@/utils/supabase/server', () => ({
           data: torneos.filter(t => salidasPorSlug[t.slug as string]).map(t => ({ tournament_id: t.id, tee_time: salidasPorSlug[t.slug as string] })),
           error: null,
         } : {
-          data: tarjetasDB.map(t => ({ ronda_libre_id: t.id, name: t.grupo, tournaments: { slug: t.torneoSlug, name: t.torneoSlug } })),
+          data: tarjetasDB.map(t => {
+            const tor = torneos.find(x => x.slug === t.torneoSlug)
+            return {
+              id: `g-${t.id}`, ronda_libre_id: t.id, name: t.grupo, tee_time: t.tee ?? null, sort_order: t.orden ?? null,
+              tournaments: { slug: t.torneoSlug, name: t.torneoSlug, formato_juego: tor?.formato_juego ?? 'stroke_play' },
+            }
+          }),
           error: null,
         }).then(res)
         return b
@@ -92,7 +105,8 @@ vi.mock('@/app/torneo/[slug]/en-vivo/formats/CopaRyder', () => ({
   MarcadorDeLaCopa: ({ copa }: { copa: typeof copaEnVivo }) => <p>{`${copa.lados.A.nombre} ${copa.marcador.oficial.A} · ${copa.lados.B.nombre} ${copa.marcador.oficial.B}`}</p>,
 }))
 const notFound = vi.fn(() => { throw new Error('NEXT_NOT_FOUND') })
-vi.mock('next/navigation', () => ({ notFound: () => notFound() }))
+const redirect = vi.fn((url: string) => { throw new Error(`NEXT_REDIRECT ${url}`) })
+vi.mock('next/navigation', () => ({ notFound: () => notFound(), redirect: (url: string) => redirect(url) }))
 const captureError = vi.fn(async (..._a: unknown[]) => {})
 vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => captureError(...a) }))
 
@@ -105,8 +119,8 @@ const RYDER: Torneo = {
 }
 const PH: Torneo = { ...RYDER, id: 't2', slug: 'lb-padre-hijo', name: 'Padre-Hijo', formato_juego: 'scramble', hoyo_inicio: 10 }
 
-async function renderPortada(slug = 'lb-open-x') {
-  const ui = await EventoPage({ params: Promise.resolve({ slug }) })
+async function renderPortada(slug = 'lb-open-x', searchParams: Record<string, string> = {}) {
+  const ui = await EventoPage({ params: Promise.resolve({ slug }), searchParams: Promise.resolve(searchParams) })
   return render(ui)
 }
 
@@ -149,6 +163,18 @@ describe('/evento/[slug]', () => {
     // Nombre corto: sin el prefijo del evento ni los lados de la copa.
     expect(botones[0].textContent?.startsWith('Ryder')).toBe(true)
     expect(botones[0].style.minHeight).toBe('88px')
+  })
+
+  it('todos pueden compartir el evento: «Compartir» abre el link de la portada con el texto de seguirlo en vivo', async () => {
+    await renderPortada()
+    const compartir = within(screen.getByTestId('portada-compartir')).getByRole('button', { name: 'Compartir' })
+    fireEvent.click(compartir)
+    const abrir = vi.spyOn(window, 'open').mockReturnValue({} as Window)
+    fireEvent.click(screen.getByRole('button', { name: 'WhatsApp' }))
+    const url = decodeURIComponent(String(abrir.mock.calls[0]?.[0]))
+    abrir.mockRestore()
+    expect(url).toContain('Sigue el LB Open en vivo en Golfers+.')
+    expect(url).toContain('/evento/lb-open-x')
   })
 
   it('el orden guardado manda aunque se invierta', async () => {
@@ -249,7 +275,7 @@ describe('/evento/[slug]', () => {
       expect(screen.queryByTestId('portada-anotar')).toBeNull()
       expect(screen.queryByTestId('portada-panel')).toBeNull()
       const entrar = screen.getByTestId('portada-entrar-para-anotar')
-      expect(entrar.textContent).toBe('Soy jugador')
+      expect(entrar.textContent).toBe('Soy anotador')
       expect(entrar.getAttribute('href')).toBe('/login?next=%2Fevento%2Flb-open-x')
       // Privacidad: el anónimo no consulta tarjetas ni grupos (no recibe quién anota).
       expect(consultas).not.toContain('rondas_libres')
@@ -272,7 +298,17 @@ describe('/evento/[slug]', () => {
       expect(screen.queryByTestId('portada-panel')).toBeNull()
     })
 
-    it('anotador: «Anotar Match 2» directo a su tarjeta, solo en su torneo', async () => {
+    it('anotador con UNA pantalla en curso: el link lo deja directo en su tarjeta, sin tocar nada', async () => {
+      enJuego()
+      usuario = 'u-anota'
+      tarjetasDB = [
+        { id: 'r1', codigo: 'ABC123', admin_user_id: 'u-anota', torneoSlug: 'lb-ryder', grupo: 'Match 2' },
+        { id: 'r2', codigo: 'ZZZ999', admin_user_id: 'u-otro', torneoSlug: 'lb-padre-hijo', grupo: 'Salida 1' },
+      ]
+      await expect(renderPortada()).rejects.toThrow('NEXT_REDIRECT /ronda-libre/ABC123/score-grupo')
+    })
+
+    it('anotador: con ?portada=1 (el organizador la revisa) ve la portada con «Anotar Match 2», solo en su torneo', async () => {
       enJuego()
       usuario = 'u-anota'
       tarjetasDB = [
@@ -280,7 +316,7 @@ describe('/evento/[slug]', () => {
         { id: 'r2', codigo: 'ZZZ999', admin_user_id: 'u-otro', torneoSlug: 'lb-padre-hijo', grupo: 'Salida 1' },
         { id: 'r3', codigo: 'OTRO01', admin_user_id: 'u-anota', torneoSlug: 'otro-torneo', grupo: 'Grupo 1' },
       ]
-      await renderPortada()
+      await renderPortada('lb-open-x', { portada: '1' })
       const anotar = screen.getAllByTestId('portada-anotar')
       expect(anotar).toHaveLength(1)
       expect(anotar[0].textContent).toBe('Anotar Match 2')
@@ -304,6 +340,25 @@ describe('/evento/[slug]', () => {
       expect(anotar.map(a => [a.closest('section')?.getAttribute('aria-label'), a.textContent, a.getAttribute('href')])).toEqual([
         ['Ryder Junior vs Senior', 'Anotar Match 2', '/ronda-libre/ABC123/score-grupo'],
         ['Padre-Hijo', 'Anotar Salida 4', '/ronda-libre/PH0004/score-grupo'],
+      ])
+    })
+
+    it('anotador de una salida: un botón por pantalla del scorer («Anotar Match 3 y 4» a la primera); la suelta sigue igual', async () => {
+      enJuego()
+      usuario = 'u-anota'
+      tarjetasDB = [
+        { id: 'r4', codigo: 'MATCH4', admin_user_id: 'u-anota', torneoSlug: 'lb-ryder', grupo: 'Match 4', tee: '08:30', orden: 4 },
+        { id: 'r3', codigo: 'MATCH3', admin_user_id: 'u-anota', torneoSlug: 'lb-ryder', grupo: 'Match 3', tee: '08:30', orden: 3 },
+        { id: 'r1', codigo: 'PH0001', admin_user_id: 'u-anota', torneoSlug: 'lb-padre-hijo', grupo: 'P1 Lamarca', tee: '08:10', orden: 1 },
+        { id: 'r2', codigo: 'PH0002', admin_user_id: 'u-anota', torneoSlug: 'lb-padre-hijo', grupo: 'P2 Undurraga', tee: '08:10', orden: 2 },
+        { id: 'r5', codigo: 'PH0005', admin_user_id: 'u-anota', torneoSlug: 'lb-padre-hijo', grupo: 'P5 Ross', tee: '08:30', orden: 5 },
+      ]
+      await renderPortada()
+      const anotar = screen.getAllByTestId('portada-anotar')
+      expect(anotar.map(a => [a.closest('section')?.getAttribute('aria-label'), a.textContent, a.getAttribute('href')])).toEqual([
+        ['Ryder Junior vs Senior', 'Anotar Match 3 y 4', '/ronda-libre/MATCH3/score-grupo'],
+        ['Padre-Hijo', 'Anotar P1 Lamarca y P2 Undurraga', '/ronda-libre/PH0001/score-grupo'],
+        ['Padre-Hijo', 'Anotar P5 Ross', '/ronda-libre/PH0005/score-grupo'],
       ])
     })
 
@@ -378,6 +433,6 @@ describe('/evento/[slug]', () => {
   it('metadata para el preview de WhatsApp', async () => {
     const m = await generateMetadata({ params: Promise.resolve({ slug: 'lb-open-x' }) })
     expect(m.title).toBe('LB Open — Golfers+')
-    expect(m.description).toBe('Ryder Junior vs Senior y Padre-Hijo. Inscríbete en cada torneo que juegues.')
+    expect(m.description).toBe('Ryder Junior vs Senior y Padre-Hijo. Sigue el marcador en vivo.')
   })
 })

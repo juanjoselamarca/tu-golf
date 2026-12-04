@@ -27,6 +27,7 @@ import type { TournamentConfig } from '@/lib/draft/types'
 import { excedeRondasDeTorneo, rondasSonSecuenciales } from './tournament-rounds'
 import { validarFechasDeTorneo } from './tournament-fechas'
 import { isTeamFormat } from './formats'
+import { COPY_NOMBRES_DE_EQUIPO, esCopaPorEquipos, nombresDeEquiposValidos } from './torneo/copa-por-equipos'
 import { formatLabel } from './core/rules'
 import { avisoSumaScramble, esPorcentajeDeEquipo } from './formats/team-handicap'
 import type { TeamConfig } from '@/lib/draft/types'
@@ -141,6 +142,11 @@ export function validateGolfRules(
       field: 'categories',
       message: 'Sin categorías el leaderboard será uno solo. ¿Es lo que quieres?',
     })
+  }
+
+  // Copa por equipos: los dos equipos se distinguen por su nombre (en el leaderboard y al asignar jugadores).
+  if (esCopaPorEquipos(config.format, config.categories) && !nombresDeEquiposValidos(config.categories)) {
+    errors.push({ code: 'copa_team_names', field: 'categories', message: COPY_NOMBRES_DE_EQUIPO })
   }
 
   // ── Stableford points table monotónica ─────────────────────────────────

@@ -70,7 +70,8 @@ export const stablefordConfigSchema = z.object({
 
 export const categoryConfigSchema = z.object({
   id: z.string(),
-  name: z.string().min(1),
+  // Solo espacios no es un nombre (sin `.trim()`: transformaría lo que el organizador va escribiendo).
+  name: z.string().min(1).refine((s) => s.trim().length > 0),
   handicap_min: z.number().nullable(),
   handicap_max: z.number().nullable(),
   gender: z.enum(['male', 'female', 'mixed']).nullable(),

@@ -27,6 +27,7 @@ import { cargarRondaLibreEnVivo } from '@/lib/data/ronda-libre'
 import type { LeerIndicesDePerfil } from '@/lib/data/indices-de-perfil-lectura'
 import { leerValoresDeLaCopa } from '@/lib/data/tournaments/valor-en-copa'
 import { compararComoElPanel } from '@/lib/data/tournaments/orden-de-grupos'
+import { EQUIPOS_DE_UNA_COPA } from '@/golf/torneo/copa-por-equipos'
 
 /** Estado de la tarjeta que cierra el match (la ronda libre se finalizó). */
 export const ESTADO_TARJETA_CERRADA = 'finalizada'
@@ -146,7 +147,7 @@ function ordenDelPanel<G extends GrupoDelTorneo>(grupos: readonly G[]): G[] {
 
 /** Las dos categorías como lados (por nombre: Junior antes que Senior). null si no son exactamente dos. */
 export function ladosDeLaCopa(categorias: ReadonlyArray<{ id: string; name: string }>): Record<LadoDeCopa, LadoDeLaCopa> | null {
-  if (categorias.length !== 2) return null
+  if (categorias.length !== EQUIPOS_DE_UNA_COPA) return null
   const [a, b] = [...categorias].sort((x, y) => x.name.localeCompare(y.name, 'es'))
   return { A: { id: a.id, nombre: a.name }, B: { id: b.id, nombre: b.name } }
 }

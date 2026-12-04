@@ -5,6 +5,17 @@ import { jugador, MATCHES, PAREJAS } from './datos'
 /** Piezas que comparten las etapas del LB Open: nombres, toques contados y los gestos del organizador y del anotador. */
 
 export const nombreMatch = (k: number) => (MATCHES[k].valor === 2 ? 'Capitanes' : `Match ${k + 1}`)
+/**
+ * El botón de la portada para una salida que se anota en una pantalla (oráculo del caso LB Open, a mano a propósito):
+ * «Match 3 y 4» (lo común una vez) o «P1 Lamarca y P2 Undurraga» (sin palabra común).
+ */
+export function nombresDeLaSalida(nombres: string[]): string {
+  if (nombres.length === 1) return nombres[0]
+  const [a, b] = nombres.map((n) => n.split(' '))
+  if (nombres.length === 2 && a.length > 1 && b.length > 1 && a[0] === b[0]) return `${a[0]} ${a.slice(1).join(' ')} y ${b.slice(1).join(' ')}`
+  return `${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}`
+}
+
 export const nombrePareja = (id: string) => {
   const p = PAREJAS.find((x) => x.id === id)!
   return `${id} ${jugador(p.hijo).nombre.split(' ').pop()}`
@@ -40,10 +51,10 @@ export async function crearGrupos(p: Page, b: Bitacora, nombres: string[], horas
   for (const [k, n] of nombres.entries()) {
     // «Hora de salida (opc.)»: el input no tiene nombre accesible (hallazgo a11y); va justo después del nombre. Con la
     // misma hora, dos parejas son una salida y el organizador puede darle las dos tarjetas a un mismo anotador.
-    if (horas[k]) await p.getByRole('textbox', { name: /^Ej: (Grupo|Equipo) 1$/ }).locator('xpath=following::input[1]').fill(horas[k]!)
-    // Ryder: «Ej: Grupo 1» / «Crear grupo»; scramble: «Ej: Equipo 1» / «Crear equipo».
-    await p.getByRole('textbox', { name: /^Ej: (Grupo|Equipo) 1$/ }).fill(n)
-    await p.getByRole('button', { name: /^Crear (grupo|equipo)$/ }).click()
+    if (horas[k]) await p.getByRole('textbox', { name: /^Ej: (Grupo|Equipo|Match) 1$/ }).locator('xpath=following::input[1]').fill(horas[k]!)
+    // Ryder: «Ej: Match 1» / «Crear match»; scramble: «Ej: Equipo 1» / «Crear equipo».
+    await p.getByRole('textbox', { name: /^Ej: (Grupo|Equipo|Match) 1$/ }).fill(n)
+    await p.getByRole('button', { name: /^Crear (grupo|equipo|match)$/ }).click()
     await p.getByRole('option', { name: n }).first().waitFor({ state: 'attached', timeout: 10_000 }).catch(() => b.log(`grupo ${n}: no apareció en los selects`))
   }
 }
@@ -88,7 +99,10 @@ export async function iniciar(p: Page, b: Bitacora, nombre: string): Promise<str
     await confirmar.click()
     // Si el servidor ve un sin índice que la hoja no mostró, vuelve a preguntar con el modal de siempre.
     await p.getByRole('button', { name: 'Iniciar torneo', exact: true }).click({ timeout: 3000 }).catch(() => {})
-    await p.getByText(/en curso|En juego/i).first().waitFor({ timeout: 30_000 }).catch(() => {})
+    // Esperar a que el inicio TERMINE (la pestaña «En juego» existe siempre: no sirve de señal). Irse antes corta
+    // el inicio a medio camino y el torneo queda sin partir.
+    await p.getByText('Inscripciones abiertas', { exact: true }).first().waitFor({ state: 'hidden', timeout: 90_000 })
+      .catch(() => b.log(`${nombre}: a los 90 s sigue con «Inscripciones abiertas»`))
     await p.waitForTimeout(2000)
   } else {
     await hoja.getByRole('button', { name: 'Cerrar', exact: true }).click()
@@ -109,8 +123,8 @@ async function despejarDialogo(p: Page, cont: { n: number }, b: Bitacora, rol: s
   }
 }
 
-/** El anotador abre la portada /evento/<slug> y toca «Anotar <grupo>». Devuelve la página de la tarjeta. */
-export async function entrarATarjeta(ctx: BrowserContext, b: Bitacora, ev: Evento, rol: string, grupo: string, fotoNombre?: string): Promise<{ p: Page; n: number }> {
+/** El anotador abre el link del evento (/evento/<slug>) y llega a su tarjeta: directo si anota una sola pantalla. */
+export async function entrarATarjeta(ctx: BrowserContext, b: Bitacora, ev: Evento, rol: string, grupo: string, fotoNombre?: string, sinSesion?: { email: string; clave: string }): Promise<{ p: Page; n: number }> {
   const p = await ctx.newPage()
   const cont = { n: 0 }
   // «Activa No molestar» puede abrirse tarde (después del primer vistazo): se despeja cuando tape un toque, y se cuenta.
@@ -121,15 +135,34 @@ export async function entrarATarjeta(ctx: BrowserContext, b: Bitacora, ev: Event
     await l.click({ timeout: 3000 }).catch(() => {})
   })
   await p.goto(ev.portada)
-  const link = p.getByRole('link', { name: `Anotar ${grupo}`, exact: true })
-  await link.waitFor({ timeout: 30_000 }).catch(() => {})
-  if (fotoNombre) await foto(p, `${fotoNombre}-portada`)
-  if (!(await link.count())) {
-    b.hallazgo({ sev: 'P0', rol, que: `En la portada no aparece «Anotar ${grupo}» para su anotador`, evidencia: `${fotoNombre}-portada.png` })
-    throw new Error(`sin Anotar ${grupo}`)
+  const enTarjeta = /\/ronda-libre\//
+  if (sinSesion) {
+    // El anotador que llega sin sesión: un botón («Soy anotador») → entra → cae en su tarjeta, sin volver a buscar el link.
+    if (fotoNombre) await foto(p, `${fotoNombre}-sin-sesion`)
+    await tocar(p.getByRole('link', { name: 'Soy anotador', exact: true }), cont)
+    await p.locator('input[type="email"]').first().fill(sinSesion.email)
+    await p.locator('input[placeholder="Tu contraseña"]').first().fill(sinSesion.clave)
+    await tocar(p.locator('button[type="submit"]').first(), cont)
+    await p.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 45_000 })
   }
-  await tocar(link, cont)
-  await p.waitForURL(/\/ronda-libre\//, { timeout: 30_000 })
+  // Con UNA pantalla en curso el link lo deja directo en su tarjeta (cero toques); con más, la portada da un botón por
+  // pantalla («Anotar <grupo>»).
+  const link = p.getByRole('link', { name: `Anotar ${grupo}`, exact: true })
+  await Promise.race([p.waitForURL(enTarjeta, { timeout: 30_000 }), link.waitFor({ timeout: 30_000 })]).catch(() => {})
+  if (enTarjeta.test(p.url())) b.log(`${rol}: el link del evento lo dejó directo en su tarjeta (${cont.n} toques)`)
+  else {
+    if (fotoNombre) await foto(p, `${fotoNombre}-portada`)
+    const botones = await p.getByRole('link', { name: /^Anotar / }).count()
+    // Una sola pantalla que anotar y aun así quedó en la portada: la entrada directa falló (decisión de Juanjo: 0 toques).
+    if (botones === 1) b.hallazgo({ sev: 'P0', rol, que: `Con una sola pantalla en curso, el link del evento lo dejó en la portada en vez de su tarjeta (${grupo})`, evidencia: `${fotoNombre}-portada.png` })
+    else b.log(`${rol}: ${botones} pantallas en curso → la portada le da un botón por pantalla`)
+    if (!(await link.count())) {
+      b.hallazgo({ sev: 'P0', rol, que: `El link del evento no lleva a su anotador a la tarjeta de ${grupo}`, evidencia: `${fotoNombre}-portada.png` })
+      throw new Error(`sin Anotar ${grupo}`)
+    }
+    await tocar(link, cont)
+    await p.waitForURL(enTarjeta, { timeout: 30_000 })
+  }
   await p.getByText(/^Cargando/).first().waitFor({ state: 'hidden', timeout: 20_000 }).catch(() => {})
   await p.waitForTimeout(1500)
   await despejarDialogo(p, cont, b, rol)

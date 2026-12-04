@@ -14,6 +14,7 @@ import { haptic } from '@/lib/ronda/helpers'
 import { guardarParaSinSenal } from '@/lib/pwa/sin-senal'
 import { resultadoDelMatchDecidido } from '@/golf/ronda-libre/match-de-la-ronda'
 import type { TarjetaDeLaSalidaLocal } from '@/lib/ronda/salida-de-copa-local'
+import type { TipoDeSalida } from '@/lib/torneo/pantalla-de-la-salida'
 import CopaRyder from '@/app/torneo/[slug]/en-vivo/formats/CopaRyder'
 import { PestanasDeLaTimba, PANEL_DE_PESTANA, ETIQUETAS_DE_EQUIPOS, type PestanaDeLaTimba } from '../../../components/timba/PestanasDeLaTimba'
 import { HojaDeRetiro } from '../../../components/timba/HojaDeRetiro'
@@ -28,16 +29,20 @@ import { GrupoNavBar } from '../GrupoNavBar'
 import { BarraDeGuardado } from '../BarraDeGuardado'
 import { ConexionScorerBanner } from '../ConexionScorerBanner'
 import { DETALLE_RETIRO_TORNEO } from '../RetiroEnLaTarjeta'
+import { HandicapDeEquipoSheet } from '../HandicapDeEquipoSheet'
+import { EnlaceAlEnVivoDelTorneo, TablaDelTorneoEnVivo } from '../TablaEnVivoDelScorer'
 import { ConMotores } from './ConMotores'
-import { MatchDeLaSalida } from './MatchDeLaSalida'
+import { TarjetaDeLaSalida, tituloDeLaPareja } from './TarjetaDeLaSalida'
+import { tituloDelMatch } from '../copa/MatchDeLaSalida'
 
 /**
- * El anotador de la salida de una copa (pantallas 9 / 9d / 9e): las tarjetas que este teléfono anota en la misma
- * salida (Match 3 y Match 4), un motor por tarjeta (`ConMotores`), UN hoyo y UNA barra Anterior / Siguiente. Cada
- * match se finaliza en su tarjeta («Finalizar match N»); cerrar uno no saca al anotador del otro; al cerrar el último,
- * su match en la copa (LB-I).
+ * El anotador de la salida (`TipoDeSalida`): las tarjetas que este teléfono anota en la misma salida, un motor por
+ * tarjeta (`ConMotores`), UN hoyo y UNA barra Anterior / Siguiente. Cada tarjeta se finaliza en su pie; cerrar una no
+ * saca al anotador de la otra; al cerrar la última, su destino (el match en la copa, LB-I; la tarjeta finalizada).
+ * - `copa` (pantallas 9 / 9d / 9e): Match 3 y Match 4; Leaderboard = el marcador de la copa.
+ * - `parejas` (diseño v26, ScorerPH): las dos parejas del Padre-Hijo; Leaderboard = la tabla del torneo.
  */
-export function ScorerDeSalidaDeCopa({ ancla, slug, tarjetas }: { ancla: string; slug: string; tarjetas: readonly TarjetaDeLaSalidaLocal[] }) {
+export function ScorerDeLaSalida({ tipo, ancla, slug, tarjetas }: { tipo: TipoDeSalida; ancla: string; slug: string; tarjetas: readonly TarjetaDeLaSalidaLocal[] }) {
   const codigos = tarjetas.map(t => t.codigo)
   const coord = useCoordinacionDeLaSalida(codigos)
   // Una tarjeta que se suma (traspaso hacia este teléfono) se monta al final: las que ya están no se remontan.
@@ -51,8 +56,8 @@ export function ScorerDeSalidaDeCopa({ ancla, slug, tarjetas }: { ancla: string;
   return (
     <ConMotores codigos={montaje.current} opcionesDe={coord.opcionesDe}>
       {(motores) => (
-        <VistaDeLaSalidaDeCopa
-          ancla={ancla} slug={slug} tarjetas={tarjetas} motores={motores} cerradas={coord.cerradas}
+        <VistaDeLaSalida
+          tipo={tipo} ancla={ancla} slug={slug} tarjetas={tarjetas} motores={motores} cerradas={coord.cerradas}
           marcarInteraccion={coord.marcarInteraccion} reubicar={coord.reubicar} informarAbiertas={coord.informarAbiertas}
         />
       )}
@@ -72,7 +77,8 @@ function comun(valores: number[]): number | null {
   return valores.length > 0 && valores.every(v => v === valores[0]) ? valores[0] : null
 }
 
-export function VistaDeLaSalidaDeCopa({ ancla, slug, tarjetas, motores: enMontaje, cerradas, marcarInteraccion, reubicar, informarAbiertas }: {
+export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaje, cerradas, marcarInteraccion, reubicar, informarAbiertas }: {
+  tipo: TipoDeSalida
   ancla: string
   slug: string
   tarjetas: readonly TarjetaDeLaSalidaLocal[]
@@ -80,23 +86,30 @@ export function VistaDeLaSalidaDeCopa({ ancla, slug, tarjetas, motores: enMontaj
   cerradas: Readonly<Record<string, TarjetaCerrada>>
   marcarInteraccion: () => void
   reubicar: (soloEstas?: readonly string[]) => void
-  /** Qué tarjetas anota este teléfono en pantalla (null: alguna cargando): decide si la pantalla sale a la copa. */
+  /** Qué tarjetas anota este teléfono en pantalla (null: alguna cargando): decide si la pantalla sale a su destino. */
   informarAbiertas: (lista: readonly string[] | null) => void
 }) {
   const router = useRouter()
   const [pestana, setPestana] = useState<PestanaDeLaTimba>('tarjeta')
-  const tabla = useTablaDelTorneoEnVivo(slug, pestana === 'juego')
   // En el orden de salida (los motores se montan en el orden de llegada: `ordenDeMontaje`).
   const posicion = (c: string) => { const i = tarjetas.findIndex(t => t.codigo === c); return i < 0 ? tarjetas.length : i }
   const motores = [...enMontaje].sort((a, b) => posicion(a.codigo) - posicion(b.codigo))
-  // Solo la primera carga tapa la pantalla; una tarjeta que se suma después carga en su lugar (`MatchDeLaSalida`).
+  // Solo la primera carga tapa la pantalla; una tarjeta que se suma después carga en su lugar (`TarjetaDeLaSalida`).
   const yaAbrio = useRef(false)
   const cargando = !yaAbrio.current && motores.some(m => m.loading && !cerradas[m.codigo])
   if (!cargando) yaAbrio.current = true
   const abiertos = motores.filter(m => abierta(m, cerradas))
+  /** El rótulo del botón Finalizar de una tarjeta, el mismo que pinta `TarjetaDeLaSalida`. */
+  const finalizarDe = (m: (typeof motores)[number]): string => {
+    const grupo = tarjetas.find(t => t.codigo === m.codigo)?.grupo ?? m.torneo?.grupo ?? null
+    if (tipo !== 'copa') return tituloDeLaPareja(grupo, m.teamEquipos).finalizar
+    const match = tituloDelMatch(grupo)
+    // Un match sin número («Capitanes»): al pie de su tarjeta basta «Finalizar match»; la hoja tapa la tarjeta y lo nombra.
+    return /\d/.test(match.titulo) || match.titulo === 'Match' ? match.finalizar : `Finalizar ${match.titulo}`
+  }
 
   const algunaCargando = motores.some(m => (m.loading || (!m.ronda && !m.loadError)) && !cerradas[m.codigo])
-  // Para salir a la copa cuentan también las propias «Sin cargar» y las que se están entregando (traspasada con golpes en
+  // Para salir de la pantalla cuentan también las propias «Sin cargar» y las que se están entregando (traspasada con golpes en
   // cola): siguen siendo de este teléfono y sin cerrar, y salir las dejaría atrás. Solo una ya entregada es ajena.
   const propiasPendientes = motores.filter(m => !cerradas[m.codigo] && !m.rondaCerrada && m.tarjeta.estado !== 'desactivado')
   const firmaAbiertas = algunaCargando ? null : propiasPendientes.map(m => m.codigo).join(',')
@@ -127,11 +140,11 @@ export function VistaDeLaSalidaDeCopa({ ancla, slug, tarjetas, motores: enMontaj
   })
 
   if (cargando) return <BrandedLoading message="Preparando scorer" variant="dark" />
-  // Todas cerradas y alguna por su cierre: la pantalla ya va a su match en la copa. Si ninguna cerró así (traspasadas,
+  // Todas cerradas y alguna por su cierre: la pantalla ya va a su destino (su match en la copa, la tarjeta finalizada). Si ninguna cerró así (traspasadas,
   // borradas) no se navega: cada tarjeta dice lo suyo (nunca un «Abriendo la copa» que no termina).
   const codigosDeMotores = motores.map(m => m.codigo)
   if (motores.length > 0 && destinoSinAbiertas(codigosDeMotores, cerradas, []) != null && motores.every(m => cerradas[m.codigo])) {
-    return <BrandedLoading message="Abriendo la copa" variant="dark" />
+    return <BrandedLoading message={tipo === 'copa' ? 'Abriendo la copa' : 'Abriendo la tarjeta'} variant="dark" />
   }
   // Ninguna tarjeta se pudo leer: la primera dice por qué (con Reintentar), como el scorer de siempre.
   const guia = abiertos[0] ?? motores.find(m => m.ronda) ?? motores[0]
@@ -194,11 +207,8 @@ export function VistaDeLaSalidaDeCopa({ ancla, slug, tarjetas, motores: enMontaj
 
       {pestana === 'juego' && (
         <div id={PANEL_DE_PESTANA('juego')} role="tabpanel" style={{ flex: 1, overflowY: 'auto', padding: '12px 8px', minHeight: 0 }}>
-          {tabla.estado === 'ok' && tabla.copa
-            ? <CopaRyder copa={tabla.copa} audiencia="player" />
-            : <p role="status" style={{ padding: '24px 12px', textAlign: 'center', fontSize: '14px', color: 'var(--text-2)' }}>
-                {tabla.estado === 'sin_tabla' ? 'No pudimos cargar la copa. Reintentando…' : 'Cargando la copa…'}
-              </p>}
+          {tipo === 'copa' ? <MarcadorDeLaCopa slug={slug} /> : <TablaDelTorneoEnVivo slug={slug} />}
+          <EnlaceAlEnVivoDelTorneo slug={slug} />
         </div>
       )}
 
@@ -209,7 +219,7 @@ export function VistaDeLaSalidaDeCopa({ ancla, slug, tarjetas, motores: enMontaj
           currentHole={hoyo}
           setCurrentHole={(h) => { marcarTodo(); guia.setCurrentHole(h) }}
           hoyoCompleto={(h) => delProgreso.every(m => m.hoyoCompleto(h))}
-          // Sin punto dorado en la fila de hoyos de la copa: los golpes que recibe cada jugador van en su fila.
+          // Sin punto dorado en la fila de hoyos de la salida: cada match / pareja recibe golpes en hoyos distintos.
           hoyoConGolpe={() => false}
           progressRowRef={guia.nav.progressRowRef}
           theme={theme}
@@ -226,12 +236,15 @@ export function VistaDeLaSalidaDeCopa({ ancla, slug, tarjetas, motores: enMontaj
         />
         <div id={PANEL_DE_PESTANA('tarjeta')} role="tabpanel" style={{ flex: 1, overflowY: 'auto', padding: '12px 8px', minHeight: 0 }}>
           {motores.map((m) => (
-            <MatchDeLaSalida
+            <TarjetaDeLaSalida
               key={m.codigo}
+              tipo={tipo}
               motor={m}
               grupo={tarjetas.find(t => t.codigo === m.codigo)?.grupo ?? m.torneo?.grupo ?? null}
               detalle={detalleDe(m)}
               cerrada={cerradas[m.codigo] ?? null}
+              // Misma regla que «salir de la pantalla» (`propiasPendientes`): también cuentan las «Sin cargar» y las que se entregan.
+              quedanAbiertas={propiasPendientes.some(a => a.codigo !== m.codigo)}
               alTocar={marcarTodo}
               theme={theme}
             />
@@ -262,12 +275,27 @@ export function VistaDeLaSalidaDeCopa({ ancla, slug, tarjetas, motores: enMontaj
           {...hojaFinalizarGrupo({
             esTimba: false, esSkins: false, hoyosSinJugarTimba: [], hoyosNadieJugoTimba: [], parEnPantallaTimba: conHoja.parEnPantallaTimba,
             hoyosPorMarcar: conHoja.hoyosPorMarcar, resultadoMatch: resultadoDelMatchDecidido(conHoja.matchResult, conHoja.jugadores),
+            // Varias tarjetas en pantalla: la hoja dice CUÁL se finaliza («¿Finalizar Lamarca?», «¿Finalizar match 3?»).
+            finalizarCual: finalizarDe(conHoja),
           })}
           onConfirmar={() => conHoja.cerrarSiNoFrena(conHoja.finalizeRound, () => conHoja.setConfirmFinalize(false))}
           onCancelar={() => conHoja.setConfirmFinalize(false)}
         />
       )}
+      {/* Hándicap de un equipo de club (la hoja de su tarjeta): solo se abre en la que lo pidió. */}
+      {motores.map(m => <HandicapDeEquipoSheet key={`hcp-${m.codigo}`} h={m.handicap} />)}
     </div>
+  )
+}
+
+/** Pestaña Leaderboard de la copa: su marcador (`CopaRyder`), de la misma fuente que el espectador. */
+function MarcadorDeLaCopa({ slug }: { slug: string }) {
+  const tabla = useTablaDelTorneoEnVivo(slug, true)
+  if (tabla.estado === 'ok' && tabla.copa) return <CopaRyder copa={tabla.copa} audiencia="player" />
+  return (
+    <p role="status" style={{ padding: '24px 12px', textAlign: 'center', fontSize: '14px', color: 'var(--text-2)' }}>
+      {tabla.estado === 'sin_tabla' ? 'No pudimos cargar la copa. Reintentando…' : 'Cargando la copa…'}
+    </p>
   )
 }
 

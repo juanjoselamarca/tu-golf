@@ -75,12 +75,19 @@ async function crearTorneoPorUI(p: Page, b: Bitacora, cfg: ConfigTorneo): Promis
   await main.getByRole('textbox', { name: 'Fecha de inicio' }).fill('2026-12-10')
   await main.getByRole('button', { name: cfg.formato, exact: true }).click()
   await main.getByRole('button', { name: 'Neto', exact: true }).click()
-  // Categorías: la primera se renombra; el resto se agrega.
-  const nombresCat = main.getByRole('textbox', { name: 'Nombre', exact: true })
-  await nombresCat.nth(1).fill(cfg.categorias[0])
-  for (let k = 1; k < cfg.categorias.length; k++) {
-    await main.getByRole('button', { name: '+ Agregar categoría' }).click()
-    await nombresCat.nth(k + 1).fill(cfg.categorias[k])
+  if (cfg.formato === 'Match Play' && cfg.categorias.length === 2) {
+    // La copa: «¿Cómo se juega?» → «Por equipos (copa)» y los dos equipos por su nombre (sin sección Categorías).
+    await main.getByRole('combobox', { name: '¿Cómo se juega?' }).selectOption({ label: 'Por equipos (copa)' })
+    for (const [k, nombre] of cfg.categorias.entries()) await main.getByRole('textbox', { name: `Equipo ${k + 1}`, exact: true }).fill(nombre)
+    if (await main.getByRole('button', { name: '+ Agregar categoría' }).count()) b.hallazgo({ sev: 'P1', rol: 'organizador', que: 'Con «Por equipos (copa)» elegido el editor sigue mostrando la sección Categorías', evidencia: `${cfg.foto}-b-editor-lleno.png` })
+  } else {
+    // Categorías: la primera se renombra; el resto se agrega.
+    const nombresCat = main.getByRole('textbox', { name: 'Nombre', exact: true })
+    await nombresCat.nth(1).fill(cfg.categorias[0])
+    for (let k = 1; k < cfg.categorias.length; k++) {
+      await main.getByRole('button', { name: '+ Agregar categoría' }).click()
+      await nombresCat.nth(k + 1).fill(cfg.categorias[k])
+    }
   }
   await main.getByRole('textbox', { name: 'Fecha', exact: true }).fill('2026-12-10')
   await main.getByRole('textbox', { name: 'Buscar cancha' }).fill('Leones')
@@ -135,7 +142,9 @@ async function explorarOrganizador(p: Page, b: Bitacora): Promise<Evento> {
   await p.getByText('Portada del evento', { exact: true }).click()
   const portada = await p.getByRole('link', { name: 'Ver portada' }).getAttribute('href')
   const slugDe = (u: string) => u.split('/organizador/')[1].split('/')[0]
-  return { ryder, ph, portada: portada!, slugRyder: slugDe(ryder), slugPh: slugDe(ph) }
+  // «Ver portada» del panel lleva «?portada=1» (el organizador quiere VER la portada). El link que se comparte es el
+  // limpio: con él, el anotador con una pantalla en curso cae directo en su tarjeta, y eso es lo que se simula.
+  return { ryder, ph, portada: portada!.split('?')[0], slugRyder: slugDe(ryder), slugPh: slugDe(ph) }
 }
 
 /** Cada jugador se inscribe por el link de su torneo: con cuenta (login + «Inscribirme») o como invitado. */

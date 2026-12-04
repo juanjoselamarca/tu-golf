@@ -1,11 +1,9 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import Link from 'next/link'
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 import { ladoDelInscrito } from '@/lib/data/tournaments/tarjetas-que-anoto'
 import type { MotorDeTarjeta } from '../../hooks/useMotorDeTarjeta'
-import type { TarjetaCerrada } from '../../hooks/useCoordinacionDeLaSalida'
 import { BotonSeRetiro, FilaDelRetirado } from '../RetiroEnLaTarjeta'
 import { TarjetaDeMatch } from './TarjetaDeMatch'
 import { FilaDeJugadorDelMatch } from './FilaDeJugadorDelMatch'
@@ -25,18 +23,8 @@ export function tituloDelMatch(grupo: string | null | undefined): { titulo: stri
   return { titulo: 'Match', finalizar: 'Finalizar match' }
 }
 
-/** Qué dice la tarjeta que ya no se anota en esta pantalla, según por qué se cerró. */
-function avisoDeCerrada(motivo: TarjetaCerrada['motivo'] | null, codigo: string, destino: string | null) {
-  if (motivo === 'redirigir' || motivo === 'equipo') {
-    return { estado: 'En otro teléfono', texto: 'Ahora la anota otro teléfono.', link: { href: `/ronda-libre/${codigo}/score-grupo?clasico=1`, texto: 'Ver la tarjeta →' } }
-  }
-  if (motivo === 'borrada' || motivo === 'descartada') return { estado: 'Sin tarjeta', texto: 'Esta tarjeta ya no existe.', link: null }
-  // Cierre (aquí o en otro teléfono) o ronda cerrada.
-  return { estado: null, texto: 'Match finalizado.', link: destino ? { href: destino, texto: 'Ver en la copa →' } : null }
-}
-
 /** Los dos jugadores del match (con su lado) y cómo va, nombrando al que gana el hoyo dado. */
-function estadoDeLaTarjeta(m: MotorDeTarjeta) {
+export function estadoDeLaTarjeta(m: MotorDeTarjeta) {
   const lados = m.torneo?.lados ?? null
   const delMatch = m.jugadores.slice(0, 2).map((j): JugadorDelMatchEnElScorer & { id: string } => ({
     id: j.id, nombre: j.nombre, lado: ladoDelInscrito(m.torneo, j.id),
@@ -46,92 +34,6 @@ function estadoDeLaTarjeta(m: MotorDeTarjeta) {
     ? estadoDelMatchEnElScorer(m.matchResult, lados, [delMatch[0], delMatch[1]], ganoDado === 0 ? 'a' : ganoDado === 1 ? 'b' : null)
     : { texto: '', lado: null }
   return { delMatch, estado }
-}
-
-const AVISO = { margin: 0, padding: '12px 0', fontSize: '15px', color: 'var(--text-2)', lineHeight: 1.4 } as const
-const LINK = { display: 'inline-flex', alignItems: 'center', minHeight: '44px', fontSize: '15px', fontWeight: 600, color: 'var(--brand-on-bg)' } as const
-
-/**
- * Un match de la salida de la copa (pantalla 9): la tarjeta de UN motor. Todo lo que toca va a SU motor (sus golpes, su
- * cola, su hoyo dado, su retiro, su Finalizar): un golpe del Match 4 nunca entra a la cola del Match 3.
- * `cerrada`: la tarjeta ya no se anota acá (finalizada aquí o en otro lado): queda «Finalizado», sin navegar.
- */
-export function MatchDeLaSalida({ motor, grupo, detalle, cerrada, alTocar, theme }: {
-  motor: MotorDeTarjeta
-  /** Nombre del grupo («Match 3», «Capitanes»): `tituloDelMatch`. */
-  grupo: string | null
-  /** Par / SI propios del match cuando difieren en la salida (LB-22). */
-  detalle?: string
-  cerrada: TarjetaCerrada | null
-  /** Antes de cada toque: marca la interacción de TODOS los motores (ninguno salta de hoyo solo). */
-  alTocar: () => void
-  theme: ScorerTheme
-}) {
-  const m = motor
-  const { estado } = estadoDeLaTarjeta(m)
-  const { titulo, finalizar } = tituloDelMatch(grupo)
-
-  if (m.loadError) {
-    return (
-      <TarjetaDeMatch titulo={titulo} estado={{ texto: 'Sin cargar', lado: null }} theme={theme}>
-        <div>
-          <p style={AVISO}>{m.loadError}</p>
-          <button type="button" onClick={() => { void m.recargar() }} style={{ ...LINK, background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontFamily: 'inherit' }}>
-            Reintentar
-          </button>
-        </div>
-      </TarjetaDeMatch>
-    )
-  }
-  if (cerrada || m.rondaCerrada) {
-    const aviso = avisoDeCerrada(cerrada?.motivo ?? null, m.codigo, cerrada?.destino ?? null)
-    const cabecera = aviso.estado ? { texto: aviso.estado, lado: null } : m.matchResult?.isFinished ? estado : { texto: 'Finalizado', lado: null }
-    return (
-      <TarjetaDeMatch titulo={titulo} estado={cabecera} theme={theme}>
-        <div>
-          <p style={AVISO}>{aviso.texto}</p>
-          {aviso.link && <Link href={aviso.link.href} style={LINK}>{aviso.link.texto}</Link>}
-        </div>
-      </TarjetaDeMatch>
-    )
-  }
-  // Una tarjeta que se sumó a la salida (se la traspasaron a este teléfono) carga en su lugar, sin tapar la pantalla.
-  if (m.loading || !m.ronda) {
-    return (
-      <TarjetaDeMatch titulo={titulo} estado={{ texto: 'Cargando…', lado: null }} theme={theme}>
-        <p role="status" style={AVISO}>Cargando la tarjeta…</p>
-      </TarjetaDeMatch>
-    )
-  }
-  if (m.tarjeta.estado !== 'anota') {
-    return (
-      <TarjetaDeMatch titulo={titulo} estado={{ texto: 'En otro teléfono', lado: null }} theme={theme}>
-        <div>
-          <p style={AVISO}>{m.tarjeta.nombre ? `Ahora la anota ${m.tarjeta.nombre}.` : 'Ahora la anota otro teléfono.'}</p>
-          <Link href={`/ronda-libre/${m.codigo}/score-grupo?clasico=1`} style={LINK}>Ver la tarjeta →</Link>
-        </div>
-      </TarjetaDeMatch>
-    )
-  }
-
-  const pie = m.canFinalize ? (
-    <div style={{ padding: '4px 0 12px' }}>
-      <button
-        type="button"
-        onClick={() => { alTocar(); m.cerrarSiNoFrena(m.finalizeRound) }}
-        disabled={m.cerrando || m.congelada}
-        style={{
-          width: '100%', minHeight: '48px', borderRadius: '12px', border: 'none', background: theme.gold, color: 'var(--brand-dark)',
-          fontSize: '16px', fontWeight: 600, cursor: m.cerrando || m.congelada ? 'wait' : 'pointer', touchAction: 'manipulation', fontFamily: 'inherit',
-          opacity: m.cerrando || m.congelada ? 0.7 : 1,
-        }}
-      >
-        {m.cerrando ? 'Finalizando…' : m.repintando ? 'Actualizando…' : finalizar}
-      </button>
-    </div>
-  ) : undefined
-
-  return <TarjetaDelMatchEnJuego motor={m} titulo={titulo} detalle={detalle} pie={pie} alTocar={alTocar} theme={theme} />
 }
 
 /**
