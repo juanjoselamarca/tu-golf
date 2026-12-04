@@ -37,6 +37,10 @@ import { EncabezadoDelPanel } from './components/EncabezadoDelPanel'
 import { EnlaceDelPanel, PasoSinContenido } from './components/PiezasDelPaso'
 import { RevisarEIniciarSheet } from './components/RevisarEIniciarSheet'
 import { useHojaDeInicio } from './hooks/useHojaDeInicio'
+import { useHoyosDelTorneo } from './hooks/useHoyosDelTorneo'
+import { ResumenDelTorneo } from './components/ResumenDelTorneo'
+import { SelectorDeHoyos } from './components/SelectorDeHoyos'
+import { TarjetaDelOtroFormato } from './components/TarjetaDelOtroFormato'
 
 import type { Tournament, Category, Player } from './types'
 import { isTeamFormat } from './types'
@@ -61,6 +65,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   const [tournamentStatus, setTournamentStatus] = useState(tournament.status)
   const { pestana, irA } = usePestanaDelPanel(tournamentStatus)
   const dosFormatos = useTorneoDosFormatos(tournament.slug, tournamentStatus)
+  const hoyos = useHoyosDelTorneo(tournament, tournamentStatus)
   const portada = dosFormatos.vinculo?.compartible ? { slug: dosFormatos.vinculo.slug, nombre: dosFormatos.vinculo.nombre } : null
 
   // Inscripción: modo búsqueda de perfil existente vs invitado sin cuenta.
@@ -238,7 +243,20 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
       <div role="tabpanel" id={idDelPanelDePestana(pestana)} aria-labelledby={idDeLaPestana(pestana)} style={{ maxWidth: '900px', margin: '0 auto', padding: '20px 16px' }}>
         {pestana === 'preparar' && (
           <>
-            <TorneoDosFormatosCard dos={dosFormatos} tournamentName={tournament.name} />
+            <ResumenDelTorneo tournament={tournament} categories={categories} />
+            <SelectorDeHoyos {...hoyos} onElegir={(o) => void hoyos.elegir(o)} />
+            {dosFormatos.vinculo ? (
+              <>
+                <TarjetaDelOtroFormato vinculo={dosFormatos.vinculo} torneoId={tournament.id} />
+                {/* Orden, nombre, portada y desvincular siguen a mano, plegados bajo la tarjeta. */}
+                <details style={{ marginTop: 8 }}>
+                  <summary style={{ minHeight: 44, display: 'flex', alignItems: 'center', cursor: 'pointer', color: 'var(--text-2)', fontSize: 15 }}>Portada del evento</summary>
+                  <TorneoDosFormatosCard dos={dosFormatos} tournamentName={tournament.name} />
+                </details>
+              </>
+            ) : (
+              <TorneoDosFormatosCard dos={dosFormatos} tournamentName={tournament.name} />
+            )}
             <CupoSection slug={tournament.slug} initialMax={tournament.max_players ?? null} approvedCount={aprobadosCount} />
           </>
         )}

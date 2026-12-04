@@ -5,7 +5,7 @@ import { describe, it, expect, vi } from 'vitest'
 const mockCapture = vi.fn()
 vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => mockCapture(...a) }))
 
-import { filaDeLaEdicion, leerTorneoParaEditar, type EdicionDelTorneo } from './editar-torneo'
+import { estructuraDelTorneoBloqueada, filaDeLaEdicion, filaDeLosHoyos, guardarHoyosDelTorneo, leerTorneoParaEditar, type EdicionDelTorneo } from './editar-torneo'
 
 const base: EdicionDelTorneo = {
   name: 'Padre-Hijo', courseId: 'c1', format: 'scramble', holeCount: 9, hoyoInicio: 10, tees: 'blanco',
@@ -41,5 +41,50 @@ describe('leerTorneoParaEditar', () => {
     mockCapture.mockClear()
     expect(await leerTorneoParaEditar(cliente({ data: null, error: null }), 's')).toBeNull()
     expect(mockCapture).not.toHaveBeenCalled()
+  })
+})
+
+describe('estructuraDelTorneoBloqueada', () => {
+  it('solo el borrador sin golpes deja cambiar formato y hoyos', () => {
+    expect(estructuraDelTorneoBloqueada('draft')).toBe(false)
+    expect(estructuraDelTorneoBloqueada('draft', true)).toBe(true)
+    expect(estructuraDelTorneoBloqueada('open')).toBe(true)
+    expect(estructuraDelTorneoBloqueada('in_progress')).toBe(true)
+    expect(estructuraDelTorneoBloqueada(null)).toBe(false)
+  })
+})
+
+describe('filaDeLosHoyos', () => {
+  it('un 10 que el formato no juega se guarda como 1', () => {
+    expect(filaDeLosHoyos({ holeCount: 9, hoyoInicio: 10, format: 'scramble' })).toEqual({ hole_count: 9, hoyo_inicio: 10 })
+    expect(filaDeLosHoyos({ holeCount: 9, hoyoInicio: 10, format: 'match_play' })).toEqual({ hole_count: 9, hoyo_inicio: 1 })
+    expect(filaDeLosHoyos({ holeCount: 18, hoyoInicio: 10, format: 'scramble' })).toEqual({ hole_count: 18, hoyo_inicio: 1 })
+  })
+})
+
+describe('guardarHoyosDelTorneo', () => {
+  const cliente = (resp: { data: unknown; error: unknown }) => {
+    const llamadas: unknown[][] = []
+    const q: Record<string, unknown> = {}
+    for (const m of ['update', 'eq', 'select']) q[m] = (...a: unknown[]) => { llamadas.push([m, ...a]); return m === 'select' ? Promise.resolve(resp) : q }
+    return { sb: { from: () => q } as never, llamadas }
+  }
+
+  it('solo escribe en borrador y confirma que tocó la fila', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null })
+    expect(await guardarHoyosDelTorneo(sb, 't', { holeCount: 9, hoyoInicio: 1, format: 'match_play' })).toBe(true)
+    expect(llamadas).toContainEqual(['update', { hole_count: 9, hoyo_inicio: 1 }])
+    expect(llamadas).toContainEqual(['eq', 'status', 'draft'])
+  })
+
+  it('un torneo que ya no es borrador no cambia: false', async () => {
+    const { sb } = cliente({ data: [], error: null })
+    expect(await guardarHoyosDelTorneo(sb, 't', { holeCount: 18, hoyoInicio: 1, format: 'match_play' })).toBe(false)
+  })
+
+  it('error de la base: false y se reporta', async () => {
+    const { sb } = cliente({ data: null, error: { message: 'x' } })
+    expect(await guardarHoyosDelTorneo(sb, 't', { holeCount: 18, hoyoInicio: 1, format: 'match_play' })).toBe(false)
+    expect(mockCapture).toHaveBeenCalled()
   })
 })

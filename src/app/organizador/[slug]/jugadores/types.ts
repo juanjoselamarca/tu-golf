@@ -28,6 +28,8 @@ export interface Tournament {
   format?: string
   /** Formato real de juego si difiere de `format` (lo resuelve `resolveFormatoJuego`). */
   formato_juego?: string | null
+  /** 'neto' | 'gross' (lo trae el `*` del panel; `modoDeJuego` lo resuelve). */
+  modo_juego?: string | null
   /** Cupo máximo de inscritos. null = sin tope. Editable por el organizador. */
   max_players?: number | null
   team_config?: TeamConfig | null

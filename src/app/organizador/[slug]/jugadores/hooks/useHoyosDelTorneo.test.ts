@@ -1,0 +1,59 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { renderHook, act } from '@testing-library/react'
+
+const refresh = vi.fn()
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }))
+vi.mock('@/lib/supabase', () => ({ createClient: () => ({}) }))
+const guardar = vi.fn()
+vi.mock('@/lib/data/tournaments/editar-torneo', async (orig) => ({
+  ...(await orig<typeof import('@/lib/data/tournaments/editar-torneo')>()),
+  guardarHoyosDelTorneo: (...a: unknown[]) => guardar(...a),
+}))
+
+import { useHoyosDelTorneo } from './useHoyosDelTorneo'
+import type { Tournament } from '../types'
+
+const ryder = { id: 't', name: 'Ryder', slug: 'r', course_id: 'c', status: 'draft', format: 'match_play', hole_count: 9, hoyo_inicio: 1 } as Tournament
+
+describe('useHoyosDelTorneo', () => {
+  beforeEach(() => { refresh.mockReset(); guardar.mockReset() })
+
+  it('match play ofrece 18 y 1-9, y marca lo guardado', () => {
+    const { result } = renderHook(() => useHoyosDelTorneo(ryder, 'draft'))
+    expect(result.current.opciones.map((o) => o.label)).toEqual(['18 hoyos', 'Hoyos 1-9'])
+    expect(result.current.actual.label).toBe('Hoyos 1-9')
+    expect(result.current.bloqueado).toBe(false)
+  })
+
+  it('elegir guarda los hoyos con el formato real y refresca', async () => {
+    guardar.mockResolvedValue(true)
+    const { result } = renderHook(() => useHoyosDelTorneo(ryder, 'draft'))
+    await act(() => result.current.elegir(result.current.opciones[0]))
+    expect(guardar).toHaveBeenCalledWith({}, 't', { holeCount: 18, hoyoInicio: 1, format: 'match_play' })
+    expect(result.current.actual.label).toBe('18 hoyos')
+    expect(refresh).toHaveBeenCalled()
+  })
+
+  it('si la base lo rechaza, vuelve a lo guardado y avisa', async () => {
+    guardar.mockResolvedValue(false)
+    const { result } = renderHook(() => useHoyosDelTorneo(ryder, 'draft'))
+    await act(() => result.current.elegir(result.current.opciones[0]))
+    expect(result.current.actual.label).toBe('Hoyos 1-9')
+    expect(result.current.error).toMatch(/No pudimos/)
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it('fuera de borrador queda fijo y no guarda', async () => {
+    const { result } = renderHook(() => useHoyosDelTorneo(ryder, 'open'))
+    expect(result.current.bloqueado).toBe(true)
+    await act(() => result.current.elegir(result.current.opciones[0]))
+    expect(guardar).not.toHaveBeenCalled()
+  })
+
+  it('el scramble del Padre-Hijo ofrece 10-18', () => {
+    const ph = { ...ryder, format: 'scramble', hoyo_inicio: 10 } as Tournament
+    const { result } = renderHook(() => useHoyosDelTorneo(ph, 'draft'))
+    expect(result.current.opciones.map((o) => o.label)).toContain('Hoyos 10-18')
+    expect(result.current.actual.label).toBe('Hoyos 10-18')
+  })
+})

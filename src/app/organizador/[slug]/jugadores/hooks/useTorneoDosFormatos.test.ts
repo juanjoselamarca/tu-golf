@@ -13,8 +13,8 @@ const responder = (status: number, body: unknown) =>
 
 const VINCULO = {
   id: 'e1', slug: 'lb-open-x', nombre: 'LB Open', compartible: false,
-  primero: { id: 't1', slug: 'ryder', name: 'Ryder', status: 'open' },
-  segundo: { id: 't2', slug: 'ph', name: 'Padre-Hijo', status: 'draft' },
+  primero: { id: 't1', slug: 'ryder', name: 'Ryder', status: 'open', formato_juego: null, hole_count: 18, hoyo_inicio: 1 },
+  segundo: { id: 't2', slug: 'ph', name: 'Padre-Hijo', status: 'draft', formato_juego: null, hole_count: 18, hoyo_inicio: 1 },
 }
 const CANDIDATO = { id: 't2', slug: 'ph', name: 'Padre-Hijo', status: 'draft', date_start: '2026-12-10', mismaFecha: true }
 

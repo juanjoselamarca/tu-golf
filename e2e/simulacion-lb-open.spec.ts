@@ -129,6 +129,9 @@ async function explorarOrganizador(p: Page, b: Bitacora): Promise<Evento> {
   await foto(p, '15-ryder-abierto')
   const wa = await p.getByRole('link', { name: 'Compartir por WhatsApp' }).getAttribute('href')
   b.log(`whatsapp ryder: ${decodeURIComponent(wa?.split('text=')[1] ?? '')}`)
+  // La gestión de la portada vive en Preparar, plegada bajo la tarjeta del otro torneo (v26).
+  await p.goto(`${ryder}?paso=preparar`)
+  await p.getByText('Portada del evento', { exact: true }).click()
   const portada = await p.getByRole('link', { name: 'Ver portada' }).getAttribute('href')
   const slugDe = (u: string) => u.split('/organizador/')[1].split('/')[0]
   return { ryder, ph, portada: portada!, slugRyder: slugDe(ryder), slugPh: slugDe(ph) }
