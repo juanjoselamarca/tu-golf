@@ -17,10 +17,10 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
-  calcularCopaMatchPlay, puntosDeMatchDeCopa, VALOR_DE_MATCH_POR_DEFECTO,
+  calcularCopaMatchPlay, marcadorDelMatch, puntosDeMatchDeCopa, VALOR_DE_MATCH_POR_DEFECTO,
   type EstadoMatchDeCopa, type LadoDeCopa, type MarcadorDeCopa, type MatchDeCopa,
 } from '@/golf/formats/copa-match-play'
-import { displayDesdeJugador, type HoleResult, type MatchResult } from '@/golf/formats/match-play'
+import type { HoleResult } from '@/golf/formats/match-play'
 import { parDelMatch } from '@/golf/ronda-libre/formato-tarjeta-de-grupo'
 import { buildMatchResult } from '@/lib/ronda/match'
 import { cargarRondaLibreEnVivo } from '@/lib/data/ronda-libre'
@@ -143,12 +143,8 @@ export function ladosDeLaCopa(categorias: ReadonlyArray<{ id: string; name: stri
   return { A: { id: a.id, nombre: a.name }, B: { id: b.id, nombre: b.name } }
 }
 
-/** Marcador corto del match y quién lidera (sin perspectiva: A = primer jugador de la tarjeta). */
-export function marcadorDelMatch(r: MatchResult | null): { marcador: string; lider: 'a' | 'b' | null } {
-  if (!r || (!r.isFinished && r.holesPlayed === 0)) return { marcador: '', lider: null }
-  if (r.isFinished) return r.winner == null ? { marcador: 'AS', lider: null } : { marcador: r.display, lider: r.winner }
-  return { marcador: displayDesdeJugador(Math.abs(r.state), 'a'), lider: r.state > 0 ? 'a' : r.state < 0 ? 'b' : null }
-}
+/** Movido al motor de la copa (fuente única, la usa también el anotador de la copa). */
+export { marcadorDelMatch }
 
 /**
  * Arma la copa de un torneo de match play. Un error al leer cualquier match LANZA: un marcador
