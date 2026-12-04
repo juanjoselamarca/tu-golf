@@ -14,12 +14,14 @@ import { estadoDelMatchEnElScorer, type JugadorDelMatchEnElScorer } from './esta
 /**
  * Cómo se llama el match en su tarjeta y en su botón: «Match 3» si el grupo trae número; si no, el nombre del grupo
  * («Capitanes»), nunca la posición en la salida (el Leaderboard de la copa lo llama igual). Sin grupo: «Match».
+ * El botón: «Finalizar match 3», o «Finalizar match» si el grupo no trae número.
  */
 export function tituloDelMatch(grupo: string | null | undefined): { titulo: string; finalizar: string } {
   const nombre = grupo?.trim()
   const n = nombre?.match(/\d+/)?.[0]
   if (n) return { titulo: `Match ${Number(n)}`, finalizar: `Finalizar match ${Number(n)}` }
-  if (nombre) return { titulo: nombre, finalizar: `Finalizar ${nombre}` }
+  // «Finalizar Capitanes» no se entiende: el botón va al pie de SU tarjeta, que ya dice cuál es.
+  if (nombre) return { titulo: nombre, finalizar: 'Finalizar match' }
   return { titulo: 'Match', finalizar: 'Finalizar match' }
 }
 

@@ -125,7 +125,7 @@ describe('VistaDeLaSalidaDeCopa — correcciones de la 1ª revisión', () => {
     render(<VistaDeLaSalidaDeCopa ancla="M3" slug="lb" tarjetas={[{ codigo: 'M3', grupo: 'Capitanes' }] as never}
       motores={[motor('M3', ['a3', 'b3'], { canFinalize: true })]} cerradas={{}} marcarInteraccion={vi.fn()} reubicar={vi.fn()} informarAbiertas={vi.fn()} />)
     expect(screen.getByRole('region', { name: /^Capitanes:/ })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Finalizar Capitanes' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Finalizar match' })).toBeTruthy()
   })
 
   it('THRU y ✓ no esperan a un match ya decidido (4&3 sin tocar Finalizar)', () => {
