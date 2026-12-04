@@ -30,9 +30,9 @@ import { BarraDeGuardado } from '../BarraDeGuardado'
 import { ConexionScorerBanner } from '../ConexionScorerBanner'
 import { DETALLE_RETIRO_TORNEO } from '../RetiroEnLaTarjeta'
 import { HandicapDeEquipoSheet } from '../HandicapDeEquipoSheet'
-import { TablaDelTorneoEnVivo } from '../TablaEnVivoDelScorer'
+import { EnlaceAlEnVivoDelTorneo, TablaDelTorneoEnVivo } from '../TablaEnVivoDelScorer'
 import { ConMotores } from './ConMotores'
-import { TarjetaDeLaSalida } from './TarjetaDeLaSalida'
+import { TarjetaDeLaSalida, tituloDeLaPareja } from './TarjetaDeLaSalida'
 
 /**
  * El anotador de la salida (`TipoDeSalida`): las tarjetas que este teléfono anota en la misma salida, un motor por
@@ -199,6 +199,7 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
       {pestana === 'juego' && (
         <div id={PANEL_DE_PESTANA('juego')} role="tabpanel" style={{ flex: 1, overflowY: 'auto', padding: '12px 8px', minHeight: 0 }}>
           {tipo === 'copa' ? <MarcadorDeLaCopa slug={slug} /> : <TablaDelTorneoEnVivo slug={slug} />}
+          <EnlaceAlEnVivoDelTorneo slug={slug} />
         </div>
       )}
 
@@ -233,6 +234,7 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
               grupo={tarjetas.find(t => t.codigo === m.codigo)?.grupo ?? m.torneo?.grupo ?? null}
               detalle={detalleDe(m)}
               cerrada={cerradas[m.codigo] ?? null}
+              quedanAbiertas={abiertos.some(a => a.codigo !== m.codigo)}
               alTocar={marcarTodo}
               theme={theme}
             />
@@ -264,6 +266,8 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
             esTimba: false, esSkins: false, hoyosSinJugarTimba: [], hoyosNadieJugoTimba: [], parEnPantallaTimba: conHoja.parEnPantallaTimba,
             hoyosPorMarcar: conHoja.hoyosPorMarcar, resultadoMatch: resultadoDelMatchDecidido(conHoja.matchResult, conHoja.jugadores),
           })}
+          // Dos parejas en pantalla: la hoja dice CUÁL se finaliza («¿Finalizar P1 Lamarca?»), no «¿Finalizar ronda?».
+          {...(tipo === 'parejas' ? { titulo: `¿${tituloDeLaPareja(tarjetas.find(t => t.codigo === conHoja.codigo)?.grupo ?? conHoja.torneo?.grupo ?? null, conHoja.teamEquipos).finalizar}?` } : {})}
           onConfirmar={() => conHoja.cerrarSiNoFrena(conHoja.finalizeRound, () => conHoja.setConfirmFinalize(false))}
           onCancelar={() => conHoja.setConfirmFinalize(false)}
         />

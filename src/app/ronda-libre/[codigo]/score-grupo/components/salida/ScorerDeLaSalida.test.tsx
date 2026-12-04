@@ -68,10 +68,11 @@ describe('VistaDeLaSalida (copa) — dos matches, un motor cada uno', () => {
     expect(m4.cerrarSiNoFrena).not.toHaveBeenCalled()
   })
 
-  it('una tarjeta cerrada queda «Finalizado» con su link a la copa; la otra se sigue anotando', () => {
+  it('una tarjeta cerrada queda «Finalizado»; mientras la otra se anota no ofrece salir de la pantalla', () => {
     const m3 = motor('M3', ['a3', 'b3']); const m4 = motor('M4', ['a4', 'b4'])
     pantalla(m3, m4, { M3: { destino: '/torneo/lb/en-vivo?match=x' } })
-    expect(within(tarjeta(3)).getByText('Ver en la copa →')).toBeTruthy()
+    expect(within(tarjeta(3)).getByText('Match finalizado.')).toBeTruthy()
+    expect(within(tarjeta(3)).queryByText('Ver en la copa →')).toBeNull()
     expect(within(tarjeta(3)).queryByRole('button', { name: '+' })).toBeNull()
     expect(within(tarjeta(4)).getAllByRole('button', { name: '+' })).toHaveLength(2)
   })
@@ -245,8 +246,21 @@ describe('VistaDeLaSalida (parejas) — las dos parejas del Padre-Hijo en una pa
     cleanup()
     salidaPH(P1(), P2(), { P1: { motivo: 'cierre', destino: '/ronda-libre/P1?finished=true' } })
     expect(screen.getByText('Tarjeta finalizada.')).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Ver la tarjeta →' }).getAttribute('href')).toBe('/ronda-libre/P1?finished=true')
+    // Con la otra pareja a mitad de hoyo, la finalizada no ofrece irse: salir desmontaría el motor de Undurraga.
+    expect(screen.queryByRole('link', { name: 'Ver la tarjeta →' })).toBeNull()
     expect(within(tarjetaDe('Undurraga')).getByRole('button', { name: '+' })).toBeTruthy()
+  })
+
+  it('la hoja de confirmación dice QUÉ pareja se finaliza (nunca «¿Finalizar ronda?» con dos en pantalla)', () => {
+    salidaPH(pareja('P1', 'e1', 'Lamarca', ['Juan José Lamarca', 'Tomás Lamarca'], { confirmFinalize: true }), P2())
+    expect(screen.getByText('¿Finalizar Lamarca?')).toBeTruthy()
+    expect(screen.queryByText('¿Finalizar ronda?')).toBeNull()
+  })
+
+  it('el Leaderboard trae el enlace al en vivo completo (la salida del anotador hacia la otra competencia)', () => {
+    salidaPH(P1(), P2())
+    fireEvent.click(screen.getByRole('tab', { name: 'Leaderboard' }))
+    expect(screen.getByTestId('scorer-ver-en-vivo').getAttribute('href')).toContain('/en-vivo')
   })
 
   it('el Leaderboard es la tabla del torneo (nunca el marcador de la copa)', () => {

@@ -1,6 +1,8 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import Link from 'next/link'
+import { rutaEnVivoDelTorneo } from '@/golf/torneo/entrada-del-evento'
 import { TeamLeaderboards } from '../../components/TeamLeaderboards'
 import { isSharedBallFormat } from '@/golf/formats'
 import { crearHcpAMostrar } from '@/lib/data/ronda-libre-live-api'
@@ -41,7 +43,9 @@ export function scorerConPestanas(formato: string | null | undefined, esTimba: b
 }
 
 export function TablaEnVivoDelScorer(props: TablaEnVivoDelScorerProps) {
-  return props.torneo ? <TablaDelTorneoEnVivo slug={props.torneo.slug} /> : <TablaDeLaRonda {...props} />
+  return props.torneo
+    ? <><TablaDelTorneoEnVivo slug={props.torneo.slug} /><EnlaceAlEnVivoDelTorneo slug={props.torneo.slug} /></>
+    : <TablaDeLaRonda {...props} />
 }
 
 const TEXTO_AVISO = { padding: '24px 12px', textAlign: 'center', fontSize: '14px', color: 'var(--text-2)' } as const
@@ -50,6 +54,23 @@ const TEXTO_AVISO = { padding: '24px 12px', textAlign: 'center', fontSize: '14px
  * Tarjeta de un torneo: TODAS las parejas, con el mismo board y la misma ruta (`/live`) que el espectador. Lo recién
  * anotado aparece cuando el servidor lo arma (≤ 15 s); el total de la propia pareja está en su tarjeta.
  */
+export const COPY_VER_EN_VIVO_COMPLETO = 'Ver el en vivo completo →'
+
+/**
+ * La salida del scorer hacia el espectador: el en vivo del torneo, que en un evento trae las pestañas de los DOS torneos.
+ * El link del evento deja al anotador directo en su tarjeta: sin esto no tendría cómo mirar la otra competencia.
+ */
+export function EnlaceAlEnVivoDelTorneo({ slug }: { slug: string }) {
+  return (
+    <p style={{ margin: '12px 0 0', textAlign: 'center' }}>
+      <Link href={rutaEnVivoDelTorneo(slug)} data-testid="scorer-ver-en-vivo"
+        style={{ display: 'inline-flex', alignItems: 'center', minHeight: '44px', padding: '0 12px', fontSize: '15px', fontWeight: 600, color: 'var(--brand-on-bg)' }}>
+        {COPY_VER_EN_VIVO_COMPLETO}
+      </Link>
+    </p>
+  )
+}
+
 export function TablaDelTorneoEnVivo({ slug }: { slug: string }) {
   const tabla = useTablaDelTorneoEnVivo(slug, true)
   if (tabla.estado === 'cargando') return <p role="status" style={TEXTO_AVISO}>Cargando la tabla del torneo…</p>

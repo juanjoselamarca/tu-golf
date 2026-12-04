@@ -131,8 +131,13 @@ export function textoParaSeguirElEvento(nombre: string): string {
 export function destinoDirectoDelAnotador(
   tarjetas: ReadonlyArray<TarjetaQueAnotaEnElEvento>,
   pideLaPortada: boolean,
+  torneos: ReadonlyArray<Pick<TorneoDeLaEntrada, 'slug' | 'status'>>,
 ): string | null {
-  return !pideLaPortada && tarjetas.length === 1 ? tarjetas[0].href : null
+  if (pideLaPortada) return null
+  // Solo cuentan las tarjetas de un torneo que todavía acepta golpes: una tarjeta que quedó «en curso» en un torneo
+  // ya cerrado no secuestra el link para siempre (después del evento, el link muestra la portada con los resultados).
+  const anotables = tarjetas.filter(t => torneos.some(x => x.slug === t.torneoSlug && torneoAceptaScores(x.status)))
+  return anotables.length === 1 ? anotables[0].href : null
 }
 
 /**

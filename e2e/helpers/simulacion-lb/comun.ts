@@ -96,7 +96,7 @@ async function despejarDialogo(p: Page, cont: { n: number }, b: Bitacora, rol: s
 }
 
 /** El anotador abre el link del evento (/evento/<slug>) y llega a su tarjeta: directo si anota una sola pantalla. */
-export async function entrarATarjeta(ctx: BrowserContext, b: Bitacora, ev: Evento, rol: string, grupo: string, fotoNombre?: string): Promise<{ p: Page; n: number }> {
+export async function entrarATarjeta(ctx: BrowserContext, b: Bitacora, ev: Evento, rol: string, grupo: string, fotoNombre?: string, sinSesion?: { email: string; clave: string }): Promise<{ p: Page; n: number }> {
   const p = await ctx.newPage()
   const cont = { n: 0 }
   // «Activa No molestar» puede abrirse tarde (después del primer vistazo): se despeja cuando tape un toque, y se cuenta.
@@ -107,13 +107,27 @@ export async function entrarATarjeta(ctx: BrowserContext, b: Bitacora, ev: Event
     await l.click({ timeout: 3000 }).catch(() => {})
   })
   await p.goto(ev.portada)
+  const enTarjeta = /\/ronda-libre\//
+  if (sinSesion) {
+    // El anotador que llega sin sesión: un botón («Soy anotador») → entra → cae en su tarjeta, sin volver a buscar el link.
+    if (fotoNombre) await foto(p, `${fotoNombre}-sin-sesion`)
+    await tocar(p.getByRole('link', { name: 'Soy anotador', exact: true }), cont)
+    await p.locator('input[type="email"]').first().fill(sinSesion.email)
+    await p.locator('input[placeholder="Tu contraseña"]').first().fill(sinSesion.clave)
+    await tocar(p.locator('button[type="submit"]').first(), cont)
+    await p.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 45_000 })
+  }
   // Con UNA pantalla en curso el link lo deja directo en su tarjeta (cero toques); con más, la portada da un botón por
   // pantalla («Anotar <grupo>»).
-  const enTarjeta = /\/ronda-libre\//
   const link = p.getByRole('link', { name: `Anotar ${grupo}`, exact: true })
   await Promise.race([p.waitForURL(enTarjeta, { timeout: 30_000 }), link.waitFor({ timeout: 30_000 })]).catch(() => {})
-  if (!enTarjeta.test(p.url())) {
+  if (enTarjeta.test(p.url())) b.log(`${rol}: el link del evento lo dejó directo en su tarjeta (${cont.n} toques)`)
+  else {
     if (fotoNombre) await foto(p, `${fotoNombre}-portada`)
+    const botones = await p.getByRole('link', { name: /^Anotar / }).count()
+    // Una sola pantalla que anotar y aun así quedó en la portada: la entrada directa falló (decisión de Juanjo: 0 toques).
+    if (botones === 1) b.hallazgo({ sev: 'P0', rol, que: `Con una sola pantalla en curso, el link del evento lo dejó en la portada en vez de su tarjeta (${grupo})`, evidencia: `${fotoNombre}-portada.png` })
+    else b.log(`${rol}: ${botones} pantallas en curso → la portada le da un botón por pantalla`)
     if (!(await link.count())) {
       b.hallazgo({ sev: 'P0', rol, que: `El link del evento no lleva a su anotador a la tarjeta de ${grupo}`, evidencia: `${fotoNombre}-portada.png` })
       throw new Error(`sin Anotar ${grupo}`)

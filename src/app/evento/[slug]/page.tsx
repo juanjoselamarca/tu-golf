@@ -55,7 +55,7 @@ export default async function EventoPage(props: {
   ])
   // El anotador cae directo en su tarjeta: el mismo link para todos, cero toques para quien anota.
   const pideLaPortada = (await props.searchParams)?.[PARAMETRO_VER_PORTADA] != null
-  const destino = destinoDirectoDelAnotador(quien.tarjetas, pideLaPortada)
+  const destino = destinoDirectoDelAnotador(quien.tarjetas, pideLaPortada, [evento.primero, evento.segundo])
   if (destino) redirect(destino)
   return <PortadaDosFormatos evento={evento} ahora={new Date()} quien={quien} salidas={Object.fromEntries(salidas)} />
 }

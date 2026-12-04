@@ -42,7 +42,7 @@ const LINK = { display: 'inline-flex', alignItems: 'center', minHeight: '44px', 
  * `cerrada`: la tarjeta ya no se anota acá (finalizada aquí o en otro lado): queda finalizada, sin navegar.
  * `copa`: un match (pantalla 9); `parejas`: las parejas del scramble (diseño v26, ScorerPH).
  */
-export function TarjetaDeLaSalida({ tipo, motor, grupo, detalle, cerrada, alTocar, theme }: {
+export function TarjetaDeLaSalida({ tipo, motor, grupo, detalle, cerrada, quedanAbiertas, alTocar, theme }: {
   tipo: TipoDeSalida
   motor: MotorDeTarjeta
   /** Nombre del grupo («Match 3», «Capitanes», «Pareja P1»). */
@@ -50,6 +50,8 @@ export function TarjetaDeLaSalida({ tipo, motor, grupo, detalle, cerrada, alToca
   /** Par / SI propios de la tarjeta cuando difieren en la salida (LB-22). */
   detalle?: string
   cerrada: TarjetaCerrada | null
+  /** Queda otra tarjeta de la salida anotándose en esta pantalla: una cerrada no ofrece salir (desmontaría el motor de la otra a mitad de hoyo). */
+  quedanAbiertas: boolean
   /** Antes de cada toque: marca la interacción de TODOS los motores (ninguno salta de hoyo solo). */
   alTocar: () => void
   theme: ScorerTheme
@@ -77,7 +79,7 @@ export function TarjetaDeLaSalida({ tipo, motor, grupo, detalle, cerrada, alToca
     const contenido = (
       <div>
         <p style={AVISO}>{aviso.texto}</p>
-        {aviso.link && <Link href={aviso.link.href} style={LINK}>{aviso.link.texto}</Link>}
+        {aviso.link && !quedanAbiertas && <Link href={aviso.link.href} style={LINK}>{aviso.link.texto}</Link>}
       </div>
     )
     if (aviso.estado) return marco(aviso.estado, contenido)

@@ -1,0 +1,278 @@
+→ app local http://localhost:3000 contra la base de pruebas qdrbjdfhqbotanocipxf
+▲ Next.js 16.4.6 (Turbopack)
+- Environments: .env.local
+✓ Compiled workflows in 946ms (21 steps, 1 workflow)
+✓ Running next.config.js took 1685ms
+- Experiments (use with caution):
+  · staleTimes
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 10.1s
+  Running next.config.js provided runAfterProductionCompile ...
+✓ Completed runAfterProductionCompile in 32ms
+  Running TypeScript ...
+  Finished TypeScript in 25.3s ...
+  Collecting page data using 15 workers ...
+  Generating static pages using 15 workers (0/39) ...
+  Generating static pages using 15 workers (9/39) 
+  Generating static pages using 15 workers (19/39) 
+  Generating static pages using 15 workers (29/39) 
+✓ Generating static pages using 15 workers (39/39) in 1125ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+├ ƒ /.well-known/workflow/v1/flow
+├ ƒ /.well-known/workflow/v1/webhook/[token]
+├ ○ /admin
+├ ○ /admin/analytics
+├ ƒ /admin/cerebro/fuentes
+├ ƒ /admin/cerebro/pesos
+├ ○ /admin/costos
+├ ○ /admin/e2e
+├ ○ /admin/finanzas
+├ ○ /admin/golf-ops
+├ ○ /admin/sistema
+├ ○ /admin/sistema/taiger
+├ ƒ /admin/sistema/taiger/[userId]
+├ ○ /admin/sistema/taiger/dashboard
+├ ○ /admin/sistema/taiger/live
+├ ○ /admin/sistema/taiger/playground
+├ ○ /admin/usuarios
+├ ƒ /admin/usuarios/[id]
+├ ƒ /api/admin/actions/force-close
+├ ƒ /api/admin/actions/sql
+├ ƒ /api/admin/activity
+├ ƒ /api/admin/analytics
+├ ƒ /api/admin/cerebro/sources
+├ ƒ /api/admin/cerebro/sources/[slug]
+├ ƒ /api/admin/cerebro/sources/[slug]/chunks
+├ ƒ /api/admin/cerebro/sources/[slug]/reindex
+├ ƒ /api/admin/cerebro/test-now
+├ ƒ /api/admin/cerebro/weights
+├ ƒ /api/admin/costos
+├ ƒ /api/admin/debug-auth
+├ ƒ /api/admin/e2e/cleanup
+├ ƒ /api/admin/e2e/runs
+├ ƒ /api/admin/e2e/runs/[id]
+├ ƒ /api/admin/e2e/runs/[id]/callback
+├ ƒ /api/admin/feed
+├ ƒ /api/admin/finance
+├ ƒ /api/admin/golf-ops
+├ ƒ /api/admin/health
+├ ƒ /api/admin/health-check
+├ ƒ /api/admin/health-check/escalate
+├ ƒ /api/admin/health-check/fix
+├ ƒ /api/admin/hole-scores
+├ ƒ /api/admin/live
+├ ƒ /api/admin/overview
+├ ƒ /api/admin/recompute-indice
+├ ƒ /api/admin/rondas-libres
+├ ƒ /api/admin/rondas-libres/[id]
+├ ƒ /api/admin/rondas-libres/[id]/scores
+├ ƒ /api/admin/taiger-sessions/[id]
+├ ƒ /api/admin/taiger/agent-health
+├ ƒ /api/admin/taiger/agent-health/event/[id]
+├ ƒ /api/admin/taiger/agent-health/review
+├ ƒ /api/admin/taiger/brain/[userId]
+├ ƒ /api/admin/taiger/effectiveness
+├ ƒ /api/admin/taiger/live-feed
+├ ƒ /api/admin/taiger/playground
+├ ƒ /api/admin/tournaments/[id]
+├ ƒ /api/admin/users
+├ ƒ /api/admin/users/[id]
+├ ƒ /api/coach/activate
+├ ƒ /api/coach/plan-outcome
+├ ƒ /api/coach/progress
+├ ƒ /api/cpi
+├ ƒ /api/cron/cleanup-drafts
+├ ƒ /api/cron/fedegolf-indices
+├ ƒ /api/cron/health-check
+├ ƒ /api/cron/taiger-insights
+├ ƒ /api/demo/players
+├ ƒ /api/demo/profile
+├ ƒ /api/en-vivo
+├ ƒ /api/fedegolf/sync-indice
+├ ƒ /api/fedegolf/sync-tarjetas
+├ ƒ /api/fedegolf/tarjetas
+├ ƒ /api/fedegolf/vincular
+├ ƒ /api/game
+├ ƒ /api/gwi/ronda-libre/[codigo]
+├ ƒ /api/gwi/torneo/[slug]
+├ ƒ /api/health
+├ ƒ /api/historial/stats
+├ ƒ /api/import/confirm
+├ ƒ /api/import/csv
+├ ƒ /api/import/fit
+├ ƒ /api/import/garmin-zip
+├ ƒ /api/import/screenshot
+├ ƒ /api/import/status
+├ ƒ /api/inbox/setup
+├ ƒ /api/inbox/webhook
+├ ƒ /api/keep-warm
+├ ƒ /api/perfil/default-tee
+├ ƒ /api/perfil/tee-prompt-status
+├ ƒ /api/pga-live
+├ ƒ /api/profile/delete-account
+├ ƒ /api/profiles/search
+├ ƒ /api/push/follow
+├ ƒ /api/push/preferences
+├ ƒ /api/push/resubscribe
+├ ƒ /api/push/round-update
+├ ƒ /api/push/send
+├ ƒ /api/push/subscribe
+├ ƒ /api/ronda-libre/[codigo]/hcp
+├ ƒ /api/ronda-libre/[codigo]/juego
+├ ƒ /api/ronda-libre/[codigo]/juego/publico
+├ ƒ /api/ronda-libre/[codigo]/live
+├ ƒ /api/ronda-libre/[codigo]/skins/jugadores
+├ ƒ /api/ronda-libre/create
+├ ƒ /api/ronda-libre/permiso-timba
+├ ƒ /api/rounds/import
+├ ƒ /api/taiger/chat
+├ ƒ /api/taiger/context
+├ ƒ /api/taiger/feedback
+├ ƒ /api/taiger/followups
+├ ƒ /api/taiger/intro
+├ ƒ /api/taiger/message-feedback
+├ ƒ /api/taiger/patterns
+├ ƒ /api/taiger/plans/[id]/accept
+├ ƒ /api/tarjeta/[id]/jugador
+├ ƒ /api/torneo/[slug]/live
+├ ƒ /api/torneo/[slug]/neto
+├ ƒ /api/torneos/[slug]/cupo
+├ ƒ /api/torneos/[slug]/dos-formatos
+├ ƒ /api/torneos/[slug]/guest-claim
+├ ƒ /api/torneos/[slug]/guest-join
+├ ƒ /api/torneos/[slug]/guest-player
+├ ƒ /api/torneos/[slug]/inscribirse
+├ ƒ /api/torneos/[slug]/join-info
+├ ƒ /api/torneos/[slug]/nombres
+├ ƒ /api/torneos/[slug]/parejas/handicap
+├ ƒ /api/torneos/[slug]/players
+├ ƒ /api/torneos/[slug]/players/[playerId]
+├ ƒ /api/torneos/[slug]/players/[playerId]/categoria
+├ ƒ /api/torneos/[slug]/players/[playerId]/grupo
+├ ƒ /api/torneos/[slug]/players/[playerId]/handicap
+├ ƒ /api/torneos/[slug]/start
+├ ƒ /api/torneos/[slug]/tarjeta
+├ ƒ /api/torneos/[slug]/valor-en-copa
+├ ƒ /api/torneos/draft
+├ ƒ /api/torneos/draft/[id]
+├ ƒ /api/torneos/draft/[id]/assistant
+├ ƒ /api/torneos/draft/[id]/collaborators
+├ ƒ /api/torneos/draft/[id]/collaborators/[userId]
+├ ƒ /api/torneos/draft/[id]/cover
+├ ƒ /api/torneos/draft/[id]/create-tournament
+├ ƒ /api/torneos/draft/[id]/preview
+├ ƒ /api/torneos/draft/[id]/transfer-ownership
+├ ƒ /api/torneos/draft/duplicate-from/[tournamentId]
+├ ○ /auth/auth-code-error
+├ ƒ /auth/callback
+├ ƒ /coach
+├ ƒ /coach/progreso
+├ ƒ /coach/sesion/[id]
+├ ƒ /dashboard
+├ ○ /demo
+├ ○ /demo/taiger
+├ ○ /en-vivo
+├ ƒ /evento/[slug]
+├ ○ /importar
+├ ○ /indices
+├ ○ /leaderboard
+├ ○ /login
+├ ƒ /organizador
+├ ƒ /organizador/[slug]/editar
+├ ƒ /organizador/[slug]/jugadores
+├ ƒ /organizador/[slug]/salida
+├ ƒ /organizador/[slug]/scoring
+├ ƒ /organizador/nuevo
+├ ƒ /perfil
+├ ƒ /perfil/historial
+├ ƒ /perfil/historial/[id]
+├ ƒ /perfil/stats
+├ ○ /planes
+├ ○ /privacidad
+├ ○ /ranking
+├ ○ /recuperar
+├ ○ /reembolsos
+├ ○ /register
+├ ƒ /ronda-libre/[codigo]
+├ ƒ /ronda-libre/[codigo]/score
+├ ƒ /ronda-libre/[codigo]/score-grupo
+├ ○ /ronda-libre/nueva
+├ ƒ /tarjeta/[id]
+├ ○ /terminos
+├ ƒ /torneo/[slug]
+├ ƒ /torneo/[slug]/en-vivo
+├ ƒ /torneo/[slug]/score
+├ ƒ /torneo/[slug]/tv
+├ ƒ /torneo/[slug]/unirse
+└ ○ /torneo/unirme
+
+
+ƒ Proxy (Middleware)
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
+▲ Next.js 16.4.6
+- Local:         http://localhost:3000
+- Network:       http://192.168.100.247:3000
+✓ Ready in 270ms
+✓ Running next.config.js took 275ms
+[e2e-setup] Reusando storageState (misma app, base y usuario; menos de 1h de antigüedad)
+
+Running 1 test using 1 worker
+
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+Using the user object as returned from supabase.auth.getSession() or from some supabase.auth.onAuthStateChange() events could be insecure! This value comes directly from the storage medium (usually cookies on the server) and may not be authentic. Use supabase.auth.getUser() instead which authenticates the data by contacting the Supabase Auth server.
+  ✓  1 [simulacion-lb] › e2e\simulacion-lb-open.spec.ts:21:5 › LB Open: simulación completa (8.0m)
+
+  Slow test file: [simulacion-lb] › e2e\simulacion-lb-open.spec.ts (8.0m)
+  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
+  1 passed (8.1m)

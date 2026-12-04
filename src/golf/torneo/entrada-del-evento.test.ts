@@ -128,12 +128,21 @@ describe('ofrecerEntrarParaAnotar', () => {
 
 describe('destinoDirectoDelAnotador', () => {
   const t = (href: string) => ({ torneoSlug: 'lb-ryder', grupos: ['Match 3', 'Match 4'], href })
+  const EN_JUEGO = [{ slug: 'lb-ryder', status: 'in_progress' }, { slug: 'lb-ph', status: 'in_progress' }]
   it('una sola pantalla en curso: directo a ella', () => {
-    expect(destinoDirectoDelAnotador([t('/ronda-libre/A/score-grupo')], false)).toBe('/ronda-libre/A/score-grupo')
+    expect(destinoDirectoDelAnotador([t('/ronda-libre/A/score-grupo')], false, EN_JUEGO)).toBe('/ronda-libre/A/score-grupo')
   })
   it('sin tarjetas, con dos pantallas o pidiendo la portada: la portada', () => {
-    expect(destinoDirectoDelAnotador([], false)).toBeNull()
-    expect(destinoDirectoDelAnotador([t('/a'), t('/b')], false)).toBeNull()
-    expect(destinoDirectoDelAnotador([t('/a')], true)).toBeNull()
+    expect(destinoDirectoDelAnotador([], false, EN_JUEGO)).toBeNull()
+    expect(destinoDirectoDelAnotador([t('/a'), t('/b')], false, EN_JUEGO)).toBeNull()
+    expect(destinoDirectoDelAnotador([t('/a')], true, EN_JUEGO)).toBeNull()
+  })
+  it('una tarjeta que quedó «en curso» en un torneo ya cerrado no se lleva el link: la portada con los resultados', () => {
+    const cerrado = [{ slug: 'lb-ryder', status: 'closed' }, { slug: 'lb-ph', status: 'in_progress' }]
+    expect(destinoDirectoDelAnotador([t('/a')], false, cerrado)).toBeNull()
+  })
+  it('con el Ryder cerrado y una tarjeta en el Padre-Hijo, va directo a la del Padre-Hijo', () => {
+    const cerrado = [{ slug: 'lb-ryder', status: 'closed' }, { slug: 'lb-ph', status: 'in_progress' }]
+    expect(destinoDirectoDelAnotador([t('/a'), { torneoSlug: 'lb-ph', grupos: ['P1'], href: '/ph' }], false, cerrado)).toBe('/ph')
   })
 })
