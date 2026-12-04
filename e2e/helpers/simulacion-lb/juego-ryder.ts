@@ -44,31 +44,36 @@ async function corregirIndiceEnLaTabla(p: Page, b: Bitacora, clave: string, mome
   if (final !== original) b.hallazgo({ sev: 'P0', rol: 'organizador', que: `Índice de ${nombre} devuelto a ${original} y la tabla muestra ${final}` })
 }
 
-/** Las salidas cuyo anotador el comité deja elegido ANTES de iniciar, en el paso Grupos (el resto, después, en Tarjetas). */
-export const ANOTADOR_ANTES_DE_INICIAR = MATCHES.map((m, k) => ({ ...m, k })).filter((m) => m.id === 'M3' || m.id === 'M4')
+/** El Ryder deja a sus anotadores elegidos ANTES de iniciar, en el paso Grupos (el Padre-Hijo, después, en Tarjetas). */
+export const ANOTADOR_ANTES_DE_INICIAR = MATCHES.map((m, k) => ({ ...m, k }))
 
 /**
- * Antes de iniciar, el comité elige en Grupos quién anota el Match 3. El Match 4 sale a la misma hora: toma el mismo
- * anotador sin tocarlo. Después de iniciar ese jugador abre su tarjeta directo, sin que nadie le traspase nada.
+ * Antes de iniciar, el comité elige en Grupos quién anota cada match («Anota»). Un match que sale a la misma hora que
+ * otro ya elegido toma ese anotador sin tocarlo (Match 4 con Match 3). Después de iniciar cada anotador abre su tarjeta
+ * directo, sin que nadie le traspase nada.
  */
 async function elegirAnotadorAntesDeIniciar(p: Page, b: Bitacora) {
-  const [primero, segundo] = ANOTADOR_ANTES_DE_INICIAR
-  const nombre = jugador(primero.anotador).nombre
-  const sel = p.getByRole('combobox', { name: `Quién anota ${nombreMatch(primero.k)}`, exact: true })
-  if (!(await sel.count())) {
-    b.hallazgo({ sev: 'P1', rol: 'organizador', que: 'En Grupos, antes de iniciar, no aparece «Anota» para elegir quién lleva la tarjeta del match' })
-    return
+  let heredados = 0
+  for (const m of ANOTADOR_ANTES_DE_INICIAR) {
+    const nombre = jugador(m.anotador).nombre
+    const sel = p.getByRole('combobox', { name: `Quién anota ${nombreMatch(m.k)}`, exact: true })
+    if (!(await sel.count())) {
+      b.hallazgo({ sev: 'P1', rol: 'organizador', que: `En Grupos, antes de iniciar, no aparece «Anota» en ${nombreMatch(m.k)}` })
+      continue
+    }
+    const valor = await sel.locator('option', { hasText: nombre }).first().getAttribute('value').catch(() => null)
+    if (!valor) { b.hallazgo({ sev: 'P1', rol: 'organizador', que: `«Anota» de ${nombreMatch(m.k)} no ofrece a ${nombre}` }); continue }
+    if ((await sel.inputValue()) === valor) { heredados++; b.log(`organizador: ${nombreMatch(m.k)} ya tomó a ${nombre} de su salida`); continue }
+    await sel.selectOption(valor)
+    // Se guarda y se relee: el campo queda habilitado con el valor que quedó en la base.
+    await p.waitForFunction(([a, v]) => { const e = document.querySelector(`select[aria-label="${a}"]`) as HTMLSelectElement | null; return !!e && !e.disabled && e.value === v },
+      [`Quién anota ${nombreMatch(m.k)}`, valor] as const, { timeout: 15_000 })
+      .catch(() => b.hallazgo({ sev: 'P1', rol: 'organizador', que: `«Anota» de ${nombreMatch(m.k)} no quedó en ${nombre} tras elegirlo` }))
+    await p.waitForTimeout(400)
   }
-  const valor = await sel.locator('option', { hasText: nombre }).first().getAttribute('value').catch(() => null)
-  if (!valor) { b.hallazgo({ sev: 'P1', rol: 'organizador', que: `«Anota» de ${nombreMatch(primero.k)} no ofrece a ${nombre}, que juega ese match` }); return }
-  await sel.selectOption(valor)
-  const otro = p.getByRole('combobox', { name: `Quién anota ${nombreMatch(segundo.k)}`, exact: true })
-  await p.waitForFunction(([a, v]) => (document.querySelector(`select[aria-label="${a}"]`) as HTMLSelectElement | null)?.value === v,
-    [`Quién anota ${nombreMatch(segundo.k)}`, valor] as const, { timeout: 15_000 }).catch(() => {})
   await foto(p, '35b-ryder-anotador-antes-de-iniciar')
-  if ((await otro.inputValue().catch(() => '')) !== valor) {
-    b.hallazgo({ sev: 'P1', rol: 'organizador', que: `Elegido ${nombre} para ${nombreMatch(primero.k)}, el ${nombreMatch(segundo.k)} (misma hora) no tomó el mismo anotador`, evidencia: '35b-ryder-anotador-antes-de-iniciar.png' })
-  } else b.log(`organizador: ${nombre} anota ${nombreMatch(primero.k)} y ${nombreMatch(segundo.k)}, elegido antes de iniciar`)
+  const compartidas = ANOTADOR_ANTES_DE_INICIAR.filter((m, _, todos) => todos.some((o) => o.k < m.k && o.hora === m.hora && o.anotador === m.anotador)).length
+  if (heredados < compartidas) b.hallazgo({ sev: 'P1', rol: 'organizador', que: `Un match de la misma salida no tomó solo el anotador ya elegido (${heredados} de ${compartidas})`, evidencia: '35b-ryder-anotador-antes-de-iniciar.png' })
 }
 
 /** Ryder: 6 matches de 2, lado Junior/Senior en el panel (#962), Capitanes vale 2, iniciar. */

@@ -23,7 +23,7 @@ export { toques, slugDe }
 /** El organizador elige el anotador de cada tarjeta en «Tarjetas» → «Cambiar anotador» (#945). */
 export async function asignarAnotadores(p: Page, b: Bitacora, ev: Evento) {
   const tareas: Array<{ slug: string; grupo: string; anotador: string }> = [
-    // Match 3 y 4 ya traen anotador desde antes de iniciar (paso Grupos): nadie les traspasa la tarjeta.
+    // El Ryder ya trae sus anotadores desde antes de iniciar (paso Grupos): nadie les traspasa la tarjeta.
     ...MATCHES.map((m, k) => ({ slug: ev.slugRyder, grupo: nombreMatch(k), anotador: m.anotador }))
       .filter((_, k) => !ANOTADOR_ANTES_DE_INICIAR.some((x) => x.k === k)),
     ...PAREJAS.map((pa) => ({ slug: ev.slugPh, grupo: nombrePareja(pa.id), anotador: pa.anotador })),
