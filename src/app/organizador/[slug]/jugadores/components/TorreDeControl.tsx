@@ -3,21 +3,23 @@
 // components/TorreDeControl.tsx
 //
 // Pestaña «En juego» del panel del organizador (diseño v26 EnJuego.png): el marcador de la copa arriba y una tarjeta
-// por salida con su estado («Terminada», «tras 6», «Sin anotar · 25 min» en rojo), la bajada de cada match o pareja,
-// los hoyos que llegaron tarde y, en una salida «Sin anotar», «Cambiar anotador» y «Anotar» a la vista. En una salida
-// en curso, quién anota y un «Cambiar» discreto (el comité puede necesitarlo antes de los 20 min).
-// Datos y estado: hooks/useTorreDeControl.ts.
+// por salida con el estado de su tarjeta más atrasada («Terminada», «Sin partir», «tras 6»; en rojo las alertas «Sin
+// anotar · 25 min» y «Sin partir · 40 min»), la bajada de cada match o pareja y los hoyos que llegaron tarde. La fila de
+// la tarjeta en alerta (solo esa, no la de su vecina de salida que sí anota) trae «Cambiar anotador» y «Anotar» a la
+// vista; las demás, quién anota y un «Cambiar» discreto (el comité puede necesitarlo antes de la alerta). Si la lista
+// dejó de refrescarse, lo dice arriba con la hora de los datos. «Ver scoring» y «Hoja de salida» viven en la barra fija
+// del panel (TournamentActionsBar), no se repiten acá. Datos y estado: hooks/useTorreDeControl.ts.
 
 import Link from 'next/link'
 import { MarcadorDeLaCopa } from '@/app/torneo/[slug]/en-vivo/formats/CopaRyder'
-import { textoDelEstadoDeLaSalida } from '@/golf/torneo/estado-de-la-salida'
+import { enAlerta, textoDelEstadoDeLaSalida } from '@/golf/torneo/estado-de-la-salida'
 import { textoDeQuienAnota } from '@/golf/torneo/quien-anota'
 import { admiteCambioDeAnotador, type TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
 import { CambiarAnotadorSheet } from '../../scoring/components/CambiarAnotadorSheet'
 import { useTorreDeControl } from '../hooks/useTorreDeControl'
 import type { SalidaDeLaTorre } from '../hooks/salidas-de-la-torre'
 import { HoyosTardiosSheet } from './HoyosTardiosSheet'
-import { EnlaceDelPanel, PasoSinContenido } from './PiezasDelPaso'
+import { PasoSinContenido } from './PiezasDelPaso'
 
 const tarjeta = {
   background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 16, padding: '16px',
@@ -55,6 +57,24 @@ export function TorreDeControl({ slug, tournamentId }: { slug: string; tournamen
       )}
       {lectura.estado === 'listo' && (
         <>
+          {lectura.desactualizado && (
+            <div
+              role="status"
+              data-testid="torre-desactualizada"
+              style={{ ...tarjeta, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '4px 4px 4px 16px' }}
+            >
+              <span style={{ fontSize: 15, fontWeight: 600, color: 'var(--text)' }}>
+                {lectura.horaDeLosDatos ? `Sin conexión · datos de las ${lectura.horaDeLosDatos}` : 'Sin conexión'}
+              </span>
+              <button
+                type="button"
+                onClick={torre.reintentar}
+                style={{ ...botonBase, minHeight: 44, fontSize: 15, padding: '0 12px', background: 'transparent', border: 'none', color: 'var(--brand-on-bg)' }}
+              >
+                Reintentar
+              </button>
+            </div>
+          )}
           {lectura.copa?.lados && lectura.copa.marcador && (
             <div data-testid="torre-marcador-copa"><MarcadorDeLaCopa copa={lectura.copa} /></div>
           )}
@@ -76,10 +96,6 @@ export function TorreDeControl({ slug, tournamentId }: { slug: string; tournamen
           )}
         </>
       )}
-      <div>
-        <EnlaceDelPanel href={`/organizador/${slug}/scoring`}>Ver scoring</EnlaceDelPanel>
-        <EnlaceDelPanel href={`/organizador/${slug}/salida`}>Hoja de salida</EnlaceDelPanel>
-      </div>
       <CambiarAnotadorSheet cambio={cambio} userId={userId} />
       {envioAbierto && (
         <HoyosTardiosSheet
@@ -101,15 +117,22 @@ function TarjetaDeLaSalida({ salida, userId, onCambiar, onAnotar, onTardios }: {
   onTardios: () => void
 }) {
   const { estado } = salida
-  const urgente = estado.tipo === 'sin_anotar'
   const enJuego = estado.tipo !== 'terminada'
   const cambiables = enJuego && userId ? salida.tarjetas.filter(admiteCambioDeAnotador) : []
-  const variosMatches = cambiables.length > 1
+  // Con dos matches en la salida, cada fila dice de cuál es (la urgente es la del match atrasado).
+  const variosMatches = salida.tarjetas.length > 1
   const titulo = `Salida ${salida.numero}`
   return (
-    <li data-testid="torre-salida" data-estado={estado.tipo} aria-label={`${titulo}: ${textoDelEstadoDeLaSalida(estado)}`} style={tarjeta}>
+    <li
+      data-testid="torre-salida"
+      data-estado={estado.tipo}
+      data-alerta={enAlerta(estado) ? 'true' : undefined}
+      aria-label={`${titulo}: ${textoDelEstadoDeLaSalida(estado)}`}
+      style={tarjeta}
+    >
       <div>
-        <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
+        {/* Con alerta el estado es largo («Sin anotar · 1 h 5 min»): a 390 px baja a su propia línea. */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 12, rowGap: 4 }}>
           <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap' }}>
             {titulo}
             {salida.hora && <span style={{ fontWeight: 400, fontSize: 15, color: 'var(--text-2)' }}> · {salida.hora}</span>}
@@ -151,10 +174,20 @@ function TarjetaDeLaSalida({ salida, userId, onCambiar, onAnotar, onTardios }: {
         const anota = textoDeQuienAnota(t, userId)
         const anotaEl = t.anotador?.userId === userId
         const quien = [variosMatches ? t.nombre : null, anota].filter(Boolean).join(' · ')
-        if (urgente) {
+        const estadoDeLaTarjeta = salida.estadoDeTarjeta[t.grupoId]
+        if (estadoDeLaTarjeta && enAlerta(estadoDeLaTarjeta)) {
           return (
-            <div key={t.grupoId} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {quien && <p style={{ margin: 0, fontSize: 14, color: 'var(--text-2)' }}>{quien}</p>}
+            <div key={t.grupoId} data-testid="torre-tarjeta" data-alerta="true" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {quien && (
+                <p style={{ margin: 0, fontSize: 14, color: 'var(--text-2)', overflowWrap: 'anywhere' }}>
+                  {variosMatches ? (
+                    <>
+                      <strong style={{ color: 'var(--status-closed-fg)', fontWeight: 700 }}>{t.nombre}</strong>
+                      {anota ? ` · ${anota}` : ''}
+                    </>
+                  ) : quien}
+                </p>
+              )}
               <div style={{ display: 'flex', gap: 8 }}>
                 <button
                   type="button"
@@ -178,7 +211,7 @@ function TarjetaDeLaSalida({ salida, userId, onCambiar, onAnotar, onTardios }: {
           )
         }
         return (
-          <div key={t.grupoId} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderTop: '1px solid var(--border)', paddingTop: 4 }}>
+          <div key={t.grupoId} data-testid="torre-tarjeta" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderTop: '1px solid var(--border)', paddingTop: 4 }}>
             <span style={{ fontSize: 14, color: 'var(--text-2)', minWidth: 0, overflowWrap: 'anywhere' }}>{quien}</span>
             <button
               type="button"
@@ -198,7 +231,7 @@ function TarjetaDeLaSalida({ salida, userId, onCambiar, onAnotar, onTardios }: {
 function EstadoDeLaSalidaTexto({ salida }: { salida: SalidaDeLaTorre }) {
   const { estado } = salida
   const texto = textoDelEstadoDeLaSalida(estado)
-  if (estado.tipo === 'sin_anotar') {
+  if (enAlerta(estado)) {
     return (
       <span data-testid="torre-estado" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--status-closed-fg)', fontSize: 16, fontWeight: 600, whiteSpace: 'nowrap' }}>
         <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" style={{ display: 'inline-block', flexShrink: 0 }}>

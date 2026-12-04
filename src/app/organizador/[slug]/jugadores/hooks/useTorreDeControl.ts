@@ -9,7 +9,9 @@
 //   · marcador y matches de la copa, neto de parejas → `/live` (público, cacheado en el CDN: el mismo que el espectador)
 //   · hoyos que llegaron tarde                     → `useGolpesTardios`
 // Refresco: sondeo cada `INTERVALO_TORRE_DE_CONTROL_MS` con la pestaña visible (`useLivePoll`: nunca dos a la vez, nada
-// en segundo plano; nunca Realtime, incidente Leones 04-oct). Un fallo pasajero conserva lo último bueno.
+// en segundo plano; nunca Realtime, incidente Leones 04-oct). Un fallo después de una lectura buena conserva la lista,
+// pero la marca `desactualizado` (la vista lo dice con la hora de esos datos): una lista congelada sin aviso escondería
+// justo la alerta que el comité vino a buscar.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
@@ -17,6 +19,7 @@ import { useLivePoll } from '@/hooks/ronda/useLivePoll'
 import { loadTorneoEnVivo } from '@/lib/data/tournaments/en-vivo-api'
 import type { TorneoEnVivo } from '@/lib/data/tournaments/en-vivo'
 import { pedirActividadDeSalidas, type ActividadDeSalidas } from '@/lib/data/tournaments/actividad-de-salidas'
+import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import { useTarjetasDeGrupo } from '../../scoring/hooks/useTarjetasDeGrupo'
 import { useCambiarAnotador, type UseCambiarAnotadorReturn } from '../../scoring/hooks/useCambiarAnotador'
 import { useGolpesTardios, type GolpesTardiosState } from './useGolpesTardios'
@@ -27,10 +30,23 @@ import type { EnvioTardio } from '@/lib/data/tournaments/golpes-tardios'
 /** Cada cuánto se relee con la pestaña visible: una salida «Sin anotar» aparece a lo más 30 s tarde. */
 export const INTERVALO_TORRE_DE_CONTROL_MS = 30_000
 
+/** Pasado esto desde la última lectura buena (tres vueltas del sondeo), la lista está desactualizada aunque no haya error. */
+export const ANTIGUEDAD_MAXIMA_DE_LA_TORRE_MS = 90_000
+/** Cada cuánto se mira la antigüedad de la lista con la pestaña visible. */
+const RELOJ_DE_ANTIGUEDAD_MS = 15_000
+
 export type LecturaDeLaTorre =
   | { estado: 'cargando' }
   | { estado: 'error' }
-  | { estado: 'listo'; salidas: SalidaDeLaTorre[]; copa: CopaEnVivo | null }
+  | {
+    estado: 'listo'
+    salidas: SalidaDeLaTorre[]
+    copa: CopaEnVivo | null
+    /** La última lectura falló o es más vieja que `ANTIGUEDAD_MAXIMA_DE_LA_TORRE_MS`: lo que se ve puede no estar al día. */
+    desactualizado: boolean
+    /** «14:05»: la hora (de Chile, reloj del servidor) de los datos que se ven. */
+    horaDeLosDatos: string | null
+  }
 
 export interface UseTorreDeControlReturn {
   lectura: LecturaDeLaTorre
@@ -51,6 +67,9 @@ export function useTorreDeControl({ slug, tournamentId, activo }: { slug: string
   const [claveTardios, setClaveTardios] = useState<string | null>(null)
   const tardios = useGolpesTardios({ supabase, tournamentId, activo, hojaAbierta: claveTardios != null })
   const [actividad, setActividad] = useState<ActividadDeSalidas | null>(null)
+  /** Cuándo llegó (reloj de este teléfono) la última lectura buena: solo para medir su antigüedad. */
+  const [recibidaEn, setRecibidaEn] = useState<number | null>(null)
+  const [reloj, setReloj] = useState(0)
   const [fallaActividad, setFallaActividad] = useState(false)
   const [live, setLive] = useState<TorneoEnVivo | null>(null)
   const primera = useRef(true)
@@ -73,12 +92,21 @@ export function useTorreDeControl({ slug, tournamentId, activo }: { slug: string
     const [a, l] = await Promise.all([pedirActividadDeSalidas(slug), loadTorneoEnVivo(slug)])
     if (a.estado === 'ok') {
       setActividad(a.actividad)
+      setRecibidaEn(Date.now())
       setFallaActividad(false)
     } else {
       setFallaActividad(true)
     }
     if (l.status === 'ok') setLive(l.data)
   }, { intervalMs: INTERVALO_TORRE_DE_CONTROL_MS, enabled: activo })
+
+  // La antigüedad se mira solo con la pestaña visible: al volver de segundo plano el sondeo relee enseguida, y el reloj
+  // (que quedó en la última mirada) no marca «desactualizado» mientras esa lectura llega.
+  useEffect(() => {
+    if (!activo) return
+    const id = setInterval(() => { if (document.visibilityState === 'visible') setReloj(Date.now()) }, RELOJ_DE_ANTIGUEDAD_MS)
+    return () => clearInterval(id)
+  }, [activo])
 
   const listos = grupos.lectura.estado === 'listo' ? grupos.lectura : null
   const cambio = useCambiarAnotador({
@@ -91,20 +119,27 @@ export function useTorreDeControl({ slug, tournamentId, activo }: { slug: string
   const lectura = useMemo<LecturaDeLaTorre>(() => {
     if (listos && actividad) {
       const salidas = armarSalidas({
-        tarjetas: listos.tarjetas, actividad, copa: live?.copa ?? null, equipos: live?.teams ?? [], envios: tardios.envios,
+        tarjetas: listos.tarjetas, actividad, copa: live?.copa ?? null, liveLeido: live != null, equipos: live?.teams ?? [], envios: tardios.envios,
       })
-      return { estado: 'listo', salidas, copa: live?.copa ?? null }
+      const viejo = recibidaEn != null && reloj - recibidaEn > ANTIGUEDAD_MAXIMA_DE_LA_TORRE_MS
+      return {
+        estado: 'listo', salidas, copa: live?.copa ?? null,
+        desactualizado: fallaActividad || viejo,
+        horaDeLosDatos: horaDeSalidaEnChile(actividad.ahora),
+      }
     }
     // Error solo si no hay nada bueno que mostrar: un fallo después de una lectura buena conserva la lista.
     if (grupos.lectura.estado === 'error' || (fallaActividad && !actividad)) return { estado: 'error' }
     return { estado: 'cargando' }
-  }, [listos, actividad, live, tardios.envios, grupos.lectura.estado, fallaActividad])
+  }, [listos, actividad, live, tardios.envios, grupos.lectura.estado, fallaActividad, recibidaEn, reloj])
 
+  const hayActividad = actividad != null
   const reintentar = useCallback(() => {
     if (grupos.lectura.estado === 'error') grupos.reintentar()
-    setFallaActividad(false)
+    // Sin nada que mostrar, vuelve a «cargando»; con una lista vieja, el aviso sigue hasta que llegue una buena.
+    if (!hayActividad) setFallaActividad(false)
     void pollNow()
-  }, [grupos, pollNow])
+  }, [grupos, pollNow, hayActividad])
 
   const envioAbierto = claveTardios ? tardios.envios.find((e) => e.clave === claveTardios) ?? null : null
   // El envío de la hoja ya no está (lo resolvió otra pestaña): se suelta, para que no reaparezca solo si llega otro

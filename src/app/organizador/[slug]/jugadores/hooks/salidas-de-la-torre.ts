@@ -1,12 +1,14 @@
 // hooks/salidas-de-la-torre.ts
 //
 // Las salidas de la «torre de control» (pestaña En juego del panel): junta las tarjetas de grupo por salida
-// (`mismaSalida`), les pone su estado (`estadoDeLaSalida`) y la bajada de cada una: el estado de cada match de la copa
+// (`mismaSalida`), les pone el estado de cada tarjeta y el de la salida (`estadoDeLaTarjeta`, `estadoDeLaSalida`: manda
+// la más atrasada) y la bajada de cada una: el estado de cada match de la copa
 // (el mismo `/live` que la copa en vivo, nunca recalculado acá) o el neto de cada pareja (las mismas filas que el
 // leaderboard de equipos). Sin eso, los nombres del grupo. Puro, para los tests; lo usa `useTorreDeControl`.
 
 import { mismaSalida } from '@/golf/torneo/salidas'
-import { estadoDeLaSalida, tarjetaTerminada, type EstadoDeLaSalida } from '@/golf/torneo/estado-de-la-salida'
+import { estadoDeLaSalida, estadoDeLaTarjeta, sinAlerta, tarjetaTerminada, type EstadoDeLaSalida } from '@/golf/torneo/estado-de-la-salida'
+import { isMatchPlayFormat } from '@/golf/formats'
 import { matchDeCopaTerminado, type LadoDeCopa } from '@/golf/formats/copa-match-play'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import { apellidosDelMatch } from '@/app/torneo/[slug]/en-vivo/formats/copa-texto'
@@ -25,7 +27,10 @@ export interface SalidaDeLaTorre {
   /** «08:10» (hora de Chile); null sin hora. */
   hora: string | null
   tarjetas: TarjetaDeGrupo[]
+  /** El de su tarjeta más atrasada. */
   estado: EstadoDeLaSalida
+  /** El de cada tarjeta, por `grupoId`: la fila de la tarjeta atrasada es la que se marca urgente. */
+  estadoDeTarjeta: Record<string, EstadoDeLaSalida>
   /** «Junior 2&1», «Iguales» / «Lamarca −2»: una por match o pareja, en orden. */
   bajada: string[]
   /** Hoyos que llegaron tarde en la salida y el primer envío a revisar (null = ninguno). */
@@ -58,11 +63,16 @@ export interface FuentesDeLaTorre {
   tarjetas: readonly TarjetaDeGrupo[]
   actividad: ActividadDeSalidas
   copa: CopaEnVivo | null
+  /**
+   * ¿Ya se leyó `/live` alguna vez? Sin esa lectura no se sabe si un match ya se decidió (un 4&3 no anota los hoyos
+   * que quedan): un match play no se alerta hasta tenerla.
+   */
+  liveLeido: boolean
   equipos: readonly LiveTeam[]
   envios: readonly EnvioTardio[]
 }
 
-export function armarSalidas({ tarjetas, actividad, copa, equipos, envios }: FuentesDeLaTorre): SalidaDeLaTorre[] {
+export function armarSalidas({ tarjetas, actividad, copa, liveLeido, equipos, envios }: FuentesDeLaTorre): SalidaDeLaTorre[] {
   const porGrupo = new Map<string, ActividadDeTarjeta>(actividad.tarjetas.map((a) => [a.grupoId, a]))
   const ahora = Date.parse(actividad.ahora)
   const grupos: TarjetaDeGrupo[][] = []
@@ -72,20 +82,20 @@ export function armarSalidas({ tarjetas, actividad, copa, equipos, envios }: Fue
     else grupos.push([t])
   }
   return grupos.map((g, i) => {
-    const estado = estadoDeLaSalida(
-      g.map((t) => {
-        const a = porGrupo.get(t.grupoId)
-        const match = copa?.matches.find((m) => m.id === t.grupoId)
-        const hoyosJugados = a?.hoyosJugados ?? 0
-        return {
-          terminada: tarjetaTerminada({ cerrada: t.cerrada, hoyosJugados, totalHoyos: a?.totalHoyos ?? 0, matchDecidido: !!match && matchDeCopaTerminado(match.estado) }),
-          hoyosJugados,
-          ultimaAnotacionMs: a?.ultimaAnotacion ? Date.parse(a.ultimaAnotacion) : null,
-        }
-      }),
-      g[0].teeTime ? Date.parse(g[0].teeTime) : null,
-      ahora,
-    )
+    const estadoDeTarjeta: Record<string, EstadoDeLaSalida> = {}
+    for (const t of g) {
+      const a = porGrupo.get(t.grupoId)
+      const match = copa?.matches.find((m) => m.id === t.grupoId)
+      const hoyosJugados = a?.hoyosJugados ?? 0
+      const e = estadoDeLaTarjeta({
+        terminada: tarjetaTerminada({ cerrada: t.cerrada, hoyosJugados, totalHoyos: a?.totalHoyos ?? 0, matchDecidido: !!match && matchDeCopaTerminado(match.estado) }),
+        hoyosJugados,
+        ultimaAnotacionMs: a?.ultimaAnotacion ? Date.parse(a.ultimaAnotacion) : null,
+        salidaMs: t.teeTime ? Date.parse(t.teeTime) : null,
+      }, ahora)
+      estadoDeTarjeta[t.grupoId] = !liveLeido && isMatchPlayFormat(t.formatoJuego) ? sinAlerta(e) : e
+    }
+    const estado = estadoDeLaSalida(g.map((t) => estadoDeTarjeta[t.grupoId]))
     const bajada = g.flatMap((t) => {
       const match = copa?.matches.find((m) => m.id === t.grupoId)
       if (match) return [textoDelMatchEnLaTorre(match, copa?.lados ?? null)]
@@ -102,6 +112,7 @@ export function armarSalidas({ tarjetas, actividad, copa, equipos, envios }: Fue
       hora: horaDeSalidaEnChile(g[0].teeTime),
       tarjetas: g,
       estado,
+      estadoDeTarjeta,
       bajada,
       tardios: { hoyos: tardios.reduce((n, e) => n + e.hoyos.length, 0), envio: tardios[0] ?? null },
     }

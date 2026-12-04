@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, waitFor, act } from '@testing-library/react'
 
 vi.mock('@/lib/supabase', () => ({ createClient: () => ({ rpc: vi.fn() }) }))
@@ -26,7 +26,7 @@ vi.mock('@/lib/data/tournaments/actividad-de-salidas', () => ({ pedirActividadDe
 const loadLive = vi.fn()
 vi.mock('@/lib/data/tournaments/en-vivo-api', () => ({ loadTorneoEnVivo: (s: string) => loadLive(s) }))
 
-import { useTorreDeControl } from './useTorreDeControl'
+import { ANTIGUEDAD_MAXIMA_DE_LA_TORRE_MS, useTorreDeControl } from './useTorreDeControl'
 
 const ACTIVIDAD = { ahora: '2026-12-10T12:00:00.000Z', tarjetas: [{ grupoId: 'g1', hoyosJugados: 4, totalHoyos: 9, ultimaAnotacion: '2026-12-10T11:58:00.000Z', equipoIds: [] }] }
 
@@ -37,6 +37,12 @@ beforeEach(() => {
   refrescar.mockReset()
   reintentarGrupos.mockReset()
 })
+afterEach(() => { vi.useRealTimers() })
+
+const listo = (l: ReturnType<typeof useTorreDeControl>['lectura']) => {
+  if (l.estado !== 'listo') throw new Error(`no listo: ${l.estado}`)
+  return l
+}
 
 describe('useTorreDeControl', () => {
   it('inactivo no pide nada', async () => {
@@ -66,15 +72,41 @@ describe('useTorreDeControl', () => {
     expect(pedirActividad).toHaveBeenCalledTimes(2)
   })
 
-  it('un fallo después de una lectura buena conserva la lista; la segunda vuelta refresca tarjetas y tardíos', async () => {
+  it('un fallo después de una lectura buena conserva la lista pero la marca desactualizada; la siguiente buena lo quita', async () => {
     const { result } = renderHook(() => useTorreDeControl({ slug: 'lb', tournamentId: 't1', activo: true }))
     await waitFor(() => expect(result.current.lectura.estado).toBe('listo'))
+    // 12:00 UTC del 10-dic = 09:00 en Chile (verano, UTC-3).
+    expect(listo(result.current.lectura)).toMatchObject({ desactualizado: false, horaDeLosDatos: '09:00' })
     pedirActividad.mockResolvedValueOnce({ estado: 'error' })
     await act(async () => { result.current.reintentar() })
     await waitFor(() => expect(pedirActividad).toHaveBeenCalledTimes(2))
-    expect(result.current.lectura.estado).toBe('listo')
+    expect(listo(result.current.lectura)).toMatchObject({ desactualizado: true, horaDeLosDatos: '09:00' })
+    expect(listo(result.current.lectura).salidas).toHaveLength(1)
     expect(refrescar).toHaveBeenCalled()
     expect(recargarTardios).toHaveBeenCalled()
+    // «Reintentar» con lista vieja: el aviso sigue hasta que llega una buena.
+    await act(async () => { result.current.reintentar() })
+    await waitFor(() => expect(pedirActividad).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(listo(result.current.lectura).desactualizado).toBe(false))
+  })
+
+  it('sin error, pero la última lectura buena tiene más de 90 s: desactualizado', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+    vi.setSystemTime(Date.parse('2026-12-10T12:00:05.000Z'))
+    const { result } = renderHook(() => useTorreDeControl({ slug: 'lb', tournamentId: 't1', activo: true }))
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)) })
+    expect(listo(result.current.lectura).desactualizado).toBe(false)
+    act(() => { vi.advanceTimersByTime(ANTIGUEDAD_MAXIMA_DE_LA_TORRE_MS - 15_000) })
+    expect(listo(result.current.lectura).desactualizado).toBe(false)
+    act(() => { vi.advanceTimersByTime(30_000) })
+    expect(listo(result.current.lectura).desactualizado).toBe(true)
+  })
+
+  it('sin /live todavía, un match play en alerta no se marca (pudo decidirse 4&3)', async () => {
+    pedirActividad.mockResolvedValue({ estado: 'ok', actividad: { ...ACTIVIDAD, tarjetas: [{ ...ACTIVIDAD.tarjetas[0], ultimaAnotacion: '2026-12-10T11:30:00.000Z' }] } })
+    const { result } = renderHook(() => useTorreDeControl({ slug: 'lb', tournamentId: 't1', activo: true }))
+    await waitFor(() => expect(result.current.lectura.estado).toBe('listo'))
+    expect(listo(result.current.lectura).salidas[0].estado).toEqual({ tipo: 'en_curso', tras: 4 })
   })
 
   it('las tarjetas no cargan: error, y «Reintentar» las relee', async () => {

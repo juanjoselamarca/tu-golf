@@ -70,28 +70,63 @@ describe('armarSalidas', () => {
     const salidas = armarSalidas({
       tarjetas: [tarjeta('1', S1), tarjeta('2', S1), tarjeta('3', S2), tarjeta('4', S2)],
       actividad: { ahora: AHORA, tarjetas: [act('1', 8, 30), act('2', 9, 30), act('3', 6, 25), act('4', 6, 22)] },
-      copa, equipos: [], envios: [],
+      copa, liveLeido: true, equipos: [], envios: [],
     })
     expect(salidas.map((s) => [s.numero, s.tarjetas.map((t) => t.grupoId), s.estado.tipo, s.bajada.join(' · ')])).toEqual([
       [1, ['1', '2'], 'terminada', 'Junior 2&1 · Empate'],
       [2, ['3', '4'], 'sin_anotar', 'Junior 1 UP · Iguales'],
     ])
-    expect(salidas[1].estado).toEqual({ tipo: 'sin_anotar', tras: 6, minutos: 22 })
+    // Manda la tarjeta más atrasada (25 min), y su fila es la que se marca.
+    expect(salidas[1].estado).toEqual({ tipo: 'sin_anotar', tras: 6, minutos: 25 })
+    expect(salidas[1].estadoDeTarjeta).toEqual({ 3: { tipo: 'sin_anotar', tras: 6, minutos: 25 }, 4: { tipo: 'sin_anotar', tras: 6, minutos: 22 } })
   })
 
   it('un match decidido antes del final (4&3) no deja la salida «Sin anotar»', () => {
     const [s] = armarSalidas({
       tarjetas: [tarjeta('1', S1)],
       actividad: { ahora: AHORA, tarjetas: [act('1', 6, 45)] },
-      copa: { ...copa, matches: [match('1', { estado: 'por_cerrar', marcador: '4&3' })] }, equipos: [], envios: [],
+      copa: { ...copa, matches: [match('1', { estado: 'por_cerrar', marcador: '4&3' })] }, liveLeido: true, equipos: [], envios: [],
     })
     expect(s.estado.tipo).toBe('terminada')
+  })
+
+  it('un anotador activo no tapa a uno caído en la misma salida: alerta la salida y solo esa tarjeta', () => {
+    const [s] = armarSalidas({
+      tarjetas: [tarjeta('3', S2), tarjeta('4', S2)],
+      actividad: { ahora: AHORA, tarjetas: [act('3', 4, 40), act('4', 6, 1)] }, copa, liveLeido: true, equipos: [], envios: [],
+    })
+    expect(s.estado).toEqual({ tipo: 'sin_anotar', tras: 4, minutos: 40 })
+    expect(s.estadoDeTarjeta['3'].tipo).toBe('sin_anotar')
+    expect(s.estadoDeTarjeta['4']).toEqual({ tipo: 'en_curso', tras: 6 })
+  })
+
+  it('sin hoyos: «Sin partir» neutro; alerta solo 35 min después de la hora de salida de la tarjeta', () => {
+    const [s] = armarSalidas({
+      tarjetas: [tarjeta('3', hace(20))], actividad: { ahora: AHORA, tarjetas: [act('3', 0, 120)] }, copa: null, liveLeido: true, equipos: [], envios: [],
+    })
+    expect(s.estado).toEqual({ tipo: 'sin_partir', minutos: null })
+    const [t] = armarSalidas({
+      tarjetas: [tarjeta('3', hace(40))], actividad: { ahora: AHORA, tarjetas: [act('3', 0, 120)] }, copa: null, liveLeido: true, equipos: [], envios: [],
+    })
+    expect(t.estado).toEqual({ tipo: 'sin_partir', minutos: 40 })
+  })
+
+  it('sin una lectura de /live, un match play no se alerta (pudo decidirse 4&3); el resto sí', () => {
+    const fuentes = {
+      tarjetas: [tarjeta('1', S1), tarjeta('2', S1, { formatoJuego: 'scramble' })],
+      actividad: { ahora: AHORA, tarjetas: [act('1', 6, 45), act('2', 6, 30)] }, copa: null, equipos: [], envios: [],
+    }
+    const [sinLive] = armarSalidas({ ...fuentes, liveLeido: false })
+    expect(sinLive.estadoDeTarjeta['1']).toEqual({ tipo: 'en_curso', tras: 6 })
+    expect(sinLive.estadoDeTarjeta['2']).toEqual({ tipo: 'sin_anotar', tras: 6, minutos: 30 })
+    const [conLive] = armarSalidas({ ...fuentes, liveLeido: true })
+    expect(conLive.estado).toEqual({ tipo: 'sin_anotar', tras: 6, minutos: 45 })
   })
 
   it('grupos sin hora de salida: cada uno su salida', () => {
     const salidas = armarSalidas({
       tarjetas: [tarjeta('1', null), tarjeta('2', null)],
-      actividad: { ahora: AHORA, tarjetas: [act('1', 2, 1), act('2', 2, 1)] }, copa: null, equipos: [], envios: [],
+      actividad: { ahora: AHORA, tarjetas: [act('1', 2, 1), act('2', 2, 1)] }, copa: null, liveLeido: true, equipos: [], envios: [],
     })
     expect(salidas.map((s) => s.tarjetas.length)).toEqual([1, 1])
   })
@@ -101,14 +136,14 @@ describe('armarSalidas', () => {
     const [s] = armarSalidas({
       tarjetas: [tarjeta('1', S1, { formatoJuego: 'scramble' }), tarjeta('2', S1, { formatoJuego: 'scramble' })],
       actividad: { ahora: AHORA, tarjetas: [act('1', 4, 2, ['e1']), act('2', 4, 3, ['e2'])] },
-      copa: null, equipos: [pareja('e2', 'Ross', -1), pareja('e9', 'Otra salida', 3), pareja('e1', 'Lamarca', -2)], envios: [],
+      copa: null, liveLeido: true, equipos: [pareja('e2', 'Ross', -1), pareja('e9', 'Otra salida', 3), pareja('e1', 'Lamarca', -2)], envios: [],
     })
     expect(s.bajada).toEqual(['Lamarca −2', 'Ross −1'])
     expect(s.estado).toEqual({ tipo: 'en_curso', tras: 4 })
   })
 
   it('sin /live: la bajada cae a los jugadores del grupo', () => {
-    const [s] = armarSalidas({ tarjetas: [tarjeta('1', S1)], actividad: { ahora: AHORA, tarjetas: [act('1', 1, 1)] }, copa: null, equipos: [], envios: [] })
+    const [s] = armarSalidas({ tarjetas: [tarjeta('1', S1)], actividad: { ahora: AHORA, tarjetas: [act('1', 1, 1)] }, copa: null, liveLeido: true, equipos: [], envios: [] })
     expect(s.bajada).toEqual(['Ana Pérez, Bea Ross'])
   })
 
@@ -119,7 +154,7 @@ describe('armarSalidas', () => {
     })
     const salidas = armarSalidas({
       tarjetas: [tarjeta('1', S1), tarjeta('2', S1), tarjeta('3', S2)],
-      actividad: { ahora: AHORA, tarjetas: [] }, copa: null, equipos: [],
+      actividad: { ahora: AHORA, tarjetas: [] }, copa: null, liveLeido: true, equipos: [],
       envios: [envio('2', 2), envio('3', 1)],
     })
     expect(salidas[0].tardios.hoyos).toBe(2)

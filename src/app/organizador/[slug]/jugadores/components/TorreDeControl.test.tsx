@@ -18,10 +18,17 @@ const tarjeta = (grupoId: string, extra: Partial<TarjetaDeGrupo> = {}): TarjetaD
   grupoId, nombre: `Match ${grupoId}`, teeTime: null, rondaId: 'r', codigo: `C${grupoId}`, cerrada: false, jugadores: [], esDemo: false,
   cuentas: [], cuentasDeLaSalida: [], formatoJuego: 'match_play', adminMode: true, anotador: { userId: 'diego', nombre: 'Diego' }, ...extra,
 })
-const salida = (numero: number, estado: SalidaDeLaTorre['estado'], extra: Partial<SalidaDeLaTorre> = {}): SalidaDeLaTorre => ({
-  clave: `s${numero}`, numero, hora: null, tarjetas: [tarjeta(`${numero}`)], estado, bajada: ['Junior 1 UP', 'Iguales'],
-  tardios: { hoyos: 0, envio: null }, ...extra,
-})
+const salida = (numero: number, estado: SalidaDeLaTorre['estado'], extra: Partial<SalidaDeLaTorre> = {}): SalidaDeLaTorre => {
+  const tarjetas = extra.tarjetas ?? [tarjeta(`${numero}`)]
+  return {
+    clave: `s${numero}`, numero, hora: null, tarjetas, estado, bajada: ['Junior 1 UP', 'Iguales'],
+    // Por defecto cada tarjeta con el estado de la salida.
+    estadoDeTarjeta: Object.fromEntries(tarjetas.map((t) => [t.grupoId, estado])),
+    tardios: { hoyos: 0, envio: null }, ...extra,
+  }
+}
+const lista = (salidas: SalidaDeLaTorre[], extra: { desactualizado?: boolean; horaDeLosDatos?: string | null } = {}): UseTorreDeControlReturn['lectura'] =>
+  ({ estado: 'listo', copa: null, salidas, desactualizado: false, horaDeLosDatos: '09:00', ...extra })
 
 const abrir = vi.fn()
 const elegir = vi.fn()
@@ -40,12 +47,26 @@ function conLectura(lectura: UseTorreDeControlReturn['lectura']): UseTorreDeCont
 beforeEach(() => { abrir.mockReset(); elegir.mockReset(); abrirTardios.mockReset(); reintentar.mockReset() })
 
 describe('TorreDeControl', () => {
-  it('cargando: esqueleto y los enlaces secundarios', () => {
+  it('cargando: esqueleto; «Ver scoring» y «Hoja de salida» no se repiten (están en la barra fija del panel)', () => {
     torre = conLectura({ estado: 'cargando' })
     render(<TorreDeControl slug="lb" tournamentId="t1" />)
     expect(screen.getByTestId('torre-cargando')).toBeTruthy()
-    expect(screen.getByText('Ver scoring').closest('a')?.getAttribute('href')).toBe('/organizador/lb/scoring')
-    expect(screen.getByText('Hoja de salida').closest('a')?.getAttribute('href')).toBe('/organizador/lb/salida')
+    expect(screen.queryByText('Ver scoring')).toBeNull()
+    expect(screen.queryByText('Hoja de salida')).toBeNull()
+  })
+
+  it('lista desactualizada: «Sin conexión · datos de las HH:MM» con «Reintentar»; al día, nada', () => {
+    torre = conLectura(lista([salida(2, { tipo: 'en_curso', tras: 6 })], { desactualizado: true, horaDeLosDatos: '09:42' }))
+    const { unmount } = render(<TorreDeControl slug="lb" tournamentId="t1" />)
+    const aviso = screen.getByTestId('torre-desactualizada')
+    expect(aviso.textContent).toContain('Sin conexión · datos de las 09:42')
+    fireEvent.click(within(aviso).getByRole('button', { name: 'Reintentar' }))
+    expect(reintentar).toHaveBeenCalled()
+    expect(screen.getAllByTestId('torre-salida')).toHaveLength(1)
+    unmount()
+    torre = conLectura(lista([salida(2, { tipo: 'en_curso', tras: 6 })]))
+    render(<TorreDeControl slug="lb" tournamentId="t1" />)
+    expect(screen.queryByTestId('torre-desactualizada')).toBeNull()
   })
 
   it('error: «Reintentar»', () => {
@@ -56,20 +77,27 @@ describe('TorreDeControl', () => {
   })
 
   it('sin salidas: lo dice', () => {
-    torre = conLectura({ estado: 'listo', salidas: [], copa: null })
+    torre = conLectura(lista([]))
     render(<TorreDeControl slug="lb" tournamentId="t1" />)
     expect(screen.getByText(/no hay salidas/)).toBeTruthy()
   })
 
   it('cada salida con su estado y bajada; la terminada sin acciones', () => {
-    torre = conLectura({ estado: 'listo', copa: null, salidas: [
+    torre = conLectura(lista([
       salida(1, { tipo: 'terminada' }),
       salida(2, { tipo: 'en_curso', tras: 6 }),
       salida(3, { tipo: 'sin_anotar', tras: 4, minutos: 25 }),
-    ] })
+      salida(4, { tipo: 'sin_partir', minutos: null }),
+      salida(5, { tipo: 'sin_partir', minutos: 40 }),
+    ]))
     render(<TorreDeControl slug="lb" tournamentId="t1" />)
     const salidas = screen.getAllByTestId('torre-salida')
-    expect(salidas.map((s) => within(s).getByTestId('torre-estado').textContent)).toEqual(['Terminada', 'tras 6', 'Sin anotar · 25 min'])
+    expect(salidas.map((s) => within(s).getByTestId('torre-estado').textContent))
+      .toEqual(['Terminada', 'tras 6', 'Sin anotar · 25 min', 'Sin partir', 'Sin partir · 40 min'])
+    expect(salidas.map((s) => s.getAttribute('data-alerta'))).toEqual([null, null, 'true', null, 'true'])
+    // «Sin partir» neutro: sin acciones urgentes; «Sin partir · 40 min»: urgente.
+    expect(within(salidas[3]).queryByRole('button', { name: /^Anotar/ })).toBeNull()
+    expect(within(salidas[4]).getByRole('button', { name: 'Anotar Match 5' })).toBeTruthy()
     expect(within(salidas[0]).getByTestId('torre-bajada').textContent).toBe('Junior 1 UP · Iguales')
     expect(within(salidas[0]).queryByRole('button')).toBeNull()
     // En curso: quién anota y un «Cambiar» discreto.
@@ -79,7 +107,7 @@ describe('TorreDeControl', () => {
   })
 
   it('«Sin anotar»: «Cambiar anotador» y «Anotar» (que abre la hoja con «Tomar la tarjeta» elegido)', () => {
-    torre = conLectura({ estado: 'listo', copa: null, salidas: [salida(3, { tipo: 'sin_anotar', tras: 4, minutos: 25 })] })
+    torre = conLectura(lista([salida(3, { tipo: 'sin_anotar', tras: 4, minutos: 25 })]))
     render(<TorreDeControl slug="lb" tournamentId="t1" />)
     expect(screen.getByRole('button', { name: 'Cambiar anotador de Match 3' }).textContent).toBe('Cambiar anotador')
     fireEvent.click(screen.getByRole('button', { name: 'Anotar Match 3' }))
@@ -88,26 +116,42 @@ describe('TorreDeControl', () => {
   })
 
   it('«Anotar» cuando el organizador ya anota esa tarjeta: va directo a anotarla', () => {
-    torre = conLectura({ estado: 'listo', copa: null, salidas: [
+    torre = conLectura(lista([
       salida(3, { tipo: 'sin_anotar', tras: 4, minutos: 25 }, { tarjetas: [tarjeta('3', { anotador: { userId: 'org', nombre: 'Yo' } })] }),
-    ] })
+    ]))
     render(<TorreDeControl slug="lb" tournamentId="t1" />)
     expect(screen.getByRole('link', { name: 'Anotar Match 3' }).getAttribute('href')).toBe('/ronda-libre/C3/score-grupo')
   })
 
-  it('dos matches en la salida: una fila por match con su nombre', () => {
-    torre = conLectura({ estado: 'listo', copa: null, salidas: [
-      salida(2, { tipo: 'sin_anotar', tras: 4, minutos: 25 }, { tarjetas: [tarjeta('a'), tarjeta('b', { anotador: { userId: 'x', nombre: 'Ximena' } })] }),
-    ] })
+  it('dos matches en la salida: una fila por match con su nombre; urgente solo la del atrasado', () => {
+    torre = conLectura(lista([
+      salida(2, { tipo: 'sin_anotar', tras: 4, minutos: 25 }, {
+        tarjetas: [tarjeta('a'), tarjeta('b', { anotador: { userId: 'x', nombre: 'Ximena' } })],
+        estadoDeTarjeta: { a: { tipo: 'sin_anotar', tras: 4, minutos: 25 }, b: { tipo: 'en_curso', tras: 6 } },
+      }),
+    ]))
     render(<TorreDeControl slug="lb" tournamentId="t1" />)
-    expect(screen.getByText('Match a · Anota Diego')).toBeTruthy()
+    const filas = screen.getAllByTestId('torre-tarjeta')
+    expect(filas.map((f) => [f.textContent?.startsWith('Match a') ? 'a' : 'b', f.getAttribute('data-alerta')])).toEqual([['a', 'true'], ['b', null]])
+    expect(filas[0].textContent).toContain('Match a · Anota Diego')
+    expect(within(filas[0]).getByRole('button', { name: 'Anotar Match a' })).toBeTruthy()
+    expect(within(filas[0]).getByRole('button', { name: 'Cambiar anotador de Match a' }).textContent).toBe('Cambiar anotador')
+    // El que anota al día: su fila discreta, sin «Anotar».
     expect(screen.getByText('Match b · Anota Ximena')).toBeTruthy()
-    expect(screen.getAllByRole('button', { name: /^Cambiar anotador de/ })).toHaveLength(2)
+    expect(within(filas[1]).queryByRole('button', { name: /^Anotar/ })).toBeNull()
+    expect(within(filas[1]).getByRole('button', { name: 'Cambiar anotador de Match b' }).textContent).toBe('Cambiar')
+  })
+
+  it('el encabezado se parte en dos líneas si no cabe (390 px con «Sin anotar · 1 h 5 min»)', () => {
+    torre = conLectura(lista([salida(12, { tipo: 'sin_anotar', tras: 4, minutos: 65 }, { hora: '08:10' })]))
+    render(<TorreDeControl slug="lb" tournamentId="t1" />)
+    const encabezado = screen.getByTestId('torre-estado').parentElement as HTMLElement
+    expect(encabezado.style.flexWrap).toBe('wrap')
   })
 
   it('hoyos que llegaron tarde: la fila abre la hoja de esa salida', () => {
     const envio = { clave: 'k' } as never
-    torre = conLectura({ estado: 'listo', copa: null, salidas: [salida(2, { tipo: 'en_curso', tras: 6 }, { tardios: { hoyos: 2, envio } })] })
+    torre = conLectura(lista([salida(2, { tipo: 'en_curso', tras: 6 }, { tardios: { hoyos: 2, envio } })]))
     render(<TorreDeControl slug="lb" tournamentId="t1" />)
     const fila = screen.getByTestId('torre-tardios')
     expect(fila.textContent).toContain('Hoyos que llegaron tarde')
