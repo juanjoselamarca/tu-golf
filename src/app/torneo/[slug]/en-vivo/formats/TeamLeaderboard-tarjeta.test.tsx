@@ -44,6 +44,12 @@ describe('TeamLeaderboard — tablero neto de parejas (diseño v26 · 11)', () =
     expect(screen.queryByTestId('tarjeta-del-equipo')).toBeNull()
   })
 
+  it('un equipo con handicap plus lo muestra con «+», nunca en negativo', () => {
+    render(<TeamLeaderboard holeCount={9} formato="scramble" teams={[{ ...lider, hcp_equipo: -1 }]} />)
+    fireEvent.click(screen.getAllByRole('button')[0])
+    expect(within(screen.getByTestId('tarjeta-del-equipo')).getByText(/HCP \+1 · neto/)).toBeTruthy()
+  })
+
   it('vista bruta (sin neto): una sola columna Gross y la tarjeta sin HCP', () => {
     const bruto = (t: LiveTeam): LiveTeam => {
       const { hcp_equipo: _omit, ...resto } = t
