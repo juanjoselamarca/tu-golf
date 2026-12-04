@@ -11,7 +11,11 @@ export type TablaDelTorneo =
   | { estado: 'cargando' }
   /** Nunca hubo una respuesta buena (o el torneo no se encuentra): se dice, nunca una tabla vacía muda. */
   | { estado: 'sin_tabla' }
-  | { estado: 'ok'; teams: TorneoEnVivo['teams']; holeCount: number; equiposNoDisponibles: boolean; armadoEn: number }
+  | {
+      estado: 'ok'; teams: TorneoEnVivo['teams']; holeCount: number; equiposNoDisponibles: boolean; armadoEn: number
+      /** Marcador de la copa (Ryder): el tablero del anotador lo muestra con `CopaRyder`. Ausente = el torneo no es copa. */
+      copa?: TorneoEnVivo['copa']
+    }
 
 /**
  * Pestaña «Leaderboard» del scorer en la tarjeta de un torneo (LB-15): TODAS las parejas del torneo, de la MISMA fuente
@@ -35,10 +39,11 @@ export function useTablaDelTorneoEnVivo(slug: string, activa: boolean): TablaDel
     armadoEnPantalla.current = armadoMostrado(armadoEnPantalla.current, data.armadoEn)
     // Respuesta degradada (el servidor no pudo armar la tabla de equipos): se conserva la última buena.
     setTabla(prev => data.equiposNoDisponibles && prev.estado === 'ok'
-      ? { ...prev, equiposNoDisponibles: true }
+      ? { ...prev, equiposNoDisponibles: true, copa: data.copa ?? prev.copa }
       : {
           estado: 'ok', teams: data.teams, holeCount: data.tournament.hole_count,
           equiposNoDisponibles: !!data.equiposNoDisponibles, armadoEn: Date.now() - res.edadSegundos * 1000,
+          copa: data.copa,
         })
   }, [slug])
   useLivePoll(poll, { intervalMs: INTERVALO_TORNEO_S * 1000, enabled: activa, immediate: true })

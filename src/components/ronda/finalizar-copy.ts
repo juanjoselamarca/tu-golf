@@ -72,6 +72,15 @@ export const AVISO_FINALIZAR_OTRO_ANOTADOR = {
   message: 'Esta tarjeta cambió de anotador.',
 } as const
 
+/**
+ * Finalizar (o «Terminar mi equipo») cuando el organizador acaba de usar hoyos que llegaron tarde y esta pantalla aún
+ * no los muestra: se repinta y se vuelve a finalizar con la tarjeta al día.
+ */
+export const AVISO_FINALIZAR_TARDIOS_USADOS = {
+  title: 'No se finalizó',
+  message: 'El organizador sumó hoyos que llegaron tarde. Revisa la tarjeta y vuelve a finalizar.',
+} as const
+
 export const AVISO_RONDA_YA_FINALIZADA = {
   title: 'Esta ronda ya fue finalizada',
 } as const

@@ -19,6 +19,19 @@ const result: ScrambleTeamResult = {
 }
 
 describe('scrambleResultsToLiveTeams', () => {
+  it('neto: lleva el bruto, el handicap del equipo y el hoyo a hoyo (tablero NETO / GROSS y su tarjeta)', () => {
+    const [t] = scrambleResultsToLiveTeams([result], { a: ['Juan', 'Pedro'] }, 'neto')
+    expect(t.modo).toBe('neto')
+    expect(t.gross_total).toBe(9)
+    expect(t.gross_vs_par).toBe(1)
+    expect(t.hcp_equipo).toBe(6)
+    expect(t.hoyos).toEqual([{ numero: 1, par: 4, gross: 4 }, { numero: 2, par: 4, gross: 5 }])
+  })
+  it('bruto: sin handicap del equipo (ni la clave)', () => {
+    const [t] = scrambleResultsToLiveTeams([result], { a: ['Juan', 'Pedro'] }, 'gross')
+    expect(t.modo).toBe('gross')
+    expect('hcp_equipo' in t).toBe(false)
+  })
   it('mapea a LiveTeam usando neto en modo neto', () => {
     const [t] = scrambleResultsToLiveTeams([result], { a: ['Juan', 'Pedro'] }, 'neto')
     expect(t.id).toBe('a')

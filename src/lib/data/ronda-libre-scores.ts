@@ -18,6 +18,7 @@ import type { ScoreSkins } from '@/golf/formats/skins/motor'
 import type { QuitarConcesion } from '@/golf/formats/match-play'
 import { esRechazoDelCierre, ANOTADOR_DESACTIVADO_DETAIL, RONDA_ERRCODE } from '@/lib/data/ronda-libre-cierre'
 import { conTimeout } from '@/lib/red/con-timeout'
+import { esFuncionInexistente } from '@/lib/data/funcion-inexistente'
 
 // Plazo de un guardado de score (y del cierre y el descarte de la ronda): vive en la fuente única de plazos.
 import { PLAZO_GUARDADO_MS } from '@/lib/red/plazos'
@@ -182,13 +183,22 @@ export async function saveRondaEquiposScores(
  * no empuja.
  * `jugadorId`: quien finaliza sin cuenta (invitado) prueba con él que
  * participa — sin eso el servidor responde 401 y el aviso nunca sale.
+ * `selloTardios`: el sello de tardíos pintado en pantalla (`useRondaGrupoData.selloPintado`; null = pintó sin
+ * sello). Si el organizador usó tardíos después, el servidor no cierra (P0005, `esRechazoPorTardiosUsados`).
+ * `undefined` = no se mira. Sin la migración aplicada (PGRST202) se cierra como antes, sin el parámetro.
  */
 export async function finalizarRondaLibre(
   supabase: RondaLibreWriteClient,
   codigo: string,
-  opts: { jugadorId?: string } = {},
+  opts: { jugadorId?: string; selloTardios?: string | null } = {},
 ): Promise<{ finalizada: boolean; error: PostgrestError | null }> {
-  const { data, error } = await rpcConPlazo(() => supabase.rpc('finalizar_ronda_libre', { p_codigo: codigo }))
+  const conSello = opts.selloTardios !== undefined
+  let { data, error } = await rpcConPlazo(() => supabase.rpc('finalizar_ronda_libre', conSello
+    ? { p_codigo: codigo, p_sello_tardios: opts.selloTardios ?? '-infinity' }
+    : { p_codigo: codigo }))
+  if (conSello && esFuncionInexistente(error)) {
+    ({ data, error } = await rpcConPlazo(() => supabase.rpc('finalizar_ronda_libre', { p_codigo: codigo })))
+  }
   const rechazado = esRechazoDelCierre(error)
   const finalizada = !error && data === true
   if (finalizada || (error && !rechazado)) triggerRoundUpdatePush(codigo, { force: true, jugadorId: opts.jugadorId })

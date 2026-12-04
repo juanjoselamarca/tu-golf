@@ -36,12 +36,12 @@ export interface EntradaDelTorneo {
   estado: EstadoDelTorneo
   /** Iniciado y público (`torneoAceptaScores`): ya tiene tarjetas que anotar, aunque la fecha sea mañana. */
   iniciado: boolean
-  /** Antes o después del juego la tarjeta entera lleva a la ficha; null = en juego (botones) o borrador (cerrada). */
+  /** Antes o después del juego la tarjeta entera lleva a la ficha; null = en juego (lleva al en vivo) o borrador (cerrada). */
   ficha: string | null
   /** «Anotar <grupo>»: la acción principal de quien anota una tarjeta de este torneo. */
   anotar: AccionDeLaEntrada[]
-  /** «Ver en vivo» con el torneo en juego; `principal` si quien mira no anota nada en él. */
-  verEnVivo: (AccionDeLaEntrada & { principal: boolean }) | null
+  /** «Ver en vivo» con el torneo en juego: la tarjeta entera de la portada lleva ahí. */
+  verEnVivo: AccionDeLaEntrada | null
   /** «Panel de <torneo>», solo para el organizador del torneo. */
   panel: AccionDeLaEntrada | null
 }
@@ -88,13 +88,13 @@ export function entradaDelTorneo(
     iniciado: publico && torneoAceptaScores(torneo.status),
     ficha: publico && !enJuego ? `/torneo/${torneo.slug}` : null,
     anotar,
-    verEnVivo: enJuego ? { href: rutaEnVivoDelTorneo(torneo.slug), etiqueta: ETIQUETA_VER_EN_VIVO, principal: anotar.length === 0 } : null,
+    verEnVivo: enJuego ? { href: rutaEnVivoDelTorneo(torneo.slug), etiqueta: ETIQUETA_VER_EN_VIVO } : null,
     panel: userId && torneo.organizer_id === userId ? { href: rutaPanelDelTorneo(torneo.slug), etiqueta: etiquetaPanel(torneo.name) } : null,
   }
 }
 
 /**
- * ¿Se le ofrece «¿Anotas un grupo? Entrar» a quien no tiene sesión? Con algún torneo en juego o ya iniciado (el
+ * ¿Se le ofrece «Soy jugador» a quien no tiene sesión? Con algún torneo en juego o ya iniciado (el
  * organizador puede iniciarlo la víspera: las tarjetas ya existen aunque la fecha diga «Por jugar»). Antes de iniciar
  * no hay tarjeta que anotar (la arma el inicio) y entrar no le mostraría nada nuevo.
  */

@@ -26,6 +26,16 @@ describe('badgeDelTorneo · label (torneo de hoy)', () => {
     expect(label('published')).toBe('Finalizado')
   })
 
+  it('en un evento (inscribe el comité) un torneo abierto dice «Por jugar» al jugador, nunca «Inscripciones abiertas»', () => {
+    const torneo = { status: 'open', date_start: HOY, date_end: null }
+    expect(badgeDelTorneo(torneo, AHORA, 'player', 'lista', { inscribeElComite: true }).label).toBe('Por jugar')
+    expect(badgeDelTorneo(torneo, AHORA, 'player', 'ficha', { inscribeElComite: true }).label).toBe('Por jugar')
+    expect(badgeDelTorneo(torneo, AHORA, 'player', 'lista', { inscribeElComite: false }).label).toBe('Inscripciones abiertas')
+    // El organizador sigue leyendo su estado real; los demás estados no cambian.
+    expect(badgeDelTorneo(torneo, AHORA, 'organizer', 'lista', { inscribeElComite: true }).label).toBe('Inscripciones abiertas')
+    expect(badgeDelTorneo({ status: 'in_progress', date_start: HOY, date_end: null }, AHORA, 'player', 'lista', { inscribeElComite: true }).label).toBe('En vivo')
+  })
+
   it('trata "active" como sinónimo histórico de in_progress', () => {
     expect(label('active')).toBe(label('in_progress'))
   })

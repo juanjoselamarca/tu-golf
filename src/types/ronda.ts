@@ -97,6 +97,8 @@ export interface RondaLibre {
   anotadores_previos?:   string[]
   /** Grupos de torneo que apuntan a esta ronda (`soloLaAnotaSuAnotador`). Solo lo trae el scorer de grupo. */
   grupos_de_torneo?:     { id: string }[]
+  /** Tarjeta de torneo: cuándo el organizador usó golpes que llegaron tarde (`COLUMNA_SELLO_TARDIOS`). Solo el scorer de grupo. */
+  tardios_usados_at?:    string | null
   es_demo?:              boolean
   creador_id?:           string
   recorridos?:           string[] | null

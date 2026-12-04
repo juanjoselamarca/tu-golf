@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { useRouter } from 'next/navigation'
+import { useNavegarDelMotor, type NavegarDelMotor } from './navegar-del-motor'
 import { createClient } from '@/lib/supabase'
 import { destinoDeLaTarjetaEnLaCopa, resultadoAlCerrarLaTarjeta } from '@/lib/torneo/match-en-la-copa'
 import { tengoTarjetaPorGuardar } from '@/lib/data/ronda-libre-finalizar'
@@ -27,8 +27,10 @@ import type { TorneoDeLaTarjetaEnElScorer } from '@/lib/data/tournaments/tarjeta
  * Navega UNA vez: el torneo puede pasar de la copia local al del servidor sin que se repita el push.
  */
 export function useIrAlResultadoSiCerrada({
-  rondaCerrada, finalizing, codigo, torneo, historialPendiente = false, ronda = null, userId = null, scores = {}, equipos,
+  rondaCerrada, finalizing, codigo, torneo, historialPendiente = false, ronda = null, userId = null, scores = {}, equipos, navegar: navegarInyectado,
 }: {
+  /** Salida de la pantalla (`useNavegarDelMotor`). */
+  navegar?: NavegarDelMotor
   rondaCerrada: boolean
   finalizing: boolean
   codigo: string
@@ -42,7 +44,7 @@ export function useIrAlResultadoSiCerrada({
   scores?: Readonly<Record<string, Readonly<Record<number, number>> | undefined>>
   equipos?: readonly EquipoParaElHistorial[]
 }): void {
-  const router = useRouter()
+  const navegar = useNavegarDelMotor(navegarInyectado)
   const navegado = useRef(false)
   // Lo último en pantalla, para leerlo al momento del cierre sin re-disparar el efecto con cada golpe.
   const vivo = useRef({ torneo, historialPendiente, ronda, userId, scores, equipos, finalizing })
@@ -57,7 +59,7 @@ export function useIrAlResultadoSiCerrada({
     navegado.current = true
     const v = vivo.current
     // El torneo se lee al navegar (no al empezar a preguntar): pudo llegar del servidor durante la espera.
-    const irA = (pendiente: boolean) => router.push(resultadoAlCerrarLaTarjeta(codigo, vivo.current.torneo, { historialPendiente: pendiente }))
+    const irA = (pendiente: boolean) => navegar(resultadoAlCerrarLaTarjeta(codigo, vivo.current.torneo, { historialPendiente: pendiente }), { motivo: 'ronda_cerrada' })
     // Sin copa, o ya se sabe que está pendiente: no se pregunta nada.
     if (v.historialPendiente || !destinoDeLaTarjetaEnLaCopa(v.torneo)) { irA(v.historialPendiente); return }
     if (!v.ronda) { irA(true); return }
@@ -70,5 +72,5 @@ export function useIrAlResultadoSiCerrada({
         if (vivo.current.finalizing) { navegado.current = false; return }
         irA(pendiente)
       })
-  }, [rondaCerrada, finalizing, router, codigo])
+  }, [rondaCerrada, finalizing, navegar, codigo])
 }

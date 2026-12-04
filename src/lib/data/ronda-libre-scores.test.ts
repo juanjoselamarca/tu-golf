@@ -36,6 +36,24 @@ describe('finalizarRondaLibre — invitado sin cuenta termina la ronda', () => {
     expect(bodies()).toEqual([{ codigo: 'FIN1', jugadorId: 'j-guest' }])
   })
 
+  it('con sello de tardíos lo manda (null = «pintó sin sello», -infinity); P0005 es un rechazo firme: no empuja', async () => {
+    rpc.mockResolvedValueOnce({ data: null, error: { code: 'P0005', details: 'tardios_usados' } } as never)
+    const r = await finalizarRondaLibre(supabase, 'FIN5', { jugadorId: 'j-guest', selloTardios: null })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(rpc).toHaveBeenCalledWith('finalizar_ronda_libre', { p_codigo: 'FIN5', p_sello_tardios: '-infinity' })
+    expect(r.finalizada).toBe(false)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('sin la migración aplicada (PGRST202) cierra como antes, sin el sello', async () => {
+    rpc.mockResolvedValueOnce({ data: null, error: { code: 'PGRST202' } } as never)
+    rpc.mockResolvedValueOnce({ data: true, error: null } as never)
+    const r = await finalizarRondaLibre(supabase, 'FIN6', { selloTardios: '2026-12-04T15:00:00+00:00' })
+    expect(rpc).toHaveBeenNthCalledWith(1, 'finalizar_ronda_libre', { p_codigo: 'FIN6', p_sello_tardios: '2026-12-04T15:00:00+00:00' })
+    expect(rpc).toHaveBeenNthCalledWith(2, 'finalizar_ronda_libre', { p_codigo: 'FIN6' })
+    expect(r).toEqual({ finalizada: true, error: null })
+  })
+
   it('si otro dispositivo ya la cerró (false), no duplica el push (review M-b)', async () => {
     rpc.mockResolvedValueOnce({ data: false, error: null } as never)
     const r = await finalizarRondaLibre(supabase, 'FIN3', { jugadorId: 'j-guest' })

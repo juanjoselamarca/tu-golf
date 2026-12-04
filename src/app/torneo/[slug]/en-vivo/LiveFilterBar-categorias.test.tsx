@@ -29,4 +29,9 @@ describe('LiveFilterBar — sin nada que filtrar (copa Ryder: grupos ocultos)', 
     const { container } = render(<LiveFilterBar {...base} groups={[]} categories={[]} onTVMode={undefined} />)
     expect(container.firstChild).toBeNull()
   })
+  it('solo el Modo TV: el botón suelto, sin la tarjeta vacía alrededor', () => {
+    const { container } = render(<LiveFilterBar {...base} groups={[]} categories={[]} />)
+    expect(screen.getByRole('button', { name: 'TV mode' })).toBeTruthy()
+    expect((container.firstChild as HTMLElement).style.background).toBe('')
+  })
 })

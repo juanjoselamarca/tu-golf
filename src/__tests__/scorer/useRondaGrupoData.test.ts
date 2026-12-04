@@ -9,9 +9,10 @@ import { FORMATO_PERSONALIZADO } from '@/golf/formats/personalizado'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { useRondaGrupoData, hoyoInicial } from '@/app/ronda-libre/[codigo]/score-grupo/hooks/useRondaGrupoData'
-import { saveScorerGrupoSnapshot, saveGroupScores, loadScorerGrupoSnapshot, marcarPendientes } from '@/lib/ronda/score-storage'
+import { saveScorerGrupoSnapshot, saveGroupScores, loadScorerGrupoSnapshot, marcarPendientes, confirmarPendientes, loadGroupScores } from '@/lib/ronda/score-storage'
 import { MENSAJE_SCORER_SIN_CONEXION, PLAZO_CARGA_SCORER_MS, REINTENTO_CARGA_MS } from '@/lib/data/ronda-libre-scorer'
 import { useAnotadorDeEquipo } from '@/app/ronda-libre/[codigo]/score-grupo/hooks/useAnotadorDeEquipo'
+import { useTarjetaDeVuelta } from '@/app/ronda-libre/[codigo]/score-grupo/hooks/useTarjetaDeVuelta'
 import { MENSAJE_EQUIPOS_TARDAN } from '@/lib/data/ronda-libre-anotador'
 import { CONCEDE, QUITAR_CONCESION } from '@/golf/formats/match-play'
 import { marcarEquipoTomado } from '@/lib/ronda/equipos-tomados'
@@ -882,7 +883,7 @@ describe('useRondaGrupoData — la tarjeta de torneo vuelve a este teléfono (A�
     // Una recarga común no toca los golpes en pantalla (lo de A seguiría ahí).
     await act(async () => { await result.current.recargar() })
     expect(result.current.scores.j1[12]).toBe(6)
-    await act(async () => { await result.current.repintarDesdeElServidor() })
+    await act(async () => { await result.current.repintarDesdeElServidor('vuelta') })
     expect(result.current.scores.j1).toEqual(deB)
     expect(result.current.turnoPintado).toBe(2)
     expect(result.current.repintando).toBe(false)
@@ -893,7 +894,7 @@ describe('useRondaGrupoData — la tarjeta de torneo vuelve a este teléfono (A�
     const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
     await waitFor(() => expect(result.current.loading).toBe(false))
     carga.valor = { estado: 'sin_conexion' }
-    await act(async () => { await result.current.repintarDesdeElServidor() })
+    await act(async () => { await result.current.repintarDesdeElServidor('vuelta') })
     expect(result.current.repintando).toBe(true)
     carga.valor = { estado: 'ok', ronda: { ...RONDA, anotador_turno: 1 } }
     await act(async () => { await result.current.recargar() })
@@ -907,7 +908,7 @@ describe('useRondaGrupoData — la tarjeta de torneo vuelve a este teléfono (A�
     await waitFor(() => expect(result.current.loading).toBe(false))
     carga.valor = { estado: 'ok', ronda: { ...RONDA, es_demo: true } } // redirige…
     replace.mockImplementationOnce(() => { throw new Error('navegación') }) // …y la navegación revienta
-    await act(async () => { await result.current.repintarDesdeElServidor() })
+    await act(async () => { await result.current.repintarDesdeElServidor('vuelta') })
     expect(result.current.repintando).toBe(true)
     expect(result.current.conexion).toBe('sin_conexion')
     carga.valor = { estado: 'ok', ronda: { ...RONDA, anotador_turno: 2 } }
@@ -922,8 +923,128 @@ describe('useRondaGrupoData — la tarjeta de torneo vuelve a este teléfono (A�
     await waitFor(() => expect(result.current.loading).toBe(false))
     marcarPendientes('B4F5Y2', 'j1', { 13: 5 })
     carga.valor = { estado: 'ok', ronda: { ...RONDA, anotador_turno: 1 } }
-    await act(async () => { await result.current.repintarDesdeElServidor() })
+    await act(async () => { await result.current.repintarDesdeElServidor('vuelta') })
     expect(result.current.scores.j1[13]).toBe(5)
+  })
+})
+
+// Revisión Fable (tardíos, 1ª vuelta): el organizador usó golpes que llegaron tarde. El anotador vigente (este teléfono)
+// no relee golpes con señal: el sello del sondeo lo hace repintar por el mismo camino A→B→A.
+describe('useRondaGrupoData — el organizador usó tardíos (sello tardios_usados_at)', () => {
+  const SELLO = '2026-12-04T15:00:00+00:00'
+  const conGolpes = (scores: Record<number, number>, sello: string | null) =>
+    ({ estado: 'ok', ronda: { ...RONDA, anotador_turno: 1, tardios_usados_at: sello, ronda_libre_jugadores: [{ ...RONDA.ronda_libre_jugadores[0], scores }] } })
+  function montar() {
+    return renderHook(({ sello }: { sello: string | null }) => {
+      const d = useRondaGrupoData('B4F5Y2')
+      useTarjetaDeVuelta({
+        estado: 'anota', turno: d.turnoPintado, turnoPintado: d.turnoPintado, repintando: d.repintando,
+        hayPendientes: true, repintar: d.repintarDesdeElServidor, sello, selloPintado: d.selloPintado,
+      })
+      return d
+    }, { initialProps: { sello: null as string | null } })
+  }
+
+  it('cambia el sello: repinta desde el servidor (lo usado aparece) y los pendientes del teléfono siguen encima', async () => {
+    carga.valor = conGolpes({ 11: 4, 12: 6 }, null)
+    const { result, rerender } = montar()
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.selloPintado).toBeNull()
+    // Este teléfono anotó el 14 sin señal (en cola) y el 12 en 5 (también en cola).
+    marcarPendientes('B4F5Y2', 'j1', { 12: 5, 14: 4 })
+    // El organizador usó el 13 (5) que mandó el anotador anterior: el servidor marca el sello.
+    carga.valor = conGolpes({ 11: 4, 12: 6, 13: 5 }, SELLO)
+    // Una recarga común no repinta golpes: el 13 no se ve todavía.
+    await act(async () => { await result.current.recargar() })
+    expect(result.current.scores.j1[13]).toBeUndefined()
+    const lecturas = codigosDeCarga.length
+    // El sondeo trae el sello nuevo: repinta solo.
+    rerender({ sello: SELLO })
+    await waitFor(() => expect(result.current.selloPintado).toBe(SELLO))
+    expect(result.current.scores.j1).toEqual({ 11: 4, 12: 5, 13: 5, 14: 4 })
+    expect(result.current.repintando).toBe(false)
+    expect(codigosDeCarga.length).toBe(lecturas + 1)
+    // Sello igual al pintado: no vuelve a repintar.
+    rerender({ sello: SELLO })
+    await new Promise(r => setTimeout(r, 20))
+    expect(codigosDeCarga.length).toBe(lecturas + 1)
+  })
+
+  it('un golpe sale de la cola mientras vuela la lectura del repintado: relee (no pinta el valor viejo) y el respaldo se queda', async () => {
+    carga.valor = conGolpes({ 11: 4, 12: 6 }, null)
+    const { result, rerender } = montar()
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    // El anotador corrige el 12 a 5: respaldo + cola.
+    saveGroupScores('B4F5Y2', { j1: { 11: 4, 12: 5 } })
+    marcarPendientes('B4F5Y2', 'j1', { 12: 5 })
+    // 1ª lectura: la BD de antes del commit del 12 (sigue en 6) con lo usado (13). 2ª: ya con el 12 en 5.
+    const vieja = conGolpes({ 11: 4, 12: 6, 13: 5 }, SELLO)
+    const nueva = conGolpes({ 11: 4, 12: 5, 13: 5 }, SELLO)
+    let n = 0
+    const original = carga.valor
+    Object.defineProperty(carga, 'valor', { get: () => (n++ === 0 ? vieja : nueva), configurable: true })
+    try {
+      const abrir = compuerta()
+      const lecturas = codigosDeCarga.length
+      rerender({ sello: SELLO })
+      await waitFor(() => expect(codigosDeCarga.length).toBe(lecturas + 1))
+      // Llega la confirmación del 12 con la lectura en vuelo: sale de la cola.
+      confirmarPendientes('B4F5Y2', 'j1', { 12: 5 })
+      abrir()
+      await waitFor(() => expect(result.current.selloPintado).toBe(SELLO))
+      expect(codigosDeCarga.length).toBe(lecturas + 2)
+      expect(result.current.scores.j1).toEqual({ 11: 4, 12: 5, 13: 5 })
+      expect(result.current.repintando).toBe(false)
+      // Por tardíos el respaldo del anotador vigente no se borra.
+      expect(loadGroupScores('B4F5Y2').j1?.[12]).toBe(5)
+    } finally {
+      Object.defineProperty(carga, 'valor', { value: original, writable: true, configurable: true })
+    }
+  })
+
+  it('abierto desde la copia local (sin señal): el sello pintado queda null aunque la copia traiga uno, y repinta al ver el del servidor', async () => {
+    saveScorerGrupoSnapshot('B4F5Y2', {
+      at: Date.now(), authUserId: 'u1', anotadorNombre: 'Juan José Lamarca', ronda: { ...RONDA, anotador_turno: 1, tardios_usados_at: SELLO },
+      parMap: { 11: 3, 12: 4, 13: 4 }, holeDataMap: {}, playerHcp: { j1: 10 }, playerDisplayHcp: { j1: 10 }, teamEquipos: [],
+    })
+    carga.valor = { estado: 'sin_conexion' }
+    const { result, rerender } = montar()
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.conexion).toBe('sin_conexion')
+    // La copia es de antes: su sello no dice qué hay en pantalla (lo local ganó).
+    expect(result.current.selloPintado).toBeNull()
+    carga.valor = conGolpes({ 11: 4, 13: 5 }, SELLO)
+    rerender({ sello: SELLO })
+    await waitFor(() => expect(result.current.selloPintado).toBe(SELLO))
+    expect(result.current.scores.j1[13]).toBe(5)
+  })
+
+  it('la lectura del repintado vuelve sin señal: suelta «repintando» (nunca congelado), no lo pide otra vez y la próxima lectura buena repinta', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      carga.valor = conGolpes({ 11: 4 }, null)
+      const { result, rerender } = montar()
+      await waitFor(() => expect(result.current.loading).toBe(false))
+      carga.valor = { estado: 'sin_conexion' }
+      const lecturas = codigosDeCarga.length
+      rerender({ sello: SELLO })
+      await waitFor(() => expect(codigosDeCarga.length).toBe(lecturas + 1))
+      await waitFor(() => expect(result.current.repintando).toBe(false))
+      expect(result.current.conexion).toBe('sin_conexion')
+      expect(result.current.selloPintado).toBeNull()
+      // El mismo pedido no se repite (cada uno congelaría la pantalla sin señal).
+      rerender({ sello: SELLO })
+      await act(async () => { await vi.advanceTimersByTimeAsync(50) })
+      expect(codigosDeCarga.length).toBe(lecturas + 1)
+      // Vuelve la señal: el reintento de 15 s repinta lo pendiente.
+      carga.valor = conGolpes({ 11: 4, 13: 5 }, SELLO)
+      await act(async () => { await vi.advanceTimersByTimeAsync(REINTENTO_CARGA_MS + 50) })
+      await waitFor(() => expect(result.current.selloPintado).toBe(SELLO))
+      expect(result.current.scores.j1[13]).toBe(5)
+      expect(result.current.repintando).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

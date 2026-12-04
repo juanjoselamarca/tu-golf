@@ -18,7 +18,7 @@ import { useTorneoDosFormatos } from './hooks/useTorneoDosFormatos'
 import type { InscribirMode } from './components/InscribirPlayerForm'
 import { AgregarJugadorSheet, BotonAgregarJugador } from './components/AgregarJugadorSheet'
 import { ListaDeInscritos } from './components/ListaDeInscritos'
-import { COLOR_DEL_LADO } from './components/FilaDeInscrito'
+import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 import { useIndiceOHcpDelAlta } from './hooks/useIndiceOHcpDelAlta'
 import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
 import { CupoSection } from './components/CupoSection'
@@ -43,7 +43,7 @@ import { ResumenDelTorneo } from './components/ResumenDelTorneo'
 import { SelectorDeHoyos } from './components/SelectorDeHoyos'
 import { TarjetaDelOtroFormato } from './components/TarjetaDelOtroFormato'
 import { SelectorDeEquipoDelAlta } from './components/SelectorDeEquipoDelAlta'
-import { ladoDelInscrito, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
+import { ladoDeLaCategoria, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 
 import type { Tournament, Category, Player } from './types'
 import { isTeamFormat } from './types'
@@ -360,7 +360,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
             elegida={selectedCat}
             onElegir={setSelectedCat}
             etiqueta={esCopa ? 'Equipo' : 'Categoría'}
-            colorDe={(id) => { const l = ladoDelInscrito(id, lados); return l ? COLOR_DEL_LADO[l] : null }}
+            colorDe={(id) => { const l = ladoDeLaCategoria(id, lados); return l ? EQUIPO_DE_COPA[l].relleno : null }}
           />
         }
         dropdownRef={dropdownRef}

@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState } from 'react'
 import type React from 'react'
-import { useRouter } from 'next/navigation'
+import { useNavegarDelMotor, type NavegarDelMotor } from './navegar-del-motor'
 import { createClient } from '@/lib/supabase'
 import { addToast } from '@/hooks/useToast'
 import { captureError } from '@/lib/error-tracking'
@@ -10,7 +10,7 @@ import { finalizarRondaLibre } from '@/lib/data/ronda-libre-scores'
 import { conPlazoCancelable } from '@/lib/red/con-timeout'
 import { clienteConSenal } from '@/lib/red/cliente-con-senal'
 import { PLAZO_CARGA_SCORER_MS } from '@/lib/data/ronda-libre-scorer'
-import { descartarRondaLibre, esCierreQueNoCerroLaTarjeta, esRechazoDeTarjetaAjena, esRechazoDelCierre, esRechazoPorFaltaDeHandicap, RONDA_ERRCODE } from '@/lib/data/ronda-libre-cierre'
+import { descartarRondaLibre, esCierreQueNoCerroLaTarjeta, esRechazoDeTarjetaAjena, esRechazoDelCierre, esRechazoPorFaltaDeHandicap, esRechazoPorTardiosUsados, RONDA_ERRCODE } from '@/lib/data/ronda-libre-cierre'
 import {
   esRondaCerrada,
   fetchEstadoRondaLibre,
@@ -23,13 +23,13 @@ import {
   type RatingsPorTee,
 } from '@/lib/data/ronda-libre-finalizar'
 import { haptic } from '@/lib/ronda/helpers'
-import { AVISO_FALTA_HANDICAP_DE_UN_EQUIPO, AVISO_FINALIZAR_SIN_SERVIDOR, AVISO_MARCAS_SIN_ENVIAR, AVISO_RONDA_NO_EXISTE, AVISO_GRUPO_CAMBIO, AVISO_YA_NO_ESTAS_EN_LA_RONDA, AVISO_RONDA_YA_FINALIZADA, AVISO_FINALIZAR_OTRO_ANOTADOR, AVISO_FINALIZAR_SIN_SESION } from '@/components/ronda/finalizar-copy'
+import { AVISO_FALTA_HANDICAP_DE_UN_EQUIPO, AVISO_FINALIZAR_SIN_SERVIDOR, AVISO_MARCAS_SIN_ENVIAR, AVISO_RONDA_NO_EXISTE, AVISO_GRUPO_CAMBIO, AVISO_YA_NO_ESTAS_EN_LA_RONDA, AVISO_RONDA_YA_FINALIZADA, AVISO_FINALIZAR_OTRO_ANOTADOR, AVISO_FINALIZAR_SIN_SESION, AVISO_FINALIZAR_TARDIOS_USADOS } from '@/components/ronda/finalizar-copy'
 import { limpiarCopiaLocalDeRonda, cerrarCopiaLocalAlFinalizar } from '@/lib/ronda/score-storage'
 import { marcarRespaldosDeRondaCerrada } from '@/lib/ronda/respaldo-local'
 import { confirmarRondaBorrada } from '@/lib/data/ronda-libre-estado'
 import type { ResultadoEnvio } from './useGrupoScoreSave'
 import type { HandicapDeEquipo } from './useHandicapDeEquipo'
-import { compuertaDelAnotador, resolverEnvioDelCierre, subirDrivesAntesDeCerrar } from './cierre-compartido'
+import { compuertaDelAnotador, resolverEnvioDelCierre, subirDrivesAntesDeCerrar, type AnotadorDelCierre } from './cierre-compartido'
 import { isSharedBallFormat } from '@/golf/formats'
 import { anotaSinSerJugador } from '@/golf/ronda-libre/anotador-de-equipo'
 import { esMiTarjeta } from '@/golf/ronda-libre/permisos'
@@ -134,11 +134,13 @@ export function useFinalizeGrupo(input: {
    * Tarjeta de torneo con un anotador (`compuertaDelAnotador`): el turno pintado en pantalla y cómo releer el anotador
    * si cambió. Sin esto, la compuerta usa el turno de la ronda cargada.
    */
-  anotadorDeLaTarjeta?: { turnoPintado: number | null; alCambiarElAnotador: () => void }
+  anotadorDeLaTarjeta?: AnotadorDelCierre
+  /** Salida de la pantalla (`useNavegarDelMotor`): la copa decide si cerrar esta tarjeta saca al anotador. */
+  navegar?: NavegarDelMotor
 }): FinalizeGrupo {
   const { ronda, codigo, hoyos, scores, setScores, parMap, teamEquipos, completarEquiposConPar, matchResult, authUserId, enviarPendientes, timba, fuera } = input
   const retiros = timba?.retiros ?? input.retirosDelTorneo
-  const router = useRouter()
+  const navegar = useNavegarDelMotor(input.navegar)
 
   const [finalizing, setFinalizing] = useState(false)
   const [confirmFinalize, setConfirmFinalize] = useState(false)
@@ -172,14 +174,14 @@ export function useFinalizeGrupo(input: {
       }
       descartada = true
       limpiarCopiaLocalDeRonda(codigo)
-      router.push('/dashboard?discarded=1')
+      navegar('/dashboard?discarded=1', { motivo: 'descartada' })
     } finally {
       if (!descartada) {
         cierreEnCurso.current = null
         setDiscarding(false)
       }
     }
-  }, [ronda, discarding, descarteCerrado, codigo, router])
+  }, [ronda, discarding, descarteCerrado, codigo, navegar])
 
   const finalizeRound = async () => {
     if (!ronda || finalizing || cierreEnCurso.current) return
@@ -216,7 +218,7 @@ export function useFinalizeGrupo(input: {
   const finalizarUnaVez = async (ronda: RondaLibre, nav: { navegando: boolean }): Promise<void> => {
     const irA = (destino: string) => {
       nav.navegando = true
-      router.push(destino)
+      navegar(destino, { motivo: 'cierre' })
     }
     const supabase = createClient()
     // Sin identidad o sin servidor no se cierra nada (caída 04-oct-2026): se avisa y se reintenta.
@@ -244,10 +246,10 @@ export function useFinalizeGrupo(input: {
     // y eso no se hace a ciegas.
     if (estado === null) { avisarSinServidor(); return }
     // Tarjeta de torneo que cambió de anotador (o volvió con otro turno): no se rellena, ni se envía, ni va al historial.
-    const compuerta = await compuertaDelAnotador(supabase, ronda, {
-      authUserId, turnoPintado: input.anotadorDeLaTarjeta?.turnoPintado, avisarSinServidor,
-      alCambiarElAnotador: input.anotadorDeLaTarjeta?.alCambiarElAnotador,
-    })
+    const ctxCompuerta = {
+      ...input.anotadorDeLaTarjeta, authUserId, turnoPintado: input.anotadorDeLaTarjeta?.turnoPintado, avisarSinServidor,
+    }
+    const compuerta = await compuertaDelAnotador(supabase, ronda, ctxCompuerta)
     if (compuerta === 'corta') return
     // Ya cerrada (otro dispositivo, el organizador o el ganador del match): igual que el individual,
     // no se reescriben golpes ni se vuelve a cerrar, pero la tarjeta propia SÍ va al historial
@@ -309,6 +311,10 @@ export function useFinalizeGrupo(input: {
         return
       }
       await subirDrivesAntesDeCerrar(supabase, codigo, 'score_grupo_finalize_drives')
+      // La compuerta otra vez, justo antes del historial: el envío y las marcas tardan varios segundos con mala señal, y
+      // si en ese rato el organizador usó tardíos (o cambió el anotador), el historial guardaría la pantalla vieja y el
+      // reintento la dejaría (`duplicada` conserva la primera). Solo lee en tarjetas de torneo con un anotador.
+      if (!rondaYaCerrada && (await compuertaDelAnotador(supabase, ronda, ctxCompuerta)) === 'corta') return
     }
 
     // Historial: SÓLO la tarjeta de quien anota (`esMiTarjeta`, P0 01-oct-2026).
@@ -394,7 +400,22 @@ export function useFinalizeGrupo(input: {
     if (rondaYaCerrada) { irA(resultadoAlCerrarLaTarjeta(codigo, input.torneo)); return }
 
     // Finalizar ronda
-    const { error: updateErr } = await finalizarRondaLibre(supabase, codigo, { jugadorId: ronda.ronda_libre_jugadores[0]?.id })
+    const { error: updateErr } = await finalizarRondaLibre(supabase, codigo, {
+      jugadorId: ronda.ronda_libre_jugadores[0]?.id, selloTardios: input.anotadorDeLaTarjeta?.selloPintado,
+    })
+    if (esRechazoPorTardiosUsados(updateErr)) {
+      // El organizador usó tardíos entre la 2ª compuerta (antes del historial) y este cierre: no cerró. Se repinta y se
+      // vuelve a finalizar. Si la tarjeta propia ya entró al historial, quedó con los valores de antes del uso y el
+      // reintento da `duplicada` (queda la primera): se registra para auditarla. Si lo usó durante el envío, el envío
+      // pudo pisar lo usado (residual documentado en la migración 20261207100000).
+      void captureError(new Error('finalizar_ronda_libre rechazado: tardíos usados'), {
+        level: 'warning', context: 'score_grupo_finalize.tardios_usados', meta: { codigo },
+      })
+      addToast({ ...AVISO_FINALIZAR_TARDIOS_USADOS, type: 'info', duration: 7000 })
+      haptic([30, 60, 30])
+      void input.anotadorDeLaTarjeta?.alUsarseTardios?.()
+      return
+    }
     if (esRechazoPorFaltaDeHandicap(updateErr)) {
       // No cerró: falta el hándicap de un equipo de club. Si este teléfono ya ve cuál, se abre la hoja; si lo que
       // veía estaba atrasado, se avisa y se relee la ronda para que aparezca «Poner hándicap» en ese equipo. Nunca se

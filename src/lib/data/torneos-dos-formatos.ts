@@ -7,7 +7,10 @@
 // Vercel publica el código): toda lectura la trata como «sin vínculo» para que el panel y la ficha sigan iguales.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { mismaFechaDeInicio, portadaCompartible, type TorneoDeLaPortada } from '@/golf/torneo/dos-formatos'
+import { mismaFechaDeInicio, pestanasDelEvento, portadaCompartible, type EnEvento, type EventoDelEnVivo, type TorneoDeLaPortada } from '@/golf/torneo/dos-formatos'
+import { captureError } from '@/lib/error-tracking'
+import { isMatchPlayFormat } from '@/golf/formats'
+import { ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import { genTournamentSlug } from '@/lib/data/tournaments/createTournament'
 
 export const TORNEO_DE_LA_PORTADA_SELECT =
@@ -64,7 +67,35 @@ async function armarEvento(supabase: SupabaseClient, fila: FilaEvento): Promise<
   const segundo = torneos.find(t => t.id === fila.torneo_segundo)
   // La RLS de la fila exige leer los dos torneos; si uno no llegó (carrera con un cambio de estado), no hay portada.
   if (!primero || !segundo) return null
-  return { id: fila.id, slug: fila.slug, nombre: fila.nombre, organizer_id: fila.organizer_id, primero, segundo }
+  const lados = await ladosDeLasCopas(supabase, [primero, segundo])
+  return {
+    id: fila.id, slug: fila.slug, nombre: fila.nombre, organizer_id: fila.organizer_id,
+    primero: { ...primero, lados: lados.get(primero.id) ?? null },
+    segundo: { ...segundo, lados: lados.get(segundo.id) ?? null },
+  }
+}
+
+/**
+ * Los dos lados de cada torneo del evento que se juega como copa (match play con dos categorías, `ladosDeLaCopa`):
+ * solo sirven para acortar su nombre («Ryder Junior vs Senior» → «Ryder»). Si la lectura falla, sin lados: el nombre
+ * se muestra entero, nunca se cae la portada por esto.
+ */
+async function ladosDeLasCopas(supabase: SupabaseClient, torneos: TorneoDelEvento[]): Promise<Map<string, readonly [string, string]>> {
+  const lados = new Map<string, readonly [string, string]>()
+  const copas = torneos.filter(t => isMatchPlayFormat(t.formato_juego)).map(t => t.id)
+  if (copas.length === 0) return lados
+  try {
+    const { data, error } = await supabase.from('categories').select('id, name, tournament_id').in('tournament_id', copas)
+    if (error) throw error
+    const filas = (data ?? []) as Array<{ id: string; name: string; tournament_id: string }>
+    for (const id of copas) {
+      const l = ladosDeLaCopa(filas.filter(c => c.tournament_id === id))
+      if (l) lados.set(id, [l.A.nombre, l.B.nombre])
+    }
+  } catch (error) {
+    void captureError(error, { context: 'evento.lados_de_la_copa', level: 'warning' })
+  }
+  return lados
 }
 
 /**
@@ -90,6 +121,40 @@ export async function fetchEventoDelTorneo(supabase: SupabaseClient, torneoId: s
   if (error) throw new Error(error.message)
   if (!data) return null
   return armarEvento(supabase, data as FilaEvento)
+}
+
+/**
+ * ¿El torneo es parte de un evento de dos formatos? `null` si no se puede saber (se reporta): la capa de datos no decide
+ * hacia dónde caer. Unirse trata `null` como evento (`seUnePorSuCuenta`); la vista, como torneo suelto (`seVeComoEvento`).
+ */
+export async function esParteDeUnEvento(supabase: SupabaseClient, torneoId: string): Promise<EnEvento> {
+  try {
+    return (await fetchEventoDelTorneo(supabase, torneoId)) !== null
+  } catch (err) {
+    void captureError(err, { context: 'torneo.ficha.evento-del-torneo', level: 'warning', meta: { torneo: torneoId } })
+    return null
+  }
+}
+
+/**
+ * El evento del torneo para su en vivo (cabecera oscura y pestañas), o `null` si no es parte de uno. Si no se puede
+ * leer, `null` y se reporta: el en vivo sigue con su cabecera normal, nunca una pantalla de error por esto.
+ */
+export async function fetchEventoDelEnVivo(supabase: SupabaseClient, torneoId: string): Promise<EventoDelEnVivo | null> {
+  try {
+    const evento = await fetchEventoDelTorneo(supabase, torneoId)
+    if (!evento) return null
+    const torneo = evento.primero.id === torneoId ? evento.primero : evento.segundo
+    return {
+      nombre: evento.nombre,
+      cancha: canchaDelTorneo(torneo),
+      fecha: torneo.date_start?.slice(0, 10) ?? null,
+      pestanas: pestanasDelEvento(evento, torneoId),
+    }
+  } catch (err) {
+    void captureError(err, { context: 'torneo.en-vivo.evento', level: 'warning', meta: { torneo: torneoId } })
+    return null
+  }
 }
 
 export interface TorneoVinculable {
@@ -230,4 +295,29 @@ export function vinculoParaElPanel(e: EventoDosFormatos): VinculoDelPanel {
     segundo: corto(e.segundo),
     compartible: portadaCompartible(e.primero, e.segundo),
   }
+}
+
+/**
+ * Primera salida de cada torneo (ISO del `tee_time` más temprano de sus grupos), por id: la hora que la portada del
+ * evento muestra («Padre-Hijo · 10:30»). Torneo sin grupos con hora: sin entrada. Si la lectura falla, mapa vacío
+ * (la portada se muestra igual, sin hora).
+ */
+export async function fetchPrimerasSalidas(supabase: SupabaseClient, torneoIds: string[]): Promise<Map<string, string>> {
+  const salidas = new Map<string, string>()
+  try {
+    const { data, error } = await supabase
+      .from('tournament_groups')
+      .select('tournament_id, tee_time')
+      .in('tournament_id', torneoIds)
+      .not('tee_time', 'is', null)
+      .order('tee_time', { ascending: true })
+    if (error) throw error
+    for (const g of (data ?? []) as Array<{ tournament_id: string; tee_time: string | null }>) {
+      if (g.tee_time && !salidas.has(g.tournament_id)) salidas.set(g.tournament_id, g.tee_time)
+    }
+  } catch (error) {
+    void captureError(error, { context: 'evento.portada.primeras_salidas', level: 'warning' })
+    salidas.clear()
+  }
+  return salidas
 }

@@ -21,21 +21,22 @@ describe('GROUPS_SELECT', () => {
 })
 
 describe('listGroups', () => {
-  it('lista grupos del torneo ordenados por sort_order', async () => {
+  it('lista grupos del torneo en el orden del panel: sort_order y, si se repite, el id', async () => {
     const select = vi.fn().mockReturnThis()
     const eq = vi.fn().mockReturnThis()
-    const order = vi.fn().mockResolvedValue({ data: [{ id: 'g1', name: 'Grupo 1' }], error: null })
+    const resultado = { data: [{ id: 'g1', name: 'Grupo 1' }], error: null }
+    const order = vi.fn().mockReturnValueOnce({ order: (...a: unknown[]) => (order(...a), Promise.resolve(resultado)) })
     mockFrom.mockReturnValue({ select, eq, order })
     const out = await listGroups(mockSupabase, 't1')
     expect(mockFrom).toHaveBeenCalledWith('tournament_groups')
     expect(select).toHaveBeenCalledWith(GROUPS_SELECT)
     expect(eq).toHaveBeenCalledWith('tournament_id', 't1')
-    expect(order).toHaveBeenCalledWith('sort_order')
+    expect(order.mock.calls).toEqual([['sort_order'], ['id']])
     expect(out).toEqual([{ id: 'g1', name: 'Grupo 1' }])
   })
 
   it('propaga el error del select', async () => {
-    const order = vi.fn().mockResolvedValue({ data: null, error: { message: 'boom' } })
+    const order = vi.fn().mockReturnValue({ order: () => Promise.resolve({ data: null, error: { message: 'boom' } }) })
     mockFrom.mockReturnValue({ select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), order })
     await expect(listGroups(mockSupabase, 't1')).rejects.toThrow('boom')
   })

@@ -15,7 +15,10 @@ const MESES_LONG = [
   'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
 ] as const
 
-export type DateFormat = 'short' | 'long' | 'input'
+const DIAS_LONG = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'] as const
+
+/** `dia-mes`: «10 dic» · `dia-semana`: «jueves 10 dic» (cabeceras de un evento, donde el año sobra). */
+export type DateFormat = 'short' | 'long' | 'input' | 'dia-mes' | 'dia-semana'
 
 const SOLO_FECHA = /^\d{4}-\d{2}-\d{2}$/
 
@@ -49,6 +52,10 @@ export function formatDate(d: Date | string | number, format: DateFormat = 'shor
       return `${day} de ${MESES_LONG[month]} de ${year}`
     case 'input':
       return `${String(day).padStart(2, '0')}/${String(month + 1).padStart(2, '0')}/${year}`
+    case 'dia-mes':
+      return `${day} ${MESES_SHORT[month]}`
+    case 'dia-semana':
+      return `${DIAS_LONG[date.getDay()]} ${day} ${MESES_SHORT[month]}`
     default:
       return `${day} ${MESES_SHORT[month]} ${year}`
   }
@@ -95,4 +102,18 @@ export function formatPesos(monto: number): string {
   const entero = Math.trunc(monto)
   const signo = entero < 0 ? '-' : ''
   return `${signo}$${String(Math.abs(entero)).replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`
+}
+
+/**
+ * Frescura de un marcador en vivo, al segundo (a diferencia de `formatRelativeTime`, que dice «ahora» hasta 30 s):
+ * cuánto hace de un instante, corto («hace 8 s», «hace 3 min», «a las 10:42»): la frescura de un marcador en vivo.
+ * Un instante futuro (relojes desfasados) cuenta como «hace 0 s». La hora, en la del dispositivo.
+ */
+export function haceCuanto(desdeMs: number, ahoraMs: number): string {
+  const seg = Math.max(0, Math.floor((ahoraMs - desdeMs) / 1000))
+  if (seg < 60) return `hace ${seg} s`
+  const min = Math.floor(seg / 60)
+  if (min < 60) return `hace ${min} min`
+  const d = new Date(desdeMs)
+  return `a las ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }

@@ -16,7 +16,8 @@ import { formatearIndice, presentacionHandicapInscrito } from '@/golf/handicap-i
 import { inscritoAprobado, torneoAdmiteCambiosDeInscritos } from '@/golf/tournament-status'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import type { LadoDeLaCopa } from '@/lib/data/tournaments/copa'
-import { ladoDelInscrito } from '@/lib/data/tournaments/copa'
+import { ladoDeLaCategoria } from '@/lib/data/tournaments/copa'
+import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 import { CeldaHandicapInscrito, CeldaHcpDelInscrito } from '../../components/CeldaHandicapInscrito'
 import type { UseHcpEditorReturn } from '../../scoring/hooks/useHcpEditor'
 import { inputStyle } from '../styles'
@@ -50,10 +51,6 @@ export interface ContextoDeFila {
   onWithdraw: (playerId: string) => Promise<void> | void
   onDisqualify: (playerId: string) => Promise<void> | void
 }
-
-// TODO(colores-de-copa): usar el mapa canónico `src/lib/torneo/colores-de-copa.ts` cuando llegue a main (rama del
-// scorer v26). Mientras tanto, los tokens directos: no se crea una segunda definición del mapa.
-export const COLOR_DEL_LADO: Record<LadoDeCopa, string> = { A: 'var(--copa-a)', B: 'var(--copa-b)' }
 
 const nombreDe = (p: Player) => p.profiles?.name ?? p.player_name ?? 'Jugador'
 const conMayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
@@ -172,7 +169,7 @@ export function FilaDeInscrito({ p, c }: { p: Player; c: ContextoDeFila }) {
   const aprobado = inscritoAprobado(p.status)
   const admite = torneoAdmiteCambiosDeInscritos(c.tournamentStatus) && aprobado
   const falta = aprobado && sinIndiceEnNingunaParte(p, c.hcpCalcMode)
-  const lado = ladoDelInscrito(p.category_id, c.lados)
+  const lado = ladoDeLaCategoria(p.category_id, c.lados)
   // WHS: sin índice inscrito juega con el del perfil (se copia al iniciar), así que ese es el que da su HCP.
   const indice = p.handicap_at_registration ?? (whs ? p.profiles?.indice ?? null : null)
   const inscritoHcp = {
@@ -199,7 +196,7 @@ export function FilaDeInscrito({ p, c }: { p: Player; c: ContextoDeFila }) {
   return (
     <li role="row" style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', opacity: aprobado ? 1 : 0.7 }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr) auto', gap: 12, alignItems: 'center' }}>
-        <span role="cell" aria-hidden style={{ borderRadius: '50%', padding: 2, border: `2.5px solid ${lado ? COLOR_DEL_LADO[lado] : 'var(--border-md)'}`, display: 'inline-flex' }}>
+        <span role="cell" aria-hidden style={{ borderRadius: '50%', padding: 2, border: `2.5px solid ${lado ? EQUIPO_DE_COPA[lado].relleno : 'var(--border-md)'}`, display: 'inline-flex' }}>
           <Avatar name={nombre} size="sm" />
         </span>
         <div role="cell" style={{ minWidth: 0 }}>

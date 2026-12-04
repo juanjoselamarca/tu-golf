@@ -133,6 +133,12 @@
   --status-draft-fg:  #1a4fd6;
   --status-closed-bg: rgba(220, 38, 38, 0.10);
   --status-closed-fg: #b91c1c;
+  /* Texto de score sobre par (ámbar) también en :root, como --status-live-fg: un componente fuera de
+     [data-theme] no queda sin color. */
+  --score-bogey-fg:   #92400e;
+  /* Fila del líder en los tableros (diseño v26 · TableroPH, crema). Opaca: su contraste no depende de lo de abajo.
+     Sobre ella: --status-live-fg 4.73, --score-bogey-fg 6.69, --text-2 5.59, --text-3 4.56, --brand-on-bg 4.77. */
+  --leader-row-bg:    #fef8e8;
   --status-open-bg:   rgba(196, 153, 42, 0.12);
   --status-open-fg:   #8a6a16;
   /* Error de formulario (texto de ayuda + borde). No usar --double: es color
@@ -181,6 +187,7 @@
   --score-birdie-fg: #0e6f8a; /* 4.80:1 sobre --score-birdie-bg compositado en --bg (#0e7490 daba 4.49) */
   --score-bogey-bg:  rgba(196,153,42,0.18);
   --score-bogey-fg:  #92400e;
+  --leader-row-bg:   #fef8e8;
   --score-double-bg: rgba(220,59,46,0.15);
   --score-double-fg: #b91c1c;
 
@@ -238,6 +245,9 @@
   --score-birdie-fg: #67e8f9;
   --score-bogey-bg:  rgba(196,153,42,0.25);
   --score-bogey-fg:  #fcd34d;
+  /* Fila del líder en oscuro: navy con un toque dorado. --status-live-fg 8.69, --score-bogey-fg 10.5,
+     --text-2 6.21, --text-3 4.98, --brand-on-bg 5.72. */
+  --leader-row-bg:   #1c2733;
   --score-double-bg: rgba(220,59,46,0.30);
   --score-double-fg: #fca5a5;
 

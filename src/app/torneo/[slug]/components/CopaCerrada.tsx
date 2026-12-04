@@ -23,17 +23,24 @@ export function CopaCerrada({ copa, audiencia, slug }: { copa: CopaEnVivo | null
       {copa ? (
         <CopaRyder copa={copa} audiencia={audiencia} cerrada panelHref={`/organizador/${slug}/jugadores`} />
       ) : (
-        <div role="status" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-md)', borderRadius: '14px', padding: '14px 16px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '8px' }}>
-          <p style={{ margin: 0, fontSize: '15px', color: 'var(--text)' }}>No pudimos cargar el resultado de la copa.</p>
-          <a
-            href={`/torneo/${slug}`}
-            className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-            style={{ display: 'inline-flex', alignItems: 'center', minHeight: '44px', fontSize: '15px', fontWeight: 600, color: 'var(--brand-on-bg)', textDecoration: 'none' }}
-          >
-            Reintentar
-          </a>
-        </div>
+        <AvisoCopaSinCargar slug={slug} />
       )}
     </section>
+  )
+}
+
+/** La copa no se pudo leer: se dice y se ofrece recargar la ficha (cerrada o en juego), nunca un podio de reemplazo. */
+export function AvisoCopaSinCargar({ slug }: { slug: string }) {
+  return (
+    <div role="status" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-md)', borderRadius: '14px', padding: '14px 16px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '8px' }}>
+      <p style={{ margin: 0, fontSize: '15px', color: 'var(--text)' }}>No pudimos cargar el resultado de la copa.</p>
+      <a
+        href={`/torneo/${slug}`}
+        className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+        style={{ display: 'inline-flex', alignItems: 'center', minHeight: '44px', fontSize: '15px', fontWeight: 600, color: 'var(--brand-on-bg)', textDecoration: 'none' }}
+      >
+        Reintentar
+      </a>
+    </div>
   )
 }

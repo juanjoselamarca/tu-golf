@@ -17,15 +17,16 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
-  calcularCopaMatchPlay, puntosDeMatchDeCopa, VALOR_DE_MATCH_POR_DEFECTO,
+  calcularCopaMatchPlay, marcadorDelMatch, puntosDeMatchDeCopa, VALOR_DE_MATCH_POR_DEFECTO,
   type EstadoMatchDeCopa, type LadoDeCopa, type MarcadorDeCopa, type MatchDeCopa,
 } from '@/golf/formats/copa-match-play'
-import { displayDesdeJugador, type HoleResult, type MatchResult } from '@/golf/formats/match-play'
+import type { HoleResult } from '@/golf/formats/match-play'
 import { parDelMatch } from '@/golf/ronda-libre/formato-tarjeta-de-grupo'
 import { buildMatchResult } from '@/lib/ronda/match'
 import { cargarRondaLibreEnVivo } from '@/lib/data/ronda-libre'
 import type { LeerIndicesDePerfil } from '@/lib/data/indices-de-perfil-lectura'
 import { leerValoresDeLaCopa } from '@/lib/data/tournaments/valor-en-copa'
+import { compararComoElPanel } from '@/lib/data/tournaments/orden-de-grupos'
 
 /** Estado de la tarjeta que cierra el match (la ronda libre se finalizó). */
 export const ESTADO_TARJETA_CERRADA = 'finalizada'
@@ -132,8 +133,15 @@ const SIN_RIVAL = '—'
 interface GrupoDelTorneo {
   id: string
   name: string
+  /** Orden del panel (Match 1, 2, …): la copa lista los matches en ese orden, no en el que devuelve la base. */
+  sort_order?: number | null
   ronda_libre_id: string | null
   tournament_group_players: Array<{ player_id: string; jugador_ronda_id?: string | null }> | null
+}
+
+/** Los grupos en el orden del panel (`compararComoElPanel`), para que el en vivo y el panel coincidan. */
+function ordenDelPanel<G extends GrupoDelTorneo>(grupos: readonly G[]): G[] {
+  return [...grupos].sort(compararComoElPanel)
 }
 
 /** Las dos categorías como lados (por nombre: Junior antes que Senior). null si no son exactamente dos. */
@@ -143,8 +151,8 @@ export function ladosDeLaCopa(categorias: ReadonlyArray<{ id: string; name: stri
   return { A: { id: a.id, nombre: a.name }, B: { id: b.id, nombre: b.name } }
 }
 
-/** El lado de un inscrito por su categoría; null si no es de ninguno (o no hay copa). */
-export function ladoDelInscrito(
+/** FUENTE ÚNICA: el lado de la copa de una categoría (la de un inscrito); null si no es de ninguno (o no hay copa). */
+export function ladoDeLaCategoria(
   categoryId: string | null | undefined,
   lados: Record<LadoDeCopa, LadoDeLaCopa> | null,
 ): LadoDeCopa | null {
@@ -160,16 +168,12 @@ export function conteoPorLado(
   return (['A', 'B'] as const).map((lado) => ({
     lado,
     nombre: lados[lado].nombre,
-    n: inscritos.filter((p) => ladoDelInscrito(p.category_id, lados) === lado).length,
+    n: inscritos.filter((p) => ladoDeLaCategoria(p.category_id, lados) === lado).length,
   }))
 }
 
-/** Marcador corto del match y quién lidera (sin perspectiva: A = primer jugador de la tarjeta). */
-export function marcadorDelMatch(r: MatchResult | null): { marcador: string; lider: 'a' | 'b' | null } {
-  if (!r || (!r.isFinished && r.holesPlayed === 0)) return { marcador: '', lider: null }
-  if (r.isFinished) return r.winner == null ? { marcador: 'AS', lider: null } : { marcador: r.display, lider: r.winner }
-  return { marcador: displayDesdeJugador(Math.abs(r.state), 'a'), lider: r.state > 0 ? 'a' : r.state < 0 ? 'b' : null }
-}
+/** Movido al motor de la copa (fuente única, la usa también el anotador de la copa). */
+export { marcadorDelMatch }
 
 /**
  * Arma la copa de un torneo de match play. Un error al leer cualquier match LANZA: un marcador
@@ -181,7 +185,7 @@ export async function armarCopaDelTorneo(
   torneo: { id: string; categories: ReadonlyArray<{ id: string; name: string }> | null; tournament_groups: readonly GrupoDelTorneo[] | null },
   leerIndices: LeerIndicesDePerfil | null,
 ): Promise<CopaEnVivo> {
-  const grupos = (torneo.tournament_groups ?? []).filter((g) => g.ronda_libre_id)
+  const grupos = ordenDelPanel((torneo.tournament_groups ?? []).filter((g) => g.ronda_libre_id))
   const rondaIds = grupos.map((g) => g.ronda_libre_id as string)
   if (rondaIds.length === 0) {
     const sinGrupos = ladosDeLaCopa(torneo.categories ?? [])

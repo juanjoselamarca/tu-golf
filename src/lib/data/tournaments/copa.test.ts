@@ -226,6 +226,15 @@ describe('armarCopaDelTorneo', () => {
     await expect(leerCopaDelTorneo(roto as never, row.id, row.tournament_groups, null)).rejects.toThrow('timeout')
   })
 
+  it('los matches salen en el orden del panel (sort_order), no en el que devuelve la base', async () => {
+    const { sb, row } = torneo([{ ...JUNIOR_5_Y_4, n: 1 }, { ...EMPATE_AS, n: 2 }, { ...EMPATE_AS, n: 3 }])
+    const [g1, g2, g3] = row.tournament_groups
+    // La base los devuelve 3, 1, 2; el panel los ordena 1, 2, 3.
+    const desordenados = [{ ...g3, sort_order: 2 }, { ...g1, sort_order: 0 }, { ...g2, sort_order: 1 }]
+    const copa = await armarCopaDelTorneo(sb, { ...row, tournament_groups: desordenados }, null)
+    expect(copa.matches.map((m) => m.a.nombre)).toEqual(['Junior 1', 'Junior 2', 'Junior 3'])
+  })
+
   it('el código de la tarjeta no viaja en la copa (la ve el visor sin sesión)', async () => {
     const copa = await copaDe([JUNIOR_5_Y_4])
     expect(JSON.stringify(copa)).not.toContain('C1')

@@ -11,7 +11,7 @@ import { cache } from 'react'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { createClient } from '@/utils/supabase/server'
-import { fetchPortadaPorSlug } from '@/lib/data/torneos-dos-formatos'
+import { fetchPortadaPorSlug, fetchPrimerasSalidas } from '@/lib/data/torneos-dos-formatos'
 import { fetchTarjetasQueAnoto, rutaDeLaTarjeta } from '@/lib/data/tournaments/tarjetas-que-anoto'
 import { captureError } from '@/lib/error-tracking'
 import { esFalloTransitorioDeAuth } from '@/lib/auth/fallo-transitorio-auth'
@@ -44,8 +44,11 @@ export default async function EventoPage(props: { params: Promise<{ slug: string
   const { slug } = await props.params
   const evento = await portadaDe(slug)
   if (!evento) notFound()
-  const quien = await quienMira(evento.primero, evento.segundo)
-  return <PortadaDosFormatos evento={evento} ahora={new Date()} quien={quien} />
+  const [quien, salidas] = await Promise.all([
+    quienMira(evento.primero, evento.segundo),
+    createClient().then(supabase => fetchPrimerasSalidas(supabase, [evento.primero.id, evento.segundo.id])),
+  ])
+  return <PortadaDosFormatos evento={evento} ahora={new Date()} quien={quien} salidas={Object.fromEntries(salidas)} />
 }
 
 /**

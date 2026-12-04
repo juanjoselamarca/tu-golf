@@ -31,6 +31,11 @@ export interface AnotadorDeLaTarjeta {
   apartados: boolean
   /** Turno vigente de la tarjeta según este teléfono (`null` fuera de una tarjeta de torneo con anotador). */
   turno: number | null
+  /**
+   * Sello del servidor de los tardíos que usó el organizador (`COLUMNA_SELLO_TARDIOS`), según el último sondeo; `null`
+   * fuera de una tarjeta de torneo, sin sondeo todavía o si nunca se usó nada.
+   */
+  selloTardios: string | null
   /** Relee el anotador ya (el servidor acaba de decir que la tarjeta la anota otro). */
   releer: () => void
 }
@@ -146,6 +151,7 @@ export function useAnotadorVigente(input: {
     entrego: estado !== 'anota' && entregoTardios(codigo),
     apartados: estado !== 'anota' && Object.keys(leerRechazados(codigo)).length > 0,
     turno: conAnotador ? (tarjeta?.anotador_turno ?? 0) : null,
+    selloTardios: conAnotador ? (vigente?.tardios_usados_at ?? null) : null,
     releer,
   }
 }
