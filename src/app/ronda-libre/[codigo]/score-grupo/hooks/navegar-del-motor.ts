@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
 import type React from 'react'
 import { useRouter } from 'next/navigation'
 
@@ -24,10 +24,14 @@ export type NavegarDelMotor = (a: string, como: { motivo: MotivoParaNavegar; ree
  * directo: así un motor nunca navega por encima del otro.
  */
 export function useNavegarDelMotor(inyectado?: NavegarDelMotor): NavegarDelMotor {
+  // El router por ref: el navegar por defecto es estable aunque cambie la identidad del router (los efectos de carga
+  // que dependen de él no se repiten en cada render).
   const router = useRouter()
+  const routerRef = useRef(router)
+  routerRef.current = router
   return useMemo<NavegarDelMotor>(
-    () => inyectado ?? ((a, { reemplazar }) => { if (reemplazar) router.replace(a); else router.push(a) }),
-    [inyectado, router],
+    () => inyectado ?? ((a, { reemplazar }) => { if (reemplazar) routerRef.current.replace(a); else routerRef.current.push(a) }),
+    [inyectado],
   )
 }
 

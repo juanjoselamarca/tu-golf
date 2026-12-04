@@ -18,6 +18,13 @@ describe('useNavegarDelMotor (la única salida de los motores del scorer de grup
     expect(replace).toHaveBeenCalledWith('/b')
   })
 
+  it('sin inyectar: estable entre renders aunque el router cambie de identidad (la carga no se repite)', () => {
+    const { result, rerender } = renderHook(() => useNavegarDelMotor())
+    const primero = result.current
+    rerender()
+    expect(result.current).toBe(primero)
+  })
+
   it('inyectado: decide quien monta el motor; el router no se toca', () => {
     push.mockClear()
     const navegar = vi.fn()
