@@ -51,7 +51,8 @@ export async function asignarAnotadores(p: Page, b: Bitacora, ev: Evento) {
 export async function jugarTodo(browser: Browser, b: Bitacora, ev: Evento, org: Page) {
   const hecho = { v: false }
   const espect = espectadores(browser, b, ev, org, hecho)
-  // El organizador mira la torre de control (En juego) a mitad del juego, claro y oscuro.
+  // El organizador mira la torre de control (En juego) con tarjetas en juego (espera a que alguna lleve pocos hoyos),
+  // claro y oscuro, y comprueba la alerta «Sin anotar» en una tarjeta atrasada.
   const torre = torreDeControl(browser, b, ev, hecho)
   const t0 = Date.now()
   await Promise.all([
