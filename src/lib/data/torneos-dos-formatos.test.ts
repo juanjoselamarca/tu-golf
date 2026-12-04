@@ -4,6 +4,7 @@ import {
   actualizarVinculo,
   borrarVinculo,
   canchaDelTorneo,
+  codigoParaUnirseQueSeMuestra,
   crearVinculo,
   fetchEventoDelTorneo,
   fetchPortadaPorSlug,
@@ -78,6 +79,27 @@ describe('fetchEventoDelTorneo', () => {
   it('tabla ausente → sin vínculo', async () => {
     const { client } = cliente({ torneos_dos_formatos: { error: { code: '42P01', message: 'x' } } })
     expect(await fetchEventoDelTorneo(client, 't1')).toBeNull()
+  })
+})
+
+describe('codigoParaUnirseQueSeMuestra', () => {
+  it('torneo suelto e inscribible → el código', async () => {
+    const { client } = cliente({ torneos_dos_formatos: { data: null } })
+    expect(await codigoParaUnirseQueSeMuestra(client, { id: 't9', codigo: 'ABC123' }, true)).toBe('ABC123')
+  })
+  it('torneo de un evento (inscribe el comité) → sin código', async () => {
+    const { client } = cliente({ torneos_dos_formatos: { data: FILA }, tournaments: { data: [T1, T2] } })
+    expect(await codigoParaUnirseQueSeMuestra(client, { id: 't1', codigo: 'ABC123' }, true)).toBeNull()
+  })
+  it('ya no inscribible o sin código → sin código y sin consultar', async () => {
+    const { client, llamadas } = cliente({})
+    expect(await codigoParaUnirseQueSeMuestra(client, { id: 't9', codigo: 'ABC123' }, false)).toBeNull()
+    expect(await codigoParaUnirseQueSeMuestra(client, { id: 't9', codigo: null }, true)).toBeNull()
+    expect(llamadas).toHaveLength(0)
+  })
+  it('no se puede saber si está en un evento → sin código', async () => {
+    const { client } = cliente({ torneos_dos_formatos: { error: { code: '500', message: 'caída' } } })
+    expect(await codigoParaUnirseQueSeMuestra(client, { id: 't9', codigo: 'ABC123' }, true)).toBeNull()
   })
 })
 

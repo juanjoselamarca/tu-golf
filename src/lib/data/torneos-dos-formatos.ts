@@ -8,6 +8,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { mismaFechaDeInicio, portadaCompartible, type TorneoDeLaPortada } from '@/golf/torneo/dos-formatos'
+import { captureError } from '@/lib/error-tracking'
 import { genTournamentSlug } from '@/lib/data/tournaments/createTournament'
 
 export const TORNEO_DE_LA_PORTADA_SELECT =
@@ -90,6 +91,23 @@ export async function fetchEventoDelTorneo(supabase: SupabaseClient, torneoId: s
   if (error) throw new Error(error.message)
   if (!data) return null
   return armarEvento(supabase, data as FilaEvento)
+}
+
+/**
+ * «Únete con <código>»: solo si el torneo todavía acepta inscripciones y no es parte de un evento de dos formatos.
+ * En un evento (LB Open) inscribe el comité: nadie se une por código (decisión de Juanjo, 1-dic-2026). Si no se puede
+ * saber si está en un evento, no se muestra (un código de más manda a alguien a unirse donde no corresponde).
+ */
+export async function codigoParaUnirseQueSeMuestra(
+  supabase: SupabaseClient, torneo: { id: string; codigo?: string | null }, inscribible: boolean,
+): Promise<string | null> {
+  if (!torneo.codigo || !inscribible) return null
+  try {
+    return (await fetchEventoDelTorneo(supabase, torneo.id)) ? null : torneo.codigo
+  } catch (err) {
+    void captureError(err, { context: 'torneo.ficha.evento-del-torneo', level: 'warning', meta: { torneo: torneo.id } })
+    return null
+  }
 }
 
 export interface TorneoVinculable {
