@@ -61,7 +61,7 @@ import { CopaCerrada } from './components/CopaCerrada'
 import { CopaEnJuego } from './components/CopaEnJuego'
 import { codigoParaUnirseQueSeMuestra } from '@/lib/data/torneos-dos-formatos'
 import { torneoEnVivoDeLaFicha } from '@/lib/data/tournaments/en-vivo-de-la-ficha'
-import { piezasDelCierre } from './piezas-del-cierre'
+import { piezasDelCierre, type PiezasDelCierre } from './piezas-del-cierre'
 import { captureError } from '@/lib/error-tracking'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
@@ -97,8 +97,11 @@ function hayScoresEn(players: Player[], teams: LiveTeam[]): boolean {
  * nunca: sin hoyos muestra el estado vacío honesto, no la invitación de un torneo que ya pasó.
  */
 function muestraTarjetaDelEvento(
-  isOpen: boolean, isClosed: boolean, estado: EstadoDelTorneo, players: Player[], hayEquipos: boolean,
+  piezas: PiezasDelCierre, isOpen: boolean, isClosed: boolean, estado: EstadoDelTorneo, players: Player[], hayEquipos: boolean,
 ): boolean {
+  // Una copa se cuenta con la copa (cerrada o al día) y, antes de jugarse, con la tarjeta (`piezasDelCierre`).
+  if (piezas.copa || piezas.copaEnJuego) return false
+  if (piezas.copaPorJugar) return true
   if (isOpen) return true
   if (isClosed || estado === 'vencido' || estado === 'finalizado') return false
   // `hayEquipos`: hay equipos armados aunque todos hayan quedado al pie (#813).
@@ -242,7 +245,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
     // Copa cerrada (Ryder): el resultado es la copa, con el mismo cálculo que el en vivo. Si no se puede leer, se dice;
     // nunca se cae al podio individual (sería un ganador falso).
     esCopa = seJuegaComoCopa({ formato: formatoJuego, caminoRondaLibre: hasRondaLibreGroups, netoVisible: !vista.sinNeto })
-    const copaCerrada = piezasDelCierre({ cerrado: isClosed, enJuego: isLive, esCopa }).copa
+    const copaCerrada = piezasDelCierre({ cerrado: isClosed, estado, esCopa }).copa
     if (copaCerrada) {
       try {
         copa = await leerCopaDelTorneo(supabase as unknown as SupabaseClient, tournament.id, groups, indicesDePerfil)
@@ -312,7 +315,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
     }
 
     // Info de inscritos para la tarjeta de evento (la misma función que `showEventCard`, abajo)
-    if (muestraTarjetaDelEvento(isOpen, isClosed, estado, players, hayEquipos)) {
+    if (muestraTarjetaDelEvento(piezasDelCierre({ cerrado: isClosed, estado, esCopa }), isOpen, isClosed, estado, players, hayEquipos)) {
       const [count, names] = await Promise.all([
         fetchEnrolledPlayerCount(supabase, tournament.id),
         fetchEnrolledPlayerNames(supabase, tournament.id, nombresDePerfil),
@@ -323,7 +326,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
   }
 
   // Qué muestra la ficha: una copa cerrada se cuenta con la copa, no con un podio individual por gross.
-  const piezas = piezasDelCierre({ cerrado: isClosed, enJuego: isLive, esCopa })
+  const piezas = piezasDelCierre({ cerrado: isClosed, estado, esCopa })
   // Copa en juego: el mismo armado que el en vivo (`armarTorneoEnVivo`), que después se actualiza por polling.
   const copaEnJuego = piezas.copaEnJuego ? await torneoEnVivoDeLaFicha(supabase, params.slug, !!viewer) : null
 
@@ -363,8 +366,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
     || (hayEquipos && withdrawnPlayers.some((w) => (w.score?.hoyos ?? 0) > 0))
   const hasData = (players.length > 0 || hayEquipos) && (hayScores || antesDeJugarse || estado === 'en_curso')
   const codigoParaUnirse = await codigoParaUnirseQueSeMuestra(supabase as unknown as SupabaseClient, tournament, isOpen)
-  // La copa en juego ocupa el lugar de la tarjeta del evento (sin tabla individual, `players` queda vacío).
-  const showEventCard = !piezas.copaEnJuego && muestraTarjetaDelEvento(isOpen, isClosed, estado, players, hayEquipos)
+  const showEventCard = muestraTarjetaDelEvento(piezas, isOpen, isClosed, estado, players, hayEquipos)
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--bg)' }}>
