@@ -41,4 +41,21 @@ describe('MarcadorDeLaCopaEnVivo (portada del evento)', () => {
     await responder()
     await vi.waitFor(() => expect(container.innerHTML).toBe(''))
   })
+
+  it('un fallo pasajero sin copa previa mantiene el hueco (mismo alto): reintenta en el próximo ciclo', async () => {
+    respuesta = { status: 'transient' }
+    render(<MarcadorDeLaCopaEnVivo slug="ryder" />)
+    await responder()
+    // Se deja correr la promesa resuelta: el hueco sigue, con su alto.
+    await new Promise(r => setTimeout(r, 0))
+    expect(screen.getByTestId('portada-marcador-cargando').style.height).toBe('104px')
+    expect(screen.queryByTestId('portada-marcador-copa')).toBeNull()
+  })
+
+  it.each(['not_found', 'sin-sesion'])('una respuesta definitiva sin copa (%s) suelta el hueco', async (status) => {
+    respuesta = { status }
+    const { container } = render(<MarcadorDeLaCopaEnVivo slug="ryder" />)
+    await responder()
+    await vi.waitFor(() => expect(container.innerHTML).toBe(''))
+  })
 })

@@ -2,8 +2,13 @@
 
 // Marcador de la copa (Ryder del LB Open) en la portada del evento, al día: consulta el mismo `/live` público y
 // cacheado del en vivo (polling, nunca Realtime: incidente Leones 04-oct) y pinta las tiras de los dos equipos.
-// Mientras llega la primera respuesta reserva el alto completo del marcador, tiras + leyenda (sin salto de la tarjeta). Si la respuesta no trae
-// copa (el servidor decide `seJuegaComoCopa`) o la primera falla, no se muestra nada: la tarjeta sigue con sus botones.
+// Mientras no hay una respuesta definitiva reserva el alto completo del marcador, tiras + leyenda (sin salto de la tarjeta):
+// un fallo pasajero (`transient`) sigue reservándolo y el próximo ciclo reintenta. Si la respuesta definitiva no trae copa
+// (el servidor decide `seJuegaComoCopa`) o es un error que reintentar no arregla, no se muestra nada.
+
+/** Respuestas que deciden el marcador. `transient` no: con o sin copa previa, se espera al próximo ciclo. `sin-sesion`
+ *  sí (el `/live` del torneo público no la pide: reintentar no la arregla y dejaría el hueco para siempre). */
+const RESPUESTA_DEFINITIVA: ReadonlySet<string> = new Set(['ok', 'not_found', 'error', 'sin-sesion'])
 
 import { useState } from 'react'
 import { useLivePoll } from '@/hooks/ronda/useLivePoll'
@@ -17,9 +22,9 @@ export function MarcadorDeLaCopaEnVivo({ slug }: { slug: string }) {
   const [respondio, setRespondio] = useState(false)
   useLivePoll(async () => {
     const res = await loadTorneoEnVivo(slug)
-    // Un fallo conserva el último marcador bueno.
+    // Un fallo conserva el último marcador bueno; uno pasajero sin marcador previo mantiene el hueco.
     if (res.status === 'ok') setCopa(res.data.copa ?? null)
-    setRespondio(true)
+    if (RESPUESTA_DEFINITIVA.has(res.status)) setRespondio(true)
   }, { intervalMs: INTERVALO_TORNEO_S * 1000 })
   if (!respondio) {
     const hueco = { flex: 1, height: `${ALTO_TIRA_DE_LA_COPA_PX}px`, borderRadius: '14px', background: 'var(--surface-soft)' }
