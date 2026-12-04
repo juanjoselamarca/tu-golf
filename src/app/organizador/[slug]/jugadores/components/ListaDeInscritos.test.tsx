@@ -1,0 +1,156 @@
+// @vitest-environment jsdom
+// Pestaña Inscritos v26: una fila por inscrito con su tee, su índice y su HCP (reemplaza PlayersTable y
+// TeesAssignmentSection). Casos portados de ambos más los nuevos (HCP, conteo por lado, «Falta índice o HCP»).
+import { describe, it, expect, vi } from 'vitest'
+import { render, screen, fireEvent } from '@testing-library/react'
+import { ListaDeInscritos } from './ListaDeInscritos'
+import type { ContextoDeFila } from './FilaDeInscrito'
+import type { Player } from '../types'
+import type { UseHcpEditorReturn } from '../../scoring/hooks/useHcpEditor'
+import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
+import { hcpVisibleDelInscrito } from '@/golf/core/hcp-visible-del-inscrito'
+
+const TEES: CourseTeeRow[] = [
+  { id: 'azul', nombre: 'Azul', rating: 72.4, slope: 131, yardaje_total: 6600, genero: 'M' },
+  { id: 'rojo', nombre: 'Rojo', rating: 69.8, slope: 115, yardaje_total: 5240, genero: 'M' },
+]
+const TORNEO = { tees: 'Azul', courses: { par_total: 72, slope_rating: 125, course_rating: 71 } }
+
+const jugador = (over: Partial<Player> = {}): Player => ({
+  id: 'p1', player_name: 'Ana', handicap_at_registration: 20.4, status: 'approved', profiles: null, categories: null,
+  tee_id: 'azul', genero: 'M', ...over,
+})
+
+function pintar({ status = 'open', editor = {}, players = [jugador()], over = {} }: {
+  status?: string; editor?: Partial<UseHcpEditorReturn>; players?: Player[]; over?: Partial<ContextoDeFila>
+} = {}) {
+  const e: UseHcpEditorReturn = {
+    editingId: null, campo: 'inscrito', editValue: '', setEditValue: vi.fn(), startEdit: vi.fn(), cancel: vi.fn(),
+    save: vi.fn(), salir: vi.fn(), guardando: new Set(), ...editor,
+  }
+  const c: ContextoDeFila = {
+    tournamentStatus: status, hcpCalcMode: 'whs', editor: e, torneoHcp: TORNEO, courseTees: TEES, teesCargados: true,
+    teeEditable: true, teesGuardando: new Set(), teesErrores: new Map(), onTee: vi.fn(), lados: null, categories: [],
+    rotuloCategoria: 'Categoría', onCategoria: vi.fn(), guardandoCategoriaIds: new Set(), groups: [], notaGruposFijos: null,
+    grupoDe: () => '', onGrupo: vi.fn(), onWithdraw: vi.fn(), onDisqualify: vi.fn(), ...over,
+  }
+  render(<ListaDeInscritos players={players} contexto={c} />)
+  return { e, c }
+}
+
+describe('ListaDeInscritos — índice editable', () => {
+  it.each(['draft', 'open', 'in_progress'])('%s: tocar el índice abre el editor con lo inscrito', (status) => {
+    const { e } = pintar({ status })
+    fireEvent.click(screen.getByRole('button', { name: /^Editar índice de Ana: / }))
+    expect(e.startEdit).toHaveBeenCalledWith('p1', 20.4)
+  })
+
+  it('un invitado sin índice también se puede completar, y la fila avisa que le falta', () => {
+    const { e } = pintar({ players: [jugador({ handicap_at_registration: null })] })
+    expect(screen.getByText('Falta índice o HCP')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /^Editar índice de Ana: / }))
+    expect(e.startEdit).toHaveBeenCalledWith('p1', null)
+  })
+
+  it('con el índice del perfil no falta nada', () => {
+    pintar({ players: [jugador({ handicap_at_registration: null, profiles: { name: 'Ana', indice: 12 } })] })
+    expect(screen.queryByText('Falta índice o HCP')).toBeNull()
+  })
+
+  it('en edición, Enter guarda a ese jugador', () => {
+    const { e } = pintar({ editor: { editingId: 'p1', editValue: '10' } })
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Índice de inscripción' }), { key: 'Enter' })
+    expect(e.save).toHaveBeenCalledWith('p1')
+  })
+
+  it.each(['withdrawn', 'disqualified'])('%s: es texto (no mueve el hándicap del equipo)', (st) => {
+    pintar({ status: 'in_progress', players: [jugador({ status: st })] })
+    expect(screen.queryByRole('button', { name: /Editar (índice|HCP)/ })).toBeNull()
+  })
+
+  it('torneo cerrado: es texto', () => {
+    pintar({ status: 'closed' })
+    expect(screen.queryByRole('button', { name: /Editar (índice|HCP)/ })).toBeNull()
+    expect(screen.getByText('20.4')).toBeTruthy()
+  })
+
+  it('buscar o filtrar sale de la casilla abierta (guarda lo escrito)', () => {
+    const muchos = Array.from({ length: 13 }, (_, i) => jugador({ id: `p${i}`, player_name: `J${i}` }))
+    const { e } = pintar({ editor: { editingId: 'p1', editValue: '10' }, players: [...muchos, jugador({ id: 'w', player_name: 'W', status: 'withdrawn' })] })
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar jugador' }), { target: { value: 'x' } })
+    expect(e.salir).toHaveBeenCalledWith('p1')
+    fireEvent.click(screen.getByRole('button', { name: 'Todos' }))
+    expect(e.salir).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('ListaDeInscritos — HCP de juego (escribes uno, sale el otro)', () => {
+  it('muestra el HCP a 18 con su tee, el mismo del motor', () => {
+    pintar()
+    const hcp = hcpVisibleDelInscrito(20.4, { tee_id: 'azul', categories: null, genero: 'M' }, TORNEO, TEES)
+    expect(screen.getByRole('button', { name: `Editar HCP de Ana: ${hcp}` })).toBeTruthy()
+  })
+
+  it('tocar el HCP abre el editor en modo HCP, con la conversión al índice', () => {
+    const { e } = pintar()
+    fireEvent.click(screen.getByRole('button', { name: /^Editar HCP de Ana: / }))
+    const [, , porHcp] = (e.startEdit as ReturnType<typeof vi.fn>).mock.calls[0]
+    expect(porHcp.actual).toBe(24)
+    expect(porHcp.aIndice(24)).toBe(20.4)
+  })
+
+  it('sin los tees leídos no muestra un HCP (caería a la cancha)', () => {
+    pintar({ over: { teesCargados: false } })
+    expect(screen.queryByRole('button', { name: /^Editar HCP/ })).toBeNull()
+  })
+
+  it('torneo raw: una sola casilla, sin HCP derivado', () => {
+    // Raw guarda el HCP mismo: la única casilla es la inscrita (y se llama HCP).
+    pintar({ over: { hcpCalcMode: 'raw' } })
+    expect(screen.getAllByRole('button', { name: /^Editar (índice|HCP)/ })).toHaveLength(1)
+  })
+})
+
+describe('ListaDeInscritos — tee en la fila', () => {
+  it('muestra el tee asignado y cambiarlo llama onTee', () => {
+    const { c } = pintar()
+    expect(screen.getByText('Azul')).toBeTruthy()
+    fireEvent.change(screen.getByRole('combobox', { name: 'Tee de Ana' }), { target: { value: 'rojo' } })
+    expect(c.onTee).toHaveBeenCalledWith('p1', 'rojo')
+  })
+
+  it('volver a «Sin asignar» manda null (hereda)', () => {
+    const { c } = pintar()
+    fireEvent.change(screen.getByRole('combobox', { name: 'Tee de Ana' }), { target: { value: '' } })
+    expect(c.onTee).toHaveBeenCalledWith('p1', null)
+  })
+
+  it('sin tee propio muestra el heredado de su categoría', () => {
+    pintar({ players: [jugador({ tee_id: null, categories: { name: 'Damas', default_tee_color: 'Rojo', gender: null } })] })
+    expect(screen.getByText('Rojo')).toBeTruthy()
+  })
+
+  it('sin tees editables (en juego, sin modo manual) no hay selector', () => {
+    pintar({ over: { teeEditable: false } })
+    expect(screen.queryByRole('combobox', { name: 'Tee de Ana' })).toBeNull()
+  })
+})
+
+describe('ListaDeInscritos — copa', () => {
+  it('cuenta los aprobados por lado: «1 Junior · 1 Senior»', () => {
+    const lados = { A: { id: 'j', nombre: 'Junior' }, B: { id: 's', nombre: 'Senior' } }
+    pintar({
+      over: { lados },
+      players: [jugador({ id: 'a', category_id: 'j' }), jugador({ id: 'b', category_id: 's' }), jugador({ id: 'c', category_id: 's', status: 'withdrawn' })],
+    })
+    expect(screen.getByText('1 Junior · 1 Senior')).toBeTruthy()
+  })
+
+  it('el equipo se elige al abrir la fila', () => {
+    const cats = [{ id: 'j', name: 'Junior' }, { id: 's', name: 'Senior' }] as ContextoDeFila['categories']
+    const { c } = pintar({ over: { categories: cats, rotuloCategoria: 'Equipo' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Opciones de Ana' }))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Equipo de Ana' }), { target: { value: 's' } })
+    expect(c.onCategoria).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1' }), 's')
+  })
+})

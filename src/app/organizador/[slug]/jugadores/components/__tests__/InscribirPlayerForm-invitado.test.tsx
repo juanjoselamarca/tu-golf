@@ -24,7 +24,7 @@ function pintar(guestHcp: string, teeDelInvitado: TeeDelInvitado = { courseTees:
 }
 
 // El primero es la pestaña; el último, el botón que envía.
-const boton = () => screen.getAllByRole('button', { name: 'Agregar invitado' }).at(-1) as HTMLButtonElement
+const boton = () => screen.getAllByRole('button', { name: 'Agregar' }).at(-1) as HTMLButtonElement
 
 describe('InscribirPlayerForm — hándicap del invitado', () => {
   it('el campo es de texto (acepta el "+" del plus; el teclado decimal del iPhone no tiene signo)', () => {

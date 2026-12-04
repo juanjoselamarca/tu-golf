@@ -19,6 +19,9 @@ export function useTees({
   const [courseTees, setCourseTees] = useState<CourseTeeRow[]>([])
   const [loading, setLoading] = useState<Set<string>>(new Set())
   const [errors, setErrors] = useState<Map<string, string>>(new Map())
+  // Los tees de la cancha ya se leyeron: antes, un HCP calculado caería a los ratings de la cancha y no al tee del
+  // jugador (sin cancha no hay nada que leer).
+  const [cargados, setCargados] = useState(!courseId)
 
   useEffect(() => {
     if (!courseId) return
@@ -26,7 +29,10 @@ export function useTees({
     ;(async () => {
       try {
         const todos = await getTeesElegiblesDelTorneo(createClient(), courseId)
-        if (!cancelled) setCourseTees(todos)
+        if (!cancelled) {
+          setCourseTees(todos)
+          setCargados(true)
+        }
       } catch (err) {
         void captureError(err, {
           context: 'useTees.loadTees',
@@ -87,5 +93,5 @@ export function useTees({
     [slug]
   )
 
-  return { courseTees, loading, errors, assignTee }
+  return { courseTees, cargados, loading, errors, assignTee }
 }

@@ -5,7 +5,6 @@ import { resolveFormatoJuego } from '@/golf/formats'
 import { inscritoAprobado } from '@/golf/tournament-status'
 import { playerGenderOf, resolvePlayerTee, type CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 import { listaDeChequeoDeInicio, type ListaDeChequeoDeInicio } from '@/lib/data/tournaments/lista-de-chequeo-de-inicio'
-import type { PlayerRow } from '@/lib/data/tournaments/players'
 import type { Player, Tournament, TournamentGroup } from '../types'
 
 /**
@@ -13,7 +12,7 @@ import type { Player, Tournament, TournamentGroup } from '../types'
  * cancha no hay nada que elegir: nadie falta.
  */
 export function idsSinTee(
-  inscritos: PlayerRow[],
+  inscritos: ReadonlyArray<Pick<Player, 'id' | 'status' | 'tee_id' | 'genero' | 'categories'>>,
   courseTees: CourseTeeRow[],
   tournamentTeesGlobal: string | null,
 ): string[] {
@@ -21,7 +20,7 @@ export function idsSinTee(
   return inscritos
     .filter((p) => inscritoAprobado(p.status))
     .filter((p) => resolvePlayerTee({
-      playerTeeId: p.tee_id,
+      playerTeeId: p.tee_id ?? null,
       categoryDefaultTeeColor: p.categories?.default_tee_color ?? null,
       tournamentTeesGlobal,
       courseTees,
@@ -35,13 +34,12 @@ interface Args {
   players: Player[]
   groups: TournamentGroup[]
   gruposCargados: boolean
-  /** La lista con tee de cada inscrito (`listPlayers`) y los tees de la cancha; vacías si la cancha no tiene tees. */
-  inscritosConTee: PlayerRow[]
+  /** Los tees de la cancha; vacía si no tiene tees. */
   courseTees: CourseTeeRow[]
 }
 
 /** La hoja «Iniciar torneo»: abierta o no, y su lista de chequeo (null hasta leer los grupos). */
-export function useHojaDeInicio({ tournament, players, groups, gruposCargados, inscritosConTee, courseTees }: Args) {
+export function useHojaDeInicio({ tournament, players, groups, gruposCargados, courseTees }: Args) {
   const [abierta, setAbierta] = useState(false)
   const lista = useMemo<ListaDeChequeoDeInicio | null>(() => {
     if (!gruposCargados) return null
@@ -59,9 +57,9 @@ export function useHojaDeInicio({ tournament, players, groups, gruposCargados, i
         totalRounds: tournament.total_rounds,
         hcpCalcMode: tournament.hcp_calc_mode,
       },
-      sinTeeIds: idsSinTee(inscritosConTee, courseTees, tournament.tees ?? null),
+      sinTeeIds: idsSinTee(players, courseTees, tournament.tees ?? null),
     })
-  }, [tournament, players, groups, gruposCargados, inscritosConTee, courseTees])
+  }, [tournament, players, groups, gruposCargados, courseTees])
 
   return { abierta, abrir: () => setAbierta(true), cerrar: () => setAbierta(false), lista }
 }

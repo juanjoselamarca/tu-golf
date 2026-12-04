@@ -40,7 +40,7 @@ export function useCategoriaDeInscrito({ slug, categories, setPlayers, tournamen
   const ponerCategoria = (playerId: string, categoryId: string | null) => {
     const cat = categoryId ? categories.find((c) => c.id === categoryId) ?? null : null
     setPlayers((ps) => ps.map((p) => (p.id === playerId
-      ? { ...p, category_id: categoryId, categories: cat ? { name: cat.name } : null }
+      ? { ...p, category_id: categoryId, categories: cat ? { name: cat.name, default_tee_color: cat.default_tee_color ?? null, gender: cat.gender ?? null } : null }
       : p)))
   }
 

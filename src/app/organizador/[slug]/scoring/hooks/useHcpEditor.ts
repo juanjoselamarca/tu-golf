@@ -21,8 +21,23 @@ import {
   parsearHandicap,
   presentacionHandicapInscrito,
   rangoDeHandicapDeInscripcion,
+  textoCampoHandicap,
   tieneUnDecimalComoMaximo,
 } from '@/golf/handicap-index-range'
+
+/**
+ * Editar por el HCP (torneo WHS, «escribes uno, sale el otro»): el comité escribe el HCP de 18 hoyos y se guarda el
+ * índice que lo da con su tee (`indiceDesdeHcpVisibleDelInscrito`). Mismo guardado, misma ruta, misma validación.
+ */
+export interface EdicionPorHcp {
+  /** El HCP que se ve hoy (null si no hay): escribir el mismo conserva el índice inscrito, no lo mueve al centro. */
+  actual: number | null
+  /** HCP entero → índice que lo da; null si ninguno. */
+  aIndice: (hcp: number) => number | null
+}
+
+/** Qué casilla de la fila se edita: la del índice inscrito (o el HCP en raw) o la del HCP derivado. */
+export type CampoEditado = 'inscrito' | 'hcp'
 
 interface UseHcpEditorArgs {
   slug: string
@@ -40,6 +55,9 @@ export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }
   const [editingId, setEditingId] = useState<string | null>(null)
   const editandoRef = useRef<string | null>(null)
   const [editValue, setEditValue] = useState('')
+  const [campo, setCampo] = useState<CampoEditado>('inscrito')
+  // La conversión del HCP abierto; null = se edita lo inscrito tal cual.
+  const porHcpRef = useRef<EdicionPorHcp | null>(null)
   // Lo que el organizador VIO al abrir el editor: la ruta lo exige para no pisar otro cambio.
   const [esperado, setEsperado] = useState<number | null>(null)
   // El texto con que se abrió: salir (blur) sin cambiarlo no guarda ni avisa (tocar por error la celda de otro jugador).
@@ -78,7 +96,21 @@ export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }
     async (playerId: string) => {
       if (enVuelo.current.has(playerId)) return
       // "+2" (notación del golf) y "-2" (como lo guarda la app) son el mismo plus.
-      const value = parsearHandicap(editValue)
+      const escrito = parsearHandicap(editValue)
+      const porHcp = porHcpRef.current
+      let value = escrito
+      if (porHcp) {
+        // El HCP es entero: con decimales o sin índice que lo dé con su tee, no se adivina.
+        const indice = !Number.isInteger(escrito) ? null
+          : escrito === porHcp.actual && esperado != null ? esperado
+          : porHcp.aIndice(escrito)
+        if (indice == null) {
+          showWarning('HCP inválido', Number.isInteger(escrito) ? 'Con su tee, ningún índice da ese HCP.' : 'Escribe un HCP entero (14, o +2 si es plus).')
+          cerrarSi(playerId)
+          return
+        }
+        value = indice
+      }
       if (!esHandicapDeInscripcionValido(value, rango)) {
         showWarning(`${rotulo} inválido`, mensajeHandicapFueraDeRango(rango))
         cerrarSi(playerId)
@@ -107,7 +139,7 @@ export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }
           showWarning(`${rotulo} guardado, falta su tarjeta`, 'No se alcanzó a ajustar su match. Revisa la señal, toca el número y confirma para reintentar.')
         } else {
           pendientes.current.delete(playerId)
-          showSuccess(`${rotulo} actualizado`, '', { duration: 1500 })
+          showSuccess(`${porHcp ? 'HCP' : rotulo} actualizado`, '', { duration: 1500 })
         }
       } catch (e) {
         if (e instanceof HandicapCambiadoError) {
@@ -146,20 +178,23 @@ export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }
     [cerrarSi, editValue, save, textoInicial],
   )
 
-  const startEdit = useCallback((playerId: string, current: number | null) => {
+  /** `porHcp`: se abre la casilla del HCP (torneo WHS); sin él, la del índice inscrito. */
+  const startEdit = useCallback((playerId: string, current: number | null, porHcp?: EdicionPorHcp) => {
     // En el iPhone tocar otro número puede no avisar que la casilla anterior perdió el foco: se guarda acá.
     const abierta = editandoRef.current
     if (abierta !== null && abierta !== playerId) salir(abierta)
     editandoRef.current = playerId
     setEditingId(playerId)
     setEsperado(current)
+    porHcpRef.current = porHcp ?? null
+    setCampo(porHcp ? 'hcp' : 'inscrito')
     // Se precarga exactamente como se muestra ("+2.0"), no como lo guarda la base ("-2").
-    const texto = current == null ? '' : formatear(current)
+    const texto = porHcp ? textoCampoHandicap(porHcp.actual) : current == null ? '' : formatear(current)
     setEditValue(texto)
     setTextoInicial(texto)
   }, [formatear, salir])
 
-  return { editingId, editValue, setEditValue, startEdit, cancel, save, salir, guardando }
+  return { editingId, campo, editValue, setEditValue, startEdit, cancel, save, salir, guardando }
 }
 
 export type UseHcpEditorReturn = ReturnType<typeof useHcpEditor>

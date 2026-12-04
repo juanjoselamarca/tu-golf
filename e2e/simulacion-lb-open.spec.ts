@@ -36,9 +36,10 @@ test('LB Open: simulación completa', async ({ browser }) => {
       await explorarInscripcion(browser, b, ev)
       await inscribirTodos(browser, b, ev)
       await org.goto(ev.ryder)
-      await org.getByRole('button', { name: 'Agregar invitado' }).click()
+      await org.getByRole('button', { name: 'Agregar jugador' }).click()
+      await org.getByRole('button', { name: 'Sin cuenta' }).click()
       const pideTee = await org.getByRole('radiogroup', { name: 'Tee de salida' }).waitFor({ timeout: 15_000 }).then(() => true, () => false)
-      if (!pideTee) b.hallazgo({ sev: 'P1', rol: 'organizador', que: '«Agregar invitado» no pide el tee de salida' })
+      if (!pideTee) b.hallazgo({ sev: 'P1', rol: 'organizador', que: '«Agregar jugador» sin cuenta no pide el tee de salida' })
       await foto(org, '29-panel-agregar-invitado')
       for (const [nombre, url] of [['30-panel-ryder-inscritos', ev.ryder], ['31-panel-ph-inscritos', ev.ph]]) {
         await org.goto(url); await foto(org, nombre)
@@ -203,7 +204,7 @@ async function chequeosDeBase(admin: SupabaseClient, b: Bitacora, ev: Evento) {
   if (ePls) b.log(`players: ${ePls.message}`)
   const sinCat = (pls ?? []).filter((x) => !x.category_id)
   b.log(`ryder categorías ${JSON.stringify(cats)} · jugadores ${JSON.stringify(pls)}`)
-  if (sinCat.length) b.hallazgo({ sev: 'P0', rol: 'organizador', que: `${sinCat.length} de ${pls?.length} inscritos al Ryder siguen SIN lado (Junior/Senior) después de elegirlo en el panel (#962): la copa no tiene marcador.`, evidencia: '33-ryder-matches-armados.png', donde: 'src/app/organizador/[slug]/jugadores/components/PlayersTable.tsx:198' })
+  if (sinCat.length) b.hallazgo({ sev: 'P0', rol: 'organizador', que: `${sinCat.length} de ${pls?.length} inscritos al Ryder siguen SIN lado (Junior/Senior) después de elegirlo en el panel (#962): la copa no tiene marcador.`, evidencia: '33-ryder-matches-armados.png', donde: 'src/app/organizador/[slug]/jugadores/components/FilaDeInscrito.tsx' })
   else b.log(`OK: los ${pls?.length} del Ryder tienen lado (asignado en el panel, #962)`)
 }
 

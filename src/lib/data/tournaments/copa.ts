@@ -143,6 +143,27 @@ export function ladosDeLaCopa(categorias: ReadonlyArray<{ id: string; name: stri
   return { A: { id: a.id, nombre: a.name }, B: { id: b.id, nombre: b.name } }
 }
 
+/** El lado de un inscrito por su categoría; null si no es de ninguno (o no hay copa). */
+export function ladoDelInscrito(
+  categoryId: string | null | undefined,
+  lados: Record<LadoDeCopa, LadoDeLaCopa> | null,
+): LadoDeCopa | null {
+  if (!lados || !categoryId) return null
+  return categoryId === lados.A.id ? 'A' : categoryId === lados.B.id ? 'B' : null
+}
+
+/** «6 Junior · 6 Senior»: cuántos inscritos tiene cada lado, en el orden de los lados. */
+export function conteoPorLado(
+  inscritos: ReadonlyArray<{ category_id?: string | null }>,
+  lados: Record<LadoDeCopa, LadoDeLaCopa>,
+): Array<{ lado: LadoDeCopa; nombre: string; n: number }> {
+  return (['A', 'B'] as const).map((lado) => ({
+    lado,
+    nombre: lados[lado].nombre,
+    n: inscritos.filter((p) => ladoDelInscrito(p.category_id, lados) === lado).length,
+  }))
+}
+
 /** Marcador corto del match y quién lidera (sin perspectiva: A = primer jugador de la tarjeta). */
 export function marcadorDelMatch(r: MatchResult | null): { marcador: string; lider: 'a' | 'b' | null } {
   if (!r || (!r.isFinished && r.holesPlayed === 0)) return { marcador: '', lider: null }

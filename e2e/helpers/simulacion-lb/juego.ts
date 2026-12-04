@@ -51,9 +51,16 @@ async function crearGrupos(p: Page, b: Bitacora, nombres: string[], horas: Array
   }
 }
 
+/** v26: el equipo, el grupo y WD/DQ viven al abrir la fila del inscrito («Opciones de X»). */
+async function abrirFila(p: Page, nombre: string) {
+  const boton = p.getByRole('button', { name: `Opciones de ${nombre}`, exact: true })
+  if (!(await boton.count())) return
+  if ((await boton.getAttribute('aria-expanded')) !== 'true') await boton.click()
+}
+
 async function asignarGrupo(p: Page, b: Bitacora, clave: string, grupo: string) {
-  const fila = p.getByRole('row', { name: new RegExp(jugador(clave).nombre) })
-  const sel = fila.getByRole('combobox').last()
+  await abrirFila(p, jugador(clave).nombre)
+  const sel = p.getByRole('combobox', { name: `Grupo de ${jugador(clave).nombre}`, exact: true })
   if (!(await sel.count())) { b.hallazgo({ sev: 'P1', rol: 'organizador', que: `sin selector de grupo para ${jugador(clave).nombre}` }); return }
   await sel.selectOption({ label: grupo }).catch((e) => b.log(`asignar ${clave}: ${e}`))
   await p.waitForTimeout(700)
@@ -146,7 +153,8 @@ export async function armarRyder(p: Page, b: Bitacora, ev: Evento) {
   await irAPaso(p, 'Inscritos')
   for (const [k, m] of MATCHES.entries()) {
     for (const [clave, lado] of [[m.junior, 'Junior'], [m.senior, 'Senior']] as const) {
-      const cat = p.getByRole('combobox', { name: `Categoría de ${jugador(clave).nombre}` })
+      await abrirFila(p, jugador(clave).nombre)
+      const cat = p.getByRole('combobox', { name: new RegExp(`^(Categoría|Equipo) de ${jugador(clave).nombre}$`) })
       if (await cat.count()) { await cat.selectOption({ label: lado }); await p.waitForTimeout(600) }
       else b.hallazgo({ sev: 'P0', rol: 'organizador', que: `No aparece el selector de lado (Junior/Senior) para ${jugador(clave).nombre} (#962)` })
       await asignarGrupo(p, b, clave, nombreMatch(k))

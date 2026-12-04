@@ -2,7 +2,6 @@
 
 import { useEffect, useState, type CSSProperties } from 'react'
 import { leerCampoHandicap } from '@/golf/handicap-index-range'
-import { createClient } from '@/lib/supabase'
 import { captureError } from '@/lib/error-tracking'
 import { useToast } from '@/hooks/useToast'
 import { ConfirmModal } from '@/components/ConfirmModal'
@@ -13,22 +12,24 @@ import { useGroups, NOTA_GRUPOS_FIJOS } from './hooks/useGroups'
 import { desinscribir } from './hooks/desinscribir'
 import { useRefrescoDelCierre } from './hooks/useRefrescoDelCierre'
 import { useTournamentLifecycle } from './hooks/useTournamentLifecycle'
-import { TeesAssignmentSection } from './components/TeesAssignmentSection'
 import { TournamentInvitationCard } from './components/TournamentInvitationCard'
 import { TorneoDosFormatosCard } from './components/TorneoDosFormatosCard'
 import { useTorneoDosFormatos } from './hooks/useTorneoDosFormatos'
-import { InscribirPlayerForm, type InscribirMode } from './components/InscribirPlayerForm'
+import type { InscribirMode } from './components/InscribirPlayerForm'
+import { AgregarJugadorSheet, BotonAgregarJugador } from './components/AgregarJugadorSheet'
+import { ListaDeInscritos } from './components/ListaDeInscritos'
+import { COLOR_DEL_LADO } from './components/FilaDeInscrito'
+import { useIndiceOHcpDelAlta } from './hooks/useIndiceOHcpDelAlta'
+import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
 import { CupoSection } from './components/CupoSection'
 import { GroupsSection } from './components/GroupsSection'
 import { PuntajeDeLaCopaSection } from './components/PuntajeDeLaCopaSection'
 import { isMatchPlayFormat, isSharedBallFormat, resolveFormatoJuego } from '@/golf/formats'
-import { PlayersTable } from './components/PlayersTable'
 import { useCategoriaDeInscrito } from './hooks/useCategoriaDeInscrito'
 import { useHcpEditor } from '../scoring/hooks/useHcpEditor'
 import { firmaDeParejas, useHandicapDeParejas } from './hooks/useHandicapDeParejas'
 import { TournamentActionsBar } from './components/TournamentActionsBar'
 import { AccionesDeGestion } from './components/AccionesDeGestion'
-import { listPlayers, type PlayerRow } from '@/lib/data/tournaments/players'
 import { playerGenderOf, resolvePlayerTee } from '@/golf/courses/resolve-player-tee'
 import { torneoSinEmpezar } from '@/golf/tournament-status'
 import { usePestanaDelPanel } from './hooks/usePestanaDelPanel'
@@ -42,7 +43,7 @@ import { ResumenDelTorneo } from './components/ResumenDelTorneo'
 import { SelectorDeHoyos } from './components/SelectorDeHoyos'
 import { TarjetaDelOtroFormato } from './components/TarjetaDelOtroFormato'
 import { SelectorDeEquipoDelAlta } from './components/SelectorDeEquipoDelAlta'
-import { ladosDeLaCopa } from '@/lib/data/tournaments/copa'
+import { ladoDelInscrito, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 
 import type { Tournament, Category, Player } from './types'
 import { isTeamFormat } from './types'
@@ -74,7 +75,8 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   // Inscripción: modo búsqueda de perfil existente vs invitado sin cuenta.
   const [mode, setMode] = useState<InscribirMode>('search')
   const [guestName, setGuestName] = useState('')
-  const [guestHcp, setGuestHcp] = useState('')
+  // La hoja «Agregar jugador» (diseño v26 · 3).
+  const [agregando, setAgregando] = useState(false)
   // Solo el tee TOCADO se guarda como manual: sin tocar nada el invitado hereda el de su categoría o el del torneo
   // (el que se ve marcado) y lo sigue si después cambia de categoría.
   const [guestTee, setGuestTee] = useState<string | null>(null)
@@ -85,13 +87,15 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
     confirmModalProps: playersModalProps,
   } = usePlayers({ tournament, categories, initialPlayers })
 
-  const handleInscribir = () => inscribirPlayer(selectedProfile, selectedCat, resetSearch)
+  const handleInscribir = () => inscribirPlayer(selectedProfile, selectedCat, () => { resetSearch(); setAgregando(false) })
   const handleInscribirGuest = () =>
-    // El botón solo se habilita con el campo vacío (null) u ok (el número leído).
-    inscribirGuest(guestName, leerCampoHandicap(guestHcp).valor, guestTee, selectedCat, () => {
+    // El botón solo se habilita con el campo vacío (null) u ok (el número leído). Si se escribió el HCP, el índice
+    // que va es el que lo da con su tee (`useIndiceOHcpDelAlta`).
+    inscribirGuest(guestName, leerCampoHandicap(alta.indiceTexto).valor, guestTee, selectedCat, () => {
       setGuestName('')
-      setGuestHcp('')
+      alta.limpiar()
       setGuestTee(null)
+      setAgregando(false)
     })
   const handleInscribirBatch = async (entries: Array<{ name: string; hcp: number | null }>) =>
     inscribirBatch(entries, selectedCat)
@@ -165,41 +169,39 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
     playerGender: playerGenderOf({ categories: categoriaDelAlta }),
   }).tee
   const mostrarTees = tees.courseTees.length > 0 && (torneoSinEmpezar(tournamentStatus) || teesManualMode)
-  const [playersWithTees, setPlayersWithTees] = useState<PlayerRow[]>([])
-  // La sección de tees lleva su propia lista (tee por defecto de la categoría, índice y HCP): tras cambiar la
-  // categoría o el hándicap de un inscrito se relee.
-  const [inscritosCambiados, setInscritosCambiados] = useState(0)
-  const categoria = useCategoriaDeInscrito({
-    slug: tournament.slug, categories, setPlayers, tournamentStatus,
-    onGuardada: () => setInscritosCambiados((n) => n + 1),
-  })
+  const categoria = useCategoriaDeInscrito({ slug: tournament.slug, categories, setPlayers, tournamentStatus })
   const hcpEditor = useHcpEditor({
     slug: tournament.slug,
     hcpCalcMode: tournament.hcp_calc_mode,
     course: tournament.courses ?? null,
     onSaved: (playerId, value) => {
       setPlayers((prev) => prev.map((p) => (p.id === playerId ? { ...p, handicap_at_registration: value } : p)))
-      setInscritosCambiados((n) => n + 1)
     },
-    onConflicto: () => {
-      void fetchPlayers()
-      setInscritosCambiados((n) => n + 1)
-    },
+    onConflicto: () => { void fetchPlayers() },
   })
-  useEffect(() => {
-    if (!mostrarTees) return
-    const supabase = createClient()
-    // Una recarga por cambio guardado: solo la última vigente escribe (no gana la que llega al final).
-    let vigente = true
-    void listPlayers(supabase, tournament.id)
-      .then((r) => { if (vigente) setPlayersWithTees(r) })
-      .catch(() => { /* swallow: motor sigue funcionando con fallback */ })
-    return () => { vigente = false }
-  }, [mostrarTees, tournament.id, players.length, inscritosCambiados])
+  // El HCP (a 18, con su tee) se calcula con la misma cadena del motor: tee global y cancha del torneo.
+  const torneoHcp = { tees: tournament.tees ?? null, courses: tournament.courses ?? null }
+  const alta = useIndiceOHcpDelAlta({
+    whs: esModoHcpWhs(tournament.hcp_calc_mode),
+    inscrito: {
+      tee_id: guestTee ?? teeHeredado?.id ?? null,
+      categories: categoriaDelAlta ? { default_tee_color: categoriaDelAlta.default_tee_color ?? null, gender: categoriaDelAlta.gender ?? null } : null,
+      genero: null,
+    },
+    torneoHcp, courseTees: tees.courseTees, teesCargados: tees.cargados,
+  })
+  const esCopa = isMatchPlayFormat(resolveFormatoJuego(tournament)) && ladosDeLaCopa(categories) != null
+  const lados = ladosDeLaCopa(categories)
+  const onTee = async (playerId: string, teeId: string | null) => {
+    try {
+      await tees.assignTee(playerId, teeId)
+      setPlayers((prev) => prev.map((p) => (p.id === playerId ? { ...p, tee_id: teeId } : p)))
+    } catch { /* useTees ya dejó el error en su fila */ }
+  }
 
   // Hándicap de pareja (scramble/foursome, LB Open): el calculado y el del comité, antes de iniciar.
   const parejasActivas = isSharedBallFormat(resolveFormatoJuego(tournament)) && torneoSinEmpezar(tournamentStatus)
-  const firmaParejas = firmaDeParejas(groups, players, playersWithTees)
+  const firmaParejas = firmaDeParejas(groups, players)
   const handicapDeParejas = useHandicapDeParejas({
     slug: tournament.slug,
     activo: parejasActivas,
@@ -208,29 +210,8 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   })
 
   const hojaDeInicio = useHojaDeInicio({
-    tournament, players, groups, gruposCargados, inscritosConTee: playersWithTees, courseTees: tees.courseTees,
+    tournament, players, groups, gruposCargados, courseTees: tees.courseTees,
   })
-
-  const conTees = mostrarTees && (
-    <TeesAssignmentSection
-      players={playersWithTees}
-      courseTees={tees.courseTees}
-      // El tee del torneo, como lo lee el motor: un nombre («Azules») hace de fallback; 'manual' o
-      // 'per_player' no calzan con ningún tee y quedan en source='none' (motor decide).
-      tournamentTeesGlobal={tournament.tees ?? null}
-      hcpCalcMode={tournament.hcp_calc_mode}
-      loading={tees.loading}
-      errors={tees.errors}
-      onAssign={async (playerId, teeId) => {
-        try {
-          await tees.assignTee(playerId, teeId)
-          const supabase = createClient()
-          const fresh = await listPlayers(supabase, tournament.id)
-          setPlayersWithTees(fresh)
-        } catch { /* el useTees ya populated errors map */ }
-      }}
-    />
-  )
 
   return (
     // Holgura inferior = altura medida de la barra fija de acciones, así no tapa la tabla.
@@ -269,52 +250,19 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
             {tournament.codigo && (
               <TournamentInvitationCard slug={tournament.slug} codigo={tournament.codigo} tournamentName={tournament.name} status={tournamentStatus} portada={portada} />
             )}
-            <SelectorDeEquipoDelAlta
-              categorias={categories}
-              elegida={selectedCat}
-              onElegir={setSelectedCat}
-              etiqueta={isMatchPlayFormat(resolveFormatoJuego(tournament)) && ladosDeLaCopa(categories) ? 'Equipo' : 'Categoría'}
-            />
-            <InscribirPlayerForm
-              dropdownRef={dropdownRef}
-              search={search}
-              setSearch={setSearch}
-              results={results}
-              showResults={showResults}
-              setShowResults={setShowResults}
-              selectedProfile={selectedProfile}
-              setSelectedProfile={setSelectedProfile}
-              loading={loading}
-              onInscribir={handleInscribir}
-              mode={mode}
-              setMode={setMode}
-              guestName={guestName}
-              setGuestName={setGuestName}
-              guestHcp={guestHcp}
-              setGuestHcp={setGuestHcp}
-              teeDelInvitado={{ courseTees: tees.courseTees, teeId: guestTee ?? teeHeredado?.id ?? null, onTee: setGuestTee }}
-              onInscribirGuest={handleInscribirGuest}
-              onInscribirBatch={handleInscribirBatch}
-              hcpCalcMode={tournament.hcp_calc_mode}
-              avisoSinGrupo={gruposFijos ? NOTA_GRUPOS_FIJOS.altaSinGrupo : null}
-            />
-            <PlayersTable
+            <ListaDeInscritos
               players={players}
-              groups={groups}
-              tournamentStatus={tournamentStatus}
-              hcpCalcMode={tournament.hcp_calc_mode}
-              hcpEditor={hcpEditor}
-              getPlayerGroupId={getPlayerGroupId}
-              notaGruposFijos={notaGruposFijos}
-              onAssignPlayer={handleAssignPlayer}
-              categories={categories}
-              onAssignCategory={categoria.cambiarCategoria}
-              guardandoCategoriaIds={categoria.guardandoIds}
-              onWithdraw={handleDesinscribir}
-              onDisqualify={handleDescalificar}
+              contexto={{
+                tournamentStatus, hcpCalcMode: tournament.hcp_calc_mode, editor: hcpEditor, torneoHcp,
+                courseTees: tees.courseTees, teesCargados: tees.cargados, teeEditable: mostrarTees,
+                teesGuardando: tees.loading, teesErrores: tees.errors, onTee: (id, tee) => void onTee(id, tee),
+                lados, categories, rotuloCategoria: esCopa ? 'Equipo' : 'Categoría',
+                onCategoria: categoria.cambiarCategoria, guardandoCategoriaIds: categoria.guardandoIds,
+                groups, notaGruposFijos, grupoDe: getPlayerGroupId, onGrupo: handleAssignPlayer,
+                onWithdraw: handleDesinscribir, onDisqualify: handleDescalificar,
+              }}
             />
-            {/* Tee por jugador (bug #6 inbox): antes de iniciar en todo torneo cuya cancha tenga tees */}
-            {conTees}
+            <BotonAgregarJugador onAbrir={() => setAgregando(true)} />
           </>
         )}
 
@@ -401,6 +349,42 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
         onClose={handleCloseTournament}
         onReopen={handleReopenTournament}
         onAltura={setAltoBarra}
+      />
+
+      <AgregarJugadorSheet
+        abierto={agregando}
+        onCerrar={() => setAgregando(false)}
+        campoEquipo={
+          <SelectorDeEquipoDelAlta
+            categorias={categories}
+            elegida={selectedCat}
+            onElegir={setSelectedCat}
+            etiqueta={esCopa ? 'Equipo' : 'Categoría'}
+            colorDe={(id) => { const l = ladoDelInscrito(id, lados); return l ? COLOR_DEL_LADO[l] : null }}
+          />
+        }
+        dropdownRef={dropdownRef}
+        search={search}
+        setSearch={setSearch}
+        results={results}
+        showResults={showResults}
+        setShowResults={setShowResults}
+        selectedProfile={selectedProfile}
+        setSelectedProfile={setSelectedProfile}
+        loading={loading}
+        onInscribir={handleInscribir}
+        mode={mode}
+        setMode={setMode}
+        guestName={guestName}
+        setGuestName={setGuestName}
+        guestHcp={alta.indiceTexto}
+        setGuestHcp={alta.setIndice}
+        hcpDelInvitado={alta.campoHcp}
+        teeDelInvitado={{ courseTees: tees.courseTees, teeId: guestTee ?? teeHeredado?.id ?? null, onTee: setGuestTee }}
+        onInscribirGuest={handleInscribirGuest}
+        onInscribirBatch={handleInscribirBatch}
+        hcpCalcMode={tournament.hcp_calc_mode}
+        avisoSinGrupo={gruposFijos ? NOTA_GRUPOS_FIJOS.altaSinGrupo : null}
       />
 
       <RevisarEIniciarSheet

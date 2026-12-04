@@ -38,6 +38,7 @@ function board(rows: Player[]): UseResumenBoardReturn {
 function editor(over: Partial<UseHcpEditorReturn> = {}): UseHcpEditorReturn {
   return {
     editingId: null,
+    campo: 'inscrito',
     editValue: '',
     setEditValue: vi.fn(),
     startEdit: vi.fn(),

@@ -48,8 +48,8 @@ export function valorAGuardar(valor: number | null, calculado: number | null): n
 /**
  * Firma de relectura (no se muestra): cambia cuando cambia algo que mueve el calculado. Integrantes de cada grupo y,
  * por inscrito, lo que entra a su huella (`huellaDe` en colocarInscrito.ts: estado, índice, tee, género y categoría)
- * más el índice del perfil (lo usa quien no tiene índice inscrito). `conTees` (tee y género) solo llega si la cancha
- * tiene tees: se usan las dos listas.
+ * más el índice del perfil (lo usa quien no tiene índice inscrito). Una sola lista: los inscritos del panel ya traen
+ * su tee y su género.
  */
 export function firmaDeParejas(
   grupos: ReadonlyArray<{ id: string; players: ReadonlyArray<{ player_id: string }> }>,
@@ -58,14 +58,16 @@ export function firmaDeParejas(
     status: string
     handicap_at_registration: number | null
     category_id?: string | null
+    tee_id?: string | null
+    genero?: string | null
     profiles: { indice: number | null } | null
   }>,
-  conTees: ReadonlyArray<{ id: string; tee_id: string | null; genero: string | null; category_id: string | null }>,
 ): string {
   return JSON.stringify([
     grupos.map((g) => [g.id, g.players.map((p) => p.player_id)]),
-    inscritos.map((p) => [p.id, p.status, p.handicap_at_registration, p.category_id ?? null, p.profiles?.indice ?? null]),
-    conTees.map((p) => [p.id, p.tee_id, p.genero, p.category_id]),
+    inscritos.map((p) => [
+      p.id, p.status, p.handicap_at_registration, p.category_id ?? null, p.profiles?.indice ?? null, p.tee_id ?? null, p.genero ?? null,
+    ]),
   ])
 }
 
