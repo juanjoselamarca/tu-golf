@@ -9,8 +9,9 @@ import { fetchTournamentGroups } from './leaderboard'
 const cliente = (respuesta: { data: unknown; error: unknown }) => ({
   from: () => {
     const q: Record<string, unknown> = {}
-    for (const m of ['select', 'eq']) q[m] = () => q
-    q.order = async () => respuesta
+    // La consulta es encadenable (`.order('sort_order').order('id')`) y se resuelve al esperarla, como PostgREST.
+    for (const m of ['select', 'eq', 'order']) q[m] = () => q
+    q.then = (ok: (v: unknown) => unknown, mal: (e: unknown) => unknown) => Promise.resolve(respuesta).then(ok, mal)
     return q
   },
 }) as unknown as Parameters<typeof fetchTournamentGroups>[0]

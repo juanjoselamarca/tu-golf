@@ -55,13 +55,24 @@ const TONO_DEL_ESTADO: Record<EstadoDelTorneo, StatusTone> = {
 export type VistaDelBadge = 'lista' | 'ficha'
 
 /**
+ * Opciones del label. `inscribeElComite`: el torneo es de un evento de dos formatos (LB Open), donde inscribe el comité
+ * (`inscribeElComite` de `src/golf/torneo/dos-formatos.ts`): al jugador un torneo por jugar le dice «Por jugar», nunca
+ * «Inscripciones abiertas» (no lo invita a inscribirse donde no puede). El organizador sigue leyendo su estado real.
+ */
+export interface OpcionesDelBadge {
+  inscribeElComite?: boolean
+}
+
+/**
  * Label del estado.
  * - Fecha pasada sin cierre escrito (in_progress): jugador "Finalizado" (lista) o
  *   "Resultados provisorios" (ficha); organizador "Por cerrar" — solo ahí, porque
  *   `closeTournamentAction` solo cierra un torneo in_progress.
  * - `open` vencido (nunca se inició): jugador "Sin iniciar", organizador "Fecha vencida".
  */
-function labelDelEstado(estado: EstadoDelTorneo, status: string, audience: StatusAudience, vista: VistaDelBadge): string {
+function labelDelEstado(
+  estado: EstadoDelTorneo, status: string, audience: StatusAudience, vista: VistaDelBadge, opciones: OpcionesDelBadge,
+): string {
   const escritoCerrado = status === 'closed' || status === 'published' || status === 'finished'
   if (audience === 'organizer') {
     switch (estado) {
@@ -74,7 +85,7 @@ function labelDelEstado(estado: EstadoDelTorneo, status: string, audience: Statu
   }
   switch (estado) {
     case 'borrador': return status === 'draft' ? 'Inscripciones aún no abiertas' : 'Torneo'
-    case 'por_jugar': return status === 'open' ? 'Inscripciones abiertas' : 'Por jugar'
+    case 'por_jugar': return status === 'open' && !opciones.inscribeElComite ? 'Inscripciones abiertas' : 'Por jugar'
     case 'en_curso': return 'En vivo'
     case 'finalizado': return escritoCerrado || vista === 'lista' ? 'Finalizado' : 'Resultados provisorios'
     case 'vencido': return 'Sin iniciar'
@@ -91,10 +102,11 @@ export function badgeDelTorneo(
   ahora: Date,
   audience: StatusAudience = 'player',
   vista: VistaDelBadge = 'lista',
+  opciones: OpcionesDelBadge = {},
 ): { label: string; bg: string; fg: string; tone: StatusTone; estado: EstadoDelTorneo } {
   const estado = estadoDelTorneo(torneo, ahora)
   const tone = TONO_DEL_ESTADO[estado]
-  return { label: labelDelEstado(estado, torneo.status ?? '', audience, vista), ...TONE_VARS[tone], tone, estado }
+  return { label: labelDelEstado(estado, torneo.status ?? '', audience, vista, opciones), ...TONE_VARS[tone], tone, estado }
 }
 
 /**

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { entradaDelTorneo, etiquetaAnotar, ofrecerEntrarParaAnotar, type TorneoDeLaEntrada } from './entrada-del-evento'
+import { entradaDelTorneo, etiquetaAnotar, ofrecerEntrarParaAnotar, type TorneoDeLaEntrada, destinoDirectoDelAnotador } from './entrada-del-evento'
 
 // 10-dic-2026 al mediodía en Chile (UTC-3).
 const DIA = new Date('2026-12-10T15:00:00Z')
@@ -11,26 +11,26 @@ const TARJETA = { torneoSlug: 'lb-ryder', grupos: ['Match 2'], href: '/ronda-lib
 const OTRA = { torneoSlug: 'lb-padre-hijo', grupos: ['Salida 1'], href: '/ronda-libre/XYZ999/score-grupo' }
 
 describe('entradaDelTorneo', () => {
-  it('espectador anónimo con el torneo en juego: «Ver en vivo» principal, sin anotar ni panel', () => {
+  it('espectador anónimo con el torneo en juego: la tarjeta lleva a «Ver en vivo», sin anotar ni panel', () => {
     const e = entradaDelTorneo(RYDER, DIA, null, [TARJETA])
     expect(e.estado).toBe('en_curso')
     expect(e.ficha).toBeNull()
     expect(e.anotar).toEqual([])
-    expect(e.verEnVivo).toEqual({ href: '/torneo/lb-ryder/en-vivo', etiqueta: 'Ver en vivo', principal: true })
+    expect(e.verEnVivo).toEqual({ href: '/torneo/lb-ryder/en-vivo', etiqueta: 'Ver en vivo' })
     expect(e.panel).toBeNull()
   })
 
   it('con sesión y sin rol: igual que el espectador', () => {
     const e = entradaDelTorneo(RYDER, DIA, 'u-cualquiera', [])
-    expect(e.verEnVivo?.principal).toBe(true)
+    expect(e.verEnVivo?.href).toBe('/torneo/lb-ryder/en-vivo')
     expect(e.anotar).toEqual([])
     expect(e.panel).toBeNull()
   })
 
-  it('anotador: «Anotar Match 2» a su tarjeta y «Ver en vivo» queda secundario', () => {
+  it('anotador: «Anotar Match 2» a su tarjeta y la tarjeta sigue llevando al en vivo', () => {
     const e = entradaDelTorneo(RYDER, DIA, 'u-anota', [TARJETA, OTRA])
     expect(e.anotar).toEqual([{ href: '/ronda-libre/ABC123/score-grupo', etiqueta: 'Anotar Match 2' }])
-    expect(e.verEnVivo?.principal).toBe(false)
+    expect(e.verEnVivo?.href).toBe('/torneo/lb-ryder/en-vivo')
     expect(e.panel).toBeNull()
   })
 
@@ -66,7 +66,7 @@ describe('entradaDelTorneo', () => {
     expect(e.estado).toBe('finalizado')
     expect(e.anotar).toHaveLength(1)
     expect(e.ficha).toBeNull()
-    expect(e.verEnVivo?.principal).toBe(false)
+    expect(e.verEnVivo?.href).toBe('/torneo/lb-ryder/en-vivo')
   })
 
   it('sin sesión nunca hay «Anotar», aunque llegue una tarjeta', () => {
@@ -123,5 +123,17 @@ describe('ofrecerEntrarParaAnotar', () => {
   })
   it('con sesión: no', () => {
     expect(ofrecerEntrarParaAnotar('u1', [enJuego])).toBe(false)
+  })
+})
+
+describe('destinoDirectoDelAnotador', () => {
+  const t = (href: string) => ({ torneoSlug: 'lb-ryder', grupos: ['Match 3', 'Match 4'], href })
+  it('una sola pantalla en curso: directo a ella', () => {
+    expect(destinoDirectoDelAnotador([t('/ronda-libre/A/score-grupo')], false)).toBe('/ronda-libre/A/score-grupo')
+  })
+  it('sin tarjetas, con dos pantallas o pidiendo la portada: la portada', () => {
+    expect(destinoDirectoDelAnotador([], false)).toBeNull()
+    expect(destinoDirectoDelAnotador([t('/a'), t('/b')], false)).toBeNull()
+    expect(destinoDirectoDelAnotador([t('/a')], true)).toBeNull()
   })
 })

@@ -392,7 +392,9 @@ export async function fetchTournamentGroups(
     .from('tournament_groups')
     .select('id, ronda_libre_id, name, tee_time, sort_order, tournament_group_players(player_id, jugador_ronda_id)')
     .eq('tournament_id', tournamentId)
+    // El orden del panel (orden-de-grupos.ts): `sort_order` puede repetirse, el id desempata.
     .order('sort_order')
+    .order('id')
   if (error) throw error
   return (data as unknown as DBTournamentGroupRow[] | null) ?? []
 }

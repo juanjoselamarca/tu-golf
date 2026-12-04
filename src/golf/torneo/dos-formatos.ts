@@ -17,6 +17,52 @@ export interface TorneoDeLaPortada {
   hole_count: number | null
   hoyo_inicio: number | null
   total_rounds?: number | null
+  /** Copa: nombres de sus dos lados (`ladosDeLaCopa`, A y B), para acortar su nombre en el evento. */
+  lados?: readonly [string, string] | null
+}
+
+/**
+ * ¿El visor puede unirse por su cuenta (código «Únete», pestaña «Unirse», botón de inscribirse)?
+ * Solo un torneo que acepta inscripciones y NO es parte de un evento de dos formatos: en un evento (LB Open) inscribe el
+ * comité (decisión de Juanjo, 1-dic-2026). Predicado ÚNICO de la ficha: todo lo que ofrece unirse sale de acá. La hoja
+ * «¿Estás jugando?» es vista, no unirse: va con `seVeComoEvento`.
+ */
+export function seUnePorSuCuenta(args: { inscribible: boolean; enEvento: EnEvento }): boolean {
+  return args.inscribible && !inscribeElComite(args.enEvento)
+}
+
+/**
+ * ¿Inscribe el comité (torneo de un evento de dos formatos)? `null` (no se pudo leer) cuenta como evento: invitar a
+ * inscribirse de más manda a alguien a hacerlo donde inscribe el comité. Lo usan unirse (`seUnePorSuCuenta`) y el
+ * label del estado («Por jugar» en vez de «Inscripciones abiertas», `badgeDelTorneo`).
+ */
+export function inscribeElComite(enEvento: EnEvento): boolean {
+  return enEvento !== false
+}
+
+/**
+ * ¿El torneo es parte de un evento de dos formatos? `null` = no se pudo leer. Cada pantalla decide hacia dónde caer:
+ * unirse (`seUnePorSuCuenta`) cae a «evento»; la vista (`seVeComoEvento`) cae a «torneo suelto».
+ */
+export type EnEvento = boolean | null
+
+/**
+ * ¿La vista se pinta como la del evento (neto en verde / ámbar, sin la hoja «¿Estás jugando?»)? Solo si se SABE que es
+ * de un evento: con la lectura caída el torneo se ve como siempre. Lo usan la ficha y el en vivo (misma lectura:
+ * `fetchEventoDelTorneo`).
+ */
+export function seVeComoEvento(enEvento: EnEvento): boolean {
+  return enEvento === true
+}
+
+/**
+ * ¿La ficha ofrece la hoja «¿Estás jugando?» (`TournamentBottomSheet`)? Su «Soy jugador» lleva a anotar si el visor ya
+ * tiene dónde (`puedeAnotar`) y si no, a unirse. En un evento no va (`seVeComoEvento`: tapaba la copa); con la lectura
+ * caída (`null`) solo si lleva a anotar: a unirse no, porque en el evento inscribe el comité (`inscribeElComite`).
+ */
+export function ofreceHojaSoyJugador(args: { enEvento: EnEvento; puedeAnotar: boolean }): boolean {
+  if (seVeComoEvento(args.enEvento)) return false
+  return args.puedeAnotar || !inscribeElComite(args.enEvento)
 }
 
 /** Largo máximo del nombre del evento (CHECK torneos_dos_formatos_nombre_check). */
@@ -83,4 +129,69 @@ export function nombreSugeridoDelEvento(actual: string, otro: string): string {
 export function nombreDelEventoValido(nombre: string): boolean {
   const n = nombre.trim()
   return n.length >= 1 && n.length <= NOMBRE_EVENTO_MAX
+}
+
+/**
+ * Nombre del torneo dentro de su evento (pestañas del en vivo, tarjetas de la portada): sin el nombre del evento al
+ * inicio, que ya está en la cabecera («LB Open 2026 — Ryder» en «LB Open 2026» → «Ryder»). Si no lo repite, o si
+ * quitarlo lo deja vacío, el nombre completo.
+ */
+export function nombreEnElEvento(
+  nombreTorneo: string,
+  nombreEvento: string,
+  /** Nombres de los dos lados si el torneo es una copa (`ladosDeLaCopa`): el «Junior vs Senior» ya está en el marcador. */
+  lados?: readonly [string, string] | null,
+): string {
+  const t = nombreTorneo.trim()
+  // 1) Las palabras iniciales que comparte con el evento («SIM LB Open 2026» / «SIM LB Ryder» → «Ryder»), en palabra
+  //    completa y sin importar mayúsculas; los separadores que queden adelante («—», «:», «-») se van con ellas.
+  const palabrasEvento = nombreEvento.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const partes = t.split(/(\s+)/)
+  let k = 0
+  let idx = 0
+  while (idx < partes.length && k < palabrasEvento.length) {
+    const p = partes[idx]
+    if (/^\s+$/.test(p)) { idx++; continue }
+    if (p.toLowerCase().replace(/[:\-–—·|,]+$/, '') !== palabrasEvento[k]) break
+    k++
+    idx++
+  }
+  let resto = (k > 0 ? partes.slice(idx).join('') : t).replace(/^[\s\-–—·:|,/]+/, '').trim()
+  // 2) Copa: sin el sufijo «<lado> vs <lado>» (en cualquier orden).
+  if (lados && resto) {
+    const esc = (x: string) => x.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const [a, b] = lados.map(esc)
+    const vs = '\\s+(?:vs\\.?|v\\.?|versus)\\s+'
+    const sufijo = new RegExp(`[\\s\\-–—·:|,]*(?:${a}${vs}${b}|${b}${vs}${a})\\s*$`, 'iu')
+    resto = resto.replace(sufijo, '').trim()
+  }
+  return resto || t
+}
+
+/** Una pestaña del en vivo de un evento: los dos torneos, en el orden de la portada. */
+export interface PestanaDelEvento {
+  slug: string
+  etiqueta: string
+  actual: boolean
+}
+
+export function pestanasDelEvento(
+  evento: { nombre: string; primero: Pick<TorneoDeLaPortada, 'id' | 'slug' | 'name' | 'lados'>; segundo: Pick<TorneoDeLaPortada, 'id' | 'slug' | 'name' | 'lados'> },
+  torneoActualId: string,
+): PestanaDelEvento[] {
+  return [evento.primero, evento.segundo].map(t => ({
+    slug: t.slug,
+    etiqueta: nombreEnElEvento(t.name, evento.nombre, t.lados),
+    actual: t.id === torneoActualId,
+  }))
+}
+
+/** Lo que el en vivo de un torneo muestra de su evento: cabecera y pestañas (diseño v26 · 10 y 11). */
+export interface EventoDelEnVivo {
+  nombre: string
+  /** Nombre de la cancha tal como viene (la vista lo acorta), o null. */
+  cancha: string | null
+  /** YYYY-MM-DD del torneo que se mira, o null. */
+  fecha: string | null
+  pestanas: PestanaDelEvento[]
 }

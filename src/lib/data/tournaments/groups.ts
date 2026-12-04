@@ -50,7 +50,9 @@ export async function listGroups(
     .from('tournament_groups')
     .select(GROUPS_SELECT)
     .eq('tournament_id', tournamentId)
+    // El orden del panel (orden-de-grupos.ts): `sort_order` puede repetirse, el id desempata.
     .order('sort_order')
+    .order('id')
   if (error) throw new Error(error.message)
   return (data ?? []) as unknown as GroupRow[]
 }

@@ -26,6 +26,7 @@ import { buildMatchResult } from '@/lib/ronda/match'
 import { cargarRondaLibreEnVivo } from '@/lib/data/ronda-libre'
 import type { LeerIndicesDePerfil } from '@/lib/data/indices-de-perfil-lectura'
 import { leerValoresDeLaCopa } from '@/lib/data/tournaments/valor-en-copa'
+import { compararComoElPanel } from '@/lib/data/tournaments/orden-de-grupos'
 
 /** Estado de la tarjeta que cierra el match (la ronda libre se finalizó). */
 export const ESTADO_TARJETA_CERRADA = 'finalizada'
@@ -132,8 +133,15 @@ const SIN_RIVAL = '—'
 interface GrupoDelTorneo {
   id: string
   name: string
+  /** Orden del panel (Match 1, 2, …): la copa lista los matches en ese orden, no en el que devuelve la base. */
+  sort_order?: number | null
   ronda_libre_id: string | null
   tournament_group_players: Array<{ player_id: string; jugador_ronda_id?: string | null }> | null
+}
+
+/** Los grupos en el orden del panel (`compararComoElPanel`), para que el en vivo y el panel coincidan. */
+function ordenDelPanel<G extends GrupoDelTorneo>(grupos: readonly G[]): G[] {
+  return [...grupos].sort(compararComoElPanel)
 }
 
 /** Las dos categorías como lados (por nombre: Junior antes que Senior). null si no son exactamente dos. */
@@ -156,7 +164,7 @@ export async function armarCopaDelTorneo(
   torneo: { id: string; categories: ReadonlyArray<{ id: string; name: string }> | null; tournament_groups: readonly GrupoDelTorneo[] | null },
   leerIndices: LeerIndicesDePerfil | null,
 ): Promise<CopaEnVivo> {
-  const grupos = (torneo.tournament_groups ?? []).filter((g) => g.ronda_libre_id)
+  const grupos = ordenDelPanel((torneo.tournament_groups ?? []).filter((g) => g.ronda_libre_id))
   const rondaIds = grupos.map((g) => g.ronda_libre_id as string)
   if (rondaIds.length === 0) {
     const sinGrupos = ladosDeLaCopa(torneo.categories ?? [])

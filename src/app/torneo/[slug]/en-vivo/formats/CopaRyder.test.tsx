@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import type { CopaEnVivo, HoyoDelMatchEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
-import CopaRyder from './CopaRyder'
+import CopaRyder, { ALTO_DEL_MARCADOR_DE_LA_COPA_PX, ALTO_TIRA_DE_LA_COPA_PX, MarcadorDeLaCopa } from './CopaRyder'
 
 const hoyo = (numero: number, extra: Partial<HoyoDelMatchEnVivo> = {}): HoyoDelMatchEnVivo => ({
   numero, par: 4, golpesA: 4, golpesB: 4, recibeA: 0, recibeB: 0, resultado: 'halved', estado: 0, trasElCierre: false, ...extra,
@@ -207,3 +207,61 @@ describe('CopaRyder: llegar con el match abierto (LB-I, ?match=)', () => {
     scroll.mockRestore()
   })
 })
+
+describe('MarcadorDeLaCopa: alto reservable (la portada lo guarda mientras carga, Fable 2ª vuelta P2-A)', () => {
+  it('tiras + leyenda de dos líneas de alto fijo suman la constante que reserva la portada', () => {
+    render(<MarcadorDeLaCopa copa={copa} />)
+    const leyenda = screen.getByTestId('leyenda-del-marcador')
+    const minLeyenda = parseInt(leyenda.style.minHeight, 10)
+    const gap = parseInt((leyenda.parentElement as HTMLElement).style.gap, 10)
+    expect(ALTO_TIRA_DE_LA_COPA_PX + gap + minLeyenda).toBe(ALTO_DEL_MARCADOR_DE_LA_COPA_PX)
+    // En juego: titular + «Si terminara ahora», cada una con su alto de línea fijo.
+    const lineas = Array.from(leyenda.children) as HTMLElement[]
+    expect(lineas).toHaveLength(2)
+    for (const l of lineas) expect(l.style.lineHeight).toBe('20px')
+  })
+})
+
+describe('MarcadorDeLaCopa: la leyenda nunca pasa de dos líneas (Fable 3ª vuelta P2-2)', () => {
+  const conValor = [ruizCorrea, { ...perezRoss, valor: 2, capitanes: true }]
+  const m = copa.marcador!
+  const estados: Array<[string, CopaEnVivo]> = [
+    ['en juego', copa],
+    ['en juego con valores', { ...copa, matches: conValor, marcador: { ...m, puntosEnJuego: 7, puntosParaGanar: 4 } }],
+    ['decidida con valores', { ...copa, matches: conValor, marcador: { ...m, puntosEnJuego: 7, puntosParaGanar: 4, decidida: 'A' } }],
+    ['virtual', { ...copa, marcador: { ...m, enJuego: 0, sinEmpezar: 0, porCerrar: 2, virtual: 'A' } }],
+    ['virtual con valores', { ...copa, matches: conValor, marcador: { ...m, enJuego: 0, sinEmpezar: 0, porCerrar: 2, puntosEnJuego: 7, puntosParaGanar: 4, virtual: 'A' } }],
+    ['virtual empatada con valores', { ...copa, matches: conValor, marcador: { ...m, enJuego: 0, sinEmpezar: 0, porCerrar: 2, puntosEnJuego: 7, puntosParaGanar: 4, virtual: 'empate' } }],
+    ['matches por resolver con valores y tarjetas por cerrar', { ...copa, matches: conValor, marcador: { ...m, enJuego: 0, sinEmpezar: 0, sinTerminar: 1, porCerrar: 1, puntosEnJuego: 7, puntosParaGanar: 4 } }],
+  ]
+
+  it.each(estados)('%s: como mucho dos líneas', (_nombre, c) => {
+    render(<MarcadorDeLaCopa copa={c} />)
+    const lineas = screen.getAllByTestId('leyenda-del-marcador').at(-1)!.children
+    expect(lineas.length).toBeGreaterThan(0)
+    expect(lineas.length).toBeLessThanOrEqual(2)
+  })
+
+  it('copa virtual: el titular dice quién gana y no se pinta «Si terminara ahora»', () => {
+    render(<MarcadorDeLaCopa copa={estados[3][1]} />)
+    expect(screen.getByText('Junior gana · falta cerrar tarjetas')).toBeTruthy()
+    expect(screen.queryByLabelText(/Si terminara ahora/)).toBeNull()
+  })
+
+  it('la proyección va en una sola línea: sin envolver; si no cabe se cortan los nombres, nunca los puntos', () => {
+    render(<MarcadorDeLaCopa copa={copa} />)
+    const proyeccion = screen.getByTestId('proyeccion-de-la-copa')
+    expect(proyeccion.style.whiteSpace).toBe('nowrap')
+    expect(proyeccion.style.flexWrap).toBe('')
+    for (const lado of ['A', 'B']) {
+      const puntos = screen.getByTestId(`proyeccion-puntos-${lado}`)
+      // El número no se encoge ni vive dentro de un span que corta con «…».
+      expect(puntos.style.flexShrink).toBe('0')
+      for (let el: HTMLElement | null = puntos; el && el !== proyeccion; el = el.parentElement) expect(el.style.textOverflow).not.toBe('ellipsis')
+      // El nombre sí cede.
+      expect((puntos.previousElementSibling as HTMLElement).style.textOverflow).toBe('ellipsis')
+    }
+    expect(screen.getByTestId('proyeccion-puntos-B').textContent).toBe('1')
+  })
+})
+

@@ -44,7 +44,8 @@ export function TournamentInvitationCard({ slug, codigo, tournamentName, status,
   const portadaUrl = portada ? `${SITE_URL}/evento/${portada.slug}` : null
   const linkPrincipal = portadaUrl ?? joinUrl
   const textoWhatsApp = portada
-    ? `Te invito al ${portada.nombre} en Golfers+. Inscríbete en cada torneo que juegues: ${portadaUrl}`
+    // En un evento inscribe el comité: el link es para seguirlo en vivo (y el anotador cae directo en su tarjeta).
+    ? `Sigue el ${portada.nombre} en vivo en Golfers+: ${portadaUrl}`
     : `Te invito al torneo ${tournamentName ?? 'de golf'} en Golfers+. Inscríbete acá: ${joinUrl}`
 
   const handleDownloadQR = useCallback(() => {

@@ -42,6 +42,15 @@ export interface LiveTeam {
   /** Clave de empate del motor (`rankTeamsWithCountback`): misma clave = "T"; null = no salió;
    *  undefined = respuesta cacheada sin clave (se cae a comparar vs_par). */
   clave_empate?: string | null
+  /** Modo con que se calcularon `team_total`/`vs_par` (el de la vista). Ausente en respuestas viejas. */
+  modo?: 'gross' | 'neto'
+  /** Bruto del equipo (público siempre): la columna GROSS del tablero neto. */
+  gross_total?: number
+  gross_vs_par?: number
+  /** Handicap del equipo: SOLO en modo neto (la vista bruta no lleva handicap ni neto, decisión 08-oct). */
+  hcp_equipo?: number
+  /** Hoyo a hoyo del equipo para su tarjeta: número, par y golpes brutos (null = sin jugar). */
+  hoyos?: Array<{ numero: number; par: number; gross: number | null }>
 }
 
 export interface LiveMatch {

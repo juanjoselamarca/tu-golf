@@ -129,50 +129,77 @@ export default function CopaRyder({ copa, audiencia = 'player', cerrada = false,
   )
 }
 
-function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
+/** Alto de la tira de cada equipo (8 + 36 + 8). */
+export const ALTO_TIRA_DE_LA_COPA_PX = 52
+/** Separación entre las tiras y cada línea de la leyenda. */
+const GAP_DEL_MARCADOR_PX = 6
+/** Alto de cada línea de la leyenda (titular, puntos, «Si terminara ahora»): fijo, para poder reservarlo. */
+const LINEA_DEL_MARCADOR_PX = 20
+/**
+ * La leyenda tiene como mucho dos líneas y las reserva siempre: titular + «Si terminara ahora» en juego; titular + lo
+ * que vale la copa (puntaje personalizado) decidida, virtual o con matches por resolver. La proyección no va con la
+ * copa virtual (el titular ya dice quién gana) ni junto a la línea de puntos (sería la tercera).
+ */
+const ALTO_LEYENDA_DEL_MARCADOR_PX = LINEA_DEL_MARCADOR_PX * 2 + GAP_DEL_MARCADOR_PX
+/** Alto completo del marcador (tiras + leyenda): la portada lo reserva mientras el marcador carga (sin salto). */
+export const ALTO_DEL_MARCADOR_DE_LA_COPA_PX = ALTO_TIRA_DE_LA_COPA_PX + GAP_DEL_MARCADOR_PX + ALTO_LEYENDA_DEL_MARCADOR_PX
+
+/** Marcador de la copa (tiras de los dos equipos + titular + leyenda): también lo usa la portada del evento. */
+export function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
   const { lados, marcador } = copa
   if (!lados || !marcador) return null
   const titular = titularDeLaCopa(copa)
   // Con puntaje personalizado: cuánto vale la copa, si el titular no lo dice ya (copa decidida o virtual).
   const puntos = lineaDePuntosDeLaCopa(copa)
   const caption = puntos !== titular ? puntos : null
-  // «Si terminara ahora» solo mientras la copa no está decidida.
-  const hayProyeccion = marcador.enJuego + marcador.porCerrar > 0 && !marcador.decidida
+  // «Si terminara ahora» solo mientras se juega: ni decidida ni virtual (el titular ya dice quién gana), y sin la línea
+  // de puntos al lado (el tope de la leyenda es de dos líneas).
+  const hayProyeccion = marcador.enJuego + marcador.porCerrar > 0 && !marcador.decidida && !marcador.virtual && !caption
   const tira = (lado: LadoDeCopa) => (
     <div
       aria-label={`${lados[lado].nombre}: ${puntosDeCopa(marcador.oficial[lado])} puntos`}
       style={{
-        flex: 1, background: EQUIPO[lado].relleno, color: 'var(--copa-sobre-lado)', borderRadius: '14px', padding: '8px 14px',
-        display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexDirection: lado === 'A' ? 'row' : 'row-reverse',
+        flex: 1, minWidth: 0, minHeight: `${ALTO_TIRA_DE_LA_COPA_PX}px`, background: EQUIPO[lado].relleno, color: 'var(--copa-sobre-lado)', borderRadius: '14px', padding: '8px 14px',
+        display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexDirection: lado === 'A' ? 'row' : 'row-reverse',
       }}
     >
-      <span aria-hidden style={{ fontSize: '15px', fontWeight: 600 }}>{lados[lado].nombre}</span>
-      <span aria-hidden className="num" style={{ fontSize: '30px', fontWeight: 700, lineHeight: 1.2 }}>{puntosDeCopa(marcador.oficial[lado])}</span>
+      {/* Una línea con «…»: un nombre largo nunca se monta sobre el puntaje ni cambia el alto reservado (aria-label entero). */}
+      <span aria-hidden style={{ fontSize: '15px', fontWeight: 600, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{lados[lado].nombre}</span>
+      <span aria-hidden className="num" style={{ flexShrink: 0, fontSize: '30px', fontWeight: 700, lineHeight: 1.2 }}>{puntosDeCopa(marcador.oficial[lado])}</span>
     </div>
   )
   return (
-    <div role="group" aria-label="Marcador de la copa" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+    <div role="group" aria-label="Marcador de la copa" style={{ display: 'flex', flexDirection: 'column', gap: `${GAP_DEL_MARCADOR_PX}px` }}>
       <div style={{ display: 'flex', gap: '8px' }}>
         {tira('A')}
         {tira('B')}
       </div>
-      {titular && <p style={{ margin: 0, textAlign: 'center', fontSize: '15px', fontWeight: 600 }}>{titular}</p>}
-      {caption && <p className="num" style={{ margin: 0, textAlign: 'center', fontSize: '13px', color: 'var(--text-2)' }}>{caption}</p>}
+      <div data-testid="leyenda-del-marcador" style={{ display: 'flex', flexDirection: 'column', gap: `${GAP_DEL_MARCADOR_PX}px`, minHeight: `${ALTO_LEYENDA_DEL_MARCADOR_PX}px` }}>
+      {titular && <p style={{ margin: 0, textAlign: 'center', fontSize: '15px', fontWeight: 600, lineHeight: `${LINEA_DEL_MARCADOR_PX}px` }}>{titular}</p>}
+      {caption && <p className="num" style={{ margin: 0, textAlign: 'center', fontSize: '13px', lineHeight: `${LINEA_DEL_MARCADOR_PX}px`, color: 'var(--text-2)' }}>{caption}</p>}
       {hayProyeccion && (
         <p
           aria-label={`Si terminara ahora: ${lados.A.nombre} ${puntosDeCopa(marcador.proyectado.A)}, ${lados.B.nombre} ${puntosDeCopa(marcador.proyectado.B)}`}
-          style={{ margin: 0, display: 'flex', justifyContent: 'center', alignItems: 'baseline', flexWrap: 'wrap', gap: '2px 8px', fontSize: '13px', lineHeight: 1.4 }}
+          // Una línea siempre (alto reservado): a 360 px con nombres largos se corta en «…» y el aria-label lo dice entero.
+          data-testid="proyeccion-de-la-copa"
+          style={{ margin: 0, display: 'flex', justifyContent: 'center', alignItems: 'baseline', gap: '8px', fontSize: '13px', lineHeight: `${LINEA_DEL_MARCADOR_PX}px`, whiteSpace: 'nowrap', minWidth: 0 }}
         >
-          <span aria-hidden style={{ fontSize: '11px', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-2)' }}>
+          <span aria-hidden style={{ flexShrink: 0, fontSize: '11px', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-2)' }}>
             Si terminara ahora
           </span>
-          <span aria-hidden className="num" style={{ fontVariantNumeric: 'tabular-nums', color: 'var(--text-2)' }}>
-            <span style={{ color: EQUIPO.A.texto, fontWeight: 600 }}>{lados.A.nombre} {puntosDeCopa(marcador.proyectado.A)}</span>
-            {' · '}
-            <span style={{ color: EQUIPO.B.texto, fontWeight: 600 }}>{lados.B.nombre} {puntosDeCopa(marcador.proyectado.B)}</span>
+          {/* Se cortan los nombres, nunca los números: cada equipo es nombre (cede) + puntos (fijo). */}
+          <span aria-hidden className="num" style={{ display: 'flex', alignItems: 'baseline', minWidth: 0, fontVariantNumeric: 'tabular-nums', color: 'var(--text-2)' }}>
+            {(['A', 'B'] as const).map((lado) => (
+              <span key={lado} data-testid={`proyeccion-${lado}`} style={{ display: 'flex', alignItems: 'baseline', gap: '4px', minWidth: 0, color: EQUIPO[lado].texto, fontWeight: 600 }}>
+                {lado === 'B' && <span style={{ flexShrink: 0, color: 'var(--text-2)', fontWeight: 400, whiteSpace: 'pre' }}>{' · '}</span>}
+                <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{lados[lado].nombre}</span>
+                <span data-testid={`proyeccion-puntos-${lado}`} style={{ flexShrink: 0 }}>{puntosDeCopa(marcador.proyectado[lado])}</span>
+              </span>
+            ))}
           </span>
         </p>
       )}
+      </div>
     </div>
   )
 }

@@ -58,7 +58,11 @@ import { isMatchPlayFormat, isTeamFormat, resolveFormatoJuego, seJuegaComoCopa }
 import { leerCopaDelTorneo, type CopaEnVivo } from '@/lib/data/tournaments/copa'
 import { copaDefinida, lineasDeLaCopaParaCompartir } from './en-vivo/formats/copa-texto'
 import { CopaCerrada } from './components/CopaCerrada'
-import { piezasDelCierre } from './piezas-del-cierre'
+import { CopaEnJuego } from './components/CopaEnJuego'
+import { esParteDeUnEvento } from '@/lib/data/torneos-dos-formatos'
+import { inscribeElComite, ofreceHojaSoyJugador, seUnePorSuCuenta, seVeComoEvento } from '@/golf/torneo/dos-formatos'
+import { torneoEnVivoDeLaFicha } from '@/lib/data/tournaments/en-vivo-de-la-ficha'
+import { piezasDelCierre, type PiezasDelCierre } from './piezas-del-cierre'
 import { captureError } from '@/lib/error-tracking'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
@@ -94,8 +98,11 @@ function hayScoresEn(players: Player[], teams: LiveTeam[]): boolean {
  * nunca: sin hoyos muestra el estado vacío honesto, no la invitación de un torneo que ya pasó.
  */
 function muestraTarjetaDelEvento(
-  isOpen: boolean, isClosed: boolean, estado: EstadoDelTorneo, players: Player[], hayEquipos: boolean,
+  piezas: PiezasDelCierre, isOpen: boolean, isClosed: boolean, estado: EstadoDelTorneo, players: Player[], hayEquipos: boolean,
 ): boolean {
+  // Una copa se cuenta con la copa (cerrada o al día) y, antes de jugarse, con la tarjeta (`piezasDelCierre`).
+  if (piezas.copa || piezas.copaEnJuego) return false
+  if (piezas.copaPorJugar) return true
   if (isOpen) return true
   if (isClosed || estado === 'vencido' || estado === 'finalizado') return false
   // `hayEquipos`: hay equipos armados aunque todos hayan quedado al pie (#813).
@@ -117,7 +124,10 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
   if (!tournament) notFound()
 
   // ── Check si el viewer ya esta inscrito ─────────────────────────────
-  const inscripcion = viewer ? await fetchInscripcionDelVisor(supabase, tournament.id, viewer.id) : null
+  const [inscripcion, enEvento] = await Promise.all([
+    viewer ? fetchInscripcionDelVisor(supabase, tournament.id, viewer.id) : Promise.resolve(null),
+    esParteDeUnEvento(supabase as unknown as SupabaseClient, tournament.id),
+  ])
   const viewerIsParticipant = !!inscripcion
   // Una sola lectura de «el visor es el organizador» para toda la ficha (CTAs, copa, «Crear otro igual»).
   const esOrganizador = !!viewer && viewer.id === tournament.organizer_id
@@ -129,7 +139,11 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
   const isOpen = torneoInscribible(tournament, ahora)
   // Antes de jugarse (por jugar o borrador) la ficha es la tarjeta del evento con los inscritos.
   const antesDeJugarse = estado === 'por_jugar' || estado === 'borrador'
-  const canJoin = isOpen && !viewerIsParticipant
+  // Unirse por su cuenta (código, pestaña, botón y hoja «¿Estás jugando?»): un solo predicado. En un evento inscribe el comité.
+  const admiteUnirse = seUnePorSuCuenta({ inscribible: isOpen, enEvento })
+  // La vista del evento (neto verde / ámbar, sin la hoja) solo si se SABE que es de uno; con la lectura caída, la de siempre.
+  const vistaDeEvento = seVeComoEvento(enEvento)
+  const canJoin = admiteUnirse && !viewerIsParticipant
   // El jugador inscrito con el torneo en curso anota su tarjeta. Antes ninguna pantalla lo llevaba al scorer:
   // solo veía "Ver leaderboard" (hunter 16-oct-2026). Se resuelve con los grupos (más abajo).
   let scoreHref: string | null = null
@@ -239,7 +253,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
     // Copa cerrada (Ryder): el resultado es la copa, con el mismo cálculo que el en vivo. Si no se puede leer, se dice;
     // nunca se cae al podio individual (sería un ganador falso).
     esCopa = seJuegaComoCopa({ formato: formatoJuego, caminoRondaLibre: hasRondaLibreGroups, netoVisible: !vista.sinNeto })
-    const copaCerrada = piezasDelCierre({ cerrado: isClosed, esCopa }).copa
+    const copaCerrada = piezasDelCierre({ cerrado: isClosed, estado, esCopa }).copa
     if (copaCerrada) {
       try {
         copa = await leerCopaDelTorneo(supabase as unknown as SupabaseClient, tournament.id, groups, indicesDePerfil)
@@ -257,8 +271,9 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
       })
       withdrawnPlayers = pieDeTarjetas(fuera, ctx, vista)
       porTarjeta = estados
-      // Copa cerrada: la ficha no muestra tabla individual (`piezasDelCierre`); solo el pie de WD/DQ de arriba.
-      if (!copaCerrada) {
+      // Copa (cerrada, en juego o por jugar): la ficha nunca muestra tabla individual (`piezasDelCierre`); solo el
+      // pie de WD/DQ de arriba.
+      if (!esCopa) {
         const out = boardPublicoRondaLibre(enRanking, ctx, vista)
         players = out.players
         playersByGross = out.playersByGross
@@ -308,7 +323,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
     }
 
     // Info de inscritos para la tarjeta de evento (la misma función que `showEventCard`, abajo)
-    if (muestraTarjetaDelEvento(isOpen, isClosed, estado, players, hayEquipos)) {
+    if (muestraTarjetaDelEvento(piezasDelCierre({ cerrado: isClosed, estado, esCopa }), isOpen, isClosed, estado, players, hayEquipos)) {
       const [count, names] = await Promise.all([
         fetchEnrolledPlayerCount(supabase, tournament.id),
         fetchEnrolledPlayerNames(supabase, tournament.id, nombresDePerfil),
@@ -319,7 +334,9 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
   }
 
   // Qué muestra la ficha: una copa cerrada se cuenta con la copa, no con un podio individual por gross.
-  const piezas = piezasDelCierre({ cerrado: isClosed, esCopa })
+  const piezas = piezasDelCierre({ cerrado: isClosed, estado, esCopa })
+  // Copa en juego: el mismo armado que el en vivo (`armarTorneoEnVivo`), que después se actualiza por polling.
+  const copaEnJuego = piezas.copaEnJuego ? await torneoEnVivoDeLaFicha(supabase, params.slug, !!viewer) : null
 
   if (piezas.podio) {
     if (isTeamFormat(formatoJuego) && hayEquipos) {
@@ -356,7 +373,8 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
   const hayScores = hayScoresEn(players, teamStandings)
     || (hayEquipos && withdrawnPlayers.some((w) => (w.score?.hoyos ?? 0) > 0))
   const hasData = (players.length > 0 || hayEquipos) && (hayScores || antesDeJugarse || estado === 'en_curso')
-  const showEventCard = muestraTarjetaDelEvento(isOpen, isClosed, estado, players, hayEquipos)
+  const codigoParaUnirse = admiteUnirse ? tournament.codigo ?? null : null
+  const showEventCard = muestraTarjetaDelEvento(piezas, isOpen, isClosed, estado, players, hayEquipos)
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--bg)' }}>
@@ -372,8 +390,10 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
         torneo={{ status: tournament.status, date_start: tournament.date_start, date_end: tournament.date_end }}
         dateDisplay={dateDisplay}
         coverImageUrl={tournament?.cover_image_url ?? null}
-        codigo={tournament?.codigo ?? null}
+        codigo={codigoParaUnirse}
         slug={params.slug}
+        // En un evento inscribe el comité: el estado que se comparte dice «Por jugar», no «Inscripciones abiertas».
+        inscribeElComite={inscribeElComite(enEvento)}
       />
 
       {/* ── Descripción del torneo ── */}
@@ -448,6 +468,10 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
         <CopaCerrada copa={copa} audiencia={esOrganizador ? 'organizer' : 'player'} slug={params.slug} />
       )}
 
+      {piezas.copaEnJuego && (
+        <CopaEnJuego inicial={copaEnJuego} audiencia={esOrganizador ? 'organizer' : 'player'} conSesion={!!viewer} slug={params.slug} />
+      )}
+
       {piezas.podio && podiumEntries.length > 0 && (
         <div style={{ marginTop: '16px' }}>
           <TournamentPodium entries={podiumEntries} />
@@ -460,7 +484,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
         {/* Filas individuales en bruto: el aviso va con la tabla individual. En match play van así para todos: sin CTA de login. */}
         {piezas.tabla && hasData && (vista.soloBruto || (vista.filasSoloBruto && !hayEquipos)) && <AvisoSoloBruto slug={params.slug} sinCta={isMatchPlayFormat(formatoJuego)} />}
         {!piezas.tabla ? null : hasData && hayEquipos ? (
-          <TeamLeaderboard teams={teamStandings} holeCount={totalHoyos} />
+          <TeamLeaderboard teams={teamStandings} holeCount={totalHoyos} formato={formatoJuego} delEvento={vistaDeEvento} />
         ) : hasData && players.length > 0 ? (
           <TournamentTabs
             players={players}
@@ -496,7 +520,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
             fontSize: '14px',
             margin: 0,
           }}>
-            Los demas jugadores estan en cancha...
+            Los demás jugadores están en cancha…
           </p>
         )}
       </div>
@@ -556,7 +580,10 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
       {/* Footer CTA registro/demo -- solo a usuarios sin sesion Y sin data */}
       {!viewer && players.length === 0 && !hayEquipos && !piezas.copa && <TournamentFooter />}
 
-      {tournament && (
+      {/* En un torneo de evento no: «Soy jugador» llevaba a unirse (inscribe el comité) y la hoja tapaba la copa. Quien
+          anota llega por «Anotar mi score» (arriba) o por la portada del evento. Sin saber si es de un evento, solo si
+          «Soy jugador» lleva a anotar (`ofreceHojaSoyJugador`). */}
+      {tournament && ofreceHojaSoyJugador({ enEvento, puedeAnotar: !!scoreHref }) && (
         <TournamentBottomSheet slug={tournament.slug} isLive={isLive} isDemo={!!tournament.es_demo} scoreHref={scoreHref} />
       )}
 

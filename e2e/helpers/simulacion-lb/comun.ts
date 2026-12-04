@@ -95,7 +95,7 @@ async function despejarDialogo(p: Page, cont: { n: number }, b: Bitacora, rol: s
   }
 }
 
-/** El anotador abre la portada /evento/<slug> y toca «Anotar <grupo>». Devuelve la página de la tarjeta. */
+/** El anotador abre el link del evento (/evento/<slug>) y llega a su tarjeta: directo si anota una sola pantalla. */
 export async function entrarATarjeta(ctx: BrowserContext, b: Bitacora, ev: Evento, rol: string, grupo: string, fotoNombre?: string): Promise<{ p: Page; n: number }> {
   const p = await ctx.newPage()
   const cont = { n: 0 }
@@ -107,15 +107,20 @@ export async function entrarATarjeta(ctx: BrowserContext, b: Bitacora, ev: Event
     await l.click({ timeout: 3000 }).catch(() => {})
   })
   await p.goto(ev.portada)
+  // Con UNA pantalla en curso el link lo deja directo en su tarjeta (cero toques); con más, la portada da un botón por
+  // pantalla («Anotar <grupo>»).
+  const enTarjeta = /\/ronda-libre\//
   const link = p.getByRole('link', { name: `Anotar ${grupo}`, exact: true })
-  await link.waitFor({ timeout: 30_000 }).catch(() => {})
-  if (fotoNombre) await foto(p, `${fotoNombre}-portada`)
-  if (!(await link.count())) {
-    b.hallazgo({ sev: 'P0', rol, que: `En la portada no aparece «Anotar ${grupo}» para su anotador`, evidencia: `${fotoNombre}-portada.png` })
-    throw new Error(`sin Anotar ${grupo}`)
+  await Promise.race([p.waitForURL(enTarjeta, { timeout: 30_000 }), link.waitFor({ timeout: 30_000 })]).catch(() => {})
+  if (!enTarjeta.test(p.url())) {
+    if (fotoNombre) await foto(p, `${fotoNombre}-portada`)
+    if (!(await link.count())) {
+      b.hallazgo({ sev: 'P0', rol, que: `El link del evento no lleva a su anotador a la tarjeta de ${grupo}`, evidencia: `${fotoNombre}-portada.png` })
+      throw new Error(`sin Anotar ${grupo}`)
+    }
+    await tocar(link, cont)
+    await p.waitForURL(enTarjeta, { timeout: 30_000 })
   }
-  await tocar(link, cont)
-  await p.waitForURL(/\/ronda-libre\//, { timeout: 30_000 })
   await p.getByText(/^Cargando/).first().waitFor({ state: 'hidden', timeout: 20_000 }).catch(() => {})
   await p.waitForTimeout(1500)
   await despejarDialogo(p, cont, b, rol)
