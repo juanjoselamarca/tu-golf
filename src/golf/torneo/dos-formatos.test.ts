@@ -87,6 +87,14 @@ describe('mismaFechaDeInicio', () => {
 })
 
 describe('nombreEnElEvento', () => {
+  it('copa: sin el sufijo «<lado> vs <lado>» (ya está en el marcador), en cualquier orden', () => {
+    expect(nombreEnElEvento('SIM LB Ryder Junior vs Senior', 'SIM LB Open 2026', ['Junior', 'Senior'])).toBe('Ryder')
+    expect(nombreEnElEvento('LB Open — Ryder Senior vs. Junior', 'LB Open', ['Junior', 'Senior'])).toBe('Ryder')
+    expect(nombreEnElEvento('Ryder Junior vs Senior', 'LB Open', null)).toBe('Ryder Junior vs Senior')
+    // Si el nombre es solo los lados, se queda entero.
+    expect(nombreEnElEvento('Junior vs Senior', 'LB Open', ['Junior', 'Senior'])).toBe('Junior vs Senior')
+  })
+
   it('quita el nombre del evento al inicio, con su separador', () => {
     expect(nombreEnElEvento('LB Open 2026 — Ryder', 'LB Open 2026')).toBe('Ryder')
     expect(nombreEnElEvento('lb open 2026 - Padre-Hijo', 'LB Open 2026')).toBe('Padre-Hijo')
@@ -95,7 +103,10 @@ describe('nombreEnElEvento', () => {
   it('si no lo repite, o queda vacío, o corta una palabra: el nombre completo', () => {
     expect(nombreEnElEvento('Ryder Junior vs Senior', 'LB Open 2026')).toBe('Ryder Junior vs Senior')
     expect(nombreEnElEvento('LB Open', 'LB Open')).toBe('LB Open')
-    expect(nombreEnElEvento('LB Opener Ryder', 'LB Open')).toBe('LB Opener Ryder')
+    // Palabra completa: «Opener» no es «Open» (solo se va «LB», que sí comparte).
+    expect(nombreEnElEvento('LB Opener Ryder', 'LB Open')).toBe('Opener Ryder')
+    // Palabras iniciales compartidas aunque el evento siga distinto (simulación: «SIM LB Open 2026»).
+    expect(nombreEnElEvento('SIM LB Padre-Hijo', 'SIM LB Open 2026')).toBe('Padre-Hijo')
     expect(nombreEnElEvento('LB Open — ', 'LB Open')).toBe('LB Open —')
   })
 })

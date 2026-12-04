@@ -9,6 +9,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { mismaFechaDeInicio, pestanasDelEvento, portadaCompartible, type EventoDelEnVivo, type TorneoDeLaPortada } from '@/golf/torneo/dos-formatos'
 import { captureError } from '@/lib/error-tracking'
+import { isMatchPlayFormat } from '@/golf/formats'
+import { ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import { genTournamentSlug } from '@/lib/data/tournaments/createTournament'
 
 export const TORNEO_DE_LA_PORTADA_SELECT =
@@ -65,7 +67,35 @@ async function armarEvento(supabase: SupabaseClient, fila: FilaEvento): Promise<
   const segundo = torneos.find(t => t.id === fila.torneo_segundo)
   // La RLS de la fila exige leer los dos torneos; si uno no llegó (carrera con un cambio de estado), no hay portada.
   if (!primero || !segundo) return null
-  return { id: fila.id, slug: fila.slug, nombre: fila.nombre, organizer_id: fila.organizer_id, primero, segundo }
+  const lados = await ladosDeLasCopas(supabase, [primero, segundo])
+  return {
+    id: fila.id, slug: fila.slug, nombre: fila.nombre, organizer_id: fila.organizer_id,
+    primero: { ...primero, lados: lados.get(primero.id) ?? null },
+    segundo: { ...segundo, lados: lados.get(segundo.id) ?? null },
+  }
+}
+
+/**
+ * Los dos lados de cada torneo del evento que se juega como copa (match play con dos categorías, `ladosDeLaCopa`):
+ * solo sirven para acortar su nombre («Ryder Junior vs Senior» → «Ryder»). Si la lectura falla, sin lados: el nombre
+ * se muestra entero, nunca se cae la portada por esto.
+ */
+async function ladosDeLasCopas(supabase: SupabaseClient, torneos: TorneoDelEvento[]): Promise<Map<string, readonly [string, string]>> {
+  const lados = new Map<string, readonly [string, string]>()
+  const copas = torneos.filter(t => isMatchPlayFormat(t.formato_juego)).map(t => t.id)
+  if (copas.length === 0) return lados
+  try {
+    const { data, error } = await supabase.from('categories').select('id, name, tournament_id').in('tournament_id', copas)
+    if (error) throw error
+    const filas = (data ?? []) as Array<{ id: string; name: string; tournament_id: string }>
+    for (const id of copas) {
+      const l = ladosDeLaCopa(filas.filter(c => c.tournament_id === id))
+      if (l) lados.set(id, [l.A.nombre, l.B.nombre])
+    }
+  } catch (error) {
+    void captureError(error, { context: 'evento.lados_de_la_copa', level: 'warning' })
+  }
+  return lados
 }
 
 /**

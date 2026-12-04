@@ -94,7 +94,7 @@ export function entradaDelTorneo(
 }
 
 /**
- * ¿Se le ofrece «¿Anotas un grupo? Entrar» a quien no tiene sesión? Con algún torneo en juego o ya iniciado (el
+ * ¿Se le ofrece «Soy jugador» a quien no tiene sesión? Con algún torneo en juego o ya iniciado (el
  * organizador puede iniciarlo la víspera: las tarjetas ya existen aunque la fecha diga «Por jugar»). Antes de iniciar
  * no hay tarjeta que anotar (la arma el inicio) y entrar no le mostraría nada nuevo.
  */

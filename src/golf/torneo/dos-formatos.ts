@@ -17,6 +17,8 @@ export interface TorneoDeLaPortada {
   hole_count: number | null
   hoyo_inicio: number | null
   total_rounds?: number | null
+  /** Copa: nombres de sus dos lados (`ladosDeLaCopa`, A y B), para acortar su nombre en el evento. */
+  lados?: readonly [string, string] | null
 }
 
 /** Largo máximo del nombre del evento (CHECK torneos_dos_formatos_nombre_check). */
@@ -90,13 +92,35 @@ export function nombreDelEventoValido(nombre: string): boolean {
  * inicio, que ya está en la cabecera («LB Open 2026 — Ryder» en «LB Open 2026» → «Ryder»). Si no lo repite, o si
  * quitarlo lo deja vacío, el nombre completo.
  */
-export function nombreEnElEvento(nombreTorneo: string, nombreEvento: string): string {
+export function nombreEnElEvento(
+  nombreTorneo: string,
+  nombreEvento: string,
+  /** Nombres de los dos lados si el torneo es una copa (`ladosDeLaCopa`): el «Junior vs Senior» ya está en el marcador. */
+  lados?: readonly [string, string] | null,
+): string {
   const t = nombreTorneo.trim()
-  const e = nombreEvento.trim()
-  if (!e || t.length <= e.length || t.slice(0, e.length).toLowerCase() !== e.toLowerCase()) return t
-  // Solo en palabra completa: «LB Opener» no empieza con el evento «LB Open».
-  if (/[\p{L}\p{N}]/u.test(t[e.length])) return t
-  const resto = t.slice(e.length).replace(/^[\s\-–—·:|,/]+/, '').trim()
+  // 1) Las palabras iniciales que comparte con el evento («SIM LB Open 2026» / «SIM LB Ryder» → «Ryder»), en palabra
+  //    completa y sin importar mayúsculas; los separadores que queden adelante («—», «:», «-») se van con ellas.
+  const palabrasEvento = nombreEvento.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const partes = t.split(/(\s+)/)
+  let k = 0
+  let idx = 0
+  while (idx < partes.length && k < palabrasEvento.length) {
+    const p = partes[idx]
+    if (/^\s+$/.test(p)) { idx++; continue }
+    if (p.toLowerCase().replace(/[:\-–—·|,]+$/, '') !== palabrasEvento[k]) break
+    k++
+    idx++
+  }
+  let resto = (k > 0 ? partes.slice(idx).join('') : t).replace(/^[\s\-–—·:|,/]+/, '').trim()
+  // 2) Copa: sin el sufijo «<lado> vs <lado>» (en cualquier orden).
+  if (lados && resto) {
+    const esc = (x: string) => x.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const [a, b] = lados.map(esc)
+    const vs = '\\s+(?:vs\\.?|v\\.?|versus)\\s+'
+    const sufijo = new RegExp(`[\\s\\-–—·:|,]*(?:${a}${vs}${b}|${b}${vs}${a})\\s*$`, 'iu')
+    resto = resto.replace(sufijo, '').trim()
+  }
   return resto || t
 }
 
@@ -108,12 +132,12 @@ export interface PestanaDelEvento {
 }
 
 export function pestanasDelEvento(
-  evento: { nombre: string; primero: Pick<TorneoDeLaPortada, 'id' | 'slug' | 'name'>; segundo: Pick<TorneoDeLaPortada, 'id' | 'slug' | 'name'> },
+  evento: { nombre: string; primero: Pick<TorneoDeLaPortada, 'id' | 'slug' | 'name' | 'lados'>; segundo: Pick<TorneoDeLaPortada, 'id' | 'slug' | 'name' | 'lados'> },
   torneoActualId: string,
 ): PestanaDelEvento[] {
   return [evento.primero, evento.segundo].map(t => ({
     slug: t.slug,
-    etiqueta: nombreEnElEvento(t.name, evento.nombre),
+    etiqueta: nombreEnElEvento(t.name, evento.nombre, t.lados),
     actual: t.id === torneoActualId,
   }))
 }

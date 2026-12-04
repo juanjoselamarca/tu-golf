@@ -102,7 +102,7 @@ export function CabeceraDelEvento({ evento, enVivo, lastUpdate }: {
               boxShadow: p.actual ? '0 1px 2px rgba(20,25,35,0.08)' : undefined,
             }}
           >
-            {p.etiqueta}
+            <span style={{ minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.etiqueta}</span>
           </Link>
         ))}
       </nav>
