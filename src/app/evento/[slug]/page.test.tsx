@@ -85,6 +85,7 @@ vi.mock('@/lib/data/tournaments/en-vivo-api', () => ({
   loadTorneoEnVivo: async () => ({ status: 'ok', data: { copa: copaEnVivo }, edadSegundos: 0 }),
 }))
 vi.mock('@/app/torneo/[slug]/en-vivo/formats/CopaRyder', () => ({
+  ALTO_TIRA_DE_LA_COPA_PX: 52,
   MarcadorDeLaCopa: ({ copa }: { copa: typeof copaEnVivo }) => <p>{`${copa.lados.A.nombre} ${copa.marcador.oficial.A} · ${copa.lados.B.nombre} ${copa.marcador.oficial.B}`}</p>,
 }))
 const notFound = vi.fn(() => { throw new Error('NEXT_NOT_FOUND') })

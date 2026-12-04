@@ -135,6 +135,9 @@ export default function CopaRyder({ copa, audiencia = 'player', cerrada = false,
 }
 
 /** Marcador de la copa (tiras de los dos equipos + titular): también lo usa la portada del evento. */
+/** Alto de la tira de cada equipo (8 + 36 + 8): la portada lo reserva mientras el marcador carga (sin salto). */
+export const ALTO_TIRA_DE_LA_COPA_PX = 52
+
 export function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
   const { lados, marcador } = copa
   if (!lados || !marcador) return null
@@ -148,7 +151,7 @@ export function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
     <div
       aria-label={`${lados[lado].nombre}: ${puntosDeCopa(marcador.oficial[lado])} puntos`}
       style={{
-        flex: 1, background: EQUIPO[lado].relleno, color: 'var(--copa-sobre-lado)', borderRadius: '14px', padding: '8px 14px',
+        flex: 1, minHeight: `${ALTO_TIRA_DE_LA_COPA_PX}px`, background: EQUIPO[lado].relleno, color: 'var(--copa-sobre-lado)', borderRadius: '14px', padding: '8px 14px',
         display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexDirection: lado === 'A' ? 'row' : 'row-reverse',
       }}
     >
