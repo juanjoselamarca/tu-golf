@@ -1,0 +1,41 @@
+/**
+ * Inversa del Course Handicap WHS (Regla 6.1): el organizador escribe el HCP de un inscrito y sale el índice.
+ *
+ * No se despeja a mano la fórmula: se recorren los índices de 1 decimal del rango WHS y se usa la ida canónica
+ * (`courseHandicapDeLaCancha`, la misma del motor, con el redondeo 6.2a y la escala de 9 hoyos). Así la vuelta
+ * SIEMPRE reproduce el HCP escrito: `courseHandicapDeLaCancha(indiceDesdeCourseHandicap(ch, c), c) === ch`.
+ *
+ * Varios índices dan el mismo HCP (el redondeo junta ~0,8 de índice en cada entero): se elige el que, sin redondear,
+ * queda más cerca del HCP escrito (el centro del tramo); empate → el menor.
+ * `null` si la cancha no aporta un rating creíble (sin fórmula no hay inversa) o si ningún índice del rango da ese HCP.
+ */
+import { courseHandicapDeLaCancha, courseHandicapDeLaCanchaSinRedondear, type CourseData } from './course-handicap'
+import { HANDICAP_INDEX_MAX, HANDICAP_INDEX_MIN } from '@/golf/handicap-index-range'
+
+/** Índices de 1 decimal del rango WHS, en décimas enteras para no arrastrar error de coma flotante. */
+const DECIMAS_MIN = Math.round(HANDICAP_INDEX_MIN * 10)
+const DECIMAS_MAX = Math.round(HANDICAP_INDEX_MAX * 10)
+
+export function indiceDesdeCourseHandicap(
+  courseHandicap: number,
+  courseData: CourseData | null,
+  roundHoles?: number,
+): number | null {
+  if (!Number.isInteger(courseHandicap)) return null
+  let mejor: number | null = null
+  let mejorDistancia = Infinity
+  for (let d = DECIMAS_MIN; d <= DECIMAS_MAX; d++) {
+    const indice = d / 10
+    if (courseHandicapDeLaCancha(indice, courseData, roundHoles) !== courseHandicap) continue
+    const exacto = courseHandicapDeLaCanchaSinRedondear(indice, courseData, roundHoles)
+    if (exacto == null) return null
+    const distancia = Math.abs(exacto - courseHandicap)
+    // Estricto: ante empate se queda el menor (se recorre de menor a mayor).
+    if (distancia < mejorDistancia - 1e-9) {
+      mejor = indice
+      mejorDistancia = distancia
+    }
+  }
+  // Sin «-0» hacia la UI (formatearIndice lo pintaría como «+0,0»).
+  return mejor === null ? null : mejor + 0
+}
