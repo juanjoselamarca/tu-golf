@@ -74,6 +74,8 @@ export function useTorreDeControl({ slug, tournamentId, activo }: { slug: string
   /** Cuándo llegó (reloj de este teléfono) la última lectura buena: solo para medir su antigüedad. */
   const [recibidaEn, setRecibidaEn] = useState<number | null>(null)
   const [reloj, setReloj] = useState(0)
+  /** Cuándo volvió la pestaña a estar visible (o el teléfono despertó): la antigüedad se cuenta desde ahí. */
+  const [volvioEn, setVolvioEn] = useState<number | null>(null)
   const [fallaActividad, setFallaActividad] = useState(false)
   const [live, setLive] = useState<TorneoEnVivo | null>(null)
   /** La última lectura de `/live` no fue buena (nunca respondió o dejó de responder). */
@@ -107,12 +109,33 @@ export function useTorreDeControl({ slug, tournamentId, activo }: { slug: string
     setFallaLive(l.status !== 'ok')
   }, { intervalMs: INTERVALO_TORRE_DE_CONTROL_MS, enabled: activo })
 
-  // La antigüedad se mira solo con la pestaña visible: al volver de segundo plano el sondeo relee enseguida, y el reloj
-  // (que quedó en la última mirada) no marca «desactualizado» mientras esa lectura llega.
+  // La antigüedad se mira solo con la pestaña visible. Al volver de segundo plano (o de la pantalla bloqueada) el sondeo
+  // relee enseguida, pero el reloj puede disparar antes de que esa lectura llegue: por eso la antigüedad se cuenta
+  // desde lo más reciente entre la última lectura buena y la vuelta (`volvioEn`). Si esa lectura falla, el aviso sale
+  // por `fallaActividad`; si demora más que `ANTIGUEDAD_MAXIMA_DE_LA_TORRE_MS`, por antigüedad.
+  // La vuelta se detecta por `visibilitychange` o, si el reloj la ve primero, por haber estado oculta o por un salto
+  // de más de dos vueltas del reloj (el teléfono suspendido sin evento).
   useEffect(() => {
     if (!activo) return
-    const id = setInterval(() => { if (document.visibilityState === 'visible') setReloj(Date.now()) }, RELOJ_DE_ANTIGUEDAD_MS)
-    return () => clearInterval(id)
+    let oculta = false
+    let ultimaMirada = Date.now()
+    const marcarVuelta = () => { oculta = false; setVolvioEn(Date.now()) }
+    const alCambiarVisibilidad = () => {
+      if (document.visibilityState === 'hidden') oculta = true
+      else if (oculta) marcarVuelta()
+    }
+    document.addEventListener('visibilitychange', alCambiarVisibilidad)
+    const id = setInterval(() => {
+      if (document.visibilityState !== 'visible') return
+      const ahora = Date.now()
+      if (oculta || ahora - ultimaMirada > 2 * RELOJ_DE_ANTIGUEDAD_MS) marcarVuelta()
+      ultimaMirada = ahora
+      setReloj(ahora)
+    }, RELOJ_DE_ANTIGUEDAD_MS)
+    return () => {
+      clearInterval(id)
+      document.removeEventListener('visibilitychange', alCambiarVisibilidad)
+    }
   }, [activo])
 
   const listos = grupos.lectura.estado === 'listo' ? grupos.lectura : null
@@ -128,7 +151,7 @@ export function useTorreDeControl({ slug, tournamentId, activo }: { slug: string
       const salidas = armarSalidas({
         tarjetas: listos.tarjetas, actividad, copa: live?.copa ?? null, liveLeido: live != null, equipos: live?.teams ?? [], envios: tardios.envios,
       })
-      const viejo = recibidaEn != null && reloj - recibidaEn > ANTIGUEDAD_MAXIMA_DE_LA_TORRE_MS
+      const viejo = recibidaEn != null && reloj - Math.max(recibidaEn, volvioEn ?? 0) > ANTIGUEDAD_MAXIMA_DE_LA_TORRE_MS
       // Match play: sin `/live` al día no se sabe si un match ya se decidió, y sus alertas se apagan (`armarSalidas`).
       // Apagadas en silencio esconderían una tarjeta caída: el aviso lo dice. Los demás formatos no lo necesitan.
       const usaLive = listos.tarjetas.some((t) => isMatchPlayFormat(t.formatoJuego))
@@ -141,7 +164,7 @@ export function useTorreDeControl({ slug, tournamentId, activo }: { slug: string
     // Error solo si no hay nada bueno que mostrar: un fallo después de una lectura buena conserva la lista.
     if (grupos.lectura.estado === 'error' || (fallaActividad && !actividad)) return { estado: 'error' }
     return { estado: 'cargando' }
-  }, [listos, actividad, live, tardios.envios, grupos.lectura.estado, fallaActividad, fallaLive, recibidaEn, reloj])
+  }, [listos, actividad, live, tardios.envios, grupos.lectura.estado, fallaActividad, fallaLive, recibidaEn, volvioEn, reloj])
 
   const hayActividad = actividad != null
   const reintentar = useCallback(() => {

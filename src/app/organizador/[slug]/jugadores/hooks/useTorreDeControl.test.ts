@@ -130,6 +130,45 @@ describe('useTorreDeControl', () => {
     expect(listo(result.current.lectura).desactualizado).toBe(false)
   })
 
+  it('al volver de la pantalla bloqueada no parpadea «Sin conexión» mientras llega la lectura; si demora de más, sí avisa', async () => {
+    let visibilidad: DocumentVisibilityState = 'visible'
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibilidad })
+    const cambiarVisibilidad = (v: DocumentVisibilityState) => { visibilidad = v; document.dispatchEvent(new Event('visibilitychange')) }
+    try {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+      vi.setSystemTime(Date.parse('2026-12-10T12:00:05.000Z'))
+      const { result } = renderHook(() => useTorreDeControl({ slug: 'lb', tournamentId: 't1', activo: true }))
+      await act(async () => { await new Promise((r) => setTimeout(r, 30)) })
+      expect(listo(result.current.lectura).desactualizado).toBe(false)
+      act(() => cambiarVisibilidad('hidden'))
+      act(() => { vi.advanceTimersByTime(5 * 60_000) })
+      let responder: (v: unknown) => void = () => {}
+      pedirActividad.mockImplementationOnce(() => new Promise((r) => { responder = r }))
+      // Vuelve: el reloj de antigüedad dispara ANTES que la lectura que lanza `visibilitychange`.
+      visibilidad = 'visible'
+      act(() => { vi.advanceTimersByTime(15_000) })
+      expect(listo(result.current.lectura).desactualizado).toBe(false)
+      act(() => cambiarVisibilidad('visible'))
+      act(() => { vi.advanceTimersByTime(15_000) })
+      expect(listo(result.current.lectura).desactualizado).toBe(false)
+      // La lectura no llega en el plazo: el aviso aparece.
+      act(() => { vi.advanceTimersByTime(ANTIGUEDAD_MAXIMA_DE_LA_TORRE_MS) })
+      expect(listo(result.current.lectura).desactualizado).toBe(true)
+      await act(async () => { responder({ estado: 'ok', actividad: ACTIVIDAD }); await new Promise((r) => setTimeout(r, 10)) })
+      expect(listo(result.current.lectura).desactualizado).toBe(false)
+    } finally {
+      delete (document as unknown as Record<string, unknown>).visibilityState
+    }
+  })
+
+  it('al volver de la pantalla bloqueada la lectura falla: el aviso aparece', async () => {
+    const { result } = renderHook(() => useTorreDeControl({ slug: 'lb', tournamentId: 't1', activo: true }))
+    await waitFor(() => expect(result.current.lectura.estado).toBe('listo'))
+    pedirActividad.mockResolvedValueOnce({ estado: 'error' })
+    act(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    await waitFor(() => expect(listo(result.current.lectura).desactualizado).toBe(true))
+  })
+
   it('sin /live todavía, un match play en alerta no se marca (pudo decidirse 4&3)', async () => {
     loadLive.mockResolvedValue({ status: 'transient' })
     pedirActividad.mockResolvedValue({ estado: 'ok', actividad: { ...ACTIVIDAD, tarjetas: [{ ...ACTIVIDAD.tarjetas[0], ultimaAnotacion: '2026-12-10T11:30:00.000Z' }] } })
