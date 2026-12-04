@@ -8,6 +8,7 @@ vi.mock('@/lib/data/tournaments/en-vivo-api', () => ({
 }))
 vi.mock('@/app/torneo/[slug]/en-vivo/formats/CopaRyder', () => ({
   ALTO_TIRA_DE_LA_COPA_PX: 52,
+  ALTO_DEL_MARCADOR_DE_LA_COPA_PX: 104,
   MarcadorDeLaCopa: () => <p>marcador</p>,
 }))
 
@@ -23,11 +24,12 @@ async function responder() {
 }
 
 describe('MarcadorDeLaCopaEnVivo (portada del evento)', () => {
-  it('mientras carga reserva el alto de las tiras (sin salto) y después pinta el marcador', async () => {
+  it('mientras carga reserva el alto completo del marcador (tiras + leyenda, sin salto) y después pinta el marcador', async () => {
     respuesta = { status: 'ok', data: { copa } }
     render(<MarcadorDeLaCopaEnVivo slug="ryder" />)
     const hueco = screen.getByTestId('portada-marcador-cargando')
-    expect((hueco.firstChild as HTMLElement).style.height).toBe('52px')
+    expect(hueco.style.height).toBe('104px')
+    expect(((hueco.firstChild as HTMLElement).firstChild as HTMLElement).style.height).toBe('52px')
     await responder()
     expect((await screen.findByTestId('portada-marcador-copa')).textContent).toBe('marcador')
     expect(screen.queryByTestId('portada-marcador-cargando')).toBeNull()

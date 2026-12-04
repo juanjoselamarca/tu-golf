@@ -2,14 +2,14 @@
 
 // Marcador de la copa (Ryder del LB Open) en la portada del evento, al día: consulta el mismo `/live` público y
 // cacheado del en vivo (polling, nunca Realtime: incidente Leones 04-oct) y pinta las tiras de los dos equipos.
-// Mientras llega la primera respuesta reserva el alto de las tiras (sin salto de la tarjeta). Si la respuesta no trae
+// Mientras llega la primera respuesta reserva el alto completo del marcador, tiras + leyenda (sin salto de la tarjeta). Si la respuesta no trae
 // copa (el servidor decide `seJuegaComoCopa`) o la primera falla, no se muestra nada: la tarjeta sigue con sus botones.
 
 import { useState } from 'react'
 import { useLivePoll } from '@/hooks/ronda/useLivePoll'
 import { loadTorneoEnVivo } from '@/lib/data/tournaments/en-vivo-api'
 import { INTERVALO_TORNEO_S } from '@/app/torneo/[slug]/en-vivo/use-live-scores'
-import { ALTO_TIRA_DE_LA_COPA_PX, MarcadorDeLaCopa } from '@/app/torneo/[slug]/en-vivo/formats/CopaRyder'
+import { ALTO_DEL_MARCADOR_DE_LA_COPA_PX, ALTO_TIRA_DE_LA_COPA_PX, MarcadorDeLaCopa } from '@/app/torneo/[slug]/en-vivo/formats/CopaRyder'
 import type { CopaEnVivo } from '@/lib/data/tournaments/copa'
 
 export function MarcadorDeLaCopaEnVivo({ slug }: { slug: string }) {
@@ -24,9 +24,11 @@ export function MarcadorDeLaCopaEnVivo({ slug }: { slug: string }) {
   if (!respondio) {
     const hueco = { flex: 1, height: `${ALTO_TIRA_DE_LA_COPA_PX}px`, borderRadius: '14px', background: 'var(--surface-soft)' }
     return (
-      <div aria-hidden data-testid="portada-marcador-cargando" style={{ display: 'flex', gap: '8px' }}>
-        <span style={hueco} />
-        <span style={hueco} />
+      <div aria-hidden data-testid="portada-marcador-cargando" style={{ height: `${ALTO_DEL_MARCADOR_DE_LA_COPA_PX}px` }}>
+        <div style={{ display: 'flex', gap: '8px' }}>
+          <span style={hueco} />
+          <span style={hueco} />
+        </div>
       </div>
     )
   }

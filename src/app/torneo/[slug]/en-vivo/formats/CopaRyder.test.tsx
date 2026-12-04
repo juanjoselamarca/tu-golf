@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import type { CopaEnVivo, HoyoDelMatchEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
-import CopaRyder from './CopaRyder'
+import CopaRyder, { ALTO_DEL_MARCADOR_DE_LA_COPA_PX, ALTO_TIRA_DE_LA_COPA_PX, MarcadorDeLaCopa } from './CopaRyder'
 
 const hoyo = (numero: number, extra: Partial<HoyoDelMatchEnVivo> = {}): HoyoDelMatchEnVivo => ({
   numero, par: 4, golpesA: 4, golpesB: 4, recibeA: 0, recibeB: 0, resultado: 'halved', estado: 0, trasElCierre: false, ...extra,
@@ -205,5 +205,19 @@ describe('CopaRyder: llegar con el match abierto (LB-I, ?match=)', () => {
     await pintarFrames()
     expect(screen.queryByRole('link', { name: 'Ver la tarjeta' })).toBeNull()
     scroll.mockRestore()
+  })
+})
+
+describe('MarcadorDeLaCopa: alto reservable (la portada lo guarda mientras carga, Fable 2ª vuelta P2-A)', () => {
+  it('tiras + leyenda de dos líneas de alto fijo suman la constante que reserva la portada', () => {
+    render(<MarcadorDeLaCopa copa={copa} />)
+    const leyenda = screen.getByTestId('leyenda-del-marcador')
+    const minLeyenda = parseInt(leyenda.style.minHeight, 10)
+    const gap = parseInt((leyenda.parentElement as HTMLElement).style.gap, 10)
+    expect(ALTO_TIRA_DE_LA_COPA_PX + gap + minLeyenda).toBe(ALTO_DEL_MARCADOR_DE_LA_COPA_PX)
+    // En juego: titular + «Si terminara ahora», cada una con su alto de línea fijo.
+    const lineas = Array.from(leyenda.children) as HTMLElement[]
+    expect(lineas).toHaveLength(2)
+    for (const l of lineas) expect(l.style.lineHeight).toBe('20px')
   })
 })

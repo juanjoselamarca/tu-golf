@@ -135,8 +135,19 @@ export default function CopaRyder({ copa, audiencia = 'player', cerrada = false,
 }
 
 /** Marcador de la copa (tiras de los dos equipos + titular): también lo usa la portada del evento. */
-/** Alto de la tira de cada equipo (8 + 36 + 8): la portada lo reserva mientras el marcador carga (sin salto). */
+/** Alto de la tira de cada equipo (8 + 36 + 8). */
 export const ALTO_TIRA_DE_LA_COPA_PX = 52
+/** Separación entre las tiras y cada línea de la leyenda. */
+const GAP_DEL_MARCADOR_PX = 6
+/** Alto de cada línea de la leyenda (titular, puntos, «Si terminara ahora»): fijo, para poder reservarlo. */
+const LINEA_DEL_MARCADOR_PX = 20
+/**
+ * La leyenda reserva siempre dos líneas: titular + «Si terminara ahora» en juego, titular + puntos con la copa
+ * decidida. Solo la copa virtual con puntaje personalizado suma una tercera (al cierre, nunca mientras se carga).
+ */
+const ALTO_LEYENDA_DEL_MARCADOR_PX = LINEA_DEL_MARCADOR_PX * 2 + GAP_DEL_MARCADOR_PX
+/** Alto completo del marcador (tiras + leyenda): la portada lo reserva mientras el marcador carga (sin salto). */
+export const ALTO_DEL_MARCADOR_DE_LA_COPA_PX = ALTO_TIRA_DE_LA_COPA_PX + GAP_DEL_MARCADOR_PX + ALTO_LEYENDA_DEL_MARCADOR_PX
 
 export function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
   const { lados, marcador } = copa
@@ -160,17 +171,18 @@ export function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
     </div>
   )
   return (
-    <div role="group" aria-label="Marcador de la copa" style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+    <div role="group" aria-label="Marcador de la copa" style={{ display: 'flex', flexDirection: 'column', gap: `${GAP_DEL_MARCADOR_PX}px` }}>
       <div style={{ display: 'flex', gap: '8px' }}>
         {tira('A')}
         {tira('B')}
       </div>
-      {titular && <p style={{ margin: 0, textAlign: 'center', fontSize: '15px', fontWeight: 600 }}>{titular}</p>}
-      {caption && <p className="num" style={{ margin: 0, textAlign: 'center', fontSize: '13px', color: 'var(--text-2)' }}>{caption}</p>}
+      <div data-testid="leyenda-del-marcador" style={{ display: 'flex', flexDirection: 'column', gap: `${GAP_DEL_MARCADOR_PX}px`, minHeight: `${ALTO_LEYENDA_DEL_MARCADOR_PX}px` }}>
+      {titular && <p style={{ margin: 0, textAlign: 'center', fontSize: '15px', fontWeight: 600, lineHeight: `${LINEA_DEL_MARCADOR_PX}px` }}>{titular}</p>}
+      {caption && <p className="num" style={{ margin: 0, textAlign: 'center', fontSize: '13px', lineHeight: `${LINEA_DEL_MARCADOR_PX}px`, color: 'var(--text-2)' }}>{caption}</p>}
       {hayProyeccion && (
         <p
           aria-label={`Si terminara ahora: ${lados.A.nombre} ${puntosDeCopa(marcador.proyectado.A)}, ${lados.B.nombre} ${puntosDeCopa(marcador.proyectado.B)}`}
-          style={{ margin: 0, display: 'flex', justifyContent: 'center', alignItems: 'baseline', flexWrap: 'wrap', gap: '2px 8px', fontSize: '13px', lineHeight: 1.4 }}
+          style={{ margin: 0, display: 'flex', justifyContent: 'center', alignItems: 'baseline', flexWrap: 'wrap', gap: '2px 8px', fontSize: '13px', lineHeight: `${LINEA_DEL_MARCADOR_PX}px` }}
         >
           <span aria-hidden style={{ fontSize: '11px', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-2)' }}>
             Si terminara ahora
@@ -182,6 +194,7 @@ export function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
           </span>
         </p>
       )}
+      </div>
     </div>
   )
 }
