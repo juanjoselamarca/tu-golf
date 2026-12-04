@@ -31,22 +31,22 @@ export function GrupoScorerHeader({ currentHole, modoLabel, courseName, anotador
         }}>
           {'←'}
         </button>
-        <div style={{ textAlign: 'center', flex: 1 }}>
+        <div style={{ textAlign: 'center', flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
-            <div style={{ fontFamily: 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace', fontSize: '13px', fontWeight: 600, color: theme.gold, letterSpacing: '0.05em', fontVariantNumeric: 'tabular-nums' }}>
+            <div style={{ fontFamily: 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace', fontSize: '13px', fontWeight: 600, color: theme.goldText, letterSpacing: '0.05em', fontVariantNumeric: 'tabular-nums' }}>
               HOYO {currentHole}
             </div>
             <span style={{
               fontSize: '9px', fontWeight: 600, letterSpacing: '0.05em',
               padding: '2px 8px', borderRadius: '10px',
-              background: 'rgba(196,153,42,0.15)', color: theme.gold,
+              background: 'rgba(196,153,42,0.15)', color: theme.goldText,
               border: '1px solid rgba(196,153,42,0.25)',
               textTransform: 'uppercase' as const,
             }}>
               {modoLabel}
             </span>
           </div>
-          <div style={{ fontSize: '10px', color: theme.textFaint, marginTop: '1px' }}>
+          <div style={{ fontSize: '10px', color: theme.textFaint, marginTop: '1px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
             {courseName}
             {anotadorNombre && (
               <>
@@ -55,7 +55,7 @@ export function GrupoScorerHeader({ currentHole, modoLabel, courseName, anotador
                     pinta con el color del sistema (amarillo infantil en
                     Android, otro en iOS) y rompe el dorado del header. */}
                 <span
-                  style={{ color: theme.gold, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                  style={{ color: theme.goldText, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '3px' }}
                   // El label pisa el contenido del span: sin el nombre, el
                   // lector de pantalla decía que hay un anotador y nunca quién.
                   aria-label={`Anotador de la ronda: ${anotadorNombre}`}
@@ -72,7 +72,7 @@ export function GrupoScorerHeader({ currentHole, modoLabel, courseName, anotador
         </div>
         <div style={{ textAlign: 'right', minWidth: '60px' }}>
           <div style={{ fontSize: '10px', color: theme.textFaint, letterSpacing: '0.04em' }}>THRU</div>
-          <div style={{ fontSize: '14px', fontWeight: 700, color: theme.gold }}>{maxThru}/{totalHoles}</div>
+          <div style={{ fontSize: '14px', fontWeight: 700, color: theme.goldText }}>{maxThru}/{totalHoles}</div>
         </div>
       </header>
 
