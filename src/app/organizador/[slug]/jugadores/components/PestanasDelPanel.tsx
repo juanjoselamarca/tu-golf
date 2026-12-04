@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, type KeyboardEvent } from 'react'
+import { useEffect, useRef, type KeyboardEvent } from 'react'
 import { PESTANAS_DEL_PANEL, type PestanaDelPanel } from '../hooks/usePestanaDelPanel'
 
 /** id del panel de una pestaña (lo referencia `aria-controls`). */
@@ -18,6 +18,10 @@ interface Props {
  */
 export function PestanasDelPanel({ vigente, onCambiar }: Props) {
   const lista = useRef<HTMLDivElement>(null)
+  // Bajo 360 px (iPhone SE con zoom) puede no caber: la vigente siempre queda a la vista.
+  useEffect(() => {
+    lista.current?.querySelector<HTMLButtonElement>(`#${idDeLaPestana(vigente)}`)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }, [vigente])
 
   const alTeclado = (e: KeyboardEvent<HTMLDivElement>) => {
     const i = PESTANAS_DEL_PANEL.findIndex((p) => p.clave === vigente)
@@ -60,7 +64,8 @@ export function PestanasDelPanel({ vigente, onCambiar }: Props) {
             tabIndex={activa ? 0 : -1}
             onClick={() => onCambiar(clave)}
             style={{
-              flex: '1 0 auto', minHeight: 44, padding: '0 10px', borderRadius: 10,
+              // A 390 px caben las cinco («Cierre» se cortaba con 10 px por lado): se encogen hasta el texto.
+              flex: '1 1 auto', minHeight: 44, padding: '0 6px', borderRadius: 10,
               border: activa ? '1px solid var(--border)' : '1px solid transparent',
               background: activa ? 'var(--bg-surface)' : 'transparent',
               boxShadow: activa ? 'var(--shadow-sm)' : 'none',
