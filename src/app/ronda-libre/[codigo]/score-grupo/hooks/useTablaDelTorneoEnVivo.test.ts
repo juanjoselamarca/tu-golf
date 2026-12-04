@@ -36,4 +36,18 @@ describe('useTablaDelTorneoEnVivo: la tabla del scorer nunca retrocede (Fable LB
     await avanzar(INTERVALO_TORNEO_S * 1000)
     expect(equipo(result.current)).toBe('sin-campo')
   })
+
+  it('trae el marcador de la copa; una respuesta degradada sin copa conserva el último', async () => {
+    const copa = { lados: { A: { nombre: 'Junior' }, B: { nombre: 'Senior' } } }
+    mocks.load.mockResolvedValueOnce({ ...resp('e'), data: { ...resp('e').data, copa } })
+    const { result } = renderHook(() => useTablaDelTorneoEnVivo('lb', true))
+    await avanzar(0)
+    expect(result.current.estado === 'ok' && result.current.copa).toEqual(copa)
+    mocks.load.mockResolvedValueOnce({ ...resp('e'), data: { ...resp('e').data, equiposNoDisponibles: true } })
+    await avanzar(INTERVALO_TORNEO_S * 1000)
+    expect(result.current.estado === 'ok' && result.current.copa).toEqual(copa)
+    mocks.load.mockResolvedValueOnce(resp('sin-copa'))
+    await avanzar(INTERVALO_TORNEO_S * 1000)
+    expect(result.current.estado === 'ok' && result.current.copa).toBeUndefined()
+  })
 })
