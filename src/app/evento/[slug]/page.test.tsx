@@ -56,6 +56,13 @@ vi.mock('@/utils/supabase/server', () => ({
         }).then(res)
         return b
       }
+      if (tabla === 'categories') {
+        // Los lados de la Ryder: su nombre en la portada pierde el «Junior vs Senior».
+        b.then = (res: (v: unknown) => unknown) => Promise.resolve({ data: [
+          { id: 'c1', name: 'Junior', tournament_id: 't1' }, { id: 'c2', name: 'Senior', tournament_id: 't1' },
+        ], error: null }).then(res)
+        return b
+      }
       // RLS: tournaments → públicos o del organizador; la fila del evento → solo si se leen los dos torneos.
       const visibles = () => torneos.filter(t => esOrganizador || PUBLICOS.includes(t.status))
       b.maybeSingle = async () => {
@@ -131,9 +138,11 @@ describe('/evento/[slug]', () => {
     const botones = screen.getAllByTestId('portada-boton')
     expect(botones).toHaveLength(2)
     expect(botones[0].getAttribute('href')).toBe('/torneo/lb-ryder')
-    expect(botones[0].textContent).toContain('Match Play Neto · Hoyos 1-9')
+    expect(botones[0].textContent).toContain('Match play neto · hoyos 1-9')
     expect(botones[1].getAttribute('href')).toBe('/torneo/lb-padre-hijo')
-    expect(botones[1].textContent).toContain('Scramble Neto · Hoyos 10-18')
+    expect(botones[1].textContent).toContain('Scramble neto · hoyos 10-18')
+    // Nombre corto: sin el prefijo del evento ni los lados de la copa.
+    expect(botones[0].textContent?.startsWith('Ryder')).toBe(true)
     expect(botones[0].style.minHeight).toBe('88px')
   })
 
@@ -189,7 +198,7 @@ describe('/evento/[slug]', () => {
       expect(screen.queryByTestId('portada-anotar')).toBeNull()
       expect(screen.queryByTestId('portada-panel')).toBeNull()
       const entrar = screen.getByTestId('portada-entrar-para-anotar')
-      expect(entrar.textContent).toBe('¿Anotas un grupo? Entrar')
+      expect(entrar.textContent).toBe('Soy jugador')
       expect(entrar.getAttribute('href')).toBe('/login?next=%2Fevento%2Flb-open-x')
       // Privacidad: el anónimo no consulta tarjetas ni grupos (no recibe quién anota).
       expect(consultas).not.toContain('rondas_libres')

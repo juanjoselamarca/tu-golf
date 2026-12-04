@@ -31,7 +31,7 @@ export interface QuienMira {
   sinLecturaDeTarjetas: boolean
 }
 
-export const COPY_ENTRAR_PARA_ANOTAR = '¿Anotas un grupo? Entrar'
+export const COPY_ENTRAR_PARA_ANOTAR = 'Soy jugador'
 export const COPY_SIN_LECTURA_DE_TARJETAS = 'No pudimos revisar si anotas un grupo.'
 export const COPY_REINTENTAR = 'Reintentar'
 
@@ -73,6 +73,12 @@ const panelAltoLibre: CSSProperties = {
 }
 
 /** Lo que cada tarjeta necesita del evento: su nombre (para acortar el del torneo) y las horas de salida. */
+/** «Match Play Neto · Hoyos 1-9» → «Match play neto · hoyos 1-9»: en la portada va en minúscula (diseño v26 · 1). */
+function aMinuscula(texto: string): string {
+  const bajo = texto.toLocaleLowerCase('es-CL')
+  return bajo.charAt(0).toLocaleUpperCase('es-CL') + bajo.slice(1)
+}
+
 interface DelEvento { nombre: string; salidas: Record<string, string> }
 
 function ContenidoDelBoton({ torneo, ahora, abierto, conFecha, conFlecha, delEvento }: {
@@ -80,18 +86,21 @@ function ContenidoDelBoton({ torneo, ahora, abierto, conFecha, conFlecha, delEve
 }) {
   const badge = badgeDelTorneo(torneo, ahora, 'player', 'lista')
   const salida = horaDeSalidaEnChile(delEvento.salidas[torneo.id])
+  // Por jugar y con hora de salida: la hora va a la derecha en lugar de la pastilla (diseño v26 · 1).
+  const horaALaDerecha = abierto && badge.estado === 'por_jugar' && !!salida
   return (
     <>
       <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: 'block', fontSize: '18px', fontWeight: 600, lineHeight: 1.3, overflowWrap: 'anywhere' }}>
-          {nombreEnElEvento(torneo.name, delEvento.nombre)}
+        {/* Una línea: un nombre que no cabe termina en «…» (el completo queda en el title). */}
+        <span title={torneo.name} style={{ display: 'block', fontSize: '18px', fontWeight: 600, lineHeight: 1.3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          {nombreEnElEvento(torneo.name, delEvento.nombre, torneo.lados)}
         </span>
         <span style={{ display: 'block', marginTop: '4px', fontSize: '14px', color: 'var(--text-2)' }}>
-          {bajadaDelTorneo(torneo)}
+          {aMinuscula(bajadaDelTorneo(torneo))}
           {conFecha && torneo.date_start ? ` · ${formatDate(torneo.date_start, 'short')}` : null}
-          {salida ? ` · ${salida}` : null}
+          {salida && !horaALaDerecha ? ` · ${salida}` : null}
         </span>
-        <span
+        {!horaALaDerecha && <span
           style={{
             display: 'inline-block',
             marginTop: '8px',
@@ -104,8 +113,13 @@ function ContenidoDelBoton({ torneo, ahora, abierto, conFecha, conFlecha, delEve
           }}
         >
           {abierto ? badge.label : 'Todavía no abre'}
-        </span>
+        </span>}
       </span>
+      {horaALaDerecha && (
+        <span aria-label={`Sale a las ${salida}`} style={{ flexShrink: 0, fontFamily: MONO, fontSize: '18px', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+          {salida}
+        </span>
+      )}
       {conFlecha && <ChevronRight size={24} strokeWidth={1.75} aria-hidden="true" style={{ flexShrink: 0, color: 'var(--text-2)' }} />}
     </>
   )
@@ -222,10 +236,10 @@ export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION, salidas 
 
         {/* Sin saber si hay sesión (Auth caído) no se ofrece «Entrar»: con sesión, /login lo manda a /dashboard. */}
         {!quien.sinLecturaDeTarjetas && ofrecerEntrarParaAnotar(quien.userId, torneos.map(t => t.entrada)) && (
-          <p style={{ margin: '24px 0 0', textAlign: 'center' }}>
+          <p style={{ margin: '24px 0 0' }}>
             <Link
               href={loginUrl(`/evento/${evento.slug}`)}
-              className={buttonClassName({ variant: 'ghost', size: 'md' })}
+              className={buttonClassName({ variant: 'ghost', size: 'lg', fullWidth: true })}
               data-testid="portada-entrar-para-anotar"
             >
               {COPY_ENTRAR_PARA_ANOTAR}
