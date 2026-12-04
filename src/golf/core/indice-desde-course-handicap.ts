@@ -21,13 +21,30 @@ export function indiceDesdeCourseHandicap(
   courseData: CourseData | null,
   roundHoles?: number,
 ): number | null {
+  return indiceQueDaElHandicap(
+    courseHandicap,
+    (indice) => courseHandicapDeLaCancha(indice, courseData, roundHoles),
+    (indice) => courseHandicapDeLaCanchaSinRedondear(indice, courseData, roundHoles),
+  )
+}
+
+/**
+ * La búsqueda de la inversa, para cualquier ida: `ida` es el HCP redondeado que da un índice y `idaSinRedondear`
+ * el mismo antes del redondeo (desempata). Quien la usa pasa SU ida canónica, así la vuelta reproduce exacto lo que
+ * esa ida muestra. `null` si ningún índice del rango da ese HCP o si la ida no tiene fórmula (`idaSinRedondear` null).
+ */
+export function indiceQueDaElHandicap(
+  courseHandicap: number,
+  ida: (indice: number) => number | null,
+  idaSinRedondear: (indice: number) => number | null,
+): number | null {
   if (!Number.isInteger(courseHandicap)) return null
   let mejor: number | null = null
   let mejorDistancia = Infinity
   for (let d = DECIMAS_MIN; d <= DECIMAS_MAX; d++) {
     const indice = d / 10
-    if (courseHandicapDeLaCancha(indice, courseData, roundHoles) !== courseHandicap) continue
-    const exacto = courseHandicapDeLaCanchaSinRedondear(indice, courseData, roundHoles)
+    if (ida(indice) !== courseHandicap) continue
+    const exacto = idaSinRedondear(indice)
     if (exacto == null) return null
     const distancia = Math.abs(exacto - courseHandicap)
     // Estricto: ante empate se queda el menor (se recorre de menor a mayor).
