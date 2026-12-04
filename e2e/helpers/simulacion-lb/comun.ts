@@ -99,7 +99,10 @@ export async function iniciar(p: Page, b: Bitacora, nombre: string): Promise<str
     await confirmar.click()
     // Si el servidor ve un sin índice que la hoja no mostró, vuelve a preguntar con el modal de siempre.
     await p.getByRole('button', { name: 'Iniciar torneo', exact: true }).click({ timeout: 3000 }).catch(() => {})
-    await p.getByText(/en curso|En juego/i).first().waitFor({ timeout: 30_000 }).catch(() => {})
+    // Esperar a que el inicio TERMINE (la pestaña «En juego» existe siempre: no sirve de señal). Irse antes corta
+    // el inicio a medio camino y el torneo queda sin partir.
+    await p.getByText('Inscripciones abiertas', { exact: true }).first().waitFor({ state: 'hidden', timeout: 90_000 })
+      .catch(() => b.log(`${nombre}: a los 90 s sigue con «Inscripciones abiertas»`))
     await p.waitForTimeout(2000)
   } else {
     await hoja.getByRole('button', { name: 'Cerrar', exact: true }).click()
