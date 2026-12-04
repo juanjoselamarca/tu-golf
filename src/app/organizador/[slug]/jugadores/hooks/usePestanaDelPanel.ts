@@ -64,7 +64,9 @@ export function usePestanaDelPanel(status: string | null | undefined) {
     // Se lee la URL del momento (no la del render): otro cambio de parámetros entre medio no se pisa.
     const nuevos = new URLSearchParams(window.location.search)
     nuevos.set(PARAMETRO_DE_LA_PESTANA, destino)
-    window.history.replaceState(window.history.state, '', `${window.location.pathname}?${nuevos.toString()}`)
+    // Estado null, como en la guía de Next: él copia su estado interno. Pasarle `window.history.state` (que trae su
+    // marca `__NA`) le hace creer que la llamada es suya y NO actualiza `useSearchParams`: la pestaña no cambiaba.
+    window.history.replaceState(null, '', `${window.location.pathname}?${nuevos.toString()}`)
   }, [])
 
   return { pestana, irA }

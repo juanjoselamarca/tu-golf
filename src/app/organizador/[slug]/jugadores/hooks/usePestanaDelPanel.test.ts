@@ -65,6 +65,18 @@ describe('usePestanaDelPanel', () => {
     expect(router.refresh).not.toHaveBeenCalled()
   })
 
+  it('no le pasa a Next su propio estado (__NA): si no, Next ignora el cambio y la pestaña no se mueve', () => {
+    // Next parcha replaceState y NO sincroniza useSearchParams cuando el estado trae __NA o _N (lo cree suyo).
+    window.history.replaceState({ __NA: true, __PRIVATE_NEXTJS_INTERNALS_TREE: {} }, '', '/organizador/lb-open/jugadores?paso=preparar')
+    const espia = vi.spyOn(window.history, 'replaceState')
+    const { result } = renderHook(() => usePestanaDelPanel('draft'))
+    act(() => result.current.irA('grupos'))
+    const estado = espia.mock.calls.at(-1)?.[0] as { __NA?: unknown; _N?: unknown } | null
+    expect(estado?.__NA).toBeUndefined()
+    expect(estado?._N).toBeUndefined()
+    espia.mockRestore()
+  })
+
   it('son cinco pestañas en el orden de armar un torneo', () => {
     expect(PESTANAS_DEL_PANEL.map((p) => p.etiqueta)).toEqual(['Preparar', 'Inscritos', 'Grupos', 'En juego', 'Cierre'])
   })
