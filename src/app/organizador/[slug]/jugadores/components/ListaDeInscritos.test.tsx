@@ -74,6 +74,12 @@ describe('ListaDeInscritos — índice editable', () => {
     expect(screen.getByText('20.4')).toBeTruthy()
   })
 
+  it.each([['whs', '+2.0'], ['raw', '+2']])('torneo cerrado (%s): un plus se lee con su «+», nunca «-2»', (modo, texto) => {
+    pintar({ status: 'closed', players: [jugador({ handicap_at_registration: -2 })], over: { hcpCalcMode: modo } })
+    expect(screen.getByText(texto)).toBeTruthy()
+    expect(screen.queryByText(/^-2/)).toBeNull()
+  })
+
   it('buscar o filtrar sale de la casilla abierta (guarda lo escrito)', () => {
     const muchos = Array.from({ length: 13 }, (_, i) => jugador({ id: `p${i}`, player_name: `J${i}` }))
     const { e } = pintar({ editor: { editingId: 'p1', editValue: '10' }, players: [...muchos, jugador({ id: 'w', player_name: 'W', status: 'withdrawn' })] })

@@ -12,7 +12,7 @@ import { etiquetaDelTee } from '@/golf/courses/gender-variant'
 import { swatchDeTee } from '@/golf/courses/tee-colors'
 import { esModoHcpWhs, sinIndiceEnNingunaParte, type TournamentForCourseHcp } from '@/golf/core/compute-player-course-hcp'
 import { hcpVisibleDelInscrito, indiceDesdeHcpVisibleDelInscrito } from '@/golf/core/hcp-visible-del-inscrito'
-import { formatearIndice } from '@/golf/handicap-index-range'
+import { formatearIndice, presentacionHandicapInscrito } from '@/golf/handicap-index-range'
 import { inscritoAprobado, torneoAdmiteCambiosDeInscritos } from '@/golf/tournament-status'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import type { LadoDeLaCopa } from '@/lib/data/tournaments/copa'
@@ -192,7 +192,7 @@ export function FilaDeInscrito({ p, c }: { p: Player; c: ContextoDeFila }) {
     />
   ) : (
     <span style={{ display: 'inline-flex', minWidth: 56, minHeight: 44, alignItems: 'center', justifyContent: 'center', color: 'var(--text-2)', fontVariantNumeric: 'tabular-nums' }}>
-      {indice != null ? (whs ? formatearIndice(indice) : String(indice)) : '--'}
+      {indice != null ? presentacionHandicapInscrito(c.hcpCalcMode).formatear(indice) : '--'}
     </span>
   )
 

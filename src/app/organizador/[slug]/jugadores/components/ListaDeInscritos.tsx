@@ -94,8 +94,7 @@ export function ListaDeInscritos({ players, contexto }: { players: Player[]; con
       ) : (
         <>
           <div aria-hidden style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, padding: '0 17px 8px' }}>
-            {whs ? <><span style={rotuloColumna}>Índice</span><span style={rotuloColumna}>HCP</span></>
-              : <span style={rotuloColumna}>{presentacionHandicapInscrito(contexto.hcpCalcMode).rotulo}</span>}
+            {(whs ? ['Índice', 'HCP'] : [presentacionHandicapInscrito(contexto.hcpCalcMode).rotulo]).map((r) => <span key={r} style={rotuloColumna}>{r}</span>)}
           </div>
           {contexto.notaGruposFijos && contexto.groups.length > 0 && (
             <p style={{ margin: '0 0 8px', fontSize: 14, color: 'var(--text-2)' }}>{contexto.notaGruposFijos}</p>
