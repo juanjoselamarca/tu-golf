@@ -9,6 +9,7 @@ import { jugarMatch } from './juego-ryder'
 import { jugarSalidaRyder } from './salida-de-copa'
 import { jugarSalida } from './juego-ph'
 import { espectadores } from './espectadores'
+import { torreDeControl } from './torre-de-control'
 
 /**
  * Etapas del LB Open después de la inscripción: armado (Ryder y Padre-Hijo), anotadores, juego en paralelo con
@@ -50,6 +51,8 @@ export async function asignarAnotadores(p: Page, b: Bitacora, ev: Evento) {
 export async function jugarTodo(browser: Browser, b: Bitacora, ev: Evento, org: Page) {
   const hecho = { v: false }
   const espect = espectadores(browser, b, ev, org, hecho)
+  // El organizador mira la torre de control (En juego) a mitad del juego, claro y oscuro.
+  const torre = torreDeControl(browser, b, ev, hecho)
   const t0 = Date.now()
   await Promise.all([
     ...MATCHES.flatMap((m, k) => (SALIDA_COMPARTIDA.includes(m.id) ? [] : [jugarMatch(browser, b, ev, k)])),
@@ -59,6 +62,7 @@ export async function jugarTodo(browser: Browser, b: Bitacora, ev: Evento, org: 
   b.log(`juego: ${Math.round((Date.now() - t0) / 1000)} s`)
   hecho.v = true
   await espect
+  await torre
   writeFileSync(join(evidenciaDir(), 'toques.json'), JSON.stringify(toques, null, 2))
 }
 
