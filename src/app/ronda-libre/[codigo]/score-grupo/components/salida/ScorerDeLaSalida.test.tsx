@@ -7,7 +7,7 @@ vi.mock('../../hooks/useTablaDelTorneoEnVivo', () => ({ useTablaDelTorneoEnVivo:
 vi.mock('@/app/torneo/[slug]/en-vivo/formats/CopaRyder', () => ({ default: () => null }))
 vi.mock('@/components/ronda/CompartirEnJuego', () => ({ CompartirEnJuego: () => null }))
 
-import { VistaDeLaSalidaDeCopa } from './ScorerDeSalidaDeCopa'
+import { VistaDeLaSalida } from './ScorerDeLaSalida'
 
 afterEach(cleanup)
 
@@ -32,6 +32,7 @@ function motor(codigo: string, ids: [string, string], extra: Partial<Record<stri
     jugadores: [{ id: ids[0], nombre: `Pérez ${codigo}` }, { id: ids[1], nombre: `Ross ${codigo}` }], torneo: TORNEO,
     hoyoDadoDe: () => undefined, scores: {}, strokesEnHoyo: () => 0, pendingScoreConfirm: null, anotar: vi.fn(),
     canFinalize: false, cerrarSiNoFrena: vi.fn(), finalizeRound: vi.fn(), recargar: vi.fn(), marcarInteraccion: vi.fn(),
+    handicap: { equipo: null }, teamEquipos: [],
     ...extra,
   } as unknown as MotorDeTarjeta
 }
@@ -40,13 +41,13 @@ const TARJETAS = [{ codigo: 'M3', grupo: 'Match 3' }, { codigo: 'M4', grupo: 'Ma
 
 function pantalla(m3: MotorDeTarjeta, m4: MotorDeTarjeta, cerradas: Record<string, { destino: string | null }> = {}) {
   const marcar = vi.fn()
-  render(<VistaDeLaSalidaDeCopa ancla="M3" slug="lb" tarjetas={TARJETAS} motores={[m3, m4]} cerradas={cerradas as never} marcarInteraccion={marcar} reubicar={vi.fn()} informarAbiertas={vi.fn()} />)
+  render(<VistaDeLaSalida tipo="copa" ancla="M3" slug="lb" tarjetas={TARJETAS} motores={[m3, m4]} cerradas={cerradas as never} marcarInteraccion={marcar} reubicar={vi.fn()} informarAbiertas={vi.fn()} />)
   return { marcar }
 }
 
 const tarjeta = (n: number) => screen.getByText(new RegExp(`^Match ${n}`)).closest('section') as HTMLElement
 
-describe('VistaDeLaSalidaDeCopa — dos matches, un motor cada uno', () => {
+describe('VistaDeLaSalida (copa) — dos matches, un motor cada uno', () => {
   it('un golpe del Match 4 va SOLO al motor del Match 4 (nunca a la cola del Match 3)', () => {
     const m3 = motor('M3', ['a3', 'b3']); const m4 = motor('M4', ['a4', 'b4'])
     const { marcar } = pantalla(m3, m4)
@@ -98,7 +99,7 @@ describe('VistaDeLaSalidaDeCopa — dos matches, un motor cada uno', () => {
   })
 })
 
-describe('VistaDeLaSalidaDeCopa — correcciones de la 1ª revisión', () => {
+describe('VistaDeLaSalida (copa) — correcciones de la 1ª revisión', () => {
   it('tarjeta congelada repintando: − / + deshabilitados, cabecera y Finalizar dicen «Actualizando…»; la otra sigue', () => {
     const m3 = motor('M3', ['a3', 'b3'], { congelada: true, repintando: true, canFinalize: true }); const m4 = motor('M4', ['a4', 'b4'])
     pantalla(m3, m4)
@@ -123,7 +124,7 @@ describe('VistaDeLaSalidaDeCopa — correcciones de la 1ª revisión', () => {
 
   it('una tarjeta propia «Sin cargar» sigue contando como abierta: finalizar la otra no saca la pantalla a la copa', () => {
     const informar = vi.fn()
-    render(<VistaDeLaSalidaDeCopa ancla="M3" slug="lb" tarjetas={TARJETAS}
+    render(<VistaDeLaSalida tipo="copa" ancla="M3" slug="lb" tarjetas={TARJETAS}
       motores={[motor('M3', ['a3', 'b3']), motor('M4', ['a4', 'b4'], { ronda: null, loadError: 'sin red' })]} cerradas={{}}
       marcarInteraccion={vi.fn()} reubicar={vi.fn()} informarAbiertas={informar} />)
     expect(informar).toHaveBeenLastCalledWith(['M3', 'M4'])
@@ -131,7 +132,7 @@ describe('VistaDeLaSalidaDeCopa — correcciones de la 1ª revisión', () => {
 
   it('una tarjeta traspasada que aún entrega su cola cuenta como abierta: salir la dejaría con golpes sin entregar', () => {
     const informar = vi.fn()
-    render(<VistaDeLaSalidaDeCopa ancla="M3" slug="lb" tarjetas={TARJETAS}
+    render(<VistaDeLaSalida tipo="copa" ancla="M3" slug="lb" tarjetas={TARJETAS}
       motores={[motor('M3', ['a3', 'b3']), motor('M4', ['a4', 'b4'], { tarjeta: { estado: 'entregando', nombre: 'Max' } })]} cerradas={{}}
       marcarInteraccion={vi.fn()} reubicar={vi.fn()} informarAbiertas={informar} />)
     expect(informar).toHaveBeenLastCalledWith(['M3', 'M4'])
@@ -139,14 +140,14 @@ describe('VistaDeLaSalidaDeCopa — correcciones de la 1ª revisión', () => {
 
   it('una tarjeta que anota otro teléfono no cuenta como abierta', () => {
     const informar = vi.fn()
-    render(<VistaDeLaSalidaDeCopa ancla="M3" slug="lb" tarjetas={TARJETAS}
+    render(<VistaDeLaSalida tipo="copa" ancla="M3" slug="lb" tarjetas={TARJETAS}
       motores={[motor('M3', ['a3', 'b3']), motor('M4', ['a4', 'b4'], { tarjeta: { estado: 'desactivado', nombre: 'Max' } })]} cerradas={{}}
       marcarInteraccion={vi.fn()} reubicar={vi.fn()} informarAbiertas={informar} />)
     expect(informar).toHaveBeenLastCalledWith(['M3'])
   })
 
   it('un grupo sin número se llama por su nombre (nunca por la posición en la salida)', () => {
-    render(<VistaDeLaSalidaDeCopa ancla="M3" slug="lb" tarjetas={[{ codigo: 'M3', grupo: 'Capitanes' }] as never}
+    render(<VistaDeLaSalida tipo="copa" ancla="M3" slug="lb" tarjetas={[{ codigo: 'M3', grupo: 'Capitanes' }] as never}
       motores={[motor('M3', ['a3', 'b3'], { canFinalize: true })]} cerradas={{}} marcarInteraccion={vi.fn()} reubicar={vi.fn()} informarAbiertas={vi.fn()} />)
     expect(screen.getByRole('region', { name: /^Capitanes:/ })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Finalizar match' })).toBeTruthy()
@@ -174,7 +175,7 @@ describe('VistaDeLaSalidaDeCopa — correcciones de la 1ª revisión', () => {
 
 describe('TarjetaDelMatchEnJuego — ronda libre match play (PR-4)', () => {
   it('sin lados: «Match», estado en gris y por apellido; − / + al motor', async () => {
-    const { TarjetaDelMatchEnJuego } = await import('./MatchDeLaSalida')
+    const { TarjetaDelMatchEnJuego } = await import('../copa/MatchDeLaSalida')
     const { SCORER_THEME } = await import('@/components/ronda/scorer-theme')
     const m = motor('R1', ['x', 'y'], { torneo: null, jugadores: [{ id: 'x', nombre: 'Agustín Pérez' }, { id: 'y', nombre: 'Cristián Ross' }] })
     render(<TarjetaDelMatchEnJuego motor={m} alTocar={vi.fn()} theme={SCORER_THEME} />)
@@ -183,5 +184,75 @@ describe('TarjetaDelMatchEnJuego — ronda libre match play (PR-4)', () => {
     expect(screen.queryByText(/Total/i)).toBeNull()
     fireEvent.click(within(sec).getAllByRole('button', { name: '+' })[1])
     expect(m.anotar).toHaveBeenCalledWith('y', 1)
+  })
+})
+
+describe('VistaDeLaSalida (parejas) — las dos parejas del Padre-Hijo en una pantalla (diseño v26)', () => {
+  const PH = { slug: 'ph', nombre: 'Padre-Hijo', grupo: null, formato: 'scramble', inscritos: [], lados: null }
+  function pareja(codigo: string, id: string, nombre: string, jugadores: string[], extra: Partial<Record<string, unknown>> = {}): MotorDeTarjeta {
+    const equipo = { id, nombre, jugadorNombres: jugadores, jugadorIds: [], scores: {}, handicap_equipo: 4 }
+    return motor(codigo, ['x', 'y'], {
+      formatoJuego: 'scramble', modoJuego: 'neto', modoLabel: 'Scramble neto', torneo: PH, teamEquipos: [equipo],
+      totalesDeEquipo: () => ({ holesPlayed: 3, overUnderNeto: -1, overUnderGross: 2, totalGross: 14 }), anotarEquipo: vi.fn(),
+      drivesDe: () => null, foursomeInvertido: {}, toggleFoursomeInvertido: vi.fn(),
+      freno: { frenaEnPantalla: () => false, faltaDriveEnHoyo: null }, handicap: { equipo: null, puedeEscribir: () => false, abrir: vi.fn() },
+      ordenHoyos: [10, 11, 12, 13, 14, 15, 16, 17, 18], currentHole: 13,
+      ...extra,
+    })
+  }
+  const P1 = () => pareja('P1', 'e1', 'Lamarca', ['Juan José Lamarca', 'Tomás Lamarca'])
+  const P2 = () => pareja('P2', 'e2', 'Undurraga', ['Max Undurraga', 'Pedro Undurraga'])
+  const TARJETAS_PH = [{ codigo: 'P1', grupo: 'Pareja P1' }, { codigo: 'P2', grupo: 'Pareja P2' }] as never
+  function salidaPH(p1: MotorDeTarjeta, p2: MotorDeTarjeta, cerradas: Record<string, unknown> = {}) {
+    const marcar = vi.fn()
+    render(<VistaDeLaSalida tipo="parejas" ancla="P1" slug="ph" tarjetas={TARJETAS_PH} motores={[p1, p2]} cerradas={cerradas as never} marcarInteraccion={marcar} reubicar={vi.fn()} informarAbiertas={vi.fn()} />)
+    return { marcar }
+  }
+  const ID = { Lamarca: 'e1', Undurraga: 'e2' } as const
+  const tarjetaDe = (apellido: keyof typeof ID) => document.getElementById(`tarjeta-del-hoyo-${ID[apellido]}`) as HTMLElement
+
+  it('cada pareja con su apellido, los nombres de pila, el neto y el HCP; un golpe de Undurraga va SOLO a su motor', () => {
+    const p1 = P1(); const p2 = P2()
+    const { marcar } = salidaPH(p1, p2)
+    expect(screen.getByText('Juan José · Tomás')).toBeTruthy()
+    expect(screen.getByText('Max · Pedro')).toBeTruthy()
+    expect(screen.getAllByText('HCP 4')).toHaveLength(2)
+    expect(screen.getAllByText('-1').length).toBeGreaterThanOrEqual(2)
+    fireEvent.click(within(tarjetaDe('Undurraga')).getByRole('button', { name: '+' }))
+    expect(p2.anotarEquipo).toHaveBeenCalledWith('e2', 1)
+    expect(p1.anotarEquipo).not.toHaveBeenCalled()
+    expect(marcar).toHaveBeenCalled()
+    // − / + de cancha: 52 px (≥ 48).
+    const mas = within(tarjetaDe('Lamarca')).getByRole('button', { name: '+' })
+    expect(parseInt(mas.style.width, 10)).toBeGreaterThanOrEqual(48)
+  })
+
+  it('un hoyo para las dos: «Siguiente» confirma el hoyo de cada pareja y avanza una vez', async () => {
+    const p1 = P1(); const p2 = P2()
+    salidaPH(p1, p2)
+    fireEvent.click(screen.getByRole('button', { name: /Siguiente/ }))
+    await vi.waitFor(() => expect(p1.nav.advanceHole).toHaveBeenCalledTimes(1))
+    expect(p1.confirmarHoyoEnPantalla).toHaveBeenCalled()
+    expect(p2.confirmarHoyoEnPantalla).toHaveBeenCalled()
+    expect(p2.nav.advanceHole).not.toHaveBeenCalled()
+  })
+
+  it('«Finalizar Lamarca» cierra solo esa tarjeta; la cerrada dice «Tarjeta finalizada» y la otra se sigue anotando', () => {
+    const conFin = pareja('P1', 'e1', 'Lamarca', ['Juan José Lamarca', 'Tomás Lamarca'], { canFinalize: true })
+    salidaPH(conFin, P2())
+    fireEvent.click(screen.getByRole('button', { name: 'Finalizar Lamarca' }))
+    expect(conFin.cerrarSiNoFrena).toHaveBeenCalledWith(conFin.finalizeRound)
+    cleanup()
+    salidaPH(P1(), P2(), { P1: { motivo: 'cierre', destino: '/ronda-libre/P1?finished=true' } })
+    expect(screen.getByText('Tarjeta finalizada.')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Ver la tarjeta →' }).getAttribute('href')).toBe('/ronda-libre/P1?finished=true')
+    expect(within(tarjetaDe('Undurraga')).getByRole('button', { name: '+' })).toBeTruthy()
+  })
+
+  it('el Leaderboard es la tabla del torneo (nunca el marcador de la copa)', () => {
+    salidaPH(P1(), P2())
+    fireEvent.click(screen.getByRole('tab', { name: 'Leaderboard' }))
+    expect(screen.getByText('Cargando la tabla del torneo…')).toBeTruthy()
+    expect(screen.queryByText('Cargando la copa…')).toBeNull()
   })
 })

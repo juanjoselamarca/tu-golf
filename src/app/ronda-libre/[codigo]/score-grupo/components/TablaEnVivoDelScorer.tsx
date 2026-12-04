@@ -50,7 +50,7 @@ const TEXTO_AVISO = { padding: '24px 12px', textAlign: 'center', fontSize: '14px
  * Tarjeta de un torneo: TODAS las parejas, con el mismo board y la misma ruta (`/live`) que el espectador. Lo recién
  * anotado aparece cuando el servidor lo arma (≤ 15 s); el total de la propia pareja está en su tarjeta.
  */
-function TablaDelTorneoEnVivo({ slug }: { slug: string }) {
+export function TablaDelTorneoEnVivo({ slug }: { slug: string }) {
   const tabla = useTablaDelTorneoEnVivo(slug, true)
   if (tabla.estado === 'cargando') return <p role="status" style={TEXTO_AVISO}>Cargando la tabla del torneo…</p>
   if (tabla.estado === 'sin_tabla') return <p role="status" style={TEXTO_AVISO}>No pudimos cargar la tabla del torneo. Reintentando…</p>
