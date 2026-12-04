@@ -351,11 +351,14 @@ GRANT EXECUTE ON FUNCTION public.resolver_golpes_tardios(uuid, uuid, jsonb, bool
 -- CREATE OR REPLACE con otra firma dejaría dos sobrecargas y PostgREST no sabría cuál llamar con solo p_codigo).
 -- terminar_equipo_de_ronda no se toca: rechaza toda ronda de torneo ('ronda de torneo') y los tardíos solo existen
 -- en tarjetas de grupos de torneo.
--- Residual (documentado, no se cierra acá): el envío de pendientes del cierre corre entre la compuerta y este RPC y
--- reescribe la tarjeta completa de la pantalla. Si el organizador usa en ESE segundo, el envío pisa lo usado antes de
--- que este cierre lo rechace; el rechazo evita que la tarjeta se cierre así y la pantalla repinta y avisa
--- («revisa la tarjeta»). Cerrarlo del todo exige el sello en upsert_ronda_libre_scores y upsert_ronda_equipos_scores
--- (firma nueva en el camino de guardado del scorer): fuera del alcance a 6 días del LB Open.
+-- Residual (documentado, no se cierra acá): entre la compuerta del cliente y este RPC corren el envío de pendientes,
+-- las marcas, los drives y el historial: varios segundos con mala señal. El cliente relee el sello justo antes del
+-- historial, pero (A) si el organizador usa DURANTE el envío, el envío reescribe la tarjeta completa de la pantalla y
+-- pisa lo usado; la relectura corta el cierre y repinta, pero lo pisado queda. (B) Si usa entre esa relectura y este
+-- RPC, la tarjeta del anotador ya entró a historical_rounds con los valores de antes; este rechazo evita el cierre y el
+-- reintento da `duplicada` (queda la primera; el cliente lo registra como warning). Cerrarlo del todo exige el sello
+-- en upsert_ronda_libre_scores y upsert_ronda_equipos_scores (firma nueva en el camino de guardado del scorer): fuera
+-- del alcance a 6 días del LB Open.
 DROP FUNCTION IF EXISTS public.finalizar_ronda_libre(text);
 CREATE OR REPLACE FUNCTION public.finalizar_ronda_libre(p_codigo text, p_sello_tardios timestamp with time zone DEFAULT NULL::timestamp with time zone)
  RETURNS boolean

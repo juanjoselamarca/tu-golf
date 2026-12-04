@@ -244,9 +244,10 @@ export function useFinalizeGrupo(input: {
     // y eso no se hace a ciegas.
     if (estado === null) { avisarSinServidor(); return }
     // Tarjeta de torneo que cambió de anotador (o volvió con otro turno): no se rellena, ni se envía, ni va al historial.
-    const compuerta = await compuertaDelAnotador(supabase, ronda, {
+    const ctxCompuerta = {
       ...input.anotadorDeLaTarjeta, authUserId, turnoPintado: input.anotadorDeLaTarjeta?.turnoPintado, avisarSinServidor,
-    })
+    }
+    const compuerta = await compuertaDelAnotador(supabase, ronda, ctxCompuerta)
     if (compuerta === 'corta') return
     // Ya cerrada (otro dispositivo, el organizador o el ganador del match): igual que el individual,
     // no se reescriben golpes ni se vuelve a cerrar, pero la tarjeta propia SÍ va al historial
@@ -308,6 +309,10 @@ export function useFinalizeGrupo(input: {
         return
       }
       await subirDrivesAntesDeCerrar(supabase, codigo, 'score_grupo_finalize_drives')
+      // La compuerta otra vez, justo antes del historial: el envío y las marcas tardan varios segundos con mala señal, y
+      // si en ese rato el organizador usó tardíos (o cambió el anotador), el historial guardaría la pantalla vieja y el
+      // reintento la dejaría (`duplicada` conserva la primera). Solo lee en tarjetas de torneo con un anotador.
+      if (!rondaYaCerrada && (await compuertaDelAnotador(supabase, ronda, ctxCompuerta)) === 'corta') return
     }
 
     // Historial: SÓLO la tarjeta de quien anota (`esMiTarjeta`, P0 01-oct-2026).
@@ -397,7 +402,13 @@ export function useFinalizeGrupo(input: {
       jugadorId: ronda.ronda_libre_jugadores[0]?.id, selloTardios: input.anotadorDeLaTarjeta?.selloPintado,
     })
     if (esRechazoPorTardiosUsados(updateErr)) {
-      // El organizador usó tardíos entre la compuerta y el cierre: no cerró. Se repinta y se vuelve a finalizar.
+      // El organizador usó tardíos entre la 2ª compuerta (antes del historial) y este cierre: no cerró. Se repinta y se
+      // vuelve a finalizar. Si la tarjeta propia ya entró al historial, quedó con los valores de antes del uso y el
+      // reintento da `duplicada` (queda la primera): se registra para auditarla. Si lo usó durante el envío, el envío
+      // pudo pisar lo usado (residual documentado en la migración 20261207100000).
+      void captureError(new Error('finalizar_ronda_libre rechazado: tardíos usados'), {
+        level: 'warning', context: 'score_grupo_finalize.tardios_usados', meta: { codigo },
+      })
       addToast({ ...AVISO_FINALIZAR_TARDIOS_USADOS, type: 'info', duration: 7000 })
       haptic([30, 60, 30])
       void input.anotadorDeLaTarjeta?.alUsarseTardios?.()

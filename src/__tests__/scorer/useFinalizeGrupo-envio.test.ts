@@ -12,6 +12,7 @@ import { leerPendientes, leerRechazados, hayPendientes, apartarRechazados } from
 import { contarHoyosPendientes, leerRespaldoPendiente } from '@/lib/ronda/respaldo-local'
 import { AVISO_FINALIZAR_OTRO_ANOTADOR, AVISO_FINALIZAR_TARDIOS_USADOS, AVISO_FINALIZAR_SIN_SERVIDOR, AVISO_RONDA_YA_FINALIZADA, avisoTarjetasNoGuardadas } from '@/components/ronda/finalizar-copy'
 import type { AnotadorVigente } from '@/lib/data/anotador-de-tarjeta'
+import { captureError } from '@/lib/error-tracking'
 
 const push = vi.fn()
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: vi.fn() }) }))
@@ -520,6 +521,33 @@ describe('Finalizar: tardíos que usó el organizador (sello tardios_usados_at)'
     expect(repintar).toHaveBeenCalledTimes(1)
     expect(push).not.toHaveBeenCalled()
     expect(result.current.fin.finalizing).toBe(false)
+    // Se registra: la tarjeta propia pudo entrar al historial con los valores de antes (el reintento da `duplicada`).
+    expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({
+      level: 'warning', context: 'score_grupo_finalize.tardios_usados', meta: { codigo: 'ABC' },
+    }))
+  })
+
+  it('los usa mientras sale el envío: la 2ª lectura (antes del historial) corta, no guarda historial ni cierra y repinta', async () => {
+    const MAS_NUEVO = '2026-12-04T15:00:05+00:00'
+    leerAnotadorVigente.mockResolvedValueOnce(vigente({})).mockResolvedValue(vigente({ tardios_usados_at: MAS_NUEVO }))
+    const { result, repintar } = montarConPantalla({ p1: llena(3), p2: llena(6) }, SELLO)
+    await finalizar(result)
+    expect(saveRondaLibreScores).toHaveBeenCalled()
+    expect(leerAnotadorVigente).toHaveBeenCalledTimes(2)
+    expect(guardarTarjetaEnHistorial).not.toHaveBeenCalled()
+    expect(finalizarRondaLibre).not.toHaveBeenCalled()
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: AVISO_FINALIZAR_TARDIOS_USADOS.title }))
+    expect(repintar).toHaveBeenCalledTimes(1)
+    expect(push).not.toHaveBeenCalled()
+    expect(result.current.fin.finalizing).toBe(false)
+  })
+
+  it('sin señal en la 2ª lectura: «sin servidor», ni historial ni cierre (los golpes ya subieron; reintentar cierra)', async () => {
+    leerAnotadorVigente.mockResolvedValueOnce(vigente({})).mockResolvedValue(null)
+    const { result } = montarConPantalla({ p1: llena(3), p2: llena(6) }, SELLO)
+    await finalizar(result)
+    expect(guardarTarjetaEnHistorial).not.toHaveBeenCalled()
+    expect(finalizarRondaLibre).not.toHaveBeenCalled()
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: AVISO_FINALIZAR_SIN_SERVIDOR.title }))
   })
 })
-
