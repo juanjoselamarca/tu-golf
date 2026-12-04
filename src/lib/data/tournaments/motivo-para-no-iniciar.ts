@@ -19,6 +19,7 @@ import { puedeSalirPorElDiez } from '@/golf/torneo/tarjeta-del-grupo'
 import { excedeRondasDeTorneo } from '@/golf/tournament-rounds'
 import { leerHandicapDeEquipo } from '@/lib/draft/team-config-legacy'
 import { esModoHcpWhs, sinIndiceEnNingunaParte, type InscritoConIndice } from '@/golf/core/compute-player-course-hcp'
+import { ladoDeLaCategoria, ladosDeLaCopa } from './copa'
 
 /** Lo que el motivo necesita de un jugador aprobado. `StartPlayer` lo cumple. */
 export interface JugadorParaIniciar {
@@ -27,6 +28,8 @@ export interface JugadorParaIniciar {
   user_id?: string | null
   player_name?: string | null
   profiles: { name: string } | null
+  /** Su categoría: en una copa por equipos, su equipo (`motivoEquiposDeLaCopa`). */
+  category_id?: string | null
 }
 
 /** Lo que el motivo necesita de un grupo de salida. `StartGroup` lo cumple. */
@@ -56,6 +59,11 @@ export interface TorneoParaIniciarMotivo {
    * WHS (`handicapsDeEquipoDelComite`); sin WHS no hay con qué. `undefined` = no leído: no se bloquea por esto.
    */
   hcpCalcMode?: string | null
+  /**
+   * Las categorías del torneo. En match play, exactamente dos = copa por equipos (`ladosDeLaCopa`): cada match
+   * enfrenta a uno de cada equipo. `undefined` = no leídas: no se bloquea por esto.
+   */
+  categorias?: ReadonlyArray<{ id: string; name: string }>
 }
 
 /** Un torneo de varias rondas no se puede iniciar todavía (ver `motivoParaNoIniciar`). */
@@ -136,6 +144,8 @@ export function motivoParaNoIniciar(
 
   const motivoMatch = motivoGruposDeMatchPlay(format, groups)
   if (motivoMatch) return motivoMatch
+  const motivoEquipos = motivoEquiposDeLaCopa(format, approvedPlayers, groups, torneo.categorias)
+  if (motivoEquipos) return motivoEquipos
 
   // `isTeamFormat` = `isProducerTeamFormat` (teamRounds.ts es su alias).
   if (isTeamFormat(format)) {
@@ -205,6 +215,34 @@ export function motivoGruposDeMatchPlay(format: string | null, groups: GrupoPara
 }
 
 /** El comité escribió el hándicap de algún equipo (solo cuenta en scramble y foursome, donde el equipo tiene uno). */
+/**
+ * Copa por equipos (match play con dos categorías): cada match es uno de un equipo contra uno del otro. Con dos del
+ * mismo equipo (o uno sin equipo) el match no le suma a nadie y la copa queda sin marcador (`copa.ts`): antes eso se
+ * descubría recién en el en vivo, con el torneo ya iniciado.
+ */
+export function motivoEquiposDeLaCopa(
+  format: string | null,
+  approvedPlayers: JugadorParaIniciar[],
+  groups: GrupoParaIniciar[],
+  categorias: ReadonlyArray<{ id: string; name: string }> | undefined,
+): string | null {
+  if (!isMatchPlayFormat(format) || !categorias) return null
+  const lados = ladosDeLaCopa(categorias)
+  if (!lados) return null
+  const porId = new Map(approvedPlayers.map((p) => [p.id, p]))
+  for (const g of conJugadores(groups)) {
+    const jugadores = g.players.map((x) => porId.get(x.player_id)).filter((p): p is JugadorParaIniciar => p != null)
+    const sinEquipo = jugadores.find((p) => ladoDeLaCategoria(p.category_id, lados) == null)
+    if (sinEquipo) return `${playerName(sinEquipo)} no tiene equipo. Elige si juega por ${lados.A.nombre} o por ${lados.B.nombre}.`
+    const ladosDelMatch = jugadores.map((p) => ladoDeLaCategoria(p.category_id, lados))
+    if (jugadores.length === JUGADORES_POR_MATCH && ladosDelMatch[0] === ladosDelMatch[1]) {
+      const equipo = lados[ladosDelMatch[0] as 'A' | 'B'].nombre
+      return `En "${g.name}" juegan dos de ${equipo}. Cada match es uno de ${lados.A.nombre} contra uno de ${lados.B.nombre}.`
+    }
+  }
+  return null
+}
+
 export function hayHandicapDelComite(format: string | null, groups: GrupoParaIniciar[]): boolean {
   return isSharedBallFormat(format) && groups.some((g) => g.handicap_comite != null)
 }

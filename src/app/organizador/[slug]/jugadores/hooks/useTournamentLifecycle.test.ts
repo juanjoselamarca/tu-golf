@@ -110,7 +110,7 @@ function buildArgs(format: string | undefined) {
     },
   ]
 
-  return { tournament, players, groups, gruposCargados: true, setTournamentStatus: vi.fn() }
+  return { tournament, players, groups, gruposCargados: true, categorias: [], setTournamentStatus: vi.fn() }
 }
 
 /**
@@ -138,7 +138,7 @@ function buildArgsSizes(format: string, sizes: number[]) {
     groups.push({ id: `g${gi + 1}`, name: `Equipo ${gi + 1}`, tee_time: null, sort_order: gi, ronda_libre_id: null, players: groupPlayers })
   })
 
-  return { tournament, players, groups, gruposCargados: true, setTournamentStatus: vi.fn() }
+  return { tournament, players, groups, gruposCargados: true, categorias: [], setTournamentStatus: vi.fn() }
 }
 
 // TODO: lógica movida a /api/torneos/[slug]/start/route.ts — reescribir como tests del API
@@ -210,7 +210,7 @@ describe.skip('useTournamentLifecycle.handleStartTournament — productor de equ
         players: [{ id: 'gp1', player_id: 'p1', playerName: 'Invitado Uno' }] },
     ]
     const { result } = renderHook(() =>
-      useTournamentLifecycle({ tournament, players, groups, gruposCargados: true, setTournamentStatus: vi.fn() }),
+      useTournamentLifecycle({ tournament, players, groups, gruposCargados: true, categorias: [], setTournamentStatus: vi.fn() }),
     )
     await act(async () => { await result.current.handleStartTournament() })
 

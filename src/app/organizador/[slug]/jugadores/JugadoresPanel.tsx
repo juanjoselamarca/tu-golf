@@ -135,7 +135,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
     handleCancelTournament, handleCloseTournament,
     handleReopenTournament,
     confirmModalProps: lifecycleModalProps,
-  } = useTournamentLifecycle({ tournament, players, groups, gruposCargados, setTournamentStatus })
+  } = useTournamentLifecycle({ tournament, players, groups, gruposCargados, categorias: categories, setTournamentStatus })
 
   // Alto de la barra fija de acciones; 180 hasta que se mide (primer paint).
   const [altoBarra, setAltoBarra] = useState(180)
@@ -215,7 +215,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   })
 
   const hojaDeInicio = useHojaDeInicio({
-    tournament, players, groups, gruposCargados, courseTees: tees.courseTees, teesCargados: tees.cargados,
+    tournament, players, groups, gruposCargados, courseTees: tees.courseTees, teesCargados: tees.cargados, categorias: categories,
   })
 
   return (

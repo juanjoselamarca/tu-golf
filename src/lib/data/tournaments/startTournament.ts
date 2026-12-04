@@ -58,6 +58,8 @@ export interface StartPlayer extends PlayerForCourseHcp {
   user_id: string | null
   player_name: string | null
   status: string
+  /** En una copa por equipos, su equipo (`motivoEquiposDeLaCopa`). */
+  category_id?: string | null
   profiles: { name: string; indice: number | null } | null
 }
 
@@ -81,7 +83,7 @@ import type { ContextoHcpDeEquipos } from './hcp-al-iniciar'
 
 /** Columnas de `players` que lee el inicio del torneo. */
 export const START_PLAYER_SELECT =
-  'id, user_id, player_name, handicap_at_registration, status, tee_id, genero, ' +
+  'id, user_id, player_name, handicap_at_registration, status, tee_id, genero, category_id, ' +
   'profiles(name, indice), categories(default_tee_color, gender)'
 
 export interface StartGroup {

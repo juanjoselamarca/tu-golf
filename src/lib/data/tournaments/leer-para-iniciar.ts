@@ -82,13 +82,15 @@ export async function leerParaIniciar(
     return { ok: false, status: 409, error: 'Solo se puede iniciar un torneo en borrador o con inscripciones abiertas' }
   }
 
-  const [{ data: rawPlayers, error: pErr }, { groups: allGroups, error: gErr }] = await Promise.all([
+  const [{ data: rawPlayers, error: pErr }, { groups: allGroups, error: gErr }, { data: categorias, error: cErr }] = await Promise.all([
     svc.from('players').select(START_PLAYER_SELECT).eq('tournament_id', torneo.id),
     fetchStartGroups(svc, torneo.id),
+    // Los equipos de una copa (match play con dos categorías): cada match enfrenta a uno de cada uno.
+    svc.from('categories').select('id, name').eq('tournament_id', torneo.id),
   ])
-  // Sin esto, un error de lectura se veía como "0 jugadores" o "0 grupos".
-  if (pErr || gErr) {
-    void captureError(pErr ?? gErr, { context: 'start-tournament.leer', level: 'error', meta: { slug } })
+  // Sin esto, un error de lectura se veía como "0 jugadores" o "0 grupos" (o dejaba iniciar una copa mal armada).
+  if (pErr || gErr || cErr) {
+    void captureError(pErr ?? gErr ?? cErr, { context: 'start-tournament.leer', level: 'error', meta: { slug } })
     return { ok: false, status: 500, error: 'No se pudo leer el torneo. Intenta de nuevo.' }
   }
 
@@ -124,6 +126,7 @@ export async function leerParaIniciar(
       hoyoInicio: torneo.hoyo_inicio,
       totalRounds: torneo.total_rounds,
       hcpCalcMode: torneo.hcp_calc_mode ?? null,
+      categorias: (categorias ?? []) as Array<{ id: string; name: string }>,
     }),
     sinIndice: jugadoresSinIndice(aprobados, torneo.hcp_calc_mode),
   }
