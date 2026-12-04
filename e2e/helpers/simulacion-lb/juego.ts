@@ -1,4 +1,4 @@
-import type { Browser, BrowserContext, Locator, Page } from '@playwright/test'
+import { expect, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -30,8 +30,13 @@ async function tocar(l: Locator, cont: { n: number }) {
 
 /** El panel del organizador va por pestañas (`?paso=`, diseño v26): cada sección vive en la suya. */
 async function irAPaso(p: Page, etiqueta: 'Preparar' | 'Inscritos' | 'Grupos' | 'En juego' | 'Cierre') {
-  await p.getByRole('tab', { name: etiqueta, exact: true }).click()
-  await p.waitForURL(/[?&]paso=/, { timeout: 10_000 }).catch(() => {})
+  const tab = p.getByRole('tab', { name: etiqueta, exact: true })
+  await tab.click()
+  // Esperar ESA pestaña (no cualquier `paso=`: la URL ya traía el de la anterior y el conteo de filas corría antes
+  // del render, sin esperar). Después, su panel visible.
+  await expect(tab).toHaveAttribute('aria-selected', 'true', { timeout: 10_000 })
+  await p.getByRole('tabpanel').waitFor({ timeout: 10_000 })
+  await p.waitForLoadState('networkidle', { timeout: 8_000 }).catch(() => {})
 }
 
 async function crearGrupos(p: Page, b: Bitacora, nombres: string[], horas: Array<string | null> = []) {
