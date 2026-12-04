@@ -41,6 +41,8 @@ import { useHoyosDelTorneo } from './hooks/useHoyosDelTorneo'
 import { ResumenDelTorneo } from './components/ResumenDelTorneo'
 import { SelectorDeHoyos } from './components/SelectorDeHoyos'
 import { TarjetaDelOtroFormato } from './components/TarjetaDelOtroFormato'
+import { SelectorDeEquipoDelAlta } from './components/SelectorDeEquipoDelAlta'
+import { ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 
 import type { Tournament, Category, Player } from './types'
 import { isTeamFormat } from './types'
@@ -61,7 +63,8 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   } = useProfileSearch()
 
   const { showError } = useToast()
-  const [selectedCat] = useState(categories[0]?.id || '')
+  // A qué equipo/categoría entra el alta (antes fijo en la primera: en el Ryder todo invitado quedaba Junior).
+  const [selectedCat, setSelectedCat] = useState(categories[0]?.id || '')
   const [tournamentStatus, setTournamentStatus] = useState(tournament.status)
   const { pestana, irA } = usePestanaDelPanel(tournamentStatus)
   const dosFormatos = useTorneoDosFormatos(tournament.slug, tournamentStatus)
@@ -266,6 +269,12 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
             {tournament.codigo && (
               <TournamentInvitationCard slug={tournament.slug} codigo={tournament.codigo} tournamentName={tournament.name} status={tournamentStatus} portada={portada} />
             )}
+            <SelectorDeEquipoDelAlta
+              categorias={categories}
+              elegida={selectedCat}
+              onElegir={setSelectedCat}
+              etiqueta={isMatchPlayFormat(resolveFormatoJuego(tournament)) && ladosDeLaCopa(categories) ? 'Equipo' : 'Categoría'}
+            />
             <InscribirPlayerForm
               dropdownRef={dropdownRef}
               search={search}
