@@ -313,7 +313,7 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
   /** ¿Ya hay una ronda en pantalla? (la recarga de fondo no toca golpes ni hoyo) */
   const cargadaRef = useRef(false)
   /** Repintado pedido (`repintarDesdeElServidor`): la próxima lectura buena repinta desde el servidor (`MotivoDeRepintado`). */
-  const repintado = usePedidoDeRepintado()
+  const repintado = usePedidoDeRepintado(codigo)
   const { repintando } = repintado
   /** Turno del anotador de la ronda que se pintó (tarjeta de torneo): la página repinta si vuelve con uno mayor. */
   const [turnoPintado, setTurnoPintado] = useState<number | null>(null)
@@ -427,6 +427,7 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
   /** Una vuelta de lectura. Nunca se llama directo: pasa por `cargar`, que no superpone vueltas. */
   const leerUnaVez = useCallback(async (signal: AbortSignal) => {
     {
+      const lectura = repintado.alSalir()
       const c = await cargarDelServidor(codigo, signal)
       // Vuelta vencida (desmontada o `codigo` nuevo): nada de lo leído se aplica (ni navegación ni copia local).
       if (c.tipo === 'cancelada' || signal.aborted) return
@@ -462,11 +463,12 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
         setEleccion(null)
         saveScorerGrupoSnapshot(codigo, c.snap)
         aplicarMetadatos(c.snap)
-        if (repintado.hayPedido()) {
-          // Volvió la tarjeta (o el organizador usó tardíos): sin cola, el respaldo local es de antes y lo del servidor manda.
-          // Con cola (se anotó algo entre medio) no se borra nada: lo pendiente igual va por encima al pintar.
-          // El pedido se suelta DESPUÉS de pintar: si pintar lanza, sigue pedido y el reintento de 15 s lo repite.
-          olvidarRespaldoDeGolpes(codigo)
+        const paso = repintado.hayPedido() ? repintado.alLlegar(lectura) : null
+        if (paso === 'releer') { otraVueltaRef.current = true; setConexion('ok'); return }
+        if (paso) {
+          // Respaldo según el motivo (`usePedidoDeRepintado.alLlegar`). El pedido se suelta DESPUÉS de pintar: si pintar
+          // lanza, sigue pedido y el reintento de 15 s lo repite.
+          if (paso === 'pintar_sin_respaldo') olvidarRespaldoDeGolpes(codigo)
           pintarPrimeraVez(c.ronda, false, c.snap.teamEquipos as EquipoDelScorer[])
           repintado.atendido()
         }

@@ -9,7 +9,7 @@ import { FORMATO_PERSONALIZADO } from '@/golf/formats/personalizado'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { useRondaGrupoData, hoyoInicial } from '@/app/ronda-libre/[codigo]/score-grupo/hooks/useRondaGrupoData'
-import { saveScorerGrupoSnapshot, saveGroupScores, loadScorerGrupoSnapshot, marcarPendientes } from '@/lib/ronda/score-storage'
+import { saveScorerGrupoSnapshot, saveGroupScores, loadScorerGrupoSnapshot, marcarPendientes, confirmarPendientes, loadGroupScores } from '@/lib/ronda/score-storage'
 import { MENSAJE_SCORER_SIN_CONEXION, PLAZO_CARGA_SCORER_MS, REINTENTO_CARGA_MS } from '@/lib/data/ronda-libre-scorer'
 import { useAnotadorDeEquipo } from '@/app/ronda-libre/[codigo]/score-grupo/hooks/useAnotadorDeEquipo'
 import { useTarjetaDeVuelta } from '@/app/ronda-libre/[codigo]/score-grupo/hooks/useTarjetaDeVuelta'
@@ -968,6 +968,38 @@ describe('useRondaGrupoData — el organizador usó tardíos (sello tardios_usad
     rerender({ sello: SELLO })
     await new Promise(r => setTimeout(r, 20))
     expect(codigosDeCarga.length).toBe(lecturas + 1)
+  })
+
+  it('un golpe sale de la cola mientras vuela la lectura del repintado: relee (no pinta el valor viejo) y el respaldo se queda', async () => {
+    carga.valor = conGolpes({ 11: 4, 12: 6 }, null)
+    const { result, rerender } = montar()
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    // El anotador corrige el 12 a 5: respaldo + cola.
+    saveGroupScores('B4F5Y2', { j1: { 11: 4, 12: 5 } })
+    marcarPendientes('B4F5Y2', 'j1', { 12: 5 })
+    // 1ª lectura: la BD de antes del commit del 12 (sigue en 6) con lo usado (13). 2ª: ya con el 12 en 5.
+    const vieja = conGolpes({ 11: 4, 12: 6, 13: 5 }, SELLO)
+    const nueva = conGolpes({ 11: 4, 12: 5, 13: 5 }, SELLO)
+    let n = 0
+    const original = carga.valor
+    Object.defineProperty(carga, 'valor', { get: () => (n++ === 0 ? vieja : nueva), configurable: true })
+    try {
+      const abrir = compuerta()
+      const lecturas = codigosDeCarga.length
+      rerender({ sello: SELLO })
+      await waitFor(() => expect(codigosDeCarga.length).toBe(lecturas + 1))
+      // Llega la confirmación del 12 con la lectura en vuelo: sale de la cola.
+      confirmarPendientes('B4F5Y2', 'j1', { 12: 5 })
+      abrir()
+      await waitFor(() => expect(result.current.selloPintado).toBe(SELLO))
+      expect(codigosDeCarga.length).toBe(lecturas + 2)
+      expect(result.current.scores.j1).toEqual({ 11: 4, 12: 5, 13: 5 })
+      expect(result.current.repintando).toBe(false)
+      // Por tardíos el respaldo del anotador vigente no se borra.
+      expect(loadGroupScores('B4F5Y2').j1?.[12]).toBe(5)
+    } finally {
+      Object.defineProperty(carga, 'valor', { value: original, writable: true, configurable: true })
+    }
   })
 
   it('abierto desde la copia local (sin señal): el sello pintado queda null aunque la copia traiga uno, y repinta al ver el del servidor', async () => {
