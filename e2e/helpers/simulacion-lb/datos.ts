@@ -46,15 +46,18 @@ export const EXTRA_PH = [
 export const ORGANIZADOR = { clave: 'org', nombre: 'Juanjo Sim Organizador', email: `${PREFIJO_EMAIL}org@${DOMINIO}` }
 export const email = (clave: string) => `${PREFIJO_EMAIL}${clave}@${DOMINIO}`
 
-/** Matches del Ryder (1-9): [junior, senior, valor]. El de capitanes vale 2. */
-export const MATCHES: Array<{ id: string; junior: string; senior: string; valor: number; anotador: string }> = [
-  { id: 'M1', junior: 'j1', senior: 's1', valor: 2, anotador: 'j1' }, // Capitanes
-  { id: 'M2', junior: 'j2', senior: 's2', valor: 1, anotador: 's2' },
-  { id: 'M3', junior: 'j3', senior: 's3', valor: 1, anotador: 'j3' },
-  { id: 'M4', junior: 'j4', senior: 's4', valor: 1, anotador: 's4' },
-  { id: 'M5', junior: 'j5', senior: 's5', valor: 1, anotador: 'j5' },
-  { id: 'M6', junior: 'j6', senior: 's6', valor: 1, anotador: 's6' },
+/** Matches del Ryder (1-9): [junior, senior, valor]. El de capitanes vale 2. `hora`: salida del grupo. M3 y M4 salen
+ *  juntos (misma hora) con UN anotador, como en el evento: los dos matches se anotan en una pantalla. */
+export const MATCHES: Array<{ id: string; junior: string; senior: string; valor: number; anotador: string; hora: string }> = [
+  { id: 'M1', junior: 'j1', senior: 's1', valor: 2, anotador: 'j1', hora: '08:00' }, // Capitanes
+  { id: 'M2', junior: 'j2', senior: 's2', valor: 1, anotador: 's2', hora: '08:10' },
+  { id: 'M3', junior: 'j3', senior: 's3', valor: 1, anotador: 'j3', hora: '08:20' },
+  { id: 'M4', junior: 'j4', senior: 's4', valor: 1, anotador: 'j3', hora: '08:20' },
+  { id: 'M5', junior: 'j5', senior: 's5', valor: 1, anotador: 'j5', hora: '08:30' },
+  { id: 'M6', junior: 'j6', senior: 's6', valor: 1, anotador: 's6', hora: '08:40' },
 ]
+/** Matches que se anotan juntos en una pantalla (misma hora y mismo anotador). */
+export const SALIDA_COMPARTIDA = ['M3', 'M4']
 
 /** Parejas del Padre-Hijo (10-18). `comite`: HCP de 18 hoyos que escribe el comité (null = calculado 35/15). La regla es
  *  POR PAREJA (decisión 02-dic): unas con número del comité, otras calculadas. Salidas de 2 parejas, un anotador por salida.
@@ -131,13 +134,13 @@ export async function limpiar(admin: SupabaseClient, log: (s: string) => void = 
 /**
  * Tarjetas prediseñadas del Ryder (gross hoyo a hoyo, 1-9; 'gana-a'/'gana-b' = hoyo concedido). Escenarios:
  * M1 Capitanes (vale 2) llega al último hoyo · M2 termina antes (4&3 o más) · M3 empate AS (mitad del valor) ·
- * M4 hoyo concedido · M5 corrección de un hoyo anterior (se tipea mal y se corrige) · M6 anotador sin señal 3 hoyos.
+ * M4 hoyo concedido y termina 4&3 (sale con M3, que sigue hasta el 9) · M5 corrección de un hoyo anterior (se tipea mal y se corrige) · M6 anotador sin señal 3 hoyos.
  */
 export const TARJETAS_RYDER: Record<string, { junior: Array<number | 'gana-a' | 'gana-b'>; senior: Array<number | 'gana-a' | 'gana-b'>; correccion?: { hoyo: number; mal: number } }> = {
   M1: { junior: [4, 4, 3, 5, 4, 3, 4, 4, 4], senior: [4, 5, 3, 5, 5, 3, 4, 4, 5] },
   M2: { junior: [3, 3, 2, 4, 4, 3, 4, 4, 5], senior: [5, 5, 4, 6, 4, 3, 5, 5, 6] },
   M3: { junior: [5, 4, 4, 6, 4, 3, 5, 4, 6], senior: [5, 5, 4, 6, 5, 3, 5, 4, 6] },
-  M4: { junior: [4, 'gana-b', 3, 5, 4, 3, 4, 4, 5], senior: [5, 'gana-b', 4, 6, 5, 4, 5, 5, 6] },
+  M4: { junior: [4, 'gana-b', 3, 5, 4, 3, 4, 4, 5], senior: [5, 'gana-b', 3, 6, 5, 3, 5, 5, 6] },
   M5: { junior: [6, 5, 4, 7, 5, 4, 6, 5, 7], senior: [4, 4, 3, 5, 4, 3, 4, 4, 5], correccion: { hoyo: 2, mal: 9 } },
   M6: { junior: [5, 5, 4, 6, 5, 4, 5, 5, 6], senior: [6, 6, 4, 7, 6, 4, 6, 6, 7] },
 }

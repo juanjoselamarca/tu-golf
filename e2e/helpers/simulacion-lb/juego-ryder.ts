@@ -47,7 +47,8 @@ async function corregirIndiceEnLaTabla(p: Page, b: Bitacora, clave: string, mome
 /** Ryder: 6 matches de 2, lado Junior/Senior en el panel (#962), Capitanes vale 2, iniciar. */
 export async function armarRyder(p: Page, b: Bitacora, ev: Evento) {
   await p.goto(ev.ryder)
-  await crearGrupos(p, b, MATCHES.map((_, k) => nombreMatch(k)))
+  // Con hora de salida, como en el evento: M3 y M4 comparten la hora (y el anotador) y se anotan en una pantalla.
+  await crearGrupos(p, b, MATCHES.map((_, k) => nombreMatch(k)), MATCHES.map((m) => m.hora))
   await foto(p, '32-ryder-grupos-creados')
   for (const [k, m] of MATCHES.entries()) {
     for (const [clave, lado] of [[m.junior, 'Junior'], [m.senior, 'Senior']] as const) {
