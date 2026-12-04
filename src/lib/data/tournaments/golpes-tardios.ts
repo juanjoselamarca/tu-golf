@@ -1,10 +1,10 @@
 // ─── Capa de datos — hoyos que llegaron tarde (anotador desactivado) ─────────────────────────────────────────────
 //
 // Únicas llamadas del cliente a `golpes_tardios_del_torneo(p_tournament_id)` y
-// `resolver_golpes_tardios(p_ronda_id, p_de_user_id, p_ids, p_usar)` (migración 20261207100000_golpes_tardios_del_torneo;
+// `resolver_golpes_tardios(p_ronda_id, p_de_user_id, p_vistos, p_usar)` (migración 20261207100000_golpes_tardios_del_torneo;
 // contrato: scripts/ci/pruebas-sql/golpes-tardios.sql). Cuando el organizador cambia el anotador de un grupo en plena
 // ronda, lo que anota el teléfono desactivado queda aparte; acá el organizador lo ve y decide: usarlo o descartarlo.
-// Se resuelve SOLO lo que la hoja mostró (`ids`): lo que llegue mientras tanto queda para la próxima. Un hoyo ya dado
+// Se resuelve SOLO lo que la hoja mostró (`vistos`): lo que llegue mientras tanto queda para la próxima. Un hoyo ya dado
 // (CONCEDE) no se reabre: la RPC lo omite, lo informa en `omitidos` y queda pendiente para descartarlo.
 // Usado lo que llegó, se avisa a quienes siguen la tarjeta (el mismo push que un guardado de golpes).
 //
@@ -42,7 +42,8 @@ interface FilaRpc {
   nombre: string | null
   hoyo: number
   golpes: number
-  golpes_actuales: number | null
+  /** El valor crudo de la tarjeta en ese hoyo (lo que la hoja muestra en «Ahora»); null = vacío. */
+  golpes_actuales: unknown
   de_user_id: string
   de_nombre: string | null
   llego_at: string
@@ -73,12 +74,21 @@ export interface HoyoTardio {
   llego: GolpesDeFila[]
 }
 
+/** Un golpe tardío que la hoja mostró y lo que la tarjeta tenía en «Ahora» (crudo, como vino; null = vacío). */
+export interface VistoTardio {
+  id: string
+  actual: unknown
+}
+
 /** Todo lo que un teléfono desactivado dejó en una tarjeta: se usa o se descarta junto. */
 export interface EnvioTardio {
   /** `${rondaId}:${deUserId}`. */
   clave: string
-  /** Los golpes tardíos que la hoja muestra: se resuelven estos y no otros. */
-  ids: string[]
+  /**
+   * Los golpes tardíos que la hoja muestra, con lo que la tarjeta tenía al leer: se resuelven estos y no otros, y
+   * «Usar» no pisa un hoyo cuyo valor cambió desde entonces (vuelve en `cambiados`).
+   */
+  vistos: VistoTardio[]
   rondaId: string
   /** Código de la tarjeta (para avisar a quienes la siguen). */
   codigo: string
@@ -104,7 +114,9 @@ export type ResultadoDeResolver =
       accion: 'usado' | 'descartado' | 'nada'
       /** Hoyos ya dados que no se usaron (quedan pendientes, para descartarlos). */
       omitidos: number[]
-      /** Copy si hubo omitidos; null si se resolvió todo. */
+      /** Hoyos que cambiaron en la tarjeta con la hoja abierta: no se usaron (quedan pendientes, releídos). */
+      cambiados: number[]
+      /** Copy si hubo omitidos o cambiados; null si se resolvió todo. */
       aviso: string | null
     }
   | { estado: 'error'; motivo: MotivoDeError; mensaje: string }
@@ -132,6 +144,17 @@ export function avisoDeHoyosDados(hoyos: readonly number[]): string | null {
   const lista = `${hoyos.slice(0, -1).join(', ')} y ${hoyos[hoyos.length - 1]}`
   return `Los hoyos ${lista} ya se dieron por ganados: no se usaron. Descártalos o corrige los hoyos en la tarjeta.`
 }
+
+/** Lo que no se usó porque cambió en la tarjeta: «El hoyo 7 cambió en la tarjeta: revísalo.» */
+export function avisoDeHoyosCambiados(hoyos: readonly number[]): string | null {
+  if (hoyos.length === 0) return null
+  if (hoyos.length === 1) return `El hoyo ${hoyos[0]} cambió en la tarjeta: revísalo.`
+  const lista = `${hoyos.slice(0, -1).join(', ')} y ${hoyos[hoyos.length - 1]}`
+  return `Los hoyos ${lista} cambiaron en la tarjeta: revísalos.`
+}
+
+const hoyosDe = (v: unknown): number[] =>
+  Array.isArray(v) ? v.filter((h): h is number => typeof h === 'number' && Number.isInteger(h)) : []
 
 function errorDe(error: Pick<PostgrestError, 'code' | 'details'>): { estado: 'error'; motivo: MotivoDeError; mensaje: string } {
   const motivo: MotivoDeError = CODIGOS_SESION_VENCIDA.has(error.code) ? 'sin_sesion'
@@ -196,7 +219,7 @@ export function enviosTardios(filas: readonly FilaRpc[], tarjetas: readonly Tarj
 
     envios.push({
       clave,
-      ids: lista.map(f => f.id),
+      vistos: lista.map(f => ({ id: f.id, actual: f.golpes_actuales ?? null })),
       rondaId: primera.ronda_id,
       codigo: primera.codigo,
       grupoId: primera.grupo_id,
@@ -250,13 +273,14 @@ export async function leerGolpesTardios(
 }
 
 /**
- * Usa (`usar` true) o descarta lo que la hoja mostró (`envio.ids`). Un hoyo ya dado no se usa: vuelve en `omitidos`
- * con su `aviso` y queda pendiente. Equipo terminado: no se aplica nada. Usado algo, avisa a quienes siguen la
+ * Usa (`usar` true) o descarta lo que la hoja mostró (`envio.vistos`). Un hoyo ya dado no se usa: vuelve en `omitidos`
+ * con su `aviso` y queda pendiente. Un hoyo que cambió en la tarjeta desde que la hoja lo leyó tampoco: vuelve en
+ * `cambiados` (la hoja relee y avisa). Equipo terminado: no se aplica nada. Usado algo, avisa a quienes siguen la
  * tarjeta. Nunca lanza; todo error va a `captureError`.
  */
 export async function resolverGolpesTardios(
   supabase: Pick<SupabaseClient, 'rpc'>,
-  envio: Pick<EnvioTardio, 'rondaId' | 'deUserId' | 'ids' | 'codigo'>,
+  envio: Pick<EnvioTardio, 'rondaId' | 'deUserId' | 'vistos' | 'codigo'>,
   usar: boolean,
 ): Promise<ResultadoDeResolver> {
   const meta = { rondaId: envio.rondaId, usar }
@@ -265,7 +289,7 @@ export async function resolverGolpesTardios(
   try {
     ;({ data, error } = await conTimeout(
       supabase.rpc('resolver_golpes_tardios', {
-        p_ronda_id: envio.rondaId, p_de_user_id: envio.deUserId, p_ids: envio.ids, p_usar: usar,
+        p_ronda_id: envio.rondaId, p_de_user_id: envio.deUserId, p_vistos: envio.vistos, p_usar: usar,
       }),
       PLAZO_GOLPES_TARDIOS_MS,
     ))
@@ -279,14 +303,14 @@ export async function resolverGolpesTardios(
     })
     return errorDe(error)
   }
-  const d = (data ?? {}) as { estado?: string; filas?: unknown; omitidos?: unknown }
+  const d = (data ?? {}) as { estado?: string; filas?: unknown; omitidos?: unknown; cambiados?: unknown }
   const estado = d.estado
   if (estado === 'usado' || estado === 'descartado' || estado === 'nada') {
-    const omitidos = Array.isArray(d.omitidos)
-      ? d.omitidos.filter((h): h is number => typeof h === 'number' && Number.isInteger(h))
-      : []
+    const omitidos = hoyosDe(d.omitidos)
+    const cambiados = hoyosDe(d.cambiados)
     if (estado === 'usado' && typeof d.filas === 'number' && d.filas > 0) triggerRoundUpdatePush(envio.codigo)
-    return { estado: 'ok', accion: estado, omitidos, aviso: avisoDeHoyosDados(omitidos) }
+    const avisos = [avisoDeHoyosDados(omitidos), avisoDeHoyosCambiados(cambiados)].filter((a): a is string => a !== null)
+    return { estado: 'ok', accion: estado, omitidos, cambiados, aviso: avisos.length > 0 ? avisos.join(' ') : null }
   }
   void captureError(new Error('resolver_golpes_tardios: respuesta desconocida'), {
     context: 'organizador.golpes-tardios.resolver', meta: { ...meta, estado: estado ?? null },

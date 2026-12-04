@@ -5,7 +5,7 @@ vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => capt
 const triggerRoundUpdatePush = vi.fn()
 vi.mock('@/lib/round-notifications', () => ({ triggerRoundUpdatePush: (...a: unknown[]) => triggerRoundUpdatePush(...a) }))
 
-import { avisoDeHoyosDados, enviosTardios, leerGolpesTardios, resolverGolpesTardios, textoDeGolpes } from './golpes-tardios'
+import { avisoDeHoyosCambiados, avisoDeHoyosDados, enviosTardios, leerGolpesTardios, resolverGolpesTardios, textoDeGolpes } from './golpes-tardios'
 
 const SESION = 'Tu sesión venció. Inicia sesión y vuelve a intentarlo.'
 
@@ -29,7 +29,7 @@ const TARJETAS = [
 ]
 
 beforeEach(() => { captureError.mockClear(); triggerRoundUpdatePush.mockClear(); n = 0 })
-const ENVIO = { rondaId: 'r1', deUserId: 'u-diego', ids: ['gt1', 'gt2'], codigo: 'TARD01' }
+const ENVIO = { rondaId: 'r1', deUserId: 'u-diego', vistos: [{ id: 'gt1', actual: 5 }, { id: 'gt2', actual: null }], codigo: 'TARD01' }
 
 describe('enviosTardios', () => {
   it('arma la hoja del diseño: el hoyo completo, «Ahora» contra «Llegó»', () => {
@@ -40,7 +40,7 @@ describe('enviosTardios', () => {
     ] as never, TARJETAS as never)
     expect(resto).toEqual([])
     expect(e).toMatchObject({
-      clave: 'r1:u-diego', ids: ['gt1', 'gt2', 'gt3'], rondaId: 'r1', codigo: 'TARD01', grupoId: 'g2', grupoNombre: 'Salida 2', deUserId: 'u-diego', deNombre: 'Diego',
+      clave: 'r1:u-diego', vistos: [{ id: 'gt1', actual: 5 }, { id: 'gt2', actual: null }, { id: 'gt3', actual: null }], rondaId: 'r1', codigo: 'TARD01', grupoId: 'g2', grupoNombre: 'Salida 2', deUserId: 'u-diego', deNombre: 'Diego',
       tarjetaEnCurso: true, llegoAt: '2026-12-10T14:05:00Z',
     })
     expect(e.hoyos).toEqual([
@@ -147,19 +147,31 @@ describe('avisoDeHoyosDados', () => {
 })
 
 describe('resolverGolpesTardios', () => {
-  it('manda la tarjeta, el teléfono, los ids que mostró la hoja y si se usa; usado → avisa a quienes la siguen', async () => {
-    const c = cliente({ data: { estado: 'usado', filas: 3, omitidos: [] } })
-    expect(await resolverGolpesTardios(c as never, ENVIO, true)).toEqual({ estado: 'ok', accion: 'usado', omitidos: [], aviso: null })
+  it('manda la tarjeta, el teléfono, lo que mostró la hoja (id y «Ahora») y si se usa; usado → avisa a quienes la siguen', async () => {
+    const c = cliente({ data: { estado: 'usado', filas: 3, omitidos: [], cambiados: [] } })
+    expect(await resolverGolpesTardios(c as never, ENVIO, true)).toEqual({ estado: 'ok', accion: 'usado', omitidos: [], cambiados: [], aviso: null })
     expect(c.rpc).toHaveBeenCalledWith('resolver_golpes_tardios', {
-      p_ronda_id: 'r1', p_de_user_id: 'u-diego', p_ids: ['gt1', 'gt2'], p_usar: true,
+      p_ronda_id: 'r1', p_de_user_id: 'u-diego', p_vistos: [{ id: 'gt1', actual: 5 }, { id: 'gt2', actual: null }], p_usar: true,
     })
     expect(triggerRoundUpdatePush).toHaveBeenCalledWith('TARD01')
   })
 
   it('hoyos dados: vuelven en omitidos con su aviso', async () => {
     const r = await resolverGolpesTardios(cliente({ data: { estado: 'usado', filas: 2, omitidos: [8, 11] } }) as never, ENVIO, true)
-    expect(r).toEqual({ estado: 'ok', accion: 'usado', omitidos: [8, 11], aviso: avisoDeHoyosDados([8, 11]) })
+    expect(r).toEqual({ estado: 'ok', accion: 'usado', omitidos: [8, 11], cambiados: [], aviso: avisoDeHoyosDados([8, 11]) })
     expect(triggerRoundUpdatePush).toHaveBeenCalledTimes(1)
+  })
+
+  it('hoyos que cambiaron en la tarjeta con la hoja abierta: vuelven en cambiados con «El hoyo 7 cambió en la tarjeta: revísalo.»', async () => {
+    const r = await resolverGolpesTardios(cliente({ data: { estado: 'usado', filas: 1, omitidos: [], cambiados: [7] } }) as never, ENVIO, true)
+    expect(r).toEqual({ estado: 'ok', accion: 'usado', omitidos: [], cambiados: [7], aviso: 'El hoyo 7 cambió en la tarjeta: revísalo.' })
+  })
+
+  it('dados y cambiados a la vez: los dos avisos', async () => {
+    const r = await resolverGolpesTardios(cliente({ data: { estado: 'usado', filas: 0, omitidos: [8], cambiados: [7, 9] } }) as never, ENVIO, true)
+    expect(r).toMatchObject({ omitidos: [8], cambiados: [7, 9], aviso: `${avisoDeHoyosDados([8])} ${avisoDeHoyosCambiados([7, 9])}` })
+    expect(avisoDeHoyosCambiados([7, 9])).toBe('Los hoyos 7 y 9 cambiaron en la tarjeta: revísalos.')
+    expect(avisoDeHoyosCambiados([])).toBeNull()
   })
 
   it('usado sin filas aplicadas (todo omitido): no avisa a nadie', async () => {
@@ -169,7 +181,7 @@ describe('resolverGolpesTardios', () => {
 
   it.each(['descartado', 'nada'] as const)('%s → ok, sin avisar', async (estado) => {
     expect(await resolverGolpesTardios(cliente({ data: { estado, filas: 0, omitidos: [] } }) as never, ENVIO, false))
-      .toEqual({ estado: 'ok', accion: estado, omitidos: [], aviso: null })
+      .toEqual({ estado: 'ok', accion: estado, omitidos: [], cambiados: [], aviso: null })
     expect(triggerRoundUpdatePush).not.toHaveBeenCalled()
   })
 
