@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useNavegarDelMotor, type OpcionesDelMotor } from './navegar-del-motor'
 import { useRefreshOnResume } from '@/hooks/ronda/useRefreshOnResume'
 import { useHoleNavigation } from '@/hooks/ronda/useHoleNavigation'
 import { useBeforeUnloadWarning } from '@/hooks/ronda/useBeforeUnloadWarning'
@@ -49,8 +49,8 @@ const SIN_JUGADORES: Jugador[] = []
  * hoyo en pantalla, retiros, timba, cierre. Sin render: la vista es `VistaDelScorerDeGrupo`. Un motor por código:
  * quien lo monte con otro `codigo` lo monta de cero (key), para no mezclar golpes entre rondas.
  */
-export function useMotorDeTarjeta(codigo: string) {
-  const router = useRouter()
+export function useMotorDeTarjeta(codigo: string, opciones: OpcionesDelMotor = {}) {
+  const navegar = useNavegarDelMotor(opciones.navegar)
 
   const {
     ronda, loading, loadError, currentHole, setCurrentHole,
@@ -58,9 +58,9 @@ export function useMotorDeTarjeta(codigo: string) {
     teamEquipos, setTeamEquipos, anotadorNombre, authUserId, conexion, golpesSinSubir,
     unCelularPorEquipo, equiposDeOtroCelular, eleccion, recargar, recargarTrasDejarEquipo, torneo,
     turnoPintado, selloPintado, repintando, repintarDesdeElServidor,
-  } = useRondaGrupoData(codigo)
+  } = useRondaGrupoData(codigo, opciones)
   // Un celular por equipo: elegir equipo, liberar uno de otro celular y no pisar nunca lo suyo.
-  const anotador = useAnotadorDeEquipo({ codigo, recargar, recargarTrasDejarEquipo })
+  const anotador = useAnotadorDeEquipo({ codigo, recargar, recargarTrasDejarEquipo, navegar })
   const porCelular = useMemo(
     () => unCelularPorEquipo ? { ajenos: equiposDeOtroCelular, alPerderEquipo: () => { void recargar() } } : undefined,
     [unCelularPorEquipo, equiposDeOtroCelular, recargar],
@@ -104,8 +104,8 @@ export function useMotorDeTarjeta(codigo: string) {
     useGrupoScoreSave({ ronda, codigo, currentHole, setScores, scoresRef, parMap, teamEquipos, unCelularPorEquipo: porCelular, fueraDelHoyo, alFaltarUnJugador: recargar, anotador: anotadorDeLaTarjeta })
   // La ronda se borró mientras se anotaba: el guardado ya avisó y limpió la copia local.
   useEffect(() => {
-    if (rondaNoExiste) router.push('/dashboard')
-  }, [rondaNoExiste, router])
+    if (rondaNoExiste) navegar('/dashboard', { motivo: 'borrada' })
+  }, [rondaNoExiste, navegar])
   // Con servidor (al abrir o al reconectar), enviar lo que quedó sólo en el teléfono.
   useEnviarAlReconectar({ loading, conexion, hasUnsaved, golpesSinSubir, enviar: saveAllScores })
   // Match play: mismo cálculo que el scorer individual y el historial (`matchDeLaRonda`).
@@ -150,7 +150,7 @@ export function useMotorDeTarjeta(codigo: string) {
   // Equipos de club en neto: el hándicap del club se escribe en la ronda; cerrar lo exige.
   const handicap = useHandicapDeEquipo({ ronda, codigo, authUserId, setTeamEquipos, recargar })
   const { finalizeRound, finalizing, historialPendiente, confirmFinalize, setConfirmFinalize, discardRound, discarding, descarteCerrado, showDiscardConfirm, setShowDiscardConfirm, cierreEnCurso } =
-    useFinalizeGrupo({ handicap, recargar, torneo, anotadorDeLaTarjeta: anotadorDelCierre,
+    useFinalizeGrupo({ handicap, recargar, torneo, anotadorDeLaTarjeta: anotadorDelCierre, navegar,
       ronda, codigo, hoyos: ordenHoyos, scores, setScores, parMap, teamEquipos, completarEquiposConPar, matchResult,
       authUserId, enviarPendientes: saveAllScores, fuera: fueraSkins, retirosDelTorneo: retiro.deTorneo ? retiro.retiros : undefined,
       // Timba y Skins: al cerrar no se inventan pares (solo el hoyo en pantalla, si alguien lo anotó) ni desde un retiro.
@@ -161,12 +161,12 @@ export function useMotorDeTarjeta(codigo: string) {
     ronda, codigo, hoyos: ordenHoyos, teamEquipos, authUserId, hoyoEnPantalla: currentHole,
     // `par` es el del hoyo en pantalla (`useGrupoScoreboard`, más abajo): se lee al tocar, no al renderizar.
     confirmarHoyoEnPantalla: () => confirmarHoyo(currentHole, par), completarEquiposConPar, enviarPendientes: saveAllScores, cierreEnCurso, recargar,
-    handicap, anotadorDeLaTarjeta: anotadorDelCierre,
+    handicap, anotadorDeLaTarjeta: anotadorDelCierre, navegar,
   })
   const cerrando = finalizing || terminando
   // La tarjeta ya no es de este teléfono: con la ronda cerrada se queda en su pantalla (dice qué no entró).
   useIrAlResultadoSiCerrada({
-    rondaCerrada, finalizing: cerrando || tarjeta.estado !== 'anota', codigo, torneo, historialPendiente, ronda, userId: authUserId, scores, equipos: teamEquipos,
+    rondaCerrada, finalizing: cerrando || tarjeta.estado !== 'anota', codigo, torneo, historialPendiente, ronda, userId: authUserId, scores, equipos: teamEquipos, navegar,
   })
   // Con el aviso de sesión, "Iniciar sesión" navega a propósito y los golpes quedan en el teléfono: sin advertencia.
   useBeforeUnloadWarning(hasUnsaved && !sesionPerdida)

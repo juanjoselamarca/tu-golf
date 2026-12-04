@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import type React from 'react'
-import { useRouter } from 'next/navigation'
+import { useNavegarDelMotor, type NavegarDelMotor } from './navegar-del-motor'
 import { createClient } from '@/lib/supabase'
 import { addToast } from '@/hooks/useToast'
 import { captureError } from '@/lib/error-tracking'
@@ -64,9 +64,10 @@ export function useTerminarEquipo(input: {
   handicap: Pick<HandicapDeEquipo, 'pedirSiFalta' | 'abrir'>
   /** Igual que en Finalizar (`compuertaDelAnotador`). Hoy no se cruza: un celular por equipo es sin `admin_mode`. */
   anotadorDeLaTarjeta?: AnotadorDelCierre
+  navegar?: NavegarDelMotor
 }): TerminarEquipo {
   const { ronda, codigo, hoyos, teamEquipos, authUserId, hoyoEnPantalla, cierreEnCurso } = input
-  const router = useRouter()
+  const navegar = useNavegarDelMotor(input.navegar)
   const [terminando, setTerminando] = useState(false)
   const [confirmarTerminar, setConfirmarTerminar] = useState(false)
 
@@ -110,7 +111,7 @@ export function useTerminarEquipo(input: {
   const terminarUnaVez = async (ronda: RondaLibre, nav: { navegando: boolean }): Promise<void> => {
     const irA = (destino: string) => {
       nav.navegando = true
-      router.push(destino)
+      navegar(destino, { motivo: 'cierre' })
     }
     const avisarSinServidor = () => addToast({ ...AVISO_TERMINAR_SIN_SERVIDOR, type: 'error', duration: 7000 })
     if (!authUserId) { avisarSinServidor(); return }
