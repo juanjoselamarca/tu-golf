@@ -132,8 +132,15 @@ const SIN_RIVAL = '—'
 interface GrupoDelTorneo {
   id: string
   name: string
+  /** Orden del panel (Match 1, 2, …): la copa lista los matches en ese orden, no en el que devuelve la base. */
+  sort_order?: number | null
   ronda_libre_id: string | null
   tournament_group_players: Array<{ player_id: string; jugador_ronda_id?: string | null }> | null
+}
+
+/** Los grupos en el orden del panel: `sort_order` y, a igual orden (o sin él), el id, para que dos lecturas coincidan. */
+function ordenDelPanel<G extends GrupoDelTorneo>(grupos: readonly G[]): G[] {
+  return [...grupos].sort((x, y) => (x.sort_order ?? 0) - (y.sort_order ?? 0) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0))
 }
 
 /** Las dos categorías como lados (por nombre: Junior antes que Senior). null si no son exactamente dos. */
@@ -160,7 +167,7 @@ export async function armarCopaDelTorneo(
   torneo: { id: string; categories: ReadonlyArray<{ id: string; name: string }> | null; tournament_groups: readonly GrupoDelTorneo[] | null },
   leerIndices: LeerIndicesDePerfil | null,
 ): Promise<CopaEnVivo> {
-  const grupos = (torneo.tournament_groups ?? []).filter((g) => g.ronda_libre_id)
+  const grupos = ordenDelPanel((torneo.tournament_groups ?? []).filter((g) => g.ronda_libre_id))
   const rondaIds = grupos.map((g) => g.ronda_libre_id as string)
   if (rondaIds.length === 0) {
     const sinGrupos = ladosDeLaCopa(torneo.categories ?? [])
