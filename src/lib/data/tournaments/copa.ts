@@ -26,6 +26,7 @@ import { buildMatchResult } from '@/lib/ronda/match'
 import { cargarRondaLibreEnVivo } from '@/lib/data/ronda-libre'
 import type { LeerIndicesDePerfil } from '@/lib/data/indices-de-perfil-lectura'
 import { leerValoresDeLaCopa } from '@/lib/data/tournaments/valor-en-copa'
+import { compararComoElPanel } from '@/lib/data/tournaments/orden-de-grupos'
 
 /** Estado de la tarjeta que cierra el match (la ronda libre se finalizó). */
 export const ESTADO_TARJETA_CERRADA = 'finalizada'
@@ -138,9 +139,9 @@ interface GrupoDelTorneo {
   tournament_group_players: Array<{ player_id: string; jugador_ronda_id?: string | null }> | null
 }
 
-/** Los grupos en el orden del panel: `sort_order` y, a igual orden (o sin él), el id, para que dos lecturas coincidan. */
+/** Los grupos en el orden del panel (`compararComoElPanel`), para que el en vivo y el panel coincidan. */
 function ordenDelPanel<G extends GrupoDelTorneo>(grupos: readonly G[]): G[] {
-  return [...grupos].sort((x, y) => (x.sort_order ?? 0) - (y.sort_order ?? 0) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0))
+  return [...grupos].sort(compararComoElPanel)
 }
 
 /** Las dos categorías como lados (por nombre: Junior antes que Senior). null si no son exactamente dos. */
