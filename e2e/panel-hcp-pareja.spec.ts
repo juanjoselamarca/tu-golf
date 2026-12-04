@@ -77,7 +77,7 @@ test('el comité fija y suelta el HCP de una pareja, y el inicio lo respeta por 
   const errores: string[] = []
   page.on('pageerror', (e) => errores.push(e.message))
   const capturas = process.env.CAPTURAS_DIR
-  await page.goto(`/organizador/${slug}/jugadores`)
+  await page.goto(`/organizador/${slug}/jugadores?paso=grupos`)
   expect(page.url()).not.toContain('/login')
 
   const perez = page.getByLabel('Hándicap de Los Pérez (18 hoyos)')

@@ -10,12 +10,16 @@ const TEES_PROPIOS = [
   { id: 't-azul', nombre: 'Azul', rating: 70.3, slope: 129, yardaje_total: 6573 },
   { id: 't-rojo', nombre: 'Rojo', rating: 69.8, slope: 115, yardaje_total: 5240 },
 ]
+const HOYOS = [{ numero: 1, par: 4, stroke_index: 1 }]
+const estado = { fallaTees: false }
 vi.mock('@/lib/supabase', () => ({
   createClient: () => ({
     from: (tabla: string) => ({
       select: () => ({
         eq: () => ({
-          order: () => ({ order: () => Promise.resolve({ data: TEES_PROPIOS, error: null }) }),
+          order: () => (tabla === 'course_holes'
+            ? Promise.resolve({ data: HOYOS, error: null })
+            : { order: () => (estado.fallaTees ? Promise.resolve({ data: null, error: { message: 'timeout' } }) : Promise.resolve({ data: TEES_PROPIOS, error: null })) }),
           maybeSingle: () => Promise.resolve({ data: tabla === 'courses' ? { id: 'c1', nombre: 'Club', fedegolf_club_id: null } : null, error: null }),
         }),
       }),
@@ -27,7 +31,7 @@ vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 
 import { useTees } from './useTees'
 
-beforeEach(() => { fetchMock.mockReset() })
+beforeEach(() => { fetchMock.mockReset(); estado.fallaTees = false })
 
 describe('useTees', () => {
   it('LB-24: con la ficha sin variante de género, solo los tees propios (sin ir a buscar hermanos)', async () => {
@@ -70,5 +74,23 @@ describe('useTees', () => {
     })
     expect(thrown).toBeDefined()
     expect(result.current.errors.has('p1')).toBe(true)
+  })
+
+  it('trae el catálogo de hoyos junto con los tees (el par de 18 del motor)', async () => {
+    const { result } = renderHook(() => useTees({ slug: 'abc', courseId: 'c1' }))
+    await waitFor(() => expect(result.current.cargados).toBe(true))
+    expect(result.current.catalogo).toEqual(HOYOS)
+  })
+
+  it('si la lectura falla lo dice, y reintentar la vuelve a pedir', async () => {
+    estado.fallaTees = true
+    const { result } = renderHook(() => useTees({ slug: 'abc', courseId: 'c1' }))
+    await waitFor(() => expect(result.current.errorAlCargar).toBe(true))
+    expect(result.current.cargados).toBe(false)
+    estado.fallaTees = false
+    act(() => result.current.reintentar())
+    await waitFor(() => expect(result.current.cargados).toBe(true))
+    expect(result.current.errorAlCargar).toBe(false)
+    expect(result.current.courseTees).toHaveLength(2)
   })
 })

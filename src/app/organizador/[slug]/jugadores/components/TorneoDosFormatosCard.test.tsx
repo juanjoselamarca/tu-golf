@@ -57,8 +57,8 @@ describe('TorneoDosFormatosCard', () => {
     const d = dos({
       vinculo: {
         id: 'e1', slug: 'lb-open-x', nombre: 'LB Open', compartible: false,
-        primero: { id: 't1', slug: 'ryder', name: 'Ryder', status: 'open' },
-        segundo: { id: 't2', slug: 'ph', name: 'Padre-Hijo', status: 'draft' },
+        primero: { id: 't1', slug: 'ryder', name: 'Ryder', status: 'open', formato_juego: 'match_play', hole_count: 9, hoyo_inicio: 1 },
+        segundo: { id: 't2', slug: 'ph', name: 'Padre-Hijo', status: 'draft', formato_juego: 'scramble', hole_count: 9, hoyo_inicio: 10 },
       },
     })
     render(<TorneoDosFormatosCard dos={d} tournamentName="Ryder" />)
@@ -78,8 +78,8 @@ describe('TorneoDosFormatosCard', () => {
     const d = dos({
       vinculo: {
         id: 'e1', slug: 'lb-open-x', nombre: 'LB Open', compartible: true,
-        primero: { id: 't1', slug: 'ryder', name: 'Ryder', status: 'open' },
-        segundo: { id: 't2', slug: 'ph', name: 'Padre-Hijo', status: 'open' },
+        primero: { id: 't1', slug: 'ryder', name: 'Ryder', status: 'open', formato_juego: null, hole_count: 18, hoyo_inicio: 1 },
+        segundo: { id: 't2', slug: 'ph', name: 'Padre-Hijo', status: 'open', formato_juego: null, hole_count: 18, hoyo_inicio: 1 },
       },
     } as Partial<Dos>)
     render(<TorneoDosFormatosCard dos={d} tournamentName="Ryder" />)
@@ -92,8 +92,8 @@ describe('TorneoDosFormatosCard', () => {
 
   const VINCULO = {
     id: 'e1', slug: 'lb-open-x', nombre: 'LB Open', compartible: true,
-    primero: { id: 't1', slug: 'ryder', name: 'Ryder', status: 'open' },
-    segundo: { id: 't2', slug: 'ph', name: 'Padre-Hijo', status: 'open' },
+    primero: { id: 't1', slug: 'ryder', name: 'Ryder', status: 'open', formato_juego: null, hole_count: 18, hoyo_inicio: 1 },
+    segundo: { id: 't2', slug: 'ph', name: 'Padre-Hijo', status: 'open', formato_juego: null, hole_count: 18, hoyo_inicio: 1 },
   }
 
   it('cambiar nombre: Enter guarda; si falla el formulario sigue abierto', async () => {

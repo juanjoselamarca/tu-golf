@@ -1,0 +1,161 @@
+// src/lib/data/tournaments/lista-de-chequeo-de-inicio.ts
+//
+// La hoja «Iniciar torneo» del panel (diseño v26): qué está listo y qué falta antes de iniciar, ítem por ítem. No
+// define ninguna regla nueva: compone los predicados de `motivo-para-no-iniciar.ts`, que es la fuente única de lo
+// que bloquea (la usa también la ruta de inicio). Invariante, con test: `motivoParaNoIniciar(...) === null` ⇔
+// ningún ítem bloquea. Lo que el motivo frena y no tiene ítem propio cae en «otro», con el mismo texto del motivo.
+//
+// Módulo PURO, como el motivo: lo usa el cliente.
+
+import { inscritoAprobado } from '@/golf/tournament-status'
+import { isMatchPlayFormat, isTeamFormat } from '@/golf/formats'
+import { motivoTamanoDeEquipo } from '@/golf/torneo/gestion-en-juego'
+import type { InscritoConIndice } from '@/golf/core/compute-player-course-hcp'
+import {
+  avisoSinIndice,
+  jugadoresSinGrupo,
+  jugadoresSinIndice,
+  listaCorta,
+  motivoAnotadores,
+  motivoGruposDeMatchPlay,
+  motivoParaNoIniciar,
+  motivoSinGrupo,
+  ningunGrupoConAnotador,
+  playerName,
+  soloAprobados,
+  type GrupoParaIniciar,
+  type JugadorParaIniciar,
+  type TorneoParaIniciarMotivo,
+} from './motivo-para-no-iniciar'
+
+/** La pestaña del panel donde se arregla un ítem (`PestanaDelPanel`; acá como texto para no depender de la UI). */
+export type PasoDondeSeArregla = 'inscritos' | 'grupos'
+
+export type ClaveDeChequeo = 'indice_y_tee' | 'todos_en_salida' | 'matches_completos' | 'anotador' | 'otro'
+
+export interface ItemDeChequeo {
+  clave: ClaveDeChequeo
+  /** Listo. */
+  ok: boolean
+  /** Pendiente que impide iniciar (un pendiente que no bloquea es un aviso). */
+  bloquea: boolean
+  /** La línea corta del ítem. */
+  titulo: string
+  /** Qué falta, con nombres; null si está listo. */
+  detalle: string | null
+  /** Dónde se arregla; null si no hay un lugar en el panel («otro»). */
+  pestana: PasoDondeSeArregla | null
+}
+
+export interface ListaDeChequeoDeInicio {
+  items: ItemDeChequeo[]
+  /** El motivo de la fuente única (`motivoParaNoIniciar`), o null si se puede iniciar. */
+  motivo: string | null
+  /** «12 jugadores · 6 matches». */
+  resumen: string
+  /** Ids de los aprobados sin índice que la hoja nombra: la ruta de inicio no vuelve a pedir confirmarlos. */
+  sinIndiceIds: string[]
+}
+
+type Inscrito = JugadorParaIniciar & InscritoConIndice & { status: string }
+
+interface Args {
+  /** Formato RESUELTO (`resolveFormatoJuego`). */
+  format: string | null
+  /** TODOS los inscritos, con su `status` (se filtran a aprobados como en la ruta). */
+  players: Inscrito[]
+  groups: GrupoParaIniciar[]
+  teamConfig?: unknown
+  torneo?: TorneoParaIniciarMotivo
+  hcpCalcMode?: string | null
+  /** Ids de los aprobados sin tee resuelto (la cancha tiene tees y ninguno le calza). No bloquea. */
+  sinTeeIds?: readonly string[]
+}
+
+const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`
+
+export function listaDeChequeoDeInicio({
+  format, players, groups, teamConfig, torneo = {}, hcpCalcMode, sinTeeIds = [],
+}: Args): ListaDeChequeoDeInicio {
+  const aprobados = players.filter((p) => inscritoAprobado(p.status))
+  const grupos = soloAprobados(groups, aprobados)
+  const motivo = motivoParaNoIniciar(format, aprobados, grupos, teamConfig, torneo)
+  const conJugadores = grupos.filter((g) => g.players.length > 0)
+  const esMatch = isMatchPlayFormat(format)
+  const esEquipo = isTeamFormat(format)
+
+  const items: ItemDeChequeo[] = []
+
+  // Índice y tee: avisa, nunca bloquea (decisión 16-nov: sin índice juega con 0 y se confirma al iniciar).
+  const sinIndice = jugadoresSinIndice(aprobados, hcpCalcMode)
+  const sinTee = aprobados.filter((p) => sinTeeIds.includes(p.id))
+  const faltas = [
+    // El mismo aviso de la confirmación de inicio (WHS: «jugará con índice 0»; raw: «su neto puede salir mal»).
+    avisoSinIndice(sinIndice, hcpCalcMode),
+    sinTee.length > 0 ? `Sin tee: ${listaCorta(sinTee.map(playerName))}.` : null,
+  ].filter((x): x is string => x != null)
+  items.push({
+    clave: 'indice_y_tee',
+    ok: faltas.length === 0,
+    bloquea: false,
+    titulo: faltas.length === 0 ? 'Índice y tee de todos' : 'Falta índice o tee',
+    detalle: faltas.length === 0 ? null : faltas.join(' '),
+    pestana: 'inscritos',
+  })
+
+  const sinGrupo = jugadoresSinGrupo(aprobados, grupos)
+  items.push({
+    clave: 'todos_en_salida',
+    ok: sinGrupo.length === 0,
+    bloquea: sinGrupo.length > 0,
+    titulo: sinGrupo.length === 0 ? 'Todos en una salida' : plural(sinGrupo.length, 'jugador sin salida', 'jugadores sin salida'),
+    detalle: sinGrupo.length === 0 ? null : listaCorta(sinGrupo.map(playerName)),
+    // Las salidas se arman en «Grupos», no en la lista de inscritos.
+    pestana: 'grupos',
+  })
+
+  // Matches (match play) o equipos (formatos de equipo): el mismo predicado que el motivo, con el mismo filtro.
+  const motivoArmado = esMatch ? motivoGruposDeMatchPlay(format, grupos) : esEquipo ? motivoTamanoDeEquipo(format, grupos) : null
+  if (esMatch || esEquipo) {
+    const n = conJugadores.length
+    const nombre = esMatch ? ['match completo', 'matches completos'] : ['equipo completo', 'equipos completos']
+    items.push({
+      clave: 'matches_completos',
+      ok: motivoArmado == null && n > 0,
+      bloquea: motivoArmado != null,
+      // Sin ninguno armado, «0 matches completos» confunde: se dice que falta armarlos.
+      titulo: motivoArmado != null ? (esMatch ? 'Matches incompletos' : 'Equipos incompletos')
+        : n === 0 ? (esMatch ? 'Sin matches armados' : 'Sin equipos armados')
+        : plural(n, nombre[0], nombre[1]),
+      detalle: motivoArmado,
+      pestana: 'grupos',
+    })
+  }
+
+  const motivoAnotador = motivoAnotadores(aprobados, grupos, torneo.organizerId)
+  const ninguno = ningunGrupoConAnotador(grupos)
+  items.push({
+    clave: 'anotador',
+    ok: motivoAnotador == null && !ninguno,
+    bloquea: motivoAnotador != null,
+    titulo: motivoAnotador != null ? 'Falta anotador' : ninguno ? 'Sin anotador' : 'Anotador en cada grupo',
+    detalle: motivoAnotador ?? (ninguno ? 'Cada jugador anota su tarjeta.' : null),
+    pestana: 'grupos',
+  })
+
+  // Lo que el motivo frena y ningún ítem cubre (varias rondas, hoyo de salida, mínimo de jugadores, hándicap de
+  // equipo, tarjeta incompleta): va tal cual, para que la hoja nunca deje iniciar lo que la ruta rechaza.
+  const cubiertos = new Set(items.filter((i) => i.bloquea).map((i) => i.detalle))
+  if (sinGrupo.length > 0) cubiertos.add(motivoSinGrupo(sinGrupo))
+  if (motivo != null && !cubiertos.has(motivo)) {
+    items.push({ clave: 'otro', ok: false, bloquea: true, titulo: 'Falta un paso', detalle: motivo, pestana: null })
+  }
+
+  const unidad = esMatch ? ['match', 'matches'] : esEquipo ? ['equipo', 'equipos'] : ['grupo', 'grupos']
+  return {
+    items,
+    motivo,
+    resumen: `${plural(aprobados.length, 'jugador', 'jugadores')} · ${plural(conJugadores.length, unidad[0], unidad[1])}`,
+    sinIndiceIds: sinIndice.map((j) => j.id),
+  }
+}

@@ -4,7 +4,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Bitacora, evidenciaDir, foto, type Evento } from './base'
 import { jugador, limpiar, MATCHES, PAREJAS, SALIDA_COMPARTIDA } from './datos'
-import { nombreMatch, nombrePareja, pasarTarjeta, slugDe, toques } from './comun'
+import { irAPaso, nombreMatch, nombrePareja, pasarTarjeta, slugDe, toques } from './comun'
 import { jugarMatch } from './juego-ryder'
 import { jugarSalidaRyder } from './salida-de-copa'
 import { jugarSalida } from './juego-ph'
@@ -66,6 +66,7 @@ export async function jugarTodo(browser: Browser, b: Bitacora, ev: Evento, org: 
 export async function cierre(p: Page, b: Bitacora, ev: Evento) {
   for (const [k, url] of [['ryder', ev.ryder], ['ph', ev.ph]] as const) {
     await p.goto(url)
+    await irAPaso(p, 'Cierre')
     await p.waitForTimeout(2500)
     await foto(p, `90-${k}-antes-de-cerrar`)
     const cerrar = p.getByRole('button', { name: 'Cerrar torneo' })

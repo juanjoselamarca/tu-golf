@@ -1,4 +1,4 @@
-import type { BrowserContext, Locator, Page } from '@playwright/test'
+import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { Bitacora, foto, type Evento } from './base'
 import { jugador, MATCHES, PAREJAS } from './datos'
 
@@ -30,6 +30,23 @@ export async function tocar(l: Locator, cont: { n: number }) {
   cont.n++
 }
 
+/** El panel del organizador va por pestañas (`?paso=`, diseño v26): cada sección vive en la suya. */
+export async function irAPaso(p: Page, etiqueta: 'Preparar' | 'Inscritos' | 'Grupos' | 'En juego' | 'Cierre') {
+  const tab = p.getByRole('tab', { name: etiqueta, exact: true })
+  await tab.click()
+  // Esperar ESA pestaña (no cualquier `paso=`: la URL ya traía el de la anterior y el conteo de filas corría antes
+  // del render, sin esperar). Después, su panel visible.
+  await expect(tab).toHaveAttribute('aria-selected', 'true', { timeout: 10_000 })
+  await p.getByRole('tabpanel').waitFor({ timeout: 10_000 })
+}
+
+/** v26: el equipo, el grupo y WD/DQ viven al abrir la fila del inscrito («Opciones de X»). */
+export async function abrirFila(p: Page, nombre: string) {
+  const boton = p.getByRole('button', { name: `Opciones de ${nombre}`, exact: true })
+  if (!(await boton.count())) return
+  if ((await boton.getAttribute('aria-expanded')) !== 'true') await boton.click()
+}
+
 export async function crearGrupos(p: Page, b: Bitacora, nombres: string[], horas: Array<string | null> = []) {
   for (const [k, n] of nombres.entries()) {
     // «Hora de salida (opc.)»: el input no tiene nombre accesible (hallazgo a11y); va justo después del nombre. Con la
@@ -43,8 +60,8 @@ export async function crearGrupos(p: Page, b: Bitacora, nombres: string[], horas
 }
 
 export async function asignarGrupo(p: Page, b: Bitacora, clave: string, grupo: string) {
-  const fila = p.getByRole('row', { name: new RegExp(jugador(clave).nombre) })
-  const sel = fila.getByRole('combobox').last()
+  await abrirFila(p, jugador(clave).nombre)
+  const sel = p.getByRole('combobox', { name: `Grupo de ${jugador(clave).nombre}`, exact: true })
   if (!(await sel.count())) { b.hallazgo({ sev: 'P1', rol: 'organizador', que: `sin selector de grupo para ${jugador(clave).nombre}` }); return }
   await sel.selectOption({ label: grupo }).catch((e) => b.log(`asignar ${clave}: ${e}`))
   await p.waitForTimeout(700)
@@ -70,14 +87,22 @@ export async function asignarTees(p: Page, b: Bitacora, claves: string[], torneo
 }
 
 export async function iniciar(p: Page, b: Bitacora, nombre: string): Promise<string> {
-  const motivo = (await p.getByRole('status').allTextContents()).join(' | ')
-  const iniciarBtn = p.getByRole('button', { name: /^Iniciar torneo/ })
-  b.log(`${nombre}: iniciar habilitado=${await iniciarBtn.isEnabled()} motivo=${motivo}`)
-  if (await iniciarBtn.isEnabled()) {
-    await iniciarBtn.click()
-    await p.getByRole('button', { name: 'Iniciar torneo', exact: true }).click()
+  // «Iniciar torneo (N jugadores)» abre la hoja que revisa qué falta (v26); su botón «Iniciar torneo» es la confirmación.
+  await p.getByRole('button', { name: /^Iniciar torneo \(/ }).click()
+  const hoja = p.getByRole('dialog', { name: 'Iniciar torneo' })
+  await hoja.getByText(/jugador/).first().waitFor({ timeout: 20_000 }).catch(() => {})
+  const confirmar = hoja.getByRole('button', { name: 'Iniciar torneo', exact: true })
+  const habilitado = await confirmar.isEnabled()
+  const motivo = habilitado ? '' : (await hoja.innerText()).replace(/\s+/g, ' ')
+  b.log(`${nombre}: iniciar habilitado=${habilitado} hoja=${motivo}`)
+  if (habilitado) {
+    await confirmar.click()
+    // Si el servidor ve un sin índice que la hoja no mostró, vuelve a preguntar con el modal de siempre.
+    await p.getByRole('button', { name: 'Iniciar torneo', exact: true }).click({ timeout: 3000 }).catch(() => {})
     await p.getByText(/en curso|En juego/i).first().waitFor({ timeout: 30_000 }).catch(() => {})
     await p.waitForTimeout(2000)
+  } else {
+    await hoja.getByRole('button', { name: 'Cerrar', exact: true }).click()
   }
   return motivo
 }

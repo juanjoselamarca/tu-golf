@@ -28,6 +28,8 @@ export interface Tournament {
   format?: string
   /** Formato real de juego si difiere de `format` (lo resuelve `resolveFormatoJuego`). */
   formato_juego?: string | null
+  /** 'neto' | 'gross' (lo trae el `*` del panel; `modoDeJuego` lo resuelve). */
+  modo_juego?: string | null
   /** Cupo máximo de inscritos. null = sin tope. Editable por el organizador. */
   max_players?: number | null
   team_config?: TeamConfig | null
@@ -71,7 +73,12 @@ export interface Player {
   /** Categoría del inscrito; en una copa es su lado (Junior/Senior). null = sin categoría. */
   category_id?: string | null
   profiles: { name: string; indice: number | null } | null
-  categories: { name: string } | null
+  /** `default_tee_color` y `gender` resuelven su tee como el motor (`resolvePlayerTee`). */
+  categories: { name: string; default_tee_color?: string | null; gender?: string | null } | null
+  /** Tee elegido a mano (null = hereda el de su categoría o el del torneo). */
+  tee_id?: string | null
+  /** `players.genero` ('M'|'F'), congelado al inscribirse. */
+  genero?: string | null
 }
 
 export interface TournamentGroup {

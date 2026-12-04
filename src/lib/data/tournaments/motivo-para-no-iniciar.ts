@@ -83,6 +83,18 @@ export function soloAprobados<G extends GrupoParaIniciar>(
   return groups.map((g) => ({ ...g, players: g.players.filter((gp) => aprobados.has(gp.player_id)) }))
 }
 
+/** Los aprobados que no están en ningún grupo de salida: sin grupo no reciben tarjeta y el torneo no inicia. */
+export function jugadoresSinGrupo<J extends { id: string }>(approvedPlayers: J[], groups: GrupoParaIniciar[]): J[] {
+  const agrupados = new Set<string>()
+  for (const g of groups) for (const gp of g.players) agrupados.add(gp.player_id)
+  return approvedPlayers.filter((p) => !agrupados.has(p.id))
+}
+
+/** El motivo para no iniciar con aprobados sin grupo (`jugadoresSinGrupo`). */
+export function motivoSinGrupo(ungrouped: JugadorParaIniciar[]): string {
+  return `Jugadores sin grupo: ${listaCorta(ungrouped.map(playerName))}. Asigna a un grupo antes de iniciar.`
+}
+
 /** Grupo con tarjeta pero con algún integrante fuera de ella. */
 export function grupoEnlazadoIncompleto(g: GrupoParaIniciar): boolean {
   return Boolean(g.ronda_libre_id) && g.players.some((gp) => !gp.jugador_ronda_id)
@@ -111,12 +123,8 @@ export function motivoParaNoIniciar(
     return `Se necesitan al menos ${MIN_JUGADORES_PARA_INICIAR} jugadores aprobados`
   }
 
-  const groupedIds = new Set<string>()
-  for (const g of groups) for (const gp of g.players) groupedIds.add(gp.player_id)
-  const ungrouped = approvedPlayers.filter((p) => !groupedIds.has(p.id))
-  if (ungrouped.length > 0) {
-    return `Jugadores sin grupo: ${listaCorta(ungrouped.map(playerName))}. Asigna a un grupo antes de iniciar.`
-  }
+  const ungrouped = jugadoresSinGrupo(approvedPlayers, groups)
+  if (ungrouped.length > 0) return motivoSinGrupo(ungrouped)
 
   // Un grupo enlazado con un integrante fuera de la tarjeta: o lo está armando
   // otro inicio en este momento, o viene de un intento anterior al todo-o-nada.
@@ -236,6 +244,11 @@ export function motivoComiteEnNueveHoyos(
   return null
 }
 
+/** Ningún grupo (con jugadores) tiene anotador: cada jugador anota su fila. No impide iniciar (`motivoAnotadores`). */
+export function ningunGrupoConAnotador(groups: GrupoParaIniciar[]): boolean {
+  return !conJugadores(groups).some((g) => g.anotador_user_id)
+}
+
 /**
  * Anotador: todo o nada. Si un grupo tiene anotador, todos lo tienen (un grupo sin él
  * quedaría con cada jugador anotando su fila mientras los demás anotan por todos). El anotador es el organizador o un
@@ -249,7 +262,7 @@ export function motivoAnotadores(
   organizerId: string | null | undefined,
 ): string | null {
   const grupos = conJugadores(groups)
-  if (!grupos.some((g) => g.anotador_user_id)) return null
+  if (ningunGrupoConAnotador(grupos)) return null
   const sinAnotador = grupos.filter((g) => !g.anotador_user_id)
   if (sinAnotador.length > 0) {
     return `Falta el anotador de ${nombresDe(sinAnotador)}. Si un grupo tiene anotador, todos lo tienen.`

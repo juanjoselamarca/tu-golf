@@ -6,7 +6,7 @@ import { Bitacora, EVIDENCIA, foto, login, nuevoContexto, type Evento } from './
 import { email, PAREJAS, TARJETAS_PH } from './datos'
 import { esperado } from './esperado'
 import { PAR_LEONES } from './oraculo'
-import { anotarGolpes, asignarGrupo, asignarTees, crearGrupos, entrarATarjeta, iniciar, nombrePareja, nombresDeLaSalida, siguiente, tocar, toques } from './comun'
+import { irAPaso, anotarGolpes, asignarGrupo, asignarTees, crearGrupos, entrarATarjeta, finalizar, iniciar, nombrePareja, nombresDeLaSalida, siguiente, tarjetaDe, tocar, toques } from './comun'
 
 /**
  * Padre-Hijo: 8 parejas (un grupo por pareja; la salida es de 2 parejas con el mismo anotador). El comité escribe el HCP
@@ -15,10 +15,13 @@ import { anotarGolpes, asignarGrupo, asignarTees, crearGrupos, entrarATarjeta, i
  */
 export async function armarPadreHijo(p: Page, b: Bitacora, admin: SupabaseClient, ev: Evento): Promise<Record<string, number | null>> {
   await p.goto(ev.ph)
+  await irAPaso(p, 'Grupos')
   await crearGrupos(p, b, PAREJAS.map((x) => nombrePareja(x.id)), PAREJAS.map((x) => `08:${String(x.salida * 10).padStart(2, '0')}`))
+  await irAPaso(p, 'Inscritos')
   for (const pa of PAREJAS) for (const k of [pa.hijo, pa.padre]) await asignarGrupo(p, b, k, nombrePareja(pa.id))
   await asignarTees(p, b, PAREJAS.flatMap((x) => [x.hijo, x.padre]), 'padre-hijo')
   await foto(p, '37-ph-parejas-armadas')
+  await irAPaso(p, 'Grupos')
   const { data: t } = await admin.from('tournaments').select('id').eq('slug', ev.slugPh).single()
   const comites: Record<string, number | null> = {}
   // El comité escribe el HCP de la pareja en su campo del panel (#968), no por SQL; al recargar tiene que seguir ahí.

@@ -3,7 +3,7 @@ import { Bitacora, CLAVE, evidenciaDir, foto, login, nuevoContexto, type Evento 
 import { email, jugador, MATCHES, TARJETAS_RYDER } from './datos'
 import { esperado } from './esperado'
 import { PAR_LEONES } from './oraculo'
-import { asignarGrupo, asignarTees, crearGrupos, entrarATarjeta, finalizar, iniciar, nombreMatch, primerNombre, siguiente, slugDe, tarjetaDe, tocar, toques, anotarGolpes } from './comun'
+import { abrirFila, irAPaso, asignarGrupo, asignarTees, crearGrupos, entrarATarjeta, finalizar, iniciar, nombreMatch, primerNombre, siguiente, slugDe, tarjetaDe, tocar, toques, anotarGolpes } from './comun'
 import { join } from 'node:path'
 
 /**
@@ -47,12 +47,15 @@ async function corregirIndiceEnLaTabla(p: Page, b: Bitacora, clave: string, mome
 /** Ryder: 6 matches de 2, lado Junior/Senior en el panel (#962), Capitanes vale 2, iniciar. */
 export async function armarRyder(p: Page, b: Bitacora, ev: Evento) {
   await p.goto(ev.ryder)
+  await irAPaso(p, 'Grupos')
   // Con hora de salida, como en el evento: M3 y M4 comparten la hora (y el anotador) y se anotan en una pantalla.
   await crearGrupos(p, b, MATCHES.map((_, k) => nombreMatch(k)), MATCHES.map((m) => m.hora))
   await foto(p, '32-ryder-grupos-creados')
+  await irAPaso(p, 'Inscritos')
   for (const [k, m] of MATCHES.entries()) {
     for (const [clave, lado] of [[m.junior, 'Junior'], [m.senior, 'Senior']] as const) {
-      const cat = p.getByRole('combobox', { name: `Categoría de ${jugador(clave).nombre}` })
+      await abrirFila(p, jugador(clave).nombre)
+      const cat = p.getByRole('combobox', { name: new RegExp(`^(Categoría|Equipo) de ${jugador(clave).nombre}$`) })
       if (await cat.count()) { await cat.selectOption({ label: lado }); await p.waitForTimeout(600) }
       else b.hallazgo({ sev: 'P0', rol: 'organizador', que: `No aparece el selector de lado (Junior/Senior) para ${jugador(clave).nombre} (#962)` })
       await asignarGrupo(p, b, clave, nombreMatch(k))
@@ -61,6 +64,7 @@ export async function armarRyder(p: Page, b: Bitacora, ev: Evento) {
   await asignarTees(p, b, MATCHES.flatMap((m) => [m.junior, m.senior]), 'ryder')
   await foto(p, '33-ryder-matches-armados')
   await corregirIndiceEnLaTabla(p, b, MATCHES[0].junior, 'antes')
+  await irAPaso(p, 'Grupos')
   await p.getByRole('switch', { name: 'Puntaje personalizado' }).click()
   await p.waitForTimeout(1500)
   await p.getByRole('button', { name: 'Capitanes vale 2 puntos' }).click()
@@ -70,7 +74,7 @@ export async function armarRyder(p: Page, b: Bitacora, ev: Evento) {
   await iniciar(p, b, 'ryder')
   await foto(p, '36-ryder-iniciado')
   // Iniciado, el panel salta a Tarjetas: la tabla de inscritos queda en «Jugadores».
-  await p.goto(`/organizador/${slugDe(p.url())}/jugadores`)
+  await p.goto(`/organizador/${slugDe(p.url())}/jugadores?paso=inscritos`)
   await p.getByRole('button', { name: /^Editar índice de / }).first().waitFor({ timeout: 20_000 }).catch(() => {})
   await corregirIndiceEnLaTabla(p, b, MATCHES[0].junior, 'en-juego')
 }

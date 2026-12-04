@@ -145,10 +145,12 @@ export async function deletePlayer(supabase: SupabaseClient, playerId: string): 
 /**
  * SELECT único de los inscritos del panel del organizador (carga inicial del
  * servidor y recargas del cliente). Incluye `player_name`: sin él un invitado
- * (sin perfil) salía "—" hasta la primera recarga.
+ * (sin perfil) salía "—" hasta la primera recarga. Trae el tee, el género y el tee por defecto de la categoría:
+ * con eso la fila del inscrito resuelve su tee y su HCP como el motor, sin una segunda lista.
  */
 export const INSCRITOS_DEL_PANEL_SELECT =
-  'id, user_id, player_name, handicap_at_registration, status, category_id, profiles(name, indice), categories(name)'
+  'id, user_id, player_name, handicap_at_registration, status, category_id, tee_id, genero, ' +
+  'profiles(name, indice), categories(name, default_tee_color, gender)'
 
 /** Inscritos del torneo para el panel del organizador, en orden de inscripción. Lanza si la consulta falla. */
 export async function listInscritosDelPanel<T>(supabase: SupabaseClient, tournamentId: string): Promise<T[]> {

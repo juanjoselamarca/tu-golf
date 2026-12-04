@@ -138,7 +138,22 @@ export async function fetchCourseHoles(
   supabase: Client,
   courseId: string,
 ): Promise<CourseHole[]> {
-  const { data } = await supabase
+  const { data } = await consultaDeCourseHoles(supabase, courseId)
+  return (data as CourseHole[] | null) ?? []
+}
+
+/**
+ * Igual que `fetchCourseHoles`, pero si la base falla LANZA en vez de devolver []: para quien debe avisar «no se
+ * pudo leer» (el panel) y no seguir con un catálogo vacío que cae al par de la ficha sin decirlo.
+ */
+export async function fetchCourseHolesOLanza(supabase: Client, courseId: string): Promise<CourseHole[]> {
+  const { data, error } = await consultaDeCourseHoles(supabase, courseId)
+  if (error) throw error
+  return (data as CourseHole[] | null) ?? []
+}
+
+function consultaDeCourseHoles(supabase: Client, courseId: string) {
+  return supabase
     .from('course_holes')
     .select('numero, par, stroke_index')
     .eq('course_id', courseId)
@@ -148,7 +163,6 @@ export async function fetchCourseHoles(
     // ORDER BY el orden lo decide Postgres, así que el par contra el que se puntúa y
     // el que entra a la fórmula del handicap podían salir de recorridos distintos.
     .order('numero')
-  return (data as CourseHole[] | null) ?? []
 }
 
 // El viejo `buildFallbackCourseHoles` (cancha entera a par 4) lo reemplaza

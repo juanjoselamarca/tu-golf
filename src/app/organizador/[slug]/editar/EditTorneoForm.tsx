@@ -10,7 +10,7 @@ import type { CourseOption } from './page'
 import { FORMAT_META } from '@/golf/core/rules'
 import type { FormatoJuego } from '@/golf/core/rules'
 import { opcionDeHoyosActual, opcionesDeHoyosDelTorneo } from '@/golf/torneo/opciones-de-hoyos'
-import { guardarEdicionDelTorneo, type TorneoDelFormularioDeEdicion } from '@/lib/data/tournaments/editar-torneo'
+import { estructuraDelTorneoBloqueada, guardarEdicionDelTorneo, type TorneoDelFormularioDeEdicion } from '@/lib/data/tournaments/editar-torneo'
 
 type TournamentData = Pick<TorneoDelFormularioDeEdicion,
   'id' | 'name' | 'slug' | 'format' | 'hole_count' | 'hoyo_inicio' | 'tees' | 'use_handicap' | 'date_start' | 'cover_image_url' | 'courses' | 'status'>
@@ -78,7 +78,7 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
   // que cubre un torneo en juego sin golpes individuales.
   // Lo que juega de verdad (un 10 guardado que el formato ya no admite se lee como 1).
   const opcionHoyos = opcionDeHoyosActual(holeCount, hoyoInicio, format)
-  const formatLocked = !!tournament.has_scores || (tournament.status != null && tournament.status !== 'draft')
+  const formatLocked = estructuraDelTorneoBloqueada(tournament.status, !!tournament.has_scores)
   // La cancha se bloquea recién cuando el torneo empezó: ahí sus tarjetas ya nacieron sobre ella (LB-21).
   const canchaLocked = !!tournament.has_scores || (tournament.status != null && tournament.status !== 'draft' && tournament.status !== 'open')
 

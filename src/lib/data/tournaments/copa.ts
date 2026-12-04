@@ -151,6 +151,27 @@ export function ladosDeLaCopa(categorias: ReadonlyArray<{ id: string; name: stri
   return { A: { id: a.id, nombre: a.name }, B: { id: b.id, nombre: b.name } }
 }
 
+/** FUENTE ÚNICA: el lado de la copa de una categoría (la de un inscrito); null si no es de ninguno (o no hay copa). */
+export function ladoDeLaCategoria(
+  categoryId: string | null | undefined,
+  lados: Record<LadoDeCopa, LadoDeLaCopa> | null,
+): LadoDeCopa | null {
+  if (!lados || !categoryId) return null
+  return categoryId === lados.A.id ? 'A' : categoryId === lados.B.id ? 'B' : null
+}
+
+/** «6 Junior · 6 Senior»: cuántos inscritos tiene cada lado, en el orden de los lados. */
+export function conteoPorLado(
+  inscritos: ReadonlyArray<{ category_id?: string | null }>,
+  lados: Record<LadoDeCopa, LadoDeLaCopa>,
+): Array<{ lado: LadoDeCopa; nombre: string; n: number }> {
+  return (['A', 'B'] as const).map((lado) => ({
+    lado,
+    nombre: lados[lado].nombre,
+    n: inscritos.filter((p) => ladoDeLaCategoria(p.category_id, lados) === lado).length,
+  }))
+}
+
 /** Movido al motor de la copa (fuente única, la usa también el anotador de la copa). */
 export { marcadorDelMatch }
 

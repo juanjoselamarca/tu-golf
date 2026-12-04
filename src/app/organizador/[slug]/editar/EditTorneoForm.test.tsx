@@ -7,7 +7,10 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 const guardar = vi.fn(async (..._args: unknown[]) => true)
 vi.mock('@/lib/supabase', () => ({ createClient: () => ({}) }))
-vi.mock('@/lib/data/tournaments/editar-torneo', () => ({ guardarEdicionDelTorneo: (...a: unknown[]) => guardar(...a) }))
+vi.mock('@/lib/data/tournaments/editar-torneo', async (orig) => ({
+  ...(await orig<typeof import('@/lib/data/tournaments/editar-torneo')>()),
+  guardarEdicionDelTorneo: (...a: unknown[]) => guardar(...a),
+}))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }))
 vi.mock('@/hooks/useToast', () => ({ useToast: () => ({ showError: vi.fn(), showSuccess: vi.fn() }) }))
 
