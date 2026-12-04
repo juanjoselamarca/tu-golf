@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { fetchTarjetasDeMiSalida, fetchTarjetasQueAnoto, fetchTorneoDeLaTarjeta, rutaDeLaTarjeta } from './tarjetas-que-anoto'
+import { fetchTarjetasDeMiSalida, fetchTarjetasQueAnoto, fetchTorneoDeLaTarjeta, ladoDelInscrito, rutaDeLaTarjeta } from './tarjetas-que-anoto'
 
 type Llamada = { tabla: string; columnas?: string; filtros: Array<[string, string, unknown]> }
 type Respuesta = { data: unknown; error: unknown }
@@ -161,8 +161,21 @@ describe('tarjetas que anoto (frente D, LB Open)', () => {
   })
 
   it('fetchTorneoDeLaTarjeta: si también falla la lectura sin lados, el error se propaga', async () => {
-    const c = clienteFalso({ tournament_groups: [{ data: null, error: { code: 'X' } }, { data: null, error: { code: 'PGRST' } }] })
-    await expect(fetchTorneoDeLaTarjeta(c.supabase, 'r1')).rejects.toEqual({ code: 'PGRST' })
+    const c = clienteFalso({ tournament_groups: [{ data: null, error: { code: '42501' } }, { data: null, error: { code: 'PGRST301' } }] })
+    await expect(fetchTorneoDeLaTarjeta(c.supabase, 'r1')).rejects.toEqual({ code: 'PGRST301' })
+  })
+
+  it('fetchTorneoDeLaTarjeta: un error de red (sin código de la base) no se reintenta sin lados: se propaga', async () => {
+    const c = clienteFalso({ tournament_groups: [{ data: null, error: { code: '', message: 'TypeError: Failed to fetch' } }, { data: [], error: null }] })
+    await expect(fetchTorneoDeLaTarjeta(c.supabase, 'r1')).rejects.toMatchObject({ message: 'TypeError: Failed to fetch' })
+    expect(c.llamadas).toHaveLength(1)
+  })
+
+  it('ladoDelInscrito: copia local anterior sin lado → null', () => {
+    const t = { slug: 's', nombre: 'x', grupo: null, inscritos: [{ jugadorRondaId: 'j1', playerId: 'p1', fuera: null }] }
+    expect(ladoDelInscrito(t, 'j1')).toBeNull()
+    expect(ladoDelInscrito({ ...t, inscritos: [{ ...t.inscritos[0], lado: 'B' as const }] }, 'j1')).toBe('B')
+    expect(ladoDelInscrito(undefined, 'j1')).toBeNull()
   })
 
   describe('fetchTarjetasDeMiSalida', () => {

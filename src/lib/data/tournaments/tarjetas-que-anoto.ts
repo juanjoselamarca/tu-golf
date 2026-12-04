@@ -111,6 +111,17 @@ async function torneosDeLasRondas(supabase: Lector, rondaIds: readonly string[])
   return porRonda
 }
 
+/** Error con código de PostgREST (`PGRST…`) o de Postgres (SQLSTATE de 5 caracteres): la base contestó y rechazó. */
+function esRechazoDeLaBase(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code
+  return typeof code === 'string' && (/^PGRST\d+$/.test(code) || /^[0-9A-Z]{5}$/.test(code))
+}
+
+/** Lado de un inscrito de la tarjeta; null si no se sabe (también en una copia local anterior, donde falta). */
+export function ladoDelInscrito(torneo: TorneoDeLaTarjetaEnElScorer | null | undefined, jugadorRondaId: string): LadoDeCopa | null {
+  return torneo?.inscritos?.find((i) => i.jugadorRondaId === jugadorRondaId)?.lado ?? null
+}
+
 /**
  * El torneo de la tarjeta de grupo `rondaId`; null si es una ronda libre suelta. Un error de la base se PROPAGA:
  * «no pude preguntar» no es «no es de torneo» (viaja en la carga del scorer, `useRondaGrupoData`: si falla, falla la carga
@@ -121,7 +132,8 @@ export async function fetchTorneoDeLaTarjeta(supabase: Lector, rondaId: string):
   // Con lados (la categoría de cada inscrito). Si esa lectura falla (permiso de columna, RLS), se lee sin ellos: el lado
   // es un color, y por él nunca cae la carga del scorer. El error de la lectura de siempre sí se propaga.
   let { data, error } = await leer(COLUMNAS_TORNEO_DE_LA_TARJETA_CON_LADOS)
-  if (error) ({ data, error } = await leer(COLUMNAS_TORNEO_DE_LA_TARJETA))
+  // Solo un rechazo de la base (permiso, RLS, columna) se reintenta sin lados; un error de red se propaga como siempre.
+  if (error && esRechazoDeLaBase(error)) ({ data, error } = await leer(COLUMNAS_TORNEO_DE_LA_TARJETA))
   if (error) throw error
   const fila = ((data ?? []) as unknown as FilaDelGrupoDelScorer[])[0]
   const torneo = fila ? torneoDeLaFila(fila) : null
