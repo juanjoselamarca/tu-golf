@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { sesionDelScorer } from '@/lib/auth/sesion-del-scorer'
 import { conTimeout } from '@/lib/red/con-timeout'
@@ -20,7 +20,11 @@ export type SalidaDelScorer =
   /** Match play de una copa: todas las tarjetas que este teléfono anota en la salida, en orden de salida. */
   | { modo: 'copa'; slug: string; tarjetas: TarjetaDeLaSalidaLocal[] }
 
-type Resolucion = { modo: 'clasico' } | { modo: 'sin_servidor' } | { modo: 'copa'; salida: Omit<SalidaDeCopaLocal, 'v'> }
+/** `sin_servidor.userId`: la sesión se leyó (es de este usuario) pero el servidor no respondió. */
+export type Resolucion =
+  | { modo: 'clasico' }
+  | { modo: 'sin_servidor'; userId?: string }
+  | { modo: 'copa'; salida: Omit<SalidaDeCopaLocal, 'v'> }
 
 type Cliente = ReturnType<typeof createClient>
 
@@ -30,10 +34,12 @@ type Cliente = ReturnType<typeof createClient>
  * copia local); nunca lanza.
  */
 export async function resolverSalidaDeCopa(supabase: Cliente, codigo: string): Promise<Resolucion> {
+  let userId: string | undefined
   try {
     const sesion = await sesionDelScorer(supabase)
     if (sesion.estado === 'sin_conexion') return { modo: 'sin_servidor' }
     if (sesion.estado === 'sin_sesion') return { modo: 'clasico' }
+    userId = sesion.userId
     const ronda = await conTimeout(fetchRondaDelCodigo(supabase, codigo), PLAZO_CARGA_SCORER_MS)
     if (!ronda || !isMatchPlayFormat(ronda.formato)) return { modo: 'clasico' }
     const torneo = await conTimeout(fetchTorneoDeLaTarjeta(supabase, ronda.id), PLAZO_CARGA_SCORER_MS)
@@ -42,36 +48,105 @@ export async function resolverSalidaDeCopa(supabase: Cliente, codigo: string): P
     if (!tarjetas.some(t => t.codigo === codigo)) return { modo: 'clasico' }
     return { modo: 'copa', salida: { userId: sesion.userId, slug: torneo.slug, tarjetas: tarjetas.map(t => ({ codigo: t.codigo, grupo: t.grupo })) } }
   } catch {
-    return { modo: 'sin_servidor' }
+    return { modo: 'sin_servidor', userId }
   }
+}
+
+/**
+ * Las tarjetas de la pantalla tras volver a preguntar: las nuevas que este teléfono anota (le traspasaron el Match 4)
+ * entran; ninguna sale (la que pasó a otro teléfono la avisa su propio motor: «Ahora la anota…»). Sin tarjetas nuevas
+ * devuelve `actuales` tal cual (misma referencia: nada se repinta ni se remonta).
+ */
+export function unirTarjetas(
+  actuales: readonly TarjetaDeLaSalidaLocal[], delServidor: readonly TarjetaDeLaSalidaLocal[],
+): readonly TarjetaDeLaSalidaLocal[] {
+  const ya = new Set(actuales.map(t => t.codigo))
+  if (delServidor.every(t => ya.has(t.codigo))) return actuales
+  const delSrv = new Set(delServidor.map(t => t.codigo))
+  // Orden de salida del servidor; las que el servidor ya no nombra, al final.
+  return [...delServidor, ...actuales.filter(t => !delSrv.has(t.codigo))]
+}
+
+/**
+ * Lo que abre la pantalla con la respuesta del servidor. `inicial`: la primera pregunta del montaje (decide la vista);
+ * después (volvió la señal o la pestaña) solo SUMA tarjetas a una salida de copa, o pasa a la copa una pantalla que cayó
+ * al scorer de siempre por falta de servidor; nunca saca de la copa a quien ya anota en ella.
+ * `copia`: la salida guardada en el teléfono con la que se abrió (o null).
+ * `reintentar`: si vale la pena volver a preguntar al volver la señal o la pestaña.
+ */
+export function aplicarResolucion(
+  prev: SalidaDelScorer, r: Resolucion, inicial: boolean, copia: SalidaDeCopaLocal | null,
+): { salida: SalidaDelScorer; reintentar: boolean } {
+  if (r.modo === 'copa') {
+    // Al abrir manda el servidor (la copia pudo nombrar una tarjeta que ya no es de este teléfono); después, solo suma.
+    if (prev.modo === 'copa' && !inicial) {
+      const tarjetas = unirTarjetas(prev.tarjetas, r.salida.tarjetas)
+      return { salida: tarjetas === prev.tarjetas && prev.slug === r.salida.slug ? prev : { modo: 'copa', slug: r.salida.slug, tarjetas: [...tarjetas] }, reintentar: true }
+    }
+    return { salida: { modo: 'copa', slug: r.salida.slug, tarjetas: r.salida.tarjetas }, reintentar: true }
+  }
+  if (r.modo === 'clasico') {
+    if (inicial || prev.modo !== 'copa') return { salida: { modo: 'clasico' }, reintentar: false }
+    return { salida: prev, reintentar: true }
+  }
+  // Sin servidor. La copia de OTRO usuario (la sesión se leyó y no es la suya) no se usa.
+  const copiaAjena = !!(copia && r.userId && copia.userId !== r.userId)
+  if (inicial && copiaAjena) return { salida: { modo: 'clasico' }, reintentar: true }
+  if (prev.modo === 'resolviendo') {
+    return { salida: copia ? { modo: 'copa', slug: copia.slug, tarjetas: copia.tarjetas } : { modo: 'clasico' }, reintentar: true }
+  }
+  return { salida: prev, reintentar: true }
 }
 
 /**
  * La salida del scorer de `codigo`. Con una copia local de la salida, abre al tiro con ella (sin señal, las dos
  * tarjetas) y el servidor la confirma o la corrige. Sin copia: espera al servidor; sin servidor, el scorer de siempre.
+ * Al volver la señal (`online`) o la pestaña (`visibilitychange`) vuelve a preguntar: la pantalla que cayó al scorer
+ * de siempre sin servidor pasa a la copa, y a una salida de copa se suma la tarjeta que le traspasaron a este teléfono
+ * (sin remontar las que ya están ni mover el hoyo: `ScorerDeSalidaDeCopa`).
  * `clasico` (`?clasico=1`): el scorer de una tarjeta, sin preguntar nada.
  */
 export function useSalidaDeCopa(codigo: string, clasico: boolean): SalidaDelScorer {
   const [salida, setSalida] = useState<SalidaDelScorer>(() => (clasico ? { modo: 'clasico' } : { modo: 'resolviendo' }))
+  const salidaRef = useRef(salida)
   useEffect(() => {
-    if (clasico) { setSalida({ modo: 'clasico' }); return }
+    if (clasico) { salidaRef.current = { modo: 'clasico' }; setSalida(salidaRef.current); return }
     let vigente = true
-    const local = leerSalidaDeCopa(codigo, null)
-    const deLaCopia: SalidaDelScorer | null = local ? { modo: 'copa', slug: local.slug, tarjetas: local.tarjetas } : null
-    if (deLaCopia) setSalida(deLaCopia)
-    void resolverSalidaDeCopa(createClient(), codigo).then(r => {
-      if (!vigente) return
-      if (r.modo === 'copa') {
-        guardarSalidaDeCopa(r.salida)
-        setSalida({ modo: 'copa', slug: r.salida.slug, tarjetas: r.salida.tarjetas })
-      } else if (r.modo === 'clasico') {
-        olvidarSalidaDeCopa(codigo)
-        setSalida({ modo: 'clasico' })
-      } else {
-        setSalida(prev => (prev.modo === 'resolviendo' ? deLaCopia ?? { modo: 'clasico' } : prev))
-      }
-    })
-    return () => { vigente = false }
+    let enVuelo = false
+    let reintentar = true
+    // Sin usuario: leer la sesión puede tardar hasta 8 s sin señal y la copia abre al tiro. Si la sesión resulta de
+    // otro usuario, `aplicarResolucion` la descarta (con señal, el servidor manda igual).
+    const copia = leerSalidaDeCopa(codigo, null)
+    if (copia) {
+      salidaRef.current = { modo: 'copa', slug: copia.slug, tarjetas: copia.tarjetas }
+      setSalida(salidaRef.current)
+    }
+    const preguntar = (inicial: boolean) => {
+      if (enVuelo || (!inicial && !reintentar)) return
+      enVuelo = true
+      void resolverSalidaDeCopa(createClient(), codigo).then(r => {
+        enVuelo = false
+        if (!vigente) return
+        if (r.modo === 'copa') guardarSalidaDeCopa(r.salida)
+        else if (r.modo === 'clasico') olvidarSalidaDeCopa(codigo)
+        const siguiente = aplicarResolucion(salidaRef.current, r, inicial, copia)
+        reintentar = siguiente.reintentar
+        if (siguiente.salida !== salidaRef.current) {
+          salidaRef.current = siguiente.salida
+          setSalida(siguiente.salida)
+        }
+      })
+    }
+    preguntar(true)
+    const alConectar = () => preguntar(false)
+    const alVolver = () => { if (document.visibilityState === 'visible') preguntar(false) }
+    window.addEventListener('online', alConectar)
+    document.addEventListener('visibilitychange', alVolver)
+    return () => {
+      vigente = false
+      window.removeEventListener('online', alConectar)
+      document.removeEventListener('visibilitychange', alVolver)
+    }
   }, [codigo, clasico])
   return salida
 }
