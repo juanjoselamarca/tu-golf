@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import Link from 'next/link'
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 import { ladoDelInscrito } from '@/lib/data/tournaments/tarjetas-que-anoto'
@@ -14,6 +15,19 @@ import { estadoDelMatchEnElScorer, type JugadorDelMatchEnElScorer } from './esta
 export function numeroDelMatch(grupo: string | null | undefined, posicion: number): number {
   const n = grupo?.match(/\d+/)?.[0]
   return n ? Number(n) : posicion
+}
+
+/** Los dos jugadores del match (con su lado) y cómo va, nombrando al que gana el hoyo dado. */
+function estadoDeLaTarjeta(m: MotorDeTarjeta) {
+  const lados = m.torneo?.lados ?? null
+  const delMatch = m.jugadores.slice(0, 2).map((j): JugadorDelMatchEnElScorer & { id: string } => ({
+    id: j.id, nombre: j.nombre, lado: ladoDelInscrito(m.torneo, j.id),
+  }))
+  const ganoDado = delMatch.findIndex(j => m.hoyoDadoDe(j.id)?.estado === 'gano')
+  const estado = delMatch.length === 2
+    ? estadoDelMatchEnElScorer(m.matchResult, lados, [delMatch[0], delMatch[1]], ganoDado === 0 ? 'a' : ganoDado === 1 ? 'b' : null)
+    : { texto: '', lado: null }
+  return { delMatch, estado }
 }
 
 const AVISO = { margin: 0, padding: '12px 0', fontSize: '15px', color: 'var(--text-2)', lineHeight: 1.4 } as const
@@ -35,15 +49,7 @@ export function MatchDeLaSalida({ motor, numero, detalle, cerrada, alTocar, them
   theme: ScorerTheme
 }) {
   const m = motor
-  const jugadores = m.jugadores
-  const lados = m.torneo?.lados ?? null
-  const delMatch = jugadores.slice(0, 2).map((j): JugadorDelMatchEnElScorer & { id: string } => ({
-    id: j.id, nombre: j.nombre, lado: ladoDelInscrito(m.torneo, j.id),
-  }))
-  const ganoDado = delMatch.findIndex(j => m.hoyoDadoDe(j.id)?.estado === 'gano')
-  const estado = delMatch.length === 2
-    ? estadoDelMatchEnElScorer(m.matchResult, lados, [delMatch[0], delMatch[1]], ganoDado === 0 ? 'a' : ganoDado === 1 ? 'b' : null)
-    : { texto: '', lado: null }
+  const { estado } = estadoDeLaTarjeta(m)
 
   if (m.loadError) {
     return (
@@ -79,7 +85,6 @@ export function MatchDeLaSalida({ motor, numero, detalle, cerrada, alTocar, them
     )
   }
 
-  const hoyo = m.currentHole
   const pie = m.canFinalize ? (
     <div style={{ padding: '4px 0 12px' }}>
       <button
@@ -97,6 +102,24 @@ export function MatchDeLaSalida({ motor, numero, detalle, cerrada, alTocar, them
     </div>
   ) : undefined
 
+  return <TarjetaDelMatchEnJuego motor={m} numero={numero} detalle={detalle} pie={pie} alTocar={alTocar} theme={theme} />
+}
+
+/**
+ * La tarjeta de un match que se está anotando: cómo va (color del lado, o gris sin lados), los dos jugadores con − / +,
+ * sus golpes de ventaja, el hoyo dado y el retiro. La usan la salida de la copa (un match por tarjeta) y el scorer de
+ * una ronda libre match play (PR-4). Todo va al `motor` de la tarjeta.
+ */
+export function TarjetaDelMatchEnJuego({ motor: m, numero, detalle, pie, alTocar, theme }: {
+  motor: MotorDeTarjeta
+  numero: number | null
+  detalle?: string
+  pie?: ReactNode
+  alTocar: () => void
+  theme: ScorerTheme
+}) {
+  const { delMatch, estado } = estadoDeLaTarjeta(m)
+  const hoyo = m.currentHole
   return (
     <TarjetaDeMatch numero={numero} estado={estado} detalle={detalle} theme={theme} pie={pie}>
       {delMatch.map(j => {

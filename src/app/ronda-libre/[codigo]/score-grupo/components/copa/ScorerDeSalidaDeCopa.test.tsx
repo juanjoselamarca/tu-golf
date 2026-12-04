@@ -97,3 +97,17 @@ describe('VistaDeLaSalidaDeCopa — dos matches, un motor cada uno', () => {
     expect(screen.getByText(/Match 4 · SI 11/)).toBeTruthy()
   })
 })
+
+describe('TarjetaDelMatchEnJuego — ronda libre match play (PR-4)', () => {
+  it('sin lados: «Match», estado en gris y por apellido; − / + al motor', async () => {
+    const { TarjetaDelMatchEnJuego } = await import('./MatchDeLaSalida')
+    const { SCORER_THEME } = await import('@/components/ronda/scorer-theme')
+    const m = motor('R1', ['x', 'y'], { torneo: null, jugadores: [{ id: 'x', nombre: 'Agustín Pérez' }, { id: 'y', nombre: 'Cristián Ross' }] })
+    render(<TarjetaDelMatchEnJuego motor={m} numero={null} alTocar={vi.fn()} theme={SCORER_THEME} />)
+    const sec = screen.getByRole('region', { name: /^Match:/ })
+    expect(sec.querySelector('[data-lado="ninguno"]')).toBeTruthy()
+    expect(screen.queryByText(/Total/i)).toBeNull()
+    fireEvent.click(within(sec).getAllByRole('button', { name: '+' })[1])
+    expect(m.anotar).toHaveBeenCalledWith('y', 1)
+  })
+})

@@ -46,6 +46,7 @@ import { BotonSeRetiro, DETALLE_RETIRO_TORNEO, FilaDelRetirado } from './RetiroE
 import { AvisoMarcasRechazadas } from '../../components/timba/AvisoMarcasRechazadas'
 import { resultadoDelMatchDecidido } from '@/golf/ronda-libre/match-de-la-ronda'
 import type { MotorDeTarjeta } from '../hooks/useMotorDeTarjeta'
+import { TarjetaDelMatchEnJuego } from './copa/MatchDeLaSalida'
 
 /** Padding superior del panel Juego: el encabezado fijo de la tabla sube lo mismo para pegarse al borde. */
 const PADDING_PANEL_JUEGO_PX = 16
@@ -68,6 +69,9 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
     terminar, finalizeRound, confirmFinalize, setConfirmFinalize, confirmarTerminar, setConfirmarTerminar,
     descarteCerrado, showDiscardConfirm, setShowDiscardConfirm, discarding, discardRound,
   } = motor
+
+  // Match play de dos (ronda libre, o una tarjeta de copa con ?clasico=1): la tarjeta del match (pantalla 9), sin totales.
+  const tarjetaDeMatch = isMatchPlay && jugadores.length === 2 && !isTeamFormat(formatoJuego)
 
   if (loading) return <BrandedLoading message="Preparando scorer" variant="dark" />
   if (loadError) return <ScorerMessageScreen message={loadError} codigo={codigo} reload />
@@ -164,7 +168,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
         par={par}
         strokeIndex={holeData.stroke_index}
         yardaje={yardaje}
-        showNetStableford={muestraGolpesPorHoyo}
+        showNetStableford={muestraGolpesPorHoyo && !tarjetaDeMatch}
         maxStrokes={maxStrokesOnHole}
         // Un celular: anota por todo el grupo, solo se invita a seguir. Un celular por equipo: también a anotar el suyo.
         accion={<CompartirEnJuego de="ronda" enlaces={enlacesDeRondaLibre(codigo, { conJugar: false, unCelularPorEquipo })} color={theme.textFaint} />}
@@ -271,7 +275,8 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
           )}
 
           {/* Individual scoring (hidden for team scoring formats: scramble, foursome, best_ball) */}
-          {!isTeamFormat(formatoJuego) && jugadores.map(j => (esTimba || retiro.deTorneo) && retiro.retiradoEn(j.id, currentHole) != null ? (
+          {tarjetaDeMatch && <TarjetaDelMatchEnJuego motor={motor} numero={null} alTocar={marcarInteraccion} theme={theme} />}
+          {!isTeamFormat(formatoJuego) && !tarjetaDeMatch && jugadores.map(j => (esTimba || retiro.deTorneo) && retiro.retiradoEn(j.id, currentHole) != null ? (
             <FilaDelRetirado key={j.id} nombre={j.nombre} desde={retiro.retiradoEn(j.id, currentHole) as number} deTorneo={retiro.deTorneo} descalificado={retiro.descalificado(j.id)}
               onDeshacer={retiro.deTorneo ? () => retiro.deshacer(j.id) : undefined} ocupado={retiro.enCurso || cerrando} />
           ) : (

@@ -12,7 +12,8 @@ import type { EstadoDelMatchEnElScorer } from './estado-del-match'
  * calcula nada.
  */
 export function TarjetaDeMatch({ numero, estado, theme, children, detalle, pie }: {
-  numero: number
+  /** null: el único match de la tarjeta (ronda libre match play): «Match», sin número. */
+  numero: number | null
   /** Par / SI del match cuando no son los mismos para toda la salida (match mixto, LB-22): «PAR 4 · SI 7». */
   detalle?: string
   /** Al pie de la tarjeta (el botón «Finalizar match N»). */
@@ -22,14 +23,15 @@ export function TarjetaDeMatch({ numero, estado, theme, children, detalle, pie }
   children: ReactNode
 }) {
   const filas = Children.toArray(children)
+  const titulo = numero == null ? 'Match' : `Match ${numero}`
   return (
     <section
-      aria-label={`Match ${numero}: ${estado.texto}`}
+      aria-label={`${titulo}: ${estado.texto}`}
       style={{ background: theme.card, border: `1px solid ${theme.border}`, borderRadius: '16px', padding: '12px 12px 4px', marginBottom: '12px' }}
     >
       <header style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '12px' }}>
         <span style={{ fontSize: '13px', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: theme.textMuted, flex: '0 0 auto' }}>
-          Match {numero}{detalle ? ` · ${detalle}` : ''}
+          {titulo}{detalle ? ` · ${detalle}` : ''}
         </span>
         <span
           aria-live="polite"
