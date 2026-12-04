@@ -29,7 +29,7 @@ import { marcarRespaldosDeRondaCerrada } from '@/lib/ronda/respaldo-local'
 import { confirmarRondaBorrada } from '@/lib/data/ronda-libre-estado'
 import type { ResultadoEnvio } from './useGrupoScoreSave'
 import type { HandicapDeEquipo } from './useHandicapDeEquipo'
-import { compuertaDelAnotador, resolverEnvioDelCierre, subirDrivesAntesDeCerrar } from './cierre-compartido'
+import { compuertaDelAnotador, resolverEnvioDelCierre, subirDrivesAntesDeCerrar, type AnotadorDelCierre } from './cierre-compartido'
 import { isSharedBallFormat } from '@/golf/formats'
 import { anotaSinSerJugador } from '@/golf/ronda-libre/anotador-de-equipo'
 import { esMiTarjeta } from '@/golf/ronda-libre/permisos'
@@ -134,7 +134,7 @@ export function useFinalizeGrupo(input: {
    * Tarjeta de torneo con un anotador (`compuertaDelAnotador`): el turno pintado en pantalla y cómo releer el anotador
    * si cambió. Sin esto, la compuerta usa el turno de la ronda cargada.
    */
-  anotadorDeLaTarjeta?: { turnoPintado: number | null; alCambiarElAnotador: () => void }
+  anotadorDeLaTarjeta?: AnotadorDelCierre
 }): FinalizeGrupo {
   const { ronda, codigo, hoyos, scores, setScores, parMap, teamEquipos, completarEquiposConPar, matchResult, authUserId, enviarPendientes, timba, fuera } = input
   const retiros = timba?.retiros ?? input.retirosDelTorneo
@@ -245,8 +245,7 @@ export function useFinalizeGrupo(input: {
     if (estado === null) { avisarSinServidor(); return }
     // Tarjeta de torneo que cambió de anotador (o volvió con otro turno): no se rellena, ni se envía, ni va al historial.
     const compuerta = await compuertaDelAnotador(supabase, ronda, {
-      authUserId, turnoPintado: input.anotadorDeLaTarjeta?.turnoPintado, avisarSinServidor,
-      alCambiarElAnotador: input.anotadorDeLaTarjeta?.alCambiarElAnotador,
+      ...input.anotadorDeLaTarjeta, authUserId, turnoPintado: input.anotadorDeLaTarjeta?.turnoPintado, avisarSinServidor,
     })
     if (compuerta === 'corta') return
     // Ya cerrada (otro dispositivo, el organizador o el ganador del match): igual que el individual,

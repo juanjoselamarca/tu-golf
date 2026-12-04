@@ -12,7 +12,10 @@ vi.mock('@/hooks/useToast', () => ({ addToast: (...a: unknown[]) => addToast(...
 vi.mock('@/lib/ronda/helpers', async (orig) => ({ ...(await orig<typeof import('@/lib/ronda/helpers')>()), haptic: vi.fn() }))
 
 const leerAnotadorVigente = vi.fn()
-vi.mock('@/lib/data/anotador-de-tarjeta', () => ({ leerAnotadorVigente: (...a: unknown[]) => leerAnotadorVigente(...a) }))
+vi.mock('@/lib/data/anotador-de-tarjeta', async (orig) => ({
+  ...(await orig<typeof import('@/lib/data/anotador-de-tarjeta')>()),
+  leerAnotadorVigente: (...a: unknown[]) => leerAnotadorVigente(...a),
+}))
 
 const COD = 'CIE1'
 const ronda = { id: 'r1', codigo: COD, ronda_libre_jugadores: [{ id: 'p1', nombre: 'Uno' }] } as never

@@ -16,7 +16,7 @@ import type { RondaLibre } from '@/types/ronda'
 import type { ResultadoEnvio } from './useGrupoScoreSave'
 import type { CierreEnCurso } from './useFinalizeGrupo'
 import type { HandicapDeEquipo } from './useHandicapDeEquipo'
-import { compuertaDelAnotador, resolverEnvioDelCierre, subirDrivesAntesDeCerrar } from './cierre-compartido'
+import { compuertaDelAnotador, resolverEnvioDelCierre, subirDrivesAntesDeCerrar, type AnotadorDelCierre } from './cierre-compartido'
 
 export interface TerminarEquipo {
   /** Primer toque: abre la hoja (o avisa qué equipo está incompleto). Con la hoja abierta: termina. */
@@ -63,7 +63,7 @@ export function useTerminarEquipo(input: {
   /** Equipo de club en neto sin hándicap: no termina; se abre su hoja (`useHandicapDeEquipo`). */
   handicap: Pick<HandicapDeEquipo, 'pedirSiFalta' | 'abrir'>
   /** Igual que en Finalizar (`compuertaDelAnotador`). Hoy no se cruza: un celular por equipo es sin `admin_mode`. */
-  anotadorDeLaTarjeta?: { turnoPintado: number | null; alCambiarElAnotador: () => void }
+  anotadorDeLaTarjeta?: AnotadorDelCierre
 }): TerminarEquipo {
   const { ronda, codigo, hoyos, teamEquipos, authUserId, hoyoEnPantalla, cierreEnCurso } = input
   const router = useRouter()
@@ -121,8 +121,7 @@ export function useTerminarEquipo(input: {
     // 0. Tarjeta de torneo con un anotador que cambió: no se completa ni se termina (`compuertaDelAnotador`). Un celular
     //    por equipo exige `admin_mode` apagado, así que hoy no lee nada; queda por si las reglas se cruzan.
     const compuerta = await compuertaDelAnotador(createClient(), ronda, {
-      authUserId, turnoPintado: input.anotadorDeLaTarjeta?.turnoPintado, avisarSinServidor,
-      alCambiarElAnotador: input.anotadorDeLaTarjeta?.alCambiarElAnotador,
+      ...input.anotadorDeLaTarjeta, authUserId, turnoPintado: input.anotadorDeLaTarjeta?.turnoPintado, avisarSinServidor,
     })
     if (compuerta === 'corta') return
 

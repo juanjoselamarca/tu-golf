@@ -116,6 +116,8 @@ export interface RondaGrupoData {
   recargarTrasDejarEquipo: () => Promise<void>
   /** Turno del anotador de la ronda pintada (tarjeta de torneo; `null` hasta pintar). */
   turnoPintado: number | null
+  /** Sello de tardíos usados de la ronda pintada (`COLUMNA_SELLO_TARDIOS`): la página repinta si el servidor trae uno más nuevo. */
+  selloPintado: string | null
   /** Repintando desde el servidor (`repintarDesdeElServidor`): la pantalla no acepta golpes. */
   repintando: boolean
   /**
@@ -317,6 +319,7 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
   const [repintando, setRepintando] = useState(false)
   /** Turno del anotador de la ronda que se pintó (tarjeta de torneo): la página repinta si vuelve con uno mayor. */
   const [turnoPintado, setTurnoPintado] = useState<number | null>(null)
+  const [selloPintado, setSelloPintado] = useState<string | null>(null)
   /**
    * La corrida de lecturas en vuelo (una o más vueltas). Quien pide leer mientras hay una recibe ESTA promesa, que no
    * se resuelve hasta la vuelta que atiende su pedido: `useAnotadorDeEquipo` espera la lista de verdad nueva tras
@@ -417,6 +420,7 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
     setGolpesSinSubir(Object.keys(pend).length > 0)
     setCurrentHole(hoyoInicial(r, initialScores, equiposIniciales, undefined, initialFuera))
     setTurnoPintado(r.anotador_turno ?? 0)
+    setSelloPintado(r.tardios_usados_at ?? null)
     cargadaRef.current = true
     setLoadError(null)
     setLoading(false)
@@ -461,7 +465,7 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
         saveScorerGrupoSnapshot(codigo, c.snap)
         aplicarMetadatos(c.snap)
         if (repintarRef.current) {
-          // Volvió la tarjeta: sin cola, el respaldo local es de antes y lo del servidor (lo que anotó el otro) manda.
+          // Volvió la tarjeta (o el organizador usó tardíos): sin cola, el respaldo local es de antes y lo del servidor manda.
           // Con cola (se anotó algo entre medio) no se borra nada: lo pendiente igual va por encima al pintar.
           // El pedido se suelta DESPUÉS de pintar: si pintar lanza, sigue pedido y el reintento de 15 s lo repite.
           olvidarRespaldoDeGolpes(codigo)
@@ -589,7 +593,7 @@ export function useRondaGrupoData(codigo: string): RondaGrupoData {
     anotadorNombre, authUserId,
     conexion, golpesSinSubir,
     unCelularPorEquipo: unCelular, equiposDeOtroCelular: ajenos, eleccion, recargar, recargarTrasDejarEquipo,
-    turnoPintado, repintando, repintarDesdeElServidor,
+    turnoPintado, selloPintado, repintando, repintarDesdeElServidor,
     torneo,
   }
 }

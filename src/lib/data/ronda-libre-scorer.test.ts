@@ -3,6 +3,7 @@ import {
   COLUMNAS_RONDA_SCORER,
   COLUMNAS_RONDA_SCORER_CON_REGLAS,
   COLUMNAS_RONDA_SCORER_SIN_ANOTADOR,
+  COLUMNAS_RONDA_SCORER_SIN_SELLO,
   COLUMNAS_DEL_ANOTADOR,
   fetchRondaLibreParaScorer,
   hoyosPorDefecto,
@@ -303,8 +304,10 @@ describe('fetchRondaLibreParaScorer — base sin la migración del anotador', ()
       })
       const r = await fetchRondaLibreParaScorer(sb as never, 'ABC', { conReglasDelJuego: true })
       expect(r.estado).toBe('ok')
-      expect(sb.llamadas).toHaveLength(2)
-      expect(sb.llamadas[1].cadena[0]).toEqual(['select', [COLUMNAS_RONDA_SCORER_SIN_ANOTADOR]])
+      // Con el sello (falla), sin el sello (falla: sigue pidiendo el anotador) y sin el anotador.
+      expect(sb.llamadas).toHaveLength(3)
+      expect(sb.llamadas[1].cadena[0]).toEqual(['select', [COLUMNAS_RONDA_SCORER_SIN_SELLO]])
+      expect(sb.llamadas[2].cadena[0]).toEqual(['select', [COLUMNAS_RONDA_SCORER_SIN_ANOTADOR]])
       expect(captureError).toHaveBeenCalledTimes(1)
       expect(captureError.mock.calls[0][1]).toMatchObject({ level: 'warning' })
     })
@@ -314,7 +317,26 @@ describe('fetchRondaLibreParaScorer — base sin la migración del anotador', ()
     expect(COLUMNAS_RONDA_SCORER_SIN_ANOTADOR).not.toContain('anotador_turno')
     expect(COLUMNAS_RONDA_SCORER_SIN_ANOTADOR).not.toContain('tournament_groups')
     expect(COLUMNAS_RONDA_SCORER_SIN_ANOTADOR).toContain('reglas_juego')
-    expect(`${COLUMNAS_RONDA_SCORER_SIN_ANOTADOR}, ${COLUMNAS_DEL_ANOTADOR}`).toBe(COLUMNAS_RONDA_SCORER_CON_REGLAS)
+    expect(`${COLUMNAS_RONDA_SCORER_SIN_ANOTADOR}, ${COLUMNAS_DEL_ANOTADOR}`).toBe(COLUMNAS_RONDA_SCORER_SIN_SELLO)
+    expect(`${COLUMNAS_RONDA_SCORER_SIN_SELLO}, tardios_usados_at`).toBe(COLUMNAS_RONDA_SCORER_CON_REGLAS)
+    expect(COLUMNAS_RONDA_SCORER_SIN_SELLO).toContain('anotador_turno')
+  })
+
+  // Migración del anotador aplicada pero no la del sello (20261207100000): el anotador NO se apaga.
+  it('base sin el sello de tardíos: relee sin él, conserva el anotador y lo reporta', async () => {
+    captureError.mockClear()
+    const pideSello = (cadena: Cadena) => String(cadena.find(([op]) => op === 'select')?.[1][0]).includes('tardios_usados_at')
+    const sb = fakeSupabase({
+      rondas_libres: cadena => pideSello(cadena)
+        ? { data: null, error: { code: '42703', message: 'column rondas_libres.tardios_usados_at does not exist' } }
+        : { data: { id: 'r1', codigo: 'ABC', anotador_turno: 2, ronda_libre_jugadores: [] } },
+    })
+    const r = await fetchRondaLibreParaScorer(sb as never, 'ABC', { conReglasDelJuego: true })
+    expect(r.estado).toBe('ok')
+    expect(sb.llamadas).toHaveLength(2)
+    expect(sb.llamadas[1].cadena[0]).toEqual(['select', [COLUMNAS_RONDA_SCORER_SIN_SELLO]])
+    expect(captureError).toHaveBeenCalledTimes(1)
+    expect(String(captureError.mock.calls[0][0])).toContain('sello')
   })
 
   it('otro error (5xx, permiso) no relee: sin conexión como siempre', async () => {

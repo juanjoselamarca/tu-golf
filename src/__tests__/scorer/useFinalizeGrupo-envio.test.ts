@@ -10,7 +10,7 @@ import { useFinalizeGrupo } from '@/app/ronda-libre/[codigo]/score-grupo/hooks/u
 import { hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { leerPendientes, leerRechazados, hayPendientes, apartarRechazados } from '@/lib/ronda/score-storage'
 import { contarHoyosPendientes, leerRespaldoPendiente } from '@/lib/ronda/respaldo-local'
-import { AVISO_FINALIZAR_OTRO_ANOTADOR, AVISO_FINALIZAR_SIN_SERVIDOR, AVISO_RONDA_YA_FINALIZADA, avisoTarjetasNoGuardadas } from '@/components/ronda/finalizar-copy'
+import { AVISO_FINALIZAR_OTRO_ANOTADOR, AVISO_FINALIZAR_TARDIOS_USADOS, AVISO_FINALIZAR_SIN_SERVIDOR, AVISO_RONDA_YA_FINALIZADA, avisoTarjetasNoGuardadas } from '@/components/ronda/finalizar-copy'
 import type { AnotadorVigente } from '@/lib/data/anotador-de-tarjeta'
 
 const push = vi.fn()
@@ -60,7 +60,10 @@ vi.mock('@/lib/data/ronda-libre-finalizar', async () => {
 
 // Anotador vigente de una tarjeta de torneo (`compuertaDelAnotador`): en ronda libre no se lee nunca.
 const leerAnotadorVigente = vi.fn(async (): Promise<AnotadorVigente | null> => null)
-vi.mock('@/lib/data/anotador-de-tarjeta', () => ({ leerAnotadorVigente: (...a: unknown[]) => leerAnotadorVigente(...(a as [])) }))
+vi.mock('@/lib/data/anotador-de-tarjeta', async (orig) => ({
+  ...(await orig<typeof import('@/lib/data/anotador-de-tarjeta')>()),
+  leerAnotadorVigente: (...a: unknown[]) => leerAnotadorVigente(...(a as [])),
+}))
 
 const PAR: Record<number, number> = { 10: 4, 11: 3, 12: 4, 13: 4, 14: 3, 15: 4, 16: 4, 17: 5, 18: 5 }
 const back9 = hoyosDeLaRonda(10, 9)
@@ -389,7 +392,7 @@ describe('Finalizar: compuerta del anotador en una tarjeta de torneo', () => {
   const tarjetaDeTorneo = {
     ...rondaCompleta, formato_juego: 'scramble', admin_mode: true, admin_user_id: 'u1', anotador_turno: 1, grupos_de_torneo: [{ id: 'g1' }],
   } as never
-  const vigente = (v: Partial<AnotadorVigente>): AnotadorVigente => ({ admin_mode: true, admin_user_id: 'u1', anotador_turno: 1, anotadores_previos: [], ...v })
+  const vigente = (v: Partial<AnotadorVigente>): AnotadorVigente => ({ admin_mode: true, admin_user_id: 'u1', anotador_turno: 1, anotadores_previos: [], tardios_usados_at: null, ...v })
 
   function montarTorneo(turnoPintado: number | null = 1) {
     const releer = vi.fn()
@@ -445,3 +448,64 @@ describe('Finalizar: compuerta del anotador en una tarjeta de torneo', () => {
     expect(push).toHaveBeenCalledWith('/ronda-libre/ABC?finished=true')
   })
 })
+
+// Revisión Fable (tardíos, 1ª vuelta): Finalizar reenvía la tarjeta COMPLETA de la pantalla (`scores || delta` en el
+// servidor). Si el organizador usó un hoyo que llegó tarde y esta pantalla no lo muestra, lo pisaba con lo viejo.
+describe('Finalizar: tardíos que usó el organizador (sello tardios_usados_at)', () => {
+  const SELLO = '2026-12-04T15:00:00+00:00'
+  // Tarjeta de torneo individual: Ana (anotadora) y Beto; el anotador anterior mandó el 11 de Beto en 6 y el
+  // organizador lo usó. La pantalla vieja de Ana lo tenía en 3 (vacío → par al rellenar, o un valor viejo).
+  const tarjeta = {
+    ...rondaCompleta, admin_mode: true, admin_user_id: 'u1', anotador_turno: 1, grupos_de_torneo: [{ id: 'g1' }],
+  } as never
+  const vigente = (v: Partial<AnotadorVigente>): AnotadorVigente =>
+    ({ admin_mode: true, admin_user_id: 'u1', anotador_turno: 1, anotadores_previos: [], tardios_usados_at: SELLO, ...v })
+  function montarConPantalla(pantalla: Record<string, Record<number, number>>, selloPintado: string | null) {
+    const repintar = vi.fn(async () => {})
+    const r = renderHook(() => {
+      const [scores, setScores, scoresRef] = useEstadoConRef<Record<string, Record<number, number>>>(pantalla)
+      const save = useGrupoScoreSave({ ronda: tarjeta, codigo: 'ABC', currentHole: 18, setScores, scoresRef, parMap: PAR, teamEquipos: [] })
+      const fin = useFinalizeGrupo({
+        ronda: tarjeta, codigo: 'ABC', hoyos: back9, scores, setScores, parMap: PAR, teamEquipos: [],
+        completarEquiposConPar: ((e: unknown) => e) as never, matchResult: null, authUserId: 'u1', enviarPendientes: save.saveAllScores,
+        anotadorDeLaTarjeta: { turnoPintado: 1, selloPintado, alCambiarElAnotador: vi.fn(), alUsarseTardios: repintar },
+      })
+      return { save, fin }
+    })
+    return { ...r, repintar }
+  }
+  const llena = (h11: number) => Object.fromEntries(back9.map(h => [h, h === 11 ? h11 : PAR[h]]))
+
+  it('pantalla pintada antes del uso: no envía, no cierra, avisa y repinta', async () => {
+    leerAnotadorVigente.mockResolvedValue(vigente({}))
+    const { result, repintar } = montarConPantalla({ p1: llena(3), p2: llena(3) }, null)
+    await finalizar(result)
+    expect(saveRondaLibreScores).not.toHaveBeenCalled()
+    expect(guardarTarjetaEnHistorial).not.toHaveBeenCalled()
+    expect(finalizarRondaLibre).not.toHaveBeenCalled()
+    expect(addToast).toHaveBeenCalledWith(expect.objectContaining({ title: AVISO_FINALIZAR_TARDIOS_USADOS.title, message: AVISO_FINALIZAR_TARDIOS_USADOS.message }))
+    expect(repintar).toHaveBeenCalledTimes(1)
+    expect(result.current.fin.finalizing).toBe(false)
+  })
+
+  it('con el anotador único apagado igual corta: lo usado vale con las reglas de siempre', async () => {
+    leerAnotadorVigente.mockResolvedValue(vigente({ admin_mode: false }))
+    const { result, repintar } = montarConPantalla({ p1: llena(3), p2: llena(3) }, null)
+    await finalizar(result)
+    expect(finalizarRondaLibre).not.toHaveBeenCalled()
+    expect(repintar).toHaveBeenCalledTimes(1)
+  })
+
+  it('tras el repintado (sello pintado = el del servidor): cierra y lo que reenvía es lo usado, no lo viejo', async () => {
+    leerAnotadorVigente.mockResolvedValue(vigente({}))
+    // La pantalla repintada: BD manda (Beto 11 = 6, lo usado).
+    const { result, repintar } = montarConPantalla({ p1: llena(3), p2: llena(6) }, SELLO)
+    await finalizar(result)
+    expect(repintar).not.toHaveBeenCalled()
+    expect(finalizarRondaLibre).toHaveBeenCalledTimes(1)
+    const deBeto = saveRondaLibreScores.mock.calls.filter(([, a]) => a.jugadorId === 'p2')
+    expect(deBeto.length).toBeGreaterThan(0)
+    for (const [, a] of deBeto) expect((a as unknown as { delta: Record<number, number> }).delta[11]).toBe(6)
+  })
+})
+

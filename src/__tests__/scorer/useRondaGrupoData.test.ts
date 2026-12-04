@@ -12,6 +12,7 @@ import { useRondaGrupoData, hoyoInicial } from '@/app/ronda-libre/[codigo]/score
 import { saveScorerGrupoSnapshot, saveGroupScores, loadScorerGrupoSnapshot, marcarPendientes } from '@/lib/ronda/score-storage'
 import { MENSAJE_SCORER_SIN_CONEXION, PLAZO_CARGA_SCORER_MS, REINTENTO_CARGA_MS } from '@/lib/data/ronda-libre-scorer'
 import { useAnotadorDeEquipo } from '@/app/ronda-libre/[codigo]/score-grupo/hooks/useAnotadorDeEquipo'
+import { useTarjetaDeVuelta } from '@/app/ronda-libre/[codigo]/score-grupo/hooks/useTarjetaDeVuelta'
 import { MENSAJE_EQUIPOS_TARDAN } from '@/lib/data/ronda-libre-anotador'
 import { CONCEDE, QUITAR_CONCESION } from '@/golf/formats/match-play'
 import { marcarEquipoTomado } from '@/lib/ronda/equipos-tomados'
@@ -924,6 +925,49 @@ describe('useRondaGrupoData — la tarjeta de torneo vuelve a este teléfono (A�
     carga.valor = { estado: 'ok', ronda: { ...RONDA, anotador_turno: 1 } }
     await act(async () => { await result.current.repintarDesdeElServidor() })
     expect(result.current.scores.j1[13]).toBe(5)
+  })
+})
+
+// Revisión Fable (tardíos, 1ª vuelta): el organizador usó golpes que llegaron tarde. El anotador vigente (este teléfono)
+// no relee golpes con señal: el sello del sondeo lo hace repintar por el mismo camino A→B→A.
+describe('useRondaGrupoData — el organizador usó tardíos (sello tardios_usados_at)', () => {
+  const SELLO = '2026-12-04T15:00:00+00:00'
+  const conGolpes = (scores: Record<number, number>, sello: string | null) =>
+    ({ estado: 'ok', ronda: { ...RONDA, anotador_turno: 1, tardios_usados_at: sello, ronda_libre_jugadores: [{ ...RONDA.ronda_libre_jugadores[0], scores }] } })
+  function montar() {
+    return renderHook(({ sello }: { sello: string | null }) => {
+      const d = useRondaGrupoData('B4F5Y2')
+      useTarjetaDeVuelta({
+        estado: 'anota', turno: d.turnoPintado, turnoPintado: d.turnoPintado, repintando: d.repintando,
+        hayPendientes: true, repintar: d.repintarDesdeElServidor, sello, selloPintado: d.selloPintado,
+      })
+      return d
+    }, { initialProps: { sello: null as string | null } })
+  }
+
+  it('cambia el sello: repinta desde el servidor (lo usado aparece) y los pendientes del teléfono siguen encima', async () => {
+    carga.valor = conGolpes({ 11: 4, 12: 6 }, null)
+    const { result, rerender } = montar()
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.selloPintado).toBeNull()
+    // Este teléfono anotó el 14 sin señal (en cola) y el 12 en 5 (también en cola).
+    marcarPendientes('B4F5Y2', 'j1', { 12: 5, 14: 4 })
+    // El organizador usó el 13 (5) que mandó el anotador anterior: el servidor marca el sello.
+    carga.valor = conGolpes({ 11: 4, 12: 6, 13: 5 }, SELLO)
+    // Una recarga común no repinta golpes: el 13 no se ve todavía.
+    await act(async () => { await result.current.recargar() })
+    expect(result.current.scores.j1[13]).toBeUndefined()
+    const lecturas = codigosDeCarga.length
+    // El sondeo trae el sello nuevo: repinta solo.
+    rerender({ sello: SELLO })
+    await waitFor(() => expect(result.current.selloPintado).toBe(SELLO))
+    expect(result.current.scores.j1).toEqual({ 11: 4, 12: 5, 13: 5, 14: 4 })
+    expect(result.current.repintando).toBe(false)
+    expect(codigosDeCarga.length).toBe(lecturas + 1)
+    // Sello igual al pintado: no vuelve a repintar.
+    rerender({ sello: SELLO })
+    await new Promise(r => setTimeout(r, 20))
+    expect(codigosDeCarga.length).toBe(lecturas + 1)
   })
 })
 

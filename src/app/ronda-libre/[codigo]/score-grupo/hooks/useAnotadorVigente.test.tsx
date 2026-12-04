@@ -53,6 +53,19 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); recordarTurnoDelAnotador(COD, null) })
 
 describe('useAnotadorVigente', () => {
+  it('el sondeo trae el sello de tardíos usados (`selloTardios`); en ronda libre, null', async () => {
+    leer.mockResolvedValue(vigente({ tardios_usados_at: null }))
+    const { result } = montar()
+    await flush()
+    expect(result.current.selloTardios).toBeNull()
+    leer.mockResolvedValue(vigente({ tardios_usados_at: '2026-12-04T15:00:00+00:00' }))
+    await act(async () => { await vi.advanceTimersByTimeAsync(SONDEO_ANOTADOR_MS) })
+    expect(result.current.selloTardios).toBe('2026-12-04T15:00:00+00:00')
+    const libre = montar(ronda({ grupos_de_torneo: [] }))
+    await flush()
+    expect(libre.result.current.selloTardios).toBeNull()
+  })
+
   it('ronda libre (sin grupo de torneo): no sondea, no recuerda turno y anota', async () => {
     const { result } = montar(ronda({ grupos_de_torneo: [] }))
     await flush()
@@ -280,7 +293,7 @@ describe('leerAnotadorVigente', () => {
     expect(leerAnotadorVigente).not.toBe(real)
     const cliente = (resp: unknown) => ({ from: () => ({ select: () => ({ eq: () => ({ single: async () => resp }) }) }) }) as never
     expect(await real(cliente({ data: { admin_mode: true, admin_user_id: B, anotador_turno: null, anotadores_previos: null }, error: null }), 'r1'))
-      .toEqual({ admin_mode: true, admin_user_id: B, anotador_turno: 0, anotadores_previos: [] })
+      .toEqual({ admin_mode: true, admin_user_id: B, anotador_turno: 0, anotadores_previos: [], tardios_usados_at: null })
     expect(await real(cliente({ data: null, error: { code: '42501' } }), 'r1')).toBeNull()
     const roto = { from: () => { throw new Error('x') } } as never
     expect(await real(roto, 'r1')).toBeNull()
