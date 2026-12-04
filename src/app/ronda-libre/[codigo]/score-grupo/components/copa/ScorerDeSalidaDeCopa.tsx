@@ -13,12 +13,13 @@ import { enlacesDeRondaLibre } from '@/components/ronda/OpcionesParaCompartir'
 import { haptic } from '@/lib/ronda/helpers'
 import { guardarParaSinSenal } from '@/lib/pwa/sin-senal'
 import { resultadoDelMatchDecidido } from '@/golf/ronda-libre/match-de-la-ronda'
+import { nombreCortoDeLaCancha } from '@/golf/courses/course-name'
 import type { TarjetaDeLaSalidaLocal } from '@/lib/ronda/salida-de-copa-local'
 import CopaRyder from '@/app/torneo/[slug]/en-vivo/formats/CopaRyder'
 import { PestanasDeLaTimba, PANEL_DE_PESTANA, ETIQUETAS_DE_EQUIPOS, type PestanaDeLaTimba } from '../../../components/timba/PestanasDeLaTimba'
 import { HojaDeRetiro } from '../../../components/timba/HojaDeRetiro'
 import type { MotorDeTarjeta } from '../../hooks/useMotorDeTarjeta'
-import { useCoordinacionDeLaSalida, type TarjetaCerrada } from '../../hooks/useCoordinacionDeLaSalida'
+import { destinoSinAbiertas, ordenDeMontaje, useCoordinacionDeLaSalida, type TarjetaCerrada } from '../../hooks/useCoordinacionDeLaSalida'
 import { useTablaDelTorneoEnVivo } from '../../hooks/useTablaDelTorneoEnVivo'
 import type { GrupoSaveStatus } from '../../hooks/useGrupoScoreSave'
 import { GrupoScorerHeader } from '../GrupoScorerHeader'
@@ -29,7 +30,7 @@ import { BarraDeGuardado } from '../BarraDeGuardado'
 import { ConexionScorerBanner } from '../ConexionScorerBanner'
 import { DETALLE_RETIRO_TORNEO } from '../RetiroEnLaTarjeta'
 import { ConMotores } from './ConMotores'
-import { MatchDeLaSalida, numeroDelMatch } from './MatchDeLaSalida'
+import { MatchDeLaSalida } from './MatchDeLaSalida'
 
 /**
  * El anotador de la salida de una copa (pantallas 9 / 9d / 9e): las tarjetas que este teléfono anota en la misma
@@ -40,17 +41,20 @@ import { MatchDeLaSalida, numeroDelMatch } from './MatchDeLaSalida'
 export function ScorerDeSalidaDeCopa({ ancla, slug, tarjetas }: { ancla: string; slug: string; tarjetas: readonly TarjetaDeLaSalidaLocal[] }) {
   const codigos = tarjetas.map(t => t.codigo)
   const coord = useCoordinacionDeLaSalida(codigos)
+  // Una tarjeta que se suma (traspaso hacia este teléfono) se monta al final: las que ya están no se remontan.
+  const montaje = useRef<readonly string[]>(codigos)
+  montaje.current = ordenDeMontaje(montaje.current, codigos)
   // Sin señal tras una recarga: el link de CUALQUIER tarjeta de la salida abre (el SW guarda cada scorer).
   const firma = codigos.join(',')
   useEffect(() => {
     for (const c of firma.split(',')) if (c !== ancla) void guardarParaSinSenal(true, `/ronda-libre/${c}/score-grupo`)
   }, [firma, ancla])
   return (
-    <ConMotores codigos={codigos} opcionesDe={coord.opcionesDe}>
+    <ConMotores codigos={montaje.current} opcionesDe={coord.opcionesDe}>
       {(motores) => (
         <VistaDeLaSalidaDeCopa
           ancla={ancla} slug={slug} tarjetas={tarjetas} motores={motores} cerradas={coord.cerradas}
-          marcarInteraccion={coord.marcarInteraccion} reubicar={coord.reubicar}
+          marcarInteraccion={coord.marcarInteraccion} reubicar={coord.reubicar} informarAbiertas={coord.informarAbiertas}
         />
       )}
     </ConMotores>
@@ -69,7 +73,7 @@ function comun(valores: number[]): number | null {
   return valores.length > 0 && valores.every(v => v === valores[0]) ? valores[0] : null
 }
 
-export function VistaDeLaSalidaDeCopa({ ancla, slug, tarjetas, motores, cerradas, marcarInteraccion, reubicar }: {
+export function VistaDeLaSalidaDeCopa({ ancla, slug, tarjetas, motores: enMontaje, cerradas, marcarInteraccion, reubicar, informarAbiertas }: {
   ancla: string
   slug: string
   tarjetas: readonly TarjetaDeLaSalidaLocal[]
@@ -77,26 +81,56 @@ export function VistaDeLaSalidaDeCopa({ ancla, slug, tarjetas, motores, cerradas
   cerradas: Readonly<Record<string, TarjetaCerrada>>
   marcarInteraccion: () => void
   reubicar: (soloEstas?: readonly string[]) => void
+  /** Qué tarjetas anota este teléfono en pantalla (null: alguna cargando): decide si la pantalla sale a la copa. */
+  informarAbiertas: (lista: readonly string[] | null) => void
 }) {
   const router = useRouter()
   const [pestana, setPestana] = useState<PestanaDeLaTimba>('tarjeta')
   const tabla = useTablaDelTorneoEnVivo(slug, pestana === 'juego')
-  const cargando = motores.some(m => m.loading && !cerradas[m.codigo])
+  // En el orden de salida (los motores se montan en el orden de llegada: `ordenDeMontaje`).
+  const posicion = (c: string) => { const i = tarjetas.findIndex(t => t.codigo === c); return i < 0 ? tarjetas.length : i }
+  const motores = [...enMontaje].sort((a, b) => posicion(a.codigo) - posicion(b.codigo))
+  // Solo la primera carga tapa la pantalla; una tarjeta que se suma después carga en su lugar (`MatchDeLaSalida`).
+  const yaAbrio = useRef(false)
+  const cargando = !yaAbrio.current && motores.some(m => m.loading && !cerradas[m.codigo])
+  if (!cargando) yaAbrio.current = true
   const abiertos = motores.filter(m => abierta(m, cerradas))
 
-  // Ya cargadas todas: el hoyo va al más temprano que falte entre los matches que siguen en juego (un match decidido
-  // 4&3 no arrastra la pantalla a un hoyo que ya no juega). Una vez; después lo mueve solo el anotador.
-  const reubicado = useRef(false)
+  const algunaCargando = motores.some(m => (m.loading || (!m.ronda && !m.loadError)) && !cerradas[m.codigo])
+  const firmaAbiertas = algunaCargando ? null : abiertos.map(m => m.codigo).join(',')
   useEffect(() => {
-    if (cargando || reubicado.current || abiertos.length === 0) return
-    reubicado.current = true
-    const enJuego = abiertos.filter(m => !m.matchResult?.isFinished).map(m => m.codigo)
-    if (enJuego.length > 0) reubicar(enJuego)
+    informarAbiertas(firmaAbiertas == null ? null : firmaAbiertas.split(',').filter(Boolean))
+  }, [firmaAbiertas, informarAbiertas])
+
+  // Ya cargadas todas: el hoyo va al más temprano que falte entre los matches que siguen en juego (un match decidido
+  // 4&3 no arrastra la pantalla a un hoyo que ya no juega). Una vez; después lo mueve solo el anotador: una tarjeta que
+  // se suma después (traspaso) no mueve el hoyo bajo el dedo.
+  const reubicado = useRef(false)
+  const deLaApertura = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    if (!reubicado.current) {
+      if (cargando || abiertos.length === 0) return
+      reubicado.current = true
+      for (const m of motores) deLaApertura.current.add(m.codigo)
+      const enJuego = abiertos.filter(m => !m.matchResult?.isFinished).map(m => m.codigo)
+      if (enJuego.length > 0) reubicar(enJuego)
+      marcarInteraccion()
+      return
+    }
+    for (const m of motores) {
+      if (deLaApertura.current.has(m.codigo) || m.loading || !m.ronda) continue
+      deLaApertura.current.add(m.codigo)
+      m.marcarInteraccion()
+    }
   })
 
   if (cargando) return <BrandedLoading message="Preparando scorer" variant="dark" />
-  // Todas cerradas: la última ya va a su match en la copa.
-  if (motores.length > 0 && motores.every(m => cerradas[m.codigo])) return <BrandedLoading message="Abriendo la copa" variant="dark" />
+  // Todas cerradas y alguna por su cierre: la pantalla ya va a su match en la copa. Si ninguna cerró así (traspasadas,
+  // borradas) no se navega: cada tarjeta dice lo suyo (nunca un «Abriendo la copa» que no termina).
+  const codigosDeMotores = motores.map(m => m.codigo)
+  if (motores.length > 0 && destinoSinAbiertas(codigosDeMotores, cerradas, []) != null && motores.every(m => cerradas[m.codigo])) {
+    return <BrandedLoading message="Abriendo la copa" variant="dark" />
+  }
   // Ninguna tarjeta se pudo leer: la primera dice por qué (con Reintentar), como el scorer de siempre.
   const guia = abiertos[0] ?? motores.find(m => m.ronda) ?? motores[0]
   if (!guia?.ronda) {
@@ -106,7 +140,11 @@ export function VistaDeLaSalidaDeCopa({ ancla, slug, tarjetas, motores, cerradas
   const marcarTodo = () => { marcarInteraccion(); for (const m of motores) m.marcarInteraccion() }
   const hoyo = guia.currentHole
   const enCurso = abiertos.length > 0 ? abiertos : [guia]
-  const thru = Math.min(...enCurso.map(m => m.maxThru))
+  // ✓ y THRU: los matches que siguen en juego. Uno decidido (4&3) ya no juega sus hoyos aunque no se haya tocado
+  // «Finalizar»; si todos están decididos, los abiertos.
+  const enJuego = enCurso.filter(m => !m.matchResult?.isFinished)
+  const delProgreso = enJuego.length > 0 ? enJuego : enCurso
+  const thru = Math.min(...delProgreso.map(m => m.maxThru))
   const parComun = comun(enCurso.map(m => m.par))
   const siComun = comun(enCurso.map(m => m.holeData.stroke_index))
   const detalleDe = (m: MotorDeTarjeta) => (parComun == null || siComun == null)
@@ -140,7 +178,7 @@ export function VistaDeLaSalidaDeCopa({ ancla, slug, tarjetas, motores, cerradas
       <GrupoScorerHeader
         currentHole={hoyo}
         modoLabel={guia.modoLabel}
-        courseName={guia.ronda.course_name}
+        courseName={nombreCortoDeLaCancha(guia.ronda.course_name)}
         anotadorNombre={guia.anotadorNombre}
         maxThru={thru}
         totalHoles={guia.totalHoles}
@@ -168,8 +206,9 @@ export function VistaDeLaSalidaDeCopa({ ancla, slug, tarjetas, motores, cerradas
           ordenHoyos={guia.ordenHoyos}
           currentHole={hoyo}
           setCurrentHole={(h) => { marcarTodo(); guia.setCurrentHole(h) }}
-          hoyoCompleto={(h) => enCurso.every(m => m.hoyoCompleto(h))}
-          hoyoConGolpe={(h) => enCurso.some(m => m.hoyoConGolpe(h))}
+          hoyoCompleto={(h) => delProgreso.every(m => m.hoyoCompleto(h))}
+          // Sin punto dorado en la fila de hoyos de la copa: los golpes que recibe cada jugador van en su fila.
+          hoyoConGolpe={() => false}
           progressRowRef={guia.nav.progressRowRef}
           theme={theme}
           llena={guia.ordenHoyos.length <= 9}
@@ -184,11 +223,11 @@ export function VistaDeLaSalidaDeCopa({ ancla, slug, tarjetas, motores, cerradas
           theme={theme}
         />
         <div id={PANEL_DE_PESTANA('tarjeta')} role="tabpanel" style={{ flex: 1, overflowY: 'auto', padding: '12px 8px', minHeight: 0 }}>
-          {motores.map((m, i) => (
+          {motores.map((m) => (
             <MatchDeLaSalida
               key={m.codigo}
               motor={m}
-              numero={numeroDelMatch(tarjetas[i]?.grupo ?? m.torneo?.grupo, i + 1)}
+              grupo={tarjetas.find(t => t.codigo === m.codigo)?.grupo ?? m.torneo?.grupo ?? null}
               detalle={detalleDe(m)}
               cerrada={cerradas[m.codigo] ?? null}
               alTocar={marcarTodo}
@@ -198,7 +237,8 @@ export function VistaDeLaSalidaDeCopa({ ancla, slug, tarjetas, motores, cerradas
         </div>
       </div>
 
-      <GrupoNavBar
+      {/* En el Leaderboard no hay hoyo que anotar: sin barra Anterior / Siguiente. */}
+      {pestana !== 'juego' && <GrupoNavBar
         currentHoleIdx={guia.currentHoleIdx}
         isLastHole={guia.isLastHole}
         canFinalize={false}
@@ -209,7 +249,7 @@ export function VistaDeLaSalidaDeCopa({ ancla, slug, tarjetas, motores, cerradas
         onNext={() => { void siguiente() }}
         onFinalize={() => {}}
         theme={theme}
-      />
+      />}
 
       {conPedido?.retiro.pedido && (
         <HojaDeRetiro key={`${conPedido.codigo}-${conPedido.retiro.pedido.id}`} jugador={conPedido.retiro.pedido} detalle={DETALLE_RETIRO_TORNEO}

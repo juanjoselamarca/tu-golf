@@ -40,7 +40,7 @@ const TARJETAS = [{ codigo: 'M3', grupo: 'Match 3' }, { codigo: 'M4', grupo: 'Ma
 
 function pantalla(m3: MotorDeTarjeta, m4: MotorDeTarjeta, cerradas: Record<string, { destino: string | null }> = {}) {
   const marcar = vi.fn()
-  render(<VistaDeLaSalidaDeCopa ancla="M3" slug="lb" tarjetas={TARJETAS} motores={[m3, m4]} cerradas={cerradas as never} marcarInteraccion={marcar} reubicar={vi.fn()} />)
+  render(<VistaDeLaSalidaDeCopa ancla="M3" slug="lb" tarjetas={TARJETAS} motores={[m3, m4]} cerradas={cerradas as never} marcarInteraccion={marcar} reubicar={vi.fn()} informarAbiertas={vi.fn()} />)
   return { marcar }
 }
 
@@ -98,12 +98,62 @@ describe('VistaDeLaSalidaDeCopa — dos matches, un motor cada uno', () => {
   })
 })
 
+describe('VistaDeLaSalidaDeCopa — correcciones de la 1ª revisión', () => {
+  it('tarjeta congelada repintando: − / + deshabilitados, cabecera y Finalizar dicen «Actualizando…»; la otra sigue', () => {
+    const m3 = motor('M3', ['a3', 'b3'], { congelada: true, repintando: true, canFinalize: true }); const m4 = motor('M4', ['a4', 'b4'])
+    pantalla(m3, m4)
+    const t3 = screen.getByRole('region', { name: /^Match 3: Actualizando…/ })
+    for (const b of within(t3).getAllByRole('button', { name: '+' })) expect((b as HTMLButtonElement).disabled).toBe(true)
+    const fin = within(t3).getByRole('button', { name: 'Actualizando…' }) as HTMLButtonElement
+    expect(fin.disabled).toBe(true)
+    fireEvent.click(within(t3).getAllByRole('button', { name: '+' })[0])
+    expect(m3.anotar).not.toHaveBeenCalled()
+    for (const b of within(tarjeta(4)).getAllByRole('button', { name: '+' })) expect((b as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('cerrada por traspaso dice «En otro teléfono»; borrada, que ya no existe; ninguna dice «Match finalizado»', () => {
+    pantalla(motor('M3', ['a3', 'b3']), motor('M4', ['a4', 'b4']), {
+      M3: { motivo: 'redirigir', destino: '/x' }, M4: { motivo: 'borrada', destino: '/' },
+    } as never)
+    expect(within(tarjeta(3)).getByText('Ahora la anota otro teléfono.')).toBeTruthy()
+    expect(within(tarjeta(3)).getByText('Ver la tarjeta →')).toBeTruthy()
+    expect(within(tarjeta(4)).getByText('Esta tarjeta ya no existe.')).toBeTruthy()
+    expect(screen.queryByText('Match finalizado.')).toBeNull()
+  })
+
+  it('un grupo sin número se llama por su nombre (nunca por la posición en la salida)', () => {
+    render(<VistaDeLaSalidaDeCopa ancla="M3" slug="lb" tarjetas={[{ codigo: 'M3', grupo: 'Capitanes' }] as never}
+      motores={[motor('M3', ['a3', 'b3'], { canFinalize: true })]} cerradas={{}} marcarInteraccion={vi.fn()} reubicar={vi.fn()} informarAbiertas={vi.fn()} />)
+    expect(screen.getByRole('region', { name: /^Capitanes:/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Finalizar Capitanes' })).toBeTruthy()
+  })
+
+  it('THRU y ✓ no esperan a un match ya decidido (4&3 sin tocar Finalizar)', () => {
+    const decidido = { isFinished: true, winner: 'b', display: '4&3', state: -4, holesPlayed: 6 }
+    pantalla(motor('M3', ['a3', 'b3'], { maxThru: 8 }), motor('M4', ['a4', 'b4'], { maxThru: 6, matchResult: decidido }))
+    expect(screen.getByText('8/9')).toBeTruthy()
+  })
+
+  it('en el Leaderboard no hay barra Anterior / Siguiente', () => {
+    pantalla(motor('M3', ['a3', 'b3']), motor('M4', ['a4', 'b4']))
+    expect(screen.getByRole('button', { name: /Siguiente/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: /Leaderboard/ }))
+    expect(screen.queryByRole('button', { name: /Siguiente/ })).toBeNull()
+  })
+
+  it('la fila de hoyos no lleva el punto dorado de golpes recibidos', () => {
+    pantalla(motor('M3', ['a3', 'b3'], { hoyoConGolpe: () => true }), motor('M4', ['a4', 'b4'], { hoyoConGolpe: () => true }))
+    expect(screen.getByRole('button', { name: /^Hoyo 1/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /con golpe de ventaja/ })).toBeNull()
+  })
+})
+
 describe('TarjetaDelMatchEnJuego — ronda libre match play (PR-4)', () => {
   it('sin lados: «Match», estado en gris y por apellido; − / + al motor', async () => {
     const { TarjetaDelMatchEnJuego } = await import('./MatchDeLaSalida')
     const { SCORER_THEME } = await import('@/components/ronda/scorer-theme')
     const m = motor('R1', ['x', 'y'], { torneo: null, jugadores: [{ id: 'x', nombre: 'Agustín Pérez' }, { id: 'y', nombre: 'Cristián Ross' }] })
-    render(<TarjetaDelMatchEnJuego motor={m} numero={null} alTocar={vi.fn()} theme={SCORER_THEME} />)
+    render(<TarjetaDelMatchEnJuego motor={m} alTocar={vi.fn()} theme={SCORER_THEME} />)
     const sec = screen.getByRole('region', { name: /^Match:/ })
     expect(sec.querySelector('[data-lado="ninguno"]')).toBeTruthy()
     expect(screen.queryByText(/Total/i)).toBeNull()
