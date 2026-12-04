@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { Bitacora, evidenciaDir, foto, login, nuevoContexto, type Evento } from './base'
 import { ORGANIZADOR } from './datos'
 import { irAPaso } from './comun'
+import { RONDA_EN_CURSO } from '@/golf/ronda-libre/estado-ronda'
 
 /** Lo que puede decir el estado de una salida en la torre de control (`textoDelEstadoDeLaSalida`). */
 const ESTADO_VALIDO = /^(Terminada|Sin partir|tras \d+|(Sin anotar|Sin partir) · \d+ (min|h)( \d+ min)?)$/
@@ -16,6 +17,10 @@ const HOYOS_PARA_ELEGIR = { ryder: 3, ph: 6 } as const
 /** Cuánto se espera a que alguna tarjeta llegue a ese tramo, y cada cuánto se mira (la ruta admite 60 lecturas en 10 min). */
 const ESPERA_MAXIMA_MS = 4 * 60_000
 const CADA_MS = 6_000
+/** Minutos desde su hora de salida que se simulan en la tarjeta «Sin partir» (la alerta sale desde 35). */
+const MINUTOS_SIN_PARTIR = 50
+/** La torre relee cada 30 s: el aviso «Sin conexión» tiene que aparecer en la vuelta siguiente al corte. */
+const ESPERA_SIN_CONEXION_MS = 45_000
 
 interface TarjetaDeLaRuta { grupoId: string; hoyosJugados: number; totalHoyos: number; ultimaAnotacion: string | null }
 interface Actividad { ahora: string; tarjetas: TarjetaDeLaRuta[] }
@@ -54,6 +59,18 @@ export async function torreDeControl(browser: Browser, b: Bitacora, ev: Evento, 
           await revisar(p, b, k, modo)
         } catch (e) {
           b.hallazgo({ sev: 'P1', rol: 'organizador', que: `No se pudo revisar la torre de control ${k} (${modo}): ${String(e).slice(0, 200)}` })
+        }
+      }
+      // Una vez, en el Padre-Hijo (sin /live de por medio) y solo en la página del organizador: «Sin partir · N min»
+      // y el aviso «Sin conexión». El juego que corre en paralelo no se toca.
+      if (k === 'ph') {
+        const p = contextos[0].p
+        try {
+          await revisarSinPartirYSinConexion(p, b, slug, url, elegida.grupoId)
+        } catch (e) {
+          b.hallazgo({ sev: 'P1', rol: 'organizador', que: `No se pudo revisar «Sin partir» / «Sin conexión» en la torre: ${String(e).slice(0, 200)}` })
+        } finally {
+          await p.unrouteAll({ behavior: 'ignoreErrors' })
         }
       }
     }
@@ -124,4 +141,68 @@ async function revisar(p: Page, b: Bitacora, k: 'ryder' | 'ph', modo: string) {
   await alerta.first().scrollIntoViewIfNeeded()
   await p.screenshot({ path: join(evidenciaDir(), `${nombre}-sin-anotar.png`) }).catch(() => {})
   b.log(`OK: torre ${k} ${modo} muestra «${(await alerta.first().getByTestId('torre-estado').innerText()).trim()}» con la fila urgente`)
+}
+
+/**
+ * Solo en este navegador: la tarjeta elegida aparece sin ningún hoyo y con su hora de salida `MINUTOS_SIN_PARTIR` min
+ * atrás → tiene que salir «Sin partir · N min». Después se corta la ruta de la actividad → tiene que salir «Sin
+ * conexión» (foto `60-torre-sin-conexion`); «Reintentar» sin red lo mantiene; con la ruta de vuelta, se quita.
+ */
+async function revisarSinPartirYSinConexion(p: Page, b: Bitacora, slug: string, url: string, grupoId: string) {
+  await p.unrouteAll({ behavior: 'ignoreErrors' })
+  // La lista de tarjetas del panel (`fetchTarjetasDeGrupo`, la única lectura de grupos que pide `tee_time`).
+  await p.route((u) => u.pathname.endsWith('/rest/v1/tournament_groups'), async (route) => {
+    if (route.request().method() !== 'GET' || !route.request().url().includes('tee_time')) return route.fallback()
+    const res = await route.fetch()
+    const filas = await res.json().catch(() => null) as Array<{ id: string; tee_time: string | null; rondas_libres: { estado: string | null } | null }> | null
+    if (!Array.isArray(filas)) return route.fulfill({ response: res })
+    for (const g of filas) {
+      if (g.id !== grupoId) continue
+      g.tee_time = new Date(Date.now() - MINUTOS_SIN_PARTIR * 60_000).toISOString()
+      if (g.rondas_libres) g.rondas_libres.estado = RONDA_EN_CURSO
+    }
+    return route.fulfill({ response: res, json: filas })
+  })
+  const rutaActividad = `**/api/torneos/${slug}/actividad-de-salidas`
+  let cortada = false
+  await p.route(rutaActividad, async (route) => {
+    if (cortada) return route.abort('internetdisconnected')
+    const res = await route.fetch()
+    const json = await res.json().catch(() => null) as Actividad | null
+    const t = json?.tarjetas?.find((x) => x.grupoId === grupoId)
+    if (!json || !t) return route.fulfill({ response: res })
+    Object.assign(t, { hoyosJugados: 0, partio: false, ultimaAnotacion: null })
+    return route.fulfill({ response: res, json })
+  })
+  await p.goto(url)
+  await irAPaso(p, 'En juego')
+  const sinPartir = p.locator('[data-testid="torre-salida"][data-estado="sin_partir"]').filter({ has: p.getByTestId('torre-estado').filter({ hasText: /^Sin partir · \d+/ }) })
+  await sinPartir.first().waitFor({ timeout: 40_000 }).catch(() => {})
+  if (!(await sinPartir.count())) {
+    await foto(p, '60-torre-sin-partir')
+    b.hallazgo({ sev: 'P1', rol: 'organizador', que: `torre ph: la tarjeta sin hoyos ${MINUTOS_SIN_PARTIR} min después de su hora de salida no aparece «Sin partir · N min»`, evidencia: '60-torre-sin-partir.png' })
+  } else {
+    await sinPartir.first().scrollIntoViewIfNeeded()
+    await foto(p, '60-torre-sin-partir')
+    b.log(`OK: torre ph muestra «${(await sinPartir.first().getByTestId('torre-estado').innerText()).trim()}»`)
+  }
+
+  cortada = true
+  const aviso = p.getByTestId('torre-desactualizada')
+  await aviso.waitFor({ timeout: ESPERA_SIN_CONEXION_MS }).catch(() => {})
+  await p.evaluate(() => window.scrollTo(0, 0)).catch(() => {})
+  await foto(p, '60-torre-sin-conexion')
+  if (!(await aviso.count()) || !/Sin conexión/.test(await aviso.innerText())) {
+    b.hallazgo({ sev: 'P1', rol: 'organizador', que: 'torre ph: con la ruta de la actividad cortada no aparece el aviso «Sin conexión»', evidencia: '60-torre-sin-conexion.png' })
+    return
+  }
+  b.log(`OK: torre ph con la red cortada: «${(await aviso.innerText()).replace(/\s+/g, ' ').trim()}»`)
+  await aviso.getByRole('button', { name: 'Reintentar' }).click()
+  await p.waitForTimeout(3_000)
+  if (!(await aviso.count())) b.hallazgo({ sev: 'P1', rol: 'organizador', que: 'torre ph: «Reintentar» sin red quitó el aviso «Sin conexión»', evidencia: '60-torre-sin-conexion.png' })
+  cortada = false
+  await aviso.getByRole('button', { name: 'Reintentar' }).click().catch(() => {})
+  await aviso.waitFor({ state: 'detached', timeout: 20_000 }).catch(() => {})
+  if (await aviso.count()) b.hallazgo({ sev: 'P1', rol: 'organizador', que: 'torre ph: con la red de vuelta, «Reintentar» no quita el aviso «Sin conexión»', evidencia: '60-torre-sin-conexion.png' })
+  else b.log('OK: torre ph con la red de vuelta quita el aviso')
 }
