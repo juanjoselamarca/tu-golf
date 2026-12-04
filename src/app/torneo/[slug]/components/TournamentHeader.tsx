@@ -25,6 +25,8 @@ export interface TournamentHeaderProps {
   coverImageUrl: string | null
   codigo: string | null
   slug: string
+  /** Torneo de un evento (inscribe el comité, `inscribeElComite`): por jugar dice «Por jugar», no «Inscripciones abiertas». */
+  inscribeElComite?: boolean
 }
 
 export function TournamentHeader(props: TournamentHeaderProps) {
@@ -112,7 +114,7 @@ export function TournamentHeader(props: TournamentHeaderProps) {
         dateStr={dateDisplay}
         audience="player"
         vista="ficha"
-        right={<TournamentShareButton slug={slug} tournamentName={tournamentName} estadoTexto={badgeDelTorneo(torneo, new Date(), 'player', 'ficha').label} />}
+        right={<TournamentShareButton slug={slug} tournamentName={tournamentName} estadoTexto={badgeDelTorneo(torneo, new Date(), 'player', 'ficha', { inscribeElComite: props.inscribeElComite }).label} />}
       />
 
       {codigo && (

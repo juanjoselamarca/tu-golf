@@ -22,6 +22,8 @@ import type { LivePlayer, LiveTeam, LiveMatch, LiveTournament } from './types'
 import { useTorneoEnVivo, INTERVALO_TORNEO_S } from './use-live-scores'
 import type { TorneoEnVivo } from '@/lib/data/tournaments/en-vivo'
 import LiveHeader from './LiveHeader'
+import { CabeceraDelEvento } from '@/components/torneo/CabeceraDelEvento'
+import type { EventoDelEnVivo } from '@/golf/torneo/dos-formatos'
 import { progresoDelEnVivo } from './progreso-en-vivo'
 import { matchDeCopaTerminado } from '@/golf/formats/copa-match-play'
 import type { StatusAudience } from '@/golf/tournament-status'
@@ -65,6 +67,11 @@ export interface LiveViewProps {
   matchAbierto?: string | null
   /** Código de la tarjeta de ese match (`?tarjeta=`, solo en la URL de quien la anotó): «Ver la tarjeta». */
   tarjetaDelMatch?: string | null
+  /**
+   * El torneo es parte de un evento de dos formatos (LB Open, diseño v26): cabecera oscura del evento y pestañas
+   * entre sus dos torneos, sin la tarjeta del torneo, el progreso ni el Modo TV. null/undefined = en vivo normal.
+   */
+  evento?: EventoDelEnVivo | null
 }
 
 export default function LiveView({
@@ -81,6 +88,7 @@ export default function LiveView({
   initialUserId,
   matchAbierto = null,
   tarjetaDelMatch = null,
+  evento = null,
 }: LiveViewProps) {
   const [selectedRound, setSelectedRound] = useState<LiveTabValue>('cumulative')
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null)
@@ -180,7 +188,8 @@ export default function LiveView({
       // Sin ninguna tabla buena todavía y el servidor no pudo armarla: sólo el aviso
       // de arriba (nada de "Aún no hay equipos", que contradiría el aviso).
       if (equiposFallaDesde === null && filteredTeams.length === 0) return null
-      return <TeamLeaderboard teams={filteredTeams} holeCount={tournament.hole_count} posiciones={posicionesEquipos} />
+      // Misma regla que la ficha (`seVeComoEvento`): `evento` llega null si no es de uno o si la lectura cayó → la de siempre.
+      return <TeamLeaderboard teams={filteredTeams} holeCount={tournament.hole_count} posiciones={posicionesEquipos} formato={tournament.format} delEvento={!!evento} />
     }
     if (format === 'match_play') {
       // Match play por grupos (Ryder del LB Open): la copa con sus matches reales.
@@ -211,6 +220,11 @@ export default function LiveView({
     () => applyFiltersFuera(data.fuera ?? [], players, { categoryFilter, groupFilter, myViewEnabled, userId: initialUserId }),
     [data.fuera, players, categoryFilter, groupFilter, myViewEnabled, initialUserId],
   )
+  const avisoSesion = sinSesion || (!conSesion && data.tournament.vista?.sinNeto && tournament.modoReal === 'neto') ? (
+    <Link href={loginUrl(`/torneo/${tournament.slug}/en-vivo`)} style={{ color: 'var(--brand-on-bg)', textDecoration: 'underline', textUnderlineOffset: '3px', minHeight: '44px', display: 'inline-flex', alignItems: 'center' }}>
+      Inicia sesión para seguir el neto
+    </Link>
+  ) : undefined
   const pie = fueraFiltrados.length > 0 ? <TournamentWithdrawnList withdrawnPlayers={fueraFiltrados} tv={tvMode} /> : null
 
   if (tvMode && puedeModoTV) {
@@ -240,22 +254,23 @@ export default function LiveView({
         color: 'var(--text-primary)',
       }}
     >
-      <LiveHeader
-        tournament={tournament}
-        lastUpdate={lastUpdate}
-        audiencia={audiencia}
-        progreso={progreso}
-      />
-      {isLive && (
+      {evento ? (
+        <CabeceraDelEvento evento={evento} enVivo={isLive} lastUpdate={lastUpdate} />
+      ) : (
+        <LiveHeader
+          tournament={tournament}
+          lastUpdate={lastUpdate}
+          audiencia={audiencia}
+          progreso={progreso}
+        />
+      )}
+      {/* En un evento la frescura va en la cabecera («hace 8 s»); el contador solo si hay algo que avisar. */}
+      {isLive && (!evento || avisoSesion) && (
         <RefreshStatus
           countdown={countdown}
           maxCountdown={INTERVALO_TORNEO_S}
           onRefresh={refresh}
-          aviso={sinSesion || (!conSesion && data.tournament.vista?.sinNeto && tournament.modoReal === 'neto') ? (
-            <Link href={loginUrl(`/torneo/${tournament.slug}/en-vivo`)} style={{ color: 'var(--brand-on-bg)', textDecoration: 'underline', textUnderlineOffset: '3px', minHeight: '44px', display: 'inline-flex', alignItems: 'center' }}>
-              Inicia sesión para seguir el neto
-            </Link>
-          ) : undefined}
+          aviso={avisoSesion}
         />
       )}
       <LiveTabs
@@ -265,7 +280,8 @@ export default function LiveView({
       />
       <LiveFilterBar
         categories={categories}
-        groups={data.copa ? [] : groups}
+        // Copa o torneo de un evento (diseño v26): sin el filtro por grupo; la tabla del evento va completa.
+        groups={data.copa || evento ? [] : groups}
         selectedCategory={categoryFilter}
         selectedGroup={groupFilter}
         myViewEnabled={myViewEnabled}
@@ -273,7 +289,7 @@ export default function LiveView({
         onCategoryChange={setCategoryFilter}
         onGroupChange={setGroupFilter}
         onMyViewToggle={setMyViewEnabled}
-        onTVMode={puedeModoTV ? () => setTvMode(true) : undefined}
+        onTVMode={puedeModoTV && !evento ? () => setTvMode(true) : undefined}
       />
       {avisoEquipos}
       <div>{body}</div>
@@ -282,7 +298,7 @@ export default function LiveView({
       {/* Hint sutil cuando hay pocos jugadores en curso */}
       {(filteredPlayers.length + filteredTeams.length) > 0
         && (filteredPlayers.length + filteredTeams.length) < 10
-        && tournament.live && (
+        && tournament.live && !evento && (
         <p style={{
           color: 'var(--text-3)',
           textAlign: 'center',
@@ -291,7 +307,7 @@ export default function LiveView({
           fontSize: '14px',
           margin: 0,
         }}>
-          Los demas jugadores estan en cancha...
+          Los demás jugadores están en cancha…
         </p>
       )}
     </main>

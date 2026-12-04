@@ -16,6 +16,8 @@ import { armarTorneoEnVivo, fetchTorneoEnVivoRow } from '@/lib/data/tournaments/
 import { SLUG_TORNEO_VALIDO } from '@/lib/data/tournaments/en-vivo-servidor'
 import { indicesDePerfil } from '@/lib/data/indices-de-perfil'
 import { nombresDePerfil } from '@/lib/data/nombres-de-perfil'
+import { fetchEventoDelEnVivo } from '@/lib/data/torneos-dos-formatos'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { PARAM_MATCH_DE_LA_COPA, PARAM_TARJETA_DEL_MATCH, tarjetaPedidaDelMatch } from '@/lib/torneo/match-en-la-copa'
 
 export const dynamic = 'force-dynamic'
@@ -43,7 +45,11 @@ export default async function LivePage(props: PageProps) {
   if (!row) notFound()
 
   // Ruta pública: getUser() (no getPageUser). Sin sesión se arma la vista del anónimo.
-  const { data: { user } } = await supabase.auth.getUser()
+  // El evento de dos formatos (LB Open): cabecera del evento y pestañas entre sus dos torneos. Sin evento, null.
+  const [{ data: { user } }, evento] = await Promise.all([
+    supabase.auth.getUser(),
+    fetchEventoDelEnVivo(supabase as unknown as SupabaseClient, row.id),
+  ])
 
   // Índices: lectura canónica de #509 (servicio; solo entra al cálculo).
   // Si el armado falla (base lenta, una tarjeta de la copa que no se leyó), el visor sin sesión no ve una pantalla
@@ -70,6 +76,7 @@ export default async function LivePage(props: PageProps) {
       fuera={data.fuera}
       matchAbierto={matchAbierto}
       tarjetaDelMatch={tarjetaDelMatch}
+      evento={evento}
     />
   )
 }

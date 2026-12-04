@@ -141,7 +141,9 @@ export async function fetchStartGroups(
     .from('tournament_groups')
     .select('id, name, ronda_libre_id, handicap_comite, anotador_user_id, tournament_group_players(id, player_id, jugador_ronda_id)')
     .eq('tournament_id', tournamentId)
+    // El orden del panel (orden-de-grupos.ts): `sort_order` puede repetirse, el id desempata.
     .order('sort_order', { ascending: true })
+    .order('id', { ascending: true })
   const groups: StartGroup[] = ((data ?? []) as Array<Record<string, unknown>>).map((g) => ({
     id: g.id as string,
     name: g.name as string,

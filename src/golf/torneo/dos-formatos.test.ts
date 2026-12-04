@@ -8,6 +8,12 @@ import {
   nombreSugeridoDelEvento,
   portadaCompartible,
   type TorneoDeLaPortada,
+  nombreEnElEvento,
+  pestanasDelEvento,
+  seUnePorSuCuenta,
+  inscribeElComite,
+  ofreceHojaSoyJugador,
+  seVeComoEvento,
 } from './dos-formatos'
 
 const base: TorneoDeLaPortada = {
@@ -81,5 +87,84 @@ describe('mismaFechaDeInicio', () => {
   it('sin fecha nunca es la misma', () => {
     expect(mismaFechaDeInicio(null, null)).toBe(false)
     expect(mismaFechaDeInicio('2026-12-10', undefined)).toBe(false)
+  })
+})
+
+describe('nombreEnElEvento', () => {
+  it('copa: sin el sufijo «<lado> vs <lado>» (ya está en el marcador), en cualquier orden', () => {
+    expect(nombreEnElEvento('SIM LB Ryder Junior vs Senior', 'SIM LB Open 2026', ['Junior', 'Senior'])).toBe('Ryder')
+    expect(nombreEnElEvento('LB Open — Ryder Senior vs. Junior', 'LB Open', ['Junior', 'Senior'])).toBe('Ryder')
+    expect(nombreEnElEvento('Ryder Junior vs Senior', 'LB Open', null)).toBe('Ryder Junior vs Senior')
+    // Si el nombre es solo los lados, se queda entero.
+    expect(nombreEnElEvento('Junior vs Senior', 'LB Open', ['Junior', 'Senior'])).toBe('Junior vs Senior')
+  })
+
+  it('quita el nombre del evento al inicio, con su separador', () => {
+    expect(nombreEnElEvento('LB Open 2026 — Ryder', 'LB Open 2026')).toBe('Ryder')
+    expect(nombreEnElEvento('lb open 2026 - Padre-Hijo', 'LB Open 2026')).toBe('Padre-Hijo')
+    expect(nombreEnElEvento('LB Open: Ryder Junior vs Senior', 'LB Open')).toBe('Ryder Junior vs Senior')
+  })
+  it('si no lo repite, o queda vacío, o corta una palabra: el nombre completo', () => {
+    expect(nombreEnElEvento('Ryder Junior vs Senior', 'LB Open 2026')).toBe('Ryder Junior vs Senior')
+    expect(nombreEnElEvento('LB Open', 'LB Open')).toBe('LB Open')
+    // Palabra completa: «Opener» no es «Open» (solo se va «LB», que sí comparte).
+    expect(nombreEnElEvento('LB Opener Ryder', 'LB Open')).toBe('Opener Ryder')
+    // Palabras iniciales compartidas aunque el evento siga distinto (simulación: «SIM LB Open 2026»).
+    expect(nombreEnElEvento('SIM LB Padre-Hijo', 'SIM LB Open 2026')).toBe('Padre-Hijo')
+    expect(nombreEnElEvento('LB Open — ', 'LB Open')).toBe('LB Open —')
+  })
+})
+
+describe('pestanasDelEvento', () => {
+  it('los dos torneos en el orden de la portada, con el actual marcado', () => {
+    const evento = {
+      nombre: 'LB Open',
+      primero: { id: 'a', slug: 'ryder', name: 'LB Open — Ryder' },
+      segundo: { id: 'b', slug: 'ph', name: 'LB Open — Padre-Hijo' },
+    }
+    expect(pestanasDelEvento(evento, 'b')).toEqual([
+      { slug: 'ryder', etiqueta: 'Ryder', actual: false },
+      { slug: 'ph', etiqueta: 'Padre-Hijo', actual: true },
+    ])
+  })
+})
+
+describe('inscribeElComite (label «Por jugar» en vez de «Inscripciones abiertas»)', () => {
+  it('evento sí → inscribe el comité; suelto → no; sin lectura (null) → se trata como evento', () => {
+    expect(inscribeElComite(true)).toBe(true)
+    expect(inscribeElComite(false)).toBe(false)
+    expect(inscribeElComite(null)).toBe(true)
+  })
+})
+
+describe('ofreceHojaSoyJugador («Soy jugador» nunca lleva a inscribirse en un evento)', () => {
+  it('suelto: siempre; evento: nunca; sin lectura (null): solo si lleva a anotar', () => {
+    expect(ofreceHojaSoyJugador({ enEvento: false, puedeAnotar: false })).toBe(true)
+    expect(ofreceHojaSoyJugador({ enEvento: false, puedeAnotar: true })).toBe(true)
+    expect(ofreceHojaSoyJugador({ enEvento: true, puedeAnotar: false })).toBe(false)
+    expect(ofreceHojaSoyJugador({ enEvento: true, puedeAnotar: true })).toBe(false)
+    expect(ofreceHojaSoyJugador({ enEvento: null, puedeAnotar: false })).toBe(false)
+    expect(ofreceHojaSoyJugador({ enEvento: null, puedeAnotar: true })).toBe(true)
+  })
+})
+
+describe('seUnePorSuCuenta (código, pestaña «Unirse» e inscribirse en la ficha)', () => {
+  it('solo un torneo inscribible que no es parte de un evento', () => {
+    expect(seUnePorSuCuenta({ inscribible: true, enEvento: false })).toBe(true)
+    expect(seUnePorSuCuenta({ inscribible: true, enEvento: true })).toBe(false)
+    expect(seUnePorSuCuenta({ inscribible: false, enEvento: false })).toBe(false)
+    expect(seUnePorSuCuenta({ inscribible: false, enEvento: true })).toBe(false)
+  })
+  it('sin saber si es de un evento (lectura caída) no ofrece unirse: inscribe el comité', () => {
+    expect(seUnePorSuCuenta({ inscribible: true, enEvento: null })).toBe(false)
+    expect(seUnePorSuCuenta({ inscribible: false, enEvento: null })).toBe(false)
+  })
+})
+
+describe('seVeComoEvento (neto verde / ámbar y hoja «¿Estás jugando?» en la ficha y el en vivo)', () => {
+  it('solo si se sabe que es de un evento; con la lectura caída se ve como torneo suelto', () => {
+    expect(seVeComoEvento(true)).toBe(true)
+    expect(seVeComoEvento(false)).toBe(false)
+    expect(seVeComoEvento(null)).toBe(false)
   })
 })

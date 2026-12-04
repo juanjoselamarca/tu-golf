@@ -38,7 +38,19 @@ export function scrambleResultsToLiveTeams(
     vs_par: modo === 'neto' ? r.overUnderNeto : r.overUnderGross,
     thru: r.holesPlayed,
     clave_empate: r.claveEmpate,
+    ...brutoYTarjeta(r, r.holes.map((h) => ({ numero: h.numero, par: h.par, gross: h.gross })), modo),
+    // El handicap del equipo solo viaja con el neto (en la vista bruta ni existe como clave).
+    ...(modo === 'neto' ? { hcp_equipo: r.teamHandicap } : {}),
   }))
+}
+
+/** Lo común a los formatos de equipo: modo, bruto y hoyo a hoyo bruto (todo público). */
+function brutoYTarjeta(
+  r: { totalGross: number; overUnderGross: number },
+  hoyos: NonNullable<LiveTeam['hoyos']>,
+  modo: 'gross' | 'neto',
+): Pick<LiveTeam, 'modo' | 'gross_total' | 'gross_vs_par' | 'hoyos'> {
+  return { modo, gross_total: r.totalGross, gross_vs_par: r.overUnderGross, hoyos }
 }
 
 /**
@@ -60,5 +72,6 @@ export function bestBallResultsToLiveTeams(
     vs_par: modo === 'neto' ? r.overUnderNeto : r.overUnderGross,
     thru: r.holesPlayed,
     clave_empate: r.claveEmpate,
+    ...brutoYTarjeta(r, r.holes.map((h) => ({ numero: h.numero, par: h.par, gross: h.teamGross })), modo),
   }))
 }

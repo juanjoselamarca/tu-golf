@@ -4,6 +4,7 @@ import {
   actualizarVinculo,
   borrarVinculo,
   canchaDelTorneo,
+  esParteDeUnEvento,
   crearVinculo,
   fetchEventoDelTorneo,
   fetchPortadaPorSlug,
@@ -78,6 +79,21 @@ describe('fetchEventoDelTorneo', () => {
   it('tabla ausente → sin vínculo', async () => {
     const { client } = cliente({ torneos_dos_formatos: { error: { code: '42P01', message: 'x' } } })
     expect(await fetchEventoDelTorneo(client, 't1')).toBeNull()
+  })
+})
+
+describe('esParteDeUnEvento', () => {
+  it('torneo suelto → false', async () => {
+    const { client } = cliente({ torneos_dos_formatos: { data: null } })
+    expect(await esParteDeUnEvento(client, 't9')).toBe(false)
+  })
+  it('torneo de un evento (inscribe el comité) → true', async () => {
+    const { client } = cliente({ torneos_dos_formatos: { data: FILA }, tournaments: { data: [T1, T2] } })
+    expect(await esParteDeUnEvento(client, 't1')).toBe(true)
+  })
+  it('no se puede saber si está en un evento → null (cada pantalla decide hacia dónde caer)', async () => {
+    const { client } = cliente({ torneos_dos_formatos: { error: { code: '500', message: 'caída' } } })
+    expect(await esParteDeUnEvento(client, 't9')).toBeNull()
   })
 })
 
