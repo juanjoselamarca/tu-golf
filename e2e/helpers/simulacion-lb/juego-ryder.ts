@@ -44,6 +44,33 @@ async function corregirIndiceEnLaTabla(p: Page, b: Bitacora, clave: string, mome
   if (final !== original) b.hallazgo({ sev: 'P0', rol: 'organizador', que: `Índice de ${nombre} devuelto a ${original} y la tabla muestra ${final}` })
 }
 
+/** Las salidas cuyo anotador el comité deja elegido ANTES de iniciar, en el paso Grupos (el resto, después, en Tarjetas). */
+export const ANOTADOR_ANTES_DE_INICIAR = MATCHES.map((m, k) => ({ ...m, k })).filter((m) => m.id === 'M3' || m.id === 'M4')
+
+/**
+ * Antes de iniciar, el comité elige en Grupos quién anota el Match 3. El Match 4 sale a la misma hora: toma el mismo
+ * anotador sin tocarlo. Después de iniciar ese jugador abre su tarjeta directo, sin que nadie le traspase nada.
+ */
+async function elegirAnotadorAntesDeIniciar(p: Page, b: Bitacora) {
+  const [primero, segundo] = ANOTADOR_ANTES_DE_INICIAR
+  const nombre = jugador(primero.anotador).nombre
+  const sel = p.getByRole('combobox', { name: `Quién anota ${nombreMatch(primero.k)}`, exact: true })
+  if (!(await sel.count())) {
+    b.hallazgo({ sev: 'P1', rol: 'organizador', que: 'En Grupos, antes de iniciar, no aparece «Anota» para elegir quién lleva la tarjeta del match' })
+    return
+  }
+  const valor = await sel.locator('option', { hasText: nombre }).first().getAttribute('value').catch(() => null)
+  if (!valor) { b.hallazgo({ sev: 'P1', rol: 'organizador', que: `«Anota» de ${nombreMatch(primero.k)} no ofrece a ${nombre}, que juega ese match` }); return }
+  await sel.selectOption(valor)
+  const otro = p.getByRole('combobox', { name: `Quién anota ${nombreMatch(segundo.k)}`, exact: true })
+  await p.waitForFunction(([a, v]) => (document.querySelector(`select[aria-label="${a}"]`) as HTMLSelectElement | null)?.value === v,
+    [`Quién anota ${nombreMatch(segundo.k)}`, valor] as const, { timeout: 15_000 }).catch(() => {})
+  await foto(p, '35b-ryder-anotador-antes-de-iniciar')
+  if ((await otro.inputValue().catch(() => '')) !== valor) {
+    b.hallazgo({ sev: 'P1', rol: 'organizador', que: `Elegido ${nombre} para ${nombreMatch(primero.k)}, el ${nombreMatch(segundo.k)} (misma hora) no tomó el mismo anotador`, evidencia: '35b-ryder-anotador-antes-de-iniciar.png' })
+  } else b.log(`organizador: ${nombre} anota ${nombreMatch(primero.k)} y ${nombreMatch(segundo.k)}, elegido antes de iniciar`)
+}
+
 /** Ryder: 6 matches de 2, lado Junior/Senior en el panel (#962), Capitanes vale 2, iniciar. */
 export async function armarRyder(p: Page, b: Bitacora, ev: Evento) {
   await p.goto(ev.ryder)
@@ -71,6 +98,7 @@ export async function armarRyder(p: Page, b: Bitacora, ev: Evento) {
   await p.getByRole('button', { name: 'Capitanes: match de capitanes' }).click()
   await p.waitForTimeout(1500)
   await foto(p, '35-ryder-capitanes-vale-2')
+  await elegirAnotadorAntesDeIniciar(p, b)
   await iniciar(p, b, 'ryder')
   await foto(p, '36-ryder-iniciado')
   // Iniciado, el panel salta a Tarjetas: la tabla de inscritos queda en «Jugadores».
