@@ -81,3 +81,17 @@ export function courseGenderMarker(name: string): 'V' | 'D' | null {
   if (!m) return null
   return m[1] === 'damas' ? 'D' : 'V'
 }
+
+const PREFIJO_DE_CLUB_RE = /^(?:c\.\s*g\.|club\s+de\s+golf|golf\s+club)\s+/i
+
+/**
+ * Nombre corto de la cancha para una cabecera angosta (el anotador de la copa a 390 px): el club, sin el recorrido,
+ * sin el género y sin «C.G.» / «Club de Golf». «C.G. Los Leones - Los Leones (VARONES)» → «Los Leones». Si no queda
+ * nada, el nombre sin género.
+ */
+export function nombreCortoDeLaCancha(nombre: string): string {
+  const sinGenero = stripGenderMarker(nombre ?? '')
+  const club = sinGenero.split(/\s+[-–—~]\s+/)[0].trim()
+  const corto = club.replace(PREFIJO_DE_CLUB_RE, '').trim()
+  return corto || club || sinGenero
+}

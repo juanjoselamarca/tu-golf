@@ -1,0 +1,53 @@
+import type { MatchResult } from '@/golf/formats/match-play'
+import { marcadorDelMatch, type LadoDeCopa } from '@/golf/formats/copa-match-play'
+import { apellidosDelMatch } from '@/app/torneo/[slug]/en-vivo/formats/copa-texto'
+
+/** Un jugador del match en el anotador, en el orden de la tarjeta (a = primero, como el motor). */
+export interface JugadorDelMatchEnElScorer {
+  nombre: string
+  /** Lado de la copa (su categoría); null = no se sabe (sin señal en una copia vieja, o la lectura falló). */
+  lado: LadoDeCopa | null
+}
+
+export interface EstadoDelMatchEnElScorer {
+  /** «Junior 1 UP», «Iguales», «Pérez gana el hoyo · 2 UP». La vista lo pone en mayúsculas. */
+  texto: string
+  /** Color del texto: el lado del que va arriba o ganó; null = iguales o sin lado conocido. */
+  lado: LadoDeCopa | null
+}
+
+/**
+ * Estado del match en la cabecera de su tarjeta en el anotador de la copa. Entrada: el `matchResult` LOCAL de la
+ * tarjeta (`useMatchPlayState` → `matchDeLaRonda`, el mismo cálculo que el en vivo), nunca `/live`: lo que el anotador
+ * acaba de tocar se ve al tiro, también sin señal.
+ *
+ * Quién va arriba se nombra por su equipo («Junior 1 UP»); sin lados conocidos, por su apellido (`apellidosDelMatch`,
+ * la misma regla que el leaderboard de la copa). `ganoElHoyoDado`: el hoyo en pantalla lo ganó ese jugador porque el
+ * rival se lo dio; se dice primero, con el apellido («Pérez gana el hoyo · 2 UP»).
+ */
+export function estadoDelMatchEnElScorer(
+  match: MatchResult | null,
+  lados: Readonly<Record<LadoDeCopa, { nombre: string }>> | null,
+  jugadores: readonly [JugadorDelMatchEnElScorer, JugadorDelMatchEnElScorer],
+  ganoElHoyoDado?: 'a' | 'b' | null,
+): EstadoDelMatchEnElScorer {
+  const { marcador, lider } = marcadorDelMatch(match)
+  const apellidos = apellidosDelMatch(jugadores[0].nombre, jugadores[1].nombre)
+  const de = (x: 'a' | 'b') => jugadores[x === 'a' ? 0 : 1]
+  // Por equipo solo si los dos tienen lado y son de lados distintos: dos del mismo lado (dato mal armado) → apellidos.
+  const porEquipo = !!lados && !!jugadores[0].lado && !!jugadores[1].lado && jugadores[0].lado !== jugadores[1].lado
+  const nombre = (x: 'a' | 'b') => {
+    const lado = de(x).lado
+    return porEquipo && lado && lados ? lados[lado].nombre : apellidos[x]
+  }
+  const terminado = match?.isFinished === true
+  const lado = lider ? de(lider).lado : null
+  if (ganoElHoyoDado) {
+    // El marcador es del líder: si no es quien ganó el hoyo, se nombra (por apellido, como el que ganó el hoyo).
+    const quien = lider && lider !== ganoElHoyoDado ? `${apellidos[lider]} ` : ''
+    const resto = terminado ? (lider ? `${quien}ganó ${marcador}` : 'empate') : lider ? `${quien}${marcador}` : 'iguales'
+    return { texto: `${apellidos[ganoElHoyoDado]} gana el hoyo · ${resto}`, lado }
+  }
+  if (terminado) return { texto: lider ? `${nombre(lider)} ganó ${marcador}` : 'Empate', lado }
+  return { texto: lider ? `${nombre(lider)} ${marcador}` : 'Iguales', lado }
+}

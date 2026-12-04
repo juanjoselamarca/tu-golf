@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState } from 'react'
 import type React from 'react'
-import { useRouter } from 'next/navigation'
+import { useNavegarDelMotor, type NavegarDelMotor } from './navegar-del-motor'
 import { createClient } from '@/lib/supabase'
 import { addToast } from '@/hooks/useToast'
 import { captureError } from '@/lib/error-tracking'
@@ -135,10 +135,12 @@ export function useFinalizeGrupo(input: {
    * si cambió. Sin esto, la compuerta usa el turno de la ronda cargada.
    */
   anotadorDeLaTarjeta?: AnotadorDelCierre
+  /** Salida de la pantalla (`useNavegarDelMotor`): la copa decide si cerrar esta tarjeta saca al anotador. */
+  navegar?: NavegarDelMotor
 }): FinalizeGrupo {
   const { ronda, codigo, hoyos, scores, setScores, parMap, teamEquipos, completarEquiposConPar, matchResult, authUserId, enviarPendientes, timba, fuera } = input
   const retiros = timba?.retiros ?? input.retirosDelTorneo
-  const router = useRouter()
+  const navegar = useNavegarDelMotor(input.navegar)
 
   const [finalizing, setFinalizing] = useState(false)
   const [confirmFinalize, setConfirmFinalize] = useState(false)
@@ -172,14 +174,14 @@ export function useFinalizeGrupo(input: {
       }
       descartada = true
       limpiarCopiaLocalDeRonda(codigo)
-      router.push('/dashboard?discarded=1')
+      navegar('/dashboard?discarded=1', { motivo: 'descartada' })
     } finally {
       if (!descartada) {
         cierreEnCurso.current = null
         setDiscarding(false)
       }
     }
-  }, [ronda, discarding, descarteCerrado, codigo, router])
+  }, [ronda, discarding, descarteCerrado, codigo, navegar])
 
   const finalizeRound = async () => {
     if (!ronda || finalizing || cierreEnCurso.current) return
@@ -216,7 +218,7 @@ export function useFinalizeGrupo(input: {
   const finalizarUnaVez = async (ronda: RondaLibre, nav: { navegando: boolean }): Promise<void> => {
     const irA = (destino: string) => {
       nav.navegando = true
-      router.push(destino)
+      navegar(destino, { motivo: 'cierre' })
     }
     const supabase = createClient()
     // Sin identidad o sin servidor no se cierra nada (caída 04-oct-2026): se avisa y se reintenta.
