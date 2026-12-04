@@ -25,7 +25,6 @@ export function RevisarEIniciarSheet({ abierto, onCerrar, lista, ocupado, onEleg
   const habilitado = !bloqueado && !ocupado
   return (
     <BottomSheet abierto={abierto} onCerrar={onCerrar} etiqueta="Iniciar torneo">
-      <div aria-hidden="true" style={{ width: 40, height: 4, borderRadius: 2, background: 'var(--border-md)', margin: '0 auto 8px' }} />
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <h2 style={{ fontSize: 19, fontWeight: 700, margin: 0, color: 'var(--text)' }}>Iniciar torneo</h2>
         <button type="button" onClick={onCerrar} aria-label="Cerrar" style={{ width: 44, height: 44, display: 'grid', placeItems: 'center', background: 'none', border: 'none', color: 'var(--text)', cursor: 'pointer', marginRight: -10 }}>
