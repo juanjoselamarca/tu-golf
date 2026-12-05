@@ -34,6 +34,8 @@ test('LB Open: día difícil del Ryder', async ({ browser }) => {
     const ev = await prepararEvento(org, b)
     await inscribir(browser, b, ev, admin, ids)
     await armar(org, b, ev).catch(async (e) => { await foto(org, 'dd-29-error-armado'); throw e })
+    // LB-29: con el Ryder iniciado y el Padre-Hijo sin iniciar, un jugador que no anota toca «Soy anotador».
+    await soyAnotadorSinTarjeta(browser, b, ev).catch((e) => b.hallazgo({ sev: 'P1', rol: 'jugador (Soy anotador)', que: `LB-29 no terminó: ${String(e).slice(0, 200)}` }))
 
     // Salida 1: mixto + retiro + doble «Siguiente».
     const s1: ResultadoSalida1 = await jugarSalida1(browser, b, ev)
@@ -193,4 +195,24 @@ async function armar(p: Page, b: Bitacora, ev: Evento) {
   const motivo = await iniciar(p, b, 'ryder dd')
   if (motivo) throw new Error(`no se pudo iniciar: ${motivo}`)
   await foto(p, 'dd-23-iniciado')
+}
+
+/** LB-29: «Soy anotador» sin tarjeta, a 390 px en claro y en oscuro (evidencia del aviso «Todavía…» + «pídele al organizador»). */
+async function soyAnotadorSinTarjeta(browser: Browser, b: Bitacora, ev: Evento) {
+  for (const oscuro of [false, true]) {
+    const ctx = await nuevoContexto(browser, b, `soy-anotador-${oscuro ? 'oscuro' : 'claro'}`, { oscuro })
+    try {
+      const p = await ctx.newPage()
+      await login(p, emailDD('ds1'))
+      await p.goto(`${ev.portada}?anotar=1`, { waitUntil: 'domcontentloaded' })
+      const aviso = p.getByTestId('portada-todavia-no-anotas')
+      await expect(aviso).toBeVisible({ timeout: 20_000 })
+      await expect(aviso).toContainText('pídele al organizador que te deje de anotador de tu grupo.')
+      await expect(aviso).toContainText('tu tarjeta aparece cuando el organizador lo inicie.')
+      await foto(p, `dd-30-soy-anotador-sin-tarjeta-${oscuro ? 'oscuro' : 'claro'}`)
+      b.log(`LB-29 (${oscuro ? 'oscuro' : 'claro'}): ${(await aviso.innerText()).replace(/\s+/g, ' ')}`)
+    } finally {
+      await ctx.close()
+    }
+  }
 }

@@ -2,7 +2,7 @@
 // Portada del «Torneo dos formatos» renderizada por la página real con la capa de datos real y un cliente de
 // Supabase falso que imita la RLS: el anónimo no recibe la fila si uno de los dos torneos no es público.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 
 type Torneo = Record<string, unknown> & { id: string; status: string }
 let fila: Record<string, unknown> | null = null
@@ -31,7 +31,7 @@ let salidasPorSlug: Record<string, string> = {}
 
 vi.mock('@/utils/supabase/server', () => ({
   createClient: async () => ({
-    auth: { getUser: async () => getUserRechaza ? Promise.reject(new Error('fetch failed')) : ({ data: { user: errorAuth ? null : usuario ? { id: usuario } : null }, error: errorAuth }) },
+    auth: { getUser: async () => getUserRechaza ? Promise.reject(new Error('fetch failed')) : ({ data: { user: errorAuth ? null : usuario ? { id: usuario, email: `${usuario}@club.cl` } : null }, error: errorAuth }) },
     from: (tabla: string) => {
       consultas.push(tabla)
       const b: Record<string, unknown> = {}
@@ -276,7 +276,9 @@ describe('/evento/[slug]', () => {
       expect(screen.queryByTestId('portada-panel')).toBeNull()
       const entrar = screen.getByTestId('portada-entrar-para-anotar')
       expect(entrar.textContent).toBe('Soy anotador')
-      expect(entrar.getAttribute('href')).toBe('/login?next=%2Fevento%2Flb-open-x')
+      // Vuelve a la portada sabiendo que vino a anotar: si su cuenta no anota nada, se le dice (no un callejón).
+      expect(entrar.getAttribute('href')).toBe('/login?next=%2Fevento%2Flb-open-x%3Fanotar%3D1')
+      expect(screen.queryByTestId('portada-no-anotas')).toBeNull()
       // Privacidad: el anónimo no consulta tarjetas ni grupos (no recibe quién anota).
       expect(consultas).not.toContain('rondas_libres')
       // La Ryder en juego trae su marcador al día; en juego la hora de salida ya no se muestra (diseño v26 · 1).
@@ -296,6 +298,74 @@ describe('/evento/[slug]', () => {
       expect(screen.queryByTestId('portada-anotar')).toBeNull()
       expect(screen.queryByTestId('portada-entrar-para-anotar')).toBeNull()
       expect(screen.queryByTestId('portada-panel')).toBeNull()
+      // Espectador con sesión que abre el link normal: no se le habla de anotar.
+      expect(screen.queryByTestId('portada-no-anotas')).toBeNull()
+    })
+
+    it('tocó «Soy anotador», entró y su cuenta no anota nada: se le dice, con qué cuenta entró y «Revisar de nuevo»', async () => {
+      enJuego()
+      usuario = 'u-mira'
+      tarjetasDB = [{ id: 'r1', codigo: 'ABC123', admin_user_id: 'u-anota', torneoSlug: 'lb-ryder', grupo: 'Match 2' }]
+      await renderPortada('lb-open-x', { anotar: '1' })
+      const aviso = screen.getByTestId('portada-no-anotas')
+      expect(aviso.getAttribute('role')).toBe('status')
+      expect(aviso.textContent).toContain('Con esta cuenta no anotas ningún grupo.')
+      expect(aviso.textContent).toContain('Entraste como u-mira@club.cl. Pídele al organizador que te deje de anotador de tu grupo.')
+      // Recarga de verdad con el mismo parámetro: cuando el organizador lo asigne, este toque lo deja en su tarjeta.
+      const revisar = screen.getByTestId('portada-revisar-de-nuevo')
+      expect(revisar.tagName).toBe('A')
+      expect(revisar.getAttribute('href')).toBe('/evento/lb-open-x?anotar=1')
+      expect(screen.getAllByTestId('portada-en-vivo')).toHaveLength(2)
+      expect(screen.queryByTestId('portada-entrar-para-anotar')).toBeNull()
+    })
+
+    it('tocó «Soy anotador» mientras se juega el Ryder y el Padre-Hijo aún no se inicia: «todavía», no «no anotas»', async () => {
+      enJuego()
+      torneos = [{ ...PH, status: 'open' }, { ...RYDER, status: 'in_progress' }]
+      usuario = 'u-mira'
+      tarjetasDB = [{ id: 'r1', codigo: 'ABC123', admin_user_id: 'u-anota', torneoSlug: 'lb-ryder', grupo: 'Match 2' }]
+      await renderPortada('lb-open-x', { anotar: '1' })
+      expect(screen.queryByTestId('portada-no-anotas')).toBeNull()
+      const aviso = screen.getByTestId('portada-todavia-no-anotas')
+      expect(aviso.textContent).toContain('Todavía no tienes una tarjeta para anotar.')
+      expect(aviso.textContent).toContain('Si anotas en Padre-Hijo, tu tarjeta aparece cuando el organizador lo inicie.')
+      // Si anota el Ryder (ya en juego) con otra cuenta o sin asignar: se le dice que vaya donde el organizador.
+      // Nombre corto en el evento (no «Ryder Junior vs Senior») y lo urgente primero.
+      expect(aviso.textContent).toContain('Si anotas en Ryder, pídele al organizador que te deje de anotador de tu grupo.')
+      expect(aviso.textContent!.indexOf('Si anotas en Ryder')).toBeLessThan(aviso.textContent!.indexOf('Si anotas en Padre-Hijo'))
+      expect(screen.getByTestId('portada-revisar-de-nuevo').getAttribute('href')).toBe('/evento/lb-open-x?anotar=1')
+    })
+
+    it('el organizador que entra por «Soy anotador» y no anota: sin aviso (tiene su panel)', async () => {
+      enJuego()
+      esOrganizador = true
+      usuario = 'u1'
+      await renderPortada('lb-open-x', { anotar: '1' })
+      expect(screen.getAllByTestId('portada-panel')).toHaveLength(2)
+      expect(screen.queryByTestId('portada-no-anotas')).toBeNull()
+      expect(screen.queryByTestId('portada-todavia-no-anotas')).toBeNull()
+    })
+
+    it('vuelve de «Soy anotador» y sí anota una pantalla: directo a su tarjeta, sin aviso', async () => {
+      enJuego()
+      usuario = 'u-anota'
+      tarjetasDB = [{ id: 'r1', codigo: 'ABC123', admin_user_id: 'u-anota', torneoSlug: 'lb-ryder', grupo: 'Match 2' }]
+      await expect(renderPortada('lb-open-x', { anotar: '1' })).rejects.toThrow('NEXT_REDIRECT /ronda-libre/ABC123/score-grupo')
+    })
+
+    it('?anotar=1 sin sesión (link reenviado) o sin poder leer sus tarjetas: no se afirma que no anota', async () => {
+      enJuego()
+      await renderPortada('lb-open-x', { anotar: '1' })
+      expect(screen.queryByTestId('portada-no-anotas')).toBeNull()
+      expect(screen.getByTestId('portada-entrar-para-anotar')).toBeTruthy()
+      cleanup()
+      usuario = 'u-anota'
+      fallaTarjetas = true
+      await renderPortada('lb-open-x', { anotar: '1' })
+      expect(screen.queryByTestId('portada-no-anotas')).toBeNull()
+      expect(screen.getByTestId('portada-sin-lectura')).toBeTruthy()
+      // «Reintentar» conserva que vino a anotar: si al releer no anota nada, se le dice.
+      expect(screen.getByTestId('portada-reintentar').getAttribute('href')).toBe('/evento/lb-open-x?anotar=1')
     })
 
     it('anotador con UNA pantalla en curso: el link lo deja directo en su tarjeta, sin tocar nada', async () => {

@@ -257,14 +257,10 @@ export async function corregirTrasFinalizar(org: Page, b: Bitacora, ev: Evento, 
   const estados = (copaReabierta?.matches ?? []).map((m) => `${m.grupo} ${m.marcador} ${m.estado}`).join(' | ')
   b.log(`${rol}: torneo reabierto; copa decidida=${copaReabierta?.marcador.decidida} oficial J ${copaReabierta?.marcador.oficial.A} – S ${copaReabierta?.marcador.oficial.B}; ${estados}`)
   const reabiertos = (copaReabierta?.matches ?? []).filter((m) => m.estado !== 'cerrado' && m.grupo !== m3.grupo)
-  if (reabiertos.length) {
-    b.hallazgo({
-      sev: 'P1', rol,
-      que: `Reabrir el torneo para corregir UN match deja en juego los ${reabiertos.length + 1} matches (${estados}); la copa deja de estar decidida (decidida=${copaReabierta?.marcador.decidida}) para el espectador y «Cerrar torneo» desaparece hasta volver a finalizar cada tarjeta a mano`,
-      evidencia: 'dd-60-reabierto.png · api-reabierto.json',
-      donde: 'src/lib/data/tournaments/lifecycle.ts:153-157 (reabre todas las rondas_libres) · TournamentActionsBar.tsx:160 (Cerrar solo con allRoundsClosed)',
-    })
-  }
+  // Nota, no hallazgo: reabrir el torneo ENTERO deja en juego todas las tarjetas (lifecycle.ts, reopenTournament) y es lo
+  // esperado (decisión 4-dic). Para corregir UN match sin tocar los otros está «Reabrir» por tarjeta con el torneo en
+  // juego (#985, caso 3c de esta simulación).
+  if (reabiertos.length) b.log(`${rol}: nota — reabrir el torneo entero deja en juego ${reabiertos.length + 1} matches (esperado; corregir uno solo = «Reabrir» por tarjeta)`)
 
   const zona = await tomarTarjeta(org, b, ev, m3.grupo, rol, 'dd-61')
   if (!zona) return false

@@ -151,3 +151,48 @@ export function ofrecerEntrarParaAnotar(
 ): boolean {
   return !userId && entradas.some(e => e.verEnVivo != null || e.iniciado)
 }
+
+/** `?anotar=1`: quien abre la portada viene de «Soy anotador» (entró para anotar). */
+export const PARAMETRO_VINO_A_ANOTAR = 'anotar'
+
+/** La portada del evento: el link que se comparte. Fuente de la ruta (quedan 3 escritas a mano en el panel: follow-up). */
+export function rutaDelEvento(slugDelEvento: string): string {
+  return `/evento/${slugDelEvento}`
+}
+
+/** Adónde vuelve quien toca «Soy anotador» después de entrar: la portada, que sabe que vino a anotar. */
+export function rutaParaEntrarAAnotar(slugDelEvento: string): string {
+  return `${rutaDelEvento(slugDelEvento)}?${PARAMETRO_VINO_A_ANOTAR}=1`
+}
+
+/**
+ * Qué se le dice a quien tocó «Soy anotador», entró y su cuenta no anota ninguna tarjeta en curso del evento. Sin
+ * aviso la portada vuelve igual que antes de entrar, sin «Soy anotador» y sin «Anotar»: un callejón sin salida en el
+ * tee del 1 (LB-29).
+ *  - `todavia`: algún torneo del evento aún no se inicia (el Padre-Hijo mientras se juega el Ryder). Su tarjeta nace
+ *    al iniciarlo: decirle «no anotas» sería falso y mandaría a todos los anotadores donde el organizador.
+ *  - `no_anota`: todo lo que falta ya está iniciado y su cuenta no anota nada (no lo asignaron o entró con otra cuenta).
+ *  - null: no vino a anotar, no tiene sesión, anota algo, es el organizador (tiene su panel) o ya no queda nada por
+ *    jugar (el evento terminó).
+ */
+export type AvisoAlQueVinoAAnotar =
+  /** `torneo`: el único por iniciar (null si son varios). `enJuego`: el ya iniciado en que tampoco anota, si hay. */
+  | { tipo: 'todavia'; torneo: string | null; enJuego: string | null }
+  | { tipo: 'no_anota' }
+  | null
+
+export function avisoAlQueVinoAAnotar(
+  vinoAAnotar: boolean,
+  userId: string | null,
+  tarjetas: ReadonlyArray<TarjetaQueAnotaEnElEvento>,
+  torneos: ReadonlyArray<{ nombre: string; entrada: Pick<EntradaDelTorneo, 'estado' | 'iniciado' | 'panel'> }>,
+): AvisoAlQueVinoAAnotar {
+  if (!vinoAAnotar || userId == null || tarjetas.length > 0) return null
+  if (torneos.some(t => t.entrada.panel != null)) return null
+  const porIniciar = torneos.filter(t => !t.entrada.iniciado && (t.entrada.estado === 'por_jugar' || t.entrada.estado === 'borrador'))
+  const enJuego = torneos.find(t => t.entrada.iniciado)?.nombre ?? null
+  // Con uno en juego y otro por iniciar (el Ryder mientras espera el Padre-Hijo) se le dicen las dos cosas: si anota el
+  // que está en juego, que vaya donde el organizador; si anota el que falta, que su tarjeta aparece al iniciarlo.
+  if (porIniciar.length > 0) return { tipo: 'todavia', torneo: porIniciar.length === 1 ? porIniciar[0].nombre : null, enJuego }
+  return enJuego ? { tipo: 'no_anota' } : null
+}
