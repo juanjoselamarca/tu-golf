@@ -9,6 +9,7 @@ import { start } from 'workflow/api'
 import { captureError } from '@/lib/error-tracking'
 import { pushRoundUpdate } from '@/lib/push/round-update'
 import { CLOSED_ROUND_STATUSES_IN } from '@/golf/tournament-rounds'
+import { RONDA_EN_CURSO, RONDA_FINALIZADA } from '@/golf/ronda-libre/estado-ronda'
 import { guardarRondasDelCierre, historialDelCierre } from './historial-del-cierre'
 
 async function setStatus(
@@ -90,7 +91,7 @@ export async function closeTournament(
   if (rondaIds.length > 0) {
     const { data: finalizadas, error: rlErr } = await supabase
       .from('rondas_libres')
-      .update({ estado: 'finalizada' })
+      .update({ estado: RONDA_FINALIZADA })
       .in('id', rondaIds)
       .select('codigo')
     if (rlErr) throw new Error(rlErr.message)
@@ -108,6 +109,19 @@ export async function closeTournament(
 
   // 3. Marcar el torneo cerrado (último — ver orden defensivo arriba).
   await setStatus(supabase, id, 'closed')
+
+  // 3b. Barrido tras cerrar: una tarjeta que el organizador reabrió entre el paso 2 y el 3 (`reabrirTarjetaDelGrupo`
+  // leyó el torneo todavía en juego) vuelve a finalizada. Con la relectura de allá, ningún orden deja un torneo
+  // cerrado con una tarjeta que acepta golpes: lo reabierto antes de este barrido lo cierra él; lo de después, ella.
+  if (rondaIds.length > 0) {
+    const { error: bErr } = await supabase
+      .from('rondas_libres')
+      .update({ estado: RONDA_FINALIZADA })
+      .in('id', rondaIds)
+      .eq('estado', RONDA_EN_CURSO)
+    // El torneo ya quedó cerrado: un barrido que falla se reporta, pero no corta el historial del cierre.
+    if (bErr) void captureError(new Error(bErr.message), { context: 'torneo.cierre.barrido-tarjetas', meta: { tournamentId: id } })
+  }
 
   // 4. Historial: después del cierre, para que nunca lo bloquee.
   const ids = ((cerradas ?? []) as Array<{ id: string }>).map(r => r.id)
@@ -150,13 +164,83 @@ export async function reopenTournament(supabase: SupabaseClient, id: string): Pr
   const rondaIds = (groups ?? [])
     .map((g) => (g as { ronda_libre_id: string | null }).ronda_libre_id)
     .filter((rid): rid is string => rid != null)
-  if (rondaIds.length > 0) {
-    const { error: rlErr } = await supabase
+  await reabrirRondasLibres(supabase, rondaIds)
+}
+
+/**
+ * Reabre tarjetas de grupo finalizadas (`finalizada` → `en_curso`): vuelven a aceptar golpes y su resultado deja de
+ * ser oficial hasta que se vuelvan a finalizar. Solo toca las finalizadas (una en curso queda igual: idempotente).
+ * Devuelve los ids que reabrió. Fuente única para reabrir el torneo entero y para reabrir UNA tarjeta.
+ */
+async function reabrirRondasLibres(supabase: SupabaseClient, rondaIds: readonly string[]): Promise<string[]> {
+  if (rondaIds.length === 0) return []
+  const { data, error } = await supabase
+    .from('rondas_libres')
+    .update({ estado: RONDA_EN_CURSO })
+    .in('id', rondaIds)
+    .eq('estado', RONDA_FINALIZADA)
+    .select('id')
+  if (error) throw new Error(error.message)
+  return ((data ?? []) as Array<{ id: string }>).map((r) => r.id)
+}
+
+/**
+ * Qué pasó al reabrir la tarjeta de un grupo: `reabierta`; `ya_en_curso` (no estaba finalizada: un doble toque o un
+ * reintento tras «Sin señal», no se escribió nada); `sin_tarjeta` (el grupo no es de ese torneo, o no tiene tarjeta);
+ * `torneo_cerrado` (el torneo dejó de estar en juego mientras se reabría: la tarjeta volvió a quedar finalizada).
+ */
+export type ResultadoReabrirTarjeta = 'reabierta' | 'ya_en_curso' | 'sin_tarjeta' | 'torneo_cerrado'
+
+/**
+ * Reabre SOLO la tarjeta (ronda libre) de un grupo del torneo, para corregirla con el torneo en juego sin reabrir las
+ * demás. El grupo se busca con su torneo: el de otro torneo es `sin_tarjeta`. Lanza si la base falla. El estado del
+ * torneo lo decide quien llama (`reopenTarjetaAction`: solo en juego).
+ */
+export async function reabrirTarjetaDelGrupo(
+  supabase: SupabaseClient,
+  tournamentId: string,
+  grupoId: string,
+): Promise<ResultadoReabrirTarjeta> {
+  const { data: grupo, error: gErr } = await supabase
+    .from('tournament_groups')
+    .select('ronda_libre_id')
+    .eq('id', grupoId)
+    .eq('tournament_id', tournamentId)
+    .maybeSingle()
+  if (gErr) throw new Error(gErr.message)
+  const rondaId = (grupo as { ronda_libre_id: string | null } | null)?.ronda_libre_id ?? null
+  if (!rondaId) return 'sin_tarjeta'
+
+  const reabiertas = await reabrirRondasLibres(supabase, [rondaId])
+  if (reabiertas.length > 0) {
+    // Carrera con el cierre (`closeTournament` finaliza las tarjetas y recién después marca el torneo, y el cierre
+    // automático puede caer justo acá): un torneo cerrado no puede quedar con una tarjeta que acepta golpes. Se relee
+    // el torneo DESPUÉS de escribir; si ya no está en juego, la tarjeta vuelve a finalizada.
+    const { data: torneo, error: tErr } = await supabase
+      .from('tournaments')
+      .select('status')
+      .eq('id', tournamentId)
+      .maybeSingle()
+    if (tErr) throw new Error(tErr.message)
+    if ((torneo as { status: string } | null)?.status === 'in_progress') return 'reabierta'
+    const { error: vErr } = await supabase
       .from('rondas_libres')
-      .update({ estado: 'en_curso' })
-      .in('id', rondaIds)
-    if (rlErr) throw new Error(rlErr.message)
+      .update({ estado: RONDA_FINALIZADA })
+      .eq('id', rondaId)
+      .eq('estado', RONDA_EN_CURSO)
+    if (vErr) throw new Error(vErr.message)
+    return 'torneo_cerrado'
   }
+
+  // Nada que reabrir: ya estaba en curso, o la ronda ya no está.
+  const { data: ronda, error: rErr } = await supabase
+    .from('rondas_libres')
+    .select('estado')
+    .eq('id', rondaId)
+    .maybeSingle()
+  if (rErr) throw new Error(rErr.message)
+  if (!ronda) return 'sin_tarjeta'
+  return 'ya_en_curso'
 }
 
 export function cancelTournament(supabase: SupabaseClient, id: string): Promise<void> {

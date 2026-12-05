@@ -28,9 +28,10 @@ import type { LeerIndicesDePerfil } from '@/lib/data/indices-de-perfil-lectura'
 import { leerValoresDeLaCopa } from '@/lib/data/tournaments/valor-en-copa'
 import { compararComoElPanel } from '@/lib/data/tournaments/orden-de-grupos'
 import { EQUIPOS_DE_UNA_COPA } from '@/golf/torneo/copa-por-equipos'
+import { RONDA_FINALIZADA } from '@/golf/ronda-libre/estado-ronda'
 
 /** Estado de la tarjeta que cierra el match (la ronda libre se finalizó). */
-export const ESTADO_TARJETA_CERRADA = 'finalizada'
+export const ESTADO_TARJETA_CERRADA = RONDA_FINALIZADA
 
 export interface LadoDeLaCopa { id: string; nombre: string }
 

@@ -4,7 +4,7 @@ import { cookies } from 'next/headers'
 import { NextRequest, NextResponse } from 'next/server'
 import { upsertScore } from './actions'
 import { finalizeRound, startNextRound } from './round-actions'
-import { cancelTournament, openInscriptions, revertInscriptions, closeTournamentAction, reopenTournamentAction } from './tournament-lifecycle-actions'
+import { cancelTournament, openInscriptions, revertInscriptions, closeTournamentAction, reopenTournamentAction, reopenTarjetaAction } from './tournament-lifecycle-actions'
 import { withdrawPlayer, disqualifyPlayer, reinstatePlayer } from './player-status-actions'
 import { verifyGuestToken } from '@/lib/guest-token'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
@@ -348,6 +348,8 @@ export async function POST(request: NextRequest) {
       return closeTournamentAction(svc, user.id, tournament_id, tournament.organizer_id, tournament.status)
     case 'reopen_tournament':
       return reopenTournamentAction(svc, user.id, tournament_id, tournament.organizer_id, tournament.status)
+    case 'reopen_tarjeta':
+      return reopenTarjetaAction(svc, user.id, tournament_id, tournament.organizer_id, tournament.status, body)
     case 'cancel_tournament':
       return cancelTournament(svc, user.id, tournament_id, tournament.organizer_id, tournament.status)
     case 'withdraw_player':

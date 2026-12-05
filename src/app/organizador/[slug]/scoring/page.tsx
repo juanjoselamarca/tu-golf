@@ -28,6 +28,8 @@ import { useTarjetasDeGrupo } from './hooks/useTarjetasDeGrupo'
 import { TarjetasDeGrupo, EsperandoTarjetas } from './components/TarjetasDeGrupo'
 import { useCambiarAnotador } from './hooks/useCambiarAnotador'
 import { CambiarAnotadorSheet } from './components/CambiarAnotadorSheet'
+import { useReabrirTarjeta } from './hooks/useReabrirTarjeta'
+import { ReabrirTarjetaSheet } from './components/ReabrirTarjetaSheet'
 import type { TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
 
 const SIN_TARJETAS: TarjetaDeGrupo[] = []
@@ -97,6 +99,12 @@ export default function ScoringPage() {
     tarjetas: grupos.lectura.estado === 'listo' ? grupos.lectura.tarjetas : SIN_TARJETAS,
     userId: grupos.lectura.estado === 'listo' ? grupos.lectura.userId : null,
     onCambiado: grupos.aplicarAnotador,
+    onDesactualizado: grupos.refrescar,
+  })
+  const reabrirTarjeta = useReabrirTarjeta({
+    tournamentId: tournament?.id ?? null,
+    tarjetas: grupos.lectura.estado === 'listo' ? grupos.lectura.tarjetas : SIN_TARJETAS,
+    onReabierta: grupos.aplicarReabierta,
     onDesactualizado: grupos.refrescar,
   })
 
@@ -226,8 +234,12 @@ export default function ScoringPage() {
 
         {activeTab === 'scoring' && sinScores !== 'no_empezo' && porGrupos && grupos.lectura.estado === 'listo' && (
           <>
-            <TarjetasDeGrupo tarjetas={grupos.lectura.tarjetas} slug={tournament.slug} userId={grupos.lectura.userId} onCambiarAnotador={cambioDeAnotador.abrir} />
+            <TarjetasDeGrupo tarjetas={grupos.lectura.tarjetas} slug={tournament.slug} userId={grupos.lectura.userId} onCambiarAnotador={cambioDeAnotador.abrir}
+              // Reabrir UNA tarjeta solo con el torneo en juego; cerrado, primero se reabre el torneo (reopenTarjetaAction).
+              onReabrir={tournament.status === 'in_progress' ? reabrirTarjeta.abrir : undefined}
+            />
             <CambiarAnotadorSheet cambio={cambioDeAnotador} userId={grupos.lectura.userId} />
+            <ReabrirTarjetaSheet reabrir={reabrirTarjeta} />
           </>
         )}
 

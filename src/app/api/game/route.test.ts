@@ -82,6 +82,7 @@ vi.mock('./tournament-lifecycle-actions', () => ({
   revertInscriptions: vi.fn(),
   closeTournamentAction: vi.fn(),
   reopenTournamentAction: vi.fn(),
+  reopenTarjetaAction: vi.fn(),
 }))
 vi.mock('./player-status-actions', () => ({
   withdrawPlayer: vi.fn(),

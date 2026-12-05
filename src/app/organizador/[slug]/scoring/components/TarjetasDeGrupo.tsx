@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import { elScorerDelGrupoDejaAnotar } from '@/golf/ronda-libre/permisos'
 import { isTeamFormat } from '@/golf/formats'
-import { admiteCambioDeAnotador, tarjetaEnCurso, type TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
+import { admiteCambioDeAnotador, admiteReabrir, tarjetaEnCurso, type TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
 import { textoDeQuienAnota } from '@/golf/torneo/quien-anota'
 
 const BOTON: React.CSSProperties = {
@@ -13,12 +13,14 @@ const BOTON: React.CSSProperties = {
   borderRadius: '10px', fontSize: '15px', fontWeight: 600, textDecoration: 'none', whiteSpace: 'nowrap', flexShrink: 0,
 }
 
-export function TarjetasDeGrupo({ tarjetas, slug, userId, onCambiarAnotador }: {
+export function TarjetasDeGrupo({ tarjetas, slug, userId, onCambiarAnotador, onReabrir }: {
   tarjetas: TarjetaDeGrupo[]
   slug: string
   userId: string | null
   /** Abre «¿Quién anota?» de ese grupo (solo tarjetas en curso, no demo: `admiteCambioDeAnotador`). */
   onCambiarAnotador?: (grupoId: string) => void
+  /** Abre «¿Reabrir …?» de una tarjeta cerrada (`admiteReabrir`). Solo se pasa con el torneo en juego. */
+  onReabrir?: (grupoId: string) => void
 }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -35,6 +37,7 @@ export function TarjetasDeGrupo({ tarjetas, slug, userId, onCambiarAnotador }: {
           // Quién lleva la tarjeta: su anotador real (el de la tarjeta, no el del grupo) o, sin él, cada jugador.
           const anota = textoDeQuienAnota(t, userId)
           const cambiable = !!onCambiarAnotador && !!userId && admiteCambioDeAnotador(t)
+          const reabrible = !!onReabrir && !!userId && admiteReabrir(t)
           // Individual sin anotador y el organizador juega en el grupo: anota su propia fila, como cada jugador.
           const anotaSuFila = !puedeAnotar && !t.adminMode && !isTeamFormat(t.formatoJuego) && !!userId && t.cuentas.some((c) => c.userId === userId)
           return (
@@ -60,6 +63,16 @@ export function TarjetasDeGrupo({ tarjetas, slug, userId, onCambiarAnotador }: {
                     style={{ ...BOTON, marginTop: '8px', padding: '0 14px', background: 'transparent', color: 'var(--brand-on-bg)', border: '1px solid var(--surface-border)', fontFamily: 'inherit', cursor: 'pointer' }}
                   >
                     Cambiar anotador
+                  </button>
+                )}
+                {reabrible && (
+                  <button
+                    type="button"
+                    onClick={() => onReabrir(t.grupoId)}
+                    aria-label={`Reabrir la tarjeta de ${t.nombre}`}
+                    style={{ ...BOTON, marginTop: '8px', padding: '0 14px', background: 'transparent', color: 'var(--brand-on-bg)', border: '1px solid var(--surface-border)', fontFamily: 'inherit', cursor: 'pointer' }}
+                  >
+                    Reabrir
                   </button>
                 )}
               </div>
