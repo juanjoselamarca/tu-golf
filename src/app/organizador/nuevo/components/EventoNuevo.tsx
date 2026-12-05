@@ -57,10 +57,10 @@ export function OpcionEventoDeDosFormatos({ onEmpezar, disabled }: { onEmpezar: 
       />
       <p style={ayudaStyle}>Después creas los dos torneos, uno tras otro. Quedan unidos solos.</p>
       <div style={accionesStyle}>
-        <Button type="button" variant="ghost" onClick={() => setAbierta(false)}>Cancelar</Button>
-        <Button type="submit" variant="commit" disabled={!valido || disabled} data-testid="nuevo-evento-empezar">
+        <Button type="submit" variant="commit" fullWidth disabled={!valido || disabled} data-testid="nuevo-evento-empezar">
           Crear el primer torneo
         </Button>
+        <Button type="button" variant="ghost" fullWidth onClick={() => setAbierta(false)}>Cancelar</Button>
       </div>
     </form>
   )
@@ -120,7 +120,7 @@ const formStyle: React.CSSProperties = {
 
 const ayudaStyle: React.CSSProperties = { margin: 0, fontSize: 13, color: 'var(--text-secondary)' }
 
-const accionesStyle: React.CSSProperties = { display: 'flex', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }
+const accionesStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4 }
 
 const avisoStyle: React.CSSProperties = {
   display: 'flex',
