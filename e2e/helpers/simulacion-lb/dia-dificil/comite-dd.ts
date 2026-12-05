@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { Bitacora, evidenciaDir, foto, nuevoContexto, type Evento } from '../base'
 import { anotarGolpes, irAPaso } from '../comun'
 import { PAR_LEONES } from '../oraculo'
-import { CORRECCION_M3, esperadoDD, MATCHES_DD, matchDD } from './datos-dd'
+import { CORRECCION_M3, esperadoDD, MATCHES_DD, matchDD, TARJETAS_DD } from './datos-dd'
 import { filaDe, golpesEnBase, hoyoActual, zonaMatch, type ResultadoSalida1 } from './salidas-dd'
 
 /**
@@ -135,6 +135,81 @@ async function tomarTarjeta(org: Page, b: Bitacora, ev: Evento, grupo: string, r
   return zona
 }
 
+/** Lleva el scorer al hoyo `h` y espera a que sea el actual. */
+async function irAlHoyo(org: Page, h: number) {
+  if ((await hoyoActual(org)) !== h) await org.getByRole('button', { name: new RegExp(`^Hoyo ${h}\\b`) }).first().click()
+  await org.waitForFunction((n) => (document.querySelector('[aria-current="step"]')?.getAttribute('aria-label') ?? '').startsWith(`Hoyo ${n}`), h, { timeout: 15_000 })
+}
+
+/** Espera (≤20 s) a que el golpe del jugador en el hoyo llegue a la base; devuelve lo que hay. */
+async function esperarGolpeEnBase(org: Page, admin: SupabaseClient, ids: Record<string, string>, ev: Evento, grupo: string, clave: string, h: number, valor: number) {
+  const t0 = Date.now()
+  let enBase: unknown
+  do { enBase = (await golpesEnBase(admin, ids, ev.slugRyder, grupo, clave))[String(h)]; if (Number(enBase) === valor) break; await org.waitForTimeout(1000) } while (Date.now() - t0 < 20_000)
+  return enBase
+}
+
+const estadosDeLaCopa = (copa: ApiCopa | null) => new Map((copa?.matches ?? []).map((m) => [m.grupo, `${m.marcador} ${m.estado}`]))
+
+/**
+ * Caso 3c: con el torneo EN JUEGO (salida 2 sin jugar), el comité reabre SOLO el match ya finalizado desde «Tarjetas»
+ * («Reabrir» → hoja → «Reabrir»), toma la tarjeta, corrige un hoyo (mal tipeado y vuelto al bueno, para que el oráculo
+ * siga valiendo) y la vuelve a finalizar. Los OTROS matches no cambian de estado en ningún momento.
+ */
+export async function reabrirUnMatchEnJuego(org: Page, b: Bitacora, ev: Evento, admin: SupabaseClient, ids: Record<string, string>, id: string): Promise<boolean> {
+  const m = matchDD(id)
+  const rol = 'organizador (reabrir un match)'
+  const antes = estadosDeLaCopa(await leerCopa(org, ev.slugRyder, `antes-de-reabrir-${id}`))
+  await org.goto(`/organizador/${ev.slugRyder}/scoring`)
+  const reabrir = org.getByRole('button', { name: `Reabrir la tarjeta de ${m.grupo}`, exact: true })
+  if (!(await reabrir.waitFor({ timeout: 30_000 }).then(() => true, () => false))) {
+    await foto(org, `dd-33-sin-reabrir-${id}`)
+    b.hallazgo({ sev: 'P1', rol, que: `Con el torneo en juego, «Tarjetas» no ofrece «Reabrir» para ${m.grupo} finalizado`, evidencia: `dd-33-sin-reabrir-${id}.png` })
+    return false
+  }
+  await reabrir.click()
+  const hoja = org.getByRole('dialog', { name: `Reabrir ${m.grupo}` })
+  await hoja.getByRole('heading', { name: `¿Reabrir ${m.grupo}?` }).waitFor({ timeout: 10_000 })
+  await foto(org, `dd-33-hoja-reabrir-${id}`)
+  await hoja.getByRole('button', { name: 'Reabrir', exact: true }).click()
+  await hoja.waitFor({ state: 'hidden', timeout: 20_000 })
+  const cambiar = await org.getByRole('button', { name: `Cambiar anotador de ${m.grupo}`, exact: true }).waitFor({ timeout: 20_000 }).then(() => true, () => false)
+  await foto(org, `dd-34-reabierto-${id}`)
+  if (!cambiar) {
+    b.hallazgo({ sev: 'P1', rol, que: `Tras «Reabrir», ${m.grupo} no vuelve a ofrecer «Cambiar anotador»`, evidencia: `dd-34-reabierto-${id}.png` })
+    return false
+  }
+  const reabierta = estadosDeLaCopa(await leerCopa(org, ev.slugRyder, `reabierto-${id}`))
+  const otrosCambiaron = (copa: Map<string, string>) => [...antes].filter(([g, e]) => g !== m.grupo && copa.get(g) !== e).map(([g, e]) => `${g}: ${e} → ${copa.get(g)}`)
+  b.log(`${rol}: ${m.grupo} reabierto → ${reabierta.get(m.grupo)} (antes ${antes.get(m.grupo)}); otros: ${[...reabierta].filter(([g]) => g !== m.grupo).map(([g, e]) => `${g} ${e}`).join(' | ')}`)
+  if (reabierta.get(m.grupo)?.endsWith('cerrado')) b.hallazgo({ sev: 'P1', rol, que: `Tras «Reabrir», ${m.grupo} sigue «cerrado» en la copa`, evidencia: `api-reabierto-${id}.json` })
+  const cambiaronAlReabrir = otrosCambiaron(reabierta)
+  if (cambiaronAlReabrir.length) b.hallazgo({ sev: 'P0', rol, que: `Reabrir ${m.grupo} cambió OTROS matches: ${cambiaronAlReabrir.join('; ')}`, evidencia: `api-reabierto-${id}.json` })
+
+  const zona = await tomarTarjeta(org, b, ev, m.grupo, rol, `dd-35-${id}`)
+  if (!zona) return false
+  const h = 9
+  const bien = TARJETAS_DD[id].junior[h - 1] as number
+  await irAlHoyo(org, h)
+  const fila = filaDe(org, m.junior, zona)
+  await anotarGolpes(fila, bien + 1, PAR_LEONES[h - 1], { n: 0 }, bien)
+  const mal = await esperarGolpeEnBase(org, admin, ids, ev, m.grupo, m.junior, h, bien + 1)
+  await anotarGolpes(fila, bien, PAR_LEONES[h - 1], { n: 0 }, bien + 1)
+  const enBase = await esperarGolpeEnBase(org, admin, ids, ev, m.grupo, m.junior, h, bien)
+  await foto(org, `dd-36-corregido-${id}`)
+  b.log(`${rol}: hoyo ${h} de ${m.junior} ${bien}→${bien + 1} (base ${mal})→${bien} (base ${enBase})`)
+  if (Number(mal) !== bien + 1 || Number(enBase) !== bien) b.hallazgo({ sev: 'P0', rol, que: `La corrección del hoyo ${h} de ${m.grupo} no llegó a la base (base ${mal} y luego ${enBase})`, evidencia: `dd-36-corregido-${id}.png` })
+  const ok = await finalizarZona(org, b, m.grupo, rol)
+  await foto(org, `dd-37-refinalizado-${id}`)
+  const despues = estadosDeLaCopa(await leerCopa(org, ev.slugRyder, `refinalizado-${id}`))
+  b.log(`${rol}: ${m.grupo} re-finalizado ${ok} → ${despues.get(m.grupo)} (antes de reabrir ${antes.get(m.grupo)})`)
+  if (!ok) b.hallazgo({ sev: 'P1', rol, que: `${m.grupo} reabierto no se pudo volver a finalizar`, evidencia: `dd-37-refinalizado-${id}.png` })
+  else if (despues.get(m.grupo) !== antes.get(m.grupo)) b.hallazgo({ sev: 'P0', rol, que: `${m.grupo} re-finalizado quedó «${despues.get(m.grupo)}»; antes de reabrir era «${antes.get(m.grupo)}»`, evidencia: `api-refinalizado-${id}.json` })
+  const cambiaronAlFinal = otrosCambiaron(despues)
+  if (cambiaronAlFinal.length) b.hallazgo({ sev: 'P0', rol, que: `Reabrir y re-finalizar ${m.grupo} cambió OTROS matches: ${cambiaronAlFinal.join('; ')}`, evidencia: `api-refinalizado-${id}.json` })
+  return ok
+}
+
 /** Finaliza el match de la zona (botón «Finalizar match N» → hoja «Finalizar»). true si se vio «Match finalizado.». */
 async function finalizarZona(org: Page, b: Bitacora, grupo: string, rol: string) {
   const zona = zonaMatch(org, grupo)
@@ -187,8 +262,7 @@ export async function corregirTrasFinalizar(org: Page, b: Bitacora, ev: Evento, 
   if (!zona) return false
   await foto(org, 'dd-62-org-tomo-la-tarjeta')
   const h = CORRECCION_M3.hoyo
-  if ((await hoyoActual(org)) !== h) await org.getByRole('button', { name: new RegExp(`^Hoyo ${h}\\b`) }).first().click()
-  await org.waitForFunction((n) => (document.querySelector('[aria-current="step"]')?.getAttribute('aria-label') ?? '').startsWith(`Hoyo ${n}`), h, { timeout: 15_000 })
+  await irAlHoyo(org, h)
   await foto(org, 'dd-63-org-en-el-hoyo-a-corregir')
   await anotarGolpes(filaDe(org, m3.junior, zona), CORRECCION_M3.bien, PAR_LEONES[h - 1], { n: 0 }, CORRECCION_M3.mal)
   const t0 = Date.now()

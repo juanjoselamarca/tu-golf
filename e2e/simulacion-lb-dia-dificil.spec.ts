@@ -4,7 +4,7 @@ import { adminDePruebas, simulacionHabilitada, Bitacora, EVIDENCIA, foto, login,
 import { abrirFila, crearGrupos, iniciar, irAPaso, slugDe } from './helpers/simulacion-lb/comun'
 import { crearCuentasDD, emailDD, jugadorDD, limpiarDD, MATCHES_DD, ORGANIZADOR_DD, PREFIJO_DD } from './helpers/simulacion-lb/dia-dificil/datos-dd'
 import { jugarSalida1, jugarSalida2, type ResultadoSalida1 } from './helpers/simulacion-lb/dia-dificil/salidas-dd'
-import { cerrarTorneo, compararDD, copaEmpatada, corregirTrasFinalizar, leerCopa, matchFinalizadoEnJuego } from './helpers/simulacion-lb/dia-dificil/comite-dd'
+import { cerrarTorneo, compararDD, copaEmpatada, corregirTrasFinalizar, leerCopa, matchFinalizadoEnJuego, reabrirUnMatchEnJuego } from './helpers/simulacion-lb/dia-dificil/comite-dd'
 
 /**
  * Segunda simulación del LB Open: «día difícil» del Ryder (4 matches en 2 salidas, hoyos 1-9, Los Leones) contra la
@@ -39,6 +39,8 @@ test('LB Open: día difícil del Ryder', async ({ browser }) => {
     const s1: ResultadoSalida1 = await jugarSalida1(browser, b, ev)
     // Caso 3a: con la salida 2 sin jugar (torneo en juego), ¿se puede corregir un match ya finalizado?
     await matchFinalizadoEnJuego(org, b, ev, MATCHES_DD[1].grupo).catch((e) => b.hallazgo({ sev: 'P2', rol: 'simulación', que: `caso 3a no terminó: ${String(e).slice(0, 200)}` }))
+    // Caso 3c: el comité reabre SOLO M1 (torneo en juego), corrige el hoyo 9 y lo re-finaliza; M2-M4 no cambian.
+    await reabrirUnMatchEnJuego(org, b, ev, admin, ids, 'M1').catch(async (e) => { await foto(org, 'dd-39-error-reabrir-m1'); b.hallazgo({ sev: 'P1', rol: 'organizador (reabrir un match)', que: `caso 3c no terminó: ${String(e).slice(0, 220)}`, evidencia: 'dd-39-error-reabrir-m1.png' }) })
     // Salida 2: cerrar y volver, carrera del traspaso, doble «Finalizar».
     await jugarSalida2(browser, b, ev, admin, ids)
 
