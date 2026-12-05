@@ -36,3 +36,12 @@ export const CAMPO_STATS_NULL_BORRA = 'stats_null_borra'
  * Un golpe en `hole_scores` no contaría en ninguna parte. El scorer lo lee como rechazo permanente (no reintenta).
  */
 export const CODIGO_TORNEO_POR_GRUPOS = 'torneo_por_grupos'
+
+/**
+ * `code` de `reopen_tarjeta` (reabrir UNA tarjeta de grupo con el torneo en juego). Fuente única: la acción los emite
+ * y el panel los lee (`pedirReabrirTarjeta`).
+ * - `tarjeta_en_curso` (409): no estaba finalizada (doble toque o reintento): el panel lo toma como hecho.
+ * - `tarjeta_no_encontrada` (404): el grupo no es del torneo o no tiene tarjeta.
+ */
+export const CODIGO_TARJETA_EN_CURSO = 'tarjeta_en_curso'
+export const CODIGO_TARJETA_NO_ENCONTRADA = 'tarjeta_no_encontrada'

@@ -4,7 +4,9 @@
  */
 
 import { NextResponse } from 'next/server'
-import { openTournament, revertToDraft, closeTournament, reopenTournament } from '@/lib/data/tournaments/lifecycle'
+import { openTournament, revertToDraft, closeTournament, reopenTournament, reabrirTarjetaDelGrupo } from '@/lib/data/tournaments/lifecycle'
+import { isUuid } from '@/lib/uuid'
+import { CODIGO_TARJETA_EN_CURSO, CODIGO_TARJETA_NO_ENCONTRADA } from '@/lib/api/codigos-game'
 import { captureGameError, type Svc } from './game-errors'
 
 // ═══════════════════════════════════════════════════════════
@@ -107,6 +109,46 @@ export async function reopenTournamentAction(
     return NextResponse.json({ error: 'No se pudo reabrir el torneo' }, { status: 500 })
   }
   return NextResponse.json({ success: true, status: 'in_progress' })
+}
+
+/**
+ * Reabre UNA tarjeta finalizada (la de un grupo) con el torneo en juego, para corregir un hoyo sin reabrir las demás.
+ * Solo el organizador (403) y solo con el torneo en juego (409; cerrado: primero se reabre el torneo). 404 si el grupo
+ * no es del torneo o no tiene tarjeta; 409 `tarjeta_en_curso` si no estaba finalizada (el panel lo toma como hecho:
+ * un doble toque o un reintento no es un error para el organizador).
+ */
+export async function reopenTarjetaAction(
+  svc: Svc, userId: string, tournamentId: string,
+  organizerId: string, status: string, body: { grupo_id?: unknown },
+): Promise<NextResponse> {
+  if (organizerId !== userId) {
+    return NextResponse.json({ error: 'Solo el organizador puede reabrir una tarjeta' }, { status: 403 })
+  }
+  if (status !== 'in_progress') {
+    return NextResponse.json({
+      error: status === 'closed'
+        ? 'El torneo está cerrado. Reabre el torneo primero.'
+        : 'Solo se puede reabrir una tarjeta con el torneo en juego.',
+    }, { status: 409 })
+  }
+  const grupoId = body.grupo_id
+  if (!isUuid(grupoId)) {
+    return NextResponse.json({ error: 'grupo_id inválido' }, { status: 400 })
+  }
+  let resultado: Awaited<ReturnType<typeof reabrirTarjetaDelGrupo>>
+  try {
+    resultado = await reabrirTarjetaDelGrupo(svc, tournamentId, grupoId)
+  } catch (e) {
+    captureGameError('reopen_tarjeta', e, { tournamentId, grupoId })
+    return NextResponse.json({ error: 'No se pudo reabrir la tarjeta. Intenta de nuevo.' }, { status: 500 })
+  }
+  if (resultado === 'sin_tarjeta') {
+    return NextResponse.json({ error: 'Esa tarjeta no es de este torneo.', code: CODIGO_TARJETA_NO_ENCONTRADA }, { status: 404 })
+  }
+  if (resultado === 'ya_en_curso') {
+    return NextResponse.json({ error: 'La tarjeta ya está abierta.', code: CODIGO_TARJETA_EN_CURSO }, { status: 409 })
+  }
+  return NextResponse.json({ success: true })
 }
 
 export async function cancelTournament(
