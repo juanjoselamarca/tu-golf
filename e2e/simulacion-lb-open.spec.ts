@@ -1,4 +1,4 @@
-import { test, type Browser, type Page } from '@playwright/test'
+import { expect, test, type Browser, type Page } from '@playwright/test'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { adminDePruebas, simulacionHabilitada, Bitacora, foto, login, nuevoContexto, type Evento } from './helpers/simulacion-lb/base'
 import { crearCuentas, email, LEONES_VARONES, jugador, JUNIORS, limpiar, ORGANIZADOR, PAREJAS, SENIORS, type Jugador } from './helpers/simulacion-lb/datos'
@@ -101,7 +101,12 @@ async function crearTorneoPorUI(p: Page, b: Bitacora, cfg: ConfigTorneo): Promis
   // Tees: en el LB cada jugador juega su tee (negras/azul/blanco/rojo). «Cada jugador elige su tee» (el default) no lo
   // pide en ninguna inscripción y deja tee_id vacío: el organizador elige «Manual» y lo asigna en el panel.
   const manual = main.locator('input[name="tee-mode"][value="manual"]')
-  if (await manual.count()) await manual.check({ force: true })
+  // Se toca la fila (el <label>) como un dedo, sin `force`: forzado, el clic iba a las coordenadas del radio y, si
+  // quedaba bajo la barra fija de arriba, abría «Menú» y tapaba el editor (corrida 5-dic).
+  if (await manual.count()) {
+    await main.getByText('El admin asigna jugador por jugador').click()
+    await expect(manual).toBeChecked()
+  }
   else b.hallazgo({ sev: 'P1', rol: 'organizador', que: 'El editor no ofrece el modo de tee «Manual»', evidencia: `${cfg.foto}-b-editor-lleno.png` })
   await foto(p, `${cfg.foto}-b-editor-lleno`)
   const crear = p.getByRole('button', { name: /Crear torneo/i })
