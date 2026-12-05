@@ -102,8 +102,49 @@ export async function cerrarTorneo(org: Page, b: Bitacora, ev: Evento, etiqueta:
 }
 
 /**
- * Caso 3b: el comité corrige un hoyo de un match ya finalizado por el camino que existe: Reabrir torneo → Tarjetas →
- * «Cambiar anotador» → «Tomar la tarjeta» → anotar el hoyo bueno → Finalizar match → Cerrar torneo.
+ * El comité toma la tarjeta de un match en juego («Cambiar anotador» → «Tomar la tarjeta») y entra a anotarla.
+ * Devuelve la zona del match en el scorer, o null (con hallazgo) si el panel no ofrece el camino.
+ */
+async function tomarTarjeta(org: Page, b: Bitacora, ev: Evento, grupo: string, rol: string, fotoBase: string) {
+  await org.goto(`/organizador/${ev.slugRyder}/scoring`)
+  const cambiar = org.getByRole('button', { name: `Cambiar anotador de ${grupo}`, exact: true })
+  if (!(await cambiar.waitFor({ timeout: 30_000 }).then(() => true, () => false))) {
+    await foto(org, `${fotoBase}-sin-cambiar-anotador`)
+    b.hallazgo({ sev: 'P1', rol, que: `Con el torneo reabierto, «Tarjetas» no ofrece «Cambiar anotador» (ni otro camino) para ${grupo}`, evidencia: `${fotoBase}-sin-cambiar-anotador.png` })
+    return null
+  }
+  await cambiar.click()
+  const hoja = org.getByRole('dialog', { name: `Quién anota ${grupo}` })
+  await hoja.getByRole('button', { name: /^Tomar la tarjeta/ }).first().click()
+  await hoja.getByRole('button', { name: /^Tomar la tarjeta/ }).last().click()
+  await hoja.getByRole('heading', { name: /^Listo/ }).waitFor({ timeout: 20_000 })
+  await org.waitForTimeout(700) // «Cerrar» ignora los toques de los primeros 500 ms (anti toque fantasma)
+  await hoja.getByRole('button', { name: 'Cerrar', exact: true }).last().click()
+  await hoja.waitFor({ state: 'hidden', timeout: 10_000 })
+  const anotar = org.locator('li').filter({ hasText: grupo }).getByRole('link', { name: 'Anotar', exact: true })
+  await anotar.waitFor({ timeout: 20_000 })
+  await anotar.click()
+  await org.waitForURL(/\/score-grupo/, { timeout: 30_000 })
+  const zona = zonaMatch(org, grupo)
+  await zona.waitFor({ timeout: 30_000 })
+  await org.getByRole('status').filter({ hasText: 'Actualizando la tarjeta' }).waitFor({ state: 'hidden', timeout: 30_000 }).catch(() => {})
+  return zona
+}
+
+/** Finaliza el match de la zona (botón «Finalizar match N» → hoja «Finalizar»). true si se vio «Match finalizado.». */
+async function finalizarZona(org: Page, b: Bitacora, grupo: string, rol: string) {
+  const zona = zonaMatch(org, grupo)
+  const fin = zona.getByRole('button', { name: `Finalizar ${grupo.toLowerCase()}`, exact: true })
+  if (!(await fin.waitFor({ timeout: 15_000 }).then(() => true, () => false))) { b.log(`${rol}: ${grupo} no ofrece «Finalizar»`); return false }
+  await fin.click()
+  await org.getByRole('button', { name: 'Finalizar', exact: true }).click()
+  return zona.getByText('Match finalizado.').waitFor({ timeout: 20_000 }).then(() => true, () => false)
+}
+
+/**
+ * Caso 3b: el comité corrige un hoyo de un match ya finalizado por el único camino que existe: Cerrar torneo →
+ * Reabrir torneo → Tarjetas → «Cambiar anotador» → «Tomar la tarjeta» → anotar el hoyo bueno → Finalizar match →
+ * (volver a finalizar los demás si el reabrir los dejó en juego) → Cerrar torneo.
  */
 export async function corregirTrasFinalizar(org: Page, b: Bitacora, ev: Evento, admin: SupabaseClient, ids: Record<string, string>): Promise<boolean> {
   const m3 = matchDD('M3')
@@ -118,35 +159,25 @@ export async function corregirTrasFinalizar(org: Page, b: Bitacora, ev: Evento, 
   }
   await reabrir.click()
   await org.getByRole('dialog').getByRole('button', { name: 'Reabrir torneo', exact: true }).click()
-  await org.getByRole('button', { name: 'Cerrar torneo', exact: true }).first().waitFor({ timeout: 30_000 })
+  await reabrir.waitFor({ state: 'hidden', timeout: 30_000 })
   await foto(org, 'dd-60-reabierto')
-  b.log(`${rol}: torneo reabierto`)
-
-  await org.goto(`/organizador/${ev.slugRyder}/scoring`)
-  const cambiar = org.getByRole('button', { name: `Cambiar anotador de ${m3.grupo}`, exact: true })
-  if (!(await cambiar.waitFor({ timeout: 30_000 }).then(() => true, () => false))) {
-    await foto(org, 'dd-61-tarjetas-reabierto')
-    b.hallazgo({ sev: 'P1', rol, que: `Con el torneo reabierto, «Tarjetas» no ofrece «Cambiar anotador» (ni otro camino) para corregir ${m3.grupo}`, evidencia: 'dd-61-tarjetas-reabierto.png' })
-    return false
+  // ¿Qué le queda al espectador con el torneo reabierto? (reopenTournament deja TODAS las tarjetas en curso)
+  const copaReabierta = await leerCopa(org, ev.slugRyder, 'reabierto')
+  const estados = (copaReabierta?.matches ?? []).map((m) => `${m.grupo} ${m.marcador} ${m.estado}`).join(' | ')
+  b.log(`${rol}: torneo reabierto; copa decidida=${copaReabierta?.marcador.decidida} oficial J ${copaReabierta?.marcador.oficial.A} – S ${copaReabierta?.marcador.oficial.B}; ${estados}`)
+  const reabiertos = (copaReabierta?.matches ?? []).filter((m) => m.estado !== 'cerrado' && m.grupo !== m3.grupo)
+  if (reabiertos.length) {
+    b.hallazgo({
+      sev: 'P1', rol,
+      que: `Reabrir el torneo para corregir UN match deja en juego los ${reabiertos.length + 1} matches (${estados}); la copa deja de estar decidida (decidida=${copaReabierta?.marcador.decidida}) para el espectador y «Cerrar torneo» desaparece hasta volver a finalizar cada tarjeta a mano`,
+      evidencia: 'dd-60-reabierto.png · api-reabierto.json',
+      donde: 'src/lib/data/tournaments/lifecycle.ts:153-157 (reabre todas las rondas_libres) · TournamentActionsBar.tsx:160 (Cerrar solo con allRoundsClosed)',
+    })
   }
-  await cambiar.click()
-  const hoja = org.getByRole('dialog', { name: `Quién anota ${m3.grupo}` })
-  await hoja.getByRole('button', { name: /^Tomar la tarjeta/ }).first().click()
-  await foto(org, 'dd-62-tomar-la-tarjeta')
-  await hoja.getByRole('button', { name: /^Tomar la tarjeta/ }).last().click()
-  await hoja.getByRole('heading', { name: /^Listo/ }).waitFor({ timeout: 20_000 })
-  await org.waitForTimeout(700) // «Cerrar» ignora los toques de los primeros 500 ms (anti toque fantasma)
-  await hoja.getByRole('button', { name: 'Cerrar', exact: true }).last().click()
-  await hoja.waitFor({ state: 'hidden', timeout: 10_000 })
 
-  const anotar = org.locator('li').filter({ hasText: m3.grupo }).getByRole('link', { name: 'Anotar', exact: true })
-  await anotar.waitFor({ timeout: 20_000 })
-  await anotar.click()
-  await org.waitForURL(/\/score-grupo/, { timeout: 30_000 })
-  const zona = zonaMatch(org, m3.grupo)
-  await zona.waitFor({ timeout: 30_000 })
-  await org.getByRole('status').filter({ hasText: 'Actualizando la tarjeta' }).waitFor({ state: 'hidden', timeout: 30_000 }).catch(() => {})
-  // Al hoyo a corregir por la fila de progreso.
+  const zona = await tomarTarjeta(org, b, ev, m3.grupo, rol, 'dd-61')
+  if (!zona) return false
+  await foto(org, 'dd-62-org-tomo-la-tarjeta')
   const h = CORRECCION_M3.hoyo
   if ((await hoyoActual(org)) !== h) await org.getByRole('button', { name: new RegExp(`^Hoyo ${h}\\b`) }).first().click()
   await org.waitForFunction((n) => (document.querySelector('[aria-current="step"]')?.getAttribute('aria-label') ?? '').startsWith(`Hoyo ${n}`), h, { timeout: 15_000 })
@@ -158,15 +189,20 @@ export async function corregirTrasFinalizar(org: Page, b: Bitacora, ev: Evento, 
   await foto(org, 'dd-64-org-corregido')
   b.log(`${rol}: hoyo ${h} de ${m3.junior} corregido ${CORRECCION_M3.mal}→${CORRECCION_M3.bien}; base ${enBase}`)
   if (Number(enBase) !== CORRECCION_M3.bien) b.hallazgo({ sev: 'P0', rol, que: `La corrección del hoyo ${h} (${CORRECCION_M3.mal}→${CORRECCION_M3.bien}) no llegó a la base en 20 s (base ${enBase})`, evidencia: 'dd-64-org-corregido.png' })
-  const fin = zona.getByRole('button', { name: `Finalizar ${m3.grupo.toLowerCase()}`, exact: true })
-  if (await fin.waitFor({ timeout: 15_000 }).then(() => true, () => false)) {
-    await fin.click()
-    await org.getByRole('button', { name: 'Finalizar', exact: true }).click()
-    await zona.getByText('Match finalizado.').waitFor({ timeout: 20_000 }).catch(() => b.log(`${rol}: tras re-finalizar no se vio «Match finalizado.»`))
-  } else b.log(`${rol}: tras corregir no aparece «Finalizar ${m3.grupo.toLowerCase()}» (se cierra con el torneo)`)
+  const ok3 = await finalizarZona(org, b, m3.grupo, rol)
   await foto(org, 'dd-65-org-refinalizado')
+  b.log(`${rol}: ${m3.grupo} re-finalizado ${ok3}`)
+
+  // Los demás matches que el reabrir dejó en juego: el comité los vuelve a finalizar uno por uno para poder cerrar.
+  for (const m of MATCHES_DD.filter((x) => reabiertos.some((r) => r.grupo === x.grupo))) {
+    const z = await tomarTarjeta(org, b, ev, m.grupo, rol, `dd-66-${m.id}`)
+    const ok = z ? await finalizarZona(org, b, m.grupo, rol) : false
+    b.log(`${rol}: ${m.grupo} vuelto a finalizar tras reabrir: ${ok}`)
+    if (!ok) { await foto(org, `dd-66-${m.id}-no-refinaliza`); b.hallazgo({ sev: 'P1', rol, que: `Tras reabrir, ${m.grupo} no se pudo volver a finalizar`, evidencia: `dd-66-${m.id}-no-refinaliza.png` }) }
+  }
   return true
 }
+
 
 /** Caso 5 + oráculo: cada match contra la API (marcador, golpes por hoyo) y el punto de golpe de la pantalla del mixto. */
 export function compararDD(b: Bitacora, copa: ApiCopa | null, corregido: boolean, s1: ResultadoSalida1 | null) {

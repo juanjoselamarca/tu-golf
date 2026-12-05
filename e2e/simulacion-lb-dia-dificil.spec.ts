@@ -1,4 +1,4 @@
-import { test, type Browser, type Page } from '@playwright/test'
+import { expect, test, type Browser, type Page } from '@playwright/test'
 import { join } from 'node:path'
 import { adminDePruebas, simulacionHabilitada, Bitacora, EVIDENCIA, foto, login, nuevoContexto, type Evento } from './helpers/simulacion-lb/base'
 import { abrirFila, crearGrupos, iniciar, irAPaso, slugDe } from './helpers/simulacion-lb/comun'
@@ -14,6 +14,9 @@ import { cerrarTorneo, compararDD, copaEmpatada, corregirTrasFinalizar, leerCopa
  * Correr:  node --env-file=.env.local scripts/test-db/e2e-local.mjs -- simulacion-lb-dia-dificil.spec.ts --project=simulacion-lb
  * Evidencia: <repo>/.claude/evidencia/simulacion-lb-dia-dificil/ (bitacora.log/json, fotos, api-*.json, caso5-*.txt).
  */
+// Se juega HOY (no el 10-dic): con fecha futura la ficha pública dice «Por jugar» aunque haya golpes (P2 ya reportado
+// por la simulación principal, tournament-status.ts:69) y taparía el caso 1.
+const HOY = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santiago' })
 process.env.SIM_LB_EVIDENCIA ||= join(EVIDENCIA, '..', 'simulacion-lb-dia-dificil')
 
 test('LB Open: día difícil del Ryder', async ({ browser }) => {
@@ -29,8 +32,8 @@ test('LB Open: día difícil del Ryder', async ({ browser }) => {
   try {
     await login(org, ORGANIZADOR_DD.email)
     const ev = await prepararEvento(org, b)
-    await inscribir(browser, b, ev)
-    await armar(org, b, ev)
+    await inscribir(browser, b, ev, admin, ids)
+    await armar(org, b, ev).catch(async (e) => { await foto(org, 'dd-29-error-armado'); throw e })
 
     // Salida 1: mixto + retiro + doble «Siguiente».
     const s1: ResultadoSalida1 = await jugarSalida1(browser, b, ev)
@@ -96,7 +99,7 @@ async function crearTorneo(p: Page, b: Bitacora, nombre: string, formato: 'Match
   await p.getByRole('heading', { name: /^Qué torneo$/i }).waitFor({ timeout: 20_000 })
   const main = p.getByRole('main')
   await main.getByRole('textbox', { name: 'Nombre' }).first().fill(nombre)
-  await main.getByRole('textbox', { name: 'Fecha de inicio' }).fill('2026-12-10')
+  await main.getByRole('textbox', { name: 'Fecha de inicio' }).fill(HOY)
   await main.getByRole('button', { name: formato, exact: true }).click()
   await main.getByRole('button', { name: 'Neto', exact: true }).click()
   if (formato === 'Match Play') {
@@ -105,14 +108,18 @@ async function crearTorneo(p: Page, b: Bitacora, nombre: string, formato: 'Match
   } else {
     await main.getByRole('textbox', { name: 'Nombre', exact: true }).nth(1).fill('General')
   }
-  await main.getByRole('textbox', { name: 'Fecha', exact: true }).fill('2026-12-10')
+  await main.getByRole('textbox', { name: 'Fecha', exact: true }).fill(HOY)
   await main.getByRole('textbox', { name: 'Buscar cancha' }).fill('Leones')
   await main.getByText(/Los Leones/).first().waitFor({ timeout: 10_000 })
   await main.locator('div[style*="cursor: pointer"]', { hasText: 'Los Leones' }).first().click()
   await main.getByRole('combobox', { name: 'Hoyos' }).selectOption({ label: hoyos })
   const manual = main.locator('input[name="tee-mode"][value="manual"]')
   await manual.waitFor({ state: 'attached', timeout: 15_000 })
-  await manual.check({ force: true })
+  // Tras elegir los hoyos el editor se repinta y puede soltar el radio: se insiste hasta que quede marcado.
+  await expect(async () => {
+    await main.getByText('El admin asigna jugador por jugador').click()
+    expect(await manual.isChecked()).toBe(true)
+  }).toPass({ timeout: 20_000 })
   await p.getByRole('button', { name: /Crear torneo/i }).click()
   await p.waitForURL(/\/organizador\/[^/]+\/jugadores/, { timeout: 45_000 })
   b.log(`creado ${nombre} → ${p.url()}`)
@@ -120,7 +127,8 @@ async function crearTorneo(p: Page, b: Bitacora, nombre: string, formato: 'Match
 }
 
 /** Cada jugador entra con su cuenta y se inscribe en el Ryder. */
-async function inscribir(browser: Browser, b: Bitacora, ev: Evento) {
+async function inscribir(browser: Browser, b: Bitacora, ev: Evento, admin: ReturnType<typeof adminDePruebas>, ids: Record<string, string>) {
+  const { data: t } = await admin.from('tournaments').select('id').eq('slug', ev.slugRyder).single()
   for (const m of MATCHES_DD) {
     for (const clave of [m.junior, m.senior]) {
       const ctx = await nuevoContexto(browser, b, `inscripcion-${clave}`)
@@ -130,6 +138,11 @@ async function inscribir(browser: Browser, b: Bitacora, ev: Evento) {
         await p.goto(`/torneo/${ev.slugRyder}/unirse`)
         await p.getByRole('button', { name: 'Inscribirme' }).click()
         await p.getByRole('button', { name: 'Inscribirme' }).waitFor({ state: 'hidden', timeout: 20_000 })
+        // El botón se esconde antes de que la inscripción quede en la base: se espera la fila antes de cerrar el contexto.
+        const t0 = Date.now()
+        let n = 0
+        do { ({ count: n } = await admin.from('players').select('id', { count: 'exact', head: true }).eq('tournament_id', t!.id).eq('user_id', ids[clave]) as { count: number }); if (n) break; await p.waitForTimeout(500) } while (Date.now() - t0 < 20_000)
+        if (!n) { await foto(p, `dd-20-sin-fila-${clave}`); b.hallazgo({ sev: 'P1', rol: `jugador ${clave}`, que: `tras «Inscribirme» no quedó inscrito en la base a los 20 s`, evidencia: `dd-20-sin-fila-${clave}.png` }) }
       } catch (e) {
         await foto(p, `dd-20-error-inscripcion-${clave}`)
         b.hallazgo({ sev: 'P1', rol: `jugador ${clave}`, que: `no pudo inscribirse: ${String(e).slice(0, 200)}` })
