@@ -4,7 +4,6 @@ import { Suspense } from 'react'
 import { createClient } from '@/utils/supabase/server'
 import { getPageUser } from '@/lib/auth/getPageUser'
 import { redirect } from 'next/navigation'
-import { ExperiencePopupWrapper } from '@/components/ExperiencePopupWrapper'
 import { PostLoginRedirect } from '@/components/PostLoginRedirect'
 import { MiGolfTabs } from '@/components/mi-golf/MiGolfTabs'
 import { CompetenciaSection } from '@/components/mi-golf/CompetenciaSection'
@@ -56,7 +55,6 @@ export default async function DashboardPage() {
     <div style={{ background: 'var(--bg)', minHeight: '100vh' }}>
       <PageTracker page="/dashboard" />
       <PostLoginRedirect />
-      <ExperiencePopupWrapper />
 
       <MiGolfTabs
         competencia={

@@ -20,6 +20,7 @@ import { esRondaCerrada } from '@/golf/ronda-libre/estado-ronda'
 import { mejoresDelMes } from '@/golf/stats/mejor-del-mes'
 import { fetchTarjetasQueAnoto, type TarjetaQueAnoto } from '@/lib/data/tournaments/tarjetas-que-anoto'
 import { captureError } from '@/lib/error-tracking'
+import { fetchEventosDelOrganizador } from '@/lib/data/torneos-dos-formatos'
 
 export async function CompetenciaSection({ userId, userName }: { userId: string; userName: string }) {
   const supabase = await createClient()
@@ -28,6 +29,8 @@ export async function CompetenciaSection({ userId, userName }: { userId: string;
     captureError(err instanceof Error ? err : new Error(String(err)), { context: 'mi_golf_tus_tarjetas', level: 'warning' })
     return []
   })
+  // Los eventos de dos formatos que organiza: sus torneos van juntos en «Organizando» (nunca falla: sin eventos).
+  const eventosPromesa = fetchEventosDelOrganizador(supabase, userId)
   const data = await loadCompetenciaData(supabase, userId)
 
   const fechaHoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santiago' })
@@ -52,7 +55,7 @@ export async function CompetenciaSection({ userId, userName }: { userId: string;
 
   const comunidad: ComunidadMensaje = null
 
-  const tarjetas = await tarjetasPromesa
+  const [tarjetas, eventosOrganizando] = await Promise.all([tarjetasPromesa, eventosPromesa])
 
   let activeRondaSummary: (PosicionEnLaRonda & { scoreParcial: number | null }) | null = null
   if (activeRonda) {
@@ -71,6 +74,7 @@ export async function CompetenciaSection({ userId, userName }: { userId: string;
       torneoInminente={torneoInminente}
       playingInTournaments={enriquecidosPlaying}
       organizingTournaments={enriquecidosOrganizing}
+      eventosOrganizando={eventosOrganizando}
       recentFinishedTournaments={finalizadosRecientes}
       finishedRondas={finishedRondas}
       mejoresDelMes={mejoresDelMes(data.rondasNormalizadas, fechaHoy)}

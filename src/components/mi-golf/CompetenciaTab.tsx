@@ -15,6 +15,9 @@ import { TusTarjetas } from './TusTarjetas'
 import type { TarjetaQueAnoto } from '@/lib/data/tournaments/tarjetas-que-anoto'
 import { getUltimaRondaReciente, type RondaConScores } from '@/lib/mi-golf/ultima-ronda'
 import { HeroActiva, HeroProximo, HeroVacio, Acciones } from './CompetenciaHero'
+import { agruparEnEventos, type EventoDeLaLista } from '@/golf/torneo/eventos-en-lista'
+import { nombreEnElEvento } from '@/golf/torneo/dos-formatos'
+import { rutaDeLaPortadaParaRevisar } from '@/golf/torneo/entrada-del-evento'
 import { GOLD, TEXT, TEXT_2, TEXT_3, BORDER_SOFT, BG_SOFT, GREEN } from './competencia-tokens'
 
 type Props = {
@@ -28,6 +31,8 @@ type Props = {
   torneoInminente: PlayingTournament | null
   playingInTournaments: PlayingTournament[]
   organizingTournaments: OrganizingTournament[]
+  /** Los eventos de dos formatos del usuario (`fetchEventosDelOrganizador`): sus torneos van juntos en «Organizando». */
+  eventosOrganizando?: readonly EventoDeLaLista[]
   recentFinishedTournaments: FinishedTournament[]
   finishedRondas: RondaConScores[]
   /** Mejor ronda del mes por bucket de hoyos (`mejoresDelMes`). */
@@ -46,6 +51,7 @@ export function CompetenciaTab(props: Props) {
     torneoInminente,
     playingInTournaments,
     organizingTournaments,
+    eventosOrganizando = [],
     recentFinishedTournaments,
     finishedRondas,
     mejoresDelMes,
@@ -102,6 +108,7 @@ export function CompetenciaTab(props: Props) {
         <Torneos
           playing={playingInTournaments}
           organizing={organizingTournaments}
+          eventos={eventosOrganizando}
           finished={recentFinishedTournaments}
         />
       )}
@@ -118,10 +125,12 @@ export function CompetenciaTab(props: Props) {
 function Torneos({
   playing,
   organizing,
+  eventos,
   finished,
 }: {
   playing: PlayingTournament[]
   organizing: OrganizingTournament[]
+  eventos: readonly EventoDeLaLista[]
   finished: FinishedTournament[]
 }) {
   return (
@@ -147,9 +156,13 @@ function Torneos({
           accent={TEXT_2}
           accentBorder
         >
-          {organizing.map((t) => (
-            <TorneoRowOrganizing key={t.id} t={t} />
-          ))}
+          {agruparEnEventos(organizing, eventos).map((i) =>
+            i.tipo === 'evento' ? (
+              <EventoRowOrganizing key={i.evento.id} evento={i.evento} torneos={i.torneos} />
+            ) : (
+              <TorneoRowOrganizing key={i.torneo.id} t={i.torneo} />
+            ),
+          )}
         </SubGroup>
       )}
       {finished.length > 0 && (
@@ -252,6 +265,34 @@ function TorneoRowOrganizing({ t }: { t: OrganizingTournament }) {
       </div>
       <TournamentCardMenu slug={t.slug} isActive={isLive} />
     </div>
+  )
+}
+
+/**
+ * Un evento de dos formatos que organiza: una fila con su nombre y sus torneos, a la portada (ahí están «Panel de
+ * Ryder» y «Panel de Padre-Hijo» y el link que se comparte). «En curso» si alguno de sus torneos lo está.
+ */
+function EventoRowOrganizing({ evento, torneos }: { evento: EventoDeLaLista; torneos: readonly OrganizingTournament[] }) {
+  const enCurso = torneos.some((t) => t.estado === 'en_curso')
+  return (
+    <Link
+      href={rutaDeLaPortadaParaRevisar(evento.slug)}
+      data-testid="mi-golf-evento"
+      style={{
+        display: 'block',
+        padding: '11px 0',
+        minHeight: '44px',
+        borderBottom: `1px solid ${BORDER_SOFT}`,
+        textDecoration: 'none',
+        color: TEXT,
+      }}
+    >
+      <div style={{ fontSize: '14px', fontWeight: 600, overflowWrap: 'anywhere' }}>{evento.nombre}</div>
+      <div style={{ fontSize: '11px', color: TEXT_2, marginTop: '3px', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+        {enCurso ? <Chip variant="live">En curso</Chip> : <Chip variant="upcoming">Evento</Chip>}
+        <span>{torneos.map((t) => nombreEnElEvento(t.name, evento.nombre)).join(' · ')}</span>
+      </div>
+    </Link>
   )
 }
 

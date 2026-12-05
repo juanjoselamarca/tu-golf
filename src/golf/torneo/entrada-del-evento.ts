@@ -155,9 +155,14 @@ export function ofrecerEntrarParaAnotar(
 /** `?anotar=1`: quien abre la portada viene de «Soy anotador» (entró para anotar). */
 export const PARAMETRO_VINO_A_ANOTAR = 'anotar'
 
-/** La portada del evento: el link que se comparte. Fuente de la ruta (quedan 3 escritas a mano en el panel: follow-up). */
+/** La portada del evento: el link que se comparte. Fuente única de la ruta. */
 export function rutaDelEvento(slugDelEvento: string): string {
   return `/evento/${slugDelEvento}`
+}
+
+/** La portada para quien la organiza (Mis Torneos, Mi Golf, el panel): la ve aunque también anote una tarjeta. */
+export function rutaDeLaPortadaParaRevisar(slugDelEvento: string): string {
+  return `${rutaDelEvento(slugDelEvento)}?${PARAMETRO_VER_PORTADA}=1`
 }
 
 /** Adónde vuelve quien toca «Soy anotador» después de entrar: la portada, que sabe que vino a anotar. */

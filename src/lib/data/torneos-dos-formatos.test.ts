@@ -7,6 +7,7 @@ import {
   esParteDeUnEvento,
   crearVinculo,
   fetchEventoDelTorneo,
+  fetchEventosDelOrganizador,
   fetchPortadaPorSlug,
   listarTorneosVinculables,
 } from './torneos-dos-formatos'
@@ -156,5 +157,21 @@ describe('canchaDelTorneo', () => {
     expect(canchaDelTorneo({ courses: { nombre: 'Los Leones' }, course_name: 'x' })).toBe('Los Leones')
     expect(canchaDelTorneo({ courses: null, course_name: 'Club' })).toBe('Club')
     expect(canchaDelTorneo({ courses: null, course_name: null })).toBeNull()
+  })
+})
+
+describe('fetchEventosDelOrganizador', () => {
+  it('lee los eventos del organizador (solo los suyos)', async () => {
+    const { client, llamadas } = cliente({ torneos_dos_formatos: { data: [FILA] } })
+    expect(await fetchEventosDelOrganizador(client, 'u1')).toEqual([FILA])
+    expect(llamadas).toContainEqual({ tabla: 'torneos_dos_formatos', op: 'eq', args: ['organizer_id', 'u1'] })
+  })
+  it('sin la tabla, ninguno', async () => {
+    const { client } = cliente({ torneos_dos_formatos: { error: { code: 'PGRST205', message: 'x' } } })
+    expect(await fetchEventosDelOrganizador(client, 'u1')).toEqual([])
+  })
+  it('con la base caída, ninguno: la lista se muestra igual con los torneos sueltos', async () => {
+    const { client } = cliente({ torneos_dos_formatos: { error: { code: '57014', message: 'timeout' } } })
+    expect(await fetchEventosDelOrganizador(client, 'u1')).toEqual([])
   })
 })
