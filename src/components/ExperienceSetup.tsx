@@ -32,7 +32,6 @@ export function ExperiencePanel({ onClose }: { onClose?: () => void }) {
     const updated = { ...prefs, [key]: newVal }
     setPrefs(updated)
     setNotifPrefs(updated)
-    localStorage.setItem('golfers-experience-seen', '1')
   }
 
   return (

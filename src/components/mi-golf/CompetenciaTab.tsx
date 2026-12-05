@@ -270,10 +270,12 @@ function TorneoRowOrganizing({ t }: { t: OrganizingTournament }) {
 
 /**
  * Un evento de dos formatos que organiza: una fila con su nombre y sus torneos, a la portada (ahí están «Panel de
- * Ryder» y «Panel de Padre-Hijo» y el link que se comparte). «En curso» si alguno de sus torneos lo está.
+ * Ryder» y «Panel de Padre-Hijo» y el link que se comparte). «En curso» si alguno de sus torneos lo está; «Fecha
+ * vencida» si todos quedaron sin iniciar con la fecha pasada (el organizador tiene que iniciarlos o borrarlos).
  */
-function EventoRowOrganizing({ evento, torneos }: { evento: EventoDeLaLista; torneos: readonly OrganizingTournament[] }) {
+export function EventoRowOrganizing({ evento, torneos }: { evento: EventoDeLaLista; torneos: readonly OrganizingTournament[] }) {
   const enCurso = torneos.some((t) => t.estado === 'en_curso')
+  const vencido = torneos.length > 0 && torneos.every((t) => t.estado === 'vencido')
   return (
     <Link
       href={rutaDeLaPortadaParaRevisar(evento.slug)}
@@ -289,7 +291,11 @@ function EventoRowOrganizing({ evento, torneos }: { evento: EventoDeLaLista; tor
     >
       <div style={{ fontSize: '14px', fontWeight: 600, overflowWrap: 'anywhere' }}>{evento.nombre}</div>
       <div style={{ fontSize: '11px', color: TEXT_2, marginTop: '3px', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-        {enCurso ? <Chip variant="live">En curso</Chip> : <Chip variant="upcoming">Evento</Chip>}
+        {enCurso
+          ? <Chip variant="live">En curso</Chip>
+          : vencido
+            ? <Chip variant="finished">{torneos[0].etiqueta}</Chip>
+            : <Chip variant="upcoming">Evento</Chip>}
         <span>{torneos.map((t) => nombreEnElEvento(t.name, evento.nombre)).join(' · ')}</span>
       </div>
     </Link>
