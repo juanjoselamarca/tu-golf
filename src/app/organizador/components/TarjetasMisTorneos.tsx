@@ -10,6 +10,7 @@ import { rutaDeLaPortadaParaRevisar, rutaPanelDelTorneo } from '@/golf/torneo/en
 import type { EventoDeLaLista } from '@/golf/torneo/eventos-en-lista'
 import type { TorneoDelOrganizador } from '@/lib/data/tournaments/lista-organizador'
 import { formatDate } from '@/lib/format'
+import { rutaDelBorrador } from '@/app/organizador/nuevo/evento-del-borrador'
 
 // Fecha corta canónica (DESIGN.md §8): "1 sep 2026", igual que el resto de la app.
 function fechaCorta(iso: string | null): string {
@@ -104,7 +105,7 @@ export function EventoCard({ evento, torneos }: { evento: EventoDeLaLista; torne
 export function DraftCard({ id, name, updatedAt }: { id: string; name: string | null; updatedAt: string }) {
   return (
     <Link
-      href={`/organizador/nuevo?draft=${id}`}
+      href={rutaDelBorrador(id, null)}
       className="flex items-center justify-between gap-3 rounded-2xl border border-dashed p-4"
       style={tarjeta}
     >

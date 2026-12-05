@@ -8,6 +8,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { captureError } from '@/lib/error-tracking'
+import { rutaDelBorrador } from '@/app/organizador/nuevo/evento-del-borrador'
 
 interface Props {
   tournamentId: string
@@ -30,7 +31,7 @@ export function DuplicateTournamentButton({ tournamentId }: Props) {
         setError(data.error ?? 'No se pudo duplicar el torneo')
         return
       }
-      router.push(`/organizador/nuevo?draft=${data.draft.id}`)
+      router.push(rutaDelBorrador(data.draft.id, null))
     } catch (err) {
       captureError(err, { context: 'DuplicateTournamentButton', meta: { tournamentId } })
       setError('Error de conexion. Intenta de nuevo.')

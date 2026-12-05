@@ -42,7 +42,7 @@ import { PremiosSection } from './sections/PremiosSection'
 import { AdminsSection, type Collaborator as AdminCollaborator } from './sections/AdminsSection'
 import { AvisoDelEvento } from './components/EventoNuevo'
 import { rutaDelPrimerTorneo, type EventoNuevo } from './evento-nuevo'
-import { olvidarEventoDelBorrador } from './evento-del-borrador'
+import { olvidarEventoDelBorrador, rutaDelBorrador } from './evento-del-borrador'
 import { rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
 
 export type { CourseOption, DraftSummary, TournamentSummary } from './types'
@@ -100,6 +100,14 @@ export default function TournamentDraftEditor({
     else router.replace('/organizador/nuevo')
   }, [router, evento])
 
+  // En el editor: este borrador deja el evento y sigue como torneo suelto (también saca uno abierto por error).
+  const sacarBorradorDelEvento = useCallback(() => {
+    const id = useDraftStore.getState().draftId
+    if (!id) return
+    olvidarEventoDelBorrador(id)
+    router.replace(rutaDelBorrador(id, null))
+  }, [router])
+
   const handlePreview = useCallback(() => setPreviewOpen(true), [])
   const handlePreviewClose = useCallback(() => setPreviewOpen(false), [])
 
@@ -144,7 +152,7 @@ export default function TournamentDraftEditor({
       <DraftEditorStyles />
 
       <div className="draft-editor-page" style={pageInnerStyle}>
-        {evento && <AvisoDelEvento evento={evento} />}
+        {evento && <AvisoDelEvento evento={evento} onSalir={sacarBorradorDelEvento} conBorrador />}
 
         {/* Header del borrador (nombre, autosave, colaboradores) */}
         <DraftHeader

@@ -111,7 +111,10 @@ export function useDraftSession(initialDraftId?: string, evento: EventoNuevo | n
   }, [initialDraftId, evento, router])
 
   const loadedActive = loaded !== null && loaded.draftId === activeDraftId
-  const loading = !!activeDraftId && !loadedActive
+  // Mientras viaja la redirección al evento, el editor no se muestra suelto (en el servidor no hay localStorage: da
+  // false, y el primer render del cliente igual está cargando, así que no cambia lo hidratado).
+  const [vuelveAlEvento] = useState(() => !evento && !!initialDraftId && eventoRecordadoDelBorrador(initialDraftId) !== null)
+  const loading = vuelveAlEvento || (!!activeDraftId && !loadedActive)
   const loadError = loadedActive ? loaded.error : createError
 
   // Limpieza al desmontar.

@@ -2,7 +2,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { StartModal } from './StartModal'
-import { PantallaDelProblema } from './EventoNuevo'
+import { AvisoDelEvento, PantallaDelProblema } from './EventoNuevo'
 import type { EventoNuevo } from '../evento-nuevo'
 
 const PRIMERO = { id: 't-ryder', slug: 'lb-ryder', name: 'Ryder', course_id: 'c1', date_start: '2026-12-10', hole_count: 9 as const, hoyo_inicio: 1, formato_juego: 'match_play' }
@@ -95,5 +95,31 @@ describe('PantallaDelProblema', () => {
     expect(screen.getByText('Ver la portada').getAttribute('href')).toBe('/evento/lb-open?portada=1')
     expect(screen.getByText('Ir al segundo torneo').getAttribute('href')).toBe('/organizador/lb-ph/jugadores?paso=preparar')
     expect(screen.queryByText('Crear un torneo suelto')).toBeNull()
+  })
+})
+
+describe('PantallaDelProblema con un borrador recordado', () => {
+  it('«Crear este torneo suelto» saca ese borrador del evento y lo abre suelto', () => {
+    window.localStorage.setItem('golfers:evento-del-borrador:d9', JSON.stringify({ nombre: 'LB Open 2026', eventoCon: 'lb-ryder' }))
+    render(<PantallaDelProblema problema={{ tipo: 'no_encontrado', nombre: 'LB Open 2026' }} reintentar="/x" draftId="d9" />)
+    const link = screen.getByText('Crear este torneo suelto')
+    expect(link.getAttribute('href')).toBe('/organizador/nuevo?draft=d9')
+    fireEvent.click(link)
+    expect(window.localStorage.getItem('golfers:evento-del-borrador:d9')).toBeNull()
+  })
+
+  it('si solo falló la lectura, no saca el borrador del evento', () => {
+    render(<PantallaDelProblema problema={{ tipo: 'no_se_pudo_leer', nombre: 'LB Open 2026' }} reintentar="/x" draftId="d9" />)
+    expect(screen.queryByText('Crear este torneo suelto')).toBeNull()
+    expect(screen.getByText('Crear un torneo suelto').getAttribute('href')).toBe('/organizador/nuevo')
+  })
+})
+
+describe('AvisoDelEvento en el editor', () => {
+  it('con borrador ofrece crear este torneo suelto', () => {
+    const onSalir = vi.fn()
+    render(<AvisoDelEvento evento={{ paso: 'segundo', nombre: 'LB Open 2026', primero: PRIMERO }} onSalir={onSalir} conBorrador />)
+    fireEvent.click(screen.getByText('Crear este torneo suelto'))
+    expect(onSalir).toHaveBeenCalled()
   })
 })

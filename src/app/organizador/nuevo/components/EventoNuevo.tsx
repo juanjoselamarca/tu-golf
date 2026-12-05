@@ -15,6 +15,7 @@ import { buttonClassName } from '@/components/ui/button-classes'
 import { NOMBRE_EVENTO_MAX } from '@/golf/torneo/dos-formatos'
 import { rutaDeLaPortadaParaRevisar, rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
 import { inputStyle, labelStyle, pageStyle } from '../styles'
+import { olvidarEventoDelBorrador, rutaDelBorrador } from '../evento-del-borrador'
 import { nombreDelEvento, pasoDelEvento, textoDelAviso, textosDelProblema, type EventoNuevo, type ProblemaDelEvento } from '../evento-nuevo'
 
 export function OpcionEventoDeDosFormatos({ onEmpezar, disabled }: { onEmpezar: (nombre: string) => void; disabled?: boolean }) {
@@ -70,7 +71,11 @@ export function OpcionEventoDeDosFormatos({ onEmpezar, disabled }: { onEmpezar: 
   )
 }
 
-export function AvisoDelEvento({ evento, onSalir }: { evento: EventoNuevo; onSalir?: () => void }) {
+/**
+ * `onSalir` sin `conBorrador`: el arranque (dejar el evento antes de empezar). Con `conBorrador`: el editor, que saca
+ * el borrador abierto del evento y lo deja como torneo suelto.
+ */
+export function AvisoDelEvento({ evento, onSalir, conBorrador = false }: { evento: EventoNuevo; onSalir?: () => void; conBorrador?: boolean }) {
   return (
     <div style={avisoStyle} data-testid="nuevo-evento-aviso">
       <span style={avisoPasoStyle}>{pasoDelEvento(evento)}</span>
@@ -78,7 +83,7 @@ export function AvisoDelEvento({ evento, onSalir }: { evento: EventoNuevo; onSal
       <span style={avisoTextoStyle}>{textoDelAviso(evento)}</span>
       {onSalir && (
         <button type="button" style={salirStyle} onClick={onSalir}>
-          {evento.paso === 'primero' ? 'Crear un torneo suelto' : 'No crear el segundo ahora'}
+          {conBorrador ? 'Crear este torneo suelto' : evento.paso === 'primero' ? 'Crear un torneo suelto' : 'No crear el segundo ahora'}
         </button>
       )}
     </div>
@@ -86,9 +91,23 @@ export function AvisoDelEvento({ evento, onSalir }: { evento: EventoNuevo; onSal
 }
 
 /** En vez del editor: qué pasó con el primer torneo y por dónde seguir. `reintentar` = la misma URL (recarga entera). */
-export function PantallaDelProblema({ problema, reintentar }: { problema: ProblemaDelEvento; reintentar: string }) {
+/**
+ * `draftId`: llegó con un borrador (retomado o recordado). «Crear este torneo suelto» lo saca del evento y lo abre
+ * suelto; sin borrador, arranca uno nuevo.
+ */
+export function PantallaDelProblema({ problema, reintentar, draftId }: { problema: ProblemaDelEvento; reintentar: string; draftId?: string }) {
   const { titulo, texto } = textosDelProblema(problema)
-  const suelto = (
+  // Con un error de lectura no se saca el borrador del evento (puede ser la señal): ahí «suelto» es uno nuevo.
+  const sacarBorrador = draftId && problema.tipo !== 'no_se_pudo_leer' ? draftId : null
+  const suelto = sacarBorrador ? (
+    <Link
+      href={rutaDelBorrador(draftId, null)}
+      onClick={() => olvidarEventoDelBorrador(draftId)}
+      className={buttonClassName({ variant: 'nav', fullWidth: true })}
+    >
+      Crear este torneo suelto
+    </Link>
+  ) : (
     <Link href="/organizador/nuevo" className={buttonClassName({ variant: 'nav', fullWidth: true })}>
       Crear un torneo suelto
     </Link>

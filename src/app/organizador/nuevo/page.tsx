@@ -44,7 +44,7 @@ export default async function NuevoTorneoPage(props: NuevoTorneoPageProps) {
   if (problema && slugDelPrimero && nombreDelEvento) {
     // Reintentar vuelve a la misma URL, con el borrador si ya había uno abierto.
     const reintentar = `${rutaDelSegundoTorneo(nombreDelEvento, slugDelPrimero)}${searchParams.draft ? `&draft=${encodeURIComponent(searchParams.draft)}` : ''}`
-    return <PantallaDelProblema problema={problema} reintentar={reintentar} />
+    return <PantallaDelProblema problema={problema} reintentar={reintentar} draftId={searchParams.draft} />
   }
 
   return (

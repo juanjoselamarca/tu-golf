@@ -216,6 +216,15 @@ describe('useDraftSession — el borrador recuerda su «Evento de dos formatos»
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/organizador/nuevo?draft=d2&evento=LB+Open&eventoCon=lb-ryder'))
   })
 
+  it('mientras viaja la redirección al evento, sigue cargando (el editor no se muestra suelto)', async () => {
+    window.localStorage.setItem('golfers:evento-del-borrador:d4', JSON.stringify({ nombre: 'LB Open' }))
+    data.fetchDraft.mockResolvedValue(record('d4'))
+    const { result } = renderHook(() => useDraftSession('d4'))
+    await waitFor(() => expect(data.fetchDraft).toHaveBeenCalled())
+    await new Promise((r) => setTimeout(r, 20))
+    expect(result.current.loading).toBe(true)
+  })
+
   it('un borrador que nunca fue de un evento se abre suelto, sin redirigir', async () => {
     data.fetchDraft.mockResolvedValue(record('d3'))
     const { result } = renderHook(() => useDraftSession('d3'))

@@ -20,7 +20,7 @@ import { PLAZO_DOS_FORMATOS_MS } from '@/lib/red/plazos'
 import { captureError } from '@/lib/error-tracking'
 import { cuerpoParaUnir, rutaApiDosFormatos, rutaDelPanelParaUnir } from '@/lib/dos-formatos-cliente'
 import { rutaDelSegundoTorneo, type EventoNuevo } from '../evento-nuevo'
-import { olvidarEventoDelBorrador } from '../evento-del-borrador'
+import { eventoRecordadoDelBorrador, olvidarEventoDelBorrador, rutaDelBorradorEnSuEvento } from '../evento-del-borrador'
 import { rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
 
 export type ApplyChangeManual = (partial: TournamentConfigPartial) => void
@@ -90,6 +90,14 @@ export function useDraftActions(evento: EventoNuevo | null = null): DraftActions
   const createTournament = useCallback(async () => {
     const store = useDraftStore.getState()
     if (!store.draftId) return
+    // Un borrador de un evento abierto sin él (la redirección todavía no llega): no se crea suelto; vuelve al evento.
+    if (!evento) {
+      const recordado = eventoRecordadoDelBorrador(store.draftId)
+      if (recordado) {
+        router.replace(rutaDelBorradorEnSuEvento(store.draftId, recordado))
+        return
+      }
+    }
     // Asegurar que el último cambio esté flushed antes de crear. Si el autosave
     // no pudo confirmar (sin red, conflicto), el torneo se crearía con la config
     // vieja del server: mejor frenar y decirlo.

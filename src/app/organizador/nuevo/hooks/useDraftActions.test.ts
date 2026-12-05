@@ -107,6 +107,17 @@ describe('useDraftActions', () => {
     expect(router.push).toHaveBeenCalledWith('/organizador/copa-club/jugadores')
   })
 
+  it('createTournament: un borrador de un evento abierto sin él no se crea suelto, vuelve al evento', async () => {
+    initStore('d1')
+    window.localStorage.setItem('golfers:evento-del-borrador:d1', JSON.stringify({ nombre: 'LB Open', eventoCon: 'lb-ryder' }))
+    const { result } = renderHook(() => useDraftActions())
+    await act(async () => {
+      await result.current.createTournament()
+    })
+    expect(data.createTournamentFromDraft).not.toHaveBeenCalled()
+    expect(router.replace).toHaveBeenCalledWith('/organizador/nuevo?draft=d1&evento=LB+Open&eventoCon=lb-ryder')
+  })
+
   it('createTournament borra lo persistido del borrador solo cuando el torneo se creó', async () => {
     initStore('d1')
     useDraftStore.getState().applyChange({ name: 'Copa' }, 'manual')
