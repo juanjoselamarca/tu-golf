@@ -17,6 +17,7 @@ import TournamentTabs from '@/components/TournamentTabs'
 import type { GroupData } from '@/components/TournamentTabs'
 import TeamLeaderboard from './en-vivo/formats/TeamLeaderboard'
 import type { LiveTeam } from './en-vivo/types'
+import { progresoDelEnVivo, quedaAlguienEnCancha } from './en-vivo/progreso-en-vivo'
 import { estadoDelTorneo, type EstadoDelTorneo } from '@/golf/tournament-live-status'
 import type { EstadoPorTarjeta } from '@/lib/data/tournaments/teamLeaderboard'
 import { armarEquiposDelBoard } from '@/lib/data/tournaments/equipos-del-board'
@@ -375,6 +376,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
   const hasData = (players.length > 0 || hayEquipos) && (hayScores || antesDeJugarse || estado === 'en_curso')
   const codigoParaUnirse = admiteUnirse ? tournament.codigo ?? null : null
   const showEventCard = muestraTarjetaDelEvento(piezas, isOpen, isClosed, estado, players, hayEquipos)
+  const quedanEnCancha = quedaAlguienEnCancha(progresoDelEnVivo(hayEquipos ? formatoJuego : 'stroke_play', totalHoyos, players.map((p) => ({ thru: p.holes })), teamStandings))
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--bg)' }}>
@@ -510,8 +512,8 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
           !showEventCard && <TournamentEmptyState tournamentFound={tournament !== null} estado={estado} />
         )}
 
-        {/* Hint sutil cuando hay pocos jugadores y el torneo está en curso */}
-        {hasData && (players.length + teamStandings.length) < 10 && isLive && (
+        {/* Hint sutil: pocos jugadores, en curso y de verdad queda alguien jugando (LB-33; la copa no: 4&3 no llega al 9). */}
+        {hasData && (players.length + teamStandings.length) < 10 && isLive && !esCopa && quedanEnCancha && (
           <p style={{
             color: 'var(--text-3)',
             textAlign: 'center',

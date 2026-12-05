@@ -24,7 +24,7 @@ import type { TorneoEnVivo } from '@/lib/data/tournaments/en-vivo'
 import LiveHeader from './LiveHeader'
 import { CabeceraDelEvento } from '@/components/torneo/CabeceraDelEvento'
 import type { EventoDelEnVivo } from '@/golf/torneo/dos-formatos'
-import { progresoDelEnVivo } from './progreso-en-vivo'
+import { progresoDelEnVivo, quedaAlguienEnCancha } from './progreso-en-vivo'
 import { matchDeCopaTerminado } from '@/golf/formats/copa-match-play'
 import type { StatusAudience } from '@/golf/tournament-status'
 import LiveTabs, { type LiveTabValue } from './LiveTabs'
@@ -295,10 +295,10 @@ export default function LiveView({
       <div>{body}</div>
       {pie}
 
-      {/* Hint sutil cuando hay pocos jugadores en curso */}
+      {/* Hint sutil cuando hay pocos jugadores en curso y de verdad queda alguien jugando (LB-33) */}
       {(filteredPlayers.length + filteredTeams.length) > 0
         && (filteredPlayers.length + filteredTeams.length) < 10
-        && tournament.live && !evento && (
+        && tournament.live && !evento && quedaAlguienEnCancha(progreso) && (
         <p style={{
           color: 'var(--text-3)',
           textAlign: 'center',

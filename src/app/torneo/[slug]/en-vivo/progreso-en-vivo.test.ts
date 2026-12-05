@@ -1,5 +1,20 @@
 import { describe, it, expect } from 'vitest'
-import { progresoDelEnVivo } from './progreso-en-vivo'
+import { progresoDelEnVivo, quedaAlguienEnCancha } from './progreso-en-vivo'
+
+describe('quedaAlguienEnCancha (LB-33)', () => {
+  it('3 de 3 parejas terminaron: no se dice que hay gente en cancha', () => {
+    expect(quedaAlguienEnCancha(progresoDelEnVivo('scramble', 9, [], [pareja(9), pareja(9), pareja(9)]))).toBe(false)
+  })
+  it('falta una pareja: sí', () => {
+    expect(quedaAlguienEnCancha(progresoDelEnVivo('scramble', 9, [], [pareja(9), pareja(4), pareja(9)]))).toBe(true)
+  })
+  it('individual con todos en F: no', () => {
+    expect(quedaAlguienEnCancha(progresoDelEnVivo('stroke_play', 18, [p(18), p(18)], []))).toBe(false)
+  })
+  it('sin nadie: no', () => {
+    expect(quedaAlguienEnCancha({ completados: 0, total: 0 })).toBe(false)
+  })
+})
 
 const p = (thru: number) => ({ thru })
 const pareja = (thru: number) => ({ thru, players: [{}, {}] })
