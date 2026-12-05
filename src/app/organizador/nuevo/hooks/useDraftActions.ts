@@ -7,13 +7,21 @@
 //   las secciones del formulario.
 // - `applyAssistantConfig`: el asistente IA ya persistió server-side; el store
 //   toma la config resultante.
-// - `createTournament`: flushea el autosave y convierte el borrador en torneo.
+// - `createTournament`: flushea el autosave y convierte el borrador en torneo. En un «Evento de dos formatos», el
+//   primero lleva al editor del segundo y el segundo queda vinculado al primero (el primero arriba en la portada).
 
 import { useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { selectRejectionMessage, useDraftStore } from '@/lib/draft/store'
 import { createTournamentFromDraft } from '@/lib/data/tournament-drafts'
 import type { TournamentConfig, TournamentConfigPartial } from '@/lib/draft/types'
+import { fetchJsonConPlazo } from '@/lib/red/fetch-json-con-plazo'
+import { PLAZO_DOS_FORMATOS_MS } from '@/lib/red/plazos'
+import { captureError } from '@/lib/error-tracking'
+import { cuerpoParaUnir, rutaApiDosFormatos, rutaDelPanelParaUnir } from '@/lib/dos-formatos-cliente'
+import { rutaDelSegundoTorneo, type EventoNuevo } from '../evento-nuevo'
+import { eventoRecordadoDelBorrador, olvidarEventoDelBorrador, rutaDelBorradorEnSuEvento } from '../evento-del-borrador'
+import { rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
 
 export type ApplyChangeManual = (partial: TournamentConfigPartial) => void
 
@@ -33,7 +41,31 @@ export interface DraftActions {
   discardUnsaved: () => Promise<void>
 }
 
-export function useDraftActions(): DraftActions {
+/**
+ * Vincula el segundo torneo recién creado (`slug`) con el primero del evento. Un fallo no frena nada (el torneo ya
+ * existe): queda registrado y el panel se abre con la unión pendiente marcada, que lo avisa y la deja a un toque.
+ */
+export async function vincularAlPrimeroDelEvento(slug: string, evento: Extract<EventoNuevo, { paso: 'segundo' }>): Promise<boolean> {
+  try {
+    const { res } = await fetchJsonConPlazo(
+      rutaApiDosFormatos(slug),
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: cuerpoParaUnir({ otroTorneoId: evento.primero.id, nombre: evento.nombre, esteArriba: false }),
+      },
+      PLAZO_DOS_FORMATOS_MS,
+      { leerCuerpoSiNoOk: true },
+    )
+    if (res.ok) return true
+    void captureError(new Error(`vincular evento nuevo: ${res.status}`), { context: 'organizador.nuevo.vincular_evento', meta: { slug } })
+  } catch (err) {
+    void captureError(err, { context: 'organizador.nuevo.vincular_evento', meta: { slug } })
+  }
+  return false
+}
+
+export function useDraftActions(evento: EventoNuevo | null = null): DraftActions {
   const router = useRouter()
   const applyChange = useDraftStore((s) => s.applyChange)
   const applyServerConfig = useDraftStore((s) => s.applyServerConfig)
@@ -58,6 +90,14 @@ export function useDraftActions(): DraftActions {
   const createTournament = useCallback(async () => {
     const store = useDraftStore.getState()
     if (!store.draftId) return
+    // Un borrador de un evento abierto sin él (la redirección todavía no llega): no se crea suelto; vuelve al evento.
+    if (!evento) {
+      const recordado = eventoRecordadoDelBorrador(store.draftId)
+      if (recordado) {
+        router.replace(rutaDelBorradorEnSuEvento(store.draftId, recordado))
+        return
+      }
+    }
     // Asegurar que el último cambio esté flushed antes de crear. Si el autosave
     // no pudo confirmar (sin red, conflicto), el torneo se crearía con la config
     // vieja del server: mejor frenar y decirlo.
@@ -98,8 +138,21 @@ export function useDraftActions(): DraftActions {
     // sentido (es el único momento, junto con "Descartar", en que se borra) y
     // el store no guarda más.
     if (sigueEsteBorrador()) useDraftStore.getState().cerrarBorrador()
-    router.push(`/organizador/${slug}/jugadores`)
-  }, [router])
+    olvidarEventoDelBorrador(draftId)
+    if (evento?.paso === 'primero') {
+      router.push(rutaDelSegundoTorneo(evento.nombre, slug))
+      return
+    }
+    if (evento?.paso === 'segundo') {
+      const unidos = await vincularAlPrimeroDelEvento(slug, evento)
+      // Unidos: Preparar, donde está la tarjeta del otro formato. Si no, el mismo lugar con el aviso y la unión lista.
+      router.push(unidos
+        ? rutaPanelDelTorneo(slug, 'preparar')
+        : rutaDelPanelParaUnir(slug, { otroTorneoId: evento.primero.id, nombre: evento.nombre }))
+      return
+    }
+    router.push(rutaPanelDelTorneo(slug))
+  }, [router, evento])
 
   const discardUnsaved = useCallback(() => useDraftStore.getState().discardUnsaved(), [])
 

@@ -1,25 +1,21 @@
 // src/app/organizador/nuevo/page.tsx
 //
-// Server component. Carga datos en paralelo (courses, drafts del usuario,
-// torneos recientes del organizador) y los pasa al editor cliente.
+// Server component. Carga los datos del editor (`@/lib/data/nuevo-torneo`) y, en un «Evento de dos formatos», el
+// paso del evento según la URL; los pasa al editor cliente.
 
 import { createClient } from '@/utils/supabase/server'
 import { getPageUser } from '@/lib/auth/getPageUser'
 import { redirect } from 'next/navigation'
-import {
-  aptitudDeCatalogo,
-  fetchTeesParaAptitud,
-  COLUMNAS_APTITUD_COURSES,
-  type CourseRowParaAptitud,
-} from '@/lib/data/course-aptitud'
+import { fetchDatosDelNuevoTorneo, fetchPrimerTorneoDelEvento } from '@/lib/data/nuevo-torneo'
 import TournamentDraftEditor from './TournamentDraftEditor'
-import type { CourseOption, DraftSummary, TournamentSummary } from './types'
 import { loginUrl } from '@/lib/auth/login-url'
+import { nombreDelEvento as leerNombreDelEvento, rutaDelSegundoTorneo, type EventoNuevo, type ProblemaDelEvento } from './evento-nuevo'
+import { PantallaDelProblema } from './components/EventoNuevo'
 
 export const dynamic = 'force-dynamic'
 
 interface NuevoTorneoPageProps {
-  searchParams: Promise<{ draft?: string }>
+  searchParams: Promise<{ draft?: string; evento?: string; eventoCon?: string }>
 }
 
 export default async function NuevoTorneoPage(props: NuevoTorneoPageProps) {
@@ -28,63 +24,40 @@ export default async function NuevoTorneoPage(props: NuevoTorneoPageProps) {
   const user = await getPageUser(supabase)
   if (!user) redirect(loginUrl('/organizador/nuevo'))
 
-  const [coursesRes, teesRes, draftsRes, tournamentsRes] = await Promise.all([
-    // par_total + course_rating viajan en la MISMA consulta que ya se hacía:
-    // el guardarrail no agrega un round-trip a la carga del wizard.
-    supabase.from('courses').select(`id, nombre, ciudad, ${COLUMNAS_APTITUD_COURSES}`).order('nombre'),
-    fetchTeesParaAptitud(supabase),
-    supabase
-      .from('tournament_drafts')
-      .select('id, name, updated_at')
-      .eq('owner_id', user.id)
-      .eq('status', 'draft')
-      .order('updated_at', { ascending: false })
-      .limit(5),
-    supabase
-      .from('tournaments')
-      .select('id, name, slug, format, date_start')
-      .eq('organizer_id', user.id)
-      .order('date_start', { ascending: false })
-      .limit(5),
+  // «Evento de dos formatos»: el nombre viaja en la URL; en el segundo torneo, también el primero (que tiene que ser
+  // de este organizador y estar libre). Si no se puede seguir unido a él, se dice en vez de abrir un torneo suelto.
+  const nombreDelEvento = leerNombreDelEvento(searchParams.evento)
+  const slugDelPrimero = nombreDelEvento ? searchParams.eventoCon : undefined
+  const [{ courses, drafts, tournaments }, primero] = await Promise.all([
+    fetchDatosDelNuevoTorneo(supabase, user.id),
+    slugDelPrimero && nombreDelEvento ? fetchPrimerTorneoDelEvento(supabase, user.id, slugDelPrimero, nombreDelEvento) : Promise.resolve(null),
   ])
-
-  // tournament_drafts.name puede venir como columna generada (config->>name).
-  // Normalizamos para que sea string siempre.
-  const drafts: DraftSummary[] = (draftsRes.data ?? []).map((d) => ({
-    id: d.id as string,
-    name: (d.name as string | null) ?? '',
-    updated_at: d.updated_at as string,
-  }))
-
-  // Aptitud de cada cancha precalculada en el servidor. Al cliente le viaja el
-  // veredicto (2 booleanos + mensaje), no los ratings crudos de las ~477 filas
-  // de course_tees: sólo necesita saber si puede elegirla y por qué no.
-  const courseRows = (coursesRes.data ?? []) as unknown as Array<
-    CourseRowParaAptitud & { nombre: string; ciudad: string | null }
-  >
-  const aptitudes = aptitudDeCatalogo(courseRows, teesRes)
-  const courses: CourseOption[] = courseRows.map((c) => ({
-    id: c.id,
-    nombre: c.nombre,
-    ciudad: c.ciudad,
-    aptitud: aptitudes.get(c.id),
-  }))
-
-  const tournaments: TournamentSummary[] = (tournamentsRes.data ?? []).map((t) => ({
-    id: t.id as string,
-    name: (t.name as string) ?? '',
-    format: (t.format as string) ?? '',
-    date_start: (t.date_start as string) ?? '',
-    slug: (t.slug as string) ?? '',
-  }))
+  let evento: EventoNuevo | null = null
+  let problema: ProblemaDelEvento | null = null
+  if (nombreDelEvento) {
+    if (!primero) evento = { paso: 'primero', nombre: nombreDelEvento }
+    else if (primero.estado === 'ok') evento = { paso: 'segundo', nombre: nombreDelEvento, primero: primero.primero }
+    else if (primero.estado === 'ya_en_otro_evento') problema = { tipo: 'ya_en_otro_evento', nombre: nombreDelEvento, primero: primero.primero, otroEvento: primero.evento }
+    else if (primero.estado === 'ya_armado') problema = { tipo: 'ya_armado', nombre: nombreDelEvento, portadaSlug: primero.evento.slug, segundoSlug: primero.evento.segundoSlug }
+    else problema = { tipo: primero.estado === 'error' ? 'no_se_pudo_leer' : 'no_encontrado', nombre: nombreDelEvento }
+  }
+  if (problema && slugDelPrimero && nombreDelEvento) {
+    // Reintentar vuelve a la misma URL, con el borrador si ya había uno abierto.
+    const reintentar = `${rutaDelSegundoTorneo(nombreDelEvento, slugDelPrimero)}${searchParams.draft ? `&draft=${encodeURIComponent(searchParams.draft)}` : ''}`
+    return <PantallaDelProblema problema={problema} reintentar={reintentar} draftId={searchParams.draft} />
+  }
 
   return (
     <TournamentDraftEditor
+      // Pasar de un torneo del evento al siguiente (o entrar y salir del evento) es la misma ruta: el editor se monta
+      // de nuevo para arrancar limpio, con su pantalla de inicio, en vez de seguir sobre el borrador ya convertido.
+      key={evento ? `${evento.paso}:${evento.nombre}` : 'suelto'}
       userId={user.id}
       courses={courses}
       existingDrafts={drafts}
       recentTournaments={tournaments}
       initialDraftId={searchParams.draft}
+      evento={evento}
     />
   )
 }

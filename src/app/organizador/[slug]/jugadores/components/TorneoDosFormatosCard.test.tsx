@@ -133,3 +133,21 @@ describe('TorneoDosFormatosCard', () => {
     expect(screen.getByText('Cambiar nombre')).toBeTruthy()
   })
 })
+
+describe('TorneoDosFormatosCard: unión pendiente (recién creado desde «Evento de dos formatos»)', () => {
+  it('lo avisa y deja todo elegido: el otro torneo, el nombre y el otro arriba; un toque y se quita la marca', async () => {
+    window.history.replaceState(null, '', '/organizador/ph/jugadores?paso=preparar&unirCon=t2&evento=LB+Open+2026')
+    const d = dos({ candidatos: CANDIDATOS })
+    render(<TorneoDosFormatosCard dos={d} tournamentName="Padre-Hijo" unionPendiente={{ otroTorneoId: 't2', nombre: 'LB Open 2026' }} />)
+    expect(screen.getByTestId('dos-formatos-union-pendiente').textContent).toContain('No se alcanzó a unir a «LB Open 2026»')
+    expect((screen.getByLabelText('Nombre del evento') as HTMLInputElement).value).toBe('LB Open 2026')
+    fireEvent.click(screen.getByText('Vincular torneos'))
+    expect(d.vincular).toHaveBeenCalledWith('t2', 'LB Open 2026', false)
+    await waitFor(() => expect(window.location.search).toBe('?paso=preparar'))
+  })
+
+  it('si el otro torneo no está entre los libres, lo dice sin asegurar por qué', () => {
+    render(<TorneoDosFormatosCard dos={dos({ candidatos: CANDIDATOS })} tournamentName="Padre-Hijo" unionPendiente={{ otroTorneoId: 't9', nombre: 'LB Open 2026' }} />)
+    expect(screen.getByTestId('dos-formatos-union-pendiente').textContent).toContain('no aparece entre tus torneos libres')
+  })
+})

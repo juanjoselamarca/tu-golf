@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useState, type CSSProperties } from 'react'
+import { useSearchParams } from 'next/navigation'
+import { quitarUnionPendienteDeLaUrl, unionPendienteDeLaUrl } from '@/lib/dos-formatos-cliente'
 import { leerCampoHandicap } from '@/golf/handicap-index-range'
 import { captureError } from '@/lib/error-tracking'
 import { useToast } from '@/hooks/useToast'
@@ -74,8 +76,17 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   const [selectedCat, setSelectedCat] = useState(categories[0]?.id || '')
   const [tournamentStatus, setTournamentStatus] = useState(tournament.status)
   const { pestana, irA } = usePestanaDelPanel(tournamentStatus)
+  // Recién creado desde «Evento de dos formatos» sin alcanzar a unirse: la tarjeta lo avisa con la unión lista.
+  const unionPendiente = unionPendienteDeLaUrl(useSearchParams())
   const dosFormatos = useTorneoDosFormatos(tournament.slug, tournamentStatus)
   const hoyos = useHoyosDelTorneo(tournament, tournamentStatus)
+  // Ya unidos (el pedido que pareció fallar sí llegó): la marca sale de la URL para que un «Desvincular» o una recarga
+  // posterior no avise «No se alcanzó a unir…» en falso.
+  const yaVinculado = dosFormatos.vinculo !== null
+  const hayUnionPendiente = unionPendiente !== null
+  useEffect(() => {
+    if (yaVinculado && hayUnionPendiente) quitarUnionPendienteDeLaUrl()
+  }, [yaVinculado, hayUnionPendiente])
   const portada = dosFormatos.vinculo?.compartible ? { slug: dosFormatos.vinculo.slug, nombre: dosFormatos.vinculo.nombre } : null
 
   // Inscripción: modo búsqueda de perfil existente vs invitado sin cuenta.
@@ -251,7 +262,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
                 </details>
               </>
             ) : (
-              <TorneoDosFormatosCard dos={dosFormatos} tournamentName={tournament.name} />
+              <TorneoDosFormatosCard dos={dosFormatos} tournamentName={tournament.name} unionPendiente={unionPendiente} />
             )}
             <CupoSection slug={tournament.slug} initialMax={tournament.max_players ?? null} approvedCount={aprobadosCount} />
           </>

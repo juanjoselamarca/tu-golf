@@ -51,6 +51,14 @@ describe('SessionExpiredRow', () => {
     expect(link.getAttribute('href')).toBe(`/login?next=${encodeURIComponent('/organizador/nuevo?draft=d-1')}`)
     expect(screen.getByText(/quedó guardado en este navegador/)).toBeTruthy()
   })
+
+  it('dentro de un «Evento de dos formatos», vuelve al borrador sin salir del evento', () => {
+    const primero = { id: 't1', slug: 'lb-ryder', name: 'Ryder', course_id: null, date_start: null, hole_count: 9 as const, hoyo_inicio: 1, formato_juego: null }
+    render(<SessionExpiredRow draftId="d-1" evento={{ paso: 'segundo', nombre: 'LB Open', primero }} />)
+    const next = new URLSearchParams(screen.getByRole('link', { name: 'Iniciar sesión' }).getAttribute('href')!.split('?')[1]).get('next')!
+    const p = new URL(next, 'http://x').searchParams
+    expect([p.get('draft'), p.get('evento'), p.get('eventoCon')]).toEqual(['d-1', 'LB Open', 'lb-ryder'])
+  })
 })
 
 describe('SyncChip', () => {

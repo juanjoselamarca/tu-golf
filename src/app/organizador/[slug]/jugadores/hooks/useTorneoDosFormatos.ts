@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchJsonConPlazo } from '@/lib/red/fetch-json-con-plazo'
 import { PLAZO_DOS_FORMATOS_MS } from '@/lib/red/plazos'
 import { captureError } from '@/lib/error-tracking'
+import { cuerpoParaUnir, rutaApiDosFormatos } from '@/lib/dos-formatos-cliente'
 import type { RespuestaDosFormatos, TorneoVinculable, VinculoDelPanel } from '@/lib/data/torneos-dos-formatos'
 
 /** Mensaje para el organizador según el error del servidor. Sin voseo. */
@@ -58,7 +59,7 @@ export function useTorneoDosFormatos(slug: string, estadoDelTorneo?: string) {
   const [estado, setEstado] = useState<EstadoDosFormatos>({
     cargando: true, errorDeCarga: false, guardando: false, error: null, vinculo: null, candidatos: [],
   })
-  const url = `/api/torneos/${encodeURIComponent(slug)}/dos-formatos`
+  const url = rutaApiDosFormatos(slug)
 
   const pedir = useCallback(async (init: RequestInit): Promise<Respuesta> => {
     try {
@@ -115,7 +116,7 @@ export function useTorneoDosFormatos(slug: string, estadoDelTorneo?: string) {
     const r = await pedir({
       method,
       headers: body ? { 'Content-Type': 'application/json' } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
+      body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
     })
     // También sin respuesta clara (red, plazo): pudo haber llegado, así que un GET en vuelo ya no es confiable.
     // Un error con código (409, 403) es definitivo: no cambió nada en el servidor.
@@ -127,7 +128,7 @@ export function useTorneoDosFormatos(slug: string, estadoDelTorneo?: string) {
   }, [pedir])
 
   const vincular = useCallback(
-    (otroTorneoId: string, nombre: string, esteArriba: boolean) => escribir('POST', { otroTorneoId, nombre: nombre.trim(), esteArriba }),
+    (otroTorneoId: string, nombre: string, esteArriba: boolean) => escribir('POST', cuerpoParaUnir({ otroTorneoId, nombre, esteArriba })),
     [escribir],
   )
   const invertirOrden = useCallback(() => {

@@ -1,0 +1,152 @@
+// src/lib/data/nuevo-torneo.ts
+//
+// Lecturas de la pantalla «Nuevo torneo» (`/organizador/nuevo`): canchas con su aptitud, borradores recientes,
+// torneos previos para duplicar y, en un «Evento de dos formatos», el primer torneo del evento. Sacadas de la página
+// (el que toca, ordena) al sumar el evento.
+
+import type { SupabaseClient } from '@supabase/supabase-js'
+import {
+  aptitudDeCatalogo,
+  fetchTeesParaAptitud,
+  COLUMNAS_APTITUD_COURSES,
+  type CourseRowParaAptitud,
+} from '@/lib/data/course-aptitud'
+import { captureError } from '@/lib/error-tracking'
+import type { CourseOption, DraftSummary, TournamentSummary } from '@/app/organizador/nuevo/types'
+import { fetchEventoDelTorneo, type EventoDosFormatos } from '@/lib/data/torneos-dos-formatos'
+
+export interface DatosDelNuevoTorneo {
+  courses: CourseOption[]
+  drafts: DraftSummary[]
+  tournaments: TournamentSummary[]
+}
+
+export async function fetchDatosDelNuevoTorneo(supabase: SupabaseClient, userId: string): Promise<DatosDelNuevoTorneo> {
+  const [coursesRes, teesRes, draftsRes, tournamentsRes] = await Promise.all([
+    // par_total + course_rating viajan en la MISMA consulta que ya se hacía:
+    // el guardarrail no agrega un round-trip a la carga del wizard.
+    supabase.from('courses').select(`id, nombre, ciudad, ${COLUMNAS_APTITUD_COURSES}`).order('nombre'),
+    fetchTeesParaAptitud(supabase),
+    supabase
+      .from('tournament_drafts')
+      .select('id, name, updated_at')
+      .eq('owner_id', userId)
+      .eq('status', 'draft')
+      .order('updated_at', { ascending: false })
+      .limit(5),
+    supabase
+      .from('tournaments')
+      .select('id, name, slug, format, date_start')
+      .eq('organizer_id', userId)
+      .order('date_start', { ascending: false })
+      .limit(5),
+  ])
+
+  // tournament_drafts.name puede venir como columna generada (config->>name).
+  // Normalizamos para que sea string siempre.
+  const drafts: DraftSummary[] = (draftsRes.data ?? []).map((d) => ({
+    id: d.id as string,
+    name: (d.name as string | null) ?? '',
+    updated_at: d.updated_at as string,
+  }))
+
+  // Aptitud de cada cancha precalculada en el servidor. Al cliente le viaja el
+  // veredicto (2 booleanos + mensaje), no los ratings crudos de las ~477 filas
+  // de course_tees: sólo necesita saber si puede elegirla y por qué no.
+  const courseRows = (coursesRes.data ?? []) as unknown as Array<
+    CourseRowParaAptitud & { nombre: string; ciudad: string | null }
+  >
+  const aptitudes = aptitudDeCatalogo(courseRows, teesRes)
+  const courses: CourseOption[] = courseRows.map((c) => ({
+    id: c.id,
+    nombre: c.nombre,
+    ciudad: c.ciudad,
+    aptitud: aptitudes.get(c.id),
+  }))
+
+  const tournaments: TournamentSummary[] = (tournamentsRes.data ?? []).map((t) => ({
+    id: t.id as string,
+    name: (t.name as string) ?? '',
+    format: (t.format as string) ?? '',
+    date_start: (t.date_start as string) ?? '',
+    slug: (t.slug as string) ?? '',
+  }))
+
+  return { courses, drafts, tournaments }
+}
+
+/** El primer torneo de un «Evento de dos formatos», ya creado: el segundo se juega junto a él. */
+export interface PrimerTorneoDelEvento {
+  id: string
+  slug: string
+  name: string
+  course_id: string | null
+  /** `tournaments.date_start` (date, YYYY-MM-DD). */
+  date_start: string | null
+  hole_count: 9 | 18
+  hoyo_inicio: number | null
+  formato_juego: string | null
+}
+
+/**
+ * Lo que se sabe del primer torneo al abrir el segundo. Cada caso se le dice al organizador: ninguno cae callado a un
+ * torneo suelto (que después no se uniría).
+ */
+export type LecturaDelPrimerTorneo =
+  | { estado: 'ok'; primero: PrimerTorneoDelEvento }
+  /** No existe o no lo organiza `userId`. */
+  | { estado: 'no_encontrado' }
+  /**
+   * Ya es parte de otro evento (un torneo está en uno solo; lo exige la base). Puede ser este mismo con otro nombre (se
+   * renombró en el panel): por eso va con el evento real, para mostrar su portada antes de sugerir deshacerlo.
+   */
+  | { estado: 'ya_en_otro_evento'; primero: PrimerTorneoDelEvento; evento: Pick<EventoDosFormatos, 'slug' | 'nombre'> }
+  /**
+   * Ya está en ESTE evento (mismo nombre): el segundo ya se creó y se unió, y se volvió atrás o se recargó la URL vieja.
+   */
+  | { estado: 'ya_armado'; primero: PrimerTorneoDelEvento; evento: Pick<EventoDosFormatos, 'slug' | 'nombre'> & { segundoSlug: string } }
+  /** No se pudo leer (se reporta): se puede reintentar. */
+  | { estado: 'error' }
+
+/** El primer torneo de un «Evento de dos formatos» a partir de su slug, solo si lo organiza `userId`. */
+export async function fetchPrimerTorneoDelEvento(
+  supabase: SupabaseClient,
+  userId: string,
+  slug: string,
+  nombreDelEvento: string,
+): Promise<LecturaDelPrimerTorneo> {
+  const { data, error } = await supabase
+    .from('tournaments')
+    .select('id, slug, name, course_id, date_start, hole_count, hoyo_inicio, formato_juego')
+    .eq('slug', slug)
+    .eq('organizer_id', userId)
+    .maybeSingle()
+  if (error) {
+    void captureError(error, { context: 'organizador.nuevo.primer_torneo_del_evento', meta: { slug } })
+    return { estado: 'error' }
+  }
+  if (!data) return { estado: 'no_encontrado' }
+  const primero: PrimerTorneoDelEvento = {
+    id: data.id as string,
+    slug: data.slug as string,
+    name: (data.name as string) ?? '',
+    course_id: (data.course_id as string | null) ?? null,
+    date_start: (data.date_start as string | null) ?? null,
+    hole_count: data.hole_count === 9 ? 9 : 18,
+    hoyo_inicio: (data.hoyo_inicio as number | null) ?? null,
+    formato_juego: (data.formato_juego as string | null) ?? null,
+  }
+  let evento: EventoDosFormatos | null
+  try {
+    evento = await fetchEventoDelTorneo(supabase, primero.id)
+  } catch (err) {
+    void captureError(err, { context: 'organizador.nuevo.evento_del_primer_torneo', meta: { slug } })
+    return { estado: 'error' }
+  }
+  if (!evento) return { estado: 'ok', primero }
+  if (evento.nombre === nombreDelEvento) {
+    const segundo = evento.primero.id === primero.id ? evento.segundo : evento.primero
+    return { estado: 'ya_armado', primero, evento: { slug: evento.slug, nombre: evento.nombre, segundoSlug: segundo.slug } }
+  }
+  return { estado: 'ya_en_otro_evento', primero, evento: { slug: evento.slug, nombre: evento.nombre } }
+}

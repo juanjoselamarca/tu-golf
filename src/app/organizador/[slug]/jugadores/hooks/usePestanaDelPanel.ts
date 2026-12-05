@@ -2,6 +2,7 @@
 
 import { useCallback } from 'react'
 import { useSearchParams } from 'next/navigation'
+import { PARAMETRO_PESTANA_DEL_PANEL } from '@/golf/torneo/entrada-del-evento'
 
 /**
  * Las pestañas del panel del organizador, en el orden en que se arma un torneo (diseño v26, 4-dic). Viven en
@@ -19,7 +20,7 @@ export const PESTANAS_DEL_PANEL = [
 export type PestanaDelPanel = (typeof PESTANAS_DEL_PANEL)[number]['clave']
 
 /** El parámetro de la URL que guarda la pestaña. */
-export const PARAMETRO_DE_LA_PESTANA = 'paso'
+export const PARAMETRO_DE_LA_PESTANA = PARAMETRO_PESTANA_DEL_PANEL
 
 const CLAVES: readonly string[] = PESTANAS_DEL_PANEL.map((p) => p.clave)
 

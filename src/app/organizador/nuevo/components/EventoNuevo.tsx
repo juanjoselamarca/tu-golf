@@ -1,0 +1,244 @@
+'use client'
+
+// src/app/organizador/nuevo/components/EventoNuevo.tsx
+//
+// «Evento de dos formatos» en Nuevo torneo (Juanjo 5-dic):
+// - `OpcionEventoDeDosFormatos`: en el arranque, pide el nombre del evento y empieza el primer torneo.
+// - `AvisoDelEvento`: arriba del arranque y del editor, en qué paso va («Torneo 1 de 2») y cómo salir del evento.
+// - `PantallaDelProblema`: el segundo torneo no puede seguir unido al primero (no se leyó, no está, ya tiene evento).
+// Las reglas (URL, pasos) viven en `../evento-nuevo.ts`.
+
+import { useId, useState } from 'react'
+import Link from 'next/link'
+import { Button } from '@/components/ui/Button'
+import { buttonClassName } from '@/components/ui/button-classes'
+import { NOMBRE_EVENTO_MAX } from '@/golf/torneo/dos-formatos'
+import { rutaDeLaPortadaParaRevisar, rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
+import { inputStyle, labelStyle, pageStyle } from '../styles'
+import { olvidarEventoDelBorrador, rutaDelBorrador } from '../evento-del-borrador'
+import { nombreDelEvento, pasoDelEvento, textoDelAviso, textosDelProblema, type EventoNuevo, type ProblemaDelEvento } from '../evento-nuevo'
+
+export function OpcionEventoDeDosFormatos({ onEmpezar, disabled }: { onEmpezar: (nombre: string) => void; disabled?: boolean }) {
+  const [abierta, setAbierta] = useState(false)
+  const [nombre, setNombre] = useState('')
+  const idNombre = useId()
+  const valido = nombreDelEvento(nombre)
+
+  if (!abierta) {
+    return (
+      <button
+        type="button"
+        className="tmpl-card"
+        style={opcionStyle}
+        onClick={() => setAbierta(true)}
+        disabled={disabled}
+        data-testid="nuevo-evento-dos-formatos"
+      >
+        <span style={opcionTituloStyle}>Evento de dos formatos</span>
+        <span style={opcionTextoStyle}>Dos torneos el mismo día con una sola portada. Ej.: Ryder y Padre-Hijo.</span>
+      </button>
+    )
+  }
+
+  return (
+    <form
+      style={formStyle}
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (valido) onEmpezar(valido)
+      }}
+    >
+      <label htmlFor={idNombre} style={labelStyle}>Nombre del evento</label>
+      <input
+        id={idNombre}
+        style={inputStyle}
+        value={nombre}
+        onChange={(e) => setNombre(e.target.value)}
+        maxLength={NOMBRE_EVENTO_MAX}
+        placeholder="Ej.: LB Open 2026"
+        autoFocus
+        autoComplete="off"
+        data-testid="nuevo-evento-nombre"
+      />
+      <p style={ayudaStyle}>Después creas los dos torneos, uno tras otro. Quedan unidos solos.</p>
+      <div style={accionesStyle}>
+        <Button type="submit" variant="commit" fullWidth disabled={!valido || disabled} data-testid="nuevo-evento-empezar">
+          Crear el primer torneo
+        </Button>
+        <Button type="button" variant="ghost" fullWidth onClick={() => setAbierta(false)}>Cancelar</Button>
+      </div>
+    </form>
+  )
+}
+
+/**
+ * `onSalir` sin `conBorrador`: el arranque (dejar el evento antes de empezar). Con `conBorrador`: el editor, que saca
+ * el borrador abierto del evento y lo deja como torneo suelto.
+ */
+export function AvisoDelEvento({ evento, onSalir, conBorrador = false }: { evento: EventoNuevo; onSalir?: () => void; conBorrador?: boolean }) {
+  return (
+    <div style={avisoStyle} data-testid="nuevo-evento-aviso">
+      <span style={avisoPasoStyle}>{pasoDelEvento(evento)}</span>
+      <strong style={avisoNombreStyle}>{evento.nombre}</strong>
+      <span style={avisoTextoStyle}>{textoDelAviso(evento)}</span>
+      {onSalir && (
+        <button type="button" style={salirStyle} onClick={onSalir}>
+          {conBorrador ? 'Crear este torneo suelto' : evento.paso === 'primero' ? 'Crear un torneo suelto' : 'No crear el segundo ahora'}
+        </button>
+      )}
+    </div>
+  )
+}
+
+/**
+ * En vez del editor: qué pasó con el primer torneo y por dónde seguir. `reintentar` = la misma URL (recarga entera).
+ * `draftId`: llegó con un borrador (retomado o recordado). «Crear este torneo suelto» lo saca del evento y lo abre
+ * suelto; sin borrador (o si solo falló la lectura), arranca uno nuevo.
+ */
+export function PantallaDelProblema({ problema, reintentar, draftId }: { problema: ProblemaDelEvento; reintentar: string; draftId?: string }) {
+  const { titulo, texto } = textosDelProblema(problema)
+  // Con un error de lectura no se saca el borrador del evento (puede ser la señal): ahí «suelto» es uno nuevo.
+  const sacarBorrador = draftId && problema.tipo !== 'no_se_pudo_leer' ? draftId : null
+  const suelto = sacarBorrador ? (
+    <Link
+      href={rutaDelBorrador(sacarBorrador, null)}
+      onClick={() => olvidarEventoDelBorrador(sacarBorrador)}
+      className={buttonClassName({ variant: 'nav', fullWidth: true })}
+    >
+      Crear este torneo suelto
+    </Link>
+  ) : (
+    <Link href="/organizador/nuevo" className={buttonClassName({ variant: 'nav', fullWidth: true })}>
+      Crear un torneo suelto
+    </Link>
+  )
+  return (
+    <div style={{ ...pageStyle, padding: '24px 16px' }}>
+      <div style={problemaStyle} role="alert" data-testid="nuevo-evento-problema">
+        <span style={avisoPasoStyle}>Torneo 2 de 2 · {problema.nombre}</span>
+        <h1 style={problemaTituloStyle}>{titulo}</h1>
+        <p style={ayudaStyle}>{texto}</p>
+        <div style={accionesStyle}>
+          {problema.tipo === 'no_se_pudo_leer' && (
+            <a href={reintentar} className={buttonClassName({ variant: 'commit', fullWidth: true })}>Volver a intentar</a>
+          )}
+          {problema.tipo === 'ya_en_otro_evento' && (
+            <Link href={rutaDeLaPortadaParaRevisar(problema.otroEvento.slug)} className={buttonClassName({ variant: 'commit', fullWidth: true })}>
+              Ver la portada
+            </Link>
+          )}
+          {problema.tipo === 'ya_armado' && (
+            <>
+              <Link href={rutaDeLaPortadaParaRevisar(problema.portadaSlug)} className={buttonClassName({ variant: 'commit', fullWidth: true })}>
+                Ver la portada
+              </Link>
+              <Link href={rutaPanelDelTorneo(problema.segundoSlug, 'preparar')} className={buttonClassName({ variant: 'nav', fullWidth: true })}>
+                Ir al segundo torneo
+              </Link>
+            </>
+          )}
+          {problema.tipo !== 'ya_armado' && suelto}
+          {problema.tipo === 'ya_en_otro_evento' && (
+            <Link href={rutaPanelDelTorneo(problema.primero.slug, 'preparar')} className={buttonClassName({ variant: 'ghost', fullWidth: true })}>
+              Ir al panel del primero
+            </Link>
+          )}
+          {problema.tipo === 'no_encontrado' && (
+            <Link href="/organizador" className={buttonClassName({ variant: 'ghost', fullWidth: true })}>Mis torneos</Link>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ── Styles ────────────────────────────────────────────────────────────
+
+const opcionStyle: React.CSSProperties = {
+  appearance: 'none',
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'flex-start',
+  gap: 4,
+  width: '100%',
+  minHeight: 44,
+  padding: '12px 14px',
+  borderRadius: 10,
+  border: '1px solid var(--border)',
+  background: 'var(--bg-surface)',
+  color: 'var(--text-primary)',
+  textAlign: 'left',
+  cursor: 'pointer',
+}
+
+const opcionTituloStyle: React.CSSProperties = { fontWeight: 600, fontSize: 15 }
+
+const opcionTextoStyle: React.CSSProperties = { fontSize: 13, color: 'var(--text-secondary)' }
+
+const formStyle: React.CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 8,
+  padding: '12px 14px',
+  borderRadius: 10,
+  border: '1px solid var(--border)',
+  background: 'var(--bg-surface)',
+}
+
+const problemaStyle: React.CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 10,
+  maxWidth: 560,
+  margin: '0 auto',
+  padding: '20px 16px',
+  borderRadius: 16,
+  border: '1px solid var(--border)',
+  background: 'var(--bg-surface)',
+  overflowWrap: 'anywhere',
+}
+
+const problemaTituloStyle: React.CSSProperties = { margin: 0, fontSize: 20, fontWeight: 600, color: 'var(--text-primary)' }
+
+const ayudaStyle: React.CSSProperties = { margin: 0, fontSize: 13, color: 'var(--text-secondary)' }
+
+const accionesStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4 }
+
+const avisoStyle: React.CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 4,
+  padding: '12px 14px',
+  borderRadius: 10,
+  border: '1px solid var(--brand-on-bg)',
+  background: 'var(--bg-surface)',
+  overflowWrap: 'anywhere',
+}
+
+const avisoPasoStyle: React.CSSProperties = {
+  fontSize: 12,
+  fontWeight: 700,
+  color: 'var(--brand-on-bg)',
+  textTransform: 'uppercase',
+  letterSpacing: '0.1em',
+  fontFamily: '"DM Mono", monospace',
+}
+
+const avisoNombreStyle: React.CSSProperties = { fontSize: 17, color: 'var(--text-primary)' }
+
+const avisoTextoStyle: React.CSSProperties = { fontSize: 13, color: 'var(--text-secondary)' }
+
+const salirStyle: React.CSSProperties = {
+  appearance: 'none',
+  alignSelf: 'flex-start',
+  minHeight: 44,
+  padding: '0 2px',
+  border: 'none',
+  background: 'transparent',
+  color: 'var(--brand-on-bg)',
+  fontSize: 14,
+  fontWeight: 600,
+  textDecoration: 'underline',
+  textUnderlineOffset: 3,
+  cursor: 'pointer',
+}

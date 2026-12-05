@@ -19,6 +19,9 @@ import {
   type DraftRecord,
 } from '@/lib/data/tournament-drafts'
 import { templateToPartial, type TournamentTemplate } from '../tournament-templates'
+import { configJuntoAlPrimero, type EventoNuevo } from '../evento-nuevo'
+import { eventoRecordadoDelBorrador, recordarEventoDelBorrador, rutaDelBorrador, rutaDelBorradorEnSuEvento } from '../evento-del-borrador'
+import type { TournamentConfig } from '@/lib/draft/types'
 
 export interface DraftSession {
   activeDraftId: string | undefined
@@ -29,12 +32,15 @@ export interface DraftSession {
   startFromScratch: () => Promise<void>
   startFromTemplate: (template: TournamentTemplate) => Promise<void>
   duplicateFromTournament: (tournamentId: string) => Promise<void>
+  /** Segundo torneo de un evento: borrador en blanco con la cancha, la fecha y los hoyos del primero. */
+  startJuntoAlPrimero: () => Promise<void>
   resumeDraft: (draftId: string) => void
 }
 
-interface PendingTemplate {
+/** Lo que se aplica al borrador recién creado apenas carga (plantilla o «junto al primero»). */
+interface PendingSetup {
   draftId: string
-  template: TournamentTemplate
+  partial: (config: TournamentConfig) => Partial<TournamentConfig>
 }
 
 interface LoadResult {
@@ -42,7 +48,8 @@ interface LoadResult {
   error: string | null
 }
 
-export function useDraftSession(initialDraftId?: string): DraftSession {
+/** `evento`: en un «Evento de dos formatos», la URL del borrador abierto lo conserva (una recarga sigue en el evento). */
+export function useDraftSession(initialDraftId?: string, evento: EventoNuevo | null = null): DraftSession {
   const router = useRouter()
   const [activeDraftId, setActiveDraftId] = useState<string | undefined>(initialDraftId)
   // Resultado de la última carga: `loading` se deriva de si corresponde al
@@ -51,8 +58,8 @@ export function useDraftSession(initialDraftId?: string): DraftSession {
   const [createError, setCreateError] = useState<string | null>(null)
   const [showStartModal, setShowStartModal] = useState<boolean>(!initialDraftId)
   const [creating, setCreating] = useState<boolean>(false)
-  // Plantilla elegida en el modal, atada al id del borrador que la va a recibir.
-  const pendingTemplate = useRef<PendingTemplate | null>(null)
+  // Arreglo inicial elegido en el modal, atado al id del borrador que lo va a recibir.
+  const pendingSetup = useRef<PendingSetup | null>(null)
 
   const init = useDraftStore((s) => s.init)
   const reset = useDraftStore((s) => s.reset)
@@ -69,12 +76,12 @@ export function useDraftSession(initialDraftId?: string): DraftSession {
           version: draft.version,
           collaborators: draft.collaborators,
         })
-        const pending = pendingTemplate.current
+        const pending = pendingSetup.current
         if (pending && pending.draftId === draft.id) {
-          pendingTemplate.current = null
+          pendingSetup.current = null
           const state = useDraftStore.getState()
           if (state.config) {
-            state.applyChange(templateToPartial(pending.template, state.config), 'manual')
+            state.applyChange(pending.partial(state.config), 'manual')
           }
         }
         setLoaded({ draftId: activeDraftId, error: null })
@@ -91,8 +98,23 @@ export function useDraftSession(initialDraftId?: string): DraftSession {
     }
   }, [activeDraftId, init])
 
+  // El borrador y su evento: abierto dentro del evento, se recuerda; abierto sin él (Mis Torneos, «Continuar un
+  // borrador» suelto, volver tras vencer la sesión), vuelve a la URL del evento para que al crearlo se una.
+  useEffect(() => {
+    if (!initialDraftId) return
+    if (evento) {
+      recordarEventoDelBorrador(initialDraftId, evento)
+      return
+    }
+    const recordado = eventoRecordadoDelBorrador(initialDraftId)
+    if (recordado) router.replace(rutaDelBorradorEnSuEvento(initialDraftId, recordado))
+  }, [initialDraftId, evento, router])
+
   const loadedActive = loaded !== null && loaded.draftId === activeDraftId
-  const loading = !!activeDraftId && !loadedActive
+  // Mientras viaja la redirección al evento, el editor no se muestra suelto (en el servidor no hay localStorage: da
+  // false, y el primer render del cliente igual está cargando, así que no cambia lo hidratado).
+  const [vuelveAlEvento] = useState(() => !evento && !!initialDraftId && eventoRecordadoDelBorrador(initialDraftId) !== null)
+  const loading = vuelveAlEvento || (!!activeDraftId && !loadedActive)
   const loadError = loadedActive ? loaded.error : createError
 
   // Limpieza al desmontar.
@@ -133,19 +155,20 @@ export function useDraftSession(initialDraftId?: string): DraftSession {
   const openDraft = useCallback(
     (draftId: string) => {
       setShowStartModal(false)
-      router.replace(`/organizador/nuevo?draft=${draftId}`)
+      recordarEventoDelBorrador(draftId, evento)
+      router.replace(rutaDelBorrador(draftId, evento))
       setActiveDraftId(draftId)
     },
-    [router],
+    [router, evento],
   )
 
   const runCreation = useCallback(
-    async (create: () => Promise<DraftRecord>, fallbackMessage: string, template?: TournamentTemplate) => {
+    async (create: () => Promise<DraftRecord>, fallbackMessage: string, setup?: PendingSetup['partial']) => {
       setCreating(true)
       setCreateError(null)
       try {
         const draft = await create()
-        pendingTemplate.current = template ? { draftId: draft.id, template } : null
+        pendingSetup.current = setup ? { draftId: draft.id, partial: setup } : null
         openDraft(draft.id)
       } catch (err: unknown) {
         setCreateError(err instanceof Error ? err.message : fallbackMessage)
@@ -162,9 +185,16 @@ export function useDraftSession(initialDraftId?: string): DraftSession {
   )
 
   const startFromTemplate = useCallback(
-    (template: TournamentTemplate) => runCreation(createDraft, 'Error creando draft', template),
+    (template: TournamentTemplate) =>
+      runCreation(createDraft, 'Error creando draft', (config) => templateToPartial(template, config)),
     [runCreation],
   )
+
+  const startJuntoAlPrimero = useCallback(async () => {
+    if (evento?.paso !== 'segundo') return runCreation(createDraft, 'Error creando draft')
+    const primero = evento.primero
+    return runCreation(createDraft, 'Error creando draft', (config) => configJuntoAlPrimero(primero, config))
+  }, [runCreation, evento])
 
   const duplicateFromTournament = useCallback(
     (tournamentId: string) =>
@@ -181,6 +211,7 @@ export function useDraftSession(initialDraftId?: string): DraftSession {
     startFromScratch,
     startFromTemplate,
     duplicateFromTournament,
+    startJuntoAlPrimero,
     resumeDraft: openDraft,
   }
 }
