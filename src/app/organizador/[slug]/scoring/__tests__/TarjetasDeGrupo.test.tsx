@@ -110,4 +110,20 @@ describe('TarjetasDeGrupo (panel del organizador en torneo por grupos)', () => {
     render(<TarjetasDeGrupo tarjetas={[base]} slug="lb-open" userId={null} onCambiarAnotador={vi.fn()} />)
     expect(screen.queryByRole('button', { name: /Cambiar anotador/ })).toBeNull()
   })
+
+  // A 390 px el botón al lado del texto dejaba ~55 % del ancho a los nombres y los partía en dos líneas.
+  it('los nombres usan todo el ancho: las acciones van en su propia fila, la principal primero', () => {
+    render(<TarjetasDeGrupo tarjetas={[base]} slug="lb-open" userId={ORGANIZADOR} onCambiarAnotador={vi.fn()} />)
+    const fila = screen.getByRole('listitem')
+    expect(fila.style.flexDirection).toBe('column')
+    const nombres = screen.getByText('Juan · Pedro')
+    const anotar = screen.getByRole('link', { name: 'Anotar' })
+    const cambiar = screen.getByRole('button', { name: /Cambiar anotador/ })
+    const acciones = anotar.parentElement as HTMLElement
+    expect(cambiar.parentElement).toBe(acciones)
+    expect(acciones.contains(nombres)).toBe(false)
+    expect(nombres.parentElement?.contains(anotar)).toBe(false)
+    expect(Array.from(acciones.children).indexOf(anotar)).toBeLessThan(Array.from(acciones.children).indexOf(cambiar))
+    for (const b of [anotar, cambiar]) expect(parseInt(b.style.minHeight, 10)).toBeGreaterThanOrEqual(44)
+  })
 })
