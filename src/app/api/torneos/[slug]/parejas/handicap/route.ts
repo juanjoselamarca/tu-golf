@@ -10,6 +10,7 @@ import { createClient as createServerClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { captureError } from '@/lib/error-tracking'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
+import { CAMBIOS_POR_VENTANA, VENTANA_MS, MENSAJE_DEMASIADOS_CAMBIOS } from '@/lib/api/gestion-en-juego'
 import { leerParaIniciar } from '@/lib/data/tournaments/leer-para-iniciar'
 import { guardarHandicapDelComite, handicapsDeLasParejas } from '@/lib/data/tournaments/handicap-de-parejas'
 
@@ -47,10 +48,10 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ slug
   const user = await usuario()
   if (!user) return NextResponse.json({ error: 'Debes iniciar sesión' }, { status: 401 })
 
-  const rl = checkRateLimit(`hcp-pareja:${user.id}`, 120, 10 * 60 * 1000)
+  const rl = checkRateLimit(`hcp-pareja:${user.id}`, CAMBIOS_POR_VENTANA, VENTANA_MS)
   if (!rl.allowed) {
     return NextResponse.json(
-      { error: 'Demasiados cambios seguidos. Espera unos minutos y vuelve a intentar.' },
+      { error: MENSAJE_DEMASIADOS_CAMBIOS },
       { status: 429, headers: rateLimitHeaders(rl) },
     )
   }

@@ -11,6 +11,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServerClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
+import { CAMBIOS_POR_VENTANA, VENTANA_MS, MENSAJE_DEMASIADOS_CAMBIOS } from '@/lib/api/gestion-en-juego'
 import { isUuid } from '@/lib/uuid'
 import {
   courseDataDeInscripcion,
@@ -81,10 +82,10 @@ export async function PUT(
   }
 
   // Holgado: corregir una planilla entera son decenas de ediciones; solo frena un bucle.
-  const rl = checkRateLimit(`editar-hcp:${user.id}`, 120, 10 * 60 * 1000)
+  const rl = checkRateLimit(`editar-hcp:${user.id}`, CAMBIOS_POR_VENTANA, VENTANA_MS)
   if (!rl.allowed) {
     return NextResponse.json(
-      { error: 'Demasiados cambios seguidos. Espera unos minutos y vuelve a intentar.' },
+      { error: MENSAJE_DEMASIADOS_CAMBIOS },
       { status: 429, headers: rateLimitHeaders(rl) },
     )
   }

@@ -19,9 +19,15 @@ export type TorneoDelOrganizador =
   | { ok: true; svc: SupabaseClient; torneo: TorneoParaEditar; userId: string }
   | { ok: false; respuesta: NextResponse }
 
-/** Cambios de grupo por organizador cada 10 minutos: holgado para reordenar un torneo, frena un bucle. */
-const CAMBIOS_POR_VENTANA = 120
-const VENTANA_MS = 10 * 60 * 1000
+/**
+ * Tope de cambios del organizador sobre sus inscritos (grupo, tee, hándicap), por tipo de cambio, cada 10 minutos:
+ * holgado para armar o corregir un torneo entero (un cambio por inscrito), frena un bucle. Fuente única de las rutas
+ * del panel: con un tope propio de 30 por hora, el tee del inscrito 31 respondía 429 al armar dos torneos seguidos.
+ */
+export const CAMBIOS_POR_VENTANA = 120
+export const VENTANA_MS = 10 * 60 * 1000
+/** Lo que el panel le muestra al organizador cuando se pasa del tope. */
+export const MENSAJE_DEMASIADOS_CAMBIOS = 'Demasiados cambios seguidos. Espera unos minutos y vuelve a intentar.'
 
 /** Tope de cambios y torneo del organizador (por slug). La ruta ya validó la sesión con `auth.getUser()`. */
 export async function torneoDelOrganizador(slug: string, user: { id: string }): Promise<TorneoDelOrganizador> {
@@ -31,7 +37,7 @@ export async function torneoDelOrganizador(slug: string, user: { id: string }): 
     return {
       ok: false,
       respuesta: NextResponse.json(
-        { error: 'Demasiados cambios seguidos. Espera unos minutos y vuelve a intentar.' },
+        { error: MENSAJE_DEMASIADOS_CAMBIOS },
         { status: 429, headers: rateLimitHeaders(rl) },
       ),
     }

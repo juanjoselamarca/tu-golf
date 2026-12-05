@@ -16,7 +16,9 @@ import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { colocarInscrito } from '@/lib/data/tournaments/colocarInscrito'
 import { alinearTeeYRefijarDelInscrito, avisoDeTablaDeSi } from '@/lib/data/tournaments/tabla-si-del-match'
 import { validarTeeDelTorneo, type ValidacionDeTee } from '@/lib/data/tournaments/tee-del-inscrito'
-import { respuestaDeColocar, torneoDelOrganizador } from '@/lib/api/gestion-en-juego'
+import {
+  respuestaDeColocar, torneoDelOrganizador, CAMBIOS_POR_VENTANA, VENTANA_MS, MENSAJE_DEMASIADOS_CAMBIOS,
+} from '@/lib/api/gestion-en-juego'
 import { createClient as createSessionClient } from '@/utils/supabase/server'
 
 export const dynamic = 'force-dynamic'
@@ -58,11 +60,11 @@ export async function PATCH(
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   }
 
-  // Rate limit: 30 tee assignments per hour per organizer
-  const rl = checkRateLimit(`tee-assign:${user.id}`, 30, 60 * 60 * 1000)
+  // El tope común del panel (un cambio por inscrito): el panel muestra `error` tal cual en la fila del jugador.
+  const rl = checkRateLimit(`tee-assign:${user.id}`, CAMBIOS_POR_VENTANA, VENTANA_MS)
   if (!rl.allowed) {
     return NextResponse.json(
-      { error: 'rate_limited' },
+      { error: MENSAJE_DEMASIADOS_CAMBIOS },
       { status: 429, headers: rateLimitHeaders(rl) },
     )
   }
