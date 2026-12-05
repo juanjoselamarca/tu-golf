@@ -4,6 +4,7 @@ import {
   erroresDePagina, iniciarDesdeElPanel, limpiarTorneos, sembrarTorneoAbierto, tarjetasDelTorneo,
   type Sembrado, type TarjetaDelGrupo,
 } from './helpers/torneo-por-grupos'
+import { irAPaso } from './helpers/simulacion-lb/comun'
 
 /**
  * Cerrar un torneo que juega con una tarjeta por grupo, en los dos formatos del LB Open (jue 10-dic-2026):
@@ -16,8 +17,8 @@ import {
  * cuando miraba las `rounds`, «Cerrar torneo» no aparecía nunca (simulación LB Open, 02-dic). Este spec comprueba,
  * sobre torneos iniciados desde el panel:
  *  - que con un grupo todavía en juego el panel NO ofrezca «Cerrar torneo», y que con todos terminados sí;
- *  - que el cierre hecho con ese botón y su confirmación congele las tarjetas de grupo y las `rounds`, deje el
- *    torneo cerrado, y que después `/api/game` no acepte un golpe;
+ *  - que el cierre hecho con ese botón y su confirmación cierre las `rounds` y el torneo, que las tarjetas de grupo
+ *    sigan finalizadas con sus golpes intactos, y que después `/api/game` no acepte un golpe;
  *  - que el panel cerrado ofrezca «Reabrir torneo» y «Ver leaderboard», y ya no el scoring.
  *
  * Todos los jugadores son invitados sin cuenta: así el cierre no escribe nada en el historial del usuario de prueba.
@@ -89,16 +90,10 @@ async function abrirPanelEnJuego(page: Page, s: Sembrado, nombre: string) {
   expect((await leyoElCierre).status()).toBe(200)
 }
 
-async function irACierre(page: Page) {
-  const tab = page.getByRole('tab', { name: 'Cierre', exact: true })
-  await tab.click()
-  await expect(tab).toHaveAttribute('aria-selected', 'true', { timeout: 10_000 })
-}
-
 /** Con un grupo todavía en juego: el panel explica qué falta y no deja cerrar. */
 async function verQueNoSePuedeCerrar(page: Page, s: Sembrado, nombre: string) {
   await abrirPanelEnJuego(page, s, nombre)
-  await irACierre(page)
+  await irAPaso(page, 'Cierre')
   await expect(page.getByRole('tabpanel').getByText(AVISO_FALTAN)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Ver scoring' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Cerrar torneo', exact: true })).toHaveCount(0)
@@ -107,7 +102,7 @@ async function verQueNoSePuedeCerrar(page: Page, s: Sembrado, nombre: string) {
 /** «Cerrar torneo» del panel con su confirmación, como lo hace el comité; espera el panel cerrado. */
 async function cerrarDesdeElPanel(page: Page, s: Sembrado, nombre: string) {
   await abrirPanelEnJuego(page, s, nombre)
-  await irACierre(page)
+  await irAPaso(page, 'Cierre')
   await expect(page.getByRole('tabpanel').getByText(AVISO_LISTO)).toBeVisible({ timeout: 15_000 })
   const cerrar = page.getByRole('button', { name: 'Cerrar torneo', exact: true })
   await expect(cerrar).toBeVisible()
@@ -134,7 +129,8 @@ async function verPanelCerrado(page: Page, s: Sembrado, nombre: string) {
 
 /**
  * Un golpe después del cierre no entra por /api/game: el torneo cerrado ya no acepta scores (409
- * `tournament_inactive`; en juego el rechazo era otro, `torneo_por_grupos`) y no queda nada en `hole_scores`.
+ * `tournament_inactive`; en juego el rechazo era otro, `torneo_por_grupos`). `hole_scores` vacío es solo red de
+ * seguridad: en un torneo por grupos nadie escribe ahí.
  */
 async function golpeTrasElCierreRechazado(page: Page, s: Sembrado) {
   const admin = adminClient()
@@ -176,7 +172,7 @@ test.describe('Cerrar torneo — match play neto a 9 hoyos (Ryder)', () => {
     await verQueNoSePuedeCerrar(page, s, NOMBRE)
   })
 
-  test('con los dos matches terminados el comité cierra desde el panel: tarjetas y rounds congeladas', async ({ page }) => {
+  test('con los dos matches terminados el comité cierra desde el panel: rounds cerradas y golpes intactos', async ({ page }) => {
     test.skip(!s, 'depende del inicio del test anterior')
     test.setTimeout(120_000)
     const errores = erroresDePagina(page)
@@ -253,7 +249,7 @@ test.describe('Cerrar torneo — scramble neto de parejas a 9 hoyos (Padre-Hijo)
     await verQueNoSePuedeCerrar(page, s, NOMBRE)
   })
 
-  test('con las dos parejas terminadas el comité cierra desde el panel: tarjetas, golpes de equipo y rounds congelados', async ({ page }) => {
+  test('con las dos parejas terminadas el comité cierra desde el panel: rounds cerradas y golpes de equipo intactos', async ({ page }) => {
     test.skip(!s, 'depende del inicio del test anterior')
     test.setTimeout(120_000)
     const errores = erroresDePagina(page)
@@ -261,6 +257,7 @@ test.describe('Cerrar torneo — scramble neto de parejas a 9 hoyos (Padre-Hijo)
     const antes = await estadoDelTorneo(s.tournamentId)
     expect(antes.torneo).toBe('in_progress')
     expect(antes.tarjetas).toEqual(['finalizada', 'finalizada'])
+    expect(antes.rounds).toHaveLength(4)
     expect(antes.rounds.every(r => r !== 'closed' && r !== 'official'), `rounds: ${antes.rounds.join(',')}`).toBe(true)
 
     await cerrarDesdeElPanel(page, s, NOMBRE)
