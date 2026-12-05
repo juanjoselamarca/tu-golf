@@ -329,6 +329,8 @@ describe('/evento/[slug]', () => {
       const aviso = screen.getByTestId('portada-todavia-no-anotas')
       expect(aviso.textContent).toContain('Todavía no tienes una tarjeta para anotar.')
       expect(aviso.textContent).toContain('Si anotas en Padre-Hijo, tu tarjeta aparece cuando el organizador lo inicie.')
+      // Si anota el Ryder (ya en juego) con otra cuenta o sin asignar: se le dice que vaya donde el organizador.
+      expect(aviso.textContent).toContain('pídele al organizador que te deje de anotador de tu grupo.')
       expect(screen.getByTestId('portada-revisar-de-nuevo').getAttribute('href')).toBe('/evento/lb-open-x?anotar=1')
     })
 

@@ -160,7 +160,13 @@ describe('avisoAlQueVinoAAnotar («Soy anotador» → entró → su cuenta no an
     expect(avisoAlQueVinoAAnotar(true, 'u1', [], [iniciado, { ...iniciado, nombre: 'Padre-Hijo' }])).toEqual({ tipo: 'no_anota' })
   })
   it('el Padre-Hijo aún no se inicia (se juega el Ryder): «todavía», nunca «no anotas» (su tarjeta nace al iniciar)', () => {
-    expect(avisoAlQueVinoAAnotar(true, 'u1', [], [iniciado, porIniciar])).toEqual({ tipo: 'todavia', torneo: 'Padre-Hijo' })
+    expect(avisoAlQueVinoAAnotar(true, 'u1', [], [iniciado, porIniciar])).toEqual({ tipo: 'todavia', torneo: 'Padre-Hijo', enJuego: 'Ryder' })
+  })
+  it('Ryder cerrado y Padre-Hijo por iniciar: «todavía» sin torneo en juego', () => {
+    expect(avisoAlQueVinoAAnotar(true, 'u1', [], [{ ...cerrado, nombre: 'Ryder' }, porIniciar])).toEqual({ tipo: 'todavia', torneo: 'Padre-Hijo', enJuego: null })
+  })
+  it('los dos por iniciar (link guardado): «todavía» sin nombrar uno solo', () => {
+    expect(avisoAlQueVinoAAnotar(true, 'u1', [], [{ ...porIniciar, nombre: 'Ryder' }, porIniciar])).toEqual({ tipo: 'todavia', torneo: null, enJuego: null })
   })
   it('el organizador (tiene panel) que entra por «Soy anotador»: nada', () => {
     expect(avisoAlQueVinoAAnotar(true, 'u1', [], [{ ...iniciado, entrada: { ...iniciado.entrada, panel } }, porIniciar])).toBeNull()

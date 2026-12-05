@@ -155,7 +155,7 @@ export function ofrecerEntrarParaAnotar(
 /** `?anotar=1`: quien abre la portada viene de «Soy anotador» (entró para anotar). */
 export const PARAMETRO_VINO_A_ANOTAR = 'anotar'
 
-/** La portada del evento: el link que se comparte. Una sola fuente para la ruta. */
+/** La portada del evento: el link que se comparte. Fuente de la ruta (quedan 3 escritas a mano en el panel: follow-up). */
 export function rutaDelEvento(slugDelEvento: string): string {
   return `/evento/${slugDelEvento}`
 }
@@ -175,7 +175,11 @@ export function rutaParaEntrarAAnotar(slugDelEvento: string): string {
  *  - null: no vino a anotar, no tiene sesión, anota algo, es el organizador (tiene su panel) o ya no queda nada por
  *    jugar (el evento terminó).
  */
-export type AvisoAlQueVinoAAnotar = { tipo: 'todavia'; torneo: string } | { tipo: 'no_anota' } | null
+export type AvisoAlQueVinoAAnotar =
+  /** `torneo`: el único por iniciar (null si son varios). `enJuego`: el ya iniciado en que tampoco anota, si hay. */
+  | { tipo: 'todavia'; torneo: string | null; enJuego: string | null }
+  | { tipo: 'no_anota' }
+  | null
 
 export function avisoAlQueVinoAAnotar(
   vinoAAnotar: boolean,
@@ -185,7 +189,10 @@ export function avisoAlQueVinoAAnotar(
 ): AvisoAlQueVinoAAnotar {
   if (!vinoAAnotar || userId == null || tarjetas.length > 0) return null
   if (torneos.some(t => t.entrada.panel != null)) return null
-  const porIniciar = torneos.find(t => !t.entrada.iniciado && (t.entrada.estado === 'por_jugar' || t.entrada.estado === 'borrador'))
-  if (porIniciar) return { tipo: 'todavia', torneo: porIniciar.nombre }
-  return torneos.some(t => t.entrada.iniciado) ? { tipo: 'no_anota' } : null
+  const porIniciar = torneos.filter(t => !t.entrada.iniciado && (t.entrada.estado === 'por_jugar' || t.entrada.estado === 'borrador'))
+  const enJuego = torneos.find(t => t.entrada.iniciado)?.nombre ?? null
+  // Con uno en juego y otro por iniciar (el Ryder mientras espera el Padre-Hijo) se le dicen las dos cosas: si anota el
+  // que está en juego, que vaya donde el organizador; si anota el que falta, que su tarjeta aparece al iniciarlo.
+  if (porIniciar.length > 0) return { tipo: 'todavia', torneo: porIniciar.length === 1 ? porIniciar[0].nombre : null, enJuego }
+  return enJuego ? { tipo: 'no_anota' } : null
 }
