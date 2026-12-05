@@ -90,8 +90,8 @@ export function AvisoDelEvento({ evento, onSalir, conBorrador = false }: { event
   )
 }
 
-/** En vez del editor: qué pasó con el primer torneo y por dónde seguir. `reintentar` = la misma URL (recarga entera). */
 /**
+ * En vez del editor: qué pasó con el primer torneo y por dónde seguir. `reintentar` = la misma URL (recarga entera).
  * `draftId`: llegó con un borrador (retomado o recordado). «Crear este torneo suelto» lo saca del evento y lo abre
  * suelto; sin borrador (o si solo falló la lectura), arranca uno nuevo.
  */
