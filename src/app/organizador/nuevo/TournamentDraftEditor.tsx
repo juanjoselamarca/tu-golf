@@ -6,11 +6,13 @@
 // - Ciclo de vida del borrador (`useDraftSession`): modal de arranque, carga, reset.
 // - Acciones sobre el borrador (`useDraftActions`): cambios manuales, IA, crear torneo.
 // - Header / hero IA / secciones (+ errores por sección) / footer / preview modal.
+// - «Evento de dos formatos» (`evento`): el aviso del paso arriba; los hooks llevan el evento a la URL y al crear.
 //
 // La lógica vive en `hooks/`, la vista en `components/`, los datos en
 // `@/lib/data/tournament-drafts` y el estado en `@/lib/draft/store`.
 
 import { useCallback, useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { useDraftStore, type CollaboratorInfo } from '@/lib/draft/store'
 import { pageStyle } from './styles'
 import type { CourseOption, DraftSummary, TournamentSummary } from './types'
@@ -38,6 +40,8 @@ import { TeesSection } from './sections/TeesSection'
 import { InscripcionSection } from './sections/InscripcionSection'
 import { PremiosSection } from './sections/PremiosSection'
 import { AdminsSection, type Collaborator as AdminCollaborator } from './sections/AdminsSection'
+import { AvisoDelEvento } from './components/EventoNuevo'
+import { rutaDelPrimerTorneo, type EventoNuevo } from './evento-nuevo'
 
 export type { CourseOption, DraftSummary, TournamentSummary } from './types'
 
@@ -47,6 +51,8 @@ export interface TournamentDraftEditorProps {
   existingDrafts: DraftSummary[]
   recentTournaments: TournamentSummary[]
   initialDraftId?: string
+  /** «Evento de dos formatos»: en qué paso va (lo arma la página desde la URL). */
+  evento?: EventoNuevo | null
 }
 
 // Mapper entre Collaborator del store y el shape esperado por AdminsSection.
@@ -66,9 +72,11 @@ export default function TournamentDraftEditor({
   existingDrafts,
   recentTournaments,
   initialDraftId,
+  evento = null,
 }: TournamentDraftEditorProps) {
-  const session = useDraftSession(initialDraftId)
-  const { applyChangeManual, applyAssistantConfig, createTournament, discardUnsaved } = useDraftActions()
+  const router = useRouter()
+  const session = useDraftSession(initialDraftId, evento)
+  const { applyChangeManual, applyAssistantConfig, createTournament, discardUnsaved } = useDraftActions(evento)
   const errors = useDraftErrors()
   const [previewOpen, setPreviewOpen] = useState(false)
 
@@ -79,6 +87,14 @@ export default function TournamentDraftEditor({
   const collaborators = useDraftStore((s) => s.collaborators)
   const syncStatus = useDraftStore((s) => s.syncStatus)
   const pendingChanges = useDraftStore((s) => s.pendingChanges)
+
+  const empezarEvento = useCallback((nombre: string) => router.replace(rutaDelPrimerTorneo(nombre)), [router])
+  // Dejar el evento: en el primero, el arranque de un torneo suelto; en el segundo, el panel del primero (ya creado;
+  // se vincula después a mano desde «Torneo dos formatos»).
+  const salirDelEvento = useCallback(() => {
+    if (evento?.paso === 'segundo') router.push(`/organizador/${encodeURIComponent(evento.primero.slug)}/jugadores`)
+    else router.replace('/organizador/nuevo')
+  }, [router, evento])
 
   const handlePreview = useCallback(() => setPreviewOpen(true), [])
   const handlePreviewClose = useCallback(() => setPreviewOpen(false), [])
@@ -99,6 +115,10 @@ export default function TournamentDraftEditor({
         onResumeDraft={session.resumeDraft}
         creating={session.creating}
         errorMsg={session.loadError}
+        evento={evento}
+        onEmpezarEvento={empezarEvento}
+        onEmpezarJuntoAlPrimero={session.startJuntoAlPrimero}
+        onSalirDelEvento={salirDelEvento}
       />
     )
   }
@@ -120,6 +140,8 @@ export default function TournamentDraftEditor({
       <DraftEditorStyles />
 
       <div className="draft-editor-page" style={pageInnerStyle}>
+        {evento && <AvisoDelEvento evento={evento} />}
+
         {/* Header del borrador (nombre, autosave, colaboradores) */}
         <DraftHeader
           draftId={draftId}

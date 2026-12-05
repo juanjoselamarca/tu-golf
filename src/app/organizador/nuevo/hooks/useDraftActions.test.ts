@@ -267,3 +267,49 @@ describe('useDraftActions', () => {
     expect(data.createTournamentFromDraft).not.toHaveBeenCalled()
   })
 })
+
+describe('useDraftActions en un «Evento de dos formatos»', () => {
+  const PRIMERO = { id: 't-ryder', slug: 'lb-ryder', name: 'Ryder', course_id: 'c1', date_start: '2026-12-10', hole_count: 9 as const }
+  let fetchSpy: ReturnType<typeof vi.spyOn>
+
+  beforeEach(() => {
+    useDraftStore.setState({ flush: vi.fn(async () => {}) })
+    fetchSpy = vi.spyOn(globalThis, 'fetch')
+  })
+  afterEach(() => fetchSpy.mockRestore())
+
+  it('crear el primero lleva al editor del segundo, con el nombre del evento y el primero en la URL', async () => {
+    initStore('d1')
+    data.createTournamentFromDraft.mockResolvedValue({ tournament_id: 't-ryder', slug: 'lb-ryder' })
+    const { result } = renderHook(() => useDraftActions({ paso: 'primero', nombre: 'LB Open 2026' }))
+    await act(async () => { await result.current.createTournament() })
+    expect(fetchSpy).not.toHaveBeenCalled()
+    const url = new URL(router.push.mock.calls[0][0] as string, 'http://x')
+    expect(url.pathname).toBe('/organizador/nuevo')
+    expect(url.searchParams.get('evento')).toBe('LB Open 2026')
+    expect(url.searchParams.get('eventoCon')).toBe('lb-ryder')
+  })
+
+  it('crear el segundo lo vincula al primero (el primero arriba) y va a su panel', async () => {
+    initStore('d2')
+    data.createTournamentFromDraft.mockResolvedValue({ tournament_id: 't-ph', slug: 'lb-padre-hijo' })
+    fetchSpy.mockResolvedValue(new Response(JSON.stringify({ vinculo: {}, candidatos: [] }), { status: 200 }))
+    const { result } = renderHook(() => useDraftActions({ paso: 'segundo', nombre: 'LB Open 2026', primero: PRIMERO }))
+    await act(async () => { await result.current.createTournament() })
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit]
+    expect(url).toBe('/api/torneos/lb-padre-hijo/dos-formatos')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(init.body as string)).toEqual({ otroTorneoId: 't-ryder', nombre: 'LB Open 2026', esteArriba: false })
+    expect(router.push).toHaveBeenCalledWith('/organizador/lb-padre-hijo/jugadores')
+  })
+
+  it('si el vínculo falla, el torneo ya existe: igual va a su panel (ahí se vincula a mano)', async () => {
+    initStore('d2')
+    data.createTournamentFromDraft.mockResolvedValue({ tournament_id: 't-ph', slug: 'lb-padre-hijo' })
+    fetchSpy.mockRejectedValue(new TypeError('Failed to fetch'))
+    const { result } = renderHook(() => useDraftActions({ paso: 'segundo', nombre: 'LB Open 2026', primero: PRIMERO }))
+    await act(async () => { await result.current.createTournament() })
+    expect(router.push).toHaveBeenCalledWith('/organizador/lb-padre-hijo/jugadores')
+  })
+})

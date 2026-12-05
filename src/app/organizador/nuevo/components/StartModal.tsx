@@ -7,6 +7,8 @@
 // - Empezar con plantilla
 // - Continuar un borrador reciente
 // - Duplicar desde un torneo previo
+// - Evento de dos formatos (nombre del evento → primer torneo). Dentro de un evento, arriba va en qué paso va; en el
+//   segundo torneo, lo primero que ofrece es empezar con la cancha, la fecha y los hoyos del primero.
 
 import { useEffect, useState } from 'react'
 import { FORMATS } from '@/golf/formats'
@@ -14,6 +16,8 @@ import { Button } from '@/components/ui/Button'
 import { pageStyle } from '../styles'
 import type { DraftSummary, TournamentSummary } from '../types'
 import { TOURNAMENT_TEMPLATES, type TournamentTemplate } from '../tournament-templates'
+import type { EventoNuevo } from '../evento-nuevo'
+import { AvisoDelEvento, OpcionEventoDeDosFormatos } from './EventoNuevo'
 
 export interface StartModalProps {
   recentTournaments: TournamentSummary[]
@@ -24,6 +28,14 @@ export interface StartModalProps {
   onResumeDraft: (id: string) => void
   creating: boolean
   errorMsg: string | null
+  /** Dentro de un «Evento de dos formatos»: en qué paso va. */
+  evento?: EventoNuevo | null
+  /** Fuera de un evento: empezar uno con este nombre. */
+  onEmpezarEvento?: (nombre: string) => void
+  /** Segundo torneo de un evento: empezar con la cancha, la fecha y los hoyos del primero. */
+  onEmpezarJuntoAlPrimero?: () => void
+  /** Dentro de un evento: dejarlo (torneo suelto o, en el segundo, volver al primero). */
+  onSalirDelEvento?: () => void
 }
 
 export function StartModal({
@@ -35,6 +47,10 @@ export function StartModal({
   onResumeDraft,
   creating,
   errorMsg,
+  evento = null,
+  onEmpezarEvento,
+  onEmpezarJuntoAlPrimero,
+  onSalirDelEvento,
 }: StartModalProps) {
   // `mounted` evita hydration mismatch en `formatRelativeDate` que usa Date.now().
   // Durante SSR renderea formato absoluto (determinístico); tras hydrate cambia a relativo.
@@ -53,9 +69,32 @@ export function StartModal({
           </div>
         )}
 
-        <Button type="button" variant="commit" fullWidth onClick={onStartFromScratch} disabled={creating}>
-          {creating ? 'Creando...' : '+ Empezar desde cero'}
+        {evento && <AvisoDelEvento evento={evento} onSalir={onSalirDelEvento} />}
+
+        {evento?.paso === 'segundo' && onEmpezarJuntoAlPrimero && (
+          <Button
+            type="button"
+            variant="commit"
+            fullWidth
+            onClick={onEmpezarJuntoAlPrimero}
+            disabled={creating}
+            data-testid="nuevo-evento-copiar-primero"
+          >
+            {creating ? 'Creando...' : `Misma cancha y fecha que «${evento.primero.name}»`}
+          </Button>
+        )}
+
+        <Button
+          type="button"
+          variant={evento?.paso === 'segundo' ? 'nav' : 'commit'}
+          fullWidth
+          onClick={onStartFromScratch}
+          disabled={creating}
+        >
+          {creating && evento?.paso !== 'segundo' ? 'Creando...' : '+ Empezar desde cero'}
         </Button>
+
+        {!evento && onEmpezarEvento && <OpcionEventoDeDosFormatos onEmpezar={onEmpezarEvento} disabled={creating} />}
 
         <section style={sectionStyle}>
           <h2 style={sectionTitleStyle}>Empezar con plantilla</h2>
