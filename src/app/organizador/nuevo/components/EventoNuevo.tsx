@@ -93,7 +93,7 @@ export function AvisoDelEvento({ evento, onSalir, conBorrador = false }: { event
 /** En vez del editor: qué pasó con el primer torneo y por dónde seguir. `reintentar` = la misma URL (recarga entera). */
 /**
  * `draftId`: llegó con un borrador (retomado o recordado). «Crear este torneo suelto» lo saca del evento y lo abre
- * suelto; sin borrador, arranca uno nuevo.
+ * suelto; sin borrador (o si solo falló la lectura), arranca uno nuevo.
  */
 export function PantallaDelProblema({ problema, reintentar, draftId }: { problema: ProblemaDelEvento; reintentar: string; draftId?: string }) {
   const { titulo, texto } = textosDelProblema(problema)
@@ -101,8 +101,8 @@ export function PantallaDelProblema({ problema, reintentar, draftId }: { problem
   const sacarBorrador = draftId && problema.tipo !== 'no_se_pudo_leer' ? draftId : null
   const suelto = sacarBorrador ? (
     <Link
-      href={rutaDelBorrador(draftId, null)}
-      onClick={() => olvidarEventoDelBorrador(draftId)}
+      href={rutaDelBorrador(sacarBorrador, null)}
+      onClick={() => olvidarEventoDelBorrador(sacarBorrador)}
       className={buttonClassName({ variant: 'nav', fullWidth: true })}
     >
       Crear este torneo suelto
