@@ -142,7 +142,11 @@ async function finalizarZona(org: Page, b: Bitacora, grupo: string, rol: string)
   if (!(await fin.waitFor({ timeout: 15_000 }).then(() => true, () => false))) { b.log(`${rol}: ${grupo} no ofrece «Finalizar»`); return false }
   await fin.click()
   await org.getByRole('button', { name: 'Finalizar', exact: true }).click()
-  return zona.getByText('Match finalizado.').waitFor({ timeout: 20_000 }).then(() => true, () => false)
+  // Con una sola tarjeta en la pantalla, al finalizar el scorer salta al en vivo del match; con más, muestra el aviso.
+  return Promise.any([
+    zona.getByText('Match finalizado.').waitFor({ timeout: 20_000 }),
+    org.waitForURL(/\/en-vivo\?match=/, { timeout: 20_000 }),
+  ]).then(() => true, () => false)
 }
 
 /**
