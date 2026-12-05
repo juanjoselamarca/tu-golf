@@ -13,6 +13,7 @@ import Link from 'next/link'
 import { Button } from '@/components/ui/Button'
 import { buttonClassName } from '@/components/ui/button-classes'
 import { NOMBRE_EVENTO_MAX } from '@/golf/torneo/dos-formatos'
+import { rutaDeLaPortadaParaRevisar } from '@/golf/torneo/entrada-del-evento'
 import { inputStyle, labelStyle, pageStyle } from '../styles'
 import { nombreDelEvento, pasoDelEvento, textoDelAviso, textosDelProblema, type EventoNuevo, type ProblemaDelEvento } from '../evento-nuevo'
 
@@ -112,7 +113,7 @@ export function PantallaDelProblema({ problema, reintentar }: { problema: Proble
           )}
           {problema.tipo === 'ya_armado' && (
             <>
-              <Link href={`/evento/${encodeURIComponent(problema.portadaSlug)}?portada=1`} className={buttonClassName({ variant: 'commit', fullWidth: true })}>
+              <Link href={rutaDeLaPortadaParaRevisar(problema.portadaSlug)} className={buttonClassName({ variant: 'commit', fullWidth: true })}>
                 Ver la portada
               </Link>
               <Link href={`/organizador/${encodeURIComponent(problema.segundoSlug)}/jugadores?paso=preparar`} className={buttonClassName({ variant: 'nav', fullWidth: true })}>
