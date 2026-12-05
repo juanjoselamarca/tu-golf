@@ -151,3 +151,25 @@ export function ofrecerEntrarParaAnotar(
 ): boolean {
   return !userId && entradas.some(e => e.verEnVivo != null || e.iniciado)
 }
+
+/** `?anotar=1`: quien abre la portada viene de «Soy anotador» (entró para anotar). */
+export const PARAMETRO_VINO_A_ANOTAR = 'anotar'
+
+/** Adónde vuelve quien toca «Soy anotador» después de entrar: la portada, que sabe que vino a anotar. */
+export function rutaParaEntrarAAnotar(slugDelEvento: string): string {
+  return `/evento/${slugDelEvento}?${PARAMETRO_VINO_A_ANOTAR}=1`
+}
+
+/**
+ * ¿Se le dice «Con esta cuenta no anotas ningún grupo»? Solo a quien tocó «Soy anotador», entró y su cuenta no anota
+ * ninguna tarjeta en curso del evento (el organizador no lo dejó de anotador, o entró con otra cuenta). Sin el aviso
+ * la portada vuelve igual que antes de entrar, sin «Soy anotador» y sin «Anotar»: un callejón sin salida en el tee
+ * del 1. Al espectador con sesión que abre el link normal no se le dice nada.
+ */
+export function avisarQueNoAnota(
+  vinoAAnotar: boolean,
+  userId: string | null,
+  tarjetas: ReadonlyArray<TarjetaQueAnotaEnElEvento>,
+): boolean {
+  return vinoAAnotar && userId != null && tarjetas.length === 0
+}

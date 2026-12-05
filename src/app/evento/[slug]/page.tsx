@@ -17,7 +17,9 @@ import { fetchTarjetasQueAnoto, rutaDeLaTarjeta } from '@/lib/data/tournaments/t
 import { captureError } from '@/lib/error-tracking'
 import { pantallasDeLasTarjetas } from '@/lib/torneo/pantalla-de-la-salida'
 import { esFalloTransitorioDeAuth } from '@/lib/auth/fallo-transitorio-auth'
-import { destinoDirectoDelAnotador, PARAMETRO_VER_PORTADA, type TarjetaQueAnotaEnElEvento } from '@/golf/torneo/entrada-del-evento'
+import {
+  destinoDirectoDelAnotador, PARAMETRO_VER_PORTADA, PARAMETRO_VINO_A_ANOTAR, type TarjetaQueAnotaEnElEvento,
+} from '@/golf/torneo/entrada-del-evento'
 import { PortadaDosFormatos, type QuienMira } from '@/components/torneo/PortadaDosFormatos'
 
 export const dynamic = 'force-dynamic'
@@ -54,10 +56,13 @@ export default async function EventoPage(props: {
     createClient().then(supabase => fetchPrimerasSalidas(supabase, [evento.primero.id, evento.segundo.id])),
   ])
   // El anotador cae directo en su tarjeta: el mismo link para todos, cero toques para quien anota.
-  const pideLaPortada = (await props.searchParams)?.[PARAMETRO_VER_PORTADA] != null
+  const parametros = await props.searchParams
+  const pideLaPortada = parametros?.[PARAMETRO_VER_PORTADA] != null
   const destino = destinoDirectoDelAnotador(quien.tarjetas, pideLaPortada, [evento.primero, evento.segundo])
   if (destino) redirect(destino)
-  return <PortadaDosFormatos evento={evento} ahora={new Date()} quien={quien} salidas={Object.fromEntries(salidas)} />
+  // Viene de «Soy anotador» y su cuenta no anota nada: la portada se lo dice (si no, vuelve igual que antes de entrar).
+  const vinoAAnotar = parametros?.[PARAMETRO_VINO_A_ANOTAR] != null
+  return <PortadaDosFormatos evento={evento} ahora={new Date()} quien={{ ...quien, vinoAAnotar }} salidas={Object.fromEntries(salidas)} />
 }
 
 /**
@@ -67,7 +72,7 @@ export default async function EventoPage(props: {
  */
 async function quienMira(...torneos: Array<{ id: string; slug: string }>): Promise<QuienMira> {
   const supabase = await createClient()
-  let user: { id: string } | null = null
+  let user: { id: string; email?: string | null } | null = null
   try {
     const { data, error } = await supabase.auth.getUser()
     if (error && esFalloTransitorioDeAuth(error)) {
@@ -90,7 +95,7 @@ async function quienMira(...torneos: Array<{ id: string; slug: string }>): Promi
         grupos: pantalla.map(t => t.torneo!.grupo),
         href: rutaDeLaTarjeta(pantalla[0].codigo),
       }))
-    return { userId: user.id, tarjetas, sinLecturaDeTarjetas: false }
+    return { userId: user.id, tarjetas, sinLecturaDeTarjetas: false, email: user.email ?? null }
   } catch (error) {
     void captureError(error, { context: 'evento.portada.tarjetas_que_anoto', userId: user.id })
     return { userId: user.id, tarjetas: [], sinLecturaDeTarjetas: true }

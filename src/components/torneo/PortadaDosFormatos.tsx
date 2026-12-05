@@ -21,7 +21,8 @@ import { SelloDelEvento } from '@/components/torneo/CabeceraDelEvento'
 import { StatusChip } from '@/components/torneo/TorneoHeader'
 import { MarcadorDeLaCopaEnVivo } from '@/components/torneo/MarcadorDeLaCopaEnVivo'
 import {
-  entradaDelTorneo, ofrecerEntrarParaAnotar, textoParaSeguirElEvento, type AccionDeLaEntrada, type EntradaDelTorneo, type TarjetaQueAnotaEnElEvento,
+  avisarQueNoAnota, entradaDelTorneo, ofrecerEntrarParaAnotar, rutaParaEntrarAAnotar, textoParaSeguirElEvento,
+  type AccionDeLaEntrada, type EntradaDelTorneo, type TarjetaQueAnotaEnElEvento,
 } from '@/golf/torneo/entrada-del-evento'
 import { canchaDelTorneo, type EventoDosFormatos, type TorneoDelEvento } from '@/lib/data/torneos-dos-formatos'
 
@@ -32,12 +33,19 @@ export interface QuienMira {
   tarjetas: TarjetaQueAnotaEnElEvento[]
   /** No se pudo leer si anota: la portada lo dice en vez de esconder su botón sin aviso. */
   sinLecturaDeTarjetas: boolean
+  /** Viene de «Soy anotador» (`?anotar=1`): si su cuenta no anota nada, la portada se lo dice. */
+  vinoAAnotar?: boolean
+  /** El correo de la cuenta con la que entró: «Entraste como …» le deja ver si se equivocó de cuenta. */
+  email?: string | null
 }
 
 export const COPY_ENTRAR_PARA_ANOTAR = 'Soy anotador'
 export const COPY_COMPARTIR_EVENTO = 'Compartir'
 export const COPY_SIN_LECTURA_DE_TARJETAS = 'No pudimos revisar si anotas un grupo.'
 export const COPY_REINTENTAR = 'Reintentar'
+export const COPY_NO_ANOTAS = 'Con esta cuenta no anotas ningún grupo.'
+export const COPY_PIDE_SER_ANOTADOR = 'Pídele al organizador que te deje de anotador de tu grupo.'
+export const COPY_REVISAR_DE_NUEVO = 'Revisar de nuevo'
 
 const SIN_SESION: QuienMira = { userId: null, tarjetas: [], sinLecturaDeTarjetas: false }
 
@@ -211,6 +219,24 @@ export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION, salidas 
           </div>
         )}
 
+        {/* Tocó «Soy anotador», entró y su cuenta no anota nada: se le dice por qué no ve «Anotar» y qué hacer. */}
+        {!quien.sinLecturaDeTarjetas && avisarQueNoAnota(quien.vinoAAnotar === true, quien.userId, quien.tarjetas) && (
+          <div
+            role="status"
+            style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '16px', padding: '16px', borderRadius: '16px', border: '1px solid var(--border-md)', background: 'var(--bg-surface)' }}
+            data-testid="portada-no-anotas"
+          >
+            <p style={{ margin: 0, fontSize: '16px', fontWeight: 600, color: 'var(--text)' }}>{COPY_NO_ANOTAS}</p>
+            <p style={{ margin: 0, fontSize: '15px', lineHeight: 1.45, color: 'var(--text-2)', overflowWrap: 'anywhere' }}>
+              {quien.email ? `Entraste como ${quien.email}. ` : null}{COPY_PIDE_SER_ANOTADOR}
+            </p>
+            {/* <a> y no <Link>: relee de verdad; cuando el organizador lo asigne, este toque lo deja en su tarjeta. */}
+            <a href={rutaParaEntrarAAnotar(evento.slug)} className={buttonClassName({ variant: 'nav', size: 'lg', fullWidth: true })} data-testid="portada-revisar-de-nuevo">
+              {COPY_REVISAR_DE_NUEVO}
+            </a>
+          </div>
+        )}
+
         <nav aria-label="Torneos del evento" style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '24px' }}>
           {torneos.map(({ torneo, entrada }) => (
             <div key={torneo.id} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
@@ -255,7 +281,7 @@ export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION, salidas 
         {!quien.sinLecturaDeTarjetas && ofrecerEntrarParaAnotar(quien.userId, torneos.map(t => t.entrada)) && (
           <p style={{ margin: '24px 0 0' }}>
             <Link
-              href={loginUrl(`/evento/${evento.slug}`)}
+              href={loginUrl(rutaParaEntrarAAnotar(evento.slug))}
               className={buttonClassName({ variant: 'nav', size: 'lg', fullWidth: true })}
               data-testid="portada-entrar-para-anotar"
             >

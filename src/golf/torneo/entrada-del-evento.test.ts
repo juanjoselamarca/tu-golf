@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { entradaDelTorneo, etiquetaAnotar, ofrecerEntrarParaAnotar, type TorneoDeLaEntrada, destinoDirectoDelAnotador } from './entrada-del-evento'
+import {
+  entradaDelTorneo, etiquetaAnotar, ofrecerEntrarParaAnotar, type TorneoDeLaEntrada, destinoDirectoDelAnotador,
+  avisarQueNoAnota, rutaParaEntrarAAnotar,
+} from './entrada-del-evento'
 
 // 10-dic-2026 al mediodía en Chile (UTC-3).
 const DIA = new Date('2026-12-10T15:00:00Z')
@@ -144,5 +147,23 @@ describe('destinoDirectoDelAnotador', () => {
   it('con el Ryder cerrado y una tarjeta en el Padre-Hijo, va directo a la del Padre-Hijo', () => {
     const cerrado = [{ slug: 'lb-ryder', status: 'closed' }, { slug: 'lb-ph', status: 'in_progress' }]
     expect(destinoDirectoDelAnotador([t('/a'), { torneoSlug: 'lb-ph', grupos: ['P1'], href: '/ph' }], false, cerrado)).toBe('/ph')
+  })
+})
+
+describe('avisarQueNoAnota («Soy anotador» → entró → su cuenta no anota nada)', () => {
+  it('vino a anotar, con sesión y sin tarjetas: se le dice', () => {
+    expect(avisarQueNoAnota(true, 'u1', [])).toBe(true)
+  })
+  it('espectador con sesión que abre el link normal: nada', () => {
+    expect(avisarQueNoAnota(false, 'u1', [])).toBe(false)
+  })
+  it('vino a anotar y anota alguna tarjeta: nada (ve su «Anotar»)', () => {
+    expect(avisarQueNoAnota(true, 'u1', [TARJETA, OTRA])).toBe(false)
+  })
+  it('sin sesión (abrió un link con ?anotar=1 reenviado): nada, sigue viendo «Soy anotador»', () => {
+    expect(avisarQueNoAnota(true, null, [])).toBe(false)
+  })
+  it('la vuelta de «Soy anotador» lleva el parámetro', () => {
+    expect(rutaParaEntrarAAnotar('lb-open-x')).toBe('/evento/lb-open-x?anotar=1')
   })
 })
