@@ -54,6 +54,37 @@ describe('closeTournament', () => {
     expect(tournaments.update).toHaveBeenCalledWith({ status: 'closed' })
   })
 
+  // Carrera con «Reabrir» de una tarjeta (revisión 4-dic): reabierta entre finalizar las tarjetas y marcar el torneo.
+  it('tras marcar el torneo cerrado, barre las tarjetas que quedaron en curso (después, no antes)', async () => {
+    const rounds = makeBuilder({ error: null })
+    const groups = makeBuilder({ data: [{ ronda_libre_id: 'r1' }], error: null })
+    const primera = makeBuilder({ data: [], error: null })
+    const barrido = makeBuilder({ error: null })
+    const tournaments = makeBuilder({ error: null })
+    const cola = [primera, barrido]
+    mockFrom.mockImplementation((table: string) => table === 'rondas_libres'
+      ? cola.shift()
+      : ({ rounds, tournament_groups: groups, tournaments } as Record<string, unknown>)[table])
+
+    await closeTournament(mockSupabase, 't1')
+
+    expect(barrido.update).toHaveBeenCalledWith({ estado: 'finalizada' })
+    expect(barrido.in).toHaveBeenCalledWith('id', ['r1'])
+    expect(barrido.eq).toHaveBeenCalledWith('estado', 'en_curso')
+    expect(tournaments.update.mock.invocationCallOrder[0]).toBeLessThan(barrido.update.mock.invocationCallOrder[0])
+    expect(primera.update.mock.invocationCallOrder[0]).toBeLessThan(tournaments.update.mock.invocationCallOrder[0])
+  })
+
+  it('si el barrido falla, se reporta y el cierre sigue hasta el historial (el torneo ya quedó cerrado)', async () => {
+    const cola = [makeBuilder({ data: [], error: null }), makeBuilder({ error: { message: 'barrido' } })]
+    mockFrom.mockImplementation((table: string) => table === 'rondas_libres'
+      ? cola.shift()
+      : ({ rounds: makeBuilder({ error: null }), tournament_groups: makeBuilder({ data: [{ ronda_libre_id: 'r1' }], error: null }), tournaments: makeBuilder({ error: null }) } as Record<string, unknown>)[table])
+    await closeTournament(mockSupabase, 't1')
+    expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ context: 'torneo.cierre.barrido-tarjetas' }))
+    expect(start).toHaveBeenCalledTimes(1)
+  })
+
   it('no toca rondas_libres si el torneo no tiene grupos materializados', async () => {
     const rounds = makeBuilder({ error: null })
     const groups = makeBuilder({ data: [], error: null })

@@ -110,6 +110,19 @@ export async function closeTournament(
   // 3. Marcar el torneo cerrado (último — ver orden defensivo arriba).
   await setStatus(supabase, id, 'closed')
 
+  // 3b. Barrido tras cerrar: una tarjeta que el organizador reabrió entre el paso 2 y el 3 (`reabrirTarjetaDelGrupo`
+  // leyó el torneo todavía en juego) vuelve a finalizada. Con la relectura de allá, ningún orden deja un torneo
+  // cerrado con una tarjeta que acepta golpes: lo reabierto antes de este barrido lo cierra él; lo de después, ella.
+  if (rondaIds.length > 0) {
+    const { error: bErr } = await supabase
+      .from('rondas_libres')
+      .update({ estado: RONDA_FINALIZADA })
+      .in('id', rondaIds)
+      .eq('estado', RONDA_EN_CURSO)
+    // El torneo ya quedó cerrado: un barrido que falla se reporta, pero no corta el historial del cierre.
+    if (bErr) void captureError(new Error(bErr.message), { context: 'torneo.cierre.barrido-tarjetas', meta: { tournamentId: id } })
+  }
+
   // 4. Historial: después del cierre, para que nunca lo bloquee.
   const ids = ((cerradas ?? []) as Array<{ id: string }>).map(r => r.id)
   await start(historialDelCierre, [id, ids]).catch((e: unknown) => {
