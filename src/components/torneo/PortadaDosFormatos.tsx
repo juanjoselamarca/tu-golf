@@ -52,7 +52,7 @@ export function copyTarjetaAlIniciar(torneo: string | null): string {
     : 'Tu tarjeta aparece cuando el organizador inicie el torneo.'
 }
 export function copyPideSerAnotadorEn(torneo: string): string {
-  return `Si anotas en ${torneo}, pídele al organizador que te deje de anotador de tu grupo.`
+  return `Si anotas en ${torneo}, ${COPY_PIDE_SER_ANOTADOR.charAt(0).toLowerCase()}${COPY_PIDE_SER_ANOTADOR.slice(1)}`
 }
 export const COPY_REVISAR_DE_NUEVO = 'Revisar de nuevo'
 
@@ -245,12 +245,13 @@ export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION, salidas 
             <p style={{ margin: 0, fontSize: '16px', fontWeight: 600, color: 'var(--text)' }}>
               {aviso.tipo === 'todavia' ? COPY_TODAVIA_NO_ANOTAS : COPY_NO_ANOTAS}
             </p>
+            {/* Primero lo urgente: quien anota el torneo en juego está en el tee; el del que falta tiene tiempo. */}
             <p style={{ margin: 0, fontSize: '15px', lineHeight: 1.45, color: 'var(--text-2)', overflowWrap: 'anywhere' }}>
               {quien.email ? `Entraste como ${quien.email}. ` : null}
-              {aviso.tipo === 'todavia' ? copyTarjetaAlIniciar(aviso.torneo) : COPY_PIDE_SER_ANOTADOR}
+              {aviso.tipo === 'no_anota' ? COPY_PIDE_SER_ANOTADOR : aviso.enJuego ? copyPideSerAnotadorEn(aviso.enJuego) : copyTarjetaAlIniciar(aviso.torneo)}
             </p>
             {aviso.tipo === 'todavia' && aviso.enJuego && (
-              <p style={{ margin: 0, fontSize: '15px', lineHeight: 1.45, color: 'var(--text-2)' }}>{copyPideSerAnotadorEn(aviso.enJuego)}</p>
+              <p style={{ margin: 0, fontSize: '15px', lineHeight: 1.45, color: 'var(--text-2)', overflowWrap: 'anywhere' }}>{copyTarjetaAlIniciar(aviso.torneo)}</p>
             )}
             {/* <a> y no <Link>: relee de verdad; cuando el organizador lo asigne, este toque lo deja en su tarjeta. */}
             <a href={rutaParaEntrarAAnotar(evento.slug)} className={buttonClassName({ variant: 'nav', size: 'lg', fullWidth: true })} data-testid="portada-revisar-de-nuevo">
