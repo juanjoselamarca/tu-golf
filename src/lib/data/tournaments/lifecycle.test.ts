@@ -227,13 +227,35 @@ describe('reabrirTarjetaDelGrupo', () => {
   it('reabre SOLO la ronda libre del grupo, si estaba finalizada, buscando el grupo con su torneo', async () => {
     const grupo = makeBuilder({ data: { ronda_libre_id: 'r1' }, error: null })
     const update = makeBuilder({ data: [{ id: 'r1' }], error: null })
-    tablasEnCola({ tournament_groups: [grupo], rondas_libres: [update] })
+    tablasEnCola({ tournament_groups: [grupo], rondas_libres: [update], tournaments: [makeBuilder({ data: { status: 'in_progress' }, error: null })] })
     await expect(reabrirTarjetaDelGrupo(mockSupabase, 't1', 'g1')).resolves.toBe('reabierta')
     expect(grupo.eq).toHaveBeenCalledWith('id', 'g1')
     expect(grupo.eq).toHaveBeenCalledWith('tournament_id', 't1')
     expect(update.update).toHaveBeenCalledWith({ estado: 'en_curso' })
     expect(update.in).toHaveBeenCalledWith('id', ['r1'])
     expect(update.eq).toHaveBeenCalledWith('estado', 'finalizada')
+  })
+
+  it.each(['closed', 'official'])('carrera con el cierre: si el torneo quedó %s mientras se reabría, la tarjeta vuelve a finalizada', async (status) => {
+    const vuelta = makeBuilder({ error: null })
+    tablasEnCola({
+      tournament_groups: [makeBuilder({ data: { ronda_libre_id: 'r1' }, error: null })],
+      rondas_libres: [makeBuilder({ data: [{ id: 'r1' }], error: null }), vuelta],
+      tournaments: [makeBuilder({ data: { status }, error: null })],
+    })
+    await expect(reabrirTarjetaDelGrupo(mockSupabase, 't1', 'g1')).resolves.toBe('torneo_cerrado')
+    expect(vuelta.update).toHaveBeenCalledWith({ estado: 'finalizada' })
+    expect(vuelta.eq).toHaveBeenCalledWith('id', 'r1')
+    expect(vuelta.eq).toHaveBeenCalledWith('estado', 'en_curso')
+  })
+
+  it('carrera con el cierre: si la vuelta a finalizada falla, lanza (no responde éxito)', async () => {
+    tablasEnCola({
+      tournament_groups: [makeBuilder({ data: { ronda_libre_id: 'r1' }, error: null })],
+      rondas_libres: [makeBuilder({ data: [{ id: 'r1' }], error: null }), makeBuilder({ error: { message: 'no volvió' } })],
+      tournaments: [makeBuilder({ data: { status: 'closed' }, error: null })],
+    })
+    await expect(reabrirTarjetaDelGrupo(mockSupabase, 't1', 'g1')).rejects.toThrow('no volvió')
   })
 
   it('idempotente: con la tarjeta ya en curso no escribe nada y dice ya_en_curso', async () => {

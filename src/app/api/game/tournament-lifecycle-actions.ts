@@ -111,6 +111,9 @@ export async function reopenTournamentAction(
   return NextResponse.json({ success: true, status: 'in_progress' })
 }
 
+/** Reabrir una tarjeta con el torneo cerrado (al pedirlo, o porque se cerró mientras se reabría): mismo aviso. */
+const TORNEO_CERRADO_REABRE_PRIMERO = 'El torneo está cerrado. Reabre el torneo primero.'
+
 /**
  * Reabre UNA tarjeta finalizada (la de un grupo) con el torneo en juego, para corregir un hoyo sin reabrir las demás.
  * Solo el organizador (403) y solo con el torneo en juego (409; cerrado: primero se reabre el torneo). 404 si el grupo
@@ -127,7 +130,7 @@ export async function reopenTarjetaAction(
   if (status !== 'in_progress') {
     return NextResponse.json({
       error: status === 'closed'
-        ? 'El torneo está cerrado. Reabre el torneo primero.'
+        ? TORNEO_CERRADO_REABRE_PRIMERO
         : 'Solo se puede reabrir una tarjeta con el torneo en juego.',
     }, { status: 409 })
   }
@@ -141,6 +144,9 @@ export async function reopenTarjetaAction(
   } catch (e) {
     captureGameError('reopen_tarjeta', e, { tournamentId, grupoId })
     return NextResponse.json({ error: 'No se pudo reabrir la tarjeta. Intenta de nuevo.' }, { status: 500 })
+  }
+  if (resultado === 'torneo_cerrado') {
+    return NextResponse.json({ error: TORNEO_CERRADO_REABRE_PRIMERO }, { status: 409 })
   }
   if (resultado === 'sin_tarjeta') {
     return NextResponse.json({ error: 'Esa tarjeta no es de este torneo.', code: CODIGO_TARJETA_NO_ENCONTRADA }, { status: 404 })

@@ -173,9 +173,10 @@ async function reabrirRondasLibres(supabase: SupabaseClient, rondaIds: readonly 
 
 /**
  * Qué pasó al reabrir la tarjeta de un grupo: `reabierta`; `ya_en_curso` (no estaba finalizada: un doble toque o un
- * reintento tras «Sin señal», no se escribió nada); `sin_tarjeta` (el grupo no es de ese torneo, o no tiene tarjeta).
+ * reintento tras «Sin señal», no se escribió nada); `sin_tarjeta` (el grupo no es de ese torneo, o no tiene tarjeta);
+ * `torneo_cerrado` (el torneo dejó de estar en juego mientras se reabría: la tarjeta volvió a quedar finalizada).
  */
-export type ResultadoReabrirTarjeta = 'reabierta' | 'ya_en_curso' | 'sin_tarjeta'
+export type ResultadoReabrirTarjeta = 'reabierta' | 'ya_en_curso' | 'sin_tarjeta' | 'torneo_cerrado'
 
 /**
  * Reabre SOLO la tarjeta (ronda libre) de un grupo del torneo, para corregirla con el torneo en juego sin reabrir las
@@ -198,7 +199,25 @@ export async function reabrirTarjetaDelGrupo(
   if (!rondaId) return 'sin_tarjeta'
 
   const reabiertas = await reabrirRondasLibres(supabase, [rondaId])
-  if (reabiertas.length > 0) return 'reabierta'
+  if (reabiertas.length > 0) {
+    // Carrera con el cierre (`closeTournament` finaliza las tarjetas y recién después marca el torneo, y el cierre
+    // automático puede caer justo acá): un torneo cerrado no puede quedar con una tarjeta que acepta golpes. Se relee
+    // el torneo DESPUÉS de escribir; si ya no está en juego, la tarjeta vuelve a finalizada.
+    const { data: torneo, error: tErr } = await supabase
+      .from('tournaments')
+      .select('status')
+      .eq('id', tournamentId)
+      .maybeSingle()
+    if (tErr) throw new Error(tErr.message)
+    if ((torneo as { status: string } | null)?.status === 'in_progress') return 'reabierta'
+    const { error: vErr } = await supabase
+      .from('rondas_libres')
+      .update({ estado: RONDA_FINALIZADA })
+      .eq('id', rondaId)
+      .eq('estado', RONDA_EN_CURSO)
+    if (vErr) throw new Error(vErr.message)
+    return 'torneo_cerrado'
+  }
 
   // Nada que reabrir: ya estaba en curso, o la ronda ya no está.
   const { data: ronda, error: rErr } = await supabase
