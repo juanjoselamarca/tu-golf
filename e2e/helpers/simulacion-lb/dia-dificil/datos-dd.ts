@@ -46,14 +46,15 @@ type Golpe = number | 'gana-a' | 'gana-b'
  *  M1 mixto: Junior 1 UP con la tabla DAMAS de Carla (con la de VARONES sería 2 UP: el hoyo 1 lo discrimina).
  *  M2 WD: Benja se retira tras el 3 (iba 1 arriba); Pedro gana dados el 4 al 7 → Senior 3&2.
  *  M3: Senior 1 UP (hoyo 9: 6 contra 5). La corrección del comité deja el 9 en 5 → AS.
- *  M4: Junior 5&4.
+ *  M4: Junior 4&3 (hoyo 4 = 6: la carrera toca «par 5» y el anotador lo deja en 6; si el golpe apartado se reenvía al
+ *  finalizar, la base queda en 5 y se ve).
  * Copa inicial: Junior 2 – Senior 2 (empatada). Tras corregir M3: Junior 2,5 – Senior 1,5.
  */
 export const TARJETAS_DD: Record<string, { junior: Golpe[]; senior: Golpe[] }> = {
   M1: { junior: [4, 4, 3, 5, 3, 3, 4, 5, 5], senior: [5, 5, 4, 5, 5, 3, 5, 5, 7] },
   M2: { junior: [4, 4, 3, 'gana-b', 'gana-b', 'gana-b', 'gana-b', 'gana-b', 'gana-b'], senior: [5, 4, 3, 'gana-b', 'gana-b', 'gana-b', 'gana-b', 'gana-b', 'gana-b'] },
   M3: { junior: [4, 5, 4, 5, 4, 3, 4, 4, 6], senior: [4, 5, 4, 5, 4, 3, 4, 4, 5] },
-  M4: { junior: [4, 4, 3, 5, 4, 3, 4, 4, 5], senior: [5, 5, 4, 6, 5, 3, 5, 5, 6] },
+  M4: { junior: [4, 4, 3, 6, 4, 3, 4, 4, 5], senior: [5, 5, 4, 6, 5, 3, 5, 5, 6] },
 }
 /** Hoyo que corrige el comité en M3 después de finalizar, y el número bueno. */
 export const CORRECCION_M3 = { hoyo: 9, mal: 6, bien: 5 }

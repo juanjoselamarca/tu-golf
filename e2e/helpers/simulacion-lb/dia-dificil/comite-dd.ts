@@ -117,10 +117,14 @@ async function tomarTarjeta(org: Page, b: Bitacora, ev: Evento, grupo: string, r
   const hoja = org.getByRole('dialog', { name: `Quién anota ${grupo}` })
   await hoja.getByRole('button', { name: /^Tomar la tarjeta/ }).first().click()
   await hoja.getByRole('button', { name: /^Tomar la tarjeta/ }).last().click()
-  await hoja.getByRole('heading', { name: /^Listo/ }).waitFor({ timeout: 20_000 })
-  await org.waitForTimeout(700) // «Cerrar» ignora los toques de los primeros 500 ms (anti toque fantasma)
-  await hoja.getByRole('button', { name: 'Cerrar', exact: true }).last().click()
-  await hoja.waitFor({ state: 'hidden', timeout: 10_000 })
+  // La hoja confirma con «Listo…» o se cierra sola; en ambos casos la tarjeta queda «Anotas tú».
+  const listo = hoja.getByRole('heading', { name: /^Listo/ })
+  await Promise.race([listo.waitFor({ timeout: 20_000 }), hoja.waitFor({ state: 'hidden', timeout: 20_000 })]).catch(() => {})
+  if (await listo.isVisible()) {
+    await org.waitForTimeout(700) // «Cerrar» ignora los toques de los primeros 500 ms (anti toque fantasma)
+    await hoja.getByRole('button', { name: 'Cerrar', exact: true }).last().click()
+  } else if (await hoja.isVisible()) await org.keyboard.press('Escape')
+  await hoja.waitFor({ state: 'hidden', timeout: 10_000 }).catch(() => {})
   const anotar = org.locator('li').filter({ hasText: grupo }).getByRole('link', { name: 'Anotar', exact: true })
   await anotar.waitFor({ timeout: 20_000 })
   await anotar.click()

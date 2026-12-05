@@ -269,8 +269,12 @@ export async function jugarSalida2(browser: Browser, b: Bitacora, ev: Evento, ad
         else if (enBase == null && !vacia) b.hallazgo({ sev: 'P0', rol, que: `Carrera traspaso/golpe: la pantalla muestra el golpe pero la base no lo tiene (pérdida silenciosa). ${linea}`, evidencia: `${fotoBase}-carrera-vuelta.png` })
         else if (enBase == null) b.hallazgo({ sev: 'P2', rol, que: `Carrera traspaso/golpe: el golpe tocado justo cuando el comité pasaba la tarjeta se perdió, aunque al volver se ve vacío (hay que anotarlo de nuevo). ${linea}`, evidencia: `${fotoBase}-carrera-vuelta.png` })
         else paso('carrera: el golpe quedó una vez, ni perdido ni duplicado')
-        if (vacia) await anotarGolpes(fila, TARJETAS_DD[m4.id].junior[h] as number, PAR_LEONES[h], cont)
-        else if ((TARJETAS_DD[m4.id].junior[h] as number) !== PAR_LEONES[h]) throw new Error('la tarjeta de M4 pide otro número en el 4')
+        // El número bueno es otro (6): si el golpe apartado de la carrera (5) se reenvía después, pisa al bueno.
+        const bueno = TARJETAS_DD[m4.id].junior[h] as number
+        if (vacia) await anotarGolpes(fila, bueno, PAR_LEONES[h], cont)
+        else if (bueno !== PAR_LEONES[h]) await anotarGolpes(fila, bueno, PAR_LEONES[h], cont, PAR_LEONES[h])
+        const quedo = await esperarEnBase(admin, ids, ev.slugRyder, m4.grupo, m4.junior, hoyo, bueno, 15_000)
+        paso(`carrera: el anotador deja el hoyo ${hoyo} de ${primerNombreDD(m4.junior)} en ${bueno}; base ${quedo}`)
         await anotarHoyo(p, m4, h, cont, 'senior')
       } else {
         for (const m of [m3, m4]) if (abiertos.has(m.id) && h < fin[m.id]) await anotarHoyo(p, m, h, cont)
@@ -284,6 +288,9 @@ export async function jugarSalida2(browser: Browser, b: Bitacora, ev: Evento, ad
         const sigue = p.url().includes('/score-grupo') && (await zonaMatch(p, m3.grupo).isVisible())
         await foto(p, `${fotoBase}-M4-doble-finalizar`)
         const errores = b.red.slice(rojoAntes).filter((r) => r.rol.startsWith('anotador-salida-2'))
+        const h4 = (await golpesEnBase(admin, ids, ev.slugRyder, m4.grupo, m4.junior))['4']
+        paso(`tras finalizar M4: hoyo 4 de ${primerNombreDD(m4.junior)} en base = ${h4} (anotado ${TARJETAS_DD[m4.id].junior[3]}, tocado en la carrera ${PAR_LEONES[3]})`)
+        if (Number(h4) !== TARJETAS_DD[m4.id].junior[3]) b.hallazgo({ sev: 'P0', rol, que: `Carrera traspaso/golpe: al finalizar, el hoyo 4 de ${primerNombreDD(m4.junior)} quedó en ${h4} y no en el ${TARJETAS_DD[m4.id].junior[3]} que dejó el anotador: el golpe apartado de la carrera se reenvió y pisó la corrección`, evidencia: `${fotoBase}-M4-doble-finalizar.png`, donde: 'score-grupo/hooks/apartados-del-envio.ts:10-19 (golpesAReintentar)' })
         paso(`doble «Finalizar» en M4: finalizado ${ok}, M3 sigue en pantalla ${sigue}, respuestas 4xx/5xx ${JSON.stringify(errores)}`)
         if (!ok || !sigue) b.hallazgo({ sev: 'P0', rol, que: `Doble toque en «Finalizar» de ${m4.grupo}: finalizado=${ok}, sigue la salida con ${m3.grupo}=${sigue}`, evidencia: `${fotoBase}-M4-doble-finalizar.png` })
         if (errores.length) b.hallazgo({ sev: 'P2', rol, que: `Doble toque en «Finalizar» de ${m4.grupo} dispara respuestas de error: ${JSON.stringify(errores).slice(0, 200)}`, evidencia: `${fotoBase}-M4-doble-finalizar.png` })
