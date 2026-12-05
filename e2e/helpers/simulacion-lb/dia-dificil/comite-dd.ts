@@ -1,0 +1,213 @@
+import type { Browser, Page } from '@playwright/test'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { Bitacora, evidenciaDir, foto, nuevoContexto, type Evento } from '../base'
+import { anotarGolpes, irAPaso } from '../comun'
+import { PAR_LEONES } from '../oraculo'
+import { CORRECCION_M3, esperadoDD, MATCHES_DD, matchDD } from './datos-dd'
+import { filaDe, golpesEnBase, hoyoActual, zonaMatch, type ResultadoSalida1 } from './salidas-dd'
+
+/**
+ * Lo del comité y los espectadores en el día difícil: el match finalizado con el torneo en juego (caso 3a), la copa
+ * empatada antes y después de cerrar (caso 1), reabrir y corregir (caso 3b) y el punto de golpe del match mixto contra
+ * la API y el oráculo (caso 5).
+ */
+
+type ApiMatch = { grupo: string; a: { nombre: string; lado: 'A' | 'B' }; b: { nombre: string; lado: 'A' | 'B' }; estado: string; marcador: string; lider: 'a' | 'b' | null; jugados: number; hoyos: Array<{ numero: number; recibeA: number; recibeB: number }> }
+type ApiCopa = { lados: Record<'A' | 'B', { nombre: string }>; marcador: { oficial: Record<'A' | 'B', number>; proyectado: Record<'A' | 'B', number>; decidida: 'A' | 'B' | 'empate' | null; virtual: 'A' | 'B' | 'empate' | null }; matches: ApiMatch[] }
+const normMarcador = (x: string) => x.replace(/\s+/g, '').replace(/^A\/?S$|^All ?Square$|^Empatado$/i, 'AS').toUpperCase()
+
+export async function leerCopa(page: Page, slug: string, etiqueta: string): Promise<ApiCopa | null> {
+  const r = await page.request.get(`/api/torneo/${slug}/live`)
+  const j = await r.json().catch(() => null)
+  writeFileSync(join(evidenciaDir(), `api-${etiqueta}.json`), JSON.stringify(j, null, 2))
+  return (j?.copa ?? null) as ApiCopa | null
+}
+
+/** Caso 3a: con el torneo en juego, ¿qué ofrece «Tarjetas» para un match ya finalizado? */
+export async function matchFinalizadoEnJuego(org: Page, b: Bitacora, ev: Evento, grupo: string) {
+  await org.goto(`/organizador/${ev.slugRyder}/scoring`)
+  const fila = org.locator('li').filter({ hasText: grupo })
+  await fila.first().waitFor({ timeout: 30_000 })
+  await foto(org, 'dd-30-tarjetas-con-match-finalizado')
+  const botones = await fila.first().locator('a, button').evaluateAll((els) => els.map((e) => (e.getAttribute('aria-label') || e.textContent || '').trim()))
+  b.log(`organizador: con el torneo en juego, ${grupo} (finalizado) ofrece: ${JSON.stringify(botones)}`)
+  const corrige = botones.some((t) => /Cambiar anotador|Anotar|Reabrir|Corregir|Editar/i.test(t))
+  if (!corrige) {
+    b.hallazgo({
+      sev: 'P1', rol: 'organizador',
+      que: `Con el torneo en juego no hay camino para corregir un match finalizado (${grupo}): «Tarjetas» solo ofrece ${JSON.stringify(botones)}. No hay «Reabrir match» ni «Corregir»; «Cambiar anotador» desaparece al cerrarse la tarjeta. El único camino es «Cerrar torneo» → «Reabrir torneo», que finaliza de golpe los matches que siguen en juego.`,
+      evidencia: 'dd-30-tarjetas-con-match-finalizado.png',
+      donde: 'src/app/organizador/[slug]/scoring/components/TarjetasDeGrupo.tsx:55-76 (cambiable exige admiteCambioDeAnotador → tarjetaEnCurso, src/lib/data/tournaments/tarjetas-de-grupo.ts:76); closeTournament finaliza todas las rondas_libres (src/lib/data/tournaments/lifecycle.ts:91)',
+    })
+  }
+  // «Ver tarjeta»: lo que ve el comité de un match cerrado.
+  const ver = fila.first().getByRole('link', { name: 'Ver tarjeta' })
+  if (await ver.count()) {
+    await ver.click()
+    await org.waitForURL(/\/ronda-libre\//, { timeout: 30_000 })
+    await foto(org, 'dd-31-ver-tarjeta-finalizada')
+    const editables = await org.getByRole('button', { name: /^Anotar par \d|^\+$/ }).count()
+    b.log(`organizador: «Ver tarjeta» de ${grupo} → ${org.url()} con ${editables} controles de golpe`)
+  }
+}
+
+/** Caso 1: la copa empatada en la API, en el en vivo y en la ficha. `etiqueta`: momento (antes/despues-de-cerrar). */
+export async function copaEmpatada(browser: Browser, b: Bitacora, ev: Evento, etiqueta: string, debeSer: 'empate' | 'Junior') {
+  const ctx = await nuevoContexto(browser, b, `espectador-${etiqueta}`)
+  const p = await ctx.newPage()
+  try {
+    const copa = await leerCopa(p, ev.slugRyder, `copa-${etiqueta}`)
+    const ladoJ = copa?.lados.A.nombre === 'Junior' ? 'A' : 'B'
+    const decidida = copa?.marcador.decidida == null ? null : copa.marcador.decidida === 'empate' ? 'empate' : copa.lados[copa.marcador.decidida].nombre
+    const of = copa ? `J ${copa.marcador.oficial[ladoJ]} – S ${copa.marcador.oficial[ladoJ === 'A' ? 'B' : 'A']}` : '(sin copa)'
+    const textos: Record<string, string> = {}
+    for (const [k, url] of [['en-vivo', `/torneo/${ev.slugRyder}/en-vivo`], ['ficha', `/torneo/${ev.slugRyder}`]] as const) {
+      await p.goto(url)
+      const titular = debeSer === 'empate' ? p.getByText('Copa empatada', { exact: true }) : p.getByText(/Junior gana la copa/)
+      const visto = await titular.first().waitFor({ timeout: 20_000 }).then(() => true, () => false)
+      await foto(p, `dd-40-copa-${etiqueta}-${k}`)
+      const body = (await p.locator('body').innerText()).replace(/\s+/g, ' ')
+      writeFileSync(join(evidenciaDir(), `ui-copa-${etiqueta}-${k}.txt`), body)
+      textos[k] = visto ? 'OK' : `NO (${(body.match(/Copa[^.]{0,60}|[A-Za-z]+ gana[^.]{0,40}/)?.[0] ?? body.slice(0, 120))})`
+      if (!visto) b.hallazgo({ sev: debeSer === 'empate' ? 'P1' : 'P0', rol: 'espectador', que: `${etiqueta}: ${k} no dice «${debeSer === 'empate' ? 'Copa empatada' : 'Junior gana la copa'}» (API decidida=${decidida}, oficial ${of})`, evidencia: `dd-40-copa-${etiqueta}-${k}.png` })
+    }
+    b.log(`copa ${etiqueta}: API decidida=${decidida} oficial ${of} · en vivo ${textos['en-vivo']} · ficha ${textos.ficha}`)
+    if (decidida !== debeSer) b.hallazgo({ sev: 'P0', rol: 'oráculo', que: `${etiqueta}: la API da la copa ${decidida} (oficial ${of}); se esperaba ${debeSer}`, evidencia: `api-copa-${etiqueta}.json` })
+    return copa
+  } finally {
+    await ctx.close()
+  }
+}
+
+/** «Cerrar torneo» (pestaña Cierre) con su confirmación; espera a que el panel ofrezca «Reabrir torneo». */
+export async function cerrarTorneo(org: Page, b: Bitacora, ev: Evento, etiqueta: string): Promise<boolean> {
+  await org.goto(ev.ryder)
+  await irAPaso(org, 'Cierre')
+  const cerrar = org.getByRole('button', { name: 'Cerrar torneo', exact: true })
+  if (!(await cerrar.first().waitFor({ timeout: 20_000 }).then(() => true, () => false))) {
+    await foto(org, `dd-50-sin-cerrar-${etiqueta}`)
+    b.hallazgo({ sev: 'P1', rol: 'organizador', que: `${etiqueta}: el panel no ofrece «Cerrar torneo» con los 4 matches finalizados`, evidencia: `dd-50-sin-cerrar-${etiqueta}.png` })
+    return false
+  }
+  await foto(org, `dd-50-antes-de-cerrar-${etiqueta}`)
+  await cerrar.first().click()
+  await org.getByRole('dialog').getByRole('button', { name: 'Cerrar torneo', exact: true }).click()
+  const ok = await org.getByRole('button', { name: 'Reabrir torneo', exact: true }).first().waitFor({ timeout: 30_000 }).then(() => true, () => false)
+  await foto(org, `dd-51-cerrado-${etiqueta}`)
+  b.log(`organizador: cerrar torneo (${etiqueta}) → ${ok ? 'cerrado (ofrece Reabrir)' : 'sin «Reabrir torneo» a los 30 s'}`)
+  if (!ok) b.hallazgo({ sev: 'P1', rol: 'organizador', que: `${etiqueta}: tras «Cerrar torneo» el panel no muestra «Reabrir torneo» en 30 s`, evidencia: `dd-51-cerrado-${etiqueta}.png` })
+  return ok
+}
+
+/**
+ * Caso 3b: el comité corrige un hoyo de un match ya finalizado por el camino que existe: Reabrir torneo → Tarjetas →
+ * «Cambiar anotador» → «Tomar la tarjeta» → anotar el hoyo bueno → Finalizar match → Cerrar torneo.
+ */
+export async function corregirTrasFinalizar(org: Page, b: Bitacora, ev: Evento, admin: SupabaseClient, ids: Record<string, string>): Promise<boolean> {
+  const m3 = matchDD('M3')
+  const rol = 'organizador (corrección)'
+  await org.goto(ev.ryder)
+  await irAPaso(org, 'Cierre')
+  const reabrir = org.getByRole('button', { name: 'Reabrir torneo', exact: true }).first()
+  if (!(await reabrir.waitFor({ timeout: 20_000 }).then(() => true, () => false))) {
+    await foto(org, 'dd-60-sin-reabrir')
+    b.hallazgo({ sev: 'P1', rol, que: 'El torneo cerrado no ofrece «Reabrir torneo» en la pestaña Cierre', evidencia: 'dd-60-sin-reabrir.png' })
+    return false
+  }
+  await reabrir.click()
+  await org.getByRole('dialog').getByRole('button', { name: 'Reabrir torneo', exact: true }).click()
+  await org.getByRole('button', { name: 'Cerrar torneo', exact: true }).first().waitFor({ timeout: 30_000 })
+  await foto(org, 'dd-60-reabierto')
+  b.log(`${rol}: torneo reabierto`)
+
+  await org.goto(`/organizador/${ev.slugRyder}/scoring`)
+  const cambiar = org.getByRole('button', { name: `Cambiar anotador de ${m3.grupo}`, exact: true })
+  if (!(await cambiar.waitFor({ timeout: 30_000 }).then(() => true, () => false))) {
+    await foto(org, 'dd-61-tarjetas-reabierto')
+    b.hallazgo({ sev: 'P1', rol, que: `Con el torneo reabierto, «Tarjetas» no ofrece «Cambiar anotador» (ni otro camino) para corregir ${m3.grupo}`, evidencia: 'dd-61-tarjetas-reabierto.png' })
+    return false
+  }
+  await cambiar.click()
+  const hoja = org.getByRole('dialog', { name: `Quién anota ${m3.grupo}` })
+  await hoja.getByRole('button', { name: /^Tomar la tarjeta/ }).first().click()
+  await foto(org, 'dd-62-tomar-la-tarjeta')
+  await hoja.getByRole('button', { name: /^Tomar la tarjeta/ }).last().click()
+  await hoja.getByRole('heading', { name: /^Listo/ }).waitFor({ timeout: 20_000 })
+  await org.waitForTimeout(700) // «Cerrar» ignora los toques de los primeros 500 ms (anti toque fantasma)
+  await hoja.getByRole('button', { name: 'Cerrar', exact: true }).last().click()
+  await hoja.waitFor({ state: 'hidden', timeout: 10_000 })
+
+  const anotar = org.locator('li').filter({ hasText: m3.grupo }).getByRole('link', { name: 'Anotar', exact: true })
+  await anotar.waitFor({ timeout: 20_000 })
+  await anotar.click()
+  await org.waitForURL(/\/score-grupo/, { timeout: 30_000 })
+  const zona = zonaMatch(org, m3.grupo)
+  await zona.waitFor({ timeout: 30_000 })
+  await org.getByRole('status').filter({ hasText: 'Actualizando la tarjeta' }).waitFor({ state: 'hidden', timeout: 30_000 }).catch(() => {})
+  // Al hoyo a corregir por la fila de progreso.
+  const h = CORRECCION_M3.hoyo
+  if ((await hoyoActual(org)) !== h) await org.getByRole('button', { name: new RegExp(`^Hoyo ${h}\\b`) }).first().click()
+  await org.waitForFunction((n) => (document.querySelector('[aria-current="step"]')?.getAttribute('aria-label') ?? '').startsWith(`Hoyo ${n}`), h, { timeout: 15_000 })
+  await foto(org, 'dd-63-org-en-el-hoyo-a-corregir')
+  await anotarGolpes(filaDe(org, m3.junior, zona), CORRECCION_M3.bien, PAR_LEONES[h - 1], { n: 0 }, CORRECCION_M3.mal)
+  const t0 = Date.now()
+  let enBase: unknown
+  do { enBase = (await golpesEnBase(admin, ids, ev.slugRyder, m3.grupo, m3.junior))[String(h)]; if (Number(enBase) === CORRECCION_M3.bien) break; await org.waitForTimeout(1000) } while (Date.now() - t0 < 20_000)
+  await foto(org, 'dd-64-org-corregido')
+  b.log(`${rol}: hoyo ${h} de ${m3.junior} corregido ${CORRECCION_M3.mal}→${CORRECCION_M3.bien}; base ${enBase}`)
+  if (Number(enBase) !== CORRECCION_M3.bien) b.hallazgo({ sev: 'P0', rol, que: `La corrección del hoyo ${h} (${CORRECCION_M3.mal}→${CORRECCION_M3.bien}) no llegó a la base en 20 s (base ${enBase})`, evidencia: 'dd-64-org-corregido.png' })
+  const fin = zona.getByRole('button', { name: `Finalizar ${m3.grupo.toLowerCase()}`, exact: true })
+  if (await fin.waitFor({ timeout: 15_000 }).then(() => true, () => false)) {
+    await fin.click()
+    await org.getByRole('button', { name: 'Finalizar', exact: true }).click()
+    await zona.getByText('Match finalizado.').waitFor({ timeout: 20_000 }).catch(() => b.log(`${rol}: tras re-finalizar no se vio «Match finalizado.»`))
+  } else b.log(`${rol}: tras corregir no aparece «Finalizar ${m3.grupo.toLowerCase()}» (se cierra con el torneo)`)
+  await foto(org, 'dd-65-org-refinalizado')
+  return true
+}
+
+/** Caso 5 + oráculo: cada match contra la API (marcador, golpes por hoyo) y el punto de golpe de la pantalla del mixto. */
+export function compararDD(b: Bitacora, copa: ApiCopa | null, corregido: boolean, s1: ResultadoSalida1 | null) {
+  const e = esperadoDD(corregido)
+  const varones = esperadoDD(corregido, false)
+  writeFileSync(join(evidenciaDir(), `oraculo-${corregido ? 'corregido' : 'inicial'}.json`), JSON.stringify(e, (_, v) => (v instanceof Map ? Object.fromEntries(v) : v), 2))
+  if (!copa) { b.hallazgo({ sev: 'P0', rol: 'oráculo', que: 'La API en vivo no trae la copa' }); return }
+  const ok: string[] = []
+  for (const [k, m] of MATCHES_DD.entries()) {
+    const esp = e.matches[k]
+    const am = copa.matches.find((x) => x.grupo === m.grupo)
+    if (!am) { b.hallazgo({ sev: 'P0', rol: 'oráculo', que: `${m.id}: el match no está en la copa` }); continue }
+    const ganadorApi = am.lider ? copa.lados[am[am.lider].lado].nombre : null
+    const linea = `${m.id} oráculo ${esp.ganadorLado ?? 'AS'} ${esp.r.texto} · API ${ganadorApi ?? 'AS'} ${am.marcador} (${am.estado}, ${am.jugados} hoyos)`
+    if (normMarcador(am.marcador) !== normMarcador(esp.r.texto) || ganadorApi !== esp.ganadorLado) {
+      const conVarones = varones.matches[k]
+      const pista = m.id === 'M1' && normMarcador(am.marcador) === normMarcador(conVarones.r.texto) ? ' — coincide con la tabla de SI de VARONES: no usó la del que recibe (LB-22)' : ''
+      b.hallazgo({ sev: 'P0', rol: 'oráculo', que: `${m.id}: resultado distinto. ${linea}${pista}`, evidencia: 'api-*.json', donde: 'src/golf/' })
+    } else ok.push(linea)
+    if (am.estado !== 'cerrado') b.hallazgo({ sev: 'P1', rol: 'oráculo', que: `${m.id}: terminado pero «${am.estado}» en la copa`, evidencia: 'api-*.json' })
+  }
+  // Caso 5: hoyo a hoyo, golpes que recibe Carla (senior) en la API, en la pantalla del anotador y en el oráculo.
+  const m1 = MATCHES_DD[0], esp1 = e.matches[0]
+  const am1 = copa.matches.find((x) => x.grupo === m1.grupo)
+  if (am1) {
+    const ladoSenior = am1.a.nombre.startsWith('Carla') ? 'A' : 'B'
+    const filas: string[] = []
+    let difiere = false
+    for (let h = 1; h <= 9; h++) {
+      const hoyoApi = am1.hoyos.find((x) => x.numero === h)
+      const api = hoyoApi ? (ladoSenior === 'A' ? hoyoApi.recibeA : hoyoApi.recibeB) : null
+      const ora = esp1.golpesEn.get(h) ?? 0
+      const ui = s1?.golpesUi[h]?.senior ?? null
+      const uiJ = s1?.golpesUi[h]?.junior ?? 0
+      const bien = api === ora && (ui == null || ui === ora) && uiJ === 0
+      if (!bien) difiere = true
+      filas.push(`h${h}: oráculo ${ora} · API ${api} · pantalla ${ui}${uiJ ? ` (¡Tomás ${uiJ}!)` : ''}${bien ? '' : '  ✗'}`)
+    }
+    writeFileSync(join(evidenciaDir(), 'caso5-golpes-por-hoyo.txt'), filas.join('\n'))
+    b.log(`caso 5 (mixto, CH ${esp1.ch.join(' vs ')}, recibe ${esp1.recibe}): ${filas.join(' | ')}`)
+    if (difiere) b.hallazgo({ sev: 'P0', rol: 'oráculo', que: `Match mixto: el punto de golpe no coincide hoyo a hoyo entre pantalla, API y oráculo (tabla DAMAS del que recibe): ${filas.filter((f) => f.endsWith('✗')).join('; ')}`, evidencia: 'caso5-golpes-por-hoyo.txt, dd-s1-h*.png', donde: 'src/golf/ronda-libre/tabla-si-del-match.ts' })
+  }
+  b.log(`oráculo DD (${corregido ? 'corregido' : 'inicial'}): ${ok.join(' | ')}`)
+}
