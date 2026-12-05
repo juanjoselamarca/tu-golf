@@ -42,3 +42,11 @@ export function progresoDelEnVivo(
   const completados = players.filter((p) => p.thru >= holeCount || (p.group_id != null && gruposTerminados.has(p.group_id))).length
   return { completados, total, texto: `${completados} de ${total} rondas completadas` }
 }
+
+/**
+ * ¿Se puede decir «Los demás jugadores están en cancha…»? Solo si de verdad queda alguien por terminar (LB-33):
+ * antes salía con todas las tarjetas cerradas, al lado de «3 de 3 parejas terminaron».
+ */
+export function quedaAlguienEnCancha(progreso: Pick<ProgresoEnVivo, 'completados' | 'total'>): boolean {
+  return progreso.total > 0 && progreso.completados < progreso.total
+}
