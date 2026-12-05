@@ -56,6 +56,10 @@ export function StartModal({
   // Durante SSR renderea formato absoluto (determinístico); tras hydrate cambia a relativo.
   const [mounted, setMounted] = useState(false)
   useEffect(() => setMounted(true), [])
+  // Qué botón de arriba se tocó: «Creando...» va en ese, no en el otro (en el segundo torneo hay dos).
+  const [tocado, setTocado] = useState<'junto' | 'cero' | null>(null)
+  const creandoJunto = creating && tocado === 'junto'
+  const creandoDesdeCero = creating && (tocado === 'cero' || (tocado === null && evento?.paso !== 'segundo'))
 
   return (
     <div style={pageStyle}>
@@ -76,11 +80,12 @@ export function StartModal({
             type="button"
             variant="commit"
             fullWidth
-            onClick={onEmpezarJuntoAlPrimero}
+            onClick={() => { setTocado('junto'); onEmpezarJuntoAlPrimero() }}
             disabled={creating}
             data-testid="nuevo-evento-copiar-primero"
           >
-            {creating ? 'Creando...' : `Misma cancha y fecha que «${evento.primero.name}»`}
+            {/* El nombre del primero ya está en el aviso de arriba: acá no se repite (un nombre largo no cabe). */}
+            {creandoJunto ? 'Creando...' : 'Misma cancha y fecha que el primero'}
           </Button>
         )}
 
@@ -88,10 +93,10 @@ export function StartModal({
           type="button"
           variant={evento?.paso === 'segundo' ? 'nav' : 'commit'}
           fullWidth
-          onClick={onStartFromScratch}
+          onClick={() => { setTocado('cero'); onStartFromScratch() }}
           disabled={creating}
         >
-          {creating && evento?.paso !== 'segundo' ? 'Creando...' : '+ Empezar desde cero'}
+          {creandoDesdeCero ? 'Creando...' : '+ Empezar desde cero'}
         </Button>
 
         {!evento && onEmpezarEvento && <OpcionEventoDeDosFormatos onEmpezar={onEmpezarEvento} disabled={creating} />}

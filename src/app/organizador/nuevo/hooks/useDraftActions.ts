@@ -18,6 +18,7 @@ import type { TournamentConfig, TournamentConfigPartial } from '@/lib/draft/type
 import { fetchJsonConPlazo } from '@/lib/red/fetch-json-con-plazo'
 import { PLAZO_DOS_FORMATOS_MS } from '@/lib/red/plazos'
 import { captureError } from '@/lib/error-tracking'
+import { cuerpoParaUnir, rutaApiDosFormatos, rutaDelPanelParaUnir } from '@/lib/dos-formatos-cliente'
 import { rutaDelSegundoTorneo, type EventoNuevo } from '../evento-nuevo'
 
 export type ApplyChangeManual = (partial: TournamentConfigPartial) => void
@@ -39,17 +40,17 @@ export interface DraftActions {
 }
 
 /**
- * Vincula el segundo torneo recién creado (`slug`) con el primero del evento. Un fallo no frena nada: el torneo ya
- * existe y su panel ofrece vincularlo a mano («Torneo dos formatos»); queda registrado.
+ * Vincula el segundo torneo recién creado (`slug`) con el primero del evento. Un fallo no frena nada (el torneo ya
+ * existe): queda registrado y el panel se abre con la unión pendiente marcada, que lo avisa y la deja a un toque.
  */
 export async function vincularAlPrimeroDelEvento(slug: string, evento: Extract<EventoNuevo, { paso: 'segundo' }>): Promise<boolean> {
   try {
     const { res } = await fetchJsonConPlazo(
-      `/api/torneos/${encodeURIComponent(slug)}/dos-formatos`,
+      rutaApiDosFormatos(slug),
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ otroTorneoId: evento.primero.id, nombre: evento.nombre, esteArriba: false }),
+        body: cuerpoParaUnir({ otroTorneoId: evento.primero.id, nombre: evento.nombre, esteArriba: false }),
       },
       PLAZO_DOS_FORMATOS_MS,
       { leerCuerpoSiNoOk: true },
@@ -131,7 +132,14 @@ export function useDraftActions(evento: EventoNuevo | null = null): DraftActions
       router.push(rutaDelSegundoTorneo(evento.nombre, slug))
       return
     }
-    if (evento?.paso === 'segundo') await vincularAlPrimeroDelEvento(slug, evento)
+    if (evento?.paso === 'segundo') {
+      const unidos = await vincularAlPrimeroDelEvento(slug, evento)
+      // Unidos: Preparar, donde está la tarjeta del otro formato. Si no, el mismo lugar con el aviso y la unión lista.
+      router.push(unidos
+        ? `/organizador/${encodeURIComponent(slug)}/jugadores?paso=preparar`
+        : rutaDelPanelParaUnir(slug, { otroTorneoId: evento.primero.id, nombre: evento.nombre }))
+      return
+    }
     router.push(`/organizador/${slug}/jugadores`)
   }, [router, evento])
 

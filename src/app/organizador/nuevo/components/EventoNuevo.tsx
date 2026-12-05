@@ -5,19 +5,22 @@
 // «Evento de dos formatos» en Nuevo torneo (Juanjo 5-dic):
 // - `OpcionEventoDeDosFormatos`: en el arranque, pide el nombre del evento y empieza el primer torneo.
 // - `AvisoDelEvento`: arriba del arranque y del editor, en qué paso va («Torneo 1 de 2») y cómo salir del evento.
+// - `PantallaDelProblema`: el segundo torneo no puede seguir unido al primero (no se leyó, no está, ya tiene evento).
 // Las reglas (URL, pasos) viven en `../evento-nuevo.ts`.
 
 import { useId, useState } from 'react'
+import Link from 'next/link'
 import { Button } from '@/components/ui/Button'
+import { buttonClassName } from '@/components/ui/button-classes'
 import { NOMBRE_EVENTO_MAX } from '@/golf/torneo/dos-formatos'
-import { inputStyle, labelStyle } from '../styles'
-import { nombreDelEventoDeLaUrl, pasoDelEvento, type EventoNuevo } from '../evento-nuevo'
+import { inputStyle, labelStyle, pageStyle } from '../styles'
+import { nombreDelEvento, pasoDelEvento, textoDelAviso, textosDelProblema, type EventoNuevo, type ProblemaDelEvento } from '../evento-nuevo'
 
 export function OpcionEventoDeDosFormatos({ onEmpezar, disabled }: { onEmpezar: (nombre: string) => void; disabled?: boolean }) {
   const [abierta, setAbierta] = useState(false)
   const [nombre, setNombre] = useState('')
   const idNombre = useId()
-  const valido = nombreDelEventoDeLaUrl(nombre)
+  const valido = nombreDelEvento(nombre)
 
   if (!abierta) {
     return (
@@ -71,16 +74,58 @@ export function AvisoDelEvento({ evento, onSalir }: { evento: EventoNuevo; onSal
     <div style={avisoStyle} data-testid="nuevo-evento-aviso">
       <span style={avisoPasoStyle}>{pasoDelEvento(evento)}</span>
       <strong style={avisoNombreStyle}>{evento.nombre}</strong>
-      <span style={avisoTextoStyle}>
-        {evento.paso === 'primero'
-          ? 'Crea el primer torneo. Después sigues con el segundo.'
-          : `Se juega junto a «${evento.primero.name}». Al crearlo, quedan unidos en la portada del evento.`}
-      </span>
+      <span style={avisoTextoStyle}>{textoDelAviso(evento)}</span>
       {onSalir && (
         <button type="button" style={salirStyle} onClick={onSalir}>
           {evento.paso === 'primero' ? 'Crear un torneo suelto' : 'No crear el segundo ahora'}
         </button>
       )}
+    </div>
+  )
+}
+
+/** En vez del editor: qué pasó con el primer torneo y por dónde seguir. `reintentar` = la misma URL (recarga entera). */
+export function PantallaDelProblema({ problema, reintentar }: { problema: ProblemaDelEvento; reintentar: string }) {
+  const { titulo, texto } = textosDelProblema(problema)
+  const suelto = (
+    <Link href="/organizador/nuevo" className={buttonClassName({ variant: 'nav', fullWidth: true })}>
+      Crear un torneo suelto
+    </Link>
+  )
+  return (
+    <div style={{ ...pageStyle, padding: '24px 16px' }}>
+      <div style={problemaStyle} role="alert" data-testid="nuevo-evento-problema">
+        <span style={avisoPasoStyle}>Torneo 2 de 2 · {problema.nombre}</span>
+        <h1 style={problemaTituloStyle}>{titulo}</h1>
+        <p style={ayudaStyle}>{texto}</p>
+        <div style={accionesStyle}>
+          {problema.tipo === 'no_se_pudo_leer' && (
+            <a href={reintentar} className={buttonClassName({ variant: 'commit', fullWidth: true })}>Volver a intentar</a>
+          )}
+          {problema.tipo === 'ya_en_otro_evento' && (
+            <Link
+              href={`/organizador/${encodeURIComponent(problema.primero.slug)}/jugadores?paso=preparar`}
+              className={buttonClassName({ variant: 'commit', fullWidth: true })}
+            >
+              Ir al panel del primero
+            </Link>
+          )}
+          {problema.tipo === 'ya_armado' && (
+            <>
+              <Link href={`/evento/${encodeURIComponent(problema.portadaSlug)}?portada=1`} className={buttonClassName({ variant: 'commit', fullWidth: true })}>
+                Ver la portada
+              </Link>
+              <Link href={`/organizador/${encodeURIComponent(problema.segundoSlug)}/jugadores?paso=preparar`} className={buttonClassName({ variant: 'nav', fullWidth: true })}>
+                Ir al segundo torneo
+              </Link>
+            </>
+          )}
+          {problema.tipo !== 'ya_armado' && suelto}
+          {problema.tipo === 'no_encontrado' && (
+            <Link href="/organizador" className={buttonClassName({ variant: 'ghost', fullWidth: true })}>Mis torneos</Link>
+          )}
+        </div>
+      </div>
     </div>
   )
 }
@@ -117,6 +162,21 @@ const formStyle: React.CSSProperties = {
   border: '1px solid var(--border)',
   background: 'var(--bg-surface)',
 }
+
+const problemaStyle: React.CSSProperties = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 10,
+  maxWidth: 560,
+  margin: '0 auto',
+  padding: '20px 16px',
+  borderRadius: 16,
+  border: '1px solid var(--border)',
+  background: 'var(--bg-surface)',
+  overflowWrap: 'anywhere',
+}
+
+const problemaTituloStyle: React.CSSProperties = { margin: 0, fontSize: 20, fontWeight: 600, color: 'var(--text-primary)' }
 
 const ayudaStyle: React.CSSProperties = { margin: 0, fontSize: 13, color: 'var(--text-secondary)' }
 

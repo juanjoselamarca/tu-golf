@@ -2,9 +2,10 @@
 import { describe, it, expect, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { StartModal } from './StartModal'
+import { PantallaDelProblema } from './EventoNuevo'
 import type { EventoNuevo } from '../evento-nuevo'
 
-const PRIMERO = { id: 't-ryder', slug: 'lb-ryder', name: 'Ryder', course_id: 'c1', date_start: '2026-12-10', hole_count: 9 as const }
+const PRIMERO = { id: 't-ryder', slug: 'lb-ryder', name: 'Ryder', course_id: 'c1', date_start: '2026-12-10', hole_count: 9 as const, hoyo_inicio: 1, formato_juego: 'match_play' }
 
 function renderModal(props: Partial<React.ComponentProps<typeof StartModal>> = {}) {
   const handlers = {
@@ -26,7 +27,7 @@ describe('StartModal: Evento de dos formatos', () => {
     fireEvent.click(screen.getByTestId('nuevo-evento-dos-formatos'))
     const seguir = screen.getByTestId('nuevo-evento-empezar') as HTMLButtonElement
     expect(seguir.disabled).toBe(true)
-    fireEvent.change(screen.getByTestId('nuevo-evento-nombre'), { target: { value: '  LB  Open 2026 ' } })
+    fireEvent.change(screen.getByTestId('nuevo-evento-nombre'), { target: { value: '  LB Open 2026 ' } })
     expect(seguir.disabled).toBe(false)
     fireEvent.click(seguir)
     expect(h.onEmpezarEvento).toHaveBeenCalledWith('LB Open 2026')
@@ -43,14 +44,55 @@ describe('StartModal: Evento de dos formatos', () => {
     expect(h.onSalirDelEvento).toHaveBeenCalled()
   })
 
-  it('en el segundo: lo primero es «Misma cancha y fecha que «Ryder»»; desde cero sigue disponible', () => {
+  it('en el segundo: lo primero es «Misma cancha y fecha que el primero»; desde cero sigue disponible', () => {
     const evento: EventoNuevo = { paso: 'segundo', nombre: 'LB Open 2026', primero: PRIMERO }
     const h = renderModal({ evento })
     expect(screen.getByText('Torneo 2 de 2')).toBeTruthy()
     fireEvent.click(screen.getByTestId('nuevo-evento-copiar-primero'))
     expect(h.onEmpezarJuntoAlPrimero).toHaveBeenCalled()
-    expect(screen.getByTestId('nuevo-evento-copiar-primero').textContent).toBe('Misma cancha y fecha que «Ryder»')
+    expect(screen.getByTestId('nuevo-evento-copiar-primero').textContent).toBe('Misma cancha y fecha que el primero')
     fireEvent.click(screen.getByText('+ Empezar desde cero'))
     expect(h.onStartFromScratch).toHaveBeenCalled()
+  })
+})
+
+describe('StartModal: segundo torneo', () => {
+  it('el aviso dice qué hoyos juega el primero', () => {
+    renderModal({ evento: { paso: 'segundo', nombre: 'LB Open 2026', primero: PRIMERO } })
+    expect(screen.getByTestId('nuevo-evento-aviso').textContent).toContain('«Ryder» (Hoyos 1-9)')
+  })
+
+  it('«Creando...» va en el botón que se tocó', () => {
+    const evento: EventoNuevo = { paso: 'segundo', nombre: 'LB Open 2026', primero: PRIMERO }
+    const { rerender } = render(<StartModal recentTournaments={[]} existingDrafts={[]} creating={false} errorMsg={null} evento={evento}
+      onStartFromScratch={vi.fn()} onStartFromTemplate={vi.fn()} onDuplicateFromTournament={vi.fn()} onResumeDraft={vi.fn()} onEmpezarJuntoAlPrimero={vi.fn()} />)
+    fireEvent.click(screen.getByText('+ Empezar desde cero'))
+    rerender(<StartModal recentTournaments={[]} existingDrafts={[]} creating errorMsg={null} evento={evento}
+      onStartFromScratch={vi.fn()} onStartFromTemplate={vi.fn()} onDuplicateFromTournament={vi.fn()} onResumeDraft={vi.fn()} onEmpezarJuntoAlPrimero={vi.fn()} />)
+    expect(screen.getByTestId('nuevo-evento-copiar-primero').textContent).toBe('Misma cancha y fecha que el primero')
+    expect(screen.getByText('Creando...')).toBeTruthy()
+  })
+})
+
+describe('PantallaDelProblema', () => {
+  it('sin lectura: reintentar a la misma URL o crear suelto', () => {
+    render(<PantallaDelProblema problema={{ tipo: 'no_se_pudo_leer', nombre: 'LB Open 2026' }} reintentar="/organizador/nuevo?evento=LB&eventoCon=ryder" />)
+    expect(screen.getByText('No pudimos cargar el primer torneo')).toBeTruthy()
+    expect(screen.getByText('Volver a intentar').getAttribute('href')).toBe('/organizador/nuevo?evento=LB&eventoCon=ryder')
+    expect(screen.getByText('Crear un torneo suelto').getAttribute('href')).toBe('/organizador/nuevo')
+  })
+
+  it('el primero ya está en otro evento: lo dice con su nombre y lleva a su panel', () => {
+    render(<PantallaDelProblema problema={{ tipo: 'ya_en_otro_evento', nombre: 'LB Open 2026', primero: PRIMERO }} reintentar="/x" />)
+    expect(screen.getByText('«Ryder» ya está en otro evento')).toBeTruthy()
+    expect(screen.getByText('Ir al panel del primero').getAttribute('href')).toBe('/organizador/lb-ryder/jugadores?paso=preparar')
+    expect(screen.queryByText('Volver a intentar')).toBeNull()
+  })
+
+  it('ya armado (volvió atrás): portada y segundo torneo, sin ofrecer crear otro', () => {
+    render(<PantallaDelProblema problema={{ tipo: 'ya_armado', nombre: 'LB Open 2026', portadaSlug: 'lb-open', segundoSlug: 'lb-ph' }} reintentar="/x" />)
+    expect(screen.getByText('Ver la portada').getAttribute('href')).toBe('/evento/lb-open?portada=1')
+    expect(screen.getByText('Ir al segundo torneo').getAttribute('href')).toBe('/organizador/lb-ph/jugadores?paso=preparar')
+    expect(screen.queryByText('Crear un torneo suelto')).toBeNull()
   })
 })

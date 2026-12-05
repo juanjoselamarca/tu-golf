@@ -11,6 +11,7 @@ import { formatDate } from '@/lib/format'
 import { NOMBRE_EVENTO_MAX, nombreDelEventoValido, nombreSugeridoDelEvento } from '@/golf/torneo/dos-formatos'
 import type { TorneoVinculable } from '@/lib/data/torneos-dos-formatos'
 import { rutaDeLaPortadaParaRevisar } from '@/golf/torneo/entrada-del-evento'
+import { quitarUnionPendienteDeLaUrl, type UnionPendiente } from '@/lib/dos-formatos-cliente'
 import { inputStyle } from '../styles'
 import type { useTorneoDosFormatos } from '../hooks/useTorneoDosFormatos'
 
@@ -18,6 +19,11 @@ interface Props {
   /** Estado y acciones del vínculo: el panel llama al hook una vez y lo comparte con la tarjeta de invitación. */
   dos: ReturnType<typeof useTorneoDosFormatos>
   tournamentName: string
+  /**
+   * Torneo recién creado para un evento que no alcanzó a unirse (Nuevo torneo → «Evento de dos formatos»): la tarjeta
+   * lo avisa y deja elegidos el otro torneo, el nombre y el orden (el otro arriba: se creó primero).
+   */
+  unionPendiente?: UnionPendiente | null
 }
 
 const tarjeta: CSSProperties = {
@@ -31,6 +37,16 @@ const titulo: CSSProperties = { margin: 0, fontSize: '18px', fontWeight: 600, co
 const texto: CSSProperties = { margin: '4px 0 0', fontSize: '14px', color: 'var(--text-2)', lineHeight: 1.45 }
 const etiqueta: CSSProperties = { display: 'block', fontSize: '13px', fontWeight: 500, color: 'var(--text-2)', margin: '16px 0 4px' }
 const fila: CSSProperties = { display: 'flex', alignItems: 'center', gap: '12px', minHeight: '44px', fontSize: '16px', color: 'var(--text)' }
+const avisoPendiente: CSSProperties = {
+  margin: '12px 0 0',
+  padding: '12px 14px',
+  borderRadius: '10px',
+  border: '1px solid var(--brand-on-bg)',
+  fontSize: '15px',
+  fontWeight: 600,
+  color: 'var(--text)',
+  lineHeight: 1.45,
+}
 const numero: CSSProperties = { width: '24px', flexShrink: 0, fontSize: '14px', fontWeight: 600, color: 'var(--text-2)', fontVariantNumeric: 'tabular-nums' }
 
 function etiquetaDelCandidato(t: TorneoVinculable): string {
@@ -39,12 +55,12 @@ function etiquetaDelCandidato(t: TorneoVinculable): string {
   return `${t.name}${fecha}${borrador}`
 }
 
-export function TorneoDosFormatosCard({ dos, tournamentName }: Props) {
+export function TorneoDosFormatosCard({ dos, tournamentName, unionPendiente = null }: Props) {
   const ids = useId()
-  const [otroId, setOtroId] = useState('')
-  const [nombre, setNombre] = useState('')
-  const [nombreTocado, setNombreTocado] = useState(false)
-  const [esteArriba, setEsteArriba] = useState(true)
+  const [otroId, setOtroId] = useState(unionPendiente?.otroTorneoId ?? '')
+  const [nombre, setNombre] = useState(unionPendiente?.nombre ?? '')
+  const [nombreTocado, setNombreTocado] = useState(unionPendiente !== null)
+  const [esteArriba, setEsteArriba] = useState(unionPendiente === null)
   const [confirmarDesvincular, setConfirmarDesvincular] = useState(false)
   // Renombrar conserva el slug: el link de la portada ya enviado sigue sirviendo (Fable F v1, P2-9).
   const [nombreNuevo, setNombreNuevo] = useState<string | null>(null)
@@ -165,6 +181,13 @@ export function TorneoDosFormatosCard({ dos, tournamentName }: Props) {
     <section style={tarjeta} data-testid="dos-formatos-sin-vinculo">
       <h2 style={titulo}>Torneo dos formatos</h2>
       <p style={texto}>¿Este torneo se juega junto a otro tuyo el mismo día? Únelos en una portada con un botón para cada uno.</p>
+      {unionPendiente && (
+        <p role="alert" style={avisoPendiente} data-testid="dos-formatos-union-pendiente">
+          {dos.candidatos.some(t => t.id === unionPendiente.otroTorneoId)
+            ? `No se alcanzó a unir a «${unionPendiente.nombre}». Revisa abajo y toca «Vincular torneos».`
+            : `No se alcanzó a unir a «${unionPendiente.nombre}»: el otro torneo ya no está libre. Revisa su panel.`}
+        </p>
+      )}
 
       {dos.candidatos.length === 0 ? (
         <p style={{ ...texto, marginTop: '12px' }}>No tienes otro torneo libre para vincular.</p>
@@ -227,7 +250,7 @@ export function TorneoDosFormatosCard({ dos, tournamentName }: Props) {
                   disabled={!nombreValido}
                   onClick={async () => {
                     const ok = await dos.vincular(otro.id, nombreDelEvento, esteArriba)
-                    if (ok) { setOtroId(''); setNombre(''); setNombreTocado(false); setEsteArriba(true) }
+                    if (ok) { setOtroId(''); setNombre(''); setNombreTocado(false); setEsteArriba(true); quitarUnionPendienteDeLaUrl() }
                   }}
                 >
                   Vincular torneos

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { createInitialConfig } from '@/lib/draft/initial-config'
 import {
   configJuntoAlPrimero,
-  nombreDelEventoDeLaUrl,
+  nombreDelEvento,
   parametrosDelEvento,
   pasoDelEvento,
   rutaDelPrimerTorneo,
@@ -17,17 +17,19 @@ const RYDER = {
   course_id: 'c-leones',
   date_start: '2026-12-10',
   hole_count: 9 as const,
+  hoyo_inicio: 1,
+  formato_juego: 'match_play',
 }
 
-describe('nombreDelEventoDeLaUrl', () => {
-  it('limpia espacios y acepta un nombre normal', () => {
-    expect(nombreDelEventoDeLaUrl('  LB   Open 2026 ')).toBe('LB Open 2026')
+describe('nombreDelEvento', () => {
+  it('recorta los bordes y deja el resto como lo escribió (igual que la tarjeta del panel)', () => {
+    expect(nombreDelEvento('  LB  Open 2026 ')).toBe('LB  Open 2026')
   })
   it('vacío, ausente o demasiado largo: null (el editor sigue como un torneo normal)', () => {
-    expect(nombreDelEventoDeLaUrl('   ')).toBeNull()
-    expect(nombreDelEventoDeLaUrl(undefined)).toBeNull()
-    expect(nombreDelEventoDeLaUrl(null)).toBeNull()
-    expect(nombreDelEventoDeLaUrl('x'.repeat(81))).toBeNull()
+    expect(nombreDelEvento('   ')).toBeNull()
+    expect(nombreDelEvento(undefined)).toBeNull()
+    expect(nombreDelEvento(null)).toBeNull()
+    expect(nombreDelEvento('x'.repeat(81))).toBeNull()
   })
 })
 

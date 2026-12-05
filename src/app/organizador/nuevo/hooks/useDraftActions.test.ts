@@ -269,7 +269,7 @@ describe('useDraftActions', () => {
 })
 
 describe('useDraftActions en un «Evento de dos formatos»', () => {
-  const PRIMERO = { id: 't-ryder', slug: 'lb-ryder', name: 'Ryder', course_id: 'c1', date_start: '2026-12-10', hole_count: 9 as const }
+  const PRIMERO = { id: 't-ryder', slug: 'lb-ryder', name: 'Ryder', course_id: 'c1', date_start: '2026-12-10', hole_count: 9 as const, hoyo_inicio: 1, formato_juego: 'match_play' }
   let fetchSpy: ReturnType<typeof vi.spyOn>
 
   beforeEach(() => {
@@ -290,7 +290,7 @@ describe('useDraftActions en un «Evento de dos formatos»', () => {
     expect(url.searchParams.get('eventoCon')).toBe('lb-ryder')
   })
 
-  it('crear el segundo lo vincula al primero (el primero arriba) y va a su panel', async () => {
+  it('crear el segundo lo vincula al primero (el primero arriba) y va a Preparar de su panel', async () => {
     initStore('d2')
     data.createTournamentFromDraft.mockResolvedValue({ tournament_id: 't-ph', slug: 'lb-padre-hijo' })
     fetchSpy.mockResolvedValue(new Response(JSON.stringify({ vinculo: {}, candidatos: [] }), { status: 200 }))
@@ -301,15 +301,28 @@ describe('useDraftActions en un «Evento de dos formatos»', () => {
     expect(url).toBe('/api/torneos/lb-padre-hijo/dos-formatos')
     expect(init.method).toBe('POST')
     expect(JSON.parse(init.body as string)).toEqual({ otroTorneoId: 't-ryder', nombre: 'LB Open 2026', esteArriba: false })
-    expect(router.push).toHaveBeenCalledWith('/organizador/lb-padre-hijo/jugadores')
+    expect(router.push).toHaveBeenCalledWith('/organizador/lb-padre-hijo/jugadores?paso=preparar')
   })
 
-  it('si el vínculo falla, el torneo ya existe: igual va a su panel (ahí se vincula a mano)', async () => {
+  it('si el vínculo falla, el torneo ya existe: va a su panel con la unión pendiente marcada', async () => {
     initStore('d2')
     data.createTournamentFromDraft.mockResolvedValue({ tournament_id: 't-ph', slug: 'lb-padre-hijo' })
     fetchSpy.mockRejectedValue(new TypeError('Failed to fetch'))
     const { result } = renderHook(() => useDraftActions({ paso: 'segundo', nombre: 'LB Open 2026', primero: PRIMERO }))
     await act(async () => { await result.current.createTournament() })
-    expect(router.push).toHaveBeenCalledWith('/organizador/lb-padre-hijo/jugadores')
+    const url = new URL(router.push.mock.calls[0][0] as string, 'http://x')
+    expect(url.pathname).toBe('/organizador/lb-padre-hijo/jugadores')
+    expect(url.searchParams.get('paso')).toBe('preparar')
+    expect(url.searchParams.get('unirCon')).toBe('t-ryder')
+    expect(url.searchParams.get('evento')).toBe('LB Open 2026')
+  })
+
+  it('un 409 (el primero ya está en otro evento) también deja la unión pendiente', async () => {
+    initStore('d2')
+    data.createTournamentFromDraft.mockResolvedValue({ tournament_id: 't-ph', slug: 'lb-padre-hijo' })
+    fetchSpy.mockResolvedValue(new Response(JSON.stringify({ error: 'ya_vinculado' }), { status: 409 }))
+    const { result } = renderHook(() => useDraftActions({ paso: 'segundo', nombre: 'LB Open 2026', primero: PRIMERO }))
+    await act(async () => { await result.current.createTournament() })
+    expect(new URL(router.push.mock.calls[0][0] as string, 'http://x').searchParams.get('unirCon')).toBe('t-ryder')
   })
 })

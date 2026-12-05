@@ -9,7 +9,8 @@ import { redirect } from 'next/navigation'
 import { fetchDatosDelNuevoTorneo, fetchPrimerTorneoDelEvento } from '@/lib/data/nuevo-torneo'
 import TournamentDraftEditor from './TournamentDraftEditor'
 import { loginUrl } from '@/lib/auth/login-url'
-import { nombreDelEventoDeLaUrl, type EventoNuevo } from './evento-nuevo'
+import { nombreDelEvento as leerNombreDelEvento, rutaDelSegundoTorneo, type EventoNuevo, type ProblemaDelEvento } from './evento-nuevo'
+import { PantallaDelProblema } from './components/EventoNuevo'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,17 +25,26 @@ export default async function NuevoTorneoPage(props: NuevoTorneoPageProps) {
   if (!user) redirect(loginUrl('/organizador/nuevo'))
 
   // «Evento de dos formatos»: el nombre viaja en la URL; en el segundo torneo, también el primero (que tiene que ser
-  // de este organizador). Un primero que no se encuentra deja el editor como un torneo suelto, sin vincular nada.
-  const nombreDelEvento = nombreDelEventoDeLaUrl(searchParams.evento)
+  // de este organizador y estar libre). Si no se puede seguir unido a él, se dice en vez de abrir un torneo suelto.
+  const nombreDelEvento = leerNombreDelEvento(searchParams.evento)
   const slugDelPrimero = nombreDelEvento ? searchParams.eventoCon : undefined
   const [{ courses, drafts, tournaments }, primero] = await Promise.all([
     fetchDatosDelNuevoTorneo(supabase, user.id),
-    slugDelPrimero ? fetchPrimerTorneoDelEvento(supabase, user.id, slugDelPrimero) : Promise.resolve(null),
+    slugDelPrimero && nombreDelEvento ? fetchPrimerTorneoDelEvento(supabase, user.id, slugDelPrimero, nombreDelEvento) : Promise.resolve(null),
   ])
   let evento: EventoNuevo | null = null
+  let problema: ProblemaDelEvento | null = null
   if (nombreDelEvento) {
-    if (!slugDelPrimero) evento = { paso: 'primero', nombre: nombreDelEvento }
-    else if (primero) evento = { paso: 'segundo', nombre: nombreDelEvento, primero }
+    if (!primero) evento = { paso: 'primero', nombre: nombreDelEvento }
+    else if (primero.estado === 'ok') evento = { paso: 'segundo', nombre: nombreDelEvento, primero: primero.primero }
+    else if (primero.estado === 'ya_en_otro_evento') problema = { tipo: 'ya_en_otro_evento', nombre: nombreDelEvento, primero: primero.primero }
+    else if (primero.estado === 'ya_armado') problema = { tipo: 'ya_armado', nombre: nombreDelEvento, portadaSlug: primero.evento.slug, segundoSlug: primero.evento.segundoSlug }
+    else problema = { tipo: primero.estado === 'error' ? 'no_se_pudo_leer' : 'no_encontrado', nombre: nombreDelEvento }
+  }
+  if (problema && slugDelPrimero && nombreDelEvento) {
+    // Reintentar vuelve a la misma URL, con el borrador si ya había uno abierto.
+    const reintentar = `${rutaDelSegundoTorneo(nombreDelEvento, slugDelPrimero)}${searchParams.draft ? `&draft=${encodeURIComponent(searchParams.draft)}` : ''}`
+    return <PantallaDelProblema problema={problema} reintentar={reintentar} />
   }
 
   return (

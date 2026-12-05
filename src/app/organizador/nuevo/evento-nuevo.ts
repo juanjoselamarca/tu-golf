@@ -3,32 +3,28 @@
 // hoyos del primero: el formato, los equipos y las categorías son de cada torneo) y al crear el segundo quedan vinculados solos, el primero arriba en la portada. El paso vive en la URL
 // para que una recarga no lo pierda. Reglas puras; el cableado está en el editor y sus hooks.
 
-import { NOMBRE_EVENTO_MAX, nombreDelEventoValido } from '@/golf/torneo/dos-formatos'
+import { etiquetaDeLosHoyos, nombreDelEventoValido } from '@/golf/torneo/dos-formatos'
+import { PARAM_NOMBRE_DEL_EVENTO } from '@/lib/dos-formatos-cliente'
+import type { PrimerTorneoDelEvento } from '@/lib/data/nuevo-torneo'
 import type { TournamentConfig } from '@/lib/draft/types'
 
-/** El primer torneo del evento, ya creado: el segundo se juega junto a él. */
-export interface PrimerTorneoDelEvento {
-  id: string
-  slug: string
-  name: string
-  course_id: string | null
-  /** `tournaments.date_start` (date, YYYY-MM-DD). */
-  date_start: string | null
-  hole_count: 9 | 18
-}
+export type { PrimerTorneoDelEvento }
 
 export type EventoNuevo =
   | { paso: 'primero'; nombre: string }
   | { paso: 'segundo'; nombre: string; primero: PrimerTorneoDelEvento }
 
-export const PARAM_EVENTO = 'evento'
+export const PARAM_EVENTO = PARAM_NOMBRE_DEL_EVENTO
 export const PARAM_EVENTO_CON = 'eventoCon'
 
-/** El nombre del evento tal como llega en la URL; null si no sirve (vacío o más largo que lo que acepta la base). */
-export function nombreDelEventoDeLaUrl(valor: string | undefined | null): string | null {
+/**
+ * El nombre del evento, recortado, para guardarlo (lo escrito en «Nombre del evento» o lo que llega en la URL); null si
+ * no sirve (vacío o más largo que lo que acepta la base). Mismo criterio que la tarjeta del panel.
+ */
+export function nombreDelEvento(valor: string | undefined | null): string | null {
   if (typeof valor !== 'string') return null
-  const n = valor.trim().replace(/\s+/g, ' ')
-  return nombreDelEventoValido(n) ? n.slice(0, NOMBRE_EVENTO_MAX) : null
+  const n = valor.trim()
+  return nombreDelEventoValido(n) ? n : null
 }
 
 /** Los parámetros del evento para la URL del editor (`&evento=…&eventoCon=…`), o '' fuera de un evento. */
@@ -69,4 +65,34 @@ export function configJuntoAlPrimero(primero: PrimerTorneoDelEvento, config: Tou
 /** «Torneo 1 de 2» / «Torneo 2 de 2»: el aviso arriba del editor y del arranque. */
 export function pasoDelEvento(evento: EventoNuevo): string {
   return evento.paso === 'primero' ? 'Torneo 1 de 2' : 'Torneo 2 de 2'
+}
+
+/**
+ * El texto del aviso: en el segundo, con qué torneo se juega y qué hoyos juega ese (el hoyo de salida no se copia, así
+ * que el organizador ve de un vistazo si le toca la otra vuelta).
+ */
+export function textoDelAviso(evento: EventoNuevo): string {
+  if (evento.paso === 'primero') return 'Crea el primer torneo. Después sigues con el segundo.'
+  return `Se juega junto a «${evento.primero.name}» (${etiquetaDeLosHoyos(evento.primero)}). Al crearlo, quedan unidos en la portada del evento.`
+}
+
+/** El segundo torneo no puede seguir unido al primero: la pantalla lo dice en vez de caer callada a un torneo suelto. */
+export type ProblemaDelEvento =
+  | { tipo: 'no_se_pudo_leer'; nombre: string }
+  | { tipo: 'no_encontrado'; nombre: string }
+  | { tipo: 'ya_en_otro_evento'; nombre: string; primero: PrimerTorneoDelEvento }
+  /** Volvió atrás tras crear el segundo: el evento ya está armado. */
+  | { tipo: 'ya_armado'; nombre: string; portadaSlug: string; segundoSlug: string }
+
+export function textosDelProblema(p: ProblemaDelEvento): { titulo: string; texto: string } {
+  switch (p.tipo) {
+    case 'no_se_pudo_leer':
+      return { titulo: 'No pudimos cargar el primer torneo', texto: `Revisa la señal y vuelve a intentar para seguir con el segundo torneo de «${p.nombre}».` }
+    case 'no_encontrado':
+      return { titulo: 'No encontramos el primer torneo', texto: `El primer torneo de «${p.nombre}» no está entre los que organizas. Puedes crear este suelto y unirlo después desde su panel.` }
+    case 'ya_en_otro_evento':
+      return { titulo: `«${p.primero.name}» ya está en otro evento`, texto: 'Un torneo va en un solo evento. Puedes crear este suelto, o sacar el primero del otro evento desde su panel.' }
+    case 'ya_armado':
+      return { titulo: `«${p.nombre}» ya está armado`, texto: 'Los dos torneos ya están creados y unidos en la portada del evento.' }
+  }
 }

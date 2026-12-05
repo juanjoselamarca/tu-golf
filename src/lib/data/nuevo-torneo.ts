@@ -13,7 +13,7 @@ import {
 } from '@/lib/data/course-aptitud'
 import { captureError } from '@/lib/error-tracking'
 import type { CourseOption, DraftSummary, TournamentSummary } from '@/app/organizador/nuevo/types'
-import type { PrimerTorneoDelEvento } from '@/app/organizador/nuevo/evento-nuevo'
+import { fetchEventoDelTorneo, type EventoDosFormatos } from '@/lib/data/torneos-dos-formatos'
 
 export interface DatosDelNuevoTorneo {
   courses: CourseOption[]
@@ -75,32 +75,75 @@ export async function fetchDatosDelNuevoTorneo(supabase: SupabaseClient, userId:
   return { courses, drafts, tournaments }
 }
 
+/** El primer torneo de un «Evento de dos formatos», ya creado: el segundo se juega junto a él. */
+export interface PrimerTorneoDelEvento {
+  id: string
+  slug: string
+  name: string
+  course_id: string | null
+  /** `tournaments.date_start` (date, YYYY-MM-DD). */
+  date_start: string | null
+  hole_count: 9 | 18
+  hoyo_inicio: number | null
+  formato_juego: string | null
+}
+
 /**
- * El primer torneo de un «Evento de dos formatos» a partir de su slug, solo si lo organiza `userId`. null si no
- * existe, es de otro o la lectura falla (el editor sigue como un torneo suelto: el vínculo se puede hacer a mano).
+ * Lo que se sabe del primer torneo al abrir el segundo. Cada caso se le dice al organizador: ninguno cae callado a un
+ * torneo suelto (que después no se uniría).
  */
+export type LecturaDelPrimerTorneo =
+  | { estado: 'ok'; primero: PrimerTorneoDelEvento }
+  /** No existe o no lo organiza `userId`. */
+  | { estado: 'no_encontrado' }
+  /** Ya es parte de otro evento: un torneo está en un solo evento (lo exige la base). */
+  | { estado: 'ya_en_otro_evento'; primero: PrimerTorneoDelEvento }
+  /**
+   * Ya está en ESTE evento (mismo nombre): el segundo ya se creó y se unió, y se volvió atrás o se recargó la URL vieja.
+   */
+  | { estado: 'ya_armado'; primero: PrimerTorneoDelEvento; evento: Pick<EventoDosFormatos, 'slug' | 'nombre'> & { segundoSlug: string } }
+  /** No se pudo leer (se reporta): se puede reintentar. */
+  | { estado: 'error' }
+
+/** El primer torneo de un «Evento de dos formatos» a partir de su slug, solo si lo organiza `userId`. */
 export async function fetchPrimerTorneoDelEvento(
   supabase: SupabaseClient,
   userId: string,
   slug: string,
-): Promise<PrimerTorneoDelEvento | null> {
+  nombreDelEvento: string,
+): Promise<LecturaDelPrimerTorneo> {
   const { data, error } = await supabase
     .from('tournaments')
-    .select('id, slug, name, course_id, date_start, hole_count')
+    .select('id, slug, name, course_id, date_start, hole_count, hoyo_inicio, formato_juego')
     .eq('slug', slug)
     .eq('organizer_id', userId)
     .maybeSingle()
   if (error) {
     void captureError(error, { context: 'organizador.nuevo.primer_torneo_del_evento', meta: { slug } })
-    return null
+    return { estado: 'error' }
   }
-  if (!data) return null
-  return {
+  if (!data) return { estado: 'no_encontrado' }
+  const primero: PrimerTorneoDelEvento = {
     id: data.id as string,
     slug: data.slug as string,
     name: (data.name as string) ?? '',
     course_id: (data.course_id as string | null) ?? null,
     date_start: (data.date_start as string | null) ?? null,
     hole_count: data.hole_count === 9 ? 9 : 18,
+    hoyo_inicio: (data.hoyo_inicio as number | null) ?? null,
+    formato_juego: (data.formato_juego as string | null) ?? null,
   }
+  let evento: EventoDosFormatos | null
+  try {
+    evento = await fetchEventoDelTorneo(supabase, primero.id)
+  } catch (err) {
+    void captureError(err, { context: 'organizador.nuevo.evento_del_primer_torneo', meta: { slug } })
+    return { estado: 'error' }
+  }
+  if (!evento) return { estado: 'ok', primero }
+  if (evento.nombre === nombreDelEvento) {
+    const segundo = evento.primero.id === primero.id ? evento.segundo : evento.primero
+    return { estado: 'ya_armado', primero, evento: { slug: evento.slug, nombre: evento.nombre, segundoSlug: segundo.slug } }
+  }
+  return { estado: 'ya_en_otro_evento', primero }
 }
