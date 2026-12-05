@@ -10,6 +10,7 @@ import { ConfirmModal } from '@/components/ConfirmModal'
 import { formatDate } from '@/lib/format'
 import { NOMBRE_EVENTO_MAX, nombreDelEventoValido, nombreSugeridoDelEvento } from '@/golf/torneo/dos-formatos'
 import type { TorneoVinculable } from '@/lib/data/torneos-dos-formatos'
+import { rutaDeLaPortadaParaRevisar } from '@/golf/torneo/entrada-del-evento'
 import { inputStyle } from '../styles'
 import type { useTorneoDosFormatos } from '../hooks/useTorneoDosFormatos'
 
@@ -76,7 +77,7 @@ export function TorneoDosFormatosCard({ dos, tournamentName }: Props) {
   const v = dos.vinculo
   if (v) {
     // `?portada=1`: el organizador que también anota la ve igual, no cae en su tarjeta.
-    const portada = `/evento/${v.slug}?portada=1`
+    const portada = rutaDeLaPortadaParaRevisar(v.slug)
     return (
       <section style={tarjeta} data-testid="dos-formatos-vinculado">
         <h2 style={titulo}>Torneo dos formatos · {v.nombre}</h2>

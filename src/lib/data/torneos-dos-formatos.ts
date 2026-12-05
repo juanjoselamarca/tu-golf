@@ -12,6 +12,7 @@ import { captureError } from '@/lib/error-tracking'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import { genTournamentSlug } from '@/lib/data/tournaments/createTournament'
+import type { EventoDeLaLista } from '@/golf/torneo/eventos-en-lista'
 
 export const TORNEO_DE_LA_PORTADA_SELECT =
   'id, slug, name, status, formato_juego, modo_juego, hole_count, hoyo_inicio, total_rounds, date_start, date_end, course_name, organizer_id, courses(nombre)'
@@ -154,6 +155,25 @@ export async function fetchEventoDelEnVivo(supabase: SupabaseClient, torneoId: s
   } catch (err) {
     void captureError(err, { context: 'torneo.en-vivo.evento', level: 'warning', meta: { torneo: torneoId } })
     return null
+  }
+}
+
+/**
+ * Los eventos del organizador, para juntar sus torneos en Mis Torneos y Mi Golf (`agruparEnEventos`). Si no se pueden
+ * leer, ninguno (y se reporta): la lista se ve igual que antes, con los torneos sueltos; nunca se cae por esto.
+ */
+export async function fetchEventosDelOrganizador(supabase: SupabaseClient, organizerId: string): Promise<EventoDeLaLista[]> {
+  try {
+    const { data, error } = await supabase
+      .from('torneos_dos_formatos')
+      .select('id, slug, nombre, torneo_primero, torneo_segundo')
+      .eq('organizer_id', organizerId)
+    if (esTablaAusente(error)) return []
+    if (error) throw new Error(error.message)
+    return (data ?? []) as EventoDeLaLista[]
+  } catch (err) {
+    void captureError(err, { context: 'organizador.eventos_de_la_lista', level: 'warning' })
+    return []
   }
 }
 

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import type { CSSProperties } from 'react'
 import { useTecladoAbierto } from '../hooks/useTecladoAbierto'
 import { SITE_URL } from '@/lib/site-url'
+import { rutaDelEvento } from '@/golf/torneo/entrada-del-evento'
 
 /** Acción secundaria de la barra (Abrir inscripciones / Compartir link).
  *  Variante nav (DESIGN §5): sin relleno, borde y texto --brand-on-bg (con el
@@ -79,7 +80,7 @@ export function TournamentActionsBar({
 
   const handleShareLink = async () => {
     // SITE_URL, como la tarjeta de invitación (WhatsApp, QR y copiar): el mismo link también en un preview.
-    const url = portadaSlug ? `${SITE_URL}/evento/${portadaSlug}` : `${SITE_URL}/torneo/${slug}/unirse`
+    const url = portadaSlug ? `${SITE_URL}${rutaDelEvento(portadaSlug)}` : `${SITE_URL}/torneo/${slug}/unirse`
     try {
       await navigator.clipboard.writeText(url)
       setCopied(true)
