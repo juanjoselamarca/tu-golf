@@ -21,6 +21,8 @@ export interface UseTarjetasDeGrupoReturn {
   refrescar: () => void
   /** La tarjeta del grupo pasó a `anotadorUserId` (respuesta ok de `cambiar_anotador_de_grupo`). */
   aplicarAnotador: (grupoId: string, anotadorUserId: string) => void
+  /** La tarjeta del grupo se reabrió (respuesta ok de `reopen_tarjeta`). */
+  aplicarReabierta: (grupoId: string) => void
 }
 
 /** La tarjeta con su nuevo anotador, por la misma regla que arma la tarjeta al iniciar (`anotacionDeLaTarjeta`). */
@@ -83,5 +85,11 @@ export function useTarjetasDeGrupo(tournamentId: string | null | undefined): Use
     setLectura((l) => l.estado !== 'listo' ? l
       : { ...l, tarjetas: l.tarjetas.map((t) => (t.grupoId === grupoId ? conAnotador(t, anotadorUserId) : t)) })
   }, [])
-  return { lectura, reintentar, refrescar, aplicarAnotador }
+  // La tarjeta del grupo volvió a estar en curso (`reopen_tarjeta` ok): se pinta al tiro; una lectura vieja no la pisa.
+  const aplicarReabierta = useCallback((grupoId: string) => {
+    generacion.current += 1
+    setLectura((l) => l.estado !== 'listo' ? l
+      : { ...l, tarjetas: l.tarjetas.map((t) => (t.grupoId === grupoId ? { ...t, cerrada: false } : t)) })
+  }, [])
+  return { lectura, reintentar, refrescar, aplicarAnotador, aplicarReabierta }
 }

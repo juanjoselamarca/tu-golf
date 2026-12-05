@@ -78,6 +78,14 @@ export function admiteCambioDeAnotador(t: Pick<TarjetaDeGrupo, 'codigo' | 'cerra
 }
 
 /**
+ * ¿Se le ofrece al organizador reabrir esta tarjeta (con el torneo en juego, para corregirla)? Cerrada y no demo: la
+ * demo no cambia de anotador (`admiteCambioDeAnotador`), así que reabierta nadie podría tomarla para corregir.
+ */
+export function admiteReabrir(t: Pick<TarjetaDeGrupo, 'codigo' | 'cerrada' | 'esDemo'>): boolean {
+  return t.codigo != null && t.cerrada && !t.esDemo
+}
+
+/**
  * Las cuentas de la salida de cada tarjeta (`cuentasDeLaSalida`): las del grupo primero, después las de los otros
  * grupos de la misma salida (`mismaSalida`), una vez cada cuenta. Exportada para los tests.
  */
