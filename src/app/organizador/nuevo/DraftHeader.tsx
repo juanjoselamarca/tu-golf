@@ -12,9 +12,12 @@ import { useEffect, useRef, useState } from 'react'
 import type { TournamentConfig } from '@/lib/draft/types'
 import type { SyncStatus, CollaboratorInfo } from '@/lib/draft/store'
 import { SessionExpiredRow, SyncChip, SyncProblemRow } from './components/DraftSyncStatus'
+import type { EventoNuevo } from './evento-nuevo'
 
 export interface DraftHeaderProps {
   draftId: string
+  /** «Evento de dos formatos»: volver a entrar tras vencer la sesión no saca al borrador de su evento. */
+  evento?: EventoNuevo | null
   config: TournamentConfig
   applyChange: (partial: Partial<TournamentConfig>) => void
   syncStatus: SyncStatus
@@ -30,6 +33,7 @@ export interface DraftHeaderProps {
 
 export function DraftHeader({
   draftId,
+  evento = null,
   config,
   applyChange,
   syncStatus,
@@ -115,7 +119,7 @@ export function DraftHeader({
           onDiscard={onDiscardUnsaved}
         />
       )}
-      {syncStatus === 'auth' && <SessionExpiredRow draftId={draftId} />}
+      {syncStatus === 'auth' && <SessionExpiredRow draftId={draftId} evento={evento} />}
     </header>
   )
 }

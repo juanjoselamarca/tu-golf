@@ -96,8 +96,11 @@ export type LecturaDelPrimerTorneo =
   | { estado: 'ok'; primero: PrimerTorneoDelEvento }
   /** No existe o no lo organiza `userId`. */
   | { estado: 'no_encontrado' }
-  /** Ya es parte de otro evento: un torneo está en un solo evento (lo exige la base). */
-  | { estado: 'ya_en_otro_evento'; primero: PrimerTorneoDelEvento }
+  /**
+   * Ya es parte de otro evento (un torneo está en uno solo; lo exige la base). Puede ser este mismo con otro nombre (se
+   * renombró en el panel): por eso va con el evento real, para mostrar su portada antes de sugerir deshacerlo.
+   */
+  | { estado: 'ya_en_otro_evento'; primero: PrimerTorneoDelEvento; evento: Pick<EventoDosFormatos, 'slug' | 'nombre'> }
   /**
    * Ya está en ESTE evento (mismo nombre): el segundo ya se creó y se unió, y se volvió atrás o se recargó la URL vieja.
    */
@@ -145,5 +148,5 @@ export async function fetchPrimerTorneoDelEvento(
     const segundo = evento.primero.id === primero.id ? evento.segundo : evento.primero
     return { estado: 'ya_armado', primero, evento: { slug: evento.slug, nombre: evento.nombre, segundoSlug: segundo.slug } }
   }
-  return { estado: 'ya_en_otro_evento', primero }
+  return { estado: 'ya_en_otro_evento', primero, evento: { slug: evento.slug, nombre: evento.nombre } }
 }

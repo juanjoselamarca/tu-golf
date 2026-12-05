@@ -146,8 +146,8 @@ describe('TorneoDosFormatosCard: unión pendiente (recién creado desde «Evento
     await waitFor(() => expect(window.location.search).toBe('?paso=preparar'))
   })
 
-  it('si el otro torneo ya no está libre, lo dice', () => {
+  it('si el otro torneo no está entre los libres, lo dice sin asegurar por qué', () => {
     render(<TorneoDosFormatosCard dos={dos({ candidatos: CANDIDATOS })} tournamentName="Padre-Hijo" unionPendiente={{ otroTorneoId: 't9', nombre: 'LB Open 2026' }} />)
-    expect(screen.getByTestId('dos-formatos-union-pendiente').textContent).toContain('ya no está libre')
+    expect(screen.getByTestId('dos-formatos-union-pendiente').textContent).toContain('no aparece entre tus torneos libres')
   })
 })

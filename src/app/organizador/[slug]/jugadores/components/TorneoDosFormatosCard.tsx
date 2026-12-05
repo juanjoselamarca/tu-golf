@@ -185,7 +185,7 @@ export function TorneoDosFormatosCard({ dos, tournamentName, unionPendiente = nu
         <p role="alert" style={avisoPendiente} data-testid="dos-formatos-union-pendiente">
           {dos.candidatos.some(t => t.id === unionPendiente.otroTorneoId)
             ? `No se alcanzó a unir a «${unionPendiente.nombre}». Revisa abajo y toca «Vincular torneos».`
-            : `No se alcanzó a unir a «${unionPendiente.nombre}»: el otro torneo ya no está libre. Revisa su panel.`}
+            : `No se alcanzó a unir a «${unionPendiente.nombre}», y el otro torneo no aparece entre tus torneos libres. Elígelo abajo si está, o únelos desde su panel.`}
         </p>
       )}
 

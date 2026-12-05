@@ -42,6 +42,8 @@ import { PremiosSection } from './sections/PremiosSection'
 import { AdminsSection, type Collaborator as AdminCollaborator } from './sections/AdminsSection'
 import { AvisoDelEvento } from './components/EventoNuevo'
 import { rutaDelPrimerTorneo, type EventoNuevo } from './evento-nuevo'
+import { olvidarEventoDelBorrador } from './evento-del-borrador'
+import { rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
 
 export type { CourseOption, DraftSummary, TournamentSummary } from './types'
 
@@ -92,7 +94,9 @@ export default function TournamentDraftEditor({
   // Dejar el evento: en el primero, el arranque de un torneo suelto; en el segundo, el panel del primero (ya creado;
   // se vincula después a mano desde «Torneo dos formatos»).
   const salirDelEvento = useCallback(() => {
-    if (evento?.paso === 'segundo') router.push(`/organizador/${encodeURIComponent(evento.primero.slug)}/jugadores`)
+    // El borrador abierto deja de ser del evento: retomarlo después no lo devuelve a él.
+    olvidarEventoDelBorrador(useDraftStore.getState().draftId)
+    if (evento?.paso === 'segundo') router.push(rutaPanelDelTorneo(evento.primero.slug))
     else router.replace('/organizador/nuevo')
   }, [router, evento])
 
@@ -145,6 +149,7 @@ export default function TournamentDraftEditor({
         {/* Header del borrador (nombre, autosave, colaboradores) */}
         <DraftHeader
           draftId={draftId}
+          evento={evento}
           config={config}
           applyChange={applyChangeManual}
           syncStatus={syncStatus}

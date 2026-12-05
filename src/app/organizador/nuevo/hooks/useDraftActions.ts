@@ -20,6 +20,8 @@ import { PLAZO_DOS_FORMATOS_MS } from '@/lib/red/plazos'
 import { captureError } from '@/lib/error-tracking'
 import { cuerpoParaUnir, rutaApiDosFormatos, rutaDelPanelParaUnir } from '@/lib/dos-formatos-cliente'
 import { rutaDelSegundoTorneo, type EventoNuevo } from '../evento-nuevo'
+import { olvidarEventoDelBorrador } from '../evento-del-borrador'
+import { rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
 
 export type ApplyChangeManual = (partial: TournamentConfigPartial) => void
 
@@ -128,6 +130,7 @@ export function useDraftActions(evento: EventoNuevo | null = null): DraftActions
     // sentido (es el único momento, junto con "Descartar", en que se borra) y
     // el store no guarda más.
     if (sigueEsteBorrador()) useDraftStore.getState().cerrarBorrador()
+    olvidarEventoDelBorrador(draftId)
     if (evento?.paso === 'primero') {
       router.push(rutaDelSegundoTorneo(evento.nombre, slug))
       return
@@ -136,11 +139,11 @@ export function useDraftActions(evento: EventoNuevo | null = null): DraftActions
       const unidos = await vincularAlPrimeroDelEvento(slug, evento)
       // Unidos: Preparar, donde está la tarjeta del otro formato. Si no, el mismo lugar con el aviso y la unión lista.
       router.push(unidos
-        ? `/organizador/${encodeURIComponent(slug)}/jugadores?paso=preparar`
+        ? rutaPanelDelTorneo(slug, 'preparar')
         : rutaDelPanelParaUnir(slug, { otroTorneoId: evento.primero.id, nombre: evento.nombre }))
       return
     }
-    router.push(`/organizador/${slug}/jugadores`)
+    router.push(rutaPanelDelTorneo(slug))
   }, [router, evento])
 
   const discardUnsaved = useCallback(() => useDraftStore.getState().discardUnsaved(), [])

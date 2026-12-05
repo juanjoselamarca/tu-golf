@@ -70,6 +70,6 @@ describe('fetchPrimerTorneoDelEvento', () => {
       cliente({ tournaments: [{ data: RYDER }, { data: [conPortada(RYDER), conPortada(PH)] }], torneos_dos_formatos: [{ data: FILA }] }),
       'u1', 'ryder', 'Copa Otra',
     )
-    expect(r).toMatchObject({ estado: 'ya_en_otro_evento', primero: { id: 't1' } })
+    expect(r).toMatchObject({ estado: 'ya_en_otro_evento', primero: { id: 't1' }, evento: { slug: 'lb-open-x', nombre: 'LB Open 2026' } })
   })
 })

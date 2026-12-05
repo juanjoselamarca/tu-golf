@@ -80,8 +80,13 @@ export function rutaEnVivoDelTorneo(slug: string): string {
   return `/torneo/${encodeURIComponent(slug)}/en-vivo`
 }
 
-export function rutaPanelDelTorneo(slug: string): string {
-  return `/organizador/${encodeURIComponent(slug)}/jugadores`
+/** El parámetro de la URL del panel del organizador que guarda la pestaña (`?paso=preparar`, …). */
+export const PARAMETRO_PESTANA_DEL_PANEL = 'paso'
+
+/** El panel del torneo; con `pestana`, abierto en esa pestaña. */
+export function rutaPanelDelTorneo(slug: string, pestana?: string): string {
+  const base = `/organizador/${encodeURIComponent(slug)}/jugadores`
+  return pestana ? `${base}?${PARAMETRO_PESTANA_DEL_PANEL}=${encodeURIComponent(pestana)}` : base
 }
 
 /**

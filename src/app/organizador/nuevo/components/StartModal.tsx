@@ -112,7 +112,7 @@ export function StartModal({
                 key={t.format + t.holes}
                 className="tmpl-card"
                 style={templateCardStyle}
-                onClick={() => onStartFromTemplate(t)}
+                onClick={() => { setTocado(null); onStartFromTemplate(t) }}
                 disabled={creating}
               >
                 <span style={templateNameStyle}>{t.name}</span>
@@ -131,7 +131,7 @@ export function StartModal({
                   <button
                     type="button"
                     style={listButtonStyle}
-                    onClick={() => onResumeDraft(d.id)}
+                    onClick={() => { setTocado(null); onResumeDraft(d.id) }}
                     disabled={creating}
                   >
                     <span style={{ fontWeight: 600 }}>{d.name?.trim() || 'Sin nombre'}</span>
@@ -154,7 +154,7 @@ export function StartModal({
                   <button
                     type="button"
                     style={listButtonStyle}
-                    onClick={() => onDuplicateFromTournament(t.id)}
+                    onClick={() => { setTocado(null); onDuplicateFromTournament(t.id) }}
                     disabled={creating}
                   >
                     <span style={{ fontWeight: 600 }}>{t.name}</span>

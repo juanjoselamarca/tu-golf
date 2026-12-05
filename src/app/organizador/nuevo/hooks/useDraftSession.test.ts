@@ -201,3 +201,25 @@ describe('useDraftSession — modal de arranque', () => {
     await waitFor(() => expect(useDraftStore.getState().draftId).toBe('old1'))
   })
 })
+
+describe('useDraftSession — el borrador recuerda su «Evento de dos formatos»', () => {
+  const PRIMERO = { id: 't1', slug: 'lb-ryder', name: 'Ryder', course_id: null, date_start: null, hole_count: 9 as const, hoyo_inicio: 1, formato_juego: null }
+
+  it('abierto dentro del evento y retomado después sin él (Mis Torneos, sesión vencida): vuelve a la URL del evento', async () => {
+    data.fetchDraft.mockResolvedValue(record('d2'))
+    const dentro = renderHook(() => useDraftSession('d2', { paso: 'segundo', nombre: 'LB Open', primero: PRIMERO }))
+    await waitFor(() => expect(dentro.result.current.loading).toBe(false))
+    expect(router.replace).not.toHaveBeenCalled()
+    dentro.unmount()
+
+    renderHook(() => useDraftSession('d2'))
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/organizador/nuevo?draft=d2&evento=LB+Open&eventoCon=lb-ryder'))
+  })
+
+  it('un borrador que nunca fue de un evento se abre suelto, sin redirigir', async () => {
+    data.fetchDraft.mockResolvedValue(record('d3'))
+    const { result } = renderHook(() => useDraftSession('d3'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(router.replace).not.toHaveBeenCalled()
+  })
+})

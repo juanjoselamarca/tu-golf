@@ -13,7 +13,7 @@ import Link from 'next/link'
 import { Button } from '@/components/ui/Button'
 import { buttonClassName } from '@/components/ui/button-classes'
 import { NOMBRE_EVENTO_MAX } from '@/golf/torneo/dos-formatos'
-import { rutaDeLaPortadaParaRevisar } from '@/golf/torneo/entrada-del-evento'
+import { rutaDeLaPortadaParaRevisar, rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
 import { inputStyle, labelStyle, pageStyle } from '../styles'
 import { nombreDelEvento, pasoDelEvento, textoDelAviso, textosDelProblema, type EventoNuevo, type ProblemaDelEvento } from '../evento-nuevo'
 
@@ -104,11 +104,8 @@ export function PantallaDelProblema({ problema, reintentar }: { problema: Proble
             <a href={reintentar} className={buttonClassName({ variant: 'commit', fullWidth: true })}>Volver a intentar</a>
           )}
           {problema.tipo === 'ya_en_otro_evento' && (
-            <Link
-              href={`/organizador/${encodeURIComponent(problema.primero.slug)}/jugadores?paso=preparar`}
-              className={buttonClassName({ variant: 'commit', fullWidth: true })}
-            >
-              Ir al panel del primero
+            <Link href={rutaDeLaPortadaParaRevisar(problema.otroEvento.slug)} className={buttonClassName({ variant: 'commit', fullWidth: true })}>
+              Ver la portada
             </Link>
           )}
           {problema.tipo === 'ya_armado' && (
@@ -116,12 +113,17 @@ export function PantallaDelProblema({ problema, reintentar }: { problema: Proble
               <Link href={rutaDeLaPortadaParaRevisar(problema.portadaSlug)} className={buttonClassName({ variant: 'commit', fullWidth: true })}>
                 Ver la portada
               </Link>
-              <Link href={`/organizador/${encodeURIComponent(problema.segundoSlug)}/jugadores?paso=preparar`} className={buttonClassName({ variant: 'nav', fullWidth: true })}>
+              <Link href={rutaPanelDelTorneo(problema.segundoSlug, 'preparar')} className={buttonClassName({ variant: 'nav', fullWidth: true })}>
                 Ir al segundo torneo
               </Link>
             </>
           )}
           {problema.tipo !== 'ya_armado' && suelto}
+          {problema.tipo === 'ya_en_otro_evento' && (
+            <Link href={rutaPanelDelTorneo(problema.primero.slug, 'preparar')} className={buttonClassName({ variant: 'ghost', fullWidth: true })}>
+              Ir al panel del primero
+            </Link>
+          )}
           {problema.tipo === 'no_encontrado' && (
             <Link href="/organizador" className={buttonClassName({ variant: 'ghost', fullWidth: true })}>Mis torneos</Link>
           )}

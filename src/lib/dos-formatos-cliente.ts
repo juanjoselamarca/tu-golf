@@ -5,6 +5,7 @@
 // fuente para el panel (`useTorneoDosFormatos`) y para Nuevo torneo (`useDraftActions`).
 
 import { nombreDelEventoValido } from '@/golf/torneo/dos-formatos'
+import { rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
 
 export function rutaApiDosFormatos(slug: string): string {
   return `/api/torneos/${encodeURIComponent(slug)}/dos-formatos`
@@ -35,8 +36,8 @@ export interface UnionPendiente {
 
 /** El panel del torneo recién creado, en «Preparar», con la unión pendiente marcada. */
 export function rutaDelPanelParaUnir(slug: string, u: UnionPendiente): string {
-  const p = new URLSearchParams({ paso: 'preparar', [PARAM_UNIR_CON]: u.otroTorneoId, [PARAM_NOMBRE_DEL_EVENTO]: u.nombre })
-  return `/organizador/${encodeURIComponent(slug)}/jugadores?${p.toString()}`
+  const p = new URLSearchParams({ [PARAM_UNIR_CON]: u.otroTorneoId, [PARAM_NOMBRE_DEL_EVENTO]: u.nombre })
+  return `${rutaPanelDelTorneo(slug, 'preparar')}&${p.toString()}`
 }
 
 /** La unión pendiente de la URL del panel; null si no hay o no sirve. */

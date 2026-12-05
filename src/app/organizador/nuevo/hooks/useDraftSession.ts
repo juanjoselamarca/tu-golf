@@ -19,7 +19,8 @@ import {
   type DraftRecord,
 } from '@/lib/data/tournament-drafts'
 import { templateToPartial, type TournamentTemplate } from '../tournament-templates'
-import { configJuntoAlPrimero, parametrosDelEvento, type EventoNuevo } from '../evento-nuevo'
+import { configJuntoAlPrimero, type EventoNuevo } from '../evento-nuevo'
+import { eventoRecordadoDelBorrador, recordarEventoDelBorrador, rutaDelBorrador, rutaDelBorradorEnSuEvento } from '../evento-del-borrador'
 import type { TournamentConfig } from '@/lib/draft/types'
 
 export interface DraftSession {
@@ -97,6 +98,18 @@ export function useDraftSession(initialDraftId?: string, evento: EventoNuevo | n
     }
   }, [activeDraftId, init])
 
+  // El borrador y su evento: abierto dentro del evento, se recuerda; abierto sin él (Mis Torneos, «Continuar un
+  // borrador» suelto, volver tras vencer la sesión), vuelve a la URL del evento para que al crearlo se una.
+  useEffect(() => {
+    if (!initialDraftId) return
+    if (evento) {
+      recordarEventoDelBorrador(initialDraftId, evento)
+      return
+    }
+    const recordado = eventoRecordadoDelBorrador(initialDraftId)
+    if (recordado) router.replace(rutaDelBorradorEnSuEvento(initialDraftId, recordado))
+  }, [initialDraftId, evento, router])
+
   const loadedActive = loaded !== null && loaded.draftId === activeDraftId
   const loading = !!activeDraftId && !loadedActive
   const loadError = loadedActive ? loaded.error : createError
@@ -139,7 +152,8 @@ export function useDraftSession(initialDraftId?: string, evento: EventoNuevo | n
   const openDraft = useCallback(
     (draftId: string) => {
       setShowStartModal(false)
-      router.replace(`/organizador/nuevo?draft=${draftId}${parametrosDelEvento(evento)}`)
+      recordarEventoDelBorrador(draftId, evento)
+      router.replace(rutaDelBorrador(draftId, evento))
       setActiveDraftId(draftId)
     },
     [router, evento],

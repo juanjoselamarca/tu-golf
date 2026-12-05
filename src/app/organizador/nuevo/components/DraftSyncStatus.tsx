@@ -14,6 +14,8 @@
 import { useState } from 'react'
 import type { SyncStatus } from '@/lib/draft/store'
 import { loginUrl } from '@/lib/auth/login-url'
+import type { EventoNuevo } from '../evento-nuevo'
+import { rutaDelBorrador } from '../evento-del-borrador'
 
 export function SyncChip({ status, pendingCount }: { status: SyncStatus; pendingCount: number }) {
   const { label, tone } = chipFor(status, pendingCount)
@@ -115,8 +117,9 @@ export function SyncProblemRow({ message, unsavedCount, onDiscard }: SyncProblem
   )
 }
 
-export function SessionExpiredRow({ draftId }: { draftId: string }) {
-  const next = `/organizador/nuevo?draft=${encodeURIComponent(draftId)}`
+export function SessionExpiredRow({ draftId, evento = null }: { draftId: string; evento?: EventoNuevo | null }) {
+  // Vuelve al mismo lugar, dentro del evento si estaba en uno.
+  const next = rutaDelBorrador(draftId, evento)
   return (
     <div style={{ ...rowStyle, background: 'var(--status-open-bg)', color: 'var(--status-open-fg)' }} role="alert">
       <span style={rowTextStyle}>

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type CSSProperties } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { unionPendienteDeLaUrl } from '@/lib/dos-formatos-cliente'
+import { quitarUnionPendienteDeLaUrl, unionPendienteDeLaUrl } from '@/lib/dos-formatos-cliente'
 import { leerCampoHandicap } from '@/golf/handicap-index-range'
 import { captureError } from '@/lib/error-tracking'
 import { useToast } from '@/hooks/useToast'
@@ -80,6 +80,13 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   const unionPendiente = unionPendienteDeLaUrl(useSearchParams())
   const dosFormatos = useTorneoDosFormatos(tournament.slug, tournamentStatus)
   const hoyos = useHoyosDelTorneo(tournament, tournamentStatus)
+  // Ya unidos (el pedido que pareció fallar sí llegó): la marca sale de la URL para que un «Desvincular» o una recarga
+  // posterior no avise «No se alcanzó a unir…» en falso.
+  const yaVinculado = dosFormatos.vinculo !== null
+  const hayUnionPendiente = unionPendiente !== null
+  useEffect(() => {
+    if (yaVinculado && hayUnionPendiente) quitarUnionPendienteDeLaUrl()
+  }, [yaVinculado, hayUnionPendiente])
   const portada = dosFormatos.vinculo?.compartible ? { slug: dosFormatos.vinculo.slug, nombre: dosFormatos.vinculo.nombre } : null
 
   // Inscripción: modo búsqueda de perfil existente vs invitado sin cuenta.

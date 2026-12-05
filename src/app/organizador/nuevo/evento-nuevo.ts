@@ -80,7 +80,8 @@ export function textoDelAviso(evento: EventoNuevo): string {
 export type ProblemaDelEvento =
   | { tipo: 'no_se_pudo_leer'; nombre: string }
   | { tipo: 'no_encontrado'; nombre: string }
-  | { tipo: 'ya_en_otro_evento'; nombre: string; primero: PrimerTorneoDelEvento }
+  /** `otroEvento`: el evento real donde está el primero (puede ser este, renombrado). */
+  | { tipo: 'ya_en_otro_evento'; nombre: string; primero: PrimerTorneoDelEvento; otroEvento: { slug: string; nombre: string } }
   /** Volvió atrás tras crear el segundo: el evento ya está armado. */
   | { tipo: 'ya_armado'; nombre: string; portadaSlug: string; segundoSlug: string }
 
@@ -91,7 +92,10 @@ export function textosDelProblema(p: ProblemaDelEvento): { titulo: string; texto
     case 'no_encontrado':
       return { titulo: 'No encontramos el primer torneo', texto: `El primer torneo de «${p.nombre}» no está entre los que organizas. Puedes crear este suelto y unirlo después desde su panel.` }
     case 'ya_en_otro_evento':
-      return { titulo: `«${p.primero.name}» ya está en otro evento`, texto: 'Un torneo va en un solo evento. Puedes crear este suelto, o sacar el primero del otro evento desde su panel.' }
+      return {
+        titulo: `«${p.primero.name}» ya está en «${p.otroEvento.nombre}»`,
+        texto: `Un torneo va en un solo evento. Si «${p.otroEvento.nombre}» es este evento con otro nombre, ya está armado: revisa su portada. Si no, crea este torneo suelto.`,
+      }
     case 'ya_armado':
       return { titulo: `«${p.nombre}» ya está armado`, texto: 'Los dos torneos ya están creados y unidos en la portada del evento.' }
   }

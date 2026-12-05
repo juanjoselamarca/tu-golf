@@ -36,7 +36,9 @@ for (const modo of ['oscuro', 'claro']) {
 
   // 1. Arranque: la opción y el nombre.
   await p.goto('/organizador/nuevo')
-  await p.getByTestId('nuevo-evento-dos-formatos').waitFor({ timeout: 20000 })
+  // Justo al cargar puede haber dos copias un instante (transición de la navegación; ver BUGS_LB_OPEN): se espera a una.
+  await p.getByTestId('nuevo-evento-dos-formatos').first().waitFor({ timeout: 20000 })
+  await p.waitForFunction(() => document.querySelectorAll('[data-testid=nuevo-evento-dos-formatos]').length === 1, null, { timeout: 10000 })
   await foto('1-arranque-opcion', true)
   await p.getByTestId('nuevo-evento-dos-formatos').click()
   await p.getByTestId('nuevo-evento-nombre').fill('LB Open 2026')
