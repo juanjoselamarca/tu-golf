@@ -35,6 +35,7 @@ vi.mock('@/lib/error-tracking', () => ({
 }))
 
 import { PATCH } from './route'
+import { CAMBIOS_POR_VENTANA, MENSAJE_DEMASIADOS_CAMBIOS } from '@/lib/api/gestion-en-juego'
 
 const ORGANIZER_ID = 'user-org-123'
 const TOURNAMENT_ID = 'tour-123'
@@ -217,5 +218,32 @@ describe('PATCH /api/torneos/[slug]/players/[playerId]', () => {
     })
     const res = await PATCH(makeReq({ tee_id: null }), { params: Promise.resolve({ slug: 'abc', playerId: 'p1' }) })
     expect(res.status).toBe(500)
+  })
+
+  // LB Open: Ryder (12) + Padre-Hijo (~20) los arma el mismo organizador en la misma hora, y cada inscrito lleva su tee.
+  // Con el tope viejo (30 por hora) el cambio 31 respondía 429 y la fila mostraba «rate_limited».
+  describe('tope de cambios de tee', () => {
+    const patchDe = async (organizador: string, n: number) => {
+      mockGetUser.mockResolvedValue({ data: { user: { id: organizador } } })
+      setupMocks({
+        tournament: { id: TOURNAMENT_ID, course_id: 'course-abc', organizer_id: organizador },
+        player: { id: `p${n}` },
+      })
+      return PATCH(makeReq({ tee_id: null }), { params: Promise.resolve({ slug: 'abc', playerId: `p${n}` }) })
+    }
+
+    it('el organizador asigna el tee de un torneo grande entero (64 seguidos) sin que lo frene', async () => {
+      for (let n = 1; n <= 64; n++) {
+        const res = await patchDe('org-torneo-grande', n)
+        expect(res.status, `cambio ${n}`).toBe(200)
+      }
+    })
+
+    it('un bucle sí se frena: pasado el tope responde 429 con un mensaje que el panel puede mostrar', async () => {
+      for (let n = 1; n <= CAMBIOS_POR_VENTANA; n++) await patchDe('org-bucle', n)
+      const res = await patchDe('org-bucle', CAMBIOS_POR_VENTANA + 1)
+      expect(res.status).toBe(429)
+      expect((await res.json()).error).toBe(MENSAJE_DEMASIADOS_CAMBIOS)
+    })
   })
 })
