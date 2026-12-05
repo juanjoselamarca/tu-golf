@@ -8,7 +8,8 @@ import { adminClient, DEFAULT_COURSE_ID, sinError, sufijo } from './ronda-fixtur
  * `torneo-iniciar-match-play-scramble` y `torneo-cerrar-match-play-scramble`.
  */
 
-export interface Jugador { nombre: string; indice: number; conCuenta?: boolean }
+/** `lado`: en una copa, a cuál de los dos equipos (`lados` del torneo) pertenece: 0 o 1. */
+export interface Jugador { nombre: string; indice: number; conCuenta?: boolean; lado?: 0 | 1 }
 export interface Sembrado { tournamentId: string; slug: string }
 
 /**
@@ -23,6 +24,10 @@ export async function sembrarTorneoAbierto(opts: {
   nombre: string
   formato: 'match_play' | 'scramble'
   grupos: Array<{ nombre: string; jugadores: Jugador[] }>
+  /** Copa por equipos (match play con exactamente dos categorías): los nombres de los dos lados. */
+  lados?: [string, string]
+  /** 10 = un torneo de 9 hoyos que juega la vuelta (10-18). Por defecto sale por el 1. */
+  hoyoInicio?: 1 | 10
 }): Promise<Sembrado> {
   const admin = adminClient()
   const slug = `${opts.slugPrefijo}-${opts.formato.replace('_', '-')}-${sufijo()}`
@@ -41,6 +46,7 @@ export async function sembrarTorneoAbierto(opts: {
     hcp_calc_mode: 'whs',
     hcp_pct: 100,
     hole_count: 9,
+    ...(opts.hoyoInicio ? { hoyo_inicio: opts.hoyoInicio } : {}),
     total_rounds: 1,
     status: 'open',
     team_config: opts.formato === 'scramble'
@@ -48,6 +54,12 @@ export async function sembrarTorneoAbierto(opts: {
       : null,
   }).select('id').single()) as { id: string }
   opts.registro.push(t.id)
+
+  const categorias: string[] = []
+  for (const nombre of opts.lados ?? []) {
+    const c = await sinError('insert categories', admin.from('categories').insert({ tournament_id: t.id, name: nombre }).select('id').single()) as { id: string }
+    categorias.push(c.id)
+  }
 
   for (let gi = 0; gi < opts.grupos.length; gi++) {
     const g = opts.grupos[gi]
@@ -65,6 +77,7 @@ export async function sembrarTorneoAbierto(opts: {
         status: 'approved',
         tees: 'blanco',
         genero: 'M',
+        ...(j.lado != null && categorias[j.lado] ? { category_id: categorias[j.lado] } : {}),
       }).select('id').single()) as { id: string }
       await sinError('insert tournament_group_players', admin.from('tournament_group_players').insert({
         group_id: grupo.id, player_id: p.id,
