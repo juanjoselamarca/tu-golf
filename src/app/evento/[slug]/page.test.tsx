@@ -319,6 +319,29 @@ describe('/evento/[slug]', () => {
       expect(screen.queryByTestId('portada-entrar-para-anotar')).toBeNull()
     })
 
+    it('tocó «Soy anotador» mientras se juega el Ryder y el Padre-Hijo aún no se inicia: «todavía», no «no anotas»', async () => {
+      enJuego()
+      torneos = [{ ...PH, status: 'open' }, { ...RYDER, status: 'in_progress' }]
+      usuario = 'u-mira'
+      tarjetasDB = [{ id: 'r1', codigo: 'ABC123', admin_user_id: 'u-anota', torneoSlug: 'lb-ryder', grupo: 'Match 2' }]
+      await renderPortada('lb-open-x', { anotar: '1' })
+      expect(screen.queryByTestId('portada-no-anotas')).toBeNull()
+      const aviso = screen.getByTestId('portada-todavia-no-anotas')
+      expect(aviso.textContent).toContain('Todavía no tienes una tarjeta para anotar.')
+      expect(aviso.textContent).toContain('Si anotas en Padre-Hijo, tu tarjeta aparece cuando el organizador lo inicie.')
+      expect(screen.getByTestId('portada-revisar-de-nuevo').getAttribute('href')).toBe('/evento/lb-open-x?anotar=1')
+    })
+
+    it('el organizador que entra por «Soy anotador» y no anota: sin aviso (tiene su panel)', async () => {
+      enJuego()
+      esOrganizador = true
+      usuario = 'u1'
+      await renderPortada('lb-open-x', { anotar: '1' })
+      expect(screen.getAllByTestId('portada-panel')).toHaveLength(2)
+      expect(screen.queryByTestId('portada-no-anotas')).toBeNull()
+      expect(screen.queryByTestId('portada-todavia-no-anotas')).toBeNull()
+    })
+
     it('vuelve de «Soy anotador» y sí anota una pantalla: directo a su tarjeta, sin aviso', async () => {
       enJuego()
       usuario = 'u-anota'
@@ -337,6 +360,8 @@ describe('/evento/[slug]', () => {
       await renderPortada('lb-open-x', { anotar: '1' })
       expect(screen.queryByTestId('portada-no-anotas')).toBeNull()
       expect(screen.getByTestId('portada-sin-lectura')).toBeTruthy()
+      // «Reintentar» conserva que vino a anotar: si al releer no anota nada, se le dice.
+      expect(screen.getByTestId('portada-reintentar').getAttribute('href')).toBe('/evento/lb-open-x?anotar=1')
     })
 
     it('anotador con UNA pantalla en curso: el link lo deja directo en su tarjeta, sin tocar nada', async () => {

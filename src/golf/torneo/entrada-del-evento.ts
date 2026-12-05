@@ -155,21 +155,37 @@ export function ofrecerEntrarParaAnotar(
 /** `?anotar=1`: quien abre la portada viene de «Soy anotador» (entró para anotar). */
 export const PARAMETRO_VINO_A_ANOTAR = 'anotar'
 
+/** La portada del evento: el link que se comparte. Una sola fuente para la ruta. */
+export function rutaDelEvento(slugDelEvento: string): string {
+  return `/evento/${slugDelEvento}`
+}
+
 /** Adónde vuelve quien toca «Soy anotador» después de entrar: la portada, que sabe que vino a anotar. */
 export function rutaParaEntrarAAnotar(slugDelEvento: string): string {
-  return `/evento/${slugDelEvento}?${PARAMETRO_VINO_A_ANOTAR}=1`
+  return `${rutaDelEvento(slugDelEvento)}?${PARAMETRO_VINO_A_ANOTAR}=1`
 }
 
 /**
- * ¿Se le dice «Con esta cuenta no anotas ningún grupo»? Solo a quien tocó «Soy anotador», entró y su cuenta no anota
- * ninguna tarjeta en curso del evento (el organizador no lo dejó de anotador, o entró con otra cuenta). Sin el aviso
- * la portada vuelve igual que antes de entrar, sin «Soy anotador» y sin «Anotar»: un callejón sin salida en el tee
- * del 1. Al espectador con sesión que abre el link normal no se le dice nada.
+ * Qué se le dice a quien tocó «Soy anotador», entró y su cuenta no anota ninguna tarjeta en curso del evento. Sin
+ * aviso la portada vuelve igual que antes de entrar, sin «Soy anotador» y sin «Anotar»: un callejón sin salida en el
+ * tee del 1 (LB-29).
+ *  - `todavia`: algún torneo del evento aún no se inicia (el Padre-Hijo mientras se juega el Ryder). Su tarjeta nace
+ *    al iniciarlo: decirle «no anotas» sería falso y mandaría a todos los anotadores donde el organizador.
+ *  - `no_anota`: todo lo que falta ya está iniciado y su cuenta no anota nada (no lo asignaron o entró con otra cuenta).
+ *  - null: no vino a anotar, no tiene sesión, anota algo, es el organizador (tiene su panel) o ya no queda nada por
+ *    jugar (el evento terminó).
  */
-export function avisarQueNoAnota(
+export type AvisoAlQueVinoAAnotar = { tipo: 'todavia'; torneo: string } | { tipo: 'no_anota' } | null
+
+export function avisoAlQueVinoAAnotar(
   vinoAAnotar: boolean,
   userId: string | null,
   tarjetas: ReadonlyArray<TarjetaQueAnotaEnElEvento>,
-): boolean {
-  return vinoAAnotar && userId != null && tarjetas.length === 0
+  torneos: ReadonlyArray<{ nombre: string; entrada: Pick<EntradaDelTorneo, 'estado' | 'iniciado' | 'panel'> }>,
+): AvisoAlQueVinoAAnotar {
+  if (!vinoAAnotar || userId == null || tarjetas.length > 0) return null
+  if (torneos.some(t => t.entrada.panel != null)) return null
+  const porIniciar = torneos.find(t => !t.entrada.iniciado && (t.entrada.estado === 'por_jugar' || t.entrada.estado === 'borrador'))
+  if (porIniciar) return { tipo: 'todavia', torneo: porIniciar.nombre }
+  return torneos.some(t => t.entrada.iniciado) ? { tipo: 'no_anota' } : null
 }

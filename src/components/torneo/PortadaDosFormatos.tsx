@@ -21,7 +21,7 @@ import { SelloDelEvento } from '@/components/torneo/CabeceraDelEvento'
 import { StatusChip } from '@/components/torneo/TorneoHeader'
 import { MarcadorDeLaCopaEnVivo } from '@/components/torneo/MarcadorDeLaCopaEnVivo'
 import {
-  avisarQueNoAnota, entradaDelTorneo, ofrecerEntrarParaAnotar, rutaParaEntrarAAnotar, textoParaSeguirElEvento,
+  avisoAlQueVinoAAnotar, entradaDelTorneo, ofrecerEntrarParaAnotar, rutaDelEvento, rutaParaEntrarAAnotar, textoParaSeguirElEvento,
   type AccionDeLaEntrada, type EntradaDelTorneo, type TarjetaQueAnotaEnElEvento,
 } from '@/golf/torneo/entrada-del-evento'
 import { canchaDelTorneo, type EventoDosFormatos, type TorneoDelEvento } from '@/lib/data/torneos-dos-formatos'
@@ -45,6 +45,10 @@ export const COPY_SIN_LECTURA_DE_TARJETAS = 'No pudimos revisar si anotas un gru
 export const COPY_REINTENTAR = 'Reintentar'
 export const COPY_NO_ANOTAS = 'Con esta cuenta no anotas ningún grupo.'
 export const COPY_PIDE_SER_ANOTADOR = 'Pídele al organizador que te deje de anotador de tu grupo.'
+export const COPY_TODAVIA_NO_ANOTAS = 'Todavía no tienes una tarjeta para anotar.'
+export function copyTarjetaAlIniciar(torneo: string): string {
+  return `Si anotas en ${torneo}, tu tarjeta aparece cuando el organizador lo inicie.`
+}
 export const COPY_REVISAR_DE_NUEVO = 'Revisar de nuevo'
 
 const SIN_SESION: QuienMira = { userId: null, tarjetas: [], sinLecturaDeTarjetas: false }
@@ -182,6 +186,9 @@ export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION, salidas 
     torneo,
     entrada: entradaDelTorneo(torneo, ahora, quien.userId, quien.tarjetas),
   }))
+  const aviso = quien.sinLecturaDeTarjetas
+    ? null
+    : avisoAlQueVinoAAnotar(quien.vinoAAnotar === true, quien.userId, quien.tarjetas, torneos.map(t => ({ nombre: t.torneo.name, entrada: t.entrada })))
 
   return (
     <main style={{ minHeight: '100dvh', background: 'var(--bg)', color: 'var(--text)' }}>
@@ -213,22 +220,29 @@ export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION, salidas 
           <div role="status" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '16px' }} data-testid="portada-sin-lectura">
             <span style={{ fontSize: '15px', color: 'var(--text)' }}>{COPY_SIN_LECTURA_DE_TARJETAS}</span>
             {/* <a> y no <Link>: recarga de verdad (el caché del router devolvería la misma página sin releer). */}
-            <a href={`/evento/${evento.slug}`} className={buttonClassName({ variant: 'nav', size: 'md' })} data-testid="portada-reintentar">
+            <a
+              href={quien.vinoAAnotar ? rutaParaEntrarAAnotar(evento.slug) : rutaDelEvento(evento.slug)}
+              className={buttonClassName({ variant: 'nav', size: 'md' })}
+              data-testid="portada-reintentar"
+            >
               {COPY_REINTENTAR}
             </a>
           </div>
         )}
 
         {/* Tocó «Soy anotador», entró y su cuenta no anota nada: se le dice por qué no ve «Anotar» y qué hacer. */}
-        {!quien.sinLecturaDeTarjetas && avisarQueNoAnota(quien.vinoAAnotar === true, quien.userId, quien.tarjetas) && (
+        {aviso && (
           <div
             role="status"
             style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '16px', padding: '16px', borderRadius: '16px', border: '1px solid var(--border-md)', background: 'var(--bg-surface)' }}
-            data-testid="portada-no-anotas"
+            data-testid={aviso.tipo === 'todavia' ? 'portada-todavia-no-anotas' : 'portada-no-anotas'}
           >
-            <p style={{ margin: 0, fontSize: '16px', fontWeight: 600, color: 'var(--text)' }}>{COPY_NO_ANOTAS}</p>
+            <p style={{ margin: 0, fontSize: '16px', fontWeight: 600, color: 'var(--text)' }}>
+              {aviso.tipo === 'todavia' ? COPY_TODAVIA_NO_ANOTAS : COPY_NO_ANOTAS}
+            </p>
             <p style={{ margin: 0, fontSize: '15px', lineHeight: 1.45, color: 'var(--text-2)', overflowWrap: 'anywhere' }}>
-              {quien.email ? `Entraste como ${quien.email}. ` : null}{COPY_PIDE_SER_ANOTADOR}
+              {quien.email ? `Entraste como ${quien.email}. ` : null}
+              {aviso.tipo === 'todavia' ? copyTarjetaAlIniciar(aviso.torneo) : COPY_PIDE_SER_ANOTADOR}
             </p>
             {/* <a> y no <Link>: relee de verdad; cuando el organizador lo asigne, este toque lo deja en su tarjeta. */}
             <a href={rutaParaEntrarAAnotar(evento.slug)} className={buttonClassName({ variant: 'nav', size: 'lg', fullWidth: true })} data-testid="portada-revisar-de-nuevo">
@@ -269,7 +283,7 @@ export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION, salidas 
         {/* Compartir con todos (diseño v26 · 1): el jugador se lo manda a sus amigos por WhatsApp. */}
         <div style={{ marginTop: '24px' }} data-testid="portada-compartir">
           <ShareButton
-            payload={{ title: evento.nombre, text: textoParaSeguirElEvento(evento.nombre), url: `${SITE_URL}/evento/${evento.slug}` }}
+            payload={{ title: evento.nombre, text: textoParaSeguirElEvento(evento.nombre), url: `${SITE_URL}${rutaDelEvento(evento.slug)}` }}
             label={COPY_COMPARTIR_EVENTO}
             variant="nav"
             size="lg"

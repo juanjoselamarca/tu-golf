@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   entradaDelTorneo, etiquetaAnotar, ofrecerEntrarParaAnotar, type TorneoDeLaEntrada, destinoDirectoDelAnotador,
-  avisarQueNoAnota, rutaParaEntrarAAnotar,
+  avisoAlQueVinoAAnotar, rutaDelEvento, rutaParaEntrarAAnotar,
 } from './entrada-del-evento'
 
 // 10-dic-2026 al mediodía en Chile (UTC-3).
@@ -150,20 +150,35 @@ describe('destinoDirectoDelAnotador', () => {
   })
 })
 
-describe('avisarQueNoAnota («Soy anotador» → entró → su cuenta no anota nada)', () => {
-  it('vino a anotar, con sesión y sin tarjetas: se le dice', () => {
-    expect(avisarQueNoAnota(true, 'u1', [])).toBe(true)
+describe('avisoAlQueVinoAAnotar («Soy anotador» → entró → su cuenta no anota nada)', () => {
+  const iniciado = { nombre: 'Ryder', entrada: { estado: 'en_curso' as const, iniciado: true, panel: null } }
+  const porIniciar = { nombre: 'Padre-Hijo', entrada: { estado: 'por_jugar' as const, iniciado: false, panel: null } }
+  const cerrado = { nombre: 'Padre-Hijo', entrada: { estado: 'finalizado' as const, iniciado: false, panel: null } }
+  const panel = { href: '/organizador/lb-ryder', etiqueta: 'Panel de Ryder' }
+
+  it('vino a anotar, con sesión, sin tarjetas y todo iniciado: «no anotas»', () => {
+    expect(avisoAlQueVinoAAnotar(true, 'u1', [], [iniciado, { ...iniciado, nombre: 'Padre-Hijo' }])).toEqual({ tipo: 'no_anota' })
+  })
+  it('el Padre-Hijo aún no se inicia (se juega el Ryder): «todavía», nunca «no anotas» (su tarjeta nace al iniciar)', () => {
+    expect(avisoAlQueVinoAAnotar(true, 'u1', [], [iniciado, porIniciar])).toEqual({ tipo: 'todavia', torneo: 'Padre-Hijo' })
+  })
+  it('el organizador (tiene panel) que entra por «Soy anotador»: nada', () => {
+    expect(avisoAlQueVinoAAnotar(true, 'u1', [], [{ ...iniciado, entrada: { ...iniciado.entrada, panel } }, porIniciar])).toBeNull()
+  })
+  it('el evento ya terminó (nada por jugar): nada', () => {
+    expect(avisoAlQueVinoAAnotar(true, 'u1', [], [{ ...cerrado, nombre: 'Ryder' }, cerrado])).toBeNull()
   })
   it('espectador con sesión que abre el link normal: nada', () => {
-    expect(avisarQueNoAnota(false, 'u1', [])).toBe(false)
+    expect(avisoAlQueVinoAAnotar(false, 'u1', [], [iniciado])).toBeNull()
   })
   it('vino a anotar y anota alguna tarjeta: nada (ve su «Anotar»)', () => {
-    expect(avisarQueNoAnota(true, 'u1', [TARJETA, OTRA])).toBe(false)
+    expect(avisoAlQueVinoAAnotar(true, 'u1', [TARJETA, OTRA], [iniciado])).toBeNull()
   })
   it('sin sesión (abrió un link con ?anotar=1 reenviado): nada, sigue viendo «Soy anotador»', () => {
-    expect(avisarQueNoAnota(true, null, [])).toBe(false)
+    expect(avisoAlQueVinoAAnotar(true, null, [], [iniciado])).toBeNull()
   })
-  it('la vuelta de «Soy anotador» lleva el parámetro', () => {
+  it('rutas: la portada y la vuelta de «Soy anotador» con el parámetro', () => {
+    expect(rutaDelEvento('lb-open-x')).toBe('/evento/lb-open-x')
     expect(rutaParaEntrarAAnotar('lb-open-x')).toBe('/evento/lb-open-x?anotar=1')
   })
 })
