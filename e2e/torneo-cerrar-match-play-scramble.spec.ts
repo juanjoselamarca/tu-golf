@@ -12,9 +12,11 @@ import {
  * Después del último match el comité cierra el torneo: los resultados quedan definitivos y nadie puede corregir un
  * golpe. En estos torneos se anota en la tarjeta del grupo (ronda libre), no en las tarjetas `rounds` del inscrito:
  * `/api/game` rechaza `finalize_round` con 409 `torneo_por_grupos` (LB-11), así que esas `rounds` siguen «en juego»
- * hasta el cierre. Este spec comprueba, sobre torneos iniciados desde el panel:
- *  - que con los grupos terminados el panel ofrezca «Cerrar torneo» (hoy NO: ver el fixme y LB-25);
- *  - que el cierre (la misma llamada que hace ese botón) congele las tarjetas de grupo y las `rounds`, deje el
+ * hasta el cierre. Por eso el panel decide si se puede cerrar mirando las tarjetas de grupo (`ultimaRondaCerrada`);
+ * cuando miraba las `rounds`, «Cerrar torneo» no aparecía nunca (simulación LB Open, 02-dic). Este spec comprueba,
+ * sobre torneos iniciados desde el panel:
+ *  - que con un grupo todavía en juego el panel NO ofrezca «Cerrar torneo», y que con todos terminados sí;
+ *  - que el cierre hecho con ese botón y su confirmación congele las tarjetas de grupo y las `rounds`, deje el
  *    torneo cerrado, y que después `/api/game` no acepte un golpe;
  *  - que el panel cerrado ofrezca «Reabrir torneo» y «Ver leaderboard», y ya no el scoring.
  *
@@ -38,6 +40,8 @@ test.afterAll(async () => {
 /** Los Leones, ida (hoyos 1-9): par 4 4 4 5 3 4 3 4 5. Golpes de una vuelta completa, alrededor del par. */
 const VUELTA_A = { 1: 4, 2: 5, 3: 4, 4: 5, 5: 3, 6: 4, 7: 3, 8: 5, 9: 5 }
 const VUELTA_B = { 1: 5, 2: 5, 3: 5, 4: 6, 5: 4, 6: 5, 7: 4, 8: 5, 9: 6 }
+/** Como vuelve de la base (JSONB): las llaves del hoyo son texto. */
+const comoJson = (v: Record<number, number>) => Object.fromEntries(Object.entries(v).map(([k, x]) => [String(k), x]))
 
 /**
  * Deja cada grupo con sus 9 hoyos anotados y la tarjeta finalizada, como queda cuando el anotador aprieta
@@ -65,12 +69,55 @@ async function estadoDelTorneo(tournamentId: string) {
   return { torneo: t.status, rounds: rounds.map(r => r.status), tarjetas: tarjetas.map(x => x.estado) }
 }
 
-/** La llamada que hace «Cerrar torneo» del panel (useTournamentLifecycle), con la sesión del organizador. */
-async function cerrarComoElPanel(page: Page, s: Sembrado) {
-  const res = await page.request.post('/api/game', {
-    data: { action: 'close_tournament', tournament_id: s.tournamentId },
-  })
-  expect(res.status(), await res.text()).toBe(200)
+const AVISO_FALTAN = 'Cuando se cierren todas las tarjetas, aquí cierras el torneo.'
+const AVISO_LISTO = 'Todas las tarjetas están cerradas: ya puedes cerrar el torneo.'
+
+/**
+ * Abre el panel en juego y espera a que haya leído si las tarjetas de grupo están cerradas (la consulta de
+ * `ultimaRondaCerrada`): sin esa espera, «no hay botón» pasaría en vacío antes de que el panel decida.
+ */
+async function abrirPanelEnJuego(page: Page, s: Sembrado, nombre: string) {
+  const leyoElCierre = page.waitForResponse(
+    r => r.url().includes('/rest/v1/tournament_groups') && decodeURIComponent(r.url()).includes('rondas_libres(estado)'),
+    { timeout: 30_000 },
+  )
+  await page.goto(`/organizador/${s.slug}/jugadores`)
+  expect(page.url()).not.toContain('/login')
+  await expect(page.getByRole('heading', { level: 1, name: nombre, exact: true })).toBeVisible({ timeout: 30_000 })
+  // En juego, el panel abre en su pestaña «En juego».
+  await expect(page.getByRole('tab', { name: 'En juego', exact: true })).toHaveAttribute('aria-selected', 'true', { timeout: 15_000 })
+  expect((await leyoElCierre).status()).toBe(200)
+}
+
+async function irACierre(page: Page) {
+  const tab = page.getByRole('tab', { name: 'Cierre', exact: true })
+  await tab.click()
+  await expect(tab).toHaveAttribute('aria-selected', 'true', { timeout: 10_000 })
+}
+
+/** Con un grupo todavía en juego: el panel explica qué falta y no deja cerrar. */
+async function verQueNoSePuedeCerrar(page: Page, s: Sembrado, nombre: string) {
+  await abrirPanelEnJuego(page, s, nombre)
+  await irACierre(page)
+  await expect(page.getByRole('tabpanel').getByText(AVISO_FALTAN)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Ver scoring' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cerrar torneo', exact: true })).toHaveCount(0)
+}
+
+/** «Cerrar torneo» del panel con su confirmación, como lo hace el comité; espera el panel cerrado. */
+async function cerrarDesdeElPanel(page: Page, s: Sembrado, nombre: string) {
+  await abrirPanelEnJuego(page, s, nombre)
+  await irACierre(page)
+  await expect(page.getByRole('tabpanel').getByText(AVISO_LISTO)).toBeVisible({ timeout: 15_000 })
+  const cerrar = page.getByRole('button', { name: 'Cerrar torneo', exact: true })
+  await expect(cerrar).toBeVisible()
+  await cerrar.click()
+  const dialogo = page.getByRole('dialog')
+  await expect(dialogo.getByText('Los resultados serán definitivos')).toBeVisible()
+  const cierre = page.waitForResponse(r => r.url().includes('/api/game') && r.request().method() === 'POST')
+  await dialogo.getByRole('button', { name: 'Cerrar torneo', exact: true }).click()
+  expect((await cierre).status()).toBe(200)
+  await expect(page.getByRole('button', { name: 'Reabrir torneo', exact: true })).toBeVisible({ timeout: 30_000 })
 }
 
 /** Lo que el panel cerrado ofrece: reabrir y ver el leaderboard; ya no se anota ni se inicia nada. */
@@ -85,15 +132,21 @@ async function verPanelCerrado(page: Page, s: Sembrado, nombre: string) {
   await expect(page.getByRole('button', { name: /^Iniciar torneo/ })).toHaveCount(0)
 }
 
-/** Un golpe después del cierre no entra por /api/game (congelado: 403 «ya fue cerrado»). */
+/**
+ * Un golpe después del cierre no entra por /api/game: el torneo cerrado ya no acepta scores (409
+ * `tournament_inactive`; en juego el rechazo era otro, `torneo_por_grupos`) y no queda nada en `hole_scores`.
+ */
 async function golpeTrasElCierreRechazado(page: Page, s: Sembrado) {
-  const { data: round } = await adminClient().from('rounds').select('id').eq('tournament_id', s.tournamentId).limit(1).single()
-  expect(round?.id).toBeTruthy()
+  const admin = adminClient()
+  const rounds = await sinError('rounds', admin.from('rounds').select('id').eq('tournament_id', s.tournamentId)) as Array<{ id: string }>
+  expect(rounds.length).toBeGreaterThan(0)
   const res = await page.request.post('/api/game', {
-    data: { action: 'upsert_score', tournament_id: s.tournamentId, round_id: round!.id, hole_number: 1, strokes: 2 },
+    data: { action: 'upsert_score', tournament_id: s.tournamentId, round_id: rounds[0].id, hole_number: 1, strokes: 2 },
   })
-  expect(res.status()).toBe(403)
-  expect(((await res.json()) as { error?: string }).error).toContain('cerrado')
+  expect(res.status(), await res.text()).toBe(409)
+  expect(((await res.json()) as { code?: string }).code).toBe('tournament_inactive')
+  const golpes = await sinError('hole_scores', admin.from('hole_scores').select('id').in('round_id', rounds.map(r => r.id))) as unknown[]
+  expect(golpes).toEqual([])
 }
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -104,8 +157,8 @@ test.describe('Cerrar torneo — match play neto a 9 hoyos (Ryder)', () => {
   let s: Sembrado
   const NOMBRE = 'E2E Ryder cierre'
 
-  test('se inicia desde el panel y se terminan los grupos', async ({ page }) => {
-    test.setTimeout(120_000)
+  test('se inicia desde el panel; con un match todavía en juego el panel no deja cerrar', async ({ page }) => {
+    test.setTimeout(150_000)
     s = await sembrarTorneoAbierto({
       organizerId: testUserId, registro: torneos, slugPrefijo: 'e2e-cerrar',
       nombre: NOMBRE,
@@ -116,43 +169,28 @@ test.describe('Cerrar torneo — match play neto a 9 hoyos (Ryder)', () => {
       ],
     })
     await iniciarDesdeElPanel(page, s, 4)
-    await terminarLosGrupos(await tarjetasDelTorneo(s.tournamentId), 'match_play')
+    const tarjetas = await tarjetasDelTorneo(s.tournamentId)
+    expect(tarjetas).toHaveLength(2)
+    await terminarLosGrupos(tarjetas.slice(0, 1), 'match_play')
+    expect((await estadoDelTorneo(s.tournamentId)).tarjetas).toEqual(['finalizada', 'en_curso'])
+    await verQueNoSePuedeCerrar(page, s, NOMBRE)
   })
 
-  // LB-25: «Cerrar torneo» solo aparece si TODAS las `rounds` de la última ronda están cerradas
-  // (`ultimaRondaCerrada`), pero en un torneo por grupos nadie las cierra (`finalize_round` → 409 torneo_por_grupos)
-  // y la tarjeta del grupo finalizada no las toca. Resultado: el comité no tiene cómo cerrar el Ryder desde el panel.
-  test.fixme('con los dos matches terminados, el panel ofrece «Cerrar torneo»', async ({ page }) => {
+  test('con los dos matches terminados el comité cierra desde el panel: tarjetas y rounds congeladas', async ({ page }) => {
     test.skip(!s, 'depende del inicio del test anterior')
-    await page.goto(`/organizador/${s.slug}/jugadores`)
-    await expect(page.getByRole('heading', { level: 1, name: new RegExp(`${NOMBRE}.*En curso`) })).toBeVisible({ timeout: 30_000 })
-    await expect(page.getByRole('button', { name: 'Cerrar torneo' })).toBeVisible({ timeout: 15_000 })
-  })
-
-  test('antes del cierre, las tarjetas de los matches están finalizadas pero las rounds siguen en juego', async ({ page }) => {
-    test.skip(!s, 'depende del inicio del test anterior')
+    test.setTimeout(120_000)
     const errores = erroresDePagina(page)
+    await terminarLosGrupos((await tarjetasDelTorneo(s.tournamentId)).slice(1), 'match_play')
+
     const antes = await estadoDelTorneo(s.tournamentId)
     expect(antes.torneo).toBe('in_progress')
     expect(antes.tarjetas).toEqual(['finalizada', 'finalizada'])
-    // El estado que hoy esconde «Cerrar torneo» (LB-25). Si un arreglo cierra las rounds al finalizar el grupo, este
-    // assert se pone rojo: ahí se saca el fixme de arriba y se ajusta este.
+    // Las `rounds` del inscrito siguen en juego aunque los matches terminaron: nadie las cierra antes del cierre del
+    // torneo. Es el estado que escondía «Cerrar torneo» cuando el panel miraba las `rounds` (LB-25).
     expect(antes.rounds).toHaveLength(4)
     expect(antes.rounds.every(r => r !== 'closed' && r !== 'official'), `rounds: ${antes.rounds.join(',')}`).toBe(true)
 
-    // El panel en juego: «Ver scoring» sí, «Cerrar torneo» no (el callejón de LB-25, visto en la UI).
-    await page.goto(`/organizador/${s.slug}/jugadores`)
-    await expect(page.getByRole('heading', { level: 1, name: new RegExp(`${NOMBRE}.*En curso`) })).toBeVisible({ timeout: 30_000 })
-    await expect(page.getByRole('button', { name: 'Ver scoring' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Cerrar torneo' })).toHaveCount(0)
-    expect(errores).toEqual([])
-  })
-
-  test('el cierre congela las tarjetas de los matches y las rounds, y el panel queda cerrado', async ({ page }) => {
-    test.skip(!s, 'depende del inicio del test anterior')
-    test.setTimeout(90_000)
-    const errores = erroresDePagina(page)
-    await cerrarComoElPanel(page, s)
+    await cerrarDesdeElPanel(page, s, NOMBRE)
 
     const despues = await estadoDelTorneo(s.tournamentId)
     expect(despues.torneo).toBe('closed')
@@ -163,8 +201,9 @@ test.describe('Cerrar torneo — match play neto a 9 hoyos (Ryder)', () => {
     const tarjetas = await tarjetasDelTorneo(s.tournamentId)
     const { data: filas } = await adminClient().from('ronda_libre_jugadores').select('nombre, scores')
       .in('ronda_id', tarjetas.map(t => t.rondaId)).order('nombre')
-    expect((filas ?? []).map(f => [f.nombre, Object.keys(f.scores ?? {}).length])).toEqual([
-      ['E2E Junior Dos', 9], ['E2E Junior Uno', 9], ['E2E Senior Dos', 9], ['E2E Senior Uno', 9],
+    expect((filas ?? []).map(f => [f.nombre, f.scores])).toEqual([
+      ['E2E Junior Dos', comoJson(VUELTA_A)], ['E2E Junior Uno', comoJson(VUELTA_A)],
+      ['E2E Senior Dos', comoJson(VUELTA_B)], ['E2E Senior Uno', comoJson(VUELTA_B)],
     ])
 
     await golpeTrasElCierreRechazado(page, s)
@@ -172,9 +211,14 @@ test.describe('Cerrar torneo — match play neto a 9 hoyos (Ryder)', () => {
     expect(errores).toEqual([])
   })
 
-  test('cerrar dos veces no rompe nada (idempotente: el reintento tras perder la respuesta)', async ({ page }) => {
+  test('un segundo cierre (doble toque, reintento) se rechaza y no cambia nada', async ({ page }) => {
     test.skip(!s, 'depende del inicio del test anterior')
-    await cerrarComoElPanel(page, s)
+    // La misma llamada que hace «Cerrar torneo» del panel (useTournamentLifecycle), con la sesión del organizador.
+    const res = await page.request.post('/api/game', {
+      data: { action: 'close_tournament', tournament_id: s.tournamentId },
+    })
+    expect(res.status(), await res.text()).toBe(409)
+    expect(((await res.json()) as { error?: string }).error).toBe('Solo se puede cerrar un torneo en curso')
     const otraVez = await estadoDelTorneo(s.tournamentId)
     expect(otraVez.torneo).toBe('closed')
     expect(otraVez.rounds).toEqual(['closed', 'closed', 'closed', 'closed'])
@@ -190,8 +234,8 @@ test.describe('Cerrar torneo — scramble neto de parejas a 9 hoyos (Padre-Hijo)
   let s: Sembrado
   const NOMBRE = 'E2E Padre-Hijo cierre'
 
-  test('se inicia desde el panel y se terminan los grupos', async ({ page }) => {
-    test.setTimeout(120_000)
+  test('se inicia desde el panel; con una pareja todavía en juego el panel no deja cerrar', async ({ page }) => {
+    test.setTimeout(150_000)
     s = await sembrarTorneoAbierto({
       organizerId: testUserId, registro: torneos, slugPrefijo: 'e2e-cerrar',
       nombre: NOMBRE,
@@ -202,26 +246,24 @@ test.describe('Cerrar torneo — scramble neto de parejas a 9 hoyos (Padre-Hijo)
       ],
     })
     await iniciarDesdeElPanel(page, s, 4)
-    await terminarLosGrupos(await tarjetasDelTorneo(s.tournamentId), 'scramble')
+    const tarjetas = await tarjetasDelTorneo(s.tournamentId)
+    expect(tarjetas).toHaveLength(2)
+    await terminarLosGrupos(tarjetas.slice(0, 1), 'scramble')
+    expect((await estadoDelTorneo(s.tournamentId)).tarjetas).toEqual(['finalizada', 'en_curso'])
+    await verQueNoSePuedeCerrar(page, s, NOMBRE)
   })
 
-  // LB-25 (igual que en el Ryder): con las parejas terminadas el panel no ofrece «Cerrar torneo».
-  test.fixme('con las dos parejas terminadas, el panel ofrece «Cerrar torneo»', async ({ page }) => {
+  test('con las dos parejas terminadas el comité cierra desde el panel: tarjetas, golpes de equipo y rounds congelados', async ({ page }) => {
     test.skip(!s, 'depende del inicio del test anterior')
-    await page.goto(`/organizador/${s.slug}/jugadores`)
-    await expect(page.getByRole('heading', { level: 1, name: new RegExp(`${NOMBRE}.*En curso`) })).toBeVisible({ timeout: 30_000 })
-    await expect(page.getByRole('button', { name: 'Cerrar torneo' })).toBeVisible({ timeout: 15_000 })
-  })
-
-  test('el cierre congela las tarjetas de las parejas y sus golpes de equipo, y el panel queda cerrado', async ({ page }) => {
-    test.skip(!s, 'depende del inicio del test anterior')
-    test.setTimeout(90_000)
+    test.setTimeout(120_000)
     const errores = erroresDePagina(page)
+    await terminarLosGrupos((await tarjetasDelTorneo(s.tournamentId)).slice(1), 'scramble')
     const antes = await estadoDelTorneo(s.tournamentId)
     expect(antes.torneo).toBe('in_progress')
+    expect(antes.tarjetas).toEqual(['finalizada', 'finalizada'])
     expect(antes.rounds.every(r => r !== 'closed' && r !== 'official'), `rounds: ${antes.rounds.join(',')}`).toBe(true)
 
-    await cerrarComoElPanel(page, s)
+    await cerrarDesdeElPanel(page, s, NOMBRE)
 
     const despues = await estadoDelTorneo(s.tournamentId)
     expect(despues.torneo).toBe('closed')
@@ -233,8 +275,8 @@ test.describe('Cerrar torneo — scramble neto de parejas a 9 hoyos (Padre-Hijo)
     const { data: equipos } = await adminClient().from('ronda_equipos').select('nombre, scores')
       .in('ronda_id', tarjetas.map(t => t.rondaId)).order('nombre')
     expect((equipos ?? []).map(e => [e.nombre, e.scores])).toEqual([
-      ['E2E Pareja Dos', VUELTA_A], ['E2E Pareja Uno', VUELTA_A],
-    ].map(([n, v]) => [n, Object.fromEntries(Object.entries(v as Record<number, number>).map(([k, x]) => [String(k), x]))]))
+      ['E2E Pareja Dos', comoJson(VUELTA_A)], ['E2E Pareja Uno', comoJson(VUELTA_A)],
+    ])
 
     await golpeTrasElCierreRechazado(page, s)
     await verPanelCerrado(page, s, NOMBRE)
