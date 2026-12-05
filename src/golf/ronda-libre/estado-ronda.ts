@@ -7,6 +7,9 @@
 /** `estado` de la ronda que se está jugando (la única que acepta golpes). */
 export const RONDA_EN_CURSO = 'en_curso'
 
+/** `estado` de una ronda cerrada con «Finalizar» (o por el cierre del torneo): su resultado es oficial. */
+export const RONDA_FINALIZADA = 'finalizada'
+
 /** `estado` de una ronda que ya no existe (el creador la descartó: se borra). */
 export const RONDA_NO_EXISTE = 'no_existe'
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { closeTournament, cancelTournament, openTournament, reopenTournament, revertToDraft } from './lifecycle'
+import { closeTournament, cancelTournament, openTournament, reabrirTarjetaDelGrupo, reopenTournament, revertToDraft } from './lifecycle'
 import { after } from 'next/server'
 import { start } from 'workflow/api'
 import { guardarRondasDelCierre, historialDelCierre } from './historial-del-cierre'
@@ -28,7 +28,7 @@ beforeEach(() => {
 // rondas_libres / tournaments) que congela el cierre.
 function makeBuilder(result: { data?: unknown; error: unknown }) {
   const b: Record<string, ReturnType<typeof vi.fn>> & { then?: unknown } = {}
-  for (const m of ['update', 'eq', 'neq', 'select', 'not', 'in', 'is']) b[m] = vi.fn(() => b)
+  for (const m of ['update', 'eq', 'neq', 'select', 'not', 'in', 'is', 'maybeSingle']) b[m] = vi.fn(() => b)
   ;(b as { then: unknown }).then = (resolve: (v: unknown) => unknown) => resolve(result)
   return b
 }
@@ -211,5 +211,80 @@ describe('reopenTournament', () => {
     mockFrom.mockImplementation((table: string) => (tablas as Record<string, unknown>)[table])
     await expect(reopenTournament(mockSupabase, 't1')).rejects.toThrow('RLS')
     expect(tablas.rounds.update).not.toHaveBeenCalled()
+  })
+})
+
+describe('reabrirTarjetaDelGrupo', () => {
+  // Cada `from(tabla)` toma el siguiente builder de su cola: rondas_libres se usa dos veces (update y relectura).
+  function tablasEnCola(colas: Record<string, ReturnType<typeof makeBuilder>[]>) {
+    mockFrom.mockImplementation((table: string) => {
+      const b = colas[table]?.shift()
+      if (!b) throw new Error(`from(${table}) inesperado`)
+      return b
+    })
+  }
+
+  it('reabre SOLO la ronda libre del grupo, si estaba finalizada, buscando el grupo con su torneo', async () => {
+    const grupo = makeBuilder({ data: { ronda_libre_id: 'r1' }, error: null })
+    const update = makeBuilder({ data: [{ id: 'r1' }], error: null })
+    tablasEnCola({ tournament_groups: [grupo], rondas_libres: [update] })
+    await expect(reabrirTarjetaDelGrupo(mockSupabase, 't1', 'g1')).resolves.toBe('reabierta')
+    expect(grupo.eq).toHaveBeenCalledWith('id', 'g1')
+    expect(grupo.eq).toHaveBeenCalledWith('tournament_id', 't1')
+    expect(update.update).toHaveBeenCalledWith({ estado: 'en_curso' })
+    expect(update.in).toHaveBeenCalledWith('id', ['r1'])
+    expect(update.eq).toHaveBeenCalledWith('estado', 'finalizada')
+  })
+
+  it('idempotente: con la tarjeta ya en curso no escribe nada y dice ya_en_curso', async () => {
+    tablasEnCola({
+      tournament_groups: [makeBuilder({ data: { ronda_libre_id: 'r1' }, error: null })],
+      rondas_libres: [makeBuilder({ data: [], error: null }), makeBuilder({ data: { estado: 'en_curso' }, error: null })],
+    })
+    await expect(reabrirTarjetaDelGrupo(mockSupabase, 't1', 'g1')).resolves.toBe('ya_en_curso')
+  })
+
+  it('sin_tarjeta: el grupo no es de ese torneo (o no existe) y no toca ninguna ronda', async () => {
+    tablasEnCola({ tournament_groups: [makeBuilder({ data: null, error: null })] })
+    await expect(reabrirTarjetaDelGrupo(mockSupabase, 't1', 'g-ajeno')).resolves.toBe('sin_tarjeta')
+    expect(mockFrom).not.toHaveBeenCalledWith('rondas_libres')
+  })
+
+  it('sin_tarjeta: el grupo todavía no tiene tarjeta', async () => {
+    tablasEnCola({ tournament_groups: [makeBuilder({ data: { ronda_libre_id: null }, error: null })] })
+    await expect(reabrirTarjetaDelGrupo(mockSupabase, 't1', 'g1')).resolves.toBe('sin_tarjeta')
+  })
+
+  it('sin_tarjeta: la ronda ya no está', async () => {
+    tablasEnCola({
+      tournament_groups: [makeBuilder({ data: { ronda_libre_id: 'r1' }, error: null })],
+      rondas_libres: [makeBuilder({ data: [], error: null }), makeBuilder({ data: null, error: null })],
+    })
+    await expect(reabrirTarjetaDelGrupo(mockSupabase, 't1', 'g1')).resolves.toBe('sin_tarjeta')
+  })
+
+  it('propaga el error de la base (lectura del grupo o update)', async () => {
+    tablasEnCola({ tournament_groups: [makeBuilder({ data: null, error: { message: 'caída' } })] })
+    await expect(reabrirTarjetaDelGrupo(mockSupabase, 't1', 'g1')).rejects.toThrow('caída')
+    tablasEnCola({
+      tournament_groups: [makeBuilder({ data: { ronda_libre_id: 'r1' }, error: null })],
+      rondas_libres: [makeBuilder({ data: null, error: { message: 'rls' } })],
+    })
+    await expect(reabrirTarjetaDelGrupo(mockSupabase, 't1', 'g1')).rejects.toThrow('rls')
+  })
+})
+
+describe('reopenTournament: solo reabre tarjetas finalizadas', () => {
+  it('filtra por estado finalizada (misma fuente que reabrir una tarjeta)', async () => {
+    const tablas = {
+      tournaments: makeBuilder({ error: null }),
+      rounds: makeBuilder({ error: null }),
+      tournament_groups: makeBuilder({ data: [{ ronda_libre_id: 'r1' }, { ronda_libre_id: 'r2' }], error: null }),
+      rondas_libres: makeBuilder({ data: [], error: null }),
+    }
+    mockFrom.mockImplementation((table: string) => (tablas as Record<string, unknown>)[table])
+    await reopenTournament(mockSupabase, 't1')
+    expect(tablas.rondas_libres.in).toHaveBeenCalledWith('id', ['r1', 'r2'])
+    expect(tablas.rondas_libres.eq).toHaveBeenCalledWith('estado', 'finalizada')
   })
 })
