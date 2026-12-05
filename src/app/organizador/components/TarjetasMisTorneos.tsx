@@ -91,7 +91,7 @@ export function EventoCard({ evento, torneos }: { evento: EventoDeLaLista; torne
       <div className="p-3">
         <Link
           href={rutaDeLaPortadaParaRevisar(evento.slug)}
-          className="flex min-h-[44px] items-center justify-center rounded-xl border text-[15px] font-semibold"
+          className="flex min-h-[44px] items-center justify-center rounded-xl border text-base font-semibold"
           style={{ borderColor: 'var(--border-md)', color: 'var(--text)' }}
         >
           Ver portada del evento
