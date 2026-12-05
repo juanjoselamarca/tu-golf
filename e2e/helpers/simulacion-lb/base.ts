@@ -116,6 +116,9 @@ export async function nuevoContexto(browser: Browser, b: Bitacora, rol: string, 
     baseURL: process.env.PLAYWRIGHT_BASE_URL,
     ...(opts.video ? { recordVideo: { dir: `${process.env.SIM_LB_EVIDENCIA ?? '.'}/video-${rol}`, size: { width: 390, height: 844 } } } : {}),
   })
+  // La app no sigue prefers-color-scheme: lee su preferencia guardada (layout.tsx, 'golfers-theme'). Sin esto las fotos
+  // «oscuras» salían en claro.
+  if (opts.oscuro) await ctx.addInitScript(() => { try { localStorage.setItem('golfers-theme', 'dark') } catch { /* sin storage */ } })
   b.vigilar(ctx, rol)
   return ctx
 }
