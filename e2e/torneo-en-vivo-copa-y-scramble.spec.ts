@@ -1,4 +1,4 @@
-import { test, expect, type APIRequestContext, type Browser } from '@playwright/test'
+import { test, expect, type APIRequestContext, type Browser, type Page } from '@playwright/test'
 import { adminClient, getTestUserId, sinError } from './helpers/ronda-fixture'
 import {
   erroresDePagina, iniciarDesdeElPanel, limpiarTorneos, sembrarTorneoAbierto, tarjetasDelTorneo, type Sembrado,
@@ -18,8 +18,6 @@ import {
  * Jugadores invitados sin cuenta; el organizador es el usuario de prueba. Todo se borra en afterAll.
  */
 
-test.describe.configure({ mode: 'serial' })
-
 let testUserId = ''
 const torneos: string[] = []
 
@@ -32,15 +30,17 @@ test.afterAll(async () => {
 })
 
 /** Un visor sin sesión (el proyecto trae la del organizador): contexto limpio, mismo dispositivo. */
-async function comoEspectador<T>(browser: Browser, baseURL: string | undefined, fn: (ctx: { request: APIRequestContext; abrir: (ruta: string) => Promise<import('@playwright/test').Page> }) => Promise<T>): Promise<T> {
+async function comoEspectador<T>(browser: Browser, baseURL: string | undefined, fn: (ctx: { request: APIRequestContext; abrir: (ruta: string) => Promise<{ page: Page; errores: string[] }> }) => Promise<T>): Promise<T> {
   const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] }, baseURL, viewport: { width: 390, height: 844 } })
   try {
     return await fn({
       request: ctx.request,
       abrir: async (ruta) => {
         const page = await ctx.newPage()
+        // Se escucha antes de cargar: un error al hidratar la página también cuenta.
+        const errores = erroresDePagina(page)
         await page.goto(ruta)
-        return page
+        return { page, errores }
       },
     })
   } finally {
@@ -89,6 +89,8 @@ const ESPERA_DEL_ARMADO_MS = 45_000
 // ────────────────────────────────────────────────────────────────────────────
 
 test.describe('En vivo — copa por equipos, match play neto a 9 hoyos (Ryder)', () => {
+  // Los tests de este bloque comparten un torneo: van en orden y, si uno falla, el resto del bloque no corre.
+  test.describe.configure({ mode: 'serial' })
   let s: Sembrado
   const NOMBRE = 'E2E Ryder en vivo'
 
@@ -182,8 +184,7 @@ test.describe('En vivo — copa por equipos, match play neto a 9 hoyos (Ryder)',
   test('el espectador sin cuenta ve el marcador de la copa y abre un match', async ({ browser, baseURL }) => {
     test.skip(!s, 'depende del inicio del test anterior')
     await comoEspectador(browser, baseURL, async ({ abrir }) => {
-      const page = await abrir(`/torneo/${s.slug}/en-vivo`)
-      const errores = erroresDePagina(page)
+      const { page, errores } = await abrir(`/torneo/${s.slug}/en-vivo`)
       // Ruta pública: sin sesión no manda al login (LB-14).
       expect(page.url()).toContain(`/torneo/${s.slug}/en-vivo`)
 
@@ -196,9 +197,9 @@ test.describe('En vivo — copa por equipos, match play neto a 9 hoyos (Ryder)',
       const matches = page.getByRole('list', { name: 'Matches' }).getByRole('listitem')
       await expect(matches).toHaveCount(3)
       const fila = (uno: string, otro: string) => page.getByRole('button', { name: new RegExp(`^(${uno} contra ${otro}|${otro} contra ${uno})\\.`) })
-      await expect(fila('E2E Junior Uno', 'E2E Senior Uno')).toHaveAccessibleName(/5\s?&\s?4/)
-      await expect(fila('E2E Junior Dos', 'E2E Senior Dos')).toBeVisible()
-      await expect(fila('E2E Junior Tres', 'E2E Senior Tres')).toHaveAccessibleName(/1 UP/i)
+      await expect(fila('E2E Junior Uno', 'E2E Senior Uno')).toHaveAccessibleName(/E2E Junior Uno gana 5\s?&\s?4/)
+      await expect(fila('E2E Junior Dos', 'E2E Senior Dos')).toHaveAccessibleName(/\. Empate/)
+      await expect(fila('E2E Junior Tres', 'E2E Senior Tres')).toHaveAccessibleName(/E2E Senior Tres 1 UP/i)
 
       // Abrir el match en juego: resultado parcial y el hoyo a hoyo.
       const tres = fila('E2E Junior Tres', 'E2E Senior Tres')
@@ -215,6 +216,8 @@ test.describe('En vivo — copa por equipos, match play neto a 9 hoyos (Ryder)',
 // ────────────────────────────────────────────────────────────────────────────
 
 test.describe('En vivo — scramble neto de parejas a 9 hoyos por el 10 (Padre-Hijo)', () => {
+  // Los tests de este bloque comparten un torneo: van en orden y, si uno falla, el resto del bloque no corre.
+  test.describe.configure({ mode: 'serial' })
   let s: Sembrado
   const NOMBRE = 'E2E Padre-Hijo en vivo'
   // Golpes de cada pareja en los hoyos 10 a 18 (par 4 3 4 4 3 4 4 5 5 = 36), en ese orden.
@@ -286,6 +289,7 @@ test.describe('En vivo — scramble neto de parejas a 9 hoyos por el 10 (Padre-H
           `${visor} · ${nombre}: neto = bruto − hándicap de juego; el hándicap que se muestra es el de 18`,
         ).toEqual({ modo: 'neto', thru: 9, bruto: suma(golpes), hcp: HCP[nombre].a18, neto, vsPar: neto - PAR_VUELTA })
         // El hándicap es de la pareja: el índice de cada jugador no viaja en sus filas.
+        expect(e!.players, `${visor} · ${nombre}: sus dos jugadores`).toHaveLength(2)
         for (const j of e!.players ?? []) expect(j.handicap_index, `${visor} · ${j.name}: sin índice personal`).toBeUndefined()
       }
       expect(body.teams!.map(t => t.name), `${visor}: orden por neto`).toEqual(ORDEN_NETO)
@@ -312,8 +316,7 @@ test.describe('En vivo — scramble neto de parejas a 9 hoyos por el 10 (Padre-H
   test('el espectador sin cuenta ve las tres parejas en orden de neto', async ({ browser, baseURL }) => {
     test.skip(!s, 'depende del inicio del test anterior')
     await comoEspectador(browser, baseURL, async ({ abrir }) => {
-      const page = await abrir(`/torneo/${s.slug}/en-vivo`)
-      const errores = erroresDePagina(page)
+      const { page, errores } = await abrir(`/torneo/${s.slug}/en-vivo`)
       expect(page.url()).toContain(`/torneo/${s.slug}/en-vivo`)
       // La tabla (no el filtro de grupos, que también lista los nombres): una fila por pareja, en orden de neto.
       const filas = page.locator('main table tbody tr').filter({ hasText: 'E2E Pareja' })
