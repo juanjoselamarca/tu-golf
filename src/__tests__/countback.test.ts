@@ -192,16 +192,16 @@ describe('subgrupo: qué empates siguen vivos después del countback', () => {
 describe('textoDelDesempate: el texto sale de los mismos segmentos del motor (UX LB P1)', () => {
   it('9 hoyos (Padre-Hijo): últimos 6 y 3, el último, hoyo a hoyo', async () => {
     const { textoDelDesempate } = await import('@/golf/core/countback')
-    expect(textoDelDesempate(9, 'neto')).toBe('Empate en neto: desempatan los últimos 6 y 3 hoyos, después el último y luego hoyo a hoyo.')
+    expect(textoDelDesempate(9, 'neto')).toBe('Empate en neto: desempata el neto de los últimos 6 y 3 hoyos de la tarjeta, después el del último y luego hoyo a hoyo desde el primero.')
   })
   it('18 hoyos: últimos 9, 6 y 3, el último; sin medida, «Empate»', async () => {
     const { textoDelDesempate } = await import('@/golf/core/countback')
-    expect(textoDelDesempate(18, 'gross')).toBe('Empate en gross: desempatan los últimos 9, 6 y 3 hoyos, después el último y luego hoyo a hoyo.')
-    expect(textoDelDesempate(18, null)).toBe('Empate: desempatan los últimos 9, 6 y 3 hoyos, después el último y luego hoyo a hoyo.')
+    expect(textoDelDesempate(18, 'gross')).toBe('Empate en gross: desempata el gross de los últimos 9, 6 y 3 hoyos de la tarjeta, después el del último y luego hoyo a hoyo desde el primero.')
+    expect(textoDelDesempate(18, null)).toBe('Empate: desempatan los últimos 9, 6 y 3 hoyos de la tarjeta, después el último y luego hoyo a hoyo desde el primero.')
   })
   it('rondas cortas: 2 hoyos → el último; 1 hoyo → hoyo a hoyo', async () => {
     const { textoDelDesempate } = await import('@/golf/core/countback')
-    expect(textoDelDesempate(2, 'neto')).toBe('Empate en neto: desempatan el último hoyo y luego hoyo a hoyo.')
-    expect(textoDelDesempate(1, 'neto')).toBe('Empate en neto: desempata hoyo a hoyo.')
+    expect(textoDelDesempate(2, 'neto')).toBe('Empate en neto: desempata el neto del último hoyo y luego hoyo a hoyo desde el primero.')
+    expect(textoDelDesempate(1, 'neto')).toBe('Empate en neto: desempata hoyo a hoyo desde el primero.')
   })
 })

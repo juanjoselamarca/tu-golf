@@ -51,7 +51,7 @@ describe('TeamLeaderboard — la tabla dice cómo se desempata (UX LB P1)', () =
     )
     render(<TeamLeaderboard holeCount={9} teams={motor.map((m) => ({ ...t(m.id, m.vs, 9, m.claveEmpate), modo: 'neto' as const }))} />)
     expect(filas()).toEqual(['1 A', '2 B'])
-    expect(linea()).toBe('Empate en neto: desempatan los últimos 6 y 3 hoyos, después el último y luego hoyo a hoyo.')
+    expect(linea()).toBe('Empate en neto: desempata el neto de los últimos 6 y 3 hoyos de la tarjeta, después el del último y luego hoyo a hoyo desde el primero.')
   })
   it('sin empates, o empate en cancha que comparte la posición (T2): no hay línea', () => {
     render(<TeamLeaderboard holeCount={18} teams={[t('A', -1, 9, '0#0'), t('C', 1, 12, '1#0'), t('B', 1, 9, '1#0')]} />)
