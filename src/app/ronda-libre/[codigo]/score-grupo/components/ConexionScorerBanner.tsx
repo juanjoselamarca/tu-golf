@@ -2,7 +2,8 @@
 
 import type { ConexionScorer } from '../hooks/useRondaGrupoData'
 import { avisoSesionCerrada } from '@/lib/auth/aviso-sesion-cerrada'
-import { useAnunciarAvisoDeSesion } from '@/lib/auth/aviso-sesion-en-pantalla'
+import { useSyncExternalStore } from 'react'
+import { useAnunciarAvisoDeSesion, useAnunciarConexionPropia } from '@/lib/auth/aviso-sesion-en-pantalla'
 
 /**
  * Aviso del scorer cuando el servidor no tiene los golpes al día.
@@ -54,10 +55,17 @@ export function ConexionScorerBanner({
    */
   eleccion?: boolean
 }) {
-  const texto = textoConexionScorer(conexion, pendienteDeEnvio, codigo, sesionPerdida, eleccion)
+  // Sin red en el teléfono cuenta como «sin conexión» aunque todavía no haya fallado un envío: en el scorer este es
+  // el único aviso de conexión (el banner global se calla, ver abajo).
+  const sinRed = useSinRed()
+  const conexionVista: ConexionScorer = sinRed && conexion === 'ok' ? 'sin_conexion' : conexion
+  const texto = textoConexionScorer(conexionVista, pendienteDeEnvio, codigo, sesionPerdida, eleccion)
   const sinSesion = avisoSinSesionGrupo(codigo, conexion, sesionPerdida)
   // Sin sesión, el banner global no promete "Sincronizando…" encima del encabezado.
   useAnunciarAvisoDeSesion(!!sinSesion)
+  // En el scorer la conexión la avisa esta franja (abajo): el banner global, fijo arriba, tapaba el encabezado del
+  // hoyo y repetía «Sin conexión» con otro texto (Fable #1000). En «Elige tu equipo» no hay hoyo que tapar.
+  useAnunciarConexionPropia(!eleccion)
   if (!texto) return null
   return (
     <div
@@ -90,4 +98,18 @@ export function ConexionScorerBanner({
       )}
     </div>
   )
+}
+
+function suscribirRed(oyente: () => void) {
+  window.addEventListener('online', oyente)
+  window.addEventListener('offline', oyente)
+  return () => {
+    window.removeEventListener('online', oyente)
+    window.removeEventListener('offline', oyente)
+  }
+}
+
+/** El teléfono dice que no tiene red (`navigator.onLine`); en el servidor, nunca. */
+function useSinRed(): boolean {
+  return useSyncExternalStore(suscribirRed, () => !navigator.onLine, () => false)
 }

@@ -55,12 +55,12 @@ describe('OfflineBanner', () => {
 })
 
 // Con la sesión perdida, "Sincronizando N hoyos…" (fijo arriba, z-index 9999) tapaba el encabezado del scorer y
-// contradecía su aviso: esos golpes no se suben solos hasta que vuelva a iniciar sesión. Los tres scorers.
+// contradecía su aviso: esos golpes no se suben solos hasta que vuelva a iniciar sesión. Torneo y ronda libre (el
+// de grupo avisa la conexión por su cuenta: ver abajo).
 describe('OfflineBanner — con el aviso de sesión de un scorer a la vista', () => {
   const casos: Array<[string, (visible: boolean) => ReactElement]> = [
     ['torneo', v => <AvisoSinAccesoBanner aviso={v ? avisoSinAcceso({ slug: 'copa', motivo: 'sin_sesion' }) : null} />],
     ['ronda libre', v => <AvisoSesionCerradaBanner aviso={v ? avisoSesionCerrada('/ronda-libre/ABC123/score', { habiaSesion: true }) : null} />],
-    ['score-grupo', v => <ConexionScorerBanner conexion="ok" pendienteDeEnvio codigo="ABC123" sesionPerdida={v} />],
   ]
 
   it.each(casos)('%s: el banner se calla mientras está el aviso y vuelve cuando se va', async (_scorer, aviso) => {
@@ -84,3 +84,27 @@ describe('OfflineBanner — con el aviso de sesión de un scorer a la vista', ()
   })
 })
 
+
+// Scorer de grupo y de la salida (LB Open, Fable #1000): avisan la conexión en su propia franja, abajo. La roja global,
+// fija arriba, tapaba el encabezado del hoyo y repetía «Sin conexión» con otro texto: se calla mientras están montados.
+describe('OfflineBanner — con el scorer de grupo en pantalla', () => {
+  it('sin red: un solo «Sin conexión», el del scorer; el global vuelve al salir del scorer', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    respaldo('ABC123')
+    respuesta.actual = { data: { estado: 'en_curso' }, error: null }
+    const scorer = <ConexionScorerBanner conexion="ok" pendienteDeEnvio={false} codigo="ABC123" />
+    const { rerender } = render(<><OfflineBanner />{scorer}</>)
+    // Sin un envío fallido todavía, la franja del scorer ya avisa porque el teléfono no tiene red.
+    expect(screen.getByRole('status').textContent).toMatch(/^Sin conexión con el servidor/)
+    await new Promise(r => setTimeout(r, 20))
+    expect(screen.queryByText(/en cola|Los scores se guardarán/)).toBeNull()
+    rerender(<OfflineBanner />)
+    expect(await screen.findByText(/Sin conexión — 2 hoyos en cola/)).toBeTruthy()
+  })
+
+  it('en «Elige tu equipo» no hay hoyo que tapar: el global se sigue viendo', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    render(<><OfflineBanner /><ConexionScorerBanner conexion="sin_conexion" pendienteDeEnvio={false} codigo="ABC123" eleccion /></>)
+    expect(await screen.findByText(/^Sin conexión — /)).toBeTruthy()
+  })
+})

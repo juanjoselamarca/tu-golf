@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { contarHoyosPendientes } from '@/lib/ronda/respaldo-local'
 import { useConciliarRespaldos } from '@/hooks/useConciliarRespaldos'
-import { useHayAvisoDeSesion } from '@/lib/auth/aviso-sesion-en-pantalla'
+import { useHayAvisoDeSesion, useHayConexionPropia } from '@/lib/auth/aviso-sesion-en-pantalla'
 
 export function OfflineBanner() {
   const [offline, setOffline] = useState(false)
@@ -11,6 +11,9 @@ export function OfflineBanner() {
   // Un scorer avisa que lo anotado no se sube solo (sesión cerrada / sin acceso): ni "Sincronizando…" (no es
   // cierto) ni una franja fija encima de su encabezado, que tapaba ese aviso.
   const avisoDeSesion = useHayAvisoDeSesion()
+  // El scorer de grupo y el de la salida avisan la conexión en su propia franja, abajo: aquí, fija arriba, sería un
+  // segundo «Sin conexión» encima del encabezado del hoyo (Fable #1000).
+  const conexionPropia = useHayConexionPropia()
   // Los respaldos de una ronda borrada se limpian y los de una cerrada dejan de contarse;
   // si no, el aviso de "Sincronizando…" quedaba pegado en todas las páginas (PR #763).
   const recontar = useCallback(() => setPendientes(contarHoyosPendientes()), [])
@@ -46,6 +49,7 @@ export function OfflineBanner() {
   // Mostrar siempre que esté offline, o cuando haya scores pendientes (aunque vuelva online). Con el aviso de
   // sesión de un scorer a la vista se calla solo "Sincronizando" (lo contradice); "Sin conexión" es otro
   // problema y se sigue viendo (Fable #833).
+  if (conexionPropia) return null
   if (!offline && (avisoDeSesion || pendientes === 0)) return null
 
   // Con el aviso de sesión, la cola NO se sube al reconectar (falta la sesión): sólo "Sin conexión", sin la
