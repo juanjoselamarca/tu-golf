@@ -3,8 +3,12 @@
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 import { TEXTO_SOBRE_LADO } from '@/lib/torneo/colores-de-copa'
 
+/** Alto de la píldora «Gana el hoyo»: la píldora visible ES el área de toque (44 px, con guante y al sol). */
+export const ALTO_CHIP_GANA_EL_HOYO = '44px'
+
 /**
- * «Gana el hoyo» (hoyo dado, Regla 3.2b): el área de toque mide 44 px de alto; la píldora visible, 32. Ganado: lleno
+ * «Gana el hoyo» (hoyo dado, Regla 3.2b): la píldora visible mide 44 px de alto y es toda el área de toque (antes 32
+ * visibles dentro de un área de 44 con márgenes negativos que la fila de abajo tapaba: se tocaba ~36). Ganado: lleno
  * y «✓»; tocarlo de nuevo deshace. Sin `colorEquipo`, el lleno es el color del texto (contraste máximo en claro y
  * oscuro, al sol); en la copa, el relleno del equipo del que lo ganó (`EQUIPO_DE_COPA`) con el texto de la copa
  * encima (`--copa-sobre-lado`, AA sobre los dos lados en los dos temas). Por confirmar (el toque reemplazaría golpes
@@ -31,12 +35,12 @@ export function ChipGanaElHoyo({ gano, porConfirmar, onTocar, theme, colorEquipo
       aria-pressed={gano}
       aria-label={porConfirmar ? 'Gana el hoyo: toca otra vez para confirmar' : undefined}
       style={{
-        minHeight: '44px', padding: '6px 0', margin: '-2px 0 -8px', background: 'transparent', border: 'none',
+        minHeight: ALTO_CHIP_GANA_EL_HOYO, padding: 0, margin: '2px 0 0', background: 'transparent', border: 'none',
         display: 'inline-flex', alignItems: 'center', cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.4 : 1, touchAction: 'manipulation', userSelect: 'none', fontFamily: 'inherit',
       }}
     >
       <span style={{
-        display: 'inline-flex', alignItems: 'center', gap: '4px', height: '32px', padding: '0 12px', borderRadius: '999px', whiteSpace: 'nowrap',
+        display: 'inline-flex', alignItems: 'center', gap: '4px', height: ALTO_CHIP_GANA_EL_HOYO, padding: '0 14px', borderRadius: '999px', whiteSpace: 'nowrap',
         fontSize: '13px', fontWeight: 700,
         ...(gano
           ? lleno
