@@ -340,8 +340,19 @@ export interface RondaNoApta {
   round_number: number
   course_id: string
   cancha: string
-  motivo: MotivoNoApta
+  motivo: MotivoNoApta | 'cancha_inactiva'
   mensaje: string
+}
+
+/**
+ * Una cancha desactivada del catálogo (`courses.activa = false`, típicamente la
+ * carta vieja que reemplazó la de FedeGolf: `canonical_course_id`) no se ofrece
+ * en el wizard, pero un borrador guardado ANTES de desactivarla la sigue
+ * apuntando. Publicarlo armaría el torneo con el SI y los tees de la carta vieja.
+ */
+export function mensajeCanchaInactiva(nombre: string, ronda: number): string {
+  const cual = nombre ? `«${nombre}»` : 'La cancha elegida'
+  return `${cual} ya no está vigente en el catálogo. Elige la cancha de nuevo en la ronda ${ronda}.`
 }
 
 /**
@@ -381,6 +392,17 @@ export async function canchasNoAptasParaTorneo(
     // `fetchParPorHoyoDeCanchas` sólo devuelve entrada para las que existen,
     // que es lo que distingue "no está en la BD" de "está y no tiene hoyos".
     if (!disponible) return
+    const numero = ronda.round_number ?? idx + 1
+    if (!disponible.activa) {
+      out.push({
+        round_number: numero,
+        course_id: ronda.course_id,
+        cancha: disponible.nombre,
+        motivo: 'cancha_inactiva',
+        mensaje: mensajeCanchaInactiva(disponible.nombre, numero),
+      })
+      return
+    }
 
     const cancha = canchas.get(ronda.course_id)
     const veredicto = combinarVeredictos(
@@ -393,7 +415,7 @@ export async function canchasNoAptasParaTorneo(
     )
     if (!veredicto.apta && veredicto.motivo && veredicto.mensaje) {
       out.push({
-        round_number: ronda.round_number ?? idx + 1,
+        round_number: numero,
         course_id: ronda.course_id,
         cancha: disponible.nombre,
         motivo: veredicto.motivo,
@@ -417,10 +439,10 @@ export async function canchasNoAptasParaTorneo(
 async function fetchParPorHoyoDeCanchas(
   supabase: MinimalClient,
   courseIds: string[],
-): Promise<Map<string, ParPorHoyoDisponible & { nombre: string }>> {
+): Promise<Map<string, ParPorHoyoDisponible & { nombre: string; activa: boolean }>> {
   const ids = Array.from(new Set(courseIds))
   const [resCanchas, resHijos, resueltos] = await Promise.all([
-    supabase.from('courses').select('id, nombre').in('id', ids),
+    supabase.from('courses').select('id, nombre, activa').in('id', ids),
     supabase.from('courses').select('id, parent_id').in('parent_id', ids),
     // Un torneo no elige recorridos, así que cada cancha se resuelve con la
     // vía 1 del MISMO resolver que usa el scorer. Contar filas de
@@ -438,7 +460,7 @@ async function fetchParPorHoyoDeCanchas(
     ),
   ])
 
-  const existentes = exigirFilas<{ id: string; nombre: string | null }>(resCanchas, 'las canchas')
+  const existentes = exigirFilas<{ id: string; nombre: string | null; activa?: boolean | null }>(resCanchas, 'las canchas')
   const hoyosPorCancha = new Map(resueltos)
   const hijosPorPadre = new Map<string, number>()
   for (const h of exigirFilas<{ parent_id: string | null }>(resHijos, 'los recorridos de las canchas')) {
@@ -450,6 +472,9 @@ async function fetchParPorHoyoDeCanchas(
       c.id,
       {
         nombre: c.nombre ?? '',
+        // Sólo `false` explícito la saca: la columna es NOT NULL default true en
+        // prod, y una fila sin el dato no se bloquea a ciegas.
+        activa: c.activa !== false,
         hoyosResueltos: hoyosPorCancha.get(c.id) ?? 0,
         // Sin recorridos elegidos, "todos los elegidos resueltos" es trivial.
         loopsElegidos: 0,
