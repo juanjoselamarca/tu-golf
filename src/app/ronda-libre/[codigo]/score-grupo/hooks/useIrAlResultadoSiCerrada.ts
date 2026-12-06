@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react'
 import { useNavegarDelMotor, type NavegarDelMotor } from './navegar-del-motor'
 import { createClient } from '@/lib/supabase'
-import { destinoDeLaTarjetaEnLaCopa, resultadoAlCerrarLaTarjeta } from '@/lib/torneo/match-en-la-copa'
+import { destinoDeLaTarjetaDeTorneo, resultadoAlCerrarLaTarjeta } from '@/lib/torneo/match-en-la-copa'
 import { tengoTarjetaPorGuardar } from '@/lib/data/ronda-libre-finalizar'
 import {
   rondaConGolpesEnPantalla, type EquipoParaElHistorial, type RondaParaElHistorial,
@@ -17,7 +17,7 @@ import type { TorneoDeLaTarjetaEnElScorer } from '@/lib/data/tournaments/tarjeta
  * resultado, igual que Finalizar cuando la encuentra cerrada. Con Finalizar en curso NO: Finalizar sigue
  * (historial e índice) y navega él; si se detiene (falló el historial, sin servidor), `finalizing` vuelve
  * a false y la redirección salta acá. En la ronda terminada está "Guardar en mi historial" para reintentar.
- * La tarjeta de un match de copa va a su match en la copa (LB-I), salvo que la propia esté fuera del historial: el
+ * La tarjeta de un torneo va a su en vivo (de una copa, a su match: LB-I), salvo que la propia esté fuera del historial: el
  * último Finalizar lo supo (`historialPendiente`) o, si la cerró otro (panel, cierre automático), se pregunta con el
  * predicado de siempre (`tengoTarjetaPorGuardar`) y los golpes EN PANTALLA, con plazo; falla o plazo = a la ronda
  * terminada, donde se guarda (Fable LB-I v2 P1-1). Los golpes en pantalla solo pueden sumar «por guardar»: el sesgo va
@@ -60,8 +60,10 @@ export function useIrAlResultadoSiCerrada({
     const v = vivo.current
     // El torneo se lee al navegar (no al empezar a preguntar): pudo llegar del servidor durante la espera.
     const irA = (pendiente: boolean) => navegar(resultadoAlCerrarLaTarjeta(codigo, vivo.current.torneo, { historialPendiente: pendiente }), { motivo: 'ronda_cerrada' })
-    // Sin copa, o ya se sabe que está pendiente: no se pregunta nada.
-    if (v.historialPendiente || !destinoDeLaTarjetaEnLaCopa(v.torneo)) { irA(v.historialPendiente); return }
+    // Sin torneo (va a la ronda terminada de todos modos), o ya se sabe que está pendiente: no se pregunta nada. Todo
+    // destino de torneo (copa o en vivo) pasa por la pregunta: fuera de la ronda terminada no hay «Guardar en mi
+    // historial» (Fable #1000 P1-2).
+    if (v.historialPendiente || !destinoDeLaTarjetaDeTorneo(v.torneo)) { irA(v.historialPendiente); return }
     if (!v.ronda) { irA(true); return }
     const enPantalla = rondaConGolpesEnPantalla(v.ronda, v.scores)
     void conTimeout(tengoTarjetaPorGuardar(createClient(), enPantalla, v.userId, v.equipos), PLAZO_CARGA_SCORER_MS)
