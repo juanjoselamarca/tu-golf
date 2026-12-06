@@ -75,6 +75,7 @@ export default defineConfig({
         'panel-hcp-pareja.spec.ts',
         'torneo-cerrar-match-play-scramble.spec.ts',
         'torneo-en-vivo-copa-y-scramble.spec.ts',
+        'torneo-anotar-desde-la-tarjeta.spec.ts',
         'import-fotos-lotes.spec.ts',
         'envivo-feed-render.spec.ts',
         'torneo-empates-t10.spec.ts',
