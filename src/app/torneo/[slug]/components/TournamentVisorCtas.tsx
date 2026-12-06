@@ -1,17 +1,23 @@
-// CTAs del visor en la ficha del torneo: anotar su tarjeta, aviso de inscrito sin grupo e inscribirse
-// (con invitar por WhatsApp). Extraído de page.tsx (regla "el que toca, ordena", 1-dic-2026).
+// CTAs del visor en la ficha del torneo: anotar su tarjeta, «Ver en vivo» (torneo en juego o cerrado), aviso de
+// inscrito sin grupo e inscribirse (con invitar por WhatsApp). Extraído de page.tsx (regla "el que toca, ordena", 1-dic-2026).
 
 import Link from 'next/link'
 import { SITE_URL } from '@/lib/site-url'
+import { verEnVivoDeLaFicha } from '@/golf/torneo/entrada-del-evento'
 
-export function TournamentVisorCtas({ scoreHref, avisoSinGrupo, esOrganizador, canJoin, slug, tournamentName }: {
+export function TournamentVisorCtas({ scoreHref, avisoSinGrupo, esOrganizador, canJoin, slug, tournamentName, status }: {
   scoreHref: string | null
+  /** `tournaments.status`: decide «Ver en vivo» (`verEnVivoDeLaFicha`). */
+  status: string | null
   avisoSinGrupo: boolean
   esOrganizador: boolean
   canJoin: boolean
   slug: string
   tournamentName: string
 }) {
+  const verEnVivo = verEnVivoDeLaFicha({ slug, status })
+  // Para quien no anota, «Ver en vivo» es LA acción (dorado); debajo de «Anotar mi score», secundaria (contorno).
+  const enVivoPrincipal = !scoreHref
   return (
     <>
       {/* ── CTA del jugador inscrito: anotar su tarjeta ── */}
@@ -36,6 +42,25 @@ export function TournamentVisorCtas({ scoreHref, avisoSinGrupo, esOrganizador, c
             }}
           >
             Anotar mi score →
+          </Link>
+        </div>
+      )}
+
+      {/* ── «Ver en vivo»: torneo en juego o cerrado ── */}
+      {verEnVivo && (
+        <div style={{ maxWidth: '1080px', margin: '0 auto', padding: '16px 16px 0' }}>
+          <Link
+            href={verEnVivo.href}
+            style={{
+              display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', minHeight: '48px',
+              padding: '12px 24px', borderRadius: '12px', textDecoration: 'none', fontWeight: 700, fontSize: '16px',
+              letterSpacing: '-0.01em',
+              ...(enVivoPrincipal
+                ? { background: 'var(--brand)', color: 'var(--brand-dark)' }
+                : { background: 'transparent', color: 'var(--text)', border: '1px solid var(--border-md)' }),
+            }}
+          >
+            {verEnVivo.etiqueta} →
           </Link>
         </div>
       )}

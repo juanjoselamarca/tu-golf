@@ -188,3 +188,16 @@ describe('avisoAlQueVinoAAnotar («Soy anotador» → entró → su cuenta no an
     expect(rutaParaEntrarAAnotar('lb-open-x')).toBe('/evento/lb-open-x?anotar=1')
   })
 })
+
+describe('verEnVivoDeLaFicha: «Ver en vivo» en la ficha pública (UX LB P1)', () => {
+  it('iniciado (aunque la fecha sea mañana) o cerrado: al en vivo del torneo', async () => {
+    const { verEnVivoDeLaFicha } = await import('./entrada-del-evento')
+    for (const status of ['in_progress', 'active', 'closed', 'published', 'finished']) {
+      expect(verEnVivoDeLaFicha({ slug: 'lb-ryder', status })).toEqual({ href: '/torneo/lb-ryder/en-vivo', etiqueta: 'Ver en vivo' })
+    }
+  })
+  it('borrador, inscripciones abiertas o sin status: nada', async () => {
+    const { verEnVivoDeLaFicha } = await import('./entrada-del-evento')
+    for (const status of ['draft', 'open', null]) expect(verEnVivoDeLaFicha({ slug: 'lb-ryder', status })).toBeNull()
+  })
+})
