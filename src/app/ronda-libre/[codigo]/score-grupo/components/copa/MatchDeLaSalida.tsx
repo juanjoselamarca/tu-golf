@@ -7,7 +7,7 @@ import type { MotorDeTarjeta } from '../../hooks/useMotorDeTarjeta'
 import { BotonSeRetiro, FilaDelRetirado } from '../RetiroEnLaTarjeta'
 import { TarjetaDeMatch } from './TarjetaDeMatch'
 import { FilaDeJugadorDelMatch } from './FilaDeJugadorDelMatch'
-import { estadoDelMatchEnElScorer, type JugadorDelMatchEnElScorer } from './estado-del-match'
+import { enOrdenDelTablero, estadoDelMatchEnElScorer, type JugadorDelMatchEnElScorer } from './estado-del-match'
 
 /**
  * Cómo se llama el match en su tarjeta y en su botón: «Match 3» si el grupo trae número; si no, el nombre del grupo
@@ -53,7 +53,8 @@ export function TarjetaDelMatchEnJuego({ motor: m, titulo = 'Match', detalle, pi
   const hoyo = m.currentHole
   return (
     <TarjetaDeMatch titulo={titulo} estado={estado} detalle={detalle} theme={theme} pie={pie} actualizando={m.repintando}>
-      {delMatch.map(j => {
+      {/* Equipo 1 (Junior) siempre arriba, como el tablero; el estado del match ya se calculó en el orden del motor. */}
+      {enOrdenDelTablero(delMatch).map(j => {
         const desde = m.retiro.retiradoEn(j.id, hoyo)
         if (m.retiro.deTorneo && desde != null) {
           return (

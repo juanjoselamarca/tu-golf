@@ -318,3 +318,26 @@ describe('«Sin conexión» no desplaza los + / − (UX LB P1)', () => {
     expect(aviso.compareDocumentPosition(siguiente) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 })
+
+describe('orden Junior / Senior en la tarjeta del match (UX LB P1)', () => {
+  it('el equipo 1 (lado A) va arriba en los dos matches aunque el motor traiga primero al del lado B', () => {
+    const conLados = {
+      ...TORNEO,
+      inscritos: [
+        { jugadorRondaId: 'a3', lado: 'A' }, { jugadorRondaId: 'b3', lado: 'B' },
+        { jugadorRondaId: 'a4', lado: 'A' }, { jugadorRondaId: 'b4', lado: 'B' },
+      ],
+    }
+    // Match 3: A primero en el motor; Match 4: B primero (lo que daba vuelta el orden en la foto 5s-ryder-salida-tarjeta).
+    const m3 = motor('M3', ['a3', 'b3'], { torneo: conLados })
+    const m4 = motor('M4', ['b4', 'a4'], { torneo: conLados })
+    pantalla(m3, m4)
+    const nombres = (n: number) => within(tarjeta(n)).getAllByText(/^(Pérez|Ross) M\d$/).map(e => e.textContent)
+    expect(nombres(3)).toEqual(['Pérez M3', 'Ross M3'])
+    // En el Match 4 el del lado A es «Ross M4» (segundo en el motor): se pinta arriba.
+    expect(nombres(4)).toEqual(['Ross M4', 'Pérez M4'])
+    // Los + siguen yendo al jugador de su fila.
+    fireEvent.click(within(tarjeta(4)).getAllByRole('button', { name: '+' })[0])
+    expect(m4.anotar).toHaveBeenCalledWith('a4', 1)
+  })
+})
