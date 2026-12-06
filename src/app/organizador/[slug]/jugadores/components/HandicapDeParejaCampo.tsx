@@ -79,11 +79,11 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
     <div style={{ borderTop: '1px solid var(--border)', marginTop: '6px', paddingTop: '10px' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: '12px', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-2)' }}>
+          <div style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-2)' }}>
             HCP pareja
           </div>
           {delComite && (
-            <div style={{ fontSize: '12px', color: 'var(--text-2)', marginTop: '2px', whiteSpace: 'nowrap' }}>
+            <div style={{ fontSize: '13px', color: 'var(--text-2)', marginTop: '2px', whiteSpace: 'nowrap' }}>
               Comité{calculado !== null ? ` · calculado ${calculado}` : ''}
             </div>
           )}
@@ -149,7 +149,7 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
         </div>
       </div>
       {error && (
-        <div id={`hcp-pareja-error-${grupoId}`} role="alert" style={{ fontSize: '12px', color: 'var(--error-fg)', marginTop: '6px' }}>
+        <div id={`hcp-pareja-error-${grupoId}`} role="alert" style={{ fontSize: '13px', color: 'var(--error-fg)', marginTop: '6px' }}>
           {textoFueraDeRango ? `${error} Queda ${vigente ?? 'sin número'}.` : error}
         </div>
       )}

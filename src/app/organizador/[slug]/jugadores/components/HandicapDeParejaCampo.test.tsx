@@ -14,6 +14,21 @@ const props = (over: Partial<Parameters<typeof HandicapDeParejaCampo>[0]> = {}) 
 })
 
 describe('HandicapDeParejaCampo', () => {
+  // DESIGN.md §4: piso 13 px y prohibido el caption de 12 px en mayúsculas con tracking. El comité escribe este número
+  // en la cancha, al sol: el rótulo, la línea «Comité · calculado» y el error se leen a 13 px como mínimo (QA 6-dic).
+  it('rótulo, origen y error en la escala: 13 px o más, sin mayúsculas forzadas ni tracking', async () => {
+    const p = props({ pareja: { calculado: 11, comite: 9 }, guardar: vi.fn(async () => 'No se pudo guardar') })
+    render(<HandicapDeParejaCampo {...p} />)
+    fireEvent.change(campo(), { target: { value: '12' } })
+    fireEvent.blur(campo())
+    const error = await screen.findByRole('alert')
+    for (const el of [screen.getByText('HCP pareja'), screen.getByText(/^Comité/), error]) {
+      expect(parseFloat(el.style.fontSize), el.textContent ?? '').toBeGreaterThanOrEqual(13)
+      expect(el.style.textTransform, el.textContent ?? '').not.toBe('uppercase')
+      expect(el.style.letterSpacing, el.textContent ?? '').toBe('')
+    }
+  })
+
   it('sin número del comité muestra el calculado (18 hoyos) y no ofrece volver', () => {
     render(<HandicapDeParejaCampo {...props()} />)
     expect(campo().value).toBe('11')

@@ -215,14 +215,8 @@ const avisoStyle: React.CSSProperties = {
   overflowWrap: 'anywhere',
 }
 
-const avisoPasoStyle: React.CSSProperties = {
-  fontSize: 12,
-  fontWeight: 700,
-  color: 'var(--brand-on-bg)',
-  textTransform: 'uppercase',
-  letterSpacing: '0.1em',
-  fontFamily: '"DM Mono", monospace',
-}
+// Etiqueta de la escala (DESIGN.md §4): 13/500, en minúscula normal y sin tracking; nada de caption de 12 px en mayúsculas.
+const avisoPasoStyle: React.CSSProperties = { fontSize: 13, fontWeight: 500, color: 'var(--brand-on-bg)' }
 
 const avisoNombreStyle: React.CSSProperties = { fontSize: 17, color: 'var(--text-primary)' }
 
