@@ -107,8 +107,6 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
 
       <BarraDeGuardado estado={saveStatus} />
 
-      <ConexionScorerBanner conexion={conexion} pendienteDeEnvio={pendienteDeEnvio} codigo={codigo} sesionPerdida={sesionPerdida} />
-
       <GrupoScorerHeader
         currentHole={currentHole}
         modoLabel={modoLabel}
@@ -326,6 +324,10 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
           )}
         </div>
       </div>
+
+      {/* «Sin conexión» abajo, sobre la barra: al aparecer achica el panel por abajo y no mueve los + / − (arriba los
+          empujaba ~55 px en pleno toque). */}
+      <ConexionScorerBanner conexion={conexion} pendienteDeEnvio={pendienteDeEnvio} codigo={codigo} sesionPerdida={sesionPerdida} />
 
       {/* Aviso sobre la barra (tarjeta completa o, en match play decidido, el resultado) + Anterior / Siguiente / Finalizar. */}
       <PieDelScorerGrupo

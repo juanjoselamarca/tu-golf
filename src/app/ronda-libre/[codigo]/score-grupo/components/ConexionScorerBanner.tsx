@@ -49,7 +49,8 @@ export function ConexionScorerBanner({
   sesionPerdida?: boolean
   /**
    * En «Elige tu equipo»: el aviso habla de la lista de equipos, no de golpes, y va como tarjeta (radio y borde
-   * completo) dentro del contenido con margen; en el scorer es una franja a todo el ancho bajo el encabezado.
+   * completo) dentro del contenido con margen; en el scorer es una franja a todo el ancho SOBRE la barra de abajo
+   * (Anterior / Siguiente): así, al aparecer, no desplaza los + / − del hoyo.
    */
   eleccion?: boolean
 }) {
@@ -68,7 +69,7 @@ export function ConexionScorerBanner({
         background: 'rgba(217, 119, 6, 0.14)',
         ...(eleccion
           ? { border: '1px solid rgba(217, 119, 6, 0.45)', borderRadius: '12px' }
-          : { borderBottom: '1px solid rgba(217, 119, 6, 0.45)' }),
+          : { borderTop: '1px solid rgba(217, 119, 6, 0.45)' }),
         color: 'var(--text)', fontSize: '14px', lineHeight: 1.35,
       }}
     >

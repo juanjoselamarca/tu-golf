@@ -304,3 +304,17 @@ describe('VistaDeLaSalida (parejas) — las dos parejas del Padre-Hijo en una pa
     expect(screen.queryByText('Cargando la copa…')).toBeNull()
   })
 })
+
+describe('«Sin conexión» no desplaza los + / − (UX LB P1)', () => {
+  it('el aviso va DESPUÉS de las tarjetas, sobre la barra de abajo: al aparecer no empuja los controles del hoyo', () => {
+    pantalla(motor('M3', ['a3', 'b3'], { conexion: 'sin_conexion' }), motor('M4', ['a4', 'b4']))
+    const aviso = screen.getByRole('status')
+    expect(aviso.textContent).toContain('Sin conexión con el servidor')
+    const ultimoMas = within(tarjeta(4)).getAllByRole('button', { name: '+' }).at(-1)!
+    // El aviso sigue a los controles en el documento (no está arriba empujándolos) …
+    expect(ultimoMas.compareDocumentPosition(aviso) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // … y precede a la barra Anterior / Siguiente.
+    const siguiente = screen.getByRole('button', { name: /Siguiente/ })
+    expect(aviso.compareDocumentPosition(siguiente) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
