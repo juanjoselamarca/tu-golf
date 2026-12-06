@@ -39,3 +39,30 @@ describe('TeamLeaderboard del torneo en vivo — posiciones con empate', () => {
     expect(filas()).toEqual(['1 A', 'T2 C', 'T2 B', '— Sin salir'])
   })
 })
+
+describe('TeamLeaderboard — la tabla dice cómo se desempata (UX LB P1)', () => {
+  const linea = () => document.querySelector('table + p')?.textContent ?? null
+  it('dos parejas con el mismo neto en posiciones distintas (countback): la línea, con los segmentos del motor (9 hoyos)', () => {
+    const hoyosA = [4, 4, 4, 4, 4, 4, 3, 3, 3]
+    const hoyosB = [3, 3, 3, 4, 4, 4, 4, 4, 4]
+    const motor = rankTeamsWithCountback(
+      [{ id: 'B', vs: -3, hoyos: hoyosB }, { id: 'A', vs: -3, hoyos: hoyosA }],
+      { mode: 'lower_wins', primaryScore: (x) => x.vs, holeScores: (x) => x.hoyos, holesPlayed: (x) => x.hoyos.length },
+    )
+    render(<TeamLeaderboard holeCount={9} teams={motor.map((m) => ({ ...t(m.id, m.vs, 9, m.claveEmpate), modo: 'neto' as const }))} />)
+    expect(filas()).toEqual(['1 A', '2 B'])
+    expect(linea()).toBe('Empate en neto: desempatan los últimos 6 y 3 hoyos, después el último y luego hoyo a hoyo.')
+  })
+  it('sin empates, o empate en cancha que comparte la posición (T2): no hay línea', () => {
+    render(<TeamLeaderboard holeCount={18} teams={[t('A', -1, 9, '0#0'), t('C', 1, 12, '1#0'), t('B', 1, 9, '1#0')]} />)
+    expect(filas()).toEqual(['1 A', 'T2 C', 'T2 B'])
+    expect(linea()).toBeNull()
+    cleanup()
+    render(<TeamLeaderboard holeCount={9} teams={[t('A', -2, 9, '0#0'), t('B', 1, 9, '1#0')]} />)
+    expect(linea()).toBeNull()
+  })
+  it('equipos que no salieron (sin hoyos) no cuentan como empate', () => {
+    render(<TeamLeaderboard holeCount={9} teams={[t('A', -1, 9, '0#0'), t('X', 0, 0, null), t('Y', 0, 0, null)]} />)
+    expect(linea()).toBeNull()
+  })
+})

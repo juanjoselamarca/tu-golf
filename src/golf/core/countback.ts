@@ -62,6 +62,26 @@ function countbackSegments(holeCount: number): [number, number][] {
 }
 
 /**
+ * El desempate del motor en palabras, para la línea de la tabla que muestra dos scores iguales en posiciones
+ * distintas. Sale de los MISMOS segmentos que `compareCountback` (si cambia el motor, cambia el texto):
+ * 9 hoyos → «Empate en neto: desempatan los últimos 6 y 3 hoyos, después el último y luego hoyo a hoyo.»;
+ * 18 → «…los últimos 9, 6 y 3 hoyos…». `medida`: lo que empata («neto», «gross»); null = «Empate: …».
+ */
+export function textoDelDesempate(holeCount: number, medida: string | null): string {
+  const empate = medida ? `Empate en ${medida}` : 'Empate'
+  const largos = countbackSegments(holeCount).map(([from, to]) => to - from + 1)
+  const varios = largos.filter((k) => k > 1)
+  const conElUltimo = largos.includes(1)
+  const lista = varios.length <= 1 ? varios.join('') : `${varios.slice(0, -1).join(', ')} y ${varios[varios.length - 1]}`
+  const pasos = [
+    ...(varios.length > 0 ? [`los últimos ${lista} hoyos`] : []),
+    ...(conElUltimo ? [varios.length > 0 ? 'después el último' : 'el último hoyo'] : []),
+  ]
+  if (pasos.length === 0) return `${empate}: desempata hoyo a hoyo.`
+  return `${empate}: desempatan ${pasos.join(', ')} y luego hoyo a hoyo.`
+}
+
+/**
  * Compara dos jugadores empatados por countback.
  * Retorna <0 si a gana, >0 si b gana, 0 si siguen empatados.
  *

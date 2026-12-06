@@ -10,6 +10,7 @@ import { Fragment, useState } from 'react'
 import type { LiveTeam } from '../types'
 import { formatVsPar, formatThru, vsParColor, vsParColorDelEvento } from './golf-format'
 import { esPrimerLugar } from '@/golf/core/posiciones'
+import { textoDelDesempate } from '@/golf/core/countback'
 import { hasPlayData } from '@/golf/leaderboard/board-rules'
 import { etiquetaDeMitad } from '@/golf/core/hoyos-jugados'
 import { formatLabel } from '@/golf/core/rules'
@@ -35,6 +36,23 @@ export interface TeamLeaderboardProps {
 const EMPTY = '—'
 const SANS = "var(--font-dm-sans, 'DM Sans', sans-serif)"
 const MONO = "var(--font-dm-mono, 'DM Mono', monospace)"
+
+/**
+ * Hay en la tabla dos equipos con el mismo score a la vista y posiciones distintas (los separó el countback del
+ * motor): ahí, y solo ahí, la tabla dice cómo se desempata. Compara lo que se ve (`formatVsPar`), no un número interno.
+ */
+export function hayEmpateSeparado(teams: readonly LiveTeam[], posiciones: PosicionesPorId): boolean {
+  const posPorScore = new Map<string, string>()
+  for (const t of teams) {
+    const pos = posiciones.get(t.id)
+    if (!pos || !hasPlayData({ holesPlayed: t.thru })) continue
+    const score = formatVsPar(t.vs_par)
+    const otra = posPorScore.get(score)
+    if (otra != null && otra !== pos) return true
+    posPorScore.set(score, pos)
+  }
+  return false
+}
 
 /** «Pareja» si todos los equipos son de dos (Padre-Hijo); si no, «Equipo». */
 function rotuloDelEquipo(teams: LiveTeam[]): string {
@@ -140,6 +158,11 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
           })}
         </tbody>
       </table>
+      {hayEmpateSeparado(sorted, positions) && (
+        <p style={{ margin: 0, padding: '10px 14px 12px', fontFamily: SANS, fontSize: '13px', lineHeight: 1.4, color: 'var(--text-2)' }}>
+          {textoDelDesempate(holeCount, principal === 'Score' ? null : principal.toLowerCase())}
+        </p>
+      )}
     </div>
   )
 }
