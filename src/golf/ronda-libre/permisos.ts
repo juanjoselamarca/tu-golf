@@ -7,9 +7,9 @@
  * ESPEJO PARCIAL de `descartar_ronda_libre` (migración 20260929b), que rechaza
  * con P0003 si la ronda es demo, si no hay sesión o si quien llama no es
  * `creador_id` (esas tres reglas se replican acá; si cambian allá, cambian acá).
- * El RPC además rechaza rondas ligadas a un torneo y rondas con datos asociados:
- * eso NO se replica (requiere consultar otras tablas), así que al creador se le
- * puede ofrecer "Descartar" y el servidor responder con un mensaje claro.
+ * El RPC además rechaza rondas ligadas a un torneo y rondas con datos asociados. Lo del
+ * torneo se replica solo si la pantalla ya lo sabe (`tarjeta`); lo demás no (otra tabla), así
+ * que al creador se le puede ofrecer "Descartar" y el servidor responder con un mensaje claro.
  * Desde 20261124120000 rechaza también una ronda que no está 'en_curso' (P0002) y una en curso
  * con alguna tarjeta ya guardada en un historial (P0003 'ronda con tarjetas guardadas'). Tampoco
  * se replica acá (otra tabla). El individual cierra el descarte en memoria al guardar la tarjeta
@@ -19,12 +19,22 @@
 
 import { isTeamFormat } from '../formats'
 
+/**
+ * Si la tarjeta es de un torneo, cuando la pantalla lo sabe (el scorer de grupo lo carga con la ronda). Las tarjetas
+ * de grupo de un torneo las crea el organizador: sin esto, si anota, ve «Descartar ronda» y el RPC la rechaza siempre
+ * ('ronda de torneo'). Mientras no se sabe, no se ofrece (descartar no apura). Sin el dato (scorer individual), la
+ * regla de siempre y el servidor responde.
+ */
+export type TarjetaDeTorneo = 'de_torneo' | 'suelta' | 'no_se_sabe'
+
 export function puedeDescartarRonda(
   ronda: { creador_id?: string | null; es_demo?: boolean | null } | null | undefined,
   userId: string | null | undefined,
+  tarjeta?: TarjetaDeTorneo,
 ): boolean {
   if (!ronda || !userId) return false
   if (ronda.es_demo) return false
+  if (tarjeta === 'de_torneo' || tarjeta === 'no_se_sabe') return false
   return ronda.creador_id === userId
 }
 
