@@ -15,6 +15,13 @@ describe('puedeDescartarRonda — espejo de descartar_ronda_libre (P0003)', () =
     expect(puedeDescartarRonda({ creador_id: null }, 'u1')).toBe(false)
     expect(puedeDescartarRonda({}, 'u1')).toBe(false)
   })
+  // Dead-end hunter 6-dic (LB Open): las tarjetas de grupo de un torneo las crea el organizador; si anota, veía
+  // «Descartar ronda» y el servidor la rechaza siempre (P0003 'ronda de torneo').
+  it('nunca una tarjeta de torneo, ni mientras no se sabe si es de torneo', () => {
+    expect(puedeDescartarRonda(ronda, 'u1', 'de_torneo')).toBe(false)
+    expect(puedeDescartarRonda(ronda, 'u1', 'no_se_sabe')).toBe(false)
+    expect(puedeDescartarRonda(ronda, 'u1', 'suelta')).toBe(true)
+  })
 })
 
 describe('esMiTarjeta — fuente única de "es mi tarjeta" (finalizadores y máscara del GWI)', () => {

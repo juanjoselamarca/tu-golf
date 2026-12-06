@@ -267,6 +267,7 @@ export async function descartarRondaLibre(
     error: mensajeErrorDescartar(error),
     noExiste: error.code === RONDA_ERRCODE.NOT_FOUND,
     cerrada: error.code === RONDA_ERRCODE.FINALIZED
-      || (error.code === RONDA_ERRCODE.FORBIDDEN && error.details === RONDA_CON_TARJETAS_GUARDADAS_DETAIL),
+      || (error.code === RONDA_ERRCODE.FORBIDDEN
+        && (error.details === RONDA_CON_TARJETAS_GUARDADAS_DETAIL || error.details === RONDA_DE_TORNEO_DETAIL)),
   }
 }
