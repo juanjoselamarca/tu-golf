@@ -150,10 +150,10 @@ export async function jugarSalida(browser: Browser, b: Bitacora, ev: Evento, sal
         if (conCapturas) await capturarPH(p, 'ph-salida-una-finalizada')
       }
     }
-    const aterriza = await p.waitForURL(/finished=true/, { timeout: 30_000 }).then(() => true, () => false)
+    const aterriza = await p.waitForURL(/\/torneo\/[^/]+\/en-vivo/, { timeout: 30_000 }).then(() => true, () => false)
     await p.waitForTimeout(2000)
     await foto(p, `${fotoBase}-tras-finalizar`)
-    if (!aterriza) b.hallazgo({ sev: 'P1', rol, que: `Al finalizar la última pareja de la salida no aterriza en la tarjeta finalizada: ${p.url()}`, evidencia: `${fotoBase}-tras-finalizar.png` })
+    if (!aterriza) b.hallazgo({ sev: 'P1', rol, que: `Al finalizar la última pareja de la salida no aterriza en el en vivo del torneo: ${p.url()}`, evidencia: `${fotoBase}-tras-finalizar.png` })
     else paso(`tras finalizar → ${p.url()}`)
   } catch (e) {
     b.hallazgo({ sev: 'P0', rol, que: `El anotador no pudo terminar la salida ${salida}: ${String(e).slice(0, 220)}`, evidencia: `${fotoBase}-error.png` })

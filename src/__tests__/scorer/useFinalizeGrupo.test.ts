@@ -132,8 +132,18 @@ describe('useFinalizeGrupo', () => {
       await act(async () => { await result.current.fin.finalizeRound() })
       expect(push).not.toHaveBeenCalled()
     })
-    it('torneo de otro formato o que no se sabe (undefined): el resultado de la ronda, como siempre', async () => {
-      for (const torneo of [{ ...COPA, formato: 'stroke_play' }, undefined]) {
+    it('torneo de otro formato (Padre-Hijo, stroke play): al en vivo del torneo, que sigue; no al resultado de su sola tarjeta', async () => {
+      for (const formato of ['scramble', 'stroke_play']) {
+        push.mockClear()
+        const { result } = montar({ torneo: { ...COPA, formato } })
+        await act(async () => { await result.current.fin.finalizeRound() })
+        await act(async () => { await result.current.fin.finalizeRound() })
+        expect(push).toHaveBeenCalledWith('/torneo/lb-open/en-vivo')
+        expect(push).not.toHaveBeenCalledWith('/ronda-libre/ABC?finished=true')
+      }
+    })
+    it('torneo que no se sabe (undefined) o ronda libre suelta (null): el resultado de la ronda, como siempre', async () => {
+      for (const torneo of [undefined, null]) {
         push.mockClear()
         const { result } = montar({ torneo })
         await act(async () => { await result.current.fin.finalizeRound() })

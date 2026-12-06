@@ -8,6 +8,7 @@
  */
 
 import { seJuegaComoCopa } from '@/golf/formats'
+import { rutaEnVivoDelTorneo } from '@/golf/torneo/entrada-del-evento'
 
 /** Nombre del parámetro de `/torneo/[slug]/en-vivo` que abre un match de la copa. */
 export const PARAM_MATCH_DE_LA_COPA = 'match'
@@ -51,16 +52,29 @@ export function destinoDeLaTarjetaEnLaCopa(
 type TorneoDeLaTarjetaParaElDestino = Parameters<typeof destinoDeLaTarjetaEnLaCopa>[0]
 
 /**
- * Adónde lleva Finalizar (o la ronda cerrada en otro teléfono) al scorer de grupo: el match en la copa si la tarjeta
- * es de una copa; si no, el resultado de la ronda de siempre. `historialPendiente` (la tarjeta propia no entró al
- * historial): siempre la ronda terminada, el único lugar donde se reintenta («Guardar en mi historial»).
+ * Adónde va quien cierra la tarjeta de un torneo: el match en la copa si es una copa; si es de otro torneo (el
+ * Padre-Hijo), el en vivo del torneo, que sigue jugándose: la tabla de todos, no un «Resultado final» con su sola
+ * pareja. `null` = la tarjeta no es de un torneo (o no se sabe): lo de siempre, el resultado de la ronda.
+ */
+export function destinoDeLaTarjetaDeTorneo(
+  torneo: TorneoDeLaTarjetaParaElDestino,
+  codigo?: string | null,
+): string | null {
+  return destinoDeLaTarjetaEnLaCopa(torneo, codigo) ?? (torneo?.slug ? rutaEnVivoDelTorneo(torneo.slug) : null)
+}
+
+/**
+ * Adónde lleva Finalizar (o la ronda cerrada en otro teléfono) al scorer de grupo: el en vivo del torneo (con su match
+ * abierto si es una copa, `destinoDeLaTarjetaDeTorneo`); si no es de un torneo, el resultado de la ronda de siempre.
+ * `historialPendiente` (la tarjeta propia no entró al historial): siempre la ronda terminada, el único lugar donde se
+ * reintenta («Guardar en mi historial»).
  */
 export function resultadoAlCerrarLaTarjeta(
   codigo: string,
   torneo: TorneoDeLaTarjetaParaElDestino,
   { historialPendiente = false }: { historialPendiente?: boolean } = {},
 ): string {
-  return (historialPendiente ? null : destinoDeLaTarjetaEnLaCopa(torneo, codigo)) ?? `/ronda-libre/${codigo}?finished=true`
+  return (historialPendiente ? null : destinoDeLaTarjetaDeTorneo(torneo, codigo)) ?? `/ronda-libre/${codigo}?finished=true`
 }
 
 /**

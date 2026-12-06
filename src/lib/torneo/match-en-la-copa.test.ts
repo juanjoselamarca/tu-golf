@@ -55,3 +55,26 @@ describe('«Ver la tarjeta»: el código viaja solo en la URL de quien anotó (F
     for (const malo of [undefined, null, '', ['B4F5Y2'], '../x', 'javascript:x', 'a b', 'AB']) expect(tarjetaPedidaDelMatch(malo as never)).toBeNull()
   })
 })
+
+describe('Finalizar la tarjeta de un torneo que no es copa (Padre-Hijo, UX LB P1): el en vivo del torneo', () => {
+  const padreHijo = { slug: 'lb-padre-hijo', grupoId: 'g-7', formato: 'scramble' }
+  it('va al en vivo del torneo (no al «Resultado final» de su sola pareja)', async () => {
+    const { resultadoAlCerrarLaTarjeta, destinoDeLaTarjetaDeTorneo } = await import('./match-en-la-copa')
+    expect(resultadoAlCerrarLaTarjeta('ABC', padreHijo)).toBe('/torneo/lb-padre-hijo/en-vivo')
+    expect(destinoDeLaTarjetaDeTorneo(padreHijo, 'ABC')).toBe('/torneo/lb-padre-hijo/en-vivo')
+  })
+  it('la copa sigue abriendo su match: el mismo destino, con el match', async () => {
+    const { destinoDeLaTarjetaDeTorneo } = await import('./match-en-la-copa')
+    expect(destinoDeLaTarjetaDeTorneo({ slug: 'lb-open', grupoId: 'g-3', formato: 'match_play' }, 'ABC')).toBe('/torneo/lb-open/en-vivo?match=g-3&tarjeta=ABC')
+  })
+  it('con el historial pendiente, la ronda terminada (único lugar donde se reintenta)', async () => {
+    const { resultadoAlCerrarLaTarjeta } = await import('./match-en-la-copa')
+    expect(resultadoAlCerrarLaTarjeta('ABC', padreHijo, { historialPendiente: true })).toBe('/ronda-libre/ABC?finished=true')
+  })
+  it('ronda libre suelta o torneo desconocido: el resultado de la ronda de siempre', async () => {
+    const { resultadoAlCerrarLaTarjeta } = await import('./match-en-la-copa')
+    expect(resultadoAlCerrarLaTarjeta('ABC', null)).toBe('/ronda-libre/ABC?finished=true')
+    expect(resultadoAlCerrarLaTarjeta('ABC', undefined)).toBe('/ronda-libre/ABC?finished=true')
+    expect(resultadoAlCerrarLaTarjeta('ABC', { slug: '' })).toBe('/ronda-libre/ABC?finished=true')
+  })
+})

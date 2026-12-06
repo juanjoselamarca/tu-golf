@@ -42,14 +42,14 @@ describe('useIrAlResultadoSiCerrada', () => {
 
   const RONDA = { id: 'r1', formato_juego: 'match_play', ronda_libre_jugadores: [{ id: 'j1', user_id: 'u1', scores: { 1: 4 } }] }
 
-  it('tarjeta de un match de copa (LB-I): al match en la copa; de otro torneo, al resultado de siempre', async () => {
+  it('tarjeta de un match de copa (LB-I): al match en la copa; de otro torneo (Padre-Hijo), a su en vivo', async () => {
     porGuardar.valor = false
     const copa = { slug: 'lb-open', nombre: 'LB Open', grupo: 'Match 3', grupoId: 'g-3', formato: 'match_play' }
     renderHook(() => useIrAlResultadoSiCerrada({ rondaCerrada: true, finalizing: false, codigo: 'ABC', torneo: copa, ronda: RONDA, userId: 'u1' }))
     await waitFor(() => expect(push).toHaveBeenCalledWith('/torneo/lb-open/en-vivo?match=g-3&tarjeta=ABC'))
     push.mockClear()
-    renderHook(() => useIrAlResultadoSiCerrada({ rondaCerrada: true, finalizing: false, codigo: 'ABC', torneo: { ...copa, formato: 'stroke_play' } }))
-    expect(push).toHaveBeenCalledWith('/ronda-libre/ABC?finished=true')
+    renderHook(() => useIrAlResultadoSiCerrada({ rondaCerrada: true, finalizing: false, codigo: 'ABC', torneo: { ...copa, formato: 'scramble' } }))
+    expect(push).toHaveBeenCalledWith('/torneo/lb-open/en-vivo')
   })
 
   it('match de copa con la tarjeta propia fuera del historial: a la ronda terminada, donde se reintenta (Fable P1-1)', () => {
