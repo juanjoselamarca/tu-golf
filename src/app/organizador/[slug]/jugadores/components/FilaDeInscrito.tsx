@@ -57,7 +57,7 @@ export interface ContextoDeFila {
 const nombreDe = (p: Player) => p.profiles?.name ?? p.player_name ?? 'Jugador'
 const conMayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 
-const insignia = { marginLeft: 8, fontSize: 12, fontWeight: 700, padding: '2px 6px', borderRadius: 4, letterSpacing: '0.05em' } as const
+const insignia = { marginLeft: 8, fontSize: 13, fontWeight: 700, padding: '2px 6px', borderRadius: 4, letterSpacing: '0.04em' } as const
 
 function ChipDelTee({ p, c, nombre }: { p: Player; c: ContextoDeFila; nombre: string }) {
   const { tee } = resolvePlayerTee({
