@@ -1,5 +1,6 @@
 import { test, expect, type APIRequestContext, type Browser, type Page } from '@playwright/test'
 import { adminClient, getTestUserId, sinError } from './helpers/ronda-fixture'
+import { PAR_LEONES } from './helpers/simulacion-lb/oraculo'
 import {
   erroresDePagina, iniciarDesdeElPanel, limpiarTorneos, sembrarTorneoAbierto, tarjetasDelTorneo, type Sembrado,
 } from './helpers/torneo-por-grupos'
@@ -94,9 +95,9 @@ test.describe('En vivo — copa por equipos, match play neto a 9 hoyos (Ryder)',
   let s: Sembrado
   const NOMBRE = 'E2E Ryder en vivo'
 
-  // Los Leones, ida: par 4 4 4 5 3 4 3 4 5. En cada match los dos tienen el mismo índice, tee y género: nadie recibe
+  // Los Leones, ida: par 4 4 3 5 4 3 4 4 5 (PAR_LEONES, la fuente de los specs del LB). En cada match los dos tienen el mismo índice, tee y género: nadie recibe
   // golpes y el resultado neto es el de los golpes anotados (el reparto de golpes lo cubre el spec de iniciar).
-  const PAR_IDA = { 1: 4, 2: 4, 3: 4, 4: 5, 5: 3, 6: 4, 7: 3, 8: 4, 9: 5 }
+  const PAR_IDA = Object.fromEntries(PAR_LEONES.slice(0, 9).map((p, i) => [i + 1, p])) as Record<number, number>
   const GOLPES: Record<string, Record<number, number>> = {
     // Match 1: Junior gana los 5 primeros → 5 arriba con 4 por jugar: 5&4. Tarjeta cerrada → 1 punto Junior.
     'E2E Junior Uno': { 1: 4, 2: 4, 3: 4, 4: 5, 5: 3 },

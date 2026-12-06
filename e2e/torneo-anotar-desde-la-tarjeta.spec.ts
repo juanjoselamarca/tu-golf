@@ -50,6 +50,8 @@ async function abrirTarjeta(page: Page, codigo: string) {
   await page.setViewportSize({ width: 390, height: 844 })
   await marcarAvisoNoMolestarVisto(page, codigo)
   await page.goto(`/ronda-libre/${codigo}/score-grupo`, { waitUntil: 'domcontentloaded' })
+  // Ya hidratada (scorer listo para anotar), sigue en la tarjeta: nada lo sacó a otra pantalla ni a «¿Quién eres?».
+  await expect(page.getByRole('button', { name: /^Anotar par \d/ }).first()).toBeVisible({ timeout: 20_000 })
   expect(page.url(), 'el organizador entra a la tarjeta del grupo').toContain(`/ronda-libre/${codigo}/score-grupo`)
 }
 
@@ -58,6 +60,16 @@ async function organizadorAnota(s: Sembrado) {
   const filas = await sinError('anotador', adminClient().from('tournament_groups').update({ anotador_user_id: testUserId })
     .eq('tournament_id', s.tournamentId).select('id')) as unknown[]
   expect(filas.length).toBeGreaterThan(0)
+}
+
+/** La única tarjeta del torneo (un grupo), nacida a nombre del anotador asignado: modo anotador con su cuenta. */
+async function laTarjetaDelGrupo(s: Sembrado) {
+  const tarjetas = await tarjetasDelTorneo(s.tournamentId)
+  expect(tarjetas, 'un grupo, una tarjeta').toHaveLength(1)
+  const r = await sinError('anotador de la tarjeta', adminClient().from('rondas_libres').select('admin_mode, admin_user_id')
+    .eq('id', tarjetas[0].rondaId).single()) as { admin_mode: boolean | null; admin_user_id: string | null }
+  expect(r, 'la tarjeta la anota el anotador asignado (el organizador)').toEqual({ admin_mode: true, admin_user_id: testUserId })
+  return tarjetas[0]
 }
 
 async function estadoDeLaRonda(rondaId: string): Promise<string | null> {
@@ -82,7 +94,7 @@ test('Ryder: el anotador anota el match desde la tarjeta, se decide 4&3 y la cop
   })
   await organizadorAnota(s)
   await iniciarDesdeElPanel(page, s, 2)
-  const [t] = await tarjetasDelTorneo(s.tournamentId)
+  const t = await laTarjetaDelGrupo(s)
   expect(t).toMatchObject({ formato_juego: 'match_play', modo_juego: 'neto', holes: 9, hoyo_inicio: 1, estado: 'en_curso' })
 
   // Junior hace par del 1 al 6; Senior bogey del 1 al 4 y par en el 5 y el 6 → Junior 4 arriba con 3 por jugar: 4&3.
@@ -107,7 +119,7 @@ test('Ryder: el anotador anota el match desde la tarjeta, se decide 4&3 y la cop
   await expect(page.getByRole('button', { name: 'Hoyo 6, anotado' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Hoyo 7', exact: true })).toBeVisible()
   await match.getByRole('button', { name: 'Finalizar match 1', exact: true }).click()
-  await page.getByRole('button', { name: /^(Finalizar|Terminar)/ }).last().click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Finalizar', exact: true }).click()
   await expect.poll(() => estadoDeLaRonda(t.rondaId), { timeout: 20_000, message: 'la tarjeta queda cerrada' }).toBe('finalizada')
 
   // Lo guardado es exactamente lo tocado: los hoyos 1 a 6, sin par inventado en el 7, 8 y 9.
@@ -154,7 +166,7 @@ test('Padre-Hijo: el anotador anota la pareja del 10 al 18 desde la tarjeta y el
   })
   await organizadorAnota(s)
   await iniciarDesdeElPanel(page, s, 2)
-  const [t] = await tarjetasDelTorneo(s.tournamentId)
+  const t = await laTarjetaDelGrupo(s)
   expect(t).toMatchObject({ formato_juego: 'scramble', modo_juego: 'neto', holes: 9, hoyo_inicio: 10, estado: 'en_curso' })
 
   // Vuelta de Los Leones (par 36): birdie en el 10, bogey en el 13 y el 17, el resto par → 37 golpes.
@@ -169,16 +181,15 @@ test('Padre-Hijo: el anotador anota la pareja del 10 al 18 desde la tarjeta y el
   const card = page.locator('[id^="tarjeta-del-hoyo-"]').filter({ hasText: PAREJA })
   await expect(card).toBeVisible({ timeout: 20_000 })
   for (let h = 0; h < 9; h++) {
-    // Si el torneo pidiera el drive de cada hoyo, se marca el del Padre (este no lo pide: no hay mínimo de drives).
-    const drive = card.getByRole('group', { name: 'Drive de' })
-    if (await drive.isVisible().catch(() => false)) await drive.getByRole('button').first().click()
+    // El torneo no pide drives (sin mínimo en team_config): la tarjeta no los muestra.
+    await expect(card.getByRole('group', { name: 'Drive de' })).toHaveCount(0)
     const parVisto = await anotar(card, golpes[h])
     expect(parVisto, `hoyo ${10 + h}: la tarjeta muestra el par de Los Leones`).toBe(par[h])
     if (h < 8) await siguiente(page)
   }
 
   await page.getByRole('button', { name: new RegExp(`^Finalizar (ronda|${PAREJA})$`) }).click()
-  await page.getByRole('button', { name: /^(Finalizar|Terminar)/ }).last().click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Finalizar', exact: true }).click()
   await expect.poll(() => estadoDeLaRonda(t.rondaId), { timeout: 20_000, message: 'la tarjeta queda cerrada' }).toBe('finalizada')
 
   // Guardado: un golpe por hoyo, del 10 al 18, y nada en la ida.
