@@ -13,8 +13,10 @@ export const ALTO_CHIP_GANA_EL_HOYO = '44px'
  * oscuro, al sol); en la copa, el relleno del equipo del que lo ganó (`EQUIPO_DE_COPA`) con el texto de la copa
  * encima (`--copa-sobre-lado`, AA sobre los dos lados en los dos temas). Por confirmar (el toque reemplazaría golpes
  * del rival): dorado fijo (sin pulso: al sol el pulso baja el contraste) y «Toca otra vez».
+ * `oculto` (la fila del que dio el hoyo): no se ve, no se toca ni se lee, pero guarda su alto — sin él la tarjeta se
+ * encogía ~13 px al dar el hoyo y la píldora recién tocada subía bajo el dedo (Fable #1000 P2-2).
  */
-export function ChipGanaElHoyo({ gano, porConfirmar, onTocar, theme, colorEquipo, disabled = false }: {
+export function ChipGanaElHoyo({ gano, porConfirmar, onTocar, theme, colorEquipo, disabled = false, oculto = false }: {
   gano: boolean
   porConfirmar: boolean
   onTocar: () => void
@@ -23,6 +25,8 @@ export function ChipGanaElHoyo({ gano, porConfirmar, onTocar, theme, colorEquipo
   colorEquipo?: string
   /** Tarjeta congelada (repintando, finalizando): no responde y se ve apagado. */
   disabled?: boolean
+  /** Guarda el lugar sin verse (`visibility: hidden`: fuera del toque, del foco y del lector). */
+  oculto?: boolean
 }) {
   const lleno = colorEquipo
     ? { background: colorEquipo, color: TEXTO_SOBRE_LADO, border: `1px solid ${colorEquipo}` }
@@ -31,12 +35,15 @@ export function ChipGanaElHoyo({ gano, porConfirmar, onTocar, theme, colorEquipo
     <button
       type="button"
       onClick={onTocar}
-      disabled={disabled}
+      disabled={disabled || oculto}
+      aria-hidden={oculto || undefined}
+      tabIndex={oculto ? -1 : undefined}
       aria-pressed={gano}
       aria-label={porConfirmar ? 'Gana el hoyo: toca otra vez para confirmar' : undefined}
       style={{
         minHeight: ALTO_CHIP_GANA_EL_HOYO, padding: 0, margin: '2px 0 0', background: 'transparent', border: 'none',
         display: 'inline-flex', alignItems: 'center', cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.4 : 1, touchAction: 'manipulation', userSelect: 'none', fontFamily: 'inherit',
+        ...(oculto ? { visibility: 'hidden' as const } : {}),
       }}
     >
       <span style={{
