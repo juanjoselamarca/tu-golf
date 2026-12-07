@@ -5,6 +5,7 @@ import { inputStyle } from '../styles'
 import type { Profile } from '../hooks/useProfileSearch'
 import {
   formatearIndice,
+  leerCampoHandicap,
   parsearHandicap,
   presentacionHandicapInscrito,
   PLACEHOLDER_CAMPO_HANDICAP,
@@ -15,6 +16,7 @@ import { AvisoCampo } from '@/components/ui/AvisoCampo'
 import type { LoteDelAlta } from '../hooks/useLoteDelAlta'
 import { ID_CAMPO_HCP_DEL_ALTA } from '../hooks/useIndiceOHcpDelAlta'
 import { useAvisoIndiceAlEnviar } from '@/hooks/useAvisoIndiceAlEnviar'
+import { useConfirmaSinIndice } from '../hooks/useConfirmaSinIndice'
 
 export type InscribirMode = 'search' | 'guest' | 'batch'
 
@@ -86,6 +88,11 @@ function botonAgregar(apagado: boolean): React.CSSProperties {
 }
 const rotuloCampo: React.CSSProperties = { display: 'block', fontSize: 15, color: 'var(--text-2)', fontWeight: 500, margin: '16px 0 8px' }
 
+/** El aviso de «va sin índice» antes del botón: legible al sol (15 px, token de error). */
+function AvisoSinIndice({ children }: { children: ReactNode }) {
+  return <p role="alert" style={{ margin: '16px 0 0', fontSize: 15, fontWeight: 500, color: 'var(--error-fg)' }}>{children}</p>
+}
+
 /** Formulario de inscripcion: buscar un perfil existente, agregar un invitado,
  *  o pegar una lista de nombres para inscripcion masiva. */
 export function InscribirPlayerForm({
@@ -103,6 +110,13 @@ export function InscribirPlayerForm({
   const campoGuestHcp = useAvisoIndiceAlEnviar(guestHcp, 'guest-hcp', REGLA_INVITADO)
   const campoTee = useTeeAlEnviar(teeDelInvitado)
   const guestReady = guestName.trim() !== ''
+  // Sin índice (ni HCP) se puede agregar, pero no sin darse cuenta: el primer «Agregar» avisa y pide confirmarlo.
+  const sinIndiceGuest = useConfirmaSinIndice({
+    inscrito: leerCampoHandicap(guestHcp).valor, indiceDelPerfil: null, hcpCalcMode, jugador: `invitado:${guestName.trim()}`,
+  })
+  const sinIndicePerfil = useConfirmaSinIndice({
+    inscrito: null, indiceDelPerfil: selectedProfile?.indice ?? null, hcpCalcMode, jugador: `perfil:${selectedProfile?.id ?? ''}`,
+  })
 
   // Batch state
   const { texto: batchText, setTexto: setBatchText, resultado: batchResult, setResultado: setBatchResult } = lote
@@ -238,8 +252,11 @@ export function InscribirPlayerForm({
             </div>
           )}
           {campoEquipo}
-          <button type="button" onClick={() => { if (campoTee.validarAlEnviar()) onInscribir() }} disabled={loading || !selectedProfile} style={botonAgregar(loading || !selectedProfile)}>
-            {loading ? 'Agregando…' : 'Agregar'}
+          {sinIndicePerfil.pidiendo && (
+            <AvisoSinIndice>Sin {presentacionHcp.enFrase} juega con 0. Agrégalo y escríbelo en la lista.</AvisoSinIndice>
+          )}
+          <button type="button" onClick={() => { if (campoTee.validarAlEnviar() && sinIndicePerfil.alEnviar()) onInscribir() }} disabled={loading || !selectedProfile} style={botonAgregar(loading || !selectedProfile)}>
+            {loading ? 'Agregando…' : sinIndicePerfil.pidiendo ? `Agregar sin ${presentacionHcp.enFrase}` : 'Agregar'}
           </button>
         </div>
       ) : mode === 'guest' ? (
@@ -302,13 +319,21 @@ export function InscribirPlayerForm({
           )}
 
           {campoEquipo}
+          {sinIndiceGuest.pidiendo && (
+            <AvisoSinIndice>Falta el {presentacionHcp.enFrase}: sin él juega con 0. Escríbelo o agrégalo así.</AvisoSinIndice>
+          )}
           <button
             type="button"
-            onClick={() => { if ((hcpDelInvitado ? hcpDelInvitado.validarAlEnviar() : true) && campoGuestHcp.validarAlEnviar() && campoTee.validarAlEnviar()) onInscribirGuest() }}
+            onClick={() => {
+              if (!((hcpDelInvitado ? hcpDelInvitado.validarAlEnviar() : true) && campoGuestHcp.validarAlEnviar() && campoTee.validarAlEnviar())) return
+              // Primer toque sin el dato: no inscribe, avisa y lleva al campo.
+              if (!sinIndiceGuest.alEnviar()) { document.getElementById('guest-hcp')?.focus(); return }
+              onInscribirGuest()
+            }}
             disabled={loading || !guestReady}
             style={botonAgregar(loading || !guestReady)}
           >
-            {loading ? 'Agregando…' : 'Agregar'}
+            {loading ? 'Agregando…' : sinIndiceGuest.pidiendo ? `Agregar sin ${presentacionHcp.enFrase}` : 'Agregar'}
           </button>
         </div>
       ) : (
