@@ -40,6 +40,8 @@ const SR2 = 'E2E Sr Corto'
 
 // Match 1 (mixto): varón 4,0 desde blanco contra dama 12,0 desde rojo DAMAS (la pareja del caso 5 de la simulación
 // del día difícil: CH 9 h 2 contra 8 → 6 golpes para la dama).
+// Si se carga el rating de la ida de rojo DAMAS (LB-26) en la base de pruebas, el CH de la dama cambia y el reparto de
+// /live deja de calzar aunque el motor esté bien: actualizar `TEES.rojo.cr9` en oraculo.ts antes de buscar un bug.
 const GOLPES_JR1 = [4, 4, 3, 5, 3, 3, 4, 4, 5]
 const GOLPES_DAMA = [5, 5, 3, 6, 5, 3, 5, 5, 6]
 // Match 2: mismo índice, nadie recibe. Junior hace par; Senior bogey del 1 al 5 → 5 arriba con 4 por jugar: 5&4.
@@ -178,7 +180,8 @@ test('Ryder: dos matches en una salida — el mixto recibe con la tabla DAMAS y 
   expect(await estadoDeLaRonda(t1.rondaId), 'cerrar el Match 2 no cierra el Match 1').toBe('en_curso')
 
   // El mixto sigue en la misma pantalla: hoyos 6 a 9.
-  await expect(page, 'finalizar un match no saca al anotador de la salida').toHaveURL(new RegExp(`/ronda-libre/(${t1.codigo}|${t2.codigo})/score-grupo`))
+  expect([t1.codigo, t2.codigo].map(c => `/ronda-libre/${c}/score-grupo`), 'finalizar un match no saca al anotador de la salida')
+    .toContain(new URL(page.url()).pathname)
   await expect(m1).toBeVisible({ timeout: 20_000 })
   for (let h = 5; h < 9; h++) {
     await page.getByRole('button', { name: /^Siguiente/ }).click()
