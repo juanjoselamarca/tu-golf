@@ -1,4 +1,5 @@
 import { inscritoAprobado } from '@/golf/tournament-status'
+import { ladoDeLaCategoria, type ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import { jugadoresSinGrupo, playerName, type GrupoParaIniciar } from '@/lib/data/tournaments/motivo-para-no-iniciar'
 import type { Player } from '../types'
 
@@ -13,17 +14,36 @@ export interface CandidatosDeUnEquipo {
   jugadores: CandidatoAGrupo[]
 }
 
+/** Copa por equipos: sus dos lados (`ladosDeLaCopa`) y el match al que se agrega. */
+export interface MatchDeLaCopa {
+  lados: NonNullable<ReturnType<typeof ladosDeLaCopa>>
+  grupo: Pick<GrupoParaIniciar, 'players'>
+}
+
 /**
  * Los inscritos aprobados que todavía no están en ningún grupo, juntos por su equipo (categoría) y por nombre:
  * lo que ofrece el «Agregar jugador» de cada match o grupo. Sin esto, la única forma de llenar un match era abrir
  * la fila de cada inscrito en la pestaña Inscritos (Juanjo no pudo armar los 6 matches de la Ryder, 07-dic).
+ *
+ * `copa` (solo en una copa por equipos, `esCopaPorEquipos`): un match es uno de cada equipo. Se ofrecen solo los que
+ * tienen equipo y, si el match ya tiene a alguien, solo los del OTRO equipo: es la regla con la que el inicio rechaza
+ * el match (`motivoEquiposDeLaCopa`), aplicada al armar en vez de al iniciar.
  */
 export function candidatosPorEquipo(
-  players: ReadonlyArray<Pick<Player, 'id' | 'status' | 'profiles' | 'player_name' | 'categories'>>,
+  players: ReadonlyArray<Pick<Player, 'id' | 'status' | 'profiles' | 'player_name' | 'categories' | 'category_id'>>,
   grupos: GrupoParaIniciar[],
+  copa?: MatchDeLaCopa | null,
 ): CandidatosDeUnEquipo[] {
   // Aprobados fuera de todo grupo: el mismo predicado que bloquea «Iniciar» (`jugadoresSinGrupo`).
-  const sinGrupo = jugadoresSinGrupo(players.filter((p) => inscritoAprobado(p.status)), grupos)
+  let sinGrupo = jugadoresSinGrupo(players.filter((p) => inscritoAprobado(p.status)), grupos)
+  if (copa) {
+    const porId = new Map(players.map((p) => [p.id, p]))
+    const ladosDelMatch = new Set(copa.grupo.players.map((gp) => ladoDeLaCategoria(porId.get(gp.player_id)?.category_id, copa.lados)))
+    sinGrupo = sinGrupo.filter((p) => {
+      const lado = ladoDeLaCategoria(p.category_id, copa.lados)
+      return lado != null && !ladosDelMatch.has(lado)
+    })
+  }
   const porEquipo = new Map<string | null, CandidatoAGrupo[]>()
   for (const p of sinGrupo) {
     const equipo = p.categories?.name ?? null
