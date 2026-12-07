@@ -5,12 +5,16 @@
 //   PATCH → { grupoId, valor, capitanes } cambia un match; { restablecer: true } vuelve todos a 1 sin marca.
 // Los valores quedan fijos cuando algún match tiene un hoyo anotado: la ruta lo revisa antes (409 con mensaje claro) y
 // el trigger `copa_valores_guard` lo exige igual (carrera, UPDATE directo). Sin la migración aplicada: 503.
+// El PATCH comparte el tope de cambios del panel del organizador (`CAMBIOS_POR_VENTANA`, 429), igual que grupo, tee y
+// hándicap de los inscritos: holgado para armar la copa entera, frena un bucle.
 
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createClient as createServerClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { captureError } from '@/lib/error-tracking'
+import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
+import { CAMBIOS_POR_VENTANA, VENTANA_MS, MENSAJE_DEMASIADOS_CAMBIOS } from '@/lib/api/gestion-en-juego'
 import { VALORES_DE_MATCH, type ValorDeMatch } from '@/golf/formats/copa-match-play'
 import {
   copaValoresBloqueados, escribirValorEnCopa, leerMatchesConValor, MENSAJE_VALOR_EN_COPA, type CambioDeValorEnCopa,
@@ -38,7 +42,7 @@ async function torneoDelOrganizador(slug: string) {
   if ((t as { organizer_id: string | null }).organizer_id !== user.id) {
     return { ok: false as const, rechazo: NextResponse.json({ error: 'forbidden' }, { status: 403 }) }
   }
-  return { ok: true as const, supabase, admin, torneoId: (t as { id: string }).id }
+  return { ok: true as const, supabase, admin, userId: user.id, torneoId: (t as { id: string }).id }
 }
 
 export async function GET(_req: NextRequest, props: { params: Promise<{ slug: string }> }) {
@@ -74,6 +78,10 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ slug: s
   try {
     const ctx = await torneoDelOrganizador(slug)
     if (!ctx.ok) return ctx.rechazo
+    const rl = checkRateLimit(`valor-en-copa:${ctx.userId}`, CAMBIOS_POR_VENTANA, VENTANA_MS)
+    if (!rl.allowed) {
+      return NextResponse.json({ error: MENSAJE_DEMASIADOS_CAMBIOS }, { status: 429, headers: rateLimitHeaders(rl) })
+    }
     const bloqueado = await copaValoresBloqueados(ctx.admin, ctx.torneoId)
     if (bloqueado === null) return NextResponse.json({ error: MENSAJE_VALOR_EN_COPA.sin_columnas }, { status: STATUS.sin_columnas })
     if (bloqueado) return NextResponse.json({ error: MENSAJE_VALOR_EN_COPA.bloqueado }, { status: STATUS.bloqueado })

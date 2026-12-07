@@ -1,6 +1,7 @@
 // Valor por match de la copa: solo el organizador, bloqueo al primer hoyo (409) y migración ausente (503).
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
+import { CAMBIOS_POR_VENTANA } from '@/lib/api/gestion-en-juego'
 
 const captureError = vi.fn()
 vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => captureError(...a) }))
@@ -101,5 +102,20 @@ describe('PATCH valor-en-copa', () => {
     authUser = { id: 'otro' }
     expect((await patch({ restablecer: true })).status).toBe(403)
     expect(escrituras).toEqual([])
+  })
+})
+
+describe('PATCH valor-en-copa: tope de cambios del panel', () => {
+  // Comparte el tope de grupo, tee y hándicap de los inscritos. Sin él, un bucle del cliente reescribía la copa sin
+  // freno. Organizador propio: el contador es por usuario y no debe gastar el de los demás casos.
+  it('deja pasar hasta el tope y desde ahí responde 429 sin escribir', async () => {
+    authUser = { id: 'org-bucle' }
+    torneo = { id: 't1', organizer_id: 'org-bucle' }
+    for (let i = 0; i < CAMBIOS_POR_VENTANA; i++) expect((await patch({ restablecer: true })).status).toBe(200)
+    expect(escrituras).toHaveLength(CAMBIOS_POR_VENTANA)
+    const res = await patch({ restablecer: true })
+    expect(res.status).toBe(429)
+    expect((await res.json()).error).toBe('Demasiados cambios seguidos. Espera unos minutos y vuelve a intentar.')
+    expect(escrituras).toHaveLength(CAMBIOS_POR_VENTANA)
   })
 })
