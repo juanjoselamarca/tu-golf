@@ -17,6 +17,12 @@
 > cerrar un torneo no hay botón para compartir los resultados por WhatsApp (Ryder y Padre-Hijo). Una corrida anterior
 > se cayó porque otra sesión corrió una simulación al mismo tiempo sobre las mismas cuentas `sim-lb-*` y le borró los
 > torneos: las simulaciones del LB Open se corren de a una.
+>
+> **Revisión UX 6/7-dic (#1000, mergeado 99fc62ca8, falta promover):** Fable revisó las 119 fotos de la simulación con
+> foco en UX: sin P0, 8 P1 corregidos en #1000 (formulario de invitado, destino tras finalizar el Padre-Hijo, «Se
+> retiró» y «Gana el hoyo» a 44 px, «Sin conexión» abajo sin tapar el hoyo, Junior arriba en el Ryder, línea del
+> desempate en neto, «Ver en vivo» en la ficha). 3 vueltas de revisión, simulación de nuevo en verde (15/15). Los 14 P2
+> de UX quedan para después del 10-dic.
 
 ## Abiertos
 
