@@ -6,8 +6,9 @@
 -- plan_outcomes = 0 (las dos primeras son CASCADE: si aparecieran, son derivados de tarjetas de prueba y caen con ellas).
 --
 -- Además apaga afecta_estadisticas en esos 2 torneos de prueba (4abca2d7…, «prueba-ryder-…»; 02b4932e…,
--- «prueba-padre-hijo-…»), para que cerrarlos o reabrirlos no vuelva a escribir en el historial
--- (escribirEnElHistorial lo respeta). Si un torneo ya no está, se salta.
+-- «prueba-padre-hijo-…»). OJO: eso solo cubre el camino `rounds` del torneo (escribirEnElHistorial); el de ronda libre
+-- (guardarTarjetaEnHistorial, «Finalizar» de nuevo en esas tarjetas) todavía NO lee el campo: se arregla en un PR
+-- aparte. Si un torneo ya no está, se salta.
 --
 -- Idempotente: en una base sin esas filas (esquema de CI, base reconstruida, segunda corrida) no hace nada. Si las filas
 -- existen pero no calzan con lo medido (dueño por md5 —el repo es público, nunca el uuid—, fecha, hoyos, gross), NO
