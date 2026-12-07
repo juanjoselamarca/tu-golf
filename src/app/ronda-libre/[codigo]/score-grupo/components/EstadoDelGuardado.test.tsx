@@ -1,11 +1,11 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { EstadoDelGuardado, envioDeTarjeta, vistaDeUnaTarjeta, vistaDelGuardado, type EnvioDeTarjeta, type MotorConEnvio } from './EstadoDelGuardado'
+import { EstadoDelGuardado, detalleDelGuardado, envioDeTarjeta, vistaDeUnaTarjeta, vistaDelGuardado, type EnvioDeTarjeta, type MotorConEnvio } from './EstadoDelGuardado'
 
 afterEach(cleanup)
 
 const tarjeta = (cambios: Partial<EnvioDeTarjeta> = {}): EnvioDeTarjeta => ({
-  id: 'A', estado: 'idle', sinEnviar: false, porEnviar: false, sinSesion: false, rondaCerrada: false, anota: true, ...cambios,
+  id: 'A', estado: 'idle', sinEnviar: false, porEnviar: false, sinSesion: false, rondaCerrada: false, anota: true, rechazada: false, ...cambios,
 })
 const SENAL = 'Sin enviar. Tus golpes quedan en este teléfono y se envían solos cuando vuelva la señal.'
 
@@ -24,6 +24,10 @@ describe('vistaDeUnaTarjeta', () => {
   })
   it('rechazo firme (P0004: error sin pendientes): quedan en el teléfono, sin promesa', () => {
     expect(vistaDeUnaTarjeta(tarjeta({ estado: 'error' }), true)).toBe('en_el_telefono')
+  })
+  it('rechazo firme vigente (P0004 en el hoyo 3) gana a un «saved» posterior (hoyo 4) y a «enviando»', () => {
+    expect(vistaDeUnaTarjeta(tarjeta({ rechazada: true, estado: 'saved' }), true)).toBe('en_el_telefono')
+    expect(vistaDeUnaTarjeta(tarjeta({ rechazada: true, porEnviar: true }), true)).toBe('en_el_telefono')
   })
   it('recién anotados que aún no salen: «enviando», nunca nada entre ✓ y ↑', () => {
     expect(vistaDeUnaTarjeta(tarjeta({ porEnviar: true }), true)).toBe('enviando')
@@ -47,10 +51,34 @@ describe('vistaDelGuardado (varias tarjetas: la salida)', () => {
   })
 })
 
+describe('detalleDelGuardado (la salida nombra la tarjeta del problema)', () => {
+  const m3 = tarjeta({ id: 'M3', nombre: 'Match 3', rondaCerrada: true, sinEnviar: true, estado: 'error' })
+  const m4 = tarjeta({ id: 'M4', nombre: 'Match 4', estado: 'saved' })
+  it('con varias tarjetas y el problema en una, la nombra', () => {
+    expect(detalleDelGuardado('ronda_cerrada', [m3, m4], new Set()))
+      .toBe('Match 3: la ronda ya está cerrada. Tus golpes quedan en este teléfono.')
+  })
+  it('varias con el mismo problema: las nombra todas; si es de todas, no nombra', () => {
+    const m5 = tarjeta({ id: 'M5', nombre: 'Match 5', sinEnviar: true })
+    const m6 = tarjeta({ id: 'M6', nombre: 'Match 6', sinEnviar: true })
+    expect(detalleDelGuardado('sin_enviar', [m5, m6, m4], new Set())).toMatch(/^Match 5 y Match 6: tus golpes quedan/)
+    expect(detalleDelGuardado('sin_enviar', [m5, m6], new Set())).toMatch(/^Tus golpes quedan/)
+  })
+  it('una sola tarjeta (vista de grupo) o «guardado»: sin nombre', () => {
+    expect(detalleDelGuardado('ronda_cerrada', [m3], new Set())).toBe('La ronda ya está cerrada. Tus golpes quedan en este teléfono.')
+    expect(detalleDelGuardado('guardado', [m3, m4], new Set())).toBe('Tus golpes ya están en el servidor.')
+  })
+  it('en pantalla: el ícono de la salida dice qué match', () => {
+    render(<EstadoDelGuardado tarjetas={[m3, m4]} />)
+    expect(screen.getByTestId('estado-del-guardado').getAttribute('aria-label'))
+      .toBe('Sin enviar. Match 3: la ronda ya está cerrada. Tus golpes quedan en este teléfono.')
+  })
+})
+
 describe('envioDeTarjeta: la traducción del motor', () => {
   const motor = (c: Partial<MotorConEnvio> = {}): MotorConEnvio => ({
     codigo: 'ABC', saveStatus: 'idle', pendienteDeEnvio: false, hasUnsaved: false, conexion: 'ok', sesionPerdida: false,
-    rondaCerrada: false, tarjeta: { estado: 'anota' }, ...c,
+    rondaCerrada: false, rechazoFirmeVigente: false, tarjeta: { estado: 'anota' }, ...c,
   })
   it('sin sesión = el predicado de la franja (abierta sin sesión o perdida en plena ronda)', () => {
     expect(envioDeTarjeta(motor({ conexion: 'sin_sesion' })).sinSesion).toBe(true)
@@ -58,8 +86,8 @@ describe('envioDeTarjeta: la traducción del motor', () => {
     expect(envioDeTarjeta(motor({ conexion: 'sin_conexion' })).sinSesion).toBe(false)
   })
   it('lleva cada campo del motor', () => {
-    expect(envioDeTarjeta(motor({ saveStatus: 'saving', pendienteDeEnvio: true, hasUnsaved: true, rondaCerrada: true, tarjeta: { estado: 'desactivado' } })))
-      .toEqual({ id: 'ABC', estado: 'saving', sinEnviar: true, porEnviar: true, sinSesion: false, rondaCerrada: true, anota: false })
+    expect(envioDeTarjeta(motor({ saveStatus: 'saving', pendienteDeEnvio: true, hasUnsaved: true, rondaCerrada: true, rechazoFirmeVigente: true, tarjeta: { estado: 'desactivado' } })))
+      .toEqual({ id: 'ABC', estado: 'saving', sinEnviar: true, porEnviar: true, sinSesion: false, rondaCerrada: true, anota: false, rechazada: true })
   })
 })
 

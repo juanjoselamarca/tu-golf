@@ -175,6 +175,28 @@ describe('useGrupoScoreSave — lo pendiente sale al dejar la pantalla', () => {
     expect(result.current.hasUnsaved).toBe(false)
   })
 
+  it('rechazo firme en el hoyo 3 y «saved» en el hoyo 4: el rechazo sigue vigente (el ícono no dice «Guardado»)', async () => {
+    saveRondaLibreScores.mockResolvedValueOnce({ error: { code: 'P0004' } })
+    const { result } = montar()
+    act(() => { result.current.handleScoreChange('p1', 3, 1) })
+    await act(async () => { await result.current.enviarYa().catch(() => {}) })
+    expect(result.current.rechazoFirmeVigente).toBe(true)
+    act(() => { result.current.handleScoreChange('p1', 4, 1) })
+    await act(async () => { await result.current.enviarYa() })
+    expect(result.current.saveStatus).toBe('saved')
+    expect(result.current.rechazoFirmeVigente).toBe(true)
+  })
+
+  it('el rechazo deja de estar vigente cuando el servidor acepta ese golpe', async () => {
+    saveRondaLibreScores.mockResolvedValueOnce({ error: { code: 'P0004' } })
+    const { result } = montar()
+    act(() => { result.current.handleScoreChange('p1', 3, 1) })
+    await act(async () => { await result.current.enviarYa().catch(() => {}) })
+    expect(result.current.rechazoFirmeVigente).toBe(true)
+    await act(async () => { await result.current.saveAllScores(undefined, { reintentarRechazados: true }) })
+    expect(result.current.rechazoFirmeVigente).toBe(false)
+  })
+
   it('lanza a mitad del envío con golpes aún en la cola: `hasUnsaved` sigue arriba', async () => {
     saveRondaLibreScores.mockRejectedValue(new Error('boom'))
     const { result } = montar()

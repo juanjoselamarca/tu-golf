@@ -98,8 +98,12 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
   if (!cargando) yaAbrio.current = true
   const abiertos = motores.filter(m => abierta(m, cerradas))
   /** El rótulo del botón Finalizar de una tarjeta, el mismo que pinta `TarjetaDeLaSalida`. */
+  const grupoDe = (m: (typeof motores)[number]) => tarjetas.find(t => t.codigo === m.codigo)?.grupo ?? m.torneo?.grupo ?? null
+  /** Cómo se llama la tarjeta («Match 3», la pareja): el ícono de guardado la nombra si el problema es solo de ella. */
+  const tituloDe = (m: (typeof motores)[number]): string =>
+    tipo === 'copa' ? tituloDelMatch(grupoDe(m)).titulo : tituloDeLaPareja(grupoDe(m), m.teamEquipos).titulo
   const finalizarDe = (m: (typeof motores)[number]): string => {
-    const grupo = tarjetas.find(t => t.codigo === m.codigo)?.grupo ?? m.torneo?.grupo ?? null
+    const grupo = grupoDe(m)
     if (tipo !== 'copa') return tituloDeLaPareja(grupo, m.teamEquipos).finalizar
     const match = tituloDelMatch(grupo)
     // Un match sin número («Capitanes»): al pie de su tarjeta basta «Finalizar match»; la hoja tapa la tarjeta y lo nombra.
@@ -193,7 +197,7 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
         totalHoles={guia.totalHoles}
         onExit={() => router.push(`/ronda-libre/${ancla}`)}
         theme={theme}
-        estadoDeGuardado={<EstadoDelGuardado tarjetas={motores.map(envioDeTarjeta)} />}
+        estadoDeGuardado={<EstadoDelGuardado tarjetas={motores.map(m => ({ ...envioDeTarjeta(m), nombre: tituloDe(m) }))} />}
       />
 
       <div style={{ padding: '8px 8px 0' }}>

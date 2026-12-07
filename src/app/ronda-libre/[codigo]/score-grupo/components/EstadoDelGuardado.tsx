@@ -23,6 +23,10 @@ export interface EnvioDeTarjeta {
   rondaCerrada: boolean
   /** La tarjeta sigue siendo de este teléfono (`tarjeta.estado === 'anota'`). */
   anota: boolean
+  /** Quedan golpes apartados por un rechazo firme (P0004, equipo terminado): no están en el servidor. */
+  rechazada: boolean
+  /** Cómo se llama la tarjeta («Match 3»): con varias (la salida), el detalle dice de cuál se trata. */
+  nombre?: string
 }
 
 /** Lo que el motor de una tarjeta expone y el ícono lee. Una sola traducción para la vista de grupo y la salida. */
@@ -34,6 +38,7 @@ export interface MotorConEnvio {
   conexion: ConexionScorer
   sesionPerdida: boolean
   rondaCerrada: boolean
+  rechazoFirmeVigente: boolean
   tarjeta: { estado: EstadoDelAnotador }
 }
 
@@ -46,6 +51,7 @@ export function envioDeTarjeta(m: MotorConEnvio): EnvioDeTarjeta {
     sinSesion: avisoSinSesionGrupo(m.codigo, m.conexion, m.sesionPerdida) !== null,
     rondaCerrada: m.rondaCerrada,
     anota: m.tarjeta.estado === 'anota',
+    rechazada: m.rechazoFirmeVigente,
   }
 }
 
@@ -53,14 +59,15 @@ export function envioDeTarjeta(m: MotorConEnvio): EnvioDeTarjeta {
  * Qué dice el ícono de UNA tarjeta. La promesa «se envían solos cuando vuelva la señal» va solo cuando es cierta:
  * golpes pendientes, con sesión y con la ronda abierta. Sin sesión pide iniciarla; con la ronda cerrada (P0002 no
  * se reintenta) y tras un rechazo firme (P0004, golpes apartados) dice que quedan en el teléfono, sin prometer.
- * Con golpes recién anotados que aún no salen, «enviando». «Guardado» solo tras un envío aceptado y con la tarjeta
+ * Un rechazo firme vigente gana a «enviando» y a «guardado»: un envío aceptado de otro hoyo no tapa lo apartado. Con
+ * golpes recién anotados que aún no salen, «enviando». «Guardado» solo tras un envío aceptado y con la tarjeta
  * todavía en este teléfono.
  */
 export function vistaDeUnaTarjeta(t: EnvioDeTarjeta, huboGuardado: boolean): VistaDelGuardado | null {
   if (t.sinSesion && (t.sinEnviar || t.porEnviar || t.estado === 'error')) return 'sin_sesion'
   if (t.rondaCerrada) return t.sinEnviar ? 'ronda_cerrada' : null
   if (t.sinEnviar) return 'sin_enviar'
-  if (t.estado === 'error') return 'en_el_telefono'
+  if (t.estado === 'error' || t.rechazada) return 'en_el_telefono'
   if (t.estado === 'saving' || t.porEnviar) return 'enviando'
   if (t.anota && (t.estado === 'saved' || huboGuardado)) return 'guardado'
   return null
@@ -72,6 +79,22 @@ const PRIORIDAD: readonly VistaDelGuardado[] = ['sin_sesion', 'sin_enviar', 'ron
 export function vistaDelGuardado(tarjetas: readonly EnvioDeTarjeta[], huboGuardado: ReadonlySet<string>): VistaDelGuardado | null {
   const vistas = tarjetas.map(t => vistaDeUnaTarjeta(t, huboGuardado.has(t.id)))
   return PRIORIDAD.find(v => vistas.includes(v)) ?? null
+}
+
+/**
+ * La explicación al tocar el ícono. Con varias tarjetas (la salida) y un problema que no es de todas, nombra cuáles
+ * («Match 3: la ronda ya está cerrada…»): si no, una tarjeta cerrada tapaba a la otra sin decir cuál era.
+ */
+export function detalleDelGuardado(
+  vista: VistaDelGuardado, tarjetas: readonly EnvioDeTarjeta[], huboGuardado: ReadonlySet<string>,
+): string {
+  const detalle = TEXTO[vista].detalle
+  if (tarjetas.length < 2 || vista === 'guardado' || vista === 'enviando') return detalle
+  const cuales = tarjetas.filter(t => vistaDeUnaTarjeta(t, huboGuardado.has(t.id)) === vista)
+  const nombres = cuales.map(t => t.nombre).filter((n): n is string => Boolean(n))
+  if (cuales.length === tarjetas.length || nombres.length !== cuales.length) return detalle
+  const quien = nombres.length === 1 ? nombres[0] : `${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}`
+  return `${quien}: ${detalle.charAt(0).toLowerCase()}${detalle.slice(1)}`
 }
 
 /** La tarjeta deja de contar como «ya guardó» si pasa por un error o deja de ser de este teléfono (tarjeta ajena). */
@@ -125,6 +148,7 @@ export function EstadoDelGuardado({ tarjetas }: { tarjetas: readonly EnvioDeTarj
   }, [abierto])
 
   const t = vista ? TEXTO[vista] : null
+  const detalle = vista ? detalleDelGuardado(vista, tarjetas, siguiente) : ''
   // «Enviando…» ya termina en puntos suspensivos: no se le suma otro punto («Enviando….»).
   const rotulo = t ? (t.titulo.endsWith('…') ? t.titulo : `${t.titulo}.`) : ''
   return (
@@ -136,7 +160,7 @@ export function EstadoDelGuardado({ tarjetas }: { tarjetas: readonly EnvioDeTarj
           type="button"
           data-testid="estado-del-guardado"
           data-vista={vista}
-          aria-label={`${rotulo} ${t.detalle}`}
+          aria-label={`${rotulo} ${detalle}`}
           aria-expanded={abierto}
           onClick={() => setAbierto(a => !a)}
           style={{
@@ -156,7 +180,7 @@ export function EstadoDelGuardado({ tarjetas }: { tarjetas: readonly EnvioDeTarj
             fontSize: '14px', lineHeight: 1.35, color: 'var(--text)', textAlign: 'left', pointerEvents: 'none',
           }}
         >
-          <strong style={{ color: t.color, fontWeight: 700 }}>{rotulo}</strong> {t.detalle}
+          <strong style={{ color: t.color, fontWeight: 700 }}>{rotulo}</strong> {detalle}
         </p>
       )}
     </div>
