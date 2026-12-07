@@ -12,6 +12,7 @@ import { useProfileSearch } from './hooks/useProfileSearch'
 import { usePlayers } from './hooks/usePlayers'
 import { useGroups, NOTA_GRUPOS_FIJOS } from './hooks/useGroups'
 import { desinscribir } from './hooks/desinscribir'
+import { jugadoresSinGrupo } from './hooks/jugadoresSinGrupo'
 import { useRefrescoDelCierre } from './hooks/useRefrescoDelCierre'
 import { useTournamentLifecycle } from './hooks/useTournamentLifecycle'
 import { TournamentInvitationCard } from './components/TournamentInvitationCard'
@@ -333,6 +334,11 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
               handicapDeParejas={
                 isSharedBallFormat(resolveFormatoJuego(tournament))
                   ? { ...handicapDeParejas, editable: parejasActivas }
+                  : null
+              }
+              asignacion={
+                tournamentStatus !== 'closed' && !notaGruposFijos
+                  ? { sinGrupo: jugadoresSinGrupo(players, groups), onAsignar: handleAssignPlayer }
                   : null
               }
             />

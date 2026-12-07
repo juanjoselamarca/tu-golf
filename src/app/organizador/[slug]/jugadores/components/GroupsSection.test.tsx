@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { GroupsSection } from './GroupsSection'
 
 type Props = Parameters<typeof GroupsSection>[0]
@@ -71,5 +71,30 @@ describe('GroupsSection', () => {
     render(<GroupsSection {...props({ esMatchPlay: false, isTeam: true })} />)
     expect(screen.getByRole('button', { name: 'Crear equipo' })).toBeTruthy()
     expect(screen.getByLabelText('Equipos por salida')).toBeTruthy()
+  })
+
+  it('cada match se llena desde su card: agregar por equipo y sacar (Ryder 07-dic: no se podía llenar ninguno)', async () => {
+    const onAsignar = vi.fn(async () => {})
+    const sinGrupo = [
+      { equipo: 'Team Junior', jugadores: [{ id: 'j1', nombre: 'Toño' }] },
+      { equipo: 'Team Senior', jugadores: [{ id: 's1', nombre: 'Don Jorge' }] },
+    ]
+    render(<GroupsSection {...props({ asignacion: { sinGrupo, onAsignar } })} />)
+    const select = screen.getByLabelText('Agregar jugador a Match 4') as HTMLSelectElement
+    expect([...select.querySelectorAll('optgroup')].map((o) => o.label)).toEqual(['Team Junior', 'Team Senior'])
+    fireEvent.change(select, { target: { value: 's1' } })
+    await waitFor(() => expect(onAsignar).toHaveBeenCalledWith('s1', '4'))
+    fireEvent.click(screen.getByRole('button', { name: 'Sacar a J a de Match 1' }))
+    await waitFor(() => expect(onAsignar).toHaveBeenCalledWith('1-a', ''))
+  })
+
+  it('sin nadie por asignar no ofrece el selector; y sin asignación (grupos fijos) no se mueve a nadie', () => {
+    const { unmount } = render(<GroupsSection {...props({ asignacion: { sinGrupo: [], onAsignar: vi.fn(async () => {}) } })} />)
+    expect(screen.queryByLabelText('Agregar jugador a Match 4')).toBeNull()
+    expect(screen.getByText('Todos los inscritos ya tienen match.')).toBeTruthy()
+    unmount()
+    render(<GroupsSection {...props()} />)
+    expect(screen.queryByLabelText(/Agregar jugador a/)).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Sacar a/ })).toBeNull()
   })
 })

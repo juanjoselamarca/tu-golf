@@ -1,5 +1,8 @@
 'use client'
 
+import { useState } from 'react'
+import { Trash2, X } from '@/components/icons'
+import type { CandidatosDeUnEquipo } from '../hooks/jugadoresSinGrupo'
 import { inputStyle } from '../styles'
 import type { TournamentGroup } from '../types'
 import { grupoConJuego } from '../hooks/useGroups'
@@ -55,6 +58,12 @@ interface Props {
     reintentando: boolean
     releer: () => void
   } | null
+  /** Llenar cada grupo desde su propia card: los aprobados sin grupo y cómo moverlos. null = ya no se rearman. */
+  asignacion?: {
+    sinGrupo: CandidatosDeUnEquipo[]
+    /** groupId '' = sacarlo del grupo. */
+    onAsignar: (playerId: string, groupId: string) => Promise<void>
+  } | null
 }
 
 /** Sección de grupos de salida: crear grupo, generar horarios, cards de grupo.
@@ -66,8 +75,16 @@ export function GroupsSection({
   teeStartTime, setTeeStartTime, teeInterval, setTeeInterval,
   generatingTees, onGenerateTeeTimes, gruposPorSalida, setGruposPorSalida, onSetTeeTime, anotador, aprobados, esMatchPlay,
   onDeleteGroup, notaGruposFijos,
-  isTeam, teamSize, handicapDeParejas,
+  isTeam, teamSize, handicapDeParejas, asignacion = null,
 }: Props) {
+  // Un movimiento a la vez: el doble toque con guante no manda dos asignaciones cruzadas.
+  const [moviendo, setMoviendo] = useState<string | null>(null)
+  const mover = async (playerId: string, groupId: string) => {
+    if (!asignacion || moviendo) return
+    setMoviendo(playerId)
+    try { await asignacion.onAsignar(playerId, groupId) } finally { setMoviendo(null) }
+  }
+  const quedanSinGrupo = asignacion?.sinGrupo.reduce((n, e) => n + e.jugadores.length, 0) ?? 0
   // Una sola palabra para la sección entera: en match play cada grupo es un match; en equipos, un equipo.
   const { uno: noun, varios: nouns } = unidadDelGrupo(esMatchPlay, isTeam)
   const Nouns = nouns[0].toUpperCase() + nouns.slice(1)
@@ -95,7 +112,7 @@ export function GroupsSection({
       </h2>
       {isTeam && (
         <div style={{ fontSize: '13px', color: 'var(--text-2)', margin: '0 0 20px' }}>
-          Cada grupo es un equipo. Arma equipos de {teamSize} jugador{teamSize !== 1 ? 'es' : ''} y asigna cada jugador en la pestaña Inscritos.
+          Cada grupo es un equipo de {teamSize} jugador{teamSize !== 1 ? 'es' : ''}.
         </div>
       )}
 
@@ -296,21 +313,53 @@ export function GroupsSection({
                           : `¿Eliminar "${g.name}"?`
                         if (window.confirm(msg)) onDeleteGroup(g.id)
                       }}
-                      style={{ background: 'var(--error-bg)', border: '1px solid var(--error-border)', color: 'var(--error-fg)', borderRadius: '8px', minWidth: '44px', minHeight: '44px', padding: '0 12px', fontSize: '14px', fontWeight: 600, cursor: 'pointer' }}
+                      style={{ background: 'transparent', border: '1px solid var(--border-md)', color: 'var(--text-2)', borderRadius: '8px', minWidth: '44px', minHeight: '44px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
                     >
-                      X
+                      <Trash2 size={18} aria-hidden="true" />
                     </button>
                   )}
                 </div>
               </div>
-              {g.players.length === 0 ? (
-                <div style={{ fontSize: '12px', color: 'var(--text-2)', fontStyle: 'italic' }}>Sin jugadores</div>
+              {g.players.length === 0 && !asignacion ? (
+                <div style={{ fontSize: '13px', color: 'var(--text-2)' }}>Sin jugadores</div>
               ) : (
                 g.players.map((gp) => (
-                  <div key={gp.id} style={{ fontSize: '13px', color: 'var(--text)', padding: '4px 0', borderTop: '1px solid var(--border)' }}>
+                  <div key={gp.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', fontSize: '15px', color: 'var(--text)', minHeight: asignacion ? '44px' : undefined, padding: asignacion ? 0 : '4px 0', borderTop: '1px solid var(--border)' }}>
                     {gp.playerName}
+                    {asignacion && (
+                      <button
+                        type="button"
+                        aria-label={`Sacar a ${gp.playerName} de ${g.name}`}
+                        disabled={moviendo != null}
+                        onClick={() => void mover(gp.player_id, '')}
+                        style={{ background: 'transparent', border: 'none', color: 'var(--text-2)', minWidth: '44px', minHeight: '44px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: moviendo ? 'wait' : 'pointer', opacity: moviendo ? 0.5 : 1 }}
+                      >
+                        <X size={18} aria-hidden="true" />
+                      </button>
+                    )}
                   </div>
                 ))
+              )}
+              {asignacion && (
+                quedanSinGrupo > 0 ? (
+                  <select
+                    aria-label={`Agregar jugador a ${g.name}`}
+                    value=""
+                    disabled={moviendo != null}
+                    aria-busy={moviendo != null}
+                    onChange={(e) => { if (e.target.value) void mover(e.target.value, g.id) }}
+                    style={{ ...inputStyle, width: '100%', minHeight: '44px', marginTop: '8px', fontWeight: 600, color: 'var(--brand-on-bg)', cursor: 'pointer', opacity: moviendo ? 0.5 : 1 }}
+                  >
+                    <option value="">+ Agregar jugador</option>
+                    {asignacion.sinGrupo.map((e) => e.equipo ? (
+                      <optgroup key={e.equipo} label={e.equipo}>
+                        {e.jugadores.map((j) => <option key={j.id} value={j.id}>{j.nombre}</option>)}
+                      </optgroup>
+                    ) : e.jugadores.map((j) => <option key={j.id} value={j.id}>{j.nombre}</option>))}
+                  </select>
+                ) : g.players.length === 0 && (
+                  <div style={{ fontSize: '13px', color: 'var(--text-2)', marginTop: '8px' }}>Todos los inscritos ya tienen {noun}.</div>
+                )
               )}
               {anotador && g.players.length > 0 && (
                 <AnotadorDelGrupoCampo
