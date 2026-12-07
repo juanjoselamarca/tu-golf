@@ -52,7 +52,7 @@ function CasillaEnEdicion({ playerId, campo, rotulo, editor }: { playerId: strin
         }}
         style={{ width: '72px', minHeight: '44px', background: 'var(--bg)', border: '1px solid var(--brand-on-bg)', borderRadius: '8px', color: 'var(--text)', textAlign: 'center', fontSize: '16px', padding: '8px', outline: 'none', opacity: guardando ? 0.6 : 1 }}
       />
-      {guardando && <div role="status" style={{ color: 'var(--text-2)', fontSize: '12px', marginTop: '4px' }}>Guardando…</div>}
+      {guardando && <div role="status" style={{ color: 'var(--text-2)', fontSize: '13px', marginTop: '4px' }}>Guardando…</div>}
     </div>
   )
 }
