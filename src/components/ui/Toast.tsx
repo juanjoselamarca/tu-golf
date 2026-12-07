@@ -60,7 +60,9 @@ export function Toast({ type, title, message, onClose, duration = 5000, cerrable
       <div
         role="alert"
         style={{
-          background:           cfg.bg,
+          // El color del estado es translúcido: sobre una superficie opaca, para que lo de abajo (la barra de acciones,
+          // la hoja) no se transparente bajo el texto (revisión visual 390 px, 07-dic).
+          background:           `linear-gradient(${cfg.bg}, ${cfg.bg}), var(--bg-surface)`,
           border:               `1px solid ${cfg.border}`,
           borderRadius:         '12px',
           backdropFilter:       'blur(12px)',

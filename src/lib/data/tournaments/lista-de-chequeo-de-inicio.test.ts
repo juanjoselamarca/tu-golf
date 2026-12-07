@@ -117,7 +117,11 @@ describe('listaDeChequeoDeInicio', () => {
   })
 
   it('sin ningún anotador no bloquea (cada jugador anota lo suyo); a medias sí', () => {
-    expect(item(listaDeChequeoDeInicio(ryder()), 'anotador')).toMatchObject({ ok: false, bloquea: false, titulo: 'Sin anotador' })
+    expect(item(listaDeChequeoDeInicio(ryder()), 'anotador')).toMatchObject({
+      ok: false, bloquea: false, titulo: 'Sin anotador',
+      // Dice que se puede iniciar así y cómo elegir uno por match (07-dic: no se sabía si era error).
+      detalle: 'Puedes iniciar así: cada jugador anota su tarjeta. Si prefieres que anote uno por match, elígelo en cada match.',
+    })
     const r = ryder()
     r.groups[0].anotador_user_id = 'u-a'
     const l = listaDeChequeoDeInicio(r)
@@ -138,6 +142,12 @@ describe('listaDeChequeoDeInicio', () => {
   it('lo que el motivo frena sin ítem propio va en «otro» con el mismo texto', () => {
     const l = listaDeChequeoDeInicio({ ...ryder(), torneo: { totalRounds: 2 } })
     expect(item(l, 'otro')).toMatchObject({ bloquea: true, detalle: l.motivo, pestana: null })
+  })
+
+  it('sin aprobados: un solo ítem que manda a inscribir, sin ticks verdes sobre nada (07-dic)', () => {
+    const l = listaDeChequeoDeInicio({ format: 'match_play', players: [jugador('a', { status: 'pending' })], groups: [grupo('Match 1', [])] })
+    expect(l.items).toEqual([expect.objectContaining({ clave: 'inscritos', ok: false, bloquea: true, titulo: 'Sin jugadores aprobados', pestana: 'inscritos' })])
+    expect(l.items.some((i) => i.ok)).toBe(false)
   })
 
   it('stroke play no tiene ítem de matches', () => {

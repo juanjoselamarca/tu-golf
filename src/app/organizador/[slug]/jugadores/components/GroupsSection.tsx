@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Trash2, X } from '@/components/icons'
+import { Plus, Trash2, X } from '@/components/icons'
 import type { CandidatosDeUnEquipo } from '../hooks/candidatosPorEquipo'
 import { inputStyle } from '../styles'
 import type { TournamentGroup } from '../types'
@@ -12,15 +12,12 @@ import type { GuardarHandicap, HandicapDePareja } from '../hooks/useHandicapDePa
 import type { AnotadorDeGrupos } from '../hooks/useAnotadorDeGrupos'
 import { AnotadorDelGrupoCampo } from './AnotadorDelGrupoCampo'
 import { HoraDelGrupoCampo } from './HoraDelGrupoCampo'
+import { NombreDelGrupoCampo } from './NombreDelGrupoCampo'
 import { MAX_GRUPOS_POR_SALIDA, unidadDelGrupo } from '@/golf/torneo/salidas'
 
 interface Props {
   tournamentStatus: string
   groups: TournamentGroup[]
-  newGroupName: string
-  setNewGroupName: (v: string) => void
-  newGroupTeeTime: string
-  setNewGroupTeeTime: (v: string) => void
   creatingGroup: boolean
   onCreateGroup: () => void
   teeStartTime: string
@@ -34,6 +31,8 @@ interface Props {
   setGruposPorSalida: (v: number) => void
   /** La hora de un grupo, a mano («HH:MM»). false = no se guardó. */
   onSetTeeTime: (groupId: string, hhmm: string) => Promise<boolean>
+  /** El nombre de un grupo, a mano. false = no se guardó. */
+  onRenameGroup: (groupId: string, nombre: string) => Promise<boolean>
   /** Quién anota cada grupo, antes de iniciar. null = ya no se elige acá (torneo iniciado). */
   anotador: AnotadorDeGrupos | null
   /** Inscritos aprobados (ids): el aviso de «falta elegir quién anota» cuenta los mismos grupos que el inicio. */
@@ -72,10 +71,9 @@ interface Props {
  *  Extraído verbatim de JugadoresPanel. */
 export function GroupsSection({
   tournamentStatus, groups,
-  newGroupName, setNewGroupName, newGroupTeeTime, setNewGroupTeeTime,
   creatingGroup, onCreateGroup,
   teeStartTime, setTeeStartTime, teeInterval, setTeeInterval,
-  generatingTees, onGenerateTeeTimes, gruposPorSalida, setGruposPorSalida, onSetTeeTime, anotador, aprobados, esMatchPlay,
+  generatingTees, onGenerateTeeTimes, gruposPorSalida, setGruposPorSalida, onSetTeeTime, onRenameGroup, anotador, aprobados, esMatchPlay,
   onDeleteGroup, notaGruposFijos,
   isTeam, teamSize, capacidadDelGrupo = null, handicapDeParejas, asignacion = null,
 }: Props) {
@@ -127,50 +125,6 @@ export function GroupsSection({
       {notaGruposFijos && tournamentStatus !== 'closed' && (
         <p style={{ fontSize: '13px', color: 'var(--text-2)', margin: '0 0 20px' }}>{notaGruposFijos}</p>
       )}
-      {tournamentStatus !== 'closed' && !notaGruposFijos && (
-        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: '20px' }}>
-          <div style={{ flex: '1 1 180px' }}>
-            <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-2)', marginBottom: '6px' }}>Nombre del {noun}</label>
-            <input
-              type="text"
-              placeholder={esMatchPlay ? 'Ej: Match 1' : isTeam ? 'Ej: Equipo 1' : 'Ej: Grupo 1'}
-              value={newGroupName}
-              onChange={(e) => setNewGroupName(e.target.value)}
-              style={{ ...inputStyle, width: '100%' }}
-            />
-          </div>
-          <div style={{ flex: '0 1 160px' }}>
-            <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-2)', marginBottom: '6px' }}>Hora de salida (opc.)</label>
-            <input
-              type="time"
-              value={newGroupTeeTime}
-              onChange={(e) => setNewGroupTeeTime(e.target.value)}
-              style={{ ...inputStyle, width: '100%' }}
-            />
-          </div>
-          <button
-            type="button"
-            onClick={onCreateGroup}
-            disabled={creatingGroup || !newGroupName.trim()}
-            style={{
-              background: 'var(--brand)',
-              color: 'var(--brand-dark)',
-              fontWeight: 600,
-              fontSize: '14px',
-              padding: '10px 20px',
-              minHeight: '44px',
-              borderRadius: '8px',
-              border: 'none',
-              cursor: creatingGroup || !newGroupName.trim() ? 'not-allowed' : 'pointer',
-              opacity: creatingGroup || !newGroupName.trim() ? 0.6 : 1,
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {creatingGroup ? '...' : `Crear ${noun}`}
-          </button>
-        </div>
-      )}
-
       {/* Generate tee times */}
       {horaEditable && groups.length > 0 && (
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: '20px', padding: '16px', background: 'var(--bg)', borderRadius: '10px', border: '1px solid var(--border)' }}>
@@ -232,7 +186,7 @@ export function GroupsSection({
       {/* Group cards */}
       {groups.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '24px', color: 'var(--text-2)', fontSize: '13px' }}>
-          {isTeam && !esMatchPlay ? `Sin equipos aún. Crea equipos de ${teamSize} y asigna jugadores.` : `Sin ${nouns} aún. Crea ${nouns} y asigna jugadores.`}
+          {`Sin ${nouns} aún. Agrega uno abajo y llénalo con los inscritos.`}
         </div>
       ) : (
         <div style={{ display: 'grid', gap: '12px', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))' }}>
@@ -277,14 +231,18 @@ export function GroupsSection({
                 padding: '16px',
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '15px', fontWeight: 600, color: 'var(--text)' }}>
-                  {g.name}
+              {/* En el teléfono la hora (152 px) y eliminar no dejan sitio al nombre: bajan a una segunda fila (revisión
+                  Fable, 07-dic: a 360 px el nombre quedaba en «…» y el campo para renombrar no se veía). */}
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
+                <span style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 160px', minWidth: 0, fontSize: '15px', fontWeight: 600, color: 'var(--text)' }}>
+                  {horaEditable
+                    ? <NombreDelGrupoCampo key={g.name} grupoId={g.id} nombre={g.name} onGuardar={onRenameGroup} />
+                    : g.name}
                   {isTeam && (
                     <span
                       title={g.players.length === teamSize ? 'Equipo completo' : `Debería tener ${teamSize} jugadores`}
                       style={{
-                        fontSize: '12px', fontWeight: 700, padding: '1px 7px', borderRadius: '10px',
+                        fontSize: '12px', fontWeight: 700, padding: '1px 7px', borderRadius: '10px', flexShrink: 0,
                         background: g.players.length === teamSize ? 'rgba(34,197,94,0.15)' : 'rgba(196,153,42,0.15)',
                         color: g.players.length === teamSize ? 'var(--status-live-fg)' : 'var(--brand-on-bg)',
                         border: `1px solid ${g.players.length === teamSize ? 'rgba(34,197,94,0.3)' : 'var(--border-md)'}`,
@@ -294,7 +252,7 @@ export function GroupsSection({
                     </span>
                   )}
                 </span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginLeft: 'auto' }}>
                   {horaEditable ? (
                     <HoraDelGrupoCampo
                       // La clave trae la hora guardada: al releer los grupos el campo muestra lo que quedó en la base.
@@ -393,6 +351,25 @@ export function GroupsSection({
             </div>
           ))}
         </div>
+      )}
+
+      {/* Agregar: un toque, la app le pone nombre y orden («Match 7»). La hora la dan «Generar horarios» o la card. */}
+      {tournamentStatus !== 'closed' && !notaGruposFijos && (
+        <button
+          type="button"
+          onClick={onCreateGroup}
+          disabled={creatingGroup}
+          aria-busy={creatingGroup}
+          style={{
+            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', width: '100%', marginTop: '12px',
+            background: 'transparent', color: 'var(--brand-on-bg)', fontWeight: 600, fontSize: '15px', minHeight: '48px',
+            borderRadius: '10px', border: '1.5px dashed var(--border-md)',
+            cursor: creatingGroup ? 'wait' : 'pointer', opacity: creatingGroup ? 0.6 : 1,
+          }}
+        >
+          <Plus size={18} aria-hidden="true" />
+          {creatingGroup ? 'Agregando…' : `Agregar ${noun}`}
+        </button>
       )}
     </div>
   )

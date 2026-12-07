@@ -89,7 +89,7 @@ async function prepararEvento(p: Page, b: Bitacora): Promise<Evento> {
     await p.getByRole('button', { name: 'Abrir inscripciones' }).waitFor({ state: 'hidden', timeout: 20_000 }).catch(() => {})
   }
   await p.goto(`${ryder}?paso=preparar`)
-  await p.getByText('Portada del evento', { exact: true }).click()
+  await p.getByText('Orden, nombre y portada del evento', { exact: true }).click()
   const portada = await p.getByRole('link', { name: 'Ver portada' }).getAttribute('href')
   await foto(p, 'dd-10-evento-listo')
   const ev = { ryder, ph, portada: portada!.split('?')[0], slugRyder: slugDe(ryder), slugPh: slugDe(ph) }
@@ -121,7 +121,7 @@ async function crearTorneo(p: Page, b: Bitacora, nombre: string, formato: 'Match
   await manual.waitFor({ state: 'attached', timeout: 15_000 })
   // Tras elegir los hoyos el editor se repinta y puede soltar el radio: se insiste hasta que quede marcado.
   await expect(async () => {
-    await main.getByText('El admin asigna jugador por jugador').click()
+    await main.getByText('Tú eliges, jugador por jugador').click()
     expect(await manual.isChecked()).toBe(true)
   }).toPass({ timeout: 20_000 })
   await p.getByRole('button', { name: /Crear torneo/i }).click()

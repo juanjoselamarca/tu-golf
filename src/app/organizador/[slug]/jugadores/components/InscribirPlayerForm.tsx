@@ -1,6 +1,6 @@
 'use client'
 
-import { type ReactNode, type RefObject, useState } from 'react'
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { inputStyle } from '../styles'
 import type { Profile } from '../hooks/useProfileSearch'
 import {
@@ -19,6 +19,9 @@ import { useAvisoIndiceAlEnviar } from '@/hooks/useAvisoIndiceAlEnviar'
 import { useConfirmaSinIndice } from '../hooks/useConfirmaSinIndice'
 
 export type InscribirMode = 'search' | 'guest' | 'batch'
+
+/** Bajo la lista pegada: de dónde sale el tee de cada uno (C22, 07-dic: el lote no lo pide). */
+export const TEXTO_TEE_DEL_LOTE = 'Todos quedan con el tee por defecto; si alguno sale de otro, cámbialo después en su fila.'
 
 /** Al final de la línea: el hándicap (con signo y coma o punto decimal). Tras coma, punto y coma o tab
  *  cualquier número; tras un ESPACIO solo uno con signo o decimal ("Ana +2", "Juan Pérez 18,5"), porque
@@ -84,13 +87,24 @@ function botonAgregar(apagado: boolean): React.CSSProperties {
   return {
     width: '100%', minHeight: 52, marginTop: 20, borderRadius: 12, border: 'none', fontSize: 17, fontWeight: 700,
     background: 'var(--brand)', color: '#070d18', cursor: apagado ? 'not-allowed' : 'pointer', opacity: apagado ? 0.6 : 1,
+    // `AvisoSinIndice` lo trae a la vista con block 'end': que no quede bajo el indicador de inicio de iOS.
+    scrollMarginBottom: 'calc(24px + env(safe-area-inset-bottom, 0px))',
   }
 }
 const rotuloCampo: React.CSSProperties = { display: 'block', fontSize: 15, color: 'var(--text-2)', fontWeight: 500, margin: '16px 0 8px' }
 
-/** El aviso de «va sin índice» antes del botón: legible al sol (15 px, token de error). */
+/**
+ * El aviso de «va sin índice» antes del botón: legible al sol (15 px, token de error). Al aparecer sube a la vista con
+ * el botón que confirma: en una hoja de 844 px quedaban bajo el pie y, con el teclado abierto, no se veía ninguno
+ * (revisión visual 390 px, 07-dic).
+ */
 function AvisoSinIndice({ children }: { children: ReactNode }) {
-  return <p role="alert" style={{ margin: '16px 0 0', fontSize: 15, fontWeight: 500, color: 'var(--error-fg)' }}>{children}</p>
+  const ref = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    const boton = ref.current?.nextElementSibling ?? ref.current
+    boton?.scrollIntoView?.({ block: 'end', behavior: 'smooth' })
+  }, [])
+  return <p ref={ref} role="alert" style={{ margin: '16px 0 0', fontSize: 15, fontWeight: 500, color: 'var(--error-fg)' }}>{children}</p>
 }
 
 /** Formulario de inscripcion: buscar un perfil existente, agregar un invitado,
@@ -181,13 +195,14 @@ export function InscribirPlayerForm({
         <p role="note" style={{ fontSize: '14px', color: 'var(--text-2)', margin: '0 0 12px' }}>{avisoSinGrupo}</p>
       )}
 
-      {/* Con cuenta (perfil) · Sin cuenta (invitado) · Varios (lista pegada) */}
+      {/* Buscar (perfil de la app) · A mano (invitado) · Varios (lista pegada). C15, 07-dic: «Con / Sin cuenta» era
+          una distinción del sistema; el organizador solo quiere agregar a alguien. */}
       <div role="group" aria-label="Cómo lo agregas" style={{ display: 'flex', gap: '4px', padding: '4px', borderRadius: '14px', background: 'var(--surface-soft)', border: '1px solid var(--border)', marginBottom: '4px' }}>
         <button type="button" aria-pressed={mode === 'search'} style={tabStyle(mode === 'search')} onClick={() => setMode('search')}>
-          Con cuenta
+          Buscar
         </button>
         <button type="button" aria-pressed={mode === 'guest'} style={tabStyle(mode === 'guest')} onClick={() => setMode('guest')}>
-          Sin cuenta
+          A mano
         </button>
         <button type="button" aria-pressed={mode === 'batch'} style={tabStyle(mode === 'batch')} onClick={() => { setMode('batch'); setBatchResult(null) }}>
           Varios
@@ -209,7 +224,12 @@ export function InscribirPlayerForm({
                 setSelectedProfile(null)
               }}
               style={{ ...inputStyle, width: '100%', minHeight: 48, fontSize: 16 }}
-              onFocus={() => search && setShowResults(true)}
+              onFocus={(e) => {
+                if (search) setShowResults(true)
+                // El teclado del teléfono tapaba los resultados: el campo sube al tope de la hoja (C15).
+                const campo = e.currentTarget
+                setTimeout(() => campo.scrollIntoView?.({ block: 'start', behavior: 'smooth' }), 300)
+              }}
             />
             {selectedProfile && (
               <div style={{ fontSize: '14px', color: 'var(--brand-on-bg)', marginTop: '6px' }}>
@@ -329,8 +349,9 @@ export function InscribirPlayerForm({
             type="button"
             onClick={() => {
               if (!((hcpDelInvitado ? hcpDelInvitado.validarAlEnviar() : true) && campoGuestHcp.validarAlEnviar() && campoTee.validarAlEnviar())) return
-              // Primer toque sin el dato: no inscribe, avisa y lleva al campo.
-              if (!sinIndiceGuest.alEnviar()) { document.getElementById('guest-hcp')?.focus(); return }
+              // Primer toque sin el dato: no inscribe y avisa. Sin llevar el foco al campo: el teclado tapaba el aviso y
+              // el «Agregar sin índice»; quien lo tiene toca el campo y lo escribe.
+              if (!sinIndiceGuest.alEnviar()) return
               onInscribirGuest()
             }}
             disabled={loading || !guestReady}
@@ -342,8 +363,10 @@ export function InscribirPlayerForm({
       ) : (
         /* Batch mode */
         <div>
+          {/* El equipo va primero: abajo de la lista se olvidaba y todos quedaban sin lado (C22, 07-dic). */}
+          {campoEquipo}
           <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-2)', marginBottom: '6px' }}>
-            Pega una lista de nombres (uno por linea)
+            Pega una lista de nombres (uno por línea)
           </label>
           <div style={{ fontSize: '12px', color: 'var(--text-2)', marginBottom: '8px' }}>
             Formato: Nombre o Nombre, {presentacionHcp.rotulo} (ej: Juan Perez, 18.4)
@@ -362,8 +385,8 @@ export function InscribirPlayerForm({
               fontSize: '13px',
             }}
           />
+          <p style={{ fontSize: '12px', color: 'var(--text-2)', margin: '6px 0 0' }}>{TEXTO_TEE_DEL_LOTE}</p>
 
-          {campoEquipo}
           {parsedBatch.length > 0 && !batchConfirm && (
             <div style={{ marginTop: '12px' }}>
               <div style={{ fontSize: '13px', color: 'var(--text)', marginBottom: '8px' }}>

@@ -113,6 +113,18 @@ function desfaseDeChile(instante: number): number {
   return Date.UTC(n('year'), n('month') - 1, n('day'), n('hour'), n('minute'), n('second')) - Math.floor(instante / 1000) * 1000
 }
 
+/** Cambia el nombre de un grupo (antes de iniciar: el inicio lo copia a la tarjeta de equipo). */
+export async function setGroupName(supabase: SupabaseClient, groupId: string, name: string): Promise<void> {
+  const { data, error } = await supabase
+    .from('tournament_groups')
+    .update({ name })
+    .eq('id', groupId)
+    .select('id')
+  if (error) throw new Error(error.message)
+  // Sin permiso (RLS) el update no da error: no toca ninguna fila.
+  if (!data?.length) throw new Error('No se guardó el nombre.')
+}
+
 /** Fija el horario de salida (tee time) de un grupo. */
 export async function setGroupTeeTime(
   supabase: SupabaseClient,

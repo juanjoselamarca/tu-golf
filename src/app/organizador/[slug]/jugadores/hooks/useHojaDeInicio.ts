@@ -69,6 +69,7 @@ export function useHojaDeInicio({ tournament, players, groups, gruposCargados, c
   return { abierta, abrir: () => setAbierta(true), cerrar: () => setAbierta(false), lista }
 }
 
+/** Sin los tees no hay HCP ni lista de inicio: lo dicen el panel y la hoja, con las mismas palabras. */
 export const TEXTO_TEES_SIN_LEER = 'No se pudieron leer los tees de la cancha.'
 export const TEXTO_GRUPOS_SIN_LEER = 'No se pudieron leer los grupos.'
 export const TEXTO_TEES_Y_GRUPOS_SIN_LEER = 'No se pudieron leer los tees ni los grupos.'

@@ -87,14 +87,15 @@ export async function sembrarTorneoAbierto(opts: {
   return { tournamentId: t.id, slug }
 }
 
-/** Abre el panel de inscritos, aprieta «Iniciar torneo», confirma y espera que el torneo quede en juego. */
+/** Abre el panel de inscritos, aprieta «Revisar e iniciar», confirma y espera que el torneo quede en juego. */
 export async function iniciarDesdeElPanel(page: Page, s: Sembrado, inscritos: number) {
   await page.goto(`/organizador/${s.slug}/jugadores`)
   expect(page.url()).not.toContain('/login')
-  const boton = page.getByRole('button', { name: `Iniciar torneo · ${inscritos} jugadores` })
+  const boton = page.getByRole('button', { name: 'Revisar e iniciar' })
   await expect(boton).toBeEnabled({ timeout: 30_000 })
   await boton.click()
-  // La confirmación (useConfirmModal): su botón también dice «Iniciar torneo», sin el conteo.
+  // La hoja dice cuántos juegan; su botón «Iniciar torneo» es la confirmación.
+  await expect(page.getByText(new RegExp(`^${inscritos} jugador(es)? · `))).toBeVisible({ timeout: 20_000 })
   const confirmar = page.getByRole('button', { name: 'Iniciar torneo', exact: true })
   await expect(confirmar).toBeVisible()
   await confirmar.click()

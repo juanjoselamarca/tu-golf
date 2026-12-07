@@ -7,6 +7,7 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { badgeDelStatusEscrito, torneoAceptaScores } from '@/golf/tournament-status'
+import { rutaPanelDelTorneo, TEXTO_VOLVER_AL_PANEL } from '@/golf/torneo/entrada-del-evento'
 import type { LastAction } from '../hooks/useScoreEntry'
 
 interface ScoringHeaderProps {
@@ -99,8 +100,8 @@ export function ScoringHeader({
         {/* Navegación: cada link mide 44 px de alto y va en 14 px (LB-31: iban en 12 px y < 44 px). El acceso al
             leaderboard es UNO y vive acá, en todas las pestañas y formatos: el cuerpo ya no lo repite. */}
         <nav aria-label="Navegación del torneo" style={{ display: 'flex', flexWrap: 'wrap', columnGap: '4px', alignItems: 'center', marginLeft: '-10px' }}>
-          <Link href="/dashboard" style={LINK_NAV}>← Dashboard</Link>
-          <Link href={`/organizador/${slug}/jugadores`} style={LINK_NAV}>Jugadores</Link>
+          {/* Vuelve al panel del torneo, nunca al dashboard personal: el organizador está gestionando ESTE torneo. */}
+          <Link href={rutaPanelDelTorneo(slug)} style={LINK_NAV}>{TEXTO_VOLVER_AL_PANEL}</Link>
           <Link href={`/organizador/${slug}/salida`} style={LINK_NAV}>Salida</Link>
           <Link href={`/torneo/${slug}`} target="_blank" style={{ ...LINK_NAV, color: 'var(--brand-on-bg)', fontWeight: 600 }}>
             Leaderboard ↗

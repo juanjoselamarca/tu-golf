@@ -18,6 +18,8 @@ export const COPY_PUNTAJE = {
   reintentar: 'Reintentar',
   reintentando: 'Reintentando…',
   capitanes: 'Capitanes',
+  /** Qué se elige acá (Juanjo 07-dic: no se sabía si el valor era por salida ni qué hacía «Capitanes»). */
+  ayuda: 'Cuánto vale cada match en la copa. «Capitanes» solo lo marca así en el tablero; no cambia los puntos.',
   vale: 'vale',
 } as const
 
@@ -91,7 +93,10 @@ export function PuntajeDeLaCopaVista({ copa }: { copa: ValorEnCopa }) {
       </div>
 
       {encendido && (
-        <ul style={{ listStyle: 'none', margin: '16px 0 0', padding: 0, display: 'grid', gap: '8px' }}>
+        <p style={{ fontSize: '13px', color: 'var(--text-2)', margin: '12px 0 0' }}>{COPY_PUNTAJE.ayuda}</p>
+      )}
+      {encendido && (
+        <ul style={{ listStyle: 'none', margin: '12px 0 0', padding: 0, display: 'grid', gap: '8px' }}>
           {matches.map((m) => (
             <li
               key={m.id}

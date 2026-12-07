@@ -18,6 +18,11 @@ const opciones = () => Array.from(selector().options).map((o) => o.textContent)
 afterEach(cleanup)
 
 describe('RondasSection — hoyos y salida', () => {
+  it('la fecha se lee en palabras bajo el selector (el teléfono en inglés la muestra mes/día)', () => {
+    render(<RondasSection config={cfg('match_play')} applyChange={vi.fn()} courses={[]} />)
+    expect(screen.getByTestId('fecha-en-palabras').textContent).toBe('Jueves, 10 de diciembre de 2026')
+  })
+
   it('scramble: ofrece 18, 1-9 y 10-18; elegir 10-18 guarda 9 hoyos por el 10', () => {
     const applyChange = vi.fn()
     render(<RondasSection config={cfg('scramble')} applyChange={applyChange} courses={[]} />)

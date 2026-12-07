@@ -16,6 +16,7 @@ import { limitesFechaTorneo } from '@/golf/tournament-fechas'
 import { CoverUploader } from '@/components/tournament-draft/CoverUploader'
 import { cardStyle, titleStyle, fieldStyle, labelStyle, inputStyle } from '../styles'
 import { InlineFieldError, useFieldErrors } from '../components/InlineFieldError'
+import { FechaEnPalabras } from '../components/FechaEnPalabras'
 import { DESCRIPCION_MAX } from '@/lib/draft/schema'
 
 export interface CourseOption {
@@ -83,6 +84,7 @@ export function QueTorneoSection({
             applyChange({ date_start: nextDate, rounds: nextRounds })
           }}
         />
+        <FechaEnPalabras fecha={config.date_start} />
         <InlineFieldError state={dateError} />
       </div>
 
