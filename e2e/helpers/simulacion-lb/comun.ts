@@ -48,13 +48,26 @@ export async function abrirFila(p: Page, nombre: string) {
 }
 
 export async function crearGrupos(p: Page, b: Bitacora, nombres: string[], horas: Array<string | null> = []) {
+  // Agregar es un toque: la app lo nombra («Match 3», «Equipo 3») y queda al final. El nombre propio («Capitanes»,
+  // «P1 Lamarca») se escribe tocando el nombre en su card; la hora, en el campo de la card.
+  const nombresEnCards = p.getByRole('button', { name: /^Cambiar el nombre de / })
   for (const [k, n] of nombres.entries()) {
-    // «Hora de salida (opc.)»: el input no tiene nombre accesible (hallazgo a11y); va justo después del nombre. Con la
-    // misma hora, dos parejas son una salida y el organizador puede darle las dos tarjetas a un mismo anotador.
-    if (horas[k]) await p.getByRole('textbox', { name: /^Ej: (Grupo|Equipo|Match) 1$/ }).locator('xpath=following::input[1]').fill(horas[k]!)
-    // Ryder: «Ej: Match 1» / «Crear match»; scramble: «Ej: Equipo 1» / «Crear equipo».
-    await p.getByRole('textbox', { name: /^Ej: (Grupo|Equipo|Match) 1$/ }).fill(n)
-    await p.getByRole('button', { name: /^Crear (grupo|equipo|match)$/ }).click()
+    const antes = await nombresEnCards.count()
+    await p.getByRole('button', { name: /^Agregar (grupo|equipo|match)$/ }).click()
+    await expect(nombresEnCards).toHaveCount(antes + 1, { timeout: 10_000 }).catch(() => b.log(`grupo ${n}: no apareció la card`))
+    await nombresEnCards.last().click()
+    const campo = p.getByRole('textbox', { name: /^Nombre de / })
+    await campo.fill(n)
+    await campo.press('Enter')
+    await p.getByRole('button', { name: `Cambiar el nombre de ${n}`, exact: true }).waitFor({ timeout: 10_000 })
+      .catch(() => b.log(`grupo ${n}: no quedó con su nombre`))
+    // Con la misma hora, dos parejas son una salida y el organizador puede darle las dos tarjetas a un mismo anotador.
+    if (horas[k]) {
+      const hora = p.getByLabel(`Hora de salida de ${n}`, { exact: true })
+      await hora.fill(horas[k]!)
+      await hora.blur()
+      await p.waitForTimeout(700)
+    }
     await p.getByRole('option', { name: n }).first().waitFor({ state: 'attached', timeout: 10_000 }).catch(() => b.log(`grupo ${n}: no apareció en los selects`))
   }
 }

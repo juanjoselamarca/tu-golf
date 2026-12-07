@@ -101,14 +101,20 @@ export function TournamentActionsBar({
     if (!el) return
     const raiz = document.documentElement
     const informar = () => {
-      const alto = el.getBoundingClientRect().height
-      onAltura?.(alto)
-      raiz.style.setProperty(VAR_AVISOS_SOBRE_BARRA, `${Math.round(alto) + 12}px`)
+      const caja = el.getBoundingClientRect()
+      onAltura?.(caja.height)
+      // La distancia desde el borde inferior de la pantalla hasta el TOPE de la barra, no su alto: en el teléfono la
+      // barra va sobre el nav (`.organizador-barra-acciones`, bottom 56 px + safe-area) y con el alto solo el aviso
+      // caía encima de «Revisar e iniciar» (revisión Fable, 07-dic). Escondida (alto 0): sin variable, manda el 88.
+      const sobre = caja.height > 0 ? Math.round(window.innerHeight - caja.top) + 12 : 0
+      raiz.style.setProperty(VAR_AVISOS_SOBRE_BARRA, `${sobre}px`)
     }
     informar()
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(informar)
     ro?.observe(el)
-    return () => { ro?.disconnect(); raiz.style.removeProperty(VAR_AVISOS_SOBRE_BARRA) }
+    // Al cruzar los 767 px cambia el `bottom` de la barra sin cambiar su alto: el ResizeObserver no se entera.
+    window.addEventListener('resize', informar)
+    return () => { ro?.disconnect(); window.removeEventListener('resize', informar); raiz.style.removeProperty(VAR_AVISOS_SOBRE_BARRA) }
   }, [onAltura])
 
   const handleShareLink = async () => {

@@ -12,6 +12,7 @@ import type { GuardarHandicap, HandicapDePareja } from '../hooks/useHandicapDePa
 import type { AnotadorDeGrupos } from '../hooks/useAnotadorDeGrupos'
 import { AnotadorDelGrupoCampo } from './AnotadorDelGrupoCampo'
 import { HoraDelGrupoCampo } from './HoraDelGrupoCampo'
+import { NombreDelGrupoCampo } from './NombreDelGrupoCampo'
 import { MAX_GRUPOS_POR_SALIDA, unidadDelGrupo } from '@/golf/torneo/salidas'
 
 interface Props {
@@ -30,6 +31,8 @@ interface Props {
   setGruposPorSalida: (v: number) => void
   /** La hora de un grupo, a mano («HH:MM»). false = no se guardó. */
   onSetTeeTime: (groupId: string, hhmm: string) => Promise<boolean>
+  /** El nombre de un grupo, a mano. false = no se guardó. */
+  onRenameGroup: (groupId: string, nombre: string) => Promise<boolean>
   /** Quién anota cada grupo, antes de iniciar. null = ya no se elige acá (torneo iniciado). */
   anotador: AnotadorDeGrupos | null
   /** Inscritos aprobados (ids): el aviso de «falta elegir quién anota» cuenta los mismos grupos que el inicio. */
@@ -70,7 +73,7 @@ export function GroupsSection({
   tournamentStatus, groups,
   creatingGroup, onCreateGroup,
   teeStartTime, setTeeStartTime, teeInterval, setTeeInterval,
-  generatingTees, onGenerateTeeTimes, gruposPorSalida, setGruposPorSalida, onSetTeeTime, anotador, aprobados, esMatchPlay,
+  generatingTees, onGenerateTeeTimes, gruposPorSalida, setGruposPorSalida, onSetTeeTime, onRenameGroup, anotador, aprobados, esMatchPlay,
   onDeleteGroup, notaGruposFijos,
   isTeam, teamSize, capacidadDelGrupo = null, handicapDeParejas, asignacion = null,
 }: Props) {
@@ -228,9 +231,11 @@ export function GroupsSection({
                 padding: '16px',
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '15px', fontWeight: 600, color: 'var(--text)' }}>
-                  {g.name}
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
+                <span style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, fontSize: '15px', fontWeight: 600, color: 'var(--text)' }}>
+                  {horaEditable
+                    ? <NombreDelGrupoCampo key={g.name} grupoId={g.id} nombre={g.name} onGuardar={onRenameGroup} />
+                    : g.name}
                   {isTeam && (
                     <span
                       title={g.players.length === teamSize ? 'Equipo completo' : `Debería tener ${teamSize} jugadores`}

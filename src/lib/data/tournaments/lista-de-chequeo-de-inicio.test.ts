@@ -146,7 +146,7 @@ describe('listaDeChequeoDeInicio', () => {
 
   it('sin aprobados: un solo ítem que manda a inscribir, sin ticks verdes sobre nada (07-dic)', () => {
     const l = listaDeChequeoDeInicio({ format: 'match_play', players: [jugador('a', { status: 'pending' })], groups: [grupo('Match 1', [])] })
-    expect(l.items).toEqual([expect.objectContaining({ clave: 'inscritos', ok: false, bloquea: true, titulo: 'Sin jugadores inscritos', pestana: 'inscritos' })])
+    expect(l.items).toEqual([expect.objectContaining({ clave: 'inscritos', ok: false, bloquea: true, titulo: 'Sin jugadores aprobados', pestana: 'inscritos' })])
     expect(l.items.some((i) => i.ok)).toBe(false)
   })
 

@@ -777,14 +777,6 @@ main {
   }
 }
 
-/* â”€â”€ Toast: sube sobre bottom nav en mÃ³vil autenticado â”€â”€ */
-@media (max-width: 767px) {
-  /* Con una barra fija más alta en la página (--avisos-sobre-barra, la publica la barra de acciones del panel), por encima de ella. */
-  body:has(.bottom-nav-bar) .toast-container {
-    bottom: max(calc(70px + env(safe-area-inset-bottom, 0px)), var(--avisos-sobre-barra, 0px)) !important;
-  }
-}
-
 /* Scorer de grupo: el toast va arriba, sobre el header (informativo). Abajo tapaba «Siguiente» / «Finalizar ronda»
    justo cuando el aviso pedía volver a tocarlos (matriz de pruebas 27-nov); bajo el header tapaba la fila de hoyos y
    dependía del alto de header + pestañas (revisión Fable). iOS < 15.4 ignora :has() y lo deja abajo, como antes. */

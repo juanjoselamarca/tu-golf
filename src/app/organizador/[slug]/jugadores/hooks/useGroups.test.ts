@@ -16,11 +16,13 @@ const assignPlayerToGroup = vi.fn(async () => {})
 const deleteGroup = vi.fn(async () => {})
 const createGroup = vi.fn(async () => {})
 const setGroupTeeTime = vi.fn(async () => {})
+const setGroupName = vi.fn(async () => {})
 vi.mock('@/lib/data/tournaments/groups', () => ({
   listGroups: vi.fn(async () => filas),
   createGroup: (...a: unknown[]) => createGroup(...(a as [])),
   deleteGroup: (...a: unknown[]) => deleteGroup(...(a as [])),
   setGroupTeeTime: (...a: unknown[]) => setGroupTeeTime(...(a as [])),
+  setGroupName: (...a: unknown[]) => setGroupName(...(a as [])),
   assignPlayerToGroup: (...a: unknown[]) => assignPlayerToGroup(...(a as [])),
   teeTimeDesdeHoraLocal: (dia: string, hhmm: string) => `${dia}|${hhmm}`,
   esErrorGruposFijos: (e: unknown) => e instanceof Error && e.message.startsWith('El torneo ya empezó'),
@@ -121,6 +123,17 @@ describe('agregar un grupo, de un toque', () => {
     await act(async () => { await h.result.current.fetchGroups() })
     await act(async () => { await h.result.current.handleCreateGroup() })
     expect(createGroup).toHaveBeenCalledWith({}, { tournamentId: 't1', name: 'Match 6', teeTime: null, sortOrder: 6 })
+  })
+
+  it('sin la lista leída no crea (saldría otro «Match 1» con orden 0): avisa y relee', async () => {
+    const { listGroups } = await import('@/lib/data/tournaments/groups')
+    vi.mocked(listGroups).mockImplementationOnce(async () => { throw new Error('sin señal') })
+    const h = renderHook(() => useGroups({ tournament: { id: 't1', slug: 's', format: 'match_play' } as never, players, tournamentStatus: 'open' }))
+    await act(async () => { await h.result.current.fetchGroups() })
+    const lecturas = vi.mocked(listGroups).mock.calls.length
+    await act(async () => { await h.result.current.handleCreateGroup() })
+    expect(createGroup).not.toHaveBeenCalled()
+    expect(vi.mocked(listGroups).mock.calls.length).toBe(lecturas + 1)
   })
 })
 
@@ -283,5 +296,47 @@ describe('lecturas de grupos con mala señal (revisión #1010)', () => {
     expect(h.result.current.gruposCargados).toBe(false)
     await act(async () => { soltar([grupo('g1', null, [])] as never); await pendiente })
     expect(h.result.current.gruposCargados).toBe(true)
+  })
+})
+
+describe('el nombre de un grupo, a mano', () => {
+  beforeEach(() => { setGroupName.mockReset(); setGroupName.mockResolvedValue(undefined); showError.mockClear() })
+
+  it('lo guarda y relee', async () => {
+    filas = [grupo('Equipo 1', null, []), grupo('Equipo 2', null, [])]
+    const h = await montar('open')
+    let ok = false
+    await act(async () => { ok = await h.result.current.handleRenameGroup('Equipo 2', 'Lamarca') })
+    expect(ok).toBe(true)
+    expect(setGroupName).toHaveBeenCalledWith(expect.anything(), 'Equipo 2', 'Lamarca')
+  })
+
+  it('un nombre que ya tiene otro grupo no se guarda: no se distinguirían en la salida ni en el tablero', async () => {
+    filas = [grupo('Lamarca', null, []), grupo('Equipo 2', null, [])]
+    const h = await montar('open')
+    let ok = true
+    await act(async () => { ok = await h.result.current.handleRenameGroup('Equipo 2', 'lamarca') })
+    expect(ok).toBe(false)
+    expect(setGroupName).not.toHaveBeenCalled()
+    expect(showError).toHaveBeenCalledWith('Nombre repetido', expect.stringContaining('lamarca'))
+  })
+
+  it('en juego no se renombra (la tarjeta ya copió el nombre)', async () => {
+    filas = [grupo('g1', 'r1', ['p1'])]
+    const h = await montar('in_progress')
+    let ok = true
+    await act(async () => { ok = await h.result.current.handleRenameGroup('g1', 'Otro') })
+    expect(ok).toBe(false)
+    expect(setGroupName).not.toHaveBeenCalled()
+  })
+
+  it('si falla la escritura avisa y devuelve false', async () => {
+    filas = [grupo('Equipo 1', null, [])]
+    const h = await montar('open')
+    setGroupName.mockRejectedValueOnce(new Error('No se guardó el nombre.'))
+    let ok = true
+    await act(async () => { ok = await h.result.current.handleRenameGroup('Equipo 1', 'Lamarca') })
+    expect(ok).toBe(false)
+    expect(showError).toHaveBeenCalledWith('No se guardó el nombre', 'Revisa tu conexión y reintenta.')
   })
 })

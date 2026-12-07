@@ -14,7 +14,7 @@ const props = (over: Partial<Props> = {}): Props => ({
   creatingGroup: false, onCreateGroup: vi.fn(),
   teeStartTime: '08:00', setTeeStartTime: vi.fn(), teeInterval: 10, setTeeInterval: vi.fn(),
   generatingTees: false, onGenerateTeeTimes: vi.fn(), gruposPorSalida: 2, setGruposPorSalida: vi.fn(),
-  onSetTeeTime: vi.fn(async () => true), anotador, esMatchPlay: true,
+  onSetTeeTime: vi.fn(async () => true), onRenameGroup: vi.fn(async () => true), anotador, esMatchPlay: true,
   onDeleteGroup: vi.fn(), notaGruposFijos: null, isTeam: false, teamSize: 2, handicapDeParejas: null,
   ...over,
 })

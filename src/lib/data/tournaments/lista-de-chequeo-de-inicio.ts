@@ -95,7 +95,7 @@ export function listaDeChequeoDeInicio({
   // Sin aprobados no hay nada que revisar: un solo ítem que manda a inscribir. Antes la hoja mostraba en verde
   // «Índice y tee de todos» y «Todos en una salida» con 0 jugadores (Juanjo 07-dic: ticks sobre nada).
   if (aprobados.length === 0) {
-    items.push({ clave: 'inscritos', ok: false, bloquea: true, titulo: 'Sin jugadores inscritos', detalle: MOTIVO_FALTAN_JUGADORES, pestana: 'inscritos' })
+    items.push({ clave: 'inscritos', ok: false, bloquea: true, titulo: 'Sin jugadores aprobados', detalle: MOTIVO_FALTAN_JUGADORES, pestana: 'inscritos' })
     if (motivo != null && motivo !== MOTIVO_FALTAN_JUGADORES) {
       items.push({ clave: 'otro', ok: false, bloquea: true, titulo: 'Falta un paso', detalle: motivo, pestana: null })
     }

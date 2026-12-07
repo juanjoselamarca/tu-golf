@@ -41,9 +41,6 @@ import { usePestanaDelPanel } from './hooks/usePestanaDelPanel'
 import { PestanasDelPanel, idDelPanelDePestana, idDeLaPestana } from './components/PestanasDelPanel'
 import { EncabezadoDelPanel } from './components/EncabezadoDelPanel'
 import { stripGenderMarker } from '@/golf/courses/course-name'
-
-/** El plegable bajo la tarjeta del otro formato: dice qué guarda (C13, 07-dic: «Portada del evento» parecía un título vacío). */
-export const TEXTO_AJUSTES_DEL_EVENTO = 'Orden, nombre y portada del evento'
 import { EnlaceDelPanel, PasoSinContenido } from './components/PiezasDelPaso'
 import { RevisarEIniciarSheet } from './components/RevisarEIniciarSheet'
 import { errorDeLecturaDeInicio, TEXTO_TEES_SIN_LEER, useHojaDeInicio } from './hooks/useHojaDeInicio'
@@ -59,6 +56,8 @@ import { ladoDeLaCategoria, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import type { Tournament, Category, Player } from './types'
 import { isTeamFormat } from './types'
 
+/** El plegable bajo la tarjeta del otro formato: dice qué guarda (C13, 07-dic: «Portada del evento» parecía un título vacío). */
+export const TEXTO_AJUSTES_DEL_EVENTO = 'Orden, nombre y portada del evento'
 
 export type { Player } from './types'
 
@@ -136,7 +135,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   const {
     groups, gruposCargados, errorAlCargarGrupos, gruposFijos, notaGruposFijos,
     creatingGroup, teeStartTime, setTeeStartTime, teeInterval, setTeeInterval,
-    generatingTees, fetchGroups, handleCreateGroup, handleDeleteGroup, handleSetTeeTime, gruposPorSalida, setGruposPorSalida,
+    generatingTees, fetchGroups, handleCreateGroup, handleDeleteGroup, handleSetTeeTime, handleRenameGroup, gruposPorSalida, setGruposPorSalida,
     handleGenerateTeeTimes, handleAssignPlayer, getPlayerGroupId,
     removePlayerAndRebalance,
   } = useGroups({ tournament, players, tournamentStatus })
@@ -334,6 +333,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
               gruposPorSalida={gruposPorSalida}
               setGruposPorSalida={setGruposPorSalida}
               onSetTeeTime={handleSetTeeTime}
+              onRenameGroup={handleRenameGroup}
               anotador={anotadorDeGrupos}
               esMatchPlay={isMatchPlayFormat(resolveFormatoJuego(tournament))}
               onDeleteGroup={handleDeleteGroup}

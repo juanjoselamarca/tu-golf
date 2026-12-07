@@ -7,6 +7,7 @@ import {
   createGroup,
   deleteGroup,
   setGroupTeeTime,
+  setGroupName,
   assignPlayerToGroup,
   teeTimeDesdeHoraLocal,
   esErrorGruposFijos,
@@ -132,6 +133,8 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
   const handleCreateGroup = async () => {
     // Con los grupos fijos nadie puede poblar un grupo nuevo (#810).
     if (gruposFijos) { avisarGruposFijos(); return }
+    // Sin la lista leída el nombre y el orden saldrían de una lista vacía o vieja (otro «Match 1» con orden 0).
+    if (!gruposCargados) { showError('Aún no se leen los grupos', 'Revisa tu conexión y reintenta.'); void fetchGroups(); return }
     // Un toque: nombre y orden los pone la app; la hora la ponen «Generar horarios» o el campo de la card.
     const nombre = nombreDelSiguienteGrupo(groups.map((g) => g.name), unidad.uno)
     setCreatingGroup(true)
@@ -159,6 +162,26 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
       showError('Error', e instanceof Error ? e.message : `No se pudo borrar el ${unidad.uno}.`)
     }
     await fetchGroups()
+  }
+
+  /** El nombre de UN grupo, escrito a mano en su tarjeta (ya recortado). false = no se guardó. */
+  const handleRenameGroup = async (groupId: string, nombre: string): Promise<boolean> => {
+    if (gruposFijos) { avisarGruposFijos(); return false }
+    // Dos con el mismo nombre no se distinguen en la hoja de salida ni en el tablero.
+    if (groups.some((g) => g.id !== groupId && g.name.trim().toLowerCase() === nombre.toLowerCase())) {
+      showError('Nombre repetido', `Ya hay un ${unidad.uno} «${nombre}».`)
+      return false
+    }
+    let guardado = true
+    try {
+      await setGroupName(createClient(), groupId, nombre)
+    } catch (e) {
+      guardado = false
+      captureError(e, { context: 'organizador.jugadores.nombre-de-grupo', meta: { groupId } })
+      showError('No se guardó el nombre', 'Revisa tu conexión y reintenta.')
+    }
+    await fetchGroups()
+    return guardado
   }
 
   /** La hora de UN grupo, escrita a mano en su tarjeta («HH:MM»). false = no se guardó. */
@@ -320,7 +343,7 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     teeInterval, setTeeInterval,
     generatingTees,
     fetchGroups, handleCreateGroup, handleDeleteGroup,
-    handleGenerateTeeTimes, handleSetTeeTime, gruposPorSalida, setGruposPorSalida, handleAssignPlayer, getPlayerGroupId,
+    handleGenerateTeeTimes, handleSetTeeTime, handleRenameGroup, gruposPorSalida, setGruposPorSalida, handleAssignPlayer, getPlayerGroupId,
     removePlayerAndRebalance,
   }
 }
