@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 export type ToastType = 'error' | 'success' | 'warning' | 'info'
 
@@ -23,6 +23,11 @@ export function Toast({ type, title, message, onClose, duration = 5000 }: ToastP
   const [visible, setVisible] = useState(false)
   const cfg = CFG[type]
 
+  // El contenedor pasa un `onClose` nuevo en cada render: si el temporizador dependiera de él, cada aviso nuevo
+  // reiniciaba el tiempo de los que ya estaban y se apilaban (ensayo LB Open, 7-dic). Se lee el último desde un ref.
+  const cerrar = useRef(onClose)
+  useEffect(() => { cerrar.current = onClose }, [onClose])
+
   useEffect(() => {
     // Trigger slide-in
     const t1 = setTimeout(() => setVisible(true), 10)
@@ -30,16 +35,16 @@ export function Toast({ type, title, message, onClose, duration = 5000 }: ToastP
     if (duration > 0) {
       const t2 = setTimeout(() => {
         setVisible(false)
-        setTimeout(onClose, 300)
+        setTimeout(() => cerrar.current(), 300)
       }, duration)
       return () => { clearTimeout(t1); clearTimeout(t2) }
     }
     return () => clearTimeout(t1)
-  }, [duration, onClose])
+  }, [duration])
 
   const handleClose = () => {
     setVisible(false)
-    setTimeout(onClose, 300)
+    setTimeout(() => cerrar.current(), 300)
   }
 
   return (
@@ -68,6 +73,8 @@ export function Toast({ type, title, message, onClose, duration = 5000 }: ToastP
           opacity:              visible ? 1 : 0,
           transition:           'transform 300ms ease, opacity 300ms ease',
           marginBottom:         '8px',
+          // El aviso no se traga toques: lo que está debajo (un campo de la hoja) sigue tocable. Solo el «×» los recibe.
+          pointerEvents:        'none',
         }}
       >
         {/* Body */}
@@ -99,7 +106,14 @@ export function Toast({ type, title, message, onClose, duration = 5000 }: ToastP
               color:      'var(--text-3)',
               cursor:     'pointer',
               fontSize:   '18px',
-              padding:    '0 0 0 6px',
+              // 44 px de blanco táctil sin agrandar el aviso: el margen negativo lo come el relleno de la caja.
+              width:      44,
+              height:     44,
+              margin:     '-12px -16px -12px 0',
+              display:    'grid',
+              placeItems: 'center',
+              padding:    0,
+              pointerEvents: 'auto',
               flexShrink: 0,
               lineHeight:  1,
               transition:  'color 150ms',
