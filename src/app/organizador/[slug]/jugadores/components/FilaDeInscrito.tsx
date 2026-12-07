@@ -90,7 +90,8 @@ function ChipDelTee({ p, c, nombre }: { p: Player; c: ContextoDeFila; nombre: st
           disabled={guardando}
           onChange={(e) => c.onTee(p.id, e.target.value || null)}
           aria-label={`Tee de ${nombre}`}
-          style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer', appearance: 'none', fontSize: 16 }}
+          // inset -1: cubre también el borde del chip; con 0 el área tocable medía 42 px de alto.
+          style={{ position: 'absolute', inset: -1, opacity: 0, cursor: 'pointer', appearance: 'none', fontSize: 16 }}
         >
           <option value="">Sin asignar (hereda)</option>
           {c.courseTees.map((t) => (

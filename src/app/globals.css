@@ -140,7 +140,8 @@
      Sobre ella: --status-live-fg 4.73, --score-bogey-fg 6.69, --text-2 5.59, --text-3 4.56, --brand-on-bg 4.77. */
   --leader-row-bg:    #fef8e8;
   --status-open-bg:   rgba(196, 153, 42, 0.12);
-  --status-open-fg:   #8a6a16;
+  /* #7a5c12 y no #8a6a16: en 13 px sobre --status-open-bg compositado con --bg daba 4.25:1; ahora 5.24 (y 5.63 sobre blanco). */
+  --status-open-fg:   #7a5c12;
   /* Estado de ADVERTENCIA (golpes sin enviar, sin conexión): no es color de resultado (--score-bogey-fg es de score).
      Texto 5.02:1 sobre --bg-surface y 4.80 sobre --bg; como punto/ícono sobre --status-warn-bg compositado, 4.16. */
   --status-warn-fg:     #b45309;

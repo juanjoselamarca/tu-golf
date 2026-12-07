@@ -1,6 +1,6 @@
 'use client'
 
-import { type ReactNode, type RefObject, useState } from 'react'
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { inputStyle } from '../styles'
 import type { Profile } from '../hooks/useProfileSearch'
 import {
@@ -91,9 +91,18 @@ function botonAgregar(apagado: boolean): React.CSSProperties {
 }
 const rotuloCampo: React.CSSProperties = { display: 'block', fontSize: 15, color: 'var(--text-2)', fontWeight: 500, margin: '16px 0 8px' }
 
-/** El aviso de «va sin índice» antes del botón: legible al sol (15 px, token de error). */
+/**
+ * El aviso de «va sin índice» antes del botón: legible al sol (15 px, token de error). Al aparecer sube a la vista con
+ * el botón que confirma: en una hoja de 844 px quedaban bajo el pie y, con el teclado abierto, no se veía ninguno
+ * (revisión visual 390 px, 07-dic).
+ */
 function AvisoSinIndice({ children }: { children: ReactNode }) {
-  return <p role="alert" style={{ margin: '16px 0 0', fontSize: 15, fontWeight: 500, color: 'var(--error-fg)' }}>{children}</p>
+  const ref = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    const boton = ref.current?.nextElementSibling ?? ref.current
+    boton?.scrollIntoView?.({ block: 'end', behavior: 'smooth' })
+  }, [])
+  return <p ref={ref} role="alert" style={{ margin: '16px 0 0', fontSize: 15, fontWeight: 500, color: 'var(--error-fg)' }}>{children}</p>
 }
 
 /** Formulario de inscripcion: buscar un perfil existente, agregar un invitado,
@@ -338,8 +347,9 @@ export function InscribirPlayerForm({
             type="button"
             onClick={() => {
               if (!((hcpDelInvitado ? hcpDelInvitado.validarAlEnviar() : true) && campoGuestHcp.validarAlEnviar() && campoTee.validarAlEnviar())) return
-              // Primer toque sin el dato: no inscribe, avisa y lleva al campo.
-              if (!sinIndiceGuest.alEnviar()) { document.getElementById('guest-hcp')?.focus(); return }
+              // Primer toque sin el dato: no inscribe y avisa. Sin llevar el foco al campo: el teclado tapaba el aviso y
+              // el «Agregar sin índice»; quien lo tiene toca el campo y lo escribe.
+              if (!sinIndiceGuest.alEnviar()) return
               onInscribirGuest()
             }}
             disabled={loading || !guestReady}
