@@ -42,6 +42,8 @@ describe('ToastContainer', () => {
     expect(capa().style.bottom).toBe('')
     // Otra clase: las reglas de `.toast-container` en globals.css lo devolverían abajo con !important.
     expect(capa().className).toBe('toast-container-arriba')
+    // Sobre el modal ningún aviso tiene «×»: no puede caer sobre el cierre de la hoja (arriba a la derecha).
+    expect(screen.queryByRole('button', { name: 'Cerrar' })).toBeNull()
   })
 
   it('si la hoja se abre con el aviso ya en pantalla, el aviso sube; al cerrarla, vuelve abajo', async () => {
@@ -57,6 +59,25 @@ describe('ToastContainer', () => {
 
     await act(async () => { hoja.remove(); await Promise.resolve() })
     expect(capa().dataset.posicion).toBe('abajo')
+    // De vuelta abajo, el «×» vuelve: un aviso sin tiempo (duration 0) se puede cerrar.
+    expect(screen.getByRole('button', { name: 'Cerrar' })).toBeTruthy()
+  })
+
+  it('pasado el tope sale el más viejo que no es error; un error solo si todos lo son', () => {
+    render(<ToastContainer />)
+    act(() => {
+      addToast({ type: 'error', title: 'No se guardó', duration: 0 })
+      addToast({ type: 'success', title: 'Equipo 1 creado', duration: 0 })
+      addToast({ type: 'success', title: 'Equipo 2 creado', duration: 0 })
+      addToast({ type: 'success', title: 'Equipo 3 creado', duration: 0 })
+    })
+    expect(screen.getAllByRole('alert').map((a) => a.textContent?.slice(1).replace('×', ''))).toEqual(['No se guardó', 'Equipo 2 creado', 'Equipo 3 creado'])
+    act(() => {
+      addToast({ type: 'error', title: 'Error 2', duration: 0 })
+      addToast({ type: 'error', title: 'Error 3', duration: 0 })
+      addToast({ type: 'error', title: 'Error 4', duration: 0 })
+    })
+    expect(screen.getAllByRole('alert').map((a) => a.textContent?.slice(1).replace('×', ''))).toEqual(['Error 2', 'Error 3', 'Error 4'])
   })
 
   it(`no apila más de ${MAX_TOASTS_VISIBLES}: se va el más viejo`, () => {

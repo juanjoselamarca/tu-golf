@@ -10,6 +10,8 @@ export interface ToastProps {
   message?:  string
   onClose:   () => void
   duration?: number // ms, 0 = no auto-close, default 5000
+  /** false = sin «×» (el aviso no recibe ningún toque): sobre un modal abierto, ver `ToastContainer`. */
+  cerrable?: boolean
 }
 
 const CFG: Record<ToastType, { bg: string; border: string; icon: string; iconColor: string }> = {
@@ -19,7 +21,7 @@ const CFG: Record<ToastType, { bg: string; border: string; icon: string; iconCol
   info:    { bg: 'var(--status-draft-bg)',   border: 'var(--status-draft-fg)',  icon: 'ℹ', iconColor: 'var(--status-draft-fg)' },
 }
 
-export function Toast({ type, title, message, onClose, duration = 5000 }: ToastProps) {
+export function Toast({ type, title, message, onClose, duration = 5000, cerrable = true }: ToastProps) {
   const [visible, setVisible] = useState(false)
   const cfg = CFG[type]
 
@@ -96,8 +98,8 @@ export function Toast({ type, title, message, onClose, duration = 5000 }: ToastP
             )}
           </div>
 
-          {/* Close */}
-          <button
+          {/* Close (sin él sobre un modal abierto: no puede caer sobre el cierre de la hoja) */}
+          {cerrable && <button
             onClick={handleClose}
             aria-label="Cerrar"
             style={{
@@ -122,7 +124,7 @@ export function Toast({ type, title, message, onClose, duration = 5000 }: ToastP
             onMouseLeave={(e) => ((e.currentTarget as HTMLButtonElement).style.color = 'var(--text-3)')}
           >
             ×
-          </button>
+          </button>}
         </div>
 
         {/* Progress bar */}

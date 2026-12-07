@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { Toast, type ToastType } from '@/components/ui/Toast'
 import { createElement } from 'react'
+import { hayModalAbierto } from '@/lib/modal-abierto'
 
 // ── Module-level store (singleton, no context needed) ──────────────────────
 
@@ -16,7 +17,8 @@ export interface ToastItem {
 
 /**
  * Cuántos avisos se ven a la vez. Crear cuatro equipos seguidos apilaba cuatro avisos que tapaban la pestaña
- * (ensayo LB Open, 7-dic): pasado el tope se va el más viejo.
+ * (ensayo LB Open, 7-dic): pasado el tope se va el más viejo que NO sea un error (un error dice algo que no se
+ * guardó: no lo saca un «Equipo creado»); un error solo sale si todos los visibles lo son.
  */
 export const MAX_TOASTS_VISIBLES = 3
 
@@ -34,7 +36,12 @@ export function addToast(toast: Omit<ToastItem, 'id'>) {
   const id = `t-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
   // El mismo aviso repetido (dos «Equipo creado») no se apila: el nuevo reemplaza al anterior y su tiempo parte de cero.
   const otros = _toasts.filter((t) => !mismoAviso(t, toast))
-  _toasts = [...otros, { ...toast, id }].slice(-MAX_TOASTS_VISIBLES)
+  const lista = [...otros, { ...toast, id }]
+  while (lista.length > MAX_TOASTS_VISIBLES) {
+    const i = lista.findIndex((t) => t.type !== 'error')
+    lista.splice(i === -1 ? 0 : i, 1)
+  }
+  _toasts = lista
   _notify()
 }
 
@@ -75,14 +82,8 @@ export function useToast() {
 // ── ToastContainer ────────────────────────────────────────────────────────
 // Rendered once in layout.tsx — listens to the store and renders all active toasts.
 
-/**
- * Hay una hoja o diálogo modal abierto (`aria-modal`, como `BottomSheet`): sus campos llegan hasta abajo y el aviso,
- * abajo, quedaba encima del Índice y el Equipo de «Agregar jugador» (ensayo LB Open, 7-dic). Con un modal el aviso
- * va arriba, sobre el fondo oscuro.
- */
-export function hayModalAbierto(): boolean {
-  return typeof document !== 'undefined' && document.querySelector('[aria-modal="true"]') != null
-}
+// Con una hoja o diálogo modal abierto (`hayModalAbierto`, src/lib/modal-abierto.ts) sus campos llegan hasta abajo y
+// el aviso, abajo, quedaba encima del Índice y el Equipo de «Agregar jugador» (ensayo LB Open, 7-dic): va arriba.
 
 /** Posición de la capa de avisos: abajo (sobre la barra de navegación) o arriba si hay un modal abierto. */
 function estiloDeLaCapa(arriba: boolean): Record<string, string | number> {
@@ -152,6 +153,10 @@ export function ToastContainer() {
         message:  t.message,
         duration: t.duration,
         onClose:  () => removeToast(t.id),
+        // Arriba, sobre un modal, el aviso no se toca en absoluto (sin «×»): las hojas y diálogos tienen su cierre
+        // arriba a la derecha y el «×» del aviso podía caer encima. Se va solo; uno sin tiempo (duration 0) se
+        // cierra cuando el modal se va y el aviso vuelve abajo con su «×».
+        cerrable: !arriba,
       })
     )
   )
