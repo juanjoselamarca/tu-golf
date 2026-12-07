@@ -42,6 +42,8 @@ describe('useReemplazoAlEnfocar', () => {
   it('Gboard con el cursor antes o en medio del número: queda solo lo tecleado', () => {
     expect(preparar('3').cambio('53', 'insertCompositionText', '53')).toBe('5')
     expect(preparar('15').cambio('135', 'insertCompositionText', '135')).toBe('3')
+    // Gboard que compone solo la parte izquierda («13») mientras el campo queda en «132».
+    expect(preparar('12').cambio('132', 'insertCompositionText', '13')).toBe('3')
   })
 
   it('loInsertado: sin número anterior o con una palabra que no lo contiene, devuelve lo compuesto', () => {

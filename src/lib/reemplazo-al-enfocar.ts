@@ -66,14 +66,15 @@ export function useReemplazoAlEnfocar(): ReemplazoAlEnfocar {
       // Solo una tecla escrita (no pegar, no borrar): con la selección perdida, `texto` traería el número anterior.
       if (typeof nativo.data !== 'string') return texto
       if (nativo.inputType === 'insertText') return nativo.data
-      if (nativo.inputType === 'insertCompositionText') return loInsertado(anterior.current, nativo.data)
+      // El valor del campo es siempre el previo más lo tecleado, componga Gboard la palabra entera o solo una parte.
+      if (nativo.inputType === 'insertCompositionText') return loInsertado(anterior.current, texto)
       return texto
     },
   }
 }
 
 /**
- * Gboard compone la palabra entera: con «3» y el cursor antes del dígito, teclear 5 llega como «53».
+ * Con la selección perdida, el campo queda con el número anterior y lo tecleado donde cayó el cursor: «3» → «53».
  * Se quita el número anterior por ambos lados (lo que sobra es lo tecleado), sea cual sea la posición del cursor.
  */
 export function loInsertado(previo: string, compuesto: string): string {
