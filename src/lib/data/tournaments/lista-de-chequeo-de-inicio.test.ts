@@ -117,7 +117,11 @@ describe('listaDeChequeoDeInicio', () => {
   })
 
   it('sin ningún anotador no bloquea (cada jugador anota lo suyo); a medias sí', () => {
-    expect(item(listaDeChequeoDeInicio(ryder()), 'anotador')).toMatchObject({ ok: false, bloquea: false, titulo: 'Sin anotador' })
+    expect(item(listaDeChequeoDeInicio(ryder()), 'anotador')).toMatchObject({
+      ok: false, bloquea: false, titulo: 'Sin anotador',
+      // Dice que se puede iniciar así y cómo elegir uno por match (07-dic: no se sabía si era error).
+      detalle: 'Puedes iniciar así: cada jugador anota su tarjeta. Si prefieres que anote uno por match, elígelo en cada match.',
+    })
     const r = ryder()
     r.groups[0].anotador_user_id = 'u-a'
     const l = listaDeChequeoDeInicio(r)

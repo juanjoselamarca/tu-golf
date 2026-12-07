@@ -172,7 +172,10 @@ export function listaDeChequeoDeInicio({
     bloquea: motivoAnotador != null,
     // «Falta» solo si hay un grupo sin anotador; si el elegido ya no sale con su grupo, se revisa.
     titulo: motivoAnotador != null ? (conJugadores.some((g) => !g.anotador_user_id) ? 'Falta anotador' : 'Revisa el anotador') : ninguno ? 'Sin anotador' : 'Anotador en cada grupo',
-    detalle: motivoAnotador ?? (ninguno ? 'Cada jugador anota su tarjeta.' : null),
+    // Sin ninguno se puede iniciar: es una opción, no un error. El detalle dice las dos (Juanjo 07-dic no sabía cuál era).
+    detalle: motivoAnotador ?? (ninguno
+      ? `Puedes iniciar así: cada jugador anota su tarjeta. Si prefieres que anote uno por ${unidad.uno}, elígelo en cada ${unidad.uno}.`
+      : null),
     pestana: 'grupos',
   })
 
