@@ -100,9 +100,21 @@ describe('GroupsSection', () => {
 
   it('un match lleno (2) no ofrece a nadie más; uno con un jugador sí', () => {
     const asignacion = { sinGrupo: [{ equipo: null, jugadores: [{ id: 'x', nombre: 'X' }] }], onAsignar: vi.fn(async () => {}) }
-    render(<GroupsSection {...props({ groups: [grupo('1', null), grupo('2', null, ['a'])], asignacion })} />)
+    render(<GroupsSection {...props({ groups: [grupo('1', null), grupo('2', null, ['a'])], capacidadDelGrupo: 2, asignacion })} />)
     expect(screen.queryByLabelText('Agregar jugador a Match 1')).toBeNull()
     expect(screen.getByLabelText('Agregar jugador a Match 2')).toBeTruthy()
+  })
+
+  it('un pendiente no llena el match: cuenta solo los aprobados, como el inicio', () => {
+    const asignacion = { sinGrupo: [{ equipo: null, jugadores: [{ id: 'x', nombre: 'X' }] }], onAsignar: vi.fn(async () => {}) }
+    render(<GroupsSection {...props({ groups: [grupo('1', null)], aprobados: new Set(['1-a', 'x']), capacidadDelGrupo: 2, asignacion })} />)
+    expect(screen.getByLabelText('Agregar jugador a Match 1')).toBeTruthy()
+  })
+
+  it('el tope es el del formato (scramble hasta 4), no el tamaño configurado del equipo', () => {
+    const asignacion = { sinGrupo: [{ equipo: null, jugadores: [{ id: 'x', nombre: 'X' }] }], onAsignar: vi.fn(async () => {}) }
+    render(<GroupsSection {...props({ esMatchPlay: false, isTeam: true, teamSize: 2, capacidadDelGrupo: 4, groups: [grupo('1', null)], asignacion })} />)
+    expect(screen.getByLabelText(/^Agregar jugador a /)).toBeTruthy()
   })
 
   it('sin ningún aprobado no dice «todos tienen match»: manda a inscribir', () => {

@@ -13,7 +13,6 @@ import type { AnotadorDeGrupos } from '../hooks/useAnotadorDeGrupos'
 import { AnotadorDelGrupoCampo } from './AnotadorDelGrupoCampo'
 import { HoraDelGrupoCampo } from './HoraDelGrupoCampo'
 import { MAX_GRUPOS_POR_SALIDA, unidadDelGrupo } from '@/golf/torneo/salidas'
-import { JUGADORES_POR_MATCH } from '@/golf/ronda-libre/formato-tarjeta-de-grupo'
 
 interface Props {
   tournamentStatus: string
@@ -49,6 +48,8 @@ interface Props {
    *  equipo: la sección se re-etiqueta y valida el tamaño esperado. */
   isTeam: boolean
   teamSize: number
+  /** Máximo de jugadores por grupo (`maxJugadoresDelGrupo`); null = sin tope. */
+  capacidadDelGrupo?: number | null
   /** Scramble/foursome: el hándicap de cada pareja (calculado y del comité). null = el formato no tiene uno. */
   handicapDeParejas: {
     parejas: ReadonlyMap<string, HandicapDePareja>
@@ -76,7 +77,7 @@ export function GroupsSection({
   teeStartTime, setTeeStartTime, teeInterval, setTeeInterval,
   generatingTees, onGenerateTeeTimes, gruposPorSalida, setGruposPorSalida, onSetTeeTime, anotador, aprobados, esMatchPlay,
   onDeleteGroup, notaGruposFijos,
-  isTeam, teamSize, handicapDeParejas, asignacion = null,
+  isTeam, teamSize, capacidadDelGrupo = null, handicapDeParejas, asignacion = null,
 }: Props) {
   // Un movimiento a la vez: el doble toque con guante no manda dos asignaciones cruzadas.
   const [moviendo, setMoviendo] = useState<string | null>(null)
@@ -86,8 +87,9 @@ export function GroupsSection({
     try { await asignacion.onAsignar(playerId, groupId) } finally { setMoviendo(null) }
   }
   const quedanSinGrupo = asignacion?.sinGrupo.reduce((n, e) => n + e.jugadores.length, 0) ?? 0
-  // Un match es de dos y un equipo de `teamSize`: lleno, ya no ofrece a nadie (si no, el error salía recién al iniciar).
-  const capacidad = esMatchPlay ? JUGADORES_POR_MATCH : isTeam ? teamSize : null
+  // Lleno (`capacidadDelGrupo`, el mismo tope que el inicio), ya no ofrece a nadie: si no, el error salía recién al
+  // iniciar. Cuenta como el inicio: solo los aprobados (un pendiente en el match no lo llena).
+  const enElGrupo = (g: TournamentGroup) => g.players.filter((p) => !aprobados || aprobados.has(p.player_id)).length
   const hayAprobados = !aprobados || aprobados.size > 0
   // Una sola palabra para la sección entera: en match play cada grupo es un match; en equipos, un equipo.
   const { uno: noun, varios: nouns } = unidadDelGrupo(esMatchPlay, isTeam)
@@ -345,7 +347,7 @@ export function GroupsSection({
                 ))
               )}
               {asignacion && (
-                capacidad != null && g.players.length >= capacidad ? null : quedanSinGrupo > 0 ? (
+                capacidadDelGrupo != null && enElGrupo(g) >= capacidadDelGrupo ? null : quedanSinGrupo > 0 ? (
                   <select
                     aria-label={`Agregar jugador a ${g.name}`}
                     value=""

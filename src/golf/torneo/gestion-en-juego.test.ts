@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { patronVoseo } from '../../../scripts/lib/voseo.mjs'
 import {
+  maxJugadoresDelGrupo,
   equipoAlPie,
   equipoIncompleto,
   estadoDelInscrito,
@@ -347,5 +348,15 @@ describe('politicaDeColocar (b): la arma el servidor con las fuentes canónicas'
   it('formato desconocido o null → null (falla cerrado)', () => {
     expect(politicaDeColocar(null)).toBeNull()
     expect(politicaDeColocar('fourball_inventado')).toBeNull()
+  })
+})
+
+describe('maxJugadoresDelGrupo (tope del «Agregar jugador» del panel)', () => {
+  it('match play: 2; equipos: el máximo de su formato; stroke play: sin tope', () => {
+    expect(maxJugadoresDelGrupo('match_play')).toBe(2)
+    expect(maxJugadoresDelGrupo('scramble')).toBe(4)
+    expect(maxJugadoresDelGrupo('foursome')).toBe(2)
+    expect(maxJugadoresDelGrupo('stroke_play')).toBeNull()
+    expect(maxJugadoresDelGrupo(null)).toBeNull()
   })
 })

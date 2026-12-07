@@ -67,8 +67,11 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
   // `fetchGroups`, una lectura hecha con la lista vieja (vuelta «atrás», revisión #1010) dejaría «Jugador» en las cards.
   const [filas, setFilas] = useState<GroupRow[]>([])
   const groups = useMemo<TournamentGroup[]>(() => filas.map((g) => grupoDelPanel(g, players)), [filas, players])
-  // Solo cuenta la respuesta de la última lectura pedida: con mala señal una vieja puede llegar después.
-  const lecturaVigente = useRef(0)
+  // Con mala señal las respuestas llegan desordenadas: se aplica una lectura solo si es más nueva que la última
+  // aplicada (una vieja que llega antes que la nueva se aplica; una que llega después, no). Un error avisa solo si es
+  // de la última pedida, para no tapar con un toast una lectura nueva que sí llegó.
+  const lecturaPedida = useRef(0)
+  const lecturaAplicada = useRef(0)
   // Hasta la primera lectura buena, `groups = []` no significa "no hay grupos":
   // el motivo para no iniciar no puede calcularse sobre eso.
   const [gruposCargados, setGruposCargados] = useState(false)
@@ -93,14 +96,15 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     showWarning('Grupos fijos', notaGruposFijos ?? NOTA_GRUPOS_FIJOS.torneoEmpezado)
 
   const fetchGroups = async () => {
-    const lectura = ++lecturaVigente.current
+    const lectura = ++lecturaPedida.current
     try {
       const rows = await listGroups(createClient(), tournament.id)
-      if (lectura !== lecturaVigente.current) return
+      if (lectura <= lecturaAplicada.current) return
+      lecturaAplicada.current = lectura
       setFilas(rows)
       setGruposCargados(true)
     } catch (err) {
-      if (lectura !== lecturaVigente.current) return
+      if (lectura !== lecturaPedida.current) return
       // Se conserva la última lista buena: vaciarla haría creer al organizador
       // que los grupos se perdieron (y los volvería a crear) y bloquearía
       // "Iniciar" con un "jugadores sin grupo" falso.

@@ -57,6 +57,16 @@ function rango(format: string | null | undefined): { min: number; max: number } 
   return jugadoresPorEquipo(format as FormatoJuego)
 }
 
+/**
+ * Cuántos jugadores caben como máximo en un grupo del torneo: un match es de `JUGADORES_POR_MATCH` (D10) y un equipo,
+ * el máximo de su formato (el mismo rango que exige `motivoTamanoDeEquipo` al iniciar). null = sin tope (stroke play).
+ * Lo usa el «Agregar jugador» de cada card del panel para no ofrecer a nadie en un grupo lleno.
+ */
+export function maxJugadoresDelGrupo(format: string | null | undefined): number | null {
+  if (isMatchPlayFormat(format)) return JUGADORES_POR_MATCH
+  return rango(format)?.max ?? null
+}
+
 /** Lista de hasta 5 elementos para un mensaje ("A, B, C, D, E y 3 más"). */
 export function listaCorta(items: string[]): string {
   const extra = items.length > 5 ? ` y ${items.length - 5} más` : ''

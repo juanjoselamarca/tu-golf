@@ -36,6 +36,7 @@ import { TournamentActionsBar } from './components/TournamentActionsBar'
 import { AccionesDeGestion } from './components/AccionesDeGestion'
 import { playerGenderOf, resolvePlayerTee } from '@/golf/courses/resolve-player-tee'
 import { inscritoAprobado, torneoSinEmpezar } from '@/golf/tournament-status'
+import { maxJugadoresDelGrupo } from '@/golf/torneo/gestion-en-juego'
 import { usePestanaDelPanel } from './hooks/usePestanaDelPanel'
 import { PestanasDelPanel, idDelPanelDePestana, idDeLaPestana } from './components/PestanasDelPanel'
 import { EncabezadoDelPanel } from './components/EncabezadoDelPanel'
@@ -340,6 +341,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
               notaGruposFijos={notaGruposFijos}
               isTeam={teamFormat}
               teamSize={teamSize}
+              capacidadDelGrupo={maxJugadoresDelGrupo(resolveFormatoJuego(tournament))}
               handicapDeParejas={
                 isSharedBallFormat(resolveFormatoJuego(tournament))
                   ? { ...handicapDeParejas, editable: parejasActivas }

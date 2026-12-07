@@ -186,4 +186,22 @@ describe('lecturas de grupos con mala señal (revisión #1010)', () => {
     h.rerender()
     expect(h.result.current.groups[0].players[0].playerName).toBe('Toño')
   })
+
+  it('una lectura buena que llega antes de una nueva que falla se aplica (no queda «Sin matches aún»)', async () => {
+    const { listGroups } = await import('@/lib/data/tournaments/groups')
+    let soltarVieja: (f: Fila[]) => void = () => {}
+    let fallarNueva: (e: Error) => void = () => {}
+    vi.mocked(listGroups)
+      .mockImplementationOnce(() => new Promise((r) => { soltarVieja = r as never }) as never)
+      .mockImplementationOnce(() => new Promise((_, rej) => { fallarNueva = rej }) as never)
+    const h = renderHook(() => useGroups({ tournament, players: [] as unknown as typeof players, tournamentStatus: 'open' }))
+    let vieja: Promise<void> = Promise.resolve()
+    let nueva: Promise<void> = Promise.resolve()
+    act(() => { vieja = h.result.current.fetchGroups() })
+    act(() => { nueva = h.result.current.fetchGroups() })
+    await act(async () => { soltarVieja([grupo('buena', null, [])]); await vieja })
+    await act(async () => { fallarNueva(new Error('sin señal')); await nueva })
+    expect(h.result.current.groups.map((g) => g.id)).toEqual(['buena'])
+    // La última falló: el motivo pre-clic queda a la ruta (gruposCargados false), pero la lista buena se ve.
+  })
 })
