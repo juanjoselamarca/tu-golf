@@ -116,10 +116,10 @@ describe('useTeamConfig', () => {
     expect(applyChange).not.toHaveBeenCalled()
   })
 
-  it('best ball: cambiar el armado no agrega handicap de equipo', () => {
+  it('best ball: cambiar otro dato del equipo no agrega handicap de equipo', () => {
     const applyChange = vi.fn()
     const { result } = renderHook(() => useTeamConfig(cfg({ size: 4, formation_mode: 'manual' }, 'best_ball'), applyChange))
-    result.current.setFormationMode('random')
-    expect(applyChange).toHaveBeenCalledWith({ team_config: { size: 4, formation_mode: 'random' } })
+    result.current.setMinDrives(2)
+    expect(applyChange).toHaveBeenCalledWith({ team_config: { size: 4, formation_mode: 'manual', min_drives_per_player: 2 } })
   })
 })
