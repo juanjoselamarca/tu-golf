@@ -22,8 +22,8 @@ const estiloSecundario: CSSProperties = {
   border: '1px solid var(--brand-on-bg)',
   cursor: 'pointer',
   transition: 'all 200ms',
-  // Base = su texto (no 0): a 390 px «Abrir inscripciones» + «Iniciar torneo · 6» caben en una línea cada uno y se
-  // reparten lo que sobra; solo bajo ~340 px el texto se parte, antes que cortarse.
+  // Base = su texto (no 0). Es el único de la fila que se achica: si no cabe (p. ej. «Iniciar torneo · 48»), el que
+  // se parte en dos líneas es este, nunca el botón de iniciar.
   flex: '1 1 auto',
   minWidth: 0,
 }
@@ -258,9 +258,9 @@ function BotonIniciar({ playersCount, starting, preparando, onStart }: {
         border: 'none',
         cursor: ocupado ? 'not-allowed' : 'pointer',
         transition: 'all 200ms',
-        // Comparte la fila con la acción secundaria y se queda con algo más de lo que sobra.
-        flex: '1.3 1 auto',
-        minWidth: 0,
+        // LB-32: siempre en una línea. No se achica (shrink 0): con dos dígitos la acción secundaria cede el ancho.
+        flex: '1.3 0 auto',
+        whiteSpace: 'nowrap',
       }}
       aria-label={ocupado ? undefined : nombreIniciarTorneo(playersCount)}
     >

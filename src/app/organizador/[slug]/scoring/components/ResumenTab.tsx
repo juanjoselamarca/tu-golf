@@ -92,7 +92,7 @@ export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode, porGrupos = 
       {porGrupos && (
         <div style={{ ...CARD_STYLE, textAlign: 'left', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
           {/* Sin link propio: el acceso al leaderboard es uno, «Leaderboard ↗» de la cabecera (LB-31). */}
-          <span style={{ fontSize: '14px', color: 'var(--text-2)' }}>Los resultados se ven en el leaderboard del torneo (arriba, «Leaderboard ↗»).</span>
+          <span style={{ fontSize: '14px', color: 'var(--text-2)' }}>Los resultados se ven en el leaderboard del torneo.</span>
         </div>
       )}
       {/* Stats cards — números del MISMO motor que el board público */}

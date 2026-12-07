@@ -55,6 +55,14 @@ describe('TournamentActionsBar · barra a 390 px (LB-32)', () => {
     expect(parseInt(boton.style.minHeight)).toBeGreaterThanOrEqual(44)
   })
 
+  it('en borrador con dos dígitos el botón de iniciar no se parte: no se achica y la secundaria cede el ancho', () => {
+    render(<TournamentActionsBar {...props} tournamentStatus="draft" playersCount={48} />)
+    const iniciar = screen.getByRole('button', { name: 'Iniciar torneo · 48 jugadores' })
+    expect(iniciar.style.whiteSpace).toBe('nowrap')
+    expect(iniciar.style.flexShrink).toBe('0')
+    expect(screen.getByRole('button', { name: 'Abrir inscripciones' }).style.flexShrink).toBe('1')
+  })
+
   it('con un aprobado, singular', () => {
     expect(nombreIniciarTorneo(1)).toBe('Iniciar torneo · 1 jugador')
   })
