@@ -193,16 +193,14 @@ export const PLACEHOLDER_CAMPO_HANDICAP = 'Ej: 18.5 o +2'
 export const PLACEHOLDER_CAMPO_HANDICAP_ANGOSTO = 'ej. 18'
 
 /**
- * Lo tipeado en una casilla que mostraba «--», sin esa marca ni espacios. Ensayo LB Open (7-dic): editar el índice
- * de alguien con «--» y escribir «12.0» dio «Índice inválido». La marca nunca es parte del número (un plus se
- * escribe con UN signo) y el iPhone convierte «--» en «—» (puntuación inteligente): las dos se quitan del inicio.
- * Ojo: «---2» queda «-2» (plus 2), igual que si la marca no estuviera.
- * Solo la entrada; leer el número sigue siendo `parsearHandicap`.
+ * Lo tipeado en una casilla de hándicap, con la marca de vacío leída como vacío: si el texto COMPLETO es «--» (o el
+ * «—» en que el iPhone lo convierte) es lo mismo que no haber escrito nada. Nada más se toca: «--2», «—2» o «2 5»
+ * siguen siendo inválidos (quitar la marca o los espacios podía perder un plus o leer 25). Leer el número sigue
+ * siendo `parsearHandicap`.
  */
 export function sinMarcaDeVacio(texto: string): string {
-  // «--» (MARCA_SIN_HANDICAP) o «—» (U+2014, lo que el iPhone hace de «--») al inicio. Un guion suelto («-2») o el
-  // «–» (U+2013, que algún teclado da como menos) NO se tocan: pueden ser un plus y quitarlos movería 4 golpes.
-  return texto.replace(/\s+/g, '').replace(/^(?:--|—)+/, '')
+  const t = texto.trim()
+  return t === MARCA_SIN_HANDICAP || t === '—' ? '' : texto
 }
 
 /** Texto inicial de un campo de hándicap a partir del valor guardado: un plus (−2) se ve "+2". */

@@ -287,18 +287,16 @@ describe('tieneUnDecimalComoMaximo (la columna es numeric(4,1))', () => {
 
 // Ensayo LB Open (7-dic): editar el índice de alguien con «--» y escribir «12.0» dio «Índice inválido».
 describe('sinMarcaDeVacio (solo la entrada; leer sigue siendo parsearHandicap)', () => {
-  it.each([
-    ['--12.0', 12], ['--12,0', 12], ['—12,5', 12.5], [' 12 ,4 ', 12.4], ['--+2', -2], ['12.0', 12], ['+2', -2],
-  ])('%j → %s', (texto, valor) => expect(parsearParaMarca(sinMarcaDeVacio(texto))).toBe(valor))
-
-  it('un guion suelto es un plus y no se toca («-2» y el «–» de algún teclado)', () => {
-    expect(sinMarcaDeVacio('-2')).toBe('-2')
-    expect(parsearParaMarca(sinMarcaDeVacio('-2'))).toBe(-2)
-    expect(sinMarcaDeVacio('–2')).toBe('–2')
+  it('la marca sola (o el «—» del iPhone) es vacío', () => {
+    expect(sinMarcaDeVacio('--')).toBe('')
+    expect(sinMarcaDeVacio(' -- ')).toBe('')
+    expect(sinMarcaDeVacio('—')).toBe('')
   })
 
-  it('la marca sola queda vacía', () => {
-    expect(sinMarcaDeVacio('--')).toBe('')
-    expect(sinMarcaDeVacio('—')).toBe('')
+  it.each(['12.0', '12,0', ' 12 ', '+2', '-2'])('%j no cambia', (texto) => expect(sinMarcaDeVacio(texto)).toBe(texto))
+
+  // Quitar la marca o los espacios podía perder un plus («--2» → 2) o leer 25 («2 5»): siguen inválidos.
+  it.each(['--2', '—2', '2 5', '--12.0'])('%j sigue inválido', (texto) => {
+    expect(parsearParaMarca(sinMarcaDeVacio(texto))).toBeNaN()
   })
 })

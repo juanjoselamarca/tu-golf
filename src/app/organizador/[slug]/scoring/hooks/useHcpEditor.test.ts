@@ -361,10 +361,16 @@ describe('useHcpEditor — dos casillas por jugador (índice y HCP)', () => {
 
 // Ensayo LB Open (7-dic): editar el índice de alguien con «--» y escribir «12.0» dio «Índice inválido».
 describe('useHcpEditor — índice vacío («--»)', () => {
-  it.each(['12.0', '12,0', '--12.0', '—12,0', ' 12 '])('"%s" guarda 12', async (texto) => {
+  it.each(['12.0', '12,0', ' 12 '])('"%s" guarda 12', async (texto) => {
     const { onSaved } = await editar(texto)
     expect(showWarning).not.toHaveBeenCalled()
     expect(onSaved).toHaveBeenCalledWith('p1', 12)
+  })
+
+  it.each(['--2', '—2', '2 5'])('"%s" no se guarda (no se adivina un plus ni se juntan cifras)', async (texto) => {
+    const { onSaved } = await editar(texto)
+    expect(onSaved).not.toHaveBeenCalled()
+    expect(showWarning).toHaveBeenCalledWith('Índice inválido', 'Escribe un número (12.4, o +2 si es plus).')
   })
 
   it('lo que no es número dice cómo se escribe, no un rango', async () => {
