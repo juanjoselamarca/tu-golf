@@ -174,6 +174,10 @@ describe('ListaDeInscritos — copa', () => {
     expect(chips.map((ch) => ch.textContent)).toEqual(['Junior', 'Senior', 'Sin equipo'])
     expect(chips[0].style.color).toBe('var(--copa-a-texto)')
     expect(chips[1].style.color).toBe('var(--copa-b-texto)')
+    // Revisión #1011: un nombre largo se corta con «…», no ensancha la fila.
+    expect(chips[0].style.maxWidth).toBe('100%')
+    expect(chips[0].style.overflow).toBe('hidden')
+    expect(chips[0].style.textOverflow).toBe('ellipsis')
     expect(screen.queryByRole('button', { name: 'Opciones de Ana' })?.getAttribute('aria-expanded')).toBe('false')
   })
 

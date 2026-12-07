@@ -115,7 +115,9 @@ function ChipDelEquipo({ lado, lados }: { lado: LadoDeCopa | null; lados: Record
     <span
       data-testid="chip-equipo"
       style={{
-        display: 'inline-flex', alignItems: 'center', minHeight: 32, padding: '0 12px', borderRadius: 999, fontSize: 15,
+        // Un nombre de equipo largo se corta con «…» dentro de la fila (390 px), no la ensancha.
+        display: 'inline-block', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', boxSizing: 'border-box',
+        lineHeight: '29px', minHeight: 32, padding: '0 12px', borderRadius: 999, fontSize: 15,
         fontWeight: 700, whiteSpace: 'nowrap', background: 'transparent',
         border: colores ? `1.5px solid ${colores.relleno}` : '1px dashed var(--border-md)',
         color: colores ? colores.texto : 'var(--text-2)',
