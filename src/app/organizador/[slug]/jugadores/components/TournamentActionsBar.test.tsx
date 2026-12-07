@@ -6,6 +6,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 
 import { TournamentActionsBar } from './TournamentActionsBar'
 import { SITE_URL } from '@/lib/site-url'
+import { VAR_AVISOS_SOBRE_BARRA } from '@/hooks/useToast'
 
 // LB Open (02-dic): con la portada del «Torneo dos formatos» ya compartible, «Compartir link» de la barra copiaba
 // el link de inscripción de UN torneo; el WhatsApp de la tarjeta ya mandaba la portada. Ahora ambos dicen lo mismo.
@@ -87,5 +88,14 @@ describe('TournamentActionsBar · barra a 390 px (LB-32)', () => {
       expect(parseInt(b.style.minHeight)).toBeGreaterThanOrEqual(44)
     }
     expect(screen.queryByRole('button', { name: 'Cerrar torneo' })).toBeNull()
+  })
+})
+
+describe('TournamentActionsBar · avisos sobre la barra (A6)', () => {
+  it('publica su alto para que los avisos no la tapen, y lo retira al desmontar', () => {
+    const { unmount } = render(<TournamentActionsBar {...props} />)
+    expect(document.documentElement.style.getPropertyValue(VAR_AVISOS_SOBRE_BARRA)).toMatch(/^\d+px$/)
+    unmount()
+    expect(document.documentElement.style.getPropertyValue(VAR_AVISOS_SOBRE_BARRA)).toBe('')
   })
 })

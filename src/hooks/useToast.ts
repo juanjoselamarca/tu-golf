@@ -83,6 +83,12 @@ export function useToast() {
 // ── ToastContainer ────────────────────────────────────────────────────────
 // Rendered once in layout.tsx — listens to the store and renders all active toasts.
 
+/**
+ * Variable CSS (en `<html>`) con la distancia desde abajo que deja libre una barra fija de la página (la barra de
+ * acciones del panel del organizador la publica con su alto medido). Sin ella, los avisos quedan sobre la nav.
+ */
+export const VAR_AVISOS_SOBRE_BARRA = '--avisos-sobre-barra'
+
 // Con una hoja o diálogo modal abierto (`hayModalAbierto`, src/lib/modal-abierto.ts) sus campos llegan hasta abajo y
 // el aviso, abajo, quedaba encima del Índice y el Equipo de «Agregar jugador» (ensayo LB Open, 7-dic): va arriba.
 
@@ -94,7 +100,8 @@ function estiloDeLaCapa(arriba: boolean): Record<string, string | number> {
       ? { top: 'calc(env(safe-area-inset-top, 0px) + 8px)' }
       // Despega de la barra de navegación inferior (mobile): barra 52px + el botón central "+" elevado que
       // sobresale ~24px + safe-area. Antes a 24px el toast quedaba tapado por la nav y el FAB central.
-      : { bottom: 'calc(88px + env(safe-area-inset-bottom, 0px))' }),
+      // Con una barra fija más alta en la página (`VAR_AVISOS_SOBRE_BARRA`), por encima de ella.
+      : { bottom: `max(calc(88px + env(safe-area-inset-bottom, 0px)), var(${VAR_AVISOS_SOBRE_BARRA}, 0px))` }),
     left:          '50%',
     transform:     'translateX(-50%)',
     width:         '100%',

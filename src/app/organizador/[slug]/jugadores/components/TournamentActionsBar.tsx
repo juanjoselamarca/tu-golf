@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import type { CSSProperties } from 'react'
 import { useTecladoAbierto } from '../hooks/useTecladoAbierto'
 import { SITE_URL } from '@/lib/site-url'
+import { VAR_AVISOS_SOBRE_BARRA } from '@/hooks/useToast'
 import { rutaDelEvento } from '@/golf/torneo/entrada-del-evento'
 
 /** Acción secundaria de la barra (Abrir inscripciones / Compartir link).
@@ -93,15 +94,21 @@ export function TournamentActionsBar({
   // La barra es fija y su alto depende de cuántas
   // filas ocupan los botones: se mide en vez de estimarlo, para que nunca tape
   // la última fila de la tabla.
+  // El mismo alto sube los avisos flotantes (`ToastContainer`) por encima de la barra: «Horarios generados» tapaba
+  // los botones (A6, 07-dic).
   useEffect(() => {
     const el = barraRef.current
-    if (!el || !onAltura) return
-    const informar = () => onAltura(el.getBoundingClientRect().height)
+    if (!el) return
+    const raiz = document.documentElement
+    const informar = () => {
+      const alto = el.getBoundingClientRect().height
+      onAltura?.(alto)
+      raiz.style.setProperty(VAR_AVISOS_SOBRE_BARRA, `${Math.round(alto) + 12}px`)
+    }
     informar()
-    if (typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(informar)
-    ro.observe(el)
-    return () => ro.disconnect()
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(informar)
+    ro?.observe(el)
+    return () => { ro?.disconnect(); raiz.style.removeProperty(VAR_AVISOS_SOBRE_BARRA) }
   }, [onAltura])
 
   const handleShareLink = async () => {
