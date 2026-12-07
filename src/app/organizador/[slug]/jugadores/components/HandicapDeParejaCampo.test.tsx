@@ -199,6 +199,23 @@ describe('HandicapDeParejaCampo', () => {
       expect(campo().value).toBe('4')
     })
 
+    it('tras «Usar calculado» con el foco en el campo, la próxima tecla reemplaza (no «75»)', async () => {
+      const user = userEvent.setup()
+      const guardar = vi.fn(async () => null)
+      const { rerender } = render(<HandicapDeParejaCampo {...props({ pareja: { calculado: 7, comite: 9 }, guardar })} />)
+      await user.click(campo())
+      await user.keyboard('8')
+      expect(campo().value).toBe('8')
+      await user.click(screen.getByRole('button', { name: 'Usar calculado' }))
+      await waitFor(() => expect(guardar).toHaveBeenCalledWith('g1', null))
+      rerender(<HandicapDeParejaCampo {...props({ pareja: { calculado: 7, comite: null }, guardar })} />)
+      expect(document.activeElement).toBe(campo())
+      expect(campo().value).toBe('7')
+      campo().setSelectionRange(1, 1)
+      await user.keyboard('5')
+      expect(campo().value).toBe('5')
+    })
+
     it('de solo lectura no selecciona ni cambia', async () => {
       const user = userEvent.setup()
       render(<HandicapDeParejaCampo {...props({ editable: false, pareja: { calculado: 3, comite: null } })} />)

@@ -59,6 +59,8 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
     // Guardado o rechazado, el campo vuelve a lo que dice el servidor.
     setBorrador(null)
     if (err) setError(err)
+    // Si el foco sigue en el campo (p. ej. tras «Usar calculado»), lo próximo que se escriba reemplaza el número nuevo.
+    reemplazo.rearmar()
   }
 
   const alSalir = () => {

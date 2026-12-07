@@ -16,6 +16,8 @@ export interface ReemplazoAlEnfocar {
   onMouseUp: (e: MouseEvent<HTMLInputElement>) => void
   /** Llamarla en `onBlur` del campo (deja todo listo para el próximo foco). */
   alSalir: () => void
+  /** El campo cambió de número sin perder el foco (p. ej. «Usar calculado»): la próxima tecla vuelve a reemplazar. */
+  rearmar: () => void
   /** El texto que queda tras un cambio: el primero después del foco reemplaza el contenido; los demás, tal cual. */
   textoDelCambio: (e: ChangeEvent<HTMLInputElement>) => string
 }
@@ -23,11 +25,20 @@ export interface ReemplazoAlEnfocar {
 export function useReemplazoAlEnfocar(): ReemplazoAlEnfocar {
   const primerCambio = useRef(false)
   const primerSoltar = useRef(false)
+  const campo = useRef<HTMLInputElement | null>(null)
   return {
     onFocus: (e) => {
+      campo.current = e.currentTarget
       primerCambio.current = true
       primerSoltar.current = true
       e.currentTarget.select()
+    },
+    rearmar: () => {
+      const el = campo.current
+      if (!el || typeof document === 'undefined' || document.activeElement !== el) return
+      primerCambio.current = true
+      // Tras el render que pone el número nuevo (escribir el valor deja el cursor al final).
+      setTimeout(() => { if (document.activeElement === el) el.select() }, 0)
     },
     onMouseUp: (e) => {
       if (!primerSoltar.current) return
