@@ -37,7 +37,7 @@ export function GrupoScorerHeader({ currentHole, modoLabel, courseName, anotador
         </button>
         <div style={{ textAlign: 'center', flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
-            <div style={{ fontFamily: 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace', fontSize: '13px', fontWeight: 600, color: theme.goldText, letterSpacing: '0.05em', fontVariantNumeric: 'tabular-nums' }}>
+            <div style={{ fontFamily: 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace', fontSize: '13px', fontWeight: 600, color: theme.goldText, letterSpacing: '0.05em', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', flexShrink: 0 }}>
               HOYO {currentHole}
             </div>
             <span style={{
@@ -47,6 +47,8 @@ export function GrupoScorerHeader({ currentHole, modoLabel, courseName, anotador
               background: 'rgba(196,153,42,0.10)', color: theme.goldText,
               border: '1px solid rgba(196,153,42,0.25)',
               textTransform: 'uppercase' as const,
+              // A 320 px no cabía y se partía en dos líneas: el hoyo no cede y el formato se corta con «…».
+              whiteSpace: 'nowrap', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis',
             }}>
               {modoLabel}
             </span>
