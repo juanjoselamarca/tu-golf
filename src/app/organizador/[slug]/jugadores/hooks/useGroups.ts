@@ -13,7 +13,7 @@ import {
   type GroupRow,
 } from '@/lib/data/tournaments/groups'
 import { isMatchPlayFormat, isTeamFormat, resolveFormatoJuego } from '@/golf/formats'
-import { gruposPorSalidaPorDefecto, horasDeSalida, unidadDelGrupo } from '@/golf/torneo/salidas'
+import { gruposPorSalidaPorDefecto, horasDeSalida, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo, unidadDelGrupo } from '@/golf/torneo/salidas'
 import { gruposFijos as calcularGruposFijos, torneoSinEmpezar } from '@/golf/tournament-status'
 import { captureError } from '@/lib/error-tracking'
 import type { Player, Tournament, TournamentGroup } from '../types'
@@ -77,8 +77,6 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
   const [gruposCargados, setGruposCargados] = useState(false)
   /** La última lectura pedida falló: la hoja de inicio ofrece «Reintentar» en vez de quedarse en «Revisando…». */
   const [errorAlCargarGrupos, setErrorAlCargarGrupos] = useState(false)
-  const [newGroupName, setNewGroupName] = useState('')
-  const [newGroupTeeTime, setNewGroupTeeTime] = useState('')
   const [creatingGroup, setCreatingGroup] = useState(false)
   const [teeStartTime, setTeeStartTime] = useState('08:00')
   const [teeInterval, setTeeInterval] = useState(10)
@@ -89,7 +87,6 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
 
   // La palabra de la sección (match / equipo / grupo), la misma en los avisos.
   const unidad = unidadDelGrupo(isMatchPlayFormat(resolveFormatoJuego(tournament)), isTeamFormat(tournament.format))
-  const Unidad = unidad.uno[0].toUpperCase() + unidad.uno.slice(1)
   const Unidades = unidad.varios[0].toUpperCase() + unidad.varios.slice(1)
   // Con el torneo en juego los grupos no se rearman: cada uno ya tiene su tarjeta (#810).
   const gruposFijos = calcularGruposFijos(tournamentStatus, groups)
@@ -133,21 +130,16 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
   const handleCreateGroup = async () => {
     // Con los grupos fijos nadie puede poblar un grupo nuevo (#810).
     if (gruposFijos) { avisarGruposFijos(); return }
-    if (!newGroupName.trim()) { showWarning('Nombre requerido', `Escribe un nombre para el ${unidad.uno}.`); return }
+    // Un toque: nombre y orden los pone la app; la hora la ponen «Generar horarios» o el campo de la card.
+    const nombre = nombreDelSiguienteGrupo(groups.map((g) => g.name), unidad.uno)
     setCreatingGroup(true)
-    // Convierte "HH:MM" a TIMESTAMPTZ usando la fecha del torneo.
-    let teeTimeValue: string | null = null
-    if (newGroupTeeTime) teeTimeValue = teeTimeDesdeHoraLocal(diaDeLasSalidas(), newGroupTeeTime)
     try {
       await createGroup(createClient(), {
         tournamentId: tournament.id,
-        name: newGroupName.trim(),
-        teeTime: teeTimeValue,
-        sortOrder: groups.length,
+        name: nombre,
+        teeTime: null,
+        sortOrder: ordenDelSiguienteGrupo(groups.map((g) => g.sort_order)),
       })
-      showSuccess(`${Unidad} creado`, `"${newGroupName.trim()}" agregado.`)
-      setNewGroupName('')
-      setNewGroupTeeTime('')
       await fetchGroups()
     } catch (e) {
       showError(`Error al crear ${unidad.uno}`, e instanceof Error ? e.message : `No se pudo crear el ${unidad.uno}.`)
@@ -321,8 +313,6 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
 
   return {
     groups, gruposCargados, errorAlCargarGrupos, gruposFijos, notaGruposFijos,
-    newGroupName, setNewGroupName,
-    newGroupTeeTime, setNewGroupTeeTime,
     creatingGroup,
     teeStartTime, setTeeStartTime,
     teeInterval, setTeeInterval,

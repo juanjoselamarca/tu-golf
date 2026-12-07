@@ -108,10 +108,19 @@ describe('useGroups con el torneo iniciado (#810)', () => {
   it('en juego: no se crean grupos que nadie podría poblar', async () => {
     filas = [grupo('g1', 'r1', ['p1'])]
     const h = await montar('in_progress')
-    act(() => { h.result.current.setNewGroupName('Nuevo') })
     await act(async () => { await h.result.current.handleCreateGroup() })
     expect(createGroup).not.toHaveBeenCalled()
     expect(showWarning).toHaveBeenCalledWith('Grupos fijos', NOTA_GRUPOS_FIJOS.torneoEmpezado)
+  })
+})
+
+describe('agregar un grupo, de un toque', () => {
+  it('lo nombra y lo ordena después del último aunque se hayan borrado otros (07-dic: el 6 salía antes que el 5)', async () => {
+    filas = [{ ...grupo('Match 1', null, []), sort_order: 0 }, { ...grupo('Match 5', null, []), sort_order: 5 }]
+    const h = renderHook(() => useGroups({ tournament: { id: 't1', slug: 's', format: 'match_play' } as never, players, tournamentStatus: 'open' }))
+    await act(async () => { await h.result.current.fetchGroups() })
+    await act(async () => { await h.result.current.handleCreateGroup() })
+    expect(createGroup).toHaveBeenCalledWith({}, { tournamentId: 't1', name: 'Match 6', teeTime: null, sortOrder: 6 })
   })
 })
 

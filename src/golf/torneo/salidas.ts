@@ -32,6 +32,27 @@ export function unidadDelGrupo(esMatchPlay: boolean, esEquipo: boolean): { uno: 
   return esEquipo ? { uno: 'equipo', varios: 'equipos' } : { uno: 'grupo', varios: 'grupos' }
 }
 
+/**
+ * El nombre del grupo que se agrega: «Match 7», «Equipo 3», «Grupo 2». El número sigue al mayor que ya existe con esa
+ * palabra (si se borró el 3 de 5, el nuevo es el 6, no otro 5); sin ninguno así, cuenta los que hay. Nadie escribe
+ * nombres a mano (07-dic: Juanjo tipeó «Match 1»… «Match 6» uno por uno).
+ */
+export function nombreDelSiguienteGrupo(nombres: ReadonlyArray<string>, uno: string): string {
+  const palabra = uno[0].toUpperCase() + uno.slice(1)
+  const prefijo = `${palabra.toLowerCase()} `
+  const numeros = nombres
+    .map((n) => n.trim().toLowerCase())
+    .filter((n) => n.startsWith(prefijo) && /^\d+$/.test(n.slice(prefijo.length).trim()))
+    .map((n) => Number(n.slice(prefijo.length)))
+  return `${palabra} ${(numeros.length > 0 ? Math.max(...numeros) : nombres.length) + 1}`
+}
+
+/** El orden del grupo que se agrega: queda al final aunque se hayan borrado otros (antes `length` repetía un orden y
+ *  el «Match 6» salía antes que el «Match 5»). */
+export function ordenDelSiguienteGrupo(ordenes: ReadonlyArray<number | null | undefined>): number {
+  return ordenes.reduce<number>((max, o) => Math.max(max, (o ?? -1) + 1), 0)
+}
+
 /** Tope de grupos que comparten una hora: una salida es a lo más un fourball de matches o cuatro parejas. */
 export const MAX_GRUPOS_POR_SALIDA = 4
 

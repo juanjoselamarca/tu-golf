@@ -131,7 +131,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   const handleDescalificar = disqualifyPlayer
 
   const {
-    groups, gruposCargados, errorAlCargarGrupos, gruposFijos, notaGruposFijos, newGroupName, setNewGroupName, newGroupTeeTime, setNewGroupTeeTime,
+    groups, gruposCargados, errorAlCargarGrupos, gruposFijos, notaGruposFijos,
     creatingGroup, teeStartTime, setTeeStartTime, teeInterval, setTeeInterval,
     generatingTees, fetchGroups, handleCreateGroup, handleDeleteGroup, handleSetTeeTime, gruposPorSalida, setGruposPorSalida,
     handleGenerateTeeTimes, handleAssignPlayer, getPlayerGroupId,
@@ -319,10 +319,6 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
               tournamentStatus={tournamentStatus}
               groups={groups}
               aprobados={idsAprobados}
-              newGroupName={newGroupName}
-              setNewGroupName={setNewGroupName}
-              newGroupTeeTime={newGroupTeeTime}
-              setNewGroupTeeTime={setNewGroupTeeTime}
               creatingGroup={creatingGroup}
               onCreateGroup={handleCreateGroup}
               teeStartTime={teeStartTime}
