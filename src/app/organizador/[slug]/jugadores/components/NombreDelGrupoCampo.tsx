@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { inputStyle } from '../styles'
 
 /** Largo máximo del nombre de un grupo: cabe en la card, la hoja de salida y el scorer. */
@@ -23,8 +23,11 @@ export function NombreDelGrupoCampo({ grupoId, nombre, onGuardar }: Props) {
   const [editando, setEditando] = useState(false)
   const [valor, setValor] = useState(nombre)
   const [guardando, setGuardando] = useState(false)
+  // Escape desmonta el campo con foco; si el navegador dispara blur al sacarlo, no debe guardar lo tipeado.
+  const cancelado = useRef(false)
 
   const terminar = async () => {
+    if (cancelado.current) { cancelado.current = false; return }
     const limpio = valor.trim().replace(/\s+/g, ' ')
     if (!limpio || limpio === nombre || guardando) { setValor(nombre); setEditando(false); return }
     setGuardando(true)
@@ -48,7 +51,7 @@ export function NombreDelGrupoCampo({ grupoId, nombre, onGuardar }: Props) {
         onBlur={terminar}
         onKeyDown={(e) => {
           if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() }
-          if (e.key === 'Escape') { setValor(nombre); setEditando(false) }
+          if (e.key === 'Escape') { cancelado.current = true; setValor(nombre); setEditando(false) }
         }}
         style={{ ...inputStyle, flex: 1, minWidth: 0, minHeight: '44px', fontSize: '16px', fontWeight: 600, color: 'var(--text)', opacity: guardando ? 0.6 : 1 }}
       />
@@ -58,11 +61,11 @@ export function NombreDelGrupoCampo({ grupoId, nombre, onGuardar }: Props) {
   return (
     <button
       type="button"
-      onClick={() => { setValor(nombre); setEditando(true) }}
+      onClick={() => { cancelado.current = false; setValor(nombre); setEditando(true) }}
       aria-label={`Cambiar el nombre de ${nombre}`}
       title="Cambiar el nombre"
       style={{
-        display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, minHeight: '44px', padding: 0,
+        display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, maxWidth: '100%', minHeight: '44px', padding: 0,
         background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text)', fontSize: '15px', fontWeight: 600,
         textAlign: 'left',
       }}

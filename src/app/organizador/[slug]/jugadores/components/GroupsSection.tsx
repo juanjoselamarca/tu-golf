@@ -231,8 +231,10 @@ export function GroupsSection({
                 padding: '16px',
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, fontSize: '15px', fontWeight: 600, color: 'var(--text)' }}>
+              {/* En el teléfono la hora (152 px) y eliminar no dejan sitio al nombre: bajan a una segunda fila (revisión
+                  Fable, 07-dic: a 360 px el nombre quedaba en «…» y el campo para renombrar no se veía). */}
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
+                <span style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 160px', minWidth: 0, fontSize: '15px', fontWeight: 600, color: 'var(--text)' }}>
                   {horaEditable
                     ? <NombreDelGrupoCampo key={g.name} grupoId={g.id} nombre={g.name} onGuardar={onRenameGroup} />
                     : g.name}
@@ -240,7 +242,7 @@ export function GroupsSection({
                     <span
                       title={g.players.length === teamSize ? 'Equipo completo' : `Debería tener ${teamSize} jugadores`}
                       style={{
-                        fontSize: '12px', fontWeight: 700, padding: '1px 7px', borderRadius: '10px',
+                        fontSize: '12px', fontWeight: 700, padding: '1px 7px', borderRadius: '10px', flexShrink: 0,
                         background: g.players.length === teamSize ? 'rgba(34,197,94,0.15)' : 'rgba(196,153,42,0.15)',
                         color: g.players.length === teamSize ? 'var(--status-live-fg)' : 'var(--brand-on-bg)',
                         border: `1px solid ${g.players.length === teamSize ? 'rgba(34,197,94,0.3)' : 'var(--border-md)'}`,
@@ -250,7 +252,7 @@ export function GroupsSection({
                     </span>
                   )}
                 </span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginLeft: 'auto' }}>
                   {horaEditable ? (
                     <HoraDelGrupoCampo
                       // La clave trae la hora guardada: al releer los grupos el campo muestra lo que quedó en la base.

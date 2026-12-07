@@ -29,6 +29,18 @@ describe('NombreDelGrupoCampo', () => {
     expect(onGuardar).not.toHaveBeenCalled()
   })
 
+  it('Escape no guarda aunque el navegador dispare blur al sacar el campo', async () => {
+    const onGuardar = vi.fn(async () => true)
+    render(<NombreDelGrupoCampo grupoId="g1" nombre="Equipo 3" onGuardar={onGuardar} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar el nombre de Equipo 3' }))
+    const campo = screen.getByRole('textbox')
+    fireEvent.change(campo, { target: { value: 'Otro' } })
+    fireEvent.keyDown(campo, { key: 'Escape' })
+    fireEvent.blur(campo)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(onGuardar).not.toHaveBeenCalled()
+  })
+
   it('el campo no deja pasar de 30 caracteres', () => {
     render(<NombreDelGrupoCampo grupoId="g1" nombre="Equipo 3" onGuardar={vi.fn(async () => true)} />)
     fireEvent.click(screen.getByRole('button', { name: 'Cambiar el nombre de Equipo 3' }))
