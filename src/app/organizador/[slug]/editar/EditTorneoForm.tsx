@@ -10,6 +10,7 @@ import type { CourseOption } from './page'
 import { FORMAT_META } from '@/golf/core/rules'
 import type { FormatoJuego } from '@/golf/core/rules'
 import { opcionDeHoyosActual, opcionesDeHoyosDelTorneo } from '@/golf/torneo/opciones-de-hoyos'
+import { rutaPanelDelTorneo, TEXTO_VOLVER_AL_PANEL } from '@/golf/torneo/entrada-del-evento'
 import { estructuraDelTorneoBloqueada, guardarEdicionDelTorneo, type TorneoDelFormularioDeEdicion } from '@/lib/data/tournaments/editar-torneo'
 
 type TournamentData = Pick<TorneoDelFormularioDeEdicion,
@@ -127,7 +128,7 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
           fuerza que TODOS los tokens hijos resuelvan a la paleta dark, coherente con el
           diseño hero. Fix sistémico (sin hardcodear colores). Reporte inbox e637b979. */}
       <div data-theme="dark" style={{ position: 'relative', zIndex: 10, background: 'rgba(14,28,47,0.94)', backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)', border: '1px solid rgba(196,153,42,0.25)', borderRadius: '16px', padding: '40px', maxWidth: '600px', width: '100%' }}>
-        <Link href={`/organizador/${tournament.slug}/jugadores`} style={{ color: 'var(--text-2)', fontSize: '13px', textDecoration: 'none', display: 'block', marginBottom: '20px' }}>← Volver al torneo</Link>
+        <Link href={rutaPanelDelTorneo(tournament.slug)} style={{ color: 'var(--text-2)', fontSize: '14px', textDecoration: 'none', display: 'flex', alignItems: 'center', minHeight: '44px', marginBottom: '8px' }}>{TEXTO_VOLVER_AL_PANEL}</Link>
         <div style={{ marginBottom: '28px' }}>
           <div style={{ fontFamily: '"Playfair Display", serif', fontSize: '13px', color: 'var(--brand-on-bg)', marginBottom: '6px' }}>Golfers+</div>
           <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: '28px', color: 'var(--text)', margin: 0 }}>Editar torneo</h1>
