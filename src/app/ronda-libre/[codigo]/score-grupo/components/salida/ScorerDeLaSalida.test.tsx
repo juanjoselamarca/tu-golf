@@ -196,12 +196,19 @@ describe('VistaDeLaSalida (copa) — correcciones de la 1ª revisión', () => {
     expect(screen.queryByRole('button', { name: /con golpe de ventaja/ })).toBeNull()
   })
 
-  it('match neto: una sola leyenda del punto dorado al pie, esté o no el golpe en este hoyo (UX LB A4); en gross, ninguna', () => {
-    pantalla(motor('M3', ['a3', 'b3'], { modoJuego: 'neto' }), motor('M4', ['a4', 'b4'], { modoJuego: 'neto' }))
+  it('leyenda del punto dorado: una sola, al pie, solo si alguna fila lo lleva en ESTE hoyo (UX LB P1-2)', () => {
+    const recibe = (id: string) => (jid: string) => (jid === id ? 1 : 0)
+    pantalla(motor('M3', ['a3', 'b3'], { modoJuego: 'neto', strokesEnHoyo: recibe('b3') }), motor('M4', ['a4', 'b4'], { modoJuego: 'neto', strokesEnHoyo: recibe('b4') }))
     expect(screen.getAllByTestId('leyenda-de-golpes')).toHaveLength(1)
     expect(screen.getByTestId('leyenda-de-golpes').textContent).toBe('Golpe de ventaja en este hoyo')
     cleanup()
-    pantalla(motor('M3', ['a3', 'b3'], { modoJuego: 'gross' }), motor('M4', ['a4', 'b4'], { modoJuego: 'gross' }))
+    // Hoyo sin golpe para nadie (p. ej. SI 13 entre índices cercanos): la leyenda no explica un punto que no está.
+    pantalla(motor('M3', ['a3', 'b3'], { modoJuego: 'neto' }), motor('M4', ['a4', 'b4'], { modoJuego: 'neto' }))
+    expect(screen.queryByTestId('leyenda-de-golpes')).toBeNull()
+    cleanup()
+    // El golpe es de un retirado del torneo (su fila no lleva puntos): tampoco.
+    const retirado = { pedido: null, retiradoEn: (jid: string) => (jid === 'b3' ? 1 : null), deTorneo: true, ofrece: () => false, enCurso: false, descalificado: () => false, deshacer: vi.fn(), pedir: vi.fn(), confirmar: vi.fn(), cancelar: vi.fn() }
+    pantalla(motor('M3', ['a3', 'b3'], { modoJuego: 'neto', strokesEnHoyo: recibe('b3'), retiro: retirado }), motor('M4', ['a4', 'b4'], { modoJuego: 'neto' }))
     expect(screen.queryByTestId('leyenda-de-golpes')).toBeNull()
   })
 })

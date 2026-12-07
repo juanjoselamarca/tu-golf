@@ -22,7 +22,8 @@ function PuntoDeGolpe() {
 
 /**
  * Qué es el punto dorado junto al nombre (revisión UX LB Open A4: sin leyenda no se sabía). Va una vez al pie del panel,
- * fija mientras haya un match neto en pantalla (no según el hoyo: así nada cambia de lugar entre un hoyo y otro).
+ * solo en un hoyo donde alguna fila lleva el punto (`algunoRecibeGolpeEnElHoyo`): en un hoyo sin golpe no explica algo
+ * que no está. Va después de las tarjetas: aparecer o no, no mueve los − / +.
  */
 export function LeyendaDeGolpes({ theme }: { theme: ScorerTheme }) {
   return (

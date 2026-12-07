@@ -34,7 +34,7 @@ import { HandicapDeEquipoSheet } from '../HandicapDeEquipoSheet'
 import { EnlaceAlEnVivoDelTorneo, TablaDelTorneoEnVivo } from '../TablaEnVivoDelScorer'
 import { ConMotores } from './ConMotores'
 import { TarjetaDeLaSalida, tituloDeLaPareja } from './TarjetaDeLaSalida'
-import { tituloDelMatch } from '../copa/MatchDeLaSalida'
+import { algunoRecibeGolpeEnElHoyo, tituloDelMatch } from '../copa/MatchDeLaSalida'
 
 /**
  * El anotador de la salida (`TipoDeSalida`): las tarjetas que este teléfono anota en la misma salida, un motor por
@@ -248,7 +248,8 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
               theme={theme}
             />
           ))}
-          {tipo === 'copa' && motores.some(m => m.modoJuego === 'neto') && <LeyendaDeGolpes theme={theme} />}
+          {/* La leyenda del punto dorado solo si alguna fila en pantalla lo lleva en este hoyo; va al pie y no mueve los − / +. */}
+          {tipo === 'copa' && abiertos.some(algunoRecibeGolpeEnElHoyo) && <LeyendaDeGolpes theme={theme} />}
           {/* «No molestar» al pie, en el contenido: no tapa el hoyo 1 ni mueve los − / + (UX LB A5). Una vez por ronda, antes del primer hoyo. */}
           <AvisoNoMolestarEnLinea claveRonda={claveAvisoAntesDeEmpezar(claveAvisoRondaLibre(ancla), thru)} />
         </div>

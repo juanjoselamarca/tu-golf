@@ -36,6 +36,19 @@ export function estadoDeLaTarjeta(m: MotorDeTarjeta) {
   return { delMatch, estado }
 }
 
+/** El retirado de un torneo lleva su fila de retiro, sin golpes ni puntos de ventaja. */
+function sinFilaDeGolpes(m: MotorDeTarjeta, jugadorId: string): boolean {
+  return m.retiro.deTorneo && m.retiro.retiradoEn(jugadorId, m.currentHole) != null
+}
+
+/**
+ * Alguna fila del match en pantalla lleva el punto dorado en el hoyo actual: el mismo cálculo que la fila
+ * (`strokesEnHoyo` de los jugadores del match que no se retiraron). Solo así va la leyenda del punto (UX LB P1-2).
+ */
+export function algunoRecibeGolpeEnElHoyo(m: MotorDeTarjeta): boolean {
+  return estadoDeLaTarjeta(m).delMatch.some(j => !sinFilaDeGolpes(m, j.id) && m.strokesEnHoyo(j.id, m.currentHole) > 0)
+}
+
 /**
  * La tarjeta de un match que se está anotando: cómo va (color del lado, o gris sin lados), los dos jugadores con − / +,
  * sus golpes de ventaja, el hoyo dado y el retiro. La usan la salida de la copa (un match por tarjeta) y el scorer de
@@ -56,7 +69,7 @@ export function TarjetaDelMatchEnJuego({ motor: m, titulo = 'Match', detalle, pi
       {/* Equipo 1 (Junior) siempre arriba, como el tablero; el estado del match ya se calculó en el orden del motor. */}
       {enOrdenDelTablero(delMatch).map(j => {
         const desde = m.retiro.retiradoEn(j.id, hoyo)
-        if (m.retiro.deTorneo && desde != null) {
+        if (desde != null && sinFilaDeGolpes(m, j.id)) {
           return (
             <FilaDelRetirado key={j.id} nombre={j.nombre} desde={desde} deTorneo descalificado={m.retiro.descalificado(j.id)}
               onDeshacer={() => m.retiro.deshacer(j.id)} ocupado={m.retiro.enCurso || m.cerrando} />
