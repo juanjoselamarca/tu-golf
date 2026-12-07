@@ -159,6 +159,29 @@ describe('ListaDeInscritos — copa', () => {
     expect(screen.getByText('1 Junior · 1 Senior')).toBeTruthy()
   })
 
+  // Ensayo LB Open (7-dic): solo se veía el conteo; para saber de qué equipo era cada uno había que abrir la fila.
+  it('cada fila muestra su equipo sin abrirla; sin equipo, «Sin equipo»', () => {
+    const lados = { A: { id: 'j', nombre: 'Junior' }, B: { id: 's', nombre: 'Senior' } }
+    pintar({
+      over: { lados },
+      players: [
+        jugador({ id: 'a', player_name: 'Ana', category_id: 'j' }),
+        jugador({ id: 'b', player_name: 'Bea', category_id: 's' }),
+        jugador({ id: 'c', player_name: 'Caro', category_id: null }),
+      ],
+    })
+    const chips = screen.getAllByTestId('chip-equipo')
+    expect(chips.map((ch) => ch.textContent)).toEqual(['Junior', 'Senior', 'Sin equipo'])
+    expect(chips[0].style.color).toBe('var(--copa-a-texto)')
+    expect(chips[1].style.color).toBe('var(--copa-b-texto)')
+    expect(screen.queryByRole('button', { name: 'Opciones de Ana' })?.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('fuera de una copa no hay chip de equipo', () => {
+    pintar()
+    expect(screen.queryByTestId('chip-equipo')).toBeNull()
+  })
+
   it('el equipo se elige al abrir la fila', () => {
     const cats = [{ id: 'j', name: 'Junior' }, { id: 's', name: 'Senior' }] as ContextoDeFila['categories']
     const { c } = pintar({ over: { categories: cats, rotuloCategoria: 'Equipo' } })
