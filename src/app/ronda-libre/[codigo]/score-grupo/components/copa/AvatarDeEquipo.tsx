@@ -2,7 +2,7 @@
 
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
-import { getInitials } from '@/lib/golf-data'
+import { inicialesDelNombre } from '@/lib/iniciales'
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 
 /**
@@ -22,7 +22,7 @@ export function AvatarDeEquipo({ nombre, lado, theme }: { nombre: string; lado: 
         fontSize: '13px', fontWeight: 700, letterSpacing: '0.02em',
       }}
     >
-      {getInitials(nombre)}
+      {inicialesDelNombre(nombre)}
     </span>
   )
 }

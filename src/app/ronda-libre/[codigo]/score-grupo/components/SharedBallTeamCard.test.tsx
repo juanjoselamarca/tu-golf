@@ -182,3 +182,25 @@ describe('SharedBallTeamCard — drives del scramble', () => {
     expect(b.disabled).toBe(true)
   })
 })
+
+describe('SharedBallTeamCard — resultado en la cabecera de la salida (UX LB Open A3)', () => {
+  const pintarSalida = (modoJuego: 'gross' | 'neto') => render(
+    <SharedBallTeamCard
+      equipo={equipo} formatoJuego="scramble" modoJuego={modoJuego} currentHole={9} par={4} cabecera="salida"
+      totales={totalesBolaCompartida('scramble', equipo, hoyosDeBolaCompartida(ordenHoyos, parMap, holeDataMap))}
+      foursomeInvertido={false} onToggleInvertido={() => {}} onChange={() => {}} theme={SCORER_THEME}
+    />,
+  )
+  it('neto: dice «Neto» junto al número, y el número va en --text (no en el color de un resultado)', () => {
+    const { unmount } = pintarSalida('neto')
+    const r = screen.getByTestId('resultado-de-la-pareja')
+    expect(r.textContent).toBe('Neto+4')
+    const numero = r.children[1] as HTMLElement
+    expect(numero.style.color).toBe('var(--text)')
+    unmount()
+  })
+  it('gross: dice «Gross»', () => {
+    pintarSalida('gross')
+    expect(screen.getByTestId('resultado-de-la-pareja').textContent).toBe('Gross+9')
+  })
+})

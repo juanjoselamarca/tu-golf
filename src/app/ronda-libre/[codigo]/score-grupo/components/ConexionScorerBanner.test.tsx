@@ -44,12 +44,12 @@ describe('ConexionScorerBanner (score-grupo)', () => {
     const { unmount } = render(<ConexionScorerBanner conexion="sin_conexion" pendienteDeEnvio={false} codigo="ABC123" eleccion />)
     const tarjeta = screen.getByRole('status').style
     expect(tarjeta.borderRadius).toBe('12px')
-    expect(tarjeta.border).toBe('1px solid rgba(217, 119, 6, 0.45)')
+    expect(tarjeta.border).toBe('1px solid var(--status-warn-border)')
     unmount()
     render(<ConexionScorerBanner conexion="sin_conexion" pendienteDeEnvio={false} codigo="ABC123" />)
     const franja = screen.getByRole('status').style
     expect(franja.borderRadius).toBe('')
-    expect(franja.borderTop).toBe('1px solid rgba(217, 119, 6, 0.45)')
+    expect(franja.borderTop).toBe('1px solid var(--status-warn-border)')
     expect(franja.borderBottom).toBe('')
   })
 })

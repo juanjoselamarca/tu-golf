@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { BrandedLoading } from '@/components/ronda/BrandedLoading'
-import { AvisoNoMolestar } from '@/components/ronda/AvisoNoMolestar'
+import { AvisoNoMolestarEnLinea } from '@/components/ronda/AvisoNoMolestar'
 import { ConfirmarFinalizarHoja } from '@/components/ronda/ConfirmarFinalizarHoja'
 import { hojaFinalizarGrupo } from '@/components/ronda/finalizar-copy'
 import { claveAvisoAntesDeEmpezar, claveAvisoRondaLibre } from '@/hooks/ronda/useAvisoNoMolestar'
@@ -21,19 +21,19 @@ import { HojaDeRetiro } from '../../../components/timba/HojaDeRetiro'
 import type { MotorDeTarjeta } from '../../hooks/useMotorDeTarjeta'
 import { destinoSinAbiertas, ordenDeMontaje, useCoordinacionDeLaSalida, type TarjetaCerrada } from '../../hooks/useCoordinacionDeLaSalida'
 import { useTablaDelTorneoEnVivo } from '../../hooks/useTablaDelTorneoEnVivo'
-import type { GrupoSaveStatus } from '../../hooks/useGrupoScoreSave'
 import { GrupoScorerHeader } from '../GrupoScorerHeader'
 import { HoleProgressRow } from '../HoleProgressRow'
 import { GrupoHoleInfoRow } from '../GrupoHoleInfoRow'
 import { GrupoNavBar } from '../GrupoNavBar'
-import { BarraDeGuardado } from '../BarraDeGuardado'
+import { EstadoDelGuardado, envioDeTarjeta } from '../EstadoDelGuardado'
+import { LeyendaDeGolpes } from '../copa/FilaDeJugadorDelMatch'
 import { ConexionScorerBanner } from '../ConexionScorerBanner'
 import { DETALLE_RETIRO_TORNEO } from '../RetiroEnLaTarjeta'
 import { HandicapDeEquipoSheet } from '../HandicapDeEquipoSheet'
 import { EnlaceAlEnVivoDelTorneo, TablaDelTorneoEnVivo } from '../TablaEnVivoDelScorer'
 import { ConMotores } from './ConMotores'
 import { TarjetaDeLaSalida, tituloDeLaPareja } from './TarjetaDeLaSalida'
-import { tituloDelMatch } from '../copa/MatchDeLaSalida'
+import { algunoRecibeGolpeEnElHoyo, tituloDelMatch } from '../copa/MatchDeLaSalida'
 
 /**
  * El anotador de la salida (`TipoDeSalida`): las tarjetas que este teléfono anota en la misma salida, un motor por
@@ -70,8 +70,6 @@ function abierta(m: MotorDeTarjeta, cerradas: Readonly<Record<string, TarjetaCer
   return !cerradas[m.codigo] && !m.rondaCerrada && !m.loadError && !!m.ronda && m.tarjeta.estado === 'anota'
 }
 
-const PRIORIDAD_GUARDADO: GrupoSaveStatus[] = ['error', 'saving', 'saved', 'idle']
-
 /** Una sola cifra si todas las tarjetas abiertas la comparten; si no, null (va en la cabecera de cada match). */
 function comun(valores: number[]): number | null {
   return valores.length > 0 && valores.every(v => v === valores[0]) ? valores[0] : null
@@ -100,8 +98,12 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
   if (!cargando) yaAbrio.current = true
   const abiertos = motores.filter(m => abierta(m, cerradas))
   /** El rótulo del botón Finalizar de una tarjeta, el mismo que pinta `TarjetaDeLaSalida`. */
+  const grupoDe = (m: (typeof motores)[number]) => tarjetas.find(t => t.codigo === m.codigo)?.grupo ?? m.torneo?.grupo ?? null
+  /** Cómo se llama la tarjeta («Match 3», la pareja): el ícono de guardado la nombra si el problema es solo de ella. */
+  const tituloDe = (m: (typeof motores)[number]): string =>
+    tipo === 'copa' ? tituloDelMatch(grupoDe(m)).titulo : tituloDeLaPareja(grupoDe(m), m.teamEquipos).titulo
   const finalizarDe = (m: (typeof motores)[number]): string => {
-    const grupo = tarjetas.find(t => t.codigo === m.codigo)?.grupo ?? m.torneo?.grupo ?? null
+    const grupo = grupoDe(m)
     if (tipo !== 'copa') return tituloDeLaPareja(grupo, m.teamEquipos).finalizar
     const match = tituloDelMatch(grupo)
     // Un match sin número («Capitanes»): al pie de su tarjeta basta «Finalizar match»; la hoja tapa la tarjeta y lo nombra.
@@ -165,7 +167,6 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
   const detalleDe = (m: MotorDeTarjeta) => (parComun == null || siComun == null)
     ? [parComun == null ? `Par ${m.par}` : null, siComun == null ? `SI ${m.holeData.stroke_index}` : null].filter(Boolean).join(' · ')
     : undefined
-  const peorGuardado = PRIORIDAD_GUARDADO.find(s => motores.some(m => m.saveStatus === s)) ?? 'idle'
   const conProblema = motores.find(m => m.conexion !== 'ok' || m.pendienteDeEnvio || m.sesionPerdida) ?? guia
   const congelada = abiertos.some(m => m.congelada)
 
@@ -186,8 +187,6 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
 
   return (
     <div className="scorer-pantalla" style={{ background: theme.bg, height: '100dvh', overflow: 'hidden', display: 'flex', flexDirection: 'column', userSelect: 'none' }}>
-      <AvisoNoMolestar claveRonda={claveAvisoAntesDeEmpezar(claveAvisoRondaLibre(ancla), thru)} />
-      <BarraDeGuardado estado={peorGuardado} />
 
       <GrupoScorerHeader
         currentHole={hoyo}
@@ -198,6 +197,7 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
         totalHoles={guia.totalHoles}
         onExit={() => router.push(`/ronda-libre/${ancla}`)}
         theme={theme}
+        estadoDeGuardado={<EstadoDelGuardado tarjetas={motores.map(m => ({ ...envioDeTarjeta(m), nombre: tituloDe(m) }))} />}
       />
 
       <div style={{ padding: '8px 8px 0' }}>
@@ -248,6 +248,10 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
               theme={theme}
             />
           ))}
+          {/* La leyenda del punto dorado solo si alguna fila en pantalla lo lleva en este hoyo; va al pie y no mueve los − / +. */}
+          {tipo === 'copa' && abiertos.some(algunoRecibeGolpeEnElHoyo) && <LeyendaDeGolpes theme={theme} />}
+          {/* «No molestar» al pie, en el contenido: no tapa el hoyo 1 ni mueve los − / + (UX LB A5). Una vez por ronda, antes del primer hoyo. */}
+          <AvisoNoMolestarEnLinea claveRonda={claveAvisoAntesDeEmpezar(claveAvisoRondaLibre(ancla), thru)} />
         </div>
       </div>
 

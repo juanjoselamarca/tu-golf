@@ -4,7 +4,7 @@ import { marcarEquipoTomado } from '@/lib/ronda/equipos-tomados'
 import { useRouter } from 'next/navigation'
 import { BrandedLoading } from '@/components/ronda/BrandedLoading'
 import { ScorerMessageScreen } from '@/components/ronda/ScorerMessageScreen'
-import { AvisoNoMolestar } from '@/components/ronda/AvisoNoMolestar'
+import { AvisoNoMolestarEnLinea } from '@/components/ronda/AvisoNoMolestar'
 import { ConfirmarFinalizarHoja } from '@/components/ronda/ConfirmarFinalizarHoja'
 import { hojaFinalizarGrupo, hojaTerminarEquipo, TEXTO_TARJETA_COMPLETA_EQUIPO } from '@/components/ronda/finalizar-copy'
 import { claveAvisoAntesDeEmpezar, claveAvisoRondaLibre } from '@/hooks/ronda/useAvisoNoMolestar'
@@ -25,7 +25,7 @@ import { PlayerScoreCard } from './PlayerScoreCard'
 import { PieDelScorerGrupo } from './PieDelScorerGrupo'
 import { DiscardRoundModal } from './DiscardRoundModal'
 import { ConexionScorerBanner } from './ConexionScorerBanner'
-import { BarraDeGuardado } from './BarraDeGuardado'
+import { EstadoDelGuardado, envioDeTarjeta } from './EstadoDelGuardado'
 import { ElegirEquipo } from './ElegirEquipo'
 import { EquiposDeOtroCelular } from './EquiposDeOtroCelular'
 import { DejarEsteEquipo } from './DejarEsteEquipo'
@@ -46,7 +46,8 @@ import { BotonSeRetiro, DETALLE_RETIRO_TORNEO, FilaDelRetirado } from './RetiroE
 import { AvisoMarcasRechazadas } from '../../components/timba/AvisoMarcasRechazadas'
 import { resultadoDelMatchDecidido } from '@/golf/ronda-libre/match-de-la-ronda'
 import type { MotorDeTarjeta } from '../hooks/useMotorDeTarjeta'
-import { TarjetaDelMatchEnJuego } from './copa/MatchDeLaSalida'
+import { TarjetaDelMatchEnJuego, algunoRecibeGolpeEnElHoyo } from './copa/MatchDeLaSalida'
+import { LeyendaDeGolpes } from './copa/FilaDeJugadorDelMatch'
 
 /** Padding superior del panel Juego: el encabezado fijo de la tabla sube lo mismo para pegarse al borde. */
 const PADDING_PANEL_JUEGO_PX = 16
@@ -56,7 +57,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
   const router = useRouter()
   const {
     codigo, ronda, loading, loadError, eleccion, anotador, conexion, tarjeta, pendienteDeEnvio, sesionPerdida, rondaCerrada,
-    holeData, maxThru, saveStatus, currentHole, setCurrentHole, modoLabel, anotadorNombre, totalHoles,
+    holeData, maxThru, currentHole, setCurrentHole, modoLabel, anotadorNombre, totalHoles,
     conPuntosEspeciales, timba, conPestanas, pestana, setPestana, esTimba, esSkins, enTablaEnVivo,
     teamEquipos, equiposDeOtroCelular, torneo, parMap, holeDataMap, playerHcp, playerDisplayHcp,
     finalizing, cerrando, congelada, repintando, marcarInteraccion, retiro, nav, ordenHoyos, currentHoleIdx, isLastHole,
@@ -109,10 +110,6 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
   return (
     <div className="scorer-pantalla" style={{ background: theme.bg, height: '100dvh', overflow: 'hidden', display: 'flex', flexDirection: 'column', userSelect: 'none' }}>
 
-      {/* Aviso "No molestar": una vez por ronda (misma clave que el scorer individual) y solo antes del primer hoyo. */}
-      <AvisoNoMolestar claveRonda={claveAvisoAntesDeEmpezar(claveAvisoRondaLibre(codigo), maxThru)} />
-
-      <BarraDeGuardado estado={saveStatus} />
 
       <GrupoScorerHeader
         currentHole={currentHole}
@@ -123,6 +120,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
         totalHoles={totalHoles}
         onExit={() => router.push(`/ronda-libre/${codigo}`)}
         theme={theme}
+        estadoDeGuardado={<EstadoDelGuardado tarjetas={[envioDeTarjeta(motor)]} />}
       />
 
       {conPuntosEspeciales && <AvisoMarcasRechazadas lineas={timba.lineasRechazadas} onEntendido={timba.marcas.descartarRechazadas} />}
@@ -287,6 +285,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
 
           {/* Individual scoring (hidden for team scoring formats: scramble, foursome, best_ball) */}
           {tarjetaDeMatch && <TarjetaDelMatchEnJuego motor={motor} alTocar={marcarInteraccion} theme={theme} />}
+          {tarjetaDeMatch && algunoRecibeGolpeEnElHoyo(motor) && <LeyendaDeGolpes theme={theme} />}
           {!isTeamFormat(formatoJuego) && !tarjetaDeMatch && jugadores.map(j => (esTimba || retiro.deTorneo) && retiro.retiradoEn(j.id, currentHole) != null ? (
             <FilaDelRetirado key={j.id} nombre={j.nombre} desde={retiro.retiradoEn(j.id, currentHole) as number} deTorneo={retiro.deTorneo} descalificado={retiro.descalificado(j.id)}
               onDeshacer={retiro.deTorneo ? () => retiro.deshacer(j.id) : undefined} ocupado={retiro.enCurso || cerrando} />
@@ -335,6 +334,10 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
               onAlternar={(jugadorId, puntito) => { if (!finalizing) { marcarInteraccion(); timba.marcas.alternar(jugadorId, puntito, currentHole) } }}
             />
           )}
+
+          {/* Aviso "No molestar": una vez por ronda (misma clave que el scorer individual) y solo antes del primer hoyo. Al pie
+              del contenido, no como hoja: no tapa el hoyo 1 ni mueve los − / + (UX LB A5). */}
+          <AvisoNoMolestarEnLinea claveRonda={claveAvisoAntesDeEmpezar(claveAvisoRondaLibre(codigo), maxThru)} />
         </div>
       </div>
 

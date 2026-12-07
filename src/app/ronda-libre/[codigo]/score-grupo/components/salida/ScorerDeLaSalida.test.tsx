@@ -195,6 +195,48 @@ describe('VistaDeLaSalida (copa) — correcciones de la 1ª revisión', () => {
     expect(screen.getByRole('button', { name: /^Hoyo 1/ })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /con golpe de ventaja/ })).toBeNull()
   })
+
+  it('leyenda del punto dorado: una sola, al pie, solo si alguna fila lo lleva en ESTE hoyo (UX LB P1-2)', () => {
+    const recibe = (id: string) => (jid: string) => (jid === id ? 1 : 0)
+    pantalla(motor('M3', ['a3', 'b3'], { modoJuego: 'neto', strokesEnHoyo: recibe('b3') }), motor('M4', ['a4', 'b4'], { modoJuego: 'neto', strokesEnHoyo: recibe('b4') }))
+    expect(screen.getAllByTestId('leyenda-de-golpes')).toHaveLength(1)
+    expect(screen.getByTestId('leyenda-de-golpes').textContent).toBe('Golpe de ventaja en este hoyo')
+    cleanup()
+    // Hoyo sin golpe para nadie (p. ej. SI 13 entre índices cercanos): la leyenda no explica un punto que no está.
+    pantalla(motor('M3', ['a3', 'b3'], { modoJuego: 'neto' }), motor('M4', ['a4', 'b4'], { modoJuego: 'neto' }))
+    expect(screen.queryByTestId('leyenda-de-golpes')).toBeNull()
+    cleanup()
+    // El golpe es de un retirado del torneo (su fila no lleva puntos): tampoco.
+    const retirado = { pedido: null, retiradoEn: (jid: string) => (jid === 'b3' ? 1 : null), deTorneo: true, ofrece: () => false, enCurso: false, descalificado: () => false, deshacer: vi.fn(), pedir: vi.fn(), confirmar: vi.fn(), cancelar: vi.fn() }
+    pantalla(motor('M3', ['a3', 'b3'], { modoJuego: 'neto', strokesEnHoyo: recibe('b3'), retiro: retirado }), motor('M4', ['a4', 'b4'], { modoJuego: 'neto' }))
+    expect(screen.queryByTestId('leyenda-de-golpes')).toBeNull()
+  })
+})
+
+describe('VistaDeLaSalida — ícono de guardado cableado a los motores (UX LB P2-5)', () => {
+  const vista = () => screen.queryByTestId('estado-del-guardado')?.dataset.vista ?? null
+  it('golpes pendientes en un match: «Sin enviar» con la promesa de la señal', () => {
+    pantalla(motor('M3', ['a3', 'b3']), motor('M4', ['a4', 'b4'], { pendienteDeEnvio: true, saveStatus: 'error' }))
+    expect(vista()).toBe('sin_enviar')
+  })
+  it('sin sesión en un match (perdida o al abrir): pide iniciar sesión', () => {
+    pantalla(motor('M3', ['a3', 'b3'], { sesionPerdida: true, pendienteDeEnvio: true }), motor('M4', ['a4', 'b4'], { pendienteDeEnvio: true }))
+    expect(vista()).toBe('sin_sesion')
+    cleanup()
+    pantalla(motor('M3', ['a3', 'b3'], { conexion: 'sin_sesion', hasUnsaved: true }), motor('M4', ['a4', 'b4']))
+    expect(vista()).toBe('sin_sesion')
+  })
+  it('un match con la ronda cerrada y nada pendiente no deja el ícono en «Sin enviar»', () => {
+    pantalla(motor('M3', ['a3', 'b3'], { rondaCerrada: true, saveStatus: 'error' }), motor('M4', ['a4', 'b4'], { saveStatus: 'saved' }))
+    expect(vista()).toBe('guardado')
+  })
+  it('enviando: un motor enviando o con golpes recién anotados', () => {
+    pantalla(motor('M3', ['a3', 'b3'], { saveStatus: 'saving' }), motor('M4', ['a4', 'b4'], { saveStatus: 'saved' }))
+    expect(vista()).toBe('enviando')
+    cleanup()
+    pantalla(motor('M3', ['a3', 'b3']), motor('M4', ['a4', 'b4'], { hasUnsaved: true }))
+    expect(vista()).toBe('enviando')
+  })
 })
 
 describe('TarjetaDelMatchEnJuego — ronda libre match play (PR-4)', () => {
@@ -295,6 +337,11 @@ describe('VistaDeLaSalida (parejas) — las dos parejas del Padre-Hijo en una pa
     salidaPH(P1(), P2())
     fireEvent.click(screen.getByRole('tab', { name: 'Leaderboard' }))
     expect(screen.getByTestId('scorer-ver-en-vivo').getAttribute('href')).toContain('/en-vivo')
+  })
+
+  it('las parejas no llevan la leyenda del punto de golpe (no hay puntos en su tarjeta)', () => {
+    salidaPH(P1(), P2())
+    expect(screen.queryByTestId('leyenda-de-golpes')).toBeNull()
   })
 
   it('el Leaderboard es la tabla del torneo (nunca el marcador de la copa)', () => {

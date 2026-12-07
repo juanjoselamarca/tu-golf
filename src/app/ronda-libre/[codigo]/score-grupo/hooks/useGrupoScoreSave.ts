@@ -107,6 +107,11 @@ export interface GrupoScoreSave {
    * de señal: el aviso pide iniciar sesión (los golpes siguen pendientes y suben al volver).
    */
   sesionPerdida: boolean
+  /**
+   * Hay golpes de una tarjeta de esta ronda apartados en el teléfono por un rechazo firme (P0004, equipo terminado)
+   * que el servidor todavía no aceptó. Se recalcula al cerrar cada envío: un «guardado» de otro hoyo no lo tapa.
+   */
+  rechazoFirmeVigente: boolean
 }
 
 /**
@@ -202,6 +207,7 @@ export function useGrupoScoreSave(input: {
   const sinEnviarRef = useRef(false)
   const marcarSinEnviar = useCallback((v: boolean) => { sinEnviarRef.current = v; setSinEnviar(v) }, [])
   const [sesionPerdida, setSesionPerdidaState] = useState(false)
+  const [rechazoFirmeVigente, setRechazoFirmeVigente] = useState(false)
   const sesionPerdidaRef = useRef(false)
   const setSesionPerdida = useCallback((v: boolean) => { sesionPerdidaRef.current = v; setSesionPerdidaState(v) }, [])
   const envioDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -275,6 +281,12 @@ export function useGrupoScoreSave(input: {
   const fuenteFueraRef = useRef(fueraRef)
   useEffect(() => { fuenteFueraRef.current = fueraRef }, [fueraRef])
   const setFuera = input.fueraDelHoyo?.setFuera
+
+  /** Tarjetas que la pantalla muestra y que el servidor no confirmó fuera de la ronda (el organizador sacó al jugador). */
+  const tarjetasVigentes = useCallback((): Set<string> => new Set([
+    ...(ronda?.ronda_libre_jugadores ?? []).map(j => j.id),
+    ...equiposRef.current.map(eq => ID_PENDIENTE_EQUIPO(eq.id)),
+  ].filter(id => !fueraDeRondaRef.current.has(id))), [ronda])
 
   /* ── Envía TODO lo pendiente (jugadores y equipos) ── */
   const enviarTodo = useCallback(async (overrideScores?: Record<string, Record<number, number>>) => {
@@ -448,11 +460,14 @@ export function useGrupoScoreSave(input: {
         if (!ok && attempts < SAVE_RETRIES) await new Promise(r => setTimeout(r, 400 * attempts))
       }
 
-      // Rebote de equipo terminado: no es «guardado» (ni vibración ni `hasUnsaved` abajo); lo de abajo puede pisarlo.
-      // `hasUnsaved` lo baja el próximo envío aceptado: el golpe apartado de verdad no está en el servidor. El rebote sí
-      // es una respuesta con sesión válida: apaga el aviso de sesión (si no, «Terminar» el otro equipo cortaría por él).
+      // Rebote de equipo terminado: no es «guardado» (ni vibración); lo de abajo puede pisarlo. El golpe apartado queda en
+      // rechazados (no se pierde al salir): con la cola vacía no queda nada por enviar y `hasUnsaved` baja; si no, la
+      // pantalla decía «Enviando…» sin nada en vuelo (revisión UX LB P2). El rebote sí es una respuesta con sesión
+      // válida: apaga el aviso de sesión (si no, «Terminar» el otro equipo cortaría por él).
       if (equipoYaTerminado) {
-        setSaveStatus('idle'); marcarSinEnviar(hayPendientes(codigo))
+        const quedanPorEnviar = hayPendientes(codigo)
+        setSaveStatus('idle'); marcarSinEnviar(quedanPorEnviar)
+        if (!quedanPorEnviar) setHasUnsaved(false)
         if (!rechazoDeSesion) setSesionPerdida(false)
         addToast({ ...AVISO_EQUIPO_YA_TERMINADO, type: 'info', duration: 8000 })
       }
@@ -540,9 +555,17 @@ export function useGrupoScoreSave(input: {
       const quedan = hayPendientes(codigo)
       marcarSinEnviar(quedan)
       setSaveStatus(quedan ? 'error' : 'idle')
+      // Cola vacía = nada sin guardar: sin esto quedaba «Enviando…» pegado sin nada en vuelo.
+      if (!quedan) setHasUnsaved(false)
       if (entraron > 0) setGuardados(n => n + 1)
     } finally {
       enVueloRef.current = false
+      // Lo apartado por un rechazo firme sigue fuera del servidor aunque este envío haya entrado (otro hoyo, otra
+      // tarjeta): el ícono no dice «Guardado» mientras quede (revisión UX LB P2). Se lee del teléfono, así también
+      // cuenta lo apartado antes de recargar la página.
+      const vigentes = tarjetasVigentes()
+      setRechazoFirmeVigente(Object.entries(leerRechazados(codigo))
+        .some(([id, golpes]) => vigentes.has(id) && Object.keys(golpes ?? {}).length > 0))
       try {
         if (otraVueltaRef.current) {
           otraVueltaRef.current = false
@@ -552,18 +575,14 @@ export function useGrupoScoreSave(input: {
         terminar()
       }
     }
-  }, [ronda, codigo, marcarSinEnviar])
+  }, [ronda, codigo, marcarSinEnviar, tarjetasVigentes])
 
   const saveAllScores = useCallback(async (
     overrideScores?: Record<string, Record<number, number>>,
     opciones?: { reintentarRechazados?: boolean },
   ): Promise<ResultadoEnvio> => {
-    // Tarjetas que la pantalla muestra y que el servidor no confirmó fuera de la ronda. Las demás (el
-    // organizador sacó al jugador) no bloquean Finalizar: sus golpes apartados se quedan en el teléfono.
-    const vigentes = (): Set<string> => new Set([
-      ...(ronda?.ronda_libre_jugadores ?? []).map(j => j.id),
-      ...equiposRef.current.map(eq => ID_PENDIENTE_EQUIPO(eq.id)),
-    ].filter(id => !fueraDeRondaRef.current.has(id)))
+    // Las tarjetas fuera de la ronda no bloquean Finalizar: sus golpes apartados se quedan en el teléfono.
+    const vigentes = tarjetasVigentes
     const antes = vigentes()
     for (const id of [...rechazadasRef.current.keys()]) if (!antes.has(id)) rechazadasRef.current.delete(id)
     if (opciones?.reintentarRechazados && ronda && !rondaBorradaRef.current) {
@@ -593,7 +612,7 @@ export function useGrupoScoreSave(input: {
       equipoTerminado: hayEquipoTerminadoConApartados(equiposTerminadosRef.current, antes, leerRechazados(codigo)),
       otroAnotador: otroAnotadorVistoRef.current > otroAnotadorAntes,
     }
-  }, [enviarTodo, ronda, codigo])
+  }, [enviarTodo, ronda, codigo, tarjetasVigentes])
 
   useEffect(() => {
     saveAllRef.current = saveAllScores
@@ -707,5 +726,6 @@ export function useGrupoScoreSave(input: {
   return {
     saveStatus, setSaveStatus, guardados, hasUnsaved, setHasUnsaved, pendingScoreConfirm,
     handleScoreChange, saveAllScores, programarEnvio, enviarYa, pendienteDeEnvio, rondaCerrada, rondaNoExiste, sesionPerdida,
+    rechazoFirmeVigente,
   }
 }

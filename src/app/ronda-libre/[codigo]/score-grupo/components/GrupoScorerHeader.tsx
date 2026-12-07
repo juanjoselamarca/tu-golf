@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 import { nombreCortoDeLaCancha } from '@/golf/courses/course-name'
 
@@ -12,10 +13,12 @@ interface GrupoScorerHeaderProps {
   totalHoles: number
   onExit: () => void
   theme: ScorerTheme
+  /** El ícono de guardado (`EstadoDelGuardado`), entre el hoyo y THRU. */
+  estadoDeGuardado?: ReactNode
 }
 
 /** Header 48px del scorer de grupo (con identidad del anotador) + barra de progreso. */
-export function GrupoScorerHeader({ currentHole, modoLabel, courseName, anotadorNombre, maxThru, totalHoles, onExit, theme }: GrupoScorerHeaderProps) {
+export function GrupoScorerHeader({ currentHole, modoLabel, courseName, anotadorNombre, maxThru, totalHoles, onExit, theme, estadoDeGuardado }: GrupoScorerHeaderProps) {
   return (
     <>
       <header style={{
@@ -34,7 +37,7 @@ export function GrupoScorerHeader({ currentHole, modoLabel, courseName, anotador
         </button>
         <div style={{ textAlign: 'center', flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
-            <div style={{ fontFamily: 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace', fontSize: '13px', fontWeight: 600, color: theme.goldText, letterSpacing: '0.05em', fontVariantNumeric: 'tabular-nums' }}>
+            <div style={{ fontFamily: 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace', fontSize: '13px', fontWeight: 600, color: theme.goldText, letterSpacing: '0.05em', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', flexShrink: 0 }}>
               HOYO {currentHole}
             </div>
             <span style={{
@@ -44,6 +47,8 @@ export function GrupoScorerHeader({ currentHole, modoLabel, courseName, anotador
               background: 'rgba(196,153,42,0.10)', color: theme.goldText,
               border: '1px solid rgba(196,153,42,0.25)',
               textTransform: 'uppercase' as const,
+              // A 320 px no cabía y se partía en dos líneas: el hoyo no cede y el formato se corta con «…».
+              whiteSpace: 'nowrap', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis',
             }}>
               {modoLabel}
             </span>
@@ -73,6 +78,7 @@ export function GrupoScorerHeader({ currentHole, modoLabel, courseName, anotador
             )}
           </div>
         </div>
+        {estadoDeGuardado}
         <div style={{ textAlign: 'right', minWidth: '60px' }}>
           <div style={{ fontSize: '10px', color: theme.textFaint, letterSpacing: '0.04em' }}>THRU</div>
           <div style={{ fontSize: '14px', fontWeight: 700, color: theme.goldText }}>{maxThru}/{totalHoles}</div>

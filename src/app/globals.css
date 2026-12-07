@@ -141,6 +141,11 @@
   --leader-row-bg:    #fef8e8;
   --status-open-bg:   rgba(196, 153, 42, 0.12);
   --status-open-fg:   #8a6a16;
+  /* Estado de ADVERTENCIA (golpes sin enviar, sin conexión): no es color de resultado (--score-bogey-fg es de score).
+     Texto 5.02:1 sobre --bg-surface y 4.80 sobre --bg; como punto/ícono sobre --status-warn-bg compositado, 4.16. */
+  --status-warn-fg:     #b45309;
+  --status-warn-bg:     rgba(217, 119, 6, 0.14);
+  --status-warn-border: rgba(217, 119, 6, 0.45);
   /* Error de formulario (texto de ayuda + borde). No usar --double: es color
      de score (espejo de GARMIN_COLORS) y en oscuro no llega a 4.5:1. */
   --error-fg:     #b91c1c;
@@ -215,6 +220,10 @@
   --status-closed-fg: #fca5a5;
   --status-open-bg:   rgba(196, 153, 42, 0.20);
   --status-open-fg:   #d9b350;
+  /* Advertencia en oscuro: 10.26:1 sobre --bg-surface, 8.69 sobre --status-warn-bg compositado. */
+  --status-warn-fg:     #fbbf24;
+  --status-warn-bg:     rgba(217, 119, 6, 0.14);
+  --status-warn-border: rgba(217, 119, 6, 0.45);
   --error-fg:     #fca5a5;
   --error-border: #f87171;
   --error-bg:     rgba(220, 38, 38, 0.22);

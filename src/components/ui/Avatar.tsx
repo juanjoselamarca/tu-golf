@@ -1,5 +1,7 @@
 'use client'
 
+import { inicialesDelNombre } from '@/lib/iniciales'
+
 interface AvatarProps {
   name: string
   src?: string | null
@@ -42,13 +44,6 @@ function hashName(s: string): number {
   return Math.abs(h)
 }
 
-function initials(name: string): string {
-  if (!name) return '?'
-  const parts = name.trim().split(/\s+/).filter(Boolean)
-  if (parts.length === 0) return '?'
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
-}
 
 /**
  * Avatar Golfers+ — iniciales con color derivado del nombre (audit P20).
@@ -62,7 +57,7 @@ export function Avatar({ name, src, size = 'md', className = '' }: AvatarProps) 
   const px = SIZE_PX[size]
   const font = FONT_SIZE[size]
   const { bg, fg } = PALETTE[hashName(name || '?') % PALETTE.length]
-  const ini = initials(name)
+  const ini = inicialesDelNombre(name)
 
   const baseStyle: React.CSSProperties = {
     width: px,
