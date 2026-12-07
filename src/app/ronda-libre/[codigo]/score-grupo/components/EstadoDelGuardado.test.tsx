@@ -115,6 +115,11 @@ describe('EstadoDelGuardado', () => {
     }
   })
 
+  it('«Enviando…» no lleva un punto de más', () => {
+    render(<EstadoDelGuardado tarjetas={[tarjeta({ porEnviar: true })]} />)
+    expect(screen.getByTestId('estado-del-guardado').getAttribute('aria-label')).toBe('Enviando… Tus golpes se están enviando.')
+  })
+
   it('la explicación no atrapa toques y se cierra al tocar fuera', () => {
     render(<><button type="button">Hoyo 2</button><EstadoDelGuardado tarjetas={[tarjeta({ sinEnviar: true })]} /></>)
     fireEvent.click(screen.getByTestId('estado-del-guardado'))

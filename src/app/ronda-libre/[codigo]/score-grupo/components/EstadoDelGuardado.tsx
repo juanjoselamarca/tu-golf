@@ -125,6 +125,8 @@ export function EstadoDelGuardado({ tarjetas }: { tarjetas: readonly EnvioDeTarj
   }, [abierto])
 
   const t = vista ? TEXTO[vista] : null
+  // «Enviando…» ya termina en puntos suspensivos: no se le suma otro punto («Enviando….»).
+  const rotulo = t ? (t.titulo.endsWith('…') ? t.titulo : `${t.titulo}.`) : ''
   return (
     <div ref={caja} style={{ position: 'relative', width: '44px', height: '44px', flexShrink: 0 }}>
       {/* Lo que el lector anuncia al cambiar (sin repetir el detalle). */}
@@ -134,7 +136,7 @@ export function EstadoDelGuardado({ tarjetas }: { tarjetas: readonly EnvioDeTarj
           type="button"
           data-testid="estado-del-guardado"
           data-vista={vista}
-          aria-label={`${t.titulo}. ${t.detalle}`}
+          aria-label={`${rotulo} ${t.detalle}`}
           aria-expanded={abierto}
           onClick={() => setAbierto(a => !a)}
           style={{
@@ -154,7 +156,7 @@ export function EstadoDelGuardado({ tarjetas }: { tarjetas: readonly EnvioDeTarj
             fontSize: '14px', lineHeight: 1.35, color: 'var(--text)', textAlign: 'left', pointerEvents: 'none',
           }}
         >
-          <strong style={{ color: t.color, fontWeight: 700 }}>{t.titulo}.</strong> {t.detalle}
+          <strong style={{ color: t.color, fontWeight: 700 }}>{rotulo}</strong> {t.detalle}
         </p>
       )}
     </div>
