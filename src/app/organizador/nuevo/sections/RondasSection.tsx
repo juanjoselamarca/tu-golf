@@ -22,6 +22,7 @@ import { opcionDeHoyosActual, opcionDeHoyosPorValor, opcionesDeHoyosDelTorneo } 
 
 import type { CourseOption } from '../types'
 import { InlineFieldError, useFieldErrors } from '../components/InlineFieldError'
+import { FechaEnPalabras } from '../components/FechaEnPalabras'
 
 export type { CourseOption }
 
@@ -125,6 +126,7 @@ export function RondasSection({ config, applyChange, courses }: RondasSectionPro
                       updateAt(idx, { date: e.target.value || null })
                     }
                   />
+                  <FechaEnPalabras fecha={round.date} />
                   <InlineFieldError state={fieldError(`rounds.${idx}.date`)} />
                 </div>
 
