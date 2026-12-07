@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import type { ChangeEvent, FocusEvent } from 'react'
-import { useReemplazoAlEnfocar } from './reemplazo-al-enfocar'
+import { loInsertado, useReemplazoAlEnfocar } from './reemplazo-al-enfocar'
 
 // El campo con «3» (selección perdida: el teléfono deja el cursor al final) y lo que el navegador manda al teclear.
 function preparar(prellenado: string) {
@@ -36,6 +36,19 @@ describe('useReemplazoAlEnfocar', () => {
   it('Gboard que retoma el número como palabra («3» → compone «35»): queda solo lo tecleado', () => {
     const { cambio } = preparar('3')
     expect(cambio('35', 'insertCompositionText', '35')).toBe('5')
+  })
+
+  // El dedo con guante cae a la izquierda o al medio del número: Gboard compone «53» o «135» (revisión #1012, 2ª vuelta).
+  it('Gboard con el cursor antes o en medio del número: queda solo lo tecleado', () => {
+    expect(preparar('3').cambio('53', 'insertCompositionText', '53')).toBe('5')
+    expect(preparar('15').cambio('135', 'insertCompositionText', '135')).toBe('3')
+  })
+
+  it('loInsertado: sin número anterior o con una palabra que no lo contiene, devuelve lo compuesto', () => {
+    expect(loInsertado('', '5')).toBe('5')
+    expect(loInsertado('3', '3')).toBe('3')
+    expect(loInsertado('15', '72')).toBe('72')
+    expect(loInsertado('15', '725')).toBe('725')
   })
 
   it('pegar o borrar no reemplaza: queda el texto del campo', () => {
