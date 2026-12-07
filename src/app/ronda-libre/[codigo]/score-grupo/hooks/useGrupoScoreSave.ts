@@ -448,11 +448,14 @@ export function useGrupoScoreSave(input: {
         if (!ok && attempts < SAVE_RETRIES) await new Promise(r => setTimeout(r, 400 * attempts))
       }
 
-      // Rebote de equipo terminado: no es «guardado» (ni vibración ni `hasUnsaved` abajo); lo de abajo puede pisarlo.
-      // `hasUnsaved` lo baja el próximo envío aceptado: el golpe apartado de verdad no está en el servidor. El rebote sí
-      // es una respuesta con sesión válida: apaga el aviso de sesión (si no, «Terminar» el otro equipo cortaría por él).
+      // Rebote de equipo terminado: no es «guardado» (ni vibración); lo de abajo puede pisarlo. El golpe apartado queda en
+      // rechazados (no se pierde al salir): con la cola vacía no queda nada por enviar y `hasUnsaved` baja; si no, la
+      // pantalla decía «Enviando…» sin nada en vuelo (revisión UX LB P2). El rebote sí es una respuesta con sesión
+      // válida: apaga el aviso de sesión (si no, «Terminar» el otro equipo cortaría por él).
       if (equipoYaTerminado) {
-        setSaveStatus('idle'); marcarSinEnviar(hayPendientes(codigo))
+        const quedanPorEnviar = hayPendientes(codigo)
+        setSaveStatus('idle'); marcarSinEnviar(quedanPorEnviar)
+        if (!quedanPorEnviar) setHasUnsaved(false)
         if (!rechazoDeSesion) setSesionPerdida(false)
         addToast({ ...AVISO_EQUIPO_YA_TERMINADO, type: 'info', duration: 8000 })
       }
@@ -540,6 +543,8 @@ export function useGrupoScoreSave(input: {
       const quedan = hayPendientes(codigo)
       marcarSinEnviar(quedan)
       setSaveStatus(quedan ? 'error' : 'idle')
+      // Cola vacía = nada sin guardar: sin esto quedaba «Enviando…» pegado sin nada en vuelo.
+      if (!quedan) setHasUnsaved(false)
       if (entraron > 0) setGuardados(n => n + 1)
     } finally {
       enVueloRef.current = false

@@ -8,6 +8,7 @@ import { useEstadoConRef } from '@/hooks/useEstadoConRef'
 import { useGrupoScoreSave, SAVE_DEBOUNCE_MS, REENVIO_CONFIRMACION_MS } from '@/app/ronda-libre/[codigo]/score-grupo/hooks/useGrupoScoreSave'
 import { leerPendientes, marcarPendientes } from '@/lib/ronda/score-storage'
 import { haptic } from '@/lib/ronda/helpers'
+import { addToast } from '@/hooks/useToast'
 
 const saveRondaLibreScores = vi.fn(async () => ({ error: null as unknown }))
 vi.mock('@/lib/data/ronda-libre-scores', () => ({
@@ -160,5 +161,25 @@ describe('useGrupoScoreSave — lo pendiente sale al dejar la pantalla', () => {
     expect(result.current.saveStatus).toBe('idle')
     expect(result.current.pendienteDeEnvio).toBe(false)
     expect(result.current.guardados).toBe(1)
+  })
+
+  it('lanza con la cola ya vacía (rechazo firme apartado, el aviso revienta): `hasUnsaved` baja, sin «Enviando…» pegado', async () => {
+    saveRondaLibreScores.mockResolvedValue({ error: { code: 'P0004' } })
+    vi.mocked(addToast).mockImplementationOnce(() => { throw new Error('boom') })
+    const { result } = montar()
+    act(() => { result.current.handleScoreChange('p1', 9, 1) })
+    expect(result.current.hasUnsaved).toBe(true)
+    await act(async () => { await result.current.enviarYa().catch(() => {}) })
+    expect(leerPendientes('ABC')).toEqual({})
+    expect(result.current.saveStatus).toBe('idle')
+    expect(result.current.hasUnsaved).toBe(false)
+  })
+
+  it('lanza a mitad del envío con golpes aún en la cola: `hasUnsaved` sigue arriba', async () => {
+    saveRondaLibreScores.mockRejectedValue(new Error('boom'))
+    const { result } = montar()
+    act(() => { result.current.handleScoreChange('p1', 9, 1) })
+    await act(async () => { await result.current.enviarYa().catch(() => {}) })
+    expect(result.current.hasUnsaved).toBe(true)
   })
 })
