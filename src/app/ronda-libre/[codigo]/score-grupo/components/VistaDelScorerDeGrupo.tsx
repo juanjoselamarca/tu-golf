@@ -25,7 +25,7 @@ import { PlayerScoreCard } from './PlayerScoreCard'
 import { PieDelScorerGrupo } from './PieDelScorerGrupo'
 import { DiscardRoundModal } from './DiscardRoundModal'
 import { ConexionScorerBanner } from './ConexionScorerBanner'
-import { BarraDeGuardado } from './BarraDeGuardado'
+import { EstadoDelGuardado } from './EstadoDelGuardado'
 import { ElegirEquipo } from './ElegirEquipo'
 import { EquiposDeOtroCelular } from './EquiposDeOtroCelular'
 import { DejarEsteEquipo } from './DejarEsteEquipo'
@@ -57,7 +57,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
   const router = useRouter()
   const {
     codigo, ronda, loading, loadError, eleccion, anotador, conexion, tarjeta, pendienteDeEnvio, sesionPerdida, rondaCerrada,
-    holeData, maxThru, saveStatus, currentHole, setCurrentHole, modoLabel, anotadorNombre, totalHoles,
+    holeData, maxThru, saveStatus, hasUnsaved, currentHole, setCurrentHole, modoLabel, anotadorNombre, totalHoles,
     conPuntosEspeciales, timba, conPestanas, pestana, setPestana, esTimba, esSkins, enTablaEnVivo,
     teamEquipos, equiposDeOtroCelular, torneo, parMap, holeDataMap, playerHcp, playerDisplayHcp,
     finalizing, cerrando, congelada, repintando, marcarInteraccion, retiro, nav, ordenHoyos, currentHoleIdx, isLastHole,
@@ -111,8 +111,6 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
     <div className="scorer-pantalla" style={{ background: theme.bg, height: '100dvh', overflow: 'hidden', display: 'flex', flexDirection: 'column', userSelect: 'none' }}>
 
 
-      <BarraDeGuardado estado={saveStatus} />
-
       <GrupoScorerHeader
         currentHole={currentHole}
         modoLabel={modoLabel}
@@ -122,6 +120,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
         totalHoles={totalHoles}
         onExit={() => router.push(`/ronda-libre/${codigo}`)}
         theme={theme}
+        estadoDeGuardado={<EstadoDelGuardado estado={saveStatus} sinEnviar={pendienteDeEnvio} porEnviar={hasUnsaved} />}
       />
 
       {conPuntosEspeciales && <AvisoMarcasRechazadas lineas={timba.lineasRechazadas} onEntendido={timba.marcas.descartarRechazadas} />}

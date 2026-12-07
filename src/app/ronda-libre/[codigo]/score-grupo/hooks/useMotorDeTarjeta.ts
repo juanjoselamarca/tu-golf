@@ -238,7 +238,7 @@ export function useMotorDeTarjeta(codigo: string, opciones: OpcionesDelMotor = {
 
   return {
     codigo, ronda, loading, loadError, eleccion, anotador, conexion, tarjeta, pendienteDeEnvio, sesionPerdida, rondaCerrada,
-    holeData, maxThru, saveStatus, currentHole, setCurrentHole, modoLabel, anotadorNombre, totalHoles,
+    holeData, maxThru, saveStatus, hasUnsaved, currentHole, setCurrentHole, modoLabel, anotadorNombre, totalHoles,
     conPuntosEspeciales, timba, conPestanas, pestana, setPestana, esTimba, esSkins, enTablaEnVivo,
     teamEquipos, equiposDeOtroCelular, torneo, parMap, holeDataMap, playerHcp, playerDisplayHcp,
     finalizing, cerrando, congelada, repintando, marcarInteraccion, retiro, nav, ordenHoyos, currentHoleIdx, isLastHole,

@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 import { nombreCortoDeLaCancha } from '@/golf/courses/course-name'
 
@@ -12,10 +13,12 @@ interface GrupoScorerHeaderProps {
   totalHoles: number
   onExit: () => void
   theme: ScorerTheme
+  /** El ícono de guardado (`EstadoDelGuardado`), entre el hoyo y THRU. */
+  estadoDeGuardado?: ReactNode
 }
 
 /** Header 48px del scorer de grupo (con identidad del anotador) + barra de progreso. */
-export function GrupoScorerHeader({ currentHole, modoLabel, courseName, anotadorNombre, maxThru, totalHoles, onExit, theme }: GrupoScorerHeaderProps) {
+export function GrupoScorerHeader({ currentHole, modoLabel, courseName, anotadorNombre, maxThru, totalHoles, onExit, theme, estadoDeGuardado }: GrupoScorerHeaderProps) {
   return (
     <>
       <header style={{
@@ -73,6 +76,7 @@ export function GrupoScorerHeader({ currentHole, modoLabel, courseName, anotador
             )}
           </div>
         </div>
+        {estadoDeGuardado}
         <div style={{ textAlign: 'right', minWidth: '60px' }}>
           <div style={{ fontSize: '10px', color: theme.textFaint, letterSpacing: '0.04em' }}>THRU</div>
           <div style={{ fontSize: '14px', fontWeight: 700, color: theme.goldText }}>{maxThru}/{totalHoles}</div>

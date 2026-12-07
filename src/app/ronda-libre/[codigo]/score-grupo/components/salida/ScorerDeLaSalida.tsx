@@ -26,7 +26,7 @@ import { GrupoScorerHeader } from '../GrupoScorerHeader'
 import { HoleProgressRow } from '../HoleProgressRow'
 import { GrupoHoleInfoRow } from '../GrupoHoleInfoRow'
 import { GrupoNavBar } from '../GrupoNavBar'
-import { BarraDeGuardado } from '../BarraDeGuardado'
+import { EstadoDelGuardado } from '../EstadoDelGuardado'
 import { LeyendaDeGolpes } from '../copa/FilaDeJugadorDelMatch'
 import { ConexionScorerBanner } from '../ConexionScorerBanner'
 import { DETALLE_RETIRO_TORNEO } from '../RetiroEnLaTarjeta'
@@ -187,7 +187,6 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
 
   return (
     <div className="scorer-pantalla" style={{ background: theme.bg, height: '100dvh', overflow: 'hidden', display: 'flex', flexDirection: 'column', userSelect: 'none' }}>
-      <BarraDeGuardado estado={peorGuardado} />
 
       <GrupoScorerHeader
         currentHole={hoyo}
@@ -198,6 +197,7 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
         totalHoles={guia.totalHoles}
         onExit={() => router.push(`/ronda-libre/${ancla}`)}
         theme={theme}
+        estadoDeGuardado={<EstadoDelGuardado estado={peorGuardado} sinEnviar={motores.some(m => m.pendienteDeEnvio)} porEnviar={motores.some(m => m.hasUnsaved)} />}
       />
 
       <div style={{ padding: '8px 8px 0' }}>
