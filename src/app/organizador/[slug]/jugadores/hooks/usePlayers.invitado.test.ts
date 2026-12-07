@@ -44,3 +44,25 @@ describe('usePlayers.inscribirGuest · tee', () => {
     expect(toast.showError).toHaveBeenCalledWith('Error al inscribir', 'Ese tee no es de la cancha del torneo. Elige otro.')
   })
 })
+
+// LB Open: el jugador CON cuenta también lleva su tee (antes quedaba «Elegir tee»).
+describe('usePlayers.inscribirPlayer · tee', () => {
+  async function inscribirConCuenta(teeId: string | null, respuesta: object) {
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => respuesta })
+    const { result } = renderHook(() => usePlayers({ tournament: { id: 'T', slug: 's' } as never, categories: [], initialPlayers: [] }))
+    await act(() => result.current.inscribirPlayer({ id: 'u1', name: 'Cata' } as never, teeId, '', vi.fn()))
+    return JSON.parse(fetchMock.mock.calls[0][1].body)
+  }
+
+  it('manda el tee tocado; sin tocar no manda nada', async () => {
+    expect(await inscribirConCuenta('t-rojo-d', { ok: true })).toMatchObject({ mode: 'registered', userId: 'u1', teeId: 't-rojo-d' })
+    fetchMock.mockClear()
+    expect(await inscribirConCuenta(null, { ok: true })).not.toHaveProperty('teeId')
+  })
+
+  it('inscrito sin su tee: avisa', async () => {
+    await inscribirConCuenta('t-rojo-d', { ok: true, teeSinGuardar: true })
+    expect(toast.showWarning).toHaveBeenCalledWith('Jugador inscrito sin su tee', expect.stringContaining('Cata quedó inscrito'), { duration: 12_000 })
+    expect(toast.showSuccess).not.toHaveBeenCalled()
+  })
+})

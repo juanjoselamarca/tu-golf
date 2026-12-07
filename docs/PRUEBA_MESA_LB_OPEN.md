@@ -43,8 +43,11 @@ Nuevo torneo → **«Evento de dos formatos»** → nombre «PRUEBA LB Open».
 
 ## Etapa 1 — Inscripción
 
-B, C, D y E se inscriben desde el link con el índice y el tee de su personaje; A inscribe a los demás.
-✅ Pasa si: el HCP se ve **a 18 hoyos** (nunca partido en 2) y las damas quedan en Rojo DAMAS.
+Como el jueves (decisión 4-dic): **A inscribe a todos** desde el panel, «Agregar jugador», con índice, tee y lado.
+B, C, D y E van «Con cuenta» (buscando su nombre); el resto «Sin cuenta». No usar «Varios»: no pide tee ni lado.
+En el Padre-Hijo se vuelve a agregar a cada uno (no se traen del Ryder).
+✅ Pasa si: cada inscrito muestra su tee (ninguno «Elegir tee», tampoco los con cuenta), el HCP se ve **a 18 hoyos**
+(nunca partido en 2) y las damas quedan en «Rojo · Damas».
 
 ## Etapa 2 — Armado (A)
 

@@ -106,3 +106,34 @@ describe('POST players · tee del invitado', () => {
     expect(captureError).toHaveBeenCalledWith(teeError, expect.objectContaining({ context: 'api.organizador.players.tee' }))
   })
 })
+
+// LB Open (simulación 6-dic): el jugador CON cuenta quedaba sin tee porque la ruta descartaba el teeId en 'registered'.
+describe('POST players · tee del jugador con cuenta', () => {
+  const USER = '44444444-4444-4444-8444-444444444444'
+  const altaConCuenta = (extra: object) => POST(
+    { json: async () => ({ mode: 'registered', userId: USER, ...extra }) } as unknown as NextRequest,
+    { params: Promise.resolve({ slug: 's' }) },
+  )
+
+  it('válido: inscribe y guarda el tee', async () => {
+    const res = await altaConCuenta({ teeId: TEE })
+    expect(await res.json()).toEqual({ ok: true, playerId: 'p1' })
+    expect(pasos).toEqual(['alta', ['players', { tee_id: TEE }]])
+  })
+
+  it('de otra cancha: 400 y no inscribe', async () => {
+    tee = { data: { course_id: 'c9' }, error: null }
+    expect((await altaConCuenta({ teeId: TEE })).status).toBe(400)
+    expect(pasos).toEqual([])
+  })
+
+  it('sin tee: inscribe sin tocarlo', async () => {
+    expect((await altaConCuenta({})).status).toBe(200)
+    expect(pasos).toEqual(['alta'])
+  })
+
+  it('falla al escribir el tee: queda inscrito con aviso', async () => {
+    teeError = { message: 'timeout' }
+    expect(await (await altaConCuenta({ teeId: TEE })).json()).toEqual({ ok: true, playerId: 'p1', teeSinGuardar: true })
+  })
+})

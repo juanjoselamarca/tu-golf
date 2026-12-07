@@ -66,6 +66,7 @@ test('LB Open: inscripción por el comité', async ({ browser }) => {
   const slugs = [ryder, ph].map((u) => u.split('/organizador/')[1].split('/')[0])
   const { data: ts } = await admin.from('tournaments').select('id, slug, name, hcp_calc_mode, course_id').in('slug', slugs)
   const filas: string[] = []
+  const malTee: string[] = []
   for (const t of ts ?? []) {
     const { data: cats } = await admin.from('categories').select('id, name').eq('tournament_id', t.id)
     const { data: pls } = await admin.from('players').select('*, profiles:user_id(name)').eq('tournament_id', t.id)
@@ -77,6 +78,9 @@ test('LB Open: inscripción por el comité', async ({ browser }) => {
       const nombre = x.player_name ?? x.profiles?.name ?? '?'
       const fila = `${t.name.includes('Ryder') ? 'RY' : 'PH'} | ${nombre} | user=${x.user_id ? 'sí' : 'no'} | lado=${cats?.find((c) => c.id === x.category_id)?.name ?? '-'} | idx=${x.handicap_at_registration ?? '-'} | tee=${tee ? `${tee.nombre}${tee.course_id === LEONES_DAMAS ? ' (DAMAS)' : ''} ${tee.rating}/${tee.slope}` : 'SIN TEE'}`
       filas.push(fila)
+      // Nadie sin tee y cada dama en la carta de DAMAS (el bug del 6-dic: los con cuenta quedaban «Elegir tee»).
+      const dama = TODOS.find((j) => j.nombre === nombre)?.genero === 'F'
+      if (!tee || (dama && tee.course_id !== LEONES_DAMAS)) malTee.push(`${t.name}: ${nombre}`)
     }
     if (pls?.[0]) b.log(`columnas players: ${Object.keys(pls[0]).join(',')}`)
   }
@@ -84,6 +88,7 @@ test('LB Open: inscripción por el comité', async ({ browser }) => {
   b.log('--- medidas ---\n' + medidas.map((m) => `${m.torneo} ${m.clave} ${m.modo} toques=${m.toques} ${(m.ms / 1000).toFixed(1)}s ${m.ok ? 'OK' : 'FALLÓ'} ${m.nota ?? ''}`).join('\n'))
   b.volcar()
   await ctx.close()
+  expect(malTee, 'inscritos sin tee o dama fuera de la carta de damas').toEqual([])
   expect(medidas.filter((m) => !m.ok).map((m) => `${m.torneo}:${m.clave}`)).toEqual([])
 })
 
