@@ -123,4 +123,70 @@ describe('GroupsSection', () => {
     expect(screen.getByText('Aún no hay inscritos. Agrégalos en la pestaña Inscritos.')).toBeTruthy()
     expect(screen.queryByText(/Todos los inscritos/)).toBeNull()
   })
+
+  it('copa: cada card ofrece lo que le da `delGrupo` (solo el otro equipo), no la lista entera', () => {
+    const sinGrupo = [
+      { equipo: 'Team Junior', jugadores: [{ id: 'j1', nombre: 'Toño' }] },
+      { equipo: 'Team Senior', jugadores: [{ id: 's1', nombre: 'Don Jorge' }] },
+    ]
+    const delGrupo = (g: { id: string }) => (g.id === '2' ? [sinGrupo[1]] : sinGrupo)
+    const asignacion = { sinGrupo, delGrupo, onAsignar: vi.fn(async () => {}) } as unknown as Props['asignacion']
+    render(<GroupsSection {...props({ groups: [grupo('2', null, ['a']), grupo('4', null, [])], capacidadDelGrupo: 2, asignacion })} />)
+    const del2 = screen.getByLabelText('Agregar jugador a Match 2') as HTMLSelectElement
+    expect([...del2.querySelectorAll('optgroup')].map((o) => o.label)).toEqual(['Team Senior'])
+    const del4 = screen.getByLabelText('Agregar jugador a Match 4') as HTMLSelectElement
+    expect([...del4.querySelectorAll('optgroup')].map((o) => o.label)).toEqual(['Team Junior', 'Team Senior'])
+  })
+
+  it('copa: si solo quedan del mismo equipo, lo dice en vez de ofrecerlos', () => {
+    const sinGrupo = [{ equipo: 'Team Junior', jugadores: [{ id: 'j1', nombre: 'Toño' }] }]
+    const asignacion = { sinGrupo, delGrupo: () => [], onAsignar: vi.fn(async () => {}) }
+    render(<GroupsSection {...props({ groups: [grupo('2', null, ['a'])], capacidadDelGrupo: 2, asignacion })} />)
+    expect(screen.queryByLabelText('Agregar jugador a Match 2')).toBeNull()
+    expect(screen.getByText('No quedan jugadores del otro equipo sin match.')).toBeTruthy()
+  })
+
+  it('Enter en el nombre crea el match (form); con el nombre vacío no', () => {
+    const onCreateGroup = vi.fn()
+    const { unmount } = render(<GroupsSection {...props({ newGroupName: 'Match 7', onCreateGroup })} />)
+    fireEvent.submit(screen.getByPlaceholderText('Ej: Match 1'))
+    expect(onCreateGroup).toHaveBeenCalledTimes(1)
+    unmount()
+    const vacio = vi.fn()
+    render(<GroupsSection {...props({ newGroupName: '  ', onCreateGroup: vacio })} />)
+    fireEvent.submit(screen.getByPlaceholderText('Ej: Match 1'))
+    expect(vacio).not.toHaveBeenCalled()
+  })
+
+  it('un pendiente en el match se marca «Pendiente»', () => {
+    render(<GroupsSection {...props({ groups: [grupo('1', null)], aprobados: new Set(['1-a']) })} />)
+    expect(screen.getAllByText('Pendiente')).toHaveLength(1)
+  })
+
+  it('el nombre del match va en su propia línea (encabezado), separado de la hora y el basurero', () => {
+    render(<GroupsSection {...props({ groups: [{ ...grupo('1', null), name: 'P1 Fernández-Valdivieso + Tomás' }] })} />)
+    const h = screen.getByRole('heading', { name: 'P1 Fernández-Valdivieso + Tomás' })
+    expect(h.contains(screen.getByLabelText('Eliminar match P1 Fernández-Valdivieso + Tomás'))).toBe(false)
+  })
+
+  it('el aviso de anotadores va fuera de la grilla de cards, con ícono de advertencia', () => {
+    render(<GroupsSection {...props()} />)
+    const aviso = screen.getByRole('status')
+    expect(aviso.querySelector('svg')).toBeTruthy()
+    expect(aviso.parentElement?.style.display).not.toBe('grid')
+  })
+
+  it('mientras se mueve a alguien, todas las cards esperan (agregar, sacar y eliminar)', async () => {
+    let soltar: () => void = () => {}
+    const onAsignar = vi.fn(() => new Promise<void>((r) => { soltar = r }))
+    const asignacion = { sinGrupo: [{ equipo: null, jugadores: [{ id: 'x', nombre: 'X' }] }], onAsignar }
+    render(<GroupsSection {...props({ groups: [grupo('1', null, ['a']), grupo('2', null, ['a'])], capacidadDelGrupo: 2, asignacion })} />)
+    fireEvent.change(screen.getByLabelText('Agregar jugador a Match 1'), { target: { value: 'x' } })
+    await waitFor(() => expect((screen.getByLabelText('Agregar jugador a Match 2') as HTMLSelectElement).disabled).toBe(true))
+    expect((screen.getByRole('button', { name: 'Sacar a J a de Match 2' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Eliminar match Match 2' }) as HTMLButtonElement).disabled).toBe(true)
+    soltar()
+    await waitFor(() => expect((screen.getByLabelText('Agregar jugador a Match 2') as HTMLSelectElement).disabled).toBe(false))
+  })
 })
+

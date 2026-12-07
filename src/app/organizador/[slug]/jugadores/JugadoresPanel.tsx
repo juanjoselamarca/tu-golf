@@ -348,7 +348,12 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
               }
               asignacion={
                 tournamentStatus !== 'closed' && !notaGruposFijos
-                  ? { sinGrupo: candidatosPorEquipo(players, groups), onAsignar: handleAssignPlayer }
+                  ? {
+                    sinGrupo: candidatosPorEquipo(players, groups),
+                    // Copa: el «Agregar jugador» de cada match ofrece solo el equipo que le falta.
+                    delGrupo: (g) => candidatosPorEquipo(players, groups, esCopa && lados ? { lados, grupo: g } : null),
+                    onAsignar: handleAssignPlayer,
+                  }
                   : null
               }
             />
