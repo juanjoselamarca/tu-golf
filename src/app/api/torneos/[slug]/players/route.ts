@@ -38,6 +38,8 @@ const bodySchema = z.discriminatedUnion('mode', [
   z.object({
     mode: z.literal('registered'),
     userId: z.string().uuid(),
+    /** Tee de salida elegido (LB Open: el comité lo elige también para el que tiene cuenta). Opcional, como el del invitado. */
+    teeId: z.string().nullable().optional(),
     categoryId: z.string().uuid().nullable().optional(),
     groupId: z.string().uuid().optional(),
     confirmado: z.boolean().optional(),
@@ -140,7 +142,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
   }
 
   // El tee se valida ANTES de inscribir: uno ajeno a la cancha no deja un inscrito a medias.
-  const teeId = body.mode === 'guest' ? body.teeId ?? null : null
+  const teeId = body.teeId ?? null
   if (teeId !== null) {
     let validacion: ValidacionDeTee
     try {
@@ -230,7 +232,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
     )
   }
 
-  // Antes de colocarlo en su grupo: la fila de su tarjeta nace con el tee resuelto. Si la escritura falla, el invitado
+  // Antes de colocarlo en su grupo: la fila de su tarjeta nace con el tee resuelto. Si la escritura falla, el jugador
   // YA está inscrito: se responde ok con `teeSinGuardar` (el panel avisa), nunca un error que invite a repetir el alta.
   let avisoDeTee: { teeSinGuardar?: true } = {}
   if (teeId !== null) {

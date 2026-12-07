@@ -111,7 +111,7 @@ export default defineConfig({
     // Crea sus propias cuentas y contextos (organizador, anotadores, espectadores), sin el storageState del e2e.
     {
       name: 'simulacion-lb',
-      testMatch: ['simulacion-lb-open.spec.ts', 'simulacion-lb-dia-dificil.spec.ts'],
+      testMatch: ['simulacion-lb-open.spec.ts', 'simulacion-lb-dia-dificil.spec.ts', 'simulacion-lb-inscripcion.spec.ts'],
       timeout: 60 * 60_000,
       use: {
         ...devices['Pixel 5'],
