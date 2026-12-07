@@ -127,7 +127,7 @@ describe('useHcpEditor', () => {
     expect(showWarning).not.toHaveBeenCalled()
   })
 
-  it.each(['55', '54.1', '-10.1', '-59', 'abc', '', '60'])(
+  it.each(['55', '54.1', '-10.1', '-59', '60'])(
     'WHS: rechaza %p sin tocar la base, con el mensaje canónico',
     async (texto) => {
       const { onSaved } = await editar(texto, {}, 12.4)
@@ -136,6 +136,13 @@ describe('useHcpEditor', () => {
       expect(showWarning).toHaveBeenCalledWith('Índice inválido', MENSAJE_INDICE_FUERA_DE_RANGO)
     },
   )
+
+  it.each(['abc', ''])('WHS: %p no es un número: no toca la base y dice cómo se escribe', async (texto) => {
+    const { onSaved } = await editar(texto, {}, 12.4)
+    expect(updatePlayerHandicap).not.toHaveBeenCalled()
+    expect(onSaved).not.toHaveBeenCalled()
+    expect(showWarning).toHaveBeenCalledWith('Índice inválido', 'Escribe un número (12.4, o +2 si es plus).')
+  })
 
   // Revisión del PR #720 (P2): en raw la columna guarda el COURSE HANDICAP, que
   // con slope 130 y CR−par +1,5 llega a 64 para un índice 54. Rechazarlo con
@@ -349,5 +356,20 @@ describe('useHcpEditor — dos casillas por jugador (índice y HCP)', () => {
     expect(updatePlayerHandicap).toHaveBeenCalledWith('s', 'p1', 12, 10, expect.anything())
     expect(result.current.campo).toBe('inscrito')
     expect(result.current.editValue).toBe('10.0')
+  })
+})
+
+// Ensayo LB Open (7-dic): editar el índice de alguien con «--» y escribir «12.0» dio «Índice inválido».
+describe('useHcpEditor — índice vacío («--»)', () => {
+  it.each(['12.0', '12,0', '--12.0', '—12,0', ' 12 '])('"%s" guarda 12', async (texto) => {
+    const { onSaved } = await editar(texto)
+    expect(showWarning).not.toHaveBeenCalled()
+    expect(onSaved).toHaveBeenCalledWith('p1', 12)
+  })
+
+  it('lo que no es número dice cómo se escribe, no un rango', async () => {
+    const { onSaved } = await editar('abc')
+    expect(onSaved).not.toHaveBeenCalled()
+    expect(showWarning).toHaveBeenCalledWith('Índice inválido', 'Escribe un número (12.4, o +2 si es plus).')
   })
 })

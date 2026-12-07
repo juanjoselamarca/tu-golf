@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
+  sinMarcaDeVacio,
+  parsearHandicap as parsearParaMarca,
   tieneUnDecimalComoMaximo,
   presentacionHandicapInscrito,
   leerCampoHandicap,
@@ -281,4 +283,22 @@ describe('presentacionHandicapInscrito', () => {
 describe('tieneUnDecimalComoMaximo (la columna es numeric(4,1))', () => {
   it.each([12, 12.4, -2, -2.5, 0, 54, 0.1, 36.3])('%s → sí', (v) => expect(tieneUnDecimalComoMaximo(v)).toBe(true))
   it.each([12.45, -2.25, 0.05, NaN, Infinity])('%s → no', (v) => expect(tieneUnDecimalComoMaximo(v)).toBe(false))
+})
+
+// Ensayo LB Open (7-dic): editar el índice de alguien con «--» y escribir «12.0» dio «Índice inválido».
+describe('sinMarcaDeVacio (solo la entrada; leer sigue siendo parsearHandicap)', () => {
+  it.each([
+    ['--12.0', 12], ['--12,0', 12], ['—12,5', 12.5], [' 12 ,4 ', 12.4], ['--+2', -2], ['12.0', 12], ['+2', -2],
+  ])('%j → %s', (texto, valor) => expect(parsearParaMarca(sinMarcaDeVacio(texto))).toBe(valor))
+
+  it('un guion suelto es un plus y no se toca («-2» y el «–» de algún teclado)', () => {
+    expect(sinMarcaDeVacio('-2')).toBe('-2')
+    expect(parsearParaMarca(sinMarcaDeVacio('-2'))).toBe(-2)
+    expect(sinMarcaDeVacio('–2')).toBe('–2')
+  })
+
+  it('la marca sola queda vacía', () => {
+    expect(sinMarcaDeVacio('--')).toBe('')
+    expect(sinMarcaDeVacio('—')).toBe('')
+  })
 })

@@ -76,15 +76,18 @@ export function courseDataDeInscripcion(
   return { slope: course.slope_rating, courseRating: course.course_rating, par: course.par_total ?? 72 }
 }
 
+/** Lo que se ve donde no hay handicap ni índice («--»). */
+export const MARCA_SIN_HANDICAP = '--'
+
 /**
  * Cómo se MUESTRA un handicap o índice: los plus con signo "+" (−2 → "+2"),
  * nunca en negativo. Un "-2" a la vista invita a "corregirlo" a 2 y mueve el
  * neto 4 golpes. Sin dato → "--". Los decimales se muestran como vienen.
  */
 export function formatearHandicap(v: number | string | null | undefined): string {
-  if (v == null || v === '') return '--'
+  if (v == null || v === '') return MARCA_SIN_HANDICAP
   const n = typeof v === 'number' ? v : Number(v)
-  if (!Number.isFinite(n)) return '--'
+  if (!Number.isFinite(n)) return MARCA_SIN_HANDICAP
   return n < 0 ? `+${String(-n)}` : String(n)
 }
 
@@ -188,6 +191,19 @@ export const PLACEHOLDER_CAMPO_HANDICAP = 'Ej: 18.5 o +2'
  * aviso si se escribe mal.
  */
 export const PLACEHOLDER_CAMPO_HANDICAP_ANGOSTO = 'ej. 18'
+
+/**
+ * Lo tipeado en una casilla que mostraba «--», sin esa marca ni espacios. Ensayo LB Open (7-dic): editar el índice
+ * de alguien con «--» y escribir «12.0» dio «Índice inválido». La marca nunca es parte del número (un plus se
+ * escribe con UN signo) y el iPhone convierte «--» en «—» (puntuación inteligente): las dos se quitan del inicio.
+ * Ojo: «---2» queda «-2» (plus 2), igual que si la marca no estuviera.
+ * Solo la entrada; leer el número sigue siendo `parsearHandicap`.
+ */
+export function sinMarcaDeVacio(texto: string): string {
+  // «--» (MARCA_SIN_HANDICAP) o «—» (U+2014, lo que el iPhone hace de «--») al inicio. Un guion suelto («-2») o el
+  // «–» (U+2013, que algún teclado da como menos) NO se tocan: pueden ser un plus y quitarlos movería 4 golpes.
+  return texto.replace(/\s+/g, '').replace(/^(?:--|—)+/, '')
+}
 
 /** Texto inicial de un campo de hándicap a partir del valor guardado: un plus (−2) se ve "+2". */
 export function textoCampoHandicap(v: number | null | undefined): string {
