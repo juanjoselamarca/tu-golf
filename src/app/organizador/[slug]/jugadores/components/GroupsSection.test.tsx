@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { GroupsSection } from './GroupsSection'
 
 type Props = Parameters<typeof GroupsSection>[0]
@@ -71,5 +71,56 @@ describe('GroupsSection', () => {
     render(<GroupsSection {...props({ esMatchPlay: false, isTeam: true })} />)
     expect(screen.getByRole('button', { name: 'Crear equipo' })).toBeTruthy()
     expect(screen.getByLabelText('Equipos por salida')).toBeTruthy()
+  })
+
+  it('cada match se llena desde su card: agregar por equipo y sacar (Ryder 07-dic: no se podía llenar ninguno)', async () => {
+    const onAsignar = vi.fn(async () => {})
+    const sinGrupo = [
+      { equipo: 'Team Junior', jugadores: [{ id: 'j1', nombre: 'Toño' }] },
+      { equipo: 'Team Senior', jugadores: [{ id: 's1', nombre: 'Don Jorge' }] },
+    ]
+    render(<GroupsSection {...props({ asignacion: { sinGrupo, onAsignar } })} />)
+    const select = screen.getByLabelText('Agregar jugador a Match 4') as HTMLSelectElement
+    expect([...select.querySelectorAll('optgroup')].map((o) => o.label)).toEqual(['Team Junior', 'Team Senior'])
+    fireEvent.change(select, { target: { value: 's1' } })
+    await waitFor(() => expect(onAsignar).toHaveBeenCalledWith('s1', '4'))
+    fireEvent.click(screen.getByRole('button', { name: 'Sacar a J a de Match 1' }))
+    await waitFor(() => expect(onAsignar).toHaveBeenCalledWith('1-a', ''))
+  })
+
+  it('sin nadie por asignar no ofrece el selector; y sin asignación (grupos fijos) no se mueve a nadie', () => {
+    const { unmount } = render(<GroupsSection {...props({ asignacion: { sinGrupo: [], onAsignar: vi.fn(async () => {}) } })} />)
+    expect(screen.queryByLabelText('Agregar jugador a Match 4')).toBeNull()
+    expect(screen.getByText('Todos los inscritos ya tienen match.')).toBeTruthy()
+    unmount()
+    render(<GroupsSection {...props()} />)
+    expect(screen.queryByLabelText(/Agregar jugador a/)).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Sacar a/ })).toBeNull()
+  })
+
+  it('un match lleno (2) no ofrece a nadie más; uno con un jugador sí', () => {
+    const asignacion = { sinGrupo: [{ equipo: null, jugadores: [{ id: 'x', nombre: 'X' }] }], onAsignar: vi.fn(async () => {}) }
+    render(<GroupsSection {...props({ groups: [grupo('1', null), grupo('2', null, ['a'])], capacidadDelGrupo: 2, asignacion })} />)
+    expect(screen.queryByLabelText('Agregar jugador a Match 1')).toBeNull()
+    expect(screen.getByLabelText('Agregar jugador a Match 2')).toBeTruthy()
+  })
+
+  it('un pendiente no llena el match: cuenta solo los aprobados, como el inicio', () => {
+    const asignacion = { sinGrupo: [{ equipo: null, jugadores: [{ id: 'x', nombre: 'X' }] }], onAsignar: vi.fn(async () => {}) }
+    render(<GroupsSection {...props({ groups: [grupo('1', null)], aprobados: new Set(['1-a', 'x']), capacidadDelGrupo: 2, asignacion })} />)
+    expect(screen.getByLabelText('Agregar jugador a Match 1')).toBeTruthy()
+  })
+
+  it('el tope es el del formato (scramble hasta 4), no el tamaño configurado del equipo', () => {
+    const asignacion = { sinGrupo: [{ equipo: null, jugadores: [{ id: 'x', nombre: 'X' }] }], onAsignar: vi.fn(async () => {}) }
+    render(<GroupsSection {...props({ esMatchPlay: false, isTeam: true, teamSize: 2, capacidadDelGrupo: 4, groups: [grupo('1', null)], asignacion })} />)
+    expect(screen.getByLabelText(/^Agregar jugador a /)).toBeTruthy()
+  })
+
+  it('sin ningún aprobado no dice «todos tienen match»: manda a inscribir', () => {
+    const asignacion = { sinGrupo: [], onAsignar: vi.fn(async () => {}) }
+    render(<GroupsSection {...props({ groups: [grupo('1', null, [])], aprobados: new Set(), asignacion })} />)
+    expect(screen.getByText('Aún no hay inscritos. Agrégalos en la pestaña Inscritos.')).toBeTruthy()
+    expect(screen.queryByText(/Todos los inscritos/)).toBeNull()
   })
 })

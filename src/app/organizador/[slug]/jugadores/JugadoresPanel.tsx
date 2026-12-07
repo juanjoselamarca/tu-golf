@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, type CSSProperties } from 'react'
-import { useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { quitarUnionPendienteDeLaUrl, unionPendienteDeLaUrl } from '@/lib/dos-formatos-cliente'
 import { leerCampoHandicap } from '@/golf/handicap-index-range'
 import { captureError } from '@/lib/error-tracking'
@@ -12,6 +12,7 @@ import { useProfileSearch } from './hooks/useProfileSearch'
 import { usePlayers } from './hooks/usePlayers'
 import { useGroups, NOTA_GRUPOS_FIJOS } from './hooks/useGroups'
 import { desinscribir } from './hooks/desinscribir'
+import { candidatosPorEquipo } from './hooks/candidatosPorEquipo'
 import { useRefrescoDelCierre } from './hooks/useRefrescoDelCierre'
 import { useTournamentLifecycle } from './hooks/useTournamentLifecycle'
 import { TournamentInvitationCard } from './components/TournamentInvitationCard'
@@ -35,12 +36,13 @@ import { TournamentActionsBar } from './components/TournamentActionsBar'
 import { AccionesDeGestion } from './components/AccionesDeGestion'
 import { playerGenderOf, resolvePlayerTee } from '@/golf/courses/resolve-player-tee'
 import { inscritoAprobado, torneoSinEmpezar } from '@/golf/tournament-status'
+import { maxJugadoresDelGrupo } from '@/golf/torneo/gestion-en-juego'
 import { usePestanaDelPanel } from './hooks/usePestanaDelPanel'
 import { PestanasDelPanel, idDelPanelDePestana, idDeLaPestana } from './components/PestanasDelPanel'
 import { EncabezadoDelPanel } from './components/EncabezadoDelPanel'
 import { EnlaceDelPanel, PasoSinContenido } from './components/PiezasDelPaso'
 import { RevisarEIniciarSheet } from './components/RevisarEIniciarSheet'
-import { useHojaDeInicio } from './hooks/useHojaDeInicio'
+import { errorDeLecturaDeInicio, TEXTO_TEES_SIN_LEER, useHojaDeInicio } from './hooks/useHojaDeInicio'
 import { useAnotadorDeGrupos } from './hooks/useAnotadorDeGrupos'
 import { useHoyosDelTorneo } from './hooks/useHoyosDelTorneo'
 import { ResumenDelTorneo } from './components/ResumenDelTorneo'
@@ -54,7 +56,6 @@ import type { Tournament, Category, Player } from './types'
 import { isTeamFormat } from './types'
 
 /** Sin los tees no hay HCP ni lista de inicio: lo dicen el panel y la hoja, con las mismas palabras. */
-const TEXTO_TEES_SIN_LEER = 'No se pudieron leer los tees de la cancha.'
 
 export type { Player } from './types'
 
@@ -75,6 +76,15 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   // A qué equipo/categoría entra el alta (antes fijo en la primera: en el Ryder todo invitado quedaba Junior).
   const [selectedCat, setSelectedCat] = useState(categories[0]?.id || '')
   const [tournamentStatus, setTournamentStatus] = useState(tournament.status)
+  // Al volver con «atrás» el navegador restaura la página guardada (torneo, estado y equipos de su primera carga):
+  // al montar se piden los datos frescos al servidor y el estado sigue al que llega. Los inscritos se releen en
+  // `usePlayers` (07-dic: el panel quedó en «0 inscritos» tras volver de la Hoja de salida).
+  const router = useRouter()
+  useEffect(() => {
+    router.refresh()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  useEffect(() => { setTournamentStatus(tournament.status) }, [tournament.status])
   const { pestana, irA } = usePestanaDelPanel(tournamentStatus)
   // Recién creado desde «Evento de dos formatos» sin alcanzar a unirse: la tarjeta lo avisa con la unión lista.
   const unionPendiente = unionPendienteDeLaUrl(useSearchParams())
@@ -121,7 +131,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   const handleDescalificar = disqualifyPlayer
 
   const {
-    groups, gruposCargados, gruposFijos, notaGruposFijos, newGroupName, setNewGroupName, newGroupTeeTime, setNewGroupTeeTime,
+    groups, gruposCargados, errorAlCargarGrupos, gruposFijos, notaGruposFijos, newGroupName, setNewGroupName, newGroupTeeTime, setNewGroupTeeTime,
     creatingGroup, teeStartTime, setTeeStartTime, teeInterval, setTeeInterval,
     generatingTees, fetchGroups, handleCreateGroup, handleDeleteGroup, handleSetTeeTime, gruposPorSalida, setGruposPorSalida,
     handleGenerateTeeTimes, handleAssignPlayer, getPlayerGroupId,
@@ -330,9 +340,15 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
               notaGruposFijos={notaGruposFijos}
               isTeam={teamFormat}
               teamSize={teamSize}
+              capacidadDelGrupo={maxJugadoresDelGrupo(resolveFormatoJuego(tournament))}
               handicapDeParejas={
                 isSharedBallFormat(resolveFormatoJuego(tournament))
                   ? { ...handicapDeParejas, editable: parejasActivas }
+                  : null
+              }
+              asignacion={
+                tournamentStatus !== 'closed' && !notaGruposFijos
+                  ? { sinGrupo: candidatosPorEquipo(players, groups), onAsignar: handleAssignPlayer }
                   : null
               }
             />
@@ -434,7 +450,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
         lista={hojaDeInicio.lista}
         ocupado={starting || preparandoInicio}
         onElegir={(paso) => { hojaDeInicio.cerrar(); irA(paso) }}
-        errorDeLectura={tees.errorAlCargar ? { texto: TEXTO_TEES_SIN_LEER, onReintentar: tees.reintentar } : null}
+        errorDeLectura={errorDeLecturaDeInicio({ tees: tees.errorAlCargar, grupos: errorAlCargarGrupos, reintentarTees: tees.reintentar, reintentarGrupos: () => { void fetchGroups() } })}
         onIniciar={() => { void handleStartTournament(hojaDeInicio.lista?.sinIndiceIds ?? [], hojaDeInicio.cerrar) }}
       />
 

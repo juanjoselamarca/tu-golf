@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { useToast } from '@/hooks/useToast'
 import { useConfirmModal } from '@/hooks/useConfirmModal'
@@ -27,16 +27,29 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
   const [players, setPlayers] = useState<Player[]>(initialPlayers)
   const [loading, setLoading] = useState(false)
 
+  // Solo cuenta la última lectura pedida: la del montaje no puede pisar una posterior (alta, cambio de tee).
+  const lecturaVigente = useRef(0)
   const fetchPlayers = async () => {
+    const lectura = ++lecturaVigente.current
     try {
-      setPlayers(await listInscritosDelPanel<Player>(createClient(), tournament.id))
+      const lista = await listInscritosDelPanel<Player>(createClient(), tournament.id)
+      if (lectura === lecturaVigente.current) setPlayers(lista)
     } catch (err) {
+      if (lectura !== lecturaVigente.current) return
       // Antes un error de lectura vaciaba la lista ("0 jugadores"). Se conserva
       // la última lista buena y se avisa.
       void captureError(err, { context: 'organizador-jugadores.listar', level: 'warning', meta: { tournamentId: tournament.id } })
       showError('No se pudo actualizar', 'No pudimos recargar la lista de jugadores. Recarga la página.')
     }
   }
+
+  // Al montar se relee siempre. La lista del servidor puede ser vieja: al volver con «atrás» (p. ej. desde la
+  // Hoja de salida) el navegador restaura la página guardada, con los inscritos de su primera carga. Juanjo,
+  // 07-dic: inscribió 12, fue a la hoja, volvió y el panel mostró «0 inscritos» y no pudo armar los matches.
+  useEffect(() => {
+    void fetchPlayers()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tournament.id])
 
   /**
    * Mapea la respuesta de error del endpoint de inscripción a un toast. El cupo

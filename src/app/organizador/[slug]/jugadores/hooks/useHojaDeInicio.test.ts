@@ -1,6 +1,6 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { renderHook } from '@testing-library/react'
-import { idsSinTee, useHojaDeInicio } from './useHojaDeInicio'
+import { idsSinTee, useHojaDeInicio, errorDeLecturaDeInicio, TEXTO_GRUPOS_SIN_LEER, TEXTO_TEES_SIN_LEER, TEXTO_TEES_Y_GRUPOS_SIN_LEER } from './useHojaDeInicio'
 import type { PlayerRow } from '@/lib/data/tournaments/players'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 import type { Player, Tournament, TournamentGroup } from '../types'
@@ -44,5 +44,28 @@ describe('useHojaDeInicio', () => {
     const { result } = renderHook(() => useHojaDeInicio({ tournament: torneo, players: jugadores, groups: grupos, gruposCargados: true, courseTees: [], teesCargados: true, categorias: [] }))
     expect(result.current.lista?.motivo).toBeNull()
     expect(result.current.lista?.resumen).toBe('2 jugadores · 1 match')
+  })
+})
+
+describe('errorDeLecturaDeInicio (revisión #1010: la hoja no queda en «Revisando…»)', () => {
+  const tees = vi.fn(); const grupos = vi.fn()
+  it('sin errores no hay aviso', () => {
+    expect(errorDeLecturaDeInicio({ tees: false, grupos: false, reintentarTees: tees, reintentarGrupos: grupos })).toBeNull()
+  })
+  it('solo grupos: lo dice y reintenta los grupos', () => {
+    const e = errorDeLecturaDeInicio({ tees: false, grupos: true, reintentarTees: tees, reintentarGrupos: grupos })
+    expect(e?.texto).toBe(TEXTO_GRUPOS_SIN_LEER)
+    tees.mockClear(); grupos.mockClear(); e?.onReintentar()
+    expect(grupos).toHaveBeenCalledOnce(); expect(tees).not.toHaveBeenCalled()
+  })
+  it('solo tees: lo dice y reintenta los tees', () => {
+    const e = errorDeLecturaDeInicio({ tees: true, grupos: false, reintentarTees: tees, reintentarGrupos: grupos })
+    expect(e?.texto).toBe(TEXTO_TEES_SIN_LEER)
+  })
+  it('los dos: un solo «Reintentar» relee ambos', () => {
+    const e = errorDeLecturaDeInicio({ tees: true, grupos: true, reintentarTees: tees, reintentarGrupos: grupos })
+    expect(e?.texto).toBe(TEXTO_TEES_Y_GRUPOS_SIN_LEER)
+    tees.mockClear(); grupos.mockClear(); e?.onReintentar()
+    expect(tees).toHaveBeenCalledOnce(); expect(grupos).toHaveBeenCalledOnce()
   })
 })
