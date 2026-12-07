@@ -73,4 +73,15 @@ describe('PuntajeDeLaCopaVista', () => {
     expect(screen.getByText('El puntaje personalizado todavía no está disponible.')).toBeTruthy()
     expect((screen.getByRole('switch') as HTMLButtonElement).disabled).toBe(true)
   })
+
+  // DESIGN.md §4: piso 13 px. La línea del bloqueo y la de «no disponible» iban en 12 px (QA 7-dic).
+  it('las líneas de ayuda van a 13 px o más', () => {
+    const { unmount } = render(<PuntajeDeLaCopaVista copa={copa({ encendido: true })} />)
+    const bloqueo = screen.getByText('Se bloquea al empezar el primer match')
+    expect(parseFloat(bloqueo.style.fontSize)).toBeGreaterThanOrEqual(13)
+    unmount()
+    render(<PuntajeDeLaCopaVista copa={copa({ disponible: false })} />)
+    const noDisponible = screen.getByText('El puntaje personalizado todavía no está disponible.')
+    expect(parseFloat(noDisponible.style.fontSize)).toBeGreaterThanOrEqual(13)
+  })
 })

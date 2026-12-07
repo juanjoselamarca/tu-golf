@@ -33,6 +33,15 @@ describe('AnotadorDelGrupoCampo', () => {
     expect(screen.getByRole('alert').textContent).toBe('Elige a alguien de esta salida para poder iniciar.')
   })
 
+  // DESIGN.md §4: piso 13 px. El comité elige al anotador en la cancha, al sol (QA 7-dic: iban en 12 px).
+  it('el rótulo «Anota» y el aviso van a 13 px o más', () => {
+    render(<AnotadorDelGrupoCampo {...props({ anotadorUserId: 'u-z', nombreDelElegido: 'Zoe' })} />)
+    const rotulo = select().closest('label') as HTMLElement
+    for (const el of [rotulo, screen.getByRole('alert')]) {
+      expect(parseFloat(el.style.fontSize), el.textContent ?? '').toBeGreaterThanOrEqual(13)
+    }
+  })
+
   it('mientras otro grupo se guarda, espera', () => {
     render(<AnotadorDelGrupoCampo {...props({ enEspera: true })} />)
     expect(select().disabled).toBe(true)

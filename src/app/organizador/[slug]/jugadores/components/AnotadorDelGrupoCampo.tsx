@@ -20,7 +20,7 @@ interface Props {
 export function AnotadorDelGrupoCampo({ grupoId, nombre, anotadorUserId, candidatos, nombreDelElegido, guardando, enEspera, onElegir }: Props) {
   const fuera = anotadorUserId != null && !candidatos.some((c) => c.userId === anotadorUserId)
   return (
-    <label style={{ display: 'block', marginTop: '10px', fontSize: '12px', color: 'var(--text-2)' }}>
+    <label style={{ display: 'block', marginTop: '10px', fontSize: '13px', color: 'var(--text-2)' }}>
       Anota
       <select
         aria-label={`Quién anota ${nombre}`}
@@ -38,7 +38,7 @@ export function AnotadorDelGrupoCampo({ grupoId, nombre, anotadorUserId, candida
         {fuera && <option value={anotadorUserId}>{nombreDelElegido ?? 'Alguien'} · {COPY_NO_SALE_CON_EL_GRUPO}</option>}
       </select>
       {fuera && (
-        <span role="alert" style={{ display: 'block', marginTop: '6px', fontSize: '12px', color: 'var(--error-fg)' }}>
+        <span role="alert" style={{ display: 'block', marginTop: '6px', fontSize: '13px', color: 'var(--error-fg)' }}>
           Elige a alguien de esta salida para poder iniciar.
         </span>
       )}

@@ -153,13 +153,13 @@ export function PuntajeDeLaCopaVista({ copa }: { copa: ValorEnCopa }) {
       )}
 
       {disponible ? (
-        <p style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--text-2)', margin: '12px 0 0' }}>
+        <p style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', color: 'var(--text-2)', margin: '12px 0 0' }}>
           {bloqueado && <Candado />}
           {/* Bloqueada: en pasado y con el mismo texto que el rechazo del servidor (una fuente). */}
           {bloqueado ? MENSAJE_VALOR_EN_COPA.bloqueado : COPY_PUNTAJE.bloqueo}
         </p>
       ) : (
-        <p style={{ fontSize: '12px', color: 'var(--text-2)', margin: '12px 0 0' }}>{COPY_PUNTAJE.noDisponible}</p>
+        <p style={{ fontSize: '13px', color: 'var(--text-2)', margin: '12px 0 0' }}>{COPY_PUNTAJE.noDisponible}</p>
       )}
       {error && (
         <p role="alert" style={{ fontSize: '13px', color: 'var(--error-fg)', margin: '8px 0 0' }}>{error}</p>
