@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react'
 
-import { scoreChipStyle, scoreFgVar } from '@/lib/score-tokens'
+import { scoreChipStyle } from '@/lib/score-tokens'
 import { formatearHandicap } from '@/golf/handicap-index-range'
 import { teePlayerEnHoyo, type TotalesBolaCompartida } from '@/golf/formats'
 import { formatVsPar } from '@/golf/share/vs-par'
@@ -108,6 +108,7 @@ export function SharedBallTeamCard({
         <CabeceraEnLaSalida
           nombre={equipo.nombre} integrantes={integrantes} accion={accion}
           resultado={tot && tot.holesPlayed > 0 ? vsParPrincipal : null}
+          etiquetaDelResultado={esNeto ? 'Neto' : 'Gross'}
           chip={conChipDeHcp ? <ChipDeHandicap nombre={equipo.nombre} handicap={hcpQueSeMuestra} falta={faltaHcp} onTocar={onHandicap} theme={theme} grande /> : null}
           theme={theme}
         >
@@ -157,7 +158,8 @@ export function SharedBallTeamCard({
           <div style={{ textAlign: 'right', flexShrink: 0 }}>
             <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'flex-end', gap: '6px' }}>
               {esNeto && <span style={{ fontSize: '10px', color: theme.textFaint, fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase' as const }}>Neto</span>}
-              <span style={{ fontSize: '13px', fontWeight: 700, color: scoreFgVar(vsParPrincipal), fontFamily: '"DM Mono", monospace' }}>{formatVsPar(vsParPrincipal)}</span>
+              {/* El total en --text: los colores de resultado viven solo en ScoreSymbol (DESIGN §13); el signo ya dice el sentido. */}
+              <span style={{ fontSize: '13px', fontWeight: 700, color: theme.text, fontFamily: '"DM Mono", monospace' }}>{formatVsPar(vsParPrincipal)}</span>
             </div>
             <div style={{ fontSize: '11px', color: theme.textMuted, fontFamily: '"DM Mono", monospace', marginTop: '2px' }}>
               {esNeto ? `Gross ${formatVsPar(tot.overUnderGross)} · ${tot.totalGross}` : tot.totalGross}
@@ -237,12 +239,14 @@ export function anclaDeDrives(equipoId: string): string {
  * Cabecera de la pareja en el anotador de la salida (diseño v26): a la izquierda el nombre del equipo (grande, una
  * línea) con su acción («Se retiró») y los nombres de pila; a la derecha cómo va (neto, o gross si no hay neto) y el HCP.
  */
-function CabeceraEnLaSalida({ nombre, integrantes, accion, resultado, chip, theme, children }: {
+function CabeceraEnLaSalida({ nombre, integrantes, accion, resultado, etiquetaDelResultado, chip, theme, children }: {
   nombre: string
   integrantes: readonly string[]
   accion?: ReactNode
   /** Contra el par (`formatVsPar`); null = todavía sin hoyos jugados. */
   resultado: number | null
+  /** Qué es el resultado: «Neto» o «Gross» (sin rótulo, «−1» y «E» no decían si eran neto; revisión UX LB Open A3). */
+  etiquetaDelResultado: 'Neto' | 'Gross'
   /** El chip del hándicap (`ChipDeHandicap`), ya formateado. */
   chip: ReactNode
   theme: ScorerTheme
@@ -268,8 +272,14 @@ function CabeceraEnLaSalida({ nombre, integrantes, accion, resultado, chip, them
       </div>
       <div style={{ textAlign: 'right', flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
         {resultado != null && (
-          <span style={{ fontSize: '20px', fontWeight: 700, lineHeight: 1.2, color: scoreFgVar(resultado), fontFamily: '"DM Mono", monospace' }}>
-            {formatVsPar(resultado)}
+          // En --text, no en celeste / azul: los colores de resultado viven solo en ScoreSymbol (DESIGN §13).
+          <span data-testid="resultado-de-la-pareja" style={{ display: 'inline-flex', alignItems: 'baseline', gap: '6px' }}>
+            <span style={{ fontSize: '13px', fontWeight: 600, color: theme.textMuted, letterSpacing: '0.04em', textTransform: 'uppercase' as const }}>
+              {etiquetaDelResultado}
+            </span>
+            <span style={{ fontSize: '20px', fontWeight: 700, lineHeight: 1.2, color: theme.text, fontFamily: '"DM Mono", monospace' }}>
+              {formatVsPar(resultado)}
+            </span>
           </span>
         )}
         {chip}
