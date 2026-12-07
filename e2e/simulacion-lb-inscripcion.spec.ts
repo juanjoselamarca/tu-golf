@@ -69,7 +69,8 @@ test('LB Open: inscripción por el comité', async ({ browser }) => {
   const malTee: string[] = []
   for (const t of ts ?? []) {
     const { data: cats } = await admin.from('categories').select('id, name').eq('tournament_id', t.id)
-    const { data: pls } = await admin.from('players').select('*, profiles:user_id(name)').eq('tournament_id', t.id)
+    const { data: pls, error: errPls } = await admin.from('players').select('*, profiles:user_id(name)').eq('tournament_id', t.id)
+    if (errPls) throw new Error(`no se pudieron leer los inscritos de ${t.name}: ${errPls.message}`)
     const { data: tees } = await admin.from('course_tees').select('id, nombre, course_id, rating, slope')
       .in('id', (pls ?? []).map((x) => x.tee_id).filter(Boolean))
     b.log(`[${t.name}] hcp_calc_mode=${t.hcp_calc_mode} course=${t.course_id} jugadores=${pls?.length}`)
@@ -79,8 +80,8 @@ test('LB Open: inscripción por el comité', async ({ browser }) => {
       const fila = `${t.name.includes('Ryder') ? 'RY' : 'PH'} | ${nombre} | user=${x.user_id ? 'sí' : 'no'} | lado=${cats?.find((c) => c.id === x.category_id)?.name ?? '-'} | idx=${x.handicap_at_registration ?? '-'} | tee=${tee ? `${tee.nombre}${tee.course_id === LEONES_DAMAS ? ' (DAMAS)' : ''} ${tee.rating}/${tee.slope}` : 'SIN TEE'}`
       filas.push(fila)
       // Nadie sin tee y cada dama en la carta de DAMAS (el bug del 6-dic: los con cuenta quedaban «Elegir tee»).
-      const dama = TODOS.find((j) => j.nombre === nombre)?.genero === 'F'
-      if (!tee || (dama && tee.course_id !== LEONES_DAMAS)) malTee.push(`${t.name}: ${nombre}`)
+      const delGuion = TODOS.find((j) => j.nombre === nombre)
+      if (!delGuion || !tee || (delGuion.genero === 'F' && tee.course_id !== LEONES_DAMAS)) malTee.push(`${t.name}: ${nombre}`)
     }
     if (pls?.[0]) b.log(`columnas players: ${Object.keys(pls[0]).join(',')}`)
   }
@@ -88,7 +89,9 @@ test('LB Open: inscripción por el comité', async ({ browser }) => {
   b.log('--- medidas ---\n' + medidas.map((m) => `${m.torneo} ${m.clave} ${m.modo} toques=${m.toques} ${(m.ms / 1000).toFixed(1)}s ${m.ok ? 'OK' : 'FALLÓ'} ${m.nota ?? ''}`).join('\n'))
   b.volcar()
   await ctx.close()
-  expect(malTee, 'inscritos sin tee o dama fuera de la carta de damas').toEqual([])
+  // Sin esto el expect de abajo pasaría en vacío si la lectura falla: 12 del Ryder + 16 del Padre-Hijo.
+  expect(filas, 'filas leídas de la base').toHaveLength(28)
+  expect(malTee, 'inscritos sin tee, fuera del guion o dama fuera de la carta de damas').toEqual([])
   expect(medidas.filter((m) => !m.ok).map((m) => `${m.torneo}:${m.clave}`)).toEqual([])
 })
 
