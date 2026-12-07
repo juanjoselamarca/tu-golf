@@ -116,6 +116,8 @@ test('Padre-Hijo: dos parejas en una salida por el 10 — cada golpe a su pareja
   await expect.poll(() => estadoDeLaRonda(tA.rondaId), { timeout: 20_000, message: 'la tarjeta de la pareja A queda cerrada' }).toBe('finalizada')
   expect(await estadoDeLaRonda(tB.rondaId), 'cerrar la pareja A no cierra la B').toBe('en_curso')
   await expect(page.getByRole('region', { name: `${PAREJA_A}: Finalizada` })).toContainText('Tarjeta finalizada.')
+  await expect(page.getByRole('region', { name: `${PAREJA_B}: Finalizada` })).toHaveCount(0)
+  await expect(cardB.getByRole('button', { name: '+', exact: true }), 'la pareja B sigue anotable en la pantalla').toBeEnabled()
   expect([tA.codigo, tB.codigo].map(c => `/ronda-libre/${c}/score-grupo`), 'finalizar una pareja no saca al anotador de la salida')
     .toContain(new URL(page.url()).pathname)
 
