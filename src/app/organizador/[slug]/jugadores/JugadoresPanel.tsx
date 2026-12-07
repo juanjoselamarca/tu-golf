@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, type CSSProperties } from 'react'
-import { useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { quitarUnionPendienteDeLaUrl, unionPendienteDeLaUrl } from '@/lib/dos-formatos-cliente'
 import { leerCampoHandicap } from '@/golf/handicap-index-range'
 import { captureError } from '@/lib/error-tracking'
@@ -76,6 +76,15 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   // A qué equipo/categoría entra el alta (antes fijo en la primera: en el Ryder todo invitado quedaba Junior).
   const [selectedCat, setSelectedCat] = useState(categories[0]?.id || '')
   const [tournamentStatus, setTournamentStatus] = useState(tournament.status)
+  // Al volver con «atrás» el navegador restaura la página guardada (torneo, estado y equipos de su primera carga):
+  // al montar se piden los datos frescos al servidor y el estado sigue al que llega. Los inscritos se releen en
+  // `usePlayers` (07-dic: el panel quedó en «0 inscritos» tras volver de la Hoja de salida).
+  const router = useRouter()
+  useEffect(() => {
+    router.refresh()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  useEffect(() => { setTournamentStatus(tournament.status) }, [tournament.status])
   const { pestana, irA } = usePestanaDelPanel(tournamentStatus)
   // Recién creado desde «Evento de dos formatos» sin alcanzar a unirse: la tarjeta lo avisa con la unión lista.
   const unionPendiente = unionPendienteDeLaUrl(useSearchParams())
