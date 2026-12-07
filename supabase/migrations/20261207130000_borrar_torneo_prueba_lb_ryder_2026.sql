@@ -15,6 +15,8 @@
 --   · Los borradores que lo publicaron (tournament_id o pending_tournament_id, este último sin FK).
 --   · round_watchers de esos 3 códigos (sin FK; 0 el 7-dic).
 --   · taiger_sessions: se desvinculan, nunca se borran (FK NO ACTION; 0 el 7-dic).
+--   No toca torneos_dos_formatos (CASCADE): 0 filas con este torneo el 7-dic, y una guarda lo exige. Tampoco hay
+--   ronda_equipos ni golpes tardíos en las tarjetas.
 --   Ninguna otra columna sin FK cita el torneo o las tarjetas (information_schema, 7-dic): solo los slug/codigo propios.
 --
 -- Triggers: grupos_fijos_* solo frenan a anon/authenticated (la migración corre como postgres); las tarjetas no son
@@ -22,7 +24,8 @@
 --
 -- Si algo cambió desde la medición (alguien jugó, guardó la ronda en su historial, se sumó gente), NO borra nada y deja
 -- un NOTICE: un RAISE EXCEPTION trabaría el workflow migraciones-prod y las migraciones siguientes antes del 10-dic.
--- El caso se mira a mano tras promover (consulta de LB-37). Idempotente: sin el torneo (base de pruebas, 2ª corrida),
+-- Tras promover se confirma con un SELECT de solo lectura que el torneo y las 3 tarjetas ya no existen (no basta el
+-- log): si una guarda la saltó, queda registrada como aplicada y hace falta una migración nueva. Idempotente: sin el torneo (base de pruebas, 2ª corrida),
 -- no hace nada. Vuelta atrás: respaldo completo del 7-dic (rollback/20261207_borrar_torneo_prueba_lb_ryder_2026_rollback.sql).
 
 DO $$
@@ -70,7 +73,11 @@ BEGIN
          FROM public.ronda_libre_jugadores WHERE ronda_id = ANY (v_tarjetas) AND user_id IS NOT NULL) <> v_cuentas THEN
     v_motivo := 'los jugadores con cuenta de las tarjetas no son los 5 medidos';
   ELSIF EXISTS (SELECT 1 FROM public.ronda_libre_jugadores
-                WHERE ronda_id = ANY (v_tarjetas) AND (created_at >= v_corte OR updated_at >= v_corte)) THEN
+                WHERE ronda_id = ANY (v_tarjetas) AND (created_at >= v_corte OR updated_at >= v_corte))
+     OR EXISTS (SELECT 1 FROM public.ronda_equipos
+                WHERE ronda_id = ANY (v_tarjetas) AND (created_at >= v_corte OR updated_at >= v_corte))
+     OR EXISTS (SELECT 1 FROM public.ronda_libre_golpes_tardios
+                WHERE ronda_id = ANY (v_tarjetas) AND llego_at >= v_corte) THEN
     v_motivo := 'hay golpes o jugadores nuevos en las tarjetas desde el 7-dic';
   ELSIF EXISTS (SELECT 1 FROM public.historical_rounds hr
                 WHERE hr.metadata->>'ronda_libre_jugador_id' IN
@@ -80,6 +87,9 @@ BEGIN
     v_motivo := 'una ronda del historial viene de este torneo o sus tarjetas';
   ELSIF EXISTS (SELECT 1 FROM public.plan_outcomes WHERE ronda_libre_id = ANY (v_tarjetas)) THEN
     v_motivo := 'plan_outcomes cita las tarjetas (su CHECK no admite dejarlo en NULL)';
+  ELSIF EXISTS (SELECT 1 FROM public.torneos_dos_formatos
+                WHERE torneo_primero = v_torneo OR torneo_segundo = v_torneo) THEN
+    v_motivo := 'el torneo está vinculado a un evento de dos formatos (la cascada borraría la portada)';
   END IF;
 
   IF v_motivo IS NOT NULL THEN
