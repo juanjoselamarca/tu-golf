@@ -22,8 +22,34 @@ const estiloSecundario: CSSProperties = {
   border: '1px solid var(--brand-on-bg)',
   cursor: 'pointer',
   transition: 'all 200ms',
-  flex: '1 1 0',
+  // Base = su texto (no 0): a 390 px «Abrir inscripciones» + «Iniciar torneo · 6» caben en una línea cada uno y se
+  // reparten lo que sobra; solo bajo ~340 px el texto se parte, antes que cortarse.
+  flex: '1 1 auto',
   minWidth: 0,
+}
+
+/** «Hoja de salida» / «Ver scoring» con el torneo en juego: mismo ancho, ocupan la fila (LB-32). */
+const estiloFilaEnJuego: CSSProperties = {
+  fontWeight: 600,
+  fontSize: '15px',
+  lineHeight: 1.25,
+  padding: '12px 14px',
+  minHeight: '48px',
+  borderRadius: '8px',
+  cursor: 'pointer',
+  transition: 'all 200ms',
+  flex: '1 1 0%',
+  minWidth: 0,
+}
+
+/** Texto visible del botón de iniciar (LB-32: «Iniciar torneo (6 jugadores)» se partía en dos líneas a 390 px). */
+export function textoIniciarTorneo(aprobados: number): string {
+  return `Iniciar torneo · ${aprobados}`
+}
+
+/** Nombre accesible: contiene el texto visible (WCAG 2.5.3) y dice qué es el número. */
+export function nombreIniciarTorneo(aprobados: number): string {
+  return `${textoIniciarTorneo(aprobados)} jugador${aprobados !== 1 ? 'es' : ''}`
 }
 
 interface Props {
@@ -122,42 +148,20 @@ export function TournamentActionsBar({
 
       {tournamentStatus === 'in_progress' && (
         <>
-          <button
-            onClick={() => router.push(`/organizador/${slug}/salida`)}
-            style={{
-              background: 'rgba(196,153,42,0.12)',
-              color: 'var(--brand-on-bg)',
-              fontWeight: 600,
-              fontSize: '14px',
-              padding: '14px 20px',
-              borderRadius: '8px',
-              border: '1px solid var(--border-md)',
-              cursor: 'pointer',
-              transition: 'all 200ms',
-              whiteSpace: 'nowrap',
-              flexShrink: 0,
-            }}
-          >
-            Hoja de salida
-          </button>
-          <button
-            onClick={() => router.push(`/organizador/${slug}/scoring`)}
-            style={{
-              background: 'var(--brand)',
-              color: '#1a1a2e',
-              fontWeight: 700,
-              fontSize: '16px',
-              padding: '14px 30px',
-              borderRadius: '8px',
-              border: 'none',
-              cursor: 'pointer',
-              transition: 'all 200ms',
-              whiteSpace: 'nowrap',
-              flexShrink: 0,
-            }}
-          >
-            Ver scoring
-          </button>
+          <div data-fila-en-juego style={{ display: 'flex', gap: '10px', width: '100%', maxWidth: '640px' }}>
+            <button
+              onClick={() => router.push(`/organizador/${slug}/salida`)}
+              style={{ ...estiloFilaEnJuego, background: 'transparent', color: 'var(--brand-on-bg)', border: '1px solid var(--brand-on-bg)' }}
+            >
+              Hoja de salida
+            </button>
+            <button
+              onClick={() => router.push(`/organizador/${slug}/scoring`)}
+              style={{ ...estiloFilaEnJuego, background: 'var(--brand)', color: '#070d18', fontWeight: 700, border: 'none' }}
+            >
+              Ver scoring
+            </button>
+          </div>
           {allRoundsClosed && (
             <button
               onClick={onClose}
@@ -254,13 +258,13 @@ function BotonIniciar({ playersCount, starting, preparando, onStart }: {
         border: 'none',
         cursor: ocupado ? 'not-allowed' : 'pointer',
         transition: 'all 200ms',
-        // Comparte la fila con la acción secundaria: en 390 px el texto puede
-        // partirse en dos líneas antes que empujar la barra a dos filas.
-        flex: '1.3 1 0',
+        // Comparte la fila con la acción secundaria y se queda con algo más de lo que sobra.
+        flex: '1.3 1 auto',
         minWidth: 0,
       }}
+      aria-label={ocupado ? undefined : nombreIniciarTorneo(playersCount)}
     >
-      {preparando ? 'Preparando...' : starting ? 'Iniciando...' : `Iniciar torneo (${playersCount} jugador${playersCount !== 1 ? 'es' : ''})`}
+      {preparando ? 'Preparando...' : starting ? 'Iniciando...' : textoIniciarTorneo(playersCount)}
     </button>
   )
 }

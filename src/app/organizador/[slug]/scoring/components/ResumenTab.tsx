@@ -11,7 +11,6 @@ import type { ScoringPlayer } from '@/lib/data/tournaments/scoring'
 import type { UseResumenBoardReturn } from '../hooks/useResumenBoard'
 import type { UseHcpEditorReturn } from '../hooks/useHcpEditor'
 import { CeldaHandicapInscrito } from '../../components/CeldaHandicapInscrito'
-import Link from 'next/link'
 
 interface ResumenTabProps {
   board: UseResumenBoardReturn
@@ -92,10 +91,8 @@ export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode, porGrupos = 
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       {porGrupos && (
         <div style={{ ...CARD_STYLE, textAlign: 'left', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-          <span style={{ fontSize: '14px', color: 'var(--text-2)' }}>Los resultados se ven en el leaderboard del torneo.</span>
-          <Link href={`/torneo/${porGrupos.slug}`} style={{ display: 'inline-flex', alignItems: 'center', minHeight: '44px', padding: '0 18px', borderRadius: '10px', fontSize: '15px', fontWeight: 600, color: 'var(--brand-on-bg)', border: '1px solid var(--surface-border)', textDecoration: 'none' }}>
-            Ver leaderboard
-          </Link>
+          {/* Sin link propio: el acceso al leaderboard es uno, «Leaderboard ↗» de la cabecera (LB-31). */}
+          <span style={{ fontSize: '14px', color: 'var(--text-2)' }}>Los resultados se ven en el leaderboard del torneo (arriba, «Leaderboard ↗»).</span>
         </div>
       )}
       {/* Stats cards — números del MISMO motor que el board público */}

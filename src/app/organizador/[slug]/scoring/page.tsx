@@ -234,7 +234,7 @@ export default function ScoringPage() {
 
         {activeTab === 'scoring' && sinScores !== 'no_empezo' && porGrupos && grupos.lectura.estado === 'listo' && (
           <>
-            <TarjetasDeGrupo tarjetas={grupos.lectura.tarjetas} slug={tournament.slug} userId={grupos.lectura.userId} onCambiarAnotador={cambioDeAnotador.abrir}
+            <TarjetasDeGrupo tarjetas={grupos.lectura.tarjetas} userId={grupos.lectura.userId} onCambiarAnotador={cambioDeAnotador.abrir}
               // Reabrir UNA tarjeta solo con el torneo en juego; cerrado, primero se reabre el torneo (reopenTarjetaAction).
               onReabrir={tournament.status === 'in_progress' ? reabrirTarjeta.abrir : undefined}
             />

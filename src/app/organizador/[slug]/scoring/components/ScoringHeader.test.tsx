@@ -62,3 +62,36 @@ describe('ScoringHeader · rechazos de otras tarjetas', () => {
     expect(onConfirmar).not.toHaveBeenCalled()
   })
 })
+
+// LB-31 (qa-design 5-dic, 390 px): «● En curso» se partía junto al título, los links iban en 12 px y < 44 px, y el
+// leaderboard tenía dos accesos (cabecera + cuerpo).
+describe('ScoringHeader · cabecera a 390 px (LB-31)', () => {
+  const props = { ...base, saving: false, lastAction: accion, onUndo: vi.fn() }
+
+  it('el h1 lleva solo el nombre: estado y deshacer van fuera del título', () => {
+    render(<ScoringHeader {...props} />)
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Copa')
+    const estado = screen.getByText(/En curso/)
+    expect(estado.closest('h1')).toBeNull()
+    expect(estado.style.whiteSpace).toBe('nowrap')
+  })
+
+  it('los links de navegación miden 44 px de alto y van en 13 px o más', () => {
+    render(<ScoringHeader {...props} />)
+    const nav = screen.getByRole('navigation', { name: 'Navegación del torneo' })
+    const links = Array.from(nav.querySelectorAll('a'))
+    expect(links.map((a) => a.textContent)).toEqual(['← Dashboard', 'Jugadores', 'Salida', 'Leaderboard ↗'])
+    for (const a of links) {
+      expect(parseInt(a.style.minHeight)).toBeGreaterThanOrEqual(44)
+      expect(parseInt(a.style.fontSize)).toBeGreaterThanOrEqual(13)
+    }
+  })
+
+  it('un solo acceso al leaderboard, al público del torneo y en pestaña nueva', () => {
+    render(<ScoringHeader {...props} />)
+    const links = screen.getAllByRole('link', { name: /leaderboard/i })
+    expect(links).toHaveLength(1)
+    expect(links[0].getAttribute('href')).toBe('/torneo/copa')
+    expect(links[0].getAttribute('target')).toBe('_blank')
+  })
+})

@@ -50,19 +50,23 @@ export function ScoringHeader({
   const badge = badgeDelStatusEscrito(status, 'organizer')
   const enCurso = torneoAceptaScores(status)
   return (
-    <div style={{ background: 'var(--card-bg)', borderBottom: '1px solid var(--border-md)', padding: '20px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+    <div style={{ background: 'var(--card-bg)', borderBottom: '1px solid var(--border-md)', padding: '20px 24px' }}>
       <div>
-        <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: '24px', color: 'var(--text)', margin: '0 0 6px', display: 'flex', alignItems: 'center', gap: '12px' }}>
+        {/* El h1 lleva solo el nombre; estado, ronda y deshacer van en su fila (LB-31: a 390 px «● En curso» se
+            partía en dos líneas al lado del título, y el nombre accesible del h1 arrastraba «Deshacer hoyo N»). */}
+        <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: '24px', color: 'var(--text)', margin: '0 0 8px', overflowWrap: 'anywhere' }}>
           {name}
-          <span style={{ fontSize: '12px', fontFamily: 'DM Sans, sans-serif', background: badge.bg, color: badge.fg, border: '1px solid currentColor', padding: '3px 10px', borderRadius: '20px', animation: enCurso ? 'pulse 2s infinite' : undefined }}>
+        </h1>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 12px', marginBottom: '8px' }}>
+          <span style={{ fontSize: '13px', fontFamily: 'DM Sans, sans-serif', background: badge.bg, color: badge.fg, border: '1px solid currentColor', padding: '3px 10px', borderRadius: '20px', whiteSpace: 'nowrap', animation: enCurso ? 'pulse 2s infinite' : undefined }}>
             {enCurso ? '● ' : ''}{badge.label}
           </span>
           {isMultiRound && (
-            <span style={{ fontSize: '12px', fontFamily: 'DM Sans, sans-serif', background: 'rgba(196,153,42,0.12)', color: 'var(--brand-on-bg)', border: '1px solid rgba(196,153,42,0.3)', padding: '3px 10px', borderRadius: '20px' }}>
+            <span style={{ fontSize: '13px', fontFamily: 'DM Sans, sans-serif', background: 'rgba(196,153,42,0.12)', color: 'var(--brand-on-bg)', border: '1px solid rgba(196,153,42,0.3)', padding: '3px 10px', borderRadius: '20px', whiteSpace: 'nowrap' }}>
               R{activeRoundNum}/{totalRounds}
             </span>
           )}
-          {saving && <span style={{ fontSize: '12px', color: 'var(--text-2)', fontFamily: 'DM Sans, sans-serif' }}>Guardando...</span>}
+          {saving && <span style={{ fontSize: '13px', color: 'var(--text-2)', fontFamily: 'DM Sans, sans-serif' }}>Guardando...</span>}
           {/* Visible también con un guardado en vuelo: deshacer es una edición más del hoyo y sale detrás. */}
           {lastAction && (
             <button
@@ -73,7 +77,7 @@ export function ScoringHeader({
               Deshacer hoyo {lastAction.hole}
             </button>
           )}
-        </h1>
+        </div>
         {/* 16 px entre Reintentar y Descartar, también si Descartar baja de fila: un toque errado no descarta. */}
         <div role="status" aria-live="polite" style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', alignItems: 'flex-start', marginBottom: avisoPendientes ? '8px' : 0 }}>
           {avisoPendientes && (
@@ -92,22 +96,26 @@ export function ScoringHeader({
             <BotonDescartarOtras key={descartarOtras.detalle} detalle={descartarOtras.detalle} onConfirmar={descartarOtras.onConfirmar} />
           )}
         </div>
-        <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
-          <Link href="/dashboard" style={{ color: 'var(--text-2)', fontSize: '12px', textDecoration: 'none' }}>← Dashboard</Link>
-          <Link href={`/organizador/${slug}/jugadores`} style={{ color: 'var(--text-2)', fontSize: '12px', textDecoration: 'none' }}>Jugadores</Link>
-          <Link href={`/organizador/${slug}/salida`} style={{ color: 'var(--text-2)', fontSize: '12px', textDecoration: 'none' }}>Salida</Link>
-        </div>
+        {/* Navegación: cada link mide 44 px de alto y va en 14 px (LB-31: iban en 12 px y < 44 px). El acceso al
+            leaderboard es UNO y vive acá, en todas las pestañas y formatos: el cuerpo ya no lo repite. */}
+        <nav aria-label="Navegación del torneo" style={{ display: 'flex', flexWrap: 'wrap', columnGap: '4px', alignItems: 'center', marginLeft: '-10px' }}>
+          <Link href="/dashboard" style={LINK_NAV}>← Dashboard</Link>
+          <Link href={`/organizador/${slug}/jugadores`} style={LINK_NAV}>Jugadores</Link>
+          <Link href={`/organizador/${slug}/salida`} style={LINK_NAV}>Salida</Link>
+          <Link href={`/torneo/${slug}`} target="_blank" style={{ ...LINK_NAV, color: 'var(--brand-on-bg)', fontWeight: 600 }}>
+            Leaderboard ↗
+          </Link>
+        </nav>
       </div>
-      <Link
-        href={`/torneo/${slug}`}
-        target="_blank"
-        style={{ background: 'rgba(196,153,42,0.12)', color: 'var(--brand-on-bg)', border: '1px solid rgba(196,153,42,0.3)', padding: '8px 16px', borderRadius: '8px', fontSize: '13px', textDecoration: 'none', fontWeight: 500 }}
-      >
-        Ver leaderboard público →
-      </Link>
     </div>
   )
 }
+
+/** Link de la fila de navegación: área de toque de 44 px; el padding lateral la ensancha sin correr el texto. */
+const LINK_NAV = {
+  display: 'inline-flex', alignItems: 'center', minHeight: '44px', padding: '0 10px',
+  color: 'var(--text-2)', fontSize: '14px', textDecoration: 'none',
+} as const
 
 /** Plazo del segundo toque de "Descartar": pasado, el botón vuelve a su texto y hay que empezar de nuevo. */
 export const PLAZO_CONFIRMAR_DESCARTE_MS = 4_000

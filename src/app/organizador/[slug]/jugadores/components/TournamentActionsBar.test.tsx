@@ -4,7 +4,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 
-import { TournamentActionsBar } from './TournamentActionsBar'
+import { TournamentActionsBar, textoIniciarTorneo, nombreIniciarTorneo } from './TournamentActionsBar'
 import { SITE_URL } from '@/lib/site-url'
 
 // LB Open (02-dic): con la portada del «Torneo dos formatos» ya compartible, «Compartir link» de la barra copiaba
@@ -41,5 +41,41 @@ describe('TournamentActionsBar · Compartir link', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Compartir link' }))
     await waitFor(() => expect(prompt).toHaveBeenCalledWith('Copia el link del evento:', `${SITE_URL}/evento/lb-open`))
     prompt.mockRestore()
+  })
+})
+
+// LB-32 (qa-design 5-dic, 390 px): «Iniciar torneo (6 jugadores)» se partía en dos líneas y, en juego, «Hoja de
+// salida» y «Ver scoring» quedaban centrados con anchos distintos.
+describe('TournamentActionsBar · barra a 390 px (LB-32)', () => {
+  it('el botón dice «Iniciar torneo · N» y su nombre accesible dice qué es N', () => {
+    expect(textoIniciarTorneo(6)).toBe('Iniciar torneo · 6')
+    render(<TournamentActionsBar {...props} playersCount={6} />)
+    const boton = screen.getByRole('button', { name: 'Iniciar torneo · 6 jugadores' })
+    expect(boton.textContent).toBe('Iniciar torneo · 6')
+    expect(parseInt(boton.style.minHeight)).toBeGreaterThanOrEqual(44)
+  })
+
+  it('con un aprobado, singular', () => {
+    expect(nombreIniciarTorneo(1)).toBe('Iniciar torneo · 1 jugador')
+  })
+
+  it('preparando: el nombre es el texto visible', () => {
+    render(<TournamentActionsBar {...props} preparandoInicio />)
+    expect(screen.getByRole('button', { name: 'Preparando...' })).toBeTruthy()
+  })
+
+  it('en juego: «Hoja de salida» y «Ver scoring» comparten la fila con el mismo ancho y 48 px de alto', () => {
+    render(<TournamentActionsBar {...props} tournamentStatus="in_progress" />)
+    const salida = screen.getByRole('button', { name: 'Hoja de salida' })
+    const scoring = screen.getByRole('button', { name: 'Ver scoring' })
+    expect(salida.parentElement).toBe(scoring.parentElement)
+    expect(salida.parentElement?.style.width).toBe('100%')
+    for (const b of [salida, scoring]) {
+      // Misma base 0 y mismo crecimiento = mismo ancho, sea cual sea el texto.
+      expect(b.style.flexGrow).toBe('1')
+      expect(b.style.flexBasis).toBe('0%')
+      expect(parseInt(b.style.minHeight)).toBeGreaterThanOrEqual(44)
+    }
+    expect(screen.queryByRole('button', { name: 'Cerrar torneo' })).toBeNull()
   })
 })

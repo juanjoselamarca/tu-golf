@@ -15,18 +15,18 @@ const base: TarjetaDeGrupo = {
 
 describe('TarjetasDeGrupo (panel del organizador en torneo por grupos)', () => {
   it('la tarjeta en curso lleva al scorer del grupo, con la hora de salida en Chile', () => {
-    render(<TarjetasDeGrupo tarjetas={[base]} slug="lb-open" userId={ORGANIZADOR} />)
+    render(<TarjetasDeGrupo tarjetas={[base]} userId={ORGANIZADOR} />)
     expect(screen.getByRole('link', { name: 'Anotar' }).getAttribute('href')).toBe('/ronda-libre/ABC123/score-grupo')
     expect(screen.getByText(/08:30/)).toBeTruthy()
     expect(screen.getByText('Juan · Pedro')).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Ver leaderboard' }).getAttribute('href')).toBe('/torneo/lb-open')
+    // LB-31: el leaderboard se abre desde la cabecera; el cuerpo no lo repite.
+    expect(screen.queryByRole('link', { name: /leaderboard/i })).toBeNull()
   })
 
   it('la tarjeta cerrada se mira, no se anota; sin tarjeta no hay botón', () => {
     render(
       <TarjetasDeGrupo
         tarjetas={[{ ...base, cerrada: true }, { ...base, grupoId: 'g2', nombre: 'Grupo 2', codigo: null, rondaId: null }]}
-        slug="lb-open"
         userId={ORGANIZADOR}
       />,
     )
@@ -37,7 +37,7 @@ describe('TarjetasDeGrupo (panel del organizador en torneo por grupos)', () => {
 
   it('match play con otro anotador: no ofrece un Anotar que rebota; dice quién anota', () => {
     const ryder = { ...base, formatoJuego: 'match_play', adminMode: true, anotador: { userId: 'u-juan', nombre: 'Juan' } }
-    render(<TarjetasDeGrupo tarjetas={[ryder]} slug="lb-open" userId={ORGANIZADOR} />)
+    render(<TarjetasDeGrupo tarjetas={[ryder]} userId={ORGANIZADOR} />)
     expect(screen.queryByRole('link', { name: 'Anotar' })).toBeNull()
     expect(screen.getByText('Anota Juan')).toBeTruthy()
     // Igual puede mirarla (cómo va el grupo, un reclamo).
@@ -46,17 +46,17 @@ describe('TarjetasDeGrupo (panel del organizador en torneo por grupos)', () => {
 
   it('modo anotador con la cuenta del anotador borrada: «Nadie anota: elige anotador»; cerrada no lo dice', () => {
     const huerfana = { ...base, formatoJuego: 'match_play', adminMode: true, anotador: null }
-    render(<TarjetasDeGrupo tarjetas={[huerfana, { ...huerfana, grupoId: 'g9', cerrada: true }]} slug="lb-open" userId={ORGANIZADOR} />)
+    render(<TarjetasDeGrupo tarjetas={[huerfana, { ...huerfana, grupoId: 'g9', cerrada: true }]} userId={ORGANIZADOR} />)
     expect(screen.getAllByText('Nadie anota: elige anotador')).toHaveLength(1)
   })
 
   it('stroke play sin anotador y el organizador juega en el grupo: Anotar lleva a su fila', () => {
-    render(<TarjetasDeGrupo tarjetas={[{ ...base, formatoJuego: 'stroke_play', cuentas: [{ userId: ORGANIZADOR, nombre: 'Org' }] }]} slug="lb-open" userId={ORGANIZADOR} />)
+    render(<TarjetasDeGrupo tarjetas={[{ ...base, formatoJuego: 'stroke_play', cuentas: [{ userId: ORGANIZADOR, nombre: 'Org' }] }]} userId={ORGANIZADOR} />)
     expect(screen.getByRole('link', { name: 'Anotar' }).getAttribute('href')).toBe('/ronda-libre/ABC123/score')
   })
 
   it('stroke play sin anotador: anota cada jugador; el organizador la mira', () => {
-    render(<TarjetasDeGrupo tarjetas={[{ ...base, formatoJuego: 'stroke_play' }]} slug="lb-open" userId={ORGANIZADOR} />)
+    render(<TarjetasDeGrupo tarjetas={[{ ...base, formatoJuego: 'stroke_play' }]} userId={ORGANIZADOR} />)
     expect(screen.queryByRole('link', { name: 'Anotar' })).toBeNull()
     expect(screen.getByText('Anota cada jugador')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Ver tarjeta' })).toBeTruthy()
@@ -64,13 +64,13 @@ describe('TarjetasDeGrupo (panel del organizador en torneo por grupos)', () => {
 
   it('match play donde el anotador es el organizador: sí ofrece Anotar', () => {
     const ryder = { ...base, formatoJuego: 'match_play', adminMode: true, anotador: { userId: ORGANIZADOR, nombre: null } }
-    render(<TarjetasDeGrupo tarjetas={[ryder]} slug="lb-open" userId={ORGANIZADOR} />)
+    render(<TarjetasDeGrupo tarjetas={[ryder]} userId={ORGANIZADOR} />)
     expect(screen.getByRole('link', { name: 'Anotar' })).toBeTruthy()
   })
 
   it('scramble con anotador: dice quién anota (de la tarjeta) y no ofrece un Anotar que el servidor rechaza', () => {
     const ph = { ...base, adminMode: true, anotador: { userId: 'juan', nombre: 'Juan' } }
-    render(<TarjetasDeGrupo tarjetas={[ph]} slug="lb-open" userId={ORGANIZADOR} />)
+    render(<TarjetasDeGrupo tarjetas={[ph]} userId={ORGANIZADOR} />)
     expect(screen.getByText('Anota Juan')).toBeTruthy()
     expect(screen.queryByRole('link', { name: 'Anotar' })).toBeNull()
   })
@@ -78,7 +78,7 @@ describe('TarjetasDeGrupo (panel del organizador en torneo por grupos)', () => {
   it('tras Tomar la tarjeta (scramble y match play): Anotar lleva al scorer del grupo y dice «Anotas tú»', () => {
     for (const formatoJuego of ['scramble', 'match_play']) {
       const tomada = { ...base, formatoJuego, adminMode: true, anotador: { userId: ORGANIZADOR, nombre: null } }
-      render(<TarjetasDeGrupo tarjetas={[tomada]} slug="lb-open" userId={ORGANIZADOR} />)
+      render(<TarjetasDeGrupo tarjetas={[tomada]} userId={ORGANIZADOR} />)
       expect(screen.getByRole('link', { name: 'Anotar' }).getAttribute('href')).toBe('/ronda-libre/ABC123/score-grupo')
       expect(screen.getByText('Anotas tú')).toBeTruthy()
       cleanup()
@@ -95,7 +95,6 @@ describe('TarjetasDeGrupo (panel del organizador en torneo por grupos)', () => {
           { ...base, grupoId: 'g3', nombre: 'Grupo 3', esDemo: true },
           { ...base, grupoId: 'g4', nombre: 'Grupo 4', codigo: null, rondaId: null },
         ]}
-        slug="lb-open"
         userId={ORGANIZADOR}
         onCambiarAnotador={abrir}
       />,
@@ -107,13 +106,13 @@ describe('TarjetasDeGrupo (panel del organizador en torneo por grupos)', () => {
   })
 
   it('sin sesión no ofrece Cambiar anotador', () => {
-    render(<TarjetasDeGrupo tarjetas={[base]} slug="lb-open" userId={null} onCambiarAnotador={vi.fn()} />)
+    render(<TarjetasDeGrupo tarjetas={[base]} userId={null} onCambiarAnotador={vi.fn()} />)
     expect(screen.queryByRole('button', { name: /Cambiar anotador/ })).toBeNull()
   })
 
   // A 390 px el botón al lado del texto dejaba ~55 % del ancho a los nombres y los partía en dos líneas.
   it('los nombres usan todo el ancho: las acciones van en su propia fila, la principal primero', () => {
-    render(<TarjetasDeGrupo tarjetas={[base]} slug="lb-open" userId={ORGANIZADOR} onCambiarAnotador={vi.fn()} />)
+    render(<TarjetasDeGrupo tarjetas={[base]} userId={ORGANIZADOR} onCambiarAnotador={vi.fn()} />)
     const fila = screen.getByRole('listitem')
     expect(fila.style.flexDirection).toBe('column')
     const nombres = screen.getByText('Juan · Pedro')
