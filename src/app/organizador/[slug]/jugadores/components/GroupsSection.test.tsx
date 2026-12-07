@@ -151,12 +151,12 @@ describe('GroupsSection', () => {
     const sinGrupo = [{ equipo: null, jugadores: [{ id: 'x1', nombre: 'Sin A' }, { id: 'x2', nombre: 'Sin B' }] }]
     const asignacion = { sinGrupo, delGrupo: () => ({ candidatos: [], sinEquipo: 2 }), onAsignar: vi.fn(async () => {}) }
     const { unmount } = render(<GroupsSection {...props({ groups: [grupo('2', null, ['a']), grupo('4', null, [])], capacidadDelGrupo: 2, asignacion })} />)
-    expect(screen.getAllByText('Hay 2 inscritos sin equipo: elígelo en Inscritos.')).toHaveLength(2)
+    expect(screen.getAllByText('Hay 2 inscritos sin equipo: elige su equipo en Inscritos.')).toHaveLength(2)
     expect(screen.queryByText(/otro equipo/)).toBeNull()
     unmount()
     const uno = { sinGrupo: [{ equipo: null, jugadores: [{ id: 'x1', nombre: 'Sin A' }] }], delGrupo: () => ({ candidatos: [], sinEquipo: 1 }), onAsignar: vi.fn(async () => {}) }
     render(<GroupsSection {...props({ groups: [grupo('4', null, [])], capacidadDelGrupo: 2, asignacion: uno })} />)
-    expect(screen.getByText('Hay 1 inscrito sin equipo: elígelo en Inscritos.')).toBeTruthy()
+    expect(screen.getByText('Hay 1 inscrito sin equipo: elige su equipo en Inscritos.')).toBeTruthy()
   })
 
   it('copa: cada jugador del match lleva el chip de su equipo; un nombre largo se corta y la × sigue', () => {

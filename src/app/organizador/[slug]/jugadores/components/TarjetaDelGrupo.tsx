@@ -4,7 +4,7 @@ import { Trash2, X } from '@/components/icons'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import type { LadoDeLaCopa } from '@/lib/data/tournaments/copa'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
-import type { CandidatosDeUnEquipo } from '../hooks/candidatosPorEquipo'
+import { aprobadosEnElGrupo, grupoLleno, type CandidatosDeUnEquipo } from '../hooks/candidatosPorEquipo'
 import { grupoConJuego } from '../hooks/useGroups'
 import type { AnotadorDeGrupos } from '../hooks/useAnotadorDeGrupos'
 import type { GuardarHandicap, HandicapDePareja } from '../hooks/useHandicapDeParejas'
@@ -74,9 +74,8 @@ export function TarjetaDelGrupo({
   onSetTeeTime, onDeleteGroup, anotador, handicapDeParejas, asignacion,
 }: Props) {
   const aprobado = (playerId: string) => !aprobados || aprobados.has(playerId)
-  // Como el inicio: solo cuentan los aprobados (un pendiente en el grupo no juega ni ocupa el cupo).
-  const enElGrupo = g.players.filter((gp) => aprobado(gp.player_id)).length
-  const lleno = capacidad != null && enElGrupo >= capacidad
+  const enElGrupo = aprobadosEnElGrupo(g, aprobado)
+  const lleno = grupoLleno(g, aprobado, capacidad)
   const completo = enElGrupo === teamSize
   const moviendo = asignacion?.moviendo ?? false
   const candidatos = asignacion?.candidatos ?? []
@@ -202,7 +201,7 @@ export function TarjetaDelGrupo({
           // Copa: quedan inscritos sin match, pero son del mismo equipo que el que ya está en este, o no tienen equipo.
           <div style={{ fontSize: '13px', color: 'var(--text-2)', marginTop: '8px' }}>
             {asignacion.sinEquipo > 0
-              ? `Hay ${asignacion.sinEquipo} ${asignacion.sinEquipo === 1 ? 'inscrito' : 'inscritos'} sin equipo: elígelo en Inscritos.`
+              ? `Hay ${asignacion.sinEquipo} ${asignacion.sinEquipo === 1 ? 'inscrito' : 'inscritos'} sin equipo: elige su equipo en Inscritos.`
               : `No quedan jugadores del otro equipo sin ${noun}.`}
           </div>
         ) : g.players.length === 0 && (

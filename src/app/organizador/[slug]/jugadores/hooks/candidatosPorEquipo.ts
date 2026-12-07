@@ -77,6 +77,20 @@ export function candidatosPorEquipo(
   return candidatosDelGrupo(players, grupos, copa).candidatos
 }
 
+/** Cuántos del grupo cuentan, como en el inicio: solo los aprobados (un pendiente no juega ni ocupa cupo). */
+export function aprobadosEnElGrupo(grupo: Pick<GrupoParaIniciar, 'players'>, esAprobado: (playerId: string) => boolean): number {
+  return grupo.players.filter((gp) => esAprobado(gp.player_id)).length
+}
+
+/** El grupo ya tiene su cupo de aprobados (`maxJugadoresDelGrupo`); capacidad null = sin tope. Lo usan la tarjeta y la fila. */
+export function grupoLleno(
+  grupo: Pick<GrupoParaIniciar, 'players'>,
+  esAprobado: (playerId: string) => boolean,
+  capacidad: number | null,
+): boolean {
+  return capacidad != null && aprobadosEnElGrupo(grupo, esAprobado) >= capacidad
+}
+
 /**
  * Por qué el select «Grupo» de la fila de un inscrito no le ofrece este grupo: «lleno» (ya tiene su cupo de aprobados,
  * `maxJugadoresDelGrupo`) o, en una copa, «ya tiene <Equipo>» (su lado ya está en el match, `ladosOcupadosDelMatch`).
@@ -90,10 +104,8 @@ export function motivoGrupoNoDisponible(
   lados: MatchDeLaCopa['lados'] | null,
 ): string | null {
   if (grupo.players.some((gp) => gp.player_id === inscrito.id)) return null
-  if (capacidad != null) {
-    const aprobados = new Set(inscritos.filter((p) => inscritoAprobado(p.status)).map((p) => p.id))
-    if (grupo.players.filter((gp) => aprobados.has(gp.player_id)).length >= capacidad) return 'lleno'
-  }
+  const aprobados = new Set(inscritos.filter((p) => inscritoAprobado(p.status)).map((p) => p.id))
+  if (grupoLleno(grupo, (id) => aprobados.has(id), capacidad)) return 'lleno'
   if (lados) {
     const lado = ladoDeLaCategoria(inscrito.category_id, lados)
     if (lado && ladosOcupadosDelMatch(grupo, inscritos, lados).has(lado)) return `ya tiene ${lados[lado].nombre}`
