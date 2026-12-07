@@ -12,7 +12,7 @@ import { useProfileSearch } from './hooks/useProfileSearch'
 import { usePlayers } from './hooks/usePlayers'
 import { useGroups, NOTA_GRUPOS_FIJOS } from './hooks/useGroups'
 import { desinscribir } from './hooks/desinscribir'
-import { candidatosPorEquipo } from './hooks/candidatosPorEquipo'
+import { candidatosDelGrupo, candidatosPorEquipo, motivoGrupoNoDisponible } from './hooks/candidatosPorEquipo'
 import { useRefrescoDelCierre } from './hooks/useRefrescoDelCierre'
 import { useTournamentLifecycle } from './hooks/useTournamentLifecycle'
 import { TournamentInvitationCard } from './components/TournamentInvitationCard'
@@ -222,6 +222,10 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   })
   const esCopa = isMatchPlayFormat(resolveFormatoJuego(tournament)) && ladosDeLaCopa(categories) != null
   const lados = ladosDeLaCopa(categories)
+  // Copa por equipos: lo que se valida por equipo (el match es uno de cada lado) usa estos lados; fuera de ella, null.
+  const ladosDeCopa = esCopa ? lados : null
+  const capacidadDelGrupo = maxJugadoresDelGrupo(resolveFormatoJuego(tournament))
+  const inscritoPorId = new Map(players.map((p) => [p.id, p]))
   const onTee = async (playerId: string, teeId: string | null) => {
     try {
       await tees.assignTee(playerId, teeId)
@@ -306,6 +310,10 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
                 lados, categories, rotuloCategoria: esCopa ? 'Equipo' : 'Categoría',
                 onCategoria: categoria.cambiarCategoria, guardandoCategoriaIds: categoria.guardandoIds,
                 groups, notaGruposFijos, grupoDe: getPlayerGroupId, onGrupo: handleAssignPlayer,
+                grupoNoDisponible: (id, g) => {
+                  const p = inscritoPorId.get(id)
+                  return p ? motivoGrupoNoDisponible(p, g, players, capacidadDelGrupo, ladosDeCopa) : null
+                },
                 onWithdraw: handleDesinscribir, onDisqualify: handleDescalificar,
               }}
             />
@@ -340,7 +348,8 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
               notaGruposFijos={notaGruposFijos}
               isTeam={teamFormat}
               teamSize={teamSize}
-              capacidadDelGrupo={maxJugadoresDelGrupo(resolveFormatoJuego(tournament))}
+              capacidadDelGrupo={capacidadDelGrupo}
+              copa={ladosDeCopa ? { lados: ladosDeCopa, ladoDe: (id) => ladoDeLaCategoria(inscritoPorId.get(id)?.category_id, ladosDeCopa) } : null}
               handicapDeParejas={
                 isSharedBallFormat(resolveFormatoJuego(tournament))
                   ? { ...handicapDeParejas, editable: parejasActivas }
@@ -351,7 +360,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
                   ? {
                     sinGrupo: candidatosPorEquipo(players, groups),
                     // Copa: el «Agregar jugador» de cada match ofrece solo el equipo que le falta.
-                    delGrupo: (g) => candidatosPorEquipo(players, groups, esCopa && lados ? { lados, grupo: g } : null),
+                    delGrupo: (g) => candidatosDelGrupo(players, groups, ladosDeCopa ? { lados: ladosDeCopa, grupo: g } : null),
                     onAsignar: handleAssignPlayer,
                   }
                   : null

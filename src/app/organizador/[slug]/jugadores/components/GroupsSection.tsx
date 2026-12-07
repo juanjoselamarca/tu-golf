@@ -2,12 +2,12 @@
 
 import { useState } from 'react'
 import { AlertTriangle } from '@/components/icons'
-import type { CandidatosDeUnEquipo } from '../hooks/candidatosPorEquipo'
+import type { CandidatosDelGrupo, CandidatosDeUnEquipo } from '../hooks/candidatosPorEquipo'
 import { inputStyle } from '../styles'
 import type { TournamentGroup } from '../types'
 import type { GuardarHandicap, HandicapDePareja } from '../hooks/useHandicapDeParejas'
 import type { AnotadorDeGrupos } from '../hooks/useAnotadorDeGrupos'
-import { TarjetaDelGrupo } from './TarjetaDelGrupo'
+import { TarjetaDelGrupo, type CopaDeLaTarjeta } from './TarjetaDelGrupo'
 import { MAX_GRUPOS_POR_SALIDA, unidadDelGrupo } from '@/golf/torneo/salidas'
 
 interface Props {
@@ -46,6 +46,8 @@ interface Props {
   teamSize: number
   /** Máximo de jugadores por grupo (`maxJugadoresDelGrupo`); null = sin tope. */
   capacidadDelGrupo?: number | null
+  /** Copa por equipos: cada tarjeta muestra el equipo de cada jugador. null = no es copa. */
+  copa?: CopaDeLaTarjeta | null
   /** Scramble/foursome: el hándicap de cada pareja (calculado y del comité). null = el formato no tiene uno. */
   handicapDeParejas: {
     parejas: ReadonlyMap<string, HandicapDePareja>
@@ -59,8 +61,8 @@ interface Props {
   /** Llenar cada grupo desde su propia card: los aprobados sin grupo y cómo moverlos. null = ya no se rearman. */
   asignacion?: {
     sinGrupo: CandidatosDeUnEquipo[]
-    /** Lo que ofrece la card de un grupo (en una copa, solo el equipo que le falta). Sin dato, `sinGrupo`. */
-    delGrupo?: (g: TournamentGroup) => CandidatosDeUnEquipo[]
+    /** Lo que ofrece la card de un grupo (en una copa, solo el equipo que le falta, y cuántos no tienen equipo). Sin dato, `sinGrupo`. */
+    delGrupo?: (g: TournamentGroup) => CandidatosDelGrupo
     /** groupId '' = sacarlo del grupo. */
     onAsignar: (playerId: string, groupId: string) => Promise<void>
   } | null
@@ -75,7 +77,7 @@ export function GroupsSection({
   teeStartTime, setTeeStartTime, teeInterval, setTeeInterval,
   generatingTees, onGenerateTeeTimes, gruposPorSalida, setGruposPorSalida, onSetTeeTime, anotador, aprobados, esMatchPlay,
   onDeleteGroup, notaGruposFijos,
-  isTeam, teamSize, capacidadDelGrupo = null, handicapDeParejas, asignacion = null,
+  isTeam, teamSize, capacidadDelGrupo = null, copa = null, handicapDeParejas, asignacion = null,
 }: Props) {
   // Un movimiento a la vez: el doble toque con guante no manda dos asignaciones cruzadas.
   const [moviendo, setMoviendo] = useState<string | null>(null)
@@ -286,6 +288,7 @@ export function GroupsSection({
               isTeam={isTeam}
               teamSize={teamSize}
               capacidad={capacidadDelGrupo}
+              copa={copa}
               aprobados={aprobados}
               hayAprobados={hayAprobados}
               tournamentStatus={tournamentStatus}
@@ -296,7 +299,7 @@ export function GroupsSection({
               anotador={anotador}
               handicapDeParejas={handicapDeParejas}
               asignacion={asignacion ? {
-                candidatos: asignacion.delGrupo ? asignacion.delGrupo(g) : asignacion.sinGrupo,
+                ...(asignacion.delGrupo ? asignacion.delGrupo(g) : { candidatos: asignacion.sinGrupo, sinEquipo: 0 }),
                 quedanSinGrupo,
                 moviendo: moviendo != null,
                 mover: (playerId, groupId) => void mover(playerId, groupId),

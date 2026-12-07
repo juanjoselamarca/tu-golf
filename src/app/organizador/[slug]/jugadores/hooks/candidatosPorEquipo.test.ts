@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { candidatosPorEquipo } from './candidatosPorEquipo'
+import { candidatosDelGrupo, candidatosPorEquipo, motivoGrupoNoDisponible } from './candidatosPorEquipo'
+import { ladosOcupadosDelMatch } from '@/lib/data/tournaments/copa'
 
 const p = (id: string, nombre: string, equipo: string | null, status = 'approved') => ({
   id, status, player_name: nombre, profiles: null, categories: equipo ? { name: equipo, default_tee_color: null, gender: null } : null,
@@ -44,6 +45,40 @@ describe('candidatosPorEquipo', () => {
         { equipo: 'Team Junior', jugadores: [{ id: 'j1', nombre: 'Benja' }, { id: 'j2', nombre: 'Toño' }] },
         { equipo: 'Team Senior', jugadores: [{ id: 's1', nombre: 'Don Jorge' }] },
       ])
+    })
+
+    // Revisión #1012: los lados se calculaban con todos los del match, también los pendientes (que no juegan).
+    it('un Junior pendiente en el match no bloquea a los Junior aprobados', () => {
+      const conPendiente = [...players, { ...c('jp', 'Pendiente', 'cj'), status: 'pending' }]
+      const grupos = [match('jp')]
+      expect(candidatosPorEquipo(conPendiente as never, grupos, { lados, grupo: grupos[0] })).toEqual([
+        { equipo: 'Team Junior', jugadores: [{ id: 'j1', nombre: 'Benja' }, { id: 'j2', nombre: 'Toño' }] },
+        { equipo: 'Team Senior', jugadores: [{ id: 's1', nombre: 'Don Jorge' }] },
+      ])
+    })
+
+    it('cuenta los aprobados sin grupo que no se ofrecen por no tener equipo', () => {
+      const grupos = [match('j1')]
+      expect(candidatosDelGrupo(players as never, grupos, { lados, grupo: grupos[0] }).sinEquipo).toBe(1)
+      expect(candidatosDelGrupo(players as never, grupos).sinEquipo).toBe(0)
+    })
+
+    it('ladosOcupadosDelMatch: solo aprobados con equipo', () => {
+      const todos = [...players, { ...c('jp', 'Pendiente', 'cj'), status: 'pending' }]
+      expect([...ladosOcupadosDelMatch(match('jp', 's1', 'x'), todos, lados)]).toEqual(['B'])
+      expect(ladosOcupadosDelMatch(match(), todos, lados).size).toBe(0)
+    })
+
+    it('motivoGrupoNoDisponible: lleno, ya tiene su equipo, o disponible (su propio grupo siempre)', () => {
+      const todos = [...players, c('s2', 'Otro Senior', 'cs'), { ...c('jp', 'Pendiente', 'cj'), status: 'pending' }]
+      const benja = todos[0]
+      expect(motivoGrupoNoDisponible(benja, match('s1', 's2'), todos, 2, lados)).toBe('lleno')
+      expect(motivoGrupoNoDisponible(benja, match('j2'), todos, 2, lados)).toBe('ya tiene Team Junior')
+      expect(motivoGrupoNoDisponible(benja, match('s1'), todos, 2, lados)).toBeNull()
+      expect(motivoGrupoNoDisponible(benja, match('jp', 's1'), todos, 2, lados)).toBeNull()
+      expect(motivoGrupoNoDisponible(benja, match('j1', 'j2'), todos, 2, lados)).toBeNull()
+      // Sin copa ni tope (grupo individual): todo se puede.
+      expect(motivoGrupoNoDisponible(benja, match('j2', 's1', 's2'), todos, null, null)).toBeNull()
     })
 
     it('sin copa no filtra por equipo', () => {

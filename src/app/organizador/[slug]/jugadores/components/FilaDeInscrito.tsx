@@ -22,6 +22,7 @@ import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 import { CeldaHandicapInscrito, CeldaHcpDelInscrito } from '../../components/CeldaHandicapInscrito'
 import type { UseHcpEditorReturn } from '../../scoring/hooks/useHcpEditor'
 import { inputStyle } from '../styles'
+import { ChipDelEquipo } from './ChipDelEquipo'
 import type { Category, Player, TournamentGroup } from '../types'
 
 /** Lo que todas las filas comparten (torneo, tees, editores y acciones). */
@@ -50,6 +51,8 @@ export interface ContextoDeFila {
   groups: TournamentGroup[]
   notaGruposFijos: string | null
   grupoDe: (playerId: string) => string
+  /** Por qué el select «Grupo» no ofrece ese grupo al inscrito («lleno», «ya tiene <Equipo>»); null = se puede. */
+  grupoNoDisponible: (playerId: string, g: TournamentGroup) => string | null
   onGrupo: (playerId: string, groupId: string) => void
   onWithdraw: (playerId: string) => Promise<void> | void
   onDisqualify: (playerId: string) => Promise<void> | void
@@ -105,30 +108,6 @@ function ChipDelTee({ p, c, nombre }: { p: Player; c: ContextoDeFila; nombre: st
   )
 }
 
-/**
- * El equipo de la copa a la vista, sin abrir la fila (ensayo LB Open, 7-dic: solo se veía «6 Junior · 6 Senior»).
- * Borde del color del lado y texto con su token sobre la superficie (AA en claro y oscuro); sin equipo, punteado.
- * No es tocable: el equipo se cambia abriendo la fila.
- */
-function ChipDelEquipo({ lado, lados }: { lado: LadoDeCopa | null; lados: Record<LadoDeCopa, LadoDeLaCopa> }) {
-  const colores = lado ? EQUIPO_DE_COPA[lado] : null
-  return (
-    <span
-      data-testid="chip-equipo"
-      style={{
-        // Un nombre de equipo largo se corta con «…» dentro de la fila (390 px), no la ensancha.
-        display: 'inline-block', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', boxSizing: 'border-box',
-        lineHeight: '29px', minHeight: 32, padding: '0 12px', borderRadius: 999, fontSize: 15,
-        fontWeight: 700, whiteSpace: 'nowrap', background: 'transparent',
-        border: colores ? `1.5px solid ${colores.relleno}` : '1px dashed var(--border-md)',
-        color: colores ? colores.texto : 'var(--text-2)',
-      }}
-    >
-      {lado ? lados[lado].nombre : 'Sin equipo'}
-    </span>
-  )
-}
-
 function OpcionesDeLaFila({ p, c, nombre }: { p: Player; c: ContextoDeFila; nombre: string }) {
   const [ocupado, setOcupado] = useState(false)
   const admite = torneoAdmiteCambiosDeInscritos(c.tournamentStatus)
@@ -172,7 +151,11 @@ function OpcionesDeLaFila({ p, c, nombre }: { p: Player; c: ContextoDeFila; nomb
           ) : (
             <select aria-label={`Grupo de ${nombre}`} value={c.grupoDe(p.id)} onChange={(e) => c.onGrupo(p.id, e.target.value)} style={{ ...inputStyle, width: '100%', minHeight: 44 }}>
               <option value="">Sin grupo</option>
-              {c.groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+              {c.groups.map((g) => {
+                // Lleno, o en una copa con su equipo ya en el match: se ve, pero no se elige (el inicio lo rechazaría).
+                const motivo = c.grupoNoDisponible(p.id, g)
+                return <option key={g.id} value={g.id} disabled={motivo != null}>{motivo ? `${g.name} (${motivo})` : g.name}</option>
+              })}
             </select>
           )}
         </label>

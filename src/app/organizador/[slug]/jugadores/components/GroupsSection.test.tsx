@@ -129,7 +129,7 @@ describe('GroupsSection', () => {
       { equipo: 'Team Junior', jugadores: [{ id: 'j1', nombre: 'Toño' }] },
       { equipo: 'Team Senior', jugadores: [{ id: 's1', nombre: 'Don Jorge' }] },
     ]
-    const delGrupo = (g: { id: string }) => (g.id === '2' ? [sinGrupo[1]] : sinGrupo)
+    const delGrupo = (g: { id: string }) => ({ candidatos: g.id === '2' ? [sinGrupo[1]] : sinGrupo, sinEquipo: 0 })
     const asignacion = { sinGrupo, delGrupo, onAsignar: vi.fn(async () => {}) } as unknown as Props['asignacion']
     render(<GroupsSection {...props({ groups: [grupo('2', null, ['a']), grupo('4', null, [])], capacidadDelGrupo: 2, asignacion })} />)
     const del2 = screen.getByLabelText('Agregar jugador a Match 2') as HTMLSelectElement
@@ -140,10 +140,45 @@ describe('GroupsSection', () => {
 
   it('copa: si solo quedan del mismo equipo, lo dice en vez de ofrecerlos', () => {
     const sinGrupo = [{ equipo: 'Team Junior', jugadores: [{ id: 'j1', nombre: 'Toño' }] }]
-    const asignacion = { sinGrupo, delGrupo: () => [], onAsignar: vi.fn(async () => {}) }
+    const asignacion = { sinGrupo, delGrupo: () => ({ candidatos: [], sinEquipo: 0 }), onAsignar: vi.fn(async () => {}) }
     render(<GroupsSection {...props({ groups: [grupo('2', null, ['a'])], capacidadDelGrupo: 2, asignacion })} />)
     expect(screen.queryByLabelText('Agregar jugador a Match 2')).toBeNull()
     expect(screen.getByText('No quedan jugadores del otro equipo sin match.')).toBeTruthy()
+  })
+
+  // Revisión #1012: si no se ofrece a nadie porque a los que quedan les falta el equipo, se dice cuántos y dónde elegirlo.
+  it('copa: si los que quedan no tienen equipo, dice cuántos y que se elige en Inscritos', () => {
+    const sinGrupo = [{ equipo: null, jugadores: [{ id: 'x1', nombre: 'Sin A' }, { id: 'x2', nombre: 'Sin B' }] }]
+    const asignacion = { sinGrupo, delGrupo: () => ({ candidatos: [], sinEquipo: 2 }), onAsignar: vi.fn(async () => {}) }
+    const { unmount } = render(<GroupsSection {...props({ groups: [grupo('2', null, ['a']), grupo('4', null, [])], capacidadDelGrupo: 2, asignacion })} />)
+    expect(screen.getAllByText('Hay 2 inscritos sin equipo: elígelo en Inscritos.')).toHaveLength(2)
+    expect(screen.queryByText(/otro equipo/)).toBeNull()
+    unmount()
+    const uno = { sinGrupo: [{ equipo: null, jugadores: [{ id: 'x1', nombre: 'Sin A' }] }], delGrupo: () => ({ candidatos: [], sinEquipo: 1 }), onAsignar: vi.fn(async () => {}) }
+    render(<GroupsSection {...props({ groups: [grupo('4', null, [])], capacidadDelGrupo: 2, asignacion: uno })} />)
+    expect(screen.getByText('Hay 1 inscrito sin equipo: elígelo en Inscritos.')).toBeTruthy()
+  })
+
+  it('copa: cada jugador del match lleva el chip de su equipo; un nombre largo se corta y la × sigue', () => {
+    const lados = { A: { id: 'j', nombre: 'Team Junior' }, B: { id: 's', nombre: 'Team Senior' } }
+    const ladoDe = (id: string) => (id === '2-a' ? 'A' as const : id === '2-b' ? 'B' as const : null)
+    const asignacion = { sinGrupo: [], onAsignar: vi.fn(async () => {}) }
+    const largo = { ...grupo('2', null, ['a', 'b']) }
+    largo.players[0].playerName = 'Bartolomé Fernández-Valdivieso de la Fuente'
+    render(<GroupsSection {...props({ groups: [largo], capacidadDelGrupo: 2, copa: { lados, ladoDe }, asignacion })} />)
+    const chips = screen.getAllByTestId('chip-equipo')
+    expect(chips.map((c) => c.textContent)).toEqual(['Team Junior', 'Team Senior'])
+    expect(chips[0].style.color).toBe('var(--copa-a-texto)')
+    const nombre = screen.getByText('Bartolomé Fernández-Valdivieso de la Fuente')
+    expect([nombre.style.overflow, nombre.style.textOverflow, nombre.style.whiteSpace]).toEqual(['hidden', 'ellipsis', 'nowrap'])
+    expect(chips[0].parentElement?.style.flexShrink).toBe('0')
+    const sacar = screen.getByRole('button', { name: 'Sacar a Bartolomé Fernández-Valdivieso de la Fuente de Match 2' })
+    expect([sacar.style.minWidth, sacar.style.minHeight, sacar.style.flexShrink]).toEqual(['44px', '44px', '0'])
+  })
+
+  it('fuera de una copa la tarjeta no muestra chip de equipo', () => {
+    render(<GroupsSection {...props({ groups: [grupo('2', null, ['a'])] })} />)
+    expect(screen.queryByTestId('chip-equipo')).toBeNull()
   })
 
   it('Enter en el nombre crea el match (form); con el nombre vacío no', () => {

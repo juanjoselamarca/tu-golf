@@ -4,6 +4,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { ListaDeInscritos } from './ListaDeInscritos'
+import { motivoGrupoNoDisponible } from '../hooks/candidatosPorEquipo'
 import type { ContextoDeFila } from './FilaDeInscrito'
 import type { Player } from '../types'
 import type { UseHcpEditorReturn } from '../../scoring/hooks/useHcpEditor'
@@ -32,7 +33,7 @@ function pintar({ status = 'open', editor = {}, players = [jugador()], over = {}
     tournamentStatus: status, hcpCalcMode: 'whs', editor: e, torneoHcp: TORNEO, courseTees: TEES, catalogo: [], teesCargados: true,
     teeEditable: true, teesGuardando: new Set(), teesErrores: new Map(), onTee: vi.fn(), lados: null, categories: [],
     rotuloCategoria: 'Categoría', onCategoria: vi.fn(), guardandoCategoriaIds: new Set(), groups: [], notaGruposFijos: null,
-    grupoDe: () => '', onGrupo: vi.fn(), onWithdraw: vi.fn(), onDisqualify: vi.fn(), ...over,
+    grupoDe: () => '', grupoNoDisponible: () => null, onGrupo: vi.fn(), onWithdraw: vi.fn(), onDisqualify: vi.fn(), ...over,
   }
   render(<ListaDeInscritos players={players} contexto={c} />)
   return { e, c }
@@ -192,5 +193,39 @@ describe('ListaDeInscritos — copa', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Opciones de Ana' }))
     fireEvent.change(screen.getByRole('combobox', { name: 'Equipo de Ana' }), { target: { value: 's' } })
     expect(c.onCategoria).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1' }), 's')
+  })
+})
+
+// Revisión #1012: el select «Grupo» ofrecía matches llenos o con el equipo del inscrito ya puesto (el inicio los rechaza).
+describe('ListaDeInscritos — select «Grupo» de la fila', () => {
+  const lados = { A: { id: 'j', nombre: 'Junior' }, B: { id: 's', nombre: 'Senior' } }
+  const grupo = (id: string, name: string, ids: string[]) => ({
+    id, name, tee_time: null, sort_order: 0, ronda_libre_id: null,
+    players: ids.map((player_id) => ({ id: `gp-${player_id}`, player_id, playerName: player_id })),
+  })
+  it('los grupos llenos o con su equipo ya puesto se ven, marcados y deshabilitados', () => {
+    const players = [
+      jugador({ id: 'a', player_name: 'Ana', category_id: 'j' }),
+      jugador({ id: 'j2', category_id: 'j' }), jugador({ id: 's1', category_id: 's' }), jugador({ id: 's2', category_id: 's' }),
+      jugador({ id: 'jp', category_id: 'j', status: 'pending' }),
+    ]
+    const groups = [grupo('m1', 'Match 1', ['j2']), grupo('m2', 'Match 2', ['s1', 's2']), grupo('m3', 'Match 3', ['s1']), grupo('m4', 'Match 4', ['jp'])]
+    pintar({
+      players: [players[0]],
+      over: {
+        lados, groups,
+        grupoNoDisponible: (id, g) => motivoGrupoNoDisponible(players.find((p) => p.id === id)!, g, players, 2, lados),
+      },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Opciones de Ana' }))
+    const opciones = [...(screen.getByRole('combobox', { name: 'Grupo de Ana' }) as HTMLSelectElement).options]
+    expect(opciones.map((o) => [o.textContent, o.disabled])).toEqual([
+      ['Sin grupo', false],
+      ['Match 1 (ya tiene Junior)', true],
+      ['Match 2 (lleno)', true],
+      ['Match 3', false],
+      // Un Junior pendiente no juega: no le quita el lugar a Ana.
+      ['Match 4', false],
+    ])
   })
 })

@@ -1,6 +1,8 @@
 'use client'
 
 import { Trash2, X } from '@/components/icons'
+import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
+import type { LadoDeLaCopa } from '@/lib/data/tournaments/copa'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import type { CandidatosDeUnEquipo } from '../hooks/candidatosPorEquipo'
 import { grupoConJuego } from '../hooks/useGroups'
@@ -9,6 +11,7 @@ import type { GuardarHandicap, HandicapDePareja } from '../hooks/useHandicapDePa
 import { inputStyle } from '../styles'
 import type { TournamentGroup } from '../types'
 import { AnotadorDelGrupoCampo } from './AnotadorDelGrupoCampo'
+import { ChipDelEquipo } from './ChipDelEquipo'
 import { HandicapDeParejaCampo } from './HandicapDeParejaCampo'
 import { HoraDelGrupoCampo } from './HoraDelGrupoCampo'
 
@@ -20,10 +23,18 @@ export interface HandicapDeParejasDeLaTarjeta {
   errorLectura: boolean
 }
 
+/** Copa por equipos: el equipo de cada jugador, con el mismo chip que la fila de Inscritos. */
+export interface CopaDeLaTarjeta {
+  lados: Record<LadoDeCopa, LadoDeLaCopa>
+  ladoDe: (playerId: string) => LadoDeCopa | null
+}
+
 /** Llenar el grupo desde su tarjeta. */
 export interface AsignacionDeLaTarjeta {
   /** Lo que ofrece el «Agregar jugador» de ESTE grupo (`candidatosPorEquipo`; en una copa, solo el otro equipo). */
   candidatos: CandidatosDeUnEquipo[]
+  /** Copa: aprobados sin grupo que no se ofrecen porque no tienen equipo (`candidatosDelGrupo`). */
+  sinEquipo: number
   /** Aprobados sin grupo en todo el torneo: con 0, se dice que ya están todos. */
   quedanSinGrupo: number
   /** Hay un movimiento en vuelo en la sección: todas las tarjetas esperan (un toque doble no cruza dos). */
@@ -40,6 +51,8 @@ interface Props {
   teamSize: number
   /** Máximo de jugadores del grupo (`maxJugadoresDelGrupo`); null = sin tope. */
   capacidad: number | null
+  /** Copa por equipos; null = no es copa (sin chip de equipo). */
+  copa?: CopaDeLaTarjeta | null
   /** Inscritos aprobados (ids). Cuentan como el inicio: un pendiente no ocupa cupo y se marca. Sin dato, todos. */
   aprobados?: ReadonlySet<string>
   /** ¿Hay algún aprobado en el torneo? Sin ninguno, se manda a inscribir. */
@@ -57,7 +70,7 @@ interface Props {
 
 /** La tarjeta de un grupo (match o equipo) en el paso Grupos: cabecera, jugadores, agregar, anotador y hándicap. */
 export function TarjetaDelGrupo({
-  g, noun, isTeam, teamSize, capacidad, aprobados, hayAprobados, tournamentStatus, notaGruposFijos, horaEditable,
+  g, noun, isTeam, teamSize, capacidad, copa = null, aprobados, hayAprobados, tournamentStatus, notaGruposFijos, horaEditable,
   onSetTeeTime, onDeleteGroup, anotador, handicapDeParejas, asignacion,
 }: Props) {
   const aprobado = (playerId: string) => !aprobados || aprobados.has(playerId)
@@ -134,15 +147,24 @@ export function TarjetaDelGrupo({
       ) : (
         g.players.map((gp) => (
           <div key={gp.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', fontSize: '15px', color: 'var(--text)', minHeight: asignacion ? '44px' : undefined, padding: asignacion ? 0 : '4px 0', borderTop: '1px solid var(--border)' }}>
-            <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-              {gp.playerName}
+            {/* El nombre largo se corta con «…» (en una línea, 360 px): el chip del equipo y la × de 44 px siguen a la vista. */}
+            <span style={{ flex: '1 1 auto', minWidth: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <span title={gp.playerName} style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {gp.playerName}
+              </span>
               {!aprobado(gp.player_id) && (
                 // Pendiente de aprobación: está en el grupo pero no juega ni ocupa cupo hasta que se apruebe.
-                <span style={{ marginLeft: '8px', fontSize: '13px', fontWeight: 600, color: 'var(--status-warn-fg)', whiteSpace: 'nowrap' }}>
+                <span style={{ flexShrink: 0, fontSize: '13px', fontWeight: 600, color: 'var(--status-warn-fg)', whiteSpace: 'nowrap' }}>
                   Pendiente
                 </span>
               )}
             </span>
+            {copa && (
+              // Un equipo de nombre largo se corta dentro de su chip; no le quita todo el ancho al nombre.
+              <span style={{ flexShrink: 0, maxWidth: '45%', display: 'inline-flex' }}>
+                <ChipDelEquipo lado={copa.ladoDe(gp.player_id)} lados={copa.lados} />
+              </span>
+            )}
             {asignacion && (
               <button
                 type="button"
@@ -179,9 +201,9 @@ export function TarjetaDelGrupo({
         ) : asignacion.quedanSinGrupo > 0 ? (
           // Copa: quedan inscritos sin match, pero son del mismo equipo que el que ya está en este, o no tienen equipo.
           <div style={{ fontSize: '13px', color: 'var(--text-2)', marginTop: '8px' }}>
-            {g.players.length > 0
-              ? `No quedan jugadores del otro equipo sin ${noun}.`
-              : `A los inscritos sin ${noun} les falta el equipo. Elígelo en la pestaña Inscritos.`}
+            {asignacion.sinEquipo > 0
+              ? `Hay ${asignacion.sinEquipo} ${asignacion.sinEquipo === 1 ? 'inscrito' : 'inscritos'} sin equipo: elígelo en Inscritos.`
+              : `No quedan jugadores del otro equipo sin ${noun}.`}
           </div>
         ) : g.players.length === 0 && (
           <div style={{ fontSize: '13px', color: 'var(--text-2)', marginTop: '8px' }}>
