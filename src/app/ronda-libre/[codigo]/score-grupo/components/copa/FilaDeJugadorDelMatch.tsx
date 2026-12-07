@@ -15,6 +15,24 @@ const MONO = 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace'
 /** − y + de la fila: 52 px desde 390 px de ancho, 48 px en 360 (nunca bajo 44: uso con guante). */
 const ANCHO_BOTON = 'clamp(44px, 13.4vw, 52px)'
 
+/** Un golpe de ventaja en el hoyo: el punto dorado junto al nombre (y en su leyenda, el mismo). */
+function PuntoDeGolpe() {
+  return <span style={{ display: 'inline-block', flex: '0 0 auto', width: '8px', height: '8px', borderRadius: '50%', background: 'var(--brand-on-bg)' }} />
+}
+
+/**
+ * Qué es el punto dorado junto al nombre (revisión UX LB Open A4: sin leyenda no se sabía). Va una vez al pie del panel,
+ * fija mientras haya un match neto en pantalla (no según el hoyo: así nada cambia de lugar entre un hoyo y otro).
+ */
+export function LeyendaDeGolpes({ theme }: { theme: ScorerTheme }) {
+  return (
+    <p data-testid="leyenda-de-golpes" style={{ margin: '4px 4px 0', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', lineHeight: 1.35, color: theme.textMuted }}>
+      <span aria-hidden="true" style={{ display: 'inline-flex' }}><PuntoDeGolpe /></span>
+      Golpe de ventaja en este hoyo
+    </p>
+  )
+}
+
 /**
  * Un jugador del match en el anotador de la copa (pantalla 9): anillo de su equipo, nombre, un punto dorado por cada
  * golpe que recibe en el hoyo, «Gana el hoyo» y − [golpes] +. Sin totales, sin HCP y sin chip de neto: en un match lo
@@ -55,7 +73,7 @@ export function FilaDeJugadorDelMatch({
   const puntos = golpesQueRecibe > 0 && (
     <span role="img" aria-label={golpesQueRecibe === 1 ? 'Recibe 1 golpe' : `Recibe ${golpesQueRecibe} golpes`} style={{ display: 'inline-flex', gap: '3px', flex: '0 0 auto' }}>
       {Array.from({ length: golpesQueRecibe }, (_, i) => (
-        <span key={i} style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--brand-on-bg)' }} />
+        <PuntoDeGolpe key={i} />
       ))}
     </span>
   )

@@ -47,6 +47,7 @@ import { AvisoMarcasRechazadas } from '../../components/timba/AvisoMarcasRechaza
 import { resultadoDelMatchDecidido } from '@/golf/ronda-libre/match-de-la-ronda'
 import type { MotorDeTarjeta } from '../hooks/useMotorDeTarjeta'
 import { TarjetaDelMatchEnJuego } from './copa/MatchDeLaSalida'
+import { LeyendaDeGolpes } from './copa/FilaDeJugadorDelMatch'
 
 /** Padding superior del panel Juego: el encabezado fijo de la tabla sube lo mismo para pegarse al borde. */
 const PADDING_PANEL_JUEGO_PX = 16
@@ -287,6 +288,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
 
           {/* Individual scoring (hidden for team scoring formats: scramble, foursome, best_ball) */}
           {tarjetaDeMatch && <TarjetaDelMatchEnJuego motor={motor} alTocar={marcarInteraccion} theme={theme} />}
+          {tarjetaDeMatch && modoJuego === 'neto' && <LeyendaDeGolpes theme={theme} />}
           {!isTeamFormat(formatoJuego) && !tarjetaDeMatch && jugadores.map(j => (esTimba || retiro.deTorneo) && retiro.retiradoEn(j.id, currentHole) != null ? (
             <FilaDelRetirado key={j.id} nombre={j.nombre} desde={retiro.retiradoEn(j.id, currentHole) as number} deTorneo={retiro.deTorneo} descalificado={retiro.descalificado(j.id)}
               onDeshacer={retiro.deTorneo ? () => retiro.deshacer(j.id) : undefined} ocupado={retiro.enCurso || cerrando} />

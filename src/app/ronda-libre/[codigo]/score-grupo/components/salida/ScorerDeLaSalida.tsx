@@ -27,6 +27,7 @@ import { HoleProgressRow } from '../HoleProgressRow'
 import { GrupoHoleInfoRow } from '../GrupoHoleInfoRow'
 import { GrupoNavBar } from '../GrupoNavBar'
 import { BarraDeGuardado } from '../BarraDeGuardado'
+import { LeyendaDeGolpes } from '../copa/FilaDeJugadorDelMatch'
 import { ConexionScorerBanner } from '../ConexionScorerBanner'
 import { DETALLE_RETIRO_TORNEO } from '../RetiroEnLaTarjeta'
 import { HandicapDeEquipoSheet } from '../HandicapDeEquipoSheet'
@@ -248,6 +249,7 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
               theme={theme}
             />
           ))}
+          {tipo === 'copa' && motores.some(m => m.modoJuego === 'neto') && <LeyendaDeGolpes theme={theme} />}
         </div>
       </div>
 

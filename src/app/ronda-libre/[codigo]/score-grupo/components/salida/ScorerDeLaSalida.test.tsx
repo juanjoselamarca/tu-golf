@@ -195,6 +195,15 @@ describe('VistaDeLaSalida (copa) — correcciones de la 1ª revisión', () => {
     expect(screen.getByRole('button', { name: /^Hoyo 1/ })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /con golpe de ventaja/ })).toBeNull()
   })
+
+  it('match neto: una sola leyenda del punto dorado al pie, esté o no el golpe en este hoyo (UX LB A4); en gross, ninguna', () => {
+    pantalla(motor('M3', ['a3', 'b3'], { modoJuego: 'neto' }), motor('M4', ['a4', 'b4'], { modoJuego: 'neto' }))
+    expect(screen.getAllByTestId('leyenda-de-golpes')).toHaveLength(1)
+    expect(screen.getByTestId('leyenda-de-golpes').textContent).toBe('Golpe de ventaja en este hoyo')
+    cleanup()
+    pantalla(motor('M3', ['a3', 'b3'], { modoJuego: 'gross' }), motor('M4', ['a4', 'b4'], { modoJuego: 'gross' }))
+    expect(screen.queryByTestId('leyenda-de-golpes')).toBeNull()
+  })
 })
 
 describe('TarjetaDelMatchEnJuego — ronda libre match play (PR-4)', () => {
@@ -295,6 +304,11 @@ describe('VistaDeLaSalida (parejas) — las dos parejas del Padre-Hijo en una pa
     salidaPH(P1(), P2())
     fireEvent.click(screen.getByRole('tab', { name: 'Leaderboard' }))
     expect(screen.getByTestId('scorer-ver-en-vivo').getAttribute('href')).toContain('/en-vivo')
+  })
+
+  it('las parejas no llevan la leyenda del punto de golpe (no hay puntos en su tarjeta)', () => {
+    salidaPH(P1(), P2())
+    expect(screen.queryByTestId('leyenda-de-golpes')).toBeNull()
   })
 
   it('el Leaderboard es la tabla del torneo (nunca el marcador de la copa)', () => {
