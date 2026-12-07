@@ -133,6 +133,7 @@ export function RondasSection({ config, applyChange, courses }: RondasSectionPro
                 <div style={fieldStyle}>
                   <label style={labelStyle}>Cancha</label>
                   <CourseSelector
+                    conGenero={false}
                     initialValue={selectedCourse?.nombre ?? ''}
                     onSelect={(course) => {
                       updateAt(idx, { course_id: course.id })
