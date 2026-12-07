@@ -160,13 +160,13 @@ describe('tee de salida del jugador con cuenta', () => {
     { id: 't-rojo-d', nombre: 'rojo', rating: 72, slope: 125, yardaje_total: 5200, genero: 'F' },
   ]
   let onInscribir = vi.fn()
-  const pintarConCuenta = (teeDelInvitado: TeeDelInvitado, indice: number | null = 12) => {
+  const pintarConCuenta = (teeDelInvitado: TeeDelInvitado, indice: number | null = 12, hcpCalcMode = 'whs') => {
     const noop = () => {}
     onInscribir = vi.fn()
     return render(
       <InscribirPlayerForm
         dropdownRef={createRef<HTMLDivElement>()} search="" setSearch={noop} results={[]} showResults={false}
-        setShowResults={noop} selectedProfile={{ id: 'u1', name: 'Cata', indice } as never} hcpCalcMode="whs" setSelectedProfile={noop}
+        setShowResults={noop} selectedProfile={{ id: 'u1', name: 'Cata', indice } as never} hcpCalcMode={hcpCalcMode} setSelectedProfile={noop}
         loading={false} onInscribir={onInscribir}
         mode="search" setMode={noop} guestName="" setGuestName={noop} guestHcp="" setGuestHcp={noop}
         teeDelInvitado={teeDelInvitado} onInscribirGuest={noop}
@@ -196,6 +196,22 @@ describe('tee de salida del jugador con cuenta', () => {
     pintarConCuenta({ courseTees: [], teeId: null, onTee: () => {} })
     expect(screen.queryByRole('radiogroup')).toBeNull()
     fireEvent.click(boton())
+    expect(onInscribir).toHaveBeenCalledTimes(1)
+  })
+
+  // Revisión #1011: en raw el servidor guarda el HCP de cancha que sale del índice del perfil; no falta nada.
+  it('torneo raw con perfil de índice 12.4: se agrega al primer toque', () => {
+    pintarConCuenta({ courseTees: [], teeId: null, onTee: () => {} }, 12.4, 'raw')
+    fireEvent.click(boton())
+    expect(onInscribir).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('torneo raw con perfil sin índice: pide confirmarlo («Agregar sin HCP»)', () => {
+    pintarConCuenta({ courseTees: [], teeId: null, onTee: () => {} }, null, 'raw')
+    fireEvent.click(boton())
+    expect(onInscribir).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar sin HCP' }))
     expect(onInscribir).toHaveBeenCalledTimes(1)
   })
 

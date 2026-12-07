@@ -114,8 +114,11 @@ export function InscribirPlayerForm({
   const sinIndiceGuest = useConfirmaSinIndice({
     inscrito: leerCampoHandicap(guestHcp).valor, indiceDelPerfil: null, hcpCalcMode, jugador: `invitado:${guestName.trim()}`,
   })
+  // Con cuenta, el servidor inscribe lo del perfil: el índice (WHS) o el HCP de cancha que sale de él (raw). Lo que se
+  // va a guardar existe si el perfil tiene índice, en los dos modos.
   const sinIndicePerfil = useConfirmaSinIndice({
-    inscrito: null, indiceDelPerfil: selectedProfile?.indice ?? null, hcpCalcMode, jugador: `perfil:${selectedProfile?.id ?? ''}`,
+    inscrito: selectedProfile?.indice ?? null, indiceDelPerfil: selectedProfile?.indice ?? null, hcpCalcMode,
+    jugador: `perfil:${selectedProfile?.id ?? ''}`,
   })
 
   // Batch state
