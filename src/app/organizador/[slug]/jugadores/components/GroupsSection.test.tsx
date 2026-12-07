@@ -169,6 +169,8 @@ describe('GroupsSection', () => {
     const chips = screen.getAllByTestId('chip-equipo')
     expect(chips.map((c) => c.textContent)).toEqual(['Team Junior', 'Team Senior'])
     expect(chips[0].style.color).toBe('var(--copa-a-texto)')
+    // Compacto en la tarjeta (360 px), sin bajar del piso de 13 px.
+    expect(chips[0].style.fontSize).toBe('13px')
     const nombre = screen.getByText('Bartolomé Fernández-Valdivieso de la Fuente')
     expect([nombre.style.overflow, nombre.style.textOverflow, nombre.style.whiteSpace]).toEqual(['hidden', 'ellipsis', 'nowrap'])
     expect(chips[0].parentElement?.style.flexShrink).toBe('0')

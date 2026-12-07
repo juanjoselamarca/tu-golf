@@ -148,7 +148,7 @@ export function TarjetaDelGrupo({
         g.players.map((gp) => (
           <div key={gp.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', fontSize: '15px', color: 'var(--text)', minHeight: asignacion ? '44px' : undefined, padding: asignacion ? 0 : '4px 0', borderTop: '1px solid var(--border)' }}>
             {/* El nombre largo se corta con «…» (en una línea, 360 px): el chip del equipo y la × de 44 px siguen a la vista. */}
-            <span style={{ flex: '1 1 auto', minWidth: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <span style={{ flex: '1 1 auto', minWidth: 0, display: 'flex', alignItems: 'center', gap: '6px' }}>
               <span title={gp.playerName} style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {gp.playerName}
               </span>
@@ -161,8 +161,8 @@ export function TarjetaDelGrupo({
             </span>
             {copa && (
               // Un equipo de nombre largo se corta dentro de su chip; no le quita todo el ancho al nombre.
-              <span style={{ flexShrink: 0, maxWidth: '45%', display: 'inline-flex' }}>
-                <ChipDelEquipo lado={copa.ladoDe(gp.player_id)} lados={copa.lados} />
+              <span style={{ flexShrink: 0, maxWidth: '40%', display: 'inline-flex' }}>
+                <ChipDelEquipo compacto lado={copa.ladoDe(gp.player_id)} lados={copa.lados} />
               </span>
             )}
             {asignacion && (
