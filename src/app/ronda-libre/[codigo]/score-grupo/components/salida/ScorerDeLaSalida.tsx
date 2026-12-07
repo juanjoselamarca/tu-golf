@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { BrandedLoading } from '@/components/ronda/BrandedLoading'
-import { AvisoNoMolestar } from '@/components/ronda/AvisoNoMolestar'
+import { AvisoNoMolestarEnLinea } from '@/components/ronda/AvisoNoMolestar'
 import { ConfirmarFinalizarHoja } from '@/components/ronda/ConfirmarFinalizarHoja'
 import { hojaFinalizarGrupo } from '@/components/ronda/finalizar-copy'
 import { claveAvisoAntesDeEmpezar, claveAvisoRondaLibre } from '@/hooks/ronda/useAvisoNoMolestar'
@@ -187,7 +187,6 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
 
   return (
     <div className="scorer-pantalla" style={{ background: theme.bg, height: '100dvh', overflow: 'hidden', display: 'flex', flexDirection: 'column', userSelect: 'none' }}>
-      <AvisoNoMolestar claveRonda={claveAvisoAntesDeEmpezar(claveAvisoRondaLibre(ancla), thru)} />
       <BarraDeGuardado estado={peorGuardado} />
 
       <GrupoScorerHeader
@@ -250,6 +249,8 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
             />
           ))}
           {tipo === 'copa' && motores.some(m => m.modoJuego === 'neto') && <LeyendaDeGolpes theme={theme} />}
+          {/* «No molestar» al pie, en el contenido: no tapa el hoyo 1 ni mueve los − / + (UX LB A5). Una vez por ronda, antes del primer hoyo. */}
+          <AvisoNoMolestarEnLinea claveRonda={claveAvisoAntesDeEmpezar(claveAvisoRondaLibre(ancla), thru)} />
         </div>
       </div>
 
