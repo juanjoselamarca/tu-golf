@@ -104,7 +104,7 @@ async function crearTorneoPorUI(p: Page, b: Bitacora, cfg: ConfigTorneo): Promis
   // Se toca la fila (el <label>) como un dedo, sin `force`: forzado, el clic iba a las coordenadas del radio y, si
   // quedaba bajo la barra fija de arriba, abría «Menú» y tapaba el editor (corrida 5-dic).
   if (await manual.count()) {
-    await main.getByText('El admin asigna jugador por jugador').click()
+    await main.getByText('Tú eliges, jugador por jugador').click()
     await expect(manual).toBeChecked()
   }
   else b.hallazgo({ sev: 'P1', rol: 'organizador', que: 'El editor no ofrece el modo de tee «Manual»', evidencia: `${cfg.foto}-b-editor-lleno.png` })
