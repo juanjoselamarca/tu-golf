@@ -44,6 +44,21 @@ describe('ToastContainer', () => {
     expect(capa().className).toBe('toast-container-arriba')
   })
 
+  it('si la hoja se abre con el aviso ya en pantalla, el aviso sube; al cerrarla, vuelve abajo', async () => {
+    render(<ToastContainer />)
+    act(() => addToast({ type: 'success', title: '¡Invitado inscrito!', duration: 0 }))
+    expect(capa().dataset.posicion).toBe('abajo')
+
+    const hoja = document.createElement('div')
+    hoja.setAttribute('role', 'dialog')
+    hoja.setAttribute('aria-modal', 'true')
+    await act(async () => { document.body.appendChild(hoja); await Promise.resolve() })
+    expect(capa().dataset.posicion).toBe('arriba')
+
+    await act(async () => { hoja.remove(); await Promise.resolve() })
+    expect(capa().dataset.posicion).toBe('abajo')
+  })
+
   it(`no apila más de ${MAX_TOASTS_VISIBLES}: se va el más viejo`, () => {
     render(<ToastContainer />)
     act(() => {

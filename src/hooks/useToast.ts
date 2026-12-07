@@ -118,7 +118,22 @@ export function ToastContainer() {
   }, [])
 
   const { toasts, arriba } = estado
-  if (toasts.length === 0) return null
+  const hayAvisos = toasts.length > 0
+
+  // La hoja se puede abrir con el aviso ya en pantalla (inscribes uno, la hoja se cierra con «¡Invitado inscrito!» y
+  // la vuelves a abrir para el siguiente): mientras haya avisos se mira si aparece o se va un modal. Solo entonces,
+  // así no hay observador vivo el resto del tiempo.
+  useEffect(() => {
+    if (!hayAvisos || typeof MutationObserver === 'undefined') return
+    const observador = new MutationObserver(() => {
+      const ahora = hayModalAbierto()
+      setEstado((e) => (e.arriba === ahora ? e : { ...e, arriba: ahora }))
+    })
+    observador.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-modal'] })
+    return () => observador.disconnect()
+  }, [hayAvisos])
+
+  if (!hayAvisos) return null
 
   return createElement(
     'div',
