@@ -80,6 +80,17 @@ describe('ToastContainer', () => {
     expect(screen.getAllByRole('alert').map((a) => a.textContent?.slice(1).replace('×', ''))).toEqual(['Error 2', 'Error 3', 'Error 4'])
   })
 
+  it('con tres errores visibles, un aviso nuevo que no es error igual se ve (sale el error más viejo)', () => {
+    render(<ToastContainer />)
+    act(() => {
+      addToast({ type: 'error', title: 'Error 1', duration: 0 })
+      addToast({ type: 'error', title: 'Error 2', duration: 0 })
+      addToast({ type: 'error', title: 'Error 3', duration: 0 })
+      addToast({ type: 'warning', title: 'Índice inválido', duration: 0 })
+    })
+    expect(screen.getAllByRole('alert').map((a) => a.textContent?.slice(1).replace('×', ''))).toEqual(['Error 2', 'Error 3', 'Índice inválido'])
+  })
+
   it(`no apila más de ${MAX_TOASTS_VISIBLES}: se va el más viejo`, () => {
     render(<ToastContainer />)
     act(() => {

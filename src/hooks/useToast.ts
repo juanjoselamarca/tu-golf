@@ -37,8 +37,9 @@ export function addToast(toast: Omit<ToastItem, 'id'>) {
   // El mismo aviso repetido (dos «Equipo creado») no se apila: el nuevo reemplaza al anterior y su tiempo parte de cero.
   const otros = _toasts.filter((t) => !mismoAviso(t, toast))
   const lista = [...otros, { ...toast, id }]
+  // La víctima se busca solo entre los anteriores: el aviso recién agregado siempre se ve.
   while (lista.length > MAX_TOASTS_VISIBLES) {
-    const i = lista.findIndex((t) => t.type !== 'error')
+    const i = lista.slice(0, -1).findIndex((t) => t.type !== 'error')
     lista.splice(i === -1 ? 0 : i, 1)
   }
   _toasts = lista

@@ -68,6 +68,16 @@ describe('useHcpEditor', () => {
     expect(result.current.editingId).toBeNull()
   })
 
+  it.each(['--', '—'])('LB-41: casilla que abrió vacía y quedó con la marca %j: salir cierra sin guardar ni avisar', (marca) => {
+    const { result } = renderHook(() => useHcpEditor({ slug: 's', onSaved: vi.fn(), hcpCalcMode: 'whs', course: null, onConflicto: vi.fn() }))
+    act(() => result.current.startEdit('p1', null))
+    act(() => result.current.setEditValue(marca))
+    act(() => result.current.salir('p1'))
+    expect(updatePlayerHandicap).not.toHaveBeenCalled()
+    expect(showWarning).not.toHaveBeenCalled()
+    expect(result.current.editingId).toBeNull()
+  })
+
   it('salir con el número cambiado guarda', async () => {
     const { result } = renderHook(() => useHcpEditor({ slug: 's', onSaved: vi.fn(), hcpCalcMode: 'whs', course: null, onConflicto: vi.fn() }))
     act(() => result.current.startEdit('p1', 12.4))
