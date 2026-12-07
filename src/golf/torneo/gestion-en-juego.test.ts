@@ -356,6 +356,7 @@ describe('maxJugadoresDelGrupo (tope del «Agregar jugador» del panel)', () => 
     expect(maxJugadoresDelGrupo('match_play')).toBe(2)
     expect(maxJugadoresDelGrupo('scramble')).toBe(4)
     expect(maxJugadoresDelGrupo('foursome')).toBe(2)
+    expect(maxJugadoresDelGrupo('best_ball')).toBe(4)
     expect(maxJugadoresDelGrupo('stroke_play')).toBeNull()
     expect(maxJugadoresDelGrupo(null)).toBeNull()
   })

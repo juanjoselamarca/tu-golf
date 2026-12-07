@@ -203,5 +203,24 @@ describe('lecturas de grupos con mala señal (revisión #1010)', () => {
     await act(async () => { fallarNueva(new Error('sin señal')); await nueva })
     expect(h.result.current.groups.map((g) => g.id)).toEqual(['buena'])
     // La última falló: el motivo pre-clic queda a la ruta (gruposCargados false), pero la lista buena se ve.
+    expect(h.result.current.gruposCargados).toBe(false)
+  })
+
+  it('la nueva falla primero y la vieja llega después: se ve la lista pero no se da por buena', async () => {
+    const { listGroups } = await import('@/lib/data/tournaments/groups')
+    let soltarVieja: (f: Fila[]) => void = () => {}
+    let fallarNueva: (e: Error) => void = () => {}
+    vi.mocked(listGroups)
+      .mockImplementationOnce(() => new Promise((r) => { soltarVieja = r as never }) as never)
+      .mockImplementationOnce(() => new Promise((_, rej) => { fallarNueva = rej }) as never)
+    const h = renderHook(() => useGroups({ tournament, players: [] as unknown as typeof players, tournamentStatus: 'open' }))
+    let vieja: Promise<void> = Promise.resolve()
+    let nueva: Promise<void> = Promise.resolve()
+    act(() => { vieja = h.result.current.fetchGroups() })
+    act(() => { nueva = h.result.current.fetchGroups() })
+    await act(async () => { fallarNueva(new Error('sin señal')); await nueva })
+    await act(async () => { soltarVieja([grupo('vieja', null, [])]); await vieja })
+    expect(h.result.current.groups.map((g) => g.id)).toEqual(['vieja'])
+    expect(h.result.current.gruposCargados).toBe(false)
   })
 })

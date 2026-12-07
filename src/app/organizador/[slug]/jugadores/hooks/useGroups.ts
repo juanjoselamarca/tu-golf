@@ -102,7 +102,9 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
       if (lectura <= lecturaAplicada.current) return
       lecturaAplicada.current = lectura
       setFilas(rows)
-      setGruposCargados(true)
+      // Una lectura intermedia se muestra, pero solo la última pedida da la lista por buena para el motivo pre-clic:
+      // si la última falló, una vieja que llega después no refleja el último cambio.
+      if (lectura === lecturaPedida.current) setGruposCargados(true)
     } catch (err) {
       if (lectura !== lecturaPedida.current) return
       // Se conserva la última lista buena: vaciarla haría creer al organizador
