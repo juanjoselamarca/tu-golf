@@ -11,11 +11,10 @@ const grupo = (id: string, anotador: string | null, ids = ['a', 'b']) => ({
 const anotador = { candidatos: new Map(), nombres: new Map(), elegir: vi.fn(async () => {}), guardando: null }
 const props = (over: Partial<Props> = {}): Props => ({
   tournamentStatus: 'open', groups: [grupo('1', 'u-a'), grupo('2', null), grupo('3', null), grupo('4', null, [])],
-  newGroupName: '', setNewGroupName: vi.fn(), newGroupTeeTime: '', setNewGroupTeeTime: vi.fn(),
   creatingGroup: false, onCreateGroup: vi.fn(),
   teeStartTime: '08:00', setTeeStartTime: vi.fn(), teeInterval: 10, setTeeInterval: vi.fn(),
   generatingTees: false, onGenerateTeeTimes: vi.fn(), gruposPorSalida: 2, setGruposPorSalida: vi.fn(),
-  onSetTeeTime: vi.fn(async () => true), anotador, esMatchPlay: true,
+  onSetTeeTime: vi.fn(async () => true), onRenameGroup: vi.fn(async () => true), anotador, esMatchPlay: true,
   onDeleteGroup: vi.fn(), notaGruposFijos: null, isTeam: false, teamSize: 2, handicapDeParejas: null,
   ...over,
 })
@@ -24,8 +23,8 @@ describe('GroupsSection', () => {
   it('match play: toda la sección dice «match»', () => {
     render(<GroupsSection {...props()} />)
     expect(screen.getByRole('heading', { name: 'Matches (4)' })).toBeTruthy()
-    expect(screen.getByText('Nombre del match')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Crear match' })).toBeTruthy()
+    expect(screen.queryByText('Nombre del match')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Agregar match' })).toBeTruthy()
     expect(screen.getByLabelText('Matches por salida')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Generar horarios (4 matches)' })).toBeTruthy()
   })
@@ -40,7 +39,7 @@ describe('GroupsSection', () => {
     expect(screen.getByRole('status').textContent).toMatch(/^Falta elegir quién anota 1 match./)
     unmount()
     render(<GroupsSection {...props({ groups: [] })} />)
-    expect(screen.getByText('Sin matches aún. Crea matches y asigna jugadores.')).toBeTruthy()
+    expect(screen.getByText('Sin matches aún. Agrega uno abajo y llénalo con los inscritos.')).toBeTruthy()
   })
 
   it('con todos o con ninguno no dice nada', () => {
@@ -65,11 +64,11 @@ describe('GroupsSection', () => {
 
   it('stroke play y equipos conservan sus palabras', () => {
     const { unmount } = render(<GroupsSection {...props({ esMatchPlay: false })} />)
-    expect(screen.getByRole('button', { name: 'Crear grupo' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Agregar grupo' })).toBeTruthy()
     expect(screen.getByLabelText('Grupos por salida')).toBeTruthy()
     unmount()
     render(<GroupsSection {...props({ esMatchPlay: false, isTeam: true })} />)
-    expect(screen.getByRole('button', { name: 'Crear equipo' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Agregar equipo' })).toBeTruthy()
     expect(screen.getByLabelText('Equipos por salida')).toBeTruthy()
   })
 
@@ -181,18 +180,6 @@ describe('GroupsSection', () => {
   it('fuera de una copa la tarjeta no muestra chip de equipo', () => {
     render(<GroupsSection {...props({ groups: [grupo('2', null, ['a'])] })} />)
     expect(screen.queryByTestId('chip-equipo')).toBeNull()
-  })
-
-  it('Enter en el nombre crea el match (form); con el nombre vacío no', () => {
-    const onCreateGroup = vi.fn()
-    const { unmount } = render(<GroupsSection {...props({ newGroupName: 'Match 7', onCreateGroup })} />)
-    fireEvent.submit(screen.getByPlaceholderText('Ej: Match 1'))
-    expect(onCreateGroup).toHaveBeenCalledTimes(1)
-    unmount()
-    const vacio = vi.fn()
-    render(<GroupsSection {...props({ newGroupName: '  ', onCreateGroup: vacio })} />)
-    fireEvent.submit(screen.getByPlaceholderText('Ej: Match 1'))
-    expect(vacio).not.toHaveBeenCalled()
   })
 
   it('un pendiente en el match se marca «Pendiente»', () => {

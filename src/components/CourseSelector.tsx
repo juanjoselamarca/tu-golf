@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
 import { createClient } from '@/lib/supabase'
 import { useCanchasGuardadas, saveToStorage, type CanchaGuardada } from '@/hooks/useCanchasGuardadas'
 import { cleanCourseName, isDamas } from '@/components/course-selector/nombre-cancha'
+import { stripGenderMarker } from '@/golf/courses/course-name'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -15,6 +16,11 @@ interface CourseSelectorProps {
     fuente: string | null
   }) => void
   initialValue?: string
+  /**
+   * false en un torneo: el interruptor «Varones / Damas» no se muestra. El torneo apunta a una carta y el tee de cada
+   * jugador se toma de la de su género (`resolvePlayerTee`); elegir una carta ahí no cambia nada y confundía (C2, 07-dic).
+   */
+  conGenero?: boolean
 }
 
 interface CourseRow {
@@ -260,7 +266,7 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 
 // ─── Main Component ──────────────────────────────────────────────────────────
 
-export default function CourseSelector({ onSelect, initialValue }: CourseSelectorProps) {
+export default function CourseSelector({ onSelect, initialValue, conGenero = true }: CourseSelectorProps) {
   const [allCourses, setAllCourses] = useState<MergedCourse[]>([])
   const [loading, setLoading] = useState(true)
   const [selectedName, setSelectedName] = useState(initialValue ?? '')
@@ -501,7 +507,7 @@ export default function CourseSelector({ onSelect, initialValue }: CourseSelecto
               )}
             </div>
           </div>
-          {(selectedCourse.varonesId && selectedCourse.damasId) && (
+          {conGenero && selectedCourse.varonesId && selectedCourse.damasId && (
             <GenderToggle
               value={gender}
               onChange={(g) => {
@@ -526,38 +532,10 @@ export default function CourseSelector({ onSelect, initialValue }: CourseSelecto
               borderRadius: 8,
               cursor: 'pointer',
               transition: 'all 0.2s ease',
-              minHeight: 36,
+              minHeight: 44,
             }}
           >
             Cambiar
-          </button>
-          <button
-            type="button"
-            aria-label="Limpiar selección"
-            onClick={() => {
-              setSelectedName('')
-              setSelectedCourse(null)
-              onSelect({ id: null, nombre: '', par_total: null, fuente: null })
-            }}
-            style={{
-              padding: '4px 8px',
-              fontSize: 16,
-              lineHeight: 1,
-              fontWeight: 500,
-              color: C.muted,
-              background: 'transparent',
-              border: `1px solid ${C.goldFaint}`,
-              borderRadius: 6,
-              cursor: 'pointer',
-              transition: 'all 0.2s ease',
-              minHeight: 32,
-              minWidth: 32,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            ×
           </button>
         </div>
       </div>
@@ -588,7 +566,7 @@ export default function CourseSelector({ onSelect, initialValue }: CourseSelecto
             whiteSpace: 'nowrap',
           }}
         >
-          {selectedName}
+          {stripGenderMarker(selectedName)}
         </span>
         <button
           type="button"
@@ -606,38 +584,10 @@ export default function CourseSelector({ onSelect, initialValue }: CourseSelecto
             borderRadius: 8,
             cursor: 'pointer',
             transition: 'all 0.2s ease',
-            minHeight: 36,
+            minHeight: 44,
           }}
         >
           Cambiar
-        </button>
-        <button
-          type="button"
-          aria-label="Limpiar selección"
-          onClick={() => {
-            setSelectedName('')
-            setSelectedCourse(null)
-            onSelect({ id: null, nombre: '', par_total: null, fuente: null })
-          }}
-          style={{
-            padding: '4px 8px',
-            fontSize: 16,
-            lineHeight: 1,
-            fontWeight: 500,
-            color: C.muted,
-            background: 'transparent',
-            border: `1px solid ${C.goldFaint}`,
-            borderRadius: 6,
-            cursor: 'pointer',
-            transition: 'all 0.2s ease',
-            minHeight: 32,
-            minWidth: 32,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          ×
         </button>
       </div>
     )

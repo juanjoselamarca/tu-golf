@@ -94,6 +94,12 @@ export function rutaEnVivoDelTorneo(slug: string): string {
 export const PARAMETRO_PESTANA_DEL_PANEL = 'paso'
 
 /** El panel del torneo; con `pestana`, abierto en esa pestaña. */
+/**
+ * El «volver» de cada pantalla del organizador que cuelga del panel (salida, editar, scoring): dice adónde va y va
+ * siempre ahí, nunca al dashboard personal ni a un «Volver» sin destino (revisión de navegación LB Open, 7-dic).
+ */
+export const TEXTO_VOLVER_AL_PANEL = '← Panel del torneo'
+
 export function rutaPanelDelTorneo(slug: string, pestana?: string): string {
   const base = `/organizador/${encodeURIComponent(slug)}/jugadores`
   return pestana ? `${base}?${PARAMETRO_PESTANA_DEL_PANEL}=${encodeURIComponent(pestana)}` : base

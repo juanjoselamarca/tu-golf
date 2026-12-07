@@ -10,6 +10,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getCourseDisplayName } from '@/golf/courses/data'
 import { formatearIndice } from '@/golf/handicap-index-range'
+import { fechaEnPalabras } from '@/lib/fecha-chile'
 import { resolveLegacyPlayerName } from '@/golf/leaderboard/board-rules'
 import { INSCRITO_APROBADO_STATUS } from '@/golf/tournament-status'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
@@ -50,9 +51,7 @@ export function lineaCanchaHojaSalida(t: TorneoHojaSalida): string {
 
 /** Fecha del torneo en español de Chile; `conAnio` para la impresión y el texto compartido. */
 export function fechaHojaSalida(dateStart: string, conAnio: boolean): string {
-  return new Date(dateStart + 'T12:00:00').toLocaleDateString('es-CL', {
-    weekday: 'long', day: 'numeric', month: 'long', ...(conAnio ? { year: 'numeric' } : {}),
-  })
+  return fechaEnPalabras(dateStart, conAnio) ?? dateStart
 }
 
 /**

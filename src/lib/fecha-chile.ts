@@ -15,3 +15,15 @@ export function horaDeSalidaEnChile(teeTime: string | null | undefined): string 
   if (Number.isNaN(instante.getTime())) return null
   return instante.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Santiago' })
 }
+
+/**
+ * Una fecha calendario (AAAA-MM-DD) en palabras, en español de Chile: «jueves 10 de diciembre». El selector de fecha
+ * del teléfono la muestra en el formato del idioma del sistema (en inglés, «12/10/2026» = 10 de diciembre, que en
+ * Chile se lee 12 de octubre): al lado del selector va esto (Juanjo 07-dic). null si no es una fecha válida.
+ */
+export function fechaEnPalabras(fecha: string | null | undefined, conAnio = false): string | null {
+  if (!fecha || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return null
+  const d = new Date(`${fecha}T12:00:00`)
+  if (Number.isNaN(d.getTime())) return null
+  return d.toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long', ...(conAnio ? { year: 'numeric' } : {}) })
+}

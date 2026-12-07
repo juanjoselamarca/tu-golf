@@ -17,6 +17,9 @@ interface GrupoScorerHeaderProps {
   estadoDeGuardado?: ReactNode
 }
 
+/** Arriba a la izquierda del scorer: sale a la ronda (desde ahí, «Volver a scorear»). */
+export const TEXTO_SALIR_DEL_SCORER = 'Salir'
+
 /** Header 48px del scorer de grupo (con identidad del anotador) + barra de progreso. */
 export function GrupoScorerHeader({ currentHole, modoLabel, courseName, anotadorNombre, maxThru, totalHoles, onExit, theme, estadoDeGuardado }: GrupoScorerHeaderProps) {
   return (
@@ -27,13 +30,15 @@ export function GrupoScorerHeader({ currentHole, modoLabel, courseName, anotador
         borderBottom: `1px solid ${theme.border}`,
         background: theme.headerBg,
       }}>
-        <button onClick={onExit} style={{
+        {/* «Salir» en palabras y no «←»: abajo «← Anterior» va al hoyo anterior, y con guante una flecha arriba que
+            sacaba del scorer se tocaba creyendo corregir el hoyo (revisión de navegación LB Open, 7-dic). */}
+        <button type="button" onClick={onExit} aria-label="Salir del scorer" style={{
           background: 'none', border: 'none', cursor: 'pointer',
-          color: theme.textMuted, fontSize: '14px',
-          padding: '8px', minWidth: '44px', minHeight: '44px',
+          color: theme.textMuted, fontSize: '14px', fontWeight: 600, whiteSpace: 'nowrap', flexShrink: 0,
+          padding: '8px 8px 8px 0', minWidth: '44px', minHeight: '44px',
           display: 'flex', alignItems: 'center',
         }}>
-          {'←'}
+          {TEXTO_SALIR_DEL_SCORER}
         </button>
         <div style={{ textAlign: 'center', flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>

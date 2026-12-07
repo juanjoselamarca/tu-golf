@@ -14,6 +14,7 @@ import { AnotadorDelGrupoCampo } from './AnotadorDelGrupoCampo'
 import { ChipDelEquipo } from './ChipDelEquipo'
 import { HandicapDeParejaCampo } from './HandicapDeParejaCampo'
 import { HoraDelGrupoCampo } from './HoraDelGrupoCampo'
+import { NombreDelGrupoCampo } from './NombreDelGrupoCampo'
 
 /** Lo que la tarjeta necesita del hándicap de parejas de la sección. */
 export interface HandicapDeParejasDeLaTarjeta {
@@ -61,6 +62,8 @@ interface Props {
   notaGruposFijos: string | null
   horaEditable: boolean
   onSetTeeTime: (groupId: string, hhmm: string) => Promise<boolean>
+  /** Renombra el grupo; false = no se guardó. */
+  onRenameGroup: (groupId: string, nombre: string) => Promise<boolean>
   onDeleteGroup: (groupId: string) => void
   anotador: AnotadorDeGrupos | null
   handicapDeParejas: HandicapDeParejasDeLaTarjeta | null
@@ -71,7 +74,7 @@ interface Props {
 /** La tarjeta de un grupo (match o equipo) en el paso Grupos: cabecera, jugadores, agregar, anotador y hándicap. */
 export function TarjetaDelGrupo({
   g, noun, isTeam, teamSize, capacidad, copa = null, aprobados, hayAprobados, tournamentStatus, notaGruposFijos, horaEditable,
-  onSetTeeTime, onDeleteGroup, anotador, handicapDeParejas, asignacion,
+  onSetTeeTime, onRenameGroup, onDeleteGroup, anotador, handicapDeParejas, asignacion,
 }: Props) {
   const aprobado = (playerId: string) => !aprobados || aprobados.has(playerId)
   const enElGrupo = aprobadosEnElGrupo(g, aprobado)
@@ -86,8 +89,11 @@ export function TarjetaDelGrupo({
     <div style={{ background: 'var(--bg)', border: '1px solid var(--border-md)', borderRadius: '10px', padding: '16px', minWidth: 0 }}>
       {/* LB-30: el nombre en su propia línea (uno largo, «P1 Fernández-Valdivieso + Tomás», ya no comparte fila con
        *  la hora y el basurero, que lo partían en 3-4 líneas a 390/360); debajo, la hora y el basurero. */}
+      {/* Antes de iniciar se renombra tocándolo (`NombreDelGrupoCampo`, decisión de Juanjo 07-dic). */}
       <h3 style={{ margin: '0 0 8px', fontSize: '15px', fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }}>
-        {g.name}
+        {horaEditable
+          ? <NombreDelGrupoCampo key={g.name} grupoId={g.id} nombre={g.name} onGuardar={onRenameGroup} />
+          : g.name}
       </h3>
       <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
         {isTeam && (

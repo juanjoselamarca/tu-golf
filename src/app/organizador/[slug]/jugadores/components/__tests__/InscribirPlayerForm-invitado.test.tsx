@@ -52,12 +52,13 @@ describe('InscribirPlayerForm — hándicap del invitado', () => {
 
 // Ensayo LB Open (7-dic): un toque que no llegó al campo dejó a un jugador inscrito con «--» sin que nadie lo viera.
 describe('InscribirPlayerForm — sin hándicap se agrega solo confirmándolo', () => {
-  it('vacío: el primer «Agregar» no inscribe, avisa y lleva al campo; el segundo («Agregar sin HCP») sí', () => {
+  it('vacío: el primer «Agregar» no inscribe, avisa sin abrir el teclado; el segundo («Agregar sin HCP») sí', () => {
     pintar('')
     fireEvent.click(boton())
     expect(onInscribirGuest).not.toHaveBeenCalled()
     expect(screen.getByRole('alert').textContent).toBe('Falta el HCP: sin él juega con 0. Escríbelo o agrégalo así.')
-    expect(document.activeElement).toBe(screen.getByLabelText('HCP (opcional)'))
+    // Sin foco en el campo: el teclado tapaba el aviso y el botón de confirmar (revisión visual 390 px, 07-dic).
+    expect(document.activeElement).not.toBe(screen.getByLabelText('HCP (opcional)'))
     fireEvent.click(screen.getByRole('button', { name: 'Agregar sin HCP' }))
     expect(onInscribirGuest).toHaveBeenCalledTimes(1)
   })

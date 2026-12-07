@@ -36,7 +36,7 @@ export function HoraDelGrupoCampo({ grupoId, nombre, guardada, onGuardar }: Prop
       disabled={guardando}
       onChange={(e) => setValor(e.target.value)}
       onBlur={alSalir}
-      style={{ ...inputStyle, width: '112px', minHeight: '44px', fontFamily: 'monospace', color: 'var(--text)', opacity: guardando ? 0.6 : 1 }}
+      style={{ ...inputStyle, width: '152px', minHeight: '44px', fontVariantNumeric: 'tabular-nums', color: 'var(--text)', opacity: guardando ? 0.6 : 1 }}
     />
   )
 }

@@ -80,7 +80,9 @@ describe('ScoringHeader · cabecera a 390 px (LB-31)', () => {
     render(<ScoringHeader {...props} />)
     const nav = screen.getByRole('navigation', { name: 'Navegación del torneo' })
     const links = Array.from(nav.querySelectorAll('a'))
-    expect(links.map((a) => a.textContent)).toEqual(['← Dashboard', 'Jugadores', 'Salida', 'Leaderboard ↗'])
+    // Volver va al panel de ESTE torneo (no al dashboard personal) y lo dice.
+    expect(links.map((a) => a.textContent)).toEqual(['← Panel del torneo', 'Salida', 'Leaderboard ↗'])
+    expect(links[0].getAttribute('href')).toMatch(/^\/organizador\/[^/]+\/jugadores$/)
     for (const a of links) {
       expect(parseInt(a.style.minHeight)).toBeGreaterThanOrEqual(44)
       expect(parseInt(a.style.fontSize)).toBeGreaterThanOrEqual(13)

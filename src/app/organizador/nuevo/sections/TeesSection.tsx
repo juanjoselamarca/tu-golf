@@ -32,7 +32,7 @@ export function TeesSection({ config, applyChange }: TeesSectionProps) {
     <section style={cardStyle}>
       <h2 style={titleStyle}>Tees</h2>
       <p style={helperStyle}>
-        Asignación de tee de salida. Aplica a todas las rondas del torneo.
+        Desde qué tee sale cada jugador. Aplica a todas las rondas.
       </p>
 
       {mixed && (
@@ -51,9 +51,9 @@ export function TeesSection({ config, applyChange }: TeesSectionProps) {
             onChange={() => setMode('per_player')}
           />
           <div style={radioTextStyle}>
-            <span style={radioTitleStyle}>Por jugador</span>
+            <span style={radioTitleStyle}>Según cada jugador</span>
             <span style={radioDescStyle}>
-              Cada jugador elige su tee según handicap/género. Más preciso para slope/CR.
+              Sale del tee de su categoría, o del que le asignes al inscribirlo.
             </span>
           </div>
         </label>
@@ -67,9 +67,9 @@ export function TeesSection({ config, applyChange }: TeesSectionProps) {
             onChange={() => setMode('per_category')}
           />
           <div style={radioTextStyle}>
-            <span style={radioTitleStyle}>Por categoría</span>
+            <span style={radioTitleStyle}>Uno por categoría</span>
             <span style={radioDescStyle}>
-              Todos los jugadores de la misma categoría salen del mismo tee.
+              Todos los de una categoría salen del mismo tee.
             </span>
           </div>
         </label>
@@ -83,11 +83,10 @@ export function TeesSection({ config, applyChange }: TeesSectionProps) {
             onChange={() => setMode('manual')}
           />
           <div style={radioTextStyle}>
-            <span style={radioTitleStyle}>El admin asigna jugador por jugador</span>
+            <span style={radioTitleStyle}>Tú eliges, jugador por jugador</span>
             <span style={radioDescStyle}>
-              Para casos especiales (senior que juega tee de varón, junior de tees
-              adelantadas, etc.). Configuras el tee de cada jugador desde el panel
-              de jugadores.
+              Para casos especiales, como un senior en el tee de varones. Se puede
+              cambiar incluso con el torneo en juego.
             </span>
           </div>
         </label>

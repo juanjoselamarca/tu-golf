@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
-import { PuntajeDeLaCopaVista } from './PuntajeDeLaCopaSection'
+import { COPY_PUNTAJE, PuntajeDeLaCopaVista } from './PuntajeDeLaCopaSection'
 import type { ValorEnCopa } from '../hooks/useValorEnCopa'
 
 const copa = (extra: Partial<ValorEnCopa> = {}): ValorEnCopa => ({
@@ -26,6 +26,8 @@ describe('PuntajeDeLaCopaVista', () => {
     expect(screen.getByRole('button', { name: 'Match 1 vale 1 punto' }).getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByRole('button', { name: 'Match 6: match de capitanes' }).getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByText('Se bloquea al empezar el primer match')).toBeTruthy()
+    // Dice que el valor es por match y que «Capitanes» no cambia los puntos (07-dic).
+    expect(screen.getByText(COPY_PUNTAJE.ayuda)).toBeTruthy()
   })
 
   it('bloqueado: todo deshabilitado con el aviso del bloqueo', () => {

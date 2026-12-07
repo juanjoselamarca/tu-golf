@@ -142,7 +142,7 @@ async function crearTorneo(p: Page, b: Bitacora, nombre: string, formato: 'Match
   await main.locator('div[style*="cursor: pointer"]', { hasText: 'Los Leones' }).first().click()
   await main.getByRole('combobox', { name: 'Hoyos' }).selectOption({ label: hoyos })
   await p.waitForTimeout(1500)
-  if (await main.locator('input[name="tee-mode"][value="manual"]').count()) await main.getByText('El admin asigna jugador por jugador').click()
+  if (await main.locator('input[name="tee-mode"][value="manual"]').count()) await main.getByText('Tú eliges, jugador por jugador').click()
   await p.getByRole('button', { name: /Crear torneo/i }).click()
   const tCrear = Date.now()
   await p.waitForURL((u) => /\/organizador\/[^/]+/.test(u.pathname) && !u.pathname.startsWith('/organizador/nuevo'), { timeout: 45_000 })
@@ -171,13 +171,13 @@ async function alta(p: Page, b: Bitacora, torneo: string, j: Jugador, lado: stri
     await toca(() => p.getByRole('button', { name: 'Agregar jugador' }).click())
     const hoja = p.getByRole('dialog').last()
     if (conCuenta) {
-      await toca(() => hoja.getByRole('button', { name: 'Con cuenta' }).click())
+      await toca(() => hoja.getByRole('button', { name: 'Buscar' }).click())
       await toca(() => hoja.locator('#alta-perfil').fill(j.nombre.split(' ')[0] + ' Sim'))
       const op = hoja.getByRole('button', { name: new RegExp(j.nombre) }).first()
       await op.waitFor({ timeout: 10_000 })
       await toca(() => op.click())
     } else {
-      await toca(() => hoja.getByRole('button', { name: 'Sin cuenta' }).click())
+      await toca(() => hoja.getByRole('button', { name: 'A mano' }).click())
       await toca(() => hoja.locator('#guest-name').fill(j.nombre))
       const idx = j.indice ?? 22
       await toca(() => hoja.locator('#guest-hcp').fill(String(idx).replace('.', ',')))

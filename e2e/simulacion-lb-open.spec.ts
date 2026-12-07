@@ -37,7 +37,7 @@ test('LB Open: simulación completa', async ({ browser }) => {
       await inscribirTodos(browser, b, ev)
       await org.goto(ev.ryder)
       await org.getByRole('button', { name: 'Agregar jugador' }).click()
-      await org.getByRole('button', { name: 'Sin cuenta' }).click()
+      await org.getByRole('button', { name: 'A mano' }).click()
       const pideTee = await org.getByRole('radiogroup', { name: 'Tee de salida' }).waitFor({ timeout: 15_000 }).then(() => true, () => false)
       if (!pideTee) b.hallazgo({ sev: 'P1', rol: 'organizador', que: '«Agregar jugador» sin cuenta no pide el tee de salida' })
       await foto(org, '29-panel-agregar-invitado')
@@ -104,7 +104,7 @@ async function crearTorneoPorUI(p: Page, b: Bitacora, cfg: ConfigTorneo): Promis
   // Se toca la fila (el <label>) como un dedo, sin `force`: forzado, el clic iba a las coordenadas del radio y, si
   // quedaba bajo la barra fija de arriba, abría «Menú» y tapaba el editor (corrida 5-dic).
   if (await manual.count()) {
-    await main.getByText('El admin asigna jugador por jugador').click()
+    await main.getByText('Tú eliges, jugador por jugador').click()
     await expect(manual).toBeChecked()
   }
   else b.hallazgo({ sev: 'P1', rol: 'organizador', que: 'El editor no ofrece el modo de tee «Manual»', evidencia: `${cfg.foto}-b-editor-lleno.png` })
@@ -144,7 +144,7 @@ async function explorarOrganizador(p: Page, b: Bitacora): Promise<Evento> {
   b.log(`whatsapp ryder: ${decodeURIComponent(wa?.split('text=')[1] ?? '')}`)
   // La gestión de la portada vive en Preparar, plegada bajo la tarjeta del otro torneo (v26).
   await p.goto(`${ryder}?paso=preparar`)
-  await p.getByText('Portada del evento', { exact: true }).click()
+  await p.getByText('Orden, nombre y portada del evento', { exact: true }).click()
   const portada = await p.getByRole('link', { name: 'Ver portada' }).getAttribute('href')
   const slugDe = (u: string) => u.split('/organizador/')[1].split('/')[0]
   // «Ver portada» del panel lleva «?portada=1» (el organizador quiere VER la portada). El link que se comparte es el

@@ -40,6 +40,7 @@ import { maxJugadoresDelGrupo } from '@/golf/torneo/gestion-en-juego'
 import { usePestanaDelPanel } from './hooks/usePestanaDelPanel'
 import { PestanasDelPanel, idDelPanelDePestana, idDeLaPestana } from './components/PestanasDelPanel'
 import { EncabezadoDelPanel } from './components/EncabezadoDelPanel'
+import { stripGenderMarker } from '@/golf/courses/course-name'
 import { EnlaceDelPanel, PasoSinContenido } from './components/PiezasDelPaso'
 import { RevisarEIniciarSheet } from './components/RevisarEIniciarSheet'
 import { errorDeLecturaDeInicio, TEXTO_TEES_SIN_LEER, useHojaDeInicio } from './hooks/useHojaDeInicio'
@@ -55,7 +56,8 @@ import { ladoDeLaCategoria, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import type { Tournament, Category, Player } from './types'
 import { isTeamFormat } from './types'
 
-/** Sin los tees no hay HCP ni lista de inicio: lo dicen el panel y la hoja, con las mismas palabras. */
+/** El plegable bajo la tarjeta del otro formato: dice qué guarda (C13, 07-dic: «Portada del evento» parecía un título vacío). */
+export const TEXTO_AJUSTES_DEL_EVENTO = 'Orden, nombre y portada del evento'
 
 export type { Player } from './types'
 
@@ -131,9 +133,9 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   const handleDescalificar = disqualifyPlayer
 
   const {
-    groups, gruposCargados, errorAlCargarGrupos, gruposFijos, notaGruposFijos, newGroupName, setNewGroupName, newGroupTeeTime, setNewGroupTeeTime,
+    groups, gruposCargados, errorAlCargarGrupos, gruposFijos, notaGruposFijos,
     creatingGroup, teeStartTime, setTeeStartTime, teeInterval, setTeeInterval,
-    generatingTees, fetchGroups, handleCreateGroup, handleDeleteGroup, handleSetTeeTime, gruposPorSalida, setGruposPorSalida,
+    generatingTees, fetchGroups, handleCreateGroup, handleDeleteGroup, handleSetTeeTime, handleRenameGroup, gruposPorSalida, setGruposPorSalida,
     handleGenerateTeeTimes, handleAssignPlayer, getPlayerGroupId,
     removePlayerAndRebalance,
   } = useGroups({ tournament, players, tournamentStatus })
@@ -256,7 +258,8 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
     <div className="organizador-jugadores-panel" style={{ '--alto-barra': `${altoBarra}px`, background: 'var(--bg)', minHeight: '100vh', paddingBottom: 'calc(var(--alto-barra) + 24px)' } as CSSProperties}>
       <EncabezadoDelPanel
         nombre={tournament.name}
-        cancha={tournament.courses ? (tournament.courses as unknown as { nombre?: string }).nombre || 'Cancha' : null}
+        // Sin «(VARONES)»: es la carta que apunta el torneo, no un torneo solo de varones (C9, 07-dic).
+        cancha={tournament.courses ? stripGenderMarker((tournament.courses as unknown as { nombre?: string }).nombre ?? '') || 'Cancha' : null}
         status={tournamentStatus}
       >
         <PestanasDelPanel vigente={pestana} onCambiar={irA} />
@@ -272,7 +275,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
                 <TarjetaDelOtroFormato vinculo={dosFormatos.vinculo} torneoId={tournament.id} />
                 {/* Orden, nombre, portada y desvincular siguen a mano, plegados bajo la tarjeta. */}
                 <details style={{ marginTop: 8 }}>
-                  <summary className="plegable-summary" style={{ minHeight: 44, display: 'flex', alignItems: 'center', cursor: 'pointer', color: 'var(--text-2)', fontSize: 15 }}>Portada del evento</summary>
+                  <summary className="plegable-summary" style={{ minHeight: 44, display: 'flex', alignItems: 'center', cursor: 'pointer', color: 'var(--text-2)', fontSize: 15, gap: 6 }}>{TEXTO_AJUSTES_DEL_EVENTO}<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></summary>
                   <TorneoDosFormatosCard dos={dosFormatos} tournamentName={tournament.name} />
                 </details>
               </>
@@ -327,10 +330,6 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
               tournamentStatus={tournamentStatus}
               groups={groups}
               aprobados={idsAprobados}
-              newGroupName={newGroupName}
-              setNewGroupName={setNewGroupName}
-              newGroupTeeTime={newGroupTeeTime}
-              setNewGroupTeeTime={setNewGroupTeeTime}
               creatingGroup={creatingGroup}
               onCreateGroup={handleCreateGroup}
               teeStartTime={teeStartTime}
@@ -342,6 +341,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
               gruposPorSalida={gruposPorSalida}
               setGruposPorSalida={setGruposPorSalida}
               onSetTeeTime={handleSetTeeTime}
+              onRenameGroup={handleRenameGroup}
               anotador={anotadorDeGrupos}
               esMatchPlay={isMatchPlayFormat(resolveFormatoJuego(tournament))}
               onDeleteGroup={handleDeleteGroup}

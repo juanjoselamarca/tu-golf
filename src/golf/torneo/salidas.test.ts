@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mismaSalida, seAnotanJuntas, gruposPorSalidaPorDefecto, horasDeSalida, unidadDelGrupo } from './salidas'
+import { mismaSalida, seAnotanJuntas, gruposPorSalidaPorDefecto, horasDeSalida, unidadDelGrupo, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo } from './salidas'
 
 describe('unidadDelGrupo', () => {
   it('match play manda sobre equipo; sin ninguno es grupo', () => {
@@ -68,5 +68,20 @@ describe('gruposPorSalidaPorDefecto', () => {
   it('juego individual: el grupo ya es la salida', () => {
     expect(gruposPorSalidaPorDefecto('stroke_play', 2)).toBe(1)
     expect(gruposPorSalidaPorDefecto(null, 2)).toBe(1)
+  })
+})
+
+describe('nombreDelSiguienteGrupo / ordenDelSiguienteGrupo', () => {
+  it('sigue al mayor número con esa palabra, sin repetir tras borrar', () => {
+    expect(nombreDelSiguienteGrupo([], 'match')).toBe('Match 1')
+    expect(nombreDelSiguienteGrupo(['Match 1', 'Match 2', 'Match 5'], 'match')).toBe('Match 6')
+    expect(nombreDelSiguienteGrupo(['match 3', 'Los Tigres'], 'match')).toBe('Match 4')
+    expect(nombreDelSiguienteGrupo(['Los Tigres', 'Las Águilas'], 'equipo')).toBe('Equipo 3')
+    expect(nombreDelSiguienteGrupo(['Match 1b'], 'match')).toBe('Match 2')
+  })
+  it('el orden queda al final aunque haya huecos o repetidos', () => {
+    expect(ordenDelSiguienteGrupo([])).toBe(0)
+    expect(ordenDelSiguienteGrupo([0, 2, 3, 4, 5, 5])).toBe(6)
+    expect(ordenDelSiguienteGrupo([null, 1])).toBe(2)
   })
 })

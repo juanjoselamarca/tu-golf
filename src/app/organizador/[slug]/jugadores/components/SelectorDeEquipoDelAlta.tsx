@@ -30,15 +30,17 @@ export function SelectorDeEquipoDelAlta({ categorias, elegida, onElegir, etiquet
               role="radio"
               aria-checked={activa}
               onClick={() => onElegir(c.id)}
+              title={c.name}
               style={{
                 flex: '1 1 0', minWidth: 120, minHeight: 48, borderRadius: 12, fontSize: 16, fontWeight: activa ? 700 : 500,
                 border: `${activa ? 2 : 1}px solid ${activa ? 'var(--brand)' : 'var(--border)'}`,
                 background: activa ? 'var(--gold-soft)' : 'var(--bg-surface)', color: 'var(--text)', cursor: 'pointer',
-                display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 10,
+                display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 10, padding: '0 12px',
               }}
             >
               {color && <span aria-hidden style={{ width: 12, height: 12, borderRadius: '50%', background: color, flexShrink: 0 }} />}
-              {c.name}
+              {/* Un nombre largo («Senior Club de Golf Los Leones») en una línea con «…»: la primera palabra distingue. */}
+              <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.name}</span>
             </button>
           )
         })}

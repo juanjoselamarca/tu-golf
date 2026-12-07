@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 import { SCORER_THEME } from '@/components/ronda/scorer-theme'
-import { GrupoScorerHeader } from './GrupoScorerHeader'
+import { GrupoScorerHeader, TEXTO_SALIR_DEL_SCORER } from './GrupoScorerHeader'
 
 const cabecera = (courseName: string) => render(
   <GrupoScorerHeader currentHole={3} modoLabel="Scramble" courseName={courseName} anotadorNombre="Cata Sim Undurraga"
@@ -14,5 +14,16 @@ describe('GrupoScorerHeader', () => {
     expect(screen.getByText('Los Leones')).toBeTruthy()
     expect(screen.queryByText(/VARONES|C\.G\./)).toBeNull()
     expect(screen.getByLabelText('Anotador de la ronda: Cata Sim Undurraga')).toBeTruthy()
+  })
+
+  it('salir dice «Salir» en palabras (no una flecha que se confunde con «← Anterior») y llama a onExit', () => {
+    const onExit = vi.fn()
+    render(<GrupoScorerHeader currentHole={3} modoLabel="Scramble" courseName="Los Leones" anotadorNombre=""
+      maxThru={2} totalHoles={9} onExit={onExit} theme={SCORER_THEME} />)
+    const boton = screen.getByRole('button', { name: 'Salir del scorer' })
+    expect(boton.textContent).toBe(TEXTO_SALIR_DEL_SCORER)
+    expect(boton.textContent).not.toContain('←')
+    fireEvent.click(boton)
+    expect(onExit).toHaveBeenCalledTimes(1)
   })
 })

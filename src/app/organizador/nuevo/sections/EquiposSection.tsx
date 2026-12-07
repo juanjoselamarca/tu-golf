@@ -9,7 +9,7 @@
 // best ball cada jugador juega con su handicap de juego (`hcp_pct`, sección
 // "Cómo juegan"). Foursome es siempre en parejas.
 
-import type { TournamentConfig, TeamConfig } from '@/lib/draft/types'
+import type { TournamentConfig } from '@/lib/draft/types'
 import { isTeamFormat } from '@/golf/formats'
 import { useTeamConfig, type TamanoEquipo } from '../hooks/useTeamConfig'
 import { HandicapEquipoScramble } from '../components/HandicapEquipoScramble'
@@ -82,21 +82,7 @@ export function EquiposSection({ config, applyChange }: EquiposSectionProps) {
         </p>
       )}
 
-      <div style={fieldStyle}>
-        <label style={labelStyle} htmlFor="t-team-formation">Armado de equipos</label>
-        <select
-          id="t-team-formation"
-          style={inputStyle}
-          value={tc.formation_mode}
-          onChange={(e) => equipo.setFormationMode(e.target.value as TeamConfig['formation_mode'])}
-        >
-          <option value="manual">Manual (organizador arma)</option>
-          <option value="random">Aleatorio</option>
-          <option value="by_handicap">Por handicap</option>
-          <option value="players_choose">Los jugadores eligen</option>
-        </select>
-      </div>
-
+      {/* «Armado de equipos» se fue (C7, 07-dic): se guardaba pero nada lo usa; los equipos se arman en el panel. */}
       {config.format === 'scramble' && (
         <div style={fieldStyle}>
           <label style={labelStyle} htmlFor="t-team-min-drives">
