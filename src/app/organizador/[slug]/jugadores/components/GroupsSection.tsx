@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { Trash2, X } from '@/components/icons'
-import type { CandidatosDeUnEquipo } from '../hooks/jugadoresSinGrupo'
+import type { CandidatosDeUnEquipo } from '../hooks/candidatosPorEquipo'
 import { inputStyle } from '../styles'
 import type { TournamentGroup } from '../types'
 import { grupoConJuego } from '../hooks/useGroups'
@@ -13,6 +13,7 @@ import type { AnotadorDeGrupos } from '../hooks/useAnotadorDeGrupos'
 import { AnotadorDelGrupoCampo } from './AnotadorDelGrupoCampo'
 import { HoraDelGrupoCampo } from './HoraDelGrupoCampo'
 import { MAX_GRUPOS_POR_SALIDA, unidadDelGrupo } from '@/golf/torneo/salidas'
+import { JUGADORES_POR_MATCH } from '@/golf/ronda-libre/formato-tarjeta-de-grupo'
 
 interface Props {
   tournamentStatus: string
@@ -85,6 +86,9 @@ export function GroupsSection({
     try { await asignacion.onAsignar(playerId, groupId) } finally { setMoviendo(null) }
   }
   const quedanSinGrupo = asignacion?.sinGrupo.reduce((n, e) => n + e.jugadores.length, 0) ?? 0
+  // Un match es de dos y un equipo de `teamSize`: lleno, ya no ofrece a nadie (si no, el error salía recién al iniciar).
+  const capacidad = esMatchPlay ? JUGADORES_POR_MATCH : isTeam ? teamSize : null
+  const hayAprobados = !aprobados || aprobados.size > 0
   // Una sola palabra para la sección entera: en match play cada grupo es un match; en equipos, un equipo.
   const { uno: noun, varios: nouns } = unidadDelGrupo(esMatchPlay, isTeam)
   const Nouns = nouns[0].toUpperCase() + nouns.slice(1)
@@ -341,7 +345,7 @@ export function GroupsSection({
                 ))
               )}
               {asignacion && (
-                quedanSinGrupo > 0 ? (
+                capacidad != null && g.players.length >= capacidad ? null : quedanSinGrupo > 0 ? (
                   <select
                     aria-label={`Agregar jugador a ${g.name}`}
                     value=""
@@ -358,7 +362,9 @@ export function GroupsSection({
                     ) : e.jugadores.map((j) => <option key={j.id} value={j.id}>{j.nombre}</option>))}
                   </select>
                 ) : g.players.length === 0 && (
-                  <div style={{ fontSize: '13px', color: 'var(--text-2)', marginTop: '8px' }}>Todos los inscritos ya tienen {noun}.</div>
+                  <div style={{ fontSize: '13px', color: 'var(--text-2)', marginTop: '8px' }}>
+                    {hayAprobados ? `Todos los inscritos ya tienen ${noun}.` : 'Aún no hay inscritos. Agrégalos en la pestaña Inscritos.'}
+                  </div>
                 )
               )}
               {anotador && g.players.length > 0 && (

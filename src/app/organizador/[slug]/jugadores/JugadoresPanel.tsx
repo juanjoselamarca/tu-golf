@@ -12,7 +12,7 @@ import { useProfileSearch } from './hooks/useProfileSearch'
 import { usePlayers } from './hooks/usePlayers'
 import { useGroups, NOTA_GRUPOS_FIJOS } from './hooks/useGroups'
 import { desinscribir } from './hooks/desinscribir'
-import { jugadoresSinGrupo } from './hooks/jugadoresSinGrupo'
+import { candidatosPorEquipo } from './hooks/candidatosPorEquipo'
 import { useRefrescoDelCierre } from './hooks/useRefrescoDelCierre'
 import { useTournamentLifecycle } from './hooks/useTournamentLifecycle'
 import { TournamentInvitationCard } from './components/TournamentInvitationCard'
@@ -347,7 +347,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
               }
               asignacion={
                 tournamentStatus !== 'closed' && !notaGruposFijos
-                  ? { sinGrupo: jugadoresSinGrupo(players, groups), onAsignar: handleAssignPlayer }
+                  ? { sinGrupo: candidatosPorEquipo(players, groups), onAsignar: handleAssignPlayer }
                   : null
               }
             />

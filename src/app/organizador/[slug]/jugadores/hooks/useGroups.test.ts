@@ -167,3 +167,23 @@ describe('notaDeGruposFijos (#810)', () => {
     expect(notaDeGruposFijos('open', [{ ronda_libre_id: 'r1' }])).toBe(NOTA_GRUPOS_FIJOS.conTarjeta)
   })
 })
+
+describe('lecturas de grupos con mala señal (revisión #1010)', () => {
+  it('una respuesta vieja que llega tarde no pisa la nueva, y los nombres salen de los inscritos vigentes', async () => {
+    const { listGroups } = await import('@/lib/data/tournaments/groups')
+    let soltarVieja: (f: Fila[]) => void = () => {}
+    vi.mocked(listGroups)
+      .mockImplementationOnce(() => new Promise((r) => { soltarVieja = r as never }) as never)
+      .mockImplementationOnce(async () => [grupo('nueva', null, ['p1'])] as never)
+    let lista = [] as unknown as typeof players
+    const h = renderHook(() => useGroups({ tournament, players: lista, tournamentStatus: 'open' }))
+    let vieja: Promise<void> = Promise.resolve()
+    act(() => { vieja = h.result.current.fetchGroups() })
+    await act(async () => { await h.result.current.fetchGroups() })
+    await act(async () => { soltarVieja([grupo('vieja', null, [])]); await vieja })
+    expect(h.result.current.groups.map((g) => g.id)).toEqual(['nueva'])
+    lista = [{ id: 'p1', player_name: 'Toño', profiles: null }] as never
+    h.rerender()
+    expect(h.result.current.groups[0].players[0].playerName).toBe('Toño')
+  })
+})

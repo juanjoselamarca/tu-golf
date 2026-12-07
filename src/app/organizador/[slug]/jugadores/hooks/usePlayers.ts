@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { useToast } from '@/hooks/useToast'
 import { useConfirmModal } from '@/hooks/useConfirmModal'
@@ -27,10 +27,15 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
   const [players, setPlayers] = useState<Player[]>(initialPlayers)
   const [loading, setLoading] = useState(false)
 
+  // Solo cuenta la última lectura pedida: la del montaje no puede pisar una posterior (alta, cambio de tee).
+  const lecturaVigente = useRef(0)
   const fetchPlayers = async () => {
+    const lectura = ++lecturaVigente.current
     try {
-      setPlayers(await listInscritosDelPanel<Player>(createClient(), tournament.id))
+      const lista = await listInscritosDelPanel<Player>(createClient(), tournament.id)
+      if (lectura === lecturaVigente.current) setPlayers(lista)
     } catch (err) {
+      if (lectura !== lecturaVigente.current) return
       // Antes un error de lectura vaciaba la lista ("0 jugadores"). Se conserva
       // la última lista buena y se avisa.
       void captureError(err, { context: 'organizador-jugadores.listar', level: 'warning', meta: { tournamentId: tournament.id } })

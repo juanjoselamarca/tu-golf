@@ -97,4 +97,18 @@ describe('GroupsSection', () => {
     expect(screen.queryByLabelText(/Agregar jugador a/)).toBeNull()
     expect(screen.queryByRole('button', { name: /^Sacar a/ })).toBeNull()
   })
+
+  it('un match lleno (2) no ofrece a nadie más; uno con un jugador sí', () => {
+    const asignacion = { sinGrupo: [{ equipo: null, jugadores: [{ id: 'x', nombre: 'X' }] }], onAsignar: vi.fn(async () => {}) }
+    render(<GroupsSection {...props({ groups: [grupo('1', null), grupo('2', null, ['a'])], asignacion })} />)
+    expect(screen.queryByLabelText('Agregar jugador a Match 1')).toBeNull()
+    expect(screen.getByLabelText('Agregar jugador a Match 2')).toBeTruthy()
+  })
+
+  it('sin ningún aprobado no dice «todos tienen match»: manda a inscribir', () => {
+    const asignacion = { sinGrupo: [], onAsignar: vi.fn(async () => {}) }
+    render(<GroupsSection {...props({ groups: [grupo('1', null, [])], aprobados: new Set(), asignacion })} />)
+    expect(screen.getByText('Aún no hay inscritos. Agrégalos en la pestaña Inscritos.')).toBeTruthy()
+    expect(screen.queryByText(/Todos los inscritos/)).toBeNull()
+  })
 })

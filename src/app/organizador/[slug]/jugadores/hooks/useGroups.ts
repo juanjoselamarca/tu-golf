@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { hoyEnChile } from '@/lib/fecha-chile'
 import { useToast } from '@/hooks/useToast'
@@ -63,7 +63,12 @@ interface UseGroupsArgs {
 export function useGroups({ tournament, players, tournamentStatus }: UseGroupsArgs) {
   const { showError, showWarning, showSuccess } = useToast()
 
-  const [groups, setGroups] = useState<TournamentGroup[]>([])
+  // Se guardan las filas crudas y los nombres se derivan de los inscritos VIGENTES: si se mapearan dentro de
+  // `fetchGroups`, una lectura hecha con la lista vieja (vuelta «atrás», revisión #1010) dejaría «Jugador» en las cards.
+  const [filas, setFilas] = useState<GroupRow[]>([])
+  const groups = useMemo<TournamentGroup[]>(() => filas.map((g) => grupoDelPanel(g, players)), [filas, players])
+  // Solo cuenta la respuesta de la última lectura pedida: con mala señal una vieja puede llegar después.
+  const lecturaVigente = useRef(0)
   // Hasta la primera lectura buena, `groups = []` no significa "no hay grupos":
   // el motivo para no iniciar no puede calcularse sobre eso.
   const [gruposCargados, setGruposCargados] = useState(false)
@@ -88,12 +93,14 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     showWarning('Grupos fijos', notaGruposFijos ?? NOTA_GRUPOS_FIJOS.torneoEmpezado)
 
   const fetchGroups = async () => {
+    const lectura = ++lecturaVigente.current
     try {
       const rows = await listGroups(createClient(), tournament.id)
-      const mapped = rows.map((g) => grupoDelPanel(g, players))
-      setGroups(mapped)
+      if (lectura !== lecturaVigente.current) return
+      setFilas(rows)
       setGruposCargados(true)
     } catch (err) {
+      if (lectura !== lecturaVigente.current) return
       // Se conserva la última lista buena: vaciarla haría creer al organizador
       // que los grupos se perdieron (y los volvería a crear) y bloquearía
       // "Iniciar" con un "jugadores sin grupo" falso.
