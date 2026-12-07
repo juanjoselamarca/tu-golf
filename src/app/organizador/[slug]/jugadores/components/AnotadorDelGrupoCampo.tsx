@@ -1,6 +1,6 @@
 'use client'
 
-import { COPY_NO_SALE_CON_EL_GRUPO, COPY_SIN_ANOTADOR, type CandidatoAAnotar } from '@/lib/data/tournaments/anotador-antes-de-iniciar'
+import { COPY_NO_SALE_CON_EL_GRUPO, COPY_SIN_ANOTADOR, COPY_SIN_ANOTADOR_DETALLE, type CandidatoAAnotar } from '@/lib/data/tournaments/anotador-antes-de-iniciar'
 import { inputStyle } from '../styles'
 
 interface Props {
@@ -37,6 +37,9 @@ export function AnotadorDelGrupoCampo({ grupoId, nombre, anotadorUserId, candida
         {/* Quedó elegido alguien que ya no sale con este grupo (cambió la hora o el grupo): se muestra, no se esconde. */}
         {fuera && <option value={anotadorUserId}>{nombreDelElegido ?? 'Alguien'} · {COPY_NO_SALE_CON_EL_GRUPO}</option>}
       </select>
+      {anotadorUserId == null && (
+        <span style={{ display: 'block', marginTop: '6px', fontSize: '13px', color: 'var(--text-2)' }}>{COPY_SIN_ANOTADOR_DETALLE}</span>
+      )}
       {fuera && (
         <span role="alert" style={{ display: 'block', marginTop: '6px', fontSize: '13px', color: 'var(--error-fg)' }}>
           Elige a alguien de esta salida para poder iniciar.

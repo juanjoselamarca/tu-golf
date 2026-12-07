@@ -8,8 +8,11 @@ import { cuentasPorSalida } from './tarjetas-de-grupo'
 
 /** Cómo se nombra el organizador cuando anota él y no juega en la salida. */
 export const COPY_ANOTA_EL_ORGANIZADOR = 'Yo (organizador)'
-/** La opción de no tener anotador: cada jugador anota su fila (`ningunGrupoConAnotador`). */
-export const COPY_SIN_ANOTADOR = 'Sin anotador (cada uno anota lo suyo)'
+/** La opción de no tener anotador: cada jugador anota su fila (`ningunGrupoConAnotador`). Corta: a 360 px una opción
+ *  larga se corta dentro del select («cada uno ar…»); la explicación va debajo (`COPY_SIN_ANOTADOR_DETALLE`). */
+export const COPY_SIN_ANOTADOR = 'Sin anotador'
+/** Qué significa «Sin anotador», fuera del select. */
+export const COPY_SIN_ANOTADOR_DETALLE = 'Cada jugador anota lo suyo.'
 /** El anotador guardado ya no sale con el grupo (cambió de grupo o de hora): el inicio lo frena (`motivoAnotadores`). */
 export const COPY_NO_SALE_CON_EL_GRUPO = 'no sale con este grupo'
 
