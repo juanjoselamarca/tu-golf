@@ -68,3 +68,20 @@ export function useHojaDeInicio({ tournament, players, groups, gruposCargados, c
 
   return { abierta, abrir: () => setAbierta(true), cerrar: () => setAbierta(false), lista }
 }
+
+export const TEXTO_TEES_SIN_LEER = 'No se pudieron leer los tees de la cancha.'
+export const TEXTO_GRUPOS_SIN_LEER = 'No se pudieron leer los grupos.'
+export const TEXTO_TEES_Y_GRUPOS_SIN_LEER = 'No se pudieron leer los tees ni los grupos.'
+
+/**
+ * Qué lectura falló para la hoja «Iniciar torneo»: sin esto, una lectura de grupos caída la dejaba en «Revisando…»
+ * con el botón gris para siempre (revisión #1010). Si fallaron las dos, un solo «Reintentar» relee ambas.
+ */
+export function errorDeLecturaDeInicio(f: {
+  tees: boolean; grupos: boolean; reintentarTees: () => void; reintentarGrupos: () => void
+}): { texto: string; onReintentar: () => void } | null {
+  if (f.tees && f.grupos) return { texto: TEXTO_TEES_Y_GRUPOS_SIN_LEER, onReintentar: () => { f.reintentarTees(); f.reintentarGrupos() } }
+  if (f.tees) return { texto: TEXTO_TEES_SIN_LEER, onReintentar: f.reintentarTees }
+  if (f.grupos) return { texto: TEXTO_GRUPOS_SIN_LEER, onReintentar: f.reintentarGrupos }
+  return null
+}

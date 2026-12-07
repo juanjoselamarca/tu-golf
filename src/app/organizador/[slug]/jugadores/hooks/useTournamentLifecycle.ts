@@ -98,8 +98,8 @@ export function useTournamentLifecycle({
   // Por qué todavía no se puede iniciar: el MISMO cálculo que la ruta de inicio
   // (fuente única), sobre los inscritos y grupos que el panel ya tiene. El
   // organizador lo ve junto al botón antes de apretarlo, no como un 400.
-  // Sin grupos cargados no se adivina: el botón queda habilitado y la ruta,
-  // que lee los grupos en el servidor, sigue siendo la que decide.
+  // Sin grupos cargados no se adivina: no hay motivo pre-clic y la ruta, que lee los grupos en el servidor, decide.
+  // (La hoja de inicio, en cambio, espera la lista: si la lectura falló ofrece «Reintentar».)
   const motivoNoIniciar = gruposCargados
     ? motivoParaNoIniciarDesdeInscritos(resolveFormatoJuego(tournament), players, groups, tournament.team_config, {
         // Los grupos del panel traen hándicap del comité y anotador (`grupoDelPanel`): el panel y la ruta dicen lo mismo.

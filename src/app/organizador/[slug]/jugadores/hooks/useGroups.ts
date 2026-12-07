@@ -75,6 +75,8 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
   // Hasta la primera lectura buena, `groups = []` no significa "no hay grupos":
   // el motivo para no iniciar no puede calcularse sobre eso.
   const [gruposCargados, setGruposCargados] = useState(false)
+  /** La última lectura pedida falló: la hoja de inicio ofrece «Reintentar» en vez de quedarse en «Revisando…». */
+  const [errorAlCargarGrupos, setErrorAlCargarGrupos] = useState(false)
   const [newGroupName, setNewGroupName] = useState('')
   const [newGroupTeeTime, setNewGroupTeeTime] = useState('')
   const [creatingGroup, setCreatingGroup] = useState(false)
@@ -104,15 +106,16 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
       setFilas(rows)
       // Una lectura intermedia se muestra, pero solo la última pedida da la lista por buena para el motivo pre-clic:
       // si la última falló, una vieja que llega después no refleja el último cambio.
-      if (lectura === lecturaPedida.current) setGruposCargados(true)
+      if (lectura === lecturaPedida.current) { setGruposCargados(true); setErrorAlCargarGrupos(false) }
     } catch (err) {
       if (lectura !== lecturaPedida.current) return
       // Se conserva la última lista buena: vaciarla haría creer al organizador
       // que los grupos se perdieron (y los volvería a crear) y bloquearía
       // "Iniciar" con un "jugadores sin grupo" falso.
-      // La lista vieja ya no es confiable para el motivo pre-clic (p. ej. un
-      // refetch tras asignar falló): hasta una lectura buena, decide la ruta.
+      // La lista vieja ya no es confiable (p. ej. un refetch tras asignar falló): hasta una lectura buena, el
+      // motivo pre-clic queda a la ruta y la hoja de inicio muestra «Reintentar» (`errorAlCargarGrupos`).
       setGruposCargados(false)
+      setErrorAlCargarGrupos(true)
       captureError(err, { context: 'organizador.jugadores.fetch-groups', meta: { tournamentId: tournament.id } })
       showError('No se pudieron cargar los grupos', 'Revisa tu conexión y recarga la página.')
     }
@@ -317,7 +320,7 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
   }
 
   return {
-    groups, gruposCargados, gruposFijos, notaGruposFijos,
+    groups, gruposCargados, errorAlCargarGrupos, gruposFijos, notaGruposFijos,
     newGroupName, setNewGroupName,
     newGroupTeeTime, setNewGroupTeeTime,
     creatingGroup,

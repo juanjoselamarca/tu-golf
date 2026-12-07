@@ -42,7 +42,7 @@ import { PestanasDelPanel, idDelPanelDePestana, idDeLaPestana } from './componen
 import { EncabezadoDelPanel } from './components/EncabezadoDelPanel'
 import { EnlaceDelPanel, PasoSinContenido } from './components/PiezasDelPaso'
 import { RevisarEIniciarSheet } from './components/RevisarEIniciarSheet'
-import { useHojaDeInicio } from './hooks/useHojaDeInicio'
+import { errorDeLecturaDeInicio, TEXTO_TEES_SIN_LEER, useHojaDeInicio } from './hooks/useHojaDeInicio'
 import { useAnotadorDeGrupos } from './hooks/useAnotadorDeGrupos'
 import { useHoyosDelTorneo } from './hooks/useHoyosDelTorneo'
 import { ResumenDelTorneo } from './components/ResumenDelTorneo'
@@ -56,7 +56,6 @@ import type { Tournament, Category, Player } from './types'
 import { isTeamFormat } from './types'
 
 /** Sin los tees no hay HCP ni lista de inicio: lo dicen el panel y la hoja, con las mismas palabras. */
-const TEXTO_TEES_SIN_LEER = 'No se pudieron leer los tees de la cancha.'
 
 export type { Player } from './types'
 
@@ -132,7 +131,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   const handleDescalificar = disqualifyPlayer
 
   const {
-    groups, gruposCargados, gruposFijos, notaGruposFijos, newGroupName, setNewGroupName, newGroupTeeTime, setNewGroupTeeTime,
+    groups, gruposCargados, errorAlCargarGrupos, gruposFijos, notaGruposFijos, newGroupName, setNewGroupName, newGroupTeeTime, setNewGroupTeeTime,
     creatingGroup, teeStartTime, setTeeStartTime, teeInterval, setTeeInterval,
     generatingTees, fetchGroups, handleCreateGroup, handleDeleteGroup, handleSetTeeTime, gruposPorSalida, setGruposPorSalida,
     handleGenerateTeeTimes, handleAssignPlayer, getPlayerGroupId,
@@ -451,7 +450,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
         lista={hojaDeInicio.lista}
         ocupado={starting || preparandoInicio}
         onElegir={(paso) => { hojaDeInicio.cerrar(); irA(paso) }}
-        errorDeLectura={tees.errorAlCargar ? { texto: TEXTO_TEES_SIN_LEER, onReintentar: tees.reintentar } : null}
+        errorDeLectura={errorDeLecturaDeInicio({ tees: tees.errorAlCargar, grupos: errorAlCargarGrupos, reintentarTees: tees.reintentar, reintentarGrupos: () => { void fetchGroups() } })}
         onIniciar={() => { void handleStartTournament(hojaDeInicio.lista?.sinIndiceIds ?? [], hojaDeInicio.cerrar) }}
       />
 
