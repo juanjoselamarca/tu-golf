@@ -6,4 +6,6 @@
 -- El respaldo diario completo (%USERPROFILE%\OneDrive\GolfersPlus-Respaldos\) también las trae.
 -- Para restaurar: scripts/respaldo/restaurar.mjs en modo faltantes (docs/claude/respaldos.md) y después
 -- `select calcular_indice_golfers(<user_id>)` para que el índice vuelva a contarlas.
-SELECT 1;
+-- afecta_estadisticas de los 2 torneos de prueba vuelve a true:
+UPDATE public.tournaments SET afecta_estadisticas = true
+WHERE id IN ('4abca2d7-ca7b-4271-a725-35a90a142580', '02b4932e-ea9e-4fa6-b38c-b4ab8a31e363');
