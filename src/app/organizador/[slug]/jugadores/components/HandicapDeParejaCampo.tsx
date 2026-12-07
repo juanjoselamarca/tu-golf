@@ -14,6 +14,7 @@ import {
   HANDICAP_DEL_COMITE_MAXIMO,
   textoDeHandicapDeClub,
 } from '@/golf/ronda-libre/equipos-de-club'
+import { useReemplazoAlEnfocar } from '@/lib/reemplazo-al-enfocar'
 import type { GuardarHandicap, HandicapDePareja } from '../hooks/useHandicapDeParejas'
 
 interface Props {
@@ -38,6 +39,8 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
   const [error, setError] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
   const [textoFueraDeRango, setTextoFueraDeRango] = useState(false)
+  // Viene prellenado con el calculado: lo que el comité escribe lo reemplaza («3» + «5» no es «35»).
+  const reemplazo = useReemplazoAlEnfocar()
   // Un borrador solo vale mientras se puede confirmar: si el campo deja de ser editable (lectura caída, torneo iniciado),
   // se descarta para que no reaparezca después como si fuera el número guardado (ajuste en el render).
   // Con eso también se va un error viejo: sobre un campo de solo lectura no hay nada que corregir.
@@ -132,9 +135,14 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
               onChange={(e) => {
                 setError(null)
                 setTextoFueraDeRango(false)
-                setBorrador(textoDeHandicapDeClub(e.target.value))
+                setBorrador(textoDeHandicapDeClub(reemplazo.textoDelCambio(e)))
               }}
-              onBlur={editable ? alSalir : undefined}
+              onFocus={editable ? reemplazo.onFocus : undefined}
+              onMouseUp={editable ? reemplazo.onMouseUp : undefined}
+              onBlur={() => {
+                reemplazo.alSalir()
+                if (editable) alSalir()
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') e.currentTarget.blur()
               }}
