@@ -3,7 +3,7 @@
  * quedaba para siempre en todas las páginas. El banner concilia con el servidor al montar.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 
 const { respuesta } = vi.hoisted(() => ({ respuesta: { actual: null as { data: unknown; error: unknown } | null } }))
 vi.mock('@/lib/supabase', () => ({
@@ -113,7 +113,12 @@ describe('OfflineBanner — con el scorer de grupo en pantalla', () => {
   it('sin sesión y sin red: dice «Sin conexión» y no ofrece «Iniciar sesión» (sin red sacaría al anotador del scorer, v2 P2-2)', () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
     render(<ConexionScorerBanner conexion="ok" pendienteDeEnvio codigo="ABC123" sesionPerdida />)
-    expect(screen.getByRole('status').textContent).toMatch(/^Sin conexión\. Tu sesión se cerró\./)
+    expect(screen.getByRole('status').textContent).toBe('Sin conexión. Tu sesión se cerró: cuando vuelva la señal, inicia sesión y tus golpes se suben solos.')
     expect(screen.queryByRole('link', { name: 'Iniciar sesión' })).toBeNull()
+    // Vuelve la red: vuelve el botón y el aviso de sesión de siempre (Fable #1000 v3 P2-b).
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true)
+    act(() => { window.dispatchEvent(new Event('online')) })
+    expect(screen.getByRole('link', { name: 'Iniciar sesión' })).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toMatch(/^Tu sesión se cerró\./)
   })
 })

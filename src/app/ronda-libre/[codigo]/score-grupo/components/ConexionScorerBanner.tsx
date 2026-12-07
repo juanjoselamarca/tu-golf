@@ -63,7 +63,9 @@ export function ConexionScorerBanner({
   // Sin sesión Y sin red: se dice también «Sin conexión» (el global ya no lo dice) y no se ofrece «Iniciar sesión»,
   // que sin red abre la página de error del navegador y saca al anotador del scorer (Fable #1000 v2 P2-2).
   const base = textoConexionScorer(conexionVista, pendienteDeEnvio, codigo, sesionPerdida, eleccion)
-  const texto = sinSesion && sinRed ? `Sin conexión. ${base}` : base
+  const texto = sinSesion && sinRed
+    ? `Sin conexión. ${sinSesion.titulo}: cuando vuelva la señal, inicia sesión y tus golpes se suben solos.`
+    : base
   const conBotonDeSesion = !!sinSesion && !sinRed
   // Sin sesión, el banner global no promete "Sincronizando…" encima del encabezado.
   useAnunciarAvisoDeSesion(!!sinSesion)

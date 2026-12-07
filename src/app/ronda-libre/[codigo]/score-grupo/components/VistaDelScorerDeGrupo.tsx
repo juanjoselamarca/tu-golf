@@ -99,8 +99,8 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
   const adminPlayer = ronda.ronda_libre_jugadores?.find(p => p.user_id === ronda.admin_user_id)
   const yardaje = getYardajeForTee(holeData, teeDelJugador(adminPlayer, ronda))
 
-  // «Sin conexión» abajo, sobre la barra, en las TRES pestañas: al aparecer achica el panel por abajo y no mueve los
-  // + / − (arriba los empujaba ~55 px en pleno toque); y montado siempre, para que el banner global (fijo arriba, sobre
+  // «Sin conexión» abajo en las TRES pestañas (en Scorecard, sobre la barra; en Leaderboard / Juego, al pie): al aparecer
+  // achica el panel por abajo y no mueve los + / − (arriba los empujaba ~55 px en pleno toque); y montado siempre, para que el banner global (fijo arriba, sobre
   // el encabezado) siga callado también en Leaderboard / Juego (Fable #1000 v2 P2-1).
   const avisoDeConexion = (
     <ConexionScorerBanner conexion={conexion} pendienteDeEnvio={pendienteDeEnvio} codigo={codigo} sesionPerdida={sesionPerdida} />
