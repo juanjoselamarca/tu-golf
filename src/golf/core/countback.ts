@@ -62,6 +62,31 @@ function countbackSegments(holeCount: number): [number, number][] {
 }
 
 /**
+ * El desempate del motor en palabras, para la línea de la tabla que muestra dos scores iguales en posiciones
+ * distintas. Sale de los MISMOS segmentos que `compareCountback` (si cambia el motor, cambia el texto):
+ * 9 hoyos → «Empate en neto: desempata el neto de los últimos 6 y 3 hoyos de la tarjeta, después el del último y
+ * luego hoyo a hoyo desde el primero.»; 18 → «…de los últimos 9, 6 y 3 hoyos…». `medida`: lo que empata y lo que se
+ * suma en cada tramo («neto», «gross»); null = «Empate: …» sin nombrarla.
+ * Por qué cada palabra (Fable #1000): «el neto de» — la tarjeta a la vista es bruta y sumarla da a veces el ganador
+ * contrario; «de la tarjeta» — el motor ordena por número de hoyo, y quien salió por el 10 leería «últimos 9» como
+ * 1-9; «desde el primero» — el card-off compara del primer hoyo hacia adelante, no del último hacia atrás.
+ */
+export function textoDelDesempate(holeCount: number, medida: string | null): string {
+  const empate = medida ? `Empate en ${medida}` : 'Empate'
+  const largos = countbackSegments(holeCount).map(([from, to]) => to - from + 1)
+  const varios = largos.filter((k) => k > 1)
+  const conElUltimo = largos.includes(1)
+  const lista = varios.length <= 1 ? varios.join('') : `${varios.slice(0, -1).join(', ')} y ${varios[varios.length - 1]}`
+  const cierre = 'hoyo a hoyo desde el primero'
+  if (varios.length === 0 && !conElUltimo) return `${empate}: desempata ${cierre}.`
+  const de = medida ? `el ${medida} de ` : ''
+  const tramos = varios.length > 0
+    ? `${de}los últimos ${lista} hoyos de la tarjeta${conElUltimo ? `, después ${medida ? 'el del' : 'el'} último` : ''}`
+    : `${medida ? `el ${medida} del` : 'el'} último hoyo`
+  return `${empate}: ${medida ? 'desempata' : 'desempatan'} ${tramos} y luego ${cierre}.`
+}
+
+/**
  * Compara dos jugadores empatados por countback.
  * Retorna <0 si a gana, >0 si b gana, 0 si siguen empatados.
  *

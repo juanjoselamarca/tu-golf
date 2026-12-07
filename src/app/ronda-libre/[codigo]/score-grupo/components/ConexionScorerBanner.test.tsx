@@ -40,7 +40,7 @@ describe('ConexionScorerBanner (score-grupo)', () => {
     expect(textoConexionScorer('ok', false, 'ABC123', false, true)).toBeNull()
   })
 
-  it('en «Elige tu equipo» va como tarjeta (radio y borde completo, como las de la lista); en el scorer, franja a todo el ancho', () => {
+  it('en «Elige tu equipo» va como tarjeta (radio y borde completo, como las de la lista); en el scorer, franja a todo el ancho sobre la barra de abajo (borde arriba)', () => {
     const { unmount } = render(<ConexionScorerBanner conexion="sin_conexion" pendienteDeEnvio={false} codigo="ABC123" eleccion />)
     const tarjeta = screen.getByRole('status').style
     expect(tarjeta.borderRadius).toBe('12px')
@@ -49,7 +49,7 @@ describe('ConexionScorerBanner (score-grupo)', () => {
     render(<ConexionScorerBanner conexion="sin_conexion" pendienteDeEnvio={false} codigo="ABC123" />)
     const franja = screen.getByRole('status').style
     expect(franja.borderRadius).toBe('')
-    expect(franja.borderBottom).toBe('1px solid rgba(217, 119, 6, 0.45)')
-    expect(franja.borderTop).toBe('')
+    expect(franja.borderTop).toBe('1px solid rgba(217, 119, 6, 0.45)')
+    expect(franja.borderBottom).toBe('')
   })
 })

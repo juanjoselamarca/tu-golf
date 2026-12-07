@@ -180,7 +180,7 @@ async function inscribirTodos(browser: Browser, b: Bitacora, ev: Evento) {
           if (await tee.count()) await tee.click()
           else b.hallazgo({ sev: 'P1', rol: `invitado ${clave}`, que: `El formulario de invitado no ofrece el tee «${j.tee}» (${e.torneo})` })
           if (clave === 'j8') await foto(p, `23-invitado-con-tee-${e.torneo}`)
-          await p.getByRole('button', { name: 'Scorear como invitado' }).click()
+          await p.getByRole('button', { name: 'Inscribirme como invitado' }).click()
         }
         await p.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {})
         await p.waitForTimeout(1200)

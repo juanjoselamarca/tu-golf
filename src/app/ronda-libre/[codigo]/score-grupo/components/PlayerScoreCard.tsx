@@ -141,7 +141,8 @@ export function PlayerScoreCard({
               HCP {formatearHandicap(displayHcp ?? hcp)}
             </div>
           )}
-          {hoyoDado && hoyoDado.estado !== 'perdio' && <ChipGanaElHoyo gano={hoyoDado.estado === 'gano'} porConfirmar={Boolean(hoyoDado.porConfirmar)} onTocar={hoyoDado.onTocar} theme={theme} />}
+          {/* Quien dio el hoyo no la ve, pero guarda su alto: la tarjeta no salta bajo el dedo (Fable #1000 P2-2). */}
+          {hoyoDado && <ChipGanaElHoyo gano={hoyoDado.estado === 'gano'} porConfirmar={Boolean(hoyoDado.porConfirmar)} onTocar={hoyoDado.onTocar} theme={theme} oculto={hoyoDado.estado === 'perdio'} />}
         </div>
         <div style={{ display: 'flex', alignItems: 'flex-end', flexDirection: 'column', gap: '2px' }}>
           {played > 0 && (

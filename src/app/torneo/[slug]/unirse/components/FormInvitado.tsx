@@ -58,7 +58,7 @@ export function FormInvitado({
         }}
       >
         <div style={{ fontSize: '11px', color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '16px' }}>
-          Scorear como invitado
+          Inscripción como invitado
         </div>
 
         <div style={{ marginBottom: '16px' }}>
@@ -108,7 +108,7 @@ export function FormInvitado({
         )}
 
         <Button type="button" variant="commit" size="lg" fullWidth onClick={enviar} disabled={guestJoining}>
-          {guestJoining ? 'Inscribiendo...' : 'Scorear como invitado'}
+          {guestJoining ? 'Inscribiendo...' : 'Inscribirme como invitado'}
         </Button>
       </div>
 

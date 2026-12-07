@@ -462,6 +462,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
         canJoin={canJoin}
         slug={params.slug}
         tournamentName={tournamentName}
+        status={tournament.status}
       />
 
       {/* ── Podio top 3 (torneo cerrado) ── */}

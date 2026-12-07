@@ -51,3 +51,15 @@ export function estadoDelMatchEnElScorer(
   if (terminado) return { texto: lider ? `${nombre(lider)} ganó ${marcador}` : 'Empate', lado }
   return { texto: lider ? `${nombre(lider)} ${marcador}` : 'Iguales', lado }
 }
+
+/**
+ * Orden de PINTADO de los dos jugadores en la tarjeta del match: siempre el equipo 1 (lado A, Junior) arriba y el
+ * equipo 2 (lado B) abajo, como el tablero de la copa, para que el anotador no tenga que releer de qué lado es cada
+ * fila al pasar de un match al otro. Sin lado (no es copa, o dato incompleto), el orden de la tarjeta. Solo
+ * presentación: el estado del match (`estadoDelMatchEnElScorer`) sigue leyendo a los jugadores en el orden del motor.
+ */
+export function enOrdenDelTablero<T extends { lado: LadoDeCopa | null }>(jugadores: readonly T[]): T[] {
+  const peso = (j: T) => (j.lado === 'B' ? 1 : 0)
+  if (jugadores.some(j => j.lado == null)) return [...jugadores]
+  return [...jugadores].sort((x, y) => peso(x) - peso(y))
+}

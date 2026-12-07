@@ -3,7 +3,7 @@
  * quedaba para siempre en todas las páginas. El banner concilia con el servidor al montar.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 
 const { respuesta } = vi.hoisted(() => ({ respuesta: { actual: null as { data: unknown; error: unknown } | null } }))
 vi.mock('@/lib/supabase', () => ({
@@ -55,12 +55,12 @@ describe('OfflineBanner', () => {
 })
 
 // Con la sesión perdida, "Sincronizando N hoyos…" (fijo arriba, z-index 9999) tapaba el encabezado del scorer y
-// contradecía su aviso: esos golpes no se suben solos hasta que vuelva a iniciar sesión. Los tres scorers.
+// contradecía su aviso: esos golpes no se suben solos hasta que vuelva a iniciar sesión. Torneo y ronda libre (el
+// de grupo avisa la conexión por su cuenta: ver abajo).
 describe('OfflineBanner — con el aviso de sesión de un scorer a la vista', () => {
   const casos: Array<[string, (visible: boolean) => ReactElement]> = [
     ['torneo', v => <AvisoSinAccesoBanner aviso={v ? avisoSinAcceso({ slug: 'copa', motivo: 'sin_sesion' }) : null} />],
     ['ronda libre', v => <AvisoSesionCerradaBanner aviso={v ? avisoSesionCerrada('/ronda-libre/ABC123/score', { habiaSesion: true }) : null} />],
-    ['score-grupo', v => <ConexionScorerBanner conexion="ok" pendienteDeEnvio codigo="ABC123" sesionPerdida={v} />],
   ]
 
   it.each(casos)('%s: el banner se calla mientras está el aviso y vuelve cuando se va', async (_scorer, aviso) => {
@@ -84,3 +84,41 @@ describe('OfflineBanner — con el aviso de sesión de un scorer a la vista', ()
   })
 })
 
+
+// Scorer de grupo y de la salida (LB Open, Fable #1000): avisan la conexión en su propia franja, abajo. La roja global,
+// fija arriba, tapaba el encabezado del hoyo y repetía «Sin conexión» con otro texto: se calla mientras están montados.
+describe('OfflineBanner — con el scorer de grupo en pantalla', () => {
+  it('sin red: un solo «Sin conexión», el del scorer; el global vuelve al salir del scorer', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    respaldo('ABC123')
+    respuesta.actual = { data: { estado: 'en_curso' }, error: null }
+    const scorer = <ConexionScorerBanner conexion="ok" pendienteDeEnvio={false} codigo="ABC123" />
+    const { rerender } = render(<><OfflineBanner />{scorer}</>)
+    // Sin un envío fallido todavía, la franja del scorer ya avisa porque el teléfono no tiene red.
+    expect(screen.getByRole('status').textContent).toMatch(/^Sin conexión con el servidor/)
+    await new Promise(r => setTimeout(r, 20))
+    expect(screen.queryByText(/en cola|Los scores se guardarán/)).toBeNull()
+    rerender(<OfflineBanner />)
+    expect(await screen.findByText(/Sin conexión — 2 hoyos en cola/)).toBeTruthy()
+  })
+
+  it('en «Elige tu equipo» también un solo aviso, el de la lista (Fable #1000 v2 P2-3)', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    render(<><OfflineBanner /><ConexionScorerBanner conexion="sin_conexion" pendienteDeEnvio={false} codigo="ABC123" eleccion /></>)
+    expect(screen.getByRole('status').textContent).toContain('La lista de equipos se actualiza sola')
+    await new Promise(r => setTimeout(r, 20))
+    expect(screen.queryByText(/^Sin conexión — /)).toBeNull()
+  })
+
+  it('sin sesión y sin red: dice «Sin conexión» y no ofrece «Iniciar sesión» (sin red sacaría al anotador del scorer, v2 P2-2)', () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    render(<ConexionScorerBanner conexion="ok" pendienteDeEnvio codigo="ABC123" sesionPerdida />)
+    expect(screen.getByRole('status').textContent).toBe('Sin conexión. Tu sesión se cerró: cuando vuelva la señal, inicia sesión y tus golpes se suben solos.')
+    expect(screen.queryByRole('link', { name: 'Iniciar sesión' })).toBeNull()
+    // Vuelve la red: vuelve el botón y el aviso de sesión de siempre (Fable #1000 v3 P2-b).
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true)
+    act(() => { window.dispatchEvent(new Event('online')) })
+    expect(screen.getByRole('link', { name: 'Iniciar sesión' })).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toMatch(/^Tu sesión se cerró\./)
+  })
+})

@@ -188,7 +188,6 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
     <div className="scorer-pantalla" style={{ background: theme.bg, height: '100dvh', overflow: 'hidden', display: 'flex', flexDirection: 'column', userSelect: 'none' }}>
       <AvisoNoMolestar claveRonda={claveAvisoAntesDeEmpezar(claveAvisoRondaLibre(ancla), thru)} />
       <BarraDeGuardado estado={peorGuardado} />
-      <ConexionScorerBanner conexion={conProblema.conexion} pendienteDeEnvio={motores.some(m => m.pendienteDeEnvio)} codigo={conProblema.codigo} sesionPerdida={motores.some(m => m.sesionPerdida)} />
 
       <GrupoScorerHeader
         currentHole={hoyo}
@@ -251,6 +250,9 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
           ))}
         </div>
       </div>
+
+      {/* «Sin conexión» abajo, sobre la barra: al aparecer achica el panel por abajo y no mueve los + / −. */}
+      <ConexionScorerBanner conexion={conProblema.conexion} pendienteDeEnvio={motores.some(m => m.pendienteDeEnvio)} codigo={conProblema.codigo} sesionPerdida={motores.some(m => m.sesionPerdida)} />
 
       {/* En el Leaderboard no hay hoyo que anotar: sin barra Anterior / Siguiente. */}
       {pestana !== 'juego' && <GrupoNavBar

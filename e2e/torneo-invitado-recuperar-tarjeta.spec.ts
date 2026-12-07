@@ -150,7 +150,7 @@ test.describe('Torneo: el invitado con el token roto recupera su tarjeta desde e
     // El torneo no define tee: hay que elegirlo (si la cancha tiene tees cargados).
     const tee = page.getByRole('radiogroup', { name: 'Tee de salida' }).getByRole('radio').first()
     if (await tee.isVisible()) await tee.click()
-    await page.getByRole('button', { name: 'Scorear como invitado' }).click()
+    await page.getByRole('button', { name: 'Inscribirme como invitado' }).click()
     await page.waitForURL(new RegExp(`/torneo/${slug}/score`), { timeout: 20_000 })
 
     guestId = (await leerLocal(page, 'gp_guest_id')) ?? ''

@@ -42,13 +42,26 @@ describe('useIrAlResultadoSiCerrada', () => {
 
   const RONDA = { id: 'r1', formato_juego: 'match_play', ronda_libre_jugadores: [{ id: 'j1', user_id: 'u1', scores: { 1: 4 } }] }
 
-  it('tarjeta de un match de copa (LB-I): al match en la copa; de otro torneo, al resultado de siempre', async () => {
+  it('tarjeta de un match de copa (LB-I): al match en la copa; de otro torneo (Padre-Hijo), a su en vivo', async () => {
     porGuardar.valor = false
     const copa = { slug: 'lb-open', nombre: 'LB Open', grupo: 'Match 3', grupoId: 'g-3', formato: 'match_play' }
     renderHook(() => useIrAlResultadoSiCerrada({ rondaCerrada: true, finalizing: false, codigo: 'ABC', torneo: copa, ronda: RONDA, userId: 'u1' }))
     await waitFor(() => expect(push).toHaveBeenCalledWith('/torneo/lb-open/en-vivo?match=g-3&tarjeta=ABC'))
     push.mockClear()
-    renderHook(() => useIrAlResultadoSiCerrada({ rondaCerrada: true, finalizing: false, codigo: 'ABC', torneo: { ...copa, formato: 'stroke_play' } }))
+    renderHook(() => useIrAlResultadoSiCerrada({ rondaCerrada: true, finalizing: false, codigo: 'ABC', torneo: { ...copa, formato: 'scramble' }, ronda: RONDA, userId: 'u1' }))
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/torneo/lb-open/en-vivo'))
+  })
+
+  it('torneo que no es copa (Padre-Hijo) cerrado por otro con la tarjeta propia por guardar: a la ronda terminada, no al en vivo (Fable #1000 P1-2)', async () => {
+    porGuardar.valor = true
+    const ph = { slug: 'lb-open', nombre: 'LB Open', grupo: 'Pareja 1', grupoId: 'g-ph', formato: 'scramble' }
+    renderHook(() => useIrAlResultadoSiCerrada({ rondaCerrada: true, finalizing: false, codigo: 'ABC', torneo: ph, ronda: RONDA, userId: 'u1' }))
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/ronda-libre/ABC?finished=true'))
+    expect(push).toHaveBeenCalledTimes(1)
+    push.mockClear()
+    // Sin la ronda cargada no se puede saber: lado seguro, la ronda terminada.
+    porGuardar.valor = false
+    renderHook(() => useIrAlResultadoSiCerrada({ rondaCerrada: true, finalizing: false, codigo: 'ABC', torneo: ph, ronda: null, userId: 'u1' }))
     expect(push).toHaveBeenCalledWith('/ronda-libre/ABC?finished=true')
   })
 

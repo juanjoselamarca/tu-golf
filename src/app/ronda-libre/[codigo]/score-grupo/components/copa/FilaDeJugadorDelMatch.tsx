@@ -71,11 +71,12 @@ export function FilaDeJugadorDelMatch({
             <span style={{ fontSize: '16px', fontWeight: 600, color: theme.text, lineHeight: 1.2, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{jugador.nombre}</span>
             {puntos}
           </div>
-          {((hoyoDado && !dio) || accion) && (
+          {(hoyoDado || accion) && (
             <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: '6px' }}>
-              {hoyoDado && !dio && (
+              {/* Quien dio el hoyo no la ve, pero guarda su alto: la tarjeta no salta bajo el dedo (Fable #1000 P2-2). */}
+              {hoyoDado && (
                 <ChipGanaElHoyo
-                  gano={gano} porConfirmar={Boolean(hoyoDado.porConfirmar)} onTocar={hoyoDado.onTocar} theme={theme} disabled={bloqueada}
+                  gano={gano} porConfirmar={Boolean(hoyoDado.porConfirmar)} onTocar={hoyoDado.onTocar} theme={theme} disabled={bloqueada} oculto={dio}
                   colorEquipo={jugador.lado ? EQUIPO_DE_COPA[jugador.lado].relleno : undefined}
                 />
               )}

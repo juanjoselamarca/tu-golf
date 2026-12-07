@@ -99,6 +99,13 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
   const adminPlayer = ronda.ronda_libre_jugadores?.find(p => p.user_id === ronda.admin_user_id)
   const yardaje = getYardajeForTee(holeData, teeDelJugador(adminPlayer, ronda))
 
+  // «Sin conexión» abajo en las TRES pestañas (en Scorecard, sobre la barra; en Leaderboard / Juego, al pie): al aparecer
+  // achica el panel por abajo y no mueve los + / − (arriba los empujaba ~55 px en pleno toque); y montado siempre, para que el banner global (fijo arriba, sobre
+  // el encabezado) siga callado también en Leaderboard / Juego (Fable #1000 v2 P2-1).
+  const avisoDeConexion = (
+    <ConexionScorerBanner conexion={conexion} pendienteDeEnvio={pendienteDeEnvio} codigo={codigo} sesionPerdida={sesionPerdida} />
+  )
+
   return (
     <div className="scorer-pantalla" style={{ background: theme.bg, height: '100dvh', overflow: 'hidden', display: 'flex', flexDirection: 'column', userSelect: 'none' }}>
 
@@ -106,8 +113,6 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
       <AvisoNoMolestar claveRonda={claveAvisoAntesDeEmpezar(claveAvisoRondaLibre(codigo), maxThru)} />
 
       <BarraDeGuardado estado={saveStatus} />
-
-      <ConexionScorerBanner conexion={conexion} pendienteDeEnvio={pendienteDeEnvio} codigo={codigo} sesionPerdida={sesionPerdida} />
 
       <GrupoScorerHeader
         currentHole={currentHole}
@@ -128,13 +133,17 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
       )}
 
       {enTablaEnVivo && ronda ? (
+        <>
         <div id={PANEL_DE_PESTANA('juego')} role="tabpanel" style={{ flex: 1, overflowY: 'auto', padding: '12px 8px', minHeight: 0 }}>
           <TablaEnVivoDelScorer
             ronda={ronda} propios={teamEquipos} ajenos={equiposDeOtroCelular} torneo={torneo}
             parMap={parMap} holeDataMap={holeDataMap} playerHcp={playerHcp} playerDisplayHcp={playerDisplayHcp}
           />
         </div>
+        {avisoDeConexion}
+        </>
       ) : esTimba && pestana === 'juego' ? (
+        <>
         <div id={PANEL_DE_PESTANA('juego')} role="tabpanel" style={{ flex: 1, overflowY: 'auto', padding: `${PADDING_PANEL_JUEGO_PX}px 12px`, minHeight: 0, userSelect: 'text' }}>
           <PanelDelJuego
             juego={timba.juego}
@@ -152,6 +161,8 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
             )}
           />
         </div>
+        {avisoDeConexion}
+        </>
       ) : (
       <>
       <HoleProgressRow
@@ -326,6 +337,8 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
           )}
         </div>
       </div>
+
+      {avisoDeConexion}
 
       {/* Aviso sobre la barra (tarjeta completa o, en match play decidido, el resultado) + Anterior / Siguiente / Finalizar. */}
       <PieDelScorerGrupo

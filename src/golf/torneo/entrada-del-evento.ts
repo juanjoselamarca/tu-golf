@@ -9,7 +9,7 @@
 // Reglas puras; los datos los arma `src/app/evento/[slug]/page.tsx`.
 
 import { botonAbierto } from './dos-formatos'
-import { estadoDelTorneo, torneoAceptaScores, type EstadoDelTorneo } from '../tournament-live-status'
+import { estadoDelTorneo, torneoAceptaScores, FINALIZADO_STATUSES, type EstadoDelTorneo } from '../tournament-live-status'
 
 /** Una pantalla del scorer que anota quien mira la portada (una tarjeta, o las de su salida), con su ruta. */
 export interface TarjetaQueAnotaEnElEvento {
@@ -74,6 +74,16 @@ export function etiquetaAnotar(grupo: string | null | undefined | ReadonlyArray<
   for (let i = 0; palabras.every(p => p.length > i + 1 && p[i] === palabras[0][i]); i++) comun.push(palabras[0][i])
   if (comun.length === 0) return `Anotar ${enumerar(nombres)}`
   return `Anotar ${comun.join(' ')} ${enumerar(palabras.map(p => p.slice(comun.length).join(' ')))}`
+}
+
+/**
+ * «Ver en vivo» de la ficha pública (`/torneo/<slug>`): con el torneo iniciado (`torneoAceptaScores`, aunque la fecha
+ * diga mañana) o ya cerrado (el en vivo queda como la tabla final). Borrador o con inscripciones abiertas: null.
+ */
+export function verEnVivoDeLaFicha(torneo: { slug: string; status: string | null }): AccionDeLaEntrada | null {
+  const status = torneo.status ?? ''
+  if (!torneoAceptaScores(status) && !FINALIZADO_STATUSES.has(status)) return null
+  return { href: rutaEnVivoDelTorneo(torneo.slug), etiqueta: ETIQUETA_VER_EN_VIVO }
 }
 
 export function rutaEnVivoDelTorneo(slug: string): string {

@@ -63,7 +63,7 @@ describe('InscripcionSinSesion', () => {
   it('con cupo: el formulario de invitado, con la opción de iniciar sesión', () => {
     pintar()
     expect(formularioInvitado()).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Scorear como invitado' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Inscribirme como invitado' })).toBeTruthy()
     expect(linkSesion()).toBeTruthy()
   })
 })

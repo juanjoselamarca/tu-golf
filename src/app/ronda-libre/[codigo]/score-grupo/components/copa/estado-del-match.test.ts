@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MatchResult } from '@/golf/formats/match-play'
-import { estadoDelMatchEnElScorer, type JugadorDelMatchEnElScorer } from './estado-del-match'
+import { enOrdenDelTablero, estadoDelMatchEnElScorer, type JugadorDelMatchEnElScorer } from './estado-del-match'
 
 const LADOS = { A: { nombre: 'Junior' }, B: { nombre: 'Senior' } }
 const PEREZ: JugadorDelMatchEnElScorer = { nombre: 'Agustín Pérez', lado: 'A' }
@@ -57,5 +57,22 @@ describe('estadoDelMatchEnElScorer (cabecera de cada match en el anotador de la 
     const padre = { nombre: 'Juan José Lamarca', lado: null }
     const hijo = { nombre: 'Tomás Lamarca', lado: null }
     expect(estadoDelMatchEnElScorer(enJuego(-1), null, [padre, hijo]).texto).toBe('Tomás 1 UP')
+  })
+})
+
+describe('enOrdenDelTablero: el equipo 1 (Junior, lado A) siempre arriba (UX LB P1)', () => {
+  it('B antes que A en el motor → se pinta A arriba; A antes que B, igual', () => {
+    expect(enOrdenDelTablero([ROSS, PEREZ])).toEqual([PEREZ, ROSS])
+    expect(enOrdenDelTablero([PEREZ, ROSS])).toEqual([PEREZ, ROSS])
+  })
+  it('sin lado (no es copa, dato incompleto): el orden de la tarjeta, sin tocar', () => {
+    const sinLado = { nombre: 'X', lado: null }
+    expect(enOrdenDelTablero([ROSS, sinLado])).toEqual([ROSS, sinLado])
+    expect(enOrdenDelTablero([sinLado, PEREZ])).toEqual([sinLado, PEREZ])
+  })
+  it('no muta la lista del motor (el estado del match la lee en su orden)', () => {
+    const delMotor = [ROSS, PEREZ]
+    enOrdenDelTablero(delMotor)
+    expect(delMotor).toEqual([ROSS, PEREZ])
   })
 })

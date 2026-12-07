@@ -2,7 +2,8 @@
 
 import type { ConexionScorer } from '../hooks/useRondaGrupoData'
 import { avisoSesionCerrada } from '@/lib/auth/aviso-sesion-cerrada'
-import { useAnunciarAvisoDeSesion } from '@/lib/auth/aviso-sesion-en-pantalla'
+import { useSyncExternalStore } from 'react'
+import { useAnunciarAvisoDeSesion, useAnunciarConexionPropia } from '@/lib/auth/aviso-sesion-en-pantalla'
 
 /**
  * Aviso del scorer cuando el servidor no tiene los golpes al día.
@@ -49,14 +50,28 @@ export function ConexionScorerBanner({
   sesionPerdida?: boolean
   /**
    * En «Elige tu equipo»: el aviso habla de la lista de equipos, no de golpes, y va como tarjeta (radio y borde
-   * completo) dentro del contenido con margen; en el scorer es una franja a todo el ancho bajo el encabezado.
+   * completo) dentro del contenido con margen; en el scorer es una franja a todo el ancho SOBRE la barra de abajo
+   * (Anterior / Siguiente): así, al aparecer, no desplaza los + / − del hoyo.
    */
   eleccion?: boolean
 }) {
-  const texto = textoConexionScorer(conexion, pendienteDeEnvio, codigo, sesionPerdida, eleccion)
+  // Sin red en el teléfono cuenta como «sin conexión» aunque todavía no haya fallado un envío: en el scorer este es
+  // el único aviso de conexión (el banner global se calla, ver abajo).
+  const sinRed = useSinRed()
+  const conexionVista: ConexionScorer = sinRed && conexion === 'ok' ? 'sin_conexion' : conexion
   const sinSesion = avisoSinSesionGrupo(codigo, conexion, sesionPerdida)
+  // Sin sesión Y sin red: se dice también «Sin conexión» (el global ya no lo dice) y no se ofrece «Iniciar sesión»,
+  // que sin red abre la página de error del navegador y saca al anotador del scorer (Fable #1000 v2 P2-2).
+  const base = textoConexionScorer(conexionVista, pendienteDeEnvio, codigo, sesionPerdida, eleccion)
+  const texto = sinSesion && sinRed
+    ? `Sin conexión. ${sinSesion.titulo}: cuando vuelva la señal, inicia sesión y tus golpes se suben solos.`
+    : base
+  const conBotonDeSesion = !!sinSesion && !sinRed
   // Sin sesión, el banner global no promete "Sincronizando…" encima del encabezado.
   useAnunciarAvisoDeSesion(!!sinSesion)
+  // La conexión la avisa esta franja: el banner global, fijo arriba, tapaba el encabezado del hoyo y repetía «Sin
+  // conexión» con otro texto (Fable #1000). También en «Elige tu equipo», donde quedaban dos avisos (v2 P2-3).
+  useAnunciarConexionPropia(true)
   if (!texto) return null
   return (
     <div
@@ -68,13 +83,13 @@ export function ConexionScorerBanner({
         background: 'rgba(217, 119, 6, 0.14)',
         ...(eleccion
           ? { border: '1px solid rgba(217, 119, 6, 0.45)', borderRadius: '12px' }
-          : { borderBottom: '1px solid rgba(217, 119, 6, 0.45)' }),
+          : { borderTop: '1px solid rgba(217, 119, 6, 0.45)' }),
         color: 'var(--text)', fontSize: '14px', lineHeight: 1.35,
       }}
     >
       <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: '#d97706', flexShrink: 0 }} />
       <span style={{ flex: 1 }}>{texto}</span>
-      {sinSesion && (
+      {sinSesion && conBotonDeSesion && (
         <a
           href={sinSesion.href}
           style={{
@@ -89,4 +104,18 @@ export function ConexionScorerBanner({
       )}
     </div>
   )
+}
+
+function suscribirRed(oyente: () => void) {
+  window.addEventListener('online', oyente)
+  window.addEventListener('offline', oyente)
+  return () => {
+    window.removeEventListener('online', oyente)
+    window.removeEventListener('offline', oyente)
+  }
+}
+
+/** El teléfono dice que no tiene red (`navigator.onLine`); en el servidor, nunca. */
+function useSinRed(): boolean {
+  return useSyncExternalStore(suscribirRed, () => !navigator.onLine, () => false)
 }

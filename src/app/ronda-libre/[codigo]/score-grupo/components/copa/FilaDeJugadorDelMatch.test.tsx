@@ -60,12 +60,20 @@ describe('FilaDeJugadorDelMatch', () => {
     expect(onTocar).toHaveBeenCalledOnce()
   })
 
-  it('dio el hoyo: fila apagada, «—» y sin controles ni chip', () => {
-    fila({ estado: 'perdio' })
+  it('dio el hoyo: fila apagada, «—» y sin controles ni chip a la vista, pero el chip guarda su alto (Fable #1000 P2-2)', () => {
+    const { onTocar } = fila({ estado: 'perdio' })
     expect(screen.getByLabelText('Dio el hoyo')).toBeTruthy()
     expect(screen.queryByRole('button', { name: '+' })).toBeNull()
     expect(screen.queryByRole('button', { name: '−' })).toBeNull()
-    expect(screen.queryByText(/Gana el hoyo/)).toBeNull()
+    expect(screen.queryByRole('button', { name: /Gana el hoyo/ })).toBeNull()
+    // Sigue en el flujo (mismo alto que en la fila del rival), invisible, fuera del foco y sin responder.
+    const lugar = screen.getByText('Gana el hoyo').closest('button') as HTMLButtonElement
+    expect(lugar.style.visibility).toBe('hidden')
+    expect(lugar.getAttribute('aria-hidden')).toBe('true')
+    expect(lugar.tabIndex).toBe(-1)
+    expect(lugar.disabled).toBe(true)
+    fireEvent.click(lugar)
+    expect(onTocar).not.toHaveBeenCalled()
   })
 
   it('segundo toque pendiente: el aviso aparece', () => {
