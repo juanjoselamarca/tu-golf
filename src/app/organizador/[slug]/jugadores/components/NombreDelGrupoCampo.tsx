@@ -41,6 +41,8 @@ export function NombreDelGrupoCampo({ grupoId, nombre, onGuardar }: Props) {
     return (
       <input
         type="text"
+        // inputStyle apaga el outline: el foco con teclado se ve con el anillo dorado, como el resto de la tarjeta.
+        className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand-on-bg)]"
         aria-label={`Nombre de ${nombre}`}
         value={valor}
         maxLength={MAX_NOMBRE_GRUPO}
@@ -53,7 +55,7 @@ export function NombreDelGrupoCampo({ grupoId, nombre, onGuardar }: Props) {
           if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur() }
           if (e.key === 'Escape') { cancelado.current = true; setValor(nombre); setEditando(false) }
         }}
-        style={{ ...inputStyle, flex: 1, minWidth: 0, minHeight: '44px', fontSize: '16px', fontWeight: 600, color: 'var(--text)', opacity: guardando ? 0.6 : 1 }}
+        style={{ ...inputStyle, width: '100%', minWidth: 0, minHeight: '44px', fontSize: '16px', fontWeight: 600, color: 'var(--text)', opacity: guardando ? 0.6 : 1 }}
       />
     )
   }

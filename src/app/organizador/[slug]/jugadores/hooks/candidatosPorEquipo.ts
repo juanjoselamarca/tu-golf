@@ -1,4 +1,5 @@
 import { inscritoAprobado } from '@/golf/tournament-status'
+import { ladoDeLaCategoria, ladosOcupadosDelMatch, type ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import { jugadoresSinGrupo, playerName, type GrupoParaIniciar } from '@/lib/data/tournaments/motivo-para-no-iniciar'
 import type { Player } from '../types'
 
@@ -13,17 +14,46 @@ export interface CandidatosDeUnEquipo {
   jugadores: CandidatoAGrupo[]
 }
 
+/** Lo que ofrece la tarjeta de un grupo. */
+export interface CandidatosDelGrupo {
+  candidatos: CandidatosDeUnEquipo[]
+  /** Copa: aprobados sin grupo que no se ofrecen porque no tienen equipo (hay que elegírselo en Inscritos). */
+  sinEquipo: number
+}
+
+/** Copa por equipos: sus dos lados (`ladosDeLaCopa`) y el match al que se agrega. */
+export interface MatchDeLaCopa {
+  lados: NonNullable<ReturnType<typeof ladosDeLaCopa>>
+  grupo: Pick<GrupoParaIniciar, 'players'>
+}
+
+type InscritoCandidato = Pick<Player, 'id' | 'status' | 'profiles' | 'player_name' | 'categories' | 'category_id'>
+
 /**
  * Los inscritos aprobados que todavía no están en ningún grupo, juntos por su equipo (categoría) y por nombre:
  * lo que ofrece el «Agregar jugador» de cada match o grupo. Sin esto, la única forma de llenar un match era abrir
  * la fila de cada inscrito en la pestaña Inscritos (Juanjo no pudo armar los 6 matches de la Ryder, 07-dic).
+ *
+ * `copa` (solo en una copa por equipos, `esCopaPorEquipos`): un match es uno de cada equipo. Se ofrecen solo los que
+ * tienen equipo y, si el match ya tiene a alguien, solo los del OTRO equipo: es la regla con la que el inicio rechaza
+ * el match (`motivoEquiposDeLaCopa`), aplicada al armar en vez de al iniciar. Los sin equipo se cuentan en `sinEquipo`.
  */
-export function candidatosPorEquipo(
-  players: ReadonlyArray<Pick<Player, 'id' | 'status' | 'profiles' | 'player_name' | 'categories'>>,
+export function candidatosDelGrupo(
+  players: ReadonlyArray<InscritoCandidato>,
   grupos: GrupoParaIniciar[],
-): CandidatosDeUnEquipo[] {
+  copa?: MatchDeLaCopa | null,
+): CandidatosDelGrupo {
   // Aprobados fuera de todo grupo: el mismo predicado que bloquea «Iniciar» (`jugadoresSinGrupo`).
-  const sinGrupo = jugadoresSinGrupo(players.filter((p) => inscritoAprobado(p.status)), grupos)
+  let sinGrupo = jugadoresSinGrupo(players.filter((p) => inscritoAprobado(p.status)), grupos)
+  let sinEquipo = 0
+  if (copa) {
+    const ocupados = ladosOcupadosDelMatch(copa.grupo, players, copa.lados)
+    sinGrupo = sinGrupo.filter((p) => {
+      const lado = ladoDeLaCategoria(p.category_id, copa.lados)
+      if (lado == null) sinEquipo++
+      return lado != null && !ocupados.has(lado)
+    })
+  }
   const porEquipo = new Map<string | null, CandidatoAGrupo[]>()
   for (const p of sinGrupo) {
     const equipo = p.categories?.name ?? null
@@ -32,7 +62,53 @@ export function candidatosPorEquipo(
     porEquipo.set(equipo, lista)
   }
   const orden = (a: string | null, b: string | null) => (a === b ? 0 : a == null ? 1 : b == null ? -1 : a.localeCompare(b, 'es'))
-  return [...porEquipo.entries()]
+  const candidatos = [...porEquipo.entries()]
     .sort(([a], [b]) => orden(a, b))
     .map(([equipo, jugadores]) => ({ equipo, jugadores: jugadores.sort((x, y) => x.nombre.localeCompare(y.nombre, 'es')) }))
+  return { candidatos, sinEquipo }
+}
+
+/** Solo la lista de candidatos (`candidatosDelGrupo`). */
+export function candidatosPorEquipo(
+  players: ReadonlyArray<InscritoCandidato>,
+  grupos: GrupoParaIniciar[],
+  copa?: MatchDeLaCopa | null,
+): CandidatosDeUnEquipo[] {
+  return candidatosDelGrupo(players, grupos, copa).candidatos
+}
+
+/** Cuántos del grupo cuentan, como en el inicio: solo los aprobados (un pendiente no juega ni ocupa cupo). */
+export function aprobadosEnElGrupo(grupo: Pick<GrupoParaIniciar, 'players'>, esAprobado: (playerId: string) => boolean): number {
+  return grupo.players.filter((gp) => esAprobado(gp.player_id)).length
+}
+
+/** El grupo ya tiene su cupo de aprobados (`maxJugadoresDelGrupo`); capacidad null = sin tope. Lo usan la tarjeta y la fila. */
+export function grupoLleno(
+  grupo: Pick<GrupoParaIniciar, 'players'>,
+  esAprobado: (playerId: string) => boolean,
+  capacidad: number | null,
+): boolean {
+  return capacidad != null && aprobadosEnElGrupo(grupo, esAprobado) >= capacidad
+}
+
+/**
+ * Por qué el select «Grupo» de la fila de un inscrito no le ofrece este grupo: «lleno» (ya tiene su cupo de aprobados,
+ * `maxJugadoresDelGrupo`) o, en una copa, «ya tiene <Equipo>» (su lado ya está en el match, `ladosOcupadosDelMatch`).
+ * null = se puede elegir. El grupo en el que ya está siempre se puede (es el valor del select).
+ */
+export function motivoGrupoNoDisponible(
+  inscrito: Pick<Player, 'id' | 'category_id'>,
+  grupo: Pick<GrupoParaIniciar, 'players'>,
+  inscritos: ReadonlyArray<Pick<Player, 'id' | 'status' | 'category_id'>>,
+  capacidad: number | null,
+  lados: MatchDeLaCopa['lados'] | null,
+): string | null {
+  if (grupo.players.some((gp) => gp.player_id === inscrito.id)) return null
+  const aprobados = new Set(inscritos.filter((p) => inscritoAprobado(p.status)).map((p) => p.id))
+  if (grupoLleno(grupo, (id) => aprobados.has(id), capacidad)) return 'lleno'
+  if (lados) {
+    const lado = ladoDeLaCategoria(inscrito.category_id, lados)
+    if (lado && ladosOcupadosDelMatch(grupo, inscritos, lados).has(lado)) return `ya tiene ${lados[lado].nombre}`
+  }
+  return null
 }

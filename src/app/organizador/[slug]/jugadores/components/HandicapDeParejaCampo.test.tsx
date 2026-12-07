@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { HandicapDeParejaCampo } from './HandicapDeParejaCampo'
 
 const campo = () => screen.getByLabelText('Hándicap de Los Pérez (18 hoyos)') as HTMLInputElement
@@ -156,5 +157,71 @@ describe('HandicapDeParejaCampo', () => {
     render(<HandicapDeParejaCampo {...props({ editable: false, pareja: { calculado: 11, comite: 7 } })} />)
     expect(campo().readOnly).toBe(true)
     expect(screen.queryByText('Usar calculado')).toBeNull()
+  })
+
+  // Ensayo LB Open 7-dic: el campo traía «3», el comité lo tocó, escribió «5» y quedó «35».
+  describe('lo que se escribe reemplaza el número prellenado', () => {
+    it('al tocarlo se selecciona todo y la tecla lo reemplaza; Enter guarda ese número', async () => {
+      const user = userEvent.setup()
+      const p = props({ pareja: { calculado: 3, comite: null } })
+      render(<HandicapDeParejaCampo {...p} />)
+      await user.click(campo())
+      expect([campo().selectionStart, campo().selectionEnd]).toEqual([0, 1])
+      await user.keyboard('5')
+      expect(campo().value).toBe('5')
+      await user.keyboard('{Enter}')
+      await waitFor(() => expect(p.guardar).toHaveBeenCalledWith('g1', 5))
+    })
+
+    it('si el teléfono pierde la selección (cursor al final), la primera tecla igual reemplaza; la segunda suma', async () => {
+      const user = userEvent.setup()
+      render(<HandicapDeParejaCampo {...props({ pareja: { calculado: 3, comite: null } })} />)
+      await user.click(campo())
+      campo().setSelectionRange(1, 1)
+      await user.keyboard('1')
+      expect(campo().value).toBe('1')
+      await user.keyboard('2')
+      expect(campo().value).toBe('12')
+    })
+
+    it('al volver a entrar, reemplaza otra vez (no solo la primera vez)', async () => {
+      const user = userEvent.setup()
+      render(<HandicapDeParejaCampo {...props({ pareja: { calculado: 3, comite: 9 } })} />)
+      await user.click(campo())
+      campo().setSelectionRange(1, 1)
+      await user.keyboard('8')
+      expect(campo().value).toBe('8')
+      await user.click(document.body)
+      await waitFor(() => expect(campo().value).toBe('9'))
+      await user.click(campo())
+      campo().setSelectionRange(campo().value.length, campo().value.length)
+      await user.keyboard('4')
+      expect(campo().value).toBe('4')
+    })
+
+    it('tras «Usar calculado» con el foco en el campo, la próxima tecla reemplaza (no «75»)', async () => {
+      const user = userEvent.setup()
+      const guardar = vi.fn(async () => null)
+      const { rerender } = render(<HandicapDeParejaCampo {...props({ pareja: { calculado: 7, comite: 9 }, guardar })} />)
+      await user.click(campo())
+      await user.keyboard('8')
+      expect(campo().value).toBe('8')
+      await user.click(screen.getByRole('button', { name: 'Usar calculado' }))
+      await waitFor(() => expect(guardar).toHaveBeenCalledWith('g1', null))
+      rerender(<HandicapDeParejaCampo {...props({ pareja: { calculado: 7, comite: null }, guardar })} />)
+      expect(document.activeElement).toBe(campo())
+      expect(campo().value).toBe('7')
+      campo().setSelectionRange(1, 1)
+      await user.keyboard('5')
+      expect(campo().value).toBe('5')
+    })
+
+    it('de solo lectura no selecciona ni cambia', async () => {
+      const user = userEvent.setup()
+      render(<HandicapDeParejaCampo {...props({ editable: false, pareja: { calculado: 3, comite: null } })} />)
+      await user.click(campo())
+      await user.keyboard('5')
+      expect(campo().value).toBe('3')
+    })
   })
 })

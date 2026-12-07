@@ -29,6 +29,7 @@ import { leerValoresDeLaCopa } from '@/lib/data/tournaments/valor-en-copa'
 import { compararComoElPanel } from '@/lib/data/tournaments/orden-de-grupos'
 import { EQUIPOS_DE_UNA_COPA } from '@/golf/torneo/copa-por-equipos'
 import { RONDA_FINALIZADA } from '@/golf/ronda-libre/estado-ronda'
+import { inscritoAprobado } from '@/golf/tournament-status'
 
 /** Estado de la tarjeta que cierra el match (la ronda libre se finalizó). */
 export const ESTADO_TARJETA_CERRADA = RONDA_FINALIZADA
@@ -160,6 +161,27 @@ export function ladoDeLaCategoria(
 ): LadoDeCopa | null {
   if (!lados || !categoryId) return null
   return categoryId === lados.A.id ? 'A' : categoryId === lados.B.id ? 'B' : null
+}
+
+/**
+ * FUENTE ÚNICA: los lados de la copa que un match ya tiene ocupados. Cuenta solo a los inscritos aprobados, como el
+ * cupo y el inicio (`motivoEquiposDeLaCopa`): un pendiente en el match no juega, así que no le quita el lugar a su equipo.
+ * La usan el «Agregar jugador» de la tarjeta (`candidatosPorEquipo`) y el select «Grupo» de la fila del inscrito.
+ */
+export function ladosOcupadosDelMatch(
+  grupo: { players: ReadonlyArray<{ player_id: string }> },
+  inscritos: ReadonlyArray<{ id: string; status: string | null; category_id?: string | null }>,
+  lados: Record<LadoDeCopa, LadoDeLaCopa>,
+): Set<LadoDeCopa> {
+  const porId = new Map(inscritos.map((p) => [p.id, p]))
+  const ocupados = new Set<LadoDeCopa>()
+  for (const gp of grupo.players) {
+    const p = porId.get(gp.player_id)
+    if (!p || !inscritoAprobado(p.status)) continue
+    const lado = ladoDeLaCategoria(p.category_id, lados)
+    if (lado) ocupados.add(lado)
+  }
+  return ocupados
 }
 
 /** «6 Junior · 6 Senior»: cuántos inscritos tiene cada lado, en el orden de los lados. */

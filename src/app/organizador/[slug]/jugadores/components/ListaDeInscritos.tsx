@@ -10,6 +10,7 @@ import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
 import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
 import { inscritoAprobado, contarInscritos } from '@/golf/tournament-status'
 import { conteoPorLado } from '@/lib/data/tournaments/copa'
+import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
 import { inputStyle } from '../styles'
 import type { Player } from '../types'
 import { FilaDeInscrito, type ContextoDeFila } from './FilaDeInscrito'
@@ -42,7 +43,7 @@ export function ListaDeInscritos({ players, contexto }: { players: Player[]; con
   const visibles = useMemo(() => {
     const q = busqueda.trim().toLowerCase()
     return players.filter((p) =>
-      (!q || (p.profiles?.name ?? p.player_name ?? '').toLowerCase().includes(q)) &&
+      (!q || nombreDelInscrito(p, '').toLowerCase().includes(q)) &&
       (filtro === 'all' || p.status === filtro))
   }, [players, busqueda, filtro])
 

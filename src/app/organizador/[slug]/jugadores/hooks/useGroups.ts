@@ -17,6 +17,7 @@ import { isMatchPlayFormat, isTeamFormat, resolveFormatoJuego } from '@/golf/for
 import { gruposPorSalidaPorDefecto, horasDeSalida, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo, unidadDelGrupo } from '@/golf/torneo/salidas'
 import { gruposFijos as calcularGruposFijos, torneoSinEmpezar } from '@/golf/tournament-status'
 import { captureError } from '@/lib/error-tracking'
+import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
 import type { Player, Tournament, TournamentGroup } from '../types'
 
 /**
@@ -38,7 +39,7 @@ export function grupoDelPanel(g: GroupRow, players: readonly Player[]): Tourname
       return {
         id: gp.id,
         player_id: gp.player_id,
-        playerName: p?.profiles?.name || p?.player_name || 'Jugador',
+        playerName: nombreDelInscrito(p),
         jugador_ronda_id: gp.jugador_ronda_id ?? null,
       }
     }),

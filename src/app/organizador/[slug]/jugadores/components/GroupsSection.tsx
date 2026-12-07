@@ -1,18 +1,13 @@
 'use client'
 
 import { useState } from 'react'
-import { Plus, Trash2, X } from '@/components/icons'
-import type { CandidatosDeUnEquipo } from '../hooks/candidatosPorEquipo'
+import { AlertTriangle, Plus } from '@/components/icons'
+import type { CandidatosDelGrupo, CandidatosDeUnEquipo } from '../hooks/candidatosPorEquipo'
 import { inputStyle } from '../styles'
 import type { TournamentGroup } from '../types'
-import { grupoConJuego } from '../hooks/useGroups'
-import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
-import { HandicapDeParejaCampo } from './HandicapDeParejaCampo'
 import type { GuardarHandicap, HandicapDePareja } from '../hooks/useHandicapDeParejas'
 import type { AnotadorDeGrupos } from '../hooks/useAnotadorDeGrupos'
-import { AnotadorDelGrupoCampo } from './AnotadorDelGrupoCampo'
-import { HoraDelGrupoCampo } from './HoraDelGrupoCampo'
-import { NombreDelGrupoCampo } from './NombreDelGrupoCampo'
+import { TarjetaDelGrupo, type CopaDeLaTarjeta } from './TarjetaDelGrupo'
 import { MAX_GRUPOS_POR_SALIDA, unidadDelGrupo } from '@/golf/torneo/salidas'
 
 interface Props {
@@ -49,6 +44,8 @@ interface Props {
   teamSize: number
   /** Máximo de jugadores por grupo (`maxJugadoresDelGrupo`); null = sin tope. */
   capacidadDelGrupo?: number | null
+  /** Copa por equipos: cada tarjeta muestra el equipo de cada jugador. null = no es copa. */
+  copa?: CopaDeLaTarjeta | null
   /** Scramble/foursome: el hándicap de cada pareja (calculado y del comité). null = el formato no tiene uno. */
   handicapDeParejas: {
     parejas: ReadonlyMap<string, HandicapDePareja>
@@ -62,6 +59,8 @@ interface Props {
   /** Llenar cada grupo desde su propia card: los aprobados sin grupo y cómo moverlos. null = ya no se rearman. */
   asignacion?: {
     sinGrupo: CandidatosDeUnEquipo[]
+    /** Lo que ofrece la card de un grupo (en una copa, solo el equipo que le falta, y cuántos no tienen equipo). Sin dato, `sinGrupo`. */
+    delGrupo?: (g: TournamentGroup) => CandidatosDelGrupo
     /** groupId '' = sacarlo del grupo. */
     onAsignar: (playerId: string, groupId: string) => Promise<void>
   } | null
@@ -75,7 +74,7 @@ export function GroupsSection({
   teeStartTime, setTeeStartTime, teeInterval, setTeeInterval,
   generatingTees, onGenerateTeeTimes, gruposPorSalida, setGruposPorSalida, onSetTeeTime, onRenameGroup, anotador, aprobados, esMatchPlay,
   onDeleteGroup, notaGruposFijos,
-  isTeam, teamSize, capacidadDelGrupo = null, handicapDeParejas, asignacion = null,
+  isTeam, teamSize, capacidadDelGrupo = null, copa = null, handicapDeParejas, asignacion = null,
 }: Props) {
   // Un movimiento a la vez: el doble toque con guante no manda dos asignaciones cruzadas.
   const [moviendo, setMoviendo] = useState<string | null>(null)
@@ -85,9 +84,6 @@ export function GroupsSection({
     try { await asignacion.onAsignar(playerId, groupId) } finally { setMoviendo(null) }
   }
   const quedanSinGrupo = asignacion?.sinGrupo.reduce((n, e) => n + e.jugadores.length, 0) ?? 0
-  // Lleno (`capacidadDelGrupo`, el mismo tope que el inicio), ya no ofrece a nadie: si no, el error salía recién al
-  // iniciar. Cuenta como el inicio: solo los aprobados (un pendiente en el match no lo llena).
-  const enElGrupo = (g: TournamentGroup) => g.players.filter((p) => !aprobados || aprobados.has(p.player_id)).length
   const hayAprobados = !aprobados || aprobados.size > 0
   // Una sola palabra para la sección entera: en match play cada grupo es un match; en equipos, un equipo.
   const { uno: noun, varios: nouns } = unidadDelGrupo(esMatchPlay, isTeam)
@@ -129,7 +125,7 @@ export function GroupsSection({
       {horaEditable && groups.length > 0 && (
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: '20px', padding: '16px', background: 'var(--bg)', borderRadius: '10px', border: '1px solid var(--border)' }}>
           <div>
-            <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-2)', marginBottom: '6px' }}>Hora inicio</label>
+            <label style={{ display: 'block', fontSize: '13px', color: 'var(--text-2)', marginBottom: '6px' }}>Hora inicio</label>
             <input
               type="time"
               value={teeStartTime}
@@ -138,7 +134,7 @@ export function GroupsSection({
             />
           </div>
           <div>
-            <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-2)', marginBottom: '6px' }}>Intervalo (min)</label>
+            <label style={{ display: 'block', fontSize: '13px', color: 'var(--text-2)', marginBottom: '6px' }}>Intervalo (min)</label>
             <input
               type="number"
               value={teeInterval}
@@ -149,7 +145,7 @@ export function GroupsSection({
             />
           </div>
           <div>
-            <label htmlFor="grupos-por-salida" style={{ display: 'block', fontSize: '12px', color: 'var(--text-2)', marginBottom: '6px' }}>{rotuloPorSalida}</label>
+            <label htmlFor="grupos-por-salida" style={{ display: 'block', fontSize: '13px', color: 'var(--text-2)', marginBottom: '6px' }}>{rotuloPorSalida}</label>
             <input
               id="grupos-por-salida"
               type="number"
@@ -165,7 +161,8 @@ export function GroupsSection({
             onClick={onGenerateTeeTimes}
             disabled={generatingTees}
             style={{
-              background: 'rgba(196,153,42,0.15)',
+              // Sin relleno dorado: el oro como texto (--brand-on-bg) da 4,84:1 sobre --bg y 4,26 sobre su tinte.
+              background: 'transparent',
               border: '1px solid var(--border-md)',
               color: 'var(--brand-on-bg)',
               fontWeight: 600,
@@ -183,13 +180,28 @@ export function GroupsSection({
         </div>
       )}
 
+      {/* Aviso de anotadores fuera de la grilla (no como una celda más) y como advertencia: ícono + color. */}
+      {faltaAnotador && (
+        <p
+          role="status"
+          style={{
+            display: 'flex', alignItems: 'flex-start', gap: '8px', margin: '0 0 12px', padding: '10px 12px',
+            background: 'var(--status-warn-bg)', border: '1px solid var(--status-warn-border)', borderRadius: '10px',
+            fontSize: '13px', color: 'var(--text)',
+          }}
+        >
+          <AlertTriangle size={18} aria-hidden="true" style={{ flexShrink: 0, color: 'var(--status-warn-fg)', marginTop: '1px' }} />
+          <span>Falta elegir quién anota {sinAnotador} {sinAnotador !== 1 ? nouns : noun}. Para iniciar, todos con anotador o ninguno.</span>
+        </p>
+      )}
+
       {/* Group cards */}
       {groups.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '24px', color: 'var(--text-2)', fontSize: '13px' }}>
           {`Sin ${nouns} aún. Agrega uno abajo y llénalo con los inscritos.`}
         </div>
       ) : (
-        <div style={{ display: 'grid', gap: '12px', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))' }}>
+        <div style={{ display: 'grid', gap: '12px', gridTemplateColumns: 'repeat(auto-fill, minmax(min(250px, 100%), 1fr))' }}>
           {handicapDeParejas?.errorLectura && (
             <div
               role="alert"
@@ -216,139 +228,32 @@ export function GroupsSection({
               </button>
             </div>
           )}
-          {faltaAnotador && (
-            <p role="status" style={{ fontSize: '13px', color: 'var(--text)', margin: 0 }}>
-              Falta elegir quién anota {sinAnotador} {sinAnotador !== 1 ? nouns : noun}. Para iniciar, todos con anotador o ninguno.
-            </p>
-          )}
           {groups.map((g) => (
-            <div
+            <TarjetaDelGrupo
               key={g.id}
-              style={{
-                background: 'var(--bg)',
-                border: '1px solid var(--border-md)',
-                borderRadius: '10px',
-                padding: '16px',
-              }}
-            >
-              {/* En el teléfono la hora (152 px) y eliminar no dejan sitio al nombre: bajan a una segunda fila (revisión
-                  Fable, 07-dic: a 360 px el nombre quedaba en «…» y el campo para renombrar no se veía). */}
-              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 160px', minWidth: 0, fontSize: '15px', fontWeight: 600, color: 'var(--text)' }}>
-                  {horaEditable
-                    ? <NombreDelGrupoCampo key={g.name} grupoId={g.id} nombre={g.name} onGuardar={onRenameGroup} />
-                    : g.name}
-                  {isTeam && (
-                    <span
-                      title={g.players.length === teamSize ? 'Equipo completo' : `Debería tener ${teamSize} jugadores`}
-                      style={{
-                        fontSize: '12px', fontWeight: 700, padding: '1px 7px', borderRadius: '10px', flexShrink: 0,
-                        background: g.players.length === teamSize ? 'rgba(34,197,94,0.15)' : 'rgba(196,153,42,0.15)',
-                        color: g.players.length === teamSize ? 'var(--status-live-fg)' : 'var(--brand-on-bg)',
-                        border: `1px solid ${g.players.length === teamSize ? 'rgba(34,197,94,0.3)' : 'var(--border-md)'}`,
-                      }}
-                    >
-                      {g.players.length}/{teamSize}
-                    </span>
-                  )}
-                </span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginLeft: 'auto' }}>
-                  {horaEditable ? (
-                    <HoraDelGrupoCampo
-                      // La clave trae la hora guardada: al releer los grupos el campo muestra lo que quedó en la base.
-                      key={g.tee_time ?? 'sin-hora'}
-                      grupoId={g.id}
-                      nombre={g.name}
-                      guardada={(g.tee_time?.includes('T') ? horaDeSalidaEnChile(g.tee_time) : g.tee_time) ?? ''}
-                      onGuardar={onSetTeeTime}
-                    />
-                  ) : g.tee_time && (
-                    <span style={{ fontSize: '12px', color: 'var(--brand-on-bg)', fontFamily: 'monospace' }}>
-                      {g.tee_time.includes('T') ? horaDeSalidaEnChile(g.tee_time) : g.tee_time}
-                    </span>
-                  )}
-                  {tournamentStatus !== 'closed' && !(notaGruposFijos && grupoConJuego(g)) && (
-                    <button
-                      aria-label={`Eliminar ${noun} ${g.name}`}
-                      onClick={() => {
-                        const playerCount = g.players.length
-                        const msg = playerCount > 0
-                          ? `¿Eliminar "${g.name}"? ${playerCount} jugador${playerCount !== 1 ? 'es' : ''} asignado${playerCount !== 1 ? 's' : ''} quedará${playerCount !== 1 ? 'n' : ''} sin ${noun}.`
-                          : `¿Eliminar "${g.name}"?`
-                        if (window.confirm(msg)) onDeleteGroup(g.id)
-                      }}
-                      style={{ background: 'transparent', border: '1px solid var(--border-md)', color: 'var(--text-2)', borderRadius: '8px', minWidth: '44px', minHeight: '44px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
-                    >
-                      <Trash2 size={18} aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-              </div>
-              {g.players.length === 0 && !asignacion ? (
-                <div style={{ fontSize: '13px', color: 'var(--text-2)' }}>Sin jugadores</div>
-              ) : (
-                g.players.map((gp) => (
-                  <div key={gp.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', fontSize: '15px', color: 'var(--text)', minHeight: asignacion ? '44px' : undefined, padding: asignacion ? 0 : '4px 0', borderTop: '1px solid var(--border)' }}>
-                    {gp.playerName}
-                    {asignacion && (
-                      <button
-                        type="button"
-                        aria-label={`Sacar a ${gp.playerName} de ${g.name}`}
-                        disabled={moviendo != null}
-                        onClick={() => void mover(gp.player_id, '')}
-                        style={{ background: 'transparent', border: 'none', color: 'var(--text-2)', minWidth: '44px', minHeight: '44px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: moviendo ? 'wait' : 'pointer', opacity: moviendo ? 0.5 : 1 }}
-                      >
-                        <X size={18} aria-hidden="true" />
-                      </button>
-                    )}
-                  </div>
-                ))
-              )}
-              {asignacion && (
-                capacidadDelGrupo != null && enElGrupo(g) >= capacidadDelGrupo ? null : quedanSinGrupo > 0 ? (
-                  <select
-                    aria-label={`Agregar jugador a ${g.name}`}
-                    value=""
-                    disabled={moviendo != null}
-                    aria-busy={moviendo != null}
-                    onChange={(e) => { if (e.target.value) void mover(e.target.value, g.id) }}
-                    style={{ ...inputStyle, width: '100%', minHeight: '44px', marginTop: '8px', fontWeight: 600, color: 'var(--brand-on-bg)', cursor: 'pointer', opacity: moviendo ? 0.5 : 1 }}
-                  >
-                    <option value="">+ Agregar jugador</option>
-                    {asignacion.sinGrupo.map((e) => e.equipo ? (
-                      <optgroup key={e.equipo} label={e.equipo}>
-                        {e.jugadores.map((j) => <option key={j.id} value={j.id}>{j.nombre}</option>)}
-                      </optgroup>
-                    ) : e.jugadores.map((j) => <option key={j.id} value={j.id}>{j.nombre}</option>))}
-                  </select>
-                ) : g.players.length === 0 && (
-                  <div style={{ fontSize: '13px', color: 'var(--text-2)', marginTop: '8px' }}>
-                    {hayAprobados ? `Todos los inscritos ya tienen ${noun}.` : 'Aún no hay inscritos. Agrégalos en la pestaña Inscritos.'}
-                  </div>
-                )
-              )}
-              {anotador && g.players.length > 0 && (
-                <AnotadorDelGrupoCampo
-                  grupoId={g.id}
-                  nombre={g.name}
-                  anotadorUserId={g.anotador_user_id ?? null}
-                  candidatos={anotador.candidatos.get(g.id) ?? []}
-                  nombreDelElegido={g.anotador_user_id ? anotador.nombres.get(g.anotador_user_id) ?? null : null}
-                  guardando={anotador.guardando === g.id}
-                  enEspera={anotador.guardando != null && anotador.guardando !== g.id}
-                  onElegir={anotador.elegir}
-                />
-              )}
-              {handicapDeParejas && g.players.length > 0 && (
-                <HandicapDeParejaCampo
-                  grupoId={g.id}
-                  nombre={g.name}
-                  pareja={handicapDeParejas.parejas.get(g.id)}
-                  editable={handicapDeParejas.editable && !handicapDeParejas.errorLectura && g.ronda_libre_id == null}
-                  guardar={handicapDeParejas.guardar}
-                />
-              )}
-            </div>
+              g={g}
+              noun={noun}
+              isTeam={isTeam}
+              teamSize={teamSize}
+              capacidad={capacidadDelGrupo}
+              copa={copa}
+              aprobados={aprobados}
+              hayAprobados={hayAprobados}
+              tournamentStatus={tournamentStatus}
+              notaGruposFijos={notaGruposFijos}
+              horaEditable={horaEditable}
+              onSetTeeTime={onSetTeeTime}
+              onRenameGroup={onRenameGroup}
+              onDeleteGroup={onDeleteGroup}
+              anotador={anotador}
+              handicapDeParejas={handicapDeParejas}
+              asignacion={asignacion ? {
+                ...(asignacion.delGrupo ? asignacion.delGrupo(g) : { candidatos: asignacion.sinGrupo, sinEquipo: 0 }),
+                quedanSinGrupo,
+                moviendo: moviendo != null,
+                mover: (playerId, groupId) => void mover(playerId, groupId),
+              } : null}
+            />
           ))}
         </div>
       )}
