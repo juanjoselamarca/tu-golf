@@ -80,14 +80,14 @@ export function ConexionScorerBanner({
       style={{
         display: 'flex', alignItems: 'center', gap: '10px',
         padding: '8px 14px', minHeight: '44px', flexShrink: 0,
-        background: 'rgba(217, 119, 6, 0.14)',
+        background: 'var(--status-warn-bg)',
         ...(eleccion
-          ? { border: '1px solid rgba(217, 119, 6, 0.45)', borderRadius: '12px' }
-          : { borderTop: '1px solid rgba(217, 119, 6, 0.45)' }),
+          ? { border: '1px solid var(--status-warn-border)', borderRadius: '12px' }
+          : { borderTop: '1px solid var(--status-warn-border)' }),
         color: 'var(--text)', fontSize: '14px', lineHeight: 1.35,
       }}
     >
-      <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: '#d97706', flexShrink: 0 }} />
+      <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--status-warn-fg)', flexShrink: 0 }} />
       <span style={{ flex: 1 }}>{texto}</span>
       {sinSesion && conBotonDeSesion && (
         <a
