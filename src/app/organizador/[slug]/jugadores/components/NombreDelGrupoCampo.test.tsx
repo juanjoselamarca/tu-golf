@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { NombreDelGrupoCampo } from './NombreDelGrupoCampo'
 
 describe('NombreDelGrupoCampo', () => {
@@ -35,8 +35,8 @@ describe('NombreDelGrupoCampo', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cambiar el nombre de Equipo 3' }))
     const campo = screen.getByRole('textbox')
     fireEvent.change(campo, { target: { value: 'Otro' } })
-    fireEvent.keyDown(campo, { key: 'Escape' })
-    fireEvent.blur(campo)
+    // En el mismo lote: el blur llega con el campo aún montado y lo tipeado en el closure (sin el ref, guardaría).
+    act(() => { fireEvent.keyDown(campo, { key: 'Escape' }); fireEvent.blur(campo) })
     await new Promise((r) => setTimeout(r, 0))
     expect(onGuardar).not.toHaveBeenCalled()
   })
