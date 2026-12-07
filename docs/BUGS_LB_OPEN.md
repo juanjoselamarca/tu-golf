@@ -6,7 +6,8 @@
 >
 > **Estado al 6-dic (revisado contra main y production 80f30420):** las filas marcadas ✅ tienen su arreglo en prod.
 > Quedan para el jueves 10-dic: **LB-26** (rating de ida del rojo DAMAS, dato de Juanjo), **LB-3** (SI de la tarjeta
-> física del club), **LB-23** (solo si alguien juega rojo VARONES o dorado en el Padre-Hijo) (**LB-37** resuelto el 7-dic: el torneo de prueba se borró). **LB-6** no aplica al LB Open: el tope de 4 es de los equipos de club de la ronda libre, y el Padre-Hijo es
+> física del club) y **LB-23** (solo si alguien juega rojo VARONES o dorado en el Padre-Hijo). **LB-37** quedó resuelto el
+> 7-dic: el torneo de prueba se borró. **LB-6** no aplica al LB Open: el tope de 4 es de los equipos de club de la ronda libre, y el Padre-Hijo es
 > un torneo (la simulación juega 8 parejas). **LB-10** y **LB-18** no tocan el camino del evento: los jugadores se
 > inscriben solos por el link o los agrega el organizador. Los P2 quedan para después del 10-dic.
 >
