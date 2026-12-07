@@ -16,11 +16,13 @@ import {
 import {
   courseDataDeInscripcion,
   esHandicapDeInscripcionValido,
+  MENSAJE_HANDICAP_NO_ES_NUMERO,
   MENSAJE_HANDICAP_UN_DECIMAL,
   mensajeHandicapFueraDeRango,
   parsearHandicap,
   presentacionHandicapInscrito,
   rangoDeHandicapDeInscripcion,
+  sinMarcaDeVacio,
   textoCampoHandicap,
   tieneUnDecimalComoMaximo,
 } from '@/golf/handicap-index-range'
@@ -122,7 +124,14 @@ export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }
       const { porHcp, esperado } = sesion
       const cerrarSi = () => cerrar(sesion)
       // "+2" (notación del golf) y "-2" (como lo guarda la app) son el mismo plus.
+      // Coma o punto. Lo que no es número (también «--2» o «2 5») da NaN.
       const escrito = parsearHandicap(sesion.texto)
+      // Lo que no es número no es un problema de rango: decirle cómo se escribe, no «entre +10 y 54».
+      if (Number.isNaN(escrito)) {
+        showWarning(`${porHcp ? 'HCP' : rotulo} inválido`, MENSAJE_HANDICAP_NO_ES_NUMERO)
+        cerrarSi()
+        return
+      }
       let value = escrito
       if (porHcp) {
         // El HCP es entero: con decimales o sin índice que lo dé con su tee, no se adivina.
@@ -205,7 +214,7 @@ export function useHcpEditor({ slug, onSaved, hcpCalcMode, course, onConflicto }
       const sesion = sesionRef.current
       if (!sesion || !esLaSesion(sesion, playerId, campo)) return
       if (enVuelo.current.has(playerId)) return
-      if (sesion.texto.trim() === sesion.textoInicial && !pendientes.current.has(playerId)) cerrar(sesion)
+      if (sinMarcaDeVacio(sesion.texto).trim() === sesion.textoInicial &&!pendientes.current.has(playerId)) cerrar(sesion)
       else void save(playerId, sesion.campo)
     },
     [cerrar, save],

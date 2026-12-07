@@ -104,6 +104,30 @@ function ChipDelTee({ p, c, nombre }: { p: Player; c: ContextoDeFila; nombre: st
   )
 }
 
+/**
+ * El equipo de la copa a la vista, sin abrir la fila (ensayo LB Open, 7-dic: solo se veía «6 Junior · 6 Senior»).
+ * Borde del color del lado y texto con su token sobre la superficie (AA en claro y oscuro); sin equipo, punteado.
+ * No es tocable: el equipo se cambia abriendo la fila.
+ */
+function ChipDelEquipo({ lado, lados }: { lado: LadoDeCopa | null; lados: Record<LadoDeCopa, LadoDeLaCopa> }) {
+  const colores = lado ? EQUIPO_DE_COPA[lado] : null
+  return (
+    <span
+      data-testid="chip-equipo"
+      style={{
+        // Un nombre de equipo largo se corta con «…» dentro de la fila (390 px), no la ensancha.
+        display: 'inline-block', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', boxSizing: 'border-box',
+        lineHeight: '29px', minHeight: 32, padding: '0 12px', borderRadius: 999, fontSize: 15,
+        fontWeight: 700, whiteSpace: 'nowrap', background: 'transparent',
+        border: colores ? `1.5px solid ${colores.relleno}` : '1px dashed var(--border-md)',
+        color: colores ? colores.texto : 'var(--text-2)',
+      }}
+    >
+      {lado ? lados[lado].nombre : 'Sin equipo'}
+    </span>
+  )
+}
+
 function OpcionesDeLaFila({ p, c, nombre }: { p: Player; c: ContextoDeFila; nombre: string }) {
   const [ocupado, setOcupado] = useState(false)
   const admite = torneoAdmiteCambiosDeInscritos(c.tournamentStatus)
@@ -216,7 +240,13 @@ export function FilaDeInscrito({ p, c }: { p: Player; c: ContextoDeFila }) {
             {p.status === 'withdrawn' && <span style={{ ...insignia, background: 'rgba(148,168,192,0.15)', color: 'var(--text-2)' }}>WD</span>}
             {p.status === 'disqualified' && <span style={{ ...insignia, background: 'var(--error-bg)', color: 'var(--error-fg)' }}>DQ</span>}
           </button>
-          {c.courseTees.length > 0 && <ChipDelTee p={p} c={c} nombre={nombre} />}
+          {(c.courseTees.length > 0 || c.lados) && (
+            // Tee y equipo en una fila que se parte a 390 px antes que apretar el nombre.
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+              {c.courseTees.length > 0 && <ChipDelTee p={p} c={c} nombre={nombre} />}
+              {c.lados && <ChipDelEquipo lado={lado} lados={c.lados} />}
+            </div>
+          )}
           {falta && <div style={{ color: 'var(--error-fg)', fontSize: 15, marginTop: 4 }}>Falta índice o HCP</div>}
           {error && <div role="alert" style={{ color: 'var(--error-fg)', fontSize: 13, marginTop: 4 }}>No se guardó el tee: {error}</div>}
         </div>

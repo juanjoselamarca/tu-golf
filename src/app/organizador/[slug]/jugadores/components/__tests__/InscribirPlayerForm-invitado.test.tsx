@@ -35,7 +35,7 @@ describe('InscribirPlayerForm — hándicap del invitado', () => {
     expect(input.inputMode).not.toBe('decimal')
   })
 
-  it.each(['+2', '-2', '18,5', '12.4', ''])('"%s" es válido: sin aviso y se agrega', v => {
+  it.each(['+2', '-2', '18,5', '12.4'])('"%s" es válido: sin aviso y se agrega', v => {
     pintar(v)
     expect(screen.queryByRole('alert')).toBeNull()
     fireEvent.click(boton())
@@ -47,6 +47,37 @@ describe('InscribirPlayerForm — hándicap del invitado', () => {
     expect(screen.getByRole('alert').textContent).toBe(AVISO)
     fireEvent.click(boton())
     expect(onInscribirGuest).not.toHaveBeenCalled()
+  })
+})
+
+// Ensayo LB Open (7-dic): un toque que no llegó al campo dejó a un jugador inscrito con «--» sin que nadie lo viera.
+describe('InscribirPlayerForm — sin hándicap se agrega solo confirmándolo', () => {
+  it('vacío: el primer «Agregar» no inscribe, avisa y lleva al campo; el segundo («Agregar sin HCP») sí', () => {
+    pintar('')
+    fireEvent.click(boton())
+    expect(onInscribirGuest).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert').textContent).toBe('Falta el HCP: sin él juega con 0. Escríbelo o agrégalo así.')
+    expect(document.activeElement).toBe(screen.getByLabelText('HCP (opcional)'))
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar sin HCP' }))
+    expect(onInscribirGuest).toHaveBeenCalledTimes(1)
+  })
+
+  it('con otro jugador (otro nombre) vuelve a pedirlo', () => {
+    const noop = () => {}
+    const props = {
+      dropdownRef: createRef<HTMLDivElement>(), search: '', setSearch: noop, results: [], showResults: false,
+      setShowResults: noop, selectedProfile: null, setSelectedProfile: noop, loading: false, onInscribir: noop,
+      mode: 'guest' as const, setMode: noop, setGuestName: noop, guestHcp: '', setGuestHcp: noop,
+      teeDelInvitado: { courseTees: [], teeId: null, onTee: () => {} }, onInscribirGuest: vi.fn(),
+      lote: { texto: '', setTexto: noop, resultado: null, setResultado: noop },
+    }
+    const { rerender } = render(<InscribirPlayerForm {...props} guestName="Juan" />)
+    fireEvent.click(boton())
+    expect(screen.getByRole('button', { name: 'Agregar sin HCP' })).toBeTruthy()
+    rerender(<InscribirPlayerForm {...props} guestName="Pedro" />)
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.click(boton())
+    expect(props.onInscribirGuest).not.toHaveBeenCalled()
   })
 })
 
@@ -129,13 +160,13 @@ describe('tee de salida del jugador con cuenta', () => {
     { id: 't-rojo-d', nombre: 'rojo', rating: 72, slope: 125, yardaje_total: 5200, genero: 'F' },
   ]
   let onInscribir = vi.fn()
-  const pintarConCuenta = (teeDelInvitado: TeeDelInvitado) => {
+  const pintarConCuenta = (teeDelInvitado: TeeDelInvitado, indice: number | null = 12, hcpCalcMode = 'whs') => {
     const noop = () => {}
     onInscribir = vi.fn()
     return render(
       <InscribirPlayerForm
         dropdownRef={createRef<HTMLDivElement>()} search="" setSearch={noop} results={[]} showResults={false}
-        setShowResults={noop} selectedProfile={{ id: 'u1', name: 'Cata', indice: 12 } as never} setSelectedProfile={noop}
+        setShowResults={noop} selectedProfile={{ id: 'u1', name: 'Cata', indice } as never} hcpCalcMode={hcpCalcMode} setSelectedProfile={noop}
         loading={false} onInscribir={onInscribir}
         mode="search" setMode={noop} guestName="" setGuestName={noop} guestHcp="" setGuestHcp={noop}
         teeDelInvitado={teeDelInvitado} onInscribirGuest={noop}
@@ -165,6 +196,31 @@ describe('tee de salida del jugador con cuenta', () => {
     pintarConCuenta({ courseTees: [], teeId: null, onTee: () => {} })
     expect(screen.queryByRole('radiogroup')).toBeNull()
     fireEvent.click(boton())
+    expect(onInscribir).toHaveBeenCalledTimes(1)
+  })
+
+  // Revisión #1011: en raw el servidor guarda el HCP de cancha que sale del índice del perfil; no falta nada.
+  it('torneo raw con perfil de índice 12.4: se agrega al primer toque', () => {
+    pintarConCuenta({ courseTees: [], teeId: null, onTee: () => {} }, 12.4, 'raw')
+    fireEvent.click(boton())
+    expect(onInscribir).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('torneo raw con perfil sin índice: pide confirmarlo («Agregar sin HCP»)', () => {
+    pintarConCuenta({ courseTees: [], teeId: null, onTee: () => {} }, null, 'raw')
+    fireEvent.click(boton())
+    expect(onInscribir).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar sin HCP' }))
+    expect(onInscribir).toHaveBeenCalledTimes(1)
+  })
+
+  it('sin índice en su perfil: el primer «Agregar» avisa; «Agregar sin índice» lo agrega', () => {
+    pintarConCuenta({ courseTees: [], teeId: null, onTee: () => {} }, null)
+    fireEvent.click(boton())
+    expect(onInscribir).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert').textContent).toBe('Sin índice juega con 0. Agrégalo y escríbelo en la lista.')
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar sin índice' }))
     expect(onInscribir).toHaveBeenCalledTimes(1)
   })
 })

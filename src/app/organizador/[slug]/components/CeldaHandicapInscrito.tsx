@@ -3,7 +3,7 @@
 // En un torneo WHS la fila del panel suma la casilla del HCP (`CeldaHcpDelInscrito`): escribes uno, sale el otro.
 
 import type { CSSProperties } from 'react'
-import { formatearHandicap, presentacionHandicapInscrito } from '@/golf/handicap-index-range'
+import { formatearHandicap, PLACEHOLDER_CAMPO_HANDICAP_ANGOSTO, presentacionHandicapInscrito } from '@/golf/handicap-index-range'
 import type { CampoEditado, EdicionPorHcp, UseHcpEditorReturn } from '../scoring/hooks/useHcpEditor'
 
 interface Props {
@@ -43,6 +43,14 @@ function CasillaEnEdicion({ playerId, campo, rotulo, editor }: { playerId: strin
         aria-busy={guardando}
         autoFocus
         disabled={guardando}
+        // Sin dato parte vacía (nunca con «--»); con dato, todo seleccionado: lo que se escribe lo reemplaza.
+        placeholder={PLACEHOLDER_CAMPO_HANDICAP_ANGOSTO}
+        onFocus={(e) => e.currentTarget.select()}
+        // Sin autocorrección ni puntuación inteligente del iPhone (convierte «--» en «—»).
+        autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="off"
+        spellCheck={false}
         value={editor.editValue}
         onChange={(e) => editor.setEditValue(e.target.value)}
         onBlur={() => editor.salir(playerId, campo)}

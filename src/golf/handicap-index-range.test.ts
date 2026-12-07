@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
+  sinMarcaDeVacio,
+  parsearHandicap as parsearParaMarca,
   tieneUnDecimalComoMaximo,
   presentacionHandicapInscrito,
   leerCampoHandicap,
@@ -281,4 +283,20 @@ describe('presentacionHandicapInscrito', () => {
 describe('tieneUnDecimalComoMaximo (la columna es numeric(4,1))', () => {
   it.each([12, 12.4, -2, -2.5, 0, 54, 0.1, 36.3])('%s → sí', (v) => expect(tieneUnDecimalComoMaximo(v)).toBe(true))
   it.each([12.45, -2.25, 0.05, NaN, Infinity])('%s → no', (v) => expect(tieneUnDecimalComoMaximo(v)).toBe(false))
+})
+
+// Ensayo LB Open (7-dic): editar el índice de alguien con «--» y escribir «12.0» dio «Índice inválido».
+describe('sinMarcaDeVacio (solo la entrada; leer sigue siendo parsearHandicap)', () => {
+  it('la marca sola (o el «—» del iPhone) es vacío', () => {
+    expect(sinMarcaDeVacio('--')).toBe('')
+    expect(sinMarcaDeVacio(' -- ')).toBe('')
+    expect(sinMarcaDeVacio('—')).toBe('')
+  })
+
+  it.each(['12.0', '12,0', ' 12 ', '+2', '-2'])('%j no cambia', (texto) => expect(sinMarcaDeVacio(texto)).toBe(texto))
+
+  // Quitar la marca o los espacios podía perder un plus («--2» → 2) o leer 25 («2 5»): siguen inválidos.
+  it.each(['--2', '—2', '2 5', '--12.0'])('%j sigue inválido', (texto) => {
+    expect(parsearParaMarca(sinMarcaDeVacio(texto))).toBeNaN()
+  })
 })
