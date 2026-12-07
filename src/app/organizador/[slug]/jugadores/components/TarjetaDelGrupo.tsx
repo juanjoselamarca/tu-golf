@@ -100,7 +100,7 @@ export function TarjetaDelGrupo({
           <span
             title={completo ? 'Equipo completo' : `Debería tener ${teamSize} jugadores`}
             style={{
-              fontSize: '13px', fontWeight: 700, padding: '1px 7px', borderRadius: '10px',
+              fontSize: '13px', fontWeight: 700, padding: '1px 7px', borderRadius: '10px', flexShrink: 0,
               // Sin relleno: el verde y el oro como texto cumplen AA sobre --bg (4,8:1), no sobre su tinte (4,35 y 4,26).
               background: 'transparent',
               color: completo ? 'var(--status-live-fg)' : 'var(--brand-on-bg)',

@@ -84,8 +84,6 @@ export function GroupsSection({
     try { await asignacion.onAsignar(playerId, groupId) } finally { setMoviendo(null) }
   }
   const quedanSinGrupo = asignacion?.sinGrupo.reduce((n, e) => n + e.jugadores.length, 0) ?? 0
-  // Lleno (`capacidadDelGrupo`, el mismo tope que el inicio), la card ya no ofrece a nadie: si no, el error salía
-  // recién al iniciar. Cuenta como el inicio: solo los aprobados (un pendiente en el match no lo llena).
   const hayAprobados = !aprobados || aprobados.size > 0
   // Una sola palabra para la sección entera: en match play cada grupo es un match; en equipos, un equipo.
   const { uno: noun, varios: nouns } = unidadDelGrupo(esMatchPlay, isTeam)
