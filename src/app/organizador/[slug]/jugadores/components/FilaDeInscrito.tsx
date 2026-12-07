@@ -17,6 +17,7 @@ import { inscritoAprobado, torneoAdmiteCambiosDeInscritos } from '@/golf/tournam
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import type { LadoDeLaCopa } from '@/lib/data/tournaments/copa'
 import { ladoDeLaCategoria } from '@/lib/data/tournaments/copa'
+import { playerName } from '@/lib/data/tournaments/motivo-para-no-iniciar'
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 import { CeldaHandicapInscrito, CeldaHcpDelInscrito } from '../../components/CeldaHandicapInscrito'
 import type { UseHcpEditorReturn } from '../../scoring/hooks/useHcpEditor'
@@ -54,7 +55,7 @@ export interface ContextoDeFila {
   onDisqualify: (playerId: string) => Promise<void> | void
 }
 
-const nombreDe = (p: Player) => p.profiles?.name ?? p.player_name ?? 'Jugador'
+const nombreDe = (p: Player) => playerName(p)
 const conMayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 
 const insignia = { marginLeft: 8, fontSize: 13, fontWeight: 700, padding: '2px 6px', borderRadius: 4, letterSpacing: '0.04em' } as const

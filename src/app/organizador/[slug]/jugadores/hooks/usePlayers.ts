@@ -5,6 +5,7 @@ import { useConfirmModal } from '@/hooks/useConfirmModal'
 import { captureError } from '@/lib/error-tracking'
 import { deletePlayer, listInscritosDelPanel } from '@/lib/data/tournaments/players'
 import { esErrorGruposFijos } from '@/lib/data/tournaments/groups'
+import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
 import type { Category, Player, Tournament } from '../types'
 import type { Profile } from './useProfileSearch'
 
@@ -155,7 +156,7 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
    */
   const withdrawPlayer = async (playerId: string, gruposFijos: boolean): Promise<boolean> => {
     const _pl = players.find(p => p.id === playerId)
-    const playerName = _pl?.profiles?.name ?? _pl?.player_name ?? 'este jugador'
+    const playerName = nombreDelInscrito(_pl, 'este jugador')
 
     if (gruposFijos) {
       const ok = await confirm({
@@ -205,7 +206,7 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
 
   const disqualifyPlayer = async (playerId: string) => {
     const _pl = players.find(p => p.id === playerId)
-    const playerName = _pl?.profiles?.name ?? _pl?.player_name ?? 'este jugador'
+    const playerName = nombreDelInscrito(_pl, 'este jugador')
     const reason = window.prompt(`Descalificar a ${playerName} (DQ). Motivo (opcional):`)
     if (reason === null) return // canceló el prompt
     const res = await fetch('/api/game', {

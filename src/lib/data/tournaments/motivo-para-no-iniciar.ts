@@ -76,8 +76,20 @@ export const MOTIVO_VARIAS_RONDAS = 'Por ahora los torneos se juegan en una sola
 /** Mínimo de aprobados para iniciar: un torneo de uno no compite contra nadie. */
 export const MIN_JUGADORES_PARA_INICIAR = 2
 
-export function playerName(p: JugadorParaIniciar): string {
-  return p.profiles?.name || p.player_name || 'Jugador'
+/**
+ * FUENTE ÚNICA del nombre de un inscrito: el de su cuenta o, invitado sin cuenta, el que tipeó el organizador. Un
+ * nombre vacío no cuenta como nombre (`||`, no `??`). `sinNombre` = qué decir si no tiene ninguno.
+ */
+export function nombreDelInscrito(
+  p: Pick<JugadorParaIniciar, 'profiles' | 'player_name'> | null | undefined,
+  sinNombre = 'Jugador',
+): string {
+  return p?.profiles?.name || p?.player_name || sinNombre
+}
+
+/** `nombreDelInscrito` con «Jugador», de un solo argumento: se usa en `.map(playerName)`. */
+export function playerName(p: Pick<JugadorParaIniciar, 'profiles' | 'player_name'>): string {
+  return nombreDelInscrito(p)
 }
 
 export { listaCorta }
