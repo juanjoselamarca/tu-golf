@@ -20,6 +20,9 @@ import { useConfirmaSinIndice } from '../hooks/useConfirmaSinIndice'
 
 export type InscribirMode = 'search' | 'guest' | 'batch'
 
+/** Bajo la lista pegada: de dónde sale el tee de cada uno (C22, 07-dic: el lote no lo pide). */
+export const TEXTO_TEE_DEL_LOTE = 'Todos quedan con el tee por defecto; si alguno sale de otro, cámbialo después en su fila.'
+
 /** Al final de la línea: el hándicap (con signo y coma o punto decimal). Tras coma, punto y coma o tab
  *  cualquier número; tras un ESPACIO solo uno con signo o decimal ("Ana +2", "Juan Pérez 18,5"), porque
  *  "Invitado 1" es un nombre, no "Invitado" con hándicap 1. */
@@ -348,8 +351,10 @@ export function InscribirPlayerForm({
       ) : (
         /* Batch mode */
         <div>
+          {/* El equipo va primero: abajo de la lista se olvidaba y todos quedaban sin lado (C22, 07-dic). */}
+          {campoEquipo}
           <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-2)', marginBottom: '6px' }}>
-            Pega una lista de nombres (uno por linea)
+            Pega una lista de nombres (uno por línea)
           </label>
           <div style={{ fontSize: '12px', color: 'var(--text-2)', marginBottom: '8px' }}>
             Formato: Nombre o Nombre, {presentacionHcp.rotulo} (ej: Juan Perez, 18.4)
@@ -368,8 +373,8 @@ export function InscribirPlayerForm({
               fontSize: '13px',
             }}
           />
+          <p style={{ fontSize: '12px', color: 'var(--text-2)', margin: '6px 0 0' }}>{TEXTO_TEE_DEL_LOTE}</p>
 
-          {campoEquipo}
           {parsedBatch.length > 0 && !batchConfirm && (
             <div style={{ marginTop: '12px' }}>
               <div style={{ fontSize: '13px', color: 'var(--text)', marginBottom: '8px' }}>
