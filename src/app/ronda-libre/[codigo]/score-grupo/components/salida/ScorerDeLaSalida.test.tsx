@@ -213,6 +213,32 @@ describe('VistaDeLaSalida (copa) — correcciones de la 1ª revisión', () => {
   })
 })
 
+describe('VistaDeLaSalida — ícono de guardado cableado a los motores (UX LB P2-5)', () => {
+  const vista = () => screen.queryByTestId('estado-del-guardado')?.dataset.vista ?? null
+  it('golpes pendientes en un match: «Sin enviar» con la promesa de la señal', () => {
+    pantalla(motor('M3', ['a3', 'b3']), motor('M4', ['a4', 'b4'], { pendienteDeEnvio: true, saveStatus: 'error' }))
+    expect(vista()).toBe('sin_enviar')
+  })
+  it('sin sesión en un match (perdida o al abrir): pide iniciar sesión', () => {
+    pantalla(motor('M3', ['a3', 'b3'], { sesionPerdida: true, pendienteDeEnvio: true }), motor('M4', ['a4', 'b4'], { pendienteDeEnvio: true }))
+    expect(vista()).toBe('sin_sesion')
+    cleanup()
+    pantalla(motor('M3', ['a3', 'b3'], { conexion: 'sin_sesion', hasUnsaved: true }), motor('M4', ['a4', 'b4']))
+    expect(vista()).toBe('sin_sesion')
+  })
+  it('un match con la ronda cerrada y nada pendiente no deja el ícono en «Sin enviar»', () => {
+    pantalla(motor('M3', ['a3', 'b3'], { rondaCerrada: true, saveStatus: 'error' }), motor('M4', ['a4', 'b4'], { saveStatus: 'saved' }))
+    expect(vista()).toBe('guardado')
+  })
+  it('enviando: un motor enviando o con golpes recién anotados', () => {
+    pantalla(motor('M3', ['a3', 'b3'], { saveStatus: 'saving' }), motor('M4', ['a4', 'b4'], { saveStatus: 'saved' }))
+    expect(vista()).toBe('enviando')
+    cleanup()
+    pantalla(motor('M3', ['a3', 'b3']), motor('M4', ['a4', 'b4'], { hasUnsaved: true }))
+    expect(vista()).toBe('enviando')
+  })
+})
+
 describe('TarjetaDelMatchEnJuego — ronda libre match play (PR-4)', () => {
   it('sin lados: «Match», estado en gris y por apellido; − / + al motor', async () => {
     const { TarjetaDelMatchEnJuego } = await import('../copa/MatchDeLaSalida')

@@ -21,12 +21,11 @@ import { HojaDeRetiro } from '../../../components/timba/HojaDeRetiro'
 import type { MotorDeTarjeta } from '../../hooks/useMotorDeTarjeta'
 import { destinoSinAbiertas, ordenDeMontaje, useCoordinacionDeLaSalida, type TarjetaCerrada } from '../../hooks/useCoordinacionDeLaSalida'
 import { useTablaDelTorneoEnVivo } from '../../hooks/useTablaDelTorneoEnVivo'
-import type { GrupoSaveStatus } from '../../hooks/useGrupoScoreSave'
 import { GrupoScorerHeader } from '../GrupoScorerHeader'
 import { HoleProgressRow } from '../HoleProgressRow'
 import { GrupoHoleInfoRow } from '../GrupoHoleInfoRow'
 import { GrupoNavBar } from '../GrupoNavBar'
-import { EstadoDelGuardado } from '../EstadoDelGuardado'
+import { EstadoDelGuardado, envioDeTarjeta } from '../EstadoDelGuardado'
 import { LeyendaDeGolpes } from '../copa/FilaDeJugadorDelMatch'
 import { ConexionScorerBanner } from '../ConexionScorerBanner'
 import { DETALLE_RETIRO_TORNEO } from '../RetiroEnLaTarjeta'
@@ -70,8 +69,6 @@ export function ScorerDeLaSalida({ tipo, ancla, slug, tarjetas }: { tipo: TipoDe
 function abierta(m: MotorDeTarjeta, cerradas: Readonly<Record<string, TarjetaCerrada>>): boolean {
   return !cerradas[m.codigo] && !m.rondaCerrada && !m.loadError && !!m.ronda && m.tarjeta.estado === 'anota'
 }
-
-const PRIORIDAD_GUARDADO: GrupoSaveStatus[] = ['error', 'saving', 'saved', 'idle']
 
 /** Una sola cifra si todas las tarjetas abiertas la comparten; si no, null (va en la cabecera de cada match). */
 function comun(valores: number[]): number | null {
@@ -166,7 +163,6 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
   const detalleDe = (m: MotorDeTarjeta) => (parComun == null || siComun == null)
     ? [parComun == null ? `Par ${m.par}` : null, siComun == null ? `SI ${m.holeData.stroke_index}` : null].filter(Boolean).join(' · ')
     : undefined
-  const peorGuardado = PRIORIDAD_GUARDADO.find(s => motores.some(m => m.saveStatus === s)) ?? 'idle'
   const conProblema = motores.find(m => m.conexion !== 'ok' || m.pendienteDeEnvio || m.sesionPerdida) ?? guia
   const congelada = abiertos.some(m => m.congelada)
 
@@ -197,7 +193,7 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
         totalHoles={guia.totalHoles}
         onExit={() => router.push(`/ronda-libre/${ancla}`)}
         theme={theme}
-        estadoDeGuardado={<EstadoDelGuardado estado={peorGuardado} sinEnviar={motores.some(m => m.pendienteDeEnvio)} porEnviar={motores.some(m => m.hasUnsaved)} />}
+        estadoDeGuardado={<EstadoDelGuardado tarjetas={motores.map(envioDeTarjeta)} />}
       />
 
       <div style={{ padding: '8px 8px 0' }}>
