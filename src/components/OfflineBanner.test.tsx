@@ -102,9 +102,18 @@ describe('OfflineBanner — con el scorer de grupo en pantalla', () => {
     expect(await screen.findByText(/Sin conexión — 2 hoyos en cola/)).toBeTruthy()
   })
 
-  it('en «Elige tu equipo» no hay hoyo que tapar: el global se sigue viendo', async () => {
+  it('en «Elige tu equipo» también un solo aviso, el de la lista (Fable #1000 v2 P2-3)', async () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
     render(<><OfflineBanner /><ConexionScorerBanner conexion="sin_conexion" pendienteDeEnvio={false} codigo="ABC123" eleccion /></>)
-    expect(await screen.findByText(/^Sin conexión — /)).toBeTruthy()
+    expect(screen.getByRole('status').textContent).toContain('La lista de equipos se actualiza sola')
+    await new Promise(r => setTimeout(r, 20))
+    expect(screen.queryByText(/^Sin conexión — /)).toBeNull()
+  })
+
+  it('sin sesión y sin red: dice «Sin conexión» y no ofrece «Iniciar sesión» (sin red sacaría al anotador del scorer, v2 P2-2)', () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    render(<ConexionScorerBanner conexion="ok" pendienteDeEnvio codigo="ABC123" sesionPerdida />)
+    expect(screen.getByRole('status').textContent).toMatch(/^Sin conexión\. Tu sesión se cerró\./)
+    expect(screen.queryByRole('link', { name: 'Iniciar sesión' })).toBeNull()
   })
 })

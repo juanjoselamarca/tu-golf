@@ -59,13 +59,17 @@ export function ConexionScorerBanner({
   // el único aviso de conexión (el banner global se calla, ver abajo).
   const sinRed = useSinRed()
   const conexionVista: ConexionScorer = sinRed && conexion === 'ok' ? 'sin_conexion' : conexion
-  const texto = textoConexionScorer(conexionVista, pendienteDeEnvio, codigo, sesionPerdida, eleccion)
   const sinSesion = avisoSinSesionGrupo(codigo, conexion, sesionPerdida)
+  // Sin sesión Y sin red: se dice también «Sin conexión» (el global ya no lo dice) y no se ofrece «Iniciar sesión»,
+  // que sin red abre la página de error del navegador y saca al anotador del scorer (Fable #1000 v2 P2-2).
+  const base = textoConexionScorer(conexionVista, pendienteDeEnvio, codigo, sesionPerdida, eleccion)
+  const texto = sinSesion && sinRed ? `Sin conexión. ${base}` : base
+  const conBotonDeSesion = !!sinSesion && !sinRed
   // Sin sesión, el banner global no promete "Sincronizando…" encima del encabezado.
   useAnunciarAvisoDeSesion(!!sinSesion)
-  // En el scorer la conexión la avisa esta franja (abajo): el banner global, fijo arriba, tapaba el encabezado del
-  // hoyo y repetía «Sin conexión» con otro texto (Fable #1000). En «Elige tu equipo» no hay hoyo que tapar.
-  useAnunciarConexionPropia(!eleccion)
+  // La conexión la avisa esta franja: el banner global, fijo arriba, tapaba el encabezado del hoyo y repetía «Sin
+  // conexión» con otro texto (Fable #1000). También en «Elige tu equipo», donde quedaban dos avisos (v2 P2-3).
+  useAnunciarConexionPropia(true)
   if (!texto) return null
   return (
     <div
@@ -83,7 +87,7 @@ export function ConexionScorerBanner({
     >
       <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: '#d97706', flexShrink: 0 }} />
       <span style={{ flex: 1 }}>{texto}</span>
-      {sinSesion && (
+      {sinSesion && conBotonDeSesion && (
         <a
           href={sinSesion.href}
           style={{
