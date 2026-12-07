@@ -61,12 +61,20 @@ export function HoleProgressRow({
   )
 }
 
+/**
+ * Alto de la casilla de cada hoyo en la vuelta a lo ancho: 44 px, el mínimo táctil en cancha (con 36 px una corrección
+ * caía en el hoyo vecino, revisión UX LB Open A2). Con el número encima, el botón mide 61 px.
+ */
+export const ALTO_CASILLA_HOYO_PX = 44
+/** Hueco visual entre casillas: va DENTRO de cada botón (padding), así el área táctil es contigua y no hay tierra de nadie. */
+const MEDIO_HUECO_PX = 3
+
 /** La vuelta a lo ancho: número arriba, casilla debajo (✓ anotado en todas, borde dorado el actual, punto = golpe). */
 function FilaDeHoyosLlena({
   ordenHoyos, currentHole, setCurrentHole, hoyoCompleto, hoyoConGolpe, progressRowRef, theme,
 }: Omit<HoleProgressRowProps, 'llena'>) {
   return (
-    <div ref={progressRowRef} style={{ display: 'flex', gap: '6px', padding: '4px 8px 8px', borderBottom: `1px solid ${theme.border}`, flexShrink: 0 }}>
+    <div ref={progressRowRef} style={{ display: 'flex', padding: `4px ${8 - MEDIO_HUECO_PX}px 8px`, borderBottom: `1px solid ${theme.border}`, flexShrink: 0 }}>
       {ordenHoyos.map(h => {
         const activo = h === currentHole
         const completo = hoyoCompleto(h)
@@ -80,13 +88,13 @@ function FilaDeHoyosLlena({
             aria-label={`Hoyo ${h}${completo ? ', anotado' : ''}${conGolpe ? ', con golpe de ventaja' : ''}`}
             aria-current={activo ? 'step' : undefined}
             style={{
-              flex: '1 1 0', minWidth: 0, minHeight: '56px', padding: 0, border: 'none', background: 'none', cursor: 'pointer',
+              flex: '1 1 0', minWidth: 0, minHeight: `${ALTO_CASILLA_HOYO_PX + 17}px`, padding: `0 ${MEDIO_HUECO_PX}px`, border: 'none', background: 'none', cursor: 'pointer',
               display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', fontFamily: 'inherit', touchAction: 'manipulation',
             }}
           >
             <span style={{ fontSize: '13px', lineHeight: 1, color: activo ? 'var(--brand-on-bg)' : theme.textMuted, fontWeight: activo ? 700 : 500 }}>{h}</span>
             <span style={{
-              position: 'relative', width: '100%', height: '36px', borderRadius: '8px', boxSizing: 'border-box',
+              position: 'relative', width: '100%', height: `${ALTO_CASILLA_HOYO_PX}px`, borderRadius: '8px', boxSizing: 'border-box',
               background: completo || activo ? 'rgba(196,153,42,0.12)' : theme.card,
               border: activo ? `2px solid ${theme.gold}` : completo ? '1px solid rgba(196,153,42,0.45)' : `1px solid ${theme.border}`,
               display: 'flex', alignItems: 'center', justifyContent: 'center',

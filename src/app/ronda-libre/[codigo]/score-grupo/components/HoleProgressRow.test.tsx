@@ -26,6 +26,17 @@ describe('HoleProgressRow llena (anotador de la copa)', () => {
     expect(screen.getByRole('button', { name: 'Hoyo 4, con golpe de ventaja' })).toBeTruthy()
   })
 
+  it('la casilla mide 44 px de alto y los botones se tocan sin hueco entre ellos (A2)', () => {
+    const { container } = render(<HoleProgressRow {...base} setCurrentHole={() => {}} llena />)
+    const fila = container.firstElementChild as HTMLElement
+    expect(fila.style.gap).toBe('')
+    for (const b of screen.getAllByRole('button')) {
+      const casilla = b.children[1] as HTMLElement
+      expect(parseInt(casilla.style.height, 10)).toBeGreaterThanOrEqual(44)
+      expect(b.style.padding).toBe('0px 3px')
+    }
+  })
+
   it('tocar un hoyo lo elige', () => {
     const set = vi.fn()
     render(<HoleProgressRow {...base} setCurrentHole={set} llena />)
