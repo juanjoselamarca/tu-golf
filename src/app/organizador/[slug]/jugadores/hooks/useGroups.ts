@@ -96,6 +96,8 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
 
   const fetchGroups = async () => {
     const lectura = ++lecturaPedida.current
+    // Un reintento en curso no sigue mostrando el error de la lectura anterior.
+    setErrorAlCargarGrupos(false)
     try {
       const rows = await listGroups(createClient(), tournament.id)
       if (lectura <= lecturaAplicada.current) return
@@ -114,7 +116,7 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
       setGruposCargados(false)
       setErrorAlCargarGrupos(true)
       captureError(err, { context: 'organizador.jugadores.fetch-groups', meta: { tournamentId: tournament.id } })
-      showError('No se pudieron cargar los grupos', 'Revisa tu conexión y recarga la página.')
+      showError('No se pudieron cargar los grupos', 'Revisa tu conexión y reintenta.')
     }
   }
 

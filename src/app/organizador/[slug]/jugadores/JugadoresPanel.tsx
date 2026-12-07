@@ -59,7 +59,6 @@ import { ladoDeLaCategoria, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import type { Tournament, Category, Player } from './types'
 import { isTeamFormat } from './types'
 
-/** Sin los tees no hay HCP ni lista de inicio: lo dicen el panel y la hoja, con las mismas palabras. */
 
 export type { Player } from './types'
 

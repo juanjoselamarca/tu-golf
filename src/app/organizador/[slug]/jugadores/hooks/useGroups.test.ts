@@ -267,4 +267,21 @@ describe('lecturas de grupos con mala señal (revisión #1010)', () => {
     expect(h.result.current.gruposCargados).toBe(true)
     expect(h.result.current.errorAlCargarGrupos).toBe(false)
   })
+
+  it('mientras el reintento está en curso el error se apaga (la hoja no sigue ofreciendo «Reintentar»)', async () => {
+    const { listGroups } = await import('@/lib/data/tournaments/groups')
+    let soltar: (v: never) => void = () => {}
+    vi.mocked(listGroups)
+      .mockImplementationOnce(async () => { throw new Error('sin señal') })
+      .mockImplementationOnce(() => new Promise<never>((r) => { soltar = r }))
+    const h = renderHook(() => useGroups({ tournament, players: [] as unknown as typeof players, tournamentStatus: 'open' }))
+    await act(async () => { await h.result.current.fetchGroups() })
+    expect(h.result.current.errorAlCargarGrupos).toBe(true)
+    let pendiente: Promise<void> = Promise.resolve()
+    act(() => { pendiente = h.result.current.fetchGroups() })
+    expect(h.result.current.errorAlCargarGrupos).toBe(false)
+    expect(h.result.current.gruposCargados).toBe(false)
+    await act(async () => { soltar([grupo('g1', null, [])] as never); await pendiente })
+    expect(h.result.current.gruposCargados).toBe(true)
+  })
 })
