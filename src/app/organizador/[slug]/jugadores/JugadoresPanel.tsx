@@ -41,6 +41,9 @@ import { usePestanaDelPanel } from './hooks/usePestanaDelPanel'
 import { PestanasDelPanel, idDelPanelDePestana, idDeLaPestana } from './components/PestanasDelPanel'
 import { EncabezadoDelPanel } from './components/EncabezadoDelPanel'
 import { stripGenderMarker } from '@/golf/courses/course-name'
+
+/** El plegable bajo la tarjeta del otro formato: dice qué guarda (C13, 07-dic: «Portada del evento» parecía un título vacío). */
+export const TEXTO_AJUSTES_DEL_EVENTO = 'Orden, nombre y portada del evento'
 import { EnlaceDelPanel, PasoSinContenido } from './components/PiezasDelPaso'
 import { RevisarEIniciarSheet } from './components/RevisarEIniciarSheet'
 import { errorDeLecturaDeInicio, TEXTO_TEES_SIN_LEER, useHojaDeInicio } from './hooks/useHojaDeInicio'
@@ -270,7 +273,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
                 <TarjetaDelOtroFormato vinculo={dosFormatos.vinculo} torneoId={tournament.id} />
                 {/* Orden, nombre, portada y desvincular siguen a mano, plegados bajo la tarjeta. */}
                 <details style={{ marginTop: 8 }}>
-                  <summary className="plegable-summary" style={{ minHeight: 44, display: 'flex', alignItems: 'center', cursor: 'pointer', color: 'var(--text-2)', fontSize: 15 }}>Portada del evento</summary>
+                  <summary className="plegable-summary" style={{ minHeight: 44, display: 'flex', alignItems: 'center', cursor: 'pointer', color: 'var(--text-2)', fontSize: 15, gap: 6 }}>{TEXTO_AJUSTES_DEL_EVENTO}<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></summary>
                   <TorneoDosFormatosCard dos={dosFormatos} tournamentName={tournament.name} />
                 </details>
               </>

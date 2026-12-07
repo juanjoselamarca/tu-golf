@@ -89,7 +89,7 @@ async function prepararEvento(p: Page, b: Bitacora): Promise<Evento> {
     await p.getByRole('button', { name: 'Abrir inscripciones' }).waitFor({ state: 'hidden', timeout: 20_000 }).catch(() => {})
   }
   await p.goto(`${ryder}?paso=preparar`)
-  await p.getByText('Portada del evento', { exact: true }).click()
+  await p.getByText('Orden, nombre y portada del evento', { exact: true }).click()
   const portada = await p.getByRole('link', { name: 'Ver portada' }).getAttribute('href')
   await foto(p, 'dd-10-evento-listo')
   const ev = { ryder, ph, portada: portada!.split('?')[0], slugRyder: slugDe(ryder), slugPh: slugDe(ph) }
