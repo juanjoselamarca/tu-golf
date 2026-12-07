@@ -26,6 +26,9 @@ const estiloSecundario: CSSProperties = {
   // se parte en dos líneas es este, nunca el botón de iniciar.
   flex: '1 1 auto',
   minWidth: 0,
+  // Con letra grande del sistema o a 320 px, «inscripciones» se corta dentro de su caja en vez de meterse bajo el
+  // botón de iniciar, que ya no cede ancho.
+  overflowWrap: 'anywhere',
 }
 
 /** «Hoja de salida» / «Ver scoring» con el torneo en juego: mismo ancho, ocupan la fila (LB-32). */
