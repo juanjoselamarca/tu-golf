@@ -99,7 +99,9 @@ test.describe('Iniciar torneo — match play neto a 9 hoyos (Ryder)', () => {
     // Recargado, el panel dice «En curso» y abre las tarjetas de grupo (TarjetasDeGrupo): una por match, con su
     // anotador. Se espera eso antes del toHaveCount(0) para que no pase en vacío con el panel todavía cargando.
     await page.reload()
-    await expect(page.getByRole('heading', { level: 1, name: /E2E Ryder match play.*En curso/ })).toBeVisible({ timeout: 30_000 })
+    // LB-31: el estado va en su propia fila, fuera del h1.
+    await expect(page.getByRole('heading', { level: 1, name: /E2E Ryder match play/ })).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByText('● En curso')).toBeVisible()
     await expect(page.getByRole('button', { name: /^Cambiar anotador de Match [12]$/ })).toHaveCount(2)
     await expect(page.getByRole('button', { name: /^Iniciar torneo/ })).toHaveCount(0)
 

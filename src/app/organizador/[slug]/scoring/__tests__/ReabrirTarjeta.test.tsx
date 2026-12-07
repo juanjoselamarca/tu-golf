@@ -20,7 +20,7 @@ const reabrirBtn = () => screen.queryByRole('button', { name: 'Reabrir la tarjet
 describe('TarjetasDeGrupo: «Reabrir» en una tarjeta finalizada', () => {
   it('aparece en la finalizada con el torneo en juego (onReabrir), ≥44 px, y abre la hoja de ESE grupo', () => {
     const onReabrir = vi.fn()
-    render(<TarjetasDeGrupo tarjetas={[match]} slug="lb" userId={ORG} onCambiarAnotador={vi.fn()} onReabrir={onReabrir} />)
+    render(<TarjetasDeGrupo tarjetas={[match]} userId={ORG} onCambiarAnotador={vi.fn()} onReabrir={onReabrir} />)
     const b = reabrirBtn() as HTMLButtonElement
     expect(b.textContent).toBe('Reabrir')
     expect(b.style.minHeight).toBe('44px')
@@ -32,19 +32,19 @@ describe('TarjetasDeGrupo: «Reabrir» en una tarjeta finalizada', () => {
   })
 
   it('no aparece en una tarjeta en curso (ahí está «Cambiar anotador»)', () => {
-    render(<TarjetasDeGrupo tarjetas={[{ ...match, cerrada: false }]} slug="lb" userId={ORG} onCambiarAnotador={vi.fn()} onReabrir={vi.fn()} />)
+    render(<TarjetasDeGrupo tarjetas={[{ ...match, cerrada: false }]} userId={ORG} onCambiarAnotador={vi.fn()} onReabrir={vi.fn()} />)
     expect(reabrirBtn()).toBeNull()
     expect(screen.getByRole('button', { name: 'Cambiar anotador de Match 1' })).toBeTruthy()
   })
 
   it('no aparece sin el torneo en juego (el panel no pasa onReabrir), en demo, sin tarjeta ni sin sesión', () => {
-    const { rerender } = render(<TarjetasDeGrupo tarjetas={[match]} slug="lb" userId={ORG} />)
+    const { rerender } = render(<TarjetasDeGrupo tarjetas={[match]} userId={ORG} />)
     expect(reabrirBtn()).toBeNull()
-    rerender(<TarjetasDeGrupo tarjetas={[{ ...match, esDemo: true }]} slug="lb" userId={ORG} onReabrir={vi.fn()} />)
+    rerender(<TarjetasDeGrupo tarjetas={[{ ...match, esDemo: true }]} userId={ORG} onReabrir={vi.fn()} />)
     expect(reabrirBtn()).toBeNull()
-    rerender(<TarjetasDeGrupo tarjetas={[{ ...match, codigo: null, rondaId: null }]} slug="lb" userId={ORG} onReabrir={vi.fn()} />)
+    rerender(<TarjetasDeGrupo tarjetas={[{ ...match, codigo: null, rondaId: null }]} userId={ORG} onReabrir={vi.fn()} />)
     expect(reabrirBtn()).toBeNull()
-    rerender(<TarjetasDeGrupo tarjetas={[match]} slug="lb" userId={null} onReabrir={vi.fn()} />)
+    rerender(<TarjetasDeGrupo tarjetas={[match]} userId={null} onReabrir={vi.fn()} />)
     expect(reabrirBtn()).toBeNull()
   })
 })

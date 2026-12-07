@@ -91,7 +91,7 @@ export async function sembrarTorneoAbierto(opts: {
 export async function iniciarDesdeElPanel(page: Page, s: Sembrado, inscritos: number) {
   await page.goto(`/organizador/${s.slug}/jugadores`)
   expect(page.url()).not.toContain('/login')
-  const boton = page.getByRole('button', { name: `Iniciar torneo (${inscritos} jugadores)` })
+  const boton = page.getByRole('button', { name: `Iniciar torneo · ${inscritos} jugadores` })
   await expect(boton).toBeEnabled({ timeout: 30_000 })
   await boton.click()
   // La confirmación (useConfirmModal): su botón también dice «Iniciar torneo», sin el conteo.

@@ -116,7 +116,7 @@ test('el comité fija y suelta el HCP de una pareja, y el inicio lo respeta por 
   if (capturas) await page.screenshot({ path: `${capturas}/hcp-pareja-4-vuelve-al-calculado.png`, fullPage: true })
 
   // Inicio: Los Soto juega con el del comité, Los Pérez con el calculado.
-  const boton = page.getByRole('button', { name: 'Iniciar torneo (4 jugadores)' })
+  const boton = page.getByRole('button', { name: 'Iniciar torneo · 4 jugadores' })
   await expect(boton).toBeEnabled({ timeout: 30_000 })
   await boton.click()
   await page.getByRole('button', { name: 'Iniciar torneo', exact: true }).click()

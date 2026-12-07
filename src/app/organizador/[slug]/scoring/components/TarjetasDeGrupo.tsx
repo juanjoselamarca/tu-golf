@@ -21,9 +21,8 @@ const BOTON_SECUNDARIO: React.CSSProperties = {
 /** La acción principal (anotar o ver la tarjeta) va primero y crece: es el toque que el comité busca en la cancha. */
 const PRINCIPAL: React.CSSProperties = { ...BOTON, flex: '1 1 auto' }
 
-export function TarjetasDeGrupo({ tarjetas, slug, userId, onCambiarAnotador, onReabrir }: {
+export function TarjetasDeGrupo({ tarjetas, userId, onCambiarAnotador, onReabrir }: {
   tarjetas: TarjetaDeGrupo[]
-  slug: string
   userId: string | null
   /** Abre «¿Quién anota?» de ese grupo (solo tarjetas en curso, no demo: `admiteCambioDeAnotador`). */
   onCambiarAnotador?: (grupoId: string) => void
@@ -32,12 +31,8 @@ export function TarjetasDeGrupo({ tarjetas, slug, userId, onCambiarAnotador, onR
 }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-        <p style={{ margin: 0, fontSize: '14px', color: 'var(--text-2)' }}>Cada grupo se anota en su tarjeta.</p>
-        <Link href={`/torneo/${slug}`} style={{ ...BOTON, color: 'var(--brand-on-bg)', border: '1px solid var(--surface-border)' }}>
-          Ver leaderboard
-        </Link>
-      </div>
+      {/* El leaderboard se abre desde la cabecera («Leaderboard ↗»): un solo acceso (LB-31). */}
+      <p style={{ margin: 0, fontSize: '14px', color: 'var(--text-2)' }}>Cada grupo se anota en su tarjeta.</p>
       <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: '12px' }}>
         {tarjetas.map((t) => {
           const hora = horaDeSalidaEnChile(t.teeTime)
