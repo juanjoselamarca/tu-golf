@@ -7,7 +7,9 @@
 // 1. Al enfocar se selecciona todo (se ve que se va a reemplazar). Chrome y Safari deshacen esa selección con el mismo
 //    clic que dio el foco: el primer `mouseup` tras el foco se cancela.
 // 2. Si igual la selección se perdió (Safari iOS, teclados de Android), la primera tecla tras el foco manda: el campo
-//    queda con lo tecleado, no con lo anterior + lo tecleado.
+//    queda con lo tecleado, no con lo anterior + lo tecleado. Vale para `insertText` (teclado físico, iOS) y para
+//    `insertCompositionText` (Gboard en Android escribe componiendo). Si Gboard retoma el número como palabra, lo que
+//    manda trae el número anterior delante («3» → «35»): se le quita.
 
 import { useRef, type ChangeEvent, type FocusEvent, type MouseEvent } from 'react'
 
@@ -26,9 +28,12 @@ export function useReemplazoAlEnfocar(): ReemplazoAlEnfocar {
   const primerCambio = useRef(false)
   const primerSoltar = useRef(false)
   const campo = useRef<HTMLInputElement | null>(null)
+  // Lo que el campo tenía al enfocarlo (o al rearmar): lo que Gboard puede traer delante al componer.
+  const anterior = useRef('')
   return {
     onFocus: (e) => {
       campo.current = e.currentTarget
+      anterior.current = e.currentTarget.value
       primerCambio.current = true
       primerSoltar.current = true
       e.currentTarget.select()
@@ -38,7 +43,11 @@ export function useReemplazoAlEnfocar(): ReemplazoAlEnfocar {
       if (!el || typeof document === 'undefined' || document.activeElement !== el) return
       primerCambio.current = true
       // Tras el render que pone el número nuevo (escribir el valor deja el cursor al final).
-      setTimeout(() => { if (document.activeElement === el) el.select() }, 0)
+      setTimeout(() => {
+        if (document.activeElement !== el) return
+        anterior.current = el.value
+        el.select()
+      }, 0)
     },
     onMouseUp: (e) => {
       if (!primerSoltar.current) return
@@ -55,7 +64,15 @@ export function useReemplazoAlEnfocar(): ReemplazoAlEnfocar {
       primerCambio.current = false
       const nativo = e.nativeEvent as Partial<InputEvent>
       // Solo una tecla escrita (no pegar, no borrar): con la selección perdida, `texto` traería el número anterior.
-      return nativo.inputType === 'insertText' && typeof nativo.data === 'string' ? nativo.data : texto
+      if (typeof nativo.data !== 'string') return texto
+      if (nativo.inputType === 'insertText') return nativo.data
+      if (nativo.inputType === 'insertCompositionText') {
+        const previo = anterior.current
+        return previo && nativo.data.length > previo.length && nativo.data.startsWith(previo)
+          ? nativo.data.slice(previo.length)
+          : nativo.data
+      }
+      return texto
     },
   }
 }
