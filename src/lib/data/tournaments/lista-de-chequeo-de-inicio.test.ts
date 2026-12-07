@@ -140,6 +140,12 @@ describe('listaDeChequeoDeInicio', () => {
     expect(item(l, 'otro')).toMatchObject({ bloquea: true, detalle: l.motivo, pestana: null })
   })
 
+  it('sin aprobados: un solo ítem que manda a inscribir, sin ticks verdes sobre nada (07-dic)', () => {
+    const l = listaDeChequeoDeInicio({ format: 'match_play', players: [jugador('a', { status: 'pending' })], groups: [grupo('Match 1', [])] })
+    expect(l.items).toEqual([expect.objectContaining({ clave: 'inscritos', ok: false, bloquea: true, titulo: 'Sin jugadores inscritos', pestana: 'inscritos' })])
+    expect(l.items.some((i) => i.ok)).toBe(false)
+  })
+
   it('stroke play no tiene ítem de matches', () => {
     const l = listaDeChequeoDeInicio({ ...ryder(), format: 'stroke_play' })
     expect(item(l, 'matches_completos')).toBeUndefined()

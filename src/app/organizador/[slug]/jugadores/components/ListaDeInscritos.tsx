@@ -50,7 +50,7 @@ export function ListaDeInscritos({ players, contexto }: { players: Player[]; con
     <section aria-labelledby="titulo-inscritos" style={{ marginTop: 24 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 8 }}>
         <h2 id="titulo-inscritos" style={{ margin: 0, fontSize: 22, fontWeight: 600, color: 'var(--text)' }}>
-          {/* Los aprobados (fuente única `contarInscritos`): el mismo número que «Iniciar torneo (N jugadores)». */}
+          {/* Los aprobados (fuente única `contarInscritos`): el mismo número que la hoja «Revisar e iniciar». */}
           {inscritos} {inscritos === 1 ? 'inscrito' : 'inscritos'}
         </h2>
         {conteo && <span style={{ fontSize: 15, color: 'var(--text-2)' }}>{conteo.map((l) => `${l.n} ${l.nombre}`).join(' · ')}</span>}

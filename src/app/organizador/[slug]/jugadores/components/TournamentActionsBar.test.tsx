@@ -4,7 +4,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 
-import { TournamentActionsBar, textoIniciarTorneo, nombreIniciarTorneo } from './TournamentActionsBar'
+import { TournamentActionsBar } from './TournamentActionsBar'
 import { SITE_URL } from '@/lib/site-url'
 
 // LB Open (02-dic): con la portada del «Torneo dos formatos» ya compartible, «Compartir link» de la barra copiaba
@@ -47,24 +47,26 @@ describe('TournamentActionsBar · Compartir link', () => {
 // LB-32 (qa-design 5-dic, 390 px): «Iniciar torneo (6 jugadores)» se partía en dos líneas y, en juego, «Hoja de
 // salida» y «Ver scoring» quedaban centrados con anchos distintos.
 describe('TournamentActionsBar · barra a 390 px (LB-32)', () => {
-  it('el botón dice «Iniciar torneo · N» y su nombre accesible dice qué es N', () => {
-    expect(textoIniciarTorneo(6)).toBe('Iniciar torneo · 6')
+  it('el botón dice «Revisar e iniciar», sin un número que no dice qué cuenta (07-dic)', () => {
     render(<TournamentActionsBar {...props} playersCount={6} />)
-    const boton = screen.getByRole('button', { name: 'Iniciar torneo · 6 jugadores' })
-    expect(boton.textContent).toBe('Iniciar torneo · 6')
+    const boton = screen.getByRole('button', { name: 'Revisar e iniciar' })
+    expect(boton.textContent).toBe('Revisar e iniciar')
+    expect(boton.style.background).toBe('var(--brand)')
     expect(parseInt(boton.style.minHeight)).toBeGreaterThanOrEqual(44)
+  })
+
+  it('sin aprobados no se ve como el paso que sigue (07-dic: «Iniciar · 0» dorado y activo)', () => {
+    render(<TournamentActionsBar {...props} playersCount={0} />)
+    const boton = screen.getByRole('button', { name: 'Revisar e iniciar' })
+    expect(boton.style.background).toBe('transparent')
   })
 
   it('en borrador con dos dígitos el botón de iniciar no se parte: no se achica y la secundaria cede el ancho', () => {
     render(<TournamentActionsBar {...props} tournamentStatus="draft" playersCount={48} />)
-    const iniciar = screen.getByRole('button', { name: 'Iniciar torneo · 48 jugadores' })
+    const iniciar = screen.getByRole('button', { name: 'Revisar e iniciar' })
     expect(iniciar.style.whiteSpace).toBe('nowrap')
     expect(iniciar.style.flexShrink).toBe('0')
     expect(screen.getByRole('button', { name: 'Abrir inscripciones' }).style.flexShrink).toBe('1')
-  })
-
-  it('con un aprobado, singular', () => {
-    expect(nombreIniciarTorneo(1)).toBe('Iniciar torneo · 1 jugador')
   })
 
   it('preparando: el nombre es el texto visible', () => {

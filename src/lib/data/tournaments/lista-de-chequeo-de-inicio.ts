@@ -18,6 +18,7 @@ import {
   jugadoresSinGrupo,
   jugadoresSinIndice,
   listaCorta,
+  MOTIVO_FALTAN_JUGADORES,
   motivoAnotadores,
   motivoEquiposDeLaCopa,
   motivoGruposDeMatchPlay,
@@ -34,7 +35,7 @@ import {
 /** La pestaña del panel donde se arregla un ítem (`PestanaDelPanel`; acá como texto para no depender de la UI). */
 export type PasoDondeSeArregla = 'inscritos' | 'grupos'
 
-export type ClaveDeChequeo = 'indice_y_tee' | 'todos_en_salida' | 'matches_completos' | 'equipos_de_la_copa' | 'anotador' | 'otro'
+export type ClaveDeChequeo = 'inscritos' | 'indice_y_tee' | 'todos_en_salida' | 'matches_completos' | 'equipos_de_la_copa' | 'anotador' | 'otro'
 
 export interface ItemDeChequeo {
   clave: ClaveDeChequeo
@@ -88,6 +89,18 @@ export function listaDeChequeoDeInicio({
   const esEquipo = isTeamFormat(format)
 
   const items: ItemDeChequeo[] = []
+  const unidad = unidadDelGrupo(esMatch, esEquipo)
+  const resumen = `${plural(aprobados.length, 'jugador', 'jugadores')} · ${plural(conJugadores.length, unidad.uno, unidad.varios)}`
+
+  // Sin aprobados no hay nada que revisar: un solo ítem que manda a inscribir. Antes la hoja mostraba en verde
+  // «Índice y tee de todos» y «Todos en una salida» con 0 jugadores (Juanjo 07-dic: ticks sobre nada).
+  if (aprobados.length === 0) {
+    items.push({ clave: 'inscritos', ok: false, bloquea: true, titulo: 'Sin jugadores inscritos', detalle: MOTIVO_FALTAN_JUGADORES, pestana: 'inscritos' })
+    if (motivo != null && motivo !== MOTIVO_FALTAN_JUGADORES) {
+      items.push({ clave: 'otro', ok: false, bloquea: true, titulo: 'Falta un paso', detalle: motivo, pestana: null })
+    }
+    return { items, motivo, resumen, sinIndiceIds: [] }
+  }
 
   // Índice y tee: avisa, nunca bloquea (decisión 16-nov: sin índice juega con 0 y se confirma al iniciar).
   const sinIndice = jugadoresSinIndice(aprobados, hcpCalcMode)
@@ -171,11 +184,10 @@ export function listaDeChequeoDeInicio({
     items.push({ clave: 'otro', ok: false, bloquea: true, titulo: 'Falta un paso', detalle: motivo, pestana: null })
   }
 
-  const unidad = unidadDelGrupo(esMatch, esEquipo)
   return {
     items,
     motivo,
-    resumen: `${plural(aprobados.length, 'jugador', 'jugadores')} · ${plural(conJugadores.length, unidad.uno, unidad.varios)}`,
+    resumen,
     sinIndiceIds: sinIndice.map((j) => j.id),
   }
 }

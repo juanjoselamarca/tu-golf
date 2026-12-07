@@ -87,8 +87,8 @@ export async function asignarTees(p: Page, b: Bitacora, claves: string[], torneo
 }
 
 export async function iniciar(p: Page, b: Bitacora, nombre: string): Promise<string> {
-  // «Iniciar torneo · N» abre la hoja que revisa qué falta (v26); su botón «Iniciar torneo» es la confirmación.
-  await p.getByRole('button', { name: /^Iniciar torneo · / }).click()
+  // «Revisar e iniciar» abre la hoja que revisa qué falta (v26); su botón «Iniciar torneo» es la confirmación.
+  await p.getByRole('button', { name: 'Revisar e iniciar' }).click()
   const hoja = p.getByRole('dialog', { name: 'Iniciar torneo' })
   await hoja.getByText(/jugador/).first().waitFor({ timeout: 20_000 }).catch(() => {})
   const confirmar = hoja.getByRole('button', { name: 'Iniciar torneo', exact: true })

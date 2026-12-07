@@ -22,7 +22,7 @@ const estiloSecundario: CSSProperties = {
   border: '1px solid var(--brand-on-bg)',
   cursor: 'pointer',
   transition: 'all 200ms',
-  // Base = su texto (no 0). Es el único de la fila que se achica: si no cabe (p. ej. «Iniciar torneo · 48»), el que
+  // Base = su texto (no 0). Es el único de la fila que se achica: si no cabe (p. ej. con letra grande), el que
   // se parte en dos líneas es este, nunca el botón de iniciar.
   flex: '1 1 auto',
   minWidth: 0,
@@ -45,15 +45,12 @@ const estiloFilaEnJuego: CSSProperties = {
   minWidth: 0,
 }
 
-/** Texto visible del botón de iniciar (LB-32: «Iniciar torneo (6 jugadores)» se partía en dos líneas a 390 px). */
-export function textoIniciarTorneo(aprobados: number): string {
-  return `Iniciar torneo · ${aprobados}`
-}
-
-/** Nombre accesible: contiene el texto visible (WCAG 2.5.3) y dice qué es el número. */
-export function nombreIniciarTorneo(aprobados: number): string {
-  return `${textoIniciarTorneo(aprobados)} jugador${aprobados !== 1 ? 'es' : ''}`
-}
+/**
+ * Texto del botón de iniciar. Sin número: «Iniciar torneo · 0» invitaba a partir con nadie y «· 12» no decía qué
+ * contaba (Juanjo 07-dic). Dice lo que hace: abre la hoja que revisa qué falta (`RevisarEIniciarSheet`), con la cuenta de
+ * jugadores y matches; el «Iniciar torneo» que inicia de verdad es el de esa hoja.
+ */
+export const TEXTO_INICIAR_TORNEO = 'Revisar e iniciar'
 
 interface Props {
   tournamentStatus: string
@@ -245,29 +242,31 @@ function BotonIniciar({ playersCount, starting, preparando, onStart }: {
   onStart: () => void
 }) {
   const ocupado = starting || preparando
+  // Sin aprobados todavía no es el paso que sigue: se ve como secundario (abre igual la hoja, que dice qué falta).
+  const sinJugadores = playersCount === 0
   return (
     <button
       onClick={() => onStart()}
       disabled={ocupado}
+      data-sin-jugadores={sinJugadores || undefined}
       style={{
-        background: 'var(--brand)',
-        color: '#070d18',
+        background: sinJugadores ? 'transparent' : 'var(--brand)',
+        color: sinJugadores ? 'var(--text-2)' : '#070d18',
         fontWeight: 700,
         fontSize: '15px',
         lineHeight: 1.25,
         padding: '12px 14px',
         minHeight: '48px',
         borderRadius: '8px',
-        border: 'none',
+        border: sinJugadores ? '1px solid var(--border-md)' : 'none',
         cursor: ocupado ? 'not-allowed' : 'pointer',
         transition: 'all 200ms',
         // LB-32: siempre en una línea. No se achica (shrink 0): con dos dígitos la acción secundaria cede el ancho.
         flex: '1.3 0 auto',
         whiteSpace: 'nowrap',
       }}
-      aria-label={ocupado ? undefined : nombreIniciarTorneo(playersCount)}
     >
-      {preparando ? 'Preparando...' : starting ? 'Iniciando...' : textoIniciarTorneo(playersCount)}
+      {preparando ? 'Preparando...' : starting ? 'Iniciando...' : TEXTO_INICIAR_TORNEO}
     </button>
   )
 }

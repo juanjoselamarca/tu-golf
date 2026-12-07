@@ -76,6 +76,9 @@ export const MOTIVO_VARIAS_RONDAS = 'Por ahora los torneos se juegan en una sola
 /** Mínimo de aprobados para iniciar: un torneo de uno no compite contra nadie. */
 export const MIN_JUGADORES_PARA_INICIAR = 2
 
+/** El motivo cuando faltan aprobados (`MIN_JUGADORES_PARA_INICIAR`). */
+export const MOTIVO_FALTAN_JUGADORES = `Se necesitan al menos ${MIN_JUGADORES_PARA_INICIAR} jugadores aprobados`
+
 export function playerName(p: JugadorParaIniciar): string {
   return p.profiles?.name || p.player_name || 'Jugador'
 }
@@ -132,7 +135,7 @@ export function motivoParaNoIniciar(
   if (motivoSalida) return motivoSalida
 
   if (approvedPlayers.length < MIN_JUGADORES_PARA_INICIAR) {
-    return `Se necesitan al menos ${MIN_JUGADORES_PARA_INICIAR} jugadores aprobados`
+    return MOTIVO_FALTAN_JUGADORES
   }
 
   const ungrouped = jugadoresSinGrupo(approvedPlayers, groups)
