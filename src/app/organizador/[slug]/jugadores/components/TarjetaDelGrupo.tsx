@@ -83,8 +83,8 @@ export function TarjetaDelGrupo({
             title={completo ? 'Equipo completo' : `Debería tener ${teamSize} jugadores`}
             style={{
               fontSize: '13px', fontWeight: 700, padding: '1px 7px', borderRadius: '10px',
-              // Sin relleno dorado: el oro como texto (--brand-on-bg) cumple AA sobre --bg, no sobre su tinte (4,26:1).
-              background: completo ? 'var(--status-live-bg)' : 'transparent',
+              // Sin relleno: el verde y el oro como texto cumplen AA sobre --bg (4,8:1), no sobre su tinte (4,35 y 4,26).
+              background: 'transparent',
               color: completo ? 'var(--status-live-fg)' : 'var(--brand-on-bg)',
               border: `1px solid ${completo ? 'rgba(34,197,94,0.3)' : 'var(--border-md)'}`,
             }}
