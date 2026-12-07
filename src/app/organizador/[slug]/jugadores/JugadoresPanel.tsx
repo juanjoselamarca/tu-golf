@@ -105,7 +105,8 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
     confirmModalProps: playersModalProps,
   } = usePlayers({ tournament, categories, initialPlayers })
 
-  const handleInscribir = () => inscribirPlayer(selectedProfile, selectedCat, () => { resetSearch(); setAgregando(false) })
+  const handleInscribir = () =>
+    inscribirPlayer(selectedProfile, guestTee, selectedCat, () => { resetSearch(); setGuestTee(null); setAgregando(false) })
   const handleInscribirGuest = () =>
     // El botón solo se habilita con el campo vacío (null) u ok (el número leído). Si se escribió el HCP, el índice
     // que va es el que lo da con su tee (`useIndiceOHcpDelAlta`).

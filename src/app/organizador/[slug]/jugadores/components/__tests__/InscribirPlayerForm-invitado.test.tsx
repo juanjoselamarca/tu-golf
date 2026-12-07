@@ -121,3 +121,50 @@ describe('tee de salida sin heredado', () => {
     expect(onInscribirGuest).toHaveBeenCalledTimes(1)
   })
 })
+
+// LB Open (simulación 6-dic): el jugador CON cuenta quedaba sin tee («Elegir tee») y con el HCP de otra carta.
+describe('tee de salida del jugador con cuenta', () => {
+  const TEES = [
+    { id: 't-azul', nombre: 'azul', rating: 70, slope: 129, yardaje_total: 6500, genero: 'M' },
+    { id: 't-rojo-d', nombre: 'rojo', rating: 72, slope: 125, yardaje_total: 5200, genero: 'F' },
+  ]
+  let onInscribir = vi.fn()
+  const pintarConCuenta = (teeDelInvitado: TeeDelInvitado) => {
+    const noop = () => {}
+    onInscribir = vi.fn()
+    return render(
+      <InscribirPlayerForm
+        dropdownRef={createRef<HTMLDivElement>()} search="" setSearch={noop} results={[]} showResults={false}
+        setShowResults={noop} selectedProfile={{ id: 'u1', name: 'Cata', indice: 12 } as never} setSelectedProfile={noop}
+        loading={false} onInscribir={onInscribir}
+        mode="search" setMode={noop} guestName="" setGuestName={noop} guestHcp="" setGuestHcp={noop}
+        teeDelInvitado={teeDelInvitado} onInscribirGuest={noop}
+        lote={{ texto: '', setTexto: noop, resultado: null, setResultado: noop }}
+      />,
+    )
+  }
+
+  it('pide el tee: sin ninguno marcado avisa y no agrega', () => {
+    pintarConCuenta({ courseTees: TEES, teeId: null, onTee: () => {} })
+    expect(screen.getByRole('radiogroup', { name: 'Tee de salida' })).toBeTruthy()
+    fireEvent.click(boton())
+    expect(onInscribir).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert').textContent).toBe('Elige el tee de salida.')
+  })
+
+  it('con el tee elegido se agrega', () => {
+    const onTee = vi.fn()
+    pintarConCuenta({ courseTees: TEES, teeId: 't-rojo-d', onTee })
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Tee de salida' })).getAllByRole('radio')[0])
+    expect(onTee).toHaveBeenLastCalledWith('t-azul')
+    fireEvent.click(boton())
+    expect(onInscribir).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancha sin tees: no aparece y se agrega igual', () => {
+    pintarConCuenta({ courseTees: [], teeId: null, onTee: () => {} })
+    expect(screen.queryByRole('radiogroup')).toBeNull()
+    fireEvent.click(boton())
+    expect(onInscribir).toHaveBeenCalledTimes(1)
+  })
+})

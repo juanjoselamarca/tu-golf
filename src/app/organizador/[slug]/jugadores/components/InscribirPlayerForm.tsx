@@ -59,7 +59,7 @@ interface Props {
   setGuestName: (v: string) => void
   guestHcp: string
   setGuestHcp: (v: string) => void
-  /** Tee de salida del invitado (sin tees en la cancha, el campo no aparece). */
+  /** Tee de salida del alta, con o sin cuenta (sin tees en la cancha, el campo no aparece). */
   teeDelInvitado: TeeDelInvitado
   onInscribirGuest: () => void
   /** Inscripcion masiva: recibe array de {name, hcp} y retorna cuantos se agregaron. */
@@ -231,8 +231,14 @@ export function InscribirPlayerForm({
               No tiene índice en su perfil: al agregarlo, escribe su índice o su HCP en la lista.
             </p>
           )}
+          {/* El tee se elige al agregarlo, igual que al invitado: sin él quedaba «Elegir tee» y el HCP con otra carta. */}
+          {teeDelInvitado.courseTees.length > 0 && (
+            <div style={{ marginTop: 16 }}>
+              <SelectorTeeInvitado {...teeDelInvitado} campo={campoTee} deshabilitado={loading} />
+            </div>
+          )}
           {campoEquipo}
-          <button type="button" onClick={onInscribir} disabled={loading || !selectedProfile} style={botonAgregar(loading || !selectedProfile)}>
+          <button type="button" onClick={() => { if (campoTee.validarAlEnviar()) onInscribir() }} disabled={loading || !selectedProfile} style={botonAgregar(loading || !selectedProfile)}>
             {loading ? 'Agregando…' : 'Agregar'}
           </button>
         </div>
