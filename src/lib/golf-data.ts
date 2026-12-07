@@ -68,10 +68,6 @@ export interface Player {
 }
 
 // ── Helpers ────────────────────────────────────────────────
-export function getInitials(name: string) {
-  return name.split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase()
-}
-
 export function formatScore(n: number): string {
   if (n < 0) return `${n}`
   if (n > 0) return `+${n}`
