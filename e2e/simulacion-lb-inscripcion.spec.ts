@@ -171,13 +171,13 @@ async function alta(p: Page, b: Bitacora, torneo: string, j: Jugador, lado: stri
     await toca(() => p.getByRole('button', { name: 'Agregar jugador' }).click())
     const hoja = p.getByRole('dialog').last()
     if (conCuenta) {
-      await toca(() => hoja.getByRole('button', { name: 'Con cuenta' }).click())
+      await toca(() => hoja.getByRole('button', { name: 'Buscar' }).click())
       await toca(() => hoja.locator('#alta-perfil').fill(j.nombre.split(' ')[0] + ' Sim'))
       const op = hoja.getByRole('button', { name: new RegExp(j.nombre) }).first()
       await op.waitFor({ timeout: 10_000 })
       await toca(() => op.click())
     } else {
-      await toca(() => hoja.getByRole('button', { name: 'Sin cuenta' }).click())
+      await toca(() => hoja.getByRole('button', { name: 'A mano' }).click())
       await toca(() => hoja.locator('#guest-name').fill(j.nombre))
       const idx = j.indice ?? 22
       await toca(() => hoja.locator('#guest-hcp').fill(String(idx).replace('.', ',')))

@@ -37,7 +37,7 @@ test('LB Open: simulación completa', async ({ browser }) => {
       await inscribirTodos(browser, b, ev)
       await org.goto(ev.ryder)
       await org.getByRole('button', { name: 'Agregar jugador' }).click()
-      await org.getByRole('button', { name: 'Sin cuenta' }).click()
+      await org.getByRole('button', { name: 'A mano' }).click()
       const pideTee = await org.getByRole('radiogroup', { name: 'Tee de salida' }).waitFor({ timeout: 15_000 }).then(() => true, () => false)
       if (!pideTee) b.hallazgo({ sev: 'P1', rol: 'organizador', que: '«Agregar jugador» sin cuenta no pide el tee de salida' })
       await foto(org, '29-panel-agregar-invitado')

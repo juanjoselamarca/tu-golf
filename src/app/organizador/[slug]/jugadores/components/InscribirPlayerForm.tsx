@@ -181,13 +181,14 @@ export function InscribirPlayerForm({
         <p role="note" style={{ fontSize: '14px', color: 'var(--text-2)', margin: '0 0 12px' }}>{avisoSinGrupo}</p>
       )}
 
-      {/* Con cuenta (perfil) · Sin cuenta (invitado) · Varios (lista pegada) */}
+      {/* Buscar (perfil de la app) · A mano (invitado) · Varios (lista pegada). C15, 07-dic: «Con / Sin cuenta» era
+          una distinción del sistema; el organizador solo quiere agregar a alguien. */}
       <div role="group" aria-label="Cómo lo agregas" style={{ display: 'flex', gap: '4px', padding: '4px', borderRadius: '14px', background: 'var(--surface-soft)', border: '1px solid var(--border)', marginBottom: '4px' }}>
         <button type="button" aria-pressed={mode === 'search'} style={tabStyle(mode === 'search')} onClick={() => setMode('search')}>
-          Con cuenta
+          Buscar
         </button>
         <button type="button" aria-pressed={mode === 'guest'} style={tabStyle(mode === 'guest')} onClick={() => setMode('guest')}>
-          Sin cuenta
+          A mano
         </button>
         <button type="button" aria-pressed={mode === 'batch'} style={tabStyle(mode === 'batch')} onClick={() => { setMode('batch'); setBatchResult(null) }}>
           Varios
@@ -209,7 +210,12 @@ export function InscribirPlayerForm({
                 setSelectedProfile(null)
               }}
               style={{ ...inputStyle, width: '100%', minHeight: 48, fontSize: 16 }}
-              onFocus={() => search && setShowResults(true)}
+              onFocus={(e) => {
+                if (search) setShowResults(true)
+                // El teclado del teléfono tapaba los resultados: el campo sube al tope de la hoja (C15).
+                const campo = e.currentTarget
+                setTimeout(() => campo.scrollIntoView?.({ block: 'start', behavior: 'smooth' }), 300)
+              }}
             />
             {selectedProfile && (
               <div style={{ fontSize: '14px', color: 'var(--brand-on-bg)', marginTop: '6px' }}>
