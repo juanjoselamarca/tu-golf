@@ -261,7 +261,8 @@ Si un MUST está en riesgo, recortas COULD/SHOULD y avisas. **Nunca se recortan 
 **L8 — Operaciones.**
 - Keep-alive de Supabase si aplica.
 - Backup (dump) la noche anterior y la mañana del evento, con restauración probada en staging.
-- Deploy congelado 48 h antes, con rollback de un clic probado.
+- Sin deploy congelado antes del evento (Juanjo lo quitó el 30-nov y de nuevo el 7-dic: se sigue trabajando). Prod se
+  protege solo el día del evento (`config/eventos-en-vivo.json` + `scripts/ci/evento-en-vivo.mjs`); rollback de un clic probado.
 - `docs/RUNBOOK_LB_OPEN.md` escrito para el operador del día, que no es técnico.
 - Contingencia: un set mínimo de tarjetas en papel solo como respaldo, más el procedimiento para cargarlas después.
 
@@ -314,7 +315,7 @@ Genera `docs/READINESS.md`. **Listo = todos los gates en verde. No hay "casi lis
 | Vie 4-dic | Robustez | G4, G5, G6 |
 | Sáb 5 / Dom 6-dic | **Dry-run en cancha** | G7 |
 | Lun 7-dic | **Go/No-Go #1** (sin congelamiento: Juanjo lo eliminó el 30-nov) | G1–G7, G9 |
-| Mié 9-dic | **Go/No-Go final** + deploy congelado | G1–G9 |
+| Mié 9-dic | **Go/No-Go final** (sin congelamiento previo: Juanjo lo quitó el 7-dic) | G1–G9 |
 | Jue 10-dic | LB Open | — |
 
 Si un hito se atrasa, el `auditor-readiness` lo marca en rojo esa noche junto con el recorte que propones para recuperar la fecha.
