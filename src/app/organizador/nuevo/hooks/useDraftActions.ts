@@ -47,7 +47,7 @@ export interface DraftActions {
  */
 export async function vincularAlPrimeroDelEvento(slug: string, evento: Extract<EventoNuevo, { paso: 'segundo' }>): Promise<boolean> {
   try {
-    const { res } = await fetchJsonConPlazo(
+    const { res, json } = await fetchJsonConPlazo(
       rutaApiDosFormatos(slug),
       {
         method: 'POST',
@@ -58,6 +58,7 @@ export async function vincularAlPrimeroDelEvento(slug: string, evento: Extract<E
       { leerCuerpoSiNoOk: true },
     )
     if (res.ok) return true
+    if ((json as { error?: unknown } | null)?.error === 'tope_admins') return false
     void captureError(new Error(`vincular evento nuevo: ${res.status}`), { context: 'organizador.nuevo.vincular_evento', meta: { slug } })
   } catch (err) {
     void captureError(err, { context: 'organizador.nuevo.vincular_evento', meta: { slug } })
