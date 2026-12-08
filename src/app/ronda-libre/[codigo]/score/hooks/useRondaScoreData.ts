@@ -106,6 +106,8 @@ export function useRondaScoreData(codigo: string, jugadorParam: string | null): 
     // Agotadas las esperas (teléfono sin red o en el bolsillo), vuelve a empezar al volver la señal o la pantalla
     // (`online`, `visibilitychange`; Fable #1031, 3ª vuelta).
     const releerHcpAMostrar = (r: RondaLibre, finalParTotal: number, conSesion: boolean) => {
+      // Desmontado: el cleanup ya corrió y no cancelaría una relectura armada después (Fable #1043).
+      if (!vigente) return
       relectura?.cancelar()
       relectura = crearRelecturaConEspera({
         espera: esperaParaReleerLaEscala,
@@ -207,6 +209,7 @@ export function useRondaScoreData(codigo: string, jugadorParam: string | null): 
       const { hcpMap, hcpAMostrar: mostrar, escalaDelHcpLeida, escalaReintentable } = await resolverHandicapsDelScorer(
         supabase, r, hoyos.finalParTotal, authUser ? leerIndicesDelCliente(supabase) : null,
       )
+      if (!vigente) return // se desmontó durante la carga: ni estado ni relectura
       if (!escalaDelHcpLeida && escalaReintentable) releerHcpAMostrar(r, hoyos.finalParTotal, !!authUser)
       setNetoNoDisponible(netoNoDisponibleSinSesion(r, !!authUser))
       setPlayerHcp(hcpMap)
