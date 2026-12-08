@@ -1,6 +1,6 @@
 'use client'
 
-import { Trash2, X } from '@/components/icons'
+import { X } from '@/components/icons'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import type { LadoDeLaCopa } from '@/lib/data/tournaments/copa'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
@@ -86,17 +86,50 @@ export function TarjetaDelGrupo({
   const candidatos = asignacion?.candidatos ?? []
   const hayCandidatos = candidatos.some((e) => e.jugadores.length > 0)
   const borrable = tournamentStatus !== 'closed' && !(notaGruposFijos && grupoConJuego(g))
+  const eliminarGrupo = () => {
+    const n = g.players.length
+    const msg = n > 0
+      ? `¿Eliminar "${g.name}"? ${n} jugador${n !== 1 ? 'es' : ''} asignado${n !== 1 ? 's' : ''} quedará${n !== 1 ? 'n' : ''} sin ${noun}.`
+      : `¿Eliminar "${g.name}"?`
+    if (window.confirm(msg)) onDeleteGroup(g.id)
+  }
 
   return (
     <div style={{ background: 'var(--bg)', border: '1px solid var(--border-md)', borderRadius: '10px', padding: '16px', minWidth: 0 }}>
-      {/* LB-30: el nombre en su propia línea (uno largo, «P1 Fernández-Valdivieso + Tomás», ya no comparte fila con
-       *  la hora y el basurero, que lo partían en 3-4 líneas a 390/360); debajo, la hora y el basurero. */}
+      {/* LB-30: el nombre en su propia línea (uno largo ya no comparte fila con la hora); al lado, el lápiz de 44 px abre
+       *  «Cambiar nombre / Eliminar» (sin basurero rojo suelto, DESIGN §13). Debajo, la hora. */}
       {/* Antes de iniciar se renombra tocándolo (`NombreDelGrupoCampo`, decisión de Juanjo 07-dic). */}
-      <h3 style={{ margin: '0 0 8px', fontSize: '15px', fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }}>
-        {horaEditable
-          ? <NombreDelGrupoCampo key={g.name} grupoId={g.id} nombre={g.name} onGuardar={onRenameGroup} />
-          : g.name}
-      </h3>
+      {horaEditable && borrable ? (
+        <div style={{ margin: '0 0 8px', fontSize: '15px', fontWeight: 600, color: 'var(--text)' }}>
+          <NombreDelGrupoCampo
+            key={g.name}
+            grupoId={g.id}
+            nombre={g.name}
+            onGuardar={onRenameGroup}
+            eliminar={{ etiqueta: `Eliminar ${noun} ${g.name}`, deshabilitado: moviendo, onEliminar: eliminarGrupo }}
+          />
+        </div>
+      ) : borrable ? (
+        // Grupos fijos: un grupo sin juego todavía se puede sacar (no se renombra).
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', margin: '0 0 8px' }}>
+          <h3 style={{ margin: 0, minWidth: 0, fontSize: '15px', fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }}>{g.name}</h3>
+          <button
+            type="button"
+            aria-label={`Eliminar ${noun} ${g.name}`}
+            disabled={moviendo}
+            onClick={eliminarGrupo}
+            style={{ flexShrink: 0, minHeight: '44px', padding: '0 12px', borderRadius: '8px', border: '1px solid var(--border-md)', background: 'transparent', color: 'var(--error-fg)', fontSize: '15px', fontWeight: 600, cursor: moviendo ? 'wait' : 'pointer', opacity: moviendo ? 0.5 : 1 }}
+          >
+            Eliminar
+          </button>
+        </div>
+      ) : (
+        <h3 style={{ margin: '0 0 8px', fontSize: '15px', fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }}>
+          {horaEditable
+            ? <NombreDelGrupoCampo key={g.name} grupoId={g.id} nombre={g.name} onGuardar={onRenameGroup} />
+            : g.name}
+        </h3>
+      )}
       <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
         {isTeam && (
           <span
@@ -125,28 +158,6 @@ export function TarjetaDelGrupo({
           <span style={{ fontSize: '13px', color: 'var(--brand-on-bg)', fontFamily: 'monospace' }}>
             {g.tee_time.includes('T') ? horaDeSalidaEnChile(g.tee_time) : g.tee_time}
           </span>
-        )}
-        {borrable && (
-          <button
-            type="button"
-            aria-label={`Eliminar ${noun} ${g.name}`}
-            disabled={moviendo}
-            onClick={() => {
-              const playerCount = g.players.length
-              const msg = playerCount > 0
-                ? `¿Eliminar "${g.name}"? ${playerCount} jugador${playerCount !== 1 ? 'es' : ''} asignado${playerCount !== 1 ? 's' : ''} quedará${playerCount !== 1 ? 'n' : ''} sin ${noun}.`
-                : `¿Eliminar "${g.name}"?`
-              if (window.confirm(msg)) onDeleteGroup(g.id)
-            }}
-            style={{
-              marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-              background: 'var(--error-bg)', border: '1px solid var(--error-border)', color: 'var(--error-fg)',
-              borderRadius: '8px', width: '44px', height: '44px', padding: 0,
-              cursor: moviendo ? 'wait' : 'pointer', opacity: moviendo ? 0.5 : 1,
-            }}
-          >
-            <Trash2 size={18} aria-hidden="true" />
-          </button>
         )}
       </div>
       {g.players.length === 0 && !asignacion ? (

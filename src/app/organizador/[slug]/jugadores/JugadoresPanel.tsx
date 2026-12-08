@@ -50,7 +50,6 @@ import { useAnotadorDeGrupos } from './hooks/useAnotadorDeGrupos'
 import { indiceParaElCruce, useArmadoRapido } from './hooks/useArmadoRapido'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
 import { candidatosAlCambio } from './hooks/cambioDeJugadores'
-import { unidadDelGrupo } from '@/golf/torneo/salidas'
 import { useHoyosDelTorneo } from './hooks/useHoyosDelTorneo'
 import { ResumenDelTorneo } from './components/ResumenDelTorneo'
 import { SelectorDeHoyos } from './components/SelectorDeHoyos'
@@ -270,8 +269,6 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   const libresAprobados = players.filter((p) => inscritoAprobado(p.status) && !enAlgunGrupo.has(p.id))
   const libresConEquipo = ladosDeCopa ? libresAprobados.filter((p) => ladoDeLaCategoria(p.category_id, ladosDeCopa) != null).length : 0
   const armaParejas = teamFormat && teamSize === 2
-  const unidadDeLaSeccion = unidadDelGrupo(isMatchPlayFormat(resolveFormatoJuego(tournament)), teamFormat, teamSize)
-  const quedanPorArmar = ladosDeCopa ? libresConEquipo > 0 : armaParejas && libresAprobados.length > 0
   const atajosDelArmado = rearmable && (ladosDeCopa || armaParejas) ? {
     copa: ladosDeCopa ? { libres: libresConEquipo, sinEquipo: libresAprobados.length - libresConEquipo, onArmar: () => void armado.armarMatches() } : null,
     parejas: armaParejas ? {
@@ -279,10 +276,6 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
         .map((p) => ({ id: p.id, nombre: nombreDelInscrito(p), indice: indiceParaElCruce(p) }))
         .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
       onArmar: armado.armarPareja,
-    } : null,
-    salidas: groups.length > 0 && !quedanPorArmar ? {
-      detalle: `Desde las ${teeStartTime}, cada ${teeInterval} min, ${gruposPorSalida} ${gruposPorSalida === 1 ? unidadDeLaSeccion.uno : unidadDeLaSeccion.varios} por salida. Una salida la anota un solo jugador con cuenta de esa salida; se respeta el que ya elegiste.`,
-      onCompletar: () => void armado.completarSalidas(),
     } : null,
     ocupado: armado.ocupado,
   } : null
@@ -395,6 +388,8 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
                   : null
               }
               armado={atajosDelArmado}
+              organizerId={tournament.organizer_id ?? null}
+              ponerHorarios={atajosDelArmado ? { onPoner: () => void armado.completarSalidas(), poniendo: armado.ocupado === 'salidas' } : null}
               cambio={rearmable && (ladosDeCopa || armaParejas) ? {
                 candidatos: (id) => candidatosAlCambio(id, groups, players, ladosDeCopa),
                 onCambiar: armado.cambiar,

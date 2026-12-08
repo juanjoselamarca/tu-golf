@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Shuffle, Clock } from '@/components/icons'
+import { Shuffle } from '@/components/icons'
 import { formatearIndice } from '@/golf/handicap-index-range'
 import { textoSinEquipo } from '../hooks/candidatosPorEquipo'
 
@@ -12,8 +12,6 @@ interface Props {
   copa: { libres: number; sinEquipo: number; onArmar: () => void } | null
   /** Parejas (equipo de 2): los aprobados sin pareja; null = el formato no arma parejas. */
   parejas: { sinPareja: SinPareja[]; onArmar: (a: string, b: string) => Promise<boolean> } | null
-  /** Atajo de horas y anotadores; null = todavía no hay grupos (o queda gente por armar). */
-  salidas: { detalle: string; onCompletar: () => void } | null
   ocupado: null | 'armar' | 'pareja' | 'salidas' | 'cambio'
 }
 
@@ -22,13 +20,10 @@ const botonPrincipal = (ocupado: boolean) => ({
   borderRadius: 12, border: 'none', background: 'var(--brand)', color: 'var(--brand-dark)', fontSize: 16, fontWeight: 600,
   cursor: ocupado ? 'wait' : 'pointer', opacity: ocupado ? 0.6 : 1, touchAction: 'manipulation' as const,
 })
-const botonSecundario = (ocupado: boolean) => ({
-  ...botonPrincipal(ocupado), background: 'transparent', border: '1px solid var(--border-md)', color: 'var(--brand-on-bg)',
-})
 const nota = { margin: '8px 0 0', fontSize: 13, lineHeight: 1.45, color: 'var(--text-2)' }
 
-/** Los atajos del paso Grupos: «Armar matches» (copa), parejas de a dos toques y horarios + anotadores por salida. */
-export function ArmadoRapido({ copa, parejas, salidas, ocupado }: Props) {
+/** Los atajos del paso Grupos: «Armar matches» (copa) y parejas de a dos toques. Horarios y anotadores: el bloque de horarios. */
+export function ArmadoRapido({ copa, parejas, ocupado }: Props) {
   const [marcado, setMarcado] = useState<string | null>(null)
   const nombreMarcado = parejas?.sinPareja.find((p) => p.id === marcado)?.nombre ?? null
   const tocar = async (id: string) => {
@@ -39,7 +34,7 @@ export function ArmadoRapido({ copa, parejas, salidas, ocupado }: Props) {
     setMarcado(null)
     if (!(await parejas.onArmar(a, id))) setMarcado(a)
   }
-  const nada = !(copa && (copa.libres > 0 || copa.sinEquipo > 0)) && !(parejas && parejas.sinPareja.length > 0) && !salidas
+  const nada = !(copa && (copa.libres > 0 || copa.sinEquipo > 0)) && !(parejas && parejas.sinPareja.length > 0)
   if (nada) return null
   return (
     <section aria-label="Armado rápido" style={{ margin: '0 0 20px', display: 'grid', gap: 16 }}>
@@ -90,15 +85,6 @@ export function ArmadoRapido({ copa, parejas, salidas, ocupado }: Props) {
         </div>
       )}
 
-      {salidas && (
-        <div>
-          <button type="button" onClick={salidas.onCompletar} disabled={ocupado != null} aria-busy={ocupado === 'salidas'} style={botonSecundario(ocupado != null)}>
-            <Clock size={20} aria-hidden="true" />
-            {ocupado === 'salidas' ? 'Poniendo horarios…' : 'Poner horarios y anotadores'}
-          </button>
-          <p style={nota}>{salidas.detalle}</p>
-        </div>
-      )}
     </section>
   )
 }

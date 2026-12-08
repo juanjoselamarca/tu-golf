@@ -29,14 +29,47 @@ describe('GroupsSection', () => {
     expect(screen.getByRole('button', { name: 'Generar horarios (4 matches)' })).toBeTruthy()
   })
 
-  it('con algunos anotadores elegidos dice cuántos faltan (los grupos vacíos no cuentan)', () => {
+  it('con algunos anotadores elegidos nombra la salida que falta (los grupos vacíos no cuentan)', () => {
     render(<GroupsSection {...props()} />)
-    expect(screen.getByRole('status').textContent).toBe('Falta elegir quién anota 2 matches. Para iniciar, todos con anotador o ninguno.')
+    expect(screen.getByRole('status').textContent).toBe('Para iniciar, todos con anotador o ninguno.Salida 08:00 · Match 2 y Match 3: nadie tiene cuenta. Elige al organizador o deja a todos sin anotador.')
+  })
+
+  it('salida donde nadie tiene cuenta: «Anota el organizador» en un toque; con cuentas, solo «falta quién anota»', () => {
+    const elegir = vi.fn(async () => {})
+    const org = { userId: 'org', nombre: 'Yo (organizador)', grupo: null }
+    const candidatos = new Map([['2', [org]], ['3', [org]], ['5', [{ userId: 'u-x', nombre: 'X', grupo: null }, org]]])
+    const tarde = { ...grupo('5', null), tee_time: '2026-12-10T11:20:00.000Z' }
+    render(<GroupsSection {...props({ organizerId: 'org', anotador: { ...anotador, candidatos, elegir }, groups: [grupo('1', 'u-a'), grupo('2', null), grupo('3', null), tarde] })} />)
+    const aviso = screen.getByRole('status').textContent
+    expect(aviso).toContain('Salida 08:00 · Match 2 y Match 3: nadie tiene cuenta.')
+    expect(aviso).toContain('Salida 08:20 · Match 5: falta quién anota.')
+    const boton = screen.getByRole('button', { name: 'Anota el organizador' })
+    expect(boton.style.minHeight).toBe('44px')
+    fireEvent.click(boton)
+    expect(elegir).toHaveBeenCalledWith('2', 'org')
+  })
+
+  it('copa/parejas: un solo camino de horarios, «Poner horarios y anotadores», con los parámetros a la vista', () => {
+    const onPoner = vi.fn()
+    render(<GroupsSection {...props({ ponerHorarios: { onPoner, poniendo: false } })} />)
+    expect(screen.queryByRole('button', { name: /^Generar horarios/ })).toBeNull()
+    expect(screen.getByLabelText('Matches por salida')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Poner horarios y anotadores' }))
+    expect(onPoner).toHaveBeenCalled()
+    expect(screen.getByText(/Cada salida lleva 2 matches a la misma hora/)).toBeTruthy()
+  })
+
+  it('con inscritos por armar, sin matches no manda a «Agrega uno abajo»: el camino es «Armar matches»', () => {
+    const armado = { copa: { libres: 4, sinEquipo: 0, onArmar: vi.fn() }, parejas: null, ocupado: null }
+    render(<GroupsSection {...props({ groups: [], armado })} />)
+    expect(screen.queryByText(/Agrega uno abajo/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Armar matches (4 jugadores)' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Agregar match' })).toBeTruthy()
   })
 
   it('cuenta como el inicio: un grupo solo con pendientes no pide anotador; y sin matches lo dice con su palabra', () => {
     const { unmount } = render(<GroupsSection {...props({ aprobados: new Set(['1-a', '1-b', '2-a', '2-b']) })} />)
-    expect(screen.getByRole('status').textContent).toMatch(/^Falta elegir quién anota 1 match./)
+    expect(screen.getByRole('status').textContent).toMatch(/Salida 08:00 · Match 2: nadie tiene cuenta/)
     unmount()
     render(<GroupsSection {...props({ groups: [] })} />)
     expect(screen.getByText('Sin matches aún. Agrega uno abajo y llénalo con los inscritos.')).toBeTruthy()
@@ -195,10 +228,17 @@ describe('GroupsSection', () => {
     expect(screen.getAllByText('Pendiente')).toHaveLength(1)
   })
 
-  it('el nombre del match va en su propia línea (encabezado), separado de la hora y el basurero', () => {
-    render(<GroupsSection {...props({ groups: [{ ...grupo('1', null), name: 'P1 Fernández-Valdivieso + Tomás' }] })} />)
-    const h = screen.getByRole('heading', { name: 'P1 Fernández-Valdivieso + Tomás' })
-    expect(h.contains(screen.getByLabelText('Eliminar match P1 Fernández-Valdivieso + Tomás'))).toBe(false)
+  it('el nombre del match es el encabezado; el lápiz (44 px) abre «Cambiar nombre / Eliminar», sin basurero suelto', () => {
+    render(<GroupsSection {...props({ groups: [{ ...grupo('1', null), name: 'Lamarca / Undurraga' }] })} />)
+    const h = screen.getByRole('heading', { name: 'Lamarca / Undurraga' })
+    expect(screen.queryByLabelText('Eliminar match Lamarca / Undurraga')).toBeNull()
+    const lapiz = screen.getByRole('button', { name: 'Opciones de Lamarca / Undurraga' }) as HTMLButtonElement
+    expect([lapiz.style.width, lapiz.style.height]).toEqual(['44px', '44px'])
+    fireEvent.click(lapiz)
+    const eliminar = screen.getByRole('button', { name: 'Eliminar match Lamarca / Undurraga' })
+    expect(h.contains(eliminar)).toBe(false)
+    expect(eliminar.style.background).toBe('transparent')
+    expect(screen.getByRole('button', { name: 'Cambiar el nombre de Lamarca / Undurraga' })).toBeTruthy()
   })
 
   it('el aviso de anotadores va fuera de la grilla de cards, con ícono de advertencia', () => {
@@ -213,6 +253,7 @@ describe('GroupsSection', () => {
     const onAsignar = vi.fn(() => new Promise<void>((r) => { soltar = r }))
     const asignacion = { sinGrupo: [{ equipo: null, jugadores: [{ id: 'x', nombre: 'X' }] }], onAsignar }
     render(<GroupsSection {...props({ groups: [grupo('1', null, ['a']), grupo('2', null, ['a'])], capacidadDelGrupo: 2, asignacion })} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Opciones de Match 2' }))
     fireEvent.change(screen.getByLabelText('Agregar jugador a Match 1'), { target: { value: 'x' } })
     await waitFor(() => expect((screen.getByLabelText('Agregar jugador a Match 2') as HTMLSelectElement).disabled).toBe(true))
     expect((screen.getByRole('button', { name: 'Sacar a J a de Match 2' }) as HTMLButtonElement).disabled).toBe(true)

@@ -1,7 +1,9 @@
 'use client'
 
 import { useState, type ComponentProps } from 'react'
-import { AlertTriangle, Plus } from '@/components/icons'
+import { Clock, Plus } from '@/components/icons'
+import { AvisoDeAnotadores } from './AvisoDeAnotadores'
+import { salidasSinAnotador } from '../hooks/salidasSinAnotador'
 import type { CandidatosDelGrupo, CandidatosDeUnEquipo } from '../hooks/candidatosPorEquipo'
 import { inputStyle } from '../styles'
 import type { TournamentGroup } from '../types'
@@ -75,6 +77,10 @@ interface Props {
     onCambiar: (a: string, b: string, bGrupoId: string | null) => Promise<boolean>
     guardando: boolean
   } | null
+  /** El organizador: el aviso de anotadores ofrece «Anota el organizador» en una salida donde nadie tiene cuenta. */
+  organizerId?: string | null
+  /** Copa/parejas: el botón del bloque de horarios pone horas Y un anotador por salida (un solo camino). null = solo horas. */
+  ponerHorarios?: { onPoner: () => void; poniendo: boolean } | null
 }
 
 /** Sección de grupos de salida: crear grupo, generar horarios, cards de grupo.
@@ -86,6 +92,7 @@ export function GroupsSection({
   generatingTees, onGenerateTeeTimes, gruposPorSalida, setGruposPorSalida, onSetTeeTime, onRenameGroup, anotador, aprobados, esMatchPlay,
   onDeleteGroup, notaGruposFijos,
   isTeam, teamSize, capacidadDelGrupo = null, copa = null, handicapDeParejas, asignacion = null, armado = null, cambio = null,
+  organizerId = null, ponerHorarios = null,
 }: Props) {
   // El jugador tocado en su tarjeta: abre «Cambiar a X por…».
   const [cambiando, setCambiando] = useState<{ id: string; nombre: string } | null>(null)
@@ -104,8 +111,9 @@ export function GroupsSection({
   // Anotador: todo o nada (`motivoAnotadores`). Con algunos elegidos y otros no, se dice acá cuántos faltan.
   // Cuenta como el inicio: solo los grupos con algún inscrito aprobado.
   const conJugadores = groups.filter((g) => g.players.some((p) => !aprobados || aprobados.has(p.player_id)))
-  const sinAnotador = conJugadores.filter((g) => !g.anotador_user_id).length
-  const faltaAnotador = anotador != null && sinAnotador > 0 && sinAnotador < conJugadores.length
+  const salidasSinQuienAnote = anotador ? salidasSinAnotador(conJugadores, anotador.candidatos, organizerId) : []
+  // Con inscritos por armar, el camino principal es el atajo («Armar matches», «Sin pareja»): el vacío no manda a «Agregar».
+  const quedanPorArmar = !!armado && ((armado.copa?.libres ?? 0) > 0 || (armado.parejas?.sinPareja.length ?? 0) > 0)
   // Con el torneo en juego la hora decide qué tarjetas se anotan juntas: se muestra, no se cambia.
   const horaEditable = tournamentStatus !== 'closed' && !notaGruposFijos
   const rotuloPorSalida = `${Nouns} por salida`
@@ -134,7 +142,9 @@ export function GroupsSection({
       {notaGruposFijos && tournamentStatus !== 'closed' && (
         <p style={{ fontSize: '13px', color: 'var(--text-2)', margin: '0 0 20px' }}>{notaGruposFijos}</p>
       )}
-      {/* Generate tee times */}
+      {armado && <ArmadoRapido {...armado} />}
+
+      {/* Horarios (y, en copa/parejas, un anotador por salida): UN solo camino, con los parámetros a la vista. */}
       {horaEditable && groups.length > 0 && (
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: '20px', padding: '16px', background: 'var(--bg)', borderRadius: '10px', border: '1px solid var(--border)' }}>
           <div>
@@ -171,8 +181,8 @@ export function GroupsSection({
           </div>
           <button
             type="button"
-            onClick={onGenerateTeeTimes}
-            disabled={generatingTees}
+            onClick={ponerHorarios ? ponerHorarios.onPoner : onGenerateTeeTimes}
+            disabled={ponerHorarios ? ponerHorarios.poniendo : generatingTees}
             style={{
               // Sin relleno dorado: el oro como texto (--brand-on-bg) da 4,84:1 sobre --bg y 4,26 sobre su tinte.
               background: 'transparent',
@@ -188,33 +198,36 @@ export function GroupsSection({
               whiteSpace: 'nowrap',
             }}
           >
-            {generatingTees ? 'Generando...' : `Generar horarios (${groups.length} ${groups.length !== 1 ? nouns : noun})`}
+            {ponerHorarios
+              ? (ponerHorarios.poniendo ? 'Poniendo horarios…' : <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}><Clock size={16} aria-hidden="true" />Poner horarios y anotadores</span>)
+              : generatingTees ? 'Generando...' : `Generar horarios (${groups.length} ${groups.length !== 1 ? nouns : noun})`}
           </button>
+          {ponerHorarios && (
+            <p style={{ flexBasis: '100%', margin: 0, fontSize: '13px', lineHeight: 1.45, color: 'var(--text-2)' }}>
+              {gruposPorSalida === 1
+                ? `Cada ${noun} sale a su hora y lo anota un jugador con cuenta de ese ${noun}.`
+                : `Cada salida lleva ${gruposPorSalida} ${nouns} a la misma hora y la anota un solo jugador con cuenta de esa salida. Se respeta el anotador que ya elegiste.`}
+            </p>
+          )}
         </div>
       )}
 
-      {armado && <ArmadoRapido {...armado} />}
-
-      {/* Aviso de anotadores fuera de la grilla (no como una celda más) y como advertencia: ícono + color. */}
-      {faltaAnotador && (
-        <p
-          role="status"
-          style={{
-            display: 'flex', alignItems: 'flex-start', gap: '8px', margin: '0 0 12px', padding: '10px 12px',
-            background: 'var(--status-warn-bg)', border: '1px solid var(--status-warn-border)', borderRadius: '10px',
-            fontSize: '13px', color: 'var(--text)',
-          }}
-        >
-          <AlertTriangle size={18} aria-hidden="true" style={{ flexShrink: 0, color: 'var(--status-warn-fg)', marginTop: '1px' }} />
-          <span>Falta elegir quién anota {sinAnotador} {sinAnotador !== 1 ? nouns : noun}. Para iniciar, todos con anotador o ninguno.</span>
-        </p>
+      {/* Aviso de anotadores fuera de la grilla (no como una celda más): nombra cada salida sin anotador. */}
+      {anotador && (
+        <AvisoDeAnotadores
+          salidas={salidasSinQuienAnote}
+          guardando={anotador.guardando != null}
+          onAnotaElOrganizador={organizerId ? (grupoId) => void anotador.elegir(grupoId, organizerId) : null}
+        />
       )}
 
       {/* Group cards */}
       {groups.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: '24px', color: 'var(--text-2)', fontSize: '13px' }}>
-          {`Sin ${nouns} aún. Agrega uno abajo y llénalo con los inscritos.`}
-        </div>
+        !quedanPorArmar && (
+          <div style={{ textAlign: 'center', padding: '24px', color: 'var(--text-2)', fontSize: '13px' }}>
+            {`Sin ${nouns} aún. Agrega uno abajo y llénalo con los inscritos.`}
+          </div>
+        )
       ) : (
         <div style={{ display: 'grid', gap: '12px', gridTemplateColumns: 'repeat(auto-fill, minmax(min(250px, 100%), 1fr))' }}>
           {handicapDeParejas?.errorLectura && (
@@ -287,7 +300,7 @@ export function GroupsSection({
         />
       )}
 
-      {/* Agregar: un toque, la app le pone nombre y orden («Match 7»). La hora la dan «Generar horarios» o la card. */}
+      {/* Agregar: un toque, la app le pone nombre y orden («Match 7»). La hora la da el bloque de horarios o la card. */}
       {tournamentStatus !== 'closed' && !notaGruposFijos && (
         <button
           type="button"
