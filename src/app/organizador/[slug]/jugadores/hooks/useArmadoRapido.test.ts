@@ -42,15 +42,16 @@ const p = (id: string, cat: string, hcp: number | null, user: string | null = `u
   ({ id, status: 'approved', category_id: cat, handicap_at_registration: hcp, user_id: user ?? undefined, player_name: null, profiles: { name: `Nombre ${id}`, indice: null } })
 const players = [p('j1', 'cat-j', 5), p('j2', 'cat-j', 20), p('s1', 'cat-s', 8), p('s2', 'cat-s', 3, null)] as never[]
 const fetchGroups = vi.fn(async () => {})
+const onHandicapBorrado = vi.fn()
 const montar = (ps: never[] = players) => renderHook(() => useArmadoRapido({
-  tournament: { id: 't1', date_start: '2026-12-10', organizer_id: 'org', hcp_calc_mode: 'whs' } as never, players: ps, lados, gruposFijos: false, fetchGroups,
+  tournament: { id: 't1', date_start: '2026-12-10', organizer_id: 'org', hcp_calc_mode: 'whs' } as never, players: ps, lados, gruposFijos: false, fetchGroups, onHandicapBorrado,
   horario: { inicio: '08:00', intervalo: 10, porSalida: 2 },
 }))
 
 beforeEach(() => {
   filas = []
   Object.values(db).forEach((f) => f.mockClear())
-  ;[showError, showWarning, showSuccess, captureError, fetchGroups].forEach((f) => f.mockClear())
+  ;[showError, showWarning, showSuccess, captureError, fetchGroups, onHandicapBorrado].forEach((f) => f.mockClear())
 })
 
 describe('useArmadoRapido · Armar matches', () => {
@@ -157,7 +158,27 @@ describe('useArmadoRapido · cambiar (hándicap y anotador)', () => {
     const h = montar()
     await act(async () => { await h.result.current.cambiar('j1', 'j2', 'm2') })
     expect(db.limpiarHandicapDelComite).toHaveBeenCalledWith({}, ['m1'])
+    expect(onHandicapBorrado).toHaveBeenCalledTimes(1)
     expect(showWarning).toHaveBeenCalledWith('Revisa el HCP de pareja', 'Revisa el HCP de pareja de Pareja 1: cambió quién la integra.')
+  })
+
+  it('si el cambio quedó pero falla el borrado del HCP: lo dice con el nombre de la pareja (no «falta el anotador»)', async () => {
+    db.limpiarHandicapDelComite.mockRejectedValueOnce(new Error('No se borró el HCP de pareja.'))
+    const h = montar()
+    let ok = false
+    await act(async () => { ok = await h.result.current.cambiar('j1', 'j2', 'm2') })
+    expect(ok).toBe(true)
+    expect(showError).toHaveBeenCalledWith('Falta borrar el HCP de pareja', 'El cambio quedó, pero no se borró el HCP de pareja de Pareja 1. Corrígelo en la tarjeta.')
+    expect(onHandicapBorrado).not.toHaveBeenCalled()
+    expect(showSuccess).not.toHaveBeenCalled()
+  })
+
+  it('si falla el cambio mismo: «Nadie se movió» y no se toca el HCP', async () => {
+    db.reemplazarJugadoresEnGrupos.mockRejectedValueOnce(new Error('x'))
+    const h = montar()
+    await act(async () => { await h.result.current.cambiar('j1', 'j2', 'm2') })
+    expect(showError).toHaveBeenCalledWith('No se hizo el cambio', 'Nadie se movió. Revisa tu conexión y reintenta.')
+    expect(db.limpiarHandicapDelComite).not.toHaveBeenCalled()
   })
 
   it('sin HCP del comité no borra nada', async () => {

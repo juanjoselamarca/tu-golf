@@ -13,7 +13,8 @@ const partesDe = (nombres: readonly string[]) => nombres.map((n) => n.trim().spl
 /**
  * El apellido que comparten todos, tal como lo escribe el primero; null si no hay. Solo vale una palabra que en TODOS es
  * el último o el penúltimo token (el apellido paterno va ahí: «Juan Lamarca», «Juan José Lamarca Ruiz») y que además
- * se lee como apellido sin dudas: es el último en alguno, o en alguno va precedido de dos nombres. Así «Juan Pablo
+ * se lee como apellido sin dudas: es el último en alguno, en alguno va precedido de dos nombres, o va justo antes de
+ * un último que también comparten (dos apellidos iguales). Si califican dos, el de más a la izquierda (el paterno). Así «Juan Pablo
  * Lamarca» y «Pedro Pablo Soto» no comparten «Pablo»; ante la duda, no se adivina (el que llama cae a otro nombre).
  */
 export function apellidoComun(nombres: readonly string[]): string | null {
@@ -25,10 +26,13 @@ export function apellidoComun(nombres: readonly string[]): string | null {
     if (n >= 3 && clave(p[n - 2]) === clave(w)) return n - 2 >= 2 ? 'penultimo-claro' : 'penultimo'
     return null
   }
-  const candidatos = [...partes[0].slice(1)].reverse()
-  return candidatos.find((w) => {
+  // Los dos apellidos en común («Lamarca Ruiz» en ambos): el penúltimo es el paterno, sin dudas.
+  const mismoUltimo = partes.every((p) => clave(p[p.length - 1]) === clave(partes[0][partes[0].length - 1]))
+  // De izquierda a derecha: si califican dos (paterno y materno), queda el paterno.
+  return partes[0].slice(1).find((w) => {
     const pos = partes.map((p) => posicion(p, w))
-    return pos.every((x) => x != null) && pos.some((x) => x === 'ultimo' || x === 'penultimo-claro')
+    if (!pos.every((x) => x != null)) return false
+    return pos.some((x) => x === 'ultimo' || x === 'penultimo-claro') || (mismoUltimo && pos.every((x) => x !== 'ultimo'))
   }) ?? null
 }
 

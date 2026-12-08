@@ -7,6 +7,7 @@ import {
   ajustesDeAnotadorPorSalida, candidatosAAnotar, gruposQueTomanElAnotador, nombresPorCuenta, salidaDelAnotador, type CandidatoAAnotar,
 } from '@/lib/data/tournaments/anotador-antes-de-iniciar'
 import { unirNombres } from '@/golf/ronda-libre/juego-en-vivo'
+import { mismaSalida } from '@/golf/torneo/salidas'
 import { grupoDelPanel } from './useGroups'
 import type { Player, TournamentGroup } from '../types'
 
@@ -31,8 +32,9 @@ export interface AnotadorDeGrupos {
   nombres: ReadonlyMap<string, string>
   /** `userId` null = sin anotador (cada jugador la suya). Con `porSalida`, escribe en toda la salida del grupo. */
   elegir: (grupoId: string, userId: string | null) => Promise<void>
-  /** El mismo anotador para estos grupos de una vez (el aviso «Anota el organizador» de una salida sin cuentas). */
-  elegirEn: (grupoIds: string[], userId: string | null) => Promise<void>
+  /** El mismo anotador para TODA la salida del grupo (`gruposQueTomanElAnotador`), también fuera de copa/equipos: el
+   *  aviso «Anota el organizador» de una salida sin cuentas. */
+  elegirSalida: (grupoId: string, userId: string | null) => Promise<void>
   /** El grupo cuyo anotador se está guardando (los demás esperan). */
   guardando: string | null
   /** La salida de cada grupo: UN selector por salida, en su primer grupo (`salidaDelAnotador`). Vacío sin `porSalida`. */
@@ -50,7 +52,14 @@ export function useAnotadorDeGrupos({ tournamentId, groups, players, organizerId
   const candidatos = useMemo(() => candidatosAAnotar(groups, players, organizerId), [groups, players, organizerId])
   const nombres = useMemo(() => nombresPorCuenta(groups, players, organizerId), [groups, players, organizerId])
   const salidaDe = useMemo(() => (porSalida ? salidaDelAnotador(groups) : new Map()), [groups, porSalida])
-  const sinCuentas = (grupoId: string) => (candidatos.get(grupoId) ?? []).every((c) => c.userId === organizerId)
+  // Nadie de la salida tiene cuenta: ningún jugador de sus grupos tiene `user_id` (el organizador no cuenta aunque juegue).
+  const sinCuentas = (grupoId: string) => {
+    const g = groups.find((x) => x.id === grupoId)
+    if (!g) return false
+    const cuentaDe = new Map(players.map((p) => [p.id, p.user_id ?? null]))
+    const salida = groups.filter((x) => x.id === grupoId || mismaSalida(x.tee_time, g.tee_time))
+    return salida.every((x) => x.players.every((gp) => !cuentaDe.get(gp.player_id)))
+  }
 
   const elegirEn = async (grupoIds: string[], userId: string | null) => {
     if (guardando || grupoIds.length === 0) return
@@ -69,6 +78,7 @@ export function useAnotadorDeGrupos({ tournamentId, groups, players, organizerId
 
   const elegir = (grupoId: string, userId: string | null) =>
     elegirEn(porSalida ? gruposQueTomanElAnotador(groups, grupoId) : [grupoId], userId)
+  const elegirSalida = (grupoId: string, userId: string | null) => elegirEn(gruposQueTomanElAnotador(groups, grupoId), userId)
 
   const emparejarSalidas = async () => {
     if (!activo || !porSalida) return
@@ -93,5 +103,5 @@ export function useAnotadorDeGrupos({ tournamentId, groups, players, organizerId
     }
   }
 
-  return activo ? { candidatos, nombres, elegir, elegirEn, guardando, salidaDe, emparejarSalidas, sinCuentas } : null
+  return activo ? { candidatos, nombres, elegir, elegirSalida, guardando, salidaDe, emparejarSalidas, sinCuentas } : null
 }

@@ -217,7 +217,7 @@ export function GroupsSection({
         <AvisoDeAnotadores
           salidas={salidasSinQuienAnote}
           guardando={anotador.guardando != null}
-          onAnotaElOrganizador={organizerId ? (grupoIds) => void anotador.elegirEn(grupoIds, organizerId) : null}
+          onAnotaElOrganizador={organizerId ? (grupoId) => void anotador.elegirSalida(grupoId, organizerId) : null}
         />
       )}
 

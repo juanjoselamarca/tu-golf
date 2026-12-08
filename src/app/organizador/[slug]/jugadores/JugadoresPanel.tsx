@@ -264,7 +264,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   // cambiar a un jugador por otro. Solo mientras los grupos se rearman.
   const rearmable = tournamentStatus !== 'closed' && !notaGruposFijos
   const armado = useArmadoRapido({
-    tournament, players, lados: ladosDeCopa, gruposFijos: !rearmable, fetchGroups,
+    tournament, players, lados: ladosDeCopa, gruposFijos: !rearmable, fetchGroups, onHandicapBorrado: handicapDeParejas.releer,
     horario: { inicio: teeStartTime, intervalo: teeInterval, porSalida: gruposPorSalida },
   })
   const enAlgunGrupo = new Set(groups.flatMap((g) => g.players.map((gp) => gp.player_id)))

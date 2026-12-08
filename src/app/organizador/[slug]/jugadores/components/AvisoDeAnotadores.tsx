@@ -6,8 +6,8 @@ import type { SalidaSinAnotador } from '../hooks/salidasSinAnotador'
 
 interface Props {
   salidas: SalidaSinAnotador[]
-  /** Elige al organizador para todos los grupos de esa salida. */
-  onAnotaElOrganizador: ((grupoIds: string[]) => void) | null
+  /** Elige al organizador para toda la salida del grupo (`gruposQueTomanElAnotador`). */
+  onAnotaElOrganizador: ((grupoId: string) => void) | null
   guardando: boolean
 }
 
@@ -38,7 +38,7 @@ export function AvisoDeAnotadores({ salidas, onAnotaElOrganizador, guardando }: 
               <button
                 type="button"
                 disabled={guardando}
-                onClick={() => onAnotaElOrganizador(s.grupos)}
+                onClick={() => onAnotaElOrganizador(s.grupos[0])}
                 style={{
                   justifySelf: 'start', minHeight: '44px', padding: '0 14px', borderRadius: '8px', border: '1px solid var(--border-md)',
                   background: 'var(--bg)', color: 'var(--text)', fontSize: '15px', fontWeight: 600,

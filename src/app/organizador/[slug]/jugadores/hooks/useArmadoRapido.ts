@@ -34,6 +34,8 @@ interface Args {
   /** Con los grupos fijos (torneo iniciado) no se arma nada. */
   gruposFijos: boolean
   fetchGroups: () => Promise<void>
+  /** Se borró el HCP de pareja de algún grupo: quien lo muestra lo relee (`useHandicapDeParejas.releer`). */
+  onHandicapBorrado?: () => void
 }
 
 /**
@@ -55,7 +57,7 @@ export function etiquetaDelHandicap(p: Player, hcpCalcMode: string | null | unde
  * anotador por salida, e intercambiar dos jugadores. Cada escritura relee los grupos antes (planifica sobre lo que hay
  * en la base) y después (la pantalla muestra lo que quedó, aunque se corte a medio camino).
  */
-export function useArmadoRapido({ tournament, players, lados, horario, gruposFijos, fetchGroups }: Args) {
+export function useArmadoRapido({ tournament, players, lados, horario, gruposFijos, fetchGroups, onHandicapBorrado }: Args) {
   const { showError, showWarning, showSuccess } = useToast()
   const [ocupado, setOcupado] = useState<null | 'armar' | 'pareja' | 'salidas' | 'cambio'>(null)
   const supabase = () => createClient()
@@ -210,7 +212,11 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
   const cambiar = async (a: string, b: string, bGrupoId: string | null): Promise<boolean> => {
     if (gruposFijos || ocupado) return false
     setOcupado('cambio')
+    // Dónde va: cada falla dice lo que quedó guardado. El cambio y el borrado del HCP son tablas distintas (no hay una
+    // sola escritura sin RPC): primero el cambio, después el HCP, después el anotador.
+    let etapa: 'cambio' | 'hcp' | 'anotador' = 'cambio'
     let ok = false
+    let conComite: string[] = []
     try {
       const leidos = await leer()
       const plan = planDelCambio(leidos, a, b, bGrupoId)
@@ -221,21 +227,26 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
       await reemplazarJugadoresEnGrupos(supabase(), plan.filas)
       ok = true
       // El hándicap que escribió el comité era de la pareja de antes: cambió quién la integra, se borra y se avisa.
-      const conComite = leidos.filter((g) => plan.grupos.includes(g.id) && g.handicap_comite != null)
-      if (conComite.length > 0) {
-        await limpiarHandicapDelComite(supabase(), conComite.map((g) => g.id))
-        showWarning('Revisa el HCP de pareja', `Revisa el HCP de pareja de ${unirNombres(conComite.map((g) => g.name))}: cambió quién la integra.`)
+      const tocadosConComite = leidos.filter((g) => plan.grupos.includes(g.id) && g.handicap_comite != null)
+      conComite = tocadosConComite.map((g) => g.name)
+      if (tocadosConComite.length > 0) {
+        etapa = 'hcp'
+        await limpiarHandicapDelComite(supabase(), tocadosConComite.map((g) => g.id))
+        onHandicapBorrado?.()
+        showWarning('Revisa el HCP de pareja', `Revisa el HCP de pareja de ${unirNombres(conComite)}: cambió quién la integra.`)
       }
       // Solo las salidas que ya tenían anotador: si el comité eligió «sin anotador», no se le pone uno.
+      etapa = 'anotador'
       const antes = await leer()
       const tocadas = antes.filter((g) => plan.grupos.includes(g.id) || antes.some((o) => plan.grupos.includes(o.id) && mismaSalida(o.tee_time, g.tee_time)))
       if (tocadas.some((g) => g.anotador_user_id)) avisarSinAnotador(await ponerHorasYAnotadores(plan.grupos))
       showSuccess('Cambio hecho', `${nombreDelInscrito(porId.get(a))} y ${nombreDelInscrito(porId.get(b))} quedaron intercambiados.`)
     } catch (e) {
-      captureError(e, { context: 'organizador.jugadores.cambiar-jugadores', meta: { tournamentId: tournament.id, a, b, bGrupoId, guardado: ok } })
-      showError(ok ? 'Falta revisar el anotador' : 'No se hizo el cambio', ok
-        ? 'El cambio quedó, pero no se actualizó quién anota. Revísalo en la tarjeta.'
-        : 'Nadie se movió. Revisa tu conexión y reintenta.')
+      captureError(e, { context: 'organizador.jugadores.cambiar-jugadores', meta: { tournamentId: tournament.id, a, b, bGrupoId, etapa } })
+      if (etapa === 'cambio') showError('No se hizo el cambio', 'Nadie se movió. Revisa tu conexión y reintenta.')
+      else if (etapa === 'hcp') {
+        showError('Falta borrar el HCP de pareja', `El cambio quedó, pero no se borró el HCP de pareja de ${unirNombres(conComite)}. Corrígelo en la tarjeta.`)
+      } else showError('Falta revisar el anotador', 'El cambio quedó, pero no se actualizó quién anota. Revísalo en la tarjeta.')
     } finally {
       await fetchGroups()
       setOcupado(null)

@@ -94,12 +94,19 @@ describe('useAnotadorDeGrupos', () => {
     expect(setGroupsAnotador).not.toHaveBeenCalled()
   })
 
-  it('sinCuentas: la salida solo ofrece al organizador', () => {
-    const sin = renderHook(() => useAnotadorDeGrupos({
-      tournamentId: 't1', groups: [grupo('1', ['x'])], players: [{ id: 'x', user_id: null, status: 'approved' }] as never,
+  it('sinCuentas: solo si ningún jugador de la salida tiene cuenta (no basta con que no sean candidatos)', () => {
+    const conLosDe = (ps: unknown) => renderHook(() => useAnotadorDeGrupos({
+      tournamentId: 't1', groups: [grupo('1', ['x']), grupo('2', ['y'])], players: ps as never,
       organizerId: 'org', activo: true, porSalida: true, fetchGroups,
     }))
-    expect(sin.result.current!.sinCuentas('1')).toBe(true)
-    expect(montar().result.current!.sinCuentas('1')).toBe(false)
+    expect(conLosDe([{ id: 'x', user_id: null, status: 'approved' }, { id: 'y', user_id: null, status: 'approved' }]).result.current!.sinCuentas('1')).toBe(true)
+    // «y» tiene cuenta aunque esté pendiente (no es candidato): la salida no es «sin cuentas».
+    expect(conLosDe([{ id: 'x', user_id: null, status: 'approved' }, { id: 'y', user_id: 'u-y', status: 'pending' }]).result.current!.sinCuentas('1')).toBe(false)
+  })
+
+  it('elegirSalida escribe en toda la salida también en stroke play individual (atajo del organizador)', async () => {
+    const h = montar(true, false)
+    await act(async () => { await h.result.current!.elegirSalida('1', 'org') })
+    expect(setGroupsAnotador).toHaveBeenCalledWith(expect.anything(), ['1', '2'], 'org')
   })
 })

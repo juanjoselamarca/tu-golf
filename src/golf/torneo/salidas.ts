@@ -58,11 +58,24 @@ export function ordenDelSiguienteGrupo(ordenes: ReadonlyArray<number | null | un
 /** Tope de grupos que comparten una hora: una salida es a lo más un fourball de matches o cuatro parejas. */
 export const MAX_GRUPOS_POR_SALIDA = 4
 
+/** Minutos entre salidas cuando el campo viene vacío, en 0 o no es número (el mismo que muestra el panel al abrir). */
+export const INTERVALO_DE_SALIDA_POR_DEFECTO = 10
+
+/**
+ * El intervalo que se usa de verdad: un entero ≥ 1. Vacío, 0, negativo o NaN → `INTERVALO_DE_SALIDA_POR_DEFECTO` (con 0
+ * todos quedarían a la misma hora, y NaN escribiría «NaN:NaN»).
+ */
+export function intervaloDeSalida(intervaloMin: number | null | undefined): number {
+  const n = Math.floor(Number(intervaloMin))
+  return Number.isFinite(n) && n >= 1 ? n : INTERVALO_DE_SALIDA_POR_DEFECTO
+}
+
 export function horasDeSalida(cuantos: number, inicio: string, intervaloMin: number, gruposPorSalida: number): string[] {
   const [h0, m0] = inicio.split(':').map(Number)
   const porSalida = Math.max(1, Math.floor(gruposPorSalida) || 1)
+  const intervalo = intervaloDeSalida(intervaloMin)
   return Array.from({ length: cuantos }, (_, i) => {
-    const total = h0 * 60 + m0 + Math.floor(i / porSalida) * intervaloMin
+    const total = h0 * 60 + m0 + Math.floor(i / porSalida) * intervalo
     return `${Math.floor(total / 60).toString().padStart(2, '0')}:${(total % 60).toString().padStart(2, '0')}`
   })
 }
@@ -76,6 +89,7 @@ export function horasParaLosSinHora(
   horas: ReadonlyArray<string | null>, inicio: string, intervaloMin: number, gruposPorSalida: number,
 ): (string | null)[] {
   const porSalida = Math.max(1, Math.floor(gruposPorSalida) || 1)
+  const intervalo = intervaloDeSalida(intervaloMin)
   const aMin = (h: string) => { const [a, b] = h.split(':').map(Number); return a * 60 + b }
   const aHora = (t: number) => `${Math.floor(t / 60).toString().padStart(2, '0')}:${(t % 60).toString().padStart(2, '0')}`
   const conHora = horas.filter((h): h is string => h != null)
@@ -87,7 +101,7 @@ export function horasParaLosSinHora(
   }
   return horas.map((h) => {
     if (h != null) return null
-    if (enLaUltima >= porSalida) { ultima += intervaloMin; enLaUltima = 0 }
+    if (enLaUltima >= porSalida) { ultima += intervalo; enLaUltima = 0 }
     enLaUltima++
     return aHora(ultima)
   })
@@ -97,11 +111,15 @@ export function horasParaLosSinHora(
 type HoraDeSalida = string | null | undefined
 
 /**
- * ¿Dos grupos salen juntos? Misma hora de salida, y conocida: dos grupos sin hora NO son la misma salida (sin hora no
+ * ¿Dos grupos salen juntos? Mismo instante de salida, y conocido: dos grupos sin hora NO son la misma salida (sin hora no
  * se sabe con quién sale cada uno, y unirlos pondría en una pantalla tarjetas que se juegan en otro momento).
  */
 export function mismaSalida(a: HoraDeSalida, b: HoraDeSalida): boolean {
-  return a != null && b != null && a === b
+  if (a == null || b == null) return false
+  if (a === b) return true
+  // El mismo instante escrito distinto («…T11:00:00.000Z» recién calculado vs «…T11:00:00+00:00» leído de la base).
+  const ta = Date.parse(a)
+  return Number.isFinite(ta) && ta === Date.parse(b)
 }
 
 /**

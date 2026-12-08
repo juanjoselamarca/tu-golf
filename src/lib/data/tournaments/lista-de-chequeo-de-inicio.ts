@@ -89,9 +89,9 @@ export function listaDeChequeoDeInicio({
   const esEquipo = isTeamFormat(format)
 
   const items: ItemDeChequeo[] = []
-  // «pareja» con equipos de 2 (como el panel). TODO(lectura canónica del tamaño en src/golf/torneo/, en curso): usarla acá.
+  // «pareja» con equipos de 2, con el mismo default `?? 2` que el panel (useGroups). TODO(lectura canónica del tamaño en src/golf/torneo/, en curso): usarla acá.
   const tamano = (teamConfig as { size?: unknown } | null | undefined)?.size
-  const unidad = unidadDelGrupo(esMatch, esEquipo, typeof tamano === 'number' ? tamano : null)
+  const unidad = unidadDelGrupo(esMatch, esEquipo, typeof tamano === 'number' ? tamano : 2)
   const resumen = `${plural(aprobados.length, 'jugador', 'jugadores')} · ${plural(conJugadores.length, unidad.uno, unidad.varios)}`
 
   // Sin aprobados no hay nada que revisar: un solo ítem que manda a inscribir. Antes la hoja mostraba en verde

@@ -250,15 +250,21 @@ export async function reemplazarJugadoresEnGrupos(
 /**
  * Borra el hándicap que el comité escribió para esos grupos (cambió quién integra la pareja: el número ya no es de
  * ellos). Solo antes del inicio (`ronda_libre_id` null): después, la tarjeta ya lo copió y el panel no lo toca.
+ * Va desde el cliente: la policy «Organizer manage tournament_groups» deja al organizador hacer este UPDATE (verificado
+ * en la base de pruebas el 08-dic: 2 de 2 filas; un anónimo recibe «permission denied»). No hay forma de ir en la misma
+ * escritura que el cambio (otra tabla) sin una RPC nueva; por eso el hook distingue esta etapa al fallar.
  */
 export async function limpiarHandicapDelComite(supabase: SupabaseClient, groupIds: readonly string[]): Promise<void> {
   if (groupIds.length === 0) return
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('tournament_groups')
     .update({ handicap_comite: null })
     .in('id', [...groupIds])
     .is('ronda_libre_id', null)
+    .select('id')
   if (error) throw new Error(error.message)
+  // RLS o un grupo ya iniciado filtran sin error: 0 filas no es «borrado».
+  if ((data?.length ?? 0) !== groupIds.length) throw new Error('No se borró el HCP de pareja.')
 }
 
 /**
