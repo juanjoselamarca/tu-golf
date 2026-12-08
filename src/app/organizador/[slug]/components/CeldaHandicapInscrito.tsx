@@ -86,7 +86,7 @@ export function CeldaHandicapInscrito({ playerId, nombre, inscrito, respaldo = '
 }
 
 /**
- * El HCP de 18 hoyos del inscrito con su tee (`hcpVisibleDelInscrito`), editable en un torneo WHS: lo escrito se
+ * El HCP visible del inscrito con su tee (`hcpVisibleDelInscrito`: a 18, o a los 9 que se juegan en una copa del LB Open), editable en un torneo WHS: lo escrito se
  * guarda como el índice que lo da (`useHcpEditor` con `porHcp`). Sin conversión posible (sin cancha), solo se lee.
  */
 export function CeldaHcpDelInscrito({ playerId, nombre, inscrito, hcp, aIndice, editor, falta = false }: {

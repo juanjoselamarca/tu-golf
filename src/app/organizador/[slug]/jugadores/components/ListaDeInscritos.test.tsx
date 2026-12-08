@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Pestaña Inscritos v26: una fila por inscrito con su tee, su índice y su HCP (reemplaza PlayersTable y
 // TeesAssignmentSection). Casos portados de ambos más los nuevos (HCP, conteo por lado, «Falta índice o HCP»).
+import { ESCALA_DE_18 } from '@/golf/torneo/hcp-visible-del-torneo'
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { ListaDeInscritos } from './ListaDeInscritos'
@@ -15,7 +16,7 @@ const TEES: CourseTeeRow[] = [
   { id: 'azul', nombre: 'Azul', rating: 72.4, slope: 131, yardaje_total: 6600, genero: 'M' },
   { id: 'rojo', nombre: 'Rojo', rating: 69.8, slope: 115, yardaje_total: 5240, genero: 'M' },
 ]
-const TORNEO = { tees: 'Azul', courses: { par_total: 72, slope_rating: 125, course_rating: 71 } }
+const TORNEO = { tees: 'Azul', courses: { par_total: 72, slope_rating: 125, course_rating: 71 }, escala: ESCALA_DE_18 }
 
 const jugador = (over: Partial<Player> = {}): Player => ({
   id: 'p1', player_name: 'Ana', handicap_at_registration: 20.4, status: 'approved', profiles: null, categories: null,

@@ -2,7 +2,7 @@
 //
 // Hándicap de pareja del comité (LB Open). Solo el organizador y solo antes de iniciar (`leerParaIniciar`).
 // GET → `{ parejas: HandicapDePareja[] }`: el calculado (35/15, como lo armaría el inicio) y el del comité.
-// PUT `{ grupoId, valor, esperado }` → fija (`valor` 0..36, a 18 hoyos) o borra (`valor` null) el del comité.
+// PUT `{ grupoId, valor, esperado }` → fija (`valor` entero, en la escala del HCP visible: 0..36 a 18 hoyos, 0..18 en una copa de 9 del LB Open) o borra (`valor` null) el del comité.
 //   `esperado` es el que vio el comité (null = no había): si ya no es ese, 409 y el panel recarga.
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'

@@ -6,8 +6,7 @@
 // `indiceDesdeHcpVisibleDelInscrito` y se avisa que es aproximado.
 
 import { useState } from 'react'
-import type { TournamentForCourseHcp } from '@/golf/core/compute-player-course-hcp'
-import { hcpVisibleDelInscrito, indiceDesdeHcpVisibleDelInscrito, type InscritoParaHcp, type CatalogoDeHoyos } from '@/golf/core/hcp-visible-del-inscrito'
+import { hcpVisibleDelInscrito, indiceDesdeHcpVisibleDelInscrito, type InscritoParaHcp, type CatalogoDeHoyos, type TorneoParaHcpVisible } from '@/golf/core/hcp-visible-del-inscrito'
 import { formatearHandicap, formatearIndice, leerCampoHandicap } from '@/golf/handicap-index-range'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 
@@ -21,9 +20,10 @@ interface Args {
   whs: boolean
   /** Tee, categoría y género con que va a jugar el invitado (el tee marcado en la hoja). */
   inscrito: InscritoParaHcp
-  torneoHcp: TournamentForCourseHcp
+  /** Con la escala del HCP visible (`escalaDelHcpVisible`): 18, o los 9 que se juegan en una copa del LB Open. */
+  torneoHcp: TorneoParaHcpVisible
   courseTees: CourseTeeRow[]
-  /** Hoyos de la cancha: el par de 18 contra el que mide el motor. */
+  /** Hoyos de la cancha: el par contra el que mide el motor. */
   catalogo: CatalogoDeHoyos
   /** Sin los tees leídos el HCP caería a los ratings de la cancha: se espera. */
   teesCargados: boolean

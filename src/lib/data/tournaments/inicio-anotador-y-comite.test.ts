@@ -67,13 +67,13 @@ describe('motivoParaNoIniciar — hándicap del comité por pareja (siempre a 18
   })
 
   it('el número es a 18 hoyos también en una ronda de 9: 19 vale, 37 no', () => {
-    expect(motivoHandicapDelComite(parejas(19, null))).toBeNull()
-    expect(motivoHandicapDelComite(parejas(37, 4))).toBe('El hándicap del comité de "Pareja 1" va de 0 a 36, sin decimales.')
-    expect(motivoHandicapDelComite(parejas(7.5, 4))).toBe('El hándicap del comité de "Pareja 1" va de 0 a 36, sin decimales.')
+    expect(motivoHandicapDelComite(parejas(19, null), 18)).toBeNull()
+    expect(motivoHandicapDelComite(parejas(37, 4), 18)).toBe('El hándicap del comité de "Pareja 1" va de 0 a 36, sin decimales.')
+    expect(motivoHandicapDelComite(parejas(7.5, 4), 18)).toBe('El hándicap del comité de "Pareja 1" va de 0 a 36, sin decimales.')
   })
 
   it('0 es un hándicap válido (pareja scratch)', () => {
-    expect(motivoHandicapDelComite(parejas(0, 0))).toBeNull()
+    expect(motivoHandicapDelComite(parejas(0, 0), 18)).toBeNull()
   })
 
   it('best ball no tiene hándicap de equipo: el número del comité no cuenta', () => {
