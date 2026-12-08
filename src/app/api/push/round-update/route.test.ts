@@ -6,8 +6,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
 
 const getUser = vi.fn()
+/** `is_ronda_manager` asked with the caller's client. */
+const rpc = vi.fn()
 vi.mock('@/utils/supabase/server', () => ({
-  createClient: vi.fn(async () => ({ auth: { getUser } })),
+  createClient: vi.fn(async () => ({ auth: { getUser }, rpc })),
 }))
 vi.mock('@/lib/supabaseAdmin', () => ({ createAdminClient: () => ({}) }))
 
@@ -39,6 +41,7 @@ const STRANGER = '22222222-2222-4222-8222-222222222222'
 const JUGADOR_ID = '33333333-3333-4333-8333-333333333333'
 
 const ACCESS = {
+  rondaId: 'r1',
   estado: 'en_curso',
   participants: { creadorId: SCORER, adminUserId: null, playerUserIds: [], playerIds: [JUGADOR_ID], teamScorerUserIds: [] },
 }
@@ -59,6 +62,7 @@ beforeEach(() => {
   checkRateLimit.mockReturnValue({ allowed: true, remaining: 10, resetAt: Date.now() + 60_000 })
   loadRoundAccess.mockResolvedValue(ACCESS)
   loadRoundForPush.mockResolvedValue(SNAPSHOT)
+  rpc.mockResolvedValue({ data: false, error: null, status: 200 })
   pushRoundUpdate.mockResolvedValue({ status: 'sent', sent: 1, failed: 0, transientFailed: 0, cleaned: 0, finished: false })
 })
 
@@ -198,5 +202,41 @@ describe('un celular por equipo: el anotador de un equipo no es jugador de la ro
     const res = await post({ codigo: CODIGO })
     expect(res.status).toBe(403)
     expect(pushRoundUpdate).not.toHaveBeenCalled()
+  })
+})
+
+describe('a tournament admin with play.run (is_ronda_manager)', () => {
+  it('may notify the followers of a card it scores without being a participant', async () => {
+    getUser.mockResolvedValue({ data: { user: { id: STRANGER } } })
+    rpc.mockResolvedValue({ data: true, error: null, status: 200 })
+    const res = await post({ codigo: CODIGO })
+    expect(res.status).toBe(200)
+    expect(rpc).toHaveBeenCalledWith('is_ronda_manager', { p_ronda_id: 'r1' })
+    expect(pushRoundUpdate).toHaveBeenCalledTimes(1)
+  })
+
+  it('a base without the migration keeps the 403', async () => {
+    getUser.mockResolvedValue({ data: { user: { id: STRANGER } } })
+    rpc.mockResolvedValue({ data: null, error: { code: 'PGRST202' }, status: 404 })
+    const res = await post({ codigo: CODIGO })
+    expect(res.status).toBe(403)
+    expect(pushRoundUpdate).not.toHaveBeenCalled()
+  })
+
+  it('unable to ask the base (network, expired session) → 500, never a silent 403 or a push', async () => {
+    getUser.mockResolvedValue({ data: { user: { id: STRANGER } } })
+    for (const answer of [{ error: { code: '' }, status: 0 }, { error: { code: 'PGRST301' }, status: 401 }]) {
+      rpc.mockResolvedValue({ data: null, ...answer })
+      expect((await post({ codigo: CODIGO })).status).toBe(500)
+    }
+    expect(pushRoundUpdate).not.toHaveBeenCalled()
+  })
+
+  it('a participant or a guest never asks', async () => {
+    getUser.mockResolvedValue({ data: { user: { id: SCORER } } })
+    expect((await post({ codigo: CODIGO })).status).toBe(200)
+    getUser.mockResolvedValue({ data: { user: null } })
+    expect((await post({ codigo: CODIGO, jugadorId: JUGADOR_ID })).status).toBe(200)
+    expect(rpc).not.toHaveBeenCalled()
   })
 })

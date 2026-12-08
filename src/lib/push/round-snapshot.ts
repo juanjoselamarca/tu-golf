@@ -43,6 +43,8 @@ export interface RoundParticipants {
  * presupuesto de push del que anota (review #449 M2).
  */
 export interface RoundPushAccess {
+  /** `is_ronda_manager` of a caller that is not a participant (a tournament admin). */
+  rondaId: string
   estado: string
   participants: RoundParticipants
 }
@@ -57,6 +59,7 @@ export interface RoundPushSnapshot extends RoundPushAccess {
 }
 
 interface AccessRow {
+  id: string
   estado: string | null
   creador_id: string | null
   admin_user_id: string | null
@@ -92,17 +95,16 @@ function lanzarSiFallo(error: { message?: string; code?: string } | null, que: s
 export async function loadRoundAccess(admin: SupabaseClient, codigo: string): Promise<RoundPushAccess | null> {
   const { data, error } = await admin
     .from('rondas_libres')
-    .select(`${COLUMNAS_ACCESO}, ronda_libre_jugadores(id, user_id)`)
+    .select(`id, ${COLUMNAS_ACCESO}, ronda_libre_jugadores(id, user_id)`)
     .eq('codigo', codigo)
     .maybeSingle()
   lanzarSiFallo(error, 'loadRoundAccess')
   if (!data) return null
   const row = data as unknown as AccessRow
-  return { estado: row.estado ?? 'en_curso', participants: participantsOf(row) }
+  return { rondaId: row.id, estado: row.estado ?? 'en_curso', participants: participantsOf(row) }
 }
 
 interface RondaRow extends AccessRow {
-  id: string
   codigo: string
   course_name: string | null
   course_id: string | null
@@ -165,6 +167,7 @@ export async function loadRoundForPush(admin: SupabaseClient, codigo: string): P
   }
 
   return {
+    rondaId: ronda.id,
     codigo: ronda.codigo,
     courseName: ronda.course_name ?? 'Cancha',
     holes,

@@ -101,6 +101,8 @@ export interface RondaLibre {
   tardios_usados_at?:    string | null
   es_demo?:              boolean
   creador_id?:           string
+  /** Not a column: accounts the base confirmed with `is_ronda_manager` (`isRondaManager`). Only the group scorer sets it. */
+  manager_user_ids?:     string[]
   recorridos?:           string[] | null
   /** Handicap de juego: % del course handicap con que puntúa (`hcpPctDeRonda`). 100 salvo tarjetas de torneo. */
   hcp_pct?:              number | null
