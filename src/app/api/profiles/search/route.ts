@@ -3,6 +3,7 @@ import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { captureError } from '@/lib/error-tracking'
 import { checkRateLimit } from '@/lib/rate-limit'
+import { PROFILE_SEARCH_MIN_CHARS } from '@/lib/profile-search'
 
 export const dynamic = 'force-dynamic'
 
@@ -29,7 +30,7 @@ export async function GET(request: Request) {
   }
 
   const q = (new URL(request.url).searchParams.get('q') ?? '').trim()
-  if (q.length < 2) {
+  if (q.length < PROFILE_SEARCH_MIN_CHARS) {
     return NextResponse.json({ results: [] })
   }
 

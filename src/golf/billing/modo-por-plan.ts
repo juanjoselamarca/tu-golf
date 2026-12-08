@@ -59,6 +59,12 @@ export const MENSAJE_NETO_PRO =
 export const MENSAJE_FUNCION_PRO =
   'Esta función es del plan Pro. Revisa los planes para activarla.'
 
+/** Inviting tournament admins spends the owner's plan: the copy also fits an admin who is not the owner. */
+export const OWNER_PRO_REQUIRED_TO_INVITE_MESSAGE =
+  'Para invitar administradores, el dueño del torneo necesita el plan Pro.'
+export const OWNER_PLAN_UNVERIFIED_MESSAGE =
+  'No pudimos verificar el plan del dueño del torneo. Inténtalo de nuevo en unos segundos.'
+
 /** Copy del 503 cuando el servidor no pudo leer el plan (reintentable). */
 export const MENSAJE_PLAN_NO_VERIFICADO =
   'No pudimos verificar tu plan. Intenta de nuevo en unos segundos.'
