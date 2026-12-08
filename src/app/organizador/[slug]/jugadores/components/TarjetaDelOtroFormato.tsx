@@ -2,21 +2,24 @@ import Link from 'next/link'
 import { etiquetaDeLosHoyos } from '@/golf/torneo/dos-formatos'
 import type { VinculoDelPanel } from '@/lib/data/torneos-dos-formatos'
 
-/** «Después del Ryder» / «Antes del Padre-Hijo»: el otro torneo del evento, según el orden de la portada. */
-export function otroDelVinculo(v: VinculoDelPanel, torneoId: string) {
+/**
+ * «Después del Ryder» / «Antes del Padre-Hijo»: el otro torneo del evento, según el orden de la portada. Con este ya
+ * cerrado y el otro a continuación, «Sigue: Padre-Hijo» (lo que el organizador tiene que hacer ahora).
+ */
+export function otroDelVinculo(v: VinculoDelPanel, torneoId: string, { cerrado = false }: { cerrado?: boolean } = {}) {
   const soyElPrimero = v.primero.id === torneoId
   const este = soyElPrimero ? v.primero : v.segundo
   const otro = soyElPrimero ? v.segundo : v.primero
   return {
     otro,
-    titulo: `${soyElPrimero ? 'Después de' : 'Antes de'} ${este.name}`,
+    titulo: cerrado && soyElPrimero ? `Sigue: ${otro.name}` : `${soyElPrimero ? 'Después de' : 'Antes de'} ${este.name}`,
     bajada: `${otro.name} · ${etiquetaDeLosHoyos(otro)}`,
   }
 }
 
 /** Tarjeta del otro torneo del evento dos formatos (diseño v26): lleva a su panel. */
-export function TarjetaDelOtroFormato({ vinculo, torneoId }: { vinculo: VinculoDelPanel; torneoId: string }) {
-  const { otro, titulo, bajada } = otroDelVinculo(vinculo, torneoId)
+export function TarjetaDelOtroFormato({ vinculo, torneoId, cerrado = false }: { vinculo: VinculoDelPanel; torneoId: string; cerrado?: boolean }) {
+  const { otro, titulo, bajada } = otroDelVinculo(vinculo, torneoId, { cerrado })
   return (
     <Link
       href={`/organizador/${otro.slug}/jugadores`}
