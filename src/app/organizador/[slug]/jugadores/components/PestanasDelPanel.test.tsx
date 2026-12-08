@@ -42,14 +42,14 @@ describe('PestanasDelPanel', () => {
 
 describe('EncabezadoDelPanel', () => {
   it('vuelve a Mis torneos y muestra cancha y estado', () => {
-    render(<EncabezadoDelPanel nombre="LB Open 2026" cancha="Los Leones" status="draft" />)
+    render(<EncabezadoDelPanel nombre="LB Open 2026" cancha="Los Leones" status="draft" compartir={null} />)
     expect(screen.getByRole('link', { name: /Mis torneos/ }).getAttribute('href')).toBe('/organizador')
     expect(screen.getByRole('heading', { level: 1, name: 'LB Open 2026' })).toBeTruthy()
     expect(screen.getByText('Los Leones')).toBeTruthy()
   })
 
   it('sin cancha no pinta el chip', () => {
-    render(<EncabezadoDelPanel nombre="X" cancha={null} status="open" />)
+    render(<EncabezadoDelPanel nombre="X" cancha={null} status="open" compartir={null} />)
     expect(screen.queryByText('Cancha')).toBeNull()
   })
 })

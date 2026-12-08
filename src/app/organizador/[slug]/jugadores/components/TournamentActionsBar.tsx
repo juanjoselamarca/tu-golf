@@ -4,9 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { CSSProperties } from 'react'
 import { useTecladoAbierto } from '../hooks/useTecladoAbierto'
-import { SITE_URL } from '@/lib/site-url'
+import { buildInvitacionAlTorneoShare } from '@/golf/share/payload'
 import { VAR_AVISOS_SOBRE_BARRA } from '@/hooks/useToast'
-import { rutaDelEvento } from '@/golf/torneo/entrada-del-evento'
 
 /** Acción secundaria de la barra (Abrir inscripciones / Compartir link).
  *  Variante nav (DESIGN §5): sin relleno, borde y texto --brand-on-bg (con el
@@ -71,11 +70,12 @@ export const TEXTO_INICIAR_TORNEO = 'Revisar e iniciar'
 interface Props {
   tournamentStatus: string
   slug: string
+  tournamentName: string
   /**
-   * Slug de la portada del «Torneo dos formatos» si ya se puede compartir: «Compartir link» copia /evento/<slug>,
+   * La portada del «Torneo dos formatos» si ya se puede compartir: «Compartir link» copia /evento/<slug>,
    * el mismo link que manda el WhatsApp de la tarjeta de invitación. Sin portada, el link de inscripción del torneo.
    */
-  portadaSlug?: string | null
+  portada?: { slug: string; nombre: string } | null
   /** Jugadores APROBADOS (los que reciben tarjeta al iniciar). */
   playersCount: number
   starting: boolean
@@ -96,7 +96,7 @@ interface Props {
  *  (draft → abrir inscripciones/iniciar; open → compartir link/iniciar;
  *  in_progress → salida/scoring/cerrar; closed → reabrir/leaderboard). */
 export function TournamentActionsBar({
-  tournamentStatus, slug, portadaSlug = null, playersCount, starting, preparandoInicio, closing, opening, allRoundsClosed,
+  tournamentStatus, slug, tournamentName, portada = null, playersCount, starting, preparandoInicio, closing, opening, allRoundsClosed,
   onStart, onOpenInscriptions, onClose, onReopen, onAltura,
 }: Props) {
   const router = useRouter()
@@ -133,8 +133,8 @@ export function TournamentActionsBar({
   }, [onAltura])
 
   const handleShareLink = async () => {
-    // SITE_URL, como la tarjeta de invitación (WhatsApp, QR y copiar): el mismo link también en un preview.
-    const url = portadaSlug ? `${SITE_URL}${rutaDelEvento(portadaSlug)}` : `${SITE_URL}/torneo/${slug}/unirse`
+    // El mismo link que la tarjeta de invitación y el ícono del panel (`buildInvitacionAlTorneoShare`).
+    const url = buildInvitacionAlTorneoShare({ tournamentName, slug, portada }).url
     try {
       await navigator.clipboard.writeText(url)
       setCopied(true)
@@ -142,7 +142,7 @@ export function TournamentActionsBar({
     } catch {
       // Fallback: si clipboard falla (http inseguro / permisos), abrir el link
       // para que el organizador lo copie a mano. Nunca dejamos sin salida.
-      window.prompt(portadaSlug ? 'Copia el link del evento:' : 'Copia el link de inscripción:', url)
+      window.prompt(portada ? 'Copia el link del evento:' : 'Copia el link de inscripción:', url)
     }
   }
 

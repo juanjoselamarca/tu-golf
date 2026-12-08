@@ -56,6 +56,16 @@ export function followTournamentText(tournamentName: string): string {
   return `Mira cómo va ${tournamentName} en ${BRAND}`
 }
 
+/** Invitar a inscribirse en un torneo (el link de inscripción va después). */
+export function inviteTournamentText(tournamentName: string): string {
+  return `Te invito al torneo ${tournamentName} en ${BRAND}. Inscríbete acá:`
+}
+
+/** El torneo terminó: el link lleva a los resultados finales. */
+export function tournamentResultText(tournamentName: string): string {
+  return `Así terminó ${tournamentName} en ${BRAND}. Mira los resultados:`
+}
+
 /** Invitar a sumarse a anotar en una ronda libre ya creada. */
 export function joinRoundText(): string {
   return `Únete a mi ronda en ${BRAND}`

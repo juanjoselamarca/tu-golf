@@ -4,7 +4,8 @@ import { useCallback, useRef, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import { copyToClipboard } from '@/lib/clipboard'
 import { SITE_URL } from '@/lib/site-url'
-import { rutaDelEvento, textoParaSeguirElEvento } from '@/golf/torneo/entrada-del-evento'
+import { buildInvitacionAlTorneoShare } from '@/golf/share/payload'
+import { shareableText } from '@/golf/share/whatsapp'
 import { torneoVisiblePublicamente } from '@/golf/tournament-status'
 
 interface Props {
@@ -41,12 +42,11 @@ export function TournamentInvitationCard({ slug, codigo, tournamentName, status,
   const [joinCopied, setJoinCopied] = useState(false)
   const qrRef = useRef<HTMLDivElement>(null)
 
+  // El QR inscribe siempre en ESTE torneo; WhatsApp y el link principal, la invitación canónica (portada o inscripción).
   const joinUrl = `${SITE_URL}/torneo/${slug}/unirse`
-  const portadaUrl = portada ? `${SITE_URL}${rutaDelEvento(portada.slug)}` : null
-  const linkPrincipal = portadaUrl ?? joinUrl
-  const textoWhatsApp = portada
-    ? `${textoParaSeguirElEvento(portada.nombre)} ${portadaUrl}`
-    : `Te invito al torneo ${tournamentName ?? 'de golf'} en Golfers+. Inscríbete acá: ${joinUrl}`
+  const invitacion = buildInvitacionAlTorneoShare({ tournamentName: tournamentName ?? 'de golf', slug, portada })
+  const linkPrincipal = invitacion.url
+  const textoWhatsApp = shareableText(invitacion)
 
   const handleDownloadQR = useCallback(() => {
     const svgEl = qrRef.current?.querySelector('svg')

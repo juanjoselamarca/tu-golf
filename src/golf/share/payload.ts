@@ -21,7 +21,11 @@ import {
   anotadorDeTarjetaText,
   INVITE_TITLE,
   INVITE_TEXT,
+  inviteTournamentText,
+  tournamentResultText,
 } from './copy'
+import { rutaDelEvento, textoParaSeguirElEvento } from '@/golf/torneo/entrada-del-evento'
+import { motivoSinScores, torneoVisiblePublicamente } from '@/golf/tournament-status'
 
 /** Mi ronda (primera persona): "Jugué 82 (+10) en Los Leones". */
 export function buildRoundShare(input: {
@@ -111,4 +115,40 @@ export function buildOrganizerShare(input: { url: string }): SharePayload {
 /** Invitación general a la app (sin contexto de ronda). */
 export function buildInviteShare(input?: { url?: string }): SharePayload {
   return { title: INVITE_TITLE, text: INVITE_TEXT, url: input?.url ?? SITE_URL }
+}
+
+/**
+ * Invitar a un torneo: la portada del evento de dos formatos si ya se puede compartir (lleva a los dos torneos), si no el
+ * link de inscripción. Lo mismo dicen el WhatsApp de la tarjeta de invitación, «Compartir link» y el ícono del panel.
+ */
+export function buildInvitacionAlTorneoShare(input: {
+  tournamentName: string
+  slug: string
+  portada?: { slug: string; nombre: string } | null
+}): SharePayload {
+  const { tournamentName, slug, portada } = input
+  if (portada) return { title: portada.nombre, text: textoParaSeguirElEvento(portada.nombre), url: `${SITE_URL}${rutaDelEvento(portada.slug)}` }
+  return { title: tournamentName, text: inviteTournamentText(tournamentName), url: `${SITE_URL}/torneo/${slug}/unirse` }
+}
+
+/**
+ * Qué comparte el organizador de un torneo según su estado (FUENTE ÚNICA: el ícono del encabezado del panel, «Compartir
+ * link» de la barra y la tarjeta de invitación):
+ *   - borrador (o un estado que no se ve en público) → null: el link todavía no inscribe a nadie (LB-13);
+ *   - evento de dos formatos con portada compartible → la portada (/evento/<slug>) hasta que el torneo termina: lleva a
+ *     los dos torneos y el anotador cae directo en su tarjeta;
+ *   - inscripciones abiertas → el link de inscripción; en juego → seguirlo; cerrado → el resultado.
+ */
+export function buildTorneoDelOrganizadorShare(input: {
+  status: string
+  tournamentName: string
+  slug: string
+  portada?: { slug: string; nombre: string } | null
+}): SharePayload | null {
+  const { status, tournamentName, slug, portada } = input
+  if (!torneoVisiblePublicamente(status)) return null
+  const cerrado = motivoSinScores(status) === 'cerrado'
+  if (cerrado) return { title: tournamentName, text: tournamentResultText(tournamentName), url: `${SITE_URL}/torneo/${slug}` }
+  if (portada || motivoSinScores(status) != null) return buildInvitacionAlTorneoShare({ tournamentName, slug, portada })
+  return buildFollowTournamentShare({ tournamentName, url: `${SITE_URL}/torneo/${slug}` })
 }

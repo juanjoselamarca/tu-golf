@@ -11,7 +11,7 @@ import { VAR_AVISOS_SOBRE_BARRA } from '@/hooks/useToast'
 // LB Open (02-dic): con la portada del «Torneo dos formatos» ya compartible, «Compartir link» de la barra copiaba
 // el link de inscripción de UN torneo; el WhatsApp de la tarjeta ya mandaba la portada. Ahora ambos dicen lo mismo.
 const props = {
-  tournamentStatus: 'open', slug: 'lb-ryder', playersCount: 4, starting: false,
+  tournamentStatus: 'open', slug: 'lb-ryder', tournamentName: 'Ryder', playersCount: 4, starting: false,
   preparandoInicio: false, closing: false, opening: false, allRoundsClosed: false,
   onStart: vi.fn(), onOpenInscriptions: vi.fn(), onClose: vi.fn(), onReopen: vi.fn(),
 }
@@ -24,7 +24,7 @@ describe('TournamentActionsBar · Compartir link', () => {
   })
 
   it('con portada compartible copia el link del evento', async () => {
-    render(<TournamentActionsBar {...props} portadaSlug="lb-open" />)
+    render(<TournamentActionsBar {...props} portada={{ slug: 'lb-open', nombre: 'LB Open' }} />)
     fireEvent.click(screen.getByRole('button', { name: 'Compartir link' }))
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${SITE_URL}/evento/lb-open`))
   })
@@ -38,7 +38,7 @@ describe('TournamentActionsBar · Compartir link', () => {
   it('sin portapapeles ofrece el link del evento para copiarlo a mano', async () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) }, configurable: true })
     const prompt = vi.spyOn(window, 'prompt').mockReturnValue(null)
-    render(<TournamentActionsBar {...props} portadaSlug="lb-open" />)
+    render(<TournamentActionsBar {...props} portada={{ slug: 'lb-open', nombre: 'LB Open' }} />)
     fireEvent.click(screen.getByRole('button', { name: 'Compartir link' }))
     await waitFor(() => expect(prompt).toHaveBeenCalledWith('Copia el link del evento:', `${SITE_URL}/evento/lb-open`))
     prompt.mockRestore()
