@@ -39,7 +39,11 @@ Nuevo torneo → **«Evento de dos formatos»** → nombre «PRUEBA LB Open».
 1. Torneo 1: «PRUEBA Ryder», 10-dic, Los Leones, **Hoyos 1-9**, Match Play, Neto, Por equipos (copa) Junior / Senior.
 2. Al crearlo, el segundo arranca solo con cancha y fecha: «PRUEBA Padre-Hijo», Scramble, Neto, **Hoyos 10-18**.
 
-✅ Pasa si: los dos quedan unidos (una sola portada) y Mis Torneos muestra **una** tarjeta del evento.
+En **cada** torneo: invita a Max en **Admins** del borrador antes de tocar **Crear torneo**. Si se te pasó, queda la
+red de seguridad: en el panel del torneo, pestaña **Preparar** → **Administradores** → **Invitar administrador**.
+
+✅ Pasa si: los dos quedan unidos (una sola portada), Mis Torneos muestra **una** tarjeta del evento y en Preparar →
+Administradores de cada torneo aparecen Juanjo (Dueño) y Max.
 
 ## Etapa 1 — Inscripción
 
@@ -111,6 +115,20 @@ Golpes gross a anotar (junior / senior). «Concede» = el hoyo se da, no se anot
 
 ✅ Pasa si: cada match termina en el hoyo de la tabla con ese resultado, la copa da 4½–2½ y alguien **sin cuenta**
 (link de la portada en incógnito) ve la copa en vivo mientras se juega.
+
+### Si un match no se juega o alguien abandona
+
+Se resuelve en la tarjeta, sin botón especial:
+
+1. El anotador del match toca **«Gana el hoyo»** al lado que sigue y confirma con el segundo toque («Toca otra vez»),
+   en cada hoyo que falta.
+2. Sigue hasta que el match quede decidido: se cierra solo.
+3. Si no se jugó ningún hoyo, son 5 hoyos, dos toques cada uno: queda **5&4**.
+4. Si el anotador no está, lo hace el organizador: en la torre de **En juego**, **«Tomar la tarjeta»** y después
+   **«Anotar»**. Mismos pasos 1 a 3.
+5. Al final, **«Finalizar»**.
+
+El comité no tiene botón de WD (retiro): no lo ofrezcas.
 
 ## Etapa 4 — Paso al Padre-Hijo
 
