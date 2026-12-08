@@ -11,8 +11,9 @@
 export interface RelecturaConEspera {
   /** Empieza (o reinicia) desde el intento 0. */
   iniciar(): void
-  /** Si la serie se agotó y todavía falta leer, lee YA y sigue con las esperas. Con una espera armada, en vuelo o
-   *  terminada, nada: nunca pospone la próxima lectura. */
+  /** Si todavía falta leer y la serie se agotó, o la espera armada ya venció sin disparar (timers congelados en
+   *  segundo plano), lee YA y sigue con las esperas. Con una espera en curso, en vuelo o terminada, nada: nunca
+   *  pospone la próxima lectura. */
   rearmar(): void
   /** Cancela todo (desmontaje). */
   cancelar(): void
@@ -29,12 +30,18 @@ export function crearRelecturaConEspera(opciones: {
   let enVuelo = false
   let vivo = true
   let generacion = 0
+  // La espera armada: a qué intento corresponde y cuándo vence (reloj de pared). Con el teléfono en el bolsillo el
+  // navegador congela los timers: la espera puede estar vencida sin haber disparado.
+  let intentoArmado = 0
+  let venceEn = 0
 
   /** `msForzado`: espera fija para este intento (0 = ya); los siguientes siguen con `espera`. */
   const programar = (intento: number, msForzado?: number) => {
     const ms = msForzado ?? opciones.espera(intento)
     if (ms == null) return // agotada: queda `pendiente` para que `rearmar` la reviva
     const gen = generacion
+    intentoArmado = intento
+    venceEn = Date.now() + ms
     timer = setTimeout(async () => {
       timer = null
       if (!vivo || gen !== generacion) return
@@ -66,7 +73,15 @@ export function crearRelecturaConEspera(opciones: {
   return {
     iniciar: reiniciar,
     rearmar() {
-      if (!vivo || !pendiente || enVuelo || timer) return
+      if (!vivo || !pendiente || enVuelo) return
+      if (timer) {
+        // Espera en curso: nunca se pospone. Si ya venció sin disparar (timers congelados en segundo plano), lee ya.
+        if (Date.now() < venceEn) return
+        clearTimeout(timer); timer = null
+        generacion += 1
+        programar(intentoArmado, 0)
+        return
+      }
       // Agotada: lee ya; si vuelve a fallar por señal, sigue con la espera del intento 1.
       generacion += 1
       programar(0, 0)
