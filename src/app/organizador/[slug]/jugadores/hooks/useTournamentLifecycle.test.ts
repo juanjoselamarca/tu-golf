@@ -60,7 +60,8 @@ const pushMock = vi.fn()
 vi.mock('@/lib/supabase', () => ({
   createClient: () => makeSupabase(recorded),
 }))
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: pushMock }) }))
+const replaceMock = vi.fn()
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: pushMock, replace: replaceMock }) }))
 const { confirmMock, showErrorMock } = vi.hoisted(() => ({
   confirmMock: vi.fn(async (_o: { description: string }) => true),
   showErrorMock: vi.fn(),
@@ -146,6 +147,7 @@ describe.skip('useTournamentLifecycle.handleStartTournament — productor de equ
   beforeEach(() => {
     recorded.inserts = {}
     pushMock.mockClear()
+    replaceMock.mockClear()
     vi.spyOn(window, 'confirm').mockReturnValue(true)
   })
 
@@ -258,6 +260,7 @@ describe.skip('useTournamentLifecycle.handleStartTournament — validación de t
   beforeEach(() => {
     recorded.inserts = {}
     pushMock.mockClear()
+    replaceMock.mockClear()
     vi.spyOn(window, 'confirm').mockReturnValue(true)
   })
 
@@ -309,6 +312,7 @@ describe.skip('useTournamentLifecycle.handleStartTournament — validación de t
     // Bloqueo limpio: no se tocó el estado del torneo ni se navegó.
     expect(args.setTournamentStatus).not.toHaveBeenCalled()
     expect(pushMock).not.toHaveBeenCalled()
+    expect(replaceMock).not.toHaveBeenCalled()
   })
 
   it('grupo vacío (0) se ignora: no bloquea si los demás están bien', async () => {
@@ -454,6 +458,7 @@ describe('useTournamentLifecycle — confirmación con jugadores sin índice', (
     confirmMock.mockReset().mockResolvedValue(true)
     showErrorMock.mockReset()
     pushMock.mockReset()
+    replaceMock.mockReset()
     vi.stubGlobal('fetch', fetchMock)
   })
 
@@ -473,7 +478,7 @@ describe('useTournamentLifecycle — confirmación con jugadores sin índice', (
     )
     expect(posts()).toHaveLength(1)
     expect(vistosDel(0)).toEqual(['p2'])
-    expect(pushMock).toHaveBeenCalledWith('/organizador/test/scoring')
+    expect(replaceMock).toHaveBeenCalledWith('/organizador/test/jugadores?paso=en_juego')
   })
 
   it('desde la hoja «Iniciar torneo» que ya nombró a los sin índice → sin segundo modal', async () => {
@@ -484,7 +489,7 @@ describe('useTournamentLifecycle — confirmación con jugadores sin índice', (
     await act(async () => { await result.current.handleStartTournament(['p2']) })
     expect(confirmMock).not.toHaveBeenCalled()
     expect(vistosDel(0)).toEqual(['p2'])
-    expect(pushMock).toHaveBeenCalledWith('/organizador/test/scoring')
+    expect(replaceMock).toHaveBeenCalledWith('/organizador/test/jugadores?paso=en_juego')
   })
 
   it('desde la hoja sin modal: la hoja NO se cierra (muestra «Iniciando…»; al iniciar se cierra sola)', async () => {
@@ -566,7 +571,7 @@ describe('useTournamentLifecycle — confirmación con jugadores sin índice', (
     expect(vistosDel(0)).toEqual([])
     expect(vistosDel(1)).toEqual(['p9'])
     expect(showErrorMock).not.toHaveBeenCalled()
-    expect(pushMock).toHaveBeenCalledWith('/organizador/test/scoring')
+    expect(replaceMock).toHaveBeenCalledWith('/organizador/test/jugadores?paso=en_juego')
   })
 
   it('tras el 409 el organizador cancela → no hay segundo POST', async () => {
@@ -578,6 +583,7 @@ describe('useTournamentLifecycle — confirmación con jugadores sin índice', (
     await act(async () => { await result.current.handleStartTournament() })
     expect(posts()).toHaveLength(1)
     expect(pushMock).not.toHaveBeenCalled()
+    expect(replaceMock).not.toHaveBeenCalled()
     expect(result.current.starting).toBe(false)
   })
 

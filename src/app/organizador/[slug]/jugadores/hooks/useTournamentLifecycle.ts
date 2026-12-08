@@ -14,6 +14,11 @@ import {
   type JugadorSinIndice,
 } from '@/lib/data/tournaments/motivo-para-no-iniciar'
 import { inscritoAprobado } from '@/golf/tournament-status'
+import { rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
+import type { PestanaDelPanel } from './usePestanaDelPanel'
+
+/** Donde aterriza el organizador tras iniciar el torneo. */
+export const PESTANA_AL_INICIAR: PestanaDelPanel = 'en_juego'
 
 /** Tope de vueltas confirmar → 409: la lista de sin índice no puede cambiar sin fin. */
 const MAX_CONFIRMACIONES_DE_INICIO = 3
@@ -274,7 +279,9 @@ export function useTournamentLifecycle({
         // Se inició después de su última fecha: el servidor la corrió a hoy.
         const movida = typeof data.fechaMovidaA === 'string' ? ' Movimos la fecha del torneo a hoy.' : ''
         showSuccess('Torneo iniciado', `Las rondas fueron creadas. Los jugadores ya pueden cargar scores.${movida}`)
-        router.push(`/organizador/${tournament.slug}/scoring`)
+        // Al panel, en «En juego» (la torre de control), no al scoring: es donde el organizador sigue el torneo.
+        // `replace`: «atrás» no vuelve al panel antes de iniciar.
+        router.replace(rutaPanelDelTorneo(tournament.slug, PESTANA_AL_INICIAR))
         return
       }
       showError('No se pudo iniciar', 'La lista de jugadores cambió mientras confirmabas. Recarga la página e intenta de nuevo.')
