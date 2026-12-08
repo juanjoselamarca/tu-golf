@@ -30,7 +30,7 @@ import {
   type PlayerForCourseHcp,
 } from '@/golf/core/compute-player-course-hcp'
 import type { LegacyHcpContext } from '@/golf/leaderboard/types'
-import { hoyosDeLaRonda, mitadJugada } from '@/golf/core/hoyos-jugados'
+import { mitadQueSeJuega } from '@/golf/core/hoyos-jugados'
 import type { HoyoDeSalidaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
 
 /**
@@ -109,7 +109,7 @@ export function handicapsDeEquipoDelGrupo(args: {
   const { formato, members, handicap } = args
   const { ctx, parTotal, holeCount, parDe18Hoyos, hoyoInicio } = args.contexto
   const torneo = { tees: ctx.tees, courses: ctx.course }
-  const mitad = mitadJugada(hoyosDeLaRonda(hoyoInicio, holeCount)) ?? 'front'
+  const mitad = mitadQueSeJuega(hoyoInicio, holeCount)
   const equipoEn = (par: number, hoyos: number) =>
     handicapDeEquipo(
       formato,

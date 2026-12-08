@@ -19,6 +19,7 @@ import { generarCodigoDeRonda, guardarCongeladoDelSkins, nombreDeCanchaDeRonda, 
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { DETALLE_DEMASIADOS_EQUIPOS_DE_CLUB, validarNuevaRonda } from '@/golf/ronda-libre/validar-nueva-ronda'
 import { NOMBRE_EQUIPO_MAX, nombreVisibleDeEquipo } from '@/golf/ronda-libre/nombre-de-equipo'
+import { MENSAJE_SALIDA_DE_MEDIA_RONDA, salidaValidaDeLaRonda } from '@/golf/ronda-libre/forma-de-la-ronda'
 import {
   MAX_EQUIPOS_DE_CLUB,
   OPCIONES_QUIEN_ANOTA,
@@ -98,6 +99,9 @@ const createSchema = z.object({
   equipos_de_club: equiposDeClubSchema.optional(),
   /** Timba libre y Skins: config del juego (`validarJuegoPersonalizado` / `validarConfigSkins`). Solo en esos formatos. */
   reglas_juego: z.unknown().optional(),
+}).refine(b => salidaValidaDeLaRonda(b.holes, b.hoyo_inicio, b.recorridos), {
+  message: MENSAJE_SALIDA_DE_MEDIA_RONDA,
+  path: ['hoyo_inicio'],
 })
 
 export async function POST(req: NextRequest) {

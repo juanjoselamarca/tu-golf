@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Ronda de 9 hoyos por el 10 (la vuelta): el course handicap se mide con el CR/slope de la VUELTA y el par de los
  * hoyos 10-18, no con los de la ida. Antes `resolverCourseData` usaba siempre los de la ida, así que una ronda neta
@@ -39,7 +40,10 @@ function supa(tee: unknown): SupabaseClient {
   } as unknown as SupabaseClient
 }
 
-beforeEach(() => captureError.mockClear())
+beforeEach(() => {
+  captureError.mockClear()
+  vi.unstubAllGlobals()
+})
 
 describe('resolverCourseData — ronda de 9 por el 10 se mide con la vuelta', () => {
   it('por el 10: CR/slope de la vuelta (37.3/147) y par de los hoyos 10-18', async () => {
@@ -60,6 +64,12 @@ describe('resolverCourseData — ronda de 9 por el 10 se mide con la vuelta', ()
     const sin = await resolverCourseData(supa(NEGRAS), 'leones', 'negras', 9, 72, null)
     const conUno = await resolverCourseData(supa(NEGRAS), 'leones', 'negras', 9, 72, null, { hoyoInicio: 1 })
     expect(sin).toEqual(conUno)
+  })
+
+  it('salida en el 5 (9 hoyos que cruzan de nueve): ratings Y par de la ida, nunca el par de los hoyos 5-13', async () => {
+    // Par de 5-13 en Los Leones = 35; el de la ida = 36. Mezclarlos movía el CH un golpe.
+    const cd = await resolverCourseData(supa(NEGRAS), 'leones', 'negras', 9, 72, null, { hoyoInicio: 5 })
+    expect(cd).toEqual({ slope: 137, courseRating: 37.8, par: 36, is9Hole: true })
   })
 
   it('18 hoyos: hoyoInicio no cambia nada (rating y slope de 18)', async () => {
@@ -84,6 +94,32 @@ describe('resolverCourseData — tee sin rating de 9 publicado (dorado): se apro
     // La ida es otro dato faltante: se avisa aparte.
     await resolverCourseData(supa(DORADO), 'leones-aviso', 'dorado', 9, 72, null, { hoyoInicio: 1 })
     expect(captureError).toHaveBeenCalledTimes(2)
+  })
+
+  it('en el navegador no avisa (cada carga del scorer escribía en error_logs): solo el servidor', async () => {
+    vi.stubGlobal('window', {})
+    const cd = await resolverCourseData(supa(DORADO), 'leones-navegador', 'dorado', 9, 72, null, { hoyoInicio: 10 })
+    expect(cd).toMatchObject({ slope: 121, is9Hole: true })
+    expect(captureError).not.toHaveBeenCalled()
+  })
+
+  it('sin tee en el catálogo, el eslabón `courses` también aproxima: avisa', async () => {
+    const cd = await resolverCourseData(supa(null), 'leones-courses', 'manual', 9, 72, null, { hoyoInicio: 10 })
+    // CR 73.3 de la cancha en escala de 9 (÷2), slope 136, par de la vuelta.
+    expect(cd).toEqual({ slope: 136, courseRating: 36.65, par: 36, is9Hole: true })
+    expect(captureError).toHaveBeenCalledTimes(1)
+    expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({
+      meta: expect.objectContaining({ courseId: 'leones-courses', tee: 'manual', mitad: 'back', fuente: 'courses' }),
+    }))
+  })
+
+  it('un back_course_rating = 0 es «no publicado»: aproxima con el tee (CR18/2, slope de la vuelta) y avisa', async () => {
+    const cd = await resolverCourseData(supa({ ...NEGRAS, back_course_rating: 0 }), 'leones-cero', 'negras', 9, 72, null, { hoyoInicio: 10 })
+    expect(cd).toEqual({ slope: 147, courseRating: 37.55, par: 36, is9Hole: true })
+    expect(captureError).toHaveBeenCalledTimes(1)
+    expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({
+      meta: expect.objectContaining({ courseId: 'leones-cero', mitad: 'back', fuente: 'tee' }),
+    }))
   })
 
   it('con el rating de 9 publicado no avisa', async () => {
