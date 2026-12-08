@@ -265,3 +265,20 @@ describe('MarcadorDeLaCopa: la leyenda nunca pasa de dos líneas (Fable 3ª vuel
   })
 })
 
+
+describe('CopaRyder: legible al sol (DESIGN.md §4, qa-design 8-dic)', () => {
+  // Piso absoluto 13 px y sin el caption «11 px uppercase tracking»: «Si terminara ahora», «quedan 3»,
+  // «Falta cerrar la tarjeta» y «Capitanes · vale 2» van a 13 px en oración.
+  it('ningún texto de la lista ni del marcador baja de 13 px ni va en mayúsculas con tracking ancho', () => {
+    const conValor: CopaEnVivo = { ...copa, matches: [ruizCorrea, { ...perezRoss, valor: 2, capitanes: true }] }
+    const { container } = render(<CopaRyder copa={conValor} />)
+    expect(screen.getByText('Capitanes · vale 2')).toBeTruthy()
+    const malos: string[] = []
+    container.querySelectorAll<HTMLElement>('[style]').forEach((el) => {
+      const px = parseFloat(el.style.fontSize)
+      if (!Number.isNaN(px) && px < 13) malos.push(`${px}px «${el.textContent?.slice(0, 30)}»`)
+      if (el.style.textTransform === 'uppercase' && parseFloat(el.style.letterSpacing) > 0.04) malos.push(`uppercase ${el.style.letterSpacing} «${el.textContent?.slice(0, 30)}»`)
+    })
+    expect(malos).toEqual([])
+  })
+})
