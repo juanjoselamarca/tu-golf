@@ -23,6 +23,8 @@ import { useTorneoEnVivo, INTERVALO_TORNEO_S } from './use-live-scores'
 import type { TorneoEnVivo } from '@/lib/data/tournaments/en-vivo'
 import LiveHeader from './LiveHeader'
 import { CabeceraDelEvento } from '@/components/torneo/CabeceraDelEvento'
+import { SiguientePasoDelAnotador } from './SiguientePasoDelAnotador'
+import type { SiguientePasoDelAnotador as SiguientePasoDelAnotadorTipo } from '@/lib/torneo/siguiente-del-anotador'
 import type { EventoDelEnVivo } from '@/golf/torneo/dos-formatos'
 import { progresoDelEnVivo, quedaAlguienEnCancha } from './progreso-en-vivo'
 import { matchDeCopaTerminado } from '@/golf/formats/copa-match-play'
@@ -72,6 +74,8 @@ export interface LiveViewProps {
    * entre sus dos torneos, sin la tarjeta del torneo, el progreso ni el Modo TV. null/undefined = en vivo normal.
    */
   evento?: EventoDelEnVivo | null
+  /** En un evento, la siguiente tarjeta de quien anota o «Volver al evento» (`siguientePasoDelAnotador`). */
+  siguientePaso?: SiguientePasoDelAnotadorTipo | null
 }
 
 export default function LiveView({
@@ -89,6 +93,7 @@ export default function LiveView({
   matchAbierto = null,
   tarjetaDelMatch = null,
   evento = null,
+  siguientePaso = null,
 }: LiveViewProps) {
   const [selectedRound, setSelectedRound] = useState<LiveTabValue>('cumulative')
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null)
@@ -193,7 +198,7 @@ export default function LiveView({
     }
     if (format === 'match_play') {
       // Match play por grupos (Ryder del LB Open): la copa con sus matches reales.
-      if (data.copa) return <CopaRyder copa={data.copa} audiencia={audiencia} matchInicial={matchAbierto} tarjetaDelMatch={tarjetaDelMatch} />
+      if (data.copa) return <CopaRyder copa={data.copa} audiencia={audiencia} matchInicial={matchAbierto} tarjetaDelMatch={tarjetaDelMatch} llevarAlMatch={!siguientePaso || siguientePaso.tipo === 'volver'} />
       const bracketMode = tournament.bracket_mode || 'one_vs_one'
       if (bracketMode === 'one_vs_one') {
         return <MatchPlayHeadToHead matches={filteredMatches} />
@@ -202,7 +207,7 @@ export default function LiveView({
     }
     // Fallback defensivo: torneos viejos sin formato definido se renderizan como stroke_play gross.
     return <IndividualLeaderboard players={filteredPlayers} format="stroke_play" modo="gross" holeCount={tournament.hole_count} posiciones={posicionesJugadores} />
-  }, [tournament, filteredPlayers, filteredTeams, filteredMatches, equiposFallaDesde, data.copa, audiencia, matchAbierto, tarjetaDelMatch, data.tournament.vista, posicionesJugadores, posicionesEquipos])
+  }, [tournament, filteredPlayers, filteredTeams, filteredMatches, equiposFallaDesde, data.copa, audiencia, matchAbierto, tarjetaDelMatch, siguientePaso, data.tournament.vista, posicionesJugadores, posicionesEquipos])
 
   // Aviso de tabla de equipos no disponible / desactualizada: en la vista normal Y en
   // modo TV (las dos ramas: sin tabla previa, o con la última buena y su hora).
@@ -255,7 +260,10 @@ export default function LiveView({
       }}
     >
       {evento ? (
-        <CabeceraDelEvento evento={evento} enVivo={isLive} lastUpdate={lastUpdate} />
+        <>
+          <CabeceraDelEvento evento={evento} enVivo={isLive} lastUpdate={lastUpdate} />
+          {siguientePaso && <SiguientePasoDelAnotador paso={siguientePaso} />}
+        </>
       ) : (
         <LiveHeader
           tournament={tournament}

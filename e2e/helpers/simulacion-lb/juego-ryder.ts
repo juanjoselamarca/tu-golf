@@ -155,7 +155,7 @@ export async function jugarMatch(browser: Browser, b: Bitacora, ev: Evento, k: n
       }
       if (t.correccion && h + 1 === t.correccion.hoyo + 1) {
         // Se da cuenta en el hoyo siguiente: vuelve, corrige y sigue.
-        await tocar(p.getByRole('button', { name: /Anterior/ }).first(), cont)
+        await tocar(p.getByRole('button', { name: /anterior/i }).first(), cont)
         await p.waitForTimeout(500)
         await anotarGolpes(tarjetaDe(p, nJ), t.junior[t.correccion.hoyo - 1] as number, PAR_LEONES[t.correccion.hoyo - 1], cont, t.correccion.mal)
         await foto(p, `${fotoBase}-correccion-h${t.correccion.hoyo}`)

@@ -147,6 +147,11 @@
   --status-warn-fg:     #b45309;
   --status-warn-bg:     rgba(217, 119, 6, 0.14);
   --status-warn-border: rgba(217, 119, 6, 0.45);
+  /* Aviso sólido (círculo del ícono de guardado del scorer en aviso, v26 SinSenal): el dorado de --brand-hover, que
+     no cambia con el tema. Ícono blanco 3,76:1 sobre el círculo; el círculo sobre --bg-surface 3,77:1 en claro y
+     ~4,5:1 en oscuro (WCAG 1.4.11, ≥3:1). Uno solo en :root: el bloque oscuro lo hereda. */
+  --aviso-solido:       var(--brand-hover);
+  --on-aviso-solido:    #ffffff;
   /* Error de formulario (texto de ayuda + borde). No usar --double: es color
      de score (espejo de GARMIN_COLORS) y en oscuro no llega a 4.5:1. */
   --error-fg:     #b91c1c;
