@@ -8,8 +8,8 @@
 --     usuario inexistente → 22023; nadie da ni quita un rol con más permisos que el suyo (rol_superior); tope 4
 --     contando al dueño (tope_admins), y un miembro que ya está no suma; en un evento, el hermano lleno también frena;
 --   · en un evento de torneos_dos_formatos, invitar y quitar escriben en los dos torneos y exigen members.manage en ambos;
---   · vincular (o cambiar un torneo del vínculo) une los miembros (en conflicto gana torneo_primero); desvincular no
---     quita a nadie;
+--   · vincular (o cambiar un torneo del vínculo) une los miembros (en conflicto gana torneo_primero) si la unión cabe
+--     en el tope (3 pasa, 4 → 23514 tope_admins); desvincular no quita a nadie;
 --   · organizer_id: un cliente no lo cambia (ni el dueño); postgres sí;
 --   · backfill (el statement que la CLI guardó en supabase_migrations.schema_migrations al aplicar la migración, no
 --     una copia): colaboradores de un borrador creado → admin del torneo y de su hermano; idempotente; el dueño no entra.
@@ -277,9 +277,19 @@ INSERT INTO public.tournament_members (tournament_id, user_id, role) VALUES
   ('b9100000-0000-4000-8000-000000000004', 'a9100000-0000-4000-8000-000000000008', 'admin'),
   ('b9100000-0000-4000-8000-000000000004', 'a9100000-0000-4000-8000-000000000007', 'lector'),
   ('b9100000-0000-4000-8000-000000000005', 'a9100000-0000-4000-8000-000000000009', 'admin'),
-  ('b9100000-0000-4000-8000-000000000005', 'a9100000-0000-4000-8000-000000000007', 'admin');
+  ('b9100000-0000-4000-8000-000000000005', 'a9100000-0000-4000-8000-000000000007', 'admin'),
+  ('b9100000-0000-4000-8000-000000000005', 'a9100000-0000-4000-8000-000000000003', 'admin');
 SET LOCAL ROLE authenticated;
 SELECT pg_temp.como('a9100000-0000-4000-8000-000000000001');
+-- Unión de 4 (07, 08, 09, 03): no se vincula.
+SELECT pg_temp.debe_fallar($q$INSERT INTO public.torneos_dos_formatos (slug, nombre, organizer_id, torneo_primero, torneo_segundo)
+  VALUES ('miembros-evento-45', 'Evento 45', 'a9100000-0000-4000-8000-000000000001', 'b9100000-0000-4000-8000-000000000004',
+          'b9100000-0000-4000-8000-000000000005')$q$, '23514', 'tope_admins', 'vincular con una unión de 4 miembros');
+RESET ROLE;
+DELETE FROM public.tournament_members
+WHERE tournament_id = 'b9100000-0000-4000-8000-000000000005' AND user_id = 'a9100000-0000-4000-8000-000000000003';
+SET LOCAL ROLE authenticated;
+-- Unión de 3: se vincula.
 INSERT INTO public.torneos_dos_formatos (slug, nombre, organizer_id, torneo_primero, torneo_segundo) VALUES
   ('miembros-evento-45', 'Evento 45', 'a9100000-0000-4000-8000-000000000001', 'b9100000-0000-4000-8000-000000000004', 'b9100000-0000-4000-8000-000000000005');
 DO $$ BEGIN
@@ -298,6 +308,9 @@ DO $$ BEGIN
   END IF;
   RAISE NOTICE 'OK cambiar un torneo del vínculo une los miembros';
 END $$;
+-- T3 → T2 (02:admin): la unión sería 4.
+SELECT pg_temp.debe_fallar($q$UPDATE public.torneos_dos_formatos SET torneo_segundo = 'b9100000-0000-4000-8000-000000000002'
+  WHERE slug = 'miembros-evento-45'$q$, '23514', 'tope_admins', 'cambiar el vínculo a una unión de 4 miembros');
 
 -- ── organizer_id: postgres sí lo cambia ──────────────────────────────────────────────────────────────────────
 RESET ROLE;
