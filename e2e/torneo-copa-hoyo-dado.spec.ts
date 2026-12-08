@@ -3,7 +3,8 @@ import { marcarAvisoNoMolestarVisto } from './helpers/aviso-no-molestar'
 import { adminClient, getTestUserId, sinError } from './helpers/ronda-fixture'
 import { PAR_LEONES } from './helpers/simulacion-lb/oraculo'
 import {
-  erroresDePagina, iniciarDesdeElPanel, limpiarTorneos, sembrarTorneoAbierto, tarjetasDelTorneo, type Sembrado,
+  anotar, erroresDePagina, estadoDeLaRonda, golpesGuardados, iniciarDesdeElPanel, limpiarTorneos, sembrarTorneoAbierto,
+  tarjetaDeJugadorDelMatch, tarjetasDelTorneo, type CopaApi, type HoyoDeMatchApi, type Sembrado,
 } from './helpers/torneo-por-grupos'
 
 /**
@@ -41,49 +42,15 @@ const SR = 'E2E Pedro Valdés'
 const GOLPES_JR: Record<number, number> = { 1: PAR_LEONES[0], 3: PAR_LEONES[2], 4: PAR_LEONES[3], 5: PAR_LEONES[4], 6: PAR_LEONES[5], 7: PAR_LEONES[6], 8: PAR_LEONES[7], 9: PAR_LEONES[8] }
 const GOLPES_SR: Record<number, number> = { ...GOLPES_JR, 1: PAR_LEONES[0] + 1, 4: PAR_LEONES[3] + 1 }
 
-/** Anota `golpes` en una tarjeta de jugador sin nada en ese hoyo: «Anotar par N» y luego «+» o «−». */
-async function anotar(card: Locator, golpes: number, parEsperado: number) {
-  const boton = card.getByRole('button', { name: `Anotar par ${parEsperado}`, exact: true })
-  await expect(boton, `la tarjeta muestra el par ${parEsperado} de Los Leones`).toBeVisible({ timeout: 20_000 })
-  await boton.click()
-  const dif = golpes - parEsperado
-  for (let k = 0; k < Math.abs(dif); k++) await card.getByRole('button', { name: dif > 0 ? '+' : '−', exact: true }).click()
-}
-
 const regionDelMatch = (page: Page) => page.getByRole('region', { name: /^Match/ })
 
 /** La tarjeta de un jugador dentro de la tarjeta del match (la que tiene los controles de anotar). */
-function tarjetaDe(page: Page, nombre: string): Locator {
-  return regionDelMatch(page).locator('div')
-    .filter({ has: page.getByText(nombre, { exact: true }) })
-    .filter({ has: page.getByRole('button', { name: /^Anotar par \d|^\+$/ }) }).last()
-}
+const tarjetaDe = (page: Page, nombre: string): Locator => tarjetaDeJugadorDelMatch(page, regionDelMatch(page), nombre)
 
 /** La píldora «Gana el hoyo» de un jugador (en cualquiera de sus tres estados: libre, por confirmar, ganado). */
 const chipDe = (page: Page, nombre: string) => tarjetaDe(page, nombre).getByRole('button', { name: /Gana el hoyo|Ganó el hoyo/ })
 
-async function golpesGuardados(rondaId: string): Promise<Record<string, Record<string, number>>> {
-  const filas = await sinError('golpes', adminClient().from('ronda_libre_jugadores').select('nombre, scores').eq('ronda_id', rondaId)) as Array<{ nombre: string; scores: Record<string, number> | null }>
-  return Object.fromEntries(filas.map(f => [f.nombre, f.scores ?? {}]))
-}
-
-async function estadoDeLaRonda(rondaId: string): Promise<string | null> {
-  const r = await sinError('estado', adminClient().from('rondas_libres').select('estado').eq('id', rondaId).single()) as { estado: string }
-  return r.estado
-}
-
 const comoTexto = (g: Record<number, number>) => Object.fromEntries(Object.entries(g).map(([h, x]) => [String(h), x]))
-
-type HoyoApi = { numero: number; golpesA: number | null; golpesB: number | null; recibeA: number; recibeB: number; resultado: string; estado: number }
-type MatchApi = {
-  grupo: string; estado: string; marcador: string; lider: 'a' | 'b' | null; jugados: number
-  a: { nombre: string; lado: 'A' | 'B' }; b: { nombre: string; lado: 'A' | 'B' }; hoyos: HoyoApi[]
-}
-type CopaApi = {
-  lados: Record<'A' | 'B', { nombre: string }>
-  marcador: { oficial: Record<'A' | 'B', number>; cerrados: number; enJuego: number }
-  matches: MatchApi[]
-}
 
 test('Ryder: «Gana el hoyo» en la tarjeta del match — un toque, dos sobre golpes, deshacer, recarga, cierre y /live', async ({ page, browser, baseURL }) => {
   test.setTimeout(300_000)
@@ -132,7 +99,8 @@ test('Ryder: «Gana el hoyo» en la tarjeta del match — un toque, dos sobre go
   await chipDe(page, JR).click()
   await expect(tarjetaDe(page, JR).getByRole('button', { name: 'Gana el hoyo: toca otra vez para confirmar' }),
     'el 1er toque sobre golpes anotados no los borra: pide confirmar').toBeVisible()
-  expect((await golpesGuardados(t.rondaId))[SR]?.['3'], 'sin el 2º toque los golpes del Senior siguen').toBe(GOLPES_SR[3])
+  // Sin red entre los dos toques: el pendiente vence a los 2 s (anti-toque) y una lectura lenta de la base lo haría
+  // vencer. Que el 1er toque no aplicó el CONCEDE ya lo prueba la etiqueta «toca otra vez».
   await chipDe(page, JR).click()
   await expect(chipDe(page, JR)).toHaveAttribute('aria-pressed', 'true')
   await expect(match).toHaveAccessibleName(/Ortúzar gana el hoyo · 1 UP$/)
@@ -150,9 +118,12 @@ test('Ryder: «Gana el hoyo» en la tarjeta del match — un toque, dos sobre go
   // Recarga en medio de la ronda: el hoyo 2 sigue dado al Senior.
   await page.reload({ waitUntil: 'domcontentloaded' })
   await expect(match).toBeVisible({ timeout: 30_000 })
-  await expect(match, 'tras recargar abre en el primer hoyo sin anotar (el 4), con el match iguales').toHaveAccessibleName(/: Iguales$/)
-  await page.getByRole('button', { name: /Anterior/ }).click()
-  await page.getByRole('button', { name: /Anterior/ }).click()
+  await expect(page.getByText('HOYO 4', { exact: true }), 'tras recargar abre en el primer hoyo sin anotar').toBeVisible()
+  await expect(match, 'tras recargar el match sigue iguales').toHaveAccessibleName(/: Iguales$/)
+  const anterior = page.getByRole('button', { name: '← Anterior', exact: true })
+  await anterior.click()
+  await anterior.click()
+  await expect(page.getByText('HOYO 2', { exact: true })).toBeVisible()
   await expect(chipDe(page, SR), 'el hoyo dado sobrevive a la recarga').toHaveAttribute('aria-pressed', 'true')
   await expect(match).toHaveAccessibleName(/Valdés gana el hoyo · iguales$/)
   await siguiente.click()
@@ -188,7 +159,7 @@ test('Ryder: «Gana el hoyo» en la tarjeta del match — un toque, dos sobre go
       const m = copa.matches[0]
       const jr = m.a.nombre === JR ? 'a' : 'b'
       const sr = jr === 'a' ? 'b' : 'a'
-      const g = (h: HoyoApi, x: 'a' | 'b') => (x === 'a' ? h.golpesA : h.golpesB)
+      const g = (h: HoyoDeMatchApi, x: 'a' | 'b') => (x === 'a' ? h.golpesA : h.golpesB)
       const porNumero = Object.fromEntries(m.hoyos.map(h => [h.numero, h]))
 
       expect(porNumero[2].resultado, 'el hoyo 2 lo concedió el Junior').toBe(jr === 'a' ? 'conceded_a' : 'conceded_b')

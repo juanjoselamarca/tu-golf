@@ -3,7 +3,8 @@ import { marcarAvisoNoMolestarVisto } from './helpers/aviso-no-molestar'
 import { adminClient, getTestUserId, sinError } from './helpers/ronda-fixture'
 import { PAR_LEONES } from './helpers/simulacion-lb/oraculo'
 import {
-  erroresDePagina, iniciarDesdeElPanel, limpiarTorneos, sembrarTorneoAbierto, tarjetasDelTorneo, type Sembrado,
+  anotar, erroresDePagina, estadoDeLaRonda, iniciarDesdeElPanel, limpiarTorneos, sembrarTorneoAbierto, tarjetasDelTorneo,
+  type Sembrado,
 } from './helpers/torneo-por-grupos'
 
 /**
@@ -41,20 +42,6 @@ const suma = (g: number[]) => g.reduce((a, b) => a + b, 0)
 
 /** La tarjeta de una pareja (diseño v26, id `tarjeta-del-hoyo-<equipo>`) en la pantalla de la salida. */
 const tarjetaDe = (page: Page, pareja: string): Locator => page.locator('[id^="tarjeta-del-hoyo-"]').filter({ hasText: pareja })
-
-/** Anota `golpes` en una tarjeta sin nada en ese hoyo: «Anotar par N» y luego «+» o «−». */
-async function anotar(card: Locator, golpes: number, parEsperado: number) {
-  const boton = card.getByRole('button', { name: `Anotar par ${parEsperado}`, exact: true })
-  await expect(boton, `la tarjeta muestra el par ${parEsperado} de Los Leones`).toBeVisible({ timeout: 20_000 })
-  await boton.click()
-  const dif = golpes - parEsperado
-  for (let k = 0; k < Math.abs(dif); k++) await card.getByRole('button', { name: dif > 0 ? '+' : '−', exact: true }).click()
-}
-
-async function estadoDeLaRonda(rondaId: string): Promise<string | null> {
-  const r = await sinError('estado', adminClient().from('rondas_libres').select('estado').eq('id', rondaId).single()) as { estado: string }
-  return r.estado
-}
 
 async function golpesDeLaPareja(rondaId: string): Promise<Record<string, Record<string, number>>> {
   const eq = await sinError('pareja', adminClient().from('ronda_equipos').select('nombre, scores').eq('ronda_id', rondaId)) as Array<{ nombre: string; scores: Record<string, number> | null }>
