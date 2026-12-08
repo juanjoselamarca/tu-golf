@@ -11,7 +11,7 @@ import { inscritoAprobado } from '@/golf/tournament-status'
 import { isMatchPlayFormat, isTeamFormat } from '@/golf/formats'
 import { esCopaPorEquipos } from '@/golf/torneo/copa-por-equipos'
 import { cuantasSalidas, unidadDelGrupo } from '@/golf/torneo/salidas'
-import { motivoTamanoDeEquipo } from '@/golf/torneo/gestion-en-juego'
+import { motivoTamanoDeEquipo, tamanoDeEquipoConfigurado } from '@/golf/torneo/gestion-en-juego'
 import type { InscritoConIndice } from '@/golf/core/compute-player-course-hcp'
 import {
   avisoSinIndice,
@@ -137,7 +137,7 @@ export function listaDeChequeoDeInicio({
   })
 
   // Matches (match play) o equipos (formatos de equipo): el mismo predicado que el motivo, con el mismo filtro.
-  const motivoArmado = esMatch ? motivoGruposDeMatchPlay(format, grupos) : esEquipo ? motivoTamanoDeEquipo(format, grupos) : null
+  const motivoArmado = esMatch ? motivoGruposDeMatchPlay(format, grupos) : esEquipo ? motivoTamanoDeEquipo(format, grupos, tamanoDeEquipoConfigurado(teamConfig)) : null
   if (esMatch || esEquipo) {
     const n = conJugadores.length
     const nombre = esMatch ? ['match completo', 'matches completos'] : ['equipo completo', 'equipos completos']

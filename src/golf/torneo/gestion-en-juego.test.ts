@@ -8,6 +8,7 @@ import {
   handicapDeEquipoCalculable,
   motivoParaNoColocar,
   motivoTamanoDeEquipo,
+  tamanoDeEquipoConfigurado,
   mensajeDeMotivo,
   esCodigoMotivoColocar,
   politicaDeColocar,
@@ -102,6 +103,18 @@ describe('equipoIncompleto (D5, D7, D14) / motivoTamanoDeEquipo', () => {
     )
     expect(motivoTamanoDeEquipo('scramble', [g('Equipo 5', 5)])).toMatch(/2 a 4 jugadores/)
     expect(motivoTamanoDeEquipo('stroke_play', [g('A', 7)])).toBeNull()
+  })
+  it('scramble de parejas (size 2): un grupo de 3 bloquea y se nombra, aunque el formato admita hasta 4', () => {
+    const g = (name: string, n: number) => ({ name, players: Array.from({ length: n }) })
+    expect(motivoTamanoDeEquipo('scramble', [g('P1', 2), g('P2', 3)], 2)).toBe('«P2» tiene 3 jugadores; cada equipo es de 2.')
+    expect(motivoTamanoDeEquipo('scramble', [g('P1', 2), g('P2', 2)], 2)).toBeNull()
+    // Sin tamaño fijado o fuera del rango del formato, manda el rango (no se inventa un tope).
+    expect(motivoTamanoDeEquipo('scramble', [g('P2', 3)])).toBeNull()
+    expect(motivoTamanoDeEquipo('scramble', [g('P2', 3)], 9)).toBeNull()
+  })
+  it('tamanoDeEquipoConfigurado: solo un entero ≥ 1', () => {
+    expect(tamanoDeEquipoConfigurado({ size: 2 })).toBe(2)
+    for (const tc of [null, undefined, {}, { size: '2' }, { size: 0 }, { size: 2.5 }]) expect(tamanoDeEquipoConfigurado(tc)).toBeNull()
   })
 })
 

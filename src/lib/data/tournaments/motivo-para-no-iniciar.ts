@@ -14,7 +14,7 @@ import { isMatchPlayFormat, isSharedBallFormat, isTeamFormat } from '@/golf/form
 import { JUGADORES_POR_MATCH } from '@/golf/ronda-libre/formato-tarjeta-de-grupo'
 import { esHandicapDelComiteValido, HANDICAP_DEL_COMITE_MAXIMO } from '@/golf/ronda-libre/equipos-de-club'
 import { handicapDeEquipoDependeDeLosJugadores, type TeamHandicapConfig } from '@/golf/formats/team-handicap'
-import { handicapDeEquipoCalculable, listaCorta, motivoTamanoDeEquipo } from '@/golf/torneo/gestion-en-juego'
+import { handicapDeEquipoCalculable, listaCorta, motivoTamanoDeEquipo, tamanoDeEquipoConfigurado } from '@/golf/torneo/gestion-en-juego'
 import { puedeSalirPorElDiez } from '@/golf/torneo/tarjeta-del-grupo'
 import { excedeRondasDeTorneo } from '@/golf/tournament-rounds'
 import { leerHandicapDeEquipo } from '@/lib/draft/team-config-legacy'
@@ -168,7 +168,7 @@ export function motivoParaNoIniciar(
 
   // `isTeamFormat` = `isProducerTeamFormat` (teamRounds.ts es su alias).
   if (isTeamFormat(format)) {
-    const motivoTamano = motivoTamanoDeEquipo(format, groups)
+    const motivoTamano = motivoTamanoDeEquipo(format, groups, tamanoDeEquipoConfigurado(teamConfig))
     if (motivoTamano) return motivoTamano
     // El comité puede fijar el de una pareja y dejar el resto calculado (por pareja, decisión 02-dic). La
     // configuración de equipo vale para todas: el número del comité se lleva a los hoyos de la ronda con ella.

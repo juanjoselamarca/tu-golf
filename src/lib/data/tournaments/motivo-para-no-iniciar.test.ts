@@ -100,3 +100,14 @@ describe('motivoParaNoIniciar — torneo de varias rondas', () => {
     expect(motivoParaNoIniciar('stroke_play', aprobados, grupos, undefined, { totalRounds: null })).toBeNull()
   })
 })
+
+describe('motivoParaNoIniciar — tamaño de equipo fijado (team_config.size)', () => {
+  it('scramble de parejas con un grupo de 3 → no inicia y nombra el grupo (lo que también ve la ruta)', () => {
+    const aprobados = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, user_id: null, guest_name: id, handicap: 10, indice: 10 }))
+    const grupos = [
+      { name: 'P1', ronda_libre_id: null, players: [{ player_id: 'a' }, { player_id: 'b' }] },
+      { name: 'P2', ronda_libre_id: null, players: [{ player_id: 'c' }, { player_id: 'd' }, { player_id: 'e' }] },
+    ]
+    expect(motivoParaNoIniciar('scramble', aprobados as never, grupos, { size: 2 })).toBe('«P2» tiene 3 jugadores; cada equipo es de 2.')
+  })
+})
