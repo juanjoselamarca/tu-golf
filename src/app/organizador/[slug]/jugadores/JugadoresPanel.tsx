@@ -50,6 +50,7 @@ import { ResumenDelTorneo } from './components/ResumenDelTorneo'
 import { SelectorDeHoyos } from './components/SelectorDeHoyos'
 import { TarjetaDelOtroFormato } from './components/TarjetaDelOtroFormato'
 import { TorreDeControl } from './components/TorreDeControl'
+import { TarjetasPorFinalizar } from './components/TarjetasPorFinalizar'
 import { SelectorDeEquipoDelAlta } from './components/SelectorDeEquipoDelAlta'
 import { ladoDeLaCategoria, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 
@@ -386,11 +387,11 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
 
         {pestana === 'cierre' && (
           <>
-            {tournamentStatus === 'in_progress' && (
-              <PasoSinContenido>
-                {allRoundsClosed ? 'Todas las tarjetas están cerradas: ya puedes cerrar el torneo.' : 'Cuando se cierren todas las tarjetas, aquí cierras el torneo.'}
-              </PasoSinContenido>
-            )}
+            {tournamentStatus === 'in_progress' && (allRoundsClosed ? (
+              <PasoSinContenido>Todas las tarjetas están cerradas: ya puedes cerrar el torneo.</PasoSinContenido>
+            ) : (
+              <TarjetasPorFinalizar tournamentId={tournament.id} onIrAEnJuego={() => irA('en_juego')} />
+            ))}
             {(tournamentStatus === 'closed' || tournamentStatus === 'published') && (
               <EnlaceDelPanel href={`/torneo/${tournament.slug}`}>Ver leaderboard</EnlaceDelPanel>
             )}

@@ -7,10 +7,13 @@
 // anotar · 25 min» y «Sin partir · 40 min»), la bajada de cada match o pareja y los hoyos que llegaron tarde. La fila de
 // la tarjeta en alerta (solo esa, no la de su vecina de salida que sí anota) trae «Cambiar anotador» y «Anotar» a la
 // vista; las demás, quién anota y un «Cambiar» discreto (el comité puede necesitarlo antes de la alerta). Si la lista
+// La tarjeta jugada entera sin finalizar dice «Falta finalizar» y trae «Finalizar» (el punto cuenta recién al cerrarla). Si la lista
 // dejó de refrescarse, lo dice arriba con la hora de los datos. «Ver scoring» y «Hoja de salida» viven en la barra fija
 // del panel (TournamentActionsBar), no se repiten acá. Datos y estado: hooks/useTorreDeControl.ts.
 
 import Link from 'next/link'
+import type { CSSProperties } from 'react'
+import { Flag } from '@/components/icons'
 import { MarcadorDeLaCopa } from '@/app/torneo/[slug]/en-vivo/formats/CopaRyder'
 import { enAlerta, textoDelEstadoDeLaSalida } from '@/golf/torneo/estado-de-la-salida'
 import { textoDeQuienAnota } from '@/golf/torneo/quien-anota'
@@ -181,36 +184,51 @@ function TarjetaDeLaSalida({ salida, userId, onCambiar, onAnotar, onTardios }: {
         const anotaEl = t.anotador?.userId === userId
         const quien = [variosMatches ? t.nombre : null, anota].filter(Boolean).join(' · ')
         const estadoDeLaTarjeta = salida.estadoDeTarjeta[t.grupoId]
-        if (estadoDeLaTarjeta && enAlerta(estadoDeLaTarjeta)) {
+        const porFinalizar = estadoDeLaTarjeta?.tipo === 'falta_finalizar'
+        if (estadoDeLaTarjeta && (porFinalizar || enAlerta(estadoDeLaTarjeta))) {
+          // En alerta: cambiar anotador o anotar. Jugada sin finalizar: finalizar (o cambiar a quien la finalice).
           return (
-            <div key={t.grupoId} data-testid="torre-tarjeta" data-alerta="true" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div key={t.grupoId} data-testid="torre-tarjeta" data-alerta={porFinalizar ? undefined : 'true'} data-falta-finalizar={porFinalizar ? 'true' : undefined} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {quien && (
                 <p style={{ margin: 0, fontSize: 14, color: 'var(--text-2)', overflowWrap: 'anywhere' }}>
                   {variosMatches ? (
                     <>
-                      <strong style={{ color: 'var(--status-closed-fg)', fontWeight: 700 }}>{t.nombre}</strong>
+                      <strong style={{ color: porFinalizar ? 'var(--text)' : 'var(--status-closed-fg)', fontWeight: 700 }}>{t.nombre}</strong>
                       {anota ? ` · ${anota}` : ''}
                     </>
                   ) : quien}
                 </p>
               )}
+              {porFinalizar && (
+                <p style={{ margin: 0, fontSize: 14, color: 'var(--text-2)', lineHeight: 1.4 }}>
+                  Se jugó entera, pero el resultado cuenta recién al finalizarla.
+                </p>
+              )}
               <div style={{ display: 'flex', gap: 8 }}>
-                <button
-                  type="button"
-                  onClick={() => onCambiar(t)}
-                  aria-label={`Cambiar anotador de ${t.nombre}`}
-                  style={{ ...botonBase, flex: 1, background: 'transparent', color: 'var(--brand-on-bg)', border: '1.5px solid var(--brand-on-bg)' }}
-                >
-                  Cambiar anotador
-                </button>
-                {anotaEl && t.codigo ? (
-                  <Link href={`/ronda-libre/${t.codigo}/score-grupo`} aria-label={`Anotar ${t.nombre}`} style={{ ...botonBase, color: 'var(--brand-on-bg)' }}>
-                    Anotar
-                  </Link>
+                {porFinalizar ? (
+                  <>
+                    <IrALaTarjeta tarjeta={t} anotaEl={anotaEl} accion="Finalizar" onTomar={onAnotar} style={{ flex: 1, background: 'var(--brand)', color: 'var(--brand-dark)' }} />
+                    <button
+                      type="button"
+                      onClick={() => onCambiar(t)}
+                      aria-label={`Cambiar anotador de ${t.nombre}`}
+                      style={{ ...botonBase, background: 'transparent', border: 'none', color: 'var(--brand-on-bg)', padding: '0 12px' }}
+                    >
+                      Cambiar
+                    </button>
+                  </>
                 ) : (
-                  <button type="button" onClick={() => onAnotar(t)} aria-label={`Anotar ${t.nombre}`} style={{ ...botonBase, background: 'transparent', border: 'none', color: 'var(--brand-on-bg)' }}>
-                    Anotar
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onCambiar(t)}
+                      aria-label={`Cambiar anotador de ${t.nombre}`}
+                      style={{ ...botonBase, flex: 1, background: 'transparent', color: 'var(--brand-on-bg)', border: '1.5px solid var(--brand-on-bg)' }}
+                    >
+                      Cambiar anotador
+                    </button>
+                    <IrALaTarjeta tarjeta={t} anotaEl={anotaEl} accion="Anotar" onTomar={onAnotar} style={{ background: 'transparent', color: 'var(--brand-on-bg)' }} />
+                  </>
                 )}
               </div>
             </div>
@@ -234,6 +252,24 @@ function TarjetaDeLaSalida({ salida, userId, onCambiar, onAnotar, onTardios }: {
   )
 }
 
+/**
+ * «Anotar» / «Finalizar» una tarjeta: si el organizador ya la anota, al anotador de la tarjeta (ahí está «Finalizar», el
+ * mismo camino del anotador); si no, la hoja de cambiar anotador con «Tomar la tarjeta» elegido.
+ */
+function IrALaTarjeta({ tarjeta: t, anotaEl, accion, onTomar, style }: {
+  tarjeta: TarjetaDeGrupo
+  anotaEl: boolean
+  accion: 'Anotar' | 'Finalizar'
+  onTomar: (t: TarjetaDeGrupo) => void
+  style: CSSProperties
+}) {
+  const etiqueta = `${accion} ${t.nombre}`
+  if (anotaEl && t.codigo) {
+    return <Link href={`/ronda-libre/${t.codigo}/score-grupo`} aria-label={etiqueta} style={{ ...botonBase, ...style }}>{accion}</Link>
+  }
+  return <button type="button" onClick={() => onTomar(t)} aria-label={etiqueta} style={{ ...botonBase, border: 'none', ...style }}>{accion}</button>
+}
+
 function EstadoDeLaSalidaTexto({ salida }: { salida: SalidaDeLaTorre }) {
   const { estado } = salida
   const texto = textoDelEstadoDeLaSalida(estado)
@@ -245,6 +281,14 @@ function EstadoDeLaSalidaTexto({ salida }: { salida: SalidaDeLaTorre }) {
           <line x1="12" y1="7" x2="12" y2="13" />
           <line x1="12" y1="17" x2="12" y2="17" />
         </svg>
+        {texto}
+      </span>
+    )
+  }
+  if (estado.tipo === 'falta_finalizar') {
+    return (
+      <span data-testid="torre-estado" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--brand-on-bg)', fontSize: 16, fontWeight: 600, whiteSpace: 'nowrap' }}>
+        <Flag size={18} aria-hidden="true" style={{ flexShrink: 0 }} />
         {texto}
       </span>
     )
