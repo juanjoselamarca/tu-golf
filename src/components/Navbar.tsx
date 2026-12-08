@@ -87,12 +87,13 @@ export default function Navbar() {
   return (
     <>
       {/* ── Header bar — always visible ─────────────────── */}
-      <nav style={{
+      <nav data-navbar="top" style={{
         position: 'sticky', top: 0, zIndex: 50,
         background: t.navBg,
         backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)',
         borderBottom: `1px solid ${t.navBorder}`,
-        height: '56px',
+        height: 'calc(56px + env(safe-area-inset-top, 0px))',
+        paddingTop: 'env(safe-area-inset-top, 0px)',
       }}>
         <div style={{
           maxWidth: '1280px', margin: '0 auto', padding: '0 16px',
@@ -224,6 +225,7 @@ export default function Navbar() {
         transform: sidebarOpen ? 'translateX(0)' : 'translateX(-100%)',
         transition: 'transform 300ms cubic-bezier(0.32, 0.72, 0, 1)',
         display: 'flex', flexDirection: 'column',
+        paddingTop: 'env(safe-area-inset-top, 0px)',
         paddingBottom: 'env(safe-area-inset-bottom, 0px)',
       }}>
         {/* Sidebar header */}
@@ -428,7 +430,7 @@ export default function Navbar() {
       {/* ── Bottom Nav Bar (mobile only, logged in) ────── */}
       {user && (
         <>
-          <nav style={{
+          <nav data-navbar="bottom" style={{
             position: 'fixed',
             bottom: 0, left: 0, right: 0,
             paddingBottom: 'env(safe-area-inset-bottom, 0px)',
