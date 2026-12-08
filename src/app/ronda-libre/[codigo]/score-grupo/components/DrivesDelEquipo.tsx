@@ -37,7 +37,7 @@ export function DrivesDelEquipo({ jugadores, driveDelHoyo, conteo, minimo, aviso
         : { marginTop: '12px', paddingTop: '10px', borderTop: `1px solid ${theme.border}` }}
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '8px', marginBottom: '6px' }}>
-        <span style={{ fontSize: '12px', fontWeight: 600, color: falta ? 'var(--error-fg)' : theme.textMuted }}>Drive de:</span>
+        <span style={{ fontSize: '13px', fontWeight: 600, color: falta ? 'var(--error-fg)' : theme.textMuted }}>Drive de:</span>
       </div>
       <div role="group" aria-label="Drive de" style={{ display: 'grid', gridTemplateColumns: `repeat(${jugadores.length}, minmax(0, 1fr))`, gap: '6px' }}>
         {jugadores.map((nombre, i) => {
@@ -90,7 +90,7 @@ export function DrivesDelEquipo({ jugadores, driveDelHoyo, conteo, minimo, aviso
         </div>
       )}
       {aviso && (
-        <div role="status" style={{ marginTop: '8px', display: 'flex', alignItems: 'flex-start', gap: '6px', fontSize: '12px', lineHeight: 1.35, color: theme.textMuted }}>
+        <div role="status" style={{ marginTop: '8px', display: 'flex', alignItems: 'flex-start', gap: '6px', fontSize: '13px', lineHeight: 1.35, color: theme.textMuted }}>
           <AlertTriangle aria-hidden="true" size={14} strokeWidth={2.25} style={{ flexShrink: 0, marginTop: '1px', color: 'var(--brand-on-bg)' }} />
           <span>{aviso}</span>
         </div>
