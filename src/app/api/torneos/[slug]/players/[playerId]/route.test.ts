@@ -3,6 +3,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 // --- mocks ---
 
 const mockGetUser = vi.fn()
+const access = vi.hoisted(() => ({ admins: {} as Record<string, Record<string, string>>, error: null as Error | null }))
+vi.mock('@/lib/data/tournaments/access', async (orig) =>
+  (await import('@/lib/data/tournaments/__fixtures__/tournament-access')).withTestAccess(await orig(), access))
 vi.mock('@supabase/ssr', () => ({
   createServerClient: () => ({
     auth: { getUser: mockGetUser },
@@ -46,6 +49,8 @@ beforeEach(() => {
   mockFrom.mockReset()
   // Default: authenticated user
   mockGetUser.mockResolvedValue({ data: { user: { id: ORGANIZER_ID } } })
+  access.admins = { [TOURNAMENT_ID]: { adm: 'admin' }, 'otro-torneo': { ajeno: 'admin' } }
+  access.error = null
 })
 
 function makeReq(body: unknown) {
@@ -134,6 +139,20 @@ describe('PATCH /api/torneos/[slug]/players/[playerId]', () => {
     expect(res.status).toBe(403)
     const j = await res.json()
     expect(j.error).toBe('forbidden')
+  })
+
+  it('un admin del torneo cambia el tee como el dueño; el de otro torneo → 403; acceso ilegible → 503', async () => {
+    const params = { params: Promise.resolve({ slug: 'abc', playerId: 'p1' }) }
+    const tournament = { id: TOURNAMENT_ID, course_id: 'c1', organizer_id: ORGANIZER_ID }
+    mockGetUser.mockResolvedValue({ data: { user: { id: 'adm' } } })
+    setupMocks({ tournament, player: { id: 'p1' } })
+    expect((await PATCH(makeReq({ tee_id: null }), params)).status).toBe(200)
+    mockGetUser.mockResolvedValue({ data: { user: { id: 'ajeno' } } })
+    setupMocks({ tournament, player: { id: 'p1' } })
+    expect((await PATCH(makeReq({ tee_id: null }), params)).status).toBe(403)
+    access.error = new Error('down')
+    setupMocks({ tournament, player: { id: 'p1' } })
+    expect((await PATCH(makeReq({ tee_id: null }), params)).status).toBe(503)
   })
 
   it('404 si tournament no existe', async () => {

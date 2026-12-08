@@ -13,6 +13,8 @@ const data = vi.hoisted(() => ({
   fetchDraft: vi.fn(),
 }))
 vi.mock('@/lib/data/tournament-drafts', () => data)
+const { captureError } = vi.hoisted(() => ({ captureError: vi.fn() }))
+vi.mock('@/lib/error-tracking', () => ({ captureError }))
 
 import { useDraftActions } from './useDraftActions'
 
@@ -335,5 +337,16 @@ describe('useDraftActions en un «Evento de dos formatos»', () => {
     const { result } = renderHook(() => useDraftActions({ paso: 'segundo', nombre: 'LB Open 2026', primero: PRIMERO }))
     await act(async () => { await result.current.createTournament() })
     expect(new URL(router.push.mock.calls[0][0] as string, 'http://x').searchParams.get('unirCon')).toBe('t-ryder')
+  })
+
+  it('the admin cap is a business answer, not a failure: pending union and nothing reported', async () => {
+    initStore('d2')
+    data.createTournamentFromDraft.mockResolvedValue({ tournament_id: 't-ph', slug: 'lb-padre-hijo' })
+    fetchSpy.mockResolvedValue(new Response(JSON.stringify({ error: 'tope_admins' }), { status: 409 }))
+    captureError.mockClear()
+    const { result } = renderHook(() => useDraftActions({ paso: 'segundo', nombre: 'LB Open 2026', primero: PRIMERO }))
+    await act(async () => { await result.current.createTournament() })
+    expect(new URL(router.push.mock.calls[0][0] as string, 'http://x').searchParams.get('unirCon')).toBe('t-ryder')
+    expect(captureError).not.toHaveBeenCalled()
   })
 })

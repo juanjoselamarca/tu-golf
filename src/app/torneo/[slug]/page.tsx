@@ -27,6 +27,7 @@ import ShareResultsButton from '@/components/ShareResultsButton'
 import { notFound } from 'next/navigation'
 import type { Player } from '@/lib/golf-data'
 import { createClient } from '@/utils/supabase/server'
+import { viewerCanOrFalse } from '@/lib/data/tournaments/viewer-access'
 import { formatLabel, type ModoJuego, type FormatoJuego } from '@/golf/core/rules'
 import { etiquetaHcpPct, hcpPctDelTorneo } from '@/golf/core/playing-handicap'
 import type { JugadorGWIInput } from '@/golf/stats/gwi'
@@ -125,13 +126,13 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
   if (!tournament) notFound()
 
   // ── Check si el viewer ya esta inscrito ─────────────────────────────
-  const [inscripcion, enEvento] = await Promise.all([
+  // Una sola lectura de «el visor es el organizador» (dueño o admin) para toda la ficha (CTAs, copa, «Crear otro igual»).
+  const [inscripcion, enEvento, esOrganizador] = await Promise.all([
     viewer ? fetchInscripcionDelVisor(supabase, tournament.id, viewer.id) : Promise.resolve(null),
     esParteDeUnEvento(supabase as unknown as SupabaseClient, tournament.id),
+    viewerCanOrFalse(tournament, viewer?.id, 'tournament.view', 'torneo.ficha.acceso'),
   ])
   const viewerIsParticipant = !!inscripcion
-  // Una sola lectura de «el visor es el organizador» para toda la ficha (CTAs, copa, «Crear otro igual»).
-  const esOrganizador = !!viewer && viewer.id === tournament.organizer_id
   // Un solo `ahora` y un solo estado para toda la ficha (estadoDelTorneo: status + fechas).
   const ahora = new Date()
   const estado = estadoDelTorneo(tournament, ahora)

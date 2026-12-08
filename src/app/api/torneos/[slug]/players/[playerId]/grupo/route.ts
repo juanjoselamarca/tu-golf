@@ -44,7 +44,7 @@ export async function PUT(
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Debes iniciar sesión' }, { status: 401 })
 
-  const acceso = await torneoDelOrganizador(slug, user)
+  const acceso = await torneoDelOrganizador(slug, user, 'groups.manage')
   if (!acceso.ok) return acceso.respuesta
 
   const res = await colocarInscrito(acceso.svc, acceso.torneo, playerId, body.data.groupId, {

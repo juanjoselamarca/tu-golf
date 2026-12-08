@@ -21,6 +21,19 @@ vi.mock('@/utils/supabase/server', () => ({
 }))
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: () => ({ allowed: true }), rateLimitHeaders: () => ({}) }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
+vi.mock('@/lib/supabaseAdmin', () => ({ createAdminClient: () => ({}) }))
+const ADMIN = '44444444-4444-4444-8444-444444444444'
+let accessError: Error | null = null
+const memberTournamentIdsWith = vi.fn()
+vi.mock('@/lib/data/tournaments/access', async (orig) => ({
+  ...(await orig<typeof import('@/lib/data/tournaments/access')>()),
+  memberTournamentIdsWith: (...a: unknown[]) => memberTournamentIdsWith(...a),
+  getTournamentAccess: async (svc: unknown, t: { id: string; organizer_id?: string | null }, userId: string) => {
+    if (accessError) throw accessError
+    const { ownerOnlyAccess, accessByTournament } = await import('@/lib/data/tournaments/__fixtures__/tournament-access')
+    return userId === ADMIN ? accessByTournament({ [ESTE]: { [ADMIN]: 'admin' } })(svc, t, userId) : ownerOnlyAccess(svc, t, userId)
+  },
+}))
 
 const evento = {
   id: 'e1', slug: 'lb-open-x', nombre: 'LB Open', organizer_id: USER,
@@ -45,6 +58,7 @@ vi.mock('@/lib/data/torneos-dos-formatos', async (orig) => {
 })
 
 import { GET, POST, PATCH, DELETE } from './route'
+import { captureError } from '@/lib/error-tracking'
 
 const props = { params: Promise.resolve({ slug: 'ryder' }) }
 const req = (body?: unknown) => ({ json: async () => body } as unknown as NextRequest)
@@ -53,7 +67,9 @@ beforeEach(() => {
   usuario = { id: USER }
   torneo = { id: ESTE, organizer_id: USER, date_start: '2026-12-10' }
   vi.clearAllMocks()
+  accessError = null
   fetchEventoDelTorneo.mockResolvedValue(null)
+  memberTournamentIdsWith.mockResolvedValue([OTRO])
   listarTorneosVinculables.mockResolvedValue([{ id: OTRO, slug: 'ph', name: 'Padre-Hijo', status: 'draft', date_start: '2026-12-10', mismaFecha: true }])
 })
 
@@ -75,6 +91,16 @@ describe('/api/torneos/[slug]/dos-formatos', () => {
     expect(json.vinculo).toBeNull()
     expect(json.candidatos).toHaveLength(1)
     expect(listarTorneosVinculables.mock.calls[0][1]).toBe(USER)
+    expect(listarTorneosVinculables.mock.calls[0][3]).toBeUndefined()
+    expect(memberTournamentIdsWith).not.toHaveBeenCalled()
+  })
+
+  it('a un admin solo se le ofrecen los torneos del dueño donde puede vincular (edit + members.manage)', async () => {
+    usuario = { id: ADMIN }
+    await GET(req(), props)
+    expect(memberTournamentIdsWith).toHaveBeenCalledWith(expect.anything(), ADMIN, ['tournament.edit', 'members.manage'])
+    expect(listarTorneosVinculables.mock.calls[0][1]).toBe(USER)
+    expect(listarTorneosVinculables.mock.calls[0][3]).toEqual([OTRO])
   })
 
   it('GET con vínculo: compartible solo con los dos públicos', async () => {
@@ -92,6 +118,17 @@ describe('/api/torneos/[slug]/dos-formatos', () => {
     expect(crearVinculo.mock.calls[0][1]).toMatchObject({ organizerId: USER, nombre: 'LB Open', primeroId: OTRO, segundoId: ESTE })
   })
 
+  it('un admin del torneo vincula a nombre del dueño; la lectura del acceso caída es 503', async () => {
+    usuario = { id: ADMIN }
+    crearVinculo.mockResolvedValue({ ok: true, slug: 'lb-open-x' })
+    await POST(req({ otroTorneoId: OTRO, nombre: 'LB Open', esteArriba: true }), props)
+    expect(crearVinculo.mock.calls[0][1]).toMatchObject({ organizerId: USER })
+    await GET(req(), props)
+    expect(listarTorneosVinculables.mock.calls[0][1]).toBe(USER)
+    accessError = new Error('down')
+    expect((await GET(req(), props)).status).toBe(503)
+  })
+
   it('POST valida cuerpo y rechaza vincularse consigo mismo', async () => {
     expect((await POST(req({ otroTorneoId: 'x', nombre: 'A', esteArriba: true }), props)).status).toBe(400)
     expect((await POST(req({ otroTorneoId: OTRO, nombre: '   ', esteArriba: true }), props)).status).toBe(400)
@@ -106,11 +143,28 @@ describe('/api/torneos/[slug]/dos-formatos', () => {
     expect((await res.json()).error).toBe('ya_vinculado')
   })
 
+  it('POST maps tope_admins to 409 without reporting a failure', async () => {
+    crearVinculo.mockResolvedValue({ ok: false, motivo: 'tope_admins' })
+    const res = await POST(req({ otroTorneoId: OTRO, nombre: 'LB', esteArriba: true }), props)
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).toBe('tope_admins')
+    expect(captureError).not.toHaveBeenCalled()
+  })
+
   it('PATCH invierte el orden guardado', async () => {
     fetchEventoDelTorneo.mockResolvedValue(evento)
     actualizarVinculo.mockResolvedValue({ ok: true, slug: 'lb-open-x' })
     await PATCH(req({ nombre: 'LB Open', invertirOrden: true }), props)
     expect(actualizarVinculo.mock.calls[0][1]).toEqual({ id: 'e1', nombre: 'LB Open', primeroId: OTRO, segundoId: ESTE })
+  })
+
+  it('PATCH maps tope_admins to 409 without reporting a failure', async () => {
+    fetchEventoDelTorneo.mockResolvedValue(evento)
+    actualizarVinculo.mockResolvedValue({ ok: false, motivo: 'tope_admins' })
+    const res = await PATCH(req({ nombre: 'LB Open', invertirOrden: true }), props)
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).toBe('tope_admins')
+    expect(captureError).not.toHaveBeenCalled()
   })
 
   it('PATCH sin vínculo 404', async () => {

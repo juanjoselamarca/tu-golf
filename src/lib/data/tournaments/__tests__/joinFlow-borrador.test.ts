@@ -1,7 +1,10 @@
 // LB-13: la ficha de un torneo en borrador no es visible para quien abre el link, pero join-info debe poder
 // decir «el organizador todavía no abre el torneo» en vez de «no existe». Sale de la MISMA lectura (Fable E v1).
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { fetchJoinInfo, fetchJoinInfoPublica, FICHA_EN_BORRADOR } from '../joinFlow'
+
+vi.mock('@/lib/data/tournaments/access', async (orig) =>
+  (await import('@/lib/data/tournaments/__fixtures__/tournament-access')).withOwnerOnlyAccess(await orig()))
 
 function admin(fila: unknown) {
   let lecturas = 0

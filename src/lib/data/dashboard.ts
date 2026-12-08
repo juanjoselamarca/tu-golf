@@ -16,6 +16,7 @@ import type { Tournament, RondaLibre, HistoricalRound } from '@/lib/mi-golf/type
 import { parPerHoleArray, type ParPerHoleInput } from '@/golf/core/holes'
 import { normalizeScores } from '@/lib/data/focus'
 import { captureError } from '@/lib/error-tracking'
+import { ownedOrMemberFilter } from '@/lib/data/tournaments/access'
 import {
   COLUMNAS_RONDA_NORMALIZABLE,
   fetchRondasNormalizadas,
@@ -91,7 +92,9 @@ export async function loadCompetenciaData(
     { data: historicoRaw },
     { data: profile },
   ] = await Promise.all([
-    supabase.from('tournaments').select('id, name, slug, status, date_start, date_end, courses(nombre), players(status)').eq('organizer_id', userId).order('created_at', { ascending: false }),
+    // Organized: owned, or where the user is a member (admin).
+    ownedOrMemberFilter(supabase, userId, ['id']).then((suyos) =>
+      supabase.from('tournaments').select('id, name, slug, status, date_start, date_end, courses(nombre), players(status)').or(suyos).order('created_at', { ascending: false })),
     supabase.from('players').select('tournaments(id, name, slug, status, date_start, date_end, courses(nombre))').eq('user_id', userId).order('created_at', { ascending: false }),
     supabase.from('players').select('tournaments!inner(id, name, slug, status, date_start, date_end, courses(nombre))').eq('user_id', userId).in('tournaments.status', ['open', 'in_progress']),
     supabase.from('rondas_libres').select('id, codigo, course_name, fecha, estado, holes, hoyo_inicio, formato_juego, ronda_libre_jugadores(id, user_id)').eq('creador_id', userId).order('created_at', { ascending: false }).limit(5),

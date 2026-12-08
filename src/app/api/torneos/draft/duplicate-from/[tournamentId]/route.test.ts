@@ -15,12 +15,17 @@ const chain = (resultado: unknown): Record<string, unknown> => {
   q.then = (r: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(r)
   return q
 }
+let userId = 'u1'
 vi.mock('@/utils/supabase/server', () => ({
   createClient: async () => ({
-    auth: { getUser: async () => ({ data: { user: { id: 'u1' } } }) },
+    auth: { getUser: async () => ({ data: { user: { id: userId } } }) },
     from: (t: string) => chain(t === 'tournaments' ? { data: ORIGEN, error: null } : { data: { id: 'd1' }, error: null }),
   }),
 }))
+vi.mock('@/lib/supabaseAdmin', () => ({ createAdminClient: () => ({}) }))
+const access = vi.hoisted(() => ({ admins: { t1: { adm: 'admin' }, t2: { ajeno: 'admin' } } as Record<string, Record<string, string>>, error: null as Error | null }))
+vi.mock('@/lib/data/tournaments/access', async (orig) =>
+  (await import('@/lib/data/tournaments/__fixtures__/tournament-access')).withTestAccess(await orig(), access))
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: () => ({ allowed: true }), rateLimitHeaders: () => ({}) }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 vi.mock('@/lib/data/tournaments/rounds', () => ({ fetchAllRoundPlayConfigs: async () => [] }))
@@ -34,5 +39,20 @@ describe('POST duplicate-from', () => {
     const res = await POST({} as NextRequest, { params: Promise.resolve({ tournamentId: 't1' }) })
     expect(res.status).toBe(200)
     expect(mockConfig).toHaveBeenCalledWith(expect.objectContaining({ hoyo_inicio: 10, hcp_pct: 35 }), [], [])
+  })
+
+  it('un admin del origen lo duplica; el de otro torneo → 403; acceso ilegible → 503', async () => {
+    const duplicar = () => POST({} as NextRequest, { params: Promise.resolve({ tournamentId: 't1' }) })
+    try {
+      userId = 'adm'
+      expect((await duplicar()).status).toBe(200)
+      userId = 'ajeno'
+      expect((await duplicar()).status).toBe(403)
+      access.error = new Error('down')
+      expect((await duplicar()).status).toBe(503)
+    } finally {
+      userId = 'u1'
+      access.error = null
+    }
   })
 })

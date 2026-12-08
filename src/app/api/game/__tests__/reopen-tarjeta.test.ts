@@ -4,6 +4,7 @@ import { reopenTarjetaAction } from '../tournament-lifecycle-actions'
 import { reabrirTarjetaDelGrupo } from '@/lib/data/tournaments/lifecycle'
 import { captureError } from '@/lib/error-tracking'
 import type { Svc } from '../game-errors'
+import type { TournamentAccess } from '@/lib/data/tournaments/access'
 
 vi.mock('@/lib/data/tournaments/lifecycle', () => ({
   openTournament: vi.fn(), revertToDraft: vi.fn(), closeTournament: vi.fn(), reopenTournament: vi.fn(),
@@ -13,10 +14,12 @@ vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn(async () => undefin
 
 const svc = {} as Svc
 const ORG = 'org-1'
+const accessOf = (userId: string): TournamentAccess =>
+  userId === ORG ? { role: 'owner', can: () => true } : { role: null, can: () => false }
 const GRUPO = '11111111-1111-4111-8111-111111111111'
 
 async function llamar(opts: { userId?: string; status?: string; grupo?: unknown } = {}) {
-  const res = await reopenTarjetaAction(svc, opts.userId ?? ORG, 't1', ORG, opts.status ?? 'in_progress', { grupo_id: 'grupo' in opts ? opts.grupo : GRUPO })
+  const res = await reopenTarjetaAction(svc, 't1', accessOf(opts.userId ?? ORG), opts.status ?? 'in_progress', { grupo_id: 'grupo' in opts ? opts.grupo : GRUPO })
   return { status: res.status, body: await res.json() as { error?: string; code?: string; success?: boolean } }
 }
 

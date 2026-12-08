@@ -56,6 +56,18 @@ function builder(table: string) {
   }
   return b
 }
+const ADMIN = 'admin-1'
+let accessError: Error | null = null
+vi.mock('@/lib/data/tournaments/access', async (orig) => {
+  const f = await import('@/lib/data/tournaments/__fixtures__/tournament-access')
+  return {
+    ...(await orig<object>()),
+    getTournamentAccess: async (svc: unknown, t: { id: string; organizer_id?: string | null }, userId: string) => {
+      if (accessError) throw accessError
+      return userId === ADMIN ? f.accessByTournament({ [TORNEO]: { [ADMIN]: 'admin' } })(svc, t, userId) : f.ownerOnlyAccess(svc, t, userId)
+    },
+  }
+})
 vi.mock('@/lib/supabaseAdmin', () => ({
   createAdminClient: () => ({
     from: (t: string) => builder(t),
@@ -80,6 +92,7 @@ const okRpc = (creada: boolean) => ({ data: { ok: true, round_id: 'r9', round_nu
 
 beforeEach(() => {
   authUser = null
+  accessError = null
   authError = null
   torneo = { id: TORNEO, organizer_id: ORGANIZADOR }
   jugador = { user_id: DUENO }
@@ -103,11 +116,28 @@ describe('POST /api/torneos/[slug]/tarjeta — autorización', () => {
     expect(rateKeys).toEqual([`tarjeta:u:${DUENO}`])
   })
 
+  it('el propio jugador asegura su tarjeta aunque la lectura del acceso esté caída', async () => {
+    authUser = { id: DUENO }
+    accessError = new Error('down')
+    expect((await POST(req({ player_id: PLAYER }), params)).status).toBe(200)
+    expect(rpcCalls).toHaveLength(1)
+  })
+
   it('el organizador del torneo → puede pedirla para cualquier jugador', async () => {
     authUser = { id: ORGANIZADOR }
     jugador = { user_id: null }
     const res = await POST(req({ player_id: PLAYER }), params)
     expect(res.status).toBe(200)
+    expect(rpcCalls).toHaveLength(1)
+  })
+
+  it('un admin del torneo → puede pedirla como el dueño; la lectura del acceso caída → 503 sin llamar a la función', async () => {
+    authUser = { id: ADMIN }
+    jugador = { user_id: null }
+    expect((await POST(req({ player_id: PLAYER }), params)).status).toBe(200)
+    expect(rpcCalls).toHaveLength(1)
+    accessError = new Error('down')
+    expect((await POST(req({ player_id: PLAYER }), params)).status).toBe(503)
     expect(rpcCalls).toHaveLength(1)
   })
 

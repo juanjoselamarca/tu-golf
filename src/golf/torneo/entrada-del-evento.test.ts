@@ -9,13 +9,13 @@ const DIA = new Date('2026-12-10T15:00:00Z')
 const ANTES = new Date('2026-12-01T15:00:00Z')
 const DESPUES = new Date('2026-12-20T15:00:00Z')
 
-const RYDER: TorneoDeLaEntrada = { slug: 'lb-ryder', name: 'Ryder Junior vs Senior', status: 'in_progress', date_start: '2026-12-10', organizer_id: 'org' }
+const RYDER: TorneoDeLaEntrada = { slug: 'lb-ryder', name: 'Ryder Junior vs Senior', status: 'in_progress', date_start: '2026-12-10' }
 const TARJETA = { torneoSlug: 'lb-ryder', grupos: ['Match 2'], href: '/ronda-libre/ABC123/score-grupo' }
 const OTRA = { torneoSlug: 'lb-padre-hijo', grupos: ['Salida 1'], href: '/ronda-libre/XYZ999/score-grupo' }
 
 describe('entradaDelTorneo', () => {
   it('espectador anónimo con el torneo en juego: la tarjeta lleva a «Ver en vivo», sin anotar ni panel', () => {
-    const e = entradaDelTorneo(RYDER, DIA, null, [TARJETA])
+    const e = entradaDelTorneo(RYDER, DIA, null, [TARJETA], false)
     expect(e.estado).toBe('en_curso')
     expect(e.ficha).toBeNull()
     expect(e.anotar).toEqual([])
@@ -24,48 +24,54 @@ describe('entradaDelTorneo', () => {
   })
 
   it('con sesión y sin rol: igual que el espectador', () => {
-    const e = entradaDelTorneo(RYDER, DIA, 'u-cualquiera', [])
+    const e = entradaDelTorneo(RYDER, DIA, 'u-cualquiera', [], false)
     expect(e.verEnVivo?.href).toBe('/torneo/lb-ryder/en-vivo')
     expect(e.anotar).toEqual([])
     expect(e.panel).toBeNull()
   })
 
   it('anotador: «Anotar Match 2» a su tarjeta y la tarjeta sigue llevando al en vivo', () => {
-    const e = entradaDelTorneo(RYDER, DIA, 'u-anota', [TARJETA, OTRA])
+    const e = entradaDelTorneo(RYDER, DIA, 'u-anota', [TARJETA, OTRA], false)
     expect(e.anotar).toEqual([{ href: '/ronda-libre/ABC123/score-grupo', etiqueta: 'Anotar Match 2' }])
     expect(e.verEnVivo?.href).toBe('/torneo/lb-ryder/en-vivo')
     expect(e.panel).toBeNull()
   })
 
   it('la tarjeta de otro torneo del evento no aparece en este', () => {
-    const e = entradaDelTorneo(RYDER, DIA, 'u-anota', [OTRA])
+    const e = entradaDelTorneo(RYDER, DIA, 'u-anota', [OTRA], false)
     expect(e.anotar).toEqual([])
   })
 
   it('organizador: «Panel de <torneo>» en cualquier estado, incluso en borrador', () => {
-    expect(entradaDelTorneo(RYDER, DIA, 'org', []).panel).toEqual({ href: '/organizador/lb-ryder/jugadores', etiqueta: 'Panel de Ryder Junior vs Senior' })
-    const borrador = entradaDelTorneo({ ...RYDER, status: 'draft' }, ANTES, 'org', [])
+    expect(entradaDelTorneo(RYDER, DIA, 'org', [], true).panel).toEqual({ href: '/organizador/lb-ryder/jugadores', etiqueta: 'Panel de Ryder Junior vs Senior' })
+    const borrador = entradaDelTorneo({ ...RYDER, status: 'draft' }, ANTES, 'org', [], true)
     expect(borrador.panel?.href).toBe('/organizador/lb-ryder/jugadores')
     expect(borrador.ficha).toBeNull()
     expect(borrador.verEnVivo).toBeNull()
   })
 
+  it('the panel follows the permission, not ownership; never without a session', () => {
+    expect(entradaDelTorneo(RYDER, DIA, 'u-admin', [], true).panel?.href).toBe('/organizador/lb-ryder/jugadores')
+    expect(entradaDelTorneo(RYDER, DIA, 'org', [], false).panel).toBeNull()
+    expect(entradaDelTorneo(RYDER, DIA, null, [], true).panel).toBeNull()
+  })
+
   it('antes del evento (inscripciones abiertas): la tarjeta lleva a la ficha, sin «Ver en vivo»', () => {
-    const e = entradaDelTorneo({ ...RYDER, status: 'open' }, ANTES, null, [])
+    const e = entradaDelTorneo({ ...RYDER, status: 'open' }, ANTES, null, [], false)
     expect(e.estado).toBe('por_jugar')
     expect(e.ficha).toBe('/torneo/lb-ryder')
     expect(e.verEnVivo).toBeNull()
   })
 
   it('terminado: vuelve a la ficha con los resultados', () => {
-    const e = entradaDelTorneo({ ...RYDER, status: 'closed' }, DESPUES, 'u-x', [])
+    const e = entradaDelTorneo({ ...RYDER, status: 'closed' }, DESPUES, 'u-x', [], false)
     expect(e.estado).toBe('finalizado')
     expect(e.ficha).toBe('/torneo/lb-ryder')
     expect(e.verEnVivo).toBeNull()
   })
 
   it('tarjeta todavía en curso con el torneo ya «Finalizado» por fecha: el anotador la sigue encontrando', () => {
-    const e = entradaDelTorneo(RYDER, DESPUES, 'u-anota', [TARJETA])
+    const e = entradaDelTorneo(RYDER, DESPUES, 'u-anota', [TARJETA], false)
     expect(e.estado).toBe('finalizado')
     expect(e.anotar).toHaveLength(1)
     expect(e.ficha).toBeNull()
@@ -73,7 +79,7 @@ describe('entradaDelTorneo', () => {
   })
 
   it('sin sesión nunca hay «Anotar», aunque llegue una tarjeta', () => {
-    expect(entradaDelTorneo(RYDER, DIA, null, [TARJETA]).anotar).toEqual([])
+    expect(entradaDelTorneo(RYDER, DIA, null, [TARJETA], false).anotar).toEqual([])
   })
 })
 
@@ -101,7 +107,7 @@ describe('etiquetaAnotar', () => {
 describe('entradaDelTorneo con una salida', () => {
   it('un botón por pantalla: la salida M3 + M4 es «Anotar Match 3 y 4» a la primera; una sola sigue igual', () => {
     const salida = { torneoSlug: 'lb-ryder', grupos: ['Match 3', 'Match 4'], href: '/ronda-libre/M3/score-grupo' }
-    const e = entradaDelTorneo(RYDER, DIA, 'u-anota', [salida, TARJETA])
+    const e = entradaDelTorneo(RYDER, DIA, 'u-anota', [salida, TARJETA], false)
     expect(e.anotar).toEqual([
       { href: '/ronda-libre/M3/score-grupo', etiqueta: 'Anotar Match 3 y 4' },
       { href: '/ronda-libre/ABC123/score-grupo', etiqueta: 'Anotar Match 2' },
@@ -110,8 +116,8 @@ describe('entradaDelTorneo con una salida', () => {
 })
 
 describe('ofrecerEntrarParaAnotar', () => {
-  const enJuego = entradaDelTorneo(RYDER, DIA, null, [])
-  const porJugar = entradaDelTorneo({ ...RYDER, status: 'open' }, ANTES, null, [])
+  const enJuego = entradaDelTorneo(RYDER, DIA, null, [], false)
+  const porJugar = entradaDelTorneo({ ...RYDER, status: 'open' }, ANTES, null, [], false)
   it('sin sesión y con un torneo en juego: sí', () => {
     expect(ofrecerEntrarParaAnotar(null, [porJugar, enJuego])).toBe(true)
   })
@@ -119,7 +125,7 @@ describe('ofrecerEntrarParaAnotar', () => {
     expect(ofrecerEntrarParaAnotar(null, [porJugar, porJugar])).toBe(false)
   })
   it('torneo iniciado la víspera (in_progress, fecha mañana): sí, sus tarjetas ya existen', () => {
-    const vispera = entradaDelTorneo(RYDER, new Date('2026-12-09T15:00:00Z'), null, [])
+    const vispera = entradaDelTorneo(RYDER, new Date('2026-12-09T15:00:00Z'), null, [], false)
     expect(vispera.estado).toBe('por_jugar')
     expect(vispera.iniciado).toBe(true)
     expect(ofrecerEntrarParaAnotar(null, [porJugar, vispera])).toBe(true)

@@ -26,6 +26,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { TournamentConfig } from '@/lib/draft/types'
 import { captureError } from '@/lib/error-tracking'
+import { esTablaAusente, isDataRejection } from '@/lib/data/pg-errors'
+import { TOURNAMENT_ADMIN_ROLE } from '@/golf/torneo/permissions'
 import { fichaVigenteParaGuardar } from '@/lib/data/courses'
 import { mapCategoryForInsert } from './categories'
 import {
@@ -198,14 +200,56 @@ export type PublishOutcome =
   /** El lock lo ganó otro intento entre el SELECT y el UPDATE. */
   | { kind: 'lock_lost' }
 
-async function tournamentById(service: WriterClient, id: string): Promise<{ id: string; slug: string } | null> {
-  const { data, error } = await service.from('tournaments').select('id, slug').eq('id', id).maybeSingle()
+type PublishedTournament = { id: string; slug: string; organizer_id: string }
+
+async function tournamentById(service: WriterClient, id: string): Promise<PublishedTournament | null> {
+  const { data, error } = await service.from('tournaments').select('id, slug, organizer_id').eq('id', id).maybeSingle()
   if (error) throw new PublishError(`tournaments: ${error.message}`, error.code ?? null)
-  return (data as { id: string; slug: string } | null) ?? null
+  return (data as PublishedTournament | null) ?? null
 }
 
-/** Cierra el draft: 'created' + el id real (recién ahora satisface la FK). */
-async function closeDraft(service: WriterClient, draftId: string, tournamentId: string): Promise<void> {
+/**
+ * The draft's collaborators become admins of the tournament (ON CONFLICT DO NOTHING, so a retry is harmless). Written
+ * with the service role: `add_tournament_member` requires a session holding members.manage, and there is none here.
+ * Row by row: one the database rejects for good (e.g. 23503, the collaborator's account was deleted) is skipped and
+ * reported, never blocking the tournament. Any other failure throws before the draft is marked 'created': it stays
+ * 'creating' with its reservation and the existing recovery copies again.
+ */
+async function copyCollaboratorsAsAdmins(
+  service: WriterClient,
+  draftId: string,
+  tournament: { id: string; organizer_id: string },
+): Promise<void> {
+  const { data, error } = await service
+    .from('tournament_draft_collaborators')
+    .select('user_id, added_by')
+    .eq('draft_id', draftId)
+  if (error) throw new PublishError(`collaborators: ${error.message}`, error.code ?? null)
+  const rows = ((data ?? []) as { user_id: string; added_by: string | null }[])
+    .filter((c) => c.user_id !== tournament.organizer_id)
+    .map((c) => ({ tournament_id: tournament.id, user_id: c.user_id, role: TOURNAMENT_ADMIN_ROLE, added_by: c.added_by }))
+  for (const row of rows) {
+    const { error: insErr } = await service
+      .from('tournament_members')
+      .upsert(row, { onConflict: 'tournament_id,user_id', ignoreDuplicates: true })
+    // Before the members migration is applied there is nowhere to copy to; its backfill copies them later.
+    if (esTablaAusente(insErr)) return
+    if (isDataRejection(insErr)) {
+      void captureError(insErr, {
+        context: 'publishDraft.copyCollaborator',
+        level: 'warning',
+        meta: { draftId, tournamentId: tournament.id, userId: row.user_id },
+      })
+    } else if (insErr) {
+      throw new PublishError(`tournament_members: ${insErr.message}`, insErr.code ?? null)
+    }
+  }
+}
+
+/** Cierra el draft: sus colaboradores pasan a admin y queda 'created' + el id real (recién ahora satisface la FK). */
+async function closeDraft(service: WriterClient, draftId: string, tournament: { id: string; organizer_id: string }): Promise<void> {
+  await copyCollaboratorsAsAdmins(service, draftId, tournament)
+  const tournamentId = tournament.id
   const { error } = await service
     .from('tournament_drafts')
     .update({ status: 'created', tournament_id: tournamentId, pending_tournament_id: null })
@@ -242,7 +286,7 @@ export async function findRecoverableTournament(
   if (draft.status === 'creating' && draft.pending_tournament_id && creatingIsStale(draft, now)) {
     const t = await tournamentById(service, draft.pending_tournament_id)
     if (!t) return null
-    await closeDraft(service, draft.id, t.id)
+    await closeDraft(service, draft.id, t)
     return { tournamentId: t.id, slug: t.slug }
   }
   return null
@@ -289,10 +333,9 @@ export async function lockAndPublish(
   if (lockErr) throw new PublishError(`lock: ${lockErr.message}`, lockErr.code ?? null)
   if (!locked || (locked as unknown[]).length === 0) return { kind: 'lock_lost' }
 
+  let slug: string
   try {
-    const { slug } = await publishTournamentFromConfig(service, config, { organizerId, tournamentId })
-    await closeDraft(service, draft.id, tournamentId)
-    return { kind: 'ok', tournamentId, slug, recovered: false }
+    slug = (await publishTournamentFromConfig(service, config, { organizerId, tournamentId })).slug
   } catch (err) {
     // 23505 en el id reservado: el torneo YA existe (lo terminó el intento
     // anterior mientras este lo daba por muerto). NO se resetea el draft: se
@@ -300,7 +343,7 @@ export async function lockAndPublish(
     if (err instanceof PublishError && err.code === UNIQUE_VIOLATION) {
       const t = await tournamentById(service, tournamentId)
       if (t) {
-        await closeDraft(service, draft.id, t.id)
+        await closeDraft(service, draft.id, t)
         return { kind: 'ok', tournamentId: t.id, slug: t.slug, recovered: true }
       }
     }
@@ -316,4 +359,7 @@ export async function lockAndPublish(
       .eq('pending_tournament_id', tournamentId)
     throw err
   }
+  // Outside the try: the tournament exists, so a failure closing the draft must never reset it (a retry would duplicate).
+  await closeDraft(service, draft.id, { id: tournamentId, organizer_id: organizerId })
+  return { kind: 'ok', tournamentId, slug, recovered: false }
 }

@@ -37,6 +37,8 @@ export interface QuienMira {
   vinoAAnotar?: boolean
   /** El correo de la cuenta con la que entró: «Entraste como …» le deja ver si se equivocó de cuenta. */
   email?: string | null
+  /** Ids de los torneos del evento cuyo panel abre (dueño o admin). */
+  paneles?: readonly string[]
 }
 
 export const COPY_ENTRAR_PARA_ANOTAR = 'Soy anotador'
@@ -189,7 +191,7 @@ export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION, salidas 
   const datos = [cancha, fecha].filter(Boolean).join(' · ')
   const torneos = [evento.primero, evento.segundo].map(torneo => ({
     torneo,
-    entrada: entradaDelTorneo(torneo, ahora, quien.userId, quien.tarjetas),
+    entrada: entradaDelTorneo(torneo, ahora, quien.userId, quien.tarjetas, quien.paneles?.includes(torneo.id) ?? false),
   }))
   const aviso = quien.sinLecturaDeTarjetas
     ? null

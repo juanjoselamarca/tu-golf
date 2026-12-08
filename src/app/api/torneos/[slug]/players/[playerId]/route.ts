@@ -12,6 +12,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { captureError } from '@/lib/error-tracking'
+import { denyWithoutPermission } from '@/lib/api/tournament-access'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { colocarInscrito } from '@/lib/data/tournaments/colocarInscrito'
 import { alinearTeeYRefijarDelInscrito, avisoDeTablaDeSi } from '@/lib/data/tournaments/tabla-si-del-match'
@@ -87,7 +88,7 @@ export async function PATCH(
   const { tee_id } = parsed.data
   const supabase = createAdminClient()
 
-  // Auth: verify user is the tournament organizer
+  // Auth: players.manage in the tournament
   const { data: t, error: errT } = await supabase
     .from('tournaments')
     .select('id, course_id, organizer_id')
@@ -100,9 +101,10 @@ export async function PATCH(
     })
     return NextResponse.json({ error: 'tournament_not_found' }, { status: 404 })
   }
-  if ((t as { organizer_id: string }).organizer_id !== user.id) {
-    return NextResponse.json({ error: 'forbidden' }, { status: 403 })
-  }
+  const denied = await denyWithoutPermission(supabase, t as { id: string }, user.id, 'players.manage', {
+    context: 'api.players.patch_tee.access',
+  })
+  if (denied) return denied
 
   // Verify player belongs to this tournament
   const { data: player, error: errP } = await supabase
@@ -176,7 +178,7 @@ export async function DELETE(
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Debes iniciar sesión' }, { status: 401 })
 
-  const acceso = await torneoDelOrganizador(slug, user)
+  const acceso = await torneoDelOrganizador(slug, user, 'players.manage')
   if (!acceso.ok) return acceso.respuesta
 
   const res = await colocarInscrito(acceso.svc, acceso.torneo, playerId, null, {

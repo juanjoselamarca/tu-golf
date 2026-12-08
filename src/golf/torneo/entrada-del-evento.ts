@@ -26,7 +26,6 @@ export interface TorneoDeLaEntrada {
   status: string | null
   date_start: string | null
   date_end?: string | null
-  organizer_id: string
 }
 
 export interface AccionDeLaEntrada {
@@ -44,7 +43,7 @@ export interface EntradaDelTorneo {
   anotar: AccionDeLaEntrada[]
   /** «Ver en vivo» con el torneo en juego: la tarjeta entera de la portada lleva ahí. */
   verEnVivo: AccionDeLaEntrada | null
-  /** «Panel de <torneo>», solo para el organizador del torneo. */
+  /** «Panel de <torneo>», solo para quien puede abrir el panel (dueño o admin: `tournament.view`). */
   panel: AccionDeLaEntrada | null
 }
 
@@ -115,6 +114,7 @@ export function entradaDelTorneo(
   ahora: Date,
   userId: string | null,
   tarjetas: ReadonlyArray<TarjetaQueAnotaEnElEvento>,
+  abreElPanel: boolean,
 ): EntradaDelTorneo {
   const estado = estadoDelTorneo(torneo, ahora)
   const publico = botonAbierto(torneo)
@@ -128,7 +128,7 @@ export function entradaDelTorneo(
     ficha: publico && !enJuego ? `/torneo/${torneo.slug}` : null,
     anotar,
     verEnVivo: enJuego ? { href: rutaEnVivoDelTorneo(torneo.slug), etiqueta: ETIQUETA_VER_EN_VIVO } : null,
-    panel: userId && torneo.organizer_id === userId ? { href: rutaPanelDelTorneo(torneo.slug), etiqueta: etiquetaPanel(torneo.name) } : null,
+    panel: userId && abreElPanel ? { href: rutaPanelDelTorneo(torneo.slug), etiqueta: etiquetaPanel(torneo.name) } : null,
   }
 }
 

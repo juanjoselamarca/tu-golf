@@ -39,6 +39,9 @@ vi.mock('@/lib/data/tournaments/en-vivo', () => ({
 vi.mock('@/lib/data/indices-de-perfil', () => ({ indicesDePerfil: vi.fn() }))
 vi.mock('@/lib/data/nombres-de-perfil', () => ({ nombresDePerfil: vi.fn() }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
+// The service-role client only answers `tournament_access_of` (owner org-1, admin u-admin).
+let accessDb: FakeAccessDb = {}
+vi.mock('@/lib/supabaseAdmin', () => ({ createAdminClient: () => fakeAccessDb(accessDb) }))
 vi.mock('./EnVivoDesdeLive', () => ({
   default: ({ slug, matchAbierto }: { slug: string; matchAbierto?: string | null }) => <p>DESDE LIVE {slug}{matchAbierto ? ` match=${matchAbierto}` : ''}</p>,
 }))
@@ -51,6 +54,7 @@ vi.mock('./LiveView', () => ({
 import { armarTorneoEnVivo, fetchTorneoEnVivoRow } from '@/lib/data/tournaments/en-vivo'
 import { captureError } from '@/lib/error-tracking'
 import LivePage from './page'
+import { fakeAccessDb, type FakeAccessDb } from '@/lib/data/tournaments/__fixtures__/tournament-access'
 
 async function pintar(slug = 'copa-verano', searchParams?: Record<string, string | string[] | undefined>) {
   render(await LivePage({ params: Promise.resolve({ slug }), ...(searchParams ? { searchParams: Promise.resolve(searchParams) } : {}) }))
@@ -60,6 +64,7 @@ beforeEach(() => {
   document.body.innerHTML = ''
   estado.user = null
   estado.row = { id: 't1', slug: 'copa-verano', organizer_id: 'org-1' }
+  accessDb = { owners: { t1: 'org-1' }, members: [{ tournament_id: 't1', user_id: 'u-admin', role: 'admin' }] }
   vi.mocked(fetchTorneoEnVivoRow).mockClear()
 })
 
@@ -100,6 +105,20 @@ describe('/torneo/[slug]/en-vivo — con sesión de plan gratis', () => {
     estado.user = { id: 'org-1' }
     await pintar()
     expect(screen.getByText('LIVEVIEW organizer con-sesion')).toBeTruthy()
+  })
+
+  it('a tournament admin also sees the organizer view', async () => {
+    estado.user = { id: 'u-admin' }
+    await pintar()
+    expect(screen.getByText('LIVEVIEW organizer con-sesion')).toBeTruthy()
+  })
+
+  it('a failed access read shows the player view and is reported (the public page stays up)', async () => {
+    estado.user = { id: 'org-1' }
+    accessDb = { error: { message: 'timeout' } }
+    await pintar()
+    expect(screen.getByText('LIVEVIEW player con-sesion')).toBeTruthy()
+    expect(captureError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'torneo.en-vivo.acceso' }))
   })
 })
 

@@ -8,6 +8,7 @@ import { openTournament, revertToDraft, closeTournament, reopenTournament, reabr
 import { isUuid } from '@/lib/uuid'
 import { CODIGO_TARJETA_EN_CURSO, CODIGO_TARJETA_NO_ENCONTRADA } from '@/lib/api/codigos-game'
 import { captureGameError, type Svc } from './game-errors'
+import type { TournamentAccess } from '@/lib/data/tournaments/access'
 
 // ═══════════════════════════════════════════════════════════
 // ABRIR INSCRIPCIONES (draft → open) / VOLVER A BORRADOR (open → draft)
@@ -21,10 +22,10 @@ import { captureGameError, type Svc } from './game-errors'
  * pero re-chequeamos acá por defensa en profundidad.
  */
 export async function openInscriptions(
-  svc: Svc, userId: string, tournamentId: string,
-  organizerId: string, status: string
+  svc: Svc, tournamentId: string,
+  access: TournamentAccess, status: string
 ): Promise<NextResponse> {
-  if (organizerId !== userId) {
+  if (!access.can('play.run')) {
     return NextResponse.json({ error: 'Solo el organizador puede abrir las inscripciones' }, { status: 403 })
   }
   if (status !== 'draft') {
@@ -44,10 +45,10 @@ export async function openInscriptions(
  * inscritos (no borra `players`). Sirve para pausar inscripciones sin destruir.
  */
 export async function revertInscriptions(
-  svc: Svc, userId: string, tournamentId: string,
-  organizerId: string, status: string
+  svc: Svc, tournamentId: string,
+  access: TournamentAccess, status: string
 ): Promise<NextResponse> {
-  if (organizerId !== userId) {
+  if (!access.can('play.run')) {
     return NextResponse.json({ error: 'Solo el organizador puede cerrar las inscripciones' }, { status: 403 })
   }
   if (status !== 'open') {
@@ -70,10 +71,10 @@ export async function revertInscriptions(
  * directo que hacía el hook antes). Ver `closeTournament` en data/lifecycle.
  */
 export async function closeTournamentAction(
-  svc: Svc, userId: string, tournamentId: string,
-  organizerId: string, status: string
+  svc: Svc, tournamentId: string,
+  access: TournamentAccess, status: string
 ): Promise<NextResponse> {
-  if (organizerId !== userId) {
+  if (!access.can('play.run')) {
     return NextResponse.json({ error: 'Solo el organizador puede cerrar el torneo' }, { status: 403 })
   }
   if (status !== 'in_progress') {
@@ -93,10 +94,10 @@ export async function closeTournamentAction(
  * rondas_libres para que los scores puedan volver a editarse.
  */
 export async function reopenTournamentAction(
-  svc: Svc, userId: string, tournamentId: string,
-  organizerId: string, status: string
+  svc: Svc, tournamentId: string,
+  access: TournamentAccess, status: string
 ): Promise<NextResponse> {
-  if (organizerId !== userId) {
+  if (!access.can('play.run')) {
     return NextResponse.json({ error: 'Solo el organizador puede reabrir el torneo' }, { status: 403 })
   }
   if (status !== 'closed') {
@@ -121,10 +122,10 @@ const TORNEO_CERRADO_REABRE_PRIMERO = 'El torneo está cerrado. Reabre el torneo
  * un doble toque o un reintento no es un error para el organizador).
  */
 export async function reopenTarjetaAction(
-  svc: Svc, userId: string, tournamentId: string,
-  organizerId: string, status: string, body: { grupo_id?: unknown },
+  svc: Svc, tournamentId: string,
+  access: TournamentAccess, status: string, body: { grupo_id?: unknown },
 ): Promise<NextResponse> {
-  if (organizerId !== userId) {
+  if (!access.can('play.run')) {
     return NextResponse.json({ error: 'Solo el organizador puede reabrir una tarjeta' }, { status: 403 })
   }
   if (status !== 'in_progress') {
@@ -158,10 +159,10 @@ export async function reopenTarjetaAction(
 }
 
 export async function cancelTournament(
-  svc: Svc, userId: string, tournamentId: string,
-  organizerId: string, status: string
+  svc: Svc, tournamentId: string,
+  access: TournamentAccess, status: string
 ): Promise<NextResponse> {
-  if (organizerId !== userId) {
+  if (!access.can('tournament.delete')) {
     return NextResponse.json({ error: 'Solo el organizador puede cancelar el torneo' }, { status: 403 })
   }
   // Se puede eliminar un torneo mientras esté en borrador o con inscripciones

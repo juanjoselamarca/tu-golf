@@ -1,8 +1,8 @@
 /**
  * POST /api/torneos/[slug]/tarjeta — asegura la tarjeta de la ronda vigente de un jugador.
  *
- * Body: { player_id }. Pueden pedirla: el propio jugador (players.user_id = sesión), el
- * organizador del torneo, o el invitado dueño del jugador (x-guest-id + x-guest-token; dueño =
+ * Body: { player_id }. Pueden pedirla: el propio jugador (players.user_id = sesión), quien tenga
+ * play.run en el torneo, o el invitado dueño del jugador (x-guest-id + x-guest-token; dueño =
  * el mismo cruce por jugador que `/guest-player`: `buscarJugadorInvitado`).
  *
  * 200 { ok, round_id, round_number, creada } · 409 { reason } (torneo cerrado, ronda sin juego,
@@ -25,6 +25,7 @@ import { isUuid } from '@/lib/uuid'
 import { esFalloTransitorioDeAuth } from '@/lib/auth/fallo-transitorio-auth'
 import { buscarJugadorInvitado } from '@/lib/data/tournaments/guest-player'
 import { asegurarTarjetaVigente } from '@/lib/data/tournaments/tarjeta-vigente'
+import { getTournamentAccess } from '@/lib/data/tournaments/access'
 import {
   CODIGO_INVITADO_NO_DUENO,
   CODIGO_TARJETA_AJENA,
@@ -117,7 +118,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
     if (!torneo) return responder({ error: 'Torneo no encontrado' }, 404)
     const t = torneo as { id: string; organizer_id: string | null }
 
-    if (quien.tipo === 'usuario' && t.organizer_id !== quien.userId) {
+    if (quien.tipo === 'usuario') {
       const { data: jugador, error: errJugador } = await admin
         .from('players')
         .select('user_id')
@@ -125,8 +126,10 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
         .eq('tournament_id', t.id)
         .maybeSingle()
       if (errJugador) throw errJugador
+      // The card's own player never waits on the access read; anyone else needs play.run.
+      const esSuya = (jugador as { user_id: string | null } | null)?.user_id === quien.userId
       // Jugador de otro torneo, inexistente o ajeno: la misma respuesta (sin oráculo de ids).
-      if ((jugador as { user_id: string | null } | null)?.user_id !== quien.userId) {
+      if (!esSuya && !(await getTournamentAccess(admin, t, quien.userId)).can('play.run')) {
         return NextResponse.json({ error: 'Esta tarjeta no está a tu nombre.', code: CODIGO_TARJETA_AJENA }, { status: 403, headers: PRIVADO })
       }
     }

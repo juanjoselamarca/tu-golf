@@ -12,6 +12,7 @@ import { captureError } from '@/lib/error-tracking'
 import { HEADERS_PRIVADO_NO_STORE } from '@/lib/api-response'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { leerActividadDeSalidas } from '@/lib/data/tournaments/actividad-de-salidas'
+import { denyWithoutPermission } from '@/lib/api/tournament-access'
 
 export const dynamic = 'force-dynamic'
 
@@ -43,9 +44,11 @@ export async function GET(_req: NextRequest, props: { params: Promise<{ slug: st
     const { data: t, error } = await admin.from('tournaments').select('id, organizer_id').eq('slug', slug).maybeSingle()
     if (error) throw error
     if (!t) return NextResponse.json({ error: 'tournament_not_found' }, { status: 404, headers: HEADERS_PRIVADO_NO_STORE })
-    if ((t as { organizer_id: string | null }).organizer_id !== user.id) {
-      return NextResponse.json({ error: 'forbidden' }, { status: 403, headers: HEADERS_PRIVADO_NO_STORE })
-    }
+    const denied = await denyWithoutPermission(admin, t as { id: string }, user.id, 'tournament.view', {
+      context: 'api.actividad-de-salidas.access',
+      headers: HEADERS_PRIVADO_NO_STORE,
+    })
+    if (denied) return denied
     const torneoId = (t as { id: string }).id
     const porTorneo = checkRateLimit(`actividad-de-salidas:${user.id}:${torneoId}`, LECTURAS_POR_VENTANA, VENTANA_MS)
     if (!porTorneo.allowed) return limitado(porTorneo)

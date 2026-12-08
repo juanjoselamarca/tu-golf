@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest, NextResponse } from 'next/server'
+import { accessByTournament } from '@/lib/data/tournaments/__fixtures__/tournament-access'
 
 // /api/game autoriza contra el `tournament_id` del body y escribe sobre el
 // `round_id` del body. Estos tests fijan que la tarjeta tiene que ser de ESE
@@ -65,6 +66,17 @@ vi.mock('@supabase/supabase-js', () => ({ createClient: () => ({ from }) }))
 vi.mock('next/headers', () => ({ cookies: () => ({ getAll: () => [], set: () => {} }) }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('@/lib/guest-token', () => ({ verifyGuestToken: () => tokenValido }))
+const ADMIN_A = 'aaaaaaaa-0000-4000-8000-000000000002'
+let accessError: unknown = null
+let accessReads = 0
+vi.mock('@/lib/data/tournaments/access', async (orig) => ({
+  ...(await orig<typeof import('@/lib/data/tournaments/access')>()),
+  getTournamentAccess: async (...a: Parameters<ReturnType<typeof accessByTournament>>) => {
+    accessReads++
+    if (accessError) throw accessError
+    return accessByTournament({ [TORNEO_A]: { [ORG_A]: 'owner', [ADMIN_A]: 'admin' } })(...a)
+  },
+}))
 
 const ok = () => NextResponse.json({ success: true })
 const upsertScore = vi.fn(async () => ok())
@@ -115,6 +127,8 @@ beforeEach(() => {
   pendienteDe = GUEST
   gruposConTarjeta = []
   gruposLookupError = null
+  accessError = null
+  accessReads = 0
   upsertScore.mockClear()
   finalizeRound.mockClear()
   mockGetUser.mockResolvedValue({ data: { user: { id: ORG_A } } })
@@ -140,6 +154,45 @@ describe('/api/game — la tarjeta tiene que ser del torneo autorizado', () => {
     const res = await POST(req({ action: 'finalize_round', round_id: RONDA, tournament_id: TORNEO_A }))
     expect(res.status).toBe(404)
     expect(finalizeRound).not.toHaveBeenCalled()
+  })
+
+  it('un admin del torneo A carga golpes como el dueño', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: { id: ADMIN_A } } })
+    const res = await POST(req({ ...score, tournament_id: TORNEO_A }))
+    expect(res.status).toBe(200)
+    expect(upsertScore).toHaveBeenCalledTimes(1)
+  })
+
+  it('un admin de A no maneja el juego de B', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: { id: ADMIN_A } } })
+    torneoDeLaRonda = TORNEO_B
+    const res = await POST(req({ action: 'finalize_round', round_id: RONDA, tournament_id: TORNEO_B }))
+    expect(res.status).toBe(403)
+    expect(finalizeRound).not.toHaveBeenCalled()
+  })
+
+  it('la lectura del acceso falla → 503, no 403, y no escribe', async () => {
+    accessError = new Error('down')
+    const res = await POST(req({ action: 'finalize_round', round_id: RONDA, tournament_id: TORNEO_A }))
+    expect(res.status).toBe(503)
+    expect(finalizeRound).not.toHaveBeenCalled()
+  })
+
+  it('el jugador de la tarjeta anota sin leer el acceso: si esa lectura falla, igual anota', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: { id: 'otro-usuario' } } })
+    accessError = new Error('down')
+    const res = await POST(req({ ...score, tournament_id: TORNEO_A }))
+    expect(res.status).toBe(200)
+    expect(upsertScore).toHaveBeenCalledTimes(1)
+    expect(accessReads).toBe(0)
+  })
+
+  it('quien no es el jugador con la lectura del acceso caída → 503, no escribe', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: { id: ADMIN_A } } })
+    accessError = new Error('down')
+    const res = await POST(req({ ...score, tournament_id: TORNEO_A }))
+    expect(res.status).toBe(503)
+    expect(upsertScore).not.toHaveBeenCalled()
   })
 
   it('organizador de A cierra una tarjeta de A → pasa', async () => {

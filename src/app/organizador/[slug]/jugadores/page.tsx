@@ -5,6 +5,7 @@ import JugadoresPanel from './JugadoresPanel'
 import type { Category, Player, Tournament } from './types'
 import { loginUrl } from '@/lib/auth/login-url'
 import { fetchInscritosYCategorias, fetchTorneoDelPanel } from '@/lib/data/tournaments/panel-jugadores'
+import { getViewerTournamentAccess } from '@/lib/data/tournaments/viewer-access'
 
 export default async function JugadoresPage(
   props: {
@@ -20,7 +21,10 @@ export default async function JugadoresPage(
     supabase,
     params.slug,
   )
-  if (!tournament || tournament.organizer_id !== user.id) redirect('/dashboard')
+  if (!tournament) redirect('/dashboard')
+  // A failed read throws to error.tsx (Reintentar), never redirects as if the user had no access.
+  const access = await getViewerTournamentAccess(tournament, user.id)
+  if (!access.can('tournament.view')) redirect('/dashboard')
 
   const { players, categories } = await fetchInscritosYCategorias<Player, Category>(supabase, tournament.id)
 

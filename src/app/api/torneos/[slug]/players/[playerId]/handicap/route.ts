@@ -13,6 +13,7 @@ import { createAdminClient } from '@/lib/supabaseAdmin'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { CAMBIOS_POR_VENTANA, VENTANA_MS, MENSAJE_DEMASIADOS_CAMBIOS } from '@/lib/api/gestion-en-juego'
 import { isUuid } from '@/lib/uuid'
+import { denyWithoutPermission } from '@/lib/api/tournament-access'
 import {
   courseDataDeInscripcion,
   esHandicapDeInscripcionValido,
@@ -67,9 +68,11 @@ export async function PUT(
   if (error) return NextResponse.json({ error: 'No se pudo leer el torneo. Intenta de nuevo.' }, { status: 500 })
   if (!data) return NextResponse.json({ error: 'Torneo no encontrado' }, { status: 404 })
   const torneo = data as unknown as TorneoParaEditar
-  if (torneo.organizer_id !== user.id) {
-    return NextResponse.json({ error: 'Solo el organizador puede corregir el hándicap' }, { status: 403 })
-  }
+  const denied = await denyWithoutPermission(svc, torneo, user.id, 'players.manage', {
+    context: 'api.players.handicap.access',
+    forbiddenBody: { error: 'Solo el organizador puede corregir el hándicap' },
+  })
+  if (denied) return denied
 
   // El mismo rango que el editor del panel (fuente única): índice en WHS, course handicap en raw.
   const rango = rangoDeHandicapDeInscripcion(torneo.hcp_calc_mode, courseDataDeInscripcion(torneo.courses))

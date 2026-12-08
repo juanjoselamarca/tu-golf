@@ -3,6 +3,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest } from 'next/server'
 
 const captureError = vi.fn()
+const access = vi.hoisted(() => ({ admins: {} as Record<string, Record<string, string>>, error: null as Error | null }))
+vi.mock('@/lib/data/tournaments/access', async (orig) =>
+  (await import('@/lib/data/tournaments/__fixtures__/tournament-access')).withTestAccess(await orig(), access))
 vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => captureError(...a) }))
 
 let authUser: { id: string } | null
@@ -47,6 +50,8 @@ beforeEach(() => {
   falla = false
   lecturas.length = 0
   captureError.mockReset()
+  access.admins = { t1: { adm: 'admin' }, t2: { ajeno: 'admin' } }
+  access.error = null
 })
 
 describe('GET actividad-de-salidas', () => {
@@ -66,6 +71,16 @@ describe('GET actividad-de-salidas', () => {
     expect((await pedir()).status).toBe(404)
     expect(lecturas).toEqual([])
   })
+  it('un admin del torneo la ve como el dueño; el de otro torneo → 403; acceso ilegible → 503 (y no lee nada)', async () => {
+    authUser = { id: 'adm' }
+    expect((await pedir()).status).toBe(200)
+    authUser = { id: 'ajeno' }
+    expect((await pedir()).status).toBe(403)
+    access.error = new Error('down')
+    expect((await pedir()).status).toBe(503)
+    expect(lecturas).toEqual(['t1'])
+  })
+
   it('la base falla: 500 con copy, reportado', async () => {
     falla = true
     const res = await pedir()

@@ -4,8 +4,8 @@
 //   PUT    /api/torneos/[slug]/players/[playerId]/grupo
 //   DELETE /api/torneos/[slug]/players/[playerId]
 //   POST   /api/torneos/[slug]/players  (con `groupId`)
-// Auth: sesión + `organizer_id` del torneo, igual que /start y /players/[playerId]/handicap (no existe otro rol con
-// permiso sobre el torneo). Escribe con service role vía `colocarInscrito`.
+// Auth: sesión + el permiso del torneo que pide cada ruta (dueño o miembro con ese permiso). Escribe con service role
+// vía `colocarInscrito`.
 
 import { NextResponse } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -14,6 +14,8 @@ import { captureError } from '@/lib/error-tracking'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { TORNEO_PARA_EDITAR_SELECT, type TorneoParaEditar } from '@/lib/data/tournaments/editarHandicapInscrito'
 import type { ResultadoColocar } from '@/lib/data/tournaments/colocarInscrito'
+import type { TournamentPermission } from '@/golf/torneo/permissions'
+import { denyWithoutPermission } from '@/lib/api/tournament-access'
 
 export type TorneoDelOrganizador =
   | { ok: true; svc: SupabaseClient; torneo: TorneoParaEditar; userId: string }
@@ -29,8 +31,12 @@ export const VENTANA_MS = 10 * 60 * 1000
 /** Lo que el panel le muestra al organizador cuando se pasa del tope. */
 export const MENSAJE_DEMASIADOS_CAMBIOS = 'Demasiados cambios seguidos. Espera unos minutos y vuelve a intentar.'
 
-/** Tope de cambios y torneo del organizador (por slug). La ruta ya validó la sesión con `auth.getUser()`. */
-export async function torneoDelOrganizador(slug: string, user: { id: string }): Promise<TorneoDelOrganizador> {
+/** Tope de cambios y torneo (por slug) si el usuario tiene `permission`. La ruta ya validó la sesión con `auth.getUser()`. */
+export async function torneoDelOrganizador(
+  slug: string,
+  user: { id: string },
+  permission: TournamentPermission,
+): Promise<TorneoDelOrganizador> {
 
   const rl = checkRateLimit(`gestion-en-juego:${user.id}`, CAMBIOS_POR_VENTANA, VENTANA_MS)
   if (!rl.allowed) {
@@ -47,9 +53,11 @@ export async function torneoDelOrganizador(slug: string, user: { id: string }): 
   const torneo = await leerTorneoParaColocar(svc, slug)
   if (torneo === 'error') return { ok: false, respuesta: NextResponse.json({ error: 'No se pudo leer el torneo. Intenta de nuevo.' }, { status: 500 }) }
   if (!torneo) return { ok: false, respuesta: NextResponse.json({ error: 'Torneo no encontrado' }, { status: 404 }) }
-  if (torneo.organizer_id !== user.id) {
-    return { ok: false, respuesta: NextResponse.json({ error: 'Solo el organizador puede cambiar los inscritos' }, { status: 403 }) }
-  }
+  const denied = await denyWithoutPermission(svc, torneo, user.id, permission, {
+    context: 'api.gestion-en-juego.acceso',
+    forbiddenBody: { error: 'Solo el organizador puede cambiar los inscritos' },
+  })
+  if (denied) return { ok: false, respuesta: denied }
   return { ok: true, svc, torneo, userId: user.id }
 }
 

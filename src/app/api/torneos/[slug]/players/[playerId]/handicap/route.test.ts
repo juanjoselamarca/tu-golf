@@ -4,6 +4,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { NextRequest } from 'next/server'
 
 const mockGetUser = vi.fn()
+const access = vi.hoisted(() => ({ admins: {} as Record<string, Record<string, string>>, error: null as Error | null }))
+vi.mock('@/lib/data/tournaments/access', async (orig) =>
+  (await import('@/lib/data/tournaments/__fixtures__/tournament-access')).withTestAccess(await orig(), access))
 vi.mock('@/utils/supabase/server', () => ({
   createClient: async () => ({ auth: { getUser: mockGetUser } }),
 }))
@@ -43,6 +46,8 @@ beforeEach(() => {
   torneo = { data: { id: 'T', organizer_id: 'org', hcp_calc_mode: 'whs', courses: null }, error: null }
   mockEditar.mockReset().mockResolvedValue({ ok: true, valor: 12 })
   mockRefijar.mockReset().mockResolvedValue('ok')
+  access.admins = { T: { adm: 'admin' }, OTRO: { ajeno: 'admin' } }
+  access.error = null
 })
 
 describe('PUT /api/torneos/[slug]/players/[playerId]/handicap', () => {
@@ -62,6 +67,16 @@ describe('PUT /api/torneos/[slug]/players/[playerId]/handicap', () => {
     mockGetUser.mockResolvedValue({ data: { user: { id: 'otro' } } })
     expect((await put({ value: 12, esperado: null })).status).toBe(403)
     expect(mockEditar).not.toHaveBeenCalled()
+  })
+
+  it('un admin del torneo corrige como el dueño; el de otro torneo → 403; acceso ilegible → 503', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: { id: 'adm' } } })
+    expect((await put({ value: 12, esperado: null })).status).toBe(200)
+    mockGetUser.mockResolvedValue({ data: { user: { id: 'ajeno' } } })
+    expect((await put({ value: 12, esperado: null })).status).toBe(403)
+    access.error = new Error('down')
+    expect((await put({ value: 12, esperado: null })).status).toBe(503)
+    expect(mockEditar).toHaveBeenCalledTimes(1)
   })
 
   it('sin "esperado" → 400 (el panel siempre dice qué vio)', async () => {

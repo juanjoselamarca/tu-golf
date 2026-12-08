@@ -120,6 +120,14 @@ describe('listarTorneosVinculables', () => {
     })
     expect(await listarTorneosVinculables(client, 'u1', { id: 't1', date_start: null })).toHaveLength(1)
   })
+  it('con soloIds filtra a esos torneos; con la lista vacía no consulta', async () => {
+    const { client, llamadas } = cliente({ tournaments: { data: [] }, torneos_dos_formatos: { data: [] } })
+    await listarTorneosVinculables(client, 'u1', { id: 't1', date_start: null }, ['a'])
+    expect(llamadas.some(l => l.tabla === 'tournaments' && l.op === 'in' && l.args[0] === 'id' && (l.args[1] as string[])[0] === 'a')).toBe(true)
+    const vacio = cliente({})
+    expect(await listarTorneosVinculables(vacio.client, 'u1', { id: 't1', date_start: null }, [])).toEqual([])
+    expect(vacio.llamadas).toEqual([])
+  })
 })
 
 describe('crearVinculo / actualizarVinculo / borrarVinculo', () => {
@@ -136,6 +144,8 @@ describe('crearVinculo / actualizarVinculo / borrarVinculo', () => {
     expect(await crearVinculo(ya.client, { organizerId: 'u1', nombre: 'X', primeroId: 't1', segundoId: 't2' })).toMatchObject({ ok: false, motivo: 'ya_vinculado' })
     const ajeno = cliente({ torneos_dos_formatos: { error: { code: '42501', message: 'x', hint: 'torneo_ajeno' } } })
     expect(await crearVinculo(ajeno.client, { organizerId: 'u1', nombre: 'X', primeroId: 't1', segundoId: 't2' })).toMatchObject({ ok: false, motivo: 'torneo_ajeno' })
+    const lleno = cliente({ torneos_dos_formatos: { error: { code: '23514', message: 'TOPE_ADMINS', hint: 'tope_admins' } } })
+    expect(await crearVinculo(lleno.client, { organizerId: 'u1', nombre: 'X', primeroId: 't1', segundoId: 't2' })).toMatchObject({ ok: false, motivo: 'tope_admins' })
     const sinTabla = cliente({ torneos_dos_formatos: { error: { code: 'PGRST205', message: 'x' } } })
     expect(await crearVinculo(sinTabla.client, { organizerId: 'u1', nombre: 'X', primeroId: 't1', segundoId: 't2' })).toMatchObject({ ok: false, motivo: 'no_disponible' })
   })
@@ -144,6 +154,8 @@ describe('crearVinculo / actualizarVinculo / borrarVinculo', () => {
     expect(await actualizarVinculo(ok.client, { id: 'e1', nombre: 'LB', primeroId: 't2', segundoId: 't1' })).toEqual({ ok: true, slug: 'lb-open-abc' })
     const nada = cliente({ torneos_dos_formatos: { data: null } })
     expect(await actualizarVinculo(nada.client, { id: 'e1', nombre: 'LB', primeroId: 't2', segundoId: 't1' })).toMatchObject({ ok: false, motivo: 'torneo_ajeno' })
+    const lleno = cliente({ torneos_dos_formatos: { error: { code: '23514', message: 'TOPE_ADMINS', hint: 'tope_admins' } } })
+    expect(await actualizarVinculo(lleno.client, { id: 'e1', nombre: 'LB', primeroId: 't2', segundoId: 't1' })).toMatchObject({ ok: false, motivo: 'tope_admins' })
   })
   it('borrar', async () => {
     const { client, llamadas } = cliente({ torneos_dos_formatos: { data: null } })
@@ -162,9 +174,26 @@ describe('canchaDelTorneo', () => {
 
 describe('fetchEventosDelOrganizador', () => {
   it('lee los eventos del organizador (solo los suyos)', async () => {
-    const { client, llamadas } = cliente({ torneos_dos_formatos: { data: [FILA] } })
+    const { client, llamadas } = cliente({ torneos_dos_formatos: { data: [FILA] }, tournament_members: { data: [] } })
     expect(await fetchEventosDelOrganizador(client, 'u1')).toEqual([FILA])
-    expect(llamadas).toContainEqual({ tabla: 'torneos_dos_formatos', op: 'eq', args: ['organizer_id', 'u1'] })
+    expect(llamadas).toContainEqual({ tabla: 'torneos_dos_formatos', op: 'or', args: ['organizer_id.eq.u1'] })
+  })
+  it('an admin also gets the events of the tournaments they are a member of', async () => {
+    const { client, llamadas } = cliente({
+      torneos_dos_formatos: { data: [FILA] },
+      tournament_members: { data: [{ tournament_id: 't1' }, { tournament_id: 't9' }] },
+    })
+    expect(await fetchEventosDelOrganizador(client, 'u-admin')).toEqual([FILA])
+    expect(llamadas).toContainEqual({
+      tabla: 'torneos_dos_formatos',
+      op: 'or',
+      args: ['organizer_id.eq.u-admin,torneo_primero.in.(t1,t9),torneo_segundo.in.(t1,t9)'],
+    })
+  })
+  it('without the members table yet, only the owned events', async () => {
+    const { client, llamadas } = cliente({ torneos_dos_formatos: { data: [FILA] }, tournament_members: { error: { code: 'PGRST205', message: 'x' } } })
+    expect(await fetchEventosDelOrganizador(client, 'u1')).toEqual([FILA])
+    expect(llamadas).toContainEqual({ tabla: 'torneos_dos_formatos', op: 'or', args: ['organizer_id.eq.u1'] })
   })
   it('sin la tabla, ninguno', async () => {
     const { client } = cliente({ torneos_dos_formatos: { error: { code: 'PGRST205', message: 'x' } } })

@@ -15,6 +15,7 @@ import { createClient } from '@/utils/supabase/server'
 import { fetchPortadaPorSlug, fetchPrimerasSalidas } from '@/lib/data/torneos-dos-formatos'
 import { fetchTarjetasQueAnoto, rutaDeLaTarjeta } from '@/lib/data/tournaments/tarjetas-que-anoto'
 import { captureError } from '@/lib/error-tracking'
+import { viewerCanOrFalse } from '@/lib/data/tournaments/viewer-access'
 import { pantallasDeLasTarjetas } from '@/lib/torneo/pantalla-de-la-salida'
 import { esFalloTransitorioDeAuth } from '@/lib/auth/fallo-transitorio-auth'
 import {
@@ -86,6 +87,9 @@ async function quienMira(...torneos: Array<{ id: string; slug: string }>): Promi
   }
   if (!user) return { userId: null, tarjetas: [], sinLecturaDeTarjetas: false }
   const slugs = torneos.map(t => t.slug)
+  // Never rejects: a failed access read hides the panel button and is reported.
+  const paneles = Promise.all(torneos.map(t => viewerCanOrFalse(t, user.id, 'tournament.view', 'evento.portada.acceso')))
+    .then(abre => torneos.filter((_, i) => abre[i]).map(t => t.id))
   try {
     const leidas = await fetchTarjetasQueAnoto(supabase, user.id, { torneoIds: torneos.map(t => t.id) })
     // Un botón por pantalla del scorer: las tarjetas de una salida que se anotan juntas van en uno («Anotar Match 3 y 4»).
@@ -95,9 +99,9 @@ async function quienMira(...torneos: Array<{ id: string; slug: string }>): Promi
         grupos: pantalla.map(t => t.torneo!.grupo),
         href: rutaDeLaTarjeta(pantalla[0].codigo),
       }))
-    return { userId: user.id, tarjetas, sinLecturaDeTarjetas: false, email: user.email ?? null }
+    return { userId: user.id, tarjetas, sinLecturaDeTarjetas: false, email: user.email ?? null, paneles: await paneles }
   } catch (error) {
     void captureError(error, { context: 'evento.portada.tarjetas_que_anoto', userId: user.id })
-    return { userId: user.id, tarjetas: [], sinLecturaDeTarjetas: true }
+    return { userId: user.id, tarjetas: [], sinLecturaDeTarjetas: true, paneles: await paneles }
   }
 }
