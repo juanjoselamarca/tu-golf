@@ -39,7 +39,12 @@ Nuevo torneo → **«Evento de dos formatos»** → nombre «PRUEBA LB Open».
 1. Torneo 1: «PRUEBA Ryder», 10-dic, Los Leones, **Hoyos 1-9**, Match Play, Neto, Por equipos (copa) Junior / Senior.
 2. Al crearlo, el segundo arranca solo con cancha y fecha: «PRUEBA Padre-Hijo», Scramble, Neto, **Hoyos 10-18**.
 
-✅ Pasa si: los dos quedan unidos (una sola portada) y Mis Torneos muestra **una** tarjeta del evento.
+En **cada** torneo: invita a Max en **Admins** del borrador antes de tocar **Crear torneo**. Si se te pasó, queda la
+red de seguridad: en el panel del torneo, pestaña **Preparar** → **Organizadores** → **Agregar organizador** (en un
+evento se suma a los dos torneos).
+
+✅ Pasa si: los dos quedan unidos (una sola portada), Mis Torneos muestra **una** tarjeta del evento y en Preparar →
+Organizadores de cada torneo aparecen Juanjo (Dueño) y Max (Organizador).
 
 ## Etapa 1 — Inscripción
 
