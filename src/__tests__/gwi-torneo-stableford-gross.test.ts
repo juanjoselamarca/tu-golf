@@ -12,6 +12,10 @@ import { fakeSupabase } from './gwi-server/fake-supabase'
 let cliente: ReturnType<typeof fakeSupabase>
 vi.mock('@/utils/supabase/server', () => ({ createClient: vi.fn(async () => cliente) }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
+vi.mock('@/lib/supabaseAdmin', async () => {
+  const { fakeAccessDb } = await import('@/lib/data/tournaments/__fixtures__/tournament-access')
+  return { createAdminClient: () => fakeAccessDb(accessDb) }
+})
 
 const llamadas: Array<{ courseHcp: number; totalStableford: number }> = []
 vi.mock('@/golf/stats/gwi', async (orig) => {
@@ -27,6 +31,9 @@ vi.mock('@/golf/stats/gwi', async (orig) => {
 })
 
 import { GET } from '@/app/api/gwi/torneo/[slug]/route'
+import type { FakeAccessDb } from '@/lib/data/tournaments/__fixtures__/tournament-access'
+
+let accessDb: FakeAccessDb = { owners: { t1: 'u-org' } }
 
 // Cancha sin catálogo → hoyos neutros par 4. Gate `raw` (hcp_calc_mode null):
 // el course handicap es `handicap_at_registration` = 21.

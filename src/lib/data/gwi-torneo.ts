@@ -4,6 +4,7 @@
 // participa — calcula el GWI aquí y devuelve SOLO la respuesta pública.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import type { TournamentAccess } from '@/lib/data/tournaments/access'
 import { normalizedStrokeIndexByHole } from '@/golf/core/stroke-index'
 import { courseHandicapDeScoring, grossPorHoyo } from '@/golf/core/hole-scoring'
 import { parDeLaRondaDelTorneo } from '@/golf/core/course-handicap'
@@ -32,7 +33,6 @@ interface DBTorneo {
   id: string; name: string; hole_count: number; total_rounds: number | null; date_start: string | null
   course_id: string | null; tees: string | null; hcp_calc_mode: string | null; modo_juego: string | null
   formato_juego: string | null; format: string | null; hcp_pct: number | null
-  organizer_id: string | null
   courses: { id: string; par_total: number } | null
 }
 
@@ -61,10 +61,11 @@ export async function gwiDeTorneo(
   supabase: SupabaseClient,
   slug: string,
   viewerUserId: string | null,
+  leerAcceso: (tournament: { id: string }, userId: string) => Promise<TournamentAccess>,
 ): Promise<GWIResponse | null> {
   const { data: rawT } = await supabase
     .from('tournaments')
-    .select('id, name, hole_count, total_rounds, date_start, course_id, tees, hcp_calc_mode, hcp_pct, modo_juego, formato_juego, format, organizer_id, courses(id, par_total)')
+    .select('id, name, hole_count, total_rounds, date_start, course_id, tees, hcp_calc_mode, hcp_pct, modo_juego, formato_juego, format, courses(id, par_total)')
     .eq('slug', slug)
     .single()
 
@@ -117,9 +118,10 @@ export async function gwiDeTorneo(
   if (!rawPlayers || rawPlayers.length === 0) return construirRespuestaGWI([], meta, SIN_FILAS_DEL_VISOR)
   const players = rawPlayers as unknown as DBPlayer[]
 
+  // A registered player or whoever organizes (owner or admin); a player's access is never read.
   const participa = !!viewerUserId && (
-    t.organizer_id === viewerUserId ||
-    players.some(p => p.user_id === viewerUserId)
+    players.some(p => p.user_id === viewerUserId) ||
+    (await leerAcceso(t, viewerUserId)).can('tournament.view')
   )
 
   // Al espectador ni siquiera se le consulta: su GWI se calcula "sin historia".

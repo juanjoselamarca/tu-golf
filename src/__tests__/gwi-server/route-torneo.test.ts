@@ -9,8 +9,15 @@ let cliente: ReturnType<typeof fakeSupabase>
 vi.mock('@/utils/supabase/server', () => ({ createClient: vi.fn(async () => cliente) }))
 const captureError = vi.fn()
 vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => captureError(...a) }))
+vi.mock('@/lib/supabaseAdmin', async () => {
+  const { fakeAccessDb } = await import('@/lib/data/tournaments/__fixtures__/tournament-access')
+  return { createAdminClient: () => fakeAccessDb(accessDb) }
+})
 
 import { GET } from '@/app/api/gwi/torneo/[slug]/route'
+import type { FakeAccessDb } from '@/lib/data/tournaments/__fixtures__/tournament-access'
+
+let accessDb: FakeAccessDb = { owners: { t1: 'u-org' } }
 
 const ORGANIZADOR = 'u-org'
 const JUG_A = 'u-a'
@@ -38,7 +45,10 @@ const TABLAS = {
 
 const pedir = (slug = 'copa') => GET(new Request(`http://localhost/api/gwi/torneo/${slug}`), { params: Promise.resolve({ slug }) })
 
-beforeEach(() => { vi.clearAllMocks() })
+beforeEach(() => {
+  vi.clearAllMocks()
+  accessDb = { owners: { t1: ORGANIZADOR }, members: [{ tournament_id: 't1', user_id: 'u-admin', role: 'admin' }] }
+})
 
 describe('GET /api/gwi/torneo/[slug] — contrato GWIResponse', () => {
   it('participante: resultados calculados, sin inputs privados en ningún campo', async () => {
@@ -105,6 +115,27 @@ describe('GET /api/gwi/torneo/[slug] — contrato GWIResponse', () => {
       expect(r.tendencia).toBeNull()
       expect(r.breakdown).toMatchObject({ historico: { usado: false }, cancha: { usado: false }, patrones: { alerta: false } })
     }
+  })
+
+  it('a tournament admin who does not play takes part like the owner', async () => {
+    cliente = fakeSupabase(TABLAS, 'u-admin')
+    expect((await pedir()).status).toBe(200)
+    expect(cliente.consultas).toContain('historical_rounds')
+  })
+
+  it('a signed-in stranger is a spectator: no history read', async () => {
+    cliente = fakeSupabase(TABLAS, 'u-stranger')
+    expect((await pedir()).status).toBe(200)
+    expect(cliente.consultas).not.toContain('historical_rounds')
+  })
+
+  it('a failed access read answers 503 (private), never computes as a spectator', async () => {
+    accessDb = { error: { message: 'timeout' } }
+    cliente = fakeSupabase(TABLAS, ORGANIZADOR)
+    const res = await pedir()
+    expect(res.status).toBe(503)
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(captureError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'api.gwi.torneo.acceso' }))
   })
 
   it('espectador anónimo: todas las filas enmascaradas', async () => {
