@@ -103,7 +103,7 @@ describe('TeamLeaderboards — el % de ganar no cuenta dos veces el HCP restante
     ronda_libre_jugadores: [{ id: 'j1', nombre: 'Juan', user_id: 'u1', handicap: null, tees: null, scores: {} }],
   } as unknown as RondaLibre
 
-  function entradaDelGwi(netoEnVivoConHcpCompleto: boolean) {
+  function entradaDelGwi(netoEnVivoConHcpCompleto: boolean): typeof gwi.ultimo {
     gwi.ultimo = null
     render(
       <TeamLeaderboards
