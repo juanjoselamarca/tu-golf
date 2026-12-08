@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  badgeDelTorneo, badgeDelStatusEscrito, contarInscritos, torneoAceptaScores, jugadorFueraDelTorneo, visorPuedeAnotar, motivoSinScores, torneoInscribible, motivoNoInscribible, gruposFijos, torneoEnBorrador,
+  badgeDelTorneo, badgeEnJuego, badgeDelStatusEscrito, contarInscritos, torneoAceptaScores, jugadorFueraDelTorneo, visorPuedeAnotar, motivoSinScores, torneoInscribible, motivoNoInscribible, gruposFijos, torneoEnBorrador,
 } from './tournament-status'
 
 // Mediodía de Chile del 17-nov-2026 (15:00 UTC).
@@ -258,5 +258,14 @@ describe('torneoEnBorrador (LB-13)', () => {
     for (const s of ['open', 'in_progress', 'closed', 'published', '', null, undefined]) {
       expect(torneoEnBorrador(s)).toBe(false)
     }
+  })
+})
+
+describe('badgeEnJuego (en juego por status, la fecha no manda)', () => {
+  it('es el mismo badge de en_curso de badgeDelTorneo', () => {
+    const hoy = new Date('2026-12-10T15:00:00Z')
+    const enCurso = badgeDelTorneo({ status: 'in_progress', date_start: '2026-12-10' }, hoy)
+    expect(badgeEnJuego()).toEqual(enCurso)
+    expect(badgeEnJuego('organizer').label).toBe(badgeDelTorneo({ status: 'in_progress', date_start: '2026-12-10' }, hoy, 'organizer').label)
   })
 })

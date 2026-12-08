@@ -12,7 +12,7 @@ import { buttonClassName, FOCO_VISIBLE } from '@/components/ui/button-classes'
 import { formatDate } from '@/lib/format'
 import { loginUrl } from '@/lib/auth/login-url'
 import { ShareButton } from '@/components/share/ShareButton'
-import { badgeDelTorneo } from '@/golf/tournament-status'
+import { badgeDelTorneo, badgeEnJuego } from '@/golf/tournament-status'
 import { bajadaDelTorneo, nombreEnElEvento } from '@/golf/torneo/dos-formatos'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
@@ -111,10 +111,13 @@ interface DelEvento {
 /** En el evento inscribe el comité: un torneo por jugar dice «Por jugar», nunca «Inscripciones abiertas». */
 const OPCIONES_DEL_EVENTO = { inscribeElComite: true } as const
 
-function ContenidoDelBoton({ torneo, ahora, abierto, conFecha, conFlecha, delEvento }: {
+function ContenidoDelBoton({ torneo, ahora, abierto, conFecha, conFlecha, delEvento, enVivo = false }: {
   torneo: TorneoDelEvento; ahora: Date; abierto: boolean; conFecha: boolean; conFlecha: boolean; delEvento: DelEvento
+  /** En juego por su status (`entrada.verEnVivo`): iniciado la víspera, la fecha no lo deja en «Por jugar» ni con hora. */
+  enVivo?: boolean
 }) {
-  const badge = badgeDelTorneo(torneo, ahora, 'player', 'lista', OPCIONES_DEL_EVENTO)
+  const porFecha = badgeDelTorneo(torneo, ahora, 'player', 'lista', OPCIONES_DEL_EVENTO)
+  const badge = enVivo && porFecha.estado === 'por_jugar' ? badgeEnJuego('player') : porFecha
   const salida = horaDeSalidaEnChile(delEvento.salidas[torneo.id])
   // Por jugar con hora de salida: la hora a la derecha en vez de la pastilla (diseño v26 · 1). Sin hora, «Por jugar».
   const horaALaDerecha = abierto && badge.estado === 'por_jugar' && !!salida
@@ -166,7 +169,7 @@ function TorneoConMarcador({ torneo, ahora, conFecha, entrada, accion, final, de
         data-testid={final ? 'portada-resultado' : 'portada-en-vivo'}
       >
         <span style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <ContenidoDelBoton torneo={torneo} ahora={ahora} abierto conFecha={conFecha} conFlecha delEvento={delEvento} />
+          <ContenidoDelBoton torneo={torneo} ahora={ahora} abierto conFecha={conFecha} conFlecha delEvento={delEvento} enVivo={!!entrada.verEnVivo && !final} />
         </span>
         {/* Copa (Ryder): el marcador de los dos equipos, al día en juego y el final al terminar. */}
         {isMatchPlayFormat(torneo.formato_juego) && <MarcadorDeLaCopaEnVivo slug={torneo.slug} final={final} />}

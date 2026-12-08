@@ -318,6 +318,11 @@ describe('/evento/[slug]', () => {
         const { unmount } = await renderPortada()
         expect(screen.getAllByTestId('portada-en-vivo').map(v => v.getAttribute('href'))).toEqual(['/torneo/lb-ryder/en-vivo', '/torneo/lb-padre-hijo/en-vivo'])
         expect(screen.queryByTestId('portada-boton')).toBeNull()
+        // La pastilla dice que está en juego (la canónica de en_curso), no «Por jugar» ni la hora por la fecha.
+        const pastillas = screen.getAllByTestId('portada-pastilla').map(p => p.textContent ?? '')
+        expect(pastillas).toHaveLength(2)
+        for (const p of pastillas) expect(p).toMatch(/en vivo/i)
+        expect(screen.queryByLabelText(/^Sale a las/)).toBeNull()
         unmount()
       }
     })
