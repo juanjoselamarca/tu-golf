@@ -4,10 +4,10 @@ import { adminClient, DEFAULT_COURSE_ID, getTestUserId, sinError, sufijo } from 
 
 /**
  * Panel del organizador, LB Open Padre-Hijo (scramble neto de parejas, jue 10-dic-2026): el HCP de cada pareja.
- *  - Cada pareja muestra su hándicap calculado (35/15, a 18 hoyos); la del comité, el suyo y «Usar calculado».
+ *  - Cada pareja muestra su hándicap calculado (35/15, a los 9 hoyos que se juegan); la del comité, el suyo y «Usar calculado».
  *  - El comité escribe un número y queda en `tournament_groups.handicap_comite`; «Usar calculado» lo borra.
  *  - Al iniciar, la pareja fijada juega con origen 'comite' y la otra con el calculado (regla por pareja).
- * Torneo de 9 hoyos: el número del comité sigue siendo a 18; la tarjeta lo lleva al nueve con su dificultad.
+ * Copa de 9 hoyos (excepción Juanjo 8-dic): el comité escribe el número de esos 9 (0..18) y se juega tal cual.
  * El organizador es el usuario de prueba. Todo lo creado cuelga del torneo y se borra en afterAll.
  */
 
@@ -80,8 +80,8 @@ test('el comité fija y suelta el HCP de una pareja, y el inicio lo respeta por 
   await page.goto(`/organizador/${slug}/jugadores?paso=grupos`)
   expect(page.url()).not.toContain('/login')
 
-  const perez = page.getByLabel('Hándicap de Los Pérez (18 hoyos)')
-  const soto = page.getByLabel('Hándicap de Los Soto (18 hoyos)')
+  const perez = page.getByLabel('Hándicap de Los Pérez (9 hoyos)')
+  const soto = page.getByLabel('Hándicap de Los Soto (9 hoyos)')
   await expect(perez).toHaveValue('11', { timeout: 30_000 })
   await expect(soto).not.toHaveValue('')
   const calculadoSoto = Number(await soto.inputValue())
@@ -100,9 +100,9 @@ test('el comité fija y suelta el HCP de una pareja, y el inicio lo respeta por 
   if (capturas) await page.screenshot({ path: `${capturas}/hcp-pareja-2-dos-fijadas.png` })
 
   // Fuera de rango: avisa y no escribe.
-  await soto.fill('40')
+  await soto.fill('19')
   await soto.press('Enter')
-  await expect(page.getByRole('alert').filter({ hasText: 'Va de 0 a 36, sin decimales.' })).toBeVisible()
+  await expect(page.getByRole('alert').filter({ hasText: 'Va de 0 a 18, sin decimales.' })).toBeVisible()
   await soto.evaluate((el) => el.scrollIntoView({ block: 'center' }))
   if (capturas) await page.screenshot({ path: `${capturas}/hcp-pareja-3-fuera-de-rango.png` })
   expect(await comiteDe('Los Soto')).toBe(fijado)
@@ -134,7 +134,8 @@ test('el comité fija y suelta el HCP de una pareja, y el inicio lo respeta por 
   }
   expect(equipos.get('Los Soto')).toMatchObject({ handicap_equipo: fijado, handicap_origen: 'comite' })
   expect(equipos.get('Los Pérez')?.handicap_origen).toBe('calculado')
-  // A 9 hoyos se juega el de la dificultad del nueve (el valor exacto lo cubre handicap-del-comite.test.ts).
-  expect(equipos.get('Los Soto')!.handicap_equipo_juego).toBeLessThan(fijado)
+  // Copa de 9: lo que se muestra es lo que se juega (el del comité tal cual; el calculado, el de los 9 hoyos).
+  expect(equipos.get('Los Soto')!.handicap_equipo_juego).toBe(fijado)
+  expect(equipos.get('Los Pérez')!.handicap_equipo_juego).toBe(equipos.get('Los Pérez')!.handicap_equipo)
   expect(errores).toEqual([])
 })

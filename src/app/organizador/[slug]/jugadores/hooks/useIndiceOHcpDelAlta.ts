@@ -6,10 +6,10 @@
 // `indiceDesdeHcpVisibleDelInscrito` y se avisa que es aproximado.
 
 import { useState } from 'react'
-import type { TournamentForCourseHcp } from '@/golf/core/compute-player-course-hcp'
-import { hcpVisibleDelInscrito, indiceDesdeHcpVisibleDelInscrito, type InscritoParaHcp, type CatalogoDeHoyos } from '@/golf/core/hcp-visible-del-inscrito'
+import { hcpVisibleDelInscrito, indiceDesdeHcpVisibleDelInscrito, type InscritoParaHcp, type CatalogoDeHoyos, type TorneoParaHcpVisible } from '@/golf/core/hcp-visible-del-inscrito'
 import { formatearHandicap, formatearIndice, leerCampoHandicap } from '@/golf/handicap-index-range'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
+import { aclaracionDeLaEscala } from '@/golf/torneo/hcp-visible-del-torneo'
 
 export const MENSAJE_HCP_ENTERO = 'Escribe un HCP entero (14, o +2 si es plus).'
 export const MENSAJE_HCP_SIN_INDICE = 'Con ese tee, ningún índice da ese HCP.'
@@ -21,9 +21,10 @@ interface Args {
   whs: boolean
   /** Tee, categoría y género con que va a jugar el invitado (el tee marcado en la hoja). */
   inscrito: InscritoParaHcp
-  torneoHcp: TournamentForCourseHcp
+  /** Con la escala del HCP visible (`escalaDelHcpVisible`): 18, o los 9 que se juegan en una copa del LB Open. */
+  torneoHcp: TorneoParaHcpVisible
   courseTees: CourseTeeRow[]
-  /** Hoyos de la cancha: el par de 18 contra el que mide el motor. */
+  /** Hoyos de la cancha: el par contra el que mide el motor. */
   catalogo: CatalogoDeHoyos
   /** Sin los tees leídos el HCP caería a los ratings de la cancha: se espera. */
   teesCargados: boolean
@@ -66,6 +67,11 @@ export function useIndiceOHcpDelAlta({ whs, inscrito, torneoHcp, courseTees, cat
     /** null = el torneo no admite la casilla HCP (raw) o todavía no se puede calcular. */
     campoHcp: activo ? {
       texto: hcpTexto,
+      /**
+       * «9 hoyos» en una copa de 9, null a 18: va junto al rótulo de la casilla, como en la lista. La casilla solo existe
+       * en WHS (`activo`), el mismo corte de `aclaracionDelHcpDelJugador`.
+       */
+      escala: aclaracionDeLaEscala(torneoHcp.escala.hoyos),
       onTexto: (v: string) => { setOrigen('hcp'); setHcpEscrito(v); setAvisoDelEnvio(null) },
       aviso: aviso ?? (incompleto ? avisoDelEnvio : null),
       derivado,

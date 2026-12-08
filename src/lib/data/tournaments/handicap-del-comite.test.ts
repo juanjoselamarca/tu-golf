@@ -1,9 +1,13 @@
-// Hándicap de pareja que escribe el comité (LB Open, Padre-Hijo 10-dic-2026). El comité escribe el número de 18 hoyos
-// (el que se ve en toda la app); en la ronda de 9 juega el que corresponde a la dificultad de esos 9 hoyos, nunca la
-// mitad (Juanjo, 02-dic). Cancha real: Los Leones, tee azul 75.1/142, ida 37.8/137, vuelta 37.3/147, par 71 (36/35).
+// Hándicap de pareja que escribe el comité (LB Open, Padre-Hijo 10-dic-2026). Cancha real: Los Leones, tee azul
+// 75.1/142, ida 37.8/137, vuelta 37.3/147, par 71 (36/35).
+// Excepción de Juanjo (8-dic), textual: «El handicap mostrado en las copas tiene que ser el correspondiente a los 9 hoyos
+// que se van a jugar … no tiene que ser dividido en 2 ni aprox». En una copa de 9 hoyos el comité escribe el número de
+// esos 9 y se juega tal cual; el calculado que se muestra al lado también es el de los 9. Fuera de ese alcance (18 hoyos)
+// el comité escribe a 18 y se juega tal cual, como siempre.
 import { describe, it, expect } from 'vitest'
 import { handicapsDeEquipoDelComite, handicapsDeEquipoDelGrupo, type ContextoHcpDeEquipos } from './teamRounds'
 import { parDeLaRondaDelTorneo } from '@/golf/core/course-handicap'
+import { handicapDeEquipoParaHoyos } from '@/golf/formats/team-handicap'
 import {
   CATALOGO_LEONES,
   CTX_LEONES,
@@ -20,56 +24,61 @@ const pareja = [jugador(9), jugador(24)]
 const delComite = (comite: number, contexto: ContextoHcpDeEquipos, members = pareja) =>
   handicapsDeEquipoDelComite({ comite, formato: 'scramble', members, handicap: null, contexto })
 
-describe('handicapsDeEquipoDelComite — el número de 18 llevado a los 9 hoyos que se juegan', () => {
-  it('si el comité confirma el calculado (11), juega exactamente lo calculado: 6 por la vuelta y 5 por la ida', () => {
-    expect(handicapsDeEquipoDelGrupo({ formato: 'scramble', members: pareja, handicap: null, contexto: porLaVuelta }).completo).toBe(11)
-    expect(delComite(11, porLaVuelta)).toEqual({ completo: 11, juego: JUEGO_PAREJA_9_24_POR_LA_VUELTA })
-    // Por la ida, la mitad de 11 (5,5) redondeada daría 6: la dificultad de la ida da 5.
-    expect(delComite(11, porLaIda)).toEqual({ completo: 11, juego: JUEGO_PAREJA_9_24_POR_LA_IDA })
+describe('copa de 9 hoyos: el número que se muestra es el que se juega en el nueve', () => {
+  // Caso real del scorer (simulación 8-dic): P1 (comité) y P2 (calculada) mostraban «HCP 5» y recibían 3 y 2 golpes.
+  const golpesDelNueve = (h: { completo: number | null; juego: number | null }) => handicapDeEquipoParaHoyos(h.completo, h.juego, 9)
+
+  it('pareja calculada: muestra 6 por la vuelta y 5 por la ida, y recibe esos mismos golpes', () => {
+    const vuelta = handicapsDeEquipoDelGrupo({ formato: 'scramble', members: pareja, handicap: null, contexto: porLaVuelta })
+    expect(vuelta).toEqual({ completo: JUEGO_PAREJA_9_24_POR_LA_VUELTA, juego: JUEGO_PAREJA_9_24_POR_LA_VUELTA })
+    expect(golpesDelNueve(vuelta)).toBe(vuelta.completo)
+    const ida = handicapsDeEquipoDelGrupo({ formato: 'scramble', members: pareja, handicap: null, contexto: porLaIda })
+    expect(ida).toEqual({ completo: JUEGO_PAREJA_9_24_POR_LA_IDA, juego: JUEGO_PAREJA_9_24_POR_LA_IDA })
+    expect(golpesDelNueve(ida)).toBe(ida.completo)
   })
 
-  it('no es la mitad: 36 por la vuelta (147 de slope, más difícil que el 142 de la cancha) juega 19, no 18', () => {
-    // Equipo continuo por la vuelta: 5,54 + (36 − 10,53) × (147/2) / 142 = 18,72 → 19.
-    expect(delComite(36, porLaVuelta)).toEqual({ completo: 36, juego: 19 })
-    // Por la ida (137, más fácil): 4,99 + 25,47 × (137/2) / 142 = 17,28 → 17.
-    expect(delComite(36, porLaIda)).toEqual({ completo: 36, juego: 17 })
-  })
-
-  it('el número del comité manda: con el mismo tee, los índices de la pareja no cambian el de juego', () => {
-    for (const comite of [0, 7, 11, 20, 36]) {
-      const base = delComite(comite, porLaVuelta)
-      expect(delComite(comite, porLaVuelta, [jugador(5), jugador(30)])).toEqual(base)
-      expect(delComite(comite, porLaVuelta, [jugador(null), jugador(null)])).toEqual(base)
+  it('pareja del comité: el número escrito (0..18) se muestra y se juega tal cual, por la ida y por la vuelta', () => {
+    for (let comite = 0; comite <= 18; comite++) {
+      for (const contexto of [porLaVuelta, porLaIda]) {
+        const h = delComite(comite, contexto)
+        expect(h).toEqual({ completo: comite, juego: comite })
+        expect(golpesDelNueve(h)).toBe(comite)
+      }
     }
   })
 
-  it('crece con el número del comité y nunca baja de 0 en una pareja scratch', () => {
-    const juegos = Array.from({ length: 37 }, (_, c) => delComite(c, porLaVuelta).juego as number)
-    for (let c = 1; c < juegos.length; c++) expect(juegos[c]).toBeGreaterThanOrEqual(juegos[c - 1])
-    expect(juegos[0]).toBe(0)
+  it('nunca la mitad: un 5 del comité juega 5 (antes se llevaba de 18 al nueve y daba 3)', () => {
+    expect(golpesDelNueve(delComite(5, porLaVuelta))).toBe(5)
   })
 
-  it('18 hoyos: juega el número del comité tal cual', () => {
-    const de18: ContextoHcpDeEquipos = { ...porLaIda, holeCount: 18, parTotal: 71 }
-    expect(delComite(14, de18)).toEqual({ completo: 14, juego: 14 })
+  it('los índices de la pareja no cambian el número del comité', () => {
+    for (const comite of [0, 7, 11, 18]) {
+      expect(delComite(comite, porLaVuelta, [jugador(5), jugador(30)])).toEqual({ completo: comite, juego: comite })
+      expect(delComite(comite, porLaVuelta, [jugador(null), jugador(null)])).toEqual({ completo: comite, juego: comite })
+    }
   })
 
-  it('modo raw: sin de juego (el motor lo lleva a los hoyos como al calculado de ese modo)', () => {
+  it('modo raw o configuración que no calcula el equipo: el comité igual manda, se juega su número', () => {
     const raw: ContextoHcpDeEquipos = { ...porLaVuelta, ctx: { ...CTX_LEONES, mode: 'raw' } }
-    expect(delComite(14, raw)).toEqual({ completo: 14, juego: null })
-  })
-
-  it('configuración que no calcula el equipo (personalizado de otro largo): sin hándicap, el inicio no arma', () => {
+    expect(delComite(4, raw)).toEqual({ completo: 4, juego: 4 })
     expect(
       handicapsDeEquipoDelComite({
         comite: 7, formato: 'scramble', members: pareja, handicap: { modo: 'personalizado', porcentajes: [30, 20, 10] }, contexto: porLaVuelta,
       }),
-    ).toEqual({ completo: null, juego: null })
+    ).toEqual({ completo: 7, juego: 7 })
   })
 
-  it('foursome: la misma conversión con el 50 % de la suma', () => {
+  it('foursome de 9: el calculado y el comité que lo confirma son el mismo número', () => {
     const calc = handicapsDeEquipoDelGrupo({ formato: 'foursome', members: pareja, handicap: null, contexto: porLaVuelta })
+    expect(calc.completo).toBe(calc.juego)
     expect(handicapsDeEquipoDelComite({ comite: calc.completo as number, formato: 'foursome', members: pareja, handicap: null, contexto: porLaVuelta }))
       .toEqual(calc)
+  })
+})
+
+describe('fuera de la copa de 9 (18 hoyos): sin cambios', () => {
+  it('juega el número del comité tal cual', () => {
+    const de18: ContextoHcpDeEquipos = { ...porLaIda, holeCount: 18, parTotal: 71 }
+    expect(delComite(14, de18)).toEqual({ completo: 14, juego: 14 })
   })
 })

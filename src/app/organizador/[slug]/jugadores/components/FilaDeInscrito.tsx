@@ -4,14 +4,15 @@
 // y sus dos números, índice y HCP («escribes uno, sale el otro», torneo WHS). Equipo, grupo y WD/DQ se abren al tocar
 // el nombre. Reemplaza la tabla de jugadores y la sección de tees: era el mismo inscrito en dos listas.
 
+import { aclaracionDelHcpDelJugador } from '@/golf/torneo/hcp-visible-del-torneo'
 import { useId, useState } from 'react'
 import { Avatar } from '@/components/ui/Avatar'
 import { ChevronDown, Loader2 } from '@/components/icons'
 import { playerGenderOf, resolvePlayerTee, type CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 import { etiquetaDelTee } from '@/golf/courses/gender-variant'
 import { swatchDeTee } from '@/golf/courses/tee-colors'
-import { esModoHcpWhs, sinIndiceEnNingunaParte, type TournamentForCourseHcp } from '@/golf/core/compute-player-course-hcp'
-import { hcpVisibleDelInscrito, indiceDesdeHcpVisibleDelInscrito, type CatalogoDeHoyos } from '@/golf/core/hcp-visible-del-inscrito'
+import { esModoHcpWhs, sinIndiceEnNingunaParte } from '@/golf/core/compute-player-course-hcp'
+import { hcpVisibleDelInscrito, indiceDesdeHcpVisibleDelInscrito, type CatalogoDeHoyos, type TorneoParaHcpVisible } from '@/golf/core/hcp-visible-del-inscrito'
 import { formatearIndice, presentacionHandicapInscrito } from '@/golf/handicap-index-range'
 import { inscritoAprobado, torneoAdmiteCambiosDeInscritos } from '@/golf/tournament-status'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
@@ -31,9 +32,9 @@ export interface ContextoDeFila {
   hcpCalcMode: string | null | undefined
   editor: UseHcpEditorReturn
   /** Tee global y cancha del torneo: con esto se calcula el HCP como el motor. */
-  torneoHcp: TournamentForCourseHcp
+  torneoHcp: TorneoParaHcpVisible
   courseTees: CourseTeeRow[]
-  /** Hoyos de la cancha: el par de 18 contra el que mide el motor (no la ficha). */
+  /** Hoyos de la cancha: el par contra el que mide el motor en la escala visible (no la ficha). */
   catalogo: CatalogoDeHoyos
   /** Los tees ya se leyeron: antes no se muestra ni se convierte un HCP (caería a los ratings de la cancha). */
   teesCargados: boolean
@@ -238,7 +239,7 @@ export function FilaDeInscrito({ p, c }: { p: Player; c: ContextoDeFila }) {
         <div role="cell" style={{ display: 'flex', gap: 8 }}>
           {numeroInscrito}
           {whs && (
-            <CeldaHcpDelInscrito playerId={p.id} nombre={nombre} inscrito={p.handicap_at_registration} hcp={hcp} aIndice={aIndice} editor={c.editor} falta={falta} />
+            <CeldaHcpDelInscrito playerId={p.id} nombre={nombre} inscrito={p.handicap_at_registration} hcp={hcp} aIndice={aIndice} editor={c.editor} falta={falta} escala={aclaracionDelHcpDelJugador(c.torneoHcp.escala.hoyos, c.hcpCalcMode)} />
           )}
         </div>
       </div>

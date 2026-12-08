@@ -17,7 +17,10 @@ export type TamanoEquipo = 2 | 3 | 4
 
 /** Los dos handicaps de equipo que se guardan en `ronda_equipos`. */
 export interface HandicapsDeEquipo {
-  /** `handicap_equipo`: escala de 18 hoyos, el que se muestra. */
+  /**
+   * `handicap_equipo`: el que se muestra. Escala de 18 hoyos, salvo en una copa de 9 hoyos del LB Open
+   * (`hcpVisibleEnLosHoyosQueSeJuegan`, Juanjo 8-dic): ahí es el de los 9 que se juegan, igual a `juego`.
+   */
   completo: number | null
   /**
    * `handicap_equipo_juego`: el que reparte golpes, en la escala de los hoyos

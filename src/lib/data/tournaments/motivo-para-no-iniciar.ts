@@ -12,8 +12,9 @@
 import { inscritoAprobado } from '@/golf/tournament-status'
 import { isMatchPlayFormat, isSharedBallFormat, isTeamFormat } from '@/golf/formats'
 import { JUGADORES_POR_MATCH } from '@/golf/ronda-libre/formato-tarjeta-de-grupo'
-import { esHandicapDelComiteValido, HANDICAP_DEL_COMITE_MAXIMO } from '@/golf/ronda-libre/equipos-de-club'
-import { handicapDeEquipoDependeDeLosJugadores, type TeamHandicapConfig } from '@/golf/formats/team-handicap'
+import { esHandicapDelComiteValido, handicapDelComiteMaximo } from '@/golf/ronda-libre/equipos-de-club'
+import { escalaDelHcpVisible, hcpVisibleEnLosHoyosQueSeJuegan } from '@/golf/torneo/hcp-visible-del-torneo'
+import type { TeamHandicapConfig } from '@/golf/formats/team-handicap'
 import { handicapDeEquipoCalculable, listaCorta, motivoTamanoDeEquipo } from '@/golf/torneo/gestion-en-juego'
 import { puedeSalirPorElDiez } from '@/golf/torneo/tarjeta-del-grupo'
 import { excedeRondasDeTorneo } from '@/golf/tournament-rounds'
@@ -59,8 +60,8 @@ export interface TorneoParaIniciarMotivo {
   /** `tournaments.total_rounds`. Sin el dato, 1. */
   totalRounds?: number | null
   /**
-   * `tournaments.hcp_calc_mode`. El hándicap del comité en una ronda de menos de 18 hoyos se lleva a esos hoyos con
-   * WHS (`handicapsDeEquipoDelComite`); sin WHS no hay con qué. `undefined` = no leído: no se bloquea por esto.
+   * `tournaments.hcp_calc_mode`. Una copa de 9 hoyos de bola compartida necesita WHS: el hándicap de la pareja es el de
+   * los 9 que se juegan (ratings de 9, `motivoCopaDeNueveSinWhs`). `undefined` = no leído: no se bloquea por esto.
    */
   hcpCalcMode?: string | null
   /**
@@ -170,13 +171,14 @@ export function motivoParaNoIniciar(
   if (isTeamFormat(format)) {
     const motivoTamano = motivoTamanoDeEquipo(format, groups)
     if (motivoTamano) return motivoTamano
-    // El comité puede fijar el de una pareja y dejar el resto calculado (por pareja, decisión 02-dic). La
-    // configuración de equipo vale para todas: el número del comité se lleva a los hoyos de la ronda con ella.
+    const motivoSinWhs = motivoCopaDeNueveSinWhs(format, torneo, groups)
+    if (motivoSinWhs) return motivoSinWhs
+    // El comité puede fijar el de una pareja y dejar el resto calculado (por pareja, decisión 02-dic). Su número va
+    // en la escala del HCP visible y se juega tal cual: 18 hoyos, o los 9 que se juegan en una copa de 9 (Juanjo 8-dic).
     const handicap = leerHandicapDeEquipo(teamConfig)
     const motivoHcp = hayHandicapDelComite(format, groups)
-      ? motivoHandicapDelComite(groups) ??
-        motivoHandicapDeEquipo(format, groups, handicap) ??
-        motivoComiteEnNueveHoyos(format, groups, handicap, torneo)
+      ? motivoHandicapDelComite(groups, escalaDelHcpVisible({ hole_count: torneo.holeCount, formato_juego: format }).hoyos) ??
+        motivoHandicapDeEquipo(format, groups, handicap)
       : motivoHandicapDeEquipo(format, groups, handicap)
     if (motivoHcp) return motivoHcp
   }
@@ -268,37 +270,36 @@ export function hayHandicapDelComite(format: string | null, groups: GrupoParaIni
 
 /**
  * Hándicap del comité, por pareja: el comité fija el de las parejas que quiere y el resto queda calculado (35/15).
- * Cada número escrito es el de 18 hoyos, también en una ronda de 9 (`esHandicapDelComiteValido`).
+ * Cada número escrito va en la escala del HCP visible del torneo (`hoyos`: 18, o 9 en una copa de 9 hoyos del LB
+ * Open), la de `esHandicapDelComiteValido`.
  */
-export function motivoHandicapDelComite(groups: GrupoParaIniciar[]): string | null {
-  const invalidos = conJugadores(groups).filter((g) => g.handicap_comite != null && !esHandicapDelComiteValido(g.handicap_comite))
+export function motivoHandicapDelComite(groups: GrupoParaIniciar[], hoyos: 9 | 18): string | null {
+  const invalidos = conJugadores(groups).filter((g) => g.handicap_comite != null && !esHandicapDelComiteValido(g.handicap_comite, hoyos))
   if (invalidos.length === 0) return null
-  return `El hándicap del comité de ${nombresDe(invalidos)} va de 0 a ${HANDICAP_DEL_COMITE_MAXIMO}, sin decimales.`
+  const tope = handicapDelComiteMaximo(hoyos)
+  return `El hándicap del comité de ${nombresDe(invalidos)} va de 0 a ${tope}, sin decimales.`
 }
 
 /**
- * En una ronda de menos de 18 hoyos el inicio lleva el número del comité a esos hoyos con la dificultad de esa
- * vuelta (`handicapsDeEquipoDelComite`): necesita WHS y una configuración de equipo que dependa del hándicap de los
- * jugadores (un personalizado en 0 % no da con qué medir). Sin eso no se inicia: nunca se parte el número en 2 a
- * ciegas (decisión de Juanjo 02-dic). Va DESPUÉS de `motivoHandicapDeEquipo`: si la configuración ni siquiera se
- * puede calcular, ese es el motivo real.
+ * Copa de 9 hoyos de bola compartida (`hcpVisibleEnLosHoyosQueSeJuegan`) sin WHS: el hándicap de la pareja se juega en
+ * la escala de los 9 hoyos (excepción Juanjo 8-dic), y sin WHS la app no tiene ratings de 9 con qué calcularlo
+ * (`handicapsDeEquipo` no da número). Mostrar el de 18 bajo el rótulo de 9 sería un número equivocado.
+ *
+ * Un solo criterio, el de `handicapsDeEquipoDelComite`: el número que escribe el comité se juega tal cual en cualquier
+ * modo. Así que solo se frena por las parejas (con jugadores) que quedaron sin ese número, y el camino es escribirlo.
+ * No se manda a «cambiar a WHS»: ninguna pantalla cambia el modo, y pasar de raw a WHS no convierte lo inscrito (el
+ * HCP que se guardó pasaría a leerse como índice). Revisión Fable #1024, P1-A y 3ª vuelta.
  */
-export function motivoComiteEnNueveHoyos(
+export function motivoCopaDeNueveSinWhs(
   format: string | null,
-  groups: GrupoParaIniciar[],
-  handicap: TeamHandicapConfig | null,
   torneo: Pick<TorneoParaIniciarMotivo, 'holeCount' | 'hcpCalcMode'>,
+  groups: GrupoParaIniciar[],
 ): string | null {
-  const conComite = conJugadores(groups).filter((g) => g.handicap_comite != null)
-  if (conComite.length === 0 || (torneo.holeCount ?? 18) >= 18) return null
-  // El hcp_calc_mode no se edita desde la UI: el mensaje solo pide lo que el organizador puede hacer.
-  if (torneo.hcpCalcMode !== undefined && !esModoHcpWhs(torneo.hcpCalcMode)) {
-    return `Este torneo no calcula con WHS, así que el hándicap del comité de ${nombresDe(conComite)} (de 18 hoyos) no se puede ajustar a 9 hoyos. Usa el hándicap calculado.`
-  }
-  if (!handicapDeEquipoDependeDeLosJugadores(format, handicap)) {
-    return `Con el hándicap de equipo en 0 % no se puede ajustar a 9 hoyos el hándicap del comité de ${nombresDe(conComite)}. Revisa los porcentajes o usa el hándicap calculado.`
-  }
-  return null
+  if (!isSharedBallFormat(format) || torneo.hcpCalcMode === undefined || esModoHcpWhs(torneo.hcpCalcMode)) return null
+  if (!hcpVisibleEnLosHoyosQueSeJuegan({ hole_count: torneo.holeCount, formato_juego: format })) return null
+  const sinNumero = conJugadores(groups).filter((g) => g.handicap_comite == null)
+  if (sinNumero.length === 0) return null
+  return `Este torneo de 9 hoyos no calcula el hándicap con WHS: la app no puede sacar el de los 9 hoyos de ${nombresDe(sinNumero)}. Escribe su hándicap del comité para iniciarlo.`
 }
 
 /** Ningún grupo (con jugadores) tiene anotador: cada jugador anota su fila. No impide iniciar (`motivoAnotadores`). */

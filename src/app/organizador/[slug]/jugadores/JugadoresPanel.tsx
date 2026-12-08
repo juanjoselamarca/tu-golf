@@ -54,6 +54,7 @@ import { TarjetaDelOtroFormato } from './components/TarjetaDelOtroFormato'
 import { TorreDeControl } from './components/TorreDeControl'
 import { SelectorDeEquipoDelAlta } from './components/SelectorDeEquipoDelAlta'
 import { ladoDeLaCategoria, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
+import { escalaDelHcpVisible } from '@/golf/torneo/hcp-visible-del-torneo'
 
 import type { Tournament, Category, Player } from './types'
 import { isTeamFormat } from './types'
@@ -214,8 +215,9 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
     },
     onConflicto: () => { void fetchPlayers() },
   })
-  // El HCP (a 18, con su tee) se calcula con la misma cadena del motor: tee global y cancha del torneo.
-  const torneoHcp = { tees: tournament.tees ?? null, courses: tournament.courses ?? null }
+  // El HCP (con su tee) se calcula con la misma cadena del motor: tee global y cancha del torneo, en la escala visible
+  // del torneo (`escalaDelHcpVisible`: 18, o los 9 que se juegan en una copa del LB Open).
+  const torneoHcp = { tees: tournament.tees ?? null, courses: tournament.courses ?? null, escala: escalaDelHcpVisible(tournament) }
   const alta = useIndiceOHcpDelAlta({
     whs: esModoHcpWhs(tournament.hcp_calc_mode),
     inscrito: {
