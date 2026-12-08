@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { createClient as createServerClient } from '@/utils/supabase/server'
 import { TOURNAMENT_ADMIN_ROLE } from '@/golf/torneo/permissions'
 import { addTournamentMember } from '@/lib/data/tournaments/members'
-import { memberWriteFailure, membersContext, membersPanelResponse, membersWriteLimit } from '@/lib/api/tournament-members'
+import { memberWriteFailure, membersAfterWrite, membersContext, membersPanelResponse, membersWriteLimit } from '@/lib/api/tournament-members'
 
 export const dynamic = 'force-dynamic'
 
@@ -42,5 +42,5 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
     role: TOURNAMENT_ADMIN_ROLE,
   })
   if (!result.ok) return memberWriteFailure(result, 'api.torneos.members.post', slug)
-  return membersPanelResponse(ctx, slug)
+  return membersAfterWrite(ctx, slug)
 }

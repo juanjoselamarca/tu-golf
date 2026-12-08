@@ -85,6 +85,13 @@ export async function membersPanelResponse(ctx: MembersContext, slug: string): P
   }
 }
 
+/** After a successful write. The change is saved even when the re-read fails (or the viewer just removed themselves
+ * and can no longer read): answer 200 so the client does not show it as failed, and let it re-read. */
+export async function membersAfterWrite(ctx: MembersContext, slug: string): Promise<NextResponse> {
+  const res = await membersPanelResponse(ctx, slug)
+  return res.ok ? res : NextResponse.json({ saved: true })
+}
+
 /** The response to a failed invite or removal. Only what the user cannot cause goes to Sentry. */
 export function memberWriteFailure(result: Extract<MemberWriteResult, { ok: false }>, context: string, slug: string): NextResponse {
   if (UNEXPECTED_WRITE_ERRORS.has(result.reason)) {

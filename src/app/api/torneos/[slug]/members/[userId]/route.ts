@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServerClient } from '@/utils/supabase/server'
 import { isUuid } from '@/lib/uuid'
 import { removeTournamentMember } from '@/lib/data/tournaments/members'
-import { memberWriteFailure, membersContext, membersPanelResponse, membersWriteLimit } from '@/lib/api/tournament-members'
+import { memberWriteFailure, membersAfterWrite, membersContext, membersWriteLimit } from '@/lib/api/tournament-members'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,7 +21,5 @@ export async function DELETE(_req: NextRequest, props: { params: Promise<{ slug:
 
   const result = await removeTournamentMember(ctx.supabase, { tournamentId: ctx.tournament.id, userId })
   if (!result.ok) return memberWriteFailure(result, 'api.torneos.members.delete', slug)
-  // Whoever removes themselves can no longer read the list.
-  if (userId === ctx.userId) return NextResponse.json({ left: true })
-  return membersPanelResponse(ctx, slug)
+  return membersAfterWrite(ctx, slug)
 }

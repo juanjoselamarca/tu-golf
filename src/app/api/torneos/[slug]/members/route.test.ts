@@ -159,10 +159,20 @@ describe('DELETE /api/torneos/[slug]/members/[userId]', () => {
     expect((await res.json()).viewerId).toBe(ADMIN)
   })
 
-  it('does not re-read the list after removing yourself', async () => {
+  it('answers 200 saved when whoever removed themselves can no longer read the list', async () => {
+    removeTournamentMember.mockImplementation(async () => { state.granted = []; return { ok: true } })
     const res = await DELETE(req(), deleteProps(ADMIN))
-    expect(await res.json()).toEqual({ left: true })
-    expect(fetchTournamentMembers).not.toHaveBeenCalled()
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ saved: true })
+  })
+
+  it('answers 200 saved when the write landed but the re-read failed', async () => {
+    fetchTournamentMembers.mockRejectedValue(new Error('down'))
+    const res = await POST(req({ userId: INVITEE }), props)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ saved: true })
+    state.accessError = new Error('down')
+    expect(await (await DELETE(req(), deleteProps(INVITEE))).json()).toEqual({ saved: true })
   })
 
   it('maps the owner as target to 409 and rejects a malformed id', async () => {
