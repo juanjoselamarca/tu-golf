@@ -37,18 +37,17 @@ describe('handicapsDeEquipoDelGrupo', () => {
     ).toEqual({ completo: 7, juego: 7 })
   })
 
-  it('scramble 9 hoyos WHS: completo 7 sobre 18 hoyos, de juego 3 con los ratings de 9', () => {
+  it('scramble 9 hoyos WHS (copa de 9 del LB Open, excepción Juanjo 8-dic): se muestra el de juego, 3 con los ratings de 9', () => {
+    // Antes se mostraba el completo de 18 (7) y se jugaba 3: el scorer mostraba un número y repartía otro.
     expect(
       handicapsDeEquipoDelGrupo({ formato: 'scramble', members: pareja, handicap: { modo: 'oficial' }, contexto: { ctx: ctxWhs, parTotal: 36, holeCount: 9, parDe18Hoyos: 71, hoyoInicio: 1 } }),
-    ).toEqual({ completo: 7, juego: 3 })
+    ).toEqual({ completo: 3, juego: 3 })
   })
 
-  it('9 hoyos: el completo se mide con el par de 18 que entrega el contexto, no con el par_total de la cancha', () => {
-    // Par de 18 = 73 (p. ej. una cancha de 9 recorrida dos veces): CH 11,062 − 2 = 9,062
-    // y 22,124 − 2 = 20,124 → 35 % + 15 % = 6,19 → 6. Con courses.par_total (71) saldría 7.
+  it('9 hoyos: el par de 18 ya no mueve lo que se muestra (es el de los 9 que se juegan)', () => {
     expect(
       handicapsDeEquipoDelGrupo({ formato: 'scramble', members: pareja, handicap: null, contexto: { ctx: ctxWhs, parTotal: 36, holeCount: 9, parDe18Hoyos: 73, hoyoInicio: 1 } }),
-    ).toEqual({ completo: 6, juego: 3 })
+    ).toEqual({ completo: 3, juego: 3 })
   })
 
   it('foursome WHS: 50 % de 11,062 + 22,124 = 16,59 → 17', () => {

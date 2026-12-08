@@ -24,7 +24,7 @@ describe('HandicapDeParejaCampo en una copa de 9 hoyos del LB Open (excepción J
 const props = (over: Partial<Parameters<typeof HandicapDeParejaCampo>[0]> = {}) => ({
   grupoId: 'g1',
   nombre: 'Los Pérez',
-  pareja: { calculado: 11, comite: null, hoyos: 18 },
+  pareja: { calculado: 11, comite: null, hoyos: 18 as const },
   editable: true,
   guardar: vi.fn(async () => null),
   ...over,

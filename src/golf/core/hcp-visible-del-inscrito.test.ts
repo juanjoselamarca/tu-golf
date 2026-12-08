@@ -150,7 +150,7 @@ describe('copas de 9 hoyos del LB Open (excepción Juanjo 8-dic): HCP de los 9 q
           mode: 'whs', player: { ...enBlanco, handicap_at_registration: indice }, tournament: torneo, courseTees: LEONES_TEES,
           courseHoles: LEONES_CATALOGO, holeCount: 9, hcpPct: 100, hoyoInicio,
         })
-        expect(hcpVisibleDelInscrito(indice, enBlanco, torneo, LEONES_TEES, LEONES_CATALOGO), `${hoyoInicio} ${indice}`).toBe(motor)
+        expect(hcpVisibleDelInscrito(indice, enBlanco, torneo, LEONES_TEES, LEONES_CATALOGO), `${hoyoInicio} ${indice}`).toBe(motor + 0)
       }
     }
   })

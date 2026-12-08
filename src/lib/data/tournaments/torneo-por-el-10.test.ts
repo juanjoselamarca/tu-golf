@@ -73,15 +73,15 @@ describe('Padre-Hijo: scramble de parejas neto, 9 hoyos por el 10', () => {
     expect(motivoParaNoIniciar('scramble', cuatro, grupos, null, { holeCount: 9, hoyoInicio: 10 })).toBeNull()
   })
 
-  it('el hándicap de la pareja se mide con el par (35) y los ratings de la vuelta: 9 y 24 → 6 (por la ida daba 5)', () => {
+  it('el hándicap de la pareja se mide con el par (35) y los ratings de la vuelta: 9 y 24 → 6 (por la ida daba 5); se muestra ese mismo número (Juanjo 8-dic)', () => {
     const args = { formato: 'scramble', members: [jugador(9), jugador(24)], handicap: null }
     const contexto = { ctx: CTX, holeCount: 9, parDe18Hoyos: 71 }
     // 35 % de (4.5·147/113 + 2.3) + 15 % de (12·147/113 + 2.3) = 5.54 → 6.
     expect(handicapsDeEquipoDelGrupo({ ...args, contexto: { ...contexto, parTotal: parDeLaRondaDelTorneo(CATALOGO, 9, 71, 10), hoyoInicio: 10 } }))
-      .toEqual({ completo: 11, juego: JUEGO_PAREJA_9_24_POR_LA_VUELTA })
+      .toEqual({ completo: JUEGO_PAREJA_9_24_POR_LA_VUELTA, juego: JUEGO_PAREJA_9_24_POR_LA_VUELTA })
     // Lo que daba antes (ida: par 36 y 37.8/137): 4.99 → 5.
     expect(handicapsDeEquipoDelGrupo({ ...args, contexto: { ...contexto, parTotal: parDeLaRondaDelTorneo(CATALOGO, 9, 71), hoyoInicio: 1 } }))
-      .toEqual({ completo: 11, juego: JUEGO_PAREJA_9_24_POR_LA_IDA })
+      .toEqual({ completo: JUEGO_PAREJA_9_24_POR_LA_IDA, juego: JUEGO_PAREJA_9_24_POR_LA_IDA })
   })
 
   it('el scorer va del 10 al 18 y retoma en el primer hoyo sin anotar; con todo anotado queda en el 18 (Finalizar)', () => {
@@ -152,6 +152,6 @@ describe('regresión: el mismo torneo por el 1 queda idéntico', () => {
   it('el hándicap de la pareja por el 1 es el de siempre: par de la ida (36) y ratings de la ida', () => {
     const contexto = { ctx: CTX, parTotal: 36, holeCount: 9, parDe18Hoyos: 71, hoyoInicio: 1 as const }
     expect(handicapsDeEquipoDelGrupo({ formato: 'scramble', members: [jugador(9), jugador(24)], handicap: null, contexto }))
-      .toEqual({ completo: 11, juego: JUEGO_PAREJA_9_24_POR_LA_IDA })
+      .toEqual({ completo: JUEGO_PAREJA_9_24_POR_LA_IDA, juego: JUEGO_PAREJA_9_24_POR_LA_IDA })
   })
 })
