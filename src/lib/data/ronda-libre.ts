@@ -33,6 +33,7 @@ import { esFilaInexistente } from '@/lib/red/codigos-postgrest'
 import { teeDelJugador } from '@/golf/ronda-libre/tee-del-jugador'
 import type { LeerIndicesDePerfil } from './indices-de-perfil-lectura'
 import { leerHandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
+import { tarjetaPublicaNetoCompleto } from './tournaments/vista-publica'
 
 /**
  * Equipos de una ronda libre (ronda_equipos + sus jugadores en orden). Fuente
@@ -168,12 +169,17 @@ type RondaParaHandicap = Pick<RondaLibre, 'course_id' | 'tees' | 'holes' | 'reco
  *    torneo con cuenta). Su número está en la fila, pero su course handicap no puede viajar en
  *    la respuesta pública: de él se deduce el índice.
  * Un jugador cuyo índice no se pudo leer NUNCA sale con índice silencioso: queda en `sinIndice`.
+ *
+ * `indiceDeInscripcionPublico` (solo con `leerIndices = null`): la tarjeta de una copa publica su neto completo
+ * (`tarjetaPublicaNetoCompleto`). Ahí el inscrito juega con el índice de su inscripción, que está en la fila: se usa
+ * para lo que PUNTÚA. El índice no sale de acá; `datosRondaLibrePublicos` decide qué viaja (lo que puntúa, no el índice).
  */
 export async function courseHandicapsDeRonda(
   supabase: SupabaseClient,
   ronda: RondaParaHandicap,
   parDeLaCancha: number,
   leerIndices: LeerIndicesDePerfil | null,
+  { indiceDeInscripcionPublico = false }: { indiceDeInscripcionPublico?: boolean } = {},
 ): Promise<{
   /** Handicap que PUNTÚA (con el % de la ronda). */
   courseHcpMap: Record<string, number>
@@ -206,7 +212,8 @@ export async function courseHandicapsDeRonda(
   const indexByJugador: Record<string, number> = {}
   const sinIndice = new Set<string>()
   for (const j of ronda.ronda_libre_jugadores) {
-    const declarado = leerIndices === null && handicapOcultoSinSesion(j)
+    const ocultoSinSesion = handicapOcultoSinSesion(j) && !(indiceDeInscripcionPublico && j.handicap_de_inscripcion)
+    const declarado = leerIndices === null && ocultoSinSesion
       ? undefined
       : indiceVieneDelPerfil(j) ? indexByUserId.get(j.user_id as string) : (j.handicap ?? undefined)
     if (declarado == null) sinIndice.add(j.id)
@@ -384,7 +391,10 @@ export async function cargarRondaLibreEnVivo(
     // vez por tarjeta y la respuesta no queda en el CDN (`escalaDelHcpSinLeer`), igual que el torneo para el neto.
     let escalaDelHcpSinLeer = false
     const [{ courseHcpMap, courseHcpCompletoMap, indexByJugador, sinIndice, courseDataByTee }, escalas] = await Promise.all([
-      courseHandicapsDeRonda(supabase, ronda, finalParTotal, leerIndices),
+      courseHandicapsDeRonda(supabase, ronda, finalParTotal, leerIndices, {
+        // Respuesta pública de la tarjeta de una copa: su neto se publica completo (`tarjetaPublicaNetoCompleto`).
+        indiceDeInscripcionPublico: leerIndices === null && tarjetaPublicaNetoCompleto(ronda),
+      }),
       fetchHoyosDelHcpVisiblePorTarjeta(supabase, [ronda], { lanzarSiFalla: true }).then((m) => {
         escalasSinLeerAvisadas.delete(ronda.id)
         return m

@@ -134,6 +134,33 @@ describe('cargarRondaLibreEnVivo', () => {
     expect(r.parMap).toEqual({})
   })
 
+  // Juanjo 8-dic «Neto en copas»: en la respuesta pública (sin perfiles) la tarjeta de un match de torneo calcula lo
+  // que PUNTÚA con el índice de la inscripción (está en la fila); fuera de las copas, el inscrito con cuenta sigue
+  // oculto (sinIndice, regla del 08-oct).
+  it('respuesta pública: la tarjeta de una copa puntúa con el índice de la inscripción; una de stroke play, no', async () => {
+    const inscritos = [
+      { id: 'j1', nombre: 'Ana', user_id: 'u1', scores: { 1: 4 }, handicap: 12.7, handicap_de_inscripcion: true, tees: null },
+      { id: 'j2', nombre: 'Bea', user_id: 'u2', scores: { 1: 5 }, handicap: 17.8, handicap_de_inscripcion: true, tees: null },
+    ]
+    const match = fakeSupabase({ rondas_libres: { data: { ...RONDA, formato_juego: 'match_play', ronda_libre_jugadores: inscritos } } })
+    const r = await cargarRondaLibreEnVivo(match as never, 'ABC123', null)
+    expect(r.status).toBe('ok')
+    if (r.status !== 'ok') return
+    expect(match.consultas).not.toContain('profiles')
+    expect(r.courseHcpMap).toEqual({ j1: 13, j2: 18 })
+    expect(r.sinIndice).toEqual([])
+
+    const medal = await cargarRondaLibreEnVivo(fakeSupabase({ rondas_libres: { data: { ...RONDA, ronda_libre_jugadores: inscritos } } }) as never, 'ABC123', null)
+    if (medal.status !== 'ok') throw new Error(medal.status)
+    expect(medal.courseHcpMap).toEqual({ j1: 0, j2: 0 })
+    expect(medal.sinIndice).toEqual(['j1', 'j2'])
+
+    // Con sesión (lector de perfiles) nada cambia: el inscrito ya puntuaba con su índice.
+    const conSesion = await cargarRondaLibreEnVivo(fakeSupabase({ rondas_libres: { data: { ...RONDA, ronda_libre_jugadores: inscritos } } }) as never, 'ABC123', leerIndicesDelCliente(fakeSupabase({ profiles: { data: [] } }) as never))
+    if (conSesion.status !== 'ok') throw new Error(conSesion.status)
+    expect(conSesion.courseHcpMap).toEqual({ j1: 13, j2: 18 })
+  })
+
   it('ronda de 9 desde el 10 con cancha: el siMap trae los hoyos 10..18 (cablea hoyo_inicio)', async () => {
     const CANCHA = Array.from({ length: 18 }, (_, i) => ({ numero: i + 1, par: 4, stroke_index: 18 - i, recorrido: null }))
     const anon = fakeSupabase({ rondas_libres: { data: { ...RONDA, course_id: 'c1', holes: 9, hoyo_inicio: 10 } }, course_holes: { data: CANCHA } })
