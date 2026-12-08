@@ -154,8 +154,12 @@ export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, 
       teamHandicap: eq.handicap_equipo,
       teamHandicapJuego: eq.handicap_equipo_juego,
     }))
-    const results = teams.map(t => calcularScramble(t, holeData, parTotal)).map(r => netoEnVivoConHcpCompleto ? conNetoEnVivo(r) : r)
+    // El resultado del motor (neto por SI) queda aparte: el % de ganar suma él mismo los golpes que faltan recibir, y
+    // con el neto en vivo de la copa (que ya los restó todos) los contaría dos veces (revisión Fable #1028).
+    const motor = teams.map(t => calcularScramble(t, holeData, parTotal))
+    const results = motor.map(r => netoEnVivoConHcpCompleto ? conNetoEnVivo(r) : r)
     const sorted = ordenarEquiposScramble(results, ronda.formato_juego, ronda.modo_juego)
+    const motorPorEquipo = new Map(motor.map(r => [r.teamId, r]))
 
     // Tarjeta del equipo al tocar su fila: hoyo a hoyo con el par, en GROSS (los golpes que anotó el equipo). El neto
     // del equipo lo da la tabla; la tarjeta no reparte golpes de HCP por hoyo para no mostrar un segundo neto.
@@ -215,7 +219,7 @@ export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, 
       {conGwi && (
         <GwiScramble
           totalHoyos={holeData.length}
-          equipos={sorted.map(r => ({
+          equipos={sorted.map(enTabla => motorPorEquipo.get(enTabla.teamId) ?? enTabla).map(r => ({
             nombre: r.teamNombre,
             diff: neto ? r.overUnderNeto : r.overUnderGross,
             holesPlayed: r.holesPlayed,
