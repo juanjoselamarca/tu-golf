@@ -11,6 +11,7 @@ import {
   assignPlayerToGroup,
   teeTimeDesdeHoraLocal,
   esErrorGruposFijos,
+  escribirHorasDeSalida,
   type GroupRow,
 } from '@/lib/data/tournaments/groups'
 import { isMatchPlayFormat, isTeamFormat, resolveFormatoJuego } from '@/golf/formats'
@@ -209,9 +210,7 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     const dateBase = tournament.date_start || hoyEnChile()
     try {
       const horas = horasDeSalida(groups.length, teeStartTime, teeInterval, gruposPorSalida)
-      for (let i = 0; i < groups.length; i++) {
-        await setGroupTeeTime(supabase, groups[i].id, teeTimeDesdeHoraLocal(dateBase, horas[i]))
-      }
+      await escribirHorasDeSalida(supabase, groups.map((g) => g.id), dateBase, horas)
       showSuccess('Horarios generados', `${groups.length} ${groups.length !== 1 ? unidad.varios : unidad.uno} con horarios desde las ${teeStartTime} cada ${teeInterval} min.`)
     } catch (e) {
       showError('Error', e instanceof Error ? e.message : 'No se pudieron generar los horarios.')

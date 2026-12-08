@@ -78,6 +78,21 @@ export function mismaSalida(a: HoraDeSalida, b: HoraDeSalida): boolean {
   return a != null && b != null && a === b
 }
 
+/**
+ * ¿La cuenta `userId` juega en este grupo o en uno de su misma salida (`mismaSalida`)? Es quien puede anotarlo sin
+ * ser el organizador. FUENTE ÚNICA: la usan el inicio (`motivoAnotadores`) y el cambio de jugadores del panel.
+ */
+export function cuentaSaleConElGrupo<G extends { tee_time: HoraDeSalida; players: ReadonlyArray<{ player_id: string }> }>(
+  grupo: G,
+  grupos: ReadonlyArray<G>,
+  cuentaDe: ReadonlyMap<string, string | null>,
+  userId: string,
+): boolean {
+  return grupos.some(
+    (o) => (o === grupo || mismaSalida(o.tee_time, grupo.tee_time)) && o.players.some((x) => cuentaDe.get(x.player_id) === userId),
+  )
+}
+
 /** Lo que una tarjeta de grupo necesita para saber si se anota junto a otra. */
 export interface TarjetaDeLaSalida {
   teeTime: HoraDeSalida

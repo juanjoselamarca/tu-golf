@@ -10,12 +10,13 @@
  *  - Se usan primero los matches que ya existen: uno a medias (un solo equipo) se completa con el del otro equipo de
  *    índice más cercano; después los vacíos, en su orden; recién entonces se crean «Match N» nuevos.
  *  - Si un equipo tiene más jugadores, los que sobran quedan solos en un match (se avisa: falta su rival).
- *  - Anotador: un jugador del match con cuenta; si los dos tienen, el del primer equipo de la copa (lado A). Sin
- *    ninguno, el match queda sin anotador (y se avisa). Un match que ya tenía anotador no se toca.
+ *  - Anotador: UNO por salida (los matches que salen a la misma hora se anotan en un celular): un jugador de la salida
+ *    con cuenta, el del primer match primero y, en él, el del primer equipo de la copa (lado A). Sin ninguno, la
+ *    salida queda sin anotador (y se avisa). Lo calcula `anotadoresPorSalida`, después de poner las horas.
  */
 
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
-import { nombreDelSiguienteGrupo, ordenDelSiguienteGrupo } from './salidas'
+import { mismaSalida, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo } from './salidas'
 
 export interface JugadorParaArmar {
   id: string
@@ -31,7 +32,6 @@ export interface MatchParaArmar {
   id: string
   nombre: string
   orden: number
-  anotadorUserId: string | null
   /** Todos los que están en el match (también los pendientes: un match con alguien no es «vacío»). */
   jugadores: ReadonlyArray<{ id: string; nombre: string; lado: LadoDeCopa | null; userId: string | null; aprobado: boolean; indice: number | null }>
 }
@@ -43,16 +43,12 @@ export interface MatchDelPlan {
   nombre: string
   /** Inscritos que entran a este match (los que ya estaban no se repiten). */
   agregar: string[]
-  /** Cuenta que anota; null = no se escribe (ya tenía, o nadie del match tiene cuenta). */
-  anotadorUserId: string | null
 }
 
 export interface PlanDeMatches {
   matches: MatchDelPlan[]
   /** Jugadores que quedan solos en su match: su equipo tiene más inscritos que el otro. */
   sinRival: Array<{ nombre: string; match: string }>
-  /** Matches tocados que quedan sin anotador: ninguno de sus jugadores tiene cuenta. */
-  sinAnotador: string[]
 }
 
 const LADOS: readonly LadoDeCopa[] = ['A', 'B']
@@ -86,16 +82,7 @@ export function planDeMatches(libres: ReadonlyArray<JugadorParaArmar>, matches: 
     A: libres.filter((j) => j.lado === 'A').sort(compararParaElCruce),
     B: libres.filter((j) => j.lado === 'B').sort(compararParaElCruce),
   }
-  const plan: PlanDeMatches = { matches: [], sinRival: [], sinAnotador: [] }
-  const anotar = (
-    m: Omit<MatchDelPlan, 'anotadorUserId'>,
-    todos: ReadonlyArray<{ lado: LadoDeCopa | null; userId: string | null }>,
-    yaTiene: boolean,
-  ) => {
-    const anotadorUserId = yaTiene ? null : anotadorPropuesto(todos)
-    if (!yaTiene && anotadorUserId == null) plan.sinAnotador.push(m.nombre)
-    plan.matches.push({ ...m, anotadorUserId })
-  }
+  const plan: PlanDeMatches = { matches: [], sinRival: [] }
 
   // 1. Matches a medias: tienen aprobados de un solo equipo (y menos de 2). Se completan con el más parecido.
   for (const m of matches) {
@@ -105,11 +92,7 @@ export function planDeMatches(libres: ReadonlyArray<JugadorParaArmar>, matches: 
     if (cola[falta].length === 0) continue
     const elegido = masCercano(aprobados[0].indice, cola[falta])
     cola[falta] = cola[falta].filter((j) => j !== elegido)
-    anotar(
-      { destino: { tipo: 'existente', id: m.id }, nombre: m.nombre, agregar: [elegido.id] },
-      [...aprobados, elegido],
-      m.anotadorUserId != null,
-    )
+    plan.matches.push({ destino: { tipo: 'existente', id: m.id }, nombre: m.nombre, agregar: [elegido.id] })
   }
 
   // 2. Cruce por orden: el i-ésimo de A contra el i-ésimo de B; el equipo más largo deja jugadores solos.
@@ -137,7 +120,7 @@ export function planDeMatches(libres: ReadonlyArray<JugadorParaArmar>, matches: 
       destino = { tipo: 'nuevo', orden }
     }
     if (jugadores.length === 1) plan.sinRival.push({ nombre: jugadores[0].nombre, match: nombre })
-    anotar({ destino, nombre, agregar: jugadores.map((j) => j.id) }, jugadores, vacio?.anotadorUserId != null)
+    plan.matches.push({ destino, nombre, agregar: jugadores.map((j) => j.id) })
   })
   return plan
 }
@@ -156,4 +139,53 @@ function masCercano(indice: number | null, cola: readonly JugadorParaArmar[]): J
     if (d < distancia) { mejor = j; distancia = d }
   }
   return mejor
+}
+
+/** Un grupo, en el orden del panel, con su hora ya puesta y el lado/cuenta de cada jugador aprobado. */
+export interface GrupoDeLaSalida {
+  id: string
+  nombre: string
+  tee_time: string | null
+  anotadorUserId: string | null
+  jugadores: ReadonlyArray<{ lado: LadoDeCopa | null; userId: string | null }>
+}
+
+export interface AnotadorDeLaSalida {
+  /** Los grupos con jugadores de la salida, en orden. */
+  grupos: string[]
+  nombres: string[]
+  /** La cuenta que anota toda la salida; null = nadie de la salida tiene cuenta. */
+  userId: string | null
+  /** Ya tenía un anotador en todos sus grupos: no se escribe. */
+  yaTiene: boolean
+}
+
+/**
+ * UN anotador por salida (los grupos con la misma hora, `mismaSalida`; un grupo sin hora es su propia salida): un
+ * jugador de la salida con cuenta (`anotadorPropuesto`, el primer grupo primero). Si algún grupo de la salida ya
+ * tiene un anotador válido (juega en la salida, o es el organizador), se extiende a los demás: no se pisa lo que
+ * eligió el comité. Uno que ya no sale con el grupo (cambió de match) se reemplaza.
+ * Los grupos sin jugadores no cuentan.
+ */
+export function anotadoresPorSalida(grupos: ReadonlyArray<GrupoDeLaSalida>, organizerId?: string | null): AnotadorDeLaSalida[] {
+  const salidas: GrupoDeLaSalida[][] = []
+  for (const g of grupos) {
+    if (g.jugadores.length === 0) continue
+    const s = salidas.find((x) => mismaSalida(x[0].tee_time, g.tee_time))
+    if (s) s.push(g)
+    else salidas.push([g])
+  }
+  return salidas.map((s) => {
+    const todos = s.flatMap((g) => g.jugadores)
+    const cuentas = new Set(todos.map((j) => j.userId).filter(Boolean))
+    const valido = (u: string | null): u is string => u != null && (cuentas.has(u) || u === organizerId)
+    const elegido = s.find((g) => valido(g.anotadorUserId))?.anotadorUserId ?? null
+    return {
+      grupos: s.map((g) => g.id),
+      nombres: s.map((g) => g.nombre),
+      // El primer grupo con alguien con cuenta; dentro de él, el lado A primero.
+      userId: elegido ?? s.map((g) => anotadorPropuesto(g.jugadores)).find((u) => u != null) ?? null,
+      yaTiene: s.every((g) => g.anotadorUserId != null && g.anotadorUserId === elegido),
+    }
+  })
 }

@@ -334,8 +334,7 @@ export function motivoAnotadores(
     return `El anotador de ${nombresDe(ajenos)} no está inscrito en el torneo. Elige a otro antes de iniciar.`
   }
   const cuentaDe = new Map(approvedPlayers.map((p) => [p.id, p.user_id ?? null]))
-  const saleCon = (g: GrupoParaIniciar, userId: string) =>
-    grupos.some((o) => (o === g || mismaSalida(o.tee_time, g.tee_time)) && o.players.some((x) => cuentaDe.get(x.player_id) === userId))
+  const saleCon = (g: GrupoParaIniciar, userId: string) => cuentaSaleConElGrupo(g, grupos, cuentaDe, userId)
   const deOtraSalida = grupos.filter(
     (g) => g.tee_time !== undefined && g.anotador_user_id !== organizerId && !saleCon(g, g.anotador_user_id as string),
   )

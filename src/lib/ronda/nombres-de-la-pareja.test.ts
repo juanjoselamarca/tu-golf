@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lineaDeNombresDeLaPareja, nombresSinApellidoComun } from './nombres-de-la-pareja'
+import { apellidoComun, lineaDeNombresDeLaPareja, nombreDeLaPareja, nombresSinApellidoComun } from './nombres-de-la-pareja'
 
 describe('nombres de la pareja bajo su apellido', () => {
   it('padre e hijo con el mismo apellido: los nombres de pila (también con dos apellidos y acentos)', () => {
@@ -15,5 +15,19 @@ describe('nombres de la pareja bajo su apellido', () => {
   it('un solo integrante: su nombre tal cual', () => {
     expect(lineaDeNombresDeLaPareja(['Juan Lamarca'])).toBe('Juan Lamarca')
     expect(lineaDeNombresDeLaPareja([])).toBe('')
+  })
+})
+
+describe('nombreDeLaPareja (armar parejas tocando de a dos)', () => {
+  it('padre e hijo: el apellido común, con su tilde', () => {
+    expect(nombreDeLaPareja(['Juan José Lamarca', 'Tomás Lamarca Pérez'], [])).toBe('Lamarca')
+    expect(apellidoComun(['José Núñez', 'Pedro Nuñez'])).toBe('Núñez')
+  })
+  it('apellidos distintos: «A / B» con el último apellido de cada uno', () => {
+    expect(nombreDeLaPareja(['Juan Lamarca', 'Max Undurraga'], ['Pareja 1'])).toBe('Lamarca / Undurraga')
+  })
+  it('sin apellido o nombre ya usado: «Pareja N», sin prefijos «P1»', () => {
+    expect(nombreDeLaPareja(['Toño', 'Max Undurraga'], ['Lamarca', 'Pareja 2'])).toBe('Pareja 3')
+    expect(nombreDeLaPareja(['Juan Lamarca', 'Tomás Lamarca'], ['lamarca'])).toBe('Pareja 2')
   })
 })

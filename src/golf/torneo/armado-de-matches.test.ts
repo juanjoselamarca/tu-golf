@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { anotadorPropuesto, compararParaElCruce, planDeMatches, type JugadorParaArmar, type MatchParaArmar } from './armado-de-matches'
+import { anotadoresPorSalida, anotadorPropuesto, compararParaElCruce, planDeMatches, type GrupoDeLaSalida, type JugadorParaArmar, type MatchParaArmar } from './armado-de-matches'
 
 const j = (id: string, lado: 'A' | 'B', indice: number | null, userId: string | null = `u-${id}`, nombre = id): JugadorParaArmar =>
   ({ id, nombre, lado, indice, userId })
-const match = (id: string, orden: number, jugadores: MatchParaArmar['jugadores'] = [], anotadorUserId: string | null = null): MatchParaArmar =>
-  ({ id, nombre: `Match ${orden + 1}`, orden, anotadorUserId, jugadores })
+const match = (id: string, orden: number, jugadores: MatchParaArmar['jugadores'] = []): MatchParaArmar =>
+  ({ id, nombre: `Match ${orden + 1}`, orden, jugadores })
 const enMatch = (x: JugadorParaArmar, aprobado = true) => ({ ...x, aprobado })
 
 describe('compararParaElCruce', () => {
@@ -28,37 +28,28 @@ describe('anotadorPropuesto', () => {
 })
 
 describe('planDeMatches', () => {
-  it('6 contra 6 sin matches: cruza por índice y crea Match 1…6 en orden, con anotador del primer equipo', () => {
+  it('6 contra 6 sin matches: cruza por índice y crea Match 1…6 en orden', () => {
     const libres = [
       j('j3', 'A', 20), j('j1', 'A', 5), j('j2', 'A', 12), j('j4', 'A', 25), j('j5', 'A', 30), j('j6', 'A', null),
       j('s2', 'B', 9), j('s1', 'B', 3), j('s3', 'B', 14), j('s4', 'B', 18), j('s6', 'B', null), j('s5', 'B', 22),
     ]
     const plan = planDeMatches(libres, [])
-    expect(plan.matches.map((m) => [m.nombre, m.agregar, m.anotadorUserId])).toEqual([
-      ['Match 1', ['j1', 's1'], 'u-j1'],
-      ['Match 2', ['j2', 's2'], 'u-j2'],
-      ['Match 3', ['j3', 's3'], 'u-j3'],
-      ['Match 4', ['j4', 's4'], 'u-j4'],
-      ['Match 5', ['j5', 's5'], 'u-j5'],
-      ['Match 6', ['j6', 's6'], 'u-j6'],
+    expect(plan.matches.map((m) => [m.nombre, m.agregar])).toEqual([
+      ['Match 1', ['j1', 's1']],
+      ['Match 2', ['j2', 's2']],
+      ['Match 3', ['j3', 's3']],
+      ['Match 4', ['j4', 's4']],
+      ['Match 5', ['j5', 's5']],
+      ['Match 6', ['j6', 's6']],
     ])
     expect(plan.matches.map((m) => m.destino)).toEqual([0, 1, 2, 3, 4, 5].map((orden) => ({ tipo: 'nuevo', orden })))
     expect(plan.sinRival).toEqual([])
-    expect(plan.sinAnotador).toEqual([])
   })
 
   it('equipos desiguales: el que sobra queda solo en su match y se avisa', () => {
     const plan = planDeMatches([j('j1', 'A', 5), j('j2', 'A', 8), j('j3', 'A', 9, null, 'Toño'), j('s1', 'B', 4)], [])
     expect(plan.matches.map((m) => m.agregar)).toEqual([['j1', 's1'], ['j2'], ['j3']])
     expect(plan.sinRival).toEqual([{ nombre: 'j2', match: 'Match 2' }, { nombre: 'Toño', match: 'Match 3' }])
-    // Toño no tiene cuenta y está solo: su match queda sin anotador.
-    expect(plan.sinAnotador).toEqual(['Match 3'])
-  })
-
-  it('sin cuenta en el primer equipo anota el del segundo; sin cuenta en ninguno, sin anotador', () => {
-    const plan = planDeMatches([j('j1', 'A', 1, null), j('s1', 'B', 1), j('j2', 'A', 2, null), j('s2', 'B', 2, null)], [])
-    expect(plan.matches.map((m) => m.anotadorUserId)).toEqual(['u-s1', null])
-    expect(plan.sinAnotador).toEqual(['Match 2'])
   })
 
   it('usa primero los matches vacíos que ya existen, en su orden, y después crea con el número siguiente', () => {
@@ -72,20 +63,14 @@ describe('planDeMatches', () => {
     ])
   })
 
-  it('un match vacío que ya tiene anotador lo conserva (no se pisa)', () => {
-    const plan = planDeMatches([j('j1', 'A', 1), j('s1', 'B', 1)], [match('m1', 0, [], 'u-org')])
-    expect(plan.matches[0].anotadorUserId).toBeNull()
-    expect(plan.sinAnotador).toEqual([])
-  })
-
   it('un match a medias se completa con el del otro equipo de índice más cercano, antes del cruce', () => {
     const solo = j('jx', 'A', 15)
     const existentes = [match('m1', 0, [enMatch(solo)])]
     const plan = planDeMatches([j('s1', 'B', 2), j('s2', 'B', 14), j('s3', 'B', 17), j('j1', 'A', 1), j('j2', 'A', 3)], existentes)
-    expect(plan.matches.map((m) => [m.nombre, m.agregar, m.anotadorUserId])).toEqual([
-      ['Match 1', ['s2'], 'u-jx'],
-      ['Match 2', ['j1', 's1'], 'u-j1'],
-      ['Match 3', ['j2', 's3'], 'u-j2'],
+    expect(plan.matches.map((m) => [m.nombre, m.agregar])).toEqual([
+      ['Match 1', ['s2']],
+      ['Match 2', ['j1', 's1']],
+      ['Match 3', ['j2', 's3']],
     ])
   })
 
@@ -105,9 +90,51 @@ describe('planDeMatches', () => {
     expect(plan.sinRival).toEqual([{ nombre: 'j1', match: 'Match 3' }])
   })
 
-  it('un match a medias con anotador no se toca; sin libres no hay plan', () => {
-    const plan = planDeMatches([j('s1', 'B', 1)], [match('m1', 0, [enMatch(j('jx', 'A', 3))], 'u-jx')])
-    expect(plan.matches).toEqual([{ destino: { tipo: 'existente', id: 'm1' }, nombre: 'Match 1', agregar: ['s1'], anotadorUserId: null }])
-    expect(planDeMatches([], [match('m1', 0)])).toEqual({ matches: [], sinRival: [], sinAnotador: [] })
+  it('sin libres no hay plan', () => {
+    expect(planDeMatches([], [match('m1', 0)])).toEqual({ matches: [], sinRival: [] })
+  })
+})
+
+const T1 = '2026-12-10T11:00:00.000Z'
+const T2 = '2026-12-10T11:10:00.000Z'
+const g = (id: string, tee: string | null, jugadores: GrupoDeLaSalida['jugadores'], anotadorUserId: string | null = null): GrupoDeLaSalida =>
+  ({ id, nombre: id, tee_time: tee, anotadorUserId, jugadores })
+
+describe('anotadoresPorSalida (uno por salida)', () => {
+  it('dos matches por salida: anota el primero con cuenta del primer match (lado A antes que B), para los dos', () => {
+    const r = anotadoresPorSalida([
+      g('m1', T1, [{ lado: 'A', userId: null }, { lado: 'B', userId: 'ub1' }]),
+      g('m2', T1, [{ lado: 'A', userId: 'ua2' }, { lado: 'B', userId: 'ub2' }]),
+      g('m3', T2, [{ lado: 'B', userId: 'ub3' }, { lado: 'A', userId: 'ua3' }]),
+    ])
+    expect(r).toEqual([
+      { grupos: ['m1', 'm2'], nombres: ['m1', 'm2'], userId: 'ub1', yaTiene: false },
+      { grupos: ['m3'], nombres: ['m3'], userId: 'ua3', yaTiene: false },
+    ])
+  })
+
+  it('nadie con cuenta en la salida: null; el que juega en otro match de la salida sí sirve', () => {
+    const r = anotadoresPorSalida([
+      g('m1', T1, [{ lado: 'A', userId: null }]),
+      g('m2', T1, [{ lado: 'A', userId: 'u2' }]),
+      g('m3', T2, [{ lado: 'A', userId: null }, { lado: 'B', userId: null }]),
+    ])
+    expect(r.map((s) => s.userId)).toEqual(['u2', null])
+  })
+
+  it('respeta el anotador del comité (jugador de la salida u organizador) y lo extiende; reemplaza uno que ya no sale', () => {
+    const r = anotadoresPorSalida([
+      g('m1', T1, [{ lado: 'A', userId: 'u1' }], null),
+      g('m2', T1, [{ lado: 'A', userId: 'u2' }], 'u2'),
+      g('m3', T2, [{ lado: 'A', userId: 'u3' }], 'org'),
+      g('m4', T2, [{ lado: 'A', userId: 'u4' }], 'org'),
+      g('m5', null, [{ lado: 'A', userId: 'u5' }], 'u-que-se-fue'),
+    ], 'org')
+    expect(r.map((s) => [s.userId, s.yaTiene])).toEqual([['u2', false], ['org', true], ['u5', false]])
+  })
+
+  it('grupos sin hora son cada uno su salida; los vacíos no cuentan', () => {
+    const r = anotadoresPorSalida([g('a', null, [{ lado: null, userId: 'ua' }]), g('b', null, [{ lado: null, userId: 'ub' }]), g('c', T1, [])])
+    expect(r.map((s) => s.grupos)).toEqual([['a'], ['b']])
   })
 })

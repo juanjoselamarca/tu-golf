@@ -25,6 +25,9 @@ vi.mock('@/lib/data/tournaments/groups', () => ({
   setGroupName: (...a: unknown[]) => setGroupName(...(a as [])),
   assignPlayerToGroup: (...a: unknown[]) => assignPlayerToGroup(...(a as [])),
   teeTimeDesdeHoraLocal: (dia: string, hhmm: string) => `${dia}|${hhmm}`,
+  escribirHorasDeSalida: async (s: unknown, ids: string[], fecha: string, horas: string[]) => {
+    for (let i = 0; i < ids.length; i++) await (setGroupTeeTime as (...a: unknown[]) => Promise<void>)(s, ids[i], `${fecha}|${horas[i]}`)
+  },
   esErrorGruposFijos: (e: unknown) => e instanceof Error && e.message.startsWith('El torneo ya empezó'),
 }))
 
