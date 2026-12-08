@@ -5,9 +5,9 @@ import { EstadoDelGuardado, detalleDelGuardado, envioDeTarjeta, vistaDeUnaTarjet
 afterEach(cleanup)
 
 const tarjeta = (cambios: Partial<EnvioDeTarjeta> = {}): EnvioDeTarjeta => ({
-  id: 'A', estado: 'idle', sinEnviar: false, porEnviar: false, sinSesion: false, rondaCerrada: false, anota: true, rechazada: false, ...cambios,
+  id: 'A', estado: 'idle', conexion: 'ok', sinEnviar: false, porEnviar: false, sinSesion: false, rondaCerrada: false, anota: true, rechazada: false, ...cambios,
 })
-const SENAL = 'Sin enviar. Tus golpes quedan en este teléfono y se envían solos cuando vuelva la señal.'
+const SENAL = 'Sin señal. Tus golpes quedan en este teléfono y se envían solos cuando vuelva la señal.'
 
 describe('vistaDeUnaTarjeta', () => {
   it('pendientes con sesión y ronda abierta: la promesa de la señal', () => {
@@ -87,7 +87,7 @@ describe('envioDeTarjeta: la traducción del motor', () => {
   })
   it('lleva cada campo del motor', () => {
     expect(envioDeTarjeta(motor({ saveStatus: 'saving', pendienteDeEnvio: true, hasUnsaved: true, rondaCerrada: true, rechazoFirmeVigente: true, tarjeta: { estado: 'desactivado' } })))
-      .toEqual({ id: 'ABC', estado: 'saving', sinEnviar: true, porEnviar: true, sinSesion: false, rondaCerrada: true, anota: false, rechazada: true })
+      .toEqual({ id: 'ABC', estado: 'saving', conexion: 'ok', sinEnviar: true, porEnviar: true, sinSesion: false, rondaCerrada: true, anota: false, rechazada: true })
   })
 })
 
@@ -121,10 +121,22 @@ describe('EstadoDelGuardado', () => {
     expect(screen.queryByTestId('estado-del-guardado')).toBeNull()
   })
 
-  it('sin enviar: al tocarlo dice en palabras qué pasa', () => {
-    render(<EstadoDelGuardado tarjetas={[tarjeta({ sinEnviar: true })]} />)
+  it('sin señal: el globo se abre solo al perderla (reemplaza a la franja), dice en palabras qué pasa y se cierra al tocar', () => {
+    const { rerender } = render(<EstadoDelGuardado tarjetas={[tarjeta({ estado: 'saved' })]} />)
     expect(screen.queryByRole('note')).toBeNull()
+    rerender(<EstadoDelGuardado tarjetas={[tarjeta({ sinEnviar: true })]} />)
+    expect(screen.getByRole('note').textContent).toBe(SENAL)
+    expect(screen.getByTestId('estado-del-guardado').dataset.vista).toBe('sin_enviar')
     fireEvent.click(screen.getByTestId('estado-del-guardado'))
+    expect(screen.queryByRole('note')).toBeNull()
+    // Sigue sin señal en el render siguiente: no se vuelve a abrir solo (no persigue al anotador hoyo a hoyo).
+    rerender(<EstadoDelGuardado tarjetas={[tarjeta({ sinEnviar: true, porEnviar: true })]} />)
+    expect(screen.queryByRole('note')).toBeNull()
+  })
+
+  it('un envío que falló por red, sin golpes pendientes, también es «Sin señal» (el mismo predicado que la franja)', () => {
+    render(<EstadoDelGuardado tarjetas={[tarjeta({ conexion: 'sin_conexion' })]} />)
+    expect(screen.getByTestId('estado-del-guardado').dataset.vista).toBe('sin_enviar')
     expect(screen.getByRole('note').textContent).toBe(SENAL)
   })
 
@@ -136,7 +148,6 @@ describe('EstadoDelGuardado', () => {
     ]
     for (const [c, texto] of casos) {
       render(<EstadoDelGuardado tarjetas={[tarjeta(c)]} />)
-      fireEvent.click(screen.getByTestId('estado-del-guardado'))
       expect(screen.getByRole('note').textContent).toBe(texto)
       expect(texto).not.toContain('señal')
       cleanup()
@@ -150,7 +161,6 @@ describe('EstadoDelGuardado', () => {
 
   it('la explicación no atrapa toques y se cierra al tocar fuera', () => {
     render(<><button type="button">Hoyo 2</button><EstadoDelGuardado tarjetas={[tarjeta({ sinEnviar: true })]} /></>)
-    fireEvent.click(screen.getByTestId('estado-del-guardado'))
     expect(screen.getByRole('note').style.pointerEvents).toBe('none')
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Hoyo 2' }))
     expect(screen.queryByRole('note')).toBeNull()
