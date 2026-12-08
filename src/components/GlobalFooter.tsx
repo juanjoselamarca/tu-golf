@@ -1,18 +1,14 @@
 'use client'
 
-import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import LegalLinks from './LegalLinks'
 
-// Oculta el footer en rutas full-screen donde estorba la UX
-// (chat del coach: input fijo en bottom + scroll de mensajes).
-const HIDDEN_PREFIXES = ['/coach/sesion', '/planes']
-// Los scorers ocupan la pantalla entera: con el footer debajo, un swipe en la cancha bajaba la página hasta los
-// links legales (revisión Fable 27-nov). `/ronda-libre/<c>/score`, `/ronda-libre/<c>/score-grupo`, `/torneo/<s>/score`.
-const SCORER = /^\/(ronda-libre|torneo)\/[^/]+\/score(-grupo)?\/?$/
+// Public entry pages only: inside the app the bottom nav takes the bottom and the legal links live at the end of /perfil.
+const PUBLIC_PAGES = ['/', '/login', '/register', '/recuperar', '/terminos', '/privacidad', '/reembolsos']
 
-/** ¿Va el footer global en esta ruta? */
+/** Does the global footer go on this route? */
 export function footerVisible(pathname: string): boolean {
-  return !HIDDEN_PREFIXES.some(p => pathname.startsWith(p)) && !SCORER.test(pathname)
+  return PUBLIC_PAGES.includes(pathname.replace(/\/$/, '') || '/')
 }
 
 export default function GlobalFooter() {
@@ -30,17 +26,7 @@ export default function GlobalFooter() {
         <p style={{ color: 'var(--text-2)', fontSize: '14px' }}>
           © {new Date().getFullYear()} Golfers+ · Diseñado para el golf amateur en Latinoamérica
         </p>
-        <nav style={{ marginTop: 12, display: 'flex', justifyContent: 'center', gap: 16, flexWrap: 'wrap' }}>
-          <Link href="/terminos" style={{ color: 'var(--text-3)', fontSize: 12, textDecoration: 'none' }}>
-            Términos y Condiciones
-          </Link>
-          <Link href="/privacidad" style={{ color: 'var(--text-3)', fontSize: 12, textDecoration: 'none' }}>
-            Privacidad
-          </Link>
-          <Link href="/reembolsos" style={{ color: 'var(--text-3)', fontSize: 12, textDecoration: 'none' }}>
-            Reembolsos
-          </Link>
-        </nav>
+        <LegalLinks />
       </div>
     </footer>
   )
