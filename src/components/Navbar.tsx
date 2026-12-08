@@ -90,7 +90,6 @@ export default function Navbar() {
       <nav data-navbar="top" style={{
         position: 'sticky', top: 0, zIndex: 50,
         background: t.navBg,
-        backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)',
         borderBottom: `1px solid ${t.navBorder}`,
         height: 'calc(56px + env(safe-area-inset-top, 0px))',
         paddingTop: 'env(safe-area-inset-top, 0px)',
