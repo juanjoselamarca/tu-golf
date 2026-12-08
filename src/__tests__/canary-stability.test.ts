@@ -15,6 +15,7 @@ import * as path from 'path'
 import { footerVisible } from '../components/GlobalFooter'
 import { NAV_THEME_DARK, NAV_THEME_LIGHT } from '../components/nav/nav-theme'
 import { PAGE_BG } from '../components/ThemeMetaColor'
+import { SCORER_THEME } from '../components/ronda/scorer-theme'
 
 const SRC = path.resolve(__dirname, '..')
 
@@ -182,6 +183,19 @@ describe('Canario: Layout no importa componentes pesados que puedan bloquear', (
     expect(PAGE_BG).toEqual({ light: pageBg('light'), dark: pageBg('dark') })
     expect(NAV_THEME_LIGHT.navBg).toBe(PAGE_BG.light)
     expect(NAV_THEME_DARK.navBg).toBe(PAGE_BG.dark)
+  })
+
+  it('starts the screens without the top nav with the page background, so they meet the status bar in one band', () => {
+    expect(SCORER_THEME.headerBg).toBe('var(--bg)')
+    expect(readFile('app/login/page.tsx')).toMatch(/minHeight:\s*'100vh',[^}]*background:\s*'var\(--bg\)'/)
+    expect(readFile('app/register/page.tsx')).toMatch(/\bbg:\s*'var\(--bg\)'/)
+    expect(readFile('app/planes/page.tsx')).toMatch(/const BG = 'var\(--bg\)'/)
+    expect(readFile('app/torneo/[slug]/score/page.tsx')).toMatch(/background: 'var\(--bg\)'[^}]*position: 'sticky', top: 0/)
+    const coachShell = readFile('app/coach/CoachShell.tsx')
+    expect(coachShell).toMatch(/<header style=\{\{\s*background: 'var\(--bg\)'/)
+    for (const forcedDark of [coachShell, readFile('app/coach/sesion/[id]/page.tsx')]) {
+      expect(forcedDark).not.toContain('data-theme="dark"')
+    }
   })
 })
 
