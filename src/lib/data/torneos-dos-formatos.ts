@@ -143,6 +143,8 @@ export async function fetchEventoDelEnVivo(supabase: SupabaseClient, torneoId: s
     const torneo = evento.primero.id === torneoId ? evento.primero : evento.segundo
     return {
       nombre: evento.nombre,
+      slug: evento.slug,
+      portadaPublica: portadaCompartible(evento.primero, evento.segundo),
       cancha: canchaDelTorneo(torneo),
       fecha: torneo.date_start?.slice(0, 10) ?? null,
       pestanas: pestanasDelEvento(evento, torneoId),

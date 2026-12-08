@@ -255,7 +255,7 @@ export default function LiveView({
       }}
     >
       {evento ? (
-        <CabeceraDelEvento evento={evento} enVivo={isLive} lastUpdate={lastUpdate} />
+        <CabeceraDelEvento evento={evento} torneo={tournament} enVivo={isLive} lastUpdate={lastUpdate} />
       ) : (
         <LiveHeader
           tournament={tournament}

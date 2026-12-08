@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/torneo/ryder/en-vivo' }))
 vi.mock('@/hooks/useEntitlement', () => ({ useEntitlement: () => ({ allowed: true, loading: false, tier: 'pro', signedIn: true }) }))
@@ -13,6 +13,8 @@ const tournament = {
 
 const evento = {
   nombre: 'LB Open 2026',
+  slug: 'lb-open-2026',
+  portadaPublica: true,
   cancha: 'C.G. Los Leones - Los Leones (VARONES)',
   fecha: '2026-12-10',
   pestanas: [
@@ -32,6 +34,29 @@ describe('/en-vivo de un torneo de evento (diseño v26)', () => {
     expect(screen.getByRole('link', { name: 'Padre-Hijo' }).getAttribute('href')).toBe('/torneo/ph/en-vivo')
     expect(screen.queryByText('LB Open 2026 — Ryder')).toBeNull()
     expect(screen.queryByRole('button', { name: 'TV mode' })).toBeNull()
+  })
+
+  it('el sello y el nombre vuelven a la portada; compartir es un ícono de 44 px con el link de la portada', () => {
+    render(<LiveView tournament={tournament} players={[]} categories={[]} groups={[]} evento={evento} />)
+    expect(screen.getByTestId('cabecera-del-evento-portada').getAttribute('href')).toBe('/evento/lb-open-2026')
+    const compartir = screen.getByTestId('cabecera-del-evento-compartir')
+    expect(compartir.getAttribute('aria-label')).toBe('Compartir')
+    expect(compartir.style.width).toBe('44px')
+    expect(compartir.style.height).toBe('44px')
+    expect(compartir.querySelector('svg')).toBeTruthy()
+    fireEvent.click(compartir)
+    const abrir = vi.spyOn(window, 'open').mockReturnValue({} as Window)
+    fireEvent.click(screen.getByRole('button', { name: 'WhatsApp' }))
+    const url = decodeURIComponent(String(abrir.mock.calls[0]?.[0]))
+    abrir.mockRestore()
+    expect(url).toContain('Sigue el LB Open 2026 en vivo en Golfers+.')
+    expect(url).toContain('/evento/lb-open-2026')
+  })
+
+  it('con la portada aún no pública (un torneo en borrador): sin vuelta a una portada que daría 404', () => {
+    render(<LiveView tournament={tournament} players={[]} categories={[]} groups={[]} evento={{ ...evento, portadaPublica: false }} />)
+    expect(screen.queryByTestId('cabecera-del-evento-portada')).toBeNull()
+    expect(screen.getByTestId('cabecera-del-evento-compartir')).toBeTruthy()
   })
 
   it('sin evento: el en vivo de siempre (tarjeta del torneo y Modo TV)', () => {

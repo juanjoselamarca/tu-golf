@@ -22,6 +22,11 @@ interface ShareButtonProps {
   className?: string
   /** Contenido custom del trigger (reemplaza label + icono). */
   children?: ReactNode
+  /**
+   * Trigger propio (p. ej. el ícono de 44 px sobre la banda oscura del evento): recibe con qué abrir el sheet. El sheet
+   * y el toast siguen siendo los de aquí (una sola orquestación de compartir).
+   */
+  renderTrigger?: (abrir: () => void) => ReactNode
 }
 
 /**
@@ -39,13 +44,14 @@ export function ShareButton({
   fullWidth = false,
   className,
   children,
+  renderTrigger,
 }: ShareButtonProps) {
   const [open, setOpen] = useState(false)
   const [copied, setCopied] = useState(false)
 
   return (
     <>
-      <Button
+      {renderTrigger ? renderTrigger(() => setOpen(true)) : <Button
         variant={variant}
         size={size}
         fullWidth={fullWidth}
@@ -54,7 +60,7 @@ export function ShareButton({
         onClick={() => setOpen(true)}
       >
         {children ?? label}
-      </Button>
+      </Button>}
 
       <ShareSheet
         open={open}

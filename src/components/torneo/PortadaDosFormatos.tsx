@@ -11,18 +11,17 @@ import { ChevronRight } from '@/components/icons'
 import { buttonClassName, FOCO_VISIBLE } from '@/components/ui/button-classes'
 import { formatDate } from '@/lib/format'
 import { loginUrl } from '@/lib/auth/login-url'
-import { SITE_URL } from '@/lib/site-url'
 import { ShareButton } from '@/components/share/ShareButton'
 import { badgeDelTorneo } from '@/golf/tournament-status'
 import { bajadaDelTorneo, mismaFechaDeInicio, nombreEnElEvento } from '@/golf/torneo/dos-formatos'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import { cleanCourseName } from '@/components/course-selector/nombre-cancha'
-import { SelloDelEvento } from '@/components/torneo/CabeceraDelEvento'
+import { SelloDelEvento, payloadParaSeguirElEvento } from '@/components/torneo/CabeceraDelEvento'
 import { StatusChip } from '@/components/torneo/TorneoHeader'
 import { MarcadorDeLaCopaEnVivo } from '@/components/torneo/MarcadorDeLaCopaEnVivo'
 import {
-  avisoAlQueVinoAAnotar, entradaDelTorneo, ofrecerEntrarParaAnotar, rutaDelEvento, rutaParaEntrarAAnotar, textoParaSeguirElEvento,
+  avisoAlQueVinoAAnotar, entradaDelTorneo, ofrecerEntrarParaAnotar, rutaDelEvento, rutaParaEntrarAAnotar,
   type AccionDeLaEntrada, type EntradaDelTorneo, type TarjetaQueAnotaEnElEvento,
 } from '@/golf/torneo/entrada-del-evento'
 import { canchaDelTorneo, type EventoDosFormatos, type TorneoDelEvento } from '@/lib/data/torneos-dos-formatos'
@@ -300,7 +299,7 @@ export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION, salidas 
         {/* Compartir con todos (diseño v26 · 1): el jugador se lo manda a sus amigos por WhatsApp. */}
         <div style={{ marginTop: '24px' }} data-testid="portada-compartir">
           <ShareButton
-            payload={{ title: evento.nombre, text: textoParaSeguirElEvento(evento.nombre), url: `${SITE_URL}${rutaDelEvento(evento.slug)}` }}
+            payload={payloadParaSeguirElEvento(evento)}
             label={COPY_COMPARTIR_EVENTO}
             variant="nav"
             size="lg"
