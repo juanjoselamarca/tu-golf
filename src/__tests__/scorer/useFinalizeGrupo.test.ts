@@ -295,6 +295,20 @@ describe('useFinalizeGrupo', () => {
     expect(push).toHaveBeenCalledWith('/ronda-libre/ABC?finished=true')
   })
 
+  it.each([['en_curso'], ['finalizada']])('torneo que no afecta estadísticas (`no_cuenta`, ronda %s): cierra sin error, sin índice ni coach', async (estado) => {
+    fetchEstadoRondaLibre.mockResolvedValue(estado)
+    guardarTarjetaEnHistorial.mockResolvedValue({ status: 'no_cuenta', tarjeta: {} })
+    const { result } = montar()
+    await act(async () => { await result.current.fin.finalizeRound() })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    expect(guardarTarjetaEnHistorial).toHaveBeenCalledTimes(1)
+    expect(recalcularIndiceGolfers).not.toHaveBeenCalled()
+    expect(actualizarNivelDelJugador).not.toHaveBeenCalled()
+    expect(avisarAlCoachRondaNueva).not.toHaveBeenCalled()
+    expect(addToast).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }))
+    expect(push).toHaveBeenCalledWith('/ronda-libre/ABC?finished=true')
+  })
+
   it('tarjeta propia nueva: avisa al coach (plan-outcome), igual que el individual', async () => {
     guardarTarjetaEnHistorial.mockResolvedValue({ status: 'insertada', id: 'h9', tarjeta: {} })
     const { result } = montar()

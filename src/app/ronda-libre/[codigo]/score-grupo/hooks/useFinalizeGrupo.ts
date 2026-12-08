@@ -342,7 +342,9 @@ export function useFinalizeGrupo(input: {
           ronda, jugador: j, userId: j.user_id, scores: playerScores, scoresPorJugador: filledScores,
           hoyos, parMap, ratingsPorTee, retiradoDesde: retiros?.[j.id],
         })
-        if (guardado.status === 'sin_hoyos') continue // no jugó ningún hoyo
+        // No jugó ningún hoyo, o la tarjeta es de un torneo que no afecta estadísticas: no entró al historial, no se
+        // recalcula el índice ni se anuncia nada.
+        if (guardado.status === 'sin_hoyos' || guardado.status === 'no_cuenta') continue
         if (guardado.status === 'duplicada') {
           // Ya guardada (el jugador la finalizó desde su teléfono, o reintento):
           // queda la primera. Se registra para poder auditar si difieren. El índice se
