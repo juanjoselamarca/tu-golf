@@ -8,6 +8,7 @@ import { guardarRondaDeTorneoEnHistorial } from '@/lib/data/tournaments/historia
 import { esTarjetaCerrada } from '@/golf/tournament-rounds'
 import { abrirSiguienteRonda, contarTarjetasEnJuego } from '@/lib/data/tournaments/siguiente-ronda'
 import { captureGameError, type Svc } from './game-errors'
+import type { TournamentAccess } from '@/lib/data/tournaments/access'
 
 // ═══════════════════════════════════════════════════════════
 // FINALIZE ROUND
@@ -62,10 +63,9 @@ export async function finalizeRound(
 
 /** Abre la ronda siguiente para los jugadores aprobados (regla en lib/data/tournaments/siguiente-ronda.ts). */
 export async function startNextRound(
-  svc: Svc, userId: string, tournamentId: string,
-  organizerId: string
+  svc: Svc, tournamentId: string, access: TournamentAccess,
 ): Promise<NextResponse> {
-  if (organizerId !== userId) {
+  if (!access.can('play.run')) {
     return NextResponse.json({ error: 'Solo el organizador puede iniciar la siguiente ronda' }, { status: 403 })
   }
 

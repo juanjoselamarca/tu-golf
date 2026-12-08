@@ -4,6 +4,7 @@
 
 import { NextResponse } from 'next/server'
 import type { Svc } from './game-errors'
+import type { TournamentAccess } from '@/lib/data/tournaments/access'
 import { captureError } from '@/lib/error-tracking'
 import { INSCRITO_APROBADO_STATUS } from '@/golf/tournament-status'
 import { FINALIZADO_STATUSES } from '@/golf/tournament-live-status'
@@ -39,7 +40,7 @@ function idsDelCuerpo(body: Record<string, unknown>): string[] | null {
  */
 async function setPlayerStatus(
   svc: Svc, userId: string, tournamentId: string,
-  organizerId: string, tournamentStatus: string, body: Record<string, unknown>,
+  access: TournamentAccess, tournamentStatus: string, body: Record<string, unknown>,
   cambio: CambioDeEstado,
 ): Promise<NextResponse> {
   const ids = idsDelCuerpo(body)
@@ -55,7 +56,7 @@ async function setPlayerStatus(
   const jugadores = (filas ?? []) as Array<{ id: string; user_id: string | null; status: string | null }>
   if (jugadores.length !== ids.length) return NextResponse.json({ error: 'Jugador no encontrado en este torneo' }, { status: 404 })
 
-  const isOrganizer = organizerId === userId
+  const isOrganizer = access.can('players.manage')
   // DQ solo lo puede aplicar el organizador
   if (cambio === 'disqualified' && !isOrganizer) {
     return NextResponse.json({ error: 'Solo el organizador puede descalificar jugadores' }, { status: 403 })
@@ -110,22 +111,22 @@ async function setPlayerStatus(
 
 export async function withdrawPlayer(
   svc: Svc, userId: string, tournamentId: string,
-  organizerId: string, tournamentStatus: string, body: Record<string, unknown>
+  access: TournamentAccess, tournamentStatus: string, body: Record<string, unknown>
 ): Promise<NextResponse> {
-  return setPlayerStatus(svc, userId, tournamentId, organizerId, tournamentStatus, body, 'withdrawn')
+  return setPlayerStatus(svc, userId, tournamentId, access, tournamentStatus, body, 'withdrawn')
 }
 
 export async function disqualifyPlayer(
   svc: Svc, userId: string, tournamentId: string,
-  organizerId: string, tournamentStatus: string, body: Record<string, unknown>
+  access: TournamentAccess, tournamentStatus: string, body: Record<string, unknown>
 ): Promise<NextResponse> {
-  return setPlayerStatus(svc, userId, tournamentId, organizerId, tournamentStatus, body, 'disqualified')
+  return setPlayerStatus(svc, userId, tournamentId, access, tournamentStatus, body, 'disqualified')
 }
 
 /** Deshacer «Se retiró» (WD → approved). Mismos permisos que retirar. */
 export async function reinstatePlayer(
   svc: Svc, userId: string, tournamentId: string,
-  organizerId: string, tournamentStatus: string, body: Record<string, unknown>
+  access: TournamentAccess, tournamentStatus: string, body: Record<string, unknown>
 ): Promise<NextResponse> {
-  return setPlayerStatus(svc, userId, tournamentId, organizerId, tournamentStatus, body, 'reinstate')
+  return setPlayerStatus(svc, userId, tournamentId, access, tournamentStatus, body, 'reinstate')
 }

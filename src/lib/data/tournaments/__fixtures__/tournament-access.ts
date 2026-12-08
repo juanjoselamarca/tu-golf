@@ -52,3 +52,11 @@ export async function ownerOnlyAccess(
     ? { role: 'owner', can: () => true }
     : { role: null, can: () => false }
 }
+
+/** getTournamentAccess keyed by user id only (any tournament): `{ [userId]: role }`, every role with all permissions. */
+export function accessByUser(roles: Record<string, string>) {
+  return async (_svc: unknown, _tournament: unknown, userId: string | null | undefined): Promise<TournamentAccess> => {
+    const role = userId ? roles[userId] : undefined
+    return role ? { role, can: () => true } : { role: null, can: () => false }
+  }
+}
