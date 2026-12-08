@@ -1,16 +1,16 @@
 'use client'
 
 import { AlertTriangle } from '@/components/icons'
+import { unirNombres } from '@/golf/ronda-libre/juego-en-vivo'
 import type { SalidaSinAnotador } from '../hooks/salidasSinAnotador'
 
 interface Props {
   salidas: SalidaSinAnotador[]
-  /** Elige al organizador para el primer grupo: la elección se extiende a los de su salida (`gruposQueTomanElAnotador`). */
-  onAnotaElOrganizador: ((grupoId: string) => void) | null
+  /** Elige al organizador para todos los grupos de esa salida. */
+  onAnotaElOrganizador: ((grupoIds: string[]) => void) | null
   guardando: boolean
 }
 
-const nombresEnFrase = (n: string[]) => (n.length <= 1 ? n.join('') : `${n.slice(0, -1).join(', ')} y ${n[n.length - 1]}`)
 
 /** Qué salida no tiene anotador y, si en ella nadie tiene cuenta, el atajo «Anota el organizador» de un toque. */
 export function AvisoDeAnotadores({ salidas, onAnotaElOrganizador, guardando }: Props) {
@@ -30,7 +30,7 @@ export function AvisoDeAnotadores({ salidas, onAnotaElOrganizador, guardando }: 
         {salidas.map((s) => (
           <div key={s.grupos[0]} style={{ display: 'grid', gap: '6px' }}>
             <span>
-              {s.hora ? `Salida ${s.hora} · ` : ''}{nombresEnFrase(s.nombres)}: {s.sinCuenta
+              {s.hora ? `Salida ${s.hora} · ` : ''}{unirNombres(s.nombres)}: {s.sinCuenta
                 ? 'nadie tiene cuenta. Elige al organizador o deja a todos sin anotador.'
                 : 'falta quién anota.'}
             </span>
@@ -38,7 +38,7 @@ export function AvisoDeAnotadores({ salidas, onAnotaElOrganizador, guardando }: 
               <button
                 type="button"
                 disabled={guardando}
-                onClick={() => onAnotaElOrganizador(s.grupos[0])}
+                onClick={() => onAnotaElOrganizador(s.grupos)}
                 style={{
                   justifySelf: 'start', minHeight: '44px', padding: '0 14px', borderRadius: '8px', border: '1px solid var(--border-md)',
                   background: 'var(--bg)', color: 'var(--text)', fontSize: '15px', fontWeight: 600,

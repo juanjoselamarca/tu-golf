@@ -256,10 +256,12 @@ export function TarjetaDelGrupo({
           primero={salida.primero.nombre}
           nombreDelElegido={g.anotador_user_id ? anotador.nombres.get(g.anotador_user_id) ?? 'Alguien' : null}
           fuera={g.anotador_user_id != null && !(anotador.candidatos.get(g.id) ?? []).some((c) => c.userId === g.anotador_user_id)}
+          sinCuentas={anotador.sinCuentas(g.id)}
         />
       ) : anotador && g.players.length > 0 && (
         <AnotadorDelGrupoCampo
           otros={salida?.otros ?? []}
+          sinCuentas={anotador.sinCuentas(g.id)}
           grupoId={g.id}
           nombre={g.name}
           anotadorUserId={g.anotador_user_id ?? null}

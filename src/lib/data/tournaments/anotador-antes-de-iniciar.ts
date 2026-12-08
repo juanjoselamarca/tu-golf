@@ -3,7 +3,7 @@
 // inscritos y los grupos. Después del inicio el anotador se cambia en la tarjeta (`cambiarAnotadorDeGrupo`).
 
 import { inscritoAprobado } from '@/golf/tournament-status'
-import { mismaSalida } from '@/golf/torneo/salidas'
+import { agruparPorSalida, mismaSalida } from '@/golf/torneo/salidas'
 import { cuentasPorSalida } from './tarjetas-de-grupo'
 
 /** Cómo se nombra el organizador cuando anota él y no juega en la salida. */
@@ -13,6 +13,8 @@ export const COPY_ANOTA_EL_ORGANIZADOR = 'Yo (organizador)'
 export const COPY_SIN_ANOTADOR = 'Sin anotador'
 /** Qué significa «Sin anotador», fuera del select. */
 export const COPY_SIN_ANOTADOR_DETALLE = 'Cada jugador anota lo suyo.'
+/** Una salida donde ningún jugador tiene cuenta: nadie de ella puede anotar en la app (sin punto final: se compone). */
+export const COPY_SALIDA_SIN_CUENTAS = 'Nadie tiene cuenta: anota el organizador o se anota en papel'
 /** El anotador guardado ya no sale con el grupo (cambió de grupo o de hora): el inicio lo frena (`motivoAnotadores`). */
 export const COPY_NO_SALE_CON_EL_GRUPO = 'no sale con este grupo'
 
@@ -92,12 +94,11 @@ export function nombresPorCuenta(
  * Los grupos que reciben el anotador elegido para `grupoId`: él y TODOS los de su misma salida con jugadores. Una salida
  * la anota un solo celular y el comité la elige una vez (decisión de Juanjo, 08-dic: «uno por salida que lleva los dos
  * match»): elegir o quitar el anotador escribe lo mismo en toda la salida, sin dejarla mezclada. Sin hora no hay
- * salida compartida: solo ese grupo.
+ * salida compartida: solo ese grupo. Solo copa y bola compartida (`porSalida` de `useAnotadorDeGrupos`).
  */
 export function gruposQueTomanElAnotador(
   grupos: ReadonlyArray<Pick<GrupoDelPanel, 'id' | 'tee_time' | 'players'>>,
   grupoId: string,
-  _userId?: string | null,
 ): string[] {
   const elegido = grupos.find((g) => g.id === grupoId)
   if (!elegido) return []
@@ -105,16 +106,9 @@ export function gruposQueTomanElAnotador(
   return [grupoId, ...vecinos.map((g) => g.id)]
 }
 
-/** Los grupos con jugadores agrupados por salida (`mismaSalida`; sin hora, cada uno la suya), en orden. */
+/** Los grupos con jugadores agrupados por salida (`agruparPorSalida`), en orden. */
 export function salidasConJugadores<G extends { tee_time: string | null; players: ReadonlyArray<unknown> }>(grupos: ReadonlyArray<G>): G[][] {
-  const salidas: G[][] = []
-  for (const g of grupos) {
-    if (g.players.length === 0) continue
-    const s = salidas.find((x) => mismaSalida(x[0].tee_time, g.tee_time))
-    if (s) s.push(g)
-    else salidas.push([g])
-  }
-  return salidas
+  return agruparPorSalida(grupos, (g) => g.players.length > 0)
 }
 
 /** Una salida cuyo anotador hay que emparejar (quedó mezclada o con alguien que ya no juega en ella). */

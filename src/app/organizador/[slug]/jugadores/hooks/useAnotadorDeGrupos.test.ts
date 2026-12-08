@@ -24,8 +24,8 @@ const grupo = (id: string, ids: string[], anotador: string | null = null) => ({
 })
 const players = ['a', 'b', 'c', 'd'].map((id) => ({ id, user_id: `u-${id}`, status: 'approved' })) as never
 const fetchGroups = vi.fn(async () => {})
-const montar = (activo = true) =>
-  renderHook(() => useAnotadorDeGrupos({ tournamentId: 't1', groups: [grupo('1', ['a', 'b']), grupo('2', ['c', 'd'])], players, organizerId: 'org', activo, fetchGroups }))
+const montar = (activo = true, porSalida = true) =>
+  renderHook(() => useAnotadorDeGrupos({ tournamentId: 't1', groups: [grupo('1', ['a', 'b']), grupo('2', ['c', 'd'])], players, organizerId: 'org', activo, porSalida, fetchGroups }))
 
 beforeEach(() => { setGroupsAnotador.mockClear(); fetchGroups.mockClear(); showError.mockClear(); showWarning.mockClear() })
 
@@ -81,5 +81,25 @@ describe('useAnotadorDeGrupos', () => {
     await act(async () => { await h.result.current!.emparejarSalidas() })
     expect(setGroupsAnotador).not.toHaveBeenCalled()
     expect(showWarning).not.toHaveBeenCalled()
+  })
+
+  it('stroke play individual (sin uno por salida): elegir escribe solo ese grupo, sin selector de salida ni emparejar', async () => {
+    enLaBase = [grupo('1', ['a', 'b'], 'u-a'), grupo('2', ['c', 'd'], 'u-c')]
+    const h = montar(true, false)
+    expect(h.result.current!.salidaDe.size).toBe(0)
+    await act(async () => { await h.result.current!.elegir('2', 'u-c') })
+    expect(setGroupsAnotador).toHaveBeenCalledWith(expect.anything(), ['2'], 'u-c')
+    setGroupsAnotador.mockClear()
+    await act(async () => { await h.result.current!.emparejarSalidas() })
+    expect(setGroupsAnotador).not.toHaveBeenCalled()
+  })
+
+  it('sinCuentas: la salida solo ofrece al organizador', () => {
+    const sin = renderHook(() => useAnotadorDeGrupos({
+      tournamentId: 't1', groups: [grupo('1', ['x'])], players: [{ id: 'x', user_id: null, status: 'approved' }] as never,
+      organizerId: 'org', activo: true, porSalida: true, fetchGroups,
+    }))
+    expect(sin.result.current!.sinCuentas('1')).toBe(true)
+    expect(montar().result.current!.sinCuentas('1')).toBe(false)
   })
 })

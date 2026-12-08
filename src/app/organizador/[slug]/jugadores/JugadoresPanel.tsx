@@ -256,6 +256,8 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
 
   const anotadorDeGrupos = useAnotadorDeGrupos({
     tournamentId: tournament.id, groups, players, organizerId: tournament.organizer_id, activo: torneoSinEmpezar(tournamentStatus) && !gruposFijos, fetchGroups,
+    // Uno por salida solo en copa y equipos/bola compartida; en stroke play individual cada grupo elige el suyo.
+    porSalida: ladosDeCopa != null || teamFormat || isSharedBallFormat(resolveFormatoJuego(tournament)),
   })
 
   // Atajos del armado (08-dic): «Armar matches» de la copa, parejas de a dos toques, horarios + anotador por salida y

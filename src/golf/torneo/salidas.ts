@@ -105,6 +105,21 @@ export function mismaSalida(a: HoraDeSalida, b: HoraDeSalida): boolean {
 }
 
 /**
+ * Los grupos con jugadores agrupados por salida (`mismaSalida`; sin hora, cada uno la suya), en el orden recibido.
+ * FUENTE ÚNICA de «qué grupos salen juntos» para el anotador por salida (panel y «Armar matches»).
+ */
+export function agruparPorSalida<G extends { tee_time: HoraDeSalida }>(grupos: ReadonlyArray<G>, conJugadores: (g: G) => boolean): G[][] {
+  const salidas: G[][] = []
+  for (const g of grupos) {
+    if (!conJugadores(g)) continue
+    const s = salidas.find((x) => mismaSalida(x[0].tee_time, g.tee_time))
+    if (s) s.push(g)
+    else salidas.push([g])
+  }
+  return salidas
+}
+
+/**
  * ¿La cuenta `userId` juega en este grupo o en uno de su misma salida (`mismaSalida`)? Es quien puede anotarlo sin
  * ser el organizador. FUENTE ÚNICA del inicio (`motivoAnotadores`); el panel usa la misma regla vía `mismaSalida`
  * (`anotadoresPorSalida`, `candidatosAAnotar`).

@@ -46,7 +46,7 @@ export function CambiarJugadorSheet({ jugador, noun, candidatos, guardando, onEl
   return (
     <HojaDelScorer titulo={`Cambiar a ${jugador.nombre} por…`} detalle="Quedan intercambiados: cada uno toma el lugar del otro." onCerrar={onCerrar} conCerrar fondoTestId="cambiar-jugador-fondo">
       {candidatos.length === 0 ? (
-        <p style={{ margin: '8px 0 16px', fontSize: 15, color: 'var(--text-2)' }}>No hay otro jugador de su equipo para cambiar.</p>
+        <p style={{ margin: '8px 0 16px', fontSize: 15, color: 'var(--text-2)' }}>No hay otro jugador con quien cambiarlo.</p>
       ) : (
         <div style={{ maxHeight: '55vh', overflowY: 'auto' }}>
           {conGrupo.length > 0 && <>{titulo(`En otro ${noun}`)}<ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{conGrupo.map(fila)}</ul></>}

@@ -99,18 +99,18 @@ describe('nombresPorCuenta', () => {
 
 describe('gruposQueTomanElAnotador', () => {
   it('el elegido y todos los de su salida', () => {
-    expect(gruposQueTomanElAnotador(grupos(), '1', 'u-a')).toEqual(['1', '2'])
+    expect(gruposQueTomanElAnotador(grupos(), '1')).toEqual(['1', '2'])
   })
   it('uno por salida: pisa al otro grupo de la salida (no queda mezclada); no toca otra salida ni un grupo vacío', () => {
     const gs = [grupo('1', H8, ['a', 'b']), grupo('2', H8, ['c', 'd'], 'u-c'), grupo('3', H810, ['e', 'f']), grupo('4', H8, [])]
-    expect(gruposQueTomanElAnotador(gs, '1', 'u-a')).toEqual(['1', '2'])
+    expect(gruposQueTomanElAnotador(gs, '1')).toEqual(['1', '2'])
   })
   it('sin hora no hay salida: solo el elegido', () => {
-    expect(gruposQueTomanElAnotador([grupo('1', null, ['a', 'b']), grupo('2', null, ['c', 'd'])], '1', 'u-a')).toEqual(['1'])
+    expect(gruposQueTomanElAnotador([grupo('1', null, ['a', 'b']), grupo('2', null, ['c', 'd'])], '1')).toEqual(['1'])
   })
   it('quitar el anotador lo quita de toda la salida; un grupo que no existe, ninguno', () => {
-    expect(gruposQueTomanElAnotador(grupos(), '1', null)).toEqual(['1', '2'])
-    expect(gruposQueTomanElAnotador(grupos(), 'x', 'u-a')).toEqual([])
+    expect(gruposQueTomanElAnotador(grupos(), '1')).toEqual(['1', '2'])
+    expect(gruposQueTomanElAnotador(grupos(), 'x')).toEqual([])
   })
 })
 

@@ -9,7 +9,7 @@ const grupo = (id: string, anotador: string | null, ids = ['a', 'b']) => ({
   id, name: `Match ${id}`, tee_time: '2026-12-10T11:00:00.000Z', sort_order: 0, ronda_libre_id: null, anotador_user_id: anotador,
   players: ids.map((p) => ({ id: `gp-${id}-${p}`, player_id: `${id}-${p}`, playerName: `J ${p}` })),
 })
-const anotador = { candidatos: new Map(), nombres: new Map(), elegir: vi.fn(async () => {}), guardando: null, salidaDe: new Map(), emparejarSalidas: vi.fn(async () => {}) }
+const anotador = { candidatos: new Map(), nombres: new Map(), elegir: vi.fn(async () => {}), guardando: null, salidaDe: new Map(), emparejarSalidas: vi.fn(async () => {}), elegirEn: vi.fn(async () => {}), sinCuentas: () => false }
 const props = (over: Partial<Props> = {}): Props => ({
   tournamentStatus: 'open', groups: [grupo('1', 'u-a'), grupo('2', null), grupo('3', null), grupo('4', null, [])],
   creatingGroup: false, onCreateGroup: vi.fn(),
@@ -36,18 +36,18 @@ describe('GroupsSection', () => {
   })
 
   it('salida donde nadie tiene cuenta: «Anota el organizador» en un toque; con cuentas, solo «falta quién anota»', () => {
-    const elegir = vi.fn(async () => {})
+    const elegirEn = vi.fn(async () => {})
     const org = { userId: 'org', nombre: 'Yo (organizador)', grupo: null }
     const candidatos = new Map([['2', [org]], ['3', [org]], ['5', [{ userId: 'u-x', nombre: 'X', grupo: null }, org]]])
     const tarde = { ...grupo('5', null), tee_time: '2026-12-10T11:20:00.000Z' }
-    render(<GroupsSection {...props({ organizerId: 'org', anotador: { ...anotador, candidatos, elegir }, groups: [grupo('1', 'u-a'), grupo('2', null), grupo('3', null), tarde] })} />)
+    render(<GroupsSection {...props({ organizerId: 'org', anotador: { ...anotador, candidatos, elegirEn }, groups: [grupo('1', 'u-a'), grupo('2', null), grupo('3', null), tarde] })} />)
     const aviso = screen.getByRole('status').textContent
     expect(aviso).toContain('Salida 08:00 · Match 2 y Match 3: nadie tiene cuenta.')
     expect(aviso).toContain('Salida 08:20 · Match 5: falta quién anota.')
     const boton = screen.getByRole('button', { name: 'Anota el organizador' })
     expect(boton.style.minHeight).toBe('44px')
     fireEvent.click(boton)
-    expect(elegir).toHaveBeenCalledWith('2', 'org')
+    expect(elegirEn).toHaveBeenCalledWith(['2', '3'], 'org')
   })
 
   it('uno por salida: un solo selector «Anota la salida» en el primer match; el otro dice quién lo anota', () => {

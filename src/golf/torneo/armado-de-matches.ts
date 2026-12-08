@@ -16,7 +16,7 @@
  */
 
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
-import { mismaSalida, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo } from './salidas'
+import { agruparPorSalida, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo } from './salidas'
 
 export interface JugadorParaArmar {
   id: string
@@ -168,13 +168,7 @@ export interface AnotadorDeLaSalida {
  * Los grupos sin jugadores no cuentan.
  */
 export function anotadoresPorSalida(grupos: ReadonlyArray<GrupoDeLaSalida>, organizerId?: string | null): AnotadorDeLaSalida[] {
-  const salidas: GrupoDeLaSalida[][] = []
-  for (const g of grupos) {
-    if (g.jugadores.length === 0) continue
-    const s = salidas.find((x) => mismaSalida(x[0].tee_time, g.tee_time))
-    if (s) s.push(g)
-    else salidas.push([g])
-  }
+  const salidas = agruparPorSalida(grupos, (g) => g.jugadores.length > 0)
   return salidas.map((s) => {
     const todos = s.flatMap((g) => g.jugadores)
     const cuentas = new Set(todos.map((j) => j.userId).filter(Boolean))
