@@ -94,14 +94,15 @@ describe('useAnotadorDeGrupos', () => {
     expect(setGroupsAnotador).not.toHaveBeenCalled()
   })
 
-  it('sinCuentas: solo si ningún jugador de la salida tiene cuenta (no basta con que no sean candidatos)', () => {
+  it('sinCuentas: ningún aprobado de la salida tiene cuenta (salidaSinCuentas)', () => {
     const conLosDe = (ps: unknown) => renderHook(() => useAnotadorDeGrupos({
       tournamentId: 't1', groups: [grupo('1', ['x']), grupo('2', ['y'])], players: ps as never,
       organizerId: 'org', activo: true, porSalida: true, fetchGroups,
     }))
     expect(conLosDe([{ id: 'x', user_id: null, status: 'approved' }, { id: 'y', user_id: null, status: 'approved' }]).result.current!.sinCuentas('1')).toBe(true)
-    // «y» tiene cuenta aunque esté pendiente (no es candidato): la salida no es «sin cuentas».
-    expect(conLosDe([{ id: 'x', user_id: null, status: 'approved' }, { id: 'y', user_id: 'u-y', status: 'pending' }]).result.current!.sinCuentas('1')).toBe(false)
+    // Un pendiente con cuenta no puede anotar (mismo criterio que candidatosAAnotar): sigue «sin cuentas».
+    expect(conLosDe([{ id: 'x', user_id: null, status: 'approved' }, { id: 'y', user_id: 'u-y', status: 'pending' }]).result.current!.sinCuentas('1')).toBe(true)
+    expect(conLosDe([{ id: 'x', user_id: null, status: 'approved' }, { id: 'y', user_id: 'u-y', status: 'approved' }]).result.current!.sinCuentas('1')).toBe(false)
   })
 
   it('elegirSalida escribe en toda la salida también en stroke play individual (atajo del organizador)', async () => {

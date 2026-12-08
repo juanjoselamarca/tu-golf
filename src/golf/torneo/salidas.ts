@@ -7,6 +7,7 @@
  */
 
 import { isMatchPlayFormat, isSharedBallFormat } from '@/golf/formats'
+import { inscritoAprobado } from '@/golf/tournament-status'
 
 /**
  * Cuántos grupos del torneo parten juntos del tee, por defecto, al generar horarios: en match play cada grupo es un
@@ -70,12 +71,28 @@ export function intervaloDeSalida(intervaloMin: number | null | undefined): numb
   return Number.isFinite(n) && n >= 1 ? n : INTERVALO_DE_SALIDA_POR_DEFECTO
 }
 
+/** Hora de la primera salida si el campo «Hora inicio» viene vacío o mal escrito. */
+export const HORA_DE_INICIO_POR_DEFECTO = '08:00'
+
+/**
+ * La hora de inicio que se usa de verdad, en minutos desde medianoche: «HH:MM» (o «HH:MM:SS») válida; vacía o
+ * inválida → `HORA_DE_INICIO_POR_DEFECTO` (si no, se escribiría «NaN:NaN»). Mismo criterio que `intervaloDeSalida`.
+ */
+export function minutosDeInicio(inicio: string | null | undefined): number {
+  const m = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec((inicio ?? '').trim())
+  const h = m ? Number(m[1]) : NaN
+  const min = m ? Number(m[2]) : NaN
+  if (m && h <= 23 && min <= 59) return h * 60 + min
+  const [dh, dm] = HORA_DE_INICIO_POR_DEFECTO.split(':').map(Number)
+  return dh * 60 + dm
+}
+
 export function horasDeSalida(cuantos: number, inicio: string, intervaloMin: number, gruposPorSalida: number): string[] {
-  const [h0, m0] = inicio.split(':').map(Number)
+  const inicioMin = minutosDeInicio(inicio)
   const porSalida = Math.max(1, Math.floor(gruposPorSalida) || 1)
   const intervalo = intervaloDeSalida(intervaloMin)
   return Array.from({ length: cuantos }, (_, i) => {
-    const total = h0 * 60 + m0 + Math.floor(i / porSalida) * intervalo
+    const total = inicioMin + Math.floor(i / porSalida) * intervalo
     return `${Math.floor(total / 60).toString().padStart(2, '0')}:${(total % 60).toString().padStart(2, '0')}`
   })
 }
@@ -95,7 +112,7 @@ export function horasParaLosSinHora(
   const conHora = horas.filter((h): h is string => h != null)
   let ultima: number
   let enLaUltima: number
-  if (conHora.length === 0) { ultima = aMin(inicio); enLaUltima = 0 } else {
+  if (conHora.length === 0) { ultima = minutosDeInicio(inicio); enLaUltima = 0 } else {
     ultima = Math.max(...conHora.map(aMin))
     enLaUltima = conHora.filter((h) => aMin(h) === ultima).length
   }
@@ -120,6 +137,23 @@ export function mismaSalida(a: HoraDeSalida, b: HoraDeSalida): boolean {
   // El mismo instante escrito distinto («…T11:00:00.000Z» recién calculado vs «…T11:00:00+00:00» leído de la base).
   const ta = Date.parse(a)
   return Number.isFinite(ta) && ta === Date.parse(b)
+}
+
+/**
+ * ¿Nadie de la salida de `grupoId` tiene cuenta? FUENTE ÚNICA (aviso de anotadores y selector «Anota»). Cuenta como
+ * «con cuenta» un inscrito APROBADO con `user_id`, el mismo criterio que `candidatosAAnotar`: un pendiente con cuenta
+ * no puede anotar. El organizador no cuenta aunque juegue: es otra opción del selector.
+ */
+export function salidaSinCuentas(
+  grupos: ReadonlyArray<{ id: string; tee_time: HoraDeSalida; players: ReadonlyArray<{ player_id: string }> }>,
+  grupoId: string,
+  inscritos: ReadonlyArray<{ id: string; user_id?: string | null; status?: string | null }>,
+): boolean {
+  const g = grupos.find((x) => x.id === grupoId)
+  if (!g) return false
+  const conCuenta = new Set(inscritos.filter((p) => inscritoAprobado(p.status) && p.user_id).map((p) => p.id))
+  const salida = grupos.filter((x) => x.id === grupoId || mismaSalida(x.tee_time, g.tee_time))
+  return salida.every((x) => x.players.every((gp) => !conCuenta.has(gp.player_id)))
 }
 
 /**

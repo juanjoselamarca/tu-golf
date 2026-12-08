@@ -162,15 +162,19 @@ describe('useArmadoRapido · cambiar (hándicap y anotador)', () => {
     expect(showWarning).toHaveBeenCalledWith('Revisa el HCP de pareja', 'Revisa el HCP de pareja de Pareja 1: cambió quién la integra.')
   })
 
-  it('si el cambio quedó pero falla el borrado del HCP: lo dice con el nombre de la pareja (no «falta el anotador»)', async () => {
+  it('si el cambio quedó pero falla el borrado del HCP: lo dice con el nombre de la pareja, relee y sigue con el anotador', async () => {
     db.limpiarHandicapDelComite.mockRejectedValueOnce(new Error('No se borró el HCP de pareja.'))
+    filas[0].anotador_user_id = 'u-j1'
     const h = montar()
     let ok = false
     await act(async () => { ok = await h.result.current.cambiar('j1', 'j2', 'm2') })
     expect(ok).toBe(true)
-    expect(showError).toHaveBeenCalledWith('Falta borrar el HCP de pareja', 'El cambio quedó, pero no se borró el HCP de pareja de Pareja 1. Corrígelo en la tarjeta.')
-    expect(onHandicapBorrado).not.toHaveBeenCalled()
-    expect(showSuccess).not.toHaveBeenCalled()
+    expect(showError).toHaveBeenCalledTimes(1)
+    expect(showError).toHaveBeenCalledWith('Falta borrar el HCP de pareja', 'El cambio quedó, pero no se borró el HCP de pareja de Pareja 1. Corrígelo en su campo "HCP de pareja".')
+    expect(onHandicapBorrado).toHaveBeenCalledTimes(1)
+    // La etapa del anotador corrió igual.
+    expect(db.setGroupsAnotador).toHaveBeenCalled()
+    expect(showSuccess).toHaveBeenCalled()
   })
 
   it('si falla el cambio mismo: «Nadie se movió» y no se toca el HCP', async () => {

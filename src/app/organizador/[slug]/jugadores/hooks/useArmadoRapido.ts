@@ -214,7 +214,7 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
     setOcupado('cambio')
     // Dónde va: cada falla dice lo que quedó guardado. El cambio y el borrado del HCP son tablas distintas (no hay una
     // sola escritura sin RPC): primero el cambio, después el HCP, después el anotador.
-    let etapa: 'cambio' | 'hcp' | 'anotador' = 'cambio'
+    let etapa: 'cambio' | 'hcp' | 'anotador' = 'cambio' // la etapa `hcp` maneja su propia falla (no corta el anotador)
     let ok = false
     let conComite: string[] = []
     try {
@@ -231,9 +231,17 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
       conComite = tocadosConComite.map((g) => g.name)
       if (tocadosConComite.length > 0) {
         etapa = 'hcp'
-        await limpiarHandicapDelComite(supabase(), tocadosConComite.map((g) => g.id))
-        onHandicapBorrado?.()
-        showWarning('Revisa el HCP de pareja', `Revisa el HCP de pareja de ${unirNombres(conComite)}: cambió quién la integra.`)
+        try {
+          await limpiarHandicapDelComite(supabase(), tocadosConComite.map((g) => g.id))
+          showWarning('Revisa el HCP de pareja', `Revisa el HCP de pareja de ${unirNombres(conComite)}: cambió quién la integra.`)
+        } catch (e) {
+          // Falla propia: se avisa y se sigue con el anotador (el cambio ya quedó y la salida igual necesita quién anote).
+          captureError(e, { context: 'organizador.jugadores.cambiar-jugadores', meta: { tournamentId: tournament.id, a, b, bGrupoId, etapa } })
+          showError('Falta borrar el HCP de pareja', `El cambio quedó, pero no se borró el HCP de pareja de ${unirNombres(conComite)}. Corrígelo en su campo "HCP de pareja".`)
+        } finally {
+          // Haya entrado o no, quien muestra el HCP relee lo que quedó en la base.
+          onHandicapBorrado?.()
+        }
       }
       // Solo las salidas que ya tenían anotador: si el comité eligió «sin anotador», no se le pone uno.
       etapa = 'anotador'
@@ -244,9 +252,7 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
     } catch (e) {
       captureError(e, { context: 'organizador.jugadores.cambiar-jugadores', meta: { tournamentId: tournament.id, a, b, bGrupoId, etapa } })
       if (etapa === 'cambio') showError('No se hizo el cambio', 'Nadie se movió. Revisa tu conexión y reintenta.')
-      else if (etapa === 'hcp') {
-        showError('Falta borrar el HCP de pareja', `El cambio quedó, pero no se borró el HCP de pareja de ${unirNombres(conComite)}. Corrígelo en la tarjeta.`)
-      } else showError('Falta revisar el anotador', 'El cambio quedó, pero no se actualizó quién anota. Revísalo en la tarjeta.')
+      else showError('Falta revisar el anotador', 'El cambio quedó, pero no se actualizó quién anota. Revísalo en la tarjeta.')
     } finally {
       await fetchGroups()
       setOcupado(null)

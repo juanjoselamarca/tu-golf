@@ -7,7 +7,7 @@ import {
   ajustesDeAnotadorPorSalida, candidatosAAnotar, gruposQueTomanElAnotador, nombresPorCuenta, salidaDelAnotador, type CandidatoAAnotar,
 } from '@/lib/data/tournaments/anotador-antes-de-iniciar'
 import { unirNombres } from '@/golf/ronda-libre/juego-en-vivo'
-import { mismaSalida } from '@/golf/torneo/salidas'
+import { salidaSinCuentas } from '@/golf/torneo/salidas'
 import { grupoDelPanel } from './useGroups'
 import type { Player, TournamentGroup } from '../types'
 
@@ -41,7 +41,7 @@ export interface AnotadorDeGrupos {
   salidaDe: ReadonlyMap<string, { primero: { id: string; nombre: string }; otros: string[] }>
   /** Tras cambiar una hora a mano: deja cada salida con un solo anotador que juegue en ella, y avisa qué cambió. */
   emparejarSalidas: () => Promise<void>
-  /** Nadie de la salida del grupo tiene cuenta (solo queda el organizador o el papel). */
+  /** Nadie de la salida del grupo tiene cuenta (`salidaSinCuentas`): solo queda el organizador o el papel. */
   sinCuentas: (grupoId: string) => boolean
 }
 
@@ -52,14 +52,7 @@ export function useAnotadorDeGrupos({ tournamentId, groups, players, organizerId
   const candidatos = useMemo(() => candidatosAAnotar(groups, players, organizerId), [groups, players, organizerId])
   const nombres = useMemo(() => nombresPorCuenta(groups, players, organizerId), [groups, players, organizerId])
   const salidaDe = useMemo(() => (porSalida ? salidaDelAnotador(groups) : new Map()), [groups, porSalida])
-  // Nadie de la salida tiene cuenta: ningún jugador de sus grupos tiene `user_id` (el organizador no cuenta aunque juegue).
-  const sinCuentas = (grupoId: string) => {
-    const g = groups.find((x) => x.id === grupoId)
-    if (!g) return false
-    const cuentaDe = new Map(players.map((p) => [p.id, p.user_id ?? null]))
-    const salida = groups.filter((x) => x.id === grupoId || mismaSalida(x.tee_time, g.tee_time))
-    return salida.every((x) => x.players.every((gp) => !cuentaDe.get(gp.player_id)))
-  }
+  const sinCuentas = (grupoId: string) => salidaSinCuentas(groups, grupoId, players)
 
   const elegirEn = async (grupoIds: string[], userId: string | null) => {
     if (guardando || grupoIds.length === 0) return

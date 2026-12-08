@@ -41,10 +41,14 @@ describe('nombreDeLaPareja (armar parejas tocando de a dos)', () => {
     expect(apellidoComun(['Juan Lamarca Pérez Soto', 'Tomás Lamarca'])).toBeNull()
     expect(apellidoComun(['Juan José Lamarca Ruiz', 'Tomás Lamarca'])).toBe('Lamarca')
   })
-  it('con los dos apellidos en común queda el paterno (el de más a la izquierda)', () => {
-    expect(apellidoComun(['Juan Lamarca Ruiz', 'Tomás Lamarca Ruiz'])).toBe('Lamarca')
-    expect(nombreDeLaPareja(['Juan Lamarca Ruiz', 'Tomás Lamarca Ruiz'], [])).toBe('Lamarca')
-    expect(lineaDeNombresDeLaPareja(['Juan Lamarca Ruiz', 'Tomás Lamarca Ruiz'])).toBe('Juan · Tomás')
+  it('mismo último y penúltimo compartido sin dos nombres delante: puede ser segundo nombre, no se adivina', () => {
+    expect(apellidoComun(['Juan Pablo Soto', 'Pedro Pablo Soto'])).toBeNull()
+    expect(apellidoComun(['Juan Lamarca Ruiz', 'Tomás Lamarca Ruiz'])).toBeNull()
+    expect(nombreDeLaPareja(['Juan Lamarca Ruiz', 'Tomás Lamarca Ruiz'], [])).toBe('Pareja 1')
+  })
+  it('con dos nombres delante en alguno, el penúltimo sí es el paterno (el de más a la izquierda)', () => {
+    expect(apellidoComun(['Juan José Lamarca Ruiz', 'Tomás Lamarca Ruiz'])).toBe('Lamarca')
+    expect(nombreDeLaPareja(['Juan José Lamarca Ruiz', 'Tomás Lamarca Ruiz'], [])).toBe('Lamarca')
   })
 })
 

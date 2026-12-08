@@ -26,6 +26,8 @@ export function salidasSinAnotador(
   conJugadores: ReadonlyArray<TournamentGroup>,
   candidatos: ReadonlyMap<string, ReadonlyArray<CandidatoAAnotar>>,
   organizerId: string | null | undefined,
+  /** `salidaSinCuentas` (vía `AnotadorDeGrupos.sinCuentas`): la misma regla que el selector «Anota». */
+  sinCuentas: (grupoId: string) => boolean,
 ): SalidaSinAnotador[] {
   const sin = conJugadores.filter((g) => !g.anotador_user_id)
   if (sin.length === 0 || sin.length === conJugadores.length) return []
@@ -36,7 +38,7 @@ export function salidasSinAnotador(
       grupos: gs.map((g) => g.id),
       nombres: gs.map((g) => g.name),
       hora: horaVisible(gs[0].tee_time),
-      sinCuenta: gs.every((g) => de(g).every((c) => c.userId === organizerId)),
+      sinCuenta: sinCuentas(gs[0].id),
       organizadorPuede: !!organizerId && de(gs[0]).some((c) => c.userId === organizerId),
     }
   })

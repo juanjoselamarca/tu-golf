@@ -111,7 +111,7 @@ export function GroupsSection({
   // Anotador: todo o nada (`motivoAnotadores`). Con algunos elegidos y otros no, se dice acá cuántos faltan.
   // Cuenta como el inicio: solo los grupos con algún inscrito aprobado.
   const conJugadores = groups.filter((g) => g.players.some((p) => !aprobados || aprobados.has(p.player_id)))
-  const salidasSinQuienAnote = anotador ? salidasSinAnotador(conJugadores, anotador.candidatos, organizerId) : []
+  const salidasSinQuienAnote = anotador ? salidasSinAnotador(conJugadores, anotador.candidatos, organizerId, anotador.sinCuentas) : []
   // Con inscritos por armar, el camino principal es el atajo («Armar matches», «Sin pareja»): el vacío no manda a «Agregar».
   const quedanPorArmar = !!armado && ((armado.copa?.libres ?? 0) > 0 || (armado.parejas?.sinPareja.length ?? 0) > 0)
   // Con el torneo en juego la hora decide qué tarjetas se anotan juntas: se muestra, no se cambia.

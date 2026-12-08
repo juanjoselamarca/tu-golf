@@ -1,5 +1,7 @@
 'use client'
 
+import { useState } from 'react'
+import { ConfirmModal } from '@/components/ConfirmModal'
 import { X } from '@/components/icons'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import type { LadoDeLaCopa } from '@/lib/data/tournaments/copa'
@@ -87,13 +89,13 @@ export function TarjetaDelGrupo({
   const candidatos = asignacion?.candidatos ?? []
   const hayCandidatos = candidatos.some((e) => e.jugadores.length > 0)
   const borrable = tournamentStatus !== 'closed' && !(notaGruposFijos && grupoConJuego(g))
-  const eliminarGrupo = () => {
-    const n = g.players.length
-    const msg = n > 0
-      ? `¿Eliminar "${g.name}"? ${n} jugador${n !== 1 ? 'es' : ''} asignado${n !== 1 ? 's' : ''} quedará${n !== 1 ? 'n' : ''} sin ${noun}.`
-      : `¿Eliminar "${g.name}"?`
-    if (window.confirm(msg)) onDeleteGroup(g.id)
-  }
+  // Eliminar siempre pide confirmación en el modal de la app (no `window.confirm`, que en iOS se ve como alerta del sistema).
+  const [confirmandoEliminar, setConfirmandoEliminar] = useState(false)
+  const eliminarGrupo = () => setConfirmandoEliminar(true)
+  const n = g.players.length
+  const detalleEliminar = n > 0
+    ? `${n} jugador${n !== 1 ? 'es' : ''} asignado${n !== 1 ? 's' : ''} quedará${n !== 1 ? 'n' : ''} sin ${noun}.`
+    : `El ${noun} está vacío.`
 
   return (
     <div style={{ background: 'var(--bg)', border: '1px solid var(--border-md)', borderRadius: '10px', padding: '16px', minWidth: 0 }}>
@@ -281,6 +283,16 @@ export function TarjetaDelGrupo({
           guardar={handicapDeParejas.guardar}
         />
       )}
+      <ConfirmModal
+        isOpen={confirmandoEliminar}
+        title={`¿Eliminar "${g.name}"?`}
+        description={detalleEliminar}
+        confirmText="Eliminar"
+        cancelText="Cancelar"
+        variant="danger"
+        onCancel={() => setConfirmandoEliminar(false)}
+        onConfirm={() => { setConfirmandoEliminar(false); onDeleteGroup(g.id) }}
+      />
     </div>
   )
 }

@@ -31,7 +31,7 @@ describe('GroupsSection', () => {
   })
 
   it('con algunos anotadores elegidos nombra la salida que falta (los grupos vacíos no cuentan)', () => {
-    render(<GroupsSection {...props()} />)
+    render(<GroupsSection {...props({ anotador: { ...anotador, sinCuentas: () => true } })} />)
     expect(screen.getByRole('status').textContent).toBe('Para iniciar, todos con anotador o ninguno.Salida 08:00 · Match 2 y Match 3: nadie tiene cuenta. Elige al organizador o deja a todos sin anotador.')
   })
 
@@ -40,7 +40,7 @@ describe('GroupsSection', () => {
     const org = { userId: 'org', nombre: 'Yo (organizador)', grupo: null }
     const candidatos = new Map([['2', [org]], ['3', [org]], ['5', [{ userId: 'u-x', nombre: 'X', grupo: null }, org]]])
     const tarde = { ...grupo('5', null), tee_time: '2026-12-10T11:20:00.000Z' }
-    render(<GroupsSection {...props({ organizerId: 'org', anotador: { ...anotador, candidatos, elegirSalida }, groups: [grupo('1', 'u-a'), grupo('2', null), grupo('3', null), tarde] })} />)
+    render(<GroupsSection {...props({ organizerId: 'org', anotador: { ...anotador, candidatos, elegirSalida, sinCuentas: (id: string) => id === '2' || id === '3' }, groups: [grupo('1', 'u-a'), grupo('2', null), grupo('3', null), tarde] })} />)
     const aviso = screen.getByRole('status').textContent
     expect(aviso).toContain('Salida 08:00 · Match 2 y Match 3: nadie tiene cuenta.')
     expect(aviso).toContain('Salida 08:20 · Match 5: falta quién anota.')
@@ -83,7 +83,7 @@ describe('GroupsSection', () => {
   })
 
   it('cuenta como el inicio: un grupo solo con pendientes no pide anotador; y sin matches lo dice con su palabra', () => {
-    const { unmount } = render(<GroupsSection {...props({ aprobados: new Set(['1-a', '1-b', '2-a', '2-b']) })} />)
+    const { unmount } = render(<GroupsSection {...props({ aprobados: new Set(['1-a', '1-b', '2-a', '2-b']), anotador: { ...anotador, sinCuentas: () => true } })} />)
     expect(screen.getByRole('status').textContent).toMatch(/Salida 08:00 · Match 2: nadie tiene cuenta/)
     unmount()
     render(<GroupsSection {...props({ groups: [] })} />)
@@ -256,6 +256,7 @@ describe('GroupsSection', () => {
     fireEvent.click(mas)
     const eliminar = screen.getByRole('button', { name: 'Eliminar match Lamarca / Undurraga' })
     expect(eliminar.style.background).toBe('transparent')
+    expect(eliminar.style.minHeight).toBe('44px')
     fireEvent.click(nombre)
     expect(screen.getByRole('textbox', { name: 'Nombre de Lamarca / Undurraga' })).toBeTruthy()
   })
@@ -291,5 +292,21 @@ describe('GroupsSection', () => {
   it('sin cambio (torneo iniciado) no hay pista', () => {
     render(<GroupsSection {...props({ groups: [grupo('1', null, ['a'])] })} />)
     expect(screen.queryByText('Toca un nombre para cambiarlo por otro')).toBeNull()
+  })
+
+  it('eliminar un match pide confirmación en el modal de la app; cancelar no borra nada', () => {
+    const onDeleteGroup = vi.fn()
+    render(<GroupsSection {...props({ onDeleteGroup })} />)
+    fireEvent.click(screen.getAllByRole('button', { name: /^Más opciones de / })[0])
+    fireEvent.click(screen.getAllByRole('button', { name: /^Eliminar match / })[0])
+    const dialogo = screen.getByRole('dialog')
+    expect(dialogo.textContent).toMatch(/jugador.*quedará.*sin match|está vacío/)
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(onDeleteGroup).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    fireEvent.click(screen.getAllByRole('button', { name: /^Más opciones de / })[0])
+    fireEvent.click(screen.getAllByRole('button', { name: /^Eliminar match / })[0])
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }))
+    expect(onDeleteGroup).toHaveBeenCalledTimes(1)
   })
 })
