@@ -35,7 +35,7 @@ beforeEach(() => resolverCourseData.mockClear())
 
 describe('fetchRondaLibreJugadoresConCourseHcp — 9 hoyos por el 10', () => {
   it('pide el CourseData de la vuelta para la tarjeta por el 10 y el de la ida para la por el 1', async () => {
-    await fetchRondaLibreJugadoresConCourseHcp(cliente, ['vuelta', 'ida'], 36, async () => ({}))
+    await fetchRondaLibreJugadoresConCourseHcp(cliente, ['vuelta', 'ida'], 36, async () => new Map<string, number>())
     const llamadas = resolverCourseData.mock.calls as unknown[][]
     expect(llamadas).toContainEqual([expect.anything(), 'leones', 'negras', 9, 36, null, { hoyoInicio: 10 }])
     expect(llamadas).toContainEqual([expect.anything(), 'leones', 'negras', 9, 36, null, { hoyoInicio: 1 }])
