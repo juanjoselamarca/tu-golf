@@ -144,6 +144,26 @@ describe('cargarRondaLibreEnVivo', () => {
     expect(r.siMap[18]).toBe(1)
   })
 
+  // Copas del LB Open (Juanjo 8-dic): la tarjeta de una copa de 9 hoyos muestra el HCP de los 9 que se juegan; una
+  // ronda libre de 9 hoyos (sin grupo de torneo) sigue a 18.
+  it('tarjeta de la copa de 9 → HCP visible en la escala de 9; ronda libre de 9 → 18', async () => {
+    const { resolverHandicapDisplayDeRonda } = await import('@/golf/core/course-handicap')
+    const escalaPedida = () => vi.mocked(resolverHandicapDisplayDeRonda).mock.calls.map(c => c[2].hoyosDelHcpVisible)
+    const NUEVE = { ...RONDA, course_id: 'c1', holes: 9, formato_juego: 'match_play' }
+    const RYDER = { hole_count: 9, formato_juego: 'match_play', format: 'match_play', hoyo_inicio: 1 }
+
+    vi.mocked(resolverHandicapDisplayDeRonda).mockClear()
+    const copa = fakeSupabase({ rondas_libres: { data: NUEVE }, tournament_groups: { data: [{ ronda_libre_id: 'r1', tournaments: RYDER }] } })
+    expect((await cargarRondaLibreEnVivo(copa as never, 'ABC123', null)).status).toBe('ok')
+    expect(copa.consultas).toContain('tournament_groups')
+    expect(escalaPedida()).toEqual([9, 9, 9])
+
+    vi.mocked(resolverHandicapDisplayDeRonda).mockClear()
+    const libre = fakeSupabase({ rondas_libres: { data: NUEVE }, tournament_groups: { data: [] } })
+    expect((await cargarRondaLibreEnVivo(libre as never, 'ABC123', null)).status).toBe('ok')
+    expect(escalaPedida()).toEqual([18, 18, 18])
+  })
+
   it('código inexistente → not_found; error de la base → transient', async () => {
     const vacio = fakeSupabase({ rondas_libres: { data: null, error: { code: 'PGRST116' } } })
     expect((await cargarRondaLibreEnVivo(vacio as never, 'NOPE', null)).status).toBe('not_found')

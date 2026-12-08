@@ -36,6 +36,7 @@ import type { LeerIndicesDePerfil } from './indices-de-perfil-lectura'
 import { crearHcpAMostrar, type HcpAMostrar } from './ronda-libre-live-api'
 import type { HoleData, RondaLibre } from '@/types/ronda'
 import { conJugadoresOrdenados } from '@/lib/ronda/orden-jugadores'
+import { fetchHoyosDelHcpVisiblePorTarjeta, hoyosDelHcpVisibleDe } from '@/lib/data/tournaments/hcp-visible-de-las-tarjetas'
 import type { Equipo } from '@/app/ronda-libre/[codigo]/types'
 
 type Client = Pick<SupabaseClient, 'from'>
@@ -248,7 +249,7 @@ export async function cargarHoyosDelScorer(
 export interface HandicapsDelScorer {
   /** Handicap que PUNTÚA (en una vuelta de 9, la mitad — WHS; con el % de la ronda — `hcp_pct`). */
   hcpMap: Record<string, number>
-  /** Course handicap que se MUESTRA: siempre en escala de 18 hoyos. */
+  /** Course handicap que se MUESTRA: en escala de 18 hoyos; en una copa de 9, el de los 9 que se juegan (`fetchHoyosDelHcpVisiblePorTarjeta`). */
   displayMap: Record<string, number>
   /** Jugadores sin índice declarado o legible (juegan con 0): no se muestra su HCP. */
   sinIndice: Set<string>
@@ -265,14 +266,19 @@ export interface HandicapsDelScorer {
  */
 export async function resolverHandicapsDelScorer(
   supabase: SupabaseClient,
-  ronda: Pick<RondaLibre, 'course_id' | 'recorridos' | 'holes' | 'hoyo_inicio' | 'tees' | 'hcp_pct' | 'ronda_libre_jugadores'>,
+  ronda: Pick<RondaLibre, 'id' | 'course_id' | 'recorridos' | 'holes' | 'hoyo_inicio' | 'tees' | 'hcp_pct' | 'ronda_libre_jugadores'>,
   finalParTotal: number,
   /** Lector de índices (contrato de `courseHandicapsDeRonda`): sin sesión, `null`. */
   leerIndices: LeerIndicesDePerfil | null,
 ): Promise<HandicapsDelScorer> {
   // Índice y course handicap de scoring: fuente única `courseHandicapsDeRonda`
   // (la misma de la vista en vivo y del GWI). Antes el scorer tenía su propia copia.
-  const { courseHcpMap, indexByJugador, courseDataByTee, sinIndice } = await courseHandicapsDeRonda(supabase, ronda, finalParTotal, leerIndices)
+  // En paralelo, la escala del HCP visible (copa de 9 hoyos: el de los 9 que se juegan; si no, 18).
+  const [{ courseHcpMap, indexByJugador, courseDataByTee, sinIndice }, escalas] = await Promise.all([
+    courseHandicapsDeRonda(supabase, ronda, finalParTotal, leerIndices),
+    fetchHoyosDelHcpVisiblePorTarjeta(supabase, [ronda]),
+  ])
+  const hoyosDelHcpVisible = hoyosDelHcpVisibleDe(escalas, ronda.id)
   const jugadoresConIndice = ronda.ronda_libre_jugadores.map(j => ({ ...j, index: indexByJugador[j.id], playerTee: teeDelJugador(j, ronda) }))
 
   const hcpMap: Record<string, number> = {}
@@ -289,6 +295,7 @@ export async function resolverHandicapsDelScorer(
         tee: j.playerTee,
         finalParTotal,
         tieneRecorridos: !!(ronda.recorridos as string[] | null)?.length,
+        hoyosDelHcpVisible,
       },
       courseDataFullByTee,
     )

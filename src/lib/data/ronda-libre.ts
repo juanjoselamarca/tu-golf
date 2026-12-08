@@ -10,6 +10,7 @@
 import { handicapOcultoSinSesion, indiceVieneDelPerfil, type FilaIndice } from '@/golf/ronda-libre/permisos'
 import { parTotalEstandar } from '@/golf/core/round-score'
 import { resolverCourseHandicap, resolverHandicapDisplayDeRonda, resolverCourseData, type CourseData } from '@/golf/core/course-handicap'
+import { fetchHoyosDelHcpVisiblePorTarjeta, hoyosDelHcpVisibleDe } from '@/lib/data/tournaments/hcp-visible-de-las-tarjetas'
 import { hcpPctDeRonda, resolverHandicapDeJuego } from '@/golf/core/playing-handicap'
 import { normalizeStrokeIndexMap } from '@/golf/core/stroke-index'
 import { hoyosDeLaVuelta } from '@/golf/courses/vueltas'
@@ -367,11 +368,16 @@ export async function cargarRondaLibreEnVivo(
 
     // Course handicap de SCORING por jugador: fuente única `courseHandicapsDeRonda`
     // (la usa también el GWI server-side, con el lector de servicio).
-    const { courseHcpMap, courseHcpCompletoMap, indexByJugador, sinIndice, courseDataByTee } =
-      await courseHandicapsDeRonda(supabase, ronda, finalParTotal, leerIndices)
+    // En paralelo, la escala del HCP visible (copa de 9 hoyos: el de los 9 que se juegan; si no, 18).
+    const [{ courseHcpMap, courseHcpCompletoMap, indexByJugador, sinIndice, courseDataByTee }, escalas] = await Promise.all([
+      courseHandicapsDeRonda(supabase, ronda, finalParTotal, leerIndices),
+      fetchHoyosDelHcpVisiblePorTarjeta(supabase, [ronda]),
+    ])
+    const hoyosDelHcpVisible = hoyosDelHcpVisibleDe(escalas, ronda.id)
 
     // Display (columna HCP): el COMPLETO de 18h, para que una ronda de 9h no muestre
     // la mitad y pierda significado (un concepto, una fuente — `course-handicap.ts`).
+    // En una copa de 9 hoyos, el de los 9 que se juegan (`hoyosDelHcpVisible`).
     const courseDataFullByTee = new Map<string, CourseData | null>()
     const displayHcpMap: Record<string, number> = {}
     for (const j of ronda.ronda_libre_jugadores) {
@@ -394,6 +400,7 @@ export async function cargarRondaLibreEnVivo(
           tee: playerTee,
           finalParTotal,
           tieneRecorridos: !!(ronda.recorridos as string[] | null)?.length,
+          hoyosDelHcpVisible,
         },
         courseDataFullByTee,
       )

@@ -192,6 +192,12 @@ export function resolverCourseHandicapDisplay(
  *   consulta. La clave lleva la CANCHA además del tee: un torneo puede tener
  *   rondas en canchas distintas, y cachear sólo por tee devolvería el
  *   CourseData de la cancha equivocada.
+ * EXCEPCIÓN, las copas de 9 hoyos (Juanjo 8-dic, `hcpVisibleEnLosHoyosQueSeJuegan`): con `hoyosDelHcpVisible: 9`
+ * el número que se muestra es el course handicap de los 9 hoyos que se juegan, al 100 %, con el `courseData9h` con el
+ * que PUNTÚA la tarjeta (rating, slope y par de ese nueve): la MISMA llamada que arma `courseHcpCompletoMap`
+ * (`courseHandicapsDeRonda`), así lo visible y lo que reparte el motor no pueden separarse. Sin el campo, 18 (ronda
+ * libre y todo torneo fuera del alcance): lo decide `fetchHoyosDelHcpVisiblePorTarjeta`, nunca el que llama a mano.
+ *
  * @param cargar Inyectable porque hay dos clientes de Supabase: las pantallas
  *   de ronda libre corren en el browser y el board de torneo corre en el
  *   servidor con el cliente del request.
@@ -204,10 +210,13 @@ export async function resolverHandicapDisplayDeRonda(
     tee: string
     finalParTotal?: number
     tieneRecorridos: boolean
+    /** Escala del HCP visible de la tarjeta (`EscalaDelHcpVisible['hoyos']`); sin ella, 18. */
+    hoyosDelHcpVisible?: 9 | 18
   },
   cache18h: Map<string, CourseData | null>,
   cargar: CargadorDeCourseData = cargarCourseData,
 ): Promise<number> {
+  if (ronda.hoyosDelHcpVisible === 9) return resolverCourseHandicap(handicapIndex, courseData9h, 9)
   const courseData18h = await cargarCourseDataParaMostrar(courseData9h, ronda, cache18h, cargar)
   return resolverCourseHandicapDisplay(handicapIndex, courseData9h, courseData18h)
 }

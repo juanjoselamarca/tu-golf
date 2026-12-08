@@ -32,6 +32,7 @@ import {
 import { hoyosDeLaVuelta } from '@/golf/courses/vueltas'
 import { roundDiffersFromBase, type RoundPlayConfig } from '@/golf/tournament-rounds'
 import { fetchAllRoundPlayConfigs, type TournamentForRounds } from './rounds'
+import { fetchHoyosDelHcpVisiblePorTarjeta, hoyosDelHcpVisibleDe } from './hcp-visible-de-las-tarjetas'
 import { COURSE_VARIANT_COLUMNS, getTeesWithGenderVariants } from '../course-tees'
 import { JUGADOR_EN_TABLA_STATUSES, JUGADOR_FUERA_STATUSES } from '@/golf/tournament-status'
 import { HCP_PCT_DEFAULT, hcpPctDeRonda, hcpPctEfectivo, resolverHandicapDeJuego } from '@/golf/core/playing-handicap'
@@ -469,6 +470,12 @@ export async function fetchRondaLibreJugadoresConCourseHcp(
   if (rondasErr) throw rondasErr
   const rondaById = new Map((rondas ?? []).map((r) => [r.id as string, r]))
 
+  // Escala del HCP visible por tarjeta: en una copa de 9 hoyos, el de los 9 que se juegan (`handicap_display`).
+  const escalas = await fetchHoyosDelHcpVisiblePorTarjeta(
+    supabase as unknown as SupabaseClient,
+    (rondas ?? []).map((r) => ({ id: r.id as string, holes: (r.holes as number | null) ?? null })),
+  )
+
   // Índice WHS vivo: fallback SÓLO cuando la tarjeta no trae handicap (la tarjeta manda).
   const indiceByUser = await leerIndices(
     jugadores.filter(indiceVieneDelPerfil).map((j) => j.user_id as string),
@@ -515,6 +522,7 @@ export async function fetchRondaLibreJugadoresConCourseHcp(
           tee,
           finalParTotal: parTotal,
           tieneRecorridos: !!recorridos?.length,
+          hoyosDelHcpVisible: hoyosDelHcpVisibleDe(escalas, j.ronda_id),
         },
         cache,
         (cid, t, holes, par) =>
