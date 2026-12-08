@@ -37,7 +37,7 @@ const patchSchema = z.object({ nombre: nombreSchema, invertirOrden: z.boolean() 
 // What `torneos_dos_formatos` asks of whoever links, in both tournaments (otherwise 42501 torneo_ajeno).
 const LINK_PERMISSIONS = ['tournament.edit', 'members.manage'] as const
 
-const STATUS_DEL_MOTIVO: Record<ErrorDelVinculo, number> = { ya_vinculado: 409, torneo_ajeno: 403, no_disponible: 503, error: 500 }
+const STATUS_DEL_MOTIVO: Record<ErrorDelVinculo, number> = { ya_vinculado: 409, torneo_ajeno: 403, tope_admins: 409, no_disponible: 503, error: 500 }
 
 type Contexto =
   | { ok: true; supabase: SupabaseClient; userId: string; ownerId: string; torneo: { id: string; date_start: string | null } }

@@ -144,6 +144,8 @@ describe('crearVinculo / actualizarVinculo / borrarVinculo', () => {
     expect(await crearVinculo(ya.client, { organizerId: 'u1', nombre: 'X', primeroId: 't1', segundoId: 't2' })).toMatchObject({ ok: false, motivo: 'ya_vinculado' })
     const ajeno = cliente({ torneos_dos_formatos: { error: { code: '42501', message: 'x', hint: 'torneo_ajeno' } } })
     expect(await crearVinculo(ajeno.client, { organizerId: 'u1', nombre: 'X', primeroId: 't1', segundoId: 't2' })).toMatchObject({ ok: false, motivo: 'torneo_ajeno' })
+    const lleno = cliente({ torneos_dos_formatos: { error: { code: '23514', message: 'TOPE_ADMINS', hint: 'tope_admins' } } })
+    expect(await crearVinculo(lleno.client, { organizerId: 'u1', nombre: 'X', primeroId: 't1', segundoId: 't2' })).toMatchObject({ ok: false, motivo: 'tope_admins' })
     const sinTabla = cliente({ torneos_dos_formatos: { error: { code: 'PGRST205', message: 'x' } } })
     expect(await crearVinculo(sinTabla.client, { organizerId: 'u1', nombre: 'X', primeroId: 't1', segundoId: 't2' })).toMatchObject({ ok: false, motivo: 'no_disponible' })
   })
@@ -152,6 +154,8 @@ describe('crearVinculo / actualizarVinculo / borrarVinculo', () => {
     expect(await actualizarVinculo(ok.client, { id: 'e1', nombre: 'LB', primeroId: 't2', segundoId: 't1' })).toEqual({ ok: true, slug: 'lb-open-abc' })
     const nada = cliente({ torneos_dos_formatos: { data: null } })
     expect(await actualizarVinculo(nada.client, { id: 'e1', nombre: 'LB', primeroId: 't2', segundoId: 't1' })).toMatchObject({ ok: false, motivo: 'torneo_ajeno' })
+    const lleno = cliente({ torneos_dos_formatos: { error: { code: '23514', message: 'TOPE_ADMINS', hint: 'tope_admins' } } })
+    expect(await actualizarVinculo(lleno.client, { id: 'e1', nombre: 'LB', primeroId: 't2', segundoId: 't1' })).toMatchObject({ ok: false, motivo: 'tope_admins' })
   })
   it('borrar', async () => {
     const { client, llamadas } = cliente({ torneos_dos_formatos: { data: null } })

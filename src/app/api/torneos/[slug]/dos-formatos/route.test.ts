@@ -58,6 +58,7 @@ vi.mock('@/lib/data/torneos-dos-formatos', async (orig) => {
 })
 
 import { GET, POST, PATCH, DELETE } from './route'
+import { captureError } from '@/lib/error-tracking'
 
 const props = { params: Promise.resolve({ slug: 'ryder' }) }
 const req = (body?: unknown) => ({ json: async () => body } as unknown as NextRequest)
@@ -142,11 +143,28 @@ describe('/api/torneos/[slug]/dos-formatos', () => {
     expect((await res.json()).error).toBe('ya_vinculado')
   })
 
+  it('POST maps tope_admins to 409 without reporting a failure', async () => {
+    crearVinculo.mockResolvedValue({ ok: false, motivo: 'tope_admins' })
+    const res = await POST(req({ otroTorneoId: OTRO, nombre: 'LB', esteArriba: true }), props)
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).toBe('tope_admins')
+    expect(captureError).not.toHaveBeenCalled()
+  })
+
   it('PATCH invierte el orden guardado', async () => {
     fetchEventoDelTorneo.mockResolvedValue(evento)
     actualizarVinculo.mockResolvedValue({ ok: true, slug: 'lb-open-x' })
     await PATCH(req({ nombre: 'LB Open', invertirOrden: true }), props)
     expect(actualizarVinculo.mock.calls[0][1]).toEqual({ id: 'e1', nombre: 'LB Open', primeroId: OTRO, segundoId: ESTE })
+  })
+
+  it('PATCH maps tope_admins to 409 without reporting a failure', async () => {
+    fetchEventoDelTorneo.mockResolvedValue(evento)
+    actualizarVinculo.mockResolvedValue({ ok: false, motivo: 'tope_admins' })
+    const res = await PATCH(req({ nombre: 'LB Open', invertirOrden: true }), props)
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).toBe('tope_admins')
+    expect(captureError).not.toHaveBeenCalled()
   })
 
   it('PATCH sin vínculo 404', async () => {

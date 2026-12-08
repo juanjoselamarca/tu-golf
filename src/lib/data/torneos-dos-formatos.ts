@@ -222,7 +222,7 @@ export async function listarTorneosVinculables(
   return lista.sort((a, b) => Number(b.mismaFecha) - Number(a.mismaFecha)).slice(0, 50)
 }
 
-export type ErrorDelVinculo = 'ya_vinculado' | 'torneo_ajeno' | 'no_disponible' | 'error'
+export type ErrorDelVinculo = 'ya_vinculado' | 'torneo_ajeno' | 'tope_admins' | 'no_disponible' | 'error'
 
 function errorDelVinculo(error: { code?: string | null; message?: string; hint?: string | null; details?: string | null }): ErrorDelVinculo {
   if (esTablaAusente(error)) return 'no_disponible'
@@ -231,6 +231,7 @@ function errorDelVinculo(error: { code?: string | null; message?: string; hint?:
     return 'ya_vinculado'
   }
   if (texto.includes('torneo_ajeno') || error.code === '42501') return 'torneo_ajeno'
+  if (texto.includes('tope_admins')) return 'tope_admins'
   return 'error'
 }
 
