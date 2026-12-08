@@ -19,6 +19,8 @@ export class TournamentAccessReadError extends Error {
   }
 }
 
+export const ACCESS_UNAVAILABLE_MESSAGE = 'No se pudo verificar tu acceso al torneo. Intenta de nuevo.'
+
 const NO_ACCESS: TournamentAccess = { role: null, can: () => false }
 
 export async function getTournamentAccess(

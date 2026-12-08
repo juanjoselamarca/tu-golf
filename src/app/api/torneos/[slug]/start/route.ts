@@ -14,7 +14,8 @@
 //
 // GET — Lo que la confirmación de inicio muestra (motivo + jugadores sin índice).
 //
-// Auth: solo el organizer_id del torneo puede iniciar (y consultar el GET).
+// Auth: quien tenga play.run en el torneo (dueño o admin) puede iniciar y consultar el GET; las tarjetas
+// quedan a nombre del dueño.
 
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient as createServerClient } from '@/utils/supabase/server'
@@ -190,7 +191,7 @@ export async function POST(
     }
 
     for (const group of groups.filter((g) => !g.ronda_libre_id && g.players.length > 0)) {
-      const res = await materializeGroupScorecard(svc, { tournament: t, group, players: approvedPlayers, ronda1, creatorId: user.id, hcpEquipos, teesDelTorneo })
+      const res = await materializeGroupScorecard(svc, { tournament: t, group, players: approvedPlayers, ronda1, creatorId: t.organizer_id, hcpEquipos, teesDelTorneo })
       // Otro inicio ganó este grupo: lo ya armado aquí está completo y es
       // válido (el otro lo saltó al leer) → NO se deshace; el otro termina.
       if (!res.ok && res.conflicto) return NextResponse.json({ error: res.error }, { status: 409 })

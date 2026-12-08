@@ -30,6 +30,17 @@ function builder(table: string) {
   obj.then = (resolve: (v: unknown) => unknown) => Promise.resolve(result()).then(resolve)
   return obj
 }
+let accessError: Error | null = null
+vi.mock('@/lib/data/tournaments/access', async (orig) => {
+  const f = await import('@/lib/data/tournaments/__fixtures__/tournament-access')
+  return {
+    ...(await orig<object>()),
+    getTournamentAccess: async (svc: unknown, t: { id: string; organizer_id?: string | null }, userId: string) => {
+      if (accessError) throw accessError
+      return userId === 'adm' ? f.accessByUser({ adm: 'admin' })(svc, t, userId) : f.ownerOnlyAccess(svc, t, userId)
+    },
+  }
+})
 vi.mock('@/lib/supabaseAdmin', () => ({ createAdminClient: () => ({ from: builder }) }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn(async () => {}) }))
 const mockRateLimit = vi.fn()
@@ -93,6 +104,7 @@ beforeEach(() => {
   statusAlReleer = { data: { status: 'open', course_id: 'c1' }, error: null }
   mockRateLimit.mockReset().mockReturnValue({ allowed: true })
   mockGetUser.mockResolvedValue({ data: { user: { id: 'org' } } })
+  accessError = null
   mockFijarSi.mockReset().mockResolvedValue('ok')
   mockTeesDelTorneo.mockReset().mockResolvedValue({ teesDelTorneo: null, courseTees: [], cartaPorTee: new Map() })
   mockEnsure.mockReset().mockResolvedValue(true)
@@ -388,6 +400,17 @@ describe('POST /api/torneos/[slug]/start', () => {
   it('no organizador → 403', async () => {
     mockGetUser.mockResolvedValue({ data: { user: { id: 'otro' } } })
     expect((await call()).status).toBe(403)
+  })
+
+  it('un admin del torneo inicia y las tarjetas quedan a nombre del dueño; el acceso caído es 503', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: { id: 'adm' } } })
+    expect((await call()).status).toBe(200)
+    expect(mockMaterialize).toHaveBeenCalled()
+    for (const [, a] of mockMaterialize.mock.calls) expect((a as { creatorId: string }).creatorId).toBe('org')
+    mockMaterialize.mockClear()
+    accessError = new Error('down')
+    expect((await call()).status).toBe(503)
+    expect(mockMaterialize).not.toHaveBeenCalled()
   })
 
   // ── Carrera entre dos inicios (Fable sobre #587) ──────────────────────────

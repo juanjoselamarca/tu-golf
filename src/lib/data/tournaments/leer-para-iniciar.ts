@@ -8,6 +8,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
+import { ACCESS_UNAVAILABLE_MESSAGE, getTournamentAccess, type TournamentAccess } from '@/lib/data/tournaments/access'
 import { inscritoAprobado, torneoSinEmpezar } from '@/golf/tournament-status'
 import { resolveFormatoJuego } from '@/golf/formats'
 import { hoyoDeSalidaEfectivo, hoyosDeLaRondaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
@@ -75,7 +76,14 @@ export async function leerParaIniciar(
   if (tErr || !tournament) return { ok: false, status: 404, error: 'Torneo no encontrado' }
   const torneo = tournament as unknown as TorneoParaIniciar
 
-  if (torneo.organizer_id !== userId) {
+  let access: TournamentAccess
+  try {
+    access = await getTournamentAccess(svc, torneo, userId)
+  } catch (err) {
+    void captureError(err, { context: 'start-tournament.acceso', level: 'error', meta: { slug } })
+    return { ok: false, status: 503, error: ACCESS_UNAVAILABLE_MESSAGE }
+  }
+  if (!access.can('play.run')) {
     return { ok: false, status: 403, error: 'Solo el organizador puede iniciar el torneo' }
   }
   if (!torneoSinEmpezar(torneo.status)) {

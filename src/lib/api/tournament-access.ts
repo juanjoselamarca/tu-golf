@@ -2,12 +2,12 @@
 import { NextResponse } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
-import { getTournamentAccess } from '@/lib/data/tournaments/access'
+import { ACCESS_UNAVAILABLE_MESSAGE, getTournamentAccess } from '@/lib/data/tournaments/access'
 import type { TournamentPermission } from '@/golf/torneo/permissions'
 
 export const ACCESS_UNAVAILABLE_BODY = {
   error: 'access_unavailable',
-  message: 'No se pudo verificar tu acceso al torneo. Intenta de nuevo.',
+  message: ACCESS_UNAVAILABLE_MESSAGE,
 } as const
 
 export async function accessUnavailable(err: unknown, context: string, headers?: HeadersInit): Promise<NextResponse> {
