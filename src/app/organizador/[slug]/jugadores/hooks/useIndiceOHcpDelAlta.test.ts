@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { ESCALA_DE_18 } from '@/golf/torneo/hcp-visible-del-torneo'
 import { describe, it, expect } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { useIndiceOHcpDelAlta, MENSAJE_HCP_ENTERO, MENSAJE_HCP_SIN_INDICE } from './useIndiceOHcpDelAlta'
@@ -8,7 +9,7 @@ const TEES: CourseTeeRow[] = [
   { id: 'azul', nombre: 'Azul', rating: 72.4, slope: 131, yardaje_total: 6600, genero: 'M' },
   { id: 'blanco', nombre: 'Blanco', rating: 70.6, slope: 127, yardaje_total: 6200, genero: 'M' },
 ]
-const TORNEO = { tees: 'Azul', courses: { par_total: 72, slope_rating: 125, course_rating: 71 } }
+const TORNEO = { tees: 'Azul', courses: { par_total: 72, slope_rating: 125, course_rating: 71 }, escala: ESCALA_DE_18 }
 const args = (over: Partial<Parameters<typeof useIndiceOHcpDelAlta>[0]> = {}) => ({
   whs: true, inscrito: { tee_id: 'azul', categories: null, genero: 'M' }, torneoHcp: TORNEO, courseTees: TEES, catalogo: [], teesCargados: true, ...over,
 })
@@ -66,7 +67,7 @@ describe('useIndiceOHcpDelAlta', () => {
   })
 
   it('torneo raw, sin cancha o sin tees leídos: no hay casilla HCP y el índice pasa tal cual', () => {
-    for (const over of [{ whs: false }, { teesCargados: false }, { torneoHcp: { tees: 'Azul', courses: null } }]) {
+    for (const over of [{ whs: false }, { teesCargados: false }, { torneoHcp: { tees: 'Azul', courses: null, escala: ESCALA_DE_18 } }]) {
       const { result } = renderHook(() => useIndiceOHcpDelAlta(args(over)))
       act(() => result.current.setIndice('18'))
       expect(result.current.campoHcp).toBeNull()
@@ -80,5 +81,14 @@ describe('useIndiceOHcpDelAlta', () => {
     act(() => result.current.limpiar())
     expect(result.current.indiceTexto).toBe('')
     expect(result.current.campoHcp?.texto).toBe('')
+  })
+})
+
+describe('useIndiceOHcpDelAlta — escala del HCP que se escribe', () => {
+  it('copa de 9: la casilla trae «9 hoyos» para el rótulo; a 18, nada', () => {
+    const copa = renderHook(() => useIndiceOHcpDelAlta(args({ torneoHcp: { ...TORNEO, escala: { hoyos: 9, hoyoInicio: 1 } } })))
+    expect(copa.result.current.campoHcp?.escala).toBe('9 hoyos')
+    const de18 = renderHook(() => useIndiceOHcpDelAlta(args()))
+    expect(de18.result.current.campoHcp?.escala).toBeNull()
   })
 })

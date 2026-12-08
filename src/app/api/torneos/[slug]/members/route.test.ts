@@ -1,156 +1,265 @@
-import { NextRequest } from 'next/server'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import type { NextRequest } from 'next/server'
 
-// The routes gate with getTournamentAccess (service client) and then call the RPCs with the USER's client. The RPC
-// doubles below answer like the migration 20261207210000 (SQLSTATE + HINT), so the mapping is exercised for real.
 const OWNER = '11111111-1111-4111-8111-111111111111'
 const ADMIN = '22222222-2222-4222-8222-222222222222'
-const STRANGER = '33333333-3333-4333-8333-333333333333'
-const MAX = '44444444-4444-4444-8444-444444444444'
+const INVITEE = '33333333-3333-4333-8333-333333333333'
+const T = '44444444-4444-4444-8444-444444444444'
 
-let authUser: { id: string } | null
-let members: { user_id: string; role: string }[]
-let rpcCalls: { fn: string; args: Record<string, unknown>; as: string }[]
-let proUsers: Set<string>
-
-function rpcLikeTheDatabase(fn: string, args: Record<string, string>) {
-  const me = authUser!.id
-  const manages = me === OWNER || members.some((m) => m.user_id === me)
-  if (!manages) return { error: { code: '42501', hint: 'sin_permiso', message: 'FORBIDDEN' } }
-  if (args.p_user_id === OWNER) return { error: { code: '42501', hint: 'es_el_dueno', message: 'FORBIDDEN' } }
-  if (fn === 'add_tournament_member') {
-    if (!members.some((m) => m.user_id === args.p_user_id)) members.push({ user_id: args.p_user_id, role: args.p_role })
-  } else {
-    members = members.filter((m) => m.user_id !== args.p_user_id)
-  }
-  return { error: null }
-}
+const state = vi.hoisted(() => ({
+  user: null as { id: string } | null,
+  tournament: null as { id: string; organizer_id: string } | null,
+  tournamentError: null as { message: string } | null,
+  granted: [] as string[],
+  accessError: null as Error | null,
+  rateLimited: false,
+  plan: { allowed: true } as { allowed: boolean; planNoVerificado?: boolean },
+}))
 
 vi.mock('@/utils/supabase/server', () => ({
   createClient: async () => ({
-    auth: { getUser: async () => ({ data: { user: authUser } }) },
-    rpc: async (fn: string, args: Record<string, string>) => {
-      rpcCalls.push({ fn, args, as: authUser!.id })
-      return rpcLikeTheDatabase(fn, args)
-    },
-    from: (table: string) => {
-      if (table !== 'tournament_members') throw new Error(`unexpected table ${table}`)
-      const chain = {
-        select: () => chain,
-        eq: () => chain,
-        order: () => chain,
-        then: (ok: (v: unknown) => unknown) => ok({ data: members, error: null }),
-      }
-      return chain
+    auth: { getUser: async () => ({ data: { user: state.user } }) },
+    from: () => {
+      const b: Record<string, unknown> = {}
+      for (const m of ['select', 'eq']) b[m] = () => b
+      b.maybeSingle = async () => ({ data: state.tournament, error: state.tournamentError })
+      return b
     },
   }),
 }))
-vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: () => ({ allowed: true }), rateLimitHeaders: () => ({}) }))
+vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: () => ({ allowed: !state.rateLimited }), rateLimitHeaders: () => ({}) }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
-vi.mock('@/lib/supabaseAdmin', () => ({
-  createAdminClient: () => ({
-    from: (table: string) => {
-      if (table === 'tournaments') {
-        const chain = { select: () => chain, eq: () => chain, maybeSingle: async () => ({ data: { id: 't1', organizer_id: OWNER }, error: null }) }
-        return chain
-      }
-      if (table === 'profiles') {
-        return { select: () => ({ in: async (_c: string, ids: string[]) => ({ data: ids.map((id) => ({ id, name: `N ${id.slice(0, 1)}`, email: null })), error: null }) }) }
-      }
-      throw new Error(`unexpected table ${table}`)
-    },
-  }),
-}))
+vi.mock('@/lib/supabaseAdmin', () => ({ createAdminClient: () => ({}) }))
 vi.mock('@/lib/data/tournaments/access', async (orig) => ({
-  ...(await orig<object>()),
-  getTournamentAccess: async (_svc: unknown, _t: unknown, userId: string) => {
-    const role = userId === OWNER ? 'owner' : members.find((m) => m.user_id === userId)?.role
-    return role ? { role, can: () => true } : { role: null, can: () => false }
+  ...(await orig<typeof import('@/lib/data/tournaments/access')>()),
+  getTournamentAccess: async () => {
+    if (state.accessError) throw state.accessError
+    return { role: state.granted.length ? 'admin' : null, can: (p: string) => state.granted.includes(p) }
   },
 }))
-vi.mock('@/golf/billing/require-feature', () => ({
-  checkFeatureAccess: async (_svc: unknown, userId: string) => ({ allowed: proUsers.has(userId) }),
-  rechazoDeFeature: (access: { allowed: boolean }) => (access.allowed ? null : { status: 403, body: { error: 'pro_required' } }),
+const checkFeatureAccess = vi.fn()
+vi.mock('@/golf/billing/require-feature', async (orig) => ({
+  ...(await orig<typeof import('@/golf/billing/require-feature')>()),
+  checkFeatureAccess: (...a: unknown[]) => checkFeatureAccess(...a),
+}))
+const esParteDeUnEvento = vi.fn()
+vi.mock('@/lib/data/torneos-dos-formatos', () => ({ esParteDeUnEvento: (...a: unknown[]) => esParteDeUnEvento(...a) }))
+const fetchTournamentMembers = vi.fn()
+const addTournamentMember = vi.fn()
+const removeTournamentMember = vi.fn()
+vi.mock('@/lib/data/tournaments/members', () => ({
+  fetchTournamentMembers: (...a: unknown[]) => fetchTournamentMembers(...a),
+  addTournamentMember: (...a: unknown[]) => addTournamentMember(...a),
+  removeTournamentMember: (...a: unknown[]) => removeTournamentMember(...a),
 }))
 
 import { GET, POST } from './route'
 import { DELETE } from './[userId]/route'
+import { captureError } from '@/lib/error-tracking'
+import { OWNER_PLAN_UNVERIFIED_MESSAGE, OWNER_PRO_REQUIRED_TO_INVITE_MESSAGE } from '@/golf/billing/modo-por-plan'
 
-const URL_BASE = 'https://golfersplus.vercel.app/api/torneos/copa/members'
-const get = () => GET(new NextRequest(URL_BASE), { params: Promise.resolve({ slug: 'copa' }) })
-const post = (userId: string) =>
-  POST(
-    new NextRequest(URL_BASE, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ userId }) }),
-    { params: Promise.resolve({ slug: 'copa' }) },
-  )
-const del = (userId: string) =>
-  DELETE(new NextRequest(`${URL_BASE}/${userId}`, { method: 'DELETE' }), { params: Promise.resolve({ slug: 'copa', userId }) })
+const ALL = ['tournament.view', 'tournament.edit', 'members.manage']
+const props = { params: Promise.resolve({ slug: 'ryder' }) }
+const deleteProps = (userId: string) => ({ params: Promise.resolve({ slug: 'ryder', userId }) })
+const req = (body?: unknown) => ({ json: async () => body } as unknown as NextRequest)
+const LIST = { owner: { userId: OWNER, name: 'Juanjo' }, members: [{ userId: ADMIN, role: 'admin', name: 'Max' }] }
 
 beforeEach(() => {
-  authUser = null
-  members = [{ user_id: ADMIN, role: 'admin' }]
-  rpcCalls = []
-  proUsers = new Set([OWNER])
+  vi.clearAllMocks()
+  state.user = { id: ADMIN }
+  state.tournament = { id: T, organizer_id: OWNER }
+  state.tournamentError = null
+  state.granted = ALL
+  state.accessError = null
+  state.rateLimited = false
+  checkFeatureAccess.mockImplementation(async () => ({ tier: 'pro', requiredTier: 'pro', ...state.plan }))
+  state.plan = { allowed: true }
+  esParteDeUnEvento.mockResolvedValue(false)
+  fetchTournamentMembers.mockResolvedValue(LIST)
+  addTournamentMember.mockResolvedValue({ ok: true })
+  removeTournamentMember.mockResolvedValue({ ok: true })
 })
 
-describe('/api/torneos/[slug]/members', () => {
-  it('without a session answers 401', async () => {
-    expect((await get()).status).toBe(401)
-    expect((await post(MAX)).status).toBe(401)
-    expect((await del(ADMIN)).status).toBe(401)
-  })
-
-  it('a non-member gets 403 on every verb and never reaches the RPC', async () => {
-    authUser = { id: STRANGER }
-    expect((await get()).status).toBe(403)
-    expect((await post(MAX)).status).toBe(403)
-    expect((await del(ADMIN)).status).toBe(403)
-    expect(rpcCalls).toEqual([])
-  })
-
-  it('lists the owner first and tells whether the caller manages', async () => {
-    authUser = { id: ADMIN }
-    const res = await get()
+describe('GET /api/torneos/[slug]/members', () => {
+  it('returns the owner, the members, the event flag and whether the viewer manages them', async () => {
+    esParteDeUnEvento.mockResolvedValue(true)
+    const res = await GET(req(), props)
     expect(res.status).toBe(200)
-    const body = await res.json()
-    expect(body.canManage).toBe(true)
-    expect(body.members.map((m: { userId: string; role: string }) => [m.userId, m.role])).toEqual([[OWNER, 'owner'], [ADMIN, 'admin']])
+    expect(await res.json()).toEqual({ ...LIST, inEvent: true, canManage: true, canInvite: true, viewerId: ADMIN })
   })
 
-  it('an admin adds and removes a co-organizer through the RPCs, as themself', async () => {
-    authUser = { id: ADMIN }
-    expect((await post(MAX)).status).toBe(200)
-    expect(members.map((m) => m.user_id)).toEqual([ADMIN, MAX])
-    expect((await del(MAX)).status).toBe(200)
-    expect(members.map((m) => m.user_id)).toEqual([ADMIN])
-    expect(rpcCalls).toEqual([
-      { fn: 'add_tournament_member', args: { p_tournament_id: 't1', p_user_id: MAX, p_role: 'admin' }, as: ADMIN },
-      { fn: 'remove_tournament_member', args: { p_tournament_id: 't1', p_user_id: MAX }, as: ADMIN },
-    ])
+  it('reports canManage and canInvite false without members.manage, without reading the owner\'s plan', async () => {
+    state.granted = ['tournament.view']
+    const body = await (await GET(req(), props)).json()
+    expect(body).toMatchObject({ canManage: false, canInvite: false })
+    expect(checkFeatureAccess).not.toHaveBeenCalled()
   })
 
-  it('the owner cannot be removed: 409 before the RPC, and the RPC refusal maps the same', async () => {
-    authUser = { id: ADMIN }
-    const res = await del(OWNER)
-    expect(res.status).toBe(409)
-    expect((await res.json()).error).toBe('owner')
-    expect(rpcCalls).toEqual([])
-    const add = await post(OWNER)
-    expect(add.status).toBe(409)
-    expect((await add.json()).message).toBe('El dueño del torneo no se puede quitar ni cambiar.')
+  it('reports canInvite false when the owner\'s plan is free, reading the owner\'s plan and not the viewer\'s', async () => {
+    state.plan = { allowed: false }
+    const res = await GET(req(), props)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ canManage: true, canInvite: false })
+    expect(checkFeatureAccess).toHaveBeenCalledWith(expect.anything(), OWNER, 'tournament-collab')
   })
 
-  it('adding counts the owner plan, not the admin one', async () => {
-    authUser = { id: ADMIN }
-    proUsers = new Set()
-    expect((await post(MAX)).status).toBe(403)
-    expect(rpcCalls).toEqual([])
+  it('keeps canInvite true when the owner\'s plan cannot be read: the invite answers why', async () => {
+    state.plan = { allowed: false, planNoVerificado: true }
+    const res = await GET(req(), props)
+    expect(res.status).toBe(200)
+    expect((await res.json()).canInvite).toBe(true)
   })
 
-  it('rejects a body or a url without a valid user id', async () => {
-    authUser = { id: OWNER }
-    expect((await post('max')).status).toBe(400)
-    expect((await del('max')).status).toBe(400)
-    expect(rpcCalls).toEqual([])
+  it('keeps the panel and canInvite true when the plan check throws, and reports it', async () => {
+    checkFeatureAccess.mockRejectedValue(new Error('billing down'))
+    const res = await GET(req(), props)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ members: LIST.members, canInvite: true })
+    expect(captureError).toHaveBeenCalledTimes(1)
+  })
+
+  it('treats an unknown event state as a single tournament', async () => {
+    esParteDeUnEvento.mockResolvedValue(null)
+    expect((await (await GET(req(), props)).json()).inEvent).toBe(false)
+  })
+
+  it('answers 401 without session, 404 for an unknown slug, 403 without tournament.view', async () => {
+    state.user = null
+    expect((await GET(req(), props)).status).toBe(401)
+    state.user = { id: ADMIN }
+    state.tournament = null
+    expect((await GET(req(), props)).status).toBe(404)
+    state.tournament = { id: T, organizer_id: OWNER }
+    state.granted = []
+    const res = await GET(req(), props)
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ error: 'sin_permiso' })
+  })
+
+  it('answers 503 when the access read fails and 500 when the list read fails, both reported', async () => {
+    state.accessError = new Error('down')
+    expect((await GET(req(), props)).status).toBe(503)
+    state.accessError = null
+    fetchTournamentMembers.mockRejectedValue(new Error('boom'))
+    expect((await GET(req(), props)).status).toBe(500)
+    expect(captureError).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('POST /api/torneos/[slug]/members', () => {
+  it('invites as admin and returns the fresh panel', async () => {
+    fetchTournamentMembers.mockResolvedValue({ ...LIST, members: [...LIST.members, { userId: INVITEE, role: 'admin', name: 'Ale' }] })
+    const res = await POST(req({ userId: INVITEE }), props)
+    expect(res.status).toBe(200)
+    expect(addTournamentMember).toHaveBeenCalledWith(expect.anything(), { tournamentId: T, userId: INVITEE, role: 'admin' })
+    expect((await res.json()).members).toHaveLength(2)
+  })
+
+  it('checks the owner\'s plan, not the inviter\'s, and answers 403 pro_required without writing when it is free', async () => {
+    state.plan = { allowed: false }
+    const res = await POST(req({ userId: INVITEE }), props)
+    expect(res.status).toBe(403)
+    expect(await res.json()).toMatchObject({ error: 'pro_required', message: OWNER_PRO_REQUIRED_TO_INVITE_MESSAGE })
+    expect(checkFeatureAccess).toHaveBeenCalledWith(expect.anything(), OWNER, 'tournament-collab')
+    expect(addTournamentMember).not.toHaveBeenCalled()
+  })
+
+  it('answers 503 plan_unavailable without writing when the plan cannot be read', async () => {
+    state.plan = { allowed: false, planNoVerificado: true }
+    const res = await POST(req({ userId: INVITEE }), props)
+    expect(res.status).toBe(503)
+    expect(await res.json()).toMatchObject({ error: 'plan_unavailable', message: OWNER_PLAN_UNVERIFIED_MESSAGE })
+    expect(addTournamentMember).not.toHaveBeenCalled()
+  })
+
+  it('without members.manage answers 403 sin_permiso before reading the owner\'s plan', async () => {
+    state.granted = ['tournament.view']
+    state.plan = { allowed: false }
+    const res = await POST(req({ userId: INVITEE }), props)
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ error: 'sin_permiso' })
+    expect(checkFeatureAccess).not.toHaveBeenCalled()
+    expect(addTournamentMember).not.toHaveBeenCalled()
+  })
+
+  it('answers 503 without writing when the permission cannot be read', async () => {
+    state.accessError = new Error('down')
+    expect((await POST(req({ userId: INVITEE }), props)).status).toBe(503)
+    expect(addTournamentMember).not.toHaveBeenCalled()
+  })
+
+  it('rejects a body without a valid user id', async () => {
+    expect((await POST(req({ userId: 'x' }), props)).status).toBe(400)
+    expect((await POST(req(undefined), props)).status).toBe(400)
+    expect(addTournamentMember).not.toHaveBeenCalled()
+  })
+
+  it('answers 429 when rate limited, before touching the database', async () => {
+    state.rateLimited = true
+    expect((await POST(req({ userId: INVITEE }), props)).status).toBe(429)
+    expect(addTournamentMember).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['sin_permiso', 403, false],
+    ['rol_superior', 403, false],
+    ['es_el_dueno', 409, false],
+    ['usuario_no_existe', 404, false],
+    ['tope_admins', 409, false],
+    ['vinculo_cambio', 409, false],
+    ['rol_invalido', 500, true],
+    ['error', 500, true],
+  ])('maps %s to %i (reported: %s)', async (reason, status, reported) => {
+    addTournamentMember.mockResolvedValue({ ok: false, reason, detail: 'detail' })
+    const res = await POST(req({ userId: INVITEE }), props)
+    expect(res.status).toBe(status)
+    expect(await res.json()).toEqual({ error: reason })
+    expect(vi.mocked(captureError).mock.calls.length > 0).toBe(reported)
+  })
+})
+
+describe('DELETE /api/torneos/[slug]/members/[userId]', () => {
+  it('removes the member and returns the fresh panel', async () => {
+    const res = await DELETE(req(), deleteProps(INVITEE))
+    expect(res.status).toBe(200)
+    expect(removeTournamentMember).toHaveBeenCalledWith(expect.anything(), { tournamentId: T, userId: INVITEE })
+    expect((await res.json()).viewerId).toBe(ADMIN)
+  })
+
+  it('answers 200 saved when whoever removed themselves can no longer read the list', async () => {
+    removeTournamentMember.mockImplementation(async () => { state.granted = []; return { ok: true } })
+    const res = await DELETE(req(), deleteProps(ADMIN))
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ saved: true })
+  })
+
+  it('answers 200 saved when the write landed but the re-read failed', async () => {
+    fetchTournamentMembers.mockRejectedValue(new Error('down'))
+    const res = await POST(req({ userId: INVITEE }), props)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ saved: true })
+    state.accessError = new Error('down')
+    expect(await (await DELETE(req(), deleteProps(INVITEE))).json()).toEqual({ saved: true })
+  })
+
+  it('removes even when the owner\'s plan is free, and the fresh panel says inviting is closed', async () => {
+    state.plan = { allowed: false }
+    const res = await DELETE(req(), deleteProps(INVITEE))
+    expect(res.status).toBe(200)
+    expect(removeTournamentMember).toHaveBeenCalledWith(expect.anything(), { tournamentId: T, userId: INVITEE })
+    expect((await res.json()).canInvite).toBe(false)
+  })
+
+  it('maps the owner as target to 409 and rejects a malformed id', async () => {
+    removeTournamentMember.mockResolvedValue({ ok: false, reason: 'es_el_dueno' })
+    expect((await DELETE(req(), deleteProps(OWNER))).status).toBe(409)
+    expect((await DELETE(req(), deleteProps('nope'))).status).toBe(400)
+    expect(removeTournamentMember).toHaveBeenCalledTimes(1)
+  })
+
+  it('answers 401 without session', async () => {
+    state.user = null
+    expect((await DELETE(req(), deleteProps(INVITEE))).status).toBe(401)
+    expect(removeTournamentMember).not.toHaveBeenCalled()
   })
 })

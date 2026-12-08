@@ -32,6 +32,7 @@ import { limitarGolpes } from '@/golf/ronda-libre/golpes-por-hoyo'
 import { golpesHastaElRetiro } from '@/golf/formats/personalizado/retiro'
 import {
   guardarTarjetaEnHistorial,
+  fetchTarjetaCuentaParaEstadisticas,
   tarjetaYaEnMiHistorial,
   recalcularIndiceGolfers,
   actualizarNivelDelJugador,
@@ -126,17 +127,22 @@ export function useGuardarEnMiHistorial(input: {
   }, [setCorrecciones])
 
   const miJugadorId = miJugador?.id ?? null
+  const rondaId = ronda?.id ?? null
   const retirosListos = retiros != null
   useEffect(() => {
-    if (!isFinished || !miJugadorId || !retirosListos || noSeOfrece) { setEstado('oculto'); return }
+    if (!isFinished || !miJugadorId || !rondaId || !retirosListos || noSeOfrece) { setEstado('oculto'); return }
     let vivo = true
-    void tarjetaYaEnMiHistorial(createClient(), miJugadorId).then(ya => {
+    const supabase = createClient()
+    void Promise.all([fetchTarjetaCuentaParaEstadisticas(supabase, rondaId), tarjetaYaEnMiHistorial(supabase, miJugadorId)]).then(([cuenta, ya]) => {
+      if (!vivo) return
+      // Tarjeta de un torneo que no afecta estadísticas: no hay nada que guardar, el botón no aparece.
+      if (cuenta === false) { setEstado('oculto'); return }
       // Lectura fallida (null, p. ej. sin señal): se ofrece igual. El guardado es idempotente
-      // (`duplicada` se maneja), y ocultarlo dejaría la ronda fuera del historial para siempre.
-      if (vivo) setEstado(ya === true ? 'guardado' : 'disponible')
+      // (`duplicada` se maneja) y vuelve a preguntar por el torneo; ocultarlo dejaría la ronda fuera del historial para siempre.
+      setEstado(ya === true ? 'guardado' : 'disponible')
     })
     return () => { vivo = false }
-  }, [isFinished, miJugadorId, retirosListos, noSeOfrece])
+  }, [isFinished, miJugadorId, rondaId, retirosListos, noSeOfrece])
 
   const guardar = useCallback(async () => {
     if (!ronda || !miJugador || !currentUserId || estado !== 'disponible' || noSeOfrece) return
@@ -178,6 +184,11 @@ export function useGuardarEnMiHistorial(input: {
       if (veredicto !== 'sin_senal') void captureError(resultado.error, { context: 'ronda-terminada.guardar-en-mi-historial', meta: { codigo: ronda.codigo } })
       addToast({ title: 'No pudimos guardar la ronda', message: 'Intenta de nuevo en un momento.', type: 'error' })
       setEstado('disponible')
+      return
+    }
+    // Tarjeta de un torneo que no afecta estadísticas (el botón no debía estar): no se guardó, no se celebra, se va.
+    if (resultado.status === 'no_cuenta') {
+      setEstado('oculto')
       return
     }
     // Nada que guardar: no se celebra ni se recalcula el índice sobre un historial que no cambió.

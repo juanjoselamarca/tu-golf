@@ -11,6 +11,8 @@ vi.mock('@/lib/data/ronda-libre-estado', async (importOriginal) => ({
   confirmarRondaBorrada: (...a: unknown[]) => confirmarRondaBorrada(...a),
 }))
 const tarjetaYaEnMiHistorial = vi.fn()
+// Por defecto la ronda no es de un torneo de práctica: la tarjeta cuenta.
+const fetchTarjetaCuentaParaEstadisticas = vi.fn(async (..._a: unknown[]) => true as boolean | null)
 const guardarTarjetaEnHistorial = vi.fn()
 const recalcularIndiceGolfers = vi.fn(async () => true)
 const actualizarNivelDelJugador = vi.fn(async () => {})
@@ -18,6 +20,7 @@ const avisarAlCoachRondaNueva = vi.fn()
 vi.mock('@/lib/data/ronda-libre-finalizar', async () => ({
   esTarjetaDeRondaDescartada: (await vi.importActual<typeof import('@/lib/data/ronda-libre-finalizar')>('@/lib/data/ronda-libre-finalizar')).esTarjetaDeRondaDescartada,
   tarjetaYaEnMiHistorial: (...a: unknown[]) => tarjetaYaEnMiHistorial(...a),
+  fetchTarjetaCuentaParaEstadisticas: (...a: unknown[]) => fetchTarjetaCuentaParaEstadisticas(...a),
   guardarTarjetaEnHistorial: (...a: unknown[]) => guardarTarjetaEnHistorial(...a),
   recalcularIndiceGolfers: (...a: unknown[]) => recalcularIndiceGolfers(...(a as [])),
   actualizarNivelDelJugador: (...a: unknown[]) => actualizarNivelDelJugador(...(a as [])),
@@ -43,7 +46,35 @@ const montar = (over: Partial<{ isFinished: boolean; currentUserId: string | nul
   }))
 
 describe('useGuardarEnMiHistorial', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => { vi.clearAllMocks(); fetchTarjetaCuentaParaEstadisticas.mockResolvedValue(true) })
+
+  it('tarjeta de grupo de un torneo que no afecta estadísticas → no se ofrece guardar (LB Open: no mueve el índice)', async () => {
+    tarjetaYaEnMiHistorial.mockResolvedValue(false)
+    fetchTarjetaCuentaParaEstadisticas.mockResolvedValue(false)
+    const { result } = montar()
+    await waitFor(() => expect(fetchTarjetaCuentaParaEstadisticas).toHaveBeenCalledWith({}, 'r1'))
+    await new Promise(r => setTimeout(r, 0))
+    expect(result.current.estado).toBe('oculto')
+  })
+
+  it('no se pudo saber si el torneo cuenta (sin señal) → se ofrece: el guardado vuelve a preguntar', async () => {
+    tarjetaYaEnMiHistorial.mockResolvedValue(false)
+    fetchTarjetaCuentaParaEstadisticas.mockResolvedValue(null)
+    const { result } = montar()
+    await waitFor(() => expect(result.current.estado).toBe('disponible'))
+  })
+
+  it('el guardado responde `no_cuenta`: no celebra, no recalcula el índice y el botón se va', async () => {
+    tarjetaYaEnMiHistorial.mockResolvedValue(false)
+    guardarTarjetaEnHistorial.mockResolvedValue({ status: 'no_cuenta', tarjeta: {} })
+    const { result } = montar()
+    await waitFor(() => expect(result.current.estado).toBe('disponible'))
+    await act(async () => { await result.current.guardar() })
+    expect(result.current.estado).toBe('oculto')
+    expect(addToast).not.toHaveBeenCalled()
+    expect(recalcularIndiceGolfers).not.toHaveBeenCalled()
+    expect(avisarAlCoachRondaNueva).not.toHaveBeenCalled()
+  })
 
   it('ronda terminada, mi tarjeta no está en mi historial → se ofrece', async () => {
     tarjetaYaEnMiHistorial.mockResolvedValue(false)
@@ -267,7 +298,7 @@ describe('useGuardarEnMiHistorial — vista previa y corrección de hoyos estima
 })
 
 describe('useGuardarEnMiHistorial — Timba libre con retiro', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => { vi.clearAllMocks(); fetchTarjetaCuentaParaEstadisticas.mockResolvedValue(true) })
 
   const timba = {
     id: 'r2', codigo: 'TIM', course_name: 'X', course_id: 'c1', tees: 'azul', holes: 9, hoyo_inicio: 1,

@@ -30,6 +30,7 @@ import { leerHandicapDeEquipo } from '@/lib/draft/team-config-legacy'
 import { formatoDeLaTarjetaDelGrupo } from '@/golf/ronda-libre/formato-tarjeta-de-grupo'
 import { filaDeHandicapDeTorneo } from '@/golf/ronda-libre/handicap-tarjeta-de-torneo'
 import { esHandicapDelComiteValido } from '@/golf/ronda-libre/equipos-de-club'
+import { escalaDelHcpVisible } from '@/golf/torneo/hcp-visible-del-torneo'
 import { anotacionDeLaTarjeta, hoyoDeSalidaEfectivo } from '@/golf/torneo/tarjeta-del-grupo'
 import { teeDeLaTarjetaDeTorneo, type ContextoTeesDelTorneo } from '@/golf/ronda-libre/tee-de-la-tarjeta-de-torneo'
 import { TORNEO_SIN_EMPEZAR_STATUSES, torneoAceptaScores, torneoSinEmpezar } from '@/golf/tournament-status'
@@ -435,12 +436,13 @@ export async function materializeGroupScorecard(
       // Scramble/foursome: handicap completo (18 hoyos, el que se muestra) y de
       // juego (hoyos de la ronda, el que reparte golpes). Best ball: ambos null.
       let hcp: { completo: number | null; juego: number | null } = { completo: null, juego: null }
-      // Hándicap del comité: el número de 18 hoyos que escribió, convertido a los hoyos de la ronda con la dificultad
-      // de esa vuelta (`handicapsDeEquipoDelComite`, nunca la mitad). `motivoParaNoIniciar` ya lo validó; si igual
-      // llega fuera de rango, no se arma.
+      // Hándicap del comité, en la escala del HCP visible del torneo: el de 18 hoyos, convertido a los hoyos de la
+      // ronda con la dificultad de esa vuelta (`handicapsDeEquipoDelComite`, nunca la mitad); en una copa de 9 hoyos
+      // del LB Open, el de esos 9 tal cual. `motivoParaNoIniciar` ya lo validó; si igual llega fuera de rango, no se arma.
       const delComite = isSharedBallFormat(formato) && group.handicap_comite != null
       if (delComite) {
-        if (!esHandicapDelComiteValido(group.handicap_comite)) {
+        const { hoyos } = escalaDelHcpVisible({ hole_count: ronda1.holeCount, formato_juego: formato })
+        if (!esHandicapDelComiteValido(group.handicap_comite, hoyos)) {
           return abortar('hcp-comite-invalido', new Error(`hándicap del comité fuera de rango en "${group.name}"`))
         }
         if (!hcpEquipos) return abortar('sin-contexto-hcp-equipo', new Error('falta el contexto del handicap de equipo'))

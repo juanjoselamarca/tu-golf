@@ -77,7 +77,7 @@ interface Props {
   /** El equipo (o categoría) del alta, justo antes del botón (`SelectorDeEquipoDelAlta`). */
   campoEquipo?: ReactNode
   /** Torneo WHS: la casilla HCP junto al índice del invitado («escribes uno, sale el otro», `useIndiceOHcpDelAlta`). */
-  hcpDelInvitado?: { texto: string; onTexto: (v: string) => void; aviso: string | null; derivado: boolean; bloquea: boolean; validarAlEnviar: () => boolean } | null
+  hcpDelInvitado?: { texto: string; onTexto: (v: string) => void; escala: string | null; aviso: string | null; derivado: boolean; bloquea: boolean; validarAlEnviar: () => boolean } | null
   /** La lista de «Varios» y su resultado: los guarda el panel (`useLoteDelAlta`), así cerrar la hoja no la borra. */
   lote: LoteDelAlta
 }
@@ -319,7 +319,8 @@ export function InscribirPlayerForm({
             </div>
             {hcpDelInvitado && (
               <div style={{ flex: '1 1 0', minWidth: 0 }}>
-                <label htmlFor={ID_CAMPO_HCP_DEL_ALTA} style={rotuloCampo}>HCP</label>
+                {/* Copa de 9: el HCP que se escribe es el de esos 9, y se dice en el rótulo (como en la lista). */}
+                <label htmlFor={ID_CAMPO_HCP_DEL_ALTA} style={rotuloCampo}>{hcpDelInvitado.escala ? `HCP · ${hcpDelInvitado.escala}` : 'HCP'}</label>
                 <input
                   id={ID_CAMPO_HCP_DEL_ALTA}
                   type="text"
@@ -338,7 +339,7 @@ export function InscribirPlayerForm({
           {campoGuestHcp.aviso != null && <AvisoCampo id={campoGuestHcp.idAviso}>{campoGuestHcp.aviso}</AvisoCampo>}
           {hcpDelInvitado?.aviso != null && <AvisoCampo id="guest-hcp-juego-aviso">{hcpDelInvitado.aviso}</AvisoCampo>}
           {hcpDelInvitado?.derivado && hcpDelInvitado.aviso == null && (
-            <p style={{ fontSize: 14, color: 'var(--text-2)', margin: '6px 0 0' }}>Índice aproximado: sale del HCP con su tee.</p>
+            <p style={{ fontSize: 14, color: 'var(--text-2)', margin: '6px 0 0' }}>{hcpDelInvitado.escala ? `Índice aproximado: sale del HCP de ${hcpDelInvitado.escala} con su tee.` : 'Índice aproximado: sale del HCP con su tee.'}</p>
           )}
 
           {campoEquipo}

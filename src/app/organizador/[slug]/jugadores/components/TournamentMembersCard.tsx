@@ -1,133 +1,182 @@
 'use client'
 
-import { useState } from 'react'
-import { Plus, Search, X } from '@/components/icons'
+// Tournament admins in the organizer panel: the owner, the admins, inviting by search and removing. Logic in
+// hooks/useTournamentMembers.ts; who may do what is decided by the database (`members.manage`).
+
+import { useId, useState, type CSSProperties } from 'react'
+import { Button } from '@/components/ui/Button'
 import { ConfirmModal } from '@/components/ConfirmModal'
-import { MAX_TOURNAMENT_ADMINS } from '@/golf/torneo/permissions'
-import type { TournamentMember } from '@/lib/data/tournaments/members'
-import { useProfileSearch } from '../hooks/useProfileSearch'
-import { useTournamentMembers } from '../hooks/useTournamentMembers'
+import { UpsellCard } from '@/components/billing/UpsellCard'
+import { OWNER_PRO_REQUIRED_TO_INVITE_MESSAGE } from '@/golf/billing/modo-por-plan'
+import type { TournamentPerson } from '@/lib/data/tournaments/members'
+import { PROFILE_SEARCH_MIN_CHARS } from '@/lib/profile-search'
+import { inputStyle } from '../styles'
+import { useProfileSearch, type Profile } from '../hooks/useProfileSearch'
+import { ADMIN_CAP_MESSAGE, type useTournamentMembers } from '../hooks/useTournamentMembers'
 
-export const TEXTO_EN_EVENTO = 'Aplica a los dos torneos del evento.'
-export const TEXTO_TOPE = `Máximo ${MAX_TOURNAMENT_ADMINS} organizadores, contando al dueño.`
+interface Props {
+  members: ReturnType<typeof useTournamentMembers>
+}
 
-const nombreDe = (m: { name: string | null; email: string | null }) => m.name?.trim() || m.email || 'Sin nombre'
+const card: CSSProperties = {
+  background: 'var(--bg-surface)',
+  border: '1px solid var(--border-md)',
+  borderRadius: '16px',
+  padding: '16px',
+  marginBottom: '24px',
+}
+const title: CSSProperties = { margin: 0, fontSize: '18px', fontWeight: 600, color: 'var(--text)' }
+const text: CSSProperties = { margin: '4px 0 0', fontSize: '14px', color: 'var(--text-2)', lineHeight: 1.45 }
+const label: CSSProperties = { display: 'block', fontSize: '13px', fontWeight: 500, color: 'var(--text-2)', margin: '16px 0 4px' }
+const row: CSSProperties = { display: 'flex', alignItems: 'center', gap: '12px', minHeight: '48px', fontSize: '16px', color: 'var(--text)' }
+const tag: CSSProperties = { fontSize: '13px', color: 'var(--text-2)', flexShrink: 0 }
+const name: CSSProperties = { flex: 1, minWidth: 0, overflowWrap: 'anywhere' }
+const list: CSSProperties = { listStyle: 'none', margin: '8px 0 0', padding: 0 }
 
-const fila = { display: 'flex', alignItems: 'center', gap: 12, minHeight: 56, padding: '6px 6px 6px 16px' } as const
-const botonIcono = {
-  width: 44, height: 44, flexShrink: 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-  border: 'none', borderRadius: 12, background: 'transparent', color: 'var(--text-2)', cursor: 'pointer',
-} as const
+const nameOf = (person: Pick<TournamentPerson, 'name'>) => person.name ?? 'Sin nombre'
 
-/**
- * «Organizadores» en Preparar: quién administra el torneo ya creado (dueño + co-organizadores) y, para quien tiene
- * `members.manage`, agregar a alguien con cuenta y quitarlo. Red de seguridad de «Admins» del borrador.
- */
-export function TournamentMembersCard({ slug, enEvento }: { slug: string; enEvento: boolean }) {
-  const m = useTournamentMembers(slug)
-  const busqueda = useProfileSearch()
-  const [buscando, setBuscando] = useState(false)
-  const [porQuitar, setPorQuitar] = useState<TournamentMember | null>(null)
+export function TournamentMembersCard({ members: m }: Props) {
+  const ids = useId()
+  const { dropdownRef, search, setSearch, results, searching, failed, showResults: resultsOpen, setShowResults, reset } = useProfileSearch()
+  const [toRemove, setToRemove] = useState<TournamentPerson | null>(null)
 
-  if (m.estado === 'oculto') return null
-  const enLista = new Set(m.members.map((x) => x.userId))
-  const lleno = m.members.length >= MAX_TOURNAMENT_ADMINS
+  if (m.loading) {
+    return (
+      <section style={card} aria-busy="true" data-testid="members-loading">
+        <h2 style={title}>Administradores</h2>
+        <p style={text}>Cargando…</p>
+      </section>
+    )
+  }
+
+  if (m.loadFailed || !m.panel) {
+    return (
+      <section style={card} data-testid="members-error">
+        <h2 style={title}>Administradores</h2>
+        <p style={text}>No se pudo cargar. Revisa tu conexión.</p>
+        <div style={{ marginTop: '12px' }}>
+          <Button variant="nav" onClick={() => void m.reload()}>Reintentar</Button>
+        </div>
+      </section>
+    )
+  }
+
+  const { owner, members, inEvent, canManage, canInvite, viewerId } = m.panel
+  const inTournament = new Set([owner.userId, ...members.map((member) => member.userId)])
+  const showResults = resultsOpen && search.trim().length >= PROFILE_SEARCH_MIN_CHARS && !searching
+
+  async function invite(profile: Profile) {
+    if (await m.invite(profile.id)) reset()
+  }
+
+  function statusOf(profile: Profile): string | null {
+    if (profile.id === owner.userId) return 'Dueño'
+    return inTournament.has(profile.id) ? 'Ya es administrador' : null
+  }
 
   return (
-    <section aria-labelledby="organizadores-titulo" style={{ marginTop: 24 }}>
-      <h2 id="organizadores-titulo" style={{ fontSize: 16, fontWeight: 600, color: 'var(--text)', margin: '0 0 4px' }}>Organizadores</h2>
-      <p style={{ fontSize: 14, color: 'var(--text-2)', margin: '0 0 12px', lineHeight: 1.4 }}>
-        Pueden lo mismo que tú en este torneo.{enEvento ? ` ${TEXTO_EN_EVENTO}` : ''}
-      </p>
+    <section style={card} data-testid="members-card">
+      <h2 style={title}>Administradores</h2>
+      <p style={text}>Pueden gestionar el torneo igual que el dueño.</p>
+      {inEvent && (
+        <p style={{ ...text, fontWeight: 600, color: 'var(--text)' }} data-testid="members-in-event">
+          Este torneo es parte de un evento: invitar o quitar aplica a los dos torneos.
+        </p>
+      )}
 
-      {m.estado === 'cargando' && <p role="status" style={{ fontSize: 15, color: 'var(--text-2)', margin: 0 }}>Cargando…</p>}
-      {m.estado === 'error' && (
-        <div role="alert" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, fontSize: 15, color: 'var(--error-fg)' }}>
-          <span>No se pudieron cargar.</span>
-          <button type="button" onClick={() => void m.reintentar()} style={{ minHeight: 44, padding: '0 14px', borderRadius: 12, border: '1px solid var(--surface-border-strong)', background: 'var(--bg-surface)', color: 'var(--text)', fontWeight: 600, fontSize: 15, cursor: 'pointer' }}>Reintentar</button>
+      <ul style={list}>
+        <li style={row}>
+          <span style={name}>{nameOf(owner)}{owner.userId === viewerId && ' (tú)'}</span>
+          <span style={tag}>Dueño</span>
+        </li>
+        {members.map((member) => (
+          <li key={member.userId} style={{ ...row, borderTop: '1px solid var(--border)' }}>
+            <span style={name}>{nameOf(member)}{member.userId === viewerId && ' (tú)'}</span>
+            {canManage && member.userId !== viewerId && (
+              <Button variant="ghost" disabled={m.saving} onClick={() => { m.clearError(); setToRemove(member) }}>
+                Quitar
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+
+      {canManage && !canInvite && (
+        <div style={{ marginTop: '12px' }} data-testid="members-pro">
+          {owner.userId === viewerId ? (
+            <UpsellCard feature="tournament-collab" title="Invitar administradores" description="Invita a otras personas a administrar tu torneo" variant="compact" />
+          ) : (
+            <p style={text}>{OWNER_PRO_REQUIRED_TO_INVITE_MESSAGE}</p>
+          )}
         </div>
       )}
 
-      {m.estado === 'listo' && (
-        <>
-          <ul aria-label="Organizadores del torneo" style={{ listStyle: 'none', margin: 0, padding: 0, background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 16, overflow: 'hidden' }}>
-            {m.members.map((x, k) => (
-              <li key={x.userId} style={{ ...fila, borderTop: k ? '1px solid var(--border)' : 'none' }}>
-                <span style={{ flex: 1, minWidth: 0, fontSize: 16, fontWeight: 600, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{nombreDe(x)}</span>
-                <span style={{ fontSize: 14, color: 'var(--text-2)', flexShrink: 0, paddingRight: x.role === 'owner' || !m.canManage ? 10 : 0 }}>
-                  {x.role === 'owner' ? 'Dueño' : 'Organizador'}
-                </span>
-                {m.canManage && x.role !== 'owner' && (
-                  <button type="button" aria-label={`Quitar a ${nombreDe(x)}`} disabled={m.ocupado === x.userId} onClick={() => setPorQuitar(x)} style={botonIcono}>
-                    <X size={20} strokeWidth={1.75} aria-hidden="true" />
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-
-          {m.canManage && (lleno ? (
-            <p style={{ fontSize: 14, color: 'var(--text-2)', margin: '12px 0 0' }}>{TEXTO_TOPE}</p>
-          ) : !buscando ? (
-            <button type="button" onClick={() => setBuscando(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 48, padding: '0 4px', marginTop: 8, border: 'none', background: 'transparent', color: 'var(--brand-on-bg)', fontWeight: 600, fontSize: 16, cursor: 'pointer' }}>
-              <Plus size={20} strokeWidth={1.75} aria-hidden="true" />Agregar organizador
-            </button>
-          ) : (
-            <div style={{ marginTop: 12 }}>
-              <label htmlFor="buscar-organizador" style={{ display: 'block', fontSize: 14, color: 'var(--text-2)', marginBottom: 6 }}>Busca a alguien con cuenta en Golfers+</label>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 8, minHeight: 48, padding: '0 12px', borderRadius: 12, border: '1px solid var(--surface-border-strong)', background: 'var(--bg-surface)' }}>
-                  <Search size={20} strokeWidth={1.75} aria-hidden="true" style={{ color: 'var(--text-2)', flexShrink: 0 }} />
-                  <input
-                    id="buscar-organizador" type="text" enterKeyHint="search" autoFocus autoComplete="off" placeholder="Nombre o correo"
-                    value={busqueda.search} onChange={(e) => busqueda.setSearch(e.target.value)}
-                    style={{ flex: 1, minWidth: 0, alignSelf: 'stretch', border: 'none', outline: 'none', background: 'transparent', color: 'var(--text)', fontSize: 16 }}
-                  />
-                </div>
-                <button type="button" aria-label="Cerrar búsqueda" onClick={() => { setBuscando(false); busqueda.reset() }} style={botonIcono}>
-                  <X size={20} strokeWidth={1.75} aria-hidden="true" />
-                </button>
-              </div>
-              {busqueda.searching && <p role="status" style={{ fontSize: 14, color: 'var(--text-2)', margin: '8px 0 0' }}>Buscando…</p>}
-              {!busqueda.searching && busqueda.search.trim().length >= 2 && busqueda.results.length === 0 && (
-                <p style={{ fontSize: 14, color: 'var(--text-2)', margin: '8px 0 0' }}>Nadie con ese nombre o correo.</p>
-              )}
-              {busqueda.results.length > 0 && (
-                <ul aria-label="Resultados" style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 16, overflow: 'hidden' }}>
-                  {busqueda.results.map((r, k) => {
-                    const ya = enLista.has(r.id)
-                    return (
-                      <li key={r.id} style={{ ...fila, borderTop: k ? '1px solid var(--border)' : 'none' }}>
-                        <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-                          <span style={{ fontSize: 16, fontWeight: 600, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name || 'Sin nombre'}</span>
-                          {r.email && <span style={{ fontSize: 14, color: 'var(--text-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.email}</span>}
-                        </span>
-                        <button
-                          type="button" disabled={ya || m.ocupado !== null}
-                          aria-label={ya ? `${r.name || r.email} ya organiza` : `Agregar a ${r.name || r.email}`}
-                          onClick={async () => { if (await m.agregar(r)) { setBuscando(false); busqueda.reset() } }}
-                          style={{ minHeight: 44, minWidth: 88, padding: '0 14px', flexShrink: 0, borderRadius: 12, border: ya ? '1px solid var(--border)' : '1px solid var(--brand-on-bg)', background: 'transparent', color: ya ? 'var(--text-2)' : 'var(--brand-on-bg)', fontWeight: 600, fontSize: 15, cursor: ya ? 'default' : 'pointer' }}
-                        >
-                          {m.ocupado === r.id ? 'Agregando…' : ya ? 'Ya está' : 'Agregar'}
-                        </button>
-                      </li>
-                    )
-                  })}
-                </ul>
-              )}
-            </div>
-          ))}
-        </>
+      {canManage && canInvite && m.capReached && (
+        <p style={{ ...text, marginTop: '12px' }} data-testid="members-cap">
+          {ADMIN_CAP_MESSAGE} Quita a alguien para invitar a otra persona.
+        </p>
       )}
 
+      {canManage && canInvite && !m.capReached && (
+        <div ref={dropdownRef}>
+          <label htmlFor={`${ids}-search`} style={label}>Invitar administrador</label>
+          <input
+            id={`${ids}-search`}
+            type="search"
+            value={search}
+            onChange={(e) => { m.clearError(); setSearch(e.target.value) }}
+            onFocus={() => setShowResults(true)}
+            placeholder="Nombre o email"
+            autoComplete="off"
+            enterKeyHint="search"
+            style={{ ...inputStyle, width: '100%' }}
+          />
+          <p style={text}>Solo personas con cuenta en Golfers+.</p>
+          {searching && <p style={text} aria-live="polite">Buscando…</p>}
+          {showResults && failed && (
+            <p style={text} aria-live="polite">No se pudo buscar. Inténtalo de nuevo en un momento.</p>
+          )}
+          {showResults && !failed && results.length === 0 && (
+            <p style={text} aria-live="polite">Sin resultados para «{search.trim()}».</p>
+          )}
+          {showResults && results.length > 0 && (
+            <ul style={list} aria-label="Resultados">
+              {results.map((profile) => {
+                const status = statusOf(profile)
+                return (
+                  <li key={profile.id} style={{ ...row, borderTop: '1px solid var(--border)' }}>
+                    <span style={name}>
+                      {profile.name}
+                      {profile.email && <span style={{ display: 'block', fontSize: '13px', color: 'var(--text-2)' }}>{profile.email}</span>}
+                    </span>
+                    {status ? (
+                      <span style={tag}>{status}</span>
+                    ) : (
+                      <Button variant="nav" disabled={m.saving} onClick={() => void invite(profile)}>Invitar</Button>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {m.error && <p role="alert" style={{ ...text, marginTop: '12px', color: 'var(--status-closed-fg)' }}>{m.error}</p>}
+
       <ConfirmModal
-        isOpen={porQuitar !== null}
-        title={porQuitar ? `¿Quitar a ${nombreDe(porQuitar)}?` : ''}
-        description={`Deja de organizar este torneo.${enEvento ? ` ${TEXTO_EN_EVENTO}` : ''} Puedes volver a agregarlo.`}
+        isOpen={toRemove !== null}
+        title={`¿Quitar a ${toRemove ? nameOf(toRemove) : ''}?`}
+        description={inEvent ? 'Deja de poder gestionar los dos torneos del evento.' : 'Deja de poder gestionar este torneo.'}
         confirmText="Quitar"
         cancelText="Cancelar"
-        onCancel={() => setPorQuitar(null)}
-        onConfirm={() => { const x = porQuitar; setPorQuitar(null); if (x) void m.quitar(x) }}
+        variant="warning"
+        onCancel={() => setToRemove(null)}
+        onConfirm={() => {
+          const target = toRemove
+          setToRemove(null)
+          if (target) void m.remove(target.userId)
+        }}
       />
     </section>
   )

@@ -18,6 +18,8 @@ import { useTournamentLifecycle } from './hooks/useTournamentLifecycle'
 import { TournamentInvitationCard } from './components/TournamentInvitationCard'
 import { TorneoDosFormatosCard } from './components/TorneoDosFormatosCard'
 import { useTorneoDosFormatos } from './hooks/useTorneoDosFormatos'
+import { TournamentMembersCard } from './components/TournamentMembersCard'
+import { useTournamentMembers } from './hooks/useTournamentMembers'
 import type { InscribirMode } from './components/InscribirPlayerForm'
 import { AgregarJugadorSheet, BotonAgregarJugador } from './components/AgregarJugadorSheet'
 import { useLoteDelAlta } from './hooks/useLoteDelAlta'
@@ -26,7 +28,6 @@ import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 import { useIndiceOHcpDelAlta } from './hooks/useIndiceOHcpDelAlta'
 import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
 import { CupoSection } from './components/CupoSection'
-import { TournamentMembersCard } from './components/TournamentMembersCard'
 import { GroupsSection } from './components/GroupsSection'
 import { PuntajeDeLaCopaSection } from './components/PuntajeDeLaCopaSection'
 import { isMatchPlayFormat, isSharedBallFormat, resolveFormatoJuego } from '@/golf/formats'
@@ -53,6 +54,7 @@ import { TarjetaDelOtroFormato } from './components/TarjetaDelOtroFormato'
 import { TorreDeControl } from './components/TorreDeControl'
 import { SelectorDeEquipoDelAlta } from './components/SelectorDeEquipoDelAlta'
 import { ladoDeLaCategoria, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
+import { escalaDelHcpVisible } from '@/golf/torneo/hcp-visible-del-torneo'
 
 import type { Tournament, Category, Player } from './types'
 import { isTeamFormat } from './types'
@@ -92,6 +94,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   // Recién creado desde «Evento de dos formatos» sin alcanzar a unirse: la tarjeta lo avisa con la unión lista.
   const unionPendiente = unionPendienteDeLaUrl(useSearchParams())
   const dosFormatos = useTorneoDosFormatos(tournament.slug, tournamentStatus)
+  const members = useTournamentMembers(tournament.slug)
   const hoyos = useHoyosDelTorneo(tournament, tournamentStatus)
   // Ya unidos (el pedido que pareció fallar sí llegó): la marca sale de la URL para que un «Desvincular» o una recarga
   // posterior no avise «No se alcanzó a unir…» en falso.
@@ -212,8 +215,9 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
     },
     onConflicto: () => { void fetchPlayers() },
   })
-  // El HCP (a 18, con su tee) se calcula con la misma cadena del motor: tee global y cancha del torneo.
-  const torneoHcp = { tees: tournament.tees ?? null, courses: tournament.courses ?? null }
+  // El HCP (con su tee) se calcula con la misma cadena del motor: tee global y cancha del torneo, en la escala visible
+  // del torneo (`escalaDelHcpVisible`: 18, o los 9 que se juegan en una copa del LB Open).
+  const torneoHcp = { tees: tournament.tees ?? null, courses: tournament.courses ?? null, escala: escalaDelHcpVisible(tournament) }
   const alta = useIndiceOHcpDelAlta({
     whs: esModoHcpWhs(tournament.hcp_calc_mode),
     inscrito: {
@@ -284,7 +288,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
               <TorneoDosFormatosCard dos={dosFormatos} tournamentName={tournament.name} unionPendiente={unionPendiente} />
             )}
             <CupoSection slug={tournament.slug} initialMax={tournament.max_players ?? null} approvedCount={aprobadosCount} />
-            <TournamentMembersCard slug={tournament.slug} enEvento={Boolean(dosFormatos.vinculo)} />
+            <TournamentMembersCard members={members} />
           </>
         )}
 

@@ -1,17 +1,19 @@
 'use client'
 // components/HandicapDeParejaCampo.tsx
 //
-// Caja «HCP» de una pareja en su tarjeta del panel (LB Open, canvas Parejas aprobado). El número es el de 18 hoyos,
-// siempre (regla de Juanjo 12-nov): el calculado (35/15) va sobrio; el que fija el comité, en dorado con lápiz y con el
+// Caja «HCP» de una pareja en su tarjeta del panel (LB Open, canvas Parejas aprobado). El número va en la escala del
+// HCP visible del torneo (`pareja.hoyos`): 18 por regla general (Juanjo 12-nov), o los 9 que se juegan en una copa de 9
+// hoyos del LB Open (excepción Juanjo 8-dic: ahí se juega tal cual). El calculado (35/15) va sobrio; el que fija el comité, en dorado con lápiz y con el
 // calculado al lado para volver a él. En una ronda de 9 la pareja juega el de la dificultad de esos hoyos: eso lo
 // resuelve el inicio, aquí no se muestra otro número.
 
+import { aclaracionDeLaEscala } from '@/golf/torneo/hcp-visible-del-torneo'
 import { useState } from 'react'
 import { Pencil } from '@/components/icons'
 import {
   esHandicapDelComiteValido,
   handicapDeClubDesdeTexto,
-  HANDICAP_DEL_COMITE_MAXIMO,
+  handicapDelComiteMaximo,
   textoDeHandicapDeClub,
 } from '@/golf/ronda-libre/equipos-de-club'
 import { useReemplazoAlEnfocar } from '@/lib/reemplazo-al-enfocar'
@@ -31,6 +33,7 @@ const textoDe = (v: number | null | undefined) => (v == null ? '' : String(v))
 export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guardar }: Props) {
   const calculado = pareja?.calculado ?? null
   const comite = pareja?.comite ?? null
+  const hoyos = pareja?.hoyos ?? 18
   const vigente = comite ?? calculado
   // Lo escrito y aún sin confirmar. Sin borrador el campo muestra lo que dice el servidor: una relectura (p. ej. tras
   // asignar tees) no borra lo que el comité está escribiendo, y tras cualquier guardado se ve el número vigente.
@@ -69,8 +72,9 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
     const valor = handicapDeClubDesdeTexto(texto)
     // Vacío = sin número del comité (vuelve al calculado).
     if (valor === null) return void confirmar(null)
-    if (!esHandicapDelComiteValido(valor)) {
-      setError(`Va de 0 a ${HANDICAP_DEL_COMITE_MAXIMO}, sin decimales.`)
+    if (!esHandicapDelComiteValido(valor, hoyos)) {
+      const tope = handicapDelComiteMaximo(hoyos)
+      setError(`Va de 0 a ${tope}, sin decimales.`)
       setTextoFueraDeRango(true)
       return
     }
@@ -85,7 +89,7 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-2)' }}>
-            HCP pareja
+            HCP pareja{aclaracionDeLaEscala(hoyos) ? ` · ${aclaracionDeLaEscala(hoyos)}` : ''}
           </div>
           {delComite && (
             <div style={{ fontSize: '13px', color: 'var(--text-2)', marginTop: '2px', whiteSpace: 'nowrap' }}>
@@ -126,7 +130,7 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
               <Pencil size={11} aria-hidden style={{ position: 'absolute', top: '5px', right: '5px', color: 'var(--brand-on-bg)' }} />
             )}
             <input
-              aria-label={`Hándicap de ${nombre} (18 hoyos)`}
+              aria-label={`Hándicap de ${nombre} (${hoyos} hoyos)`}
               aria-invalid={error ? true : undefined}
               aria-describedby={error ? `hcp-pareja-error-${grupoId}` : undefined}
               inputMode="numeric"

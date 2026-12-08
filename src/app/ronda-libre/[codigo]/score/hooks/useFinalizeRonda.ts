@@ -364,6 +364,9 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
         historialFallo = true
         throw new Error('historial-no-guardado')
       }
+      // Tarjeta de un torneo que no afecta estadísticas: no entró al historial, a propósito. La ronda se cierra igual,
+      // sin aviso de índice ni coach (nada cambió); sale del try sin marcar `historialFallo`.
+      if (guardado.status === 'no_cuenta') throw new Error('historial-no-cuenta')
       // Ya estaba guardada (reintento, u otro dispositivo): queda la primera. Se
       // registra para poder auditar si difieren.
       if (guardado.status === 'duplicada') {

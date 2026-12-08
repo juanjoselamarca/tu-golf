@@ -40,11 +40,10 @@ Nuevo torneo → **«Evento de dos formatos»** → nombre «PRUEBA LB Open».
 2. Al crearlo, el segundo arranca solo con cancha y fecha: «PRUEBA Padre-Hijo», Scramble, Neto, **Hoyos 10-18**.
 
 En **cada** torneo: invita a Max en **Admins** del borrador antes de tocar **Crear torneo**. Si se te pasó, queda la
-red de seguridad: en el panel del torneo, pestaña **Preparar** → **Organizadores** → **Agregar organizador** (en un
-evento se suma a los dos torneos).
+red de seguridad: en el panel del torneo, pestaña **Preparar** → **Administradores** → **Invitar administrador**.
 
 ✅ Pasa si: los dos quedan unidos (una sola portada), Mis Torneos muestra **una** tarjeta del evento y en Preparar →
-Organizadores de cada torneo aparecen Juanjo (Dueño) y Max (Organizador).
+Administradores de cada torneo aparecen Juanjo (Dueño) y Max.
 
 ## Etapa 1 — Inscripción
 

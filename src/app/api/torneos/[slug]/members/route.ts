@@ -1,90 +1,65 @@
-// src/app/api/torneos/[slug]/members/route.ts
-//
-// GET  — organizers of the tournament (owner + members) for whoever sees it (`tournament.view`), plus whether the
-//        caller may change them (`members.manage`).
-// POST — adds an account as co-organizer (`admin`) through the RPC `add_tournament_member`, with the USER's client:
-//        the RPC is the authority (permission, anti-escalation, owner, cap, both tournaments of an event). The gate
-//        here only answers a clean 403 before calling it. The plan that counts is the owner's (`tournament-collab`).
-
+// Tournament admins from the organizer panel. GET = owner, members and whether the viewer may manage and invite; POST =
+// invite an admin. Writes go through the RPC with the user's session: the database checks `members.manage`, the cap
+// and, in a two-format event, writes to both tournaments. Inviting needs the owner's Pro plan; removing does not.
 import { NextRequest, NextResponse } from 'next/server'
+import { z } from 'zod'
 import { createClient as createServerClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/lib/supabaseAdmin'
-import { captureError } from '@/lib/error-tracking'
-import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
-import { checkFeatureAccess, rechazoDeFeature } from '@/golf/billing/require-feature'
-import { accessUnavailable, denyWithoutPermission } from '@/lib/api/tournament-access'
-import { getTournamentAccess } from '@/lib/data/tournaments/access'
-import { addTournamentMember, fetchTournamentOwnerBySlug, httpStatusDelMotivo, listTournamentMembers } from '@/lib/data/tournaments/members'
-import { isUuid } from '@/lib/uuid'
+import { TOURNAMENT_ADMIN_ROLE } from '@/golf/torneo/permissions'
+import { denyWithoutPermission } from '@/lib/api/tournament-access'
+import { addTournamentMember } from '@/lib/data/tournaments/members'
+import {
+  invitePlanRejection,
+  memberWriteFailure,
+  membersAfterWrite,
+  membersContext,
+  membersPanelResponse,
+  membersWriteLimit,
+} from '@/lib/api/tournament-members'
 
 export const dynamic = 'force-dynamic'
 
-export async function GET(_req: NextRequest, props: { params: Promise<{ slug: string }> }) {
-  const { slug } = await props.params
+const postSchema = z.object({ userId: z.string().uuid() })
+
+async function signedInContext(slug: string) {
   const supabase = await createServerClient()
   const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
+  if (!user) return { ok: false as const, res: NextResponse.json({ error: 'unauthorized' }, { status: 401 }) }
+  return membersContext(supabase, user.id, slug)
+}
 
-  const admin = createAdminClient()
-  let torneo: Awaited<ReturnType<typeof fetchTournamentOwnerBySlug>>
-  try {
-    torneo = await fetchTournamentOwnerBySlug(admin, slug)
-  } catch (err) {
-    return accessUnavailable(err, 'api.torneo.members.tournament')
-  }
-  if (!torneo) return NextResponse.json({ error: 'tournament_not_found' }, { status: 404 })
-
-  let canManage: boolean
-  try {
-    const access = await getTournamentAccess(admin, torneo, user.id)
-    if (!access.can('tournament.view')) return NextResponse.json({ error: 'forbidden' }, { status: 403 })
-    canManage = access.can('members.manage')
-  } catch (err) {
-    return accessUnavailable(err, 'api.torneo.members.access')
-  }
-
-  try {
-    const members = await listTournamentMembers(supabase, admin, torneo)
-    return NextResponse.json({ members, canManage })
-  } catch (err) {
-    void captureError(err, { context: 'api.torneo.members.list', meta: { slug } })
-    return NextResponse.json({ error: 'read_failed', message: 'No se pudieron leer los organizadores.' }, { status: 500 })
-  }
+export async function GET(_req: NextRequest, props: { params: Promise<{ slug: string }> }) {
+  const { slug } = await props.params
+  const context = await signedInContext(slug)
+  if (!context.ok) return context.res
+  return membersPanelResponse(context.ctx, slug)
 }
 
 export async function POST(req: NextRequest, props: { params: Promise<{ slug: string }> }) {
   const { slug } = await props.params
-  const supabase = await createServerClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
+  const context = await signedInContext(slug)
+  if (!context.ok) return context.res
+  const { ctx } = context
+  const limited = membersWriteLimit(ctx.userId)
+  if (limited) return limited
+  const parsed = postSchema.safeParse(await req.json().catch(() => null))
+  if (!parsed.success) return NextResponse.json({ error: 'invalid_body' }, { status: 400 })
 
-  const rl = checkRateLimit(`torneo-members:${user.id}`, 20, 60 * 60 * 1000)
-  if (!rl.allowed) {
-    return NextResponse.json({ error: 'rate_limited', message: 'Demasiados intentos. Intenta más tarde.' }, { status: 429, headers: rateLimitHeaders(rl) })
-  }
-
+  // The permission first, so the plan gate does not tell an outsider which plan the owner has.
   const admin = createAdminClient()
-  let torneo: Awaited<ReturnType<typeof fetchTournamentOwnerBySlug>>
-  try {
-    torneo = await fetchTournamentOwnerBySlug(admin, slug)
-  } catch (err) {
-    return accessUnavailable(err, 'api.torneo.members.tournament')
-  }
-  if (!torneo) return NextResponse.json({ error: 'tournament_not_found' }, { status: 404 })
-  const denied = await denyWithoutPermission(admin, torneo, user.id, 'members.manage', { context: 'api.torneo.members.access' })
+  const denied = await denyWithoutPermission(admin, ctx.tournament, ctx.userId, 'members.manage', {
+    context: 'api.torneos.members.access',
+    forbiddenBody: { error: 'sin_permiso' },
+  })
   if (denied) return denied
+  const rejected = await invitePlanRejection(admin, ctx.tournament)
+  if (rejected) return NextResponse.json(rejected.body, { status: rejected.status })
 
-  const plan = await checkFeatureAccess(admin, torneo.organizer_id, 'tournament-collab')
-  const rechazo = rechazoDeFeature(plan, 'tournament-collab')
-  if (rechazo) return NextResponse.json(rechazo.body, { status: rechazo.status })
-
-  const body = (await req.json().catch(() => null)) as { userId?: unknown } | null
-  if (!isUuid(body?.userId)) return NextResponse.json({ error: 'invalid_body' }, { status: 400 })
-
-  const result = await addTournamentMember(supabase, torneo.id, body.userId)
-  if (!result.ok) {
-    if (result.reason === 'unknown') void captureError(new Error('add_tournament_member failed'), { context: 'api.torneo.members.add', meta: { slug } })
-    return NextResponse.json({ error: result.reason, message: result.message }, { status: httpStatusDelMotivo(result.reason) })
-  }
-  return NextResponse.json({ ok: true })
+  const result = await addTournamentMember(ctx.supabase, {
+    tournamentId: ctx.tournament.id,
+    userId: parsed.data.userId,
+    role: TOURNAMENT_ADMIN_ROLE,
+  })
+  if (!result.ok) return memberWriteFailure(result, 'api.torneos.members.post', slug)
+  return membersAfterWrite(ctx, slug)
 }
