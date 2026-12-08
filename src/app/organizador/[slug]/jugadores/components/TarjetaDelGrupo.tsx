@@ -97,9 +97,9 @@ export function TarjetaDelGrupo({
 
   return (
     <div style={{ background: 'var(--bg)', border: '1px solid var(--border-md)', borderRadius: '10px', padding: '16px', minWidth: 0 }}>
-      {/* LB-30: el nombre en su propia línea (uno largo ya no comparte fila con la hora); al lado, el lápiz de 44 px abre
-       *  «Cambiar nombre / Eliminar» (sin basurero rojo suelto, DESIGN §13). Debajo, la hora. */}
-      {/* Antes de iniciar se renombra tocándolo (`NombreDelGrupoCampo`, decisión de Juanjo 07-dic). */}
+      {/* LB-30: el nombre en su propia línea (uno largo ya no comparte fila con la hora). Antes de iniciar se renombra
+       *  tocándolo (`NombreDelGrupoCampo`, decisión de Juanjo 07-dic); «Eliminar» va aparte, detrás de «⋯» de 44 px
+       *  (sin basurero rojo suelto, DESIGN §13). Debajo, la hora. */}
       {horaEditable && borrable ? (
         <div style={{ margin: '0 0 8px', fontSize: '15px', fontWeight: 600, color: 'var(--text)' }}>
           <NombreDelGrupoCampo
@@ -177,7 +177,7 @@ export function TarjetaDelGrupo({
                   disabled={moviendo}
                   onClick={() => onTocarJugador({ id: gp.player_id, nombre: gp.playerName })}
                   style={{
-                    minWidth: 0, minHeight: '44px', padding: 0, background: 'transparent', border: 'none', color: 'var(--text)',
+                    minWidth: '44px', maxWidth: '100%', minHeight: '44px', padding: 0, background: 'transparent', border: 'none', color: 'var(--text)',
                     fontSize: '15px', textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
                     textDecoration: 'underline', textDecorationColor: 'var(--border-md)', textUnderlineOffset: '4px',
                     cursor: moviendo ? 'wait' : 'pointer', touchAction: 'manipulation',

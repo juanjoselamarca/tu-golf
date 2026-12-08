@@ -12,7 +12,7 @@ interface Props {
   nombre: string
   /** Guarda el nombre; false = no se guardó (el campo vuelve al guardado). */
   onGuardar: (grupoId: string, nombre: string) => Promise<boolean>
-  /** Con «Eliminar»: el lápiz abre un menú (cambiar nombre / eliminar), sin basurero suelto en la tarjeta (DESIGN §13). */
+  /** Con «Eliminar»: va detrás de «⋯» (44 px), aparte del nombre; sin basurero suelto en la tarjeta (DESIGN §13). */
   eliminar?: { etiqueta: string; deshabilitado: boolean; onEliminar: () => void } | null
 }
 
@@ -75,55 +75,15 @@ export function NombreDelGrupoCampo({ grupoId, nombre, onGuardar, eliminar = nul
 
   const editar = () => { cancelado.current = false; setValor(nombre); setMenu(false); setEditando(true) }
 
-  if (eliminar) {
-    return (
-      <div style={{ display: 'grid', gap: '8px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', minHeight: '44px' }}>
-          {/* El encabezado es solo el nombre: el menú queda fuera (no entra al nombre accesible del título). */}
-          <h3 style={{ margin: 0, minWidth: 0, fontSize: '15px', fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }}>{nombre}</h3>
-          <button
-            type="button"
-            aria-label={`Opciones de ${nombre}`}
-            aria-expanded={menu}
-            title="Cambiar nombre o eliminar"
-            onClick={() => setMenu((m) => !m)}
-            style={{
-              flexShrink: 0, width: '44px', height: '44px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0,
-              borderRadius: '8px', border: menu ? '1px solid var(--border-md)' : '1px solid transparent', background: 'transparent',
-              color: 'var(--text-2)', cursor: 'pointer', touchAction: 'manipulation',
-            }}
-          >
-            {lapiz}
-          </button>
-        </div>
-        {menu && (
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <button type="button" aria-label={`Cambiar el nombre de ${nombre}`} onClick={editar} style={{ ...itemDelMenu, color: 'var(--text)' }}>
-              Cambiar nombre
-            </button>
-            <button
-              type="button"
-              aria-label={eliminar.etiqueta}
-              disabled={eliminar.deshabilitado}
-              onClick={() => { setMenu(false); eliminar.onEliminar() }}
-              style={{ ...itemDelMenu, color: 'var(--error-fg)', cursor: eliminar.deshabilitado ? 'wait' : 'pointer', opacity: eliminar.deshabilitado ? 0.5 : 1 }}
-            >
-              Eliminar
-            </button>
-          </div>
-        )}
-      </div>
-    )
-  }
-
-  return (
+  // Se renombra tocando el nombre (decisión de Juanjo, 07-dic); el lápiz es solo la pista.
+  const botonDelNombre = (
     <button
       type="button"
       onClick={editar}
       aria-label={`Cambiar el nombre de ${nombre}`}
       title="Cambiar el nombre"
       style={{
-        display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0, maxWidth: '100%', minHeight: '44px', padding: 0,
+        display: 'flex', alignItems: 'center', gap: '6px', minWidth: '44px', maxWidth: '100%', minHeight: '44px', padding: 0,
         background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text)', fontSize: '15px', fontWeight: 600,
         textAlign: 'left',
       }}
@@ -131,5 +91,41 @@ export function NombreDelGrupoCampo({ grupoId, nombre, onGuardar, eliminar = nul
       <span style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{nombre}</span>
       <span style={{ color: 'var(--text-3)', display: 'inline-flex' }}>{lapiz}</span>
     </button>
+  )
+
+  if (!eliminar) return botonDelNombre
+
+  return (
+    <div style={{ display: 'grid', gap: '8px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', minHeight: '44px' }}>
+        <h3 style={{ margin: 0, minWidth: 0 }}>{botonDelNombre}</h3>
+        {/* Eliminar va aparte, detrás de «⋯» (DESIGN §13: sin basurero rojo suelto en la tarjeta). */}
+        <button
+          type="button"
+          aria-label={`Más opciones de ${nombre}`}
+          aria-expanded={menu}
+          title="Más opciones"
+          onClick={() => setMenu((m) => !m)}
+          style={{
+            flexShrink: 0, width: '44px', height: '44px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0,
+            borderRadius: '8px', border: menu ? '1px solid var(--border-md)' : '1px solid transparent', background: 'transparent',
+            color: 'var(--text-2)', fontSize: '22px', lineHeight: 1, cursor: 'pointer', touchAction: 'manipulation',
+          }}
+        >
+          <span aria-hidden="true">⋯</span>
+        </button>
+      </div>
+      {menu && (
+        <button
+          type="button"
+          aria-label={eliminar.etiqueta}
+          disabled={eliminar.deshabilitado}
+          onClick={() => { setMenu(false); eliminar.onEliminar() }}
+          style={{ ...itemDelMenu, color: 'var(--error-fg)', cursor: eliminar.deshabilitado ? 'wait' : 'pointer', opacity: eliminar.deshabilitado ? 0.5 : 1 }}
+        >
+          Eliminar
+        </button>
+      )}
+    </div>
   )
 }

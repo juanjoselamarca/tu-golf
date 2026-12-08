@@ -243,17 +243,21 @@ describe('GroupsSection', () => {
     expect(screen.getAllByText('Pendiente')).toHaveLength(1)
   })
 
-  it('el nombre del match es el encabezado; el lápiz (44 px) abre «Cambiar nombre / Eliminar», sin basurero suelto', () => {
+  it('se renombra tocando el nombre (encabezado); «Eliminar» va aparte, detrás de «⋯» de 44 px, sin basurero suelto', () => {
     render(<GroupsSection {...props({ groups: [{ ...grupo('1', null), name: 'Lamarca / Undurraga' }] })} />)
     const h = screen.getByRole('heading', { name: 'Lamarca / Undurraga' })
+    const nombre = screen.getByRole('button', { name: 'Cambiar el nombre de Lamarca / Undurraga' }) as HTMLButtonElement
+    expect(h.contains(nombre)).toBe(true)
+    expect(nombre.style.minWidth).toBe('44px')
     expect(screen.queryByLabelText('Eliminar match Lamarca / Undurraga')).toBeNull()
-    const lapiz = screen.getByRole('button', { name: 'Opciones de Lamarca / Undurraga' }) as HTMLButtonElement
-    expect([lapiz.style.width, lapiz.style.height]).toEqual(['44px', '44px'])
-    fireEvent.click(lapiz)
+    const mas = screen.getByRole('button', { name: 'Más opciones de Lamarca / Undurraga' }) as HTMLButtonElement
+    expect([mas.style.width, mas.style.height]).toEqual(['44px', '44px'])
+    expect(h.contains(mas)).toBe(false)
+    fireEvent.click(mas)
     const eliminar = screen.getByRole('button', { name: 'Eliminar match Lamarca / Undurraga' })
-    expect(h.contains(eliminar)).toBe(false)
     expect(eliminar.style.background).toBe('transparent')
-    expect(screen.getByRole('button', { name: 'Cambiar el nombre de Lamarca / Undurraga' })).toBeTruthy()
+    fireEvent.click(nombre)
+    expect(screen.getByRole('textbox', { name: 'Nombre de Lamarca / Undurraga' })).toBeTruthy()
   })
 
   it('el aviso de anotadores va fuera de la grilla de cards, con ícono de advertencia', () => {
@@ -268,7 +272,7 @@ describe('GroupsSection', () => {
     const onAsignar = vi.fn(() => new Promise<void>((r) => { soltar = r }))
     const asignacion = { sinGrupo: [{ equipo: null, jugadores: [{ id: 'x', nombre: 'X' }] }], onAsignar }
     render(<GroupsSection {...props({ groups: [grupo('1', null, ['a']), grupo('2', null, ['a'])], capacidadDelGrupo: 2, asignacion })} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Opciones de Match 2' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Más opciones de Match 2' }))
     fireEvent.change(screen.getByLabelText('Agregar jugador a Match 1'), { target: { value: 'x' } })
     await waitFor(() => expect((screen.getByLabelText('Agregar jugador a Match 2') as HTMLSelectElement).disabled).toBe(true))
     expect((screen.getByRole('button', { name: 'Sacar a J a de Match 2' }) as HTMLButtonElement).disabled).toBe(true)
@@ -276,5 +280,16 @@ describe('GroupsSection', () => {
     soltar()
     await waitFor(() => expect((screen.getByLabelText('Agregar jugador a Match 2') as HTMLSelectElement).disabled).toBe(false))
   })
-})
 
+  it('con el cambio de dos toques, la pista «Toca un nombre…» queda fija sobre la grilla y en texto legible', () => {
+    const cambio = { candidatos: () => [], onCambiar: vi.fn(async () => true), guardando: false }
+    render(<GroupsSection {...props({ groups: [grupo('1', null, ['a'])], cambio })} />)
+    const pista = screen.getByText('Toca un nombre para cambiarlo por otro')
+    expect(pista.style.color).toBe('var(--text-2)')
+  })
+
+  it('sin cambio (torneo iniciado) no hay pista', () => {
+    render(<GroupsSection {...props({ groups: [grupo('1', null, ['a'])] })} />)
+    expect(screen.queryByText('Toca un nombre para cambiarlo por otro')).toBeNull()
+  })
+})

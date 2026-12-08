@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type ComponentProps } from 'react'
-import { Clock, Plus } from '@/components/icons'
+import { Clock, Plus, Repeat } from '@/components/icons'
 import { AvisoDeAnotadores } from './AvisoDeAnotadores'
 import { salidasSinAnotador } from '../hooks/salidasSinAnotador'
 import type { CandidatosDelGrupo, CandidatosDeUnEquipo } from '../hooks/candidatosPorEquipo'
@@ -229,6 +229,15 @@ export function GroupsSection({
           </div>
         )
       ) : (
+        <>
+        {/* Cambiar a alguien es tocar su nombre: la pista queda fija sobre la grilla (también con todos ya armados),
+         *  en texto de lectura, no en gris de borde: se tiene que leer al sol. */}
+        {cambio && groups.some((g) => g.players.length > 0) && (
+          <p style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '0 0 12px', fontSize: '14px', color: 'var(--text-2)' }}>
+            <Repeat size={18} aria-hidden="true" style={{ flexShrink: 0, color: 'var(--text)' }} />
+            Toca un nombre para cambiarlo por otro
+          </p>
+        )}
         <div style={{ display: 'grid', gap: '12px', gridTemplateColumns: 'repeat(auto-fill, minmax(min(250px, 100%), 1fr))' }}>
           {handicapDeParejas?.errorLectura && (
             <div
@@ -285,6 +294,7 @@ export function GroupsSection({
             />
           ))}
         </div>
+        </>
       )}
 
       {cambio && cambiando && (
