@@ -415,7 +415,7 @@ export async function cargarRondaLibreEnVivo(
         'numero, par, stroke_index, recorrido',
         { lanzarSiFalla: netoPublico },
       ).catch((e: unknown) => {
-        if (!esFallaPermanente(e)) throw e
+        if (!netoPublico || !esFallaPermanente(e)) throw e
         publicarBruto(e)
         return []
       }) as unknown as Promise<CourseHole[]>,

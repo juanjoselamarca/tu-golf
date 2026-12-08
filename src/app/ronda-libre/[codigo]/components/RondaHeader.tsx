@@ -2,6 +2,8 @@
 // (curso, fecha, formato, jugadores, estado) en un solo bloque compacto.
 // Eliminó la necesidad del CourseInfoCard separado (fix inbox cd5583d9).
 
+import type { ReactNode } from 'react'
+
 export interface RondaHeaderProps {
   isFinished: boolean
   isEnCurso: boolean
@@ -27,6 +29,18 @@ export function textoDeParticipantes(p: { jugadores: number | null; equipos: num
 // "en vivo" va fijo en su variante para fondo oscuro. Con var(--status-live-fg), en modo
 // claro salía #15803d sobre navy = 2.98:1.
 const LIVE_ON_DEEP = '#4ade80'
+
+/** Un dato de la fila de metadatos con su «·» delante (ver la fila en `RondaHeader`: el de la pieza que abre línea se recorta). */
+function PiezaDeMetadatos({ children }: { children: ReactNode }) {
+  return (
+    <span style={{ position: 'relative', paddingLeft: '14px', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center' }}>
+      <span aria-hidden="true" style={{
+        position: 'absolute', left: '4px', top: 0, bottom: 0, display: 'flex', alignItems: 'center', opacity: 0.4,
+      }}>·</span>
+      {children}
+    </span>
+  )
+}
 
 export function RondaHeader({
   isFinished, isEnCurso, courseName, fechaDisplay, holes,
@@ -77,30 +91,35 @@ export function RondaHeader({
               {courseName}
             </div>
 
-            <div style={{
-              display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap',
-              fontSize: '12px', color: 'var(--ivory-muted)', fontFamily: '"DM Mono", monospace',
-            }}>
-              {/* Cada dato es una pieza que no se parte (nowrap) y el «·» viaja con el dato que SIGUE: si una pieza baja
-                  de línea, baja con su separador y ninguna línea termina en «·» huérfano (Fable #1037 v2, a 390px). */}
-              <span style={{ whiteSpace: 'nowrap' }}>{fechaDisplay}</span>
-              <span style={{ whiteSpace: 'nowrap' }}><span aria-hidden="true" style={{ opacity: 0.4, marginRight: '6px' }}>·</span>{formatoDisplay}</span>
-              <span style={{ whiteSpace: 'nowrap' }}><span aria-hidden="true" style={{ opacity: 0.4, marginRight: '6px' }}>·</span>{textoDeParticipantes(participantes)}</span>
-              {/* Sin "·" antes del chip: a 390px el chip baja de línea y el punto quedaba huérfano. */}
-              <span style={{
-                display: 'inline-block',
-                padding: '1px 7px',
-                background: holes <= 9 ? 'rgba(196,153,42,0.25)' : 'rgba(196,153,42,0.12)',
-                // Sobre --bg-deep (oscuro siempre): dorado de marca claro, no el
-                // --brand-on-bg de fondos claros (#8A6A16 ≈ 3,9:1 sobre --bg-deep, bajo AA).
-                color: 'var(--gold)',
-                border: holes <= 9 ? '1px solid rgba(196,153,42,0.6)' : '1px solid rgba(196,153,42,0.3)',
-                borderRadius: '999px',
-                fontSize: '10px',
-                fontWeight: 700,
-                letterSpacing: '0.06em',
-                textTransform: 'uppercase',
-              }}>{holes}H</span>
+            {/* Metadatos: cada dato es una PIEZA que no se parte y lleva su «·» delante, en el aire (absolute) dentro de su
+                sangría de 14px. La fila corre 14px a la izquierda y el contenedor recorta (overflow hidden): la pieza que
+                abre cada línea pierde su punto y su texto queda alineado con el título. Ninguna línea empieza ni termina
+                en «·» (Fable #1037 v2-v3, a 390px). */}
+            <div style={{ overflow: 'hidden' }}>
+              <div style={{
+                display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '2px 0', marginLeft: '-14px',
+                fontSize: '12px', color: 'var(--ivory-muted)', fontFamily: '"DM Mono", monospace',
+              }}>
+                <PiezaDeMetadatos>{fechaDisplay}</PiezaDeMetadatos>
+                <PiezaDeMetadatos>{formatoDisplay}</PiezaDeMetadatos>
+                <PiezaDeMetadatos>{textoDeParticipantes(participantes)}</PiezaDeMetadatos>
+                <PiezaDeMetadatos>
+                  <span style={{
+                    display: 'inline-block',
+                    padding: '1px 7px',
+                    background: holes <= 9 ? 'rgba(196,153,42,0.25)' : 'rgba(196,153,42,0.12)',
+                    // Sobre --bg-deep (oscuro siempre): dorado de marca claro, no el
+                    // --brand-on-bg de fondos claros (#8A6A16 ≈ 3,9:1 sobre --bg-deep, bajo AA).
+                    color: 'var(--gold)',
+                    border: holes <= 9 ? '1px solid rgba(196,153,42,0.6)' : '1px solid rgba(196,153,42,0.3)',
+                    borderRadius: '999px',
+                    fontSize: '10px',
+                    fontWeight: 700,
+                    letterSpacing: '0.06em',
+                    textTransform: 'uppercase',
+                  }}>{holes}H</span>
+                </PiezaDeMetadatos>
+              </div>
             </div>
 
             {!isFinished && timeSinceUpdate && (

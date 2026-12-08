@@ -82,15 +82,17 @@ describe('parYSiDeLaRonda (pura)', () => {
 })
 
 /** Supabase falso: cada `from(tabla)` resuelve con lo dado, sea cual sea la cadena. */
-function fakeSupabase(tablas: Record<string, { data: unknown; error?: unknown; rechaza?: unknown }>) {
+// `maybe`: lo que devuelve `.maybeSingle()` de esa tabla si difiere del resto (la carta de la tabla de SI de un match).
+function fakeSupabase(tablas: Record<string, { data: unknown; error?: unknown; rechaza?: unknown; maybe?: { data: unknown; error?: unknown } }>) {
   const consultas: string[] = []
-  const builder = (res: { data: unknown; error: unknown }, rechaza?: unknown): unknown => {
+  const builder = (res: { data: unknown; error: unknown }, rechaza?: unknown, maybe?: { data: unknown; error?: unknown }): unknown => {
     const b: unknown = new Proxy({}, {
       get(_t, k) {
         if (k === 'then') {
           const p = rechaza !== undefined ? Promise.reject(rechaza) : Promise.resolve(res)
           return (ok: (r: unknown) => unknown, ko?: (e: unknown) => unknown) => p.then(ok, ko)
         }
+        if (k === 'maybeSingle' && maybe) return async () => ({ data: maybe.data, error: maybe.error ?? null })
         if (k === 'single' || k === 'maybeSingle') return async () => res
         return () => b
       },
@@ -102,7 +104,7 @@ function fakeSupabase(tablas: Record<string, { data: unknown; error?: unknown; r
     from(tabla: string) {
       consultas.push(tabla)
       const t = tablas[tabla]
-      return builder({ data: t?.data ?? null, error: t?.error ?? null }, t?.rechaza)
+      return builder({ data: t?.data ?? null, error: t?.error ?? null }, t?.rechaza, t?.maybe)
     },
   }
 }
@@ -214,6 +216,16 @@ describe('cargarRondaLibreEnVivo', () => {
     enBruto(await cargarRondaLibreEnVivo(vacia as never, 'ABC123', null))
     vi.mocked(resolverCourseData).mockRejectedValueOnce(new LecturaFallidaError('ratings', '42501'))
     enBruto(await cargarRondaLibreEnVivo(fakeSupabase({ ...grupos, ...HOYOS_C1, rondas_libres: { data: TARJETA_NUEVE } }) as never, 'ABC123', null))
+    // Tabla de SI del match sin permiso (42501): en la copa pública no cae en silencio a la carta de la ronda; solo bruto.
+    const siSinPermiso = { data: TARJETA_NUEVE, maybe: { data: null, error: { code: '42501', message: 'permission denied for column si_course_id' } } }
+    enBruto(await cargarRondaLibreEnVivo(fakeSupabase({ ...grupos, ...HOYOS_C1, rondas_libres: siSinPermiso }) as never, 'ABC123', null))
+    // El mismo error en una ronda suelta (sin la marca de inscripción) se tolera como siempre: neto con la carta de la ronda.
+    const suelta42501 = await cargarRondaLibreEnVivo(fakeSupabase({ ...HOYOS_C1, tournament_groups: { data: [] }, rondas_libres: { ...siSinPermiso, data: NUEVE } }) as never, 'ABC123', null)
+    expect(suelta42501.status).toBe('ok')
+    if (suelta42501.status === 'ok') expect(suelta42501.netoPublicoSinLeer).toBe(false)
+    // Y con señal caída en esa misma lectura: 503 (error), no bruto.
+    const siTimeout = { data: TARJETA_NUEVE, maybe: { data: null, error: { code: '57014', message: 'statement timeout' } } }
+    expect((await cargarRondaLibreEnVivo(fakeSupabase({ ...grupos, ...HOYOS_C1, rondas_libres: siTimeout }) as never, 'ABC123', null)).status).toBe('error')
 
     vi.mocked(resolverCourseData).mockClear()
     expect((await cargarRondaLibreEnVivo(fakeSupabase({ ...grupos, ...HOYOS_C1, rondas_libres: { data: TARJETA_NUEVE } }) as never, 'ABC123', null)).status).toBe('ok')
