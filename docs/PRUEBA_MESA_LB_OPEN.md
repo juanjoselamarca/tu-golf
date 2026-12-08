@@ -116,6 +116,19 @@ Golpes gross a anotar (junior / senior). «Concede» = el hoyo se da, no se anot
 ✅ Pasa si: cada match termina en el hoyo de la tabla con ese resultado, la copa da 4½–2½ y alguien **sin cuenta**
 (link de la portada en incógnito) ve la copa en vivo mientras se juega.
 
+### Si un match no se juega o alguien abandona
+
+Se resuelve en la tarjeta, sin botón especial:
+
+1. El anotador del match toca **«Gana el hoyo»** al lado que sigue en cada hoyo que falta.
+2. Sigue hasta que el match quede decidido: se cierra solo.
+3. Si no se jugó ningún hoyo, son 5 toques: queda **5&4**.
+4. Si el anotador no está, lo hace el organizador: en la torre de **En juego**, **«Tomar la tarjeta»** y después
+   **«Anotar»**. Mismos pasos 1 a 3.
+5. Al final, **«Finalizar»**.
+
+El comité no tiene botón de WD (retiro): no lo ofrezcas.
+
 ## Etapa 4 — Paso al Padre-Hijo
 
 ✅ Pasa si: al terminar el Ryder la portada lleva sola al Padre-Hijo, con la misma gente y sin volver a inscribirse.
