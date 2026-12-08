@@ -30,4 +30,15 @@ describe('nombreDeLaPareja (armar parejas tocando de a dos)', () => {
     expect(nombreDeLaPareja(['Toño', 'Max Undurraga'], ['Lamarca', 'Pareja 2'])).toBe('Pareja 3')
     expect(nombreDeLaPareja(['Juan Lamarca', 'Tomás Lamarca'], ['lamarca'])).toBe('Pareja 2')
   })
+  it('un segundo nombre compartido no es apellido: «Juan Pablo Lamarca» + «Pedro Pablo Soto» no es «Pablo»', () => {
+    expect(apellidoComun(['Juan Pablo Lamarca', 'Pedro Pablo Soto'])).toBeNull()
+    expect(nombreDeLaPareja(['Juan Pablo Lamarca', 'Pedro Pablo Soto'], [])).toBe('Pareja 1')
+  })
+  it('con dos apellidos y sin uno común no adivina el materno: no «Ruiz / Vial», sino «Pareja N»', () => {
+    expect(nombreDeLaPareja(['Juan Lamarca Ruiz', 'Max Undurraga Vial'], ['Pareja 1'])).toBe('Pareja 2')
+  })
+  it('el común tiene que estar al final (último o penúltimo) en ambos', () => {
+    expect(apellidoComun(['Juan Lamarca Pérez Soto', 'Tomás Lamarca'])).toBeNull()
+    expect(apellidoComun(['Juan José Lamarca Ruiz', 'Tomás Lamarca'])).toBe('Lamarca')
+  })
 })

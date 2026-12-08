@@ -248,6 +248,20 @@ export async function reemplazarJugadoresEnGrupos(
 }
 
 /**
+ * Borra el hándicap que el comité escribió para esos grupos (cambió quién integra la pareja: el número ya no es de
+ * ellos). Solo antes del inicio (`ronda_libre_id` null): después, la tarjeta ya lo copió y el panel no lo toca.
+ */
+export async function limpiarHandicapDelComite(supabase: SupabaseClient, groupIds: readonly string[]): Promise<void> {
+  if (groupIds.length === 0) return
+  const { error } = await supabase
+    .from('tournament_groups')
+    .update({ handicap_comite: null })
+    .in('id', [...groupIds])
+    .is('ronda_libre_id', null)
+  if (error) throw new Error(error.message)
+}
+
+/**
  * Fija la hora de salida de cada grupo, en orden: `porSalida` grupos comparten hora (`horasDeSalida`). La usan
  * «Generar horarios» y los atajos del armado. Si se corta a medio camino, quien llama relee los grupos.
  */

@@ -4,9 +4,9 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { ArmadoRapido } from './ArmadoRapido'
 
 const sinPareja = [
-  { id: 'a', nombre: 'Juan Lamarca', indice: 12.4 },
-  { id: 'b', nombre: 'Tomás Lamarca', indice: null },
-  { id: 'c', nombre: 'Max Undurraga', indice: 3 },
+  { id: 'a', nombre: 'Juan Lamarca', etiqueta: 'Índice 12.4' },
+  { id: 'b', nombre: 'Tomás Lamarca', etiqueta: 'Sin índice' },
+  { id: 'c', nombre: 'Max Undurraga', etiqueta: 'HCP 3' },
 ]
 
 describe('ArmadoRapido · parejas de a dos toques', () => {

@@ -2,10 +2,10 @@
 
 import { useState } from 'react'
 import { Shuffle } from '@/components/icons'
-import { formatearIndice } from '@/golf/handicap-index-range'
 import { textoSinEquipo } from '../hooks/candidatosPorEquipo'
 
-export interface SinPareja { id: string; nombre: string; indice: number | null }
+/** `etiqueta`: su número con el rótulo real del torneo («Índice 12,3» o «HCP 14», `etiquetaDelHandicap`). */
+export interface SinPareja { id: string; nombre: string; etiqueta: string }
 
 interface Props {
   /** Copa: inscritos aprobados con equipo y sin match; null = no es copa. */
@@ -75,7 +75,7 @@ export function ArmadoRapido({ copa, parejas, ocupado }: Props) {
                   >
                     <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.nombre}</span>
                     <span style={{ flexShrink: 0, fontSize: 14, color: 'var(--text-2)', fontWeight: 500 }}>
-                      {esMarcado ? 'Elegido' : p.indice != null ? `Índice ${formatearIndice(p.indice)}` : 'Sin índice'}
+                      {esMarcado ? 'Elegido' : p.etiqueta}
                     </span>
                   </button>
                 </li>

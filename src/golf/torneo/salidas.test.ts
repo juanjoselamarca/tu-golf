@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mismaSalida, seAnotanJuntas, gruposPorSalidaPorDefecto, horasDeSalida, unidadDelGrupo, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo } from './salidas'
+import { mismaSalida, seAnotanJuntas, gruposPorSalidaPorDefecto, horasDeSalida, horasParaLosSinHora, unidadDelGrupo, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo } from './salidas'
 
 describe('unidadDelGrupo', () => {
   it('match play manda sobre equipo; sin ninguno es grupo', () => {
@@ -92,5 +92,21 @@ describe('nombreDelSiguienteGrupo / ordenDelSiguienteGrupo', () => {
     expect(ordenDelSiguienteGrupo([])).toBe(0)
     expect(ordenDelSiguienteGrupo([0, 2, 3, 4, 5, 5])).toBe(6)
     expect(ordenDelSiguienteGrupo([null, 1])).toBe(2)
+  })
+})
+
+describe('horasParaLosSinHora', () => {
+  it('llegan 2 tarde: los 6 con hora la conservan; los nuevos van después de la última salida', () => {
+    const horas = ['08:00', '08:00', '08:10', '08:10', '08:20', '08:20', null]
+    expect(horasParaLosSinHora(horas, '08:00', 10, 2)).toEqual([null, null, null, null, null, null, '08:30'])
+  })
+  it('la última salida con cupo se llena primero', () => {
+    expect(horasParaLosSinHora(['08:00', '08:00', '08:10', null, null], '07:00', 10, 2)).toEqual([null, null, null, '08:10', '08:20'])
+  })
+  it('sin ninguna hora: desde el inicio, como horasDeSalida', () => {
+    expect(horasParaLosSinHora([null, null, null], '08:00', 10, 2)).toEqual(horasDeSalida(3, '08:00', 10, 2))
+  })
+  it('todos con hora: nada cambia', () => {
+    expect(horasParaLosSinHora(['09:00', '08:00'], '08:00', 10, 1)).toEqual([null, null])
   })
 })

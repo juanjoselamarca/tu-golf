@@ -67,6 +67,32 @@ export function horasDeSalida(cuantos: number, inicio: string, intervaloMin: num
   })
 }
 
+/**
+ * Horas para los grupos que no tienen (`null` en `horas`, en el orden del panel), SIN mover a los que ya tienen: se
+ * llena primero la última salida hasta `gruposPorSalida` y después se sigue cada `intervaloMin`. Sin ninguna hora,
+ * parte de `inicio` (igual que `horasDeSalida`). Devuelve la hora nueva por posición; null = conserva la suya.
+ */
+export function horasParaLosSinHora(
+  horas: ReadonlyArray<string | null>, inicio: string, intervaloMin: number, gruposPorSalida: number,
+): (string | null)[] {
+  const porSalida = Math.max(1, Math.floor(gruposPorSalida) || 1)
+  const aMin = (h: string) => { const [a, b] = h.split(':').map(Number); return a * 60 + b }
+  const aHora = (t: number) => `${Math.floor(t / 60).toString().padStart(2, '0')}:${(t % 60).toString().padStart(2, '0')}`
+  const conHora = horas.filter((h): h is string => h != null)
+  let ultima: number
+  let enLaUltima: number
+  if (conHora.length === 0) { ultima = aMin(inicio); enLaUltima = 0 } else {
+    ultima = Math.max(...conHora.map(aMin))
+    enLaUltima = conHora.filter((h) => aMin(h) === ultima).length
+  }
+  return horas.map((h) => {
+    if (h != null) return null
+    if (enLaUltima >= porSalida) { ultima += intervaloMin; enLaUltima = 0 }
+    enLaUltima++
+    return aHora(ultima)
+  })
+}
+
 /** Hora de salida de un grupo (`tournament_groups.tee_time`); null = sin hora asignada. */
 type HoraDeSalida = string | null | undefined
 
@@ -80,7 +106,8 @@ export function mismaSalida(a: HoraDeSalida, b: HoraDeSalida): boolean {
 
 /**
  * ¿La cuenta `userId` juega en este grupo o en uno de su misma salida (`mismaSalida`)? Es quien puede anotarlo sin
- * ser el organizador. FUENTE ÚNICA: la usan el inicio (`motivoAnotadores`) y el cambio de jugadores del panel.
+ * ser el organizador. FUENTE ÚNICA del inicio (`motivoAnotadores`); el panel usa la misma regla vía `mismaSalida`
+ * (`anotadoresPorSalida`, `candidatosAAnotar`).
  */
 export function cuentaSaleConElGrupo<G extends { tee_time?: HoraDeSalida; players: ReadonlyArray<{ player_id: string }> }>(
   grupo: G,

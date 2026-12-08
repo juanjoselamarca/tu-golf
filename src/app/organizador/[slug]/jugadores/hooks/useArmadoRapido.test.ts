@@ -10,7 +10,7 @@ vi.mock('@/lib/supabase', () => ({ createClient: () => ({}) }))
 const captureError = vi.fn()
 vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => captureError(...a) }))
 
-type Fila = { id: string; name: string; tee_time: string | null; sort_order: number; ronda_libre_id: null; anotador_user_id: string | null; tournament_group_players: Array<{ id: string; player_id: string }> }
+type Fila = { id: string; name: string; tee_time: string | null; sort_order: number; ronda_libre_id: null; anotador_user_id: string | null; handicap_comite?: number | null; tournament_group_players: Array<{ id: string; player_id: string }> }
 let filas: Fila[] = []
 const db = {
   createGroups: vi.fn(async (_s: unknown, inputs: Array<{ name: string }>) => inputs.map((i) => `nuevo-${i.name}`)),
@@ -22,6 +22,7 @@ const db = {
     for (const c of cambios) for (const g of filas) for (const f of g.tournament_group_players) if (f.id === c.filaId) f.player_id = c.playerId
   }),
   setGroupsAnotador: vi.fn(async () => {}),
+  limpiarHandicapDelComite: vi.fn(async () => {}),
 }
 vi.mock('@/lib/data/tournaments/groups', () => ({
   listGroups: vi.fn(async () => filas),
@@ -31,6 +32,7 @@ vi.mock('@/lib/data/tournaments/groups', () => ({
   escribirHorasDeSalida: (...a: unknown[]) => (db.escribirHorasDeSalida as (...x: unknown[]) => unknown)(...a),
   reemplazarJugadoresEnGrupos: (...a: unknown[]) => (db.reemplazarJugadoresEnGrupos as (...x: unknown[]) => unknown)(...a),
   setGroupsAnotador: (...a: unknown[]) => (db.setGroupsAnotador as (...x: unknown[]) => unknown)(...a),
+  limpiarHandicapDelComite: (...a: unknown[]) => (db.limpiarHandicapDelComite as (...x: unknown[]) => unknown)(...a),
 }))
 
 import { useArmadoRapido } from './useArmadoRapido'
@@ -40,8 +42,8 @@ const p = (id: string, cat: string, hcp: number | null, user: string | null = `u
   ({ id, status: 'approved', category_id: cat, handicap_at_registration: hcp, user_id: user ?? undefined, player_name: null, profiles: { name: `Nombre ${id}`, indice: null } })
 const players = [p('j1', 'cat-j', 5), p('j2', 'cat-j', 20), p('s1', 'cat-s', 8), p('s2', 'cat-s', 3, null)] as never[]
 const fetchGroups = vi.fn(async () => {})
-const montar = () => renderHook(() => useArmadoRapido({
-  tournament: { id: 't1', date_start: '2026-12-10', organizer_id: 'org' } as never, players, lados, gruposFijos: false, fetchGroups,
+const montar = (ps: never[] = players) => renderHook(() => useArmadoRapido({
+  tournament: { id: 't1', date_start: '2026-12-10', organizer_id: 'org', hcp_calc_mode: 'whs' } as never, players: ps, lados, gruposFijos: false, fetchGroups,
   horario: { inicio: '08:00', intervalo: 10, porSalida: 2 },
 }))
 
@@ -79,6 +81,19 @@ describe('useArmadoRapido · Armar matches', () => {
     expect(showError).toHaveBeenCalledWith('No se armaron los matches', expect.any(String))
     expect(captureError).toHaveBeenCalled()
     expect(fetchGroups).toHaveBeenCalled()
+  })
+
+  it('llegan tarde y se toca «Armar»: los matches que ya tenían hora la conservan; solo el nuevo recibe una', async () => {
+    filas = [{ id: 'm1', name: 'Match 1', tee_time: '2026-12-10T11:00:00.000Z', sort_order: 0, ronda_libre_id: null, anotador_user_id: null, tournament_group_players: [{ id: 'f1', player_id: 'j1' }, { id: 'f2', player_id: 's2' }] }]
+    db.createGroups.mockImplementationOnce(async (_s: unknown, inputs: Array<{ name: string }>) => {
+      for (const i of inputs) filas.push({ id: `nuevo-${i.name}`, name: i.name, tee_time: null, sort_order: 1, ronda_libre_id: null, anotador_user_id: null, tournament_group_players: [] })
+      return inputs.map((i) => `nuevo-${i.name}`)
+    })
+    const h = montar()
+    await act(async () => { await h.result.current.armarMatches() })
+    expect(db.escribirHorasDeSalida).toHaveBeenCalledTimes(1)
+    // Match 1 no se toca; el nuevo completa la salida de las 08:00 (2 por salida).
+    expect(db.escribirHorasDeSalida).toHaveBeenCalledWith({}, ['nuevo-Match 2'], '2026-12-10', ['08:00'])
   })
 })
 
@@ -130,6 +145,37 @@ describe('useArmadoRapido · cambiar', () => {
   })
 })
 
+describe('useArmadoRapido · cambiar (hándicap y anotador)', () => {
+  beforeEach(() => {
+    filas = [
+      { id: 'm1', name: 'Pareja 1', tee_time: null, sort_order: 0, ronda_libre_id: null, anotador_user_id: null, handicap_comite: 12, tournament_group_players: [{ id: 'f1', player_id: 'j1' }, { id: 'f2', player_id: 's1' }] },
+      { id: 'm2', name: 'Pareja 2', tee_time: null, sort_order: 1, ronda_libre_id: null, anotador_user_id: null, handicap_comite: null, tournament_group_players: [{ id: 'f3', player_id: 'j2' }, { id: 'f4', player_id: 's2' }] },
+    ]
+  })
+
+  it('cambió quién integra la pareja: borra el HCP que escribió el comité y avisa', async () => {
+    const h = montar()
+    await act(async () => { await h.result.current.cambiar('j1', 'j2', 'm2') })
+    expect(db.limpiarHandicapDelComite).toHaveBeenCalledWith({}, ['m1'])
+    expect(showWarning).toHaveBeenCalledWith('Revisa el HCP de pareja', 'Revisa el HCP de pareja de Pareja 1: cambió quién la integra.')
+  })
+
+  it('sin HCP del comité no borra nada', async () => {
+    filas[0].handicap_comite = null
+    const h = montar()
+    await act(async () => { await h.result.current.cambiar('j1', 'j2', 'm2') })
+    expect(db.limpiarHandicapDelComite).not.toHaveBeenCalled()
+  })
+
+  it('si tras el cambio nadie de la salida tiene cuenta, su anotador queda en null (no uno que ya no sale con ella)', async () => {
+    filas[0].anotador_user_id = 'u-j1'
+    const sinCuentas = [p('j1', 'cat-j', 5), p('j2', 'cat-j', 20, null), p('s1', 'cat-s', 8, null), p('s2', 'cat-s', 3, null)] as never[]
+    const h = montar(sinCuentas)
+    await act(async () => { await h.result.current.cambiar('j1', 'j2', 'm2') })
+    expect(db.setGroupsAnotador).toHaveBeenCalledWith({}, ['m1'], null)
+  })
+})
+
 describe('useArmadoRapido · pareja', () => {
   it('crea la pareja con nombre por apellido común y los dos jugadores en una escritura', async () => {
     const h = renderHook(() => useArmadoRapido({
@@ -143,5 +189,16 @@ describe('useArmadoRapido · pareja', () => {
     await act(async () => { await h.result.current.armarPareja('a', 'b') })
     expect(db.createGroups).toHaveBeenCalledWith({}, [{ tournamentId: 't1', name: 'Lamarca', teeTime: null, sortOrder: 0 }])
     expect(db.addPlayersToGroups).toHaveBeenCalledWith({}, [{ groupId: 'nuevo-Lamarca', playerId: 'a' }, { groupId: 'nuevo-Lamarca', playerId: 'b' }])
+  })
+})
+
+describe('etiquetaDelHandicap', () => {
+  it('rotula con lo que es: índice en WHS, HCP si no; el índice del perfil no se pasa por HCP', async () => {
+    const { etiquetaDelHandicap } = await import('./useArmadoRapido')
+    const con = (hcp: number | null, perfil: number | null) => ({ ...p('x', 'cat-j', hcp), profiles: { name: 'X', indice: perfil } }) as never
+    expect(etiquetaDelHandicap(con(12.4, null), 'whs')).toMatch(/^Índice 12[.,]4$/)
+    expect(etiquetaDelHandicap(con(null, 9.1), 'whs')).toMatch(/^Índice 9[.,]1$/)
+    expect(etiquetaDelHandicap(con(14, null), 'manual')).toBe('HCP 14')
+    expect(etiquetaDelHandicap(con(null, 9.1), 'manual')).toBe('Sin HCP')
   })
 })

@@ -47,7 +47,7 @@ import { EnlaceDelPanel, PasoSinContenido } from './components/PiezasDelPaso'
 import { RevisarEIniciarSheet } from './components/RevisarEIniciarSheet'
 import { errorDeLecturaDeInicio, TEXTO_TEES_SIN_LEER, useHojaDeInicio } from './hooks/useHojaDeInicio'
 import { useAnotadorDeGrupos } from './hooks/useAnotadorDeGrupos'
-import { indiceParaElCruce, useArmadoRapido } from './hooks/useArmadoRapido'
+import { etiquetaDelHandicap, useArmadoRapido } from './hooks/useArmadoRapido'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
 import { candidatosAlCambio } from './hooks/cambioDeJugadores'
 import { useHoyosDelTorneo } from './hooks/useHoyosDelTorneo'
@@ -273,7 +273,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
     copa: ladosDeCopa ? { libres: libresConEquipo, sinEquipo: libresAprobados.length - libresConEquipo, onArmar: () => void armado.armarMatches() } : null,
     parejas: armaParejas ? {
       sinPareja: libresAprobados
-        .map((p) => ({ id: p.id, nombre: nombreDelInscrito(p), indice: indiceParaElCruce(p) }))
+        .map((p) => ({ id: p.id, nombre: nombreDelInscrito(p), etiqueta: etiquetaDelHandicap(p, tournament.hcp_calc_mode) }))
         .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
       onArmar: armado.armarPareja,
     } : null,
