@@ -29,6 +29,7 @@ import { getTeeYardageColumn } from '@/lib/ronda/helpers'
 import { fetchHoyosDeLaRondaLibre } from './course-holes'
 import { conPlazoCancelable } from '@/lib/red/con-timeout'
 import { captureError } from '@/lib/error-tracking'
+import { LecturaFallidaError } from '@/lib/red/lectura-fallida'
 import { esFilaInexistente } from '@/lib/red/codigos-postgrest'
 import { fetchEquiposConAnotador, courseHandicapsDeRonda } from './ronda-libre'
 import { COLUMNA_SELLO_TARDIOS } from './anotador-de-tarjeta'
@@ -36,6 +37,7 @@ import type { LeerIndicesDePerfil } from './indices-de-perfil-lectura'
 import { crearHcpAMostrar, type HcpAMostrar } from './ronda-libre-live-api'
 import type { HoleData, RondaLibre } from '@/types/ronda'
 import { conJugadoresOrdenados } from '@/lib/ronda/orden-jugadores'
+import { fetchHoyosDelHcpVisiblePorTarjeta, hoyosDelHcpVisibleDe, type HoyosDelHcpVisible } from '@/lib/data/tournaments/hcp-visible-de-las-tarjetas'
 import type { Equipo } from '@/app/ronda-libre/[codigo]/types'
 
 type Client = Pick<SupabaseClient, 'from'>
@@ -248,12 +250,34 @@ export async function cargarHoyosDelScorer(
 export interface HandicapsDelScorer {
   /** Handicap que PUNTÚA (en una vuelta de 9, la mitad — WHS; con el % de la ronda — `hcp_pct`). */
   hcpMap: Record<string, number>
-  /** Course handicap que se MUESTRA: siempre en escala de 18 hoyos. */
+  /** Course handicap que se MUESTRA: en escala de 18 hoyos; en una copa de 9, el de los 9 que se juegan (`fetchHoyosDelHcpVisiblePorTarjeta`). */
   displayMap: Record<string, number>
   /** Jugadores sin índice declarado o legible (juegan con 0): no se muestra su HCP. */
   sinIndice: Set<string>
   /** HCP a MOSTRAR por jugador (fuente única `crearHcpAMostrar`): número, `SIN_INDICE` o `null` (no se muestra). */
   hcpAMostrar: HcpAMostrar
+  /**
+   * `false` si no se pudo leer la escala del HCP visible (`fetchHoyosDelHcpVisiblePorTarjeta`): el scorer sigue con la
+   * de 18 y la relee (score-grupo en su refresco de fondo; el individual con su propio reintento).
+   */
+  escalaDelHcpLeida: boolean
+  /**
+   * La escala no se leyó por señal (red caída o base que no contestó a tiempo: `LecturaFallidaError.deSenal`), así
+   * que releerla puede funcionar. Con una falla permanente (permisos, consulta mal armada) es `false`: releer repite
+   * el error y el scorer se queda con la de 18.
+   */
+  escalaReintentable: boolean
+}
+
+/**
+ * Esperas entre relecturas de la escala del HCP visible en el scorer individual (15, 30 y 60 s, y dos más de 60):
+ * cinco intentos y para. Pasado eso el HCP queda a 18 y la falla ya está reportada.
+ */
+export const ESPERAS_RELECTURA_ESCALA_MS: readonly number[] = [15_000, 30_000, 60_000, 60_000, 60_000]
+
+/** Espera antes de la relectura número `intento` (desde 0); `null` = no se relee más. */
+export function esperaParaReleerLaEscala(intento: number): number | null {
+  return ESPERAS_RELECTURA_ESCALA_MS[intento] ?? null
 }
 
 /**
@@ -265,14 +289,28 @@ export interface HandicapsDelScorer {
  */
 export async function resolverHandicapsDelScorer(
   supabase: SupabaseClient,
-  ronda: Pick<RondaLibre, 'course_id' | 'recorridos' | 'holes' | 'hoyo_inicio' | 'tees' | 'hcp_pct' | 'ronda_libre_jugadores'>,
+  ronda: Pick<RondaLibre, 'id' | 'course_id' | 'recorridos' | 'holes' | 'hoyo_inicio' | 'tees' | 'hcp_pct' | 'ronda_libre_jugadores'>,
   finalParTotal: number,
   /** Lector de índices (contrato de `courseHandicapsDeRonda`): sin sesión, `null`. */
   leerIndices: LeerIndicesDePerfil | null,
 ): Promise<HandicapsDelScorer> {
   // Índice y course handicap de scoring: fuente única `courseHandicapsDeRonda`
   // (la misma de la vista en vivo y del GWI). Antes el scorer tenía su propia copia.
-  const { courseHcpMap, indexByJugador, courseDataByTee, sinIndice } = await courseHandicapsDeRonda(supabase, ronda, finalParTotal, leerIndices)
+  // En paralelo, la escala del HCP visible (copa de 9 hoyos: el de los 9 que se juegan; si no, 18).
+  // Si esa lectura falla, el scorer no se queda sin abrir: sigue con 18 y lo avisa (`escalaDelHcpLeida`) para releerla.
+  let escalaDelHcpLeida = true
+  let escalaReintentable = false
+  const [{ courseHcpMap, indexByJugador, courseDataByTee, sinIndice }, escalas] = await Promise.all([
+    courseHandicapsDeRonda(supabase, ronda, finalParTotal, leerIndices),
+    fetchHoyosDelHcpVisiblePorTarjeta(supabase, [ronda], { lanzarSiFalla: true }).catch((e: unknown) => {
+      if (!(e instanceof LecturaFallidaError)) throw e
+      escalaDelHcpLeida = false
+      escalaReintentable = e.deSenal
+      void captureError(e, { context: 'data.resolverHandicapsDelScorer.escala', level: 'warning', meta: { rondaId: ronda.id } })
+      return new Map<string, HoyosDelHcpVisible>()
+    }),
+  ])
+  const hoyosDelHcpVisible = hoyosDelHcpVisibleDe(escalas, ronda.id)
   const jugadoresConIndice = ronda.ronda_libre_jugadores.map(j => ({ ...j, index: indexByJugador[j.id], playerTee: teeDelJugador(j, ronda) }))
 
   const hcpMap: Record<string, number> = {}
@@ -289,11 +327,12 @@ export async function resolverHandicapsDelScorer(
         tee: j.playerTee,
         finalParTotal,
         tieneRecorridos: !!(ronda.recorridos as string[] | null)?.length,
+        hoyosDelHcpVisible,
       },
       courseDataFullByTee,
     )
   }
-  return { hcpMap, displayMap, sinIndice, hcpAMostrar: crearHcpAMostrar(ronda.ronda_libre_jugadores, displayMap, [...sinIndice], leerIndices ? 'todos' : new Set()) }
+  return { hcpMap, displayMap, sinIndice, hcpAMostrar: crearHcpAMostrar(ronda.ronda_libre_jugadores, displayMap, [...sinIndice], leerIndices ? 'todos' : new Set()), escalaDelHcpLeida, escalaReintentable }
 }
 
 /**

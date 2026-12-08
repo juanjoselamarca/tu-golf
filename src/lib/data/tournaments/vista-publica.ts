@@ -354,5 +354,6 @@ export function handicapsVisiblesParaElVisor(
     handicapPorJugador: solo(h.handicapPorJugador),
     handicapPorEquipo: {},
     handicapJuegoPorEquipo: {},
+    escalaDelHcpSinLeer: h.escalaDelHcpSinLeer,
   }
 }

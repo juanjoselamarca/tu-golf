@@ -25,13 +25,13 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   parDeLaRondaDelTorneo,
   resolverCourseData,
-  resolverCourseHandicapDisplay,
   resolverHandicapDisplayDeRonda,
   type CourseData,
 } from '@/golf/core/course-handicap'
 import { hoyosDeLaVuelta } from '@/golf/courses/vueltas'
 import { roundDiffersFromBase, type RoundPlayConfig } from '@/golf/tournament-rounds'
 import { fetchAllRoundPlayConfigs, type TournamentForRounds } from './rounds'
+import { fetchHoyosDelHcpVisiblePorTarjeta, hoyosDelHcpVisibleDe } from './hcp-visible-de-las-tarjetas'
 import { COURSE_VARIANT_COLUMNS, getTeesWithGenderVariants } from '../course-tees'
 import { JUGADOR_EN_TABLA_STATUSES, JUGADOR_FUERA_STATUSES } from '@/golf/tournament-status'
 import { HCP_PCT_DEFAULT, hcpPctDeRonda, hcpPctEfectivo, resolverHandicapDeJuego } from '@/golf/core/playing-handicap'
@@ -450,12 +450,16 @@ export async function fetchRondaLibreJugadores(
  * board público recibía 0 filas → índice 0 → el neto publicado como gross. El
  * caller de servidor inyecta `indicesDePerfil` (`@/lib/data/indices-de-perfil`);
  * se inyecta y no se importa porque este módulo también viaja al navegador.
+ *
+ * `escalaObligatoria` (por defecto `true`): si no se puede leer la escala del HCP visible, lanza. Con `false` (la ficha
+ * de una copa, que solo usa las tarjetas para el pie de WD/DQ) cae a 18, lo reporta y la página no se cae por eso.
  */
 export async function fetchRondaLibreJugadoresConCourseHcp(
   supabase: Client,
   rondaIds: string[],
   parTotal: number,
   leerIndices: LeerIndicesDePerfil,
+  { escalaObligatoria = true }: { escalaObligatoria?: boolean } = {},
 ): Promise<DBRondaLibreJugador[]> {
   const jugadores = await fetchRondaLibreJugadores(supabase, rondaIds)
   if (jugadores.length === 0) return jugadores
@@ -468,6 +472,14 @@ export async function fetchRondaLibreJugadoresConCourseHcp(
     .in('id', rondaIds)
   if (rondasErr) throw rondasErr
   const rondaById = new Map((rondas ?? []).map((r) => [r.id as string, r]))
+
+  // Escala del HCP visible por tarjeta: en una copa de 9 hoyos, el de los 9 que se juegan (`handicap_display`). Si no
+  // se puede leer, lanza (como las rondas, arriba): el board nunca publica el de 18 como si fuera el de la copa.
+  const escalas = await fetchHoyosDelHcpVisiblePorTarjeta(
+    supabase as unknown as SupabaseClient,
+    (rondas ?? []).map((r) => ({ id: r.id as string, holes: (r.holes as number | null) ?? null })),
+    { lanzarSiFalla: escalaObligatoria },
+  )
 
   // Índice WHS vivo: fallback SÓLO cuando la tarjeta no trae handicap (la tarjeta manda).
   const indiceByUser = await leerIndices(
@@ -487,12 +499,9 @@ export async function fetchRondaLibreJugadoresConCourseHcp(
     // saber si la vuelta es de 9 hoyos incluso cuando no hay cancha vinculada.
     const holesN = (ronda?.holes as number | null) ?? 18
     let courseData: CourseData | null = null
-    // Sin cancha vinculada el número a mostrar es el índice entero, aunque la
-    // vuelta sea de 9. Se deriva de la fuente única, no a mano.
-    let handicapDisplay = resolverCourseHandicapDisplay(index, null, null)
+    const tee = (j.tees || (ronda?.tees as string | null) || 'azul').toLowerCase()
+    const recorridos = (ronda?.recorridos as string[] | null) ?? null
     if (courseId) {
-      const recorridos = (ronda?.recorridos as string[] | null) ?? null
-      const tee = (j.tees || (ronda?.tees as string | null) || 'azul').toLowerCase()
       // 9 hoyos por el 10: ratings y par de la vuelta (la clave lo distingue de la ida).
       const hoyoInicio = (ronda?.hoyo_inicio as number | null) ?? 1
       const key = `${courseId}|${tee}|${holesN}|${hoyoInicio}`
@@ -503,24 +512,25 @@ export async function fetchRondaLibreJugadoresConCourseHcp(
         )
       }
       courseData = cache.get(key) ?? null
-
-      // El HCP a MOSTRAR sale de la fuente única que usan las tres pantallas de
-      // ronda libre. Acá corre server-side, así que se le inyecta el loader con
-      // el cliente del request en vez del cliente browser.
-      handicapDisplay = await resolverHandicapDisplayDeRonda(
-        index,
-        courseData,
-        {
-          courseId,
-          tee,
-          finalParTotal: parTotal,
-          tieneRecorridos: !!recorridos?.length,
-        },
-        cache,
-        (cid, t, holes, par) =>
-          resolverCourseData(supabase as unknown as SupabaseClient, cid!, t, holes, par, null),
-      )
     }
+    // El HCP a MOSTRAR sale de la fuente única que usan las tres pantallas de
+    // ronda libre, también sin cancha vinculada (índice entero; en una copa de 9,
+    // el de 9 del camino seguro, el mismo con el que puntúa). Acá corre
+    // server-side, así que se le inyecta el loader con el cliente del request.
+    const handicapDisplay = await resolverHandicapDisplayDeRonda(
+      index,
+      courseData,
+      {
+        courseId,
+        tee,
+        finalParTotal: parTotal,
+        tieneRecorridos: !!recorridos?.length,
+        hoyosDelHcpVisible: hoyosDelHcpVisibleDe(escalas, j.ronda_id),
+      },
+      cache,
+      (cid, t, holes, par) =>
+        resolverCourseData(supabase as unknown as SupabaseClient, cid!, t, holes, par, null),
+    )
     out.push({
       ...j,
       handicap_index: index,

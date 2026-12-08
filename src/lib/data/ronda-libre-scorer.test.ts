@@ -11,6 +11,7 @@ import {
   resolverHandicapsDelScorer,
   fetchEquiposDelScorer,
   tarjetasDesdeLaRonda,
+  esperaParaReleerLaEscala,
 } from './ronda-libre-scorer'
 import { leerIndicesDelCliente } from './indices-de-perfil-lectura'
 import { ANON_COLUMN_SELECT } from '@/__tests__/helpers/migration-sql'
@@ -201,6 +202,42 @@ describe('resolverHandicapsDelScorer', () => {
     const { resolverCourseData } = await import('@/golf/core/course-handicap')
     const tees = (resolverCourseData as unknown as { mock: { calls: unknown[][] } }).mock.calls.map(c => c[2])
     expect(new Set(tees)).toEqual(new Set(['blanco', 'azul']))
+  })
+
+  // Fable #1031 P1-B: el scorer de una copa de 9 no se queda sin abrir si no puede leer el torneo de la tarjeta: sigue
+  // con la escala de 18 y lo avisa (`escalaDelHcpLeida: false`) para releerla; con la lectura bien, la de 9.
+  it('copa de 9: escala leída → 9 y escalaDelHcpLeida; lectura caída → 18, escalaDelHcpLeida false y se reporta', async () => {
+    const { resolverHandicapDisplayDeRonda } = await import('@/golf/core/course-handicap')
+    const escalaPedida = () => vi.mocked(resolverHandicapDisplayDeRonda).mock.calls.map(c => c[2].hoyosDelHcpVisible)
+    const nueve = { ...ronda, id: 'r1', holes: 9, ronda_libre_jugadores: [
+      { id: 'a', nombre: 'A', user_id: null, handicap_de_inscripcion: false, scores: {}, handicap: 12.7, tees: null },
+    ] }
+    const RYDER = { hole_count: 9, formato_juego: 'match_play', format: 'match_play', hoyo_inicio: 1 }
+
+    vi.mocked(resolverHandicapDisplayDeRonda).mockClear()
+    const bien = await resolverHandicapsDelScorer(fakeSupabase({ tournament_groups: { data: [{ ronda_libre_id: 'r1', tournaments: RYDER }] } }) as never, nueve as never, 36, null)
+    expect(bien.escalaDelHcpLeida).toBe(true)
+    expect(escalaPedida()).toEqual([9])
+
+    vi.mocked(resolverHandicapDisplayDeRonda).mockClear()
+    captureError.mockClear()
+    const caida = await resolverHandicapsDelScorer(fakeSupabase({ tournament_groups: { data: null, error: { code: '57014', message: 'timeout' } } }) as never, nueve as never, 36, null)
+    expect(caida.escalaDelHcpLeida).toBe(false)
+    expect(caida.escalaReintentable).toBe(true) // timeout de la base: releer puede funcionar
+    expect(escalaPedida()).toEqual([18])
+    expect(caida.hcpMap).toEqual(bien.hcpMap) // lo que puntúa no depende de la escala visible
+    expect(captureError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'data.resolverHandicapsDelScorer.escala' }))
+    expect(bien.escalaReintentable).toBe(false)
+
+    // Falla permanente (permisos): releer repite el error, así que el scorer no reintenta.
+    const permanente = await resolverHandicapsDelScorer(fakeSupabase({ tournament_groups: { data: null, error: { code: '42501', message: 'permission denied' } } }) as never, nueve as never, 36, null)
+    expect(permanente.escalaDelHcpLeida).toBe(false)
+    expect(permanente.escalaReintentable).toBe(false)
+  })
+
+  // Fable #1031 vuelta 2, P2-1: la relectura de la escala tiene espera creciente y tope (antes era cada 4 s sin fin).
+  it('esperaParaReleerLaEscala: 15, 30 y 60 s, cinco intentos y para', () => {
+    expect([0, 1, 2, 3, 4, 5].map(esperaParaReleerLaEscala)).toEqual([15_000, 30_000, 60_000, 60_000, 60_000, null])
   })
 })
 

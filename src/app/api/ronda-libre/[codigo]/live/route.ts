@@ -44,7 +44,7 @@ export async function GET(req: Request, props: { params: Promise<{ codigo: strin
       // visor nuevo no debe ver ~40 s el neto por SI de una copa en juego; el próximo poll reintenta contra la base.
       return NextResponse.json(
         { ronda, parMap, siMap, courseHcpMap, courseHcpCompletoMap, displayHcpMap, sinIndice, equipos, vista, torneo: res.torneo },
-        { headers: res.torneo === undefined ? HEADERS_PRIVADO_NO_STORE : HEADERS_EN_VIVO_CDN },
+        { headers: res.torneo === undefined || res.escalaDelHcpSinLeer ? HEADERS_PRIVADO_NO_STORE : HEADERS_EN_VIVO_CDN },
       )
     }
     if (res.status === 'not_found') {

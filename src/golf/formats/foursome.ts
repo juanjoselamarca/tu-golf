@@ -67,7 +67,8 @@ export interface FoursomeHoleDetail {
 export interface FoursomeTeamResult {
   teamId: string
   teamNombre: string
-  teamHandicap: number
+  /** Hándicap guardado del equipo (se MUESTRA); `null` sin número, nunca un 0 inventado (como `ScrambleTeamResult`). */
+  teamHandicap: number | null
   nombreA: string
   nombreB: string
   holes: FoursomeHoleDetail[]
@@ -111,7 +112,7 @@ export function calcularFoursome(
   holes: Array<{ numero: number; par: number; stroke_index: number }>,
   parTotal: number
 ): FoursomeTeamResult {
-  const teamHandicap = team.teamHandicap ?? 0
+  const teamHandicap = team.teamHandicap ?? null
   const sortedHoles = [...holes].sort((a, b) => a.numero - b.numero)
   // El que reparte golpes está en la escala de los hoyos jugados; el mostrado
   // (result.teamHandicap) es el completo (18h).

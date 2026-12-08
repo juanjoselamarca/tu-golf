@@ -53,6 +53,15 @@ describe('TeamLeaderboard — tablero neto de parejas (diseño v26 · 11)', () =
     expect(screen.queryByTestId('tarjeta-del-equipo')).toBeNull()
   })
 
+  // Fable #1031 P1-C: sin número guardado la tarjeta decía «HCP 0».
+  it('un equipo sin hándicap guardado muestra «HCP —», nunca «HCP 0»', () => {
+    render(<TeamLeaderboard holeCount={9} formato="scramble" teams={[{ ...lider, hcp_equipo: null }]} />)
+    fireEvent.click(screen.getAllByRole('button')[0])
+    const tarjeta = within(screen.getByTestId('tarjeta-del-equipo'))
+    expect(tarjeta.getByText(/HCP — · neto/)).toBeTruthy()
+    expect(tarjeta.queryByText(/HCP 0/)).toBeNull()
+  })
+
   it('un equipo con handicap plus lo muestra con «+», nunca en negativo', () => {
     render(<TeamLeaderboard holeCount={9} formato="scramble" teams={[{ ...lider, hcp_equipo: -1 }]} />)
     fireEvent.click(screen.getAllByRole('button')[0])

@@ -27,6 +27,11 @@ describe('scrambleResultsToLiveTeams', () => {
     expect(t.hcp_equipo).toBe(6)
     expect(t.hoyos).toEqual([{ numero: 1, par: 4, gross: 4 }, { numero: 2, par: 4, gross: 5 }])
   })
+  // Fable #1031 P1-C: un equipo sin número guardado llegaba al board como «HCP 0».
+  it('neto: un equipo sin hándicap guardado viaja con hcp_equipo null, nunca 0', () => {
+    const [t] = scrambleResultsToLiveTeams([{ ...result, teamHandicap: null }], { a: ['Juan', 'Pedro'] }, 'neto')
+    expect(t.hcp_equipo).toBeNull()
+  })
   it('bruto: sin handicap del equipo (ni la clave)', () => {
     const [t] = scrambleResultsToLiveTeams([result], { a: ['Juan', 'Pedro'] }, 'gross')
     expect(t.modo).toBe('gross')

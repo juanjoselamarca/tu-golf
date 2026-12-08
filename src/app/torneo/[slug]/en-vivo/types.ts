@@ -47,8 +47,11 @@ export interface LiveTeam {
   /** Bruto del equipo (público siempre): la columna GROSS del tablero neto. */
   gross_total?: number
   gross_vs_par?: number
-  /** Handicap del equipo: SOLO en modo neto (la vista bruta no lleva handicap ni neto, decisión 08-oct). */
-  hcp_equipo?: number
+  /**
+   * Handicap del equipo: SOLO en modo neto (la vista bruta no lleva handicap ni neto, decisión 08-oct). `null` = el
+   * equipo no tiene número guardado: se muestra «HCP —», nunca «HCP 0».
+   */
+  hcp_equipo?: number | null
   /** Hoyo a hoyo del equipo para su tarjeta: número, par y golpes brutos (null = sin jugar). */
   hoyos?: Array<{ numero: number; par: number; gross: number | null }>
 }

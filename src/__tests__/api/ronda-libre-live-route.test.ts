@@ -104,11 +104,13 @@ describe('GET /api/ronda-libre/[codigo]/live', () => {
     expect(json.torneo).toEqual({ formato: 'scramble', estado: 'in_progress', hoyos: 9 })
   })
 
-  it('ronda libre suelta con forma de copa (scramble neto de 9, sin inscripción): no consulta torneos', async () => {
+  it('ronda libre suelta con forma de copa (scramble neto de 9, sin inscripción): no lee el torneo para el neto', async () => {
     tablasAnon = { rondas_libres: { data: { ...RONDA, holes: 9, hoyo_inicio: 10, formato_juego: 'scramble' } } }
     const res = await pedir()
     expect(res.status).toBe(200)
-    expect(consultasAnon).not.toContain('tournament_groups')
+    // Una sola consulta a los grupos: la escala del HCP visible, que pregunta por toda ronda de 9 (mismo predicado que el
+    // scorer y el board, #1031). La del torneo para el neto sigue limitada a las tarjetas de inscripción.
+    expect(consultasAnon.filter((t) => t === 'tournament_groups')).toHaveLength(1)
     expect(JSON.parse(await res.text()).torneo).toBeNull()
   })
 
@@ -124,6 +126,19 @@ describe('GET /api/ronda-libre/[codigo]/live', () => {
     expect(res.headers.get('Cache-Control')).toBe('private, no-store')
     expect(res.headers.get('Vercel-CDN-Cache-Control')).toBeNull()
     expect(captureError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'data.cargarRondaLibreEnVivo.torneo', level: 'error' }))
+  })
+
+  // Fable #1031: la Ryder (match play de 9) no lee el torneo para el neto, pero sí la escala del HCP visible. Si esa
+  // lectura falla de forma permanente, 200 con el HCP a 18 y SIN CDN (un visor nuevo no queda ~40 s con el de 18).
+  it('tarjeta de match play de 9 con la escala del HCP sin leer (42501): 200 y sin CDN', async () => {
+    tablasAnon = {
+      rondas_libres: { data: { ...TARJETA_DE_COPA, id: 'r-escala-1', formato_juego: 'match_play', hoyo_inicio: 1 } },
+      tournament_groups: { data: null, error: { code: '42501' } },
+    }
+    const res = await pedir()
+    expect(res.status).toBe(200)
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(res.headers.get('Vercel-CDN-Cache-Control')).toBeNull()
   })
 
   it('tarjeta de copa con la lectura del torneo caída: avisa UNA vez por tarjeta, no en cada poll', async () => {
