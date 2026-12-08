@@ -2,16 +2,19 @@ import { describe, expect, it } from 'vitest'
 import { footerVisible } from './GlobalFooter'
 
 describe('footerVisible', () => {
-  it('no va en los scorers (pantalla entera en la cancha)', () => {
-    expect(footerVisible('/ronda-libre/2T2C4B/score-grupo')).toBe(false)
-    expect(footerVisible('/ronda-libre/2T2C4B/score')).toBe(false)
-    expect(footerVisible('/torneo/copa-leones/score')).toBe(false)
-    expect(footerVisible('/coach/sesion/abc')).toBe(false)
+  it('shows on the public entry and legal pages', () => {
+    for (const path of ['/', '/login', '/register', '/register/', '/recuperar', '/terminos', '/privacidad', '/reembolsos']) {
+      expect(footerVisible(path), path).toBe(true)
+    }
   })
-  it('sí va en la vista pública, el leaderboard y el resto', () => {
-    expect(footerVisible('/ronda-libre/2T2C4B')).toBe(true)
-    expect(footerVisible('/torneo/copa-leones/leaderboard')).toBe(true)
-    expect(footerVisible('/ronda-libre/nueva')).toBe(true)
-    expect(footerVisible('/')).toBe(true)
+
+  it('hides inside the app, the scorers and the coach chat included', () => {
+    for (const path of [
+      '/dashboard', '/perfil', '/en-vivo', '/planes', '/coach/sesion/abc',
+      '/torneo/copa-leones/leaderboard', '/torneo/copa-leones/score',
+      '/ronda-libre/2T2C4B', '/ronda-libre/2T2C4B/score-grupo', '/login-extra',
+    ]) {
+      expect(footerVisible(path), path).toBe(false)
+    }
   })
 })

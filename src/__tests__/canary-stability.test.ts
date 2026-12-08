@@ -12,6 +12,7 @@
 import { describe, it, expect } from 'vitest'
 import * as fs from 'fs'
 import * as path from 'path'
+import { footerVisible } from '../components/GlobalFooter'
 
 const SRC = path.resolve(__dirname, '..')
 
@@ -209,13 +210,11 @@ describe('Canario tAIger+: chat coach (fixes 2026-05-06)', () => {
   })
 
   it('GlobalFooter oculta el footer global en /coach/sesion/*', () => {
-    const footer = readFile('components/GlobalFooter.tsx')
     expect(
-      footer.includes("'/coach/sesion'") || footer.includes('"/coach/sesion"'),
-      'GlobalFooter debe contener `/coach/sesion` en sus prefijos ocultos. ' +
-      'Sin esto el footer aparece debajo del input bar del chat en mobile ' +
+      footerVisible('/coach/sesion/abc'),
+      'Con el footer en /coach/sesion aparece debajo del input bar del chat en mobile ' +
       '(barra de "Escribe tu mensaje" queda flotando incómoda).',
-    ).toBe(true)
+    ).toBe(false)
   })
 
   // Tras el refactor PR1 (18-jun), la lógica del chat se extrajo de page.tsx a
