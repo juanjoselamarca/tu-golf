@@ -8,6 +8,7 @@ import { fetchJsonConPlazo } from '@/lib/red/fetch-json-con-plazo'
 import { PLAZO_DOS_FORMATOS_MS } from '@/lib/red/plazos'
 import { captureError } from '@/lib/error-tracking'
 import { cuerpoParaUnir, rutaApiDosFormatos } from '@/lib/dos-formatos-cliente'
+import { MAX_TOURNAMENT_ADMINS } from '@/golf/torneo/permissions'
 import type { RespuestaDosFormatos, TorneoVinculable, VinculoDelPanel } from '@/lib/data/torneos-dos-formatos'
 
 /** Mensaje para el organizador según el error del servidor. Sin voseo. */
@@ -16,6 +17,7 @@ export function mensajeDelError(codigo: string | undefined): string {
     case 'ya_vinculado': return 'Ese torneo ya se juega junto a otro. Desvincúlalo primero.'
     case 'torneo_ajeno':
     case 'forbidden': return 'Solo puedes vincular torneos que organizas.'
+    case 'tope_admins': return `Juntos, los dos torneos tendrían más de ${MAX_TOURNAMENT_ADMINS} administradores contando al dueño.`
     case 'no_disponible': return 'Esta función todavía no está activa. Prueba más tarde.'
     case 'rate_limited': return 'Demasiados cambios seguidos. Espera unos minutos.'
     case 'invalid_body': return 'Revisa el nombre del evento (máximo 80 caracteres).'
