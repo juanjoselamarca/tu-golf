@@ -38,7 +38,7 @@ export function PushPermissionPrompt() {
     if (getPermissionState() === 'denied') return
     if (wasDismissed()) return
     // Small delay so the scorer loads first; never stack behind another modal
-    // (e.g. the "No molestar" sheet): wait until it closes.
+    // (any modal sheet): wait until it closes.
     let t: ReturnType<typeof setTimeout>
     const intentar = (ms: number) => {
       t = setTimeout(() => {

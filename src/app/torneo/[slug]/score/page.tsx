@@ -44,12 +44,8 @@ import { getGuestId, getGuestToken } from '@/lib/guest-session'
 import { fetchMiJugadorInvitado } from '@/lib/data/tournaments/guest-player'
 
 import type { CourseHole } from '@/golf/leaderboard/types'
-import { registerUrl } from '@/lib/auth/login-url'
-import { Portal, Z_OVERLAY } from '@/components/ui/Portal'
-import { AvisoNoMolestar } from '@/components/ronda/AvisoNoMolestar'
 import { CompartirEnJuego } from '@/components/ronda/CompartirEnJuego'
 import { enlacesDeTorneo } from '@/components/ronda/OpcionesParaCompartir'
-import { claveAvisoTorneo } from '@/hooks/ronda/useAvisoNoMolestar'
 
 type Player = ScoringPlayer
 
@@ -78,7 +74,6 @@ export default function PlayerScoringPage() {
   const [loadError,     setLoadError]     = useState(false)
   const [loadNonce,     setLoadNonce]     = useState(0)
   // Modal de registro post-ronda para invitados
-  const [showRegisterModal, setShowRegisterModal] = useState(false)
 
   // Guest session info (read once on mount)
   const guestId = useMemo(() => getGuestId(), [])
@@ -96,7 +91,6 @@ export default function PlayerScoringPage() {
     accesoRecuperadoRef.current(token)
   }, [])
   const recuperacionInvitado = useRecuperarAccesoInvitado({ slug, onToken: onTokenRecuperado })
-  const isGuest = !!guestId && !!guestTokenValue
 
   const selectedPlayerEarly = players.find(p => p.id === selectedId)
   // La ronda ACTIVA del jugador y la cancha en que SE JUEGA (multi-ronda: la
@@ -173,7 +167,6 @@ export default function PlayerScoringPage() {
     guestId, guestToken: guestTokenValue,
     onRondaCerrada: () => { void reloadRoster() },
     onTorneoPorGrupos: () => router.replace(`/torneo/${slug}`),
-    onInvitadoCompleto: () => setShowRegisterModal(true),
   })
   useEffect(() => { accesoRecuperadoRef.current = accesoRecuperado }, [accesoRecuperado])
 
@@ -526,69 +519,6 @@ export default function PlayerScoringPage() {
           </>
         )}
       </div>
-
-      {/* Aviso "No molestar": una vez por ronda del torneo, cuando la tarjeta ya acepta golpes. */}
-      <AvisoNoMolestar claveRonda={selectedPlayer && rondaCtx && !sinTarjeta && !rondaCerrada && !sinScores ? claveAvisoTorneo(ronda.round?.id) : null} />
-
-      {/* Modal de registro post-ronda para invitados */}
-      {showRegisterModal && isGuest && (
-        <Portal>
-          <div style={{
-            position: 'fixed', inset: 0, zIndex: Z_OVERLAY,
-            background: 'rgba(0,0,0,0.7)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            padding: '20px',
-          }}>
-            <div style={{
-              background: 'var(--bg)', borderRadius: '16px', padding: '32px 24px',
-              maxWidth: '380px', width: '100%', textAlign: 'center',
-              border: '1px solid var(--surface-border)',
-            }}>
-              <div style={{
-                width: '56px', height: '56px', borderRadius: '50%',
-                background: 'rgba(196,153,42,0.15)', border: '1.5px solid rgba(196,153,42,0.3)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                margin: '0 auto 16px', fontSize: '24px',
-              }}>
-                ⛳
-              </div>
-              <h2 style={{
-                fontFamily: '"Playfair Display", serif', fontSize: '22px',
-                color: 'var(--text)', fontWeight: 700, margin: '0 0 8px',
-              }}>
-                ¡Ronda completa!
-              </h2>
-              <p style={{ fontSize: '14px', color: 'var(--text-2)', margin: '0 0 24px', lineHeight: '1.5' }}>
-                Crea tu cuenta gratis para guardar tu historial, seguir tu handicap y activar tu coach de golf con IA.
-              </p>
-              <Link
-                href={registerUrl(`/torneo/${slug}`)}
-                style={{
-                  display: 'block', width: '100%', padding: '14px',
-                  background: '#c4992a', color: 'var(--brand-dark)',
-                  fontWeight: 700, fontSize: '15px', borderRadius: '10px',
-                  textDecoration: 'none', textAlign: 'center',
-                  marginBottom: '12px',
-                }}
-              >
-                Crear cuenta gratis
-              </Link>
-              <button
-                type="button"
-                onClick={() => setShowRegisterModal(false)}
-                style={{
-                  background: 'none', border: 'none',
-                  color: 'var(--text-2)', fontSize: '13px',
-                  cursor: 'pointer', textDecoration: 'underline',
-                  textUnderlineOffset: '3px',
-                }}
-              >
-                No, gracias — ver resultados
-              </button>
-            </div>
-          </div>
-        </Portal>
-      )}
     </div>
   )
 }

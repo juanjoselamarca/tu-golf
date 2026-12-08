@@ -8,7 +8,6 @@ import {
   getTestUserId,
   sinError,
 } from './helpers/ronda-fixture'
-import { marcarAvisoNoMolestarVisto } from './helpers/aviso-no-molestar'
 import {
   clienteConSesion,
   clienteDelUsuarioE2E,
@@ -116,7 +115,6 @@ test.describe('Scramble rápido — un celular por equipo', () => {
     expect(await golpeDelEquipo(id, 'Las Águilas', 9)).toBeNull()
     expect(await golpeDelEquipo(id, 'Los Cóndores', 9)).toBeNull()
 
-    await marcarAvisoNoMolestarVisto(page, codigo)
     await page.goto(`/ronda-libre/${codigo}/score-grupo`, { waitUntil: 'domcontentloaded' })
 
     // El creador anota SOLO Los Cóndores; Las Águilas va en la franja, sin − ni +.
@@ -161,7 +159,6 @@ test.describe('Scramble rápido — un celular por equipo', () => {
     const { id, codigo } = await crearScrambleDeClub(page.request, ['Los Cóndores', 'Las Águilas'])
     expect((await equiposDe(id))['Las Águilas'].anotador_user_id).toBeNull()
 
-    await marcarAvisoNoMolestarVisto(page, codigo)
     await page.goto(`/ronda-libre/${codigo}/score-grupo`, { waitUntil: 'domcontentloaded' })
 
     // Juanjo 26-nov: si cada equipo lleva su celular, el creador no anota al otro… salvo que lo pida, discreto.
@@ -213,7 +210,6 @@ test.describe('Scramble rápido — un celular por equipo', () => {
 
       await entrarComo(page, pedro!)
 
-      await marcarAvisoNoMolestarVisto(page, codigo)
       await page.goto(`/ronda-libre/${codigo}/score-grupo`, { waitUntil: 'domcontentloaded' })
 
       await expect(page.getByRole('heading', { name: 'Elige tu equipo' })).toBeVisible({ timeout: 20_000 })
@@ -296,7 +292,6 @@ test.describe('Scramble rápido — un celular por equipo', () => {
     await sinError('golpes del creador', adminClient().from('ronda_equipos').update({ scores: hasta(8) }).eq('id', equipos['Los Halcones'].id).select('id'))
     await sinError('golpes de Pedro', adminClient().from('ronda_equipos').update({ scores: hasta(6) }).eq('id', equipos['Los Zorros'].id).select('id'))
 
-    await marcarAvisoNoMolestarVisto(page, codigo)
     await page.goto(`/ronda-libre/${codigo}/score-grupo`, { waitUntil: 'domcontentloaded' })
     const terminar = page.getByRole('button', { name: 'Terminar mi equipo' })
     await expect(terminar).toBeVisible({ timeout: 20_000 })

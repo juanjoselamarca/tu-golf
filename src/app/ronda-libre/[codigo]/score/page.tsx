@@ -16,8 +16,6 @@ import { formatVsPar } from '@/golf/share/vs-par'
 import { rachaParOMejor } from '@/golf/ronda-libre/progreso-de-ronda'
 import { puedeDescartarRonda } from '@/golf/ronda-libre/permisos'
 import { PushPermissionPrompt } from '@/components/ronda/PushPermissionPrompt'
-import { AvisoNoMolestar } from '@/components/ronda/AvisoNoMolestar'
-import { claveAvisoAntesDeEmpezar, claveAvisoRondaLibre } from '@/hooks/ronda/useAvisoNoMolestar'
 import { NotifConfirmationToast } from '@/components/ronda/NotifConfirmationToast'
 import { CompartirEnJuego } from '@/components/ronda/CompartirEnJuego'
 import { enlacesDeRondaLibre } from '@/components/ronda/OpcionesParaCompartir'
@@ -310,9 +308,6 @@ function ScorePageContent() {
 
       {/* ── Push permission prompt (one-time) ── */}
       <PushPermissionPrompt />
-
-      {/* ── Aviso "No molestar" (una vez por ronda, al empezar a anotar) ── */}
-      <AvisoNoMolestar claveRonda={roundDone ? null : claveAvisoAntesDeEmpezar(claveAvisoRondaLibre(codigo), holesPlayed)} />
 
       {/* ── Notification confirmation toast (first time per session) ── */}
       {!roundDone && ronda && <NotifConfirmationToast type="player" />}

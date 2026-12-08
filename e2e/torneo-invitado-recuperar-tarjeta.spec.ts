@@ -8,7 +8,6 @@ import {
   sinError,
   sufijo,
 } from './helpers/ronda-fixture'
-import { marcarAvisoNoMolestarVistoTorneo } from './helpers/aviso-no-molestar'
 
 /**
  * «Recuperar mi tarjeta»: el invitado de un torneo cuyo token dejó de servir (secret rotado, token vencido) recupera
@@ -167,9 +166,6 @@ test.describe('Torneo: el invitado con el token roto recupera su tarjeta desde e
     playerId = filas[0].id
     roundId = filas[0].rounds[0].id
 
-    // La hoja «Activa No molestar» entra 400 ms después de abrir la tarjeta y tapa el banner: se marca vista (la hoja
-    // se prueba aparte, en ronda-scoring.spec.ts).
-    await marcarAvisoNoMolestarVistoTorneo(page, roundId)
 
     // El organizador inicia el torneo (legacy, sin grupos: status en juego y la tarjeta ya existe).
     await sinError('torneo → in_progress', adminClient().from('tournaments')

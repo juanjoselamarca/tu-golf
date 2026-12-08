@@ -5,7 +5,6 @@ import {
   getTestUserId,
 } from './helpers/ronda-fixture'
 import { registerUrl } from '../src/lib/auth/login-url'
-import { marcarAvisoNoMolestarVisto } from './helpers/aviso-no-molestar'
 
 /**
  * E2E del flujo INVITADO (Wednesday QA).
@@ -186,9 +185,6 @@ test('invitado: scorer carga y permite scorear sin auth', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', err => errors.push(err.message))
 
-  // La hoja «Activa No molestar» (#654) tapa el «+» 400 ms después de abrir el scorer; se prueba aparte en
-  // ronda-scoring.spec.ts. Acá se marca vista para probar el flujo del invitado.
-  await marcarAvisoNoMolestarVisto(page, fixture!.codigo)
 
   // Navegar al score page SIN auth
   await page.goto(`/ronda-libre/${fixture!.codigo}/score`, { waitUntil: 'networkidle' })

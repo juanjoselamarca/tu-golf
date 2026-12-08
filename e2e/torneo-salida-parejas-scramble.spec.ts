@@ -1,5 +1,4 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
-import { marcarAvisoNoMolestarVisto } from './helpers/aviso-no-molestar'
 import { adminClient, getTestUserId, sinError } from './helpers/ronda-fixture'
 import { PAR_LEONES } from './helpers/simulacion-lb/oraculo'
 import {
@@ -77,8 +76,6 @@ test('Padre-Hijo: dos parejas en una salida por el 10 — cada golpe a su pareja
 
   // Se entra por la tarjeta de la pareja B: la pantalla de la salida trae las dos.
   await page.setViewportSize({ width: 390, height: 844 })
-  await marcarAvisoNoMolestarVisto(page, tA.codigo)
-  await marcarAvisoNoMolestarVisto(page, tB.codigo)
   await page.goto(`/ronda-libre/${tB.codigo}/score-grupo`, { waitUntil: 'domcontentloaded' })
   const cardA = tarjetaDe(page, PAREJA_A)
   const cardB = tarjetaDe(page, PAREJA_B)

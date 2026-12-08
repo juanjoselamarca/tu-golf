@@ -47,7 +47,7 @@ function args(extra: Partial<UseGuardadoTorneoArgs> = {}): UseGuardadoTorneoArgs
   return {
     slug: SLUG, tournament: torneo, player: jugador, roundId: RONDA, contextoListo: true,
     hoyosRonda: hoyos, holeCount: 18, courseHcpDe: () => 0, bloqueado: false,
-    guestId: null, guestToken: null, onRondaCerrada: vi.fn(), onTorneoPorGrupos: vi.fn(), onInvitadoCompleto: vi.fn(),
+    guestId: null, guestToken: null, onRondaCerrada: vi.fn(), onTorneoPorGrupos: vi.fn(),
     ...extra,
   }
 }
@@ -165,14 +165,12 @@ describe('useGuardadoTorneo — caracterización', () => {
     await waitFor(() => expect(result.current.currentScores).toEqual({}))
   })
 
-  it('invitado: manda sus headers y al completar la tarjeta pide registrarse', async () => {
-    const onInvitadoCompleto = vi.fn()
-    const { result } = await montar({ guestId: 'g1', guestToken: 'tok', holeCount: 1, onInvitadoCompleto })
+  it('invitado: manda sus headers al guardar', async () => {
+    const { result } = await montar({ guestId: 'g1', guestToken: 'tok', holeCount: 1 })
     await act(async () => { await result.current.guardarHoyo(1, '4') })
     const headers = fetchMock.mock.calls[0][1].headers as Record<string, string>
     expect(headers['x-guest-id']).toBe('g1')
     expect(headers['x-guest-token']).toBe('tok')
-    expect(onInvitadoCompleto).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -232,14 +230,11 @@ describe('useGuardadoTorneo — 401/403 (PR #754)', () => {
 
   it('403 guest_not_owner con sesión de cuenta (guestId viejo): entra sin headers y deja de mandarlos', async () => {
     respuestas = [{ status: 403, body: { code: 'guest_not_owner' } }, { status: 200 }]
-    const onInvitadoCompleto = vi.fn()
-    const { result } = await montar({ guestId: 'g1', guestToken: 'tok', holeCount: 2, onInvitadoCompleto })
+    const { result } = await montar({ guestId: 'g1', guestToken: 'tok', holeCount: 2 })
     await act(async () => { await result.current.guardarHoyo(1, '5') })
     expect(result.current.saveStatus).toBe('saved')
     await act(async () => { await result.current.guardarHoyo(2, '4') })
     expect(conHeadersInvitado).toEqual([true, false, false])
-    // No es invitado: no se le ofrece registrarse al completar.
-    expect(onInvitadoCompleto).not.toHaveBeenCalled()
   })
 
   it('403 player_withdrawn: aviso de retirado, sin reinscripción', async () => {
