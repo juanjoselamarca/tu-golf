@@ -4,7 +4,7 @@
 // casillas y una `FilaDeInscrito` por jugador. Con muchos inscritos aparece el buscador; con retirados o
 // descalificados, el filtro por estado.
 
-import { aclaracionDeLaEscala } from '@/golf/torneo/hcp-visible-del-torneo'
+import { aclaracionDelHcpDelJugador } from '@/golf/torneo/hcp-visible-del-torneo'
 import { useMemo, useState } from 'react'
 import { Users } from '@/components/icons'
 import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
@@ -30,7 +30,8 @@ const FILTROS: { value: FiltroDeEstado; label: string }[] = [
 const rotuloColumna = { width: 56, textAlign: 'center', fontSize: 14, color: 'var(--text-2)', fontWeight: 500 } as const
 
 export function ListaDeInscritos({ players, contexto }: { players: Player[]; contexto: ContextoDeFila }) {
-  const escala9 = aclaracionDeLaEscala(contexto.torneoHcp.escala.hoyos)
+  // «9 hoyos» solo en WHS: sin WHS el HCP del inscrito no está en ninguna escala de 9 (`aclaracionDelHcpDelJugador`).
+  const escala9 = aclaracionDelHcpDelJugador(contexto.torneoHcp.escala.hoyos, contexto.hcpCalcMode)
   const [busqueda, setBusqueda] = useState('')
   const [filtro, setFiltro] = useState<FiltroDeEstado>('all')
   const editor = contexto.editor
@@ -103,7 +104,7 @@ export function ListaDeInscritos({ players, contexto }: { players: Player[]; con
               <span key={r} style={rotuloColumna}>
                 {r}
                 {/* El HCP de una copa de 9 va en la escala de esos 9: se dice al lado del rótulo, no solo al lector. */}
-                {r === 'HCP' && escala9 && <span style={{ display: 'block', fontSize: 13 }}>{escala9}</span>}
+                {whs && r === 'HCP' && escala9 && <span style={{ display: 'block', fontSize: 13 }}>{escala9}</span>}
               </span>
             ))}
           </div>

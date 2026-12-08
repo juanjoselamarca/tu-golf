@@ -24,6 +24,7 @@
  * mitad jugada, ver `@/golf/core/hcp-visible-del-inscrito`). Nunca el de 18 partido en 2.
  */
 import { isMatchPlayFormat, isTeamFormat, resolveFormatoJuego } from '@/golf/formats'
+import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
 import { hoyoDeSalidaEfectivo, type HoyoDeSalidaDelTorneo } from './tarjeta-del-grupo'
 
 /** Lo que el predicado necesita del torneo (las columnas de `tournaments`). */
@@ -62,4 +63,19 @@ export function escalaDelHcpVisible(torneo: TorneoParaEscalaDelHcp): EscalaDelHc
  */
 export function aclaracionDeLaEscala(hoyos: EscalaDelHcpVisible['hoyos']): string | null {
   return hoyos === 9 ? '9 hoyos' : null
+}
+
+/**
+ * Aclaración del HCP de UN jugador (la columna y la celda de la lista, la casilla del alta): «9 hoyos» solo si el
+ * torneo calcula con WHS. Sin WHS no hay HCP de los 9 que se juegan (no hay ratings de 9 con qué medirlo): el número
+ * del inscrito es el que guardó el comité y rotularlo «9 hoyos» sería afirmar una escala que nadie calculó (revisión
+ * Fable #1024, 3ª vuelta).
+ * El de la PAREJA escrito por el comité es otra cosa: va en la escala de 9 en cualquier modo y se juega tal cual
+ * (`handicapsDeEquipoDelComite`), así que su casilla usa `aclaracionDeLaEscala` directo.
+ */
+export function aclaracionDelHcpDelJugador(
+  hoyos: EscalaDelHcpVisible['hoyos'],
+  hcpCalcMode: string | null | undefined,
+): string | null {
+  return esModoHcpWhs(hcpCalcMode) ? aclaracionDeLaEscala(hoyos) : null
 }

@@ -83,3 +83,12 @@ describe('useIndiceOHcpDelAlta', () => {
     expect(result.current.campoHcp?.texto).toBe('')
   })
 })
+
+describe('useIndiceOHcpDelAlta — escala del HCP que se escribe', () => {
+  it('copa de 9: la casilla trae «9 hoyos» para el rótulo; a 18, nada', () => {
+    const copa = renderHook(() => useIndiceOHcpDelAlta(args({ torneoHcp: { ...TORNEO, escala: { hoyos: 9, hoyoInicio: 1 } } })))
+    expect(copa.result.current.campoHcp?.escala).toBe('9 hoyos')
+    const de18 = renderHook(() => useIndiceOHcpDelAlta(args()))
+    expect(de18.result.current.campoHcp?.escala).toBeNull()
+  })
+})

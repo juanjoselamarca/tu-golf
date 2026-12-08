@@ -230,3 +230,23 @@ describe('ListaDeInscritos — select «Grupo» de la fila', () => {
     ])
   })
 })
+
+describe('ListaDeInscritos — rótulo «9 hoyos» del HCP (copa de 9)', () => {
+  const COPA_DE_9 = { ...TORNEO, escala: { hoyos: 9 as const, hoyoInicio: 1 as const } }
+
+  it('WHS: la columna HCP dice que va en los 9 hoyos que se juegan', () => {
+    pintar({ over: { torneoHcp: COPA_DE_9 } })
+    expect(screen.getByText('9 hoyos')).toBeTruthy()
+  })
+
+  it('raw: no hay HCP de los 9 hoyos, así que no se rotula «9 hoyos»', () => {
+    pintar({ over: { torneoHcp: COPA_DE_9, hcpCalcMode: 'raw' } })
+    expect(screen.queryByText('9 hoyos')).toBeNull()
+    expect(screen.queryByText(/9 hoyos/)).toBeNull()
+  })
+
+  it('a 18 hoyos no hay aclaración', () => {
+    pintar()
+    expect(screen.queryByText(/9 hoyos/)).toBeNull()
+  })
+})
