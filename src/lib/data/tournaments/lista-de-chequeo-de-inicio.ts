@@ -99,7 +99,7 @@ export function listaDeChequeoDeInicio({
   ].join(' · ')
 
   // Sin aprobados no hay nada que revisar: un solo ítem que manda a inscribir. Antes la hoja mostraba en verde
-  // «Índice y tee de todos» y «Todos en una salida» con 0 jugadores (Juanjo 07-dic: ticks sobre nada).
+  // «Índice y tee de todos» y «Todos con salida» con 0 jugadores (Juanjo 07-dic: ticks sobre nada).
   if (aprobados.length === 0) {
     items.push({ clave: 'inscritos', ok: false, bloquea: true, titulo: 'Sin jugadores aprobados', detalle: MOTIVO_FALTAN_JUGADORES, pestana: 'inscritos' })
     if (motivo != null && motivo !== MOTIVO_FALTAN_JUGADORES) {
@@ -130,7 +130,7 @@ export function listaDeChequeoDeInicio({
     clave: 'todos_en_salida',
     ok: sinGrupo.length === 0,
     bloquea: sinGrupo.length > 0,
-    titulo: sinGrupo.length === 0 ? 'Todos en una salida' : plural(sinGrupo.length, 'jugador sin salida', 'jugadores sin salida'),
+    titulo: sinGrupo.length === 0 ? 'Todos con salida' : plural(sinGrupo.length, 'jugador sin salida', 'jugadores sin salida'),
     detalle: sinGrupo.length === 0 ? null : listaCorta(sinGrupo.map(playerName)),
     // Las salidas se arman en «Grupos», no en la lista de inscritos.
     pestana: 'grupos',

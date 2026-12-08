@@ -201,7 +201,7 @@ function TarjetaDeLaSalida({ salida, userId, onCambiar, onAnotar, onTardios }: {
               )}
               {porFinalizar && (
                 <p style={{ margin: 0, fontSize: 14, color: 'var(--text-2)', lineHeight: 1.4 }}>
-                  Se jugó entera, pero el resultado cuenta recién al finalizarla.
+                  Ya terminó, pero el resultado cuenta recién al finalizarla.
                 </p>
               )}
               <div style={{ display: 'flex', gap: 8 }}>

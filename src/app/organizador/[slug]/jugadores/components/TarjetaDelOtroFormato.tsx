@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { ChevronRight, Flag } from '@/components/icons'
 import { etiquetaDeLosHoyos } from '@/golf/torneo/dos-formatos'
 import type { VinculoDelPanel } from '@/lib/data/torneos-dos-formatos'
 
@@ -10,9 +11,11 @@ export function otroDelVinculo(v: VinculoDelPanel, torneoId: string, { cerrado =
   const soyElPrimero = v.primero.id === torneoId
   const este = soyElPrimero ? v.primero : v.segundo
   const otro = soyElPrimero ? v.segundo : v.primero
+  // «Sigue: Padre-Hijo» ya nombra al otro: la bajada no lo repite.
+  if (cerrado && soyElPrimero) return { otro, titulo: `Sigue: ${otro.name}`, bajada: etiquetaDeLosHoyos(otro) }
   return {
     otro,
-    titulo: cerrado && soyElPrimero ? `Sigue: ${otro.name}` : `${soyElPrimero ? 'Después de' : 'Antes de'} ${este.name}`,
+    titulo: `${soyElPrimero ? 'Después de' : 'Antes de'} ${este.name}`,
     bajada: `${otro.name} · ${etiquetaDeLosHoyos(otro)}`,
   }
 }
@@ -27,15 +30,13 @@ export function TarjetaDelOtroFormato({ vinculo, torneoId, cerrado = false }: { 
       style={{ display: 'flex', alignItems: 'center', gap: 14, minHeight: 72, padding: '12px 16px', marginTop: 20, borderRadius: 16, background: 'var(--bg-surface)', border: '1px solid var(--border)', textDecoration: 'none', color: 'var(--text)' }}
     >
       <span aria-hidden="true" style={{ display: 'grid', placeItems: 'center', width: 40, height: 40, borderRadius: '50%', background: 'var(--bg)', border: '2px solid var(--brand)', flexShrink: 0 }}>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--brand)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M8 21V4l9 4-9 4" /><path d="M4 21h10" />
-        </svg>
+        <Flag size={18} color="var(--brand-on-bg)" />
       </span>
       <span style={{ flex: 1, minWidth: 0 }}>
         <span style={{ display: 'block', fontWeight: 700, fontSize: 16, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{titulo}</span>
         <span style={{ display: 'block', fontSize: 14, color: 'var(--text-2)', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{bajada}</span>
       </span>
-      <span aria-hidden="true" style={{ color: 'var(--text-2)', fontSize: 20 }}>›</span>
+      <ChevronRight size={20} aria-hidden="true" style={{ color: 'var(--text-2)', flexShrink: 0 }} />
     </Link>
   )
 }
