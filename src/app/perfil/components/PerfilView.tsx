@@ -8,6 +8,7 @@ import { indiceVisible } from '@/golf/core/indice-visible'
 import IndiceBreakdownModal from '@/components/IndiceBreakdownModal'
 import FedegolfIndiceModal from '@/components/FedegolfIndiceModal'
 import InstallAppCard from '@/components/InstallAppCard'
+import LegalLinks from '@/components/LegalLinks'
 import { FEDEGOLF_SIN_VINCULO, estadoTrasVincular, type Profile, type ResultadoCPI, type FedegolfStatus } from '@/lib/data/perfil'
 import { useProfileEdit } from '../hooks/useProfileEdit'
 import { useFedegolfRefresh } from '../hooks/useFedegolfRefresh'
@@ -179,6 +180,10 @@ export function PerfilView({ initialProfile, userEmail, tourneysPlayed, cpiData,
         <div style={{ marginTop: '16px' }}>
           <div style={{ height: '1px', background: 'rgba(220,38,38,0.12)', margin: '0 0 20px' }} />
           <DeleteAccountModal />
+        </div>
+
+        <div style={{ marginTop: '24px' }}>
+          <LegalLinks />
         </div>
       </div>
 

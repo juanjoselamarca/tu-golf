@@ -1,7 +1,7 @@
 'use client'
 
-import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import LegalLinks from './LegalLinks'
 
 // Oculta el footer en rutas full-screen donde estorba la UX
 // (chat del coach: input fijo en bottom + scroll de mensajes).
@@ -30,17 +30,7 @@ export default function GlobalFooter() {
         <p style={{ color: 'var(--text-2)', fontSize: '14px' }}>
           © {new Date().getFullYear()} Golfers+ · Diseñado para el golf amateur en Latinoamérica
         </p>
-        <nav style={{ marginTop: 12, display: 'flex', justifyContent: 'center', gap: 16, flexWrap: 'wrap' }}>
-          <Link href="/terminos" style={{ color: 'var(--text-3)', fontSize: 12, textDecoration: 'none' }}>
-            Términos y Condiciones
-          </Link>
-          <Link href="/privacidad" style={{ color: 'var(--text-3)', fontSize: 12, textDecoration: 'none' }}>
-            Privacidad
-          </Link>
-          <Link href="/reembolsos" style={{ color: 'var(--text-3)', fontSize: 12, textDecoration: 'none' }}>
-            Reembolsos
-          </Link>
-        </nav>
+        <LegalLinks />
       </div>
     </footer>
   )
