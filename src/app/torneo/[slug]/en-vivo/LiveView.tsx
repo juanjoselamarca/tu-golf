@@ -198,7 +198,7 @@ export default function LiveView({
     }
     if (format === 'match_play') {
       // Match play por grupos (Ryder del LB Open): la copa con sus matches reales.
-      if (data.copa) return <CopaRyder copa={data.copa} audiencia={audiencia} matchInicial={matchAbierto} tarjetaDelMatch={tarjetaDelMatch} />
+      if (data.copa) return <CopaRyder copa={data.copa} audiencia={audiencia} matchInicial={matchAbierto} tarjetaDelMatch={tarjetaDelMatch} llevarAlMatch={!siguientePaso || siguientePaso.tipo === 'volver'} />
       const bracketMode = tournament.bracket_mode || 'one_vs_one'
       if (bracketMode === 'one_vs_one') {
         return <MatchPlayHeadToHead matches={filteredMatches} />
@@ -207,7 +207,7 @@ export default function LiveView({
     }
     // Fallback defensivo: torneos viejos sin formato definido se renderizan como stroke_play gross.
     return <IndividualLeaderboard players={filteredPlayers} format="stroke_play" modo="gross" holeCount={tournament.hole_count} posiciones={posicionesJugadores} />
-  }, [tournament, filteredPlayers, filteredTeams, filteredMatches, equiposFallaDesde, data.copa, audiencia, matchAbierto, tarjetaDelMatch, data.tournament.vista, posicionesJugadores, posicionesEquipos])
+  }, [tournament, filteredPlayers, filteredTeams, filteredMatches, equiposFallaDesde, data.copa, audiencia, matchAbierto, tarjetaDelMatch, siguientePaso, data.tournament.vista, posicionesJugadores, posicionesEquipos])
 
   // Aviso de tabla de equipos no disponible / desactualizada: en la vista normal Y en
   // modo TV (las dos ramas: sin tabla previa, o con la última buena y su hora).
