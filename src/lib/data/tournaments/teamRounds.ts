@@ -121,7 +121,8 @@ export function handicapsDeEquipoDelGrupo(args: {
   // de 9 recorrida dos veces), no con el de la media vuelta que se juega.
   const enLosNueve = hcpVisibleEnLosHoyosQueSeJuegan({ hole_count: holeCount, formato_juego: formato })
   // Copa de 9 sin WHS: no hay hándicap de los 9 hoyos (sin ratings de 9), y mostrar el de 18 bajo el rótulo de 9 sería
-  // un número equivocado. Sin número: `motivoCopaDeNueveSinWhs` no deja iniciar.
+  // un número equivocado. Sin número: la pareja juega con el del comité (`handicapsDeEquipoDelComite`, en cualquier modo);
+  // sin él, `motivoCopaDeNueveSinWhs` no deja iniciar.
   if (enLosNueve && !esModoHcpWhs(ctx.mode)) return { completo: null, juego: null }
   const completo = holeCount >= 18 ? equipoEn(parTotal, holeCount) : equipoEn(parDe18Hoyos, 18)
   if (completo == null) return { completo: null, juego: null }

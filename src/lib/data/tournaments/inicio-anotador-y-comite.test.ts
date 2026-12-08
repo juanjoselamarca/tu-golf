@@ -89,14 +89,25 @@ describe('motivoParaNoIniciar — hándicap del comité por pareja (a 18, o a lo
     expect(motivoParaNoIniciar('scramble', cuatro, parejas(19, null), null, { holeCount: 18, hcpCalcMode: 'whs' })).toBeNull()
   })
 
-  it('copa de 9 hoyos sin WHS: no inicia (sin ratings de 9 no hay hándicap de pareja de los 9 hoyos), con o sin comité', () => {
-    const motivo = 'Este torneo de 9 hoyos no calcula el hándicap con WHS, y el de cada pareja tiene que ser el de los 9 hoyos que se juegan. Cambia el cálculo del hándicap a WHS para iniciarlo.'
+  it('copa de 9 hoyos sin WHS: la pareja sin número del comité no inicia; con número se juega tal cual (un solo criterio)', () => {
+    const falta = (nombres: string) =>
+      `Este torneo de 9 hoyos no calcula el hándicap con WHS: la app no puede sacar el de los 9 hoyos de ${nombres}. Escribe su hándicap del comité para iniciarlo.`
     for (const modo of ['raw', 'legacy', null]) {
-      expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), null, { holeCount: 9, hcpCalcMode: modo })).toBe(motivo)
-      expect(motivoParaNoIniciar('foursome', cuatro, parejas(null, null), null, { holeCount: 9, hcpCalcMode: modo })).toBe(motivo)
+      // Sin ratings de 9 no hay hándicap de pareja calculado: se nombra a la que le falta el del comité.
+      expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), null, { holeCount: 9, hcpCalcMode: modo })).toBe(falta('"Pareja 2"'))
+      expect(motivoParaNoIniciar('foursome', cuatro, parejas(null, null), null, { holeCount: 9, hcpCalcMode: modo }))
+        .toBe(falta('"Pareja 1", "Pareja 2"'))
+      // Todas con número del comité: se juega ese número en cualquier modo (`handicapsDeEquipoDelComite`), inicia.
+      expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, 0), null, { holeCount: 9, hcpCalcMode: modo })).toBeNull()
+      // ...y el número sigue validándose en la escala de 9.
+      expect(motivoParaNoIniciar('scramble', cuatro, parejas(19, 4), null, { holeCount: 9, hcpCalcMode: modo }))
+        .toBe('El hándicap del comité de "Pareja 1" va de 0 a 18, sin decimales.')
       // 18 hoyos: sin cambios, el número se juega tal cual en cualquier modo.
       expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), null, { holeCount: 18, hcpCalcMode: modo })).toBeNull()
     }
+    // Un grupo vacío no pide número.
+    const conVacio = [...parejas(7, 3), grupo('Pareja 3', [], { handicap_comite: null })]
+    expect(motivoParaNoIniciar('scramble', cuatro, conVacio, null, { holeCount: 9, hcpCalcMode: 'raw' })).toBeNull()
     // Modo no leído: no se bloquea por esto.
     expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), null, { holeCount: 9 })).toBeNull()
   })
