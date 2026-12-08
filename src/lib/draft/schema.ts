@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { HCP_PCT_OPCIONES, esHcpPctValido } from '@/golf/core/playing-handicap'
 import { esPorcentajeDeEquipo } from '@/golf/formats/team-handicap'
 import { normalizarTeamConfig } from './team-config-legacy'
+import { CUPO_MAXIMO } from '@/lib/torneo/cupo-maximo'
 
 /** Largo máximo de la descripción de un torneo. */
 export const DESCRIPCION_MAX = 500
@@ -99,7 +100,7 @@ export const registrationConfigSchema = z.object({
   mode: z.enum(['open_with_code', 'invite_only', 'club_members_only']),
   code: z.string().optional(),
   deadline: z.string().nullable().optional(),
-  max_players: z.number().int().positive().nullable().optional(),
+  max_players: z.number().int().positive().max(CUPO_MAXIMO).nullable().optional(),
 })
 
 export const prizeConfigSchema = z.object({

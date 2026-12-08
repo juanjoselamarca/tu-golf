@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { updateMaxPlayers } from './cupo'
+import { CUPO_MAXIMO, MENSAJE_CUPO_INVALIDO } from '@/lib/torneo/cupo-maximo'
 
 function makeMock(opts: {
   approvedCount?: number
@@ -97,6 +98,15 @@ describe('updateMaxPlayers — ampliar cupo', () => {
     expect((await updateMaxPlayers(client, 't1', 0)).ok).toBe(false)
     expect((await updateMaxPlayers(client, 't1', -5)).ok).toBe(false)
     expect((await updateMaxPlayers(client, 't1', 3.5)).ok).toBe(false)
+  })
+
+  it('rechaza un cupo sobre CUPO_MAXIMO sin tocar la base (antes: 500 por overflow del integer)', async () => {
+    const { client, updated } = makeMock({ approvedCount: 0 })
+    const res = await updateMaxPlayers(client, 't1', 3_000_000_000)
+    expect(res).toMatchObject({ ok: false, reason: 'invalid_value', message: MENSAJE_CUPO_INVALIDO })
+    expect((await updateMaxPlayers(client, 't1', CUPO_MAXIMO + 1)).ok).toBe(false)
+    expect(updated).toEqual([])
+    expect((await updateMaxPlayers(client, 't1', CUPO_MAXIMO)).ok).toBe(true)
   })
 
   it('propaga error de update → unknown', async () => {
