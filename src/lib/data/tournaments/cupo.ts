@@ -9,6 +9,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { tournamentCapacity, type CapacityInfo } from './enrollPlayer'
+import { esCupoValido, MENSAJE_CUPO_INVALIDO } from '@/lib/torneo/cupo-maximo'
 
 /** Aviso al organizador cuando la base falla; el detalle técnico va a captureError en la ruta. */
 const MENSAJE_CUPO_FALLIDO = 'No se pudo actualizar el cupo. Intenta nuevamente.'
@@ -26,7 +27,7 @@ export type UpdateMaxPlayersResult =
 
 /**
  * Actualiza el cupo máximo del torneo. `newMax = null` quita el tope.
- * Rechaza valores no enteros / <1 y cualquier valor por debajo de los inscritos
+ * Rechaza valores no enteros, < 1 o sobre `CUPO_MAXIMO`, y cualquier valor por debajo de los inscritos
  * activos actuales (no se puede "bajar el cupo por debajo de los ya inscritos").
  */
 export async function updateMaxPlayers(
@@ -34,14 +35,8 @@ export async function updateMaxPlayers(
   tournamentId: string,
   newMax: number | null
 ): Promise<UpdateMaxPlayersResult> {
-  if (newMax !== null) {
-    if (!Number.isInteger(newMax) || newMax < 1) {
-      return {
-        ok: false,
-        reason: 'invalid_value',
-        message: 'El cupo debe ser un número entero de 1 o más (o vacío para quitar el tope).',
-      }
-    }
+  if (newMax !== null && !esCupoValido(newMax)) {
+    return { ok: false, reason: 'invalid_value', message: MENSAJE_CUPO_INVALIDO }
   }
 
   // Cuántos inscritos activos hay hoy — no se puede bajar por debajo de esto.
