@@ -85,12 +85,37 @@ describe('GET /api/torneos/[slug]/members', () => {
     esParteDeUnEvento.mockResolvedValue(true)
     const res = await GET(req(), props)
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ ...LIST, inEvent: true, canManage: true, viewerId: ADMIN })
+    expect(await res.json()).toEqual({ ...LIST, inEvent: true, canManage: true, canInvite: true, viewerId: ADMIN })
   })
 
-  it('reports canManage false without members.manage', async () => {
+  it('reports canManage and canInvite false without members.manage, without reading the owner\'s plan', async () => {
     state.granted = ['tournament.view']
-    expect((await (await GET(req(), props)).json()).canManage).toBe(false)
+    const body = await (await GET(req(), props)).json()
+    expect(body).toMatchObject({ canManage: false, canInvite: false })
+    expect(checkFeatureAccess).not.toHaveBeenCalled()
+  })
+
+  it('reports canInvite false when the owner\'s plan is free, reading the owner\'s plan and not the viewer\'s', async () => {
+    state.plan = { allowed: false }
+    const res = await GET(req(), props)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ canManage: true, canInvite: false })
+    expect(checkFeatureAccess).toHaveBeenCalledWith(expect.anything(), OWNER, 'tournament-collab')
+  })
+
+  it('keeps canInvite true when the owner\'s plan cannot be read: the invite answers why', async () => {
+    state.plan = { allowed: false, planNoVerificado: true }
+    const res = await GET(req(), props)
+    expect(res.status).toBe(200)
+    expect((await res.json()).canInvite).toBe(true)
+  })
+
+  it('keeps the panel and canInvite true when the plan check throws, and reports it', async () => {
+    checkFeatureAccess.mockRejectedValue(new Error('billing down'))
+    const res = await GET(req(), props)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ members: LIST.members, canInvite: true })
+    expect(captureError).toHaveBeenCalledTimes(1)
   })
 
   it('treats an unknown event state as a single tournament', async () => {
@@ -217,10 +242,12 @@ describe('DELETE /api/torneos/[slug]/members/[userId]', () => {
     expect(await (await DELETE(req(), deleteProps(INVITEE))).json()).toEqual({ saved: true })
   })
 
-  it('removes even when the owner\'s plan is free', async () => {
+  it('removes even when the owner\'s plan is free, and the fresh panel says inviting is closed', async () => {
     state.plan = { allowed: false }
-    expect((await DELETE(req(), deleteProps(INVITEE))).status).toBe(200)
-    expect(checkFeatureAccess).not.toHaveBeenCalled()
+    const res = await DELETE(req(), deleteProps(INVITEE))
+    expect(res.status).toBe(200)
+    expect(removeTournamentMember).toHaveBeenCalledWith(expect.anything(), { tournamentId: T, userId: INVITEE })
+    expect((await res.json()).canInvite).toBe(false)
   })
 
   it('maps the owner as target to 409 and rejects a malformed id', async () => {

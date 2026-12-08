@@ -5,6 +5,8 @@ import { createAdminClient } from '@/lib/supabaseAdmin'
 import { captureError } from '@/lib/error-tracking'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { accessUnavailable } from '@/lib/api/tournament-access'
+import { checkFeatureAccess, rechazoDeFeature, type RechazoFeature } from '@/golf/billing/require-feature'
+import { OWNER_PLAN_UNVERIFIED_MESSAGE, OWNER_PRO_REQUIRED_TO_INVITE_MESSAGE } from '@/golf/billing/modo-por-plan'
 import { getTournamentAccess, type TournamentAccess } from '@/lib/data/tournaments/access'
 import { esParteDeUnEvento } from '@/lib/data/torneos-dos-formatos'
 import {
@@ -59,23 +61,48 @@ export function membersWriteLimit(userId: string): NextResponse | null {
   return NextResponse.json({ error: 'rate_limited' }, { status: 429, headers: rateLimitHeaders(rl) })
 }
 
+/** Inviting spends the owner's plan, not the inviter's: `null` when the owner's plan allows it. Removing needs no plan. */
+export async function invitePlanRejection(
+  admin: SupabaseClient,
+  tournament: MembersContext['tournament'],
+): Promise<RechazoFeature<'tournament-collab'> | null> {
+  const plan = await checkFeatureAccess(admin, tournament.organizer_id, 'tournament-collab')
+  return rechazoDeFeature(plan, 'tournament-collab', {
+    proRequerido: OWNER_PRO_REQUIRED_TO_INVITE_MESSAGE,
+    planNoVerificado: OWNER_PLAN_UNVERIFIED_MESSAGE,
+  })
+}
+
 export async function membersPanelResponse(ctx: MembersContext, slug: string): Promise<NextResponse> {
+  const admin = createAdminClient()
   let access: TournamentAccess
   try {
-    access = await getTournamentAccess(createAdminClient(), ctx.tournament, ctx.userId)
+    access = await getTournamentAccess(admin, ctx.tournament, ctx.userId)
   } catch (err) {
     return accessUnavailable(err, 'api.torneos.members.access')
   }
   if (!access.can('tournament.view')) return NextResponse.json({ error: 'sin_permiso' }, { status: 403 })
+  const canManage = access.can('members.manage')
   try {
-    const [members, inEvent] = await Promise.all([
+    const [members, inEvent, canInvite] = await Promise.all([
       fetchTournamentMembers(ctx.supabase, ctx.tournament),
       esParteDeUnEvento(ctx.supabase, ctx.tournament.id),
+      // Only a free owner hides the search: an unread plan keeps it and the invite answers why.
+      canManage
+        ? invitePlanRejection(admin, ctx.tournament).then(
+          (rejected) => rejected?.status !== 403,
+          (err) => {
+            void captureError(err, { context: 'api.torneos.members.plan', meta: { slug } })
+            return true
+          },
+        )
+        : false,
     ])
     const body: TournamentMembersPanel = {
       ...members,
       inEvent: inEvent === true,
-      canManage: access.can('members.manage'),
+      canManage,
+      canInvite,
       viewerId: ctx.userId,
     }
     return NextResponse.json(body)

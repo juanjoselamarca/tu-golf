@@ -26,6 +26,9 @@ export interface TournamentMembersPanel extends TournamentMembers {
   inEvent: boolean
   /** The viewer holds `members.manage`. */
   canManage: boolean
+  /** The viewer holds `members.manage` and the owner's plan allows inviting. Also true when the plan could not be
+   * read: the invite answers why. */
+  canInvite: boolean
   viewerId: string
 }
 
