@@ -86,9 +86,22 @@ export function vistaDeUnaTarjeta(t: EnvioDeTarjeta, huboGuardado: boolean, sinR
 /** De la más urgente a la más tranquila: con varias tarjetas (la salida), el ícono dice la peor. */
 const PRIORIDAD: readonly VistaDelGuardado[] = ['sin_sesion', 'sin_senal', 'sin_enviar', 'ronda_cerrada', 'en_el_telefono', 'enviando', 'guardado']
 
+/**
+ * Las vistas sin promesa («quedan en el teléfono»): con varias tarjetas, una de estas en una tarjeta le gana a un
+ * «Sin señal» de otra que no tiene golpes por subir (Fable #1026 P2-1: el rechazo firme del Match 3 no se tapa porque
+ * el Match 4, limpio, esté sin red).
+ */
+const SIN_PROMESA: ReadonlySet<VistaDelGuardado> = new Set(['sin_sesion', 'ronda_cerrada', 'en_el_telefono'])
+
 export function vistaDelGuardado(tarjetas: readonly EnvioDeTarjeta[], huboGuardado: ReadonlySet<string>, sinRed = false): VistaDelGuardado | null {
   const vistas = tarjetas.map(t => vistaDeUnaTarjeta(t, huboGuardado.has(t.id), sinRed))
-  return PRIORIDAD.find(v => vistas.includes(v)) ?? null
+  const conGolpes = tarjetas.some((t, i) => vistas[i] === 'sin_senal' && (t.sinEnviar || t.porEnviar))
+  const peor = PRIORIDAD.find(v => vistas.includes(v)) ?? null
+  if (peor === 'sin_senal' && !conGolpes) {
+    const sinPromesa = PRIORIDAD.find(v => SIN_PROMESA.has(v) && vistas.includes(v))
+    if (sinPromesa) return sinPromesa
+  }
+  return peor
 }
 
 /**
@@ -101,8 +114,12 @@ export function detalleDelGuardado(
   const detalle = TEXTO[vista].detalle
   if (tarjetas.length < 2 || vista === 'guardado' || vista === 'enviando') return detalle
   const cuales = tarjetas.filter(t => vistaDeUnaTarjeta(t, huboGuardado.has(t.id), sinRed) === vista)
-  const nombres = cuales.map(t => t.nombre).filter((n): n is string => Boolean(n))
-  if (cuales.length === tarjetas.length || nombres.length !== cuales.length) return detalle
+  const nombres = cuales.map(t => t.nombre?.trim()).filter((n): n is string => Boolean(n))
+  // Se nombra solo si cada tarjeta tiene un nombre propio y distinto: dos «Match» sin número (o un nombre vacío)
+  // nombrarían a la tarjeta equivocada; entonces el detalle va sin nombre, que es cierto.
+  const todos = tarjetas.map(t => t.nombre?.trim()).filter(Boolean)
+  const distinguibles = todos.length === tarjetas.length && new Set(todos).size === tarjetas.length
+  if (cuales.length === tarjetas.length || nombres.length !== cuales.length || !distinguibles) return detalle
   const quien = nombres.length === 1 ? nombres[0] : `${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}`
   return `${quien}: ${detalle.charAt(0).toLowerCase()}${detalle.slice(1)}`
 }
@@ -138,7 +155,7 @@ const AVISOS: ReadonlySet<VistaDelGuardado> = new Set(['sin_sesion', 'sin_senal'
 /**
  * Ícono de guardado en el encabezado del scorer de grupo / de la salida (revisión UX LB Open A1). Antes la única señal
  * era una línea de 3 px arriba, dorada o verde: invisible al sol y solo por color. Ahora cada estado tiene su FORMA, de
- * la familia nube (nube con ✓, con flecha, tachada sin señal, con alerta si no se van a enviar solos; la flecha sola se confundía con compartir) y su nombre
+ * la familia nube (nube con ✓ guardado; con flecha enviando o sin enviar; tachada sin señal; con alerta solo en las vistas sin promesa: sin sesión, ronda cerrada, en el teléfono; la flecha sola se confundía con compartir) y su nombre
  * para el lector; al tocarlo dice en palabras qué pasa (aviso = ícono que se abre, nunca franja: memoria
  * `feedback_avisos_como_icono`, diseño v26 SinSenal). Al pasar a un aviso (sin señal) el globo se abre solo una vez:
  * reemplaza a la franja que lo decía sin que nadie lo tocara. El hueco de 44 px está siempre, con o sin ícono: el
@@ -155,13 +172,15 @@ export function EstadoDelGuardado({ tarjetas }: { tarjetas: readonly EnvioDeTarj
   const [abierto, setAbierto] = useState(false)
   const caja = useRef<HTMLDivElement>(null)
 
-  // Al CAMBIAR a un aviso (de «guardado» a «sin señal», o de «sin enviar» a «sin señal»; no en cada render) el globo
-  // se abre solo: cada aviso nuevo se dice una vez.
+  // El globo se abre solo al LLEGAR a un aviso (de «guardado» a «sin señal») o cuando cambia la promesa (hacia o desde
+  // una vista sin promesa: sin sesión, ronda cerrada, en el teléfono). Entre «sin señal» y «sin enviar» no se reabre:
+  // dicen lo mismo de los golpes y no persigue al anotador hoyo a hoyo (Fable #1026 P2-2).
   const vistaPrevia = useRef<VistaDelGuardado | null>(null)
   useEffect(() => {
     const previa = vistaPrevia.current
     vistaPrevia.current = vista
-    if (vista && vista !== previa && AVISOS.has(vista)) setAbierto(true)
+    if (!vista || vista === previa || !AVISOS.has(vista)) return
+    if (!previa || !AVISOS.has(previa) || SIN_PROMESA.has(vista) || SIN_PROMESA.has(previa)) setAbierto(true)
   }, [vista])
 
   useEffect(() => {
@@ -223,7 +242,8 @@ export function EstadoDelGuardado({ tarjetas }: { tarjetas: readonly EnvioDeTarj
 function IconoDelGuardado({ vista }: { vista: VistaDelGuardado }) {
   const comun = { size: 22, strokeWidth: 2, 'aria-hidden': true } as const
   if (vista === 'guardado') return <CloudCheck {...comun} />
-  if (vista === 'enviando') return <CloudUpload {...comun} />
+  if (vista === 'enviando' || vista === 'sin_enviar') return <CloudUpload {...comun} />
   if (vista === 'sin_senal') return <CloudOff {...comun} />
+  // Solo las vistas sin promesa (`SIN_PROMESA`): sin sesión, ronda cerrada, en el teléfono.
   return <CloudAlert {...comun} />
 }

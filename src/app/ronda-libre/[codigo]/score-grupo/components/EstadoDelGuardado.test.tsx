@@ -62,6 +62,16 @@ describe('vistaDelGuardado (varias tarjetas: la salida)', () => {
     expect(vistaDelGuardado([ok, tarjeta({ id: 'M3', sinEnviar: true })], new Set())).toBe('sin_enviar')
     expect(vistaDelGuardado([tarjeta({ id: 'M3', sinEnviar: true }), tarjeta({ id: 'M4', sinSesion: true, sinEnviar: true })], new Set())).toBe('sin_sesion')
   })
+  it('sin red: el rechazo firme del Match 3 no lo tapa el «Sin señal» del Match 4 limpio (Fable #1026 P2-1)', () => {
+    const m3 = tarjeta({ id: 'M3', nombre: 'Match 3', rechazada: true })
+    const m4 = tarjeta({ id: 'M4', nombre: 'Match 4' })
+    expect(vistaDelGuardado([m3, m4], new Set(), true)).toBe('en_el_telefono')
+    expect(detalleDelGuardado('en_el_telefono', [m3, m4], new Set(), true)).toBe('Match 3: tus golpes quedan en este teléfono.')
+    // Con golpes por subir en el Match 4, «Sin señal» sí manda (esos se envían solos y es lo urgente).
+    expect(vistaDelGuardado([m3, tarjeta({ id: 'M4', sinEnviar: true })], new Set(), true)).toBe('sin_senal')
+    // Una ronda cerrada de otra tarjeta tampoco se tapa.
+    expect(vistaDelGuardado([tarjeta({ id: 'M3', rondaCerrada: true, sinEnviar: true }), m4], new Set(), true)).toBe('ronda_cerrada')
+  })
 })
 
 describe('detalleDelGuardado (la salida nombra la tarjeta del problema)', () => {
@@ -76,6 +86,11 @@ describe('detalleDelGuardado (la salida nombra la tarjeta del problema)', () => 
     const m6 = tarjeta({ id: 'M6', nombre: 'Match 6', sinEnviar: true })
     expect(detalleDelGuardado('sin_enviar', [m5, m6, m4], new Set())).toMatch(/^Match 5 y Match 6: tus golpes quedan/)
     expect(detalleDelGuardado('sin_enviar', [m5, m6], new Set())).toMatch(/^Tus golpes quedan/)
+  })
+  it('dos tarjetas con el mismo nombre (dos «Match» sin número): no nombra a ninguna, para no nombrar la equivocada', () => {
+    const a = tarjeta({ id: 'A', nombre: 'Match', rondaCerrada: true, sinEnviar: true })
+    const b = tarjeta({ id: 'B', nombre: 'Match', estado: 'saved' })
+    expect(detalleDelGuardado('ronda_cerrada', [a, b], new Set())).toBe('La ronda ya está cerrada. Tus golpes quedan en este teléfono.')
   })
   it('una sola tarjeta (vista de grupo) o «guardado»: sin nombre', () => {
     expect(detalleDelGuardado('ronda_cerrada', [m3], new Set())).toBe('La ronda ya está cerrada. Tus golpes quedan en este teléfono.')
@@ -149,12 +164,26 @@ describe('EstadoDelGuardado', () => {
     expect(screen.queryByRole('note')).toBeNull()
   })
 
-  it('con red buena y golpes pendientes dice «Sin enviar», no culpa a la señal; al pasar a «Sin señal» se vuelve a abrir', () => {
+  it('con red buena y golpes pendientes dice «Sin enviar», no culpa a la señal; entre «Sin enviar» y «Sin señal» no se reabre', () => {
     const { rerender } = render(<EstadoDelGuardado tarjetas={[tarjeta({ sinEnviar: true })]} />)
     expect(screen.getByRole('note').textContent).toBe(SIN_ENVIAR)
     fireEvent.click(screen.getByTestId('estado-del-guardado'))
     expect(screen.queryByRole('note')).toBeNull()
     rerender(<EstadoDelGuardado tarjetas={[tarjeta({ sinEnviar: true, conexion: 'sin_conexion' })]} />)
+    expect(screen.getByTestId('estado-del-guardado').dataset.vista).toBe('sin_senal')
+    expect(screen.queryByRole('note')).toBeNull()
+    rerender(<EstadoDelGuardado tarjetas={[tarjeta({ sinEnviar: true })]} />)
+    expect(screen.queryByRole('note')).toBeNull()
+  })
+
+  it('cuando cambia la promesa (de «Sin señal» a un rechazo firme, y de vuelta) el globo se reabre', () => {
+    const { rerender } = render(<EstadoDelGuardado tarjetas={[tarjeta({ conexion: 'sin_conexion' })]} />)
+    fireEvent.click(screen.getByTestId('estado-del-guardado'))
+    expect(screen.queryByRole('note')).toBeNull()
+    rerender(<EstadoDelGuardado tarjetas={[tarjeta({ rechazada: true, conexion: 'sin_conexion' })]} />)
+    expect(screen.getByRole('note').textContent).toBe('Sin enviar. Tus golpes quedan en este teléfono.')
+    fireEvent.click(screen.getByTestId('estado-del-guardado'))
+    rerender(<EstadoDelGuardado tarjetas={[tarjeta({ conexion: 'sin_conexion' })]} />)
     expect(screen.getByRole('note').textContent).toBe(SENAL)
   })
 
