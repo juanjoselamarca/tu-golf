@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test'
-import { marcarAvisoNoMolestarVisto } from './helpers/aviso-no-molestar'
 import { adminClient, getTestUserId, sinError } from './helpers/ronda-fixture'
 import {
   erroresDePagina, iniciarDesdeElPanel, limpiarTorneos, sembrarTorneoAbierto as sembrar, tarjetasDelTorneo,
@@ -126,7 +125,6 @@ test.describe('Iniciar torneo — match play neto a 9 hoyos (Ryder)', () => {
     await sinError('golpes del rival', admin.from('ronda_libre_jugadores').update({ scores: { 1: 5, 2: 5, 3: 4, 4: 6 } })
       .eq('ronda_id', match1.rondaId).eq('nombre', RIVAL))
 
-    await marcarAvisoNoMolestarVisto(page, match1.codigo)
     await page.goto(`/ronda-libre/${match1.codigo}/score`)
     expect(page.url()).not.toContain('/login')
     // El scorer reconoce al usuario y abre en el primer hoyo sin anotar, con la tarjeta del match (VS).

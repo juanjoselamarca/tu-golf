@@ -3,10 +3,8 @@
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { BrandedLoading } from '@/components/ronda/BrandedLoading'
-import { AvisoNoMolestarEnLinea } from '@/components/ronda/AvisoNoMolestar'
 import { ConfirmarFinalizarHoja } from '@/components/ronda/ConfirmarFinalizarHoja'
 import { hojaFinalizarGrupo } from '@/components/ronda/finalizar-copy'
-import { claveAvisoAntesDeEmpezar, claveAvisoRondaLibre } from '@/hooks/ronda/useAvisoNoMolestar'
 import { SCORER_THEME as theme } from '@/components/ronda/scorer-theme'
 import { CompartirEnJuego } from '@/components/ronda/CompartirEnJuego'
 import { enlacesDeRondaLibre } from '@/components/ronda/OpcionesParaCompartir'
@@ -253,8 +251,6 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
           ))}
           {/* La leyenda del punto dorado solo si alguna fila en pantalla lo lleva en este hoyo; va al pie y no mueve los − / +. */}
           {tipo === 'copa' && abiertos.some(algunoRecibeGolpeEnElHoyo) && <LeyendaDeGolpes theme={theme} />}
-          {/* «No molestar» al pie, en el contenido: no tapa el hoyo 1 ni mueve los − / + (UX LB A5). Una vez por ronda, antes del primer hoyo. */}
-          <AvisoNoMolestarEnLinea claveRonda={claveAvisoAntesDeEmpezar(claveAvisoRondaLibre(ancla), thru)} />
         </div>
       </div>
 

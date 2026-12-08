@@ -3,7 +3,6 @@ import { calcularGWIMatch } from '@/golf/stats/gwi-match'
 import type { MatchResult } from '@/golf/formats/match-play'
 import type { RondaLibre } from '@/types/ronda'
 import { ProGate } from '@/components/billing/ProGate'
-import { UpsellCard } from '@/components/billing/UpsellCard'
 
 export function MatchGwiPanel({ ronda, mr, courseHcpMap }: { ronda: RondaLibre; mr: MatchResult; courseHcpMap: Record<string, number> }) {
   const jug = ronda.ronda_libre_jugadores
@@ -18,11 +17,8 @@ export function MatchGwiPanel({ ronda, mr, courseHcpMap }: { ronda: RondaLibre; 
   return (
     <ProGate
       feature="gwi"
-      fallback={
-        <div style={{ marginTop: '16px', padding: '0 12px' }}>
-          <UpsellCard feature="gwi" title="Golf Win Index" description="Probabilidad de ganar el match en tiempo real" />
-        </div>
-      }
+      // Sin plan, nada: el jugador no ve publicidad de planes pagados en la ronda (LB Open, 10-dic-2026).
+      fallback={null}
     >
     <div style={{ marginTop: '16px', borderTop: '1px solid var(--border)', paddingTop: '12px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '8px' }}>

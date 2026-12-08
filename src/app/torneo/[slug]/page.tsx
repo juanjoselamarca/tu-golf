@@ -76,7 +76,6 @@ import { TournamentPodium } from './components/TournamentPodium'
 import { TournamentResults } from './components/TournamentResults'
 import { TournamentWithdrawnList } from './components/TournamentWithdrawnList'
 import { TournamentEmptyState } from './components/TournamentEmptyState'
-import { TournamentFooter } from './components/TournamentFooter'
 import { DuplicateTournamentButton } from './components/DuplicateTournamentButton'
 import { ResultsShareCard } from './components/ResultsShareCard'
 import type { PodiumEntry, TournamentResultados, WithdrawnEntry } from './types'
@@ -582,9 +581,6 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
           <DuplicateTournamentButton tournamentId={tournament.id} />
         </div>
       )}
-
-      {/* Footer CTA registro/demo -- solo a usuarios sin sesion Y sin data */}
-      {!viewer && players.length === 0 && !hayEquipos && !piezas.copa && <TournamentFooter />}
 
       {/* En un torneo de evento no: «Soy jugador» llevaba a unirse (inscribe el comité) y la hoja tapaba la copa. Quien
           anota llega por «Anotar mi score» (arriba) o por la portada del evento. Sin saber si es de un evento, solo si

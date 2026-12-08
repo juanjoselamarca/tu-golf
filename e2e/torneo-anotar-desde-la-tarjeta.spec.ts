@@ -1,5 +1,4 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
-import { marcarAvisoNoMolestarVisto } from './helpers/aviso-no-molestar'
 import { adminClient, getTestUserId, sinError } from './helpers/ronda-fixture'
 import { PAR_LEONES } from './helpers/simulacion-lb/oraculo'
 import {
@@ -48,7 +47,6 @@ async function siguiente(page: Page) {
 
 async function abrirTarjeta(page: Page, codigo: string) {
   await page.setViewportSize({ width: 390, height: 844 })
-  await marcarAvisoNoMolestarVisto(page, codigo)
   await page.goto(`/ronda-libre/${codigo}/score-grupo`, { waitUntil: 'domcontentloaded' })
   // Ya hidratada (scorer listo para anotar), sigue en la tarjeta: nada lo sacó a otra pantalla ni a «¿Quién eres?».
   await expect(page.getByRole('button', { name: /^Anotar par \d/ }).first()).toBeVisible({ timeout: 20_000 })

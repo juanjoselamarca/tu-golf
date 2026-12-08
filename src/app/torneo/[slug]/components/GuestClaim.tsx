@@ -9,8 +9,8 @@ import { addToast } from '@/hooks/useToast'
  * Componente invisible que migra datos de invitado a la cuenta recién creada.
  *
  * Flujo:
- *   1. Invitado completa la ronda → modal "crear cuenta" → registerUrl(`/torneo/slug`)
- *   2. El usuario se registra → redirect a /torneo/slug
+ *   1. El invitado anotó su tarjeta en este teléfono y, por su cuenta, entra o se registra
+ *   2. Vuelve a /torneo/slug con sesión
  *   3. Este componente toma el `guestId` y el `guestToken` de localStorage + usuario autenticado
  *   4. Llama POST /api/torneos/[slug]/guest-claim con { guestId, guestToken }
  *      (el token prueba que el guestId es de este dispositivo; ya no se acepta un

@@ -1,5 +1,4 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
-import { marcarAvisoNoMolestarVisto } from './helpers/aviso-no-molestar'
 import { adminClient, getTestUserId, sinError } from './helpers/ronda-fixture'
 import { PAR_LEONES } from './helpers/simulacion-lb/oraculo'
 import {
@@ -70,7 +69,6 @@ test('Ryder: «Gana el hoyo» en la tarjeta del match — un toque, dos sobre go
   expect([t.formato_juego, t.modo_juego, t.holes, t.hoyo_inicio, t.estado]).toEqual(['match_play', 'neto', 9, 1, 'en_curso'])
 
   await page.setViewportSize({ width: 390, height: 844 })
-  await marcarAvisoNoMolestarVisto(page, t.codigo)
   await page.goto(`/ronda-libre/${t.codigo}/score-grupo`, { waitUntil: 'domcontentloaded' })
   const match = regionDelMatch(page)
   await expect(match, 'la tarjeta del match está en la pantalla del anotador').toBeVisible({ timeout: 30_000 })

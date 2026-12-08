@@ -10,7 +10,6 @@
  * 4. Vuelve la señal: los dos golpes llegan a la base solos, sin tocar nada.
  */
 import { test, expect, type Page } from '@playwright/test'
-import { marcarAvisoNoMolestarVisto } from './helpers/aviso-no-molestar'
 import { adminClient, cleanupRondaFixture, createRondaFixture, getTestUserId } from './helpers/ronda-fixture'
 
 const INVITADO = 'Invitado E2E'
@@ -74,7 +73,6 @@ test.describe('Score grupo — recarga sin señal', () => {
     creadas.push(r.id)
     const ruta = `/ronda-libre/${r.codigo}/score-grupo`
 
-    await marcarAvisoNoMolestarVisto(page, r.codigo)
     await page.goto(ruta)
     const invitado = page.getByText(INVITADO, { exact: true })
     await expect(invitado).toBeVisible({ timeout: 30_000 })

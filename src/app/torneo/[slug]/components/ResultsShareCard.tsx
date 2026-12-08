@@ -2,7 +2,6 @@
 
 import { useCallback } from 'react'
 import { ProGate } from '@/components/billing/ProGate'
-import { UpsellCard } from '@/components/billing/UpsellCard'
 
 import { cortarPorGrupoDeLugar } from '@/golf/core/posiciones'
 import type { PodiumEntry } from '../types'
@@ -213,14 +212,8 @@ export function ResultsShareCard({
   return (
     <ProGate
       feature="share-cards-premium"
-      fallback={
-        <UpsellCard
-          feature="share-cards-premium"
-          title="Tarjeta de resultados"
-          description="Descarga tarjetas de resultados premium con tu branding."
-          variant="compact"
-        />
-      }
+      // Sin plan, nada: quien mira el torneo no ve publicidad de planes pagados (LB Open, 10-dic-2026).
+      fallback={null}
     >
     <button
       onClick={handleDownload}

@@ -5,7 +5,6 @@ import type { MotorDeTarjeta } from '../hooks/useMotorDeTarjeta'
 // Solo se prueba lo que la vista CABLEA (el ícono de guardado y la leyenda del punto): el resto, fuera.
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))
 vi.mock('@/components/ronda/CompartirEnJuego', () => ({ CompartirEnJuego: () => null }))
-vi.mock('@/components/ronda/AvisoNoMolestar', () => ({ AvisoNoMolestarEnLinea: () => null }))
 vi.mock('./HoleProgressRow', () => ({ HoleProgressRow: () => null }))
 vi.mock('./GrupoHoleInfoRow', () => ({ GrupoHoleInfoRow: () => null }))
 vi.mock('./PieDelScorerGrupo', () => ({ PieDelScorerGrupo: () => null }))

@@ -1,5 +1,4 @@
 import { test, expect, type Page } from '@playwright/test'
-import { marcarAvisoNoMolestarVisto } from './helpers/aviso-no-molestar'
 import { adminClient, getTestUserId, sinError } from './helpers/ronda-fixture'
 import { LEONES_DAMAS } from './helpers/simulacion-lb/datos'
 import { ch9, hoyosConGolpe, match, PAR_LEONES, SI_DAMAS, SI_VARONES, TEES } from './helpers/simulacion-lb/oraculo'
@@ -109,8 +108,6 @@ test('Ryder: dos matches en una salida — el mixto recibe con la tabla DAMAS y 
 
   // Se entra por la tarjeta del Match 2: la pantalla de la salida trae las dos.
   await page.setViewportSize({ width: 390, height: 844 })
-  await marcarAvisoNoMolestarVisto(page, t1.codigo)
-  await marcarAvisoNoMolestarVisto(page, t2.codigo)
   await page.goto(`/ronda-libre/${t2.codigo}/score-grupo`, { waitUntil: 'domcontentloaded' })
   const m1 = regionDelMatch(page, 1)
   const m2 = regionDelMatch(page, 2)

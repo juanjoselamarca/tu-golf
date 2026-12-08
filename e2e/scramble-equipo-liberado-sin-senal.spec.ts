@@ -8,7 +8,6 @@ import {
   adminClient,
   sinError,
 } from './helpers/ronda-fixture'
-import { marcarAvisoNoMolestarVisto } from './helpers/aviso-no-molestar'
 import {
   clienteConSesion,
   clienteDelUsuarioE2E,
@@ -61,7 +60,6 @@ async function abrirScorerDePedro(browser: Browser, testInfo: TestInfo, codigo: 
   const pageErrors: string[] = []
   page.on('pageerror', err => pageErrors.push(err.message))
   await entrarComo(page, pedro!)
-  await marcarAvisoNoMolestarVisto(page, codigo)
   await page.goto(`/ronda-libre/${codigo}/score-grupo`, { waitUntil: 'domcontentloaded' })
   await expect(tarjetaDeEquipo(page, 'Las Águilas')).toBeVisible({ timeout: 20_000 })
   await expect(page.getByRole('button', { name: '+', exact: true }), 'Pedro anota un solo equipo').toHaveCount(1)

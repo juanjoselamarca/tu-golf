@@ -56,8 +56,6 @@ export interface UseGuardadoTorneoArgs {
    * antes del inicio. La página lleva al torneo, igual que al cargar; no se queda con un «torneo cerrado» que es falso.
    */
   onTorneoPorGrupos: () => void
-  /** El invitado guardó todos los hoyos (modal de registro). */
-  onInvitadoCompleto: () => void
 }
 
 /**
@@ -77,7 +75,7 @@ export interface UseGuardadoTorneoArgs {
  * se marca enviada cuando todo el respaldo coincide con lo confirmado.
  */
 export function useGuardadoTorneo(args: UseGuardadoTorneoArgs) {
-  const { slug, tournament, player, roundId, contextoListo, hoyosRonda, holeCount, courseHcpDe, bloqueado, guestId, guestToken, onRondaCerrada, onTorneoPorGrupos, onInvitadoCompleto } = args
+  const { slug, tournament, player, roundId, contextoListo, hoyosRonda, holeCount, courseHcpDe, bloqueado, guestId, guestToken, onRondaCerrada, onTorneoPorGrupos } = args
   const scoreSync = useScoreSync(slug, roundId)
 
   const [currentScores, setCurrentScores] = useState<Golpes>({})
@@ -416,13 +414,12 @@ export function useGuardadoTorneo(args: UseGuardadoTorneoArgs) {
       if (tarjetaCargada === roundId && !cerrarSiTodoConfirmado(local) && Object.keys(porEnviar(local ?? {})).length > 0) {
         void reenviarPendientes({ avisar: false })
       }
-      if (anotaComoInvitado() && Object.keys(nextScores).length >= holeCount) onInvitadoCompleto()
       return
     }
     setSaveStatus('error')
     addToast({ type: 'error', title: `Error hoyo ${holeNumber}`, message: 'Score guardado localmente. Se sincronizará al recuperar la conexión.', duration: 6000 })
     setSaveError(`Error guardando hoyo ${holeNumber}. Reintentando al reconectar.`)
-  }, [tournament, player, roundId, bloqueado, torneoInactivo, contextoListo, puntajeDe, scoreSync, currentScores, isOnline, enviarHoyo, onRondaCerrada, onTorneoPorGrupos, marcarSinAcceso, cerrarSiTodoConfirmado, porEnviar, reenviarPendientes, holeCount, onInvitadoCompleto, anotaComoInvitado, tarjetaCargada, slug])
+  }, [tournament, player, roundId, bloqueado, torneoInactivo, contextoListo, puntajeDe, scoreSync, currentScores, isOnline, enviarHoyo, onRondaCerrada, onTorneoPorGrupos, marcarSinAcceso, cerrarSiTodoConfirmado, porEnviar, reenviarPendientes, tarjetaCargada, slug])
 
   /* ── Online/offline: los listeners se registran UNA vez y llaman a la versión vigente ── */
   const reenviarRef = useRef(reenviarPendientes)

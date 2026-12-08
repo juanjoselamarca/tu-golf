@@ -4,10 +4,8 @@ import { useRouter } from 'next/navigation'
 import { marcarEquipoTomado } from '@/lib/ronda/equipos-tomados'
 import { BrandedLoading } from '@/components/ronda/BrandedLoading'
 import { ScorerMessageScreen } from '@/components/ronda/ScorerMessageScreen'
-import { AvisoNoMolestarEnLinea } from '@/components/ronda/AvisoNoMolestar'
 import { ConfirmarFinalizarHoja } from '@/components/ronda/ConfirmarFinalizarHoja'
 import { hojaFinalizarGrupo, hojaTerminarEquipo, TEXTO_TARJETA_COMPLETA_EQUIPO } from '@/components/ronda/finalizar-copy'
-import { claveAvisoAntesDeEmpezar, claveAvisoRondaLibre } from '@/hooks/ronda/useAvisoNoMolestar'
 import { SCORER_THEME as theme } from '@/components/ronda/scorer-theme'
 import { getYardajeForTee } from '@/types/ronda'
 import { isTeamFormat, isSharedBallFormat } from '@/golf/formats'
@@ -338,9 +336,6 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
             />
           )}
 
-          {/* Aviso "No molestar": una vez por ronda (misma clave que el scorer individual) y solo antes del primer hoyo. Al pie
-              del contenido, no como hoja: no tapa el hoyo 1 ni mueve los − / + (UX LB A5). */}
-          <AvisoNoMolestarEnLinea claveRonda={claveAvisoAntesDeEmpezar(claveAvisoRondaLibre(codigo), maxThru)} />
         </div>
       </div>
 

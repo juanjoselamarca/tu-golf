@@ -206,20 +206,13 @@ export default function EnVivoPage() {
             }}>
               Las rondas activas aparecen aquí en tiempo real.
             </p>
-            {isLoggedIn ? (
+            {isLoggedIn && (
               <Link href="/ronda-libre/nueva" style={{
                 display: 'inline-block', padding: '14px 28px',
                 background: 'var(--brand)', color: 'var(--brand-dark)',
                 borderRadius: '10px', fontSize: '15px', fontWeight: 700,
                 textDecoration: 'none',
               }}>Crea una ronda y empieza a jugar →</Link>
-            ) : (
-              <Link href="/register" style={{
-                display: 'inline-block', padding: '14px 28px',
-                background: 'var(--brand)', color: 'var(--brand-dark)',
-                borderRadius: '10px', fontSize: '15px', fontWeight: 700,
-                textDecoration: 'none',
-              }}>Crear cuenta — es gratis →</Link>
             )}
           </div>
         ) : (
@@ -422,25 +415,6 @@ export default function EnVivoPage() {
                 )
               })
             })()}
-          </div>
-        )}
-
-        {/* CTA para no registrados */}
-        {!isLoggedIn && rondas.length > 0 && (
-          <div style={{
-            marginTop: '20px', padding: '16px',
-            // Fondo ≤0.08 (no --gold-soft, 0.18): el link --brand-on-bg queda en 4.52:1 sobre
-            // --bg en claro, justo sobre AA. Subir el alpha lo hace fallar.
-            background: 'rgba(196,153,42,0.08)', border: '1px solid var(--border-md)',
-            borderRadius: '14px', textAlign: 'center',
-          }}>
-            <p style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text)', margin: '0 0 8px' }}>
-              Regístrate para ver scores completos
-            </p>
-            <Link href="/register" style={{
-              fontSize: '14px', fontWeight: 700, color: 'var(--brand-on-bg)',
-              textDecoration: 'none',
-            }}>Crear cuenta — es gratis →</Link>
           </div>
         )}
       </div>

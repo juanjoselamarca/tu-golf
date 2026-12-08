@@ -4,8 +4,6 @@ import {
   cleanupRondaFixture,
   getTestUserId,
 } from './helpers/ronda-fixture'
-import { registerUrl } from '../src/lib/auth/login-url'
-import { marcarAvisoNoMolestarVisto } from './helpers/aviso-no-molestar'
 
 /**
  * E2E del flujo INVITADO (Wednesday QA).
@@ -14,7 +12,7 @@ import { marcarAvisoNoMolestarVisto } from './helpers/aviso-no-molestar'
  *   1. Ver el scoreboard público de una ronda activa
  *   2. Acceder al scorer y seleccionar un jugador invitado
  *   3. Scorear hoyos como invitado
- *   4. Ver el banner de registro ("Unirme gratis")
+ *   4. NO ver el banner de registro ("Unirme gratis"): se quitó para el LB Open (10-dic-2026)
  *
  * El test crea una ronda fixture con un jugador invitado (is_guest=true)
  * y navega SIN autenticación (proyecto mobile-chromium, no auth storageState).
@@ -158,26 +156,17 @@ test('invitado: scoreboard público de ronda activa carga sin auth', async ({ pa
   expect(errors, 'sin errores JS en scoreboard público').toEqual([])
 })
 
-test('invitado: banner de registro aparece para usuario anónimo', async ({ page }) => {
+test('invitado: el espectador anónimo no ve el banner de registro', async ({ page }) => {
   if (!fixture) test.skip(true, 'fixture no creado')
 
   await page.goto(`/ronda-libre/${fixture!.codigo}`, { waitUntil: 'networkidle' })
-
-  // Esperar a que la página renderice completamente
   await expect(page.getByText(DEFAULT_COURSE_NAME).first()).toBeVisible({ timeout: 10_000 })
 
-  // El banner aparece tras 8s (timer) o al primer scroll (listener).
-  // Usamos scroll + espera larga para cubrir ambos triggers.
+  // El banner salía a los 8 s o al primer scroll: se cubren los dos disparadores y no debe salir.
   await page.evaluate(() => window.scrollBy(0, 300))
   await page.waitForTimeout(10_000)
-
-  // El banner debe mostrar "Registra tu propio score" y el CTA "Unirme gratis"
-  await expect(page.getByText('Registra tu propio score')).toBeVisible({ timeout: 5_000 })
-  await expect(page.getByText('Unirme gratis')).toBeVisible()
-
-  // El link del CTA debe apuntar a /register con next param
-  const ctaLink = page.getByRole('link', { name: 'Unirme gratis' })
-  await expect(ctaLink).toHaveAttribute('href', registerUrl(`/ronda-libre/${fixture!.codigo}`))
+  await expect(page.getByText('Registra tu propio score')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Unirme gratis' })).toHaveCount(0)
 })
 
 test('invitado: scorer carga y permite scorear sin auth', async ({ page }) => {
@@ -186,9 +175,6 @@ test('invitado: scorer carga y permite scorear sin auth', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', err => errors.push(err.message))
 
-  // La hoja «Activa No molestar» (#654) tapa el «+» 400 ms después de abrir el scorer; se prueba aparte en
-  // ronda-scoring.spec.ts. Acá se marca vista para probar el flujo del invitado.
-  await marcarAvisoNoMolestarVisto(page, fixture!.codigo)
 
   // Navegar al score page SIN auth
   await page.goto(`/ronda-libre/${fixture!.codigo}/score`, { waitUntil: 'networkidle' })
@@ -240,30 +226,4 @@ test('invitado: scorer carga y permite scorear sin auth', async ({ page }) => {
   expect(firstScore).toBeLessThanOrEqual(15)
 
   expect(errors, 'sin errores JS durante scoring invitado').toEqual([])
-})
-
-test('invitado: banner se puede cerrar con ×', async ({ page }) => {
-  if (!fixture) test.skip(true, 'fixture no creado')
-
-  await page.goto(`/ronda-libre/${fixture!.codigo}`, { waitUntil: 'networkidle' })
-
-  // Esperar a que cargue la página
-  await expect(page.getByText(DEFAULT_COURSE_NAME).first()).toBeVisible({ timeout: 10_000 })
-
-  // Trigger banner via scroll + timer
-  await page.evaluate(() => window.scrollBy(0, 300))
-  await page.waitForTimeout(10_000)
-  await expect(page.getByText('Registra tu propio score')).toBeVisible({ timeout: 5_000 })
-
-  // El × del banner se anuncia como «Cerrar» (aria-label). Se busca DENTRO del banner (el bloque que tiene el texto y
-  // el link «Unirme gratis»), no el último «Cerrar» de la página: así no cierra otra hoja por error.
-  const banner = page
-    .locator('div')
-    .filter({ hasText: 'Registra tu propio score' })
-    .filter({ has: page.getByRole('link', { name: 'Unirme gratis' }) })
-    .last()
-  await banner.getByRole('button', { name: 'Cerrar' }).click()
-
-  // Banner should disappear
-  await expect(page.getByText('Registra tu propio score')).not.toBeVisible({ timeout: 3_000 })
 })

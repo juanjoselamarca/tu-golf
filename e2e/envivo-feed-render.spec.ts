@@ -314,7 +314,7 @@ test.describe('/en-vivo con sesión — orden y scores del feed', () => {
 test.describe('/en-vivo sin sesión — el visitante no ve scores', () => {
   test.use({ storageState: { cookies: [], origins: [] } })
 
-  test('filas con "Ver →" en vez de scores y CTA de registro', async ({ page }) => {
+  test('filas con "Ver →" en vez de scores y sin invitación a crear cuenta', async ({ page }) => {
     await mockFeed(page, () => ({ status: 200, rondas: feed() }))
     await abrir(page)
 
@@ -326,14 +326,15 @@ test.describe('/en-vivo sin sesión — el visitante no ve scores', () => {
     await expect(card.getByText(formatVsPar(-1), { exact: true })).toHaveCount(0)
     await expect(tarjeta(page, 'E2ESB2').getByText(/\bpts\b/)).toHaveCount(0)
 
-    await expect(page.getByText('Regístrate para ver scores completos')).toBeVisible()
-    await expect(page.getByRole('link', { name: /Crear cuenta — es gratis/ })).toHaveAttribute('href', '/register')
+    // Sin avisos de «crea tu cuenta» (LB Open, 10-dic-2026).
+    await expect(page.getByText('Regístrate para ver scores completos')).toHaveCount(0)
+    await expect(page.getByRole('link', { name: /Crear cuenta/ })).toHaveCount(0)
   })
 
-  test('feed vacío sin sesión: invita a crear cuenta', async ({ page }) => {
+  test('feed vacío sin sesión: no invita a crear cuenta', async ({ page }) => {
     await mockFeed(page, () => ({ status: 200, rondas: [] }))
     await abrir(page)
     await expect(page.getByRole('heading', { name: 'Nadie jugando ahora' })).toBeVisible({ timeout: 15_000 })
-    await expect(page.getByRole('link', { name: /Crear cuenta — es gratis/ })).toHaveAttribute('href', '/register')
+    await expect(page.getByRole('link', { name: /Crear cuenta/ })).toHaveCount(0)
   })
 })

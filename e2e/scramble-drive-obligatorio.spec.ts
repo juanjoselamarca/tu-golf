@@ -1,6 +1,5 @@
 import { test, expect } from '@playwright/test'
 import { adminClient, cleanupRondaFixture, getTestUserId, sinError } from './helpers/ronda-fixture'
-import { marcarAvisoNoMolestarVisto } from './helpers/aviso-no-molestar'
 import { crearScrambleDeClub, golpeDelEquipo, nombreDePerfil, tarjetaDeEquipo } from './helpers/scramble-club-fixture'
 
 /**
@@ -28,7 +27,6 @@ test('scramble con drives: sin el drive del hoyo «Siguiente» no avanza; con el
   })
   rondas.push(id)
 
-  await marcarAvisoNoMolestarVisto(page, codigo)
   await page.goto(`/ronda-libre/${codigo}/score-grupo`, { waitUntil: 'domcontentloaded' })
   const tarjeta = tarjetaDeEquipo(page, 'Los Cóndores')
   await expect(tarjeta.getByRole('group', { name: 'Drive de' })).toBeVisible({ timeout: 20_000 })

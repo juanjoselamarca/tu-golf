@@ -123,13 +123,12 @@ export async function iniciar(p: Page, b: Bitacora, nombre: string): Promise<str
   return motivo
 }
 
-/** Cierra el diálogo «Activa No molestar» u otra hoja que tape la tarjeta al entrar (cuenta el toque). */
+/** Cierra cualquier hoja que tape la tarjeta al entrar (cuenta el toque). */
 async function despejarDialogo(p: Page, cont: { n: number }, b: Bitacora, rol: string) {
   const dlg = p.getByRole('dialog')
   if (await dlg.first().isVisible().catch(() => false)) {
     const txt = (await dlg.first().innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 120)
     b.log(`${rol}: diálogo al entrar «${txt}»`)
-    // Puede cerrarlo antes el manejador de «Ahora no» (entrarATarjeta): el toque se cuenta igual.
     await dlg.first().getByRole('button').last().click({ timeout: 3000 }).catch(() => {})
     cont.n++
     await p.waitForTimeout(400)
@@ -140,13 +139,6 @@ async function despejarDialogo(p: Page, cont: { n: number }, b: Bitacora, rol: s
 export async function entrarATarjeta(ctx: BrowserContext, b: Bitacora, ev: Evento, rol: string, grupo: string, fotoNombre?: string, sinSesion?: { email: string; clave: string }): Promise<{ p: Page; n: number }> {
   const p = await ctx.newPage()
   const cont = { n: 0 }
-  // «Activa No molestar» puede abrirse tarde (después del primer vistazo): se despeja cuando tape un toque, y se cuenta.
-  let tarde = 0
-  await p.addLocatorHandler(p.getByRole('button', { name: 'Ahora no', exact: true }), async (l) => {
-    tarde++
-    if (tarde > 1) b.log(`${rol}: «Activa No molestar» se volvió a abrir encima de la tarjeta (vez ${tarde})`)
-    await l.click({ timeout: 3000 }).catch(() => {})
-  })
   await p.goto(ev.portada)
   const enTarjeta = /\/ronda-libre\//
   if (sinSesion) {

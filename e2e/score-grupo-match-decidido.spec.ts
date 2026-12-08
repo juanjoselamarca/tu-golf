@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test'
-import { marcarAvisoNoMolestarVisto } from './helpers/aviso-no-molestar'
 import { adminClient, cleanupRondaFixture, createRondaFixture, getTestUserId, sinError } from './helpers/ronda-fixture'
 
 /**
@@ -50,7 +49,6 @@ test('match decidido 4&3: la tarjeta dice el resultado y se cierra sin recorrer 
   const { id, codigo } = await crearMatchDecidido()
 
   await page.setViewportSize({ width: 390, height: 844 })
-  await marcarAvisoNoMolestarVisto(page, codigo)
   await page.goto(`/ronda-libre/${codigo}/score-grupo`, { waitUntil: 'domcontentloaded' })
   expect(page.url()).not.toContain('/login')
 
@@ -111,7 +109,6 @@ test('revisión Fable 02-dic: hoyo saltado antes del cierre → «Falta anotar e
     scores: { 1: 5, 2: 5, 4: 5, 5: 5, 6: 5 }, is_guest: true,
   }))
   await page.setViewportSize({ width: 390, height: 844 })
-  await marcarAvisoNoMolestarVisto(page, ronda.codigo)
   await page.goto(`/ronda-libre/${ronda.codigo}/score-grupo`, { waitUntil: 'domcontentloaded' })
   await page.locator('[data-hoyo="7"]').click()
   const falta = page.getByRole('status').filter({ hasText: 'Falta anotar el hoyo 3' })
@@ -143,7 +140,6 @@ test('tarjeta individual: match decidido 4&3 → resultado, «Finalizar match» 
     scores: { ...hoyos(1, 4, 5), ...hoyos(5, 6, 4) }, is_guest: true,
   }))
   await page.setViewportSize({ width: 390, height: 844 })
-  await marcarAvisoNoMolestarVisto(page, ronda.codigo)
   await page.goto(`/ronda-libre/${ronda.codigo}/score`, { waitUntil: 'domcontentloaded' })
   const aviso = page.getByRole('status').filter({ hasText: 'Match terminado' })
   await expect(aviso).toBeVisible({ timeout: 20_000 })
@@ -168,7 +164,6 @@ test('tarjeta individual con el 3 sin anotar: «Siguiente» en el 7 no guarda pa
     scores: { 1: 5, 2: 5, 3: 5, 4: 5, 5: 5, 6: 5 }, is_guest: true,
   }))
   await page.setViewportSize({ width: 390, height: 844 })
-  await marcarAvisoNoMolestarVisto(page, ronda.codigo)
   await page.goto(`/ronda-libre/${ronda.codigo}/score`, { waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('status').filter({ hasText: 'Falta anotar el hoyo 3' })).toBeVisible({ timeout: 20_000 })
   await page.locator('[data-hoyo="7"]').first().click()
