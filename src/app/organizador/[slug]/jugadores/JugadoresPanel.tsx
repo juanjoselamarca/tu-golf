@@ -26,6 +26,7 @@ import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 import { useIndiceOHcpDelAlta } from './hooks/useIndiceOHcpDelAlta'
 import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
 import { CupoSection } from './components/CupoSection'
+import { TournamentMembersCard } from './components/TournamentMembersCard'
 import { GroupsSection } from './components/GroupsSection'
 import { PuntajeDeLaCopaSection } from './components/PuntajeDeLaCopaSection'
 import { isMatchPlayFormat, isSharedBallFormat, resolveFormatoJuego } from '@/golf/formats'
@@ -283,6 +284,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
               <TorneoDosFormatosCard dos={dosFormatos} tournamentName={tournament.name} unionPendiente={unionPendiente} />
             )}
             <CupoSection slug={tournament.slug} initialMax={tournament.max_players ?? null} approvedCount={aprobadosCount} />
+            <TournamentMembersCard slug={tournament.slug} enEvento={Boolean(dosFormatos.vinculo)} />
           </>
         )}
 
