@@ -23,17 +23,7 @@ import { useTorreDeControl } from '../hooks/useTorreDeControl'
 import type { SalidaDeLaTorre } from '../hooks/salidas-de-la-torre'
 import { HoyosTardiosSheet } from './HoyosTardiosSheet'
 import { PasoSinContenido } from './PiezasDelPaso'
-
-const tarjeta = {
-  background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 16, padding: '16px',
-  display: 'flex', flexDirection: 'column', gap: 12,
-} as const
-const botonBase = {
-  minHeight: 52, borderRadius: 14, fontFamily: 'inherit', fontSize: 16, fontWeight: 700, cursor: 'pointer',
-  display: 'inline-flex', alignItems: 'center', justifyContent: 'center', textDecoration: 'none', padding: '0 16px',
-} as const
-/** «Actualizando…»: el botón sigue a la vista (mismo alto), pero no se puede tocar de nuevo. */
-const enEspera = { cursor: 'default', opacity: 0.7 } as const
+import { botonBase, enEspera, tarjeta, TorreDesactualizada, TorreSinCargar } from './AvisosDeLaTorre'
 
 export function TorreDeControl({ slug, tournamentId }: { slug: string; tournamentId: string }) {
   const torre = useTorreDeControl({ slug, tournamentId, activo: true })
@@ -48,42 +38,10 @@ export function TorreDeControl({ slug, tournamentId }: { slug: string; tournamen
   return (
     <div data-testid="torre-de-control" style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12 }}>
       {lectura.estado === 'cargando' && <Esqueleto />}
-      {lectura.estado === 'error' && (
-        <div role="alert" style={{ ...tarjeta, alignItems: 'center', textAlign: 'center' }}>
-          <p style={{ margin: 0, color: 'var(--text)', fontSize: 15 }}>No pudimos cargar cómo van las salidas.</p>
-          <button
-            type="button"
-            onClick={() => { void torre.reintentar() }}
-            disabled={torre.reintentando}
-            style={{ ...botonBase, background: 'transparent', color: 'var(--brand-on-bg)', border: '1.5px solid var(--brand-on-bg)', ...(torre.reintentando ? enEspera : null) }}
-          >
-            {torre.reintentando ? 'Actualizando…' : 'Reintentar'}
-          </button>
-        </div>
-      )}
+      {lectura.estado === 'error' && <TorreSinCargar reintentar={torre.reintentar} reintentando={torre.reintentando} />}
       {lectura.estado === 'listo' && (
         <>
-          {lectura.desactualizado && (
-            <div
-              role="status"
-              data-testid="torre-desactualizada"
-              style={{ ...tarjeta, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '4px 4px 4px 16px' }}
-            >
-              <span style={{ fontSize: 15, fontWeight: 600, color: 'var(--text)' }}>
-                {lectura.soloFaltanResultados
-                  ? 'Resultados de los matches sin actualizar'
-                  : lectura.horaDeLosDatos ? `Sin conexión · datos de las ${lectura.horaDeLosDatos}` : 'Sin conexión'}
-              </span>
-              <button
-                type="button"
-                onClick={() => { void torre.reintentar() }}
-                disabled={torre.reintentando}
-                style={{ ...botonBase, minHeight: 44, fontSize: 15, padding: '0 12px', background: 'transparent', border: 'none', color: 'var(--brand-on-bg)', ...(torre.reintentando ? enEspera : null) }}
-              >
-                {torre.reintentando ? 'Actualizando…' : 'Reintentar'}
-              </button>
-            </div>
-          )}
+          {lectura.desactualizado && <TorreDesactualizada lectura={lectura} reintentar={torre.reintentar} reintentando={torre.reintentando} />}
           {lectura.copa?.lados && lectura.copa.marcador && (
             <div data-testid="torre-marcador-copa"><MarcadorDeLaCopa copa={lectura.copa} /></div>
           )}
