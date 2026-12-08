@@ -102,15 +102,22 @@ export function esSinColumnaDeTablaDeSi(error: unknown): boolean {
  * Carta de la tabla de SI congelada del match (`rondas_libres.si_course_id`), o null = rige `course_id`.
  * Consulta APARTE y solo en match play neto: los SELECT de los consumidores no la piden, así el
  * código funciona igual antes de aplicar la migración (42703/42501 → null).
+ * Con `lanzarSiFalla` (respuesta pública de una copa, #1037) no hay tolerancia: la migración ya da la columna a anon,
+ * y un 42501 ahí repartiría los golpes con la carta de la ronda y quedaría en el CDN. Lanza con su `code`
+ * (`LecturaFallidaError`): la vista decide si es señal (503) o permanente (solo bruto).
  */
-async function cartaDeLaTablaDeSi(supabase: MinimalClient, ronda: RondaLibreParaHoyos): Promise<string | null> {
+async function cartaDeLaTablaDeSi(
+  supabase: MinimalClient,
+  ronda: RondaLibreParaHoyos,
+  { lanzarSiFalla = false }: { lanzarSiFalla?: boolean } = {},
+): Promise<string | null> {
   if (ronda.formato_juego !== 'match_play' || modoDeJuego(ronda.modo_juego) !== 'neto') return null
   const { data, error } = await supabase.from('rondas_libres').select('si_course_id').eq('id', ronda.id).maybeSingle()
   if (error) {
     // Sin la columna rige la carta de la ronda (como antes). Otro error (red, timeout) LANZA, igual que la
     // lectura de los hoyos: caer a la carta de la ronda repartiría los golpes con la tabla equivocada en silencio.
-    if (esSinColumnaDeTablaDeSi(error)) return null
-    throw error
+    if (!lanzarSiFalla && esSinColumnaDeTablaDeSi(error)) return null
+    lanzarSiLecturaFallo(error, 'tabla de SI')
   }
   return (data as { si_course_id?: string | null } | null)?.si_course_id ?? null
 }
@@ -126,14 +133,18 @@ export async function fetchHoyosDeLaRondaLibre(
   supabase: MinimalClient,
   ronda: RondaLibreParaHoyos,
   columnas: string = COLUMNAS_HOYOS,
+  /** `lanzarSiFalla`: un error de la BD LANZA en vez de devolver `[]` (la respuesta pública de una copa, #1037). */
+  { lanzarSiFalla = false }: { lanzarSiFalla?: boolean } = {},
 ): Promise<HoyoDelCatalogo[]> {
   if (!ronda.course_id) return []
+  const leer = async (courseId: string, cols: string) =>
+    (await resolverHoyosDeLaRonda(supabase, courseId, ronda.recorridos, { columnas: cols, lanzarSiFalla })).hoyos
   const [hoyos, carta] = await Promise.all([
-    fetchHoyosDeLaRonda(supabase, ronda.course_id, ronda.recorridos, columnas),
-    cartaDeLaTablaDeSi(supabase, ronda),
+    leer(ronda.course_id, columnas),
+    cartaDeLaTablaDeSi(supabase, ronda, { lanzarSiFalla }),
   ])
   if (!carta || carta === ronda.course_id || hoyos.length === 0) return hoyos
-  const tabla = await fetchHoyosDeLaRonda(supabase, carta, ronda.recorridos, 'numero, stroke_index, recorrido')
+  const tabla = await leer(carta, 'numero, stroke_index, recorrido')
   return conLaTablaDeSi(hoyos, tabla)
 }
 

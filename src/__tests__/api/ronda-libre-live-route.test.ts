@@ -198,6 +198,33 @@ describe('GET /api/ronda-libre/[codigo]/live', () => {
     expect(texto).not.toMatch(/"handicap(_equipo)?":\s*\d/)
   })
 
+  // Juanjo 8-dic «Neto en copas»: la tarjeta de un match de un torneo (Ryder) le muestra al anónimo el estado REAL del
+  // match en neto: viajan los golpes que puntúan (courseHcpMap) y no el índice de nadie. La respuesta es la misma para
+  // todo visor (sale del cliente anónimo) y queda en el CDN.
+  it('tarjeta de un match de torneo (copa): neto a la vista, con lo que puntúa y sin el índice de nadie; cacheable', async () => {
+    const MATCH = {
+      ...RONDA, holes: 9, formato_juego: 'match_play',
+      ronda_libre_jugadores: [
+        { id: 'j1', nombre: 'Ana', user_id: 'u1', scores: { 1: 4 }, handicap: INDICE_PRIVADO, handicap_de_inscripcion: true, tees: null },
+        { id: 'j2', nombre: 'Bea', user_id: null, scores: { 1: 5 }, handicap: 12.4, handicap_de_inscripcion: true, tees: null },
+      ],
+    }
+    tablasAnon = { rondas_libres: { data: MATCH }, tournament_groups: { data: [] } }
+    const res = await pedir()
+    expect(res.status).toBe(200)
+    expect(res.headers.get('Vercel-CDN-Cache-Control')).toBe('max-age=10, stale-while-revalidate=30')
+    const texto = await res.text()
+    const json = JSON.parse(texto)
+    expect(json.vista).toMatchObject({ sinNeto: false, soloBruto: false, ocultaHandicap: true, modo: 'neto', formato: 'match_play' })
+    expect(Object.keys(json.courseHcpMap).sort()).toEqual(['j1', 'j2']) // los dos puntúan con su inscripción
+    expect(json.sinIndice).toEqual([])
+    expect(json.displayHcpMap).toEqual({})
+    expect(json.courseHcpCompletoMap).toEqual({})
+    expect(json.ronda.ronda_libre_jugadores.map((j: { handicap: unknown }) => j.handicap)).toEqual([null, null])
+    expect(texto).not.toContain(String(INDICE_PRIVADO))
+    expect(texto).not.toContain('12.4')
+  })
+
   it('ronda GROSS: sin cambios (handicap de la tarjeta y CH derivado viajan)', async () => {
     tablasAnon = { rondas_libres: { data: { ...RONDA, modo_juego: 'gross' } } }
     const json = await (await pedir()).json()

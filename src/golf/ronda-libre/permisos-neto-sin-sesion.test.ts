@@ -28,4 +28,14 @@ describe('netoNoDisponibleSinSesion', () => {
   it('torneo solo con invitados → false (su hándicap se muestra)', () => {
     expect(netoNoDisponibleSinSesion({ modo_juego: 'neto', ronda_libre_jugadores: [invitadoDeTorneo] }, false)).toBe(false)
   })
+  // #1037: la tarjeta de una copa (match o bola compartida, neto, todas sus filas con el hándicap en la fila) SÍ tiene neto
+  // sin sesión, igual que la vista pública (`tarjetaPublicaNetoCompleto`). La misma tarjeta en stroke play, no.
+  it('tarjeta de una copa → false (el scorer anota el mismo neto que la vista pública)', () => {
+    const filas = [invitadoDeTorneo, inscritoDeTorneo]
+    expect(netoNoDisponibleSinSesion({ modo_juego: 'neto', formato_juego: 'match_play', ronda_libre_jugadores: filas }, false)).toBe(false)
+    expect(netoNoDisponibleSinSesion({ modo_juego: 'neto', formato_juego: 'scramble', ronda_libre_jugadores: filas }, false)).toBe(false)
+    expect(netoNoDisponibleSinSesion({ modo_juego: 'neto', formato_juego: 'stroke_play', ronda_libre_jugadores: filas }, false)).toBe(true)
+    // Tarjeta mixta (una fila cuyo índice sale del perfil): sin sesión ese índice no se lee.
+    expect(netoNoDisponibleSinSesion({ modo_juego: 'neto', formato_juego: 'match_play', ronda_libre_jugadores: [inscritoDeTorneo, conPerfil] }, false)).toBe(true)
+  })
 })

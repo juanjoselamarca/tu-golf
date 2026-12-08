@@ -103,7 +103,8 @@ describe('GOLDEN LB-22 — Los Leones, la tabla de SI del match es la del que re
     await expect(hoyosConGolpe({
       holes: 9, ch: { maria: 16, pedro: 10 }, siCourseId: DAMAS, jugadorId: 'maria',
       errorRonda: { code: '08006', message: 'connection failure' },
-    })).rejects.toMatchObject({ code: '08006' })
+    // Lanza `LecturaFallidaError` con su código (Fable #1037 v3): la vista distingue señal (503) de falla permanente.
+    })).rejects.toMatchObject({ name: 'LecturaFallidaError', codigo: '08006', deSenal: true })
   })
 
   it('18 hoyos, dif. 6 con carta DAMAS → SI 1-6 de damas: hoyos 4, 13, 7, 15, 9 y 12', async () => {
