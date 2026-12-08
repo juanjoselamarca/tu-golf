@@ -85,17 +85,18 @@ describe('OfflineBanner — con el aviso de sesión de un scorer a la vista', ()
 })
 
 
-// Scorer de grupo y de la salida (LB Open, Fable #1000): avisan la conexión en su propia franja, abajo. La roja global,
-// fija arriba, tapaba el encabezado del hoyo y repetía «Sin conexión» con otro texto: se calla mientras están montados.
+// Scorer de grupo y de la salida (LB Open, Fable #1000; v26): avisan la conexión con su ícono de nube y su globo
+// (EstadoDelGuardado). La roja global, fija arriba, tapaba el encabezado del hoyo y repetía «Sin conexión» con otro
+// texto: se calla mientras el scorer está montado (lo hace ConexionScorerBanner, aunque no pinte franja).
 describe('OfflineBanner — con el scorer de grupo en pantalla', () => {
-  it('sin red: un solo «Sin conexión», el del scorer; el global vuelve al salir del scorer', async () => {
+  it('sin red: el global se calla con el scorer montado (avisa su ícono, sin franja) y vuelve al salir del scorer', async () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
     respaldo('ABC123')
     respuesta.actual = { data: { estado: 'en_curso' }, error: null }
     const scorer = <ConexionScorerBanner conexion="ok" pendienteDeEnvio={false} codigo="ABC123" />
     const { rerender } = render(<><OfflineBanner />{scorer}</>)
-    // Sin un envío fallido todavía, la franja del scorer ya avisa porque el teléfono no tiene red.
-    expect(screen.getByRole('status').textContent).toMatch(/^Sin conexión con el servidor/)
+    // Sin señal en el scorer ya no hay franja: lo dice la nube del encabezado (EstadoDelGuardado).
+    expect(screen.queryByRole('status')).toBeNull()
     await new Promise(r => setTimeout(r, 20))
     expect(screen.queryByText(/en cola|Los scores se guardarán/)).toBeNull()
     rerender(<OfflineBanner />)
