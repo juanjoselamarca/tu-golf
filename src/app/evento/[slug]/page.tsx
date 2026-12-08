@@ -31,6 +31,14 @@ const portadaDe = cache(async (slug: string) => {
   return fetchPortadaPorSlug(supabase, slug)
 })
 
+function metadataBaseDe(url: string): { metadataBase?: URL } {
+  try {
+    return { metadataBase: new URL(url) }
+  } catch {
+    return {}
+  }
+}
+
 export async function generateMetadata(props: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await props.params
   const evento = await portadaDe(slug).catch(() => null)
@@ -41,8 +49,9 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
   const descripcion = `${corto(evento.primero)} y ${corto(evento.segundo)}. Sigue el marcador en vivo.`
   const title = `${evento.nombre} — Golfers+`
   return {
-    // URL absoluta de la imagen (opengraph-image) en la vista previa de WhatsApp, también fuera de Vercel.
-    metadataBase: new URL(SITE_URL),
+    // URL absoluta de la imagen (opengraph-image) en la vista previa de WhatsApp, también fuera de Vercel. Un
+    // SITE_URL mal escrito no tumba la portada: sin base, Next usa la del despliegue.
+    ...metadataBaseDe(SITE_URL),
     title,
     description: descripcion,
     openGraph: { title, description: descripcion, siteName: 'Golfers+', locale: 'es_CL', type: 'website' },
