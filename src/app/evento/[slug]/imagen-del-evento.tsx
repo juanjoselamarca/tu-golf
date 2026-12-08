@@ -1,5 +1,6 @@
 // Imagen de la vista previa de WhatsApp / redes de la portada del evento (1200×630): sello dorado, nombre del evento y
-// «cancha · día» sobre el navy de la marca (DESIGN.md §3: --bg #070d18, --brand #C4992A). Sin emoji ni foto (satori no
+// «cancha · día» sobre el navy de la marca. Sin «EN VIVO» ni nada que dependa del estado: WhatsApp guarda la vista
+// previa en caché y la mostraría igual antes y después del torneo (DESIGN.md §3: --bg #070d18, --brand #C4992A). Sin emoji ni foto (satori no
 // lee webp). La comparten opengraph-image y twitter-image. Si la portada no es pública, la imagen genérica de la marca.
 import { ImageResponse } from 'next/og'
 import { createClient } from '@/utils/supabase/server'
@@ -51,7 +52,6 @@ export async function imagenDelEvento(slug: string): Promise<ImageResponse> {
               <ellipse cx="11" cy="20.5" rx="7" ry="1.8" fill="none" stroke={ORO} strokeWidth="1.5" />
             </svg>
           </div>
-          <div style={{ display: 'flex', fontSize: '30px', fontWeight: 700, letterSpacing: '0.08em', color: ORO }}>EN VIVO</div>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
           <div style={{ display: 'flex', fontSize: `${tamanoNombre}px`, fontWeight: 700, lineHeight: 1.1 }}>{nombre}</div>
