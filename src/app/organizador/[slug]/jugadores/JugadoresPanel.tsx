@@ -18,6 +18,8 @@ import { useTournamentLifecycle } from './hooks/useTournamentLifecycle'
 import { TournamentInvitationCard } from './components/TournamentInvitationCard'
 import { TorneoDosFormatosCard } from './components/TorneoDosFormatosCard'
 import { useTorneoDosFormatos } from './hooks/useTorneoDosFormatos'
+import { TournamentMembersCard } from './components/TournamentMembersCard'
+import { useTournamentMembers } from './hooks/useTournamentMembers'
 import type { InscribirMode } from './components/InscribirPlayerForm'
 import { AgregarJugadorSheet, BotonAgregarJugador } from './components/AgregarJugadorSheet'
 import { useLoteDelAlta } from './hooks/useLoteDelAlta'
@@ -91,6 +93,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   // Recién creado desde «Evento de dos formatos» sin alcanzar a unirse: la tarjeta lo avisa con la unión lista.
   const unionPendiente = unionPendienteDeLaUrl(useSearchParams())
   const dosFormatos = useTorneoDosFormatos(tournament.slug, tournamentStatus)
+  const members = useTournamentMembers(tournament.slug)
   const hoyos = useHoyosDelTorneo(tournament, tournamentStatus)
   // Ya unidos (el pedido que pareció fallar sí llegó): la marca sale de la URL para que un «Desvincular» o una recarga
   // posterior no avise «No se alcanzó a unir…» en falso.
@@ -283,6 +286,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
               <TorneoDosFormatosCard dos={dosFormatos} tournamentName={tournament.name} unionPendiente={unionPendiente} />
             )}
             <CupoSection slug={tournament.slug} initialMax={tournament.max_players ?? null} approvedCount={aprobadosCount} />
+            <TournamentMembersCard members={members} />
           </>
         )}
 

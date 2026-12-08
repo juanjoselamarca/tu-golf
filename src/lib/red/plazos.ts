@@ -91,3 +91,6 @@ export const PLAZO_GUARDADO_MS = 12_000
 
 /** Plazo de las acciones del panel del organizador sobre el vínculo «Torneo dos formatos» (leer, vincular, desvincular). */
 export const PLAZO_DOS_FORMATOS_MS = 12_000
+
+/** Timeout of the organizer panel requests on tournament admins (read, invite, remove). */
+export const MEMBERS_REQUEST_TIMEOUT_MS = 12_000
