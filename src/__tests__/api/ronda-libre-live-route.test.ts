@@ -135,6 +135,27 @@ describe('GET /api/ronda-libre/[codigo]/live', () => {
     expect(avisos).toHaveLength(1)
   })
 
+  it('tarjeta de copa: una lectura buena entre dos caídas vuelve a armar el aviso (la 2ª caída también avisa)', async () => {
+    const cae = { data: null, error: { code: '42501' } }
+    const lee = { data: [{ tournaments: { formato_juego: 'scramble', format: 'scramble', status: 'in_progress', hole_count: 9 } }] }
+    const avisos = () => captureError.mock.calls.filter(c => (c[1] as { context?: string })?.context === 'data.cargarRondaLibreEnVivo.torneo')
+    const tarjeta = { ...TARJETA_DE_COPA, id: 'r-falla-3' }
+
+    tablasAnon = { rondas_libres: { data: tarjeta }, tournament_groups: cae }
+    await pedir()
+    await pedir()
+    expect(avisos()).toHaveLength(1)
+
+    tablasAnon = { rondas_libres: { data: tarjeta }, tournament_groups: lee }
+    const buena = JSON.parse(await (await pedir()).text())
+    expect(buena.torneo).toEqual({ formato: 'scramble', estado: 'in_progress', hoyos: 9 })
+
+    tablasAnon = { rondas_libres: { data: tarjeta }, tournament_groups: cae }
+    await pedir()
+    await pedir()
+    expect(avisos()).toHaveLength(2)
+  })
+
   it('privacidad (decisión de Juanjo): NO lee perfiles; el jugador con cuenta sin índice en la tarjeta sale sinIndice, como lo ve hoy un anónimo', async () => {
     tablasAnon = { rondas_libres: { data: { ...RONDA, modo_juego: 'gross' } } }
     const res = await pedir()
