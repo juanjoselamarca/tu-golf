@@ -11,17 +11,51 @@ const clave = (palabra: string) => palabra.normalize('NFD').replace(/[\u0300-\u0
 const partesDe = (nombres: readonly string[]) => nombres.map((n) => n.trim().split(/\s+/).filter(Boolean))
 
 /**
- * El apellido que comparten todos, tal como lo escribe el primero; null si no hay. Solo vale una palabra que en TODOS es
- * el último o el penúltimo token (el apellido paterno va ahí: «Juan Lamarca», «Juan José Lamarca Ruiz») y que además
- * se lee como apellido sin dudas: es el último en alguno, o en alguno va precedido de dos nombres. Si califican dos, el
- * de más a la izquierda (el paterno). Con el mismo último y un penúltimo compartido sin dos nombres delante en ninguno,
- * null (puede ser segundo nombre). Así «Juan Pablo
- * Lamarca» y «Pedro Pablo Soto» no comparten «Pablo»; ante la duda, no se adivina (el que llama cae a otro nombre).
+ * Las partículas de los apellidos compuestos («de la Fuente», «del Río», «van der…»). Nunca son un apellido por sí
+ * solas, y al quitar un apellido se van con él: «Juan de la Fuente» sin «Fuente» es «Juan», no «Juan de la».
+ */
+const PARTICULAS_DE_APELLIDO = new Set(['de', 'del', 'la', 'las', 'los', 'y', 'da', 'di', 'van', 'von'])
+
+const esParticula = (palabra: string) => PARTICULAS_DE_APELLIDO.has(clave(palabra))
+
+/** Desde dónde empieza el apellido que está en `i`: retrocede por las partículas pegadas antes (deja al menos la 1ª palabra). */
+function inicioDelApellido(p: readonly string[], i: number): number {
+  let k = i
+  while (k > 1 && esParticula(p[k - 1])) k--
+  return k
+}
+
+/** Sin partículas sueltas al final («Juan de la» → «Juan»); siempre queda al menos una palabra. */
+function sinParticulasAlFinal(p: readonly string[]): string[] {
+  let n = p.length
+  while (n > 1 && esParticula(p[n - 1])) n--
+  return p.slice(0, n)
+}
+
+/**
+ * El apellido que comparten todos, tal como lo escribe el primero y con sus partículas («de la Fuente», «del Río»);
+ * null si no hay. Lo decide `nucleoDelApellidoComun`; las partículas son las que el primero lleva pegadas delante.
  */
 export function apellidoComun(nombres: readonly string[]): string | null {
   const partes = partesDe(nombres)
+  const nucleo = nucleoDelApellidoComun(partes)
+  if (!nucleo) return null
+  const p = partes[0]
+  const i = p.findIndex((w, j) => j > 0 && clave(w) === clave(nucleo))
+  return p.slice(inicioDelApellido(p, i), i + 1).join(' ')
+}
+
+/**
+ * La palabra del apellido que comparten todos (sin partículas), tal como la escribe el primero; null si no hay. Solo vale
+ * una palabra que no es partícula y que en TODOS es el último o el penúltimo token (el apellido paterno va ahí: «Juan
+ * Lamarca», «Juan José Lamarca Ruiz») y que además se lee como apellido sin dudas: es el último en alguno, o en alguno va
+ * precedido de dos palabras. Si califican dos, el de más a la izquierda (el paterno). Con el mismo último y un penúltimo
+ * compartido sin dos nombres delante en ninguno, null (puede ser segundo nombre). Así «Juan Pablo Lamarca» y «Pedro
+ * Pablo Soto» no comparten «Pablo»; ante la duda, no se adivina (el que llama cae a otro nombre).
+ */
+function nucleoDelApellidoComun(partes: readonly string[][]): string | null {
   if (partes.length < 2 || partes.some((p) => p.length < 2)) return null
-  const posicion = (p: string[], w: string) => {
+  const posicion = (p: readonly string[], w: string) => {
     const n = p.length
     if (clave(p[n - 1]) === clave(w)) return 'ultimo'
     if (n >= 3 && clave(p[n - 2]) === clave(w)) return n - 2 >= 2 ? 'penultimo-claro' : 'penultimo'
@@ -35,6 +69,7 @@ export function apellidoComun(nombres: readonly string[]): string | null {
   if (mismoUltimo && penultimoDudoso) return null
   // De izquierda a derecha: si califican dos (paterno y materno), queda el paterno.
   return partes[0].slice(1).find((w) => {
+    if (esParticula(w)) return false
     const pos = partes.map((p) => posicion(p, w))
     return pos.every((x) => x != null) && pos.some((x) => x === 'ultimo' || x === 'penultimo-claro')
   }) ?? null
@@ -78,41 +113,53 @@ function repetidos(xs: readonly string[]): boolean {
   return new Set(xs.map((x) => x.split(/\s+/).map(clave).join(' '))).size < xs.length
 }
 
-/** Cada nombre sin la palabra de `apellidoComun` (lo de antes y lo de después quedan); null si no hay apellido común. */
+/** Dónde está, en cada nombre, la palabra del apellido común; null si no hay apellido común. */
+function posicionesDelApellidoComun(partes: readonly string[][]): number[] | null {
+  const nucleo = nucleoDelApellidoComun(partes)
+  if (!nucleo) return null
+  return partes.map((p) => p.findIndex((w, j) => j > 0 && clave(w) === clave(nucleo)))
+}
+
+/**
+ * Cada nombre sin el apellido común ni sus partículas (lo de antes y lo de después quedan): «Juan José de la Maza Ruiz»
+ * → «Juan José Ruiz». null si no hay apellido común.
+ */
 function sinApellidoComun(nombres: readonly string[]): string[] | null {
-  const comun = apellidoComun(nombres)
-  if (!comun) return null
-  return partesDe(nombres).map((p) => {
-    const i = p.findIndex((w, j) => j > 0 && clave(w) === clave(comun))
-    return [...p.slice(0, i), ...p.slice(i + 1)].join(' ')
-  })
+  const partes = partesDe(nombres)
+  const posiciones = posicionesDelApellidoComun(partes)
+  if (!posiciones) return null
+  return partes.map((p, k) => [...p.slice(0, inicioDelApellido(p, posiciones[k])), ...p.slice(posiciones[k] + 1)].join(' '))
 }
 
 function acortar(nombres: readonly string[]): string[] {
   const partes = partesDe(nombres)
-  const comun = apellidoComun(nombres)
-  if (!comun) {
+  const posiciones = posicionesDelApellidoComun(partes)
+  if (!posiciones) {
     if (partes.length < 2) return nombres.map((n) => n.trim())
     const max = Math.min(...partes.map((p) => p.length)) - 1
     let k = 0
     while (k < max && partes.every((p) => clave(p[p.length - 1 - k]) === clave(partes[0][partes[0].length - 1 - k]))) k++
-    return k === 0 ? nombres.map((n) => n.trim()) : partes.map((p) => p.slice(0, p.length - k).join(' '))
+    return k === 0 ? nombres.map((n) => n.trim()) : partes.map((p) => sinParticulasAlFinal(p.slice(0, p.length - k)).join(' '))
   }
-  return partes.map((p) => p.slice(0, p.findIndex((w, i) => i > 0 && clave(w) === clave(comun))).join(' '))
+  return partes.map((p, k) => p.slice(0, inicioDelApellido(p, posiciones[k])).join(' '))
 }
 
-/** «Juan José · Tomás». */
-export function lineaDeNombresDeLaPareja(nombres: readonly string[]): string {
-  return nombresSinApellidoComun(nombres).join(' · ')
-}
-
-/**
- * La misma línea, para mostrar en una columna angosta: dentro de cada nombre los espacios no cortan (U+00A0) y el único
- * corte posible es después de « ·», así queda un nombre por línea («Juan José Lamarca Ruiz ·» / «Juan José Lamarca Pérez»)
- * y nunca se separa un nombre de su apellido.
- */
 const NBSP = '\u00A0'
 
-export function lineaDeNombresConCorteEnElSeparador(nombres: readonly string[]): string {
-  return nombresSinApellidoComun(nombres).map((n) => n.split(/\s+/).join(NBSP)).join(`${NBSP}· `)
+/**
+ * Un nombre hasta este largo cabe solo en su línea en la columna más angosta (cabecera de la salida a 360 px: ~35
+ * caracteres). Hasta acá sus espacios no cortan; uno más largo conserva los espacios normales para cortar entre palabras
+ * y no a mitad de una.
+ */
+export const LARGO_MAXIMO_DE_NOMBRE_SIN_CORTE = 22
+
+/**
+ * La línea de la pareja bajo su nombre: «Juan José · Tomás». Para la columna angosta, el corte va después de « ·» (el
+ * separador nunca empieza una línea) y dentro de un nombre que cabe seguro (`LARGO_MAXIMO_DE_NOMBRE_SIN_CORTE`) los
+ * espacios no cortan: si no entra en una línea, queda un nombre por línea («Juan José Ruiz ·» / «Juan José Pérez»).
+ */
+export function lineaDeNombresDeLaPareja(nombres: readonly string[]): string {
+  return nombresSinApellidoComun(nombres)
+    .map((n) => (n.length <= LARGO_MAXIMO_DE_NOMBRE_SIN_CORTE ? n.split(/\s+/).join(NBSP) : n))
+    .join(`${NBSP}· `)
 }

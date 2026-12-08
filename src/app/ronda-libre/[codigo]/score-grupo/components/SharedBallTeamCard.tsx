@@ -16,7 +16,7 @@ import type { DrivesDeUnEquipo } from '../hooks/useDrivesDelScorer'
 import { DrivesDelEquipo } from './DrivesDelEquipo'
 import { AvisoFaltanGolpes, BORDE_FALTAN_GOLPES, NumeroVacioDelHoyo } from './NumeroVacioDelHoyo'
 import { anclaDeTarjetaDelHoyo } from '../hooks/usePasoDeHoyo'
-import { lineaDeNombresConCorteEnElSeparador } from '@/lib/ronda/nombres-de-la-pareja'
+import { lineaDeNombresDeLaPareja } from '@/lib/ronda/nombres-de-la-pareja'
 
 interface SharedBallTeamCardProps {
   equipo: EquipoDelScorer
@@ -49,8 +49,9 @@ interface SharedBallTeamCardProps {
   /** Acción junto al nombre (tarjeta de torneo: «Se retiró»). */
   accion?: ReactNode
   /**
-   * `salida`: la cabecera del anotador de la salida (diseño v26, dos parejas en una pantalla): el apellido grande, los
-   * nombres de pila en una línea («Juan José · Tomás»), el resultado a la derecha y el HCP debajo. Sin esto, la de siempre.
+   * `salida`: la cabecera del anotador de la salida (diseño v26, dos parejas en una pantalla): el apellido grande, debajo
+   * los nombres sin el apellido común («Juan José · Tomás», hasta dos líneas), el resultado a la derecha y el HCP
+   * debajo. Sin esto, la de siempre.
    */
   cabecera?: 'tarjeta' | 'salida'
 }
@@ -252,7 +253,7 @@ function CabeceraEnLaSalida({ nombre, integrantes, accion, resultado, etiquetaDe
   theme: ScorerTheme
   children?: ReactNode
 }) {
-  const nombres = lineaDeNombresConCorteEnElSeparador(integrantes)
+  const nombres = lineaDeNombresDeLaPareja(integrantes)
   return (
     <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px', marginBottom: '8px' }}>
       <div style={{ minWidth: 0, flex: 1 }}>
@@ -264,9 +265,9 @@ function CabeceraEnLaSalida({ nombre, integrantes, accion, resultado, etiquetaDe
           {accion}
         </div>
         {nombres && (
-          // Hasta dos líneas, cortando solo después de « ·» (un nombre por línea): si no caben en una, lo que distingue a
-          // padre e hijo va al final y una sola línea con «…» lo escondería. Más allá de dos, «…»; `anywhere` solo corta
-          // dentro de un nombre si ese nombre solo no cabe en el ancho.
+          // Hasta dos líneas (`lineaDeNombresDeLaPareja`: corte después de « ·», un nombre por línea si cabe): lo que
+          // distingue a padre e hijo va al final y una sola línea con «…» lo escondería. Más allá de dos, «…»; `anywhere`
+          // solo parte una palabra que sola no cabe en el ancho.
           <div style={{
             fontSize: '14px', color: theme.textMuted, marginTop: '2px', overflow: 'hidden',
             display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 2, overflowWrap: 'anywhere',
