@@ -146,7 +146,7 @@ export function DraftFooter({ config, courses, onPreview, onCreate }: DraftFoote
 
 const containerStyle: React.CSSProperties = {
   position: 'sticky',
-  bottom: 0,
+  bottom: 'var(--bottom-nav-height)',
   left: 0,
   right: 0,
   zIndex: 20,

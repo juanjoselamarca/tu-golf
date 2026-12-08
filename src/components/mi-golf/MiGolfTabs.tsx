@@ -22,7 +22,7 @@ export function MiGolfTabs({ competencia, identidad, hasIdentidadBadge = false }
           gap: '24px',
           borderBottom: '1px solid var(--border)',
           position: 'sticky',
-          top: 0,
+          top: 'var(--navbar-height)',
           background: 'var(--bg-surface)',
           zIndex: 10,
           padding: '12px 16px 0',
