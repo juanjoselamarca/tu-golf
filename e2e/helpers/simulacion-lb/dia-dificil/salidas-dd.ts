@@ -137,7 +137,7 @@ export async function jugarSalida1(browser: Browser, b: Bitacora, ev: Evento): P
         paso(`doble toque en «Siguiente» desde el 1 → hoyo ${tras}`)
         if (tras !== 2) {
           b.hallazgo({ sev: 'P1', rol, que: `Dos toques rápidos en «Siguiente» desde el hoyo 1 llevaron al hoyo ${tras} (se salta un hoyo sin anotar)`, evidencia: `${fotoBase}-doble-siguiente.png`, donde: 'src/app/ronda-libre/[codigo]/score-grupo/components/PieDelScorerGrupo.tsx' })
-          while (((await hoyoActual(p)) ?? 2) > 2) await tocar(p.getByRole('button', { name: /Anterior/ }).first(), { n: 0 })
+          while (((await hoyoActual(p)) ?? 2) > 2) await tocar(p.getByRole('button', { name: /anterior/i }).first(), { n: 0 })
         }
         continue
       }

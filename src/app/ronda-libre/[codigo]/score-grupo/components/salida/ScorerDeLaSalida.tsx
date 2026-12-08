@@ -264,6 +264,7 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
       {/* En el Leaderboard no hay hoyo que anotar: sin barra Anterior / Siguiente. */}
       {pestana !== 'juego' && <GrupoNavBar
         currentHoleIdx={guia.currentHoleIdx}
+        hoyoAnterior={guia.ordenHoyos[guia.currentHoleIdx - 1]}
         isLastHole={guia.isLastHole}
         canFinalize={false}
         finalizing={abiertos.some(m => m.cerrando)}

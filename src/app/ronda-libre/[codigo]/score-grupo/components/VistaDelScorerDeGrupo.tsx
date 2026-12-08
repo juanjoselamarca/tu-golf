@@ -353,6 +353,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
         textoTarjetaCompleta={unCelularPorEquipo ? TEXTO_TARJETA_COMPLETA_EQUIPO : undefined}
         irAlHoyo={setCurrentHole}
         currentHoleIdx={currentHoleIdx}
+        hoyoAnterior={ordenHoyos[currentHoleIdx - 1]}
         isLastHole={isLastHole}
         canFinalize={canFinalize}
         finalizing={cerrando}

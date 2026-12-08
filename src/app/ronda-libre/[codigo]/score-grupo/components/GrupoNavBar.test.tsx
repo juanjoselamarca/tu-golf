@@ -65,22 +65,26 @@ describe('GrupoNavBar — un celular por equipo', () => {
 
 // Juanjo (26-nov): desde el hoyo 9 la barra partía en dos líneas (Anterior · Siguiente · Finalizar ronda ✓).
 describe('GrupoNavBar — tres botones en una línea', () => {
-  const pintar = (idx: number, isLastHole: boolean, canFinalize: boolean) => render(
+  const pintar = (idx: number, isLastHole: boolean, canFinalize: boolean, hoyoAnterior?: number) => render(
     <GrupoNavBar
-      currentHoleIdx={idx} isLastHole={isLastHole} canFinalize={canFinalize} finalizing={false} congelada={false}
+      currentHoleIdx={idx} hoyoAnterior={hoyoAnterior} isLastHole={isLastHole} canFinalize={canFinalize} finalizing={false} congelada={false}
       onPrev={() => {}} onNext={() => {}} onFinalize={() => {}} theme={SCORER_THEME}
     />,
   )
-  it('con tres: Anterior solo flecha y Finalizar corto, con sus nombres completos; nada parte el texto', () => {
-    pintar(9, false, true)
-    const anterior = screen.getByRole('button', { name: 'Anterior' })
+  it('con tres: Anterior dice el hoyo de destino («← 9», no una ← sola como la de salir) y Finalizar corto, con sus nombres completos; nada parte el texto', () => {
+    pintar(9, false, true, 9)
+    const anterior = screen.getByRole('button', { name: 'Hoyo anterior' })
     const finalizar = screen.getByRole('button', { name: 'Finalizar ronda' })
-    expect(anterior.textContent).toBe('←')
+    expect(anterior.textContent).toBe('← 9')
     expect(finalizar.textContent).toBe('Finalizar')
     for (const b of screen.getAllByRole('button')) {
       expect(b.style.whiteSpace).toBe('nowrap')
       expect(parseInt(b.style.minHeight)).toBeGreaterThanOrEqual(44)
     }
+  })
+  it('con tres en el Padre-Hijo (sale del 10): el número es el del hoyo real, no el índice', () => {
+    pintar(8, false, true, 17)
+    expect(screen.getByRole('button', { name: 'Hoyo anterior' }).textContent).toBe('← 17')
   })
   it('con dos (antes del 9, o en el último hoyo): los textos de siempre', () => {
     pintar(4, false, false)

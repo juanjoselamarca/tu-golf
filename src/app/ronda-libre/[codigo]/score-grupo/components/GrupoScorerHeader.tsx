@@ -31,9 +31,10 @@ export function GrupoScorerHeader({ currentHole, modoLabel, courseName, anotador
         borderBottom: `1px solid ${theme.border}`,
         background: theme.headerBg,
       }}>
-        {/* La flecha del diseño aprobado (v26 Scorer / SinSenal), ícono lucide de 44 px de toque con nombre; abajo
-            «← Anterior» lleva texto, así que no se confunden. Adónde lleva lo decide quien la monta
-            (`useSalirDelScorer`: en una tarjeta de evento, la portada del evento). */}
+        {/* La flecha del diseño aprobado (v26 Scorer / SinSenal): salir del scorer, ícono lucide de 44 px de toque con
+            nombre («Salir del scorer»). Abajo, Anterior nunca es una ← sola: dice «← Anterior» o, con tres botones, el
+            hoyo de destino («← 8», `GrupoNavBar`), así no hay dos flechas iguales en pantalla (Fable #1026 P1-A). Adónde
+            lleva lo decide quien la monta (`useSalirDelScorer`: en una tarjeta de evento, la portada del evento). */}
         <button type="button" onClick={onExit} aria-label={ETIQUETA_SALIR_DEL_SCORER} data-testid="scorer-salir" style={{
           background: 'none', border: 'none', cursor: 'pointer', color: theme.textMuted, flexShrink: 0,
           padding: 0, marginLeft: '-10px', width: '44px', height: '44px',
