@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { closeTournament, cancelTournament, openTournament, reabrirTarjetaDelGrupo, reopenTournament, revertToDraft } from './lifecycle'
+import { closeTournament, cancelTournament, deleteTournament, openTournament, reabrirTarjetaDelGrupo, reopenTournament, revertToDraft } from './lifecycle'
+import { recalculateIndices, recalculateIndicesWorkflow } from './recalculate-indices'
 import { after } from 'next/server'
 import { start } from 'workflow/api'
 import { guardarRondasDelCierre, historialDelCierre } from './historial-del-cierre'
@@ -11,6 +12,7 @@ vi.mock('next/server', () => ({ after: vi.fn() }))
 vi.mock('./historial-del-cierre', () => ({ historialDelCierre: vi.fn(), guardarRondasDelCierre: vi.fn(async () => undefined) }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn(async () => undefined) }))
 vi.mock('@/lib/push/round-update', () => ({ pushRoundUpdate: vi.fn(async () => undefined) }))
+vi.mock('./recalculate-indices', () => ({ recalculateIndicesWorkflow: vi.fn(), recalculateIndices: vi.fn(async () => undefined) }))
 
 const mockFrom = vi.fn()
 const mockSupabase = { from: mockFrom } as unknown as Parameters<typeof closeTournament>[0]
@@ -339,5 +341,51 @@ describe('reopenTournament: solo reabre tarjetas finalizadas', () => {
     await reopenTournament(mockSupabase, 't1')
     expect(tablas.rondas_libres.in).toHaveBeenCalledWith('id', ['r1', 'r2'])
     expect(tablas.rondas_libres.eq).toHaveBeenCalledWith('estado', 'finalizada')
+  })
+})
+
+describe('deleteTournament', () => {
+  const rpc = vi.fn()
+  const svc = { rpc } as unknown as Parameters<typeof deleteTournament>[0]
+  beforeEach(() => {
+    rpc.mockReset()
+    vi.mocked(start).mockReset().mockResolvedValue(undefined as never)
+    vi.mocked(after).mockClear()
+    vi.mocked(recalculateIndices).mockClear()
+  })
+
+  it('deletes through the RPC and recalculates the Índice of who lost history cards in the workflow', async () => {
+    rpc.mockResolvedValue({ data: ['u1', 'u2'], error: null })
+    await expect(deleteTournament(svc, 't1')).resolves.toBe('deleted')
+    expect(rpc).toHaveBeenCalledWith('delete_tournament', { p_tournament_id: 't1' })
+    expect(start).toHaveBeenCalledWith(recalculateIndicesWorkflow, ['t1', ['u1', 'u2']])
+    expect(after).not.toHaveBeenCalled()
+  })
+
+  it('if the workflow does not start, recalculates after the response and reports it', async () => {
+    rpc.mockResolvedValue({ data: ['u1'], error: null })
+    vi.mocked(start).mockRejectedValue(new Error('no workflow'))
+    await expect(deleteTournament(svc, 't1')).resolves.toBe('deleted')
+    expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ context: 'torneo.indice-tras-borrado' }))
+    const scheduled = vi.mocked(after).mock.calls[0][0] as () => Promise<unknown>
+    await scheduled()
+    expect(recalculateIndices).toHaveBeenCalledWith('t1', ['u1'])
+  })
+
+  it('without history cards, nothing to recalculate', async () => {
+    rpc.mockResolvedValue({ data: [], error: null })
+    await expect(deleteTournament(svc, 't1')).resolves.toBe('deleted')
+    expect(start).not.toHaveBeenCalled()
+  })
+
+  it("'closed' when the tournament got closed meanwhile", async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: 'A closed tournament cannot be deleted', details: 'tournament_closed' } })
+    await expect(deleteTournament(svc, 't1')).resolves.toBe('closed')
+  })
+
+  it('any other error throws: nothing was deleted (one transaction)', async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: 'boom', details: null } })
+    await expect(deleteTournament(svc, 't1')).rejects.toThrow('boom')
+    expect(start).not.toHaveBeenCalled()
   })
 })

@@ -4,7 +4,8 @@
  */
 
 import { NextResponse } from 'next/server'
-import { openTournament, revertToDraft, closeTournament, reopenTournament, reabrirTarjetaDelGrupo } from '@/lib/data/tournaments/lifecycle'
+import { openTournament, revertToDraft, closeTournament, reopenTournament, reabrirTarjetaDelGrupo, deleteTournament } from '@/lib/data/tournaments/lifecycle'
+import { torneoSinEmpezar } from '@/golf/tournament-status'
 import { isUuid } from '@/lib/uuid'
 import { CODIGO_TARJETA_EN_CURSO, CODIGO_TARJETA_NO_ENCONTRADA } from '@/lib/api/codigos-game'
 import { captureGameError, type Svc } from './game-errors'
@@ -158,36 +159,26 @@ export async function reopenTarjetaAction(
   return NextResponse.json({ success: true })
 }
 
+const CLOSED_TOURNAMENT_CANNOT_BE_DELETED = 'Un torneo cerrado no se puede eliminar.'
+
 export async function cancelTournament(
   svc: Svc, tournamentId: string,
   access: TournamentAccess, status: string
 ): Promise<NextResponse> {
   if (!access.can('tournament.delete')) {
-    return NextResponse.json({ error: 'Solo el organizador puede cancelar el torneo' }, { status: 403 })
+    return NextResponse.json({ error: 'Solo el organizador puede eliminar el torneo' }, { status: 403 })
   }
-  // Se puede eliminar un torneo mientras esté en borrador o con inscripciones
-  // abiertas (ambos pre-inicio). Una vez 'in_progress'/'closed' no se borra.
-  if (status !== 'draft' && status !== 'open') {
-    return NextResponse.json({ error: 'Solo se puede eliminar un torneo antes de iniciarlo' }, { status: 409 })
+  // A closed tournament is not deleted: closing is what makes its results final.
+  if (!torneoSinEmpezar(status) && status !== 'in_progress') {
+    return NextResponse.json({ error: CLOSED_TOURNAMENT_CANNOT_BE_DELETED }, { status: 409 })
   }
-
-  const { data: rounds } = await svc.from('rounds').select('id').eq('tournament_id', tournamentId)
-  if (rounds && rounds.length > 0) {
-    const roundIds = rounds.map((r: { id: string }) => r.id)
-    await svc.from('hole_scores').delete().in('round_id', roundIds)
-    await svc.from('rounds').delete().eq('tournament_id', tournamentId)
+  try {
+    if ((await deleteTournament(svc, tournamentId)) === 'closed') {
+      return NextResponse.json({ error: CLOSED_TOURNAMENT_CANNOT_BE_DELETED }, { status: 409 })
+    }
+  } catch (e) {
+    captureGameError('cancel_tournament', e, { tournamentId })
+    return NextResponse.json({ error: 'No se pudo eliminar el torneo' }, { status: 500 })
   }
-
-  const { data: grps } = await svc.from('tournament_groups').select('id').eq('tournament_id', tournamentId)
-  if (grps && grps.length > 0) {
-    const grpIds = grps.map((g: { id: string }) => g.id)
-    await svc.from('tournament_group_players').delete().in('group_id', grpIds)
-    await svc.from('tournament_groups').delete().eq('tournament_id', tournamentId)
-  }
-
-  await svc.from('players').delete().eq('tournament_id', tournamentId)
-  await svc.from('categories').delete().eq('tournament_id', tournamentId)
-  await svc.from('tournaments').delete().eq('id', tournamentId)
-
   return NextResponse.json({ success: true })
 }

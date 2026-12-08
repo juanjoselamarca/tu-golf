@@ -77,7 +77,8 @@ vi.mock('@/hooks/useConfirmModal', () => ({
   }),
 }))
 
-import { useTournamentLifecycle } from './useTournamentLifecycle'
+import { startedTournamentDeleteConfirm, useTournamentLifecycle } from './useTournamentLifecycle'
+import type { ConfirmOptions } from '@/hooks/useConfirmModal'
 import type { Player, Tournament, TournamentGroup } from '../types'
 
 function buildArgs(format: string | undefined) {
@@ -111,7 +112,7 @@ function buildArgs(format: string | undefined) {
     },
   ]
 
-  return { tournament, players, groups, gruposCargados: true, categorias: [], setTournamentStatus: vi.fn() }
+  return { tournament, tournamentStatus: tournament.status, players, groups, gruposCargados: true, categorias: [], setTournamentStatus: vi.fn() }
 }
 
 /**
@@ -139,7 +140,7 @@ function buildArgsSizes(format: string, sizes: number[]) {
     groups.push({ id: `g${gi + 1}`, name: `Equipo ${gi + 1}`, tee_time: null, sort_order: gi, ronda_libre_id: null, players: groupPlayers })
   })
 
-  return { tournament, players, groups, gruposCargados: true, categorias: [], setTournamentStatus: vi.fn() }
+  return { tournament, tournamentStatus: tournament.status, players, groups, gruposCargados: true, categorias: [], setTournamentStatus: vi.fn() }
 }
 
 // TODO: lógica movida a /api/torneos/[slug]/start/route.ts — reescribir como tests del API
@@ -212,7 +213,7 @@ describe.skip('useTournamentLifecycle.handleStartTournament — productor de equ
         players: [{ id: 'gp1', player_id: 'p1', playerName: 'Invitado Uno' }] },
     ]
     const { result } = renderHook(() =>
-      useTournamentLifecycle({ tournament, players, groups, gruposCargados: true, categorias: [], setTournamentStatus: vi.fn() }),
+      useTournamentLifecycle({ tournament, tournamentStatus: tournament.status, players, groups, gruposCargados: true, categorias: [], setTournamentStatus: vi.fn() }),
     )
     await act(async () => { await result.current.handleStartTournament() })
 
@@ -652,5 +653,106 @@ describe('useTournamentLifecycle — confirmación con jugadores sin índice', (
     await act(async () => { await result.current.handleStartTournament() })
     expect(showErrorMock).toHaveBeenCalledWith('Sin conexión', expect.any(String))
     expect(result.current.starting).toBe(false)
+  })
+})
+
+describe('handleCancelTournament', () => {
+  const fetchMock = vi.fn()
+  beforeEach(() => {
+    fetchMock.mockReset().mockResolvedValue({ ok: true, json: async () => ({ success: true }) })
+    vi.stubGlobal('fetch', fetchMock)
+    confirmMock.mockClear()
+    pushMock.mockClear()
+    showErrorMock.mockClear()
+  })
+
+  it('in progress, asks to type the tournament name and says what is lost', async () => {
+    const args = buildArgs('stroke_play')
+    const { result } = renderHook(() => useTournamentLifecycle({ ...args, tournamentStatus: 'in_progress' }))
+    await act(async () => { await result.current.handleCancelTournament() })
+    const opts = confirmMock.mock.calls[0][0] as ConfirmOptions
+    expect(opts.confirmPhrase).toBe('Test')
+    expect(opts.description).toContain('2 inscritos')
+    expect(opts.description).toContain('Índice Golfers+')
+    expect(fetchMock).toHaveBeenCalledWith('/api/game', expect.objectContaining({
+      body: JSON.stringify({ action: 'cancel_tournament', tournament_id: 't1' }),
+    }))
+    expect(pushMock).toHaveBeenCalledWith('/dashboard')
+  })
+
+  it('uses the live status, not the one the page loaded with', async () => {
+    const args = buildArgs('stroke_play')
+    const { result } = renderHook(() =>
+      useTournamentLifecycle({ ...args, tournament: { ...args.tournament, status: 'draft' }, tournamentStatus: 'in_progress' }),
+    )
+    await act(async () => { await result.current.handleCancelTournament() })
+    expect((confirmMock.mock.calls[0][0] as ConfirmOptions).confirmPhrase).toBe('Test')
+  })
+
+  it('in draft, a plain confirmation without typing', async () => {
+    const args = buildArgs('stroke_play')
+    const { result } = renderHook(() => useTournamentLifecycle({ ...args, tournamentStatus: 'draft' }))
+    await act(async () => { await result.current.handleCancelTournament() })
+    expect((confirmMock.mock.calls[0][0] as ConfirmOptions).confirmPhrase).toBeUndefined()
+  })
+
+  it('offline, says so, stays on the page and lets it retry', async () => {
+    fetchMock.mockRejectedValueOnce(new Error('offline'))
+    const { result } = renderHook(() => useTournamentLifecycle({ ...buildArgs('stroke_play'), tournamentStatus: 'in_progress' }))
+    await act(async () => { await result.current.handleCancelTournament() })
+    expect(showErrorMock).toHaveBeenCalledWith('Sin conexión', expect.any(String))
+    expect(pushMock).not.toHaveBeenCalled()
+    expect(result.current.deleting).toBe(false)
+  })
+
+  it.each([
+    ['without connection', () => fetchMock.mockRejectedValueOnce(new Error('offline'))],
+    ['with a 5xx', () => fetchMock.mockResolvedValueOnce({ ok: false, status: 504, json: async () => ({}) })],
+  ])('a 404 after an attempt %s means that attempt already deleted it', async (_, failFirst) => {
+    failFirst()
+    const { result } = renderHook(() => useTournamentLifecycle({ ...buildArgs('stroke_play'), tournamentStatus: 'in_progress' }))
+    await act(async () => { await result.current.handleCancelTournament() })
+    expect(pushMock).not.toHaveBeenCalled()
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 404, json: async () => ({ error: 'Torneo no encontrado' }) })
+    await act(async () => { await result.current.handleCancelTournament() })
+    expect(pushMock).toHaveBeenCalledWith('/dashboard')
+  })
+
+  it('a 404 on the first attempt is an error: the route also answers 404 when its read fails', async () => {
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 404, json: async () => ({ error: 'Torneo no encontrado' }) })
+    const { result } = renderHook(() => useTournamentLifecycle({ ...buildArgs('stroke_play'), tournamentStatus: 'in_progress' }))
+    await act(async () => { await result.current.handleCancelTournament() })
+    expect(showErrorMock).toHaveBeenCalledWith('Error', 'Torneo no encontrado')
+    expect(pushMock).not.toHaveBeenCalled()
+  })
+
+  it('a refusal shows the server message, even without a readable body', async () => {
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ error: 'Un torneo cerrado no se puede eliminar.' }) })
+    const { result } = renderHook(() => useTournamentLifecycle({ ...buildArgs('stroke_play'), tournamentStatus: 'in_progress' }))
+    await act(async () => { await result.current.handleCancelTournament() })
+    expect(showErrorMock).toHaveBeenCalledWith('Error', 'Un torneo cerrado no se puede eliminar.')
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 502, json: async () => { throw new SyntaxError('html') } })
+    await act(async () => { await result.current.handleCancelTournament() })
+    expect(showErrorMock).toHaveBeenLastCalledWith('Error', 'No se pudo eliminar el torneo.')
+    expect(pushMock).not.toHaveBeenCalled()
+    expect(result.current.deleting).toBe(false)
+  })
+
+  it('cancelled, nothing is deleted', async () => {
+    confirmMock.mockResolvedValueOnce(false)
+    const args = buildArgs('stroke_play')
+    const { result } = renderHook(() => useTournamentLifecycle({ ...args, tournamentStatus: 'in_progress' }))
+    await act(async () => { await result.current.handleCancelTournament() })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('startedTournamentDeleteConfirm', () => {
+  it('singular with one registered player', () => {
+    expect(startedTournamentDeleteConfirm('Copa', 1).description).toContain('Se borran 1 inscrito,')
+  })
+
+  it('a blank name could never be typed: asks for "eliminar" instead', () => {
+    expect(startedTournamentDeleteConfirm('  ', 3).confirmPhrase).toBe('eliminar')
   })
 })

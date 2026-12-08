@@ -6,6 +6,8 @@ export interface ConfirmOptions {
   confirmText?: string
   cancelText?: string
   variant?: 'danger' | 'warning'
+  /** See `ConfirmModalProps.confirmPhrase`. */
+  confirmPhrase?: string
 }
 
 /**

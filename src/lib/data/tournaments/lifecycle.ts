@@ -11,6 +11,7 @@ import { pushRoundUpdate } from '@/lib/push/round-update'
 import { CLOSED_ROUND_STATUSES_IN } from '@/golf/tournament-rounds'
 import { RONDA_EN_CURSO, RONDA_FINALIZADA } from '@/golf/ronda-libre/estado-ronda'
 import { guardarRondasDelCierre, historialDelCierre } from './historial-del-cierre'
+import { recalculateIndices, recalculateIndicesWorkflow } from './recalculate-indices'
 
 async function setStatus(
   supabase: SupabaseClient,
@@ -245,4 +246,23 @@ export async function reabrirTarjetaDelGrupo(
 
 export function cancelTournament(supabase: SupabaseClient, id: string): Promise<void> {
   return setStatus(supabase, id, 'cancelled')
+}
+
+/**
+ * Deletes the tournament and everything that hangs from it in one transaction (`delete_tournament`). 'closed' if it
+ * got closed meanwhile (the RPC re-checks under lock). The players who lost history cards get their Índice and level
+ * recalculated in the `recalculateIndicesWorkflow` workflow; if it does not start, after the response (`after`).
+ */
+export async function deleteTournament(svc: SupabaseClient, id: string): Promise<'deleted' | 'closed'> {
+  const { data, error } = await svc.rpc('delete_tournament', { p_tournament_id: id })
+  if (error?.details === 'tournament_closed') return 'closed'
+  if (error) throw new Error(error.message)
+  const users = (data ?? []) as string[]
+  if (users.length > 0) {
+    await start(recalculateIndicesWorkflow, [id, users]).catch((e: unknown) => {
+      void captureError(e, { context: 'torneo.indice-tras-borrado', meta: { tournamentId: id } })
+      after(() => recalculateIndices(id, users))
+    })
+  }
+  return 'deleted'
 }

@@ -59,7 +59,9 @@ function mensajeDelError(e: unknown): string {
 }
 
 /** Recibe el mensaje y no el error: un workflow sólo pasa a sus pasos valores serializables. */
-export async function reportarFallaDelHistorial(mensaje: string, meta: Record<string, string>): Promise<void> {
+export async function reportarFallaDelHistorial(
+  mensaje: string, meta: Record<string, string>, context = 'torneo.historial-cierre',
+): Promise<void> {
   'use step'
-  await captureError(new Error(mensaje), { context: 'torneo.historial-cierre', meta })
+  await captureError(new Error(mensaje), { context, meta })
 }

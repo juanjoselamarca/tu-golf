@@ -93,4 +93,8 @@ describe('reportarFallaDelHistorial', () => {
     await reportarFallaDelHistorial('Error: timeout', { roundId: 'r1' })
     expect(captureError).toHaveBeenCalledWith(expect.objectContaining({ message: 'Error: timeout' }), { context: 'torneo.historial-cierre', meta: { roundId: 'r1' } })
   })
+  it('reports with the context it is given (Índice after a delete)', async () => {
+    await reportarFallaDelHistorial('Error: timeout', { userId: 'u1' }, 'torneo.indice-tras-borrado')
+    expect(captureError).toHaveBeenCalledWith(expect.objectContaining({ message: 'Error: timeout' }), { context: 'torneo.indice-tras-borrado', meta: { userId: 'u1' } })
+  })
 })

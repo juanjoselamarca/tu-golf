@@ -20,7 +20,7 @@ import { useTournamentLifecycle } from './useTournamentLifecycle'
 type Args = Parameters<typeof useTournamentLifecycle>[0]
 const args = {
   tournament: { id: 't1', slug: 'ryder', status: 'in_progress' },
-  players: [], groups: [], gruposCargados: false, setTournamentStatus: vi.fn(),
+  tournamentStatus: 'in_progress', players: [], groups: [], gruposCargados: false, setTournamentStatus: vi.fn(),
 } as unknown as Args
 
 beforeEach(() => { ultimaRondaCerrada.mockReset() })
