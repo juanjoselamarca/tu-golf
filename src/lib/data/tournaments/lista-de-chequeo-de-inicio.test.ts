@@ -77,6 +77,14 @@ describe('listaDeChequeoDeInicio', () => {
     expect(item(l, 'todos_en_salida')?.ok).toBe(true)
   })
 
+  it('con horarios, el resumen suma las salidas («· 1 salida» con los 2 matches juntos; «· 2 salidas» separados)', () => {
+    const r = ryder()
+    const juntos = r.groups.map((g) => ({ ...g, tee_time: '2026-12-10T11:00:00Z' }))
+    expect(listaDeChequeoDeInicio({ ...r, groups: juntos }).resumen).toBe('4 jugadores · 2 matches · 1 salida')
+    const separados = [{ ...r.groups[0], tee_time: '2026-12-10T11:00:00Z' }, { ...r.groups[1], tee_time: '2026-12-10T11:10:00Z' }]
+    expect(listaDeChequeoDeInicio({ ...r, groups: separados }).resumen).toBe('4 jugadores · 2 matches · 2 salidas')
+  })
+
   it('sin índice avisa con el nombre y no bloquea', () => {
     const r = ryder()
     r.players[0] = jugador('a', { profiles: { name: 'Benjamín Ross', indice: null }, handicap_at_registration: null })

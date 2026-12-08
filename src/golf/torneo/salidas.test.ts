@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mismaSalida, seAnotanJuntas, gruposPorSalidaPorDefecto, horasDeSalida, unidadDelGrupo, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo } from './salidas'
+import { cuantasSalidas, mismaSalida, seAnotanJuntas, gruposPorSalidaPorDefecto, horasDeSalida, unidadDelGrupo, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo } from './salidas'
 
 describe('unidadDelGrupo', () => {
   it('match play manda sobre equipo; sin ninguno es grupo', () => {
@@ -83,5 +83,14 @@ describe('nombreDelSiguienteGrupo / ordenDelSiguienteGrupo', () => {
     expect(ordenDelSiguienteGrupo([])).toBe(0)
     expect(ordenDelSiguienteGrupo([0, 2, 3, 4, 5, 5])).toBe(6)
     expect(ordenDelSiguienteGrupo([null, 1])).toBe(2)
+  })
+})
+
+describe('cuantasSalidas', () => {
+  it('agrupa por hora conocida; un grupo sin hora es una salida aparte; sin ninguna hora, null', () => {
+    expect(cuantasSalidas(['08:00', '08:00', '08:10', '08:20', '08:20'])).toBe(3)
+    expect(cuantasSalidas(['08:00', null, null])).toBe(3)
+    expect(cuantasSalidas([null, undefined])).toBeNull()
+    expect(cuantasSalidas([])).toBeNull()
   })
 })

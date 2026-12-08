@@ -10,7 +10,7 @@
 import { inscritoAprobado } from '@/golf/tournament-status'
 import { isMatchPlayFormat, isTeamFormat } from '@/golf/formats'
 import { esCopaPorEquipos } from '@/golf/torneo/copa-por-equipos'
-import { unidadDelGrupo } from '@/golf/torneo/salidas'
+import { cuantasSalidas, unidadDelGrupo } from '@/golf/torneo/salidas'
 import { motivoTamanoDeEquipo } from '@/golf/torneo/gestion-en-juego'
 import type { InscritoConIndice } from '@/golf/core/compute-player-course-hcp'
 import {
@@ -90,7 +90,13 @@ export function listaDeChequeoDeInicio({
 
   const items: ItemDeChequeo[] = []
   const unidad = unidadDelGrupo(esMatch, esEquipo)
-  const resumen = `${plural(aprobados.length, 'jugador', 'jugadores')} · ${plural(conJugadores.length, unidad.uno, unidad.varios)}`
+  // «· 3 salidas» cuando los grupos ya tienen hora (`cuantasSalidas`; sin horarios no se cuentan).
+  const salidas = cuantasSalidas(conJugadores.map((g) => g.tee_time ?? null))
+  const resumen = [
+    plural(aprobados.length, 'jugador', 'jugadores'),
+    plural(conJugadores.length, unidad.uno, unidad.varios),
+    ...(salidas != null && conJugadores.length > 0 ? [plural(salidas, 'salida', 'salidas')] : []),
+  ].join(' · ')
 
   // Sin aprobados no hay nada que revisar: un solo ítem que manda a inscribir. Antes la hoja mostraba en verde
   // «Índice y tee de todos» y «Todos en una salida» con 0 jugadores (Juanjo 07-dic: ticks sobre nada).

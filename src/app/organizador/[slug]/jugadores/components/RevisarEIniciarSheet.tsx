@@ -54,6 +54,7 @@ export function RevisarEIniciarSheet({ abierto, onCerrar, lista, ocupado, onEleg
         type="button"
         onClick={onIniciar}
         disabled={!habilitado}
+        aria-busy={ocupado}
         style={{
           width: '100%', minHeight: 52, marginTop: 20, borderRadius: 12, border: 'none', fontSize: 16, fontWeight: 700,
           background: habilitado ? 'var(--brand)' : 'var(--surface-soft)',

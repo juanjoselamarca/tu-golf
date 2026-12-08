@@ -546,6 +546,27 @@ describe('useTournamentLifecycle — confirmación con jugadores sin índice', (
     expect(result.current.starting).toBe(false)
   })
 
+  it('doble toque en «Iniciar torneo» (dos llamadas en el mismo cuadro) → un solo inicio; liberado al terminar', async () => {
+    let soltarGet: (r: unknown) => void = () => {}
+    fetchMock
+      .mockReturnValueOnce(new Promise((r) => { soltarGet = r }))
+      .mockResolvedValueOnce(respuesta(200, { success: true }))
+    const { result } = renderHook(() => useTournamentLifecycle(buildArgsSizes('stroke_play', [2])))
+    let primero: Promise<void> = Promise.resolve()
+    let segundo: Promise<void> = Promise.resolve()
+    act(() => {
+      primero = result.current.handleStartTournament([])
+      segundo = result.current.handleStartTournament([])
+    })
+    await act(async () => { soltarGet(respuesta(200, { motivo: null, sinIndice: [] })); await primero; await segundo })
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'GET')).toHaveLength(1)
+    expect(posts()).toHaveLength(1)
+    // Terminado (aquí con éxito), el candado se suelta: un nuevo intento vuelve a consultar al servidor.
+    fetchMock.mockResolvedValueOnce(respuesta(200, { motivo: 'x' }))
+    await act(async () => { await result.current.handleStartTournament([]) })
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'GET')).toHaveLength(2)
+  })
+
   it('nadie sin índice → el modal de siempre, sin aviso', async () => {
     fetchMock
       .mockResolvedValueOnce(respuesta(200, { motivo: null, sinIndice: [] }))

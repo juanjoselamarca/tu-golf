@@ -89,6 +89,9 @@ export function useTournamentLifecycle({
   const [closing, setClosing] = useState(false)
   const [opening, setOpening] = useState(false)
   const [allRoundsClosed, setAllRoundsClosed] = useState(false)
+  // Candado síncrono del inicio: dos toques en el mismo cuadro ven `preparandoInicio` todavía en false (el estado
+  // llega con el siguiente render) y lanzaban dos inicios contra un servidor que tarda ~5 s (simulación 08-dic).
+  const iniciandoRef = useRef(false)
 
   // ¿Están cerradas todas las tarjetas de la última ronda? Habilita "Cerrar torneo". Se revisa también en juego cada
   // 30 s (`useRefrescoDelCierre`): una lectura fallida (null) no toca lo que se muestra, y una respuesta vieja que
@@ -228,6 +231,8 @@ export function useTournamentLifecycle({
       showError('Aún no se puede iniciar', motivoNoIniciar)
       return
     }
+    if (iniciandoRef.current) return
+    iniciandoRef.current = true
     const url = `/api/torneos/${tournament.slug}/start`
 
     setPreparandoInicio(true)
@@ -288,6 +293,7 @@ export function useTournamentLifecycle({
     } catch {
       showError('Sin conexión', 'No se pudo iniciar el torneo. Revisa tu conexión e intenta de nuevo.')
     } finally {
+      iniciandoRef.current = false
       setPreparandoInicio(false)
       setStarting(false)
     }

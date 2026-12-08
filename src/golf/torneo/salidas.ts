@@ -76,6 +76,22 @@ export function mismaSalida(a: HoraDeSalida, b: HoraDeSalida): boolean {
   return a != null && b != null && a === b
 }
 
+/**
+ * Cuántas salidas hay entre estos grupos (`mismaSalida`: misma hora conocida; un grupo sin hora es una salida aparte).
+ * null si ninguno tiene hora todavía: sin horarios no hay salidas que contar.
+ */
+export function cuantasSalidas(horas: ReadonlyArray<HoraDeSalida>): number | null {
+  if (!horas.some((h) => h != null)) return null
+  const vistas: HoraDeSalida[] = []
+  let n = 0
+  for (const h of horas) {
+    if (h != null && vistas.some((v) => mismaSalida(v, h))) continue
+    vistas.push(h)
+    n++
+  }
+  return n
+}
+
 /** Lo que una tarjeta de grupo necesita para saber si se anota junto a otra. */
 export interface TarjetaDeLaSalida {
   teeTime: HoraDeSalida
