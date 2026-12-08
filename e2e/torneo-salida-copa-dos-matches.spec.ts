@@ -1,10 +1,11 @@
-import { test, expect, type Locator, type Page } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { marcarAvisoNoMolestarVisto } from './helpers/aviso-no-molestar'
 import { adminClient, getTestUserId, sinError } from './helpers/ronda-fixture'
 import { LEONES_DAMAS } from './helpers/simulacion-lb/datos'
 import { ch9, hoyosConGolpe, match, PAR_LEONES, SI_DAMAS, SI_VARONES, TEES } from './helpers/simulacion-lb/oraculo'
 import {
-  erroresDePagina, iniciarDesdeElPanel, limpiarTorneos, sembrarTorneoAbierto, tarjetasDelTorneo, type Sembrado,
+  anotar, erroresDePagina, estadoDeLaRonda, golpesGuardados, iniciarDesdeElPanel, limpiarTorneos, sembrarTorneoAbierto,
+  tarjetaDeJugadorDelMatch as tarjetaDe, tarjetasDelTorneo, type CopaApi, type MatchApi, type Sembrado,
 } from './helpers/torneo-por-grupos'
 
 /**
@@ -60,51 +61,9 @@ function esperadoDelMixto() {
   return { chJr, chDama, golpes, hoyosDama: [...conDamas.keys()].sort((a, b) => a - b), r, rVarones }
 }
 
-/** Anota `golpes` en una tarjeta de jugador sin nada en ese hoyo: «Anotar par N» y luego «+» o «−». */
-async function anotar(card: Locator, golpes: number, parEsperado: number) {
-  const boton = card.getByRole('button', { name: `Anotar par ${parEsperado}`, exact: true })
-  await expect(boton, `la tarjeta muestra el par ${parEsperado} de Los Leones`).toBeVisible({ timeout: 20_000 })
-  await boton.click()
-  const dif = golpes - parEsperado
-  for (let k = 0; k < Math.abs(dif); k++) await card.getByRole('button', { name: dif > 0 ? '+' : '−', exact: true }).click()
-}
-
 const regionDelMatch = (page: Page, n: number) => page.getByRole('region', { name: new RegExp(`^Match ${n}:`) })
 
-/** La tarjeta de un jugador dentro de la tarjeta de su match (la que tiene los controles de anotar). */
-function tarjetaDe(page: Page, zona: Locator, nombre: string): Locator {
-  return zona.locator('div')
-    .filter({ has: page.getByText(nombre, { exact: true }) })
-    .filter({ has: page.getByRole('button', { name: /^Anotar par \d|^\+$/ }) }).last()
-}
-
-async function estadoDeLaRonda(rondaId: string): Promise<string | null> {
-  const r = await sinError('estado', adminClient().from('rondas_libres').select('estado').eq('id', rondaId).single()) as { estado: string }
-  return r.estado
-}
-
-async function golpesGuardados(rondaId: string): Promise<Record<string, Record<string, number>>> {
-  const filas = await sinError('golpes', adminClient().from('ronda_libre_jugadores').select('nombre, scores').eq('ronda_id', rondaId)) as Array<{ nombre: string; scores: Record<string, number> | null }>
-  return Object.fromEntries(filas.map(f => [f.nombre, f.scores ?? {}]))
-}
-
 const porHoyo = (g: number[]) => Object.fromEntries(g.map((x, i) => [String(i + 1), x]))
-
-type MatchApi = {
-  grupo: string
-  estado: string
-  marcador: string
-  lider: 'a' | 'b' | null
-  jugados: number
-  a: { nombre: string; lado: 'A' | 'B' }
-  b: { nombre: string; lado: 'A' | 'B' }
-  hoyos: Array<{ numero: number; recibeA: number; recibeB: number }>
-}
-type CopaApi = {
-  lados: Record<'A' | 'B', { nombre: string }>
-  marcador: { oficial: Record<'A' | 'B', number>; cerrados: number; enJuego: number }
-  matches: MatchApi[]
-}
 
 test('Ryder: dos matches en una salida — el mixto recibe con la tabla DAMAS y «Finalizar match 2» cierra solo ese', async ({ page, browser, baseURL }) => {
   test.setTimeout(300_000)
