@@ -9,7 +9,6 @@ import {
   motivoParaNoColocar,
   motivoTamanoDeEquipo,
   tamanoDeEquipoConfigurado,
-  tamanoDeEquipo,
   mensajeDeMotivo,
   esCodigoMotivoColocar,
   politicaDeColocar,
@@ -112,14 +111,6 @@ describe('equipoIncompleto (D5, D7, D14) / motivoTamanoDeEquipo', () => {
     // Sin tamaño fijado o fuera del rango del formato, manda el rango (no se inventa un tope).
     expect(motivoTamanoDeEquipo('scramble', [g('P2', 3)])).toBeNull()
     expect(motivoTamanoDeEquipo('scramble', [g('P2', 3)], 9)).toBeNull()
-  })
-  it('tamanoDeEquipo: el fijado si cabe en el formato; si no, el mínimo del formato; fuera de equipos, null', () => {
-    expect(tamanoDeEquipo('scramble', { size: 4 })).toBe(4)
-    expect(tamanoDeEquipo('scramble', { size: 2 })).toBe(2)
-    expect(tamanoDeEquipo('scramble', null)).toBe(2)
-    expect(tamanoDeEquipo('scramble', { size: 9 })).toBe(2)
-    expect(tamanoDeEquipo('foursome', { size: 4 })).toBe(2)
-    expect(tamanoDeEquipo('stroke_play', { size: 2 })).toBeNull()
   })
   it('tamanoDeEquipoConfigurado: solo un entero ≥ 1', () => {
     expect(tamanoDeEquipoConfigurado({ size: 2 })).toBe(2)

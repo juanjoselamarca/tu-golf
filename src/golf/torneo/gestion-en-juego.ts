@@ -83,19 +83,6 @@ export function tamanoDeEquipoConfigurado(teamConfig: unknown): number | null {
 }
 
 /**
- * El tamaño de equipo del torneo, con default: el que fijó el organizador si cabe en el rango del formato; si no (null,
- * inválido o fuera de rango), el mínimo del formato (`jugadoresPorEquipo`: foursome 2, scramble y mejor bola 2). null
- * fuera de los formatos de equipo. Fuente única del default (antes, `team_config?.size ?? 2` suelto en el panel).
- * El bloqueo del inicio NO usa el default: solo un tamaño fijado de verdad (`tamanoDeEquipoConfigurado`).
- */
-export function tamanoDeEquipo(format: string | null | undefined, teamConfig: unknown): number | null {
-  const r = rango(format)
-  if (!r) return null
-  const fijado = tamanoDeEquipoConfigurado(teamConfig)
-  return fijado != null && fijado >= r.min && fijado <= r.max ? fijado : r.min
-}
-
-/**
  * Por qué algún equipo tiene un tamaño fuera de `jugadoresPorEquipo`, o null si todos calzan. Un grupo
  * vacío no cuenta. `groups` trae solo a los que compiten (`soloAprobados`). La usa el inicio
  * (`motivoParaNoIniciar`): al iniciar, todos los equipos tienen que estar completos.
