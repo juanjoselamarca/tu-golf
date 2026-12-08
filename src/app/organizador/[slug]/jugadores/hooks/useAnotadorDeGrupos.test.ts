@@ -103,6 +103,9 @@ describe('useAnotadorDeGrupos', () => {
     // Un pendiente con cuenta no puede anotar (mismo criterio que candidatosAAnotar): sigue «sin cuentas».
     expect(conLosDe([{ id: 'x', user_id: null, status: 'approved' }, { id: 'y', user_id: 'u-y', status: 'pending' }]).result.current!.sinCuentas('1')).toBe(true)
     expect(conLosDe([{ id: 'x', user_id: null, status: 'approved' }, { id: 'y', user_id: 'u-y', status: 'approved' }]).result.current!.sinCuentas('1')).toBe(false)
+
+    // Solo el organizador tiene cuenta (juega): cuenta como «sin cuentas», así el aviso ofrece «Anota el organizador».
+    expect(conLosDe([{ id: 'x', user_id: null, status: 'approved' }, { id: 'y', user_id: 'org', status: 'approved' }]).result.current!.sinCuentas('1')).toBe(true)
   })
 
   it('elegirSalida escribe en toda la salida también en stroke play individual (atajo del organizador)', async () => {

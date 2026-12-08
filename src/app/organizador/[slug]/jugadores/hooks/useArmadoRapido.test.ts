@@ -43,9 +43,9 @@ const p = (id: string, cat: string, hcp: number | null, user: string | null = `u
 const players = [p('j1', 'cat-j', 5), p('j2', 'cat-j', 20), p('s1', 'cat-s', 8), p('s2', 'cat-s', 3, null)] as never[]
 const fetchGroups = vi.fn(async () => {})
 const onHandicapBorrado = vi.fn()
-const montar = (ps: never[] = players) => renderHook(() => useArmadoRapido({
+const montar = (ps: never[] = players, inicio = '08:00') => renderHook(() => useArmadoRapido({
   tournament: { id: 't1', date_start: '2026-12-10', organizer_id: 'org', hcp_calc_mode: 'whs' } as never, players: ps, lados, gruposFijos: false, fetchGroups, onHandicapBorrado,
-  horario: { inicio: '08:00', intervalo: 10, porSalida: 2 },
+  horario: { inicio, intervalo: 10, porSalida: 2 },
 }))
 
 beforeEach(() => {
@@ -104,6 +104,12 @@ describe('useArmadoRapido · cambiar', () => {
       { id: 'm1', name: 'Match 1', tee_time: null, sort_order: 0, ronda_libre_id: null, anotador_user_id: null, tournament_group_players: [{ id: 'f1', player_id: 'j1' }, { id: 'f2', player_id: 's1' }] },
       { id: 'm2', name: 'Match 2', tee_time: null, sort_order: 1, ronda_libre_id: null, anotador_user_id: null, tournament_group_players: [{ id: 'f3', player_id: 'j2' }, { id: 'f4', player_id: 's2' }] },
     ]
+  })
+
+  it('completar salidas con la hora de inicio vacía avisa «desde las 08:00» (nunca la hora cruda)', async () => {
+    const h = montar(players, '')
+    await act(async () => { await h.result.current.completarSalidas() })
+    expect(showSuccess).toHaveBeenCalledWith('Salidas listas', 'Horarios desde las 08:00 y un anotador por salida.')
   })
 
   it('intercambia en una sola escritura y no inventa anotador si la salida no tenía', async () => {
@@ -175,6 +181,20 @@ describe('useArmadoRapido · cambiar (hándicap y anotador)', () => {
     // La etapa del anotador corrió igual.
     expect(db.setGroupsAnotador).toHaveBeenCalled()
     expect(showSuccess).toHaveBeenCalled()
+  })
+
+  it('si falla el borrado del HCP y después también el anotador: dos avisos, cada uno con lo suyo, y relee', async () => {
+    db.limpiarHandicapDelComite.mockRejectedValueOnce(new Error('No se borró el HCP de pareja.'))
+    db.setGroupsAnotador.mockRejectedValueOnce(new Error('No se guardó el anotador.'))
+    filas[0].anotador_user_id = 'u-j1'
+    const h = montar()
+    await act(async () => { await h.result.current.cambiar('j1', 'j2', 'm2') })
+    expect(showError).toHaveBeenCalledTimes(2)
+    expect(showError).toHaveBeenNthCalledWith(1, 'Falta borrar el HCP de pareja', expect.stringContaining('Corrígelo en su campo "HCP de pareja"'))
+    expect(showError).toHaveBeenNthCalledWith(2, 'Falta revisar el anotador', expect.any(String))
+    expect(onHandicapBorrado).toHaveBeenCalledTimes(1)
+    expect(fetchGroups).toHaveBeenCalled()
+    expect(showSuccess).not.toHaveBeenCalled()
   })
 
   it('si falla el cambio mismo: «Nadie se movió» y no se toca el HCP', async () => {

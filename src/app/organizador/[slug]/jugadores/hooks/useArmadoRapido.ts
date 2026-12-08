@@ -12,7 +12,7 @@ import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar
 import { nombreDeLaPareja } from '@/lib/ronda/nombres-de-la-pareja'
 import { inscritoAprobado } from '@/golf/tournament-status'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
-import { horasDeSalida, horasParaLosSinHora, mismaSalida, ordenDelSiguienteGrupo } from '@/golf/torneo/salidas'
+import { horaDeInicio, horasDeSalida, horasParaLosSinHora, mismaSalida, ordenDelSiguienteGrupo } from '@/golf/torneo/salidas'
 import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
 import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
@@ -194,7 +194,7 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
     setOcupado('salidas')
     try {
       const sin = await ponerHorasYAnotadores()
-      showSuccess('Salidas listas', `Horarios desde las ${horario.inicio} y un anotador por salida.`)
+      showSuccess('Salidas listas', `Horarios desde las ${horaDeInicio(horario.inicio)} y un anotador por salida.`)
       avisarSinAnotador(sin)
     } catch (e) {
       captureError(e, { context: 'organizador.jugadores.completar-salidas', meta: { tournamentId: tournament.id } })

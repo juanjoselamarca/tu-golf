@@ -45,6 +45,12 @@ describe('nombreDeLaPareja (armar parejas tocando de a dos)', () => {
     expect(apellidoComun(['Juan Pablo Soto', 'Pedro Pablo Soto'])).toBeNull()
     expect(apellidoComun(['Juan Lamarca Ruiz', 'Tomás Lamarca Ruiz'])).toBeNull()
     expect(nombreDeLaPareja(['Juan Lamarca Ruiz', 'Tomás Lamarca Ruiz'], [])).toBe('Pareja 1')
+
+    // Para MOSTRAR en una línea sí se omite lo que comparten al final: quedan los nombres de pila.
+    expect(lineaDeNombresDeLaPareja(['Juan Lamarca Ruiz', 'Tomás Lamarca Ruiz'])).toBe('Juan · Tomás')
+    expect(lineaDeNombresDeLaPareja(['Juan Pablo Soto', 'Pedro Pablo Soto'])).toBe('Juan · Pedro')
+    expect(lineaDeNombresDeLaPareja(['Juan Ruiz', 'Juan Ruiz'])).toBe('Juan · Juan')
+    expect(lineaDeNombresDeLaPareja(['Juan Pérez', 'Tomás Ruiz'])).toBe('Juan Pérez · Tomás Ruiz')
   })
   it('con dos nombres delante en alguno, el penúltimo sí es el paterno (el de más a la izquierda)', () => {
     expect(apellidoComun(['Juan José Lamarca Ruiz', 'Tomás Lamarca Ruiz'])).toBe('Lamarca')

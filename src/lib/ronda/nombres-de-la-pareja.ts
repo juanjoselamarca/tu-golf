@@ -56,10 +56,22 @@ export function nombreDeLaPareja(nombres: readonly [string, string], existentes:
   return propuesto && !usado(propuesto) ? propuesto : nombreDelSiguienteGrupo(existentes, 'pareja')
 }
 
+/**
+ * Los nombres sin lo que comparten al final, para leerlos en una línea angosta. Con `apellidoComun`, se corta desde él.
+ * Sin él, si todos terminan con las MISMAS palabras («Juan Lamarca Ruiz» / «Tomás Lamarca Ruiz»), se omiten esas
+ * palabras y quedan los nombres de pila («Juan · Tomás»): para mostrar no hace falta saber si son apellidos (el nombre del
+ * equipo sí, y ahí `apellidoComun` no adivina). Siempre queda al menos una palabra por persona.
+ */
 export function nombresSinApellidoComun(nombres: readonly string[]): string[] {
   const partes = partesDe(nombres)
   const comun = apellidoComun(nombres)
-  if (!comun) return nombres.map((n) => n.trim())
+  if (!comun) {
+    if (partes.length < 2) return nombres.map((n) => n.trim())
+    const max = Math.min(...partes.map((p) => p.length)) - 1
+    let k = 0
+    while (k < max && partes.every((p) => clave(p[p.length - 1 - k]) === clave(partes[0][partes[0].length - 1 - k]))) k++
+    return k === 0 ? nombres.map((n) => n.trim()) : partes.map((p) => p.slice(0, p.length - k).join(' '))
+  }
   return partes.map((p) => p.slice(0, p.findIndex((w, i) => i > 0 && clave(w) === clave(comun))).join(' '))
 }
 

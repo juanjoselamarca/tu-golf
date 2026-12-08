@@ -4,8 +4,9 @@ import { renderHook, act } from '@testing-library/react'
 
 const showWarning = vi.fn()
 const showError = vi.fn()
+const showSuccess = vi.fn()
 vi.mock('@/hooks/useToast', () => ({
-  useToast: () => ({ showError, showWarning, showSuccess: vi.fn() }),
+  useToast: () => ({ showError, showWarning, showSuccess }),
 }))
 vi.mock('@/lib/supabase', () => ({ createClient: () => ({}) }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
@@ -51,6 +52,7 @@ async function montar(status: string) {
 
 beforeEach(() => {
   showWarning.mockClear()
+  showSuccess.mockClear()
   assignPlayerToGroup.mockClear()
   deleteGroup.mockClear()
   createGroup.mockClear()
@@ -170,6 +172,15 @@ describe('la hora de un grupo, a mano', () => {
     await act(async () => { await h.result.current.handleGenerateTeeTimes() })
     expect(setGroupTeeTime).toHaveBeenCalledTimes(2)
     expect(h.result.current.groups.map((g) => g.tee_time)).toEqual(['2026-12-10T11:00:00.000Z', null])
+  })
+
+  it('con la hora de inicio vacía genera y avisa desde las 08:00 (nunca la hora cruda)', async () => {
+    filas = [grupo('g1', null, ['p1'])]
+    const h = await montar('open')
+    act(() => { h.result.current.setTeeStartTime('') })
+    setGroupTeeTime.mockResolvedValue(undefined)
+    await act(async () => { await h.result.current.handleGenerateTeeTimes() })
+    expect(showSuccess).toHaveBeenCalledWith('Horarios generados', expect.stringContaining('desde las 08:00 cada'))
   })
 
   it('con el torneo en juego no se cambia', async () => {

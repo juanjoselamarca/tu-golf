@@ -87,13 +87,20 @@ export function minutosDeInicio(inicio: string | null | undefined): number {
   return dh * 60 + dm
 }
 
+/** Minutos desde medianoche → «HH:MM». */
+const aHoraHHMM = (t: number) => `${Math.floor(t / 60).toString().padStart(2, '0')}:${(t % 60).toString().padStart(2, '0')}`
+
+/** La hora de inicio que se usa de verdad, como «HH:MM» (vacía o inválida → `HORA_DE_INICIO_POR_DEFECTO`). Para avisos. */
+export function horaDeInicio(inicio: string | null | undefined): string {
+  return aHoraHHMM(minutosDeInicio(inicio))
+}
+
 export function horasDeSalida(cuantos: number, inicio: string, intervaloMin: number, gruposPorSalida: number): string[] {
   const inicioMin = minutosDeInicio(inicio)
   const porSalida = Math.max(1, Math.floor(gruposPorSalida) || 1)
   const intervalo = intervaloDeSalida(intervaloMin)
   return Array.from({ length: cuantos }, (_, i) => {
-    const total = inicioMin + Math.floor(i / porSalida) * intervalo
-    return `${Math.floor(total / 60).toString().padStart(2, '0')}:${(total % 60).toString().padStart(2, '0')}`
+    return aHoraHHMM(inicioMin + Math.floor(i / porSalida) * intervalo)
   })
 }
 
@@ -108,7 +115,6 @@ export function horasParaLosSinHora(
   const porSalida = Math.max(1, Math.floor(gruposPorSalida) || 1)
   const intervalo = intervaloDeSalida(intervaloMin)
   const aMin = (h: string) => { const [a, b] = h.split(':').map(Number); return a * 60 + b }
-  const aHora = (t: number) => `${Math.floor(t / 60).toString().padStart(2, '0')}:${(t % 60).toString().padStart(2, '0')}`
   const conHora = horas.filter((h): h is string => h != null)
   let ultima: number
   let enLaUltima: number
@@ -120,7 +126,7 @@ export function horasParaLosSinHora(
     if (h != null) return null
     if (enLaUltima >= porSalida) { ultima += intervalo; enLaUltima = 0 }
     enLaUltima++
-    return aHora(ultima)
+    return aHoraHHMM(ultima)
   })
 }
 
@@ -142,16 +148,17 @@ export function mismaSalida(a: HoraDeSalida, b: HoraDeSalida): boolean {
 /**
  * ¿Nadie de la salida de `grupoId` tiene cuenta? FUENTE ÚNICA (aviso de anotadores y selector «Anota»). Cuenta como
  * «con cuenta» un inscrito APROBADO con `user_id`, el mismo criterio que `candidatosAAnotar`: un pendiente con cuenta
- * no puede anotar. El organizador no cuenta aunque juegue: es otra opción del selector.
+ * no puede anotar. El organizador no cuenta aunque juegue: es otra opción del selector («Anota el organizador»).
  */
 export function salidaSinCuentas(
   grupos: ReadonlyArray<{ id: string; tee_time: HoraDeSalida; players: ReadonlyArray<{ player_id: string }> }>,
   grupoId: string,
   inscritos: ReadonlyArray<{ id: string; user_id?: string | null; status?: string | null }>,
+  organizerId?: string | null,
 ): boolean {
   const g = grupos.find((x) => x.id === grupoId)
   if (!g) return false
-  const conCuenta = new Set(inscritos.filter((p) => inscritoAprobado(p.status) && p.user_id).map((p) => p.id))
+  const conCuenta = new Set(inscritos.filter((p) => inscritoAprobado(p.status) && p.user_id && p.user_id !== organizerId).map((p) => p.id))
   const salida = grupos.filter((x) => x.id === grupoId || mismaSalida(x.tee_time, g.tee_time))
   return salida.every((x) => x.players.every((gp) => !conCuenta.has(gp.player_id)))
 }

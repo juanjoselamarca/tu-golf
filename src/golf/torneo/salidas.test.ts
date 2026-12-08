@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mismaSalida, seAnotanJuntas, gruposPorSalidaPorDefecto, horasDeSalida, horasParaLosSinHora, intervaloDeSalida, salidaSinCuentas, minutosDeInicio, unidadDelGrupo, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo } from './salidas'
+import { mismaSalida, seAnotanJuntas, gruposPorSalidaPorDefecto, horasDeSalida, horasParaLosSinHora, intervaloDeSalida, salidaSinCuentas, minutosDeInicio, horaDeInicio, unidadDelGrupo, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo } from './salidas'
 
 describe('unidadDelGrupo', () => {
   it('match play manda sobre equipo; sin ninguno es grupo', () => {
@@ -142,6 +142,12 @@ describe('salidaSinCuentas (fuente única de «nadie tiene cuenta»)', () => {
     expect(salidaSinCuentas(grupos, '3', sin)).toBe(true)
     expect(salidaSinCuentas(grupos, 'x', sin)).toBe(false)
   })
+  it('solo el organizador tiene cuenta (juega en la salida) → true: «Anota el organizador» sigue a mano', () => {
+    const grupos = [g('1', ['a', 'o'])]
+    const inscritos = [{ id: 'a', user_id: null, status: 'approved' }, { id: 'o', user_id: 'org', status: 'approved' }]
+    expect(salidaSinCuentas(grupos, '1', inscritos, 'org')).toBe(true)
+    expect(salidaSinCuentas(grupos, '1', inscritos)).toBe(false)
+  })
 })
 
 describe('hora de inicio vacía o mal escrita (nunca «NaN:NaN»)', () => {
@@ -149,6 +155,8 @@ describe('hora de inicio vacía o mal escrita (nunca «NaN:NaN»)', () => {
     for (const malo of ['', '  ', 'abc', '25:00', '07:75', '7', null, undefined]) expect(minutosDeInicio(malo)).toBe(8 * 60)
     expect(minutosDeInicio('07:30')).toBe(7 * 60 + 30)
     expect(minutosDeInicio('7:05:00')).toBe(7 * 60 + 5)
+    expect(horaDeInicio('')).toBe('08:00')
+    expect(horaDeInicio('7:05')).toBe('07:05')
   })
   it('horasDeSalida y horasParaLosSinHora parten a las 08:00 con el campo vacío', () => {
     expect(horasDeSalida(3, '', 10, 1)).toEqual(['08:00', '08:10', '08:20'])

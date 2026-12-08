@@ -52,7 +52,7 @@ export function useAnotadorDeGrupos({ tournamentId, groups, players, organizerId
   const candidatos = useMemo(() => candidatosAAnotar(groups, players, organizerId), [groups, players, organizerId])
   const nombres = useMemo(() => nombresPorCuenta(groups, players, organizerId), [groups, players, organizerId])
   const salidaDe = useMemo(() => (porSalida ? salidaDelAnotador(groups) : new Map()), [groups, porSalida])
-  const sinCuentas = (grupoId: string) => salidaSinCuentas(groups, grupoId, players)
+  const sinCuentas = (grupoId: string) => salidaSinCuentas(groups, grupoId, players, organizerId)
 
   const elegirEn = async (grupoIds: string[], userId: string | null) => {
     if (guardando || grupoIds.length === 0) return

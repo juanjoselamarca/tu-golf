@@ -13,7 +13,7 @@ import { TarjetaDelGrupo, type CopaDeLaTarjeta } from './TarjetaDelGrupo'
 import { ArmadoRapido } from './ArmadoRapido'
 import { CambiarJugadorSheet } from './CambiarJugadorSheet'
 import type { CandidatoAlCambio } from '../hooks/cambioDeJugadores'
-import { MAX_GRUPOS_POR_SALIDA, unidadDelGrupo } from '@/golf/torneo/salidas'
+import { HORA_DE_INICIO_POR_DEFECTO, MAX_GRUPOS_POR_SALIDA, unidadDelGrupo } from '@/golf/torneo/salidas'
 
 interface Props {
   tournamentStatus: string
@@ -153,6 +153,7 @@ export function GroupsSection({
               type="time"
               value={teeStartTime}
               onChange={(e) => setTeeStartTime(e.target.value)}
+              placeholder={HORA_DE_INICIO_POR_DEFECTO}
               style={{ ...inputStyle, width: '120px' }}
             />
           </div>
