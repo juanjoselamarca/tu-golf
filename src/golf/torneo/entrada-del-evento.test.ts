@@ -14,6 +14,18 @@ const TARJETA = { torneoSlug: 'lb-ryder', grupos: ['Match 2'], href: '/ronda-lib
 const OTRA = { torneoSlug: 'lb-padre-hijo', grupos: ['Salida 1'], href: '/ronda-libre/XYZ999/score-grupo' }
 
 describe('entradaDelTorneo', () => {
+  it('torneo cerrado con una tarjeta que quedó «en curso» (?portada=1): no ofrece anotar, lleva al resultado', () => {
+    for (const status of ['closed', 'published', 'finished'] as const) {
+      const e = entradaDelTorneo({ ...RYDER, status }, DIA, 'u-anota', [TARJETA], false)
+      expect(e.anotar).toEqual([])
+      expect(e.verEnVivo).toBeNull()
+    }
+    const cerrado = entradaDelTorneo({ ...RYDER, status: 'closed' }, DIA, 'u-anota', [TARJETA], false)
+    expect(cerrado.resultado?.href).toBe('/torneo/lb-ryder/en-vivo')
+    // Iniciado, la misma tarjeta sí se ofrece.
+    expect(entradaDelTorneo(RYDER, DIA, 'u-anota', [TARJETA], false).anotar).toHaveLength(1)
+  })
+
   it('espectador anónimo con el torneo en juego: la tarjeta lleva a «Ver en vivo», sin anotar ni panel', () => {
     const e = entradaDelTorneo(RYDER, DIA, null, [TARJETA], false)
     expect(e.estado).toBe('en_curso')

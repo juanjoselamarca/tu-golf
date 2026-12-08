@@ -114,7 +114,8 @@ export function rutaPanelDelTorneo(slug: string, pestana?: string): string {
  * Lo que la portada le ofrece a quien la mira en un torneo, con o sin sesión (el que no anota ve lo mismo que el
  * anónimo). «En juego» es `torneoEnVivo`: basta con que esté iniciado, aunque la fecha diga mañana (la prueba en la
  * mesa la víspera). Una tarjeta que anota manda sobre el estado de pantalla: si la tarjeta sigue en curso, el anotador
- * la encuentra aunque la fecha ya diga «Finalizado» (el servidor decide con el status escrito, no con la fecha).
+ * la encuentra aunque la fecha ya diga «Finalizado» (el servidor decide con el status escrito, no con la fecha); con el
+ * torneo cerrado (status), no se ofrece anotar.
  * Terminado, la tarjeta lleva al resultado (el en vivo final), no a la ficha de inscripción.
  */
 export function entradaDelTorneo(
@@ -126,7 +127,9 @@ export function entradaDelTorneo(
 ): EntradaDelTorneo {
   const estado = estadoDelTorneo(torneo, ahora)
   const publico = botonAbierto(torneo)
-  const anotar = userId
+  // Solo un torneo que todavía acepta golpes ofrece anotar (la misma regla que destinoDirectoDelAnotador): con
+  // ?portada=1, una tarjeta que quedó «en curso» en un torneo ya cerrado no ofrece anotar, lleva al resultado.
+  const anotar = userId && torneoAceptaScores(torneo.status)
     ? tarjetas.filter(t => t.torneoSlug === torneo.slug).map(t => ({ href: t.href, etiqueta: etiquetaAnotar(t.grupos) }))
     : []
   const enJuego = publico && (torneoEnVivo(torneo.status, torneo.date_start, torneo.date_end, ahora) || anotar.length > 0)
