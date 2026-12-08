@@ -118,15 +118,23 @@ describe('aplicarHcpConSesion', () => {
     expect(r).toEqual({ courseHcpMap: { a: 10, b: 12 }, courseHcpCompletoMap: { a: 10, b: 12 }, displayHcpMap: { a: 10, b: 12 }, sinIndice: ['c'] })
   })
   // P2 de #1031: `/hcp` sin la escala del HCP visible trae la columna a 18; no pisa la pública (bien escalada).
-  it('con escalaDelHcpSinLeer, la columna HCP de /hcp solo llena a quien la pública no trae; lo que puntúa sí manda', async () => {
+  it('con escalaDelHcpSinLeer, la columna HCP es todo o nada (nunca 9 y 18 mezclados); lo que puntúa sí manda', async () => {
     const { aplicarHcpConSesion } = await import('./ronda-libre-live-api')
-    const publico = { courseHcpMap: { a: 0, b: 6 }, courseHcpCompletoMap: { a: 0, b: 6 }, displayHcpMap: { a: 0, b: 6 }, sinIndice: ['a'] }
+    // Copa gross de 9: el invitado b viaja a 9 (6); a tiene cuenta y va en el sinIndice público. /hcp los trae a 18.
+    const publico = { courseHcpMap: { a: 0, b: 3 }, courseHcpCompletoMap: { a: 0, b: 6 }, displayHcpMap: { a: 0, b: 6 }, sinIndice: ['a'] }
     const r = aplicarHcpConSesion(publico, {
-      courseHcpMap: { a: 5, b: 6, d: 4 }, courseHcpCompletoMap: { a: 10, b: 12, d: 8 }, displayHcpMap: { a: 10, b: 12, d: 8 }, sinIndice: [],
+      courseHcpMap: { a: 5, b: 3 }, courseHcpCompletoMap: { a: 10, b: 6 }, displayHcpMap: { a: 10, b: 12 }, sinIndice: [],
       escalaDelHcpSinLeer: true,
     })
-    expect(r.displayHcpMap).toEqual({ a: 10, b: 6, d: 8 })
-    expect(r.courseHcpMap).toEqual({ a: 5, b: 6, d: 4 })
+    // La pública no cubre a a: va entera la de /hcp (las dos a 18), no { a: 10, b: 6 }.
+    expect(r.displayHcpMap).toEqual({ a: 10, b: 12 })
+    expect(r.courseHcpMap).toEqual({ a: 5, b: 3 })
+    // Si la pública cubre a todos los que /hcp resolvió con un hándicap (c sin índice no cuenta), se queda entera.
+    const cubierta = aplicarHcpConSesion({ ...publico, displayHcpMap: { a: 4, b: 6 }, sinIndice: [] }, {
+      courseHcpMap: { a: 2, b: 3, c: 0 }, courseHcpCompletoMap: { a: 4, b: 6, c: 0 }, displayHcpMap: { a: 8, b: 12, c: 0 }, sinIndice: ['c'],
+      escalaDelHcpSinLeer: true,
+    })
+    expect(cubierta.displayHcpMap).toEqual({ a: 4, b: 6 })
     // Con la escala leída, manda la privada como siempre.
     const bien = aplicarHcpConSesion(publico, { courseHcpMap: { b: 6 }, courseHcpCompletoMap: { b: 12 }, displayHcpMap: { b: 7 }, sinIndice: [] })
     expect(bien.displayHcpMap.b).toBe(7)
