@@ -108,3 +108,25 @@ describe('partículas de apellido («de la», «del»): nunca son el apellido y 
     expect(apellidoComun(['Juan del', 'Tomás del'])).toBeNull()
   })
 })
+
+describe('«van der», «San» y la «y» entre apellidos', () => {
+  it('«van der Berg»: el equipo se llama con todas sus partículas, no «van der»', () => {
+    expect(apellidoComun(['Juan van der Berg', 'Tomás van der Berg'])).toBe('van der Berg')
+    expect(nombreDeLaPareja(['Juan van der Berg', 'Tomás van der Berg'], [])).toBe('van der Berg')
+    expect(linea(['Juan van der Berg', 'Tomás van der Berg'])).toBe('Juan · Tomás')
+  })
+  it('«San Martín»: el equipo es «San Martín», no «San»', () => {
+    expect(apellidoComun(['Juan Pablo San Martín', 'Tomás San Martín'])).toBe('San Martín')
+    expect(nombreDeLaPareja(['Juan Pablo San Martín', 'Tomás San Martín'], [])).toBe('San Martín')
+  })
+  it('tras una «y» no se adivina: «Ortega y Gasset» y «Ana Y Soto» caen a «Pareja N»', () => {
+    expect(apellidoComun(['José Ortega y Gasset', 'José Ortega y Gasset'])).toBeNull()
+    expect(nombreDeLaPareja(['José Ortega y Gasset', 'Luis Ortega y Gasset'], [])).toBe('Pareja 1')
+    expect(apellidoComun(['Ana Y Soto', 'Pedro Soto'])).toBeNull()
+    expect(nombreDeLaPareja(['Ana Y Soto', 'Pedro Soto'], [])).toBe('Pareja 1')
+    expect(linea(['Ana Y Soto', 'Pedro Soto'])).toBe('Ana · Pedro')
+  })
+  it('si quitar el apellido con sus partículas los deja iguales, van los nombres completos', () => {
+    expect(linea(['Juan de la Fuente', 'Juan Fuente'])).toBe('Juan de la Fuente · Juan Fuente')
+  })
+})

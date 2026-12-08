@@ -20,6 +20,12 @@ describe('inicialesDelNombre', () => {
     expect(inicialesDelNombre('Pedro del Río')).toBe('PR')
     expect(inicialesDelNombre('Ana Y Soto')).toBe('AS')
   })
+  it('las partículas de la fuente única (van der, San): el paterno es el apellido, no su partícula', () => {
+    // Antes «van» y «San» contaban como palabra y con 4 salía la partícula como paterno (JV, JS).
+    expect(inicialesDelNombre('Juan Pablo van Dijk')).toBe('JD')
+    expect(inicialesDelNombre('Juan Pablo San Martín')).toBe('JM')
+    expect(inicialesDelNombre('Tomás van der Berg')).toBe('TB')
+  })
   it('si sacar las partículas deja menos de dos palabras, usa el nombre completo', () => {
     expect(inicialesDelNombre('De la')).toBe('DL')
     expect(inicialesDelNombre('Pedro de')).toBe('PD')

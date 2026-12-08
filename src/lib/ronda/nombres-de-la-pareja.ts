@@ -5,30 +5,26 @@
  */
 
 import { nombreDelSiguienteGrupo } from '@/golf/torneo/salidas'
+import { esConjuncionDeApellidos, esParticulaDeApellido } from '@/lib/particulas-de-apellido'
 
 const clave = (palabra: string) => palabra.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
 const partesDe = (nombres: readonly string[]) => nombres.map((n) => n.trim().split(/\s+/).filter(Boolean))
 
 /**
- * Las partículas de los apellidos compuestos («de la Fuente», «del Río», «van der…»). Nunca son un apellido por sí
- * solas, y al quitar un apellido se van con él: «Juan de la Fuente» sin «Fuente» es «Juan», no «Juan de la».
+ * Desde dónde empieza el apellido que está en `i`: retrocede por las partículas pegadas antes («de la Fuente», «van der
+ * Berg», «San Martín»), que son parte de él. Deja al menos la 1ª palabra.
  */
-const PARTICULAS_DE_APELLIDO = new Set(['de', 'del', 'la', 'las', 'los', 'y', 'da', 'di', 'van', 'von'])
-
-const esParticula = (palabra: string) => PARTICULAS_DE_APELLIDO.has(clave(palabra))
-
-/** Desde dónde empieza el apellido que está en `i`: retrocede por las partículas pegadas antes (deja al menos la 1ª palabra). */
 function inicioDelApellido(p: readonly string[], i: number): number {
   let k = i
-  while (k > 1 && esParticula(p[k - 1])) k--
+  while (k > 1 && esParticulaDeApellido(p[k - 1])) k--
   return k
 }
 
-/** Sin partículas sueltas al final («Juan de la» → «Juan»); siempre queda al menos una palabra. */
+/** Sin partículas ni «y» sueltas al final («Juan de la» → «Juan», «Ana Y» → «Ana»); siempre queda al menos una palabra. */
 function sinParticulasAlFinal(p: readonly string[]): string[] {
   let n = p.length
-  while (n > 1 && esParticula(p[n - 1])) n--
+  while (n > 1 && (esParticulaDeApellido(p[n - 1]) || esConjuncionDeApellidos(p[n - 1]))) n--
   return p.slice(0, n)
 }
 
@@ -68,11 +64,20 @@ function nucleoDelApellidoComun(partes: readonly string[][]): string | null {
     && partes.every((p) => clave(p[p.length - 2]) === clave(partes[0][partes[0].length - 2]))
   if (mismoUltimo && penultimoDudoso) return null
   // De izquierda a derecha: si califican dos (paterno y materno), queda el paterno.
-  return partes[0].slice(1).find((w) => {
-    if (esParticula(w)) return false
+  const nucleo = partes[0].slice(1).find((w) => {
+    if (esParticulaDeApellido(w) || esConjuncionDeApellidos(w)) return false
     const pos = partes.map((p) => posicion(p, w))
     return pos.every((x) => x != null) && pos.some((x) => x === 'ultimo' || x === 'penultimo-claro')
-  }) ?? null
+  })
+  if (!nucleo) return null
+  // Si en alguno va tras una «y» («Ortega y Gasset», «Ana Y Soto»), es la 2ª mitad de un apellido compuesto o no se sabe
+  // qué es: no se adivina.
+  const trasConjuncion = partes.some((p) => {
+    const i = p.findIndex((w, j) => j > 0 && clave(w) === clave(nucleo))
+    const antes = inicioDelApellido(p, i) - 1
+    return antes > 0 && esConjuncionDeApellidos(p[antes])
+  })
+  return trasConjuncion ? null : nucleo
 }
 
 /**
@@ -103,9 +108,10 @@ export function nombresSinApellidoComun(nombres: readonly string[]): string[] {
   if (!repetidos(acortados) || repetidos(completos)) return acortados
   // Al acortar quedaron iguales dos que no lo eran: se cortó justo lo que los distingue (padre e hijo). Se quita SOLO el
   // apellido común y queda lo que sigue («Juan José Lamarca Ruiz» / «Juan José Lamarca Pérez» → «Juan José Ruiz» /
-  // «Juan José Pérez»; «Juan Pérez» / «Juan Pérez Jr» → «Juan» / «Juan Jr»). Esto no puede volver a dejarlos iguales:
-  // si coincidieran lo de antes y lo de después del común, los completos también serían iguales y no se llega acá.
-  return sinApellidoComun(nombres) ?? completos
+  // «Juan José Pérez»; «Juan Pérez» / «Juan Pérez Jr» → «Juan» / «Juan Jr»). Si así también quedan iguales (lo que los
+  // distinguía eran las partículas: «Juan de la Fuente» / «Juan Fuente»), van los completos.
+  const r = sinApellidoComun(nombres)
+  return r && !repetidos(r) ? r : completos
 }
 
 /** ¿Hay dos iguales (sin mirar tildes, mayúsculas ni espacios de más)? */
