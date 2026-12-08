@@ -281,4 +281,12 @@ describe('CopaRyder: legible al sol (DESIGN.md §4, qa-design 8-dic)', () => {
     })
     expect(malos).toEqual([])
   })
+
+  it('«Si terminara ahora» (todos los matches valen 1, hay proyección) va a 13 px en oración', () => {
+    render(<CopaRyder copa={copa} />)
+    const proyeccion = screen.getByTestId('proyeccion-de-la-copa')
+    const etiqueta = within(proyeccion).getByText('Si terminara ahora')
+    expect(parseFloat(etiqueta.style.fontSize)).toBeGreaterThanOrEqual(13)
+    expect(etiqueta.style.textTransform).not.toBe('uppercase')
+  })
 })

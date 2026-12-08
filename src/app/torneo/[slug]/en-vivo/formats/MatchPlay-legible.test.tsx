@@ -26,6 +26,8 @@ function textoBajoElPiso(container: HTMLElement): string[] {
   container.querySelectorAll<HTMLElement>('[style]').forEach(el => {
     const px = parseFloat(el.style.fontSize)
     if (!Number.isNaN(px) && px < 13) malos.push(`${px}px «${el.textContent?.slice(0, 30)}»`)
+    // DESIGN.md §4: mayúsculas solo en una etiqueta por pantalla; nunca nombres de jugadores ni una por ronda.
+    if (el.style.textTransform === 'uppercase') malos.push(`uppercase «${el.textContent?.slice(0, 30)}»`)
   })
   return malos
 }
@@ -45,6 +47,8 @@ describe('match play en vivo: legible al sol', () => {
     expect(textoBajoElPiso(container)).toEqual([])
     expect(oroComoTexto(container)).toEqual([])
     expect(screen.getByText('2 UP').style.color).toBe('var(--brand-on-bg)')
+    // El tinte sobre el que va el oro: a 0.16 el contraste compositado en claro cae a 4.4:1 (bajo AA).
+    expect(screen.getByText('2 UP').style.background).toBe('rgba(196, 153, 42, 0.1)')
   })
 
   it('llave de eliminación (con el detalle abierto): nada bajo 13 px ni oro sin contraste', () => {

@@ -205,8 +205,6 @@ function SingleEliminationBracket({ matches }: { matches: LiveMatch[] }) {
           <div
             style={{
               fontSize: '13px',
-              textTransform: 'uppercase',
-              letterSpacing: '0.04em',
               fontWeight: 600,
               color: 'var(--text-secondary)',
               paddingBottom: '6px',
@@ -252,8 +250,6 @@ function RoundRobinTable({ matches }: { matches: LiveMatch[] }) {
     fontSize: '13px',
     fontWeight: 600,
     color: 'var(--text-secondary)',
-    textTransform: 'uppercase',
-    letterSpacing: '0.04em',
     textAlign: 'left',
     borderBottom: '1px solid var(--border)',
     background: 'var(--card-bg)',

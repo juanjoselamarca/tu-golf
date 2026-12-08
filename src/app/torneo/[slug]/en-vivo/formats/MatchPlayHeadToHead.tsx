@@ -55,8 +55,9 @@ function StatusPill({ tone, label }: { tone: 'live' | 'done' | 'pending'; label:
   let bg = 'rgba(107, 114, 128, 0.14)'
   let fg = 'var(--text-secondary)'
   if (tone === 'live') {
-    bg = 'rgba(196, 153, 42, 0.16)'
-    // Oro como texto: --brand-on-bg (pasa AA en claro y oscuro); --brand-gold sobre fondo claro no.
+    // Oro como texto: --brand-on-bg. Con el tinte a 0.10 compositado sobre la tarjeta da ~4.6:1 en claro
+    // (a 0.16 quedaba en 4.4, bajo AA) y ~5:1 en oscuro. --brand-gold como texto en claro no pasa.
+    bg = 'rgba(196, 153, 42, 0.10)'
     fg = 'var(--brand-on-bg)'
   } else if (tone === 'done') {
     bg = 'rgba(34, 197, 94, 0.14)'
