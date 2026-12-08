@@ -109,6 +109,12 @@ const redirect = vi.fn((url: string) => { throw new Error(`NEXT_REDIRECT ${url}`
 vi.mock('next/navigation', () => ({ notFound: () => notFound(), redirect: (url: string) => redirect(url) }))
 const captureError = vi.fn(async (..._a: unknown[]) => {})
 vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => captureError(...a) }))
+// Tournament ids where each user holds tournament.view (u1 owns both).
+let accesoAlPanel: Record<string, string[]> = {}
+vi.mock('@/lib/data/tournaments/viewer-access', () => ({
+  viewerCanOrFalse: async (t: { id: string }, userId: string | null | undefined) =>
+    !!userId && ((userId === 'u1' ? ['t1', 't2'] : accesoAlPanel[userId]) ?? []).includes(t.id),
+}))
 
 import EventoPage, { generateMetadata } from './page'
 
@@ -128,6 +134,7 @@ beforeEach(() => {
   fila = { id: 'e1', slug: 'lb-open-x', nombre: 'LB Open', organizer_id: 'u1', torneo_primero: 't1', torneo_segundo: 't2' }
   torneos = [PH, RYDER]
   esOrganizador = false
+  accesoAlPanel = {}
   usuario = null
   tarjetasDB = []
   fallaTarjetas = false
@@ -468,6 +475,14 @@ describe('/evento/[slug]', () => {
       await renderPortada()
       expect(screen.getAllByTestId('portada-en-vivo')).toHaveLength(2)
       expect(screen.getAllByTestId('portada-panel')).toHaveLength(2)
+    })
+
+    it('an admin of one tournament sees its panel button only', async () => {
+      enJuego()
+      usuario = 'u-admin'
+      accesoAlPanel = { 'u-admin': ['t1'] }
+      await renderPortada()
+      expect(screen.getAllByTestId('portada-panel').map(p => p.textContent)).toEqual(['Panel de Ryder Junior vs Senior'])
     })
 
     it('si no se puede leer si anota: la portada sale igual, avisa y registra el error', async () => {

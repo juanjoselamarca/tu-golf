@@ -12,6 +12,7 @@ import { notFound } from 'next/navigation'
 import LiveView from './LiveView'
 import EnVivoDesdeLive from './EnVivoDesdeLive'
 import { captureError } from '@/lib/error-tracking'
+import { viewerCanOrFalse } from '@/lib/data/tournaments/viewer-access'
 import { armarTorneoEnVivo, fetchTorneoEnVivoRow } from '@/lib/data/tournaments/en-vivo'
 import { SLUG_TORNEO_VALIDO } from '@/lib/data/tournaments/en-vivo-servidor'
 import { indicesDePerfil } from '@/lib/data/indices-de-perfil'
@@ -50,6 +51,8 @@ export default async function LivePage(props: PageProps) {
     supabase.auth.getUser(),
     fetchEventoDelEnVivo(supabase as unknown as SupabaseClient, row.id),
   ])
+  // Owner or admin; a failed read shows the player's view (the public page never fails for this).
+  const esOrganizador = await viewerCanOrFalse(row, user?.id, 'tournament.view', 'torneo.en-vivo.acceso')
 
   // Índices: lectura canónica de #509 (servicio; solo entra al cálculo).
   // Si el armado falla (base lenta, una tarjeta de la copa que no se leyó), el visor sin sesión no ve una pantalla
@@ -71,7 +74,7 @@ export default async function LivePage(props: PageProps) {
       copa={data.copa}
       categories={data.categories}
       groups={data.groups}
-      audiencia={user && row.organizer_id === user.id ? 'organizer' : 'player'}
+      audiencia={esOrganizador ? 'organizer' : 'player'}
       conSesion={!!user}
       fuera={data.fuera}
       matchAbierto={matchAbierto}
