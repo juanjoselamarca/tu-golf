@@ -16,6 +16,8 @@ interface Args {
   parTotal: number | null
   /** Hoyos que juega la ronda que se está creando. */
   holes: number
+  /** Hoyo de salida: una ronda de 9 por el 10 reparte golpes con los ratings y el par de la vuelta. */
+  hoyoInicio?: number | null
   /** Recorridos elegidos en canchas 27/36h. Vacío en cancha simple. */
   recorridos: string[]
   /** Tees que hay que poder cotizar: el global de la ronda y los de cada jugador. */
@@ -78,6 +80,7 @@ export function useHandicapDeCancha({
   courseId,
   parTotal,
   holes,
+  hoyoInicio = 1,
   recorridos,
   teesEnJuego,
 }: Args): HandicapDeCancha {
@@ -109,7 +112,7 @@ export function useHandicapDeCancha({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
 
-  const claveDeCancha = `${courseId}|${holes}|${parTotal ?? ''}|${[...recorridos].sort().join(',')}`
+  const claveDeCancha = `${courseId}|${holes}|${hoyoInicio ?? 1}|${parTotal ?? ''}|${[...recorridos].sort().join(',')}`
 
   // Nombres normalizados y sin repetir: varios jugadores comparten tee y no hay
   // que pedir el mismo dato una vez por jugador.
@@ -143,6 +146,7 @@ export function useHandicapDeCancha({
               holes,
               parTotal ?? undefined,
               tieneRecorridos ? recorridos : null,
+              hoyoInicio,
             )
           } catch (err) {
             captureError(err, {

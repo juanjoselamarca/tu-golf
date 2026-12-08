@@ -464,7 +464,7 @@ export async function fetchRondaLibreJugadoresConCourseHcp(
   // Sin las rondas el board calcularía al 100 % y sin cancha: distinto al scorer, en silencio.
   const { data: rondas, error: rondasErr } = await supabase
     .from('rondas_libres')
-    .select('id, course_id, holes, recorridos, tees, hcp_pct')
+    .select('id, course_id, holes, hoyo_inicio, recorridos, tees, hcp_pct')
     .in('id', rondaIds)
   if (rondasErr) throw rondasErr
   const rondaById = new Map((rondas ?? []).map((r) => [r.id as string, r]))
@@ -493,11 +493,13 @@ export async function fetchRondaLibreJugadoresConCourseHcp(
     if (courseId) {
       const recorridos = (ronda?.recorridos as string[] | null) ?? null
       const tee = (j.tees || (ronda?.tees as string | null) || 'azul').toLowerCase()
-      const key = `${courseId}|${tee}|${holesN}`
+      // 9 hoyos por el 10: ratings y par de la vuelta (la clave lo distingue de la ida).
+      const hoyoInicio = (ronda?.hoyo_inicio as number | null) ?? 1
+      const key = `${courseId}|${tee}|${holesN}|${hoyoInicio}`
       if (!cache.has(key)) {
         cache.set(
           key,
-          await resolverCourseData(supabase as unknown as SupabaseClient, courseId, tee, holesN, parTotal, recorridos),
+          await resolverCourseData(supabase as unknown as SupabaseClient, courseId, tee, holesN, parTotal, recorridos, { hoyoInicio }),
         )
       }
       courseData = cache.get(key) ?? null

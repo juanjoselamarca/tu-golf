@@ -25,7 +25,7 @@ import {
 } from './compute-player-course-hcp'
 import { indiceQueDaElHandicap } from './indice-desde-course-handicap'
 import { parDeLaRondaDelTorneo } from './course-handicap'
-import { hoyosDeLaRonda, mitadJugada, type MitadDeLaCancha } from './hoyos-jugados'
+import { mitadQueSeJuega, type MitadDeLaCancha } from './hoyos-jugados'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 import type { EscalaDelHcpVisible } from '@/golf/torneo/hcp-visible-del-torneo'
 
@@ -57,7 +57,7 @@ function medidaDeLaEscala(
   return {
     par: parDeLaRondaDelTorneo([...catalogo], escala.hoyos, parDeLaFicha, hoyoInicio),
     hoyos: escala.hoyos,
-    mitad: mitadJugada(hoyosDeLaRonda(hoyoInicio, escala.hoyos)) ?? 'front',
+    mitad: mitadQueSeJuega(hoyoInicio, escala.hoyos),
   }
 }
 
