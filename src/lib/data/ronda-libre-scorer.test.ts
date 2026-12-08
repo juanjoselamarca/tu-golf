@@ -194,8 +194,12 @@ describe('resolverHandicapsDelScorer', () => {
     const copa = await resolverHandicapsDelScorer(fakeSupabase({}) as never, { ...ronda, modo_juego: 'neto', formato_juego: 'match_play', ronda_libre_jugadores: inscritos } as never, 72, null)
     expect([...copa.sinIndice]).toEqual([])
     expect(copa.hcpMap.a).toBe(11)
+    // Puntuar no es mostrar (Fable #1037 v2): su HCP no se pinta sin sesión; el del invitado sí.
+    expect(copa.hcpAMostrar('a')).toBeNull()
+    expect(copa.hcpAMostrar('b')).not.toBeNull()
     const medal = await resolverHandicapsDelScorer(fakeSupabase({}) as never, { ...ronda, modo_juego: 'neto', formato_juego: 'stroke_play', ronda_libre_jugadores: inscritos } as never, 72, null)
     expect([...medal.sinIndice]).toEqual(['a'])
+    expect(medal.hcpAMostrar('a')).toBeNull()
   })
   it('índice de la ronda > perfil > 0 para invitado; tee por jugador en minúsculas', async () => {
     // Fuente única courseHandicapsDeRonda: UNA consulta de perfiles para todos (batch).

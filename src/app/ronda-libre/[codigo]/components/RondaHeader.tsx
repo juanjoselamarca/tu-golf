@@ -81,11 +81,11 @@ export function RondaHeader({
               display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap',
               fontSize: '12px', color: 'var(--ivory-muted)', fontFamily: '"DM Mono", monospace',
             }}>
-              <span>{fechaDisplay}</span>
-              <span style={{ opacity: 0.4 }}>·</span>
-              <span>{formatoDisplay}</span>
-              <span style={{ opacity: 0.4 }}>·</span>
-              <span>{textoDeParticipantes(participantes)}</span>
+              {/* Cada dato es una pieza que no se parte (nowrap) y el «·» viaja con el dato que SIGUE: si una pieza baja
+                  de línea, baja con su separador y ninguna línea termina en «·» huérfano (Fable #1037 v2, a 390px). */}
+              <span style={{ whiteSpace: 'nowrap' }}>{fechaDisplay}</span>
+              <span style={{ whiteSpace: 'nowrap' }}><span aria-hidden="true" style={{ opacity: 0.4, marginRight: '6px' }}>·</span>{formatoDisplay}</span>
+              <span style={{ whiteSpace: 'nowrap' }}><span aria-hidden="true" style={{ opacity: 0.4, marginRight: '6px' }}>·</span>{textoDeParticipantes(participantes)}</span>
               {/* Sin "·" antes del chip: a 390px el chip baja de línea y el punto quedaba huérfano. */}
               <span style={{
                 display: 'inline-block',

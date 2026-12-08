@@ -291,6 +291,8 @@ export function datosRondaLibrePublicos<B extends {
   displayHcpMap: Record<string, number>
   sinIndice: string[]
   equipos: Array<{ handicap_equipo: number | null; handicap_equipo_juego?: number | null; handicap_origen?: HandicapOrigen | null }>
+  /** La copa no pudo armar su neto público (falla permanente): va como una ronda neto sin sesión, solo bruto. */
+  netoPublicoSinLeer?: boolean
 }>(b: B): B & { vista: VistaPublica } {
   if (esRondaDeEquiposDeClub(b.ronda.formato_juego, b.equipos)) {
     return {
@@ -312,7 +314,7 @@ export function datosRondaLibrePublicos<B extends {
       },
     }
   }
-  if (tarjetaPublicaNetoCompleto(b.ronda)) {
+  if (!b.netoPublicoSinLeer && tarjetaPublicaNetoCompleto(b.ronda)) {
     // Copa (match o bola compartida de un torneo): viaja lo que PUNTÚA (`courseHcpMap`: los golpes del match o de la
     // pareja) y el hándicap de la pareja, que no es el índice de nadie. No viajan el índice de la fila, ni el HCP de la
     // columna (`displayHcpMap`), ni el course handicap completo (solo sirve al historial de quien anota).

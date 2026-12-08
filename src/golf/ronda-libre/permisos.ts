@@ -234,9 +234,12 @@ export function torneoPublicaNetoCompleto(args: { formatoJuego: string | null | 
  * de un match o de una pareja ve el resultado real en neto, pero no el índice de nadie. La usan la respuesta pública
  * (`datosRondaLibrePublicos`, `courseHandicapsDeRonda`) y el scorer sin sesión (`netoNoDisponibleSinSesion`).
  *
- * «Tarjeta de torneo», un solo criterio (Fable #1037): las LECTURAS del torneo (escala del HCP visible, neto en vivo
- * de la copa) preguntan a la base (`tournament_groups`) sin prefiltro: si la ronda no es de un torneo, no hay fila y
- * no pasa nada. PUBLICAR es otra cosa: decide sin leer el torneo y se queda en el lado seguro. Exige:
+ * «Tarjeta de torneo» tiene dos predicados con nombre, cada uno para lo suyo (Fable #1037 v2):
+ *  - la ESCALA del HCP visible pregunta a la base (`fetchHoyosDelHcpVisiblePorTarjeta` → `tournament_groups`) sin
+ *    prefiltro: una tarjeta del torneo sin la marca de inscripción igual es del torneo;
+ *  - el NETO EN VIVO de la copa (`formaDeCopa` en `cargarRondaLibreEnVivo`) y PUBLICAR el neto usan la marca
+ *    (`esTarjetaDeInscripcionDeTorneo`), sin leer el torneo: si falta, se quedan en el lado seguro (bruto).
+ * Publicar exige:
  *  - modo neto (una copa gross no tiene neto que publicar) y un formato de `torneoPublicaNetoCompleto`;
  *  - la marca de inscripción (`esTarjetaDeInscripcionDeTorneo`): una ronda libre suelta sigue con la regla del 08-oct;
  *  - NINGUNA fila cuyo índice salga del perfil (`indiceVieneDelPerfil`): sin sesión ese índice no se lee, el jugador

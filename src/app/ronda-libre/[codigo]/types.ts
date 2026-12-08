@@ -56,6 +56,11 @@ export type LoadRondaResult =
        * la respuesta no se guarda en el CDN.
        */
       escalaDelHcpSinLeer?: boolean
+      /**
+       * La copa no pudo armar su neto público por una falla permanente (`cargarRondaLibreEnVivo`): se publica solo
+       * bruto, como una ronda neto sin sesión, y la respuesta no se guarda en el CDN.
+       */
+      netoPublicoSinLeer?: boolean
     })
   | { status: 'not_found' }
   | { status: 'transient' }

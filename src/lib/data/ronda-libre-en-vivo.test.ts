@@ -183,18 +183,46 @@ describe('cargarRondaLibreEnVivo', () => {
 
   // Fable #1037 P1-2: la respuesta pública de una copa queda en el CDN. Cada lectura que arma su neto falla CERRADO:
   // sin los hoyos (error o cancha vacía) → status error (503 no-store); los ratings se piden con `lanzarSiFalla`.
-  it('copa pública: sin poder leer los hoyos o con la cancha vacía → error; los ratings se leen fallando cerrado', async () => {
+  // Fable #1037 v2: solo un error de SEÑAL da 503 (el visor conserva lo último bueno). Una falla permanente (cancha sin
+  // hoyos, permiso caído en hoyos o ratings) daría 503 en cada poll: la copa sale solo bruto, fuera del CDN, y avisa una vez.
+  it('copa pública: señal caída en hoyos o ratings → error; falla permanente o cancha vacía → solo bruto, avisa una vez', async () => {
     const { resolverCourseData } = await import('@/golf/core/course-handicap')
+    const { LecturaFallidaError } = await import('@/lib/red/lectura-fallida')
+    const { datosRondaLibrePublicos } = await import('@/lib/data/tournaments/vista-publica')
     const grupos = { tournament_groups: { data: [{ ronda_libre_id: 'r-escala', tournaments: RYDER }] } }
+    const avisos = () => captureError.mock.calls.filter(c => (c as unknown as [unknown, { context?: string }])[1]?.context === 'data.cargarRondaLibreEnVivo.netoPublico')
+    const enBruto = (r: Awaited<ReturnType<typeof cargarRondaLibreEnVivo>>) => {
+      expect(r.status).toBe('ok')
+      if (r.status !== 'ok') return
+      expect(r.netoPublicoSinLeer).toBe(true)
+      const pub = datosRondaLibrePublicos(r)
+      expect(pub.vista.soloBruto).toBe(true)
+      expect(pub.courseHcpMap).toEqual({})
+    }
+
     const caida = fakeSupabase({ ...grupos, rondas_libres: { data: TARJETA_NUEVE }, course_holes: { data: null, error: { code: '57014', message: 'statement timeout' } } })
     expect((await cargarRondaLibreEnVivo(caida as never, 'ABC123', null)).status).toBe('error')
+    vi.mocked(resolverCourseData).mockRejectedValueOnce(new LecturaFallidaError('ratings', '57014'))
+    expect((await cargarRondaLibreEnVivo(fakeSupabase({ ...grupos, ...HOYOS_C1, rondas_libres: { data: TARJETA_NUEVE } }) as never, 'ABC123', null)).status).toBe('error')
+
+    captureError.mockClear()
+    const sinPermiso = () => fakeSupabase({ ...grupos, rondas_libres: { data: TARJETA_NUEVE }, course_holes: { data: null, error: { code: '42501', message: 'permission denied' } } })
+    enBruto(await cargarRondaLibreEnVivo(sinPermiso() as never, 'ABC123', null))
+    enBruto(await cargarRondaLibreEnVivo(sinPermiso() as never, 'ABC123', null))
+    expect(avisos()).toHaveLength(1)
     const vacia = fakeSupabase({ ...grupos, rondas_libres: { data: TARJETA_NUEVE }, course_holes: { data: [] } })
-    expect((await cargarRondaLibreEnVivo(vacia as never, 'ABC123', null)).status).toBe('error')
+    enBruto(await cargarRondaLibreEnVivo(vacia as never, 'ABC123', null))
+    vi.mocked(resolverCourseData).mockRejectedValueOnce(new LecturaFallidaError('ratings', '42501'))
+    enBruto(await cargarRondaLibreEnVivo(fakeSupabase({ ...grupos, ...HOYOS_C1, rondas_libres: { data: TARJETA_NUEVE } }) as never, 'ABC123', null))
 
     vi.mocked(resolverCourseData).mockClear()
     expect((await cargarRondaLibreEnVivo(fakeSupabase({ ...grupos, ...HOYOS_C1, rondas_libres: { data: TARJETA_NUEVE } }) as never, 'ABC123', null)).status).toBe('ok')
     expect(vi.mocked(resolverCourseData).mock.calls.length).toBeGreaterThan(0)
     expect(vi.mocked(resolverCourseData).mock.calls.every(c => c[6]?.lanzarSiFalla === true)).toBe(true)
+    // Una lectura buena vuelve a armar el aviso.
+    captureError.mockClear()
+    enBruto(await cargarRondaLibreEnVivo(sinPermiso() as never, 'ABC123', null))
+    expect(avisos()).toHaveLength(1)
     // Fuera de la copa pública (con sesión, o una ronda suelta) se degrada como siempre.
     vi.mocked(resolverCourseData).mockClear()
     const suelta = fakeSupabase({ rondas_libres: { data: NUEVE }, tournament_groups: { data: [] }, course_holes: { data: [] } })

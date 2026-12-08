@@ -294,6 +294,23 @@ const torneosParaNetoSinLeerAvisados = new Set<string>()
 const escalasSinLeerAvisadas = new Set<string>()
 
 /**
+ * Copas cuyo neto público no se pudo armar por una falla permanente (cancha sin hoyos, permiso caído en hoyos o
+ * ratings) y que ya se avisaron (`cargarRondaLibreEnVivo`). Una lectura buena saca la tarjeta.
+ */
+const netosPublicosSinLeerAvisados = new Set<string>()
+
+/**
+ * Rondas cuya carga en vivo falló y ya se avisó. Cada visor relee cada 10 s: una caída avisa una vez por ronda e
+ * instancia, no en cada poll. Una carga buena la saca.
+ */
+const cargasEnVivoFallidasAvisadas = new Set<string>()
+
+/** ¿Una lectura que falló por la consulta o los permisos (no por la red)? Reintentar no la arregla. */
+function esFallaPermanente(e: unknown): e is LecturaFallidaError {
+  return e instanceof LecturaFallidaError && !e.deSenal
+}
+
+/**
  * Columnas de la ronda que viajan a la vista en vivo (las mismas que leía el navegador). Las usan TODOS los formatos:
  * una columna propia de un juego (la X del Skins, `fuera_del_hoyo`) no entra acá, se lee aparte solo en ese juego
  * (`conLaXDelSkins`). Si llegara a prod sin la columna o sin su grant, `/live` caería en todas las rondas.
@@ -366,7 +383,19 @@ export async function cargarRondaLibreEnVivo(
     const base = conJugadoresOrdenados(data as unknown as RondaLibre)
     // Respuesta pública de la tarjeta de una copa: publica su neto completo y queda en el CDN, así que cada lectura que
     // lo arma falla CERRADO (hoyos, ratings): un dato degradado daría otro neto cacheado ~40 s (Fable #1037 P1-2).
-    const netoPublico = leerIndices === null && tarjetaPublicaNetoCompleto(base)
+    let netoPublico = leerIndices === null && tarjetaPublicaNetoCompleto(base)
+    // Si lo que arma ese neto falla de forma PERMANENTE (cancha sin hoyos, permiso caído), un 503 dejaría la vista
+    // muerta en cada poll: se publica como cualquier ronda neto sin sesión (solo bruto), fuera del CDN, y se avisa una
+    // vez por tarjeta (Fable #1037 v2, el mismo patrón que la escala). Solo un error de señal da 503.
+    let netoPublicoSinLeer = false
+    const publicarBruto = (motivo: unknown) => {
+      netoPublico = false
+      netoPublicoSinLeer = true
+      if (!netosPublicosSinLeerAvisados.has(base.id)) {
+        netosPublicosSinLeerAvisados.add(base.id)
+        void captureError(motivo, { context: 'data.cargarRondaLibreEnVivo.netoPublico', level: 'error', meta: { codigo } })
+      }
+    }
 
     // Par / stroke-index por hoyo (solo si la ronda está ligada a una cancha).
     // Fuente única de hoyos: ya viene ordenada por la selección de recorridos y
@@ -385,11 +414,15 @@ export async function cargarRondaLibreEnVivo(
         },
         'numero, par, stroke_index, recorrido',
         { lanzarSiFalla: netoPublico },
-      ) as unknown as Promise<CourseHole[]>,
+      ).catch((e: unknown) => {
+        if (!esFallaPermanente(e)) throw e
+        publicarBruto(e)
+        return []
+      }) as unknown as Promise<CourseHole[]>,
     ])
-    // Sin hoyos con cancha no hay SI: el match se repartiría los golpes al azar. En la copa pública, nada al CDN.
+    // Sin hoyos con cancha no hay SI: el match se repartiría los golpes al azar. En la copa pública, solo bruto.
     if (netoPublico && base.course_id && catalogo.length === 0) {
-      throw new Error('copa pública sin los hoyos de su cancha')
+      publicarBruto(new Error('copa pública sin los hoyos de su cancha'))
     }
     const { parMap, siMap, parTotal: finalParTotal } = parYSiDeLaRonda(catalogo, ronda.holes, ronda.hoyo_inicio)
 
@@ -402,11 +435,17 @@ export async function cargarRondaLibreEnVivo(
     // falla de forma permanente (permisos), un 503 dejaría la vista muerta en cada poll: sigue con la de 18, avisa una
     // vez por tarjeta y la respuesta no queda en el CDN (`escalaDelHcpSinLeer`), igual que el torneo para el neto.
     let escalaDelHcpSinLeer = false
+    // Respuesta pública de la tarjeta de una copa: su neto se publica completo (`tarjetaPublicaNetoCompleto`).
+    const leerCourseHandicaps = () => courseHandicapsDeRonda(supabase, ronda, finalParTotal, leerIndices, {
+      indiceDeInscripcionPublico: netoPublico,
+      lanzarSiFalla: netoPublico,
+    })
     const [{ courseHcpMap, courseHcpCompletoMap, indexByJugador, sinIndice, courseDataByTee }, escalas] = await Promise.all([
-      courseHandicapsDeRonda(supabase, ronda, finalParTotal, leerIndices, {
-        // Respuesta pública de la tarjeta de una copa: su neto se publica completo (`tarjetaPublicaNetoCompleto`).
-        indiceDeInscripcionPublico: netoPublico,
-        lanzarSiFalla: netoPublico,
+      leerCourseHandicaps().catch((e: unknown) => {
+        // Ratings de la copa pública sin leer por una falla permanente: solo bruto, con el criterio de una ronda neto.
+        if (!netoPublico || !esFallaPermanente(e)) throw e
+        publicarBruto(e)
+        return leerCourseHandicaps()
       }),
       fetchHoyosDelHcpVisiblePorTarjeta(supabase, [ronda], { lanzarSiFalla: true }).then((m) => {
         escalasSinLeerAvisadas.delete(ronda.id)
@@ -483,12 +522,18 @@ export async function cargarRondaLibreEnVivo(
     ])
     const equipos: Equipo[] = equiposPorRonda?.get(ronda.id) ?? []
 
+    // Lectura buena: las tarjetas vuelven a quedar armadas para avisar si algo cae otra vez.
+    if (netoPublico) netosPublicosSinLeerAvisados.delete(base.id)
+    cargasEnVivoFallidasAvisadas.delete(codigo)
     return {
       status: 'ok', ronda, parMap, siMap, courseHcpMap, courseHcpCompletoMap, displayHcpMap,
-      sinIndice: [...sinIndice], equipos, torneo, escalaDelHcpSinLeer,
+      sinIndice: [...sinIndice], equipos, torneo, escalaDelHcpSinLeer, netoPublicoSinLeer,
     }
   } catch (err) {
-    void captureError(err, { context: 'data.cargarRondaLibreEnVivo', level: 'warning', meta: { codigo } })
+    if (!cargasEnVivoFallidasAvisadas.has(codigo)) {
+      cargasEnVivoFallidasAvisadas.add(codigo)
+      void captureError(err, { context: 'data.cargarRondaLibreEnVivo', level: 'warning', meta: { codigo } })
+    }
     return { status: 'error' }
   }
 }
