@@ -33,10 +33,17 @@ export interface TorneoParaNetoEnVivo {
  * Match play, best ball (golpes por jugador), stroke play individual, torneos de 18 y rondas libres no entran.
  */
 export function netoEnVivoRestaElHcpCompleto(torneo: TorneoParaNetoEnVivo): boolean {
-  return torneo.hole_count === 9
-    && isSharedBallFormat(torneo.formato)
-    && netoSeAplicaAlTotal(torneo.formato, torneo.modo)
+  return rondaConFormaDeCopa({ hoyos: torneo.hole_count, formato: torneo.formato, modo: torneo.modo })
     && torneoAceptaScores(torneo.status)
+}
+
+/**
+ * La forma de una copa de 9 con neto en vivo: 9 hoyos, bola compartida (scramble, foursome: un hándicap por pareja)
+ * y neto al total (`netoSeAplicaAlTotal`). FUENTE ÚNICA de esa forma: la usan `netoEnVivoRestaElHcpCompleto` (con el
+ * torneo) y la vista en vivo de la ronda para decidir si vale la pena leer el torneo de la tarjeta.
+ */
+export function rondaConFormaDeCopa(r: { hoyos: number | null | undefined; formato: string | null | undefined; modo: string | null | undefined }): boolean {
+  return r.hoyos === 9 && isSharedBallFormat(r.formato) && netoSeAplicaAlTotal(r.formato, r.modo)
 }
 
 /**
@@ -66,9 +73,10 @@ export function netoEnVivoDeLaTarjeta(torneo: TorneoDeLaTarjetaParaNeto | null |
  * para enterarse de que el torneo empezó; una vez en juego, el neto en vivo ya no depende de otra relectura (al
  * cierre las tarjetas están terminadas y el neto es el mismo).
  */
-export function estadoDeLaCopaPorConfirmar(torneo: TorneoDeLaTarjetaParaNeto | null | undefined): boolean {
-  if (!torneo || !isSharedBallFormat(torneo.formato)) return false
-  if (torneo.hoyos != null && torneo.hoyos !== 9) return false
+export function estadoDeLaCopaPorConfirmar(torneo: TorneoDeLaTarjetaParaNeto | null | undefined, modo: string | null | undefined): boolean {
+  if (!torneo) return false
+  // Sin hoyos (copia local anterior) se asume la copa de 9: los releerá la misma relectura.
+  if (!rondaConFormaDeCopa({ hoyos: torneo.hoyos ?? 9, formato: torneo.formato, modo })) return false
   return torneo.estado == null || torneoSinEmpezar(torneo.estado)
 }
 

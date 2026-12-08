@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { calcularScramble, calcularFoursome } from '@/golf/formats'
-import { netoEnVivo, conNetoEnVivo, netoEnVivoRestaElHcpCompleto, netoEnVivoDeLaTarjeta, estadoDeLaCopaPorConfirmar } from './neto-en-vivo'
+import { netoEnVivo, conNetoEnVivo, netoEnVivoRestaElHcpCompleto, netoEnVivoDeLaTarjeta, estadoDeLaCopaPorConfirmar, rondaConFormaDeCopa } from './neto-en-vivo'
 import { computeScrambleStandings, computeFoursomeStandings } from './team-standings'
 
 // Copa Padre-Hijo: 9 hoyos por el 10 (10-18), par 4, SI de la vuelta 1..9 desordenado.
@@ -151,18 +151,39 @@ describe('netoEnVivoDeLaTarjeta — el torneo de una tarjeta', () => {
 
 describe('estadoDeLaCopaPorConfirmar — cuándo el scorer relee la tarjeta', () => {
   it('copa de bola compartida sin estado (copia local) o sin empezar: relee', () => {
-    expect(estadoDeLaCopaPorConfirmar({ formato: 'scramble' })).toBe(true)
-    expect(estadoDeLaCopaPorConfirmar({ formato: 'scramble', estado: 'open', hoyos: 9 })).toBe(true)
-    expect(estadoDeLaCopaPorConfirmar({ formato: 'foursome', estado: 'draft', hoyos: null })).toBe(true)
+    expect(estadoDeLaCopaPorConfirmar({ formato: 'scramble' }, 'neto')).toBe(true)
+    expect(estadoDeLaCopaPorConfirmar({ formato: 'scramble', estado: 'open', hoyos: 9 }, 'neto')).toBe(true)
+    expect(estadoDeLaCopaPorConfirmar({ formato: 'foursome', estado: 'draft', hoyos: null }, 'neto')).toBe(true)
   })
   it('ya en juego o terminada: no relee (no suma lecturas por hoyo)', () => {
-    expect(estadoDeLaCopaPorConfirmar({ formato: 'scramble', estado: 'in_progress', hoyos: 9 })).toBe(false)
-    expect(estadoDeLaCopaPorConfirmar({ formato: 'scramble', estado: 'closed', hoyos: 9 })).toBe(false)
+    expect(estadoDeLaCopaPorConfirmar({ formato: 'scramble', estado: 'in_progress', hoyos: 9 }, 'neto')).toBe(false)
+    expect(estadoDeLaCopaPorConfirmar({ formato: 'scramble', estado: 'closed', hoyos: 9 }, 'neto')).toBe(false)
   })
   it('ronda libre, 18 hoyos o formato individual: no relee', () => {
-    expect(estadoDeLaCopaPorConfirmar(null)).toBe(false)
-    expect(estadoDeLaCopaPorConfirmar(undefined)).toBe(false)
-    expect(estadoDeLaCopaPorConfirmar({ formato: 'scramble', estado: 'open', hoyos: 18 })).toBe(false)
-    expect(estadoDeLaCopaPorConfirmar({ formato: 'match_play', estado: 'open', hoyos: 9 })).toBe(false)
+    expect(estadoDeLaCopaPorConfirmar(null, 'neto')).toBe(false)
+    expect(estadoDeLaCopaPorConfirmar(undefined, 'neto')).toBe(false)
+    expect(estadoDeLaCopaPorConfirmar({ formato: 'scramble', estado: 'open', hoyos: 18 }, 'neto')).toBe(false)
+    expect(estadoDeLaCopaPorConfirmar({ formato: 'match_play', estado: 'open', hoyos: 9 }, 'neto')).toBe(false)
+  })
+})
+
+describe('estadoDeLaCopaPorConfirmar — mira el modo', () => {
+  it('copa en gross (o sin modo): no relee, nunca habrá neto en vivo', () => {
+    expect(estadoDeLaCopaPorConfirmar({ formato: 'scramble', estado: 'open', hoyos: 9 }, 'gross')).toBe(false)
+    expect(estadoDeLaCopaPorConfirmar({ formato: 'scramble' }, null)).toBe(false)
+  })
+})
+
+describe('rondaConFormaDeCopa — fuente única de la forma', () => {
+  it('9 hoyos + bola compartida + neto', () => {
+    expect(rondaConFormaDeCopa({ hoyos: 9, formato: 'scramble', modo: 'neto' })).toBe(true)
+    expect(rondaConFormaDeCopa({ hoyos: 9, formato: 'foursome', modo: 'neto' })).toBe(true)
+  })
+  it('18 hoyos, gross, best ball, match play o individual: no', () => {
+    expect(rondaConFormaDeCopa({ hoyos: 18, formato: 'scramble', modo: 'neto' })).toBe(false)
+    expect(rondaConFormaDeCopa({ hoyos: 9, formato: 'scramble', modo: 'gross' })).toBe(false)
+    expect(rondaConFormaDeCopa({ hoyos: 9, formato: 'best_ball', modo: 'neto' })).toBe(false)
+    expect(rondaConFormaDeCopa({ hoyos: 9, formato: 'match_play', modo: 'neto' })).toBe(false)
+    expect(rondaConFormaDeCopa({ hoyos: 9, formato: 'stroke_play', modo: 'neto' })).toBe(false)
   })
 })

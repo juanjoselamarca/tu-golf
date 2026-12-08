@@ -18,7 +18,9 @@ import { fetchHoyosDeLaRondaLibre } from './course-holes'
 import type { CourseHole, RondaLibre } from '@/types/ronda'
 import { conJugadoresOrdenados } from '@/lib/ronda/orden-jugadores'
 import type { Equipo, LoadRondaResult } from '@/app/ronda-libre/[codigo]/types'
-import { isSharedBallFormat, isTeamFormat } from '@/golf/formats'
+import { isTeamFormat } from '@/golf/formats'
+import { rondaConFormaDeCopa } from '@/golf/leaderboard/neto-en-vivo'
+import { esTarjetaDeInscripcionDeTorneo } from '@/golf/ronda-libre/permisos'
 import { fetchTorneoDeLaRonda } from './tournaments/tarjetas-que-anoto'
 import { esFormatoSkins } from '@/golf/formats/skins/clave'
 import { jugadoresDeDrive, leerDrives } from '@/golf/formats/drives-scramble'
@@ -392,12 +394,20 @@ export async function cargarRondaLibreEnVivo(
     // Equipos (solo modalidades por equipo). La lectura que LANZA: un error no puede pasar por "sin equipos"
     // (con [] una ronda de equipos de club se publicaba solo bruto, 200 cacheable en el CDN; revisión PR B 25-nov).
     // El catch devuelve 'error' → 503 no-store y el cliente conserva lo que tenía.
-    // Torneo de la tarjeta (solo la forma de una copa de 9: bola compartida neta a 9 hoyos): con él la tabla de la ronda
-    // muestra el neto en vivo de la copa (`netoEnVivoDeLaTarjeta`), el mismo de la tabla del torneo. También LANZA.
-    const formaDeCopa = isSharedBallFormat(ronda.formato_juego) && ronda.holes === 9 && ronda.modo_juego === 'neto'
+    // Torneo de la tarjeta: con él la tabla de la ronda muestra el neto en vivo de la copa (`netoEnVivoDeLaTarjeta`), el
+    // mismo de la tabla del torneo. Solo se lee en una TARJETA DE TORNEO (sus jugadores llevan el hándicap de la
+    // inscripción) con la forma de una copa de 9: una ronda libre suelta no consulta torneos. Si la lectura falla, la
+    // tabla queda con el neto de siempre (falla abierta): nunca un 503 por esto.
+    const formaDeCopa = rondaConFormaDeCopa({ hoyos: ronda.holes, formato: ronda.formato_juego, modo: ronda.modo_juego })
+      && esTarjetaDeInscripcionDeTorneo(ronda.ronda_libre_jugadores)
     const [equiposPorRonda, torneo] = await Promise.all([
       isTeamFormat(ronda.formato_juego) ? fetchEquiposDeRondas(supabase, [ronda.id]) : null,
-      formaDeCopa ? fetchTorneoDeLaRonda(supabase, ronda.id) : null,
+      formaDeCopa
+        ? fetchTorneoDeLaRonda(supabase, ronda.id).catch((err) => {
+          void captureError(err, { context: 'data.cargarRondaLibreEnVivo.torneo', level: 'warning', meta: { codigo } })
+          return null
+        })
+        : null,
     ])
     const equipos: Equipo[] = equiposPorRonda?.get(ronda.id) ?? []
 

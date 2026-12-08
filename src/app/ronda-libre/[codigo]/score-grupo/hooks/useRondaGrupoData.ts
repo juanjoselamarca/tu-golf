@@ -443,7 +443,7 @@ export function useRondaGrupoData(codigo: string, opciones: OpcionesDelMotor = {
   // relee: un equipo que liberan o que otro toma aparece al día sin que nadie recargue la página.
   // Copa de 9 cuyo estado aún no dice «en juego» (`estadoDeLaCopaPorConfirmar`): se relee hasta saberlo, para que la
   // tarjeta muestre el neto en vivo de la tabla. Ya en juego, deja de releer (no suma lecturas por hoyo).
-  const releer = reintentando || unCelular || eleccion != null || estadoDeLaCopaPorConfirmar(torneo)
+  const releer = reintentando || unCelular || eleccion != null || estadoDeLaCopaPorConfirmar(torneo, ronda?.modo_juego)
   useEffect(() => {
     if (!releer) return
     const id = setInterval(() => { void cargar({ deFondo: true }) }, REINTENTO_CARGA_MS)

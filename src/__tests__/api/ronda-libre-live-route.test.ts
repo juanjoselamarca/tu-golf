@@ -87,9 +87,15 @@ describe('GET /api/ronda-libre/[codigo]/live', () => {
     expect(consultasAnon).not.toContain('tournament_groups')
   })
 
+  // Tarjeta de copa: sus jugadores llevan el hándicap de la inscripción (`filaDeHandicapDeTorneo`).
+  const TARJETA_DE_COPA = {
+    ...RONDA, holes: 9, hoyo_inicio: 10, formato_juego: 'scramble',
+    ronda_libre_jugadores: RONDA.ronda_libre_jugadores.map(j => ({ ...j, handicap_de_inscripcion: true })),
+  }
+
   it('tarjeta de una copa de 9 (scramble neto a 9 hoyos): trae formato, estado y hoyos del torneo para el neto en vivo', async () => {
     tablasAnon = {
-      rondas_libres: { data: { ...RONDA, holes: 9, hoyo_inicio: 10, formato_juego: 'scramble' } },
+      rondas_libres: { data: TARJETA_DE_COPA },
       tournament_groups: { data: [{ tournaments: { formato_juego: 'scramble', format: 'scramble', status: 'in_progress', hole_count: 9 } }] },
     }
     const res = await pedir()
@@ -98,13 +104,20 @@ describe('GET /api/ronda-libre/[codigo]/live', () => {
     expect(json.torneo).toEqual({ formato: 'scramble', estado: 'in_progress', hoyos: 9 })
   })
 
-  it('tarjeta de copa: si la lectura del torneo falla, 503 sin cache (nunca un neto distinto al CDN)', async () => {
-    tablasAnon = {
-      rondas_libres: { data: { ...RONDA, holes: 9, hoyo_inicio: 10, formato_juego: 'scramble' } },
-      tournament_groups: { data: null, error: { code: '57014' } },
-    }
+  it('ronda libre suelta con forma de copa (scramble neto de 9, sin inscripción): no consulta torneos', async () => {
+    tablasAnon = { rondas_libres: { data: { ...RONDA, holes: 9, hoyo_inicio: 10, formato_juego: 'scramble' } } }
     const res = await pedir()
-    expect(res.status).toBe(503)
+    expect(res.status).toBe(200)
+    expect(consultasAnon).not.toContain('tournament_groups')
+    expect(JSON.parse(await res.text()).torneo).toBeNull()
+  })
+
+  it('tarjeta de copa: si la lectura del torneo falla (p. ej. 42501), falla abierta: 200 con el neto de siempre, nunca 503', async () => {
+    tablasAnon = { rondas_libres: { data: TARJETA_DE_COPA }, tournament_groups: { data: null, error: { code: '42501' } } }
+    const res = await pedir()
+    expect(res.status).toBe(200)
+    expect(JSON.parse(await res.text()).torneo).toBeNull()
+    expect(captureError).toHaveBeenCalled()
   })
 
   it('privacidad (decisión de Juanjo): NO lee perfiles; el jugador con cuenta sin índice en la tarjeta sale sinIndice, como lo ve hoy un anónimo', async () => {
