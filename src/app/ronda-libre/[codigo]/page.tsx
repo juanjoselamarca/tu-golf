@@ -32,7 +32,7 @@ import { AuthModal } from '@/components/ronda/AuthModal'
 import { fechaDeLaRonda } from '@/lib/ronda/fecha-de-la-ronda'
 import { useRondaLibreLive, INTERVALO_EN_VIVO_S } from './hooks/useRondaLibreLive'
 import { AvisoSoloBruto } from '@/app/torneo/[slug]/components/AvisoSoloBruto'
-import { etiquetaDelFormato } from '@/lib/data/tournaments/vista-publica'
+import { etiquetaDeLaTarjeta } from '@/lib/data/tournaments/vista-publica'
 import { formatLabel, type FormatoJuego, type ModoJuego } from '@/golf/core/rules'
 import { useGWI } from './hooks/useGWI'
 import { formatoTieneGWI, hayGWIParaMostrar } from '@/golf/stats/gwi'
@@ -300,9 +300,9 @@ function RondaLibrePageContent() {
         holes={ronda.holes}
         timeSinceUpdate={timeSinceUpdate}
         // Decisión 5 (#509): en la vista bruta, "<Formato real> · Clasificación bruta";
-        // nunca "Stroke Play Neto" encima de una tabla gross. Fuente única del label.
+        // nunca "Stroke Play Neto" encima de una tabla gross, ni "bruta" sobre un neto (copa sin sesión, #1037).
         formatoDisplay={vistaVisor
-          ? etiquetaDelFormato(vistaVisor, (rondaLive ?? ronda).formato_juego as FormatoJuego, (rondaLive ?? ronda).modo_juego as ModoJuego)
+          ? etiquetaDeLaTarjeta(vistaVisor, (rondaLive ?? ronda).formato_juego as FormatoJuego, (rondaLive ?? ronda).modo_juego as ModoJuego)
           : formatLabel((rondaLive ?? ronda).formato_juego, (rondaLive ?? ronda).modo_juego)}
         participantes={participantesDeLaRonda(ronda.ronda_libre_jugadores.map(j => j.id), equipos)}
       />

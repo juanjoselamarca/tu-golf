@@ -27,7 +27,7 @@ import type { HcpConSesion } from '@/lib/data/ronda-libre-live-api'
 import { formatLabel, modoDeJuego, type FormatoJuego, type ModoJuego } from '@/golf/core/rules'
 import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
 import { isMatchPlayFormat, isSharedBallFormat } from '@/golf/formats'
-import { esTarjetaDeInscripcionDeTorneo, handicapOcultoSinSesion, type FilaIndice } from '@/golf/ronda-libre/permisos'
+import { handicapOcultoSinSesion, tarjetaPublicaNetoCompleto, torneoPublicaNetoCompleto, type FilaIndice } from '@/golf/ronda-libre/permisos'
 import { esRondaDeEquiposDeClub, type HandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
 import { COPY_CLASIFICACION_BRUTA } from '@/lib/vista-publica-copy'
 import {
@@ -63,33 +63,8 @@ export interface VistaPublica {
   formatoFilas: FormatoJuego
 }
 
-/**
- * Decisión D1 del LB Open (LB-5): el TORNEO cuyo neto se publica completo también al visor sin sesión.
- *  - Match play: el resultado ES el neto (un match neto publicado en bruto puede mostrar otro ganador).
- *  - Bola compartida (scramble, foursome): el hándicap es del equipo, no el índice de nadie, sea calculado o del
- *    comité (Juanjo, 02-dic: «Neto, igual que el Ryder»; antes solo si todos eran del comité). Las filas
- *    individuales igual viajan en bruto (`filasSoloBruto`).
- * Mejor bola no: cada jugador juega con su propio hándicap, y su neto lo despeja.
- */
-export function torneoPublicaNetoCompleto(args: { formatoJuego: FormatoJuego | string | null | undefined }): boolean {
-  return isMatchPlayFormat(args.formatoJuego) || isSharedBallFormat(args.formatoJuego)
-}
-
-/**
- * LB-5 en la TARJETA de un torneo (`/ronda-libre/[codigo]` y su ruta pública `/live`). Decisión de Juanjo 8-dic, «Neto
- * en copas»: quien abre la tarjeta de un match o de una pareja sin cuenta ve el resultado real en neto (estado del
- * match, ganador, golpes por hoyo), como en la ficha del torneo, pero no el índice de nadie.
- * Mismo predicado que la ficha (`torneoPublicaNetoCompleto`) sobre el formato de la tarjeta, que es el del torneo
- * (`formatoDeLaTarjetaDelGrupo`: un grupo de match play que no es un par anota stroke play y no entra). Solo tarjetas
- * armadas desde la inscripción (`esTarjetaDeInscripcionDeTorneo`): una ronda libre suelta sigue con la regla del 08-oct
- * (sin sesión, solo bruto). Si una tarjeta del torneo no llevara la marca, queda en bruto: el error es hacia el lado seguro.
- */
-export function tarjetaPublicaNetoCompleto(ronda: {
-  formato_juego?: string | null
-  ronda_libre_jugadores: ReadonlyArray<Pick<FilaIndice, 'handicap_de_inscripcion'>>
-}): boolean {
-  return esTarjetaDeInscripcionDeTorneo(ronda.ronda_libre_jugadores) && torneoPublicaNetoCompleto({ formatoJuego: ronda.formato_juego })
-}
+// Fuente única de LB-5 (torneo y tarjeta): `golf/ronda-libre/permisos`. Se re-exporta para los consumidores de acá.
+export { torneoPublicaNetoCompleto, tarjetaPublicaNetoCompleto }
 
 export function vistaPublica(args: {
   visorConSesion: boolean
@@ -246,6 +221,16 @@ export function gwiDelBoardPublico(
  * (`filasSoloBruto`: la vista bruta y el match play neto, que publica solo el neto del match),
  * "<Formato> · Clasificación bruta" (no "Stroke Play Gross" sobre un Stableford, ni "Match Play Neto" sobre filas brutas).
  */
+/**
+ * Label del formato en la TARJETA (`/ronda-libre/[codigo]`): lo que se ve es el match o la tabla de la ronda, no filas
+ * individuales de un board. Con el neto a la vista (`!soloBruto`: con sesión o copa publicada) dice el formato y modo
+ * reales («Match Play Neto»); en la vista bruta, «<Formato> · Clasificación bruta». Nunca «bruta» sobre un neto.
+ */
+export function etiquetaDeLaTarjeta(vista: VistaPublica, formatoJuego: FormatoJuego, modoJuego: ModoJuego): string {
+  if (esJuegoConPlata(formatoJuego) || !vista.soloBruto) return formatLabel(formatoJuego, modoJuego)
+  return `${formatLabel(formatoJuego)} · ${COPY_CLASIFICACION_BRUTA}`
+}
+
 export function etiquetaDelFormato(vista: VistaPublica, formatoJuego: FormatoJuego, modoJuego: ModoJuego): string {
   // La Timba nunca muestra una clasificación bruta: sus puntos, también los de la vista sin sesión
   // (/juego/publico), ya vienen en su modalidad real (QA 18-nov).
@@ -291,7 +276,8 @@ export function vistaPublicaDeRondaLibre(ronda: { modo_juego?: string | null; fo
  *    el club al equipo (vive en `ronda_equipos`), no es el índice de nadie: viaja. Los jugadores de la ronda (solo
  *    el creador, por estructura) no juegan con su índice, y su hándicap personal NO viaja.
  *  - Tarjeta de una copa (`tarjetaPublicaNetoCompleto`, Juanjo 8-dic «Neto en copas»): el neto completo, como la ficha
- *    del torneo. Viaja lo que puntúa (`courseHcpMap`) y el hándicap de la pareja; el índice y el HCP de la columna, no.
+ *    del torneo. Viaja lo que puntúa: los golpes del match (`courseHcpMap`) o el hándicap de la pareja; el índice, el HCP
+ *    de la columna y el de cada integrante de una pareja, no.
  *  - Timba libre (`personalizado`): no viaja el índice ni el hándicap de nadie, ni en gross; el
  *    propio llega por `/hcp` (la regla y su porqué están en `handicapsVisiblesParaElVisor`). El juego lo entrega
  *    ya calculado `/api/ronda-libre/[codigo]/juego` (puntos y golpes recibidos por hoyo).
@@ -331,9 +317,13 @@ export function datosRondaLibrePublicos<B extends {
     // pareja) y el hándicap de la pareja, que no es el índice de nadie. No viajan el índice de la fila, ni el HCP de la
     // columna (`displayHcpMap`), ni el course handicap completo (solo sirve al historial de quien anota).
     // `cargarRondaLibreEnVivo` ya calculó lo que puntúa con el índice de la inscripción (`indiceDeInscripcionPublico`).
+    // En bola compartida el neto es de la pareja (`handicap_equipo_juego`): el HCP de cada integrante no lo usa nadie
+    // (tabla, scorecard y GwiScramble leen el del equipo) y no viaja.
+    const bolaCompartida = isSharedBallFormat(b.ronda.formato_juego)
     return {
       ...b,
       ronda: { ...b.ronda, ronda_libre_jugadores: b.ronda.ronda_libre_jugadores.map((j) => ({ ...j, handicap: null })) },
+      ...(bolaCompartida ? { courseHcpMap: {}, sinIndice: [] } : {}),
       courseHcpCompletoMap: {},
       displayHcpMap: {},
       vista: vistaPublica({

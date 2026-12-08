@@ -21,7 +21,7 @@ import { conJugadoresOrdenados } from '@/lib/ronda/orden-jugadores'
 import type { Equipo, LoadRondaResult } from '@/app/ronda-libre/[codigo]/types'
 import { isTeamFormat } from '@/golf/formats'
 import { rondaConFormaDeCopa } from '@/golf/leaderboard/neto-en-vivo'
-import { esTarjetaDeInscripcionDeTorneo } from '@/golf/ronda-libre/permisos'
+import { esTarjetaDeInscripcionDeTorneo, tarjetaPublicaNetoCompleto } from '@/golf/ronda-libre/permisos'
 import { fetchTorneoParaNetoDeLaRonda } from './tournaments/tarjetas-que-anoto'
 import { esFormatoSkins } from '@/golf/formats/skins/clave'
 import { jugadoresDeDrive, leerDrives } from '@/golf/formats/drives-scramble'
@@ -33,7 +33,6 @@ import { esFilaInexistente } from '@/lib/red/codigos-postgrest'
 import { teeDelJugador } from '@/golf/ronda-libre/tee-del-jugador'
 import type { LeerIndicesDePerfil } from './indices-de-perfil-lectura'
 import { leerHandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
-import { tarjetaPublicaNetoCompleto } from './tournaments/vista-publica'
 
 /**
  * Equipos de una ronda libre (ronda_equipos + sus jugadores en orden). Fuente
@@ -179,7 +178,7 @@ export async function courseHandicapsDeRonda(
   ronda: RondaParaHandicap,
   parDeLaCancha: number,
   leerIndices: LeerIndicesDePerfil | null,
-  { indiceDeInscripcionPublico = false }: { indiceDeInscripcionPublico?: boolean } = {},
+  { indiceDeInscripcionPublico = false, lanzarSiFalla = false }: { indiceDeInscripcionPublico?: boolean; lanzarSiFalla?: boolean } = {},
 ): Promise<{
   /** Handicap que PUNTÚA (con el % de la ronda). */
   courseHcpMap: Record<string, number>
@@ -202,7 +201,12 @@ export async function courseHandicapsDeRonda(
   // queries; en serie alargaban la carga en frío del scorer).
   const tees = Array.from(new Set(ronda.ronda_libre_jugadores.map(j => teeDelJugador(j, ronda))))
   const datos = await Promise.all(tees.map(tee => ronda.course_id
-    ? resolverCourseData(supabase, ronda.course_id, tee, ronda.holes, parDeLaCancha, (ronda.recorridos as string[] | null) ?? null, { hoyoInicio: ronda.hoyo_inicio })
+    ? resolverCourseData(supabase, ronda.course_id, tee, ronda.holes, parDeLaCancha, (ronda.recorridos as string[] | null) ?? null, {
+      hoyoInicio: ronda.hoyo_inicio,
+      // Respuesta pública de una copa (CDN): sin los ratings el HCP caería a índice/2 y ese neto quedaría cacheado.
+      // Ahí falla cerrado (503 no-store; el visor conserva lo último bueno). El scorer sigue degradando.
+      lanzarSiFalla,
+    })
     : Promise.resolve(null)))
   const courseDataByTee: Record<string, CourseData | null> = Object.fromEntries(tees.map((t, i) => [t, datos[i]]))
 
@@ -360,6 +364,9 @@ export async function cargarRondaLibreEnVivo(
 
     // Orden estable de los jugadores: el embebido llega en orden físico, que cambia con cada guardado.
     const base = conJugadoresOrdenados(data as unknown as RondaLibre)
+    // Respuesta pública de la tarjeta de una copa: publica su neto completo y queda en el CDN, así que cada lectura que
+    // lo arma falla CERRADO (hoyos, ratings): un dato degradado daría otro neto cacheado ~40 s (Fable #1037 P1-2).
+    const netoPublico = leerIndices === null && tarjetaPublicaNetoCompleto(base)
 
     // Par / stroke-index por hoyo (solo si la ronda está ligada a una cancha).
     // Fuente única de hoyos: ya viene ordenada por la selección de recorridos y
@@ -377,8 +384,13 @@ export async function cargarRondaLibreEnVivo(
           modo_juego: base.modo_juego,
         },
         'numero, par, stroke_index, recorrido',
+        { lanzarSiFalla: netoPublico },
       ) as unknown as Promise<CourseHole[]>,
     ])
+    // Sin hoyos con cancha no hay SI: el match se repartiría los golpes al azar. En la copa pública, nada al CDN.
+    if (netoPublico && base.course_id && catalogo.length === 0) {
+      throw new Error('copa pública sin los hoyos de su cancha')
+    }
     const { parMap, siMap, parTotal: finalParTotal } = parYSiDeLaRonda(catalogo, ronda.holes, ronda.hoyo_inicio)
 
     // Course handicap de SCORING por jugador: fuente única `courseHandicapsDeRonda`
@@ -393,7 +405,8 @@ export async function cargarRondaLibreEnVivo(
     const [{ courseHcpMap, courseHcpCompletoMap, indexByJugador, sinIndice, courseDataByTee }, escalas] = await Promise.all([
       courseHandicapsDeRonda(supabase, ronda, finalParTotal, leerIndices, {
         // Respuesta pública de la tarjeta de una copa: su neto se publica completo (`tarjetaPublicaNetoCompleto`).
-        indiceDeInscripcionPublico: leerIndices === null && tarjetaPublicaNetoCompleto(ronda),
+        indiceDeInscripcionPublico: netoPublico,
+        lanzarSiFalla: netoPublico,
       }),
       fetchHoyosDelHcpVisiblePorTarjeta(supabase, [ronda], { lanzarSiFalla: true }).then((m) => {
         escalasSinLeerAvisadas.delete(ronda.id)

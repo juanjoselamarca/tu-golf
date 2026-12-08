@@ -126,14 +126,18 @@ export async function fetchHoyosDeLaRondaLibre(
   supabase: MinimalClient,
   ronda: RondaLibreParaHoyos,
   columnas: string = COLUMNAS_HOYOS,
+  /** `lanzarSiFalla`: un error de la BD LANZA en vez de devolver `[]` (la respuesta pública de una copa, #1037). */
+  { lanzarSiFalla = false }: { lanzarSiFalla?: boolean } = {},
 ): Promise<HoyoDelCatalogo[]> {
   if (!ronda.course_id) return []
+  const leer = async (courseId: string, cols: string) =>
+    (await resolverHoyosDeLaRonda(supabase, courseId, ronda.recorridos, { columnas: cols, lanzarSiFalla })).hoyos
   const [hoyos, carta] = await Promise.all([
-    fetchHoyosDeLaRonda(supabase, ronda.course_id, ronda.recorridos, columnas),
+    leer(ronda.course_id, columnas),
     cartaDeLaTablaDeSi(supabase, ronda),
   ])
   if (!carta || carta === ronda.course_id || hoyos.length === 0) return hoyos
-  const tabla = await fetchHoyosDeLaRonda(supabase, carta, ronda.recorridos, 'numero, stroke_index, recorrido')
+  const tabla = await leer(carta, 'numero, stroke_index, recorrido')
   return conLaTablaDeSi(hoyos, tabla)
 }
 

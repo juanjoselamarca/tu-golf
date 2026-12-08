@@ -178,13 +178,37 @@ describe('cargarRondaLibreEnVivo', () => {
   // Tarjeta armada desde la inscripción de un torneo (`esTarjetaDeInscripcionDeTorneo`).
   const TARJETA_NUEVE = { ...NUEVE, id: 'r-escala', ronda_libre_jugadores: NUEVE.ronda_libre_jugadores.map(j => ({ ...j, handicap_de_inscripcion: true })) }
   const RYDER = { hole_count: 9, formato_juego: 'match_play', format: 'match_play', hoyo_inicio: 1 }
+  // La copa pública falla cerrado sin los hoyos de su cancha (#1037 P1-2): sus fixtures traen la cancha.
+  const HOYOS_C1 = { course_holes: { data: Array.from({ length: 18 }, (_, i) => ({ numero: i + 1, par: 4, stroke_index: i + 1, recorrido: null })) } }
+
+  // Fable #1037 P1-2: la respuesta pública de una copa queda en el CDN. Cada lectura que arma su neto falla CERRADO:
+  // sin los hoyos (error o cancha vacía) → status error (503 no-store); los ratings se piden con `lanzarSiFalla`.
+  it('copa pública: sin poder leer los hoyos o con la cancha vacía → error; los ratings se leen fallando cerrado', async () => {
+    const { resolverCourseData } = await import('@/golf/core/course-handicap')
+    const grupos = { tournament_groups: { data: [{ ronda_libre_id: 'r-escala', tournaments: RYDER }] } }
+    const caida = fakeSupabase({ ...grupos, rondas_libres: { data: TARJETA_NUEVE }, course_holes: { data: null, error: { code: '57014', message: 'statement timeout' } } })
+    expect((await cargarRondaLibreEnVivo(caida as never, 'ABC123', null)).status).toBe('error')
+    const vacia = fakeSupabase({ ...grupos, rondas_libres: { data: TARJETA_NUEVE }, course_holes: { data: [] } })
+    expect((await cargarRondaLibreEnVivo(vacia as never, 'ABC123', null)).status).toBe('error')
+
+    vi.mocked(resolverCourseData).mockClear()
+    expect((await cargarRondaLibreEnVivo(fakeSupabase({ ...grupos, ...HOYOS_C1, rondas_libres: { data: TARJETA_NUEVE } }) as never, 'ABC123', null)).status).toBe('ok')
+    expect(vi.mocked(resolverCourseData).mock.calls.length).toBeGreaterThan(0)
+    expect(vi.mocked(resolverCourseData).mock.calls.every(c => c[6]?.lanzarSiFalla === true)).toBe(true)
+    // Fuera de la copa pública (con sesión, o una ronda suelta) se degrada como siempre.
+    vi.mocked(resolverCourseData).mockClear()
+    const suelta = fakeSupabase({ rondas_libres: { data: NUEVE }, tournament_groups: { data: [] }, course_holes: { data: [] } })
+    expect((await cargarRondaLibreEnVivo(suelta as never, 'ABC123', null)).status).toBe('ok')
+    expect(vi.mocked(resolverCourseData).mock.calls.length).toBeGreaterThan(0)
+    expect(vi.mocked(resolverCourseData).mock.calls.every(c => !c[6]?.lanzarSiFalla)).toBe(true)
+  })
 
   it('tarjeta de la copa de 9 → escala de 9, con o sin marca de inscripción; ronda libre de 9 → 18; de 18 no consulta', async () => {
     const { resolverHandicapDisplayDeRonda } = await import('@/golf/core/course-handicap')
     const escalaPedida = () => vi.mocked(resolverHandicapDisplayDeRonda).mock.calls.map(c => c[2].hoyosDelHcpVisible)
 
     vi.mocked(resolverHandicapDisplayDeRonda).mockClear()
-    const copa = fakeSupabase({ rondas_libres: { data: TARJETA_NUEVE }, tournament_groups: { data: [{ ronda_libre_id: 'r-escala', tournaments: RYDER }] } })
+    const copa = fakeSupabase({ ...HOYOS_C1, rondas_libres: { data: TARJETA_NUEVE }, tournament_groups: { data: [{ ronda_libre_id: 'r-escala', tournaments: RYDER }] } })
     expect((await cargarRondaLibreEnVivo(copa as never, 'ABC123', null)).status).toBe('ok')
     expect(copa.consultas).toContain('tournament_groups')
     expect(escalaPedida()).toEqual([9, 9, 9])
@@ -208,7 +232,7 @@ describe('cargarRondaLibreEnVivo', () => {
   // Fable #1031 P1-B: si la lectura del torneo de la tarjeta falla por señal, la vista en vivo no publica el de 18 como
   // si fuera el de la copa: status error (la ruta responde 503 no-store y el cliente conserva lo que tenía).
   it('tarjeta de 9 sin poder leer su torneo por señal → status error, nunca ok con la escala de 18', async () => {
-    const caido = fakeSupabase({ rondas_libres: { data: TARJETA_NUEVE }, tournament_groups: { data: null, error: { code: '57014', message: 'statement timeout' } } })
+    const caido = fakeSupabase({ ...HOYOS_C1, rondas_libres: { data: TARJETA_NUEVE }, tournament_groups: { data: null, error: { code: '57014', message: 'statement timeout' } } })
     expect((await cargarRondaLibreEnVivo(caido as never, 'ABC123', null)).status).toBe('error')
   })
 
@@ -216,7 +240,7 @@ describe('cargarRondaLibreEnVivo', () => {
   // `escalaDelHcpSinLeer` (la ruta no la deja en el CDN) y avisa una sola vez por tarjeta.
   it('falla permanente de la escala → ok con 18, escalaDelHcpSinLeer y un aviso por caída (una lectura buena lo rearma)', async () => {
     captureError.mockClear()
-    const negado = () => fakeSupabase({ rondas_libres: { data: TARJETA_NUEVE }, tournament_groups: { data: null, error: { code: '42501', message: 'permission denied' } } })
+    const negado = () => fakeSupabase({ ...HOYOS_C1, rondas_libres: { data: TARJETA_NUEVE }, tournament_groups: { data: null, error: { code: '42501', message: 'permission denied' } } })
     const r = await cargarRondaLibreEnVivo(negado() as never, 'ABC123', null)
     expect(r.status).toBe('ok')
     if (r.status !== 'ok') return
@@ -225,7 +249,7 @@ describe('cargarRondaLibreEnVivo', () => {
     const avisos = () => captureError.mock.calls.filter(c => (c as unknown as [unknown, { context?: string }])[1]?.context === 'data.cargarRondaLibreEnVivo.escala')
     expect(avisos()).toHaveLength(1)
     // Una lectura buena la vuelve a armar: si el permiso cae otra vez, se avisa de nuevo (como el torneo, #1034).
-    await cargarRondaLibreEnVivo(fakeSupabase({ rondas_libres: { data: TARJETA_NUEVE }, tournament_groups: { data: [{ ronda_libre_id: 'r-escala', tournaments: RYDER }] } }) as never, 'ABC123', null)
+    await cargarRondaLibreEnVivo(fakeSupabase({ ...HOYOS_C1, rondas_libres: { data: TARJETA_NUEVE }, tournament_groups: { data: [{ ronda_libre_id: 'r-escala', tournaments: RYDER }] } }) as never, 'ABC123', null)
     await cargarRondaLibreEnVivo(negado() as never, 'ABC123', null)
     expect(avisos()).toHaveLength(2)
   })

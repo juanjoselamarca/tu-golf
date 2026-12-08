@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { etiquetaDelFormato, idsConHandicapOculto, vistaPublica, filaPublica, datosRondaLibrePublicos, handicapsVisiblesParaElVisor, vistaPublicaDeRondaLibre, tarjetaPublicaNetoCompleto } from './vista-publica'
+import { etiquetaDelFormato, etiquetaDeLaTarjeta, idsConHandicapOculto, vistaPublica, filaPublica, datosRondaLibrePublicos, handicapsVisiblesParaElVisor, vistaPublicaDeRondaLibre, tarjetaPublicaNetoCompleto } from './vista-publica'
 import type { Player } from '@/lib/golf-data'
 
 const jugadores = [
@@ -120,7 +120,7 @@ describe('datosRondaLibrePublicos (vista en vivo de ronda libre, respuesta públ
       ronda: { modo_juego: 'neto', formato_juego, ronda_libre_jugadores: [
         { id: 'a', user_id: 'u1', handicap: 12.7, handicap_de_inscripcion: true },
         { id: 'b', user_id: null, handicap: 17.8, handicap_de_inscripcion: true },
-      ] },
+      ] as Array<{ id: string; user_id: string | null; handicap: number | null; handicap_de_inscripcion: boolean | null }> },
       courseHcpMap: { a: 7, b: 10 }, courseHcpCompletoMap: { a: 7, b: 10 }, displayHcpMap: { a: 14, b: 20 }, sinIndice: [] as string[],
       equipos: [{ id: 'e', handicap_equipo: 6, handicap_equipo_juego: 6 }],
     })
@@ -137,19 +137,40 @@ describe('datosRondaLibrePublicos (vista en vivo de ronda libre, respuesta públ
       expect(r.vista).toMatchObject({ sinNeto: false, soloBruto: false, modo: 'neto', formato: 'scramble' })
       expect(r.equipos[0]).toMatchObject({ handicap_equipo: 6, handicap_equipo_juego: 6 })
       expect(r.ronda.ronda_libre_jugadores.map((j) => j.handicap)).toEqual([null, null])
+      // El neto es de la pareja: el HCP de cada integrante no lo usa nadie y no viaja.
+      expect(r.courseHcpMap).toEqual({})
+      expect(r.sinIndice).toEqual([])
+    })
+    // Fable #1037 P1-1: tarjeta mixta en modo raw (jugador con cuenta SIN marca contra un inscrito). Sin sesión su índice
+    // (del perfil) no se lee: jugaría con 0 y un neto falso quedaría en el CDN. Sigue en bruto.
+    it('tarjeta mixta (una fila cuyo índice sale del perfil): solo bruto, sin hándicap de nadie', () => {
+      const mixta = copa('match_play')
+      mixta.ronda.ronda_libre_jugadores[1] = { id: 'b', user_id: 'u2', handicap: null, handicap_de_inscripcion: false }
+      const r = datosRondaLibrePublicos(mixta)
+      expect(r.vista.soloBruto).toBe(true)
+      expect(r.courseHcpMap).toEqual({})
+    })
+    it('una copa GROSS no publica lo que puntúa (no hay neto que mostrar)', () => {
+      const gross = copa('match_play')
+      gross.ronda.modo_juego = 'gross'
+      expect(tarjetaPublicaNetoCompleto(gross.ronda)).toBe(false)
     })
     it('el resto de los formatos del torneo siguen solo bruto sin sesión (stroke play, stableford, mejor bola)', () => {
       for (const f of ['stroke_play', 'stableford', 'best_ball']) {
         expect(datosRondaLibrePublicos(copa(f)).vista.soloBruto).toBe(true)
       }
     })
-    it('predicado: tarjeta de inscripción Y formato que la ficha publica completo', () => {
-      const filas = [{ handicap_de_inscripcion: true }]
-      expect(tarjetaPublicaNetoCompleto({ formato_juego: 'match_play', ronda_libre_jugadores: filas })).toBe(true)
-      expect(tarjetaPublicaNetoCompleto({ formato_juego: 'foursome', ronda_libre_jugadores: filas })).toBe(true)
-      expect(tarjetaPublicaNetoCompleto({ formato_juego: 'match_play', ronda_libre_jugadores: [{ handicap_de_inscripcion: false }] })).toBe(false)
-      expect(tarjetaPublicaNetoCompleto({ formato_juego: 'stroke_play', ronda_libre_jugadores: filas })).toBe(false)
-      expect(tarjetaPublicaNetoCompleto({ formato_juego: null, ronda_libre_jugadores: filas })).toBe(false)
+    it('predicado: neto, tarjeta de inscripción sin filas del perfil y formato que la ficha publica completo', () => {
+      type Fila = { user_id: string | null; handicap: number | null; handicap_de_inscripcion: boolean | null }
+      const filas: Fila[] = [{ user_id: 'u1', handicap: 12.7, handicap_de_inscripcion: true }, { user_id: null, handicap: 9, handicap_de_inscripcion: null }]
+      const t = (formato_juego: string | null, ronda_libre_jugadores = filas, modo_juego = 'neto') => tarjetaPublicaNetoCompleto({ formato_juego, modo_juego, ronda_libre_jugadores })
+      expect(t('match_play')).toBe(true)
+      expect(t('foursome')).toBe(true)
+      expect(t('match_play', [{ user_id: 'u1', handicap: 12.7, handicap_de_inscripcion: false }])).toBe(false)
+      expect(t('match_play', [...filas, { user_id: 'u3', handicap: null, handicap_de_inscripcion: false }])).toBe(false)
+      expect(t('match_play', filas, 'gross')).toBe(false)
+      expect(t('stroke_play')).toBe(false)
+      expect(t(null)).toBe(false)
     })
   })
 
@@ -247,6 +268,19 @@ describe('handicapsVisiblesParaElVisor — equipo de club sin hándicap (lo que 
     const r = handicapsVisiblesParaElVisor(h, { formato_juego: 'scramble', ronda_libre_jugadores: [] }, 'u1')
     expect(r.handicapPorEquipo).toEqual({ e1: null, e2: 12 })
     expect(r.handicapJuegoPorEquipo).toEqual({ e1: null, e2: 12 })
+  })
+})
+
+describe('etiquetaDeLaTarjeta (#1037: nunca «bruta» sobre un neto)', () => {
+  it('copa sin sesión y con sesión: «Match Play Neto»; ronda suelta sin sesión: «Clasificación bruta»', () => {
+    const copa = vistaPublica({ visorConSesion: false, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'match_play', publicaNetoCompleto: true })
+    expect(etiquetaDeLaTarjeta(copa, 'match_play', 'neto')).toBe('Match Play Neto')
+    const conSesion = vistaPublica({ visorConSesion: true, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'match_play' })
+    expect(etiquetaDeLaTarjeta(conSesion, 'match_play', 'neto')).toBe('Match Play Neto')
+    const suelta = vistaPublica({ visorConSesion: false, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'match_play' })
+    expect(etiquetaDeLaTarjeta(suelta, 'match_play', 'neto')).toBe('Match Play · Clasificación bruta')
+    const ph = vistaPublica({ visorConSesion: false, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'scramble', publicaNetoCompleto: true })
+    expect(etiquetaDeLaTarjeta(ph, 'scramble', 'neto')).toBe('Scramble Neto')
   })
 })
 

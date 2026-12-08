@@ -17,7 +17,7 @@
  * ofrece y la respuesta del servidor lo cierra (`cerrada` de `descartarRondaLibre`).
  */
 
-import { isTeamFormat } from '../formats'
+import { isMatchPlayFormat, isSharedBallFormat, isTeamFormat } from '../formats'
 
 export function puedeDescartarRonda(
   ronda: { creador_id?: string | null; es_demo?: boolean | null } | null | undefined,
@@ -219,6 +219,42 @@ export function esTarjetaDeInscripcionDeTorneo(jugadores: readonly Pick<FilaIndi
 }
 
 /**
+ * Decisión D1 del LB Open (LB-5): el TORNEO cuyo neto se publica completo también al visor sin sesión.
+ *  - Match play: el resultado ES el neto (un match neto publicado en bruto puede mostrar otro ganador).
+ *  - Bola compartida (scramble, foursome): el hándicap es del equipo, no el índice de nadie, sea calculado o del
+ *    comité (Juanjo, 02-dic: «Neto, igual que el Ryder»). Las filas individuales igual viajan en bruto.
+ * Mejor bola no: cada jugador juega con su propio hándicap, y su neto lo despeja.
+ */
+export function torneoPublicaNetoCompleto(args: { formatoJuego: string | null | undefined }): boolean {
+  return isMatchPlayFormat(args.formatoJuego) || isSharedBallFormat(args.formatoJuego)
+}
+
+/**
+ * FUENTE ÚNICA — LB-5 en la TARJETA de un torneo (Juanjo 8-dic, «Neto en copas»): quien abre sin cuenta la tarjeta
+ * de un match o de una pareja ve el resultado real en neto, pero no el índice de nadie. La usan la respuesta pública
+ * (`datosRondaLibrePublicos`, `courseHandicapsDeRonda`) y el scorer sin sesión (`netoNoDisponibleSinSesion`).
+ *
+ * «Tarjeta de torneo», un solo criterio (Fable #1037): las LECTURAS del torneo (escala del HCP visible, neto en vivo
+ * de la copa) preguntan a la base (`tournament_groups`) sin prefiltro: si la ronda no es de un torneo, no hay fila y
+ * no pasa nada. PUBLICAR es otra cosa: decide sin leer el torneo y se queda en el lado seguro. Exige:
+ *  - modo neto (una copa gross no tiene neto que publicar) y un formato de `torneoPublicaNetoCompleto`;
+ *  - la marca de inscripción (`esTarjetaDeInscripcionDeTorneo`): una ronda libre suelta sigue con la regla del 08-oct;
+ *  - NINGUNA fila cuyo índice salga del perfil (`indiceVieneDelPerfil`): sin sesión ese índice no se lee, el jugador
+ *    jugaría con 0 y un neto falso quedaría en el CDN (tarjeta mixta en modo raw).
+ * Si algo de eso falta, la tarjeta sigue en bruto: el error es hacia el lado seguro.
+ */
+export function tarjetaPublicaNetoCompleto(ronda: {
+  formato_juego?: string | null
+  modo_juego?: string | null
+  ronda_libre_jugadores: ReadonlyArray<FilaIndice>
+}): boolean {
+  return ronda.modo_juego === 'neto'
+    && torneoPublicaNetoCompleto({ formatoJuego: ronda.formato_juego })
+    && esTarjetaDeInscripcionDeTorneo(ronda.ronda_libre_jugadores)
+    && !ronda.ronda_libre_jugadores.some(indiceVieneDelPerfil)
+}
+
+/**
  * PRIVACIDAD — ¿el hándicap de este jugador se le OCULTA a un visor sin sesión?
  * Jugador con cuenta cuyo número sale de su perfil o de su inscripción en un torneo
  * (que es su índice de FedeGolf/perfil): de cualquiera de los dos se deduce el índice
@@ -240,8 +276,10 @@ export function handicapOcultoSinSesion(jugador: FilaIndice): boolean {
  * (`vistaPublica`) y pide iniciar sesión para ver el neto.
  */
 export function netoNoDisponibleSinSesion(
-  ronda: { modo_juego?: string | null; ronda_libre_jugadores: ReadonlyArray<FilaIndice> },
+  ronda: { modo_juego?: string | null; formato_juego?: string | null; ronda_libre_jugadores: ReadonlyArray<FilaIndice> },
   conSesion: boolean,
 ): boolean {
   return !conSesion && ronda.modo_juego === 'neto' && ronda.ronda_libre_jugadores.some(handicapOcultoSinSesion)
+    // La tarjeta de una copa sí tiene neto sin sesión: el hándicap de la inscripción está en la fila (LB-5, 8-dic).
+    && !tarjetaPublicaNetoCompleto(ronda)
 }
