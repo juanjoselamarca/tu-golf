@@ -314,7 +314,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
     // de equipos (foursome, mejor bola DQ); el WD/DQ de un equipo que sigue va marcado.
     const equipos = await armarEquiposDelBoard(supabase, {
       tournamentId: tournament.id, formatoReal: formatoJuego, formato: formatoJuego, modo: vista.modo,
-      courseHoles, parTotal, totalHoyos, hoyoInicio: tournament.hoyo_inicio, leerIndices: indicesDePerfil, porTarjeta,
+      courseHoles, parTotal, totalHoyos, hoyoInicio: tournament.hoyo_inicio, status: tournament.status, leerIndices: indicesDePerfil, porTarjeta,
     })
     if (equipos) {
       hayEquipos = true

@@ -25,6 +25,7 @@ import { bestBallResultsToLiveTeams, scrambleResultsToLiveTeams } from '@/app/to
 import { fetchBestBallTeams, fetchScrambleTeams, type EstadoPorTarjeta } from './teamLeaderboard'
 import { separarEquiposFuera } from './fuera-del-ranking'
 import { hoyosDeLaRondaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
+import { netoEnVivoRestaElHcpCompleto } from '@/golf/leaderboard/neto-en-vivo'
 
 export interface EquiposDelBoard {
   /** Equipos que compiten, ya ordenados (podio y resultados del cierre). */
@@ -60,6 +61,8 @@ export async function armarEquiposDelBoard(
      * iniciar, y par y hándicap del board son del torneo; hoyos distintos por equipo no serían comparables.
      */
     hoyoInicio: number | null | undefined
+    /** `tournaments.status`: con el torneo en juego, una copa de 9 muestra el neto en vivo (`netoEnVivoRestaElHcpCompleto`). */
+    status: string | null
     leerIndices: LeerIndicesDePerfil
     porTarjeta: EstadoPorTarjeta
   },
@@ -69,12 +72,13 @@ export async function armarEquiposDelBoard(
   // Los hoyos que juega la ronda (`hoyosDeLaRondaDelTorneo`): par, SI, «thru» y countback salen de esos.
   const hoyos = hoyosDeLaRondaDelTorneo(args.hoyoInicio, totalHoyos, args.formatoReal)
   if (isSharedBallFormat(args.formatoReal)) {
+    const netoEnVivo = netoEnVivoRestaElHcpCompleto({ hole_count: totalHoyos, formato: args.formatoReal, modo, status: args.status })
     const { teams, memberNames, estadoPorEquipo, estadoScramblePorEquipo } = await fetchScrambleTeams(supabase, args.tournamentId, args.porTarjeta)
     if (teams.length === 0) return null
     // Foursome: un miembro fuera deja al equipo al pie (Regla 22). Scramble: solo sin ningún miembro compitiendo.
     const equipos = args.formatoReal === 'foursome'
-      ? separarEquiposFuera(computeFoursomeStandings(teams, memberNames, courseHoles, parTotal, formato, modo, hoyos), estadoPorEquipo, modoLive)
-      : separarEquiposFuera(computeScrambleStandings(teams, courseHoles, parTotal, formato, modo, hoyos), estadoScramblePorEquipo, modoLive)
+      ? separarEquiposFuera(computeFoursomeStandings(teams, memberNames, courseHoles, parTotal, formato, modo, hoyos, netoEnVivo), estadoPorEquipo, modoLive)
+      : separarEquiposFuera(computeScrambleStandings(teams, courseHoles, parTotal, formato, modo, hoyos, netoEnVivo), estadoScramblePorEquipo, modoLive)
     return { ordenados: equipos.enRanking, live: scrambleResultsToLiveTeams(equipos.enRanking, memberNames, modoLive), memberNames, fuera: equipos.fuera }
   }
   if (args.formatoReal === 'best_ball') {

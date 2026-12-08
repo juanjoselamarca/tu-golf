@@ -268,7 +268,7 @@ export async function armarTorneoEnVivo(
       // van al pie; el WD/DQ de un equipo que sigue va marcado en su fila.
       const equipos = await armarEquiposDelBoard(sb, {
         tournamentId: row.id, formatoReal, formato, modo, courseHoles: boardHoles, parTotal,
-        totalHoyos: holeCount, hoyoInicio: row.hoyo_inicio, leerIndices: opciones.leerIndices, porTarjeta,
+        totalHoyos: holeCount, hoyoInicio: row.hoyo_inicio, status: row.status, leerIndices: opciones.leerIndices, porTarjeta,
       })
       if (equipos) {
         teams = equipos.live
