@@ -83,7 +83,28 @@ describe('/torneo/[slug]/unirse · torneo de un evento (inscribe el comité)', (
     expect(screen.queryByRole('textbox')).toBeNull()
   })
 
-  it('con la portada aún no pública (o sin poder leer el evento): «Ver el torneo» a su ficha', () => {
+  it('el título es el torneo (no «Inscribirse al torneo»), una sola vez; «← Volver al torneo» de 44 px', () => {
+    estado.actual = { ...BASE, tournament: ABIERTO, comite: { portada: '/evento/lb-open' } }
+    render(<UnirsePage />)
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Ryder')
+    expect(screen.getAllByText('Ryder')).toHaveLength(1)
+    expect(screen.queryByText('Inscribirse al torneo')).toBeNull()
+    const volver = screen.getByRole('link', { name: /Volver al torneo/ }) as HTMLElement
+    expect(volver.style.minHeight).toBe('44px')
+    expect(volver.style.minWidth).toBe('44px')
+  })
+
+  it('sin poder leer si inscribe el comité: «No pudimos cargar…» con Reintentar, nunca «Te inscribe el comité»', () => {
+    reintentarCarga.mockClear()
+    estado.actual = { ...BASE, tournament: ABIERTO, comite: { portada: null, sinLectura: true } }
+    render(<UnirsePage />)
+    expect(screen.queryByText('Te inscribe el comité')).toBeNull()
+    expect(screen.getByText('No pudimos cargar la inscripción')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    expect(reintentarCarga).toHaveBeenCalledTimes(1)
+  })
+
+  it('con la portada aún no pública: «Ver el torneo» a su ficha', () => {
     estado.actual = { ...BASE, tournament: ABIERTO, comite: { portada: null } }
     render(<UnirsePage />)
     expect(screen.getByRole('link', { name: 'Ver el torneo' }).getAttribute('href')).toBe('/torneo/copa')

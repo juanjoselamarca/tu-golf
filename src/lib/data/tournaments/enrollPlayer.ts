@@ -160,10 +160,13 @@ export async function enrollPlayer(admin: SupabaseClient, args: EnrollArgs): Pro
     return { ok: false, reason: 'not_inscribible', message: MENSAJE_NO_INSCRIBIBLE[motivo] }
   }
   // (a') Torneo de un evento de dos formatos: inscribe el comité (`inscribeElComite`, la misma regla que la ficha y
-  // /unirse). Sin poder leerlo (`null`) también se rechaza: inscribirse de más donde inscribe el comité es peor que
-  // pedir reintentar. El alta del organizador (enforceStatusGate false) no pasa por acá.
-  if ((args.enforceStatusGate ?? true) && inscribeElComite(await esParteDeUnEvento(admin, args.tournamentId))) {
-    return { ok: false, reason: 'not_inscribible', message: MENSAJE_INSCRIBE_EL_COMITE }
+  // /unirse). Sin poder leerlo (`null`) también se rechaza, pero con el aviso de reintentar (no se le dice «te inscribe
+  // el comité» a quien quizá sí puede): inscribirse de más donde inscribe el comité es peor que pedir reintentar.
+  // El alta del organizador (enforceStatusGate false) no pasa por acá.
+  if (args.enforceStatusGate ?? true) {
+    const enEvento = await esParteDeUnEvento(admin, args.tournamentId)
+    if (enEvento === null) return { ok: false, reason: 'unknown', message: MENSAJE_INSCRIPCION_FALLIDA }
+    if (inscribeElComite(enEvento)) return { ok: false, reason: 'not_inscribible', message: MENSAJE_INSCRIBE_EL_COMITE }
   }
 
   // (b) Cupo + INSERT players + INSERT rounds — ATÓMICO en el RPC.

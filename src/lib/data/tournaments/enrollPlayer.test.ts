@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { enrollPlayer, tournamentCapacity, MENSAJE_INSCRIBE_EL_COMITE } from './enrollPlayer'
+import { enrollPlayer, tournamentCapacity, MENSAJE_INSCRIBE_EL_COMITE, MENSAJE_INSCRIPCION_FALLIDA } from './enrollPlayer'
 
 // ¿El torneo es de un evento (inscribe el comité)? Por defecto no; cada test de evento lo cambia.
 let enEvento: boolean | null = false
@@ -103,15 +103,18 @@ describe('enrollPlayer — gate de status (en JS) + delega en el RPC atómico', 
     expect(rpc).toHaveBeenCalledTimes(1)
   })
 
-  it('torneo de un evento (inscribe el comité): el self-service se rechaza SIN llamar al RPC; sin poder leerlo, también', async () => {
+  it('torneo de un evento (inscribe el comité): el self-service se rechaza SIN llamar al RPC; sin poder leerlo, también (con «intenta nuevamente»)', async () => {
     for (const valor of [true, null]) {
       enEvento = valor
+      const esperado = valor === null
+        ? { ok: false, reason: 'unknown', message: MENSAJE_INSCRIPCION_FALLIDA }
+        : { ok: false, reason: 'not_inscribible', message: MENSAJE_INSCRIBE_EL_COMITE }
       const { client, rpc } = makeRpcMock({ data: { ok: true, player_id: 'p1' } })
       for (const identity of [{ kind: 'registered', userId: 'u1' }, { kind: 'guest', guestName: 'Pedro' }] as const) {
         const res = await enrollPlayer(client, {
           tournamentId: 't1', torneo: { status: 'open', date_start: null }, identity, handicapAtRegistration: 12, enforceStatusGate: true,
         })
-        expect(res).toEqual({ ok: false, reason: 'not_inscribible', message: MENSAJE_INSCRIBE_EL_COMITE })
+        expect(res).toEqual(esperado)
       }
       expect(rpc).not.toHaveBeenCalled()
     }

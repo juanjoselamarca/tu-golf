@@ -4,6 +4,7 @@ import {
   actualizarVinculo,
   borrarVinculo,
   canchaDelTorneo,
+  comiteQueInscribe,
   esParteDeUnEvento,
   crearVinculo,
   fetchEventoDelTorneo,
@@ -95,6 +96,23 @@ describe('esParteDeUnEvento', () => {
   it('no se puede saber si está en un evento → null (cada pantalla decide hacia dónde caer)', async () => {
     const { client } = cliente({ torneos_dos_formatos: { error: { code: '500', message: 'caída' } } })
     expect(await esParteDeUnEvento(client, 't9')).toBeNull()
+  })
+})
+
+describe('comiteQueInscribe', () => {
+  it('torneo suelto → null (se inscribe solo)', async () => {
+    const { client } = cliente({ torneos_dos_formatos: { data: null } })
+    expect(await comiteQueInscribe(client, 't9')).toBeNull()
+  })
+  it('sin poder leer el evento → sinLectura (pide reintentar; no afirma «te inscribe el comité»)', async () => {
+    const { client } = cliente({ torneos_dos_formatos: { error: { code: '500', message: 'caída' } } })
+    expect(await comiteQueInscribe(client, 't9')).toEqual({ portada: null, sinLectura: true })
+  })
+  it('torneo de un evento → sin sinLectura', async () => {
+    const { client } = cliente({ torneos_dos_formatos: { data: FILA }, tournaments: { data: [T1, T2] } })
+    const r = await comiteQueInscribe(client, 't1')
+    expect(r).not.toBeNull()
+    expect(r?.sinLectura).toBeUndefined()
   })
 })
 

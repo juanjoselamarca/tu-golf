@@ -47,13 +47,15 @@ export default function UnirsePage() {
   }
   // Fuente única con la ficha y el servidor (`enrollPlayer`): borrador, fecha vencida o cerrado.
   const motivoCerrado = tournament ? motivoNoInscribible(tournament, new Date()) : null
+  // Torneo de un evento (inscribe el comité) y quien mira no está inscrito: aviso en vez de formulario.
+  const comiteAvisa = comite != null && !alreadyRegistered
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--bg)', padding: '0' }}>
       {/* En borrador la ficha no es pública: «Volver al torneo» llevaría a «Página no encontrada». */}
       <div style={{ padding: '24px 20px 0', minHeight: '44px' }}>
         {!enBorrador && (
-          <Link href={`/torneo/${slug}`} style={{ color: 'var(--text-2)', fontSize: '13px', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', minHeight: '44px' }}>
+          <Link href={`/torneo/${slug}`} style={{ color: 'var(--text-2)', fontSize: '14px', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', minHeight: '44px', minWidth: '44px', padding: '0 8px', margin: '0 -8px' }}>
             ← Volver al torneo
           </Link>
         )}
@@ -68,7 +70,8 @@ export default function UnirsePage() {
             margin: '0 0 24px',
           }}
         >
-          Inscribirse al torneo
+          {/* Donde inscribe el comité no hay «inscribirse»: el título es el torneo (el aviso dice quién inscribe). */}
+          {comiteAvisa && tournament ? tournament.name : 'Inscribirse al torneo'}
         </h1>
 
         {error && (
@@ -111,13 +114,13 @@ export default function UnirsePage() {
 
         {!loading && tournament && (
           <>
-            <TarjetaTorneoInscripcion tournament={tournament} />
+            <TarjetaTorneoInscripcion tournament={tournament} conNombre={!comiteAvisa} />
 
             {profile && <TarjetaPerfilInscripcion profile={profile} />}
 
-            {comite && !alreadyRegistered ? (
+            {comite && comiteAvisa ? (
               /* Torneo de un evento (LB Open): inscribe el comité, nunca el jugador (el servidor también lo rechaza). */
-              <AvisoInscribeElComite slug={slug} portada={comite.portada} />
+              <AvisoInscribeElComite slug={slug} portada={comite.portada} sinLectura={comite.sinLectura === true} onReintentar={reintentarCarga} />
             ) : !authenticated ? (
               /* Visitor sin sesión: cerrado / completo / formulario de invitado */
               <InscripcionSinSesion

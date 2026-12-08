@@ -165,15 +165,23 @@ export interface EventoDelEnVivoConTorneos extends EventoDelEnVivo {
 /**
  * /unirse de un torneo donde inscribe el comité (`inscribeElComite`): `null` = torneo suelto (se inscribe solo). Si no,
  * adónde mandarlo: la portada del evento si es pública (`portadaCompartible`), o `null` (lectura caída o portada aún
- * no pública: la pantalla lleva a la ficha del torneo). Sin poder leer, cuenta como evento (la misma regla que unirse).
+ * no pública: la pantalla lleva a la ficha del torneo). Sin poder leer, `sinLectura`: /unirse pide reintentar (el
+ * servidor tampoco inscribe sin saberlo).
  */
-export async function comiteQueInscribe(supabase: SupabaseClient, torneoId: string): Promise<{ portada: string | null } | null> {
+export interface ComiteQueInscribe {
+  /** La portada del evento si es pública; null si aún no lo es (o no se pudo leer). */
+  portada: string | null
+  /** No se pudo leer si el torneo es de un evento: /unirse pide reintentar (el servidor tampoco inscribe). */
+  sinLectura?: true
+}
+
+export async function comiteQueInscribe(supabase: SupabaseClient, torneoId: string): Promise<ComiteQueInscribe | null> {
   let evento: EventoDosFormatos | null
   try {
     evento = await fetchEventoDelTorneo(supabase, torneoId)
   } catch (err) {
     void captureError(err, { context: 'torneo.unirse.evento-del-torneo', level: 'warning', meta: { torneo: torneoId } })
-    return inscribeElComite(null) ? { portada: null } : null
+    return inscribeElComite(null) ? { portada: null, sinLectura: true } : null
   }
   if (!inscribeElComite(evento !== null) || !evento) return null
   return { portada: portadaCompartible(evento.primero, evento.segundo) ? rutaDelEvento(evento.slug) : null }

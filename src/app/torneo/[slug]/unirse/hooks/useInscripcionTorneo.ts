@@ -1,4 +1,5 @@
 'use client'
+import type { ComiteQueInscribe } from '@/lib/data/torneos-dos-formatos'
 import { useState, useEffect, useCallback } from 'react'
 import { campoHandicapSePuedeEnviar, leerCampoHandicap, mensajeHandicapNoEsNumero, REGLA_INVITADO } from '@/golf/handicap-index-range'
 import { MENSAJE_NOMBRE_INVITADO_CORTO, nombreDeInvitadoValido } from '@/lib/inscripcion/nombre-invitado'
@@ -51,7 +52,7 @@ export function useInscripcionTorneo(slug: string) {
   const [enBorrador, setEnBorrador] = useState(false)
   const [esOrganizador, setEsOrganizador] = useState(false)
   // Torneo de un evento (LB Open): inscribe el comité. `portada`: adónde mandarlo (null = la ficha del torneo).
-  const [comite, setComite] = useState<{ portada: string | null } | null>(null)
+  const [comite, setComite] = useState<ComiteQueInscribe | null>(null)
 
   // Guest form state
   const [guestName, setGuestName] = useState('')
@@ -116,7 +117,7 @@ export function useInscripcionTorneo(slug: string) {
       capacity?: CapacityInfo | null
       courseTees?: CourseTeeRow[]
       teesNoLeidos?: boolean
-      comite?: { portada: string | null } | null
+      comite?: ComiteQueInscribe | null
     }
     setTournament(data.tournament)
     setComite(data.comite ?? null)
