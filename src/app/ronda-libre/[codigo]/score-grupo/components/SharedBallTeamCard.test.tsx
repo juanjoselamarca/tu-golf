@@ -203,7 +203,7 @@ describe('SharedBallTeamCard — resultado en la cabecera de la salida (UX LB Op
     pintarSalida('gross')
     expect(screen.getByTestId('resultado-de-la-pareja').textContent).toBe('Gross+9')
   })
-  it('padre e hijo con el mismo nombre de pila: van completos y la línea baja a dos (no esconde lo que los distingue)', () => {
+  it('padre e hijo con el mismo nombre de pila: sin el apellido común, hasta dos líneas y cortando solo en « ·»', () => {
     const ph = { ...equipo, jugadorNombres: ['Juan José Lamarca Ruiz', 'Juan José Lamarca Pérez'] }
     render(
       <SharedBallTeamCard
@@ -212,7 +212,9 @@ describe('SharedBallTeamCard — resultado en la cabecera de la salida (UX LB Op
         foursomeInvertido={false} onToggleInvertido={() => {}} onChange={() => {}} theme={SCORER_THEME}
       />,
     )
-    const linea = screen.getByText('Juan José Lamarca Ruiz · Juan José Lamarca Pérez')
+    const linea = screen.getByText((_, el) => el?.tagName === 'DIV' && el.textContent === 'Juan\u00A0José\u00A0Ruiz\u00A0· Juan\u00A0José\u00A0Pérez')
+    // El único espacio que corta es el que sigue al separador.
+    expect(linea.textContent!.split(' ')).toHaveLength(2)
     expect(linea.style.whiteSpace).not.toBe('nowrap')
     expect(linea.style.webkitLineClamp).toBe('2')
   })
