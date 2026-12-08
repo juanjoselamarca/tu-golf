@@ -264,7 +264,12 @@ function CabeceraEnLaSalida({ nombre, integrantes, accion, resultado, etiquetaDe
           {accion}
         </div>
         {nombres && (
-          <div style={{ fontSize: '14px', color: theme.textMuted, marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          // Hasta dos líneas: si van completos (padre e hijo con el mismo nombre de pila), lo que los distingue va al final
+          // y una sola línea con «…» lo escondería. Más allá de dos, «…».
+          <div style={{
+            fontSize: '14px', color: theme.textMuted, marginTop: '2px', overflow: 'hidden',
+            display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 2, overflowWrap: 'anywhere',
+          }}>
             {nombres}
           </div>
         )}
