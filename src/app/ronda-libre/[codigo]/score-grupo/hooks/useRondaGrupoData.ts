@@ -36,6 +36,7 @@ import type { HoleData, RondaLibre } from '@/types/ronda'
 import { conOrdenEnPantalla } from '@/lib/ronda/orden-jugadores'
 import { loginUrl } from '@/lib/auth/login-url'
 import { conHandicapDeClubEnPantalla } from '@/golf/ronda-libre/equipos-de-club'
+import { estadoDeLaCopaPorConfirmar } from '@/golf/leaderboard/neto-en-vivo'
 import type { TorneoDeLaTarjetaEnElScorer } from '@/lib/data/tournaments/tarjetas-que-anoto'
 import { usePedidoDeRepintado, type MotivoDeRepintado } from './usePedidoDeRepintado'
 import { cargarDelServidor } from './server-load'
@@ -440,7 +441,9 @@ export function useRondaGrupoData(codigo: string, opciones: OpcionesDelMotor = {
   // Un celular por equipo: también con conexión se relee quién anota qué. Un equipo que otro celular reclamó sale de
   // este (y sus pendientes no se envían: useGrupoScoreSave); uno liberado vuelve al creador. «Elige tu equipo» también
   // relee: un equipo que liberan o que otro toma aparece al día sin que nadie recargue la página.
-  const releer = reintentando || unCelular || eleccion != null
+  // Copa de 9 cuyo estado aún no dice «en juego» (`estadoDeLaCopaPorConfirmar`): se relee hasta saberlo, para que la
+  // tarjeta muestre el neto en vivo de la tabla. Ya en juego, deja de releer (no suma lecturas por hoyo).
+  const releer = reintentando || unCelular || eleccion != null || estadoDeLaCopaPorConfirmar(torneo)
   useEffect(() => {
     if (!releer) return
     const id = setInterval(() => { void cargar({ deFondo: true }) }, REINTENTO_CARGA_MS)
