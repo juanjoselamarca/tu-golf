@@ -79,7 +79,7 @@ export function TournamentMembersCard({ slug, enEvento }: { slug: string; enEven
                 <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 8, minHeight: 48, padding: '0 12px', borderRadius: 12, border: '1px solid var(--surface-border-strong)', background: 'var(--bg-surface)' }}>
                   <Search size={20} strokeWidth={1.75} aria-hidden="true" style={{ color: 'var(--text-2)', flexShrink: 0 }} />
                   <input
-                    id="buscar-organizador" type="search" autoFocus autoComplete="off" placeholder="Nombre o correo"
+                    id="buscar-organizador" type="text" enterKeyHint="search" autoFocus autoComplete="off" placeholder="Nombre o correo"
                     value={busqueda.search} onChange={(e) => busqueda.setSearch(e.target.value)}
                     style={{ flex: 1, minWidth: 0, alignSelf: 'stretch', border: 'none', outline: 'none', background: 'transparent', color: 'var(--text)', fontSize: 16 }}
                   />
