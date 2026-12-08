@@ -4,6 +4,19 @@ import { render, screen, fireEvent } from '@testing-library/react'
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/torneo/ryder/en-vivo' }))
 vi.mock('@/hooks/useEntitlement', () => ({ useEntitlement: () => ({ allowed: true, loading: false, tier: 'pro', signedIn: true }) }))
 
+// El sondeo real, salvo que el test fije lo que devuelve (`sondeo.tournament`): así se simula que el comité cerró.
+const sondeo = vi.hoisted(() => ({ tournament: null as Record<string, unknown> | null }))
+vi.mock('./use-live-scores', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./use-live-scores')>()
+  return {
+    ...real,
+    useTorneoEnVivo: (...args: Parameters<typeof real.useTorneoEnVivo>) => {
+      const r = real.useTorneoEnVivo(...args)
+      return sondeo.tournament ? { ...r, data: { ...r.data, tournament: { ...r.data.tournament, ...sondeo.tournament } } } : r
+    },
+  }
+})
+
 import LiveView, { type LiveViewProps } from './LiveView'
 
 const tournament = {
@@ -84,6 +97,18 @@ describe('/en-vivo de un torneo de evento (diseño v26)', () => {
     const porCerrar = { ...tournament, status: 'in_progress', live: false, date_start: '2026-01-10', date_end: null } as unknown as LiveViewProps['tournament']
     render(<LiveView tournament={porCerrar} players={[]} categories={[]} groups={[]} evento={evento} />)
     expect(screen.getByTestId('cabecera-del-evento-terminado').textContent).toBe('Resultados provisorios')
+  })
+
+  it('abierto en vivo y el comité cierra: el sondeo trae closed y la cabecera pasa a «Finalizado», sin «EN VIVO»', () => {
+    const vivo = { ...tournament, status: 'in_progress', live: true, date_start: '2026-12-10', date_end: null } as unknown as LiveViewProps['tournament']
+    try {
+      sondeo.tournament = { status: 'closed', live: false }
+      render(<LiveView tournament={vivo} players={[]} categories={[]} groups={[]} evento={evento} />)
+      expect(screen.getByTestId('cabecera-del-evento-terminado').textContent).toBe('Finalizado')
+      expect(screen.getByTestId('cabecera-del-evento').textContent).not.toContain('EN VIVO')
+    } finally {
+      sondeo.tournament = null
+    }
   })
 
   it('en vivo: «EN VIVO» y sin pastilla de terminado', () => {

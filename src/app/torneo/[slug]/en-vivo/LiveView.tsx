@@ -262,7 +262,8 @@ export default function LiveView({
     >
       {evento ? (
         <>
-          <CabeceraDelEvento evento={evento} torneo={tournament} estado={isLive ? 'en_curso' : estadoDelTorneo(tournament, new Date(lastUpdate))} lastUpdate={lastUpdate} />
+          {/* El estado sale de lo último sondeado (`tournament`), no de `isLive` del servidor: si el comité cierra, deja de decir «EN VIVO». */}
+          <CabeceraDelEvento evento={evento} torneo={tournament} estado={tournament.live ? 'en_curso' : estadoDelTorneo(tournament, new Date(lastUpdate))} lastUpdate={lastUpdate} />
           {siguientePaso && <SiguientePasoDelAnotador paso={siguientePaso} />}
         </>
       ) : (
