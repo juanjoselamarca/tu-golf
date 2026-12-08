@@ -75,7 +75,7 @@ export function createSafety({ repoRoot, log, now }) {
       try { gh(['pr', 'edit', url, '--add-label', 'fable-reviewed']); } catch { /* sin label: el guard lo frena y se avisa abajo */ }
       try { gh(['pr', 'checks', url, '--watch', '--required', '--fail-fast'], { timeout: 30 * 60 * 1000 }); }
       catch { throw new Error(`los checks del revert fallaron: ${url}`); }
-      gh(['pr', 'merge', url, '--squash']);
+      gh(['pr', 'merge', url, '--merge']);
       notify(night, `✅ Revert de #${last.number} mergeado en main (${url}). Llega a prod cuando Max o Juanjo corran npm run promover.`, { now: now(), kind: 'p0' });
     } catch (e) {
       notify(night, `🔴 CRÍTICO: no pude revertir el PR #${last.number} (prod ${status}). ${e.message.slice(0, 200)}. Revisar URGENTE.`, { now: now(), kind: 'p0' });
