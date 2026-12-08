@@ -98,7 +98,7 @@ export function TarjetaDelGrupo({
       <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
         {isTeam && (
           <span
-            title={completo ? 'Equipo completo' : `Debería tener ${teamSize} jugadores`}
+            title={completo ? 'Completo' : `Debería tener ${teamSize} jugadores`}
             style={{
               fontSize: '13px', fontWeight: 700, padding: '1px 7px', borderRadius: '10px', flexShrink: 0,
               // Sin relleno: el verde y el oro como texto cumplen AA sobre --bg (4,8:1), no sobre su tinte (4,35 y 4,26).

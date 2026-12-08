@@ -231,7 +231,8 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   const lados = ladosDeLaCopa(categories)
   // Copa por equipos: lo que se valida por equipo (el match es uno de cada lado) usa estos lados; fuera de ella, null.
   const ladosDeCopa = esCopa ? lados : null
-  const capacidadDelGrupo = maxJugadoresDelGrupo(resolveFormatoJuego(tournament))
+  // El tope de cada grupo: en equipos, el tamaño del torneo (`team_config.size`), no el máximo del formato.
+  const capacidadDelGrupo = maxJugadoresDelGrupo(resolveFormatoJuego(tournament), tournament.team_config?.size ?? null)
   const inscritoPorId = new Map(players.map((p) => [p.id, p]))
   const onTee = async (playerId: string, teeId: string | null) => {
     try {

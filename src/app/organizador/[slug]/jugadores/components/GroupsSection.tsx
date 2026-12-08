@@ -86,7 +86,7 @@ export function GroupsSection({
   const quedanSinGrupo = asignacion?.sinGrupo.reduce((n, e) => n + e.jugadores.length, 0) ?? 0
   const hayAprobados = !aprobados || aprobados.size > 0
   // Una sola palabra para la sección entera: en match play cada grupo es un match; en equipos, un equipo.
-  const { uno: noun, varios: nouns } = unidadDelGrupo(esMatchPlay, isTeam)
+  const { uno: noun, varios: nouns } = unidadDelGrupo(esMatchPlay, isTeam, teamSize)
   const Nouns = nouns[0].toUpperCase() + nouns.slice(1)
   // Anotador: todo o nada (`motivoAnotadores`). Con algunos elegidos y otros no, se dice acá cuántos faltan.
   // Cuenta como el inicio: solo los grupos con algún inscrito aprobado.
@@ -108,11 +108,11 @@ export function GroupsSection({
       }}
     >
       <h2 style={{ fontFamily: '"Playfair Display", serif', fontSize: '20px', color: 'var(--text)', margin: isTeam ? '0 0 6px' : '0 0 20px' }}>
-        {esMatchPlay ? `Matches (${groups.length})` : isTeam ? `Equipos (${groups.length})` : `Grupos de salida (${groups.length})`}
+        {isTeam || esMatchPlay ? `${Nouns} (${groups.length})` : `Grupos de salida (${groups.length})`}
       </h2>
       {isTeam && (
         <div style={{ fontSize: '13px', color: 'var(--text-2)', margin: '0 0 20px' }}>
-          Cada grupo es un equipo de {teamSize} jugador{teamSize !== 1 ? 'es' : ''}.
+          Cada {noun} es de {teamSize} jugador{teamSize !== 1 ? 'es' : ''}.
         </div>
       )}
 

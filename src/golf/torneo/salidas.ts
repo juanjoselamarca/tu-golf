@@ -25,10 +25,12 @@ export function gruposPorSalidaPorDefecto(formato: string | null | undefined, ta
  */
 /**
  * Cómo se le dice al grupo de salida según el formato: en match play cada grupo es un match; en formatos de equipo,
- * un equipo. FUENTE ÚNICA de la palabra para la sección Grupos, sus avisos y la hoja de inicio.
+ * un equipo; un equipo de 2 es una pareja (scramble Padre-Hijo: «Pareja 3» y «HCP pareja», una sola palabra en la
+ * pestaña). FUENTE ÚNICA de la palabra para la sección Grupos, sus avisos y la hoja de inicio.
  */
-export function unidadDelGrupo(esMatchPlay: boolean, esEquipo: boolean): { uno: string; varios: string } {
+export function unidadDelGrupo(esMatchPlay: boolean, esEquipo: boolean, tamanoDelEquipo?: number | null): { uno: string; varios: string } {
   if (esMatchPlay) return { uno: 'match', varios: 'matches' }
+  if (esEquipo && tamanoDelEquipo === 2) return { uno: 'pareja', varios: 'parejas' }
   return esEquipo ? { uno: 'equipo', varios: 'equipos' } : { uno: 'grupo', varios: 'grupos' }
 }
 

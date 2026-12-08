@@ -67,9 +67,17 @@ describe('GroupsSection', () => {
     expect(screen.getByRole('button', { name: 'Agregar grupo' })).toBeTruthy()
     expect(screen.getByLabelText('Grupos por salida')).toBeTruthy()
     unmount()
-    render(<GroupsSection {...props({ esMatchPlay: false, isTeam: true })} />)
+    render(<GroupsSection {...props({ esMatchPlay: false, isTeam: true, teamSize: 4 })} />)
     expect(screen.getByRole('button', { name: 'Agregar equipo' })).toBeTruthy()
     expect(screen.getByLabelText('Equipos por salida')).toBeTruthy()
+  })
+
+  it('un equipo de 2 es «pareja» en toda la pestaña (antes «Agregar equipo» junto a «HCP pareja»)', () => {
+    render(<GroupsSection {...props({ esMatchPlay: false, isTeam: true, teamSize: 2 })} />)
+    expect(screen.getByRole('heading', { name: 'Parejas (4)' })).toBeTruthy()
+    expect(screen.getByText('Cada pareja es de 2 jugadores.')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Agregar pareja' })).toBeTruthy()
+    expect(screen.getByLabelText('Parejas por salida')).toBeTruthy()
   })
 
   it('cada match se llena desde su card: agregar por equipo y sacar (Ryder 07-dic: no se podía llenar ninguno)', async () => {

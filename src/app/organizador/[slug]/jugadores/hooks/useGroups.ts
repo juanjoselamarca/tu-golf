@@ -88,7 +88,7 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     gruposPorSalidaPorDefecto(resolveFormatoJuego(tournament), tournament.team_config?.size ?? 2))
 
   // La palabra de la sección (match / equipo / grupo), la misma en los avisos.
-  const unidad = unidadDelGrupo(isMatchPlayFormat(resolveFormatoJuego(tournament)), isTeamFormat(tournament.format))
+  const unidad = unidadDelGrupo(isMatchPlayFormat(resolveFormatoJuego(tournament)), isTeamFormat(tournament.format), tournament.team_config?.size ?? 2)
   const Unidades = unidad.varios[0].toUpperCase() + unidad.varios.slice(1)
   // Con el torneo en juego los grupos no se rearman: cada uno ya tiene su tarjeta (#810).
   const gruposFijos = calcularGruposFijos(tournamentStatus, groups)

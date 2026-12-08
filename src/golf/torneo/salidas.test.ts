@@ -8,6 +8,15 @@ describe('unidadDelGrupo', () => {
     expect(unidadDelGrupo(false, true)).toEqual({ uno: 'equipo', varios: 'equipos' })
     expect(unidadDelGrupo(false, false)).toEqual({ uno: 'grupo', varios: 'grupos' })
   })
+
+  it('un equipo de 2 es una pareja; de 3 o 4, equipo; el tamaño no cambia match ni grupo', () => {
+    expect(unidadDelGrupo(false, true, 2)).toEqual({ uno: 'pareja', varios: 'parejas' })
+    expect(unidadDelGrupo(false, true, 4)).toEqual({ uno: 'equipo', varios: 'equipos' })
+    expect(unidadDelGrupo(false, true, null).uno).toBe('equipo')
+    expect(unidadDelGrupo(true, true, 2).uno).toBe('match')
+    expect(unidadDelGrupo(false, false, 2).uno).toBe('grupo')
+    expect(nombreDelSiguienteGrupo(['Equipo 1', 'Equipo 2'], 'pareja')).toBe('Pareja 3')
+  })
 })
 
 const T = '2026-12-10T12:00:00+00:00'
