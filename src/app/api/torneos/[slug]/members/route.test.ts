@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
   granted: [] as string[],
   accessError: null as Error | null,
   rateLimited: false,
+  plan: { allowed: true } as { allowed: boolean; planNoVerificado?: boolean },
 }))
 
 vi.mock('@/utils/supabase/server', () => ({
@@ -36,6 +37,11 @@ vi.mock('@/lib/data/tournaments/access', async (orig) => ({
     return { role: state.granted.length ? 'admin' : null, can: (p: string) => state.granted.includes(p) }
   },
 }))
+const checkFeatureAccess = vi.fn()
+vi.mock('@/golf/billing/require-feature', async (orig) => ({
+  ...(await orig<typeof import('@/golf/billing/require-feature')>()),
+  checkFeatureAccess: (...a: unknown[]) => checkFeatureAccess(...a),
+}))
 const esParteDeUnEvento = vi.fn()
 vi.mock('@/lib/data/torneos-dos-formatos', () => ({ esParteDeUnEvento: (...a: unknown[]) => esParteDeUnEvento(...a) }))
 const fetchTournamentMembers = vi.fn()
@@ -50,6 +56,7 @@ vi.mock('@/lib/data/tournaments/members', () => ({
 import { GET, POST } from './route'
 import { DELETE } from './[userId]/route'
 import { captureError } from '@/lib/error-tracking'
+import { OWNER_PLAN_UNVERIFIED_MESSAGE, OWNER_PRO_REQUIRED_TO_INVITE_MESSAGE } from '@/golf/billing/modo-por-plan'
 
 const ALL = ['tournament.view', 'tournament.edit', 'members.manage']
 const props = { params: Promise.resolve({ slug: 'ryder' }) }
@@ -65,6 +72,8 @@ beforeEach(() => {
   state.granted = ALL
   state.accessError = null
   state.rateLimited = false
+  checkFeatureAccess.mockImplementation(async () => ({ tier: 'pro', requiredTier: 'pro', ...state.plan }))
+  state.plan = { allowed: true }
   esParteDeUnEvento.mockResolvedValue(false)
   fetchTournamentMembers.mockResolvedValue(LIST)
   addTournamentMember.mockResolvedValue({ ok: true })
@@ -121,6 +130,39 @@ describe('POST /api/torneos/[slug]/members', () => {
     expect((await res.json()).members).toHaveLength(2)
   })
 
+  it('checks the owner\'s plan, not the inviter\'s, and answers 403 pro_required without writing when it is free', async () => {
+    state.plan = { allowed: false }
+    const res = await POST(req({ userId: INVITEE }), props)
+    expect(res.status).toBe(403)
+    expect(await res.json()).toMatchObject({ error: 'pro_required', message: OWNER_PRO_REQUIRED_TO_INVITE_MESSAGE })
+    expect(checkFeatureAccess).toHaveBeenCalledWith(expect.anything(), OWNER, 'tournament-collab')
+    expect(addTournamentMember).not.toHaveBeenCalled()
+  })
+
+  it('answers 503 plan_unavailable without writing when the plan cannot be read', async () => {
+    state.plan = { allowed: false, planNoVerificado: true }
+    const res = await POST(req({ userId: INVITEE }), props)
+    expect(res.status).toBe(503)
+    expect(await res.json()).toMatchObject({ error: 'plan_unavailable', message: OWNER_PLAN_UNVERIFIED_MESSAGE })
+    expect(addTournamentMember).not.toHaveBeenCalled()
+  })
+
+  it('without members.manage answers 403 sin_permiso before reading the owner\'s plan', async () => {
+    state.granted = ['tournament.view']
+    state.plan = { allowed: false }
+    const res = await POST(req({ userId: INVITEE }), props)
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ error: 'sin_permiso' })
+    expect(checkFeatureAccess).not.toHaveBeenCalled()
+    expect(addTournamentMember).not.toHaveBeenCalled()
+  })
+
+  it('answers 503 without writing when the permission cannot be read', async () => {
+    state.accessError = new Error('down')
+    expect((await POST(req({ userId: INVITEE }), props)).status).toBe(503)
+    expect(addTournamentMember).not.toHaveBeenCalled()
+  })
+
   it('rejects a body without a valid user id', async () => {
     expect((await POST(req({ userId: 'x' }), props)).status).toBe(400)
     expect((await POST(req(undefined), props)).status).toBe(400)
@@ -173,6 +215,12 @@ describe('DELETE /api/torneos/[slug]/members/[userId]', () => {
     expect(await res.json()).toEqual({ saved: true })
     state.accessError = new Error('down')
     expect(await (await DELETE(req(), deleteProps(INVITEE))).json()).toEqual({ saved: true })
+  })
+
+  it('removes even when the owner\'s plan is free', async () => {
+    state.plan = { allowed: false }
+    expect((await DELETE(req(), deleteProps(INVITEE))).status).toBe(200)
+    expect(checkFeatureAccess).not.toHaveBeenCalled()
   })
 
   it('maps the owner as target to 409 and rejects a malformed id', async () => {
