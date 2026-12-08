@@ -1,10 +1,9 @@
 // Tabla hoyo a hoyo de un match de copa (MatchDetailTable con `equipos`), a tamaño de cancha (lienzo 10c):
-// HOYO | jugador A | MATCH | jugador B. Círculo del color del equipo = ganó el hoyo; anillo dorado = recibe golpe
-// (palo). Hoyo dado: el que lo gana queda con su círculo y el que lo dio, con «—».
+// HOYO | jugador A | MATCH | jugador B. Círculo del color del equipo = ganó el hoyo; pelota dorada bajo el score =
+// recibe golpe (palo), la misma de la tira de hoyos (`PuntoDeGolpe`); nunca un anillo, que se lee como birdie.
+// Hoyo dado: el que lo gana queda con su círculo y el que lo dio, con «—».
 import { ganadorDelHoyo, type DueloDeEquipos, type HoyoDelDuelo } from './MatchStrip'
-
-const ANILLO_1 = '0 0 0 2px var(--bg-surface), 0 0 0 4px var(--brand-on-bg)'
-const ANILLO_2 = `${ANILLO_1}, 0 0 0 6px var(--bg-surface), 0 0 0 8px var(--brand-on-bg)`
+import { FilaDePuntosDeGolpe, PuntoDeGolpe } from '../PuntoDeGolpe'
 
 function Golpes({ h, lado, equipos, nombre }: { h: HoyoDelDuelo; lado: 'a' | 'b'; equipos: DueloDeEquipos; nombre: string }) {
   const jugado = !h.afterMatchEnd && h.result !== 'not_played'
@@ -18,30 +17,31 @@ function Golpes({ h, lado, equipos, nombre }: { h: HoyoDelDuelo; lado: 'a' | 'b'
     : valor == null ? (gano ? 'le dieron el hoyo' : 'sin golpes anotados') : `${valor}${gano ? ', ganó el hoyo' : ''}`
   const golpe = recibe > 0 ? `, recibe ${recibe === 1 ? '1 golpe' : `${recibe} golpes`}` : ''
   return (
-    <td style={{ padding: '6px 0', textAlign: 'center' }}>
-      <span
-        role="img"
-        aria-label={`${nombre}: ${que}${golpe}`}
-        className="num"
-        style={{
-          width: '32px', height: '32px', borderRadius: '50%', boxSizing: 'border-box', margin: '0 auto',
-          display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '16px', fontWeight: 700,
-          background: relleno?.bg ?? 'transparent', color: relleno?.fg ?? (valor == null ? 'var(--text-3)' : 'var(--text)'),
-          boxShadow: recibe >= 2 ? ANILLO_2 : recibe === 1 ? ANILLO_1 : undefined,
-        }}
-      >
-        {valor != null ? valor : gano ? (
-          <svg aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5 10 17 19 7" /></svg>
-        ) : '—'}
+    <td style={{ padding: '4px 0', textAlign: 'center' }}>
+      <span role="img" aria-label={`${nombre}: ${que}${golpe}`} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px' }}>
+        <span
+          aria-hidden="true"
+          className="num"
+          style={{
+            width: '32px', height: '32px', borderRadius: '50%', boxSizing: 'border-box',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '16px', fontWeight: 700,
+            background: relleno?.bg ?? 'transparent', color: relleno?.fg ?? (valor == null ? 'var(--text-3)' : 'var(--text)'),
+          }}
+        >
+          {valor != null ? valor : gano ? (
+            <svg aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5 10 17 19 7" /></svg>
+          ) : '—'}
+        </span>
+        <FilaDePuntosDeGolpe golpes={recibe} />
       </span>
     </td>
   )
 }
 
-function Leyenda({ color, borde, texto }: { color?: string; borde?: string; texto: string }) {
+function Leyenda({ color, texto }: { color?: string; texto: string }) {
   return (
     <span style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-      <span aria-hidden style={{ width: '10px', height: '10px', borderRadius: '50%', boxSizing: 'border-box', background: color, border: borde ? `2px solid ${borde}` : undefined }} />
+      {color ? <span aria-hidden style={{ width: '10px', height: '10px', borderRadius: '50%', background: color }} /> : <PuntoDeGolpe />}
       {texto}
     </span>
   )
@@ -99,7 +99,7 @@ export function TablaDeEquipos({ holes, nombreA, nombreB, equipos }: {
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: '14px', paddingTop: '10px', fontSize: '13px', color: 'var(--text-2)' }}>
         <Leyenda color={equipos.colores.a.bg} texto={`Ganó ${equipos.nombres.a}`} />
         <Leyenda color={equipos.colores.b.bg} texto={`Ganó ${equipos.nombres.b}`} />
-        <Leyenda borde="var(--brand-on-bg)" texto="Palo" />
+        <Leyenda texto="Palo" />
       </div>
     </div>
   )

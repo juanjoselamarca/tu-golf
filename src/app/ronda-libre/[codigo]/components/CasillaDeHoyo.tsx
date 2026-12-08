@@ -3,6 +3,8 @@
  * del color del lado que ganó el hoyo con su etiqueta, gris con "=" si empataron, o punteado si falta jugarlo.
  * El color manda; la etiqueta (iniciales) lo confirma para quien no distingue verde de rojo.
  */
+import { FilaDePuntosDeGolpe } from './PuntoDeGolpe'
+
 export type LadoDeLaCasilla = 'a' | 'b' | 'empate' | 'pendiente' | 'sin_jugar'
 
 /** Color de cada lado del duelo: el mismo en el cuadradito junto al nombre y en la casilla. */
@@ -42,7 +44,7 @@ export function CasillaDeHoyo({ numero, lado, etiqueta, tamano, descripcion, col
   /** Para lectores de pantalla: "Hoyo 7, ganan Pancho y Tomás". */
   descripcion: string
   colores?: ColoresDelDuelo
-  /** Punto dorado bajo la casilla: alguien recibe golpe en el hoyo. undefined = sin la fila del punto. */
+  /** Pelota dorada bajo la casilla (`PuntoDeGolpe`): alguien recibe golpe en el hoyo. undefined = sin la fila. */
   golpe?: boolean
 }) {
   const relleno = lado === 'pendiente' || lado === 'sin_jugar' ? null : lado === 'empate' ? EMPATE : colores[lado]
@@ -67,11 +69,7 @@ export function CasillaDeHoyo({ numero, lado, etiqueta, tamano, descripcion, col
       >
         <span style={{ fontSize: letra.fluido }}>{texto}</span>
       </span>
-      {golpe !== undefined && (
-        <span aria-hidden style={{ height: '6px', display: 'flex' }}>
-          {golpe && <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--brand-on-bg)' }} />}
-        </span>
-      )}
+      {golpe !== undefined && <FilaDePuntosDeGolpe golpes={golpe ? 1 : 0} />}
     </div>
   )
 }
