@@ -450,12 +450,16 @@ export async function fetchRondaLibreJugadores(
  * board público recibía 0 filas → índice 0 → el neto publicado como gross. El
  * caller de servidor inyecta `indicesDePerfil` (`@/lib/data/indices-de-perfil`);
  * se inyecta y no se importa porque este módulo también viaja al navegador.
+ *
+ * `escalaObligatoria` (por defecto `true`): si no se puede leer la escala del HCP visible, lanza. Con `false` (la ficha
+ * de una copa, que solo usa las tarjetas para el pie de WD/DQ) cae a 18, lo reporta y la página no se cae por eso.
  */
 export async function fetchRondaLibreJugadoresConCourseHcp(
   supabase: Client,
   rondaIds: string[],
   parTotal: number,
   leerIndices: LeerIndicesDePerfil,
+  { escalaObligatoria = true }: { escalaObligatoria?: boolean } = {},
 ): Promise<DBRondaLibreJugador[]> {
   const jugadores = await fetchRondaLibreJugadores(supabase, rondaIds)
   if (jugadores.length === 0) return jugadores
@@ -474,7 +478,7 @@ export async function fetchRondaLibreJugadoresConCourseHcp(
   const escalas = await fetchHoyosDelHcpVisiblePorTarjeta(
     supabase as unknown as SupabaseClient,
     (rondas ?? []).map((r) => ({ id: r.id as string, holes: (r.holes as number | null) ?? null })),
-    { lanzarSiFalla: true },
+    { lanzarSiFalla: escalaObligatoria },
   )
 
   // Índice WHS vivo: fallback SÓLO cuando la tarjeta no trae handicap (la tarjeta manda).

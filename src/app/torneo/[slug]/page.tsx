@@ -266,7 +266,9 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
 
     if (hasRondaLibreGroups) {
       const rondaIds = groups.map((g) => g.ronda_libre_id).filter(Boolean) as string[]
-      const tarjetas = await fetchRondaLibreJugadoresConCourseHcp(supabase, rondaIds, parTotal, indicesDePerfil)
+      // En la copa las tarjetas solo arman el pie de WD/DQ: sin la escala del HCP visible, ese pie cae a 18 y se reporta;
+      // la ficha no se cae a la pantalla de error por eso.
+      const tarjetas = await fetchRondaLibreJugadoresConCourseHcp(supabase, rondaIds, parTotal, indicesDePerfil, { escalaObligatoria: !esCopa })
       // El WD/DQ sale del ranking (y del podio, los resultados y el GWI) y va al pie con su score (#813).
       const { enRanking, fuera, porTarjeta: estados } = await separarTarjetasFueraDelRanking(supabase, {
         tournamentId: tournament.id, grupos: groups, tarjetas,

@@ -50,6 +50,13 @@ describe('fetchRondaLibreJugadoresConCourseHcp — escala del HCP visible de la 
     await expect(fetchRondaLibreJugadoresConCourseHcp(caido, ['r1'], 36, async () => new Map())).rejects.toBeInstanceOf(LecturaFallidaError)
   })
 
+  // Fable #1031 vuelta 2, P2-2: la ficha de una copa solo usa las tarjetas para el pie de WD/DQ; sin la escala no se cae.
+  it('escalaObligatoria false: sin la escala, cae a 18 (el índice entero sin cancha) en vez de lanzar', async () => {
+    const caido = clienteDe({ data: null, error: { code: '57014', message: 'timeout' } })
+    const [j] = await fetchRondaLibreJugadoresConCourseHcp(caido, ['r1'], 36, async () => new Map(), { escalaObligatoria: false })
+    expect(j.handicap_display).toBe(13)
+  })
+
   it('P2-A: sin cancha vinculada, la copa de 9 muestra el de 9 (el mismo con que puntúa) y la ronda libre de 9, el índice entero', async () => {
     const [copa] = await fetchRondaLibreJugadoresConCourseHcp(
       clienteDe({ data: [{ ronda_libre_id: 'r1', tournaments: RYDER }], error: null }), ['r1'], 36, async () => new Map())
