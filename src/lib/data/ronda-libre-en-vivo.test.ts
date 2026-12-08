@@ -256,8 +256,16 @@ describe('cargarRondaLibreEnVivo', () => {
     // Tarjeta del torneo SIN la marca (`handicap_de_inscripcion`): la escala la decide el grupo que la apunta.
     vi.mocked(resolverHandicapDisplayDeRonda).mockClear()
     const sinMarca = fakeSupabase({ rondas_libres: { data: { ...NUEVE, id: 'r-escala' } }, tournament_groups: { data: [{ ronda_libre_id: 'r-escala', tournaments: RYDER }] } })
-    expect((await cargarRondaLibreEnVivo(sinMarca as never, 'ABC123', null)).status).toBe('ok')
+    const rSinMarca = await cargarRondaLibreEnVivo(sinMarca as never, 'ABC123', null)
+    expect(rSinMarca.status).toBe('ok')
     expect(escalaPedida()).toEqual([9, 9, 9])
+    // P2 de #1031: el neto en vivo de la copa también lee el torneo sin mirar la marca (como el scorer y el board).
+    // Forma de copa = bola compartida de 9 en neto (`rondaConFormaDeCopa`): un scramble del torneo sin la marca.
+    const PADRE_HIJO = { hole_count: 9, formato_juego: 'scramble', format: 'scramble', status: 'in_progress', hoyo_inicio: 1 }
+    const scrambleSinMarca = fakeSupabase({ rondas_libres: { data: { ...NUEVE, id: 'r-escala', formato_juego: 'scramble' } }, tournament_groups: { data: [{ ronda_libre_id: 'r-escala', tournaments: PADRE_HIJO }] }, ronda_equipos: { data: [] } })
+    const rScramble = await cargarRondaLibreEnVivo(scrambleSinMarca as never, 'ABC123', null)
+    expect(rScramble.status).toBe('ok')
+    if (rScramble.status === 'ok') expect(rScramble.torneo).toMatchObject({ formato: 'scramble', hoyos: 9, estado: 'in_progress' })
 
     vi.mocked(resolverHandicapDisplayDeRonda).mockClear()
     const libre = fakeSupabase({ rondas_libres: { data: NUEVE }, tournament_groups: { data: [] } })

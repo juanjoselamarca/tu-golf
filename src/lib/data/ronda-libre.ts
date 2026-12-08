@@ -21,7 +21,7 @@ import { conJugadoresOrdenados } from '@/lib/ronda/orden-jugadores'
 import type { Equipo, LoadRondaResult } from '@/app/ronda-libre/[codigo]/types'
 import { isTeamFormat } from '@/golf/formats'
 import { rondaConFormaDeCopa } from '@/golf/leaderboard/neto-en-vivo'
-import { esTarjetaDeInscripcionDeTorneo, tarjetaPublicaNetoCompleto } from '@/golf/ronda-libre/permisos'
+import { tarjetaPublicaNetoCompleto } from '@/golf/ronda-libre/permisos'
 import { fetchTorneoParaNetoDeLaRonda } from './tournaments/tarjetas-que-anoto'
 import { esFormatoSkins } from '@/golf/formats/skins/clave'
 import { jugadoresDeDrive, leerDrives } from '@/golf/formats/drives-scramble'
@@ -497,12 +497,12 @@ export async function cargarRondaLibreEnVivo(
     // (con [] una ronda de equipos de club se publicaba solo bruto, 200 cacheable en el CDN; revisión PR B 25-nov).
     // El catch devuelve 'error' → 503 no-store y el cliente conserva lo que tenía.
     // Torneo de la tarjeta: con él la tabla de la ronda muestra el neto en vivo de la copa (`netoEnVivoDeLaTarjeta`), el
-    // mismo de la tabla del torneo. Solo se lee en una TARJETA DE TORNEO (sus jugadores llevan el hándicap de la
-    // inscripción) con la forma de una copa de 9: una ronda libre suelta no consulta torneos (null). Si la lectura
+    // mismo de la tabla del torneo. Se pregunta a la base en toda ronda con la forma de una copa de 9, lleve o no la
+    // marca de inscripción (`permisos.ts`, «Tarjeta de torneo»: leer el torneo no se prefiltra; el scorer y el board
+    // tampoco lo hacen). Una ronda libre suelta no tiene grupo: `null`. Si la lectura
     // falla: `undefined` («no se pudo leer», como un `parMap` vacío): la ruta omite la clave y no deja la respuesta en el
     // CDN, y el visor conserva el último torneo bueno. Nunca un 503 por esto.
     const formaDeCopa = rondaConFormaDeCopa({ hoyos: ronda.holes, formato: ronda.formato_juego, modo: ronda.modo_juego })
-      && esTarjetaDeInscripcionDeTorneo(ronda.ronda_libre_jugadores)
     const [equiposPorRonda, torneo] = await Promise.all([
       isTeamFormat(ronda.formato_juego) ? fetchEquiposDeRondas(supabase, [ronda.id]) : null,
       formaDeCopa

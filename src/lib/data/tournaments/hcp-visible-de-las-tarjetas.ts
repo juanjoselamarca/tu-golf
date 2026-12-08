@@ -13,7 +13,9 @@
  * filtra a quién se le pregunta: al iniciar, la tarjeta copia el `hole_count` del torneo, y una tarjeta de 18 puntúa a
  * 18 (mostrarle el de 9 separaría lo visible de lo que reparte el motor). Así una ronda libre de 18 no paga la lectura.
  * Ese es el ÚNICO filtro, el mismo en las tres cargas: ninguna filtra además por la marca de inscripción
- * (`handicap_de_inscripcion`), que no garantiza que una tarjeta del torneo la lleve (Fable #1031, 3ª vuelta).
+ * (`handicap_de_inscripcion`), que no garantiza que una tarjeta del torneo la lleve (Fable #1031, 3ª vuelta). Lo mismo
+ * rige para el neto en vivo de la copa (`fetchTorneoParaNetoDeLaRonda`); solo PUBLICAR el neto sin sesión usa la marca
+ * (`tarjetaPublicaNetoCompleto`, regla en `@/golf/ronda-libre/permisos`).
  *
  * Si la LECTURA falla, por defecto la tarjeta queda en 18 y se reporta. Con `lanzarSiFalla` (patrón de
  * `OpcionesCourseData`) lanza `LecturaFallidaError`: «no pude leer» nunca se publica como «es de 18». Quién lo usa:

@@ -122,6 +122,9 @@ export async function loadHcpConSesion(codigo: string): Promise<ResultadoHcpConS
 /**
  * Lo público con los handicaps del visor con sesión encima, jugador por jugador:
  * para los ids que la ruta privada resolvió, manda ella.
+ * Excepción (P2 de #1031): si `/hcp` no pudo leer la escala del HCP visible (`escalaDelHcpSinLeer`), su columna HCP
+ * viene a 18. Ahí no pisa el HCP visible que la respuesta pública ya trae bien escalado; solo llena a quien no lo
+ * tiene (ausente o `sinIndice`, cuyo 0 no es un hándicap). Lo que puntúa (`courseHcpMap`) no depende de la escala.
  */
 export function aplicarHcpConSesion(
   publico: Pick<HcpConSesion, 'courseHcpMap' | 'courseHcpCompletoMap' | 'displayHcpMap' | 'sinIndice'>,
@@ -129,10 +132,15 @@ export function aplicarHcpConSesion(
 ): Pick<HcpConSesion, 'courseHcpMap' | 'courseHcpCompletoMap' | 'displayHcpMap' | 'sinIndice'> {
   if (!conSesion) return publico
   const resueltos = new Set(Object.keys(conSesion.courseHcpMap))
+  const sinIndicePublico = new Set(publico.sinIndice)
+  const displayConSesion = conSesion.escalaDelHcpSinLeer
+    ? Object.fromEntries(Object.entries(conSesion.displayHcpMap)
+      .filter(([id]) => publico.displayHcpMap[id] == null || sinIndicePublico.has(id)))
+    : conSesion.displayHcpMap
   return {
     courseHcpMap: { ...publico.courseHcpMap, ...conSesion.courseHcpMap },
     courseHcpCompletoMap: { ...publico.courseHcpCompletoMap, ...conSesion.courseHcpCompletoMap },
-    displayHcpMap: { ...publico.displayHcpMap, ...conSesion.displayHcpMap },
+    displayHcpMap: { ...publico.displayHcpMap, ...displayConSesion },
     sinIndice: [
       ...publico.sinIndice.filter(id => !resueltos.has(id)),
       ...conSesion.sinIndice.filter(id => resueltos.has(id)),

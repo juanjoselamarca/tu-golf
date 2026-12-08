@@ -117,6 +117,20 @@ describe('aplicarHcpConSesion', () => {
     const r = aplicarHcpConSesion(publico, { courseHcpMap: { a: 10 }, courseHcpCompletoMap: { a: 10 }, displayHcpMap: { a: 10 }, sinIndice: [] })
     expect(r).toEqual({ courseHcpMap: { a: 10, b: 12 }, courseHcpCompletoMap: { a: 10, b: 12 }, displayHcpMap: { a: 10, b: 12 }, sinIndice: ['c'] })
   })
+  // P2 de #1031: `/hcp` sin la escala del HCP visible trae la columna a 18; no pisa la pública (bien escalada).
+  it('con escalaDelHcpSinLeer, la columna HCP de /hcp solo llena a quien la pública no trae; lo que puntúa sí manda', async () => {
+    const { aplicarHcpConSesion } = await import('./ronda-libre-live-api')
+    const publico = { courseHcpMap: { a: 0, b: 6 }, courseHcpCompletoMap: { a: 0, b: 6 }, displayHcpMap: { a: 0, b: 6 }, sinIndice: ['a'] }
+    const r = aplicarHcpConSesion(publico, {
+      courseHcpMap: { a: 5, b: 6, d: 4 }, courseHcpCompletoMap: { a: 10, b: 12, d: 8 }, displayHcpMap: { a: 10, b: 12, d: 8 }, sinIndice: [],
+      escalaDelHcpSinLeer: true,
+    })
+    expect(r.displayHcpMap).toEqual({ a: 10, b: 6, d: 8 })
+    expect(r.courseHcpMap).toEqual({ a: 5, b: 6, d: 4 })
+    // Con la escala leída, manda la privada como siempre.
+    const bien = aplicarHcpConSesion(publico, { courseHcpMap: { b: 6 }, courseHcpCompletoMap: { b: 12 }, displayHcpMap: { b: 7 }, sinIndice: [] })
+    expect(bien.displayHcpMap.b).toBe(7)
+  })
 })
 
 describe('loadHcpConSesion / rehidratarHandicaps', () => {

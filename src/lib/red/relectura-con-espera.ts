@@ -3,13 +3,16 @@
  *
  * Caso: el scorer abrió una copa de 9 sin poder leer la escala del HCP visible (falla de señal). Relee con las esperas
  * que le den (`esperaParaReleerLaEscala`: 15, 30 y 60 s, tope de cinco). Si se agotan con el teléfono sin red o en el
- * bolsillo, quedaría a 18 hasta recargar: `rearmar()` (eventos `online` y `visibilitychange`) vuelve a empezar desde el
- * intento 0, solo si todavía falta leer y sin pisar una lectura en vuelo.
+ * bolsillo, quedaría a 18 hasta recargar: `rearmar()` (eventos `online` y `visibilitychange`) la revive.
+ * Rearmar nunca POSPONE (P2 de #1031): con una espera ya armada no hace nada (`visibilitychange` dispara seguido y cada
+ * reinicio alejaba la lectura); agotada, lee de inmediato y sigue con las esperas desde ahí. Solo si todavía falta leer
+ * y sin pisar una lectura en vuelo.
  */
 export interface RelecturaConEspera {
   /** Empieza (o reinicia) desde el intento 0. */
   iniciar(): void
-  /** Si todavía falta leer, reinicia desde el intento 0 (cancela la espera en curso). Si no, nada. */
+  /** Si la serie se agotó y todavía falta leer, lee YA y sigue con las esperas. Con una espera armada, en vuelo o
+   *  terminada, nada: nunca pospone la próxima lectura. */
   rearmar(): void
   /** Cancela todo (desmontaje). */
   cancelar(): void
@@ -27,8 +30,9 @@ export function crearRelecturaConEspera(opciones: {
   let vivo = true
   let generacion = 0
 
-  const programar = (intento: number) => {
-    const ms = opciones.espera(intento)
+  /** `msForzado`: espera fija para este intento (0 = ya); los siguientes siguen con `espera`. */
+  const programar = (intento: number, msForzado?: number) => {
+    const ms = msForzado ?? opciones.espera(intento)
     if (ms == null) return // agotada: queda `pendiente` para que `rearmar` la reviva
     const gen = generacion
     timer = setTimeout(async () => {
@@ -62,8 +66,10 @@ export function crearRelecturaConEspera(opciones: {
   return {
     iniciar: reiniciar,
     rearmar() {
-      if (!vivo || !pendiente || enVuelo) return
-      reiniciar()
+      if (!vivo || !pendiente || enVuelo || timer) return
+      // Agotada: lee ya; si vuelve a fallar por señal, sigue con la espera del intento 1.
+      generacion += 1
+      programar(0, 0)
     },
     cancelar() {
       vivo = false
