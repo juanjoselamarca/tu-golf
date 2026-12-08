@@ -79,9 +79,32 @@ describe('GET /api/ronda-libre/[codigo]/live', () => {
     const texto = await res.text()
     const json = JSON.parse(texto)
     expect(Object.keys(json).sort()).toEqual(
-      ['courseHcpCompletoMap', 'courseHcpMap', 'displayHcpMap', 'equipos', 'parMap', 'ronda', 'siMap', 'sinIndice', 'vista'],
+      ['courseHcpCompletoMap', 'courseHcpMap', 'displayHcpMap', 'equipos', 'parMap', 'ronda', 'siMap', 'sinIndice', 'torneo', 'vista'],
     )
     expect(json.ronda.codigo).toBe('ABC123')
+    // Ronda individual: no lee el torneo (solo una ronda con forma de copa de 9).
+    expect(json.torneo).toBeNull()
+    expect(consultasAnon).not.toContain('tournament_groups')
+  })
+
+  it('tarjeta de una copa de 9 (scramble neto a 9 hoyos): trae formato, estado y hoyos del torneo para el neto en vivo', async () => {
+    tablasAnon = {
+      rondas_libres: { data: { ...RONDA, holes: 9, hoyo_inicio: 10, formato_juego: 'scramble' } },
+      tournament_groups: { data: [{ tournaments: { formato_juego: 'scramble', format: 'scramble', status: 'in_progress', hole_count: 9 } }] },
+    }
+    const res = await pedir()
+    expect(res.status).toBe(200)
+    const json = JSON.parse(await res.text())
+    expect(json.torneo).toEqual({ formato: 'scramble', estado: 'in_progress', hoyos: 9 })
+  })
+
+  it('tarjeta de copa: si la lectura del torneo falla, 503 sin cache (nunca un neto distinto al CDN)', async () => {
+    tablasAnon = {
+      rondas_libres: { data: { ...RONDA, holes: 9, hoyo_inicio: 10, formato_juego: 'scramble' } },
+      tournament_groups: { data: null, error: { code: '57014' } },
+    }
+    const res = await pedir()
+    expect(res.status).toBe(503)
   })
 
   it('privacidad (decisión de Juanjo): NO lee perfiles; el jugador con cuenta sin índice en la tarjeta sale sinIndice, como lo ve hoy un anónimo', async () => {

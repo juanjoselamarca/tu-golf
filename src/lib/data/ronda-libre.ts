@@ -18,7 +18,8 @@ import { fetchHoyosDeLaRondaLibre } from './course-holes'
 import type { CourseHole, RondaLibre } from '@/types/ronda'
 import { conJugadoresOrdenados } from '@/lib/ronda/orden-jugadores'
 import type { Equipo, LoadRondaResult } from '@/app/ronda-libre/[codigo]/types'
-import { isTeamFormat } from '@/golf/formats'
+import { isSharedBallFormat, isTeamFormat } from '@/golf/formats'
+import { fetchTorneoDeLaRonda } from './tournaments/tarjetas-que-anoto'
 import { esFormatoSkins } from '@/golf/formats/skins/clave'
 import { jugadoresDeDrive, leerDrives } from '@/golf/formats/drives-scramble'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -391,13 +392,18 @@ export async function cargarRondaLibreEnVivo(
     // Equipos (solo modalidades por equipo). La lectura que LANZA: un error no puede pasar por "sin equipos"
     // (con [] una ronda de equipos de club se publicaba solo bruto, 200 cacheable en el CDN; revisión PR B 25-nov).
     // El catch devuelve 'error' → 503 no-store y el cliente conserva lo que tenía.
-    const equipos: Equipo[] = isTeamFormat(ronda.formato_juego)
-      ? (await fetchEquiposDeRondas(supabase, [ronda.id])).get(ronda.id) ?? []
-      : []
+    // Torneo de la tarjeta (solo la forma de una copa de 9: bola compartida neta a 9 hoyos): con él la tabla de la ronda
+    // muestra el neto en vivo de la copa (`netoEnVivoDeLaTarjeta`), el mismo de la tabla del torneo. También LANZA.
+    const formaDeCopa = isSharedBallFormat(ronda.formato_juego) && ronda.holes === 9 && ronda.modo_juego === 'neto'
+    const [equiposPorRonda, torneo] = await Promise.all([
+      isTeamFormat(ronda.formato_juego) ? fetchEquiposDeRondas(supabase, [ronda.id]) : null,
+      formaDeCopa ? fetchTorneoDeLaRonda(supabase, ronda.id) : null,
+    ])
+    const equipos: Equipo[] = equiposPorRonda?.get(ronda.id) ?? []
 
     return {
       status: 'ok', ronda, parMap, siMap, courseHcpMap, courseHcpCompletoMap, displayHcpMap,
-      sinIndice: [...sinIndice], equipos,
+      sinIndice: [...sinIndice], equipos, torneo,
     }
   } catch (err) {
     void captureError(err, { context: 'data.cargarRondaLibreEnVivo', level: 'warning', meta: { codigo } })

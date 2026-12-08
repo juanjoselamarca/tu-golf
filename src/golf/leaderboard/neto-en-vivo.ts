@@ -13,6 +13,7 @@
 
 import { isSharedBallFormat, netoSeAplicaAlTotal } from '@/golf/formats'
 import { torneoAceptaScores } from '@/golf/tournament-live-status'
+import { torneoSinEmpezar } from '@/golf/tournament-status'
 
 /** Lo que el predicado necesita del torneo. */
 export interface TorneoParaNetoEnVivo {
@@ -36,6 +37,39 @@ export function netoEnVivoRestaElHcpCompleto(torneo: TorneoParaNetoEnVivo): bool
     && isSharedBallFormat(torneo.formato)
     && netoSeAplicaAlTotal(torneo.formato, torneo.modo)
     && torneoAceptaScores(torneo.status)
+}
+
+/**
+ * El torneo de una TARJETA (ronda libre de un grupo de torneo): lo que leen el scorer (`fetchTorneoDeLaTarjeta`) y la
+ * vista en vivo de la ronda (`fetchTorneoDeLaRonda`). Campos ausentes = no se sabe (copia local anterior, lectura caída).
+ */
+export interface TorneoDeLaTarjetaParaNeto {
+  /** Formato real del torneo (`formatoRealDelTorneo`). */
+  formato?: string | null
+  /** `tournaments.status`. */
+  estado?: string | null
+  /** `tournaments.hole_count`. */
+  hoyos?: number | null
+}
+
+/**
+ * `netoEnVivoRestaElHcpCompleto` para una tarjeta: sin torneo (ronda libre) no aplica. El modo es el de la tarjeta.
+ * Lo usan la tarjeta del scorer y la vista en vivo de la ronda, para decir el mismo neto que la tabla del torneo.
+ */
+export function netoEnVivoDeLaTarjeta(torneo: TorneoDeLaTarjetaParaNeto | null | undefined, modo: string | null | undefined): boolean {
+  return !!torneo && netoEnVivoRestaElHcpCompleto({ hole_count: torneo.hoyos, formato: torneo.formato, modo, status: torneo.estado })
+}
+
+/**
+ * ¿Una tarjeta de copa de 9 cuyo estado todavía no dice «en juego»? Sin estado (copia local anterior) o sin empezar
+ * (la tarjeta se abrió en el instante entre crearla e iniciar el torneo). Mientras tanto el scorer relee la tarjeta
+ * para enterarse de que el torneo empezó; una vez en juego, el neto en vivo ya no depende de otra relectura (al
+ * cierre las tarjetas están terminadas y el neto es el mismo).
+ */
+export function estadoDeLaCopaPorConfirmar(torneo: TorneoDeLaTarjetaParaNeto | null | undefined): boolean {
+  if (!torneo || !isSharedBallFormat(torneo.formato)) return false
+  if (torneo.hoyos != null && torneo.hoyos !== 9) return false
+  return torneo.estado == null || torneoSinEmpezar(torneo.estado)
 }
 
 /** Lo que trae el resultado de un motor de bola compartida (`calcularScramble`, `calcularFoursome`). */

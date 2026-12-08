@@ -8,6 +8,7 @@ import type { ScrambleTeamResult } from '@/golf/formats'
 import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
 import { hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { scorePrimarioDeEquipo } from '@/golf/leaderboard/team-tiebreak'
+import { conNetoEnVivo } from '@/golf/leaderboard/neto-en-vivo'
 import type { FormatoJuego, ModoJuego, Jugador } from '@/types/ronda'
 import { faltaHandicapDeClub, integrantesQueSeMuestran, type HandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
 
@@ -56,6 +57,11 @@ export interface RankTeamsInput {
   hoyoInicio?: number | null
   formato: FormatoJuego
   modo: ModoJuego
+  /**
+   * Copa de 9 en juego (`netoEnVivoDeLaTarjeta`): el neto de cada equipo resta su HCP completo desde el primer hoyo
+   * (`conNetoEnVivo`), el mismo de la tabla del torneo. Sin él, el neto de siempre (strokes por SI).
+   */
+  netoEnVivoConHcpCompleto?: boolean
 }
 
 export interface TeamShareRow {
@@ -77,7 +83,8 @@ type ResultadoDeEquipo = Pick<ScrambleTeamResult,
   'teamId' | 'teamNombre' | 'totalGross' | 'totalNeto' | 'totalStableford' | 'overUnderGross' | 'overUnderNeto' | 'holesPlayed'>
 
 export function rankTeams(input: RankTeamsInput): TeamShareRow[] {
-  const { equipos, jugadores, parMap, siMap, courseHcpMap, holes, hoyoInicio, formato, modo } = input
+  const { equipos, jugadores, parMap, siMap, courseHcpMap, holes, hoyoInicio, formato, modo, netoEnVivoConHcpCompleto = false } = input
+  const enVivo = <T extends Parameters<typeof conNetoEnVivo>[0]>(r: T): T => netoEnVivoConHcpCompleto ? conNetoEnVivo(r) : r
 
   // Timba libre: no hay ranking de equipos por golpes ni neto genérico (spec formato-personalizado, "Para el PR C").
   // Guarda explícita: no depende de que `personalizado` siga fuera de TEAM_FORMAT_KEYS.
@@ -104,20 +111,20 @@ export function rankTeams(input: RankTeamsInput): TeamShareRow[] {
     : formato === 'scramble'
       // Handicap de equipo ALMACENADO: el mismo que juega el scorer y el board (#602).
       ? ordenarEquiposScramble(equipos.map(eq =>
-          calcularScramble({ id: eq.id, nombre: eq.nombre, scores: eq.scores, teamHandicap: eq.handicap_equipo, teamHandicapJuego: eq.handicap_equipo_juego }, holeData, parTotal),
+          enVivo(calcularScramble({ id: eq.id, nombre: eq.nombre, scores: eq.scores, teamHandicap: eq.handicap_equipo, teamHandicapJuego: eq.handicap_equipo_juego }, holeData, parTotal)),
         ), formato, modo)
       : ordenarEquiposFoursome(equipos.map(eq => {
           const members = eq.jugadorIds.map(jid => {
             const j = jugadores.find(jj => jj.id === jid)
             return { nombre: j?.nombre ?? '' }
           })
-          return calcularFoursome({
+          return enVivo(calcularFoursome({
             id: eq.id, nombre: eq.nombre,
             nombreA: members[0]?.nombre ?? '', nombreB: members[1]?.nombre ?? '',
             scores: eq.scores,
             teamHandicap: eq.handicap_equipo,
             teamHandicapJuego: eq.handicap_equipo_juego,
-          }, holeData, parTotal)
+          }, holeData, parTotal))
         }), formato, modo)
 
   // Bug fix Apr-18: isStab SOLO por formato (nunca por modo_juego).

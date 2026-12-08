@@ -13,8 +13,7 @@ import { hoyosDeBolaCompartida, isSharedBallFormat, netoSeAplicaAlTotal, totales
 import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
 import { hoyosConX, type FueraPorJugador } from '@/golf/formats/skins/fuera-del-hoyo'
 import type { FormatoJuego, HoleData, Jugador, ModoJuego, RondaLibre } from '@/types/ronda'
-import { netoEnVivoRestaElHcpCompleto } from '@/golf/leaderboard/neto-en-vivo'
-import type { TorneoDeLaTarjetaEnElScorer } from '@/lib/data/tournaments/tarjetas-que-anoto'
+import { netoEnVivoDeLaTarjeta, type TorneoDeLaTarjetaParaNeto } from '@/golf/leaderboard/neto-en-vivo'
 
 export interface GrupoScoreboard {
   totalHoles: number
@@ -114,13 +113,11 @@ export function useGrupoScoreboard(input: {
   /** Skins: hoyos con X de cada tarjeta. Cuentan como anotados (sin golpes): ni se rellenan con par ni faltan. */
   fuera?: FueraPorJugador
   /** Tarjeta de torneo (`fetchTorneoDeLaTarjeta`): una copa de 9 en juego muestra el neto en vivo, como el board. */
-  torneo?: Pick<TorneoDeLaTarjetaEnElScorer, 'formato' | 'estado' | 'hoyos'> | null
+  torneo?: TorneoDeLaTarjetaParaNeto | null
 }): GrupoScoreboard {
   const { ronda, jugadores, scores, parMap, holeDataMap, playerHcp, equipos, ordenHoyos, currentHole, isLastHole, matchResult, retiros, sinParAutomatico, equiposRetirados, fuera } = input
   // El MISMO predicado que el board del torneo (`armarEquiposDelBoard`): la tarjeta y la tabla dicen el mismo neto.
-  const netoEnVivo = !!input.torneo && netoEnVivoRestaElHcpCompleto({
-    hole_count: input.torneo.hoyos, formato: input.torneo.formato, modo: ronda?.modo_juego, status: input.torneo.estado,
-  })
+  const netoEnVivo = netoEnVivoDeLaTarjeta(input.torneo, ronda?.modo_juego)
   const holes = ronda?.holes
   const modo = ronda?.modo_juego
   const formato = ronda?.formato_juego

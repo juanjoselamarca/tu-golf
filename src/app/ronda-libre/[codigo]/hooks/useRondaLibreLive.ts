@@ -12,6 +12,7 @@
 // Las guardas "set solo si hay datos" mantienen que un hiccup de red NO borre
 // pares ni equipos ya cargados.
 
+import type { TorneoDeLaTarjetaParaNeto } from '@/golf/leaderboard/neto-en-vivo'
 import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { loadRondaLibre, loadHcpConSesion, aplicarHcpConSesion, rehidratarHandicaps, crearHcpAMostrar, type HcpConSesion, type HcpAMostrar } from '@/lib/data/ronda-libre-live-api'
@@ -43,6 +44,8 @@ export interface UseRondaLibreLiveResult {
   /** HCP a mostrar de un jugador (`crearHcpAMostrar`): número, `SIN_INDICE` o `null` = no se muestra (#511). */
   hcpAMostrar: HcpAMostrar
   equipos: Equipo[]
+  /** Torneo de la tarjeta (`LoadRondaResult.torneo`): null = ronda libre suelta o no se sabe. */
+  torneo: TorneoDeLaTarjetaParaNeto | null
   loading: boolean
   notFound: boolean
   fetchError: boolean
@@ -90,6 +93,7 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
   const [displayHcpMap, setDisplayHcpMap] = useState<Record<string, number>>({})
   const [sinIndice, setSinIndice] = useState<string[]>([])
   const [equipos, setEquipos] = useState<Equipo[]>([])
+  const [torneo, setTorneo] = useState<TorneoDeLaTarjetaParaNeto | null>(null)
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
   const [fetchError, setFetchError] = useState(false)
@@ -191,6 +195,7 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
       setSinIndice(res.sinIndice)
       // No borrar equipos ante hiccup: solo actualizar si vinieron.
       if (res.equipos.length > 0) setEquipos(res.equipos)
+      setTorneo(res.torneo ?? null)
 
       const huella = huellaDeLaRonda(res.ronda, res.equipos)
       const primera = huellaRef.current === null
@@ -330,7 +335,7 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
   return {
     ronda: datos.ronda, parMap, siMap,
     courseHcpMap: hcp.courseHcpMap, courseHcpCompletoMap: hcp.courseHcpCompletoMap, displayHcpMap: hcp.displayHcpMap, sinIndice: hcp.sinIndice, hcpAMostrar,
-    equipos: datos.equipos,
+    equipos: datos.equipos, torneo,
     loading: loading || esperandoNeto, notFound, fetchError, role,
     countdown, timeSinceUpdate,
     retry,

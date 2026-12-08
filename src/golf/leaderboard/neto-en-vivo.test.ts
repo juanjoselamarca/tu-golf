@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { calcularScramble, calcularFoursome } from '@/golf/formats'
-import { netoEnVivo, conNetoEnVivo, netoEnVivoRestaElHcpCompleto } from './neto-en-vivo'
+import { netoEnVivo, conNetoEnVivo, netoEnVivoRestaElHcpCompleto, netoEnVivoDeLaTarjeta, estadoDeLaCopaPorConfirmar } from './neto-en-vivo'
 import { computeScrambleStandings, computeFoursomeStandings } from './team-standings'
 
 // Copa Padre-Hijo: 9 hoyos por el 10 (10-18), par 4, SI de la vuelta 1..9 desordenado.
@@ -126,5 +126,43 @@ describe('standings de la copa con el neto en vivo', () => {
     const A = pareja('A', [5, 4, 5, 4, 4, 4], 6)
     const r = computeScrambleStandings([A], HOYOS, PAR_TOTAL, 'scramble', 'neto', hoyos)
     expect(r[0].overUnderNeto).toBe(-2)
+  })
+})
+
+describe('netoEnVivoDeLaTarjeta — el torneo de una tarjeta', () => {
+  const copa = { formato: 'scramble', estado: 'in_progress', hoyos: 9 }
+  it('tarjeta de copa de 9 en juego, neto: sí', () => {
+    expect(netoEnVivoDeLaTarjeta(copa, 'neto')).toBe(true)
+    expect(netoEnVivoDeLaTarjeta({ ...copa, formato: 'foursome', estado: 'active' }, 'neto')).toBe(true)
+  })
+  it('ronda libre, gross, sin empezar, cerrada, 18 hoyos o match play: no', () => {
+    expect(netoEnVivoDeLaTarjeta(null, 'neto')).toBe(false)
+    expect(netoEnVivoDeLaTarjeta(undefined, 'neto')).toBe(false)
+    expect(netoEnVivoDeLaTarjeta(copa, 'gross')).toBe(false)
+    expect(netoEnVivoDeLaTarjeta({ ...copa, estado: 'open' }, 'neto')).toBe(false)
+    expect(netoEnVivoDeLaTarjeta({ ...copa, estado: 'closed' }, 'neto')).toBe(false)
+    expect(netoEnVivoDeLaTarjeta({ ...copa, hoyos: 18 }, 'neto')).toBe(false)
+    expect(netoEnVivoDeLaTarjeta({ ...copa, formato: 'match_play' }, 'neto')).toBe(false)
+  })
+  it('copia local sin estado ni hoyos: no (hasta que la relectura los traiga)', () => {
+    expect(netoEnVivoDeLaTarjeta({ formato: 'scramble' }, 'neto')).toBe(false)
+  })
+})
+
+describe('estadoDeLaCopaPorConfirmar — cuándo el scorer relee la tarjeta', () => {
+  it('copa de bola compartida sin estado (copia local) o sin empezar: relee', () => {
+    expect(estadoDeLaCopaPorConfirmar({ formato: 'scramble' })).toBe(true)
+    expect(estadoDeLaCopaPorConfirmar({ formato: 'scramble', estado: 'open', hoyos: 9 })).toBe(true)
+    expect(estadoDeLaCopaPorConfirmar({ formato: 'foursome', estado: 'draft', hoyos: null })).toBe(true)
+  })
+  it('ya en juego o terminada: no relee (no suma lecturas por hoyo)', () => {
+    expect(estadoDeLaCopaPorConfirmar({ formato: 'scramble', estado: 'in_progress', hoyos: 9 })).toBe(false)
+    expect(estadoDeLaCopaPorConfirmar({ formato: 'scramble', estado: 'closed', hoyos: 9 })).toBe(false)
+  })
+  it('ronda libre, 18 hoyos o formato individual: no relee', () => {
+    expect(estadoDeLaCopaPorConfirmar(null)).toBe(false)
+    expect(estadoDeLaCopaPorConfirmar(undefined)).toBe(false)
+    expect(estadoDeLaCopaPorConfirmar({ formato: 'scramble', estado: 'open', hoyos: 18 })).toBe(false)
+    expect(estadoDeLaCopaPorConfirmar({ formato: 'match_play', estado: 'open', hoyos: 9 })).toBe(false)
   })
 })
