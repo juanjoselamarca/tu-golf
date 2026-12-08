@@ -89,10 +89,20 @@ describe('motivoParaNoIniciar — hándicap del comité por pareja (a 18, o a lo
     expect(motivoParaNoIniciar('scramble', cuatro, parejas(19, null), null, { holeCount: 18, hcpCalcMode: 'whs' })).toBeNull()
   })
 
-  it('copa de 9 hoyos: el número del comité se juega tal cual, en cualquier modo de cálculo (no hay ajuste que frenar)', () => {
-    for (const modo of ['raw', 'legacy', 'whs', null]) {
-      expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), null, { holeCount: 9, hcpCalcMode: modo })).toBeNull()
+  it('copa de 9 hoyos sin WHS: no inicia (sin ratings de 9 no hay hándicap de pareja de los 9 hoyos), con o sin comité', () => {
+    const motivo = 'Este torneo de 9 hoyos no calcula el hándicap con WHS, y el de cada pareja tiene que ser el de los 9 hoyos que se juegan. Cambia el cálculo del hándicap a WHS para iniciarlo.'
+    for (const modo of ['raw', 'legacy', null]) {
+      expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), null, { holeCount: 9, hcpCalcMode: modo })).toBe(motivo)
+      expect(motivoParaNoIniciar('foursome', cuatro, parejas(null, null), null, { holeCount: 9, hcpCalcMode: modo })).toBe(motivo)
+      // 18 hoyos: sin cambios, el número se juega tal cual en cualquier modo.
+      expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), null, { holeCount: 18, hcpCalcMode: modo })).toBeNull()
     }
+    // Modo no leído: no se bloquea por esto.
+    expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), null, { holeCount: 9 })).toBeNull()
+  })
+
+  it('copa de 9 hoyos con WHS: el número del comité se juega tal cual (no hay ajuste que frenar)', () => {
+    expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), null, { holeCount: 9, hcpCalcMode: 'whs' })).toBeNull()
     const cero = { size: 2, formation_mode: 'manual', handicap: { modo: 'personalizado', porcentajes: [0, 0] } }
     expect(motivoParaNoIniciar('scramble', cuatro, parejas(7, null), cero, { holeCount: 9, hcpCalcMode: 'whs' })).toBeNull()
   })

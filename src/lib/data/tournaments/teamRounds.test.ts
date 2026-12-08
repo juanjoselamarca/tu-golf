@@ -44,6 +44,14 @@ describe('handicapsDeEquipoDelGrupo', () => {
     ).toEqual({ completo: 3, juego: 3 })
   })
 
+  it('copa de 9 sin WHS (raw/legacy): sin número, nunca el de 18 bajo el rótulo de 9 (revisión #1024 P1-A)', () => {
+    for (const mode of ['raw', 'legacy'] as const) {
+      expect(
+        handicapsDeEquipoDelGrupo({ formato: 'scramble', members: pareja, handicap: null, contexto: { ctx: { ...ctxWhs, mode }, parTotal: 36, holeCount: 9, parDe18Hoyos: 71, hoyoInicio: 1 } }),
+      ).toEqual({ completo: null, juego: null })
+    }
+  })
+
   it('9 hoyos: el par de 18 ya no mueve lo que se muestra (es el de los 9 que se juegan)', () => {
     expect(
       handicapsDeEquipoDelGrupo({ formato: 'scramble', members: pareja, handicap: null, contexto: { ctx: ctxWhs, parTotal: 36, holeCount: 9, parDe18Hoyos: 73, hoyoInicio: 1 } }),
@@ -65,11 +73,11 @@ describe('handicapsDeEquipoDelGrupo', () => {
     ).toEqual({ completo: 7, juego: 7 })
   })
 
-  it('modo raw: usa lo inscrito (ya es course handicap) y deja el de juego en null', () => {
+  it('modo raw (18 hoyos): usa lo inscrito (ya es course handicap) y deja el de juego en null', () => {
     const ctxRaw: LegacyHcpContext = { ...ctxWhs, mode: 'raw' }
-    // 35 % de 8 + 15 % de 18 = 2,8 + 2,7 = 5,5 → 6
+    // 35 % de 8 + 15 % de 18 = 2,8 + 2,7 = 5,5 → 6. (A 9 hoyos es copa de 9: sin WHS no tiene número, test de abajo.)
     expect(
-      handicapsDeEquipoDelGrupo({ formato: 'scramble', members: [jugador(18), jugador(8)], handicap: null, contexto: { ctx: ctxRaw, parTotal: 36, holeCount: 9, parDe18Hoyos: 71, hoyoInicio: 1 } }),
+      handicapsDeEquipoDelGrupo({ formato: 'scramble', members: [jugador(18), jugador(8)], handicap: null, contexto: { ctx: ctxRaw, parTotal: 71, holeCount: 18, parDe18Hoyos: 71, hoyoInicio: 1 } }),
     ).toEqual({ completo: 6, juego: null })
   })
 

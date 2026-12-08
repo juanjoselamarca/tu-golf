@@ -36,8 +36,8 @@ export interface FoursomeTeam {
   /** Scores del equipo (un score por hoyo): {"1": 4, "2": 3, ...} */
   scores: Record<string, number>
   /**
-   * Handicap COMPLETO del equipo, escala 18 hoyos (`ronda_equipos.handicap_equipo`).
-   * Es el que se muestra. null = sin handicap (0).
+   * Handicap COMPLETO del equipo (`ronda_equipos.handicap_equipo`), el que se muestra: escala 18 hoyos, salvo en una
+   * copa de 9 hoyos del LB Open (`hcpVisibleEnLosHoyosQueSeJuegan`), donde es el de los 9 que se juegan (= el de juego). null = sin handicap (0).
    */
   teamHandicap: number | null
   /**
