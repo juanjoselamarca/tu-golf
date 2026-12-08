@@ -14,6 +14,18 @@ const TARJETA = { torneoSlug: 'lb-ryder', grupos: ['Match 2'], href: '/ronda-lib
 const OTRA = { torneoSlug: 'lb-padre-hijo', grupos: ['Salida 1'], href: '/ronda-libre/XYZ999/score-grupo' }
 
 describe('entradaDelTorneo', () => {
+  it('torneo cerrado con una tarjeta que quedó «en curso» (?portada=1): no ofrece anotar, lleva al resultado', () => {
+    for (const status of ['closed', 'published', 'finished'] as const) {
+      const e = entradaDelTorneo({ ...RYDER, status }, DIA, 'u-anota', [TARJETA], false)
+      expect(e.anotar).toEqual([])
+      expect(e.verEnVivo).toBeNull()
+    }
+    const cerrado = entradaDelTorneo({ ...RYDER, status: 'closed' }, DIA, 'u-anota', [TARJETA], false)
+    expect(cerrado.resultado?.href).toBe('/torneo/lb-ryder/en-vivo')
+    // Iniciado, la misma tarjeta sí se ofrece.
+    expect(entradaDelTorneo(RYDER, DIA, 'u-anota', [TARJETA], false).anotar).toHaveLength(1)
+  })
+
   it('espectador anónimo con el torneo en juego: la tarjeta lleva a «Ver en vivo», sin anotar ni panel', () => {
     const e = entradaDelTorneo(RYDER, DIA, null, [TARJETA], false)
     expect(e.estado).toBe('en_curso')
@@ -63,11 +75,35 @@ describe('entradaDelTorneo', () => {
     expect(e.verEnVivo).toBeNull()
   })
 
-  it('terminado: vuelve a la ficha con los resultados', () => {
-    const e = entradaDelTorneo({ ...RYDER, status: 'closed' }, DESPUES, 'u-x', [], false)
-    expect(e.estado).toBe('finalizado')
-    expect(e.ficha).toBe('/torneo/lb-ryder')
-    expect(e.verEnVivo).toBeNull()
+  it('terminado: la tarjeta lleva al resultado (el en vivo final), no a la ficha de inscripción', () => {
+    for (const quien of [null, 'u-x']) {
+      const e = entradaDelTorneo({ ...RYDER, status: 'closed' }, DESPUES, quien, [], false)
+      expect(e.estado).toBe('finalizado')
+      expect(e.ficha).toBeNull()
+      expect(e.verEnVivo).toBeNull()
+      expect(e.resultado).toEqual({ href: '/torneo/lb-ryder/en-vivo', etiqueta: 'Ver resultado' })
+    }
+    // Cerrado el mismo día (el Ryder termina antes que el Padre-Hijo): igual.
+    expect(entradaDelTorneo({ ...RYDER, status: 'closed' }, DIA, null, [], false).resultado?.href).toBe('/torneo/lb-ryder/en-vivo')
+    // Olvidado en curso y finalizado por fecha: también es un resultado.
+    expect(entradaDelTorneo(RYDER, DESPUES, null, [], false).resultado?.href).toBe('/torneo/lb-ryder/en-vivo')
+  })
+
+  it('iniciado la víspera (prueba en la mesa del 9-dic): en juego para todos, aunque la fecha diga mañana', () => {
+    const VISPERA = new Date('2026-12-09T15:00:00Z')
+    for (const quien of [null, 'u-jugador-que-no-anota']) {
+      const e = entradaDelTorneo(RYDER, VISPERA, quien, [], false)
+      expect(e.estado).toBe('por_jugar')
+      expect(e.iniciado).toBe(true)
+      expect(e.ficha).toBeNull()
+      expect(e.resultado).toBeNull()
+      expect(e.verEnVivo).toEqual({ href: '/torneo/lb-ryder/en-vivo', etiqueta: 'Ver en vivo' })
+    }
+  })
+
+  it('borrador o con inscripciones abiertas: nunca en vivo ni resultado', () => {
+    expect(entradaDelTorneo({ ...RYDER, status: 'open' }, DIA, 'u-x', [], false).verEnVivo).toBeNull()
+    expect(entradaDelTorneo({ ...RYDER, status: 'draft' }, DIA, null, [], false).resultado).toBeNull()
   })
 
   it('tarjeta todavía en curso con el torneo ya «Finalizado» por fecha: el anotador la sigue encontrando', () => {
@@ -157,10 +193,21 @@ describe('destinoDirectoDelAnotador', () => {
 })
 
 describe('avisoAlQueVinoAAnotar («Soy anotador» → entró → su cuenta no anota nada)', () => {
-  const iniciado = { nombre: 'Ryder', entrada: { estado: 'en_curso' as const, iniciado: true, panel: null } }
-  const porIniciar = { nombre: 'Padre-Hijo', entrada: { estado: 'por_jugar' as const, iniciado: false, panel: null } }
-  const cerrado = { nombre: 'Padre-Hijo', entrada: { estado: 'finalizado' as const, iniciado: false, panel: null } }
+  const iniciado = { nombre: 'Ryder', slug: 'lb-ryder', status: 'in_progress', entrada: { estado: 'en_curso' as const, iniciado: true, panel: null } }
+  const porIniciar = { nombre: 'Padre-Hijo', slug: 'lb-padre-hijo', status: 'open', entrada: { estado: 'por_jugar' as const, iniciado: false, panel: null } }
+  const cerrado = { nombre: 'Padre-Hijo', slug: 'lb-padre-hijo', status: 'closed', entrada: { estado: 'finalizado' as const, iniciado: false, panel: null } }
   const panel = { href: '/organizador/lb-ryder', etiqueta: 'Panel de Ryder' }
+
+  it('tarjeta «en curso» en un torneo cerrado + ?anotar=1: no lo saca del aviso (sin callejón)', () => {
+    const ryderCerrado = { nombre: 'Ryder', slug: 'lb-ryder', status: 'closed', entrada: { estado: 'finalizado' as const, iniciado: false, panel: null } }
+    const phEnJuego = { nombre: 'Padre-Hijo', slug: 'lb-padre-hijo', status: 'in_progress', entrada: { estado: 'en_curso' as const, iniciado: true, panel: null } }
+    // TARJETA es del Ryder (cerrado): no cuenta. En el Padre-Hijo en juego no anota nada → «no anotas».
+    expect(avisoAlQueVinoAAnotar(true, 'u1', [TARJETA], [ryderCerrado, phEnJuego])).toEqual({ tipo: 'no_anota' })
+    // Con el Padre-Hijo por iniciar: «todavía».
+    expect(avisoAlQueVinoAAnotar(true, 'u1', [TARJETA], [ryderCerrado, porIniciar])).toEqual({ tipo: 'todavia', torneo: 'Padre-Hijo', enJuego: null })
+    // Con el Ryder en juego, la misma tarjeta sí cuenta: sin aviso.
+    expect(avisoAlQueVinoAAnotar(true, 'u1', [TARJETA], [iniciado, phEnJuego])).toBeNull()
+  })
 
   it('vino a anotar, con sesión, sin tarjetas y todo iniciado: «no anotas»', () => {
     expect(avisoAlQueVinoAAnotar(true, 'u1', [], [iniciado, { ...iniciado, nombre: 'Padre-Hijo' }])).toEqual({ tipo: 'no_anota' })

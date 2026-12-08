@@ -6,6 +6,7 @@ import { getTeesElegiblesDelTorneo } from '@/lib/data/course-tees'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 import { tournamentCapacity, type CapacityInfo } from '@/lib/data/tournaments/enrollPlayer'
 import { fetchJoinInfo, fetchJoinInfoPublica, FICHA_EN_BORRADOR } from '@/lib/data/tournaments/joinFlow'
+import { comiteQueInscribe } from '@/lib/data/torneos-dos-formatos'
 
 export const dynamic = 'force-dynamic'
 
@@ -39,7 +40,8 @@ export async function GET(_req: NextRequest, props: { params: Promise<{ slug: st
     }
     if (!info || info === FICHA_EN_BORRADOR) return respuestaSinFicha(info)
     // Quien organiza (dueño o miembro) y abre el link de su borrador recibe la salida al panel, no «el organizador todavía…».
-    return NextResponse.json({ ...info, authenticated: true })
+    // `comite`: torneo de un evento, inscribe el comité (la pantalla no ofrece inscribirse; el servidor tampoco lo deja).
+    return NextResponse.json({ ...info, authenticated: true, comite: await comiteQueInscribe(admin, info.tournament.id) })
   }
 
   // Unauthenticated → public tournament info (no redirect, no 401) + cupo,
@@ -68,6 +70,7 @@ export async function GET(_req: NextRequest, props: { params: Promise<{ slug: st
 
   return NextResponse.json({
     tournament,
+    comite: await comiteQueInscribe(admin, tournament.id),
     courseTees,
     ...(teesNoLeidos ? { teesNoLeidos } : {}),
     profile: null,

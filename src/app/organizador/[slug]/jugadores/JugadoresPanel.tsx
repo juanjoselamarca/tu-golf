@@ -328,12 +328,12 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
         {pestana === 'inscritos' && (
           <>
             {tournament.codigo && (torneoSinEmpezar(tournamentStatus) ? (
-              <TournamentInvitationCard slug={tournament.slug} codigo={tournament.codigo} tournamentName={tournament.name} status={tournamentStatus} portada={portada} />
+              <TournamentInvitationCard slug={tournament.slug} codigo={tournament.codigo} tournamentName={tournament.name} status={tournamentStatus} portada={portada} inscribeElComite={yaVinculado} />
             ) : (
               // Ya en juego, el QR de inscripción no es lo primero: queda plegado arriba de la lista (sigue a mano para el link).
               <details style={{ marginBottom: 12 }}>
                 <summary className="plegable-summary" style={{ minHeight: 44, display: 'flex', alignItems: 'center', cursor: 'pointer', color: 'var(--text-2)', fontSize: 15, gap: 6 }}>Invitación: QR y link<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></summary>
-                <TournamentInvitationCard slug={tournament.slug} codigo={tournament.codigo} tournamentName={tournament.name} status={tournamentStatus} portada={portada} />
+                <TournamentInvitationCard slug={tournament.slug} codigo={tournament.codigo} tournamentName={tournament.name} status={tournamentStatus} portada={portada} inscribeElComite={yaVinculado} />
               </details>
             ))}
             {tees.errorAlCargar && (

@@ -29,6 +29,7 @@ import type { EventoDelEnVivo } from '@/golf/torneo/dos-formatos'
 import { progresoDelEnVivo, quedaAlguienEnCancha } from './progreso-en-vivo'
 import { matchDeCopaTerminado } from '@/golf/formats/copa-match-play'
 import type { StatusAudience } from '@/golf/tournament-status'
+import { estadoDelTorneo } from '@/golf/tournament-live-status'
 import LiveTabs, { type LiveTabValue } from './LiveTabs'
 import LiveFilterBar from './LiveFilterBar'
 import TVMode from './TVMode'
@@ -109,7 +110,7 @@ export default function LiveView({
   void selectedRound
 
   // ── Polling a la ruta cacheable (sin Supabase Realtime, incidente Los Leones 04-oct-2026) ──
-  // `live` ya es `estadoDelTorneo(...) === 'en_curso'` (status + fechas): no se re-filtra por status.
+  // `live` ya es `torneoEnVivo` (iniciado y no finalizado, aunque la fecha diga mañana): no se re-filtra por status.
   const isLive = tournamentInicial.live
   const { data, lastUpdate, refresh, countdown, sinSesion, equiposFallaDesde } = useTorneoEnVivo(
     tournamentInicial.slug,
@@ -261,7 +262,8 @@ export default function LiveView({
     >
       {evento ? (
         <>
-          <CabeceraDelEvento evento={evento} enVivo={isLive} lastUpdate={lastUpdate} />
+          {/* El estado sale de lo último sondeado (`tournament`), no de `isLive` del servidor: si el comité cierra, deja de decir «EN VIVO». */}
+          <CabeceraDelEvento evento={evento} torneo={tournament} estado={tournament.live ? 'en_curso' : estadoDelTorneo(tournament, new Date(lastUpdate))} lastUpdate={lastUpdate} />
           {siguientePaso && <SiguientePasoDelAnotador paso={siguientePaso} />}
         </>
       ) : (

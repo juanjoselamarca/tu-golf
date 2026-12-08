@@ -7,13 +7,14 @@
 // Vercel publica el código): toda lectura la trata como «sin vínculo» para que el panel y la ficha sigan iguales.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { mismaFechaDeInicio, pestanasDelEvento, portadaCompartible, type EnEvento, type EventoDelEnVivo, type TorneoDeLaPortada } from '@/golf/torneo/dos-formatos'
+import { inscribeElComite, mismaFechaDeInicio, pestanasDelEvento, portadaCompartible, type EnEvento, type EventoDelEnVivo, type TorneoDeLaPortada } from '@/golf/torneo/dos-formatos'
 import { captureError } from '@/lib/error-tracking'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import { genTournamentSlug } from '@/lib/data/tournaments/createTournament'
 import type { EventoDeLaLista } from '@/golf/torneo/eventos-en-lista'
 import { esTablaAusente } from '@/lib/data/pg-errors'
+import { rutaDelEvento } from '@/golf/torneo/entrada-del-evento'
 import { ownedOrMemberFilter } from '@/lib/data/tournaments/access'
 
 export const TORNEO_DE_LA_PORTADA_SELECT =
@@ -162,6 +163,31 @@ export interface EventoDelEnVivoConTorneos extends EventoDelEnVivo {
 }
 
 /**
+ * /unirse de un torneo donde inscribe el comité (`inscribeElComite`): `null` = torneo suelto (se inscribe solo). Si no,
+ * adónde mandarlo: la portada del evento si es pública (`portadaCompartible`), o `null` (lectura caída o portada aún
+ * no pública: la pantalla lleva a la ficha del torneo). Sin poder leer, `sinLectura`: /unirse pide reintentar (el
+ * servidor tampoco inscribe sin saberlo).
+ */
+export interface ComiteQueInscribe {
+  /** La portada del evento si es pública; null si aún no lo es (o no se pudo leer). */
+  portada: string | null
+  /** No se pudo leer si el torneo es de un evento: /unirse pide reintentar (el servidor tampoco inscribe). */
+  sinLectura?: true
+}
+
+export async function comiteQueInscribe(supabase: SupabaseClient, torneoId: string): Promise<ComiteQueInscribe | null> {
+  let evento: EventoDosFormatos | null
+  try {
+    evento = await fetchEventoDelTorneo(supabase, torneoId)
+  } catch (err) {
+    void captureError(err, { context: 'torneo.unirse.evento-del-torneo', level: 'warning', meta: { torneo: torneoId } })
+    return inscribeElComite(null) ? { portada: null, sinLectura: true } : null
+  }
+  if (!inscribeElComite(evento !== null) || !evento) return null
+  return { portada: portadaCompartible(evento.primero, evento.segundo) ? rutaDelEvento(evento.slug) : null }
+}
+
+/**
  * El evento del torneo para su en vivo (cabecera oscura y pestañas), o `null` si no es parte de uno. Si no se puede
  * leer, `null` y se reporta: el en vivo sigue con su cabecera normal, nunca una pantalla de error por esto.
  */
@@ -174,6 +200,7 @@ export async function fetchEventoDelEnVivo(supabase: SupabaseClient, torneoId: s
       slug: evento.slug,
       torneos: [evento.primero, evento.segundo].map(t => ({ id: t.id, slug: t.slug, status: t.status })),
       nombre: evento.nombre,
+      portadaPublica: portadaCompartible(evento.primero, evento.segundo),
       cancha: canchaDelTorneo(torneo),
       fecha: torneo.date_start?.slice(0, 10) ?? null,
       pestanas: pestanasDelEvento(evento, torneoId),

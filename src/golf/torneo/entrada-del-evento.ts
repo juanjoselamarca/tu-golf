@@ -10,7 +10,7 @@
 
 import { botonAbierto } from './dos-formatos'
 import { tarjetaQueLeToca, tarjetasAnotablesDelEvento } from './tarjetas-anotables-del-evento'
-import { estadoDelTorneo, torneoAceptaScores, FINALIZADO_STATUSES, type EstadoDelTorneo } from '../tournament-live-status'
+import { estadoDelTorneo, torneoAceptaScores, torneoEnVivo, FINALIZADO_STATUSES, type EstadoDelTorneo } from '../tournament-live-status'
 
 /** Una pantalla del scorer que anota quien mira la portada (una tarjeta, o las de su salida), con su ruta. */
 export interface TarjetaQueAnotaEnElEvento {
@@ -38,17 +38,23 @@ export interface EntradaDelTorneo {
   estado: EstadoDelTorneo
   /** Iniciado y público (`torneoAceptaScores`): ya tiene tarjetas que anotar, aunque la fecha sea mañana. */
   iniciado: boolean
-  /** Antes o después del juego la tarjeta entera lleva a la ficha; null = en juego (lleva al en vivo) o borrador (cerrada). */
+  /** Antes del juego la tarjeta entera lleva a la ficha; null = en juego o terminado (lleva al en vivo) o borrador (cerrada). */
   ficha: string | null
   /** «Anotar <grupo>»: la acción principal de quien anota una tarjeta de este torneo. */
   anotar: AccionDeLaEntrada[]
   /** «Ver en vivo» con el torneo en juego: la tarjeta entera de la portada lleva ahí. */
   verEnVivo: AccionDeLaEntrada | null
+  /**
+   * «Ver resultado» con el torneo terminado: la tarjeta lleva al en vivo, que queda como la tabla final (y, en la copa,
+   * muestra el marcador final). Nunca junto a `verEnVivo`.
+   */
+  resultado: AccionDeLaEntrada | null
   /** «Panel de <torneo>», solo para quien puede abrir el panel (dueño o admin: `tournament.view`). */
   panel: AccionDeLaEntrada | null
 }
 
 export const ETIQUETA_VER_EN_VIVO = 'Ver en vivo'
+export const ETIQUETA_VER_RESULTADO = 'Ver resultado'
 /** «Panel de Padre-Hijo»: el nombre dice de qué torneo es (el link va bajo la tarjeta, no dentro). */
 export function etiquetaPanel(nombreDelTorneo: string): string {
   return `Panel de ${nombreDelTorneo.trim()}`
@@ -106,9 +112,12 @@ export function rutaPanelDelTorneo(slug: string, pestana?: string): string {
 }
 
 /**
- * Lo que la portada le ofrece a quien la mira en un torneo. Una tarjeta que anota manda sobre el estado de pantalla:
- * si la tarjeta sigue en curso, el anotador la encuentra aunque la fecha ya diga «Finalizado» (el servidor decide con
- * el status escrito, no con la fecha).
+ * Lo que la portada le ofrece a quien la mira en un torneo, con o sin sesión (el que no anota ve lo mismo que el
+ * anónimo). «En juego» es `torneoEnVivo`: basta con que esté iniciado, aunque la fecha diga mañana (la prueba en la
+ * mesa la víspera). Una tarjeta que anota manda sobre el estado de pantalla: si la tarjeta sigue en curso, el anotador
+ * la encuentra aunque la fecha ya diga «Finalizado» (el servidor decide con el status escrito, no con la fecha); con el
+ * torneo cerrado (status), no se ofrece anotar.
+ * Terminado, la tarjeta lleva al resultado (el en vivo final), no a la ficha de inscripción.
  */
 export function entradaDelTorneo(
   torneo: TorneoDeLaEntrada,
@@ -119,16 +128,20 @@ export function entradaDelTorneo(
 ): EntradaDelTorneo {
   const estado = estadoDelTorneo(torneo, ahora)
   const publico = botonAbierto(torneo)
+  // Las tarjetas de ESTE torneo que se pueden anotar (`tarjetasAnotablesDelEvento`, la regla canónica): con
+  // ?portada=1, una tarjeta que quedó «en curso» en un torneo ya cerrado no ofrece anotar, lleva al resultado.
   const anotar = userId
-    ? tarjetas.filter(t => t.torneoSlug === torneo.slug).map(t => ({ href: t.href, etiqueta: etiquetaAnotar(t.grupos) }))
+    ? tarjetasAnotablesDelEvento(tarjetas, [torneo]).map(t => ({ href: t.href, etiqueta: etiquetaAnotar(t.grupos) }))
     : []
-  const enJuego = publico && (estado === 'en_curso' || anotar.length > 0)
+  const enJuego = publico && (torneoEnVivo(torneo.status, torneo.date_start, torneo.date_end, ahora) || anotar.length > 0)
+  const terminado = publico && !enJuego && estado === 'finalizado'
   return {
     estado,
     iniciado: publico && torneoAceptaScores(torneo.status),
-    ficha: publico && !enJuego ? `/torneo/${torneo.slug}` : null,
+    ficha: publico && !enJuego && !terminado ? `/torneo/${torneo.slug}` : null,
     anotar,
     verEnVivo: enJuego ? { href: rutaEnVivoDelTorneo(torneo.slug), etiqueta: ETIQUETA_VER_EN_VIVO } : null,
+    resultado: terminado ? { href: rutaEnVivoDelTorneo(torneo.slug), etiqueta: ETIQUETA_VER_RESULTADO } : null,
     panel: userId && abreElPanel ? { href: rutaPanelDelTorneo(torneo.slug), etiqueta: etiquetaPanel(torneo.name) } : null,
   }
 }
@@ -213,9 +226,16 @@ export function avisoAlQueVinoAAnotar(
   vinoAAnotar: boolean,
   userId: string | null,
   tarjetas: ReadonlyArray<TarjetaQueAnotaEnElEvento>,
-  torneos: ReadonlyArray<{ nombre: string; entrada: Pick<EntradaDelTorneo, 'estado' | 'iniciado' | 'panel'> }>,
+  torneos: ReadonlyArray<{
+    nombre: string
+    slug: string
+    status: string | null
+    entrada: Pick<EntradaDelTorneo, 'estado' | 'iniciado' | 'panel'>
+  }>,
 ): AvisoAlQueVinoAAnotar {
-  if (!vinoAAnotar || userId == null || tarjetas.length > 0) return null
+  // Cuentan solo las tarjetas anotables (`tarjetasAnotablesDelEvento`): una que quedó «en curso» en un torneo cerrado
+  // no la saca del aviso (si no, ni «Anotar» ni aviso: el callejón de LB-29 otra vez).
+  if (!vinoAAnotar || userId == null || tarjetasAnotablesDelEvento(tarjetas, torneos).length > 0) return null
   if (torneos.some(t => t.entrada.panel != null)) return null
   const porIniciar = torneos.filter(t => !t.entrada.iniciado && (t.entrada.estado === 'por_jugar' || t.entrada.estado === 'borrador'))
   const enJuego = torneos.find(t => t.entrada.iniciado)?.nombre ?? null

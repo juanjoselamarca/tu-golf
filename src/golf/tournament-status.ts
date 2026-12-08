@@ -110,6 +110,18 @@ export function badgeDelTorneo(
 }
 
 /**
+ * Badge de un torneo en juego (`en_curso`: «En vivo» al jugador, «En curso» al organizador), para la pantalla que ya
+ * sabe que está en juego por su status (`torneoEnVivo`: iniciado aunque la fecha diga mañana, la víspera del evento)
+ * y no debe pintar «Por jugar» por la fecha. El mismo label y tono que `badgeDelTorneo` con estado `en_curso`.
+ */
+export function badgeEnJuego(
+  audience: StatusAudience = 'player',
+): { label: string; bg: string; fg: string; tone: StatusTone; estado: EstadoDelTorneo } {
+  const tone = TONO_DEL_ESTADO.en_curso
+  return { label: labelDelEstado('en_curso', 'in_progress', audience, 'lista', {}), ...TONE_VARS[tone], tone, estado: 'en_curso' }
+}
+
+/**
  * Badge del status ESCRITO, sin fechas. Solo para las pantallas operativas del
  * organizador (panel de jugadores y de scoring): ahí el badge tiene que coincidir con
  * lo que el servidor acepta (`torneoAceptaScores`) y con los botones de cerrar/reabrir.

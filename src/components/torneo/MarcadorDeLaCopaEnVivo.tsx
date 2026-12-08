@@ -20,7 +20,8 @@ const RESPUESTA_DEFINITIVA: ReadonlySet<ResultadoTorneoEnVivo['status']> = new S
  *  dos barras grises toda la jornada. Si después llega la copa, se pinta igual. */
 export const FALLOS_PASAJEROS_HASTA_SOLTAR = 3
 
-export function MarcadorDeLaCopaEnVivo({ slug }: { slug: string }) {
+/** `final`: la copa ya terminó (marcador final en la portada): se lee una vez, sin polling. */
+export function MarcadorDeLaCopaEnVivo({ slug, final = false }: { slug: string; final?: boolean }) {
   const [copa, setCopa] = useState<CopaEnVivo | null>(null)
   const [respondio, setRespondio] = useState(false)
   const pasajerosSeguidos = useRef(0)
@@ -30,7 +31,7 @@ export function MarcadorDeLaCopaEnVivo({ slug }: { slug: string }) {
     if (res.status === 'ok') setCopa(res.data.copa ?? null)
     pasajerosSeguidos.current = res.status === 'transient' ? pasajerosSeguidos.current + 1 : 0
     if (RESPUESTA_DEFINITIVA.has(res.status) || pasajerosSeguidos.current >= FALLOS_PASAJEROS_HASTA_SOLTAR) setRespondio(true)
-  }, { intervalMs: INTERVALO_TORNEO_S * 1000 })
+  }, { intervalMs: INTERVALO_TORNEO_S * 1000, enabled: !(final && respondio) })
   if (!respondio) {
     const hueco = { flex: 1, height: `${ALTO_TIRA_DE_LA_COPA_PX}px`, borderRadius: '14px', background: 'var(--surface-soft)' }
     return (

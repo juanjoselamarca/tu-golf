@@ -1,8 +1,21 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/torneo/ryder/en-vivo' }))
 vi.mock('@/hooks/useEntitlement', () => ({ useEntitlement: () => ({ allowed: true, loading: false, tier: 'pro', signedIn: true }) }))
+
+// El sondeo real, salvo que el test fije lo que devuelve (`sondeo.tournament`): así se simula que el comité cerró.
+const sondeo = vi.hoisted(() => ({ tournament: null as Record<string, unknown> | null }))
+vi.mock('./use-live-scores', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./use-live-scores')>()
+  return {
+    ...real,
+    useTorneoEnVivo: (...args: Parameters<typeof real.useTorneoEnVivo>) => {
+      const r = real.useTorneoEnVivo(...args)
+      return sondeo.tournament ? { ...r, data: { ...r.data, tournament: { ...r.data.tournament, ...sondeo.tournament } } } : r
+    },
+  }
+})
 
 import LiveView, { type LiveViewProps } from './LiveView'
 
@@ -13,6 +26,8 @@ const tournament = {
 
 const evento = {
   nombre: 'LB Open 2026',
+  slug: 'lb-open-2026',
+  portadaPublica: true,
   cancha: 'C.G. Los Leones - Los Leones (VARONES)',
   fecha: '2026-12-10',
   pestanas: [
@@ -34,6 +49,29 @@ describe('/en-vivo de un torneo de evento (diseño v26)', () => {
     expect(screen.queryByRole('button', { name: 'TV mode' })).toBeNull()
   })
 
+  it('el sello y el nombre vuelven a la portada; compartir es un ícono de 44 px con el link de la portada', () => {
+    render(<LiveView tournament={tournament} players={[]} categories={[]} groups={[]} evento={evento} />)
+    expect(screen.getByTestId('cabecera-del-evento-portada').getAttribute('href')).toBe('/evento/lb-open-2026')
+    const compartir = screen.getByTestId('cabecera-del-evento-compartir')
+    expect(compartir.getAttribute('aria-label')).toBe('Compartir')
+    expect(compartir.style.width).toBe('44px')
+    expect(compartir.style.height).toBe('44px')
+    expect(compartir.querySelector('svg')).toBeTruthy()
+    fireEvent.click(compartir)
+    const abrir = vi.spyOn(window, 'open').mockReturnValue({} as Window)
+    fireEvent.click(screen.getByRole('button', { name: 'WhatsApp' }))
+    const url = decodeURIComponent(String(abrir.mock.calls[0]?.[0]))
+    abrir.mockRestore()
+    expect(url).toContain('Sigue el LB Open 2026 en vivo en Golfers+.')
+    expect(url).toContain('/evento/lb-open-2026')
+  })
+
+  it('con la portada aún no pública (un torneo en borrador): sin vuelta a una portada que daría 404', () => {
+    render(<LiveView tournament={tournament} players={[]} categories={[]} groups={[]} evento={{ ...evento, portadaPublica: false }} />)
+    expect(screen.queryByTestId('cabecera-del-evento-portada')).toBeNull()
+    expect(screen.getByTestId('cabecera-del-evento-compartir')).toBeTruthy()
+  })
+
   it('el anotador ve su siguiente tarjeta bajo la cabecera, como acción principal', () => {
     const paso = { tipo: 'anotar' as const, href: '/ronda-libre/PH3/score-grupo', etiqueta: 'Anotar P3 y P4' }
     render(<LiveView tournament={tournament} players={[]} categories={[]} groups={[]} evento={evento} siguientePaso={paso} />)
@@ -46,6 +84,38 @@ describe('/en-vivo de un torneo de evento (diseño v26)', () => {
     const paso = { tipo: 'volver' as const, href: '/evento/lb-open', etiqueta: 'Volver al evento' }
     render(<LiveView tournament={tournament} players={[]} categories={[]} groups={[]} siguientePaso={paso} />)
     expect(screen.queryByTestId('en-vivo-siguiente-paso')).toBeNull()
+  })
+
+  it('torneo cerrado: la cabecera dice «Finalizado» (pastilla neutra), sin «EN VIVO» ni frescura', () => {
+    const cerrado = { ...tournament, status: 'closed', live: false, date_start: '2026-12-10', date_end: null } as unknown as LiveViewProps['tournament']
+    render(<LiveView tournament={cerrado} players={[]} categories={[]} groups={[]} evento={evento} />)
+    expect(screen.getByTestId('cabecera-del-evento-terminado').textContent).toBe('Finalizado')
+    expect(screen.getByTestId('cabecera-del-evento').textContent).not.toContain('EN VIVO')
+  })
+
+  it('jugado y sin cerrar (fecha pasada): «Resultados provisorios», el label de la ficha', () => {
+    const porCerrar = { ...tournament, status: 'in_progress', live: false, date_start: '2026-01-10', date_end: null } as unknown as LiveViewProps['tournament']
+    render(<LiveView tournament={porCerrar} players={[]} categories={[]} groups={[]} evento={evento} />)
+    expect(screen.getByTestId('cabecera-del-evento-terminado').textContent).toBe('Resultados provisorios')
+  })
+
+  it('abierto en vivo y el comité cierra: el sondeo trae closed y la cabecera pasa a «Finalizado», sin «EN VIVO»', () => {
+    const vivo = { ...tournament, status: 'in_progress', live: true, date_start: '2026-12-10', date_end: null } as unknown as LiveViewProps['tournament']
+    try {
+      sondeo.tournament = { status: 'closed', live: false }
+      render(<LiveView tournament={vivo} players={[]} categories={[]} groups={[]} evento={evento} />)
+      expect(screen.getByTestId('cabecera-del-evento-terminado').textContent).toBe('Finalizado')
+      expect(screen.getByTestId('cabecera-del-evento').textContent).not.toContain('EN VIVO')
+    } finally {
+      sondeo.tournament = null
+    }
+  })
+
+  it('en vivo: «EN VIVO» y sin pastilla de terminado', () => {
+    const vivo = { ...tournament, status: 'in_progress', live: true, date_start: '2026-12-10', date_end: null } as unknown as LiveViewProps['tournament']
+    render(<LiveView tournament={vivo} players={[]} categories={[]} groups={[]} evento={evento} />)
+    expect(screen.getByTestId('cabecera-del-evento').textContent).toContain('EN VIVO')
+    expect(screen.queryByTestId('cabecera-del-evento-terminado')).toBeNull()
   })
 
   it('sin evento: el en vivo de siempre (tarjeta del torneo y Modo TV)', () => {

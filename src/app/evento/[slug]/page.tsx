@@ -21,6 +21,8 @@ import {
   destinoDirectoDelAnotador, PARAMETRO_VER_PORTADA, PARAMETRO_VINO_A_ANOTAR,
 } from '@/golf/torneo/entrada-del-evento'
 import { PortadaDosFormatos, type QuienMira } from '@/components/torneo/PortadaDosFormatos'
+import { nombreEnElEvento } from '@/golf/torneo/dos-formatos'
+import { SITE_URL } from '@/lib/site-url'
 
 export const dynamic = 'force-dynamic'
 
@@ -29,18 +31,32 @@ const portadaDe = cache(async (slug: string) => {
   return fetchPortadaPorSlug(supabase, slug)
 })
 
+function metadataBaseDe(url: string): { metadataBase?: URL } {
+  try {
+    return { metadataBase: new URL(url) }
+  } catch {
+    return {}
+  }
+}
+
 export async function generateMetadata(props: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await props.params
   const evento = await portadaDe(slug).catch(() => null)
   if (!evento) return { title: 'Golfers+' }
   // Lo lee quien recibe el link por WhatsApp (familia, amigos): a qué entra, no «inscríbete» (inscribe el comité).
-  const descripcion = `${evento.primero.name} y ${evento.segundo.name}. Sigue el marcador en vivo.`
+  // Los nombres cortos de la portada («Ryder y Padre-Hijo»), no los largos con el nombre del evento repetido.
+  const corto = (t: typeof evento.primero) => nombreEnElEvento(t.name, evento.nombre, t.lados)
+  const descripcion = `${corto(evento.primero)} y ${corto(evento.segundo)}. Sigue el marcador en vivo.`
   const title = `${evento.nombre} — Golfers+`
   return {
+    // URL absoluta de la imagen (opengraph-image) en la vista previa de WhatsApp, también fuera de Vercel. Un
+    // SITE_URL mal escrito no tumba la portada: sin base, Next usa la del despliegue.
+    ...metadataBaseDe(SITE_URL),
     title,
     description: descripcion,
     openGraph: { title, description: descripcion, siteName: 'Golfers+', locale: 'es_CL', type: 'website' },
-    twitter: { card: 'summary', title, description: descripcion },
+    // La imagen la ponen opengraph-image / twitter-image (1200×630): tarjeta grande en WhatsApp y redes.
+    twitter: { card: 'summary_large_image', title, description: descripcion },
   }
 }
 

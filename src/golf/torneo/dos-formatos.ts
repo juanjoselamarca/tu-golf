@@ -189,6 +189,13 @@ export function pestanasDelEvento(
 /** Lo que el en vivo de un torneo muestra de su evento: cabecera y pestañas (diseño v26 · 10 y 11). */
 export interface EventoDelEnVivo {
   nombre: string
+  /** Slug del evento: la vuelta a la portada y lo que se comparte. */
+  slug: string
+  /**
+   * La portada se abre para cualquiera (los dos torneos públicos: `portadaCompartible`). Si no, el en vivo no enlaza
+   * ni comparte una portada que al anónimo le daría 404: comparte el torneo que se mira.
+   */
+  portadaPublica: boolean
   /** Nombre de la cancha tal como viene (la vista lo acorta), o null. */
   cancha: string | null
   /** YYYY-MM-DD del torneo que se mira, o null. */

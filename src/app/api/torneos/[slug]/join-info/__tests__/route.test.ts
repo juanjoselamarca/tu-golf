@@ -24,6 +24,10 @@ vi.mock('@/lib/data/tournaments/enrollPlayer', () => ({ tournamentCapacity }))
 const getTees = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []))
 vi.mock('@/lib/data/course-tees', () => ({ getTeesElegiblesDelTorneo: getTees }))
 
+// ¿Inscribe el comité? Por defecto, torneo suelto (null); los tests del evento lo cambian.
+const comiteQueInscribe = vi.hoisted(() => vi.fn(async (): Promise<{ portada: string | null } | null> => null))
+vi.mock('@/lib/data/torneos-dos-formatos', () => ({ comiteQueInscribe }))
+
 import { GET } from '../route'
 
 const params = { params: Promise.resolve({ slug: 'copa' }) }
@@ -43,6 +47,7 @@ describe('GET /api/torneos/[slug]/join-info sin sesión', () => {
       alreadyRegistered: false,
       authenticated: false,
       capacity: { full: false, maxPlayers: 24, approved: 3 },
+      comite: null,
     })
     expect(tournamentCapacity).toHaveBeenCalledWith({ admin: true }, 't1')
     expect(joinFlow.fetchJoinInfo).not.toHaveBeenCalled()
@@ -61,7 +66,7 @@ describe('GET /api/torneos/[slug]/join-info sin sesión', () => {
     const res = await GET(req(), params)
     user = null
     expect(await res.json()).toEqual({
-      tournament: TORNEO, profile: { id: 'u1' }, alreadyRegistered: true, authenticated: true, esOrganizador: false,
+      tournament: TORNEO, profile: { id: 'u1' }, alreadyRegistered: true, authenticated: true, esOrganizador: false, comite: null,
     })
     expect(tournamentCapacity).not.toHaveBeenCalled()
   })
@@ -111,5 +116,22 @@ describe('GET join-info sin sesión · tees de la cancha', () => {
     expect(res.status).toBe(200)
     expect(await res.json()).toMatchObject({ courseTees: [], teesNoLeidos: true })
     expect(captureError).toHaveBeenCalledWith({ code: '57014' }, expect.objectContaining({ context: 'join-info.tees' }))
+  })
+})
+
+// Tanda 1 LB Open: en un torneo de evento inscribe el comité; join-info lo dice para que /unirse no ofrezca inscribirse.
+describe('GET join-info · torneo de un evento', () => {
+  it.each([null, { id: 'u1' }])('trae `comite` con la portada, con y sin sesión (user=%o)', async (quien) => {
+    user = quien
+    comiteQueInscribe.mockResolvedValueOnce({ portada: '/evento/lb-open' })
+    if (quien) joinFlow.fetchJoinInfo.mockResolvedValueOnce({ tournament: TORNEO, profile: { id: 'u1' }, alreadyRegistered: false })
+    else {
+      joinFlow.fetchJoinInfoPublica.mockResolvedValueOnce(TORNEO)
+      tournamentCapacity.mockResolvedValueOnce({ full: false, maxPlayers: null, approved: 0 })
+    }
+    const res = await GET(req(), params)
+    user = null
+    expect((await res.json()).comite).toEqual({ portada: '/evento/lb-open' })
+    expect(comiteQueInscribe).toHaveBeenLastCalledWith({ admin: true }, 't1')
   })
 })

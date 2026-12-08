@@ -69,3 +69,57 @@ describe('/torneo/[slug]/unirse · organizador en su borrador', () => {
     expect(screen.getByRole('button', { name: 'Volver a revisar' })).toBeTruthy()
   })
 })
+
+// Tanda 1 LB Open: en un torneo de evento inscribe el comité. /unirse no ofrece inscribirse (antes inscribía igual).
+describe('/torneo/[slug]/unirse · torneo de un evento (inscribe el comité)', () => {
+  const ABIERTO = { id: 't1', name: 'Ryder', slug: 'copa', status: 'open', organizer_id: 'o1', format: 'match_play', date_start: '2099-12-10' }
+
+  it.each([false, true])('«Te inscribe el comité» y «Ver el evento» a la portada, sin formulario ni «Inscribirme» (sesión=%s)', (sesion) => {
+    estado.actual = { ...BASE, tournament: ABIERTO, authenticated: sesion, profile: sesion ? { name: 'Ana', indice: 12.3 } : null, comite: { portada: '/evento/lb-open' } }
+    render(<UnirsePage />)
+    expect(screen.getByText('Te inscribe el comité')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Ver el evento' }).getAttribute('href')).toBe('/evento/lb-open')
+    expect(screen.queryByRole('button', { name: 'Inscribirme' })).toBeNull()
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+
+  it('el título es el torneo (no «Inscribirse al torneo»), una sola vez; «← Volver al torneo» de 44 px', () => {
+    estado.actual = { ...BASE, tournament: ABIERTO, comite: { portada: '/evento/lb-open' } }
+    render(<UnirsePage />)
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Ryder')
+    expect(screen.getAllByText('Ryder')).toHaveLength(1)
+    expect(screen.queryByText('Inscribirse al torneo')).toBeNull()
+    const volver = screen.getByRole('link', { name: /Volver al torneo/ }) as HTMLElement
+    expect(volver.style.minHeight).toBe('44px')
+    expect(volver.style.minWidth).toBe('44px')
+  })
+
+  it('sin poder leer si inscribe el comité: «No pudimos cargar…» con Reintentar, nunca «Te inscribe el comité»', () => {
+    reintentarCarga.mockClear()
+    estado.actual = { ...BASE, tournament: ABIERTO, comite: { portada: null, sinLectura: true } }
+    render(<UnirsePage />)
+    expect(screen.queryByText('Te inscribe el comité')).toBeNull()
+    expect(screen.getByText('No pudimos cargar la inscripción')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    expect(reintentarCarga).toHaveBeenCalledTimes(1)
+  })
+
+  it('con la portada aún no pública: «Ver el torneo» a su ficha', () => {
+    estado.actual = { ...BASE, tournament: ABIERTO, comite: { portada: null } }
+    render(<UnirsePage />)
+    expect(screen.getByRole('link', { name: 'Ver el torneo' }).getAttribute('href')).toBe('/torneo/copa')
+  })
+
+  it('ya inscrito por el comité: «Ya estás inscrito» (lo más útil para él)', () => {
+    estado.actual = { ...BASE, tournament: ABIERTO, authenticated: true, profile: { name: 'Ana', indice: 12.3 }, alreadyRegistered: true, comite: { portada: '/evento/lb-open' } }
+    render(<UnirsePage />)
+    expect(screen.getByText('Ya estás inscrito en este torneo')).toBeTruthy()
+    expect(screen.queryByText('Te inscribe el comité')).toBeNull()
+  })
+
+  it('torneo suelto (comite null): el formulario de siempre', () => {
+    estado.actual = { ...BASE, tournament: ABIERTO, authenticated: true, profile: { name: 'Ana', indice: 12.3 }, comite: null }
+    render(<UnirsePage />)
+    expect(screen.getByRole('button', { name: 'Inscribirme' })).toBeTruthy()
+  })
+})

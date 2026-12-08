@@ -1,7 +1,8 @@
 // Portada del evento de dos torneos (/evento/[slug]): cabecera con foto, sello, nombre, cancha y día; un botón por torneo,
 // en el orden guardado (arriba el que se juega primero). Antes y después del juego cada botón lleva a la ficha normal
 // /torneo/[slug]; con el torneo en juego, la tarjeta muestra las acciones de quien mira (`entradaDelTorneo`):
-// «Anotar <grupo>» al anotador, «Ver en vivo» a todos y «Panel de <torneo>» al organizador.
+// «Anotar <grupo>» al anotador, «Ver en vivo» a todos y «Panel de <torneo>» al organizador. Terminado, lleva al
+// resultado y la copa muestra su marcador final.
 // Primera pantalla del jugador que abre el link de WhatsApp: una mano, al sol, modo claro y oscuro por tokens.
 
 import Link from 'next/link'
@@ -10,21 +11,21 @@ import { ChevronRight } from '@/components/icons'
 import { buttonClassName, FOCO_VISIBLE } from '@/components/ui/button-classes'
 import { formatDate } from '@/lib/format'
 import { loginUrl } from '@/lib/auth/login-url'
-import { SITE_URL } from '@/lib/site-url'
 import { ShareButton } from '@/components/share/ShareButton'
-import { badgeDelTorneo } from '@/golf/tournament-status'
-import { bajadaDelTorneo, mismaFechaDeInicio, nombreEnElEvento } from '@/golf/torneo/dos-formatos'
+import { badgeDelTorneo, badgeEnJuego } from '@/golf/tournament-status'
+import { bajadaDelTorneo, nombreEnElEvento } from '@/golf/torneo/dos-formatos'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
-import { cleanCourseName } from '@/components/course-selector/nombre-cancha'
+import { lineaDelEvento, textoDeLaLinea } from '@/lib/torneo/linea-del-evento'
 import { SelloDelEvento } from '@/components/torneo/CabeceraDelEvento'
+import { payloadParaSeguirElEvento } from '@/lib/torneo/compartir-el-evento'
 import { StatusChip } from '@/components/torneo/TorneoHeader'
 import { MarcadorDeLaCopaEnVivo } from '@/components/torneo/MarcadorDeLaCopaEnVivo'
 import {
-  avisoAlQueVinoAAnotar, entradaDelTorneo, ofrecerEntrarParaAnotar, rutaDelEvento, rutaParaEntrarAAnotar, textoParaSeguirElEvento,
+  avisoAlQueVinoAAnotar, entradaDelTorneo, ofrecerEntrarParaAnotar, rutaDelEvento, rutaParaEntrarAAnotar,
   type AccionDeLaEntrada, type EntradaDelTorneo, type TarjetaQueAnotaEnElEvento,
 } from '@/golf/torneo/entrada-del-evento'
-import { canchaDelTorneo, type EventoDosFormatos, type TorneoDelEvento } from '@/lib/data/torneos-dos-formatos'
+import type { EventoDosFormatos, TorneoDelEvento } from '@/lib/data/torneos-dos-formatos'
 
 /** Quién abre la portada. `userId` null = sin sesión. */
 export interface QuienMira {
@@ -110,10 +111,13 @@ interface DelEvento {
 /** En el evento inscribe el comité: un torneo por jugar dice «Por jugar», nunca «Inscripciones abiertas». */
 const OPCIONES_DEL_EVENTO = { inscribeElComite: true } as const
 
-function ContenidoDelBoton({ torneo, ahora, abierto, conFecha, conFlecha, delEvento }: {
+function ContenidoDelBoton({ torneo, ahora, abierto, conFecha, conFlecha, delEvento, enVivo = false }: {
   torneo: TorneoDelEvento; ahora: Date; abierto: boolean; conFecha: boolean; conFlecha: boolean; delEvento: DelEvento
+  /** En juego por su status (`entrada.verEnVivo`): iniciado la víspera, la fecha no lo deja en «Por jugar» ni con hora. */
+  enVivo?: boolean
 }) {
-  const badge = badgeDelTorneo(torneo, ahora, 'player', 'lista', OPCIONES_DEL_EVENTO)
+  const porFecha = badgeDelTorneo(torneo, ahora, 'player', 'lista', OPCIONES_DEL_EVENTO)
+  const badge = enVivo && porFecha.estado === 'por_jugar' ? badgeEnJuego('player') : porFecha
   const salida = horaDeSalidaEnChile(delEvento.salidas[torneo.id])
   // Por jugar con hora de salida: la hora a la derecha en vez de la pastilla (diseño v26 · 1). Sin hora, «Por jugar».
   const horaALaDerecha = abierto && badge.estado === 'por_jugar' && !!salida
@@ -148,28 +152,29 @@ function ContenidoDelBoton({ torneo, ahora, abierto, conFecha, conFlecha, delEve
 }
 
 /**
- * Torneo en juego (o con una tarjeta que anota quien mira): la tarjeta entera lleva al en vivo, con su chevron y, en la
- * copa, el marcador al día (diseño v26 · 1). «Anotar <grupo>» va bajo la tarjeta, fuera del enlace.
+ * Torneo en juego (o con una tarjeta que anota quien mira) o terminado: la tarjeta entera lleva al en vivo (en juego) o
+ * al resultado (terminado), con su chevron y, en la copa, el marcador al día o el final (diseño v26 · 1). «Anotar
+ * <grupo>» va bajo la tarjeta, fuera del enlace.
  */
-function TorneoEnJuego({ torneo, ahora, conFecha, entrada, verEnVivo, delEvento }: {
+function TorneoConMarcador({ torneo, ahora, conFecha, entrada, accion, final, delEvento }: {
   torneo: TorneoDelEvento; ahora: Date; conFecha: boolean; entrada: EntradaDelTorneo
-  verEnVivo: AccionDeLaEntrada; delEvento: DelEvento
+  accion: AccionDeLaEntrada; final: boolean; delEvento: DelEvento
 }) {
   return (
-    <section aria-label={torneo.name} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }} data-testid="portada-torneo-en-juego">
+    <section aria-label={torneo.name} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }} data-testid={final ? 'portada-torneo-terminado' : 'portada-torneo-en-juego'}>
       <Link
-        href={verEnVivo.href}
+        href={accion.href}
         className={FOCO_VISIBLE}
         style={{ ...boton, flexDirection: 'column', alignItems: 'stretch', gap: '16px' }}
-        data-testid="portada-en-vivo"
+        data-testid={final ? 'portada-resultado' : 'portada-en-vivo'}
       >
         <span style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <ContenidoDelBoton torneo={torneo} ahora={ahora} abierto conFecha={conFecha} conFlecha delEvento={delEvento} />
+          <ContenidoDelBoton torneo={torneo} ahora={ahora} abierto conFecha={conFecha} conFlecha delEvento={delEvento} enVivo={!!entrada.verEnVivo && !final} />
         </span>
-        {/* Copa (Ryder) en juego: el marcador al día de los dos equipos. */}
-        {isMatchPlayFormat(torneo.formato_juego) && <MarcadorDeLaCopaEnVivo slug={torneo.slug} />}
+        {/* Copa (Ryder): el marcador de los dos equipos, al día en juego y el final al terminar. */}
+        {isMatchPlayFormat(torneo.formato_juego) && <MarcadorDeLaCopaEnVivo slug={torneo.slug} final={final} />}
         {/* Adónde lleva, para el lector de pantalla (a la vista lo dicen la pastilla y el chevron). */}
-        <span className="sr-only">{verEnVivo.etiqueta}</span>
+        <span className="sr-only">{accion.etiqueta}</span>
       </Link>
       {entrada.anotar.map(a => (
         <Link key={a.href} href={a.href} className={buttonClassName({ variant: 'commit', size: 'lg', fullWidth: true })} data-testid="portada-anotar">
@@ -182,20 +187,19 @@ function TorneoEnJuego({ torneo, ahora, conFecha, entrada, verEnVivo, delEvento 
 
 export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION, salidas = {} }: Props) {
   const delEvento: DelEvento = { nombre: evento.nombre, salidas }
-  // Fechas distintas (el selector permite «Otras fechas»): la cabecera no afirma una sola; cada botón lleva la suya.
-  const mismaFecha = mismaFechaDeInicio(evento.primero.date_start, evento.segundo.date_start)
-  const fecha = mismaFecha && evento.primero.date_start ? formatDate(evento.primero.date_start, 'dia-semana') : null
-  // «C.G. Los Leones - Los Leones (VARONES)» → «Los Leones» (la limpieza del selector de canchas).
-  const nombreCancha = canchaDelTorneo(evento.primero)
-  const cancha = nombreCancha ? cleanCourseName(nombreCancha).displayName : null
-  const datos = [cancha, fecha].filter(Boolean).join(' · ')
-  const torneos = [evento.primero, evento.segundo].map(torneo => ({
-    torneo,
-    entrada: entradaDelTorneo(torneo, ahora, quien.userId, quien.tarjetas, quien.paneles?.includes(torneo.id) ?? false),
-  }))
+  // «Los Leones · jueves 10 dic». Fechas distintas (el selector permite «Otras fechas»): la cabecera no afirma una sola;
+  // cada botón lleva la suya.
+  const linea = lineaDelEvento(evento)
+  const mismaFecha = linea.mismaFecha
+  const datos = textoDeLaLinea(linea)
+  const torneos = [evento.primero, evento.segundo].map(torneo => {
+    const entrada = entradaDelTorneo(torneo, ahora, quien.userId, quien.tarjetas, quien.paneles?.includes(torneo.id) ?? false)
+    // En juego → al en vivo; terminado → al resultado. Ninguno → ficha o cerrada.
+    return { torneo, entrada, accion: entrada.verEnVivo ?? entrada.resultado }
+  })
   const aviso = quien.sinLecturaDeTarjetas
     ? null
-    : avisoAlQueVinoAAnotar(quien.vinoAAnotar === true, quien.userId, quien.tarjetas, torneos.map(t => ({ nombre: nombreEnElEvento(t.torneo.name, evento.nombre, t.torneo.lados), entrada: t.entrada })))
+    : avisoAlQueVinoAAnotar(quien.vinoAAnotar === true, quien.userId, quien.tarjetas, torneos.map(t => ({ nombre: nombreEnElEvento(t.torneo.name, evento.nombre, t.torneo.lados), slug: t.torneo.slug, status: t.torneo.status, entrada: t.entrada })))
 
   return (
     <main style={{ minHeight: '100dvh', background: 'var(--bg)', color: 'var(--text)' }}>
@@ -263,10 +267,13 @@ export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION, salidas 
         )}
 
         <nav aria-label="Torneos del evento" style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '24px' }}>
-          {torneos.map(({ torneo, entrada }) => (
+          {torneos.map(({ torneo, entrada, accion }) => (
             <div key={torneo.id} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-              {entrada.verEnVivo ? (
-                <TorneoEnJuego torneo={torneo} ahora={ahora} conFecha={!mismaFecha} entrada={entrada} verEnVivo={entrada.verEnVivo} delEvento={delEvento} />
+              {accion ? (
+                <TorneoConMarcador
+                  torneo={torneo} ahora={ahora} conFecha={!mismaFecha} entrada={entrada} delEvento={delEvento}
+                  accion={accion} final={!entrada.verEnVivo}
+                />
               ) : entrada.ficha ? (
                 <Link href={entrada.ficha} className={FOCO_VISIBLE} style={boton} data-testid="portada-boton">
                   <ContenidoDelBoton torneo={torneo} ahora={ahora} abierto conFecha={!mismaFecha} conFlecha delEvento={delEvento} />
@@ -294,7 +301,7 @@ export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION, salidas 
         {/* Compartir con todos (diseño v26 · 1): el jugador se lo manda a sus amigos por WhatsApp. */}
         <div style={{ marginTop: '24px' }} data-testid="portada-compartir">
           <ShareButton
-            payload={{ title: evento.nombre, text: textoParaSeguirElEvento(evento.nombre), url: `${SITE_URL}${rutaDelEvento(evento.slug)}` }}
+            payload={payloadParaSeguirElEvento(evento)}
             label={COPY_COMPARTIR_EVENTO}
             variant="nav"
             size="lg"

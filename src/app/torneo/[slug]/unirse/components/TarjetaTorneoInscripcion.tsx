@@ -1,4 +1,5 @@
-import { PersonStanding, Flag, Calendar } from '@/components/icons'
+import { Flag, Calendar } from '@/components/icons'
+import { cleanCourseName } from '@/components/course-selector/nombre-cancha'
 import type { JoinInfoTournament } from '@/lib/data/tournaments/joinFlow'
 import { formatLabel } from '@/golf/core/rules'
 import { resolveFormatoJuego } from '@/golf/formats'
@@ -15,7 +16,12 @@ function formatDate(dateStr: string) {
 }
 
 /** Ficha del torneo al que el jugador se está inscribiendo: nombre, cancha, fecha y formato. */
-export function TarjetaTorneoInscripcion({ tournament }: { tournament: JoinInfoTournament }) {
+export function TarjetaTorneoInscripcion({ tournament, conNombre = true }: {
+  tournament: JoinInfoTournament
+  /** false si el nombre ya es el título de la página (torneo donde inscribe el comité). */
+  conNombre?: boolean
+}) {
+  const cancha = tournament.courses?.nombre || tournament.course_name
   return (
     <div
       style={{
@@ -29,16 +35,19 @@ export function TarjetaTorneoInscripcion({ tournament }: { tournament: JoinInfoT
       <div style={{ fontSize: '11px', color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '12px' }}>
         Torneo
       </div>
-      <div style={{ fontFamily: '"Playfair Display", serif', fontSize: '20px', color: 'var(--text)', fontWeight: 700, marginBottom: '16px' }}>
-        {tournament.name}
-      </div>
+      {conNombre && (
+        <div style={{ fontFamily: '"Playfair Display", serif', fontSize: '20px', color: 'var(--text)', fontWeight: 700, marginBottom: '16px' }}>
+          {tournament.name}
+        </div>
+      )}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-        {(tournament.courses?.nombre || tournament.course_name) && (
+        {cancha && (
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Flag size={14} strokeWidth={1.5} style={{ display: 'inline', verticalAlign: 'middle' }} />
             <span style={{ fontSize: '14px', color: 'var(--text-2)' }}>
-              {tournament.courses?.nombre || tournament.course_name}
+              {/* «C.G. Los Leones - Los Leones (VARONES)» → «Los Leones» (la limpieza del selector de canchas). */}
+              {cleanCourseName(cancha).displayName}
               {tournament.courses?.ciudad && `, ${tournament.courses.ciudad}`}
             </span>
           </div>
@@ -50,8 +59,8 @@ export function TarjetaTorneoInscripcion({ tournament }: { tournament: JoinInfoT
           </div>
         )}
         {(tournament.formato_juego || tournament.format) && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <PersonStanding size={14} strokeWidth={1.5} style={{ display: 'inline', verticalAlign: 'middle' }} />
+          // Sin ícono (la figura caminando no decía nada del formato): alineado con el texto de las líneas de arriba.
+          <div style={{ paddingLeft: '22px' }}>
             <span style={{ fontSize: '14px', color: 'var(--text-2)' }}>{formatLabel(resolveFormatoJuego(tournament))}</span>
           </div>
         )}
