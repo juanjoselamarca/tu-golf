@@ -12,6 +12,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { createClient } from '@/lib/supabase'
 import type { User } from '@supabase/supabase-js'
 import { clearAllScorerGrupoSnapshots } from '@/lib/ronda/score-storage'
+import { esFalloTransitorioDeAuth } from '@/lib/auth/fallo-transitorio-auth'
 
 interface AuthState {
   user: User | null
@@ -53,11 +54,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           .then(({ data: profile }) => setIsAdmin(profile?.role === 'admin'))
       }
       // Background validation — refreshes token if needed
-      supabase.auth.getUser().then(({ data }) => {
+      supabase.auth.getUser().then(({ data, error }) => {
         if (data.user) {
           setUser(data.user)
-        } else if (session?.user) {
-          // Session existed locally but server says invalid — force logout
+        } else if (session?.user && !esFalloTransitorioDeAuth(error)) {
+          // Session existed locally but server says invalid — force logout. Sin señal (o Auth caído) NO es eso:
+          // getUser() devuelve user null con un error de red, y bajar al usuario acá dejaba «Entrar» en el menú hasta
+          // recargar, con la sesión intacta (simulación LB Open 8-dic: el anotador abrió el scorer sin señal).
           setUser(null)
           setIsAdmin(false)
         }
