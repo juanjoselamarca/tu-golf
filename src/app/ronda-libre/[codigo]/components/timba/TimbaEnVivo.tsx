@@ -6,7 +6,7 @@ import { nombresCortos } from '@/golf/ronda-libre/tabla-del-juego'
 import { armarResultadoDeLaTimba, textoParaCompartirLaTimba } from '@/golf/ronda-libre/resultado-de-la-timba'
 import { useShare } from '@/components/share/useShare'
 import type { EstadoDelJuego } from '../../hooks/useJuegoDeLaTimba'
-import { ALTO_NAVBAR_PX } from '@/lib/constants'
+import { navbarHeight } from '@/lib/navbar-height'
 import { enElOrden } from '@/lib/ronda/orden-jugadores'
 import { PestanasDeLaTimba, PANEL_DE_PESTANA, type PestanaDeLaTimba } from './PestanasDeLaTimba'
 import { PanelDelJuego } from './PanelDelJuego'
@@ -91,7 +91,7 @@ export function TimbaEnVivo(props: {
     if (!montado.current) { montado.current = true; return }
     const el = inicio.current
     if (!el || typeof window === 'undefined') return
-    window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - ALTO_NAVBAR_PX - 8) })
+    window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - navbarHeight() - 8) })
   }, [hoyoAHoyo])
   const nombres = useMemo(() => Object.fromEntries(jugadores.map(j => [j.id, j.nombre])), [jugadores])
   // La tarjeta en el orden del juego, igual que la pestaña Juego y el scorer (decisión de Juanjo, 17-nov). `/live`
@@ -144,7 +144,7 @@ export function TimbaEnVivo(props: {
         {pestana === 'juego' ? (
           <PanelDelJuego
             juego={juego} nombres={nombres} hoyoActual={null} onReintentar={onReintentar}
-            encabezadoFijoEn={`${ALTO_NAVBAR_PX}px`} hoyoAHoyoAbierto={resultado != null}
+            encabezadoFijoEn="var(--navbar-height)" hoyoAHoyoAbierto={resultado != null}
           />
         ) : (
           <TarjetaDeGolpes jugadores={jugadoresEnOrden} hoyos={hoyos} />

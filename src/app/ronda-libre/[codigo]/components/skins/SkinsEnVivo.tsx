@@ -8,7 +8,7 @@ import {
   armarResultadoDelSkins, textoDelNeto, textoDelPozoSinLiquidar, textoParaCompartirElSkins, type ResultadoDelSkins, type TablaDelSkins,
 } from '@/golf/ronda-libre/tabla-del-skins'
 import { useShare } from '@/components/share/useShare'
-import { ALTO_NAVBAR_PX } from '@/lib/constants'
+import { navbarHeight } from '@/lib/navbar-height'
 import { formatPesos } from '@/lib/format'
 import { enElOrden } from '@/lib/ronda/orden-jugadores'
 import type { EstadoDelJuego } from '../../hooks/useJuegoDeLaTimba'
@@ -59,7 +59,7 @@ export function SkinsEnVivo(props: {
     if (!montado.current) { montado.current = true; return }
     const el = inicio.current
     if (!el || typeof window === 'undefined') return
-    window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - ALTO_NAVBAR_PX - 8) })
+    window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - navbarHeight() - 8) })
   }, [hoyoAHoyo])
 
   const enOrden = useMemo(

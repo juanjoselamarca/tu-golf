@@ -12,7 +12,7 @@ export function CoachShell({ children }: { children: React.ReactNode }) {
         borderBottom: '1px solid rgba(196,153,42,0.15)',
         padding: '14px 20px',
         display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-        position: 'sticky', top: 0, zIndex: 40,
+        position: 'sticky', top: 'var(--navbar-height)', zIndex: 40,
       }}>
         <span style={{ fontFamily: 'var(--font-playfair)', fontSize: '18px', color: 'var(--brand-on-bg)', fontWeight: 700 }}>
           tAIger+

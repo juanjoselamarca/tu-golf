@@ -58,8 +58,7 @@ export function PostRondaLinks({ isAnonymous, onRequireAuth }: { isAnonymous: bo
  * barras flotaban sobre lo último (el pie del sitio con Términos y Privacidad, "Copiar link") y no se podía ver.
  *
  * El alto se mide (cambia con el texto y el ancho) y se suma como `padding-bottom` del `body`, porque el pie del sitio
- * vive en el layout, fuera de esta página. No se usa `position: sticky`: `html, body { overflow-x: hidden }`
- * (globals.css) hace del body un contenedor de scroll y el sticky nunca se pega a la pantalla.
+ * vive en el layout, fuera de esta página.
  */
 /**
  * Uno más que la barra de navegación de abajo (Navbar, z-index 100, archivo protegido): le gana sin depender del

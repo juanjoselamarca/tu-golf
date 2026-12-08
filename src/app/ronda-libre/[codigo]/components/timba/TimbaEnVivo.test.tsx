@@ -14,7 +14,6 @@ vi.mock('@/components/share/useShare', () => ({
 }))
 
 import { TimbaEnVivo } from './TimbaEnVivo'
-import { ALTO_NAVBAR_PX } from '@/lib/constants'
 
 const JUGADORES = [
   { id: 'a', nombre: 'Pedro Soto', scores: { '1': 4 } },
@@ -46,7 +45,7 @@ describe('TimbaEnVivo', () => {
 
   it('los nombres de la tabla quedan fijos bajo el navbar al bajar (la página hace scroll con la ventana)', () => {
     montar(false)
-    expect(panel.props.at(-1)).toMatchObject({ encabezadoFijoEn: `${ALTO_NAVBAR_PX}px` })
+    expect(panel.props.at(-1)).toMatchObject({ encabezadoFijoEn: 'var(--navbar-height)' })
   })
 
   it('en curso: la pestaña Juego, sin resultado final', () => {

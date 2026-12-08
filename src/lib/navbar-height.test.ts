@@ -1,6 +1,7 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, afterEach } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { navbarHeight } from './navbar-height'
 
 const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8')
 
@@ -13,5 +14,21 @@ describe('--navbar-height', () => {
     const height = topNav.slice(0, 400).match(/height: '([^']+)'/)?.[1]
     expect(height).toBeTruthy()
     expect(read('src/app/globals.css')).toContain(`--navbar-height: ${height};`)
+  })
+})
+
+describe('navbarHeight', () => {
+  afterEach(() => { document.body.innerHTML = '' })
+
+  it('is 0 on routes without the top bar', () => {
+    expect(navbarHeight()).toBe(0)
+  })
+
+  it('is the rendered height of the top bar', () => {
+    const nav = document.createElement('nav')
+    nav.setAttribute('data-navbar', 'top')
+    Object.defineProperty(nav, 'offsetHeight', { value: 103 })
+    document.body.appendChild(nav)
+    expect(navbarHeight()).toBe(103)
   })
 })

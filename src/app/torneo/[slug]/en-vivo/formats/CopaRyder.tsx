@@ -9,7 +9,7 @@ import { useEffect, useRef, useState, type Ref } from 'react'
 import type { CopaEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import type { StatusAudience } from '@/golf/tournament-status'
-import { ALTO_NAVBAR_PX } from '@/lib/constants'
+import { navbarHeight } from '@/lib/navbar-height'
 import { matchPedidoEnLaCopa } from '@/lib/torneo/match-en-la-copa'
 import { COLORES_DEL_DUELO_DE_COPA, EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 import type { ColoresDelDuelo } from '@/app/ronda-libre/[codigo]/components/CasillaDeHoyo'
@@ -67,7 +67,7 @@ export default function CopaRyder({ copa, audiencia = 'player', cerrada = false,
       llevado.current = true
       fila.focus({ preventScroll: true })
       const quieto = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-      window.scrollTo({ top: Math.max(0, fila.getBoundingClientRect().top + window.scrollY - ALTO_NAVBAR_PX - 8), behavior: quieto ? 'auto' : 'smooth' })
+      window.scrollTo({ top: Math.max(0, fila.getBoundingClientRect().top + window.scrollY - navbarHeight() - 8), behavior: quieto ? 'auto' : 'smooth' })
     })
     return () => cancelAnimationFrame(raf)
   }, [pedido, llevarAlMatch])

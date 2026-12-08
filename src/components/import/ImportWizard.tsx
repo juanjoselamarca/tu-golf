@@ -342,7 +342,7 @@ export default function ImportWizard() {
           height: '3px',
           background: 'rgba(196,153,42,0.15)',
           position: 'sticky',
-          top: 0,
+          top: 'var(--navbar-height)',
           zIndex: 50,
         }}
       >
