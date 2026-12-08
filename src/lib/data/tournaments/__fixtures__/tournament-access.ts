@@ -69,10 +69,11 @@ export async function ownerOnlyAccess(
     : { role: null, can: () => false }
 }
 
-/** getTournamentAccess keyed by user id only (any tournament): `{ [userId]: role }`, every role with all permissions. */
-export function accessByUser(roles: Record<string, string>) {
-  return async (_svc: unknown, _tournament: unknown, userId: string | null | undefined): Promise<TournamentAccess> => {
-    const role = userId ? roles[userId] : undefined
+/** getTournamentAccess from `{ [tournamentId]: { [userId]: role } }`, every role with all permissions: being admin of
+ * one tournament grants nothing in another. */
+export function accessByTournament(members: Record<string, Record<string, string>>) {
+  return async (_svc: unknown, tournament: { id: string }, userId: string | null | undefined): Promise<TournamentAccess> => {
+    const role = userId ? members[tournament.id]?.[userId] : undefined
     return role ? { role, can: () => true } : { role: null, can: () => false }
   }
 }
@@ -83,4 +84,31 @@ export function accessByUser(roles: Record<string, string>) {
  */
 export function withOwnerOnlyAccess(actual: object) {
   return { ...actual, getTournamentAccess: ownerOnlyAccess }
+}
+
+export interface TestAccessState {
+  /** `{ [tournamentId]: { [userId]: role } }` besides the owner (`organizer_id`). */
+  admins: Record<string, Record<string, string>>
+  /** When set, the access read throws it (the route answers 503). */
+  error: Error | null
+}
+
+/**
+ * const access = vi.hoisted(() => ({ admins: {}, error: null }))
+ * vi.mock('@/lib/data/tournaments/access', async (orig) =>
+ *   (await import('@/lib/data/tournaments/__fixtures__/tournament-access')).withTestAccess(await orig(), access))
+ */
+export function withTestAccess(actual: object, state: TestAccessState) {
+  return {
+    ...actual,
+    getTournamentAccess: async (
+      svc: unknown,
+      tournament: { id: string; organizer_id?: string | null },
+      userId: string | null | undefined,
+    ): Promise<TournamentAccess> => {
+      if (state.error) throw state.error
+      const owner = await ownerOnlyAccess(svc, tournament, userId)
+      return owner.role ? owner : accessByTournament(state.admins)(svc, tournament, userId)
+    },
+  }
 }

@@ -4,8 +4,9 @@ import { NextRequest } from 'next/server'
 import { CAMBIOS_POR_VENTANA } from '@/lib/api/gestion-en-juego'
 
 const captureError = vi.fn()
+const access = vi.hoisted(() => ({ admins: {} as Record<string, Record<string, string>>, error: null as Error | null }))
 vi.mock('@/lib/data/tournaments/access', async (orig) =>
-  (await import('@/lib/data/tournaments/__fixtures__/tournament-access')).withOwnerOnlyAccess(await orig()))
+  (await import('@/lib/data/tournaments/__fixtures__/tournament-access')).withTestAccess(await orig(), access))
 vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => captureError(...a) }))
 
 let authUser: { id: string } | null
@@ -46,6 +47,8 @@ beforeEach(() => {
   escrito = { ok: true }
   escrituras.length = 0
   captureError.mockReset()
+  access.admins = { t1: { adm: 'admin' }, t2: { ajeno: 'admin' } }
+  access.error = null
 })
 
 describe('GET valor-en-copa', () => {
@@ -104,6 +107,17 @@ describe('PATCH valor-en-copa', () => {
     authUser = { id: 'otro' }
     expect((await patch({ restablecer: true })).status).toBe(403)
     expect(escrituras).toEqual([])
+  })
+  it('un admin del torneo cambia como el dueño; el de otro torneo → 403; acceso ilegible → 503 (GET y PATCH)', async () => {
+    authUser = { id: 'adm' }
+    expect((await GET(new NextRequest('http://x/api'), params)).status).toBe(200)
+    expect((await patch({ restablecer: true })).status).toBe(200)
+    authUser = { id: 'ajeno' }
+    expect((await patch({ restablecer: true })).status).toBe(403)
+    access.error = new Error('down')
+    expect((await GET(new NextRequest('http://x/api'), params)).status).toBe(503)
+    expect((await patch({ restablecer: true })).status).toBe(503)
+    expect(escrituras).toHaveLength(1)
   })
 })
 

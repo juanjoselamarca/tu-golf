@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { NextRequest, NextResponse } from 'next/server'
-import { accessByUser } from '@/lib/data/tournaments/__fixtures__/tournament-access'
+import { accessByTournament } from '@/lib/data/tournaments/__fixtures__/tournament-access'
 
 // /api/game autoriza contra el `tournament_id` del body y escribe sobre el
 // `round_id` del body. Estos tests fijan que la tarjeta tiene que ser de ESE
@@ -71,10 +71,10 @@ let accessError: unknown = null
 let accessReads = 0
 vi.mock('@/lib/data/tournaments/access', async (orig) => ({
   ...(await orig<typeof import('@/lib/data/tournaments/access')>()),
-  getTournamentAccess: async (...a: Parameters<ReturnType<typeof accessByUser>>) => {
+  getTournamentAccess: async (...a: Parameters<ReturnType<typeof accessByTournament>>) => {
     accessReads++
     if (accessError) throw accessError
-    return accessByUser({ [ORG_A]: 'owner', [ADMIN_A]: 'admin' })(...a)
+    return accessByTournament({ [TORNEO_A]: { [ORG_A]: 'owner', [ADMIN_A]: 'admin' } })(...a)
   },
 }))
 
@@ -161,6 +161,14 @@ describe('/api/game — la tarjeta tiene que ser del torneo autorizado', () => {
     const res = await POST(req({ ...score, tournament_id: TORNEO_A }))
     expect(res.status).toBe(200)
     expect(upsertScore).toHaveBeenCalledTimes(1)
+  })
+
+  it('un admin de A no maneja el juego de B', async () => {
+    mockGetUser.mockResolvedValue({ data: { user: { id: ADMIN_A } } })
+    torneoDeLaRonda = TORNEO_B
+    const res = await POST(req({ action: 'finalize_round', round_id: RONDA, tournament_id: TORNEO_B }))
+    expect(res.status).toBe(403)
+    expect(finalizeRound).not.toHaveBeenCalled()
   })
 
   it('la lectura del acceso falla → 503, no 403, y no escribe', async () => {

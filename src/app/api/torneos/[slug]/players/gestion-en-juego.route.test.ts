@@ -4,8 +4,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { NextRequest } from 'next/server'
 
 const mockGetUser = vi.fn()
+const access = vi.hoisted(() => ({ admins: {} as Record<string, Record<string, string>>, error: null as Error | null }))
 vi.mock('@/lib/data/tournaments/access', async (orig) =>
-  (await import('@/lib/data/tournaments/__fixtures__/tournament-access')).withOwnerOnlyAccess(await orig()))
+  (await import('@/lib/data/tournaments/__fixtures__/tournament-access')).withTestAccess(await orig(), access))
 vi.mock('@/utils/supabase/server', () => ({
   createClient: async () => ({ auth: { getUser: mockGetUser } }),
 }))
@@ -56,6 +57,8 @@ beforeEach(() => {
   mockColocar.mockReset().mockResolvedValue({ ok: true, operacion: 'mover', aprobado: false, jugadorRondaId: 'jr' })
   mockEnroll.mockReset().mockResolvedValue({ ok: true, playerId: P })
   mockPrevio.mockReset().mockResolvedValue(null)
+  access.admins = { T: { adm: 'admin' }, OTRO: { ajeno: 'admin' } }
+  access.error = null
 })
 
 describe('PUT /api/torneos/[slug]/players/[playerId]/grupo', () => {
@@ -121,6 +124,17 @@ describe('DELETE /api/torneos/[slug]/players/[playerId]', () => {
     mockGetUser.mockResolvedValueOnce({ data: { user: { id: 'otro' } } })
     expect((await DELETE(req({ desde: null }) as unknown as Request, ctx)).status).toBe(403)
     expect(mockColocar).not.toHaveBeenCalled()
+  })
+
+  it('un admin del torneo borra como el dueño; el de otro torneo → 403; acceso ilegible → 503', async () => {
+    mockColocar.mockResolvedValue({ ok: true, operacion: 'borrar', aprobado: false, jugadorRondaId: null })
+    mockGetUser.mockResolvedValue({ data: { user: { id: 'adm' } } })
+    expect((await DELETE(req({ desde: G1 }) as unknown as Request, ctx)).status).toBe(200)
+    mockGetUser.mockResolvedValue({ data: { user: { id: 'ajeno' } } })
+    expect((await DELETE(req({ desde: G1 }) as unknown as Request, ctx)).status).toBe(403)
+    access.error = new Error('down')
+    expect((await DELETE(req({ desde: G1 }) as unknown as Request, ctx)).status).toBe(503)
+    expect(mockColocar).toHaveBeenCalledTimes(1)
   })
 })
 

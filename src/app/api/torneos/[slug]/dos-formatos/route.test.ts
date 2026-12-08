@@ -30,8 +30,8 @@ vi.mock('@/lib/data/tournaments/access', async (orig) => ({
   memberTournamentIdsWith: (...a: unknown[]) => memberTournamentIdsWith(...a),
   getTournamentAccess: async (svc: unknown, t: { id: string; organizer_id?: string | null }, userId: string) => {
     if (accessError) throw accessError
-    const { ownerOnlyAccess, accessByUser } = await import('@/lib/data/tournaments/__fixtures__/tournament-access')
-    return userId === ADMIN ? accessByUser({ [ADMIN]: 'admin' })(svc, t, userId) : ownerOnlyAccess(svc, t, userId)
+    const { ownerOnlyAccess, accessByTournament } = await import('@/lib/data/tournaments/__fixtures__/tournament-access')
+    return userId === ADMIN ? accessByTournament({ [ESTE]: { [ADMIN]: 'admin' } })(svc, t, userId) : ownerOnlyAccess(svc, t, userId)
   },
 }))
 

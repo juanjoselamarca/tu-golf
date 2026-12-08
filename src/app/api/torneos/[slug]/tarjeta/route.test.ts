@@ -64,7 +64,7 @@ vi.mock('@/lib/data/tournaments/access', async (orig) => {
     ...(await orig<object>()),
     getTournamentAccess: async (svc: unknown, t: { id: string; organizer_id?: string | null }, userId: string) => {
       if (accessError) throw accessError
-      return userId === ADMIN ? f.accessByUser({ [ADMIN]: 'admin' })(svc, t, userId) : f.ownerOnlyAccess(svc, t, userId)
+      return userId === ADMIN ? f.accessByTournament({ [TORNEO]: { [ADMIN]: 'admin' } })(svc, t, userId) : f.ownerOnlyAccess(svc, t, userId)
     },
   }
 })
