@@ -89,7 +89,11 @@ export function listaDeChequeoDeInicio({
   const esEquipo = isTeamFormat(format)
 
   const items: ItemDeChequeo[] = []
-  // «pareja» con equipos de 2, con el mismo default `?? 2` que el panel (useGroups). TODO(lectura canónica del tamaño en src/golf/torneo/, en curso): usarla acá.
+  // Solo el NOMBRE de la unidad («pareja» con equipos de 2), con el mismo default `?? 2` que el panel (useGroups). Si el
+  // equipo está completo lo decide `maxJugadoresDelGrupo` / `equipoIncompleto` (gestion-en-juego.ts): tamaño explícito
+  // dentro del rango → «completo / debería tener N»; sin tamaño → el rango del formato.
+  // TODO(#1025): leer el tamaño con `tamanoDeEquipoConfigurado(teamConfig)` (gestion-en-juego.ts; entero ≥1 o null, sin
+  // default) y dejar acá solo el `?? 2` del nombre de la unidad.
   const tamano = (teamConfig as { size?: unknown } | null | undefined)?.size
   const unidad = unidadDelGrupo(esMatch, esEquipo, typeof tamano === 'number' ? tamano : 2)
   const resumen = `${plural(aprobados.length, 'jugador', 'jugadores')} · ${plural(conJugadores.length, unidad.uno, unidad.varios)}`

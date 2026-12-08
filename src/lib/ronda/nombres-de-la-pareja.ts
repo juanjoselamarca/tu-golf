@@ -65,10 +65,27 @@ export function nombreDeLaPareja(nombres: readonly [string, string], existentes:
 export function nombresSinApellidoComun(nombres: readonly string[]): string[] {
   const completos = nombres.map((n) => n.trim())
   const acortados = acortar(nombres)
-  // Si al acortar dos quedan iguales y completos no lo eran («Juan José Lamarca Ruiz» / «Juan José Lamarca Pérez»,
-  // «Juan Pérez» / «Juan Pérez Jr»), se cortó justo lo que los distingue (padre e hijo): van completos.
-  const repetidos = (xs: readonly string[]) => new Set(xs.map((x) => x.split(/\s+/).map(clave).join(' '))).size < xs.length
-  return repetidos(acortados) && !repetidos(completos) ? completos : acortados
+  if (!repetidos(acortados) || repetidos(completos)) return acortados
+  // Al acortar quedaron iguales dos que no lo eran: se cortó justo lo que los distingue (padre e hijo). Se quita SOLO el
+  // apellido común y queda lo que sigue («Juan José Lamarca Ruiz» / «Juan José Lamarca Pérez» → «Juan José Ruiz» /
+  // «Juan José Pérez»; «Juan Pérez» / «Juan Pérez Jr» → «Juan» / «Juan Jr»). Esto no puede volver a dejarlos iguales:
+  // si coincidieran lo de antes y lo de después del común, los completos también serían iguales y no se llega acá.
+  return sinApellidoComun(nombres) ?? completos
+}
+
+/** ¿Hay dos iguales (sin mirar tildes, mayúsculas ni espacios de más)? */
+function repetidos(xs: readonly string[]): boolean {
+  return new Set(xs.map((x) => x.split(/\s+/).map(clave).join(' '))).size < xs.length
+}
+
+/** Cada nombre sin la palabra de `apellidoComun` (lo de antes y lo de después quedan); null si no hay apellido común. */
+function sinApellidoComun(nombres: readonly string[]): string[] | null {
+  const comun = apellidoComun(nombres)
+  if (!comun) return null
+  return partesDe(nombres).map((p) => {
+    const i = p.findIndex((w, j) => j > 0 && clave(w) === clave(comun))
+    return [...p.slice(0, i), ...p.slice(i + 1)].join(' ')
+  })
 }
 
 function acortar(nombres: readonly string[]): string[] {
@@ -87,4 +104,15 @@ function acortar(nombres: readonly string[]): string[] {
 /** «Juan José · Tomás». */
 export function lineaDeNombresDeLaPareja(nombres: readonly string[]): string {
   return nombresSinApellidoComun(nombres).join(' · ')
+}
+
+/**
+ * La misma línea, para mostrar en una columna angosta: dentro de cada nombre los espacios no cortan (U+00A0) y el único
+ * corte posible es después de « ·», así queda un nombre por línea («Juan José Lamarca Ruiz ·» / «Juan José Lamarca Pérez»)
+ * y nunca se separa un nombre de su apellido.
+ */
+const NBSP = '\u00A0'
+
+export function lineaDeNombresConCorteEnElSeparador(nombres: readonly string[]): string {
+  return nombresSinApellidoComun(nombres).map((n) => n.split(/\s+/).join(NBSP)).join(`${NBSP}· `)
 }

@@ -16,7 +16,7 @@ import type { DrivesDeUnEquipo } from '../hooks/useDrivesDelScorer'
 import { DrivesDelEquipo } from './DrivesDelEquipo'
 import { AvisoFaltanGolpes, BORDE_FALTAN_GOLPES, NumeroVacioDelHoyo } from './NumeroVacioDelHoyo'
 import { anclaDeTarjetaDelHoyo } from '../hooks/usePasoDeHoyo'
-import { lineaDeNombresDeLaPareja } from '@/lib/ronda/nombres-de-la-pareja'
+import { lineaDeNombresConCorteEnElSeparador } from '@/lib/ronda/nombres-de-la-pareja'
 
 interface SharedBallTeamCardProps {
   equipo: EquipoDelScorer
@@ -252,7 +252,7 @@ function CabeceraEnLaSalida({ nombre, integrantes, accion, resultado, etiquetaDe
   theme: ScorerTheme
   children?: ReactNode
 }) {
-  const nombres = lineaDeNombresDeLaPareja(integrantes)
+  const nombres = lineaDeNombresConCorteEnElSeparador(integrantes)
   return (
     <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px', marginBottom: '8px' }}>
       <div style={{ minWidth: 0, flex: 1 }}>
@@ -264,8 +264,9 @@ function CabeceraEnLaSalida({ nombre, integrantes, accion, resultado, etiquetaDe
           {accion}
         </div>
         {nombres && (
-          // Hasta dos líneas: si van completos (padre e hijo con el mismo nombre de pila), lo que los distingue va al final
-          // y una sola línea con «…» lo escondería. Más allá de dos, «…».
+          // Hasta dos líneas, cortando solo después de « ·» (un nombre por línea): si no caben en una, lo que distingue a
+          // padre e hijo va al final y una sola línea con «…» lo escondería. Más allá de dos, «…»; `anywhere` solo corta
+          // dentro de un nombre si ese nombre solo no cabe en el ancho.
           <div style={{
             fontSize: '14px', color: theme.textMuted, marginTop: '2px', overflow: 'hidden',
             display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 2, overflowWrap: 'anywhere',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { apellidoComun, lineaDeNombresDeLaPareja, nombreDeLaPareja, nombresSinApellidoComun } from './nombres-de-la-pareja'
+import { apellidoComun, lineaDeNombresDeLaPareja, lineaDeNombresConCorteEnElSeparador, nombreDeLaPareja, nombresSinApellidoComun } from './nombres-de-la-pareja'
 
 describe('nombres de la pareja bajo su apellido', () => {
   it('padre e hijo con el mismo apellido: los nombres de pila (también con dos apellidos y acentos)', () => {
@@ -56,10 +56,16 @@ describe('nombreDeLaPareja (armar parejas tocando de a dos)', () => {
     expect(apellidoComun(['Juan José Lamarca Ruiz', 'Tomás Lamarca Ruiz'])).toBe('Lamarca')
     expect(nombreDeLaPareja(['Juan José Lamarca Ruiz', 'Tomás Lamarca Ruiz'], [])).toBe('Lamarca')
   })
-  it('si acortar deja iguales a dos que no lo eran (padre e hijo), van completos', () => {
-    expect(lineaDeNombresDeLaPareja(['Juan José Lamarca Ruiz', 'Juan José Lamarca Pérez'])).toBe('Juan José Lamarca Ruiz · Juan José Lamarca Pérez')
-    expect(lineaDeNombresDeLaPareja(['Juan Pérez', 'Juan Pérez Jr'])).toBe('Juan Pérez · Juan Pérez Jr')
+  it('si acortar deja iguales a dos que no lo eran (padre e hijo), se quita solo el apellido común', () => {
+    expect(lineaDeNombresDeLaPareja(['Juan José Lamarca Ruiz', 'Juan José Lamarca Pérez'])).toBe('Juan José Ruiz · Juan José Pérez')
+    expect(lineaDeNombresDeLaPareja(['Juan Pérez', 'Juan Pérez Jr'])).toBe('Juan · Juan Jr')
     expect(lineaDeNombresDeLaPareja(['Juan Ruiz', 'Juan Ruiz'])).toBe('Juan · Juan')
     expect(lineaDeNombresDeLaPareja(['Juan Lamarca Ruiz', 'Tomás Lamarca Ruiz'])).toBe('Juan · Tomás')
+  })
+  it('para la cabecera: el único corte posible es después de « ·» (dentro de cada nombre, espacios sin corte)', () => {
+    const l = lineaDeNombresConCorteEnElSeparador(['Juan José Lamarca Ruiz', 'Juan José Lamarca Pérez'])
+    expect(l).toBe('Juan\u00A0José\u00A0Ruiz\u00A0· Juan\u00A0José\u00A0Pérez')
+    expect(l.split(' ')).toEqual(['Juan\u00A0José\u00A0Ruiz\u00A0·', 'Juan\u00A0José\u00A0Pérez'])
+    expect(lineaDeNombresConCorteEnElSeparador(['Juan Lamarca', 'Tomás Lamarca'])).toBe('Juan\u00A0· Tomás')
   })
 })
