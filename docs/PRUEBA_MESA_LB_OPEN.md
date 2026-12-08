@@ -120,9 +120,10 @@ Golpes gross a anotar (junior / senior). «Concede» = el hoyo se da, no se anot
 
 Se resuelve en la tarjeta, sin botón especial:
 
-1. El anotador del match toca **«Gana el hoyo»** al lado que sigue en cada hoyo que falta.
+1. El anotador del match toca **«Gana el hoyo»** al lado que sigue y confirma con el segundo toque («Toca otra vez»),
+   en cada hoyo que falta.
 2. Sigue hasta que el match quede decidido: se cierra solo.
-3. Si no se jugó ningún hoyo, son 5 toques: queda **5&4**.
+3. Si no se jugó ningún hoyo, son 5 hoyos, dos toques cada uno: queda **5&4**.
 4. Si el anotador no está, lo hace el organizador: en la torre de **En juego**, **«Tomar la tarjeta»** y después
    **«Anotar»**. Mismos pasos 1 a 3.
 5. Al final, **«Finalizar»**.
