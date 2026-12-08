@@ -371,7 +371,7 @@ export async function cargarRondaLibreEnVivo(
     // En paralelo, la escala del HCP visible (copa de 9 hoyos: el de los 9 que se juegan; si no, 18).
     const [{ courseHcpMap, courseHcpCompletoMap, indexByJugador, sinIndice, courseDataByTee }, escalas] = await Promise.all([
       courseHandicapsDeRonda(supabase, ronda, finalParTotal, leerIndices),
-      fetchHoyosDelHcpVisiblePorTarjeta(supabase, [ronda]),
+      fetchHoyosDelHcpVisiblePorTarjeta(supabase, [ronda], { lanzarSiFalla: true }),
     ])
     const hoyosDelHcpVisible = hoyosDelHcpVisibleDe(escalas, ronda.id)
 

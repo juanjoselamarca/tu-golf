@@ -11,12 +11,15 @@
  * nunca la tarjeta (una ronda libre de 9 hoyos sigue a 18). Solo se consulta por las tarjetas de 9 hoyos: fuera de
  * ellas el predicado da 18 sin leer nada.
  *
- * Si la lectura falla, o el torneo no se puede leer (RLS: solo los torneos publicados), la tarjeta queda en 18 y se
- * reporta: es un número a mostrar, y una lectura de más nunca puede dejar sin scorer ni sin vista en vivo a nadie. Lo
- * que puntúa no pasa por acá.
+ * Si la LECTURA falla, por defecto la tarjeta queda en 18 y se reporta. Con `lanzarSiFalla` (patrón de
+ * `OpcionesCourseData`) lanza `LecturaFallidaError`: «no pude leer» nunca se publica como «es de 18». Lo activan la vista
+ * en vivo (503 no-store: el cliente conserva lo que tenía) y el board; el scorer lo atrapa, sigue con 18 y lo relee en
+ * su refresco (`escalaDelHcpLeida`). Un torneo que la sesión no puede leer (RLS: solo los publicados) no es una
+ * falla de lectura: queda en 18 y se reporta. Lo que puntúa no pasa por acá.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
+import { LecturaFallidaError, lanzarSiLecturaFallo } from '@/lib/red/lectura-fallida'
 import { escalaDelHcpVisible, type TorneoParaEscalaDelHcp } from '@/golf/torneo/hcp-visible-del-torneo'
 
 /** Hoyos de la escala del HCP visible (`EscalaDelHcpVisible['hoyos']`). */
@@ -24,6 +27,12 @@ export type HoyosDelHcpVisible = 9 | 18
 
 /** Columnas del torneo que pide el predicado (`TorneoParaEscalaDelHcp`). */
 const COLUMNAS_DEL_TORNEO = 'hole_count, formato_juego, format, hoyo_inicio'
+
+/** Opciones de `fetchHoyosDelHcpVisiblePorTarjeta` (patrón de `OpcionesCourseData`). */
+export interface OpcionesHcpVisibleDeLasTarjetas {
+  /** Si la lectura falla, lanza `LecturaFallidaError` en vez de dejar las tarjetas en 18. */
+  lanzarSiFalla?: boolean
+}
 
 type FilaDelGrupo = { ronda_libre_id: string | null; tournaments: TorneoParaEscalaDelHcp | TorneoParaEscalaDelHcp[] | null }
 
@@ -34,29 +43,40 @@ type FilaDelGrupo = { ronda_libre_id: string | null; tournaments: TorneoParaEsca
 export async function fetchHoyosDelHcpVisiblePorTarjeta(
   supabase: SupabaseClient,
   rondas: ReadonlyArray<{ id: string; holes: number | null }>,
+  opciones: OpcionesHcpVisibleDeLasTarjetas = {},
 ): Promise<ReadonlyMap<string, HoyosDelHcpVisible>> {
   const deNueve = rondas.filter(r => r.holes === 9).map(r => r.id)
   const out = new Map<string, HoyosDelHcpVisible>()
   if (deNueve.length === 0) return out
+  let data: unknown[] | null
   try {
-    const { data, error } = await supabase
+    const res = await supabase
       .from('tournament_groups')
       .select(`ronda_libre_id, tournaments(${COLUMNAS_DEL_TORNEO})`)
       .in('ronda_libre_id', deNueve)
-    if (error) throw error
-    for (const g of (data ?? []) as unknown as FilaDelGrupo[]) {
-      if (!g.ronda_libre_id) continue
-      const torneo = Array.isArray(g.tournaments) ? g.tournaments[0] : g.tournaments
-      if (!torneo) {
-        void captureError(new Error('tarjeta de grupo sin torneo legible'), {
-          context: 'data.hcpVisibleDeLasTarjetas', level: 'warning', meta: { rondaId: g.ronda_libre_id },
-        })
-        continue
-      }
-      out.set(g.ronda_libre_id, escalaDelHcpVisible(torneo).hoyos)
+    if (res.error) {
+      if (opciones.lanzarSiFalla) lanzarSiLecturaFallo(res.error, 'el torneo de las tarjetas')
+      throw res.error
     }
+    data = res.data
   } catch (e) {
+    if (e instanceof LecturaFallidaError) throw e
+    if (opciones.lanzarSiFalla) {
+      throw new LecturaFallidaError(`No se pudo leer el torneo de las tarjetas: ${e instanceof Error ? e.message : String(e)}`, null)
+    }
     void captureError(e, { context: 'data.hcpVisibleDeLasTarjetas', level: 'warning', meta: { rondas: deNueve.length } })
+    return out
+  }
+  for (const g of (data ?? []) as FilaDelGrupo[]) {
+    if (!g.ronda_libre_id) continue
+    const torneo = Array.isArray(g.tournaments) ? g.tournaments[0] : g.tournaments
+    if (!torneo) {
+      void captureError(new Error('tarjeta de grupo sin torneo legible'), {
+        context: 'data.hcpVisibleDeLasTarjetas', level: 'warning', meta: { rondaId: g.ronda_libre_id },
+      })
+      continue
+    }
+    out.set(g.ronda_libre_id, escalaDelHcpVisible(torneo).hoyos)
   }
   return out
 }

@@ -6,6 +6,7 @@ vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
+import { LecturaFallidaError } from '@/lib/red/lectura-fallida'
 import { resolverHandicapDisplayDeRonda, resolverCourseHandicap, type CourseData, type CargadorDeCourseData } from '@/golf/core/course-handicap'
 import { resolverHandicapDeJuego } from '@/golf/core/playing-handicap'
 import { fetchHoyosDelHcpVisiblePorTarjeta, hoyosDelHcpVisibleDe } from './hcp-visible-de-las-tarjetas'
@@ -94,6 +95,23 @@ describe('fetchHoyosDelHcpVisiblePorTarjeta', () => {
       expect(hoyosDelHcpVisibleDe(mapa, 'r-ryder')).toBe(18)
     }
     expect(captureError).toHaveBeenCalledTimes(2)
+  })
+
+  it('con lanzarSiFalla, error o excepción lanzan LecturaFallidaError (nunca 18 en silencio) y no se reporta acá', async () => {
+    for (const [r, codigo] of [[{ data: null, error: { message: 'timeout', code: '57014' } }, '57014'], [() => { throw new Error('red') }, null]] as const) {
+      const { sb } = fakeSupabase(r as Respuesta | (() => never))
+      const e = await fetchHoyosDelHcpVisiblePorTarjeta(sb, [{ id: 'r-ryder', holes: 9 }], { lanzarSiFalla: true }).catch((x: unknown) => x)
+      expect(e).toBeInstanceOf(LecturaFallidaError)
+      expect((e as LecturaFallidaError).codigo).toBe(codigo)
+    }
+    expect(captureError).not.toHaveBeenCalled()
+  })
+
+  it('con lanzarSiFalla, un torneo no legible (RLS) no es una falla de lectura: 18 y se reporta', async () => {
+    const { sb } = fakeSupabase({ data: [{ ronda_libre_id: 'r-ryder', tournaments: null }], error: null })
+    const mapa = await fetchHoyosDelHcpVisiblePorTarjeta(sb, [{ id: 'r-ryder', holes: 9 }], { lanzarSiFalla: true })
+    expect(hoyosDelHcpVisibleDe(mapa, 'r-ryder')).toBe(18)
+    expect(captureError).toHaveBeenCalledTimes(1)
   })
 
   it('torneo no legible (RLS) → 18 y se reporta', async () => {

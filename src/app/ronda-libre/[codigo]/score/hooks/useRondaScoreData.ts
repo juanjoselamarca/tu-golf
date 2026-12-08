@@ -95,6 +95,19 @@ export function useRondaScoreData(codigo: string, jugadorParam: string | null): 
   /* ── Load ronda ── */
   useEffect(() => {
     let reintento: ReturnType<typeof setTimeout> | undefined
+    let vigente = true
+    // Copa de 9 hoyos sin poder leer la escala del HCP visible (`escalaDelHcpLeida`): el scorer ya abrió con la de 18;
+    // solo el HCP a mostrar se relee, sin volver a cargar la tarjeta (no toca golpes, hoyo ni jugador elegido).
+    const releerHcpAMostrar = (r: RondaLibre, finalParTotal: number, conSesion: boolean) => {
+      reintento = setTimeout(async () => {
+        const supabase = createClient()
+        const h = await resolverHandicapsDelScorer(supabase, r, finalParTotal, conSesion ? leerIndicesDelCliente(supabase) : null)
+          .catch(() => null)
+        if (!vigente) return
+        if (h) setHcpAMostrar(() => h.hcpAMostrar)
+        if (!h || !h.escalaDelHcpLeida) releerHcpAMostrar(r, finalParTotal, conSesion)
+      }, REINTENTO_CARGA_MS)
+    }
     const load = async () => {
       try {
       const supabase = createClient()
@@ -167,9 +180,10 @@ export function useRondaScoreData(codigo: string, jugadorParam: string | null): 
 
       // Sin sesión `profiles` no es legible (0 filas SIN error): no se lee y esos
       // jugadores quedan `sinIndice`; el neto se marca no disponible (#511).
-      const { hcpMap, hcpAMostrar: mostrar } = await resolverHandicapsDelScorer(
+      const { hcpMap, hcpAMostrar: mostrar, escalaDelHcpLeida } = await resolverHandicapsDelScorer(
         supabase, r, hoyos.finalParTotal, authUser ? leerIndicesDelCliente(supabase) : null,
       )
+      if (!escalaDelHcpLeida) releerHcpAMostrar(r, hoyos.finalParTotal, !!authUser)
       setNetoNoDisponible(netoNoDisponibleSinSesion(r, !!authUser))
       setPlayerHcp(hcpMap)
       setHcpAMostrar(() => mostrar)
@@ -203,7 +217,7 @@ export function useRondaScoreData(codigo: string, jugadorParam: string | null): 
       }
     }
     load()
-    return () => { if (reintento) clearTimeout(reintento) }
+    return () => { vigente = false; if (reintento) clearTimeout(reintento) }
   }, [codigo, jugadorParam, router, intento])
 
   return {

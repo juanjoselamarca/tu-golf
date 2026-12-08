@@ -164,6 +164,14 @@ describe('cargarRondaLibreEnVivo', () => {
     expect(escalaPedida()).toEqual([18, 18, 18])
   })
 
+  // Fable #1031 P1-B: si no se puede leer el torneo de la tarjeta, la vista en vivo no publica el de 18 como si fuera
+  // el de la copa: status error (la ruta responde 503 no-store y el cliente conserva lo que tenía).
+  it('tarjeta de 9 sin poder leer su torneo → status error, nunca ok con la escala de 18', async () => {
+    const NUEVE = { ...RONDA, course_id: 'c1', holes: 9, formato_juego: 'match_play' }
+    const caido = fakeSupabase({ rondas_libres: { data: NUEVE }, tournament_groups: { data: null, error: { code: '57014', message: 'statement timeout' } } })
+    expect((await cargarRondaLibreEnVivo(caido as never, 'ABC123', null)).status).toBe('error')
+  })
+
   it('código inexistente → not_found; error de la base → transient', async () => {
     const vacio = fakeSupabase({ rondas_libres: { data: null, error: { code: 'PGRST116' } } })
     expect((await cargarRondaLibreEnVivo(vacio as never, 'NOPE', null)).status).toBe('not_found')
