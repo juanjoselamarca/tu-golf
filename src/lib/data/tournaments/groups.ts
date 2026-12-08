@@ -194,6 +194,95 @@ export async function assignPlayerToGroup(
 }
 
 /**
+ * Crea varios grupos en UNA escritura (todos o ninguno) y devuelve el id de cada uno, en el orden pedido. Los nombres
+ * tienen que ser distintos entre sí: con ellos se emparejan los ids que devuelve la base.
+ */
+export async function createGroups(supabase: SupabaseClient, inputs: readonly CreateGroupInput[]): Promise<string[]> {
+  if (inputs.length === 0) return []
+  const { data, error } = await supabase
+    .from('tournament_groups')
+    .insert(inputs.map((i) => ({ tournament_id: i.tournamentId, name: i.name, tee_time: i.teeTime, sort_order: i.sortOrder })))
+    .select('id, name')
+  if (error) throw new Error(error.message)
+  const porNombre = new Map((data ?? []).map((r: { id: string; name: string }) => [r.name, r.id]))
+  return inputs.map((i) => {
+    const id = porNombre.get(i.name)
+    if (!id) throw new Error('No se crearon los grupos.')
+    return id
+  })
+}
+
+/**
+ * Pone a varios inscritos SIN grupo en sus grupos en UNA escritura (todos o ninguno). La base no impide que un jugador
+ * quede en dos grupos (el UNIQUE es por grupo-jugador): quien llama planifica sobre una lectura recién hecha.
+ */
+export async function addPlayersToGroups(
+  supabase: SupabaseClient,
+  filas: ReadonlyArray<{ groupId: string; playerId: string }>,
+): Promise<void> {
+  if (filas.length === 0) return
+  const { data, error } = await supabase
+    .from('tournament_group_players')
+    .insert(filas.map((f) => ({ group_id: f.groupId, player_id: f.playerId })))
+    .select('id')
+  if (error) throw new Error(error.message)
+  if ((data?.length ?? 0) !== filas.length) throw new Error('No se guardaron los jugadores del grupo.')
+}
+
+/**
+ * Cambia quién ocupa cada fila de `tournament_group_players`, en UN solo statement (upsert por id): el intercambio
+ * de dos jugadores entre dos grupos queda entero o no queda (nunca uno en dos grupos ni un grupo sin uno). Cada fila
+ * conserva su grupo; cambia el jugador. Con un solo elemento, entra un inscrito sin grupo en el lugar de otro.
+ */
+export async function reemplazarJugadoresEnGrupos(
+  supabase: SupabaseClient,
+  filas: ReadonlyArray<{ filaId: string; groupId: string; playerId: string }>,
+): Promise<void> {
+  if (filas.length === 0) return
+  const { data, error } = await supabase
+    .from('tournament_group_players')
+    .upsert(filas.map((f) => ({ id: f.filaId, group_id: f.groupId, player_id: f.playerId })), { onConflict: 'id' })
+    .select('id')
+  if (error) throw new Error(error.message)
+  if ((data?.length ?? 0) !== filas.length) throw new Error('No se guardó el cambio.')
+}
+
+/**
+ * Borra el hándicap que el comité escribió para esos grupos (cambió quién integra la pareja: el número ya no es de
+ * ellos). Solo antes del inicio (`ronda_libre_id` null): después, la tarjeta ya lo copió y el panel no lo toca.
+ * Va desde el cliente: la policy «Organizer manage tournament_groups» deja al organizador hacer este UPDATE (verificado
+ * en la base de pruebas el 08-dic: 2 de 2 filas; un anónimo recibe «permission denied»). No hay forma de ir en la misma
+ * escritura que el cambio (otra tabla) sin una RPC nueva; por eso el hook distingue esta etapa al fallar.
+ */
+export async function limpiarHandicapDelComite(supabase: SupabaseClient, groupIds: readonly string[]): Promise<void> {
+  if (groupIds.length === 0) return
+  const { data, error } = await supabase
+    .from('tournament_groups')
+    .update({ handicap_comite: null })
+    .in('id', [...groupIds])
+    .is('ronda_libre_id', null)
+    .select('id')
+  if (error) throw new Error(error.message)
+  // RLS o un grupo ya iniciado filtran sin error: 0 filas no es «borrado».
+  if ((data?.length ?? 0) !== groupIds.length) throw new Error('No se borró el HCP de pareja.')
+}
+
+/**
+ * Fija la hora de salida de cada grupo, en orden: `porSalida` grupos comparten hora (`horasDeSalida`). La usan
+ * «Generar horarios» y los atajos del armado. Si se corta a medio camino, quien llama relee los grupos.
+ */
+export async function escribirHorasDeSalida(
+  supabase: SupabaseClient,
+  groupIds: readonly string[],
+  fecha: string,
+  horas: readonly string[],
+): Promise<void> {
+  for (let i = 0; i < groupIds.length; i++) {
+    await setGroupTeeTime(supabase, groupIds[i], teeTimeDesdeHoraLocal(fecha, horas[i]))
+  }
+}
+
+/**
  * Prefijo del error con que la base rechaza mover, sacar o borrar con el torneo iniciado (triggers
  * `grupos_fijos_*`, migración 20261117120000). Lo ve, por ejemplo, una pestaña abierta antes del inicio (#810).
  */

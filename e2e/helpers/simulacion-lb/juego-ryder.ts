@@ -48,8 +48,8 @@ async function corregirIndiceEnLaTabla(p: Page, b: Bitacora, clave: string, mome
 export const ANOTADOR_ANTES_DE_INICIAR = MATCHES.map((m, k) => ({ ...m, k }))
 
 /**
- * Antes de iniciar, el comité elige en Grupos quién anota cada match («Anota»). Un match que sale a la misma hora que
- * otro ya elegido toma ese anotador sin tocarlo (Match 4 con Match 3). Después de iniciar cada anotador abre su tarjeta
+ * Antes de iniciar, el comité elige en Grupos quién anota cada salida («Anota», uno por salida). El match que sale a la
+ * misma hora que otro no tiene selector: lo anota el de su salida (Match 4 con Match 3). Después de iniciar cada anotador abre su tarjeta
  * directo, sin que nadie le traspase nada.
  */
 async function elegirAnotadorAntesDeIniciar(p: Page, b: Bitacora) {
@@ -58,6 +58,10 @@ async function elegirAnotadorAntesDeIniciar(p: Page, b: Bitacora) {
     const nombre = jugador(m.anotador).nombre
     const sel = p.getByRole('combobox', { name: `Quién anota ${nombreMatch(m.k)}`, exact: true })
     if (!(await sel.count())) {
+      // Uno por salida (08-dic): el segundo match de la salida no tiene selector, dice quién lo anota.
+      if (await p.locator('[data-testid^="anotador-de-"]', { hasText: `Lo anota ${nombre}` }).count()) {
+        heredados++; b.log(`organizador: ${nombreMatch(m.k)} lo anota ${nombre}, igual que su salida`); continue
+      }
       b.hallazgo({ sev: 'P1', rol: 'organizador', que: `En Grupos, antes de iniciar, no aparece «Anota» en ${nombreMatch(m.k)}` })
       continue
     }

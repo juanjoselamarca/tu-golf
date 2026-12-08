@@ -11,10 +11,11 @@ import {
   assignPlayerToGroup,
   teeTimeDesdeHoraLocal,
   esErrorGruposFijos,
+  escribirHorasDeSalida,
   type GroupRow,
 } from '@/lib/data/tournaments/groups'
 import { isMatchPlayFormat, isTeamFormat, resolveFormatoJuego } from '@/golf/formats'
-import { gruposPorSalidaPorDefecto, horasDeSalida, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo, unidadDelGrupo } from '@/golf/torneo/salidas'
+import { gruposPorSalidaPorDefecto, horaDeInicio, horasDeSalida, intervaloDeSalida, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo, unidadDelGrupo } from '@/golf/torneo/salidas'
 import { gruposFijos as calcularGruposFijos, torneoSinEmpezar } from '@/golf/tournament-status'
 import { captureError } from '@/lib/error-tracking'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
@@ -88,7 +89,7 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     gruposPorSalidaPorDefecto(resolveFormatoJuego(tournament), tournament.team_config?.size ?? 2))
 
   // La palabra de la sección (match / equipo / grupo), la misma en los avisos.
-  const unidad = unidadDelGrupo(isMatchPlayFormat(resolveFormatoJuego(tournament)), isTeamFormat(tournament.format))
+  const unidad = unidadDelGrupo(isMatchPlayFormat(resolveFormatoJuego(tournament)), isTeamFormat(tournament.format), tournament.team_config?.size ?? 2)
   const Unidades = unidad.varios[0].toUpperCase() + unidad.varios.slice(1)
   // Con el torneo en juego los grupos no se rearman: cada uno ya tiene su tarjeta (#810).
   const gruposFijos = calcularGruposFijos(tournamentStatus, groups)
@@ -209,10 +210,8 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     const dateBase = tournament.date_start || hoyEnChile()
     try {
       const horas = horasDeSalida(groups.length, teeStartTime, teeInterval, gruposPorSalida)
-      for (let i = 0; i < groups.length; i++) {
-        await setGroupTeeTime(supabase, groups[i].id, teeTimeDesdeHoraLocal(dateBase, horas[i]))
-      }
-      showSuccess('Horarios generados', `${groups.length} ${groups.length !== 1 ? unidad.varios : unidad.uno} con horarios desde las ${teeStartTime} cada ${teeInterval} min.`)
+      await escribirHorasDeSalida(supabase, groups.map((g) => g.id), dateBase, horas)
+      showSuccess('Horarios generados', `${groups.length} ${groups.length !== 1 ? unidad.varios : unidad.uno} con horarios desde las ${horaDeInicio(teeStartTime)} cada ${intervaloDeSalida(teeInterval)} min.`)
     } catch (e) {
       showError('Error', e instanceof Error ? e.message : 'No se pudieron generar los horarios.')
     } finally {

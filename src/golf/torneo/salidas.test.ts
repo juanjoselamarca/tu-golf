@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mismaSalida, seAnotanJuntas, gruposPorSalidaPorDefecto, horasDeSalida, unidadDelGrupo, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo } from './salidas'
+import { mismaSalida, seAnotanJuntas, gruposPorSalidaPorDefecto, horasDeSalida, horasParaLosSinHora, intervaloDeSalida, salidaSinCuentas, minutosDeInicio, horaDeInicio, unidadDelGrupo, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo } from './salidas'
 
 describe('unidadDelGrupo', () => {
   it('match play manda sobre equipo; sin ninguno es grupo', () => {
@@ -7,6 +7,15 @@ describe('unidadDelGrupo', () => {
     expect(unidadDelGrupo(true, true).uno).toBe('match')
     expect(unidadDelGrupo(false, true)).toEqual({ uno: 'equipo', varios: 'equipos' })
     expect(unidadDelGrupo(false, false)).toEqual({ uno: 'grupo', varios: 'grupos' })
+  })
+
+  it('un equipo de 2 es una pareja; de 3 o 4, equipo; el tamaño no cambia match ni grupo', () => {
+    expect(unidadDelGrupo(false, true, 2)).toEqual({ uno: 'pareja', varios: 'parejas' })
+    expect(unidadDelGrupo(false, true, 4)).toEqual({ uno: 'equipo', varios: 'equipos' })
+    expect(unidadDelGrupo(false, true, null).uno).toBe('equipo')
+    expect(unidadDelGrupo(true, true, 2).uno).toBe('match')
+    expect(unidadDelGrupo(false, false, 2).uno).toBe('grupo')
+    expect(nombreDelSiguienteGrupo(['Equipo 1', 'Equipo 2'], 'pareja')).toBe('Pareja 3')
   })
 })
 
@@ -85,3 +94,73 @@ describe('nombreDelSiguienteGrupo / ordenDelSiguienteGrupo', () => {
     expect(ordenDelSiguienteGrupo([null, 1])).toBe(2)
   })
 })
+
+describe('horasParaLosSinHora', () => {
+  it('llegan 2 tarde: los 6 con hora la conservan; los nuevos van después de la última salida', () => {
+    const horas = ['08:00', '08:00', '08:10', '08:10', '08:20', '08:20', null]
+    expect(horasParaLosSinHora(horas, '08:00', 10, 2)).toEqual([null, null, null, null, null, null, '08:30'])
+  })
+  it('la última salida con cupo se llena primero', () => {
+    expect(horasParaLosSinHora(['08:00', '08:00', '08:10', null, null], '07:00', 10, 2)).toEqual([null, null, null, '08:10', '08:20'])
+  })
+  it('sin ninguna hora: desde el inicio, como horasDeSalida', () => {
+    expect(horasParaLosSinHora([null, null, null], '08:00', 10, 2)).toEqual(horasDeSalida(3, '08:00', 10, 2))
+  })
+  it('todos con hora: nada cambia', () => {
+    expect(horasParaLosSinHora(['09:00', '08:00'], '08:00', 10, 1)).toEqual([null, null])
+  })
+})
+
+describe('intervalo vacío, 0 o NaN', () => {
+  it('usa 10 min: nunca «NaN:NaN» ni todos a la misma hora', () => {
+    for (const malo of [0, -5, Number.NaN, null, undefined]) expect(intervaloDeSalida(malo)).toBe(10)
+    expect(intervaloDeSalida(7.9)).toBe(7)
+    expect(horasDeSalida(3, '08:00', 0, 1)).toEqual(['08:00', '08:10', '08:20'])
+    expect(horasDeSalida(2, '08:00', Number.NaN, 1)).toEqual(['08:00', '08:10'])
+    expect(horasParaLosSinHora(['08:00', null, null], '08:00', Number.NaN, 1)).toEqual([null, '08:10', '08:20'])
+    expect(horasParaLosSinHora([null, null], '08:00', 0, 1)).toEqual(['08:00', '08:10'])
+  })
+})
+
+describe('mismaSalida compara el instante, no el texto', () => {
+  it('la hora calculada (ISO con Z) y la leída de la base (+00:00) son la misma salida', () => {
+    expect(mismaSalida('2026-12-10T11:00:00.000Z', '2026-12-10T11:00:00+00:00')).toBe(true)
+    expect(mismaSalida('2026-12-10T11:00:00.000Z', '2026-12-10T11:10:00+00:00')).toBe(false)
+    expect(mismaSalida('basura', 'basura2')).toBe(false)
+    expect(mismaSalida(null, null)).toBe(false)
+  })
+})
+
+describe('salidaSinCuentas (fuente única de «nadie tiene cuenta»)', () => {
+  const H = '2026-12-10T11:00:00+00:00'
+  const g = (id: string, ids: string[], tee: string | null = H) => ({ id, tee_time: tee, players: ids.map((player_id) => ({ player_id })) })
+  it('solo cuenta un aprobado con user_id; la salida entera, no solo el grupo', () => {
+    const grupos = [g('1', ['a']), g('2', ['b']), g('3', ['c'], null)]
+    const sin = [{ id: 'a', user_id: null, status: 'approved' }, { id: 'b', user_id: 'u-b', status: 'pending' }, { id: 'c', user_id: null, status: 'approved' }]
+    expect(salidaSinCuentas(grupos, '1', sin, 'org')).toBe(true)
+    expect(salidaSinCuentas(grupos, '1', [...sin.slice(0, 1), { id: 'b', user_id: 'u-b', status: 'approved' }], 'org')).toBe(false)
+    expect(salidaSinCuentas(grupos, '3', sin, 'org')).toBe(true)
+    expect(salidaSinCuentas(grupos, 'x', sin, 'org')).toBe(false)
+  })
+  it('solo el organizador tiene cuenta (juega en la salida) → true: «Anota el organizador» sigue a mano', () => {
+    const grupos = [g('1', ['a', 'o'])]
+    const inscritos = [{ id: 'a', user_id: null, status: 'approved' }, { id: 'o', user_id: 'org', status: 'approved' }]
+    expect(salidaSinCuentas(grupos, '1', inscritos, 'org')).toBe(true)
+    expect(salidaSinCuentas(grupos, '1', inscritos, null)).toBe(false)
+  })
+})
+
+describe('hora de inicio vacía o mal escrita (nunca «NaN:NaN»)', () => {
+  it('vacía, basura o fuera de rango → 08:00; válida se respeta', () => {
+    for (const malo of ['', '  ', 'abc', '25:00', '07:75', '7', null, undefined]) expect(minutosDeInicio(malo)).toBe(8 * 60)
+    expect(minutosDeInicio('07:30')).toBe(7 * 60 + 30)
+    expect(minutosDeInicio('7:05:00')).toBe(7 * 60 + 5)
+    expect(horaDeInicio('')).toBe('08:00')
+    expect(horaDeInicio('7:05')).toBe('07:05')
+  })
+  it('horasDeSalida y horasParaLosSinHora parten a las 08:00 con el campo vacío', () => {
+    expect(horasDeSalida(3, '', 10, 1)).toEqual(['08:00', '08:10', '08:20'])
+    expect(horasParaLosSinHora([null, null], '', 10, 1)).toEqual(['08:00', '08:10'])
+  })
+})
+

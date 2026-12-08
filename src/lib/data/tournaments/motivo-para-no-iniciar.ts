@@ -21,7 +21,7 @@ import { excedeRondasDeTorneo } from '@/golf/tournament-rounds'
 import { leerHandicapDeEquipo } from '@/lib/draft/team-config-legacy'
 import { esModoHcpWhs, sinIndiceEnNingunaParte, type InscritoConIndice } from '@/golf/core/compute-player-course-hcp'
 import { ladoDeLaCategoria, ladosDeLaCopa } from './copa'
-import { mismaSalida } from '@/golf/torneo/salidas'
+import { cuentaSaleConElGrupo } from '@/golf/torneo/salidas'
 import { esCopaPorEquipos } from '@/golf/torneo/copa-por-equipos'
 
 /** Lo que el motivo necesita de un jugador aprobado. `StartPlayer` lo cumple. */
@@ -334,8 +334,7 @@ export function motivoAnotadores(
     return `El anotador de ${nombresDe(ajenos)} no está inscrito en el torneo. Elige a otro antes de iniciar.`
   }
   const cuentaDe = new Map(approvedPlayers.map((p) => [p.id, p.user_id ?? null]))
-  const saleCon = (g: GrupoParaIniciar, userId: string) =>
-    grupos.some((o) => (o === g || mismaSalida(o.tee_time, g.tee_time)) && o.players.some((x) => cuentaDe.get(x.player_id) === userId))
+  const saleCon = (g: GrupoParaIniciar, userId: string) => cuentaSaleConElGrupo(g, grupos, cuentaDe, userId)
   const deOtraSalida = grupos.filter(
     (g) => g.tee_time !== undefined && g.anotador_user_id !== organizerId && !saleCon(g, g.anotador_user_id as string),
   )

@@ -4,8 +4,9 @@ import { renderHook, act } from '@testing-library/react'
 
 const showWarning = vi.fn()
 const showError = vi.fn()
+const showSuccess = vi.fn()
 vi.mock('@/hooks/useToast', () => ({
-  useToast: () => ({ showError, showWarning, showSuccess: vi.fn() }),
+  useToast: () => ({ showError, showWarning, showSuccess }),
 }))
 vi.mock('@/lib/supabase', () => ({ createClient: () => ({}) }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
@@ -25,6 +26,9 @@ vi.mock('@/lib/data/tournaments/groups', () => ({
   setGroupName: (...a: unknown[]) => setGroupName(...(a as [])),
   assignPlayerToGroup: (...a: unknown[]) => assignPlayerToGroup(...(a as [])),
   teeTimeDesdeHoraLocal: (dia: string, hhmm: string) => `${dia}|${hhmm}`,
+  escribirHorasDeSalida: async (s: unknown, ids: string[], fecha: string, horas: string[]) => {
+    for (let i = 0; i < ids.length; i++) await (setGroupTeeTime as (...a: unknown[]) => Promise<void>)(s, ids[i], `${fecha}|${horas[i]}`)
+  },
   esErrorGruposFijos: (e: unknown) => e instanceof Error && e.message.startsWith('El torneo ya empezó'),
 }))
 
@@ -48,6 +52,7 @@ async function montar(status: string) {
 
 beforeEach(() => {
   showWarning.mockClear()
+  showSuccess.mockClear()
   assignPlayerToGroup.mockClear()
   deleteGroup.mockClear()
   createGroup.mockClear()
@@ -167,6 +172,15 @@ describe('la hora de un grupo, a mano', () => {
     await act(async () => { await h.result.current.handleGenerateTeeTimes() })
     expect(setGroupTeeTime).toHaveBeenCalledTimes(2)
     expect(h.result.current.groups.map((g) => g.tee_time)).toEqual(['2026-12-10T11:00:00.000Z', null])
+  })
+
+  it('con la hora de inicio vacía genera y avisa desde las 08:00 (nunca la hora cruda)', async () => {
+    filas = [grupo('g1', null, ['p1'])]
+    const h = await montar('open')
+    act(() => { h.result.current.setTeeStartTime('') })
+    setGroupTeeTime.mockResolvedValue(undefined)
+    await act(async () => { await h.result.current.handleGenerateTeeTimes() })
+    expect(showSuccess).toHaveBeenCalledWith('Horarios generados', expect.stringContaining('desde las 08:00 cada'))
   })
 
   it('con el torneo en juego no se cambia', async () => {

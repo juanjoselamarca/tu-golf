@@ -186,6 +186,7 @@ async function armar(p: Page, b: Bitacora, ev: Evento) {
   for (const m of MATCHES_DD) {
     const nombre = `Quién anota ${m.grupo}`
     const sel = p.getByRole('combobox', { name: nombre, exact: true })
+    if (!(await sel.count())) continue // uno por salida: lo elige el primer match de su salida
     const valor = await sel.locator('option', { hasText: jugadorDD(m.anotador).nombre }).first().getAttribute('value')
     if ((await sel.inputValue()) === valor) continue
     await sel.selectOption(valor!)

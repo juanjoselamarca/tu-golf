@@ -1,0 +1,264 @@
+import { useState } from 'react'
+import { createClient } from '@/lib/supabase'
+import { hoyEnChile } from '@/lib/fecha-chile'
+import { useToast } from '@/hooks/useToast'
+import { captureError } from '@/lib/error-tracking'
+import {
+  addPlayersToGroups, createGroups, deleteGroup, escribirHorasDeSalida, limpiarHandicapDelComite, listGroups, reemplazarJugadoresEnGrupos,
+  setGroupsAnotador,
+} from '@/lib/data/tournaments/groups'
+import { ladoDeLaCategoria, type LadoDeLaCopa } from '@/lib/data/tournaments/copa'
+import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
+import { nombreDeLaPareja } from '@/lib/ronda/nombres-de-la-pareja'
+import { inscritoAprobado } from '@/golf/tournament-status'
+import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
+import { horaDeInicio, horasDeSalida, horasParaLosSinHora, mismaSalida, ordenDelSiguienteGrupo } from '@/golf/torneo/salidas'
+import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
+import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
+import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
+import { unirNombres } from '@/golf/ronda-libre/juego-en-vivo'
+import { anotadoresPorSalida, planDeMatches, type JugadorParaArmar } from '@/golf/torneo/armado-de-matches'
+import { grupoDelPanel } from './useGroups'
+import { planDelCambio } from './cambioDeJugadores'
+import type { Player, Tournament, TournamentGroup } from '../types'
+
+type Lados = Record<LadoDeCopa, LadoDeLaCopa> | null
+
+interface Args {
+  tournament: Pick<Tournament, 'id' | 'date_start' | 'organizer_id' | 'hcp_calc_mode'>
+  players: Player[]
+  /** Copa por equipos (Ryder): sus dos lados. null = no es copa. */
+  lados: Lados
+  /** Los valores del recuadro de horarios. */
+  horario: { inicio: string; intervalo: number; porSalida: number }
+  /** Con los grupos fijos (torneo iniciado) no se arma nada. */
+  gruposFijos: boolean
+  fetchGroups: () => Promise<void>
+  /** Se borró el HCP de pareja de algún grupo: quien lo muestra lo relee (`useHandicapDeParejas.releer`). */
+  onHandicapBorrado?: () => void
+}
+
+/**
+ * El número que ordena el cruce: el de la inscripción (en WHS, su índice; si no, su HCP) y, solo en WHS, el índice del
+ * perfil si no se inscribió con uno (en otro modo serían escalas distintas).
+ */
+export const indiceParaElCruce = (p: Player, hcpCalcMode?: string | null): number | null =>
+  p.handicap_at_registration ?? (esModoHcpWhs(hcpCalcMode) ? p.profiles?.indice ?? null : null)
+
+/** Lo que se muestra junto al nombre al armar parejas, con su rótulo real: «Índice 12,3» en WHS, «HCP 14» si no. */
+export function etiquetaDelHandicap(p: Player, hcpCalcMode: string | null | undefined): string {
+  const pres = presentacionHandicapInscrito(hcpCalcMode)
+  const v = indiceParaElCruce(p, hcpCalcMode)
+  return v != null ? `${pres.rotulo} ${pres.formatear(v)}` : `Sin ${pres.enFrase}`
+}
+
+/**
+ * Los atajos del paso Grupos: «Armar matches» de la copa, armar una pareja tocando de a dos, poner horas y un
+ * anotador por salida, e intercambiar dos jugadores. Cada escritura relee los grupos antes (planifica sobre lo que hay
+ * en la base) y después (la pantalla muestra lo que quedó, aunque se corte a medio camino).
+ */
+export function useArmadoRapido({ tournament, players, lados, horario, gruposFijos, fetchGroups, onHandicapBorrado }: Args) {
+  const { showError, showWarning, showSuccess } = useToast()
+  const [ocupado, setOcupado] = useState<null | 'armar' | 'pareja' | 'salidas' | 'cambio'>(null)
+  const supabase = () => createClient()
+  const aprobado = new Set(players.filter((p) => inscritoAprobado(p.status)).map((p) => p.id))
+  const porId = new Map(players.map((p) => [p.id, p]))
+  const leer = async (): Promise<TournamentGroup[]> => (await listGroups(supabase(), tournament.id)).map((g) => grupoDelPanel(g, players))
+  const ladoDe = (id: string) => ladoDeLaCategoria(porId.get(id)?.category_id, lados)
+  const horaVisible = (t: string) => (t.includes('T') ? horaDeSalidaEnChile(t) : t.slice(0, 5))
+
+  /** Horas con el recuadro (todas, en orden) y un anotador por salida. Devuelve las salidas que quedan sin anotador. */
+  const ponerHorasYAnotadores = async (soloSalidasCon?: readonly string[]): Promise<string[][]> => {
+    let grupos = await leer()
+    if (!soloSalidasCon) {
+      const horas = horasDeSalida(grupos.length, horario.inicio, horario.intervalo, horario.porSalida)
+      await escribirHorasDeSalida(supabase(), grupos.map((g) => g.id), tournament.date_start || hoyEnChile(), horas)
+      grupos = await leer()
+    }
+    const salidas = anotadoresPorSalida(
+      grupos.map((g) => ({
+        id: g.id, nombre: g.name, tee_time: g.tee_time, anotadorUserId: g.anotador_user_id ?? null,
+        jugadores: g.players.filter((gp) => aprobado.has(gp.player_id)).map((gp) => ({ lado: ladoDe(gp.player_id), userId: porId.get(gp.player_id)?.user_id ?? null })),
+      })),
+      tournament.organizer_id,
+    )
+    const sinAnotador: string[][] = []
+    for (const s of salidas) {
+      if (soloSalidasCon && !s.grupos.some((id) => soloSalidasCon.includes(id))) continue
+      if (s.yaTiene) continue
+      if (!s.userId) {
+        // Nadie de la salida tiene cuenta: no queda un anotador que ya no sale con ella (el inicio lo frenaría).
+        if (grupos.some((g) => s.grupos.includes(g.id) && g.anotador_user_id)) await setGroupsAnotador(supabase(), s.grupos, null)
+        sinAnotador.push(s.nombres)
+        continue
+      }
+      await setGroupsAnotador(supabase(), s.grupos, s.userId)
+    }
+    return sinAnotador
+  }
+
+  const avisarSinAnotador = (sin: string[][]) => {
+    if (sin.length === 0) return
+    showWarning('Falta quién anota', `Nadie tiene cuenta en ${sin.map((n) => unirNombres(n)).join(', ')}. Elige quién anota (puedes ser tú).`)
+  }
+
+  /** Copa: cruza a los libres por índice, llena matches vacíos o crea los que falten, pone horas y anotadores. */
+  const armarMatches = async () => {
+    if (gruposFijos || ocupado || !lados) return
+    setOcupado('armar')
+    try {
+      const grupos = await leer()
+      const enGrupo = new Set(grupos.flatMap((g) => g.players.map((gp) => gp.player_id)))
+      const libres: JugadorParaArmar[] = players.flatMap((p) => {
+        const lado = ladoDe(p.id)
+        if (!aprobado.has(p.id) || enGrupo.has(p.id) || !lado) return []
+        return [{ id: p.id, nombre: nombreDelInscrito(p), lado, indice: indiceParaElCruce(p, tournament.hcp_calc_mode), userId: p.user_id ?? null }]
+      })
+      const plan = planDeMatches(libres, grupos.map((g) => ({
+        id: g.id, nombre: g.name, orden: g.sort_order,
+        jugadores: g.players.map((gp) => ({
+          id: gp.player_id, nombre: gp.playerName, lado: ladoDe(gp.player_id), userId: porId.get(gp.player_id)?.user_id ?? null,
+          aprobado: aprobado.has(gp.player_id), indice: porId.get(gp.player_id) ? indiceParaElCruce(porId.get(gp.player_id) as Player, tournament.hcp_calc_mode) : null,
+        })),
+      })))
+      if (plan.matches.length === 0) { showWarning('Nada que armar', 'Todos los inscritos con equipo ya tienen match.'); return }
+      const nuevos = plan.matches.filter((m) => m.destino.tipo === 'nuevo')
+      const ids = await createGroups(supabase(), nuevos.map((m) => ({
+        tournamentId: tournament.id, name: m.nombre, teeTime: null, sortOrder: m.destino.tipo === 'nuevo' ? m.destino.orden : 0,
+      })))
+      const idDe = new Map(nuevos.map((m, i) => [m, ids[i]]))
+      try {
+        await addPlayersToGroups(supabase(), plan.matches.flatMap((m) =>
+          m.agregar.map((playerId) => ({ groupId: m.destino.tipo === 'existente' ? m.destino.id : (idDe.get(m) as string), playerId }))))
+      } catch (e) {
+        // Los jugadores no entraron (una sola escritura): los matches recién creados quedarían vacíos; se borran.
+        for (const id of ids) await deleteGroup(supabase(), id).catch(() => {})
+        throw e
+      }
+      // Solo los matches sin hora reciben una, después de la última salida: los que ya tenían hora la conservan (llegan
+      // dos tarde y se toca «Armar»: nadie más cambia de salida). Rehacer todas las horas es «Poner horarios y anotadores».
+      const tocados = [...plan.matches.filter((m) => m.destino.tipo === 'existente').map((m) => (m.destino as { id: string }).id), ...ids]
+      const ahora = await leer()
+      const nuevas = horasParaLosSinHora(
+        ahora.map((g) => (g.tee_time ? horaVisible(g.tee_time) : null)), horario.inicio, horario.intervalo, horario.porSalida)
+      const conHoraNueva = ahora.flatMap((g, i) => (nuevas[i] ? [{ id: g.id, hora: nuevas[i] as string }] : []))
+      await escribirHorasDeSalida(supabase(), conHoraNueva.map((g) => g.id), tournament.date_start || hoyEnChile(), conHoraNueva.map((g) => g.hora))
+      const sinAnotador = await ponerHorasYAnotadores(tocados)
+      showSuccess('Matches armados', `${plan.matches.length} ${plan.matches.length === 1 ? 'match' : 'matches'} con su hora de salida.`)
+      if (plan.sinRival.length > 0) {
+        showWarning('Falta un rival', `${plan.sinRival.map((s) => `${s.nombre} (${s.match})`).join(', ')}: su equipo tiene más jugadores. Inscribe al rival o cámbialo de match.`)
+      }
+      avisarSinAnotador(sinAnotador)
+    } catch (e) {
+      captureError(e, { context: 'organizador.jugadores.armar-matches', meta: { tournamentId: tournament.id } })
+      showError('No se armaron los matches', 'Revisa tu conexión y reintenta. La lista muestra lo que quedó guardado.')
+    } finally {
+      await fetchGroups()
+      setOcupado(null)
+    }
+  }
+
+  /** Parejas: crea la pareja con los dos tocados, con nombre por apellidos. */
+  const armarPareja = async (a: string, b: string): Promise<boolean> => {
+    if (gruposFijos || ocupado) return false
+    setOcupado('pareja')
+    let ok = false
+    try {
+      const grupos = await leer()
+      if (grupos.some((g) => g.players.some((gp) => gp.player_id === a || gp.player_id === b))) {
+        showWarning('Ya tiene pareja', 'Uno de los dos ya está en una pareja. Actualizamos la lista.')
+        return false
+      }
+      const nombre = nombreDeLaPareja([nombreDelInscrito(porId.get(a)), nombreDelInscrito(porId.get(b))], grupos.map((g) => g.name))
+      const [id] = await createGroups(supabase(), [{ tournamentId: tournament.id, name: nombre, teeTime: null, sortOrder: ordenDelSiguienteGrupo(grupos.map((g) => g.sort_order)) }])
+      try {
+        await addPlayersToGroups(supabase(), [{ groupId: id, playerId: a }, { groupId: id, playerId: b }])
+      } catch (e) {
+        await deleteGroup(supabase(), id).catch(() => {})
+        throw e
+      }
+      ok = true
+    } catch (e) {
+      captureError(e, { context: 'organizador.jugadores.armar-pareja', meta: { tournamentId: tournament.id } })
+      showError('No se armó la pareja', 'Revisa tu conexión y reintenta.')
+    } finally {
+      await fetchGroups()
+      setOcupado(null)
+    }
+    return ok
+  }
+
+  /** El atajo explícito: horas con el recuadro y un anotador por salida (los que ya tienen uno válido se respetan). */
+  const completarSalidas = async () => {
+    if (gruposFijos || ocupado) return
+    setOcupado('salidas')
+    try {
+      const sin = await ponerHorasYAnotadores()
+      showSuccess('Salidas listas', `Horarios desde las ${horaDeInicio(horario.inicio)} y un anotador por salida.`)
+      avisarSinAnotador(sin)
+    } catch (e) {
+      captureError(e, { context: 'organizador.jugadores.completar-salidas', meta: { tournamentId: tournament.id } })
+      showError('No se completaron las salidas', 'Revisa tu conexión y reintenta. La lista muestra lo que quedó guardado.')
+    } finally {
+      await fetchGroups()
+      setOcupado(null)
+    }
+  }
+
+  /**
+   * Intercambia a `a` con `b` (que la hoja mostró en `bGrupoId`, o sin grupo). Una sola escritura: queda entero o no
+   * queda. Si el anotador de una salida tocada era uno de los dos y ya no sale con ella, se pone otro de la salida.
+   */
+  const cambiar = async (a: string, b: string, bGrupoId: string | null): Promise<boolean> => {
+    if (gruposFijos || ocupado) return false
+    setOcupado('cambio')
+    // Dónde va: cada falla dice lo que quedó guardado. El cambio y el borrado del HCP son tablas distintas (no hay una
+    // sola escritura sin RPC): primero el cambio, después el HCP, después el anotador.
+    let etapa: 'cambio' | 'hcp' | 'anotador' = 'cambio' // la etapa `hcp` maneja su propia falla (no corta el anotador)
+    let ok = false
+    let conComite: string[] = []
+    try {
+      const leidos = await leer()
+      const plan = planDelCambio(leidos, a, b, bGrupoId)
+      if (!plan.ok) {
+        showWarning('La lista cambió', 'Alguien movió a estos jugadores. Revisa y vuelve a intentarlo.')
+        return false
+      }
+      await reemplazarJugadoresEnGrupos(supabase(), plan.filas)
+      ok = true
+      // El hándicap que escribió el comité era de la pareja de antes: cambió quién la integra, se borra y se avisa.
+      const tocadosConComite = leidos.filter((g) => plan.grupos.includes(g.id) && g.handicap_comite != null)
+      conComite = tocadosConComite.map((g) => g.name)
+      if (tocadosConComite.length > 0) {
+        etapa = 'hcp'
+        try {
+          await limpiarHandicapDelComite(supabase(), tocadosConComite.map((g) => g.id))
+          showWarning('Revisa el HCP de pareja', `Revisa el HCP de pareja de ${unirNombres(conComite)}: cambió quién la integra.`)
+        } catch (e) {
+          // Falla propia: se avisa y se sigue con el anotador (el cambio ya quedó y la salida igual necesita quién anote).
+          captureError(e, { context: 'organizador.jugadores.cambiar-jugadores', meta: { tournamentId: tournament.id, a, b, bGrupoId, etapa } })
+          showError('Falta borrar el HCP de pareja', `El cambio quedó, pero no se borró el HCP de pareja de ${unirNombres(conComite)}. Corrígelo en su campo "HCP de pareja".`)
+        } finally {
+          // Haya entrado o no, quien muestra el HCP relee lo que quedó en la base.
+          onHandicapBorrado?.()
+        }
+      }
+      // Solo las salidas que ya tenían anotador: si el comité eligió «sin anotador», no se le pone uno.
+      etapa = 'anotador'
+      const antes = await leer()
+      const tocadas = antes.filter((g) => plan.grupos.includes(g.id) || antes.some((o) => plan.grupos.includes(o.id) && mismaSalida(o.tee_time, g.tee_time)))
+      if (tocadas.some((g) => g.anotador_user_id)) avisarSinAnotador(await ponerHorasYAnotadores(plan.grupos))
+      showSuccess('Cambio hecho', `${nombreDelInscrito(porId.get(a))} y ${nombreDelInscrito(porId.get(b))} quedaron intercambiados.`)
+    } catch (e) {
+      captureError(e, { context: 'organizador.jugadores.cambiar-jugadores', meta: { tournamentId: tournament.id, a, b, bGrupoId, etapa } })
+      if (etapa === 'cambio') showError('No se hizo el cambio', 'Nadie se movió. Revisa tu conexión y reintenta.')
+      else showError('Falta revisar el anotador', 'El cambio quedó, pero no se actualizó quién anota. Revísalo en la tarjeta.')
+    } finally {
+      await fetchGroups()
+      setOcupado(null)
+    }
+    return ok
+  }
+
+  return { armarMatches, armarPareja, completarSalidas, cambiar, ocupado }
+}

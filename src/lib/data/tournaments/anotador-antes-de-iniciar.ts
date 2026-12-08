@@ -3,7 +3,7 @@
 // inscritos y los grupos. Después del inicio el anotador se cambia en la tarjeta (`cambiarAnotadorDeGrupo`).
 
 import { inscritoAprobado } from '@/golf/tournament-status'
-import { mismaSalida } from '@/golf/torneo/salidas'
+import { agruparPorSalida, mismaSalida } from '@/golf/torneo/salidas'
 import { cuentasPorSalida } from './tarjetas-de-grupo'
 
 /** Cómo se nombra el organizador cuando anota él y no juega en la salida. */
@@ -13,6 +13,8 @@ export const COPY_ANOTA_EL_ORGANIZADOR = 'Yo (organizador)'
 export const COPY_SIN_ANOTADOR = 'Sin anotador'
 /** Qué significa «Sin anotador», fuera del select. */
 export const COPY_SIN_ANOTADOR_DETALLE = 'Cada jugador anota lo suyo.'
+/** Una salida donde ningún jugador tiene cuenta: nadie de ella puede anotar en la app (sin punto final: se compone). */
+export const COPY_SALIDA_SIN_CUENTAS = 'Nadie tiene cuenta: anota el organizador o se anota en papel'
 /** El anotador guardado ya no sale con el grupo (cambió de grupo o de hora): el inicio lo frena (`motivoAnotadores`). */
 export const COPY_NO_SALE_CON_EL_GRUPO = 'no sale con este grupo'
 
@@ -89,20 +91,66 @@ export function nombresPorCuenta(
 }
 
 /**
- * Los grupos que reciben el anotador elegido para `grupoId`: él y los de su misma salida que todavía no tienen uno
- * (una salida la anota un solo celular; así el comité elige una vez por salida). Uno que ya tiene anotador no se pisa.
- * Quitar el anotador (`userId` null) toca solo ese grupo.
+ * Los grupos que reciben el anotador elegido para `grupoId`: él y TODOS los de su misma salida con jugadores. Una salida
+ * la anota un solo celular y el comité la elige una vez (decisión de Juanjo, 08-dic: «uno por salida que lleva los dos
+ * match»): elegir o quitar el anotador escribe lo mismo en toda la salida, sin dejarla mezclada. Sin hora no hay
+ * salida compartida: solo ese grupo. Solo copa y bola compartida (`porSalida` de `useAnotadorDeGrupos`).
  */
 export function gruposQueTomanElAnotador(
-  grupos: ReadonlyArray<Pick<GrupoDelPanel, 'id' | 'tee_time' | 'anotador_user_id' | 'players'>>,
+  grupos: ReadonlyArray<Pick<GrupoDelPanel, 'id' | 'tee_time' | 'players'>>,
   grupoId: string,
-  userId: string | null,
 ): string[] {
   const elegido = grupos.find((g) => g.id === grupoId)
   if (!elegido) return []
-  if (userId == null) return [grupoId]
-  const vecinos = grupos.filter(
-    (g) => g.id !== grupoId && g.players.length > 0 && !g.anotador_user_id && mismaSalida(g.tee_time, elegido.tee_time),
-  )
+  const vecinos = grupos.filter((g) => g.id !== grupoId && g.players.length > 0 && mismaSalida(g.tee_time, elegido.tee_time))
   return [grupoId, ...vecinos.map((g) => g.id)]
+}
+
+/** Los grupos con jugadores agrupados por salida (`agruparPorSalida`), en orden. */
+export function salidasConJugadores<G extends { tee_time: string | null; players: ReadonlyArray<unknown> }>(grupos: ReadonlyArray<G>): G[][] {
+  return agruparPorSalida(grupos, (g) => g.players.length > 0)
+}
+
+/** Una salida cuyo anotador hay que emparejar (quedó mezclada o con alguien que ya no juega en ella). */
+export interface AjusteDeAnotador {
+  grupos: string[]
+  nombres: string[]
+  /** El que queda para toda la salida; null = sin anotador (hay que elegir). */
+  userId: string | null
+}
+
+/**
+ * Las salidas que, tras un cambio de hora a mano, quedaron con anotadores distintos entre sus grupos o con uno que ya
+ * no juega en ella (`candidatos`, los mismos que ofrece el selector). A cada una le toca UN anotador: el primero válido
+ * de sus grupos, en orden; si ninguno sirve, ninguno (y se avisa que hay que elegir). Las salidas parejas no se tocan.
+ * Solo los grupos con jugadores, como el inicio.
+ */
+export function ajustesDeAnotadorPorSalida(
+  grupos: ReadonlyArray<Pick<GrupoDelPanel, 'id' | 'name' | 'tee_time' | 'anotador_user_id' | 'players'>>,
+  candidatos: ReadonlyMap<string, ReadonlyArray<CandidatoAAnotar>>,
+): AjusteDeAnotador[] {
+  const salidas = salidasConJugadores(grupos)
+  const ajustes: AjusteDeAnotador[] = []
+  for (const s of salidas) {
+    const valido = (u: string | null | undefined) => u != null && (candidatos.get(s[0].id) ?? []).some((c) => c.userId === u)
+    const queda = s.find((g) => valido(g.anotador_user_id))?.anotador_user_id ?? null
+    if (s.every((g) => (g.anotador_user_id ?? null) === queda)) continue
+    ajustes.push({ grupos: s.map((g) => g.id), nombres: s.map((g) => g.name), userId: queda })
+  }
+  return ajustes
+}
+
+/**
+ * La salida de cada grupo para el selector «Anota»: UNO por salida (decisión de Juanjo, 08-dic). El primer grupo con
+ * jugadores de la salida lleva el selector; los demás dicen quién la anota. `otros` = los otros grupos de la salida.
+ */
+export function salidaDelAnotador(
+  grupos: ReadonlyArray<Pick<GrupoDelPanel, 'id' | 'name' | 'tee_time' | 'players'>>,
+): Map<string, { primero: { id: string; nombre: string }; otros: string[] }> {
+  const salidas = salidasConJugadores(grupos)
+  const de = new Map<string, { primero: { id: string; nombre: string }; otros: string[] }>()
+  for (const s of salidas) for (const g of s) {
+    de.set(g.id, { primero: { id: s[0].id, nombre: s[0].name }, otros: s.filter((x) => x.id !== g.id).map((x) => x.name) })
+  }
+  return de
 }
