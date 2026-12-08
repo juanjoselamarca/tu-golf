@@ -56,5 +56,10 @@ describe('nombreDeLaPareja (armar parejas tocando de a dos)', () => {
     expect(apellidoComun(['Juan José Lamarca Ruiz', 'Tomás Lamarca Ruiz'])).toBe('Lamarca')
     expect(nombreDeLaPareja(['Juan José Lamarca Ruiz', 'Tomás Lamarca Ruiz'], [])).toBe('Lamarca')
   })
+  it('si acortar deja iguales a dos que no lo eran (padre e hijo), van completos', () => {
+    expect(lineaDeNombresDeLaPareja(['Juan José Lamarca Ruiz', 'Juan José Lamarca Pérez'])).toBe('Juan José Lamarca Ruiz · Juan José Lamarca Pérez')
+    expect(lineaDeNombresDeLaPareja(['Juan Pérez', 'Juan Pérez Jr'])).toBe('Juan Pérez · Juan Pérez Jr')
+    expect(lineaDeNombresDeLaPareja(['Juan Ruiz', 'Juan Ruiz'])).toBe('Juan · Juan')
+    expect(lineaDeNombresDeLaPareja(['Juan Lamarca Ruiz', 'Tomás Lamarca Ruiz'])).toBe('Juan · Tomás')
+  })
 })
-

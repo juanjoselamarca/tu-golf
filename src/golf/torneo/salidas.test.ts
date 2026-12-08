@@ -137,16 +137,16 @@ describe('salidaSinCuentas (fuente única de «nadie tiene cuenta»)', () => {
   it('solo cuenta un aprobado con user_id; la salida entera, no solo el grupo', () => {
     const grupos = [g('1', ['a']), g('2', ['b']), g('3', ['c'], null)]
     const sin = [{ id: 'a', user_id: null, status: 'approved' }, { id: 'b', user_id: 'u-b', status: 'pending' }, { id: 'c', user_id: null, status: 'approved' }]
-    expect(salidaSinCuentas(grupos, '1', sin)).toBe(true)
-    expect(salidaSinCuentas(grupos, '1', [...sin.slice(0, 1), { id: 'b', user_id: 'u-b', status: 'approved' }])).toBe(false)
-    expect(salidaSinCuentas(grupos, '3', sin)).toBe(true)
-    expect(salidaSinCuentas(grupos, 'x', sin)).toBe(false)
+    expect(salidaSinCuentas(grupos, '1', sin, 'org')).toBe(true)
+    expect(salidaSinCuentas(grupos, '1', [...sin.slice(0, 1), { id: 'b', user_id: 'u-b', status: 'approved' }], 'org')).toBe(false)
+    expect(salidaSinCuentas(grupos, '3', sin, 'org')).toBe(true)
+    expect(salidaSinCuentas(grupos, 'x', sin, 'org')).toBe(false)
   })
   it('solo el organizador tiene cuenta (juega en la salida) → true: «Anota el organizador» sigue a mano', () => {
     const grupos = [g('1', ['a', 'o'])]
     const inscritos = [{ id: 'a', user_id: null, status: 'approved' }, { id: 'o', user_id: 'org', status: 'approved' }]
     expect(salidaSinCuentas(grupos, '1', inscritos, 'org')).toBe(true)
-    expect(salidaSinCuentas(grupos, '1', inscritos)).toBe(false)
+    expect(salidaSinCuentas(grupos, '1', inscritos, null)).toBe(false)
   })
 })
 

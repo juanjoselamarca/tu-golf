@@ -154,7 +154,7 @@ export function salidaSinCuentas(
   grupos: ReadonlyArray<{ id: string; tee_time: HoraDeSalida; players: ReadonlyArray<{ player_id: string }> }>,
   grupoId: string,
   inscritos: ReadonlyArray<{ id: string; user_id?: string | null; status?: string | null }>,
-  organizerId?: string | null,
+  organizerId: string | null | undefined,
 ): boolean {
   const g = grupos.find((x) => x.id === grupoId)
   if (!g) return false

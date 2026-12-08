@@ -63,6 +63,15 @@ export function nombreDeLaPareja(nombres: readonly [string, string], existentes:
  * equipo sí, y ahí `apellidoComun` no adivina). Siempre queda al menos una palabra por persona.
  */
 export function nombresSinApellidoComun(nombres: readonly string[]): string[] {
+  const completos = nombres.map((n) => n.trim())
+  const acortados = acortar(nombres)
+  // Si al acortar dos quedan iguales y completos no lo eran («Juan José Lamarca Ruiz» / «Juan José Lamarca Pérez»,
+  // «Juan Pérez» / «Juan Pérez Jr»), se cortó justo lo que los distingue (padre e hijo): van completos.
+  const repetidos = (xs: readonly string[]) => new Set(xs.map((x) => x.split(/\s+/).map(clave).join(' '))).size < xs.length
+  return repetidos(acortados) && !repetidos(completos) ? completos : acortados
+}
+
+function acortar(nombres: readonly string[]): string[] {
   const partes = partesDe(nombres)
   const comun = apellidoComun(nombres)
   if (!comun) {
