@@ -9,7 +9,8 @@ import type { SiguientePasoDelAnotador as Paso } from '@/lib/torneo/siguiente-de
  * primero que busca quien sale del scorer entre hoyos (simulación LB Open 8-dic).
  */
 export function SiguientePasoDelAnotador({ paso }: { paso: Paso }) {
-  const anotar = paso.tipo === 'anotar'
+  // Anotar y elegir qué anotar son la acción principal; volver al evento, la secundaria.
+  const anotar = paso.tipo !== 'volver'
   return (
     <Link
       href={paso.href}

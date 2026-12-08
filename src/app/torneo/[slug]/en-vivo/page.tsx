@@ -58,7 +58,7 @@ export default async function LivePage(props: PageProps) {
   const vieneDeFinalizar = tarjetaPedidaDelMatch(params?.[PARAM_TARJETA_DEL_MATCH]) != null
   const [esOrganizador, siguientePaso] = await Promise.all([
     viewerCanOrFalse(row, user?.id, 'tournament.view', 'torneo.en-vivo.acceso'),
-    user && evento ? siguientePasoEnElEvento(supabase, user.id, evento, vieneDeFinalizar) : null,
+    user && evento ? siguientePasoEnElEvento(supabase, user.id, evento, slug, vieneDeFinalizar) : null,
   ])
 
   // Índices: lectura canónica de #509 (servicio; solo entra al cálculo).
@@ -97,7 +97,7 @@ export default async function LivePage(props: PageProps) {
  * no se pueden leer, se reporta y, si viene de finalizar, igual se le ofrece volver al evento.
  */
 async function siguientePasoEnElEvento(
-  supabase: Awaited<ReturnType<typeof createClient>>, userId: string, evento: EventoDelEnVivoConTorneos, vieneDeFinalizar: boolean,
+  supabase: Awaited<ReturnType<typeof createClient>>, userId: string, evento: EventoDelEnVivoConTorneos, torneoQueMira: string, vieneDeFinalizar: boolean,
 ): Promise<SiguientePasoDelAnotador | null> {
   let tarjetas: Awaited<ReturnType<typeof fetchPantallasQueAnotaEnElEvento>> = []
   try {
@@ -105,5 +105,5 @@ async function siguientePasoEnElEvento(
   } catch (err) {
     void captureError(err, { context: 'torneo.en-vivo.siguiente-tarjeta', level: 'warning', userId })
   }
-  return siguientePasoDelAnotador({ tarjetas, torneos: evento.torneos, eventoSlug: evento.slug, vieneDeFinalizar })
+  return siguientePasoDelAnotador({ tarjetas, torneos: evento.torneos, eventoSlug: evento.slug, torneoQueMira, vieneDeFinalizar })
 }
