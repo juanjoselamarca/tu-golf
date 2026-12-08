@@ -99,3 +99,19 @@ describe('TournamentActionsBar · avisos sobre la barra (A6)', () => {
     expect(document.documentElement.style.getPropertyValue(VAR_AVISOS_SOBRE_BARRA)).toBe('')
   })
 })
+
+describe('TournamentActionsBar · Cerrar y Reabrir legibles en los dos temas', () => {
+  // Simulación LB Open 08-dic: #fca5a5 fijo sobre el fondo claro (1,44:1) no se leía. Los tokens de error cambian con el tema.
+  it('«Cerrar torneo» y «Reabrir torneo» usan los tokens --error-*, sin colores fijos', () => {
+    const { rerender } = render(<TournamentActionsBar {...props} tournamentStatus="in_progress" allRoundsClosed />)
+    const cerrar = screen.getByRole('button', { name: 'Cerrar torneo' })
+    rerender(<TournamentActionsBar {...props} tournamentStatus="closed" />)
+    const reabrir = screen.getByRole('button', { name: 'Reabrir torneo' })
+    for (const b of [cerrar, reabrir]) {
+      const estilo = b.getAttribute('style') ?? ''
+      expect(estilo).toContain('var(--error-fg)')
+      expect(estilo).toContain('var(--error-bg)')
+      expect(estilo).not.toMatch(/fca5a5|rgba\(220/)
+    }
+  })
+})

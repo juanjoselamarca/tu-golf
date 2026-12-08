@@ -47,6 +47,21 @@ const estiloFilaEnJuego: CSSProperties = {
 }
 
 /**
+ * «Cerrar torneo» / «Reabrir torneo»: tokens de error (DESIGN), que cambian con el tema. El #fca5a5 fijo de antes
+ * quedaba en 1,44:1 en modo claro. Contraste del texto sobre --error-bg compositado: 5,31:1 claro, 8,77:1 oscuro.
+ */
+const estiloPeligro: CSSProperties = {
+  background: 'var(--error-bg)',
+  color: 'var(--error-fg)',
+  border: '1px solid var(--error-border)',
+  borderRadius: '8px',
+  minHeight: '48px',
+  transition: 'all 200ms',
+  whiteSpace: 'nowrap',
+  flexShrink: 0,
+}
+
+/**
  * Texto del botón de iniciar. Sin número: «Iniciar torneo · 0» invitaba a partir con nadie y «· 12» no decía qué
  * contaba (Juanjo 07-dic). Dice lo que hace: abre la hoja que revisa qué falta (`RevisarEIniciarSheet`), con la cuenta de
  * jugadores y matches; el «Iniciar torneo» que inicia de verdad es el de esa hoja.
@@ -179,19 +194,7 @@ export function TournamentActionsBar({
             <button
               onClick={onClose}
               disabled={closing}
-              style={{
-                background: 'rgba(220,38,38,0.15)',
-                color: '#fca5a5',
-                fontWeight: 700,
-                fontSize: '16px',
-                padding: '14px 30px',
-                borderRadius: '8px',
-                border: '1px solid rgba(220,38,38,0.3)',
-                cursor: closing ? 'not-allowed' : 'pointer',
-                transition: 'all 200ms',
-                whiteSpace: 'nowrap',
-                flexShrink: 0,
-              }}
+              style={{ ...estiloPeligro, fontWeight: 700, fontSize: '16px', padding: '14px 30px', cursor: closing ? 'not-allowed' : 'pointer' }}
             >
               {closing ? 'Cerrando...' : 'Cerrar torneo'}
             </button>
@@ -204,19 +207,7 @@ export function TournamentActionsBar({
           <button
             onClick={onReopen}
             disabled={closing}
-            style={{
-              background: 'rgba(220,38,38,0.1)',
-              color: '#fca5a5',
-              fontWeight: 600,
-              fontSize: '14px',
-              padding: '12px 20px',
-              borderRadius: '8px',
-              border: '1px solid rgba(220,38,38,0.25)',
-              cursor: closing ? 'not-allowed' : 'pointer',
-              transition: 'all 200ms',
-              whiteSpace: 'nowrap',
-              flexShrink: 0,
-            }}
+            style={{ ...estiloPeligro, fontWeight: 600, fontSize: '15px', padding: '12px 20px', cursor: closing ? 'not-allowed' : 'pointer' }}
           >
             {closing ? 'Reabriendo...' : 'Reabrir torneo'}
           </button>
