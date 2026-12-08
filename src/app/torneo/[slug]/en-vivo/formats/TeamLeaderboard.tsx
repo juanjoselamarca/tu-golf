@@ -172,7 +172,8 @@ function TarjetaDelEquipo({ team: t, formato, sinHoyos }: { team: LiveTeam; form
   const integrantes = (t.players ?? []).map((p) => p.name).join(' · ')
   const linea = [
     formato ? formatLabel(formato) : null,
-    t.hcp_equipo !== undefined ? `HCP ${formatearHandicap(t.hcp_equipo)}` : null,
+    // Sin número guardado: «HCP —» (falta), nunca «HCP 0».
+    t.hcp_equipo === undefined ? null : `HCP ${t.hcp_equipo === null ? '—' : formatearHandicap(t.hcp_equipo)}`,
     t.modo === 'neto' && !sinHoyos ? `neto ${formatVsPar(t.vs_par)}` : null,
   ].filter(Boolean).join(' · ')
   const bruto = t.gross_total ?? (t.modo === 'gross' ? t.team_total : undefined)

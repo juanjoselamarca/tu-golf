@@ -55,7 +55,11 @@ export interface ScrambleHoleDetail {
 export interface ScrambleTeamResult {
   teamId: string
   teamNombre: string
-  teamHandicap: number
+  /**
+   * El hándicap guardado del equipo (el que se MUESTRA). `null` si el equipo no tiene número: nunca un 0 inventado
+   * (se mostraba «HCP 0»; revisión Fable #1031). El reparto de golpes no cambia (`handicapDeEquipoParaHoyos`).
+   */
+  teamHandicap: number | null
   holes: ScrambleHoleDetail[]
   totalGross: number
   totalNeto: number
@@ -80,7 +84,7 @@ export function calcularScramble(
   holes: Array<{ numero: number; par: number; stroke_index: number }>,
   parTotal: number
 ): ScrambleTeamResult {
-  const teamHandicap = team.teamHandicap ?? 0
+  const teamHandicap = team.teamHandicap ?? null
   const sortedHoles = [...holes].sort((a, b) => a.numero - b.numero)
   // El que reparte golpes está en la escala de los hoyos jugados; el que se
   // MUESTRA (result.teamHandicap) es el COMPLETO (18h).
