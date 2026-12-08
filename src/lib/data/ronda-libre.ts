@@ -19,6 +19,9 @@ import type { CourseHole, RondaLibre } from '@/types/ronda'
 import { conJugadoresOrdenados } from '@/lib/ronda/orden-jugadores'
 import type { Equipo, LoadRondaResult } from '@/app/ronda-libre/[codigo]/types'
 import { isTeamFormat } from '@/golf/formats'
+import { rondaConFormaDeCopa } from '@/golf/leaderboard/neto-en-vivo'
+import { esTarjetaDeInscripcionDeTorneo } from '@/golf/ronda-libre/permisos'
+import { fetchTorneoParaNetoDeLaRonda } from './tournaments/tarjetas-que-anoto'
 import { esFormatoSkins } from '@/golf/formats/skins/clave'
 import { jugadoresDeDrive, leerDrives } from '@/golf/formats/drives-scramble'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -269,6 +272,9 @@ export function parYSiDeLaRonda(
  * una columna propia de un juego (la X del Skins, `fuera_del_hoyo`) no entra acá, se lee aparte solo en ese juego
  * (`conLaXDelSkins`). Si llegara a prod sin la columna o sin su grant, `/live` caería en todas las rondas.
  */
+/** Tarjetas cuyo torneo no se pudo leer para el neto en vivo y ya se avisaron (`cargarRondaLibreEnVivo`). */
+const torneosParaNetoSinLeerAvisados = new Set<string>()
+
 export const COLUMNAS_RONDA_EN_VIVO =
   'id, codigo, course_name, course_id, tees, holes, hoyo_inicio, fecha, estado, modo_juego, formato_juego, admin_mode, admin_user_id, creador_id, recorridos, hcp_pct, drives_minimo, ronda_libre_jugadores(id, nombre, user_id, scores, handicap, handicap_de_inscripcion, tees)'
 
@@ -393,13 +399,31 @@ export async function cargarRondaLibreEnVivo(
     // Equipos (solo modalidades por equipo). La lectura que LANZA: un error no puede pasar por "sin equipos"
     // (con [] una ronda de equipos de club se publicaba solo bruto, 200 cacheable en el CDN; revisión PR B 25-nov).
     // El catch devuelve 'error' → 503 no-store y el cliente conserva lo que tenía.
-    const equipos: Equipo[] = isTeamFormat(ronda.formato_juego)
-      ? (await fetchEquiposDeRondas(supabase, [ronda.id])).get(ronda.id) ?? []
-      : []
+    // Torneo de la tarjeta: con él la tabla de la ronda muestra el neto en vivo de la copa (`netoEnVivoDeLaTarjeta`), el
+    // mismo de la tabla del torneo. Solo se lee en una TARJETA DE TORNEO (sus jugadores llevan el hándicap de la
+    // inscripción) con la forma de una copa de 9: una ronda libre suelta no consulta torneos (null). Si la lectura
+    // falla: `undefined` («no se pudo leer», como un `parMap` vacío): la ruta omite la clave y no deja la respuesta en el
+    // CDN, y el visor conserva el último torneo bueno. Nunca un 503 por esto.
+    const formaDeCopa = rondaConFormaDeCopa({ hoyos: ronda.holes, formato: ronda.formato_juego, modo: ronda.modo_juego })
+      && esTarjetaDeInscripcionDeTorneo(ronda.ronda_libre_jugadores)
+    const [equiposPorRonda, torneo] = await Promise.all([
+      isTeamFormat(ronda.formato_juego) ? fetchEquiposDeRondas(supabase, [ronda.id]) : null,
+      formaDeCopa
+        ? fetchTorneoParaNetoDeLaRonda(supabase, ronda.id).catch((err): undefined => {
+          // Una vez por tarjeta e instancia: cada visor la relee cada 10 s y un permiso caído no debe avisar en cada una.
+          if (!torneosParaNetoSinLeerAvisados.has(ronda.id)) {
+            torneosParaNetoSinLeerAvisados.add(ronda.id)
+            void captureError(err, { context: 'data.cargarRondaLibreEnVivo.torneo', level: 'error', meta: { codigo } })
+          }
+          return undefined
+        })
+        : null,
+    ])
+    const equipos: Equipo[] = equiposPorRonda?.get(ronda.id) ?? []
 
     return {
       status: 'ok', ronda, parMap, siMap, courseHcpMap, courseHcpCompletoMap, displayHcpMap,
-      sinIndice: [...sinIndice], equipos,
+      sinIndice: [...sinIndice], equipos, torneo,
     }
   } catch (err) {
     void captureError(err, { context: 'data.cargarRondaLibreEnVivo', level: 'warning', meta: { codigo } })

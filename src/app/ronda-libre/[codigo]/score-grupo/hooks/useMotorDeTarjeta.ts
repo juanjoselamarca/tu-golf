@@ -179,7 +179,7 @@ export function useMotorDeTarjeta(codigo: string, opciones: OpcionesDelMotor = {
 
   const board = useGrupoScoreboard({
     ronda, jugadores, scores, parMap, holeDataMap, playerHcp, equipos: teamEquipos, ordenHoyos, currentHole, isLastHole, matchResult,
-    retiros: retiro.retiros, equiposRetirados: retiro.equiposRetirados, sinParAutomatico, fuera: fueraSkins,
+    retiros: retiro.retiros, equiposRetirados: retiro.equiposRetirados, sinParAutomatico, fuera: fueraSkins, torneo,
   })
   const {
     totalHoles, par, holeData, modoJuego, formatoJuego, modoLabel, showNetStableford,

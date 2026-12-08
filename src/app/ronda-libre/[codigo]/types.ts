@@ -1,3 +1,4 @@
+import type { TorneoDeLaTarjetaParaNeto } from '@/golf/leaderboard/neto-en-vivo'
 // ─── Tipos locales de la vista live de ronda-libre ([codigo]/page.tsx) ──────
 // Extraídos del componente monolítico durante el refactor (job "Resultados v2").
 // Los tipos de dominio (RondaLibre, Jugador, etc.) viven en @/types/ronda.
@@ -22,6 +23,12 @@ export interface RondaLibreBundle {
   /** Jugadores sin índice declarado (WHS 3.1b): la estimación de sus hoyos concedidos topa en par + 5. */
   sinIndice: string[]
   equipos: Equipo[]
+  /**
+   * Torneo de la tarjeta para el neto en vivo de la copa (`netoEnVivoDeLaTarjeta`). null = no aplica (no es tarjeta de
+   * torneo con forma de copa de 9, o no tiene torneo). `undefined` (clave ausente) = no se pudo leer o un deploy
+   * anterior: el visor conserva el último que tenía, como con `parMap` vacío.
+   */
+  torneo?: TorneoDeLaTarjetaParaNeto | null
 }
 
 /**

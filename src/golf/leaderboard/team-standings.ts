@@ -9,6 +9,7 @@ import type {
 } from '@/golf/formats'
 import type { FormatoJuego, ModoJuego } from '@/golf/core/rules'
 import type { EquipoConClaveDeEmpate } from './team-tiebreak'
+import { conNetoEnVivo } from './neto-en-vivo'
 
 type Hole = { numero: number; par: number; stroke_index: number }
 
@@ -48,10 +49,12 @@ export function computeScrambleStandings(
   formato: FormatoJuego,
   modo: ModoJuego,
   hoyosJugados?: readonly number[],
+  /** Copa de 9 en juego (`netoEnVivoRestaElHcpCompleto`): el neto resta el hándicap completo desde el hoyo 1. */
+  netoEnVivoConHcpCompleto = false,
 ): EquipoConClaveDeEmpate<ScrambleTeamResult>[] {
   const hs = holesDelRound(holes, hoyosJugados)
   const results = teams.map((t) => calcularScramble(t, hs, parTotal))
-  return ordenarEquiposScramble(results, formato, modo)
+  return ordenarEquiposScramble(netoEnVivoConHcpCompleto ? results.map(conNetoEnVivo) : results, formato, modo)
 }
 
 /**
@@ -73,6 +76,8 @@ export function computeFoursomeStandings(
   formato: FormatoJuego,
   modo: ModoJuego,
   hoyosJugados?: readonly number[],
+  /** Copa de 9 en juego (`netoEnVivoRestaElHcpCompleto`): el neto resta el hándicap completo desde el hoyo 1. */
+  netoEnVivoConHcpCompleto = false,
 ): EquipoConClaveDeEmpate<FoursomeTeamResult>[] {
   const hs = holesDelRound(holes, hoyosJugados)
   const results = teams.map((t) => {
@@ -94,7 +99,7 @@ export function computeFoursomeStandings(
       parTotal,
     )
   })
-  return ordenarEquiposFoursome(results, formato, modo)
+  return ordenarEquiposFoursome(netoEnVivoConHcpCompleto ? results.map(conNetoEnVivo) : results, formato, modo)
 }
 
 /**

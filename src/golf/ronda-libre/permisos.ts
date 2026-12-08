@@ -210,6 +210,15 @@ export function indiceVieneDelPerfil(jugador: FilaIndice): boolean {
 }
 
 /**
+ * ¿La ronda es una tarjeta armada desde la inscripción de un torneo? Alguna fila lleva `handicap_de_inscripcion`
+ * (`filaDeHandicapDeTorneo`: en bola compartida, todas). Para vistas SIN la columna `grupos_de_torneo` (la pública en
+ * vivo): una ronda libre suelta nunca la marca y no tiene por qué consultar torneos. Con esa columna, `esTarjetaDeTorneo`.
+ */
+export function esTarjetaDeInscripcionDeTorneo(jugadores: readonly Pick<FilaIndice, 'handicap_de_inscripcion'>[]): boolean {
+  return jugadores.some(j => !!j.handicap_de_inscripcion)
+}
+
+/**
  * PRIVACIDAD — ¿el hándicap de este jugador se le OCULTA a un visor sin sesión?
  * Jugador con cuenta cuyo número sale de su perfil o de su inscripción en un torneo
  * (que es su índice de FedeGolf/perfil): de cualquiera de los dos se deduce el índice
