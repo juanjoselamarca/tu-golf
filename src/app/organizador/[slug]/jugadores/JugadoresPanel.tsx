@@ -37,7 +37,7 @@ import { firmaDeParejas, useHandicapDeParejas } from './hooks/useHandicapDeParej
 import { TournamentActionsBar } from './components/TournamentActionsBar'
 import { AccionesDeGestion } from './components/AccionesDeGestion'
 import { playerGenderOf, resolvePlayerTee } from '@/golf/courses/resolve-player-tee'
-import { inscritoAprobado, torneoSinEmpezar } from '@/golf/tournament-status'
+import { inscritoAprobado, motivoSinScores, torneoSinEmpezar } from '@/golf/tournament-status'
 import { maxJugadoresDelGrupo } from '@/golf/torneo/gestion-en-juego'
 import { usePestanaDelPanel } from './hooks/usePestanaDelPanel'
 import { PestanasDelPanel, idDelPanelDePestana, idDeLaPestana } from './components/PestanasDelPanel'
@@ -55,6 +55,9 @@ import { ResumenDelTorneo } from './components/ResumenDelTorneo'
 import { SelectorDeHoyos } from './components/SelectorDeHoyos'
 import { TarjetaDelOtroFormato } from './components/TarjetaDelOtroFormato'
 import { TorreDeControl } from './components/TorreDeControl'
+import { TarjetasPorFinalizar } from './components/TarjetasPorFinalizar'
+import { CierreDelTorneo } from './components/CierreDelTorneo'
+import { buildTorneoDelOrganizadorShare } from '@/golf/share/payload'
 import { SelectorDeEquipoDelAlta } from './components/SelectorDeEquipoDelAlta'
 import { ladoDeLaCategoria, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import { escalaDelHcpVisible } from '@/golf/torneo/hcp-visible-del-torneo'
@@ -107,6 +110,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
     if (yaVinculado && hayUnionPendiente) quitarUnionPendienteDeLaUrl()
   }, [yaVinculado, hayUnionPendiente])
   const portada = dosFormatos.vinculo?.compartible ? { slug: dosFormatos.vinculo.slug, nombre: dosFormatos.vinculo.nombre } : null
+  const compartir = buildTorneoDelOrganizadorShare({ status: tournamentStatus, tournamentName: tournament.name, slug: tournament.slug, portada })
 
   // Inscripción: modo búsqueda de perfil existente vs invitado sin cuenta.
   const [mode, setMode] = useState<InscribirMode>('search')
@@ -294,6 +298,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
         // Sin «(VARONES)»: es la carta que apunta el torneo, no un torneo solo de varones (C9, 07-dic).
         cancha={tournament.courses ? stripGenderMarker((tournament.courses as unknown as { nombre?: string }).nombre ?? '') || 'Cancha' : null}
         status={tournamentStatus}
+        compartir={compartir}
       >
         <PestanasDelPanel vigente={pestana} onCambiar={irA} />
       </EncabezadoDelPanel>
@@ -436,13 +441,17 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
 
         {pestana === 'cierre' && (
           <>
-            {tournamentStatus === 'in_progress' && (
-              <PasoSinContenido>
-                {allRoundsClosed ? 'Todas las tarjetas están cerradas: ya puedes cerrar el torneo.' : 'Cuando se cierren todas las tarjetas, aquí cierras el torneo.'}
-              </PasoSinContenido>
-            )}
-            {(tournamentStatus === 'closed' || tournamentStatus === 'published') && (
-              <EnlaceDelPanel href={`/torneo/${tournament.slug}`}>Ver leaderboard</EnlaceDelPanel>
+            {tournamentStatus === 'in_progress' && (allRoundsClosed ? (
+              <PasoSinContenido>Todas las tarjetas están cerradas: ya puedes cerrar el torneo.</PasoSinContenido>
+            ) : (
+              <TarjetasPorFinalizar slug={tournament.slug} tournamentId={tournament.id} onIrAEnJuego={() => irA('en_juego')} />
+            ))}
+            {/* Cerrado: «Ver leaderboard» ya está en la barra fija (no se repite); acá, compartir el resultado y el otro torneo del evento. */}
+            {motivoSinScores(tournamentStatus) === 'cerrado' && (
+              <CierreDelTorneo
+                compartir={compartir}
+                otroFormato={dosFormatos.vinculo ? <TarjetaDelOtroFormato vinculo={dosFormatos.vinculo} torneoId={tournament.id} cerrado /> : null}
+              />
             )}
             <AccionesDeGestion
               tournamentStatus={tournamentStatus}
@@ -457,7 +466,8 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
       <TournamentActionsBar
         tournamentStatus={tournamentStatus}
         slug={tournament.slug}
-        portadaSlug={portada?.slug ?? null}
+        tournamentName={tournament.name}
+        portada={portada}
         playersCount={aprobadosCount}
         starting={starting}
         preparandoInicio={preparandoInicio}

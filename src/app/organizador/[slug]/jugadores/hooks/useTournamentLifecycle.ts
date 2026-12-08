@@ -14,6 +14,11 @@ import {
   type JugadorSinIndice,
 } from '@/lib/data/tournaments/motivo-para-no-iniciar'
 import { inscritoAprobado } from '@/golf/tournament-status'
+import { rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
+import type { PestanaDelPanel } from './usePestanaDelPanel'
+
+/** Donde aterriza el organizador tras iniciar el torneo. */
+export const PESTANA_AL_INICIAR: PestanaDelPanel = 'en_juego'
 
 /** Tope de vueltas confirmar → 409: la lista de sin índice no puede cambiar sin fin. */
 const MAX_CONFIRMACIONES_DE_INICIO = 3
@@ -84,6 +89,9 @@ export function useTournamentLifecycle({
   const [closing, setClosing] = useState(false)
   const [opening, setOpening] = useState(false)
   const [allRoundsClosed, setAllRoundsClosed] = useState(false)
+  // Candado síncrono del inicio: dos toques en el mismo cuadro ven `preparandoInicio` todavía en false (el estado
+  // llega con el siguiente render) y lanzaban dos inicios contra un servidor que tarda ~5 s (simulación 08-dic).
+  const iniciandoRef = useRef(false)
 
   // ¿Están cerradas todas las tarjetas de la última ronda? Habilita "Cerrar torneo". Se revisa también en juego cada
   // 30 s (`useRefrescoDelCierre`): una lectura fallida (null) no toca lo que se muestra, y una respuesta vieja que
@@ -223,6 +231,8 @@ export function useTournamentLifecycle({
       showError('Aún no se puede iniciar', motivoNoIniciar)
       return
     }
+    if (iniciandoRef.current) return
+    iniciandoRef.current = true
     const url = `/api/torneos/${tournament.slug}/start`
 
     setPreparandoInicio(true)
@@ -274,13 +284,16 @@ export function useTournamentLifecycle({
         // Se inició después de su última fecha: el servidor la corrió a hoy.
         const movida = typeof data.fechaMovidaA === 'string' ? ' Movimos la fecha del torneo a hoy.' : ''
         showSuccess('Torneo iniciado', `Las rondas fueron creadas. Los jugadores ya pueden cargar scores.${movida}`)
-        router.push(`/organizador/${tournament.slug}/scoring`)
+        // Al panel, en «En juego» (la torre de control), no al scoring: es donde el organizador sigue el torneo.
+        // `replace`: «atrás» no vuelve al panel antes de iniciar.
+        router.replace(rutaPanelDelTorneo(tournament.slug, PESTANA_AL_INICIAR))
         return
       }
       showError('No se pudo iniciar', 'La lista de jugadores cambió mientras confirmabas. Recarga la página e intenta de nuevo.')
     } catch {
       showError('Sin conexión', 'No se pudo iniciar el torneo. Revisa tu conexión e intenta de nuevo.')
     } finally {
+      iniciandoRef.current = false
       setPreparandoInicio(false)
       setStarting(false)
     }

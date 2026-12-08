@@ -9,7 +9,7 @@ const lista = (bloquea: boolean): ListaDeChequeoDeInicio => ({
   sinIndiceIds: [],
   items: [
     { clave: 'indice_y_tee', ok: true, bloquea: false, titulo: 'Índice y tee de todos', detalle: null, pestana: 'inscritos' },
-    { clave: 'todos_en_salida', ok: true, bloquea: false, titulo: 'Todos en una salida', detalle: null, pestana: 'inscritos' },
+    { clave: 'todos_en_salida', ok: true, bloquea: false, titulo: 'Todos con salida', detalle: null, pestana: 'inscritos' },
     { clave: 'matches_completos', ok: true, bloquea: false, titulo: '6 matches completos', detalle: null, pestana: 'inscritos' },
     bloquea
       ? { clave: 'anotador', ok: false, bloquea: true, titulo: 'Falta anotador', detalle: 'Falta el anotador de "Match 2".', pestana: 'grupos' }

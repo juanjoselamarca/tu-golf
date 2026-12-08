@@ -147,6 +147,27 @@ describe('TorreDeControl', () => {
     expect(screen.getByRole('link', { name: 'Anotar Match 3' }).getAttribute('href')).toBe('/ronda-libre/C3/score-grupo')
   })
 
+  it('«Falta finalizar»: la fila sigue con acción (no se pierde como una terminada): «Finalizar» toma la tarjeta y «Cambiar»', () => {
+    torre = conLectura(lista([salida(1, { tipo: 'falta_finalizar' })]))
+    render(<TorreDeControl slug="lb" tournamentId="t1" />)
+    const fila = screen.getByTestId('torre-salida')
+    expect(fila.getAttribute('data-estado')).toBe('falta_finalizar')
+    expect(screen.getByTestId('torre-estado').textContent).toBe('Falta finalizar')
+    expect(screen.getByTestId('torre-tarjeta').getAttribute('data-falta-finalizar')).toBe('true')
+    expect(screen.getByRole('button', { name: 'Cambiar anotador de Match 1' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Finalizar Match 1' }))
+    expect(abrir).toHaveBeenCalledWith('1')
+    expect(elegir).toHaveBeenCalledWith('org')
+  })
+
+  it('«Finalizar» cuando el organizador ya anota esa tarjeta: va a su anotador, donde se finaliza', () => {
+    torre = conLectura(lista([
+      salida(1, { tipo: 'falta_finalizar' }, { tarjetas: [tarjeta('1', { anotador: { userId: 'org', nombre: 'Yo' } })] }),
+    ]))
+    render(<TorreDeControl slug="lb" tournamentId="t1" />)
+    expect(screen.getByRole('link', { name: 'Finalizar Match 1' }).getAttribute('href')).toBe('/ronda-libre/C1/score-grupo')
+  })
+
   it('dos matches en la salida: una fila por match con su nombre; urgente solo la del atrasado', () => {
     torre = conLectura(lista([
       salida(2, { tipo: 'sin_anotar', tras: 4, minutos: 25 }, {

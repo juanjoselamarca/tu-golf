@@ -10,8 +10,8 @@
 import { inscritoAprobado } from '@/golf/tournament-status'
 import { isMatchPlayFormat, isTeamFormat } from '@/golf/formats'
 import { esCopaPorEquipos } from '@/golf/torneo/copa-por-equipos'
-import { unidadDelGrupo } from '@/golf/torneo/salidas'
-import { motivoTamanoDeEquipo } from '@/golf/torneo/gestion-en-juego'
+import { cuantasSalidas, unidadDelGrupo } from '@/golf/torneo/salidas'
+import { motivoTamanoDeEquipo, tamanoDeEquipoConfigurado } from '@/golf/torneo/gestion-en-juego'
 import type { InscritoConIndice } from '@/golf/core/compute-player-course-hcp'
 import {
   avisoSinIndice,
@@ -92,10 +92,16 @@ export function listaDeChequeoDeInicio({
   // «pareja» con equipos de 2, con el mismo default `?? 2` que el panel (useGroups). TODO(lectura canónica del tamaño en src/golf/torneo/, en curso): usarla acá.
   const tamano = (teamConfig as { size?: unknown } | null | undefined)?.size
   const unidad = unidadDelGrupo(esMatch, esEquipo, typeof tamano === 'number' ? tamano : 2)
-  const resumen = `${plural(aprobados.length, 'jugador', 'jugadores')} · ${plural(conJugadores.length, unidad.uno, unidad.varios)}`
+  // «· 3 salidas» cuando los grupos ya tienen hora (`cuantasSalidas`; sin horarios no se cuentan).
+  const salidas = cuantasSalidas(conJugadores.map((g) => g.tee_time ?? null))
+  const resumen = [
+    plural(aprobados.length, 'jugador', 'jugadores'),
+    plural(conJugadores.length, unidad.uno, unidad.varios),
+    ...(salidas != null && conJugadores.length > 0 ? [plural(salidas, 'salida', 'salidas')] : []),
+  ].join(' · ')
 
   // Sin aprobados no hay nada que revisar: un solo ítem que manda a inscribir. Antes la hoja mostraba en verde
-  // «Índice y tee de todos» y «Todos en una salida» con 0 jugadores (Juanjo 07-dic: ticks sobre nada).
+  // «Índice y tee de todos» y «Todos con salida» con 0 jugadores (Juanjo 07-dic: ticks sobre nada).
   if (aprobados.length === 0) {
     items.push({ clave: 'inscritos', ok: false, bloquea: true, titulo: 'Sin jugadores aprobados', detalle: MOTIVO_FALTAN_JUGADORES, pestana: 'inscritos' })
     if (motivo != null && motivo !== MOTIVO_FALTAN_JUGADORES) {
@@ -126,14 +132,14 @@ export function listaDeChequeoDeInicio({
     clave: 'todos_en_salida',
     ok: sinGrupo.length === 0,
     bloquea: sinGrupo.length > 0,
-    titulo: sinGrupo.length === 0 ? 'Todos en una salida' : plural(sinGrupo.length, 'jugador sin salida', 'jugadores sin salida'),
+    titulo: sinGrupo.length === 0 ? 'Todos con salida' : plural(sinGrupo.length, 'jugador sin salida', 'jugadores sin salida'),
     detalle: sinGrupo.length === 0 ? null : listaCorta(sinGrupo.map(playerName)),
     // Las salidas se arman en «Grupos», no en la lista de inscritos.
     pestana: 'grupos',
   })
 
   // Matches (match play) o equipos (formatos de equipo): el mismo predicado que el motivo, con el mismo filtro.
-  const motivoArmado = esMatch ? motivoGruposDeMatchPlay(format, grupos) : esEquipo ? motivoTamanoDeEquipo(format, grupos) : null
+  const motivoArmado = esMatch ? motivoGruposDeMatchPlay(format, grupos) : esEquipo ? motivoTamanoDeEquipo(format, grupos, tamanoDeEquipoConfigurado(teamConfig)) : null
   if (esMatch || esEquipo) {
     const n = conJugadores.length
     const nombre = esMatch ? ['match completo', 'matches completos'] : ['equipo completo', 'equipos completos']

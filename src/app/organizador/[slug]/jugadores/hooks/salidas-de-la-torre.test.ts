@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { armarSalidas, textoDeLaParejaEnLaTorre, textoDelMatchEnLaTorre } from './salidas-de-la-torre'
+import { armarSalidas, tarjetasAbiertasDeLaTorre, textoDeLaParejaEnLaTorre, textoDelMatchEnLaTorre } from './salidas-de-la-torre'
+import { textoDelEstadoDeLaSalida } from '@/golf/torneo/estado-de-la-salida'
 import type { TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
 import type { CopaEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import type { EnvioTardio } from '@/lib/data/tournaments/golpes-tardios'
@@ -68,7 +69,8 @@ describe('armarSalidas', () => {
 
   it('junta los matches que salen a la misma hora, en orden, con su estado y bajada', () => {
     const salidas = armarSalidas({
-      tarjetas: [tarjeta('1', S1), tarjeta('2', S1), tarjeta('3', S2), tarjeta('4', S2)],
+      // Los matches 1 y 2 están «cerrado» en la copa: su tarjeta ya se finalizó.
+      tarjetas: [tarjeta('1', S1, { cerrada: true }), tarjeta('2', S1, { cerrada: true }), tarjeta('3', S2), tarjeta('4', S2)],
       actividad: { ahora: AHORA, tarjetas: [act('1', 8, 30), act('2', 9, 30), act('3', 6, 25), act('4', 6, 22)] },
       copa, liveLeido: true, equipos: [], envios: [],
     })
@@ -81,11 +83,42 @@ describe('armarSalidas', () => {
     expect(salidas[1].estadoDeTarjeta).toEqual({ 3: { tipo: 'sin_anotar', tras: 6, minutos: 25 }, 4: { tipo: 'sin_anotar', tras: 6, minutos: 22 } })
   })
 
-  it('un match decidido antes del final (4&3) no deja la salida «Sin anotar»', () => {
+  it('un match decidido antes del final (4&3) sin finalizar: «Falta finalizar», nunca «Sin anotar» ni «Terminada»', () => {
+    // Simulación LB Open 08-dic: la torre decía «Terminada · Junior 4&3» con la copa 0–0 (el punto cuenta al cerrar).
     const [s] = armarSalidas({
       tarjetas: [tarjeta('1', S1)],
       actividad: { ahora: AHORA, tarjetas: [act('1', 6, 45)] },
       copa: { ...copa, matches: [match('1', { estado: 'por_cerrar', marcador: '4&3' })] }, liveLeido: true, equipos: [], envios: [],
+    })
+    expect(s.estado.tipo).toBe('falta_finalizar')
+    expect(s.estadoDeTarjeta['1']).toEqual({ tipo: 'falta_finalizar' })
+  })
+
+  it('a mitad del hoyo 9 (uno de los dos ya lo anotó): con el match en juego en /neto no se ofrece «Finalizar»', () => {
+    const fuentes = {
+      tarjetas: [tarjeta('1', S1)], actividad: { ahora: AHORA, tarjetas: [act('1', 9, 1)] },
+      copa: { ...copa, matches: [match('1', { estado: 'en_juego', marcador: '1 UP', jugados: 8 })] }, equipos: [], envios: [],
+    }
+    expect(armarSalidas({ ...fuentes, liveLeido: true })[0].estadoDeTarjeta['1']).toEqual({ tipo: 'en_curso', tras: 9 })
+    // Sin /neto al día no se sabe si el match se decidió: no se afirma «Falta finalizar» por el conteo de hoyos.
+    expect(armarSalidas({ ...fuentes, liveLeido: false })[0].estadoDeTarjeta['1']).toEqual({ tipo: 'en_curso', tras: 9 })
+    // Ni con /neto leído, si el match no está en la copa.
+    expect(armarSalidas({ ...fuentes, copa: { ...copa, matches: [] }, liveLeido: true })[0].estadoDeTarjeta['1']).toEqual({ tipo: 'en_curso', tras: 9 })
+  })
+
+  it('stroke play con los 9 hoyos anotados sin finalizar: el conteo de hoyos sí afirma «Falta finalizar»', () => {
+    const [s] = armarSalidas({
+      tarjetas: [tarjeta('1', S1, { formatoJuego: 'scramble' })], actividad: { ahora: AHORA, tarjetas: [act('1', 9, 1)] },
+      copa: null, liveLeido: false, equipos: [], envios: [],
+    })
+    expect(s.estadoDeTarjeta['1']).toEqual({ tipo: 'falta_finalizar' })
+  })
+
+  it('el mismo 4&3 con la tarjeta finalizada: «Terminada»', () => {
+    const [s] = armarSalidas({
+      tarjetas: [tarjeta('1', S1, { cerrada: true })],
+      actividad: { ahora: AHORA, tarjetas: [act('1', 6, 45)] },
+      copa: { ...copa, matches: [match('1', { estado: 'cerrado', marcador: '4&3' })] }, liveLeido: true, equipos: [], envios: [],
     })
     expect(s.estado.tipo).toBe('terminada')
   })
@@ -172,5 +205,28 @@ describe('armarSalidas', () => {
     expect(salidas[0].tardios.hoyos).toBe(2)
     expect(salidas[0].tardios.envio?.grupoId).toBe('2')
     expect(salidas[1].tardios.hoyos).toBe(1)
+  })
+})
+
+describe('tarjetasAbiertasDeLaTorre (paso Cierre)', () => {
+  it('media ronda: 6 matches en el hoyo 5 → «tras 5», ninguno «Falta finalizar»; los cerrados no salen', () => {
+    const ids = ['1', '2', '3', '4', '5', '6']
+    const salidas = armarSalidas({
+      tarjetas: [...ids.map((id) => tarjeta(id, S1)), tarjeta('7', S2, { cerrada: true })],
+      actividad: { ahora: AHORA, tarjetas: [...ids.map((id) => act(id, 5, 2)), act('7', 9, 30)] },
+      copa: { lados: LADOS, marcador: null, sinMarcador: [], matches: [...ids.map((id) => match(id, { jugados: 5 })), match('7', { estado: 'cerrado', marcador: '2&1' })] },
+      liveLeido: true, equipos: [], envios: [],
+    })
+    const abiertas = tarjetasAbiertasDeLaTorre(salidas)
+    expect(abiertas.map((a) => a.tarjeta.grupoId)).toEqual(ids)
+    expect(abiertas.map((a) => textoDelEstadoDeLaSalida(a.estado))).toEqual(ids.map(() => 'tras 5'))
+  })
+
+  it('un grupo sin tarjeta (sin ronda, torneo legacy) no es una tarjeta abierta', () => {
+    const salidas = armarSalidas({
+      tarjetas: [tarjeta('1', S1, { cerrada: true }), tarjeta('2', S1, { rondaId: null, codigo: null })],
+      actividad: { ahora: AHORA, tarjetas: [act('1', 18, 30)] }, copa: null, liveLeido: true, equipos: [], envios: [],
+    })
+    expect(tarjetasAbiertasDeLaTorre(salidas)).toEqual([])
   })
 })

@@ -15,7 +15,7 @@ import { JUGADORES_POR_MATCH } from '@/golf/ronda-libre/formato-tarjeta-de-grupo
 import { esHandicapDelComiteValido, handicapDelComiteMaximo } from '@/golf/ronda-libre/equipos-de-club'
 import { escalaDelHcpVisible, hcpVisibleEnLosHoyosQueSeJuegan } from '@/golf/torneo/hcp-visible-del-torneo'
 import type { TeamHandicapConfig } from '@/golf/formats/team-handicap'
-import { handicapDeEquipoCalculable, listaCorta, motivoTamanoDeEquipo } from '@/golf/torneo/gestion-en-juego'
+import { handicapDeEquipoCalculable, listaCorta, motivoTamanoDeEquipo, tamanoDeEquipoConfigurado } from '@/golf/torneo/gestion-en-juego'
 import { puedeSalirPorElDiez } from '@/golf/torneo/tarjeta-del-grupo'
 import { excedeRondasDeTorneo } from '@/golf/tournament-rounds'
 import { leerHandicapDeEquipo } from '@/lib/draft/team-config-legacy'
@@ -169,7 +169,7 @@ export function motivoParaNoIniciar(
 
   // `isTeamFormat` = `isProducerTeamFormat` (teamRounds.ts es su alias).
   if (isTeamFormat(format)) {
-    const motivoTamano = motivoTamanoDeEquipo(format, groups)
+    const motivoTamano = motivoTamanoDeEquipo(format, groups, tamanoDeEquipoConfigurado(teamConfig))
     if (motivoTamano) return motivoTamano
     const motivoSinWhs = motivoCopaDeNueveSinWhs(format, torneo, groups)
     if (motivoSinWhs) return motivoSinWhs

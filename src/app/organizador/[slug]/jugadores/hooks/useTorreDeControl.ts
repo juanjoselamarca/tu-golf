@@ -156,7 +156,7 @@ export function useTorreDeControl({ slug, tournamentId, activo }: { slug: string
   const lectura = useMemo<LecturaDeLaTorre>(() => {
     if (listos && actividad) {
       const salidas = armarSalidas({
-        tarjetas: listos.tarjetas, actividad, copa: live?.copa ?? null, liveLeido: live != null, equipos: live?.teams ?? [], envios: tardios.envios,
+        tarjetas: listos.tarjetas, actividad, copa: live?.copa ?? null, liveLeido: live != null && !fallaLive, equipos: live?.teams ?? [], envios: tardios.envios,
       })
       const viejo = recibidaEn != null && reloj - Math.max(recibidaEn, volvioEn ?? 0) > ANTIGUEDAD_MAXIMA_DE_LA_TORRE_MS
       // Match play: sin `/neto` al día no se sabe si un match ya se decidió, y sus alertas se apagan (`armarSalidas`).

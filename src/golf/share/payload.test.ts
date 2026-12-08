@@ -10,6 +10,8 @@ import {
   buildRoundInviteShare,
   buildTeamScorerShare,
   buildInviteShare,
+  buildTorneoDelOrganizadorShare,
+  buildInvitacionAlTorneoShare,
 } from './payload'
 
 /**
@@ -103,5 +105,32 @@ describe('buildLiveShare / buildOrganizerShare / buildInviteShare', () => {
     expect(p.title).toContain(BRAND)
     expect(p.text.length).toBeGreaterThan(0)
     expect(p.url).toBeTruthy()
+  })
+})
+
+describe('buildTorneoDelOrganizadorShare (ícono del panel, barra y tarjeta de invitación)', () => {
+  const portada = { slug: 'lb-open', nombre: 'LB Open 2026' }
+  const base = { tournamentName: 'Ryder Junior vs Senior', slug: 'lb-ryder' }
+  it('borrador: nada que compartir (el link todavía no inscribe)', () => {
+    expect(buildTorneoDelOrganizadorShare({ ...base, status: 'draft' })).toBeNull()
+  })
+  it('inscripciones abiertas: el link de inscripción; con portada, la portada', () => {
+    const abierto = buildTorneoDelOrganizadorShare({ ...base, status: 'open' })
+    expect(abierto?.url).toMatch(/\/torneo\/lb-ryder\/unirse$/)
+    expect(abierto?.text).toBe(`Te invito al torneo Ryder Junior vs Senior en ${BRAND}. Inscríbete acá:`)
+    expect(buildTorneoDelOrganizadorShare({ ...base, status: 'open', portada })?.url).toMatch(/\/evento\/lb-open$/)
+    // La tarjeta de invitación y la barra usan el mismo builder.
+    expect(buildInvitacionAlTorneoShare({ ...base, portada })).toEqual(buildTorneoDelOrganizadorShare({ ...base, status: 'open', portada }))
+  })
+  it('en juego: seguirlo (o la portada del evento)', () => {
+    expect(buildTorneoDelOrganizadorShare({ ...base, status: 'in_progress' })?.url).toMatch(/\/torneo\/lb-ryder$/)
+    expect(buildTorneoDelOrganizadorShare({ ...base, status: 'in_progress', portada })?.url).toMatch(/\/evento\/lb-open$/)
+  })
+  it('cerrado: el resultado de ESTE torneo, aunque haya portada', () => {
+    for (const status of ['closed', 'published']) {
+      const p = buildTorneoDelOrganizadorShare({ ...base, status, portada })
+      expect(p?.url).toMatch(/\/torneo\/lb-ryder$/)
+      expect(p?.text).toBe(`Así terminó Ryder Junior vs Senior en ${BRAND}. Mira los resultados:`)
+    }
   })
 })

@@ -4,9 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { CSSProperties } from 'react'
 import { useTecladoAbierto } from '../hooks/useTecladoAbierto'
-import { SITE_URL } from '@/lib/site-url'
+import { buildInvitacionAlTorneoShare } from '@/golf/share/payload'
 import { VAR_AVISOS_SOBRE_BARRA } from '@/hooks/useToast'
-import { rutaDelEvento } from '@/golf/torneo/entrada-del-evento'
 
 /** Acción secundaria de la barra (Abrir inscripciones / Compartir link).
  *  Variante nav (DESIGN §5): sin relleno, borde y texto --brand-on-bg (con el
@@ -47,6 +46,21 @@ const estiloFilaEnJuego: CSSProperties = {
 }
 
 /**
+ * «Cerrar torneo» / «Reabrir torneo»: tokens de error (DESIGN), que cambian con el tema. El #fca5a5 fijo de antes
+ * quedaba en 1,44:1 en modo claro. Contraste del texto sobre --error-bg compositado: 5,31:1 claro, 8,77:1 oscuro.
+ */
+const estiloPeligro: CSSProperties = {
+  background: 'var(--error-bg)',
+  color: 'var(--error-fg)',
+  border: '1px solid var(--error-border)',
+  borderRadius: '8px',
+  minHeight: '48px',
+  transition: 'all 200ms',
+  whiteSpace: 'nowrap',
+  flexShrink: 0,
+}
+
+/**
  * Texto del botón de iniciar. Sin número: «Iniciar torneo · 0» invitaba a partir con nadie y «· 12» no decía qué
  * contaba (Juanjo 07-dic). Dice lo que hace: abre la hoja que revisa qué falta (`RevisarEIniciarSheet`), con la cuenta de
  * jugadores y matches; el «Iniciar torneo» que inicia de verdad es el de esa hoja.
@@ -56,11 +70,12 @@ export const TEXTO_INICIAR_TORNEO = 'Revisar e iniciar'
 interface Props {
   tournamentStatus: string
   slug: string
+  tournamentName: string
   /**
-   * Slug de la portada del «Torneo dos formatos» si ya se puede compartir: «Compartir link» copia /evento/<slug>,
+   * La portada del «Torneo dos formatos» si ya se puede compartir: «Compartir link» copia /evento/<slug>,
    * el mismo link que manda el WhatsApp de la tarjeta de invitación. Sin portada, el link de inscripción del torneo.
    */
-  portadaSlug?: string | null
+  portada?: { slug: string; nombre: string } | null
   /** Jugadores APROBADOS (los que reciben tarjeta al iniciar). */
   playersCount: number
   starting: boolean
@@ -81,7 +96,7 @@ interface Props {
  *  (draft → abrir inscripciones/iniciar; open → compartir link/iniciar;
  *  in_progress → salida/scoring/cerrar; closed → reabrir/leaderboard). */
 export function TournamentActionsBar({
-  tournamentStatus, slug, portadaSlug = null, playersCount, starting, preparandoInicio, closing, opening, allRoundsClosed,
+  tournamentStatus, slug, tournamentName, portada = null, playersCount, starting, preparandoInicio, closing, opening, allRoundsClosed,
   onStart, onOpenInscriptions, onClose, onReopen, onAltura,
 }: Props) {
   const router = useRouter()
@@ -118,8 +133,8 @@ export function TournamentActionsBar({
   }, [onAltura])
 
   const handleShareLink = async () => {
-    // SITE_URL, como la tarjeta de invitación (WhatsApp, QR y copiar): el mismo link también en un preview.
-    const url = portadaSlug ? `${SITE_URL}${rutaDelEvento(portadaSlug)}` : `${SITE_URL}/torneo/${slug}/unirse`
+    // El mismo link que la tarjeta de invitación y el ícono del panel (`buildInvitacionAlTorneoShare`).
+    const url = buildInvitacionAlTorneoShare({ tournamentName, slug, portada }).url
     try {
       await navigator.clipboard.writeText(url)
       setCopied(true)
@@ -127,7 +142,7 @@ export function TournamentActionsBar({
     } catch {
       // Fallback: si clipboard falla (http inseguro / permisos), abrir el link
       // para que el organizador lo copie a mano. Nunca dejamos sin salida.
-      window.prompt(portadaSlug ? 'Copia el link del evento:' : 'Copia el link de inscripción:', url)
+      window.prompt(portada ? 'Copia el link del evento:' : 'Copia el link de inscripción:', url)
     }
   }
 
@@ -179,19 +194,7 @@ export function TournamentActionsBar({
             <button
               onClick={onClose}
               disabled={closing}
-              style={{
-                background: 'rgba(220,38,38,0.15)',
-                color: '#fca5a5',
-                fontWeight: 700,
-                fontSize: '16px',
-                padding: '14px 30px',
-                borderRadius: '8px',
-                border: '1px solid rgba(220,38,38,0.3)',
-                cursor: closing ? 'not-allowed' : 'pointer',
-                transition: 'all 200ms',
-                whiteSpace: 'nowrap',
-                flexShrink: 0,
-              }}
+              style={{ ...estiloPeligro, fontWeight: 700, fontSize: '16px', padding: '14px 30px', cursor: closing ? 'not-allowed' : 'pointer' }}
             >
               {closing ? 'Cerrando...' : 'Cerrar torneo'}
             </button>
@@ -204,19 +207,7 @@ export function TournamentActionsBar({
           <button
             onClick={onReopen}
             disabled={closing}
-            style={{
-              background: 'rgba(220,38,38,0.1)',
-              color: '#fca5a5',
-              fontWeight: 600,
-              fontSize: '14px',
-              padding: '12px 20px',
-              borderRadius: '8px',
-              border: '1px solid rgba(220,38,38,0.25)',
-              cursor: closing ? 'not-allowed' : 'pointer',
-              transition: 'all 200ms',
-              whiteSpace: 'nowrap',
-              flexShrink: 0,
-            }}
+            style={{ ...estiloPeligro, fontWeight: 600, fontSize: '15px', padding: '12px 20px', cursor: closing ? 'not-allowed' : 'pointer' }}
           >
             {closing ? 'Reabriendo...' : 'Reabrir torneo'}
           </button>

@@ -6,7 +6,8 @@
  *   - los umbrales de alerta: `MINUTOS_SIN_ANOTAR` (una tarjeta que ya partió sin un hoyo nuevo hace tanto rato) y
  *     `MINUTOS_PARA_PARTIR` (una tarjeta sin ningún hoyo tanto rato después de su hora de salida);
  *   - cuándo una tarjeta de grupo ya terminó (`tarjetaTerminada`);
- *   - el estado de cada tarjeta (`estadoDeLaTarjeta`), el de la salida (`estadoDeLaSalida`: manda la más atrasada) y
+ *   - el estado de cada tarjeta (`estadoDeLaTarjeta`; «Falta finalizar» = jugada entera sin cerrar: el punto de la copa
+ *     o el resultado recién es oficial al cerrarla), el de la salida (`estadoDeLaSalida`: manda la más atrasada) y
  *     su texto (`textoDelEstadoDeLaSalida`).
  *
  * Puro: sin Supabase ni React. Las horas llegan en ms y «ahora» es el reloj del SERVIDOR (la ruta que lee la actividad
@@ -26,7 +27,13 @@ const MS_POR_MINUTO = 60_000
 
 /** Una tarjeta de grupo de la salida (en el Ryder salen 2 matches juntos: 2 tarjetas). */
 export interface TarjetaDeLaSalidaEnJuego {
+  /** Terminó de jugarse o ya se cerró (`tarjetaTerminada`). */
   terminada: boolean
+  /**
+   * ¿Ya se finalizó (la ronda de la tarjeta está cerrada)? Terminada de jugar sin cerrar = «Falta finalizar»: el punto
+   * de la copa o el resultado de la pareja recién cuenta al cerrarla, y sin eso «Cerrar torneo» nunca aparece.
+   */
+  cerrada: boolean
   /** Hoyos de la ronda con algo anotado (`hoyosAnotados`). */
   hoyosJugados: number
   /**
@@ -43,6 +50,8 @@ export interface TarjetaDeLaSalidaEnJuego {
 /** El estado de una tarjeta, y el de la salida (el de su tarjeta más atrasada). */
 export type EstadoDeLaSalida =
   | { tipo: 'terminada' }
+  /** Jugada entera (o match decidido) pero sin finalizar: el comité tiene que cerrarla o hacer que la cierren. */
+  | { tipo: 'falta_finalizar' }
   /**
    * Ningún hoyo anotado. `minutos` = cuánto pasó desde su hora de salida, SOLO cuando ya es alerta
    * (≥ `MINUTOS_PARA_PARTIR`); null = neutro (todavía en el margen, o sin hora de salida).
@@ -67,14 +76,14 @@ function minutosDesde(desdeMs: number | null, ahoraMs: number): number | null {
 
 /**
  * El estado de UNA tarjeta:
- *   - terminada → «Terminada»;
+ *   - terminada y cerrada → «Terminada»; terminada de jugar sin cerrar → «Falta finalizar»;
  *   - sin ningún hoyo en ninguna fila → «Sin partir»; alerta solo si su hora de salida pasó hace `MINUTOS_PARA_PARTIR` o más (sin
  *     hora de salida, nunca: lo último guardado de una tarjeta sin hoyos es cuando se armó, no cuando salió);
  *   - con hoyos → «tras N»; alerta «Sin anotar» si lo último guardado fue hace `MINUTOS_SIN_ANOTAR` o más (sin esa
  *     hora, no se inventa la alerta).
  */
 export function estadoDeLaTarjeta(t: TarjetaDeLaSalidaEnJuego, ahoraMs: number): EstadoDeLaSalida {
-  if (t.terminada) return { tipo: 'terminada' }
+  if (t.terminada) return t.cerrada ? { tipo: 'terminada' } : { tipo: 'falta_finalizar' }
   if (!(t.partio ?? t.hoyosJugados > 0)) {
     const minutos = minutosDesde(t.salidaMs, ahoraMs)
     return { tipo: 'sin_partir', minutos: minutos != null && minutos >= MINUTOS_PARA_PARTIR ? minutos : null }
@@ -100,6 +109,7 @@ export function sinAlerta(e: EstadoDeLaSalida): EstadoDeLaSalida {
  * El estado de la salida: manda su tarjeta MÁS ATRASADA (un anotador activo no tapa a uno caído en la misma salida).
  *   - sin tarjetas → «Sin partir» (nunca «Terminada»); todas terminadas → «Terminada» (una terminada no cuenta más);
  *   - alguna en alerta → la alerta con más minutos;
+ *   - alguna sin finalizar → «Falta finalizar» (pide que el comité actúe, como una alerta sin reloj);
  *   - alguna en curso → «tras N» con la que menos hoyos lleva;
  *   - si no, «Sin partir».
  */
@@ -109,15 +119,17 @@ export function estadoDeLaSalida(estados: readonly EstadoDeLaSalida[]): EstadoDe
   let alerta: (EstadoDeLaSalida & { minutos: number }) | null = null
   for (const e of abiertos) if (enAlerta(e) && (alerta == null || e.minutos > alerta.minutos)) alerta = e
   if (alerta) return alerta
+  if (abiertos.some((e) => e.tipo === 'falta_finalizar')) return { tipo: 'falta_finalizar' }
   let enCurso: Extract<EstadoDeLaSalida, { tipo: 'en_curso' }> | null = null
   for (const e of abiertos) if (e.tipo === 'en_curso' && (enCurso == null || e.tras < enCurso.tras)) enCurso = e
   return enCurso ?? { tipo: 'sin_partir', minutos: null }
 }
 
-/** «Terminada», «Sin partir», «Sin partir · 40 min», «tras 6», «Sin anotar · 25 min» (más de una hora: «1 h 5 min»). */
+/** «Terminada», «Falta finalizar», «Sin partir», «Sin partir · 40 min», «tras 6», «Sin anotar · 25 min» (más de una hora: «1 h 5 min»). */
 export function textoDelEstadoDeLaSalida(e: EstadoDeLaSalida): string {
   switch (e.tipo) {
     case 'terminada': return 'Terminada'
+    case 'falta_finalizar': return 'Falta finalizar'
     case 'sin_partir': return e.minutos == null ? 'Sin partir' : `Sin partir · ${textoDeMinutos(e.minutos)}`
     case 'en_curso': return `tras ${e.tras}`
     case 'sin_anotar': return `Sin anotar · ${textoDeMinutos(e.minutos)}`

@@ -81,16 +81,34 @@ export function listaCorta(items: string[]): string {
 }
 
 /**
+ * El tamaño de equipo que fijó el organizador (`team_config.size`), o null si no hay uno válido (entero ≥ 1).
+ * Fuente única para leerlo desde un `team_config` crudo de la base.
+ */
+export function tamanoDeEquipoConfigurado(teamConfig: unknown): number | null {
+  const size = (teamConfig as { size?: unknown } | null | undefined)?.size
+  return typeof size === 'number' && Number.isInteger(size) && size >= 1 ? size : null
+}
+
+/**
  * Por qué algún equipo tiene un tamaño fuera de `jugadoresPorEquipo`, o null si todos calzan. Un grupo
  * vacío no cuenta. `groups` trae solo a los que compiten (`soloAprobados`). La usa el inicio
  * (`motivoParaNoIniciar`): al iniciar, todos los equipos tienen que estar completos.
+ * `tamano` (`tamanoDeEquipoConfigurado`): además, ningún equipo puede pasarse del tamaño que fijó el organizador
+ * (3 en un scramble de parejas pasaba porque el formato admite hasta 4; simulación LB Open 08-dic).
  */
 export function motivoTamanoDeEquipo(
   format: string | null | undefined,
   groups: ReadonlyArray<{ name: string; players: ReadonlyArray<unknown> }>,
+  tamano: number | null = null,
 ): string | null {
   const r = rango(format)
   if (!r) return null
+  if (tamano != null && tamano >= r.min && tamano <= r.max) {
+    const pasados = groups.filter((g) => g.players.length > tamano)
+    if (pasados.length > 0) {
+      return `${listaCorta(pasados.map((g) => `«${g.name}» tiene ${g.players.length} jugadores`))}; cada equipo es de ${tamano}.`
+    }
+  }
   const fueraDeRango = groups.filter((g) => g.players.length > 0 && (g.players.length < r.min || g.players.length > r.max))
   if (fueraDeRango.length === 0) return null
   const exigido = r.min === r.max ? `${r.min}` : `${r.min} a ${r.max}`

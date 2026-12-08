@@ -16,6 +16,10 @@ describe('otroDelVinculo', () => {
   it('desde el Padre-Hijo: antes va el Ryder 1-9', () => {
     expect(otroDelVinculo(vinculo, 'p')).toMatchObject({ titulo: 'Antes de Padre-Hijo', bajada: 'Ryder · Hoyos 1-9' })
   })
+  it('con el Ryder ya cerrado: «Sigue: Padre-Hijo»; cerrado el Padre-Hijo (el segundo), lo de siempre', () => {
+    expect(otroDelVinculo(vinculo, 'r', { cerrado: true })).toMatchObject({ titulo: 'Sigue: Padre-Hijo', bajada: 'Hoyos 10-18' })
+    expect(otroDelVinculo(vinculo, 'p', { cerrado: true })).toMatchObject({ titulo: 'Antes de Padre-Hijo' })
+  })
 })
 
 describe('TarjetaDelOtroFormato', () => {

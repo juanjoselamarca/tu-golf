@@ -13,7 +13,7 @@ import { matchDeCopaTerminado, type LadoDeCopa } from '@/golf/formats/copa-match
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import { apellidosDelMatch } from '@/app/torneo/[slug]/en-vivo/formats/copa-texto'
 import { formatVsPar } from '@/app/torneo/[slug]/en-vivo/formats/golf-format'
-import type { TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
+import { tarjetaEnCurso, type TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
 import type { ActividadDeSalidas, ActividadDeTarjeta } from '@/lib/data/tournaments/actividad-de-salidas'
 import type { CopaEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import type { LiveTeam } from '@/app/torneo/[slug]/en-vivo/types'
@@ -64,8 +64,9 @@ export interface FuentesDeLaTorre {
   actividad: ActividadDeSalidas
   copa: CopaEnVivo | null
   /**
-   * ¿Ya se leyó `/neto` alguna vez? Sin esa lectura (o sin su match en la copa) no se sabe si un match ya se decidió
-   * (un 4&3 no anota los hoyos que quedan): un match play no se marca «Sin anotar» hasta tenerla.
+   * ¿`/neto` está al día (leído y sin fallar en la última vuelta)? Sin eso (o sin su match en la copa) no se sabe si un
+   * match ya se decidió (un 4&3 no anota los hoyos que quedan): un match play no se marca «Sin anotar» ni «Falta
+   * finalizar» hasta tenerlo.
    */
   liveLeido: boolean
   equipos: readonly LiveTeam[]
@@ -87,16 +88,25 @@ export function armarSalidas({ tarjetas, actividad, copa, liveLeido, equipos, en
       const a = porGrupo.get(t.grupoId)
       const match = copa?.matches.find((m) => m.id === t.grupoId)
       const hoyosJugados = a?.hoyosJugados ?? 0
+      // Un match play que no está en `/neto` al día (sin lectura, la última falló, o sin su match en la copa) pudo
+      // decidirse antes del último hoyo y dejar de anotar: no se afirma «Falta finalizar» ni «Sin anotar».
+      const sinSaberSiSeDecidio = isMatchPlayFormat(t.formatoJuego) && (!liveLeido || !match)
+      // Con el match en `/neto`, manda su estado: el conteo de hoyos toma la fila más adelantada, y con uno solo de los
+      // dos anotado en el 9 ofrecía «Finalizar» a mitad del hoyo. Fuera del match play, el conteo de hoyos.
+      const terminada = sinSaberSiSeDecidio
+        ? t.cerrada
+        : match && liveLeido
+          ? t.cerrada || matchDeCopaTerminado(match.estado)
+          : tarjetaTerminada({ cerrada: t.cerrada, hoyosJugados, totalHoyos: a?.totalHoyos ?? 0, matchDecidido: false })
       const e = estadoDeLaTarjeta({
-        terminada: tarjetaTerminada({ cerrada: t.cerrada, hoyosJugados, totalHoyos: a?.totalHoyos ?? 0, matchDecidido: !!match && matchDeCopaTerminado(match.estado) }),
+        terminada,
+        cerrada: t.cerrada,
         hoyosJugados,
         partio: a?.partio ?? hoyosJugados > 0,
         ultimaAnotacionMs: a?.ultimaAnotacion ? Date.parse(a.ultimaAnotacion) : null,
         salidaMs: t.teeTime ? Date.parse(t.teeTime) : null,
       }, ahora)
-      // Un match play que no está en `/neto` (sin lectura todavía, o sin copa) pudo decidirse antes del último hoyo y
-      // dejar de anotar: «Sin anotar» no se afirma. «Sin partir» sí (sin hoyos no hay match decidido).
-      const sinSaberSiSeDecidio = isMatchPlayFormat(t.formatoJuego) && (!liveLeido || !match)
+      // «Sin partir» sí se afirma (sin hoyos no hay match decidido).
       estadoDeTarjeta[t.grupoId] = sinSaberSiSeDecidio && e.tipo === 'sin_anotar' ? sinAlerta(e) : e
     }
     const estado = estadoDeLaSalida(g.map((t) => estadoDeTarjeta[t.grupoId]))
@@ -121,4 +131,13 @@ export function armarSalidas({ tarjetas, actividad, copa, liveLeido, equipos, en
       tardios: { hoyos: tardios.reduce((n, e) => n + e.hoyos.length, 0), envio: tardios[0] ?? null },
     }
   })
+}
+
+/**
+ * Las tarjetas que siguen abiertas, cada una con su estado de la torre (el mismo `estadoDeLaTarjeta`): el paso «Cierre»
+ * no tiene otro predicado de «Falta finalizar». Abierta = `tarjetaEnCurso` (existe y sin cerrar): un grupo sin tarjeta
+ * (sin ronda, torneo legacy) no se cuenta.
+ */
+export function tarjetasAbiertasDeLaTorre(salidas: readonly SalidaDeLaTorre[]): Array<{ tarjeta: TarjetaDeGrupo; estado: EstadoDeLaSalida }> {
+  return salidas.flatMap((s) => s.tarjetas.filter(tarjetaEnCurso).map((t) => ({ tarjeta: t, estado: s.estadoDeTarjeta[t.grupoId] })))
 }
