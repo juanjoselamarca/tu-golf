@@ -104,11 +104,13 @@ describe('GET /api/ronda-libre/[codigo]/live', () => {
     expect(json.torneo).toEqual({ formato: 'scramble', estado: 'in_progress', hoyos: 9 })
   })
 
-  it('ronda libre suelta con forma de copa (scramble neto de 9, sin inscripción): no consulta torneos', async () => {
+  it('ronda libre suelta con forma de copa (scramble neto de 9, sin inscripción): no lee el torneo para el neto', async () => {
     tablasAnon = { rondas_libres: { data: { ...RONDA, holes: 9, hoyo_inicio: 10, formato_juego: 'scramble' } } }
     const res = await pedir()
     expect(res.status).toBe(200)
-    expect(consultasAnon).not.toContain('tournament_groups')
+    // Una sola consulta a los grupos: la escala del HCP visible, que pregunta por toda ronda de 9 (mismo predicado que el
+    // scorer y el board, #1031). La del torneo para el neto sigue limitada a las tarjetas de inscripción.
+    expect(consultasAnon.filter((t) => t === 'tournament_groups')).toHaveLength(1)
     expect(JSON.parse(await res.text()).torneo).toBeNull()
   })
 

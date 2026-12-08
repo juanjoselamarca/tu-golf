@@ -165,12 +165,14 @@ describe('handicapsVisiblesParaElVisor — Timba libre (decisión 27-oct)', () =
   const h = {
     courseHcpMap: { a: 10, b: 14 }, courseHcpCompletoMap: { a: 10, b: 14 }, displayHcpMap: { a: 10, b: 14 },
     sinIndice: ['b'], handicapPorJugador: { a: 9, b: 13 }, handicapPorEquipo: { e: 5 }, handicapJuegoPorEquipo: { e: 4 },
+    escalaDelHcpSinLeer: true,
   }
   const jugadores = [{ id: 'a', user_id: 'yo', handicap_de_inscripcion: false }, { id: 'b', user_id: null, handicap_de_inscripcion: false }]
   it('personalizado: solo lo del visor', () => {
     expect(handicapsVisiblesParaElVisor(h, { formato_juego: 'personalizado', ronda_libre_jugadores: jugadores }, 'yo')).toEqual({
       courseHcpMap: { a: 10 }, courseHcpCompletoMap: { a: 10 }, displayHcpMap: { a: 10 },
       sinIndice: [], handicapPorJugador: { a: 9 }, handicapPorEquipo: {}, handicapJuegoPorEquipo: {},
+      escalaDelHcpSinLeer: true, // la marca de la escala no es de ningún jugador: pasa tal cual
     })
   })
   it('personalizado y el visor no juega: nada', () => {
@@ -187,7 +189,7 @@ describe('handicapsVisiblesParaElVisor — equipo de club sin hándicap (lo que 
   it('scramble: el null del equipo llega null (no 0) al visor con sesión', () => {
     const h = {
       courseHcpMap: {}, courseHcpCompletoMap: {}, displayHcpMap: {}, sinIndice: [], handicapPorJugador: {},
-      handicapPorEquipo: { e1: null, e2: 12 }, handicapJuegoPorEquipo: { e1: null, e2: 12 },
+      handicapPorEquipo: { e1: null, e2: 12 }, handicapJuegoPorEquipo: { e1: null, e2: 12 }, escalaDelHcpSinLeer: false,
     }
     const r = handicapsVisiblesParaElVisor(h, { formato_juego: 'scramble', ronda_libre_jugadores: [] }, 'u1')
     expect(r.handicapPorEquipo).toEqual({ e1: null, e2: 12 })

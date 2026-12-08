@@ -145,13 +145,14 @@ describe('cargarRondaLibreEnVivo', () => {
   })
 
   // Copas del LB Open (Juanjo 8-dic): la tarjeta de una copa de 9 hoyos muestra el HCP de los 9 que se juegan; una
-  // ronda libre de 9 hoyos (sin grupo de torneo) sigue a 18 y no consulta torneos (mismo criterio que el neto, #1028).
+  // ronda libre de 9 hoyos (sin grupo de torneo) sigue a 18. Mismo predicado que el scorer y el board (Fable #1031,
+  // 3ª vuelta): se consulta toda ronda de 9 hoyos, lleve o no la marca de inscripción; una de 18 no consulta.
   const NUEVE = { ...RONDA, course_id: 'c1', holes: 9, formato_juego: 'match_play' }
   // Tarjeta armada desde la inscripción de un torneo (`esTarjetaDeInscripcionDeTorneo`).
   const TARJETA_NUEVE = { ...NUEVE, id: 'r-escala', ronda_libre_jugadores: NUEVE.ronda_libre_jugadores.map(j => ({ ...j, handicap_de_inscripcion: true })) }
   const RYDER = { hole_count: 9, formato_juego: 'match_play', format: 'match_play', hoyo_inicio: 1 }
 
-  it('tarjeta de la copa de 9 → HCP visible en la escala de 9; ronda libre de 9 → 18 sin consultar torneos', async () => {
+  it('tarjeta de la copa de 9 → escala de 9, con o sin marca de inscripción; ronda libre de 9 → 18; de 18 no consulta', async () => {
     const { resolverHandicapDisplayDeRonda } = await import('@/golf/core/course-handicap')
     const escalaPedida = () => vi.mocked(resolverHandicapDisplayDeRonda).mock.calls.map(c => c[2].hoyosDelHcpVisible)
 
@@ -161,11 +162,20 @@ describe('cargarRondaLibreEnVivo', () => {
     expect(copa.consultas).toContain('tournament_groups')
     expect(escalaPedida()).toEqual([9, 9, 9])
 
+    // Tarjeta del torneo SIN la marca (`handicap_de_inscripcion`): la escala la decide el grupo que la apunta.
     vi.mocked(resolverHandicapDisplayDeRonda).mockClear()
-    const libre = fakeSupabase({ rondas_libres: { data: NUEVE }, tournament_groups: { data: [{ ronda_libre_id: 'r1', tournaments: RYDER }] } })
+    const sinMarca = fakeSupabase({ rondas_libres: { data: { ...NUEVE, id: 'r-escala' } }, tournament_groups: { data: [{ ronda_libre_id: 'r-escala', tournaments: RYDER }] } })
+    expect((await cargarRondaLibreEnVivo(sinMarca as never, 'ABC123', null)).status).toBe('ok')
+    expect(escalaPedida()).toEqual([9, 9, 9])
+
+    vi.mocked(resolverHandicapDisplayDeRonda).mockClear()
+    const libre = fakeSupabase({ rondas_libres: { data: NUEVE }, tournament_groups: { data: [] } })
     expect((await cargarRondaLibreEnVivo(libre as never, 'ABC123', null)).status).toBe('ok')
-    expect(libre.consultas).not.toContain('tournament_groups')
     expect(escalaPedida()).toEqual([18, 18, 18])
+
+    const dieciocho = fakeSupabase({ rondas_libres: { data: { ...NUEVE, holes: 18 } }, tournament_groups: { data: [] } })
+    expect((await cargarRondaLibreEnVivo(dieciocho as never, 'ABC123', null)).status).toBe('ok')
+    expect(dieciocho.consultas).not.toContain('tournament_groups')
   })
 
   // Fable #1031 P1-B: si la lectura del torneo de la tarjeta falla por señal, la vista en vivo no publica el de 18 como

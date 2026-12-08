@@ -197,6 +197,30 @@ describe('useRondaLibreLive (polling, sin Realtime)', () => {
     expect(result.current.vistaVisor).toBeNull()
   })
 
+  // Fable #1031 (3ª vuelta): la privada responde bien pero con la escala del HCP visible sin leer (columna HCP a 18).
+  // El neto se aplica YA (no se bloquea) y se relee con el mismo backoff hasta que la escala venga bien.
+  it('con sesión y la escala del HCP sin leer: aplica el neto al tiro y relee con backoff (10 s, 20 s…) hasta que llega', async () => {
+    const r0 = ok({ 1: 4 }) as Extract<LoadRondaResult, { status: 'ok' }>
+    loadRondaLibre.mockResolvedValue({ ...r0, ronda: { ...r0.ronda, modo_juego: 'neto' } as never, vista: VISTA_NETO })
+    loadHcpConSesion.mockResolvedValue({ status: 'ok', data: { courseHcpMap: { j1: 7 }, courseHcpCompletoMap: { j1: 7 }, displayHcpMap: { j1: 14 }, sinIndice: [], escalaDelHcpSinLeer: true } })
+    const { result } = renderHook(() => useRondaLibreLive('ABC'))
+    await avanzar(0)
+    expect(result.current.vistaVisor).toBeNull() // con sesión: neto completo, sin esperar la escala
+    expect(result.current.courseHcpMap.j1).toBe(7)
+    expect(result.current.displayHcpMap.j1).toBe(14)
+    expect(loadHcpConSesion).toHaveBeenCalledTimes(1)
+    await avanzar(10_000)
+    expect(loadHcpConSesion).toHaveBeenCalledTimes(2) // 1ª relectura a los 10 s
+    await avanzar(10_000)
+    expect(loadHcpConSesion).toHaveBeenCalledTimes(2) // la 2ª espera 20 s
+    loadHcpConSesion.mockResolvedValue({ status: 'ok', data: { courseHcpMap: { j1: 7 }, courseHcpCompletoMap: { j1: 7 }, displayHcpMap: { j1: 7 }, sinIndice: [], escalaDelHcpSinLeer: false } })
+    await avanzar(10_000)
+    expect(loadHcpConSesion).toHaveBeenCalledTimes(3)
+    expect(result.current.displayHcpMap.j1).toBe(7) // la escala de la copa, leída
+    await avanzar(240_000)
+    expect(loadHcpConSesion).toHaveBeenCalledTimes(3) // con la escala bien no relee más
+  })
+
   it('ronda NETO sin jugadores: no se queda cargando para siempre', async () => {
     const r0 = ok({}) as Extract<LoadRondaResult, { status: 'ok' }>
     loadRondaLibre.mockResolvedValue({ ...r0, ronda: { ...r0.ronda, modo_juego: 'neto', ronda_libre_jugadores: [] } as never, vista: VISTA_NETO })

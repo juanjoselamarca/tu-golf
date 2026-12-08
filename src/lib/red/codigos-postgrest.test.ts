@@ -10,7 +10,8 @@ describe('esCodigoTransitorio', () => {
     expect(esCodigoTransitorio(codigo)).toBe(true)
   })
 
-  it.each(['42501', '42703', '42P01', '22P02', 'PGRST116', 'PGRST100', 'PGRST301', '23505', '57000'])(
+  // PGRST200/204/205: la caché del esquema cargó y no tiene la relación, columna o tabla (ver la cabecera).
+  it.each(['42501', '42703', '42P01', '22P02', 'PGRST116', 'PGRST100', 'PGRST301', '23505', '57000', 'PGRST200', 'PGRST204', 'PGRST205'])(
     '%s es permanente', codigo => { expect(esCodigoTransitorio(codigo)).toBe(false) },
   )
 

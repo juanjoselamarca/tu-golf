@@ -7,6 +7,12 @@
  * - **Fila inexistente** (`esFilaInexistente`): `.single()` sin fila. La única respuesta que confirma «no existe».
  * - El resto (`42501` permisos, `42703` columna, `PGRST1xx` petición mal armada, `22P02` dato inválido…) es
  *   permanente: releer repite la falla.
+ *   Incluye a propósito `PGRST200`, `PGRST204` y `PGRST205` (relación, columna o tabla que no está en la caché del
+ *   esquema; decisión Fable #1031, 3ª vuelta): la caché SÍ cargó y no tiene eso. Pasa con código que pide algo que la
+ *   base todavía no tiene (deploy antes de su migración) o con un nombre mal escrito; ninguno se arregla releyendo en
+ *   segundos, sino con la migración o `NOTIFY pgrst`. Clasificarlos transitorios convertiría una degradación (la vista
+ *   sigue con su valor por defecto y avisa) en un 503 en cada poll. La caché SIN cargar (la base reiniciándose, el caso
+ *   del 04-oct) es `PGRST002`, que sí es transitorio.
  *
  * Un error SIN `code` es de señal, no de la base: `postgrest-js` 2.116 lo devuelve así cuando el fetch se cae o se
  * aborta (`code: ''`, `status: 0`) y cuando el gateway contesta 502/520/522 con cuerpo HTML (`processResponse`:

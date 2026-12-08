@@ -267,11 +267,20 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
     if (!claveJugadores) return
     let vigente = true
     let reintento: ReturnType<typeof setTimeout> | null = null
+    // Backoff: 10 s, 20 s, 40 s… tope 2 min.
+    const releerConBackoff = () => {
+      const espera = Math.min(120_000, 10_000 * 2 ** fallasHcpRef.current)
+      fallasHcpRef.current += 1
+      reintento = setTimeout(() => setIntentoHcp(n => n + 1), espera)
+    }
     loadHcpConSesion(codigo).then(r => {
       if (!vigente) return
       setEstadoSesion(r.status)
       if (r.status === 'ok') {
-        fallasHcpRef.current = 0
+        // Escala del HCP visible sin leer (la columna HCP de una copa de 9 vino a 18): los datos se aplican igual (el
+        // neto no depende de ella) y se relee con el mismo backoff hasta que venga bien (Fable #1031, 3ª vuelta).
+        if (r.data.escalaDelHcpSinLeer) releerConBackoff()
+        else fallasHcpRef.current = 0
         const primeraVez = hcpSesionRef.current === null
         hcpSesionRef.current = r.data
         // Ronda neto vista sin handicaps hasta ahora: el líder NETO no estaba
@@ -285,10 +294,7 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
         }
         setHcpSesion(r.data)
       } else if (r.status === 'error') {
-        // Backoff: 10 s, 20 s, 40 s… tope 2 min.
-        const espera = Math.min(120_000, 10_000 * 2 ** fallasHcpRef.current)
-        fallasHcpRef.current += 1
-        reintento = setTimeout(() => setIntentoHcp(n => n + 1), espera)
+        releerConBackoff()
       }
     })
     return () => {

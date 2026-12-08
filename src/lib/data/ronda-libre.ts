@@ -376,28 +376,27 @@ export async function cargarRondaLibreEnVivo(
 
     // Course handicap de SCORING por jugador: fuente única `courseHandicapsDeRonda`
     // (la usa también el GWI server-side, con el lector de servicio).
-    // En paralelo, la escala del HCP visible (copa de 9 hoyos: el de los 9 que se juegan; si no, 18). Solo se consulta
-    // en una TARJETA DE TORNEO (mismo criterio que el torneo para el neto, abajo): una ronda libre suelta no lee torneos.
+    // En paralelo, la escala del HCP visible (copa de 9 hoyos: el de los 9 que se juegan; si no, 18). Mismo predicado
+    // que el scorer y el board (`fetchHoyosDelHcpVisiblePorTarjeta`, Fable #1031 3ª vuelta): consulta solo las rondas
+    // de 9 hoyos, sin filtrar por la marca de inscripción (una tarjeta sin `handicap_de_inscripcion` igual es del torneo).
     // Si la lectura falla por señal, lanza → 503 no-store y el visor conserva lo último bueno (Fable #1031 P1-B). Si
     // falla de forma permanente (permisos), un 503 dejaría la vista muerta en cada poll: sigue con la de 18, avisa una
     // vez por tarjeta y la respuesta no queda en el CDN (`escalaDelHcpSinLeer`), igual que el torneo para el neto.
     let escalaDelHcpSinLeer = false
     const [{ courseHcpMap, courseHcpCompletoMap, indexByJugador, sinIndice, courseDataByTee }, escalas] = await Promise.all([
       courseHandicapsDeRonda(supabase, ronda, finalParTotal, leerIndices),
-      esTarjetaDeInscripcionDeTorneo(ronda.ronda_libre_jugadores)
-        ? fetchHoyosDelHcpVisiblePorTarjeta(supabase, [ronda], { lanzarSiFalla: true }).then((m) => {
-          escalasSinLeerAvisadas.delete(ronda.id)
-          return m
-        }).catch((e: unknown) => {
-          if (!(e instanceof LecturaFallidaError) || e.deSenal) throw e
-          escalaDelHcpSinLeer = true
-          if (!escalasSinLeerAvisadas.has(ronda.id)) {
-            escalasSinLeerAvisadas.add(ronda.id)
-            void captureError(e, { context: 'data.cargarRondaLibreEnVivo.escala', level: 'error', meta: { codigo } })
-          }
-          return new Map<string, HoyosDelHcpVisible>()
-        })
-        : new Map<string, HoyosDelHcpVisible>(),
+      fetchHoyosDelHcpVisiblePorTarjeta(supabase, [ronda], { lanzarSiFalla: true }).then((m) => {
+        escalasSinLeerAvisadas.delete(ronda.id)
+        return m
+      }).catch((e: unknown) => {
+        if (!(e instanceof LecturaFallidaError) || e.deSenal) throw e
+        escalaDelHcpSinLeer = true
+        if (!escalasSinLeerAvisadas.has(ronda.id)) {
+          escalasSinLeerAvisadas.add(ronda.id)
+          void captureError(e, { context: 'data.cargarRondaLibreEnVivo.escala', level: 'error', meta: { codigo } })
+        }
+        return new Map<string, HoyosDelHcpVisible>()
+      }),
     ])
     const hoyosDelHcpVisible = hoyosDelHcpVisibleDe(escalas, ronda.id)
 

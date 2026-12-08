@@ -86,6 +86,11 @@ export interface HcpConSesion {
   handicapPorEquipo?: Record<string, number | null>
   /** Handicap de equipo que PUNTÚA (escala de los hoyos de la ronda; ídem). Campo aparte para no romper clientes viejos. */
   handicapJuegoPorEquipo?: Record<string, number | null>
+  /**
+   * true = la escala del HCP visible no se pudo leer (falla permanente, `cargarRondaLibreEnVivo`): `displayHcpMap` viene
+   * a 18. El neto no depende de esto (`courseHcpMap` es el que puntúa): el visor lo aplica igual y relee con backoff.
+   */
+  escalaDelHcpSinLeer?: boolean
 }
 
 export type ResultadoHcpConSesion =

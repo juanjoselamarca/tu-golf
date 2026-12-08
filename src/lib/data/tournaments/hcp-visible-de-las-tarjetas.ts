@@ -11,13 +11,21 @@
  * nunca la tarjeta (una ronda libre de 9 hoyos sigue a 18). Los hoyos que decide son los del TORNEO
  * (`tournaments.hole_count`, la misma fuente que Inscritos con `hcpVisibleDelInscrito`). `rondas_libres.holes` solo
  * filtra a quién se le pregunta: al iniciar, la tarjeta copia el `hole_count` del torneo, y una tarjeta de 18 puntúa a
- * 18 (mostrarle el de 9 separaría lo visible de lo que reparte el motor). Así una ronda libre no paga la lectura.
+ * 18 (mostrarle el de 9 separaría lo visible de lo que reparte el motor). Así una ronda libre de 18 no paga la lectura.
+ * Ese es el ÚNICO filtro, el mismo en las tres cargas: ninguna filtra además por la marca de inscripción
+ * (`handicap_de_inscripcion`), que no garantiza que una tarjeta del torneo la lleve (Fable #1031, 3ª vuelta).
  *
  * Si la LECTURA falla, por defecto la tarjeta queda en 18 y se reporta. Con `lanzarSiFalla` (patrón de
- * `OpcionesCourseData`) lanza `LecturaFallidaError`: «no pude leer» nunca se publica como «es de 18». Lo activan la vista
- * en vivo (503 no-store: el cliente conserva lo que tenía) y el board; el scorer lo atrapa, sigue con 18 y lo relee en
- * su refresco (`escalaDelHcpLeida`). Un torneo que la sesión no puede leer (RLS: solo los publicados) no es una
- * falla de lectura: queda en 18 y se reporta. Lo que puntúa no pasa por acá.
+ * `OpcionesCourseData`) lanza `LecturaFallidaError`: «no pude leer» nunca se publica como «es de 18». Quién lo usa:
+ *  - Vista en vivo (`cargarRondaLibreEnVivo`): falla de señal → 503 no-store (el cliente conserva lo que tenía); falla
+ *    permanente → sigue en 18 con `escalaDelHcpSinLeer` (no-store, un aviso por tarjeta). `/live` y `/hcp` la
+ *    devuelven y el visor relee con backoff mientras venga marcada.
+ *  - Board del torneo (`fetchRondaLibreJugadoresConCourseHcp`, `escalaObligatoria`): lanza fuera de las copas; en una
+ *    copa la ficha no se cae por el HCP visible (queda en 18 y se reporta).
+ *  - Scorer (`resolverHandicapsDelScorer`): lo atrapa, sigue en 18 y relee con espera solo si falló por señal
+ *    (`escalaReintentable`).
+ * Un torneo que la sesión no puede leer (RLS: solo los publicados) no es una falla de lectura: queda en 18 y se
+ * reporta. Lo que puntúa no pasa por acá.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
