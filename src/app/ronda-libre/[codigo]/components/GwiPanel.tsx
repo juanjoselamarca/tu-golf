@@ -3,21 +3,13 @@ import GWILeaderboard from '@/components/GWILeaderboard'
 import { hoyosJugadosGWI, type GWIResultPublico, type JugadorGWIPublico } from '@/golf/stats/gwi'
 import type { RondaLibre } from '@/types/ronda'
 import { ProGate } from '@/components/billing/ProGate'
-import { UpsellCard } from '@/components/billing/UpsellCard'
 
 export function GwiPanel({ ronda, jugadores, results }: { ronda: RondaLibre; jugadores: JugadorGWIPublico[]; results: GWIResultPublico[] }) {
   return (
     <ProGate
       feature="gwi"
-      fallback={
-        <div style={{ padding: '8px 12px' }}>
-          <UpsellCard
-            feature="gwi"
-            title="Golf Win Index"
-            description="Probabilidad de ganar en tiempo real, hoyo a hoyo"
-          />
-        </div>
-      }
+      // Sin plan, nada: el jugador no ve publicidad de planes pagados en la ronda (LB Open, 10-dic-2026).
+      fallback={null}
     >
       <div style={{ padding: '8px 12px', marginBottom: '4px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>

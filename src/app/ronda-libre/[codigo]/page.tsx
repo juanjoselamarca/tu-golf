@@ -50,7 +50,7 @@ import { GwiPanel } from './components/GwiPanel'
 import { RecentTimeline } from './components/RecentTimeline'
 import { RefreshStatus } from '@/components/RefreshStatus'
 import { ShareLeaderboardButton } from './components/ShareLeaderboardButton'
-import { AdminInfoBanner, PostRondaLinks, AdminScoringBar, PlayerScoringBar, TeamScoringBar, CorregirTarjetaBar, RegistrationBanner, PieFijo } from './components/FooterBars'
+import { AdminInfoBanner, PostRondaLinks, AdminScoringBar, PlayerScoringBar, TeamScoringBar, CorregirTarjetaBar, PieFijo } from './components/FooterBars'
 import { LiveStyles } from './components/LiveStyles'
 import { hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { useGuardarEnMiHistorial } from './hooks/useGuardarEnMiHistorial'
@@ -83,7 +83,7 @@ function RondaLibrePageContent() {
   // Datos + live engine + GWI + identidad del espectador.
   const gwi = useGWI(codigo)
   const live = useRondaLibreLive(codigo, gwi.refetch)
-  const viewer = useViewer(codigo)
+  const viewer = useViewer()
 
   const {
     ronda: rondaLive, parMap, siMap, courseHcpMap, courseHcpCompletoMap, hcpAMostrar, sinIndice, equipos, torneo,
@@ -97,7 +97,7 @@ function RondaLibrePageContent() {
     ? { ...rondaLive, modo_juego: vistaVisor.modo, formato_juego: vistaVisor.formato }
     : rondaLive
   const {
-    isAnonymous, currentUserId, showBanner, dismissBanner,
+    isAnonymous, currentUserId,
     showAuthModal, authModalAction, requireAuth, closeAuthModal,
   } = viewer
 
@@ -506,9 +506,6 @@ function RondaLibrePageContent() {
             />
           : <TeamScoringBar codigo={codigo} />)}
 
-        {showBanner && isAnonymous && (
-          <RegistrationBanner codigo={codigo} onDismiss={dismissBanner} />
-        )}
       </PieFijo>
 
       {showAuthModal && (
