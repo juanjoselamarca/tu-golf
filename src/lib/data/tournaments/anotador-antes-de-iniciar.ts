@@ -89,20 +89,74 @@ export function nombresPorCuenta(
 }
 
 /**
- * Los grupos que reciben el anotador elegido para `grupoId`: él y los de su misma salida que todavía no tienen uno
- * (una salida la anota un solo celular; así el comité elige una vez por salida). Uno que ya tiene anotador no se pisa.
- * Quitar el anotador (`userId` null) toca solo ese grupo.
+ * Los grupos que reciben el anotador elegido para `grupoId`: él y TODOS los de su misma salida con jugadores. Una salida
+ * la anota un solo celular y el comité la elige una vez (decisión de Juanjo, 08-dic: «uno por salida que lleva los dos
+ * match»): elegir o quitar el anotador escribe lo mismo en toda la salida, sin dejarla mezclada. Sin hora no hay
+ * salida compartida: solo ese grupo.
  */
 export function gruposQueTomanElAnotador(
-  grupos: ReadonlyArray<Pick<GrupoDelPanel, 'id' | 'tee_time' | 'anotador_user_id' | 'players'>>,
+  grupos: ReadonlyArray<Pick<GrupoDelPanel, 'id' | 'tee_time' | 'players'>>,
   grupoId: string,
-  userId: string | null,
+  _userId?: string | null,
 ): string[] {
   const elegido = grupos.find((g) => g.id === grupoId)
   if (!elegido) return []
-  if (userId == null) return [grupoId]
-  const vecinos = grupos.filter(
-    (g) => g.id !== grupoId && g.players.length > 0 && !g.anotador_user_id && mismaSalida(g.tee_time, elegido.tee_time),
-  )
+  const vecinos = grupos.filter((g) => g.id !== grupoId && g.players.length > 0 && mismaSalida(g.tee_time, elegido.tee_time))
   return [grupoId, ...vecinos.map((g) => g.id)]
+}
+
+/** Los grupos con jugadores agrupados por salida (`mismaSalida`; sin hora, cada uno la suya), en orden. */
+export function salidasConJugadores<G extends { tee_time: string | null; players: ReadonlyArray<unknown> }>(grupos: ReadonlyArray<G>): G[][] {
+  const salidas: G[][] = []
+  for (const g of grupos) {
+    if (g.players.length === 0) continue
+    const s = salidas.find((x) => mismaSalida(x[0].tee_time, g.tee_time))
+    if (s) s.push(g)
+    else salidas.push([g])
+  }
+  return salidas
+}
+
+/** Una salida cuyo anotador hay que emparejar (quedó mezclada o con alguien que ya no juega en ella). */
+export interface AjusteDeAnotador {
+  grupos: string[]
+  nombres: string[]
+  /** El que queda para toda la salida; null = sin anotador (hay que elegir). */
+  userId: string | null
+}
+
+/**
+ * Las salidas que, tras un cambio de hora a mano, quedaron con anotadores distintos entre sus grupos o con uno que ya
+ * no juega en ella (`candidatos`, los mismos que ofrece el selector). A cada una le toca UN anotador: el primero válido
+ * de sus grupos, en orden; si ninguno sirve, ninguno (y se avisa que hay que elegir). Las salidas parejas no se tocan.
+ * Solo los grupos con jugadores, como el inicio.
+ */
+export function ajustesDeAnotadorPorSalida(
+  grupos: ReadonlyArray<Pick<GrupoDelPanel, 'id' | 'name' | 'tee_time' | 'anotador_user_id' | 'players'>>,
+  candidatos: ReadonlyMap<string, ReadonlyArray<CandidatoAAnotar>>,
+): AjusteDeAnotador[] {
+  const salidas = salidasConJugadores(grupos)
+  const ajustes: AjusteDeAnotador[] = []
+  for (const s of salidas) {
+    const valido = (u: string | null | undefined) => u != null && (candidatos.get(s[0].id) ?? []).some((c) => c.userId === u)
+    const queda = s.find((g) => valido(g.anotador_user_id))?.anotador_user_id ?? null
+    if (s.every((g) => (g.anotador_user_id ?? null) === queda)) continue
+    ajustes.push({ grupos: s.map((g) => g.id), nombres: s.map((g) => g.name), userId: queda })
+  }
+  return ajustes
+}
+
+/**
+ * La salida de cada grupo para el selector «Anota»: UNO por salida (decisión de Juanjo, 08-dic). El primer grupo con
+ * jugadores de la salida lleva el selector; los demás dicen quién la anota. `otros` = los otros grupos de la salida.
+ */
+export function salidaDelAnotador(
+  grupos: ReadonlyArray<Pick<GrupoDelPanel, 'id' | 'name' | 'tee_time' | 'players'>>,
+): Map<string, { primero: { id: string; nombre: string }; otros: string[] }> {
+  const salidas = salidasConJugadores(grupos)
+  const de = new Map<string, { primero: { id: string; nombre: string }; otros: string[] }>()
+  for (const s of salidas) for (const g of s) {
+    de.set(g.id, { primero: { id: s[0].id, nombre: s[0].name }, otros: s.filter((x) => x.id !== g.id).map((x) => x.name) })
+  }
+  return de
 }

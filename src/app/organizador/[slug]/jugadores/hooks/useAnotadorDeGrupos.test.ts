@@ -3,11 +3,17 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 
 const showError = vi.fn()
-vi.mock('@/hooks/useToast', () => ({ useToast: () => ({ showError }) }))
+const showWarning = vi.fn()
+vi.mock('@/hooks/useToast', () => ({ useToast: () => ({ showError, showWarning }) }))
 vi.mock('@/lib/supabase', () => ({ createClient: () => ({}) }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 const setGroupsAnotador = vi.fn(async (..._a: unknown[]) => {})
-vi.mock('@/lib/data/tournaments/groups', () => ({ setGroupsAnotador: (...a: unknown[]) => setGroupsAnotador(...a) }))
+let enLaBase: unknown[] = []
+vi.mock('@/lib/data/tournaments/groups', () => ({
+  setGroupsAnotador: (...a: unknown[]) => setGroupsAnotador(...a),
+  listGroups: async () => enLaBase,
+}))
+vi.mock('./useGroups', () => ({ grupoDelPanel: (g: unknown) => g }))
 
 import { useAnotadorDeGrupos } from './useAnotadorDeGrupos'
 
@@ -19,16 +25,16 @@ const grupo = (id: string, ids: string[], anotador: string | null = null) => ({
 const players = ['a', 'b', 'c', 'd'].map((id) => ({ id, user_id: `u-${id}`, status: 'approved' })) as never
 const fetchGroups = vi.fn(async () => {})
 const montar = (activo = true) =>
-  renderHook(() => useAnotadorDeGrupos({ groups: [grupo('1', ['a', 'b']), grupo('2', ['c', 'd'])], players, organizerId: 'org', activo, fetchGroups }))
+  renderHook(() => useAnotadorDeGrupos({ tournamentId: 't1', groups: [grupo('1', ['a', 'b']), grupo('2', ['c', 'd'])], players, organizerId: 'org', activo, fetchGroups }))
 
-beforeEach(() => { setGroupsAnotador.mockClear(); fetchGroups.mockClear(); showError.mockClear() })
+beforeEach(() => { setGroupsAnotador.mockClear(); fetchGroups.mockClear(); showError.mockClear(); showWarning.mockClear() })
 
 describe('useAnotadorDeGrupos', () => {
   it('con el torneo iniciado ya no se elige acá', () => {
     expect(montar(false).result.current).toBeNull()
   })
 
-  it('elegir guarda en el grupo y en el otro de su salida sin anotador, y relee', async () => {
+  it('elegir guarda en toda la salida (uno por salida), y relee', async () => {
     const h = montar()
     await act(async () => { await h.result.current!.elegir('1', 'u-a') })
     expect(setGroupsAnotador).toHaveBeenCalledWith(expect.anything(), ['1', '2'], 'u-a')
@@ -43,5 +49,37 @@ describe('useAnotadorDeGrupos', () => {
     expect(showError).toHaveBeenCalledTimes(1)
     expect(fetchGroups).toHaveBeenCalledTimes(1)
     expect(h.result.current!.guardando).toBeNull()
+  })
+
+  it('un selector por salida: los dos matches de las 8:00 apuntan al primero', () => {
+    const h = montar()
+    expect(h.result.current!.salidaDe.get('2')).toEqual({ primero: { id: '1', nombre: 'Match 1' }, otros: ['Match 1'] })
+  })
+
+  it('tras cambiar una hora a mano: la salida que perdió a su anotador queda sin anotador y se avisa; la nueva lo conserva', async () => {
+    const H810 = '2026-12-10T11:10:00.000Z'
+    enLaBase = [grupo('1', ['a', 'b'], 'u-c'), { ...grupo('2', ['c', 'd'], 'u-c'), tee_time: H810 }, grupo('3', ['e'], 'u-c')]
+    const h = montar()
+    await act(async () => { await h.result.current!.emparejarSalidas() })
+    expect(setGroupsAnotador).toHaveBeenCalledTimes(1)
+    expect(setGroupsAnotador).toHaveBeenCalledWith(expect.anything(), ['1', '3'], null)
+    expect(showWarning).toHaveBeenCalledWith('Cambió quién anota', 'Match 1 y Match 3: su anotador ya no sale con ellos. Elige quién anota.')
+    expect(fetchGroups).toHaveBeenCalledTimes(1)
+  })
+
+  it('tras cambiar una hora: el match que llega a una salida con otro anotador toma el de la salida', async () => {
+    enLaBase = [grupo('1', ['a', 'b'], 'u-a'), grupo('2', ['c', 'd'], 'u-c')]
+    const h = montar()
+    await act(async () => { await h.result.current!.emparejarSalidas() })
+    expect(setGroupsAnotador).toHaveBeenCalledWith(expect.anything(), ['1', '2'], 'u-a')
+    expect(showWarning).toHaveBeenCalledWith('Cambió quién anota', 'Match 1 y Match 2 salen juntos: los anota J a.')
+  })
+
+  it('salidas parejas: no escribe ni avisa', async () => {
+    enLaBase = [grupo('1', ['a', 'b'], 'u-a'), grupo('2', ['c', 'd'], 'u-a')]
+    const h = montar()
+    await act(async () => { await h.result.current!.emparejarSalidas() })
+    expect(setGroupsAnotador).not.toHaveBeenCalled()
+    expect(showWarning).not.toHaveBeenCalled()
   })
 })

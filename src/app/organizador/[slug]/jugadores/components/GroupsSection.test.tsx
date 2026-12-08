@@ -2,13 +2,14 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { GroupsSection } from './GroupsSection'
+import { salidaDelAnotador } from '@/lib/data/tournaments/anotador-antes-de-iniciar'
 
 type Props = Parameters<typeof GroupsSection>[0]
 const grupo = (id: string, anotador: string | null, ids = ['a', 'b']) => ({
   id, name: `Match ${id}`, tee_time: '2026-12-10T11:00:00.000Z', sort_order: 0, ronda_libre_id: null, anotador_user_id: anotador,
   players: ids.map((p) => ({ id: `gp-${id}-${p}`, player_id: `${id}-${p}`, playerName: `J ${p}` })),
 })
-const anotador = { candidatos: new Map(), nombres: new Map(), elegir: vi.fn(async () => {}), guardando: null }
+const anotador = { candidatos: new Map(), nombres: new Map(), elegir: vi.fn(async () => {}), guardando: null, salidaDe: new Map(), emparejarSalidas: vi.fn(async () => {}) }
 const props = (over: Partial<Props> = {}): Props => ({
   tournamentStatus: 'open', groups: [grupo('1', 'u-a'), grupo('2', null), grupo('3', null), grupo('4', null, [])],
   creatingGroup: false, onCreateGroup: vi.fn(),
@@ -47,6 +48,20 @@ describe('GroupsSection', () => {
     expect(boton.style.minHeight).toBe('44px')
     fireEvent.click(boton)
     expect(elegir).toHaveBeenCalledWith('2', 'org')
+  })
+
+  it('uno por salida: un solo selector «Anota la salida» en el primer match; el otro dice quién lo anota', () => {
+    const elegir = vi.fn(async () => {})
+    const gs = [grupo('1', 'u-a'), grupo('2', 'u-a'), { ...grupo('3', null), tee_time: '2026-12-10T11:10:00.000Z' }]
+    const cand = [{ userId: 'u-a', nombre: 'J a', grupo: null }]
+    const salidaDe = salidaDelAnotador(gs)
+    render(<GroupsSection {...props({ groups: gs, anotador: { ...anotador, elegir, salidaDe, nombres: new Map([['u-a', 'J a']]), candidatos: new Map([['1', cand], ['2', cand], ['3', []]]) } })} />)
+    expect(screen.getAllByRole('combobox', { name: /^Quién anota/ })).toHaveLength(2)
+    expect(screen.getByText('Anota la salida (con Match 2)')).toBeTruthy()
+    expect(screen.queryByRole('combobox', { name: 'Quién anota Match 2' })).toBeNull()
+    expect(screen.getByTestId('anotador-de-2').textContent).toBe('Lo anota J a, igual que Match 1 (misma salida).')
+    fireEvent.change(screen.getByRole('combobox', { name: 'Quién anota Match 1' }), { target: { value: '' } })
+    expect(elegir).toHaveBeenCalledWith('1', null)
   })
 
   it('copa/parejas: un solo camino de horarios, «Poner horarios y anotadores», con los parámetros a la vista', () => {

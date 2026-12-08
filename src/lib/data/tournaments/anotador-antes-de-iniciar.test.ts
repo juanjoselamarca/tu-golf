@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { candidatosAAnotar, gruposQueTomanElAnotador, nombresPorCuenta, COPY_ANOTA_EL_ORGANIZADOR } from './anotador-antes-de-iniciar'
+import {
+  ajustesDeAnotadorPorSalida, candidatosAAnotar, gruposQueTomanElAnotador, nombresPorCuenta, salidaDelAnotador, COPY_ANOTA_EL_ORGANIZADOR,
+} from './anotador-antes-de-iniciar'
 import { motivoAnotadores } from './motivo-para-no-iniciar'
 
 const H8 = '2026-12-10T11:00:00.000Z'
@@ -96,18 +98,50 @@ describe('nombresPorCuenta', () => {
 })
 
 describe('gruposQueTomanElAnotador', () => {
-  it('el elegido y los de su salida que no tienen anotador', () => {
+  it('el elegido y todos los de su salida', () => {
     expect(gruposQueTomanElAnotador(grupos(), '1', 'u-a')).toEqual(['1', '2'])
   })
-  it('no pisa al que ya tiene anotador ni toca otra salida ni un grupo vacío', () => {
+  it('uno por salida: pisa al otro grupo de la salida (no queda mezclada); no toca otra salida ni un grupo vacío', () => {
     const gs = [grupo('1', H8, ['a', 'b']), grupo('2', H8, ['c', 'd'], 'u-c'), grupo('3', H810, ['e', 'f']), grupo('4', H8, [])]
-    expect(gruposQueTomanElAnotador(gs, '1', 'u-a')).toEqual(['1'])
+    expect(gruposQueTomanElAnotador(gs, '1', 'u-a')).toEqual(['1', '2'])
   })
   it('sin hora no hay salida: solo el elegido', () => {
     expect(gruposQueTomanElAnotador([grupo('1', null, ['a', 'b']), grupo('2', null, ['c', 'd'])], '1', 'u-a')).toEqual(['1'])
   })
-  it('quitar el anotador toca solo ese grupo; un grupo que no existe, ninguno', () => {
-    expect(gruposQueTomanElAnotador(grupos(), '1', null)).toEqual(['1'])
+  it('quitar el anotador lo quita de toda la salida; un grupo que no existe, ninguno', () => {
+    expect(gruposQueTomanElAnotador(grupos(), '1', null)).toEqual(['1', '2'])
     expect(gruposQueTomanElAnotador(grupos(), 'x', 'u-a')).toEqual([])
+  })
+})
+
+describe('salidaDelAnotador (un selector por salida)', () => {
+  it('el primer match de la salida lleva el selector; el otro sabe quién la lleva; solo y sin hora, cada uno el suyo', () => {
+    const gs = [...grupos(), grupo('4', null, ['g']), grupo('5', H8, [])]
+    const de = salidaDelAnotador(gs)
+    expect(de.get('1')).toEqual({ primero: { id: '1', nombre: 'Match 1' }, otros: ['Match 2'] })
+    expect(de.get('2')).toEqual({ primero: { id: '1', nombre: 'Match 1' }, otros: ['Match 1'] })
+    expect(de.get('3')).toEqual({ primero: { id: '3', nombre: 'Match 3' }, otros: [] })
+    expect(de.get('4')?.primero.id).toBe('4')
+    expect(de.has('5')).toBe(false)
+  })
+})
+
+describe('ajustesDeAnotadorPorSalida (cambio de hora a mano)', () => {
+  const cand = (gs: ReturnType<typeof grupo>[]) => candidatosAAnotar(gs, inscritos, 'org')
+  it('salida pareja (o todas sin anotador): nada que ajustar', () => {
+    const gs = [grupo('1', H8, ['a', 'b'], 'u-a'), grupo('2', H8, ['c', 'd'], 'u-a'), grupo('3', H810, ['e', 'f'])]
+    expect(ajustesDeAnotadorPorSalida(gs, cand(gs))).toEqual([])
+  })
+  it('un match llega a una salida con otro anotador: queda el primero válido para los dos', () => {
+    const gs = [grupo('1', H8, ['a', 'b'], 'u-a'), grupo('3', H8, ['e', 'f'], 'u-e')]
+    expect(ajustesDeAnotadorPorSalida(gs, cand(gs))).toEqual([{ grupos: ['1', '3'], nombres: ['Match 1', 'Match 3'], userId: 'u-a' }])
+  })
+  it('el match que se fue se llevó al anotador: la salida que queda lo pierde y hay que elegir; el que se fue lo conserva', () => {
+    const gs = [grupo('1', H8, ['a', 'b'], 'u-e'), grupo('2', H8, ['c', 'd'], 'u-e'), grupo('3', H810, ['e', 'f'], 'u-e')]
+    expect(ajustesDeAnotadorPorSalida(gs, cand(gs))).toEqual([{ grupos: ['1', '2'], nombres: ['Match 1', 'Match 2'], userId: null }])
+  })
+  it('el organizador sirve en cualquier salida y se extiende al que llega sin anotador', () => {
+    const gs = [grupo('1', H8, ['a', 'b'], 'org'), grupo('3', H8, ['e', 'f'])]
+    expect(ajustesDeAnotadorPorSalida(gs, cand(gs))).toEqual([{ grupos: ['1', '3'], nombres: ['Match 1', 'Match 3'], userId: 'org' }])
   })
 })

@@ -14,14 +14,33 @@ interface Props {
   /** Otro grupo se está guardando: este espera. */
   enEspera: boolean
   onElegir: (grupoId: string, userId: string | null) => void
+  /** Los otros grupos de su salida: el selector es de la salida entera (uno por salida). */
+  otros?: readonly string[]
 }
 
-/** «Anota»: quién lleva la tarjeta del grupo. Antes de iniciar, en el paso Grupos. */
-export function AnotadorDelGrupoCampo({ grupoId, nombre, anotadorUserId, candidatos, nombreDelElegido, guardando, enEspera, onElegir }: Props) {
+const enFrase = (n: readonly string[]) => (n.length <= 1 ? n.join('') : `${n.slice(0, -1).join(', ')} y ${n[n.length - 1]}`)
+
+/** Un grupo que comparte salida y no lleva el selector: dice quién la anota y dónde se elige. */
+export function AnotadorDeLaSalida({ grupoId, primero, nombreDelElegido, fuera }: {
+  grupoId: string; primero: string; nombreDelElegido: string | null; fuera: boolean
+}) {
+  return (
+    <p data-testid={`anotador-de-${grupoId}`} style={{ margin: '10px 0 0', fontSize: '13px', lineHeight: 1.45, color: fuera ? 'var(--error-fg)' : 'var(--text-2)' }}>
+      {fuera
+        ? `Su anotador ya no sale con este grupo. Elige quién anota en ${primero} (misma salida).`
+        : nombreDelElegido
+          ? <>Lo anota <strong style={{ color: 'var(--text)' }}>{nombreDelElegido}</strong>, igual que {primero} (misma salida).</>
+          : `Sin anotador, igual que ${primero} (misma salida): ${COPY_SIN_ANOTADOR_DETALLE.toLowerCase()}`}
+    </p>
+  )
+}
+
+/** «Anota»: quién lleva la tarjeta del grupo y de los otros de su salida (uno por salida). Antes de iniciar, en el paso Grupos. */
+export function AnotadorDelGrupoCampo({ grupoId, nombre, anotadorUserId, candidatos, nombreDelElegido, guardando, enEspera, onElegir, otros = [] }: Props) {
   const fuera = anotadorUserId != null && !candidatos.some((c) => c.userId === anotadorUserId)
   return (
     <label style={{ display: 'block', marginTop: '10px', fontSize: '13px', color: 'var(--text-2)' }}>
-      Anota
+      {otros.length > 0 ? `Anota la salida (con ${enFrase(otros)})` : 'Anota'}
       <select
         aria-label={`Quién anota ${nombre}`}
         data-testid={`anotador-de-${grupoId}`}

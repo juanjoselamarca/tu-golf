@@ -255,7 +255,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   })
 
   const anotadorDeGrupos = useAnotadorDeGrupos({
-    groups, players, organizerId: tournament.organizer_id, activo: torneoSinEmpezar(tournamentStatus) && !gruposFijos, fetchGroups,
+    tournamentId: tournament.id, groups, players, organizerId: tournament.organizer_id, activo: torneoSinEmpezar(tournamentStatus) && !gruposFijos, fetchGroups,
   })
 
   // Atajos del armado (08-dic): «Armar matches» de la copa, parejas de a dos toques, horarios + anotador por salida y
@@ -369,10 +369,18 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
               teeInterval={teeInterval}
               setTeeInterval={setTeeInterval}
               generatingTees={generatingTees}
-              onGenerateTeeTimes={handleGenerateTeeTimes}
+              onGenerateTeeTimes={async () => {
+                await handleGenerateTeeTimes()
+                if (anotadorDeGrupos) await anotadorDeGrupos.emparejarSalidas()
+              }}
               gruposPorSalida={gruposPorSalida}
               setGruposPorSalida={setGruposPorSalida}
-              onSetTeeTime={handleSetTeeTime}
+              onSetTeeTime={async (id, hhmm) => {
+                const ok = await handleSetTeeTime(id, hhmm)
+                // Uno por salida: si el match cambió de salida, cada salida queda con un anotador que juegue en ella.
+                if (ok && anotadorDeGrupos) await anotadorDeGrupos.emparejarSalidas()
+                return ok
+              }}
               onRenameGroup={handleRenameGroup}
               anotador={anotadorDeGrupos}
               esMatchPlay={isMatchPlayFormat(resolveFormatoJuego(tournament))}

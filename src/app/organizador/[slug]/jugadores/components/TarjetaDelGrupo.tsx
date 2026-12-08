@@ -10,7 +10,7 @@ import type { AnotadorDeGrupos } from '../hooks/useAnotadorDeGrupos'
 import type { GuardarHandicap, HandicapDePareja } from '../hooks/useHandicapDeParejas'
 import { inputStyle } from '../styles'
 import type { TournamentGroup } from '../types'
-import { AnotadorDelGrupoCampo } from './AnotadorDelGrupoCampo'
+import { AnotadorDelGrupoCampo, AnotadorDeLaSalida } from './AnotadorDelGrupoCampo'
 import { ChipDelEquipo } from './ChipDelEquipo'
 import { HandicapDeParejaCampo } from './HandicapDeParejaCampo'
 import { HoraDelGrupoCampo } from './HoraDelGrupoCampo'
@@ -83,6 +83,7 @@ export function TarjetaDelGrupo({
   const lleno = grupoLleno(g, aprobado, capacidad)
   const completo = enElGrupo === teamSize
   const moviendo = asignacion?.moviendo ?? false
+  const salida = anotador?.salidaDe.get(g.id) ?? null
   const candidatos = asignacion?.candidatos ?? []
   const hayCandidatos = candidatos.some((e) => e.jugadores.length > 0)
   const borrable = tournamentStatus !== 'closed' && !(notaGruposFijos && grupoConJuego(g))
@@ -248,8 +249,17 @@ export function TarjetaDelGrupo({
           </div>
         )
       )}
-      {anotador && g.players.length > 0 && (
+      {anotador && g.players.length > 0 && salida && salida.primero.id !== g.id ? (
+        // Uno por salida: el selector está en el primer grupo de la salida; este dice quién la anota.
+        <AnotadorDeLaSalida
+          grupoId={g.id}
+          primero={salida.primero.nombre}
+          nombreDelElegido={g.anotador_user_id ? anotador.nombres.get(g.anotador_user_id) ?? 'Alguien' : null}
+          fuera={g.anotador_user_id != null && !(anotador.candidatos.get(g.id) ?? []).some((c) => c.userId === g.anotador_user_id)}
+        />
+      ) : anotador && g.players.length > 0 && (
         <AnotadorDelGrupoCampo
+          otros={salida?.otros ?? []}
           grupoId={g.id}
           nombre={g.name}
           anotadorUserId={g.anotador_user_id ?? null}

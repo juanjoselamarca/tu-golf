@@ -1,5 +1,4 @@
-import { mismaSalida } from '@/golf/torneo/salidas'
-import type { CandidatoAAnotar } from '@/lib/data/tournaments/anotador-antes-de-iniciar'
+import { salidasConJugadores, type CandidatoAAnotar } from '@/lib/data/tournaments/anotador-antes-de-iniciar'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import type { TournamentGroup } from '../types'
 
@@ -30,12 +29,7 @@ export function salidasSinAnotador(
 ): SalidaSinAnotador[] {
   const sin = conJugadores.filter((g) => !g.anotador_user_id)
   if (sin.length === 0 || sin.length === conJugadores.length) return []
-  const salidas: TournamentGroup[][] = []
-  for (const g of sin) {
-    const s = salidas.find((x) => mismaSalida(x[0].tee_time, g.tee_time))
-    if (s) s.push(g)
-    else salidas.push([g])
-  }
+  const salidas = salidasConJugadores(sin)
   return salidas.map((gs) => {
     const de = (g: TournamentGroup) => candidatos.get(g.id) ?? []
     return {
