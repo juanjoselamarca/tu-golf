@@ -1,4 +1,4 @@
-import type { Metadata } from 'next'
+import type { Metadata, Viewport } from 'next'
 import './fonts'
 import './globals.css'
 import Navbar from '@/components/Navbar'
@@ -43,6 +43,15 @@ export const metadata: Metadata = {
   formatDetection: { telephone: false },
 }
 
+// viewport-fit=cover: without it iOS reports every env(safe-area-inset-*) as 0 and the bars sit under the notch and
+// the home indicator. Declared here and not as a <meta> so Next does not render a second, default viewport tag.
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  maximumScale: 5,
+  viewportFit: 'cover',
+}
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html
@@ -59,7 +68,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
         <meta name="theme-color" content="#fafaf7" />
-        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5" />
         <link rel="manifest" href="/manifest.json" />
         <link rel="apple-touch-icon" href="/icon-192.svg" />
       </head>
