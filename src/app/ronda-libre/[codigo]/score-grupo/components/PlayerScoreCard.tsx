@@ -137,7 +137,7 @@ export function PlayerScoreCard({
             {accion}
           </div>
           {muestraNeto && played > 0 && (
-            <div style={{ fontSize: '10px', color: theme.textFaint, marginTop: '1px' }}>
+            <div style={{ fontSize: '12px', color: theme.textMuted, marginTop: '1px' }}>
               HCP {formatearHandicap(displayHcp ?? hcp)}
             </div>
           )}

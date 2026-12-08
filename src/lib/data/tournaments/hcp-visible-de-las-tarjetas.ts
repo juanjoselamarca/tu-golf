@@ -8,8 +8,10 @@
  * pasan lo que devuelve a `resolverHandicapDisplayDeRonda`.
  *
  * Una tarjeta es de torneo si un grupo la apunta (`tournament_groups.ronda_libre_id`); la escala la decide el torneo,
- * nunca la tarjeta (una ronda libre de 9 hoyos sigue a 18). Solo se consulta por las tarjetas de 9 hoyos: fuera de
- * ellas el predicado da 18 sin leer nada.
+ * nunca la tarjeta (una ronda libre de 9 hoyos sigue a 18). Los hoyos que decide son los del TORNEO
+ * (`tournaments.hole_count`, la misma fuente que Inscritos con `hcpVisibleDelInscrito`). `rondas_libres.holes` solo
+ * filtra a quién se le pregunta: al iniciar, la tarjeta copia el `hole_count` del torneo, y una tarjeta de 18 puntúa a
+ * 18 (mostrarle el de 9 separaría lo visible de lo que reparte el motor). Así una ronda libre no paga la lectura.
  *
  * Si la LECTURA falla, por defecto la tarjeta queda en 18 y se reporta. Con `lanzarSiFalla` (patrón de
  * `OpcionesCourseData`) lanza `LecturaFallidaError`: «no pude leer» nunca se publica como «es de 18». Lo activan la vista
