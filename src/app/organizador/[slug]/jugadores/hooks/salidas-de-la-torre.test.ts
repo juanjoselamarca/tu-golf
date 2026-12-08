@@ -100,8 +100,18 @@ describe('armarSalidas', () => {
       copa: { ...copa, matches: [match('1', { estado: 'en_juego', marcador: '1 UP', jugados: 8 })] }, equipos: [], envios: [],
     }
     expect(armarSalidas({ ...fuentes, liveLeido: true })[0].estadoDeTarjeta['1']).toEqual({ tipo: 'en_curso', tras: 9 })
-    // Sin la lectura de /neto, el conteo de hoyos queda de respaldo.
-    expect(armarSalidas({ ...fuentes, liveLeido: false })[0].estadoDeTarjeta['1']).toEqual({ tipo: 'falta_finalizar' })
+    // Sin /neto al día no se sabe si el match se decidió: no se afirma «Falta finalizar» por el conteo de hoyos.
+    expect(armarSalidas({ ...fuentes, liveLeido: false })[0].estadoDeTarjeta['1']).toEqual({ tipo: 'en_curso', tras: 9 })
+    // Ni con /neto leído, si el match no está en la copa.
+    expect(armarSalidas({ ...fuentes, copa: { ...copa, matches: [] }, liveLeido: true })[0].estadoDeTarjeta['1']).toEqual({ tipo: 'en_curso', tras: 9 })
+  })
+
+  it('stroke play con los 9 hoyos anotados sin finalizar: el conteo de hoyos sí afirma «Falta finalizar»', () => {
+    const [s] = armarSalidas({
+      tarjetas: [tarjeta('1', S1, { formatoJuego: 'scramble' })], actividad: { ahora: AHORA, tarjetas: [act('1', 9, 1)] },
+      copa: null, liveLeido: false, equipos: [], envios: [],
+    })
+    expect(s.estadoDeTarjeta['1']).toEqual({ tipo: 'falta_finalizar' })
   })
 
   it('el mismo 4&3 con la tarjeta finalizada: «Terminada»', () => {
@@ -210,5 +220,13 @@ describe('tarjetasAbiertasDeLaTorre (paso Cierre)', () => {
     const abiertas = tarjetasAbiertasDeLaTorre(salidas)
     expect(abiertas.map((a) => a.tarjeta.grupoId)).toEqual(ids)
     expect(abiertas.map((a) => textoDelEstadoDeLaSalida(a.estado))).toEqual(ids.map(() => 'tras 5'))
+  })
+
+  it('un grupo sin tarjeta (sin ronda, torneo legacy) no es una tarjeta abierta', () => {
+    const salidas = armarSalidas({
+      tarjetas: [tarjeta('1', S1, { cerrada: true }), tarjeta('2', S1, { rondaId: null, codigo: null })],
+      actividad: { ahora: AHORA, tarjetas: [act('1', 18, 30)] }, copa: null, liveLeido: true, equipos: [], envios: [],
+    })
+    expect(tarjetasAbiertasDeLaTorre(salidas)).toEqual([])
   })
 })
