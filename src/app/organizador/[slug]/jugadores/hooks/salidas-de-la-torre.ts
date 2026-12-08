@@ -87,8 +87,13 @@ export function armarSalidas({ tarjetas, actividad, copa, liveLeido, equipos, en
       const a = porGrupo.get(t.grupoId)
       const match = copa?.matches.find((m) => m.id === t.grupoId)
       const hoyosJugados = a?.hoyosJugados ?? 0
+      // Con el match en `/neto`, manda su estado: el conteo de hoyos toma la fila más adelantada, y con uno solo de los
+      // dos anotado en el 9 ofrecía «Finalizar» a mitad del hoyo. Los hoyos quedan de respaldo sin esa lectura.
+      const terminada = match && liveLeido
+        ? t.cerrada || matchDeCopaTerminado(match.estado)
+        : tarjetaTerminada({ cerrada: t.cerrada, hoyosJugados, totalHoyos: a?.totalHoyos ?? 0, matchDecidido: !!match && matchDeCopaTerminado(match.estado) })
       const e = estadoDeLaTarjeta({
-        terminada: tarjetaTerminada({ cerrada: t.cerrada, hoyosJugados, totalHoyos: a?.totalHoyos ?? 0, matchDecidido: !!match && matchDeCopaTerminado(match.estado) }),
+        terminada,
         cerrada: t.cerrada,
         hoyosJugados,
         partio: a?.partio ?? hoyosJugados > 0,
@@ -122,4 +127,12 @@ export function armarSalidas({ tarjetas, actividad, copa, liveLeido, equipos, en
       tardios: { hoyos: tardios.reduce((n, e) => n + e.hoyos.length, 0), envio: tardios[0] ?? null },
     }
   })
+}
+
+/**
+ * Las tarjetas que siguen abiertas, cada una con su estado de la torre (el mismo `estadoDeLaTarjeta`): el paso «Cierre»
+ * no tiene otro predicado de «Falta finalizar». Abierta = sin cerrar.
+ */
+export function tarjetasAbiertasDeLaTorre(salidas: readonly SalidaDeLaTorre[]): Array<{ tarjeta: TarjetaDeGrupo; estado: EstadoDeLaSalida }> {
+  return salidas.flatMap((s) => s.tarjetas.filter((t) => !t.cerrada).map((t) => ({ tarjeta: t, estado: s.estadoDeTarjeta[t.grupoId] })))
 }

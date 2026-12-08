@@ -394,7 +394,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
             {tournamentStatus === 'in_progress' && (allRoundsClosed ? (
               <PasoSinContenido>Todas las tarjetas están cerradas: ya puedes cerrar el torneo.</PasoSinContenido>
             ) : (
-              <TarjetasPorFinalizar tournamentId={tournament.id} onIrAEnJuego={() => irA('en_juego')} />
+              <TarjetasPorFinalizar slug={tournament.slug} tournamentId={tournament.id} onIrAEnJuego={() => irA('en_juego')} />
             ))}
             {/* Cerrado: «Ver leaderboard» ya está en la barra fija (no se repite); acá, compartir el resultado y el otro torneo del evento. */}
             {motivoSinScores(tournamentStatus) === 'cerrado' && (

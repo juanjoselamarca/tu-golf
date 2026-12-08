@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { armarSalidas, textoDeLaParejaEnLaTorre, textoDelMatchEnLaTorre } from './salidas-de-la-torre'
+import { armarSalidas, tarjetasAbiertasDeLaTorre, textoDeLaParejaEnLaTorre, textoDelMatchEnLaTorre } from './salidas-de-la-torre'
+import { textoDelEstadoDeLaSalida } from '@/golf/torneo/estado-de-la-salida'
 import type { TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
 import type { CopaEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import type { EnvioTardio } from '@/lib/data/tournaments/golpes-tardios'
@@ -93,6 +94,16 @@ describe('armarSalidas', () => {
     expect(s.estadoDeTarjeta['1']).toEqual({ tipo: 'falta_finalizar' })
   })
 
+  it('a mitad del hoyo 9 (uno de los dos ya lo anotó): con el match en juego en /neto no se ofrece «Finalizar»', () => {
+    const fuentes = {
+      tarjetas: [tarjeta('1', S1)], actividad: { ahora: AHORA, tarjetas: [act('1', 9, 1)] },
+      copa: { ...copa, matches: [match('1', { estado: 'en_juego', marcador: '1 UP', jugados: 8 })] }, equipos: [], envios: [],
+    }
+    expect(armarSalidas({ ...fuentes, liveLeido: true })[0].estadoDeTarjeta['1']).toEqual({ tipo: 'en_curso', tras: 9 })
+    // Sin la lectura de /neto, el conteo de hoyos queda de respaldo.
+    expect(armarSalidas({ ...fuentes, liveLeido: false })[0].estadoDeTarjeta['1']).toEqual({ tipo: 'falta_finalizar' })
+  })
+
   it('el mismo 4&3 con la tarjeta finalizada: «Terminada»', () => {
     const [s] = armarSalidas({
       tarjetas: [tarjeta('1', S1, { cerrada: true })],
@@ -184,5 +195,20 @@ describe('armarSalidas', () => {
     expect(salidas[0].tardios.hoyos).toBe(2)
     expect(salidas[0].tardios.envio?.grupoId).toBe('2')
     expect(salidas[1].tardios.hoyos).toBe(1)
+  })
+})
+
+describe('tarjetasAbiertasDeLaTorre (paso Cierre)', () => {
+  it('media ronda: 6 matches en el hoyo 5 → «tras 5», ninguno «Falta finalizar»; los cerrados no salen', () => {
+    const ids = ['1', '2', '3', '4', '5', '6']
+    const salidas = armarSalidas({
+      tarjetas: [...ids.map((id) => tarjeta(id, S1)), tarjeta('7', S2, { cerrada: true })],
+      actividad: { ahora: AHORA, tarjetas: [...ids.map((id) => act(id, 5, 2)), act('7', 9, 30)] },
+      copa: { lados: LADOS, marcador: null, sinMarcador: [], matches: [...ids.map((id) => match(id, { jugados: 5 })), match('7', { estado: 'cerrado', marcador: '2&1' })] },
+      liveLeido: true, equipos: [], envios: [],
+    })
+    const abiertas = tarjetasAbiertasDeLaTorre(salidas)
+    expect(abiertas.map((a) => a.tarjeta.grupoId)).toEqual(ids)
+    expect(abiertas.map((a) => textoDelEstadoDeLaSalida(a.estado))).toEqual(ids.map(() => 'tras 5'))
   })
 })

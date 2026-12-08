@@ -4,20 +4,20 @@
 //
 // Paso «Cierre» con el torneo en juego: qué tarjetas siguen abiertas. «Cerrar torneo» aparece recién cuando se
 // finalizan todas (`ultimaRondaCerrada`); sin esta lista el organizador no sabía cuál faltaba (simulación LB Open
-// 08-dic). Cada una se finaliza desde «En juego» (fila «Falta finalizar» → «Finalizar»). Abierta = `tarjetaEnCurso`,
-// el mismo predicado del panel de scoring.
+// 08-dic). Cada una se finaliza desde «En juego» (fila «Falta finalizar» → «Finalizar»). El estado de cada fila es el
+// de la torre (`useTorreDeControl` → `tarjetasAbiertasDeLaTorre`): un solo predicado de «Falta finalizar» en el panel.
 
 import { textoDeQuienAnota } from '@/golf/torneo/quien-anota'
-import { tarjetaEnCurso } from '@/lib/data/tournaments/tarjetas-de-grupo'
-import { useTarjetasDeGrupo } from '../../scoring/hooks/useTarjetasDeGrupo'
+import { textoDelEstadoDeLaSalida } from '@/golf/torneo/estado-de-la-salida'
+import { useTorreDeControl } from '../hooks/useTorreDeControl'
+import { tarjetasAbiertasDeLaTorre } from '../hooks/salidas-de-la-torre'
 import { PasoSinContenido } from './PiezasDelPaso'
 
 const TEXTO_SIN_CERRAR = 'Cuando se cierren todas las tarjetas, aquí cierras el torneo.'
 
-export function TarjetasPorFinalizar({ tournamentId, onIrAEnJuego }: { tournamentId: string; onIrAEnJuego: () => void }) {
-  const { lectura } = useTarjetasDeGrupo(tournamentId)
-  const userId = lectura.estado === 'listo' ? lectura.userId : null
-  const abiertas = lectura.estado === 'listo' && lectura.porGrupos ? lectura.tarjetas.filter(tarjetaEnCurso) : []
+export function TarjetasPorFinalizar({ slug, tournamentId, onIrAEnJuego }: { slug: string; tournamentId: string; onIrAEnJuego: () => void }) {
+  const { lectura, userId } = useTorreDeControl({ slug, tournamentId, activo: true })
+  const abiertas = lectura.estado === 'listo' ? tarjetasAbiertasDeLaTorre(lectura.salidas) : []
   if (abiertas.length === 0) return <PasoSinContenido>{TEXTO_SIN_CERRAR}</PasoSinContenido>
   const n = abiertas.length
   return (
@@ -28,18 +28,19 @@ export function TarjetasPorFinalizar({ tournamentId, onIrAEnJuego }: { tournamen
     >
       <div>
         <h2 id="tarjetas-por-finalizar-titulo" style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--text)' }}>
-          {n === 1 ? 'Falta finalizar 1 tarjeta' : `Falta finalizar ${n} tarjetas`}
+          {n === 1 ? 'Queda 1 tarjeta abierta' : `Quedan ${n} tarjetas abiertas`}
         </h2>
         <p style={{ margin: '4px 0 0', fontSize: 15, lineHeight: 1.4, color: 'var(--text-2)' }}>
           Con todas finalizadas aparece «Cerrar torneo».
         </p>
       </div>
       <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column' }}>
-        {abiertas.map((t) => {
+        {abiertas.map(({ tarjeta: t, estado }) => {
           const anota = textoDeQuienAnota(t, userId)
           return (
-            <li key={t.grupoId} style={{ padding: '10px 0', borderTop: '1px solid var(--border)', fontSize: 16, color: 'var(--text)', overflowWrap: 'anywhere' }}>
+            <li key={t.grupoId} data-estado={estado.tipo} style={{ padding: '10px 0', borderTop: '1px solid var(--border)', fontSize: 16, color: 'var(--text)', overflowWrap: 'anywhere' }}>
               {t.nombre}
+              <span style={{ color: estado.tipo === 'falta_finalizar' ? 'var(--brand-on-bg)' : 'var(--text-2)', fontWeight: 600 }}> · {textoDelEstadoDeLaSalida(estado)}</span>
               {anota && <span style={{ color: 'var(--text-2)', fontSize: 14 }}> · {anota}</span>}
             </li>
           )
