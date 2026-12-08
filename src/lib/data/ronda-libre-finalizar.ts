@@ -20,6 +20,7 @@ import { ratingsPublicadosDe9 } from '@/golf/core/course-handicap'
 import { hoyosNoJugadosEstimados, type HoyoEstimado } from '@/golf/core/ajuste-whs'
 import { isSharedBallFormat, isTeamFormat } from '@/golf/formats'
 import { tarjetaVaAlHistorial } from '@/golf/formats/skins/clave'
+import { torneoCuentaParaEstadisticas, type TorneoParaEstadisticas } from '@/golf/torneo/cuenta-para-estadisticas'
 import { tarjetaParaHistorial } from '@/golf/ronda-libre/tarjeta-para-historial'
 import {
   armarTarjetaHistorica,
@@ -127,6 +128,11 @@ export type ResultadoGuardarTarjeta =
   /** `id` de la fila nueva (para el coach: plan-outcome, post-round); `null` si el servidor no lo devolvió. */
   | { status: 'insertada'; tarjeta: TarjetaHistorica; id: string | null }
   | { status: 'duplicada'; tarjeta: TarjetaHistorica }
+  /**
+   * Tarjeta de grupo de un torneo que no afecta estadísticas (`torneoCuentaParaEstadisticas`): no se guardó, a propósito.
+   * No es un error ni un «guardado»: el que llama no anuncia nada ni recalcula el índice.
+   */
+  | { status: 'no_cuenta'; tarjeta: TarjetaHistorica }
   /** PostgREST rechazó el guardado, o falló una lectura previa (red): `Error`. */
   | { status: 'error'; tarjeta: TarjetaHistorica; error: PostgrestError | Error }
 
@@ -208,6 +214,14 @@ async function ajusteWHSDeLaFila(
 async function guardarTarjeta(supabase: SupabaseClient, input: GuardarTarjetaInput): Promise<ResultadoGuardarTarjeta> {
   const { ronda, jugador } = input
   const roundHoles = ronda.holes ?? 18
+  // Tarjeta de grupo de un torneo de práctica: no va al historial ni al índice. Sin poder leer el torneo no se guarda
+  // como si contara: error reintentable (los tres caminos ofrecen reintentar), igual que cualquier lectura que falla.
+  const cuenta = await fetchTarjetaCuentaParaEstadisticas(supabase, ronda.id)
+  if (cuenta !== true) {
+    const tarjetaSinGuardar = armarTarjetaHistorica({ scores: input.scores, hoyos: input.hoyos, roundHoles, parMap: input.parMap })
+    if (cuenta === false) return { status: 'no_cuenta', tarjeta: tarjetaSinGuardar }
+    return { status: 'error', tarjeta: tarjetaSinGuardar, error: new Error('no se pudo leer el torneo de la tarjeta') }
+  }
   const contexto = await contextoDeTarjeta(supabase, {
     ronda, jugadorId: jugador.id, scores: input.scores, scoresPorJugador: input.scoresPorJugador,
     hoyos: input.hoyos, parMap: input.parMap, correcciones: input.correcciones,
@@ -253,6 +267,34 @@ async function guardarTarjeta(supabase: SupabaseClient, input: GuardarTarjetaInp
   if (error?.code === '23505') return { status: 'duplicada', tarjeta }
   if (error) return { status: 'error', tarjeta, error }
   return { status: 'insertada', tarjeta, id: typeof data === 'string' ? data : null }
+}
+
+/**
+ * ¿La tarjeta de esta ronda libre cuenta para las estadísticas de quien la guarda? Una ronda libre suelta, sí. Una
+ * tarjeta de grupo de torneo (`tournament_groups.ronda_libre_id`) cuenta si el torneo afecta estadísticas
+ * (`torneoCuentaParaEstadisticas`, la misma regla que el camino de `rounds`). `null` = no se sabe: la lectura falló o
+ * el grupo existe pero su torneo no se pudo leer (RLS). Se reporta: el que llama no la guarda.
+ */
+export async function fetchTarjetaCuentaParaEstadisticas(supabase: Client, rondaId: string): Promise<boolean | null> {
+  const { data, error } = await supabase
+    .from('tournament_groups')
+    .select('tournament_id, tournaments(afecta_estadisticas)')
+    .eq('ronda_libre_id', rondaId)
+    .limit(1)
+  if (error) {
+    void captureError(error, { context: 'historial.torneo-de-la-tarjeta', level: 'warning', meta: { rondaId } })
+    return null
+  }
+  const grupo = ((data ?? []) as Array<{ tournament_id?: string | null; tournaments?: TorneoParaEstadisticas | TorneoParaEstadisticas[] | null }>)[0]
+  if (!grupo) return true
+  const torneo = Array.isArray(grupo.tournaments) ? grupo.tournaments[0] : grupo.tournaments
+  if (!torneo) {
+    void captureError(new Error('tarjeta de grupo sin torneo legible'), {
+      context: 'historial.torneo-de-la-tarjeta', level: 'warning', meta: { rondaId, torneoId: grupo.tournament_id ?? null },
+    })
+    return null
+  }
+  return torneoCuentaParaEstadisticas(torneo)
 }
 
 /**
@@ -470,7 +512,8 @@ export async function tarjetaYaEnMiHistorial(supabase: Client, jugadorId: string
  * scorer, la cerró otro) lleva a la copa o a la ronda (Fable LB-I P1-1). Los equipos se leen SIEMPRE completos (un
  * celular puede tener solo los suyos, y el de club decide); los golpes de los `equiposEnPantalla` van encima de los
  * leídos, hoyo por hoyo (`equiposConGolpesEnPantalla`).
- * Lectura fallida = true: como la ronda terminada, ante la duda se ofrece.
+ * Una tarjeta de grupo de un torneo que no afecta estadísticas no se ofrece (`fetchTarjetaCuentaParaEstadisticas`).
+ * Lectura fallida = true: como la ronda terminada, ante la duda se ofrece (el guardado vuelve a preguntar).
  */
 export async function tengoTarjetaPorGuardar(
   supabase: Client,
@@ -483,6 +526,9 @@ export async function tengoTarjetaPorGuardar(
   const leidos: readonly EquipoParaElHistorial[] = await fetchEquiposDelScorer(supabase, ronda as unknown as Parameters<typeof fetchEquiposDelScorer>[1])
   const mia = tarjetaPropiaParaElHistorial(ronda, userId, equiposConGolpesEnPantalla(leidos, equiposEnPantalla))
   if (!mia) return false
-  return (await tarjetaYaEnMiHistorial(supabase, mia)) !== true
+  const [cuenta, yaGuardada] = await Promise.all([
+    fetchTarjetaCuentaParaEstadisticas(supabase, ronda.id), tarjetaYaEnMiHistorial(supabase, mia),
+  ])
+  return cuenta !== false && yaGuardada !== true
 }
 
