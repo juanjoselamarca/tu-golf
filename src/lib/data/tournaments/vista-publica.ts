@@ -250,7 +250,10 @@ export function etiquetaDelFormato(vista: VistaPublica, formatoJuego: FormatoJue
   // La Timba nunca muestra una clasificación bruta: sus puntos, también los de la vista sin sesión
   // (/juego/publico), ya vienen en su modalidad real (QA 18-nov).
   if (esJuegoConPlata(formatoJuego)) return formatLabel(formatoJuego, modoJuego)
-  return vista.filasSoloBruto ? `${formatLabel(formatoJuego)} · ${COPY_CLASIFICACION_BRUTA}` : formatLabel(formatoJuego, modoJuego)
+  // Bola compartida (scramble, foursome): lo que se muestra es la tabla del EQUIPO, no filas individuales. Con el
+  // neto publicado (copa Padre-Hijo sin sesión) esa tabla es neta: decir «Clasificación bruta» encima la contradice.
+  const enBruto = isSharedBallFormat(formatoJuego) ? vista.soloBruto : vista.filasSoloBruto
+  return enBruto ? `${formatLabel(formatoJuego)} · ${COPY_CLASIFICACION_BRUTA}` : formatLabel(formatoJuego, modoJuego)
 }
 
 /**

@@ -263,6 +263,13 @@ describe('etiquetaDelFormato', () => {
     const conSesion = vistaPublica({ visorConSesion: true, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'match_play', publicaNetoCompleto: true })
     expect(etiquetaDelFormato(conSesion, 'match_play', 'neto')).toBe('Match Play · Clasificación bruta')
   })
+  // Copa Padre-Hijo sin sesión: la tabla de parejas es neta; el header no puede decir «Clasificación bruta».
+  it('bola compartida: el label sigue a la tabla del equipo (neta si se publica, bruta si no)', () => {
+    const copa = vistaPublica({ visorConSesion: false, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'scramble', publicaNetoCompleto: true })
+    expect(etiquetaDelFormato(copa, 'scramble', 'neto')).toBe('Scramble Neto')
+    const suelta = vistaPublica({ visorConSesion: false, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'scramble' })
+    expect(etiquetaDelFormato(suelta, 'scramble', 'neto')).toBe('Scramble · Clasificación bruta')
+  })
   // QA 18-nov: la Timba no tiene tabla bruta; sus puntos sin sesión ya vienen en la modalidad real.
   it('la Timba dice su modalidad real aunque el visor no tenga el neto', () => {
     const timba = 'personalizado' as never
