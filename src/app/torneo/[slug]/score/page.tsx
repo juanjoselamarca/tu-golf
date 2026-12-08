@@ -319,7 +319,7 @@ export default function PlayerScoringPage() {
   return (
     <div style={{ background: 'var(--bg)', minHeight: '100vh', paddingBottom: '40px' }}>
       {/* Header */}
-      <div data-theme="dark" style={{ background: 'rgba(14,28,47,0.97)', borderBottom: '1px solid rgba(196,153,42,0.15)', padding: '16px 20px', position: 'sticky', top: 0, zIndex: 50 }}>
+      <div style={{ background: 'var(--bg)', borderBottom: '1px solid rgba(196,153,42,0.15)', padding: '16px 20px', position: 'sticky', top: 0, zIndex: 50 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '4px' }}>
           <Link href={`/torneo/${tournament.slug}`} style={{ color: 'var(--text-2)', fontSize: '12px', textDecoration: 'none', flexShrink: 0 }}>← Leaderboard</Link>
           {/* Estado del guardado y compartir, juntos a la derecha: compartir es el mismo botón de los scorers de
@@ -329,23 +329,24 @@ export default function PlayerScoringPage() {
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap', gap: '4px', minWidth: 0 }}>
               {saveStatus !== 'idle' && (() => {
                 const pendingCount = !isOnline || saveStatus === 'error' ? hoyosEnCola() : 0
+                // Outlined, not tinted: in light theme a tint under the live and warn text drops it below 4.5:1.
                 const colors = {
-                  saving:  { bg: 'rgba(196,153,42,0.15)', fg: 'var(--brand-on-bg)', label: 'Guardando...' },
-                  saved:   { bg: 'rgba(0,230,118,0.15)',  fg: 'var(--status-live-fg)', label: '✓ Guardado' },
-                  offline: { bg: 'rgba(252,211,77,0.15)', fg: 'var(--bogey)', label: pendingCount > 0 ? `Offline — ${pendingCount} en cola` : 'Sin conexión' },
-                  error:   { bg: 'rgba(239,68,68,0.15)',  fg: 'var(--double)', label: pendingCount > 0 ? `Reintentando (${pendingCount})` : 'Error' },
-                  sin_acceso: { bg: 'rgba(239,68,68,0.15)', fg: 'var(--double)', label: 'No guardado' },
-                  idle:    { bg: 'transparent', fg: 'transparent', label: '' },
+                  saving:  { fg: 'var(--status-open-fg)', label: 'Guardando...' },
+                  saved:   { fg: 'var(--status-live-fg)', label: '✓ Guardado' },
+                  offline: { fg: 'var(--status-warn-fg)', label: pendingCount > 0 ? `Offline — ${pendingCount} en cola` : 'Sin conexión' },
+                  error:   { fg: 'var(--error-fg)', label: pendingCount > 0 ? `Reintentando (${pendingCount})` : 'Error' },
+                  sin_acceso: { fg: 'var(--error-fg)', label: 'No guardado' },
+                  idle:    { fg: 'transparent', label: '' },
                 } as const
                 const s = colors[saveStatus]
                 return (
-                  <span style={{ fontSize: '12px', color: s.fg, background: s.bg, padding: '4px 10px', borderRadius: '8px', fontWeight: 600 }}>
+                  <span style={{ fontSize: '12px', color: s.fg, border: '1px solid currentColor', padding: '3px 9px', borderRadius: '8px', fontWeight: 600 }}>
                     {s.label}
                   </span>
                 )
               })()}
               {saveError && (
-                <button onClick={limpiarSaveError} style={{ fontSize: '12px', color: 'var(--double)', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '8px', padding: '4px 10px', cursor: 'pointer' }}>
+                <button onClick={limpiarSaveError} style={{ fontSize: '12px', color: 'var(--error-fg)', background: 'var(--error-bg)', border: '1px solid var(--error-border)', borderRadius: '8px', padding: '4px 10px', cursor: 'pointer' }}>
                   {saveError}
                 </button>
               )}

@@ -37,7 +37,9 @@ export const metadata: Metadata = {
   applicationName: 'Golfers+',
   appleWebApp: {
     capable:         true,
-    statusBarStyle:  'black-translucent',
+    // Not black-translucent: Apple deprecated it and Home Screen web apps do not support content under the status bar;
+    // since iOS 27 the system blurs that band and it reaches the top of the Navbar (WebKit bugs 317153 and 325807).
+    statusBarStyle:  'default',
     title:           'Golfers+',
   },
   formatDetection: { telephone: false },
@@ -66,7 +68,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <meta name="theme-color" content="#fafaf7" />
         <link rel="manifest" href="/manifest.json" />
         <link rel="apple-touch-icon" href="/icon-192.svg" />

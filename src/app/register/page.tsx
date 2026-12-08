@@ -26,7 +26,7 @@ function GoogleIcon() {
 }
 
 const theme = {
-  bg:         'var(--bg-surface)',
+  bg:         'var(--bg)',
   card:       'var(--bg-surface)',
   text:       'var(--text)',
   textMuted:  'var(--text-2)',

@@ -7,8 +7,8 @@ import Link from 'next/link'
 export function CoachShell({ children }: { children: React.ReactNode }) {
   return (
     <div style={{ background: 'var(--bg)', minHeight: '100vh' }}>
-      <header data-theme="dark" style={{
-        background: 'rgba(14,28,47,0.97)',
+      <header style={{
+        background: 'var(--bg)',
         borderBottom: '1px solid rgba(196,153,42,0.15)',
         padding: '14px 20px',
         display: 'flex', justifyContent: 'space-between', alignItems: 'center',

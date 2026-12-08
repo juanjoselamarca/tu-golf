@@ -3,7 +3,12 @@
  * Extracted from Navbar.tsx to reduce file size.
  */
 
+import { PAGE_BG } from '../ThemeMetaColor'
+
 export interface NavTheme {
+  /** The page background: the installed iOS app paints the status bar with it, so the bar and the nav read as one band.
+   *  Not var(--bg): it must follow the JS theme like the nav's other colors, or before hydration a dark-theme user gets
+   *  light-theme text on a dark nav. */
   navBg: string; navBorder: string; iconColor: string; logoText: string
   avatarOpenBg: string; dropdownBg: string; dropdownBorder: string; dropdownShadow: string
   menuText: string; menuMuted: string; menuDivider: string
@@ -17,7 +22,7 @@ export interface NavTheme {
 }
 
 export const NAV_THEME_DARK: NavTheme = {
-  navBg: 'rgba(10,22,40,0.97)',
+  navBg: PAGE_BG.dark,
   navBorder: 'rgba(196,153,42,0.12)',
   iconColor: '#94a8c0',
   logoText: '#edeae4',
@@ -48,7 +53,7 @@ export const NAV_THEME_DARK: NavTheme = {
 }
 
 export const NAV_THEME_LIGHT: NavTheme = {
-  navBg: 'rgba(255,255,255,0.97)',
+  navBg: PAGE_BG.light,
   navBorder: '#e2e8f0',
   iconColor: '#4a5568',
   logoText: '#1a1a2e',
