@@ -191,14 +191,18 @@ export async function listarTorneosVinculables(
   supabase: SupabaseClient,
   organizerId: string,
   torneo: { id: string; date_start: string | null },
+  /** Only these tournaments (an admin may link only the ones they administer); undefined = all of the owner's. */
+  soloIds?: readonly string[],
 ): Promise<TorneoVinculable[]> {
+  if (soloIds?.length === 0) return []
+  const delDueno = supabase
+    .from('tournaments')
+    .select('id, slug, name, status, date_start')
+    .eq('organizer_id', organizerId)
+    .eq('es_demo', false)
+    .neq('id', torneo.id)
   const [{ data: torneos, error }, { data: eventos, error: errEventos }] = await Promise.all([
-    supabase
-      .from('tournaments')
-      .select('id, slug, name, status, date_start')
-      .eq('organizer_id', organizerId)
-      .eq('es_demo', false)
-      .neq('id', torneo.id)
+    (soloIds ? delDueno.in('id', [...soloIds]) : delDueno)
       .order('date_start', { ascending: false })
       .order('id', { ascending: true })
       .limit(200),

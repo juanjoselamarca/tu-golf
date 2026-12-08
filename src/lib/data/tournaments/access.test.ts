@@ -3,7 +3,13 @@ import { describe, expect, it, vi } from 'vitest'
 const captureError = vi.fn()
 vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => captureError(...a) }))
 
-import { fetchMemberTournamentIds, getTournamentAccess, ownedOrMemberFilter, TournamentAccessReadError } from './access'
+import {
+  fetchMemberTournamentIds,
+  getTournamentAccess,
+  memberTournamentIdsWith,
+  ownedOrMemberFilter,
+  TournamentAccessReadError,
+} from './access'
 import { ALL_PERMISSIONS, fakeAccessDb } from './__fixtures__/tournament-access'
 
 const T = { id: 't1' }
@@ -82,6 +88,20 @@ describe('fetchMemberTournamentIds', () => {
     await expect(fetchMemberTournamentIds(fakeAccessDb({ error: { message: 'down' } }), 'max')).rejects.toBeInstanceOf(
       TournamentAccessReadError,
     )
+  })
+})
+
+describe('memberTournamentIdsWith', () => {
+  it('only the member tournaments where the role holds every permission asked for', async () => {
+    const svc = fakeAccessDb({
+      owners: { t1: 'owner', t2: 'owner', t3: 'max' },
+      roles: { owner: ALL_PERMISSIONS, admin: ALL_PERMISSIONS, editor: ['tournament.view', 'tournament.edit'] },
+      members: [
+        { tournament_id: 't1', user_id: 'max', role: 'admin' },
+        { tournament_id: 't2', user_id: 'max', role: 'editor' },
+      ],
+    })
+    expect(await memberTournamentIdsWith(svc, 'max', ['tournament.edit', 'members.manage'])).toEqual(['t1'])
   })
 })
 

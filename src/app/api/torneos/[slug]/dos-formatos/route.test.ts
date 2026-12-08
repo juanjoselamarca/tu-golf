@@ -24,8 +24,10 @@ vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 vi.mock('@/lib/supabaseAdmin', () => ({ createAdminClient: () => ({}) }))
 const ADMIN = '44444444-4444-4444-8444-444444444444'
 let accessError: Error | null = null
+const memberTournamentIdsWith = vi.fn()
 vi.mock('@/lib/data/tournaments/access', async (orig) => ({
   ...(await orig<typeof import('@/lib/data/tournaments/access')>()),
+  memberTournamentIdsWith: (...a: unknown[]) => memberTournamentIdsWith(...a),
   getTournamentAccess: async (svc: unknown, t: { id: string; organizer_id?: string | null }, userId: string) => {
     if (accessError) throw accessError
     const { ownerOnlyAccess, accessByUser } = await import('@/lib/data/tournaments/__fixtures__/tournament-access')
@@ -66,6 +68,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   accessError = null
   fetchEventoDelTorneo.mockResolvedValue(null)
+  memberTournamentIdsWith.mockResolvedValue([OTRO])
   listarTorneosVinculables.mockResolvedValue([{ id: OTRO, slug: 'ph', name: 'Padre-Hijo', status: 'draft', date_start: '2026-12-10', mismaFecha: true }])
 })
 
@@ -87,6 +90,16 @@ describe('/api/torneos/[slug]/dos-formatos', () => {
     expect(json.vinculo).toBeNull()
     expect(json.candidatos).toHaveLength(1)
     expect(listarTorneosVinculables.mock.calls[0][1]).toBe(USER)
+    expect(listarTorneosVinculables.mock.calls[0][3]).toBeUndefined()
+    expect(memberTournamentIdsWith).not.toHaveBeenCalled()
+  })
+
+  it('a un admin solo se le ofrecen los torneos del dueño donde puede vincular (edit + members.manage)', async () => {
+    usuario = { id: ADMIN }
+    await GET(req(), props)
+    expect(memberTournamentIdsWith).toHaveBeenCalledWith(expect.anything(), ADMIN, ['tournament.edit', 'members.manage'])
+    expect(listarTorneosVinculables.mock.calls[0][1]).toBe(USER)
+    expect(listarTorneosVinculables.mock.calls[0][3]).toEqual([OTRO])
   })
 
   it('GET con vínculo: compartible solo con los dos públicos', async () => {

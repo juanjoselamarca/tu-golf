@@ -57,6 +57,17 @@ export async function fetchMemberTournamentIds(supabase: SupabaseClient, userId:
   return ((data ?? []) as { tournament_id: string }[]).map((row) => row.tournament_id)
 }
 
+/** Tournaments where the user is a member holding every one of `permissions` (owned ones are not listed). */
+export async function memberTournamentIdsWith(
+  svc: SupabaseClient,
+  userId: string,
+  permissions: readonly TournamentPermission[],
+): Promise<string[]> {
+  const ids = await fetchMemberTournamentIds(svc, userId)
+  const accesses = await Promise.all(ids.map((id) => getTournamentAccess(svc, { id }, userId)))
+  return ids.filter((_, i) => permissions.every((permission) => accesses[i].can(permission)))
+}
+
 /**
  * PostgREST `or` filter for the user's organizer lists: rows they own (`organizer_id`) or whose `idColumns` point at a
  * tournament where they are a member. A failed member read lists owned rows only (reported): a list never fails for it.

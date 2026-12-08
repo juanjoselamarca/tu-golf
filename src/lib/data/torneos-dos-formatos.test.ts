@@ -120,6 +120,14 @@ describe('listarTorneosVinculables', () => {
     })
     expect(await listarTorneosVinculables(client, 'u1', { id: 't1', date_start: null })).toHaveLength(1)
   })
+  it('con soloIds filtra a esos torneos; con la lista vacía no consulta', async () => {
+    const { client, llamadas } = cliente({ tournaments: { data: [] }, torneos_dos_formatos: { data: [] } })
+    await listarTorneosVinculables(client, 'u1', { id: 't1', date_start: null }, ['a'])
+    expect(llamadas.some(l => l.tabla === 'tournaments' && l.op === 'in' && l.args[0] === 'id' && (l.args[1] as string[])[0] === 'a')).toBe(true)
+    const vacio = cliente({})
+    expect(await listarTorneosVinculables(vacio.client, 'u1', { id: 't1', date_start: null }, [])).toEqual([])
+    expect(vacio.llamadas).toEqual([])
+  })
 })
 
 describe('crearVinculo / actualizarVinculo / borrarVinculo', () => {

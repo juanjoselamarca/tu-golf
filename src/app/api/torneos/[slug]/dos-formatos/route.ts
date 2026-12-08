@@ -15,6 +15,7 @@ import { createClient as createServerClient } from '@/utils/supabase/server'
 import { captureError } from '@/lib/error-tracking'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { denyWithoutPermission } from '@/lib/api/tournament-access'
+import { memberTournamentIdsWith } from '@/lib/data/tournaments/access'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { NOMBRE_EVENTO_MAX } from '@/golf/torneo/dos-formatos'
 import {
@@ -32,6 +33,9 @@ export const dynamic = 'force-dynamic'
 const nombreSchema = z.string().trim().min(1).max(NOMBRE_EVENTO_MAX)
 const postSchema = z.object({ otroTorneoId: z.string().uuid(), nombre: nombreSchema, esteArriba: z.boolean() })
 const patchSchema = z.object({ nombre: nombreSchema, invertirOrden: z.boolean() })
+
+// What `torneos_dos_formatos` asks of whoever links, in both tournaments (otherwise 42501 torneo_ajeno).
+const LINK_PERMISSIONS = ['tournament.edit', 'members.manage'] as const
 
 const STATUS_DEL_MOTIVO: Record<ErrorDelVinculo, number> = { ya_vinculado: 409, torneo_ajeno: 403, no_disponible: 503, error: 500 }
 
@@ -66,6 +70,12 @@ async function contextoDelOrganizador(slug: string): Promise<Contexto> {
   }
 }
 
+/** The owner may link any of their tournaments; an admin only those where the base would let them (LINK_PERMISSIONS). */
+async function vinculablesDelAdmin(ctx: { userId: string; ownerId: string }): Promise<string[] | undefined> {
+  if (ctx.userId === ctx.ownerId) return undefined
+  return memberTournamentIdsWith(createAdminClient(), ctx.userId, LINK_PERMISSIONS)
+}
+
 function limiteDeEscritura(userId: string): NextResponse | null {
   const rl = checkRateLimit(`dos-formatos:${userId}`, 30, 60 * 60 * 1000)
   if (rl.allowed) return null
@@ -90,7 +100,7 @@ export async function GET(_req: NextRequest, props: { params: Promise<{ slug: st
   if (!ctx.ok) return ctx.res
   try {
     const evento = await fetchEventoDelTorneo(ctx.supabase, ctx.torneo.id)
-    const candidatos = evento ? [] : await listarTorneosVinculables(ctx.supabase, ctx.ownerId, ctx.torneo)
+    const candidatos = evento ? [] : await listarTorneosVinculables(ctx.supabase, ctx.ownerId, ctx.torneo, await vinculablesDelAdmin(ctx))
     return NextResponse.json({ vinculo: evento ? vinculoParaElPanel(evento) : null, candidatos })
   } catch (err) {
     void captureError(err, { context: 'api.organizador.dos-formatos.get', meta: { slug } })
