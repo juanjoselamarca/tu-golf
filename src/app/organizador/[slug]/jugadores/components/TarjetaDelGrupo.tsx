@@ -4,7 +4,7 @@ import { Trash2, X } from '@/components/icons'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import type { LadoDeLaCopa } from '@/lib/data/tournaments/copa'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
-import { aprobadosEnElGrupo, grupoLleno, type CandidatosDeUnEquipo } from '../hooks/candidatosPorEquipo'
+import { aprobadosEnElGrupo, grupoLleno, textoSinEquipo, type CandidatosDeUnEquipo } from '../hooks/candidatosPorEquipo'
 import { grupoConJuego } from '../hooks/useGroups'
 import type { AnotadorDeGrupos } from '../hooks/useAnotadorDeGrupos'
 import type { GuardarHandicap, HandicapDePareja } from '../hooks/useHandicapDeParejas'
@@ -69,12 +69,14 @@ interface Props {
   handicapDeParejas: HandicapDeParejasDeLaTarjeta | null
   /** null = el grupo ya no se rearma (torneo iniciado o grupos fijos). */
   asignacion: AsignacionDeLaTarjeta | null
+  /** Tocar el nombre de un jugador abre «Cambiar a X por…». null = no se cambia desde acá. */
+  onTocarJugador?: ((jugador: { id: string; nombre: string }) => void) | null
 }
 
 /** La tarjeta de un grupo (match o equipo) en el paso Grupos: cabecera, jugadores, agregar, anotador y hándicap. */
 export function TarjetaDelGrupo({
   g, noun, isTeam, teamSize, capacidad, copa = null, aprobados, hayAprobados, tournamentStatus, notaGruposFijos, horaEditable,
-  onSetTeeTime, onRenameGroup, onDeleteGroup, anotador, handicapDeParejas, asignacion,
+  onSetTeeTime, onRenameGroup, onDeleteGroup, anotador, handicapDeParejas, asignacion, onTocarJugador = null,
 }: Props) {
   const aprobado = (playerId: string) => !aprobados || aprobados.has(playerId)
   const enElGrupo = aprobadosEnElGrupo(g, aprobado)
@@ -154,9 +156,28 @@ export function TarjetaDelGrupo({
           <div key={gp.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', fontSize: '15px', color: 'var(--text)', minHeight: asignacion ? '44px' : undefined, padding: asignacion ? 0 : '4px 0', borderTop: '1px solid var(--border)' }}>
             {/* El nombre largo se corta con «…» (en una línea, 360 px): el chip del equipo y la × de 44 px siguen a la vista. */}
             <span style={{ flex: '1 1 auto', minWidth: 0, display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <span title={gp.playerName} style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {gp.playerName}
-              </span>
+              {onTocarJugador && aprobado(gp.player_id) ? (
+                // Primer toque del cambio: abre la hoja con los de su equipo (el segundo toque elige).
+                <button
+                  type="button"
+                  aria-label={`Cambiar a ${gp.playerName}`}
+                  title={gp.playerName}
+                  disabled={moviendo}
+                  onClick={() => onTocarJugador({ id: gp.player_id, nombre: gp.playerName })}
+                  style={{
+                    minWidth: 0, minHeight: '44px', padding: 0, background: 'transparent', border: 'none', color: 'var(--text)',
+                    fontSize: '15px', textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                    textDecoration: 'underline', textDecorationColor: 'var(--border-md)', textUnderlineOffset: '4px',
+                    cursor: moviendo ? 'wait' : 'pointer', touchAction: 'manipulation',
+                  }}
+                >
+                  {gp.playerName}
+                </button>
+              ) : (
+                <span title={gp.playerName} style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {gp.playerName}
+                </span>
+              )}
               {!aprobado(gp.player_id) && (
                 // Pendiente de aprobación: está en el grupo pero no juega ni ocupa cupo hasta que se apruebe.
                 <span style={{ flexShrink: 0, fontSize: '13px', fontWeight: 600, color: 'var(--status-warn-fg)', whiteSpace: 'nowrap' }}>
@@ -207,7 +228,7 @@ export function TarjetaDelGrupo({
           // Copa: quedan inscritos sin match, pero son del mismo equipo que el que ya está en este, o no tienen equipo.
           <div style={{ fontSize: '13px', color: 'var(--text-2)', marginTop: '8px' }}>
             {asignacion.sinEquipo > 0
-              ? `Hay ${asignacion.sinEquipo} ${asignacion.sinEquipo === 1 ? 'inscrito' : 'inscritos'} sin equipo: elige su equipo en Inscritos.`
+              ? textoSinEquipo(asignacion.sinEquipo)
               : `No quedan jugadores del otro equipo sin ${noun}.`}
           </div>
         ) : g.players.length === 0 && (

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { AlertTriangle, Plus } from '@/components/icons'
 import type { CandidatosDelGrupo, CandidatosDeUnEquipo } from '../hooks/candidatosPorEquipo'
 import { inputStyle } from '../styles'
@@ -8,6 +8,9 @@ import type { TournamentGroup } from '../types'
 import type { GuardarHandicap, HandicapDePareja } from '../hooks/useHandicapDeParejas'
 import type { AnotadorDeGrupos } from '../hooks/useAnotadorDeGrupos'
 import { TarjetaDelGrupo, type CopaDeLaTarjeta } from './TarjetaDelGrupo'
+import { ArmadoRapido } from './ArmadoRapido'
+import { CambiarJugadorSheet } from './CambiarJugadorSheet'
+import type { CandidatoAlCambio } from '../hooks/cambioDeJugadores'
 import { MAX_GRUPOS_POR_SALIDA, unidadDelGrupo } from '@/golf/torneo/salidas'
 
 interface Props {
@@ -64,6 +67,14 @@ interface Props {
     /** groupId '' = sacarlo del grupo. */
     onAsignar: (playerId: string, groupId: string) => Promise<void>
   } | null
+  /** Atajos del armado («Armar matches», parejas de a dos, horarios y anotadores). null = ya no se rearma. */
+  armado?: ComponentProps<typeof ArmadoRapido> | null
+  /** Cambiar a un jugador por otro con dos toques. null = ya no se rearma. */
+  cambio?: {
+    candidatos: (playerId: string) => CandidatoAlCambio[]
+    onCambiar: (a: string, b: string, bGrupoId: string | null) => Promise<boolean>
+    guardando: boolean
+  } | null
 }
 
 /** Sección de grupos de salida: crear grupo, generar horarios, cards de grupo.
@@ -74,8 +85,10 @@ export function GroupsSection({
   teeStartTime, setTeeStartTime, teeInterval, setTeeInterval,
   generatingTees, onGenerateTeeTimes, gruposPorSalida, setGruposPorSalida, onSetTeeTime, onRenameGroup, anotador, aprobados, esMatchPlay,
   onDeleteGroup, notaGruposFijos,
-  isTeam, teamSize, capacidadDelGrupo = null, copa = null, handicapDeParejas, asignacion = null,
+  isTeam, teamSize, capacidadDelGrupo = null, copa = null, handicapDeParejas, asignacion = null, armado = null, cambio = null,
 }: Props) {
+  // El jugador tocado en su tarjeta: abre «Cambiar a X por…».
+  const [cambiando, setCambiando] = useState<{ id: string; nombre: string } | null>(null)
   // Un movimiento a la vez: el doble toque con guante no manda dos asignaciones cruzadas.
   const [moviendo, setMoviendo] = useState<string | null>(null)
   const mover = async (playerId: string, groupId: string) => {
@@ -180,6 +193,8 @@ export function GroupsSection({
         </div>
       )}
 
+      {armado && <ArmadoRapido {...armado} />}
+
       {/* Aviso de anotadores fuera de la grilla (no como una celda más) y como advertencia: ícono + color. */}
       {faltaAnotador && (
         <p
@@ -253,9 +268,23 @@ export function GroupsSection({
                 moviendo: moviendo != null,
                 mover: (playerId, groupId) => void mover(playerId, groupId),
               } : null}
+              onTocarJugador={cambio ? setCambiando : null}
             />
           ))}
         </div>
+      )}
+
+      {cambio && cambiando && (
+        <CambiarJugadorSheet
+          jugador={cambiando}
+          noun={noun}
+          candidatos={cambio.candidatos(cambiando.id)}
+          guardando={cambio.guardando}
+          onCerrar={() => setCambiando(null)}
+          onElegir={(c) => {
+            void cambio.onCambiar(cambiando.id, c.id, c.grupoId).then((ok) => { if (ok) setCambiando(null) })
+          }}
+        />
       )}
 
       {/* Agregar: un toque, la app le pone nombre y orden («Match 7»). La hora la dan «Generar horarios» o la card. */}

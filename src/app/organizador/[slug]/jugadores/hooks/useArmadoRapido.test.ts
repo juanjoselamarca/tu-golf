@@ -1,0 +1,147 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { renderHook, act } from '@testing-library/react'
+
+const showError = vi.fn()
+const showWarning = vi.fn()
+const showSuccess = vi.fn()
+vi.mock('@/hooks/useToast', () => ({ useToast: () => ({ showError, showWarning, showSuccess }) }))
+vi.mock('@/lib/supabase', () => ({ createClient: () => ({}) }))
+const captureError = vi.fn()
+vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => captureError(...a) }))
+
+type Fila = { id: string; name: string; tee_time: string | null; sort_order: number; ronda_libre_id: null; anotador_user_id: string | null; tournament_group_players: Array<{ id: string; player_id: string }> }
+let filas: Fila[] = []
+const db = {
+  createGroups: vi.fn(async (_s: unknown, inputs: Array<{ name: string }>) => inputs.map((i) => `nuevo-${i.name}`)),
+  addPlayersToGroups: vi.fn(async () => {}),
+  deleteGroup: vi.fn(async () => {}),
+  escribirHorasDeSalida: vi.fn(async () => {}),
+  // Como la base: cada fila conserva su grupo y toma el jugador nuevo (la relectura ve el cambio).
+  reemplazarJugadoresEnGrupos: vi.fn(async (_s: unknown, cambios: Array<{ filaId: string; playerId: string }>) => {
+    for (const c of cambios) for (const g of filas) for (const f of g.tournament_group_players) if (f.id === c.filaId) f.player_id = c.playerId
+  }),
+  setGroupsAnotador: vi.fn(async () => {}),
+}
+vi.mock('@/lib/data/tournaments/groups', () => ({
+  listGroups: vi.fn(async () => filas),
+  createGroups: (...a: unknown[]) => (db.createGroups as (...x: unknown[]) => unknown)(...a),
+  addPlayersToGroups: (...a: unknown[]) => (db.addPlayersToGroups as (...x: unknown[]) => unknown)(...a),
+  deleteGroup: (...a: unknown[]) => (db.deleteGroup as (...x: unknown[]) => unknown)(...a),
+  escribirHorasDeSalida: (...a: unknown[]) => (db.escribirHorasDeSalida as (...x: unknown[]) => unknown)(...a),
+  reemplazarJugadoresEnGrupos: (...a: unknown[]) => (db.reemplazarJugadoresEnGrupos as (...x: unknown[]) => unknown)(...a),
+  setGroupsAnotador: (...a: unknown[]) => (db.setGroupsAnotador as (...x: unknown[]) => unknown)(...a),
+}))
+
+import { useArmadoRapido } from './useArmadoRapido'
+
+const lados = { A: { id: 'cat-j', nombre: 'Junior' }, B: { id: 'cat-s', nombre: 'Senior' } }
+const p = (id: string, cat: string, hcp: number | null, user: string | null = `u-${id}`) =>
+  ({ id, status: 'approved', category_id: cat, handicap_at_registration: hcp, user_id: user ?? undefined, player_name: null, profiles: { name: `Nombre ${id}`, indice: null } })
+const players = [p('j1', 'cat-j', 5), p('j2', 'cat-j', 20), p('s1', 'cat-s', 8), p('s2', 'cat-s', 3, null)] as never[]
+const fetchGroups = vi.fn(async () => {})
+const montar = () => renderHook(() => useArmadoRapido({
+  tournament: { id: 't1', date_start: '2026-12-10', organizer_id: 'org' } as never, players, lados, gruposFijos: false, fetchGroups,
+  horario: { inicio: '08:00', intervalo: 10, porSalida: 2 },
+}))
+
+beforeEach(() => {
+  filas = []
+  Object.values(db).forEach((f) => f.mockClear())
+  ;[showError, showWarning, showSuccess, captureError, fetchGroups].forEach((f) => f.mockClear())
+})
+
+describe('useArmadoRapido · Armar matches', () => {
+  it('crea los matches, pone a los cruzados por índice en UNA escritura, genera horas y relee', async () => {
+    const h = montar()
+    await act(async () => { await h.result.current.armarMatches() })
+    expect(db.createGroups).toHaveBeenCalledWith({}, [
+      { tournamentId: 't1', name: 'Match 1', teeTime: null, sortOrder: 0 },
+      { tournamentId: 't1', name: 'Match 2', teeTime: null, sortOrder: 1 },
+    ])
+    // j1 (5) contra s2 (3, el mejor Senior); j2 (20) contra s1 (8).
+    expect(db.addPlayersToGroups).toHaveBeenCalledTimes(1)
+    expect(db.addPlayersToGroups).toHaveBeenCalledWith({}, [
+      { groupId: 'nuevo-Match 1', playerId: 'j1' }, { groupId: 'nuevo-Match 1', playerId: 's2' },
+      { groupId: 'nuevo-Match 2', playerId: 'j2' }, { groupId: 'nuevo-Match 2', playerId: 's1' },
+    ])
+    expect(db.escribirHorasDeSalida).toHaveBeenCalled()
+    expect(fetchGroups).toHaveBeenCalled()
+    expect(showError).not.toHaveBeenCalled()
+  })
+
+  it('si los jugadores no entran, borra los matches recién creados, avisa y deja traza', async () => {
+    db.addPlayersToGroups.mockRejectedValueOnce(new Error('sin señal'))
+    const h = montar()
+    await act(async () => { await h.result.current.armarMatches() })
+    expect(db.deleteGroup).toHaveBeenCalledTimes(2)
+    expect(db.escribirHorasDeSalida).not.toHaveBeenCalled()
+    expect(showError).toHaveBeenCalledWith('No se armaron los matches', expect.any(String))
+    expect(captureError).toHaveBeenCalled()
+    expect(fetchGroups).toHaveBeenCalled()
+  })
+})
+
+describe('useArmadoRapido · cambiar', () => {
+  beforeEach(() => {
+    filas = [
+      { id: 'm1', name: 'Match 1', tee_time: null, sort_order: 0, ronda_libre_id: null, anotador_user_id: null, tournament_group_players: [{ id: 'f1', player_id: 'j1' }, { id: 'f2', player_id: 's1' }] },
+      { id: 'm2', name: 'Match 2', tee_time: null, sort_order: 1, ronda_libre_id: null, anotador_user_id: null, tournament_group_players: [{ id: 'f3', player_id: 'j2' }, { id: 'f4', player_id: 's2' }] },
+    ]
+  })
+
+  it('intercambia en una sola escritura y no inventa anotador si la salida no tenía', async () => {
+    const h = montar()
+    let ok = false
+    await act(async () => { ok = await h.result.current.cambiar('j1', 'j2', 'm2') })
+    expect(ok).toBe(true)
+    expect(db.reemplazarJugadoresEnGrupos).toHaveBeenCalledWith({}, [
+      { filaId: 'f1', groupId: 'm1', playerId: 'j2' }, { filaId: 'f3', groupId: 'm2', playerId: 'j1' },
+    ])
+    expect(db.setGroupsAnotador).not.toHaveBeenCalled()
+  })
+
+  it('si la escritura falla: nadie se movió, toast claro, traza y relectura', async () => {
+    db.reemplazarJugadoresEnGrupos.mockRejectedValueOnce(new Error('timeout'))
+    const h = montar()
+    let ok = true
+    await act(async () => { ok = await h.result.current.cambiar('j1', 'j2', 'm2') })
+    expect(ok).toBe(false)
+    expect(showError).toHaveBeenCalledWith('No se hizo el cambio', 'Nadie se movió. Revisa tu conexión y reintenta.')
+    expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ context: 'organizador.jugadores.cambiar-jugadores' }))
+    expect(fetchGroups).toHaveBeenCalled()
+  })
+
+  it('si la lista cambió desde que se abrió la hoja, no escribe', async () => {
+    const h = montar()
+    await act(async () => { await h.result.current.cambiar('j1', 'j2', 'm9') })
+    expect(db.reemplazarJugadoresEnGrupos).not.toHaveBeenCalled()
+    expect(showWarning).toHaveBeenCalledWith('La lista cambió', expect.any(String))
+  })
+
+  it('si el anotador era el que se fue, cada salida tocada queda con uno de sus jugadores', async () => {
+    filas[0].anotador_user_id = 'u-j1'
+    filas[1].anotador_user_id = 'u-j2'
+    const h = montar()
+    await act(async () => { await h.result.current.cambiar('j1', 'j2', 'm2') })
+    // Tras el cambio, Match 1 tiene a j2 y Match 2 a j1 (Junior, con cuenta): el anotador sigue al de su salida.
+    expect(db.setGroupsAnotador).toHaveBeenCalledWith({}, ['m1'], 'u-j2')
+    expect(db.setGroupsAnotador).toHaveBeenCalledWith({}, ['m2'], 'u-j1')
+  })
+})
+
+describe('useArmadoRapido · pareja', () => {
+  it('crea la pareja con nombre por apellido común y los dos jugadores en una escritura', async () => {
+    const h = renderHook(() => useArmadoRapido({
+      tournament: { id: 't1', date_start: '2026-12-10', organizer_id: 'org' } as never,
+      players: [
+        { id: 'a', status: 'approved', profiles: { name: 'Juan José Lamarca', indice: 10 } },
+        { id: 'b', status: 'approved', profiles: { name: 'Tomás Lamarca', indice: 20 } },
+      ] as never[],
+      lados: null, gruposFijos: false, fetchGroups, horario: { inicio: '08:00', intervalo: 10, porSalida: 2 },
+    }))
+    await act(async () => { await h.result.current.armarPareja('a', 'b') })
+    expect(db.createGroups).toHaveBeenCalledWith({}, [{ tournamentId: 't1', name: 'Lamarca', teeTime: null, sortOrder: 0 }])
+    expect(db.addPlayersToGroups).toHaveBeenCalledWith({}, [{ groupId: 'nuevo-Lamarca', playerId: 'a' }, { groupId: 'nuevo-Lamarca', playerId: 'b' }])
+  })
+})

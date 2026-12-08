@@ -21,7 +21,7 @@ import { excedeRondasDeTorneo } from '@/golf/tournament-rounds'
 import { leerHandicapDeEquipo } from '@/lib/draft/team-config-legacy'
 import { esModoHcpWhs, sinIndiceEnNingunaParte, type InscritoConIndice } from '@/golf/core/compute-player-course-hcp'
 import { ladoDeLaCategoria, ladosDeLaCopa } from './copa'
-import { mismaSalida } from '@/golf/torneo/salidas'
+import { cuentaSaleConElGrupo } from '@/golf/torneo/salidas'
 import { esCopaPorEquipos } from '@/golf/torneo/copa-por-equipos'
 
 /** Lo que el motivo necesita de un jugador aprobado. `StartPlayer` lo cumple. */
