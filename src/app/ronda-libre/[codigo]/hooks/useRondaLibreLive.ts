@@ -195,7 +195,8 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
       setSinIndice(res.sinIndice)
       // No borrar equipos ante hiccup: solo actualizar si vinieron.
       if (res.equipos.length > 0) setEquipos(res.equipos)
-      setTorneo(res.torneo ?? null)
+      // Sin la clave (no se pudo leer el torneo): se conserva el último bueno; el neto de la copa no salta.
+      if (res.torneo !== undefined) setTorneo(res.torneo)
 
       const huella = huellaDeLaRonda(res.ronda, res.equipos)
       const primera = huellaRef.current === null

@@ -48,7 +48,7 @@ export function rondaConFormaDeCopa(r: { hoyos: number | null | undefined; forma
 
 /**
  * El torneo de una TARJETA (ronda libre de un grupo de torneo): lo que leen el scorer (`fetchTorneoDeLaTarjeta`) y la
- * vista en vivo de la ronda (`fetchTorneoDeLaRonda`). Campos ausentes = no se sabe (copia local anterior, lectura caída).
+ * vista en vivo de la ronda (`fetchTorneoParaNetoDeLaRonda`). Campos ausentes = no se sabe (copia local anterior, lectura caída).
  */
 export interface TorneoDeLaTarjetaParaNeto {
   /** Formato real del torneo (`formatoRealDelTorneo`). */

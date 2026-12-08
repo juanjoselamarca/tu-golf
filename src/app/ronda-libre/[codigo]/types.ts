@@ -24,8 +24,9 @@ export interface RondaLibreBundle {
   sinIndice: string[]
   equipos: Equipo[]
   /**
-   * Torneo de la tarjeta, solo en una ronda con forma de copa de 9 (`netoEnVivoDeLaTarjeta`); null = ronda libre
-   * suelta. Ausente en otras rondas y en respuestas de un deploy anterior (neto de siempre).
+   * Torneo de la tarjeta para el neto en vivo de la copa (`netoEnVivoDeLaTarjeta`). null = no aplica (no es tarjeta de
+   * torneo con forma de copa de 9, o no tiene torneo). `undefined` (clave ausente) = no se pudo leer o un deploy
+   * anterior: el visor conserva el último que tenía, como con `parMap` vacío.
    */
   torneo?: TorneoDeLaTarjetaParaNeto | null
 }

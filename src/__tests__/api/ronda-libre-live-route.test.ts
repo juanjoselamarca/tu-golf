@@ -112,12 +112,27 @@ describe('GET /api/ronda-libre/[codigo]/live', () => {
     expect(JSON.parse(await res.text()).torneo).toBeNull()
   })
 
-  it('tarjeta de copa: si la lectura del torneo falla (p. ej. 42501), falla abierta: 200 con el neto de siempre, nunca 503', async () => {
-    tablasAnon = { rondas_libres: { data: TARJETA_DE_COPA }, tournament_groups: { data: null, error: { code: '42501' } } }
+  it('tarjeta de copa: si la lectura del torneo falla (p. ej. 42501), 200 SIN la clave `torneo` y sin CDN; nunca 503', async () => {
+    tablasAnon = { rondas_libres: { data: { ...TARJETA_DE_COPA, id: 'r-falla-1' } }, tournament_groups: { data: null, error: { code: '42501' } } }
     const res = await pedir()
     expect(res.status).toBe(200)
-    expect(JSON.parse(await res.text()).torneo).toBeNull()
-    expect(captureError).toHaveBeenCalled()
+    const json = JSON.parse(await res.text())
+    // La clave no viaja: el visor conserva el último torneo bueno (null lo borraría y el neto saltaría).
+    expect('torneo' in json).toBe(false)
+    expect(json.ronda.codigo).toBe('ABC123')
+    // Respuesta degradada: no queda en el CDN (un visor nuevo no vería ~40 s el neto por SI).
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(res.headers.get('Vercel-CDN-Cache-Control')).toBeNull()
+    expect(captureError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'data.cargarRondaLibreEnVivo.torneo', level: 'error' }))
+  })
+
+  it('tarjeta de copa con la lectura del torneo caída: avisa UNA vez por tarjeta, no en cada poll', async () => {
+    tablasAnon = { rondas_libres: { data: { ...TARJETA_DE_COPA, id: 'r-falla-2' } }, tournament_groups: { data: null, error: { code: '42501' } } }
+    await pedir()
+    await pedir()
+    await pedir()
+    const avisos = captureError.mock.calls.filter(c => (c[1] as { context?: string })?.context === 'data.cargarRondaLibreEnVivo.torneo')
+    expect(avisos).toHaveLength(1)
   })
 
   it('privacidad (decisión de Juanjo): NO lee perfiles; el jugador con cuenta sin índice en la tarjeta sale sinIndice, como lo ve hoy un anónimo', async () => {

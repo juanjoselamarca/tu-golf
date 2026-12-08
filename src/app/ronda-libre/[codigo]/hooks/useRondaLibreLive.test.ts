@@ -16,6 +16,7 @@ vi.mock('@/lib/push-notifications', () => ({
 
 import { useRondaLibreLive, INTERVALO_EN_VIVO_S } from './useRondaLibreLive'
 import { vistaPublica } from '@/lib/data/tournaments/vista-publica'
+import { netoEnVivoDeLaTarjeta } from '@/golf/leaderboard/neto-en-vivo'
 
 /** Lo que la ruta pública declara para una ronda neto (regla canónica). */
 const VISTA_NETO = vistaPublica({ visorConSesion: false, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'stroke_play' })
@@ -64,6 +65,25 @@ describe('useRondaLibreLive (polling, sin Realtime)', () => {
     expect(result.current.ronda?.ronda_libre_jugadores[0].scores).toEqual({ 1: 4, 2: 3 })
     expect(onRefresh).toHaveBeenCalledTimes(1)
     expect(notifyScoreEvent).toHaveBeenCalledWith('Ana', 'birdie', 'Birdie en hoyo 2', '/ronda-libre/ABC')
+  })
+
+  it('torneo de la copa: una respuesta sin la clave (no se pudo leer) conserva el último bueno; el neto en vivo no salta', async () => {
+    const COPA = { formato: 'scramble', estado: 'in_progress', hoyos: 9 }
+    loadRondaLibre.mockResolvedValue({ ...ok({ 1: 4 }), torneo: COPA } as LoadRondaResult)
+    const { result } = renderHook(() => useRondaLibreLive('ABC'))
+    await avanzar(0)
+    expect(result.current.torneo).toEqual(COPA)
+    // La lectura del torneo falla: la ruta omite la clave.
+    loadRondaLibre.mockResolvedValue(ok({ 1: 4, 2: 4 }))
+    await avanzar(INTERVALO_EN_VIVO_S * 1000)
+    expect(result.current.ronda?.ronda_libre_jugadores[0].scores).toEqual({ 1: 4, 2: 4 })
+    expect(result.current.torneo).toEqual(COPA)
+    // La página decide con este torneo: sigue el neto en vivo de la copa (−4 en la tabla, no el −2 por SI).
+    expect(netoEnVivoDeLaTarjeta(result.current.torneo, 'neto')).toBe(true)
+    // Un null explícito (la ronda dejó de ser tarjeta de copa) sí se aplica.
+    loadRondaLibre.mockResolvedValue({ ...ok({ 1: 4, 2: 4 }), torneo: null } as LoadRondaResult)
+    await avanzar(INTERVALO_EN_VIVO_S * 1000)
+    expect(result.current.torneo).toBeNull()
   })
 
   it('la primera carga no notifica lo que ya pasó', async () => {

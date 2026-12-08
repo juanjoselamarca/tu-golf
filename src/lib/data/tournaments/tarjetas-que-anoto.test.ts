@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 
 const captureError = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/error-tracking', () => ({ captureError }))
-import { fetchTarjetasDeMiSalida, fetchTarjetasQueAnoto, fetchTorneoDeLaRonda, fetchTorneoDeLaTarjeta, ladoDelInscrito, rutaDeLaTarjeta } from './tarjetas-que-anoto'
+import { fetchTarjetasDeMiSalida, fetchTarjetasQueAnoto, fetchTorneoParaNetoDeLaRonda, fetchTorneoDeLaTarjeta, ladoDelInscrito, rutaDeLaTarjeta } from './tarjetas-que-anoto'
 
 type Llamada = { tabla: string; columnas?: string; filtros: Array<[string, string, unknown]> }
 type Respuesta = { data: unknown; error: unknown }
@@ -112,16 +112,16 @@ describe('tarjetas que anoto (frente D, LB Open)', () => {
     await expect(fetchTorneoDeLaTarjeta(error.supabase, 'r1')).rejects.toBeTruthy()
   })
 
-  it('fetchTorneoDeLaRonda (vista en vivo de la ronda): formato real, estado y hoyos; null sin torneo; el error se lanza', async () => {
+  it('fetchTorneoParaNetoDeLaRonda (vista en vivo de la ronda): formato real, estado y hoyos; null sin torneo; el error se lanza', async () => {
     const vacio = clienteFalso({ tournament_groups: { data: [], error: null } })
-    expect(await fetchTorneoDeLaRonda(vacio.supabase, 'r1')).toBeNull()
+    expect(await fetchTorneoParaNetoDeLaRonda(vacio.supabase, 'r1')).toBeNull()
     expect(vacio.llamadas[0].filtros).toContainEqual(['eq', 'ronda_libre_id', 'r1'])
     const copa = clienteFalso({ tournament_groups: { data: [{ tournaments: { formato_juego: 'scramble', format: 'scramble', status: 'in_progress', hole_count: 9 } }], error: null } })
-    expect(await fetchTorneoDeLaRonda(copa.supabase, 'r1')).toEqual({ formato: 'scramble', estado: 'in_progress', hoyos: 9 })
+    expect(await fetchTorneoParaNetoDeLaRonda(copa.supabase, 'r1')).toEqual({ formato: 'scramble', estado: 'in_progress', hoyos: 9 })
     // Solo columnas públicas del torneo (la ruta la lee con el cliente anónimo).
     expect(copa.llamadas[0].columnas).toBe('tournaments(formato_juego, format, status, hole_count)')
     const error = clienteFalso({ tournament_groups: { data: null, error: { code: 'PGRST' } } })
-    await expect(fetchTorneoDeLaRonda(error.supabase, 'r1')).rejects.toBeTruthy()
+    await expect(fetchTorneoParaNetoDeLaRonda(error.supabase, 'r1')).rejects.toBeTruthy()
   })
 
   it('fetchTorneoDeLaTarjeta trae los inscritos del grupo con su tarjeta y quién está fuera (WD/DQ)', async () => {

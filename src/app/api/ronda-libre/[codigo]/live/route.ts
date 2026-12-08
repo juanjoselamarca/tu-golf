@@ -39,10 +39,12 @@ export async function GET(req: Request, props: { params: Promise<{ codigo: strin
     const res = await cargarRondaLibreEnVivo(createAnonClient(), codigo, null)
     if (res.status === 'ok') {
       const { ronda, parMap, siMap, courseHcpMap, courseHcpCompletoMap, displayHcpMap, sinIndice, equipos, vista } = datosRondaLibrePublicos(res)
-      // `torneo`: formato, estado y hoyos del torneo (columnas públicas); no despeja el hándicap de nadie.
+      // `torneo`: formato, estado y hoyos del torneo (columnas públicas); no despeja el hándicap de nadie. `undefined` =
+      // no se pudo leer: la clave no viaja (el visor conserva el último bueno) y la respuesta NO queda en el CDN: un
+      // visor nuevo no debe ver ~40 s el neto por SI de una copa en juego; el próximo poll reintenta contra la base.
       return NextResponse.json(
-        { ronda, parMap, siMap, courseHcpMap, courseHcpCompletoMap, displayHcpMap, sinIndice, equipos, vista, torneo: res.torneo ?? null },
-        { headers: HEADERS_EN_VIVO_CDN },
+        { ronda, parMap, siMap, courseHcpMap, courseHcpCompletoMap, displayHcpMap, sinIndice, equipos, vista, torneo: res.torneo },
+        { headers: res.torneo === undefined ? HEADERS_PRIVADO_NO_STORE : HEADERS_EN_VIVO_CDN },
       )
     }
     if (res.status === 'not_found') {

@@ -209,13 +209,13 @@ export async function fetchTorneoDeLaTarjeta(supabase: Lector, rondaId: string):
   }
 }
 
-/** Lo mínimo de la ronda de un código para decidir si su scorer es el de la salida de la copa. null = no existe. */
 /**
  * El torneo de una ronda para el neto en vivo de la copa (`netoEnVivoDeLaTarjeta`): formato real, estado y hoyos.
- * null = ronda libre suelta. La lee la vista en vivo de la ronda (`cargarRondaLibreEnVivo`, cliente anónimo: las
- * columnas son públicas). Un error de la base se LANZA (la vista lo trata como transitorio y conserva lo último bueno).
+ * null = la ronda no es de ningún grupo de torneo. La lee la vista en vivo de la ronda (`cargarRondaLibreEnVivo`,
+ * cliente anónimo: las columnas son públicas). Un error de la base se LANZA: «no pude leer» no es «no hay torneo».
+ * La vista lo atrapa y omite `torneo` de la respuesta, así el visor conserva el último torneo bueno.
  */
-export async function fetchTorneoDeLaRonda(supabase: Lector, rondaId: string): Promise<TorneoDeLaTarjetaParaNeto | null> {
+export async function fetchTorneoParaNetoDeLaRonda(supabase: Lector, rondaId: string): Promise<TorneoDeLaTarjetaParaNeto | null> {
   const { data, error } = await supabase.from('tournament_groups')
     .select('tournaments(formato_juego, format, status, hole_count)').eq('ronda_libre_id', rondaId).limit(1)
   if (error) throw error
@@ -226,6 +226,7 @@ export async function fetchTorneoDeLaRonda(supabase: Lector, rondaId: string): P
 }
 type TorneoDeLaFilaParaNeto = { formato_juego?: string | null; format?: string | null; status?: string | null; hole_count?: number | null }
 
+/** Lo mínimo de la ronda de un código para decidir si su scorer es el de la salida de la copa. null = no existe. */
 export async function fetchRondaDelCodigo(supabase: Lector, codigo: string): Promise<{ id: string; formato: string | null; estado: string | null } | null> {
   const { data, error } = await supabase.from('rondas_libres').select('id, formato_juego, estado').eq('codigo', codigo).limit(1)
   if (error) throw error
