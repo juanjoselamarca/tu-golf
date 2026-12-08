@@ -40,12 +40,14 @@ export function apellidoComun(nombres: readonly string[]): string | null {
 }
 
 /**
- * Dónde está el núcleo del apellido común en un nombre: el último token si es él y si no el penúltimo (`nucleoDelApellidoComun`
- * solo acepta esas dos posiciones). No es la 1ª aparición: en «Juan Martín San Martín» el apellido es el último «Martín»,
- * no el segundo nombre.
+ * Dónde se corta el nombre: el índice del núcleo del apellido común. `posicion` (en `nucleoDelApellidoComun`) decide si una
+ * palabra califica como núcleo; esta función decide dónde se corta. Es el penúltimo token si es él (el paterno: «Juan
+ * González González» → «Juan»), y si no el último. Nunca la 1ª aparición: en «Juan Martín San Martín» el apellido es el
+ * último «Martín», no el segundo nombre.
  */
 function indiceDelNucleo(p: readonly string[], nucleo: string): number {
-  return clave(p[p.length - 1]) === clave(nucleo) ? p.length - 1 : p.length - 2
+  const n = p.length
+  return n >= 3 && clave(p[n - 2]) === clave(nucleo) ? n - 2 : n - 1
 }
 
 /**

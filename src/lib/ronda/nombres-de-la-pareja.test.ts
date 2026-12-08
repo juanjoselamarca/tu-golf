@@ -153,6 +153,14 @@ describe('nombre de pila + partícula + apellido: la partícula no se confunde c
     expect(nombreDeLaPareja(nombres as [string, string], [])).toBe('San Martín')
     expect(linea(nombres)).toBe(lineaEsperada)
   })
+  it.each([
+    [['Juan González González', 'Tomás González'], 'González', 'Juan · Tomás'],
+    [['Tomás González', 'Juan González González'], 'González', 'Tomás · Juan'],
+    [['Juan José Muñoz Muñoz', 'Tomás Muñoz'], 'Muñoz', 'Juan José · Tomás'],
+  ])('paterno y materno iguales: se corta en el paterno: %j → «%s» / «%s»', (nombres, equipo, lineaEsperada) => {
+    expect(nombreDeLaPareja(nombres as [string, string], [])).toBe(equipo)
+    expect(linea(nombres)).toBe(lineaEsperada)
+  })
   it('«Juan Cruz Santa Cruz» / «Pedro Santa Cruz» → «Santa Cruz» y «Juan Cruz · Pedro»', () => {
     expect(nombreDeLaPareja(['Juan Cruz Santa Cruz', 'Pedro Santa Cruz'], [])).toBe('Santa Cruz')
     expect(linea(['Juan Cruz Santa Cruz', 'Pedro Santa Cruz'])).toBe('Juan Cruz · Pedro')
