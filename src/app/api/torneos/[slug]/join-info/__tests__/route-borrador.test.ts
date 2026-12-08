@@ -52,13 +52,13 @@ describe('GET join-info · torneo en borrador', () => {
   it('el organizador abre el link de su borrador: recibe la ficha con esOrganizador', async () => {
     user = { id: 'o1' }
     joinFlow.fetchJoinInfo.mockResolvedValueOnce({
-      tournament: { id: 't1', status: 'draft', organizer_id: 'o1' }, profile: null, alreadyRegistered: false, capacity: null,
+      tournament: { id: 't1', status: 'draft', organizer_id: 'o1' }, profile: null, alreadyRegistered: false, capacity: null, esOrganizador: true,
     })
     expect((await (await GET(req(), params)).json()).esOrganizador).toBe(true)
 
     user = { id: 'u2' }
     joinFlow.fetchJoinInfo.mockResolvedValueOnce({
-      tournament: { id: 't1', status: 'open', organizer_id: 'o1' }, profile: null, alreadyRegistered: false, capacity: null,
+      tournament: { id: 't1', status: 'open', organizer_id: 'o1' }, profile: null, alreadyRegistered: false, capacity: null, esOrganizador: false,
     })
     expect((await (await GET(req(), params)).json()).esOrganizador).toBe(false)
   })

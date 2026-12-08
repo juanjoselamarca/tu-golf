@@ -60,3 +60,11 @@ export function accessByUser(roles: Record<string, string>) {
     return role ? { role, can: () => true } : { role: null, can: () => false }
   }
 }
+
+/**
+ * vi.mock('@/lib/data/tournaments/access', async (orig) =>
+ *   (await import('@/lib/data/tournaments/__fixtures__/tournament-access')).withOwnerOnlyAccess(await orig()))
+ */
+export function withOwnerOnlyAccess(actual: object) {
+  return { ...actual, getTournamentAccess: ownerOnlyAccess }
+}

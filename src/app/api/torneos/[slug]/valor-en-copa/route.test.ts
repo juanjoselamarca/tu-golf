@@ -4,6 +4,8 @@ import { NextRequest } from 'next/server'
 import { CAMBIOS_POR_VENTANA } from '@/lib/api/gestion-en-juego'
 
 const captureError = vi.fn()
+vi.mock('@/lib/data/tournaments/access', async (orig) =>
+  (await import('@/lib/data/tournaments/__fixtures__/tournament-access')).withOwnerOnlyAccess(await orig()))
 vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => captureError(...a) }))
 
 let authUser: { id: string } | null

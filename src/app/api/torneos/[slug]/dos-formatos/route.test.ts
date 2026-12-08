@@ -21,6 +21,17 @@ vi.mock('@/utils/supabase/server', () => ({
 }))
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: () => ({ allowed: true }), rateLimitHeaders: () => ({}) }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
+vi.mock('@/lib/supabaseAdmin', () => ({ createAdminClient: () => ({}) }))
+const ADMIN = '44444444-4444-4444-8444-444444444444'
+let accessError: Error | null = null
+vi.mock('@/lib/data/tournaments/access', async (orig) => ({
+  ...(await orig<typeof import('@/lib/data/tournaments/access')>()),
+  getTournamentAccess: async (svc: unknown, t: { id: string; organizer_id?: string | null }, userId: string) => {
+    if (accessError) throw accessError
+    const { ownerOnlyAccess, accessByUser } = await import('@/lib/data/tournaments/__fixtures__/tournament-access')
+    return userId === ADMIN ? accessByUser({ [ADMIN]: 'admin' })(svc, t, userId) : ownerOnlyAccess(svc, t, userId)
+  },
+}))
 
 const evento = {
   id: 'e1', slug: 'lb-open-x', nombre: 'LB Open', organizer_id: USER,
@@ -53,6 +64,7 @@ beforeEach(() => {
   usuario = { id: USER }
   torneo = { id: ESTE, organizer_id: USER, date_start: '2026-12-10' }
   vi.clearAllMocks()
+  accessError = null
   fetchEventoDelTorneo.mockResolvedValue(null)
   listarTorneosVinculables.mockResolvedValue([{ id: OTRO, slug: 'ph', name: 'Padre-Hijo', status: 'draft', date_start: '2026-12-10', mismaFecha: true }])
 })
@@ -90,6 +102,17 @@ describe('/api/torneos/[slug]/dos-formatos', () => {
     crearVinculo.mockResolvedValue({ ok: true, slug: 'lb-open-x' })
     await POST(req({ otroTorneoId: OTRO, nombre: 'LB Open', esteArriba: false }), props)
     expect(crearVinculo.mock.calls[0][1]).toMatchObject({ organizerId: USER, nombre: 'LB Open', primeroId: OTRO, segundoId: ESTE })
+  })
+
+  it('un admin del torneo vincula a nombre del dueño; la lectura del acceso caída es 503', async () => {
+    usuario = { id: ADMIN }
+    crearVinculo.mockResolvedValue({ ok: true, slug: 'lb-open-x' })
+    await POST(req({ otroTorneoId: OTRO, nombre: 'LB Open', esteArriba: true }), props)
+    expect(crearVinculo.mock.calls[0][1]).toMatchObject({ organizerId: USER })
+    await GET(req(), props)
+    expect(listarTorneosVinculables.mock.calls[0][1]).toBe(USER)
+    accessError = new Error('down')
+    expect((await GET(req(), props)).status).toBe(503)
   })
 
   it('POST valida cuerpo y rechaza vincularse consigo mismo', async () => {

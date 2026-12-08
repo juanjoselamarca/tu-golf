@@ -5,6 +5,8 @@ import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { configFromTournament, type SourceCategory } from '@/lib/draft/duplicate-config'
 import { fetchAllRoundPlayConfigs } from '@/lib/data/tournaments/rounds'
 import { captureError } from '@/lib/error-tracking'
+import { createAdminClient } from '@/lib/supabaseAdmin'
+import { denyWithoutPermission } from '@/lib/api/tournament-access'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,7 +26,11 @@ export async function POST(_req: NextRequest, props: { params: Promise<{ tournam
     .single()
 
   if (sErr || !src) return NextResponse.json({ error: 'Torneo origen no encontrado' }, { status: 404 })
-  if (src.organizer_id !== user.id) return NextResponse.json({ error: 'Solo el organizador puede duplicar' }, { status: 403 })
+  const denied = await denyWithoutPermission(createAdminClient(), src, user.id, 'tournament.view', {
+    context: 'api.draft.duplicate-from.access',
+    forbiddenBody: { error: 'Solo el organizador puede duplicar' },
+  })
+  if (denied) return denied
 
   // Categorías (con género y tee por defecto) + las rondas del torneo origen
   // resueltas por la MISMA fuente que usa el motor (`resolveRoundPlayConfig`).

@@ -38,8 +38,8 @@ export async function GET(_req: NextRequest, props: { params: Promise<{ slug: st
       return NextResponse.json({ error: 'lookup_failed' }, { status: 500 })
     }
     if (!info || info === FICHA_EN_BORRADOR) return respuestaSinFicha(info)
-    // El organizador que abre el link de su propio borrador recibe la salida al panel, no «el organizador todavía…».
-    return NextResponse.json({ ...info, authenticated: true, esOrganizador: info.tournament.organizer_id === user.id })
+    // Quien organiza (dueño o miembro) y abre el link de su borrador recibe la salida al panel, no «el organizador todavía…».
+    return NextResponse.json({ ...info, authenticated: true })
   }
 
   // Unauthenticated → public tournament info (no redirect, no 401) + cupo,

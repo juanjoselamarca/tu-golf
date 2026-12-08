@@ -57,7 +57,7 @@ describe('GET /api/torneos/[slug]/join-info sin sesión', () => {
 
   it('con sesión sigue el camino completo (perfil + alreadyRegistered), sin el cupo anónimo', async () => {
     user = { id: 'u1' }
-    joinFlow.fetchJoinInfo.mockResolvedValueOnce({ tournament: TORNEO, profile: { id: 'u1' }, alreadyRegistered: true })
+    joinFlow.fetchJoinInfo.mockResolvedValueOnce({ tournament: TORNEO, profile: { id: 'u1' }, alreadyRegistered: true, esOrganizador: false })
     const res = await GET(req(), params)
     user = null
     expect(await res.json()).toEqual({

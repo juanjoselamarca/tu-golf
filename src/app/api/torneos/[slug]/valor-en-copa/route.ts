@@ -19,6 +19,7 @@ import { VALORES_DE_MATCH, type ValorDeMatch } from '@/golf/formats/copa-match-p
 import {
   copaValoresBloqueados, escribirValorEnCopa, leerMatchesConValor, MENSAJE_VALOR_EN_COPA, type CambioDeValorEnCopa,
 } from '@/lib/data/tournaments/valor-en-copa'
+import { denyWithoutPermission } from '@/lib/api/tournament-access'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,7 +31,7 @@ const bodySchema = z.union([
 
 const STATUS = { sin_columnas: 503, bloqueado: 409, no_encontrado: 404 } as const
 
-/** El torneo del slug si quien llama es su organizador; si no, la respuesta de rechazo. */
+/** El torneo del slug si quien llama tiene tournament.edit; si no, la respuesta de rechazo. */
 async function torneoDelOrganizador(slug: string) {
   const supabase = await createServerClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -39,9 +40,10 @@ async function torneoDelOrganizador(slug: string) {
   const { data: t, error } = await admin.from('tournaments').select('id, organizer_id').eq('slug', slug).maybeSingle()
   if (error) throw error
   if (!t) return { ok: false as const, rechazo: NextResponse.json({ error: 'tournament_not_found' }, { status: 404 }) }
-  if ((t as { organizer_id: string | null }).organizer_id !== user.id) {
-    return { ok: false as const, rechazo: NextResponse.json({ error: 'forbidden' }, { status: 403 }) }
-  }
+  const denied = await denyWithoutPermission(admin, t as { id: string }, user.id, 'tournament.edit', {
+    context: 'api.valor-en-copa.access',
+  })
+  if (denied) return { ok: false as const, rechazo: denied }
   return { ok: true as const, supabase, admin, userId: user.id, torneoId: (t as { id: string }).id }
 }
 

@@ -15,6 +15,8 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { getTournamentAccess } from './access'
+import { captureError } from '@/lib/error-tracking'
 import {
   enrollPlayer,
   tournamentCapacity,
@@ -70,16 +72,13 @@ export interface JoinInfoPayload {
    *  — para que la UI muestre "torneo completo" ANTES de que el jugador choque
    *  contra el 409 del RPC (cuyo mensaje está escrito para el organizador). */
   capacity: CapacityInfo
+  /** Tiene tournament.view (dueño o miembro): la pantalla le ofrece el panel en vez de inscribirse. */
+  esOrganizador: boolean
 }
 
 /** ¿Un visitante cualquiera (sin ser el organizador) puede ver el torneo en este estado? */
 export function esVisiblePublicamente(status: string): boolean {
   return torneoVisiblePublicamente(status)
-}
-
-function isVisibleToUser(t: { status: string; organizer_id: string }, userId: string): boolean {
-  if (esVisiblePublicamente(t.status)) return true
-  return t.organizer_id === userId
 }
 
 /** El código que se tipea a mano ("abc 123", con espacios o minúsculas) → "ABC123". */
@@ -151,9 +150,22 @@ export async function fetchJoinInfo(
   if (error) throw error
   if (!tournament) return null
   const t = tournament as unknown as JoinInfoTournament
-  if (!isVisibleToUser(t, userId)) return sinFicha(t.status)
+  // In a draft the permission decides visibility (a failed read throws: 500 and retry); on a public tournament it only
+  // adds the organizer extras, so a failed read hides them and is reported.
+  const publico = esVisiblePublicamente(t.status)
+  const accessP = getTournamentAccess(admin, t, userId)
+  const esOrganizadorP = publico
+    ? accessP.then(
+        (access) => access.can('tournament.view'),
+        (err) => {
+          void captureError(err, { context: 'join-info.tournament-access', level: 'warning' })
+          return false
+        },
+      )
+    : accessP.then((access) => access.can('tournament.view'))
+  if (!publico && !(await esOrganizadorP)) return sinFicha(t.status)
 
-  const [{ data: profile, error: errorPerfil }, { data: existing, error: errorInscripcion }, capacity] = await Promise.all([
+  const [{ data: profile, error: errorPerfil }, { data: existing, error: errorInscripcion }, capacity, esOrganizador] = await Promise.all([
     admin.from('profiles').select('name, indice, genero').eq('id', userId).maybeSingle(),
     admin
       .from('players')
@@ -162,6 +174,7 @@ export async function fetchJoinInfo(
       .eq('user_id', userId)
       .maybeSingle(),
     tournamentCapacity(admin, t.id),
+    esOrganizadorP,
   ])
   // "No pude leer" no es "sin perfil" ni "no inscrito": con `profile: null` la pantalla dejaba «Inscribirme»
   // deshabilitado sin explicación y el POST respondía «Necesitas tu índice» a quien sí lo tiene. El error sube
@@ -174,6 +187,7 @@ export async function fetchJoinInfo(
     profile: (profile as JoinInfoProfile | null) ?? null,
     alreadyRegistered: !!existing,
     capacity,
+    esOrganizador,
   }
 }
 

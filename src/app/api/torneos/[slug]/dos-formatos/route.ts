@@ -2,9 +2,10 @@
 //
 // «Torneo dos formatos»: el ORGANIZADOR vincula su torneo con otro suyo que se juega junto (una portada con dos
 // botones, /evento/[slug]). GET = vínculo actual + torneos vinculables; POST = vincular; PATCH = nombre/orden;
-// DELETE = desvincular. Escribe con la sesión del usuario: la RLS (filas propias) y el trigger de coherencia
-// (los dos torneos suyos, un torneo en un solo evento) son la defensa de la base. Acá solo se valida que ESTE torneo
-// sea del usuario; la propiedad del otro la decide el trigger (42501 → 403).
+// DELETE = desvincular. Escribe con la sesión del usuario: la RLS y el trigger de coherencia (los dos torneos del
+// mismo dueño, permisos del usuario en ambos, un torneo en un solo evento) son la defensa de la base. Acá solo se
+// valida tournament.edit en ESTE torneo; el otro lo decide el trigger (42501 → 403). El vínculo es del dueño
+// (`organizer_id`), también cuando lo arma un admin.
 // No usa `torneoDelOrganizador` (gestion-en-juego): esa lee con service_role y trae rate limit y copy de grupos.
 
 import { NextRequest, NextResponse } from 'next/server'
@@ -12,6 +13,8 @@ import { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClient as createServerClient } from '@/utils/supabase/server'
 import { captureError } from '@/lib/error-tracking'
+import { createAdminClient } from '@/lib/supabaseAdmin'
+import { denyWithoutPermission } from '@/lib/api/tournament-access'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { NOMBRE_EVENTO_MAX } from '@/golf/torneo/dos-formatos'
 import {
@@ -33,7 +36,7 @@ const patchSchema = z.object({ nombre: nombreSchema, invertirOrden: z.boolean() 
 const STATUS_DEL_MOTIVO: Record<ErrorDelVinculo, number> = { ya_vinculado: 409, torneo_ajeno: 403, no_disponible: 503, error: 500 }
 
 type Contexto =
-  | { ok: true; supabase: SupabaseClient; userId: string; torneo: { id: string; date_start: string | null } }
+  | { ok: true; supabase: SupabaseClient; userId: string; ownerId: string; torneo: { id: string; date_start: string | null } }
   | { ok: false; res: NextResponse }
 
 async function contextoDelOrganizador(slug: string): Promise<Contexto> {
@@ -50,8 +53,17 @@ async function contextoDelOrganizador(slug: string): Promise<Contexto> {
     return { ok: false, res: NextResponse.json({ error: 'db_error' }, { status: 500 }) }
   }
   if (!torneo) return { ok: false, res: NextResponse.json({ error: 'not_found' }, { status: 404 }) }
-  if (torneo.organizer_id !== user.id) return { ok: false, res: NextResponse.json({ error: 'forbidden' }, { status: 403 }) }
-  return { ok: true, supabase, userId: user.id, torneo: { id: torneo.id, date_start: torneo.date_start ?? null } }
+  const denied = await denyWithoutPermission(createAdminClient(), torneo, user.id, 'tournament.edit', {
+    context: 'api.organizador.dos-formatos.access',
+  })
+  if (denied) return { ok: false, res: denied }
+  return {
+    ok: true,
+    supabase,
+    userId: user.id,
+    ownerId: torneo.organizer_id,
+    torneo: { id: torneo.id, date_start: torneo.date_start ?? null },
+  }
 }
 
 function limiteDeEscritura(userId: string): NextResponse | null {
@@ -78,7 +90,7 @@ export async function GET(_req: NextRequest, props: { params: Promise<{ slug: st
   if (!ctx.ok) return ctx.res
   try {
     const evento = await fetchEventoDelTorneo(ctx.supabase, ctx.torneo.id)
-    const candidatos = evento ? [] : await listarTorneosVinculables(ctx.supabase, ctx.userId, ctx.torneo)
+    const candidatos = evento ? [] : await listarTorneosVinculables(ctx.supabase, ctx.ownerId, ctx.torneo)
     return NextResponse.json({ vinculo: evento ? vinculoParaElPanel(evento) : null, candidatos })
   } catch (err) {
     void captureError(err, { context: 'api.organizador.dos-formatos.get', meta: { slug } })
@@ -98,7 +110,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
   if (otroTorneoId === ctx.torneo.id) return NextResponse.json({ error: 'mismo_torneo' }, { status: 400 })
 
   const r = await crearVinculo(ctx.supabase, {
-    organizerId: ctx.userId,
+    organizerId: ctx.ownerId,
     nombre,
     primeroId: esteArriba ? ctx.torneo.id : otroTorneoId,
     segundoId: esteArriba ? otroTorneoId : ctx.torneo.id,

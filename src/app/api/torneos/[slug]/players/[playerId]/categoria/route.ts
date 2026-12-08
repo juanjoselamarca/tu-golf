@@ -4,7 +4,7 @@
 // lado del jugador (Junior/Senior): quien se inscribió por link llega sin categoría y la copa no tiene marcador.
 // Body: `{ category_id }` (uuid de una categoría del torneo, o null para quitarla).
 //
-// Auth y tope: `torneoDelOrganizador` (sesión + organizer_id, como las demás rutas de inscritos). Con el torneo
+// Auth y tope: `torneoDelOrganizador` (sesión + players.manage, como las demás rutas de inscritos). Con el torneo
 // cerrado no se cambia: la copa lee el lado en vivo y movería puntos ya jugados. Escribe con service role
 // (`asignarCategoriaInscrito`) y después alinea el tee de su tarjeta y re-fija la tabla de SI, porque la categoría
 // también define el tee por defecto.
@@ -42,7 +42,7 @@ export async function PUT(
     return NextResponse.json({ error: 'Datos inválidos' }, { status: 400 })
   }
 
-  const auth = await torneoDelOrganizador(slug, user)
+  const auth = await torneoDelOrganizador(slug, user, 'players.manage')
   if (!auth.ok) return auth.respuesta
   const { svc, torneo } = auth
   if (!torneoAdmiteCambiosDeInscritos(torneo.status)) {

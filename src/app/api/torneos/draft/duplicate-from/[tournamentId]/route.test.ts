@@ -21,6 +21,9 @@ vi.mock('@/utils/supabase/server', () => ({
     from: (t: string) => chain(t === 'tournaments' ? { data: ORIGEN, error: null } : { data: { id: 'd1' }, error: null }),
   }),
 }))
+vi.mock('@/lib/supabaseAdmin', () => ({ createAdminClient: () => ({}) }))
+vi.mock('@/lib/data/tournaments/access', async (orig) =>
+  (await import('@/lib/data/tournaments/__fixtures__/tournament-access')).withOwnerOnlyAccess(await orig()))
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: () => ({ allowed: true }), rateLimitHeaders: () => ({}) }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 vi.mock('@/lib/data/tournaments/rounds', () => ({ fetchAllRoundPlayConfigs: async () => [] }))

@@ -2,8 +2,11 @@
 // como si el jugador no tuviera perfil o no estuviera inscrito. Antes (25-nov-2026) un error de la base dejaba
 // `profile: null` → «Inscribirme» deshabilitado sin explicación en la pantalla, y el POST respondía
 // «Necesitas tu índice de handicap» a quien sí lo tiene. Ahora el error sube (500) y la pantalla ofrece reintentar.
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { fetchJoinInfo } from '../joinFlow'
+
+vi.mock('@/lib/data/tournaments/access', async (orig) =>
+  (await import('@/lib/data/tournaments/__fixtures__/tournament-access')).withOwnerOnlyAccess(await orig()))
 
 type Resp = { data: unknown; error: unknown }
 const torneo = { id: 't1', status: 'open', organizer_id: 'o', format: 'stroke_play' }

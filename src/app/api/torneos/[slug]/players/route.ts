@@ -25,6 +25,7 @@ import { enrollPlayer } from '@/lib/data/tournaments/enrollPlayer'
 import { resolverCourseHandicap } from '@/golf/core/course-handicap'
 import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
 import { captureError } from '@/lib/error-tracking'
+import { denyWithoutPermission } from '@/lib/api/tournament-access'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { courseDataDeInscripcion, esIndiceDeHandicapValido, MENSAJE_INDICE_FUERA_DE_RANGO } from '@/golf/handicap-index-range'
 import { colocarInscrito, prechequearAltaConGrupo } from '@/lib/data/tournaments/colocarInscrito'
@@ -116,7 +117,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
 
   const admin = createAdminClient()
 
-  // Cargar torneo + cancha y verificar que el usuario es el ORGANIZADOR.
+  // Cargar torneo + cancha y verificar que el usuario tiene players.manage.
   const { data: t, error: errT } = await admin
     .from('tournaments')
     .select(
@@ -137,9 +138,8 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
     hcp_calc_mode: string | null
     courses: { slope_rating: number | null; course_rating: number | null; par_total: number | null } | null
   }
-  if (tournament.organizer_id !== user.id) {
-    return NextResponse.json({ error: 'forbidden' }, { status: 403 })
-  }
+  const denied = await denyWithoutPermission(admin, tournament, user.id, 'players.manage', { context: 'api.players.post.access' })
+  if (denied) return denied
 
   // El tee se valida ANTES de inscribir: uno ajeno a la cancha no deja un inscrito a medias.
   const teeId = body.teeId ?? null
