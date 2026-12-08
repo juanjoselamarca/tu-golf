@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase'
 import { captureError } from '@/lib/error-tracking'
 import { isTeamFormat } from '@/golf/formats'
 import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
-import { abreComoAnotadorAnterior, anotaLaRonda } from '@/golf/ronda-libre/permisos'
+import { abreComoAnotadorAnterior, anotaLaRonda, esTarjetaDeTorneo, soloLaAnotaSuAnotador } from '@/golf/ronda-libre/permisos'
 import {
   entradaAlScorerDeEquipos, equiposDeOtroCelular, equiposPorTerminar, equipoTerminado, unCelularPorEquipo, nombreDelAnotadorDelCelular, NOMBRE_ANOTADOR_GENERICO,
 } from '@/golf/ronda-libre/anotador-de-equipo'
@@ -27,6 +27,7 @@ import { clienteConSenal } from '@/lib/red/cliente-con-senal'
 import { fetchTorneoDeLaTarjeta } from '@/lib/data/tournaments/tarjetas-que-anoto'
 import { destinoDeLaTarjetaEnLaCopa, rondaCerradaDeLaTarjeta } from '@/lib/torneo/match-en-la-copa'
 import { tengoTarjetaPorGuardar } from '@/lib/data/ronda-libre-finalizar'
+import { fetchIsRondaManager } from '@/lib/data/ronda-manager'
 
 export type Carga =
   /** `terminados`: ids de los equipos que ya terminaron su tarjeta (salen de la pantalla sin el aviso «Ya no anotas»). */
@@ -66,7 +67,7 @@ export async function cargarDelServidor(codigo: string, signal: AbortSignal): Pr
   // Ronda borrada (PGRST116, confirmado por el servidor): su copia local ya no tiene dónde subirse.
   if (carga.estado === 'no_existe') { limpiarCopiaLocalDeRonda(codigo); return { tipo: 'redirigir', a: '/dashboard', reemplazar: false, motivo: 'borrada' } }
   if (carga.estado === 'sin_conexion') return { tipo: 'sin_conexion', userId }
-  const r = carga.ronda
+  let r = carga.ronda
 
   // Team formats MUST use score-grupo (individual scoring doesn't support them).
   // Non-team rounds require admin_mode + matching admin user (`anotaLaRonda`, la misma regla que usa /score).
@@ -96,7 +97,14 @@ export async function cargarDelServidor(codigo: string, signal: AbortSignal): Pr
     // Formatos por equipo: quién entra lo decide `entradaAlScorerDeEquipos` (un celular por equipo: elegir equipo;
     // un celular: solo quien puede anotar la ronda; el resto, a la ronda en vivo).
     if (isTeamFormat(r.formato_juego)) {
-      const entrada = entradaAlScorerDeEquipos(r, equipos, userId, leerEquiposTomados(codigo))
+      let entrada = entradaAlScorerDeEquipos(r, equipos, userId, leerEquiposTomados(codigo))
+      // A tournament admin with 'play.run' manages the card like its creator (`is_ronda_manager`). Only asked when it
+      // changes the outcome, so players and the creator never pay the extra round trip.
+      if (entrada === 'en_vivo' && !anotadorAnterior && esTarjetaDeTorneo(r) && !soloLaAnotaSuAnotador(r)
+        && await paso(c => fetchIsRondaManager(c, r.id))) {
+        r = { ...r, manager_user_ids: [userId] }
+        entrada = entradaAlScorerDeEquipos(r, equipos, userId, leerEquiposTomados(codigo))
+      }
       if (entrada === 'en_vivo' && !anotadorAnterior) return { tipo: 'redirigir', a: `/ronda-libre/${codigo}`, reemplazar: true, motivo: 'redirigir' }
       if (entrada === 'elegir_equipo') return { tipo: 'elegir_equipo', ronda: r, equipos }
     }

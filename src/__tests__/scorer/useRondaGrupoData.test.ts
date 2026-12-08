@@ -56,6 +56,8 @@ const sesion = { valor: { session: { user: { id: 'u1', email: 'juanjo@x.cl' } },
 const senalesDeConsulta: AbortSignal[] = []
 /** `profiles.name` por id (la lectura del nombre del anotador); `'lanza'` = la lectura falla. */
 const perfiles = { valor: {} as Record<string, string> | 'lanza', pedidos: 0 }
+/** `is_ronda_manager`: what the base answers and the rounds it was asked about. */
+const gestor = { respuesta: { data: false, error: null, status: 200 } as { data: unknown; error: unknown; status: number }, pedidos: [] as unknown[] }
 vi.mock('@/lib/supabase', () => ({
   createClient: () => ({
     from: () => {
@@ -70,7 +72,11 @@ vi.mock('@/lib/supabase', () => ({
       q.abortSignal = (s: AbortSignal) => { senalesDeConsulta.push(s); return q }
       return q
     },
-    rpc: () => ({}),
+    rpc: (fn: string, args: unknown) => {
+      if (fn !== 'is_ronda_manager') return {}
+      gestor.pedidos.push(args)
+      return Promise.resolve(gestor.respuesta)
+    },
     auth: {
       getSession: async () => {
         if (sesion.valor === 'lanza') throw new TypeError('Failed to fetch')
@@ -152,6 +158,8 @@ beforeEach(() => {
   lecturaDeEquipos.equipos = []
   perfiles.valor = {}
   perfiles.pedidos = 0
+  gestor.respuesta = { data: false, error: null, status: 200 }
+  gestor.pedidos.length = 0
   localStorage.clear()
   push.mockClear()
   replace.mockClear()
@@ -1059,5 +1067,104 @@ describe('deshacer «Gana el hoyo» sin red y recargar (vuelta 3 Fable, P0)', ()
     expect(result.current.scores.j1[13]).toBe(5)
     expect(result.current.scores.j1[11]).toBe(4)
     expect(result.current.golpesSinSubir).toBe(true) // el borrado sigue por subir
+  })
+})
+
+describe('useRondaGrupoData — a tournament admin manages the group card (is_ronda_manager)', () => {
+  const ADMIN = 'u-admin'
+  const CARD = {
+    ...RONDA, formato_juego: 'scramble', admin_mode: false, admin_user_id: null, creador_id: 'u-owner',
+    grupos_de_torneo: [{ id: 'g1' }],
+  }
+  const eq = (id: string) => ({
+    id, nombre: id, handicap_equipo: 10, handicap_equipo_juego: 3, handicap_origen: 'comite', scores: {}, jugadorIds: ['j1'], jugadorNombres: [],
+    anotador_user_id: null, anotador_nombre: null,
+  })
+  beforeEach(() => {
+    sesion.valor = { session: { user: { id: ADMIN, email: 'admin@x.cl' } }, error: null }
+    lecturaDeEquipos.equipos = [eq('e1'), eq('e2')]
+  })
+
+  it('confirmed by the base: scores every team, and the card carries the confirmation', async () => {
+    carga.valor = { estado: 'ok', ronda: CARD }
+    gestor.respuesta = { data: true, error: null, status: 200 }
+    const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(gestor.pedidos).toEqual([{ p_ronda_id: 'r1' }])
+    expect(replace).not.toHaveBeenCalled()
+    expect(result.current.teamEquipos.map(e => e.id)).toEqual(['e1', 'e2'])
+    expect(result.current.ronda?.manager_user_ids).toEqual([ADMIN])
+  })
+
+  it('an outsider (the base says no): to the live view, as before', async () => {
+    carga.valor = { estado: 'ok', ronda: CARD }
+    renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/ronda-libre/B4F5Y2'))
+    expect(gestor.pedidos).toHaveLength(1)
+  })
+
+  it('a base without the migration degrades to the creator-only rule and reports it', async () => {
+    carga.valor = { estado: 'ok', ronda: CARD }
+    gestor.respuesta = { data: null, error: { code: 'PGRST202' }, status: 404 }
+    renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/ronda-libre/B4F5Y2'))
+    expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ context: 'ronda_manager.degraded' }))
+  })
+
+  it('unable to ask (network): never sent away, stays without connection and retries', async () => {
+    carga.valor = { estado: 'ok', ronda: CARD }
+    gestor.respuesta = { data: null, error: { code: '' }, status: 0 }
+    const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.conexion).toBe('sin_conexion')
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  it('an expired session or rate limit (4xx) never sends the admin away: retries and enters when the base answers', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    carga.valor = { estado: 'ok', ronda: CARD }
+    gestor.respuesta = { data: null, error: { code: 'PGRST301' }, status: 401 }
+    const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.conexion).toBe('sin_conexion')
+    expect(replace).not.toHaveBeenCalled()
+
+    gestor.respuesta = { data: true, error: null, status: 200 }
+    await act(async () => { await vi.advanceTimersByTimeAsync(REINTENTO_CARGA_MS + 50) })
+    await waitFor(() => expect(result.current.conexion).toBe('ok'))
+    expect(replace).not.toHaveBeenCalled()
+    expect(result.current.ronda?.manager_user_ids).toEqual([ADMIN])
+  })
+
+  it('an admin already scoring is never sent away when a reload gets a 4xx from the base', async () => {
+    carga.valor = { estado: 'ok', ronda: CARD }
+    gestor.respuesta = { data: true, error: null, status: 200 }
+    const { result } = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    expect(result.current.teamEquipos.map(e => e.id)).toEqual(['e1', 'e2'])
+
+    gestor.respuesta = { data: null, error: { code: 'PGRST301' }, status: 401 }
+    await act(async () => { await result.current.recargar() })
+    expect(gestor.pedidos).toHaveLength(2)
+    expect(replace).not.toHaveBeenCalled()
+    expect(result.current.conexion).toBe('sin_conexion')
+    expect(result.current.teamEquipos.map(e => e.id)).toEqual(['e1', 'e2'])
+  })
+
+  it('the creator, a player and a free round never ask', async () => {
+    carga.valor = { estado: 'ok', ronda: CARD }
+    sesion.valor = { session: { user: { id: 'u-owner', email: 'owner@x.cl' } }, error: null }
+    const owner = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(owner.result.current.loading).toBe(false))
+    owner.unmount()
+    sesion.valor = { session: { user: { id: 'u1', email: 'juanjo@x.cl' } }, error: null }
+    const player = renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(player.result.current.loading).toBe(false))
+    player.unmount()
+    carga.valor = { estado: 'ok', ronda: { ...CARD, grupos_de_torneo: [] } }
+    sesion.valor = { session: { user: { id: ADMIN, email: 'admin@x.cl' } }, error: null }
+    renderHook(() => useRondaGrupoData('B4F5Y2'))
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/ronda-libre/B4F5Y2'))
+    expect(gestor.pedidos).toEqual([])
   })
 })
