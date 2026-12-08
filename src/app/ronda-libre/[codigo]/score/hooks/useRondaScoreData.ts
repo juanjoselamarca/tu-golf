@@ -18,7 +18,9 @@ import {
   MENSAJE_SCORER_SIN_CONEXION,
   REINTENTO_CARGA_MS,
   PLAZO_CARGA_SCORER_MS,
+  esperaParaReleerLaEscala,
 } from '@/lib/data/ronda-libre-scorer'
+import { LecturaFallidaError } from '@/lib/red/lectura-fallida'
 import { conTimeout } from '@/lib/red/con-timeout'
 import { fetchTorneoDeLaTarjeta } from '@/lib/data/tournaments/tarjetas-que-anoto'
 import { destinoDeLaTarjetaEnLaCopa } from '@/lib/torneo/match-en-la-copa'
@@ -95,18 +97,29 @@ export function useRondaScoreData(codigo: string, jugadorParam: string | null): 
   /* ── Load ronda ── */
   useEffect(() => {
     let reintento: ReturnType<typeof setTimeout> | undefined
+    let relectura: ReturnType<typeof setTimeout> | undefined
     let vigente = true
     // Copa de 9 hoyos sin poder leer la escala del HCP visible (`escalaDelHcpLeida`): el scorer ya abrió con la de 18;
     // solo el HCP a mostrar se relee, sin volver a cargar la tarjeta (no toca golpes, hoyo ni jugador elegido).
-    const releerHcpAMostrar = (r: RondaLibre, finalParTotal: number, conSesion: boolean) => {
-      reintento = setTimeout(async () => {
+    // Solo si la falla fue de señal (`escalaReintentable`), con espera creciente y tope (`esperaParaReleerLaEscala`).
+    const releerHcpAMostrar = (r: RondaLibre, finalParTotal: number, conSesion: boolean, intento = 0) => {
+      const espera = esperaParaReleerLaEscala(intento)
+      if (espera == null) return
+      relectura = setTimeout(async () => {
         const supabase = createClient()
-        const h = await resolverHandicapsDelScorer(supabase, r, finalParTotal, conSesion ? leerIndicesDelCliente(supabase) : null)
-          .catch(() => null)
-        if (!vigente) return
-        if (h) setHcpAMostrar(() => h.hcpAMostrar)
-        if (!h || !h.escalaDelHcpLeida) releerHcpAMostrar(r, finalParTotal, conSesion)
-      }, REINTENTO_CARGA_MS)
+        let otraVez = false
+        try {
+          const h = await resolverHandicapsDelScorer(supabase, r, finalParTotal, conSesion ? leerIndicesDelCliente(supabase) : null)
+          if (!vigente) return
+          setHcpAMostrar(() => h.hcpAMostrar)
+          otraVez = !h.escalaDelHcpLeida && h.escalaReintentable
+        } catch (e) {
+          if (!vigente) return
+          otraVez = e instanceof LecturaFallidaError && e.deSenal
+          if (!otraVez) void captureError(e, { context: 'score.releerHcpAMostrar', level: 'warning', meta: { rondaId: r.id } })
+        }
+        if (otraVez) releerHcpAMostrar(r, finalParTotal, conSesion, intento + 1)
+      }, espera)
     }
     const load = async () => {
       try {
@@ -180,10 +193,10 @@ export function useRondaScoreData(codigo: string, jugadorParam: string | null): 
 
       // Sin sesión `profiles` no es legible (0 filas SIN error): no se lee y esos
       // jugadores quedan `sinIndice`; el neto se marca no disponible (#511).
-      const { hcpMap, hcpAMostrar: mostrar, escalaDelHcpLeida } = await resolverHandicapsDelScorer(
+      const { hcpMap, hcpAMostrar: mostrar, escalaDelHcpLeida, escalaReintentable } = await resolverHandicapsDelScorer(
         supabase, r, hoyos.finalParTotal, authUser ? leerIndicesDelCliente(supabase) : null,
       )
-      if (!escalaDelHcpLeida) releerHcpAMostrar(r, hoyos.finalParTotal, !!authUser)
+      if (!escalaDelHcpLeida && escalaReintentable) releerHcpAMostrar(r, hoyos.finalParTotal, !!authUser)
       setNetoNoDisponible(netoNoDisponibleSinSesion(r, !!authUser))
       setPlayerHcp(hcpMap)
       setHcpAMostrar(() => mostrar)
@@ -217,7 +230,7 @@ export function useRondaScoreData(codigo: string, jugadorParam: string | null): 
       }
     }
     load()
-    return () => { vigente = false; if (reintento) clearTimeout(reintento) }
+    return () => { vigente = false; if (reintento) clearTimeout(reintento); if (relectura) clearTimeout(relectura) }
   }, [codigo, jugadorParam, router, intento])
 
   return {

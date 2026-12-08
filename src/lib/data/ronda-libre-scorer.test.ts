@@ -11,6 +11,7 @@ import {
   resolverHandicapsDelScorer,
   fetchEquiposDelScorer,
   tarjetasDesdeLaRonda,
+  esperaParaReleerLaEscala,
 } from './ronda-libre-scorer'
 import { leerIndicesDelCliente } from './indices-de-perfil-lectura'
 import { ANON_COLUMN_SELECT } from '@/__tests__/helpers/migration-sql'
@@ -222,9 +223,21 @@ describe('resolverHandicapsDelScorer', () => {
     captureError.mockClear()
     const caida = await resolverHandicapsDelScorer(fakeSupabase({ tournament_groups: { data: null, error: { code: '57014', message: 'timeout' } } }) as never, nueve as never, 36, null)
     expect(caida.escalaDelHcpLeida).toBe(false)
+    expect(caida.escalaReintentable).toBe(true) // timeout de la base: releer puede funcionar
     expect(escalaPedida()).toEqual([18])
     expect(caida.hcpMap).toEqual(bien.hcpMap) // lo que puntúa no depende de la escala visible
     expect(captureError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'data.resolverHandicapsDelScorer.escala' }))
+    expect(bien.escalaReintentable).toBe(false)
+
+    // Falla permanente (permisos): releer repite el error, así que el scorer no reintenta.
+    const permanente = await resolverHandicapsDelScorer(fakeSupabase({ tournament_groups: { data: null, error: { code: '42501', message: 'permission denied' } } }) as never, nueve as never, 36, null)
+    expect(permanente.escalaDelHcpLeida).toBe(false)
+    expect(permanente.escalaReintentable).toBe(false)
+  })
+
+  // Fable #1031 vuelta 2, P2-1: la relectura de la escala tiene espera creciente y tope (antes era cada 4 s sin fin).
+  it('esperaParaReleerLaEscala: 15, 30 y 60 s, cinco intentos y para', () => {
+    expect([0, 1, 2, 3, 4, 5].map(esperaParaReleerLaEscala)).toEqual([15_000, 30_000, 60_000, 60_000, 60_000, null])
   })
 })
 

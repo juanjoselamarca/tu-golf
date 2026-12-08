@@ -261,6 +261,23 @@ export interface HandicapsDelScorer {
    * de 18 y la relee (score-grupo en su refresco de fondo; el individual con su propio reintento).
    */
   escalaDelHcpLeida: boolean
+  /**
+   * La escala no se leyó por señal (red caída o base que no contestó a tiempo: `LecturaFallidaError.deSenal`), así
+   * que releerla puede funcionar. Con una falla permanente (permisos, consulta mal armada) es `false`: releer repite
+   * el error y el scorer se queda con la de 18.
+   */
+  escalaReintentable: boolean
+}
+
+/**
+ * Esperas entre relecturas de la escala del HCP visible en el scorer individual (15, 30 y 60 s, y dos más de 60):
+ * cinco intentos y para. Pasado eso el HCP queda a 18 y la falla ya está reportada.
+ */
+export const ESPERAS_RELECTURA_ESCALA_MS: readonly number[] = [15_000, 30_000, 60_000, 60_000, 60_000]
+
+/** Espera antes de la relectura número `intento` (desde 0); `null` = no se relee más. */
+export function esperaParaReleerLaEscala(intento: number): number | null {
+  return ESPERAS_RELECTURA_ESCALA_MS[intento] ?? null
 }
 
 /**
@@ -282,11 +299,13 @@ export async function resolverHandicapsDelScorer(
   // En paralelo, la escala del HCP visible (copa de 9 hoyos: el de los 9 que se juegan; si no, 18).
   // Si esa lectura falla, el scorer no se queda sin abrir: sigue con 18 y lo avisa (`escalaDelHcpLeida`) para releerla.
   let escalaDelHcpLeida = true
+  let escalaReintentable = false
   const [{ courseHcpMap, indexByJugador, courseDataByTee, sinIndice }, escalas] = await Promise.all([
     courseHandicapsDeRonda(supabase, ronda, finalParTotal, leerIndices),
     fetchHoyosDelHcpVisiblePorTarjeta(supabase, [ronda], { lanzarSiFalla: true }).catch((e: unknown) => {
       if (!(e instanceof LecturaFallidaError)) throw e
       escalaDelHcpLeida = false
+      escalaReintentable = e.deSenal
       void captureError(e, { context: 'data.resolverHandicapsDelScorer.escala', level: 'warning', meta: { rondaId: ronda.id } })
       return new Map<string, HoyosDelHcpVisible>()
     }),
@@ -313,7 +332,7 @@ export async function resolverHandicapsDelScorer(
       courseDataFullByTee,
     )
   }
-  return { hcpMap, displayMap, sinIndice, hcpAMostrar: crearHcpAMostrar(ronda.ronda_libre_jugadores, displayMap, [...sinIndice], leerIndices ? 'todos' : new Set()), escalaDelHcpLeida }
+  return { hcpMap, displayMap, sinIndice, hcpAMostrar: crearHcpAMostrar(ronda.ronda_libre_jugadores, displayMap, [...sinIndice], leerIndices ? 'todos' : new Set()), escalaDelHcpLeida, escalaReintentable }
 }
 
 /**
