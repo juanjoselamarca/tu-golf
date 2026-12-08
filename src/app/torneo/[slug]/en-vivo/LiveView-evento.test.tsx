@@ -73,6 +73,26 @@ describe('/en-vivo de un torneo de evento (diseño v26)', () => {
     expect(screen.queryByTestId('en-vivo-siguiente-paso')).toBeNull()
   })
 
+  it('torneo cerrado: la cabecera dice «Finalizado» (pastilla neutra), sin «EN VIVO» ni frescura', () => {
+    const cerrado = { ...tournament, status: 'closed', live: false, date_start: '2026-12-10', date_end: null } as unknown as LiveViewProps['tournament']
+    render(<LiveView tournament={cerrado} players={[]} categories={[]} groups={[]} evento={evento} />)
+    expect(screen.getByTestId('cabecera-del-evento-terminado').textContent).toBe('Finalizado')
+    expect(screen.getByTestId('cabecera-del-evento').textContent).not.toContain('EN VIVO')
+  })
+
+  it('jugado y sin cerrar (fecha pasada): «Resultados provisorios», el label de la ficha', () => {
+    const porCerrar = { ...tournament, status: 'in_progress', live: false, date_start: '2026-01-10', date_end: null } as unknown as LiveViewProps['tournament']
+    render(<LiveView tournament={porCerrar} players={[]} categories={[]} groups={[]} evento={evento} />)
+    expect(screen.getByTestId('cabecera-del-evento-terminado').textContent).toBe('Resultados provisorios')
+  })
+
+  it('en vivo: «EN VIVO» y sin pastilla de terminado', () => {
+    const vivo = { ...tournament, status: 'in_progress', live: true, date_start: '2026-12-10', date_end: null } as unknown as LiveViewProps['tournament']
+    render(<LiveView tournament={vivo} players={[]} categories={[]} groups={[]} evento={evento} />)
+    expect(screen.getByTestId('cabecera-del-evento').textContent).toContain('EN VIVO')
+    expect(screen.queryByTestId('cabecera-del-evento-terminado')).toBeNull()
+  })
+
   it('sin evento: el en vivo de siempre (tarjeta del torneo y Modo TV)', () => {
     render(<LiveView tournament={tournament} players={[]} categories={[]} groups={[]} />)
     expect(screen.queryByTestId('cabecera-del-evento')).toBeNull()

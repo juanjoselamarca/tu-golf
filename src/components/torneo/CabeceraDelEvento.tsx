@@ -9,6 +9,8 @@ import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { formatDate, haceCuanto } from '@/lib/format'
 import type { EventoDelEnVivo } from '@/golf/torneo/dos-formatos'
+import { badgeDelTorneo } from '@/golf/tournament-status'
+import type { EstadoDelTorneo, TorneoConFechas } from '@/golf/tournament-live-status'
 import { cleanCourseName } from '@/components/course-selector/nombre-cancha'
 import { rutaDelEvento } from '@/golf/torneo/entrada-del-evento'
 import { payloadParaSeguirElEvento } from '@/lib/torneo/compartir-el-evento'
@@ -16,7 +18,6 @@ import { ShareButton } from '@/components/share/ShareButton'
 import { enlacesDeTorneo } from '@/components/ronda/OpcionesParaCompartir'
 import { Share2 } from '@/components/icons'
 
-/** Lo que se comparte del evento (portada y en vivo): el link de la portada con el texto de seguirlo en vivo. */
 /** Sello dorado del evento (bandera en el green), el del diseño aprobado. */
 export function SelloDelEvento({ size }: { size: number }) {
   return (
@@ -38,15 +39,21 @@ export function SelloDelEvento({ size }: { size: number }) {
 
 const MONO = "var(--font-dm-mono, 'DM Mono', monospace)"
 
-export function CabeceraDelEvento({ evento, torneo, enVivo, lastUpdate }: {
+export function CabeceraDelEvento({ evento, torneo, estado, lastUpdate }: {
   evento: EventoDelEnVivo
-  /** El torneo que se mira: lo que se comparte si la portada todavía no es pública. */
-  torneo: { slug: string; name: string }
-  /** El torneo que se mira está en curso: «EN VIVO» y la frescura del marcador. */
-  enVivo: boolean
+  /** El torneo que se mira: lo que se comparte si la portada todavía no es pública, y su badge al terminar. */
+  torneo: TorneoConFechas & { slug: string; name: string }
+  /**
+   * Estado del torneo que se mira (`estadoDelTorneo`; `en_curso` si está en vivo por su status, `torneoEnVivo`).
+   * En curso: «EN VIVO» y la frescura del marcador. Finalizado: pastilla neutra con el label canónico de la ficha
+   * («Finalizado» / «Resultados provisorios»), para que nadie lea un evento terminado como si siguiera.
+   */
+  estado: EstadoDelTorneo
   /** Cuándo se armó lo que se ve (ms). */
   lastUpdate: number
 }) {
+  const enVivo = estado === 'en_curso'
+  const terminado = estado === 'finalizado' ? badgeDelTorneo(torneo, new Date(lastUpdate), 'player', 'ficha').label : null
   // Reloj de la frescura: 0 en el servidor (sin «hace» hasta montar, para no desfasar la hidratación).
   const [ahora, setAhora] = useState(0)
   useEffect(() => {
@@ -80,6 +87,18 @@ export function CabeceraDelEvento({ evento, torneo, enVivo, lastUpdate }: {
             >
               <span aria-hidden style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#34C77B', flex: 'none' }} />
               EN VIVO
+            </span>
+          )}
+          {terminado && (
+            <span
+              data-testid="cabecera-del-evento-terminado"
+              style={{
+                display: 'inline-flex', alignItems: 'center', height: '26px', padding: '0 10px', whiteSpace: 'nowrap',
+                borderRadius: '999px', border: '1px solid rgba(255,255,255,0.28)', background: 'rgba(255,255,255,0.08)',
+                fontSize: '13px', fontWeight: 600, color: '#E4E7EC',
+              }}
+            >
+              {terminado}
             </span>
           )}
         </span>
