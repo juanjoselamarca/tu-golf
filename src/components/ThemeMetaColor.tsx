@@ -3,7 +3,8 @@
 import { useEffect } from 'react'
 import { useTheme } from '@/contexts/ThemeContext'
 
-const META_THEME_COLOR = {
+/** The page --bg of each theme (globals.css), for code that cannot read the CSS variable. */
+export const PAGE_BG = {
   light: '#fafaf7',
   dark: '#070d18',
 } as const
@@ -14,7 +15,7 @@ export function ThemeMetaColor() {
   useEffect(() => {
     const meta = document.querySelector('meta[name="theme-color"]')
     if (meta) {
-      meta.setAttribute('content', META_THEME_COLOR[theme])
+      meta.setAttribute('content', PAGE_BG[theme])
     }
   }, [theme])
 

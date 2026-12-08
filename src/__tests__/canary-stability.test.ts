@@ -13,6 +13,8 @@ import { describe, it, expect } from 'vitest'
 import * as fs from 'fs'
 import * as path from 'path'
 import { footerVisible } from '../components/GlobalFooter'
+import { NAV_THEME_DARK, NAV_THEME_LIGHT } from '../components/nav/nav-theme'
+import { PAGE_BG } from '../components/ThemeMetaColor'
 
 const SRC = path.resolve(__dirname, '..')
 
@@ -172,6 +174,14 @@ describe('Canario: Layout no importa componentes pesados que puedan bloquear', (
     const layout = readFile('app/layout.tsx')
     expect(layout).toMatch(/statusBarStyle:\s*'default'/)
     expect(layout).not.toMatch(/apple-mobile-web-app-status-bar-style" content="(?!default")/)
+  })
+
+  it('paints the top nav with the page background, the color iOS gives the status bar of the installed app', () => {
+    const css = readFile('app/globals.css')
+    const pageBg = (theme: string) => css.match(new RegExp(`\\[data-theme="${theme}"\\]\\s*\\{[^}]*?--bg:\\s*(#[0-9a-f]{6})`))?.[1]
+    expect(PAGE_BG).toEqual({ light: pageBg('light'), dark: pageBg('dark') })
+    expect(NAV_THEME_LIGHT.navBg).toBe(PAGE_BG.light)
+    expect(NAV_THEME_DARK.navBg).toBe(PAGE_BG.dark)
   })
 })
 
