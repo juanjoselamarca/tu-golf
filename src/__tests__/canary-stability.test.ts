@@ -167,6 +167,12 @@ describe('Canario: Layout no importa componentes pesados que puedan bloquear', (
     expect(layout).not.toContain('getServerSideProps')
     expect(layout).not.toContain('fetch(')
   })
+
+  it('keeps the iOS status bar opaque: under black-translucent iOS 27 blurs the top of the Navbar', () => {
+    const layout = readFile('app/layout.tsx')
+    expect(layout).toMatch(/statusBarStyle:\s*'default'/)
+    expect(layout).not.toMatch(/apple-mobile-web-app-status-bar-style" content="(?!default")/)
+  })
 })
 
 /**
