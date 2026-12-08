@@ -15,13 +15,15 @@
 
 import { isSharedBallFormat } from '@/golf/formats'
 import { esEquipoDeClub, type HandicapOrigen } from './equipos-de-club'
-import { anotaLaRonda, soloLaAnotaSuAnotador } from './permisos'
+import { anotaLaRonda, isRondaManager, soloLaAnotaSuAnotador } from './permisos'
 
 /** Lo que estas reglas leen de la ronda. */
 export interface RondaDeEquipos {
   formato_juego?: string | null
   admin_mode?: boolean | null
   creador_id?: string | null
+  /** `isRondaManager`: accounts that manage the round besides the creator. */
+  manager_user_ids?: ReadonlyArray<string> | null
   admin_user_id?: string | null
   ronda_libre_jugadores?: ReadonlyArray<{ user_id?: string | null }>
   /** Grupos de torneo que apuntan a la ronda (`soloLaAnotaSuAnotador`). */
@@ -74,31 +76,34 @@ function loAnotaElCreador(e: EquipoConAnotador, tomados: EquiposTomadosAMano): b
 }
 
 /** El creador sin ningún equipo reclamado (liberó el suyo): nunca queda con la pantalla vacía; ve los libres. */
-function creadorSinEquipo(equipos: readonly EquipoConAnotador[], creadorId: string): boolean {
-  return !equipos.some(o => o.anotador_user_id === creadorId)
+function sinEquipoReclamado(equipos: readonly EquipoConAnotador[], userId: string): boolean {
+  return !equipos.some(o => o.anotador_user_id === userId)
 }
+
+/** What the rules on who scores each team read from the round. */
+type RondaQueAnota = Pick<RondaDeEquipos, 'formato_juego' | 'admin_mode' | 'creador_id' | 'manager_user_ids'>
 
 /**
  * Los equipos que anota ESTE celular. Ronda de un celular: todos (como siempre). Un celular por equipo: el que
  * reclamó y, si es el creador, los sin reclamar que ya anota (`loAnotaElCreador`). Sin sesión: ninguno.
  */
 export function equiposQueAnota<E extends EquipoConAnotador>(
-  ronda: Pick<RondaDeEquipos, 'formato_juego' | 'admin_mode' | 'creador_id'>,
+  ronda: RondaQueAnota,
   equipos: readonly E[],
   userId: string | null | undefined,
   tomados: EquiposTomadosAMano = NINGUNO_TOMADO,
 ): E[] {
   if (!unCelularPorEquipo(ronda, equipos)) return [...equipos]
   if (!userId) return []
-  const esCreador = ronda.creador_id === userId
-  const libresTodos = esCreador && creadorSinEquipo(equipos, userId)
+  const isManager = isRondaManager(ronda, userId)
+  const libresTodos = isManager && sinEquipoReclamado(equipos, userId)
   return equipos.filter(e => e.anotador_user_id === userId
-    || (esCreador && (loAnotaElCreador(e, tomados) || (libresTodos && e.anotador_user_id == null))))
+    || (isManager && (loAnotaElCreador(e, tomados) || (libresTodos && e.anotador_user_id == null))))
 }
 
 /** Los equipos que anota OTRO celular o nadie todavía (la franja). Complemento exacto de `equiposQueAnota`. */
 export function equiposDeOtroCelular<E extends EquipoConAnotador>(
-  ronda: Pick<RondaDeEquipos, 'formato_juego' | 'admin_mode' | 'creador_id'>,
+  ronda: RondaQueAnota,
   equipos: readonly E[],
   userId: string | null | undefined,
   tomados: EquiposTomadosAMano = NINGUNO_TOMADO,
@@ -155,20 +160,20 @@ function tieneGolpes(equipo: Pick<EquipoConAnotador, 'scores'>): boolean {
  * sin reclamar siguen frenando el cierre (`equiposSinParAutomatico`).
  */
 export function equiposQueConfirmanElHoyo<E extends EquipoConAnotador>(
-  ronda: Pick<RondaDeEquipos, 'formato_juego' | 'admin_mode' | 'creador_id'>,
+  ronda: RondaQueAnota,
   equipos: readonly E[],
   userId: string | null | undefined,
   tomados: EquiposTomadosAMano = NINGUNO_TOMADO,
 ): E[] {
   if (!unCelularPorEquipo(ronda, equipos)) return [...equipos]
   if (!userId) return []
-  const esCreador = ronda.creador_id === userId
-  return equipos.filter(e => e.anotador_user_id === userId || (esCreador && loAnotaElCreador(e, tomados)))
+  const isManager = isRondaManager(ronda, userId)
+  return equipos.filter(e => e.anotador_user_id === userId || (isManager && loAnotaElCreador(e, tomados)))
 }
 
 /** Complemento exacto de `equiposQueConfirmanElHoyo`: su par gris no se guarda solo (se anotan a mano). */
 export function equiposQueNoConfirmanElHoyo<E extends EquipoConAnotador>(
-  ronda: Pick<RondaDeEquipos, 'formato_juego' | 'admin_mode' | 'creador_id'>,
+  ronda: RondaQueAnota,
   equipos: readonly E[],
   userId: string | null | undefined,
   tomados: EquiposTomadosAMano = NINGUNO_TOMADO,
@@ -189,7 +194,7 @@ export function equipoTerminado(equipo: Pick<EquipoConAnotador, 'terminado_at'>)
  * Ronda de un celular: todos (ahí nadie termina un equipo).
  */
 export function equiposPorTerminar<E extends EquipoConAnotador>(
-  ronda: Pick<RondaDeEquipos, 'formato_juego' | 'admin_mode' | 'creador_id'>,
+  ronda: RondaQueAnota,
   equipos: readonly E[],
   userId: string | null | undefined,
   tomados: EquiposTomadosAMano = NINGUNO_TOMADO,
@@ -205,7 +210,7 @@ export function equiposPorTerminar<E extends EquipoConAnotador>(
  * la vista en vivo y ahí «Corregir mi tarjeta» reabre exactamente estos.
  */
 export function equiposTerminadosDelCelular<E extends EquipoConAnotador>(
-  ronda: Pick<RondaDeEquipos, 'formato_juego' | 'admin_mode' | 'creador_id'>,
+  ronda: RondaQueAnota,
   equipos: readonly E[],
   userId: string | null | undefined,
   tomados: EquiposTomadosAMano = NINGUNO_TOMADO,
@@ -275,17 +280,17 @@ export function nombreDeQuienAnota(
 }
 
 /**
- * ¿Este celular libera equipos de otro celular? Un celular por equipo: solo el creador (la base rechaza liberar a quien
+ * ¿Este celular libera equipos de otro celular? Un celular por equipo: solo quien gestiona la ronda (la base rechaza liberar a quien
  * no lo anota). Ahí nadie «finaliza»: cada celular termina su equipo y la base cierra la ronda sola con el último
  * (`terminar_equipo_de_ronda`). Ronda de un celular: `true` (no hay equipos de otro celular; nada que liberar).
  */
 export function liberaEquipos(
-  ronda: Pick<RondaDeEquipos, 'formato_juego' | 'admin_mode' | 'creador_id'>,
+  ronda: RondaQueAnota,
   equipos: ReadonlyArray<Pick<EquipoConAnotador, 'handicap_origen'>>,
   userId: string | null | undefined,
 ): boolean {
   if (!unCelularPorEquipo(ronda, equipos)) return true
-  return !!userId && ronda.creador_id === userId
+  return isRondaManager(ronda, userId)
 }
 
 /** Nombre de quien creó la ronda (es jugador del equipo 1). `null` si no está entre los jugadores o no tiene nombre. */
@@ -297,15 +302,15 @@ export function nombreDelCreador(
 }
 
 /**
- * ¿Puede anotar (y cerrar) la ronda sin ser jugador de ella? El creador o el marcador designado
+ * ¿Puede anotar (y cerrar) la ronda sin ser jugador de ella? Quien la gestiona (`isRondaManager`) o el marcador designado
  * (`admin_user_id`): la mitad de `puede_anotar_ronda` que no mira `ronda_libre_jugadores`. Por eso, si a esa
  * cuenta la sacan de la ronda (borrado del torneo o retiro), sigue a cargo del scorer.
  */
 export function anotaSinSerJugador(
-  ronda: Pick<RondaDeEquipos, 'creador_id' | 'admin_user_id'>,
+  ronda: Pick<RondaDeEquipos, 'creador_id' | 'manager_user_ids' | 'admin_user_id'>,
   userId: string | null | undefined,
 ): boolean {
-  return !!userId && (ronda.creador_id === userId || ronda.admin_user_id === userId)
+  return !!userId && (isRondaManager(ronda, userId) || ronda.admin_user_id === userId)
 }
 
 /** Qué hace el scorer de equipos con quien lo abre. */
@@ -317,7 +322,7 @@ export type EntradaAlScorerDeEquipos = 'anota' | 'elegir_equipo' | 'en_vivo'
  *  - un celular por equipo: quien ya terminó todos los equipos que anota, a la ronda en vivo (`equiposTerminadosDelCelular`;
  *    ahí «Corregir mi tarjeta» los reabre); si no, el creador siempre (libera equipos); quien ya anota un equipo, a su
  *    equipo; cualquier otra cuenta, a elegir equipo (el reclamo decide si queda alguno);
- *  - un celular: `puede_anotar_ronda` (creador, marcador designado o jugador con cuenta). El resto va a la ronda
+ *  - un celular: `puede_anotar_ronda` (quien la gestiona, marcador designado o jugador con cuenta). El resto va a la ronda
  *    en vivo. Antes, con `admin_mode`, cualquier cuenta con el link veía el scorer y solo la RPC la rechazaba;
  *  - tarjeta de torneo con anotador (`soloLaAnotaSuAnotador`): solo él (`anotaLaRonda`); el organizador y los jugadores
  *    a la ronda en vivo, como los rechaza `escritura_de_tarjeta_de_torneo`.
@@ -332,7 +337,7 @@ export function entradaAlScorerDeEquipos(
   if (soloLaAnotaSuAnotador(ronda)) return anotaLaRonda(ronda, userId) ? 'anota' : 'en_vivo'
   if (unCelularPorEquipo(ronda, equipos)) {
     if (equiposTerminadosDelCelular(ronda, equipos, userId, tomados).length > 0) return 'en_vivo'
-    if (ronda.creador_id === userId) return 'anota'
+    if (isRondaManager(ronda, userId)) return 'anota'
     return equiposQueAnota(ronda, equipos, userId).length > 0 ? 'anota' : 'elegir_equipo'
   }
   const anota = anotaSinSerJugador(ronda, userId)

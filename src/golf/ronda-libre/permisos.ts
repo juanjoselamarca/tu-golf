@@ -60,7 +60,32 @@ export interface TarjetaDeTorneoConAnotador {
  * solo entra `anotaLaRonda`. Rondas libres, Timba y torneos sin anotador: false (las reglas de siempre).
  */
 export function soloLaAnotaSuAnotador(ronda: TarjetaDeTorneoConAnotador | null | undefined): boolean {
-  return !!ronda && ronda.admin_mode === true && (ronda.grupos_de_torneo?.length ?? 0) > 0
+  return !!ronda && ronda.admin_mode === true && esTarjetaDeTorneo(ronda)
+}
+
+/** Is the round a tournament group's card? (`grupos_de_torneo`; empty or absent = free round.) */
+export function esTarjetaDeTorneo(ronda: Pick<TarjetaDeTorneoConAnotador, 'grupos_de_torneo'> | null | undefined): boolean {
+  return (ronda?.grupos_de_torneo?.length ?? 0) > 0
+}
+
+/** What `isRondaManager` reads from the round. */
+export interface RondaConGestores {
+  creador_id?: string | null
+  /** Accounts the base confirmed with `is_ronda_manager` besides the creator (the scorer adds the session account). */
+  manager_user_ids?: ReadonlyArray<string> | null
+}
+
+/**
+ * SINGLE SOURCE of who manages a round. Mirror of `is_ronda_manager` (migration 20261207230000): the creator, or an
+ * account the base confirmed (an admin with 'play.run' in the tournament of the round's groups). Unconfirmed = only
+ * the creator, the rule before that migration.
+ */
+export function isRondaManager(
+  ronda: RondaConGestores | null | undefined,
+  userId: string | null | undefined,
+): boolean {
+  if (!ronda || !userId) return false
+  return ronda.creador_id === userId || (ronda.manager_user_ids ?? []).includes(userId)
 }
 
 /** Lo que el teléfono hace con la tarjeta de torneo (`estadoDelAnotador`). */
@@ -116,9 +141,11 @@ export function filtroQuienAnota(userId: string): { admin_mode: true; admin_user
 /**
  * ¿El scorer de grupo deja anotar a este usuario la tarjeta de un grupo de torneo? Espejo de las dos puertas: en un
  * formato individual (con o sin modo admin), solo `anotaLaRonda` entra (`useRondaGrupoData` manda al resto a `/score`, y
- * `/score` los saca a la ronda en vivo). Los formatos por equipo deciden con `entradaAlScorerDeEquipos`, que deja al
- * creador de la ronda (el organizador que inició el torneo) salvo en una tarjeta con anotador (`soloLaAnotaSuAnotador`:
- * ahí solo él). Lo usa el panel del organizador para no ofrecer un «Anotar» que rebota.
+ * `/score` los saca a la ronda en vivo). Los formatos por equipo deciden con `entradaAlScorerDeEquipos`, que deja a
+ * quien gestiona la ronda (`isRondaManager`: el creador o un admin con 'play.run') salvo en una tarjeta con anotador
+ * (`soloLaAnotaSuAnotador`: ahí solo él). Lo usa el panel del organizador para no ofrecer un «Anotar» que rebota; supone
+ * que quien ve el panel tiene 'play.run' (hoy todo rol con acceso al panel lo tiene). Un rol futuro sin 'play.run'
+ * debe filtrarse aquí.
  */
 export function elScorerDelGrupoDejaAnotar(
   ronda: TarjetaDeTorneoConAnotador & { formato_juego?: string | null },
