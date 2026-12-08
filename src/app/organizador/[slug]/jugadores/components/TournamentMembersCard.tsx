@@ -6,6 +6,8 @@
 import { useId, useState, type CSSProperties } from 'react'
 import { Button } from '@/components/ui/Button'
 import { ConfirmModal } from '@/components/ConfirmModal'
+import { UpsellCard } from '@/components/billing/UpsellCard'
+import { OWNER_PRO_REQUIRED_TO_INVITE_MESSAGE } from '@/golf/billing/modo-por-plan'
 import type { TournamentPerson } from '@/lib/data/tournaments/members'
 import { PROFILE_SEARCH_MIN_CHARS } from '@/lib/profile-search'
 import { inputStyle } from '../styles'
@@ -59,7 +61,7 @@ export function TournamentMembersCard({ members: m }: Props) {
     )
   }
 
-  const { owner, members, inEvent, canManage, viewerId } = m.panel
+  const { owner, members, inEvent, canManage, canInvite, viewerId } = m.panel
   const inTournament = new Set([owner.userId, ...members.map((member) => member.userId)])
   const showResults = resultsOpen && search.trim().length >= PROFILE_SEARCH_MIN_CHARS && !searching
 
@@ -99,13 +101,23 @@ export function TournamentMembersCard({ members: m }: Props) {
         ))}
       </ul>
 
-      {canManage && m.capReached && (
+      {canManage && !canInvite && (
+        <div style={{ marginTop: '12px' }} data-testid="members-pro">
+          {owner.userId === viewerId ? (
+            <UpsellCard feature="tournament-collab" title="Invitar administradores" description="Invita a otras personas a administrar tu torneo" variant="compact" />
+          ) : (
+            <p style={text}>{OWNER_PRO_REQUIRED_TO_INVITE_MESSAGE}</p>
+          )}
+        </div>
+      )}
+
+      {canManage && canInvite && m.capReached && (
         <p style={{ ...text, marginTop: '12px' }} data-testid="members-cap">
           {ADMIN_CAP_MESSAGE} Quita a alguien para invitar a otra persona.
         </p>
       )}
 
-      {canManage && !m.capReached && (
+      {canManage && canInvite && !m.capReached && (
         <div ref={dropdownRef}>
           <label htmlFor={`${ids}-search`} style={label}>Invitar administrador</label>
           <input

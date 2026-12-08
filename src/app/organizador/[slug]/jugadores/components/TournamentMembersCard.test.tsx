@@ -23,6 +23,7 @@ vi.mock('../hooks/useProfileSearch', () => ({
 
 import { TournamentMembersCard } from './TournamentMembersCard'
 import { ADMIN_CAP_MESSAGE } from '../hooks/useTournamentMembers'
+import { OWNER_PRO_REQUIRED_TO_INVITE_MESSAGE } from '@/golf/billing/modo-por-plan'
 
 type Members = ReturnType<typeof useTournamentMembers>
 
@@ -32,6 +33,7 @@ const panelOf = (partial: Partial<TournamentMembersPanel> = {}): TournamentMembe
   members: [{ userId: 'max', role: 'admin', name: 'Max' }, { userId: 'ale', role: 'admin', name: null }],
   inEvent: false,
   canManage: true,
+  canInvite: true,
   viewerId: 'max',
   ...partial,
 })
@@ -94,6 +96,33 @@ describe('TournamentMembersCard', () => {
     render(<TournamentMembersCard members={members({ capReached: true })} />)
     expect(screen.getByTestId('members-cap').textContent).toContain(ADMIN_CAP_MESSAGE)
     expect(screen.queryByLabelText('Invitar administrador')).toBeNull()
+  })
+
+  it('with a free owner, an admin sees why inviting is closed instead of the search, and can still remove', () => {
+    render(<TournamentMembersCard members={members({ panel: panelOf({ canInvite: false }) })} />)
+    expect(screen.getByTestId('members-pro').textContent).toBe(OWNER_PRO_REQUIRED_TO_INVITE_MESSAGE)
+    expect(screen.queryByLabelText('Invitar administrador')).toBeNull()
+    expect(screen.queryByRole('link', { name: /Conocer PRO/ })).toBeNull()
+    expect(screen.getByText('Quitar')).toBeTruthy()
+  })
+
+  it('with a free owner, the owner gets the Pro upsell instead of the search', () => {
+    render(<TournamentMembersCard members={members({ panel: panelOf({ canInvite: false, viewerId: 'owner' }) })} />)
+    const pro = screen.getByTestId('members-pro')
+    expect(within(pro).getByRole('link', { name: /Conocer PRO/ })).toBeTruthy()
+    expect(within(pro).queryByText(OWNER_PRO_REQUIRED_TO_INVITE_MESSAGE)).toBeNull()
+    expect(screen.queryByLabelText('Invitar administrador')).toBeNull()
+  })
+
+  it('with a free owner and the cap reached, explains the plan, not the cap', () => {
+    render(<TournamentMembersCard members={members({ capReached: true, panel: panelOf({ canInvite: false }) })} />)
+    expect(screen.getByTestId('members-pro')).toBeTruthy()
+    expect(screen.queryByTestId('members-cap')).toBeNull()
+  })
+
+  it('without members.manage shows nothing about the plan', () => {
+    render(<TournamentMembersCard members={members({ panel: panelOf({ canManage: false, canInvite: false }) })} />)
+    expect(screen.queryByTestId('members-pro')).toBeNull()
   })
 
   it('invites a found person and clears the search; existing members are marked, not offered', async () => {

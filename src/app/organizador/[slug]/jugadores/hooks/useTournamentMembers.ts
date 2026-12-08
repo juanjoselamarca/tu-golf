@@ -103,8 +103,12 @@ export function useTournamentMembers(slug: string) {
       if (fresh) return { ...s, saving: false, panel: fresh, error: done ? null : memberErrorMessage(code) }
       // Saved but no list to show: offer to retry instead of a list that hides the change.
       if (r.ok) return { ...s, saving: false, loadFailed: true }
-      // Without the permission the viewer may not even read the list: stop offering changes.
-      const panel = code === 'sin_permiso' && s.panel ? { ...s.panel, canManage: false } : s.panel
+      // Without the permission the viewer may not even read the list: stop offering changes. Without the owner's
+      // plan (lost while the panel was open): stop offering the search.
+      const panel = !s.panel ? s.panel
+        : code === 'sin_permiso' ? { ...s.panel, canManage: false }
+        : code === 'pro_required' ? { ...s.panel, canInvite: false }
+        : s.panel
       return { ...s, saving: false, panel, error: memberErrorMessage(code) }
     })
     return done

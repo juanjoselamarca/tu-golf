@@ -17,6 +17,7 @@ const panel = (memberIds: string[]) => ({
   members: memberIds.map(member),
   inEvent: false,
   canManage: true,
+  canInvite: true,
   viewerId: 'owner',
 })
 
@@ -111,7 +112,19 @@ describe('useTournamentMembers', () => {
     expect(ok).toBe(false)
     expect(result.current.error).toBe(memberErrorMessage('pro_required'))
     expect(result.current.panel?.canManage).toBe(true)
+    expect(result.current.panel?.canInvite).toBe(false)
     expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps offering the search when the owner\'s plan could not be read', async () => {
+    fetchMock
+      .mockImplementationOnce(() => respond(200, panel(['a'])))
+      .mockImplementationOnce(() => respond(503, { error: 'plan_unavailable', message: 'x' }))
+    const { result } = renderHook(() => useTournamentMembers('ryder'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    await act(async () => { await result.current.invite('c') })
+    expect(result.current.error).toBe(memberErrorMessage('plan_unavailable'))
+    expect(result.current.panel?.canInvite).toBe(true)
   })
 
   it('treats a write without answer as done when the re-read shows it landed', async () => {
