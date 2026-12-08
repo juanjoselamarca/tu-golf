@@ -6,7 +6,7 @@ import type { useTournamentMembers } from '../hooks/useTournamentMembers'
 import type { TournamentMembersPanel } from '@/lib/data/tournaments/members'
 
 const search = vi.hoisted(() => ({
-  state: { search: '', results: [] as Profile[], searching: false, showResults: false },
+  state: { search: '', results: [] as Profile[], searching: false, failed: false, showResults: false },
   reset: vi.fn(),
 }))
 vi.mock('../hooks/useProfileSearch', () => ({
@@ -47,7 +47,7 @@ function members(partial: Partial<Members> = {}): Members {
 const profile = (id: string, name: string): Profile => ({ id, name, email: `${id}@mail.cl`, indice: null })
 
 beforeEach(() => {
-  search.state = { search: '', results: [], searching: false, showResults: false }
+  search.state = { search: '', results: [], searching: false, failed: false, showResults: false }
   search.reset.mockClear()
 })
 
@@ -97,7 +97,7 @@ describe('TournamentMembersCard', () => {
   })
 
   it('invites a found person and clears the search; existing members are marked, not offered', async () => {
-    search.state = { search: 'a', searching: false, showResults: true, results: [profile('owner', 'Juanjo L'), profile('ale', 'Ale'), profile('new', 'Nacx')] }
+    search.state = { search: 'ab', searching: false, failed: false, showResults: true, results: [profile('owner', 'Juanjo L'), profile('ale', 'Ale'), profile('new', 'Nacx')] }
     const m = members()
     render(<TournamentMembersCard members={m} />)
     const results = screen.getByRole('list', { name: 'Resultados' })
@@ -109,9 +109,22 @@ describe('TournamentMembersCard', () => {
   })
 
   it('says when the search finds nobody', () => {
-    search.state = { search: 'zzz', searching: false, showResults: true, results: [] }
+    search.state = { search: 'zzz', searching: false, failed: false, showResults: true, results: [] }
     render(<TournamentMembersCard members={members()} />)
     expect(screen.getByText('Sin resultados para «zzz».')).toBeTruthy()
+  })
+
+  it('does not claim there are no results before the search can run', () => {
+    search.state = { search: 'z', searching: false, failed: false, showResults: true, results: [] }
+    render(<TournamentMembersCard members={members()} />)
+    expect(screen.queryByText(/Sin resultados/)).toBeNull()
+  })
+
+  it('tells a failed search apart from an empty one', () => {
+    search.state = { search: 'zzz', searching: false, failed: true, showResults: true, results: [] }
+    render(<TournamentMembersCard members={members()} />)
+    expect(screen.getByText('No se pudo buscar. Inténtalo de nuevo en un momento.')).toBeTruthy()
+    expect(screen.queryByText(/Sin resultados/)).toBeNull()
   })
 
   it('shows the write error as an alert', () => {

@@ -35,7 +35,11 @@ export interface TournamentMembersState {
   panel: TournamentMembersPanel | null
 }
 
-type MembersResult = { ok: true; panel: TournamentMembersPanel } | { ok: false; code?: string }
+/** `panel` is null when a write was saved but the server could not re-read the list. */
+type MembersResult = { ok: true; panel: TournamentMembersPanel | null } | { ok: false; code?: string }
+
+const isPanel = (json: unknown): json is TournamentMembersPanel =>
+  typeof json === 'object' && json !== null && 'owner' in json
 
 export function useTournamentMembers(slug: string) {
   const [state, setState] = useState<TournamentMembersState>({
@@ -47,48 +51,78 @@ export function useTournamentMembers(slug: string) {
     try {
       const { res, json } = await fetchJsonConPlazo(path, init, MEMBERS_REQUEST_TIMEOUT_MS, { leerCuerpoSiNoOk: true })
       if (!res.ok) return { ok: false, code: (json as { error?: string } | null)?.error }
-      return { ok: true, panel: json as TournamentMembersPanel }
+      return { ok: true, panel: isPanel(json) ? json : null }
     } catch (err) {
       void captureError(err, { context: 'organizador.members', meta: { slug, method: init.method ?? 'GET' } })
       return { ok: false }
     }
   }, [slug])
 
-  const read = useCallback(() => request(url, { method: 'GET', cache: 'no-store' }), [request, url])
+  const read = useCallback(async (): Promise<TournamentMembersPanel | null> => {
+    const r = await request(url, { method: 'GET', cache: 'no-store' })
+    return r.ok ? r.panel : null
+  }, [request, url])
 
   useEffect(() => {
     let alive = true
-    void read().then((r) => {
+    void read().then((panel) => {
       if (!alive) return
-      setState((s) => (r.ok ? { ...s, loading: false, loadFailed: false, panel: r.panel } : { ...s, loading: false, loadFailed: true }))
+      setState((s) => (panel ? { ...s, loading: false, loadFailed: false, panel } : { ...s, loading: false, loadFailed: true }))
     })
     return () => { alive = false }
   }, [read])
 
   const reload = useCallback(async () => {
     setState((s) => ({ ...s, loading: true, loadFailed: false }))
-    const r = await read()
-    setState((s) => (r.ok ? { ...s, loading: false, panel: r.panel } : { ...s, loading: false, loadFailed: true }))
+    const panel = await read()
+    setState((s) => (panel ? { ...s, loading: false, panel } : { ...s, loading: false, loadFailed: true }))
   }, [read])
 
-  const write = useCallback(async (path: string, init: RequestInit): Promise<boolean> => {
+  /**
+   * `landed` says whether a list shows the change. `saving` stays on until any re-read is back, so a later write
+   * cannot be overwritten by an older list.
+   */
+  const write = useCallback(async (path: string, init: RequestInit, landed: (panel: TournamentMembersPanel) => boolean): Promise<boolean> => {
     setState((s) => ({ ...s, saving: true, error: null }))
     const r = await request(path, init)
-    setState((s) => (r.ok ? { ...s, saving: false, panel: r.panel } : { ...s, saving: false, error: memberErrorMessage(r.code) }))
-    // Without an answer the change may have landed: re-read so the list shows what the server has. Both writes are
-    // idempotent, so retrying after this is safe.
-    if (!r.ok && r.code === undefined) {
-      const fresh = await read()
-      if (fresh.ok) setState((s) => ({ ...s, panel: fresh.panel }))
+    if (r.ok && r.panel) {
+      const panel = r.panel
+      setState((s) => ({ ...s, saving: false, panel }))
+      return true
     }
-    return r.ok
+    // Re-read when the write was saved without a list, when no answer came (the change may have landed; both writes
+    // are idempotent, so retrying is safe) or when the permission is gone (another admin removed the viewer).
+    const code = r.ok ? undefined : r.code
+    const mustReread = r.ok || code === undefined || code === 'sin_permiso'
+    const fresh = mustReread ? await read() : null
+    const done = r.ok || (code === undefined && fresh !== null && landed(fresh))
+    setState((s) => {
+      if (fresh) return { ...s, saving: false, panel: fresh, error: done ? null : memberErrorMessage(code) }
+      // Saved but no list to show: offer to retry instead of a list that hides the change.
+      if (r.ok) return { ...s, saving: false, loadFailed: true }
+      // Without the permission the viewer may not even read the list: stop offering changes.
+      const panel = code === 'sin_permiso' && s.panel ? { ...s.panel, canManage: false } : s.panel
+      return { ...s, saving: false, panel, error: memberErrorMessage(code) }
+    })
+    return done
   }, [request, read])
 
   const invite = useCallback(
-    (userId: string) => write(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId }) }),
+    (userId: string) => write(
+      url,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId }) },
+      (panel) => panel.members.some((member) => member.userId === userId),
+    ),
     [write, url],
   )
-  const remove = useCallback((userId: string) => write(`${url}/${encodeURIComponent(userId)}`, { method: 'DELETE' }), [write, url])
+  const remove = useCallback(
+    (userId: string) => write(
+      `${url}/${encodeURIComponent(userId)}`,
+      { method: 'DELETE' },
+      (panel) => !panel.members.some((member) => member.userId === userId),
+    ),
+    [write, url],
+  )
   const clearError = useCallback(() => setState((s) => (s.error ? { ...s, error: null } : s)), [])
 
   const capReached = state.panel !== null && 1 + state.panel.members.length >= MAX_TOURNAMENT_ADMINS

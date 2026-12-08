@@ -100,28 +100,104 @@ describe('useTournamentMembers', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
-  it('re-reads the list when a write got no answer, since it may have landed', async () => {
+  it('treats a write without answer as done when the re-read shows it landed', async () => {
     fetchMock
       .mockImplementationOnce(() => respond(200, panel([])))
       .mockImplementationOnce(() => Promise.reject(new TypeError('Failed to fetch')))
       .mockImplementationOnce(() => respond(200, panel(['new'])))
     const { result } = renderHook(() => useTournamentMembers('ryder'))
     await waitFor(() => expect(result.current.loading).toBe(false))
-    await act(async () => { await result.current.invite('new') })
-    expect(result.current.error).toBe(memberErrorMessage(undefined))
+    let ok = false
+    await act(async () => { ok = await result.current.invite('new') })
+    expect(ok).toBe(true)
+    expect(result.current.error).toBeNull()
     expect(result.current.panel?.members.map((x) => x.userId)).toEqual(['new'])
   })
 
-  it('clearError drops the message', async () => {
+  it('shows the generic error when a write without answer did not land', async () => {
+    fetchMock
+      .mockImplementationOnce(() => respond(200, panel(['a'])))
+      .mockImplementationOnce(() => Promise.reject(new TypeError('Failed to fetch')))
+      .mockImplementationOnce(() => respond(200, panel(['a'])))
+    const { result } = renderHook(() => useTournamentMembers('ryder'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    let ok = true
+    await act(async () => { ok = await result.current.remove('a') })
+    expect(ok).toBe(false)
+    expect(result.current.error).toBe(memberErrorMessage(undefined))
+  })
+
+  it('re-reads after a saved write that came back without the list', async () => {
+    fetchMock
+      .mockImplementationOnce(() => respond(200, panel([])))
+      .mockImplementationOnce(() => respond(200, { saved: true }))
+      .mockImplementationOnce(() => respond(200, panel(['new'])))
+    const { result } = renderHook(() => useTournamentMembers('ryder'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    let ok = false
+    await act(async () => { ok = await result.current.invite('new') })
+    expect(ok).toBe(true)
+    expect(result.current.error).toBeNull()
+    expect(result.current.panel?.members.map((x) => x.userId)).toEqual(['new'])
+  })
+
+  it('keeps saving on until the re-read is back, so no other write can start meanwhile', async () => {
+    let answer: (value: Response) => void = () => {}
+    fetchMock
+      .mockImplementationOnce(() => respond(200, panel([])))
+      .mockImplementationOnce(() => respond(200, { saved: true }))
+      .mockImplementationOnce(() => new Promise<Response>((resolve) => { answer = resolve }))
+    const { result } = renderHook(() => useTournamentMembers('ryder'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    let pending: Promise<boolean> = Promise.resolve(false)
+    act(() => { pending = result.current.invite('new') })
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3))
+    expect(result.current.saving).toBe(true)
+    await act(async () => {
+      answer(new Response(JSON.stringify(panel(['new'])), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+      await pending
+    })
+    expect(result.current.saving).toBe(false)
+  })
+
+  it('re-reads when the permission is gone, so the card stops offering changes', async () => {
     fetchMock
       .mockImplementationOnce(() => respond(200, panel([])))
       .mockImplementationOnce(() => respond(403, { error: 'sin_permiso' }))
+      .mockImplementationOnce(() => respond(200, { ...panel([]), canManage: false }))
     const { result } = renderHook(() => useTournamentMembers('ryder'))
     await waitFor(() => expect(result.current.loading).toBe(false))
     await act(async () => { await result.current.invite('x') })
     expect(result.current.error).toBe(memberErrorMessage('sin_permiso'))
+    expect(result.current.panel?.canManage).toBe(false)
     act(() => result.current.clearError())
     expect(result.current.error).toBeNull()
+  })
+
+  it('stops offering changes when the permission is gone and the list cannot be read either', async () => {
+    fetchMock
+      .mockImplementationOnce(() => respond(200, panel(['a'])))
+      .mockImplementationOnce(() => respond(403, { error: 'sin_permiso' }))
+      .mockImplementationOnce(() => respond(403, { error: 'sin_permiso' }))
+    const { result } = renderHook(() => useTournamentMembers('ryder'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    await act(async () => { await result.current.remove('a') })
+    expect(result.current.error).toBe(memberErrorMessage('sin_permiso'))
+    expect(result.current.panel?.canManage).toBe(false)
+  })
+
+  it('offers to retry when the write was saved but no list could be read', async () => {
+    fetchMock
+      .mockImplementationOnce(() => respond(200, panel([])))
+      .mockImplementationOnce(() => respond(200, { saved: true }))
+      .mockImplementationOnce(() => respond(500, { error: 'db_error' }))
+    const { result } = renderHook(() => useTournamentMembers('ryder'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    let ok = false
+    await act(async () => { ok = await result.current.invite('new') })
+    expect(ok).toBe(true)
+    expect(result.current.loadFailed).toBe(true)
+    expect(result.current.saving).toBe(false)
   })
 })
 
