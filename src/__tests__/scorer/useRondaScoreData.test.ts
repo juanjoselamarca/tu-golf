@@ -98,6 +98,31 @@ vi.mock('@/lib/supabase', () => ({
   }),
 }))
 
+// La lectura de handicaps (real por defecto); un test la retiene para desmontar el scorer en plena carga.
+const handicapsRetenidos = vi.hoisted(() => ({ espera: null as null | Promise<void> }))
+vi.mock('@/lib/data/ronda-libre-scorer', async (orig) => {
+  const real = await orig<typeof import('@/lib/data/ronda-libre-scorer')>()
+  return {
+    ...real,
+    resolverHandicapsDelScorer: async (...args: Parameters<typeof real.resolverHandicapsDelScorer>) => {
+      if (!handicapsRetenidos.espera) return real.resolverHandicapsDelScorer(...args)
+      await handicapsRetenidos.espera
+      return { hcpMap: {}, hcpAMostrar: () => null, escalaDelHcpLeida: false, escalaReintentable: true }
+    },
+  }
+})
+const crearRelectura = vi.hoisted(() => ({ llamadas: 0 }))
+vi.mock('@/lib/red/relectura-con-espera', async (orig) => {
+  const real = await orig<typeof import('@/lib/red/relectura-con-espera')>()
+  return {
+    ...real,
+    crearRelecturaConEspera: (...args: Parameters<typeof real.crearRelecturaConEspera>) => {
+      crearRelectura.llamadas += 1
+      return real.crearRelecturaConEspera(...args)
+    },
+  }
+})
+
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: routerPush, replace: routerReplace }),
 }))
@@ -194,6 +219,24 @@ describe('useRondaScoreData', () => {
     renderHook(() => useRondaScoreData('ABC123', null))
     await waitFor(() => expect(routerReplace).toHaveBeenCalledWith('/ronda-libre/ABC123'))
     expect(routerReplace).not.toHaveBeenCalledWith('/ronda-libre/ABC123/score-grupo')
+  })
+
+  // Fable #1043: desmontado mientras lee los handicaps (copa de 9 sin escala por señal), no arma la relectura:
+  // el cleanup ya corrió y nadie la cancelaría (seguiría leyendo la base con la pantalla cerrada).
+  it('desmontado durante la carga: no arma la relectura del HCP visible', async () => {
+    let soltar = () => {}
+    handicapsRetenidos.espera = new Promise<void>(res => { soltar = res })
+    crearRelectura.llamadas = 0
+    try {
+      const { unmount } = renderHook(() => useRondaScoreData('ABC123', null))
+      await new Promise(r => setTimeout(r, 50))
+      unmount()
+      soltar()
+      await new Promise(r => setTimeout(r, 50))
+      expect(crearRelectura.llamadas).toBe(0)
+    } finally {
+      handicapsRetenidos.espera = null
+    }
   })
 
   it('carga ronda + jugadores y deja loading en false', async () => {

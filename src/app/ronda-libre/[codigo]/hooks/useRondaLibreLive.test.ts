@@ -201,7 +201,8 @@ describe('useRondaLibreLive (polling, sin Realtime)', () => {
   // El neto se aplica YA (no se bloquea) y se relee con el mismo backoff hasta que la escala venga bien.
   it('con sesión y la escala del HCP sin leer: aplica el neto al tiro y relee con backoff (10 s, 20 s…) hasta que llega', async () => {
     const r0 = ok({ 1: 4 }) as Extract<LoadRondaResult, { status: 'ok' }>
-    loadRondaLibre.mockResolvedValue({ ...r0, ronda: { ...r0.ronda, modo_juego: 'neto' } as never, vista: VISTA_NETO })
+    loadRondaLibre.mockResolvedValue({ ...r0, ronda: { ...r0.ronda, modo_juego: 'neto' } as never, vista: VISTA_NETO, displayHcpMap: {} })
+    // (La respuesta pública de una ronda neto no trae la columna HCP de nadie: la llena /hcp, aunque venga a 18.)
     loadHcpConSesion.mockResolvedValue({ status: 'ok', data: { courseHcpMap: { j1: 7 }, courseHcpCompletoMap: { j1: 7 }, displayHcpMap: { j1: 14 }, sinIndice: [], escalaDelHcpSinLeer: true } })
     const { result } = renderHook(() => useRondaLibreLive('ABC'))
     await avanzar(0)

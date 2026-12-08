@@ -104,14 +104,16 @@ describe('GET /api/ronda-libre/[codigo]/live', () => {
     expect(json.torneo).toEqual({ formato: 'scramble', estado: 'in_progress', hoyos: 9 })
   })
 
-  it('ronda libre suelta con forma de copa (scramble neto de 9, sin inscripción): no lee el torneo para el neto', async () => {
+  it('ronda libre suelta con forma de copa (scramble neto de 9, sin inscripción): pregunta por el torneo, no lo hay → null y CDN', async () => {
     tablasAnon = { rondas_libres: { data: { ...RONDA, holes: 9, hoyo_inicio: 10, formato_juego: 'scramble' } } }
     const res = await pedir()
     expect(res.status).toBe(200)
-    // Una sola consulta a los grupos: la escala del HCP visible, que pregunta por toda ronda de 9 (mismo predicado que el
-    // scorer y el board, #1031). La del torneo para el neto sigue limitada a las tarjetas de inscripción.
-    expect(consultasAnon.filter((t) => t === 'tournament_groups')).toHaveLength(1)
+    // Leer el torneo no se prefiltra por la marca de inscripción (P2 de #1031, regla en permisos.ts): la escala del HCP
+    // visible y el torneo para el neto preguntan a los grupos. Sin grupo no hay torneo: null («no aplica»), no undefined,
+    // así que la respuesta sigue yendo al CDN.
+    expect(consultasAnon.filter((t) => t === 'tournament_groups')).toHaveLength(2)
     expect(JSON.parse(await res.text()).torneo).toBeNull()
+    expect(res.headers.get('Cache-Control')).not.toContain('no-store')
   })
 
   it('tarjeta de copa: si la lectura del torneo falla (p. ej. 42501), 200 SIN la clave `torneo` y sin CDN; nunca 503', async () => {

@@ -122,6 +122,11 @@ export async function loadHcpConSesion(codigo: string): Promise<ResultadoHcpConS
 /**
  * Lo público con los handicaps del visor con sesión encima, jugador por jugador:
  * para los ids que la ruta privada resolvió, manda ella.
+ * Excepción (P2 de #1031): si `/hcp` no pudo leer la escala del HCP visible (`escalaDelHcpSinLeer`), su columna HCP
+ * viene a 18. La columna pública solo viaja en gross (en neto, y en la copa, no trae la de nadie) y puede venir a 9.
+ * La columna es TODO O NADA, nunca mezcla 9 y 18: se queda la pública si cubre a todos los que `/hcp` resolvió con un
+ * hándicap (fuera de su `sinIndice`, cuyo 0 no es un hándicap); si no, va entera la de `/hcp`. Lo que puntúa
+ * (`courseHcpMap`) no depende de la escala y se aplica siempre.
  */
 export function aplicarHcpConSesion(
   publico: Pick<HcpConSesion, 'courseHcpMap' | 'courseHcpCompletoMap' | 'displayHcpMap' | 'sinIndice'>,
@@ -129,10 +134,21 @@ export function aplicarHcpConSesion(
 ): Pick<HcpConSesion, 'courseHcpMap' | 'courseHcpCompletoMap' | 'displayHcpMap' | 'sinIndice'> {
   if (!conSesion) return publico
   const resueltos = new Set(Object.keys(conSesion.courseHcpMap))
+  let displayHcpMap: Record<string, number>
+  if (!conSesion.escalaDelHcpSinLeer) {
+    displayHcpMap = { ...publico.displayHcpMap, ...conSesion.displayHcpMap }
+  } else {
+    const sinIndicePublico = new Set(publico.sinIndice)
+    const sinIndicePrivado = new Set(conSesion.sinIndice)
+    const publicaCubre = Object.keys(conSesion.displayHcpMap)
+      .filter(id => !sinIndicePrivado.has(id))
+      .every(id => publico.displayHcpMap[id] != null && !sinIndicePublico.has(id))
+    displayHcpMap = publicaCubre ? publico.displayHcpMap : conSesion.displayHcpMap
+  }
   return {
     courseHcpMap: { ...publico.courseHcpMap, ...conSesion.courseHcpMap },
     courseHcpCompletoMap: { ...publico.courseHcpCompletoMap, ...conSesion.courseHcpCompletoMap },
-    displayHcpMap: { ...publico.displayHcpMap, ...conSesion.displayHcpMap },
+    displayHcpMap,
     sinIndice: [
       ...publico.sinIndice.filter(id => !resueltos.has(id)),
       ...conSesion.sinIndice.filter(id => resueltos.has(id)),
