@@ -8,6 +8,7 @@ import { fetchJsonConPlazo } from '@/lib/red/fetch-json-con-plazo'
 import { MEMBERS_REQUEST_TIMEOUT_MS } from '@/lib/red/plazos'
 import { captureError } from '@/lib/error-tracking'
 import { MAX_TOURNAMENT_ADMINS } from '@/golf/torneo/permissions'
+import { OWNER_PLAN_UNVERIFIED_MESSAGE, OWNER_PRO_REQUIRED_TO_INVITE_MESSAGE } from '@/golf/billing/modo-por-plan'
 import type { TournamentMembersPanel } from '@/lib/data/tournaments/members'
 
 export const ADMIN_CAP_MESSAGE = `Ya hay ${MAX_TOURNAMENT_ADMINS} administradores contando al dueño, el máximo.`
@@ -20,6 +21,8 @@ export function memberErrorMessage(code: string | undefined): string {
     case 'usuario_no_existe': return 'Esa persona no tiene cuenta en Golfers+.'
     case 'tope_admins': return ADMIN_CAP_MESSAGE
     case 'vinculo_cambio': return 'El torneo cambió mientras guardabas. Inténtalo de nuevo.'
+    case 'pro_required': return OWNER_PRO_REQUIRED_TO_INVITE_MESSAGE
+    case 'plan_unavailable': return OWNER_PLAN_UNVERIFIED_MESSAGE
     case 'rate_limited': return 'Demasiados cambios seguidos. Espera unos minutos.'
     case 'unauthorized': return 'Tu sesión expiró. Vuelve a entrar para seguir.'
     default: return 'No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.'

@@ -100,6 +100,20 @@ describe('useTournamentMembers', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
+  it('shows the plan rejection without re-reading: nothing was written', async () => {
+    fetchMock
+      .mockImplementationOnce(() => respond(200, panel(['a'])))
+      .mockImplementationOnce(() => respond(403, { error: 'pro_required', feature: 'tournament-collab', requiredTier: 'pro', message: 'x' }))
+    const { result } = renderHook(() => useTournamentMembers('ryder'))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    let ok = true
+    await act(async () => { ok = await result.current.invite('c') })
+    expect(ok).toBe(false)
+    expect(result.current.error).toBe(memberErrorMessage('pro_required'))
+    expect(result.current.panel?.canManage).toBe(true)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
   it('treats a write without answer as done when the re-read shows it landed', async () => {
     fetchMock
       .mockImplementationOnce(() => respond(200, panel([])))
@@ -203,7 +217,7 @@ describe('useTournamentMembers', () => {
 
 describe('memberErrorMessage', () => {
   it('has a specific message for every RPC reason and a generic fallback', () => {
-    const reasons = ['sin_permiso', 'rol_superior', 'es_el_dueno', 'usuario_no_existe', 'tope_admins', 'vinculo_cambio', 'rate_limited', 'unauthorized']
+    const reasons = ['sin_permiso', 'rol_superior', 'es_el_dueno', 'usuario_no_existe', 'tope_admins', 'vinculo_cambio', 'rate_limited', 'unauthorized', 'pro_required', 'plan_unavailable']
     const generic = memberErrorMessage(undefined)
     for (const reason of reasons) expect(memberErrorMessage(reason)).not.toBe(generic)
     expect(memberErrorMessage('error')).toBe(generic)
