@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
 import { useToast } from '@/hooks/useToast'
-import { useConfirmModal } from '@/hooks/useConfirmModal'
+import { useConfirmModal, type ConfirmOptions } from '@/hooks/useConfirmModal'
 import type { Player, Tournament, TournamentGroup } from '../types'
 import { resolveFormatoJuego } from '@/golf/formats'
 import { ultimaRondaCerrada } from '@/lib/data/tournaments/ultima-ronda-cerrada'
@@ -51,8 +51,22 @@ export function descripcionDeInicio(
   return aviso ? `${aviso} ${pregunta}` : pregunta
 }
 
+/** Deleting a started tournament: what is lost, and the name has to be typed to confirm. */
+export function startedTournamentDeleteConfirm(name: string, registered: number): ConfirmOptions {
+  const inscritos = `${registered} inscrito${registered !== 1 ? 's' : ''}`
+  return {
+    title: 'Eliminar torneo en curso',
+    description: `Se borran ${inscritos}, todos los golpes anotados y las tarjetas que ya pasaron al historial de cada jugador. El Índice Golfers+ de cada uno se recalcula. Esto no se puede deshacer.`,
+    confirmText: 'Eliminar',
+    variant: 'danger',
+    confirmPhrase: name.trim() ? name : 'eliminar',
+  }
+}
+
 interface UseTournamentLifecycleArgs {
   tournament: Tournament & { codigo?: string | null }
+  /** Live status (the panel's, not `tournament.status`): it changes when starting or closing without reloading. */
+  tournamentStatus: string
   players: Player[]
   groups: TournamentGroup[]
   /** false hasta la primera lectura buena de grupos (ver `useGroups`). */
@@ -72,6 +86,7 @@ interface UseTournamentLifecycleArgs {
  */
 export function useTournamentLifecycle({
   tournament,
+  tournamentStatus,
   players,
   groups,
   gruposCargados,
@@ -87,11 +102,14 @@ export function useTournamentLifecycle({
   // "Iniciando..." porque todavía no se inició nada.
   const [preparandoInicio, setPreparandoInicio] = useState(false)
   const [closing, setClosing] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [opening, setOpening] = useState(false)
   const [allRoundsClosed, setAllRoundsClosed] = useState(false)
   // Candado síncrono del inicio: dos toques en el mismo cuadro ven `preparandoInicio` todavía en false (el estado
   // llega con el siguiente render) y lanzaban dos inicios contra un servidor que tarda ~5 s (simulación 08-dic).
   const iniciandoRef = useRef(false)
+  // A delete that got no useful answer may have landed: only then does a later 404 mean it is gone.
+  const deleteMayHaveLandedRef = useRef(false)
 
   // ¿Están cerradas todas las tarjetas de la última ronda? Habilita "Cerrar torneo". Se revisa también en juego cada
   // 30 s (`useRefrescoDelCierre`): una lectura fallida (null) no toca lo que se muestra, y una respuesta vieja que
@@ -131,21 +149,32 @@ export function useTournamentLifecycle({
     const msg = n > 0
       ? `Este torneo tiene ${n} jugador${n !== 1 ? 'es' : ''} inscrito${n !== 1 ? 's' : ''}. Eliminarlo borra sus inscripciones de forma PERMANENTE (esto no se puede deshacer). Si solo quieres cerrar inscripciones, usa "Volver a borrador". ¿Eliminar igual?`
       : 'Eliminar este torneo? Esta acción no se puede deshacer.'
-    const ok = await confirm({
+    const ok = await confirm(tournamentStatus === 'in_progress' ? startedTournamentDeleteConfirm(tournament.name, n) : {
       title: n > 0 ? 'Eliminar torneo con jugadores' : 'Eliminar torneo',
       description: msg,
       confirmText: 'Eliminar',
       variant: 'danger',
     })
     if (!ok) return
-    const res = await fetch('/api/game', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'cancel_tournament', tournament_id: tournament.id }),
-    })
-    if (!res.ok) {
-      const data = await res.json()
-      showError('Error', data.error || 'No se pudo cancelar el torneo.')
+    setDeleting(true)
+    try {
+      const res = await fetch('/api/game', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'cancel_tournament', tournament_id: tournament.id }),
+      })
+      const alreadyDeleted = res.status === 404 && deleteMayHaveLandedRef.current
+      if (!res.ok && !alreadyDeleted) {
+        if (res.status >= 500) deleteMayHaveLandedRef.current = true
+        const data = await res.json().catch(() => ({}))
+        showError('Error', data.error || 'No se pudo eliminar el torneo.')
+        setDeleting(false)
+        return
+      }
+    } catch {
+      deleteMayHaveLandedRef.current = true
+      showError('Sin conexión', 'No se pudo eliminar el torneo. Revisa tu conexión e intenta de nuevo.')
+      setDeleting(false)
       return
     }
     showSuccess('Torneo eliminado', 'El torneo fue eliminado.')
@@ -362,7 +391,7 @@ export function useTournamentLifecycle({
   }
 
   return {
-    starting, preparandoInicio, closing, opening, allRoundsClosed,
+    starting, preparandoInicio, closing, deleting, opening, allRoundsClosed,
     checkAllRoundsClosed, handleStartTournament,
     motivoNoIniciar, aprobadosCount,
     handleOpenInscriptions, handleRevertToDraft,

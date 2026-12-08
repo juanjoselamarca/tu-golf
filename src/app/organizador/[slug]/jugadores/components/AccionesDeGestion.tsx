@@ -2,31 +2,31 @@
 
 // src/app/organizador/[slug]/jugadores/components/AccionesDeGestion.tsx
 //
-// Acciones poco frecuentes del torneo antes de iniciarlo, al final de la página
-// (no en la barra fija): "Eliminar torneo" en borrador y "Volver a borrador" con
-// inscripciones abiertas. Una acción destructiva no va en una barra fija que se
-// toca con el pulgar entre otras cosas, y la barra tapaba media pantalla con
-// ellas (inbox 16-nov). En 'open' no hay "Eliminar": primero se vuelve a
-// borrador (un paso extra para lo destructivo). Ambas piden confirmación
-// (`ConfirmModal` vía `useTournamentLifecycle`).
+// Rare tournament actions, at the end of the page and not in the fixed bar (a destructive action does not go where
+// the thumb taps between other things, and the bar covered half the screen; inbox 16-nov): "Eliminar torneo" in draft
+// and in progress, "Volver a borrador" with open registrations. In 'open' there is no delete: going back to draft first
+// is one extra step before something destructive. A closed tournament is never deleted. Both ask for confirmation
+// (`ConfirmModal` via `useTournamentLifecycle`); deleting a started one asks to type its name.
 
 interface Props {
   tournamentStatus: string
   opening: boolean
+  deleting: boolean
   onCancel: () => void
   onRevertToDraft: () => void
 }
 
-export function AccionesDeGestion({ tournamentStatus, opening, onCancel, onRevertToDraft }: Props) {
-  if (tournamentStatus !== 'draft' && tournamentStatus !== 'open') return null
-  const esBorrador = tournamentStatus === 'draft'
+export function AccionesDeGestion({ tournamentStatus, opening, deleting, onCancel, onRevertToDraft }: Props) {
+  if (tournamentStatus !== 'draft' && tournamentStatus !== 'open' && tournamentStatus !== 'in_progress') return null
+  const canDelete = tournamentStatus !== 'open'
 
   return (
     <div style={{ display: 'flex', justifyContent: 'center', marginTop: '32px' }}>
-      {esBorrador ? (
+      {canDelete ? (
         <button
           type="button"
           onClick={onCancel}
+          disabled={deleting}
           style={{
             background: 'transparent',
             color: 'var(--error-fg)',
@@ -36,10 +36,10 @@ export function AccionesDeGestion({ tournamentStatus, opening, onCancel, onRever
             minHeight: '44px',
             borderRadius: '12px',
             border: '1px solid var(--error-border)',
-            cursor: 'pointer',
+            cursor: deleting ? 'not-allowed' : 'pointer',
           }}
         >
-          Eliminar torneo
+          {deleting ? 'Eliminando...' : 'Eliminar torneo'}
         </button>
       ) : (
         <button
