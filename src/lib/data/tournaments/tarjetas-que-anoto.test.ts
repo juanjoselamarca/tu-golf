@@ -105,6 +105,9 @@ describe('tarjetas que anoto (frente D, LB Open)', () => {
     expect(await fetchTorneoDeLaTarjeta(vacio.supabase, 'r1')).toBeNull()
     const conTorneo = clienteFalso({ tournament_groups: { data: [{ ronda_libre_id: 'r1', name: null, tournaments: { slug: 's', name: 'LB Open' } }], error: null } })
     expect(await fetchTorneoDeLaTarjeta(conTorneo.supabase, 'r1')).toEqual({ slug: 's', nombre: 'LB Open', grupo: null, inscritos: [], formato: 'stroke_play', lados: null })
+    // Estado y hoyos del torneo: con ellos la tarjeta decide el neto en vivo de la copa (`netoEnVivoRestaElHcpCompleto`).
+    const copa = clienteFalso({ tournament_groups: { data: [{ ronda_libre_id: 'r1', name: null, tournaments: { slug: 's', name: 'LB Open', formato_juego: 'scramble', status: 'in_progress', hole_count: 9 } }], error: null } })
+    expect(await fetchTorneoDeLaTarjeta(copa.supabase, 'r1')).toMatchObject({ formato: 'scramble', estado: 'in_progress', hoyos: 9 })
     const error = clienteFalso({ tournament_groups: { data: null, error: { code: 'PGRST' } } })
     await expect(fetchTorneoDeLaTarjeta(error.supabase, 'r1')).rejects.toBeTruthy()
   })

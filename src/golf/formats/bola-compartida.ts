@@ -10,6 +10,7 @@
 
 import { calcularScramble } from './scramble'
 import { calcularFoursome } from './foursome'
+import { conNetoEnVivo } from '../leaderboard/neto-en-vivo'
 
 export interface TotalesBolaCompartida {
   totalGross: number
@@ -50,17 +51,20 @@ export function totalesBolaCompartida(
   equipo: { id: string; nombre: string; scores: Record<string, number>; handicap_equipo: number | null; handicap_equipo_juego: number | null },
   /** Los hoyos que se juegan en la ronda (no la cancha completa). */
   holes: ReadonlyArray<{ numero: number; par: number; stroke_index: number }>,
+  /** Copa de 9 en juego (`netoEnVivoRestaElHcpCompleto`): el neto resta el hándicap completo desde el hoyo 1, como el board. */
+  netoEnVivoConHcpCompleto = false,
 ): TotalesBolaCompartida {
   const hs = [...holes]
   const parTotal = hs.reduce((s, h) => s + h.par, 0)
   const teamHandicap = equipo.handicap_equipo
   const teamHandicapJuego = equipo.handicap_equipo_juego
-  const r = formato === 'scramble'
+  const motor = formato === 'scramble'
     ? calcularScramble({ id: equipo.id, nombre: equipo.nombre, scores: equipo.scores, teamHandicap, teamHandicapJuego }, hs, parTotal)
     : calcularFoursome({
         id: equipo.id, nombre: equipo.nombre, nombreA: '', nombreB: '',
         scores: equipo.scores, teamHandicap, teamHandicapJuego,
       }, hs, parTotal)
+  const r = netoEnVivoConHcpCompleto ? conNetoEnVivo(motor) : motor
   return {
     totalGross: r.totalGross,
     totalNeto: r.totalNeto,
