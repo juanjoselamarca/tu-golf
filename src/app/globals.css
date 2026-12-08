@@ -605,6 +605,22 @@ html {
   padding-top: env(safe-area-inset-top, 0px);
 }
 
+/* Space taken by the global Navbar bars (src/components/Navbar.tsx), notch and home indicator included; 0 on routes
+   that hide them. Whatever sticks below the top bar or above the bottom bar is placed with these. */
+:root {
+  --navbar-height: 0px;
+  --bottom-nav-height: 0px;
+}
+:root:has([data-navbar="top"]) { --navbar-height: calc(56px + env(safe-area-inset-top, 0px)); }
+:root:has([data-navbar="bottom"]) { --bottom-nav-height: calc(56px + env(safe-area-inset-bottom, 0px)); }
+/* scrollIntoView, anchors and focus land below the sticky top bar instead of under it. */
+html { scroll-padding-top: var(--navbar-height); }
+/* viewport-fit=cover (layout.tsx) also lets landscape content run under the notch. */
+body {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
 /* Altura real del viewport en mobile */
 .full-height {
   height: 100dvh;
@@ -795,6 +811,10 @@ body:has(.scorer-pantalla) .toast-container {
 
 /* â”€â”€ QA: Prevent horizontal overflow â”€â”€ */
 html, body { overflow-x: hidden; max-width: 100vw; }
+/* hidden turns body into a scroll container that never scrolls, so no position: sticky stuck to the screen; clip trims
+   the same without one. The :has() in the selector keeps hidden where :has() is missing, because the sticky offsets
+   (--navbar-height) depend on it; where clip is missing the declaration is dropped and hidden stays too. */
+:root:has(body), :root:has(body) > body { overflow-x: clip; }
 
 /* â”€â”€ Demo leaderboard animations â”€â”€ */
 @keyframes slideInRight {
