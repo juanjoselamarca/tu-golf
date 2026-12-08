@@ -4,7 +4,7 @@
  * FUENTE ÚNICA de «qué tarjetas puede anotar ahora este anotador en el evento» y de «cuál le toca». Antes cada pantalla
  * lo decidía a su manera: el link del evento (`destinoDirectoDelAnotador`) iba directo solo con una, y el en vivo tras
  * finalizar tomaba la primera que llegaba de la base (`find`, por `created_at` desc: la más nueva, a ciegas; Fable
- * #1026 P1-2). El link del evento la adopta después (lo está tocando la portada).
+ * #1026 P1-2). Hoy la usan los dos: el en vivo (`siguientePasoDelAnotador`) y el link (`destinoDirectoDelAnotador`).
  */
 
 import type { TarjetaQueAnotaEnElEvento } from './entrada-del-evento'
