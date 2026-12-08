@@ -7,6 +7,7 @@
 // calculado al lado para volver a él. En una ronda de 9 la pareja juega el de la dificultad de esos hoyos: eso lo
 // resuelve el inicio, aquí no se muestra otro número.
 
+import { aclaracionDeLaEscala } from '@/golf/torneo/hcp-visible-del-torneo'
 import { useState } from 'react'
 import { Pencil } from '@/components/icons'
 import {
@@ -88,7 +89,7 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-2)' }}>
-            HCP pareja
+            HCP pareja{aclaracionDeLaEscala(hoyos) ? ` · ${aclaracionDeLaEscala(hoyos)}` : ''}
           </div>
           {delComite && (
             <div style={{ fontSize: '13px', color: 'var(--text-2)', marginTop: '2px', whiteSpace: 'nowrap' }}>

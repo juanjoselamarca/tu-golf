@@ -78,6 +78,19 @@ describe('useHcpEditor', () => {
     expect(result.current.editingId).toBeNull()
   })
 
+  // Copa de 9 (revisión #1024): el HCP de 9 se convierte a índice con la inversa redondeada. Enfocar la casilla del HCP y
+  // salir sin tocar nada NO puede reescribir el índice (14,3 → HCP 8 → índice 14,2 sería un cambio silencioso).
+  it('casilla del HCP: enfocar y salir sin cambiar nada no reescribe el índice inscrito', async () => {
+    const aIndice = vi.fn((h: number) => h * 2 - 1.8)
+    const { result } = renderHook(() => useHcpEditor({ slug: 's', onSaved: vi.fn(), hcpCalcMode: 'whs', course: null, onConflicto: vi.fn() }))
+    act(() => result.current.startEdit('p1', 14.3, { actual: 8, aIndice }))
+    expect(result.current.editValue).toBe('8')
+    await act(async () => { result.current.salir('p1', 'hcp') })
+    expect(updatePlayerHandicap).not.toHaveBeenCalled()
+    expect(aIndice).not.toHaveBeenCalled()
+    expect(result.current.editingId).toBeNull()
+  })
+
   it('salir con el número cambiado guarda', async () => {
     const { result } = renderHook(() => useHcpEditor({ slug: 's', onSaved: vi.fn(), hcpCalcMode: 'whs', course: null, onConflicto: vi.fn() }))
     act(() => result.current.startEdit('p1', 12.4))

@@ -89,7 +89,7 @@ export function CeldaHandicapInscrito({ playerId, nombre, inscrito, respaldo = '
  * El HCP visible del inscrito con su tee (`hcpVisibleDelInscrito`: a 18, o a los 9 que se juegan en una copa del LB Open), editable en un torneo WHS: lo escrito se
  * guarda como el índice que lo da (`useHcpEditor` con `porHcp`). Sin conversión posible (sin cancha), solo se lee.
  */
-export function CeldaHcpDelInscrito({ playerId, nombre, inscrito, hcp, aIndice, editor, falta = false }: {
+export function CeldaHcpDelInscrito({ playerId, nombre, inscrito, hcp, aIndice, editor, falta = false, escala = null }: {
   playerId: string
   nombre: string
   inscrito: number | null
@@ -99,16 +99,19 @@ export function CeldaHcpDelInscrito({ playerId, nombre, inscrito, hcp, aIndice, 
   aIndice: EdicionPorHcp['aIndice'] | null
   editor: UseHcpEditorReturn
   falta?: boolean
+  /** Aclaración de la escala (`aclaracionDeLaEscala`): «9 hoyos» en una copa de 9; null en la de 18. */
+  escala?: string | null
 }) {
-  if (abierta(editor, playerId, 'hcp')) return <CasillaEnEdicion playerId={playerId} campo="hcp" rotulo="HCP" editor={editor} />
+  const rotulo = escala ? `HCP · ${escala}` : 'HCP'
+  if (abierta(editor, playerId, 'hcp')) return <CasillaEnEdicion playerId={playerId} campo="hcp" rotulo={rotulo} editor={editor} />
   const texto = hcp != null ? formatearHandicap(hcp) : '--'
   if (!aIndice) return <span style={{ ...estiloCasilla(false), cursor: 'default', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: '1px solid transparent' }}>{texto}</span>
   return (
     <button
       type="button"
       onClick={() => editor.startEdit(playerId, inscrito, { actual: hcp, aIndice })}
-      aria-label={`Editar HCP de ${nombre}: ${texto}`}
-      title="Editar HCP"
+      aria-label={`Editar ${rotulo} de ${nombre}: ${texto}`}
+      title={`Editar ${rotulo}`}
       style={estiloCasilla(falta)}
     >
       {texto}

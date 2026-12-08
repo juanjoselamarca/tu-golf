@@ -54,3 +54,12 @@ export function escalaDelHcpVisible(torneo: TorneoParaEscalaDelHcp): EscalaDelHc
   if (!hcpVisibleEnLosHoyosQueSeJuegan(torneo)) return ESCALA_DE_18
   return { hoyos: 9, hoyoInicio: hoyoDeSalidaEfectivo(torneo.hoyo_inicio, 9, resolveFormatoJuego(torneo)) }
 }
+
+/**
+ * Texto de la escala que acompaña al rótulo «HCP» donde se ve o se escribe un HCP en la escala de 9: «9 hoyos». `null`
+ * en la escala de 18 (la de siempre, sin aclaración). Sin esto alguien del comité escribe 14 pensando en 18 (revisión
+ * Fable #1024).
+ */
+export function aclaracionDeLaEscala(hoyos: EscalaDelHcpVisible['hoyos']): string | null {
+  return hoyos === 9 ? '9 hoyos' : null
+}

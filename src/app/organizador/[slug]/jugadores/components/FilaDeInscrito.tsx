@@ -4,6 +4,7 @@
 // y sus dos números, índice y HCP («escribes uno, sale el otro», torneo WHS). Equipo, grupo y WD/DQ se abren al tocar
 // el nombre. Reemplaza la tabla de jugadores y la sección de tees: era el mismo inscrito en dos listas.
 
+import { aclaracionDeLaEscala } from '@/golf/torneo/hcp-visible-del-torneo'
 import { useId, useState } from 'react'
 import { Avatar } from '@/components/ui/Avatar'
 import { ChevronDown, Loader2 } from '@/components/icons'
@@ -238,7 +239,7 @@ export function FilaDeInscrito({ p, c }: { p: Player; c: ContextoDeFila }) {
         <div role="cell" style={{ display: 'flex', gap: 8 }}>
           {numeroInscrito}
           {whs && (
-            <CeldaHcpDelInscrito playerId={p.id} nombre={nombre} inscrito={p.handicap_at_registration} hcp={hcp} aIndice={aIndice} editor={c.editor} falta={falta} />
+            <CeldaHcpDelInscrito playerId={p.id} nombre={nombre} inscrito={p.handicap_at_registration} hcp={hcp} aIndice={aIndice} editor={c.editor} falta={falta} escala={aclaracionDeLaEscala(c.torneoHcp.escala.hoyos)} />
           )}
         </div>
       </div>
