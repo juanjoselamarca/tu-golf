@@ -10,6 +10,7 @@ const OWNER = '11111111-1111-4111-8111-111111111111'
 let tier: 'free' | 'pro' = 'free'
 let config: { format: string; modo: string; rounds: unknown[] } = { format: 'match_play', modo: 'neto', rounds: [] }
 const lockAndPublish = vi.fn()
+const findRecoverableTournament = vi.fn()
 
 vi.mock('@/utils/supabase/server', () => ({
   createClient: async () => ({
@@ -24,7 +25,8 @@ vi.mock('@/utils/supabase/server', () => ({
 }))
 vi.mock('@/lib/supabaseAdmin', () => ({ createAdminClient: () => ({}) }))
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: () => ({ allowed: true }), rateLimitHeaders: () => ({}) }))
-vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
+const captureError = vi.fn()
+vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => captureError(...a) }))
 vi.mock('@/lib/draft/upgrade-config', () => ({ upgradeConfig: (c: unknown) => c }))
 vi.mock('@/lib/draft/schema', () => ({ tournamentConfigSchema: { safeParse: () => ({ success: true }) } }))
 vi.mock('@/golf/tournament-config-validator', () => ({
@@ -39,7 +41,7 @@ vi.mock('@/lib/data/tournaments/publishDraft', () => ({
     ...c, rounds: c.rounds.map((r) => (r.course_id === 'cancha-manual' ? { ...r, course_id: 'cancha-varones' } : r)),
   }),
   creatingIsStale: () => false,
-  findRecoverableTournament: async () => null,
+  findRecoverableTournament: (...a: unknown[]) => findRecoverableTournament(...a),
   lockAndPublish: (...a: unknown[]) => lockAndPublish(...a),
 }))
 // `true` = la lectura del plan falla (red, timeout, RLS): getSubscription lanza.
@@ -61,6 +63,8 @@ const publicar = () =>
   POST({} as NextRequest, { params: Promise.resolve({ id: 'draft-1' }) })
 
 beforeEach(() => {
+  findRecoverableTournament.mockReset().mockResolvedValue(null)
+  captureError.mockClear()
   tier = 'free'
   planIlegible = false
   config = { format: 'match_play', modo: 'neto', rounds: [] }
@@ -131,5 +135,15 @@ describe('POST create-tournament — borrador sobre la ficha manual archivada (L
     expect(juzgadas.map((r) => r.course_id)).toEqual(['cancha-varones'])
     const publicada = lockAndPublish.mock.calls[0][2] as { rounds: Array<{ course_id: string }> }
     expect(publicada.rounds.map((r) => r.course_id)).toEqual(['cancha-varones'])
+  })
+})
+
+describe('POST create-tournament — recovering a previous attempt', () => {
+  it('a failed recovery answers 500, is reported and publishes nothing', async () => {
+    const err = new Error('tournament_members: timeout')
+    findRecoverableTournament.mockRejectedValue(err)
+    expect((await publicar()).status).toBe(500)
+    expect(captureError).toHaveBeenCalledWith(err, expect.objectContaining({ context: 'create-tournament.recover' }))
+    expect(lockAndPublish).not.toHaveBeenCalled()
   })
 })

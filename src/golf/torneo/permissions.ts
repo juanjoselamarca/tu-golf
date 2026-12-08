@@ -16,5 +16,8 @@ export const TOURNAMENT_PERMISSIONS = [
 
 export type TournamentPermission = (typeof TOURNAMENT_PERMISSIONS)[number]
 
+/** The role a draft collaborator or an invited co-organizer gets. Its permissions live in `tournament_roles`. */
+export const TOURNAMENT_ADMIN_ROLE = 'admin'
+
 /** Admins per tournament or draft, counting the owner. */
 export const MAX_TOURNAMENT_ADMINS = 4
