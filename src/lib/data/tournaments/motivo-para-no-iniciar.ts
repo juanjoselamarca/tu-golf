@@ -274,7 +274,8 @@ export function hayHandicapDelComite(format: string | null, groups: GrupoParaIni
 export function motivoHandicapDelComite(groups: GrupoParaIniciar[], hoyos: 9 | 18): string | null {
   const invalidos = conJugadores(groups).filter((g) => g.handicap_comite != null && !esHandicapDelComiteValido(g.handicap_comite, hoyos))
   if (invalidos.length === 0) return null
-  return `El hándicap del comité de ${nombresDe(invalidos)} va de 0 a ${handicapDelComiteMaximo(hoyos)}, sin decimales.`
+  const tope = handicapDelComiteMaximo(hoyos)
+  return `El hándicap del comité de ${nombresDe(invalidos)} va de 0 a ${tope}, sin decimales.`
 }
 
 /** Ningún grupo (con jugadores) tiene anotador: cada jugador anota su fila. No impide iniciar (`motivoAnotadores`). */

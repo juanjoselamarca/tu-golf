@@ -93,7 +93,8 @@ export async function guardarHandicapDelComite(
   }
   const { hoyos } = escalaDelHcpVisible(torneo)
   if (args.valor !== null && !esHandicapDelComiteValido(args.valor, hoyos)) {
-    return { ok: false, status: 400, error: `El hándicap de la pareja va de 0 a ${handicapDelComiteMaximo(hoyos)}, sin decimales.` }
+    const tope = handicapDelComiteMaximo(hoyos)
+    return { ok: false, status: 400, error: `El hándicap de la pareja va de 0 a ${tope}, sin decimales.` }
   }
   const grupo: StartGroup | undefined = grupos.find((g) => g.id === args.grupoId)
   if (!grupo) return { ok: false, status: 404, error: 'Pareja no encontrada en este torneo' }

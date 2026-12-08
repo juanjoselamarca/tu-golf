@@ -72,7 +72,8 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
     // Vacío = sin número del comité (vuelve al calculado).
     if (valor === null) return void confirmar(null)
     if (!esHandicapDelComiteValido(valor, hoyos)) {
-      setError(`Va de 0 a ${handicapDelComiteMaximo(hoyos)}, sin decimales.`)
+      const tope = handicapDelComiteMaximo(hoyos)
+      setError(`Va de 0 a ${tope}, sin decimales.`)
       setTextoFueraDeRango(true)
       return
     }
