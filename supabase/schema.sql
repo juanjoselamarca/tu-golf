@@ -2158,6 +2158,84 @@ AS $function$
       )
   ) t
 $function$;
+CREATE OR REPLACE FUNCTION public.delete_tournament(p_tournament_id uuid)
+ RETURNS uuid[]
+ LANGUAGE plpgsql
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+DECLARE
+  v_status text;
+  v_cards uuid[];
+  v_codes text[];
+  v_round_keys text[];
+  v_player_keys text[];
+  v_history uuid[];
+  v_users uuid[];
+BEGIN
+  SELECT t.status INTO v_status FROM public.tournaments t WHERE t.id = p_tournament_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RETURN '{}'::uuid[];
+  END IF;
+  IF v_status NOT IN ('draft', 'open', 'in_progress') THEN
+    RAISE EXCEPTION 'A closed tournament cannot be deleted' USING DETAIL = 'tournament_closed';
+  END IF;
+
+  -- Lock the cards before deciding which are exclusive: deleting both formats of an event at once, each delete would
+  -- still see the other's groups and the shared card would be left behind. The second one waits and then sees it alone.
+  PERFORM 1 FROM public.rondas_libres r
+  WHERE r.id IN (SELECT g.ronda_libre_id FROM public.tournament_groups g WHERE g.tournament_id = p_tournament_id)
+  ORDER BY r.id
+  FOR UPDATE;
+
+  SELECT coalesce(array_agg(DISTINCT g.ronda_libre_id), '{}') INTO v_cards
+  FROM public.tournament_groups g
+  WHERE g.tournament_id = p_tournament_id
+    AND g.ronda_libre_id IS NOT NULL
+    AND NOT EXISTS (
+      SELECT 1 FROM public.tournament_groups o
+      WHERE o.ronda_libre_id = g.ronda_libre_id AND o.tournament_id <> p_tournament_id
+    );
+
+  SELECT coalesce(array_agg(r.codigo), '{}') INTO v_codes FROM public.rondas_libres r WHERE r.id = ANY (v_cards);
+  -- History keys, kept as text: the rounds and card players are gone after the delete.
+  SELECT coalesce(array_agg(r.id::text), '{}') INTO v_round_keys FROM public.rounds r WHERE r.tournament_id = p_tournament_id;
+  SELECT coalesce(array_agg(j.id::text), '{}') INTO v_player_keys
+  FROM public.ronda_libre_jugadores j WHERE j.ronda_id = ANY (v_cards);
+
+  SELECT coalesce(array_agg(hr.id), '{}') INTO v_history
+  FROM public.historical_rounds hr
+  WHERE (hr.metadata ? 'tournament_round_id' AND hr.metadata->>'tournament_round_id' = ANY (v_round_keys))
+     OR (hr.metadata ? 'ronda_libre_jugador_id' AND hr.metadata->>'ronda_libre_jugador_id' = ANY (v_player_keys));
+
+  DELETE FROM public.plan_outcomes po
+  WHERE (po.historical_round_id = ANY (v_history) OR po.ronda_libre_id = ANY (v_cards))
+    AND (po.historical_round_id IS NULL OR po.historical_round_id = ANY (v_history))
+    AND (po.ronda_libre_id IS NULL OR po.ronda_libre_id = ANY (v_cards));
+
+  UPDATE public.taiger_sessions SET tournament_id = NULL WHERE tournament_id = p_tournament_id;
+  UPDATE public.taiger_sessions SET ronda_libre_id = NULL WHERE ronda_libre_id = ANY (v_cards);
+
+  DELETE FROM public.tournament_drafts
+  WHERE tournament_id = p_tournament_id OR pending_tournament_id = p_tournament_id;
+  DELETE FROM public.tournaments WHERE id = p_tournament_id;
+  -- After the tournament: tournament_groups.ronda_libre_id has no ON DELETE.
+  DELETE FROM public.rondas_libres WHERE id = ANY (v_cards);
+  DELETE FROM public.round_watchers WHERE ronda_codigo = ANY (v_codes);
+
+  -- Last, by key: it also takes history that a tournament round finalized while this ran has already committed (group
+  -- cards wait on the lock above). If a plan outcome hangs from such a row, its CHECK aborts the whole delete (nothing
+  -- half-deleted) and a retry takes it.
+  WITH gone AS (
+    DELETE FROM public.historical_rounds hr
+    WHERE (hr.metadata ? 'tournament_round_id' AND hr.metadata->>'tournament_round_id' = ANY (v_round_keys))
+       OR (hr.metadata ? 'ronda_libre_jugador_id' AND hr.metadata->>'ronda_libre_jugador_id' = ANY (v_player_keys))
+    RETURNING hr.user_id
+  )
+  SELECT coalesce(array_agg(DISTINCT gone.user_id), '{}') INTO v_users FROM gone;
+
+  RETURN v_users;
+END;
+$function$;
 CREATE OR REPLACE FUNCTION public.descartar_ronda_libre(p_codigo text)
  RETURNS void
  LANGUAGE plpgsql
@@ -6186,6 +6264,7 @@ revoke all on function public.copa_valores_guard() from public, anon, authentica
 revoke all on function public.course_name_canonical_ordered(text) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.course_name_canonical(text) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.course_name_tokens(text) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.delete_tournament(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.descartar_ronda_libre(text) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.editar_handicap_inscrito(uuid,numeric,numeric,boolean,numeric,jsonb,jsonb) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.editar_jugadores_skins(uuid,jsonb,jsonb) from public, anon, authenticated, service_role, postgres;
@@ -6581,6 +6660,8 @@ grant EXECUTE on function public.course_name_tokens(text) to authenticated;
 grant EXECUTE on function public.course_name_tokens(text) to postgres;
 grant EXECUTE on function public.course_name_tokens(text) to public;
 grant EXECUTE on function public.course_name_tokens(text) to service_role;
+grant EXECUTE on function public.delete_tournament(uuid) to postgres;
+grant EXECUTE on function public.delete_tournament(uuid) to service_role;
 grant EXECUTE on function public.descartar_ronda_libre(text) to authenticated;
 grant EXECUTE on function public.descartar_ronda_libre(text) to postgres;
 grant EXECUTE on function public.descartar_ronda_libre(text) to service_role;
