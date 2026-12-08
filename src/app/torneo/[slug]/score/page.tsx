@@ -73,7 +73,6 @@ export default function PlayerScoringPage() {
   // abierto y varios segundos.
   const [loadError,     setLoadError]     = useState(false)
   const [loadNonce,     setLoadNonce]     = useState(0)
-  // Modal de registro post-ronda para invitados
 
   // Guest session info (read once on mount)
   const guestId = useMemo(() => getGuestId(), [])

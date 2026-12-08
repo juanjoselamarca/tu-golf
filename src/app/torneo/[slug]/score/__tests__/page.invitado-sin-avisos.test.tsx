@@ -51,6 +51,8 @@ describe('scorer de torneo — invitado sin avisos de cuenta ni «No molestar»'
   it('al completar su tarjeta no se le ofrece crear cuenta ni se le muestra ninguna hoja', async () => {
     render(<PlayerScoringPage />)
     await waitFor(() => expect(screen.queryByText('Cargando...')).toBeNull())
+    // Ancla positiva: la tarjeta del invitado se dibujó (si no, las ausencias de abajo pasarían en vacío).
+    expect((await screen.findAllByText(/Invitado Uno/)).length).toBeGreaterThan(0)
 
     // La página ya no le pide al guardado que avise cuando el invitado completa la tarjeta.
     expect(argsGuardado).not.toHaveProperty('onInvitadoCompleto')
