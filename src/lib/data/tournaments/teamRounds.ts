@@ -17,22 +17,20 @@
 // course handicap SIN redondear de cada jugador, con la MISMA cadena que su
 // handicap individual en el torneo (`courseHandicapSinRedondearDelTorneo`).
 
+import { hcpVisibleEnLosHoyosQueSeJuegan } from '@/golf/torneo/hcp-visible-del-torneo'
 import { TEAM_FORMAT_KEYS, isTeamFormat } from '@/golf/formats'
 import {
   handicapDeEquipo,
-  handicapDeEquipoSinRedondear,
-  redondearEquipo,
   type HandicapsDeEquipo,
   type TeamHandicapConfig,
 } from '@/golf/formats/team-handicap'
 import {
   courseHandicapSinRedondearDelTorneo,
   esModoHcpWhs,
-  handicapInscrito,
   type PlayerForCourseHcp,
 } from '@/golf/core/compute-player-course-hcp'
 import type { LegacyHcpContext } from '@/golf/leaderboard/types'
-import { hoyosDeLaRonda, mitadJugada } from '@/golf/core/hoyos-jugados'
+import { mitadQueSeJuega } from '@/golf/core/hoyos-jugados'
 import type { HoyoDeSalidaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
 
 /**
@@ -111,7 +109,7 @@ export function handicapsDeEquipoDelGrupo(args: {
   const { formato, members, handicap } = args
   const { ctx, parTotal, holeCount, parDe18Hoyos, hoyoInicio } = args.contexto
   const torneo = { tees: ctx.tees, courses: ctx.course }
-  const mitad = mitadJugada(hoyosDeLaRonda(hoyoInicio, holeCount)) ?? 'front'
+  const mitad = mitadQueSeJuega(hoyoInicio, holeCount)
   const equipoEn = (par: number, hoyos: number) =>
     handicapDeEquipo(
       formato,
@@ -121,32 +119,32 @@ export function handicapsDeEquipoDelGrupo(args: {
 
   // Ronda de menos de 18: el completo se mide con el par de 18 hoyos (de 18 o
   // de 9 recorrida dos veces), no con el de la media vuelta que se juega.
+  const enLosNueve = hcpVisibleEnLosHoyosQueSeJuegan({ hole_count: holeCount, formato_juego: formato })
+  // Copa de 9 sin WHS: no hay hándicap de los 9 hoyos (sin ratings de 9), y mostrar el de 18 bajo el rótulo de 9 sería
+  // un número equivocado. Sin número: la pareja juega con el del comité (`handicapsDeEquipoDelComite`, en cualquier modo);
+  // sin él, `motivoCopaDeNueveSinWhs` no deja iniciar.
+  if (enLosNueve && !esModoHcpWhs(ctx.mode)) return { completo: null, juego: null }
   const completo = holeCount >= 18 ? equipoEn(parTotal, holeCount) : equipoEn(parDe18Hoyos, 18)
   if (completo == null) return { completo: null, juego: null }
   if (!esModoHcpWhs(ctx.mode)) return { completo, juego: null }
-  return { completo, juego: holeCount >= 18 ? completo : equipoEn(parTotal, holeCount) }
+  const juego = holeCount >= 18 ? completo : equipoEn(parTotal, holeCount)
+  // Copa de 9 hoyos del LB Open (excepción Juanjo 8-dic, `hcpVisibleEnLosHoyosQueSeJuegan`): el número que se muestra
+  // (`completo`, `ronda_equipos.handicap_equipo`) es el de los 9 que se juegan, el mismo que reparte los golpes. Así
+  // cada pantalla que muestra el de la pareja muestra lo que recibe, sin saber del torneo (lo mismo que ya hace el
+  // equipo de club: los dos números iguales).
+  if (enLosNueve) {
+    return juego == null ? { completo: null, juego: null } : { completo: juego, juego }
+  }
+  return { completo, juego }
 }
 
 /**
  * Handicaps de equipo de una pareja cuyo hándicap escribió el comité (`tournament_groups.handicap_comite`, LB Open).
  *
- * El comité escribe SIEMPRE el número de 18 hoyos, el mismo que se ve en toda la app (regla de Juanjo 12-nov: nunca
- * un HCP partido en 2). `completo` es ese número tal cual. En una ronda de menos de 18 hoyos, `juego` NO es la mitad
- * (decisión de Juanjo 02-dic): sale de la dificultad de los hoyos que se juegan, con la misma cadena WHS que el
- * hándicap calculado de esa pareja (sus tees, la mitad jugada y sus ratings de 9, `handicapsDeEquipoDelGrupo`).
- *
- * Cómo: el equipo calculado es lineal en el índice de sus jugadores (WHS 6.1: CH = índice × slope/113 + CR − par; en
- * 9 hoyos, índice/2 × slope9/113 + CR9 − par9). El número del comité se lee como un corrimiento parejo del índice de
- * los dos jugadores que lleva el equipo de 18 hoyos de su valor calculado al del comité, y ese mismo corrimiento se
- * aplica en los hoyos de la ronda. Consecuencias:
- *  - si el comité escribe el mismo número que el calculado, `juego` sale igual al calculado de la ronda salvo un golpe
- *    por redondeo (el calculado se redondea a 18 antes; aquí se parte del sin redondear). Volver al calculado desde el
- *    panel («Usar calculado») borra el número del comité y juega exactamente el calculado;
- *  - con los dos jugadores en el mismo tee los índices se cancelan: el resultado depende de ratings y par de los hoyos
- *    jugados. Con tees distintos, cada índice mueve un poco el peso de cada tee. Un jugador sin índice cuenta como 0.
- *
- * Modo raw/legacy: `juego` null, como el equipo calculado de ese modo (el motor lo parte como siempre). `null` en los
- * dos si el equipo no tiene hándicap calculable con la configuración: el inicio no arma un equipo así.
+ * - 18 hoyos: el comité escribe el número de 18 (regla de Juanjo 12-nov) y se juega tal cual.
+ * - Copa de 9 hoyos del LB Open (`hcpVisibleEnLosHoyosQueSeJuegan`, Juanjo 8-dic): el comité escribe el de los 9 que
+ *   se juegan y se juega tal cual, en cualquier modo. `completo` y `juego` son ese número.
+ * No hay otro caso: el comité solo existe en bola compartida, y toda ronda de 9 de bola compartida es copa de 9.
  */
 export function handicapsDeEquipoDelComite(args: {
   comite: number
@@ -155,37 +153,13 @@ export function handicapsDeEquipoDelComite(args: {
   handicap: TeamHandicapConfig | null | undefined
   contexto: ContextoHcpDeEquipos
 }): HandicapsDeEquipo {
-  const { comite, formato, members, handicap } = args
-  const { ctx, parTotal, holeCount, parDe18Hoyos, hoyoInicio } = args.contexto
+  const { comite, formato } = args
+  const { holeCount } = args.contexto
   if (holeCount >= 18) return { completo: comite, juego: comite }
-  if (!esModoHcpWhs(ctx.mode)) return { completo: comite, juego: null }
-  const torneo = { tees: ctx.tees, courses: ctx.course }
-  const mitad = mitadJugada(hoyosDeLaRonda(hoyoInicio, holeCount)) ?? 'front'
-  // Equipo sin redondear con el índice de cada jugador corrido en `delta` (sin índice = 0). Se baja un golpe y no se
-  // sube: subir podría topar el índice máximo (54) y aplanar la pendiente.
-  const equipoEn = (delta: number, par: number, hoyos: number) =>
-    handicapDeEquipoSinRedondear(
-      formato,
-      members.map((p) =>
-        courseHandicapSinRedondearDelTorneo(
-          ctx.mode,
-          { ...p, handicap_at_registration: handicapInscrito(p) + delta },
-          torneo,
-          ctx.courseTees,
-          par,
-          hoyos,
-          mitad,
-        ),
-      ),
-      handicap,
-    )
-  const de18 = equipoEn(0, parDe18Hoyos, 18)
-  const de18Menos1 = equipoEn(-1, parDe18Hoyos, 18)
-  const enRonda = equipoEn(0, parTotal, holeCount)
-  const enRondaMenos1 = equipoEn(-1, parTotal, holeCount)
-  if (de18 == null || de18Menos1 == null || enRonda == null || enRondaMenos1 == null) return { completo: null, juego: null }
-  const pendiente18 = de18 - de18Menos1
-  if (!(pendiente18 > 0)) return { completo: null, juego: null }
-  const juego = enRonda + ((comite - de18) * (enRonda - enRondaMenos1)) / pendiente18
-  return { completo: comite, juego: redondearEquipo(juego) }
+  // Copa de 9 hoyos del LB Open (excepción Juanjo 8-dic): el comité escribe el de los 9 que se juegan y se juega tal
+  // cual, en cualquier modo. Se muestra ese mismo número.
+  if (hcpVisibleEnLosHoyosQueSeJuegan({ hole_count: holeCount, formato_juego: formato })) return { completo: comite, juego: comite }
+  // Precondición: no se llega acá. El comité solo existe en bola compartida y toda ronda de 9 hoyos de bola compartida
+  // es una copa de 9 (arriba). Antes aquí se llevaba un número de 18 al nueve; si apareciera otro largo, no se arma.
+  return { completo: null, juego: null }
 }

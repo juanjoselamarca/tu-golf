@@ -61,10 +61,17 @@ function rango(format: string | null | undefined): { min: number; max: number } 
  * Cuántos jugadores caben como máximo en un grupo del torneo: un match es de `JUGADORES_POR_MATCH` (D10) y un equipo,
  * el máximo de su formato (el mismo rango que exige `motivoTamanoDeEquipo` al iniciar). null = sin tope (stroke play).
  * Lo usa el «Agregar jugador» de cada card del panel para no ofrecer a nadie en un grupo lleno.
+ *
+ * `tamanoDelEquipo` (`tournaments.team_config.size`): en un formato de equipos manda el tamaño que eligió el
+ * organizador si cae dentro del rango del formato (un scramble de parejas: 2, no el 4 del formato; prueba real 08-dic:
+ * la pareja «2/2» seguía ofreciendo un tercero). Sin dato o fuera de rango, el máximo del formato.
  */
-export function maxJugadoresDelGrupo(format: string | null | undefined): number | null {
+export function maxJugadoresDelGrupo(format: string | null | undefined, tamanoDelEquipo?: number | null): number | null {
   if (isMatchPlayFormat(format)) return JUGADORES_POR_MATCH
-  return rango(format)?.max ?? null
+  const r = rango(format)
+  if (!r) return null
+  const t = tamanoDelEquipo
+  return typeof t === 'number' && Number.isInteger(t) && t >= r.min && t <= r.max ? t : r.max
 }
 
 /** Lista de hasta 5 elementos para un mensaje ("A, B, C, D, E y 3 más"). */

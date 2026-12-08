@@ -138,7 +138,7 @@ describe('useFinalizeGrupo', () => {
         const { result } = montar({ torneo: { ...COPA, formato } })
         await act(async () => { await result.current.fin.finalizeRound() })
         await act(async () => { await result.current.fin.finalizeRound() })
-        expect(push).toHaveBeenCalledWith('/torneo/lb-open/en-vivo')
+        expect(push).toHaveBeenCalledWith('/torneo/lb-open/en-vivo?tarjeta=ABC')
         expect(push).not.toHaveBeenCalledWith('/ronda-libre/ABC?finished=true')
       }
     })
@@ -292,6 +292,20 @@ describe('useFinalizeGrupo', () => {
     expect(recalcularIndiceGolfers).not.toHaveBeenCalledWith(cliente, 'u3', expect.anything())
     expect(enviarPendientes).toHaveBeenCalledWith(expect.objectContaining({ p3: expect.objectContaining({ 10: 4 }) }), { reintentarRechazados: true }) // sus golpes sí se guardan
     expect(finalizarRondaLibre).toHaveBeenCalled()
+    expect(push).toHaveBeenCalledWith('/ronda-libre/ABC?finished=true')
+  })
+
+  it.each([['en_curso'], ['finalizada']])('torneo que no afecta estadísticas (`no_cuenta`, ronda %s): cierra sin error, sin índice ni coach', async (estado) => {
+    fetchEstadoRondaLibre.mockResolvedValue(estado)
+    guardarTarjetaEnHistorial.mockResolvedValue({ status: 'no_cuenta', tarjeta: {} })
+    const { result } = montar()
+    await act(async () => { await result.current.fin.finalizeRound() })
+    await act(async () => { await result.current.fin.finalizeRound() })
+    expect(guardarTarjetaEnHistorial).toHaveBeenCalledTimes(1)
+    expect(recalcularIndiceGolfers).not.toHaveBeenCalled()
+    expect(actualizarNivelDelJugador).not.toHaveBeenCalled()
+    expect(avisarAlCoachRondaNueva).not.toHaveBeenCalled()
+    expect(addToast).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }))
     expect(push).toHaveBeenCalledWith('/ronda-libre/ABC?finished=true')
   })
 

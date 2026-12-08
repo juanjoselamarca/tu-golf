@@ -39,8 +39,14 @@ const equipoDe = (m: MatchEnVivo, lado: 'a' | 'b'): LadoDeCopa => m[lado].lado ?
  * `matchInicial` (`?match=` de la URL, LB-I): quien acaba de finalizar la tarjeta de un match llega con ese match
  * abierto, a la vista y con el foco en su fila. Una sola vez: después cada toque manda. Un id que no está se ignora.
  */
-export default function CopaRyder({ copa, audiencia = 'player', cerrada = false, panelHref, matchInicial, tarjetaDelMatch }: {
+export default function CopaRyder({ copa, audiencia = 'player', cerrada = false, panelHref, matchInicial, tarjetaDelMatch, llevarAlMatch = true }: {
   copa: CopaEnVivo; audiencia?: StatusAudience; cerrada?: boolean; panelHref?: string; matchInicial?: string | null
+  /**
+   * Desplazar la página hasta el match pedido. Con un «Anotar …» arriba (el anotador que sigue con otra tarjeta del
+   * evento) va en false: el match se abre igual, pero la página no se lleva la acción principal fuera de la vista
+   * (Fable #1026 (a)).
+   */
+  llevarAlMatch?: boolean
   /** Código de la tarjeta del match pedido (`?tarjeta=`): «Ver la tarjeta» en ESE match, salida a la ronda. */
   tarjetaDelMatch?: string | null
 }) {
@@ -52,6 +58,7 @@ export default function CopaRyder({ copa, audiencia = 'player', cerrada = false,
     // El match puede aparecer recién con una respuesta del polling: se abre cuando existe, y una sola vez.
     if (!pedido || llevado.current) return
     setAbierto(pedido)
+    if (!llevarAlMatch) { llevado.current = true; return }
     // Tras pintar el match abierto: a la vista bajo la barra fija y con el foco del teclado y del lector en su fila.
     // «Llevado» recién cuando de verdad se hizo: un efecto cancelado (desmontaje, StrictMode) no se lo salta.
     const raf = requestAnimationFrame(() => {
@@ -63,7 +70,7 @@ export default function CopaRyder({ copa, audiencia = 'player', cerrada = false,
       window.scrollTo({ top: Math.max(0, fila.getBoundingClientRect().top + window.scrollY - ALTO_NAVBAR_PX - 8), behavior: quieto ? 'auto' : 'smooth' })
     })
     return () => cancelAnimationFrame(raf)
-  }, [pedido])
+  }, [pedido, llevarAlMatch])
   if (copa.matches.length === 0) {
     return <p style={{ padding: '32px 16px', textAlign: 'center', color: 'var(--text-2)', fontFamily: SANS, fontSize: '15px', margin: 0 }}>Aún no hay matches armados.</p>
   }

@@ -9,6 +9,7 @@
 // Reglas puras; los datos los arma `src/app/evento/[slug]/page.tsx`.
 
 import { botonAbierto } from './dos-formatos'
+import { tarjetaQueLeToca, tarjetasAnotablesDelEvento } from './tarjetas-anotables-del-evento'
 import { estadoDelTorneo, torneoAceptaScores, FINALIZADO_STATUSES, type EstadoDelTorneo } from '../tournament-live-status'
 
 /** Una pantalla del scorer que anota quien mira la portada (una tarjeta, o las de su salida), con su ruta. */
@@ -155,10 +156,11 @@ export function destinoDirectoDelAnotador(
   torneos: ReadonlyArray<Pick<TorneoDeLaEntrada, 'slug' | 'status'>>,
 ): string | null {
   if (pideLaPortada) return null
-  // Solo cuentan las tarjetas de un torneo que todavía acepta golpes: una tarjeta que quedó «en curso» en un torneo
-  // ya cerrado no secuestra el link para siempre (después del evento, el link muestra la portada con los resultados).
-  const anotables = tarjetas.filter(t => torneos.some(x => x.slug === t.torneoSlug && torneoAceptaScores(x.status)))
-  return anotables.length === 1 ? anotables[0].href : null
+  // La regla canónica (`tarjetasAnotablesDelEvento` + `tarjetaQueLeToca`, la misma del en vivo tras finalizar): solo
+  // cuentan las tarjetas de un torneo que todavía acepta golpes (una que quedó «en curso» en un torneo cerrado no
+  // secuestra el link), y desde el link no se mira ningún torneo (null): con dos, la portada.
+  const toca = tarjetaQueLeToca(tarjetasAnotablesDelEvento(tarjetas, torneos), null)
+  return toca.tipo === 'una' ? toca.tarjeta.href : null
 }
 
 /**

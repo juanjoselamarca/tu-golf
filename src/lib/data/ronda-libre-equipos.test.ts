@@ -38,14 +38,14 @@ describe('handicapsDeEquipoDeRondaNueva', () => {
       tee === 'azul' ? { slope: 125, courseRating: 72, par: 72 } : { slope: 113, courseRating: 73, par: 72 })
     const [h] = await handicapsDeEquipoDeRondaNueva(
       supabase,
-      { formato: 'scramble', courseId: 'c1', holes: 18, recorridos: null },
+      { formato: 'scramble', courseId: 'c1', holes: 18, hoyoInicio: 1, recorridos: null },
       [[{ indice: 8.6, tee: 'azul' }, { indice: 10.3938, tee: 'rojo' }]],
     )
     // 0,35 × 9,5132 + 0,15 × 11,3938 = 3,3296 + 1,7091 = 5,0387 → 5
     expect(h).toEqual({ completo: 5, juego: 5 })
     // Un tee, una lectura (cache por tee y escala), con el par de la ronda.
     expect(resolverCourseData).toHaveBeenCalledTimes(2)
-    expect(resolverCourseData).toHaveBeenCalledWith(supabase, 'c1', 'azul', 18, 72, null)
+    expect(resolverCourseData).toHaveBeenCalledWith(supabase, 'c1', 'azul', 18, 72, null, { hoyoInicio: 1 })
   })
 
   it('foursome: 50 % de la suma sin redondear (9,5132 + 11,3938 = 20,907 → 10,45 → 10)', async () => {
@@ -53,7 +53,7 @@ describe('handicapsDeEquipoDeRondaNueva', () => {
       tee === 'azul' ? { slope: 125, courseRating: 72, par: 72 } : { slope: 113, courseRating: 73, par: 72 })
     const [h] = await handicapsDeEquipoDeRondaNueva(
       supabase,
-      { formato: 'foursome', courseId: 'c1', holes: 18, recorridos: null },
+      { formato: 'foursome', courseId: 'c1', holes: 18, hoyoInicio: 1, recorridos: null },
       [[{ indice: 8.6, tee: 'azul' }, { indice: 10.3938, tee: 'rojo' }]],
     )
     expect(h).toEqual({ completo: 10, juego: 10 })
@@ -65,21 +65,33 @@ describe('handicapsDeEquipoDeRondaNueva', () => {
       hoyos === 9 ? { slope: 113, courseRating: 36, par: 36, is9Hole: true } : { slope: 113, courseRating: 72, par: 72 })
     const [h] = await handicapsDeEquipoDeRondaNueva(
       supabase,
-      { formato: 'scramble', courseId: 'c1', holes: 9, recorridos: null },
+      { formato: 'scramble', courseId: 'c1', holes: 9, hoyoInicio: 1, recorridos: null },
       [[{ indice: 10, tee: 'azul' }, { indice: 20, tee: 'azul' }]],
     )
     // completo: 0,35 × 10 + 0,15 × 20 = 6,5 → 7 · juego: 0,35 × 5 + 0,15 × 10 = 3,25 → 3
     expect(h).toEqual({ completo: 7, juego: 3 })
     // Mismo par que le pasa el scorer (`parYSiDeLaRonda`: el catálogo entero, 72);
     // `resolverCourseData` lo lleva a la escala de la vuelta.
-    expect(resolverCourseData).toHaveBeenCalledWith(supabase, 'c1', 'azul', 9, 72, null)
-    expect(resolverCourseData).toHaveBeenCalledWith(supabase, 'c1', 'azul', 18, 72, null)
+    expect(resolverCourseData).toHaveBeenCalledWith(supabase, 'c1', 'azul', 9, 72, null, { hoyoInicio: 1 })
+    expect(resolverCourseData).toHaveBeenCalledWith(supabase, 'c1', 'azul', 18, 72, null, { hoyoInicio: 1 })
+  })
+
+  it('9 hoyos por el 10: el de juego se mide con la vuelta (hoyoInicio 10); el completo de 18 sale del 1', async () => {
+    resolverCourseData.mockImplementation(async (_s: unknown, _c: string, _t: string, hoyos: number): Promise<CourseData> =>
+      hoyos === 9 ? { slope: 113, courseRating: 36, par: 36, is9Hole: true } : { slope: 113, courseRating: 72, par: 72 })
+    await handicapsDeEquipoDeRondaNueva(
+      supabase,
+      { formato: 'scramble', courseId: 'c1', holes: 9, hoyoInicio: 10, recorridos: null },
+      [[{ indice: 10, tee: 'azul' }, { indice: 20, tee: 'azul' }]],
+    )
+    expect(resolverCourseData).toHaveBeenCalledWith(supabase, 'c1', 'azul', 9, 72, null, { hoyoInicio: 10 })
+    expect(resolverCourseData).toHaveBeenCalledWith(supabase, 'c1', 'azul', 18, 72, null, { hoyoInicio: 1 })
   })
 
   it('sin cancha: el course handicap es el índice (la mitad en 9 hoyos), sin consultas', async () => {
     const [h] = await handicapsDeEquipoDeRondaNueva(
       supabase,
-      { formato: 'scramble', courseId: null, holes: 9, recorridos: null },
+      { formato: 'scramble', courseId: null, holes: 9, hoyoInicio: 1, recorridos: null },
       [[{ indice: 10, tee: 'azul' }, { indice: 20, tee: 'azul' }]],
     )
     expect(h).toEqual({ completo: 7, juego: 3 })
@@ -91,7 +103,7 @@ describe('handicapsDeEquipoDeRondaNueva', () => {
     resolverCourseData.mockResolvedValue({ slope: 113, courseRating: 72, par: 72 })
     const [h] = await handicapsDeEquipoDeRondaNueva(
       supabase,
-      { formato: 'scramble', courseId: 'c1', holes: 18, recorridos: null },
+      { formato: 'scramble', courseId: 'c1', holes: 18, hoyoInicio: 1, recorridos: null },
       [[{ indice: null, tee: 'azul' }, { indice: 20, tee: 'azul' }]],
     )
     // 0,35 × 0 + 0,15 × 20 = 3
@@ -102,7 +114,7 @@ describe('handicapsDeEquipoDeRondaNueva', () => {
     resolverCourseData.mockResolvedValue({ slope: 113, courseRating: 72, par: 72 })
     const res = await handicapsDeEquipoDeRondaNueva(
       supabase,
-      { formato: 'scramble', courseId: 'c1', holes: 18, recorridos: ['Norte'] },
+      { formato: 'scramble', courseId: 'c1', holes: 18, hoyoInicio: 1, recorridos: ['Norte'] },
       [
         [{ indice: 5, tee: 'azul' }, { indice: 12, tee: 'azul' }, { indice: 20, tee: 'azul' }],
         [{ indice: 0, tee: 'azul' }, { indice: 10, tee: 'azul' }, { indice: 20, tee: 'azul' }, { indice: 30, tee: 'azul' }],
@@ -116,7 +128,7 @@ describe('handicapsDeEquipoDeRondaNueva', () => {
   it('best ball: ambos null y no consulta nada', async () => {
     const res = await handicapsDeEquipoDeRondaNueva(
       supabase,
-      { formato: 'best_ball', courseId: 'c1', holes: 18, recorridos: null },
+      { formato: 'best_ball', courseId: 'c1', holes: 18, hoyoInicio: 1, recorridos: null },
       [[{ indice: 10, tee: 'azul' }, { indice: 20, tee: 'azul' }]],
     )
     expect(res).toEqual([{ completo: null, juego: null }])

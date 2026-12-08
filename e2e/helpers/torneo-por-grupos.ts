@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import { adminClient, DEFAULT_COURSE_ID, sinError, sufijo } from './ronda-fixture'
 
 /**
  * Torneos que juegan con una tarjeta de ronda libre por grupo (match play de a 2, scramble de parejas): los dos
  * formatos del LB Open. Siembra, inicio desde el panel, lectura de las tarjetas y limpieza, compartidos por los specs
- * `torneo-iniciar-match-play-scramble` y `torneo-cerrar-match-play-scramble`.
+ * `torneo-iniciar-match-play-scramble`, `torneo-cerrar-match-play-scramble`, los de salida
+ * (`torneo-salida-*`) y `torneo-copa-hoyo-dado`.
  */
 
 /** `lado`: en una copa, a cuál de los dos equipos (`lados` del torneo) pertenece: 0 o 1. */
@@ -167,4 +168,52 @@ export function erroresDePagina(page: Page): string[] {
   const errores: string[] = []
   page.on('pageerror', e => errores.push(e.message))
   return errores
+}
+
+// ── Anotar en la pantalla del anotador (score-grupo) y leer lo guardado: compartido por los specs de salida y de copa ──
+
+/** Anota `golpes` en una tarjeta (jugador o pareja) sin nada en ese hoyo: «Anotar par N» y luego «+» o «−». */
+export async function anotar(card: Locator, golpes: number, parEsperado: number) {
+  const boton = card.getByRole('button', { name: `Anotar par ${parEsperado}`, exact: true })
+  await expect(boton, `la tarjeta muestra el par ${parEsperado} de Los Leones`).toBeVisible({ timeout: 20_000 })
+  await boton.click()
+  const dif = golpes - parEsperado
+  for (let k = 0; k < Math.abs(dif); k++) await card.getByRole('button', { name: dif > 0 ? '+' : '−', exact: true }).click()
+}
+
+/** La tarjeta de un jugador dentro de la tarjeta de su match (`zona`): la que tiene los controles de anotar. */
+export function tarjetaDeJugadorDelMatch(page: Page, zona: Locator, nombre: string): Locator {
+  return zona.locator('div')
+    .filter({ has: page.getByText(nombre, { exact: true }) })
+    .filter({ has: page.getByRole('button', { name: /^Anotar par \d|^\+$/ }) }).last()
+}
+
+/** `rondas_libres.estado` de una tarjeta ('en_curso', 'finalizada'…). */
+export async function estadoDeLaRonda(rondaId: string): Promise<string | null> {
+  const r = await sinError('estado', adminClient().from('rondas_libres').select('estado').eq('id', rondaId).single()) as { estado: string }
+  return r.estado
+}
+
+/** Los golpes guardados de cada jugador de la tarjeta, por nombre y hoyo («"3": 4»; CONCEDE = -1). */
+export async function golpesGuardados(rondaId: string): Promise<Record<string, Record<string, number>>> {
+  const filas = await sinError('golpes', adminClient().from('ronda_libre_jugadores').select('nombre, scores').eq('ronda_id', rondaId)) as Array<{ nombre: string; scores: Record<string, number> | null }>
+  return Object.fromEntries(filas.map(f => [f.nombre, f.scores ?? {}]))
+}
+
+/** Lo que `/api/torneo/[slug]/live` devuelve de la copa (el subconjunto que miran los specs). */
+export interface HoyoDeMatchApi { numero: number; golpesA: number | null; golpesB: number | null; recibeA: number; recibeB: number; resultado: string; estado: number }
+export interface MatchApi {
+  grupo: string
+  estado: string
+  marcador: string
+  lider: 'a' | 'b' | null
+  jugados: number
+  a: { nombre: string; lado: 'A' | 'B' }
+  b: { nombre: string; lado: 'A' | 'B' }
+  hoyos: HoyoDeMatchApi[]
+}
+export interface CopaApi {
+  lados: Record<'A' | 'B', { nombre: string }>
+  marcador: { oficial: Record<'A' | 'B', number>; cerrados: number; enJuego: number }
+  matches: MatchApi[]
 }

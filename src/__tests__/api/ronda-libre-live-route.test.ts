@@ -79,9 +79,81 @@ describe('GET /api/ronda-libre/[codigo]/live', () => {
     const texto = await res.text()
     const json = JSON.parse(texto)
     expect(Object.keys(json).sort()).toEqual(
-      ['courseHcpCompletoMap', 'courseHcpMap', 'displayHcpMap', 'equipos', 'parMap', 'ronda', 'siMap', 'sinIndice', 'vista'],
+      ['courseHcpCompletoMap', 'courseHcpMap', 'displayHcpMap', 'equipos', 'parMap', 'ronda', 'siMap', 'sinIndice', 'torneo', 'vista'],
     )
     expect(json.ronda.codigo).toBe('ABC123')
+    // Ronda individual: no lee el torneo (solo una ronda con forma de copa de 9).
+    expect(json.torneo).toBeNull()
+    expect(consultasAnon).not.toContain('tournament_groups')
+  })
+
+  // Tarjeta de copa: sus jugadores llevan el hándicap de la inscripción (`filaDeHandicapDeTorneo`).
+  const TARJETA_DE_COPA = {
+    ...RONDA, holes: 9, hoyo_inicio: 10, formato_juego: 'scramble',
+    ronda_libre_jugadores: RONDA.ronda_libre_jugadores.map(j => ({ ...j, handicap_de_inscripcion: true })),
+  }
+
+  it('tarjeta de una copa de 9 (scramble neto a 9 hoyos): trae formato, estado y hoyos del torneo para el neto en vivo', async () => {
+    tablasAnon = {
+      rondas_libres: { data: TARJETA_DE_COPA },
+      tournament_groups: { data: [{ tournaments: { formato_juego: 'scramble', format: 'scramble', status: 'in_progress', hole_count: 9 } }] },
+    }
+    const res = await pedir()
+    expect(res.status).toBe(200)
+    const json = JSON.parse(await res.text())
+    expect(json.torneo).toEqual({ formato: 'scramble', estado: 'in_progress', hoyos: 9 })
+  })
+
+  it('ronda libre suelta con forma de copa (scramble neto de 9, sin inscripción): no consulta torneos', async () => {
+    tablasAnon = { rondas_libres: { data: { ...RONDA, holes: 9, hoyo_inicio: 10, formato_juego: 'scramble' } } }
+    const res = await pedir()
+    expect(res.status).toBe(200)
+    expect(consultasAnon).not.toContain('tournament_groups')
+    expect(JSON.parse(await res.text()).torneo).toBeNull()
+  })
+
+  it('tarjeta de copa: si la lectura del torneo falla (p. ej. 42501), 200 SIN la clave `torneo` y sin CDN; nunca 503', async () => {
+    tablasAnon = { rondas_libres: { data: { ...TARJETA_DE_COPA, id: 'r-falla-1' } }, tournament_groups: { data: null, error: { code: '42501' } } }
+    const res = await pedir()
+    expect(res.status).toBe(200)
+    const json = JSON.parse(await res.text())
+    // La clave no viaja: el visor conserva el último torneo bueno (null lo borraría y el neto saltaría).
+    expect('torneo' in json).toBe(false)
+    expect(json.ronda.codigo).toBe('ABC123')
+    // Respuesta degradada: no queda en el CDN (un visor nuevo no vería ~40 s el neto por SI).
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(res.headers.get('Vercel-CDN-Cache-Control')).toBeNull()
+    expect(captureError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'data.cargarRondaLibreEnVivo.torneo', level: 'error' }))
+  })
+
+  it('tarjeta de copa con la lectura del torneo caída: avisa UNA vez por tarjeta, no en cada poll', async () => {
+    tablasAnon = { rondas_libres: { data: { ...TARJETA_DE_COPA, id: 'r-falla-2' } }, tournament_groups: { data: null, error: { code: '42501' } } }
+    await pedir()
+    await pedir()
+    await pedir()
+    const avisos = captureError.mock.calls.filter(c => (c[1] as { context?: string })?.context === 'data.cargarRondaLibreEnVivo.torneo')
+    expect(avisos).toHaveLength(1)
+  })
+
+  it('tarjeta de copa: una lectura buena entre dos caídas vuelve a armar el aviso (la 2ª caída también avisa)', async () => {
+    const cae = { data: null, error: { code: '42501' } }
+    const lee = { data: [{ tournaments: { formato_juego: 'scramble', format: 'scramble', status: 'in_progress', hole_count: 9 } }] }
+    const avisos = () => captureError.mock.calls.filter(c => (c[1] as { context?: string })?.context === 'data.cargarRondaLibreEnVivo.torneo')
+    const tarjeta = { ...TARJETA_DE_COPA, id: 'r-falla-3' }
+
+    tablasAnon = { rondas_libres: { data: tarjeta }, tournament_groups: cae }
+    await pedir()
+    await pedir()
+    expect(avisos()).toHaveLength(1)
+
+    tablasAnon = { rondas_libres: { data: tarjeta }, tournament_groups: lee }
+    const buena = JSON.parse(await (await pedir()).text())
+    expect(buena.torneo).toEqual({ formato: 'scramble', estado: 'in_progress', hoyos: 9 })
+
+    tablasAnon = { rondas_libres: { data: tarjeta }, tournament_groups: cae }
+    await pedir()
+    await pedir()
+    expect(avisos()).toHaveLength(2)
   })
 
   it('privacidad (decisión de Juanjo): NO lee perfiles; el jugador con cuenta sin índice en la tarjeta sale sinIndice, como lo ve hoy un anónimo', async () => {

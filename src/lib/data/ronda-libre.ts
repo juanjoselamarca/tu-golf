@@ -19,6 +19,9 @@ import type { CourseHole, RondaLibre } from '@/types/ronda'
 import { conJugadoresOrdenados } from '@/lib/ronda/orden-jugadores'
 import type { Equipo, LoadRondaResult } from '@/app/ronda-libre/[codigo]/types'
 import { isTeamFormat } from '@/golf/formats'
+import { rondaConFormaDeCopa } from '@/golf/leaderboard/neto-en-vivo'
+import { esTarjetaDeInscripcionDeTorneo } from '@/golf/ronda-libre/permisos'
+import { fetchTorneoParaNetoDeLaRonda } from './tournaments/tarjetas-que-anoto'
 import { esFormatoSkins } from '@/golf/formats/skins/clave'
 import { jugadoresDeDrive, leerDrives } from '@/golf/formats/drives-scramble'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -125,7 +128,9 @@ async function leerEquiposDeRondas(
   return porRonda
 }
 
-type RondaParaHandicap = Pick<RondaLibre, 'course_id' | 'tees' | 'holes' | 'recorridos' | 'hcp_pct'> & {
+/** `hoyo_inicio` va en el Pick a propósito: una ronda de 9 por el 10 se mide con los ratings y el par de la
+ *  vuelta, así que todo select que alimente esto tiene que traerlo. */
+type RondaParaHandicap = Pick<RondaLibre, 'course_id' | 'tees' | 'holes' | 'recorridos' | 'hcp_pct' | 'hoyo_inicio'> & {
   ronda_libre_jugadores: Array<FilaIndice & { id: string; tees?: string | null }>
 }
 
@@ -188,7 +193,7 @@ export async function courseHandicapsDeRonda(
   // queries; en serie alargaban la carga en frío del scorer).
   const tees = Array.from(new Set(ronda.ronda_libre_jugadores.map(j => teeDelJugador(j, ronda))))
   const datos = await Promise.all(tees.map(tee => ronda.course_id
-    ? resolverCourseData(supabase, ronda.course_id, tee, ronda.holes, parDeLaCancha, (ronda.recorridos as string[] | null) ?? null)
+    ? resolverCourseData(supabase, ronda.course_id, tee, ronda.holes, parDeLaCancha, (ronda.recorridos as string[] | null) ?? null, { hoyoInicio: ronda.hoyo_inicio })
     : Promise.resolve(null)))
   const courseDataByTee: Record<string, CourseData | null> = Object.fromEntries(tees.map((t, i) => [t, datos[i]]))
 
@@ -261,6 +266,12 @@ export function parYSiDeLaRonda(
   const parTotal = Object.values(parMap).reduce((a, b) => a + b, 0)
   return { parMap, siMap, parTotal }
 }
+
+/**
+ * Tarjetas cuyo torneo no se pudo leer para el neto en vivo y ya se avisaron (`cargarRondaLibreEnVivo`). Una lectura
+ * buena saca la tarjeta, así que si el permiso vuelve a caer se avisa de nuevo.
+ */
+const torneosParaNetoSinLeerAvisados = new Set<string>()
 
 /**
  * Columnas de la ronda que viajan a la vista en vivo (las mismas que leía el navegador). Las usan TODOS los formatos:
@@ -391,13 +402,35 @@ export async function cargarRondaLibreEnVivo(
     // Equipos (solo modalidades por equipo). La lectura que LANZA: un error no puede pasar por "sin equipos"
     // (con [] una ronda de equipos de club se publicaba solo bruto, 200 cacheable en el CDN; revisión PR B 25-nov).
     // El catch devuelve 'error' → 503 no-store y el cliente conserva lo que tenía.
-    const equipos: Equipo[] = isTeamFormat(ronda.formato_juego)
-      ? (await fetchEquiposDeRondas(supabase, [ronda.id])).get(ronda.id) ?? []
-      : []
+    // Torneo de la tarjeta: con él la tabla de la ronda muestra el neto en vivo de la copa (`netoEnVivoDeLaTarjeta`), el
+    // mismo de la tabla del torneo. Solo se lee en una TARJETA DE TORNEO (sus jugadores llevan el hándicap de la
+    // inscripción) con la forma de una copa de 9: una ronda libre suelta no consulta torneos (null). Si la lectura
+    // falla: `undefined` («no se pudo leer», como un `parMap` vacío): la ruta omite la clave y no deja la respuesta en el
+    // CDN, y el visor conserva el último torneo bueno. Nunca un 503 por esto.
+    const formaDeCopa = rondaConFormaDeCopa({ hoyos: ronda.holes, formato: ronda.formato_juego, modo: ronda.modo_juego })
+      && esTarjetaDeInscripcionDeTorneo(ronda.ronda_libre_jugadores)
+    const [equiposPorRonda, torneo] = await Promise.all([
+      isTeamFormat(ronda.formato_juego) ? fetchEquiposDeRondas(supabase, [ronda.id]) : null,
+      formaDeCopa
+        ? fetchTorneoParaNetoDeLaRonda(supabase, ronda.id).then((t) => {
+          // Lectura buena: la tarjeta vuelve a quedar armada para avisar si el permiso cae otra vez.
+          torneosParaNetoSinLeerAvisados.delete(ronda.id)
+          return t
+        }).catch((err): undefined => {
+          // Una vez por tarjeta e instancia: cada visor la relee cada 10 s y un permiso caído no debe avisar en cada una.
+          if (!torneosParaNetoSinLeerAvisados.has(ronda.id)) {
+            torneosParaNetoSinLeerAvisados.add(ronda.id)
+            void captureError(err, { context: 'data.cargarRondaLibreEnVivo.torneo', level: 'error', meta: { codigo } })
+          }
+          return undefined
+        })
+        : null,
+    ])
+    const equipos: Equipo[] = equiposPorRonda?.get(ronda.id) ?? []
 
     return {
       status: 'ok', ronda, parMap, siMap, courseHcpMap, courseHcpCompletoMap, displayHcpMap,
-      sinIndice: [...sinIndice], equipos,
+      sinIndice: [...sinIndice], equipos, torneo,
     }
   } catch (err) {
     void captureError(err, { context: 'data.cargarRondaLibreEnVivo', level: 'warning', meta: { codigo } })

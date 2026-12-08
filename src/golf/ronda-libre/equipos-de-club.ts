@@ -69,16 +69,21 @@ export function esHandicapDeClubValido(v: unknown, holes: number): v is number {
 }
 
 /**
- * Hándicap de pareja/equipo que escribe el comité en un torneo (`tournament_groups.handicap_comite`, LB Open): SIEMPRE
- * a 18 hoyos, también si el torneo juega 9 (regla de Juanjo 12-nov y 02-dic). Entero de 0 a 36, como el CHECK de la
- * columna. A los hoyos de la ronda lo convierte `handicapsDeEquipoDelComite` (no se parte en 2).
+ * Hándicap de pareja/equipo que escribe el comité en un torneo (`tournament_groups.handicap_comite`, LB Open), en la
+ * escala del HCP visible del torneo (`escalaDelHcpVisible`, `hoyos`):
+ *  - 18 por regla general (Juanjo 12-nov y 02-dic): a los hoyos de la ronda lo convierte `handicapsDeEquipoDelComite`;
+ *  - 9 en las copas de 9 hoyos del LB Open (excepción Juanjo 8-dic): el comité escribe el de los 9 que se juegan, y
+ *    se juega tal cual.
+ * Entero de 0 al máximo de esa escala (36 o 18); el CHECK de la columna (0..36) cubre las dos.
  */
-export function esHandicapDelComiteValido(v: unknown): v is number {
-  return esHandicapDeClubValido(v, 18)
+export function esHandicapDelComiteValido(v: unknown, hoyos: 9 | 18): v is number {
+  return esHandicapDeClubValido(v, hoyos)
 }
 
-/** Tope del hándicap del comité (18 hoyos): el del CHECK de `tournament_groups.handicap_comite`. */
-export const HANDICAP_DEL_COMITE_MAXIMO = handicapDeClubMaximo(18)
+/** Tope del hándicap del comité en esa escala: 36 a 18 hoyos (el del CHECK de la columna), 18 a 9. */
+export function handicapDelComiteMaximo(hoyos: 9 | 18): number {
+  return handicapDeClubMaximo(hoyos)
+}
 
 /**
  * Lo que el campo del hándicap deja escribir: dígitos y un separador decimal (coma o punto), no más de 4

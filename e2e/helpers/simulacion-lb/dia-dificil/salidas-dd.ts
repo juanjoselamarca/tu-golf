@@ -83,6 +83,24 @@ async function finalizarMatch(p: Page, m: MatchDD, cont: { n: number }, fotoBase
 export type ResultadoSalida1 = { golpesUi: Record<number, { junior: number; senior: number }> }
 
 /** Salida 1: Tomás anota M1 (mixto) y M2 (Benja se retira tras el 3). */
+/** Corta la red, fotografía el círculo dorado + globo en claro y en oscuro (cambiando data-theme, sin recargar) y la vuelve. */
+async function fotosSinSenal(p: Page, ctx: BrowserContext, fotoBase: string) {
+  const tema = await p.evaluate(() => document.documentElement.getAttribute('data-theme'))
+  await ctx.setOffline(true)
+  try {
+    const estado = p.getByTestId('estado-del-guardado')
+    await estado.and(p.locator('[data-vista="sin_senal"]')).waitFor({ timeout: 10_000 })
+    if (!(await p.getByRole('note').isVisible())) await estado.click()
+    for (const t of ['light', 'dark'] as const) {
+      await p.evaluate((x) => document.documentElement.setAttribute('data-theme', x), t)
+      await foto(p, `${fotoBase}-sin-senal-${t === 'light' ? 'claro' : 'oscuro'}`, false)
+    }
+  } finally {
+    await p.evaluate((x) => document.documentElement.setAttribute('data-theme', x ?? 'light'), tema)
+    await ctx.setOffline(false)
+  }
+}
+
 export async function jugarSalida1(browser: Browser, b: Bitacora, ev: Evento): Promise<ResultadoSalida1> {
   const [m1, m2] = MATCHES_DD.filter((m) => m.salida === 1)
   const rol = `anotador ${m1.anotador} (salida ${m1.grupo} + ${m2.grupo})`
@@ -116,6 +134,8 @@ export async function jugarSalida1(browser: Browser, b: Bitacora, ev: Evento): P
       }
       for (const m of [m1, m2]) if (abiertos.has(m.id) && h < fin[m.id]) await anotarHoyo(p, m, h, cont)
       await foto(p, `${fotoBase}-h${h + 1}`)
+      // El ícono de guardado sin señal (v26 SinSenal): el círculo dorado y su globo, en claro y en oscuro.
+      if (h === 1) await fotosSinSenal(p, ctx, fotoBase).catch((e) => b.log(`fotos sin señal: ${String(e).slice(0, 200)}`))
       for (const m of [m1, m2]) {
         if (!abiertos.has(m.id) || h + 1 !== fin[m.id] || h + 1 === 9) continue
         await finalizarMatch(p, m, { n: 0 }, fotoBase)
@@ -137,7 +157,7 @@ export async function jugarSalida1(browser: Browser, b: Bitacora, ev: Evento): P
         paso(`doble toque en «Siguiente» desde el 1 → hoyo ${tras}`)
         if (tras !== 2) {
           b.hallazgo({ sev: 'P1', rol, que: `Dos toques rápidos en «Siguiente» desde el hoyo 1 llevaron al hoyo ${tras} (se salta un hoyo sin anotar)`, evidencia: `${fotoBase}-doble-siguiente.png`, donde: 'src/app/ronda-libre/[codigo]/score-grupo/components/PieDelScorerGrupo.tsx' })
-          while (((await hoyoActual(p)) ?? 2) > 2) await tocar(p.getByRole('button', { name: /Anterior/ }).first(), { n: 0 })
+          while (((await hoyoActual(p)) ?? 2) > 2) await tocar(p.getByRole('button', { name: /anterior/i }).first(), { n: 0 })
         }
         continue
       }

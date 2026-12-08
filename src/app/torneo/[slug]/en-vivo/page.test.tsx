@@ -12,6 +12,8 @@ import { render, screen } from '@testing-library/react'
 const estado = vi.hoisted(() => ({
   user: null as { id: string } | null,
   row: null as Record<string, unknown> | null,
+  evento: null as Record<string, unknown> | null,
+  pantallas: [] as unknown[] | Error,
 }))
 
 class Redireccion extends Error {
@@ -46,9 +48,16 @@ vi.mock('./EnVivoDesdeLive', () => ({
   default: ({ slug, matchAbierto }: { slug: string; matchAbierto?: string | null }) => <p>DESDE LIVE {slug}{matchAbierto ? ` match=${matchAbierto}` : ''}</p>,
 }))
 vi.mock('./LiveView', () => ({
-  default: ({ audiencia, conSesion, matchAbierto }: { audiencia: string; conSesion: boolean; matchAbierto?: string | null }) => (
-    <p>LIVEVIEW {audiencia} {conSesion ? 'con-sesion' : 'anonimo'}{matchAbierto ? ` match=${matchAbierto}` : ''}</p>
+  default: ({ audiencia, conSesion, matchAbierto, siguientePaso }: { audiencia: string; conSesion: boolean; matchAbierto?: string | null; siguientePaso?: { tipo: string; href: string } | null }) => (
+    <>
+      <p>LIVEVIEW {audiencia} {conSesion ? 'con-sesion' : 'anonimo'}{matchAbierto ? ` match=${matchAbierto}` : ''}</p>
+      {siguientePaso && <p>PASO {siguientePaso.tipo} {siguientePaso.href}</p>}
+    </>
   ),
+}))
+vi.mock('@/lib/data/torneos-dos-formatos', () => ({ fetchEventoDelEnVivo: vi.fn(async () => estado.evento) }))
+vi.mock('@/lib/data/tournaments/pantallas-del-anotador', () => ({
+  fetchPantallasQueAnotaEnElEvento: vi.fn(async () => { if (estado.pantallas instanceof Error) throw estado.pantallas; return estado.pantallas }),
 }))
 
 import { armarTorneoEnVivo, fetchTorneoEnVivoRow } from '@/lib/data/tournaments/en-vivo'
@@ -64,6 +73,8 @@ beforeEach(() => {
   document.body.innerHTML = ''
   estado.user = null
   estado.row = { id: 't1', slug: 'copa-verano', organizer_id: 'org-1' }
+  estado.evento = null
+  estado.pantallas = []
   accessDb = { owners: { t1: 'org-1' }, members: [{ tournament_id: 't1', user_id: 'u-admin', role: 'admin' }] }
   vi.mocked(fetchTorneoEnVivoRow).mockClear()
 })
@@ -151,5 +162,41 @@ describe('/torneo/[slug]/en-vivo — ?match= (LB-I: llegar con el match abierto 
     estado.user = { id: 'u-free' }
     await pintar('copa-verano', { match: ['g-1', 'g-2'] })
     expect(screen.getByText('LIVEVIEW player con-sesion')).toBeTruthy()
+  })
+})
+
+describe('/torneo/[slug]/en-vivo — el anotador de un evento (simulación LB Open 8-dic)', () => {
+  const EVENTO = {
+    nombre: 'LB Open', cancha: null, fecha: null, pestanas: [], slug: 'lb-open',
+    torneos: [{ id: 't1', slug: 'copa-verano', status: 'in_progress' }, { id: 't2', slug: 'lb-ph', status: 'in_progress' }],
+  }
+  const PH = { torneoSlug: 'lb-ph', grupos: ['P3', 'P4'], href: '/ronda-libre/PH3/score-grupo' }
+
+  it('tras finalizar, con otra tarjeta en curso: su siguiente tarjeta', async () => {
+    estado.user = { id: 'u-anotador' }
+    estado.evento = EVENTO
+    estado.pantallas = [PH]
+    await pintar('copa-verano', { tarjeta: 'ABC123' })
+    expect(screen.getByText('PASO anotar /ronda-libre/PH3/score-grupo')).toBeTruthy()
+  })
+
+  it('tras finalizar la última: «Volver al evento», aunque sus tarjetas no se puedan leer', async () => {
+    estado.user = { id: 'u-anotador' }
+    estado.evento = EVENTO
+    estado.pantallas = new Error('base caída')
+    await pintar('copa-verano', { tarjeta: 'ABC123' })
+    expect(screen.getByText('PASO volver /evento/lb-open')).toBeTruthy()
+    expect(captureError).toHaveBeenCalled()
+  })
+
+  it('el anónimo y el torneo suelto no consultan tarjetas ni ven el paso', async () => {
+    estado.evento = EVENTO
+    await pintar('copa-verano', { tarjeta: 'ABC123' })
+    expect(screen.queryByText(/^PASO/)).toBeNull()
+    estado.user = { id: 'u-anotador' }
+    estado.evento = null
+    document.body.innerHTML = ''
+    await pintar('copa-verano', { tarjeta: 'ABC123' })
+    expect(screen.queryByText(/^PASO/)).toBeNull()
   })
 })

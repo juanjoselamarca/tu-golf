@@ -265,7 +265,7 @@ export interface HandicapsDelScorer {
  */
 export async function resolverHandicapsDelScorer(
   supabase: SupabaseClient,
-  ronda: Pick<RondaLibre, 'course_id' | 'recorridos' | 'holes' | 'tees' | 'hcp_pct' | 'ronda_libre_jugadores'>,
+  ronda: Pick<RondaLibre, 'course_id' | 'recorridos' | 'holes' | 'hoyo_inicio' | 'tees' | 'hcp_pct' | 'ronda_libre_jugadores'>,
   finalParTotal: number,
   /** Lector de índices (contrato de `courseHandicapsDeRonda`): sin sesión, `null`. */
   leerIndices: LeerIndicesDePerfil | null,

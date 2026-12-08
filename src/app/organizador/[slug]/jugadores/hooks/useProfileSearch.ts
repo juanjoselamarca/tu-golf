@@ -18,12 +18,13 @@ export function useProfileSearch() {
   const [search, setSearch] = useState('')
   const [results, setResults] = useState<Profile[]>([])
   const [searching, setSearching] = useState(false)
+  const [failed, setFailed] = useState(false)
   const [showResults, setShowResults] = useState(false)
   const [selectedProfile, setSelectedProfile] = useState<Profile | null>(null)
 
   // Debounced search
   useEffect(() => {
-    if (!search.trim()) { setResults([]); setSearching(false); return }
+    if (!search.trim()) { setResults([]); setSearching(false); setFailed(false); return }
     setSearching(true)
     const timer = setTimeout(async () => {
       // La búsqueda por email vive en el servidor (API autenticada): el email de
@@ -32,9 +33,11 @@ export function useProfileSearch() {
         const res = await fetch(`/api/profiles/search?q=${encodeURIComponent(search)}`)
         const json = res.ok ? await res.json() : { results: [] }
         setResults((json.results as Profile[]) || [])
+        setFailed(!res.ok)
       } catch (err) {
         captureError(err, { context: 'useProfileSearch.search', meta: { query: search } })
         setResults([])
+        setFailed(true)
       } finally {
         setSearching(false)
       }
@@ -64,7 +67,7 @@ export function useProfileSearch() {
   return {
     dropdownRef,
     search, setSearch,
-    results, searching,
+    results, searching, failed,
     showResults, setShowResults,
     selectedProfile, setSelectedProfile,
     reset,

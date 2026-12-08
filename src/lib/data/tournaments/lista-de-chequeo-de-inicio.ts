@@ -89,7 +89,9 @@ export function listaDeChequeoDeInicio({
   const esEquipo = isTeamFormat(format)
 
   const items: ItemDeChequeo[] = []
-  const unidad = unidadDelGrupo(esMatch, esEquipo)
+  // «pareja» con equipos de 2, con el mismo default `?? 2` que el panel (useGroups). TODO(lectura canónica del tamaño en src/golf/torneo/, en curso): usarla acá.
+  const tamano = (teamConfig as { size?: unknown } | null | undefined)?.size
+  const unidad = unidadDelGrupo(esMatch, esEquipo, typeof tamano === 'number' ? tamano : 2)
   // «· 3 salidas» cuando los grupos ya tienen hora (`cuantasSalidas`; sin horarios no se cuentan).
   const salidas = cuantasSalidas(conJugadores.map((g) => g.tee_time ?? null))
   const resumen = [

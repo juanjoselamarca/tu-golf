@@ -1,6 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
+import { ArrowLeft } from 'lucide-react'
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 import { nombreCortoDeLaCancha } from '@/golf/courses/course-name'
 
@@ -17,8 +18,8 @@ interface GrupoScorerHeaderProps {
   estadoDeGuardado?: ReactNode
 }
 
-/** Arriba a la izquierda del scorer: sale a la ronda (desde ahí, «Volver a scorear»). */
-export const TEXTO_SALIR_DEL_SCORER = 'Salir'
+/** Nombre de la flecha de arriba a la izquierda para el lector de pantalla. */
+export const ETIQUETA_SALIR_DEL_SCORER = 'Salir del scorer'
 
 /** Header 48px del scorer de grupo (con identidad del anotador) + barra de progreso. */
 export function GrupoScorerHeader({ currentHole, modoLabel, courseName, anotadorNombre, maxThru, totalHoles, onExit, theme, estadoDeGuardado }: GrupoScorerHeaderProps) {
@@ -30,15 +31,16 @@ export function GrupoScorerHeader({ currentHole, modoLabel, courseName, anotador
         borderBottom: `1px solid ${theme.border}`,
         background: theme.headerBg,
       }}>
-        {/* «Salir» en palabras y no «←»: abajo «← Anterior» va al hoyo anterior, y con guante una flecha arriba que
-            sacaba del scorer se tocaba creyendo corregir el hoyo (revisión de navegación LB Open, 7-dic). */}
-        <button type="button" onClick={onExit} aria-label="Salir del scorer" style={{
-          background: 'none', border: 'none', cursor: 'pointer',
-          color: theme.textMuted, fontSize: '14px', fontWeight: 600, whiteSpace: 'nowrap', flexShrink: 0,
-          padding: '8px 8px 8px 0', minWidth: '44px', minHeight: '44px',
-          display: 'flex', alignItems: 'center',
+        {/* La flecha del diseño aprobado (v26 Scorer / SinSenal): salir del scorer, ícono lucide de 44 px de toque con
+            nombre («Salir del scorer»). Abajo, Anterior nunca es una ← sola: dice «← Anterior» o, con tres botones, el
+            hoyo de destino («← 8», `GrupoNavBar`), así no hay dos flechas iguales en pantalla (Fable #1026 P1-A). Adónde
+            lleva lo decide quien la monta (`useSalirDelScorer`: en una tarjeta de evento, la portada del evento). */}
+        <button type="button" onClick={onExit} aria-label={ETIQUETA_SALIR_DEL_SCORER} data-testid="scorer-salir" style={{
+          background: 'none', border: 'none', cursor: 'pointer', color: theme.textMuted, flexShrink: 0,
+          padding: 0, marginLeft: '-10px', width: '44px', height: '44px',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', touchAction: 'manipulation',
         }}>
-          {TEXTO_SALIR_DEL_SCORER}
+          <ArrowLeft size={24} strokeWidth={2} aria-hidden="true" />
         </button>
         <div style={{ textAlign: 'center', flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>

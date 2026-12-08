@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { useEffect, useRef, useState } from 'react'
 import { BrandedLoading } from '@/components/ronda/BrandedLoading'
 import { AvisoNoMolestarEnLinea } from '@/components/ronda/AvisoNoMolestar'
 import { ConfirmarFinalizarHoja } from '@/components/ronda/ConfirmarFinalizarHoja'
@@ -28,6 +28,7 @@ import { GrupoNavBar } from '../GrupoNavBar'
 import { EstadoDelGuardado, envioDeTarjeta } from '../EstadoDelGuardado'
 import { LeyendaDeGolpes } from '../copa/FilaDeJugadorDelMatch'
 import { ConexionScorerBanner } from '../ConexionScorerBanner'
+import { useSalirDelScorer } from '../../hooks/useSalirDelScorer'
 import { DETALLE_RETIRO_TORNEO } from '../RetiroEnLaTarjeta'
 import { HandicapDeEquipoSheet } from '../HandicapDeEquipoSheet'
 import { EnlaceAlEnVivoDelTorneo, TablaDelTorneoEnVivo } from '../TablaEnVivoDelScorer'
@@ -87,11 +88,13 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
   /** Qué tarjetas anota este teléfono en pantalla (null: alguna cargando): decide si la pantalla sale a su destino. */
   informarAbiertas: (lista: readonly string[] | null) => void
 }) {
-  const router = useRouter()
   const [pestana, setPestana] = useState<PestanaDeLaTimba>('tarjeta')
   // En el orden de salida (los motores se montan en el orden de llegada: `ordenDeMontaje`).
   const posicion = (c: string) => { const i = tarjetas.findIndex(t => t.codigo === c); return i < 0 ? tarjetas.length : i }
   const motores = [...enMontaje].sort((a, b) => posicion(a.codigo) - posicion(b.codigo))
+  // La flecha de salir lleva a la portada del evento (LB Open); si no es de uno, a la ronda.
+  const router = useRouter()
+  const salirA = useSalirDelScorer(ancla, motores.find(m => m.torneo?.torneoId)?.torneo?.torneoId)
   // Solo la primera carga tapa la pantalla; una tarjeta que se suma después carga en su lugar (`TarjetaDeLaSalida`).
   const yaAbrio = useRef(false)
   const cargando = !yaAbrio.current && motores.some(m => m.loading && !cerradas[m.codigo])
@@ -195,7 +198,7 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
         anotadorNombre={guia.anotadorNombre}
         maxThru={thru}
         totalHoles={guia.totalHoles}
-        onExit={() => router.push(`/ronda-libre/${ancla}`)}
+        onExit={() => router.push(salirA)}
         theme={theme}
         estadoDeGuardado={<EstadoDelGuardado tarjetas={motores.map(m => ({ ...envioDeTarjeta(m), nombre: tituloDe(m) }))} />}
       />
@@ -256,11 +259,12 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
       </div>
 
       {/* «Sin conexión» abajo, sobre la barra: al aparecer achica el panel por abajo y no mueve los + / −. */}
-      <ConexionScorerBanner conexion={conProblema.conexion} pendienteDeEnvio={motores.some(m => m.pendienteDeEnvio)} codigo={conProblema.codigo} sesionPerdida={motores.some(m => m.sesionPerdida)} />
+      <ConexionScorerBanner conexion={conProblema.conexion} codigo={conProblema.codigo} sesionPerdida={motores.some(m => m.sesionPerdida)} />
 
       {/* En el Leaderboard no hay hoyo que anotar: sin barra Anterior / Siguiente. */}
       {pestana !== 'juego' && <GrupoNavBar
         currentHoleIdx={guia.currentHoleIdx}
+        hoyoAnterior={guia.ordenHoyos[guia.currentHoleIdx - 1]}
         isLastHole={guia.isLastHole}
         canFinalize={false}
         finalizing={abiertos.some(m => m.cerrando)}

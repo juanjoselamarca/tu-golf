@@ -315,6 +315,13 @@ describe('POST /api/ronda-libre/create — validación de entrada', () => {
     expect(escrituras('rondas_libres')).toHaveLength(0)
   })
 
+  it('una ronda de 9 sale del 1 o del 10: otra salida (p. ej. el 5) es 400 con un mensaje claro', async () => {
+    const res = await POST(req(payload({ holes: 9, hoyo_inicio: 5 })))
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe('Una ronda de 9 hoyos sale del hoyo 1 (ida) o del 10 (vuelta).')
+    expect(escrituras('rondas_libres')).toHaveLength(0)
+  })
+
   it('las reglas de la UI corren también en el servidor (match play = 2 jugadores)', async () => {
     const res = await POST(req(payload({ formato_juego: 'match_play', equipos: undefined })))
     expect(res.status).toBe(400)

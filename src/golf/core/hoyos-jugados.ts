@@ -90,6 +90,22 @@ export function mitadJugada(hoyos: readonly number[]): MitadDeLaCancha | null {
 }
 
 /**
+ * FUENTE ÚNICA de «qué mitad de la cancha mide una ronda», dado su hoyo de salida y cuántos hoyos tiene: la vuelta si
+ * es de 9 hoyos y los 9 son del 10 al 18; la ida en cualquier otro caso (18 hoyos, o 9 que cruzan de mitad, p. ej. una
+ * salida en el 5). Ratings de 9 y par de 9 se toman SIEMPRE de esta misma mitad (`primerHoyoDeLaMitad`): si se
+ * eligieran por separado, una salida en el 5 medía con el rating de la ida y el par de los hoyos 5-13.
+ */
+export function mitadQueSeJuega(hoyoInicio: number | null | undefined, holes: number): MitadDeLaCancha {
+  if (holes > 9) return 'front'
+  return mitadJugada(hoyosDeLaRonda(hoyoInicio, 9)) ?? 'front'
+}
+
+/** Primer hoyo de una mitad de la cancha: 1 la ida, 10 la vuelta. */
+export function primerHoyoDeLaMitad(mitad: MitadDeLaCancha): 1 | 10 {
+  return mitad === 'back' ? 10 : 1
+}
+
+/**
  * ¿La tarjeta está completa o es exactamente la ida o la vuelta? Es lo que entra al
  * historial cuando el cierre del torneo cierra una ronda que el jugador no finalizó.
  */

@@ -129,6 +129,7 @@ export default function NuevaRondaLibrePage() {
     courseId: form.courseId,
     parTotal: setup.details?.par_total ?? null,
     holes: forma.holes,
+    hoyoInicio: forma.hoyoInicio,
     recorridos: setup.recorridosElegidos,
     teesEnJuego: jugadores.map(j => j.tees),
   })

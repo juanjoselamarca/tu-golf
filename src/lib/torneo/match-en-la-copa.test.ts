@@ -60,8 +60,9 @@ describe('Finalizar la tarjeta de un torneo que no es copa (Padre-Hijo, UX LB P1
   const padreHijo = { slug: 'lb-padre-hijo', grupoId: 'g-7', formato: 'scramble' }
   it('va al en vivo del torneo (no al «Resultado final» de su sola pareja)', async () => {
     const { resultadoAlCerrarLaTarjeta, destinoDeLaTarjetaDeTorneo } = await import('./match-en-la-copa')
-    expect(resultadoAlCerrarLaTarjeta('ABC', padreHijo)).toBe('/torneo/lb-padre-hijo/en-vivo')
-    expect(destinoDeLaTarjetaDeTorneo(padreHijo, 'ABC')).toBe('/torneo/lb-padre-hijo/en-vivo')
+    expect(resultadoAlCerrarLaTarjeta('ABC', padreHijo)).toBe('/torneo/lb-padre-hijo/en-vivo?tarjeta=ABC')
+    expect(destinoDeLaTarjetaDeTorneo(padreHijo, 'ABC')).toBe('/torneo/lb-padre-hijo/en-vivo?tarjeta=ABC')
+    expect(destinoDeLaTarjetaDeTorneo(padreHijo)).toBe('/torneo/lb-padre-hijo/en-vivo')
   })
   it('la copa sigue abriendo su match: el mismo destino, con el match', async () => {
     const { destinoDeLaTarjetaDeTorneo } = await import('./match-en-la-copa')

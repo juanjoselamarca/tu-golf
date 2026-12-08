@@ -373,4 +373,17 @@ describe('maxJugadoresDelGrupo (tope del «Agregar jugador» del panel)', () => 
     expect(maxJugadoresDelGrupo('stroke_play')).toBeNull()
     expect(maxJugadoresDelGrupo(null)).toBeNull()
   })
+
+  it('equipos: manda el tamaño del torneo (team_config.size) si cae en el rango del formato (bug 08-dic: pareja 2/2 ofrecía un tercero)', () => {
+    expect(maxJugadoresDelGrupo('scramble', 2)).toBe(2)
+    expect(maxJugadoresDelGrupo('scramble', 3)).toBe(3)
+    expect(maxJugadoresDelGrupo('best_ball', 2)).toBe(2)
+    // Fuera de rango, no entero o sin dato: el máximo del formato (no se inventa un tope).
+    expect(maxJugadoresDelGrupo('scramble', 9)).toBe(4)
+    expect(maxJugadoresDelGrupo('scramble', 2.5)).toBe(4)
+    expect(maxJugadoresDelGrupo('scramble', null)).toBe(4)
+    // Match play y stroke play no miran el tamaño de equipo.
+    expect(maxJugadoresDelGrupo('match_play', 4)).toBe(2)
+    expect(maxJugadoresDelGrupo('stroke_play', 2)).toBeNull()
+  })
 })
