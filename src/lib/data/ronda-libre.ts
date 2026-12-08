@@ -126,6 +126,8 @@ async function leerEquiposDeRondas(
 }
 
 type RondaParaHandicap = Pick<RondaLibre, 'course_id' | 'tees' | 'holes' | 'recorridos' | 'hcp_pct'> & {
+  /** Obligatorio a propósito: una ronda de 9 por el 10 se mide con los ratings y el par de la vuelta. */
+  hoyo_inicio: number | null | undefined
   ronda_libre_jugadores: Array<FilaIndice & { id: string; tees?: string | null }>
 }
 
@@ -188,7 +190,7 @@ export async function courseHandicapsDeRonda(
   // queries; en serie alargaban la carga en frío del scorer).
   const tees = Array.from(new Set(ronda.ronda_libre_jugadores.map(j => teeDelJugador(j, ronda))))
   const datos = await Promise.all(tees.map(tee => ronda.course_id
-    ? resolverCourseData(supabase, ronda.course_id, tee, ronda.holes, parDeLaCancha, (ronda.recorridos as string[] | null) ?? null)
+    ? resolverCourseData(supabase, ronda.course_id, tee, ronda.holes, parDeLaCancha, (ronda.recorridos as string[] | null) ?? null, { hoyoInicio: ronda.hoyo_inicio })
     : Promise.resolve(null)))
   const courseDataByTee: Record<string, CourseData | null> = Object.fromEntries(tees.map((t, i) => [t, datos[i]]))
 

@@ -11,7 +11,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { lanzarSiLecturaFallo, type ErrorDePostgrest } from '@/lib/red/lectura-fallida'
 import { ratingEsCreible } from '@/golf/courses/rating-coherente'
-import type { MitadDeLaCancha } from '@/golf/core/hoyos-jugados'
+import { hoyosDeLaRonda, mitadJugada, type MitadDeLaCancha } from '@/golf/core/hoyos-jugados'
 import { courseHandicap9hSinRedondear, courseHandicap18hSinRedondear, redondearHandicapWHS } from '@/golf/core/stroke-index'
 import {
   PAR_FALLBACK,
@@ -282,6 +282,8 @@ async function resolveNineHolePar(
   courseId: string,
   parTotal: number | undefined,
   siFalla: SiFallaLaLectura = () => {},
+  /** Hoyo de salida: 10 = el par de la vuelta (10-18), no el de la ida. */
+  hoyoInicio = 1,
 ): Promise<number> {
   // Si el caller ya pasó un par de 9 hoyos, es correcto: respetarlo.
   if (parTotal != null && !esEscalaDe18Hoyos(parTotal)) return parTotal
@@ -293,7 +295,7 @@ async function resolveNineHolePar(
     .order('numero')
   siFalla(error, 'los hoyos de la cancha')
   if (data && data.length > 0) {
-    const par9 = parDeLosHoyosJugados(data as Array<{ numero: number; par: number | null }>, 9)
+    const par9 = parDeLosHoyosJugados(data as Array<{ numero: number; par: number | null }>, 9, hoyoInicio)
     if (par9 > 0) return par9
   }
   // Sin datos de hoyos: mitad del par-18 si lo tenemos (aprox. simétrica), si no 36.
@@ -493,6 +495,12 @@ export interface OpcionesCourseData {
    * confundir «no pude leer» con «no existe»: el skins neto, que con plata en juego no aproxima el CH.
    */
   lanzarSiFalla?: boolean
+  /**
+   * Hoyo de salida de la ronda (`hoyo_inicio`; default 1). En una ronda de 9 por el 10 se juega la VUELTA: rating y
+   * slope `back_*` del tee y el par de los hoyos 10-18. Antes se medía siempre con los de la ida, así que una ronda de
+   * 9 por el 10 puntuaba con la dificultad de los otros 9 hoyos.
+   */
+  hoyoInicio?: number | null
 }
 
 /**
@@ -512,6 +520,9 @@ export async function resolverCourseData(
 ): Promise<CourseData | null> {
   if (!courseId) return null
   const siFalla: SiFallaLaLectura = opciones.lanzarSiFalla ? lanzarSiLecturaFallo : () => {}
+  // Qué nueve se juega en una ronda de 9 (la misma cadena que el scorer: `hoyosDeLaRonda` → `mitadJugada`).
+  const hoyoInicio = opciones.hoyoInicio ?? 1
+  const mitad: MitadDeLaCancha = (holes <= 9 ? mitadJugada(hoyosDeLaRonda(hoyoInicio, 9)) : null) ?? 'front'
 
   // 0. Multi-recorrido: si hay loops seleccionados, combinar ratings de los
   //    child courses correspondientes (ej: Brisas 27h = parent + 3 children).
@@ -642,7 +653,7 @@ export async function resolverCourseData(
       .maybeSingle(),
     supabase
       .from('course_tees')
-      .select('rating, slope, front_course_rating, front_slope_rating')
+      .select('rating, slope, front_course_rating, front_slope_rating, back_course_rating, back_slope_rating')
       .eq('course_id', courseId)
       .ilike('nombre', `${teeNorm}%`)
       .limit(1)
@@ -667,8 +678,8 @@ export async function resolverCourseData(
       // jugador recibía ~2× los golpes — mismo criterio que el fallback courses (abajo).
       // La escala del `rating` de 18h sale del par propio de la cancha; sin la
       // fila de courses se asume 18h — comportamiento previo.
-      const { slope, courseRating } = ratingsDe9DelTee(teeData as TeeRatings, parDeLaCancha ?? 72)
-      const par = await resolveNineHolePar(supabase, courseId, parTotal, siFalla)
+      const { slope, courseRating } = ratingsDe9DelTee(teeData as TeeRatings, parDeLaCancha ?? 72, mitad)
+      const par = await resolveNineHolePar(supabase, courseId, parTotal, siFalla, hoyoInicio)
       if (ratingEsCreible({ courseRating, par, holes: 9 })) {
         return { slope, courseRating, par, is9Hole: true }
       }
@@ -712,7 +723,7 @@ export async function resolverCourseData(
         // Acá sí tenemos el par PROPIO de la cancha en la mano: esa es la señal
         // de escala, y tiene prioridad sobre el `parTotal` de la ronda.
         courseRating: courseRatingEnEscalaDe9(course.course_rating, parDeLaCancha ?? parTotal ?? 72),
-        par: await resolveNineHolePar(supabase, courseId, parTotal ?? parDeLaCancha ?? undefined, siFalla),
+        par: await resolveNineHolePar(supabase, courseId, parTotal ?? parDeLaCancha ?? undefined, siFalla, hoyoInicio),
         is9Hole: true,
       }
     }
