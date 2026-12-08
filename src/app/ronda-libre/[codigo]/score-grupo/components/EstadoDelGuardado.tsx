@@ -214,7 +214,7 @@ export function EstadoDelGuardado({ tarjetas }: { tarjetas: readonly EnvioDeTarj
           }}
         >
           {/* En aviso (v26 SinSenal): nube blanca sobre círculo dorado SÓLIDO, se ve al sol. --aviso-solido / --on-aviso-solido:
-              3,8:1 el ícono sobre el círculo; el círculo, 3,6:1 sobre el fondo claro y 5,1:1 sobre el oscuro (WCAG 1.4.11). */}
+              3,76:1 el ícono sobre el círculo; el círculo sobre --bg-surface, 3,77:1 en claro y ~4,5:1 en oscuro (WCAG 1.4.11). */}
           <span data-testid="estado-del-guardado-circulo" style={{
             width: '36px', height: '36px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center',
             ...(AVISOS.has(vista) ? { background: 'var(--aviso-solido)', color: 'var(--on-aviso-solido)' } : {}),

@@ -66,6 +66,7 @@ Definida en `src/app/globals.css` como CSS custom properties. NO inventar colore
 | `--par` | `#6B7280` | Par. Neutro, sin borde. |
 | `--bogey` | `#C4992A` | Bogey (+1). Mismo gold que brand. |
 | `--double` | `#DC2626` | Doble bogey+ (+2+). Rojo. |
+| `--aviso-solido` / `--on-aviso-solido` | `var(--brand-hover)` (`#A67D1E`) / `#ffffff`, iguales en los dos temas | Círculo sólido del ícono de guardado del scorer cuando hay un aviso (sin señal, sin enviar, golpes en el teléfono; v26 SinSenal), con el ícono blanco encima. Ícono 3,76:1 sobre el círculo; círculo sobre `--bg-surface` 3,77:1 en claro y ~4,5:1 en oscuro (≥3:1, WCAG 1.4.11). Solo para íconos: nunca como fondo de texto (no llega a 4,5:1). |
 | `--copa-a` / `--copa-b` | `#1D4E89` / `#A1450F` (oscuro `#2F6DB5` / `#B8561A`) | Lados de una copa por equipos (Ryder del LB Open): Junior azul, Senior naranja. Relleno con texto `--copa-sobre-lado` (blanco); `--copa-*-texto` para nombres y estados sobre la superficie; `--copa-*-tinte` para la fila del lado que gana. Solo la copa: los duelos sueltos siguen en verde/rojo (`COLOR_DEL_LADO`). |
 
 **Fuente única de color+forma por resultado:** `getScoreIndicator(gross, par)` y `GARMIN_COLORS` en `src/components/ScoreSymbol.tsx`. Lo consumen Scorecard, HoleBar y MiniScorecardGrid. Los CSS vars de arriba son un espejo (no una segunda fuente): si divergen, gana ScoreSymbol.
