@@ -51,6 +51,20 @@ describe('getTournamentAccess', () => {
     await expect(getTournamentAccess(svc, T, 'owner')).rejects.toBeInstanceOf(TournamentAccessReadError)
     await expect(getTournamentAccess(svc, T, 'max')).rejects.toBeInstanceOf(TournamentAccessReadError)
   })
+
+  it('before the members migration the owner keeps every permission and nobody else gets any', async () => {
+    const svc = fakeAccessDb({ owners, rpcMissing: true, members: [{ tournament_id: 't1', user_id: 'max', role: 'admin' }] })
+    const owner = await getTournamentAccess(svc, T, 'owner')
+    expect(owner.role).toBe('owner')
+    expect(ALL_PERMISSIONS.every((p) => owner.can(p))).toBe(true)
+    expect((await getTournamentAccess(svc, T, 'max')).can('tournament.view')).toBe(false)
+    expect((await getTournamentAccess(svc, { id: 'gone' }, 'owner')).can('tournament.view')).toBe(false)
+  })
+
+  it('before the members migration a failed owner read still throws', async () => {
+    const svc = fakeAccessDb({ owners, rpcMissing: true, error: { message: 'down' } })
+    await expect(getTournamentAccess(svc, T, 'owner')).rejects.toBeInstanceOf(TournamentAccessReadError)
+  })
 })
 
 describe('fetchMemberTournamentIds', () => {

@@ -8,6 +8,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { TournamentPermission } from '@/golf/torneo/permissions'
 import { captureError } from '@/lib/error-tracking'
 import { esTablaAusente } from '@/lib/data/pg-errors'
+import { esFuncionInexistente } from '@/lib/data/funcion-inexistente'
 
 export interface TournamentAccess {
   role: string | null
@@ -24,6 +25,7 @@ export class TournamentAccessReadError extends Error {
 export const ACCESS_UNAVAILABLE_MESSAGE = 'No se pudo verificar tu acceso al torneo. Intenta de nuevo.'
 
 const NO_ACCESS: TournamentAccess = { role: null, can: () => false }
+const OWNER_ACCESS: TournamentAccess = { role: 'owner', can: () => true }
 
 export async function getTournamentAccess(
   svc: SupabaseClient,
@@ -32,11 +34,19 @@ export async function getTournamentAccess(
 ): Promise<TournamentAccess> {
   if (!userId) return NO_ACCESS
   const { data, error } = await svc.rpc('tournament_access_of', { p_tournament_id: tournament.id, p_user_id: userId })
+  if (esFuncionInexistente(error)) return ownerOnlyAccessBeforeMembers(svc, tournament.id, userId)
   if (error) throw new TournamentAccessReadError('tournament_access_of', error)
   const row = ((data ?? []) as { role: string; permissions: string[] | null }[])[0]
   if (!row) return NO_ACCESS
   const granted = new Set(row.permissions ?? [])
   return { role: row.role, can: (permission) => granted.has(permission) }
+}
+
+/** Until the members migration is applied the function does not exist: the owner has every permission, nobody else any. */
+async function ownerOnlyAccessBeforeMembers(svc: SupabaseClient, tournamentId: string, userId: string) {
+  const { data, error } = await svc.from('tournaments').select('organizer_id').eq('id', tournamentId).maybeSingle()
+  if (error) throw new TournamentAccessReadError('tournaments.organizer_id', error)
+  return (data as { organizer_id: string | null } | null)?.organizer_id === userId ? OWNER_ACCESS : NO_ACCESS
 }
 
 /** Tournaments where the user is a member (not owner). None while the table does not exist yet. */

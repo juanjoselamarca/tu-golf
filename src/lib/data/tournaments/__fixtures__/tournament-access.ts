@@ -12,6 +12,8 @@ export interface FakeAccessDb {
   members?: { tournament_id: string; user_id: string; role: string }[]
   roles?: Record<string, string[]>
   error?: { message: string } | null
+  /** `tournament_access_of` not deployed yet (PGRST202): access falls back to `tournaments.organizer_id`. */
+  rpcMissing?: boolean
 }
 
 export function fakeAccessDb(db: FakeAccessDb): SupabaseClient {
@@ -19,6 +21,7 @@ export function fakeAccessDb(db: FakeAccessDb): SupabaseClient {
   const members = db.members ?? []
   const rpc = async (fn: string, args: { p_tournament_id: string; p_user_id: string }) => {
     if (fn !== 'tournament_access_of') throw new Error(`unexpected rpc ${fn}`)
+    if (db.rpcMissing) return { data: null, error: { code: 'PGRST202', message: 'function not found' } }
     if (db.error) return { data: null, error: db.error }
     const role =
       db.owners?.[args.p_tournament_id] === args.p_user_id
@@ -27,6 +30,19 @@ export function fakeAccessDb(db: FakeAccessDb): SupabaseClient {
     return { data: role ? [{ role, permissions: roles[role] ?? [] }] : [], error: null }
   }
   const from = (table: string) => {
+    if (table === 'tournaments') {
+      let id: string | undefined
+      const chain = {
+        select: () => chain,
+        eq: (_column: string, value: string) => {
+          id = value
+          return chain
+        },
+        maybeSingle: async () =>
+          db.error ? { data: null, error: db.error } : { data: id && id in (db.owners ?? {}) ? { organizer_id: db.owners![id] } : null, error: null },
+      }
+      return chain
+    }
     if (table !== 'tournament_members') throw new Error(`unexpected table ${table}`)
     let userId: string | undefined
     const chain = {
