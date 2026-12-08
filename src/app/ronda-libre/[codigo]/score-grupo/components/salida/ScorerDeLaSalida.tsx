@@ -92,7 +92,7 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
   // En el orden de salida (los motores se montan en el orden de llegada: `ordenDeMontaje`).
   const posicion = (c: string) => { const i = tarjetas.findIndex(t => t.codigo === c); return i < 0 ? tarjetas.length : i }
   const motores = [...enMontaje].sort((a, b) => posicion(a.codigo) - posicion(b.codigo))
-  // La ✕ lleva a la portada del evento (LB Open); si no es de uno, a la ronda.
+  // La flecha de salir lleva a la portada del evento (LB Open); si no es de uno, a la ronda.
   const router = useRouter()
   const salirA = useSalirDelScorer(ancla, motores.find(m => m.torneo?.torneoId)?.torneo?.torneoId)
   // Solo la primera carga tapa la pantalla; una tarjeta que se suma después carga en su lugar (`TarjetaDeLaSalida`).

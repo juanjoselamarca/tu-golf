@@ -70,7 +70,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
     terminar, finalizeRound, confirmFinalize, setConfirmFinalize, confirmarTerminar, setConfirmarTerminar,
     descarteCerrado, showDiscardConfirm, setShowDiscardConfirm, discarding, discardRound,
   } = motor
-  // La ✕ lleva a la portada del evento (LB Open); si no es de uno, a la ronda.
+  // La flecha de salir lleva a la portada del evento (LB Open); si no es de uno, a la ronda.
   const router = useRouter()
   const salirA = useSalirDelScorer(codigo, torneo?.torneoId)
 

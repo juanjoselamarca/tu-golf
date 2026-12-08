@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { X } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 import { nombreCortoDeLaCancha } from '@/golf/courses/course-name'
 
@@ -18,7 +18,7 @@ interface GrupoScorerHeaderProps {
   estadoDeGuardado?: ReactNode
 }
 
-/** Nombre de la ✕ de arriba a la izquierda para el lector de pantalla. */
+/** Nombre de la flecha de arriba a la izquierda para el lector de pantalla. */
 export const ETIQUETA_SALIR_DEL_SCORER = 'Salir del scorer'
 
 /** Header 48px del scorer de grupo (con identidad del anotador) + barra de progreso. */
@@ -31,15 +31,15 @@ export function GrupoScorerHeader({ currentHole, modoLabel, courseName, anotador
         borderBottom: `1px solid ${theme.border}`,
         background: theme.headerBg,
       }}>
-        {/* Una ✕ y no «←»: abajo «← Anterior» va al hoyo anterior, y con guante una flecha arriba que sacaba del scorer
-            se tocaba creyendo corregir el hoyo (revisión de navegación LB Open, 7-dic). La ✕ dice «cerrar» sin
-            confundirse con «atrás»; 44 px de toque. Adónde lleva lo decide quien la monta (`useSalirDelScorer`). */}
+        {/* La flecha del diseño aprobado (v26 Scorer / SinSenal), ícono lucide de 44 px de toque con nombre; abajo
+            «← Anterior» lleva texto, así que no se confunden. Adónde lleva lo decide quien la monta
+            (`useSalirDelScorer`: en una tarjeta de evento, la portada del evento). */}
         <button type="button" onClick={onExit} aria-label={ETIQUETA_SALIR_DEL_SCORER} data-testid="scorer-salir" style={{
           background: 'none', border: 'none', cursor: 'pointer', color: theme.textMuted, flexShrink: 0,
           padding: 0, marginLeft: '-10px', width: '44px', height: '44px',
           display: 'flex', alignItems: 'center', justifyContent: 'center', touchAction: 'manipulation',
         }}>
-          <X size={24} strokeWidth={2} aria-hidden="true" />
+          <ArrowLeft size={24} strokeWidth={2} aria-hidden="true" />
         </button>
         <div style={{ textAlign: 'center', flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>

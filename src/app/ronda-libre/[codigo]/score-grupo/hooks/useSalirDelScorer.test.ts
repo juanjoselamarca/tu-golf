@@ -7,7 +7,7 @@ vi.mock('@/lib/data/torneos-dos-formatos', () => ({ fetchSlugDelEventoDelTorneo:
 
 import { destinoDeLaSalidaDelScorer, useSalirDelScorer } from './useSalirDelScorer'
 
-describe('la ✕ del scorer (simulación LB Open 8-dic)', () => {
+describe('la flecha de salir del scorer (simulación LB Open 8-dic)', () => {
   beforeEach(() => { leer.slug.mockReset() })
 
   it('tarjeta de un evento: a la portada del evento, sin que la portada lo devuelva a esta tarjeta', () => {
@@ -25,7 +25,7 @@ describe('la ✕ del scorer (simulación LB Open 8-dic)', () => {
     await waitFor(() => expect(result.current).toBe('/evento/lb-open?portada=1'))
   })
 
-  it('sin señal (la lectura falla) o sin torneo: la ✕ igual sale, a la ronda', async () => {
+  it('sin señal (la lectura falla) o sin torneo: la flecha igual sale, a la ronda', async () => {
     leer.slug.mockRejectedValue(new Error('sin red'))
     const { result } = renderHook(() => useSalirDelScorer('ABC', 't-ryder'))
     await waitFor(() => expect(leer.slug).toHaveBeenCalled())
