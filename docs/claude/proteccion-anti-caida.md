@@ -35,7 +35,8 @@ difumina esa franja y se come la parte de arriba del Navbar (WebKit bugs 317153 
 08-dic-2026). Con `default`, la app instalada pinta la barra de estado con el color de fondo de la página (no con
 `theme-color`), lo toma al abrir y no lo actualiza al cambiar de tema en vivo. Por eso el fondo del menú de arriba
 (`navBg` en `src/components/nav/nav-theme.ts`) es `PAGE_BG`, el mismo `--bg` de `globals.css`: con otro color se ve
-flotando bajo la barra. Lo cuidan dos canarios en `src/__tests__/canary-stability.test.ts`.
+flotando bajo la barra. Por lo mismo, las pantallas sin ese menú (login, registro, scorers, `/planes`, coach) parten
+con `--bg` y siguen el tema. Lo cuidan tres canarios en `src/__tests__/canary-stability.test.ts`.
 
 ### Pre-push hook automático
 
