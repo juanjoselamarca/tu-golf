@@ -68,7 +68,8 @@ describe('armarSalidas', () => {
 
   it('junta los matches que salen a la misma hora, en orden, con su estado y bajada', () => {
     const salidas = armarSalidas({
-      tarjetas: [tarjeta('1', S1), tarjeta('2', S1), tarjeta('3', S2), tarjeta('4', S2)],
+      // Los matches 1 y 2 están «cerrado» en la copa: su tarjeta ya se finalizó.
+      tarjetas: [tarjeta('1', S1, { cerrada: true }), tarjeta('2', S1, { cerrada: true }), tarjeta('3', S2), tarjeta('4', S2)],
       actividad: { ahora: AHORA, tarjetas: [act('1', 8, 30), act('2', 9, 30), act('3', 6, 25), act('4', 6, 22)] },
       copa, liveLeido: true, equipos: [], envios: [],
     })
@@ -81,11 +82,22 @@ describe('armarSalidas', () => {
     expect(salidas[1].estadoDeTarjeta).toEqual({ 3: { tipo: 'sin_anotar', tras: 6, minutos: 25 }, 4: { tipo: 'sin_anotar', tras: 6, minutos: 22 } })
   })
 
-  it('un match decidido antes del final (4&3) no deja la salida «Sin anotar»', () => {
+  it('un match decidido antes del final (4&3) sin finalizar: «Falta finalizar», nunca «Sin anotar» ni «Terminada»', () => {
+    // Simulación LB Open 08-dic: la torre decía «Terminada · Junior 4&3» con la copa 0–0 (el punto cuenta al cerrar).
     const [s] = armarSalidas({
       tarjetas: [tarjeta('1', S1)],
       actividad: { ahora: AHORA, tarjetas: [act('1', 6, 45)] },
       copa: { ...copa, matches: [match('1', { estado: 'por_cerrar', marcador: '4&3' })] }, liveLeido: true, equipos: [], envios: [],
+    })
+    expect(s.estado.tipo).toBe('falta_finalizar')
+    expect(s.estadoDeTarjeta['1']).toEqual({ tipo: 'falta_finalizar' })
+  })
+
+  it('el mismo 4&3 con la tarjeta finalizada: «Terminada»', () => {
+    const [s] = armarSalidas({
+      tarjetas: [tarjeta('1', S1, { cerrada: true })],
+      actividad: { ahora: AHORA, tarjetas: [act('1', 6, 45)] },
+      copa: { ...copa, matches: [match('1', { estado: 'cerrado', marcador: '4&3' })] }, liveLeido: true, equipos: [], envios: [],
     })
     expect(s.estado.tipo).toBe('terminada')
   })

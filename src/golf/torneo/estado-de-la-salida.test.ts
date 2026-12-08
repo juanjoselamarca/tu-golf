@@ -8,9 +8,9 @@ const MIN = 60_000
 const AHORA = Date.UTC(2026, 11, 10, 14, 0)
 const hace = (min: number) => AHORA - min * MIN
 const abierta = (hoyosJugados: number, ultimaMin: number | null, salidaMin: number | null = null) => ({
-  terminada: false, hoyosJugados, ultimaAnotacionMs: ultimaMin == null ? null : hace(ultimaMin), salidaMs: salidaMin == null ? null : hace(salidaMin),
+  terminada: false, cerrada: false, hoyosJugados, ultimaAnotacionMs: ultimaMin == null ? null : hace(ultimaMin), salidaMs: salidaMin == null ? null : hace(salidaMin),
 })
-const deTarjetas = (ts: Array<ReturnType<typeof abierta> | { terminada: true; hoyosJugados: number; ultimaAnotacionMs: number | null; salidaMs: null }>) =>
+const deTarjetas = (ts: Array<ReturnType<typeof abierta> | { terminada: true; cerrada: boolean; hoyosJugados: number; ultimaAnotacionMs: number | null; salidaMs: null }>) =>
   estadoDeLaSalida(ts.map((t) => estadoDeLaTarjeta(t, AHORA)))
 
 describe('tarjetaTerminada', () => {
@@ -26,8 +26,16 @@ describe('tarjetaTerminada', () => {
 })
 
 describe('estadoDeLaTarjeta', () => {
-  it('terminada: terminada aunque lleve horas sin anotar', () => {
-    expect(estadoDeLaTarjeta({ terminada: true, hoyosJugados: 6, ultimaAnotacionMs: hace(90), salidaMs: hace(200) }, AHORA)).toEqual({ tipo: 'terminada' })
+  it('terminada y cerrada: terminada aunque lleve horas sin anotar', () => {
+    expect(estadoDeLaTarjeta({ terminada: true, cerrada: true, hoyosJugados: 6, ultimaAnotacionMs: hace(90), salidaMs: hace(200) }, AHORA)).toEqual({ tipo: 'terminada' })
+  })
+  it('jugada entera o match decidido pero sin cerrar: «Falta finalizar» (el punto todavía no cuenta), nunca «Terminada» ni «Sin anotar»', () => {
+    const t = { terminada: true, cerrada: false, hoyosJugados: 15, ultimaAnotacionMs: hace(90), salidaMs: hace(200) }
+    expect(estadoDeLaTarjeta(t, AHORA)).toEqual({ tipo: 'falta_finalizar' })
+    // Con `tarjetaTerminada`: un 4&3 sin cerrar falta finalizarlo; cerrado, terminado.
+    const terminada = tarjetaTerminada({ cerrada: false, hoyosJugados: 15, totalHoyos: 18, matchDecidido: true })
+    expect(estadoDeLaTarjeta({ ...t, terminada }, AHORA)).toEqual({ tipo: 'falta_finalizar' })
+    expect(estadoDeLaTarjeta({ ...t, terminada: true, cerrada: true }, AHORA)).toEqual({ tipo: 'terminada' })
   })
   it(`con hoyos: justo en ${MINUTOS_SIN_ANOTAR} min sin un hoyo nuevo, sin anotar; un minuto antes, en curso`, () => {
     expect(estadoDeLaTarjeta(abierta(4, MINUTOS_SIN_ANOTAR), AHORA)).toEqual({ tipo: 'sin_anotar', tras: 4, minutos: MINUTOS_SIN_ANOTAR })
@@ -58,7 +66,7 @@ describe('estadoDeLaTarjeta', () => {
     expect(estadoDeLaTarjeta(abierta(3, null, 200), AHORA)).toEqual({ tipo: 'en_curso', tras: 3 })
   })
   it('una hora del futuro (relojes) no da minutos negativos', () => {
-    expect(estadoDeLaTarjeta({ terminada: false, hoyosJugados: 2, ultimaAnotacionMs: AHORA + 5 * MIN, salidaMs: null }, AHORA)).toEqual({ tipo: 'en_curso', tras: 2 })
+    expect(estadoDeLaTarjeta({ terminada: false, cerrada: false, hoyosJugados: 2, ultimaAnotacionMs: AHORA + 5 * MIN, salidaMs: null }, AHORA)).toEqual({ tipo: 'en_curso', tras: 2 })
   })
 })
 
@@ -67,7 +75,7 @@ describe('estadoDeLaSalida', () => {
     expect(estadoDeLaSalida([])).toEqual({ tipo: 'sin_partir', minutos: null })
   })
   it('todas terminadas: terminada', () => {
-    expect(deTarjetas([{ terminada: true, hoyosJugados: 6, ultimaAnotacionMs: hace(90), salidaMs: null }])).toEqual({ tipo: 'terminada' })
+    expect(deTarjetas([{ terminada: true, cerrada: true, hoyosJugados: 6, ultimaAnotacionMs: hace(90), salidaMs: null }])).toEqual({ tipo: 'terminada' })
   })
   it('manda la tarjeta MÁS ATRASADA: un anotador activo no tapa a uno caído en la misma salida', () => {
     expect(deTarjetas([abierta(4, 40), abierta(4, 2)])).toEqual({ tipo: 'sin_anotar', tras: 4, minutos: 40 })
@@ -80,7 +88,14 @@ describe('estadoDeLaSalida', () => {
     expect(deTarjetas([abierta(6, 1), abierta(5, 3)])).toEqual({ tipo: 'en_curso', tras: 5 })
   })
   it('una tarjeta terminada (4&3 hace rato) no dispara la alerta de la otra que sigue anotando', () => {
-    expect(deTarjetas([{ terminada: true, hoyosJugados: 6, ultimaAnotacionMs: hace(50), salidaMs: null }, abierta(8, 2)])).toEqual({ tipo: 'en_curso', tras: 8 })
+    expect(deTarjetas([{ terminada: true, cerrada: true, hoyosJugados: 6, ultimaAnotacionMs: hace(50), salidaMs: null }, abierta(8, 2)])).toEqual({ tipo: 'en_curso', tras: 8 })
+  })
+  it('una sin finalizar: «Falta finalizar» sobre «tras N» y «Terminada»; una alerta con reloj manda sobre ella', () => {
+    const sinCerrar = { terminada: true as const, cerrada: false, hoyosJugados: 15, ultimaAnotacionMs: hace(30), salidaMs: null }
+    const cerrada = { ...sinCerrar, cerrada: true }
+    expect(deTarjetas([cerrada, sinCerrar])).toEqual({ tipo: 'falta_finalizar' })
+    expect(deTarjetas([sinCerrar, abierta(8, 2)])).toEqual({ tipo: 'falta_finalizar' })
+    expect(deTarjetas([sinCerrar, abierta(8, 40)])).toEqual({ tipo: 'sin_anotar', tras: 8, minutos: 40 })
   })
   it('una en curso y otra sin partir dentro del margen: «tras N» (sin alerta)', () => {
     expect(deTarjetas([abierta(2, 1, 15), abierta(0, null, 15)])).toEqual({ tipo: 'en_curso', tras: 2 })
@@ -94,6 +109,7 @@ describe('enAlerta y sinAlerta', () => {
     [{ tipo: 'sin_partir', minutos: null }, false, { tipo: 'sin_partir', minutos: null }],
     [{ tipo: 'en_curso', tras: 3 }, false, { tipo: 'en_curso', tras: 3 }],
     [{ tipo: 'terminada' }, false, { tipo: 'terminada' }],
+    [{ tipo: 'falta_finalizar' }, false, { tipo: 'falta_finalizar' }],
   ]
   it.each(casos)('%j', (e, alerta, neutro) => {
     expect(enAlerta(e)).toBe(alerta)
@@ -104,6 +120,7 @@ describe('enAlerta y sinAlerta', () => {
 describe('textoDelEstadoDeLaSalida', () => {
   it('los estados', () => {
     expect(textoDelEstadoDeLaSalida({ tipo: 'terminada' })).toBe('Terminada')
+    expect(textoDelEstadoDeLaSalida({ tipo: 'falta_finalizar' })).toBe('Falta finalizar')
     expect(textoDelEstadoDeLaSalida({ tipo: 'sin_partir', minutos: null })).toBe('Sin partir')
     expect(textoDelEstadoDeLaSalida({ tipo: 'sin_partir', minutos: 40 })).toBe('Sin partir · 40 min')
     expect(textoDelEstadoDeLaSalida({ tipo: 'en_curso', tras: 6 })).toBe('tras 6')
