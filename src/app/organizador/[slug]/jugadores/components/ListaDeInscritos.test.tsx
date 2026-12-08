@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Pestaña Inscritos v26: una fila por inscrito con su tee, su índice y su HCP (reemplaza PlayersTable y
 // TeesAssignmentSection). Casos portados de ambos más los nuevos (HCP, conteo por lado, «Falta índice o HCP»).
+import { ESCALA_DE_18 } from '@/golf/torneo/hcp-visible-del-torneo'
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { ListaDeInscritos } from './ListaDeInscritos'
@@ -15,7 +16,7 @@ const TEES: CourseTeeRow[] = [
   { id: 'azul', nombre: 'Azul', rating: 72.4, slope: 131, yardaje_total: 6600, genero: 'M' },
   { id: 'rojo', nombre: 'Rojo', rating: 69.8, slope: 115, yardaje_total: 5240, genero: 'M' },
 ]
-const TORNEO = { tees: 'Azul', courses: { par_total: 72, slope_rating: 125, course_rating: 71 } }
+const TORNEO = { tees: 'Azul', courses: { par_total: 72, slope_rating: 125, course_rating: 71 }, escala: ESCALA_DE_18 }
 
 const jugador = (over: Partial<Player> = {}): Player => ({
   id: 'p1', player_name: 'Ana', handicap_at_registration: 20.4, status: 'approved', profiles: null, categories: null,
@@ -227,5 +228,25 @@ describe('ListaDeInscritos — select «Grupo» de la fila', () => {
       // Un Junior pendiente no juega: no le quita el lugar a Ana.
       ['Match 4', false],
     ])
+  })
+})
+
+describe('ListaDeInscritos — rótulo «9 hoyos» del HCP (copa de 9)', () => {
+  const COPA_DE_9 = { ...TORNEO, escala: { hoyos: 9 as const, hoyoInicio: 1 as const } }
+
+  it('WHS: la columna HCP dice que va en los 9 hoyos que se juegan', () => {
+    pintar({ over: { torneoHcp: COPA_DE_9 } })
+    expect(screen.getByText('9 hoyos')).toBeTruthy()
+  })
+
+  it('raw: no hay HCP de los 9 hoyos, así que no se rotula «9 hoyos»', () => {
+    pintar({ over: { torneoHcp: COPA_DE_9, hcpCalcMode: 'raw' } })
+    expect(screen.queryByText('9 hoyos')).toBeNull()
+    expect(screen.queryByText(/9 hoyos/)).toBeNull()
+  })
+
+  it('a 18 hoyos no hay aclaración', () => {
+    pintar()
+    expect(screen.queryByText(/9 hoyos/)).toBeNull()
   })
 })

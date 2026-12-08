@@ -203,4 +203,17 @@ describe('SharedBallTeamCard — resultado en la cabecera de la salida (UX LB Op
     pintarSalida('gross')
     expect(screen.getByTestId('resultado-de-la-pareja').textContent).toBe('Gross+9')
   })
+  it('padre e hijo con el mismo nombre de pila: van completos y la línea baja a dos (no esconde lo que los distingue)', () => {
+    const ph = { ...equipo, jugadorNombres: ['Juan José Lamarca Ruiz', 'Juan José Lamarca Pérez'] }
+    render(
+      <SharedBallTeamCard
+        equipo={ph} formatoJuego="scramble" modoJuego="neto" currentHole={9} par={4} cabecera="salida"
+        totales={totalesBolaCompartida('scramble', ph, hoyosDeBolaCompartida(ordenHoyos, parMap, holeDataMap))}
+        foursomeInvertido={false} onToggleInvertido={() => {}} onChange={() => {}} theme={SCORER_THEME}
+      />,
+    )
+    const linea = screen.getByText('Juan José Lamarca Ruiz · Juan José Lamarca Pérez')
+    expect(linea.style.whiteSpace).not.toBe('nowrap')
+    expect(linea.style.webkitLineClamp).toBe('2')
+  })
 })

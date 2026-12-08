@@ -191,3 +191,15 @@ describe('invariante: motivoParaNoIniciar === null ⇔ ningún ítem bloquea', (
     }
   }
 })
+
+describe('resumen con equipos de 2', () => {
+  it('dice «parejas», como el panel (el tamaño viene de team_config)', () => {
+    const l = listaDeChequeoDeInicio({
+      format: 'scramble', teamConfig: { size: 2 },
+      players: ['a', 'b', 'c', 'd'].map((id) => jugador(id)),
+      groups: [grupo('Lamarca', ['a', 'b']), grupo('Soto', ['c', 'd'])],
+    } as never)
+    expect(l.resumen).toBe('4 jugadores · 2 parejas')
+  })
+})
+

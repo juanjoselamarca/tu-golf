@@ -18,6 +18,8 @@ import { useTournamentLifecycle } from './hooks/useTournamentLifecycle'
 import { TournamentInvitationCard } from './components/TournamentInvitationCard'
 import { TorneoDosFormatosCard } from './components/TorneoDosFormatosCard'
 import { useTorneoDosFormatos } from './hooks/useTorneoDosFormatos'
+import { TournamentMembersCard } from './components/TournamentMembersCard'
+import { useTournamentMembers } from './hooks/useTournamentMembers'
 import type { InscribirMode } from './components/InscribirPlayerForm'
 import { AgregarJugadorSheet, BotonAgregarJugador } from './components/AgregarJugadorSheet'
 import { useLoteDelAlta } from './hooks/useLoteDelAlta'
@@ -45,6 +47,9 @@ import { EnlaceDelPanel, PasoSinContenido } from './components/PiezasDelPaso'
 import { RevisarEIniciarSheet } from './components/RevisarEIniciarSheet'
 import { errorDeLecturaDeInicio, TEXTO_TEES_SIN_LEER, useHojaDeInicio } from './hooks/useHojaDeInicio'
 import { useAnotadorDeGrupos } from './hooks/useAnotadorDeGrupos'
+import { etiquetaDelHandicap, useArmadoRapido } from './hooks/useArmadoRapido'
+import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
+import { candidatosAlCambio } from './hooks/cambioDeJugadores'
 import { useHoyosDelTorneo } from './hooks/useHoyosDelTorneo'
 import { ResumenDelTorneo } from './components/ResumenDelTorneo'
 import { SelectorDeHoyos } from './components/SelectorDeHoyos'
@@ -52,6 +57,7 @@ import { TarjetaDelOtroFormato } from './components/TarjetaDelOtroFormato'
 import { TorreDeControl } from './components/TorreDeControl'
 import { SelectorDeEquipoDelAlta } from './components/SelectorDeEquipoDelAlta'
 import { ladoDeLaCategoria, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
+import { escalaDelHcpVisible } from '@/golf/torneo/hcp-visible-del-torneo'
 
 import type { Tournament, Category, Player } from './types'
 import { isTeamFormat } from './types'
@@ -91,6 +97,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   // Recién creado desde «Evento de dos formatos» sin alcanzar a unirse: la tarjeta lo avisa con la unión lista.
   const unionPendiente = unionPendienteDeLaUrl(useSearchParams())
   const dosFormatos = useTorneoDosFormatos(tournament.slug, tournamentStatus)
+  const members = useTournamentMembers(tournament.slug)
   const hoyos = useHoyosDelTorneo(tournament, tournamentStatus)
   // Ya unidos (el pedido que pareció fallar sí llegó): la marca sale de la URL para que un «Desvincular» o una recarga
   // posterior no avise «No se alcanzó a unir…» en falso.
@@ -211,8 +218,9 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
     },
     onConflicto: () => { void fetchPlayers() },
   })
-  // El HCP (a 18, con su tee) se calcula con la misma cadena del motor: tee global y cancha del torneo.
-  const torneoHcp = { tees: tournament.tees ?? null, courses: tournament.courses ?? null }
+  // El HCP (con su tee) se calcula con la misma cadena del motor: tee global y cancha del torneo, en la escala visible
+  // del torneo (`escalaDelHcpVisible`: 18, o los 9 que se juegan en una copa del LB Open).
+  const torneoHcp = { tees: tournament.tees ?? null, courses: tournament.courses ?? null, escala: escalaDelHcpVisible(tournament) }
   const alta = useIndiceOHcpDelAlta({
     whs: esModoHcpWhs(tournament.hcp_calc_mode),
     inscrito: {
@@ -226,7 +234,8 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   const lados = ladosDeLaCopa(categories)
   // Copa por equipos: lo que se valida por equipo (el match es uno de cada lado) usa estos lados; fuera de ella, null.
   const ladosDeCopa = esCopa ? lados : null
-  const capacidadDelGrupo = maxJugadoresDelGrupo(resolveFormatoJuego(tournament))
+  // El tope de cada grupo: en equipos, el tamaño del torneo (`team_config.size`), no el máximo del formato.
+  const capacidadDelGrupo = maxJugadoresDelGrupo(resolveFormatoJuego(tournament), tournament.team_config?.size ?? null)
   const inscritoPorId = new Map(players.map((p) => [p.id, p]))
   const onTee = async (playerId: string, teeId: string | null) => {
     try {
@@ -246,8 +255,32 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   })
 
   const anotadorDeGrupos = useAnotadorDeGrupos({
-    groups, players, organizerId: tournament.organizer_id, activo: torneoSinEmpezar(tournamentStatus) && !gruposFijos, fetchGroups,
+    tournamentId: tournament.id, groups, players, organizerId: tournament.organizer_id, activo: torneoSinEmpezar(tournamentStatus) && !gruposFijos, fetchGroups,
+    // Uno por salida solo en copa y equipos/bola compartida; en stroke play individual cada grupo elige el suyo.
+    porSalida: ladosDeCopa != null || teamFormat || isSharedBallFormat(resolveFormatoJuego(tournament)),
   })
+
+  // Atajos del armado (08-dic): «Armar matches» de la copa, parejas de a dos toques, horarios + anotador por salida y
+  // cambiar a un jugador por otro. Solo mientras los grupos se rearman.
+  const rearmable = tournamentStatus !== 'closed' && !notaGruposFijos
+  const armado = useArmadoRapido({
+    tournament, players, lados: ladosDeCopa, gruposFijos: !rearmable, fetchGroups, onHandicapBorrado: handicapDeParejas.releer,
+    horario: { inicio: teeStartTime, intervalo: teeInterval, porSalida: gruposPorSalida },
+  })
+  const enAlgunGrupo = new Set(groups.flatMap((g) => g.players.map((gp) => gp.player_id)))
+  const libresAprobados = players.filter((p) => inscritoAprobado(p.status) && !enAlgunGrupo.has(p.id))
+  const libresConEquipo = ladosDeCopa ? libresAprobados.filter((p) => ladoDeLaCategoria(p.category_id, ladosDeCopa) != null).length : 0
+  const armaParejas = teamFormat && teamSize === 2
+  const atajosDelArmado = rearmable && (ladosDeCopa || armaParejas) ? {
+    copa: ladosDeCopa ? { libres: libresConEquipo, sinEquipo: libresAprobados.length - libresConEquipo, onArmar: () => void armado.armarMatches() } : null,
+    parejas: armaParejas ? {
+      sinPareja: libresAprobados
+        .map((p) => ({ id: p.id, nombre: nombreDelInscrito(p), etiqueta: etiquetaDelHandicap(p, tournament.hcp_calc_mode) }))
+        .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
+      onArmar: armado.armarPareja,
+    } : null,
+    ocupado: armado.ocupado,
+  } : null
 
   const hojaDeInicio = useHojaDeInicio({
     tournament, players, groups, gruposCargados, courseTees: tees.courseTees, teesCargados: tees.cargados, categorias: categories,
@@ -283,6 +316,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
               <TorneoDosFormatosCard dos={dosFormatos} tournamentName={tournament.name} unionPendiente={unionPendiente} />
             )}
             <CupoSection slug={tournament.slug} initialMax={tournament.max_players ?? null} approvedCount={aprobadosCount} />
+            <TournamentMembersCard members={members} />
           </>
         )}
 
@@ -337,10 +371,18 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
               teeInterval={teeInterval}
               setTeeInterval={setTeeInterval}
               generatingTees={generatingTees}
-              onGenerateTeeTimes={handleGenerateTeeTimes}
+              onGenerateTeeTimes={async () => {
+                await handleGenerateTeeTimes()
+                if (anotadorDeGrupos) await anotadorDeGrupos.emparejarSalidas()
+              }}
               gruposPorSalida={gruposPorSalida}
               setGruposPorSalida={setGruposPorSalida}
-              onSetTeeTime={handleSetTeeTime}
+              onSetTeeTime={async (id, hhmm) => {
+                const ok = await handleSetTeeTime(id, hhmm)
+                // Uno por salida: si el match cambió de salida, cada salida queda con un anotador que juegue en ella.
+                if (ok && anotadorDeGrupos) await anotadorDeGrupos.emparejarSalidas()
+                return ok
+              }}
               onRenameGroup={handleRenameGroup}
               anotador={anotadorDeGrupos}
               esMatchPlay={isMatchPlayFormat(resolveFormatoJuego(tournament))}
@@ -355,6 +397,14 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
                   ? { ...handicapDeParejas, editable: parejasActivas }
                   : null
               }
+              armado={atajosDelArmado}
+              organizerId={tournament.organizer_id ?? null}
+              ponerHorarios={atajosDelArmado ? { onPoner: () => void armado.completarSalidas(), poniendo: armado.ocupado === 'salidas' } : null}
+              cambio={rearmable && (ladosDeCopa || armaParejas) ? {
+                candidatos: (id) => candidatosAlCambio(id, groups, players, ladosDeCopa),
+                onCambiar: armado.cambiar,
+                guardando: armado.ocupado === 'cambio',
+              } : null}
               asignacion={
                 tournamentStatus !== 'closed' && !notaGruposFijos
                   ? {

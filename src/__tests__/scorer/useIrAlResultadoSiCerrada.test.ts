@@ -49,7 +49,7 @@ describe('useIrAlResultadoSiCerrada', () => {
     await waitFor(() => expect(push).toHaveBeenCalledWith('/torneo/lb-open/en-vivo?match=g-3&tarjeta=ABC'))
     push.mockClear()
     renderHook(() => useIrAlResultadoSiCerrada({ rondaCerrada: true, finalizing: false, codigo: 'ABC', torneo: { ...copa, formato: 'scramble' }, ronda: RONDA, userId: 'u1' }))
-    await waitFor(() => expect(push).toHaveBeenCalledWith('/torneo/lb-open/en-vivo'))
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/torneo/lb-open/en-vivo?tarjeta=ABC'))
   })
 
   it('torneo que no es copa (Padre-Hijo) cerrado por otro con la tarjeta propia por guardar: a la ronda terminada, no al en vivo (Fable #1000 P1-2)', async () => {

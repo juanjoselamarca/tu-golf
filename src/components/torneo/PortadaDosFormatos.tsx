@@ -196,7 +196,7 @@ export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION, salidas 
   })
   const aviso = quien.sinLecturaDeTarjetas
     ? null
-    : avisoAlQueVinoAAnotar(quien.vinoAAnotar === true, quien.userId, quien.tarjetas, torneos.map(t => ({ nombre: nombreEnElEvento(t.torneo.name, evento.nombre, t.torneo.lados), entrada: t.entrada })))
+    : avisoAlQueVinoAAnotar(quien.vinoAAnotar === true, quien.userId, quien.tarjetas, torneos.map(t => ({ nombre: nombreEnElEvento(t.torneo.name, evento.nombre, t.torneo.lados), slug: t.torneo.slug, status: t.torneo.status, entrada: t.entrada })))
 
   return (
     <main style={{ minHeight: '100dvh', background: 'var(--bg)', color: 'var(--text)' }}>

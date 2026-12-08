@@ -6,6 +6,7 @@ import {
   deleteGroup,
   setGroupTeeTime,
   setGroupsAnotador,
+  limpiarHandicapDelComite,
   assignPlayerToGroup,
   teeTimeDesdeHoraLocal,
 } from './groups'
@@ -114,6 +115,30 @@ describe('setGroupsAnotador', () => {
     expect(mockFrom).not.toHaveBeenCalled()
     montar([])
     await expect(setGroupsAnotador(mockSupabase, ['g1'], null)).rejects.toThrow('No se guardó el anotador.')
+  })
+})
+
+describe('limpiarHandicapDelComite', () => {
+  const montar = (filas: Array<{ id: string }>) => {
+    const select = vi.fn().mockResolvedValue({ data: filas, error: null })
+    const is = vi.fn().mockReturnValue({ select })
+    const inn = vi.fn().mockReturnValue({ is })
+    const update = vi.fn().mockReturnValue({ in: inn })
+    mockFrom.mockReturnValue({ update })
+    return { update, inn, is }
+  }
+
+  it('pone handicap_comite en null en esos grupos, solo antes del inicio', async () => {
+    const { update, inn, is } = montar([{ id: 'g1' }])
+    await limpiarHandicapDelComite(mockSupabase, ['g1'])
+    expect(update).toHaveBeenCalledWith({ handicap_comite: null })
+    expect(inn).toHaveBeenCalledWith('id', ['g1'])
+    expect(is).toHaveBeenCalledWith('ronda_libre_id', null)
+  })
+
+  it('si RLS o un grupo iniciado dejan filas sin tocar, no lo da por borrado', async () => {
+    montar([{ id: 'g1' }])
+    await expect(limpiarHandicapDelComite(mockSupabase, ['g1', 'g2'])).rejects.toThrow('No se borró el HCP de pareja.')
   })
 })
 

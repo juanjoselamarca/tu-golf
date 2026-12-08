@@ -4,8 +4,8 @@
 // cada uno: un anónimo solo la recibe con los dos torneos públicos (si no, 404 como la ficha en borrador); el
 // organizador la ve siempre, con el botón del borrador deshabilitado.
 // Entrada única por link (LB Open 10-dic): con sesión se busca si quien la abre anota una tarjeta de alguno de los dos
-// torneos (`fetchTarjetasQueAnoto`: la regla `anotaLaRonda`, solo sus propias tarjetas), un botón por pantalla del
-// scorer (`pantallasDeLasTarjetas`). Un anónimo no consulta nada
+// torneos (`fetchPantallasQueAnotaEnElEvento`: la regla `anotaLaRonda`, solo sus propias tarjetas), un botón por pantalla
+// del scorer. Un anónimo no consulta nada
 // de quién anota.
 
 import { cache } from 'react'
@@ -13,13 +13,12 @@ import type { Metadata } from 'next'
 import { notFound, redirect } from 'next/navigation'
 import { createClient } from '@/utils/supabase/server'
 import { fetchPortadaPorSlug, fetchPrimerasSalidas } from '@/lib/data/torneos-dos-formatos'
-import { fetchTarjetasQueAnoto, rutaDeLaTarjeta } from '@/lib/data/tournaments/tarjetas-que-anoto'
+import { fetchPantallasQueAnotaEnElEvento } from '@/lib/data/tournaments/pantallas-del-anotador'
 import { captureError } from '@/lib/error-tracking'
 import { viewerCanOrFalse } from '@/lib/data/tournaments/viewer-access'
-import { pantallasDeLasTarjetas } from '@/lib/torneo/pantalla-de-la-salida'
 import { esFalloTransitorioDeAuth } from '@/lib/auth/fallo-transitorio-auth'
 import {
-  destinoDirectoDelAnotador, PARAMETRO_VER_PORTADA, PARAMETRO_VINO_A_ANOTAR, type TarjetaQueAnotaEnElEvento,
+  destinoDirectoDelAnotador, PARAMETRO_VER_PORTADA, PARAMETRO_VINO_A_ANOTAR,
 } from '@/golf/torneo/entrada-del-evento'
 import { PortadaDosFormatos, type QuienMira } from '@/components/torneo/PortadaDosFormatos'
 import { nombreEnElEvento } from '@/golf/torneo/dos-formatos'
@@ -93,19 +92,12 @@ async function quienMira(...torneos: Array<{ id: string; slug: string }>): Promi
     return { userId: null, tarjetas: [], sinLecturaDeTarjetas: true }
   }
   if (!user) return { userId: null, tarjetas: [], sinLecturaDeTarjetas: false }
-  const slugs = torneos.map(t => t.slug)
   // Never rejects: a failed access read hides the panel button and is reported.
   const paneles = Promise.all(torneos.map(t => viewerCanOrFalse(t, user.id, 'tournament.view', 'evento.portada.acceso')))
     .then(abre => torneos.filter((_, i) => abre[i]).map(t => t.id))
   try {
-    const leidas = await fetchTarjetasQueAnoto(supabase, user.id, { torneoIds: torneos.map(t => t.id) })
     // Un botón por pantalla del scorer: las tarjetas de una salida que se anotan juntas van en uno («Anotar Match 3 y 4»).
-    const tarjetas: TarjetaQueAnotaEnElEvento[] = pantallasDeLasTarjetas(leidas.filter(t => t.torneo && slugs.includes(t.torneo.slug)))
-      .map(pantalla => ({
-        torneoSlug: pantalla[0].torneo!.slug,
-        grupos: pantalla.map(t => t.torneo!.grupo),
-        href: rutaDeLaTarjeta(pantalla[0].codigo),
-      }))
+    const tarjetas = await fetchPantallasQueAnotaEnElEvento(supabase, user.id, torneos)
     return { userId: user.id, tarjetas, sinLecturaDeTarjetas: false, email: user.email ?? null, paneles: await paneles }
   } catch (error) {
     void captureError(error, { context: 'evento.portada.tarjetas_que_anoto', userId: user.id })

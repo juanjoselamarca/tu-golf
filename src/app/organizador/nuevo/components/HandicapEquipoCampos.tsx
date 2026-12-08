@@ -38,8 +38,9 @@ export function OpcionHandicap({
         value={modo}
         checked={seleccionado}
         onChange={() => onElegir(modo)}
-        // Indicador propio: el radio nativo no sigue el tema (en oscuro queda un
-        // disco blanco) porque la app no declara color-scheme.
+        // Indicador propio con los colores de la marca: el radio nativo se pinta con
+        // los del sistema. (El tono claro/oscuro de controles nativos sale del token
+        // `--color-scheme` de globals.css, que se aplica por control, no a toda la app.)
         style={{
           appearance: 'none', WebkitAppearance: 'none', margin: '3px 0 0', flexShrink: 0,
           width: 18, height: 18, borderRadius: '50%', boxSizing: 'border-box', cursor: 'pointer',

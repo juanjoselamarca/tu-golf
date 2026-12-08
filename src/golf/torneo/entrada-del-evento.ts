@@ -9,6 +9,7 @@
 // Reglas puras; los datos los arma `src/app/evento/[slug]/page.tsx`.
 
 import { botonAbierto } from './dos-formatos'
+import { tarjetaQueLeToca, tarjetasAnotablesDelEvento } from './tarjetas-anotables-del-evento'
 import { estadoDelTorneo, torneoAceptaScores, torneoEnVivo, FINALIZADO_STATUSES, type EstadoDelTorneo } from '../tournament-live-status'
 
 /** Una pantalla del scorer que anota quien mira la portada (una tarjeta, o las de su salida), con su ruta. */
@@ -127,10 +128,10 @@ export function entradaDelTorneo(
 ): EntradaDelTorneo {
   const estado = estadoDelTorneo(torneo, ahora)
   const publico = botonAbierto(torneo)
-  // Solo un torneo que todavía acepta golpes ofrece anotar (la misma regla que destinoDirectoDelAnotador): con
+  // Las tarjetas de ESTE torneo que se pueden anotar (`tarjetasAnotablesDelEvento`, la regla canónica): con
   // ?portada=1, una tarjeta que quedó «en curso» en un torneo ya cerrado no ofrece anotar, lleva al resultado.
-  const anotar = userId && torneoAceptaScores(torneo.status)
-    ? tarjetas.filter(t => t.torneoSlug === torneo.slug).map(t => ({ href: t.href, etiqueta: etiquetaAnotar(t.grupos) }))
+  const anotar = userId
+    ? tarjetasAnotablesDelEvento(tarjetas, [torneo]).map(t => ({ href: t.href, etiqueta: etiquetaAnotar(t.grupos) }))
     : []
   const enJuego = publico && (torneoEnVivo(torneo.status, torneo.date_start, torneo.date_end, ahora) || anotar.length > 0)
   const terminado = publico && !enJuego && estado === 'finalizado'
@@ -168,10 +169,11 @@ export function destinoDirectoDelAnotador(
   torneos: ReadonlyArray<Pick<TorneoDeLaEntrada, 'slug' | 'status'>>,
 ): string | null {
   if (pideLaPortada) return null
-  // Solo cuentan las tarjetas de un torneo que todavía acepta golpes: una tarjeta que quedó «en curso» en un torneo
-  // ya cerrado no secuestra el link para siempre (después del evento, el link muestra la portada con los resultados).
-  const anotables = tarjetas.filter(t => torneos.some(x => x.slug === t.torneoSlug && torneoAceptaScores(x.status)))
-  return anotables.length === 1 ? anotables[0].href : null
+  // La regla canónica (`tarjetasAnotablesDelEvento` + `tarjetaQueLeToca`, la misma del en vivo tras finalizar): solo
+  // cuentan las tarjetas de un torneo que todavía acepta golpes (una que quedó «en curso» en un torneo cerrado no
+  // secuestra el link), y desde el link no se mira ningún torneo (null): con dos, la portada.
+  const toca = tarjetaQueLeToca(tarjetasAnotablesDelEvento(tarjetas, torneos), null)
+  return toca.tipo === 'una' ? toca.tarjeta.href : null
 }
 
 /**
@@ -224,9 +226,16 @@ export function avisoAlQueVinoAAnotar(
   vinoAAnotar: boolean,
   userId: string | null,
   tarjetas: ReadonlyArray<TarjetaQueAnotaEnElEvento>,
-  torneos: ReadonlyArray<{ nombre: string; entrada: Pick<EntradaDelTorneo, 'estado' | 'iniciado' | 'panel'> }>,
+  torneos: ReadonlyArray<{
+    nombre: string
+    slug: string
+    status: string | null
+    entrada: Pick<EntradaDelTorneo, 'estado' | 'iniciado' | 'panel'>
+  }>,
 ): AvisoAlQueVinoAAnotar {
-  if (!vinoAAnotar || userId == null || tarjetas.length > 0) return null
+  // Cuentan solo las tarjetas anotables (`tarjetasAnotablesDelEvento`): una que quedó «en curso» en un torneo cerrado
+  // no la saca del aviso (si no, ni «Anotar» ni aviso: el callejón de LB-29 otra vez).
+  if (!vinoAAnotar || userId == null || tarjetasAnotablesDelEvento(tarjetas, torneos).length > 0) return null
   if (torneos.some(t => t.entrada.panel != null)) return null
   const porIniciar = torneos.filter(t => !t.entrada.iniciado && (t.entrada.estado === 'por_jugar' || t.entrada.estado === 'borrador'))
   const enJuego = torneos.find(t => t.entrada.iniciado)?.nombre ?? null

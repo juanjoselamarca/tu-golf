@@ -27,6 +27,7 @@ import {
 import { normalizedStrokeIndexByHole } from '@/golf/core/stroke-index'
 import { INDEX_WINDOW_COLUMNS, type IndexWindowRound } from '@/golf/core/index-window'
 import { courseHandicapDeLaCancha, resolverCourseData } from '@/golf/core/course-handicap'
+import { mitadJugada, primerHoyoDeLaMitad } from '@/golf/core/hoyos-jugados'
 import { hoyosDeLaVuelta, type HoyoDeCatalogo } from '@/golf/courses/vueltas'
 import { normalizeParPerHole } from '@/golf/coach/hole-pars'
 import { isSharedBallFormat } from '@/golf/formats'
@@ -416,8 +417,10 @@ async function courseHcpDeLaFila(
   try {
     const { course_id: courseId, tee_color: tee } = fila
     const recorridos = fila.metadata?.recorridos ?? null
-    courseData = await memo(cache, `cd|${courseId}|${tee}|${roundHoles}|${parTotal ?? ''}|${(recorridos ?? []).join(',')}`,
-      () => resolverCourseData(supabase as SupabaseClient, courseId, tee, roundHoles, parTotal, recorridos))
+    // 9 hoyos por la vuelta (10-18): ratings y par de la vuelta, no de la ida.
+    const hoyoInicio = primerHoyoDeLaMitad(mitadJugada(hoyos) ?? 'front')
+    courseData = await memo(cache, `cd|${courseId}|${tee}|${roundHoles}|${hoyoInicio}|${parTotal ?? ''}|${(recorridos ?? []).join(',')}`,
+      () => resolverCourseData(supabase as SupabaseClient, courseId, tee, roundHoles, parTotal, recorridos, { hoyoInicio }))
   } catch {
     return null
   }

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   formaDeLaRonda,
+  salidaValidaDeLaRonda,
   esMultiRecorrido,
   PRIMER_HOYO_DEL_BACK_9,
   type EleccionDeRonda,
@@ -121,5 +122,19 @@ describe('formaDeLaRonda — multi-recorrido', () => {
       eleccion({ loops, loopsElegidos: ['Norte', 'Sur'], mitad: 'back' }),
     )
     expect(forma.hoyoInicio).toBe(1)
+  })
+})
+
+describe('salidaValidaDeLaRonda', () => {
+  it('media ronda en cancha simple: solo el 1 o el 10', () => {
+    expect(salidaValidaDeLaRonda(9, 1)).toBe(true)
+    expect(salidaValidaDeLaRonda(9, 10)).toBe(true)
+    expect(salidaValidaDeLaRonda(9, 5)).toBe(false)
+    expect(salidaValidaDeLaRonda(9, 18, [])).toBe(false)
+  })
+
+  it('18 hoyos (shotgun) y multi-recorrido no se restringen', () => {
+    expect(salidaValidaDeLaRonda(18, 5)).toBe(true)
+    expect(salidaValidaDeLaRonda(9, 5, ['Norte'])).toBe(true)
   })
 })

@@ -20,6 +20,7 @@ import { RONDA_EN_CURSO } from '@/golf/ronda-libre/estado-ronda'
 import { jugadorFueraDelTorneo } from '@/golf/tournament-status'
 import type { EstadoFueraDelRanking } from '@/golf/leaderboard/fuera-del-ranking'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
+import type { TorneoDeLaTarjetaParaNeto } from '@/golf/leaderboard/neto-en-vivo'
 import { seAnotanJuntas, type TarjetaDeLaSalida } from '@/golf/torneo/salidas'
 import { ladoDeLaCategoria, ladosDeLaCopa } from './copa'
 
@@ -59,6 +60,10 @@ export interface TorneoDeLaTarjetaEnElScorer extends TorneoDeLaTarjeta {
   formato?: string
   /** Los dos lados de la copa (`ladosDeLaCopa`: «Junior» / «Senior»); null = no es copa o no se leyeron. Falta en copias anteriores. */
   lados?: Record<LadoDeCopa, { nombre: string }> | null
+  /** `tournaments.status` al leer la tarjeta (`netoEnVivoDeLaTarjeta`). Falta en copias anteriores. */
+  estado?: string | null
+  /** `tournaments.hole_count` (`netoEnVivoDeLaTarjeta`). Falta en copias anteriores. */
+  hoyos?: number | null
 }
 
 type InscripcionDeLaFila = { status: string | null; category_id?: string | null }
@@ -68,8 +73,8 @@ type FilaDelGrupoDelScorer = FilaGrupo & {
 }
 
 /** Lo que lee `fetchTorneoDeLaTarjeta`; la versión con lados agrega la categoría de cada inscrito y las del torneo. */
-const COLUMNAS_TORNEO_DE_LA_TARJETA = 'id, ronda_libre_id, name, tournaments(id, slug, name, formato_juego, format), tournament_group_players(player_id, jugador_ronda_id, players(status))'
-const COLUMNAS_TORNEO_DE_LA_TARJETA_CON_LADOS = 'id, ronda_libre_id, name, tournaments(id, slug, name, formato_juego, format, categories(id, name)), tournament_group_players(player_id, jugador_ronda_id, players(status, category_id))'
+const COLUMNAS_TORNEO_DE_LA_TARJETA = 'id, ronda_libre_id, name, tournaments(id, slug, name, formato_juego, format, status, hole_count), tournament_group_players(player_id, jugador_ronda_id, players(status))'
+const COLUMNAS_TORNEO_DE_LA_TARJETA_CON_LADOS = 'id, ronda_libre_id, name, tournaments(id, slug, name, formato_juego, format, status, hole_count, categories(id, name)), tournament_group_players(player_id, jugador_ronda_id, players(status, category_id))'
 
 export interface TarjetaQueAnoto {
   rondaId: string
@@ -181,7 +186,7 @@ export async function fetchTorneoDeLaTarjeta(supabase: Lector, rondaId: string):
   const torneo = fila ? torneoDeLaFila(fila) : null
   if (!fila || !torneo) return null
   const t = (Array.isArray(fila.tournaments) ? fila.tournaments[0] : fila.tournaments) as
-    { id?: string; formato_juego?: string | null; format?: string | null; categories?: Array<{ id: string; name: string }> | null } | null
+    { id?: string; formato_juego?: string | null; format?: string | null; status?: string | null; hole_count?: number | null; categories?: Array<{ id: string; name: string }> | null } | null
   const lados = Array.isArray(t?.categories) ? ladosDeLaCopa(t.categories) : null
   const inscritos: InscritoDeLaTarjeta[] = []
   for (const tgp of fila.tournament_group_players ?? []) {
@@ -200,8 +205,26 @@ export async function fetchTorneoDeLaTarjeta(supabase: Lector, rondaId: string):
     ...torneo, ...(torneoId ? { torneoId } : {}), inscritos,
     ...(fila.id ? { grupoId: fila.id } : {}), ...(formato ? { formato } : {}),
     lados: lados ? { A: { nombre: lados.A.nombre }, B: { nombre: lados.B.nombre } } : null,
+    ...(t?.status ? { estado: t.status } : {}), ...(t?.hole_count ? { hoyos: t.hole_count } : {}),
   }
 }
+
+/**
+ * El torneo de una ronda para el neto en vivo de la copa (`netoEnVivoDeLaTarjeta`): formato real, estado y hoyos.
+ * null = la ronda no es de ningún grupo de torneo. La lee la vista en vivo de la ronda (`cargarRondaLibreEnVivo`,
+ * cliente anónimo: las columnas son públicas). Un error de la base se LANZA: «no pude leer» no es «no hay torneo».
+ * La vista lo atrapa y omite `torneo` de la respuesta, así el visor conserva el último torneo bueno.
+ */
+export async function fetchTorneoParaNetoDeLaRonda(supabase: Lector, rondaId: string): Promise<TorneoDeLaTarjetaParaNeto | null> {
+  const { data, error } = await supabase.from('tournament_groups')
+    .select('tournaments(formato_juego, format, status, hole_count)').eq('ronda_libre_id', rondaId).limit(1)
+  if (error) throw error
+  const fila = ((data ?? []) as Array<{ tournaments: TorneoDeLaFilaParaNeto | TorneoDeLaFilaParaNeto[] | null }>)[0]
+  const t = fila ? (Array.isArray(fila.tournaments) ? fila.tournaments[0] : fila.tournaments) : null
+  if (!t) return null
+  return { formato: formatoRealDelTorneo(t), estado: t.status ?? null, hoyos: t.hole_count ?? null }
+}
+type TorneoDeLaFilaParaNeto = { formato_juego?: string | null; format?: string | null; status?: string | null; hole_count?: number | null }
 
 /** Lo mínimo de la ronda de un código para decidir si su scorer es el de la salida de la copa. null = no existe. */
 export async function fetchRondaDelCodigo(supabase: Lector, codigo: string): Promise<{ id: string; formato: string | null; estado: string | null } | null> {

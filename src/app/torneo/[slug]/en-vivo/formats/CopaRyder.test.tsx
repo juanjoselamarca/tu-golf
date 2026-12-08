@@ -156,6 +156,15 @@ describe('CopaRyder: llegar con el match abierto (LB-I, ?match=)', () => {
     scroll.mockRestore()
   })
 
+  it('con «Anotar …» arriba (llevarAlMatch=false) el match se abre pero la página no se desplaza: la acción principal queda a la vista', async () => {
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    render(<CopaRyder copa={copa} matchInicial="g3" llevarAlMatch={false} />)
+    expect(screen.getByRole('button', { name: /^Agustín Pérez contra/ }).getAttribute('aria-expanded')).toBe('true')
+    await pintarFrames()
+    expect(scroll).not.toHaveBeenCalled()
+    scroll.mockRestore()
+  })
+
   it('una sola vez: cerrarlo a mano no lo vuelve a abrir con la siguiente respuesta del polling', async () => {
     const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
     const { rerender } = render(<CopaRyder copa={copa} matchInicial="g3" />)

@@ -14,7 +14,7 @@
 // `resolveScoringCourseHcp`, el gate por torneo.
 
 import { puntosStablefordHoyo, strokesRecibidosEnHoyo } from './scoring'
-import { hoyosDeLaRonda, mitadJugada } from './hoyos-jugados'
+import { mitadQueSeJuega } from './hoyos-jugados'
 import { handicapQueJuega, type ModoJuego } from './rules'
 import { isStablefordFormat, resolveFormatoJuego } from '@/golf/formats'
 import {
@@ -74,7 +74,7 @@ export function courseHandicapDeScoring(args: CourseHandicapDeScoringArgs): numb
     parDeLosHoyosJugados(courseHoles, holeCount, hoyoInicio),
     holeCount,
     hcpPct,
-    mitadJugada(hoyosDeLaRonda(hoyoInicio, holeCount)) ?? 'front',
+    mitadQueSeJuega(hoyoInicio, holeCount),
   )
 }
 

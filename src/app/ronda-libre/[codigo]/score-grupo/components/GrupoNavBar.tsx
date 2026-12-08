@@ -4,6 +4,11 @@ import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 
 export interface GrupoNavBarProps {
   currentHoleIdx: number
+  /**
+   * El número del hoyo anterior (`ordenHoyos[currentHoleIdx - 1]`): con tres botones, Anterior dice «← 8». Una flecha
+   * sola repetía la ← de salir de arriba (Fable #1026 P1-A).
+   */
+  hoyoAnterior?: number
   isLastHole: boolean
   canFinalize: boolean
   finalizing: boolean
@@ -33,9 +38,12 @@ export interface GrupoNavBarProps {
   theme: ScorerTheme
 }
 
+/** Nombre de Anterior con tres botones, donde solo se ve «← 8». */
+export const ETIQUETA_HOYO_ANTERIOR = 'Hoyo anterior'
+
 /** Barra inferior del scorer de grupo: Anterior / Siguiente / Finalizar (o «Terminar mi equipo», un celular por equipo). */
 export function GrupoNavBar({
-  currentHoleIdx, isLastHole, canFinalize, finalizing, congelada, actualizando = false,
+  currentHoleIdx, hoyoAnterior, isLastHole, canFinalize, finalizing, congelada, actualizando = false,
   onPrev, onNext, onFinalize, terminaEquipo = false, matchDecidido = false, siguienteSeJuega = true, theme,
 }: GrupoNavBarProps) {
   const finalizarInactivo = finalizing || congelada
@@ -50,8 +58,9 @@ export function GrupoNavBar({
   // de dos matches, uno dice «Finalizando…» en su tarjeta y el pie se tragaba el toque con cara de activo (4-dic).
   const siguienteInactivo = avisoActualizando || congelada
   // Desde el hoyo 9 caben tres botones (Anterior · Siguiente · Finalizar): en 390 px los textos largos partían en dos
-  // líneas (Juanjo, 26-nov). Con tres, Anterior queda solo con la flecha y Finalizar sin «ronda ✓» a la vista (el
-  // nombre accesible sigue completo). Ningún botón parte su texto.
+  // líneas (Juanjo, 26-nov). Con tres, Anterior queda con la flecha y el número del hoyo de destino («← 8», no una ←
+  // sola igual a la de salir de arriba) y Finalizar sin «ronda ✓» a la vista (el nombre accesible sigue completo).
+  // Ningún botón parte su texto.
   const tresBotones = currentHoleIdx > 0 && conSiguiente && canFinalize
   return (
     <div style={{
@@ -64,15 +73,15 @@ export function GrupoNavBar({
       {currentHoleIdx > 0 && (
         <button
           onClick={onPrev}
-          aria-label={tresBotones ? 'Anterior' : undefined}
+          aria-label={tresBotones ? ETIQUETA_HOYO_ANTERIOR : undefined}
           style={{
-            flex: tresBotones ? '0 0 52px' : 1, padding: tresBotones ? '0' : '14px', background: 'transparent',
+            flex: tresBotones ? '0 0 64px' : 1, padding: tresBotones ? '0' : '14px', background: 'transparent',
             color: theme.textMuted, border: '1px solid #e2e8f0',
             borderRadius: '12px', fontSize: tresBotones ? '18px' : '14px', fontWeight: 400,
             cursor: 'pointer', minHeight: '48px', whiteSpace: 'nowrap',
           }}
         >
-          {tresBotones ? '←' : '← Anterior'}
+          {tresBotones ? (hoyoAnterior != null ? `← ${hoyoAnterior}` : '←') : '← Anterior'}
         </button>
       )}
       {/* Primary: Siguiente (oculto en el último hoyo; con el match decidido, secundario o fuera) */}

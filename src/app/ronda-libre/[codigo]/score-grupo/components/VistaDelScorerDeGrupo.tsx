@@ -1,7 +1,7 @@
 'use client'
 
-import { marcarEquipoTomado } from '@/lib/ronda/equipos-tomados'
 import { useRouter } from 'next/navigation'
+import { marcarEquipoTomado } from '@/lib/ronda/equipos-tomados'
 import { BrandedLoading } from '@/components/ronda/BrandedLoading'
 import { ScorerMessageScreen } from '@/components/ronda/ScorerMessageScreen'
 import { AvisoNoMolestarEnLinea } from '@/components/ronda/AvisoNoMolestar'
@@ -25,6 +25,7 @@ import { PlayerScoreCard } from './PlayerScoreCard'
 import { PieDelScorerGrupo } from './PieDelScorerGrupo'
 import { DiscardRoundModal } from './DiscardRoundModal'
 import { ConexionScorerBanner } from './ConexionScorerBanner'
+import { useSalirDelScorer } from '../hooks/useSalirDelScorer'
 import { EstadoDelGuardado, envioDeTarjeta } from './EstadoDelGuardado'
 import { ElegirEquipo } from './ElegirEquipo'
 import { EquiposDeOtroCelular } from './EquiposDeOtroCelular'
@@ -54,7 +55,6 @@ const PADDING_PANEL_JUEGO_PX = 16
 
 /** Pantalla del scorer de grupo: pinta el estado de UNA tarjeta (`useMotorDeTarjeta`). Sin lógica propia. */
 export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
-  const router = useRouter()
   const {
     codigo, ronda, loading, loadError, eleccion, anotador, conexion, tarjeta, pendienteDeEnvio, sesionPerdida, rondaCerrada,
     holeData, maxThru, currentHole, setCurrentHole, modoLabel, anotadorNombre, totalHoles,
@@ -70,6 +70,9 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
     terminar, finalizeRound, confirmFinalize, setConfirmFinalize, confirmarTerminar, setConfirmarTerminar,
     descarteCerrado, showDiscardConfirm, setShowDiscardConfirm, discarding, discardRound,
   } = motor
+  // La flecha de salir lleva a la portada del evento (LB Open); si no es de uno, a la ronda.
+  const router = useRouter()
+  const salirA = useSalirDelScorer(codigo, torneo?.torneoId)
 
   // Match play de dos (ronda libre, o una tarjeta de copa con ?clasico=1): la tarjeta del match (pantalla 9), sin totales.
   const tarjetaDeMatch = isMatchPlay && jugadores.length === 2 && !isTeamFormat(formatoJuego)
@@ -104,7 +107,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
   // achica el panel por abajo y no mueve los + / − (arriba los empujaba ~55 px en pleno toque); y montado siempre, para que el banner global (fijo arriba, sobre
   // el encabezado) siga callado también en Leaderboard / Juego (Fable #1000 v2 P2-1).
   const avisoDeConexion = (
-    <ConexionScorerBanner conexion={conexion} pendienteDeEnvio={pendienteDeEnvio} codigo={codigo} sesionPerdida={sesionPerdida} />
+    <ConexionScorerBanner conexion={conexion} codigo={codigo} sesionPerdida={sesionPerdida} />
   )
 
   return (
@@ -118,7 +121,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
         anotadorNombre={anotadorNombre}
         maxThru={maxThru}
         totalHoles={totalHoles}
-        onExit={() => router.push(`/ronda-libre/${codigo}`)}
+        onExit={() => router.push(salirA)}
         theme={theme}
         estadoDeGuardado={<EstadoDelGuardado tarjetas={[envioDeTarjeta(motor)]} />}
       />
@@ -350,6 +353,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
         textoTarjetaCompleta={unCelularPorEquipo ? TEXTO_TARJETA_COMPLETA_EQUIPO : undefined}
         irAlHoyo={setCurrentHole}
         currentHoleIdx={currentHoleIdx}
+        hoyoAnterior={ordenHoyos[currentHoleIdx - 1]}
         isLastHole={isLastHole}
         canFinalize={canFinalize}
         finalizing={cerrando}

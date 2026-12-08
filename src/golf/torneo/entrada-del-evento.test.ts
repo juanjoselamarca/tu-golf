@@ -193,10 +193,21 @@ describe('destinoDirectoDelAnotador', () => {
 })
 
 describe('avisoAlQueVinoAAnotar («Soy anotador» → entró → su cuenta no anota nada)', () => {
-  const iniciado = { nombre: 'Ryder', entrada: { estado: 'en_curso' as const, iniciado: true, panel: null } }
-  const porIniciar = { nombre: 'Padre-Hijo', entrada: { estado: 'por_jugar' as const, iniciado: false, panel: null } }
-  const cerrado = { nombre: 'Padre-Hijo', entrada: { estado: 'finalizado' as const, iniciado: false, panel: null } }
+  const iniciado = { nombre: 'Ryder', slug: 'lb-ryder', status: 'in_progress', entrada: { estado: 'en_curso' as const, iniciado: true, panel: null } }
+  const porIniciar = { nombre: 'Padre-Hijo', slug: 'lb-padre-hijo', status: 'open', entrada: { estado: 'por_jugar' as const, iniciado: false, panel: null } }
+  const cerrado = { nombre: 'Padre-Hijo', slug: 'lb-padre-hijo', status: 'closed', entrada: { estado: 'finalizado' as const, iniciado: false, panel: null } }
   const panel = { href: '/organizador/lb-ryder', etiqueta: 'Panel de Ryder' }
+
+  it('tarjeta «en curso» en un torneo cerrado + ?anotar=1: no lo saca del aviso (sin callejón)', () => {
+    const ryderCerrado = { nombre: 'Ryder', slug: 'lb-ryder', status: 'closed', entrada: { estado: 'finalizado' as const, iniciado: false, panel: null } }
+    const phEnJuego = { nombre: 'Padre-Hijo', slug: 'lb-padre-hijo', status: 'in_progress', entrada: { estado: 'en_curso' as const, iniciado: true, panel: null } }
+    // TARJETA es del Ryder (cerrado): no cuenta. En el Padre-Hijo en juego no anota nada → «no anotas».
+    expect(avisoAlQueVinoAAnotar(true, 'u1', [TARJETA], [ryderCerrado, phEnJuego])).toEqual({ tipo: 'no_anota' })
+    // Con el Padre-Hijo por iniciar: «todavía».
+    expect(avisoAlQueVinoAAnotar(true, 'u1', [TARJETA], [ryderCerrado, porIniciar])).toEqual({ tipo: 'todavia', torneo: 'Padre-Hijo', enJuego: null })
+    // Con el Ryder en juego, la misma tarjeta sí cuenta: sin aviso.
+    expect(avisoAlQueVinoAAnotar(true, 'u1', [TARJETA], [iniciado, phEnJuego])).toBeNull()
+  })
 
   it('vino a anotar, con sesión, sin tarjetas y todo iniciado: «no anotas»', () => {
     expect(avisoAlQueVinoAAnotar(true, 'u1', [], [iniciado, { ...iniciado, nombre: 'Padre-Hijo' }])).toEqual({ tipo: 'no_anota' })

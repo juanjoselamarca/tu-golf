@@ -59,6 +59,20 @@ describe('/en-vivo de un torneo de evento (diseño v26)', () => {
     expect(screen.getByTestId('cabecera-del-evento-compartir')).toBeTruthy()
   })
 
+  it('el anotador ve su siguiente tarjeta bajo la cabecera, como acción principal', () => {
+    const paso = { tipo: 'anotar' as const, href: '/ronda-libre/PH3/score-grupo', etiqueta: 'Anotar P3 y P4' }
+    render(<LiveView tournament={tournament} players={[]} categories={[]} groups={[]} evento={evento} siguientePaso={paso} />)
+    const boton = screen.getByRole('link', { name: 'Anotar P3 y P4' })
+    expect(boton.getAttribute('href')).toBe('/ronda-libre/PH3/score-grupo')
+    expect(boton.getAttribute('data-tipo')).toBe('anotar')
+  })
+
+  it('sin evento no hay siguiente paso aunque llegue (el en vivo suelto no cambia)', () => {
+    const paso = { tipo: 'volver' as const, href: '/evento/lb-open', etiqueta: 'Volver al evento' }
+    render(<LiveView tournament={tournament} players={[]} categories={[]} groups={[]} siguientePaso={paso} />)
+    expect(screen.queryByTestId('en-vivo-siguiente-paso')).toBeNull()
+  })
+
   it('sin evento: el en vivo de siempre (tarjeta del torneo y Modo TV)', () => {
     render(<LiveView tournament={tournament} players={[]} categories={[]} groups={[]} />)
     expect(screen.queryByTestId('cabecera-del-evento')).toBeNull()

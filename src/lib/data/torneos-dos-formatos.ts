@@ -121,6 +121,21 @@ export async function fetchEventoDelTorneo(supabase: SupabaseClient, torneoId: s
 }
 
 /**
+ * Solo el slug del evento en que está el torneo, o `null` si no es parte de uno (o la tabla aún no existe). Liviano:
+ * lo pide el scorer para que «Salir» lleve a la portada del evento. Un error de la base se propaga.
+ */
+export async function fetchSlugDelEventoDelTorneo(supabase: Pick<SupabaseClient, 'from'>, torneoId: string): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('torneos_dos_formatos')
+    .select('slug')
+    .or(`torneo_primero.eq.${torneoId},torneo_segundo.eq.${torneoId}`)
+    .maybeSingle()
+  if (esTablaAusente(error)) return null
+  if (error) throw new Error(error.message)
+  return (data as { slug?: string | null } | null)?.slug ?? null
+}
+
+/**
  * ¿El torneo es parte de un evento de dos formatos? `null` si no se puede saber (se reporta): la capa de datos no decide
  * hacia dónde caer. Unirse trata `null` como evento (`seUnePorSuCuenta`); la vista, como torneo suelto (`seVeComoEvento`).
  */
@@ -131,6 +146,20 @@ export async function esParteDeUnEvento(supabase: SupabaseClient, torneoId: stri
     void captureError(err, { context: 'torneo.ficha.evento-del-torneo', level: 'warning', meta: { torneo: torneoId } })
     return null
   }
+}
+
+/** Un torneo del evento tal como lo necesita quien decide la siguiente tarjeta del anotador. */
+export interface TorneoDelEventoEnVivo {
+  id: string
+  slug: string
+  status: string | null
+}
+
+/** Lo que el en vivo sabe del evento: la cabecera (`EventoDelEnVivo`) y, para el anotador, su portada y sus torneos. */
+export interface EventoDelEnVivoConTorneos extends EventoDelEnVivo {
+  /** Slug del evento (`/evento/<slug>`). */
+  slug: string
+  torneos: TorneoDelEventoEnVivo[]
 }
 
 /**
@@ -154,14 +183,15 @@ export async function comiteQueInscribe(supabase: SupabaseClient, torneoId: stri
  * El evento del torneo para su en vivo (cabecera oscura y pestañas), o `null` si no es parte de uno. Si no se puede
  * leer, `null` y se reporta: el en vivo sigue con su cabecera normal, nunca una pantalla de error por esto.
  */
-export async function fetchEventoDelEnVivo(supabase: SupabaseClient, torneoId: string): Promise<EventoDelEnVivo | null> {
+export async function fetchEventoDelEnVivo(supabase: SupabaseClient, torneoId: string): Promise<EventoDelEnVivoConTorneos | null> {
   try {
     const evento = await fetchEventoDelTorneo(supabase, torneoId)
     if (!evento) return null
     const torneo = evento.primero.id === torneoId ? evento.primero : evento.segundo
     return {
-      nombre: evento.nombre,
       slug: evento.slug,
+      torneos: [evento.primero, evento.segundo].map(t => ({ id: t.id, slug: t.slug, status: t.status })),
+      nombre: evento.nombre,
       portadaPublica: portadaCompartible(evento.primero, evento.segundo),
       cancha: canchaDelTorneo(torneo),
       fecha: torneo.date_start?.slice(0, 10) ?? null,

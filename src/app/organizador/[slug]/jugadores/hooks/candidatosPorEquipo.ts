@@ -68,6 +68,11 @@ export function candidatosDelGrupo(
   return { candidatos, sinEquipo }
 }
 
+/** Copa: el aviso de los aprobados sin equipo, que ni el «Agregar jugador» ni «Armar matches» pueden ubicar. */
+export function textoSinEquipo(n: number): string {
+  return `Hay ${n} ${n === 1 ? 'inscrito' : 'inscritos'} sin equipo: elige su equipo en Inscritos.`
+}
+
 /** Solo la lista de candidatos (`candidatosDelGrupo`). */
 export function candidatosPorEquipo(
   players: ReadonlyArray<InscritoCandidato>,

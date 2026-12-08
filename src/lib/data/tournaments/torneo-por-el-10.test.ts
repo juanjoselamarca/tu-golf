@@ -39,7 +39,8 @@ function baseFalsa(equipos: Array<{ id: string; nombre: string; ronda: string; s
   return { from: (t: string) => ({ select: () => ({ eq: () => respuesta(t), in: () => respuesta(t) }) }) } as unknown as SupabaseClient
 }
 
-async function board(hoyoInicio: number, equipos: Parameters<typeof baseFalsa>[0]) {
+/** `status`: el torneo en juego por defecto (el board en vivo, con el neto de la copa: `netoEnVivoRestaElHcpCompleto`). */
+async function board(hoyoInicio: number, equipos: Parameters<typeof baseFalsa>[0], status = 'in_progress') {
   const totalHoyos = 9
   const out = await armarEquiposDelBoard(baseFalsa(equipos), {
     tournamentId: 't-padre-hijo',
@@ -50,6 +51,7 @@ async function board(hoyoInicio: number, equipos: Parameters<typeof baseFalsa>[0
     parTotal: parDeLaRondaDelTorneo(CATALOGO, totalHoyos, 71, hoyoInicio),
     totalHoyos,
     hoyoInicio,
+    status,
     leerIndices: async () => new Map(),
     porTarjeta: new Map(),
   })
@@ -73,15 +75,15 @@ describe('Padre-Hijo: scramble de parejas neto, 9 hoyos por el 10', () => {
     expect(motivoParaNoIniciar('scramble', cuatro, grupos, null, { holeCount: 9, hoyoInicio: 10 })).toBeNull()
   })
 
-  it('el hándicap de la pareja se mide con el par (35) y los ratings de la vuelta: 9 y 24 → 6 (por la ida daba 5)', () => {
+  it('el hándicap de la pareja se mide con el par (35) y los ratings de la vuelta: 9 y 24 → 6 (por la ida daba 5); se muestra ese mismo número (Juanjo 8-dic)', () => {
     const args = { formato: 'scramble', members: [jugador(9), jugador(24)], handicap: null }
     const contexto = { ctx: CTX, holeCount: 9, parDe18Hoyos: 71 }
     // 35 % de (4.5·147/113 + 2.3) + 15 % de (12·147/113 + 2.3) = 5.54 → 6.
     expect(handicapsDeEquipoDelGrupo({ ...args, contexto: { ...contexto, parTotal: parDeLaRondaDelTorneo(CATALOGO, 9, 71, 10), hoyoInicio: 10 } }))
-      .toEqual({ completo: 11, juego: JUEGO_PAREJA_9_24_POR_LA_VUELTA })
+      .toEqual({ completo: JUEGO_PAREJA_9_24_POR_LA_VUELTA, juego: JUEGO_PAREJA_9_24_POR_LA_VUELTA })
     // Lo que daba antes (ida: par 36 y 37.8/137): 4.99 → 5.
     expect(handicapsDeEquipoDelGrupo({ ...args, contexto: { ...contexto, parTotal: parDeLaRondaDelTorneo(CATALOGO, 9, 71), hoyoInicio: 1 } }))
-      .toEqual({ completo: 11, juego: JUEGO_PAREJA_9_24_POR_LA_IDA })
+      .toEqual({ completo: JUEGO_PAREJA_9_24_POR_LA_IDA, juego: JUEGO_PAREJA_9_24_POR_LA_IDA })
   })
 
   it('el scorer va del 10 al 18 y retoma en el primer hoyo sin anotar; con todo anotado queda en el 18 (Finalizar)', () => {
@@ -94,21 +96,33 @@ describe('Padre-Hijo: scramble de parejas neto, 9 hoyos por el 10', () => {
     expect(mitadJugada(hoyos)).toBe('back')
   })
 
-  it('a mitad de vuelta: neto con el golpe en el 14, «thru» de cada pareja y sin countback entre tarjetas abiertas', async () => {
-    const { live, ordenados } = await board(10, [
-      // A: thru 5 (10-14), bogey en el 14 donde recibe su golpe → neto E.
-      { id: 'a', nombre: 'Los Pérez', ronda: 'r1', scores: tarjeta([10, 11, 12, 13, 14], { 14: 1 }), hcp: { completo: 2, juego: 1 } },
-      // B: thru 3 (10-12), birdie en el 11, sin golpes en esos hoyos → −1.
-      { id: 'b', nombre: 'Los Soto', ronda: 'r2', scores: tarjeta([10, 11, 12], { 11: -1 }), hcp: { completo: 2, juego: 1 } },
-      // C: todavía no sale → sin posición, al pie.
-      { id: 'c', nombre: 'Los Rojas', ronda: 'r3', scores: {}, hcp: { completo: 0, juego: 0 } },
-    ])
+  // Neto en vivo de la copa (Juanjo, 8-dic): resta el hándicap COMPLETO de la pareja desde el primer hoyo jugado.
+  const aMitad = [
+    // A: thru 5 (10-14), bogey en el 14 → gross +1, recibe 1 → neto E.
+    { id: 'a', nombre: 'Los Pérez', ronda: 'r1', scores: tarjeta([10, 11, 12, 13, 14], { 14: 1 }), hcp: { completo: 2, juego: 1 } },
+    // B: thru 3 (10-12), birdie en el 11 → gross −1, recibe 1 → neto −2 (por SI, sin su golpe en 10-12, era −1).
+    { id: 'b', nombre: 'Los Soto', ronda: 'r2', scores: tarjeta([10, 11, 12], { 11: -1 }), hcp: { completo: 2, juego: 1 } },
+    // C: todavía no sale → sin posición, al pie.
+    { id: 'c', nombre: 'Los Rojas', ronda: 'r3', scores: {}, hcp: { completo: 0, juego: 0 } },
+  ]
+
+  it('a mitad de vuelta: el neto resta el HCP completo de la pareja, «thru» de cada pareja y sin countback entre tarjetas abiertas', async () => {
+    const { live, ordenados } = await board(10, aMitad)
     expect(live.map((t) => [t.name, t.vs_par, formatThru(t.thru, 9)])).toEqual([
-      ['Los Soto', -1, '3'],
+      ['Los Soto', -2, '3'],
       ['Los Pérez', 0, '5'],
       ['Los Rojas', 0, '—'],
     ])
     expect(ordenados[2].claveEmpate).toBeNull()
+  })
+
+  it('torneo cerrado: el neto vuelve a ser el del motor (golpes por SI), aunque una tarjeta quedara abierta', async () => {
+    const { live } = await board(10, aMitad, 'closed')
+    expect(live.map((t) => [t.name, t.vs_par])).toEqual([
+      ['Los Soto', -1],
+      ['Los Pérez', 0],
+      ['Los Rojas', 0],
+    ])
   })
 
   it('al cierre: empatados en E neto, el countback lee 13-18 y el podio lo respeta', async () => {
@@ -144,6 +158,8 @@ describe('regresión: el mismo torneo por el 1 queda idéntico', () => {
       36,
       'scramble',
       'neto',
+      undefined,
+      true, // en juego: el board de la copa muestra el neto en vivo
     )
     expect(parDeLaRondaDelTorneo(CATALOGO, 9, 71, 1)).toBe(36)
     expect(ordenados).toEqual(viejo)
@@ -152,6 +168,6 @@ describe('regresión: el mismo torneo por el 1 queda idéntico', () => {
   it('el hándicap de la pareja por el 1 es el de siempre: par de la ida (36) y ratings de la ida', () => {
     const contexto = { ctx: CTX, parTotal: 36, holeCount: 9, parDe18Hoyos: 71, hoyoInicio: 1 as const }
     expect(handicapsDeEquipoDelGrupo({ formato: 'scramble', members: [jugador(9), jugador(24)], handicap: null, contexto }))
-      .toEqual({ completo: 11, juego: JUEGO_PAREJA_9_24_POR_LA_IDA })
+      .toEqual({ completo: JUEGO_PAREJA_9_24_POR_LA_IDA, juego: JUEGO_PAREJA_9_24_POR_LA_IDA })
   })
 })
