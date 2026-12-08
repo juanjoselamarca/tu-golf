@@ -10,18 +10,13 @@ import { useEffect, useState } from 'react'
 import { formatDate, haceCuanto } from '@/lib/format'
 import type { EventoDelEnVivo } from '@/golf/torneo/dos-formatos'
 import { cleanCourseName } from '@/components/course-selector/nombre-cancha'
-import { rutaDelEvento, textoParaSeguirElEvento } from '@/golf/torneo/entrada-del-evento'
-import { SITE_URL } from '@/lib/site-url'
-import type { SharePayload } from '@/golf/share/types'
+import { rutaDelEvento } from '@/golf/torneo/entrada-del-evento'
+import { payloadParaSeguirElEvento } from '@/lib/torneo/compartir-el-evento'
 import { ShareButton } from '@/components/share/ShareButton'
 import { enlacesDeTorneo } from '@/components/ronda/OpcionesParaCompartir'
 import { Share2 } from '@/components/icons'
 
 /** Lo que se comparte del evento (portada y en vivo): el link de la portada con el texto de seguirlo en vivo. */
-export function payloadParaSeguirElEvento(evento: { nombre: string; slug: string }): SharePayload {
-  return { title: evento.nombre, text: textoParaSeguirElEvento(evento.nombre), url: `${SITE_URL}${rutaDelEvento(evento.slug)}` }
-}
-
 /** Sello dorado del evento (bandera en el green), el del diseño aprobado. */
 export function SelloDelEvento({ size }: { size: number }) {
   return (

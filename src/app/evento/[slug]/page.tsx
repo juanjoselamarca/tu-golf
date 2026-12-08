@@ -23,6 +23,7 @@ import {
 } from '@/golf/torneo/entrada-del-evento'
 import { PortadaDosFormatos, type QuienMira } from '@/components/torneo/PortadaDosFormatos'
 import { nombreEnElEvento } from '@/golf/torneo/dos-formatos'
+import { SITE_URL } from '@/lib/site-url'
 
 export const dynamic = 'force-dynamic'
 
@@ -41,6 +42,8 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
   const descripcion = `${corto(evento.primero)} y ${corto(evento.segundo)}. Sigue el marcador en vivo.`
   const title = `${evento.nombre} — Golfers+`
   return {
+    // URL absoluta de la imagen (opengraph-image) en la vista previa de WhatsApp, también fuera de Vercel.
+    metadataBase: new URL(SITE_URL),
     title,
     description: descripcion,
     openGraph: { title, description: descripcion, siteName: 'Golfers+', locale: 'es_CL', type: 'website' },
