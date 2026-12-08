@@ -5,7 +5,7 @@ import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 import { AvisoSegundoToque, ControlesDeGolpes } from '../ControlesDeGolpes'
 import { ChipGanaElHoyo } from '../ChipGanaElHoyo'
-import { ANCHO_NUMERO_COMPACTO, AvisoFaltanGolpes, HoyoQueNoSeJuega, NumeroVacioDelHoyo } from '../NumeroVacioDelHoyo'
+import { ANCHO_NUMERO_COMPACTO, AvisoFaltanGolpes, HoyoQueNoSeJuega, ParSinAnotar } from '../MarcasDelNumeroDelHoyo'
 import { anclaDeTarjetaDelHoyo } from '../../hooks/usePasoDeHoyo'
 import type { HoyoDadoDeJugador } from '../../hooks/useHoyoDado'
 import { AvatarDeEquipo } from './AvatarDeEquipo'
@@ -39,12 +39,12 @@ export function LeyendaDeGolpes({ theme }: { theme: ScorerTheme }) {
  * golpe que recibe en el hoyo, «Gana el hoyo» y − [golpes] +. Sin totales, sin HCP y sin chip de neto: en un match lo
  * único que importa es el hoyo y cómo va el match (lo dice la cabecera de su tarjeta).
  *
- * Mismos estados que la tarjeta de cada jugador (`PlayerScoreCard`): sin anotar = «—» que anota par al tocarlo
- * (tarjeta de torneo, LB-16); hoyo que el match ya no juega; ganó el hoyo dado (sin golpes); dio el hoyo (la fila se
- * apaga y no lleva − / +); segundo toque pendiente; faltan sus golpes para avanzar.
+ * Mismos estados que la tarjeta de cada jugador (`PlayerScoreCard`): sin anotar = el par en gris, que «Siguiente»
+ * confirma; hoyo que el match ya no juega; ganó el hoyo dado (sin golpes); dio el hoyo (la fila se
+ * apaga y no lleva − / +); segundo toque pendiente; faltan sus golpes (cierre frenado).
  */
 export function FilaDeJugadorDelMatch({
-  jugador, golpes, par, golpesQueRecibe, sinValorPorDefecto, noSeJuega, faltaGolpe, pending, hoyoDado, ganoConGolpes = false, onChange, theme, bloqueada = false,
+  jugador, golpes, par, golpesQueRecibe, noSeJuega, faltaGolpe, pending, hoyoDado, ganoConGolpes = false, onChange, theme, bloqueada = false,
 }: {
   jugador: { id: string; nombre: string; lado: LadoDeCopa | null }
   /** Golpes anotados en el hoyo (undefined = sin anotar). */
@@ -52,7 +52,6 @@ export function FilaDeJugadorDelMatch({
   par: number
   /** Golpes de ventaja en el hoyo según el motor del match (`strokesEnHoyo`): un punto por golpe. */
   golpesQueRecibe: number
-  sinValorPorDefecto?: boolean
   noSeJuega?: boolean
   faltaGolpe?: boolean
   pending: boolean
@@ -114,15 +113,13 @@ export function FilaDeJugadorDelMatch({
           >
             {golpes == null && (gano || noSeJuega) ? (
               <HoyoQueNoSeJuega theme={theme} sinTexto compacto />
-            ) : sinValorPorDefecto && golpes == null ? (
-              <NumeroVacioDelHoyo par={par} onTocar={() => onChange(0)} theme={theme} compacto disabled={bloqueada} />
             ) : (
               <span style={{
                 minWidth: ANCHO_NUMERO_COMPACTO, textAlign: 'center', fontFamily: MONO, fontSize: '42px', fontWeight: 700, lineHeight: 1,
                 fontVariantNumeric: 'tabular-nums', color: golpes != null ? theme.scoreText : theme.scoreDimmed,
                 ...(porReemplazar ? { background: 'rgba(196,153,42,0.2)', border: '2px solid var(--brand)', borderRadius: '12px', padding: '4px 2px' } : {}),
               }}>
-                {golpes ?? par}
+                {golpes ?? <ParSinAnotar par={par} />}
               </span>
             )}
           </ControlesDeGolpes>

@@ -172,20 +172,25 @@ export function erroresDePagina(page: Page): string[] {
 
 // ── Anotar en la pantalla del anotador (score-grupo) y leer lo guardado: compartido por los specs de salida y de copa ──
 
-/** Anota `golpes` en una tarjeta (jugador o pareja) sin nada en ese hoyo: «Anotar par N» y luego «+» o «−». */
+/**
+ * Anota `golpes` en una tarjeta (jugador o pareja) sin nada en ese hoyo. El número sin anotar parte en el par gris
+ * (para el lector «Par N, sin anotar», `ParSinAnotar`) y «+» / «−» parten de él. El par se guarda explícito con «+» y
+ * «−» (dentro de la ventana libre de 3 s, A3), sin depender de que «Siguiente» lo confirme: el hoyo en que se decide
+ * un match no siempre lleva «Siguiente».
+ */
 export async function anotar(card: Locator, golpes: number, parEsperado: number) {
-  const boton = card.getByRole('button', { name: `Anotar par ${parEsperado}`, exact: true })
-  await expect(boton, `la tarjeta muestra el par ${parEsperado} de Los Leones`).toBeVisible({ timeout: 20_000 })
-  await boton.click()
+  const sinAnotar = card.getByText(`Par ${parEsperado}, sin anotar`, { exact: true })
+  await expect(sinAnotar, `la tarjeta muestra el par ${parEsperado} de Los Leones`).toBeAttached({ timeout: 20_000 })
   const dif = golpes - parEsperado
-  for (let k = 0; k < Math.abs(dif); k++) await card.getByRole('button', { name: dif > 0 ? '+' : '−', exact: true }).click()
+  const toques = dif === 0 ? ['+', '−'] : Array.from({ length: Math.abs(dif) }, () => (dif > 0 ? '+' : '−'))
+  for (const t of toques) await card.getByRole('button', { name: t, exact: true }).click()
 }
 
 /** La tarjeta de un jugador dentro de la tarjeta de su match (`zona`): la que tiene los controles de anotar. */
 export function tarjetaDeJugadorDelMatch(page: Page, zona: Locator, nombre: string): Locator {
   return zona.locator('div')
     .filter({ has: page.getByText(nombre, { exact: true }) })
-    .filter({ has: page.getByRole('button', { name: /^Anotar par \d|^\+$/ }) }).last()
+    .filter({ has: page.getByRole('button', { name: '+', exact: true }) }).last()
 }
 
 /** `rondas_libres.estado` de una tarjeta ('en_curso', 'finalizada'…). */

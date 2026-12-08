@@ -87,7 +87,6 @@ export function TarjetaDelMatchEnJuego({ motor: m, titulo = 'Match', detalle, pi
             golpes={m.scores[j.id]?.[hoyo]}
             par={m.par}
             golpesQueRecibe={m.strokesEnHoyo(j.id, hoyo)}
-            sinValorPorDefecto={m.paso.sinValorPorDefecto}
             noSeJuega={m.paso.noSeJuega(j.id)}
             faltaGolpe={m.paso.faltaGolpe(j.id)}
             pending={m.pendingScoreConfirm?.jugadorId === j.id && m.pendingScoreConfirm?.hole === hoyo}

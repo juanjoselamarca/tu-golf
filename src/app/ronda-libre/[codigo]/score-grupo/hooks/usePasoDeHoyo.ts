@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { addToast } from '@/hooks/useToast'
 import { haptic } from '@/lib/ronda/helpers'
 import {
-  hoyoSinJugarDelJugador, pasoDeHoyoSinValorPorDefecto, primerHoyoQueElCierreRellenaria, tarjetasQueFaltanEnElHoyo, type TarjetaDelPaso,
+  elCierreFrenaHoyosSinGolpes, hoyoSinJugarDelJugador, primerHoyoQueElCierreRellenaria, tarjetasQueFaltanEnElHoyo, type TarjetaDelPaso,
 } from '@/golf/ronda-libre/paso-de-hoyo'
 import { isSharedBallFormat } from '@/golf/formats'
 import type { EquipoDelScorer } from '@/lib/data/ronda-libre-scorer'
@@ -25,16 +25,15 @@ export function avisoFaltaElHoyo(hoyo: number): string {
 }
 
 /**
- * Paso de hoyo del scorer de grupo (LB-16). En la tarjeta de un torneo el número del hoyo arranca vacío y «Siguiente»
- * (y el cierre, que confirma el hoyo en pantalla igual que «Siguiente») FRENA si alguna tarjeta que este celular
- * confirma no tiene golpes: vibra, avisa y lleva la vista a la primera; esa tarjeta queda marcada hasta que se anota.
- * En ronda libre no frena nunca: «Siguiente» sigue guardando el par gris de siempre (`pasoDeHoyoSinValorPorDefecto`).
+ * Paso de hoyo del scorer de grupo. El hoyo en pantalla es el mismo en todas las tarjetas (ronda libre, torneo, copa):
+ * el número sin anotar muestra el par en gris y «Siguiente» lo confirma (`confirmarHoyoEnPantalla`); aquí no frena
+ * nada (inbox de Juanjo 08-dic: la tarjeta de torneo partía vacía y no se parecía al resto de la app).
  *
- * Las tarjetas que faltan son las MISMAS que el par automático rellenaría (`tarjetasQueFaltanEnElHoyo`, una sola regla
- * para «Siguiente», la marca y el cierre): en un match decidido (3&2) los hoyos que ya no se juegan no frenan.
- * Al cerrar (Finalizar / «Terminar mi equipo») la tarjeta de torneo tampoco se completa con par: frena en el PRIMER hoyo
- * que el cierre rellenaría (`primerHoyoQueElCierreRellenaria`) y lleva el scorer ahí (un resultado oficial no lleva
- * golpes que nadie eligió).
+ * Lo que sí cuida la tarjeta de un torneo es el CIERRE (Finalizar / «Terminar mi equipo», `elCierreFrenaHoyosSinGolpes`):
+ * confirma el hoyo en pantalla como «Siguiente», pero no completa con par los hoyos que nadie confirmó (saltados con la
+ * fila de hoyos o el swipe). Frena en el PRIMERO (`primerHoyoQueElCierreRellenaria`), lleva el scorer ahí, vibra, avisa
+ * y marca la tarjeta que falta hasta que se anota o se cambia de hoyo. Un resultado oficial no lleva golpes que nadie
+ * eligió. En un match decidido (3&2) los hoyos que ya no se juegan no frenan.
  * `activo` en falso (tarjeta congelada, ronda cerrada) no frena. Moverse entre hoyos (swipe, fila de hoyos) es libre.
  */
 export function usePasoDeHoyo({ esTarjetaDeTorneo, activo, currentHole, setCurrentHole, formato, equipos, noConfirmanElHoyo, sinParAutomatico, jugadores, scores, retiros, ordenHoyos, fuera, matchResult }: {
@@ -56,7 +55,7 @@ export function usePasoDeHoyo({ esTarjetaDeTorneo, activo, currentHole, setCurre
   /** Match play: los hoyos posteriores a decidirse el match no esperan golpes (los mismos que el cierre no rellena). */
   matchResult: MatchResult | null
 }) {
-  const sinValorPorDefecto = pasoDeHoyoSinValorPorDefecto({ esTarjetaDeTorneo, formato })
+  const cierreFrena = elCierreFrenaHoyosSinGolpes({ esTarjetaDeTorneo, formato })
   const tarjeta = (noConfirman: ReadonlyArray<{ id: string }> | undefined): TarjetaDelPaso => ({
     formato, ordenHoyos, equipos, noConfirman: new Set((noConfirman ?? []).map(e => e.id)), jugadores, scores, matchResult, retiros, fuera,
     hoyoEnPantalla: currentHole,
@@ -64,40 +63,25 @@ export function usePasoDeHoyo({ esTarjetaDeTorneo, activo, currentHole, setCurre
   const faltanEn = (hoyo: number): string[] => tarjetasQueFaltanEnElHoyo({ ...tarjeta(noConfirmanElHoyo), hoyo })
   const [frenadoEnHoyo, setFrenadoEnHoyo] = useState<number | null>(null)
 
-  const frenar = (hoyo: number, faltan: readonly string[]): true => {
-    setFrenadoEnHoyo(hoyo)
+  const frenaAlCerrar = (): boolean => {
+    if (!cierreFrena || !activo) return false
+    const falta = primerHoyoQueElCierreRellenaria(tarjeta(sinParAutomatico ?? noConfirmanElHoyo))
+    if (falta == null) return false
+    setFrenadoEnHoyo(falta.hoyo)
     haptic([30, 60, 30])
-    if (hoyo !== currentHole) setCurrentHole(hoyo)
-    addToast({ type: 'error', title: hoyo === currentHole ? AVISO_FALTAN_GOLPES : avisoFaltaElHoyo(hoyo), duration: 5000 })
-    requestAnimationFrame(() => document.getElementById(anclaDeTarjetaDelHoyo(faltan[0]))?.scrollIntoView({ behavior: 'smooth', block: 'center' }))
+    setCurrentHole(falta.hoyo)
+    addToast({ type: 'error', title: avisoFaltaElHoyo(falta.hoyo), duration: 5000 })
+    requestAnimationFrame(() => document.getElementById(anclaDeTarjetaDelHoyo(falta.faltan[0]))?.scrollIntoView({ behavior: 'smooth', block: 'center' }))
     return true
   }
 
-  const frenaEnPantalla = (): boolean => {
-    if (!sinValorPorDefecto || !activo) return false
-    const faltan = faltanEn(currentHole)
-    return faltan.length > 0 && frenar(currentHole, faltan)
-  }
-
-  const frenaAlCerrar = (): boolean => {
-    if (!sinValorPorDefecto || !activo) return false
-    const enPantalla = faltanEn(currentHole)
-    if (enPantalla.length > 0) return frenar(currentHole, enPantalla)
-    const falta = primerHoyoQueElCierreRellenaria(tarjeta(sinParAutomatico ?? noConfirmanElHoyo))
-    return falta != null && frenar(falta.hoyo, falta.faltan)
-  }
-
   // Derivado en cada render: la marca se va sola apenas la tarjeta tiene golpes o se cambia de hoyo.
-  const marcadas = frenadoEnHoyo === currentHole && sinValorPorDefecto ? new Set(faltanEn(currentHole)) : null
+  const marcadas = frenadoEnHoyo === currentHole && cierreFrena ? new Set(faltanEn(currentHole)) : null
 
   return {
-    /** El número sin anotar se ve vacío (—) y no en gris con el par. */
-    sinValorPorDefecto,
-    /** Siguiente: true = frenó (no avanzar). */
-    frenaEnPantalla,
-    /** Finalizar / «Terminar mi equipo»: true = frenó y llevó al primer hoyo que falta (no cerrar). */
+    /** Finalizar / «Terminar mi equipo»: true = frenó y llevó al primer hoyo que nadie confirmó (no cerrar). */
     frenaAlCerrar,
-    /** ¿Marcar esta tarjeta como «faltan los golpes»? Solo tras un intento frenado en el hoyo en pantalla. */
+    /** ¿Marcar esta tarjeta como «faltan los golpes»? Solo en el hoyo al que llevó un cierre frenado. */
     faltaGolpe: (id: string): boolean => marcadas?.has(id) ?? false,
     /**
      * ¿El hoyo en pantalla ya no se juega para este jugador? «No se juega» con − / + deshabilitados: un toque daría
@@ -109,7 +93,7 @@ export function usePasoDeHoyo({ esTarjetaDeTorneo, activo, currentHole, setCurre
      */
     noSeJuega: (id: string): boolean => !isSharedBallFormat(formato) && (
       hoyoFueraDelMatch(matchResult, currentHole)
-      || (sinValorPorDefecto && hoyoSinJugarDelJugador(tarjeta(noConfirmanElHoyo), id, currentHole))
+      || (cierreFrena && hoyoSinJugarDelJugador(tarjeta(noConfirmanElHoyo), id, currentHole))
     ),
   }
 }
