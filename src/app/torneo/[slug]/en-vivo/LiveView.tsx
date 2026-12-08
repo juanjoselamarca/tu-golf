@@ -23,6 +23,8 @@ import { useTorneoEnVivo, INTERVALO_TORNEO_S } from './use-live-scores'
 import type { TorneoEnVivo } from '@/lib/data/tournaments/en-vivo'
 import LiveHeader from './LiveHeader'
 import { CabeceraDelEvento } from '@/components/torneo/CabeceraDelEvento'
+import { SiguientePasoDelAnotador } from './SiguientePasoDelAnotador'
+import type { SiguientePasoDelAnotador as SiguientePasoDelAnotadorTipo } from '@/lib/torneo/siguiente-del-anotador'
 import type { EventoDelEnVivo } from '@/golf/torneo/dos-formatos'
 import { progresoDelEnVivo, quedaAlguienEnCancha } from './progreso-en-vivo'
 import { matchDeCopaTerminado } from '@/golf/formats/copa-match-play'
@@ -72,6 +74,8 @@ export interface LiveViewProps {
    * entre sus dos torneos, sin la tarjeta del torneo, el progreso ni el Modo TV. null/undefined = en vivo normal.
    */
   evento?: EventoDelEnVivo | null
+  /** En un evento, la siguiente tarjeta de quien anota o «Volver al evento» (`siguientePasoDelAnotador`). */
+  siguientePaso?: SiguientePasoDelAnotadorTipo | null
 }
 
 export default function LiveView({
@@ -89,6 +93,7 @@ export default function LiveView({
   matchAbierto = null,
   tarjetaDelMatch = null,
   evento = null,
+  siguientePaso = null,
 }: LiveViewProps) {
   const [selectedRound, setSelectedRound] = useState<LiveTabValue>('cumulative')
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null)
@@ -255,7 +260,10 @@ export default function LiveView({
       }}
     >
       {evento ? (
-        <CabeceraDelEvento evento={evento} enVivo={isLive} lastUpdate={lastUpdate} />
+        <>
+          <CabeceraDelEvento evento={evento} enVivo={isLive} lastUpdate={lastUpdate} />
+          {siguientePaso && <SiguientePasoDelAnotador paso={siguientePaso} />}
+        </>
       ) : (
         <LiveHeader
           tournament={tournament}

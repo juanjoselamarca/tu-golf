@@ -138,7 +138,7 @@ describe('useFinalizeGrupo', () => {
         const { result } = montar({ torneo: { ...COPA, formato } })
         await act(async () => { await result.current.fin.finalizeRound() })
         await act(async () => { await result.current.fin.finalizeRound() })
-        expect(push).toHaveBeenCalledWith('/torneo/lb-open/en-vivo')
+        expect(push).toHaveBeenCalledWith('/torneo/lb-open/en-vivo?tarjeta=ABC')
         expect(push).not.toHaveBeenCalledWith('/ronda-libre/ABC?finished=true')
       }
     })

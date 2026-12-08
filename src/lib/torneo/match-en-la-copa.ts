@@ -14,8 +14,10 @@ import { rutaEnVivoDelTorneo } from '@/golf/torneo/entrada-del-evento'
 export const PARAM_MATCH_DE_LA_COPA = 'match'
 
 /**
- * Código de la tarjeta del match, para «Ver la tarjeta» en el match abierto (salida a la ronda: corregir, guardar en el
- * historial). Viaja SOLO en la URL de quien la anotó: la copa no lleva códigos (la ve el visor sin sesión).
+ * Código de la tarjeta que quien mira acaba de cerrar. En una copa, «Ver la tarjeta» en el match abierto (salida a la
+ * ronda: corregir, guardar en el historial); en el en vivo de un evento, además, dice que viene de finalizar (su
+ * siguiente tarjeta o «Volver al evento», `siguientePasoDelAnotador`). Viaja SOLO en la URL de quien la anotó: la copa
+ * no lleva códigos (la ve el visor sin sesión).
  */
 export const PARAM_TARJETA_DEL_MATCH = 'tarjeta'
 
@@ -54,13 +56,16 @@ type TorneoDeLaTarjetaParaElDestino = Parameters<typeof destinoDeLaTarjetaEnLaCo
 /**
  * Adónde va quien cierra la tarjeta de un torneo: el match en la copa si es una copa; si es de otro torneo (el
  * Padre-Hijo), el en vivo del torneo, que sigue jugándose: la tabla de todos, no un «Resultado final» con su sola
- * pareja. `null` = la tarjeta no es de un torneo (o no se sabe): lo de siempre, el resultado de la ronda.
+ * pareja (con el código de la tarjeta: el en vivo le ofrece su siguiente tarjeta o volver al evento). `null` = la tarjeta no es de un torneo (o no se sabe): lo de siempre, el resultado de la ronda.
  */
 export function destinoDeLaTarjetaDeTorneo(
   torneo: TorneoDeLaTarjetaParaElDestino,
   codigo?: string | null,
 ): string | null {
-  return destinoDeLaTarjetaEnLaCopa(torneo, codigo) ?? (torneo?.slug ? rutaEnVivoDelTorneo(torneo.slug) : null)
+  const enLaCopa = destinoDeLaTarjetaEnLaCopa(torneo, codigo)
+  if (enLaCopa || !torneo?.slug) return enLaCopa
+  const enVivo = rutaEnVivoDelTorneo(torneo.slug)
+  return codigo ? `${enVivo}?${PARAM_TARJETA_DEL_MATCH}=${encodeURIComponent(codigo)}` : enVivo
 }
 
 /**

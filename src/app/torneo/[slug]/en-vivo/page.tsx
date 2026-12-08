@@ -17,7 +17,9 @@ import { armarTorneoEnVivo, fetchTorneoEnVivoRow } from '@/lib/data/tournaments/
 import { SLUG_TORNEO_VALIDO } from '@/lib/data/tournaments/en-vivo-servidor'
 import { indicesDePerfil } from '@/lib/data/indices-de-perfil'
 import { nombresDePerfil } from '@/lib/data/nombres-de-perfil'
-import { fetchEventoDelEnVivo } from '@/lib/data/torneos-dos-formatos'
+import { fetchEventoDelEnVivo, type EventoDelEnVivoConTorneos } from '@/lib/data/torneos-dos-formatos'
+import { fetchPantallasQueAnotaEnElEvento } from '@/lib/data/tournaments/pantallas-del-anotador'
+import { siguientePasoDelAnotador, type SiguientePasoDelAnotador } from '@/lib/torneo/siguiente-del-anotador'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { PARAM_MATCH_DE_LA_COPA, PARAM_TARJETA_DEL_MATCH, tarjetaPedidaDelMatch } from '@/lib/torneo/match-en-la-copa'
 
@@ -52,7 +54,12 @@ export default async function LivePage(props: PageProps) {
     fetchEventoDelEnVivo(supabase as unknown as SupabaseClient, row.id),
   ])
   // Owner or admin; a failed read shows the player's view (the public page never fails for this).
-  const esOrganizador = await viewerCanOrFalse(row, user?.id, 'tournament.view', 'torneo.en-vivo.acceso')
+  // En un evento, quien anota ve su siguiente tarjeta (o «Volver al evento» si viene de finalizar la última).
+  const vieneDeFinalizar = tarjetaPedidaDelMatch(params?.[PARAM_TARJETA_DEL_MATCH]) != null
+  const [esOrganizador, siguientePaso] = await Promise.all([
+    viewerCanOrFalse(row, user?.id, 'tournament.view', 'torneo.en-vivo.acceso'),
+    user && evento ? siguientePasoEnElEvento(supabase, user.id, evento, vieneDeFinalizar) : null,
+  ])
 
   // Índices: lectura canónica de #509 (servicio; solo entra al cálculo).
   // Si el armado falla (base lenta, una tarjeta de la copa que no se leyó), el visor sin sesión no ve una pantalla
@@ -80,6 +87,23 @@ export default async function LivePage(props: PageProps) {
       matchAbierto={matchAbierto}
       tarjetaDelMatch={tarjetaDelMatch}
       evento={evento}
+      siguientePaso={siguientePaso}
     />
   )
+}
+
+/**
+ * La siguiente tarjeta del anotador en el evento (`siguientePasoDelAnotador`). Nunca rompe el en vivo: si sus tarjetas
+ * no se pueden leer, se reporta y, si viene de finalizar, igual se le ofrece volver al evento.
+ */
+async function siguientePasoEnElEvento(
+  supabase: Awaited<ReturnType<typeof createClient>>, userId: string, evento: EventoDelEnVivoConTorneos, vieneDeFinalizar: boolean,
+): Promise<SiguientePasoDelAnotador | null> {
+  let tarjetas: Awaited<ReturnType<typeof fetchPantallasQueAnotaEnElEvento>> = []
+  try {
+    tarjetas = await fetchPantallasQueAnotaEnElEvento(supabase as unknown as SupabaseClient, userId, evento.torneos)
+  } catch (err) {
+    void captureError(err, { context: 'torneo.en-vivo.siguiente-tarjeta', level: 'warning', userId })
+  }
+  return siguientePasoDelAnotador({ tarjetas, torneos: evento.torneos, eventoSlug: evento.slug, vieneDeFinalizar })
 }
