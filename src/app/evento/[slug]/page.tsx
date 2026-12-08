@@ -22,6 +22,7 @@ import {
   destinoDirectoDelAnotador, PARAMETRO_VER_PORTADA, PARAMETRO_VINO_A_ANOTAR, type TarjetaQueAnotaEnElEvento,
 } from '@/golf/torneo/entrada-del-evento'
 import { PortadaDosFormatos, type QuienMira } from '@/components/torneo/PortadaDosFormatos'
+import { nombreEnElEvento } from '@/golf/torneo/dos-formatos'
 
 export const dynamic = 'force-dynamic'
 
@@ -35,13 +36,16 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
   const evento = await portadaDe(slug).catch(() => null)
   if (!evento) return { title: 'Golfers+' }
   // Lo lee quien recibe el link por WhatsApp (familia, amigos): a qué entra, no «inscríbete» (inscribe el comité).
-  const descripcion = `${evento.primero.name} y ${evento.segundo.name}. Sigue el marcador en vivo.`
+  // Los nombres cortos de la portada («Ryder y Padre-Hijo»), no los largos con el nombre del evento repetido.
+  const corto = (t: typeof evento.primero) => nombreEnElEvento(t.name, evento.nombre, t.lados)
+  const descripcion = `${corto(evento.primero)} y ${corto(evento.segundo)}. Sigue el marcador en vivo.`
   const title = `${evento.nombre} — Golfers+`
   return {
     title,
     description: descripcion,
     openGraph: { title, description: descripcion, siteName: 'Golfers+', locale: 'es_CL', type: 'website' },
-    twitter: { card: 'summary', title, description: descripcion },
+    // La imagen la ponen opengraph-image / twitter-image (1200×630): tarjeta grande en WhatsApp y redes.
+    twitter: { card: 'summary_large_image', title, description: descripcion },
   }
 }
 

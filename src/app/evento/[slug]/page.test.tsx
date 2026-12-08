@@ -533,6 +533,15 @@ describe('/evento/[slug]', () => {
   it('metadata para el preview de WhatsApp', async () => {
     const m = await generateMetadata({ params: Promise.resolve({ slug: 'lb-open-x' }) })
     expect(m.title).toBe('LB Open — Golfers+')
-    expect(m.description).toBe('Ryder Junior vs Senior y Padre-Hijo. Sigue el marcador en vivo.')
+    // Nombres cortos de la portada: la copa sin «Junior vs Senior» (ya está en el marcador).
+    expect(m.description).toBe('Ryder y Padre-Hijo. Sigue el marcador en vivo.')
+    // Tarjeta grande: la imagen 1200×630 la ponen opengraph-image y twitter-image.
+    expect((m.twitter as { card?: string }).card).toBe('summary_large_image')
+  })
+
+  it('metadata: los nombres cortos de la portada, sin el nombre del evento repetido', async () => {
+    torneos = [{ ...PH, name: 'LB Open — Padre-Hijo' }, { ...RYDER, name: 'LB Open — Ryder' }]
+    const m = await generateMetadata({ params: Promise.resolve({ slug: 'lb-open-x' }) })
+    expect(m.description).toBe('Ryder y Padre-Hijo. Sigue el marcador en vivo.')
   })
 })

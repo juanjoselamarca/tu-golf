@@ -13,10 +13,10 @@ import { formatDate } from '@/lib/format'
 import { loginUrl } from '@/lib/auth/login-url'
 import { ShareButton } from '@/components/share/ShareButton'
 import { badgeDelTorneo } from '@/golf/tournament-status'
-import { bajadaDelTorneo, mismaFechaDeInicio, nombreEnElEvento } from '@/golf/torneo/dos-formatos'
+import { bajadaDelTorneo, nombreEnElEvento } from '@/golf/torneo/dos-formatos'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
-import { cleanCourseName } from '@/components/course-selector/nombre-cancha'
+import { lineaDelEvento, textoDeLaLinea } from '@/lib/torneo/linea-del-evento'
 import { SelloDelEvento, payloadParaSeguirElEvento } from '@/components/torneo/CabeceraDelEvento'
 import { StatusChip } from '@/components/torneo/TorneoHeader'
 import { MarcadorDeLaCopaEnVivo } from '@/components/torneo/MarcadorDeLaCopaEnVivo'
@@ -24,7 +24,7 @@ import {
   avisoAlQueVinoAAnotar, entradaDelTorneo, ofrecerEntrarParaAnotar, rutaDelEvento, rutaParaEntrarAAnotar,
   type AccionDeLaEntrada, type EntradaDelTorneo, type TarjetaQueAnotaEnElEvento,
 } from '@/golf/torneo/entrada-del-evento'
-import { canchaDelTorneo, type EventoDosFormatos, type TorneoDelEvento } from '@/lib/data/torneos-dos-formatos'
+import type { EventoDosFormatos, TorneoDelEvento } from '@/lib/data/torneos-dos-formatos'
 
 /** Quién abre la portada. `userId` null = sin sesión. */
 export interface QuienMira {
@@ -183,13 +183,11 @@ function TorneoConMarcador({ torneo, ahora, conFecha, entrada, accion, final, de
 
 export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION, salidas = {} }: Props) {
   const delEvento: DelEvento = { nombre: evento.nombre, salidas }
-  // Fechas distintas (el selector permite «Otras fechas»): la cabecera no afirma una sola; cada botón lleva la suya.
-  const mismaFecha = mismaFechaDeInicio(evento.primero.date_start, evento.segundo.date_start)
-  const fecha = mismaFecha && evento.primero.date_start ? formatDate(evento.primero.date_start, 'dia-semana') : null
-  // «C.G. Los Leones - Los Leones (VARONES)» → «Los Leones» (la limpieza del selector de canchas).
-  const nombreCancha = canchaDelTorneo(evento.primero)
-  const cancha = nombreCancha ? cleanCourseName(nombreCancha).displayName : null
-  const datos = [cancha, fecha].filter(Boolean).join(' · ')
+  // «Los Leones · jueves 10 dic». Fechas distintas (el selector permite «Otras fechas»): la cabecera no afirma una sola;
+  // cada botón lleva la suya.
+  const linea = lineaDelEvento(evento)
+  const mismaFecha = linea.mismaFecha
+  const datos = textoDeLaLinea(linea)
   const torneos = [evento.primero, evento.segundo].map(torneo => {
     const entrada = entradaDelTorneo(torneo, ahora, quien.userId, quien.tarjetas, quien.paneles?.includes(torneo.id) ?? false)
     // En juego → al en vivo; terminado → al resultado. Ninguno → ficha o cerrada.
