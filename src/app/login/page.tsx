@@ -98,7 +98,7 @@ function LoginContent() {
         display:            'flex',
         alignItems:         'center',
         justifyContent:     'center',
-        background:         'var(--bg-surface)',
+        background:         'var(--bg)',
         position:           'relative',
       }}
     >
