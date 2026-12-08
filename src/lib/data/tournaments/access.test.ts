@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest'
-import { fetchMemberTournamentIds, getTournamentAccess, TournamentAccessReadError } from './access'
+import { describe, expect, it, vi } from 'vitest'
+
+const captureError = vi.fn()
+vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => captureError(...a) }))
+
+import { fetchMemberTournamentIds, getTournamentAccess, ownedOrMemberFilter, TournamentAccessReadError } from './access'
 import { ALL_PERMISSIONS, fakeAccessDb } from './__fixtures__/tournament-access'
 
 const T = { id: 't1' }
@@ -64,5 +68,31 @@ describe('fetchMemberTournamentIds', () => {
     await expect(fetchMemberTournamentIds(fakeAccessDb({ error: { message: 'down' } }), 'max')).rejects.toBeInstanceOf(
       TournamentAccessReadError,
     )
+  })
+})
+
+describe('ownedOrMemberFilter', () => {
+  const members = [{ tournament_id: 't1', user_id: 'max', role: 'admin' }, { tournament_id: 't2', user_id: 'max', role: 'admin' }]
+
+  it('owned rows or rows pointing at a member tournament', async () => {
+    expect(await ownedOrMemberFilter(fakeAccessDb({ members }), 'max', ['torneo_primero', 'torneo_segundo'])).toBe(
+      'organizer_id.eq.max,torneo_primero.in.(t1,t2),torneo_segundo.in.(t1,t2)',
+    )
+  })
+
+  it('no memberships: owned rows only', async () => {
+    expect(await ownedOrMemberFilter(fakeAccessDb({ members }), 'ana', ['id'])).toBe('organizer_id.eq.ana')
+  })
+
+  it('a failed member read lists owned rows only and is reported', async () => {
+    expect(await ownedOrMemberFilter(fakeAccessDb({ error: { message: 'down' } }), 'max', ['id'])).toBe('organizer_id.eq.max')
+    expect(captureError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'tournaments.member_ids' }))
+  })
+})
+
+describe('fetchMemberTournamentIds without the table', () => {
+  it('is empty while the migration is not applied', async () => {
+    const svc = { from: () => ({ select: () => ({ eq: async () => ({ data: null, error: { code: 'PGRST205', message: 'x' } }) }) }) }
+    expect(await fetchMemberTournamentIds(svc as never, 'max')).toEqual([])
   })
 })

@@ -13,6 +13,8 @@ import { isMatchPlayFormat } from '@/golf/formats'
 import { ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import { genTournamentSlug } from '@/lib/data/tournaments/createTournament'
 import type { EventoDeLaLista } from '@/golf/torneo/eventos-en-lista'
+import { esTablaAusente } from '@/lib/data/pg-errors'
+import { ownedOrMemberFilter } from '@/lib/data/tournaments/access'
 
 export const TORNEO_DE_LA_PORTADA_SELECT =
   'id, slug, name, status, formato_juego, modo_juego, hole_count, hoyo_inicio, total_rounds, date_start, date_end, course_name, organizer_id, courses(nombre)'
@@ -43,13 +45,6 @@ interface FilaEvento {
   organizer_id: string
   torneo_primero: string
   torneo_segundo: string
-}
-
-type ErrorPg = { code?: string | null; message?: string } | null
-
-/** La tabla todavía no existe en esta base (migración sin aplicar): PostgREST 'PGRST205' o Postgres '42P01'. */
-export function esTablaAusente(error: ErrorPg): boolean {
-  return !!error && (error.code === 'PGRST205' || error.code === '42P01')
 }
 
 /** Nombre de la cancha para mostrar: la del catálogo y, si no hay, el texto libre del torneo. */
@@ -159,15 +154,16 @@ export async function fetchEventoDelEnVivo(supabase: SupabaseClient, torneoId: s
 }
 
 /**
- * Los eventos del organizador, para juntar sus torneos en Mis Torneos y Mi Golf (`agruparEnEventos`). Si no se pueden
- * leer, ninguno (y se reporta): la lista se ve igual que antes, con los torneos sueltos; nunca se cae por esto.
+ * Los eventos que organiza (dueño, o admin de alguno de sus torneos), para juntar sus torneos en Mis Torneos y Mi Golf
+ * (`agruparEnEventos`). Si no se pueden leer, ninguno (y se reporta): la lista se ve igual que antes, con los torneos
+ * sueltos; nunca se cae por esto.
  */
-export async function fetchEventosDelOrganizador(supabase: SupabaseClient, organizerId: string): Promise<EventoDeLaLista[]> {
+export async function fetchEventosDelOrganizador(supabase: SupabaseClient, userId: string): Promise<EventoDeLaLista[]> {
   try {
     const { data, error } = await supabase
       .from('torneos_dos_formatos')
       .select('id, slug, nombre, torneo_primero, torneo_segundo')
-      .eq('organizer_id', organizerId)
+      .or(await ownedOrMemberFilter(supabase, userId, ['torneo_primero', 'torneo_segundo']))
     if (esTablaAusente(error)) return []
     if (error) throw new Error(error.message)
     return (data ?? []) as EventoDeLaLista[]

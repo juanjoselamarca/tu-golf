@@ -6,6 +6,8 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { TournamentPermission } from '@/golf/torneo/permissions'
+import { captureError } from '@/lib/error-tracking'
+import { esTablaAusente } from '@/lib/data/pg-errors'
 
 export interface TournamentAccess {
   role: string | null
@@ -37,9 +39,29 @@ export async function getTournamentAccess(
   return { role: row.role, can: (permission) => granted.has(permission) }
 }
 
-/** Tournaments where the user is a member (not owner). */
+/** Tournaments where the user is a member (not owner). None while the table does not exist yet. */
 export async function fetchMemberTournamentIds(supabase: SupabaseClient, userId: string): Promise<string[]> {
   const { data, error } = await supabase.from('tournament_members').select('tournament_id').eq('user_id', userId)
+  if (esTablaAusente(error)) return []
   if (error) throw new TournamentAccessReadError('member tournaments', error)
   return ((data ?? []) as { tournament_id: string }[]).map((row) => row.tournament_id)
+}
+
+/**
+ * PostgREST `or` filter for the user's organizer lists: rows they own (`organizer_id`) or whose `idColumns` point at a
+ * tournament where they are a member. A failed member read lists owned rows only (reported): a list never fails for it.
+ */
+export async function ownedOrMemberFilter(
+  supabase: SupabaseClient,
+  userId: string,
+  idColumns: readonly string[],
+): Promise<string> {
+  let memberIds: string[] = []
+  try {
+    memberIds = await fetchMemberTournamentIds(supabase, userId)
+  } catch (err) {
+    void captureError(err, { context: 'tournaments.member_ids', level: 'warning' })
+  }
+  const inMembers = memberIds.length ? idColumns.map((column) => `${column}.in.(${memberIds.join(',')})`) : []
+  return [`organizer_id.eq.${userId}`, ...inMembers].join(',')
 }

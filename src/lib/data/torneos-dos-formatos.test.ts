@@ -162,9 +162,26 @@ describe('canchaDelTorneo', () => {
 
 describe('fetchEventosDelOrganizador', () => {
   it('lee los eventos del organizador (solo los suyos)', async () => {
-    const { client, llamadas } = cliente({ torneos_dos_formatos: { data: [FILA] } })
+    const { client, llamadas } = cliente({ torneos_dos_formatos: { data: [FILA] }, tournament_members: { data: [] } })
     expect(await fetchEventosDelOrganizador(client, 'u1')).toEqual([FILA])
-    expect(llamadas).toContainEqual({ tabla: 'torneos_dos_formatos', op: 'eq', args: ['organizer_id', 'u1'] })
+    expect(llamadas).toContainEqual({ tabla: 'torneos_dos_formatos', op: 'or', args: ['organizer_id.eq.u1'] })
+  })
+  it('an admin also gets the events of the tournaments they are a member of', async () => {
+    const { client, llamadas } = cliente({
+      torneos_dos_formatos: { data: [FILA] },
+      tournament_members: { data: [{ tournament_id: 't1' }, { tournament_id: 't9' }] },
+    })
+    expect(await fetchEventosDelOrganizador(client, 'u-admin')).toEqual([FILA])
+    expect(llamadas).toContainEqual({
+      tabla: 'torneos_dos_formatos',
+      op: 'or',
+      args: ['organizer_id.eq.u-admin,torneo_primero.in.(t1,t9),torneo_segundo.in.(t1,t9)'],
+    })
+  })
+  it('without the members table yet, only the owned events', async () => {
+    const { client, llamadas } = cliente({ torneos_dos_formatos: { data: [FILA] }, tournament_members: { error: { code: 'PGRST205', message: 'x' } } })
+    expect(await fetchEventosDelOrganizador(client, 'u1')).toEqual([FILA])
+    expect(llamadas).toContainEqual({ tabla: 'torneos_dos_formatos', op: 'or', args: ['organizer_id.eq.u1'] })
   })
   it('sin la tabla, ninguno', async () => {
     const { client } = cliente({ torneos_dos_formatos: { error: { code: 'PGRST205', message: 'x' } } })

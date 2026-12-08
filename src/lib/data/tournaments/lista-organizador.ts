@@ -1,6 +1,7 @@
 // Datos de "Mis Torneos" (/organizador). Antes vivían inline en la página.
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { contarInscritos } from '@/golf/tournament-status'
+import { ownedOrMemberFilter } from './access'
 
 export interface TorneoDelOrganizador {
   id: string
@@ -21,16 +22,17 @@ export interface BorradorDelOrganizador {
   updated_at: string | null
 }
 
+/** Tournaments the user organizes: owned, or where they are a member (admin). */
 export async function fetchTorneosDelOrganizador(
   supabase: SupabaseClient,
-  organizerId: string,
+  userId: string,
 ): Promise<TorneoDelOrganizador[]> {
   // Los inscritos van EMBEBIDOS por torneo (como `loadCompetenciaData`): una consulta plana a `players` con
   // `.in(ids)` la corta el tope de filas de PostgREST y el conteo saldría bajo sin aviso.
   const { data: rawTournaments } = await supabase
     .from('tournaments')
     .select('id, name, slug, format, status, date_start, date_end, hole_count, players(status)')
-    .eq('organizer_id', organizerId)
+    .or(await ownedOrMemberFilter(supabase, userId, ['id']))
     .order('date_start', { ascending: false })
 
   const rows = rawTournaments ?? []
