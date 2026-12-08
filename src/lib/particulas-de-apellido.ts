@@ -8,7 +8,8 @@
  *   puede pegar al de la derecha como una partícula: quien arma un nombre a partir del apellido no adivina con ella.
  */
 
-const clave = (palabra: string) => palabra.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+/** La palabra sin tildes ni mayúsculas, para comparar («Martín» = «MARTIN»). */
+export const clave = (palabra: string) => palabra.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
 const PARTICULAS_DE_APELLIDO: ReadonlySet<string> = new Set([
   'de', 'del', 'la', 'las', 'los', 'el', 'da', 'das', 'do', 'dos', 'di', 'van', 'von', 'der', 'den', 'san', 'santa', 'santo',

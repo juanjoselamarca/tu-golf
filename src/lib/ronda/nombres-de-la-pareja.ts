@@ -5,9 +5,7 @@
  */
 
 import { nombreDelSiguienteGrupo } from '@/golf/torneo/salidas'
-import { esConjuncionDeApellidos, esParticulaDeApellido } from '@/lib/particulas-de-apellido'
-
-const clave = (palabra: string) => palabra.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+import { clave, esConjuncionDeApellidos, esParticulaDeApellido } from '@/lib/particulas-de-apellido'
 
 const partesDe = (nombres: readonly string[]) => nombres.map((n) => n.trim().split(/\s+/).filter(Boolean))
 
@@ -59,9 +57,11 @@ function nucleoDelApellidoComun(partes: readonly string[][]): string | null {
   }
   // Mismo último y un penúltimo compartido que en ninguno va tras dos nombres («Juan Pablo Soto» / «Pedro Pablo Soto»,
   // «Juan Lamarca Ruiz» / «Tomás Lamarca Ruiz»): no se sabe si es segundo nombre o apellido paterno. No se adivina.
+  // Si ese penúltimo es una partícula («Juan San Martín», «Juan del Río»), no hay duda: es parte del apellido.
   const mismoUltimo = partes.every((p) => clave(p[p.length - 1]) === clave(partes[0][partes[0].length - 1]))
   const penultimoDudoso = partes.every((p) => p.length === 3)
     && partes.every((p) => clave(p[p.length - 2]) === clave(partes[0][partes[0].length - 2]))
+    && !esParticulaDeApellido(partes[0][1]) && !esConjuncionDeApellidos(partes[0][1])
   if (mismoUltimo && penultimoDudoso) return null
   // De izquierda a derecha: si califican dos (paterno y materno), queda el paterno.
   const nucleo = partes[0].slice(1).find((w) => {
@@ -89,9 +89,12 @@ export function nombreDeLaPareja(nombres: readonly [string, string], existentes:
   const partes = partesDe(nombres)
   const comun = apellidoComun(nombres)
   // Sin apellido común, «A / B» solo con nombre y un apellido cada uno: con más palabras el último puede ser el materno
-  // («Juan Lamarca Ruiz» no es «Ruiz») y no se adivina.
+  // («Juan Lamarca Ruiz» no es «Ruiz») y no se adivina. Si las dos palabras son la misma («Juan Do» / «Tomás Do»: una
+  // partícula, que no cuenta como apellido común), «Do / Do» no dice nada: «Pareja N».
   const propuesto = comun
-    ?? (partes.every((p) => p.length === 2) ? `${partes[0][1]} / ${partes[1][1]}` : null)
+    ?? (partes.every((p) => p.length === 2) && clave(partes[0][1]) !== clave(partes[1][1])
+      ? `${partes[0][1]} / ${partes[1][1]}`
+      : null)
   const usado = (n: string) => existentes.some((e) => e.trim().toLowerCase() === n.toLowerCase())
   return propuesto && !usado(propuesto) ? propuesto : nombreDelSiguienteGrupo(existentes, 'pareja')
 }

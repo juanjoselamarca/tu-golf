@@ -130,3 +130,26 @@ describe('«van der», «San» y la «y» entre apellidos', () => {
     expect(linea(['Juan de la Fuente', 'Juan Fuente'])).toBe('Juan de la Fuente · Juan Fuente')
   })
 })
+
+describe('nombre de pila + partícula + apellido: la partícula no se confunde con un segundo nombre', () => {
+  it.each([
+    ['Juan San Martín', 'Tomás San Martín', 'San Martín'],
+    ['Juan del Río', 'Tomás del Río', 'del Río'],
+    ['Juan van Dijk', 'Tomás van Dijk', 'van Dijk'],
+    ['Juan da Silva', 'Tomás da Silva', 'da Silva'],
+  ])('«%s» / «%s» → «%s»', (a, b, apellido) => {
+    expect(apellidoComun([a, b])).toBe(apellido)
+    expect(nombreDeLaPareja([a, b], [])).toBe(apellido)
+    expect(linea([a, b])).toBe('Juan · Tomás')
+  })
+  it('un segundo nombre compartido sigue sin adivinarse («Juan Pablo Soto» / «Pedro Pablo Soto»)', () => {
+    expect(apellidoComun(['Juan Pablo Soto', 'Pedro Pablo Soto'])).toBeNull()
+  })
+  it('«Juan Do» / «Tomás Do» no propone «Do / Do»: «Pareja N»', () => {
+    expect(nombreDeLaPareja(['Juan Do', 'Tomás Do'], [])).toBe('Pareja 1')
+  })
+  it('«A / B» compara sin tildes ni mayúsculas («Martín» = «MARTIN») y con apellidos distintos sigue proponiéndolo', () => {
+    expect(nombreDeLaPareja(['Juan Martín', 'Tomás MARTIN'], [])).toBe('Martín')
+    expect(nombreDeLaPareja(['Juan Lamarca', 'Tomás Undurraga'], [])).toBe('Lamarca / Undurraga')
+  })
+})
