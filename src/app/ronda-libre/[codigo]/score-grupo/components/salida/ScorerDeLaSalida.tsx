@@ -259,7 +259,7 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
       </div>
 
       {/* «Sin conexión» abajo, sobre la barra: al aparecer achica el panel por abajo y no mueve los + / −. */}
-      <ConexionScorerBanner conexion={conProblema.conexion} pendienteDeEnvio={motores.some(m => m.pendienteDeEnvio)} codigo={conProblema.codigo} sesionPerdida={motores.some(m => m.sesionPerdida)} />
+      <ConexionScorerBanner conexion={conProblema.conexion} codigo={conProblema.codigo} sesionPerdida={motores.some(m => m.sesionPerdida)} />
 
       {/* En el Leaderboard no hay hoyo que anotar: sin barra Anterior / Siguiente. */}
       {pestana !== 'juego' && <GrupoNavBar

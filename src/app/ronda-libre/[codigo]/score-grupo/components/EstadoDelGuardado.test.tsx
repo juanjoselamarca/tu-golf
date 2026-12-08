@@ -8,10 +8,23 @@ const tarjeta = (cambios: Partial<EnvioDeTarjeta> = {}): EnvioDeTarjeta => ({
   id: 'A', estado: 'idle', conexion: 'ok', sinEnviar: false, porEnviar: false, sinSesion: false, rondaCerrada: false, anota: true, rechazada: false, ...cambios,
 })
 const SENAL = 'Sin señal. Tus golpes quedan en este teléfono y se envían solos cuando vuelva la señal.'
+const SIN_ENVIAR = 'Sin enviar. Tus golpes quedan en este teléfono y se envían solos.'
 
 describe('vistaDeUnaTarjeta', () => {
   it('pendientes con sesión y ronda abierta: la promesa de la señal', () => {
     expect(vistaDeUnaTarjeta(tarjeta({ sinEnviar: true, estado: 'saving' }), false)).toBe('sin_enviar')
+  })
+  it('«Sin señal» solo cuando de verdad falta la red; pendientes con red buena son «Sin enviar» (Fable #1026 P2-2)', () => {
+    expect(vistaDeUnaTarjeta(tarjeta({ sinEnviar: true }), false, true)).toBe('sin_senal')
+    expect(vistaDeUnaTarjeta(tarjeta({ sinEnviar: true, conexion: 'sin_conexion' }), false)).toBe('sin_senal')
+    expect(vistaDeUnaTarjeta(tarjeta({ sinEnviar: true }), false, false)).toBe('sin_enviar')
+    expect(vistaDeUnaTarjeta(tarjeta(), false, true)).toBe('sin_senal')
+  })
+  it('un rechazo firme (P0004) sin red NO promete «se envían solos»: quedan en el teléfono (Fable #1026 P1-1)', () => {
+    expect(vistaDeUnaTarjeta(tarjeta({ rechazada: true }), false, true)).toBe('en_el_telefono')
+    expect(vistaDeUnaTarjeta(tarjeta({ rechazada: true, conexion: 'sin_conexion' }), false)).toBe('en_el_telefono')
+    // Un error transitorio sin red sí es «sin señal»: se reintenta solo.
+    expect(vistaDeUnaTarjeta(tarjeta({ estado: 'error' }), false, true)).toBe('sin_senal')
   })
   it('sin sesión (con señal o al abrir así): pide iniciar sesión, no promete la señal', () => {
     expect(vistaDeUnaTarjeta(tarjeta({ sinSesion: true, sinEnviar: true }), false)).toBe('sin_sesion')
@@ -124,19 +137,30 @@ describe('EstadoDelGuardado', () => {
   it('sin señal: el globo se abre solo al perderla (reemplaza a la franja), dice en palabras qué pasa y se cierra al tocar', () => {
     const { rerender } = render(<EstadoDelGuardado tarjetas={[tarjeta({ estado: 'saved' })]} />)
     expect(screen.queryByRole('note')).toBeNull()
-    rerender(<EstadoDelGuardado tarjetas={[tarjeta({ sinEnviar: true })]} />)
+    rerender(<EstadoDelGuardado tarjetas={[tarjeta({ sinEnviar: true, conexion: 'sin_conexion' })]} />)
     expect(screen.getByRole('note').textContent).toBe(SENAL)
-    expect(screen.getByTestId('estado-del-guardado').dataset.vista).toBe('sin_enviar')
+    expect(screen.getByTestId('estado-del-guardado').dataset.vista).toBe('sin_senal')
+    // Círculo dorado sólido con la nube blanca (v26).
+    expect(screen.getByTestId('estado-del-guardado-circulo').style.background).toBe('var(--aviso-solido)')
     fireEvent.click(screen.getByTestId('estado-del-guardado'))
     expect(screen.queryByRole('note')).toBeNull()
     // Sigue sin señal en el render siguiente: no se vuelve a abrir solo (no persigue al anotador hoyo a hoyo).
-    rerender(<EstadoDelGuardado tarjetas={[tarjeta({ sinEnviar: true, porEnviar: true })]} />)
+    rerender(<EstadoDelGuardado tarjetas={[tarjeta({ sinEnviar: true, porEnviar: true, conexion: 'sin_conexion' })]} />)
     expect(screen.queryByRole('note')).toBeNull()
+  })
+
+  it('con red buena y golpes pendientes dice «Sin enviar», no culpa a la señal; al pasar a «Sin señal» se vuelve a abrir', () => {
+    const { rerender } = render(<EstadoDelGuardado tarjetas={[tarjeta({ sinEnviar: true })]} />)
+    expect(screen.getByRole('note').textContent).toBe(SIN_ENVIAR)
+    fireEvent.click(screen.getByTestId('estado-del-guardado'))
+    expect(screen.queryByRole('note')).toBeNull()
+    rerender(<EstadoDelGuardado tarjetas={[tarjeta({ sinEnviar: true, conexion: 'sin_conexion' })]} />)
+    expect(screen.getByRole('note').textContent).toBe(SENAL)
   })
 
   it('un envío que falló por red, sin golpes pendientes, también es «Sin señal» (el mismo predicado que la franja)', () => {
     render(<EstadoDelGuardado tarjetas={[tarjeta({ conexion: 'sin_conexion' })]} />)
-    expect(screen.getByTestId('estado-del-guardado').dataset.vista).toBe('sin_enviar')
+    expect(screen.getByTestId('estado-del-guardado').dataset.vista).toBe('sin_senal')
     expect(screen.getByRole('note').textContent).toBe(SENAL)
   })
 

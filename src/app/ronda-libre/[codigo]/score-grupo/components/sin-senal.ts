@@ -4,14 +4,14 @@ import { useSyncExternalStore } from 'react'
 import type { ConexionScorer } from '../hooks/useRondaGrupoData'
 
 /**
- * FUENTE ÚNICA de «sin señal» en el scorer de grupo y de la salida: el servidor no tiene (o no va a tener al tiro) lo
- * que se anota en este teléfono. Vale si quedan golpes sin subir (`pendienteDeEnvio`), si un envío falló por red
- * (`conexion === 'sin_conexion'`) o si el teléfono dice que no tiene red (`navigator.onLine`), aunque todavía no haya
- * fallado un envío. Antes la franja usaba `conexion || pendienteDeEnvio` y el ícono solo `pendienteDeEnvio`: sin red
- * y sin pendientes uno decía «sin conexión» y el otro nada (simulación LB Open 8-dic).
+ * FUENTE ÚNICA de «sin señal» en el scorer de grupo, la salida y «Elige tu equipo»: de verdad falta la red. Vale si
+ * el teléfono dice que no tiene red (`navigator.onLine`, aunque todavía no haya fallado un envío) o si un envío falló
+ * por red (`conexion === 'sin_conexion'`). Golpes pendientes CON red no son «sin señal»: son «sin enviar» (el ícono
+ * lo dice distinto: no se culpa a la señal de lo que no es). Antes la franja usaba `conexion || pendienteDeEnvio` y
+ * el ícono solo `pendienteDeEnvio`: sin red y sin pendientes uno avisaba y el otro no (simulación LB Open 8-dic).
  */
-export function sinSenal(t: { conexion: ConexionScorer; pendienteDeEnvio: boolean }, sinRed: boolean): boolean {
-  return t.pendienteDeEnvio || sinRed || t.conexion === 'sin_conexion'
+export function faltaSenal(conexion: ConexionScorer, sinRed: boolean): boolean {
+  return sinRed || conexion === 'sin_conexion'
 }
 
 function suscribirRed(oyente: () => void) {

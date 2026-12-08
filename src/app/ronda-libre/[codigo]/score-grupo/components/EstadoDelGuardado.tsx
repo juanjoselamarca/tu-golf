@@ -5,10 +5,10 @@ import type { GrupoSaveStatus } from '../hooks/useGrupoScoreSave'
 import type { ConexionScorer } from '../hooks/useRondaGrupoData'
 import type { EstadoDelAnotador } from '@/golf/ronda-libre/permisos'
 import { avisoSinSesionGrupo } from './ConexionScorerBanner'
-import { sinSenal, useSinRed } from './sin-senal'
-import { CloudCheck, CloudOff, CloudUpload } from 'lucide-react'
+import { faltaSenal, useSinRed } from './sin-senal'
+import { CloudAlert, CloudCheck, CloudOff, CloudUpload } from 'lucide-react'
 
-export type VistaDelGuardado = 'guardado' | 'enviando' | 'sin_enviar' | 'sin_sesion' | 'ronda_cerrada' | 'en_el_telefono'
+export type VistaDelGuardado = 'guardado' | 'enviando' | 'sin_senal' | 'sin_enviar' | 'sin_sesion' | 'ronda_cerrada' | 'en_el_telefono'
 
 /** Cómo está el envío de UNA tarjeta (en la salida hay una por match; en la vista de grupo, una). */
 export interface EnvioDeTarjeta {
@@ -17,7 +17,7 @@ export interface EnvioDeTarjeta {
   estado: GrupoSaveStatus
   /** Hay golpes en el teléfono que el servidor no tiene (`pendienteDeEnvio`). */
   sinEnviar: boolean
-  /** Cómo le fue al último envío con el servidor: con `sin_conexion`, «Sin señal» (`sinSenal`). */
+  /** Cómo le fue al último envío con el servidor: con `sin_conexion`, «Sin señal» (`faltaSenal`). */
   conexion: ConexionScorer
   /** Golpes recién anotados que todavía no salen (`hasUnsaved`). */
   porEnviar: boolean
@@ -71,16 +71,20 @@ export function envioDeTarjeta(m: MotorConEnvio): EnvioDeTarjeta {
 export function vistaDeUnaTarjeta(t: EnvioDeTarjeta, huboGuardado: boolean, sinRed = false): VistaDelGuardado | null {
   if (t.sinSesion && (t.sinEnviar || t.porEnviar || t.estado === 'error')) return 'sin_sesion'
   if (t.rondaCerrada) return t.sinEnviar ? 'ronda_cerrada' : null
-  // «Sin señal»: el predicado canónico (`sinSenal`), el mismo que decide el aviso de «Elige tu equipo».
-  if (sinSenal({ conexion: t.conexion, pendienteDeEnvio: t.sinEnviar }, sinRed)) return 'sin_enviar'
-  if (t.estado === 'error' || t.rechazada) return 'en_el_telefono'
+  // «Sin señal» (`faltaSenal`, la misma fuente que el aviso de «Elige tu equipo») solo cuando de verdad falta la red;
+  // golpes pendientes con red son «Sin enviar». Un rechazo firme (P0004, golpes apartados) gana a la señal: esos no
+  // «se envían solos» aunque vuelva (Fable #1026 P1-1).
+  if (t.sinEnviar) return faltaSenal(t.conexion, sinRed) ? 'sin_senal' : 'sin_enviar'
+  if (t.rechazada) return 'en_el_telefono'
+  if (faltaSenal(t.conexion, sinRed)) return 'sin_senal'
+  if (t.estado === 'error') return 'en_el_telefono'
   if (t.estado === 'saving' || t.porEnviar) return 'enviando'
   if (t.anota && (t.estado === 'saved' || huboGuardado)) return 'guardado'
   return null
 }
 
 /** De la más urgente a la más tranquila: con varias tarjetas (la salida), el ícono dice la peor. */
-const PRIORIDAD: readonly VistaDelGuardado[] = ['sin_sesion', 'sin_enviar', 'ronda_cerrada', 'en_el_telefono', 'enviando', 'guardado']
+const PRIORIDAD: readonly VistaDelGuardado[] = ['sin_sesion', 'sin_senal', 'sin_enviar', 'ronda_cerrada', 'en_el_telefono', 'enviando', 'guardado']
 
 export function vistaDelGuardado(tarjetas: readonly EnvioDeTarjeta[], huboGuardado: ReadonlySet<string>, sinRed = false): VistaDelGuardado | null {
   const vistas = tarjetas.map(t => vistaDeUnaTarjeta(t, huboGuardado.has(t.id), sinRed))
@@ -118,7 +122,8 @@ const QUEDAN = 'Tus golpes quedan en este teléfono.'
 const TEXTO: Record<VistaDelGuardado, { titulo: string; detalle: string; color: string }> = {
   guardado: { titulo: 'Guardado', detalle: 'Tus golpes ya están en el servidor.', color: 'var(--status-live-fg)' },
   enviando: { titulo: 'Enviando…', detalle: 'Tus golpes se están enviando.', color: 'var(--text-2)' },
-  sin_enviar: { titulo: 'Sin señal', detalle: 'Tus golpes quedan en este teléfono y se envían solos cuando vuelva la señal.', color: 'var(--status-warn-fg)' },
+  sin_senal: { titulo: 'Sin señal', detalle: 'Tus golpes quedan en este teléfono y se envían solos cuando vuelva la señal.', color: 'var(--status-warn-fg)' },
+  sin_enviar: { titulo: 'Sin enviar', detalle: 'Tus golpes quedan en este teléfono y se envían solos.', color: 'var(--status-warn-fg)' },
   sin_sesion: { titulo: 'Sin enviar', detalle: `${QUEDAN} Inicia sesión para enviarlos.`, color: 'var(--status-warn-fg)' },
   ronda_cerrada: { titulo: 'Sin enviar', detalle: `La ronda ya está cerrada. ${QUEDAN}`, color: 'var(--status-warn-fg)' },
   en_el_telefono: { titulo: 'Sin enviar', detalle: QUEDAN, color: 'var(--status-warn-fg)' },
@@ -128,12 +133,12 @@ const TEXTO: Record<VistaDelGuardado, { titulo: string; detalle: string; color: 
 const DETALLE_ABIERTO_MS = 4000
 
 /** Las vistas de «tus golpes no están en el servidor»: ícono sobre un círculo de aviso, y el globo se abre solo al llegar. */
-const AVISOS: ReadonlySet<VistaDelGuardado> = new Set(['sin_sesion', 'sin_enviar', 'ronda_cerrada', 'en_el_telefono'])
+const AVISOS: ReadonlySet<VistaDelGuardado> = new Set(['sin_sesion', 'sin_senal', 'sin_enviar', 'ronda_cerrada', 'en_el_telefono'])
 
 /**
  * Ícono de guardado en el encabezado del scorer de grupo / de la salida (revisión UX LB Open A1). Antes la única señal
  * era una línea de 3 px arriba, dorada o verde: invisible al sol y solo por color. Ahora cada estado tiene su FORMA, de
- * la familia nube (nube con ✓, nube con flecha, nube tachada; la flecha sola se confundía con compartir) y su nombre
+ * la familia nube (nube con ✓, con flecha, tachada sin señal, con alerta si no se van a enviar solos; la flecha sola se confundía con compartir) y su nombre
  * para el lector; al tocarlo dice en palabras qué pasa (aviso = ícono que se abre, nunca franja: memoria
  * `feedback_avisos_como_icono`, diseño v26 SinSenal). Al pasar a un aviso (sin señal) el globo se abre solo una vez:
  * reemplaza a la franja que lo decía sin que nadie lo tocara. El hueco de 44 px está siempre, con o sin ícono: el
@@ -150,12 +155,13 @@ export function EstadoDelGuardado({ tarjetas }: { tarjetas: readonly EnvioDeTarj
   const [abierto, setAbierto] = useState(false)
   const caja = useRef<HTMLDivElement>(null)
 
-  // Al ENTRAR en un aviso (de «guardado» a «sin señal», no en cada render) el globo se abre solo.
+  // Al CAMBIAR a un aviso (de «guardado» a «sin señal», o de «sin enviar» a «sin señal»; no en cada render) el globo
+  // se abre solo: cada aviso nuevo se dice una vez.
   const vistaPrevia = useRef<VistaDelGuardado | null>(null)
   useEffect(() => {
     const previa = vistaPrevia.current
     vistaPrevia.current = vista
-    if (vista && AVISOS.has(vista) && !(previa && AVISOS.has(previa))) setAbierto(true)
+    if (vista && vista !== previa && AVISOS.has(vista)) setAbierto(true)
   }, [vista])
 
   useEffect(() => {
@@ -188,10 +194,11 @@ export function EstadoDelGuardado({ tarjetas }: { tarjetas: readonly EnvioDeTarj
             display: 'flex', alignItems: 'center', justifyContent: 'center', color: t.color, touchAction: 'manipulation',
           }}
         >
-          {/* En aviso, la nube va sobre un círculo de aviso: se ve al sol sin depender solo del color de la línea. */}
-          <span style={{
+          {/* En aviso (v26 SinSenal): nube blanca sobre círculo dorado SÓLIDO, se ve al sol. --aviso-solido / --on-aviso-solido:
+              3,8:1 el ícono sobre el círculo; el círculo, 3,6:1 sobre el fondo claro y 5,1:1 sobre el oscuro (WCAG 1.4.11). */}
+          <span data-testid="estado-del-guardado-circulo" style={{
             width: '36px', height: '36px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center',
-            ...(AVISOS.has(vista) ? { background: 'var(--status-warn-bg)', border: '1px solid var(--status-warn-border)' } : {}),
+            ...(AVISOS.has(vista) ? { background: 'var(--aviso-solido)', color: 'var(--on-aviso-solido)' } : {}),
           }}>
             <IconoDelGuardado vista={vista} />
           </span>
@@ -217,5 +224,6 @@ function IconoDelGuardado({ vista }: { vista: VistaDelGuardado }) {
   const comun = { size: 22, strokeWidth: 2, 'aria-hidden': true } as const
   if (vista === 'guardado') return <CloudCheck {...comun} />
   if (vista === 'enviando') return <CloudUpload {...comun} />
-  return <CloudOff {...comun} />
+  if (vista === 'sin_senal') return <CloudOff {...comun} />
+  return <CloudAlert {...comun} />
 }

@@ -357,7 +357,7 @@ describe('«Sin señal» no desplaza los + / − (UX LB P1, diseño v26 SinSenal
     pantalla(motor('M3', ['a3', 'b3'], { conexion: 'sin_conexion' }), motor('M4', ['a4', 'b4']))
     expect(screen.queryByRole('status')).toBeNull()
     const icono = screen.getByTestId('estado-del-guardado')
-    expect(icono.dataset.vista).toBe('sin_enviar')
+    expect(icono.dataset.vista).toBe('sin_senal')
     expect(icono.getAttribute('aria-label')).toMatch(/^Sin señal\./)
     // El globo flota (no ocupa lugar en el flujo) y no atrapa toques.
     expect(screen.getByRole('note').style.pointerEvents).toBe('none')

@@ -1,14 +1,13 @@
 import { describe, it, expect } from 'vitest'
-import { sinSenal } from './sin-senal'
+import { faltaSenal } from './sin-senal'
 
-describe('sinSenal (fuente única del ícono y del aviso de conexión)', () => {
-  it('golpes sin subir, un envío que falló por red o el teléfono sin red: sin señal', () => {
-    expect(sinSenal({ conexion: 'ok', pendienteDeEnvio: true }, false)).toBe(true)
-    expect(sinSenal({ conexion: 'sin_conexion', pendienteDeEnvio: false }, false)).toBe(true)
-    expect(sinSenal({ conexion: 'ok', pendienteDeEnvio: false }, true)).toBe(true)
+describe('faltaSenal (fuente única de «sin señal»: el ícono del scorer y el aviso de «Elige tu equipo»)', () => {
+  it('teléfono sin red (aunque nada haya fallado) o un envío que falló por red: falta la señal', () => {
+    expect(faltaSenal('ok', true)).toBe(true)
+    expect(faltaSenal('sin_conexion', false)).toBe(true)
   })
-  it('al día y con red: con señal (sin sesión no es «sin señal»: lo decide su propio aviso)', () => {
-    expect(sinSenal({ conexion: 'ok', pendienteDeEnvio: false }, false)).toBe(false)
-    expect(sinSenal({ conexion: 'sin_sesion', pendienteDeEnvio: false }, false)).toBe(false)
+  it('con red y al día no; sin sesión no es «sin señal» (lo dice su propio aviso)', () => {
+    expect(faltaSenal('ok', false)).toBe(false)
+    expect(faltaSenal('sin_sesion', false)).toBe(false)
   })
 })

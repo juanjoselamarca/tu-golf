@@ -3,7 +3,7 @@
 import type { ConexionScorer } from '../hooks/useRondaGrupoData'
 import { avisoSesionCerrada } from '@/lib/auth/aviso-sesion-cerrada'
 import { useAnunciarAvisoDeSesion, useAnunciarConexionPropia } from '@/lib/auth/aviso-sesion-en-pantalla'
-import { sinSenal, useSinRed } from './sin-senal'
+import { faltaSenal, useSinRed } from './sin-senal'
 
 /**
  * Aviso del scorer cuando el servidor no tiene los golpes al día.
@@ -22,31 +22,34 @@ export function avisoSinSesionGrupo(codigo: string, conexion: ConexionScorer, se
 }
 
 /**
- * `eleccion`: en «Elige tu equipo» todavía no hay golpes; lo que puede estar viejo es la lista de equipos.
+ * Lo que dice la franja (o la tarjeta de «Elige tu equipo»). Sin sesión: el copy canónico. En «Elige tu equipo»
+ * (`eleccion`) todavía no hay golpes; lo que puede estar viejo es la lista de equipos, y se avisa si falta la señal
+ * (`faltaSenal`, con `sinRed` explícito). En el scorer, «sin señal» y «sin enviar» los dice el ícono del encabezado
+ * (`EstadoDelGuardado`): acá, nada.
  */
 export function textoConexionScorer(
-  conexion: ConexionScorer, pendienteDeEnvio: boolean, codigo: string, sesionPerdida = false, eleccion = false,
+  conexion: ConexionScorer, codigo: string, sinRed: boolean, sesionPerdida = false, eleccion = false,
 ): string | null {
   const aviso = avisoSinSesionGrupo(codigo, conexion, sesionPerdida)
-  if (aviso) return `${aviso.titulo}. ${aviso.detalle}`
-  if (eleccion && conexion === 'sin_conexion') {
-    return 'Sin conexión con el servidor. La lista de equipos se actualiza sola cuando vuelva la señal.'
+  if (aviso) {
+    // Sin sesión Y sin red: se dice también «Sin conexión» (el global ya no lo dice); no se ofrece «Iniciar sesión».
+    return sinRed
+      ? `Sin conexión. ${aviso.titulo}: cuando vuelva la señal, inicia sesión y tus golpes se suben solos.`
+      : `${aviso.titulo}. ${aviso.detalle}`
   }
-  if (sinSenal({ conexion, pendienteDeEnvio }, false)) {
-    return 'Sin conexión con el servidor. Tus golpes quedan guardados en este teléfono y se envían solos.'
+  if (eleccion && faltaSenal(conexion, sinRed)) {
+    return 'Sin conexión con el servidor. La lista de equipos se actualiza sola cuando vuelva la señal.'
   }
   return null
 }
 
 export function ConexionScorerBanner({
   conexion,
-  pendienteDeEnvio,
   codigo,
   sesionPerdida = false,
   eleccion = false,
 }: {
   conexion: ConexionScorer
-  pendienteDeEnvio: boolean
   codigo: string
   sesionPerdida?: boolean
   /**
@@ -56,17 +59,12 @@ export function ConexionScorerBanner({
    */
   eleccion?: boolean
 }) {
-  // Sin red en el teléfono cuenta como «sin conexión» aunque todavía no haya fallado un envío (`sinSenal`).
+  // Sin red en el teléfono cuenta como «sin señal» aunque todavía no haya fallado un envío (`faltaSenal`).
   const sinRed = useSinRed()
-  const conexionVista: ConexionScorer = sinRed && conexion === 'ok' ? 'sin_conexion' : conexion
   const sinSesion = avisoSinSesionGrupo(codigo, conexion, sesionPerdida)
-  // Sin sesión Y sin red: se dice también «Sin conexión» (el global ya no lo dice) y no se ofrece «Iniciar sesión»,
-  // que sin red abre la página de error del navegador y saca al anotador del scorer (Fable #1000 v2 P2-2).
-  const base = textoConexionScorer(conexionVista, pendienteDeEnvio, codigo, sesionPerdida, eleccion)
-  // En el scorer, «sin señal» lo dice el ícono del encabezado: acá solo lo que pide iniciar sesión.
-  const texto = sinSesion && sinRed
-    ? `Sin conexión. ${sinSesion.titulo}: cuando vuelva la señal, inicia sesión y tus golpes se suben solos.`
-    : sinSesion || eleccion ? base : null
+  const texto = textoConexionScorer(conexion, codigo, sinRed, sesionPerdida, eleccion)
+  // Sin red no se ofrece «Iniciar sesión»: abre la página de error del navegador y saca al anotador del scorer
+  // (Fable #1000 v2 P2-2).
   const conBotonDeSesion = !!sinSesion && !sinRed
   // Sin sesión, el banner global no promete "Sincronizando…" encima del encabezado.
   useAnunciarAvisoDeSesion(!!sinSesion)

@@ -147,6 +147,9 @@
   --status-warn-fg:     #b45309;
   --status-warn-bg:     rgba(217, 119, 6, 0.14);
   --status-warn-border: rgba(217, 119, 6, 0.45);
+  /* Aviso sólido (ícono del scorer sin señal, v26): blanco sobre dorado 3,8:1; el círculo ≥3,6:1 sobre --bg. */
+  --aviso-solido:       #A67D1E;
+  --on-aviso-solido:    #ffffff;
   /* Error de formulario (texto de ayuda + borde). No usar --double: es color
      de score (espejo de GARMIN_COLORS) y en oscuro no llega a 4.5:1. */
   --error-fg:     #b91c1c;
@@ -225,6 +228,9 @@
   --status-warn-fg:     #fbbf24;
   --status-warn-bg:     rgba(217, 119, 6, 0.14);
   --status-warn-border: rgba(217, 119, 6, 0.45);
+  /* Aviso sólido (ícono del scorer sin señal, v26): blanco sobre dorado 3,8:1; el círculo ≥3,6:1 sobre --bg. */
+  --aviso-solido:       #A67D1E;
+  --on-aviso-solido:    #ffffff;
   --error-fg:     #fca5a5;
   --error-border: #f87171;
   --error-bg:     rgba(220, 38, 38, 0.22);
