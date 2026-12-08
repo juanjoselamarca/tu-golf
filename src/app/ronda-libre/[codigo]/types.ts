@@ -51,6 +51,11 @@ export type LoadRondaResult =
        * canónica `vistaPublica` (src/lib/data/tournaments/vista-publica.ts).
        */
       vista?: import('@/lib/data/tournaments/vista-publica').VistaPublica
+      /**
+       * La escala del HCP visible de la tarjeta falló de forma permanente y el HCP va a 18 (`cargarRondaLibreEnVivo`):
+       * la respuesta no se guarda en el CDN.
+       */
+      escalaDelHcpSinLeer?: boolean
     })
   | { status: 'not_found' }
   | { status: 'transient' }

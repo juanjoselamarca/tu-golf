@@ -145,31 +145,52 @@ describe('cargarRondaLibreEnVivo', () => {
   })
 
   // Copas del LB Open (Juanjo 8-dic): la tarjeta de una copa de 9 hoyos muestra el HCP de los 9 que se juegan; una
-  // ronda libre de 9 hoyos (sin grupo de torneo) sigue a 18.
-  it('tarjeta de la copa de 9 → HCP visible en la escala de 9; ronda libre de 9 → 18', async () => {
+  // ronda libre de 9 hoyos (sin grupo de torneo) sigue a 18 y no consulta torneos (mismo criterio que el neto, #1028).
+  const NUEVE = { ...RONDA, course_id: 'c1', holes: 9, formato_juego: 'match_play' }
+  // Tarjeta armada desde la inscripción de un torneo (`esTarjetaDeInscripcionDeTorneo`).
+  const TARJETA_NUEVE = { ...NUEVE, id: 'r-escala', ronda_libre_jugadores: NUEVE.ronda_libre_jugadores.map(j => ({ ...j, handicap_de_inscripcion: true })) }
+  const RYDER = { hole_count: 9, formato_juego: 'match_play', format: 'match_play', hoyo_inicio: 1 }
+
+  it('tarjeta de la copa de 9 → HCP visible en la escala de 9; ronda libre de 9 → 18 sin consultar torneos', async () => {
     const { resolverHandicapDisplayDeRonda } = await import('@/golf/core/course-handicap')
     const escalaPedida = () => vi.mocked(resolverHandicapDisplayDeRonda).mock.calls.map(c => c[2].hoyosDelHcpVisible)
-    const NUEVE = { ...RONDA, course_id: 'c1', holes: 9, formato_juego: 'match_play' }
-    const RYDER = { hole_count: 9, formato_juego: 'match_play', format: 'match_play', hoyo_inicio: 1 }
 
     vi.mocked(resolverHandicapDisplayDeRonda).mockClear()
-    const copa = fakeSupabase({ rondas_libres: { data: NUEVE }, tournament_groups: { data: [{ ronda_libre_id: 'r1', tournaments: RYDER }] } })
+    const copa = fakeSupabase({ rondas_libres: { data: TARJETA_NUEVE }, tournament_groups: { data: [{ ronda_libre_id: 'r-escala', tournaments: RYDER }] } })
     expect((await cargarRondaLibreEnVivo(copa as never, 'ABC123', null)).status).toBe('ok')
     expect(copa.consultas).toContain('tournament_groups')
     expect(escalaPedida()).toEqual([9, 9, 9])
 
     vi.mocked(resolverHandicapDisplayDeRonda).mockClear()
-    const libre = fakeSupabase({ rondas_libres: { data: NUEVE }, tournament_groups: { data: [] } })
+    const libre = fakeSupabase({ rondas_libres: { data: NUEVE }, tournament_groups: { data: [{ ronda_libre_id: 'r1', tournaments: RYDER }] } })
     expect((await cargarRondaLibreEnVivo(libre as never, 'ABC123', null)).status).toBe('ok')
+    expect(libre.consultas).not.toContain('tournament_groups')
     expect(escalaPedida()).toEqual([18, 18, 18])
   })
 
-  // Fable #1031 P1-B: si no se puede leer el torneo de la tarjeta, la vista en vivo no publica el de 18 como si fuera
-  // el de la copa: status error (la ruta responde 503 no-store y el cliente conserva lo que tenía).
-  it('tarjeta de 9 sin poder leer su torneo → status error, nunca ok con la escala de 18', async () => {
-    const NUEVE = { ...RONDA, course_id: 'c1', holes: 9, formato_juego: 'match_play' }
-    const caido = fakeSupabase({ rondas_libres: { data: NUEVE }, tournament_groups: { data: null, error: { code: '57014', message: 'statement timeout' } } })
+  // Fable #1031 P1-B: si la lectura del torneo de la tarjeta falla por señal, la vista en vivo no publica el de 18 como
+  // si fuera el de la copa: status error (la ruta responde 503 no-store y el cliente conserva lo que tenía).
+  it('tarjeta de 9 sin poder leer su torneo por señal → status error, nunca ok con la escala de 18', async () => {
+    const caido = fakeSupabase({ rondas_libres: { data: TARJETA_NUEVE }, tournament_groups: { data: null, error: { code: '57014', message: 'statement timeout' } } })
     expect((await cargarRondaLibreEnVivo(caido as never, 'ABC123', null)).status).toBe('error')
+  })
+
+  // Con una falla permanente (permisos) un 503 dejaría la vista muerta en cada poll: sigue a 18, marca
+  // `escalaDelHcpSinLeer` (la ruta no la deja en el CDN) y avisa una sola vez por tarjeta.
+  it('falla permanente de la escala → ok con 18, escalaDelHcpSinLeer y un aviso por caída (una lectura buena lo rearma)', async () => {
+    captureError.mockClear()
+    const negado = () => fakeSupabase({ rondas_libres: { data: TARJETA_NUEVE }, tournament_groups: { data: null, error: { code: '42501', message: 'permission denied' } } })
+    const r = await cargarRondaLibreEnVivo(negado() as never, 'ABC123', null)
+    expect(r.status).toBe('ok')
+    if (r.status !== 'ok') return
+    expect(r.escalaDelHcpSinLeer).toBe(true)
+    await cargarRondaLibreEnVivo(negado() as never, 'ABC123', null)
+    const avisos = () => captureError.mock.calls.filter(c => (c as unknown as [unknown, { context?: string }])[1]?.context === 'data.cargarRondaLibreEnVivo.escala')
+    expect(avisos()).toHaveLength(1)
+    // Una lectura buena la vuelve a armar: si el permiso cae otra vez, se avisa de nuevo (como el torneo, #1034).
+    await cargarRondaLibreEnVivo(fakeSupabase({ rondas_libres: { data: TARJETA_NUEVE }, tournament_groups: { data: [{ ronda_libre_id: 'r-escala', tournaments: RYDER }] } }) as never, 'ABC123', null)
+    await cargarRondaLibreEnVivo(negado() as never, 'ABC123', null)
+    expect(avisos()).toHaveLength(2)
   })
 
   it('código inexistente → not_found; error de la base → transient', async () => {

@@ -27,6 +27,8 @@ import { esFormatoSkins } from '@/golf/formats/skins/clave'
 import { jugadoresDeDrive, leerDrives } from '@/golf/formats/drives-scramble'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
+import { LecturaFallidaError } from '@/lib/red/lectura-fallida'
+import type { HoyosDelHcpVisible } from '@/lib/data/tournaments/hcp-visible-de-las-tarjetas'
 import { esFilaInexistente } from '@/lib/red/codigos-postgrest'
 import { teeDelJugador } from '@/golf/ronda-libre/tee-del-jugador'
 import type { LeerIndicesDePerfil } from './indices-de-perfil-lectura'
@@ -275,6 +277,12 @@ export function parYSiDeLaRonda(
 const torneosParaNetoSinLeerAvisados = new Set<string>()
 
 /**
+ * Tarjetas cuya escala del HCP visible falló de forma permanente y ya se avisaron (`cargarRondaLibreEnVivo`). Igual que
+ * el torneo para el neto: una lectura buena saca la tarjeta y, si vuelve a caer, se avisa de nuevo.
+ */
+const escalasSinLeerAvisadas = new Set<string>()
+
+/**
  * Columnas de la ronda que viajan a la vista en vivo (las mismas que leía el navegador). Las usan TODOS los formatos:
  * una columna propia de un juego (la X del Skins, `fuera_del_hoyo`) no entra acá, se lee aparte solo en ese juego
  * (`conLaXDelSkins`). Si llegara a prod sin la columna o sin su grant, `/live` caería en todas las rondas.
@@ -368,10 +376,28 @@ export async function cargarRondaLibreEnVivo(
 
     // Course handicap de SCORING por jugador: fuente única `courseHandicapsDeRonda`
     // (la usa también el GWI server-side, con el lector de servicio).
-    // En paralelo, la escala del HCP visible (copa de 9 hoyos: el de los 9 que se juegan; si no, 18).
+    // En paralelo, la escala del HCP visible (copa de 9 hoyos: el de los 9 que se juegan; si no, 18). Solo se consulta
+    // en una TARJETA DE TORNEO (mismo criterio que el torneo para el neto, abajo): una ronda libre suelta no lee torneos.
+    // Si la lectura falla por señal, lanza → 503 no-store y el visor conserva lo último bueno (Fable #1031 P1-B). Si
+    // falla de forma permanente (permisos), un 503 dejaría la vista muerta en cada poll: sigue con la de 18, avisa una
+    // vez por tarjeta y la respuesta no queda en el CDN (`escalaDelHcpSinLeer`), igual que el torneo para el neto.
+    let escalaDelHcpSinLeer = false
     const [{ courseHcpMap, courseHcpCompletoMap, indexByJugador, sinIndice, courseDataByTee }, escalas] = await Promise.all([
       courseHandicapsDeRonda(supabase, ronda, finalParTotal, leerIndices),
-      fetchHoyosDelHcpVisiblePorTarjeta(supabase, [ronda], { lanzarSiFalla: true }),
+      esTarjetaDeInscripcionDeTorneo(ronda.ronda_libre_jugadores)
+        ? fetchHoyosDelHcpVisiblePorTarjeta(supabase, [ronda], { lanzarSiFalla: true }).then((m) => {
+          escalasSinLeerAvisadas.delete(ronda.id)
+          return m
+        }).catch((e: unknown) => {
+          if (!(e instanceof LecturaFallidaError) || e.deSenal) throw e
+          escalaDelHcpSinLeer = true
+          if (!escalasSinLeerAvisadas.has(ronda.id)) {
+            escalasSinLeerAvisadas.add(ronda.id)
+            void captureError(e, { context: 'data.cargarRondaLibreEnVivo.escala', level: 'error', meta: { codigo } })
+          }
+          return new Map<string, HoyosDelHcpVisible>()
+        })
+        : new Map<string, HoyosDelHcpVisible>(),
     ])
     const hoyosDelHcpVisible = hoyosDelHcpVisibleDe(escalas, ronda.id)
 
@@ -437,7 +463,7 @@ export async function cargarRondaLibreEnVivo(
 
     return {
       status: 'ok', ronda, parMap, siMap, courseHcpMap, courseHcpCompletoMap, displayHcpMap,
-      sinIndice: [...sinIndice], equipos, torneo,
+      sinIndice: [...sinIndice], equipos, torneo, escalaDelHcpSinLeer,
     }
   } catch (err) {
     void captureError(err, { context: 'data.cargarRondaLibreEnVivo', level: 'warning', meta: { codigo } })

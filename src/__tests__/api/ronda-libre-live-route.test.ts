@@ -126,6 +126,19 @@ describe('GET /api/ronda-libre/[codigo]/live', () => {
     expect(captureError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'data.cargarRondaLibreEnVivo.torneo', level: 'error' }))
   })
 
+  // Fable #1031: la Ryder (match play de 9) no lee el torneo para el neto, pero sí la escala del HCP visible. Si esa
+  // lectura falla de forma permanente, 200 con el HCP a 18 y SIN CDN (un visor nuevo no queda ~40 s con el de 18).
+  it('tarjeta de match play de 9 con la escala del HCP sin leer (42501): 200 y sin CDN', async () => {
+    tablasAnon = {
+      rondas_libres: { data: { ...TARJETA_DE_COPA, id: 'r-escala-1', formato_juego: 'match_play', hoyo_inicio: 1 } },
+      tournament_groups: { data: null, error: { code: '42501' } },
+    }
+    const res = await pedir()
+    expect(res.status).toBe(200)
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(res.headers.get('Vercel-CDN-Cache-Control')).toBeNull()
+  })
+
   it('tarjeta de copa con la lectura del torneo caída: avisa UNA vez por tarjeta, no en cada poll', async () => {
     tablasAnon = { rondas_libres: { data: { ...TARJETA_DE_COPA, id: 'r-falla-2' } }, tournament_groups: { data: null, error: { code: '42501' } } }
     await pedir()
