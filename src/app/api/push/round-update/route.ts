@@ -40,6 +40,7 @@ import { checkRateLimit, clientIpFrom, rateLimitHeaders } from '@/lib/rate-limit
 import { captureError } from '@/lib/error-tracking'
 import { RondaCodigoSchema } from '@/lib/push/schemas'
 import { loadRoundAccess, loadRoundForPush, isRoundParticipant, isRoundPlayer } from '@/lib/push/round-snapshot'
+import { fetchIsRondaManager } from '@/lib/data/ronda-manager'
 import { needsRetry, pushRoundUpdate } from '@/lib/push/round-update'
 import { esRondaCerrada } from '@/golf/ronda-libre/estado-ronda'
 
@@ -56,8 +57,9 @@ function tooMany(rl: ReturnType<typeof checkRateLimit>) {
 
 export async function POST(request: NextRequest) {
   let userId: string | null = null
+  let supabaseAuth: Awaited<ReturnType<typeof createClient>> | null = null
   try {
-    const supabaseAuth = await createClient()
+    supabaseAuth = await createClient()
     const { data: { user } } = await supabaseAuth.auth.getUser()
     userId = user?.id ?? null
   } catch { /* sin sesión */ }
@@ -85,6 +87,8 @@ export async function POST(request: NextRequest) {
     }
     const allowed = (userId != null && isRoundParticipant(access, userId))
       || (jugadorId != null && isRoundPlayer(access, jugadorId))
+      // A tournament admin with 'play.run' scores the card too: asked as the caller, only when nothing else allows it.
+      || (userId != null && supabaseAuth != null && await fetchIsRondaManager(supabaseAuth, access.rondaId))
     if (!allowed) {
       return NextResponse.json({ error: 'No participas en esta ronda' }, { status: 403 })
     }

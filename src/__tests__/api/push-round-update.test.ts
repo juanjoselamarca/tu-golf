@@ -10,7 +10,7 @@ import type { RoundPushSnapshot } from '@/lib/push/round-snapshot'
 
 const getUserMock = vi.fn()
 vi.mock('@/utils/supabase/server', () => ({
-  createClient: vi.fn(async () => ({ auth: { getUser: getUserMock } })),
+  createClient: vi.fn(async () => ({ auth: { getUser: getUserMock }, rpc: vi.fn(async () => ({ data: false, error: null, status: 200 })) })),
 }))
 const snapshot = { value: null as RoundPushSnapshot | null }
 vi.mock('@/lib/supabaseAdmin', () => ({ createAdminClient: vi.fn(() => ({})) }))
@@ -21,7 +21,7 @@ vi.mock('@/lib/push/round-snapshot', async (importOriginal) => {
   return {
     ...real,
     // Lectura barata (estado + participantes) antes del límite por ronda y del snapshot.
-    loadRoundAccess: vi.fn(async () => snapshot.value ? { estado: snapshot.value.estado, participants: snapshot.value.participants } : null),
+    loadRoundAccess: vi.fn(async () => snapshot.value ? { rondaId: snapshot.value.rondaId, estado: snapshot.value.estado, participants: snapshot.value.participants } : null),
     loadRoundForPush: vi.fn(async () => snapshot.value),
   }
 })
@@ -48,7 +48,7 @@ const GUEST_ID = '11111111-1111-4111-8111-111111111111'
 const OTHER_ID = '22222222-2222-4222-8222-222222222222'
 
 const BASE: RoundPushSnapshot = {
-  codigo: '4YDC3G', courseName: 'Club de Golf Los Leones', holes: 9, estado: 'en_curso', formato: 'stroke_play',
+  rondaId: 'r1', codigo: '4YDC3G', courseName: 'Club de Golf Los Leones', holes: 9, estado: 'en_curso', formato: 'stroke_play',
   players: [{ nombre: 'Juan José Lamarca', vsPar: 4, holesCompleted: 3, totalHoles: 9 }],
   participants: { creadorId: 'u-creador', adminUserId: 'u-admin', playerUserIds: ['u-jugador'], playerIds: [GUEST_ID], teamScorerUserIds: [] },
 }

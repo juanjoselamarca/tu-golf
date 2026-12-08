@@ -12,7 +12,7 @@ const EP = 'https://fcm.googleapis.com/fcm/send/dev-1'
 
 function snapshot(estado: 'en_curso' | 'finalizada'): RoundPushSnapshot {
   return {
-    codigo: CODIGO, courseName: 'Los Leones', holes: 18, estado, formato: 'stroke_play',
+    rondaId: 'r1', codigo: CODIGO, courseName: 'Los Leones', holes: 18, estado, formato: 'stroke_play',
     // Ana ya terminó 3 hoyos: con cero hoyos terminados el push en curso no sale (shouldNotifySpectators).
     players: [{ nombre: 'Ana', vsPar: 1, holesCompleted: 3, totalHoles: 18 }],
     participants: { creadorId: 'u9', adminUserId: null, playerUserIds: [], playerIds: ['j1'], teamScorerUserIds: [] },
