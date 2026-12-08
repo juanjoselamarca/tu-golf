@@ -268,13 +268,16 @@ export function parYSiDeLaRonda(
 }
 
 /**
+ * Tarjetas cuyo torneo no se pudo leer para el neto en vivo y ya se avisaron (`cargarRondaLibreEnVivo`). Una lectura
+ * buena saca la tarjeta, así que si el permiso vuelve a caer se avisa de nuevo.
+ */
+const torneosParaNetoSinLeerAvisados = new Set<string>()
+
+/**
  * Columnas de la ronda que viajan a la vista en vivo (las mismas que leía el navegador). Las usan TODOS los formatos:
  * una columna propia de un juego (la X del Skins, `fuera_del_hoyo`) no entra acá, se lee aparte solo en ese juego
  * (`conLaXDelSkins`). Si llegara a prod sin la columna o sin su grant, `/live` caería en todas las rondas.
  */
-/** Tarjetas cuyo torneo no se pudo leer para el neto en vivo y ya se avisaron (`cargarRondaLibreEnVivo`). */
-const torneosParaNetoSinLeerAvisados = new Set<string>()
-
 export const COLUMNAS_RONDA_EN_VIVO =
   'id, codigo, course_name, course_id, tees, holes, hoyo_inicio, fecha, estado, modo_juego, formato_juego, admin_mode, admin_user_id, creador_id, recorridos, hcp_pct, drives_minimo, ronda_libre_jugadores(id, nombre, user_id, scores, handicap, handicap_de_inscripcion, tees)'
 
@@ -409,7 +412,11 @@ export async function cargarRondaLibreEnVivo(
     const [equiposPorRonda, torneo] = await Promise.all([
       isTeamFormat(ronda.formato_juego) ? fetchEquiposDeRondas(supabase, [ronda.id]) : null,
       formaDeCopa
-        ? fetchTorneoParaNetoDeLaRonda(supabase, ronda.id).catch((err): undefined => {
+        ? fetchTorneoParaNetoDeLaRonda(supabase, ronda.id).then((t) => {
+          // Lectura buena: la tarjeta vuelve a quedar armada para avisar si el permiso cae otra vez.
+          torneosParaNetoSinLeerAvisados.delete(ronda.id)
+          return t
+        }).catch((err): undefined => {
           // Una vez por tarjeta e instancia: cada visor la relee cada 10 s y un permiso caído no debe avisar en cada una.
           if (!torneosParaNetoSinLeerAvisados.has(ronda.id)) {
             torneosParaNetoSinLeerAvisados.add(ronda.id)
