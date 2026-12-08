@@ -1,7 +1,8 @@
 // Portada del evento de dos torneos (/evento/[slug]): cabecera con foto, sello, nombre, cancha y día; un botón por torneo,
 // en el orden guardado (arriba el que se juega primero). Antes y después del juego cada botón lleva a la ficha normal
 // /torneo/[slug]; con el torneo en juego, la tarjeta muestra las acciones de quien mira (`entradaDelTorneo`):
-// «Anotar <grupo>» al anotador, «Ver en vivo» a todos y «Panel de <torneo>» al organizador.
+// «Anotar <grupo>» al anotador, «Ver en vivo» a todos y «Panel de <torneo>» al organizador. Terminado, lleva al
+// resultado y la copa muestra su marcador final.
 // Primera pantalla del jugador que abre el link de WhatsApp: una mano, al sol, modo claro y oscuro por tokens.
 
 import Link from 'next/link'
@@ -148,28 +149,29 @@ function ContenidoDelBoton({ torneo, ahora, abierto, conFecha, conFlecha, delEve
 }
 
 /**
- * Torneo en juego (o con una tarjeta que anota quien mira): la tarjeta entera lleva al en vivo, con su chevron y, en la
- * copa, el marcador al día (diseño v26 · 1). «Anotar <grupo>» va bajo la tarjeta, fuera del enlace.
+ * Torneo en juego (o con una tarjeta que anota quien mira) o terminado: la tarjeta entera lleva al en vivo (en juego) o
+ * al resultado (terminado), con su chevron y, en la copa, el marcador al día o el final (diseño v26 · 1). «Anotar
+ * <grupo>» va bajo la tarjeta, fuera del enlace.
  */
-function TorneoEnJuego({ torneo, ahora, conFecha, entrada, verEnVivo, delEvento }: {
+function TorneoConMarcador({ torneo, ahora, conFecha, entrada, accion, final, delEvento }: {
   torneo: TorneoDelEvento; ahora: Date; conFecha: boolean; entrada: EntradaDelTorneo
-  verEnVivo: AccionDeLaEntrada; delEvento: DelEvento
+  accion: AccionDeLaEntrada; final: boolean; delEvento: DelEvento
 }) {
   return (
-    <section aria-label={torneo.name} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }} data-testid="portada-torneo-en-juego">
+    <section aria-label={torneo.name} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }} data-testid={final ? 'portada-torneo-terminado' : 'portada-torneo-en-juego'}>
       <Link
-        href={verEnVivo.href}
+        href={accion.href}
         className={FOCO_VISIBLE}
         style={{ ...boton, flexDirection: 'column', alignItems: 'stretch', gap: '16px' }}
-        data-testid="portada-en-vivo"
+        data-testid={final ? 'portada-resultado' : 'portada-en-vivo'}
       >
         <span style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
           <ContenidoDelBoton torneo={torneo} ahora={ahora} abierto conFecha={conFecha} conFlecha delEvento={delEvento} />
         </span>
-        {/* Copa (Ryder) en juego: el marcador al día de los dos equipos. */}
-        {isMatchPlayFormat(torneo.formato_juego) && <MarcadorDeLaCopaEnVivo slug={torneo.slug} />}
+        {/* Copa (Ryder): el marcador de los dos equipos, al día en juego y el final al terminar. */}
+        {isMatchPlayFormat(torneo.formato_juego) && <MarcadorDeLaCopaEnVivo slug={torneo.slug} final={final} />}
         {/* Adónde lleva, para el lector de pantalla (a la vista lo dicen la pastilla y el chevron). */}
-        <span className="sr-only">{verEnVivo.etiqueta}</span>
+        <span className="sr-only">{accion.etiqueta}</span>
       </Link>
       {entrada.anotar.map(a => (
         <Link key={a.href} href={a.href} className={buttonClassName({ variant: 'commit', size: 'lg', fullWidth: true })} data-testid="portada-anotar">
@@ -189,10 +191,11 @@ export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION, salidas 
   const nombreCancha = canchaDelTorneo(evento.primero)
   const cancha = nombreCancha ? cleanCourseName(nombreCancha).displayName : null
   const datos = [cancha, fecha].filter(Boolean).join(' · ')
-  const torneos = [evento.primero, evento.segundo].map(torneo => ({
-    torneo,
-    entrada: entradaDelTorneo(torneo, ahora, quien.userId, quien.tarjetas, quien.paneles?.includes(torneo.id) ?? false),
-  }))
+  const torneos = [evento.primero, evento.segundo].map(torneo => {
+    const entrada = entradaDelTorneo(torneo, ahora, quien.userId, quien.tarjetas, quien.paneles?.includes(torneo.id) ?? false)
+    // En juego → al en vivo; terminado → al resultado. Ninguno → ficha o cerrada.
+    return { torneo, entrada, accion: entrada.verEnVivo ?? entrada.resultado }
+  })
   const aviso = quien.sinLecturaDeTarjetas
     ? null
     : avisoAlQueVinoAAnotar(quien.vinoAAnotar === true, quien.userId, quien.tarjetas, torneos.map(t => ({ nombre: nombreEnElEvento(t.torneo.name, evento.nombre, t.torneo.lados), entrada: t.entrada })))
@@ -263,10 +266,13 @@ export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION, salidas 
         )}
 
         <nav aria-label="Torneos del evento" style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '24px' }}>
-          {torneos.map(({ torneo, entrada }) => (
+          {torneos.map(({ torneo, entrada, accion }) => (
             <div key={torneo.id} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-              {entrada.verEnVivo ? (
-                <TorneoEnJuego torneo={torneo} ahora={ahora} conFecha={!mismaFecha} entrada={entrada} verEnVivo={entrada.verEnVivo} delEvento={delEvento} />
+              {accion ? (
+                <TorneoConMarcador
+                  torneo={torneo} ahora={ahora} conFecha={!mismaFecha} entrada={entrada} delEvento={delEvento}
+                  accion={accion} final={!entrada.verEnVivo}
+                />
               ) : entrada.ficha ? (
                 <Link href={entrada.ficha} className={FOCO_VISIBLE} style={boton} data-testid="portada-boton">
                   <ContenidoDelBoton torneo={torneo} ahora={ahora} abierto conFecha={!mismaFecha} conFlecha delEvento={delEvento} />

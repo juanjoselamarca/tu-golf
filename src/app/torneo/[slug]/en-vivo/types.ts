@@ -82,9 +82,9 @@ export interface LiveTournament {
   date_start: string | null
   date_end: string | null
   /**
-   * "En vivo" con noción de fecha (torneoEnVivo) — fuente única de liveness,
-   * la misma que usa /torneo. El status por sí solo no alcanza: un torneo futuro
-   * o uno olvidado en in_progress NO está en vivo. Decide navy vs claro.
+   * "En vivo" (torneoEnVivo) — fuente única de liveness, la misma de la portada
+   * del evento: iniciado (aunque la fecha sea mañana) y no finalizado por fecha.
+   * Uno olvidado en in_progress NO está en vivo. Decide navy vs claro.
    */
   live: boolean
 }

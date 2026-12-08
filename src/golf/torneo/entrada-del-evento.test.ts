@@ -63,11 +63,35 @@ describe('entradaDelTorneo', () => {
     expect(e.verEnVivo).toBeNull()
   })
 
-  it('terminado: vuelve a la ficha con los resultados', () => {
-    const e = entradaDelTorneo({ ...RYDER, status: 'closed' }, DESPUES, 'u-x', [], false)
-    expect(e.estado).toBe('finalizado')
-    expect(e.ficha).toBe('/torneo/lb-ryder')
-    expect(e.verEnVivo).toBeNull()
+  it('terminado: la tarjeta lleva al resultado (el en vivo final), no a la ficha de inscripción', () => {
+    for (const quien of [null, 'u-x']) {
+      const e = entradaDelTorneo({ ...RYDER, status: 'closed' }, DESPUES, quien, [], false)
+      expect(e.estado).toBe('finalizado')
+      expect(e.ficha).toBeNull()
+      expect(e.verEnVivo).toBeNull()
+      expect(e.resultado).toEqual({ href: '/torneo/lb-ryder/en-vivo', etiqueta: 'Ver resultado' })
+    }
+    // Cerrado el mismo día (el Ryder termina antes que el Padre-Hijo): igual.
+    expect(entradaDelTorneo({ ...RYDER, status: 'closed' }, DIA, null, [], false).resultado?.href).toBe('/torneo/lb-ryder/en-vivo')
+    // Olvidado en curso y finalizado por fecha: también es un resultado.
+    expect(entradaDelTorneo(RYDER, DESPUES, null, [], false).resultado?.href).toBe('/torneo/lb-ryder/en-vivo')
+  })
+
+  it('iniciado la víspera (prueba en la mesa del 9-dic): en juego para todos, aunque la fecha diga mañana', () => {
+    const VISPERA = new Date('2026-12-09T15:00:00Z')
+    for (const quien of [null, 'u-jugador-que-no-anota']) {
+      const e = entradaDelTorneo(RYDER, VISPERA, quien, [], false)
+      expect(e.estado).toBe('por_jugar')
+      expect(e.iniciado).toBe(true)
+      expect(e.ficha).toBeNull()
+      expect(e.resultado).toBeNull()
+      expect(e.verEnVivo).toEqual({ href: '/torneo/lb-ryder/en-vivo', etiqueta: 'Ver en vivo' })
+    }
+  })
+
+  it('borrador o con inscripciones abiertas: nunca en vivo ni resultado', () => {
+    expect(entradaDelTorneo({ ...RYDER, status: 'open' }, DIA, 'u-x', [], false).verEnVivo).toBeNull()
+    expect(entradaDelTorneo({ ...RYDER, status: 'draft' }, DIA, null, [], false).resultado).toBeNull()
   })
 
   it('tarjeta todavía en curso con el torneo ya «Finalizado» por fecha: el anotador la sigue encontrando', () => {

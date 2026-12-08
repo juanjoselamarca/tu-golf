@@ -309,6 +309,19 @@ describe('/evento/[slug]', () => {
       expect(screen.queryByTestId('portada-no-anotas')).toBeNull()
     })
 
+    it('iniciados la víspera (prueba en la mesa del 9-dic): anónimo y jugador con sesión que no anota ven «Ver en vivo»', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2026-12-09T15:00:00Z'))
+      torneos = [{ ...PH, status: 'in_progress' }, { ...RYDER, status: 'in_progress' }]
+      for (const quien of [null, 'u-mira']) {
+        usuario = quien
+        const { unmount } = await renderPortada()
+        expect(screen.getAllByTestId('portada-en-vivo').map(v => v.getAttribute('href'))).toEqual(['/torneo/lb-ryder/en-vivo', '/torneo/lb-padre-hijo/en-vivo'])
+        expect(screen.queryByTestId('portada-boton')).toBeNull()
+        unmount()
+      }
+    })
+
     it('tocó «Soy anotador», entró y su cuenta no anota nada: se le dice, con qué cuenta entró y «Revisar de nuevo»', async () => {
       enJuego()
       usuario = 'u-mira'
@@ -498,12 +511,14 @@ describe('/evento/[slug]', () => {
       expect(captureError).toHaveBeenCalledTimes(1)
     })
 
-    it('terminado: vuelve a la ficha, sin «Ver en vivo» ni «Entrar»', async () => {
+    it('terminado: cada tarjeta lleva a su resultado (el en vivo final), sin «Ver en vivo» ni «Entrar»', async () => {
       vi.useFakeTimers({ toFake: ['Date'] })
       vi.setSystemTime(new Date('2026-12-20T15:00:00Z'))
       torneos = [{ ...PH, status: 'closed' }, { ...RYDER, status: 'closed' }]
       await renderPortada()
-      expect(screen.getAllByTestId('portada-boton')).toHaveLength(2)
+      const resultados = screen.getAllByTestId('portada-resultado')
+      expect(resultados.map(a => a.getAttribute('href')).sort()).toEqual([`/torneo/${PH.slug}/en-vivo`, `/torneo/${RYDER.slug}/en-vivo`].sort())
+      expect(screen.queryByTestId('portada-boton')).toBeNull()
       expect(screen.queryByTestId('portada-en-vivo')).toBeNull()
       expect(screen.queryByTestId('portada-entrar-para-anotar')).toBeNull()
     })

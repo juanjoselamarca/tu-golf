@@ -86,14 +86,21 @@ export function diaDeCierreDelTorneo(t: TorneoConFechas): string | null {
 
 const diaDeCierreDesdeFin = (fin: string): string => sumarDias(fin, GRACE_DIAS_TORNEO + 1)
 
-/** ¿El torneo está en curso ahora? Atajo de `estadoDelTorneo` (misma regla). */
+/**
+ * ¿Se sigue en vivo? — FUENTE ÚNICA para el espectador (portada del evento, «Ver en vivo», pastilla «EN VIVO» y
+ * tiempo real del en vivo). Iniciado (`torneoAceptaScores`) y todavía no finalizado por fecha: un torneo iniciado la
+ * víspera de su fecha (la prueba en la mesa del 9-dic, o el organizador que inicia temprano) ya tiene tarjetas que se
+ * anotan, así que se sigue en vivo aunque `estadoDelTorneo` diga «por jugar» (el estado de pantalla del listado no
+ * cambia). Un `in_progress` olvidado, pasada la gracia, ya no está en vivo.
+ */
 export function torneoEnVivo(
   status: string | null | undefined,
   dateStart: string | null | undefined,
   dateEnd: string | null | undefined,
   ahora: Date,
 ): boolean {
-  return estadoDelTorneo({ status, date_start: dateStart, date_end: dateEnd }, ahora) === 'en_curso'
+  return torneoAceptaScores(status)
+    && estadoDelTorneo({ status, date_start: dateStart, date_end: dateEnd }, ahora) !== 'finalizado'
 }
 
 /** Día calendario de Chile para un instante, en YYYY-MM-DD. */

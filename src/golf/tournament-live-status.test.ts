@@ -16,10 +16,14 @@ describe('torneoEnVivo', () => {
     expect(torneoEnVivo('active', '2026-06-11', null, HOY)).toBe(true)
   })
 
-  it('in_progress con fecha FUTURA → NO en vivo (no empezó)', () => {
-    // El caso real del test de personas: 30-oct-2026 marcado EN VIVO el 11-jun.
-    expect(torneoEnVivo('in_progress', '2026-10-30', null, HOY)).toBe(false)
-    expect(torneoEnVivo('in_progress', '2026-06-12', null, HOY)).toBe(false) // mañana
+  it('iniciado antes de su fecha → en vivo (sus tarjetas ya se anotan), aunque el estado de pantalla diga «por jugar»', () => {
+    // La prueba en la mesa del LB Open: iniciado el 9-dic, fecha 10-dic. El espectador debe poder seguirlo.
+    expect(torneoEnVivo('in_progress', '2026-06-12', null, HOY)).toBe(true) // mañana
+    expect(estadoDelTorneo({ status: 'in_progress', date_start: '2026-06-12' }, HOY)).toBe('por_jugar')
+  })
+
+  it('con inscripciones abiertas y fecha hoy → NO en vivo (no se ha iniciado)', () => {
+    expect(torneoEnVivo('open', '2026-06-11', null, HOY)).toBe(false)
   })
 
   it('in_progress con fecha de hace meses → NO en vivo (abandonado)', () => {
@@ -52,7 +56,7 @@ describe('torneoEnVivo', () => {
 
   it('tolera timestamps completos en date_start/date_end (slice a YYYY-MM-DD)', () => {
     expect(torneoEnVivo('in_progress', '2026-06-11T08:00:00Z', null, HOY)).toBe(true)
-    expect(torneoEnVivo('in_progress', '2026-10-30T00:00:00Z', null, HOY)).toBe(false)
+    expect(torneoEnVivo('in_progress', '2026-03-30T00:00:00Z', null, HOY)).toBe(false)
   })
 })
 
