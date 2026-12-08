@@ -191,7 +191,7 @@ export async function fetchBestBallTeams(
   // 2) Rondas: course_id / holes / recorridos / tee por defecto / % de juego (para el handicap).
   const { data: rondas, error: rondasErr } = await supabase
     .from('rondas_libres')
-    .select('id, course_id, holes, recorridos, tees, hcp_pct')
+    .select('id, course_id, holes, hoyo_inicio, recorridos, tees, hcp_pct')
     .in('id', rondaIds)
   // Sin la cancha de cada ronda el course handicap saldría de nada: el neto, mal.
   if (rondasErr) throw rondasErr
@@ -220,7 +220,7 @@ export async function fetchBestBallTeams(
   const indiceByUser = await leerIndices(userIds)
 
   // 6) Course handicap por jugador, cacheado por (course_id|tee|holes) — mismas
-  //    claves que el scorer, mismo resolverCourseData → mismo resultado.
+  //    claves que el scorer (con hoyo_inicio), mismo resolverCourseData → mismo resultado.
   const courseDataCache = new Map<string, CourseData | null>()
   async function courseHandicapFor(
     rondaId: string,
@@ -232,11 +232,13 @@ export async function fetchBestBallTeams(
     const holesN = (ronda?.holes as number | null) ?? 18
     const recorridos = (ronda?.recorridos as string[] | null) ?? null
     const teeNorm = (playerTee || (ronda?.tees as string | null) || 'azul').toLowerCase()
-    const key = `${courseId}|${teeNorm}|${holesN}`
+    // 9 hoyos por el 10: ratings y par de la vuelta (la clave lo distingue de la ida).
+    const hoyoInicio = (ronda?.hoyo_inicio as number | null) ?? 1
+    const key = `${courseId}|${teeNorm}|${holesN}|${hoyoInicio}`
     if (!courseDataCache.has(key)) {
       courseDataCache.set(
         key,
-        await resolverCourseData(supabase, courseId, teeNorm, holesN, parTotal, recorridos),
+        await resolverCourseData(supabase, courseId, teeNorm, holesN, parTotal, recorridos, { hoyoInicio }),
       )
     }
     // Misma fuente que el scorer. Best ball hereda el % del torneo (cada

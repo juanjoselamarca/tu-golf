@@ -288,7 +288,7 @@ export async function POST(req: NextRequest) {
       : isTeamFormat && body.equipos && body.equipos.length > 0
       ? await handicapsDeEquipoDeRondaNueva(
           supabase,
-          { formato: body.formato_juego, courseId: body.course_id, holes: body.holes, recorridos: body.recorridos ?? null },
+          { formato: body.formato_juego, courseId: body.course_id, holes: body.holes, hoyoInicio: body.hoyo_inicio, recorridos: body.recorridos ?? null },
           body.equipos.map(equipo => equipo.jugadorIndices.map(idx => ({
             indice: body.jugadores[idx]?.handicap ?? null,
             tee: body.jugadores[idx]?.tees || body.tees,

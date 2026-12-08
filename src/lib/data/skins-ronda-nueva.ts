@@ -129,7 +129,7 @@ export async function contextoSkinsDeRondaNueva(
   // confunde con «la cancha no tiene el dato» (`null`, permanente). En gross el CH no reparte nada: degrada.
   const neto = ronda.modo === 'neto'
   const datos = await Promise.all(tees.map(tee => resolverCourseData(
-    supabase, ronda.courseId, tee, ronda.holes, parTotal, recorridos, { lanzarSiFalla: neto },
+    supabase, ronda.courseId, tee, ronda.holes, parTotal, recorridos, { lanzarSiFalla: neto, hoyoInicio: ronda.hoyoInicio },
   ).catch((err: unknown) => { throw falloDeLectura(err, mensajeSkinsSinRating(tee)) })))
   const porTee: Record<string, CourseData | null> = Object.fromEntries(tees.map((t, i) => [t, datos[i]]))
   // Leído bien y sin dato: la cancha no tiene rating y slope del tee. Con plata en juego no se aproxima por índice.

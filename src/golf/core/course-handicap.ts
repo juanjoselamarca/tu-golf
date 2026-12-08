@@ -10,6 +10,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { lanzarSiLecturaFallo, type ErrorDePostgrest } from '@/lib/red/lectura-fallida'
+import { captureError } from '@/lib/error-tracking'
 import { ratingEsCreible } from '@/golf/courses/rating-coherente'
 import { hoyosDeLaRonda, mitadJugada, type MitadDeLaCancha } from '@/golf/core/hoyos-jugados'
 import { courseHandicap9hSinRedondear, courseHandicap18hSinRedondear, redondearHandicapWHS } from '@/golf/core/stroke-index'
@@ -475,16 +476,40 @@ export async function cargarCourseData(
   tees: string,
   holes: number,
   parTotal?: number,
-  recorridos?: string[] | null
+  recorridos?: string[] | null,
+  hoyoInicio?: number | null,
 ): Promise<CourseData | null> {
   if (!courseId) return null
   // Dynamic import para evitar que el módulo se evalúe en contextos no-browser
   const { createClient } = await import('@/lib/supabase')
-  return resolverCourseData(createClient(), courseId, tees, holes, parTotal, recorridos)
+  return resolverCourseData(createClient(), courseId, tees, holes, parTotal, recorridos, { hoyoInicio })
 }
 
 /** Qué hacer con el `error` de una lectura: nada (por defecto) o lanzar. */
 type SiFallaLaLectura = (error: ErrorDePostgrest | null | undefined, que: string) => void
+
+const avisadosRatingDe9 = new Set<string>()
+
+/**
+ * Un tee sin el CR/slope de 9 hoyos publicado para el nueve que se juega puntúa con la aproximación
+ * (CR18/2 en escala de 9, slope de 18). Se juega igual, pero no es el número del club: queda registrado
+ * (una vez por cancha, tee y nueve en este proceso) para cargar el dato que falta.
+ */
+function avisarRatingDe9Aproximado(
+  tee: TeeRatings,
+  datos: { courseId: string; tee: string; mitad: MitadDeLaCancha; slope: number; courseRating: number },
+): void {
+  const publicado = datos.mitad === 'back' ? tee.back_course_rating : tee.front_course_rating
+  if (publicado != null) return
+  const clave = `${datos.courseId}|${datos.tee}|${datos.mitad}`
+  if (avisadosRatingDe9.has(clave)) return
+  avisadosRatingDe9.add(clave)
+  void captureError(new Error('Tee sin rating de 9 hoyos publicado: se aproxima con el de 18'), {
+    context: 'golf.course-handicap.rating-9-aproximado',
+    level: 'warning',
+    meta: { ...datos, nueve: datos.mitad === 'back' ? 'vuelta (10-18)' : 'ida (1-9)' },
+  })
+}
 
 export interface OpcionesCourseData {
   /**
@@ -681,6 +706,7 @@ export async function resolverCourseData(
       const { slope, courseRating } = ratingsDe9DelTee(teeData as TeeRatings, parDeLaCancha ?? 72, mitad)
       const par = await resolveNineHolePar(supabase, courseId, parTotal, siFalla, hoyoInicio)
       if (ratingEsCreible({ courseRating, par, holes: 9 })) {
+        avisarRatingDe9Aproximado(teeData as TeeRatings, { courseId, tee: teeNorm, mitad, slope, courseRating })
         return { slope, courseRating, par, is9Hole: true }
       }
       // El tee MIENTE: se baja al siguiente eslabón (la tabla `courses`), igual

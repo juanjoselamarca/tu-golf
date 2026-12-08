@@ -125,9 +125,9 @@ async function leerEquiposDeRondas(
   return porRonda
 }
 
-type RondaParaHandicap = Pick<RondaLibre, 'course_id' | 'tees' | 'holes' | 'recorridos' | 'hcp_pct'> & {
-  /** Obligatorio a propósito: una ronda de 9 por el 10 se mide con los ratings y el par de la vuelta. */
-  hoyo_inicio: number | null | undefined
+/** `hoyo_inicio` va en el Pick a propósito: una ronda de 9 por el 10 se mide con los ratings y el par de la
+ *  vuelta, así que todo select que alimente esto tiene que traerlo. */
+type RondaParaHandicap = Pick<RondaLibre, 'course_id' | 'tees' | 'holes' | 'recorridos' | 'hcp_pct' | 'hoyo_inicio'> & {
   ronda_libre_jugadores: Array<FilaIndice & { id: string; tees?: string | null }>
 }
 
