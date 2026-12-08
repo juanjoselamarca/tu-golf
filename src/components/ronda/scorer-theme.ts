@@ -23,7 +23,8 @@ export const SCORER_THEME = {
   buttonBorder: 'var(--border)',
   buttonText: 'var(--text-2)',
   navBg: 'var(--bg-surface)',
-  headerBg: 'var(--bg-surface)',
+  /** = page background: the header sits right under the installed iOS app's status bar, which iOS paints with it. */
+  headerBg: 'var(--bg)',
   /** Dorado de marca (= `--brand`). */
   gold: '#C4992A',
   /** Dorado COMO TEXTO (= `--brand-on-bg`: #8A6A16 en claro, AA sobre blanco; el `gold` da ~2.5:1). */
