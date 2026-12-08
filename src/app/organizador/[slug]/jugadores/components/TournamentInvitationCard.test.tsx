@@ -47,4 +47,23 @@ describe('TournamentInvitationCard', () => {
     expect(wa.endsWith('/torneo/ryder/unirse')).toBe(true)
     expect(screen.queryByTestId("invitacion-copiar-inscripcion")).toBeNull()
   })
+
+  it("torneo de un evento (inscribe el comité): sin QR, sin código ni link de inscripción; solo la portada", () => {
+    render(<TournamentInvitationCard slug="ryder" codigo="ABC123" tournamentName="Ryder" status="open" portada={{ slug: "lb-open-x", nombre: "LB Open" }} inscribeElComite />)
+    expect(screen.getByText("Compartir el evento")).toBeTruthy()
+    expect(screen.queryByTestId("qr")).toBeNull()
+    expect(screen.queryByText("ABC123")).toBeNull()
+    expect(screen.queryByTestId("invitacion-copiar-inscripcion")).toBeNull()
+    const wa = decodeURIComponent(screen.getByTestId("invitacion-whatsapp").getAttribute("href") ?? "")
+    expect(wa.endsWith('/evento/lb-open-x')).toBe(true)
+    expect(document.body.innerHTML).not.toMatch(/unirse/)
+  })
+
+  it("torneo de un evento sin portada pública todavía: lo dice, sin QR ni link de inscripción", () => {
+    render(<TournamentInvitationCard slug="ryder" codigo="ABC123" tournamentName="Ryder" status="open" portada={null} inscribeElComite />)
+    expect(screen.getByTestId("invitacion-comite-sin-portada")).toBeTruthy()
+    expect(screen.queryByTestId("qr")).toBeNull()
+    expect(screen.queryByTestId("invitacion-whatsapp")).toBeNull()
+    expect(document.body.innerHTML).not.toMatch(/unirse/)
+  })
 })

@@ -50,6 +50,8 @@ export function useInscripcionTorneo(slug: string) {
   /** El torneo existe pero sigue en borrador (join-info `{ estado: 'borrador' }`, sin ficha): LB-13. */
   const [enBorrador, setEnBorrador] = useState(false)
   const [esOrganizador, setEsOrganizador] = useState(false)
+  // Torneo de un evento (LB Open): inscribe el comité. `portada`: adónde mandarlo (null = la ficha del torneo).
+  const [comite, setComite] = useState<{ portada: string | null } | null>(null)
 
   // Guest form state
   const [guestName, setGuestName] = useState('')
@@ -114,8 +116,10 @@ export function useInscripcionTorneo(slug: string) {
       capacity?: CapacityInfo | null
       courseTees?: CourseTeeRow[]
       teesNoLeidos?: boolean
+      comite?: { portada: string | null } | null
     }
     setTournament(data.tournament)
+    setComite(data.comite ?? null)
     setProfile(data.profile)
     setAlreadyRegistered(data.alreadyRegistered)
     setCapacity(data.capacity ?? null)
@@ -282,6 +286,7 @@ export function useInscripcionTorneo(slug: string) {
     loadFailed,
     enBorrador,
     esOrganizador,
+    comite,
     guestName,
     setGuestName,
     guestHandicap,

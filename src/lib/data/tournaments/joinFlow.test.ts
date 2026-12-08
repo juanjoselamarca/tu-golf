@@ -6,6 +6,8 @@ import {
 } from './joinFlow'
 
 const captureError = vi.fn()
+// Torneo suelto (no de un evento): la regla del comité la cubre enrollPlayer.test.
+vi.mock('@/lib/data/torneos-dos-formatos', () => ({ esParteDeUnEvento: async () => false }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => captureError(...a) }))
 let accessError: Error | null = null
 vi.mock('@/lib/data/tournaments/access', async (orig) => {

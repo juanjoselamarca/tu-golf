@@ -18,6 +18,11 @@ interface Props {
    * (/evento/[slug]), que lleva a los dos torneos. El QR sigue inscribiendo directo en este torneo.
    */
   portada?: { slug: string; nombre: string } | null
+  /**
+   * Torneo de un evento de dos formatos: inscribe el comité (`inscribeElComite`) y /unirse lo rechaza. Sin QR, sin código
+   * y sin link de inscripción: solo se comparte la portada para seguirlo en vivo (o se avisa que aún no se puede).
+   */
+  inscribeElComite?: boolean
 }
 
 const estiloTarjeta = {
@@ -35,7 +40,7 @@ const estiloEyebrow = { fontSize: '12px', color: 'var(--text-2)', textTransform:
 /** Tarjeta de invitación: QR + copiar link de unirse + código del torneo.
  *  El QR codifica la URL de inscripción para que el organizador lo imprima
  *  o lo proyecte en el club y los jugadores escaneen con el celular. */
-export function TournamentInvitationCard({ slug, codigo, tournamentName, status, portada = null }: Props) {
+export function TournamentInvitationCard({ slug, codigo, tournamentName, status, portada = null, inscribeElComite = false }: Props) {
   const [codeCopied, setCodeCopied] = useState(false)
   const [linkCopied, setLinkCopied] = useState(false)
   const [joinCopied, setJoinCopied] = useState(false)
@@ -101,10 +106,26 @@ export function TournamentInvitationCard({ slug, codigo, tournamentName, status,
     )
   }
 
-  return (
-    <div style={estiloTarjeta}>
-      <div style={estiloEyebrow}>Invitar jugadores</div>
+  if (inscribeElComite && !portada) {
+    return (
+      <div style={estiloTarjeta} data-testid="invitacion-comite-sin-portada">
+        <div style={estiloEyebrow}>Compartir el evento</div>
+        <p style={{ margin: 0, fontSize: '15px', fontWeight: 600, color: 'var(--text)' }}>
+          El link del evento se activa con los dos torneos abiertos
+        </p>
+        <p style={{ margin: '6px 0 0', fontSize: '13px', color: 'var(--text-2)', lineHeight: 1.45 }}>
+          En este torneo inscribes tú a los jugadores desde la lista.
+        </p>
+      </div>
+    )
+  }
 
+  return (
+    <div style={estiloTarjeta} data-testid={inscribeElComite ? 'invitacion-comite' : undefined}>
+      <div style={estiloEyebrow}>{inscribeElComite ? 'Compartir el evento' : 'Invitar jugadores'}</div>
+
+      {/* En un evento inscribe el comité: sin QR ni código de inscripción (el servidor rechaza unirse por su cuenta). */}
+      {!inscribeElComite && (<>
       {/* QR Code */}
       <div
         ref={qrRef}
@@ -157,6 +178,7 @@ export function TournamentInvitationCard({ slug, codigo, tournamentName, status,
       </button>
 
       <div style={{ borderTop: '1px solid var(--border)', paddingTop: '14px', marginTop: '2px' }} />
+      </>)}
 
       {/* WhatsApp share - primary CTA */}
       <a
@@ -216,7 +238,7 @@ export function TournamentInvitationCard({ slug, codigo, tournamentName, status,
         {linkCopied ? '¡Link copiado!' : portada ? 'Copiar link de la portada' : 'Copiar link de invitación'}
       </button>
 
-      {portada && (
+      {portada && !inscribeElComite && (
         <div style={{ marginBottom: '14px' }}>
           <button
             type="button"
@@ -245,7 +267,7 @@ export function TournamentInvitationCard({ slug, codigo, tournamentName, status,
       )}
 
       {/* Code reference - secondary */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px' }}>
+      {!inscribeElComite && <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px' }}>
         <span style={{ fontSize: '12px', color: 'var(--text-2)' }}>Código:</span>
         <span
           style={{
@@ -281,7 +303,7 @@ export function TournamentInvitationCard({ slug, codigo, tournamentName, status,
         >
           {codeCopied ? '¡Copiado!' : 'Copiar'}
         </button>
-      </div>
+      </div>}
     </div>
   )
 }

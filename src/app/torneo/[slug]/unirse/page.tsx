@@ -11,6 +11,7 @@ import {
 } from './components/AvisoInscripcion'
 import { Button } from '@/components/ui/Button'
 import { InscripcionExitosa } from './components/InscripcionExitosa'
+import { AvisoInscribeElComite } from './components/AvisoInscribeElComite'
 
 export default function UnirsePage() {
   const params = useParams()
@@ -28,6 +29,7 @@ export default function UnirsePage() {
     loadFailed,
     enBorrador,
     esOrganizador,
+    comite,
     guestName,
     setGuestName,
     guestHandicap,
@@ -113,7 +115,10 @@ export default function UnirsePage() {
 
             {profile && <TarjetaPerfilInscripcion profile={profile} />}
 
-            {!authenticated ? (
+            {comite && !alreadyRegistered ? (
+              /* Torneo de un evento (LB Open): inscribe el comité, nunca el jugador (el servidor también lo rechaza). */
+              <AvisoInscribeElComite slug={slug} portada={comite.portada} />
+            ) : !authenticated ? (
               /* Visitor sin sesión: cerrado / completo / formulario de invitado */
               <InscripcionSinSesion
                 slug={slug}

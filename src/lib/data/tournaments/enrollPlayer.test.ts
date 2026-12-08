@@ -2,7 +2,12 @@ import { describe, it, expect, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { enrollPlayer, tournamentCapacity } from './enrollPlayer'
+import { enrollPlayer, tournamentCapacity, MENSAJE_INSCRIBE_EL_COMITE } from './enrollPlayer'
+
+// ¿El torneo es de un evento (inscribe el comité)? Por defecto no; cada test de evento lo cambia.
+let enEvento: boolean | null = false
+const esParteDeUnEvento = vi.fn(async () => enEvento)
+vi.mock('@/lib/data/torneos-dos-formatos', () => ({ esParteDeUnEvento: (...a: unknown[]) => esParteDeUnEvento(...(a as [])) }))
 
 /**
  * Mock para `tournamentCapacity` (lee vía .from — lo usa cupo.ts para no bajar
@@ -96,6 +101,35 @@ describe('enrollPlayer — gate de status (en JS) + delega en el RPC atómico', 
     expect(res.ok).toBe(true)
     if (res.ok) expect(res.playerId).toBe('p-abc')
     expect(rpc).toHaveBeenCalledTimes(1)
+  })
+
+  it('torneo de un evento (inscribe el comité): el self-service se rechaza SIN llamar al RPC; sin poder leerlo, también', async () => {
+    for (const valor of [true, null]) {
+      enEvento = valor
+      const { client, rpc } = makeRpcMock({ data: { ok: true, player_id: 'p1' } })
+      for (const identity of [{ kind: 'registered', userId: 'u1' }, { kind: 'guest', guestName: 'Pedro' }] as const) {
+        const res = await enrollPlayer(client, {
+          tournamentId: 't1', torneo: { status: 'open', date_start: null }, identity, handicapAtRegistration: 12, enforceStatusGate: true,
+        })
+        expect(res).toEqual({ ok: false, reason: 'not_inscribible', message: MENSAJE_INSCRIBE_EL_COMITE })
+      }
+      expect(rpc).not.toHaveBeenCalled()
+    }
+    enEvento = false
+  })
+
+  it('torneo de un evento: el alta del organizador (gate OFF) sí inscribe y ni siquiera consulta el evento', async () => {
+    enEvento = true
+    esParteDeUnEvento.mockClear()
+    const { client, rpc } = makeRpcMock({ data: { ok: true, player_id: 'p-org' } })
+    const res = await enrollPlayer(client, {
+      tournamentId: 't1', torneo: { status: 'open', date_start: null }, identity: { kind: 'registered', userId: 'u1' },
+      handicapAtRegistration: 12, enforceStatusGate: false,
+    })
+    expect(res.ok).toBe(true)
+    expect(rpc).toHaveBeenCalledTimes(1)
+    expect(esParteDeUnEvento).not.toHaveBeenCalled()
+    enEvento = false
   })
 
   it('REGISTRADO → mapea user_id (guest_name null) y devuelve playerId', async () => {
