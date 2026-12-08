@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { apellidoComun, LARGO_MAXIMO_DE_NOMBRE_SIN_CORTE, lineaDeNombresDeLaPareja, nombreDeLaPareja, nombresSinApellidoComun } from './nombres-de-la-pareja'
+import { apellidoComun, LARGO_MAXIMO_DE_NOMBRE_SIN_CORTE, lineaDeNombresDeLaPareja, nombreDeLaPareja, nombresConTexto, nombresSinApellidoComun } from './nombres-de-la-pareja'
 
 /** La línea con espacios normales, para leer los casos de nombres (el corte se prueba aparte). */
 const linea = (nombres: readonly string[]) => lineaDeNombresDeLaPareja(nombres).replaceAll('\u00A0', ' ')
@@ -144,6 +144,30 @@ describe('nombre de pila + partícula + apellido: la partícula no se confunde c
   })
   it('un segundo nombre compartido sigue sin adivinarse («Juan Pablo Soto» / «Pedro Pablo Soto»)', () => {
     expect(apellidoComun(['Juan Pablo Soto', 'Pedro Pablo Soto'])).toBeNull()
+  })
+  it.each([
+    [['Juan Martín San Martín', 'Tomás San Martín'], 'Juan Martín · Tomás'],
+    [['Tomás San Martín', 'Juan Martín San Martín'], 'Tomás · Juan Martín'],
+  ])('el apellido es la última aparición, no un segundo nombre igual: %j → «San Martín»', (nombres, lineaEsperada) => {
+    expect(apellidoComun(nombres)).toBe('San Martín')
+    expect(nombreDeLaPareja(nombres as [string, string], [])).toBe('San Martín')
+    expect(linea(nombres)).toBe(lineaEsperada)
+  })
+  it('«Juan Cruz Santa Cruz» / «Pedro Santa Cruz» → «Santa Cruz» y «Juan Cruz · Pedro»', () => {
+    expect(nombreDeLaPareja(['Juan Cruz Santa Cruz', 'Pedro Santa Cruz'], [])).toBe('Santa Cruz')
+    expect(linea(['Juan Cruz Santa Cruz', 'Pedro Santa Cruz'])).toBe('Juan Cruz · Pedro')
+  })
+  it('una partícula o una «y» nunca va como apellido en «A / B»: «Pareja N»', () => {
+    expect(nombreDeLaPareja(['Juan De', 'Tomás La'], [])).toBe('Pareja 1')
+    expect(nombreDeLaPareja(['Juan Y', 'Tomás Soto'], [])).toBe('Pareja 1')
+  })
+  it('un nombre ya usado se reconoce sin tildes, mayúsculas ni espacios de más («San Martin» = «San Martín»)', () => {
+    expect(nombreDeLaPareja(['Juan San Martín', 'Tomás San Martín'], ['San  MARTIN'])).toBe('Pareja 2')
+  })
+  it('integrantes sin nombre (vacío o espacios) no dejan «Juan · »', () => {
+    expect(nombresConTexto(['Juan Soto', '', '   '])).toEqual(['Juan Soto'])
+    expect(linea(['Juan Soto', '  '])).toBe('Juan Soto')
+    expect(linea(['', 'Juan Soto', 'Tomás Soto'])).toBe('Juan · Tomás')
   })
   it('«Juan Do» / «Tomás Do» no propone «Do / Do»: «Pareja N»', () => {
     expect(nombreDeLaPareja(['Juan Do', 'Tomás Do'], [])).toBe('Pareja 1')

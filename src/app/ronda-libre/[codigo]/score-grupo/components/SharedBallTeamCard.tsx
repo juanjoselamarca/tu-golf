@@ -16,7 +16,7 @@ import type { DrivesDeUnEquipo } from '../hooks/useDrivesDelScorer'
 import { DrivesDelEquipo } from './DrivesDelEquipo'
 import { AvisoFaltanGolpes, BORDE_FALTAN_GOLPES, NumeroVacioDelHoyo } from './NumeroVacioDelHoyo'
 import { anclaDeTarjetaDelHoyo } from '../hooks/usePasoDeHoyo'
-import { lineaDeNombresDeLaPareja } from '@/lib/ronda/nombres-de-la-pareja'
+import { lineaDeNombresDeLaPareja, nombresConTexto } from '@/lib/ronda/nombres-de-la-pareja'
 
 interface SharedBallTeamCardProps {
   equipo: EquipoDelScorer
@@ -72,7 +72,7 @@ export function SharedBallTeamCard({
   const faltaHcp = faltaHandicapDeClub(equipo, modoJuego)
   const esNeto = modoJuego === 'neto' && !faltaHcp
   const vsParPrincipal = tot ? (esNeto ? tot.overUnderNeto : tot.overUnderGross) : 0
-  const integrantes = integrantesQueSeMuestran(equipo, equipo.jugadorNombres)
+  const integrantes = nombresConTexto(integrantesQueSeMuestran(equipo, equipo.jugadorNombres))
   // El handicap de equipo sólo juega en neto.
   const hcpQueSeMuestra = esNeto ? equipo.handicap_equipo : null
   const conChipDeHcp = hcpQueSeMuestra != null || faltaHcp

@@ -35,8 +35,17 @@ export function apellidoComun(nombres: readonly string[]): string | null {
   const nucleo = nucleoDelApellidoComun(partes)
   if (!nucleo) return null
   const p = partes[0]
-  const i = p.findIndex((w, j) => j > 0 && clave(w) === clave(nucleo))
+  const i = indiceDelNucleo(p, nucleo)
   return p.slice(inicioDelApellido(p, i), i + 1).join(' ')
+}
+
+/**
+ * Dónde está el núcleo del apellido común en un nombre: el último token si es él y si no el penúltimo (`nucleoDelApellidoComun`
+ * solo acepta esas dos posiciones). No es la 1ª aparición: en «Juan Martín San Martín» el apellido es el último «Martín»,
+ * no el segundo nombre.
+ */
+function indiceDelNucleo(p: readonly string[], nucleo: string): number {
+  return clave(p[p.length - 1]) === clave(nucleo) ? p.length - 1 : p.length - 2
 }
 
 /**
@@ -73,8 +82,7 @@ function nucleoDelApellidoComun(partes: readonly string[][]): string | null {
   // Si en alguno va tras una «y» («Ortega y Gasset», «Ana Y Soto»), es la 2ª mitad de un apellido compuesto o no se sabe
   // qué es: no se adivina.
   const trasConjuncion = partes.some((p) => {
-    const i = p.findIndex((w, j) => j > 0 && clave(w) === clave(nucleo))
-    const antes = inicioDelApellido(p, i) - 1
+    const antes = inicioDelApellido(p, indiceDelNucleo(p, nucleo)) - 1
     return antes > 0 && esConjuncionDeApellidos(p[antes])
   })
   return trasConjuncion ? null : nucleo
@@ -90,12 +98,15 @@ export function nombreDeLaPareja(nombres: readonly [string, string], existentes:
   const comun = apellidoComun(nombres)
   // Sin apellido común, «A / B» solo con nombre y un apellido cada uno: con más palabras el último puede ser el materno
   // («Juan Lamarca Ruiz» no es «Ruiz») y no se adivina. Si las dos palabras son la misma («Juan Do» / «Tomás Do»: una
-  // partícula, que no cuenta como apellido común), «Do / Do» no dice nada: «Pareja N».
+  // partícula, que no cuenta como apellido común), «Do / Do» no dice nada: «Pareja N». Una partícula o una «y» nunca va
+  // como apellido («Juan De» / «Tomás La», «Juan Y» / «Tomás Soto»).
   const propuesto = comun
-    ?? (partes.every((p) => p.length === 2) && clave(partes[0][1]) !== clave(partes[1][1])
+    ?? (partes.every((p) => p.length === 2)
+      && partes.every((p) => !esParticulaDeApellido(p[1]) && !esConjuncionDeApellidos(p[1]))
+      && clave(partes[0][1]) !== clave(partes[1][1])
       ? `${partes[0][1]} / ${partes[1][1]}`
       : null)
-  const usado = (n: string) => existentes.some((e) => e.trim().toLowerCase() === n.toLowerCase())
+  const usado = (n: string) => existentes.some((e) => comparable(e) === comparable(n))
   return propuesto && !usado(propuesto) ? propuesto : nombreDelSiguienteGrupo(existentes, 'pareja')
 }
 
@@ -117,16 +128,21 @@ export function nombresSinApellidoComun(nombres: readonly string[]): string[] {
   return r && !repetidos(r) ? r : completos
 }
 
-/** ¿Hay dos iguales (sin mirar tildes, mayúsculas ni espacios de más)? */
+/** Un nombre para comparar: sin tildes, mayúsculas ni espacios de más («San Martin» = «San  Martín»). */
+function comparable(nombre: string): string {
+  return nombre.trim().split(/\s+/).map(clave).join(' ')
+}
+
+/** ¿Hay dos iguales (`comparable`)? */
 function repetidos(xs: readonly string[]): boolean {
-  return new Set(xs.map((x) => x.split(/\s+/).map(clave).join(' '))).size < xs.length
+  return new Set(xs.map(comparable)).size < xs.length
 }
 
 /** Dónde está, en cada nombre, la palabra del apellido común; null si no hay apellido común. */
 function posicionesDelApellidoComun(partes: readonly string[][]): number[] | null {
   const nucleo = nucleoDelApellidoComun(partes)
   if (!nucleo) return null
-  return partes.map((p) => p.findIndex((w, j) => j > 0 && clave(w) === clave(nucleo)))
+  return partes.map((p) => indiceDelNucleo(p, nucleo))
 }
 
 /**
@@ -156,6 +172,14 @@ function acortar(nombres: readonly string[]): string[] {
 const NBSP = '\u00A0'
 
 /**
+ * Solo los integrantes que tienen nombre: uno vac\u00EDo o de puros espacios (invitado sin nombre, dato a medio cargar) no se
+ * muestra, ni como \u00ABJuan \u00B7 \u00BB en la l\u00EDnea ni como un chip vac\u00EDo.
+ */
+export function nombresConTexto(nombres: readonly string[]): string[] {
+  return nombres.filter((n) => n.trim() !== '')
+}
+
+/**
  * Un nombre hasta este largo cabe solo en su línea en la columna más angosta (cabecera de la salida a 360 px: ~35
  * caracteres). Hasta acá sus espacios no cortan; uno más largo conserva los espacios normales para cortar entre palabras
  * y no a mitad de una.
@@ -168,7 +192,7 @@ export const LARGO_MAXIMO_DE_NOMBRE_SIN_CORTE = 22
  * espacios no cortan: si no entra en una línea, queda un nombre por línea («Juan José Ruiz ·» / «Juan José Pérez»).
  */
 export function lineaDeNombresDeLaPareja(nombres: readonly string[]): string {
-  return nombresSinApellidoComun(nombres)
+  return nombresSinApellidoComun(nombresConTexto(nombres))
     .map((n) => (n.length <= LARGO_MAXIMO_DE_NOMBRE_SIN_CORTE ? n.split(/\s+/).join(NBSP) : n))
     .join(`${NBSP}· `)
 }
