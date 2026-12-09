@@ -5,14 +5,17 @@
  * "C.G. Los Leones - Los Leones (VARONES)", "Los Leones"). La app muestra el nombre
  * OFICIAL de FedeGolf (`FEDEGOLF_CLUBES`), literal y nunca recortado.
  *
- * Regla: nunca adivinar. El club sale del id FedeGolf de la cancha si se conoce; si no,
- * de una parte del nombre (hasta un separador " - ", " / " o " ~ ") cuya forma
- * normalizada sea IGUAL a la de un club del catálogo. Sin igualdad exacta, el nombre se
- * muestra tal cual (sin marcador de género). Así "La Dehesa" nunca se confunde con
- * "Lomas De La Dehesa" ni "Cachagua" con "Costa Cachagua".
+ * Regla: nunca adivinar. Si la cancha se sabe NO federada, se muestra el literal. Si no, el
+ * club sale del id FedeGolf de la cancha si se conoce; si no, de una parte del nombre (hasta
+ * un separador `SEPARADOR_DE_RECORRIDO_RE`) cuya forma ESTRICTA (`formaDelClub`: conserva
+ * artículos y números) sea IGUAL a la de un club del catálogo. Sin igualdad exacta, el nombre
+ * se muestra tal cual (sin marcador de género). Así "La Dehesa" nunca se confunde con
+ * "Lomas De La Dehesa", "Cachagua" con "Costa Cachagua" ni "Los Ríos" con "C.G. 7 Rios".
  */
 
-import { canonicalOrdered, stripGenderMarker } from './course-name'
+import {
+  formaDelClub, PREFIJO_DE_CLUB_RE, SEPARADOR_DE_RECORRIDO_RE, stripGenderMarker, SUFIJO_DE_CLUB_RE,
+} from './course-name'
 import { FEDEGOLF_CLUBES, type FedegolfClub } from './clubes-fedegolf'
 
 export interface ClubOficial {
@@ -24,11 +27,18 @@ export interface ClubOficial {
   esFederado: boolean
 }
 
-/** Separador entre club y recorrido en los nombres de catálogo y de Garmin. */
-const SEPARADOR_RE = /\s+[-/~]\s+/g
+/** Opciones de `clubOficial`: lo que la cancha ya sabe de sí misma. */
+export interface OpcionesClubOficial {
+  /** Id FedeGolf del club de la cancha, si se conoce: manda sobre el nombre. */
+  clubIdFedegolf?: number | null
+  /** La cancha es conocida y NO es federada (canchas del extranjero, privadas): nunca se busca en el catálogo. */
+  noFederada?: boolean
+}
+
+const SEPARADOR_GLOBAL_RE = new RegExp(SEPARADOR_DE_RECORRIDO_RE.source, 'g')
 
 const CLUB_POR_FORMA: ReadonlyMap<string, FedegolfClub> = new Map(
-  FEDEGOLF_CLUBES.map(c => [canonicalOrdered(c.nombre), c] as const),
+  FEDEGOLF_CLUBES.map(c => [formaDelClub(c.nombre), c] as const),
 )
 
 const CLUB_POR_ID: ReadonlyMap<number, FedegolfClub> = new Map(FEDEGOLF_CLUBES.map(c => [c.id, c] as const))
@@ -36,7 +46,7 @@ const CLUB_POR_ID: ReadonlyMap<number, FedegolfClub> = new Map(FEDEGOLF_CLUBES.m
 /** Cortes posibles del nombre en (club, resto): cada separador, y el nombre entero sin resto. */
 function cortes(nombre: string): { club: string; resto: string | null }[] {
   const out: { club: string; resto: string | null }[] = []
-  for (const m of nombre.matchAll(SEPARADOR_RE)) {
+  for (const m of nombre.matchAll(SEPARADOR_GLOBAL_RE)) {
     const i = m.index ?? 0
     out.push({ club: nombre.slice(0, i), resto: nombre.slice(i + m[0].length) })
   }
@@ -49,15 +59,17 @@ function recorridoDe(resto: string | null, club: FedegolfClub): string | null {
   const limpio = resto.trim()
   if (!limpio) return null
   // "C.G. Los Leones - Los Leones": el recorrido que repite el club no es un recorrido.
-  return canonicalOrdered(limpio) === canonicalOrdered(club.nombre) ? null : limpio
+  return formaDelClub(limpio) === formaDelClub(club.nombre) ? null : limpio
 }
 
-export function clubOficial(courseName: string | null | undefined, clubIdFedegolf?: number | null): ClubOficial {
+export function clubOficial(courseName: string | null | undefined, opciones: OpcionesClubOficial = {}): ClubOficial {
   const literal = stripGenderMarker(courseName ?? '')
+  if (opciones.noFederada) return { nombre: literal, recorrido: null, esFederado: false }
+  const { clubIdFedegolf } = opciones
   const porId = clubIdFedegolf != null ? CLUB_POR_ID.get(clubIdFedegolf) ?? null : null
 
   for (const { club, resto } of cortes(literal)) {
-    const forma = canonicalOrdered(club)
+    const forma = formaDelClub(club)
     if (!forma) continue
     const encontrado = CLUB_POR_FORMA.get(forma)
     if (!encontrado) continue
@@ -70,22 +82,28 @@ export function clubOficial(courseName: string | null | undefined, clubIdFedegol
   return { nombre: literal, recorrido: null, esFederado: false }
 }
 
-/** Prefijos y sufijos de tipo de club que no van en el monograma. */
-const TIPO_DE_CLUB_RE = /^(c\.g\.p\.|c\.n\.c\.|c\.g\.|c\.c\.|a\.a\.|g\.c\.|s\.c\.|club de golf|the)$/i
+/**
+ * Palabra suelta de tipo de club que no va en el monograma aunque quede en medio del nombre
+ * crudo ("Club Golf …", "… Golf Course", "Marbella Country Club"). El tipo de club al inicio o
+ * al final ya lo quitan `PREFIJO_DE_CLUB_RE` / `SUFIJO_DE_CLUB_RE`.
+ */
+const PALABRA_DE_TIPO_DE_CLUB_RE = /^(c\.g\.p\.|c\.n\.c\.|c\.g\.|c\.c\.|a\.a\.|g\.c\.|s\.c\.|club|golf|country|course|the)$/i
 /** Conectores y artículos que no aportan inicial salvo al inicio ("Lomas De La Dehesa" → LD). */
 const CONECTORES = new Set(['de', 'del', 'y', 'la', 'las', 'los', 'el'])
 
 /**
  * Monograma del club: 2 iniciales del nombre sin "C.G.", "C.G.P.", "C.C.", "C.N.C.",
- * "A.A.", "G.C.", "Club de Golf" ni "The". "C.G. Los Leones" → "LL", "C.G. Las Brisas De
- * Chicureo" → "LB", "C.G. Lomas De La Dehesa" → "LD". Un nombre de una palabra da sus 2 primeras letras ("Iquique C.C." → "IQ").
- * Se reemplaza por el logo real del club cuando exista.
+ * "A.A.", "G.C.", "Club de Golf" ni las palabras sueltas club / golf / country / course / the.
+ * "C.G. Los Leones" → "LL", "C.G. Las Brisas De Chicureo" → "LB", "C.G. Lomas De La Dehesa" → "LD".
+ * Un nombre de una palabra da sus 2 primeras letras ("Iquique C.C." → "IQ").
+ * Choque conocido: "C.G. La Dehesa" y "C.G. Lomas De La Dehesa" dan ambos "LD" (decisión de
+ * producto pendiente). Se reemplaza por el logo real del club cuando exista.
  */
 export function monogramaDelClub(nombre: string | null | undefined): string {
-  const sinGenero = stripGenderMarker(nombre ?? '').replace(/^club de golf\s+/i, '')
-  const palabras = sinGenero
+  const sinTipo = stripGenderMarker(nombre ?? '').replace(PREFIJO_DE_CLUB_RE, '').replace(SUFIJO_DE_CLUB_RE, '')
+  const palabras = sinTipo
     .split(/\s+/)
-    .filter(p => p && !TIPO_DE_CLUB_RE.test(p))
+    .filter(p => p && !PALABRA_DE_TIPO_DE_CLUB_RE.test(p))
   if (palabras.length === 0) return ''
   const base = [palabras[0], ...palabras.slice(1).filter(p => !CONECTORES.has(p.toLowerCase()))]
   if (base.length === 1) return base[0].slice(0, 2).toUpperCase()
