@@ -15,7 +15,7 @@
  * categoría, la del FedeGolf (sin vínculo o sin índice FedeGolf vigente, la del Golfers+:
  * `indiceFedegolfVigente`): `categoriaDelJugador`.
  */
-import type { DatosMiGolf, RondaMiGolf, TarjetaFedegolfMiGolf, TorneoQueJuego } from '@/lib/data/mi-golf'
+import type { DatosMiGolf, RondaEnJuegoFila, RondaMiGolf, TarjetaFedegolfMiGolf, TorneoQueJuego } from '@/lib/data/mi-golf'
 import type { Tournament } from './types'
 import { indiceVisible, type IndiceVisible } from '@/golf/core/indice-visible'
 import { categoriaDelJugador, type Nivel, type FuenteDeCategoria } from '@/golf/stats/categoria'
@@ -301,16 +301,30 @@ export type EnJuegoVM =
       tarjetaDeSuFila: string | null
     }
 
-type FilaDeTarjeta = { anoto: boolean; anotaSuFila: boolean; codigo: string; torneo?: { slug: string } | null }
-
-/** Las tarjetas en juego de ese torneo donde el usuario anota (una sola regla para las dos ramas de la franja). */
-function tarjetasDelTorneo(rondas: readonly FilaDeTarjeta[], slug: string): { tarjetaQueAnoto: string | null; tarjetaDeSuFila: string | null } {
+/**
+ * Las tarjetas en juego de ese torneo donde el usuario anota (una sola regla para las dos ramas de la franja). Cada
+ * una sale de `elegirEnJuego` (mismo umbral de vigencia y misma preferencia por la más reciente): una tarjeta vieja que
+ * nadie cerró nunca le gana a la de hoy.
+ * - `tarjetaQueAnoto`: la vigente más reciente que el usuario anota entera.
+ * - `tarjetaDeSuFila`: la vigente más reciente donde JUEGA sin anotarla (un jugador juega una sola tarjeta por ronda del
+ *   torneo); si en esa se anota la propia fila desde `/score`, esa. Si no, null (aunque una tarjeta anterior lo permita).
+ */
+function tarjetasDelTorneo(rondas: readonly RondaEnJuegoFila[], slug: string, ahora: Date): { tarjetaQueAnoto: string | null; tarjetaDeSuFila: string | null } {
   const delTorneo = rondas.filter((r) => r.torneo?.slug === slug)
+  const masReciente = (filas: readonly RondaEnJuegoFila[]) => {
+    const elegida = elegirEnJuego(filas.map(candidatoDeRonda), ahora)
+    return elegida ? filas.find((r) => r.id === elegida.id) ?? null : null
+  }
+  const queAnota = masReciente(delTorneo.filter((r) => r.anoto))
+  const dondeJuega = masReciente(delTorneo.filter((r) => !r.anoto))
   return {
-    tarjetaQueAnoto: delTorneo.find((r) => r.anoto)?.codigo ?? null,
-    tarjetaDeSuFila: delTorneo.find((r) => !r.anoto && r.anotaSuFila)?.codigo ?? null,
+    tarjetaQueAnoto: queAnota?.codigo ?? null,
+    tarjetaDeSuFila: dondeJuega?.anotaSuFila ? dondeJuega.codigo : null,
   }
 }
+
+const candidatoDeRonda = (r: RondaEnJuegoFila): CandidatoEnJuego =>
+  ({ tipo: 'ronda', id: r.id, codigo: r.codigo, courseName: r.courseName, estado: r.estado, fecha: r.fecha, anoto: r.anoto })
 
 /**
  * La franja «en juego · Ir» (Resumen y Rondas). Lo que sí se leyó se ofrece; si no hay
@@ -319,14 +333,14 @@ function tarjetasDelTorneo(rondas: readonly FilaDeTarjeta[], slug: string): { ta
 function enJuegoVM(datos: DatosMiGolf, ahora: Date): EnJuegoVM {
   const rondas = datos.rondasEnJuego.ok ? datos.rondasEnJuego.data : []
   const candidatos: CandidatoEnJuego[] = [
-    ...rondas.map((r): CandidatoEnJuego => ({ tipo: 'ronda', id: r.id, codigo: r.codigo, courseName: r.courseName, estado: r.estado, fecha: r.fecha, anoto: r.anoto })),
+    ...rondas.map(candidatoDeRonda),
     ...(datos.torneosQueJuego.ok ? enrichPlaying(aprobados(datos.torneosQueJuego.data), ahora.getTime()) : []).map(
       (t): CandidatoEnJuego => ({ tipo: 'torneo', id: t.id, slug: t.slug, nombre: t.name, estado: t.estado })),
   ]
   const elegido = elegirEnJuego(candidatos, ahora)
   if (!elegido) return datos.rondasEnJuego.ok && datos.torneosQueJuego.ok ? { estado: 'nada' } : ERROR
   if (elegido.tipo === 'torneo') {
-    return { estado: 'ok', tipo: 'torneo', id: elegido.id, slug: elegido.slug, nombre: elegido.nombre, ...tarjetasDelTorneo(rondas, elegido.slug) }
+    return { estado: 'ok', tipo: 'torneo', id: elegido.id, slug: elegido.slug, nombre: elegido.nombre, ...tarjetasDelTorneo(rondas, elegido.slug, ahora) }
   }
   const fila = rondas.find((r) => r.id === elegido.id)
   // La tarjeta de un grupo de torneo (`materializeGroupScorecard` pone a cada inscrito en ella) es el torneo: su nombre
@@ -334,7 +348,7 @@ function enJuegoVM(datos: DatosMiGolf, ahora: Date): EnJuegoVM {
   if (fila?.torneo) {
     return {
       estado: 'ok', tipo: 'torneo', id: elegido.id, slug: fila.torneo.slug, nombre: fila.torneo.nombre,
-      ...tarjetasDelTorneo(rondas, fila.torneo.slug),
+      ...tarjetasDelTorneo(rondas, fila.torneo.slug, ahora),
     }
   }
   return {

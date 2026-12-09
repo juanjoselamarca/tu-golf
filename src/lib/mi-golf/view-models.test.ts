@@ -327,13 +327,13 @@ describe('franja en juego', () => {
   })
 
   it('torneo en curso: el anotador lleva el código de SU tarjeta de ese torneo; la de otro torneo no cuenta', () => {
-    // Tarjetas de ayer (no compiten en la franja: solo dicen qué anota) para que gane el torneo en curso.
-    const tarjeta = (codigo: string, slug: string | null) =>
-      r({ id: `r-${codigo}`, codigo, anoto: true, fecha: '2026-12-01', torneo: slug ? { slug, nombre: slug } : null })
+    // La más reciente gana la franja (anota: rango 0); la de otro torneo, más vieja, no cuenta para este.
+    const tarjeta = (codigo: string, slug: string | null, fecha = '2026-12-08') =>
+      r({ id: `r-${codigo}`, codigo, anoto: true, fecha, torneo: slug ? { slug, nombre: slug } : null })
     const torneos = ok([torneo({ status: 'in_progress', date_start: '2026-12-09' })])
-    const anota = armarResumenVM(datos({ torneosQueJuego: torneos, rondasEnJuego: ok([tarjeta('OTRO', 'padre-hijo'), tarjeta('SUYA', 'prueba-ryder')]) }), AHORA)
+    const anota = armarResumenVM(datos({ torneosQueJuego: torneos, rondasEnJuego: ok([tarjeta('OTRO', 'padre-hijo', '2026-12-07'), tarjeta('SUYA', 'prueba-ryder')]) }), AHORA)
     expect(anota.enJuego).toMatchObject({ tipo: 'torneo', slug: 'prueba-ryder', tarjetaQueAnoto: 'SUYA' })
-    const ajena = armarResumenVM(datos({ torneosQueJuego: torneos, rondasEnJuego: ok([tarjeta('OTRO', 'padre-hijo'), tarjeta('LIBRE', null)]) }), AHORA)
+    const ajena = armarResumenVM(datos({ torneosQueJuego: torneos, rondasEnJuego: ok([tarjeta('OTRO', 'padre-hijo', '2026-12-01'), tarjeta('LIBRE', null, '2026-12-01')]) }), AHORA)
     expect(ajena.enJuego).toMatchObject({ tipo: 'torneo', tarjetaQueAnoto: null, tarjetaDeSuFila: null })
     // Sin la lectura de rondas no se adivina: va a la vista en vivo (no es error: el torneo sí se sabe).
     expect(armarResumenVM(datos({ torneosQueJuego: torneos, rondasEnJuego: KO }), AHORA).enJuego).toMatchObject({ estado: 'ok', tipo: 'torneo', tarjetaQueAnoto: null, tarjetaDeSuFila: null })
@@ -359,6 +359,21 @@ describe('franja en juego', () => {
     const vm = armarResumenVM(datos({ rondasEnJuego: ok([juega, anotaOtra]) }), AHORA).enJuego
     expect(vm).toMatchObject({ tipo: 'torneo', slug: 'lb-open', tarjetaQueAnoto: 'GRP2' })
     expect(vm.estado === 'ok' && rutaDeEnJuego(vm)).toBe('/ronda-libre/GRP2/score-grupo')
+  })
+
+  it('torneo de varias rondas: la tarjeta de ayer que nadie cerró no le gana a la de hoy', () => {
+    const lb = { slug: 'lb-open', nombre: 'LB Open 2026' }
+    // Día 1 sin anotador (anotaba su fila), sigue en curso; día 2 la anota otro jugador.
+    const dia1 = r({ id: 'd1', codigo: 'DIA1', anoto: false, anotaSuFila: true, fecha: '2026-12-08', torneo: lb })
+    const dia2 = r({ id: 'd2', codigo: 'DIA2', anoto: false, anotaSuFila: false, fecha: '2026-12-09', torneo: lb })
+    const vm = armarResumenVM(datos({ rondasEnJuego: ok([dia1, dia2]) }), AHORA).enJuego
+    expect(vm).toMatchObject({ tipo: 'torneo', tarjetaQueAnoto: null, tarjetaDeSuFila: null })
+    expect(vm.estado === 'ok' && rutaDeEnJuego(vm)).toBe('/torneo/lb-open/en-vivo')
+    // Una tarjeta que anota, pero vencida (fuera de DIAS_MAXIMOS_RONDA_EN_JUEGO), tampoco manda al scorer.
+    const vieja = r({ id: 'v', codigo: 'VIEJA', anoto: true, fecha: '2026-12-01', torneo: lb })
+    const torneos = ok([torneo({ status: 'in_progress', date_start: '2026-12-09', slug: 'lb-open' })])
+    const conVieja = armarResumenVM(datos({ rondasEnJuego: ok([vieja]), torneosQueJuego: torneos }), AHORA).enJuego
+    expect(conVieja.estado === 'ok' && rutaDeEnJuego(conVieja)).toBe('/torneo/lb-open/en-vivo')
   })
 
   it('tarjeta de grupo sin anotador único (cada uno anota su fila): «Ir» a su /score, no al en vivo', () => {
