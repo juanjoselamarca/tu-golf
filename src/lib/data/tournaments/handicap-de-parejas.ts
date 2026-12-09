@@ -28,6 +28,8 @@ export interface HandicapDePareja {
   calculado: number | null
   comite: number | null
   hoyos: 9 | 18
+  /** Hoyo de salida del nueve que se juega (1 o 10) en la escala de 9; null a 18. Nombra el nueve: «Front 9». */
+  hoyoInicio: 1 | 10 | null
 }
 
 /**
@@ -55,7 +57,9 @@ export async function handicapsDeLasParejas(
   const contexto = await fetchContextoHcpDeEquipos(svc, torneo, ronda1)
   const porId = new Map(aprobados.map((p) => [p.id, comoAlIniciar(p, torneo.hcp_calc_mode)]))
   const handicap = leerHandicapDeEquipo(torneo.team_config)
-  const { hoyos } = escalaDelHcpVisible(torneo)
+  const escala = escalaDelHcpVisible(torneo)
+  const { hoyos } = escala
+  const hoyoInicio = escala.hoyos === 9 ? escala.hoyoInicio : null
   return grupos
     .filter((g) => g.players.length > 0)
     .map((g) => {
@@ -65,7 +69,7 @@ export async function handicapsDeLasParejas(
           ? handicapsDeEquipoDelGrupo({ formato, members, handicap, contexto }).completo
           : null
       // `completo` es el que se muestra: en una copa de 9 hoyos ya es el de esos 9 (`handicapsDeEquipoDelGrupo`).
-      return { grupoId: g.id, calculado, comite: g.handicap_comite ?? null, hoyos }
+      return { grupoId: g.id, calculado, comite: g.handicap_comite ?? null, hoyos, hoyoInicio }
     })
 }
 

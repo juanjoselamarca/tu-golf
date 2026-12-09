@@ -57,12 +57,14 @@ export function escalaDelHcpVisible(torneo: TorneoParaEscalaDelHcp): EscalaDelHc
 }
 
 /**
- * Texto de la escala que acompaña al rótulo «HCP» donde se ve o se escribe un HCP en la escala de 9: «9 hoyos». `null`
- * en la escala de 18 (la de siempre, sin aclaración). Sin esto alguien del comité escribe 14 pensando en 18 (revisión
- * Fable #1024).
+ * Texto de la escala que acompaña al HCP donde se ve o se escribe uno en la escala de 9: «Front 9» si se juegan los
+ * hoyos 1-9, «Back 9» si los 10-18 (jerga de golf, no se traduce). `null` en la escala de 18 (la de siempre, sin
+ * aclaración). Sin esto alguien del comité escribe 14 pensando en 18 (revisión Fable #1024); y nombrar el nueve dice
+ * que el número está calculado para esos hoyos, no el de 18 partido en dos (inbox Juanjo 09-dic).
  */
-export function aclaracionDeLaEscala(hoyos: EscalaDelHcpVisible['hoyos']): string | null {
-  return hoyos === 9 ? '9 hoyos' : null
+export function aclaracionDeLaEscala(escala: EscalaDelHcpVisible): string | null {
+  if (escala.hoyos !== 9) return null
+  return escala.hoyoInicio === 10 ? 'Back 9' : 'Front 9'
 }
 
 /**
@@ -74,8 +76,8 @@ export function aclaracionDeLaEscala(hoyos: EscalaDelHcpVisible['hoyos']): strin
  * (`handicapsDeEquipoDelComite`), así que su casilla usa `aclaracionDeLaEscala` directo.
  */
 export function aclaracionDelHcpDelJugador(
-  hoyos: EscalaDelHcpVisible['hoyos'],
+  escala: EscalaDelHcpVisible,
   hcpCalcMode: string | null | undefined,
 ): string | null {
-  return esModoHcpWhs(hcpCalcMode) ? aclaracionDeLaEscala(hoyos) : null
+  return esModoHcpWhs(hcpCalcMode) ? aclaracionDeLaEscala(escala) : null
 }

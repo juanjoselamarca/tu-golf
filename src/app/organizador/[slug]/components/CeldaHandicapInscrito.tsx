@@ -99,7 +99,8 @@ export function CeldaHcpDelInscrito({ playerId, nombre, inscrito, hcp, aIndice, 
   aIndice: EdicionPorHcp['aIndice'] | null
   editor: UseHcpEditorReturn
   falta?: boolean
-  /** Aclaración de la escala (`aclaracionDeLaEscala`): «9 hoyos» en una copa de 9; null en la de 18. */
+  /** Aclaración de la escala (`aclaracionDeLaEscala`): «Front 9» / «Back 9» en una copa de 9; null en la de 18. Va en el nombre
+   * accesible; a la vista lo pone la fila bajo la casilla. */
   escala?: string | null
 }) {
   const rotulo = escala ? `HCP · ${escala}` : 'HCP'

@@ -7,9 +7,10 @@ import { HandicapDeParejaCampo } from './HandicapDeParejaCampo'
 const campo = () => screen.getByLabelText('Hándicap de Los Pérez (18 hoyos)') as HTMLInputElement
 describe('HandicapDeParejaCampo en una copa de 9 hoyos del LB Open (excepción Juanjo 8-dic)', () => {
   it('rotula los 9 hoyos y el tope es 18: 19 avisa, 18 se guarda tal cual', () => {
-    const p = props({ pareja: { calculado: 6, comite: null, hoyos: 9 } })
+    const p = props({ pareja: { calculado: 6, comite: null, hoyos: 9, hoyoInicio: 1 } })
     render(<HandicapDeParejaCampo {...p} />)
     const caja = screen.getByLabelText('Hándicap de Los Pérez (9 hoyos)') as HTMLInputElement
+    expect(screen.getByText('HCP pareja · Front 9')).toBeTruthy()
     expect(caja.value).toBe('6')
     fireEvent.change(caja, { target: { value: '19' } })
     fireEvent.blur(caja)
@@ -24,7 +25,7 @@ describe('HandicapDeParejaCampo en una copa de 9 hoyos del LB Open (excepción J
 const props = (over: Partial<Parameters<typeof HandicapDeParejaCampo>[0]> = {}) => ({
   grupoId: 'g1',
   nombre: 'Los Pérez',
-  pareja: { calculado: 11, comite: null, hoyos: 18 as const },
+  pareja: { calculado: 11, comite: null, hoyos: 18 as const, hoyoInicio: null },
   editable: true,
   guardar: vi.fn(async () => null),
   ...over,
@@ -34,7 +35,7 @@ describe('HandicapDeParejaCampo', () => {
   // DESIGN.md §4: piso 13 px y prohibido el caption de 12 px en mayúsculas con tracking. El comité escribe este número
   // en la cancha, al sol: el rótulo, la línea «Comité · calculado» y el error se leen a 13 px como mínimo (QA 6-dic).
   it('rótulo, origen y error en la escala: 13 px o más, sin mayúsculas forzadas ni tracking', async () => {
-    const p = props({ pareja: { calculado: 11, comite: 9, hoyos: 18 }, guardar: vi.fn(async () => 'No se pudo guardar') })
+    const p = props({ pareja: { calculado: 11, comite: 9, hoyos: 18, hoyoInicio: null }, guardar: vi.fn(async () => 'No se pudo guardar') })
     render(<HandicapDeParejaCampo {...p} />)
     fireEvent.change(campo(), { target: { value: '12' } })
     fireEvent.blur(campo())
@@ -53,7 +54,7 @@ describe('HandicapDeParejaCampo', () => {
   })
 
   it('con número del comité lo muestra, dice el calculado y vuelve a él', async () => {
-    const p = props({ pareja: { calculado: 11, comite: 7, hoyos: 18 } })
+    const p = props({ pareja: { calculado: 11, comite: 7, hoyos: 18, hoyoInicio: null } })
     render(<HandicapDeParejaCampo {...p} />)
     expect(campo().value).toBe('7')
     expect(screen.getByText('Comité · calculado 11')).toBeTruthy()
@@ -88,7 +89,7 @@ describe('HandicapDeParejaCampo', () => {
     const p = props({ pareja: undefined })
     const { rerender } = render(<HandicapDeParejaCampo {...p} />)
     fireEvent.change(campo(), { target: { value: '3' } })
-    rerender(<HandicapDeParejaCampo {...p} pareja={{ calculado: 11, comite: null, hoyos: 18 }} />)
+    rerender(<HandicapDeParejaCampo {...p} pareja={{ calculado: 11, comite: null, hoyos: 18, hoyoInicio: null }} />)
     expect(campo().value).toBe('3')
     fireEvent.blur(campo())
     await waitFor(() => expect(p.guardar).toHaveBeenCalledWith('g1', 3))
@@ -97,27 +98,27 @@ describe('HandicapDeParejaCampo', () => {
   it('sin nada escrito, una relectura sí actualiza el número mostrado', () => {
     const p = props()
     const { rerender } = render(<HandicapDeParejaCampo {...p} />)
-    rerender(<HandicapDeParejaCampo {...p} pareja={{ calculado: 14, comite: null, hoyos: 18 }} />)
+    rerender(<HandicapDeParejaCampo {...p} pareja={{ calculado: 14, comite: null, hoyos: 18, hoyoInicio: null }} />)
     expect(campo().value).toBe('14')
   })
 
   it('borrar el número del comité vuelve a mostrar el calculado', async () => {
-    const p = props({ pareja: { calculado: 12, comite: 10, hoyos: 18 } })
+    const p = props({ pareja: { calculado: 12, comite: 10, hoyos: 18, hoyoInicio: null } })
     const { rerender } = render(<HandicapDeParejaCampo {...p} />)
     fireEvent.change(campo(), { target: { value: '' } })
     fireEvent.blur(campo())
     await waitFor(() => expect(p.guardar).toHaveBeenCalledWith('g1', null))
-    rerender(<HandicapDeParejaCampo {...p} pareja={{ calculado: 12, comite: null, hoyos: 18 }} />)
+    rerender(<HandicapDeParejaCampo {...p} pareja={{ calculado: 12, comite: null, hoyos: 18, hoyoInicio: null }} />)
     await waitFor(() => expect(campo().value).toBe('12'))
   })
 
   it('escribir y tocar «Usar calculado» deja el calculado, y salir después no guarda lo escrito', async () => {
-    const p = props({ pareja: { calculado: 12, comite: 10, hoyos: 18 } })
+    const p = props({ pareja: { calculado: 12, comite: 10, hoyos: 18, hoyoInicio: null } })
     const { rerender } = render(<HandicapDeParejaCampo {...p} />)
     fireEvent.change(campo(), { target: { value: '15' } })
     fireEvent.click(screen.getByText('Usar calculado'))
     await waitFor(() => expect(p.guardar).toHaveBeenCalledWith('g1', null))
-    rerender(<HandicapDeParejaCampo {...p} pareja={{ calculado: 12, comite: null, hoyos: 18 }} />)
+    rerender(<HandicapDeParejaCampo {...p} pareja={{ calculado: 12, comite: null, hoyos: 18, hoyoInicio: null }} />)
     await waitFor(() => expect(campo().value).toBe('12'))
     fireEvent.blur(campo())
     expect(p.guardar).toHaveBeenCalledTimes(1)
@@ -147,7 +148,7 @@ describe('HandicapDeParejaCampo', () => {
 
   it('salir mientras otro guardado viaja no manda un segundo', async () => {
     let soltar: (v: string | null) => void = () => {}
-    const p = props({ pareja: { calculado: 12, comite: 8, hoyos: 18 }, guardar: vi.fn(() => new Promise<string | null>((ok) => { soltar = ok })) })
+    const p = props({ pareja: { calculado: 12, comite: 8, hoyos: 18, hoyoInicio: null }, guardar: vi.fn(() => new Promise<string | null>((ok) => { soltar = ok })) })
     render(<HandicapDeParejaCampo {...p} />)
     fireEvent.change(campo(), { target: { value: '12' } })
     fireEvent.click(screen.getByText('Usar calculado'))
@@ -170,7 +171,7 @@ describe('HandicapDeParejaCampo', () => {
   })
 
   it('no editable (pareja ya con tarjeta): solo lectura', () => {
-    render(<HandicapDeParejaCampo {...props({ editable: false, pareja: { calculado: 11, comite: 7, hoyos: 18 } })} />)
+    render(<HandicapDeParejaCampo {...props({ editable: false, pareja: { calculado: 11, comite: 7, hoyos: 18, hoyoInicio: null } })} />)
     expect(campo().readOnly).toBe(true)
     expect(screen.queryByText('Usar calculado')).toBeNull()
   })
@@ -179,7 +180,7 @@ describe('HandicapDeParejaCampo', () => {
   describe('lo que se escribe reemplaza el número prellenado', () => {
     it('al tocarlo se selecciona todo y la tecla lo reemplaza; Enter guarda ese número', async () => {
       const user = userEvent.setup()
-      const p = props({ pareja: { calculado: 3, comite: null, hoyos: 18 } })
+      const p = props({ pareja: { calculado: 3, comite: null, hoyos: 18, hoyoInicio: null } })
       render(<HandicapDeParejaCampo {...p} />)
       await user.click(campo())
       expect([campo().selectionStart, campo().selectionEnd]).toEqual([0, 1])
@@ -191,7 +192,7 @@ describe('HandicapDeParejaCampo', () => {
 
     it('si el teléfono pierde la selección (cursor al final), la primera tecla igual reemplaza; la segunda suma', async () => {
       const user = userEvent.setup()
-      render(<HandicapDeParejaCampo {...props({ pareja: { calculado: 3, comite: null, hoyos: 18 } })} />)
+      render(<HandicapDeParejaCampo {...props({ pareja: { calculado: 3, comite: null, hoyos: 18, hoyoInicio: null } })} />)
       await user.click(campo())
       campo().setSelectionRange(1, 1)
       await user.keyboard('1')
@@ -202,7 +203,7 @@ describe('HandicapDeParejaCampo', () => {
 
     it('al volver a entrar, reemplaza otra vez (no solo la primera vez)', async () => {
       const user = userEvent.setup()
-      render(<HandicapDeParejaCampo {...props({ pareja: { calculado: 3, comite: 9, hoyos: 18 } })} />)
+      render(<HandicapDeParejaCampo {...props({ pareja: { calculado: 3, comite: 9, hoyos: 18, hoyoInicio: null } })} />)
       await user.click(campo())
       campo().setSelectionRange(1, 1)
       await user.keyboard('8')
@@ -218,13 +219,13 @@ describe('HandicapDeParejaCampo', () => {
     it('tras «Usar calculado» con el foco en el campo, la próxima tecla reemplaza (no «75»)', async () => {
       const user = userEvent.setup()
       const guardar = vi.fn(async () => null)
-      const { rerender } = render(<HandicapDeParejaCampo {...props({ pareja: { calculado: 7, comite: 9, hoyos: 18 }, guardar })} />)
+      const { rerender } = render(<HandicapDeParejaCampo {...props({ pareja: { calculado: 7, comite: 9, hoyos: 18, hoyoInicio: null }, guardar })} />)
       await user.click(campo())
       await user.keyboard('8')
       expect(campo().value).toBe('8')
       await user.click(screen.getByRole('button', { name: 'Usar calculado' }))
       await waitFor(() => expect(guardar).toHaveBeenCalledWith('g1', null))
-      rerender(<HandicapDeParejaCampo {...props({ pareja: { calculado: 7, comite: null, hoyos: 18 }, guardar })} />)
+      rerender(<HandicapDeParejaCampo {...props({ pareja: { calculado: 7, comite: null, hoyos: 18, hoyoInicio: null }, guardar })} />)
       expect(document.activeElement).toBe(campo())
       expect(campo().value).toBe('7')
       campo().setSelectionRange(1, 1)
@@ -234,7 +235,7 @@ describe('HandicapDeParejaCampo', () => {
 
     it('de solo lectura no selecciona ni cambia', async () => {
       const user = userEvent.setup()
-      render(<HandicapDeParejaCampo {...props({ editable: false, pareja: { calculado: 3, comite: null, hoyos: 18 } })} />)
+      render(<HandicapDeParejaCampo {...props({ editable: false, pareja: { calculado: 3, comite: null, hoyos: 18, hoyoInicio: null } })} />)
       await user.click(campo())
       await user.keyboard('5')
       expect(campo().value).toBe('3')

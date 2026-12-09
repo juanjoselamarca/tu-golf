@@ -152,13 +152,15 @@ describe('ListaDeInscritos — tee en la fila', () => {
 })
 
 describe('ListaDeInscritos — copa', () => {
-  it('cuenta los aprobados por lado: «1 Junior · 1 Senior»', () => {
+  // Inbox Juanjo 09-dic: el conteo por lado era información inútil (cada fila ya dice su equipo).
+  it('no repite el conteo por lado («1 Junior · 1 Senior») junto al total', () => {
     const lados = { A: { id: 'j', nombre: 'Junior' }, B: { id: 's', nombre: 'Senior' } }
     pintar({
       over: { lados },
       players: [jugador({ id: 'a', category_id: 'j' }), jugador({ id: 'b', category_id: 's' }), jugador({ id: 'c', category_id: 's', status: 'withdrawn' })],
     })
-    expect(screen.getByText('1 Junior · 1 Senior')).toBeTruthy()
+    expect(screen.queryByText(/1 Junior · 1 Senior/)).toBeNull()
+    expect(screen.getByRole('heading', { name: '2 inscritos' })).toBeTruthy()
   })
 
   // Ensayo LB Open (7-dic): solo se veía el conteo; para saber de qué equipo era cada uno había que abrir la fila.
@@ -231,22 +233,34 @@ describe('ListaDeInscritos — select «Grupo» de la fila', () => {
   })
 })
 
-describe('ListaDeInscritos — rótulo «9 hoyos» del HCP (copa de 9)', () => {
-  const COPA_DE_9 = { ...TORNEO, escala: { hoyos: 9 as const, hoyoInicio: 1 as const } }
+// Inbox Juanjo 09-dic: el nueve va bajo la casilla del HCP de cada inscrito, en cursiva, y no en el rótulo de la columna.
+describe('ListaDeInscritos — el nueve del HCP (copa de 9)', () => {
+  const FRONT = { ...TORNEO, escala: { hoyos: 9 as const, hoyoInicio: 1 as const } }
+  const BACK = { ...TORNEO, escala: { hoyos: 9 as const, hoyoInicio: 10 as const } }
+  const dos = [jugador({ id: 'a', player_name: 'Ana' }), jugador({ id: 'b', player_name: 'Bea' })]
 
-  it('WHS: la columna HCP dice que va en los 9 hoyos que se juegan', () => {
-    pintar({ over: { torneoHcp: COPA_DE_9 } })
-    expect(screen.getByText('9 hoyos')).toBeTruthy()
+  it('WHS del 1 al 9: «Front 9» en cursiva bajo cada casilla HCP, no en el rótulo de la columna', () => {
+    pintar({ over: { torneoHcp: FRONT }, players: dos })
+    const marcas = screen.getAllByTestId('escala-del-hcp')
+    expect(marcas.map((m) => m.textContent)).toEqual(['Front 9', 'Front 9'])
+    expect(marcas[0].style.fontStyle).toBe('italic')
+    expect(screen.queryByText(/9 hoyos/)).toBeNull()
   })
 
-  it('raw: no hay HCP de los 9 hoyos, así que no se rotula «9 hoyos»', () => {
-    pintar({ over: { torneoHcp: COPA_DE_9, hcpCalcMode: 'raw' } })
-    expect(screen.queryByText('9 hoyos')).toBeNull()
-    expect(screen.queryByText(/9 hoyos/)).toBeNull()
+  it('WHS del 10 al 18: «Back 9»', () => {
+    pintar({ over: { torneoHcp: BACK }, players: dos })
+    expect(screen.getAllByTestId('escala-del-hcp').map((m) => m.textContent)).toEqual(['Back 9', 'Back 9'])
+  })
+
+  it('raw: no hay HCP de los 9 hoyos, así que no se nombra el nueve', () => {
+    pintar({ over: { torneoHcp: FRONT, hcpCalcMode: 'raw' }, players: dos })
+    expect(screen.queryByTestId('escala-del-hcp')).toBeNull()
+    expect(screen.queryByText(/Front 9|Back 9|9 hoyos/)).toBeNull()
   })
 
   it('a 18 hoyos no hay aclaración', () => {
-    pintar()
-    expect(screen.queryByText(/9 hoyos/)).toBeNull()
+    pintar({ players: dos })
+    expect(screen.queryByTestId('escala-del-hcp')).toBeNull()
+    expect(screen.queryByText(/Front 9|Back 9|9 hoyos/)).toBeNull()
   })
 })
