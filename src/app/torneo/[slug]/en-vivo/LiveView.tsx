@@ -23,6 +23,7 @@ import { useTorneoEnVivo, INTERVALO_TORNEO_S } from './use-live-scores'
 import type { TorneoEnVivo } from '@/lib/data/tournaments/en-vivo'
 import LiveHeader from './LiveHeader'
 import { CabeceraDelEvento } from '@/components/torneo/CabeceraDelEvento'
+import { TarjetaRegistrada } from './TarjetaRegistrada'
 import { SiguientePasoDelAnotador } from './SiguientePasoDelAnotador'
 import type { SiguientePasoDelAnotador as SiguientePasoDelAnotadorTipo } from '@/lib/torneo/siguiente-del-anotador'
 import type { EventoDelEnVivo } from '@/golf/torneo/dos-formatos'
@@ -77,6 +78,8 @@ export interface LiveViewProps {
   evento?: EventoDelEnVivo | null
   /** En un evento, la siguiente tarjeta de quien anota o «Volver al evento» (`siguientePasoDelAnotador`). */
   siguientePaso?: SiguientePasoDelAnotadorTipo | null
+  /** Quien anota llega desde «Finalizar» su tarjeta: se le confirma que quedó registrada (`TarjetaRegistrada`). */
+  tarjetaRegistrada?: boolean
 }
 
 export default function LiveView({
@@ -95,6 +98,7 @@ export default function LiveView({
   tarjetaDelMatch = null,
   evento = null,
   siguientePaso = null,
+  tarjetaRegistrada = false,
 }: LiveViewProps) {
   const [selectedRound, setSelectedRound] = useState<LiveTabValue>('cumulative')
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null)
@@ -264,15 +268,19 @@ export default function LiveView({
         <>
           {/* El estado sale de lo último sondeado (`tournament`), no de `isLive` del servidor: si el comité cierra, deja de decir «EN VIVO». */}
           <CabeceraDelEvento evento={evento} torneo={tournament} estado={tournament.live ? 'en_curso' : estadoDelTorneo(tournament, new Date(lastUpdate))} lastUpdate={lastUpdate} />
+          {tarjetaRegistrada && <TarjetaRegistrada />}
           {siguientePaso && <SiguientePasoDelAnotador paso={siguientePaso} />}
         </>
       ) : (
-        <LiveHeader
-          tournament={tournament}
-          lastUpdate={lastUpdate}
-          audiencia={audiencia}
-          progreso={progreso}
-        />
+        <>
+          <LiveHeader
+            tournament={tournament}
+            lastUpdate={lastUpdate}
+            audiencia={audiencia}
+            progreso={progreso}
+          />
+          {tarjetaRegistrada && <TarjetaRegistrada />}
+        </>
       )}
       {/* En un evento la frescura va en la cabecera («hace 8 s»); el contador solo si hay algo que avisar. */}
       {isLive && (!evento || avisoSesion) && (
