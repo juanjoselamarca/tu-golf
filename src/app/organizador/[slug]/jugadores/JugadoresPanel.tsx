@@ -4,6 +4,8 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { quitarUnionPendienteDeLaUrl, unionPendienteDeLaUrl } from '@/lib/dos-formatos-cliente'
 import { inscribeElComite } from '@/golf/torneo/dos-formatos'
+import { rutaPanelDelEvento, TEXTO_VOLVER_AL_PANEL_DEL_EVENTO } from '@/golf/torneo/entrada-del-evento'
+import { useInicioPedidoEnLaUrl } from './hooks/useInicioPedidoEnLaUrl'
 import { leerCampoHandicap } from '@/golf/handicap-index-range'
 import { captureError } from '@/lib/error-tracking'
 import { useToast } from '@/hooks/useToast'
@@ -313,6 +315,8 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   const hojaDeInicio = useHojaDeInicio({
     tournament, players, groups, gruposCargados, courseTees: tees.courseTees, teesCargados: tees.cargados, categorias: categories,
   })
+  // «Iniciar» desde el panel del evento: abre esta misma hoja.
+  useInicioPedidoEnLaUrl(hojaDeInicio.abrir, tournamentStatus)
 
   return (
     // Holgura inferior = altura medida de la barra fija de acciones, así no tapa la tabla.
@@ -324,6 +328,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
         status={tournamentStatus}
         compartir={compartir}
         inscribeElComite={avisaInscribeElComite}
+        volver={dosFormatos.vinculo ? { href: rutaPanelDelEvento(dosFormatos.vinculo.slug), texto: TEXTO_VOLVER_AL_PANEL_DEL_EVENTO } : undefined}
       >
         <PestanasDelPanel vigente={pestana} onCambiar={irA} />
       </EncabezadoDelPanel>

@@ -254,3 +254,19 @@ describe('verEnVivoDeLaFicha: «Ver en vivo» en la ficha pública (UX LB P1)', 
     for (const status of ['draft', 'open', null]) expect(verEnVivoDeLaFicha({ slug: 'lb-ryder', status })).toBeNull()
   })
 })
+
+describe('panel del evento y su atajo para iniciar', () => {
+  it('rutaPanelDelEvento: /organizador/evento/<slug>, escapado', async () => {
+    const { rutaPanelDelEvento } = await import('./entrada-del-evento')
+    expect(rutaPanelDelEvento('lb-open-2026-mxdp3lq0')).toBe('/organizador/evento/lb-open-2026-mxdp3lq0')
+    expect(rutaPanelDelEvento('a b')).toBe('/organizador/evento/a%20b')
+  })
+
+  it('rutaParaIniciarElTorneo: el panel del torneo en Preparar con la hoja de inicio pedida', async () => {
+    const { rutaParaIniciarElTorneo, PARAMETRO_ABRIR_INICIO } = await import('./entrada-del-evento')
+    const url = new URL(rutaParaIniciarElTorneo('lb-ryder'), 'https://x.cl')
+    expect(url.pathname).toBe('/organizador/lb-ryder/jugadores')
+    expect(url.searchParams.get('paso')).toBe('preparar')
+    expect(url.searchParams.get(PARAMETRO_ABRIR_INICIO)).toBe('1')
+  })
+})

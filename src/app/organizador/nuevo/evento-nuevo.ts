@@ -69,7 +69,7 @@ export function configJuntoAlPrimero(primero: PrimerTorneoDelEvento, config: Tou
 export function avisoTrasCrear(evento: EventoNuevo | null, unidos = false): { titulo: string; texto?: string } {
   if (evento?.paso === 'primero') return { titulo: 'Torneo 1 de 2 creado', texto: 'Sigue con el segundo torneo del evento.' }
   if (evento?.paso === 'segundo' && unidos) {
-    return { titulo: `«${evento.nombre}» quedó armado`, texto: 'Sus dos torneos quedaron unidos. Ahora agrega a los jugadores en cada uno.' }
+    return { titulo: `«${evento.nombre}» quedó armado`, texto: 'Sus dos torneos quedaron unidos. Prepara cada uno desde acá e inícialo cuando esté listo.' }
   }
   return { titulo: 'Torneo creado' }
 }

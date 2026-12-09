@@ -201,6 +201,25 @@ export function rutaDelEvento(slugDelEvento: string): string {
   return `/evento/${slugDelEvento}`
 }
 
+/**
+ * El panel del evento para el organizador (`/organizador/evento/<slug>`): los dos torneos juntos, cada uno con su estado y
+ * su próximo paso (Juanjo 9-dic: «nunca he podido ver el panel del evento»). Fuente única de la ruta.
+ */
+export function rutaPanelDelEvento(slugDelEvento: string): string {
+  return `/organizador/evento/${encodeURIComponent(slugDelEvento)}`
+}
+
+/** El «volver» del panel de un torneo que es parte de un evento: al panel del evento, no a Mis torneos. */
+export const TEXTO_VOLVER_AL_PANEL_DEL_EVENTO = 'Panel del evento'
+
+/** `?iniciar=1`: el panel del torneo se abre con la hoja «Revisar e iniciar» a la vista (viene de «Iniciar» del evento). */
+export const PARAMETRO_ABRIR_INICIO = 'iniciar'
+
+/** El panel del torneo con la hoja de inicio abierta: el mismo flujo de siempre, sin un segundo camino para iniciar. */
+export function rutaParaIniciarElTorneo(slug: string): string {
+  return `${rutaPanelDelTorneo(slug, 'preparar')}&${PARAMETRO_ABRIR_INICIO}=1`
+}
+
 /** La portada para quien la organiza (Mis Torneos, Mi Golf, el panel): la ve aunque también anote una tarjeta. */
 export function rutaDeLaPortadaParaRevisar(slugDelEvento: string): string {
   return `${rutaDelEvento(slugDelEvento)}?${PARAMETRO_VER_PORTADA}=1`

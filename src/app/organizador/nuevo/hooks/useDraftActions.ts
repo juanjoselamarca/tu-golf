@@ -22,7 +22,7 @@ import { cuerpoParaUnir, rutaApiDosFormatos, rutaDelPanelParaUnir } from '@/lib/
 import { avisoTrasCrear, rutaDelSegundoTorneo, type EventoNuevo } from '../evento-nuevo'
 import { addToast } from '@/hooks/useToast'
 import { eventoRecordadoDelBorrador, olvidarEventoDelBorrador, rutaDelBorradorEnSuEvento } from '../evento-del-borrador'
-import { rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
+import { rutaPanelDelEvento, rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
 
 export type ApplyChangeManual = (partial: TournamentConfigPartial) => void
 
@@ -45,8 +45,12 @@ export interface DraftActions {
 /**
  * Vincula el segundo torneo recién creado (`slug`) con el primero del evento. Un fallo no frena nada (el torneo ya
  * existe): queda registrado y el panel se abre con la unión pendiente marcada, que lo avisa y la deja a un toque.
+ * Unidos, devuelve el slug del evento (para abrir su panel) si la respuesta lo trae.
  */
-export async function vincularAlPrimeroDelEvento(slug: string, evento: Extract<EventoNuevo, { paso: 'segundo' }>): Promise<boolean> {
+export async function vincularAlPrimeroDelEvento(
+  slug: string,
+  evento: Extract<EventoNuevo, { paso: 'segundo' }>,
+): Promise<{ unidos: false } | { unidos: true; slugDelEvento: string | null }> {
   try {
     const { res, json } = await fetchJsonConPlazo(
       rutaApiDosFormatos(slug),
@@ -58,13 +62,16 @@ export async function vincularAlPrimeroDelEvento(slug: string, evento: Extract<E
       PLAZO_DOS_FORMATOS_MS,
       { leerCuerpoSiNoOk: true },
     )
-    if (res.ok) return true
-    if ((json as { error?: unknown } | null)?.error === 'tope_admins') return false
+    if (res.ok) {
+      const slugDelEvento = (json as { vinculo?: { slug?: unknown } | null } | null)?.vinculo?.slug
+      return { unidos: true, slugDelEvento: typeof slugDelEvento === 'string' && slugDelEvento ? slugDelEvento : null }
+    }
+    if ((json as { error?: unknown } | null)?.error === 'tope_admins') return { unidos: false }
     void captureError(new Error(`vincular evento nuevo: ${res.status}`), { context: 'organizador.nuevo.vincular_evento', meta: { slug } })
   } catch (err) {
     void captureError(err, { context: 'organizador.nuevo.vincular_evento', meta: { slug } })
   }
-  return false
+  return { unidos: false }
 }
 
 export function useDraftActions(evento: EventoNuevo | null = null): DraftActions {
@@ -152,12 +159,16 @@ export function useDraftActions(evento: EventoNuevo | null = null): DraftActions
       return
     }
     if (evento?.paso === 'segundo') {
-      const unidos = await vincularAlPrimeroDelEvento(slug, evento)
-      avisar(unidos)
-      // Unidos: Preparar, donde está la tarjeta del otro formato. Si no, el mismo lugar con el aviso y la unión lista.
-      router.push(unidos
-        ? rutaPanelDelTorneo(slug, 'preparar')
-        : rutaDelPanelParaUnir(slug, { otroTorneoId: evento.primero.id, nombre: evento.nombre }))
+      const vinculo = await vincularAlPrimeroDelEvento(slug, evento)
+      avisar(vinculo.unidos)
+      // Unidos: el panel del evento, con los dos torneos juntos (Juanjo 9-dic: «nunca he podido ver el panel del
+      // evento»). Sin el slug del evento en la respuesta, Preparar del torneo, donde está la tarjeta del otro formato.
+      // Sin unir, ese mismo Preparar con el aviso y la unión lista.
+      const alPanelDelEvento = vinculo.unidos && vinculo.slugDelEvento ? rutaPanelDelEvento(vinculo.slugDelEvento) : null
+      router.push(alPanelDelEvento
+        ?? (vinculo.unidos
+          ? rutaPanelDelTorneo(slug, 'preparar')
+          : rutaDelPanelParaUnir(slug, { otroTorneoId: evento.primero.id, nombre: evento.nombre })))
       return
     }
     avisar()

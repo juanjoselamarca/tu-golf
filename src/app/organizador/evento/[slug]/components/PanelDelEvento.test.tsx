@@ -1,0 +1,96 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+
+const router = { refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }
+vi.mock('next/navigation', () => ({ useRouter: () => router }))
+const toast = { showError: vi.fn(), showSuccess: vi.fn(), showInfo: vi.fn(), showWarning: vi.fn() }
+vi.mock('@/hooks/useToast', () => ({ useToast: () => toast }))
+
+import { PanelDelEvento, TEXTO_PORTADA_SIN_LINK } from './PanelDelEvento'
+import type { PanelDelEvento as Datos, TorneoDelPanelDelEvento } from '@/lib/data/panel-del-evento'
+
+const RYDER: TorneoDelPanelDelEvento = {
+  id: 't1', slug: 'lb-ryder', name: 'LB Open 2026 Ryder Junior vs Senior', status: 'open', formato_juego: 'match_play',
+  modo_juego: 'neto', hole_count: 9, hoyo_inicio: 1, total_rounds: 1, date_start: '2026-12-12', organizer_id: 'u1',
+  cancha: 'C.G. Los Leones', preparacion: { inscritos: 16, grupos: 8, conAnotador: 8, sinGrupo: 0 },
+}
+const PH: TorneoDelPanelDelEvento = {
+  ...RYDER, id: 't2', slug: 'lb-ph', name: 'LB Open 2026 Padre e Hijo', status: 'draft', formato_juego: 'scramble',
+  hoyo_inicio: 10, preparacion: { inscritos: 0, grupos: 0, conAnotador: 0, sinGrupo: 0 },
+}
+const EVENTO: Datos = { id: 'e1', slug: 'lb-open-2026', nombre: 'LB Open 2026', torneos: [RYDER, PH] }
+
+describe('PanelDelEvento', () => {
+  let fetchSpy: ReturnType<typeof vi.spyOn>
+  beforeEach(() => {
+    vi.clearAllMocks()
+    fetchSpy = vi.spyOn(globalThis, 'fetch')
+  })
+  afterEach(() => fetchSpy.mockRestore())
+
+  it('muestra el evento y sus dos torneos en orden, cada uno con su estado, lo armado y sus acciones', () => {
+    render(<PanelDelEvento evento={EVENTO} />)
+    expect(screen.getByRole('heading', { level: 1, name: 'LB Open 2026' })).toBeTruthy()
+    expect(screen.getByText('C.G. Los Leones')).toBeTruthy()
+    const [ryder, ph] = screen.getAllByTestId('panel-evento-torneo')
+    expect(within(ryder).getByText('Torneo 1 de 2')).toBeTruthy()
+    expect(within(ryder).getByRole('heading', { name: 'Ryder Junior vs Senior' })).toBeTruthy()
+    expect(within(ryder).getByTestId('panel-evento-estado').textContent).toBe('Armando lista')
+    expect(within(ryder).getByText('Matches armados')).toBeTruthy()
+    expect(within(ryder).getByText('8 de 8')).toBeTruthy()
+    expect(within(ryder).getByTestId('panel-evento-preparar').getAttribute('href')).toBe('/organizador/lb-ryder/jugadores?paso=preparar')
+    expect(within(ryder).getByTestId('panel-evento-iniciar').getAttribute('href')).toBe('/organizador/lb-ryder/jugadores?paso=preparar&iniciar=1')
+    expect(within(ryder).queryByTestId('panel-evento-abrir')).toBeNull()
+    expect(within(ph).getByText('Torneo 2 de 2')).toBeTruthy()
+    expect(within(ph).getByTestId('panel-evento-estado').textContent).toBe('Borrador')
+    expect(within(ph).getByTestId('panel-evento-iniciar')).toBeTruthy()
+    expect(within(ph).getByTestId('panel-evento-abrir')).toBeTruthy()
+    expect(screen.getByTestId('panel-evento-portada').getAttribute('href')).toBe('/evento/lb-open-2026?portada=1')
+  })
+
+  it('con un torneo en borrador el link no se comparte todavía: el ícono lo explica', () => {
+    render(<PanelDelEvento evento={EVENTO} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Compartir link del evento' }))
+    expect(toast.showInfo).toHaveBeenCalledWith(TEXTO_PORTADA_SIN_LINK, expect.any(String))
+  })
+
+  it('«Abrir inscripciones» usa la acción de siempre (/api/game open_inscriptions) y relee la página', async () => {
+    fetchSpy.mockResolvedValue(new Response('{}', { status: 200 }))
+    render(<PanelDelEvento evento={EVENTO} />)
+    fireEvent.click(screen.getByTestId('panel-evento-abrir'))
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled())
+    const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit]
+    expect(url).toBe('/api/game')
+    expect(JSON.parse(init.body as string)).toEqual({ action: 'open_inscriptions', tournament_id: 't2' })
+    expect(toast.showSuccess).toHaveBeenCalledWith('Ya puedes armar la lista', expect.any(String))
+  })
+
+  it('si el servidor rechaza, lo dice con su motivo y no relee', async () => {
+    fetchSpy.mockResolvedValue(new Response(JSON.stringify({ error: 'Falta la cancha' }), { status: 400 }))
+    render(<PanelDelEvento evento={EVENTO} />)
+    fireEvent.click(screen.getByTestId('panel-evento-abrir'))
+    await waitFor(() => expect(toast.showError).toHaveBeenCalledWith('Error', 'Falta la cancha'))
+    expect(router.refresh).not.toHaveBeenCalled()
+  })
+
+  it('sin señal: «Sin conexión»', async () => {
+    fetchSpy.mockRejectedValue(new TypeError('Failed to fetch'))
+    render(<PanelDelEvento evento={EVENTO} />)
+    fireEvent.click(screen.getByTestId('panel-evento-abrir'))
+    await waitFor(() => expect(toast.showError).toHaveBeenCalledWith('Sin conexión', expect.any(String)))
+  })
+
+  it('un torneo sin lo armado leído lo dice, sin ceros inventados', () => {
+    render(<PanelDelEvento evento={{ ...EVENTO, torneos: [{ ...RYDER, preparacion: null }, PH] }} />)
+    const [ryder] = screen.getAllByTestId('panel-evento-torneo')
+    expect(within(ryder).getByRole('status').textContent).toContain('No pudimos leer cómo va')
+    expect(within(ryder).queryByText('Inscritos')).toBeNull()
+  })
+
+  it('los dos abiertos: el ícono comparte la portada (ShareButton), sin aviso', () => {
+    render(<PanelDelEvento evento={{ ...EVENTO, torneos: [RYDER, { ...PH, status: 'open' }] }} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Compartir link del evento' }))
+    expect(toast.showInfo).not.toHaveBeenCalled()
+  })
+})
