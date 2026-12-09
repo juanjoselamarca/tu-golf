@@ -21,7 +21,8 @@ import { indiceVisible, type IndiceVisible } from '@/golf/core/indice-visible'
 import { categoriaDelJugador, type Nivel, type FuenteDeCategoria } from '@/golf/stats/categoria'
 import { calcularTendencia, textoDeTendencia, sentidoDelDiferencial, edadDeRondaQueCuenta } from '@/golf/stats/tendencia-diferencial'
 import { serieDeDiferenciales, rangoYDelGrafico, type PuntoDiferencial } from '@/golf/stats/serie-diferenciales'
-import { agregarRondas, contarHoyoAHoyo, type ConteoHoyoAHoyo, type MotivoFueraDeNumeros } from '@/golf/stats/rondas-normalizadas'
+import { agregarRondas, type ConteoHoyoAHoyo, type MotivoFueraDeNumeros } from '@/golf/stats/rondas-normalizadas'
+import { contarResultadosDeTarjeta } from '@/golf/stats/conteo-de-tarjeta'
 import { historialStatsDeRondas } from '@/golf/stats/historial'
 import { clubOficial, monogramaDelClub, type ClubOficial } from '@/golf/courses/club-oficial'
 import { elegirEnJuego, type CandidatoEnJuego } from '@/golf/ronda-libre/en-juego'
@@ -193,8 +194,10 @@ export interface UltimaRondaModelo {
   /** Tarjeta por posición y su par (para `Scorecard`). */
   tarjeta: (number | null)[]
   pares: (number | null)[]
-  hoyosEstimados: number[]
-  /** Eagles…doble+ de la tarjeta; null si sus hoyos no cuentan. */
+  /**
+   * Eagles…doble+ de la tarjeta TAL COMO SE MUESTRA (un hoyo estimado se pinta y se cuenta, así franja y tarjeta
+   * cuadran sin aviso — decisión de Juanjo 9-dic); null si sus hoyos no cuentan (bola compartida, score imposible).
+   */
   conteo: ConteoHoyoAHoyo | null
 }
 
@@ -220,8 +223,7 @@ function ultimaRondaVM(rondas: DatosMiGolf['rondas'], ahora: Date): UltimaRondaV
     soloTotal: r.tarjeta.every((s) => s == null),
     tarjeta: r.tarjeta,
     pares: r.pares,
-    hoyosEstimados: r.hoyosEstimados,
-    conteo: r.cuentaHoyoAHoyo ? contarHoyoAHoyo([r]) : null,
+    conteo: r.cuentaHoyoAHoyo ? contarResultadosDeTarjeta(r.tarjeta, r.pares) : null,
   }
 }
 

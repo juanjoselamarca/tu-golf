@@ -241,6 +241,16 @@ describe('Resumen — última ronda', () => {
   })
 })
 
+describe('Resumen — la franja de conteo cuadra con la tarjeta pintada', () => {
+  it('un hoyo estimado se muestra en la tarjeta y se cuenta (sin aviso aparte): 18 hoyos pintados = 18 en la franja', () => {
+    const tarjeta = [...Array.from({ length: 16 }, () => 4), 6, 5]
+    const r = ronda({ tarjeta, hoyosEstimados: [16, 17], vsPar: 3 })
+    const vm = armarResumenVM(datos({ rondas: ok({ normalizadas: [r], paraIndice: [paraIndice('r1', '2026-12-06', 14.2)] }) }), AHORA)
+    expect(vm.ultimaRonda).toMatchObject({ estado: 'ok', tarjeta, conteo: { eagles: 0, birdies: 0, pars: 16, bogeys: 1, doubles: 1 } })
+    expect(vm.ultimaRonda).not.toHaveProperty('hoyosEstimados')
+  })
+})
+
 describe('Resumen — diferencial de la última ronda (mismo predicado que el gráfico)', () => {
   const ultima = (r: RondaMiGolf, fila: ReturnType<typeof paraIndice>) =>
     armarResumenVM(datos({ rondas: ok({ normalizadas: [r], paraIndice: [fila] }) }), AHORA).ultimaRonda

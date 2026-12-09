@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, within } from '@testing-library/react'
 import { ResumenTab } from './ResumenTab'
-import { conDatos, conHoyosEstimados, enJuego, requiereReconexion, sinIndiceVigente, sinVinculo, todoConError, usuarioNuevo } from './__fixtures__/resumen-vm'
+import { conDatos, enJuego, requiereReconexion, sinIndiceVigente, sinVinculo, todoConError, usuarioNuevo } from './__fixtures__/resumen-vm'
 import { RUTA_VINCULAR_FEDEGOLF } from '@/lib/rutas'
 
 // El modal de todas las tarjetas consulta la API al abrirse: aquí basta saber si se abrió.
@@ -117,21 +117,6 @@ describe('ResumenTab', () => {
     fireEvent.click(reintentar[0])
     expect(refrescar).toHaveBeenCalled()
     expect(enlace('Estadísticas')).toBe('/perfil/stats')
-  })
-
-  it('hoyos estimados: la tarjeta dice cuáles son y que no entran en el conteo (cuadra con la franja)', () => {
-    render(<ResumenTab vm={conHoyosEstimados} />)
-    expect(screen.getByText('2 hoyos estimados: 17–18')).toBeTruthy()
-    expect(screen.getByText(/Para tu índice cuentan con la regla WHS\. No entran en el conteo\./)).toBeTruthy()
-    // 18 hoyos con par, 2 estimados: la franja suma 16.
-    const ronda = conHoyosEstimados.ultimaRonda as Extract<typeof conHoyosEstimados.ultimaRonda, { estado: 'ok' }>
-    const c = ronda.conteo!
-    expect(c.eagles + c.birdies + c.pars + c.bogeys + c.doubles).toBe(16)
-  })
-
-  it('sin hoyos estimados no hay aviso', () => {
-    render(<ResumenTab vm={conDatos} />)
-    expect(screen.queryByText(/hoyos? estimados?/i)).toBeNull()
   })
 
   it('próximo torneo: club oficial, fecha y cuánto falta', () => {

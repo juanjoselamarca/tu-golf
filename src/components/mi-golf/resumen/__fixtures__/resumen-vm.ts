@@ -53,7 +53,7 @@ export const conDatos: ResumenVM = {
   tendencia: { estado: 'ok', texto: textoDeTendencia({ direccion: 'down', delta: 2.5, dias: 30 })!, sentido: 'sube' },
   ultimaRonda: {
     estado: 'ok', id: 'r-11', club: BRISAS, fecha: '2026-12-06', tee: 'rojo', hoyos: 18, gross: 89, vsPar: 17, diferencial: 14.17,
-    fueraDePromedios: null, soloTotal: false, tarjeta: TARJETA, pares: PARES, hoyosEstimados: [],
+    fueraDePromedios: null, soloTotal: false, tarjeta: TARJETA, pares: PARES,
     conteo: contarResultadosDeTarjeta(TARJETA, PARES),
   },
   fedegolf: panelFedegolf(vinculado),
@@ -109,17 +109,6 @@ export const todoConError: ResumenVM = {
   ultimaRonda: { estado: 'error' },
   fedegolf: { estado: 'error' },
   proximoTorneo: { estado: 'error' },
-}
-
-/** La misma ronda con los dos últimos hoyos estimados (WHS): la franja no los cuenta. */
-const ESTIMADOS = [16, 17]
-export const conHoyosEstimados: ResumenVM = {
-  ...conDatos,
-  ultimaRonda: {
-    ...(conDatos.ultimaRonda as Extract<ResumenVM['ultimaRonda'], { estado: 'ok' }>),
-    hoyosEstimados: ESTIMADOS,
-    conteo: contarResultadosDeTarjeta(TARJETA, PARES, { estimados: ESTIMADOS }),
-  },
 }
 
 /**
