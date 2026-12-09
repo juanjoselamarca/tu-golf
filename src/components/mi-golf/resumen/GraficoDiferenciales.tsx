@@ -28,36 +28,76 @@ const ALTO_ROTULO = 11
 const BAJO_ROTULO = 3
 /** Aire mínimo entre el rótulo y la línea que pasa cerca. */
 const AIRE_ROTULO = 3
+/** Hasta dónde puede bajar la cifra: el alto de las fechas del eje X (13 px, baseline H − 4) menos el aire. */
+const PISO_ROTULO = H - 4 - 10 - AIRE_ROTULO
 
-/** Altura (y SVG; menor = más arriba) más alta de la línea dentro de [x0, x1], por tramos rectos. */
-function techoDeLaLinea(xy: readonly { x: number; y: number }[], x0: number, x1: number): number {
-  let techo = Infinity
+type Punto = { x: number; y: number }
+
+/** ¿La línea (por tramos rectos) pasa por la franja [arriba, abajo] dentro de [x0, x1]? */
+function lineaCruza(xy: readonly Punto[], x0: number, x1: number, arriba: number, abajo: number): boolean {
+  const ys: number[] = []
   for (let i = 1; i < xy.length; i++) {
     const a = xy[i - 1], b = xy[i]
     if (b.x < x0 || a.x > x1) continue
     const en = (x: number) => a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x)
-    techo = Math.min(techo, en(Math.max(a.x, x0)), en(Math.min(b.x, x1)))
+    ys.push(en(Math.max(a.x, x0)), en(Math.min(b.x, x1)))
   }
-  return techo
+  const dentro = ys.some((y) => y >= arriba - AIRE_ROTULO && y <= abajo + AIRE_ROTULO)
+  const deLadoALado = ys.some((y) => y < arriba) && ys.some((y) => y > abajo)
+  return dentro || deLadoALado
 }
 
+export type RotuloDelUltimo = { x: number; y: number; dentroDelArea: boolean }
+
+/** Cuánto puede alejarse la cifra (en vertical) de su punto antes del último recurso. */
+const ALCANCE_ROTULO = 36
+
 /**
- * Dónde va el rótulo del último punto (a su izquierda, alineado al final). Si la línea llega
- * bajando, debajo del punto, dentro del área (salvo que pise las fechas del eje X). Si no,
- * encima; y si la línea que llega pasa por donde quedaría la cifra (p. ej. el último es el
- * mínimo y la línea cae en picada), sube hasta quedar por sobre la línea. `abajo` dice si queda
- * dentro del área sombreada (su halo es el color del área).
+ * Dónde va la cifra del último punto (alineada al final en `x`). Dos anclas: a la izquierda del
+ * punto (10 px) o sobre él (5 px a su derecha, antes del eje). Para cada una se prueban alturas
+ * desde la del punto hacia afuera y gana la más cercana que no choca con la línea, con las fechas
+ * ni con el borde. Si ninguna cabe a ≤ 36 px, sube a la izquierda hasta quedar sobre la línea.
+ * `dentroDelArea`: la línea pasa por encima, así que su halo es el color del área sombreada.
  */
-export function rotuloDelUltimo(xy: readonly { x: number; y: number }[], texto: string): { y: number; abajo: boolean } {
-  const ultimo = xy[xy.length - 1]
-  const anterior = xy[xy.length - 2]
-  const yAbajo = ultimo.y + 22
-  if (anterior && anterior.y < ultimo.y && yAbajo + BAJO_ROTULO <= H - ABAJO) return { y: yAbajo, abajo: true }
-  const x1 = ultimo.x - SEPARACION_ROTULO
-  const x0 = x1 - texto.length * ANCHO_CARACTER_ROTULO
-  const techo = techoDeLaLinea(xy, x0, x1)
-  const y = Math.min(ultimo.y - 12, techo - AIRE_ROTULO - BAJO_ROTULO)
-  return { y: Math.max(y, ALTO_ROTULO + 2), abajo: false }
+export function rotuloDelUltimo(xy: readonly Punto[], texto: string): RotuloDelUltimo {
+  const u = xy[xy.length - 1]
+  const ancho = texto.length * ANCHO_CARACTER_ROTULO
+  const caja = (x: number, y: number) => ({ x0: x - ancho, arriba: y - ALTO_ROTULO, abajo: y + BAJO_ROTULO })
+  const sirve = (x: number, y: number) => {
+    const c = caja(x, y)
+    return c.x0 >= 0 && c.arriba >= 2 && c.abajo <= PISO_ROTULO && !lineaCruza(xy, c.x0, x, c.arriba, c.abajo)
+  }
+  const conHalo = (x: number, y: number): RotuloDelUltimo => {
+    const c = caja(x, y)
+    const medio = Math.min((c.x0 + x) / 2, u.x)
+    const i = Math.max(1, xy.findIndex((p) => p.x >= medio))
+    const a = xy[i - 1], b = xy[i]
+    const yLinea = a.y + ((b.y - a.y) * (medio - a.x)) / (b.x - a.x)
+    return { x, y, dentroDelArea: yLinea < c.arriba }
+  }
+  const anclas = [u.x - SEPARACION_ROTULO, u.x + 5]
+  // De la altura del punto hacia afuera: 4 (centrada), luego alternando abajo/arriba.
+  for (let d = 0; d <= ALCANCE_ROTULO; d++) {
+    for (const y of [u.y + 4 + d, u.y + 4 - d, u.y - d]) {
+      if (Math.abs(y - u.y) > ALCANCE_ROTULO) continue
+      for (const x of anclas) {
+        // Sobre el punto (ancla derecha) solo por encima: de lo contrario tapa el punto.
+        // (el punto mide 5 px de radio más 2.5 de borde).
+        if (x > u.x && y + BAJO_ROTULO > u.y - 8) continue
+        if (sirve(x, y)) return conHalo(x, y)
+      }
+    }
+  }
+  // Último recurso: a la izquierda, subiendo hasta quedar sobre la línea.
+  const x1 = u.x - SEPARACION_ROTULO
+  let y = u.y - 12
+  while (y - ALTO_ROTULO > 2 && lineaCruza(xy, x1 - ancho, x1, y - ALTO_ROTULO, y + BAJO_ROTULO)) y -= 2
+  return { x: x1, y, dentroDelArea: false }
+}
+
+/** Puntos de la serie en coordenadas del dibujo (de IZQ a W − DER, parejos). */
+export function coordenadasDelGrafico(valores: readonly number[], rango: { min: number; max: number }): Punto[] {
+  return valores.map((v, i) => ({ x: IZQ + (i * (W - IZQ - DER)) / (valores.length - 1), y: yDelValor(v, rango) }))
 }
 
 /** Posición vertical de un valor en el gráfico. */
@@ -91,7 +131,7 @@ function Grafico({ g }: { g: Extract<GraficoVM, { estado: 'ok' }> }) {
   const { puntos, referencia, rangoY } = g
   const x = (i: number) => IZQ + (i * (W - IZQ - DER)) / (puntos.length - 1)
   const y = (v: number) => yDelValor(v, rangoY)
-  const xy = puntos.map((p, i) => ({ x: x(i), y: y(p.diferencial) }))
+  const xy = coordenadasDelGrafico(puntos.map((p) => p.diferencial), rangoY)
   const linea = trazoMonotono(xy)
   const ultimo = xy[xy.length - 1]
   const valorUltimo = puntos[puntos.length - 1].diferencial
@@ -122,8 +162,8 @@ function Grafico({ g }: { g: Extract<GraficoVM, { estado: 'ok' }> }) {
       {xy.slice(0, -1).map((p, i) => <circle key={puntos[i].id} cx={p.x} cy={p.y} r={2.75} fill="var(--brand-on-bg)" />)}
       <circle cx={ultimo.x} cy={ultimo.y} r={5} fill="var(--brand-on-bg)" stroke="var(--bg)" strokeWidth={2.5} />
       <text
-        x={ultimo.x - SEPARACION_ROTULO} y={rotulo.y} textAnchor="end" fill="var(--text)" strokeWidth={4} paintOrder="stroke"
-        style={{ fontSize: 14, fontWeight: 600, stroke: rotulo.abajo ? FONDO_DEL_AREA : 'var(--bg)' }}
+        x={rotulo.x} y={rotulo.y} textAnchor="end" fill="var(--text)" strokeWidth={4} paintOrder="stroke"
+        style={{ fontSize: 14, fontWeight: 600, stroke: rotulo.dentroDelArea ? FONDO_DEL_AREA : 'var(--bg)' }}
       >{formatearIndice(valorUltimo)}</text>
       {fechas.map(([i, ancla]) => (
         <text key={i} x={x(i)} y={H - 4} textAnchor={ancla} fill="var(--text-3)" {...texto}>{formatDate(puntos[i].played_at, 'dia-mes')}</text>
