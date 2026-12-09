@@ -37,7 +37,7 @@ describe('HoyJuegas', () => {
     expect(getByText('LB Open 2026')).toBeTruthy()
     const link = getByRole('link')
     expect(link.getAttribute('href')).toBe('/evento/lb-open-2026')
-    expect(link.textContent).toBe('Ver el evento →')
+    expect(link.textContent).toBe('Ver el evento→')
   })
 
   it('sin empezar con hora: «Primera salida HH:MM» en hora de Chile', () => {

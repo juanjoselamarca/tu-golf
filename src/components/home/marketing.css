@@ -50,7 +50,7 @@ html:not([data-sesion]) .home-mkt .solo-con-sesion{display:none}
 .home-mkt .hoy-nombre{font-size:18px;font-weight:700;line-height:1.25;color:var(--ivory);overflow-wrap:anywhere}
 .home-mkt .hoy-detalle{font-size:14px;color:var(--mute);margin-top:2px}
 .home-mkt .hoy-detalle.vivo{color:var(--gain);font-weight:600}
-.home-mkt .hoy-cta{flex-shrink:0;white-space:nowrap}
+.home-mkt .hoy-cta{flex-shrink:0;white-space:nowrap;gap:.4em}
 
 /* ── pantallazos: el teléfono es solo la pantalla, con borde y radio ── */
 .home-mkt .shot{margin:0;border-radius:16px;overflow:hidden;border:1px solid var(--line);background:#f8f7f3}

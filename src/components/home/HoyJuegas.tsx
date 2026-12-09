@@ -34,7 +34,7 @@ export default function HoyJuegas() {
               </div>
               <Link className="commit hoy-cta" href={e.href}>
                 {e.etiqueta}
-                <span aria-hidden="true"> →</span>
+                <span aria-hidden="true">→</span>
               </Link>
             </li>
           )
