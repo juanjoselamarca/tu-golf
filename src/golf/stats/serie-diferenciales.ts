@@ -1,12 +1,11 @@
 /**
  * Serie del gráfico de diferenciales — FUENTE ÚNICA.
  *
- * Mismo predicado que la tendencia (`isIndexEligible`): el gráfico no puede mostrar una
- * ronda excluida o imposible que la tendencia ignora (antes /perfil/historial graficaba
- * toda ronda con diferencial). Puros, sin I/O.
+ * Mismo predicado que la tendencia (`edadDeRondaQueCuenta`): el gráfico no puede mostrar una
+ * ronda excluida, imposible o con fecha futura que la tendencia ignora (antes
+ * /perfil/historial graficaba toda ronda con diferencial). Puros, sin I/O.
  */
-import { isIndexEligible } from '@/golf/core/index-window'
-import type { RondaParaTendencia } from './tendencia-diferencial'
+import { edadDeRondaQueCuenta, type RondaParaTendencia } from './tendencia-diferencial'
 
 /** Rondas que muestra el gráfico (las más recientes). Decisión de producto 9-dic: 12. */
 export const PUNTOS_DEL_GRAFICO = 12
@@ -25,19 +24,22 @@ export interface PuntoDiferencial {
 
 /**
  * Las últimas `puntos` rondas que cuentan para el índice, en orden cronológico (la más
- * antigua primero). null si quedan menos de MINIMO_PUNTOS_DEL_GRAFICO.
+ * antigua primero). null si quedan menos de MINIMO_PUNTOS_DEL_GRAFICO (o si `puntos` <= 0).
  */
 export function serieDeDiferenciales(
   rondas: readonly RondaParaSerie[],
   puntos: number = PUNTOS_DEL_GRAFICO,
+  ahora: number = Date.now(),
 ): PuntoDiferencial[] | null {
+  // slice(-0) devuelve TODO el arreglo: sin puntos pedidos no hay serie.
+  if (!(puntos > 0)) return null
   const serie = rondas
     .filter((r): r is RondaParaSerie & { played_at: string; diferencial: number } =>
-      !!r.played_at && r.diferencial != null && isIndexEligible(r))
+      edadDeRondaQueCuenta(r, ahora) != null)
     .map(r => ({ id: r.id, played_at: r.played_at, diferencial: r.diferencial }))
     // Mismo día: desempate por id, así el corte es siempre el mismo.
     .sort((a, b) => a.played_at.localeCompare(b.played_at) || a.id.localeCompare(b.id))
-    .slice(-Math.max(0, puntos))
+    .slice(-Math.floor(puntos))
   return serie.length >= MINIMO_PUNTOS_DEL_GRAFICO ? serie : null
 }
 

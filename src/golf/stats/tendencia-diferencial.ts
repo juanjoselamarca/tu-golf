@@ -25,6 +25,22 @@ const UMBRAL_FLAT = UMBRAL_TENDENCIA_ESTABLE
 const DIA_MS = 86400000
 
 /**
+ * Edad (ms) de una ronda que CUENTA para la tendencia y el gráfico de diferenciales; null si
+ * no cuenta. FUENTE ÚNICA del predicado de ambos: solo rondas con fecha y diferencial que
+ * cuentan para el índice (isIndexEligible, misma regla que la RPC: fuera las excluidas a mano
+ * y los scores imposibles; match play y best ball SÍ cuentan, WHS 2024 Regla 2.1a; la bola
+ * compartida ya llega sin diferencial) y que no estén en el futuro.
+ */
+export function edadDeRondaQueCuenta(r: RondaParaTendencia, ahora: number): number | null {
+  if (!r.played_at || r.diferencial == null || !isIndexEligible(r)) return null
+  const edad = ahora - new Date(r.played_at + 'T12:00:00').getTime()
+  // `played_at` es fecha sin hora y el servidor corre en UTC: la ronda de hoy puede caer
+  // unas horas "en el futuro". Hasta un día adelante cuenta; más allá, es un dato malo.
+  if (!Number.isFinite(edad) || edad < -DIA_MS) return null
+  return edad
+}
+
+/**
  * Tendencia del juego: promedio de diferenciales de los últimos 30 días contra el de
  * los 30 anteriores. Compara rondas con rondas y NO recibe ningún índice: antes restaba
  * `índice − promedio de diferenciales`, y con el índice oficial (que las rondas no
@@ -37,14 +53,8 @@ export function calcularTendencia(historico: readonly RondaParaTendencia[], ahor
   const recientes: number[] = []
   const anteriores: number[] = []
   for (const r of historico) {
-    // Solo las rondas que cuentan para el índice (isIndexEligible, misma regla que la RPC):
-    // fuera las excluidas a mano y los scores imposibles. Match play y best ball SÍ cuentan
-    // (WHS 2024, Regla 2.1a); la bola compartida ya llega sin diferencial.
-    if (!r.played_at || r.diferencial == null || !isIndexEligible(r)) continue
-    const edad = ahora - new Date(r.played_at + 'T12:00:00').getTime()
-    // `played_at` es fecha sin hora y el servidor corre en UTC: la ronda de hoy puede caer
-    // unas horas "en el futuro". Hasta un día adelante cuenta como reciente.
-    if (edad < -DIA_MS) continue
+    const edad = edadDeRondaQueCuenta(r, ahora)
+    if (edad == null || r.diferencial == null) continue
     if (edad < VENTANA_DIAS * DIA_MS) recientes.push(r.diferencial)
     else if (edad < 2 * VENTANA_DIAS * DIA_MS) anteriores.push(r.diferencial)
   }
