@@ -65,9 +65,17 @@ describe('entradasDeHoy', () => {
   it('con grupo asignado manda la salida del jugador, aunque el torneo parta antes', () => {
     const [e] = entradasDeHoy([
       torneo({ id: 'a', evento, primeraSalida: '2026-12-12T11:00:00Z', tuSalida: '2026-12-12T13:40:00Z' }),
-      torneo({ id: 'b', slug: 'padre-hijo', evento, primeraSalida: '2026-12-12T12:00:00Z' }),
+      torneo({ id: 'b', slug: 'padre-hijo', evento, primeraSalida: '2026-12-12T16:00:00Z', tuSalida: '2026-12-12T17:00:00Z' }),
     ], AHORA)
     expect(e.salida).toEqual({ hora: '2026-12-12T13:40:00Z', propia: true })
+  })
+
+  it('con grupo en un torneo del evento y sin grupo aún en el otro que parte antes: «Primera salida» del otro', () => {
+    const [e] = entradasDeHoy([
+      torneo({ id: 'a', slug: 'ryder', evento, primeraSalida: '2026-12-12T11:00:00Z' }),
+      torneo({ id: 'b', slug: 'padre-hijo', evento, primeraSalida: '2026-12-12T15:00:00Z', tuSalida: '2026-12-12T16:00:00Z' }),
+    ], AHORA)
+    expect(e.salida).toEqual({ hora: '2026-12-12T11:00:00Z', propia: false })
   })
 
   it('el mismo torneo repetido (dos inscripciones) no duplica', () => {

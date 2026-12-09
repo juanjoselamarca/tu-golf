@@ -50,7 +50,7 @@ describe('fetchTorneosDeHoy', () => {
     expect(llamadas[0].eq).toEqual([['user_id', 'u1']])
     const [col, statuses] = llamadas[0].in[0] as [string, string[]]
     expect(col).toBe('tournaments.status')
-    expect(statuses).toEqual(expect.arrayContaining(['open', 'in_progress']))
+    expect([...statuses].sort()).toEqual(['active', 'in_progress', 'open'])
   })
 
   it('sin torneos hoy no hace más lecturas', async () => {

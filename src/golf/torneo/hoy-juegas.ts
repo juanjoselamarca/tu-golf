@@ -64,18 +64,18 @@ export function seJuegaHoy(t: Pick<TorneoDeHoy, 'status' | 'date_start' | 'date_
 
 const enVivo = (t: TorneoDeHoy, ahora: Date) => torneoEnVivo(t.status, t.date_start, t.date_end, ahora)
 
-function masTemprana(horas: ReadonlyArray<string | null>): string | null {
-  const validas = horas.filter((h): h is string => !!h && !Number.isNaN(Date.parse(h)))
-  if (validas.length === 0) return null
-  return validas.reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a))
-}
-
-/** Antes la del jugador: «Primera salida 08:00» a quien sale 10:40 se lee como suya. */
+/**
+ * La hora de la entrada: por torneo, la del jugador si ya tiene grupo (si no, la primera del torneo), y de esas la más
+ * temprana. Es «propia» solo si la que gana es la del jugador: con el Padre-Hijo armado (13:00) y el Ryder sin grupo
+ * aún (primera 08:00), dice «Primera salida 08:00», no «Tu salida 13:00» (se leería «no salgo antes de las 13»).
+ */
 function salidaDe(torneos: readonly TorneoDeHoy[]): SalidaDeHoy | null {
-  const tuya = masTemprana(torneos.map(t => t.tuSalida))
-  if (tuya) return { hora: tuya, propia: true }
-  const primera = masTemprana(torneos.map(t => t.primeraSalida))
-  return primera ? { hora: primera, propia: false } : null
+  const valida = (h: string | null): h is string => !!h && !Number.isNaN(Date.parse(h))
+  const porTorneo = torneos
+    .map(t => (valida(t.tuSalida) ? { hora: t.tuSalida, propia: true } : valida(t.primeraSalida) ? { hora: t.primeraSalida, propia: false } : null))
+    .filter((s): s is SalidaDeHoy => s != null)
+  if (porTorneo.length === 0) return null
+  return porTorneo.reduce((a, b) => (Date.parse(b.hora) < Date.parse(a.hora) ? b : a))
 }
 
 /**
