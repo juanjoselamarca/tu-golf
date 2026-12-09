@@ -46,6 +46,10 @@ export default function Navbar() {
   if (pathname.startsWith('/coach/sesion/')) return null
   // /planes es surface dark de marketing (DESIGN.md §2). Navbar light = dos modos en mismo scroll.
   if (pathname === '/planes') return null
+  // Pantallas de un torneo o evento en juego (portada del evento, en vivo, panel del organizador): la barra inferior
+  // y su JUGAR tapaban el pie de la pantalla y competían con sus propios botones (simulación LB Open, 09-dic).
+  // Solo se esconde la de abajo; la de arriba se queda para volver.
+  const sinBarraInferior = pathname.startsWith('/evento/') || pathname.startsWith('/organizador/') || /^\/torneo\/[^/]+\/en-vivo/.test(pathname)
 
   const userName = user?.user_metadata?.name || user?.email?.split('@')[0] || ''
   const userInitials = userName.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2) || '?'
@@ -216,7 +220,8 @@ export default function Navbar() {
       />
 
       {/* ── Sidebar ─────────────────────────────────────── */}
-      <div style={{
+      {/* Cerrado queda fuera de la pantalla pero seguía en el orden del teclado y del lector: inert lo saca. */}
+      <div inert={!sidebarOpen} style={{
         position: 'fixed', top: 0, left: 0, bottom: 0,
         width: '280px', zIndex: 199,
         background: t.sidebarBg,
@@ -427,7 +432,7 @@ export default function Navbar() {
       </div>
 
       {/* ── Bottom Nav Bar (mobile only, logged in) ────── */}
-      {user && (
+      {user && !sinBarraInferior && (
         <>
           <nav data-navbar="bottom" style={{
             position: 'fixed',
