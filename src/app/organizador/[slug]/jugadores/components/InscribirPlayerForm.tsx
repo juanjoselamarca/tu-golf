@@ -11,6 +11,7 @@ import {
   PLACEHOLDER_CAMPO_HANDICAP,
   REGLA_INVITADO,
 } from '@/golf/handicap-index-range'
+import { EstadoBusquedaPerfil } from './EstadoBusquedaPerfil'
 import { SelectorTeeInvitado, useTeeAlEnviar, type TeeDelInvitado } from '@/components/torneo/SelectorTeeInvitado'
 import { AvisoCampo } from '@/components/ui/AvisoCampo'
 import type { LoteDelAlta } from '../hooks/useLoteDelAlta'
@@ -51,6 +52,8 @@ interface Props {
   search: string
   setSearch: (v: string) => void
   results: Profile[]
+  searching: boolean
+  failed: boolean
   showResults: boolean
   setShowResults: (v: boolean) => void
   selectedProfile: Profile | null
@@ -110,7 +113,7 @@ function AvisoSinIndice({ children }: { children: ReactNode }) {
 /** Formulario de inscripcion: buscar un perfil existente, agregar un invitado,
  *  o pegar una lista de nombres para inscripcion masiva. */
 export function InscribirPlayerForm({
-  dropdownRef, search, setSearch, results, showResults, setShowResults,
+  dropdownRef, search, setSearch, results, searching, failed, showResults, setShowResults,
   selectedProfile, setSelectedProfile, loading, onInscribir,
   mode, setMode, guestName, setGuestName, guestHcp, setGuestHcp, teeDelInvitado, onInscribirGuest,
   onInscribirBatch, hcpCalcMode, avisoSinGrupo = null, campoEquipo = null, hcpDelInvitado = null, lote,
@@ -243,8 +246,9 @@ export function InscribirPlayerForm({
                     key={p.id}
                     type="button"
                     onClick={() => {
+                      // Sin setSearch(p.name): el campo ya muestra el nombre elegido y volver a escribirlo disparaba
+                      // una segunda búsqueda por jugador (con el tope de 30/min, el comité quedaba sin buscador).
                       setSelectedProfile(p)
-                      setSearch(p.name)
                       setShowResults(false)
                     }}
                     style={{ display: 'block', width: '100%', textAlign: 'left', padding: '9px 14px', background: 'none', border: 'none', cursor: 'pointer', borderBottom: '1px solid var(--border)' }}
@@ -259,6 +263,12 @@ export function InscribirPlayerForm({
                   </button>
                 ))}
               </div>
+            )}
+            {!selectedProfile && (
+              <EstadoBusquedaPerfil
+                search={search} searching={searching} failed={failed} abierto={showResults} cantidad={results.length}
+                sinResultados={`Nadie con cuenta se llama «${search.trim()}». Agrégalo en «A mano».`}
+              />
             )}
           </div>
 

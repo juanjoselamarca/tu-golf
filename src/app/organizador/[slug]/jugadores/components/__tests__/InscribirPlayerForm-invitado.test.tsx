@@ -15,7 +15,7 @@ function pintar(guestHcp: string, teeDelInvitado: TeeDelInvitado = { courseTees:
   onInscribirGuest = vi.fn()
   return render(
     <InscribirPlayerForm
-      dropdownRef={createRef<HTMLDivElement>()} search="" setSearch={noop} results={[]} showResults={false}
+      dropdownRef={createRef<HTMLDivElement>()} search="" setSearch={noop} results={[]} searching={false} failed={false} showResults={false}
       setShowResults={noop} selectedProfile={null} setSelectedProfile={noop} loading={false} onInscribir={noop}
       mode="guest" setMode={noop} guestName="Juan" setGuestName={noop} guestHcp={guestHcp} setGuestHcp={noop}
       teeDelInvitado={teeDelInvitado} onInscribirGuest={onInscribirGuest}
@@ -66,7 +66,7 @@ describe('InscribirPlayerForm — sin hándicap se agrega solo confirmándolo', 
   it('con otro jugador (otro nombre) vuelve a pedirlo', () => {
     const noop = () => {}
     const props = {
-      dropdownRef: createRef<HTMLDivElement>(), search: '', setSearch: noop, results: [], showResults: false,
+      dropdownRef: createRef<HTMLDivElement>(), search: '', setSearch: noop, results: [], searching: false, failed: false, showResults: false,
       setShowResults: noop, selectedProfile: null, setSelectedProfile: noop, loading: false, onInscribir: noop,
       mode: 'guest' as const, setMode: noop, setGuestName: noop, guestHcp: '', setGuestHcp: noop,
       teeDelInvitado: { courseTees: [], teeId: null, onTee: () => {} }, onInscribirGuest: vi.fn(),
@@ -166,7 +166,7 @@ describe('tee de salida del jugador con cuenta', () => {
     onInscribir = vi.fn()
     return render(
       <InscribirPlayerForm
-        dropdownRef={createRef<HTMLDivElement>()} search="" setSearch={noop} results={[]} showResults={false}
+        dropdownRef={createRef<HTMLDivElement>()} search="" setSearch={noop} results={[]} searching={false} failed={false} showResults={false}
         setShowResults={noop} selectedProfile={{ id: 'u1', name: 'Cata', indice } as never} hcpCalcMode={hcpCalcMode} setSelectedProfile={noop}
         loading={false} onInscribir={onInscribir}
         mode="search" setMode={noop} guestName="" setGuestName={noop} guestHcp="" setGuestHcp={noop}

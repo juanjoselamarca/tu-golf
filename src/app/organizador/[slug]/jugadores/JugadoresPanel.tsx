@@ -78,7 +78,7 @@ interface Props {
 
 export default function JugadoresPanel({ tournament, initialPlayers, categories }: Props) {
   const {
-    dropdownRef, search, setSearch, results,
+    dropdownRef, search, setSearch, results, searching, failed,
     showResults, setShowResults, selectedProfile, setSelectedProfile,
     reset: resetSearch,
   } = useProfileSearch()
@@ -498,6 +498,8 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
         search={search}
         setSearch={setSearch}
         results={results}
+        searching={searching}
+        failed={failed}
         showResults={showResults}
         setShowResults={setShowResults}
         selectedProfile={selectedProfile}
