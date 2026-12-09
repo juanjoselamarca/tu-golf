@@ -83,7 +83,7 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
   const columnas = conGross ? 5 : 4
 
   const th: React.CSSProperties = {
-    padding: '10px 6px', fontFamily: MONO, fontSize: '12px', fontWeight: 500, letterSpacing: '0.06em',
+    padding: '10px 6px', fontFamily: MONO, fontSize: '13px', fontWeight: 500, letterSpacing: '0.06em',
     textTransform: 'uppercase', color: 'var(--text-2)', whiteSpace: 'nowrap',
   }
   const td: React.CSSProperties = { padding: '0 6px', height: '56px', borderBottom: '1px solid var(--border-md)' }

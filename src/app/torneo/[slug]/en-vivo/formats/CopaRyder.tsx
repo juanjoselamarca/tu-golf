@@ -191,7 +191,7 @@ export function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
           data-testid="proyeccion-de-la-copa"
           style={{ margin: 0, display: 'flex', justifyContent: 'center', alignItems: 'baseline', gap: '8px', fontSize: '13px', lineHeight: `${LINEA_DEL_MARCADOR_PX}px`, whiteSpace: 'nowrap', minWidth: 0 }}
         >
-          <span aria-hidden style={{ flexShrink: 0, fontSize: '11px', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-2)' }}>
+          <span aria-hidden style={{ flexShrink: 0, fontSize: '13px', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-2)' }}>
             Si terminara ahora
           </span>
           {/* Se cortan los nombres, nunca los números: cada equipo es nombre (cede) + puntos (fijo). */}
@@ -239,7 +239,7 @@ function FilaDelMatch({ match: m, abierto, onToggle, filaRef }: {
       {nombre('a')}
       <span aria-hidden style={{ width: '92px', flex: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '2px', textAlign: 'center', padding: '6px 0' }}>
         <span className="num" style={{ fontSize: '17px', fontWeight: 700, lineHeight: 1.2, color: colorLider }}>{principal}</span>
-        {secundaria && <span className="num" style={{ fontSize: '12px', lineHeight: 1.25, color: 'var(--text-2)' }}>{secundaria}</span>}
+        {secundaria && <span className="num" style={{ fontSize: '13px', lineHeight: 1.25, color: 'var(--text-2)' }}>{secundaria}</span>}
       </span>
       {nombre('b')}
     </>
@@ -260,7 +260,7 @@ function FilaDelMatch({ match: m, abierto, onToggle, filaRef }: {
           <span
             aria-hidden
             className="num"
-            style={{ display: 'block', paddingTop: '8px', textAlign: 'center', fontSize: '11px', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--brand-on-bg)' }}
+            style={{ display: 'block', paddingTop: '8px', textAlign: 'center', fontSize: '13px', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--brand-on-bg)' }}
           >
             {valor}
           </span>
