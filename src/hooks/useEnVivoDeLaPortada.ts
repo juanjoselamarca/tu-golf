@@ -23,7 +23,7 @@ export const FALLOS_PASAJEROS_HASTA_SOLTAR = 3
 
 /**
  * Lo guardado no sirve pasado este tiempo: con `/live` caído al volver, la tarjeta mostraría bajo «EN VIVO» un marcador
- * de hace media hora como si fuera de ahora (revisión Fable 09-dic). Pasado el plazo se vuelve al hueco hasta que responda.
+ * de hace media hora como si fuera de ahora (revisión Fable 09-dic). Pasado el plazo se suelta (no se pinta nada) hasta que responda. Un resultado final no caduca: no es un dato viejo.
  */
 export const VIGENCIA_DE_LO_GUARDADO_MS = 5 * 60_000
 
@@ -48,8 +48,9 @@ export function olvidarLoUltimoDelEnVivo(): void {
  *  media ronda no se pinta como el final). */
 function guardadoUsable(slug: string, final: boolean, ahora: number): Guardado | null {
   const g = ultimoConocido.get(slug)
-  if (!g || ahora - g.recibidoEn > VIGENCIA_DE_LO_GUARDADO_MS) return null
-  if (final && !g.final) return null
+  if (!g) return null
+  if (final) return g.final ? g : null
+  if (ahora - g.recibidoEn > VIGENCIA_DE_LO_GUARDADO_MS) return null
   return g
 }
 
@@ -76,6 +77,8 @@ export function useEnVivoDeLaPortada(slug: string, { final = false }: { final?: 
   // Cuándo llegó lo que está en pantalla: con el teléfono en el bolsillo y sin señal al volver, pasado el plazo se
   // suelta en vez de seguir mostrando bajo «EN VIVO» un marcador de hace media hora.
   const recibidoEn = useRef<number | null>(inicial?.recibidoEn ?? null)
+  // Lo que está en pantalla es el resultado final (leído terminado): no caduca.
+  const enPantallaEsFinal = useRef(final && inicial?.final === true)
   useLivePoll(async () => {
     const res = await loadTorneoEnVivo(slug)
     const ahora = Date.now()
@@ -84,6 +87,7 @@ export function useEnVivoDeLaPortada(slug: string, { final = false }: { final?: 
       if (!esArmadoMasViejo(armadoEnPantalla.current, res.data?.armadoEn)) {
         armadoEnPantalla.current = armadoMostrado(armadoEnPantalla.current, res.data?.armadoEn)
         recibidoEn.current = ahora
+        enPantallaEsFinal.current = final && armadoFinal
         setData(res.data)
         ultimoConocido.set(slug, { data: res.data, recibidoEn: ahora, final: final && armadoFinal })
       }
@@ -91,7 +95,7 @@ export function useEnVivoDeLaPortada(slug: string, { final = false }: { final?: 
       if (RESPUESTA_DEFINITIVA.has(res.status) && !ultimoConocido.has(slug)) {
         ultimoConocido.set(slug, { data: null, recibidoEn: ahora, final: false })
       }
-      if (recibidoEn.current != null && ahora - recibidoEn.current > VIGENCIA_DE_LO_GUARDADO_MS) {
+      if (!enPantallaEsFinal.current && recibidoEn.current != null && ahora - recibidoEn.current > VIGENCIA_DE_LO_GUARDADO_MS) {
         recibidoEn.current = null
         setData(null)
       }

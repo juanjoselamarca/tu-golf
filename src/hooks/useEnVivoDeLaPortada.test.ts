@@ -91,4 +91,14 @@ describe('useEnVivoDeLaPortada', () => {
     await ciclo({ status: 'transient' })
     expect(a.result.current.data).toBeNull()
   })
+
+  it('un resultado final no caduca: con el torneo terminado y sin señal, se sigue mostrando', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const a = renderHook(() => useEnVivoDeLaPortada('ryder', { final: true }))
+    await ciclo({ status: 'ok', data: armado(5, 200, false) })
+    a.unmount()
+    vi.setSystemTime(Date.now() + VIGENCIA_DE_LO_GUARDADO_MS + 1)
+    const b = renderHook(() => useEnVivoDeLaPortada('ryder', { final: true }))
+    expect(b.result.current.data).toEqual(armado(5, 200, false))
+  })
 })

@@ -11,7 +11,7 @@ import { ALTO_DEL_MARCADOR_DE_LA_COPA_PX, ALTO_ROTULO_DEL_MARCADOR_PX, ALTO_TIRA
 
 export { FALLOS_PASAJEROS_HASTA_SOLTAR } from '@/hooks/useEnVivoDeLaPortada'
 
-/** `final`: la copa ya terminó (marcador final en la portada): se lee una vez, sin polling. */
+/** `final`: la copa ya terminó (marcador final en la portada): se lee hasta tener el armado terminado. */
 export function MarcadorDeLaCopaEnVivo({ slug, final = false }: { slug: string; final?: boolean }) {
   // Al volver a la portada se pinta al tiro el último marcador conocido (el hueco gris, solo si nunca hubo dato).
   const { data, respondio } = useEnVivoDeLaPortada(slug, { final })
