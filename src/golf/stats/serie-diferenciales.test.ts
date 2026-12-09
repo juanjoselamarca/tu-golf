@@ -63,6 +63,8 @@ describe('serieDeDiferenciales — bordes', () => {
 
   it('puntos <= 0 → null (slice(-0) devolvía toda la serie)', () => {
     expect(serie(tres, 0)).toBeNull()
+    expect(serie(tres, 0.5)).toBeNull()
+    expect(serie(tres, 3.9)?.map(p => p.id)).toEqual(['a', 'b', 'c'])
     expect(serie(tres, -3)).toBeNull()
     expect(serie(tres, Number.NaN)).toBeNull()
   })

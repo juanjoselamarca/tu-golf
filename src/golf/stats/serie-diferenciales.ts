@@ -31,15 +31,16 @@ export function serieDeDiferenciales(
   puntos: number = PUNTOS_DEL_GRAFICO,
   ahora: number = Date.now(),
 ): PuntoDiferencial[] | null {
-  // slice(-0) devuelve TODO el arreglo: sin puntos pedidos no hay serie.
-  if (!(puntos > 0)) return null
+  // slice(-0) devuelve TODO el arreglo: sin puntos pedidos (0, 0.5, negativo, NaN) no hay serie.
+  const n = Math.floor(puntos)
+  if (!(n > 0)) return null
   const serie = rondas
     .filter((r): r is RondaParaSerie & { played_at: string; diferencial: number } =>
       edadDeRondaQueCuenta(r, ahora) != null)
     .map(r => ({ id: r.id, played_at: r.played_at, diferencial: r.diferencial }))
     // Mismo día: desempate por id, así el corte es siempre el mismo.
     .sort((a, b) => a.played_at.localeCompare(b.played_at) || a.id.localeCompare(b.id))
-    .slice(-Math.floor(puntos))
+    .slice(-n)
   return serie.length >= MINIMO_PUNTOS_DEL_GRAFICO ? serie : null
 }
 
