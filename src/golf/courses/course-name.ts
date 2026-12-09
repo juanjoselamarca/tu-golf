@@ -92,8 +92,8 @@ export const SEPARADOR_DE_RECORRIDO_RE = /\s+[-–—~/]\s+/
 
 /**
  * Tipo de club al inicio del nombre ("C.G.", "C.G.P.", "C.C.", "C.N.C.", "A.A.", "Club de Golf",
- * "Club Golf", "Golf Club"). FUENTE ÚNICA para quitarlo del nombre corto, de la forma del club y
- * del monograma.
+ * "Club Golf", "Golf Club"). FUENTE ÚNICA para quitarlo SOLO al comparar (forma del club) y en el
+ * monograma. Nunca se quita del nombre que se MUESTRA (regla de producto: nombre oficial completo).
  */
 export const PREFIJO_DE_CLUB_RE = /^(?:c\.\s*g\.\s*p\.|c\.\s*n\.\s*c\.|c\.\s*g\.|c\.\s*c\.|a\.\s*a\.|club\s+(?:de\s+)?golf|golf\s+club)\s+/i
 
@@ -112,13 +112,13 @@ export function formaDelClub(nombre: string): string {
 }
 
 /**
- * Nombre corto de la cancha para una cabecera angosta (el anotador de la copa a 390 px): el club, sin el recorrido,
- * sin el género y sin «C.G.» / «Club de Golf». «C.G. Los Leones - Los Leones (VARONES)» → «Los Leones». Si no queda
- * nada, el nombre sin género.
+ * Nombre corto de la cancha para una cabecera angosta (el anotador de la copa a 390 px): el club, sin el recorrido
+ * y sin el género. «C.G. Los Leones - Los Leones (VARONES)» → «C.G. Los Leones».
+ * REGLA DE PRODUCTO (Juanjo): el nombre del club va completo, con su tipo («C.G.», «C.C.», …), nunca recortado
+ * («C.G. Los Leones», jamás «Los Leones»). Si no cabe, la cabecera hace «…»; el nombre no se recorta aquí.
  */
 export function nombreCortoDeLaCancha(nombre: string): string {
   const sinGenero = stripGenderMarker(nombre ?? '')
   const club = sinGenero.split(SEPARADOR_DE_RECORRIDO_RE)[0].trim()
-  const corto = club.replace(PREFIJO_DE_CLUB_RE, '').trim()
-  return corto || club || sinGenero
+  return club || sinGenero
 }

@@ -60,7 +60,7 @@ export function GrupoScorerHeader({ currentHole, modoLabel, courseName, anotador
               {modoLabel}
             </span>
           </div>
-          {/* Una línea: cede la cancha (corta, con «…» si aún no cabe) y el anotador se ve siempre (con su propio tope). */}
+          {/* Una línea: cede la cancha (nombre oficial completo sin recorrido; «…» si aún no cabe, nunca se recorta el «C.G.») y el anotador se ve siempre (con su propio tope). */}
           <div style={{ fontSize: '10px', color: theme.textFaint, marginTop: '1px', display: 'flex', justifyContent: 'center', alignItems: 'center', whiteSpace: 'nowrap', minWidth: 0 }}>
             <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{nombreCortoDeLaCancha(courseName)}</span>
             {anotadorNombre && (

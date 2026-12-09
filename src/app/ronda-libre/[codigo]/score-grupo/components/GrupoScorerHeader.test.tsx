@@ -9,10 +9,10 @@ const cabecera = (courseName: string) => render(
 )
 
 describe('GrupoScorerHeader', () => {
-  it('cancha de nombre largo: va corta (sin recorrido, género ni «C.G.») y el anotador sigue en la línea', () => {
+  it('cancha de nombre largo: va sin recorrido ni género, con el nombre oficial completo («C.G.» incluido), y el anotador sigue en la línea', () => {
     cabecera('C.G. Los Leones - Los Leones (VARONES)')
-    expect(screen.getByText('Los Leones')).toBeTruthy()
-    expect(screen.queryByText(/VARONES|C\.G\./)).toBeNull()
+    expect(screen.getByText('C.G. Los Leones')).toBeTruthy()
+    expect(screen.queryByText(/VARONES/)).toBeNull()
     expect(screen.getByLabelText('Anotador de la ronda: Cata Sim Undurraga')).toBeTruthy()
   })
 
