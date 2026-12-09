@@ -56,9 +56,10 @@ const esIndice = (x: number | null | undefined): x is number => typeof x === 'nu
 
 /**
  * Categoría del jugador — FUENTE ÚNICA de qué índice la decide (decisión de Juanjo, 9-dic-2026):
- * con índice FedeGolf (el oficial de `fedegolf_credentials`, aunque sea el último conocido),
- * la categoría es la de ese índice («según tu índice FedeGolf»); sin él, la del índice
- * Golfers+. Sin ninguno de los dos, sin categoría (null): nunca se inventa un índice.
+ * con índice FedeGolf VIGENTE, la categoría es la de ese índice («según tu índice FedeGolf»);
+ * sin él, la del índice Golfers+. `indiceFedegolf` debe venir de `indiceFedegolfVigente(estado)`
+ * (`@/lib/fedegolf/estado-vinculo`): con reconexión vale el último conocido; si FedeGolf dijo
+ * «sin índice vigente», no define la categoría y cae al Golfers+. Sin ninguno de los dos, sin categoría (null): nunca se inventa un índice.
  */
 export function categoriaDelJugador(indices: {
   indiceFedegolf: number | null | undefined

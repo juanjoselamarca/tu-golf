@@ -12,7 +12,8 @@
  * Índices (decisión de Juanjo, 9-dic-2026): Mi Golf muestra LOS DOS, cada uno rotulado y
  * con su «Actualizado …»: Golfers+ (`profiles.indice_golfers`) y FedeGolf
  * (`fedegolf_credentials.ultimo_indice`). La línea del gráfico es el Golfers+; la
- * categoría, la del FedeGolf (sin vínculo, la del Golfers+): `categoriaDelJugador`.
+ * categoría, la del FedeGolf (sin vínculo o sin índice FedeGolf vigente, la del Golfers+:
+ * `indiceFedegolfVigente`): `categoriaDelJugador`.
  */
 import type { DatosMiGolf, RondaMiGolf, TarjetaFedegolfMiGolf, TorneoQueJuego } from '@/lib/data/mi-golf'
 import type { Tournament } from './types'
