@@ -111,6 +111,17 @@ export const todoConError: ResumenVM = {
   proximoTorneo: { estado: 'error' },
 }
 
+/** La misma ronda con los dos últimos hoyos estimados (WHS): la franja no los cuenta. */
+const ESTIMADOS = [16, 17]
+export const conHoyosEstimados: ResumenVM = {
+  ...conDatos,
+  ultimaRonda: {
+    ...(conDatos.ultimaRonda as Extract<ResumenVM['ultimaRonda'], { estado: 'ok' }>),
+    hoyosEstimados: ESTIMADOS,
+    conteo: contarResultadosDeTarjeta(TARJETA, PARES, { estimados: ESTIMADOS }),
+  },
+}
+
 export const ESTADOS_DEL_RESUMEN = {
   'con-datos': conDatos,
   'en-juego': enJuego,

@@ -40,6 +40,7 @@ export function HoyosEstimados({ estimados, scores, parMap, correcciones, editab
   const [abrirNoJugados, setAbrirNoJugados] = useState(false)
   if (estimados.length === 0) return null
 
+  const textos = textosDeHoyosEstimados(estimados.length)
   const empezados = estimados.filter(e => e.motivo !== 'no_jugado')
   const noJugados = estimados.filter(e => e.motivo === 'no_jugado')
   const noJugadosCorregidos = noJugados.some(e => correcciones[e.hoyo] != null)
@@ -67,11 +68,10 @@ export function HoyosEstimados({ estimados, scores, parMap, correcciones, editab
             color: 'var(--brand-on-bg)', letterSpacing: '0.12em', textTransform: 'uppercase',
           }}
         >
-          {estimados.length === 1 ? 'Hoyo estimado' : `${estimados.length} hoyos estimados`}
+          {textos.titulo}
         </h3>
         <p style={{ margin: 0, fontSize: '13px', lineHeight: 1.45, color: 'var(--text-2)' }}>
-          {estimados.length === 1 ? 'Un hoyo que no terminaste o no jugaste' : 'Hoyos que no terminaste o no jugaste'}.
-          {' '}Para tu índice cuentan con la regla WHS.{' '}
+          {textos.explicacion}{' '}
           {editable
             ? 'Si los jugaste igual, anota tu score real antes de guardar.'
             : historialHref ? 'Si los jugaste igual, puedes corregirlos en tu historial.' : null}
@@ -168,8 +168,19 @@ export function HoyosEstimados({ estimados, scores, parMap, correcciones, editab
   )
 }
 
+/**
+ * Qué son los hoyos estimados, dicho igual en todas partes: aquí (corregirlos al guardar) y
+ * en la última ronda de Mi Golf (por qué no entran en el conteo de la tarjeta).
+ */
+export function textosDeHoyosEstimados(cantidad: number): { titulo: string; explicacion: string } {
+  return {
+    titulo: cantidad === 1 ? 'Hoyo estimado' : `${cantidad} hoyos estimados`,
+    explicacion: `${cantidad === 1 ? 'Un hoyo que no terminaste o no jugaste' : 'Hoyos que no terminaste o no jugaste'}. Para tu índice cuentan con la regla WHS.`,
+  }
+}
+
 /** "Hoyos 15–18" si son consecutivos; si no, "Hoyos 12, 15 y 18". */
-function rango(hoyos: readonly number[]): string {
+export function rango(hoyos: readonly number[]): string {
   if (hoyos.length === 1) return `Hoyo ${hoyos[0]}`
   const consecutivos = hoyos.every((h, i) => i === 0 || h === hoyos[i - 1] + 1)
   if (consecutivos) return `Hoyos ${hoyos[0]}–${hoyos[hoyos.length - 1]}`
