@@ -79,6 +79,7 @@ export default defineConfig({
         'torneo-salida-copa-dos-matches.spec.ts',
         'torneo-salida-parejas-scramble.spec.ts',
         'torneo-copa-hoyo-dado.spec.ts',
+        'evento-portada-dos-formatos.spec.ts',
         'import-fotos-lotes.spec.ts',
         'envivo-feed-render.spec.ts',
         'torneo-empates-t10.spec.ts',
