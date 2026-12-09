@@ -8,6 +8,10 @@
 // etiquetadas). Para el vs-par del jugador, su propia tarjeta manda. Por eso
 // preferimos `par_per_hole` y caemos al catálogo solo por los hoyos que falten.
 
+import { parPlayedFromRound } from '@/golf/core/compare'
+import { hoyosConGolpes } from '@/golf/core/hoyos-jugados'
+import type { ParPerHoleInput } from '@/golf/core/holes'
+
 /** Normaliza `par_per_hole` (array [n,…] con índice 0 = hoyo 1, u objeto
  *  {"1":n,…}) a un Record<numeroDeHoyo, par>. Ignora valores no-numéricos o <=0. */
 export function normalizeParPerHole(p: unknown): Record<number, number> {
@@ -85,4 +89,52 @@ export function parForHoleWithFallback(
   i: number,
 ): number {
   return holePars?.[i] ?? STANDARD_PARS[i]
+}
+
+/** Lo que el coach sabe de una ronda para su par jugado. */
+export interface RondaParaParJugado {
+  /** Golpes POSICIONALES (convención de historical_rounds). */
+  scores: ReadonlyArray<number | null>
+  par_per_hole?: ParPerHoleInput
+  /** Número real de cada posición (`metadata.hoyos`): una ronda de 9 desde el 10 trae [10..18]. */
+  hoyos?: readonly number[] | null
+  /** Hoyos de la ronda (9 o 18). */
+  hoyosDeLaRonda: number
+}
+
+/**
+ * Par REAL de los hoyos jugados para el `over_under` del coach. undefined si no se sabe:
+ * nunca supone par 4. Cadena:
+ *   1) `par_per_hole` de la ronda (validado por `parPerHoleArray`), alineado por posición.
+ *   2) catálogo `course_holes`, indexado por el NÚMERO REAL de cada hoyo jugado
+ *      (`metadata.hoyos`); si a un hoyo jugado le falta el par, no hay par jugado.
+ *   3) `courses.par_total`, solo si la ronda está completa (todos los hoyos jugados): ahí
+ *      el par del recorrido ES el par jugado. Con una ronda parcial no se prorratea.
+ */
+export function parJugadoDeLaRonda(
+  ronda: RondaParaParJugado,
+  parsDelCatalogo: Record<number, number> | null,
+  parTotalDelRecorrido: number | null,
+): number | undefined {
+  const desdeLaRonda = parPlayedFromRound([...ronda.scores], ronda.par_per_hole)
+  if (desdeLaRonda != null) return desdeLaRonda
+
+  const jugados = hoyosConGolpes(ronda.scores, ronda.hoyos)
+  if (jugados.length === 0) return undefined
+
+  if (parsDelCatalogo && Object.keys(parsDelCatalogo).length > 0) {
+    let suma = 0
+    let completo = true
+    for (const h of jugados) {
+      const par = parsDelCatalogo[h]
+      if (typeof par !== 'number' || !Number.isFinite(par) || par <= 0) { completo = false; break }
+      suma += par
+    }
+    if (completo) return suma
+  }
+
+  if (parTotalDelRecorrido != null && parTotalDelRecorrido > 0 && jugados.length === ronda.hoyosDeLaRonda) {
+    return parTotalDelRecorrido
+  }
+  return undefined
 }
