@@ -57,6 +57,12 @@ export interface ScorecardProps {
   courseName?: string
   date?: string
   formatLabel?: string
+  /**
+   * Dentro de otra tarjeta que ya muestra el club, el score y el conteo (la última ronda de
+   * Mi Golf): sin encabezado ni conteo propio, y en móvil la letra de la tabla a 13 px
+   * (DESIGN.md §4). Las demás pantallas siguen igual.
+   */
+  incrustada?: boolean
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -143,12 +149,12 @@ function Cell({ children, style }: { children: React.ReactNode; style?: React.CS
   return <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: 0, height: '100%', fontFamily: MONO, ...style }}>{children}</div>
 }
 
-function TotCellVsPar({ gross, par, parPlayed, hasUnknownPar = false, bg = K.bgH }: { gross: number; par: number; parPlayed?: number; hasUnknownPar?: boolean; bg?: string }) {
+function TotCellVsPar({ gross, par, parPlayed, hasUnknownPar = false, bg = K.bgH, leg = false }: { gross: number; par: number; parPlayed?: number; hasUnknownPar?: boolean; bg?: string; leg?: boolean }) {
   const ou = gross - (parPlayed ?? par)
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', fontFamily: MONO, height: '100%', borderLeft: `1px solid ${K.line}`, background: bg }}>
-      <span style={{ fontSize: 14, fontWeight: 700, color: K.tp }}>{gross > 0 ? gross : ''}</span>
-      {gross > 0 && !hasUnknownPar && <span style={{ fontSize: 9, color: K.ts, marginTop: -1 }}>{fmtOu(ou)}</span>}
+      <span style={{ fontSize: leg ? 16 : 14, fontWeight: 700, color: K.tp }}>{gross > 0 ? gross : ''}</span>
+      {gross > 0 && !hasUnknownPar && <span style={{ fontSize: leg ? 13 : 9, color: K.ts, marginTop: -1 }}>{fmtOu(ou)}</span>}
     </div>
   )
 }
@@ -180,25 +186,29 @@ function GR({ cols, children, h, bg, bb = true, bt = false, bbColor = K.line, bb
 // MOBILE HALF
 // ═══════════════════════════════════════════════════════════
 
-const MobileHalf = memo(function MobileHalf({ label, st, tot, modo, fmt, ext }: {
+const MobileHalf = memo(function MobileHalf({ label, st, tot, modo, fmt, ext, leg = false }: {
   label: string; st: HS[]; tot: Tot; modo: string; fmt: string; ext: boolean
+  /** Legible (`incrustada`): hoyo, par y vs par a 13 px y el símbolo mediano. */
+  leg?: boolean
 }) {
   const isN = modo === 'neto'
   const isSt = fmt === 'stableford'
   const cols = `repeat(9, 1fr) 46px`
+  const szCab = leg ? 13 : 10
+  const hCab = leg ? 32 : 22
 
   return (
     <>
       {/* HOLE — mejora #7: 10px */}
-      <GR cols={cols} h={22} bg={K.bgH}>
-        {st.map(s => <Cell key={s.hole.numero}><TX t={String(s.hole.numero)} sz={10} c={K.tm} w={600} /></Cell>)}
-        <TotCell><TX t={label} sz={10} c={K.ts} w={700} /></TotCell>
+      <GR cols={cols} h={hCab} bg={K.bgH}>
+        {st.map(s => <Cell key={s.hole.numero}><TX t={String(s.hole.numero)} sz={szCab} c={K.tm} w={600} /></Cell>)}
+        <TotCell><TX t={label} sz={szCab} c={K.ts} w={700} /></TotCell>
       </GR>
 
       {/* PAR — separador grueso debajo */}
-      <GR cols={cols} h={22} bg={K.bgH} bbColor={K.lineBold} bbW={2}>
-        {st.map(s => <Cell key={s.hole.numero}><TX t={s.hole.par != null ? String(s.hole.par) : '—'} sz={10} c={K.tm} w={500} /></Cell>)}
-        <TotCell><TX t={tot.hasUnknownPar ? '—' : String(tot.p)} sz={10} c={K.tm} w={600} /></TotCell>
+      <GR cols={cols} h={hCab} bg={K.bgH} bbColor={K.lineBold} bbW={2}>
+        {st.map(s => <Cell key={s.hole.numero}><TX t={s.hole.par != null ? String(s.hole.par) : '—'} sz={szCab} c={K.tm} w={500} /></Cell>)}
+        <TotCell><TX t={tot.hasUnknownPar ? '—' : String(tot.p)} sz={szCab} c={K.tm} w={600} /></TotCell>
       </GR>
 
       {/* Extended: yardaje con total */}
@@ -221,9 +231,9 @@ const MobileHalf = memo(function MobileHalf({ label, st, tot, modo, fmt, ext }: 
       )}
 
       {/* SCORE — sin border bottom (el separador front/back o stats lo marca) */}
-      <GR cols={cols} h={38} bg={K.bgS} bb={false}>
-        {st.map(s => <Cell key={s.hole.numero}><ScoreSymbol score={s.score} par={s.hole.par} size="sm" theme="auto" /></Cell>)}
-        <TotCellVsPar gross={tot.g} par={tot.p} parPlayed={tot.pp} hasUnknownPar={tot.hasUnknownPar} />
+      <GR cols={cols} h={leg ? 48 : 38} bg={K.bgS} bb={false}>
+        {st.map(s => <Cell key={s.hole.numero}><ScoreSymbol score={s.score} par={s.hole.par} size={leg ? 'md' : 'sm'} theme="auto" /></Cell>)}
+        <TotCellVsPar gross={tot.g} par={tot.p} parPlayed={tot.pp} hasUnknownPar={tot.hasUnknownPar} leg={leg} />
       </GR>
 
       {/* DOTS */}
@@ -404,7 +414,7 @@ const DesktopTable = memo(function DesktopTable({ f, b, ft, bt, gt, modo, fmt, e
 export default function Scorecard({
   holes, scores, courseHandicap, displayHandicap, modo, formato,
   playerName, avatarUrl, sinInicial = false, showExtendedInfo = false,
-  courseName, date, formatLabel,
+  courseName, date, formatLabel, incrustada = false,
 }: ScorecardProps) {
   const wide = useIsWide(768)
   const tH = holes.length
@@ -424,12 +434,13 @@ export default function Scorecard({
 
   return (
     <div className="scorecard-paper" style={{
-      background: 'var(--bg-surface)', borderRadius: 8,
-      boxShadow: '0 1px 3px rgba(0,0,0,0.06), 0 0 0 1px var(--border)',
+      background: 'var(--bg-surface)', borderRadius: incrustada ? 0 : 8,
+      // Incrustada vive dentro de otra tarjeta: sin su propio borde (DESIGN.md §13, borde o sombra, uno).
+      boxShadow: incrustada ? 'none' : '0 1px 3px rgba(0,0,0,0.06), 0 0 0 1px var(--border)',
       overflow: 'hidden', fontFamily: SANS, maxWidth: wide ? 960 : '100%',
     }}>
       {/* HEADER — mejora #1: contexto de ronda */}
-      {(playerName || played > 0 || courseName) && (
+      {!incrustada && (playerName || played > 0 || courseName) && (
         <div style={{ padding: '14px 16px', borderBottom: `1px solid ${K.line}` }}>
           {/* Contexto: club, fecha, formato */}
           {(courseName || date || formatLabel) && (
@@ -493,18 +504,18 @@ export default function Scorecard({
           <DesktopTable f={f9} b={b9} ft={ft} bt={bt} gt={gt} modo={modo} fmt={formato} ext={showExtendedInfo} />
         ) : (
           <>
-            <MobileHalf label={etiquetaF9} st={f9} tot={ft} modo={modo} fmt={formato} ext={showExtendedInfo} />
+            <MobileHalf label={etiquetaF9} st={f9} tot={ft} modo={modo} fmt={formato} ext={showExtendedInfo} leg={incrustada} />
             {hasB && bt && <>
               {/* Separador Front/Back — solo espacio, sin líneas extra */}
               <div style={{ height: 6, background: K.bgH }} />
-              <MobileHalf label="IN" st={b9} tot={bt} modo={modo} fmt={formato} ext={showExtendedInfo} />
+              <MobileHalf label="IN" st={b9} tot={bt} modo={modo} fmt={formato} ext={showExtendedInfo} leg={incrustada} />
             </>}
           </>
         )}
       </div>
 
       {/* STATS — conteos de la ronda (eagles/birdies/pares/bogeys/doble+) */}
-      {played > 0 && <ScorecardStats hoyos={all.map(x => ({ score: x.score, par: x.hole.par }))} wide={wide} />}
+      {!incrustada && played > 0 && <ScorecardStats hoyos={all.map(x => ({ score: x.score, par: x.hole.par }))} wide={wide} />}
     </div>
   )
 }
