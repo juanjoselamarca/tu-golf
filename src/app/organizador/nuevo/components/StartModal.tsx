@@ -96,11 +96,14 @@ export function StartModal({
           onClick={() => { setTocado('cero'); onStartFromScratch() }}
           disabled={creating}
         >
-          {creandoDesdeCero ? 'Creando...' : '+ Empezar desde cero'}
+          {creandoDesdeCero ? 'Creando...' : evento?.paso === 'segundo' ? 'Empezar en blanco' : '+ Empezar desde cero'}
         </Button>
 
         {!evento && onEmpezarEvento && <OpcionEventoDeDosFormatos onEmpezar={onEmpezarEvento} disabled={creating} />}
 
+        {/* Dentro de un evento, las plantillas (18 hoyos, otros formatos) y duplicar torneos viejos solo confunden: el
+            organizador no supo cuál tocar y el segundo torneo partía vacío (simulación LB Open 09-dic). */}
+        {!evento && (<>
         <section style={sectionStyle}>
           <h2 style={sectionTitleStyle}>Empezar con plantilla</h2>
           {/* focus-visible ring para navegación por teclado */}
@@ -121,6 +124,8 @@ export function StartModal({
             ))}
           </div>
         </section>
+
+        </>)}
 
         {existingDrafts.length > 0 && (
           <section style={sectionStyle}>
@@ -145,7 +150,7 @@ export function StartModal({
           </section>
         )}
 
-        {recentTournaments.length > 0 && (
+        {!evento && recentTournaments.length > 0 && (
           <section style={sectionStyle}>
             <h2 style={sectionTitleStyle}>Duplicar desde un torneo previo</h2>
             <ul style={listStyle}>

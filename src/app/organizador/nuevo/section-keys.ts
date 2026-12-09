@@ -27,6 +27,21 @@ export const SECTION_KEYS = {
 } as const satisfies Record<string, readonly RootKey[]>
 
 /**
+ * ¿Alguna de estas keys raíz tiene un error, junto al campo o debajo de la sección? Sirve para no esconder una
+ * sección que el organizador tiene que corregir.
+ */
+export function hayErrorEn(
+  errores: { byPath: Record<string, string>; sectionMessages: Record<string, string[]> },
+  keys: readonly string[],
+): boolean {
+  return keys.some(
+    (k) =>
+      (errores.sectionMessages[k]?.length ?? 0) > 0 ||
+      Object.keys(errores.byPath).some((p) => p === k || p.startsWith(`${k}.`)),
+  )
+}
+
+/**
  * Campos que muestran su error JUNTO al input (borde + mensaje debajo), como dot-path
  * con `*` para el índice de listas. Un issue cuyo path calza acá no se repite debajo
  * de la sección; el resto (rechazos sin path, keys sin input propio) sí.

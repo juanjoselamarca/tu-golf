@@ -62,6 +62,18 @@ export function configJuntoAlPrimero(primero: PrimerTorneoDelEvento, config: Tou
   return partial
 }
 
+/**
+ * El aviso tras crear un torneo (simulación LB Open 09-dic: el organizador no supo si había quedado creado; volvía al
+ * arranque o caía en un panel que dice «Borrador»). `unidos`: el segundo quedó vinculado al primero.
+ */
+export function avisoTrasCrear(evento: EventoNuevo | null, unidos = false): { titulo: string; texto?: string } {
+  if (evento?.paso === 'primero') return { titulo: 'Torneo 1 de 2 creado', texto: 'Sigue con el segundo torneo del evento.' }
+  if (evento?.paso === 'segundo' && unidos) {
+    return { titulo: `«${evento.nombre}» quedó armado`, texto: 'Sus dos torneos quedaron unidos. Ahora agrega a los jugadores en cada uno.' }
+  }
+  return { titulo: 'Torneo creado' }
+}
+
 /** «Torneo 1 de 2» / «Torneo 2 de 2»: el aviso arriba del editor y del arranque. */
 export function pasoDelEvento(evento: EventoNuevo): string {
   return evento.paso === 'primero' ? 'Torneo 1 de 2' : 'Torneo 2 de 2'

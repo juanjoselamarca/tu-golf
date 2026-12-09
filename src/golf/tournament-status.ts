@@ -57,7 +57,7 @@ export type VistaDelBadge = 'lista' | 'ficha'
 /**
  * Opciones del label. `inscribeElComite`: el torneo es de un evento de dos formatos (LB Open), donde inscribe el comité
  * (`inscribeElComite` de `src/golf/torneo/dos-formatos.ts`): al jugador un torneo por jugar le dice «Por jugar», nunca
- * «Inscripciones abiertas» (no lo invita a inscribirse donde no puede). El organizador sigue leyendo su estado real.
+ * «Inscripciones abiertas» (no lo invita a inscribirse donde no puede); al organizador, «Armando lista».
  */
 export interface OpcionesDelBadge {
   inscribeElComite?: boolean
@@ -77,7 +77,9 @@ function labelDelEstado(
   if (audience === 'organizer') {
     switch (estado) {
       case 'borrador': return 'Borrador'
-      case 'por_jugar': return status === 'open' ? 'Inscripciones abiertas' : 'Por jugar'
+      // En un evento inscribe el comité: «Inscripciones abiertas» le hacía pensar que tenía que compartir un link de
+      // inscripción (simulación LB Open 09-dic). Lo que está haciendo es armar la lista.
+      case 'por_jugar': return status === 'open' ? (opciones.inscribeElComite ? 'Armando lista' : 'Inscripciones abiertas') : 'Por jugar'
       case 'en_curso': return 'En curso'
       case 'finalizado': return status === 'published' ? 'Publicado' : escritoCerrado ? 'Cerrado' : 'Por cerrar'
       case 'vencido': return 'Fecha vencida'
@@ -130,8 +132,9 @@ export function badgeEnJuego(
 export function badgeDelStatusEscrito(
   status: string | null | undefined,
   audience: StatusAudience = 'player',
+  opciones: OpcionesDelBadge = {},
 ): { label: string; bg: string; fg: string; tone: StatusTone } {
-  return badgeDelTorneo({ status, date_start: null }, new Date(0), audience)
+  return badgeDelTorneo({ status, date_start: null }, new Date(0), audience, 'lista', opciones)
 }
 
 // Estados en que se anotan golpes: la fuente vive en tournament-live-status.ts (estadoDelTorneo la usa y este

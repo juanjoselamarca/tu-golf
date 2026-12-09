@@ -19,7 +19,8 @@ import { fetchJsonConPlazo } from '@/lib/red/fetch-json-con-plazo'
 import { PLAZO_DOS_FORMATOS_MS } from '@/lib/red/plazos'
 import { captureError } from '@/lib/error-tracking'
 import { cuerpoParaUnir, rutaApiDosFormatos, rutaDelPanelParaUnir } from '@/lib/dos-formatos-cliente'
-import { rutaDelSegundoTorneo, type EventoNuevo } from '../evento-nuevo'
+import { avisoTrasCrear, rutaDelSegundoTorneo, type EventoNuevo } from '../evento-nuevo'
+import { addToast } from '@/hooks/useToast'
 import { eventoRecordadoDelBorrador, olvidarEventoDelBorrador, rutaDelBorradorEnSuEvento } from '../evento-del-borrador'
 import { rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
 
@@ -140,18 +141,26 @@ export function useDraftActions(evento: EventoNuevo | null = null): DraftActions
     // el store no guarda más.
     if (sigueEsteBorrador()) useDraftStore.getState().cerrarBorrador()
     olvidarEventoDelBorrador(draftId)
+    // El aviso vive en el store global de avisos (el contenedor está en el layout): sobrevive a la navegación.
+    const avisar = (unidos = false) => {
+      const { titulo, texto } = avisoTrasCrear(evento, unidos)
+      addToast({ type: 'success', title: titulo, message: texto, duration: 6000 })
+    }
     if (evento?.paso === 'primero') {
+      avisar()
       router.push(rutaDelSegundoTorneo(evento.nombre, slug))
       return
     }
     if (evento?.paso === 'segundo') {
       const unidos = await vincularAlPrimeroDelEvento(slug, evento)
+      avisar(unidos)
       // Unidos: Preparar, donde está la tarjeta del otro formato. Si no, el mismo lugar con el aviso y la unión lista.
       router.push(unidos
         ? rutaPanelDelTorneo(slug, 'preparar')
         : rutaDelPanelParaUnir(slug, { otroTorneoId: evento.primero.id, nombre: evento.nombre }))
       return
     }
+    avisar()
     router.push(rutaPanelDelTorneo(slug))
   }, [router, evento])
 

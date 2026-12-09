@@ -21,6 +21,8 @@ interface Props {
    * resultado, según el estado). null = borrador: el ícono avisa que el link todavía no existe.
    */
   compartir: SharePayload | null
+  /** Torneo de un evento de dos formatos (`inscribeElComite`): el chip dice «Armando lista», no «Inscripciones abiertas». */
+  inscribeElComite?: boolean
   /** Las pestañas del panel, debajo de los chips. */
   children?: ReactNode
 }
@@ -29,8 +31,8 @@ interface Props {
  * Encabezado del panel del organizador (diseño v26): volver a «Mis torneos» y compartir (en todo estado), el nombre
  * del torneo, la cancha y el estado como chips, y debajo las pestañas.
  */
-export function EncabezadoDelPanel({ nombre, cancha, status, compartir, children }: Props) {
-  const badge = badgeDelStatusEscrito(status, 'organizer')
+export function EncabezadoDelPanel({ nombre, cancha, status, compartir, inscribeElComite = false, children }: Props) {
+  const badge = badgeDelStatusEscrito(status, 'organizer', { inscribeElComite })
   const { showInfo } = useToast()
   const icono = (
     <>

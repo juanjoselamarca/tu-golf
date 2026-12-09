@@ -6,7 +6,7 @@
 // al organizador desde lenguaje natural a config viva. Gateado por plan PRO y
 // aislado con un error boundary: si el panel lanza, el formulario sigue vivo.
 
-import { Component, type ReactNode } from 'react'
+import { Component, useState, type ReactNode } from 'react'
 import dynamic from 'next/dynamic'
 import { captureError } from '@/lib/error-tracking'
 import { ProGate } from '@/components/billing/ProGate'
@@ -33,9 +33,22 @@ const AssistantPanel = dynamic(
 export interface AssistantHeroProps {
   draftId: string
   onChangeApplied: ApplyAssistantConfig
+  /**
+   * Parte cerrado, como una línea que se abre al tocarla. Dentro de un evento el formulario ya viene medio armado y el
+   * chat (más el aviso «Falta el nombre…») empujaba lo importante hacia abajo (simulación LB Open 09-dic).
+   */
+  plegado?: boolean
 }
 
-export function AssistantHero({ draftId, onChangeApplied }: AssistantHeroProps) {
+export function AssistantHero({ draftId, onChangeApplied, plegado = false }: AssistantHeroProps) {
+  const [abierto, setAbierto] = useState(!plegado)
+  if (!abierto) {
+    return (
+      <button type="button" onClick={() => setAbierto(true)} style={abrirStyle} aria-expanded={false} data-testid="asistente-plegado">
+        Configurar con el asistente IA
+      </button>
+    )
+  }
   return (
     <section style={heroStyle} aria-label="Asistente IA del torneo">
       <ProGate
@@ -101,4 +114,18 @@ const placeholderStyle: React.CSSProperties = {
   padding: 20,
   fontSize: 13,
   color: 'var(--text-secondary)',
+}
+
+const abrirStyle: React.CSSProperties = {
+  minHeight: 44,
+  width: '100%',
+  padding: '10px 16px',
+  borderRadius: 12,
+  border: '1px solid var(--border-subtle)',
+  background: 'transparent',
+  color: 'var(--text-secondary)',
+  fontFamily: '"DM Sans", sans-serif',
+  fontSize: 15,
+  textAlign: 'left',
+  cursor: 'pointer',
 }

@@ -114,8 +114,9 @@ export async function iniciar(p: Page, b: Bitacora, nombre: string): Promise<str
     await p.getByRole('button', { name: 'Iniciar torneo', exact: true }).click({ timeout: 3000 }).catch(() => {})
     // Esperar a que el inicio TERMINE (la pestaña «En juego» existe siempre: no sirve de señal). Irse antes corta
     // el inicio a medio camino y el torneo queda sin partir.
-    await p.getByText('Inscripciones abiertas', { exact: true }).first().waitFor({ state: 'hidden', timeout: 90_000 })
-      .catch(() => b.log(`${nombre}: a los 90 s sigue con «Inscripciones abiertas»`))
+    // En un torneo del evento el chip dice «Armando lista»; suelto, «Inscripciones abiertas».
+    await p.getByText(/^(Inscripciones abiertas|Armando lista)$/).first().waitFor({ state: 'hidden', timeout: 90_000 })
+      .catch(() => b.log(`${nombre}: a los 90 s sigue sin iniciar (chip de inscripción a la vista)`))
     await p.waitForTimeout(2000)
   } else {
     await hoja.getByRole('button', { name: 'Cerrar', exact: true }).click()
