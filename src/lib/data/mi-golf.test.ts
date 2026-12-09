@@ -122,6 +122,9 @@ describe('cargarMiGolfCon', () => {
       [{ admin_mode: true, admin_user_id: U }],
     ])
     expect(consultas.find((c) => c.tabla === 'tournaments')?.or).toEqual([`organizer_id.eq.${U}`])
+    // rondas_libres tiene dos FK a courses (course_id y si_course_id): sin el hint, PostgREST
+    // responde "more than one relationship" y el bloque entero cae (probado contra prod 9-dic).
+    for (const c of libres) expect(c.select).toContain('courses!rondas_libres_course_id_fkey(fedegolf_club_id)')
   })
 
   it('una sola lectura de profiles y una de rondas propias, sin tope de 50', async () => {

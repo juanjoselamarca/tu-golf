@@ -122,7 +122,7 @@ const MAX_RONDAS_EN_JUEGO = 20
 
 const COLUMNAS_TORNEO = 'id, name, slug, status, date_start, date_end, courses(nombre, fedegolf_club_id)'
 const COLUMNAS_RONDA_EN_JUEGO =
-  'id, codigo, course_name, fecha, estado, admin_mode, admin_user_id, formato_juego, holes, courses(fedegolf_club_id)'
+  'id, codigo, course_name, fecha, estado, admin_mode, admin_user_id, formato_juego, holes, courses!rondas_libres_course_id_fkey(fedegolf_club_id)'
 
 /** Lo de historical_rounds que necesitan la normalización, el índice (`isIndexEligible`) y la vista. */
 const COLUMNAS_RONDA_MI_GOLF =
