@@ -298,7 +298,8 @@ function torneoVM(t: Tournament, estado: EstadoDelTorneo): TorneoVM {
 export type ProximoTorneoVM = { estado: 'error' } | { estado: 'ninguno' } | ({ estado: 'ok' } & TorneoQueJuegoVM)
 
 function torneosQueJuegoVM(juego: TorneoQueJuego[], ahora: Date): TorneoQueJuegoVM[] {
-  return enrichPlaying(juego, ahora.getTime())
+  // Con los vencidos («Sin iniciar»): el jugador no pierde de vista su torneo mientras el organizador no lo inicia.
+  return enrichPlaying(juego, ahora.getTime(), { conVencidos: true })
     .sort((a, b) => (a.date_start ?? '9999').localeCompare(b.date_start ?? '9999') || a.id.localeCompare(b.id))
     .map((t) => ({
       ...torneoVM(t, t.estado),

@@ -27,12 +27,16 @@ const sigueVivo = (estado: EstadoDelTorneo) => estado === 'por_jugar' || estado 
  * Torneos donde el usuario juega que siguen vivos (por jugar o en curso), con días
  * restantes en días calendario de Chile. Un torneo de abril que nadie cerró ya no
  * aparece en "Jugando en": sale por `estadoDelTorneo` y cae en finalizados.
+ *
+ * `conVencidos`: también los `open` que pasaron su fecha sin iniciarse («Sin iniciar» para el jugador). Los pide la
+ * lista «Juegas» de Mi Golf: el torneo no desaparece mientras el organizador no lo inicia o lo borra. La franja en
+ * juego y el próximo torneo no (no se juega ni está por jugarse).
  */
-export function enrichPlaying<T extends Tournament>(activeTournaments: T[], now: number): (T & PlayingTournament)[] {
+export function enrichPlaying<T extends Tournament>(activeTournaments: T[], now: number, { conVencidos = false } = {}): (T & PlayingTournament)[] {
   const ahora = new Date(now)
   return activeTournaments
     .map((t) => ({ t, estado: estadoDelTorneo(t, ahora) }))
-    .filter(({ estado }) => sigueVivo(estado))
+    .filter(({ estado }) => sigueVivo(estado) || (conVencidos && estado === 'vencido'))
     .map(({ t, estado }) => ({ ...t, horaSalida: null, diasRestantes: diasHastaFecha(t.date_start, ahora) ?? 0, estado }))
 }
 

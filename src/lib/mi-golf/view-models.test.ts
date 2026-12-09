@@ -5,6 +5,9 @@ import type { FedegolfStatus } from '@/lib/data/perfil'
 import { armarResumenVM, armarRondasVM, armarTorneosVM, rotuloDelMes, ROTULO_CATEGORIA_FEDEGOLF, ROTULO_CATEGORIA_GOLFERS } from './view-models'
 
 import { rutaDeEnJuego, textosDeEnJuego } from './resumen-presentacion'
+import { estadoEnJuegas } from './rondas-torneos-presentacion'
+
+const juegaVacio = { miInscripcion: null, estadoDelTorneo: 'por_jugar' as const, etiquetaDias: null, etiqueta: '' }
 
 // Mediodía en Chile del miércoles 9-dic-2026.
 const AHORA = new Date('2026-12-09T15:00:00Z')
@@ -549,6 +552,18 @@ describe('Torneos', () => {
     expect(vm.juegas.estado === 'ok' && vm.juegas.torneos.map((t) => [t.id, t.etiquetaDias])).toEqual([['T1', 'Mañana'], ['T2', 'En 5 días']])
     expect(vm.organizas).toMatchObject({ estado: 'ok', filas: [{ tipo: 'torneo', torneo: { id: 'O1', inscritos: 2, etiqueta: 'Inscripciones abiertas' } }] })
     expect(vm.terminados).toMatchObject({ estado: 'ok', torneos: [{ id: 'F1', estadoDelTorneo: 'finalizado' }] })
+  })
+
+  it('un torneo que pasó su fecha sin iniciarse (vencido) sigue en Juegas, «Sin iniciar»; no está en juego ni es el próximo', () => {
+    const vencido = torneo({ id: 'V1', status: 'open', date_start: '2026-12-01' })
+    const d = datos({ torneosQueJuego: ok([vencido]) })
+    const vm = armarTorneosVM(d, AHORA)
+    expect(vm.juegas).toMatchObject({ estado: 'ok', torneos: [{ id: 'V1', estadoDelTorneo: 'vencido', etiqueta: 'Sin iniciar', etiquetaDias: null }] })
+    expect(estadoEnJuegas(vm.juegas.estado === 'ok' ? vm.juegas.torneos[0] : juegaVacio)).toEqual({ texto: 'Sin iniciar', destacado: false })
+    expect(vm.terminados).toEqual({ estado: 'ok', torneos: [] })
+    const resumen = armarResumenVM(d, AHORA)
+    expect(resumen.enJuego).toEqual({ estado: 'nada' })
+    expect(resumen.proximoTorneo).toEqual({ estado: 'ninguno' })
   })
 
   it('sin terminados: lista vacía (no error)', () => {
