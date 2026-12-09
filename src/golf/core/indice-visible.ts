@@ -1,17 +1,18 @@
 /**
- * FUENTE ÚNICA de "qué índice ve el jugador" fuera de /perfil (decisión de Juanjo, 16-nov-2026).
+ * FUENTE ÚNICA de "qué índice ve el jugador" (decisión de Juanjo, 16-nov-2026; Mi Golf, 9-dic-2026).
  *
  * El índice que se muestra en toda la app es el oficial de la Federación
  * (`profiles.indice`: FedeGolf o ingresado a mano), rotulado "Índice". El Índice
- * Golfers+ (`profiles.indice_golfers`, el que calcula la app con las rondas) vive
- * SOLO en /perfil, al lado del oficial y con su propio rótulo: mostrarlo suelto como
- * "el índice" del jugador hacía que el dashboard dijera 10.4 y el perfil 8.5
- * (auditoría 16-nov-2026).
+ * Golfers+ (`profiles.indice_golfers`, el que calcula la app con las rondas) se muestra
+ * SOLO junto al oficial y cada uno con su propio rótulo: en /perfil y, desde el rediseño
+ * de Mi Golf (decisión de Juanjo, 9-dic-2026), en el hero de Mi Golf con los dos índices
+ * rotulados (`src/lib/mi-golf/view-models.ts`). Mostrarlo suelto como "el índice" del
+ * jugador hacía que el dashboard dijera 10.4 y el perfil 8.5 (auditoría 16-nov-2026).
  *
  * El hándicap de juego de una ronda o torneo es otra cosa (HCP) y no pasa por aquí.
  *
  * Puro: sin React, sin Supabase. El canario `canary-indice-golfers-solo-perfil`
- * frena que vuelva a aparecer `indice_golfers` en pantallas fuera de /perfil.
+ * frena que aparezca `indice_golfers` fuera de los lugares permitidos (su lista PERMITIDOS).
  */
 import { formatearIndice } from '@/golf/handicap-index-range'
 
