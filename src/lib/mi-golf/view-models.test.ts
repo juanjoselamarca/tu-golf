@@ -604,6 +604,19 @@ describe('Torneos', () => {
     expect(resumen.proximoTorneo).toEqual({ estado: 'ninguno' })
   })
 
+  it('orden de Juegas: en curso → por jugar por fecha → vencidos al final', () => {
+    const vm = armarTorneosVM(datos({ torneosQueJuego: ok([
+      torneo({ id: 'V-viejo', status: 'open', date_start: '2026-11-20' }),
+      torneo({ id: 'P-lejos', status: 'open', date_start: '2026-12-20' }),
+      torneo({ id: 'V-reciente', status: 'open', date_start: '2026-12-05' }),
+      torneo({ id: 'C', status: 'in_progress', date_start: '2026-12-09' }),
+      torneo({ id: 'P-cerca', status: 'open', date_start: '2026-12-12' }),
+    ]) }), AHORA)
+    expect(vm.juegas.estado === 'ok' && vm.juegas.torneos.map((t) => [t.id, t.estadoDelTorneo])).toEqual([
+      ['C', 'en_curso'], ['P-cerca', 'por_jugar'], ['P-lejos', 'por_jugar'], ['V-viejo', 'vencido'], ['V-reciente', 'vencido'],
+    ])
+  })
+
   it('sin terminados: lista vacía (no error)', () => {
     expect(armarTorneosVM(datos(), AHORA)).toEqual({
       juegas: { estado: 'ok', torneos: [] }, organizas: { estado: 'ok', filas: [] }, terminados: { estado: 'ok', torneos: [] },

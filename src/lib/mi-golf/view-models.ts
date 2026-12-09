@@ -297,10 +297,15 @@ function torneoVM(t: Tournament, estado: EstadoDelTorneo): TorneoVM {
 /** Próximo torneo del Resumen: 'ninguno' = la sección se oculta. */
 export type ProximoTorneoVM = { estado: 'error' } | { estado: 'ninguno' } | ({ estado: 'ok' } & TorneoQueJuegoVM)
 
+/** Orden de Juegas: en curso → por jugar (por fecha) → vencidos sin iniciar al final (no tapan lo que viene). */
+const GRUPO_EN_JUEGAS: Partial<Record<EstadoDelTorneo, number>> = { en_curso: 0, vencido: 2 }
+const grupoEnJuegas = (e: EstadoDelTorneo) => GRUPO_EN_JUEGAS[e] ?? 1
+
 function torneosQueJuegoVM(juego: TorneoQueJuego[], ahora: Date): TorneoQueJuegoVM[] {
   // Con los vencidos («Sin iniciar»): el jugador no pierde de vista su torneo mientras el organizador no lo inicia.
   return enrichPlaying(juego, ahora.getTime(), { conVencidos: true })
-    .sort((a, b) => (a.date_start ?? '9999').localeCompare(b.date_start ?? '9999') || a.id.localeCompare(b.id))
+    .sort((a, b) => grupoEnJuegas(a.estado) - grupoEnJuegas(b.estado)
+      || (a.date_start ?? '9999').localeCompare(b.date_start ?? '9999') || a.id.localeCompare(b.id))
     .map((t) => ({
       ...torneoVM(t, t.estado),
       miInscripcion: t.miInscripcion,
