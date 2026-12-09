@@ -17,6 +17,9 @@ vi.mock('@/lib/data/tournaments/editar-torneo', () => ({
   leerCanchasParaEditar: async () => [],
 }))
 vi.mock('../jugadores/JugadoresPanel', () => ({ default: () => null }))
+let slugDelEvento: () => Promise<string | null> = async () => null
+vi.mock('@/lib/data/torneos-dos-formatos', () => ({ fetchSlugDelEventoDelTorneo: () => slugDelEvento() }))
+vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 vi.mock('../editar/EditTorneoForm', () => ({ default: () => null }))
 let accessDb: FakeAccessDb = {}
 vi.mock('@/lib/supabaseAdmin', () => ({ createAdminClient: () => fakeAccessDb(accessDb) }))
@@ -31,6 +34,7 @@ const PAGES = [
 const params = Promise.resolve({ slug: 'copa' })
 
 beforeEach(() => {
+  slugDelEvento = async () => null
   accessDb = { owners: { t1: 'owner' }, members: [{ tournament_id: 't1', user_id: 'admin', role: 'admin' }] }
 })
 
@@ -59,5 +63,21 @@ describe.each(PAGES)('/organizador/[slug]/%s', (_name, Page) => {
     const err = await Page({ params }).catch((e: unknown) => e)
     expect(err).not.toBeInstanceOf(Redirect)
     expect((err as Error).name).toBe('TournamentAccessReadError')
+  })
+})
+
+describe('/organizador/[slug]/jugadores: el evento en que está', () => {
+  it('llega del servidor: el «volver» nace apuntando al panel del evento', async () => {
+    user = { id: 'owner' }
+    slugDelEvento = async () => 'lb-open-2026'
+    const el = (await JugadoresPage({ params })) as { props: { slugDelEventoInicial: string | null } }
+    expect(el.props.slugDelEventoInicial).toBe('lb-open-2026')
+  })
+
+  it('si esa lectura falla, el panel se abre igual (sin evento; el cliente lo resuelve)', async () => {
+    user = { id: 'owner' }
+    slugDelEvento = async () => { throw new Error('timeout') }
+    const el = (await JugadoresPage({ params })) as { props: { slugDelEventoInicial: string | null } }
+    expect(el.props.slugDelEventoInicial).toBeNull()
   })
 })

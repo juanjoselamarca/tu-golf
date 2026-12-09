@@ -4,6 +4,8 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { quitarUnionPendienteDeLaUrl, unionPendienteDeLaUrl } from '@/lib/dos-formatos-cliente'
 import { inscribeElComite } from '@/golf/torneo/dos-formatos'
+import { volverDelPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
+import { useInicioPedidoEnLaUrl } from './hooks/useInicioPedidoEnLaUrl'
 import { leerCampoHandicap } from '@/golf/handicap-index-range'
 import { captureError } from '@/lib/error-tracking'
 import { useToast } from '@/hooks/useToast'
@@ -75,9 +77,11 @@ interface Props {
   tournament:     Tournament & { codigo?: string | null }
   initialPlayers: Player[]
   categories:     Category[]
+  /** El evento en que está, leído en el servidor: el «volver» apunta a su panel desde el primer render. */
+  slugDelEventoInicial?: string | null
 }
 
-export default function JugadoresPanel({ tournament, initialPlayers, categories }: Props) {
+export default function JugadoresPanel({ tournament, initialPlayers, categories, slugDelEventoInicial = null }: Props) {
   const {
     dropdownRef, search, setSearch, results, searching, failed,
     showResults, setShowResults, selectedProfile, setSelectedProfile,
@@ -117,6 +121,11 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   // Torneo del evento con la lista abierta: «Agregar jugador» va en la barra, en todas las pestañas (nunca «Compartir
   // link»: el jugador no se inscribe solo), y el de abajo de Inscritos no se repite.
   const agregaDesdeLaBarra = avisaInscribeElComite && tournamentStatus === 'open'
+  // El del servidor mientras el cliente carga o si su lectura falla sin nada leído; leído, manda el cliente (se pudo
+  // vincular o desvincular desde este panel).
+  const slugDelEventoDelVolver = dosFormatos.cargando
+    ? slugDelEventoInicial
+    : dosFormatos.vinculo?.slug ?? (dosFormatos.errorDeCarga ? slugDelEventoInicial : null)
   const portada = dosFormatos.vinculo?.compartible ? { slug: dosFormatos.vinculo.slug, nombre: dosFormatos.vinculo.nombre } : null
   const compartir = buildTorneoDelOrganizadorShare({ status: tournamentStatus, tournamentName: tournament.name, slug: tournament.slug, portada })
 
@@ -313,6 +322,8 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   const hojaDeInicio = useHojaDeInicio({
     tournament, players, groups, gruposCargados, courseTees: tees.courseTees, teesCargados: tees.cargados, categorias: categories,
   })
+  // «Iniciar» desde el panel del evento: abre esta misma hoja.
+  useInicioPedidoEnLaUrl(hojaDeInicio.abrir, tournamentStatus)
 
   return (
     // Holgura inferior = altura medida de la barra fija de acciones, así no tapa la tabla.
@@ -324,6 +335,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
         status={tournamentStatus}
         compartir={compartir}
         inscribeElComite={avisaInscribeElComite}
+        volver={volverDelPanelDelTorneo(slugDelEventoDelVolver)}
       >
         <PestanasDelPanel vigente={pestana} onCambiar={irA} />
       </EncabezadoDelPanel>

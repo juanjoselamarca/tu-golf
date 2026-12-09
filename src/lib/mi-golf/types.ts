@@ -13,19 +13,6 @@ export type Insight = {
   href?: string
 }
 
-export type StatsForma = {
-  /**
-   * Promedio de las últimas 5 rondas que cuentan del MISMO bucket que mejorScore
-   * (bucketPrincipal): sin scrambles, match play ni parciales, sin mezclar 9 y 18.
-   * `serie` = esos gross en orden cronológico (sparkline).
-   */
-  promedioUltimas5: { promedio: number; hoyos: 18 | 9; serie: number[] } | null
-  /** Mejor ronda del bucket principal (`agregarRondas` + `bucketPrincipal`), rotulada con sus hoyos. */
-  mejorScore: { gross: number; vsPar: number; hoyos: 18 | 9 } | null
-  rondasJugadas: number
-  canchaFavorita: { nombre: string; vecesJugada: number } | null
-}
-
 export type Tournament = {
   id: string
   name: string
@@ -72,21 +59,6 @@ export type HistoricalRound = {
   // Opcionales para no romper fixtures existentes de mejor-del-mes/stats/tendencia.
   scores?: number[] | null
   parPerHole?: number[] | null
-}
-
-export type TaigerLineSource =
-  | 'tendencia_mejora'
-  | 'tendencia_empeora'
-  | 'cerca_nivel'
-  | 'taiger_usado'
-  | 'taiger_listo'
-  | 'fallback'
-
-export type TaigerLine = {
-  source: TaigerLineSource
-  texto: string
-  cta_texto: string
-  cta_href: string
 }
 
 export type ComunidadMensaje = {

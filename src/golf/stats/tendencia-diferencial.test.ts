@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest'
 import { calcularTendencia, sentidoDelDiferencial, textoDeTendencia, type RondaParaTendencia } from './tendencia-diferencial'
-import { getTaigerLine } from '@/lib/mi-golf/taiger-line'
 
 const AHORA = new Date('2026-11-16T12:00:00').getTime()
 const r = (id: string, diasAtras: number, diferencial: number | null): RondaParaTendencia & { id: string } => ({
@@ -46,9 +45,8 @@ describe('calcularTendencia', () => {
     expect(t).toEqual({ direccion: 'up', delta: (14 + 15 + 13) / 3 - (8 + 11 + 12) / 3, dias: 30 })
   })
 
-  it('de punta a punta: diferenciales que bajan → tAIger+ dice "bajó"; que suben → "subió"', () => {
-    const linea = (t: ReturnType<typeof calcularTendencia>) =>
-      getTaigerLine({ tendencia: t, golpesHastaSiguienteNivel: null, nombreSiguienteNivel: null, taigerSessionCount: 0, totalRounds: 20 }).texto
+  it('de punta a punta: diferenciales que bajan → el texto dice "bajó"; que suben → "subió"', () => {
+    const linea = (t: ReturnType<typeof calcularTendencia>) => (t ? textoDeTendencia(t) : null)
     expect(linea(calcularTendencia([r('1', 2, 10), r('2', 10, 11), r('3', 20, 12), r('4', 35, 14), r('5', 40, 15), r('6', 50, 13)], AHORA)))
       .toBe('Tu diferencial promedio bajó 3.0 frente a los 30 días anteriores.')
     expect(linea(calcularTendencia([r('1', 2, 16), r('2', 10, 16), r('3', 20, 16), r('4', 35, 14), r('5', 40, 14), r('6', 50, 14)], AHORA)))
@@ -95,9 +93,4 @@ describe('textoDeTendencia y sentidoDelDiferencial', () => {
     expect(textoDeTendencia({ direccion: 'flat', delta: 0.4, dias: 30 })).toBe('Tu diferencial promedio se mantiene frente a los 30 días anteriores.')
   })
 
-  it('tAIger+ dice exactamente el texto canónico', () => {
-    const t = { direccion: 'up' as const, delta: 3, dias: 30 }
-    const linea = getTaigerLine({ tendencia: t, golpesHastaSiguienteNivel: null, nombreSiguienteNivel: null, taigerSessionCount: 0, totalRounds: 20 })
-    expect(linea.texto).toBe(textoDeTendencia(t))
-  })
 })

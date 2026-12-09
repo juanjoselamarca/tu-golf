@@ -1,0 +1,19 @@
+foto 1-nuevo-opcion-evento http://localhost:3150/organizador/nuevo
+OPCION evento: y= 267 alto viewport 844
+PANEL DEL EVENTO /organizador/evento/sim-despues-phk1-mxgpptv4
+foto 2-panel-del-evento-oscuro http://localhost:3150/organizador/evento/sim-despues-phk1-mxgpptv4
+ESTADOS al crear [ 'Borrador', 'Borrador' ]
+botones abrir inscripciones 2
+ESTADOS tras abrir el 2 [ 'Borrador', 'Armando lista' ]
+VOLVER ← Mis torneos /organizador
+foto 3-panel-del-torneo-volver-al-evento http://localhost:3150/organizador/sim-despues-phk1-ryder-mxgppn1r/jugadores?paso=preparar
+URL tras Iniciar http://localhost:3150/organizador/sim-despues-phk1-padre-hijo-mxgppt6v/jugadores?paso=preparar
+foto 4-iniciar-abre-la-hoja http://localhost:3150/organizador/sim-despues-phk1-padre-hijo-mxgppt6v/jugadores?paso=preparar
+ESTADOS final [ 'Borrador', 'Armando lista' ]
+foto 5-panel-del-evento-final-oscuro http://localhost:3150/organizador/evento/sim-despues-phk1-mxgpptv4
+CARD href /organizador/evento/sim-despues-phk1-mxgpptv4
+foto 6-mis-torneos-evento-oscuro http://localhost:3150/organizador
+foto 7-panel-del-evento-claro
+foto 8-nuevo-opcion-evento-claro
+foto 9-mis-torneos-evento-claro
+EVENTO SIM Despues phk1 ryder sim-despues-phk1-ryder-mxgppn1r

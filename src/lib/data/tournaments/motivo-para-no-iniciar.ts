@@ -224,13 +224,22 @@ const conJugadores = <G extends GrupoParaIniciar>(groups: G[]): G[] => groups.fi
 const nombresDe = (groups: GrupoParaIniciar[]) => listaCorta(groups.map((g) => `"${g.name}"`))
 
 /**
+ * Un match listo para jugarse: exactamente `JUGADORES_POR_MATCH` integrantes (aprobados: pasar antes por
+ * `soloAprobados`). Fuente única de «match completo»: la usan la hoja «Revisar e iniciar» (`motivoGruposDeMatchPlay`) y
+ * el panel del evento (`contarPreparacion`).
+ */
+export function matchCompleto(g: Pick<GrupoParaIniciar, 'players'>): boolean {
+  return g.players.length === JUGADORES_POR_MATCH
+}
+
+/**
  * Match play: cada grupo del torneo es UN match, de exactamente 2 jugadores. Una salida con dos matches son dos grupos
  * (pueden tener el mismo anotador). Antes un grupo de 4 armaba en silencio una tarjeta stroke play
  * (`formatoDeLaTarjetaDelGrupo`) y el torneo se jugaba sin matches (QA LB Open 30-nov, N1).
  */
 export function motivoGruposDeMatchPlay(format: string | null, groups: GrupoParaIniciar[]): string | null {
   if (!isMatchPlayFormat(format)) return null
-  const g = conJugadores(groups).find((x) => x.players.length !== JUGADORES_POR_MATCH)
+  const g = conJugadores(groups).find((x) => !matchCompleto(x))
   if (!g) return null
   return `En match play cada grupo es un match de ${JUGADORES_POR_MATCH} jugadores, y "${g.name}" tiene ${g.players.length}. Arma un grupo por match: los dos matches de una salida pueden tener el mismo anotador.`
 }

@@ -19,3 +19,13 @@ export function esRutaDeScoring(pathname: string | null | undefined): boolean {
  */
 export const PARAM_EDITAR_INDICE = { clave: 'editar', valor: 'indice' } as const
 export const RUTA_EDITAR_INDICE = `/perfil?${PARAM_EDITAR_INDICE.clave}=${PARAM_EDITAR_INDICE.valor}`
+
+/**
+ * Donde el jugador vincula (o reconecta) su cuenta FedeGolf: /perfil abre el formulario de
+ * vínculo. Lo usan «Vincular FedeGolf» y «Reconectar» de Mi Golf.
+ */
+export const PARAM_VINCULAR_FEDEGOLF = { clave: 'fedegolf', valor: 'vincular' } as const
+export const RUTA_VINCULAR_FEDEGOLF = `/perfil?${PARAM_VINCULAR_FEDEGOLF.clave}=${PARAM_VINCULAR_FEDEGOLF.valor}`
+
+/** Anotar una ronda nueva (ronda libre). Lo usan los «Anotar una ronda» de Mi Golf. */
+export const RUTA_NUEVA_RONDA = '/ronda-libre/nueva'

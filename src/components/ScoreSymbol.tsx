@@ -27,7 +27,8 @@ export const GARMIN_COLORS = {
 interface ScoreSymbolProps {
   score: number | null | undefined
   par: number | null | undefined
-  size?: 'sm' | 'md' | 'lg'
+  /** `incrustada`: la Scorecard incrustada de Mi Golf (13 px que caben 9 hoyos a 360 px). */
+  size?: 'sm' | 'md' | 'lg' | 'incrustada'
   /** 'auto' = sigue el tema (tokens CSS); para tarjetas theme-aware como Scorecard.
    *  'light'/'dark' = superficie de un solo modo (brand-locked). */
   theme?: 'dark' | 'light' | 'auto'
@@ -37,6 +38,9 @@ const SIZES = {
   sm: { box: 22, font: 11, border: 1, gap: 3 },
   md: { box: 28, font: 13, border: 1, gap: 3 },
   lg: { box: 34, font: 15, border: 1, gap: 4 },
+  // Letra del md en una caja menor: el doble bogey mide 28 px y entra en la columna de un
+  // hoyo a 360 px (el md, 34 px, la desborda).
+  incrustada: { box: 24, font: 13, border: 1, gap: 2 },
 }
 
 export default function ScoreSymbol({ score, par, size = 'md', theme = 'light' }: ScoreSymbolProps) {

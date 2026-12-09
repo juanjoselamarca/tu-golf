@@ -7,9 +7,11 @@ import { redirect } from 'next/navigation'
 import { PostLoginRedirect } from '@/components/PostLoginRedirect'
 import { MiGolfTabs } from '@/components/mi-golf/MiGolfTabs'
 import { CompetenciaSection } from '@/components/mi-golf/CompetenciaSection'
-import { IdentidadSection } from '@/components/mi-golf/IdentidadSection'
 import { CompetenciaSkeleton } from '@/components/mi-golf/CompetenciaSkeleton'
-import { IdentidadSkeleton } from '@/components/mi-golf/IdentidadSkeleton'
+import { ResumenSection } from '@/components/mi-golf/resumen/ResumenSection'
+import { ResumenSkeleton } from '@/components/mi-golf/resumen/ResumenSkeleton'
+import { RondasSection } from '@/components/mi-golf/rondas/RondasSection'
+import { PARAM_PESTANA, pestanaDeParam } from '@/lib/mi-golf/pestanas'
 import { isNewUser } from '@/lib/data/dashboard'
 import { OnboardingWizard } from './components/OnboardingWizard'
 import { PageTracker } from '@/components/PageTracker'
@@ -21,7 +23,7 @@ export const metadata: Metadata = {
 export const dynamic = 'force-dynamic'
 
 /**
- * Mi Golf. El shell (barra de tabs) pinta apenas resuelve el auth; cada tab es
+ * Mi Golf: Resumen · Rondas · Torneos (`?tab=`). El shell (barra de tabs) pinta apenas resuelve el auth; cada tab es
  * una sección server que streamea independiente dentro de su <Suspense>. Antes
  * la página esperaba 9 queries antes de pintar nada (primera carga MUY lenta).
  * El fetch + derivación de cada tab vive en su Section + la capa de datos
@@ -32,7 +34,7 @@ export const dynamic = 'force-dynamic'
  * pasos para recoger handicap, club habitual, y enviarle a scorear su primera
  * ronda. El check es server-side (2 head-only count queries).
  */
-export default async function DashboardPage() {
+export default async function DashboardPage(props: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const supabase = await createClient()
   const user = await getPageUser(supabase)
   if (!user) redirect('/login')
@@ -57,14 +59,20 @@ export default async function DashboardPage() {
       <PostLoginRedirect />
 
       <MiGolfTabs
-        competencia={
-          <Suspense fallback={<CompetenciaSkeleton />}>
-            <CompetenciaSection userId={user.id} userName={userName} />
+        inicial={pestanaDeParam((await props.searchParams)[PARAM_PESTANA])}
+        resumen={
+          <Suspense fallback={<ResumenSkeleton />}>
+            <ResumenSection />
           </Suspense>
         }
-        identidad={
-          <Suspense fallback={<IdentidadSkeleton />}>
-            <IdentidadSection userId={user.id} userName={userName} />
+        rondas={
+          <Suspense fallback={<ResumenSkeleton />}>
+            <RondasSection />
+          </Suspense>
+        }
+        torneos={
+          <Suspense fallback={<CompetenciaSkeleton />}>
+            <CompetenciaSection userId={user.id} userName={userName} />
           </Suspense>
         }
       />

@@ -10,8 +10,7 @@ import type { Nivel } from '@/lib/mi-golf/types'
  * tiene halo radial sutil; futuros son open rings; pasados son filled.
  * Subtítulo editorial muestra los golpes hasta el siguiente nivel.
  *
- * Diseño premium 2026-04-27 — reemplaza el LevelsBar de IdentidadTab
- * (que tenía glow neón + heights inconsistentes). Usar este en /perfil.
+ * Diseño premium 2026-04-27 (sin glow neón y con alturas parejas). Usar este en /perfil.
  */
 
 // Paleta por tokens de tema — la carta sigue el modo claro/oscuro como el resto

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
-import { EventoCard } from './TarjetasMisTorneos'
+import { EventoCard, TournamentCard } from './TarjetasMisTorneos'
 import type { TorneoDelOrganizador } from '@/lib/data/tournaments/lista-organizador'
 
 const base: TorneoDelOrganizador = {
@@ -13,21 +13,28 @@ const ph: TorneoDelOrganizador = { ...base, id: 'p', name: 'LB Open 2026 Padre-H
 const evento = { id: 'e1', slug: 'lb-open-abc', nombre: 'LB Open 2026', torneo_primero: 'r', torneo_segundo: 'p' }
 
 describe('EventoCard (Mis Torneos)', () => {
-  it('muestra el evento con sus dos torneos, cada uno a su panel, en el orden recibido y sin repetir el nombre del evento', () => {
+  it('es UNA tarjeta que lleva al panel del evento, con sus dos torneos en el orden recibido y sin repetir el nombre del evento', () => {
     render(<EventoCard evento={evento} torneos={[ryder, ph]} />)
     const card = screen.getByTestId('mis-torneos-evento')
+    expect(card.tagName).toBe('A')
+    expect(card.getAttribute('href')).toBe('/organizador/evento/lb-open-abc')
+    // Un solo destino: adentro no hay otros links (un link dentro de otro no es HTML válido).
+    expect(card.querySelectorAll('a')).toHaveLength(0)
     expect(within(card).getByRole('heading', { name: 'LB Open 2026' })).toBeTruthy()
     expect(within(card).getByText('Evento · 2 torneos')).toBeTruthy()
-    const paneles = within(card).getAllByRole('listitem').map(li => within(li).getByRole('link'))
-    expect(paneles.map(a => a.getAttribute('href'))).toEqual(['/organizador/lb-ryder/jugadores', '/organizador/lb-ph/jugadores'])
-    expect(within(paneles[0]).getByText('Ryder')).toBeTruthy()
-    expect(within(paneles[1]).getByText('Padre-Hijo')).toBeTruthy()
-    expect(within(paneles[1]).getByText('1 jugador')).toBeTruthy()
+    const filas = within(card).getAllByRole('listitem')
+    expect(within(filas[0]).getByText('Ryder')).toBeTruthy()
+    expect(within(filas[1]).getByText('Padre-Hijo')).toBeTruthy()
+    expect(within(filas[1]).getByText('1 jugador')).toBeTruthy()
   })
 
-  it('la portada del evento va con ?portada=1 (el organizador la ve aunque anote)', () => {
-    render(<EventoCard evento={evento} torneos={[ryder, ph]} />)
-    expect(screen.getByRole('link', { name: 'Ver portada del evento' }).getAttribute('href')).toBe('/evento/lb-open-abc?portada=1')
+  it('dentro del evento inscribe el comité: «Armando lista», como en el panel del evento; suelto, «Inscripciones abiertas»', () => {
+    const abierto = { ...ryder, date_start: '2099-01-01' }
+    render(<EventoCard evento={evento} torneos={[abierto]} />)
+    expect(within(screen.getByTestId('mis-torneos-evento')).getByText('Armando lista')).toBeTruthy()
+    expect(screen.queryByText('Inscripciones abiertas')).toBeNull()
+    render(<TournamentCard tournament={abierto} />)
+    expect(screen.getByText('Inscripciones abiertas')).toBeTruthy()
   })
 
   it('con un solo torneo en la lista, lo dice en singular', () => {

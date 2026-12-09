@@ -37,14 +37,16 @@ interface Props {
   initialFedegolfStatus: FedegolfStatus
   /** Llegó desde el CTA "Agrega tu índice" (`RUTA_EDITAR_INDICE`): abre la edición en el campo del índice. */
   abrirEdicionIndice?: boolean
+  /** Abre el formulario de vínculo FedeGolf al llegar (`RUTA_VINCULAR_FEDEGOLF`). */
+  abrirVincularFedegolf?: boolean
 }
 
-export function PerfilView({ initialProfile, userEmail, tourneysPlayed, cpiData, initialFedegolfStatus, abrirEdicionIndice = false }: Props) {
+export function PerfilView({ initialProfile, userEmail, tourneysPlayed, cpiData, initialFedegolfStatus, abrirEdicionIndice = false, abrirVincularFedegolf = false }: Props) {
   const [profile, setProfile] = useState<Profile>(initialProfile)
   const [breakdownOpen, setBreakdownOpen] = useState(false)
   const [oficialOpen, setOficialOpen] = useState(false)
   const [fedegolfStatus, setFedegolfStatus] = useState<FedegolfStatus>(initialFedegolfStatus)
-  const [vincularOpen, setVincularOpen] = useState(false)
+  const [vincularOpen, setVincularOpen] = useState(abrirVincularFedegolf)
   const edit = useProfileEdit(profile, setProfile)
   const fedegolf = useFedegolfRefresh(profile, setProfile, (sinIndice) =>
     setFedegolfStatus((s) => ({
