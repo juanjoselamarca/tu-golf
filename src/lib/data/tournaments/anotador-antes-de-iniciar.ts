@@ -3,7 +3,7 @@
 // inscritos y los grupos. Después del inicio el anotador se cambia en la tarjeta (`cambiarAnotadorDeGrupo`).
 
 import { inscritoAprobado } from '@/golf/tournament-status'
-import { agruparPorSalida, cuentaQueNoJuega, mismaSalida } from '@/golf/torneo/salidas'
+import { agruparPorSalida, cuentaQueNoJuega, mismaSalida, puedeAnotarElGrupo, type JugadorSinCuenta } from '@/golf/torneo/salidas'
 import { cuentasPorSalida } from './tarjetas-de-grupo'
 
 /** Cómo se nombra el organizador cuando anota él y no juega en la salida. */
@@ -47,6 +47,22 @@ interface InscritoDelPanel {
 /** Inscrito aprobado → su cuenta (null sin cuenta): el `cuentaDe` de `puedeAnotarElGrupo` / `cuentaQueNoJuega`. */
 export function cuentasDeLosAprobados(inscritos: ReadonlyArray<InscritoDelPanel>): Map<string, string | null> {
   return new Map(inscritos.filter((p) => inscritoAprobado(p.status)).map((p) => [p.id, p.user_id ?? null]))
+}
+
+/**
+ * Los inscritos aprobados SIN cuenta (nombre escrito a mano) con su grupo (null = sin grupo todavía): el buscador de
+ * anotador los compara por nombre con la cuenta encontrada (`homonimoDeOtraSalida`).
+ */
+export function jugadoresSinCuenta<G extends Pick<GrupoDelPanel, 'players'>>(
+  grupos: ReadonlyArray<G>,
+  inscritos: ReadonlyArray<InscritoDelPanel & { player_name?: string | null }>,
+): JugadorSinCuenta<G>[] {
+  return inscritos.flatMap((p) => {
+    if (!inscritoAprobado(p.status) || p.user_id) return []
+    const grupo = grupos.find((g) => g.players.some((gp) => gp.player_id === p.id)) ?? null
+    const nombre = p.player_name?.trim() || grupo?.players.find((gp) => gp.player_id === p.id)?.playerName?.trim() || ''
+    return nombre ? [{ nombre, grupo }] : []
+  })
 }
 
 /**
@@ -144,22 +160,22 @@ export interface AjusteDeAnotador {
 
 /**
  * Las salidas que, tras un cambio de hora a mano, quedaron con anotadores distintos entre sus grupos o con uno que ya
- * no juega en ella (`candidatos`, los mismos que ofrece el selector; o una cuenta que no juega el torneo,
- * `cuentaQueNoJuega`, que sirve en cualquier salida). A cada una le toca UN anotador: el primero válido
+ * no juega en ella. Válido = `puedeAnotarElGrupo` (la regla del inicio y del selector: un jugador de la salida, el
+ * organizador o una cuenta que no juega el torneo). A cada una le toca UN anotador: el primero válido
  * de sus grupos, en orden; si ninguno sirve, ninguno (y se avisa que hay que elegir). Las salidas parejas no se tocan.
  * Solo los grupos con jugadores, como el inicio.
  */
 export function ajustesDeAnotadorPorSalida(
   grupos: ReadonlyArray<Pick<GrupoDelPanel, 'id' | 'name' | 'tee_time' | 'anotador_user_id' | 'players'>>,
-  candidatos: ReadonlyMap<string, ReadonlyArray<CandidatoAAnotar>>,
-  /** `cuentasDeLosAprobados`: para reconocer al anotador que no juega (vale en cualquier salida). */
+  /** `cuentasDeLosAprobados`: quién juega en cada salida y quién no juega el torneo (vale en cualquier salida). */
   cuentaDe: ReadonlyMap<string, string | null>,
+  organizerId: string | null | undefined,
 ): AjusteDeAnotador[] {
   const salidas = salidasConJugadores(grupos)
   const ajustes: AjusteDeAnotador[] = []
   for (const s of salidas) {
-    const valido = (u: string | null | undefined) =>
-      u != null && ((candidatos.get(s[0].id) ?? []).some((c) => c.userId === u) || cuentaQueNoJuega(cuentaDe, u))
+    const valido = (u: string | null | undefined): u is string =>
+      u != null && puedeAnotarElGrupo(s[0], grupos, cuentaDe, u, organizerId)
     const queda = s.find((g) => valido(g.anotador_user_id))?.anotador_user_id ?? null
     if (s.every((g) => (g.anotador_user_id ?? null) === queda)) continue
     ajustes.push({ grupos: s.map((g) => g.id), nombres: s.map((g) => g.name), userId: queda })

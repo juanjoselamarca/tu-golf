@@ -29,7 +29,7 @@ interface Props {
   /** Elegir a otra cuenta con el buscador (`COPY_OTRO_USUARIO`). Sin él, no se ofrece. */
   onElegirOtro?: (grupoId: string, perfil: { id: string; name: string }) => void
   /** Por qué una cuenta encontrada no puede anotar esta salida (null = puede). */
-  motivoParaNoElegir?: (grupoId: string, userId: string) => string | null
+  motivoParaNoElegir?: (grupoId: string, perfil: { id: string; name: string | null }) => string | null
 }
 
 /** El valor del select que abre el buscador: no es una cuenta. */
@@ -103,7 +103,7 @@ export function AnotadorDelGrupoCampo({
     {buscando && onElegirOtro && (
       <BuscadorDeAnotador
         grupo={otros.length > 0 ? 'la salida' : nombre}
-        motivoParaNoElegir={(userId) => motivoParaNoElegir?.(grupoId, userId) ?? null}
+        motivoParaNoElegir={(perfil) => motivoParaNoElegir?.(grupoId, perfil) ?? null}
         onElegir={(perfil) => { setBuscando(false); onElegirOtro(grupoId, perfil) }}
         onCancelar={() => setBuscando(false)}
       />

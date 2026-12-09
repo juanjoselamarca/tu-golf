@@ -45,7 +45,7 @@ export interface GrupoParaIniciar {
   handicap_comite?: number | null
   /** `tournament_groups.anotador_user_id`: quién anota la tarjeta del grupo. */
   anotador_user_id?: string | null
-  /** `tournament_groups.tee_time`: su salida (`mismaSalida`). `undefined` = no leído: no se exige que el anotador salga con el grupo. */
+  /** `tournament_groups.tee_time`: su salida (`mismaSalida`). Sin hora (null o no leída), la salida es el propio grupo. */
   tee_time?: string | null
 }
 
@@ -337,7 +337,7 @@ export function motivoAnotadores(
   }
   const cuentaDe = new Map(approvedPlayers.map((p) => [p.id, p.user_id ?? null]))
   const deOtraSalida = grupos.filter(
-    (g) => g.tee_time !== undefined && !puedeAnotarElGrupo(g, grupos, cuentaDe, g.anotador_user_id as string, organizerId),
+    (g) => !puedeAnotarElGrupo(g, grupos, cuentaDe, g.anotador_user_id as string, organizerId),
   )
   if (deOtraSalida.length > 0) {
     return `El anotador de ${nombresDe(deOtraSalida)} no sale con ese grupo. Elige a alguien de su salida.`

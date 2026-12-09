@@ -4,11 +4,11 @@ import { useToast } from '@/hooks/useToast'
 import { captureError } from '@/lib/error-tracking'
 import { listGroups, setGroupsAnotador } from '@/lib/data/tournaments/groups'
 import {
-  ajustesDeAnotadorPorSalida, anotadorQueNoJuega, candidatosAAnotar, cuentasDeLosAprobados, gruposQueTomanElAnotador, nombresPorCuenta,
+  ajustesDeAnotadorPorSalida, anotadorQueNoJuega, candidatosAAnotar, cuentasDeLosAprobados, gruposQueTomanElAnotador, jugadoresSinCuenta, nombresPorCuenta,
   salidaDelAnotador, type CandidatoAAnotar,
 } from '@/lib/data/tournaments/anotador-antes-de-iniciar'
 import { unirNombres } from '@/golf/ronda-libre/juego-en-vivo'
-import { salidaSinCuentas } from '@/golf/torneo/salidas'
+import { motivoParaNoAnotarElGrupo, salidaSinCuentas } from '@/golf/torneo/salidas'
 import { grupoDelPanel } from './useGroups'
 import type { Player, TournamentGroup } from '../types'
 
@@ -50,12 +50,11 @@ export interface AnotadorDeGrupos {
   noJuega: (userId: string | null | undefined) => boolean
   /** Elegir a una cuenta encontrada con el buscador («Otro usuario de Golfers+…»). */
   elegirOtro: (grupoId: string, perfil: { id: string; name: string }) => Promise<void>
-  /** Por qué esa cuenta no puede anotar la salida del grupo (null = puede): un jugador de otra salida. */
-  motivoParaNoElegir: (grupoId: string, userId: string) => string | null
+  /** Por qué esa cuenta no puede anotar la salida del grupo (null = puede): `motivoParaNoAnotarElGrupo`. */
+  motivoParaNoElegir: (grupoId: string, perfil: { id: string; name: string | null }) => string | null
 }
 
-/** Un jugador del torneo encontrado con el buscador que sale en otro grupo: el inicio no lo dejaría anotar esta salida. */
-export const COPY_JUEGA_EN_OTRA_SALIDA = 'Juega en otra salida'
+export { COPY_JUEGA_EN_OTRA_SALIDA } from '@/golf/torneo/salidas'
 
 /** Elegir quién anota cada grupo en el paso Grupos, antes de iniciar. null = ya no se elige acá. */
 export function useAnotadorDeGrupos({ tournamentId, slug, groups, players, organizerId, activo, porSalida, fetchGroups }: Args): AnotadorDeGrupos | null {
@@ -114,17 +113,18 @@ export function useAnotadorDeGrupos({ tournamentId, slug, groups, players, organ
     setNombresDeFuera((prev) => new Map(prev).set(perfil.id, perfil.name))
     return elegir(grupoId, perfil.id)
   }
-  const motivoParaNoElegir = (grupoId: string, userId: string) =>
-    userId === organizerId || noJuega(userId) || (candidatos.get(grupoId) ?? []).some((c) => c.userId === userId)
-      ? null
-      : COPY_JUEGA_EN_OTRA_SALIDA
+  const motivoParaNoElegir = (grupoId: string, perfil: { id: string; name: string | null }) => {
+    const grupo = groups.find((g) => g.id === grupoId)
+    if (!grupo) return null
+    return motivoParaNoAnotarElGrupo(grupo, groups, cuentasDeLosAprobados(players), perfil, organizerId, jugadoresSinCuenta(groups, players), (g) => g.name)
+  }
 
   const emparejarSalidas = async () => {
     if (!activo || !porSalida) return
     try {
       // Se lee de la base: la hora recién guardada todavía no está en `groups`.
       const frescos = (await listGroups(createClient(), tournamentId)).map((g) => grupoDelPanel(g, players))
-      const ajustes = ajustesDeAnotadorPorSalida(frescos, candidatosAAnotar(frescos, players, organizerId), cuentasDeLosAprobados(players))
+      const ajustes = ajustesDeAnotadorPorSalida(frescos, cuentasDeLosAprobados(players), organizerId)
       if (ajustes.length === 0) return
       const nombresFrescos = new Map([...nombresDeFuera, ...nombresPorCuenta(frescos, players, organizerId)])
       for (const a of ajustes) await setGroupsAnotador(createClient(), a.grupos, a.userId)

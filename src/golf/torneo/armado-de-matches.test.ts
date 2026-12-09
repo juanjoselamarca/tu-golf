@@ -118,7 +118,7 @@ describe('anotadoresPorSalida (uno por salida)', () => {
       g('m1', T1, [{ lado: 'A', userId: null }, { lado: 'B', userId: 'ub1' }]),
       g('m2', T1, [{ lado: 'A', userId: 'ua2' }, { lado: 'B', userId: 'ub2' }]),
       g('m3', T2, [{ lado: 'B', userId: 'ub3' }, { lado: 'A', userId: 'ua3' }]),
-    ])
+    ], undefined, new Map())
     expect(r).toEqual([
       { grupos: ['m1', 'm2'], nombres: ['m1', 'm2'], userId: 'ub1', yaTiene: false },
       { grupos: ['m3'], nombres: ['m3'], userId: 'ua3', yaTiene: false },
@@ -130,7 +130,7 @@ describe('anotadoresPorSalida (uno por salida)', () => {
       g('m1', T1, [{ lado: 'A', userId: null }]),
       g('m2', T1, [{ lado: 'A', userId: 'u2' }]),
       g('m3', T2, [{ lado: 'A', userId: null }, { lado: 'B', userId: null }]),
-    ])
+    ], undefined, new Map())
     expect(r.map((s) => s.userId)).toEqual(['u2', null])
   })
 
@@ -141,12 +141,12 @@ describe('anotadoresPorSalida (uno por salida)', () => {
       g('m3', T2, [{ lado: 'A', userId: 'u3' }], 'org'),
       g('m4', T2, [{ lado: 'A', userId: 'u4' }], 'org'),
       g('m5', null, [{ lado: 'A', userId: 'u5' }], 'u-que-se-fue'),
-    ], 'org')
+    ], 'org', new Map([['p-otro', 'u-que-se-fue']]))
     expect(r.map((s) => [s.userId, s.yaTiene])).toEqual([['u2', false], ['org', true], ['u5', false]])
   })
 
   it('grupos sin hora son cada uno su salida; los vacíos no cuentan', () => {
-    const r = anotadoresPorSalida([g('a', null, [{ lado: null, userId: 'ua' }]), g('b', null, [{ lado: null, userId: 'ub' }]), g('c', T1, [])])
+    const r = anotadoresPorSalida([g('a', null, [{ lado: null, userId: 'ua' }]), g('b', null, [{ lado: null, userId: 'ub' }]), g('c', T1, [])], undefined, new Map())
     expect(r.map((s) => s.grupos)).toEqual([['a'], ['b']])
   })
 })

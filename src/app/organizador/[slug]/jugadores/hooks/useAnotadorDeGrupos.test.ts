@@ -58,9 +58,9 @@ describe('useAnotadorDeGrupos', () => {
     expect(h.result.current!.nombres.get('u-padre')).toBe('Rodrigo Ossandón')
     expect(h.result.current!.noJuega('u-padre')).toBe(true)
     expect(h.result.current!.noJuega('u-a')).toBe(false)
-    expect(h.result.current!.motivoParaNoElegir('1', 'u-padre')).toBeNull()
-    expect(h.result.current!.motivoParaNoElegir('1', 'u-a')).toBeNull()
-    expect(h.result.current!.motivoParaNoElegir('1', 'org')).toBeNull()
+    expect(h.result.current!.motivoParaNoElegir('1', { id: 'u-padre', name: 'Rodrigo Ossandón' })).toBeNull()
+    expect(h.result.current!.motivoParaNoElegir('1', { id: 'u-a', name: 'J a' })).toBeNull()
+    expect(h.result.current!.motivoParaNoElegir('1', { id: 'org', name: 'Org' })).toBeNull()
   })
 
   it('un selector por salida: los dos matches de las 8:00 apuntan al primero', () => {
@@ -124,5 +124,21 @@ describe('useAnotadorDeGrupos', () => {
     const h = montar(true, false)
     await act(async () => { await h.result.current!.elegirSalida('1', 'org') })
     expect(setGroupsAnotador).toHaveBeenCalledWith(expect.anything(), ['1', '2'], 'org')
+  })
+})
+
+describe('useAnotadorDeGrupos · buscador (salidas distintas e inscrito sin cuenta)', () => {
+  const H810 = '2026-12-10T11:10:00.000Z'
+  const conMano = [
+    ...['a', 'b', 'c'].map((id) => ({ id, user_id: `u-${id}`, status: 'approved' })),
+    { id: 'm', user_id: null, player_name: 'José Pérez', status: 'approved' },
+  ] as never
+  const grupos = [grupo('1', ['a', 'b']), { ...grupo('2', ['c', 'm']), tee_time: H810 }]
+
+  it('un jugador de otra salida y la cuenta homónima de un inscrito sin cuenta de otra salida no se pueden elegir', () => {
+    const h = renderHook(() => useAnotadorDeGrupos({ tournamentId: 't1', slug: 'copa', groups: grupos, players: conMano, organizerId: 'org', activo: true, porSalida: true, fetchGroups }))
+    expect(h.result.current!.motivoParaNoElegir('1', { id: 'u-c', name: 'J c' })).toBe('Juega en otra salida')
+    expect(h.result.current!.motivoParaNoElegir('1', { id: 'u-jose', name: 'jose perez' })).toBe('¿Es José Pérez? Juega en Match 2')
+    expect(h.result.current!.motivoParaNoElegir('2', { id: 'u-jose', name: 'José Pérez' })).toBeNull()
   })
 })

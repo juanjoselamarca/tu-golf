@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  ajustesDeAnotadorPorSalida, anotadorQueNoJuega, candidatosAAnotar, cuentasDeLosAprobados, gruposQueTomanElAnotador, nombresPorCuenta, salidaDelAnotador, COPY_ANOTA_EL_ORGANIZADOR,
+  ajustesDeAnotadorPorSalida, anotadorQueNoJuega, candidatosAAnotar, cuentasDeLosAprobados, gruposQueTomanElAnotador, jugadoresSinCuenta, nombresPorCuenta, salidaDelAnotador, COPY_ANOTA_EL_ORGANIZADOR,
 } from './anotador-antes-de-iniciar'
 import { motivoAnotadores } from './motivo-para-no-iniciar'
 
@@ -87,9 +87,12 @@ describe('el anotador elegido que después deja de salir con el grupo', () => {
     expect(motivoAnotadores(inscritos, gs.map((g) => ({ ...g, anotador_user_id: 'org' })), 'org')).toBeNull()
   })
 
-  it('una lectura sin la hora (campo ausente) no inventa el bloqueo', () => {
+  it('sin la hora (campo ausente) la salida es el propio grupo: un jugador solo anota el suyo', () => {
     const gs = elegidos().map(({ tee_time: _t, ...g }) => ({ ...g, anotador_user_id: 'u-a' }))
-    expect(motivoAnotadores(inscritos, gs, 'org')).toBeNull()
+    expect(motivoAnotadores(inscritos, gs, 'org')).toBe('El anotador de "Match 2", "Match 3" no sale con ese grupo. Elige a alguien de su salida.')
+    // El organizador y una cuenta que no juega siguen sirviendo sin hora.
+    expect(motivoAnotadores(inscritos, gs.map((g) => ({ ...g, anotador_user_id: 'org' })), 'org')).toBeNull()
+    expect(motivoAnotadores(inscritos, gs.map((g) => ({ ...g, anotador_user_id: 'u-padre' })), 'org')).toBeNull()
   })
 })
 
@@ -132,26 +135,25 @@ describe('salidaDelAnotador (un selector por salida)', () => {
 })
 
 describe('ajustesDeAnotadorPorSalida (cambio de hora a mano)', () => {
-  const cand = (gs: ReturnType<typeof grupo>[]) => candidatosAAnotar(gs, inscritos, 'org')
   it('salida pareja (o todas sin anotador): nada que ajustar', () => {
     const gs = [grupo('1', H8, ['a', 'b'], 'u-a'), grupo('2', H8, ['c', 'd'], 'u-a'), grupo('3', H810, ['e', 'f'])]
-    expect(ajustesDeAnotadorPorSalida(gs, cand(gs), cuentasDeLosAprobados(inscritos))).toEqual([])
+    expect(ajustesDeAnotadorPorSalida(gs, cuentasDeLosAprobados(inscritos), 'org')).toEqual([])
   })
   it('un match llega a una salida con otro anotador: queda el primero válido para los dos', () => {
     const gs = [grupo('1', H8, ['a', 'b'], 'u-a'), grupo('3', H8, ['e', 'f'], 'u-e')]
-    expect(ajustesDeAnotadorPorSalida(gs, cand(gs), cuentasDeLosAprobados(inscritos))).toEqual([{ grupos: ['1', '3'], nombres: ['Match 1', 'Match 3'], userId: 'u-a' }])
+    expect(ajustesDeAnotadorPorSalida(gs, cuentasDeLosAprobados(inscritos), 'org')).toEqual([{ grupos: ['1', '3'], nombres: ['Match 1', 'Match 3'], userId: 'u-a' }])
   })
   it('el match que se fue se llevó al anotador: la salida que queda lo pierde y hay que elegir; el que se fue lo conserva', () => {
     const gs = [grupo('1', H8, ['a', 'b'], 'u-e'), grupo('2', H8, ['c', 'd'], 'u-e'), grupo('3', H810, ['e', 'f'], 'u-e')]
-    expect(ajustesDeAnotadorPorSalida(gs, cand(gs), cuentasDeLosAprobados(inscritos))).toEqual([{ grupos: ['1', '2'], nombres: ['Match 1', 'Match 2'], userId: null }])
+    expect(ajustesDeAnotadorPorSalida(gs, cuentasDeLosAprobados(inscritos), 'org')).toEqual([{ grupos: ['1', '2'], nombres: ['Match 1', 'Match 2'], userId: null }])
   })
   it('el organizador sirve en cualquier salida y se extiende al que llega sin anotador', () => {
     const gs = [grupo('1', H8, ['a', 'b'], 'org'), grupo('3', H8, ['e', 'f'])]
-    expect(ajustesDeAnotadorPorSalida(gs, cand(gs), cuentasDeLosAprobados(inscritos))).toEqual([{ grupos: ['1', '3'], nombres: ['Match 1', 'Match 3'], userId: 'org' }])
+    expect(ajustesDeAnotadorPorSalida(gs, cuentasDeLosAprobados(inscritos), 'org')).toEqual([{ grupos: ['1', '3'], nombres: ['Match 1', 'Match 3'], userId: 'org' }])
   })
   it('una cuenta que no juega (elegida con el buscador) sirve en cualquier salida y se extiende al que llega', () => {
     const gs = [grupo('1', H8, ['a', 'b'], 'u-padre'), grupo('3', H8, ['e', 'f'])]
-    expect(ajustesDeAnotadorPorSalida(gs, cand(gs), cuentasDeLosAprobados(inscritos))).toEqual([{ grupos: ['1', '3'], nombres: ['Match 1', 'Match 3'], userId: 'u-padre' }])
+    expect(ajustesDeAnotadorPorSalida(gs, cuentasDeLosAprobados(inscritos), 'org')).toEqual([{ grupos: ['1', '3'], nombres: ['Match 1', 'Match 3'], userId: 'u-padre' }])
   })
 })
 
@@ -161,5 +163,13 @@ describe('anotadorQueNoJuega', () => {
     expect(anotadorQueNoJuega(inscritos, 'org', 'u-a')).toBe(false)
     expect(anotadorQueNoJuega(inscritos, 'org', 'org')).toBe(false)
     expect(anotadorQueNoJuega(inscritos, 'org', null)).toBe(false)
+  })
+})
+
+describe('jugadoresSinCuenta', () => {
+  it('los aprobados sin cuenta con su grupo (o sin grupo); los con cuenta y los pendientes no', () => {
+    const gs = grupos()
+    const r = jugadoresSinCuenta(gs, [jugador('a', false), jugador('z', false), jugador('b'), jugador('c', false, 'pending')])
+    expect(r).toEqual([{ nombre: 'a', grupo: gs[0] }, { nombre: 'z', grupo: null }])
   })
 })

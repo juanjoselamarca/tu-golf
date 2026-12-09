@@ -26,7 +26,7 @@ describe('AnotadorDelGrupoCampo', () => {
       { id: 'u-d', name: 'Rodrigo Díaz', email: 'd@x.cl', indice: null },
     ]
     const onElegirOtro = vi.fn()
-    const p = props({ onElegirOtro, motivoParaNoElegir: (_g: string, u: string) => (u === 'u-d' ? 'Juega en otra salida' : null) })
+    const p = props({ onElegirOtro, motivoParaNoElegir: (_g: string, p: { id: string }) => (p.id === 'u-d' ? 'Juega en otra salida' : null) })
     render(<AnotadorDelGrupoCampo {...p} />)
     expect([...select().options].map((o) => o.text).at(-1)).toBe(COPY_OTRO_USUARIO)
     fireEvent.change(select(), { target: { value: '__otro__' } })

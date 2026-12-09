@@ -155,8 +155,12 @@ describe('motivoAnotadores — todo o nada; organizador o aprobado con cuenta', 
   })
 
   it('el anotador de una salida anota los dos matches: el mismo usuario en dos grupos es válido', () => {
-    const grupos = [grupo('M1', ['a', 'b'], { anotador_user_id: 'u-a' }), grupo('M2', ['c', 'invitado'], { anotador_user_id: 'u-a' })]
+    const T = '2026-12-12T11:00:00.000Z'
+    const grupos = [grupo('M1', ['a', 'b'], { anotador_user_id: 'u-a', tee_time: T }), grupo('M2', ['c', 'invitado'], { anotador_user_id: 'u-a', tee_time: T })]
     expect(motivoAnotadores(aprobados, grupos, 'org')).toBeNull()
+    // Sin hora cada grupo es su propia salida: el jugador de M1 no anota M2.
+    const sinHora = grupos.map(({ tee_time: _t, ...g }) => g)
+    expect(motivoAnotadores(aprobados, sinHora, 'org')).toBe('El anotador de "M2" no sale con ese grupo. Elige a alguien de su salida.')
   })
 
   it('el organizador puede anotar', () => {

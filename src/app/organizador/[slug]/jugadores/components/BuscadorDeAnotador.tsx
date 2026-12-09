@@ -13,8 +13,9 @@ const detalle: CSSProperties = { display: 'block', fontSize: '13px', color: 'var
 
 interface Props {
   grupo: string
-  /** null = se puede elegir; un texto = por qué no (p. ej. juega en otra salida). */
-  motivoParaNoElegir: (userId: string) => string | null
+  /** null = se puede elegir; un texto = por qué no (`motivoParaNoAnotarElGrupo`: juega en otra salida, o se llama igual
+   *  que un inscrito sin cuenta de otra salida). */
+  motivoParaNoElegir: (perfil: Pick<Profile, 'id' | 'name'>) => string | null
   onElegir: (perfil: Pick<Profile, 'id' | 'name'>) => void
   onCancelar: () => void
 }
@@ -55,7 +56,7 @@ export function BuscadorDeAnotador({ grupo, motivoParaNoElegir, onElegir, onCanc
       {visibles.length > 0 && (
         <ul aria-label="Resultados" style={{ listStyle: 'none', margin: '8px 0 0', padding: 0 }}>
           {visibles.map((p) => {
-            const motivo = motivoParaNoElegir(p.id)
+            const motivo = motivoParaNoElegir({ id: p.id, name: p.name })
             return (
               <li key={p.id} style={fila}>
                 <span style={nombre}>
