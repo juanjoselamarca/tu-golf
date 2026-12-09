@@ -286,6 +286,7 @@ export type EnJuegoVM =
       anotaSuFila: boolean
     }
   | {
+      /** `id`: el del torneo, o el de su tarjeta de grupo cuando la elegida fue la tarjeta (solo sirve de clave). */
       estado: 'ok'; tipo: 'torneo'; id: string; slug: string; nombre: string
       /**
        * Código de la tarjeta de grupo de este torneo que el usuario anota (una ronda en juego con `anoto` y ese torneo);
@@ -293,7 +294,23 @@ export type EnJuegoVM =
        * se llega a anotar).
        */
       tarjetaQueAnoto: string | null
+      /**
+       * Código de la tarjeta de grupo SIN anotador único (`admin_mode` false) en la que el usuario anota su propia fila
+       * desde `/score` (`anotaSuFilaDesdeScore`); null = no hay. Pesa menos que `tarjetaQueAnoto`.
+       */
+      tarjetaDeSuFila: string | null
     }
+
+type FilaDeTarjeta = { anoto: boolean; anotaSuFila: boolean; codigo: string; torneo?: { slug: string } | null }
+
+/** Las tarjetas en juego de ese torneo donde el usuario anota (una sola regla para las dos ramas de la franja). */
+function tarjetasDelTorneo(rondas: readonly FilaDeTarjeta[], slug: string): { tarjetaQueAnoto: string | null; tarjetaDeSuFila: string | null } {
+  const delTorneo = rondas.filter((r) => r.torneo?.slug === slug)
+  return {
+    tarjetaQueAnoto: delTorneo.find((r) => r.anoto)?.codigo ?? null,
+    tarjetaDeSuFila: delTorneo.find((r) => !r.anoto && r.anotaSuFila)?.codigo ?? null,
+  }
+}
 
 /**
  * La franja «en juego · Ir» (Resumen y Rondas). Lo que sí se leyó se ofrece; si no hay
@@ -309,8 +326,7 @@ function enJuegoVM(datos: DatosMiGolf, ahora: Date): EnJuegoVM {
   const elegido = elegirEnJuego(candidatos, ahora)
   if (!elegido) return datos.rondasEnJuego.ok && datos.torneosQueJuego.ok ? { estado: 'nada' } : ERROR
   if (elegido.tipo === 'torneo') {
-    const suya = rondas.find((r) => r.anoto && r.torneo?.slug === elegido.slug) ?? null
-    return { estado: 'ok', tipo: 'torneo', id: elegido.id, slug: elegido.slug, nombre: elegido.nombre, tarjetaQueAnoto: suya?.codigo ?? null }
+    return { estado: 'ok', tipo: 'torneo', id: elegido.id, slug: elegido.slug, nombre: elegido.nombre, ...tarjetasDelTorneo(rondas, elegido.slug) }
   }
   const fila = rondas.find((r) => r.id === elegido.id)
   // La tarjeta de un grupo de torneo (`materializeGroupScorecard` pone a cada inscrito en ella) es el torneo: su nombre
@@ -318,7 +334,7 @@ function enJuegoVM(datos: DatosMiGolf, ahora: Date): EnJuegoVM {
   if (fila?.torneo) {
     return {
       estado: 'ok', tipo: 'torneo', id: elegido.id, slug: fila.torneo.slug, nombre: fila.torneo.nombre,
-      tarjetaQueAnoto: fila.anoto ? fila.codigo : null,
+      ...tarjetasDelTorneo(rondas, fila.torneo.slug),
     }
   }
   return {

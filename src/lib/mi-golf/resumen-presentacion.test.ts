@@ -19,12 +19,14 @@ describe('franja en juego', () => {
     const torneo = { estado: 'ok', tipo: 'torneo', id: 't', slug: 'lb-open', nombre: 'LB Open', tarjetaQueAnoto: null } as const
     expect(rutaDeEnJuego(torneo)).toBe('/torneo/lb-open/en-vivo')
     expect(rutaDeEnJuego({ ...torneo, tarjetaQueAnoto: 'QW34' })).toBe('/ronda-libre/QW34/score-grupo')
+    expect(rutaDeEnJuego({ ...torneo, tarjetaDeSuFila: 'AB12' })).toBe('/ronda-libre/AB12/score')
+    expect(rutaDeEnJuego({ ...torneo, tarjetaQueAnoto: 'QW34', tarjetaDeSuFila: 'AB12' })).toBe('/ronda-libre/QW34/score-grupo')
   })
 
   it('dice el formato, el club oficial y los hoyos', () => {
     expect(textosDeEnJuego(ronda)).toEqual({ titulo: 'Scramble en juego', detalle: 'C.G. Los Leones, 9 hoyos' })
     expect(textosDeEnJuego({ ...ronda, formatoJuego: null, holes: null })).toEqual({ titulo: 'Ronda en juego', detalle: 'C.G. Los Leones' })
-    expect(textosDeEnJuego({ estado: 'ok', tipo: 'torneo', id: 't', slug: 's', nombre: 'LB Open', tarjetaQueAnoto: null })).toEqual({ titulo: 'Torneo en juego', detalle: 'LB Open' })
+    expect(textosDeEnJuego({ estado: 'ok', tipo: 'torneo', id: 't', slug: 's', nombre: 'LB Open', tarjetaQueAnoto: null, tarjetaDeSuFila: null })).toEqual({ titulo: 'Torneo en juego', detalle: 'LB Open' })
   })
 })
 

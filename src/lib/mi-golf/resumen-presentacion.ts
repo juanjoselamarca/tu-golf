@@ -18,7 +18,11 @@ type EnJuegoOk = Extract<EnJuegoVM, { estado: 'ok' }>
  * (`/ronda-libre/<código>`, la página en vivo de la ronda) o el en vivo del torneo (`rutaEnVivoDelTorneo`).
  */
 export function rutaDeEnJuego(e: EnJuegoOk): string {
-  if (e.tipo === 'torneo') return e.tarjetaQueAnoto ? rutaDeLaTarjeta(e.tarjetaQueAnoto) : rutaEnVivoDelTorneo(e.slug)
+  if (e.tipo === 'torneo') {
+    if (e.tarjetaQueAnoto) return rutaDeLaTarjeta(e.tarjetaQueAnoto)
+    if (e.tarjetaDeSuFila) return `/ronda-libre/${encodeURIComponent(e.tarjetaDeSuFila)}/score`
+    return rutaEnVivoDelTorneo(e.slug)
+  }
   if (e.anoto) return rutaDeLaTarjeta(e.codigo)
   const ronda = `/ronda-libre/${encodeURIComponent(e.codigo)}`
   return e.anotaSuFila ? `${ronda}/score` : ronda

@@ -323,7 +323,7 @@ describe('franja en juego', () => {
 
   it('sin rondas, el torneo en curso', () => {
     const vm = armarResumenVM(datos({ torneosQueJuego: ok([torneo({ status: 'in_progress', date_start: '2026-12-09' })]) }), AHORA)
-    expect(vm.enJuego).toEqual({ estado: 'ok', tipo: 'torneo', id: 'T1', slug: 'prueba-ryder', nombre: 'PRUEBA Ryder', tarjetaQueAnoto: null })
+    expect(vm.enJuego).toEqual({ estado: 'ok', tipo: 'torneo', id: 'T1', slug: 'prueba-ryder', nombre: 'PRUEBA Ryder', tarjetaQueAnoto: null, tarjetaDeSuFila: null })
   })
 
   it('torneo en curso: el anotador lleva el código de SU tarjeta de ese torneo; la de otro torneo no cuenta', () => {
@@ -334,9 +334,9 @@ describe('franja en juego', () => {
     const anota = armarResumenVM(datos({ torneosQueJuego: torneos, rondasEnJuego: ok([tarjeta('OTRO', 'padre-hijo'), tarjeta('SUYA', 'prueba-ryder')]) }), AHORA)
     expect(anota.enJuego).toMatchObject({ tipo: 'torneo', slug: 'prueba-ryder', tarjetaQueAnoto: 'SUYA' })
     const ajena = armarResumenVM(datos({ torneosQueJuego: torneos, rondasEnJuego: ok([tarjeta('OTRO', 'padre-hijo'), tarjeta('LIBRE', null)]) }), AHORA)
-    expect(ajena.enJuego).toMatchObject({ tipo: 'torneo', tarjetaQueAnoto: null })
+    expect(ajena.enJuego).toMatchObject({ tipo: 'torneo', tarjetaQueAnoto: null, tarjetaDeSuFila: null })
     // Sin la lectura de rondas no se adivina: va a la vista en vivo (no es error: el torneo sí se sabe).
-    expect(armarResumenVM(datos({ torneosQueJuego: torneos, rondasEnJuego: KO }), AHORA).enJuego).toMatchObject({ estado: 'ok', tipo: 'torneo', tarjetaQueAnoto: null })
+    expect(armarResumenVM(datos({ torneosQueJuego: torneos, rondasEnJuego: KO }), AHORA).enJuego).toMatchObject({ estado: 'ok', tipo: 'torneo', tarjetaQueAnoto: null, tarjetaDeSuFila: null })
   })
 
   it('la tarjeta del grupo de un torneo es el torneo: quien no anota va al en vivo del torneo, con su nombre', () => {
@@ -344,13 +344,32 @@ describe('franja en juego', () => {
     const grupo = (anoto: boolean) => r({ id: 'g1', codigo: 'GRP1', anoto, formatoJuego: 'stroke_play', torneo: { slug: 'lb-open', nombre: 'LB Open 2026' } })
     const torneos = ok([torneo({ status: 'in_progress', date_start: '2026-12-09' })])
     const noAnota = armarResumenVM(datos({ rondasEnJuego: ok([grupo(false)]), torneosQueJuego: torneos }), AHORA).enJuego
-    expect(noAnota).toEqual({ estado: 'ok', tipo: 'torneo', id: 'g1', slug: 'lb-open', nombre: 'LB Open 2026', tarjetaQueAnoto: null })
+    expect(noAnota).toEqual({ estado: 'ok', tipo: 'torneo', id: 'g1', slug: 'lb-open', nombre: 'LB Open 2026', tarjetaQueAnoto: null, tarjetaDeSuFila: null })
     expect(noAnota.estado === 'ok' && rutaDeEnJuego(noAnota)).toBe('/torneo/lb-open/en-vivo')
     expect(noAnota.estado === 'ok' && textosDeEnJuego(noAnota)).toEqual({ titulo: 'Torneo en juego', detalle: 'LB Open 2026' })
     // Quien la anota va a su scorer, y la franja también dice el torneo.
     const anota = armarResumenVM(datos({ rondasEnJuego: ok([grupo(true)]) }), AHORA).enJuego
     expect(anota).toMatchObject({ tipo: 'torneo', nombre: 'LB Open 2026', tarjetaQueAnoto: 'GRP1' })
     expect(anota.estado === 'ok' && rutaDeEnJuego(anota)).toBe('/ronda-libre/GRP1/score-grupo')
+  })
+
+  it('juega en una tarjeta del torneo y anota otra del mismo torneo: misma regla que la rama del torneo (su tarjeta)', () => {
+    const juega = r({ id: 'g1', codigo: 'GRP1', anoto: false, fecha: '2026-12-09', formatoJuego: 'stroke_play', torneo: { slug: 'lb-open', nombre: 'LB Open 2026' } })
+    const anotaOtra = r({ id: 'g2', codigo: 'GRP2', anoto: true, fecha: '2026-12-08', formatoJuego: 'stroke_play', torneo: { slug: 'lb-open', nombre: 'LB Open 2026' } })
+    const vm = armarResumenVM(datos({ rondasEnJuego: ok([juega, anotaOtra]) }), AHORA).enJuego
+    expect(vm).toMatchObject({ tipo: 'torneo', slug: 'lb-open', tarjetaQueAnoto: 'GRP2' })
+    expect(vm.estado === 'ok' && rutaDeEnJuego(vm)).toBe('/ronda-libre/GRP2/score-grupo')
+  })
+
+  it('tarjeta de grupo sin anotador único (cada uno anota su fila): «Ir» a su /score, no al en vivo', () => {
+    const fila = r({ id: 'g1', codigo: 'GRP1', anoto: false, anotaSuFila: true, formatoJuego: 'stroke_play', torneo: { slug: 'lb-open', nombre: 'LB Open 2026' } })
+    const vm = armarResumenVM(datos({ rondasEnJuego: ok([fila]) }), AHORA).enJuego
+    expect(vm).toMatchObject({ tipo: 'torneo', nombre: 'LB Open 2026', tarjetaQueAnoto: null, tarjetaDeSuFila: 'GRP1' })
+    expect(vm.estado === 'ok' && rutaDeEnJuego(vm)).toBe('/ronda-libre/GRP1/score')
+    // Elegido el torneo (inscrito y en curso): misma regla.
+    const torneos = ok([torneo({ status: 'in_progress', date_start: '2026-12-09', slug: 'lb-open' })])
+    const porTorneo = armarResumenVM(datos({ rondasEnJuego: ok([fila]), torneosQueJuego: torneos }), AHORA).enJuego
+    expect(porTorneo.estado === 'ok' && rutaDeEnJuego(porTorneo)).toBe('/ronda-libre/GRP1/score')
   })
 
   it('ronda libre común sin admin_mode: «Ir» al /score de su fila', () => {
