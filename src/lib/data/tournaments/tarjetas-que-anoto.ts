@@ -253,14 +253,16 @@ type FilaDeLaSalida = {
   tournament_id: string
   rondas_libres: FilaRondaDeLaSalida | FilaRondaDeLaSalida[] | null
 }
-type FilaRondaDeLaSalida = { id: string; codigo: string; estado: string | null; hoyo_inicio: number | null; holes: number | null }
+type FilaRondaDeLaSalida = { id: string; codigo: string; estado: string | null; hoyo_inicio: number | null; holes: number | null; formato_juego: string | null }
 
-const COLUMNAS_DE_LA_SALIDA = 'id, name, tee_time, tournament_id, rondas_libres!inner(id, codigo, estado, hoyo_inicio, holes)'
+const COLUMNAS_DE_LA_SALIDA = 'id, name, tee_time, tournament_id, rondas_libres!inner(id, codigo, estado, hoyo_inicio, holes, formato_juego)'
 
 /**
  * Las tarjetas que `userId` anota (`filtroQuienAnota`, en cualquier estado) en la salida de la tarjeta `rondaId`: la suya
  * y las de los grupos que salen con ella y juegan los mismos hoyos (`seAnotanJuntas`), en el orden de salida
- * (`sort_order`). Sin hora de salida, solo la propia. Vacío si `rondaId` no es una tarjeta de grupo que anota
+ * (`sort_order`). Solo las del mismo formato de juego que la propia: en una copa, el grupo que no es un par (jugador
+ * suelto, tarjeta stroke play) se anota en el scorer de siempre, no en la pantalla de los matches (que muestra dos
+ * jugadores por tarjeta y no ofrece retiro). Sin hora de salida, solo la propia. Vacío si `rondaId` no es una tarjeta de grupo que anota
  * `userId`. Un error de la base se propaga (quien la usa cae a la tarjeta sola).
  */
 export async function fetchTarjetasDeMiSalida(supabase: Lector, userId: string, rondaId: string): Promise<TarjetaDeMiSalida[]> {
@@ -295,9 +297,11 @@ export async function fetchTarjetasDeMiSalida(supabase: Lector, userId: string, 
     return r ? { teeTime: f.tee_time, hoyoInicio: r.hoyo_inicio, holes: r.holes } : null
   }
   const delAncla = deLaSalida(ancla)
+  const formatoDelAncla = rondaDe(ancla)?.formato_juego ?? null
   const filas = ((salida ?? []) as unknown as FilaDeLaSalida[]).filter((f) => {
+    if (f.id === ancla.id) return true
     const d = deLaSalida(f)
-    return f.id === ancla.id || (d != null && delAncla != null && seAnotanJuntas(delAncla, d))
+    return d != null && delAncla != null && seAnotanJuntas(delAncla, d) && (rondaDe(f)?.formato_juego ?? null) === formatoDelAncla
   })
   const tarjetas = filas.map(comoTarjeta).filter((t): t is TarjetaDeMiSalida => t != null)
   // La propia siempre está (la segunda lectura podría no traerla si cambió entre medio).

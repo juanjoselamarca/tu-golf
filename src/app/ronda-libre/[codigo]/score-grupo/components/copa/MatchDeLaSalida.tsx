@@ -4,7 +4,6 @@ import type { ReactNode } from 'react'
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 import { ladoDelInscrito } from '@/lib/data/tournaments/tarjetas-que-anoto'
 import type { MotorDeTarjeta } from '../../hooks/useMotorDeTarjeta'
-import { BotonSeRetiro, FilaDelRetirado } from '../RetiroEnLaTarjeta'
 import { TarjetaDeMatch } from './TarjetaDeMatch'
 import { FilaDeJugadorDelMatch } from './FilaDeJugadorDelMatch'
 import { enOrdenDelTablero, estadoDelMatchEnElScorer, ganadorDelHoyoConGolpes, type JugadorDelMatchEnElScorer } from './estado-del-match'
@@ -36,17 +35,12 @@ export function estadoDeLaTarjeta(m: MotorDeTarjeta) {
   return { delMatch, estado }
 }
 
-/** El retirado de un torneo lleva su fila de retiro, sin golpes ni puntos de ventaja. */
-function sinFilaDeGolpes(m: MotorDeTarjeta, jugadorId: string): boolean {
-  return m.retiro.deTorneo && m.retiro.retiradoEn(jugadorId, m.currentHole) != null
-}
-
 /**
  * Alguna fila del match en pantalla lleva el punto dorado en el hoyo actual: el mismo cálculo que la fila
- * (`strokesEnHoyo` de los jugadores del match que no se retiraron). Solo así va la leyenda del punto (UX LB P1-2).
+ * (`strokesEnHoyo` de los jugadores del match). Solo así va la leyenda del punto (UX LB P1-2).
  */
 export function algunoRecibeGolpeEnElHoyo(m: MotorDeTarjeta): boolean {
-  return estadoDeLaTarjeta(m).delMatch.some(j => !sinFilaDeGolpes(m, j.id) && m.strokesEnHoyo(j.id, m.currentHole) > 0)
+  return estadoDeLaTarjeta(m).delMatch.some(j => m.strokesEnHoyo(j.id, m.currentHole) > 0)
 }
 
 /**
@@ -57,7 +51,8 @@ export const AYUDA_GANA_EL_HOYO = 'Anota los golpes de cada uno. «Gana el hoyo�
 
 /**
  * La tarjeta de un match que se está anotando: cómo va (color del lado, o gris sin lados), los dos jugadores con − / +,
- * sus golpes de ventaja, el hoyo dado y el retiro. La usan la salida de la copa (un match por tarjeta) y el scorer de
+ * sus golpes de ventaja y el hoyo dado (en match play no hay retiro en la tarjeta: el que se va concede con «Gana el
+ * hoyo»; un WD del organizador concede el match en el motor). La usan la salida de la copa (un match por tarjeta) y el scorer de
  * una ronda libre match play (PR-4). Todo va al `motor` de la tarjeta.
  */
 export function TarjetaDelMatchEnJuego({ motor: m, titulo = 'Match', detalle, pie, alTocar, theme }: {
@@ -84,13 +79,6 @@ export function TarjetaDelMatchEnJuego({ motor: m, titulo = 'Match', detalle, pi
     <TarjetaDeMatch titulo={titulo} estado={estado} detalle={detalle} theme={theme} pie={pieConAyuda} actualizando={m.repintando}>
       {/* Equipo 1 (Junior) siempre arriba, como el tablero; el estado del match ya se calculó en el orden del motor. */}
       {enOrdenDelTablero(delMatch).map(j => {
-        const desde = m.retiro.retiradoEn(j.id, hoyo)
-        if (desde != null && sinFilaDeGolpes(m, j.id)) {
-          return (
-            <FilaDelRetirado key={j.id} nombre={j.nombre} desde={desde} deTorneo descalificado={m.retiro.descalificado(j.id)}
-              onDeshacer={() => m.retiro.deshacer(j.id)} ocupado={m.retiro.enCurso || m.cerrando} />
-          )
-        }
         const dado = m.hoyoDadoDe(j.id)
         return (
           <FilaDeJugadorDelMatch
@@ -108,10 +96,6 @@ export function TarjetaDelMatchEnJuego({ motor: m, titulo = 'Match', detalle, pi
             onChange={(delta) => { alTocar(); m.anotar(j.id, delta) }}
             theme={theme}
             bloqueada={m.congelada}
-            accion={m.retiro.deTorneo && !m.cerrando && !m.congelada && m.retiro.ofrece(j.id) ? (
-              <BotonSeRetiro nombre={j.nombre} disabled={m.retiro.enCurso}
-                onClick={() => { alTocar(); m.retiro.pedir(j.id) }} />
-            ) : undefined}
           />
         )
       })}
