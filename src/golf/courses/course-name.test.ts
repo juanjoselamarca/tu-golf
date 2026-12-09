@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { normalizeCourseName, canonicalOrdered, courseGenderMarker, nombreCortoDeLaCancha, formaDelClub, SEPARADOR_DE_RECORRIDO_RE } from './course-name'
+import { normalizeCourseName, canonicalOrdered, courseGenderMarker, formaDelClub, SEPARADOR_DE_RECORRIDO_RE } from './course-name'
 
 describe('normalizeCourseName — canónica para matching', () => {
   it('quita acentos y baja a minúsculas', () => {
@@ -83,30 +83,6 @@ describe('courseGenderMarker — extrae género de un nombre de catálogo', () =
   })
 })
 
-describe('nombreCortoDeLaCancha — cabecera del anotador de la copa', () => {
-  it('club sin recorrido ni género, con su tipo de club completo (regla de producto: nunca «Los Leones»)', () => {
-    expect(nombreCortoDeLaCancha('C.G. Los Leones - Los Leones (VARONES)')).toBe('C.G. Los Leones')
-    expect(nombreCortoDeLaCancha('Club de Golf La Dehesa — Norte')).toBe('Club de Golf La Dehesa')
-    expect(nombreCortoDeLaCancha('C.C. Bellavista - A')).toBe('C.C. Bellavista')
-    expect(nombreCortoDeLaCancha('C.N.C. Las Salinas')).toBe('C.N.C. Las Salinas')
-    expect(nombreCortoDeLaCancha('C.G.P. El Principal (DAMAS)')).toBe('C.G.P. El Principal')
-    expect(nombreCortoDeLaCancha('A.A. Antofagasta')).toBe('A.A. Antofagasta')
-    expect(nombreCortoDeLaCancha('Marbella Country Club - Recorrido A (DAMAS)')).toBe('Marbella Country Club')
-  })
-
-  it('sin separador ni prefijo: el nombre tal cual (sin género); vacío no revienta', () => {
-    expect(nombreCortoDeLaCancha('Granadilla')).toBe('Granadilla')
-    expect(nombreCortoDeLaCancha('Club de Golf')).toBe('Club de Golf')
-    expect(nombreCortoDeLaCancha('')).toBe('')
-  })
-})
-
-describe('nombreCortoDeLaCancha — otros clubes', () => {
-  it('«Club» suelto no se corta (Club de Campo, Club Hípico)', () => {
-    expect(nombreCortoDeLaCancha('Club de Campo Sur - A')).toBe('Club de Campo Sur')
-  })
-})
-
 describe('formaDelClub y separador de recorrido', () => {
   it('quita tipo de club al inicio y al final, conserva artículos y números', () => {
     expect(formaDelClub('C.G. 7 Rios')).toBe('7 rios')
@@ -116,8 +92,8 @@ describe('formaDelClub y separador de recorrido', () => {
     expect(formaDelClub('C.G.P. El Principal')).toBe('el principal')
   })
 
-  it('nombreCortoDeLaCancha corta también en " / " (mismo separador que clubOficial)', () => {
-    expect(nombreCortoDeLaCancha('C.G. Las Brisas De Santo Domingo / Norte - Este (VARONES)')).toBe('C.G. Las Brisas De Santo Domingo')
+  it('el separador de recorrido corta en " - ", " – ", " — ", " ~ " y " / ", nunca dentro de una palabra', () => {
+    expect('a — b'.split(SEPARADOR_DE_RECORRIDO_RE)).toEqual(['a', 'b'])
     expect('a / b'.split(SEPARADOR_DE_RECORRIDO_RE)).toEqual(['a', 'b'])
     expect('Sur-Este'.split(SEPARADOR_DE_RECORRIDO_RE)).toEqual(['Sur-Este'])
   })

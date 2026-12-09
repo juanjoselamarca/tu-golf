@@ -16,6 +16,11 @@ describe('GrupoScorerHeader', () => {
     expect(screen.getByLabelText('Anotador de la ronda: Cata Sim Undurraga')).toBeTruthy()
   })
 
+  it('el nombre escrito a mano se muestra como el oficial FedeGolf', () => {
+    cabecera('Club de Golf La Dehesa — Norte')
+    expect(screen.getByText('C.G. La Dehesa')).toBeTruthy()
+  })
+
   it('salir es la flecha lucide del diseño v26, de 44 px y con nombre, y llama a onExit', () => {
     const onExit = vi.fn()
     render(<GrupoScorerHeader currentHole={3} modoLabel="Scramble" courseName="Los Leones" anotadorNombre=""

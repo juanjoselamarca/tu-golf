@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { clubOficial, monogramaDelClub } from './club-oficial'
+import { clubOficial, clubSinRecorrido, monogramaDelClub } from './club-oficial'
 import { FEDEGOLF_CLUBES } from './clubes-fedegolf'
 import { FEDEGOLF_CLUBES as REEXPORTADO } from '@/lib/fedegolf/types'
 import { formaDelClub } from './course-name'
@@ -207,5 +207,24 @@ describe('monogramaDelClub — catálogo FedeGolf completo', () => {
       PA: ['C.C. Pan De Azucar', 'C.G. Papudo'],
       RL: ['C.G. Rio Lluta', 'C.G. Rio Loa'],
     })
+  })
+})
+
+describe('clubSinRecorrido — cabecera del anotador (regla de producto: nombre oficial FedeGolf)', () => {
+  it('club reconocido: el nombre oficial completo, sin recorrido ni género', () => {
+    expect(clubSinRecorrido('C.G. Los Leones - Los Leones (VARONES)')).toBe('C.G. Los Leones')
+    expect(clubSinRecorrido('Club de Golf La Dehesa — Norte')).toBe('C.G. La Dehesa')
+    expect(clubSinRecorrido('C.C. Bellavista - A')).toBe('C.C. Bellavista')
+    expect(clubSinRecorrido('C.G.P. El Principal (DAMAS)')).toBe('C.G.P. El Principal')
+    expect(clubSinRecorrido('Marbella Country Club - Recorrido A (DAMAS)')).toBe('Marbella C.C.')
+    expect(clubSinRecorrido('C.G. Las Brisas De Santo Domingo / Norte - Este (VARONES)')).toBe('C.G. Las Brisas De Santo Domingo')
+  })
+
+  it('club no reconocido: el literal sin género hasta el primer separador', () => {
+    expect(clubSinRecorrido('Club de Campo Sur - A')).toBe('Club de Campo Sur')
+    expect(clubSinRecorrido('Granadilla Norte')).toBe('Granadilla Norte')
+    expect(clubSinRecorrido('Club de Golf')).toBe('Club de Golf')
+    expect(clubSinRecorrido('')).toBe('')
+    expect(clubSinRecorrido(null)).toBe('')
   })
 })

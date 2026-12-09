@@ -86,7 +86,7 @@ export function courseGenderMarker(name: string): 'V' | 'D' | null {
  * Separador entre el club y el recorrido en los nombres de catálogo, Garmin y FedeGolf:
  * " - ", " – ", " — ", " ~ " o " / " con espacios alrededor ("C.G. Los Leones - Los Leones",
  * "C.G. Las Brisas De Santo Domingo / Norte - Este"). FUENTE ÚNICA: `clubOficial` y
- * `nombreCortoDeLaCancha` cortan con esta misma expresión.
+ * `clubSinRecorrido` cortan con esta misma expresión.
  */
 export const SEPARADOR_DE_RECORRIDO_RE = /\s+[-–—~/]\s+/
 
@@ -109,16 +109,4 @@ export const SUFIJO_DE_CLUB_RE = /\s+(?:c\.\s*g\.|c\.\s*c\.|g\.\s*c\.|s\.\s*c\.|
 export function formaDelClub(nombre: string): string {
   const sinTipo = stripGenderMarker(nombre ?? '').replace(PREFIJO_DE_CLUB_RE, '').replace(SUFIJO_DE_CLUB_RE, '')
   return deburr(sinTipo).replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim()
-}
-
-/**
- * Nombre corto de la cancha para una cabecera angosta (el anotador de la copa a 390 px): el club, sin el recorrido
- * y sin el género. «C.G. Los Leones - Los Leones (VARONES)» → «C.G. Los Leones».
- * REGLA DE PRODUCTO (Juanjo): el nombre del club va completo, con su tipo («C.G.», «C.C.», …), nunca recortado
- * («C.G. Los Leones», jamás «Los Leones»). Si no cabe, la cabecera hace «…»; el nombre no se recorta aquí.
- */
-export function nombreCortoDeLaCancha(nombre: string): string {
-  const sinGenero = stripGenderMarker(nombre ?? '')
-  const club = sinGenero.split(SEPARADOR_DE_RECORRIDO_RE)[0].trim()
-  return club || sinGenero
 }

@@ -83,6 +83,19 @@ export function clubOficial(courseName: string | null | undefined, opciones: Opc
 }
 
 /**
+ * El club de la cancha sin el recorrido, para una cabecera angosta (el anotador de ronda libre
+ * a 390 px). REGLA DE PRODUCTO (Juanjo): el nombre oficial FedeGolf, completo y nunca recortado
+ * ("Club de Golf La Dehesa — Norte" → "C.G. La Dehesa"; jamás "La Dehesa"). Si el club no se
+ * reconoce, el literal sin género hasta el primer `SEPARADOR_DE_RECORRIDO_RE`. Si no cabe, la
+ * cabecera hace «…»; el nombre no se recorta aquí.
+ */
+export function clubSinRecorrido(courseName: string | null | undefined, opciones: OpcionesClubOficial = {}): string {
+  const club = clubOficial(courseName, opciones)
+  if (club.esFederado) return club.nombre
+  return club.nombre.split(SEPARADOR_DE_RECORRIDO_RE)[0].trim() || club.nombre
+}
+
+/**
  * Palabra suelta de tipo de club que no va en el monograma aunque quede en medio del nombre
  * crudo ("Club Golf …", "… Golf Course", "Marbella Country Club"). El tipo de club al inicio o
  * al final ya lo quitan `PREFIJO_DE_CLUB_RE` / `SUFIJO_DE_CLUB_RE`.
