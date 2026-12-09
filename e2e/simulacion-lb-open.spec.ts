@@ -2,6 +2,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { adminDePruebas, simulacionHabilitada, Bitacora, foto, login, nuevoContexto, type Evento } from './helpers/simulacion-lb/base'
 import { crearCuentas, email, LEONES_VARONES, jugador, JUNIORS, limpiar, ORGANIZADOR, PAREJAS, SENIORS, type Jugador } from './helpers/simulacion-lb/datos'
+import { alta, irAInscritos, type Medida } from './helpers/simulacion-lb/inscripcion'
 import { armarRyder, armarPadreHijo, asignarAnotadores, jugarTodo, compararConOraculo, cierre, limpiarSiSePide } from './helpers/simulacion-lb/juego'
 
 /**
@@ -34,7 +35,7 @@ test('LB Open: simulación completa', async ({ browser }) => {
     const ev = await explorarOrganizador(org, b)
     if (llegaA('inscripcion')) {
       await explorarInscripcion(browser, b, ev)
-      await inscribirTodos(browser, b, ev)
+      await inscribirTodos(org, b, ev)
       await org.goto(ev.ryder)
       await org.getByRole('button', { name: 'Agregar jugador' }).click()
       await org.getByRole('button', { name: 'A mano' }).click()
@@ -152,55 +153,23 @@ async function explorarOrganizador(p: Page, b: Bitacora): Promise<Evento> {
   return { ryder, ph, portada: portada!.split('?')[0], slugRyder: slugDe(ryder), slugPh: slugDe(ph) }
 }
 
-/** Cada jugador se inscribe por el link de su torneo: con cuenta (login + «Inscribirme») o como invitado. */
-async function inscribirTodos(browser: Browser, b: Bitacora, ev: Evento) {
-  const entradas: Array<{ j: Jugador; slug: string; torneo: string }> = [
-    ...[...JUNIORS, ...SENIORS].map((j) => ({ j, slug: ev.slugRyder, torneo: 'ryder' })),
-    ...PAREJAS.flatMap((pa) => [pa.hijo, pa.padre]).map((k) => ({ j: jugador(k), slug: ev.slugPh, torneo: 'ph' })),
-  ]
-  const porJugador = new Map<string, typeof entradas>()
-  for (const e of entradas) porJugador.set(e.j.clave, [...(porJugador.get(e.j.clave) ?? []), e])
-  for (const [claveFila, lista] of porJugador) {
-    const clave = claveFila.replace('-reintento', '')
-    const ctx = await nuevoContexto(browser, b, `inscripcion-${claveFila}`)
-    const p = await ctx.newPage()
-    const j = { ...jugador(clave), ...(claveFila.endsWith('-reintento') ? { indice: 22.0 } : {}) }
-    try {
-      if (j.cuenta) await login(p, email(clave))
-      for (const e of lista) {
-        await p.goto(`/torneo/${e.slug}/unirse`)
-        await p.getByText(/^Cargando/).first().waitFor({ state: 'hidden', timeout: 15_000 }).catch(() => {})
-        if (j.cuenta) {
-          await p.getByRole('button', { name: 'Inscribirme' }).click()
-        } else {
-          await p.getByRole('textbox', { name: /Tu nombre/ }).fill(j.nombre)
-          if (j.indice != null) await p.getByRole('textbox', { name: /Índice de handicap/ }).fill(String(j.indice))
-          // Invitado sin cuenta: nombre, índice y tee de salida (decisión 30-nov). El de damas es otro chip.
-          const tee = p.getByRole('radio', { name: new RegExp(`^${j.tee === 'negras' ? 'negr' : j.tee}.*${j.genero === 'F' ? 'damas' : ''}`, 'i') }).first()
-          if (await tee.count()) await tee.click()
-          else b.hallazgo({ sev: 'P1', rol: `invitado ${clave}`, que: `El formulario de invitado no ofrece el tee «${j.tee}» (${e.torneo})` })
-          if (clave === 'j8') await foto(p, `23-invitado-con-tee-${e.torneo}`)
-          await p.getByRole('button', { name: 'Inscribirme como invitado' }).click()
-        }
-        await p.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {})
-        await p.waitForTimeout(1200)
-        if (clave === 'j1' || clave === 'j8') await foto(p, `24-tras-inscribirse-${clave}-${e.torneo}`)
-        b.log(`inscripción ${clave} ${e.torneo} → ${p.url()}`)
-      }
-    } catch (err) {
-      await foto(p, `24-error-inscripcion-${clave}`)
-      if (j.indice == null) {
-        b.hallazgo({ sev: 'P2', rol: `jugador ${clave}`, que: 'Un junior CON cuenta y sin índice no puede inscribirse («Necesitas tu índice de handicap», sin botón Inscribirme), pero un invitado SIN cuenta sí puede dejar el índice vacío: dos reglas para lo mismo.', evidencia: `24-error-inscripcion-${clave}.png` })
-        // Sigue como en la vida real: carga su índice y vuelve a inscribirse.
-        await adminDePruebas().from('profiles').update({ indice: 22.0 }).eq('email', email(clave))
-        lista.forEach((e) => porJugador.set(`${clave}-reintento`, [...(porJugador.get(`${clave}-reintento`) ?? []), e]))
-      } else {
-        b.hallazgo({ sev: 'P1', rol: `jugador ${clave}`, que: `no pudo inscribirse: ${String(err).slice(0, 200)}` })
-      }
-    } finally {
-      await ctx.close()
-    }
+/**
+ * El comité inscribe a todos desde el panel (decisión 4-dic; el jugador ya no se inscribe solo: «Te inscribe el
+ * comité»). Con cuenta los que la tienen (así ven el evento en su inicio y pueden anotar); a mano el resto. El junior
+ * sin índice va a mano con el índice que le pone el comité (INDICE_REINSCRITO).
+ */
+async function inscribirTodos(org: Page, b: Bitacora, ev: Evento) {
+  const medidas: Medida[] = []
+  await irAInscritos(org, ev.ryder)
+  for (const [k, j] of [...JUNIORS, ...SENIORS].entries()) {
+    medidas.push(await alta(org, b, 'ryder', j, j.clave.startsWith('j') ? 'Junior' : 'Senior', k === 0, j.indice != null))
   }
+  await irAInscritos(org, ev.ph)
+  for (const [k, c] of PAREJAS.flatMap((pa) => [pa.hijo, pa.padre]).entries()) {
+    const j = jugador(c)
+    medidas.push(await alta(org, b, 'ph', j, null, k === 0, j.indice != null))
+  }
+  b.log(['--- altas ---', ...medidas.map((m) => `${m.torneo} ${m.clave} ${m.modo} toques=${m.toques} ${(m.ms / 1000).toFixed(1)}s ${m.ok ? 'OK' : 'FALLÓ'}`)].join(' · '))
 }
 
 /** Lo que quedó en la base tras armar e inscribir: cada condición del evento real que no se cumple es un hallazgo. */

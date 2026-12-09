@@ -53,7 +53,7 @@ export async function crearGrupos(p: Page, b: Bitacora, nombres: string[], horas
   const nombresEnCards = p.getByRole('button', { name: /^Cambiar el nombre de / })
   for (const [k, n] of nombres.entries()) {
     const antes = await nombresEnCards.count()
-    await p.getByRole('button', { name: /^Agregar (grupo|equipo|match)$/ }).click()
+    await p.getByRole('button', { name: /^Agregar (grupo|equipo|pareja|match)$/ }).click()
     await expect(nombresEnCards).toHaveCount(antes + 1, { timeout: 10_000 }).catch(() => b.log(`grupo ${n}: no apareció la card`))
     await nombresEnCards.last().click()
     const campo = p.getByRole('textbox', { name: /^Nombre de / })

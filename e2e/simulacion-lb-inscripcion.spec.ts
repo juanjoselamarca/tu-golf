@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { adminDePruebas, simulacionHabilitada, Bitacora, foto, login, nuevoContexto, CLAVE } from './helpers/simulacion-lb/base'
-import { email, jugador, limpiar, ORGANIZADOR, PAREJAS, JUNIORS, SENIORS, TODOS, LEONES_DAMAS, type Jugador } from './helpers/simulacion-lb/datos'
+import { email, jugador, limpiar, ORGANIZADOR, PAREJAS, JUNIORS, SENIORS, TODOS, LEONES_DAMAS } from './helpers/simulacion-lb/datos'
+import { alta, irAInscritos, type Medida } from './helpers/simulacion-lb/inscripcion'
 
 /**
  * Simulación SOLO de la inscripción del LB Open con el modelo decidido el 4-dic: el COMITÉ inscribe a todos desde el
@@ -12,8 +13,6 @@ import { email, jugador, limpiar, ORGANIZADOR, PAREJAS, JUNIORS, SENIORS, TODOS,
 
 /** Los anotadores de la prueba en la mesa: van con su cuenta. El resto, sin cuenta. */
 const CON_CUENTA = new Set(['j1', 's2', 'j3', 'j5', 's6', 's1', 'j7'])
-
-type Medida = { torneo: string; clave: string; modo: string; toques: number; ms: number; ok: boolean; nota?: string }
 
 test('LB Open: inscripción por el comité', async ({ browser }) => {
   test.skip(!simulacionHabilitada(), 'solo local contra la base de pruebas')
@@ -43,14 +42,14 @@ test('LB Open: inscripción por el comité', async ({ browser }) => {
   const ryderJug = [...JUNIORS, ...SENIORS].map((j) => ({ j, lado: j.clave.startsWith('j') ? 'Junior' : 'Senior' }))
   await irAInscritos(p, ryder)
   await foto(p, 'i01-ryder-inscritos-vacio')
-  for (const [k, { j, lado }] of ryderJug.entries()) medidas.push(await alta(p, b, 'ryder', j, lado, k === 0 || k === 2))
+  for (const [k, { j, lado }] of ryderJug.entries()) medidas.push(await alta(p, b, 'ryder', j, lado, k === 0 || k === 2, CON_CUENTA.has(j.clave)))
   await foto(p, 'i02-ryder-inscritos-lleno')
 
   // ── Padre-Hijo: 16 jugadores (los 12 del Ryder otra vez + 4 solo PH) ──
   const phJug = PAREJAS.flatMap((pa) => [pa.hijo, pa.padre]).map((c) => jugador(c))
   await irAInscritos(p, ph)
   await foto(p, 'i03-ph-inscritos-vacio')
-  for (const [k, j] of phJug.entries()) medidas.push(await alta(p, b, 'ph', j, null, k === 0))
+  for (const [k, j] of phJug.entries()) medidas.push(await alta(p, b, 'ph', j, null, k === 0, CON_CUENTA.has(j.clave)))
   await foto(p, 'i04-ph-inscritos-lleno')
 
   // ── Modo «Varios» (lista pegada): ¿sirve para el LB? Solo se mira, no se usa. ──
@@ -151,62 +150,4 @@ async function crearTorneo(p: Page, b: Bitacora, nombre: string, formato: 'Match
   await p.waitForTimeout(2500)
   b.log(`creado ${nombre} → ${p.url()}`)
   return p.url().split('?')[0]
-}
-
-async function irAInscritos(p: Page, url: string) {
-  await p.goto(url)
-  await p.getByRole('button', { name: 'Agregar jugador' }).waitFor({ timeout: 20_000 }).catch(async () => {
-    await p.getByRole('tab', { name: /Inscritos/ }).click().catch(() => {})
-  })
-}
-
-/** Un alta desde la hoja «Agregar jugador». Cuenta toques (clics y campos) y el tiempo de punta a punta. */
-async function alta(p: Page, b: Bitacora, torneo: string, j: Jugador, lado: string | null, conFoto: boolean): Promise<Medida> {
-  const t0 = Date.now()
-  let toques = 0
-  const conCuenta = CON_CUENTA.has(j.clave) && j.cuenta
-  const modo = conCuenta ? 'con-cuenta' : 'sin-cuenta'
-  const toca = async (f: () => Promise<unknown>) => { await f(); toques++ }
-  try {
-    await toca(() => p.getByRole('button', { name: 'Agregar jugador' }).click())
-    const hoja = p.getByRole('dialog').last()
-    if (conCuenta) {
-      await toca(() => hoja.getByRole('button', { name: 'Buscar' }).click())
-      await toca(() => hoja.locator('#alta-perfil').fill(j.nombre.split(' ')[0] + ' Sim'))
-      const op = hoja.getByRole('button', { name: new RegExp(j.nombre) }).first()
-      await op.waitFor({ timeout: 10_000 })
-      await toca(() => op.click())
-    } else {
-      await toca(() => hoja.getByRole('button', { name: 'A mano' }).click())
-      await toca(() => hoja.locator('#guest-name').fill(j.nombre))
-      const idx = j.indice ?? 22
-      await toca(() => hoja.locator('#guest-hcp').fill(String(idx).replace('.', ',')))
-    }
-    {
-      // Con o sin cuenta, el comité elige el tee en la misma hoja.
-      const teeRe = new RegExp(`^${j.tee === 'negras' ? 'negr' : j.tee}${j.genero === 'F' ? '.*damas' : '(?!.*damas)'}`, 'i')
-      const tee = hoja.getByRole('radio', { name: teeRe }).first()
-      if (await tee.count()) await toca(() => tee.click())
-      else b.hallazgo({ sev: 'P1', rol: 'comité', que: `${torneo}: no aparece el tee «${j.tee}${j.genero === 'F' ? ' damas' : ''}» para ${j.nombre}` })
-    }
-    if (lado) {
-      const r = hoja.getByRole('radio', { name: lado, exact: true })
-      if (await r.count()) { if ((await r.getAttribute('aria-checked')) !== 'true') await toca(() => r.click()) }
-      else b.hallazgo({ sev: 'P1', rol: 'comité', que: `${torneo}: la hoja no ofrece el lado ${lado}` })
-    }
-    if (conFoto) await foto(p, `i10-${torneo}-alta-${j.clave}-${modo}`)
-    await toca(() => hoja.getByRole('button', { name: 'Agregar', exact: true }).click())
-    await p.waitForTimeout(1500)
-    const aviso = await hoja.locator('[role="alert"], [role="note"]').allInnerTexts().catch(() => [])
-    // La hoja ¿se cierra sola tras agregar? (si queda abierta, el siguiente alta ahorra un toque)
-    const sigueAbierta = await hoja.isVisible().catch(() => false)
-    if (sigueAbierta) await p.getByRole('button', { name: 'Cerrar' }).last().click().catch(() => {})
-    await p.getByText(j.nombre).first().waitFor({ timeout: 10_000 })
-    return { torneo, clave: j.clave, modo, toques, ms: Date.now() - t0, ok: true, nota: `${sigueAbierta ? 'hoja-abierta' : 'hoja-cerrada'} ${aviso.join(' | ').slice(0, 120)}` }
-  } catch (e) {
-    await foto(p, `i99-error-${torneo}-${j.clave}`)
-    b.hallazgo({ sev: 'P1', rol: 'comité', que: `${torneo}: no se pudo agregar a ${j.nombre} (${modo}): ${String(e).slice(0, 200)}` })
-    await p.keyboard.press('Escape').catch(() => {})
-    return { torneo, clave: j.clave, modo, toques, ms: Date.now() - t0, ok: false }
-  }
 }
