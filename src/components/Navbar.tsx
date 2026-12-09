@@ -46,10 +46,10 @@ export default function Navbar() {
   if (pathname.startsWith('/coach/sesion/')) return null
   // /planes es surface dark de marketing (DESIGN.md §2). Navbar light = dos modos en mismo scroll.
   if (pathname === '/planes') return null
-  // Pantallas de un torneo o evento en juego (portada del evento, en vivo, panel del organizador): la barra inferior
+  // Pantallas de un torneo o evento en juego (portada del evento, en vivo y modo TV, panel del organizador): la barra inferior
   // y su JUGAR tapaban el pie de la pantalla y competían con sus propios botones (simulación LB Open, 09-dic).
   // Solo se esconde la de abajo; la de arriba se queda para volver.
-  const sinBarraInferior = pathname.startsWith('/evento/') || pathname.startsWith('/organizador/') || /^\/torneo\/[^/]+\/en-vivo/.test(pathname)
+  const sinBarraInferior = pathname.startsWith('/evento/') || pathname.startsWith('/organizador/') || /^\/torneo\/[^/]+\/(en-vivo|tv)/.test(pathname)
 
   const userName = user?.user_metadata?.name || user?.email?.split('@')[0] || ''
   const userInitials = userName.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2) || '?'
