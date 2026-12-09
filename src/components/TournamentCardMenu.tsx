@@ -57,7 +57,7 @@ export default function TournamentCardMenu({ slug, isActive, nombre }: Props) {
         <div style={{
           position: 'absolute', right: 0, top: 'calc(100% + 4px)',
           background: 'var(--bg-surface)', border: '1px solid var(--surface-border-strong)',
-          borderRadius: 12, boxShadow: 'var(--shadow-md)', minWidth: 200, zIndex: 20, overflow: 'hidden',
+          borderRadius: 12, boxShadow: 'var(--shadow-md)', minWidth: 272, zIndex: 20, overflow: 'hidden',
         }}>
           <Link href={rutaDelTorneo(slug)} onClick={() => setOpen(false)} style={{ ...ITEM, fontWeight: 600 }}>Ver torneo</Link>
           <Link href={`/organizador/${s}/editar`} onClick={() => setOpen(false)} style={{ ...ITEM, borderTop: '1px solid var(--surface-border)' }}>Editar</Link>
@@ -65,7 +65,7 @@ export default function TournamentCardMenu({ slug, isActive, nombre }: Props) {
           {isActive && (
             <Link href={`/organizador/${s}/scoring`} onClick={() => setOpen(false)} style={{ ...ITEM, borderTop: '1px solid var(--surface-border)', fontWeight: 600 }}>Scoring</Link>
           )}
-          <div style={{ borderTop: '1px solid var(--surface-border)', padding: '8px 16px', display: 'flex', gap: 8 }}>
+          <div style={{ borderTop: '1px solid var(--surface-border)', padding: '8px 16px', display: 'flex', gap: 8, whiteSpace: 'nowrap' }}>
             <CopyLinkButton slug={slug} />
             <QRModal slug={slug} />
           </div>
