@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
-import { nombreCortoDeLaCancha } from '@/golf/courses/course-name'
+import { clubSinRecorrido } from '@/golf/courses/club-oficial'
 
 interface GrupoScorerHeaderProps {
   currentHole: number
@@ -60,9 +60,9 @@ export function GrupoScorerHeader({ currentHole, modoLabel, courseName, anotador
               {modoLabel}
             </span>
           </div>
-          {/* Una línea: cede la cancha (corta, con «…» si aún no cabe) y el anotador se ve siempre (con su propio tope). */}
+          {/* Una línea: cede la cancha (nombre oficial FedeGolf sin recorrido; «…» si aún no cabe, nunca se recorta el «C.G.») y el anotador se ve siempre (con su propio tope). */}
           <div style={{ fontSize: '10px', color: theme.textFaint, marginTop: '1px', display: 'flex', justifyContent: 'center', alignItems: 'center', whiteSpace: 'nowrap', minWidth: 0 }}>
-            <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{nombreCortoDeLaCancha(courseName)}</span>
+            <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{clubSinRecorrido(courseName)}</span>
             {anotadorNombre && (
               <>
                 <span style={{ flexShrink: 0, whiteSpace: 'pre' }}>{' · '}</span>

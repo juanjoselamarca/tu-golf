@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { OR_EXCLUDE_FEDEGOLF, masRecientePrimero, rondasDelCoach } from './historical-rounds-filters'
+import { IMPORT_SOURCE_FEDEGOLF, OR_EXCLUDE_FEDEGOLF, masRecientePrimero, rondasDelCoach } from './historical-rounds-filters'
 
 function recorder() {
   const orders: Array<[string, { ascending: boolean; nullsFirst?: boolean }]> = []
@@ -36,5 +36,12 @@ describe('rondasDelCoach', () => {
       ['played_at', { ascending: false }],
       ['created_at', { ascending: false, nullsFirst: false }],
     ])
+  })
+})
+
+describe('IMPORT_SOURCE_FEDEGOLF', () => {
+  it('el filtro PostgREST sale de la constante y no cambia', () => {
+    expect(IMPORT_SOURCE_FEDEGOLF).toBe('fedegolf')
+    expect(OR_EXCLUDE_FEDEGOLF).toBe('import_source.is.null,import_source.neq.fedegolf')
   })
 })

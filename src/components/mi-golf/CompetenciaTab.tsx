@@ -18,6 +18,7 @@ import { HeroActiva, HeroProximo, HeroVacio, Acciones } from './CompetenciaHero'
 import { agruparEnEventos, type EventoDeLaLista } from '@/golf/torneo/eventos-en-lista'
 import { nombreEnElEvento } from '@/golf/torneo/dos-formatos'
 import { rutaDeLaPortadaParaRevisar } from '@/golf/torneo/entrada-del-evento'
+import { etiquetaDeDias } from '@/golf/torneo/etiqueta-de-dias'
 import { GOLD, TEXT, TEXT_2, TEXT_3, BORDER_SOFT, BG_SOFT, GREEN } from './competencia-tokens'
 
 type Props = {
@@ -183,16 +184,7 @@ function Torneos({
 function TorneoRowPlaying({ t }: { t: PlayingTournament }) {
   // El estado sale de `estadoDelTorneo` (enrichPlaying): "En curso" solo si lo está de verdad. Por jugar con la
   // fecha ya pasada (dentro de la gracia, sin iniciar): sin chip, nunca "Hoy".
-  const chipText =
-    t.estado === 'en_curso'
-      ? 'En curso'
-      : t.diasRestantes === 0
-      ? 'Hoy'
-      : t.diasRestantes === 1
-      ? 'Mañana'
-      : t.diasRestantes > 1
-      ? `En ${t.diasRestantes} días`
-      : null
+  const chipText = t.estado === 'en_curso' ? 'En curso' : etiquetaDeDias(t.diasRestantes)
 
   return (
     <Link

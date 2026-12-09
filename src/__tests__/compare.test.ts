@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
   vsPar,
-  parPerHoleArray,
   parPlayedFromRound,
   type RoundForCompare,
 } from '../golf/core/compare'
@@ -47,51 +46,40 @@ describe('vsPar', () => {
   })
 })
 
-describe('parPerHoleArray', () => {
-  it('convierte JSONB { "1": 4, "2": 5, ... } a array posicional', () => {
-    const input = { '1': 4, '2': 5, '3': 3, '4': 4 }
-    expect(parPerHoleArray(input, 4)).toEqual([4, 5, 3, 4])
-  })
-
-  it('REGRESIÓN: par_per_hole real evita falso birdie en par 5 jugado en 5', () => {
-    // Bug audit: parser/pantallas asumian par 4 → par 5 jugado en 5 = "bogey".
-    // Con par_per_hole real, el resultado es correcto (par neutro).
-    // El conteo por resultado vive en golf/stats/rondas-normalizadas (contarHoyoAHoyo).
-    expect(parPerHoleArray({ '1': 5 }, 1)).toEqual([5])
-  })
-
-  it('devuelve undefined si par_per_hole es null/undefined/vacio', () => {
-    expect(parPerHoleArray(null, 18)).toBeUndefined()
-    expect(parPerHoleArray(undefined, 18)).toBeUndefined()
-    expect(parPerHoleArray({}, 18)).toBeUndefined()
-  })
-
-  it('rellena con par 4 si faltan hoyos puntuales pero hay otros validos', () => {
-    // par_per_hole con gaps: hoyo 1 ok, hoyo 2 falta, hoyo 3 ok
-    const result = parPerHoleArray({ '1': 3, '3': 5 }, 3)
-    expect(result).toEqual([3, 4, 5]) // hoyo 2 -> fallback puntual
-  })
-
-  it('respeta length aunque par_per_hole tenga mas hoyos', () => {
-    const input = { '1': 4, '2': 4, '3': 4, '4': 4, '5': 4, '6': 4, '7': 4, '8': 4, '9': 4 }
-    expect(parPerHoleArray(input, 5)).toEqual([4, 4, 4, 4, 4])
-  })
-})
+// Pares de 18 hoyos (JSONB como lo guarda la BD): 4,5,3,4,5 en los primeros cinco.
+const PARES_18: Record<string, number> = Object.fromEntries(
+  [4, 5, 3, 4, 5, 4, 3, 4, 4, 4, 5, 3, 4, 5, 4, 3, 4, 4].map((p, i) => [String(i + 1), p]),
+)
 
 describe('parPlayedFromRound', () => {
   it('suma SOLO pares de hoyos jugados (no null/0)', () => {
     // Hoyos 1-3 jugados (pares 4,5,3 = 12), hoyos 4-5 sin jugar
     const scores = [4, 5, 3, null, 0]
-    const parPerHole = { '1': 4, '2': 5, '3': 3, '4': 4, '5': 5 }
-    expect(parPlayedFromRound(scores, parPerHole)).toBe(12)
+    expect(parPlayedFromRound(scores, PARES_18)).toBe(12)
   })
 
   it('REGRESIÓN: ronda parcial 5/18 NO devuelve par 72 completo', () => {
     // Bug del audit: vsPar mostraba -67 en rondas parciales por usar parTotal.
     // Esta funcion debe dar el par REAL de los hoyos jugados, no el total.
     const scores: (number | null)[] = [4, 4, 5, 3, 4, ...Array(13).fill(null)]
-    const parPerHole = { '1': 4, '2': 4, '3': 5, '4': 3, '5': 4 }
-    expect(parPlayedFromRound(scores, parPerHole)).toBe(20)
+    expect(parPlayedFromRound(scores, PARES_18)).toBe(21)
+  })
+
+  it('par_per_hole con huecos no valida: undefined (antes rellenaba con par 4)', () => {
+    const conHuecos = { ...PARES_18 }
+    delete conHuecos['2']
+    expect(parPlayedFromRound([4, 5, 3], conHuecos)).toBeUndefined()
+    expect(parPlayedFromRound([4, 5, 3], { '1': 4, '3': 3 })).toBeUndefined()
+  })
+
+  it('un hoyo jugado fuera de los pares (pares de 9, ronda de 18): undefined', () => {
+    const pares9 = Object.fromEntries(Object.entries(PARES_18).slice(0, 9))
+    expect(parPlayedFromRound(Array(18).fill(4), pares9)).toBeUndefined()
+    expect(parPlayedFromRound(Array(9).fill(4), pares9)).toBe(36)
+  })
+
+  it('acepta también el array legacy', () => {
+    expect(parPlayedFromRound([4, null, 3], Object.values(PARES_18))).toBe(7)
   })
 
   it('devuelve undefined si falta scores o par_per_hole', () => {

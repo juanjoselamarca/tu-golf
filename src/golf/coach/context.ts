@@ -14,8 +14,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { rondasDelCoach } from '@/lib/data/historical-rounds-filters'
 import type { TaigerContext } from './prompts'
-import { parPerHoleArray, parPlayedFromRound } from '@/golf/core/compare'
-import { inferHoles } from '@/golf/core/holes'
+import { parJugadoDeLaRonda } from './hole-pars'
+import { inferHoles, parPerHoleArray, type ParPerHoleInput } from '@/golf/core/holes'
 
 // PlayerContext es un alias de TaigerContext (definido en prompts.ts) para
 // que buildContextString pueda consumir directo el output de buildPlayerContext.
@@ -42,7 +42,7 @@ export async function buildPlayerContext(
   const [roundsRes, patternsRes, sessionsRes, recommendationsRes, insightsRes, activePlanRes, recentOutcomesRes, planHistoryRes] = await Promise.all([
     // 100% de las rondas — el bug previo de .limit(50) capeaba stats agregados.
     rondasDelCoach(supabase.from('historical_rounds')
-      .select('id, course_id, course_name, played_at, scores, total_gross, holes_played, par_per_hole, courses(par_total)')
+      .select('id, course_id, course_name, played_at, scores, total_gross, holes_played, par_per_hole, metadata, courses(par_total)')
       .eq('user_id', userId)),
     supabase.from('player_patterns')
       .select('*')
@@ -152,14 +152,18 @@ export async function buildPlayerContext(
     // par_per_hole denormalizado en la ronda (parser lo guarda al importar).
     // Sin esto, el conteo asumia par 4 → eagle en par 3 (score 2) contado como
     // eagle, birdie en par 5 (score 4) contado como par. tAIger+ recibia sesgo.
-    const roundPars = (r as { par_per_hole?: Record<string, number> | null }).par_per_hole ?? null
+    // `parPerHoleArray` valida y alinea por posición (objeto {"1":..} o arreglo). Un hoyo
+    // sin par no cuenta para birdies/eagles: nunca se supone par 4.
+    const roundPars = parPerHoleArray((r as { par_per_hole?: ParPerHoleInput }).par_per_hole ?? null)
     for (let i = 0; i < scores.length; i++) {
       const s = scores[i]
       if (s == null) continue
-      const par = (roundPars?.[String(i + 1)] ?? 4)
-      const diff = s - par
-      if (diff <= -2) totalEagles++
-      else if (diff === -1) totalBirdies++
+      const par = roundPars?.[i]
+      if (typeof par === 'number' && Number.isFinite(par) && par > 0) {
+        const diff = s - par
+        if (diff <= -2) totalEagles++
+        else if (diff === -1) totalBirdies++
+      }
       if (i < 9) { front9Sum += s; front9Count++ }
       else        { back9Sum  += s; back9Count++ }
     }
@@ -227,37 +231,25 @@ export async function buildPlayerContext(
     const coursePars = r.course_id ? courseParsMap[r.course_id] : null
     const coursePar = (r as { courses?: { par_total?: number | null } | null })?.courses?.par_total ?? null
 
-    // Regla del golf: vsPar = gross - par REAL de hoyos jugados.
-    // Prioridad:
-    //   1) par_per_hole denormalizado en la ronda (parser lo guarda al importar — autoridad)
-    //   2) course_holes lookup (depende de course_id valido y matcheo)
-    //   3) escalado proporcional desde courses.par_total
-    //   4) playedHoles * 4 (ultimo recurso)
-    let parPlayed: number
-    const fromRound = parPlayedFromRound(scoresArr, roundParPerHole)
-    if (fromRound != null) {
-      parPlayed = fromRound
-    } else if (coursePars && scoresArr.length > 0) {
-      let sum = 0
-      for (let i = 0; i < scoresArr.length; i++) {
-        const s = scoresArr[i]
-        if (s != null && s > 0) sum += coursePars[i + 1] ?? 4
-      }
-      parPlayed = sum > 0 ? sum : playedHoles * 4
-    } else if (coursePar && expectedHoles > 0) {
-      parPlayed = Math.round((coursePar * playedHoles) / expectedHoles)
-    } else {
-      parPlayed = playedHoles * 4
-    }
+    // Regla del golf: vsPar = gross - par REAL de hoyos jugados (fuente: parJugadoDeLaRonda,
+    // que nunca supone par 4). Sin par conocido no hay over_under.
+    const hoyosReales = (r as { metadata?: { hoyos?: number[] | null } | null }).metadata?.hoyos ?? null
+    const parPlayed = parJugadoDeLaRonda(
+      { scores: scoresArr, par_per_hole: roundParPerHole, hoyos: hoyosReales, hoyosDeLaRonda: expectedHoles },
+      coursePars,
+      coursePar,
+    )
 
     // Para el contexto del LLM, expone los pares hoyo a hoyo cuando hay datos
     // (priorizando par_per_hole de la ronda; sino el lookup de course_holes).
     let coursePartsForLLM: Record<number, number> | null = null
     if (idx < 10) {
-      const arr = parPerHoleArray(roundParPerHole, scoresArr.length || expectedHoles)
+      // Pares validados (9 o 18, sin huecos); un JSON incompleto cae al lookup de la cancha.
+      const arr = parPerHoleArray(roundParPerHole)
       if (arr) {
         coursePartsForLLM = {}
-        for (let i = 0; i < arr.length; i++) coursePartsForLLM[i + 1] = arr[i]
+        const hoyos = Math.min(arr.length, scoresArr.length || expectedHoles)
+        for (let i = 0; i < hoyos; i++) coursePartsForLLM[i + 1] = arr[i]
       } else if (coursePars) {
         coursePartsForLLM = coursePars
       }
@@ -269,7 +261,7 @@ export async function buildPlayerContext(
       played_at: r.played_at,
       total_gross: r.total_gross,
       holes_played: playedHoles,
-      over_under: r.total_gross - parPlayed,
+      over_under: parPlayed != null ? r.total_gross - parPlayed : undefined,
       scores: idx < 10 ? scoresArr : undefined,
       course_pars: coursePartsForLLM ?? undefined,
     }

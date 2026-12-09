@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { normalizeCourseName, canonicalOrdered, courseGenderMarker, nombreCortoDeLaCancha } from './course-name'
+import { normalizeCourseName, canonicalOrdered, courseGenderMarker, formaDelClub, SEPARADOR_DE_RECORRIDO_RE } from './course-name'
 
 describe('normalizeCourseName — canónica para matching', () => {
   it('quita acentos y baja a minúsculas', () => {
@@ -83,22 +83,18 @@ describe('courseGenderMarker — extrae género de un nombre de catálogo', () =
   })
 })
 
-describe('nombreCortoDeLaCancha — cabecera del anotador de la copa', () => {
-  it('club sin recorrido, género ni prefijo', () => {
-    expect(nombreCortoDeLaCancha('C.G. Los Leones - Los Leones (VARONES)')).toBe('Los Leones')
-    expect(nombreCortoDeLaCancha('Club de Golf La Dehesa — Norte')).toBe('La Dehesa')
-    expect(nombreCortoDeLaCancha('Marbella Country Club - Recorrido A (DAMAS)')).toBe('Marbella Country Club')
+describe('formaDelClub y separador de recorrido', () => {
+  it('quita tipo de club al inicio y al final, conserva artículos y números', () => {
+    expect(formaDelClub('C.G. 7 Rios')).toBe('7 rios')
+    expect(formaDelClub('Los Ríos')).toBe('los rios')
+    expect(formaDelClub('Club de Golf Los Leones (VARONES)')).toBe('los leones')
+    expect(formaDelClub('Iquique C.C.')).toBe('iquique')
+    expect(formaDelClub('C.G.P. El Principal')).toBe('el principal')
   })
 
-  it('sin separador ni prefijo: el nombre tal cual (sin género); vacío no revienta', () => {
-    expect(nombreCortoDeLaCancha('Granadilla')).toBe('Granadilla')
-    expect(nombreCortoDeLaCancha('Club de Golf')).toBe('Club de Golf')
-    expect(nombreCortoDeLaCancha('')).toBe('')
-  })
-})
-
-describe('nombreCortoDeLaCancha — otros clubes', () => {
-  it('«Club» suelto no se corta (Club de Campo, Club Hípico)', () => {
-    expect(nombreCortoDeLaCancha('Club de Campo Sur - A')).toBe('Club de Campo Sur')
+  it('el separador de recorrido corta en " - ", " – ", " — ", " ~ " y " / ", nunca dentro de una palabra', () => {
+    expect('a — b'.split(SEPARADOR_DE_RECORRIDO_RE)).toEqual(['a', 'b'])
+    expect('a / b'.split(SEPARADOR_DE_RECORRIDO_RE)).toEqual(['a', 'b'])
+    expect('Sur-Este'.split(SEPARADOR_DE_RECORRIDO_RE)).toEqual(['Sur-Este'])
   })
 })

@@ -14,7 +14,8 @@ import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { formatLabel } from '@/golf/core/rules'
 import { cuentaParaIndice } from '@/golf/formats'
-import { parPerHoleArray } from '@/golf/core/compare'
+import { vsPar } from '@/golf/core/compare'
+import { parPerHoleArray } from '@/golf/core/holes'
 import Scorecard, { type ScorecardHole, type ScorecardProps } from '@/components/Scorecard'
 import HoleBar from '@/components/HoleBar'
 import { ChevronDown, MoreVertical } from '@/components/icons'
@@ -60,18 +61,25 @@ export function RoundCard({
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const kebabRef = useRef<HTMLButtonElement>(null)
 
-  const holePars = parPerHoleArray(r.par_per_hole, r.scores?.length ?? 0)
-  const stats    = computeStats(r.scores, holePars)
+  // Pares reales de la ronda (validados, sin rellenar hoyos que falten con par 4).
+  const holePars = parPerHoleArray(r.par_per_hole)
   const dateStr  = formatDateShort(r.played_at)
   const holes    = r.holes_played ?? r.scores?.filter(Boolean).length ?? 18
-  const par      = stats?.holePars ? stats.holePars.reduce((a: number, b: number) => a + b, 0) : (holes <= 9 ? 36 : 72)
 
   // Match Play no se mide por strokes vs par
   const isMatchPlay = r.formato_juego === 'match_play'
   // vsPar solo es válido sobre rondas COMPLETAS
   const playedScores = r.scores?.filter((s: number | null) => s != null).length ?? 0
   const isComplete   = playedScores >= holes && playedScores > 0
-  const ov           = (r.total_gross != null && !isMatchPlay && isComplete) ? r.total_gross - par : null
+  // La fuente del gross es total_gross. Con pares: menos el par de los hoyos jugados. Si no hay
+  // pares, o no cubren todos los hoyos jugados (huecos, pares de 9 en ronda de 18): el par
+  // estándar del recorrido (36 / 72) vía `vsPar`, la fuente del motor. Nunca un par 4 inventado.
+  const parJugado    = (holePars && isComplete) ? computeStats(r.scores, holePars)?.parJugado ?? null : null
+  const ov           = (r.total_gross != null && !isMatchPlay && isComplete)
+    ? (parJugado != null
+        ? r.total_gross - parJugado
+        : vsPar({ total_gross: r.total_gross, holes_played: holes }))
+    : null
   // Color del tee: la tabla única del motor (`swatchDeTee`); gris si no es un color conocido.
   const teeSwatch    = r.tee_color ? swatchDeTee(r.tee_color) ?? { swatch: '#9ca3af' } : null
 

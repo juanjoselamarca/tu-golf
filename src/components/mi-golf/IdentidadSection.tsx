@@ -4,9 +4,9 @@
 import { createClient } from '@/utils/supabase/server'
 import { IdentidadTab } from './IdentidadTab'
 import { loadIdentidadData } from '@/lib/data/dashboard'
-import { nivelDelIndice } from '@/lib/mi-golf/niveles'
+import { nivelDelIndice } from '@/golf/stats/categoria'
 import { calcularStatsForma } from '@/lib/mi-golf/stats'
-import { calcularTendencia } from '@/lib/mi-golf/tendencia'
+import { calcularTendencia } from '@/golf/stats/tendencia-diferencial'
 import { getTaigerLine } from '@/lib/mi-golf/taiger-line'
 import { indiceVisible } from '@/golf/core/indice-visible'
 

@@ -3,6 +3,8 @@
  * Resuelve el bug donde rondas de 9 hoyos parecían "mejores" por tener gross menor.
  */
 
+import { parPerHoleArray, type ParPerHoleInput } from './holes'
+
 export interface RoundForCompare {
   total_gross: number
   holes_played?: number | null
@@ -33,50 +35,24 @@ export function vsPar(round: RoundForCompare): number {
 }
 
 /**
- * Convierte par_per_hole (JSONB indexado por número de hoyo como string)
- * a array posicional. Devuelve undefined si la fuente está vacía o ausente.
- *
- * Caso: import-round / parser guarda { "1": 4, "2": 5, "3": 3, ... }.
- * Las pantallas necesitan [4, 5, 3, ...] alineado con scores[].
- */
-export function parPerHoleArray(
-  parPerHole: Record<string, number> | null | undefined,
-  length: number
-): number[] | undefined {
-  if (!parPerHole) return undefined
-  const arr: number[] = []
-  let hasAny = false
-  for (let i = 1; i <= length; i++) {
-    const v = parPerHole[String(i)]
-    if (typeof v === 'number' && Number.isFinite(v)) {
-      arr.push(v); hasAny = true
-    } else {
-      arr.push(4) // fallback puntual por hoyo, mantiene alineación
-    }
-  }
-  return hasAny ? arr : undefined
-}
-
-/**
  * Calcula el par jugado real de una ronda usando par_per_hole + scores.
- * Suma SOLO los pares de hoyos con score (no null/0).
- * Devuelve undefined si no hay par_per_hole disponible.
+ * Suma SOLO los pares de hoyos con score (no null/0). Los pares pasan por
+ * `parPerHoleArray` (9 o 18, sin huecos, 3..6): si no validan, o algún hoyo
+ * jugado queda sin par, devuelve undefined y el caller sigue su cadena de
+ * fuentes. Nunca supone par 4.
  */
 export function parPlayedFromRound(
   scores: (number | null)[] | null | undefined,
-  parPerHole: Record<string, number> | null | undefined
+  parPerHole: ParPerHoleInput | undefined
 ): number | undefined {
-  if (!scores || !parPerHole) return undefined
+  const pares = parPerHoleArray(parPerHole)
+  if (!scores || !pares) return undefined
   let sum = 0; let hasAny = false
   for (let i = 0; i < scores.length; i++) {
     const s = scores[i]
     if (s == null || s === 0) continue
-    const p = parPerHole[String(i + 1)]
-    if (typeof p === 'number' && Number.isFinite(p)) {
-      sum += p; hasAny = true
-    } else {
-      sum += 4 // fallback puntual
-    }
+    if (i >= pares.length) return undefined
+    sum += pares[i]; hasAny = true
   }
   return hasAny ? sum : undefined
 }

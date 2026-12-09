@@ -5,7 +5,7 @@
 'use client'
 
 import { CANCHAS_CHILE, MONTHS, TEES, YEARS, cardStyle, inputBase } from '../lib/constants'
-import { cellBg, computeStats, formatOv } from '../lib/helpers'
+import { cellBg, computeStats } from '../lib/helpers'
 import type { UseAddRoundFormResult } from '../hooks/useAddRoundForm'
 
 interface Props {
@@ -27,6 +27,7 @@ export function AddRoundForm({ form }: Props) {
     handleSave,
   } = form
 
+  // El formulario no conoce los pares de la cancha (nombre libre): solo total, sin vs par ni conteo.
   const formStats = computeStats(scores)
 
   return (
@@ -68,26 +69,13 @@ export function AddRoundForm({ form }: Props) {
             }}>
               {totalGross}
             </span>
-            <span style={{
-              fontSize: '13px', fontWeight: 700,
-              padding: '3px 10px', borderRadius: '12px',
-              background: formStats.overUnder <= 0 ? 'rgba(196,153,42,0.2)' : 'rgba(220,38,38,0.15)',
-              color: formStats.overUnder <= 0 ? 'var(--brand-on-bg)' : 'var(--double)',
-            }}>
-              {formatOv(formStats.overUnder)} par
-            </span>
-            <span style={{ fontSize: '12px', color: 'var(--text-2)' }}>
-              {formStats.birdies > 0 && `🐦 ${formStats.birdies} `}
-              {formStats.bogeys  > 0 && `📌 ${formStats.bogeys} `}
-              {formStats.doubles > 0 && `🔴 ${formStats.doubles}`}
-            </span>
           </div>
         ) : (
           <div style={{ fontSize: '12px', color: 'var(--text-2)', marginTop: '4px' }}>Ingresa tus scores hoyo a hoyo...</div>
         )}
         {formStats && (
           <div style={{ fontSize: '12px', color: 'var(--text-2)', marginTop: '6px' }}>
-            Total: {formStats.total} &#183; {formatOv(formStats.overUnder)} &#183; {formStats.birdies} birdies &#183; {formStats.pars} pares &#183; {formStats.bogeys} bogeys
+            Total: {formStats.total}
           </div>
         )}
       </div>

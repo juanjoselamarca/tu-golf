@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   enrichPlaying,
-  findTorneoInminente,
+  proximoTorneo,
   enrichOrganizing,
   buildFinalizados,
   buildFinishedRondas,
@@ -56,18 +56,24 @@ describe('enrichPlaying', () => {
   })
 })
 
-describe('findTorneoInminente', () => {
+describe('proximoTorneo', () => {
+  it('con dos por jugar en la semana elige el más cercano por date_start, sin importar el orden de la lectura', () => {
+    const lejos = torneo({ id: 'lejos', date_start: '2026-06-08' })
+    const cerca = torneo({ id: 'cerca', date_start: '2026-06-05' })
+    expect(proximoTorneo(enrichPlaying([lejos, cerca], NOW))?.id).toBe('cerca')
+    expect(proximoTorneo(enrichPlaying([cerca, lejos], NOW))?.id).toBe('cerca')
+  })
   it('encuentra torneo dentro de 7 días', () => {
     const enriched = enrichPlaying([torneo({ date_start: '2026-06-05T12:00:00Z' })], NOW)
-    expect(findTorneoInminente(enriched, NOW)?.id).toBe('t1')
+    expect(proximoTorneo(enriched)?.id).toBe('t1')
   })
   it('ignora torneo a más de 7 días', () => {
     const enriched = enrichPlaying([torneo({ date_start: '2026-06-20T12:00:00Z' })], NOW)
-    expect(findTorneoInminente(enriched, NOW)).toBeNull()
+    expect(proximoTorneo(enriched)).toBeNull()
   })
   it('vuelta 1 Fable: un in_progress que empezó AYER (sábado sin cerrar, visto el domingo) llega al hero como en curso', () => {
     const enriched = enrichPlaying([torneo({ status: 'in_progress', date_start: '2026-06-02' })], NOW)
-    const hero = findTorneoInminente(enriched, NOW)
+    const hero = proximoTorneo(enriched)
     expect(hero?.estado).toBe('en_curso')
     expect(hero?.diasRestantes).toBe(-1)
   })
@@ -76,7 +82,7 @@ describe('findTorneoInminente', () => {
       torneo({ id: 'prox', status: 'open', date_start: '2026-06-06' }),
       torneo({ id: 'multi', status: 'in_progress', date_start: '2026-06-02', date_end: '2026-06-04' }),
     ], NOW)
-    expect(findTorneoInminente(enriched, NOW)?.id).toBe('multi')
+    expect(proximoTorneo(enriched)?.id).toBe('multi')
   })
   it('open vencido no aparece ni en "Jugando en" ni en finalizados (nunca se jugó)', () => {
     const vencido = torneo({ id: 'v', status: 'open', date_start: '2026-05-01' })
@@ -85,7 +91,7 @@ describe('findTorneoInminente', () => {
   })
   it('ignora torneo ya pasado (diasRestantes < 0)', () => {
     const enriched = enrichPlaying([torneo({ date_start: '2026-06-01T12:00:00Z' })], NOW)
-    expect(findTorneoInminente(enriched, NOW)).toBeNull()
+    expect(proximoTorneo(enriched)).toBeNull()
   })
 })
 
@@ -134,6 +140,12 @@ describe('buildFinalizados', () => {
     const zombie = torneo({ id: 'z', status: 'in_progress', date_start: '2026-04-20' })
     const res = buildFinalizados([zombie], [zombie], NOW)
     expect(res.map((t) => t.id)).toEqual(['z'])
+  })
+  it('limite: null = todos (pestaña Torneos), n = los n más recientes', () => {
+    const fin = ['2026-01-01', '2026-02-01', '2026-03-01'].map((d, i) => torneo({ id: `f${i}`, status: 'finished', date_start: d }))
+    expect(buildFinalizados(fin, [], NOW, null).map((t) => t.id)).toEqual(['f2', 'f1', 'f0'])
+    expect(buildFinalizados(fin, [], NOW, 1).map((t) => t.id)).toEqual(['f2'])
+    expect(buildFinalizados(fin, [], NOW)).toHaveLength(2)
   })
 })
 
