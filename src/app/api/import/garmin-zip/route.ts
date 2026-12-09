@@ -263,7 +263,7 @@ export async function POST(request: NextRequest) {
       const totalGross = sc.strokes || totalFromHoles
 
       // Calculate par per hole
-      // Strategy: 1) Try our DB, 2) Calculate from Garmin's score field, 3) Default
+      // Sólo del catálogo (DB); sin él, vacío (nunca inventado).
       const parPerHole: Record<string, number> = {}
       let parSource = 'default'
 
@@ -336,43 +336,9 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      // If DB didn't have pars, calculate from Garmin's score field
-      if (parSource === 'default' && sc.score !== undefined && sc.score !== null) {
-        const parTotal = totalGross - sc.score
-        // Distribute parTotal across holes
-        const holePars = new Array(sc.holesCompleted).fill(4)
-        let currentSum = sc.holesCompleted * 4
-        const par3Positions = sc.holesCompleted === 18
-          ? [2, 5, 8, 11, 14, 17] : [2, 5, 8]
-        const par5Positions = sc.holesCompleted === 18
-          ? [1, 6, 9, 12, 15, 17] : [1, 4, 7]
-
-        if (currentSum > parTotal) {
-          const deficit = currentSum - parTotal
-          for (let d = 0; d < deficit && d < par3Positions.length; d++) {
-            const pos = par3Positions[d]
-            if (pos < sc.holesCompleted) { holePars[pos] = 3; currentSum-- }
-          }
-        } else if (currentSum < parTotal) {
-          const surplus = parTotal - currentSum
-          for (let s = 0; s < surplus && s < par5Positions.length; s++) {
-            const pos = par5Positions[s]
-            if (pos < sc.holesCompleted) { holePars[pos] = 5; currentSum++ }
-          }
-        }
-
-        for (let i = 0; i < sc.holesCompleted; i++) {
-          parPerHole[String(i + 1)] = holePars[i]
-        }
-        parSource = 'calculated'
-      }
-
-      // Fallback: all par 4
-      if (Object.keys(parPerHole).length === 0) {
-        for (let i = 1; i <= sc.holesCompleted; i++) {
-          parPerHole[String(i)] = 4
-        }
-      }
+      // Sin par de la base no se inventa uno (antes: reparto «calculated» del score de Garmin
+      // o todo par 4, #1059): va vacío y al guardar lo rellena el catálogo de la cancha
+      // (`resolverTarjetaImportada`), igual que en la foto y el CSV.
 
       const garminId = String(sc.id)
       garminIds.push(garminId)
@@ -388,7 +354,7 @@ export async function POST(request: NextRequest) {
         total_gross: totalGross,
         holes_played: sc.holesCompleted as 9 | 18,
         scores,
-        par_per_hole: parPerHole,
+        par_per_hole: Object.keys(parPerHole).length > 0 ? parPerHole : undefined,
         // Valores del archivo Garmin: quedan como FALLBACK si la cancha no está
         // en el catálogo (extranjera) o el tee no resuelve.
         course_rating: sc.teeBoxRating ?? null,

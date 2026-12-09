@@ -158,11 +158,28 @@ describe('#1059 import', () => {
     expect(t.parPerHole).toEqual(esperado)
   })
 
-  it('back 9 con par por posición al que le falta un hoyo (claves ⊆ 1..9): se conserva', () => {
+  it('back 9 con par 1..9 al que le falta un hoyo: posición ≠ número → null (rellena el catálogo)', () => {
     const scores = Object.fromEntries(VUELTA_NUMEROS.map(h => [String(h), 4]))
     const par = Object.fromEntries(VUELTA.map((p, i) => [String(i + 1), p]))
     delete par['5']
-    expect(tarjetaDelImport(scores, par).parPerHole).toEqual(par)
+    expect(tarjetaDelImport(scores, par).parPerHole).toBeNull()
+  })
+
+  it('foto de 9 hoyos con el 4 en blanco y el par del 9 descartado: null, nunca un par corrido', () => {
+    const scores: Record<string, number | null> = Object.fromEntries(IDA.map((_, i) => [String(i + 1), 5]))
+    scores['4'] = null
+    const par = Object.fromEntries(IDA.map((p, i) => [String(i + 1), p]))
+    delete par['9']
+    const t = tarjetaDelImport(scores, par)
+    expect(t.hoyos).toEqual([1, 2, 3, 5, 6, 7, 8, 9])
+    expect(t.parPerHole).toBeNull()
+  })
+
+  it('Garmin no inventa par: sin par de la base va vacío (ni reparto «calculated» ni todo par 4)', () => {
+    const src = fs.readFileSync(path.resolve(process.cwd(), 'src/app/api/import/garmin-zip/route.ts'), 'utf-8')
+    expect(src).not.toMatch(/parPerHole\[[^\]]+\]\s*=\s*(4|holePars)/)
+    expect(src).not.toMatch(/parSource = 'calculated'/)
+    expect(src).toMatch(/par_per_hole: Object\.keys\(parPerHole\)\.length > 0 \? parPerHole : undefined/)
   })
 
   it('al guardar, la tarjeta manda y el catálogo rellena sólo las posiciones sin par', () => {
@@ -208,10 +225,10 @@ describe('#1059 import', () => {
     expect(tarjetaDelImport(scores, plano).parPerHole).toBeNull()
   })
 
-  it('back 9 con par ya posicional (claves 1..9, como lo arma Garmin): se deja como vino', () => {
+  it('back 9 con par 1..9 (ya no lo arma ningún import): posición ≠ número → null, rellena el catálogo', () => {
     const scores = Object.fromEntries(VUELTA_NUMEROS.map(h => [String(h), 4]))
     const posicional = Object.fromEntries(VUELTA.map((p, i) => [String(i + 1), p]))
-    expect(tarjetaDelImport(scores, posicional).parPerHole).toEqual(posicional)
+    expect(tarjetaDelImport(scores, posicional).parPerHole).toBeNull()
   })
 
   it('back 9 con par de 18 claves: se re-numera a posiciones con los pares del 10..18', () => {

@@ -255,12 +255,12 @@ export function tarjetaDelImport(
 
 /**
  * Par por posición de una tarjeta que NO parte en el 1 (`numeros` = hoyos jugados, en orden).
- * El import puede traer el par por número real de hoyo o ya por posición (Garmin):
- * - por número si cubre todos los hoyos jugados o tiene alguna clave > n (no puede ser
- *   posicional): se re-numeran los hoyos presentes; los que falten los rellena el catálogo;
- * - por posición si todas sus claves caen en 1..n y alguna no es un hoyo jugado;
- * - si todas sus claves caen en 1..n Y son hoyos jugados, las dos lecturas son posibles:
- *   si dan pares distintos no se adivina (null, catálogo); si coinciden, da igual.
+ * Todos los imports entregan el par por número real de hoyo (foto, CSV, Garmin desde la DB):
+ * - si cubre todos los hoyos jugados o tiene alguna clave > n (no puede ser posicional), se
+ *   lee por número y se re-numeran los hoyos presentes; los que falten los rellena el catálogo;
+ * - si no, el par es parcial y ambiguo: sólo se usa si la lectura por posición y la por
+ *   número coinciden. Si no calzan no se adivina: null, y rellena el catálogo (#1059). Un par
+ *   corrido (foto con un hoyo en blanco) es peor que ningún par.
  * null si no queda ningún par.
  */
 function parDeLaTarjetaPorPosicion(
@@ -274,8 +274,6 @@ function parDeLaTarjetaPorPosicion(
   const porPosicion = soloConPar(numeros.map((_, i) => parPerHole[String(i + 1)]))
   const cubre = numeros.every(h => typeof parPerHole[String(h)] === 'number')
   if (cubre || claves.some(k => k > n)) return porNumero
-  const todasJugadas = claves.every(k => numeros.includes(k))
-  if (!todasJugadas) return porPosicion
   return mismoPar(porNumero, porPosicion) ? porNumero : null
 }
 
