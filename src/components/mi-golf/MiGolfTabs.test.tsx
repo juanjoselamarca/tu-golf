@@ -1,41 +1,31 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { MiGolfTabs } from './MiGolfTabs'
 
+const paneles = { resumen: <div>RESUMEN</div>, rondas: <div>RONDAS</div>, torneos: <div>TORNEOS</div> }
+const visible = (texto: string) => !screen.getByText(texto).closest('[role="tabpanel"]')!.hasAttribute('hidden')
+
 describe('MiGolfTabs', () => {
-  it('arranca mostrando Competencia por default', () => {
-    render(
-      <MiGolfTabs
-        competencia={<div>CONTENIDO_COMPETENCIA</div>}
-        identidad={<div>CONTENIDO_IDENTIDAD</div>}
-      />
-    )
-    const competencia = screen.getByText('CONTENIDO_COMPETENCIA')
-    const identidad = screen.getByText('CONTENIDO_IDENTIDAD')
-    expect(competencia).toBeTruthy()
-    expect(identidad.closest('[aria-hidden="true"]')).toBeTruthy()
+  beforeEach(() => window.history.replaceState(null, '', '/dashboard'))
+
+  it('muestra las tres pestañas en orden y arranca en Resumen', () => {
+    render(<MiGolfTabs {...paneles} />)
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Resumen', 'Rondas', 'Torneos'])
+    expect(visible('RESUMEN')).toBe(true)
+    expect(visible('RONDAS')).toBe(false)
   })
 
-  it('conmuta a Identidad al hacer click', () => {
-    render(
-      <MiGolfTabs
-        competencia={<div>CONTENIDO_COMPETENCIA</div>}
-        identidad={<div>CONTENIDO_IDENTIDAD</div>}
-      />
-    )
-    fireEvent.click(screen.getByRole('tab', { name: /identidad/i }))
-    const identidad = screen.getByText('CONTENIDO_IDENTIDAD')
-    expect(identidad.closest('[aria-hidden="false"]')).toBeTruthy()
+  it('respeta la pestaña inicial (la de ?tab=)', () => {
+    render(<MiGolfTabs {...paneles} inicial="torneos" />)
+    expect(visible('TORNEOS')).toBe(true)
+    expect(screen.getByRole('tab', { name: 'Torneos' }).getAttribute('aria-selected')).toBe('true')
   })
 
-  it('renderiza badge dot cuando hasIdentidadBadge es true', () => {
-    render(
-      <MiGolfTabs
-        competencia={<div>C</div>}
-        identidad={<div>I</div>}
-        hasIdentidadBadge
-      />
-    )
-    expect(screen.getByTestId('identidad-badge')).toBeTruthy()
+  it('al tocar una pestaña la muestra y la deja en la URL', () => {
+    render(<MiGolfTabs {...paneles} />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Rondas' }))
+    expect(visible('RONDAS')).toBe(true)
+    expect(visible('RESUMEN')).toBe(false)
+    expect(window.location.search).toBe('?tab=rondas')
   })
 })

@@ -66,6 +66,9 @@ export function detalleDeRonda(r: Pick<UltimaRondaModelo, 'club' | 'tee' | 'fech
 /** «+17», «E», «-2»; null si la ronda no tiene vs par (scramble, match play, parcial). */
 export const textoVsPar = (vsPar: number | null): string | null => (vsPar == null ? null : formatOverUnder(vsPar))
 
+/** Un diferencial a la décima («14.2»). */
+export const diferencialALaDecima = (diferencial: number): string => decima(diferencial)
+
 /** Pie de la última ronda: su diferencial, o por qué no lo tiene. */
 export function textoDelDiferencial(diferencial: number | null): string {
   return diferencial == null ? 'No cuenta para tu índice' : `Diferencial ${decima(diferencial)}`

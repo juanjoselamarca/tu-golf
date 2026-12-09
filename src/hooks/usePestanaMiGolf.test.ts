@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
-import { usePestanaMiGolf, pestanaDeParam } from './usePestanaMiGolf'
+import { usePestanaMiGolf } from './usePestanaMiGolf'
+import { pestanaDeParam } from '@/lib/mi-golf/pestanas'
 
 describe('pestanaDeParam', () => {
   it('reconoce las tres pestañas y todo lo demás es el Resumen', () => {
