@@ -46,13 +46,13 @@ describe('ControlesDeGolpes', () => {
 describe('ChipGanaElHoyo', () => {
   it('ganado sin equipo: lleno con el color del texto (como siempre)', () => {
     render(<ChipGanaElHoyo gano porConfirmar={false} onTocar={() => {}} theme={SCORER_THEME} />)
-    const pildora = screen.getByText('✓ Ganó el hoyo')
+    const pildora = screen.getByText('✓ Ganó')
     expect(pildora.style.background).toBe(SCORER_THEME.text)
   })
 
   it('ganado en la copa: el relleno del equipo con el texto de la copa encima', () => {
     render(<ChipGanaElHoyo gano porConfirmar={false} onTocar={() => {}} theme={SCORER_THEME} colorEquipo={EQUIPO_DE_COPA.A.relleno} />)
-    const pildora = screen.getByText('✓ Ganó el hoyo')
+    const pildora = screen.getByText('✓ Ganó')
     expect(pildora.style.background).toBe(EQUIPO_DE_COPA.A.relleno)
     expect(pildora.style.color).toBe(TEXTO_SOBRE_LADO)
   })

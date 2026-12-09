@@ -70,7 +70,7 @@ export function TarjetaDelMatchEnJuego({ motor: m, titulo = 'Match', detalle, pi
 }) {
   const { delMatch, estado } = estadoDeLaTarjeta(m)
   const hoyo = m.currentHole
-  // El ganador del hoyo anotado (motor, orden a/b de `delMatch`): su píldora dice «✓ Ganó el hoyo».
+  // El ganador del hoyo anotado (motor, orden a/b de `delMatch`): su píldora dice «✓ Ganó».
   const ganador = ganadorDelHoyoConGolpes(m.matchResult, hoyo)
   const idGanador = ganador ? delMatch[ganador === 'a' ? 0 : 1]?.id : undefined
   const conAyuda = m.maxThru === 0 && delMatch.some(j => m.hoyoDadoDe(j.id))

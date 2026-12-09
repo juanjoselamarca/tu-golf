@@ -62,7 +62,7 @@ async function anotarHoyo(p: Page, m: MatchDD, h: number, cont: { n: number }, s
     await tocar(filaDe(p, ganador, zona).getByRole('button', { name: /Gana el hoyo/ }), cont)
     const confirmar = filaDe(p, ganador, zona).getByRole('button', { name: /toca otra vez/i })
     if (await confirmar.waitFor({ timeout: 1_500 }).then(() => true, () => false)) await tocar(confirmar, cont)
-    await zona.getByText('Ganó el hoyo').first().waitFor({ timeout: 10_000 })
+    await zona.getByText('✓ Ganó', { exact: true }).first().waitFor({ timeout: 10_000 })
     return
   }
   if (solo !== 'senior') await anotarGolpes(filaDe(p, m.junior, zona), gj as number, PAR_LEONES[h], cont)

@@ -10,7 +10,7 @@ export interface JugadorDelMatchEnElScorer {
 }
 
 export interface EstadoDelMatchEnElScorer {
-  /** «Junior 1 UP», «Iguales», «Pérez gana el hoyo · 2 UP». La vista lo pone en mayúsculas. */
+  /** «Junior 1 UP», «AS», «Pérez gana el hoyo · 2 UP». La vista lo pone en mayúsculas. */
   texto: string
   /** Color del texto: el lado del que va arriba o ganó; null = iguales o sin lado conocido. */
   lado: LadoDeCopa | null
@@ -49,7 +49,7 @@ export function estadoDelMatchEnElScorer(
     return { texto: `${apellidos[ganoElHoyoDado]} gana el hoyo · ${resto}`, lado }
   }
   if (terminado) return { texto: lider ? `${nombre(lider)} ganó ${marcador}` : 'Empate', lado }
-  return { texto: lider ? `${nombre(lider)} ${marcador}` : 'Iguales', lado }
+  return { texto: lider ? `${nombre(lider)} ${marcador}` : 'AS', lado }
 }
 
 /**

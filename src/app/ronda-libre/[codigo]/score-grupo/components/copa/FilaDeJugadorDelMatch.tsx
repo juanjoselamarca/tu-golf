@@ -10,6 +10,7 @@ import { ANCHO_NUMERO_COMPACTO, AvisoFaltanGolpes, HoyoQueNoSeJuega, NumeroVacio
 import { anclaDeTarjetaDelHoyo } from '../../hooks/usePasoDeHoyo'
 import type { HoyoDadoDeJugador } from '../../hooks/useHoyoDado'
 import { AvatarDeEquipo } from './AvatarDeEquipo'
+import { LEYENDA_DEL_PUNTO_DE_GOLPE } from '../../../components/PuntoDeGolpe'
 
 const MONO = 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace'
 /** − y + de la fila: 52 px desde 390 px de ancho, 48 px en 360 (nunca bajo 44: uso con guante). */
@@ -29,7 +30,7 @@ export function LeyendaDeGolpes({ theme }: { theme: ScorerTheme }) {
   return (
     <p data-testid="leyenda-de-golpes" style={{ margin: '4px 4px 0', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', lineHeight: 1.35, color: theme.textMuted }}>
       <span aria-hidden="true" style={{ display: 'inline-flex' }}><PuntoDeGolpe /></span>
-      Golpe de ventaja en este hoyo
+      {LEYENDA_DEL_PUNTO_DE_GOLPE}
     </p>
   )
 }
@@ -57,7 +58,7 @@ export function FilaDeJugadorDelMatch({
   faltaGolpe?: boolean
   pending: boolean
   hoyoDado?: Pick<HoyoDadoDeJugador, 'estado' | 'onTocar'> & { porConfirmar?: boolean; golpesPorReemplazar?: boolean }
-  /** Ganó el hoyo en pantalla con sus golpes (`ganadorDelHoyoConGolpes`): su píldora dice «✓ Ganó el hoyo». */
+  /** Ganó el hoyo en pantalla con sus golpes (`ganadorDelHoyoConGolpes`): su píldora dice «✓ Ganó». */
   ganoConGolpes?: boolean
   onChange: (delta: number) => void
   theme: ScorerTheme
@@ -91,8 +92,11 @@ export function FilaDeJugadorDelMatch({
             {/* Una línea: un nombre largo se corta con «…», nunca letra a letra. */}
             <span style={{ fontSize: '16px', fontWeight: 600, color: theme.text, lineHeight: 1.2, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{jugador.nombre}</span>
             {puntos}
+            {/* El «⋯» del retiro, al extremo de la línea del nombre: debajo, junto a la píldora, no cabía y tapaba
+                «Gana el hoyo» con su área táctil (revisión Fable 09-dic). */}
+            {accion && <span style={{ marginLeft: 'auto', flexShrink: 0 }}>{accion}</span>}
           </div>
-          {(hoyoDado || accion) && (
+          {hoyoDado && (
             <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: '6px' }}>
               {/* Quien dio el hoyo no la ve, pero guarda su alto: la tarjeta no salta bajo el dedo (Fable #1000 P2-2). */}
               {hoyoDado && (
@@ -102,7 +106,6 @@ export function FilaDeJugadorDelMatch({
                   colorTexto={jugador.lado ? EQUIPO_DE_COPA[jugador.lado].texto : undefined}
                 />
               )}
-              {accion}
             </div>
           )}
         </div>

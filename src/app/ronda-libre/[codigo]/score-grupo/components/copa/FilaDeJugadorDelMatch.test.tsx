@@ -55,10 +55,10 @@ describe('FilaDeJugadorDelMatch', () => {
     expect(onChange).toHaveBeenCalledWith(0)
   })
 
-  it('ganó el hoyo con sus golpes: «✓ Ganó el hoyo» con el borde de su equipo, sin botón que tocar', () => {
+  it('ganó el hoyo con sus golpes: «✓ Ganó» con el borde de su equipo, sin botón que tocar', () => {
     fila({ golpes: 3, estado: 'libre', ganoConGolpes: true })
     const marca = screen.getByTestId('gano-el-hoyo-con-golpes')
-    expect(marca.textContent).toBe('✓ Ganó el hoyo')
+    expect(marca.textContent).toBe('✓ Ganó')
     expect(marca.closest('button')).toBeNull()
     expect(marca.style.border).toContain(EQUIPO_DE_COPA.A.relleno)
     expect(screen.queryByRole('button', { name: /Gana el hoyo/ })).toBeNull()
@@ -71,7 +71,7 @@ describe('FilaDeJugadorDelMatch', () => {
 
   it('«Gana el hoyo» con el color del equipo al ganarlo; sin golpes: − y + apagados', () => {
     const { onTocar } = fila({ estado: 'gano' })
-    const pildora = screen.getByText('✓ Ganó el hoyo')
+    const pildora = screen.getByText('✓ Ganó')
     expect(pildora.style.background).toBe(EQUIPO_DE_COPA.A.relleno)
     expect((screen.getByRole('button', { name: '+' }) as HTMLButtonElement).disabled).toBe(true)
     fireEvent.click(pildora)

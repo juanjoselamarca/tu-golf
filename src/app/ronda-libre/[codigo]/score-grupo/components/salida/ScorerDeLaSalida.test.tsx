@@ -77,12 +77,12 @@ describe('VistaDeLaSalida (copa) — dos matches, un motor cada uno', () => {
     expect(within(tarjeta(4)).getAllByRole('button', { name: '+' })).toHaveLength(2)
   })
 
-  it('el match finalizado sigue diciendo cómo quedó en su cabecera; sin hoyos jugados, «Finalizado» (simulación LB 9-dic)', () => {
+  it('el match cerrado a medias dice «Sin terminar», nunca un «1 UP» que la copa no le da a nadie; sin hoyos, «Finalizado»', () => {
     const quedo = { holes: [{ numero: 1, result: 'won_a', afterMatchEnd: false }], isFinished: false, state: 1 }
     pantalla(motor('M3', ['a3', 'b3'], { matchResult: quedo, maxThru: 1 }), motor('M4', ['a4', 'b4']), { M3: { destino: null } })
     expect(within(tarjeta(3)).getByText('Match finalizado.')).toBeTruthy()
-    expect(within(tarjeta(3)).queryByText('Finalizado')).toBeNull()
-    expect(tarjeta(3).textContent).toMatch(/1 UP/)
+    expect(within(tarjeta(3)).getByText('Sin terminar')).toBeTruthy()
+    expect(tarjeta(3).textContent).not.toMatch(/1 UP/)
     cleanup()
     pantalla(motor('M3', ['a3', 'b3']), motor('M4', ['a4', 'b4']), { M3: { destino: null } })
     expect(within(tarjeta(3)).getByText('Finalizado')).toBeTruthy()
@@ -238,7 +238,7 @@ describe('VistaDeLaSalida (copa) — correcciones de la 1ª revisión', () => {
     const recibe = (id: string) => (jid: string) => (jid === id ? 1 : 0)
     pantalla(motor('M3', ['a3', 'b3'], { modoJuego: 'neto', strokesEnHoyo: recibe('b3') }), motor('M4', ['a4', 'b4'], { modoJuego: 'neto', strokesEnHoyo: recibe('b4') }))
     expect(screen.getAllByTestId('leyenda-de-golpes')).toHaveLength(1)
-    expect(screen.getByTestId('leyenda-de-golpes').textContent).toBe('Golpe de ventaja en este hoyo')
+    expect(screen.getByTestId('leyenda-de-golpes').textContent).toBe('Golpe de ventaja en el hoyo')
     cleanup()
     // Hoyo sin golpe para nadie (p. ej. SI 13 entre índices cercanos): la leyenda no explica un punto que no está.
     pantalla(motor('M3', ['a3', 'b3'], { modoJuego: 'neto' }), motor('M4', ['a4', 'b4'], { modoJuego: 'neto' }))

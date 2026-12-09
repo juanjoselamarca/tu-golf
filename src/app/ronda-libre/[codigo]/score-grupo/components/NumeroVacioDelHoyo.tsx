@@ -4,7 +4,7 @@ import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 import { AVISO_FALTAN_GOLPES } from '../hooks/usePasoDeHoyo'
 
 /** Ancho del número en la fila del match (vacío «Par N», anotado o «no se juega»): igual en los tres, nada salta. */
-export const ANCHO_NUMERO_COMPACTO = '56px'
+export const ANCHO_NUMERO_COMPACTO = '48px'
 
 /**
  * El número de un hoyo sin anotar en la tarjeta de un torneo (LB-16, `usePasoDeHoyo`): vacío (—), nunca el par en gris
@@ -61,7 +61,7 @@ export function NumeroVacioDelHoyo({ par, onTocar, theme, compacto, disabled = f
 /**
  * El hoyo que el match ya no juega (decidido antes, 3&2) en la tarjeta de un torneo: un «—» que NO es botón ni invita a
  * anotar (el número vacío de al lado sí lo es). Mismo tamaño que el número para que la tarjeta no salte. `sinTexto`: el
- * ganador de un hoyo dado (el chip ya dice «✓ Ganó el hoyo»).
+ * ganador de un hoyo dado (el chip ya dice «✓ Ganó»).
  */
 export function HoyoQueNoSeJuega({ theme, sinTexto, compacto }: { theme: ScorerTheme; sinTexto?: boolean; compacto?: boolean }) {
   return (

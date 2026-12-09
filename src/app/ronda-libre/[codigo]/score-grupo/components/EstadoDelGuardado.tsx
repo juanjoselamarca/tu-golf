@@ -141,9 +141,11 @@ const TEXTO: Record<VistaDelGuardado, { titulo: string; detalle: string; color: 
   enviando: { titulo: 'Enviando…', detalle: 'Tus golpes se están enviando.', color: 'var(--text-2)' },
   sin_senal: { titulo: 'Sin señal', detalle: 'Tus golpes quedan en este teléfono y se envían solos cuando vuelva la señal.', color: 'var(--status-warn-fg)' },
   sin_enviar: { titulo: 'Sin enviar', detalle: 'Tus golpes quedan en este teléfono y se envían solos.', color: 'var(--status-warn-fg)' },
-  sin_sesion: { titulo: 'Sin enviar', detalle: `${QUEDAN} Inicia sesión para enviarlos.`, color: 'var(--status-warn-fg)' },
-  ronda_cerrada: { titulo: 'Sin enviar', detalle: `La ronda ya está cerrada. ${QUEDAN}`, color: 'var(--status-warn-fg)' },
-  en_el_telefono: { titulo: 'Sin enviar', detalle: QUEDAN, color: 'var(--status-warn-fg)' },
+  // Los que NO se enviarán solos (sin sesión, ronda cerrada, rechazo firme) dicen otra cosa y en rojo: «Sin enviar» promete
+  // que se van solos y estos no (revisión Fable 09-dic, P2-2).
+  sin_sesion: { titulo: 'No enviado', detalle: `${QUEDAN} Inicia sesión para enviarlos.`, color: 'var(--error-fg)' },
+  ronda_cerrada: { titulo: 'No enviado', detalle: `La ronda ya está cerrada. ${QUEDAN}`, color: 'var(--error-fg)' },
+  en_el_telefono: { titulo: 'No enviado', detalle: QUEDAN, color: 'var(--error-fg)' },
 }
 
 /** El hueco del estado: cabe «Sin enviar» / «Enviando…» en 12 px; fijo, para que el encabezado no se corra al cambiar. */

@@ -20,8 +20,8 @@ describe('TarjetaDeMatch', () => {
   })
 
   it('iguales: gris', () => {
-    render(<TarjetaDeMatch titulo="Match 1" estado={{ texto: 'Iguales', lado: null }} theme={SCORER_THEME}><div>x</div></TarjetaDeMatch>)
-    expect(screen.getByText('Iguales').style.color).toBe('var(--text-2)')
+    render(<TarjetaDeMatch titulo="Match 1" estado={{ texto: 'AS', lado: null }} theme={SCORER_THEME}><div>x</div></TarjetaDeMatch>)
+    expect(screen.getByText('AS').style.color).toBe('var(--text-2)')
     expect(screen.queryByRole('separator')).toBeNull()
   })
 })

@@ -99,7 +99,7 @@ describe('detalleDelGuardado (la salida nombra la tarjeta del problema)', () => 
   it('en pantalla: el ícono de la salida dice qué match', () => {
     render(<EstadoDelGuardado tarjetas={[m3, m4]} />)
     expect(screen.getByTestId('estado-del-guardado').getAttribute('aria-label'))
-      .toBe('Sin enviar. Match 3: la ronda ya está cerrada. Tus golpes quedan en este teléfono.')
+      .toBe('No enviado. Match 3: la ronda ya está cerrada. Tus golpes quedan en este teléfono.')
   })
 })
 
@@ -186,7 +186,7 @@ describe('EstadoDelGuardado', () => {
     fireEvent.click(screen.getByTestId('estado-del-guardado'))
     expect(screen.queryByRole('note')).toBeNull()
     rerender(<EstadoDelGuardado tarjetas={[tarjeta({ rechazada: true, conexion: 'sin_conexion' })]} />)
-    expect(screen.getByRole('note').textContent).toBe('Sin enviar. Tus golpes quedan en este teléfono.')
+    expect(screen.getByRole('note').textContent).toBe('No enviado. Tus golpes quedan en este teléfono.')
     fireEvent.click(screen.getByTestId('estado-del-guardado'))
     rerender(<EstadoDelGuardado tarjetas={[tarjeta({ conexion: 'sin_conexion' })]} />)
     expect(screen.getByRole('note').textContent).toBe(SENAL)
@@ -200,9 +200,9 @@ describe('EstadoDelGuardado', () => {
 
   it('sin sesión, ronda cerrada y rechazo firme: el detalle no promete la señal', () => {
     const casos: [Partial<EnvioDeTarjeta>, string][] = [
-      [{ sinSesion: true, sinEnviar: true }, 'Sin enviar. Tus golpes quedan en este teléfono. Inicia sesión para enviarlos.'],
-      [{ rondaCerrada: true, sinEnviar: true, estado: 'error' }, 'Sin enviar. La ronda ya está cerrada. Tus golpes quedan en este teléfono.'],
-      [{ estado: 'error' }, 'Sin enviar. Tus golpes quedan en este teléfono.'],
+      [{ sinSesion: true, sinEnviar: true }, 'No enviado. Tus golpes quedan en este teléfono. Inicia sesión para enviarlos.'],
+      [{ rondaCerrada: true, sinEnviar: true, estado: 'error' }, 'No enviado. La ronda ya está cerrada. Tus golpes quedan en este teléfono.'],
+      [{ estado: 'error' }, 'No enviado. Tus golpes quedan en este teléfono.'],
     ]
     for (const [c, texto] of casos) {
       render(<EstadoDelGuardado tarjetas={[tarjeta(c)]} />)

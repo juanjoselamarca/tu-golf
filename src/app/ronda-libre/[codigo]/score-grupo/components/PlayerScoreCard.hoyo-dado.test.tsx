@@ -36,9 +36,9 @@ describe('PlayerScoreCard — «Gana el hoyo» (hoyo dado, Regla 3.2b)', () => {
     fireEvent.click(chip)
     expect(onTocar).toHaveBeenCalledTimes(1)
   })
-  it('ganó: «✓ Ganó el hoyo» presionado; tocarlo de nuevo deshace', () => {
+  it('ganó: «✓ Ganó» presionado; tocarlo de nuevo deshace', () => {
     const { onTocar } = tarjeta('gano')
-    const chip = screen.getByRole('button', { name: /Ganó el hoyo/ })
+    const chip = screen.getByRole('button', { name: /Ganó/ })
     expect(chip.getAttribute('aria-pressed')).toBe('true')
     fireEvent.click(chip)
     expect(onTocar).toHaveBeenCalledTimes(1)

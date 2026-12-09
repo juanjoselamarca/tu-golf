@@ -22,9 +22,9 @@ describe('estadoDelMatchEnElScorer (cabecera de cada match en el anotador de la 
   })
 
   it('iguales, y sin empezar también, sin color', () => {
-    expect(estadoDelMatchEnElScorer(enJuego(0), LADOS, [PEREZ, ROSS])).toEqual({ texto: 'Iguales', lado: null })
-    expect(estadoDelMatchEnElScorer(enJuego(0, 0), LADOS, [PEREZ, ROSS])).toEqual({ texto: 'Iguales', lado: null })
-    expect(estadoDelMatchEnElScorer(null, LADOS, [PEREZ, ROSS])).toEqual({ texto: 'Iguales', lado: null })
+    expect(estadoDelMatchEnElScorer(enJuego(0), LADOS, [PEREZ, ROSS])).toEqual({ texto: 'AS', lado: null })
+    expect(estadoDelMatchEnElScorer(enJuego(0, 0), LADOS, [PEREZ, ROSS])).toEqual({ texto: 'AS', lado: null })
+    expect(estadoDelMatchEnElScorer(null, LADOS, [PEREZ, ROSS])).toEqual({ texto: 'AS', lado: null })
   })
 
   it('hoyo dado: primero quién lo ganó (apellido) y después cómo va el match', () => {

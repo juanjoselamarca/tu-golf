@@ -88,9 +88,11 @@ export function TarjetaDeLaSalida({ tipo, motor, grupo, detalle, cerrada, quedan
       </div>
     )
     if (aviso.estado) return marco(aviso.estado, contenido)
-    // Con al menos un hoyo jugado, la cabecera dice cómo quedó el match («Junior ganó 3&2», o «Senior 1 UP» si se
-    // cerró antes de terminar); sin hoyos, «Finalizado».
-    return marco('Finalizado', contenido, tipo === 'copa' && (!!m.matchResult?.isFinished || m.maxThru > 0))
+    // Decidido, la cabecera dice cómo quedó («Junior ganó 3&2»). Cerrado a medias, «Sin terminar» sin color de
+    // equipo: la copa no le da el punto a nadie (`sin_terminar`, copa-match-play) y el anotador no puede leer un
+    // «1 UP» como ganado (revisión Fable 09-dic). Sin hoyos, «Finalizado».
+    if (tipo === 'copa' && m.matchResult?.isFinished) return marco('Finalizado', contenido, true)
+    return marco(tipo === 'copa' && m.maxThru > 0 ? 'Sin terminar' : 'Finalizado', contenido)
   }
   // Una tarjeta que se sumó a la salida (se la traspasaron a este teléfono) carga en su lugar, sin tapar la pantalla.
   if (m.loading || !m.ronda) return marco('Cargando…', <p role="status" style={AVISO}>Cargando la tarjeta…</p>)
