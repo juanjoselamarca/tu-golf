@@ -45,7 +45,7 @@ import PlayerScoringPage from '../page'
 
 beforeEach(() => {
   replace.mockClear()
-  fetchScorerDeTarjetaDeGrupo.mockClear()
+  fetchScorerDeTarjetaDeGrupo.mockReset().mockResolvedValue('/ronda-libre/ABC123/score')
   status = 'open'
   porGrupos = false
   window.history.replaceState(null, '', '/torneo/padre-hijo/score?jugador=p1')
@@ -90,6 +90,8 @@ describe('scorer de torneo — espera del inicio con jugador elegido', () => {
     await esperandoConJugador()
     await elOrganizadorInicia()
     await esperarRedireccionA('/torneo/padre-hijo')
+    // Con el jugador elegido de verdad (no la vuelta a la ficha por falta de jugador).
+    expect(fetchScorerDeTarjetaDeGrupo).toHaveBeenCalledWith(supabase, 't1', 'p1')
   })
 
   it('si leer su grupo falla, también cae a la ficha (nunca queda colgado)', async () => {
@@ -97,6 +99,7 @@ describe('scorer de torneo — espera del inicio con jugador elegido', () => {
     await esperandoConJugador()
     await elOrganizadorInicia()
     await esperarRedireccionA('/torneo/padre-hijo')
+    expect(fetchScorerDeTarjetaDeGrupo).toHaveBeenCalledWith(supabase, 't1', 'p1')
   })
 
   it('tocó «Cambiar jugador» antes del inicio: a la ficha, sin buscar la tarjeta de nadie', async () => {
