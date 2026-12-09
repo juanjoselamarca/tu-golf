@@ -3,7 +3,7 @@
  * Puras y sin golf propio: el cálculo ya viene hecho; aquí solo se decide cómo se dice.
  */
 import { formatearHandicap } from '@/golf/handicap-index-range'
-import type { EnJuegoVM, UltimaRondaModelo } from './view-models'
+import type { EnJuegoVM, ResumenVM, UltimaRondaModelo } from './view-models'
 import type { Nivel } from '@/golf/stats/categoria'
 import { formatLabel, formatOverUnder } from '@/golf/core/rules'
 import { formatDate } from '@/lib/format'
@@ -78,4 +78,16 @@ export function textoDelDiferencial(diferencial: number | null): string {
 /** «C.G. Los Leones, jueves 10 dic» (sin club, solo la fecha; sin fecha, solo el club). */
 export function lugarYFecha(club: { nombre: string } | null, fecha: string | null): string {
   return [club?.nombre ?? null, fecha ? formatDate(fecha, 'dia-semana') : null].filter(Boolean).join(', ')
+}
+
+/**
+ * ¿Algún bloque del Resumen no se pudo leer? Entonces la pantalla ofrece UN «Reintentar»
+ * (cada bloque solo dice qué no cargó).
+ */
+export function resumenConErrores(vm: ResumenVM): boolean {
+  const bloques = [
+    vm.enJuego, vm.indices.golfers, vm.indices.fedegolf, vm.categoria, vm.grafico,
+    vm.tendencia, vm.ultimaRonda, vm.fedegolf, vm.proximoTorneo,
+  ]
+  return bloques.some((b) => b.estado === 'error')
 }

@@ -11,11 +11,11 @@ export function ProximoTorneo({ torneo }: { torneo: ProximoTorneoVM }) {
     <section aria-labelledby="mg-proximo" style={SECCION}>
       <h2 id="mg-proximo" style={H2}>Tu próximo torneo</h2>
       {torneo.estado === 'error' ? (
-        <BloqueError>No pudimos cargar tus torneos. Vuelve a intentarlo en un rato.</BloqueError>
+        <BloqueError>No pudimos cargar tus torneos.</BloqueError>
       ) : (
         <Link
           href={`/torneo/${encodeURIComponent(torneo.slug)}`}
-          style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 64, padding: '12px 0', marginTop: 4, textDecoration: 'none', borderBottom: '1px solid var(--surface-border)' }}
+          style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 64, padding: '12px 0', marginTop: 4, textDecoration: 'none' }}
         >
           {torneo.club && <Monograma texto={torneo.club.monograma} />}
           <span style={{ flex: 1, minWidth: 0 }}>

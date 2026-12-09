@@ -1,6 +1,8 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { MiGolfTabs } from './MiGolfTabs'
+
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(window.location.search) }))
 
 const paneles = { resumen: <div>RESUMEN</div>, rondas: <div>RONDAS</div>, torneos: <div>TORNEOS</div> }
 const visible = (texto: string) => !screen.getByText(texto).closest('[role="tabpanel"]')!.hasAttribute('hidden')

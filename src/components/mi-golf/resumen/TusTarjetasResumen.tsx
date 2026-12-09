@@ -36,10 +36,12 @@ export function TusTarjetasResumen({ ultimaRonda, fedegolf, indiceFedegolf }: {
               aria-selected={activa}
               onClick={() => t.elegirPanel(o.valor)}
               style={{
-                minHeight: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 8, border: 'none', cursor: 'pointer',
+                minHeight: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 8, cursor: 'pointer',
                 fontSize: 16, fontWeight: activa ? 600 : 500, fontFamily: 'inherit',
                 color: activa ? 'var(--text)' : 'var(--text-2)',
                 background: activa ? 'var(--bg-surface)' : 'transparent',
+                // En oscuro la sombra no se ve: el borde marca cuál está elegida.
+                border: activa ? '1px solid var(--surface-border-strong)' : '1px solid transparent',
                 boxShadow: activa ? '0 1px 2px rgba(26,29,36,.12)' : 'none',
               }}
             >

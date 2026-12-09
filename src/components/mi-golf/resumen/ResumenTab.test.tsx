@@ -9,6 +9,9 @@ vi.mock('@/components/FedegolfIndiceModal', () => ({
   default: ({ isOpen }: { isOpen: boolean }) => (isOpen ? <div role="dialog">TODAS_LAS_TARJETAS</div> : null),
 }))
 
+const refrescar = vi.hoisted(() => vi.fn())
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: refrescar }) }))
+
 const enlace = (nombre: string | RegExp) => screen.getByRole('link', { name: nombre }).getAttribute('href')
 
 describe('ResumenTab', () => {
@@ -27,6 +30,7 @@ describe('ResumenTab', () => {
     expect(screen.getAllByText('14.2')).toHaveLength(2) // pie de la tarjeta y último punto del gráfico
     // Sin nada en juego no hay franja.
     expect(screen.queryByRole('link', { name: 'Seguir' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull()
   })
 
   it('en juego: la franja dice qué se juega y lleva a la tarjeta donde anota', () => {
@@ -106,6 +110,12 @@ describe('ResumenTab', () => {
     expect(screen.getByText(/No pudimos cargar tus rondas/)).toBeTruthy()
     expect(screen.getByText(/No pudimos cargar tu última ronda/)).toBeTruthy()
     expect(screen.getByText(/No pudimos cargar tus torneos/)).toBeTruthy()
+    // Un solo «Reintentar» que vuelve a pedir los datos; ningún bloque manda a «volver a intentarlo».
+    const reintentar = screen.getAllByRole('button', { name: 'Reintentar' })
+    expect(reintentar).toHaveLength(1)
+    expect(screen.queryByText(/intentarlo/)).toBeNull()
+    fireEvent.click(reintentar[0])
+    expect(refrescar).toHaveBeenCalled()
     expect(enlace('Estadísticas')).toBe('/perfil/stats')
   })
 

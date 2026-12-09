@@ -40,7 +40,7 @@ function Fila({ t }: { t: TarjetaFedegolfVM }) {
 }
 
 export function TarjetasOficiales({ panel, abrirTodas }: { panel: PanelFedegolfVM; abrirTodas: () => void }) {
-  if (panel.estado === 'error') return <BloqueError>No pudimos cargar tu cuenta FedeGolf. Vuelve a intentarlo en un rato.</BloqueError>
+  if (panel.estado === 'error') return <BloqueError>No pudimos cargar tu cuenta FedeGolf.</BloqueError>
   const { vinculo, tarjetas, actualizado } = panel
   if (vinculo.estado === 'no_vinculado') {
     return <Invitacion titulo="Vincula tu cuenta FedeGolf" texto="Trae tu índice oficial y tus últimas tarjetas. Golfers+ solo las lee." accion="Vincular FedeGolf" />
