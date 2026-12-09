@@ -16,16 +16,15 @@
 
 import { memo, useState, useEffect } from 'react'
 import ScoreSymbol from './ScoreSymbol'
-import { scoreFgVar } from '@/lib/score-tokens'
 import { strokesRecibidosEnHoyo, puntosStablefordHoyo } from '@/golf/core/scoring'
 import { handicapQueJuega } from '@/golf/core/rules'
 import { normalizedStrokeIndexByHole } from '@/golf/core/stroke-index'
 import { etiquetaDeMitad } from '@/golf/core/hoyos-jugados'
 import type { HcpMostrado } from '@/lib/data/ronda-libre-live-api'
 import { formatearHandicap } from '@/golf/handicap-index-range'
+import { K, MONO, SANS } from './scorecard/tokens'
+import ScorecardStats from './scorecard/ScorecardStats'
 
-const MONO = '"DM Mono", ui-monospace, SFMono-Regular, monospace'
-const SANS = '"DM Sans", system-ui, -apple-system, sans-serif'
 
 // ═══════════════════════════════════════════════════════════
 // TYPES
@@ -119,43 +118,7 @@ function sumT(st: HS[]): Tot {
   }), { g: 0, n: 0, p: 0, pp: 0, s: 0, hasUnknownPar })
 }
 
-function countRes(st: HS[]) {
-  let e = 0, b = 0, p = 0, bo = 0, d = 0
-  for (const s of st) {
-    if (!s.score || s.hole.par == null) continue
-    if (s.diff <= -2) e++; else if (s.diff === -1) b++
-    else if (s.diff === 0) p++; else if (s.diff === 1) bo++; else d++
-  }
-  return { e, b, p, bo, d }
-}
 
-// ═══════════════════════════════════════════════════════════
-// TOKENS
-// ═══════════════════════════════════════════════════════════
-
-// Paleta por TOKENS de tema — la tarjeta sigue el modo claro/oscuro (antes era
-// una paleta light fija + fondo blanco forzado con .scorecard-paper). Decisión
-// PM 2026-07-09 (reporte inbox 8c1d7780): pasar el scorecard a dark real en dark
-// mode en vez de mantener la metáfora "papel sobre mesa". Los recuadros de score
-// (birdie/bogey) siguen usando GARMIN_COLORS (semántico, sirve en ambos modos);
-// el NÚMERO dentro va con ScoreSymbol theme="auto" (--text): con theme="light" era
-// #1a1a2e fijo y en oscuro el gross quedaba invisible (1.0:1) sobre la tarjeta navy.
-const K = {
-  line: 'var(--border)',
-  lineBold: 'var(--border-md)',
-  bgH: 'var(--surface-soft)',   // fila header/total: overlay sutil sobre el surface
-  bgS: 'var(--bg-surface)',
-  bgTot: 'var(--surface-soft)', // columna total (se distingue por su borderLeft)
-  tp: 'var(--text)',
-  ts: 'var(--text-2)',
-  tm: 'var(--text-3)',
-  gold: 'var(--brand-on-bg)',   // oro como TEXTO (puntos Stableford, formato): #c4992a sobre claro = 2.5:1
-  dotColor: 'var(--text-2)',
-  dotSize: 4,
-  // Hover de columna muy sutil: overlay adaptativo (guía visual al leer una
-  // columna sin parecer botón; visible en ambos temas).
-  hoverBg: 'var(--surface-soft)',
-} as const
 
 // ═══════════════════════════════════════════════════════════
 // SHARED COMPONENTS
@@ -435,56 +398,6 @@ const DesktopTable = memo(function DesktopTable({ f, b, ft, bt, gt, modo, fmt, e
 })
 
 // ═══════════════════════════════════════════════════════════
-// STATS — mejora #2 y #6: front/back comparison + expandido desktop
-// ═══════════════════════════════════════════════════════════
-
-function Stats({ st, wide }: { st: HS[]; wide: boolean }) {
-  const c = countRes(st)
-  const hasUnknownPar = st.some(s => s.hole.par == null)
-
-  // H09: mostrar SIEMPRE Eagles + Birdies aunque sean 0, como referencia de
-  // la ronda. Antes solo se mostraban los "malos" (bogeys, dobles) cuando
-  // había 0 birdies/eagles → el scorecard se veía sesgado a negativo.
-  // Eagles queda oculto solo si el jugador es 18+ handicap (eagles raros en
-  // amateur) — pero mantenerlo visible es más honesto: 0 también es info.
-  // Cuando hay pares desconocidos, las stats son parciales → asterisco.
-  const asterisk = hasUnknownPar ? '*' : ''
-  const items: { l: string; n: number; c: string }[] = [
-    // Texto → scoreFgVar (por tema): los hex Garmin como texto daban 2.7:1 (eagle) y
-    // 3.5:1 (doble) sobre la tarjeta oscura, y el celeste 2.4:1 sobre la clara.
-    { l: `Eagles${asterisk}`, n: c.e, c: c.e > 0 ? scoreFgVar(-2) : K.tm },
-    { l: `Birdies${asterisk}`, n: c.b, c: c.b > 0 ? scoreFgVar(-1) : K.tm },
-    { l: `Pares${asterisk}`, n: c.p, c: K.ts },
-    { l: `Bogeys${asterisk}`, n: c.bo, c: c.bo > 0 ? scoreFgVar(1) : K.tm },
-    { l: `Doble+${asterisk}`, n: c.d, c: c.d > 0 ? scoreFgVar(2) : K.tm },
-  ]
-
-  return (
-    <div style={{ borderTop: `1px solid ${K.line}`, background: K.bgH, padding: wide ? '10px 20px' : '8px 14px' }}>
-      {/* Score counts */}
-      <div style={{ display: 'flex', justifyContent: 'center', gap: wide ? 16 : 12, flexWrap: 'wrap' }}>
-        {items.map(i => (
-          <div key={i.l} style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-            <span style={{ fontSize: wide ? 13 : 12, fontWeight: 700, color: i.c, fontFamily: MONO }}>{i.n}</span>
-            <span style={{ fontSize: wide ? 11 : 10, color: K.ts }}>{i.l}</span>
-          </div>
-        ))}
-      </div>
-
-      {/* Nota honestidad: pares no confirmados */}
-      {hasUnknownPar && (
-        <div style={{
-          marginTop: 6, paddingTop: 6, borderTop: `1px solid ${K.line}`,
-          fontSize: wide ? 10 : 9, color: K.tm, textAlign: 'center', fontFamily: SANS,
-        }}>
-          * Pares por hoyo no confirmados. Edita la cancha para completar el análisis.
-        </div>
-      )}
-    </div>
-  )
-}
-
-// ═══════════════════════════════════════════════════════════
 // MAIN
 // ═══════════════════════════════════════════════════════════
 
@@ -591,7 +504,7 @@ export default function Scorecard({
       </div>
 
       {/* STATS — conteos de la ronda (eagles/birdies/pares/bogeys/doble+) */}
-      {played > 0 && <Stats st={all} wide={wide} />}
+      {played > 0 && <ScorecardStats hoyos={all.map(x => ({ score: x.score, par: x.hole.par }))} wide={wide} />}
     </div>
   )
 }

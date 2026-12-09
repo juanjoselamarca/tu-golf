@@ -44,6 +44,23 @@ describe('stats: una sola fuente de agregados', () => {
     expect(culpables.map(f => path.relative(SRC, f))).toEqual([])
   })
 
+  it('el conteo eagles…doble+ de la tarjeta, el historial y las stats sale de contarResultadosDeTarjeta', () => {
+    const consumidores = [
+      'components/scorecard/ScorecardStats.tsx',
+      'app/perfil/historial/lib/helpers.ts',
+      'golf/stats/rondas-normalizadas.ts',
+    ]
+    for (const rel of consumidores) {
+      const src = fs.readFileSync(path.join(SRC, rel), 'utf8')
+      expect(src, rel).toMatch(/contarResultadosDeTarjeta\(/)
+    }
+    // Ninguno (ni la tarjeta) vuelve a clasificar golpes por su cuenta.
+    for (const rel of [...consumidores, 'components/Scorecard.tsx']) {
+      const src = fs.readFileSync(path.join(SRC, rel), 'utf8')
+      expect(src, rel).not.toMatch(/===\s*-1\)/)
+    }
+  })
+
   it('/perfil/stats lee la misma fuente que /perfil/historial', () => {
     const page = fs.readFileSync(path.join(SRC, 'app/perfil/stats/page.tsx'), 'utf8')
     expect(page).toMatch(/fetchRondasNormalizadas\(supabase, user\.id\)/)

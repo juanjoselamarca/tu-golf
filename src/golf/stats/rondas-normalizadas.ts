@@ -21,6 +21,7 @@ import { buildCourseParMap } from '@/golf/courses/course-par-map'
 import { resolveRoundParsArray } from '@/golf/coach/hole-pars'
 import { isMatchPlayFormat, isSharedBallFormat } from '@/golf/formats'
 import { isImpossibleScore } from '@/golf/core/index-window'
+import { contarResultadosDeTarjeta, conteoVacio, type ConteoDeTarjeta } from './conteo-de-tarjeta'
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 
@@ -94,13 +95,8 @@ export interface RondaNormalizada extends StatsHistorialRound {
   cuentaHoyoAHoyo: boolean
 }
 
-export interface ConteoHoyoAHoyo {
-  eagles: number
-  birdies: number
-  pars: number
-  bogeys: number
-  doubles: number
-}
+/** El conteo de una o varias tarjetas: la forma canónica de conteo-de-tarjeta.ts. */
+export type ConteoHoyoAHoyo = ConteoDeTarjeta
 
 export interface AgregadosDeRondas {
   totalRounds: number
@@ -302,21 +298,10 @@ export function aRondaDeHistorial(r: RondaNormalizada): StatsHistorialRound {
 
 /** Eagle o mejor (el albatros es eagle) / birdie / par / bogey / doble o peor, solo con par real. */
 export function contarHoyoAHoyo(rondas: RondaNormalizada[]): ConteoHoyoAHoyo {
-  const c: ConteoHoyoAHoyo = { eagles: 0, birdies: 0, pars: 0, bogeys: 0, doubles: 0 }
+  const c = conteoVacio()
   for (const r of rondas) {
     if (!r.cuentaHoyoAHoyo) continue
-    const estimados = new Set(r.hoyosEstimados)
-    for (let i = 0; i < r.tarjeta.length; i++) {
-      const s = r.tarjeta[i]
-      const par = r.pares[i]
-      if (typeof s !== 'number' || par == null || estimados.has(i)) continue
-      const diff = s - par
-      if (diff <= -2) c.eagles++
-      else if (diff === -1) c.birdies++
-      else if (diff === 0) c.pars++
-      else if (diff === 1) c.bogeys++
-      else c.doubles++
-    }
+    contarResultadosDeTarjeta(r.tarjeta, r.pares, { estimados: r.hoyosEstimados, acumularEn: c })
   }
   return c
 }
