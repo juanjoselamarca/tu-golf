@@ -5,7 +5,7 @@
 'use client'
 
 import { CANCHAS_CHILE, MONTHS, TEES, YEARS, cardStyle, inputBase } from '../lib/constants'
-import { cellBg, computeStats, formatOv } from '../lib/helpers'
+import { cellBg, computeStats } from '../lib/helpers'
 import type { UseAddRoundFormResult } from '../hooks/useAddRoundForm'
 
 interface Props {
@@ -27,6 +27,7 @@ export function AddRoundForm({ form }: Props) {
     handleSave,
   } = form
 
+  // El formulario no conoce los pares de la cancha (nombre libre): solo total, sin vs par ni conteo.
   const formStats = computeStats(scores)
 
   return (
@@ -68,23 +69,6 @@ export function AddRoundForm({ form }: Props) {
             }}>
               {totalGross}
             </span>
-            {formStats.overUnder != null && (
-              <span style={{
-                fontSize: '13px', fontWeight: 700,
-                padding: '3px 10px', borderRadius: '12px',
-                background: formStats.overUnder <= 0 ? 'rgba(196,153,42,0.2)' : 'rgba(220,38,38,0.15)',
-                color: formStats.overUnder <= 0 ? 'var(--brand-on-bg)' : 'var(--double)',
-              }}>
-                {formatOv(formStats.overUnder)} par
-              </span>
-            )}
-            {formStats.conteo && (
-              <span style={{ fontSize: '12px', color: 'var(--text-2)' }}>
-                {formStats.conteo.birdies > 0 && `🐦 ${formStats.conteo.birdies} `}
-                {formStats.conteo.bogeys  > 0 && `📌 ${formStats.conteo.bogeys} `}
-                {formStats.conteo.doubles > 0 && `🔴 ${formStats.conteo.doubles}`}
-              </span>
-            )}
           </div>
         ) : (
           <div style={{ fontSize: '12px', color: 'var(--text-2)', marginTop: '4px' }}>Ingresa tus scores hoyo a hoyo...</div>
@@ -92,8 +76,6 @@ export function AddRoundForm({ form }: Props) {
         {formStats && (
           <div style={{ fontSize: '12px', color: 'var(--text-2)', marginTop: '6px' }}>
             Total: {formStats.total}
-            {formStats.overUnder != null && <> &#183; {formatOv(formStats.overUnder)}</>}
-            {formStats.conteo && <> &#183; {formStats.conteo.birdies} birdies &#183; {formStats.conteo.pars} pares &#183; {formStats.conteo.bogeys} bogeys</>}
           </div>
         )}
       </div>
