@@ -183,6 +183,17 @@ describe('RoundCard — vs par de la tarjeta', () => {
     expect(screen.getByText('+4')).toBeTruthy()
   })
 
+  it('con pares, el gross sale de total_gross (no de la suma de scores)', () => {
+    // total_gross 41 aunque los scores sumen 40: manda total_gross − par jugado (36).
+    montar({ scores: nueve, total_gross: 41, holes_played: 9, par_per_hole: pares9 })
+    expect(screen.getByText('+5')).toBeTruthy()
+  })
+
+  it('pares de 9 en una ronda de 18: no cubren los hoyos jugados → par estándar 72', () => {
+    montar({ scores: [...nueve, ...nueve], total_gross: 80, holes_played: 18, par_per_hole: pares9 })
+    expect(screen.getByText('+8')).toBeTruthy()
+  })
+
   it('par_per_hole incompleto (con huecos) no inventa par 4: cae al par estándar', () => {
     montar({ scores: nueve, total_gross: 40, holes_played: 9, par_per_hole: { '1': 5, '3': 5 } })
     expect(screen.getByText('+4')).toBeTruthy()

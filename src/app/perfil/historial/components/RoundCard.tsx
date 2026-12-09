@@ -71,11 +71,13 @@ export function RoundCard({
   // vsPar solo es válido sobre rondas COMPLETAS
   const playedScores = r.scores?.filter((s: number | null) => s != null).length ?? 0
   const isComplete   = playedScores >= holes && playedScores > 0
-  // Con pares: gross vs par de los hoyos jugados (null si a un hoyo jugado le falta el par).
-  // Sin pares: el par estándar del recorrido (36 / 72) vía `vsPar`, la fuente del motor.
+  // La fuente del gross es total_gross. Con pares: menos el par de los hoyos jugados. Si no hay
+  // pares, o no cubren todos los hoyos jugados (huecos, pares de 9 en ronda de 18): el par
+  // estándar del recorrido (36 / 72) vía `vsPar`, la fuente del motor. Nunca un par 4 inventado.
+  const parJugado    = holePars ? computeStats(r.scores, holePars)?.parJugado ?? null : null
   const ov           = (r.total_gross != null && !isMatchPlay && isComplete)
-    ? (holePars
-        ? computeStats(r.scores, holePars)?.overUnder ?? null
+    ? (parJugado != null
+        ? r.total_gross - parJugado
         : vsPar({ total_gross: r.total_gross, holes_played: holes }))
     : null
   // Color del tee: la tabla única del motor (`swatchDeTee`); gris si no es un color conocido.

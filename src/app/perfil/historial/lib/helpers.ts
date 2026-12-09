@@ -14,6 +14,8 @@ import { contarResultadosDeTarjeta, type ConteoDeTarjeta } from '@/golf/stats/co
 
 export interface ComputedStats {
   total:       number
+  /** Par de los hoyos jugados (con score); null si falta el par de alguno (nunca se supone par 4). */
+  parJugado:   number | null
   /** Gross − par de los hoyos jugados; null si falta el par de alguno (nunca se supone par 4). */
   overUnder:   number | null
   /** Conteo eagles…doble+ (fuente única `contarResultadosDeTarjeta`); null sin pares. */
@@ -45,7 +47,7 @@ export function computeStats(scores: (number | null)[], holePars?: number[] | nu
   const conteo = pares ? contarResultadosDeTarjeta(scores, pares) : null
   const front9 = filled.slice(0, 9).reduce((a, b) => a + b, 0)
   const back9  = filled.length > 9 ? filled.slice(9).reduce((a, b) => a + b, 0) : null
-  return { total, overUnder, conteo, front9, back9, filledHoles: filled.length, holePars: pares }
+  return { total, parJugado: par, overUnder, conteo, front9, back9, filledHoles: filled.length, holePars: pares }
 }
 
 /** Devuelve el estilo de fondo para una celda según score vs par. Fuente única: `@/lib/score-tokens`. */

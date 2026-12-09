@@ -13,11 +13,13 @@ describe('computeStats (historial)', () => {
   it('con pares: vs par sobre los hoyos jugados y conteo de la fuente única', () => {
     const s = computeStats([3, 4, 6, null], [4, 4, 4, 5])
     expect(s?.overUnder).toBe(1)
+    expect(s?.parJugado).toBe(12)
     expect(s?.conteo).toEqual({ eagles: 0, birdies: 1, pars: 1, bogeys: 0, doubles: 1 })
   })
 
   it('un hoyo jugado sin par anula el vs par', () => {
     expect(computeStats([4, 4], [4])?.overUnder).toBeNull()
+    expect(computeStats([4, 4], [4])?.parJugado).toBeNull()
   })
 
   it('sin golpes: null', () => {
