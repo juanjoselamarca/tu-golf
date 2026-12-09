@@ -77,6 +77,17 @@ describe('VistaDeLaSalida (copa) — dos matches, un motor cada uno', () => {
     expect(within(tarjeta(4)).getAllByRole('button', { name: '+' })).toHaveLength(2)
   })
 
+  it('el match finalizado sigue diciendo cómo quedó en su cabecera; sin hoyos jugados, «Finalizado» (simulación LB 9-dic)', () => {
+    const quedo = { holes: [{ numero: 1, result: 'won_a', afterMatchEnd: false }], isFinished: false, state: 1 }
+    pantalla(motor('M3', ['a3', 'b3'], { matchResult: quedo, maxThru: 1 }), motor('M4', ['a4', 'b4']), { M3: { destino: null } })
+    expect(within(tarjeta(3)).getByText('Match finalizado.')).toBeTruthy()
+    expect(within(tarjeta(3)).queryByText('Finalizado')).toBeNull()
+    expect(tarjeta(3).textContent).toMatch(/1 UP/)
+    cleanup()
+    pantalla(motor('M3', ['a3', 'b3']), motor('M4', ['a4', 'b4']), { M3: { destino: null } })
+    expect(within(tarjeta(3)).getByText('Finalizado')).toBeTruthy()
+  })
+
   it('Siguiente: si un match frena, no avanza nadie; si no, cada uno confirma su hoyo y el hoyo avanza una vez', async () => {
     const m3 = motor('M3', ['a3', 'b3']); const m4 = motor('M4', ['a4', 'b4'], { paso: { frenaEnPantalla: () => true, sinValorPorDefecto: false, noSeJuega: () => false, faltaGolpe: () => false } })
     pantalla(m3, m4)
@@ -338,6 +349,12 @@ describe('VistaDeLaSalida (parejas) — las dos parejas del Padre-Hijo en una pa
     cleanup()
     salidaPH(P1(), P2(), { P1: { motivo: 'cierre', destino: '/ronda-libre/P1?finished=true' } })
     expect(screen.getByText('Tarjeta finalizada.')).toBeTruthy()
+    // Y sigue diciendo cómo terminó: neto contra el par y hoyos jugados (simulación LB 9-dic).
+    const resultado = screen.getByTestId('resultado-de-la-cerrada')
+    expect(resultado.textContent).toContain('Lamarca')
+    expect(resultado.textContent).toContain('Neto')
+    expect(resultado.textContent).toContain('-1')
+    expect(resultado.textContent).toContain('3 hoyos')
     // Con la otra pareja a mitad de hoyo, la finalizada no ofrece irse: salir desmontaría el motor de Undurraga.
     expect(screen.queryByRole('link', { name: 'Ver la tarjeta →' })).toBeNull()
     expect(within(tarjetaDe('Undurraga')).getByRole('button', { name: '+' })).toBeTruthy()

@@ -9,6 +9,7 @@ import type { TarjetaCerrada } from '../../hooks/useCoordinacionDeLaSalida'
 import { TarjetaDeMatch } from '../copa/TarjetaDeMatch'
 import { TarjetaDelMatchEnJuego, estadoDeLaTarjeta, tituloDelMatch } from '../copa/MatchDeLaSalida'
 import { ParejasEnJuego } from './ParejasEnJuego'
+import { ResultadoDeLaCerrada } from './ResultadoDeLaCerrada'
 
 /**
  * Cómo se llama la tarjeta de una pareja y su botón: por sus equipos («P1 Lamarca»), o por el grupo mientras no
@@ -76,14 +77,20 @@ export function TarjetaDeLaSalida({ tipo, motor, grupo, detalle, cerrada, quedan
   }
   if (cerrada || m.rondaCerrada) {
     const aviso = avisoDeCerrada(tipo, cerrada?.motivo ?? null, m.codigo, cerrada?.destino ?? null)
+    // Finalizada (no traspasada ni borrada): sigue diciendo cómo terminó (simulación LB 9-dic). El match, en su
+    // cabecera (estado del match, como en juego); las parejas, su neto bajo el aviso.
+    const finalizada = aviso.estado === 'Finalizada' || aviso.estado === null
     const contenido = (
       <div>
         <p style={AVISO}>{aviso.texto}</p>
+        {finalizada && tipo === 'parejas' && <ResultadoDeLaCerrada motor={m} />}
         {aviso.link && !quedanAbiertas && <Link href={aviso.link.href} style={LINK}>{aviso.link.texto}</Link>}
       </div>
     )
     if (aviso.estado) return marco(aviso.estado, contenido)
-    return marco('Finalizado', contenido, tipo === 'copa' && !!m.matchResult?.isFinished)
+    // Con al menos un hoyo jugado, la cabecera dice cómo quedó el match («Junior ganó 3&2», o «Senior 1 UP» si se
+    // cerró antes de terminar); sin hoyos, «Finalizado».
+    return marco('Finalizado', contenido, tipo === 'copa' && (!!m.matchResult?.isFinished || m.maxThru > 0))
   }
   // Una tarjeta que se sumó a la salida (se la traspasaron a este teléfono) carga en su lugar, sin tapar la pantalla.
   if (m.loading || !m.ronda) return marco('Cargando…', <p role="status" style={AVISO}>Cargando la tarjeta…</p>)
