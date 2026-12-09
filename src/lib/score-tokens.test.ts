@@ -20,10 +20,18 @@ describe('score-tokens — colores de resultado theme-aware', () => {
     expect(scoreCellStyle(6, 4).color).toBe('var(--score-double-fg)')
   })
 
-  it('hoyo sin score → celda vacía; par por defecto 4', () => {
+  it('hoyo sin score → celda vacía', () => {
     expect(scoreCellStyle(0, 4).color).toBe('var(--score-empty-fg)')
-    expect(scoreCellStyle(null)).toEqual({ background: 'var(--score-empty-bg)', color: 'var(--score-empty-fg)' })
-    expect(scoreCellStyle(3).color).toBe('var(--score-birdie-fg)')
+    expect(scoreCellStyle(null, 4)).toEqual({ background: 'var(--score-empty-bg)', color: 'var(--score-empty-fg)' })
+    expect(scoreCellStyle(null, null)).toEqual({ background: 'var(--score-empty-bg)', color: 'var(--score-empty-fg)' })
+  })
+
+  it('#1059: hoyo jugado sin par → el golpe sin color (nunca se supone par 4)', () => {
+    // Con par 4 supuesto, un 3 salía birdie y un 5 bogey en una cancha cuyo par no se conoce.
+    for (const s of [2, 3, 4, 5, 8]) {
+      expect(scoreCellStyle(s, null)).toEqual({ background: 'var(--surface-soft)', color: 'var(--text)' })
+    }
+    expect(scoreCellStyle(0, null).color).toBe('var(--score-empty-fg)')
   })
 
   it('solo devuelve variables CSS (nada hardcodeado que ignore el tema)', () => {

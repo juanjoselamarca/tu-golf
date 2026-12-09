@@ -5,12 +5,12 @@
  * Sin side-effects, fáciles de testear unit.
  */
 
-import type { CSSProperties } from 'react'
-import { scoreCellStyle } from '@/lib/score-tokens'
 import { MONTHS } from './constants'
 import type { HistoricalRound } from './types'
 import { esFormatoPersonalizado } from '@/golf/formats/personalizado'
 import { contarResultadosDeTarjeta, type ConteoDeTarjeta } from '@/golf/stats/conteo-de-tarjeta'
+import { parsPorPosicion } from '@/golf/coach/hole-pars'
+import { numerosDeLasPosiciones, tieneGolpes } from '@/golf/core/hoyos-jugados'
 
 export interface ComputedStats {
   total:       number
@@ -51,9 +51,39 @@ export function computeStats(scores: readonly (number | null)[] | null | undefin
   return { total, parJugado: par, overUnder, conteo, front9, back9, filledHoles: filled.length, holePars: pares }
 }
 
-/** Devuelve el estilo de fondo para una celda según score vs par. Fuente única: `@/lib/score-tokens`. */
-export function cellBg(score: number | null, par: number = 4): CSSProperties {
-  return scoreCellStyle(score, par)
+/** Tarjeta expandida de una ronda del historial, lista para `<Scorecard>` y `<HoleBar>`. */
+export interface TarjetaDelHistorial {
+  /** Hoyos con su número REAL (una de 9 desde el 10 es 10..18) y el par, o null si no se sabe. */
+  hoyos: Array<{ numero: number; par: number | null; stroke_index: number }>
+  /** Golpes por número real de hoyo; sólo hoyos jugados (golpes ≥ 1). */
+  golpes: Record<string, number>
+  /** Par de cada posición (índice = `scores[i]`), para la barra de la fila. */
+  paresPorPosicion: (number | null)[]
+}
+
+/**
+ * Arma la tarjeta expandida con la fuente única del par por posición (`parsPorPosicion`):
+ * la tarjeta manda, el catálogo (por número real de hoyo) rellena y un hoyo sin par queda
+ * sin par — sin símbolo de birdie/bogey ni vs par, sólo el golpe. Antes suponía par 4.
+ */
+export function tarjetaDelHistorial(
+  r: Pick<HistoricalRound, 'scores' | 'holes_played' | 'par_per_hole' | 'metadata'>,
+  catalogoPorNumero: Readonly<Record<number, number>> | null | undefined,
+): TarjetaDelHistorial {
+  const total = r.holes_played ?? 18
+  const hoyosReales = r.metadata?.hoyos ?? null
+  const numeros = numerosDeLasPosiciones(total, hoyosReales)
+  const paresPorPosicion = parsPorPosicion(r.par_per_hole, catalogoPorNumero, hoyosReales, total)
+  const golpes: Record<string, number> = {}
+  numeros.forEach((numero, i) => {
+    const s = r.scores?.[i]
+    if (tieneGolpes(s)) golpes[String(numero)] = s
+  })
+  return {
+    hoyos: numeros.map((numero, i) => ({ numero, par: paresPorPosicion[i], stroke_index: numero })),
+    golpes,
+    paresPorPosicion,
+  }
 }
 
 /** Formatea over/under par: +3, E, -2. */

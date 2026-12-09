@@ -7,6 +7,7 @@ import { leerGeneroDelPerfil } from '@/lib/data/perfil'
 import { extractTeeColor } from '@/golf/courses/tee-resolver'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { fetchParesDeCanchas } from '@/lib/data/course-holes'
+import { parDelCatalogoPorNombreDeCancha } from '@/golf/courses/par-del-catalogo'
 import { captureError } from '@/lib/error-tracking'
 export const dynamic = 'force-dynamic'
 
@@ -262,117 +263,13 @@ export async function POST(request: NextRequest) {
       // Use strokes field if available, otherwise sum from holes
       const totalGross = sc.strokes || totalFromHoles
 
-      // Calculate par per hole
-      // Strategy: 1) Try our DB, 2) Calculate from Garmin's score field, 3) Default
-      const parPerHole: Record<string, number> = {}
-      let parSource = 'default'
-
-      // Look up course in pre-fetched data (no additional queries)
+      // Par sólo del catálogo (`parDelCatalogoPorNombreDeCancha`); sin uno cierto va undefined y al
+      // guardar lo resuelve la cancha (#1059). Nunca se inventa.
       const courseMatch = matchPorNombre.get(courseName) ?? null
       const dbCourse = courseMatch ? { id: courseMatch.id } : null
-
-      if (dbCourse) {
-        // Check if course has multiple recorridos (e.g., 27-hole courses like Brisas, Rocas)
-        const allHoles = holesByCourseId.get(dbCourse.id) ?? []
-
-        const recorridos = new Map<string, Array<{ numero: number; par: number }>>()
-        if (allHoles) {
-          for (const h of allHoles) {
-            const rec = h.recorrido || 'default'
-            if (!recorridos.has(rec)) recorridos.set(rec, [])
-            recorridos.get(rec)!.push({ numero: h.numero, par: h.par })
-          }
-        }
-
-        const hasMultipleRecorridos = recorridos.size > 1 && !recorridos.has('default')
-
-        if (hasMultipleRecorridos && sc.holesCompleted === 18) {
-          // Extract recorrido combo from Garmin course name (e.g., "~ Norte-Sur", "~ Roja/Azul")
-          const comboMatch = courseName.match(/[~]\s*(.+)$/)
-          if (comboMatch) {
-            const combo = comboMatch[1].trim()
-            // Parse combo: "Norte + Sur", "Norte-Sur", "Norte + Este", "Roja/Azul", etc.
-            const parts = combo.split(/[\s+\-\/]+/).map(s => s.trim()).filter(Boolean)
-
-            if (parts.length >= 2) {
-              // Find matching recorridos
-              const findRec = (name: string) => {
-                const lower = name.toLowerCase()
-                const keys = Array.from(recorridos.keys())
-                for (const key of keys) {
-                  if (key.toLowerCase().includes(lower) || lower.includes(key.toLowerCase())) return recorridos.get(key)!
-                }
-                return null
-              }
-
-              const front9 = findRec(parts[0])
-              const back9 = findRec(parts[1])
-
-              if (front9 && back9) {
-                // Combine: front 9 as holes 1-9, back 9 as holes 10-18
-                for (const h of front9) parPerHole[String(h.numero)] = h.par
-                for (const h of back9) parPerHole[String(h.numero + 9)] = h.par
-                parSource = 'database_combo'
-              }
-            }
-          }
-
-          // Fallback: if combo parsing failed, use first 18 holes sequentially
-          if (parSource === 'default') {
-            const allPars = Array.from(recorridos.values()).flat()
-            if (allPars.length >= 18) {
-              for (let i = 0; i < 18; i++) {
-                parPerHole[String(i + 1)] = allPars[i].par
-              }
-              parSource = 'database_fallback'
-            }
-          }
-        } else if (!hasMultipleRecorridos && allHoles && allHoles.length >= sc.holesCompleted) {
-          // Standard 18-hole course
-          for (const h of allHoles) {
-            parPerHole[String(h.numero)] = h.par
-          }
-          parSource = 'database'
-        }
-      }
-
-      // If DB didn't have pars, calculate from Garmin's score field
-      if (parSource === 'default' && sc.score !== undefined && sc.score !== null) {
-        const parTotal = totalGross - sc.score
-        // Distribute parTotal across holes
-        const holePars = new Array(sc.holesCompleted).fill(4)
-        let currentSum = sc.holesCompleted * 4
-        const par3Positions = sc.holesCompleted === 18
-          ? [2, 5, 8, 11, 14, 17] : [2, 5, 8]
-        const par5Positions = sc.holesCompleted === 18
-          ? [1, 6, 9, 12, 15, 17] : [1, 4, 7]
-
-        if (currentSum > parTotal) {
-          const deficit = currentSum - parTotal
-          for (let d = 0; d < deficit && d < par3Positions.length; d++) {
-            const pos = par3Positions[d]
-            if (pos < sc.holesCompleted) { holePars[pos] = 3; currentSum-- }
-          }
-        } else if (currentSum < parTotal) {
-          const surplus = parTotal - currentSum
-          for (let s = 0; s < surplus && s < par5Positions.length; s++) {
-            const pos = par5Positions[s]
-            if (pos < sc.holesCompleted) { holePars[pos] = 5; currentSum++ }
-          }
-        }
-
-        for (let i = 0; i < sc.holesCompleted; i++) {
-          parPerHole[String(i + 1)] = holePars[i]
-        }
-        parSource = 'calculated'
-      }
-
-      // Fallback: all par 4
-      if (Object.keys(parPerHole).length === 0) {
-        for (let i = 1; i <= sc.holesCompleted; i++) {
-          parPerHole[String(i)] = 4
-        }
-      }
+      const parPerHole = dbCourse
+        ? parDelCatalogoPorNombreDeCancha(holesByCourseId.get(dbCourse.id) ?? [], courseName, sc.holesCompleted)
+        : undefined
 
       const garminId = String(sc.id)
       garminIds.push(garminId)

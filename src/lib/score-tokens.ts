@@ -31,8 +31,15 @@ const CELL_STYLE: Record<ScoreResult, CSSProperties> = {
   no_score: { background: 'var(--score-empty-bg)', color: 'var(--score-empty-fg)' },
 }
 
-/** Fondo + texto de la celda de un hoyo según golpes vs par (0 o null = sin jugar). */
-export function scoreCellStyle(score: number | null, par: number = 4): CSSProperties {
+/** Celda de un hoyo jugado cuyo par no se conoce: el golpe sin color de resultado. */
+const CELL_SIN_PAR: CSSProperties = { background: 'var(--surface-soft)', color: 'var(--text)' }
+
+/**
+ * Fondo + texto de la celda de un hoyo según golpes vs par (0 o null = sin jugar). Sin par
+ * (`null`) el golpe va sin color: nunca se supone par 4 (un 3 en un par 3 no es birdie).
+ */
+export function scoreCellStyle(score: number | null, par: number | null): CSSProperties {
+  if (par == null && score != null && score > 0) return CELL_SIN_PAR
   return CELL_STYLE[getScoreResult(score, par)]
 }
 

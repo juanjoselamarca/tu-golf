@@ -32,6 +32,14 @@ describe('vsParDeImportacion', () => {
     // holes_played viene de la IA: sin hoyos no hay par, no un vs-par igual al total
     expect(vsParDeImportacion(ronda('a', { par_per_hole: PARES_9, holes_played: 0 as 9 }))).toBeNull()
   })
+
+  it('back 9 (golpes en los hoyos 10..18): suma el par de esos hoyos, no el de la ida (#1059)', () => {
+    const IDA = [4, 4, 3, 5, 4, 3, 4, 4, 5] // 36
+    const VUELTA = [5, 4, 3, 5, 4, 3, 5, 4, 5] // 38
+    const par18 = Object.fromEntries([...IDA, ...VUELTA].map((p, i) => [String(i + 1), p]))
+    const scores = Object.fromEntries(VUELTA.map((_, i) => [String(i + 10), 5]))
+    expect(vsParDeImportacion(ronda('b9', { scores, par_per_hole: par18 }))).toBe(45 - 38)
+  })
 })
 
 describe('resumenDeRevision', () => {

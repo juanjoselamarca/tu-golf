@@ -35,6 +35,7 @@ import { captureError } from '@/lib/error-tracking'
 import { courseHcpDeLosRatings } from '@/golf/ronda-libre/ficha-del-jugador'
 import { fetchHoyosDeLaRonda } from './course-holes'
 import { IMPORT_SOURCE_FEDEGOLF } from './historical-rounds-filters'
+import { tieneNumerosDeHoyoUnicos } from '@/golf/core/holes'
 
 /** Columnas de `historical_rounds` que necesita `grossAjustadoDeFila`. */
 export const COLS_AJUSTE_WHS = 'course_id, tee_color, holes_played, scores, par_per_hole, metadata, formato_juego, import_source'
@@ -369,7 +370,7 @@ export function catalogoPorHoyo(
   hoyosTarjeta: readonly number[],
 ): { pares: Record<number, number>; si: Record<number, number> } | null {
   if (filas.length === 0 || hoyosTarjeta.length === 0) return null
-  if (new Set(filas.map(f => f.numero)).size !== filas.length) return null
+  if (!tieneNumerosDeHoyoUnicos(filas)) return null
   const porNumero = new Map(filas.map(f => [f.numero, f]))
   const vuelta = hoyosDeLaVuelta(filas, Math.max(...hoyosTarjeta))
   const pares: Record<number, number> = {}

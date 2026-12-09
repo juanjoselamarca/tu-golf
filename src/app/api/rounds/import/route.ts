@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
 import { importRound, metadataDelImport } from '@/lib/import-round'
 import { z } from 'zod'
+import { paresValidosDelImport } from '@/golf/core/holes'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 export const dynamic = 'force-dynamic'
 
@@ -15,7 +16,8 @@ const importRoundSchema = z.object({
   notes: z.string().max(1000).optional(),
   privacy: z.enum(['public', 'private']).optional(),
   source: z.enum(['manual', 'ronda_libre', 'photo_scan', 'garmin', 'csv', 'import']).optional(),
-  parPerHole: z.record(z.string(), z.number().int().min(3).max(6)).optional(),
+  // Par inválido: se pierde sólo ese hoyo (lo rellena el catálogo), nunca la ronda entera.
+  parPerHole: z.record(z.string(), z.unknown()).optional().transform(paresValidosDelImport),
   metadata: z.record(z.string(), z.unknown()).optional(),
 })
 

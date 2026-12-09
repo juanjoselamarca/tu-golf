@@ -345,9 +345,9 @@ describe('tarjetaDelImport — golpes por número real de hoyo (#545 revisión 2
     expect(t.hoyos).toEqual(H18.slice(9))
     expect(t.parPerHole).toEqual(Object.fromEntries(H18.slice(9).map((h, i) => [String(i + 1), PAR18[String(h)]])))
   })
-  it('par ya posicional (claves 1..9) en un back 9: se deja como vino', () => {
+  it('par con claves 1..9 en un back 9: ambiguo (posición ≠ número), queda null y rellena el catálogo (#1059)', () => {
     const par9 = Object.fromEntries(H18.slice(0, 9).map(h => [String(h), 4]))
-    expect(tarjetaDelImport(por(H18.slice(9)), par9).parPerHole).toEqual(par9)
+    expect(tarjetaDelImport(por(H18.slice(9)), par9).parPerHole).toBeNull()
   })
   it('9 hoyos de las dos mitades: guarda sus números, así esScoreDe9Disperso los ve (antes se compactaban a 1..5)', () => {
     const t = tarjetaDelImport(por([1, 2, 3, 4, 5, 10, 11, 12, 13]), null)

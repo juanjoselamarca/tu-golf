@@ -55,6 +55,15 @@ export function canonicalOrdered(name: string): string {
 }
 
 /**
+ * Nombre de un recorrido para compararlo por IGUALDAD: minúsculas, sin acentos y con los
+ * espacios colapsados («Pacífico  Norte» → «pacifico norte»). Nunca por subcadena: «Oeste»
+ * contiene «este».
+ */
+export function nombreDeRecorridoNormalizado(nombre: string): string {
+  return deburr(nombre).replace(/\s+/g, ' ').trim()
+}
+
+/**
  * Forma canónica ORDENADA-ALFABÉTICA (insensible al orden): tokens
  * significativos ordenados. Sólo como FALLBACK cuando no hay match exacto
  * ordenado (ej. convención de nombre distinta entre Garmin y FedeGolf).

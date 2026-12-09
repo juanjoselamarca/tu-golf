@@ -185,13 +185,15 @@ describe('F6 | Display Logic (peso 3)', () => {
     pageSource = readHistorialModule()
   })
 
-  it('[DL-1] cellBg uses diff vs par (score - par), not absolute score', () => {
-    // cellBg delega en la fuente única theme-aware (@/lib/score-tokens), que clasifica con getScoreResult (score - par).
-    expect(pageSource).toMatch(/return scoreCellStyle\(score, par\)/)
-    expect(fs.readFileSync(path.resolve(process.cwd(), 'src/lib/score-tokens.ts'), 'utf-8')).toMatch(/getScoreResult\(score, par\)/)
-    // Sanity: must NOT reference a hardcoded par in the cellBg function itself
-    // (the par is passed as parameter, default 4)
-    expect(pageSource).toMatch(/function cellBg\(score: number \| null, par: number = 4\)/)
+  it('[DL-1] la celda usa golpes − par de la fuente única, sin par 4 supuesto (#1059)', () => {
+    // El formulario usa la fuente única theme-aware (@/lib/score-tokens), que clasifica con getScoreResult (score - par).
+    const tokens = fs.readFileSync(path.resolve(process.cwd(), 'src/lib/score-tokens.ts'), 'utf-8')
+    expect(tokens).toMatch(/getScoreResult\(score, par\)/)
+    expect(tokens).toMatch(/export function scoreCellStyle\(score: number \| null, par: number \| null\)/)
+    // El formulario no conoce los pares de la cancha: pasa par null, y ya no existe el alias con par 4 por defecto.
+    expect(pageSource).toMatch(/scoreCellStyle\(val, null\)/)
+    expect(pageSource).not.toMatch(/function cellBg/)
+    expect(pageSource).not.toMatch(/par 4 asumido/)
   })
 
   it('[DL-2] HoleBar component is imported AND used in JSX', () => {

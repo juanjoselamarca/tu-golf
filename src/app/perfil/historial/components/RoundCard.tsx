@@ -16,13 +16,13 @@ import { formatLabel } from '@/golf/core/rules'
 import { cuentaParaIndice } from '@/golf/formats'
 import { vsPar } from '@/golf/core/compare'
 import { parPerHoleArray } from '@/golf/core/holes'
-import Scorecard, { type ScorecardHole, type ScorecardProps } from '@/components/Scorecard'
+import Scorecard, { type ScorecardProps } from '@/components/Scorecard'
 import HoleBar from '@/components/HoleBar'
 import { ChevronDown, MoreVertical } from '@/components/icons'
 import { RoundMenu, ConfirmDeleteSheet } from './RoundMenu'
 import { InlineEditScores } from './InlineEditScores'
 import { swatchDeTee } from '@/golf/courses/tee-colors'
-import { computeStats, formatDateShort, formatOv, llevaChipNeto, scoreColor } from '../lib/helpers'
+import { computeStats, formatDateShort, formatOv, llevaChipNeto, scoreColor, tarjetaDelHistorial } from '../lib/helpers'
 import type { HistoricalRound } from '../lib/types'
 
 interface Props {
@@ -63,6 +63,8 @@ export function RoundCard({
 
   // Pares reales de la ronda (validados, sin rellenar hoyos que falten con par 4).
   const holePars = parPerHoleArray(r.par_per_hole)
+  // Tarjeta hoyo a hoyo (barra y detalle): par por posición de la fuente única, null si no se sabe.
+  const tarjeta = tarjetaDelHistorial(r, cp)
   const dateStr  = formatDateShort(r.played_at)
   const holes    = r.holes_played ?? r.scores?.filter(Boolean).length ?? 18
 
@@ -241,7 +243,7 @@ export function RoundCard({
         <div style={{ padding: '0 16px 8px' }}>
           <HoleBar
             scores={r.scores ?? []}
-            pars={r.par_per_hole ?? (r.course_id && cp ? cp : undefined) ?? {}}
+            pars={tarjeta.paresPorPosicion}
             totalHoles={r.holes_played ?? 18}
             height={5}
             gap={1.5}
@@ -280,30 +282,11 @@ export function RoundCard({
 
       {/* Expanded scorecard */}
       {isOpen && (() => {
-        const parPerHoleRaw = r.par_per_hole ?? {}
-        const coursePars: Record<number, number> = cp ?? {}
-        const getParFor = (n: number): number => {
-          const fromRound = parPerHoleRaw[String(n)] ?? (parPerHoleRaw as Record<number, number>)[n]
-          if (typeof fromRound === 'number') return fromRound
-          return coursePars[n] ?? 4
-        }
-        const totalHoles = r.holes_played ?? 18
-        const scorecardHoles: ScorecardHole[] = Array.from({ length: totalHoles }, (_, i) => ({
-          numero: i + 1,
-          par: getParFor(i + 1),
-          stroke_index: i + 1,
-        }))
-        const scorecardScores: Record<string, number> = Object.fromEntries(
-          (r.scores ?? [])
-            .map((s: number | null, i: number) => [String(i + 1), s] as [string, number | null])
-            .filter((pair): pair is [string, number] => pair[1] != null)
-        )
-
         return (
           <div style={{ padding: '0 0 14px' }} onClick={(e) => e.stopPropagation()}>
             <Scorecard
-              holes={scorecardHoles}
-              scores={scorecardScores}
+              holes={tarjeta.hoyos}
+              scores={tarjeta.golpes}
               courseHandicap={0}
               modo="gross"
               formato={(r.formato_juego as ScorecardProps['formato']) ?? 'stroke_play'}
