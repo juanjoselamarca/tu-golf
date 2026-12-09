@@ -121,7 +121,7 @@ describe('ResumenTab', () => {
 
   it('hoyos estimados: la tarjeta dice cuáles son y que no entran en el conteo (cuadra con la franja)', () => {
     render(<ResumenTab vm={conHoyosEstimados} />)
-    expect(screen.getByText('2 hoyos estimados: Hoyos 17–18')).toBeTruthy()
+    expect(screen.getByText('2 hoyos estimados: 17–18')).toBeTruthy()
     expect(screen.getByText(/Para tu índice cuentan con la regla WHS\. No entran en el conteo\./)).toBeTruthy()
     // 18 hoyos con par, 2 estimados: la franja suma 16.
     const ronda = conHoyosEstimados.ultimaRonda as Extract<typeof conHoyosEstimados.ultimaRonda, { estado: 'ok' }>

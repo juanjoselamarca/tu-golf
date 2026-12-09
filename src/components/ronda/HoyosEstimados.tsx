@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { Minus, Plus } from 'lucide-react'
 import type { HoyoEstimado, MotivoEstimado } from '@/golf/core/ajuste-whs'
 import { puedeRestarGolpe, puedeSumarGolpe } from '@/golf/ronda-libre/golpes-por-hoyo'
+import { textosDeHoyosEstimados } from '@/golf/core/textos-hoyos-estimados'
 
 /**
  * Hoyos de "tu ronda" cuyo score es una estimación WHS (match play: concedidos,
@@ -168,19 +169,8 @@ export function HoyosEstimados({ estimados, scores, parMap, correcciones, editab
   )
 }
 
-/**
- * Qué son los hoyos estimados, dicho igual en todas partes: aquí (corregirlos al guardar) y
- * en la última ronda de Mi Golf (por qué no entran en el conteo de la tarjeta).
- */
-export function textosDeHoyosEstimados(cantidad: number): { titulo: string; explicacion: string } {
-  return {
-    titulo: cantidad === 1 ? 'Hoyo estimado' : `${cantidad} hoyos estimados`,
-    explicacion: `${cantidad === 1 ? 'Un hoyo que no terminaste o no jugaste' : 'Hoyos que no terminaste o no jugaste'}. Para tu índice cuentan con la regla WHS.`,
-  }
-}
-
 /** "Hoyos 15–18" si son consecutivos; si no, "Hoyos 12, 15 y 18". */
-export function rango(hoyos: readonly number[]): string {
+function rango(hoyos: readonly number[]): string {
   if (hoyos.length === 1) return `Hoyo ${hoyos[0]}`
   const consecutivos = hoyos.every((h, i) => i === 0 || h === hoyos[i - 1] + 1)
   if (consecutivos) return `Hoyos ${hoyos[0]}–${hoyos[hoyos.length - 1]}`

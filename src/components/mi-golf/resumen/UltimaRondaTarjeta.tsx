@@ -5,7 +5,8 @@ import { RUTA_NUEVA_RONDA } from '@/lib/rutas'
 import { ChevronDown, ChevronUp } from '@/components/icons'
 import Scorecard from '@/components/Scorecard'
 import { FranjaDeConteo } from '@/components/scorecard/ScorecardStats'
-import { rango, textosDeHoyosEstimados } from '@/components/ronda/HoyosEstimados'
+import { textosDeHoyosEstimados } from '@/golf/core/textos-hoyos-estimados'
+import { rangoDeHoyos } from '@/golf/ronda-libre/juego-en-vivo'
 import type { UltimaRondaVM } from '@/lib/mi-golf/view-models'
 import { detalleDeRonda, diferencialALaDecima, textoDelDiferencial, textoVsPar } from '@/lib/mi-golf/resumen-presentacion'
 import { tarjetaParaScorecard } from '@/lib/mi-golf/tarjeta-para-scorecard'
@@ -79,7 +80,7 @@ export function UltimaRondaTarjeta({ ronda, hoyosAbiertos, alternarHoyos }: {
  */
 function AvisoEstimados({ posiciones, conConteo }: { posiciones: number[]; conConteo: boolean }) {
   const t = textosDeHoyosEstimados(posiciones.length)
-  const cuales = rango(posiciones.map((p) => p + 1))
+  const cuales = rangoDeHoyos(posiciones.map((p) => p + 1))
   return (
     <div role="note" style={{ borderTop: '1px solid var(--surface-border)', padding: '12px 16px' }}>
       <b style={{ display: 'block', fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>{t.titulo}: {cuales}</b>
