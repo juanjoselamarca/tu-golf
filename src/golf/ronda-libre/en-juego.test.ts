@@ -65,6 +65,9 @@ describe('elegirEnJuego', () => {
     expect(elegirEnJuego(mismoRango, AHORA)?.id).toBe('z-hoy')
     // Frente a la de ayer, la de mañana cuenta como de hoy: la fecha efectiva manda antes que el rango.
     expect(elegirEnJuego([ronda('ayer', { fecha: '2026-12-08', anoto: true }), ronda('manana', { fecha: '2026-12-10' })], AHORA)?.id).toBe('manana')
+    // Un torneo en curso HOY le gana a la ronda agendada para mañana, aunque esa la anote.
+    expect(elegirEnJuego([ronda('manana', { fecha: '2026-12-10', anoto: true }), torneo('t', 'en_curso')], AHORA)?.id).toBe('t')
+    expect(elegirEnJuego([ronda('manana', { fecha: '2026-12-10' }), torneo('t', 'en_curso')], AHORA)?.id).toBe('t')
   })
 
   it('fechaEfectivaEnJuego: futura o sin fecha = hoy en Chile; pasada, la suya', () => {

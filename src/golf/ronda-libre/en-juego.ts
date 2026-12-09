@@ -77,8 +77,10 @@ export function elegirEnJuego(candidatos: readonly CandidatoEnJuego[], ahora: Da
   return [...vivos].sort(
     (a, b) =>
       efectiva(b).localeCompare(efectiva(a)) ||
+      // Lo que se juega HOY antes que lo agendado para mañana (aunque esa la anote o sea una ronda): un torneo en curso
+      // hoy no se pierde detrás de la timba de mañana.
+      fecha(a).localeCompare(fecha(b)) ||
       rango(a) - rango(b) ||
-      fecha(a).localeCompare(fecha(b)) || // empate: la de hoy antes que la futura
       a.id.localeCompare(b.id),
   )[0]
 }
