@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { resolveRatings, extractTeeColor, type TeeRow } from './tee-resolver'
+import { resolveRatings, extractTeeColor, elegirTeePorNombre, type TeeRow } from './tee-resolver'
 
 describe('extractTeeColor — leer el color de un texto libre (OCR de tarjeta)', () => {
   it('extrae color simple en EN/ES', () => {
@@ -180,5 +180,47 @@ describe('tee-resolver — resolveRatings', () => {
     it('color en blanco/whitespace devuelve null (no matchea tees raros)', () => {
       expect(resolveRatings(t, '   ', 18)).toBeNull()
     })
+  })
+})
+
+describe('elegirTeePorNombre — el tee de la ronda contra las filas del prefijo', () => {
+  // Datos reales del catálogo (29-nov-2026): Hurlingham tiene "rojo" (F, 71,4/124) y "rojo - caballeros" (M, 65,9/110).
+  const hurlingham = [
+    { nombre: 'rojo - caballeros', rating: 65.9, slope: 110 },
+    { nombre: 'rojo', rating: 71.4, slope: 124 },
+  ]
+
+  it('el nombre exacto gana aunque el prefijo traiga otro tee primero', () => {
+    expect(elegirTeePorNombre(hurlingham, 'rojo')?.rating).toBe(71.4)
+    expect(elegirTeePorNombre([...hurlingham].reverse(), 'rojo')?.rating).toBe(71.4)
+  })
+
+  it('exacto sin distinguir mayúsculas ni espacios de más', () => {
+    expect(elegirTeePorNombre(hurlingham, '  Rojo ')?.rating).toBe(71.4)
+    expect(elegirTeePorNombre(hurlingham, 'ROJO - CABALLEROS')?.rating).toBe(65.9)
+  })
+
+  it('sin exacto: el prefijo más corto y, a igual largo, el alfabético (determinista)', () => {
+    const filas = [
+      { nombre: 'green - damas', rating: 74.9 },
+      { nombre: 'green - caballeros', rating: 69.1 },
+      { nombre: 'green - b', rating: 70 },
+    ]
+    expect(elegirTeePorNombre(filas, 'green')?.nombre).toBe('green - b')
+    expect(elegirTeePorNombre(filas.slice(0, 2), 'green')?.nombre).toBe('green - damas')
+    expect(elegirTeePorNombre(filas.slice(0, 2).reverse(), 'green')?.nombre).toBe('green - damas')
+  })
+
+  it('un solo prefijo (tee abreviado en rondas viejas) sigue resolviendo', () => {
+    expect(elegirTeePorNombre([{ nombre: 'azul_andes pro_pacifico sur' }], 'azul')?.nombre).toBe('azul_andes pro_pacifico sur')
+  })
+
+  it('sin filas, sin tee o sin coincidencia → null', () => {
+    expect(elegirTeePorNombre([], 'rojo')).toBeNull()
+    expect(elegirTeePorNombre(null, 'rojo')).toBeNull()
+    expect(elegirTeePorNombre(hurlingham, '')).toBeNull()
+    expect(elegirTeePorNombre(hurlingham, null)).toBeNull()
+    expect(elegirTeePorNombre(hurlingham, 'azul')).toBeNull()
+    expect(elegirTeePorNombre([{ nombre: null }], 'rojo')).toBeNull()
   })
 })
