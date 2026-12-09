@@ -16,7 +16,7 @@ describe('franja en juego', () => {
     expect(rutaDeEnJuego({ ...ronda, anoto: false })).toBe('/ronda-libre/AB12')
     // Ronda libre común sin admin_mode: el jugador anota su fila desde /score (`anotaSuFilaDesdeScore`).
     expect(rutaDeEnJuego({ ...ronda, anoto: false, anotaSuFila: true })).toBe('/ronda-libre/AB12/score')
-    const torneo = { estado: 'ok', tipo: 'torneo', id: 't', slug: 'lb-open', nombre: 'LB Open', tarjetaQueAnoto: null } as const
+    const torneo = { estado: 'ok', tipo: 'torneo', id: 't', slug: 'lb-open', nombre: 'LB Open', tarjetaQueAnoto: null, tarjetaDeSuFila: null } as const
     expect(rutaDeEnJuego(torneo)).toBe('/torneo/lb-open/en-vivo')
     expect(rutaDeEnJuego({ ...torneo, tarjetaQueAnoto: 'QW34' })).toBe('/ronda-libre/QW34/score-grupo')
     expect(rutaDeEnJuego({ ...torneo, tarjetaDeSuFila: 'AB12' })).toBe('/ronda-libre/AB12/score')
