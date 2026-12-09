@@ -53,6 +53,26 @@ describe('resolverTarjetaImportada → resolve_and_link_course: sólo un par com
     expect(rpc).toHaveBeenCalledWith('resolve_and_link_course', expect.objectContaining({ p_par_per_hole: null }))
   })
 
+  it('9 golpes con par de 17 claves: null', async () => {
+    const { sb, rpc } = fakeConRpc()
+    const par17 = parCompleto(18)
+    delete par17['14']
+    await resolverTarjetaImportada(sb as never, { ...base, scores: base.scores.slice(0, 9), holesPlayed: 9, totalGross: 45, parPerHole: par17 }, null)
+    expect(rpc).toHaveBeenCalledWith('resolve_and_link_course', expect.objectContaining({ p_par_per_hole: null }))
+  })
+
+  it('9 golpes con par 1..18 completo: se pasa', async () => {
+    const { sb, rpc } = fakeConRpc()
+    await resolverTarjetaImportada(sb as never, { ...base, scores: base.scores.slice(0, 9), holesPlayed: 9, totalGross: 45, parPerHole: parCompleto(18) }, null)
+    expect(rpc).toHaveBeenCalledWith('resolve_and_link_course', expect.objectContaining({ p_par_per_hole: parCompleto(18) }))
+  })
+
+  it('par con una clave "19": null', async () => {
+    const { sb, rpc } = fakeConRpc()
+    await resolverTarjetaImportada(sb as never, { ...base, parPerHole: { ...parCompleto(18), '19': 4 } }, null)
+    expect(rpc).toHaveBeenCalledWith('resolve_and_link_course', expect.objectContaining({ p_par_per_hole: null }))
+  })
+
   it('back 9 (metadata.hoyos 10..18) con par completo por posición: null (no escribe los hoyos 1..9)', async () => {
     const { sb, rpc } = fakeConRpc()
     await resolverTarjetaImportada(sb as never, {

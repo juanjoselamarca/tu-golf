@@ -11,7 +11,7 @@
 import { parPlayedFromRound } from '@/golf/core/compare'
 import { hoyosConGolpes, numerosDeLasPosiciones } from '@/golf/core/hoyos-jugados'
 import { hoyosDeUnaVuelta, vueltasDeLaRonda, parDeVariasVueltas } from '@/golf/courses/vueltas'
-import { esParDeHoyo, type ParPerHoleInput } from '@/golf/core/holes'
+import { esParDeHoyo, numeroDeHoyoDeLaClave, type ParPerHoleInput } from '@/golf/core/holes'
 
 /** Normaliza `par_per_hole` (array [n,…] con índice 0 = hoyo 1, u objeto
  *  {"1":n,…}) a un Record<numeroDeHoyo, par>. Ignora valores no-numéricos o <=0. */
@@ -23,8 +23,8 @@ export function normalizeParPerHole(p: unknown): Record<number, number> {
     })
   } else if (p && typeof p === 'object') {
     for (const [k, v] of Object.entries(p as Record<string, unknown>)) {
-      const n = Number(k)
-      if (Number.isInteger(n) && n > 0 && typeof v === 'number' && v > 0) out[n] = v
+      const n = numeroDeHoyoDeLaClave(k)
+      if (n != null && typeof v === 'number' && v > 0) out[n] = v
     }
   }
   return out

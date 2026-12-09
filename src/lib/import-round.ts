@@ -6,6 +6,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { esTarjetaAMedias, MIN_HOYOS_JUGADOS_SCORE_9 } from '@/golf/core/ajuste-whs'
 import { tieneGolpes } from '@/golf/core/hoyos-jugados'
+import { numeroDeHoyoDeLaClave } from '@/golf/core/holes'
 import { metadataConAjusteWHS } from '@/lib/data/ajuste-whs-fila'
 import { COLS_PERFIL_IMPORT, resolverTarjetaImportada } from '@/lib/data/import-tarjeta'
 
@@ -232,17 +233,8 @@ export function tarjetaDelFormularioManual(
  * - `scores`: los golpes en orden de número de hoyo;
  * - `hoyos`: el número real de cada posición (va a `metadata.hoyos`), o null si es
  *   1..N (la lectura posicional ya es la correcta y la fila queda como antes);
- * - `parPerHole`: posicional; si el par del import viene por número real (cubre
- *   todos los hoyos de la tarjeta) se re-numera. Una tarjeta 1..N lo deja como vino;
- *   una que no parte en el 1 y cuyo par ni la cubre por número ni viene por posición
- *   (claves 1..N) queda en null (catálogo).
+ * - `parPerHole`: posicional (`parDeLaTarjetaPorPosicion`).
  */
-/** ¿Todas las claves del par caen en 1..n (par ya por posición, aunque le falte algún hoyo descartado)? */
-function esParPosicional(parPerHole: Readonly<Record<string, number>>, n: number): boolean {
-  const claves = Object.keys(parPerHole)
-  return n > 0 && claves.length > 0 && claves.every(k => { const h = Number(k); return Number.isInteger(h) && h >= 1 && h <= n })
-}
-
 export function tarjetaDelImport(
   scoresPorHoyo: Readonly<Record<string, number | null | undefined>>,
   parPerHole: Readonly<Record<string, number>> | null | undefined,
@@ -254,28 +246,47 @@ export function tarjetaDelImport(
     .sort((a, b) => a.hoyo - b.hoyo)
   const numeros = jugados.map(c => c.hoyo)
   const esDesdeElUno = numeros.every((h, i) => h === i + 1)
-  // Par por número: cubre todos los hoyos jugados, o todas sus claves son hoyos jugados (un
-  // back 9 al que se le descartó el par de un hoyo conserva los otros 8; el hueco lo rellena
-  // el catálogo al guardar).
-  const clavesDelPar = parPerHole ? Object.keys(parPerHole) : []
-  const parPorNumero = !esDesdeElUno && parPerHole != null && (
-    numeros.every(h => typeof parPerHole[String(h)] === 'number') ||
-    (clavesDelPar.length > 0 && clavesDelPar.every(k => numeros.includes(Number(k))))
-  )
   return {
     scores: jugados.map(c => c.s),
     hoyos: esDesdeElUno ? null : numeros,
-    // Una tarjeta que no parte en el 1 con un par que ni la cubre por número ni viene ya por
-    // posición (claves exactamente 1..N, como el par que arma el import de Garmin) no se puede
-    // leer por posición (sería el par de otros hoyos): queda null y la resolución de la cancha
-    // toma el par del catálogo por número real de hoyo (`parDelCatalogoPorPosicion`).
-    parPerHole: parPorNumero
-      ? Object.fromEntries(numeros.flatMap((h, i) => {
-          const p = parPerHole![String(h)]
-          return typeof p === 'number' ? [[String(i + 1), p] as const] : []
-        }))
-      : parPerHole && (esDesdeElUno || esParPosicional(parPerHole, numeros.length)) ? { ...parPerHole } : null,
+    parPerHole: parPerHole == null ? null : esDesdeElUno ? { ...parPerHole } : parDeLaTarjetaPorPosicion(parPerHole, numeros),
   }
+}
+
+/**
+ * Par por posición de una tarjeta que NO parte en el 1 (`numeros` = hoyos jugados, en orden).
+ * El import puede traer el par por número real de hoyo o ya por posición (Garmin):
+ * - por número si cubre todos los hoyos jugados o tiene alguna clave > n (no puede ser
+ *   posicional): se re-numeran los hoyos presentes; los que falten los rellena el catálogo;
+ * - por posición si todas sus claves caen en 1..n y alguna no es un hoyo jugado;
+ * - si todas sus claves caen en 1..n Y son hoyos jugados, las dos lecturas son posibles:
+ *   si dan pares distintos no se adivina (null, catálogo); si coinciden, da igual.
+ * null si no queda ningún par.
+ */
+function parDeLaTarjetaPorPosicion(
+  parPerHole: Readonly<Record<string, number>>,
+  numeros: readonly number[],
+): Record<string, number> | null {
+  const n = numeros.length
+  const claves = Object.keys(parPerHole).map(numeroDeHoyoDeLaClave).filter((k): k is number => k != null)
+  if (n === 0 || claves.length === 0) return null
+  const porNumero = soloConPar(numeros.map(h => parPerHole[String(h)]))
+  const porPosicion = soloConPar(numeros.map((_, i) => parPerHole[String(i + 1)]))
+  const cubre = numeros.every(h => typeof parPerHole[String(h)] === 'number')
+  if (cubre || claves.some(k => k > n)) return porNumero
+  const todasJugadas = claves.every(k => numeros.includes(k))
+  if (!todasJugadas) return porPosicion
+  return mismoPar(porNumero, porPosicion) ? porNumero : null
+}
+
+function soloConPar(pares: ReadonlyArray<number | undefined>): Record<string, number> | null {
+  const out = Object.fromEntries(pares.flatMap((p, i) => typeof p === 'number' ? [[String(i + 1), p] as const] : []))
+  return Object.keys(out).length > 0 ? out : null
+}
+
+function mismoPar(a: Record<string, number> | null, b: Record<string, number> | null): boolean {
+  const ka = Object.keys(a ?? {}), kb = Object.keys(b ?? {})
+  return ka.length === kb.length && ka.every(k => a![k] === b?.[k])
 }
 
 /**

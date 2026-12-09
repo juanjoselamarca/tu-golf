@@ -59,6 +59,32 @@ export function esParDeHoyo(p: unknown): p is number {
   return typeof p === 'number' && Number.isInteger(p) && p >= PAR_MINIMO && p <= PAR_MAXIMO
 }
 
+/** Número de hoyo de una clave de `par_per_hole` ("1".."N"): entero ≥ 1, o null si la clave no es un hoyo. */
+export function numeroDeHoyoDeLaClave(clave: string): number | null {
+  const n = Number(clave)
+  return Number.isInteger(n) && n >= 1 ? n : null
+}
+
+/**
+ * ¿El par es una tarjeta COMPLETA desde el hoyo 1? Claves exactamente 1..K contiguas
+ * (K = 9 o 18), K ≥ `posiciones` y todos los valores `esParDeHoyo`. Es la única forma de
+ * par que puede poblar el catálogo compartido (`course_holes`, `par_total`): uno parcial,
+ * con huecos o con claves de más (un "19") lo dejaría incompleto o corrido para todos.
+ */
+export function esParCompletoDesdeElUno(parPerHole: unknown, posiciones: number): boolean {
+  if (parPerHole == null || typeof parPerHole !== 'object' || Array.isArray(parPerHole)) return false
+  const entradas = Object.entries(parPerHole as Record<string, unknown>)
+  const k = entradas.length
+  if ((k !== 9 && k !== 18) || k < posiciones) return false
+  const numeros = new Set<number>()
+  for (const [clave, par] of entradas) {
+    const n = numeroDeHoyoDeLaClave(clave)
+    if (n == null || n > k || !esParDeHoyo(par)) return false
+    numeros.add(n)
+  }
+  return numeros.size === k
+}
+
 /**
  * Par por hoyo que trae un import (foto, Garmin, CSV), sin los hoyos cuyo par no es válido.
  * Un par mal leído (un 2 de la foto) pierde SOLO ese hoyo, que después rellena el catálogo;
@@ -68,8 +94,8 @@ export function paresValidosDelImport(input: unknown): Record<string, number> | 
   if (input == null || typeof input !== 'object' || Array.isArray(input)) return null
   const out: Record<string, number> = {}
   for (const [k, v] of Object.entries(input as Record<string, unknown>)) {
-    const n = Number(k)
-    if (Number.isInteger(n) && n >= 1 && esParDeHoyo(v)) out[String(n)] = v
+    const n = numeroDeHoyoDeLaClave(k)
+    if (n != null && esParDeHoyo(v)) out[String(n)] = v
   }
   return Object.keys(out).length > 0 ? out : null
 }

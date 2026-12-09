@@ -177,12 +177,35 @@ describe('#1059 import', () => {
     expect(completarParConCatalogo(propio, null, 9)).toEqual(propio)
   })
 
-  it('back 9 con par parcial por número (no la cubre ni es posicional): queda null (lo resuelve el catálogo)', () => {
+  it('back 9 con par que trae claves > 9 (no puede ser posicional): se lee por número', () => {
     const scores = Object.fromEntries(VUELTA_NUMEROS.map(h => [String(h), 4]))
     const parcial = { '1': 4, '2': 4, '10': 4, '11': 3 }
     const t = tarjetaDelImport(scores, parcial)
     expect(t.hoyos).toEqual(VUELTA_NUMEROS)
-    expect(t.parPerHole).toBeNull()
+    expect(t.parPerHole).toEqual({ '1': 4, '2': 3 })
+    expect(tarjetaDelImport(scores, { '19': 4 }).parPerHole).toBeNull()
+  })
+
+  it('back 9 con par de los 18 al que le falta el 14: 8 pares por número, sin la posición 5', () => {
+    const scores = Object.fromEntries(VUELTA_NUMEROS.map(h => [String(h), 4]))
+    const par18 = Object.fromEntries([...IDA, ...VUELTA].map((p, i) => [String(i + 1), p]))
+    delete par18['14']
+    const t = tarjetaDelImport(scores, par18)
+    const esperado = Object.fromEntries(VUELTA.map((p, i) => [String(i + 1), p]))
+    delete esperado['5']
+    expect(t.parPerHole).toEqual(esperado)
+    expect(Object.keys(t.parPerHole!)).toHaveLength(8)
+  })
+
+  it('hoyos 2..10 con par posicional 1..9 sin el "1": ambiguo (posición ≠ número) → null, rellena el catálogo', () => {
+    const numeros = [2, 3, 4, 5, 6, 7, 8, 9, 10]
+    const scores = Object.fromEntries(numeros.map(h => [String(h), 4]))
+    const posicional = Object.fromEntries(IDA.map((p, i) => [String(i + 1), p]))
+    delete posicional['1']
+    expect(tarjetaDelImport(scores, posicional).parPerHole).toBeNull()
+    // Aunque todos los pares sean iguales, las lecturas cubren posiciones distintas: también null.
+    const plano = Object.fromEntries(numeros.slice(0, 8).map(h => [String(h), 4]))
+    expect(tarjetaDelImport(scores, plano).parPerHole).toBeNull()
   })
 
   it('back 9 con par ya posicional (claves 1..9, como lo arma Garmin): se deja como vino', () => {

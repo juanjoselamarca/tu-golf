@@ -21,7 +21,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveCourse } from '@/lib/resolve-course'
 import { diferencialDeTarjeta } from '@/lib/indice-golfers'
 import { hoyosConGolpes, hoyosDesdeElUno } from '@/golf/core/hoyos-jugados'
-import { esParDeHoyo } from '@/golf/core/holes'
+import { esParCompletoDesdeElUno, esParDeHoyo } from '@/golf/core/holes'
 import type { HoyoDeCatalogo } from '@/golf/courses/vueltas'
 import { isSharedBallFormat } from '@/golf/formats'
 import { resolveTeeRatingsForCourse } from './course-tees'
@@ -137,10 +137,11 @@ export async function resolverTarjetaImportada(
   // tarjeta que no empieza en el 1 (back 9, `metadata.hoyos`) trae el par por
   // POSICIÓN y escribiría los pares del 10..18 en los hoyos 1..9 del catálogo
   // compartido. Esa tarjeta sólo resuelve por nombre, sin crear ni poblar hoyos.
-  // Un par PARCIAL (p. ej. un hoyo descartado por `paresValidosDelImport`) tampoco puebla:
-  // dejaría `course_holes` y `par_total` incompletos para todos los que usan la cancha.
+  // Sólo puebla un par COMPLETO desde el 1 (`esParCompletoDesdeElUno`): uno parcial (un hoyo
+  // descartado por `paresValidosDelImport`), con huecos o con claves de más dejaría
+  // `course_holes` y `par_total` incompletos para todos los que usan la cancha.
   const posiciones = hoyos ?? hoyosDesdeElUno(t.scores.length || t.holesPlayed)
-  const parPuebla = hoyos || posicionesSinPar(t.parPerHole ?? null, posiciones.length) > 0 ? null : (t.parPerHole ?? null)
+  const parPuebla = !hoyos && esParCompletoDesdeElUno(t.parPerHole, posiciones.length) ? t.parPerHole! : null
   let courseId = t.courseId || null
   if (!courseId && t.courseName) {
     const r = await resolveCourse({
