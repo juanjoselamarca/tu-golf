@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
-import { paresConClaveNumerica, parDelCatalogoPorNombreDeCancha, type HoyoDelCatalogoConRecorrido } from '@/golf/courses/par-del-catalogo'
+import { paresConClaveNumerica, parDeLosHoyosDesdeElUno, parDelCatalogoPorNombreDeCancha, type HoyoDelCatalogoConRecorrido } from '@/golf/courses/par-del-catalogo'
 import { GoogleGenerativeAI } from '@google/generative-ai'
 import { validarRonda } from '@/golf/stats/cpi'
 import { ERROR_IMPORT_IA_NO_DISPONIBLE, ERROR_IMPORT_LECTURA_FALLIDA, type ImportRoundData } from '@/lib/import-types'
@@ -459,39 +459,6 @@ export async function POST(request: NextRequest) {
     const errors: Array<{ index: number; error: string }> = []
 
     // -------------------------------------------------------------------
-    // Helper: look up course pars from DB
-    // -------------------------------------------------------------------
-    const lookupCoursePars = async (courseName: string): Promise<{ courseId?: string; pars?: Record<number, number> }> => {
-      try {
-        const searchTerms = courseName.split(' ').slice(-2).join(' ')
-        const { data: course } = await supabase
-          .from('courses')
-          .select('id, par_total')
-          .ilike('nombre', `%${searchTerms}%`)
-          .limit(1)
-          .single()
-
-        if (!course) return {}
-
-        const { data: holes } = await supabase
-          .from('course_holes')
-          .select('numero, par')
-          .eq('course_id', course.id)
-          .order('numero')
-
-        if (!holes || holes.length === 0) return { courseId: course.id }
-
-        const pars: Record<number, number> = {}
-        for (const h of holes) {
-          pars[h.numero] = h.par
-        }
-        return { courseId: course.id, pars }
-      } catch {
-        return {}
-      }
-    }
-
-    // -------------------------------------------------------------------
     // Cache: avoid repeated course lookups + hole fetches across images
     // -------------------------------------------------------------------
     const courseMatchCache = new Map<string, { id: string } | null>()
@@ -570,13 +537,17 @@ export async function POST(request: NextRequest) {
       let dbPars: Record<number, number> | undefined
       let dbParPerHole: Record<string, number> | undefined
 
-      // Par sólo de un catálogo cierto (`parDelCatalogoPorNombreDeCancha`, el mismo de Garmin):
-      // antes «los primeros N hoyos» de la consulta. Sin par cierto, la reconstrucción va sin
+      // Par sólo de un catálogo cierto (`parDelCatalogoPorNombreDeCancha`, el mismo de Garmin),
+      // recortado a 1..holes_played y sólo si todos esos hoyos traen par (`parDeLosHoyosDesdeElUno`):
+      // la reconstrucción es posicional 1..N y no debe rellenar con «?? 4». Sin par cierto va sin
       // `dbPars` y el catálogo resuelve el par al guardar (#1059).
       if (actRound.course_name) {
         const match = await cachedMatchCourse(actRound.course_name)
         if (match) {
-          dbParPerHole = parDelCatalogoPorNombreDeCancha(getCachedHoles(match.id), actRound.course_name, actRound.holes_played)
+          dbParPerHole = parDeLosHoyosDesdeElUno(
+            parDelCatalogoPorNombreDeCancha(getCachedHoles(match.id), actRound.course_name, actRound.holes_played),
+            actRound.holes_played,
+          )
           dbPars = paresConClaveNumerica(dbParPerHole)
         }
       }

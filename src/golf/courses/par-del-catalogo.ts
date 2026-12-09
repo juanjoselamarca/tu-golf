@@ -2,7 +2,7 @@
 // Sin un par cierto del catálogo no se inventa ninguno (#1059): va `undefined` y al guardar
 // lo resuelve la cancha (`resolverTarjetaImportada`), que lo deja null si es ambiguo.
 
-import { tieneNumerosDeHoyoUnicos } from '@/golf/core/holes'
+import { esParDeHoyo, tieneNumerosDeHoyoUnicos } from '@/golf/core/holes'
 import { nombreDeRecorridoNormalizado } from '@/golf/courses/course-name'
 
 export interface HoyoDelCatalogoConRecorrido {
@@ -79,4 +79,24 @@ function esUnaVueltaDeNueve(filas: readonly HoyoDelCatalogoConRecorrido[] | unde
 /** El par por número con claves numéricas (lo que espera la reconstrucción por colores de la foto). */
 export function paresConClaveNumerica(par: Readonly<Record<string, number>> | undefined): Record<number, number> | undefined {
   return par ? Object.fromEntries(Object.entries(par).map(([k, v]) => [Number(k), v])) : undefined
+}
+
+/**
+ * El par de los hoyos 1..`hoyosJugados`, recortado a esas claves, sólo si TODAS traen un par
+ * válido (`esParDeHoyo`); si no, undefined. Lo usa la lista de actividades de la foto, que
+ * reconstruye golpes posicionales 1..N: una ficha numerada 10..18 (back 9) no tiene par en
+ * 1..9 y la reconstrucción no debe rellenar con «?? 4» (#1059).
+ */
+export function parDeLosHoyosDesdeElUno(
+  par: Readonly<Record<string, number>> | undefined,
+  hoyosJugados: number,
+): Record<string, number> | undefined {
+  if (!par || !Number.isInteger(hoyosJugados) || hoyosJugados < 1) return undefined
+  const out: Record<string, number> = {}
+  for (let h = 1; h <= hoyosJugados; h++) {
+    const p = par[String(h)]
+    if (!esParDeHoyo(p)) return undefined
+    out[String(h)] = p
+  }
+  return out
 }

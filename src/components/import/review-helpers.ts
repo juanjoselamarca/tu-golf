@@ -89,6 +89,8 @@ export function resumenDeRevision(
  * Golpes sobre el par de la ronda importada, o `null` si la ronda no trae el par
  * de TODOS sus hoyos (un par parcial daría un "+/-" inventado). El par se lee con
  * `tarjetaDelImport`, por el número real de cada hoyo (un back 9 suma el par del 10..18).
+ * Decisión conservadora: sin los golpes de TODOS los hoyos jugados (`holes_played`) tampoco
+ * hay +/-; un hoyo en blanco haría comparar un total parcial contra el par completo.
  */
 export function vsParDeImportacion(round: ImportRoundData): number | null {
   if (!round.par_per_hole || round.total_gross == null) return null

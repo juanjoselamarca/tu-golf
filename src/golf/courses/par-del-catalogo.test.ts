@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { paresConClaveNumerica, parDelCatalogoPorNombreDeCancha, type HoyoDelCatalogoConRecorrido } from './par-del-catalogo'
+import { paresConClaveNumerica, parDeLosHoyosDesdeElUno, parDelCatalogoPorNombreDeCancha, type HoyoDelCatalogoConRecorrido } from './par-del-catalogo'
 
 const IDA = [4, 4, 3, 5, 4, 4, 3, 4, 5]
 const VUELTA = [4, 3, 4, 4, 5, 3, 4, 4, 4]
@@ -82,5 +82,28 @@ describe('parDelCatalogoPorNombreDeCancha (#1059): sólo un par cierto del catá
   it('sin hoyos o con menos hoyos que los jugados: undefined', () => {
     expect(parDelCatalogoPorNombreDeCancha([], 'X', 18)).toBeUndefined()
     expect(parDelCatalogoPorNombreDeCancha(recorrido(null, IDA), 'X', 18)).toBeUndefined()
+  })
+})
+
+describe('parDeLosHoyosDesdeElUno (#1059): la reconstrucción por colores sólo recibe un par 1..N completo', () => {
+  const IDA9 = [4, 4, 3, 5, 4, 3, 4, 4, 5]
+
+  it('ficha de 9 numerada 10..18: no hay par en 1..9, va undefined (no «?? 4»)', () => {
+    const ficha = IDA9.map((par, i) => ({ recorrido: null, numero: i + 10, par }))
+    const delCatalogo = parDelCatalogoPorNombreDeCancha(ficha, 'Club de nueve', 9)
+    expect(delCatalogo).toEqual(Object.fromEntries(IDA9.map((p, i) => [String(i + 10), p])))
+    expect(parDeLosHoyosDesdeElUno(delCatalogo, 9)).toBeUndefined()
+  })
+
+  it('cancha de 18 jugada a 9: recorta a 1..9, como lo que se guardaba antes', () => {
+    const par18 = Object.fromEntries([...IDA9, ...IDA9].map((p, i) => [String(i + 1), p]))
+    expect(parDeLosHoyosDesdeElUno(par18, 9)).toEqual(Object.fromEntries(IDA9.map((p, i) => [String(i + 1), p])))
+    expect(parDeLosHoyosDesdeElUno(par18, 18)).toEqual(par18)
+  })
+
+  it('un hoyo sin par válido, sin par o sin hoyos: undefined', () => {
+    expect(parDeLosHoyosDesdeElUno({ ...Object.fromEntries(IDA9.map((p, i) => [String(i + 1), p])), '5': 0 }, 9)).toBeUndefined()
+    expect(parDeLosHoyosDesdeElUno(undefined, 9)).toBeUndefined()
+    expect(parDeLosHoyosDesdeElUno({ '1': 4 }, 0)).toBeUndefined()
   })
 })
