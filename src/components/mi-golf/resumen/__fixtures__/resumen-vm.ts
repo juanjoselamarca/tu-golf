@@ -122,6 +122,23 @@ export const conHoyosEstimados: ResumenVM = {
   },
 }
 
+/**
+ * Gráfico cuyo último punto es el mínimo de la serie (la última ronda fue la mejor): la línea
+ * llega bajando, el rótulo no cabe debajo (fechas) y no puede quedar cruzado por la línea.
+ */
+export function conUltimoMinimo(anterior: number, ultimo: number): ResumenVM {
+  const serie: [string, number][] = [...DIFERENCIALES.slice(0, -2), ['2026-11-15', anterior], ['2026-12-06', ultimo]]
+  return {
+    ...conDatos,
+    grafico: {
+      estado: 'ok',
+      puntos: serie.map(([played_at, diferencial], i) => ({ id: `r-${i}`, played_at, diferencial })),
+      referencia: 10.4,
+      rangoY: rangoYDelGrafico(serie.map(([, d]) => d), 10.4)!,
+    },
+  }
+}
+
 export const ESTADOS_DEL_RESUMEN = {
   'con-datos': conDatos,
   'en-juego': enJuego,

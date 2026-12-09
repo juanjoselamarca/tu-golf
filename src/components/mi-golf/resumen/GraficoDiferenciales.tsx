@@ -19,14 +19,45 @@ const ABAJO = 24
 /** Fondo del área bajo la curva (oro al 10 % sobre el fondo): el halo de un rótulo dentro del área. */
 const FONDO_DEL_AREA = 'color-mix(in srgb, var(--brand-on-bg) 10%, var(--bg))'
 
+/** Separación horizontal entre el último punto y el borde derecho de su rótulo. */
+const SEPARACION_ROTULO = 10
+/** Ancho estimado de un carácter del rótulo (14 px, peso 600) más el halo. */
+const ANCHO_CARACTER_ROTULO = 8.5
+/** Del baseline del rótulo: lo que sube la cifra (alto de la mayúscula) y lo que baja. */
+const ALTO_ROTULO = 11
+const BAJO_ROTULO = 3
+/** Aire mínimo entre el rótulo y la línea que pasa cerca. */
+const AIRE_ROTULO = 3
+
+/** Altura (y SVG; menor = más arriba) más alta de la línea dentro de [x0, x1], por tramos rectos. */
+function techoDeLaLinea(xy: readonly { x: number; y: number }[], x0: number, x1: number): number {
+  let techo = Infinity
+  for (let i = 1; i < xy.length; i++) {
+    const a = xy[i - 1], b = xy[i]
+    if (b.x < x0 || a.x > x1) continue
+    const en = (x: number) => a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x)
+    techo = Math.min(techo, en(Math.max(a.x, x0)), en(Math.min(b.x, x1)))
+  }
+  return techo
+}
+
 /**
- * Dónde va el rótulo del último punto: del lado contrario a la línea que llega (si la línea
- * baja, debajo del punto), salvo que debajo choque con las fechas del eje X; entonces encima.
- * `abajo` dice si queda dentro del área sombreada (su halo es el color del área).
+ * Dónde va el rótulo del último punto (a su izquierda, alineado al final). Si la línea llega
+ * bajando, debajo del punto, dentro del área (salvo que pise las fechas del eje X). Si no,
+ * encima; y si la línea que llega pasa por donde quedaría la cifra (p. ej. el último es el
+ * mínimo y la línea cae en picada), sube hasta quedar por sobre la línea. `abajo` dice si queda
+ * dentro del área sombreada (su halo es el color del área).
  */
-export function rotuloDelUltimo(yUltimo: number, anterior: number, ultimo: number): { y: number; abajo: boolean } {
-  const yAbajo = yUltimo + 22
-  return anterior > ultimo && yAbajo <= H - ABAJO - 4 ? { y: yAbajo, abajo: true } : { y: yUltimo - 12, abajo: false }
+export function rotuloDelUltimo(xy: readonly { x: number; y: number }[], texto: string): { y: number; abajo: boolean } {
+  const ultimo = xy[xy.length - 1]
+  const anterior = xy[xy.length - 2]
+  const yAbajo = ultimo.y + 22
+  if (anterior && anterior.y < ultimo.y && yAbajo + BAJO_ROTULO <= H - ABAJO) return { y: yAbajo, abajo: true }
+  const x1 = ultimo.x - SEPARACION_ROTULO
+  const x0 = x1 - texto.length * ANCHO_CARACTER_ROTULO
+  const techo = techoDeLaLinea(xy, x0, x1)
+  const y = Math.min(ultimo.y - 12, techo - AIRE_ROTULO - BAJO_ROTULO)
+  return { y: Math.max(y, ALTO_ROTULO + 2), abajo: false }
 }
 
 /** Posición vertical de un valor en el gráfico. */
@@ -64,7 +95,7 @@ function Grafico({ g }: { g: Extract<GraficoVM, { estado: 'ok' }> }) {
   const linea = trazoMonotono(xy)
   const ultimo = xy[xy.length - 1]
   const valorUltimo = puntos[puntos.length - 1].diferencial
-  const rotulo = rotuloDelUltimo(ultimo.y, puntos[puntos.length - 2].diferencial, valorUltimo)
+  const rotulo = rotuloDelUltimo(xy, formatearIndice(valorUltimo))
   const medio = Math.floor(puntos.length / 2)
   const fechas: [number, 'start' | 'middle' | 'end'][] = [[0, 'start'], [medio, 'middle'], [puntos.length - 1, 'end']]
   const texto = { fontFamily: 'inherit', fontSize: 13 }
@@ -91,7 +122,7 @@ function Grafico({ g }: { g: Extract<GraficoVM, { estado: 'ok' }> }) {
       {xy.slice(0, -1).map((p, i) => <circle key={puntos[i].id} cx={p.x} cy={p.y} r={2.75} fill="var(--brand-on-bg)" />)}
       <circle cx={ultimo.x} cy={ultimo.y} r={5} fill="var(--brand-on-bg)" stroke="var(--bg)" strokeWidth={2.5} />
       <text
-        x={ultimo.x - 10} y={rotulo.y} textAnchor="end" fill="var(--text)" strokeWidth={4} paintOrder="stroke"
+        x={ultimo.x - SEPARACION_ROTULO} y={rotulo.y} textAnchor="end" fill="var(--text)" strokeWidth={4} paintOrder="stroke"
         style={{ fontSize: 14, fontWeight: 600, stroke: rotulo.abajo ? FONDO_DEL_AREA : 'var(--bg)' }}
       >{formatearIndice(valorUltimo)}</text>
       {fechas.map(([i, ancla]) => (
