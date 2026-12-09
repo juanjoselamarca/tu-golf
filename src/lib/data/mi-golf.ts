@@ -81,6 +81,9 @@ export type RondaMiGolf = RondaNormalizada & {
   tee: string | null
   /** Id FedeGolf del club de su cancha (`courses.fedegolf_club_id`), para `clubOficial`. */
   clubIdFedegolf: number | null
+  /** `historical_rounds.formato_juego` / `modo_juego`: la lista lo dice con `formatLabel` (Scramble, Match Play…). */
+  formatoJuego: string | null
+  modoJuego: string | null
 }
 
 export interface RondasMiGolf {
@@ -150,7 +153,7 @@ const COLUMNAS_RONDA_EN_JUEGO =
 
 /** Lo de historical_rounds que necesitan la normalización, el índice (`isIndexEligible`) y la vista. */
 const COLUMNAS_RONDA_MI_GOLF =
-  `${COLUMNAS_RONDA_NORMALIZABLE}, diferencial, slope_rating, course_rating, excluded_from_handicap, tee_color`
+  `${COLUMNAS_RONDA_NORMALIZABLE}, diferencial, slope_rating, course_rating, excluded_from_handicap, tee_color, modo_juego`
 
 type FilaRonda = RawStatsRound & {
   diferencial: number | null
@@ -158,6 +161,7 @@ type FilaRonda = RawStatsRound & {
   course_rating: number | null
   excluded_from_handicap: boolean | null
   tee_color: string | null
+  modo_juego: string | null
 }
 
 type FilaRondaLibre = {
@@ -244,6 +248,8 @@ async function armarRondas(
         ...r,
         tee: f?.tee_color ?? null,
         clubIdFedegolf: (f?.course_id ? clubPorCancha.get(f.course_id) : null) ?? null,
+        formatoJuego: f?.formato_juego ?? null,
+        modoJuego: f?.modo_juego ?? null,
       }
     }),
     paraIndice: crudas.map((f) => ({

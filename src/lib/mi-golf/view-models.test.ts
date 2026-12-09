@@ -20,7 +20,7 @@ function ronda(over: Partial<RondaMiGolf> = {}): RondaMiGolf {
     id: 'r1', course_name: 'C.G. Los Leones', played_at: '2026-12-06', scores: tarjeta.filter((x): x is number => x != null),
     total_gross: 90, holes_played: 18, import_source: null, parPerHole: null, vsPar: 18,
     tarjeta, pares: tarjeta.map(() => 4), hoyosEstimados: [], bucket: 18, fueraDePromedios: null, cuentaHoyoAHoyo: true,
-    tee: 'Azul', clubIdFedegolf: null,
+    tee: 'Azul', clubIdFedegolf: null, formatoJuego: 'stroke_play', modoJuego: null,
     ...over,
   }
 }
@@ -457,6 +457,21 @@ describe('Rondas', () => {
   it('una ronda fuera de números no muestra vs par en la lista', () => {
     const vm = armarRondasVM(datos({ rondas: ok({ normalizadas: [ronda({ fueraDePromedios: 'bola_compartida' })], paraIndice: [] }) }), AHORA)
     expect(vm.lista.estado === 'ok' && vm.lista.porFiltro.todas[0].rondas[0].vsPar).toBeNull()
+  })
+
+  it('la fila lleva el formato y por qué no cuenta: scramble (del equipo), match play y parcial (sus hoyos marcados)', () => {
+    const scramble = ronda({ id: 's', formatoJuego: 'scramble', fueraDePromedios: 'bola_compartida', total_gross: 64 })
+    const match = ronda({ id: 'm', played_at: '2026-12-05', formatoJuego: 'match_play', modoJuego: 'neto', fueraDePromedios: 'match_play' })
+    const tarjeta = [...Array.from({ length: 12 }, () => 5), ...Array.from({ length: 6 }, () => null)]
+    const parcial = ronda({ id: 'p', played_at: '2026-12-04', tarjeta, bucket: null, fueraDePromedios: 'parcial', total_gross: 60, vsPar: null })
+    const vm = armarRondasVM(datos({ rondas: ok({ normalizadas: [scramble, match, parcial], paraIndice: [] }) }), AHORA)
+    if (vm.lista.estado !== 'ok') throw new Error('esperaba ok')
+    const porId = Object.fromEntries(vm.lista.porFiltro.todas[0].rondas.map((r) => [r.id, r]))
+    expect(porId.s).toMatchObject({ formatoJuego: 'scramble', fueraDePromedios: 'bola_compartida', gross: 64, hoyos: 18, vsPar: null })
+    expect(porId.m).toMatchObject({ formatoJuego: 'match_play', modoJuego: 'neto', fueraDePromedios: 'match_play', vsPar: null })
+    expect(porId.p).toMatchObject({ fueraDePromedios: 'parcial', hoyos: 12, gross: 60 })
+    // Ninguna de las tres es récord: no son un score tuyo contra el par.
+    expect(vm.lista.record18).toBeNull()
   })
 
   it('el total es exactamente las filas de «Todas», también con rondas sin hoyos conocidos (bucket null)', () => {

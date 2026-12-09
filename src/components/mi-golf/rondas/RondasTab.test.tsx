@@ -8,7 +8,8 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: refrescar }) })
 
 const LEONES = { nombre: 'C.G. Los Leones', recorrido: null, esFederado: true, monograma: 'LL' }
 
-const fila = (id: string, fecha: string, hoyos: 18 | 9, gross: number): FilaRondaVM => ({ id, club: LEONES, fecha, hoyos, gross, vsPar: null })
+const fila = (id: string, fecha: string, hoyos: 18 | 9, gross: number, over: Partial<FilaRondaVM> = {}): FilaRondaVM =>
+  ({ id, club: LEONES, fecha, hoyos, gross, vsPar: null, formatoJuego: 'stroke_play', modoJuego: null, fueraDePromedios: null, ...over })
 const R1 = fila('r1', '2026-12-06', 18, 84)
 const R2 = fila('r2', '2026-12-02', 9, 41)
 const R3 = fila('r3', '2026-11-20', 18, 88)
@@ -44,7 +45,27 @@ describe('RondasTab', () => {
     expect(screen.getByText('+5')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Ver todas tus rondas' }).getAttribute('href')).toBe('/perfil/historial')
     expect(filas()[0].getAttribute('href')).toBe('/perfil/historial/r1')
-    expect(screen.getByRole('heading', { name: 'Diciembre' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 2, name: 'Diciembre' })).toBeTruthy()
+  })
+
+  it('scramble: el detalle nombra el formato y el gross dice que es del equipo; match play, solo el número', () => {
+    const scramble = fila('s', '2026-12-12', 18, 64, { formatoJuego: 'scramble', fueraDePromedios: 'bola_compartida' })
+    const match = fila('m', '2026-12-05', 18, 86, { formatoJuego: 'match_play', fueraDePromedios: 'match_play' })
+    const meses = [mes('2026-12', 'Diciembre', [scramble, match])]
+    render(<RondasTab vm={vm({ total: 2, porFiltro: { todas: meses, '18': meses, '9': [] } })} />)
+    expect(within(filas()[0]).getByText('Sábado 12, 18 hoyos, Scramble')).toBeTruthy()
+    expect(within(filas()[0]).getByTestId('mg-ronda-nota').textContent).toBe('Equipo')
+    expect(within(filas()[1]).getByText('Sábado 5, 18 hoyos, Match Play')).toBeTruthy()
+    expect(within(filas()[1]).queryByTestId('mg-ronda-nota')).toBeNull()
+  })
+
+  it('cada filtro mide al menos 44 × 44 px de área de toque', () => {
+    render(<RondasTab vm={vm()} />)
+    for (const n of ['Todas', '18 hoyos', '9 hoyos']) {
+      const b = screen.getByRole('button', { name: n }) as HTMLButtonElement
+      expect(b.style.minHeight).toBe('44px')
+      expect(b.style.minWidth).toBe('44px')
+    }
   })
 
   it('el filtro cambia la lista (y no el total); cada botón dice si está activo', () => {

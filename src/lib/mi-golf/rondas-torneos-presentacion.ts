@@ -5,6 +5,7 @@
 import type { FiltroDeRondas, FilaRondaVM, TorneoQueJuegoVM, TorneosVM } from './view-models'
 import { formatDate } from '@/lib/format'
 import { capitalizeFirst } from '@/lib/draft/field-labels'
+import { formatoQueSeNombra } from '@/golf/core/rules'
 
 // ─── Rondas ───────────────────────────────────────────────────────────────────
 
@@ -16,9 +17,24 @@ export function textoSinRondasDelFiltro(f: Exclude<FiltroDeRondas, 'todas'>): st
   return `Sin rondas de ${NOMBRE_DEL_FILTRO[f]}`
 }
 
-/** «Domingo 6, 18 hoyos»: la fila va bajo la cabecera de su mes (sin hoyos conocidos, solo el día). */
-export function detalleDeFilaDeRonda(f: Pick<FilaRondaVM, 'fecha' | 'hoyos'>): string {
-  return [capitalizeFirst(formatDate(f.fecha, 'semana-dia')), f.hoyos ? `${f.hoyos} hoyos` : null].filter(Boolean).join(', ')
+/**
+ * «Domingo 6, 18 hoyos» o «Sábado 12, 18 hoyos, Scramble»: la fila va bajo la cabecera de su mes (sin hoyos conocidos,
+ * solo el día). El formato, como en la tarjeta del historial (`formatoQueSeNombra`: stroke play no se dice).
+ */
+export function detalleDeFilaDeRonda(f: Pick<FilaRondaVM, 'fecha' | 'hoyos' | 'formatoJuego' | 'modoJuego'>): string {
+  return [
+    capitalizeFirst(formatDate(f.fecha, 'semana-dia')),
+    f.hoyos ? `${f.hoyos} hoyos` : null,
+    formatoQueSeNombra(f.formatoJuego, f.modoJuego),
+  ].filter(Boolean).join(', ')
+}
+
+/**
+ * Bajo el gross de la fila: en bola compartida (scramble, foursome…) el total es del equipo, no tuyo, y se dice. El
+ * resto lleva solo el número, como la tarjeta del historial (match play incluido: sin vs par).
+ */
+export function notaDelGross(f: Pick<FilaRondaVM, 'fueraDePromedios'>): string | null {
+  return f.fueraDePromedios === 'bola_compartida' ? 'Equipo' : null
 }
 
 // ─── Torneos ──────────────────────────────────────────────────────────────────

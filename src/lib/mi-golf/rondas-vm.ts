@@ -4,7 +4,7 @@
  * `agregarRondas`.
  */
 import type { DatosMiGolf, RondaMiGolf } from '@/lib/data/mi-golf'
-import { agregarRondas } from '@/golf/stats/rondas-normalizadas'
+import { agregarRondas, type MotivoFueraDeNumeros } from '@/golf/stats/rondas-normalizadas'
 import { historialStatsDeRondas } from '@/golf/stats/historial'
 import { formatDate } from '@/lib/format'
 import { hoyEnChile } from '@/lib/fecha-chile'
@@ -19,9 +19,19 @@ export interface FilaRondaVM {
   id: string
   club: ClubVM
   fecha: string
-  hoyos: 18 | 9 | null
+  /** Hoyos jugados: 18 o 9 (`bucket`); en una parcial, los marcados (12); null si no se sabe. */
+  hoyos: number | null
+  /**
+   * `total_gross` de la ronda, como en la tarjeta del historial (`RoundCard`). En bola compartida es el del equipo
+   * (`fueraDePromedios` lo dice): la vista lo rotula.
+   */
   gross: number
   vsPar: number | null
+  /** `historical_rounds.formato_juego` y `modo_juego`: el detalle los nombra con `formatoQueSeNombra`. */
+  formatoJuego: string | null
+  modoJuego: string | null
+  /** Por qué la ronda no cuenta en tus números (`motivoFueraDeNumeros`); null = cuenta. */
+  fueraDePromedios: MotivoFueraDeNumeros | null
 }
 
 export interface MesDeRondasVM {
@@ -61,6 +71,15 @@ export function rotuloDelMes(mes: string, ahora: Date): string {
   return capitalizeFirst(formatDate(`${mes}-01`, delAnioEnCurso ? 'mes' : 'mes-anio'))
 }
 
+function filaRondaVM(r: RondaMiGolf): FilaRondaVM {
+  return {
+    id: r.id, club: clubVM(r.course_name, r.clubIdFedegolf), fecha: r.played_at,
+    hoyos: r.bucket ?? (r.scores.length > 0 ? r.scores.length : null),
+    gross: r.total_gross, vsPar: r.fueraDePromedios == null ? r.vsPar : null,
+    formatoJuego: r.formatoJuego, modoJuego: r.modoJuego, fueraDePromedios: r.fueraDePromedios,
+  }
+}
+
 function mesesDeRondas(rondas: RondaMiGolf[], ahora: Date): MesDeRondasVM[] {
   const porId = new Map(rondas.map((r) => [r.id, r]))
   return historialStatsDeRondas(rondas).roundsByMonth.map((m) => ({
@@ -68,7 +87,7 @@ function mesesDeRondas(rondas: RondaMiGolf[], ahora: Date): MesDeRondasVM[] {
     rotulo: rotuloDelMes(m.month, ahora),
     rondas: m.rounds.flatMap((h) => {
       const r = porId.get(h.id)
-      return r ? [{ id: r.id, club: clubVM(r.course_name, r.clubIdFedegolf), fecha: r.played_at, hoyos: r.bucket, gross: r.total_gross, vsPar: r.fueraDePromedios == null ? r.vsPar : null }] : []
+      return r ? [filaRondaVM(r)] : []
     }),
   }))
 }

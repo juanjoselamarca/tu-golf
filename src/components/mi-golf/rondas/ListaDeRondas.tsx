@@ -6,7 +6,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { FILTROS_DE_RONDAS, type FiltroDeRondas, type RondasVM } from '@/lib/mi-golf/view-models'
-import { detalleDeFilaDeRonda, NOMBRE_DEL_FILTRO, textoSinRondasDelFiltro } from '@/lib/mi-golf/rondas-torneos-presentacion'
+import { detalleDeFilaDeRonda, notaDelGross, NOMBRE_DEL_FILTRO, textoSinRondasDelFiltro } from '@/lib/mi-golf/rondas-torneos-presentacion'
 import { rutaDeRondaDelHistorial } from '@/lib/rutas'
 import { Monograma, SECUNDARIO } from '../resumen/piezas'
 
@@ -24,7 +24,7 @@ function Filtros({ activo, cambiar }: { activo: FiltroDeRondas; cambiar: (f: Fil
             aria-pressed={on}
             onClick={() => cambiar(f)}
             style={{
-              minHeight: 44, padding: 0, marginBottom: -1, background: 'none', border: 'none', cursor: 'pointer',
+              minHeight: 44, minWidth: 44, padding: 0, marginBottom: -1, background: 'none', border: 'none', cursor: 'pointer',
               borderBottom: `2px solid ${on ? 'var(--text)' : 'transparent'}`, fontFamily: 'inherit', fontSize: 14,
               fontWeight: on ? 600 : 500, color: on ? 'var(--text)' : 'var(--text-2)',
             }}
@@ -48,9 +48,11 @@ export function ListaDeRondas({ porFiltro }: { porFiltro: PorFiltro }) {
       )}
       {meses.map((m) => (
         <section key={m.mes} aria-labelledby={`mg-mes-${m.mes}`}>
-          <h3 id={`mg-mes-${m.mes}`} style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-2)', margin: '24px 0 0' }}>{m.rotulo}</h3>
+          <h2 id={`mg-mes-${m.mes}`} style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-2)', margin: '24px 0 0' }}>{m.rotulo}</h2>
           <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-            {m.rondas.map((r) => (
+            {m.rondas.map((r) => {
+              const nota = notaDelGross(r)
+              return (
               <li key={r.id} style={{ borderBottom: '1px solid var(--surface-border)' }}>
                 <Link
                   href={rutaDeRondaDelHistorial(r.id)}
@@ -62,12 +64,16 @@ export function ListaDeRondas({ porFiltro }: { porFiltro: PorFiltro }) {
                     <b style={{ display: 'block', fontSize: 16, fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }}>{r.club.nombre}</b>
                     <span style={SECUNDARIO}>{detalleDeFilaDeRonda(r)}</span>
                   </span>
-                  <span className="num" style={{ minWidth: 44, textAlign: 'right', fontSize: 24, fontWeight: 600, lineHeight: 1, color: 'var(--text)' }}>
-                    {r.gross}
+                  <span style={{ minWidth: 44, textAlign: 'right' }}>
+                    <span className="num" style={{ display: 'block', fontSize: 24, fontWeight: 600, lineHeight: 1, color: 'var(--text)' }}>
+                      {r.gross}
+                    </span>
+                    {nota && <span data-testid="mg-ronda-nota" style={{ ...SECUNDARIO, display: 'block', fontSize: 12, marginTop: 4 }}>{nota}</span>}
                   </span>
                 </Link>
               </li>
-            ))}
+              )
+            })}
           </ul>
         </section>
       ))}
