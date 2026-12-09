@@ -2,11 +2,11 @@
  * Dashboard — /dashboard (Mi Golf)
  *
  * Verifica que el dashboard del usuario autenticado muestra datos reales:
- * 1. Tabs Competencia/Identidad visibles y conmutables
- * 2. Saludo con nombre del usuario ("Hola, <nombre>")
- * 3. Índice oficial visible o el CTA "Agrega tu índice"
- * 4. Tab Identidad muestra "Índice" (el oficial) con valor numérico o el CTA; nunca el Golfers+
- * 5. Secciones clave: rondas, torneos, niveles
+ * 1. Pestañas Resumen · Rondas · Torneos visibles y conmutables (?tab= en la URL)
+ * 2. Saludo con nombre del usuario ("Hola, <nombre>") en Torneos
+ * 3. Resumen: el hero «Tus índices» con número o el estado sin índice
+ * 4. Resumen: la categoría con su nombre (o, sin índice, el estado sin índice)
+ * 5. Secciones clave: rondas, torneos
  * 6. Sin errores JS ni 5xx
  *
  * Precondición: el test user ya tiene rondas históricas (garantizado por
@@ -58,8 +58,8 @@ async function ensureHistoricalRound(userId: string): Promise<string | null> {
  * Navega a /dashboard y espera a que el contenido real renderice.
  * Detecta Vercel Security Checkpoint y marca fixme si aparece.
  */
-async function gotoDashboardReady(page: Page): Promise<boolean> {
-  await page.goto('/dashboard', { waitUntil: 'domcontentloaded' })
+async function gotoDashboardReady(page: Page, ruta = '/dashboard'): Promise<boolean> {
+  await page.goto(ruta, { waitUntil: 'domcontentloaded' })
   await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {})
 
   const bodyText = await page.locator('body').innerText()
@@ -67,9 +67,9 @@ async function gotoDashboardReady(page: Page): Promise<boolean> {
     return false
   }
 
-  // Esperar a que el contenido de Suspense cargue — "Hola," o "Competencia"
+  // Esperar a que carguen las pestañas de Mi Golf.
   try {
-    await page.getByText('Competencia').waitFor({ state: 'visible', timeout: 20_000 })
+    await page.getByRole('tab', { name: 'Resumen' }).waitFor({ state: 'visible', timeout: 20_000 })
   } catch {
     // Si el tab no carga en 20s, puede ser un problema real
   }
@@ -131,7 +131,8 @@ test.describe('Dashboard — /dashboard', () => {
   })
 
   test('muestra saludo "Hola, <nombre>" y datos del dashboard', async ({ page }) => {
-    const loaded = await gotoDashboardReady(page)
+    // El saludo vive en la pestaña Torneos (la que era Competencia).
+    const loaded = await gotoDashboardReady(page, '/dashboard?tab=torneos')
     test.fixme(!loaded, 'Vercel Security Checkpoint bloqueó el headless browser')
 
     // Esperar saludo
@@ -143,70 +144,62 @@ test.describe('Dashboard — /dashboard', () => {
     expect(hasContent, 'Dashboard debe mostrar rondas, torneos o acciones').toBe(true)
   })
 
-  test('tabs Competencia e Identidad conmutables', async ({ page }) => {
+  test('pestañas Resumen, Rondas y Torneos conmutables', async ({ page }) => {
     const loaded = await gotoDashboardReady(page)
     test.fixme(!loaded, 'Vercel Security Checkpoint bloqueó el headless browser')
 
-    // Verificar que ambos tabs son visibles
-    const identidadTab = page.locator('button[role="tab"]').filter({ hasText: 'Identidad' })
-    const competenciaTab = page.locator('button[role="tab"]').filter({ hasText: 'Competencia' })
-    await expect(competenciaTab).toBeVisible({ timeout: 15_000 })
-    await expect(identidadTab).toBeVisible()
+    const tab = (nombre: string) => page.getByRole('tab', { name: nombre, exact: true })
+    const panelVisible = page.locator('[role="tabpanel"]:not([hidden])')
+    await expect(tab('Resumen')).toBeVisible({ timeout: 15_000 })
+    await expect(tab('Rondas')).toBeVisible()
+    await expect(tab('Torneos')).toBeVisible()
+    // Sin ?tab= abre en Resumen.
+    await expect(tab('Resumen')).toHaveAttribute('aria-selected', 'true')
+    await expect(panelVisible.getByRole('region', { name: 'Tus índices' })).toBeVisible({ timeout: 15_000 })
 
-    // Click Identidad via JS — la skeleton overlay intercepta pointer events normales
-    await identidadTab.dispatchEvent('click')
-    await page.waitForTimeout(1000)
+    // dispatchEvent: un skeleton puede interceptar el click normal mientras carga.
+    await tab('Rondas').dispatchEvent('click')
+    await expect(tab('Rondas')).toHaveAttribute('aria-selected', 'true')
+    await expect(panelVisible.getByRole('heading', { name: 'Tus rondas' })).toBeVisible({ timeout: 10_000 })
+    expect(page.url()).toContain('tab=rondas')
 
-    // El panel de Identidad debe ahora ser visible (texto en uppercase por CSS)
-    const identidadPanel = page.locator('[role="tabpanel"]:not([aria-hidden="true"])')
-    await expect(identidadPanel).toBeVisible({ timeout: 10_000 })
+    await tab('Torneos').dispatchEvent('click')
+    await expect(tab('Torneos')).toHaveAttribute('aria-selected', 'true')
+    expect(page.url()).toContain('tab=torneos')
+    await expect(panelVisible).toContainText(/Hola,|torneo|Organizar|EN VIVO/i, { timeout: 10_000 })
 
-    // Volver a Competencia
-    await competenciaTab.dispatchEvent('click')
-    await page.waitForTimeout(500)
-    const bodyBack = await page.locator('body').innerText()
-    expect(bodyBack).toMatch(/Hola,|ronda|Nueva ronda|score|EN VIVO/i)
+    // Volver al Resumen quita el parámetro.
+    await tab('Resumen').dispatchEvent('click')
+    await expect(tab('Resumen')).toHaveAttribute('aria-selected', 'true')
+    expect(page.url()).not.toContain('tab=')
   })
 
-  test('tab Identidad muestra el "Índice" oficial con valor o el CTA', async ({ page }) => {
+  test('Resumen: el hero muestra tu índice con número o por qué aún no hay', async ({ page }) => {
     const loaded = await gotoDashboardReady(page)
     test.fixme(!loaded, 'Vercel Security Checkpoint bloqueó el headless browser')
 
-    // Click tab Identidad via JS dispatch
-    const identidadTab = page.locator('button[role="tab"]').filter({ hasText: 'Identidad' })
-    await expect(identidadTab).toBeVisible({ timeout: 15_000 })
-    await identidadTab.dispatchEvent('click')
-    await page.waitForTimeout(1000)
-
-    // Esperar contenido visible
-    const identidadPanel = page.locator('[role="tabpanel"]:not([aria-hidden="true"])')
-    const panelText = await identidadPanel.innerText({ timeout: 10_000 })
-    // Fuera de /perfil se ve el índice oficial (decisión 16-nov-2026); el Golfers+ vive solo en /perfil.
-    expect(panelText.toUpperCase()).toContain('ÍNDICE')
-    expect(panelText.toUpperCase()).not.toContain('ÍNDICE GOLFERS+')
-
-    // Debe tener un valor numérico o el CTA para cargarlo
-    const hasIndex = /\d+\.\d|Agrega tu índice/.test(panelText)
-    expect(hasIndex, 'Identidad debe mostrar índice numérico o "Agrega tu índice"').toBe(true)
+    const hero = page.locator('[role="tabpanel"]:not([hidden])').getByRole('region', { name: 'Tus índices' })
+    await expect(hero).toBeVisible({ timeout: 15_000 })
+    const texto = await hero.innerText()
+    // Golfers+ siempre; FedeGolf solo con vínculo (decisión de Juanjo, 9-dic-2026).
+    expect(texto).toContain('Golfers+')
+    const conIndice = /\d+\.\d|Aún sin índice|No pudimos cargar tu índice/.test(texto)
+    expect(conIndice, 'el hero debe mostrar el índice o el estado sin índice').toBe(true)
   })
 
-  test('tab Identidad muestra nivel de juego', async ({ page }) => {
+  test('Resumen: muestra la categoría de juego (o el estado sin índice)', async ({ page }) => {
     const loaded = await gotoDashboardReady(page)
     test.fixme(!loaded, 'Vercel Security Checkpoint bloqueó el headless browser')
 
-    const identidadTab = page.locator('button[role="tab"]').filter({ hasText: 'Identidad' })
-    await expect(identidadTab).toBeVisible({ timeout: 15_000 })
-    await identidadTab.dispatchEvent('click')
-    await page.waitForTimeout(1000)
-
-    const identidadPanel = page.locator('[role="tabpanel"]:not([aria-hidden="true"])')
-    const panelText = await identidadPanel.innerText({ timeout: 10_000 })
-    // Categorías de src/lib/mi-golf/niveles.ts (NIVELES_ORDEN); innerText puede venir en mayúsculas por CSS.
-    const levelNames = ['Novato', 'Amateur', 'Intermedio', 'Avanzado', 'Scratch']
-    const hasLevel = levelNames.some(l => panelText.toUpperCase().includes(l.toUpperCase()))
-    // Sin índice oficial no hay categoría: debe ofrecer cargarlo
-    const hasCta = /Agrega tu índice/i.test(panelText)
-    expect(hasLevel || hasCta, 'Identidad debe mostrar la categoría o "Agrega tu índice"').toBe(true)
+    const hero = page.locator('[role="tabpanel"]:not([hidden])').getByRole('region', { name: 'Tus índices' })
+    await expect(hero).toBeVisible({ timeout: 15_000 })
+    const texto = await hero.innerText()
+    // Categorías de src/golf/stats/categoria.ts; innerText puede venir en mayúsculas por CSS.
+    const categorias = ['Novato', 'Amateur', 'Intermedio', 'Avanzado', 'Scratch']
+    const conCategoria = categorias.some((c) => texto.toUpperCase().includes(c.toUpperCase()))
+    // Sin índice no hay categoría: el hero lo dice.
+    const sinIndice = /Aún sin índice/i.test(texto)
+    expect(conCategoria || sinIndice, 'el Resumen debe mostrar la categoría o el estado sin índice').toBe(true)
   })
 
   test('no muestra "Iniciar sesión" ni formulario de login', async ({ page }) => {
