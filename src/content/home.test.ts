@@ -36,9 +36,30 @@ describe('HOME copy — anti-voseo', () => {
   })
 
   it('tiene copy en todas las secciones principales', () => {
-    expect(ALL_STRINGS.length).toBeGreaterThan(40)
-    for (const key of ['hero', 'pga', 'game', 'coach', 'compete', 'features', 'plans', 'cta'] as const) {
+    expect(ALL_STRINGS.length).toBeGreaterThan(30)
+    for (const key of ['hero', 'pga', 'torneos', 'tuGolf'] as const) {
       expect(collectStrings(HOME[key]).length, `sección "${key}" sin copy`).toBeGreaterThan(0)
     }
   })
+})
+
+/**
+ * El home solo promete lo que un usuario recién registrado puede usar hoy (9-dic-2026).
+ * El home anterior ofrecía una prueba gratis del coach que no existía, "el diagnóstico del
+ * coach en cada ronda" en el plan gratis (el coach es beta cerrada) y "cancela cuando
+ * quieras" sin que hubiera nada que pagar. Si alguna de estas vuelve, tiene que existir antes.
+ */
+describe('HOME copy — sin promesas que la app no cumple', () => {
+  const PROHIBIDAS: Array<[RegExp, string]> = [
+    [/prueba gratis|primeras rondas|trial/i, 'prueba gratis (no existe)'],
+    [/cancela cuando quieras/i, 'no hay suscripción que cancelar'],
+    [/coach|taiger/i, 'el coach es beta cerrada: no se vende en el home'],
+    [/\bpro\b|premium/i, 'el plan Pro no se puede comprar todavía'],
+    [/sincroniza/i, 'la importación no sincroniza: es pantallazo o archivo'],
+  ]
+  for (const [re, motivo] of PROHIBIDAS) {
+    it(`no promete: ${motivo}`, () => {
+      expect(ALL_STRINGS.filter((s) => re.test(s))).toEqual([])
+    })
+  }
 })
