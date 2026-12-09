@@ -2,6 +2,7 @@ import Image from 'next/image'
 import { HOME } from '@/content/home'
 import PgaBroadcast from './PgaBroadcast'
 import CTAButton from './CTAButton'
+import HoyJuegas from './HoyJuegas'
 import { HOME_LINKS } from './links'
 
 /**
@@ -15,17 +16,23 @@ export default function Hero() {
       <div className="hero-bg" aria-hidden="true" />
       <div className="wrap hero-grid">
         <div className="hero-copy">
+          {/* Solo con sesión y un torneo hoy; si no, no pinta nada. */}
+          <HoyJuegas />
           <h1 id="hero-title" className="display">{h.title}</h1>
           <p className="sub">{h.subtitle}</p>
           <div className="hcta">
-            <CTAButton className="commit" href={HOME_LINKS.register} location="hero" target="register">
+            {/* Con sesión no se ofrece crear cuenta: lo decide `<html data-sesion>` (SesionDelInicio), sin salto. */}
+            <CTAButton className="commit solo-anonimo" href={HOME_LINKS.register} location="hero" target="register">
               {h.ctaPrimary}
+            </CTAButton>
+            <CTAButton className="commit solo-con-sesion" href={HOME_LINKS.miGolf} location="hero" target="mi_golf">
+              {h.ctaConSesion}
             </CTAButton>
             <CTAButton className="ghost" href={HOME_LINKS.torneoEjemplo} location="hero" target="torneo_ejemplo">
               {h.ctaSecondary}
             </CTAButton>
           </div>
-          <p className="trust">{h.trust}</p>
+          <p className="trust solo-anonimo">{h.trust}</p>
         </div>
         <figure className="shot hero-shot">
           <Image

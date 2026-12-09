@@ -251,6 +251,27 @@ export async function fetchEventosDelOrganizador(supabase: SupabaseClient, userI
   }
 }
 
+/**
+ * Los eventos en que están estos torneos (arriba o abajo), visibles para quien lee (RLS). Para el «Hoy juegas» del
+ * Inicio. Si la lectura falla, lista vacía y se reporta: cada torneo se muestra suelto (su ficha o su en vivo).
+ */
+export async function fetchEventosDeLosTorneos(supabase: Pick<SupabaseClient, 'from'>, torneoIds: readonly string[]): Promise<EventoDeLaLista[]> {
+  if (torneoIds.length === 0) return []
+  try {
+    const ids = torneoIds.join(',')
+    const { data, error } = await supabase
+      .from('torneos_dos_formatos')
+      .select('id, slug, nombre, torneo_primero, torneo_segundo')
+      .or(`torneo_primero.in.(${ids}),torneo_segundo.in.(${ids})`)
+    if (esTablaAusente(error)) return []
+    if (error) throw new Error(error.message)
+    return (data ?? []) as EventoDeLaLista[]
+  } catch (err) {
+    void captureError(err, { context: 'inicio.eventos_de_los_torneos', level: 'warning' })
+    return []
+  }
+}
+
 export interface TorneoVinculable {
   id: string
   slug: string

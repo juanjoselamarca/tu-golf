@@ -35,6 +35,23 @@
 .home-mkt .torneos a:focus-visible{outline-color:var(--paper-ink)}
 .home-mkt .trust{font-size:14px;color:var(--mute);margin-top:14px}
 
+/* ── con sesión / sin sesión: `<html data-sesion>` lo pone SesionDelInicio (src/lib/auth/pista-de-sesion.ts).
+   Sin la marca (visitante, o JS apagado) se ve la portada de siempre. ── */
+html[data-sesion] .home-mkt .solo-anonimo{display:none}
+html:not([data-sesion]) .home-mkt .solo-con-sesion{display:none}
+
+/* ── «Hoy juegas»: solo con sesión y un torneo hoy, arriba del hero ── */
+.home-mkt .hoy{margin:0 0 32px;padding:6px 20px;border:1px solid rgba(203,177,136,0.45);border-radius:16px;background:var(--ink);max-width:560px}
+.home-mkt .hoy-titulo{margin-top:12px;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--gold-br)}
+.home-mkt .hoy ul{list-style:none;margin:0;padding:0}
+.home-mkt .hoy li{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0 14px}
+.home-mkt .hoy li+li{border-top:1px solid var(--line)}
+.home-mkt .hoy-texto{min-width:0}
+.home-mkt .hoy-nombre{font-size:18px;font-weight:700;line-height:1.25;color:var(--ivory);overflow-wrap:anywhere}
+.home-mkt .hoy-detalle{font-size:14px;color:var(--mute);margin-top:2px}
+.home-mkt .hoy-detalle.vivo{color:var(--gain);font-weight:600}
+.home-mkt .hoy-cta{flex-shrink:0;white-space:nowrap}
+
 /* ── pantallazos: el teléfono es solo la pantalla, con borde y radio ── */
 .home-mkt .shot{margin:0;border-radius:16px;overflow:hidden;border:1px solid var(--line);background:#f8f7f3}
 .home-mkt .shot img{display:block;width:100%;height:auto}
@@ -136,6 +153,8 @@
 @media(max-width:420px){
   .home-mkt .hcta{flex-direction:column}
   .home-mkt .hcta a{width:100%}
+  .home-mkt .hoy li{flex-direction:column;align-items:stretch;gap:12px}
+  .home-mkt .hoy-cta{width:100%}
 }
 @media(prefers-reduced-motion:reduce){
   .home-mkt *{transition:none !important;animation:none !important}
