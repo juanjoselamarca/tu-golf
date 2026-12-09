@@ -64,7 +64,14 @@
 .home-mkt .step h3{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:700;margin-top:20px}
 .home-mkt .step .n{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--paper-ink);color:var(--gold-br);font-size:14px;font-weight:700;flex-shrink:0}
 .home-mkt .step p{font-size:16px;line-height:1.55;color:var(--paper-mute);margin-top:8px;max-width:34ch}
-.home-mkt .formats{font-size:16px;color:var(--paper-ink);margin:44px 0 18px}
+.home-mkt .formats{font-size:16px;color:var(--paper-ink);margin:44px 0 0}
+/* Caso real: tarjeta en los colores del propio evento (verde #103a2c del afiche del LB Open, que también
+   es el fondo de la imagen de logos, así no hay recorte visible). Borde, sin sombra (§13). */
+.home-mkt .caso{margin-top:32px;display:grid;grid-template-columns:210px minmax(0,1fr);gap:32px;align-items:center;background:#103a2c;border:1px solid rgba(203,177,136,0.45);border-radius:16px;padding:28px 32px}
+.home-mkt .caso-logos{width:210px;height:auto;display:block}
+.home-mkt .torneos .caso h3{font-size:24px;line-height:1.25;color:var(--ivory)}
+.home-mkt .caso p{font-size:16px;line-height:1.55;color:var(--mute);margin:8px 0 20px;max-width:56ch}
+.home-mkt .torneos .caso a:focus-visible{outline-color:var(--gold-br)}
 
 /* ════ 3 · TU GOLF + CIERRE (navy) ════ */
 .home-mkt .tugolf{background:var(--navy);padding:80px 0 88px}
@@ -82,6 +89,9 @@
   .home-mkt .hero-shot{width:100%;max-width:300px;justify-self:center}
   .home-mkt .pgaslot{max-width:none}
   .home-mkt .steps{grid-template-columns:1fr;gap:48px}
+  .home-mkt .caso{grid-template-columns:1fr;gap:20px;padding:24px 20px}
+  .home-mkt .caso-logos{width:180px}
+  .home-mkt .torneos .caso h3{font-size:18px}
   .home-mkt .step .shot{max-width:280px}
   .home-mkt .torneos,.home-mkt .tugolf{padding:56px 0 64px}
   .home-mkt .rows li{grid-template-columns:1fr;gap:6px}

@@ -33,9 +33,16 @@ export default function Torneos() {
           })}
         </ol>
         <p className="formats">{t.formats}</p>
-        <CTAButton className="ghost dark" href={HOME_LINKS.torneoEjemplo} location="torneos" target="torneo_ejemplo">
-          {t.cta}
-        </CTAButton>
+        <div className="caso">
+          <Image className="caso-logos" src="/home/lb-open-logos.webp" alt={t.caso.logosAlt} width={420} height={218} sizes="210px" />
+          <div className="caso-txt">
+            <h3>{t.caso.title}</h3>
+            <p>{t.caso.desc}</p>
+            <CTAButton className="ghost" href={HOME_LINKS.lbOpen} location="torneos" target="lb_open">
+              {t.caso.cta}
+            </CTAButton>
+          </div>
+        </div>
       </div>
     </section>
   )

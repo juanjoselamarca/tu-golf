@@ -81,7 +81,13 @@ export const HOME = {
       },
     ],
     formats: 'Stroke Play, Stableford, Match Play, Best Ball, Scramble y Foursome.',
-    cta: 'Ver un torneo de ejemplo',
+    /** Caso real (permiso de LB Golf y del Club de Golf Los Leones para usar nombre y logos, 9-dic). */
+    caso: {
+      title: 'LB Open 2026, en el Club de Golf Los Leones',
+      desc: 'La 6ª edición se juega en Golfers+: la Copa LB Ryder y la Copa Padre e Hijo, con inscripción, marcador en vivo y premiación en la app.',
+      cta: 'Ver el LB Open',
+      logosAlt: 'Logos de LB Golf y del Club de Golf Los Leones',
+    },
   },
 
   tuGolf: {
