@@ -1,7 +1,7 @@
 // Piezas chicas compartidas por los bloques del Resumen de Mi Golf (escala DESIGN.md §4:
 // 40/24/18/16/14/13; espaciado 4/8/12/16/24/32; radios 12 botón · 16 tarjeta).
-import type { CSSProperties, ReactNode } from 'react'
-import { ChevronRight } from '@/components/icons'
+import type { CSSProperties, ComponentType } from 'react'
+import { AlertTriangle, ChevronRight } from '@/components/icons'
 
 export const H2: CSSProperties = { fontSize: 18, fontWeight: 600, color: 'var(--text)', margin: 0 }
 export const SECUNDARIO: CSSProperties = { fontSize: 14, color: 'var(--text-2)' }
@@ -39,7 +39,25 @@ export function Chevron() {
   return <ChevronRight aria-hidden size={20} strokeWidth={1.75} style={{ color: 'var(--text-3)', flex: 'none' }} />
 }
 
-/** Un bloque que no se pudo cargar: se dice, sin tumbar el resto del Resumen. */
-export function BloqueError({ children }: { children: ReactNode }) {
-  return <p role="status" style={{ ...SECUNDARIO, margin: '12px 0 0' }}>{children}</p>
+/** Texto de un bloque que no cargó: la sección ya dice qué es; el arreglo es el único «Reintentar» de la pestaña. */
+export const TEXTO_NO_CARGO = 'No cargó'
+
+type Icono = ComponentType<{ size?: number; strokeWidth?: number; 'aria-hidden'?: boolean; style?: CSSProperties }>
+
+/**
+ * Un problema dicho como ícono estándar + dos o tres palabras (regla de Juanjo 9-dic: nada de párrafos, franjas
+ * ni banners). Gris secundario (`--text-2`, AA en los dos temas); el ícono es decorativo, el texto lo dice.
+ */
+export function AvisoCorto({ texto, icono: I = AlertTriangle }: { texto: string; icono?: Icono }) {
+  return (
+    <span role="status" style={{ ...SECUNDARIO, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+      <I aria-hidden size={16} strokeWidth={1.75} style={{ flex: 'none' }} />
+      {texto}
+    </span>
+  )
+}
+
+/** Un bloque que no se pudo cargar: ícono + «No cargó», sin tumbar el resto del Resumen. */
+export function BloqueError({ texto = TEXTO_NO_CARGO }: { texto?: string }) {
+  return <div style={{ marginTop: 12 }}><AvisoCorto texto={texto} /></div>
 }

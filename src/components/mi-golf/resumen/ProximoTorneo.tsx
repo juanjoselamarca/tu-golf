@@ -11,7 +11,7 @@ export function ProximoTorneo({ torneo }: { torneo: ProximoTorneoVM }) {
     <section aria-labelledby="mg-proximo" style={SECCION}>
       <h2 id="mg-proximo" style={H2}>Tu próximo torneo</h2>
       {torneo.estado === 'error' ? (
-        <BloqueError>No pudimos cargar tus torneos.</BloqueError>
+        <BloqueError />
       ) : (
         <Link
           href={`/torneo/${encodeURIComponent(torneo.slug)}`}

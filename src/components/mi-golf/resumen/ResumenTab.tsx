@@ -13,7 +13,7 @@ import { EnlacesResumen } from './EnlacesResumen'
 export function ResumenTab({ vm }: { vm: ResumenVM }) {
   return (
     <div style={{ maxWidth: 640, margin: '0 auto', padding: '0 16px 48px' }}>
-      {resumenConErrores(vm) && <Reintentar texto="No pudimos cargar todo tu resumen." />}
+      {resumenConErrores(vm) && <Reintentar />}
       <FranjaEnJuego enJuego={vm.enJuego} />
       <IndicesHero golfers={vm.indices.golfers} fedegolf={vm.indices.fedegolf} categoria={vm.categoria} />
       <GraficoDiferenciales grafico={vm.grafico} tendencia={vm.tendencia} />

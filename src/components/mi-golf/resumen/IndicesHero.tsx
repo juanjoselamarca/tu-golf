@@ -5,8 +5,10 @@ import Link from 'next/link'
 import type { CategoriaVM, IndiceFedegolfVM, IndiceGolfersVM } from '@/lib/mi-golf/view-models'
 import { bandaDeCategoria } from '@/lib/mi-golf/resumen-presentacion'
 import { RUTA_VINCULAR_FEDEGOLF } from '@/lib/rutas'
-import { ENLACE, SECUNDARIO } from './piezas'
+import { LinkIcon } from '@/components/icons'
+import { AvisoCorto, ENLACE, SECUNDARIO, TEXTO_NO_CARGO } from './piezas'
 import { LOGO_FEDEGOLF } from '@/lib/fedegolf/marca'
+import { TEXTO_SIN_INDICE_VIGENTE } from '@/lib/fedegolf/estado-vinculo'
 
 const LOGO_GOLFERS = '/icon-192.svg'
 
@@ -16,12 +18,14 @@ interface ColumnaProps {
   numero: string | null
   /** Bajo el número: «Actualizado …», o por qué no hay número. */
   nota: string | null
+  /** La nota es un problema (no cargó, sin índice vigente): va con su ícono estándar (`AvisoCorto`). */
+  problema?: boolean
   /** Lo que el jugador tiene que hacer para que el número vuelva (reconectar FedeGolf). */
   accion?: { texto: string; href: string }
   separada?: boolean
 }
 
-function Columna({ logo, marca, numero, nota, accion, separada }: ColumnaProps) {
+function Columna({ logo, marca, numero, nota, problema, accion, separada }: ColumnaProps) {
   return (
     <div style={separada ? { paddingLeft: 16, borderLeft: '1px solid var(--surface-border-strong)' } : undefined}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 22, fontSize: 14, lineHeight: '22px', fontWeight: 600, color: 'var(--text-2)' }}>
@@ -32,25 +36,31 @@ function Columna({ logo, marca, numero, nota, accion, separada }: ColumnaProps) 
       {numero != null ? (
         <div className="num" style={{ fontSize: 40, fontWeight: 700, lineHeight: 1, marginTop: 10, color: 'var(--text)' }}>{numero}</div>
       ) : null}
-      {nota && <span style={{ display: 'block', fontSize: 13, color: 'var(--text-2)', marginTop: numero != null ? 6 : 10 }}>{nota}</span>}
-      {accion && <Link href={accion.href} style={{ ...ENLACE, marginTop: numero != null || nota ? 0 : 4 }}>{accion.texto}</Link>}
+      {nota && problema && <div style={{ marginTop: 10 }}><AvisoCorto texto={nota} /></div>}
+      {nota && !problema && <span style={{ display: 'block', fontSize: 13, color: 'var(--text-2)', marginTop: numero != null ? 6 : 10 }}>{nota}</span>}
+      {accion && (
+        <Link href={accion.href} style={{ ...ENLACE, gap: 6, marginTop: numero != null || nota ? 0 : 4 }}>
+          <LinkIcon aria-hidden size={16} strokeWidth={1.75} style={{ flex: 'none' }} />
+          {accion.texto}
+        </Link>
+      )}
     </div>
   )
 }
 
 function columnaGolfers(g: IndiceGolfersVM): ColumnaProps {
   const base = { logo: LOGO_GOLFERS, marca: 'Golfers+' }
-  if (g.estado === 'error') return { ...base, numero: null, nota: 'No pudimos cargar tu índice' }
+  if (g.estado === 'error') return { ...base, numero: null, nota: TEXTO_NO_CARGO, problema: true }
   if (g.indice.estado === 'sin-indice') return { ...base, numero: null, nota: 'Aún sin índice: se calcula con tus rondas' }
   return { ...base, numero: g.indice.texto, nota: g.actualizado }
 }
 
 function columnaFedegolf(f: Exclude<IndiceFedegolfVM, { estado: 'no_vinculado' }>): ColumnaProps {
   const base = { logo: LOGO_FEDEGOLF, marca: 'FedeGolf', separada: true }
-  if (f.estado === 'error') return { ...base, numero: null, nota: 'No pudimos cargar tu índice' }
+  if (f.estado === 'error') return { ...base, numero: null, nota: TEXTO_NO_CARGO, problema: true }
   // Sin reconectar el número no se actualiza: el arreglo va a un toque, no en una nota.
   const accion = f.vinculo === 'requiere_reconexion' ? { texto: 'Reconectar', href: RUTA_VINCULAR_FEDEGOLF } : undefined
-  if (f.indice.estado === 'sin-indice') return { ...base, numero: null, nota: accion ? null : 'Sin índice vigente', accion }
+  if (f.indice.estado === 'sin-indice') return { ...base, numero: null, nota: accion ? null : TEXTO_SIN_INDICE_VIGENTE, problema: true, accion }
   return { ...base, numero: f.indice.texto, nota: f.actualizado, accion }
 }
 

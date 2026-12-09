@@ -69,10 +69,10 @@ describe('ResumenTab', () => {
     expect(enlace('Vincular FedeGolf')).toBe(RUTA_VINCULAR_FEDEGOLF)
   })
 
-  it('requiere reconexión: abre en FedeGolf, lo dice y ofrece reconectar en el hero y en el panel, sin «Ver todas»', () => {
+  it('requiere reconexión: abre en FedeGolf y ofrece «Reconectar» (sin frase) en el hero y en el panel, sin «Ver todas»', () => {
     render(<ResumenTab vm={requiereReconexion} />)
     expect(screen.getByRole('tab', { name: /FedeGolf/ }).getAttribute('aria-selected')).toBe('true')
-    expect(screen.getByText(/reconecta tu cuenta/)).toBeTruthy()
+    expect(screen.queryByText(/clave guardada|reconecta tu cuenta/)).toBeNull()
     const hero = within(screen.getByRole('region', { name: 'Tus índices' }))
     expect(hero.getByRole('link', { name: 'Reconectar' }).getAttribute('href')).toBe(RUTA_VINCULAR_FEDEGOLF)
     const reconectar = screen.getAllByRole('link', { name: 'Reconectar' })
@@ -86,6 +86,10 @@ describe('ResumenTab', () => {
     const indices = within(screen.getByRole('region', { name: 'Tus índices' }))
     expect(indices.getByText('Sin índice vigente')).toBeTruthy()
     expect(indices.queryByText('8.5')).toBeNull()
+    // El panel lo dice igual de corto (sin «FedeGolf no informa…»).
+    fireEvent.click(screen.getByRole('tab', { name: /FedeGolf/ }))
+    expect(screen.getAllByText('Sin índice vigente')).toHaveLength(2)
+    expect(screen.queryByText(/no informa/)).toBeNull()
     expect(indices.getByText(/según tu índice Golfers\+/)).toBeTruthy()
   })
 
@@ -103,14 +107,13 @@ describe('ResumenTab', () => {
     expect(screen.getByRole('tab', { name: /FedeGolf/ }).getAttribute('aria-selected')).toBe('true')
   })
 
-  it('con todo caído, cada bloque lo dice y la página sigue en pie', () => {
+  it('con todo caído, cada bloque lo marca con ícono y «No cargó» (sin párrafos) y la página sigue en pie', () => {
     render(<ResumenTab vm={todoConError} />)
-    expect(screen.getAllByText('No pudimos cargar tu índice').length).toBe(2)
-    expect(screen.getByText(/No pudimos revisar si tienes una ronda en juego/)).toBeTruthy()
-    expect(screen.getByText(/No pudimos cargar tus rondas/)).toBeTruthy()
-    expect(screen.getByText(/No pudimos cargar tu última ronda/)).toBeTruthy()
-    expect(screen.getByText(/No pudimos cargar tus torneos/)).toBeTruthy()
-    // Un solo «Reintentar» que vuelve a pedir los datos; ningún bloque manda a «volver a intentarlo».
+    // Hero (2), diferenciales, última ronda y próximo torneo: la sección dice qué es; el bloque, solo «No cargó».
+    expect(screen.getAllByText('No cargó')).toHaveLength(5)
+    expect(screen.getByText('En juego: no cargó')).toBeTruthy()
+    expect(screen.queryByText(/No pudimos/)).toBeNull()
+    // Un solo «Reintentar» (ícono + acción, sin frase) que vuelve a pedir los datos.
     const reintentar = screen.getAllByRole('button', { name: 'Reintentar' })
     expect(reintentar).toHaveLength(1)
     expect(screen.queryByText(/intentarlo/)).toBeNull()

@@ -4,12 +4,13 @@
 // tus tarjetas» abre la lista en vivo (`FedegolfIndiceModal`), que sí consulta al tocar.
 import Link from 'next/link'
 import { LOGO_FEDEGOLF } from '@/lib/fedegolf/marca'
-import { ChevronRight } from '@/components/icons'
+import { ChevronRight, LinkIcon } from '@/components/icons'
+import { TEXTO_SIN_INDICE_VIGENTE } from '@/lib/fedegolf/estado-vinculo'
 import type { PanelFedegolfVM, TarjetaFedegolfVM } from '@/lib/mi-golf/view-models'
 import { formatDate } from '@/lib/format'
 import { RUTA_VINCULAR_FEDEGOLF } from '@/lib/rutas'
 import { diferencialALaDecima } from '@/lib/mi-golf/resumen-presentacion'
-import { BloqueError, BOTON_PRIMARIO, ENLACE, SECUNDARIO, TARJETA } from './piezas'
+import { AvisoCorto, BloqueError, BOTON_PRIMARIO, ENLACE, SECUNDARIO, TARJETA, TEXTO_NO_CARGO } from './piezas'
 
 
 function Invitacion({ titulo, texto, accion }: { titulo: string; texto: string; accion: string }) {
@@ -40,16 +41,15 @@ function Fila({ t }: { t: TarjetaFedegolfVM }) {
 }
 
 export function TarjetasOficiales({ panel, abrirTodas }: { panel: PanelFedegolfVM; abrirTodas: () => void }) {
-  if (panel.estado === 'error') return <BloqueError>No pudimos cargar tu cuenta FedeGolf.</BloqueError>
+  if (panel.estado === 'error') return <BloqueError />
   const { vinculo, tarjetas, actualizado } = panel
   if (vinculo.estado === 'no_vinculado') {
     return <Invitacion titulo="Vincula tu cuenta FedeGolf" texto="Trae tu índice oficial y tus últimas tarjetas. Golfers+ solo las lee." accion="Vincular FedeGolf" />
   }
+  // Reconectar y sin índice vigente: el botón o el ícono con dos o tres palabras, sin frase (regla de Juanjo 9-dic).
   const reconectar = vinculo.estado === 'requiere_reconexion'
-  const subtitulo =
-    reconectar ? 'FedeGolf ya no acepta tu clave guardada: reconecta tu cuenta para seguir trayendo tus tarjetas.'
-      : vinculo.estado === 'sin_indice_vigente' ? 'FedeGolf no informa un índice vigente para ti.'
-        : actualizado
+  const sinIndice = vinculo.estado === 'sin_indice_vigente'
+  const subtitulo = reconectar || sinIndice ? null : actualizado
   const filas = tarjetas.estado === 'ok' ? tarjetas.filas : []
   return (
     <div style={TARJETA}>
@@ -59,15 +59,19 @@ export function TarjetasOficiales({ panel, abrirTodas }: { panel: PanelFedegolfV
         <div style={{ flex: 1, minWidth: 0 }}>
           <b style={{ display: 'block', fontSize: 16, fontWeight: 600, color: 'var(--text)' }}>Tus tarjetas oficiales</b>
           {subtitulo && <span style={SECUNDARIO}>{subtitulo}</span>}
+          {sinIndice && <AvisoCorto texto={TEXTO_SIN_INDICE_VIGENTE} />}
         </div>
       </div>
       {reconectar && (
         <div style={{ padding: '0 16px 16px' }}>
-          <Link href={RUTA_VINCULAR_FEDEGOLF} style={BOTON_PRIMARIO}>Reconectar</Link>
+          <Link href={RUTA_VINCULAR_FEDEGOLF} style={{ ...BOTON_PRIMARIO, display: 'flex', justifyContent: 'center', gap: 8 }}>
+            <LinkIcon aria-hidden size={18} strokeWidth={1.75} style={{ flex: 'none' }} />
+            Reconectar
+          </Link>
         </div>
       )}
       {tarjetas.estado === 'error' && (
-        <p role="status" style={{ ...SECUNDARIO, margin: 0, padding: '0 16px 16px' }}>No pudimos cargar tus tarjetas oficiales.</p>
+        <div style={{ padding: '0 16px 16px' }}><AvisoCorto texto={TEXTO_NO_CARGO} /></div>
       )}
       {tarjetas.estado === 'ok' && filas.length === 0 && (
         <p style={{ ...SECUNDARIO, margin: 0, padding: '0 16px 16px' }}>Aún no hay tarjetas oficiales en tu cuenta FedeGolf.</p>

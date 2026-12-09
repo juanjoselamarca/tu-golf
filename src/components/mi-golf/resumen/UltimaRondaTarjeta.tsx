@@ -15,7 +15,7 @@ export function UltimaRondaTarjeta({ ronda, hoyosAbiertos, alternarHoyos }: {
   hoyosAbiertos: boolean
   alternarHoyos: () => void
 }) {
-  if (ronda.estado === 'error') return <BloqueError>No pudimos cargar tu última ronda.</BloqueError>
+  if (ronda.estado === 'error') return <BloqueError />
   if (ronda.estado === 'vacio') {
     return (
       <div style={{ ...TARJETA, padding: '24px 16px', textAlign: 'center' }}>

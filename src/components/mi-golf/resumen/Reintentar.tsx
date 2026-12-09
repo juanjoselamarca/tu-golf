@@ -1,18 +1,17 @@
 'use client'
 
 // Un solo «Reintentar» para la pestaña: vuelve a pedir sus datos al servidor sin recargar la
-// página (`router.refresh`). Cada bloque caído solo dice qué no cargó.
+// página (`router.refresh`). Ícono estándar + la acción, sin frase (regla de Juanjo 9-dic); cada
+// bloque caído lo marca con su ícono y «No cargó» (`BloqueError`).
 import { useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { RefreshCw } from '@/components/icons'
-import { SECUNDARIO } from './piezas'
 
-export function Reintentar({ texto }: { texto: string }) {
+export function Reintentar() {
   const router = useRouter()
   const [cargando, startTransition] = useTransition()
   return (
-    <div role="status" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingTop: 16 }}>
-      <span style={SECUNDARIO}>{texto}</span>
+    <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: 16 }}>
       <button
         type="button"
         onClick={() => startTransition(() => router.refresh())}

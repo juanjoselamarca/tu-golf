@@ -193,7 +193,7 @@ export function GraficoDiferenciales({ grafico, tendencia }: { grafico: GraficoV
           Cuando tengas {MINIMO_PUNTOS_DEL_GRAFICO} rondas que cuenten para tu índice, aquí verás tus diferenciales.
         </p>
       )}
-      {grafico.estado === 'error' && <BloqueError>No pudimos cargar tus rondas.</BloqueError>}
+      {grafico.estado === 'error' && <BloqueError />}
     </section>
   )
 }

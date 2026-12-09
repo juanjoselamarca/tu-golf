@@ -32,11 +32,11 @@ export function RondasTab({ vm }: { vm: RondasVM }) {
   const { lista } = vm
   return (
     <div style={{ maxWidth: 640, margin: '0 auto', padding: '0 16px 48px' }}>
-      {(lista.estado === 'error' || vm.enJuego.estado === 'error') && <Reintentar texto="No pudimos cargar todas tus rondas." />}
+      {(lista.estado === 'error' || vm.enJuego.estado === 'error') && <Reintentar />}
       <FranjaEnJuego enJuego={vm.enJuego} />
       <section aria-labelledby="mg-rondas" style={{ ...SECCION, marginTop: 24 }}>
         <h2 id="mg-rondas" style={H2}>Tus rondas</h2>
-        {lista.estado === 'error' && <BloqueError>No pudimos cargar tus rondas.</BloqueError>}
+        {lista.estado === 'error' && <BloqueError />}
         {lista.estado === 'ok' && (
           <>
             <p style={{ ...SECUNDARIO, margin: '4px 0 12px' }}>

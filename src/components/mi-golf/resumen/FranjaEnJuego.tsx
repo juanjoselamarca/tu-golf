@@ -9,7 +9,7 @@ import { BloqueError, BOTON_PRIMARIO, SECUNDARIO } from './piezas'
 export function FranjaEnJuego({ enJuego }: { enJuego: EnJuegoVM }) {
   if (enJuego.estado === 'nada') return null
   if (enJuego.estado === 'error') {
-    return <BloqueError>No pudimos revisar si tienes una ronda en juego. Si estás jugando, entra desde Jugar.</BloqueError>
+    return <BloqueError texto="En juego: no cargó" />
   }
   const { titulo, detalle } = textosDeEnJuego(enJuego)
   return (

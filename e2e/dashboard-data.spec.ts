@@ -193,7 +193,7 @@ test.describe('Dashboard — /dashboard', () => {
     const texto = await hero.innerText()
     // Golfers+ siempre; FedeGolf solo con vínculo (decisión de Juanjo, 9-dic-2026).
     expect(texto).toContain('Golfers+')
-    const conIndice = /\d+\.\d|Aún sin índice|No pudimos cargar tu índice/.test(texto)
+    const conIndice = /\d+\.\d|Aún sin índice|No cargó/.test(texto)
     expect(conIndice, 'el hero debe mostrar el índice o el estado sin índice').toBe(true)
   })
 

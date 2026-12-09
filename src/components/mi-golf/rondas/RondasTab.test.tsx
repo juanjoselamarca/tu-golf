@@ -27,7 +27,7 @@ describe('RondasTab (provisional)', () => {
 
   it('si no cargan las rondas, lo dice (no afirma que no tienes)', () => {
     render(<RondasTab vm={{ enJuego: { estado: 'nada' }, lista: { estado: 'error' } }} />)
-    expect(screen.getByText(/No pudimos cargar tus rondas/)).toBeTruthy()
+    expect(screen.getByText('No cargó')).toBeTruthy()
     expect(screen.queryByText(/Aún no tienes rondas/)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
     expect(refrescar).toHaveBeenCalledTimes(1)
