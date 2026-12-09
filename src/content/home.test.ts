@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { HOME } from './home'
 import { featureDelModo } from '@/golf/billing/modo-por-plan'
+import { KNOWN_FORMAT_KEYS } from '@/golf/formats'
 // Lista canónica de voseo: `scripts/lib/voseo.mjs`. Acá vivía una segunda lista
 // inline que cazaba formas que la canónica dejaba pasar (y al revés). Si falta
 // una forma se agrega ALLÁ y la ganan los cuatro detectores a la vez.
@@ -76,10 +77,17 @@ describe('HOME copy — alineado con el paywall', () => {
     expect(ALL_STRINGS.some((s) => /neto|hándicap/i.test(s))).toBe(true)
   })
   it('el Stroke Play, en gross y en neto, no pide plan', () => {
+    expect(KNOWN_FORMAT_KEYS).toContain('stroke_play') // si se renombra, el test no queda en vacío
     expect(featureDelModo('stroke_play', 'neto')).toBeNull()
     expect(featureDelModo('stroke_play', 'gross')).toBeNull()
   })
   it('control: la regla sí detecta un neto Pro (el test discrimina)', () => {
     expect(featureDelModo('stableford', 'neto')).not.toBeNull()
+  })
+})
+
+describe('HOME copy — Garmin solo en la importación', () => {
+  it('la única mención de Garmin es el ítem de importación', () => {
+    expect(ALL_STRINGS.filter((s) => /garmin/i.test(s))).toEqual([HOME.tuGolf.items[2].title])
   })
 })
