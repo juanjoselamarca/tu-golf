@@ -16,7 +16,7 @@ function Panel() {
       <button type="button" onClick={() => setAbierto(true)}>Abrir hoja</button>
       <AgregarJugadorSheet
         abierto={abierto} onCerrar={() => setAbierto(false)}
-        dropdownRef={createRef<HTMLDivElement>()} search="" setSearch={noop} results={[]} showResults={false}
+        dropdownRef={createRef<HTMLDivElement>()} search="" setSearch={noop} results={[]} searching={false} failed={false} showResults={false}
         setShowResults={noop} selectedProfile={null} setSelectedProfile={noop} loading={false} onInscribir={noop}
         mode="batch" setMode={noop} guestName="" setGuestName={noop} guestHcp="" setGuestHcp={noop}
         teeDelInvitado={{ courseTees: [], teeId: null, onTee: noop }} onInscribirGuest={noop}

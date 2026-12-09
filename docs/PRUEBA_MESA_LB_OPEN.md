@@ -48,7 +48,8 @@ Administradores de cada torneo aparecen Juanjo (Dueño) y Max.
 ## Etapa 1 — Inscripción
 
 Como el jueves (decisión 4-dic): **A inscribe a todos** desde el panel, «Agregar jugador», con índice, tee y lado.
-B, C, D y E van «Con cuenta» (buscando su nombre); el resto «Sin cuenta». No usar «Varios»: no pide tee ni lado.
+B, C, D y E van en la pestaña «Buscar» (su nombre); el resto en «A mano». No usar «Varios»: no pide tee ni lado.
+Si la búsqueda no encuentra a alguien, la hoja lo dice («Nadie con cuenta se llama…») y se agrega en «A mano».
 En el Padre-Hijo se vuelve a agregar a cada uno (no se traen del Ryder).
 ✅ Pasa si: cada inscrito muestra su tee (ninguno «Elegir tee», tampoco los con cuenta), el HCP se ve **de los 9 hoyos
 que se juegan** (rótulo «HCP · 9 hoyos»; decisión 8-dic: nunca el de 18 ni el de 18 partido en 2) y las damas quedan

@@ -74,6 +74,15 @@ interface UseTournamentLifecycleArgs {
   /** Las categorías del torneo: en una copa, sus dos equipos (el motivo del panel dice lo mismo que la ruta). */
   categorias: ReadonlyArray<{ id: string; name: string }>
   setTournamentStatus: (status: string) => void
+  /** Torneo de un evento de dos formatos: inscribe el comité, nadie se inscribe con el link. */
+  inscribeElComite?: boolean
+}
+
+/** Lo que dice el aviso al abrir inscripciones: en un evento de dos formatos el comité agrega a los jugadores. */
+export function avisoAlAbrirInscripciones(inscribeElComite: boolean): string {
+  return inscribeElComite
+    ? 'Agrega a los jugadores con «Agregar jugador». Puedes iniciar el torneo cuando quieras.'
+    : 'Comparte el link para que se inscriban. Puedes iniciar el torneo cuando quieras.'
 }
 
 /**
@@ -92,6 +101,7 @@ export function useTournamentLifecycle({
   gruposCargados,
   categorias,
   setTournamentStatus,
+  inscribeElComite = false,
 }: UseTournamentLifecycleArgs) {
   const router = useRouter()
   const { showError, showSuccess } = useToast()
@@ -204,7 +214,7 @@ export function useTournamentLifecycle({
         return
       }
       setTournamentStatus('open')
-      showSuccess('Inscripciones abiertas', 'Comparte el link para que se inscriban. Puedes iniciar el torneo cuando quieras.')
+      showSuccess('Inscripciones abiertas', avisoAlAbrirInscripciones(inscribeElComite))
     } catch {
       showError('Sin conexión', 'No se pudieron abrir las inscripciones. Revisa tu conexión e intenta de nuevo.')
     } finally {

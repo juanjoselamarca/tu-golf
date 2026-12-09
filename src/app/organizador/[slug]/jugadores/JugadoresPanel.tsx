@@ -3,6 +3,7 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { quitarUnionPendienteDeLaUrl, unionPendienteDeLaUrl } from '@/lib/dos-formatos-cliente'
+import { inscribeElComite } from '@/golf/torneo/dos-formatos'
 import { leerCampoHandicap } from '@/golf/handicap-index-range'
 import { captureError } from '@/lib/error-tracking'
 import { useToast } from '@/hooks/useToast'
@@ -78,7 +79,7 @@ interface Props {
 
 export default function JugadoresPanel({ tournament, initialPlayers, categories }: Props) {
   const {
-    dropdownRef, search, setSearch, results,
+    dropdownRef, search, setSearch, results, searching, failed,
     showResults, setShowResults, selectedProfile, setSelectedProfile,
     reset: resetSearch,
   } = useProfileSearch()
@@ -109,6 +110,8 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   useEffect(() => {
     if (yaVinculado && hayUnionPendiente) quitarUnionPendienteDeLaUrl()
   }, [yaVinculado, hayUnionPendiente])
+  // El aviso de abrir inscripciones sigue la regla del servidor (/unirse): sin saber si es evento, inscribe el comité.
+  const avisaInscribeElComite = inscribeElComite(dosFormatos.cargando || dosFormatos.errorDeCarga ? null : yaVinculado)
   const portada = dosFormatos.vinculo?.compartible ? { slug: dosFormatos.vinculo.slug, nombre: dosFormatos.vinculo.nombre } : null
   const compartir = buildTorneoDelOrganizadorShare({ status: tournamentStatus, tournamentName: tournament.name, slug: tournament.slug, portada })
 
@@ -172,7 +175,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
     handleCancelTournament, handleCloseTournament,
     handleReopenTournament,
     confirmModalProps: lifecycleModalProps,
-  } = useTournamentLifecycle({ tournament, tournamentStatus, players, groups, gruposCargados, categorias: categories, setTournamentStatus })
+  } = useTournamentLifecycle({ tournament, tournamentStatus, players, groups, gruposCargados, categorias: categories, setTournamentStatus, inscribeElComite: avisaInscribeElComite })
 
   // Alto de la barra fija de acciones; 180 hasta que se mide (primer paint).
   const [altoBarra, setAltoBarra] = useState(180)
@@ -498,6 +501,8 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
         search={search}
         setSearch={setSearch}
         results={results}
+        searching={searching}
+        failed={failed}
         showResults={showResults}
         setShowResults={setShowResults}
         selectedProfile={selectedProfile}
