@@ -115,7 +115,7 @@ describe('VistaDeLaSalida (copa) — «Gana el hoyo» se entiende (simulación L
   const hoyo1 = (result: string) => ({ holes: [{ numero: 1, result, afterMatchEnd: false }], isFinished: false, state: 0 })
   const libre = () => ({ estado: 'libre', onTocar: vi.fn() })
 
-  it('con el hoyo anotado, el ganador (motor, orden a/b) queda marcado «✓ Ganó el hoyo»; el otro no', () => {
+  it('con el hoyo anotado, el ganador (motor, orden a/b) queda marcado «✓ Ganó»; el otro no', () => {
     const m3 = motor('M3', ['a3', 'b3'], { matchResult: hoyo1('won_b'), hoyoDadoDe: libre, maxThru: 1, scores: { a3: { 1: 5 }, b3: { 1: 4 } } })
     pantalla(m3, motor('M4', ['a4', 'b4']))
     const marcas = within(tarjeta(3)).getAllByTestId('gano-el-hoyo-con-golpes')

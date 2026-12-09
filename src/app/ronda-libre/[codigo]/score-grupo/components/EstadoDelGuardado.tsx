@@ -83,25 +83,20 @@ export function vistaDeUnaTarjeta(t: EnvioDeTarjeta, huboGuardado: boolean, sinR
   return null
 }
 
-/** De la más urgente a la más tranquila: con varias tarjetas (la salida), el ícono dice la peor. */
-const PRIORIDAD: readonly VistaDelGuardado[] = ['sin_sesion', 'sin_senal', 'sin_enviar', 'ronda_cerrada', 'en_el_telefono', 'enviando', 'guardado']
-
 /**
- * Las vistas sin promesa («quedan en el teléfono»): con varias tarjetas, una de estas en una tarjeta le gana a un
- * «Sin señal» de otra que no tiene golpes por subir (Fable #1026 P2-1: el rechazo firme del Match 3 no se tapa porque
- * el Match 4, limpio, esté sin red).
+ * De la más urgente a la más tranquila: con varias tarjetas (la salida), el ícono dice la peor. Primero lo que NO se
+ * envía solo («No enviado»: sin sesión, ronda cerrada, rechazo firme), después lo que sí («Sin señal», «Sin enviar»):
+ * el ámbar de un match se arregla solo; el rojo del otro, no, y no puede quedar tapado (revisión Fable 09-dic P2-E;
+ * antes ya ganaba a un «Sin señal» sin golpes, Fable #1026 P2-1).
  */
+const PRIORIDAD: readonly VistaDelGuardado[] = ['sin_sesion', 'ronda_cerrada', 'en_el_telefono', 'sin_senal', 'sin_enviar', 'enviando', 'guardado']
+
+/** Las vistas sin promesa («quedan en el teléfono»): no se envían solas. */
 const SIN_PROMESA: ReadonlySet<VistaDelGuardado> = new Set(['sin_sesion', 'ronda_cerrada', 'en_el_telefono'])
 
 export function vistaDelGuardado(tarjetas: readonly EnvioDeTarjeta[], huboGuardado: ReadonlySet<string>, sinRed = false): VistaDelGuardado | null {
   const vistas = tarjetas.map(t => vistaDeUnaTarjeta(t, huboGuardado.has(t.id), sinRed))
-  const conGolpes = tarjetas.some((t, i) => vistas[i] === 'sin_senal' && (t.sinEnviar || t.porEnviar))
-  const peor = PRIORIDAD.find(v => vistas.includes(v)) ?? null
-  if (peor === 'sin_senal' && !conGolpes) {
-    const sinPromesa = PRIORIDAD.find(v => SIN_PROMESA.has(v) && vistas.includes(v))
-    if (sinPromesa) return sinPromesa
-  }
-  return peor
+  return PRIORIDAD.find(v => vistas.includes(v)) ?? null
 }
 
 /**

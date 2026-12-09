@@ -67,8 +67,8 @@ describe('vistaDelGuardado (varias tarjetas: la salida)', () => {
     const m4 = tarjeta({ id: 'M4', nombre: 'Match 4' })
     expect(vistaDelGuardado([m3, m4], new Set(), true)).toBe('en_el_telefono')
     expect(detalleDelGuardado('en_el_telefono', [m3, m4], new Set(), true)).toBe('Match 3: tus golpes quedan en este teléfono.')
-    // Con golpes por subir en el Match 4, «Sin señal» sí manda (esos se envían solos y es lo urgente).
-    expect(vistaDelGuardado([m3, tarjeta({ id: 'M4', sinEnviar: true })], new Set(), true)).toBe('sin_senal')
+    // Aunque el Match 4 tenga golpes por subir: esos se envían solos; el rojo del Match 3 no (revisión Fable 09-dic).
+    expect(vistaDelGuardado([m3, tarjeta({ id: 'M4', sinEnviar: true })], new Set(), true)).toBe('en_el_telefono')
     // Una ronda cerrada de otra tarjeta tampoco se tapa.
     expect(vistaDelGuardado([tarjeta({ id: 'M3', rondaCerrada: true, sinEnviar: true }), m4], new Set(), true)).toBe('ronda_cerrada')
   })

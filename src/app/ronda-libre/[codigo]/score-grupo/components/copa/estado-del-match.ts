@@ -45,7 +45,7 @@ export function estadoDelMatchEnElScorer(
   if (ganoElHoyoDado) {
     // El marcador es del líder: si no es quien ganó el hoyo, se nombra (por apellido, como el que ganó el hoyo).
     const quien = lider && lider !== ganoElHoyoDado ? `${apellidos[lider]} ` : ''
-    const resto = terminado ? (lider ? `${quien}ganó ${marcador}` : 'empate') : lider ? `${quien}${marcador}` : 'iguales'
+    const resto = terminado ? (lider ? `${quien}ganó ${marcador}` : 'empate') : lider ? `${quien}${marcador}` : 'AS'
     return { texto: `${apellidos[ganoElHoyoDado]} gana el hoyo · ${resto}`, lado }
   }
   if (terminado) return { texto: lider ? `${nombre(lider)} ganó ${marcador}` : 'Empate', lado }

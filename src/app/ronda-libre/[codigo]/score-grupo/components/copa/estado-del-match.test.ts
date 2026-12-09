@@ -29,7 +29,7 @@ describe('estadoDelMatchEnElScorer (cabecera de cada match en el anotador de la 
 
   it('hoyo dado: primero quién lo ganó (apellido) y después cómo va el match', () => {
     expect(estadoDelMatchEnElScorer(enJuego(2), LADOS, [PEREZ, ROSS], 'a')).toEqual({ texto: 'Pérez gana el hoyo · 2 UP', lado: 'A' })
-    expect(estadoDelMatchEnElScorer(enJuego(0), LADOS, [PEREZ, ROSS], 'b')).toEqual({ texto: 'Ross gana el hoyo · iguales', lado: null })
+    expect(estadoDelMatchEnElScorer(enJuego(0), LADOS, [PEREZ, ROSS], 'b')).toEqual({ texto: 'Ross gana el hoyo · AS', lado: null })
     expect(estadoDelMatchEnElScorer(terminado('a', '4&3'), LADOS, [PEREZ, ROSS], 'a')).toEqual({ texto: 'Pérez gana el hoyo · ganó 4&3', lado: 'A' })
   })
 

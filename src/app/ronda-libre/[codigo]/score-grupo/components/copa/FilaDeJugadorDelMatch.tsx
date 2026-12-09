@@ -93,8 +93,10 @@ export function FilaDeJugadorDelMatch({
             <span style={{ fontSize: '16px', fontWeight: 600, color: theme.text, lineHeight: 1.2, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{jugador.nombre}</span>
             {puntos}
             {/* El «⋯» del retiro, al extremo de la línea del nombre: debajo, junto a la píldora, no cabía y tapaba
-                «Gana el hoyo» con su área táctil (revisión Fable 09-dic). */}
-            {accion && <span style={{ marginLeft: 'auto', flexShrink: 0 }}>{accion}</span>}
+                «Gana el hoyo». Subido 10 px (arriba hay 12 de padding sin nada tocable) para que su área de 44 px no
+                baje sobre la píldora, y corrido sobre el hueco hacia el «−» para quitarle menos ancho al nombre
+                (revisión Fable 09-dic, P2-B/P2-C). */}
+            {accion && <span style={{ marginLeft: 'auto', marginRight: '-8px', flexShrink: 0, position: 'relative', top: '-10px' }}>{accion}</span>}
           </div>
           {hoyoDado && (
             <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: '6px' }}>
