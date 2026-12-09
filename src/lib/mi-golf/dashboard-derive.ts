@@ -1,7 +1,7 @@
 /**
  * Funciones puras de derivación del dashboard (Mi Golf). Antes vivían inline en
  * `src/app/dashboard/page.tsx` sin tests. Extraídas acá para testearlas y para
- * que las secciones server (CompetenciaSection / IdentidadSection) las reusen.
+ * que las secciones server (CompetenciaSection) las reusen.
  * Sin I/O: reciben datos ya traídos por la capa `src/lib/data/dashboard.ts`.
  */
 import type { Tournament, HistoricalRound, RondaLibre } from './types'

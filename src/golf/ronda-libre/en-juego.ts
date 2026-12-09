@@ -1,5 +1,5 @@
 /**
- * Qué está "en juego" para el usuario — la franja «en juego · Seguir» de Mi Golf.
+ * Qué está "en juego" para el usuario — la franja «en juego · Ir» de Mi Golf.
  * FUENTE ÚNICA (pura, sin I/O): la capa de datos junta los candidatos (rondas libres donde
  * juega o anota, sea o no el creador, y sus torneos) y esta función decide cuál mostrar.
  *

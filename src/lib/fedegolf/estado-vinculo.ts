@@ -65,6 +65,9 @@ function diaEnChile(iso: string): string | null {
   return Number.isNaN(d.getTime()) ? null : hoyEnChile(d)
 }
 
+/** FedeGolf no informa un índice vigente para el jugador: el texto corto de todas las pantallas. */
+export const TEXTO_SIN_INDICE_VIGENTE = 'Sin índice vigente'
+
 /**
  * Frescura del índice en días calendario de Chile: «Actualizado hoy», «Actualizado ayer»,
  * «Actualizado hace N días» o «Actualizado el 3 dic» (una semana o más).
@@ -78,7 +81,7 @@ export function textoActualizado(
 ): string | null {
   if (sinIndiceDesde) {
     const dia = diaEnChile(sinIndiceDesde)
-    return dia ? `Sin índice vigente desde el ${formatDate(new Date(`${dia}T12:00:00`), 'dia-mes')}` : 'Sin índice vigente'
+    return dia ? `${TEXTO_SIN_INDICE_VIGENTE} desde el ${formatDate(new Date(`${dia}T12:00:00`), 'dia-mes')}` : TEXTO_SIN_INDICE_VIGENTE
   }
   if (!ultimoSync) return null
   const dia = diaEnChile(ultimoSync)

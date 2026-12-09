@@ -114,7 +114,7 @@ describe('canario — el Índice Golfers+ se muestra solo en /perfil', () => {
   })
 
   it('el dashboard lee el índice oficial a través de indiceVisible', () => {
-    for (const ruta of ['src/components/mi-golf/CompetenciaSection.tsx', 'src/components/mi-golf/IdentidadSection.tsx']) {
+    for (const ruta of ['src/components/mi-golf/CompetenciaSection.tsx']) {
       expect(readFileSync(join(ROOT, ruta), 'utf8'), ruta).toMatch(/indiceVisible\(\{ indice: data\.indice \}\)/)
     }
   })

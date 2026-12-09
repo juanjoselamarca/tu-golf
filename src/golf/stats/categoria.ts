@@ -37,8 +37,8 @@ const NIVELES: NivelDef[] = [
 /**
  * Categoría del índice que se le muestra al jugador (`profiles.indice` vía `indiceVisible`).
  * @deprecated Regla anterior al rediseño de Mi Golf (9-dic-2026). La categoría sale de
- * `categoriaDelJugador`. Queda solo para /perfil y la pestaña Identidad actual, que se
- * recablean en el PR3/PR4 del rediseño; no agregar consumidores nuevos.
+ * `categoriaDelJugador`. Queda solo para /perfil, que se recablea en el PR4 del rediseño;
+ * no agregar consumidores nuevos.
  */
 export function nivelDelIndice(indice: IndiceVisible): Nivel | null {
   return indice.estado === 'con-indice' ? getNivel(indice.valor) : null

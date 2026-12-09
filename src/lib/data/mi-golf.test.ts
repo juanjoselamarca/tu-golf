@@ -73,8 +73,10 @@ function base(fallas: Partial<Record<string, true>> = {}): Responder {
       case 'course_holes': return { data: Array.from({ length: 9 }, (_, i) => ({ course_id: 'c1', numero: i + 1, par: 4 })), error: null }
       case 'players': return { data: [{ status: 'approved', tournaments: { id: 'T1', name: 'Ryder', slug: 'ryder', status: 'open', date_start: '2026-12-10', date_end: null, courses: null } }, { status: 'approved', tournaments: null }], error: null }
       case 'tournaments': return { data: [{ id: 'T2', name: 'Padre-Hijo', slug: 'ph', status: 'open', date_start: '2026-12-10', players: [] }], error: null }
-      case 'rondas_donde_juego': return { data: [{ id: 'rl1', codigo: 'ABC', course_name: 'C.G. Los Leones', fecha: '2026-12-09', estado: 'en_curso', admin_mode: false, admin_user_id: null, formato_juego: 'scramble', holes: 9, courses: { fedegolf_club_id: 7 }, ronda_libre_jugadores: [{ user_id: U }] }], error: null }
-      case 'rondas_libres': return { data: [{ id: 'rl2', codigo: 'XYZ', course_name: 'C.G. Los Leones', fecha: '2026-12-09', estado: 'en_curso', admin_mode: true, admin_user_id: U, formato_juego: 'stroke_play', holes: 18, courses: null }], error: null }
+      case 'rondas_donde_juego': return { data: [{ id: 'rl1', codigo: 'ABC', course_name: 'C.G. Los Leones', fecha: '2026-12-09', estado: 'en_curso', admin_mode: false, admin_user_id: null, formato_juego: 'scramble', holes: 9, courses: { fedegolf_club_id: 7 }, ronda_libre_jugadores: [{ user_id: U }], ronda_equipos: [], tournament_groups: [] },
+        // La tarjeta de un grupo de torneo donde juego sin anotarla (`materializeGroupScorecard` me puso en ella).
+        { id: 'rl3', codigo: 'GRP', course_name: 'C.G. Los Leones', fecha: '2026-12-09', estado: 'en_curso', admin_mode: true, admin_user_id: 'otro', formato_juego: 'stroke_play', holes: 18, courses: null, ronda_libre_jugadores: [{ user_id: U }], ronda_equipos: [], tournament_groups: [{ tournaments: { slug: 'lb-open', name: 'LB Open' } }] }], error: null }
+      case 'rondas_libres': return { data: [{ id: 'rl2', codigo: 'XYZ', course_name: 'C.G. Los Leones', fecha: '2026-12-09', estado: 'en_curso', admin_mode: true, admin_user_id: U, formato_juego: 'stroke_play', holes: 18, courses: null, tournament_groups: [{ tournaments: [{ slug: 'ryder', name: 'Ryder' }] }] }], error: null }
       default: return { data: [], error: null }
     }
   }
@@ -107,7 +109,11 @@ describe('cargarMiGolfCon', () => {
     // El torneo que RLS no deja ver (embebido null) no entra.
     expect(d.torneosQueJuego.ok && d.torneosQueJuego.data.map((t) => t.id)).toEqual(['T1'])
     expect(d.torneosQueOrganizo.ok && d.torneosQueOrganizo.data.map((t) => t.id)).toEqual(['T2'])
-    expect(d.rondasEnJuego.ok && d.rondasEnJuego.data.map((r) => [r.id, r.anoto, r.clubIdFedegolf])).toEqual([['rl2', true, null], ['rl1', false, 7]])
+    // rl1: ronda libre común donde juego (anota su fila desde /score); rl2: la tarjeta que anoto, de un torneo;
+    // rl3: la tarjeta del grupo de un torneo donde juego sin anotarla.
+    expect(d.rondasEnJuego.ok && d.rondasEnJuego.data.map((r) => [r.id, r.anoto, r.anotaSuFila, r.torneo?.slug ?? null, r.clubIdFedegolf])).toEqual([
+      ['rl2', true, false, 'ryder', null], ['rl1', false, true, null, 7], ['rl3', false, false, 'lb-open', null],
+    ])
     expect(captureError).not.toHaveBeenCalled()
   })
 
@@ -126,7 +132,11 @@ describe('cargarMiGolfCon', () => {
     expect(consultas.find((c) => c.tabla === 'tournaments')?.or).toEqual([`organizer_id.eq.${U}`])
     // rondas_libres tiene dos FK a courses (course_id y si_course_id): sin el hint, PostgREST
     // responde "more than one relationship" y el bloque entero cae (probado contra prod 9-dic).
-    for (const c of libres) expect(c.select).toContain('courses!rondas_libres_course_id_fkey(fedegolf_club_id)')
+    for (const c of libres) {
+      expect(c.select).toContain('courses!rondas_libres_course_id_fkey(fedegolf_club_id)')
+      // El torneo de la tarjeta de grupo viaja embebido (sin otra lectura de tarjetas que anoto).
+      expect(c.select).toContain('tournament_groups!tournament_groups_ronda_libre_id_fkey(tournaments!tournament_groups_tournament_id_fkey(slug, name))')
+    }
   })
 
   it('una sola lectura de profiles y una de rondas propias, sin tope de 50', async () => {

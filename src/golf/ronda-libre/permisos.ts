@@ -18,6 +18,7 @@
  */
 
 import { isMatchPlayFormat, isSharedBallFormat, isTeamFormat } from '../formats'
+import { esEquipoDeClub, type HandicapOrigen } from './equipos-de-club'
 
 export function puedeDescartarRonda(
   ronda: { creador_id?: string | null; es_demo?: boolean | null } | null | undefined,
@@ -136,6 +137,38 @@ export function abreComoAnotadorAnterior(
  */
 export function filtroQuienAnota(userId: string): { admin_mode: true; admin_user_id: string } {
   return { admin_mode: true, admin_user_id: userId }
+}
+
+/**
+ * ¿Cada equipo se anota en su celular? Bola compartida, sin `admin_mode` (SQL: `admin_mode IS NOT TRUE`) y algún
+ * equipo de club. Toda ronda de equipos de antes tiene `admin_mode` TRUE: ninguna cae acá.
+ * (Antes en `./anotador-de-equipo`, que la re-exporta: aquí la necesita `anotaSuFilaDesdeScore` sin importar en ciclo.)
+ */
+export function unCelularPorEquipo(
+  ronda: { formato_juego?: string | null; admin_mode?: boolean | null },
+  equipos: ReadonlyArray<{ handicap_origen?: HandicapOrigen | null }>,
+): boolean {
+  return isSharedBallFormat(ronda.formato_juego) && ronda.admin_mode !== true && equipos.some(esEquipoDeClub)
+}
+
+/**
+ * ¿Este usuario anota SU fila desde `/ronda-libre/<código>/score`? La ronda libre común: sin `admin_mode` cada jugador
+ * anota la suya, salvo con un celular por equipo (ahí se anota el equipo desde el scorer de grupo). Es la condición con
+ * que la ronda en vivo ofrece «Continuar marcando» (`PlayerScoringBar`); la sesión y que la ronda siga en curso las pone
+ * quien llama. Con `admin_mode` anota solo `anotaLaRonda` (scorer de grupo), nadie desde `/score`.
+ */
+export function anotaSuFilaDesdeScore(
+  ronda: {
+    formato_juego?: string | null
+    admin_mode?: boolean | null
+    ronda_libre_jugadores?: ReadonlyArray<{ user_id?: string | null }> | null
+  },
+  userId: string | null | undefined,
+  equipos: ReadonlyArray<{ handicap_origen?: HandicapOrigen | null }>,
+): boolean {
+  if (!userId || ronda.admin_mode) return false
+  if (unCelularPorEquipo(ronda, equipos)) return false
+  return (ronda.ronda_libre_jugadores ?? []).some((j) => j.user_id === userId)
 }
 
 /**
