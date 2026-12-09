@@ -188,7 +188,7 @@ function GR({ cols, children, h, bg, bb = true, bt = false, bbColor = K.line, bb
 
 const MobileHalf = memo(function MobileHalf({ label, st, tot, modo, fmt, ext, leg = false }: {
   label: string; st: HS[]; tot: Tot; modo: string; fmt: string; ext: boolean
-  /** Legible (`incrustada`): hoyo, par y vs par a 13 px y el símbolo mediano. */
+  /** Legible (`incrustada`): hoyo, par y vs par a 13 px y el símbolo a 13 px en caja de 24. */
   leg?: boolean
 }) {
   const isN = modo === 'neto'
@@ -232,7 +232,7 @@ const MobileHalf = memo(function MobileHalf({ label, st, tot, modo, fmt, ext, le
 
       {/* SCORE — sin border bottom (el separador front/back o stats lo marca) */}
       <GR cols={cols} h={leg ? 48 : 38} bg={K.bgS} bb={false}>
-        {st.map(s => <Cell key={s.hole.numero}><ScoreSymbol score={s.score} par={s.hole.par} size={leg ? 'md' : 'sm'} theme="auto" /></Cell>)}
+        {st.map(s => <Cell key={s.hole.numero}><ScoreSymbol score={s.score} par={s.hole.par} size={leg ? 'incrustada' : 'sm'} theme="auto" /></Cell>)}
         <TotCellVsPar gross={tot.g} par={tot.p} parPlayed={tot.pp} hasUnknownPar={tot.hasUnknownPar} leg={leg} />
       </GR>
 

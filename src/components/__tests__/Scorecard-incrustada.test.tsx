@@ -14,11 +14,38 @@ const scores: Record<string, number> = Object.fromEntries([3, 7, 5, 4, 5, 5, 3, 
 
 const base = { holes, scores, courseHandicap: 0, modo: 'gross' as const, formato: 'stroke_play' as const, courseName: 'C.G. Los Leones' }
 
+/** Anchos de las cajas de los símbolos de score (los div con ancho y alto iguales). */
+function cajasDeSimbolo(container: HTMLElement): string[] {
+  return Array.from(container.querySelectorAll('div'))
+    .filter((d) => d.style.width !== '' && d.style.width === d.style.height && d.style.width.endsWith('px'))
+    .map((d) => d.style.width)
+}
+
 describe('Scorecard incrustada', () => {
   it('sin la prop: encabezado con el club y conteo propio, como siempre', () => {
     render(<Scorecard {...base} />)
     expect(screen.getByText('C.G. Los Leones')).toBeTruthy()
     expect(screen.getByText('Eagles')).toBeTruthy()
+  })
+
+  // Lo que protege a las pantallas de torneo en vivo: sin la prop, la tabla móvil sigue a
+  // 10 px con filas de 22 y el símbolo chico (caja 22).
+  it('sin la prop: cabecera móvil a 10 px, filas de 22 px y símbolo chico', () => {
+    const { container } = render(<Scorecard {...base} />)
+    const cabecera = Array.from(container.querySelectorAll('span')).filter((s) => s.textContent === 'OUT' && s.style.fontSize === '10px')
+    expect(cabecera.length).toBeGreaterThan(0)
+    const fila = cabecera[0].parentElement?.parentElement as HTMLElement
+    expect(fila.style.minHeight).toBe('22px')
+    expect(cajasDeSimbolo(container)).toContain('22px')
+    expect(cajasDeSimbolo(container)).not.toContain('24px')
+  })
+
+  it('incrustada: el símbolo a 13 px en caja de 24 (el doble bogey, 28 px, cabe a 360 px)', () => {
+    const { container } = render(<Scorecard {...base} incrustada />)
+    const cajas = cajasDeSimbolo(container)
+    expect(cajas).toContain('24px')
+    expect(cajas).toContain('28px') // doble bogey: 24 + 2 × 2
+    expect(cajas.every((c) => parseInt(c, 10) <= 28)).toBe(true)
   })
 
   it('incrustada: sin encabezado ni conteo; hoyo y par a 13 px', () => {
