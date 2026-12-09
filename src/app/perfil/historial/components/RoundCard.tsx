@@ -14,7 +14,8 @@ import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { formatLabel } from '@/golf/core/rules'
 import { cuentaParaIndice } from '@/golf/formats'
-import { parPerHoleArray } from '@/golf/core/compare'
+import { vsPar } from '@/golf/core/compare'
+import { parPerHoleArray } from '@/golf/core/holes'
 import Scorecard, { type ScorecardHole, type ScorecardProps } from '@/components/Scorecard'
 import HoleBar from '@/components/HoleBar'
 import { ChevronDown, MoreVertical } from '@/components/icons'
@@ -60,18 +61,23 @@ export function RoundCard({
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false)
   const kebabRef = useRef<HTMLButtonElement>(null)
 
-  const holePars = parPerHoleArray(r.par_per_hole, r.scores?.length ?? 0)
-  const stats    = computeStats(r.scores, holePars)
+  // Pares reales de la ronda (validados, sin rellenar hoyos que falten con par 4).
+  const holePars = parPerHoleArray(r.par_per_hole)
   const dateStr  = formatDateShort(r.played_at)
   const holes    = r.holes_played ?? r.scores?.filter(Boolean).length ?? 18
-  const par      = stats?.holePars ? stats.holePars.reduce((a: number, b: number) => a + b, 0) : (holes <= 9 ? 36 : 72)
 
   // Match Play no se mide por strokes vs par
   const isMatchPlay = r.formato_juego === 'match_play'
   // vsPar solo es válido sobre rondas COMPLETAS
   const playedScores = r.scores?.filter((s: number | null) => s != null).length ?? 0
   const isComplete   = playedScores >= holes && playedScores > 0
-  const ov           = (r.total_gross != null && !isMatchPlay && isComplete) ? r.total_gross - par : null
+  // Con pares: gross vs par de los hoyos jugados (null si a un hoyo jugado le falta el par).
+  // Sin pares: el par estándar del recorrido (36 / 72) vía `vsPar`, la fuente del motor.
+  const ov           = (r.total_gross != null && !isMatchPlay && isComplete)
+    ? (holePars
+        ? computeStats(r.scores, holePars)?.overUnder ?? null
+        : vsPar({ total_gross: r.total_gross, holes_played: holes }))
+    : null
   // Color del tee: la tabla única del motor (`swatchDeTee`); gris si no es un color conocido.
   const teeSwatch    = r.tee_color ? swatchDeTee(r.tee_color) ?? { swatch: '#9ca3af' } : null
 

@@ -147,3 +147,44 @@ describe('RoundCard — Timba libre en el historial', () => {
     expect(screen.getByText('NETO')).toBeTruthy()
   })
 })
+
+describe('RoundCard — vs par de la tarjeta', () => {
+  const montar = (extra: Partial<HistoricalRound>) => render(
+    <RoundCard
+      round={{ ...round, ...extra }} isExpanded={false} isEditing={false} isLast
+      deleting={false} savingEdit={false}
+      onToggleExpand={vi.fn()} onStartEdit={vi.fn()} onCancelEdit={vi.fn()} onSaveEdit={vi.fn()}
+      onToggleExcluded={vi.fn()} onDeleteRound={vi.fn()}
+    />,
+  )
+  const nueve = [5, 4, 4, 5, 4, 4, 5, 4, 5] // 40
+  const pares9 = { '1': 4, '2': 4, '3': 3, '4': 5, '5': 4, '6': 4, '7': 3, '8': 4, '9': 5 } // 36
+
+  it('sin par_per_hole, 9 hoyos: compara contra par 36 (cambio visible: antes 4 × hoyos)', () => {
+    montar({ scores: nueve, total_gross: 40, holes_played: 9, par_per_hole: null })
+    expect(screen.getByText('+4')).toBeTruthy()
+  })
+
+  it('sin par_per_hole, 18 hoyos: compara contra par 72', () => {
+    const dieciocho = [...nueve, ...nueve] // 80
+    montar({ scores: dieciocho, total_gross: 80, holes_played: 18, par_per_hole: null })
+    expect(screen.getByText('+8')).toBeTruthy()
+  })
+
+  it('con par_per_hole real usa los pares de la tarjeta, no 36', () => {
+    const pares = { ...pares9, '4': 4, '9': 4 } // 34
+    montar({ scores: nueve, total_gross: 40, holes_played: 9, par_per_hole: pares })
+    expect(screen.getByText('+6')).toBeTruthy()
+  })
+
+  it('9 hoyos con par_per_hole de 18: compara solo contra los pares jugados', () => {
+    const pares18 = Object.fromEntries(Array.from({ length: 18 }, (_, i) => [String(i + 1), pares9[String((i % 9) + 1) as keyof typeof pares9]]))
+    montar({ scores: nueve, total_gross: 40, holes_played: 9, par_per_hole: pares18 })
+    expect(screen.getByText('+4')).toBeTruthy()
+  })
+
+  it('par_per_hole incompleto (con huecos) no inventa par 4: cae al par estándar', () => {
+    montar({ scores: nueve, total_gross: 40, holes_played: 9, par_per_hole: { '1': 5, '3': 5 } })
+    expect(screen.getByText('+4')).toBeTruthy()
+  })
+})
