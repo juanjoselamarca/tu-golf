@@ -57,7 +57,9 @@ const RONDA = {
 function base(fallas: Partial<Record<string, true>> = {}): Responder {
   const err = { message: 'boom', code: 'XX000' }
   return (c) => {
-    const key = c.tabla === 'historical_rounds' ? (tieneEq(c, 'import_source') ? 'tarjetas' : 'rondas') : c.tabla
+    const key = c.tabla === 'historical_rounds' ? (tieneEq(c, 'import_source') ? 'tarjetas' : 'rondas')
+      : c.tabla === 'rondas_libres' && tieneEq(c, 'ronda_libre_jugadores.user_id') ? 'rondas_donde_juego'
+        : c.tabla
     if (fallas[key]) return { data: null, error: err }
     switch (key) {
       case 'profiles': return { data: { indice_golfers: 10.4, indice_golfers_updated_at: '2026-12-07T10:00:00Z', genero: 'M' }, error: null }
@@ -68,7 +70,7 @@ function base(fallas: Partial<Record<string, true>> = {}): Responder {
       case 'course_holes': return { data: Array.from({ length: 9 }, (_, i) => ({ course_id: 'c1', numero: i + 1, par: 4 })), error: null }
       case 'players': return { data: [{ tournaments: { id: 'T1', name: 'Ryder', slug: 'ryder', status: 'open', date_start: '2026-12-10', date_end: null, courses: null } }, { tournaments: null }], error: null }
       case 'tournaments': return { data: [{ id: 'T2', name: 'Padre-Hijo', slug: 'ph', status: 'open', date_start: '2026-12-10', players: [] }], error: null }
-      case 'ronda_libre_jugadores': return { data: [{ rondas_libres: { id: 'rl1', codigo: 'ABC', course_name: 'C.G. Los Leones', fecha: '2026-12-09', estado: 'en_curso', admin_mode: false, admin_user_id: null, formato_juego: 'scramble', holes: 9 } }], error: null }
+      case 'rondas_donde_juego': return { data: [{ id: 'rl1', codigo: 'ABC', course_name: 'C.G. Los Leones', fecha: '2026-12-09', estado: 'en_curso', admin_mode: false, admin_user_id: null, formato_juego: 'scramble', holes: 9, ronda_libre_jugadores: [{ user_id: U }] }], error: null }
       case 'rondas_libres': return { data: [{ id: 'rl2', codigo: 'XYZ', course_name: 'C.G. Los Leones', fecha: '2026-12-09', estado: 'en_curso', admin_mode: true, admin_user_id: U, formato_juego: 'stroke_play', holes: 18 }], error: null }
       default: return { data: [], error: null }
     }
@@ -109,11 +111,15 @@ describe('cargarMiGolfCon', () => {
   it('toda lectura filtra por el usuario (RLS deja ver filas ajenas)', async () => {
     const { cliente, consultas } = clienteFalso(base())
     await cargarMiGolfCon(cliente, U)
-    for (const c of consultas.filter((c) => ['historical_rounds', 'players', 'ronda_libre_jugadores', 'fedegolf_credentials'].includes(c.tabla))) {
+    for (const c of consultas.filter((c) => ['historical_rounds', 'players', 'fedegolf_credentials'].includes(c.tabla))) {
       expect(tieneEq(c, 'user_id', U), `${c.tabla} ${c.select}`).toBe(true)
     }
     expect(consultas.find((c) => c.tabla === 'profiles')?.eq).toEqual([['id', U]])
-    expect(consultas.find((c) => c.tabla === 'rondas_libres')?.match).toEqual([{ admin_mode: true, admin_user_id: U }])
+    const libres = consultas.filter((c) => c.tabla === 'rondas_libres')
+    expect(libres.map((c) => c.match.length ? c.match : c.eq.filter(([k]) => k === 'ronda_libre_jugadores.user_id'))).toEqual([
+      [['ronda_libre_jugadores.user_id', U]],
+      [{ admin_mode: true, admin_user_id: U }],
+    ])
     expect(consultas.find((c) => c.tabla === 'tournaments')?.or).toEqual([`organizer_id.eq.${U}`])
   })
 
@@ -134,7 +140,7 @@ describe('cargarMiGolfCon', () => {
     ['players', 'torneosQueJuego'],
     ['tournaments', 'torneosQueOrganizo'],
     ['rondas_libres', 'rondasEnJuego'],
-    ['ronda_libre_jugadores', 'rondasEnJuego'],
+    ['rondas_donde_juego', 'rondasEnJuego'],
     ['rondas', 'rondas'],
     ['course_holes', 'rondas'],
   ] as const)('si falla %s, solo cae su bloque (%s) y se reporta', async (falla, cae) => {

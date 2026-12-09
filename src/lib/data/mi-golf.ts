@@ -241,12 +241,14 @@ const aRondaEnJuego = (r: FilaRondaLibre, userId: string): RondaEnJuegoFila => (
  */
 async function leerRondasEnJuego(supabase: SupabaseClient, userId: string): Promise<RondaEnJuegoFila[]> {
   const [juego, anoto] = await Promise.all([
-    filas<Array<{ rondas_libres: FilaRondaLibre | FilaRondaLibre[] | null }> | null>(
+    // Desde rondas_libres con el jugador embebido (!inner = solo donde juego): sin columnas de hándicap.
+    filas<FilaRondaLibre[] | null>(
       supabase
-        .from('ronda_libre_jugadores')
-        .select(`rondas_libres!inner(${COLUMNAS_RONDA_EN_JUEGO})`)
-        .eq('user_id', userId)
-        .eq('rondas_libres.estado', RONDA_EN_CURSO)
+        .from('rondas_libres')
+        .select(`${COLUMNAS_RONDA_EN_JUEGO}, ronda_libre_jugadores!inner(user_id)`)
+        .eq('ronda_libre_jugadores.user_id', userId)
+        .eq('estado', RONDA_EN_CURSO)
+        .order('created_at', { ascending: false })
         .limit(MAX_RONDAS_EN_JUEGO),
     ),
     filas<FilaRondaLibre[] | null>(
@@ -260,8 +262,7 @@ async function leerRondasEnJuego(supabase: SupabaseClient, userId: string): Prom
     ),
   ])
   const porId = new Map<string, RondaEnJuegoFila>()
-  const deJuego = (juego ?? []).flatMap((j) => (Array.isArray(j.rondas_libres) ? j.rondas_libres : j.rondas_libres ? [j.rondas_libres] : []))
-  for (const r of [...(anoto ?? []), ...deJuego]) {
+  for (const r of [...(anoto ?? []), ...(juego ?? [])]) {
     if (!porId.has(r.id)) porId.set(r.id, aRondaEnJuego(r, userId))
   }
   return [...porId.values()]
