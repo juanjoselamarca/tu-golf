@@ -13,13 +13,15 @@ import { rutaEnVivoDelTorneo } from '@/golf/torneo/entrada-del-evento'
 type EnJuegoOk = Extract<EnJuegoVM, { estado: 'ok' }>
 
 /**
- * «Ir» de la franja en juego (decisión de Juanjo 9-dic), según el rol: quien anota va a su scorer; quien no,
- * a la vista de espectador — la de la ronda (`/ronda-libre/<código>`, la página en vivo de la ronda) o el
- * en vivo del torneo (`rutaEnVivoDelTorneo`).
+ * «Ir» de la franja en juego (decisión de Juanjo 9-dic), según el rol: quien anota va a su scorer (el de grupo,
+ * o `/score` si anota su fila en una ronda libre común); quien no, a la vista de espectador — la de la ronda
+ * (`/ronda-libre/<código>`, la página en vivo de la ronda) o el en vivo del torneo (`rutaEnVivoDelTorneo`).
  */
 export function rutaDeEnJuego(e: EnJuegoOk): string {
   if (e.tipo === 'torneo') return e.tarjetaQueAnoto ? rutaDeLaTarjeta(e.tarjetaQueAnoto) : rutaEnVivoDelTorneo(e.slug)
-  return e.anoto ? rutaDeLaTarjeta(e.codigo) : `/ronda-libre/${encodeURIComponent(e.codigo)}`
+  if (e.anoto) return rutaDeLaTarjeta(e.codigo)
+  const ronda = `/ronda-libre/${encodeURIComponent(e.codigo)}`
+  return e.anotaSuFila ? `${ronda}/score` : ronda
 }
 
 export function textosDeEnJuego(e: EnJuegoOk): { titulo: string; detalle: string } {

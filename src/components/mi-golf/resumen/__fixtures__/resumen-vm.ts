@@ -65,7 +65,7 @@ export const conDatos: ResumenVM = {
 
 export const enJuego: ResumenVM = {
   ...conDatos,
-  enJuego: { estado: 'ok', tipo: 'ronda', id: 'rl-1', codigo: 'ABC123', club: LEONES, formatoJuego: 'scramble', holes: 9, anoto: true },
+  enJuego: { estado: 'ok', tipo: 'ronda', id: 'rl-1', codigo: 'ABC123', club: LEONES, formatoJuego: 'scramble', holes: 9, anoto: true, anotaSuFila: false },
 }
 
 export const sinVinculo: ResumenVM = {

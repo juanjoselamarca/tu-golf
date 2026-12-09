@@ -7,11 +7,13 @@ import {
 const LEONES = { nombre: 'C.G. Los Leones', recorrido: null, esFederado: true, monograma: 'LL' }
 
 describe('franja en juego', () => {
-  const ronda = { estado: 'ok', tipo: 'ronda', id: 'r1', codigo: 'AB12', club: LEONES, formatoJuego: 'scramble', holes: 9, anoto: true } as const
+  const ronda = { estado: 'ok', tipo: 'ronda', id: 'r1', codigo: 'AB12', club: LEONES, formatoJuego: 'scramble', holes: 9, anoto: true, anotaSuFila: false } as const
 
   it('«Ir» según el rol: quien anota va a su scorer; quien no, a la vista de espectador', () => {
     expect(rutaDeEnJuego(ronda)).toBe('/ronda-libre/AB12/score-grupo')
     expect(rutaDeEnJuego({ ...ronda, anoto: false })).toBe('/ronda-libre/AB12')
+    // Ronda libre común sin admin_mode: el jugador anota su fila desde /score (`anotaSuFilaDesdeScore`).
+    expect(rutaDeEnJuego({ ...ronda, anoto: false, anotaSuFila: true })).toBe('/ronda-libre/AB12/score')
     const torneo = { estado: 'ok', tipo: 'torneo', id: 't', slug: 'lb-open', nombre: 'LB Open', tarjetaQueAnoto: null } as const
     expect(rutaDeEnJuego(torneo)).toBe('/torneo/lb-open/en-vivo')
     expect(rutaDeEnJuego({ ...torneo, tarjetaQueAnoto: 'QW34' })).toBe('/ronda-libre/QW34/score-grupo')

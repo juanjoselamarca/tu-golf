@@ -278,12 +278,19 @@ const aprobados = (torneos: TorneoQueJuego[]) => torneos.filter((t) => inscritoA
 export type EnJuegoVM =
   | { estado: 'error' }
   | { estado: 'nada' }
-  | { estado: 'ok'; tipo: 'ronda'; id: string; codigo: string; club: ClubVM; formatoJuego: string | null; holes: number | null; anoto: boolean }
+  | {
+      estado: 'ok'; tipo: 'ronda'; id: string; codigo: string; club: ClubVM; formatoJuego: string | null; holes: number | null
+      /** Anota la tarjeta en el scorer de grupo (`anotaLaRonda`). */
+      anoto: boolean
+      /** Anota su fila desde `/score` (`anotaSuFilaDesdeScore`). */
+      anotaSuFila: boolean
+    }
   | {
       estado: 'ok'; tipo: 'torneo'; id: string; slug: string; nombre: string
       /**
-       * Código de una tarjeta de este torneo que el usuario anota (`fetchTarjetasQueAnoto`); null = no anota ninguna
-       * (o no se pudo leer: entonces va a la vista en vivo, que nunca falla y desde la que también se llega a anotar).
+       * Código de la tarjeta de grupo de este torneo que el usuario anota (una ronda en juego con `anoto` y ese torneo);
+       * null = no anota ninguna (o no se pudo leer: entonces va a la vista en vivo, que nunca falla y desde la que también
+       * se llega a anotar).
        */
       tarjetaQueAnoto: string | null
     }
@@ -302,14 +309,21 @@ function enJuegoVM(datos: DatosMiGolf, ahora: Date): EnJuegoVM {
   const elegido = elegirEnJuego(candidatos, ahora)
   if (!elegido) return datos.rondasEnJuego.ok && datos.torneosQueJuego.ok ? { estado: 'nada' } : ERROR
   if (elegido.tipo === 'torneo') {
-    const tarjetas = datos.tarjetasQueAnoto.ok ? datos.tarjetasQueAnoto.data : []
-    const suya = tarjetas.find((t) => t.torneo?.slug === elegido.slug) ?? null
+    const suya = rondas.find((r) => r.anoto && r.torneo?.slug === elegido.slug) ?? null
     return { estado: 'ok', tipo: 'torneo', id: elegido.id, slug: elegido.slug, nombre: elegido.nombre, tarjetaQueAnoto: suya?.codigo ?? null }
   }
   const fila = rondas.find((r) => r.id === elegido.id)
+  // La tarjeta de un grupo de torneo (`materializeGroupScorecard` pone a cada inscrito en ella) es el torneo: su nombre
+  // en la franja y, si no la anota, el en vivo del torneo — nunca la tarjeta del grupo como si fuera una ronda libre.
+  if (fila?.torneo) {
+    return {
+      estado: 'ok', tipo: 'torneo', id: elegido.id, slug: fila.torneo.slug, nombre: fila.torneo.nombre,
+      tarjetaQueAnoto: fila.anoto ? fila.codigo : null,
+    }
+  }
   return {
     estado: 'ok', tipo: 'ronda', id: elegido.id, codigo: elegido.codigo, club: clubVM(elegido.courseName, fila?.clubIdFedegolf),
-    formatoJuego: fila?.formatoJuego ?? null, holes: fila?.holes ?? null, anoto: elegido.anoto,
+    formatoJuego: fila?.formatoJuego ?? null, holes: fila?.holes ?? null, anoto: elegido.anoto, anotaSuFila: fila?.anotaSuFila ?? false,
   }
 }
 

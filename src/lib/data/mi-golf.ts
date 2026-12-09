@@ -29,13 +29,13 @@ import { COLUMNAS_RONDA_NORMALIZABLE, leerCatalogoDeCanchasOFallar, normalizarFi
 import { leerVinculoFedegolf, type VinculoFedegolf } from './perfil'
 import { fetchTarjetasFedegolf, type TarjetaFedegolf } from './fedegolf-tarjetas'
 import { ownedOrMemberFilter } from './tournaments/access'
-import { fetchTarjetasQueAnoto, type TarjetaQueAnoto } from './tournaments/tarjetas-que-anoto'
 import type { Tournament } from '@/lib/mi-golf/types'
 import type { RawStatsRound, RondaNormalizada } from '@/golf/stats/rondas-normalizadas'
 import type { RondaParaSerie } from '@/golf/stats/serie-diferenciales'
 import type { CourseCandidate } from '@/golf/courses/matching'
 import { RONDA_EN_CURSO } from '@/golf/ronda-libre/estado-ronda'
-import { anotaLaRonda, filtroQuienAnota } from '@/golf/ronda-libre/permisos'
+import { anotaLaRonda, anotaSuFilaDesdeScore, filtroQuienAnota } from '@/golf/ronda-libre/permisos'
+import type { HandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
 import { INSCRITO_APROBADO_STATUS, jugadorFueraDelTorneo } from '@/golf/tournament-status'
 
 // ─── Bloques fail-soft ────────────────────────────────────────────────────────
@@ -94,7 +94,15 @@ export interface RondaEnJuegoFila {
   courseName: string
   fecha: string | null
   estado: string | null
+  /** Anota la tarjeta en el scorer de grupo (`anotaLaRonda`). */
   anoto: boolean
+  /** Anota SU fila desde `/score` (`anotaSuFilaDesdeScore`: ronda libre común sin `admin_mode`). */
+  anotaSuFila: boolean
+  /**
+   * El torneo si la ronda es la tarjeta de un grupo de torneo (`tournament_groups.ronda_libre_id`, la escribe
+   * `materializeGroupScorecard` con el `user_id` de cada inscrito): la franja la muestra como el torneo.
+   */
+  torneo: { slug: string; nombre: string } | null
   formatoJuego: string | null
   holes: number | null
   /** Id FedeGolf del club de la cancha de la ronda (`courses.fedegolf_club_id`). */
@@ -115,12 +123,11 @@ export interface DatosMiGolf {
   tarjetasFedegolf: Bloque<TarjetaFedegolfMiGolf[]>
   torneosQueJuego: Bloque<TorneoQueJuego[]>
   torneosQueOrganizo: Bloque<Tournament[]>
-  rondasEnJuego: Bloque<RondaEnJuegoFila[]>
   /**
-   * Las tarjetas en curso que el usuario anota (`fetchTarjetasQueAnoto`, la fuente canónica): dicen si «Ir» del
-   * torneo en juego lleva a su scorer o a la vista en vivo.
+   * Rondas en curso donde juega o que anota, con su torneo si son tarjeta de grupo: dicen también si «Ir» del torneo en
+   * juego lleva a su scorer (si esta lectura falla, a la vista en vivo; nunca al scorer).
    */
-  tarjetasQueAnoto: Bloque<TarjetaQueAnoto[]>
+  rondasEnJuego: Bloque<RondaEnJuegoFila[]>
 }
 
 // ─── Lecturas ─────────────────────────────────────────────────────────────────
@@ -130,7 +137,8 @@ const MAX_RONDAS_EN_JUEGO = 20
 
 const COLUMNAS_TORNEO = 'id, name, slug, status, date_start, date_end, courses(nombre, fedegolf_club_id)'
 const COLUMNAS_RONDA_EN_JUEGO =
-  'id, codigo, course_name, fecha, estado, admin_mode, admin_user_id, formato_juego, holes, courses!rondas_libres_course_id_fkey(fedegolf_club_id)'
+  'id, codigo, course_name, fecha, estado, admin_mode, admin_user_id, formato_juego, holes, courses!rondas_libres_course_id_fkey(fedegolf_club_id), ' +
+  'tournament_groups!tournament_groups_ronda_libre_id_fkey(tournaments!tournament_groups_tournament_id_fkey(slug, name))'
 
 /** Lo de historical_rounds que necesitan la normalización, el índice (`isIndexEligible`) y la vista. */
 const COLUMNAS_RONDA_MI_GOLF =
@@ -155,6 +163,21 @@ type FilaRondaLibre = {
   formato_juego: string | null
   holes: number | null
   courses: { fedegolf_club_id: number | null } | { fedegolf_club_id: number | null }[] | null
+  tournament_groups?: Array<{ tournaments: TorneoEmbebido | TorneoEmbebido[] | null }> | null
+  /** Solo en la lectura «donde juego» (`!inner` filtrado a mí): mi fila. */
+  ronda_libre_jugadores?: Array<{ user_id: string | null }> | null
+  /** Solo en la lectura «donde juego»: los equipos, para `unCelularPorEquipo`. */
+  ronda_equipos?: Array<{ handicap_origen: HandicapOrigen | null }> | null
+}
+
+type TorneoEmbebido = { slug: string | null; name: string | null }
+
+const unoODeLista = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? v[0] ?? null : v ?? null)
+
+/** El torneo de la tarjeta de grupo, si lo es (el primer grupo que la apunta; hay uno por tarjeta). */
+function torneoDeLaFila(r: FilaRondaLibre): RondaEnJuegoFila['torneo'] {
+  const t = unoODeLista(r.tournament_groups?.[0]?.tournaments)
+  return t?.slug ? { slug: t.slug, nombre: t.name ?? '' } : null
 }
 
 async function leerPerfil(supabase: SupabaseClient, userId: string): Promise<PerfilMiGolf | null> {
@@ -269,9 +292,11 @@ const aRondaEnJuego = (r: FilaRondaLibre, userId: string): RondaEnJuegoFila => (
   fecha: r.fecha ?? null,
   estado: r.estado ?? null,
   anoto: anotaLaRonda(r, userId),
+  anotaSuFila: anotaSuFilaDesdeScore(r, userId, r.ronda_equipos ?? []),
+  torneo: torneoDeLaFila(r),
   formatoJuego: r.formato_juego ?? null,
   holes: r.holes ?? null,
-  clubIdFedegolf: (Array.isArray(r.courses) ? r.courses[0] : r.courses)?.fedegolf_club_id ?? null,
+  clubIdFedegolf: unoODeLista(r.courses)?.fedegolf_club_id ?? null,
 })
 
 /**
@@ -280,11 +305,12 @@ const aRondaEnJuego = (r: FilaRondaLibre, userId: string): RondaEnJuegoFila => (
  */
 async function leerRondasEnJuego(supabase: SupabaseClient, userId: string): Promise<RondaEnJuegoFila[]> {
   const [juego, anoto] = await Promise.all([
-    // Desde rondas_libres con el jugador embebido (!inner = solo donde juego): sin columnas de hándicap.
+    // Desde rondas_libres con el jugador embebido (!inner = solo donde juego): sin columnas de hándicap. Los equipos
+    // dicen si se anota por celular de equipo (`anotaSuFilaDesdeScore`).
     filas<FilaRondaLibre[] | null>(
       supabase
         .from('rondas_libres')
-        .select(`${COLUMNAS_RONDA_EN_JUEGO}, ronda_libre_jugadores!inner(user_id)`)
+        .select(`${COLUMNAS_RONDA_EN_JUEGO}, ronda_libre_jugadores!inner(user_id), ronda_equipos(handicap_origen)`)
         .eq('ronda_libre_jugadores.user_id', userId)
         .eq('estado', RONDA_EN_CURSO)
         .order('created_at', { ascending: false })
@@ -338,7 +364,7 @@ export async function cargarMiGolfCon(supabase: SupabaseClient, userId: string):
   filasP.catch(() => {})
   catalogoP.catch(() => {})
 
-  const [perfil, fedegolf, rondas, tarjetasFedegolf, torneosQueJuego, torneosQueOrganizo, rondasEnJuego, tarjetasQueAnoto] = await Promise.all([
+  const [perfil, fedegolf, rondas, tarjetasFedegolf, torneosQueJuego, torneosQueOrganizo, rondasEnJuego] = await Promise.all([
     bloque('perfil', () => perfilP, userId),
     bloque('fedegolf', () => leerVinculoFedegolf(supabase, userId), userId),
     bloque('rondas', () => armarRondas(supabase, userId, filasP, perfilP, catalogoP), userId),
@@ -346,9 +372,8 @@ export async function cargarMiGolfCon(supabase: SupabaseClient, userId: string):
     bloque('torneos-que-juego', () => leerTorneosQueJuego(supabase, userId), userId),
     bloque('torneos-que-organizo', () => leerTorneosQueOrganizo(supabase, userId), userId),
     bloque('rondas-en-juego', () => leerRondasEnJuego(supabase, userId), userId),
-    bloque('tarjetas-que-anoto', () => fetchTarjetasQueAnoto(supabase, userId), userId),
   ])
-  return { perfil, fedegolf, rondas, tarjetasFedegolf, torneosQueJuego, torneosQueOrganizo, rondasEnJuego, tarjetasQueAnoto }
+  return { perfil, fedegolf, rondas, tarjetasFedegolf, torneosQueJuego, torneosQueOrganizo, rondasEnJuego }
 }
 
 /**
