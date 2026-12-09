@@ -16,12 +16,22 @@ const DER = 34
 const ARRIBA = 26
 const ABAJO = 24
 
+/** Fondo del área bajo la curva (oro al 10 % sobre el fondo): el halo de un rótulo dentro del área. */
+const FONDO_DEL_AREA = 'color-mix(in srgb, var(--brand-on-bg) 10%, var(--bg))'
+
 /**
- * La etiqueta de la línea del índice va bajo la línea; si ahí choca con las fechas del eje X,
- * va encima.
+ * Dónde va el rótulo del último punto: del lado contrario a la línea que llega (si la línea
+ * baja, debajo del punto), salvo que debajo choque con las fechas del eje X; entonces encima.
+ * `abajo` dice si queda dentro del área sombreada (su halo es el color del área).
  */
-function etiquetaReferencia(yLinea: number): number {
-  return yLinea + 17 > H - ABAJO - 2 ? yLinea - 7 : yLinea + 17
+export function rotuloDelUltimo(yUltimo: number, anterior: number, ultimo: number): { y: number; abajo: boolean } {
+  const yAbajo = yUltimo + 22
+  return anterior > ultimo && yAbajo <= H - ABAJO - 4 ? { y: yAbajo, abajo: true } : { y: yUltimo - 12, abajo: false }
+}
+
+/** Posición vertical de un valor en el gráfico. */
+export function yDelValor(v: number, rango: { min: number; max: number }): number {
+  return ARRIBA + ((rango.max - v) / (rango.max - rango.min)) * (H - ARRIBA - ABAJO)
 }
 
 /** Marcas del eje Y: múltiplos del paso; con más de tres, una sí y una no (siempre los extremos). */
@@ -49,17 +59,17 @@ function Tendencia({ t }: { t: TendenciaVM }) {
 function Grafico({ g }: { g: Extract<GraficoVM, { estado: 'ok' }> }) {
   const { puntos, referencia, rangoY } = g
   const x = (i: number) => IZQ + (i * (W - IZQ - DER)) / (puntos.length - 1)
-  const y = (v: number) => ARRIBA + ((rangoY.max - v) / (rangoY.max - rangoY.min)) * (H - ARRIBA - ABAJO)
+  const y = (v: number) => yDelValor(v, rangoY)
   const xy = puntos.map((p, i) => ({ x: x(i), y: y(p.diferencial) }))
   const linea = trazoMonotono(xy)
   const ultimo = xy[xy.length - 1]
   const valorUltimo = puntos[puntos.length - 1].diferencial
-  // La etiqueta del último punto va del lado contrario a la línea que llega.
-  const etiquetaY = puntos[puntos.length - 2].diferencial > valorUltimo ? ultimo.y + 22 : ultimo.y - 12
+  const rotulo = rotuloDelUltimo(ultimo.y, puntos[puntos.length - 2].diferencial, valorUltimo)
   const medio = Math.floor(puntos.length / 2)
   const fechas: [number, 'start' | 'middle' | 'end'][] = [[0, 'start'], [medio, 'middle'], [puntos.length - 1, 'end']]
   const texto = { fontFamily: 'inherit', fontSize: 13 }
   return (
+    <>
     <svg
       viewBox={`0 0 ${W} ${H}`}
       width="100%"
@@ -79,21 +89,25 @@ function Grafico({ g }: { g: Extract<GraficoVM, { estado: 'ok' }> }) {
       )}
       <path d={linea} fill="none" stroke="var(--brand-on-bg)" strokeWidth={2.25} strokeLinecap="round" />
       {xy.slice(0, -1).map((p, i) => <circle key={puntos[i].id} cx={p.x} cy={p.y} r={2.75} fill="var(--brand-on-bg)" />)}
-      {/* Encima de la curva, con halo del fondo: se lee aunque la línea pase por debajo. */}
-      {referencia != null && (
-        <text x={IZQ} y={etiquetaReferencia(y(referencia))} fill="var(--text-2)" stroke="var(--bg)" strokeWidth={4} paintOrder="stroke" {...texto}>
-          Índice Golfers+ {formatearIndice(referencia)}
-        </text>
-      )}
       <circle cx={ultimo.x} cy={ultimo.y} r={5} fill="var(--brand-on-bg)" stroke="var(--bg)" strokeWidth={2.5} />
       <text
-        x={ultimo.x - 10} y={etiquetaY} textAnchor="end" fill="var(--text)" stroke="var(--bg)" strokeWidth={4} paintOrder="stroke"
-        style={{ fontSize: 14, fontWeight: 600 }}
+        x={ultimo.x - 10} y={rotulo.y} textAnchor="end" fill="var(--text)" strokeWidth={4} paintOrder="stroke"
+        style={{ fontSize: 14, fontWeight: 600, stroke: rotulo.abajo ? FONDO_DEL_AREA : 'var(--bg)' }}
       >{formatearIndice(valorUltimo)}</text>
       {fechas.map(([i, ancla]) => (
         <text key={i} x={x(i)} y={H - 4} textAnchor={ancla} fill="var(--text-3)" {...texto}>{formatDate(puntos[i].played_at, 'dia-mes')}</text>
       ))}
     </svg>
+    {/* La línea del índice se explica fuera del dibujo: dentro, chocaba con la curva o las fechas. */}
+    {referencia != null && (
+      <p style={{ ...SECUNDARIO, fontSize: 13, display: 'flex', alignItems: 'center', gap: 8, margin: '8px 0 0' }}>
+        <svg aria-hidden width={20} height={2} style={{ display: 'block', flex: 'none', overflow: 'visible' }}>
+          <line x1={0} x2={20} y1={1} y2={1} stroke="var(--text)" strokeDasharray="3 4" strokeOpacity={0.55} strokeWidth={1.5} />
+        </svg>
+        Índice Golfers+ {formatearIndice(referencia)}
+      </p>
+    )}
+    </>
   )
 }
 
