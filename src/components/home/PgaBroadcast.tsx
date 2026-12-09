@@ -90,10 +90,11 @@ export default function PgaBroadcast() {
   const showBoard = data.active && players.length > 0
   if (!showBoard && !next) return null // nada que mostrar → hero perfecto sin widget
 
-  const state = data.complete ? 'done' : data.active ? 'live' : 'off'
+  // Un solo predicado: sin tabla se muestra la tarjeta del próximo evento → estado 'off'.
+  const state = !showBoard ? 'off' : data.complete ? 'done' : 'live'
   const label = state === 'done' ? 'Final · PGA Tour' : state === 'live' ? 'En vivo · PGA Tour' : 'Próximo · PGA Tour'
   // Nombre del campeonato (lo importante) como chip primario; la ronda, secundaria.
-  const tour = showBoard ? (data.tournament || '') : (next ? next.name : '')
+  const tour = showBoard ? (data.tournament || '') : ''
   const roundLabel = showBoard ? (data.round || '') : ''
   const champ = data.complete ? players[0] : undefined
 
@@ -112,7 +113,8 @@ export default function PgaBroadcast() {
     <div className="pgalive">
       <div className="ph">
         <span className={`live ${state}`}><span className="ld" />{label}</span>
-        {(tour || roundLabel) && (
+        {/* En "próximo evento" la tarjeta ya trae el nombre: no se repite en la cabecera. */}
+        {showBoard && (tour || roundLabel) && (
           <span className="phr">
             {tour && <span className="tour">{tour}</span>}
             {roundLabel && <span className="rd">{roundLabel}</span>}
