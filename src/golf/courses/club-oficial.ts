@@ -90,6 +90,8 @@ export function clubOficial(courseName: string | null | undefined, opciones: Opc
 const PALABRA_DE_TIPO_DE_CLUB_RE = /^(c\.g\.p\.|c\.n\.c\.|c\.g\.|c\.c\.|a\.a\.|g\.c\.|s\.c\.|club|golf|country|course|the)$/i
 /** Conectores y artículos que no aportan inicial salvo al inicio ("Lomas De La Dehesa" → LD). */
 const CONECTORES = new Set(['de', 'del', 'y', 'la', 'las', 'los', 'el', 'of', 'and'])
+/** Preposiciones y conjunciones que una palabra de tipo de club arrastra ("Club De Polo"); los artículos no ("Club La Serena"). */
+const UNIONES_DEL_TIPO = new Set(['de', 'del', 'y', 'of', 'and'])
 
 /**
  * Monograma del club: 2 iniciales del nombre sin "C.G.", "C.G.P.", "C.C.", "C.N.C.",
@@ -101,19 +103,24 @@ const CONECTORES = new Set(['de', 'del', 'y', 'la', 'las', 'los', 'el', 'of', 'a
  */
 export function monogramaDelClub(nombre: string | null | undefined): string {
   const sinTipo = stripGenderMarker(nombre ?? '').replace(PREFIJO_DE_CLUB_RE, '').replace(SUFIJO_DE_CLUB_RE, '')
-  // Una palabra de tipo de club se lleva los conectores que la siguen ("Club De Polo y
-  // Equitacion S.C." → "Polo y Equitacion" → PE). Un artículo que abre el nombre propio sí
-  // cuenta ("C.G. Los Leones" → LL): el prefijo ya lo quitó PREFIJO_DE_CLUB_RE.
+  // Una palabra de tipo de club se lleva las preposiciones y conjunciones que la siguen ("Club
+  // De Polo y Equitacion S.C." → "Polo y Equitacion" → PE), nunca un artículo: el artículo abre
+  // el nombre propio ("Club La Serena" → LS, "C.G. Los Leones" → LL).
   const palabras: string[] = []
   let trasTipo = false
   for (const p of sinTipo.split(/\s+/)) {
     if (!p) continue
     if (PALABRA_DE_TIPO_DE_CLUB_RE.test(p)) { trasTipo = true; continue }
-    if (trasTipo && CONECTORES.has(p.toLowerCase())) continue
+    if (trasTipo && UNIONES_DEL_TIPO.has(p.toLowerCase())) continue
     trasTipo = false
     palabras.push(p)
   }
-  if (palabras.length === 0) return ''
+  // Nombre hecho solo de palabras de tipo ("Club de Golf" a secas): sus iniciales (CG), no vacío.
+  if (palabras.length === 0) {
+    const crudas = sinTipo.split(/\s+/).filter(p => p && !CONECTORES.has(p.toLowerCase()))
+    if (crudas.length === 0) return ''
+    palabras.push(...crudas)
+  }
   const base = [palabras[0], ...palabras.slice(1).filter(p => !CONECTORES.has(p.toLowerCase()))]
   if (base.length === 1) return base[0].slice(0, 2).toUpperCase()
   return (base[0][0] + base[1][0]).toUpperCase()

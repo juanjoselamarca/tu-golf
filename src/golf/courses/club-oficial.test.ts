@@ -96,8 +96,10 @@ describe('monogramaDelClub', () => {
     expect(monogramaDelClub('The Lakes Barceló Golf Course')).toBe('LB')
   })
 
-  it('una palabra de tipo de club se lleva los conectores que la siguen', () => {
+  it('una palabra de tipo de club se lleva preposiciones y conjunciones, nunca artículos', () => {
     expect(monogramaDelClub('Club De Polo y Equitacion S.C.')).toBe('PE')
+    expect(monogramaDelClub('Country Club La Posada')).toBe('LP')
+    expect(monogramaDelClub('Club La Serena')).toBe('LS')
     expect(monogramaDelClub('Club de Polo y Equitación')).toBe('PE')
     expect(monogramaDelClub('C.G. Los Leones')).toBe('LL')
   })
@@ -113,6 +115,12 @@ describe('monogramaDelClub', () => {
   it('choque conocido (decisión de producto pendiente): La Dehesa y Lomas De La Dehesa dan ambos LD', () => {
     expect(monogramaDelClub('C.G. La Dehesa')).toBe('LD')
     expect(monogramaDelClub('C.G. Lomas De La Dehesa')).toBe('LD')
+  })
+
+  it('solo palabras de tipo ("Club de Golf" a secas): sus iniciales, nunca vacío', () => {
+    expect(monogramaDelClub('Club de Golf')).toBe('CG')
+    expect(monogramaDelClub('Club de Golf (VARONES)')).toBe('CG')
+    expect(monogramaDelClub('Golf')).toBe('GO')
   })
 
   it('una palabra da sus 2 primeras letras; vacío da vacío', () => {
