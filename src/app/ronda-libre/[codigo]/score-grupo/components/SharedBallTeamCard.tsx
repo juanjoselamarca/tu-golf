@@ -238,7 +238,8 @@ export function anclaDeDrives(equipoId: string): string {
 
 /**
  * Cabecera de la pareja en el anotador de la salida (diseño v26): a la izquierda el nombre del equipo (grande, una
- * línea) con su acción («Se retiró») y los nombres de pila; a la derecha cómo va (neto, o gross si no hay neto) y el HCP.
+ * línea) y los nombres de pila; a la derecha cómo va (neto, o gross si no hay neto) y el HCP; en la esquina, su acción
+ * (el «⋯» del retiro), lejos del nombre: pegada a él se leía como un estado («Se retiró»; simulación LB 9-dic).
  */
 function CabeceraEnLaSalida({ nombre, integrantes, accion, resultado, etiquetaDelResultado, chip, theme, children }: {
   nombre: string
@@ -262,7 +263,6 @@ function CabeceraEnLaSalida({ nombre, integrantes, accion, resultado, etiquetaDe
             fontSize: '16px', fontWeight: 700, color: theme.text, letterSpacing: '0.04em', textTransform: 'uppercase' as const,
             whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0,
           }}>{nombre}</div>
-          {accion}
         </div>
         {nombres && (
           // Hasta dos líneas (`lineaDeNombresDeLaPareja`: corte después de « ·», un nombre por línea si cabe): lo que
@@ -291,6 +291,7 @@ function CabeceraEnLaSalida({ nombre, integrantes, accion, resultado, etiquetaDe
         )}
         {chip}
       </div>
+      {accion && <div style={{ flexShrink: 0, margin: '-2px -8px 0 -8px' }}>{accion}</div>}
     </div>
   )
 }

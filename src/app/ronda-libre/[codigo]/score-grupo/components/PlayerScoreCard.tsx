@@ -62,7 +62,7 @@ interface PlayerScoreCardProps {
   /** El match ya se decidió (o el formato lo dice) y este hoyo no se juega (`usePasoDeHoyo.noSeJuega`). */
   noSeJuega?: boolean
   /**
-   * Match de 2 (Regla 3.2b, `useHoyoDado`): el chip «Gana el hoyo» bajo el nombre. `gano`: «✓ Ganó el hoyo» (tocar
+   * Match de 2 (Regla 3.2b, `useHoyoDado`): el chip «Gana el hoyo» bajo el nombre. `gano`: «✓ Ganó» (tocar
    * deshace); `perdio`: dio el hoyo, sin golpes ni − / +; `porConfirmar`: el toque reemplazaría golpes del rival y
    * falta el 2º. Sin esto (otros formatos, match decidido) no hay chip.
    */

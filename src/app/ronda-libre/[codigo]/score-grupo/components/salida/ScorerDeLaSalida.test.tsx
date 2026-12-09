@@ -77,6 +77,17 @@ describe('VistaDeLaSalida (copa) — dos matches, un motor cada uno', () => {
     expect(within(tarjeta(4)).getAllByRole('button', { name: '+' })).toHaveLength(2)
   })
 
+  it('el match cerrado a medias dice «Sin terminar», nunca un «1 UP» que la copa no le da a nadie; sin hoyos, «Finalizado»', () => {
+    const quedo = { holes: [{ numero: 1, result: 'won_a', afterMatchEnd: false }], isFinished: false, state: 1 }
+    pantalla(motor('M3', ['a3', 'b3'], { matchResult: quedo, maxThru: 1 }), motor('M4', ['a4', 'b4']), { M3: { destino: null } })
+    expect(within(tarjeta(3)).getByText('Match finalizado.')).toBeTruthy()
+    expect(within(tarjeta(3)).getByText('Sin terminar')).toBeTruthy()
+    expect(tarjeta(3).textContent).not.toMatch(/1 UP/)
+    cleanup()
+    pantalla(motor('M3', ['a3', 'b3']), motor('M4', ['a4', 'b4']), { M3: { destino: null } })
+    expect(within(tarjeta(3)).getByText('Finalizado')).toBeTruthy()
+  })
+
   it('Siguiente: si un match frena, no avanza nadie; si no, cada uno confirma su hoyo y el hoyo avanza una vez', async () => {
     const m3 = motor('M3', ['a3', 'b3']); const m4 = motor('M4', ['a4', 'b4'], { paso: { frenaEnPantalla: () => true, sinValorPorDefecto: false, noSeJuega: () => false, faltaGolpe: () => false } })
     pantalla(m3, m4)
@@ -97,6 +108,33 @@ describe('VistaDeLaSalida (copa) — dos matches, un motor cada uno', () => {
     pantalla(m3, m4)
     expect(screen.getByText(/Match 3 · SI 7/)).toBeTruthy()
     expect(screen.getByText(/Match 4 · SI 11/)).toBeTruthy()
+  })
+})
+
+describe('VistaDeLaSalida (copa) — «Gana el hoyo» se entiende (simulación LB 9-dic)', () => {
+  const hoyo1 = (result: string) => ({ holes: [{ numero: 1, result, afterMatchEnd: false }], isFinished: false, state: 0 })
+  const libre = () => ({ estado: 'libre', onTocar: vi.fn() })
+
+  it('con el hoyo anotado, el ganador (motor, orden a/b) queda marcado «✓ Ganó»; el otro no', () => {
+    const m3 = motor('M3', ['a3', 'b3'], { matchResult: hoyo1('won_b'), hoyoDadoDe: libre, maxThru: 1, scores: { a3: { 1: 5 }, b3: { 1: 4 } } })
+    pantalla(m3, motor('M4', ['a4', 'b4']))
+    const marcas = within(tarjeta(3)).getAllByTestId('gano-el-hoyo-con-golpes')
+    expect(marcas).toHaveLength(1)
+    // b3 es Ross M3 (el segundo del motor).
+    expect(marcas[0].closest('[id]')?.textContent).toContain('Ross M3')
+    expect(within(tarjeta(3)).getAllByRole('button', { name: 'Gana el hoyo' })).toHaveLength(1)
+  })
+
+  it('hoyo empatado: nadie marcado', () => {
+    const m3 = motor('M3', ['a3', 'b3'], { matchResult: hoyo1('halved'), hoyoDadoDe: libre, maxThru: 1 })
+    pantalla(m3, motor('M4', ['a4', 'b4']))
+    expect(within(tarjeta(3)).queryByTestId('gano-el-hoyo-con-golpes')).toBeNull()
+  })
+
+  it('la ayuda «anota los golpes… Gana el hoyo es solo si…» va solo antes del primer hoyo anotado', () => {
+    pantalla(motor('M3', ['a3', 'b3'], { hoyoDadoDe: libre }), motor('M4', ['a4', 'b4'], { hoyoDadoDe: libre, maxThru: 1 }))
+    expect(within(tarjeta(3)).getByTestId('ayuda-gana-el-hoyo').textContent).toMatch(/^Anota los golpes de cada uno\. «Gana el hoyo» es solo si/)
+    expect(within(tarjeta(4)).queryByTestId('ayuda-gana-el-hoyo')).toBeNull()
   })
 })
 
@@ -200,7 +238,7 @@ describe('VistaDeLaSalida (copa) — correcciones de la 1ª revisión', () => {
     const recibe = (id: string) => (jid: string) => (jid === id ? 1 : 0)
     pantalla(motor('M3', ['a3', 'b3'], { modoJuego: 'neto', strokesEnHoyo: recibe('b3') }), motor('M4', ['a4', 'b4'], { modoJuego: 'neto', strokesEnHoyo: recibe('b4') }))
     expect(screen.getAllByTestId('leyenda-de-golpes')).toHaveLength(1)
-    expect(screen.getByTestId('leyenda-de-golpes').textContent).toBe('Golpe de ventaja en este hoyo')
+    expect(screen.getByTestId('leyenda-de-golpes').textContent).toBe('Golpe de ventaja en el hoyo')
     cleanup()
     // Hoyo sin golpe para nadie (p. ej. SI 13 entre índices cercanos): la leyenda no explica un punto que no está.
     pantalla(motor('M3', ['a3', 'b3'], { modoJuego: 'neto' }), motor('M4', ['a4', 'b4'], { modoJuego: 'neto' }))
@@ -311,6 +349,12 @@ describe('VistaDeLaSalida (parejas) — las dos parejas del Padre-Hijo en una pa
     cleanup()
     salidaPH(P1(), P2(), { P1: { motivo: 'cierre', destino: '/ronda-libre/P1?finished=true' } })
     expect(screen.getByText('Tarjeta finalizada.')).toBeTruthy()
+    // Y sigue diciendo cómo terminó: neto contra el par y hoyos jugados (simulación LB 9-dic).
+    const resultado = screen.getByTestId('resultado-de-la-cerrada')
+    expect(resultado.textContent).toContain('Lamarca')
+    expect(resultado.textContent).toContain('Neto')
+    expect(resultado.textContent).toContain('-1')
+    expect(resultado.textContent).toContain('3 hoyos')
     // Con la otra pareja a mitad de hoyo, la finalizada no ofrece irse: salir desmontaría el motor de Undurraga.
     expect(screen.queryByRole('link', { name: 'Ver la tarjeta →' })).toBeNull()
     expect(within(tarjetaDe('Undurraga')).getByRole('button', { name: '+' })).toBeTruthy()

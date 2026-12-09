@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, cleanup } from '@testing-library/react'
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }), usePathname: () => '/torneo/ryder/en-vivo' }))
 vi.mock('@/hooks/useEntitlement', () => ({ useEntitlement: () => ({ allowed: true, loading: false, tier: 'pro', signedIn: true }) }))
@@ -78,6 +78,21 @@ describe('/en-vivo de un torneo de evento (diseño v26)', () => {
     const boton = screen.getByRole('link', { name: 'Anotar P3 y P4' })
     expect(boton.getAttribute('href')).toBe('/ronda-libre/PH3/score-grupo')
     expect(boton.getAttribute('data-tipo')).toBe('anotar')
+  })
+
+  it('al llegar desde Finalizar confirma «quedó registrada» antes del siguiente paso, con y sin evento', () => {
+    const paso = { tipo: 'volver' as const, href: '/evento/lb-open', etiqueta: 'Volver al evento' }
+    render(<LiveView tournament={tournament} players={[]} categories={[]} groups={[]} evento={evento} siguientePaso={paso} tarjetaRegistrada />)
+    const aviso = screen.getByTestId('en-vivo-tarjeta-registrada')
+    expect(aviso.getAttribute('role')).toBe('status')
+    expect(screen.getByTestId('en-vivo-tarjeta-registrada').textContent).toBe('Listo, la tarjeta quedó registrada.')
+    expect(aviso.compareDocumentPosition(screen.getByTestId('en-vivo-siguiente-paso')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    cleanup()
+    render(<LiveView tournament={tournament} players={[]} categories={[]} groups={[]} tarjetaRegistrada />)
+    expect(screen.getByTestId('en-vivo-tarjeta-registrada')).toBeTruthy()
+    cleanup()
+    render(<LiveView tournament={tournament} players={[]} categories={[]} groups={[]} evento={evento} />)
+    expect(screen.queryByTestId('en-vivo-tarjeta-registrada')).toBeNull()
   })
 
   it('sin evento no hay siguiente paso aunque llegue (el en vivo suelto no cambia)', () => {

@@ -1,5 +1,5 @@
 import type { MatchResult } from '@/golf/formats/match-play'
-import { marcadorDelMatch, type LadoDeCopa } from '@/golf/formats/copa-match-play'
+import { MATCH_IGUALADO, marcadorDelMatch, type LadoDeCopa } from '@/golf/formats/copa-match-play'
 import { apellidosDelMatch } from '@/app/torneo/[slug]/en-vivo/formats/copa-texto'
 
 /** Un jugador del match en el anotador, en el orden de la tarjeta (a = primero, como el motor). */
@@ -10,7 +10,7 @@ export interface JugadorDelMatchEnElScorer {
 }
 
 export interface EstadoDelMatchEnElScorer {
-  /** «Junior 1 UP», «Iguales», «Pérez gana el hoyo · 2 UP». La vista lo pone en mayúsculas. */
+  /** «Junior 1 UP», «AS», «Pérez gana el hoyo · 2 UP». La vista lo pone en mayúsculas. */
   texto: string
   /** Color del texto: el lado del que va arriba o ganó; null = iguales o sin lado conocido. */
   lado: LadoDeCopa | null
@@ -45,11 +45,23 @@ export function estadoDelMatchEnElScorer(
   if (ganoElHoyoDado) {
     // El marcador es del líder: si no es quien ganó el hoyo, se nombra (por apellido, como el que ganó el hoyo).
     const quien = lider && lider !== ganoElHoyoDado ? `${apellidos[lider]} ` : ''
-    const resto = terminado ? (lider ? `${quien}ganó ${marcador}` : 'empate') : lider ? `${quien}${marcador}` : 'iguales'
+    const resto = terminado ? (lider ? `${quien}ganó ${marcador}` : 'empate') : lider ? `${quien}${marcador}` : MATCH_IGUALADO
     return { texto: `${apellidos[ganoElHoyoDado]} gana el hoyo · ${resto}`, lado }
   }
   if (terminado) return { texto: lider ? `${nombre(lider)} ganó ${marcador}` : 'Empate', lado }
-  return { texto: lider ? `${nombre(lider)} ${marcador}` : 'Iguales', lado }
+  return { texto: lider ? `${nombre(lider)} ${marcador}` : MATCH_IGUALADO, lado }
+}
+
+/**
+ * Quién ganó CON GOLPES el hoyo `hoyo` (neto, el resultado del motor del match): 'a' / 'b' en el orden del motor, o
+ * null si van iguales, falta el score de alguno, el hoyo se dio («Gana el hoyo», ese ya se marca en su píldora) o el
+ * match terminó antes. Solo lee el motor: la tarjeta marca al ganador del hoyo anotado (simulación LB 9-dic: «Gana el
+ * hoyo» no quedaba marcado en ninguno y el anotador no sabía si además tenía que tocarlo).
+ */
+export function ganadorDelHoyoConGolpes(match: MatchResult | null, hoyo: number): 'a' | 'b' | null {
+  const h = match?.holes?.find(x => x.numero === hoyo)
+  if (!h || h.afterMatchEnd) return null
+  return h.result === 'won_a' ? 'a' : h.result === 'won_b' ? 'b' : null
 }
 
 /**

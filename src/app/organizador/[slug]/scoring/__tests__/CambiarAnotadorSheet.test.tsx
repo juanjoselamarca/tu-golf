@@ -71,7 +71,9 @@ describe('CambiarAnotadorSheet', () => {
     expect(screen.getByText('Nadie más de la salida tiene cuenta en Golfers+.')).toBeTruthy()
     // Sin anotador fijo el cambio no se deshace: se advierte con el copy aprobado.
     expect(screen.getByText(ADVERTENCIA_SIN_ANOTADOR_FIJO)).toBeTruthy()
-    expect(ADVERTENCIA_SIN_ANOTADOR_FIJO).toBe('Los jugadores dejan de anotar en sus teléfonos. No se puede deshacer: después solo puedes pasarle la tarjeta a otra persona.')
+    expect(ADVERTENCIA_SIN_ANOTADOR_FIJO).toBe('Los jugadores dejan de anotar en sus teléfonos: desde ahora anota solo ese. Puedes pasarle la tarjeta a otra persona cuando quieras.')
+    // Sin «No se puede deshacer» junto a «puedes pasarle la tarjeta»: se leía como contradicción (simulación LB 9-dic).
+    expect(ADVERTENCIA_SIN_ANOTADOR_FIJO).not.toMatch(/no se puede deshacer/i)
     expect(screen.getByText('Anota cada jugador')).toBeTruthy()
   })
 

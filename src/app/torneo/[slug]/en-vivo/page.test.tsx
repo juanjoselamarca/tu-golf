@@ -48,8 +48,9 @@ vi.mock('./EnVivoDesdeLive', () => ({
   default: ({ slug, matchAbierto }: { slug: string; matchAbierto?: string | null }) => <p>DESDE LIVE {slug}{matchAbierto ? ` match=${matchAbierto}` : ''}</p>,
 }))
 vi.mock('./LiveView', () => ({
-  default: ({ audiencia, conSesion, matchAbierto, siguientePaso }: { audiencia: string; conSesion: boolean; matchAbierto?: string | null; siguientePaso?: { tipo: string; href: string } | null }) => (
+  default: ({ audiencia, conSesion, matchAbierto, siguientePaso, tarjetaRegistrada }: { audiencia: string; conSesion: boolean; matchAbierto?: string | null; siguientePaso?: { tipo: string; href: string } | null; tarjetaRegistrada?: boolean }) => (
     <>
+      {tarjetaRegistrada && <p>REGISTRADA</p>}
       <p>LIVEVIEW {audiencia} {conSesion ? 'con-sesion' : 'anonimo'}{matchAbierto ? ` match=${matchAbierto}` : ''}</p>
       {siguientePaso && <p>PASO {siguientePaso.tipo} {siguientePaso.href}</p>}
     </>
@@ -178,6 +179,21 @@ describe('/torneo/[slug]/en-vivo — el anotador de un evento (simulación LB Op
     estado.pantallas = [PH]
     await pintar('copa-verano', { tarjeta: 'ABC123' })
     expect(screen.getByText('PASO anotar /ronda-libre/PH3/score-grupo')).toBeTruthy()
+    expect(screen.getByText('REGISTRADA')).toBeTruthy()
+  })
+
+  it('«quedó registrada» solo para quien llega de finalizar con sesión (también sin evento); nunca al anónimo ni sin ?tarjeta', async () => {
+    estado.user = { id: 'u-anotador' }
+    estado.evento = null
+    await pintar('copa-verano', { tarjeta: 'ABC123' })
+    expect(screen.getByText('REGISTRADA')).toBeTruthy()
+    document.body.innerHTML = ''
+    await pintar('copa-verano', {})
+    expect(screen.queryByText('REGISTRADA')).toBeNull()
+    document.body.innerHTML = ''
+    estado.user = null
+    await pintar('copa-verano', { tarjeta: 'ABC123' })
+    expect(screen.queryByText('REGISTRADA')).toBeNull()
   })
 
   it('tras finalizar la última: «Volver al evento», aunque sus tarjetas no se puedan leer', async () => {

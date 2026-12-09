@@ -47,7 +47,7 @@ const regionDelMatch = (page: Page) => page.getByRole('region', { name: /^Match/
 const tarjetaDe = (page: Page, nombre: string): Locator => tarjetaDeJugadorDelMatch(page, regionDelMatch(page), nombre)
 
 /** La píldora «Gana el hoyo» de un jugador (en cualquiera de sus tres estados: libre, por confirmar, ganado). */
-const chipDe = (page: Page, nombre: string) => tarjetaDe(page, nombre).getByRole('button', { name: /Gana el hoyo|Ganó el hoyo/ })
+const chipDe = (page: Page, nombre: string) => tarjetaDe(page, nombre).getByRole('button', { name: /Gana el hoyo|Ganó/ })
 
 const comoTexto = (g: Record<number, number>) => Object.fromEntries(Object.entries(g).map(([h, x]) => [String(h), x]))
 
@@ -83,8 +83,8 @@ test('Ryder: «Gana el hoyo» en la tarjeta del match — un toque, dos sobre go
   // Hoyo 2, vacío: un solo toque. El Senior gana el hoyo y el match vuelve a iguales.
   await chipDe(page, SR).click()
   await expect(chipDe(page, SR), 'un toque basta si no reemplaza golpes').toHaveAttribute('aria-pressed', 'true')
-  await expect(chipDe(page, SR)).toHaveText(/Ganó el hoyo/)
-  await expect(match).toHaveAccessibleName(/Valdés gana el hoyo · iguales$/)
+  await expect(chipDe(page, SR)).toHaveText(/Ganó/)
+  await expect(match).toHaveAccessibleName(/Valdés gana el hoyo · AS$/)
   await expect.poll(async () => (await golpesGuardados(t.rondaId))[JR]?.['2'], { timeout: 20_000, message: 'el Junior queda con CONCEDE en el 2' })
     .toBe(CONCEDE)
   expect((await golpesGuardados(t.rondaId))[SR]?.['2'], 'el que gana el hoyo dado no inventa golpes').toBeUndefined()
@@ -123,7 +123,7 @@ test('Ryder: «Gana el hoyo» en la tarjeta del match — un toque, dos sobre go
   await anterior.click()
   await expect(page.getByText('HOYO 2', { exact: true })).toBeVisible()
   await expect(chipDe(page, SR), 'el hoyo dado sobrevive a la recarga').toHaveAttribute('aria-pressed', 'true')
-  await expect(match).toHaveAccessibleName(/Valdés gana el hoyo · iguales$/)
+  await expect(match).toHaveAccessibleName(/Valdés gana el hoyo · AS$/)
   await siguiente.click()
   await siguiente.click()
 

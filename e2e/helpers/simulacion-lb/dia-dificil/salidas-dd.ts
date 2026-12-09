@@ -62,7 +62,7 @@ async function anotarHoyo(p: Page, m: MatchDD, h: number, cont: { n: number }, s
     await tocar(filaDe(p, ganador, zona).getByRole('button', { name: /Gana el hoyo/ }), cont)
     const confirmar = filaDe(p, ganador, zona).getByRole('button', { name: /toca otra vez/i })
     if (await confirmar.waitFor({ timeout: 1_500 }).then(() => true, () => false)) await tocar(confirmar, cont)
-    await zona.getByText('Ganó el hoyo').first().waitFor({ timeout: 10_000 })
+    await zona.getByText('✓ Ganó', { exact: true }).first().waitFor({ timeout: 10_000 })
     return
   }
   if (solo !== 'senior') await anotarGolpes(filaDe(p, m.junior, zona), gj as number, PAR_LEONES[h], cont)
@@ -83,7 +83,7 @@ async function finalizarMatch(p: Page, m: MatchDD, cont: { n: number }, fotoBase
 export type ResultadoSalida1 = { golpesUi: Record<number, { junior: number; senior: number }> }
 
 /** Salida 1: Tomás anota M1 (mixto) y M2 (Benja se retira tras el 3). */
-/** Corta la red, fotografía el círculo dorado + globo en claro y en oscuro (cambiando data-theme, sin recargar) y la vuelve. */
+/** Corta la red, fotografía el rótulo «Sin señal» + globo en claro y en oscuro (cambiando data-theme, sin recargar) y la vuelve. */
 async function fotosSinSenal(p: Page, ctx: BrowserContext, fotoBase: string) {
   const tema = await p.evaluate(() => document.documentElement.getAttribute('data-theme'))
   await ctx.setOffline(true)
@@ -127,7 +127,7 @@ export async function jugarSalida1(browser: Browser, b: Bitacora, ev: Evento): P
       // Caso 2: tras el 3, Benja se retira. ¿Ofrece la tarjeta «Se retiró» en match play?
       if (h === RETIRO_M2_TRAS) {
         const z = zonaMatch(p, m2.grupo)
-        const seRetiro = await z.getByRole('button', { name: /^Se retiró: / }).count()
+        const seRetiro = await z.getByRole('button', { name: /^Más opciones de / }).count()
         await foto(p, `${fotoBase}-h${h + 1}-retiro-de-${m2.junior}`)
         paso(`retiro de ${jugadorDD(m2.junior).nombre} tras el hoyo ${RETIRO_M2_TRAS}: «Se retiró» en la tarjeta del match = ${seRetiro}`)
         if (seRetiro) b.hallazgo({ sev: 'INFO', rol, que: `La tarjeta de match play SÍ ofrece «Se retiró» (${seRetiro}); la simulación sigue por el runbook (dar los hoyos que faltan)`, evidencia: `${fotoBase}-h${h + 1}-retiro-de-${m2.junior}.png` })

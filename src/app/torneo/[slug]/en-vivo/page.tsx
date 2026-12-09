@@ -88,6 +88,7 @@ export default async function LivePage(props: PageProps) {
       tarjetaDelMatch={tarjetaDelMatch}
       evento={evento}
       siguientePaso={siguientePaso}
+      tarjetaRegistrada={!!user && vieneDeFinalizar}
     />
   )
 }

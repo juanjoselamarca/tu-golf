@@ -4,6 +4,9 @@
  * lea como un solo concepto. Nunca un anillo alrededor del score: se confunde con el círculo del birdie (inbox de
  * Juanjo, 08-dic). Decorativo (aria-hidden): quien lo usa dice el golpe en su etiqueta.
  */
+/** Qué es el punto dorado: UNA leyenda para el scorer y la tira del en vivo (revisión Fable 09-dic: decían distinto). */
+export const LEYENDA_DEL_PUNTO_DE_GOLPE = 'Golpe de ventaja en el hoyo'
+
 export function PuntoDeGolpe() {
   return <span aria-hidden="true" style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--brand-on-bg)', flexShrink: 0 }} />
 }

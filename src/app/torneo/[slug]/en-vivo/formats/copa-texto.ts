@@ -221,7 +221,7 @@ export function etiquetaDelMatch(m: MatchEnVivo): string {
   const valor = valorDelMatchEnFila(m)
   const nombres = `${valor ? `${valor}. ` : ''}${m.a.nombre} contra ${m.b.nombre}.`
   if (m.estado === 'sin_terminar') {
-    return `${nombres} Sin terminar tras ${m.jugados} de ${m.hoyos.length} hoyos, ${m.lider ? marcadorConNombre(m) : 'iguales'}`
+    return `${nombres} Sin terminar tras ${m.jugados} de ${m.hoyos.length} hoyos, ${m.lider ? marcadorConNombre(m) : MATCH_IGUALADO}`
   }
   const { principal, secundaria } = columnaDelMatch(m)
   return `${nombres} ${marcadorConNombre(m) || principal}${secundaria ? `, ${secundaria}` : ''}`

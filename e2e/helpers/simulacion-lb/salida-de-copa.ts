@@ -74,7 +74,7 @@ async function anotarHoyoDelMatch(p: Page, b: Bitacora, rol: string, k: number, 
     await p.waitForTimeout(300)
     const confirmar = tarjetaDe(p, ganador, zona).getByRole('button', { name: /toca otra vez/i })
     if (await confirmar.count()) await tocar(confirmar, cont)
-    if (!(await zona.getByText('Ganó el hoyo').count())) {
+    if (!(await zona.getByText('✓ Ganó', { exact: true }).count())) {
       b.hallazgo({ sev: 'P1', rol, que: `${m.id} hoyo ${h + 1}: tras «Gana el hoyo» la fila no dice «Ganó el hoyo»`, evidencia: `${fotoBase}-h${h + 1}-gana.png` })
     }
     await foto(p, `${fotoBase}-h${h + 1}-gana`)
