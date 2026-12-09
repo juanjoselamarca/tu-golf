@@ -9,7 +9,7 @@ import { createClient } from '@/lib/supabase'
 import { captureError } from '@/lib/error-tracking'
 import { canchaCanonica, type CanchaCanonica } from '@/lib/data/courses'
 import { leerGeneroDelPerfil } from '@/lib/data/perfil'
-import { courseGenderOf, normalizeGender, type CourseGender } from '@/golf/courses/gender-variant'
+import { fichaDelGenero, normalizeGender, type CourseGender } from '@/golf/courses/gender-variant'
 import { esEquipoDeClub, type HandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
 import { esFormatoSkins, type ConfigSkins } from '@/golf/formats/skins'
 import { leerReglasSkins } from '@/golf/ronda-libre/skins-del-scorer'
@@ -142,9 +142,7 @@ export function courseIdParaRepetir(
   const r = vigentes.get(courseId)
   if (!r) return null
   if (!r.redirigida) return courseId
-  if (generoCreador && r.hermana && courseGenderOf(r.hermana.nombre) === generoCreador
-    && courseGenderOf(r.canonica.nombre) !== generoCreador) return r.hermana.id
-  return r.canonica.id
+  return fichaDelGenero(r.canonica, r.hermana, generoCreador).id
 }
 
 /**

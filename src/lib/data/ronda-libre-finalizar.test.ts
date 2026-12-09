@@ -187,6 +187,37 @@ describe('guardarTarjetaEnHistorial', () => {
     expect(ins.cadena.map(c => c[0])).toEqual(['guardar'])
   })
 
+  it('#1055: un varón en una ronda sobre la ficha DAMAS entra al historial con la VARONES y sus ratings', async () => {
+    // Las Brisas Sur-Norte: el creador eligió «Damas» para el grupo mixto. El rojo de cada carta con ratings distintos,
+    // para que el diferencial delate de qué ficha salió.
+    const fichas = [
+      { id: 'c-d', nombre: 'C.G. Las Brisas De Santo Domingo - Sur - Norte (DAMAS)', par_total: 72, fuente: 'fedegolf', fedegolf_club_id: 7, activa: true, canonical_course_id: null },
+      { id: 'c-v', nombre: 'C.G. Las Brisas De Santo Domingo - Sur - Norte (VARONES)', par_total: 72, fuente: 'fedegolf', fedegolf_club_id: 7, activa: true, canonical_course_id: null },
+    ]
+    const rojo: Record<string, typeof TEE> = { 'c-d': { ...TEE, rating: 74.9, slope: 134 }, 'c-v': { ...TEE, rating: 70.1, slope: 124 } }
+    const fichaDe = (c: Cadena) => c.find(([m, a]) => m === 'eq' && a[0] === 'course_id')?.[1][1] as string
+    const sb = fakeSupabase({
+      profiles: { data: { genero: 'M' } },
+      courses: c => (c.some(([m]) => m === 'single') ? { data: null } : { data: fichas }),
+      course_tees: c => (c.some(([m]) => m === 'single') ? { data: rojo[fichaDe(c)] } : { data: [{ nombre: 'rojo' }] }),
+      historical_rounds: c => (c[0][0] === 'guardar' ? { data: 'h1' } : {}),
+    })
+    const r = await guardarTarjetaEnHistorial(sb as never, { ...base(), ronda: { ...ronda, course_id: 'c-d', tees: 'rojo' } })
+    expect(r.status).toBe('insertada')
+    const [, [fila]] = insercion(sb).cadena[0] as [string, [Record<string, unknown>]]
+    expect(fila).toMatchObject({ course_id: 'c-v', tee_color: 'rojo', course_rating: 70.1, slope_rating: 124 })
+    // (90 − 70.1) × 113 / 124
+    expect(fila.diferencial).toBeCloseTo(18.13, 2)
+  })
+
+  it('#1055: sin género en el perfil queda la ficha que eligió el creador (no se adivina)', async () => {
+    const sb = fakeSupabase({ profiles: { data: { genero: null } }, course_tees: { data: TEE }, historical_rounds: c => (c[0][0] === 'guardar' ? { data: 'h1' } : {}) })
+    await guardarTarjetaEnHistorial(sb as never, base())
+    const [, [fila]] = insercion(sb).cadena[0] as [string, [Record<string, unknown>]]
+    expect(fila.course_id).toBe('c1')
+    expect(sb.llamadas.some(l => l.tabla === 'courses' && l.cadena.some(([m, a]) => m === 'in' && a[0] === 'id'))).toBe(false)
+  })
+
   it('Timba: la tarjeta del retirado no lleva los golpes anotados desde su retiro (el motor tampoco los cuenta)', async () => {
     const sb = fakeSupabase({ course_tees: { data: TEE }, historical_rounds: c => (c[0][0] === 'guardar' ? { data: 'h1' } : {}) })
     const r = await guardarTarjetaEnHistorial(sb as never, { ...base(), retiradoDesde: 10 })
@@ -274,7 +305,7 @@ describe('guardarTarjetaEnHistorial', () => {
     await guardarTarjetaEnHistorial(sb as never, { ...base(), ratingsPorTee: cache })
     await guardarTarjetaEnHistorial(sb as never, { ...base(), jugador: { id: 'p2', tees: 'AZUL' }, ratingsPorTee: cache })
     expect(sb.llamadas.filter(l => l.tabla === 'course_tees')).toHaveLength(1)
-    expect(cache.has('azul')).toBe(true)
+    expect(cache.has('c1|azul')).toBe(true)
   })
 
   it('menos de 9 hoyos: sin diferencial aunque haya ratings', async () => {

@@ -6,7 +6,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
-import { courseGenderOf, genderVariantIds } from '@/golf/courses/gender-variant'
+import { courseGenderOf, fichaDelGenero, genderVariantIds, type CourseGender } from '@/golf/courses/gender-variant'
 
 type MinimalClient = Pick<SupabaseClient, 'from'>
 
@@ -136,4 +136,35 @@ export async function fichaVigenteParaGuardar(
   const mapa = await canchaCanonica(supabase, [courseId])
   const r = mapa?.get(courseId)
   return r && r.redirigida ? r.canonica : null
+}
+
+/**
+ * La ficha con que se mide la ronda de UN jugador (#1055). La ronda apunta a una sola ficha (la que eligió el creador
+ * con «Varones / Damas»), pero en un grupo mixto cada uno juega la de su género: WHS pide el rating y el SI del
+ * género de quien juega (`fichaDelGenero`). Solo se cambia a la hermana si tiene el tee que se jugó (por nombre
+ * exacto, sin distinguir mayúsculas): sin él sus ratings saldrían de la cancha y no del tee.
+ *
+ * Sin género, sin hermana, con una ficha redirigida o si una lectura falla (se reporta), devuelve `courseId` tal cual:
+ * nunca se adivina, y guardar sigue igual que antes.
+ */
+export async function fichaDelJugador(
+  supabase: MinimalClient,
+  courseId: string | null | undefined,
+  genero: CourseGender | null,
+  tee: string | null | undefined,
+): Promise<string | null> {
+  if (!courseId) return null
+  if (!genero) return courseId
+  const r = (await canchaCanonica(supabase, [courseId]))?.get(courseId)
+  if (!r || r.redirigida) return courseId
+  const ficha = fichaDelGenero(r.canonica, r.hermana, genero)
+  if (ficha.id === courseId || !tee) return ficha.id
+  const nombre = tee.trim().toLowerCase()
+  const { data, error } = await supabase.from('course_tees').select('nombre').eq('course_id', ficha.id)
+  if (error) {
+    await captureError(error, { context: 'courses.fichaDelJugador', level: 'warning', meta: { courseId, fichaId: ficha.id } })
+    return courseId
+  }
+  const tieneElTee = ((data ?? []) as Array<{ nombre: string | null }>).some((t) => (t.nombre ?? '').trim().toLowerCase() === nombre)
+  return tieneElTee ? ficha.id : courseId
 }

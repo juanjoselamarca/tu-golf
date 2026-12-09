@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { courseGenderOf, etiquetaDelTee, genderVariantKey, genderVariantIds, normalizeGender, type CourseVariantRow } from './gender-variant'
+import { courseGenderOf, etiquetaDelTee, fichaDelGenero, genderVariantKey, genderVariantIds, normalizeGender, type CourseVariantRow } from './gender-variant'
 
 describe('normalizeGender — token exacto, nunca primera letra', () => {
   it('acepta las formas del catálogo y del wizard', () => {
@@ -73,4 +73,30 @@ describe('etiquetaDelTee — LB-24: las dos cartas en una sola lista', () => {
   })
   it('nombre único → tal cual', () => expect(etiquetaDelTee(todos[1], todos)).toBe('azul'))
   it('sin género → tal cual', () => expect(etiquetaDelTee({ id: 'x', nombre: 'rojo' }, todos)).toBe('rojo'))
+})
+
+describe('fichaDelGenero — la ficha del género de quien juega (#1055)', () => {
+  const V = { id: 'v', nombre: 'C.G. Las Brisas De Santo Domingo - Sur - Norte (VARONES)' }
+  const D = { id: 'd', nombre: 'C.G. Las Brisas De Santo Domingo - Sur - Norte (DAMAS)' }
+
+  it('un varón en una ronda sobre la ficha DAMAS juega la VARONES, y una dama sobre la VARONES la DAMAS', () => {
+    expect(fichaDelGenero(D, V, 'M')).toBe(V)
+    expect(fichaDelGenero(V, D, 'F')).toBe(D)
+  })
+
+  it('con la ficha ya del género, la misma', () => {
+    expect(fichaDelGenero(V, D, 'M')).toBe(V)
+    expect(fichaDelGenero(D, V, 'F')).toBe(D)
+  })
+
+  it('sin género o sin hermana no se adivina: la ficha tal cual', () => {
+    expect(fichaDelGenero(D, V, null)).toBe(D)
+    expect(fichaDelGenero(D, null, 'M')).toBe(D)
+    expect(fichaDelGenero(D, undefined, 'M')).toBe(D)
+  })
+
+  it('una hermana que no es del género pedido no se toma', () => {
+    const otra = { id: 'x', nombre: 'Cancha sin marcador' }
+    expect(fichaDelGenero(D, otra, 'M')).toBe(D)
+  })
 })

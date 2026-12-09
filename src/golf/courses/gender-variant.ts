@@ -85,6 +85,20 @@ export function genderVariantIds(
 }
 
 /**
+ * FUENTE ÚNICA de «entre una ficha y su hermana de género, cuál juega este género». Es la misma cancha física con el
+ * rating (y el SI) de cada género, y WHS pide los del género de quien juega. La hermana solo si es de ese género y la
+ * ficha no; sin género conocido, sin hermana o con la ficha ya del género, la ficha tal cual: nunca se adivina.
+ */
+export function fichaDelGenero<T extends { nombre: string }>(
+  ficha: T,
+  hermana: T | null | undefined,
+  genero: CourseGender | null,
+): T {
+  if (!genero || !hermana || courseGenderOf(ficha.nombre) === genero) return ficha
+  return courseGenderOf(hermana.nombre) === genero ? hermana : ficha
+}
+
+/**
  * Nombre visible de un tee en una lista que mezcla las dos cartas (FedeGolf publica VARONES y DAMAS): si OTRO tee
  * de la lista se llama igual con otro género, se agrega «· Damas» / «· Varones» («rojo · Damas»). El género nunca
  * se pregunta: sale del tee que el organizador elige (LB-24).

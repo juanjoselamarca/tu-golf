@@ -30,6 +30,9 @@ import {
   type TarjetaHistorica,
 } from '@/golf/ronda-libre/tarjeta-historica'
 import { teeDelJugador } from '@/golf/ronda-libre/tee-del-jugador'
+import { normalizeGender } from '@/golf/courses/gender-variant'
+import { fichaDelJugador } from '@/lib/data/courses'
+import { leerGeneroDelPerfil } from '@/lib/data/perfil'
 import {
   equiposConGolpesEnPantalla, tarjetaPropiaParaElHistorial, type EquipoParaElHistorial, type RondaParaElHistorial,
 } from '@/golf/ronda-libre/tarjeta-propia-por-guardar'
@@ -120,7 +123,7 @@ export async function fetchRatingsDelTee(
   return { slope, cr, nineHole }
 }
 
-/** Cache de ratings por tee para una misma finalización (varios jugadores, mismo tee). */
+/** Cache de ratings por ficha y tee (`<courseId>|<tee>`) para una misma finalización (varios jugadores, mismo tee). */
 export type RatingsPorTee = Map<string, RatingsDelTee>
 
 export type ResultadoGuardarTarjeta =
@@ -211,6 +214,22 @@ async function ajusteWHSDeLaFila(
   }, { context: 'ronda-libre.tope-whs', meta: { rondaId: input.ronda.id } })
 }
 
+/**
+ * La ficha con que entra al historial la tarjeta de `userId`: la de su género (`fichaDelJugador`, con el género del
+ * perfil). Nunca lanza ni frena el guardado: si algo falla se reporta y queda la ficha de la ronda, como antes (#1055).
+ */
+async function fichaDeLaTarjeta(
+  supabase: SupabaseClient, ronda: RondaLibre, userId: string, tee: string,
+): Promise<string | null> {
+  try {
+    const genero = normalizeGender(await leerGeneroDelPerfil(supabase, userId))
+    return await fichaDelJugador(supabase, ronda.course_id, genero, tee)
+  } catch (e) {
+    void captureError(e, { context: 'historial.ficha-del-jugador', level: 'warning', meta: { rondaId: ronda.id } })
+    return ronda.course_id ?? null
+  }
+}
+
 async function guardarTarjeta(supabase: SupabaseClient, input: GuardarTarjetaInput): Promise<ResultadoGuardarTarjeta> {
   const { ronda, jugador } = input
   const roundHoles = ronda.holes ?? 18
@@ -230,13 +249,17 @@ async function guardarTarjeta(supabase: SupabaseClient, input: GuardarTarjetaInp
   if (tarjeta.holesPlayed === 0) return { status: 'sin_hoyos', tarjeta }
 
   const tee = teeDelJugador(jugador, ronda)
-  let ratings = input.ratingsPorTee.get(tee)
+  // La ficha de SU género (#1055): la ronda apunta a la que eligió el creador, y en un grupo mixto un varón no puede
+  // quedar medido con la carta DAMAS (ni una dama con la VARONES). De esa ficha salen los ratings, el par y el SI del tope.
+  const courseId = await fichaDeLaTarjeta(supabase, ronda, input.userId, tee)
+  const claveRatings = `${courseId ?? ''}|${tee}`
+  let ratings = input.ratingsPorTee.get(claveRatings)
   if (!ratings) {
-    ratings = await fetchRatingsDelTee(supabase, ronda.course_id, tee, input.hoyos)
-    input.ratingsPorTee.set(tee, ratings)
+    ratings = await fetchRatingsDelTee(supabase, courseId, tee, input.hoyos)
+    input.ratingsPorTee.set(claveRatings, ratings)
   }
   const filaBase = {
-    ronda, userId: input.userId, jugadorId: jugador.id, tarjeta, tee, ratings,
+    ronda: { ...ronda, course_id: courseId }, userId: input.userId, jugadorId: jugador.id, tarjeta, tee, ratings,
     matchResult: contexto.matchResult, teamName: contexto.teamName, estimados: contexto.estimados,
   }
   // WHS 3.1: el diferencial sale del gross AJUSTADO, calculado sobre la MISMA fila

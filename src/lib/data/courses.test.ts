@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { canchaCanonica, fichaVigenteParaGuardar } from './courses'
+import { canchaCanonica, fichaDelJugador, fichaVigenteParaGuardar } from './courses'
 
 const captureError = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock('@/lib/error-tracking', () => ({ captureError }))
@@ -79,5 +79,61 @@ describe('fichaVigenteParaGuardar (crear ronda / publicar torneo, LB-21)', () =>
     expect(await fichaVigenteParaGuardar(cliente() as never, null)).toBeNull()
     expect(await fichaVigenteParaGuardar(cliente() as never, 'c-archivada')).toBeNull()
     expect(await fichaVigenteParaGuardar(cliente({ falla: true }) as never, 'c-manual')).toBeNull()
+  })
+})
+
+describe('fichaDelJugador — cada uno con la ficha de su género (#1055)', () => {
+  /** El catálogo de arriba y los tees de cada ficha; `falla` hace fallar la lectura de tees. */
+  function conTees(tees: Record<string, string[]>, opts: { fallaTees?: boolean } = {}) {
+    const base = cliente()
+    return {
+      from: (tabla: string) => {
+        if (tabla !== 'course_tees') return base.from()
+        return {
+          select: () => ({
+            eq: (_col: string, courseId: string) => Promise.resolve(
+              opts.fallaTees
+                ? { data: null, error: { message: 'boom' } }
+                : { data: (tees[courseId] ?? []).map(nombre => ({ nombre })), error: null },
+            ),
+          }),
+        }
+      },
+    }
+  }
+  const TEES = { 'c-v': ['Azul', 'Blanco', 'Rojo'], 'c-d': ['Rojo'] }
+
+  it('un varón en una ronda sobre la ficha DAMAS se mide con la VARONES (el caso del issue)', async () => {
+    expect(await fichaDelJugador(conTees(TEES) as never, 'c-d', 'M', 'rojo')).toBe('c-v')
+  })
+
+  it('una dama en una ronda sobre la VARONES se mide con la DAMAS', async () => {
+    expect(await fichaDelJugador(conTees(TEES) as never, 'c-v', 'F', 'rojo')).toBe('c-d')
+  })
+
+  it('con la ficha ya de su género no consulta tees', async () => {
+    const sinTees = conTees({}, { fallaTees: true })
+    expect(await fichaDelJugador(sinTees as never, 'c-v', 'M', 'azul')).toBe('c-v')
+    expect(captureError).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'courses.fichaDelJugador' }))
+  })
+
+  it('si la hermana no tiene el tee que se jugó, sigue la ficha de la ronda (sus ratings saldrían de la cancha)', async () => {
+    expect(await fichaDelJugador(conTees(TEES) as never, 'c-v', 'F', 'azul')).toBe('c-v')
+  })
+
+  it('sin género, sin ficha o sin hermana: la de la ronda, sin adivinar', async () => {
+    const nada = { from: () => { throw new Error('no debía consultar') } }
+    expect(await fichaDelJugador(nada as never, 'c-d', null, 'rojo')).toBe('c-d')
+    expect(await fichaDelJugador(nada as never, null, 'M', 'rojo')).toBeNull()
+    expect(await fichaDelJugador(conTees(TEES) as never, 'c-libre', 'F', 'rojo')).toBe('c-libre')
+  })
+
+  it('una ficha redirigida no se toca acá (la ronda guarda la que jugó)', async () => {
+    expect(await fichaDelJugador(conTees(TEES) as never, 'c-manual', 'F', 'rojo')).toBe('c-manual')
+  })
+
+  it('si falla la lectura de tees, lo reporta y sigue con la ficha de la ronda', async () => {
+    expect(await fichaDelJugador(conTees(TEES, { fallaTees: true }) as never, 'c-d', 'M', 'rojo')).toBe('c-d')
+    expect(captureError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'courses.fichaDelJugador' }))
   })
 })
