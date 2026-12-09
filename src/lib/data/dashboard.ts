@@ -3,8 +3,8 @@
  * autenticado del request — NO service_role. Sin lógica de golf acá: solo trae
  * filas y las normaliza al shape de `@/lib/mi-golf/types`.
  *
- * Diseño para streaming: las queries están agrupadas por TAB (Competencia /
- * Identidad) para que cada sección streamee independiente.
+ * Diseño para streaming: las queries están agrupadas por pestaña para que cada
+ * sección streamee independiente.
  *
  * Los números de golf (vs par, mejor del mes, mejor score) salen de rondas
  * NORMALIZADAS (`normalizarFilasDeHistorial`, la misma fuente que /perfil/historial
@@ -19,7 +19,6 @@ import { captureError } from '@/lib/error-tracking'
 import { ownedOrMemberFilter } from '@/lib/data/tournaments/access'
 import {
   COLUMNAS_RONDA_NORMALIZABLE,
-  fetchRondasNormalizadas,
   leerCatalogoDeCanchas,
   normalizarFilasDeHistorial,
 } from '@/lib/data/historial'
@@ -75,7 +74,7 @@ export type CompetenciaData = {
 
 // Historial reciente de la pestaña Competencia: lo que normalizarRondas necesita, más
 // el vínculo exacto con la tarjeta en vivo (emparejarConHistorial) y los campos de
-// isIndexEligible (mismo `historico` que Identidad: sirve para calcularTendencia).
+// isIndexEligible (sirve para calcularTendencia).
 const HISTORICO_COMPETENCIA_COLS =
   `${COLUMNAS_RONDA_NORMALIZABLE}, diferencial, slope_rating, course_rating, excluded_from_handicap, ronda_libre_jugador_id:metadata->>ronda_libre_jugador_id`
 
@@ -190,43 +189,4 @@ export async function isNewUser(
       .eq('creador_id', userId),
   ])
   return (historicalCount ?? 0) === 0 && (rondasCount ?? 0) === 0
-}
-
-// ─────────────────────────── IDENTIDAD ───────────────────────────
-
-export type IdentidadData = {
-  /** `profiles.indice`, el índice oficial: el único que se muestra fuera de /perfil (`indiceVisible`). */
-  indice: number | null
-  totalRounds: number
-  taigerSessionCount: number
-  historico: HistoricalRound[]
-  /** TODAS las rondas normalizadas (mejor score igual que /perfil/stats); null si falló la lectura. */
-  rondasNormalizadas: RondaNormalizada[] | null
-}
-
-export async function loadIdentidadData(
-  supabase: SupabaseClient,
-  userId: string,
-): Promise<IdentidadData> {
-  const [
-    { data: profile },
-    { count: totalRounds },
-    { count: taigerSessionCount },
-    { data: historicoRaw },
-    rondasNormalizadas,
-  ] = await Promise.all([
-    supabase.from('profiles').select('indice').eq('id', userId).single(),
-    supabase.from('historical_rounds').select('*', { count: 'exact', head: true }).eq('user_id', userId).or(OR_EXCLUDE_FEDEGOLF),
-    supabase.from('taiger_sessions').select('*', { count: 'exact', head: true }).eq('user_id', userId),
-    supabase.from('historical_rounds').select(HISTORICO_SLIM_COLS).eq('user_id', userId).or(OR_EXCLUDE_FEDEGOLF).order('played_at', { ascending: false }).limit(50),
-    fetchRondasNormalizadas(supabase, userId),
-  ])
-
-  return {
-    indice: (profile?.indice as number | null) ?? null,
-    totalRounds: totalRounds ?? 0,
-    taigerSessionCount: taigerSessionCount ?? 0,
-    historico: mapHistoricoSlim(historicoRaw),
-    rondasNormalizadas,
-  }
 }

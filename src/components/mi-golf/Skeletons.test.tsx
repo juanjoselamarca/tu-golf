@@ -3,7 +3,7 @@ import { render } from '@testing-library/react'
 import { Bar } from './Shimmer'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { CompetenciaSkeleton } from './CompetenciaSkeleton'
-import { IdentidadSkeleton } from './IdentidadSkeleton'
+import { ResumenSkeleton } from './resumen/ResumenSkeleton'
 
 // Regresión del 09-nov-2026: los skeletons del dashboard (Mi Golf) tenían grises
 // claros escritos a mano (#f0f0ee, #e6e6e3, #ececec). En modo oscuro parpadeaban
@@ -31,7 +31,7 @@ describe('skeletons de Mi Golf · colores theme-aware', () => {
 
   it.each([
     ['CompetenciaSkeleton', CompetenciaSkeleton],
-    ['IdentidadSkeleton', IdentidadSkeleton],
+    ['ResumenSkeleton', ResumenSkeleton],
   ])('%s no trae ningún color escrito a mano (hex o rgb) en sus estilos en línea', (_nombre, Skeleton) => {
     const { container } = render(<Skeleton />)
     const conHex = estilosInline(container as HTMLElement).filter((s) => COLOR_LITERAL.test(s))
@@ -40,7 +40,6 @@ describe('skeletons de Mi Golf · colores theme-aware', () => {
 
   it.each([
     ['CompetenciaSkeleton', CompetenciaSkeleton],
-    ['IdentidadSkeleton', IdentidadSkeleton],
   ])('%s dibuja sus bordes con var(--border)', (_nombre, Skeleton) => {
     const { container } = render(<Skeleton />)
     const bordes = estilosInline(container as HTMLElement).filter((s) => /border/.test(s) && /solid/.test(s))
@@ -56,7 +55,7 @@ describe('skeletons · sin shimmer (DESIGN.md §13)', () => {
   it.each([
     ['Bar', () => <Bar width="50%" height={14} />],
     ['CompetenciaSkeleton', () => <CompetenciaSkeleton />],
-    ['IdentidadSkeleton', () => <IdentidadSkeleton />],
+    ['ResumenSkeleton', () => <ResumenSkeleton />],
     ['LoadingSkeleton', () => <LoadingSkeleton lines={3} />],
   ])('%s no anima ni pinta degradados', (_nombre, Comp) => {
     const { container } = render(<Comp />)
