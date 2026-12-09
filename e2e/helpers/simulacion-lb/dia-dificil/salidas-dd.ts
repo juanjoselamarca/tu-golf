@@ -83,7 +83,7 @@ async function finalizarMatch(p: Page, m: MatchDD, cont: { n: number }, fotoBase
 export type ResultadoSalida1 = { golpesUi: Record<number, { junior: number; senior: number }> }
 
 /** Salida 1: Tomás anota M1 (mixto) y M2 (Benja se retira tras el 3). */
-/** Corta la red, fotografía el círculo dorado + globo en claro y en oscuro (cambiando data-theme, sin recargar) y la vuelve. */
+/** Corta la red, fotografía el rótulo «Sin señal» + globo en claro y en oscuro (cambiando data-theme, sin recargar) y la vuelve. */
 async function fotosSinSenal(p: Page, ctx: BrowserContext, fotoBase: string) {
   const tema = await p.evaluate(() => document.documentElement.getAttribute('data-theme'))
   await ctx.setOffline(true)

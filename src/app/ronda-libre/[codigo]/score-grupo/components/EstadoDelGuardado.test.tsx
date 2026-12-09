@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { EstadoDelGuardado, detalleDelGuardado, envioDeTarjeta, vistaDeUnaTarjeta, vistaDelGuardado, type EnvioDeTarjeta, type MotorConEnvio } from './EstadoDelGuardado'
+import { ANCHO_DEL_ESTADO, EstadoDelGuardado, detalleDelGuardado, envioDeTarjeta, vistaDeUnaTarjeta, vistaDelGuardado, type EnvioDeTarjeta, type MotorConEnvio } from './EstadoDelGuardado'
 
 afterEach(cleanup)
 
@@ -120,10 +120,11 @@ describe('envioDeTarjeta: la traducción del motor', () => {
 })
 
 describe('EstadoDelGuardado', () => {
-  it('el hueco de 44 px está siempre, aunque no haya ícono (el encabezado no se corre)', () => {
+  it('el hueco está siempre, aunque no haya rótulo (el encabezado no se corre)', () => {
     const { container } = render(<EstadoDelGuardado tarjetas={[tarjeta()]} />)
     const hueco = container.firstElementChild as HTMLElement
-    expect(hueco.style.width).toBe('44px')
+    expect(hueco.style.width).toBe(ANCHO_DEL_ESTADO)
+    expect(hueco.style.height).toBe('44px')
     expect(screen.queryByTestId('estado-del-guardado')).toBeNull()
   })
 
@@ -133,6 +134,9 @@ describe('EstadoDelGuardado', () => {
     const b = screen.getByTestId('estado-del-guardado')
     expect(b.dataset.vista).toBe('guardado')
     expect(b.getAttribute('aria-label')).toBe('Guardado. Tus golpes ya están en el servidor.')
+    // En palabras a la vista, no un ícono de nube (simulación LB 9-dic).
+    expect(b.textContent).toBe('Guardado')
+    expect(b.querySelectorAll('svg')).toHaveLength(1)
     expect(parseInt(b.style.width, 10)).toBeGreaterThanOrEqual(44)
     expect(parseInt(b.style.height, 10)).toBeGreaterThanOrEqual(44)
   })
@@ -156,7 +160,8 @@ describe('EstadoDelGuardado', () => {
     expect(screen.getByRole('note').textContent).toBe(SENAL)
     expect(screen.getByTestId('estado-del-guardado').dataset.vista).toBe('sin_senal')
     // Círculo dorado sólido con la nube blanca (v26).
-    expect(screen.getByTestId('estado-del-guardado-circulo').style.background).toBe('var(--aviso-solido)')
+    expect(screen.getByTestId('estado-del-guardado').textContent).toBe('Sin señal')
+    expect(screen.getByTestId('estado-del-guardado-rotulo').style.border).toContain('var(--status-warn-fg)')
     fireEvent.click(screen.getByTestId('estado-del-guardado'))
     expect(screen.queryByRole('note')).toBeNull()
     // Sigue sin señal en el render siguiente: no se vuelve a abrir solo (no persigue al anotador hoyo a hoyo).
@@ -210,6 +215,7 @@ describe('EstadoDelGuardado', () => {
   it('«Enviando…» no lleva un punto de más', () => {
     render(<EstadoDelGuardado tarjetas={[tarjeta({ porEnviar: true })]} />)
     expect(screen.getByTestId('estado-del-guardado').getAttribute('aria-label')).toBe('Enviando… Tus golpes se están enviando.')
+    expect(screen.getByTestId('estado-del-guardado').textContent).toBe('Enviando…')
   })
 
   it('la explicación no atrapa toques y se cierra al tocar fuera', () => {
