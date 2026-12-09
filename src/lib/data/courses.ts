@@ -138,33 +138,65 @@ export async function fichaVigenteParaGuardar(
   return r && r.redirigida ? r.canonica : null
 }
 
+/** Columnas del tee que se verifica en la ficha del jugador: las que dan sus ratings de 18 y de cada nueve. */
+const COLUMNAS_TEE_VERIFICADO = 'nombre, rating, slope, front_course_rating, front_slope_rating, back_course_rating, back_slope_rating'
+
+/** El tee jugado tal como está en la ficha del jugador, con rating y slope publicados. */
+export interface TeeVerificado {
+  nombre: string
+  rating: number
+  slope: number
+  front_course_rating: number | null
+  front_slope_rating: number | null
+  back_course_rating: number | null
+  back_slope_rating: number | null
+}
+
+/** Ficha del género del jugador, distinta de la de la ronda, con el tee que jugó ya verificado. */
+export interface FichaDelJugador {
+  ficha: CanchaVigente
+  tee: TeeVerificado
+}
+
 /**
- * La ficha con que se mide la ronda de UN jugador (#1055). La ronda apunta a una sola ficha (la que eligió el creador
- * con «Varones / Damas»), pero en un grupo mixto cada uno juega la de su género: WHS pide el rating y el SI del
- * género de quien juega (`fichaDelGenero`). Solo se cambia a la hermana si tiene el tee que se jugó (por nombre
- * exacto, sin distinguir mayúsculas): sin él sus ratings saldrían de la cancha y no del tee.
+ * ¿Con qué ficha se mide la ronda de UN jugador, si no es la de la ronda? (#1055). La ronda apunta a una sola ficha
+ * (la que eligió el creador con «Varones / Damas»), pero en un grupo mixto cada uno juega la de su género: WHS pide el
+ * rating y el SI del género de quien juega (`fichaDelGenero`). Solo se cambia a la hermana si tiene el tee jugado
+ * —UNA fila con ese nombre exacto (sin distinguir mayúsculas ni espacios), con rating Y slope publicados—, y se
+ * devuelve esa fila: los ratings se leen de ella y no de una búsqueda por prefijo.
  *
- * Sin género, sin hermana, con una ficha redirigida o si una lectura falla (se reporta), devuelve `courseId` tal cual:
- * nunca se adivina, y guardar sigue igual que antes.
+ * null = se queda la ficha de la ronda: sin género, sin hermana, ya es la de su género, ficha redirigida, hermana sin
+ * ese tee (o con el tee sin ratings) o una lectura que falla (`canchaCanonica` y esta lo reportan). Nunca se adivina.
  */
 export async function fichaDelJugador(
   supabase: MinimalClient,
   courseId: string | null | undefined,
   genero: CourseGender | null,
   tee: string | null | undefined,
-): Promise<string | null> {
-  if (!courseId) return null
-  if (!genero) return courseId
+): Promise<FichaDelJugador | null> {
+  const nombreTee = (tee ?? '').trim().toLowerCase()
+  if (!courseId || !genero || !nombreTee) return null
   const r = (await canchaCanonica(supabase, [courseId]))?.get(courseId)
-  if (!r || r.redirigida) return courseId
+  if (!r || r.redirigida) return null
   const ficha = fichaDelGenero(r.canonica, r.hermana, genero)
-  if (ficha.id === courseId || !tee) return ficha.id
-  const nombre = tee.trim().toLowerCase()
-  const { data, error } = await supabase.from('course_tees').select('nombre').eq('course_id', ficha.id)
+  if (ficha.id === courseId) return null
+  const { data, error } = await supabase.from('course_tees').select(COLUMNAS_TEE_VERIFICADO).eq('course_id', ficha.id)
   if (error) {
     await captureError(error, { context: 'courses.fichaDelJugador', level: 'warning', meta: { courseId, fichaId: ficha.id } })
-    return courseId
+    return null
   }
-  const tieneElTee = ((data ?? []) as Array<{ nombre: string | null }>).some((t) => (t.nombre ?? '').trim().toLowerCase() === nombre)
-  return tieneElTee ? ficha.id : courseId
+  const delNombre = ((data ?? []) as unknown as Array<Partial<TeeVerificado> & { nombre: string | null }>)
+    .filter((t) => (t.nombre ?? '').trim().toLowerCase() === nombreTee)
+  // Dos filas con el mismo nombre en una ficha: no se sabe cuál es, no se elige.
+  if (delNombre.length !== 1) return null
+  const t = delNombre[0]
+  if (t.rating == null || t.slope == null) return null
+  return {
+    ficha,
+    tee: {
+      nombre: t.nombre as string, rating: Number(t.rating), slope: Number(t.slope),
+      front_course_rating: t.front_course_rating ?? null, front_slope_rating: t.front_slope_rating ?? null,
+      back_course_rating: t.back_course_rating ?? null, back_slope_rating: t.back_slope_rating ?? null,
+    },
+  }
 }

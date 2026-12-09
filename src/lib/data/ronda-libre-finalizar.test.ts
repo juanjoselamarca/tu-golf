@@ -187,27 +187,59 @@ describe('guardarTarjetaEnHistorial', () => {
     expect(ins.cadena.map(c => c[0])).toEqual(['guardar'])
   })
 
-  it('#1055: un varón en una ronda sobre la ficha DAMAS entra al historial con la VARONES y sus ratings', async () => {
-    // Las Brisas Sur-Norte: el creador eligió «Damas» para el grupo mixto. El rojo de cada carta con ratings distintos,
-    // para que el diferencial delate de qué ficha salió.
+  describe('#1055: la tarjeta se mide con la ficha del género de quien la juega', () => {
+    // Las Brisas Sur-Norte: el creador eligió «Damas» para el grupo mixto. El rojo de cada carta con ratings distintos y
+    // el hoyo 2 par 5 en la DAMAS y par 4 en la VARONES, para que la fila delate de qué ficha salió cada cosa.
     const fichas = [
       { id: 'c-d', nombre: 'C.G. Las Brisas De Santo Domingo - Sur - Norte (DAMAS)', par_total: 72, fuente: 'fedegolf', fedegolf_club_id: 7, activa: true, canonical_course_id: null },
       { id: 'c-v', nombre: 'C.G. Las Brisas De Santo Domingo - Sur - Norte (VARONES)', par_total: 72, fuente: 'fedegolf', fedegolf_club_id: 7, activa: true, canonical_course_id: null },
     ]
     const rojo: Record<string, typeof TEE> = { 'c-d': { ...TEE, rating: 74.9, slope: 134 }, 'c-v': { ...TEE, rating: 70.1, slope: 124 } }
+    const PAR_V: Record<number, number> = { ...PAR, 2: 4 }
+    const PAR_D: Record<number, number> = { ...PAR, 2: 5 }
     const fichaDe = (c: Cadena) => c.find(([m, a]) => m === 'eq' && a[0] === 'course_id')?.[1][1] as string
-    const sb = fakeSupabase({
+    const hoyosDe = (par: Record<number, number>) => Object.entries(par).map(([n, p]) => ({ numero: Number(n), par: p, stroke_index: Number(n), recorrido: null }))
+    const sbDe = (extra: Record<string, Respuesta | ((c: Cadena) => Respuesta)> = {}) => fakeSupabase({
       profiles: { data: { genero: 'M' } },
       courses: c => (c.some(([m]) => m === 'single') ? { data: null } : { data: fichas }),
-      course_tees: c => (c.some(([m]) => m === 'single') ? { data: rojo[fichaDe(c)] } : { data: [{ nombre: 'rojo' }] }),
+      // Con `single` es la lectura por prefijo de la ficha de la ronda; sin él, la verificación del tee en la hermana.
+      course_tees: c => (c.some(([m]) => m === 'single') ? { data: rojo[fichaDe(c)] } : { data: [{ nombre: 'rojo', ...rojo[fichaDe(c)] }] }),
+      course_holes: c => ({ data: hoyosDe(fichaDe(c) === 'c-v' ? PAR_V : PAR_D) }),
       historical_rounds: c => (c[0][0] === 'guardar' ? { data: 'h1' } : {}),
+      ...extra,
     })
-    const r = await guardarTarjetaEnHistorial(sb as never, { ...base(), ronda: { ...ronda, course_id: 'c-d', tees: 'rojo' } })
-    expect(r.status).toBe('insertada')
-    const [, [fila]] = insercion(sb).cadena[0] as [string, [Record<string, unknown>]]
-    expect(fila).toMatchObject({ course_id: 'c-v', tee_color: 'rojo', course_rating: 70.1, slope_rating: 124 })
-    // (90 − 70.1) × 113 / 124
-    expect(fila.diferencial).toBeCloseTo(18.13, 2)
+    const rondaDamas = { ...ronda, course_id: 'c-d', tees: 'rojo' }
+
+    it('un varón entra con la VARONES: course_id, ratings de su rojo exacto y par por hoyo de su carta', async () => {
+      const sb = sbDe()
+      const r = await guardarTarjetaEnHistorial(sb as never, { ...base(), ronda: rondaDamas, parMap: PAR_D })
+      expect(r.status).toBe('insertada')
+      const [, [fila]] = insercion(sb).cadena[0] as [string, [Record<string, unknown>]]
+      expect(fila).toMatchObject({ course_id: 'c-v', course_name: 'Los Leones', tee_color: 'rojo', course_rating: 70.1, slope_rating: 124 })
+      // P1-2: el par de la fila es el de la VARONES (hoyo 2 par 4), no el del scorer sobre la DAMAS (par 5).
+      expect((fila.par_per_hole as Record<string, number>)['2']).toBe(4)
+      // P2-3: el rating sale de la fila verificada, sin la lectura por prefijo.
+      expect(sb.llamadas.some(l => l.tabla === 'course_tees' && l.cadena.some(([m]) => m === 'ilike'))).toBe(false)
+      // (90 − 70.1) × 113 / 124
+      expect(fila.diferencial).toBeCloseTo(18.13, 2)
+    })
+
+    it('con el nombre de la ronda con marcador de género, la fila lleva el de su ficha', async () => {
+      const sb = sbDe()
+      await guardarTarjetaEnHistorial(sb as never, { ...base(), ronda: { ...rondaDamas, course_name: fichas[0].nombre }, parMap: PAR_D })
+      const [, [fila]] = insercion(sb).cadena[0] as [string, [Record<string, unknown>]]
+      expect(fila.course_name).toBe(fichas[1].nombre)
+    })
+
+    it('P2-2: una tarjeta de grupo de torneo NO cambia de ficha (la resuelve el torneo, como el board)', async () => {
+      const sb = sbDe({ tournament_groups: { data: [{ tournament_id: 't1', tournaments: { afecta_estadisticas: true } }] } })
+      const r = await guardarTarjetaEnHistorial(sb as never, { ...base(), ronda: rondaDamas, parMap: PAR_D })
+      expect(r.status).toBe('insertada')
+      const [, [fila]] = insercion(sb).cadena[0] as [string, [Record<string, unknown>]]
+      expect(fila).toMatchObject({ course_id: 'c-d', course_rating: 74.9, slope_rating: 134 })
+      expect((fila.par_per_hole as Record<string, number>)['2']).toBe(5)
+      expect(sb.llamadas.some(l => l.tabla === 'profiles' && l.cadena.some(([m, a]) => m === 'select' && String(a[0]).includes('genero')))).toBe(false)
+    })
   })
 
   it('#1055: sin género en el perfil queda la ficha que eligió el creador (no se adivina)', async () => {

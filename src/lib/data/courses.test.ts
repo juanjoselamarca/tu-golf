@@ -83,8 +83,9 @@ describe('fichaVigenteParaGuardar (crear ronda / publicar torneo, LB-21)', () =>
 })
 
 describe('fichaDelJugador — cada uno con la ficha de su género (#1055)', () => {
-  /** El catálogo de arriba y los tees de cada ficha; `falla` hace fallar la lectura de tees. */
-  function conTees(tees: Record<string, string[]>, opts: { fallaTees?: boolean } = {}) {
+  type Tee = { nombre: string; rating: number | null; slope: number | null; front_course_rating?: number | null }
+  /** El catálogo de arriba y los tees de cada ficha; `fallaTees` hace fallar la lectura de tees. */
+  function conTees(tees: Record<string, Tee[]>, opts: { fallaTees?: boolean } = {}) {
     const base = cliente()
     return {
       from: (tabla: string) => {
@@ -92,48 +93,60 @@ describe('fichaDelJugador — cada uno con la ficha de su género (#1055)', () =
         return {
           select: () => ({
             eq: (_col: string, courseId: string) => Promise.resolve(
-              opts.fallaTees
-                ? { data: null, error: { message: 'boom' } }
-                : { data: (tees[courseId] ?? []).map(nombre => ({ nombre })), error: null },
+              opts.fallaTees ? { data: null, error: { message: 'boom' } } : { data: tees[courseId] ?? [], error: null },
             ),
           }),
         }
       },
     }
   }
-  const TEES = { 'c-v': ['Azul', 'Blanco', 'Rojo'], 'c-d': ['Rojo'] }
+  const rojo = (rating: number | null, slope: number | null): Tee => ({ nombre: 'Rojo', rating, slope, front_course_rating: 36.1 })
+  const TEES = { 'c-v': [{ nombre: 'Azul', rating: 72.1, slope: 131 }, rojo(70.1, 124)], 'c-d': [rojo(74.9, 134)] }
 
-  it('un varón en una ronda sobre la ficha DAMAS se mide con la VARONES (el caso del issue)', async () => {
-    expect(await fichaDelJugador(conTees(TEES) as never, 'c-d', 'M', 'rojo')).toBe('c-v')
+  it('un varón en una ronda sobre la ficha DAMAS se mide con la VARONES y su rojo exacto (el caso del issue)', async () => {
+    const r = await fichaDelJugador(conTees(TEES) as never, 'c-d', 'M', 'rojo')
+    expect(r?.ficha.id).toBe('c-v')
+    expect(r?.tee).toMatchObject({ nombre: 'Rojo', rating: 70.1, slope: 124, front_course_rating: 36.1, back_course_rating: null })
   })
 
   it('una dama en una ronda sobre la VARONES se mide con la DAMAS', async () => {
-    expect(await fichaDelJugador(conTees(TEES) as never, 'c-v', 'F', 'rojo')).toBe('c-d')
+    expect((await fichaDelJugador(conTees(TEES) as never, 'c-v', 'F', ' ROJO '))?.ficha.id).toBe('c-d')
   })
 
-  it('con la ficha ya de su género no consulta tees', async () => {
-    const sinTees = conTees({}, { fallaTees: true })
-    expect(await fichaDelJugador(sinTees as never, 'c-v', 'M', 'azul')).toBe('c-v')
+  it('con la ficha ya de su género: null (se queda la de la ronda) sin consultar tees', async () => {
+    expect(await fichaDelJugador(conTees({}, { fallaTees: true }) as never, 'c-v', 'M', 'azul')).toBeNull()
     expect(captureError).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'courses.fichaDelJugador' }))
   })
 
-  it('si la hermana no tiene el tee que se jugó, sigue la ficha de la ronda (sus ratings saldrían de la cancha)', async () => {
-    expect(await fichaDelJugador(conTees(TEES) as never, 'c-v', 'F', 'azul')).toBe('c-v')
+  it('si la hermana no tiene el tee jugado (ni uno que solo empiece igual), se queda la de la ronda', async () => {
+    expect(await fichaDelJugador(conTees(TEES) as never, 'c-v', 'F', 'azul')).toBeNull()
+    const soloPrefijo = { ...TEES, 'c-d': [{ nombre: 'Rojo Damas', rating: 74.9, slope: 134 }] }
+    expect(await fichaDelJugador(conTees(soloPrefijo) as never, 'c-v', 'F', 'rojo')).toBeNull()
   })
 
-  it('sin género, sin ficha o sin hermana: la de la ronda, sin adivinar', async () => {
+  it('P1-1: si el tee de la hermana no publica rating o slope, se queda la de la ronda (no cae a los de la cancha)', async () => {
+    expect(await fichaDelJugador(conTees({ ...TEES, 'c-v': [rojo(null, 124)] }) as never, 'c-d', 'M', 'rojo')).toBeNull()
+    expect(await fichaDelJugador(conTees({ ...TEES, 'c-v': [rojo(70.1, null)] }) as never, 'c-d', 'M', 'rojo')).toBeNull()
+  })
+
+  it('dos filas con el mismo nombre en la hermana: no se elige ninguna', async () => {
+    expect(await fichaDelJugador(conTees({ ...TEES, 'c-v': [rojo(70.1, 124), rojo(71, 125)] }) as never, 'c-d', 'M', 'rojo')).toBeNull()
+  })
+
+  it('sin género, sin tee, sin ficha o sin hermana: null, sin adivinar', async () => {
     const nada = { from: () => { throw new Error('no debía consultar') } }
-    expect(await fichaDelJugador(nada as never, 'c-d', null, 'rojo')).toBe('c-d')
+    expect(await fichaDelJugador(nada as never, 'c-d', null, 'rojo')).toBeNull()
+    expect(await fichaDelJugador(nada as never, 'c-d', 'M', '')).toBeNull()
     expect(await fichaDelJugador(nada as never, null, 'M', 'rojo')).toBeNull()
-    expect(await fichaDelJugador(conTees(TEES) as never, 'c-libre', 'F', 'rojo')).toBe('c-libre')
+    expect(await fichaDelJugador(conTees(TEES) as never, 'c-libre', 'F', 'rojo')).toBeNull()
   })
 
   it('una ficha redirigida no se toca acá (la ronda guarda la que jugó)', async () => {
-    expect(await fichaDelJugador(conTees(TEES) as never, 'c-manual', 'F', 'rojo')).toBe('c-manual')
+    expect(await fichaDelJugador(conTees(TEES) as never, 'c-manual', 'F', 'rojo')).toBeNull()
   })
 
-  it('si falla la lectura de tees, lo reporta y sigue con la ficha de la ronda', async () => {
-    expect(await fichaDelJugador(conTees(TEES, { fallaTees: true }) as never, 'c-d', 'M', 'rojo')).toBe('c-d')
+  it('si falla la lectura de tees, lo reporta y se queda la de la ronda', async () => {
+    expect(await fichaDelJugador(conTees(TEES, { fallaTees: true }) as never, 'c-d', 'M', 'rojo')).toBeNull()
     expect(captureError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'courses.fichaDelJugador' }))
   })
 })
