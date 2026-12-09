@@ -16,6 +16,12 @@ describe('formatDate', () => {
     expect(formatDate('2026-12-10', 'dia-semana')).toBe('jueves 10 dic')
   })
 
+  it('semana-dia, mes y mes-anio: filas y cabeceras de la lista de rondas', () => {
+    expect(formatDate('2026-12-06', 'semana-dia')).toBe('domingo 6')
+    expect(formatDate('2026-12-06', 'mes')).toBe('diciembre')
+    expect(formatDate('2025-01-31', 'mes-anio')).toBe('enero 2025')
+  })
+
   it('formato short: "15 mar 2026"', () => {
     expect(formatDate(FECHA)).toBe('15 mar 2026')
     expect(formatDate(FECHA, 'short')).toBe('15 mar 2026')

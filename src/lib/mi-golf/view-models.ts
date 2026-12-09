@@ -28,9 +28,14 @@ import { clubOficial, monogramaDelClub, type ClubOficial } from '@/golf/courses/
 import { elegirEnJuego, type CandidatoEnJuego } from '@/golf/ronda-libre/en-juego'
 import { etiquetaDeDias } from '@/golf/torneo/etiqueta-de-dias'
 import type { EstadoDelTorneo } from '@/golf/tournament-live-status'
-import { inscritoAprobado } from '@/golf/tournament-status'
+import { badgeDelTorneo, inscritoAprobado } from '@/golf/tournament-status'
+
 import { estadoFedegolf, indiceFedegolfVigente, textoActualizado, type EstadoFedegolf } from '@/lib/fedegolf/estado-vinculo'
 import { enrichPlaying, enrichOrganizing, buildFinalizados, proximoTorneo } from './dashboard-derive'
+import { formatDate } from '@/lib/format'
+import { hoyEnChile } from '@/lib/fecha-chile'
+import { capitalizeFirst } from '@/lib/draft/field-labels'
+
 
 /** Un bloque de la vista: su modelo, o error (el dato del que depende no se pudo leer). */
 export type BloqueVM<T> = ({ estado: 'ok' } & T) | { estado: 'error' }
@@ -379,6 +384,8 @@ export interface TorneoQueJuegoVM extends TorneoVM {
   miInscripcion: string | null
   /** «Hoy» / «Mañana» / «En N días» (`etiquetaDeDias`); null si no hay fecha o ya empezó. */
   etiquetaDias: string | null
+  /** Label del jugador (`badgeDelTorneo`, audiencia 'player'): «Por jugar», «En vivo»… */
+  etiqueta: string
 }
 
 export interface TorneoQueOrganizoVM extends TorneoVM {
@@ -405,6 +412,7 @@ function torneosQueJuegoVM(juego: TorneoQueJuego[], ahora: Date): TorneoQueJuego
       ...torneoVM(t, t.estado),
       miInscripcion: t.miInscripcion,
       etiquetaDias: t.date_start ? etiquetaDeDias(t.diasRestantes) : null,
+      etiqueta: badgeDelTorneo(t, ahora, 'player').label,
     }))
 }
 
@@ -412,7 +420,10 @@ function proximoTorneoVM(datos: DatosMiGolf, ahora: Date): ProximoTorneoVM {
   if (!datos.torneosQueJuego.ok) return ERROR
   const p = proximoTorneo(enrichPlaying(aprobados(datos.torneosQueJuego.data), ahora.getTime()))
   if (!p) return { estado: 'ninguno' }
-  return { estado: 'ok', ...torneoVM(p, p.estado), miInscripcion: p.miInscripcion, etiquetaDias: p.date_start ? etiquetaDeDias(p.diasRestantes) : null }
+  return {
+    estado: 'ok', ...torneoVM(p, p.estado), miInscripcion: p.miInscripcion,
+    etiquetaDias: p.date_start ? etiquetaDeDias(p.diasRestantes) : null, etiqueta: badgeDelTorneo(p, ahora, 'player').label,
+  }
 }
 
 export interface TorneosVM {
@@ -454,7 +465,7 @@ export interface FilaRondaVM {
 export interface MesDeRondasVM {
   /** "2026-12". */
   mes: string
-  /** "Diciembre 2026". */
+  /** «Diciembre» (año en curso en Chile) o «Diciembre 2025» (otro año): `rotuloDelMes`. */
   rotulo: string
   rondas: FilaRondaVM[]
 }
@@ -482,11 +493,17 @@ export interface RondasVM {
 
 const pasaFiltro = (r: RondaMiGolf, f: FiltroDeRondas) => f === 'todas' || r.bucket === Number(f)
 
-function mesesDeRondas(rondas: RondaMiGolf[]): MesDeRondasVM[] {
+/** Cabecera de un mes de la lista: sin año si es el año en curso (en Chile); con año si no. */
+export function rotuloDelMes(mes: string, ahora: Date): string {
+  const delAnioEnCurso = mes.slice(0, 4) === hoyEnChile(ahora).slice(0, 4)
+  return capitalizeFirst(formatDate(`${mes}-01`, delAnioEnCurso ? 'mes' : 'mes-anio'))
+}
+
+function mesesDeRondas(rondas: RondaMiGolf[], ahora: Date): MesDeRondasVM[] {
   const porId = new Map(rondas.map((r) => [r.id, r]))
   return historialStatsDeRondas(rondas).roundsByMonth.map((m) => ({
     mes: m.month,
-    rotulo: m.label,
+    rotulo: rotuloDelMes(m.month, ahora),
     rondas: m.rounds.flatMap((h) => {
       const r = porId.get(h.id)
       return r ? [{ id: r.id, club: clubVM(r.course_name, r.clubIdFedegolf), fecha: r.played_at, hoyos: r.bucket, gross: r.total_gross, vsPar: r.fueraDePromedios == null ? r.vsPar : null }] : []
@@ -500,7 +517,7 @@ export function armarRondasVM(datos: DatosMiGolf, ahora: Date): RondasVM {
   const rondas = datos.rondas.data.normalizadas
   const agregados = agregarRondas(rondas)
   const porFiltro = Object.fromEntries(
-    FILTROS_DE_RONDAS.map((f) => [f, mesesDeRondas(rondas.filter((r) => pasaFiltro(r, f)))]),
+    FILTROS_DE_RONDAS.map((f) => [f, mesesDeRondas(rondas.filter((r) => pasaFiltro(r, f)), ahora)]),
   ) as Record<FiltroDeRondas, MesDeRondasVM[]>
   const porId = new Map(rondas.map((r) => [r.id, r]))
   const recordVM = (b: (typeof agregados)['bestRound18']): RecordVM | null =>
