@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { createInitialConfig } from '@/lib/draft/initial-config'
 import {
+  avisoTrasCrear,
   configJuntoAlPrimero,
   nombreDelEvento,
   parametrosDelEvento,
@@ -77,5 +78,19 @@ describe('configJuntoAlPrimero', () => {
     const p = configJuntoAlPrimero({ ...RYDER, course_id: null, date_start: null, hole_count: 18 }, config)
     expect(p.date_start).toBeUndefined()
     expect(p.rounds?.[0]).toMatchObject({ course_id: 'c-otra', date: '2026-12-11', hole_count: 18 })
+  })
+})
+
+describe('avisoTrasCrear', () => {
+  it('primero: dice que va 1 de 2 y que sigue el segundo', () => {
+    expect(avisoTrasCrear({ paso: 'primero', nombre: 'LB Open' }).titulo).toBe('Torneo 1 de 2 creado')
+  })
+  it('segundo unido: el evento quedó armado; sin unir, solo «Torneo creado» (el panel ofrece la unión)', () => {
+    const ev: EventoNuevo = { paso: 'segundo', nombre: 'LB Open', primero: RYDER }
+    expect(avisoTrasCrear(ev, true).titulo).toBe('«LB Open» quedó armado')
+    expect(avisoTrasCrear(ev, false).titulo).toBe('Torneo creado')
+  })
+  it('torneo suelto: «Torneo creado»', () => {
+    expect(avisoTrasCrear(null)).toEqual({ titulo: 'Torneo creado' })
   })
 })

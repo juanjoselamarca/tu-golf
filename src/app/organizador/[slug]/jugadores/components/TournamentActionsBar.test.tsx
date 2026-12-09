@@ -115,3 +115,19 @@ describe('TournamentActionsBar · Cerrar y Reabrir legibles en los dos temas', (
     }
   })
 })
+
+describe('TournamentActionsBar · torneo de un evento', () => {
+  it('con inscripciones abiertas, la acción es «Agregar jugador» (inscribe el comité), no «Compartir link»', () => {
+    const onAgregarJugador = vi.fn()
+    render(<TournamentActionsBar {...props} onAgregarJugador={onAgregarJugador} />)
+    expect(screen.queryByRole('button', { name: 'Compartir link' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar jugador' }))
+    expect(onAgregarJugador).toHaveBeenCalled()
+  })
+
+  it('en borrador sigue «Abrir inscripciones»', () => {
+    render(<TournamentActionsBar {...props} tournamentStatus="draft" onAgregarJugador={vi.fn()} />)
+    expect(screen.getByRole('button', { name: 'Abrir inscripciones' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Agregar jugador' })).toBeNull()
+  })
+})

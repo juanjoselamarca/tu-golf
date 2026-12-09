@@ -8,16 +8,21 @@ interface Props {
   etiqueta: 'Equipo' | 'Categoría'
   /** Color del punto de cada opción (el del lado en una copa); null = sin punto. */
   colorDe?: (id: string) => string | null
+  /** Se tocó «Agregar» sin elegir (en la copa no viene ninguno marcado): el selector lo pide. */
+  pidiendo?: boolean
 }
+
+/** Ancla para llevar el selector a la vista cuando falta elegir. */
+export const ID_SELECTOR_DE_EQUIPO_DEL_ALTA = 'selector-equipo-del-alta'
 
 /**
  * A qué equipo (o categoría) entra el jugador que se agrega. Antes no había cómo elegirlo y todo alta caía en la
  * primera categoría: en el Ryder, cada invitado quedaba Junior. Con una sola categoría no hay nada que elegir.
  */
-export function SelectorDeEquipoDelAlta({ categorias, elegida, onElegir, etiqueta, colorDe }: Props) {
+export function SelectorDeEquipoDelAlta({ categorias, elegida, onElegir, etiqueta, colorDe, pidiendo = false }: Props) {
   if (categorias.length < 2) return null
   return (
-    <div style={{ marginTop: 16 }}>
+    <div id={ID_SELECTOR_DE_EQUIPO_DEL_ALTA} style={{ marginTop: 16 }}>
       <div id="equipo-del-alta" style={{ fontSize: 15, color: 'var(--text-2)', fontWeight: 500, marginBottom: 8 }}>{etiqueta}</div>
       <div role="radiogroup" aria-labelledby="equipo-del-alta" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {categorias.map((c) => {
@@ -45,6 +50,11 @@ export function SelectorDeEquipoDelAlta({ categorias, elegida, onElegir, etiquet
           )
         })}
       </div>
+      {pidiendo && (
+        <p role="alert" style={{ fontSize: 15, color: 'var(--error-fg)', margin: '8px 0 0', fontWeight: 500 }}>
+          Elige {etiqueta === 'Equipo' ? 'el equipo' : 'la categoría'} antes de agregarlo.
+        </p>
+      )}
     </div>
   )
 }

@@ -44,15 +44,35 @@ describe('StartModal: Evento de dos formatos', () => {
     expect(h.onSalirDelEvento).toHaveBeenCalled()
   })
 
-  it('en el segundo: lo primero es «Misma cancha y fecha que el primero»; desde cero sigue disponible', () => {
+  it('en el segundo: lo primero es «Misma cancha y fecha que el primero»; en blanco sigue disponible', () => {
     const evento: EventoNuevo = { paso: 'segundo', nombre: 'LB Open 2026', primero: PRIMERO }
     const h = renderModal({ evento })
     expect(screen.getByText('Torneo 2 de 2')).toBeTruthy()
     fireEvent.click(screen.getByTestId('nuevo-evento-copiar-primero'))
     expect(h.onEmpezarJuntoAlPrimero).toHaveBeenCalled()
     expect(screen.getByTestId('nuevo-evento-copiar-primero').textContent).toBe('Misma cancha y fecha que el primero')
-    fireEvent.click(screen.getByText('+ Empezar desde cero'))
+    fireEvent.click(screen.getByText('Empezar en blanco'))
     expect(h.onStartFromScratch).toHaveBeenCalled()
+  })
+
+  it('dentro del evento no ofrece plantillas ni duplicar torneos viejos (confundían el segundo torneo)', () => {
+    for (const evento of [{ paso: 'primero', nombre: 'LB Open 2026' }, { paso: 'segundo', nombre: 'LB Open 2026', primero: PRIMERO }] as EventoNuevo[]) {
+      const { unmount } = render(<StartModal recentTournaments={[{ id: 't1', name: 'Viejo', format: 'stroke_play', date_start: '2026-11-01' } as never]}
+        existingDrafts={[]} creating={false} errorMsg={null} evento={evento}
+        onStartFromScratch={vi.fn()} onStartFromTemplate={vi.fn()} onDuplicateFromTournament={vi.fn()} onResumeDraft={vi.fn()} onEmpezarJuntoAlPrimero={vi.fn()} />)
+      expect(screen.queryByText('Empezar con plantilla')).toBeNull()
+      expect(screen.queryByText('Duplicar desde un torneo previo')).toBeNull()
+      unmount()
+    }
+  })
+
+  it('sin evento siguen las plantillas y duplicar', () => {
+    render(<StartModal recentTournaments={[{ id: 't1', name: 'Viejo', format: 'stroke_play', date_start: '2026-11-01' } as never]}
+      existingDrafts={[]} creating={false} errorMsg={null}
+      onStartFromScratch={vi.fn()} onStartFromTemplate={vi.fn()} onDuplicateFromTournament={vi.fn()} onResumeDraft={vi.fn()} />)
+    expect(screen.getByText('Empezar con plantilla')).toBeTruthy()
+    expect(screen.getByText('Duplicar desde un torneo previo')).toBeTruthy()
+    expect(screen.getByText('+ Empezar desde cero')).toBeTruthy()
   })
 })
 
@@ -66,7 +86,7 @@ describe('StartModal: segundo torneo', () => {
     const evento: EventoNuevo = { paso: 'segundo', nombre: 'LB Open 2026', primero: PRIMERO }
     const { rerender } = render(<StartModal recentTournaments={[]} existingDrafts={[]} creating={false} errorMsg={null} evento={evento}
       onStartFromScratch={vi.fn()} onStartFromTemplate={vi.fn()} onDuplicateFromTournament={vi.fn()} onResumeDraft={vi.fn()} onEmpezarJuntoAlPrimero={vi.fn()} />)
-    fireEvent.click(screen.getByText('+ Empezar desde cero'))
+    fireEvent.click(screen.getByText('Empezar en blanco'))
     rerender(<StartModal recentTournaments={[]} existingDrafts={[]} creating errorMsg={null} evento={evento}
       onStartFromScratch={vi.fn()} onStartFromTemplate={vi.fn()} onDuplicateFromTournament={vi.fn()} onResumeDraft={vi.fn()} onEmpezarJuntoAlPrimero={vi.fn()} />)
     expect(screen.getByTestId('nuevo-evento-copiar-primero').textContent).toBe('Misma cancha y fecha que el primero')

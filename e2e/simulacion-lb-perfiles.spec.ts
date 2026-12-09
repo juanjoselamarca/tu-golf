@@ -60,8 +60,11 @@ test('LB Open: creación oficial (Evento de dos formatos) como no experto', asyn
       { nombre: 'SIM LB PRUEBA Padre-Hijo', formato: 'Scramble', copa: false, hoyos: 'Hoyos 10-18', f: 'c2' },
     ] as const) {
       const ok = await paso(b, p, rol, `${t.f}-crear-${t.formato}`, async () => {
+        // El segundo arranca con «Misma cancha y fecha que el primero» (lo primero que ve un novato); el primero, desde cero.
+        const junto = p.getByTestId('nuevo-evento-copiar-primero')
         const desdeCero = p.getByRole('button', { name: /Empezar desde cero/i })
-        if (await desdeCero.isVisible().catch(() => false)) { await foto(p, `${t.f}0-arranque`); await desdeCero.click() }
+        if (await junto.isVisible().catch(() => false)) { await foto(p, `${t.f}0-arranque`); await junto.click() }
+        else if (await desdeCero.isVisible().catch(() => false)) { await foto(p, `${t.f}0-arranque`); await desdeCero.click() }
         await p.getByRole('heading', { name: /^Qué torneo$/i }).waitFor({ timeout: 20_000 })
         await foto(p, `${t.f}1-editor-recien-abierto`)
         const main = p.getByRole('main')

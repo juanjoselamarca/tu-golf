@@ -169,6 +169,8 @@ export function InscribirPlayerForm({
     setBatchAdding(true)
     try {
       const added = await onInscribirBatch(parsedBatch)
+      // No entró ninguno (falta elegir el equipo, o fallaron todos y ya se avisó): la lista queda escrita para reintentar.
+      if (added === 0) return
       setBatchResult({ added, total: parsedBatch.length })
       setBatchText('')
       setBatchConfirm(false)
@@ -239,7 +241,8 @@ export function InscribirPlayerForm({
                 {selectedProfile.name}{selectedProfile.indice != null ? ` — Índice ${formatearIndice(Number(selectedProfile.indice))}` : ''}
               </div>
             )}
-            {showResults && results.length > 0 && !selectedProfile && (
+            {/* Mientras busca, la lista vieja no se toca: era de otra búsqueda (revisión #1052). */}
+            {showResults && results.length > 0 && !selectedProfile && !searching && (
               <div style={{ position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0, background: 'var(--bg-surface)', border: '1px solid var(--border-md)', borderRadius: '8px', maxHeight: '180px', overflowY: 'auto', zIndex: 50, boxShadow: 'var(--shadow-md)' }}>
                 {results.map((p) => (
                   <button
@@ -346,6 +349,10 @@ export function InscribirPlayerForm({
               </div>
             )}
           </div>
+          {/* Con dos casillas el comité no sabía cuál llenar (simulación LB Open 09-dic): basta una, la otra sale sola. */}
+          {hcpDelInvitado && !guestHcp.trim() && !hcpDelInvitado.texto.trim() && (
+            <p style={{ fontSize: 14, color: 'var(--text-2)', margin: '6px 0 0' }}>Escribe uno: con el índice, el HCP sale solo.</p>
+          )}
           {campoGuestHcp.aviso != null && <AvisoCampo id={campoGuestHcp.idAviso}>{campoGuestHcp.aviso}</AvisoCampo>}
           {hcpDelInvitado?.aviso != null && <AvisoCampo id="guest-hcp-juego-aviso">{hcpDelInvitado.aviso}</AvisoCampo>}
           {hcpDelInvitado?.derivado && hcpDelInvitado.aviso == null && (

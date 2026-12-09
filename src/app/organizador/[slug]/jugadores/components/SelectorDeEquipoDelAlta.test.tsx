@@ -18,3 +18,11 @@ describe('SelectorDeEquipoDelAlta', () => {
     expect(container.textContent).toBe('')
   })
 })
+
+describe('SelectorDeEquipoDelAlta · sin elegir', () => {
+  it('en la copa no viene ninguno marcado y, al pedirlo, dice que falta el equipo', () => {
+    render(<SelectorDeEquipoDelAlta categorias={cats} elegida="" onElegir={vi.fn()} etiqueta="Equipo" pidiendo />)
+    expect(screen.getAllByRole('radio').every((r) => r.getAttribute('aria-checked') === 'false')).toBe(true)
+    expect(screen.getByRole('alert').textContent).toBe('Elige el equipo antes de agregarlo.')
+  })
+})

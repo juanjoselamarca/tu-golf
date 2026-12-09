@@ -86,6 +86,11 @@ interface Props {
   /** Abre la hoja «Iniciar torneo» (`RevisarEIniciarSheet`): ahí se ve qué falta y se inicia. */
   onStart: () => void
   onOpenInscriptions: () => void
+  /**
+   * Torneo de un evento de dos formatos: inscribe el comité, así que con inscripciones abiertas la acción que sigue es
+   * «Agregar jugador», no «Compartir link» (el link del evento está en el ícono de arriba). Sin esto, «Compartir link».
+   */
+  onAgregarJugador?: () => void
   onClose: () => void
   onReopen: () => void
   /** Altura real de la barra (cambia con el ancho): la página la usa de holgura inferior. */
@@ -97,7 +102,7 @@ interface Props {
  *  in_progress → salida/scoring/cerrar; closed → reabrir/leaderboard). */
 export function TournamentActionsBar({
   tournamentStatus, slug, tournamentName, portada = null, playersCount, starting, preparandoInicio, closing, opening, allRoundsClosed,
-  onStart, onOpenInscriptions, onClose, onReopen, onAltura,
+  onStart, onOpenInscriptions, onAgregarJugador, onClose, onReopen, onAltura,
 }: Props) {
   const router = useRouter()
   const [copied, setCopied] = useState(false)
@@ -163,6 +168,10 @@ export function TournamentActionsBar({
               style={{ ...estiloSecundario, cursor: opening ? 'not-allowed' : 'pointer' }}
             >
               {opening ? 'Abriendo...' : 'Abrir inscripciones'}
+            </button>
+          ) : onAgregarJugador ? (
+            <button onClick={onAgregarJugador} style={estiloSecundario}>
+              Agregar jugador
             </button>
           ) : (
             // En 'open' el estado ya lo dice el badge del header ("Inscripciones abiertas").

@@ -16,7 +16,7 @@ import { useRouter } from 'next/navigation'
 import { useDraftStore, type CollaboratorInfo } from '@/lib/draft/store'
 import { pageStyle } from './styles'
 import type { CourseOption, DraftSummary, TournamentSummary } from './types'
-import { SECTION_KEYS } from './section-keys'
+import { SECTION_KEYS, hayErrorEn } from './section-keys'
 import { useDraftSession } from './hooks/useDraftSession'
 import { useDraftActions } from './hooks/useDraftActions'
 import { useDraftErrors } from './hooks/useDraftErrors'
@@ -168,7 +168,7 @@ export default function TournamentDraftEditor({
           onDiscardUnsaved={discardUnsaved}
         />
 
-        <AssistantHero draftId={draftId} onChangeApplied={applyAssistantConfig} />
+        <AssistantHero draftId={draftId} onChangeApplied={applyAssistantConfig} plegado={!!evento} />
 
         {/* Secciones del formulario — fuente de verdad editable manualmente.
             Debajo de cada una, los errores de las keys que edita. */}
@@ -189,7 +189,11 @@ export default function TournamentDraftEditor({
           <RondasSection config={config} applyChange={applyChangeManual} courses={courses} />
           <FieldErrors keys={SECTION_KEYS.rondas} sectionMessages={sectionMessages} />
           <TeesSection config={config} applyChange={applyChangeManual} />
-          <InscripcionSection config={config} applyChange={applyChangeManual} />
+          {/* En un evento inscribe el comité («Agregar jugador»): modo, código, plazo y cupo no aplican. Si algo de
+              inscripción quedó con error, la sección vuelve para poder corregirlo. */}
+          {(!evento || hayErrorEn(errors, SECTION_KEYS.inscripcion)) && (
+            <InscripcionSection config={config} applyChange={applyChangeManual} />
+          )}
           <FieldErrors keys={SECTION_KEYS.inscripcion} sectionMessages={sectionMessages} />
           <PremiosSection config={config} applyChange={applyChangeManual} />
           <FieldErrors keys={SECTION_KEYS.premios} sectionMessages={sectionMessages} />

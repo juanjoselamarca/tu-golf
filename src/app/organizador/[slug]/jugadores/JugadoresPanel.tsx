@@ -59,7 +59,7 @@ import { TorreDeControl } from './components/TorreDeControl'
 import { TarjetasPorFinalizar } from './components/TarjetasPorFinalizar'
 import { CierreDelTorneo } from './components/CierreDelTorneo'
 import { buildTorneoDelOrganizadorShare } from '@/golf/share/payload'
-import { SelectorDeEquipoDelAlta } from './components/SelectorDeEquipoDelAlta'
+import { ID_SELECTOR_DE_EQUIPO_DEL_ALTA, SelectorDeEquipoDelAlta } from './components/SelectorDeEquipoDelAlta'
 import { ladoDeLaCategoria, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import { escalaDelHcpVisible } from '@/golf/torneo/hcp-visible-del-torneo'
 
@@ -84,9 +84,11 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
     reset: resetSearch,
   } = useProfileSearch()
 
-  const { showError } = useToast()
+  const { showError, showWarning } = useToast()
   // A qué equipo/categoría entra el alta (antes fijo en la primera: en el Ryder todo invitado quedaba Junior).
   const [selectedCat, setSelectedCat] = useState(categories[0]?.id || '')
+  const [pidiendoEquipo, setPidiendoEquipo] = useState(false)
+  useEffect(() => { if (selectedCat) setPidiendoEquipo(false) }, [selectedCat])
   const [tournamentStatus, setTournamentStatus] = useState(tournament.status)
   // Al volver con «atrás» el navegador restaura la página guardada (torneo, estado y equipos de su primera carga):
   // al montar se piden los datos frescos al servidor y el estado sigue al que llega. Los inscritos se releen en
@@ -112,6 +114,9 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   }, [yaVinculado, hayUnionPendiente])
   // El aviso de abrir inscripciones sigue la regla del servidor (/unirse): sin saber si es evento, inscribe el comité.
   const avisaInscribeElComite = inscribeElComite(dosFormatos.cargando || dosFormatos.errorDeCarga ? null : yaVinculado)
+  // Torneo del evento con la lista abierta: «Agregar jugador» va en la barra, en todas las pestañas (nunca «Compartir
+  // link»: el jugador no se inscribe solo), y el de abajo de Inscritos no se repite.
+  const agregaDesdeLaBarra = avisaInscribeElComite && tournamentStatus === 'open'
   const portada = dosFormatos.vinculo?.compartible ? { slug: dosFormatos.vinculo.slug, nombre: dosFormatos.vinculo.nombre } : null
   const compartir = buildTorneoDelOrganizadorShare({ status: tournamentStatus, tournamentName: tournament.name, slug: tournament.slug, portada })
 
@@ -131,9 +136,25 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
     confirmModalProps: playersModalProps,
   } = usePlayers({ tournament, categories, initialPlayers })
 
-  const handleInscribir = () =>
+  // En la copa el equipo se elige cada vez: venía marcado Junior y un Senior entraba como Junior sin que nadie lo notara
+  // (simulación LB Open 09-dic). Sin elegir, «Agregar» no inscribe y el selector lo pide.
+  const faltaEquipo = () => esCopa && !categories.some((c) => c.id === selectedCat)
+  const abrirAlta = () => {
+    if (esCopa) setSelectedCat('')
+    setPidiendoEquipo(false)
+    setAgregando(true)
+  }
+  // El selector puede quedar fuera de la vista (en el lote va 400 px más arriba del botón): además del aviso junto a
+  // él, uno flotante, y el selector sube a la vista.
+  const pedirEquipo = () => {
+    setPidiendoEquipo(true)
+    showWarning('Falta el equipo', 'Elige el equipo arriba y vuelve a tocar «Agregar».')
+    document.getElementById(ID_SELECTOR_DE_EQUIPO_DEL_ALTA)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    return false
+  }
+  const handleInscribir = () => faltaEquipo() ? pedirEquipo() :
     inscribirPlayer(selectedProfile, guestTee, selectedCat, () => { resetSearch(); setGuestTee(null); setAgregando(false) })
-  const handleInscribirGuest = () =>
+  const handleInscribirGuest = () => faltaEquipo() ? pedirEquipo() :
     // El botón solo se habilita con el campo vacío (null) u ok (el número leído). Si se escribió el HCP, el índice
     // que va es el que lo da con su tee (`useIndiceOHcpDelAlta`).
     inscribirGuest(guestName, leerCampoHandicap(alta.indiceTexto).valor, guestTee, selectedCat, () => {
@@ -143,7 +164,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
       setAgregando(false)
     })
   const handleInscribirBatch = async (entries: Array<{ name: string; hcp: number | null }>) =>
-    inscribirBatch(entries, selectedCat)
+    faltaEquipo() ? (pedirEquipo(), 0) : inscribirBatch(entries, selectedCat)
   const handleDescalificar = disqualifyPlayer
 
   const {
@@ -302,6 +323,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
         cancha={tournament.courses ? stripGenderMarker((tournament.courses as unknown as { nombre?: string }).nombre ?? '') || 'Cancha' : null}
         status={tournamentStatus}
         compartir={compartir}
+        inscribeElComite={avisaInscribeElComite}
       >
         <PestanasDelPanel vigente={pestana} onCambiar={irA} />
       </EncabezadoDelPanel>
@@ -323,7 +345,8 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
             ) : (
               <TorneoDosFormatosCard dos={dosFormatos} tournamentName={tournament.name} unionPendiente={unionPendiente} />
             )}
-            <CupoSection slug={tournament.slug} initialMax={tournament.max_players ?? null} approvedCount={aprobadosCount} />
+            {/* En un evento la lista la arma el comité: un tope de inscritos no aplica (simulación LB Open 09-dic). */}
+            {!yaVinculado && <CupoSection slug={tournament.slug} initialMax={tournament.max_players ?? null} approvedCount={aprobadosCount} />}
             <TournamentMembersCard members={members} />
           </>
         )}
@@ -362,7 +385,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
                 onWithdraw: handleDesinscribir, onDisqualify: handleDescalificar,
               }}
             />
-            <BotonAgregarJugador onAbrir={() => setAgregando(true)} />
+            {!agregaDesdeLaBarra && <BotonAgregarJugador onAbrir={abrirAlta} />}
           </>
         )}
 
@@ -480,6 +503,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
         allRoundsClosed={allRoundsClosed}
         onStart={hojaDeInicio.abrir}
         onOpenInscriptions={handleOpenInscriptions}
+        onAgregarJugador={agregaDesdeLaBarra ? () => { if (pestana !== 'inscritos') irA('inscritos'); abrirAlta() } : undefined}
         onClose={handleCloseTournament}
         onReopen={handleReopenTournament}
         onAltura={setAltoBarra}
@@ -494,6 +518,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
             elegida={selectedCat}
             onElegir={setSelectedCat}
             etiqueta={esCopa ? 'Equipo' : 'Categoría'}
+            pidiendo={pidiendoEquipo}
             colorDe={(id) => { const l = ladoDeLaCategoria(id, lados); return l ? EQUIPO_DE_COPA[l].relleno : null }}
           />
         }
