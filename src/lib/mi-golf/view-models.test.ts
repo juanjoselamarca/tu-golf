@@ -127,6 +127,20 @@ describe('Resumen — perfil sin fila y reconexión (decisiones 9-dic)', () => {
     expect(vm.indices.fedegolf).toMatchObject({ vinculo: 'requiere_reconexion', actualizado: 'Actualizado hoy' })
   })
 
+  it('requiere reconexión + sin índice vigente: nunca «Actualizado hoy», y la categoría cae al Golfers+', () => {
+    const status = { ...VINCULADO, vinculado: false, requiereReconexion: true, sinIndiceDesde: '2026-11-20T12:00:00Z' }
+    const vm = armarResumenVM(datos({ fedegolf: ok({ status, ultimoSyncTarjetas: null }) }), AHORA)
+    expect(vm.indices.fedegolf).toMatchObject({ estado: 'ok', vinculo: 'requiere_reconexion', indice: { valor: 8.5 } })
+    const actualizado = vm.indices.fedegolf.estado === 'ok' ? vm.indices.fedegolf.actualizado : null
+    expect(actualizado).toMatch(/^Sin índice vigente desde el /)
+    expect(vm.categoria).toMatchObject({ estado: 'ok', fuente: 'golfers', rotuloFuente: null })
+  })
+
+  it('sin índice vigente (vinculado): el último índice se muestra pero no define la categoría', () => {
+    const vm = armarResumenVM(datos({ fedegolf: ok({ status: { ...VINCULADO, sinIndiceDesde: '2026-11-20T12:00:00Z' }, ultimoSyncTarjetas: null }) }), AHORA)
+    expect(vm.categoria).toMatchObject({ estado: 'ok', fuente: 'golfers' })
+  })
+
   it('requiere reconexión SIN último índice: la categoría cae al Golfers+', () => {
     const status = { ...VINCULADO, vinculado: false, requiereReconexion: true, ultimoIndice: null }
     const vm = armarResumenVM(datos({ fedegolf: ok({ status, ultimoSyncTarjetas: null }) }), AHORA)

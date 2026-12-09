@@ -27,7 +27,7 @@ import { elegirEnJuego, type CandidatoEnJuego } from '@/golf/ronda-libre/en-jueg
 import { etiquetaDeDias } from '@/golf/torneo/etiqueta-de-dias'
 import type { EstadoDelTorneo } from '@/golf/tournament-live-status'
 import { inscritoAprobado } from '@/golf/tournament-status'
-import { estadoFedegolf, textoActualizado, type EstadoFedegolf } from '@/lib/fedegolf/estado-vinculo'
+import { estadoFedegolf, indiceFedegolfVigente, textoActualizado, type EstadoFedegolf } from '@/lib/fedegolf/estado-vinculo'
 import { enrichPlaying, enrichOrganizing, buildFinalizados, proximoTorneo } from './dashboard-derive'
 
 /** Un bloque de la vista: su modelo, o error (el dato del que depende no se pudo leer). */
@@ -65,10 +65,9 @@ export type IndiceFedegolfVM =
   | ({ estado: 'ok'; vinculo: Exclude<EstadoFedegolf['estado'], 'no_vinculado'> } & IndiceConFecha)
 
 /**
- * El número FedeGolf de cada estado del vínculo: el último conocido si no hay otro. Decisión de
- * producto (9-dic): con `requiere_reconexion` el índice oficial conocido (`ultimo_indice`) sigue
- * mandando — la categoría queda «según tu índice FedeGolf» y el hero dice «Actualizado hace X»;
- * solo sin `ultimo_indice` la categoría cae al Golfers+.
+ * El número FedeGolf que MUESTRA el hero en cada estado del vínculo: el último conocido si no hay
+ * otro. Qué número decide la categoría es otra pregunta: `indiceFedegolfVigente` (decisión 9-dic:
+ * con `requiere_reconexion` el último índice sigue mandando, salvo que ya no fuera vigente).
  */
 function numeroFedegolf(e: EstadoFedegolf): number | null {
   switch (e.estado) {
@@ -97,7 +96,8 @@ function indiceFedegolfVM(e: EstadoFedegolf | null, ahora: Date): IndiceFedegolf
   const actualizado =
     indice.estado !== 'con-indice' ? null
       : e.estado === 'sin_indice_vigente' ? textoActualizado(null, ahora, e.desde)
-        : textoActualizado(e.ultimoSync, ahora)
+        : e.estado === 'requiere_reconexion' ? textoActualizado(e.ultimoSync, ahora, e.sinIndiceDesde)
+          : textoActualizado(e.ultimoSync, ahora)
   return { estado: 'ok', vinculo: e.estado, indice, actualizado }
 }
 
@@ -114,7 +114,8 @@ export type CategoriaVM =
  */
 function categoriaVM(perfil: DatosMiGolf['perfil'], e: EstadoFedegolf | null): CategoriaVM {
   if (!e) return ERROR
-  const indiceFedegolf = numeroFedegolf(e)
+  // Solo un índice FedeGolf vigente define la categoría; uno no vigente cae al Golfers+.
+  const indiceFedegolf = indiceFedegolfVigente(e)
   if (indiceFedegolf == null && !perfil.ok) return ERROR
   const c = categoriaDelJugador({ indiceFedegolf, indiceGolfers: perfil.ok ? perfil.data?.indiceGolfers ?? null : null })
   if (!c) return { estado: 'sin-indice' }

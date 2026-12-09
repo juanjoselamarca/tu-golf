@@ -13,8 +13,11 @@ import { formatDate } from '@/lib/format'
 
 export type EstadoFedegolf =
   | { estado: 'no_vinculado' }
-  /** FedeGolf rechazó la clave guardada: hay que reconectar. Conserva lo último sabido. */
-  | { estado: 'requiere_reconexion'; ultimoIndice: number | null; ultimoSync: string | null }
+  /**
+   * FedeGolf rechazó la clave guardada: hay que reconectar. Conserva lo último sabido,
+   * incluido `sinIndiceDesde` si el último sync ya decía "sin índice vigente".
+   */
+  | { estado: 'requiere_reconexion'; ultimoIndice: number | null; ultimoSync: string | null; sinIndiceDesde: string | null }
   /** FedeGolf responde "sin índice vigente": el número es el último conocido, no el oficial de hoy. */
   | { estado: 'sin_indice_vigente'; ultimoIndice: number | null; desde: string }
   | { estado: 'vinculado_sin_tarjetas'; indice: number | null; ultimoSync: string | null }
@@ -26,7 +29,12 @@ export type EstadoFedegolf =
  */
 export function estadoFedegolf(status: FedegolfStatus, tarjetas: number | null): EstadoFedegolf {
   if (status.requiereReconexion) {
-    return { estado: 'requiere_reconexion', ultimoIndice: status.ultimoIndice, ultimoSync: status.ultimoSync }
+    return {
+      estado: 'requiere_reconexion',
+      ultimoIndice: status.ultimoIndice,
+      ultimoSync: status.ultimoSync,
+      sinIndiceDesde: status.sinIndiceDesde ?? null,
+    }
   }
   if (!status.vinculado) return { estado: 'no_vinculado' }
   if (status.sinIndiceDesde != null) {
@@ -34,6 +42,21 @@ export function estadoFedegolf(status: FedegolfStatus, tarjetas: number | null):
   }
   if (tarjetas === 0) return { estado: 'vinculado_sin_tarjetas', indice: status.ultimoIndice, ultimoSync: status.ultimoSync }
   return { estado: 'vinculado', indice: status.ultimoIndice, ultimoSync: status.ultimoSync }
+}
+
+/**
+ * El índice FedeGolf VIGENTE (el que puede decidir algo, p. ej. la categoría): el último
+ * conocido aunque haya que reconectar, salvo que FedeGolf ya haya dicho "sin índice vigente"
+ * (`sin_indice_vigente`, o `requiere_reconexion` con `sinIndiceDesde`). Un índice no vigente
+ * se puede MOSTRAR como último conocido, pero no define nada. null sin vínculo o sin número.
+ */
+export function indiceFedegolfVigente(e: EstadoFedegolf): number | null {
+  switch (e.estado) {
+    case 'no_vinculado':
+    case 'sin_indice_vigente': return null
+    case 'requiere_reconexion': return e.sinIndiceDesde ? null : e.ultimoIndice
+    default: return e.indice
+  }
 }
 
 /** Fecha calendario de Chile (AAAA-MM-DD) de un instante ISO; null si no es válido. */
