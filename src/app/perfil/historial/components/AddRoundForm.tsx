@@ -5,7 +5,8 @@
 'use client'
 
 import { CANCHAS_CHILE, MONTHS, TEES, YEARS, cardStyle, inputBase } from '../lib/constants'
-import { cellBg, computeStats } from '../lib/helpers'
+import { computeStats } from '../lib/helpers'
+import { scoreCellStyle } from '@/lib/score-tokens'
 import type { UseAddRoundFormResult } from '../hooks/useAddRoundForm'
 
 interface Props {
@@ -119,7 +120,7 @@ export function AddRoundForm({ form }: Props) {
       {/* Scores por hoyo */}
       <div style={{ marginBottom: '18px' }}>
         <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-2)', marginBottom: '8px' }}>
-          Scores por hoyo (par 4 asumido)
+          Scores por hoyo
         </label>
         {(['Front 9', 'Back 9'] as const).map((half, halfIdx) => (
           <div key={half} style={{ marginBottom: '10px' }}>
@@ -144,7 +145,8 @@ export function AddRoundForm({ form }: Props) {
                         })
                       }}
                       style={{
-                        width: '100%', ...cellBg(val),
+                        // Sin los pares de la cancha: el golpe va sin color de birdie/bogey.
+                        width: '100%', ...scoreCellStyle(val, null),
                         border: '1px solid rgba(122,143,168,0.15)',
                         borderRadius: '6px', padding: '7px 2px',
                         fontSize: '16px', fontWeight: 600, textAlign: 'center',

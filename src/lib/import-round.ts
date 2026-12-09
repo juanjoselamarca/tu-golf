@@ -232,7 +232,8 @@ export function tarjetaDelFormularioManual(
  * - `hoyos`: el número real de cada posición (va a `metadata.hoyos`), o null si es
  *   1..N (la lectura posicional ya es la correcta y la fila queda como antes);
  * - `parPerHole`: posicional; si el par del import viene por número real (cubre
- *   todos los hoyos de la tarjeta) se re-numera, si no se deja como vino.
+ *   todos los hoyos de la tarjeta) se re-numera. Una tarjeta 1..N lo deja como vino;
+ *   una que no parte en el 1 y cuyo par no cubre sus hoyos queda en null (catálogo).
  */
 export function tarjetaDelImport(
   scoresPorHoyo: Readonly<Record<string, number | null | undefined>>,
@@ -249,9 +250,12 @@ export function tarjetaDelImport(
   return {
     scores: jugados.map(c => c.s),
     hoyos: esDesdeElUno ? null : numeros,
+    // Una tarjeta que no parte en el 1 con un par que no cubre todos sus hoyos no se puede
+    // leer por posición (sería el par de otros hoyos): queda null y la resolución de la
+    // cancha toma el par del catálogo por número real de hoyo (`parDelCatalogoPorPosicion`).
     parPerHole: parPorNumero
       ? Object.fromEntries(numeros.map((h, i) => [String(i + 1), parPerHole![String(h)]]))
-      : (parPerHole ? { ...parPerHole } : null),
+      : esDesdeElUno && parPerHole ? { ...parPerHole } : null,
   }
 }
 

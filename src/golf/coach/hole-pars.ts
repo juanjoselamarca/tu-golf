@@ -9,9 +9,9 @@
 // preferimos `par_per_hole` y caemos al catálogo solo por los hoyos que falten.
 
 import { parPlayedFromRound } from '@/golf/core/compare'
-import { hoyosConGolpes } from '@/golf/core/hoyos-jugados'
+import { hoyosConGolpes, numerosDeLasPosiciones } from '@/golf/core/hoyos-jugados'
 import { hoyosDeUnaVuelta, vueltasDeLaRonda, parDeVariasVueltas } from '@/golf/courses/vueltas'
-import type { ParPerHoleInput } from '@/golf/core/holes'
+import { esParDeHoyo, type ParPerHoleInput } from '@/golf/core/holes'
 
 /** Normaliza `par_per_hole` (array [n,…] con índice 0 = hoyo 1, u objeto
  *  {"1":n,…}) a un Record<numeroDeHoyo, par>. Ignora valores no-numéricos o <=0. */
@@ -66,6 +66,34 @@ export function resolveRoundParsArray(
   const out: (number | null)[] = []
   for (let h = 1; h <= maxHoles; h++) out.push(merged?.[h] ?? null)
   return out
+}
+
+/**
+ * FUENTE ÚNICA del par de cada POSICIÓN de una tarjeta guardada (índice i = `scores[i]`),
+ * con `null` donde no se sabe: nunca supone par 4. Cadena por hoyo:
+ *   1) `par_per_hole` de la tarjeta (posicional, convención de `historical_rounds`). Si es
+ *      una tarjeta de 9 que no parte en el 1 (`hoyos`, p. ej. [10..18]) y su par trae más
+ *      claves que hoyos tiene la tarjeta, ese par está por NÚMERO REAL de hoyo (18 claves
+ *      de la cancha) y se lee por número, no por posición.
+ *   2) catálogo `course_holes` por número real de hoyo (`hoyos` traduce posición → número).
+ * Sólo cuentan pares de golf real (`esParDeHoyo`, 3..6).
+ */
+export function parsPorPosicion(
+  parPerHole: unknown,
+  catalogoPorNumero: Readonly<Record<number, number>> | null | undefined,
+  hoyos: readonly number[] | null | undefined,
+  n: number,
+): (number | null)[] {
+  const numeros = numerosDeLasPosiciones(n, hoyos)
+  const propio = normalizeParPerHole(parPerHole)
+  const noParteEnElUno = numeros.some((h, i) => h !== i + 1)
+  const propioPorNumero = noParteEnElUno && Object.keys(propio).length > n
+  return numeros.map((numero, i) => {
+    const deLaTarjeta = propio[propioPorNumero ? numero : i + 1]
+    if (esParDeHoyo(deLaTarjeta)) return deLaTarjeta
+    const delCatalogo = catalogoPorNumero?.[numero]
+    return esParDeHoyo(delCatalogo) ? delCatalogo : null
+  })
 }
 
 /**

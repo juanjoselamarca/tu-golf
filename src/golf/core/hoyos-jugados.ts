@@ -122,11 +122,23 @@ export function hoyosConGolpes(
   scores: ReadonlyArray<number | null | undefined>,
   hoyos?: readonly number[] | null,
 ): number[] {
-  const numeros = Array.isArray(hoyos) && hoyos.length === scores.length ? hoyos : hoyosDesdeElUno(scores.length)
-  return numeros.filter((_, i) => {
-    const s = scores[i]
-    return typeof s === 'number' && Number.isFinite(s) && s >= 1
-  })
+  return numerosDeLasPosiciones(scores.length, hoyos).filter((_, i) => tieneGolpes(scores[i]))
+}
+
+/**
+ * FUENTE ÚNICA de «¿este hoyo se jugó?» en una tarjeta posicional: golpes ≥ 1. Un 0 o un
+ * null es un hoyo sin jugar (las tarjetas viejas guardan 0), nunca un hole-in-one ni un eagle.
+ */
+export function tieneGolpes(s: number | null | undefined): s is number {
+  return typeof s === 'number' && Number.isFinite(s) && s >= 1
+}
+
+/**
+ * Número real de cada posición de una tarjeta de `n` hoyos: `metadata.hoyos` si calza con
+ * el largo (una de 9 desde el 10 es [10..18]); si no, 1..n.
+ */
+export function numerosDeLasPosiciones(n: number, hoyos?: readonly number[] | null): number[] {
+  return Array.isArray(hoyos) && hoyos.length === n ? [...hoyos] : hoyosDesdeElUno(n)
 }
 
 /**

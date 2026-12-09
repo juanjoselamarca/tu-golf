@@ -5,6 +5,7 @@
 // con la salida de buildContextString(context).
 
 import { fechaDeCalendario } from '@/lib/format'
+import { tieneGolpes } from '@/golf/core/hoyos-jugados'
 
 export const PLAYER_CONTEXT_PLACEHOLDER = '{PLAYER_CONTEXT}'
 
@@ -58,7 +59,10 @@ export interface TaigerContext {
     total_gross: number
     over_under?: number
     scores?: (number | null)[] | null
+    /** Pares POR POSICIÓN (clave i + 1 = scores[i]); un hoyo sin par no viene. */
     course_pars?: Record<number, number> | null
+    /** Número real de cada posición, sólo si la tarjeta no parte en el 1 (9 desde el 10 = [10..18]). */
+    hoyos?: number[]
   }>
   last_session: {
     session_type: string
@@ -329,9 +333,9 @@ ${(recent_rounds ?? []).slice(0, 3).map((r, i) => {
   const pars = r.course_pars as Record<number, number> | null | undefined
   if (!scores || !Array.isArray(scores) || scores.length === 0) return header
   const holeLines = scores.map((s, idx) => {
-    if (s == null || s === 0) return null
-    const holeNum = idx + 1
-    const par = pars?.[holeNum] ?? null
+    if (!tieneGolpes(s)) return null
+    const holeNum = r.hoyos?.[idx] ?? idx + 1
+    const par = pars?.[idx + 1] ?? null
     const vsPar = par != null ? s - par : null
     const label = vsPar == null ? '' : vsPar <= -2 ? ' (eagle+)' : vsPar === -1 ? ' (birdie)' : vsPar === 0 ? '' : vsPar === 1 ? ' (bogey)' : vsPar === 2 ? ' (doble)' : ` (+${vsPar})`
     return `  H${holeNum}: ${s}${par != null ? ` (par ${par})` : ''}${label}`

@@ -50,6 +50,30 @@ export function inferHoles(r: HoleCountInput): HoleCount | null {
  */
 export type ParPerHoleInput = number[] | Record<string, number> | null | undefined
 
+/** Rango de par de un hoyo en golf real. Fuente única (validador del historial y del import). */
+export const PAR_MINIMO = 3
+export const PAR_MAXIMO = 6
+
+/** ¿Es un par de hoyo válido (entero 3..6)? */
+export function esParDeHoyo(p: unknown): p is number {
+  return typeof p === 'number' && Number.isInteger(p) && p >= PAR_MINIMO && p <= PAR_MAXIMO
+}
+
+/**
+ * Par por hoyo que trae un import (foto, Garmin, CSV), sin los hoyos cuyo par no es válido.
+ * Un par mal leído (un 2 de la foto) pierde SOLO ese hoyo, que después rellena el catálogo;
+ * nunca tumba la ronda ni el lote. Claves: números de hoyo enteros ≥ 1. null si no queda nada.
+ */
+export function paresValidosDelImport(input: unknown): Record<string, number> | null {
+  if (input == null || typeof input !== 'object' || Array.isArray(input)) return null
+  const out: Record<string, number> = {}
+  for (const [k, v] of Object.entries(input as Record<string, unknown>)) {
+    const n = Number(k)
+    if (Number.isInteger(n) && n >= 1 && esParDeHoyo(v)) out[String(n)] = v
+  }
+  return Object.keys(out).length > 0 ? out : null
+}
+
 /**
  * Normaliza `par_per_hole` a `number[]` ordenado por hoyo.
  *
@@ -75,7 +99,7 @@ export function parPerHoleArray(input: ParPerHoleInput): number[] | null {
   // Caso 1: array legacy
   if (Array.isArray(input)) {
     if (input.length !== 9 && input.length !== 18) return null
-    if (!input.every((p) => typeof p === 'number' && p >= 3 && p <= 6)) return null
+    if (!input.every(esParDeHoyo)) return null
     return input
   }
 
@@ -102,7 +126,7 @@ export function parPerHoleArray(input: ParPerHoleInput): number[] | null {
     // Extraer valores y validar par range
     const out: number[] = []
     for (const [, v] of sorted) {
-      if (typeof v !== 'number' || v < 3 || v > 6) return null
+      if (!esParDeHoyo(v)) return null
       out.push(v)
     }
     return out

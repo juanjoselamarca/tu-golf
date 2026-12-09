@@ -6,6 +6,7 @@ import { completarJobImport, fetchJobImport, soltarJobImport, tomarJobImport } f
 import { captureError } from '@/lib/error-tracking'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { z } from 'zod'
+import { paresValidosDelImport } from '@/golf/core/holes'
 export const dynamic = 'force-dynamic'
 // Guarda ronda por ronda: 125 tarjetas Garmin tardaron 68 s. El cliente espera un poco más (PLAZO_CONFIRMAR_IMPORTACION_MS).
 export const maxDuration = 300
@@ -18,7 +19,9 @@ const ImportRoundSchema = z.object({
   total_gross: z.number().int().min(9).max(200),
   holes_played: z.union([z.literal(9), z.literal(18)]),
   scores: z.record(z.string(), z.number().int().min(1).max(20)),
-  par_per_hole: z.record(z.string(), z.number().int().min(2).max(6)).optional().nullable(),
+  // Mismo criterio que `parPerHoleArray` (par 3..6), pero por hoyo: un par mal leído en la
+  // foto pierde sólo ese hoyo (lo rellena el catálogo), nunca la ronda ni el lote entero.
+  par_per_hole: z.record(z.string(), z.unknown()).optional().nullable().transform(paresValidosDelImport),
   course_rating: z.number().min(50).max(90).optional().nullable(),
   slope_rating: z.number().int().min(55).max(155).optional().nullable(),
   course_id: z.string().uuid().optional().nullable(),

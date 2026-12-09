@@ -18,7 +18,7 @@
 
 import { findBestCourseMatch, type CourseCandidate, type CourseMatchOptions } from '@/golf/courses/matching'
 import { buildCourseParMap } from '@/golf/courses/course-par-map'
-import { resolveRoundParsArray } from '@/golf/coach/hole-pars'
+import { parsPorPosicion } from '@/golf/coach/hole-pars'
 import { isMatchPlayFormat, isSharedBallFormat } from '@/golf/formats'
 import { isImpossibleScore } from '@/golf/core/index-window'
 import { contarResultadosDeTarjeta, conteoVacio, type ConteoDeTarjeta } from './conteo-de-tarjeta'
@@ -117,18 +117,16 @@ export interface AgregadosDeRondas {
 // ─── Normalización ────────────────────────────────────────────────────────────
 
 /**
- * Par de cada POSICIÓN de la tarjeta (índice = scores[i]); null donde no se sabe.
- * Fuente única de la prioridad: resolveRoundParsArray (la tarjeta jugada pisa al
- * catálogo, que está sucio — inbox 4b73b0b6: La Planicie con pares de otra cancha
- * daba eagles falsos). El catálogo está indexado por número de hoyo, así que se
- * traduce con metadata.hoyos (una de 9 desde el 10 lee los pares del 10..18).
+ * Par de cada POSICIÓN de la tarjeta (índice = scores[i]); null donde no se sabe. La
+ * prioridad (la tarjeta jugada pisa al catálogo, que está sucio — inbox 4b73b0b6: La
+ * Planicie con pares de otra cancha daba eagles falsos) y la traducción posición → número
+ * real con metadata.hoyos viven en `parsPorPosicion` (fuente única, coach/hole-pars).
  */
-function parsPorPosicion(raw: RawStatsRound, catalogPars: number[] | null, n: number): (number | null)[] {
-  const hoyos = raw.metadata?.hoyos
-  const catalogoPorPosicion = catalogPars
-    ? Array.from({ length: n }, (_, i) => catalogPars[(hoyos?.[i] ?? i + 1) - 1] ?? null)
+function paresDeLaTarjeta(raw: RawStatsRound, catalogPars: number[] | null, n: number): (number | null)[] {
+  const catalogoPorNumero = catalogPars
+    ? Object.fromEntries(catalogPars.map((p, i) => [i + 1, p] as const))
     : null
-  return resolveRoundParsArray(raw.par_per_hole, catalogoPorPosicion, n)
+  return parsPorPosicion(raw.par_per_hole, catalogoPorNumero, raw.metadata?.hoyos, n)
 }
 
 /** Bola compartida > score imposible > match play > parcial: el primero que aplica. */
@@ -236,7 +234,7 @@ export function normalizarRondas(
 
     const courseId = findCourseId(raw.course_name, raw.course_id)
     const catalogPars = courseId ? courseParMap.get(courseId) ?? null : null
-    const pares = parsPorPosicion(raw, catalogPars, tarjeta.length)
+    const pares = paresDeLaTarjeta(raw, catalogPars, tarjeta.length)
 
     const hoyos = raw.metadata?.hoyos
     const estimados = new Set((raw.metadata?.estimados ?? []).map(e => e.hoyo))
