@@ -18,7 +18,9 @@ import { PARAM_PESTANA, pestanaDeParam, type PestanaMiGolf } from '@/lib/mi-golf
 export function usePestanaMiGolf(inicial: PestanaMiGolf) {
   const deLaUrl = pestanaDeParam(useSearchParams()?.get(PARAM_PESTANA))
   const [activa, setActiva] = useState<PestanaMiGolf>(inicial)
-  const [vistas, setVistas] = useState({ inicial, deLaUrl })
+  // `deLaUrl: inicial`: si al montar la URL ya dice otra pestaña (el servidor y el cliente no
+  // coinciden), el primer render la detecta como cambio y manda la URL.
+  const [vistas, setVistas] = useState({ inicial, deLaUrl: inicial as PestanaMiGolf })
   // Ajuste durante el render (patrón de React para derivar estado de props), sin efecto.
   if (vistas.inicial !== inicial || vistas.deLaUrl !== deLaUrl) {
     setVistas({ inicial, deLaUrl })

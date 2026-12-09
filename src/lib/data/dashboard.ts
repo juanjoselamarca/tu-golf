@@ -24,12 +24,8 @@ import {
 } from '@/lib/data/historial'
 import type { RawStatsRound, RondaNormalizada } from '@/golf/stats/rondas-normalizadas'
 
-// Campos slim de historical_rounds: lo necesario para stats/tendencia/listado.
-// `scores`/`par_per_hole` se omiten a propósito (se traen aparte solo para la
-// última ronda del día vía loadUltimaRondaDetalle).
-const HISTORICO_SLIM_COLS =
-  'id, total_gross, course_name, played_at, diferencial, holes_played, slope_rating, course_rating, excluded_from_handicap, ronda_libre_jugador_id:metadata->>ronda_libre_jugador_id'
-
+// Filas de historical_rounds al shape de la UI. `scores`/`par_per_hole` no van aquí: se
+// traen aparte solo para la última ronda del día vía loadUltimaRondaDetalle.
 function mapHistoricoSlim(rows: unknown): HistoricalRound[] {
   return ((rows as Array<Record<string, unknown>>) || []).map((row) => ({
     id: row.id as string,

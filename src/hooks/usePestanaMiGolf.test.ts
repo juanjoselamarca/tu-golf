@@ -53,4 +53,10 @@ describe('usePestanaMiGolf', () => {
     rerender()
     expect(result.current.activa).toBe('resumen')
   })
+
+  it('al montar manda la URL: ?tab=rondas con inicial en resumen abre Rondas', () => {
+    window.history.replaceState(null, '', '/dashboard?tab=rondas')
+    const { result } = renderHook(() => usePestanaMiGolf('resumen'))
+    expect(result.current.activa).toBe('rondas')
+  })
 })

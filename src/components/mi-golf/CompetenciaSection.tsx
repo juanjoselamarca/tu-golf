@@ -1,6 +1,6 @@
-// Sección server (async) del tab Competencia. Hace su propio fetch vía la capa
-// de datos y arma los props de CompetenciaTab (client). Vive dentro de un
-// <Suspense> en page.tsx, así que streamea independiente del tab Identidad.
+// Sección server (async) de la pestaña Torneos (CompetenciaTab). Hace su propio fetch vía
+// la capa de datos y arma los props de CompetenciaTab (client). Vive dentro de un
+// <Suspense> en page.tsx, así que streamea independiente de las otras pestañas.
 import { createClient } from '@/utils/supabase/server'
 import { CompetenciaTab } from './CompetenciaTab'
 import { loadCompetenciaData, loadUltimaRondaDetalle, loadActiveRondaScores } from '@/lib/data/dashboard'
