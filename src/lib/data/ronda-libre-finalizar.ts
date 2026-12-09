@@ -492,18 +492,18 @@ export async function contextoDeTarjeta(
   }
 
   const { holeDataMap, finalParTotal } = await cargarHoyosDelScorer(supabase, ronda)
-  const { courseHcpMap, courseHcpCompletoMap, indexByJugador, sinIndice } = await courseHandicapsDeRonda(supabase, ronda, finalParTotal, leerIndicesDelCliente(supabase))
+  const { courseHcpMap, courseHcpCompletoMap: completoDeLaRonda, indexByJugador, sinIndice } = await courseHandicapsDeRonda(supabase, ronda, finalParTotal, leerIndicesDelCliente(supabase))
   // Con ficha propia, el CH completo del DUEÑO (solo sus estimados) sale de su ficha; el del rival y el de juego del
   // match no se tocan. Si su rating no es creíble contra ese par, se queda el de la ronda.
   const propia = input.fichaDelJugador
   const chPropio = propia && !sinIndice.has(jugadorId)
     ? courseHcpConLaFicha(indexByJugador[jugadorId] ?? 0, propia.ratings, propia.hoyos, ronda.holes)
     : null
+  const courseHcpCompletoMap = chPropio != null ? { ...completoDeLaRonda, [jugadorId]: chPropio } : completoDeLaRonda
   const tarjeta = tarjetaParaHistorial({
     ronda, jugadorId, scores: input.scores, scoresPorJugador, hoyos, parMap,
     hoyosConSi: Object.values(holeDataMap).map(h => ({ numero: h.numero, par: h.par, stroke_index: h.stroke_index })),
-    handicapDeJuegoPorJugador: courseHcpMap,
-    courseHcpPorJugador: chPropio != null ? { ...courseHcpCompletoMap, [jugadorId]: chPropio } : courseHcpCompletoMap,
+    handicapDeJuegoPorJugador: courseHcpMap, courseHcpPorJugador: courseHcpCompletoMap,
     sinIndice, correcciones: input.correcciones, hoyosDelJugador: propia?.hoyos,
   })
   return { ...tarjeta, teamName }
