@@ -11,6 +11,7 @@
 
 .home-mkt {
   --navy:#070d18; --ink:#0b1424; --gold:#c4992a; --gold-br:#e7b94c; --gold-ant:#cbb188;
+  --lb-green:#103a2c; /* verde del LB Open: fondo de lb-open-logos.webp, debe calzar exacto */
   --ivory:#f4f1ea; --leak:#d8795f; --gain:#7ee0a8; --mute:rgba(244,241,234,0.72);
   --line:rgba(203,177,136,0.18);
   --paper:#f4f1ea; --paper-ink:#0b1424; --paper-mute:#4a5160; --paper-line:#ddd5c4; --gold-text:#8a6a12;
@@ -65,9 +66,9 @@
 .home-mkt .step .n{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--paper-ink);color:var(--gold-br);font-size:14px;font-weight:700;flex-shrink:0}
 .home-mkt .step p{font-size:16px;line-height:1.55;color:var(--paper-mute);margin-top:8px;max-width:34ch}
 .home-mkt .formats{font-size:16px;color:var(--paper-ink);margin:44px 0 0}
-/* Caso real: tarjeta en los colores del propio evento (verde #103a2c del afiche del LB Open, que también
+/* Caso real: tarjeta en los colores del propio evento (--lb-green, verde del afiche del LB Open, que también
    es el fondo de la imagen de logos, así no hay recorte visible). Borde, sin sombra (§13). */
-.home-mkt .caso{margin-top:32px;display:grid;grid-template-columns:210px minmax(0,1fr);gap:32px;align-items:center;background:#103a2c;border:1px solid rgba(203,177,136,0.45);border-radius:16px;padding:28px 32px}
+.home-mkt .caso{margin-top:32px;display:grid;grid-template-columns:210px minmax(0,1fr);gap:32px;align-items:center;background:var(--lb-green);border:1px solid rgba(203,177,136,0.45);border-radius:16px;padding:28px 32px}
 .home-mkt .caso-logos{width:210px;height:auto;display:block}
 .home-mkt .torneos .caso h3{font-size:24px;line-height:1.25;color:var(--ivory)}
 .home-mkt .caso p{font-size:16px;line-height:1.55;color:var(--mute);margin:8px 0 20px;max-width:56ch}
