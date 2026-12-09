@@ -177,7 +177,7 @@ export function destinoDirectoDelAnotador(
 }
 
 /**
- * ¿Se le ofrece «Soy anotador» (entrar) a quien no tiene sesión? Con algún torneo en juego o ya iniciado (el
+ * ¿Se le ofrece «¿Anotas? Ingresa» (entrar) a quien no tiene sesión? Con algún torneo en juego o ya iniciado (el
  * organizador puede iniciarlo la víspera: las tarjetas ya existen aunque la fecha diga «Por jugar»). Antes de iniciar
  * no hay tarjeta que anotar (la arma el inicio) y entrar no le mostraría nada nuevo.
  */
@@ -188,7 +188,7 @@ export function ofrecerEntrarParaAnotar(
   return !userId && entradas.some(e => e.verEnVivo != null || e.iniciado)
 }
 
-/** `?anotar=1`: quien abre la portada viene de «Soy anotador» (entró para anotar). */
+/** `?anotar=1`: quien abre la portada viene de «¿Anotas? Ingresa» (entró para anotar). */
 export const PARAMETRO_VINO_A_ANOTAR = 'anotar'
 
 /** La portada del evento: el link que se comparte. Fuente única de la ruta. */
@@ -201,14 +201,14 @@ export function rutaDeLaPortadaParaRevisar(slugDelEvento: string): string {
   return `${rutaDelEvento(slugDelEvento)}?${PARAMETRO_VER_PORTADA}=1`
 }
 
-/** Adónde vuelve quien toca «Soy anotador» después de entrar: la portada, que sabe que vino a anotar. */
+/** Adónde vuelve quien toca «¿Anotas? Ingresa» después de entrar: la portada, que sabe que vino a anotar. */
 export function rutaParaEntrarAAnotar(slugDelEvento: string): string {
   return `${rutaDelEvento(slugDelEvento)}?${PARAMETRO_VINO_A_ANOTAR}=1`
 }
 
 /**
- * Qué se le dice a quien tocó «Soy anotador», entró y su cuenta no anota ninguna tarjeta en curso del evento. Sin
- * aviso la portada vuelve igual que antes de entrar, sin «Soy anotador» y sin «Anotar»: un callejón sin salida en el
+ * Qué se le dice a quien tocó «¿Anotas? Ingresa», entró y su cuenta no anota ninguna tarjeta en curso del evento. Sin
+ * aviso la portada vuelve igual que antes de entrar, sin «¿Anotas? Ingresa» y sin «Anotar»: un callejón sin salida en el
  * tee del 1 (LB-29).
  *  - `todavia`: algún torneo del evento aún no se inicia (el Padre-Hijo mientras se juega el Ryder). Su tarjeta nace
  *    al iniciarlo: decirle «no anotas» sería falso y mandaría a todos los anotadores donde el organizador.

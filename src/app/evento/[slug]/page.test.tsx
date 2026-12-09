@@ -102,6 +102,7 @@ vi.mock('@/lib/data/tournaments/en-vivo-api', () => ({
 vi.mock('@/app/torneo/[slug]/en-vivo/formats/CopaRyder', () => ({
   ALTO_TIRA_DE_LA_COPA_PX: 52,
   ALTO_DEL_MARCADOR_DE_LA_COPA_PX: 104,
+  ALTO_ROTULO_DEL_MARCADOR_PX: 26,
   MarcadorDeLaCopa: ({ copa }: { copa: typeof copaEnVivo }) => <p>{`${copa.lados.A.nombre} ${copa.marcador.oficial.A} · ${copa.lados.B.nombre} ${copa.marcador.oficial.B}`}</p>,
 }))
 const notFound = vi.fn(() => { throw new Error('NEXT_NOT_FOUND') })
@@ -117,6 +118,7 @@ vi.mock('@/lib/data/tournaments/viewer-access', () => ({
 }))
 
 import EventoPage, { generateMetadata } from './page'
+import { olvidarLoUltimoDelEnVivo } from '@/hooks/useEnVivoDeLaPortada'
 
 const RYDER: Torneo = {
   id: 't1', slug: 'lb-ryder', name: 'Ryder Junior vs Senior', status: 'open', formato_juego: 'match_play', modo_juego: 'neto',
@@ -131,6 +133,7 @@ async function renderPortada(slug = 'lb-open-x', searchParams: Record<string, st
 }
 
 beforeEach(() => {
+  olvidarLoUltimoDelEnVivo()
   fila = { id: 'e1', slug: 'lb-open-x', nombre: 'LB Open', organizer_id: 'u1', torneo_primero: 't1', torneo_segundo: 't2' }
   torneos = [PH, RYDER]
   esOrganizador = false
@@ -282,7 +285,10 @@ describe('/evento/[slug]', () => {
       expect(screen.queryByTestId('portada-anotar')).toBeNull()
       expect(screen.queryByTestId('portada-panel')).toBeNull()
       const entrar = screen.getByTestId('portada-entrar-para-anotar')
-      expect(entrar.textContent).toBe('Soy anotador')
+      expect(entrar.textContent).toBe('¿Anotas? Ingresa')
+      // Link de texto, no un botón de ancho completo (no compite con «Compartir»), con área táctil de 44 px.
+      expect(entrar.className).not.toMatch(/w-full/)
+      expect(entrar.style.minHeight).toBe('44px')
       // Vuelve a la portada sabiendo que vino a anotar: si su cuenta no anota nada, se le dice (no un callejón).
       expect(entrar.getAttribute('href')).toBe('/login?next=%2Fevento%2Flb-open-x%3Fanotar%3D1')
       expect(screen.queryByTestId('portada-no-anotas')).toBeNull()
@@ -327,7 +333,7 @@ describe('/evento/[slug]', () => {
       }
     })
 
-    it('tocó «Soy anotador», entró y su cuenta no anota nada: se le dice, con qué cuenta entró y «Revisar de nuevo»', async () => {
+    it('tocó «¿Anotas? Ingresa», entró y su cuenta no anota nada: se le dice, con qué cuenta entró y «Revisar de nuevo»', async () => {
       enJuego()
       usuario = 'u-mira'
       tarjetasDB = [{ id: 'r1', codigo: 'ABC123', admin_user_id: 'u-anota', torneoSlug: 'lb-ryder', grupo: 'Match 2' }]
@@ -344,7 +350,7 @@ describe('/evento/[slug]', () => {
       expect(screen.queryByTestId('portada-entrar-para-anotar')).toBeNull()
     })
 
-    it('tocó «Soy anotador» mientras se juega el Ryder y el Padre-Hijo aún no se inicia: «todavía», no «no anotas»', async () => {
+    it('tocó «¿Anotas? Ingresa» mientras se juega el Ryder y el Padre-Hijo aún no se inicia: «todavía», no «no anotas»', async () => {
       enJuego()
       torneos = [{ ...PH, status: 'open' }, { ...RYDER, status: 'in_progress' }]
       usuario = 'u-mira'
@@ -361,7 +367,7 @@ describe('/evento/[slug]', () => {
       expect(screen.getByTestId('portada-revisar-de-nuevo').getAttribute('href')).toBe('/evento/lb-open-x?anotar=1')
     })
 
-    it('el organizador que entra por «Soy anotador» y no anota: sin aviso (tiene su panel)', async () => {
+    it('el organizador que entra por «¿Anotas? Ingresa» y no anota: sin aviso (tiene su panel)', async () => {
       enJuego()
       esOrganizador = true
       usuario = 'u1'
@@ -371,7 +377,7 @@ describe('/evento/[slug]', () => {
       expect(screen.queryByTestId('portada-todavia-no-anotas')).toBeNull()
     })
 
-    it('vuelve de «Soy anotador» y sí anota una pantalla: directo a su tarjeta, sin aviso', async () => {
+    it('vuelve de «¿Anotas? Ingresa» y sí anota una pantalla: directo a su tarjeta, sin aviso', async () => {
       enJuego()
       usuario = 'u-anota'
       tarjetasDB = [{ id: 'r1', codigo: 'ABC123', admin_user_id: 'u-anota', torneoSlug: 'lb-ryder', grupo: 'Match 2' }]

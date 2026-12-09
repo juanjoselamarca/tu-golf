@@ -46,8 +46,9 @@ describe('CopaRyder (lienzo 10 · 10b · 10c)', () => {
     expect(screen.getByLabelText('Senior: ½ puntos')).toBeTruthy()
     expect(screen.getByText('Gana el primero en llegar a 3½')).toBeTruthy()
     const filas = screen.getAllByRole('button', { expanded: false })
-    expect(textoDe(filas[0])).toBe('Tomás LamarcaGanó 2&1Falta cerrar la tarjetaJuan José Lamarca')
-    expect(textoDe(filas[1])).toBe('Agustín Pérez1 UPquedan 3Cristián Ross')
+    // Al centro, con nombre, quién va arriba (o ganó): el nombre corto del match (padre e hijo: el de pila).
+    expect(textoDe(filas[0])).toBe('Tomás LamarcaTomásGanó 2&1Falta cerrar la tarjetaJuan José Lamarca')
+    expect(textoDe(filas[1])).toBe('Agustín PérezPérez1 UPquedan 3Cristián Ross')
     expect(filas[1].getAttribute('aria-label')).toBe('Agustín Pérez contra Cristián Ross. Agustín Pérez 1 UP, quedan 3')
   })
 
@@ -122,7 +123,7 @@ describe('CopaRyder: valor por match (decisión 01-dic)', () => {
     expect(screen.getByText('Copa a 7 · gana con 4')).toBeTruthy()
     expect(screen.queryByText(/Gana el primero/)).toBeNull()
     const fila = screen.getByRole('button', { name: /^Capitanes · vale 2\. Agustín Pérez contra/ })
-    expect(textoDe(fila)).toBe('Capitanes · vale 2Agustín Pérez1 UPquedan 3Cristián Ross')
+    expect(textoDe(fila)).toBe('Capitanes · vale 2Agustín PérezPérez1 UPquedan 3Cristián Ross')
   })
 
   it('decidida: sin «Si terminara ahora»; con valores, «Copa a 7 · gana con 4» bajo el titular', () => {
@@ -223,7 +224,8 @@ describe('MarcadorDeLaCopa: alto reservable (la portada lo guarda mientras carga
     const leyenda = screen.getByTestId('leyenda-del-marcador')
     const minLeyenda = parseInt(leyenda.style.minHeight, 10)
     const gap = parseInt((leyenda.parentElement as HTMLElement).style.gap, 10)
-    expect(ALTO_TIRA_DE_LA_COPA_PX + gap + minLeyenda).toBe(ALTO_DEL_MARCADOR_DE_LA_COPA_PX)
+    const rotulo = screen.getByTestId('rotulo-puntos-ganados')
+    expect(parseInt(rotulo.style.lineHeight, 10) + gap + ALTO_TIRA_DE_LA_COPA_PX + gap + minLeyenda).toBe(ALTO_DEL_MARCADOR_DE_LA_COPA_PX)
     // En juego: titular + «Si terminara ahora», cada una con su alto de línea fijo.
     const lineas = Array.from(leyenda.children) as HTMLElement[]
     expect(lineas).toHaveLength(2)
@@ -274,3 +276,25 @@ describe('MarcadorDeLaCopa: la leyenda nunca pasa de dos líneas (Fable 3ª vuel
   })
 })
 
+
+describe('MarcadorDeLaCopa: dos marcadores que no se confunden (simulación 09-dic)', () => {
+  it('las tiras van rotuladas «Puntos ganados» y la proyección dice «Si terminara ahora:» a 13 px, en color de texto', () => {
+    render(<MarcadorDeLaCopa copa={copa} />)
+    const grupo = screen.getByRole('group', { name: 'Marcador de la copa' })
+    expect(within(grupo).getByText('Puntos ganados')).toBeTruthy()
+    const proyeccion = screen.getByTestId('proyeccion-de-la-copa')
+    expect(proyeccion.style.fontSize).toBe('13px')
+    const rotulo = within(proyeccion).getByText('Si terminara ahora:')
+    // Ni 11 px ni versalitas: hereda los 13 px de la línea.
+    expect(rotulo.style.fontSize).toBe('')
+    expect(rotulo.style.textTransform).toBe('')
+    expect(rotulo.style.color).toBe('var(--text-2)')
+  })
+
+  it('el lector de pantalla oye el marcador: cada tira y la proyección son elementos con nombre', () => {
+    render(<MarcadorDeLaCopa copa={copa} />)
+    const grupo = screen.getByRole('group', { name: 'Marcador de la copa' })
+    const nombres = within(grupo).getAllByRole('img').map((el) => el.getAttribute('aria-label'))
+    expect(nombres).toEqual(['Junior: 1½ puntos', 'Senior: ½ puntos', 'Si terminara ahora: Junior 3, Senior 1'])
+  })
+})

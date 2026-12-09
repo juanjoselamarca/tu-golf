@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import type { CopaEnVivo, HoyoDelMatchEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import {
   columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, textoSinMarcador, textosSinMarcador, lineasDeLaCopaParaCompartir, marcadorDeLaCopaConNombres, hoyosQueQuedan, marcadorConNombre, apellidosDelMatch, orientarMatch, puntosDeCopa,
-  titularDeLaCopa, titularDelMatch, copaDefinida, avisoDeLaCopaAlOrganizador, textoDePuntosDeLaCopa, valorDelMatchEnFila,
+  titularDeLaCopa, titularDelMatch, copaDefinida, avisoDeLaCopaAlOrganizador, textoDePuntosDeLaCopa, valorDelMatchEnFila, quienVaArribaEnLaFila,
 } from './copa-texto'
 
 const hoyo = (numero: number, extra: Partial<HoyoDelMatchEnVivo> = {}): HoyoDelMatchEnVivo => ({
@@ -53,7 +53,7 @@ describe('copa-texto', () => {
   it('columna central: estado grande y lo que queda', () => {
     expect(columnaDelMatch(match({ estado: 'sin_empezar', marcador: '', lider: null, jugados: 0 }))).toEqual({ principal: 'Por salir', secundaria: null })
     expect(columnaDelMatch(nueve())).toEqual({ principal: '1 UP', secundaria: 'quedan 3' })
-    expect(columnaDelMatch({ ...nueve(), marcador: 'AS', lider: null })).toEqual({ principal: 'Iguales', secundaria: 'quedan 3' })
+    expect(columnaDelMatch({ ...nueve(), marcador: 'AS', lider: null })).toEqual({ principal: 'AS', secundaria: 'quedan 3' })
     expect(columnaDelMatch(match())).toEqual({ principal: '1 UP', secundaria: 'queda 1' })
     expect(columnaDelMatch(match({ estado: 'cerrado', marcador: '2&1', lider: 'a' }))).toEqual({ principal: 'Ganó 2&1', secundaria: 'Final' })
     expect(columnaDelMatch(match({ estado: 'cerrado', marcador: 'AS', lider: null }))).toEqual({ principal: 'Empate', secundaria: '½ y ½' })
@@ -67,7 +67,7 @@ describe('copa-texto', () => {
 
   it('titular del match abierto', () => {
     expect(titularDelMatch(nueve())).toEqual({ titular: '1 UP Pérez con 3 por jugar', detalle: '6 de 9 hoyos' })
-    expect(titularDelMatch({ ...nueve(), marcador: 'AS', lider: null })).toEqual({ titular: 'Iguales con 3 por jugar', detalle: '6 de 9 hoyos' })
+    expect(titularDelMatch({ ...nueve(), marcador: 'AS', lider: null })).toEqual({ titular: 'AS con 3 por jugar', detalle: '6 de 9 hoyos' })
     expect(titularDelMatch({ ...nueve(), estado: 'cerrado', marcador: '4&3', lider: 'b' })).toEqual({ titular: 'Ganó Ross 4&3', detalle: 'Final' })
     expect(titularDelMatch({ ...nueve(), estado: 'por_cerrar', marcador: 'AS', lider: null })).toEqual({ titular: 'Empate, ½ punto cada uno', detalle: 'Falta cerrar la tarjeta' })
     expect(titularDelMatch(match({ estado: 'sin_empezar' }))).toEqual({ titular: 'Por salir', detalle: null })
@@ -176,7 +176,7 @@ describe('copa-texto', () => {
     const cortado = { ...nueve(), estado: 'sin_terminar' as const }
     expect(columnaDelMatch(cortado)).toEqual({ principal: 'Sin terminar', secundaria: '6 de 9' })
     expect(titularDelMatch(cortado)).toEqual({ titular: 'Sin terminar', detalle: '1 UP Pérez tras 6 de 9 hoyos' })
-    expect(titularDelMatch({ ...cortado, marcador: 'AS', lider: null })).toEqual({ titular: 'Sin terminar', detalle: 'Iguales tras 6 de 9 hoyos' })
+    expect(titularDelMatch({ ...cortado, marcador: 'AS', lider: null })).toEqual({ titular: 'Sin terminar', detalle: 'AS tras 6 de 9 hoyos' })
   })
 
   it('copa definida: solo con ganador o empate oficial (nunca con matches sin terminar ni sin marcador)', () => {
@@ -256,5 +256,19 @@ describe('empate con valor (Fable v1 P1-1): el reparto sale del valor del match'
   })
   it('valorDelMatchEnFila normaliza un valor fuera de 1·2·3 a 1 (no muestra «vale 7»)', () => {
     expect(valorDelMatchEnFila({ valor: 7, capitanes: false })).toBeNull()
+  })
+})
+
+describe('quienVaArribaEnLaFila (la fila dice con nombre quién va arriba, no solo con color)', () => {
+  it('en juego y terminado: el nombre corto del que va arriba o ganó, del lado que sea', () => {
+    expect(quienVaArribaEnLaFila(match({ a: { nombre: 'Benja Ross', lado: 'A' }, b: { nombre: 'Pedro Ross', lado: 'B' }, lider: 'b', marcador: '3 UP' }))).toBe('Pedro')
+    expect(quienVaArribaEnLaFila(match({ a: { nombre: 'Agustín Pérez', lado: 'A' }, b: { nombre: 'Cristián Ross', lado: 'B' }, lider: 'a' }))).toBe('Pérez')
+    expect(quienVaArribaEnLaFila(match({ estado: 'cerrado', marcador: '2&1', lider: 'b' }))).toBe('Beto')
+    expect(quienVaArribaEnLaFila(match({ estado: 'por_cerrar', marcador: '2&1', lider: 'a' }))).toBe('Ana')
+  })
+  it('iguales, por salir o sin terminar: nadie', () => {
+    expect(quienVaArribaEnLaFila(match({ marcador: 'AS', lider: null }))).toBeNull()
+    expect(quienVaArribaEnLaFila(match({ estado: 'sin_empezar', marcador: '', lider: null, jugados: 0 }))).toBeNull()
+    expect(quienVaArribaEnLaFila(match({ estado: 'sin_terminar', lider: 'a' }))).toBeNull()
   })
 })

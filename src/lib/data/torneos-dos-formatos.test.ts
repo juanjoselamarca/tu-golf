@@ -6,6 +6,7 @@ import {
   canchaDelTorneo,
   comiteQueInscribe,
   esParteDeUnEvento,
+  eventoDeLaFicha,
   crearVinculo,
   fetchEventoDelTorneo,
   fetchEventosDelOrganizador,
@@ -220,5 +221,20 @@ describe('fetchEventosDelOrganizador', () => {
   it('con la base caída, ninguno: la lista se muestra igual con los torneos sueltos', async () => {
     const { client } = cliente({ torneos_dos_formatos: { error: { code: '57014', message: 'timeout' } } })
     expect(await fetchEventosDelOrganizador(client, 'u1')).toEqual([])
+  })
+})
+
+describe('eventoDeLaFicha (acceso a la portada desde el link suelto de un torneo)', () => {
+  it('torneo de un evento con los dos torneos públicos → la portada, con el nombre del evento', async () => {
+    const { client } = cliente({ torneos_dos_formatos: { data: FILA }, tournaments: { data: [T1, T2] } })
+    expect(await eventoDeLaFicha(client, 't1')).toEqual({ enEvento: true, portada: { href: '/evento/lb-open-abc', nombre: 'LB Open' } })
+  })
+  it('un torneo del evento todavía en borrador: es del evento, pero la portada no se ofrece (no es pública)', async () => {
+    const { client } = cliente({ torneos_dos_formatos: { data: FILA }, tournaments: { data: [T1, { ...T2, status: 'draft' }] } })
+    expect(await eventoDeLaFicha(client, 't1')).toEqual({ enEvento: true, portada: null })
+  })
+  it('torneo suelto → sin portada; sin lectura → null y sin portada', async () => {
+    expect(await eventoDeLaFicha(cliente({ torneos_dos_formatos: { data: null } }).client, 't9')).toEqual({ enEvento: false, portada: null })
+    expect(await eventoDeLaFicha(cliente({ torneos_dos_formatos: { error: { code: '500', message: 'caída' } } }).client, 't9')).toEqual({ enEvento: null, portada: null })
   })
 })

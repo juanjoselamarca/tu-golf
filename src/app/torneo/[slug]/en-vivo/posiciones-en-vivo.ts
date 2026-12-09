@@ -4,8 +4,8 @@
 // un filtro de VISTA (grupo de salida, "Solo mi grupo") no cambia el lugar de nadie.
 // Por eso se calcula sobre la lista sin esos filtros y se busca por id.
 
-import type { LivePlayer, LiveTeam } from './types'
-import { etiquetasConRespaldo } from '@/golf/core/posiciones'
+import type { LiveMode, LivePlayer, LiveTeam } from './types'
+import { esPrimerLugar, etiquetasConRespaldo } from '@/golf/core/posiciones'
 import { hasPlayData } from '@/golf/leaderboard/board-rules'
 
 export type PosicionesPorId = ReadonlyMap<string, string | null>
@@ -27,4 +27,23 @@ export function posicionesDeJugadores(players: readonly LivePlayer[], stableford
 export function posicionesDeEquipos(teams: readonly LiveTeam[]): PosicionesPorId {
   const etiquetas = etiquetasConRespaldo(teams, (t) => t.clave_empate, (a, b) => a.vs_par === b.vs_par, noSalio)
   return new Map(teams.map((t, i) => [t.id, etiquetas[i]]))
+}
+
+/** Quién va primero en la tabla de equipos: el o los equipos en el primer lugar y su score (vs par, el de la tabla). */
+export interface LiderDeEquipos {
+  nombres: string[]
+  vsPar: number
+}
+
+/**
+ * Los que la tabla de equipos pone en el primer lugar (mismo orden del motor y mismas posiciones, con countback), para
+ * decirlo fuera de la tabla (la portada del evento). `null` si nadie ha jugado un hoyo, o si la tabla viene en otro modo
+ * que el del torneo (la vista bruta de un torneo neto): un «Lidera» en bruto contradiría el neto del en vivo con sesión.
+ */
+export function liderDeEquipos(teams: readonly LiveTeam[], modoDelTorneo: LiveMode): LiderDeEquipos | null {
+  if (teams.some((t) => t.modo !== undefined && t.modo !== modoDelTorneo)) return null
+  const posiciones = posicionesDeEquipos(teams)
+  const primeros = teams.filter((t) => esPrimerLugar(posiciones.get(t.id)))
+  if (primeros.length === 0) return null
+  return { nombres: primeros.map((t) => t.name), vsPar: primeros[0].vs_par }
 }

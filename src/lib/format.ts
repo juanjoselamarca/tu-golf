@@ -117,3 +117,15 @@ export function haceCuanto(desdeMs: number, ahoraMs: number): string {
   const d = new Date(desdeMs)
   return `a las ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
+
+/** Desde cuántos segundos de antigüedad la cabecera del en vivo dice «hace …»: antes, el dato es fresco y no se dice. */
+export const SEGUNDOS_PARA_MOSTRAR_LA_FRESCURA = 60
+
+/**
+ * La frescura que se muestra en la cabecera del en vivo: nada mientras el dato tenga menos de un minuto (un «hace 0 s»
+ * que cambia cada segundo distrae y no informa: el polling lo renueva solo); pasado el minuto, `haceCuanto`.
+ */
+export function frescuraVisible(desdeMs: number, ahoraMs: number): string | null {
+  if (ahoraMs - desdeMs < SEGUNDOS_PARA_MOSTRAR_LA_FRESCURA * 1000) return null
+  return haceCuanto(desdeMs, ahoraMs)
+}

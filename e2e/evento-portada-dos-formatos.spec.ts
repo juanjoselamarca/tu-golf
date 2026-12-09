@@ -11,11 +11,11 @@ import {
  * parejas, 10-18). Hasta hoy solo la recorría la simulación del LB Open, que no corre en el CI. Lo que se protege, con
  * el mismo link para todos:
  *  1. Antes de iniciar, el espectador sin cuenta ve los dos torneos con su ficha (inscripción), sin «Anotar», sin
- *     «Panel» y sin «Soy anotador» (todavía no hay tarjetas). El organizador ve «Panel de <torneo>» de cada uno.
+ *     «Panel» y sin «¿Anotas? Ingresa» (todavía no hay tarjetas). El organizador ve «Panel de <torneo>» de cada uno.
  *  2. En juego, quien anota una tarjeta en CADA torneo ve la portada con un «Anotar <grupo>» en la sección de su
  *     torneo, cada uno a la tarjeta correcta (no a la del otro torneo), y la tarjeta del torneo lleva al en vivo.
  *  3. Quien anota una sola tarjeta cae directo en ella al abrir el link (cero toques); con `?portada=1` ve la portada.
- *  4. El espectador sin cuenta, con los torneos en juego: «Ver en vivo» de los dos y «Soy anotador» (login que vuelve
+ *  4. El espectador sin cuenta, con los torneos en juego: «Ver en vivo» de los dos y «¿Anotas? Ingresa» (login que vuelve
  *     a la portada), nunca «Anotar» ni «Panel».
  *  5. Copa cerrada con una tarjeta que quedó «en curso»: no secuestra el link; la portada muestra la copa como resultado
  *     (sin «Anotar Match 1») y el Padre-Hijo sigue en vivo. El estado se fuerza a propósito (status `closed` directo):
@@ -111,7 +111,7 @@ test('LB Open: el link del evento lleva a cada uno a lo suyo — ficha, anotar e
     await expect(fichas.nth(1)).toHaveAttribute('href', `/torneo/${ph.slug}`)
     await expect(anon.getByTestId('portada-anotar')).toHaveCount(0)
     await expect(anon.getByTestId('portada-panel')).toHaveCount(0)
-    await expect(anon.getByTestId('portada-entrar-para-anotar'), 'sin tarjetas todavía, «Soy anotador» no lleva a nada').toHaveCount(0)
+    await expect(anon.getByTestId('portada-entrar-para-anotar'), 'sin tarjetas todavía, «¿Anotas? Ingresa» no lleva a nada').toHaveCount(0)
   })
 
   await page.goto(`${linkDelEvento}?portada=1`, { waitUntil: 'domcontentloaded' })
@@ -179,9 +179,9 @@ test('LB Open: el link del evento lleva a cada uno a lo suyo — ficha, anotar e
     await expect(anon.getByTestId('portada-panel')).toHaveCount(0)
     await expect(anon.getByTestId('portada-boton'), 'en juego ya no se ofrece la ficha de inscripción').toHaveCount(0)
     const entrar = anon.getByTestId('portada-entrar-para-anotar')
-    await expect(entrar).toHaveText('Soy anotador')
+    await expect(entrar).toHaveText('¿Anotas? Ingresa')
     const href = await entrar.getAttribute('href')
-    expect(href, '«Soy anotador» pasa por el login').toMatch(/^\/login\?/)
+    expect(href, '«¿Anotas? Ingresa» pasa por el login').toMatch(/^\/login\?/)
     expect(decodeURIComponent(href ?? ''), 'y vuelve a la portada del evento').toContain(linkDelEvento)
   })
 

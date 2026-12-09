@@ -192,7 +192,7 @@ describe('destinoDirectoDelAnotador', () => {
   })
 })
 
-describe('avisoAlQueVinoAAnotar («Soy anotador» → entró → su cuenta no anota nada)', () => {
+describe('avisoAlQueVinoAAnotar («¿Anotas? Ingresa» → entró → su cuenta no anota nada)', () => {
   const iniciado = { nombre: 'Ryder', slug: 'lb-ryder', status: 'in_progress', entrada: { estado: 'en_curso' as const, iniciado: true, panel: null } }
   const porIniciar = { nombre: 'Padre-Hijo', slug: 'lb-padre-hijo', status: 'open', entrada: { estado: 'por_jugar' as const, iniciado: false, panel: null } }
   const cerrado = { nombre: 'Padre-Hijo', slug: 'lb-padre-hijo', status: 'closed', entrada: { estado: 'finalizado' as const, iniciado: false, panel: null } }
@@ -221,7 +221,7 @@ describe('avisoAlQueVinoAAnotar («Soy anotador» → entró → su cuenta no an
   it('los dos por iniciar (link guardado): «todavía» sin nombrar uno solo', () => {
     expect(avisoAlQueVinoAAnotar(true, 'u1', [], [{ ...porIniciar, nombre: 'Ryder' }, porIniciar])).toEqual({ tipo: 'todavia', torneo: null, enJuego: null })
   })
-  it('el organizador (tiene panel) que entra por «Soy anotador»: nada', () => {
+  it('el organizador (tiene panel) que entra por «¿Anotas? Ingresa»: nada', () => {
     expect(avisoAlQueVinoAAnotar(true, 'u1', [], [{ ...iniciado, entrada: { ...iniciado.entrada, panel } }, porIniciar])).toBeNull()
   })
   it('el evento ya terminó (nada por jugar): nada', () => {
@@ -233,10 +233,10 @@ describe('avisoAlQueVinoAAnotar («Soy anotador» → entró → su cuenta no an
   it('vino a anotar y anota alguna tarjeta: nada (ve su «Anotar»)', () => {
     expect(avisoAlQueVinoAAnotar(true, 'u1', [TARJETA, OTRA], [iniciado])).toBeNull()
   })
-  it('sin sesión (abrió un link con ?anotar=1 reenviado): nada, sigue viendo «Soy anotador»', () => {
+  it('sin sesión (abrió un link con ?anotar=1 reenviado): nada, sigue viendo «¿Anotas? Ingresa»', () => {
     expect(avisoAlQueVinoAAnotar(true, null, [], [iniciado])).toBeNull()
   })
-  it('rutas: la portada y la vuelta de «Soy anotador» con el parámetro', () => {
+  it('rutas: la portada y la vuelta de «¿Anotas? Ingresa» con el parámetro', () => {
     expect(rutaDelEvento('lb-open-x')).toBe('/evento/lb-open-x')
     expect(rutaParaEntrarAAnotar('lb-open-x')).toBe('/evento/lb-open-x?anotar=1')
   })

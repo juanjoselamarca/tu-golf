@@ -2,6 +2,8 @@
 // prueba piezas-del-cierre.test.ts (un torneo que no es copa queda idéntico; ningún estado deja la ficha en blanco).
 
 import type { EstadoDelTorneo } from '@/golf/tournament-live-status'
+import type { Player } from '@/lib/golf-data'
+import type { LiveTeam } from './en-vivo/types'
 
 export interface PiezasDelCierre {
   /** Resultado de la copa cerrada (marcador, ganador y cada match) en el lugar del podio. */
@@ -38,4 +40,26 @@ export function piezasDelCierre(args: { cerrado: boolean; estado: EstadoDelTorne
     podio: cerrado && !esCopa,
     tabla: !esCopa,
   }
+}
+
+/** ¿Alguien anotó al menos un hoyo? (individual: `holes`; equipos: `thru`). */
+export function hayScoresEn(players: Player[], teams: LiveTeam[]): boolean {
+  return players.some((p) => p.holes > 0) || teams.some((t) => t.thru > 0)
+}
+
+/**
+ * ¿La ficha es la tarjeta del evento? Inscribible, siempre. Si no, igual que antes de PR4: sin
+ * nadie en la tabla y sin cerrar (borrador o en curso sin jugadores). Un vencido o un finalizado
+ * nunca: sin hoyos muestra el estado vacío honesto, no la invitación de un torneo que ya pasó.
+ */
+export function muestraTarjetaDelEvento(
+  piezas: PiezasDelCierre, isOpen: boolean, isClosed: boolean, estado: EstadoDelTorneo, players: Player[], hayEquipos: boolean,
+): boolean {
+  // Una copa se cuenta con la copa (cerrada o al día) y, antes de jugarse, con la tarjeta (`piezasDelCierre`).
+  if (piezas.copa || piezas.copaEnJuego) return false
+  if (piezas.copaPorJugar) return true
+  if (isOpen) return true
+  if (isClosed || estado === 'vencido' || estado === 'finalizado') return false
+  // `hayEquipos`: hay equipos armados aunque todos hayan quedado al pie (#813).
+  return players.length === 0 && !hayEquipos
 }

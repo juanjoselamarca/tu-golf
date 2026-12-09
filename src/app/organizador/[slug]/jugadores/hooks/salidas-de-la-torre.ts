@@ -9,7 +9,7 @@
 import { mismaSalida } from '@/golf/torneo/salidas'
 import { estadoDeLaSalida, estadoDeLaTarjeta, sinAlerta, tarjetaTerminada, type EstadoDeLaSalida } from '@/golf/torneo/estado-de-la-salida'
 import { isMatchPlayFormat } from '@/golf/formats'
-import { matchDeCopaTerminado, type LadoDeCopa } from '@/golf/formats/copa-match-play'
+import { MATCH_IGUALADO, matchDeCopaTerminado, type LadoDeCopa } from '@/golf/formats/copa-match-play'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import { apellidosDelMatch } from '@/app/torneo/[slug]/en-vivo/formats/copa-texto'
 import { formatVsPar } from '@/app/torneo/[slug]/en-vivo/formats/golf-format'
@@ -31,7 +31,7 @@ export interface SalidaDeLaTorre {
   estado: EstadoDeLaSalida
   /** El de cada tarjeta, por `grupoId`: la fila de la tarjeta atrasada es la que se marca urgente. */
   estadoDeTarjeta: Record<string, EstadoDeLaSalida>
-  /** «Junior 2&1», «Iguales» / «Lamarca −2»: una por match o pareja, en orden. */
+  /** «Junior 2&1», «AS» / «Lamarca −2»: una por match o pareja, en orden. */
   bajada: string[]
   /** Hoyos que llegaron tarde en la salida y el primer envío a revisar (null = ninguno). */
   tardios: { hoyos: number; envio: EnvioTardio | null }
@@ -39,7 +39,7 @@ export interface SalidaDeLaTorre {
 
 /**
  * El estado de un match en la bajada: quien va arriba por su equipo («Junior 2 UP»), o por apellido si no se conocen
- * los dos lados; «Iguales» en juego; «Empate» terminado; «Pérez vs Ross» sin empezar.
+ * los dos lados; «AS» en juego; «Empate» terminado; «Pérez vs Ross» sin empezar.
  */
 export function textoDelMatchEnLaTorre(m: MatchEnVivo, lados: CopaEnVivo['lados']): string {
   const apellidos = apellidosDelMatch(m.a.nombre, m.b.nombre)
@@ -51,7 +51,7 @@ export function textoDelMatchEnLaTorre(m: MatchEnVivo, lados: CopaEnVivo['lados'
     return porEquipo && lados && lado ? lados[lado].nombre : apellidos[x]
   }
   if (m.lider) return `${nombre(m.lider)} ${m.marcador}`
-  return matchDeCopaTerminado(m.estado) ? 'Empate' : 'Iguales'
+  return matchDeCopaTerminado(m.estado) ? 'Empate' : MATCH_IGUALADO
 }
 
 /** «Lamarca −2» (el neto o bruto que muestra el leaderboard); sin hoyos jugados, solo el nombre. */

@@ -17,7 +17,7 @@ import { MatchStrip, type DueloDeEquipos } from '@/app/ronda-libre/[codigo]/comp
 import { MatchDetailTable } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchDetailTable'
 import {
   avisoDeLaCopaAlOrganizador, columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, apellidosDelMatch, lineaDePuntosDeLaCopa, orientarMatch,
-  puntosDeCopa, titularDeLaCopa, titularDelMatch, valorDelMatchEnFila,
+  puntosDeCopa, quienVaArribaEnLaFila, titularDeLaCopa, titularDelMatch, valorDelMatchEnFila,
 } from './copa-texto'
 
 const SANS = "var(--font-dm-sans, 'DM Sans', sans-serif)"
@@ -148,8 +148,16 @@ const LINEA_DEL_MARCADOR_PX = 20
  * copa virtual (el titular ya dice quién gana) ni junto a la línea de puntos (sería la tercera).
  */
 const ALTO_LEYENDA_DEL_MARCADOR_PX = LINEA_DEL_MARCADOR_PX * 2 + GAP_DEL_MARCADOR_PX
-/** Alto completo del marcador (tiras + leyenda): la portada lo reserva mientras el marcador carga (sin salto). */
-export const ALTO_DEL_MARCADOR_DE_LA_COPA_PX = ALTO_TIRA_DE_LA_COPA_PX + GAP_DEL_MARCADOR_PX + ALTO_LEYENDA_DEL_MARCADOR_PX
+/**
+ * Rótulo de las tiras: lo grande son los puntos YA ganados (matches cerrados). Sin él, la familia leía dos marcadores
+ * que no calzan (las tiras y «Si terminara ahora»).
+ */
+export const ROTULO_PUNTOS_GANADOS = 'Puntos ganados'
+/** Alto del rótulo sobre las tiras (su línea + la separación): el hueco de carga deja las tiras donde van a quedar. */
+export const ALTO_ROTULO_DEL_MARCADOR_PX = LINEA_DEL_MARCADOR_PX + GAP_DEL_MARCADOR_PX
+/** Alto completo del marcador (rótulo + tiras + leyenda): la portada lo reserva mientras el marcador carga (sin salto). */
+export const ALTO_DEL_MARCADOR_DE_LA_COPA_PX =
+  ALTO_ROTULO_DEL_MARCADOR_PX + ALTO_TIRA_DE_LA_COPA_PX + GAP_DEL_MARCADOR_PX + ALTO_LEYENDA_DEL_MARCADOR_PX
 
 /** Marcador de la copa (tiras de los dos equipos + titular + leyenda): también lo usa la portada del evento. */
 export function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
@@ -162,8 +170,10 @@ export function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
   // «Si terminara ahora» solo mientras se juega: ni decidida ni virtual (el titular ya dice quién gana), y sin la línea
   // de puntos al lado (el tope de la leyenda es de dos líneas).
   const hayProyeccion = marcador.enJuego + marcador.porCerrar > 0 && !marcador.decidida && !marcador.virtual && !caption
+  // role="img": el nombre accesible de la tira se lee (un aria-label en un div sin rol no lo anuncia el lector).
   const tira = (lado: LadoDeCopa) => (
     <div
+      role="img"
       aria-label={`${lados[lado].nombre}: ${puntosDeCopa(marcador.oficial[lado])} puntos`}
       style={{
         flex: 1, minWidth: 0, minHeight: `${ALTO_TIRA_DE_LA_COPA_PX}px`, background: EQUIPO[lado].relleno, color: 'var(--copa-sobre-lado)', borderRadius: '14px', padding: '8px 14px',
@@ -177,6 +187,9 @@ export function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
   )
   return (
     <div role="group" aria-label="Marcador de la copa" style={{ display: 'flex', flexDirection: 'column', gap: `${GAP_DEL_MARCADOR_PX}px` }}>
+      <p data-testid="rotulo-puntos-ganados" style={{ margin: 0, textAlign: 'center', fontSize: '13px', fontWeight: 600, lineHeight: `${LINEA_DEL_MARCADOR_PX}px`, color: 'var(--text-2)' }}>
+        {ROTULO_PUNTOS_GANADOS}
+      </p>
       <div style={{ display: 'flex', gap: '8px' }}>
         {tira('A')}
         {tira('B')}
@@ -185,14 +198,17 @@ export function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
       {titular && <p style={{ margin: 0, textAlign: 'center', fontSize: '15px', fontWeight: 600, lineHeight: `${LINEA_DEL_MARCADOR_PX}px` }}>{titular}</p>}
       {caption && <p className="num" style={{ margin: 0, textAlign: 'center', fontSize: '13px', lineHeight: `${LINEA_DEL_MARCADOR_PX}px`, color: 'var(--text-2)' }}>{caption}</p>}
       {hayProyeccion && (
+        // role="img": el aria-label de un párrafo no se anuncia (el lector leía un párrafo vacío).
         <p
+          role="img"
           aria-label={`Si terminara ahora: ${lados.A.nombre} ${puntosDeCopa(marcador.proyectado.A)}, ${lados.B.nombre} ${puntosDeCopa(marcador.proyectado.B)}`}
           // Una línea siempre (alto reservado): a 360 px con nombres largos se corta en «…» y el aria-label lo dice entero.
           data-testid="proyeccion-de-la-copa"
           style={{ margin: 0, display: 'flex', justifyContent: 'center', alignItems: 'baseline', gap: '8px', fontSize: '13px', lineHeight: `${LINEA_DEL_MARCADOR_PX}px`, whiteSpace: 'nowrap', minWidth: 0 }}
         >
-          <span aria-hidden style={{ flexShrink: 0, fontSize: '11px', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-2)' }}>
-            Si terminara ahora
+          {/* 13 px y color secundario de texto (AA): a 11 px en versalitas grises no se leía al sol. */}
+          <span aria-hidden style={{ flexShrink: 0, color: 'var(--text-2)' }}>
+            Si terminara ahora:
           </span>
           {/* Se cortan los nombres, nunca los números: cada equipo es nombre (cede) + puntos (fijo). */}
           <span aria-hidden className="num" style={{ display: 'flex', alignItems: 'baseline', minWidth: 0, fontVariantNumeric: 'tabular-nums', color: 'var(--text-2)' }}>
@@ -218,6 +234,7 @@ function FilaDelMatch({ match: m, abierto, onToggle, filaRef }: {
   // Un match sin terminar no tiene ganador: sin color ni tinte del que iba arriba.
   const lider = m.estado === 'sin_terminar' ? null : m.lider
   const colorLider = lider ? EQUIPO[equipoDe(m, lider)].texto : 'var(--text-2)'
+  const quien = quienVaArribaEnLaFila(m)
   const nombre = (lado: 'a' | 'b') => {
     const gana = lider === lado
     return (
@@ -238,6 +255,12 @@ function FilaDelMatch({ match: m, abierto, onToggle, filaRef }: {
     <>
       {nombre('a')}
       <span aria-hidden style={{ width: '92px', flex: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '2px', textAlign: 'center', padding: '6px 0' }}>
+        {/* Quién va arriba, con nombre: el color solo no lo dice (daltonismo, sol). La jerga (UP, AS, 3&2) no se traduce. */}
+        {quien && (
+          <span data-testid="fila-quien-va-arriba" style={{ maxWidth: '100%', fontSize: '13px', fontWeight: 700, lineHeight: 1.25, color: colorLider, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {quien}
+          </span>
+        )}
         <span className="num" style={{ fontSize: '17px', fontWeight: 700, lineHeight: 1.2, color: colorLider }}>{principal}</span>
         {secundaria && <span className="num" style={{ fontSize: '12px', lineHeight: 1.25, color: 'var(--text-2)' }}>{secundaria}</span>}
       </span>

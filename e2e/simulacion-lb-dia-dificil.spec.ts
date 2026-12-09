@@ -34,7 +34,7 @@ test('LB Open: día difícil del Ryder', async ({ browser }) => {
     const ev = await prepararEvento(org, b)
     await inscribir(browser, b, ev, admin, ids)
     await armar(org, b, ev).catch(async (e) => { await foto(org, 'dd-29-error-armado'); throw e })
-    // LB-29: con el Ryder iniciado y el Padre-Hijo sin iniciar, un jugador que no anota toca «Soy anotador».
+    // LB-29: con el Ryder iniciado y el Padre-Hijo sin iniciar, un jugador que no anota toca «¿Anotas? Ingresa».
     await soyAnotadorSinTarjeta(browser, b, ev).catch((e) => b.hallazgo({ sev: 'P1', rol: 'jugador (Soy anotador)', que: `LB-29 no terminó: ${String(e).slice(0, 200)}` }))
 
     // Salida 1: mixto + retiro + doble «Siguiente».
@@ -198,7 +198,7 @@ async function armar(p: Page, b: Bitacora, ev: Evento) {
   await foto(p, 'dd-23-iniciado')
 }
 
-/** LB-29: «Soy anotador» sin tarjeta, a 390 px en claro y en oscuro (evidencia del aviso «Todavía…» + «pídele al organizador»). */
+/** LB-29: «¿Anotas? Ingresa» sin tarjeta, a 390 px en claro y en oscuro (evidencia del aviso «Todavía…» + «pídele al organizador»). */
 async function soyAnotadorSinTarjeta(browser: Browser, b: Bitacora, ev: Evento) {
   for (const oscuro of [false, true]) {
     const ctx = await nuevoContexto(browser, b, `soy-anotador-${oscuro ? 'oscuro' : 'claro'}`, { oscuro })

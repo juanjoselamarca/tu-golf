@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
 
 // El polling a mano: cada `ciclo()` es una vuelta del `/live`.
@@ -8,12 +8,15 @@ vi.mock('@/lib/data/tournaments/en-vivo-api', () => ({ loadTorneoEnVivo: async (
 vi.mock('@/app/torneo/[slug]/en-vivo/formats/CopaRyder', () => ({
   ALTO_TIRA_DE_LA_COPA_PX: 52,
   ALTO_DEL_MARCADOR_DE_LA_COPA_PX: 104,
+  ALTO_ROTULO_DEL_MARCADOR_PX: 26,
   MarcadorDeLaCopa: () => <p>marcador</p>,
 }))
 
 import { FALLOS_PASAJEROS_HASTA_SOLTAR, MarcadorDeLaCopaEnVivo } from './MarcadorDeLaCopaEnVivo'
+import { olvidarLoUltimoDelEnVivo } from '@/hooks/useEnVivoDeLaPortada'
 
 const copa = { lados: { A: { nombre: 'Junior' }, B: { nombre: 'Senior' } }, marcador: { oficial: { A: 1, B: 0 } } }
+afterEach(() => olvidarLoUltimoDelEnVivo())
 const ciclo = (r: unknown) => act(async () => { poll.respuestas.push(r); await poll.fn?.() })
 
 describe('MarcadorDeLaCopaEnVivo: un /live que falla siempre', () => {
