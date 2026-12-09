@@ -6,7 +6,7 @@ import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 import { AvisoSegundoToque, ControlesDeGolpes } from '../ControlesDeGolpes'
 import { ChipGanaElHoyo } from '../ChipGanaElHoyo'
-import { AvisoFaltanGolpes, HoyoQueNoSeJuega, NumeroVacioDelHoyo } from '../NumeroVacioDelHoyo'
+import { ANCHO_NUMERO_COMPACTO, AvisoFaltanGolpes, HoyoQueNoSeJuega, NumeroVacioDelHoyo } from '../NumeroVacioDelHoyo'
 import { anclaDeTarjetaDelHoyo } from '../../hooks/usePasoDeHoyo'
 import type { HoyoDadoDeJugador } from '../../hooks/useHoyoDado'
 import { AvatarDeEquipo } from './AvatarDeEquipo'
@@ -44,7 +44,7 @@ export function LeyendaDeGolpes({ theme }: { theme: ScorerTheme }) {
  * apaga y no lleva − / +); segundo toque pendiente; faltan sus golpes para avanzar.
  */
 export function FilaDeJugadorDelMatch({
-  jugador, golpes, par, golpesQueRecibe, sinValorPorDefecto, noSeJuega, faltaGolpe, pending, hoyoDado, onChange, theme, accion, bloqueada = false,
+  jugador, golpes, par, golpesQueRecibe, sinValorPorDefecto, noSeJuega, faltaGolpe, pending, hoyoDado, ganoConGolpes = false, onChange, theme, accion, bloqueada = false,
 }: {
   jugador: { id: string; nombre: string; lado: LadoDeCopa | null }
   /** Golpes anotados en el hoyo (undefined = sin anotar). */
@@ -57,6 +57,8 @@ export function FilaDeJugadorDelMatch({
   faltaGolpe?: boolean
   pending: boolean
   hoyoDado?: Pick<HoyoDadoDeJugador, 'estado' | 'onTocar'> & { porConfirmar?: boolean; golpesPorReemplazar?: boolean }
+  /** Ganó el hoyo en pantalla con sus golpes (`ganadorDelHoyoConGolpes`): su píldora dice «✓ Ganó el hoyo». */
+  ganoConGolpes?: boolean
   onChange: (delta: number) => void
   theme: ScorerTheme
   /** Acción junto al nombre (tarjeta de torneo: «Se retiró»). */
@@ -95,8 +97,9 @@ export function FilaDeJugadorDelMatch({
               {/* Quien dio el hoyo no la ve, pero guarda su alto: la tarjeta no salta bajo el dedo (Fable #1000 P2-2). */}
               {hoyoDado && (
                 <ChipGanaElHoyo
-                  gano={gano} porConfirmar={Boolean(hoyoDado.porConfirmar)} onTocar={hoyoDado.onTocar} theme={theme} disabled={bloqueada} oculto={dio}
+                  gano={gano} ganoConGolpes={ganoConGolpes} porConfirmar={Boolean(hoyoDado.porConfirmar)} onTocar={hoyoDado.onTocar} theme={theme} disabled={bloqueada} oculto={dio}
                   colorEquipo={jugador.lado ? EQUIPO_DE_COPA[jugador.lado].relleno : undefined}
+                  colorTexto={jugador.lado ? EQUIPO_DE_COPA[jugador.lado].texto : undefined}
                 />
               )}
               {accion}
@@ -104,7 +107,7 @@ export function FilaDeJugadorDelMatch({
           )}
         </div>
         {dio ? (
-          <div role="img" aria-label="Dio el hoyo" style={{ minWidth: '44px', minHeight: '52px', marginRight: `calc(${ANCHO_BOTON} + 4px)`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div role="img" aria-label="Dio el hoyo" style={{ minWidth: ANCHO_NUMERO_COMPACTO, minHeight: '52px', marginRight: `calc(${ANCHO_BOTON} + 4px)`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <span aria-hidden="true" style={{ fontFamily: MONO, fontSize: '36px', fontWeight: 700, lineHeight: 1, color: theme.scoreDimmed }}>—</span>
           </div>
         ) : (
@@ -118,7 +121,7 @@ export function FilaDeJugadorDelMatch({
               <NumeroVacioDelHoyo par={par} onTocar={() => onChange(0)} theme={theme} compacto disabled={bloqueada} />
             ) : (
               <span style={{
-                minWidth: '44px', textAlign: 'center', fontFamily: MONO, fontSize: '42px', fontWeight: 700, lineHeight: 1,
+                minWidth: ANCHO_NUMERO_COMPACTO, textAlign: 'center', fontFamily: MONO, fontSize: '42px', fontWeight: 700, lineHeight: 1,
                 fontVariantNumeric: 'tabular-nums', color: golpes != null ? theme.scoreText : theme.scoreDimmed,
                 ...(porReemplazar ? { background: 'rgba(196,153,42,0.2)', border: '2px solid var(--brand)', borderRadius: '12px', padding: '4px 2px' } : {}),
               }}>

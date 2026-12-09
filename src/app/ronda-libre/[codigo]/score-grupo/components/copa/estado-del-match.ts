@@ -53,6 +53,18 @@ export function estadoDelMatchEnElScorer(
 }
 
 /**
+ * Quién ganó CON GOLPES el hoyo `hoyo` (neto, el resultado del motor del match): 'a' / 'b' en el orden del motor, o
+ * null si van iguales, falta el score de alguno, el hoyo se dio («Gana el hoyo», ese ya se marca en su píldora) o el
+ * match terminó antes. Solo lee el motor: la tarjeta marca al ganador del hoyo anotado (simulación LB 9-dic: «Gana el
+ * hoyo» no quedaba marcado en ninguno y el anotador no sabía si además tenía que tocarlo).
+ */
+export function ganadorDelHoyoConGolpes(match: MatchResult | null, hoyo: number): 'a' | 'b' | null {
+  const h = match?.holes?.find(x => x.numero === hoyo)
+  if (!h || h.afterMatchEnd) return null
+  return h.result === 'won_a' ? 'a' : h.result === 'won_b' ? 'b' : null
+}
+
+/**
  * Orden de PINTADO de los dos jugadores en la tarjeta del match: siempre el equipo 1 (lado A, Junior) arriba y el
  * equipo 2 (lado B) abajo, como el tablero de la copa, para que el anotador no tenga que releer de qué lado es cada
  * fila al pasar de un match al otro. Sin lado (no es copa, o dato incompleto), el orden de la tarjeta. Solo

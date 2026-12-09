@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { MatchResult } from '@/golf/formats/match-play'
-import { enOrdenDelTablero, estadoDelMatchEnElScorer, type JugadorDelMatchEnElScorer } from './estado-del-match'
+import { calcularMatchPlay, CONCEDE, type MatchResult } from '@/golf/formats/match-play'
+import { enOrdenDelTablero, estadoDelMatchEnElScorer, ganadorDelHoyoConGolpes, type JugadorDelMatchEnElScorer } from './estado-del-match'
 
 const LADOS = { A: { nombre: 'Junior' }, B: { nombre: 'Senior' } }
 const PEREZ: JugadorDelMatchEnElScorer = { nombre: 'Agustín Pérez', lado: 'A' }
@@ -74,5 +74,35 @@ describe('enOrdenDelTablero: el equipo 1 (Junior, lado A) siempre arriba (UX LB 
     const delMotor = [ROSS, PEREZ]
     enOrdenDelTablero(delMotor)
     expect(delMotor).toEqual([ROSS, PEREZ])
+  })
+})
+
+describe('ganadorDelHoyoConGolpes: el ganador del hoyo anotado sale del motor (simulación LB 9-dic)', () => {
+  const HOYOS = Array.from({ length: 9 }, (_, i) => ({ numero: i + 1, par: 4, stroke_index: i + 1 }))
+  // B recibe 1 golpe en el hoyo 1 (SI 1): 5 de B empata neto con 4 de A; en el 2 (sin golpe) 4 gana a 5.
+  const match = (a: Record<string, number>, b: Record<string, number>) =>
+    calcularMatchPlay(a, b, HOYOS, { courseHandicapA: 0, courseHandicapB: 1, totalHoles: 9 })
+
+  it('gana con menos golpes netos: el lado del motor; empate neto (con golpe de ventaja): nadie', () => {
+    const m = match({ '1': 4, '2': 4, '3': 6 }, { '1': 5, '2': 5, '3': 4 })
+    expect(ganadorDelHoyoConGolpes(m, 1)).toBeNull()
+    expect(ganadorDelHoyoConGolpes(m, 2)).toBe('a')
+    expect(ganadorDelHoyoConGolpes(m, 3)).toBe('b')
+  })
+
+  it('falta el score de uno, hoyo dado o sin match: nadie (el dado ya se marca en su píldora)', () => {
+    const m = match({ '1': 4, '2': 4 }, { '1': CONCEDE })
+    expect(ganadorDelHoyoConGolpes(m, 2)).toBeNull()
+    expect(ganadorDelHoyoConGolpes(m, 1)).toBeNull()
+    expect(ganadorDelHoyoConGolpes(null, 1)).toBeNull()
+  })
+
+  it('hoyo jugado después de que el match terminó: nadie', () => {
+    const a: Record<string, number> = {}
+    const b: Record<string, number> = {}
+    for (let h = 1; h <= 9; h++) { a[String(h)] = 3; b[String(h)] = 6 }
+    const m = match(a, b)
+    expect(ganadorDelHoyoConGolpes(m, 5)).toBe('a')
+    expect(ganadorDelHoyoConGolpes(m, 9)).toBeNull()
   })
 })

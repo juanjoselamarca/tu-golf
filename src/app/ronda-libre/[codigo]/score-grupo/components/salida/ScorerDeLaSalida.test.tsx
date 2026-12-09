@@ -100,6 +100,33 @@ describe('VistaDeLaSalida (copa) — dos matches, un motor cada uno', () => {
   })
 })
 
+describe('VistaDeLaSalida (copa) — «Gana el hoyo» se entiende (simulación LB 9-dic)', () => {
+  const hoyo1 = (result: string) => ({ holes: [{ numero: 1, result, afterMatchEnd: false }], isFinished: false, state: 0 })
+  const libre = () => ({ estado: 'libre', onTocar: vi.fn() })
+
+  it('con el hoyo anotado, el ganador (motor, orden a/b) queda marcado «✓ Ganó el hoyo»; el otro no', () => {
+    const m3 = motor('M3', ['a3', 'b3'], { matchResult: hoyo1('won_b'), hoyoDadoDe: libre, maxThru: 1, scores: { a3: { 1: 5 }, b3: { 1: 4 } } })
+    pantalla(m3, motor('M4', ['a4', 'b4']))
+    const marcas = within(tarjeta(3)).getAllByTestId('gano-el-hoyo-con-golpes')
+    expect(marcas).toHaveLength(1)
+    // b3 es Ross M3 (el segundo del motor).
+    expect(marcas[0].closest('[id]')?.textContent).toContain('Ross M3')
+    expect(within(tarjeta(3)).getAllByRole('button', { name: 'Gana el hoyo' })).toHaveLength(1)
+  })
+
+  it('hoyo empatado: nadie marcado', () => {
+    const m3 = motor('M3', ['a3', 'b3'], { matchResult: hoyo1('halved'), hoyoDadoDe: libre, maxThru: 1 })
+    pantalla(m3, motor('M4', ['a4', 'b4']))
+    expect(within(tarjeta(3)).queryByTestId('gano-el-hoyo-con-golpes')).toBeNull()
+  })
+
+  it('la ayuda «anota los golpes… Gana el hoyo es solo si…» va solo antes del primer hoyo anotado', () => {
+    pantalla(motor('M3', ['a3', 'b3'], { hoyoDadoDe: libre }), motor('M4', ['a4', 'b4'], { hoyoDadoDe: libre, maxThru: 1 }))
+    expect(within(tarjeta(3)).getByTestId('ayuda-gana-el-hoyo').textContent).toMatch(/^Anota los golpes de cada uno\. «Gana el hoyo» es solo si/)
+    expect(within(tarjeta(4)).queryByTestId('ayuda-gana-el-hoyo')).toBeNull()
+  })
+})
+
 describe('VistaDeLaSalida (copa) — correcciones de la 1ª revisión', () => {
   it('tarjeta congelada repintando: − / + deshabilitados, cabecera y Finalizar dicen «Actualizando…»; la otra sigue', () => {
     const m3 = motor('M3', ['a3', 'b3'], { congelada: true, repintando: true, canFinalize: true }); const m4 = motor('M4', ['a4', 'b4'])

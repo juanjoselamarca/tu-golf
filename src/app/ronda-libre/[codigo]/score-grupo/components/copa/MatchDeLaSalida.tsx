@@ -7,7 +7,7 @@ import type { MotorDeTarjeta } from '../../hooks/useMotorDeTarjeta'
 import { BotonSeRetiro, FilaDelRetirado } from '../RetiroEnLaTarjeta'
 import { TarjetaDeMatch } from './TarjetaDeMatch'
 import { FilaDeJugadorDelMatch } from './FilaDeJugadorDelMatch'
-import { enOrdenDelTablero, estadoDelMatchEnElScorer, type JugadorDelMatchEnElScorer } from './estado-del-match'
+import { enOrdenDelTablero, estadoDelMatchEnElScorer, ganadorDelHoyoConGolpes, type JugadorDelMatchEnElScorer } from './estado-del-match'
 
 /**
  * Cómo se llama el match en su tarjeta y en su botón: «Match 3» si el grupo trae número; si no, el nombre del grupo
@@ -50,6 +50,12 @@ export function algunoRecibeGolpeEnElHoyo(m: MotorDeTarjeta): boolean {
 }
 
 /**
+ * Qué hace cada cosa, mientras el match no tiene ningún hoyo anotado (simulación LB 9-dic: «¿pongo los golpes o toco
+ * Gana el hoyo?»). Va al pie de la tarjeta: al desaparecer en el hoyo 2 no mueve los − / + de ese hoyo.
+ */
+export const AYUDA_GANA_EL_HOYO = 'Anota los golpes de cada uno. «Gana el hoyo» es solo si el otro levantó la bola.'
+
+/**
  * La tarjeta de un match que se está anotando: cómo va (color del lado, o gris sin lados), los dos jugadores con − / +,
  * sus golpes de ventaja, el hoyo dado y el retiro. La usan la salida de la copa (un match por tarjeta) y el scorer de
  * una ronda libre match play (PR-4). Todo va al `motor` de la tarjeta.
@@ -64,8 +70,18 @@ export function TarjetaDelMatchEnJuego({ motor: m, titulo = 'Match', detalle, pi
 }) {
   const { delMatch, estado } = estadoDeLaTarjeta(m)
   const hoyo = m.currentHole
+  // El ganador del hoyo anotado (motor, orden a/b de `delMatch`): su píldora dice «✓ Ganó el hoyo».
+  const ganador = ganadorDelHoyoConGolpes(m.matchResult, hoyo)
+  const idGanador = ganador ? delMatch[ganador === 'a' ? 0 : 1]?.id : undefined
+  const conAyuda = m.maxThru === 0 && delMatch.some(j => m.hoyoDadoDe(j.id))
+  const pieConAyuda = conAyuda ? (
+    <>
+      <p data-testid="ayuda-gana-el-hoyo" style={{ margin: '4px 0 8px', fontSize: '13px', lineHeight: 1.35, color: theme.textMuted }}>{AYUDA_GANA_EL_HOYO}</p>
+      {pie}
+    </>
+  ) : pie
   return (
-    <TarjetaDeMatch titulo={titulo} estado={estado} detalle={detalle} theme={theme} pie={pie} actualizando={m.repintando}>
+    <TarjetaDeMatch titulo={titulo} estado={estado} detalle={detalle} theme={theme} pie={pieConAyuda} actualizando={m.repintando}>
       {/* Equipo 1 (Junior) siempre arriba, como el tablero; el estado del match ya se calculó en el orden del motor. */}
       {enOrdenDelTablero(delMatch).map(j => {
         const desde = m.retiro.retiradoEn(j.id, hoyo)
@@ -88,6 +104,7 @@ export function TarjetaDelMatchEnJuego({ motor: m, titulo = 'Match', detalle, pi
             faltaGolpe={m.paso.faltaGolpe(j.id)}
             pending={m.pendingScoreConfirm?.jugadorId === j.id && m.pendingScoreConfirm?.hole === hoyo}
             hoyoDado={dado ? { ...dado, onTocar: () => { alTocar(); dado.onTocar() } } : undefined}
+            ganoConGolpes={idGanador === j.id}
             onChange={(delta) => { alTocar(); m.anotar(j.id, delta) }}
             theme={theme}
             bloqueada={m.congelada}
