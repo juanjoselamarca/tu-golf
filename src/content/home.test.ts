@@ -91,3 +91,22 @@ describe('HOME copy — Garmin solo en la importación', () => {
     expect(ALL_STRINGS.filter((s) => /garmin/i.test(s))).toEqual([HOME.tuGolf.items[2].title])
   })
 })
+
+/**
+ * Lo que existe pero no está abierto a todos va con su etiqueta (9-dic): los juegos del grupo (Timba libre y
+ * Skins: hoy solo admins y probadores, el resto ve "Próximamente") y el análisis con IA (coach en beta cerrada).
+ * Si se nombran fuera de su bloque etiquetado, el home promete de más.
+ */
+describe('HOME copy — lo que aún no está abierto lleva etiqueta', () => {
+  it('los dos bloques tienen su etiqueta', () => {
+    expect(HOME.torneos.juegos.pronto.trim()).not.toBe('')
+    expect(HOME.tuGolf.ia.pronto.trim()).not.toBe('')
+  })
+  const fuera = (bloque: object) => ALL_STRINGS.filter((s) => !collectStrings(bloque).includes(s))
+  it('Colombiana, 2-0-2 y Skins solo en los juegos del grupo', () => {
+    expect(fuera(HOME.torneos.juegos).filter((s) => /colombiana|2-0-2|skins|timba/i.test(s))).toEqual([])
+  })
+  it('la IA solo en su bloque', () => {
+    expect(fuera(HOME.tuGolf.ia).filter((s) => /\bIA\b|inteligencia artificial/.test(s))).toEqual([])
+  })
+})

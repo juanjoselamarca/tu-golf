@@ -11,7 +11,6 @@
 
 .home-mkt {
   --navy:#070d18; --ink:#0b1424; --gold:#c4992a; --gold-br:#e7b94c; --gold-ant:#cbb188;
-  --lb-green:#103a2c; /* verde del LB Open: fondo de lb-open-logos.webp, debe calzar exacto */
   --ivory:#f4f1ea; --leak:#d8795f; --gain:#7ee0a8; --mute:rgba(244,241,234,0.72);
   --line:rgba(203,177,136,0.18);
   --paper:#f4f1ea; --paper-ink:#0b1424; --paper-mute:#4a5160; --paper-line:#ddd5c4; --gold-text:#8a6a12;
@@ -50,7 +49,9 @@
 .home-mkt .hero h1{font-size:40px;line-height:1.1;max-width:16ch}
 .home-mkt .hero .sub{font-size:18px;line-height:1.55;color:var(--mute);margin-top:18px;max-width:52ch}
 .home-mkt .hcta{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
-.home-mkt .hero-shot{box-shadow:0 24px 60px -28px rgba(0,0,0,0.9);border:0}
+/* El marcador del hero va en un celular: bisel oscuro, borde dorado tenue y esquinas de teléfono. Sin degradado ni blur. */
+.home-mkt .phone{margin:0;padding:10px;border-radius:44px;background:#05090f;border:1px solid rgba(203,177,136,0.35);box-shadow:0 30px 70px -30px rgba(0,0,0,0.95)}
+.home-mkt .phone img{display:block;width:100%;height:auto;border-radius:34px}
 .home-mkt .pgaslot{grid-area:pga;align-self:start;min-width:0;max-width:420px}
 .home-mkt .pgaslot:empty{display:none}
 
@@ -66,13 +67,13 @@
 .home-mkt .step .n{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--paper-ink);color:var(--gold-br);font-size:14px;font-weight:700;flex-shrink:0}
 .home-mkt .step p{font-size:16px;line-height:1.55;color:var(--paper-mute);margin-top:8px;max-width:34ch}
 .home-mkt .formats{font-size:16px;color:var(--paper-ink);margin:44px 0 0}
-/* Caso real: tarjeta en los colores del propio evento (--lb-green, verde del afiche del LB Open, que también
-   es el fondo de la imagen de logos, así no hay recorte visible). Borde, sin sombra (§13). */
-.home-mkt .caso{margin-top:32px;display:grid;grid-template-columns:210px minmax(0,1fr);gap:32px;align-items:center;background:var(--lb-green);border:1px solid rgba(203,177,136,0.45);border-radius:16px;padding:28px 32px}
-.home-mkt .caso-logos{width:210px;height:auto;display:block}
-.home-mkt .torneos .caso h3{font-size:24px;line-height:1.25;color:var(--ivory)}
-.home-mkt .caso p{font-size:16px;line-height:1.55;color:var(--mute);margin:8px 0 20px;max-width:56ch}
-.home-mkt .torneos .caso a:focus-visible{outline-color:var(--gold-br)}
+/* Campeonatos y juegos: dos columnas bajo los pasos, separadas por una línea (sin tarjetas ni sombra). */
+.home-mkt .extras{margin-top:44px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px;border-top:1px solid var(--paper-line);padding-top:36px}
+.home-mkt .extra h3{font-size:24px;line-height:1.25;font-family:var(--font-clash),sans-serif;font-weight:600}
+.home-mkt .extra p{font-size:16px;line-height:1.55;color:var(--paper-mute);margin-top:10px;max-width:46ch}
+/* Etiqueta de lo que existe pero aún no está abierto a todos. Texto, no franja (memoria avisos como ícono). */
+.home-mkt .pronto{display:inline-block;font-size:13px;font-weight:700;line-height:1;padding:6px 10px;border-radius:8px;margin:0 0 12px}
+.home-mkt .extra .pronto{background:var(--paper-ink);color:var(--gold-br);margin-top:0}
 
 /* ════ 3 · TU GOLF + CIERRE (navy) ════ */
 .home-mkt .tugolf{background:var(--navy);padding:80px 0 88px}
@@ -80,6 +81,11 @@
 .home-mkt .rows li{display:grid;grid-template-columns:minmax(0,280px) minmax(0,1fr);gap:24px;padding:22px 0;border-bottom:1px solid var(--line)}
 .home-mkt .rows h3{font-size:18px;font-weight:700}
 .home-mkt .rows p{font-size:16px;line-height:1.55;color:var(--mute)}
+/* Análisis con IA: cierra la lista con el mismo ritmo, marcado en dorado. */
+.home-mkt .ia{padding:28px 0 26px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:minmax(0,280px) minmax(0,1fr);column-gap:24px;align-items:start}
+.home-mkt .ia .pronto{grid-column:1/-1;justify-self:start;border:1px solid rgba(231,185,76,0.55);color:var(--gold-br)}
+.home-mkt .ia h3{font-size:18px;font-weight:700;color:var(--gold-br)}
+.home-mkt .ia p:not(.pronto){font-size:16px;line-height:1.55;color:var(--mute)}
 .home-mkt .close{margin-top:72px;text-align:center;display:flex;flex-direction:column;align-items:center}
 .home-mkt .close-title{font-size:28px;line-height:1.2;color:var(--ivory);margin-bottom:22px}
 
@@ -90,9 +96,11 @@
   .home-mkt .hero-shot{width:100%;max-width:300px;justify-self:center}
   .home-mkt .pgaslot{max-width:none}
   .home-mkt .steps{grid-template-columns:1fr;gap:48px}
-  .home-mkt .caso{grid-template-columns:1fr;gap:20px;padding:24px 20px}
-  .home-mkt .caso-logos{width:180px}
-  .home-mkt .torneos .caso h3{font-size:18px}
+  .home-mkt .extras{grid-template-columns:1fr;gap:36px}
+  .home-mkt .extra h3{font-size:20px}
+  .home-mkt .ia{grid-template-columns:1fr;row-gap:6px}
+  .home-mkt .phone{border-radius:38px;padding:8px}
+  .home-mkt .phone img{border-radius:30px}
   .home-mkt .step .shot{max-width:280px}
   .home-mkt .torneos,.home-mkt .tugolf{padding:56px 0 64px}
   .home-mkt .rows li{grid-template-columns:1fr;gap:6px}

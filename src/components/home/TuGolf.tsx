@@ -17,6 +17,11 @@ export default function TuGolf() {
             </li>
           ))}
         </ul>
+        <div className="ia">
+          <p className="pronto">{g.ia.pronto}</p>
+          <h3>{g.ia.title}</h3>
+          <p>{g.ia.desc}</p>
+        </div>
         <div className="close">
           <p className="display close-title">{g.closeTitle}</p>
           <CTAButton className="commit" href={HOME_LINKS.register} location="cierre" target="register">

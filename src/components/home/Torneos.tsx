@@ -1,7 +1,5 @@
 import Image from 'next/image'
 import { HOME } from '@/content/home'
-import CTAButton from './CTAButton'
-import { HOME_LINKS } from './links'
 
 /** Medidas reales de cada pantallazo en /public/home (ancho 720). */
 const SHOTS = {
@@ -33,14 +31,15 @@ export default function Torneos() {
           })}
         </ol>
         <p className="formats">{t.formats}</p>
-        <div className="caso">
-          <Image className="caso-logos" src="/home/lb-open-logos.webp" alt={t.caso.logosAlt} width={420} height={218} sizes="210px" />
-          <div className="caso-txt">
-            <h3>{t.caso.title}</h3>
-            <p>{t.caso.desc}</p>
-            <CTAButton className="ghost" href={HOME_LINKS.lbOpen} location="torneos" target="lb_open">
-              {t.caso.cta}
-            </CTAButton>
+        <div className="extras">
+          <div className="extra">
+            <h3>{t.campeonatos.title}</h3>
+            <p>{t.campeonatos.desc}</p>
+          </div>
+          <div className="extra">
+            <p className="pronto">{t.juegos.pronto}</p>
+            <h3>{t.juegos.title}</h3>
+            <p>{t.juegos.desc}</p>
           </div>
         </div>
       </div>

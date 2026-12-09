@@ -10,9 +10,9 @@
  *
  * Reglas duras (test `home.test.ts`):
  * - Español de Chile con tú. Voseo PROHIBIDO.
- * - Solo se promete lo que un usuario recién registrado puede usar HOY. El coach
- *   tAIger+ (beta cerrada) y el plan Pro (sin pagos) NO se venden acá; tampoco
- *   pruebas gratis ni "cancela cuando quieras".
+ * - Solo se promete lo que un usuario recién registrado puede usar HOY. Lo que existe pero no está
+ *   abierto a todos (juegos del grupo, análisis con IA) va con su etiqueta `pronto`. El plan Pro (sin
+ *   pagos) y la marca del coach NO se venden acá; tampoco pruebas gratis ni "cancela cuando quieras".
  * - Importación = pantallazo de la tarjeta de Garmin Golf: es lo único que lee el importador
  *   (api/import/screenshot). Se nombra Garmin porque decir "tu app de golf" promete de más.
  * - Con el paywall encendido en prod, lo prometido sigue siendo gratis: stroke play
@@ -81,13 +81,19 @@ export const HOME = {
       },
     ],
     formats: 'Stroke Play, Stableford, Match Play, Best Ball, Scramble y Foursome.',
-    /** Caso real (permiso para usar nombres y logos, 9-dic). Club con su nombre FedeGolf. Sin número de
-     *  edición ni tiempo verbal (no caduca tras el evento) y sin prometer lo que no está verificado. */
-    caso: {
-      title: 'LB Open 2026, en el C.G. Los Leones',
-      desc: 'La Copa LB Ryder y la Copa Padre e Hijo, en Golfers+: tarjetas y marcador en vivo desde el celular.',
-      cta: 'Ver la Copa LB Ryder',
-      logosAlt: 'Logos de LB Golf y del C.G. Los Leones',
+    /** Guiño a las copas del PGA Tour (Juanjo, 9-dic). Todo lo que nombra existe hoy para cualquier organizador:
+     *  copa por equipos en match play con su marcador (`golf/formats/copa-match-play`), dos torneos con una sola
+     *  portada (`EventoNuevo`) y el porcentaje de hándicap por formato. Se nombra la Ryder Cup en texto, sin su logo. */
+    campeonatos: {
+      title: 'Arma tu propia Ryder Cup.',
+      desc: 'Copas por equipos en match play con su marcador de puntos, dos torneos el mismo día con una sola portada y el hándicap que defina tu comité. Del interclubes al campeonato del club, a tu medida.',
+    },
+    /** La Timba libre y el Skins, con otro nombre. Hoy solo los usan admins y probadores (el resto ve
+     *  "Próximamente" en Nueva Ronda): por eso llevan `pronto`. Al abrirlos a todos, se saca. */
+    juegos: {
+      pronto: 'Muy pronto',
+      title: 'Los juegos del grupo, sin calculadora.',
+      desc: 'La Colombiana, el 2-0-2 y los Skins, con los puntos de cada hoyo a la vista de todos.',
     },
   },
 
@@ -98,6 +104,12 @@ export const HOME = {
       { title: 'Todas tus rondas', desc: 'Cada tarjeta queda guardada, con sus números a mano.' },
       { title: 'Trae tus rondas de Garmin Golf', desc: 'Subes un pantallazo de la tarjeta y la ronda queda en tu historial.' },
     ],
+    /** Análisis con IA (Juanjo, 9-dic). Es el coach, en beta cerrada: va con `pronto`, sin su marca ni plan. */
+    ia: {
+      pronto: 'En beta',
+      title: 'Análisis de tu juego con IA',
+      desc: 'Lee tus rondas y te muestra dónde se te van los golpes y qué conviene practicar primero.',
+    },
     closeTitle: 'Tu próxima ronda, en Golfers+.',
     cta: 'Crear cuenta gratis',
     closeNote: 'Gratis y sin tarjeta. Hecho en Chile.',
