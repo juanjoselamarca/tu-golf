@@ -355,7 +355,7 @@ describe('franja en juego', () => {
 
   it('juega en una tarjeta del torneo y anota otra del mismo torneo: misma regla que la rama del torneo (su tarjeta)', () => {
     const juega = r({ id: 'g1', codigo: 'GRP1', anoto: false, fecha: '2026-12-09', formatoJuego: 'stroke_play', torneo: { slug: 'lb-open', nombre: 'LB Open 2026' } })
-    const anotaOtra = r({ id: 'g2', codigo: 'GRP2', anoto: true, fecha: '2026-12-08', formatoJuego: 'stroke_play', torneo: { slug: 'lb-open', nombre: 'LB Open 2026' } })
+    const anotaOtra = r({ id: 'g2', codigo: 'GRP2', anoto: true, fecha: '2026-12-09', formatoJuego: 'stroke_play', torneo: { slug: 'lb-open', nombre: 'LB Open 2026' } })
     const vm = armarResumenVM(datos({ rondasEnJuego: ok([juega, anotaOtra]) }), AHORA).enJuego
     expect(vm).toMatchObject({ tipo: 'torneo', slug: 'lb-open', tarjetaQueAnoto: 'GRP2' })
     expect(vm.estado === 'ok' && rutaDeEnJuego(vm)).toBe('/ronda-libre/GRP2/score-grupo')
@@ -369,6 +369,14 @@ describe('franja en juego', () => {
     const vm = armarResumenVM(datos({ rondasEnJuego: ok([dia1, dia2]) }), AHORA).enJuego
     expect(vm).toMatchObject({ tipo: 'torneo', tarjetaQueAnoto: null, tarjetaDeSuFila: null })
     expect(vm.estado === 'ok' && rutaDeEnJuego(vm)).toBe('/torneo/lb-open/en-vivo')
+    // Ayer la anotaba entera y nadie la cerró; hoy juega en otra: el scorer de ayer no.
+    const ayerAnota = r({ id: 'a1', codigo: 'AYER', anoto: true, fecha: '2026-12-08', torneo: lb })
+    const hoyJuega = (anotaSuFila: boolean) => r({ id: 'h1', codigo: 'HOY', anoto: false, anotaSuFila, fecha: '2026-12-09', torneo: lb })
+    const sinFila = armarResumenVM(datos({ rondasEnJuego: ok([ayerAnota, hoyJuega(false)]) }), AHORA).enJuego
+    expect(sinFila).toMatchObject({ tipo: 'torneo', tarjetaQueAnoto: null, tarjetaDeSuFila: null })
+    expect(sinFila.estado === 'ok' && rutaDeEnJuego(sinFila)).toBe('/torneo/lb-open/en-vivo')
+    const conFila = armarResumenVM(datos({ rondasEnJuego: ok([ayerAnota, hoyJuega(true)]) }), AHORA).enJuego
+    expect(conFila.estado === 'ok' && rutaDeEnJuego(conFila)).toBe('/ronda-libre/HOY/score')
     // Una tarjeta que anota, pero vencida (fuera de DIAS_MAXIMOS_RONDA_EN_JUEGO), tampoco manda al scorer.
     const vieja = r({ id: 'v', codigo: 'VIEJA', anoto: true, fecha: '2026-12-01', torneo: lb })
     const torneos = ok([torneo({ status: 'in_progress', date_start: '2026-12-09', slug: 'lb-open' })])

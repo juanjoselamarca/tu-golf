@@ -310,7 +310,11 @@ export type EnJuegoVM =
  *   torneo); si en esa se anota la propia fila desde `/score`, esa. Si no, null (aunque una tarjeta anterior lo permita).
  */
 function tarjetasDelTorneo(rondas: readonly RondaEnJuegoFila[], slug: string, ahora: Date): { tarjetaQueAnoto: string | null; tarjetaDeSuFila: string | null } {
-  const delTorneo = rondas.filter((r) => r.torneo?.slug === slug)
+  const vigentes = rondas.filter((r) => r.torneo?.slug === slug && elegirEnJuego([candidatoDeRonda(r)], ahora))
+  // Solo cuenta la fecha más reciente del torneo: una tarjeta de una ronda anterior que nadie cerró (la anotara entera
+  // o solo su fila) nunca manda al scorer si ya hay una de un día posterior.
+  const ultimaFecha = vigentes.reduce<string | null>((max, r) => (r.fecha && (!max || r.fecha > max) ? r.fecha : max), null)
+  const delTorneo = ultimaFecha ? vigentes.filter((r) => !r.fecha || r.fecha === ultimaFecha) : vigentes
   const masReciente = (filas: readonly RondaEnJuegoFila[]) => {
     const elegida = elegirEnJuego(filas.map(candidatoDeRonda), ahora)
     return elegida ? filas.find((r) => r.id === elegida.id) ?? null : null
