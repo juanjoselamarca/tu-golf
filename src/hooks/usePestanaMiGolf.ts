@@ -32,7 +32,10 @@ export function usePestanaMiGolf(inicial: PestanaMiGolf) {
       const url = new URL(window.location.href)
       if (p === 'resumen') url.searchParams.delete(PARAM_PESTANA)
       else url.searchParams.set(PARAM_PESTANA, p)
-      window.history.replaceState(window.history.state, '', url)
+      // Estado null, como en la guía de Next: él copia su estado interno. Pasarle `window.history.state`
+      // (trae su marca `__NA`) le hace creer que la llamada es suya y NO actualiza `useSearchParams`:
+      // después «Mi Golf» en la barra (/dashboard) no volvía al Resumen. Igual que usePestanaDelPanel.
+      window.history.replaceState(null, '', url)
     } catch {
       // Sin acceso al historial la pestaña igual cambia; solo no queda en la URL.
     }

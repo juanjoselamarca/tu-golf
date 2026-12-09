@@ -14,6 +14,7 @@
  */
 import { test, expect, type Page } from '@playwright/test'
 import { adminClient, getTestUserId } from './helpers/ronda-fixture'
+import { NIVELES_ORDEN } from '../src/golf/stats/categoria'
 
 /** Asegura que el test user tiene al menos 1 ronda histórica. */
 async function ensureHistoricalRound(userId: string): Promise<string | null> {
@@ -168,7 +169,15 @@ test.describe('Dashboard — /dashboard', () => {
     expect(page.url()).toContain('tab=torneos')
     await expect(panelVisible).toContainText(/Hola,|torneo|Organizar|EN VIVO/i, { timeout: 10_000 })
 
-    // Volver al Resumen quita el parámetro.
+    // «Mi Golf» en la barra (href /dashboard, Navbar) vuelve al Resumen: Next tiene que haber visto el
+    // ?tab=torneos (replaceState con estado null); si no, cree que ya está en /dashboard y la pestaña queda pegada.
+    await page.locator('a[href="/dashboard"]').filter({ hasText: 'Mi Golf' }).first().click()
+    await expect(tab('Resumen')).toHaveAttribute('aria-selected', 'true', { timeout: 10_000 })
+    await expect(page).not.toHaveURL(/tab=/)
+
+    // Volver al Resumen con la pestaña quita el parámetro.
+    await tab('Rondas').dispatchEvent('click')
+    await expect(tab('Rondas')).toHaveAttribute('aria-selected', 'true')
     await tab('Resumen').dispatchEvent('click')
     await expect(tab('Resumen')).toHaveAttribute('aria-selected', 'true')
     expect(page.url()).not.toContain('tab=')
@@ -194,9 +203,8 @@ test.describe('Dashboard — /dashboard', () => {
     const hero = page.locator('[role="tabpanel"]:not([hidden])').getByRole('region', { name: 'Tus índices' })
     await expect(hero).toBeVisible({ timeout: 15_000 })
     const texto = await hero.innerText()
-    // Categorías de src/golf/stats/categoria.ts; innerText puede venir en mayúsculas por CSS.
-    const categorias = ['Novato', 'Amateur', 'Intermedio', 'Avanzado', 'Scratch']
-    const conCategoria = categorias.some((c) => texto.toUpperCase().includes(c.toUpperCase()))
+    // innerText puede venir en mayúsculas por CSS.
+    const conCategoria = NIVELES_ORDEN.some((c) => texto.toUpperCase().includes(c.toUpperCase()))
     // Sin índice no hay categoría: el hero lo dice.
     const sinIndice = /Aún sin índice/i.test(texto)
     expect(conCategoria || sinIndice, 'el Resumen debe mostrar la categoría o el estado sin índice').toBe(true)
