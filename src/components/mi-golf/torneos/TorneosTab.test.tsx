@@ -65,6 +65,36 @@ describe('TorneosTab', () => {
     expect(boton.getAttribute('aria-expanded')).toBe('false')
   })
 
+  it('el menú de la última fila abre hacia arriba: hacia abajo lo taparían la barra inferior y su botón central', () => {
+    // 390 × 844: la barra inferior empieza en 770 y su botón central sube a 752; la fila está en 700-744.
+    document.body.insertAdjacentHTML('beforeend', '<nav data-navbar="bottom"><div id="fab-prueba"></div></nav>')
+    const caja = (top: number, height: number) => () => ({ top, height, bottom: top + height, left: 0, right: 390, width: 390, x: 0, y: top, toJSON: () => ({}) }) as DOMRect
+    const nav = document.querySelector<HTMLElement>('[data-navbar="bottom"]')!
+    nav.getBoundingClientRect = caja(770, 74)
+    document.getElementById('fab-prueba')!.getBoundingClientRect = caja(752, 56)
+    const alto = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(230)
+    try {
+      render(<TorneosTab vm={{ ...vacio, organizas: ok({ filas: [
+        { tipo: 'torneo', torneo: { ...base('c', 'Fourball Club'), inscritos: 3, etiqueta: 'Inscripciones abiertas' } },
+      ] }) }} />)
+      const boton = screen.getByRole('button', { name: 'Más opciones de Fourball Club' })
+      boton.getBoundingClientRect = caja(700, 44)
+      fireEvent.click(boton)
+      const menu = screen.getByTestId('menu-torneo')
+      expect(menu.getAttribute('data-hacia')).toBe('arriba')
+      expect(menu.style.bottom).toBe('calc(100% + 4px)')
+      expect(menu.style.top).toBe('')
+      // Una fila alta (cabe abajo): abajo.
+      fireEvent.click(boton)
+      boton.getBoundingClientRect = caja(200, 44)
+      fireEvent.click(boton)
+      expect(screen.getByTestId('menu-torneo').getAttribute('data-hacia')).toBe('abajo')
+    } finally {
+      alto.mockRestore()
+      nav.remove()
+    }
+  })
+
   it('una lista que no cargó lo dice sola, con un único «Reintentar» arriba', () => {
     render(<TorneosTab vm={{ juegas: { estado: 'error' }, organizas: { estado: 'error' }, terminados: ok({ torneos: [base('t', 'Medal Otoño')] }) }} />)
     expect(screen.getAllByText('No cargó')).toHaveLength(2)
