@@ -59,7 +59,7 @@ import { TorreDeControl } from './components/TorreDeControl'
 import { TarjetasPorFinalizar } from './components/TarjetasPorFinalizar'
 import { CierreDelTorneo } from './components/CierreDelTorneo'
 import { buildTorneoDelOrganizadorShare } from '@/golf/share/payload'
-import { SelectorDeEquipoDelAlta } from './components/SelectorDeEquipoDelAlta'
+import { ID_SELECTOR_DE_EQUIPO_DEL_ALTA, SelectorDeEquipoDelAlta } from './components/SelectorDeEquipoDelAlta'
 import { ladoDeLaCategoria, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import { escalaDelHcpVisible } from '@/golf/torneo/hcp-visible-del-torneo'
 
@@ -84,7 +84,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
     reset: resetSearch,
   } = useProfileSearch()
 
-  const { showError } = useToast()
+  const { showError, showWarning } = useToast()
   // A qué equipo/categoría entra el alta (antes fijo en la primera: en el Ryder todo invitado quedaba Junior).
   const [selectedCat, setSelectedCat] = useState(categories[0]?.id || '')
   const [pidiendoEquipo, setPidiendoEquipo] = useState(false)
@@ -114,6 +114,9 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   }, [yaVinculado, hayUnionPendiente])
   // El aviso de abrir inscripciones sigue la regla del servidor (/unirse): sin saber si es evento, inscribe el comité.
   const avisaInscribeElComite = inscribeElComite(dosFormatos.cargando || dosFormatos.errorDeCarga ? null : yaVinculado)
+  // Torneo del evento con la lista abierta: «Agregar jugador» va en la barra, en todas las pestañas (nunca «Compartir
+  // link»: el jugador no se inscribe solo), y el de abajo de Inscritos no se repite.
+  const agregaDesdeLaBarra = avisaInscribeElComite && tournamentStatus === 'open'
   const portada = dosFormatos.vinculo?.compartible ? { slug: dosFormatos.vinculo.slug, nombre: dosFormatos.vinculo.nombre } : null
   const compartir = buildTorneoDelOrganizadorShare({ status: tournamentStatus, tournamentName: tournament.name, slug: tournament.slug, portada })
 
@@ -138,9 +141,17 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
   const faltaEquipo = () => esCopa && !categories.some((c) => c.id === selectedCat)
   const abrirAlta = () => {
     if (esCopa) setSelectedCat('')
+    setPidiendoEquipo(false)
     setAgregando(true)
   }
-  const pedirEquipo = () => { setPidiendoEquipo(true); return false }
+  // El selector puede quedar fuera de la vista (en el lote va 400 px más arriba del botón): además del aviso junto a
+  // él, uno flotante, y el selector sube a la vista.
+  const pedirEquipo = () => {
+    setPidiendoEquipo(true)
+    showWarning('Falta el equipo', 'Elige el equipo arriba y vuelve a tocar «Agregar».')
+    document.getElementById(ID_SELECTOR_DE_EQUIPO_DEL_ALTA)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    return false
+  }
   const handleInscribir = () => faltaEquipo() ? pedirEquipo() :
     inscribirPlayer(selectedProfile, guestTee, selectedCat, () => { resetSearch(); setGuestTee(null); setAgregando(false) })
   const handleInscribirGuest = () => faltaEquipo() ? pedirEquipo() :
@@ -312,7 +323,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
         cancha={tournament.courses ? stripGenderMarker((tournament.courses as unknown as { nombre?: string }).nombre ?? '') || 'Cancha' : null}
         status={tournamentStatus}
         compartir={compartir}
-        inscribeElComite={yaVinculado}
+        inscribeElComite={avisaInscribeElComite}
       >
         <PestanasDelPanel vigente={pestana} onCambiar={irA} />
       </EncabezadoDelPanel>
@@ -374,7 +385,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
                 onWithdraw: handleDesinscribir, onDisqualify: handleDescalificar,
               }}
             />
-            <BotonAgregarJugador onAbrir={abrirAlta} />
+            {!agregaDesdeLaBarra && <BotonAgregarJugador onAbrir={abrirAlta} />}
           </>
         )}
 
@@ -492,7 +503,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories 
         allRoundsClosed={allRoundsClosed}
         onStart={hojaDeInicio.abrir}
         onOpenInscriptions={handleOpenInscriptions}
-        onAgregarJugador={yaVinculado && pestana !== 'inscritos' ? () => { irA('inscritos'); abrirAlta() } : undefined}
+        onAgregarJugador={agregaDesdeLaBarra ? () => { if (pestana !== 'inscritos') irA('inscritos'); abrirAlta() } : undefined}
         onClose={handleCloseTournament}
         onReopen={handleReopenTournament}
         onAltura={setAltoBarra}

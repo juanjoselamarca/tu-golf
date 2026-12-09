@@ -79,6 +79,11 @@ interface UseTournamentLifecycleArgs {
 }
 
 /** Lo que dice el aviso al abrir inscripciones: en un evento de dos formatos el comité agrega a los jugadores. */
+/** Título del aviso al abrir: en un evento, el mismo concepto que el chip («Armando lista»), no «Inscripciones abiertas». */
+export function tituloAlAbrirInscripciones(inscribeElComite: boolean): string {
+  return inscribeElComite ? 'Ya puedes armar la lista' : 'Inscripciones abiertas'
+}
+
 export function avisoAlAbrirInscripciones(inscribeElComite: boolean): string {
   return inscribeElComite
     ? 'Agrega a los jugadores con «Agregar jugador». Puedes iniciar el torneo cuando quieras.'
@@ -214,7 +219,7 @@ export function useTournamentLifecycle({
         return
       }
       setTournamentStatus('open')
-      showSuccess('Inscripciones abiertas', avisoAlAbrirInscripciones(inscribeElComite))
+      showSuccess(tituloAlAbrirInscripciones(inscribeElComite), avisoAlAbrirInscripciones(inscribeElComite))
     } catch {
       showError('Sin conexión', 'No se pudieron abrir las inscripciones. Revisa tu conexión e intenta de nuevo.')
     } finally {
