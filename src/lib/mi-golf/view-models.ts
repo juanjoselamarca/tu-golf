@@ -14,19 +14,19 @@
  * (`fedegolf_credentials.ultimo_indice`). La línea del gráfico es el Golfers+; la
  * categoría, la del FedeGolf (sin vínculo, la del Golfers+): `categoriaDelJugador`.
  */
-import type { DatosMiGolf, RondaMiGolf } from '@/lib/data/mi-golf'
-import type { TarjetaFedegolf } from '@/lib/data/fedegolf-tarjetas'
+import type { DatosMiGolf, RondaMiGolf, TarjetaFedegolfMiGolf, TorneoQueJuego } from '@/lib/data/mi-golf'
 import type { Tournament } from './types'
 import { indiceVisible, type IndiceVisible } from '@/golf/core/indice-visible'
 import { categoriaDelJugador, type Nivel, type FuenteDeCategoria } from '@/golf/stats/categoria'
-import { calcularTendencia, textoDeTendencia, sentidoDelDiferencial } from '@/golf/stats/tendencia-diferencial'
+import { calcularTendencia, textoDeTendencia, sentidoDelDiferencial, edadDeRondaQueCuenta } from '@/golf/stats/tendencia-diferencial'
 import { serieDeDiferenciales, rangoYDelGrafico, type PuntoDiferencial } from '@/golf/stats/serie-diferenciales'
-import { agregarRondas, contarHoyoAHoyo, type BestRound, type ConteoHoyoAHoyo, type MotivoFueraDeNumeros } from '@/golf/stats/rondas-normalizadas'
+import { agregarRondas, contarHoyoAHoyo, type ConteoHoyoAHoyo, type MotivoFueraDeNumeros } from '@/golf/stats/rondas-normalizadas'
 import { historialStatsDeRondas } from '@/golf/stats/historial'
 import { clubOficial, monogramaDelClub, type ClubOficial } from '@/golf/courses/club-oficial'
 import { elegirEnJuego, type CandidatoEnJuego } from '@/golf/ronda-libre/en-juego'
 import { etiquetaDeDias } from '@/golf/torneo/etiqueta-de-dias'
 import type { EstadoDelTorneo } from '@/golf/tournament-live-status'
+import { inscritoAprobado } from '@/golf/tournament-status'
 import { estadoFedegolf, textoActualizado, type EstadoFedegolf } from '@/lib/fedegolf/estado-vinculo'
 import { enrichPlaying, enrichOrganizing, buildFinalizados, proximoTorneo } from './dashboard-derive'
 
@@ -64,7 +64,12 @@ export type IndiceFedegolfVM =
   | { estado: 'no_vinculado' }
   | ({ estado: 'ok'; vinculo: Exclude<EstadoFedegolf['estado'], 'no_vinculado'> } & IndiceConFecha)
 
-/** El número FedeGolf que se muestra en cada estado del vínculo: el último conocido si no hay otro. */
+/**
+ * El número FedeGolf de cada estado del vínculo: el último conocido si no hay otro. Decisión de
+ * producto (9-dic): con `requiere_reconexion` el índice oficial conocido (`ultimo_indice`) sigue
+ * mandando — la categoría queda «según tu índice FedeGolf» y el hero dice «Actualizado hace X»;
+ * solo sin `ultimo_indice` la categoría cae al Golfers+.
+ */
 function numeroFedegolf(e: EstadoFedegolf): number | null {
   switch (e.estado) {
     case 'no_vinculado': return null
@@ -76,11 +81,12 @@ function numeroFedegolf(e: EstadoFedegolf): number | null {
 
 function indiceGolfersVM(perfil: DatosMiGolf['perfil'], ahora: Date): IndiceGolfersVM {
   if (!perfil.ok) return ERROR
-  const indice = indiceVisible({ indice: perfil.data.indiceGolfers })
+  // Sin fila en profiles (cuenta nueva) = sin índice, no error.
+  const indice = indiceVisible({ indice: perfil.data?.indiceGolfers ?? null })
   return {
     estado: 'ok',
     indice,
-    actualizado: indice.estado === 'con-indice' ? textoActualizado(perfil.data.indiceGolfersActualizado, ahora) : null,
+    actualizado: indice.estado === 'con-indice' ? textoActualizado(perfil.data?.indiceGolfersActualizado ?? null, ahora) : null,
   }
 }
 
@@ -110,7 +116,7 @@ function categoriaVM(perfil: DatosMiGolf['perfil'], e: EstadoFedegolf | null): C
   if (!e) return ERROR
   const indiceFedegolf = numeroFedegolf(e)
   if (indiceFedegolf == null && !perfil.ok) return ERROR
-  const c = categoriaDelJugador({ indiceFedegolf, indiceGolfers: perfil.ok ? perfil.data.indiceGolfers : null })
+  const c = categoriaDelJugador({ indiceFedegolf, indiceGolfers: perfil.ok ? perfil.data?.indiceGolfers ?? null : null })
   if (!c) return { estado: 'sin-indice' }
   return { estado: 'ok', nivel: c.nivel, fuente: c.fuente, rotuloFuente: c.fuente === 'fedegolf' ? ROTULO_CATEGORIA_FEDEGOLF : null }
 }
@@ -164,6 +170,11 @@ export interface UltimaRondaModelo {
   gross: number
   /** null si la ronda queda fuera de números (scramble, match play, parcial, imposible). */
   vsPar: number | null
+  /**
+   * Solo si cuenta para el índice, con el MISMO predicado que el gráfico y la tendencia
+   * (`edadDeRondaQueCuenta` → `isIndexEligible`): una excluida a mano no muestra diferencial;
+   * un match play con diferencial válido sí (cuenta para el índice aunque no para el vs par).
+   */
   diferencial: number | null
   fueraDePromedios: MotivoFueraDeNumeros | null
   /** Carga «solo total»: sin hoyo a hoyo (no hay tarjeta que expandir). */
@@ -178,11 +189,12 @@ export interface UltimaRondaModelo {
 
 export type UltimaRondaVM = { estado: 'error' } | { estado: 'vacio' } | ({ estado: 'ok' } & UltimaRondaModelo)
 
-function ultimaRondaVM(rondas: DatosMiGolf['rondas']): UltimaRondaVM {
+function ultimaRondaVM(rondas: DatosMiGolf['rondas'], ahora: Date): UltimaRondaVM {
   if (!rondas.ok) return ERROR
   const r: RondaMiGolf | undefined = rondas.data.normalizadas[0]
   if (!r) return { estado: 'vacio' }
-  const cuenta = r.fueraDePromedios == null
+  const paraIndice = rondas.data.paraIndice.find((f) => f.id === r.id)
+  const cuentaParaIndice = paraIndice != null && edadDeRondaQueCuenta(paraIndice, ahora.getTime()) != null
   return {
     estado: 'ok',
     id: r.id,
@@ -191,8 +203,8 @@ function ultimaRondaVM(rondas: DatosMiGolf['rondas']): UltimaRondaVM {
     tee: r.tee,
     hoyos: r.bucket,
     gross: r.total_gross,
-    vsPar: cuenta ? r.vsPar : null,
-    diferencial: cuenta ? r.diferencial : null,
+    vsPar: r.fueraDePromedios == null ? r.vsPar : null,
+    diferencial: cuentaParaIndice ? paraIndice.diferencial ?? null : null,
     fueraDePromedios: r.fueraDePromedios,
     soloTotal: r.tarjeta.every((s) => s == null),
     tarjeta: r.tarjeta,
@@ -208,6 +220,9 @@ export interface TarjetaFedegolfVM {
   id: string
   club: ClubVM
   fecha: string
+  /** 18 o 9 (`holes_played`): un 45 de 9 hoyos no se lee como una de 18. */
+  hoyos: number | null
+  tee: string | null
   gross: number | null
   diferencial: number | null
 }
@@ -224,8 +239,8 @@ export type PanelFedegolfVM =
       actualizado: string | null
     }
 
-const tarjetaFedegolfVM = (t: TarjetaFedegolf): TarjetaFedegolfVM => ({
-  id: t.id, club: clubVM(t.course_name), fecha: t.played_at, gross: t.total_gross, diferencial: t.diferencial,
+const tarjetaFedegolfVM = (t: TarjetaFedegolfMiGolf): TarjetaFedegolfVM => ({
+  id: t.id, club: clubVM(t.course_name, t.clubIdFedegolf), fecha: t.played_at, hoyos: t.holes_played, tee: t.tee_color, gross: t.total_gross, diferencial: t.diferencial,
 })
 
 function panelFedegolfVM(datos: DatosMiGolf, e: EstadoFedegolf | null, ahora: Date): PanelFedegolfVM {
@@ -238,6 +253,12 @@ function panelFedegolfVM(datos: DatosMiGolf, e: EstadoFedegolf | null, ahora: Da
     actualizado: e.estado === 'no_vinculado' ? null : textoActualizado(datos.fedegolf.data.ultimoSyncTarjetas, ahora),
   }
 }
+
+/**
+ * Torneos donde el usuario está aprobado (`inscritoAprobado`). Pending y waitlist se listan en
+ * «Juegas» con su estado, pero no son "en juego", "próximo" ni "terminados": todavía no juegan.
+ */
+const aprobados = (torneos: TorneoQueJuego[]) => torneos.filter((t) => inscritoAprobado(t.miInscripcion))
 
 // ─── En juego ─────────────────────────────────────────────────────────────────
 
@@ -255,7 +276,7 @@ function enJuegoVM(datos: DatosMiGolf, ahora: Date): EnJuegoVM {
   const rondas = datos.rondasEnJuego.ok ? datos.rondasEnJuego.data : []
   const candidatos: CandidatoEnJuego[] = [
     ...rondas.map((r): CandidatoEnJuego => ({ tipo: 'ronda', id: r.id, codigo: r.codigo, courseName: r.courseName, estado: r.estado, fecha: r.fecha, anoto: r.anoto })),
-    ...(datos.torneosQueJuego.ok ? enrichPlaying(datos.torneosQueJuego.data, ahora.getTime()) : []).map(
+    ...(datos.torneosQueJuego.ok ? enrichPlaying(aprobados(datos.torneosQueJuego.data), ahora.getTime()) : []).map(
       (t): CandidatoEnJuego => ({ tipo: 'torneo', id: t.id, slug: t.slug, nombre: t.name, estado: t.estado })),
   ]
   const elegido = elegirEnJuego(candidatos, ahora)
@@ -263,7 +284,7 @@ function enJuegoVM(datos: DatosMiGolf, ahora: Date): EnJuegoVM {
   if (elegido.tipo === 'torneo') return { estado: 'ok', tipo: 'torneo', id: elegido.id, slug: elegido.slug, nombre: elegido.nombre }
   const fila = rondas.find((r) => r.id === elegido.id)
   return {
-    estado: 'ok', tipo: 'ronda', id: elegido.id, codigo: elegido.codigo, club: clubVM(elegido.courseName),
+    estado: 'ok', tipo: 'ronda', id: elegido.id, codigo: elegido.codigo, club: clubVM(elegido.courseName, fila?.clubIdFedegolf),
     formatoJuego: fila?.formatoJuego ?? null, holes: fila?.holes ?? null, anoto: elegido.anoto,
   }
 }
@@ -282,6 +303,8 @@ export interface TorneoVM {
 }
 
 export interface TorneoQueJuegoVM extends TorneoVM {
+  /** `players.status` del usuario; la vista rotula `pending`/`waitlist` (aún no aprobado). */
+  miInscripcion: string | null
   /** «Hoy» / «Mañana» / «En N días» (`etiquetaDeDias`); null si no hay fecha o ya empezó. */
   etiquetaDias: string | null
 }
@@ -295,7 +318,7 @@ export interface TorneoQueOrganizoVM extends TorneoVM {
 function torneoVM(t: Tournament, estado: EstadoDelTorneo): TorneoVM {
   return {
     id: t.id, slug: t.slug, nombre: t.name,
-    club: t.courses?.nombre ? clubVM(t.courses.nombre) : null,
+    club: t.courses?.nombre ? clubVM(t.courses.nombre, t.courses.fedegolf_club_id) : null,
     fechaInicio: t.date_start, estadoDelTorneo: estado,
   }
 }
@@ -303,17 +326,21 @@ function torneoVM(t: Tournament, estado: EstadoDelTorneo): TorneoVM {
 /** Próximo torneo del Resumen: 'ninguno' = la sección se oculta. */
 export type ProximoTorneoVM = { estado: 'error' } | { estado: 'ninguno' } | ({ estado: 'ok' } & TorneoQueJuegoVM)
 
-function torneosQueJuegoVM(juego: Tournament[], ahora: Date): TorneoQueJuegoVM[] {
+function torneosQueJuegoVM(juego: TorneoQueJuego[], ahora: Date): TorneoQueJuegoVM[] {
   return enrichPlaying(juego, ahora.getTime())
     .sort((a, b) => (a.date_start ?? '9999').localeCompare(b.date_start ?? '9999') || a.id.localeCompare(b.id))
-    .map((t) => ({ ...torneoVM(t, t.estado), etiquetaDias: t.date_start ? etiquetaDeDias(t.diasRestantes) : null }))
+    .map((t) => ({
+      ...torneoVM(t, t.estado),
+      miInscripcion: t.miInscripcion,
+      etiquetaDias: t.date_start ? etiquetaDeDias(t.diasRestantes) : null,
+    }))
 }
 
 function proximoTorneoVM(datos: DatosMiGolf, ahora: Date): ProximoTorneoVM {
   if (!datos.torneosQueJuego.ok) return ERROR
-  const p = proximoTorneo(enrichPlaying(datos.torneosQueJuego.data, ahora.getTime()))
+  const p = proximoTorneo(enrichPlaying(aprobados(datos.torneosQueJuego.data), ahora.getTime()))
   if (!p) return { estado: 'ninguno' }
-  return { estado: 'ok', ...torneoVM(p, p.estado), etiquetaDias: p.date_start ? etiquetaDeDias(p.diasRestantes) : null }
+  return { estado: 'ok', ...torneoVM(p, p.estado), miInscripcion: p.miInscripcion, etiquetaDias: p.date_start ? etiquetaDeDias(p.diasRestantes) : null }
 }
 
 export interface TorneosVM {
@@ -333,7 +360,7 @@ export function armarTorneosVM(datos: DatosMiGolf, ahora: Date): TorneosVM {
       ? { estado: 'ok', torneos: enrichOrganizing(organizo.data, now).map((t) => ({ ...torneoVM(t, t.estado), inscritos: t.inscritos, etiqueta: t.etiqueta })) }
       : ERROR,
     terminados: juego.ok && organizo.ok
-      ? { estado: 'ok', torneos: buildFinalizados(juego.data, organizo.data, now, null).map((t) => torneoVM(t, 'finalizado')) }
+      ? { estado: 'ok', torneos: buildFinalizados(aprobados(juego.data), organizo.data, now, null).map((t) => torneoVM(t, 'finalizado')) }
       : ERROR,
   }
 }
@@ -360,14 +387,23 @@ export interface MesDeRondasVM {
   rondas: FilaRondaVM[]
 }
 
+/** La mejor ronda de 18 o de 9 (`mejorRonda` vía `agregarRondas`), con el club oficial. */
+export interface RecordVM {
+  score: number
+  vsPar: number
+  fecha: string
+  roundId: string | null
+  club: ClubVM
+}
+
 export interface RondasVM {
   enJuego: EnJuegoVM
   lista: BloqueVM<{
     /** Total de rondas = filas de la lista "Todas" (sin tope). */
     total: number
     /** Récord = mejor vs par (decisión de Juanjo 9-dic); se muestra el score con su vs par. */
-    record18: BestRound | null
-    record9: BestRound | null
+    record18: RecordVM | null
+    record9: RecordVM | null
     porFiltro: Record<FiltroDeRondas, MesDeRondasVM[]>
   }>
 }
@@ -394,9 +430,15 @@ export function armarRondasVM(datos: DatosMiGolf, ahora: Date): RondasVM {
   const porFiltro = Object.fromEntries(
     FILTROS_DE_RONDAS.map((f) => [f, mesesDeRondas(rondas.filter((r) => pasaFiltro(r, f)))]),
   ) as Record<FiltroDeRondas, MesDeRondasVM[]>
+  const porId = new Map(rondas.map((r) => [r.id, r]))
+  const recordVM = (b: (typeof agregados)['bestRound18']): RecordVM | null =>
+    b && {
+      score: b.score, vsPar: b.vsPar, fecha: b.date, roundId: b.roundId,
+      club: clubVM(b.course, b.roundId ? porId.get(b.roundId)?.clubIdFedegolf : null),
+    }
   return {
     enJuego,
-    lista: { estado: 'ok', total: rondas.length, record18: agregados.bestRound18, record9: agregados.bestRound9, porFiltro },
+    lista: { estado: 'ok', total: rondas.length, record18: recordVM(agregados.bestRound18), record9: recordVM(agregados.bestRound9), porFiltro },
   }
 }
 
@@ -429,7 +471,7 @@ export function armarResumenVM(datos: DatosMiGolf, ahora: Date): ResumenVM {
     categoria: categoriaVM(datos.perfil, vinculo),
     grafico: graficoVM(datos.rondas, golfers, ahora),
     tendencia: tendenciaVM(datos.rondas, ahora),
-    ultimaRonda: ultimaRondaVM(datos.rondas),
+    ultimaRonda: ultimaRondaVM(datos.rondas, ahora),
     fedegolf: panelFedegolfVM(datos, vinculo, ahora),
     proximoTorneo: proximoTorneoVM(datos, ahora),
   }

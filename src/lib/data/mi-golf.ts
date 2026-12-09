@@ -23,7 +23,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@/utils/supabase/server'
 import { captureError } from '@/lib/error-tracking'
 import { OR_EXCLUDE_FEDEGOLF } from './historical-rounds-filters'
-import { COLUMNAS_RONDA_NORMALIZABLE, leerCatalogoDeCanchas, normalizarFilasDeHistorial } from './historial'
+import { COLUMNAS_RONDA_NORMALIZABLE, leerCatalogoDeCanchasOFallar, normalizarFilasDeHistorial } from './historial'
 import { leerVinculoFedegolf, type VinculoFedegolf } from './perfil'
 import { fetchTarjetasFedegolf, type TarjetaFedegolf } from './fedegolf-tarjetas'
 import { ownedOrMemberFilter } from './tournaments/access'
@@ -33,6 +33,7 @@ import type { RondaParaSerie } from '@/golf/stats/serie-diferenciales'
 import type { CourseCandidate } from '@/golf/courses/matching'
 import { RONDA_EN_CURSO } from '@/golf/ronda-libre/estado-ronda'
 import { anotaLaRonda, filtroQuienAnota } from '@/golf/ronda-libre/permisos'
+import { INSCRITO_APROBADO_STATUS, jugadorFueraDelTorneo } from '@/golf/tournament-status'
 
 // ─── Bloques fail-soft ────────────────────────────────────────────────────────
 
@@ -72,8 +73,6 @@ export interface PerfilMiGolf {
 export type RondaMiGolf = RondaNormalizada & {
   /** Tee jugado (`historical_rounds.tee_color`). */
   tee: string | null
-  /** Diferencial guardado de la ronda (null si no tiene). */
-  diferencial: number | null
   /** Id FedeGolf del club de su cancha (`courses.fedegolf_club_id`), para `clubOficial`. */
   clubIdFedegolf: number | null
 }
@@ -95,14 +94,23 @@ export interface RondaEnJuegoFila {
   anoto: boolean
   formatoJuego: string | null
   holes: number | null
+  /** Id FedeGolf del club de la cancha de la ronda (`courses.fedegolf_club_id`). */
+  clubIdFedegolf: number | null
 }
 
+/** Tarjeta FedeGolf con el club de su cancha resuelto contra el catálogo (para `clubOficial`). */
+export type TarjetaFedegolfMiGolf = TarjetaFedegolf & { clubIdFedegolf: number | null }
+
+/** Torneo donde el usuario está inscrito, con SU estado de inscripción (`players.status`). */
+export type TorneoQueJuego = Tournament & { miInscripcion: string | null }
+
 export interface DatosMiGolf {
-  perfil: Bloque<PerfilMiGolf>
+  /** `data: null` = el usuario no tiene fila en `profiles` (cuenta nueva): estados vacíos, no error. */
+  perfil: Bloque<PerfilMiGolf | null>
   fedegolf: Bloque<VinculoFedegolf>
   rondas: Bloque<RondasMiGolf>
-  tarjetasFedegolf: Bloque<TarjetaFedegolf[]>
-  torneosQueJuego: Bloque<Tournament[]>
+  tarjetasFedegolf: Bloque<TarjetaFedegolfMiGolf[]>
+  torneosQueJuego: Bloque<TorneoQueJuego[]>
   torneosQueOrganizo: Bloque<Tournament[]>
   rondasEnJuego: Bloque<RondaEnJuegoFila[]>
 }
@@ -112,8 +120,9 @@ export interface DatosMiGolf {
 /** Rondas en curso candidatas por fuente (juego / anoto): un tope generoso, solo se muestra una. */
 const MAX_RONDAS_EN_JUEGO = 20
 
-const COLUMNAS_TORNEO = 'id, name, slug, status, date_start, date_end, courses(nombre)'
-const COLUMNAS_RONDA_EN_JUEGO = 'id, codigo, course_name, fecha, estado, admin_mode, admin_user_id, formato_juego, holes'
+const COLUMNAS_TORNEO = 'id, name, slug, status, date_start, date_end, courses(nombre, fedegolf_club_id)'
+const COLUMNAS_RONDA_EN_JUEGO =
+  'id, codigo, course_name, fecha, estado, admin_mode, admin_user_id, formato_juego, holes, courses(fedegolf_club_id)'
 
 /** Lo de historical_rounds que necesitan la normalización, el índice (`isIndexEligible`) y la vista. */
 const COLUMNAS_RONDA_MI_GOLF =
@@ -137,13 +146,14 @@ type FilaRondaLibre = {
   admin_user_id: string | null
   formato_juego: string | null
   holes: number | null
+  courses: { fedegolf_club_id: number | null } | { fedegolf_club_id: number | null }[] | null
 }
 
-async function leerPerfil(supabase: SupabaseClient, userId: string): Promise<PerfilMiGolf> {
+async function leerPerfil(supabase: SupabaseClient, userId: string): Promise<PerfilMiGolf | null> {
   const p = await filas<{ indice_golfers: number | null; indice_golfers_updated_at: string | null; genero: string | null } | null>(
     supabase.from('profiles').select('indice_golfers, indice_golfers_updated_at, genero').eq('id', userId).maybeSingle(),
   )
-  if (!p) throw new Error('perfil no encontrado')
+  if (!p) return null
   return { indiceGolfers: p.indice_golfers ?? null, indiceGolfersActualizado: p.indice_golfers_updated_at ?? null, genero: p.genero ?? null }
 }
 
@@ -169,11 +179,11 @@ async function armarRondas(
   supabase: SupabaseClient,
   userId: string,
   filasP: Promise<FilaRonda[]>,
-  perfilP: Promise<PerfilMiGolf>,
+  perfilP: Promise<PerfilMiGolf | null>,
   catalogoP: Promise<CourseCandidate[]>,
 ): Promise<RondasMiGolf> {
   const [crudas, perfil, catalogo] = await Promise.all([filasP, perfilP, catalogoP])
-  const normalizadas = await normalizarFilasDeHistorial(supabase, crudas, userId, Promise.resolve(catalogo), { genero: perfil.genero })
+  const normalizadas = await normalizarFilasDeHistorial(supabase, crudas, userId, Promise.resolve(catalogo), { genero: perfil?.genero ?? null })
   if (normalizadas == null) throw new Error('no se pudieron leer los hoyos de las canchas')
   const porId = new Map(crudas.map((f) => [f.id, f]))
   const clubPorCancha = new Map(catalogo.map((c) => [c.id, c.fedegolf_club_id ?? null]))
@@ -183,7 +193,6 @@ async function armarRondas(
       return {
         ...r,
         tee: f?.tee_color ?? null,
-        diferencial: f?.diferencial ?? null,
         clubIdFedegolf: (f?.course_id ? clubPorCancha.get(f.course_id) : null) ?? null,
       }
     }),
@@ -200,20 +209,30 @@ async function armarRondas(
   }
 }
 
-const torneoDeLaFila = (fila: unknown): Tournament | null =>
-  ((fila as { tournaments: Tournament | Tournament[] | null }).tournaments ?? null) as Tournament | null
+type FilaInscripcion = { status: string | null; tournaments: Tournament | Tournament[] | null }
 
-async function leerTorneosQueJuego(supabase: SupabaseClient, userId: string): Promise<Tournament[]> {
-  const f = await filas<unknown[] | null>(
-    supabase.from('players').select(`tournaments(${COLUMNAS_TORNEO})`).eq('user_id', userId).order('created_at', { ascending: false }),
+/**
+ * Torneos donde el usuario está inscrito, con su `players.status`. Fuera del torneo
+ * (`jugadorFueraDelTorneo`: retirado, DQ…) no aparece en ninguna parte de Mi Golf. Si tiene
+ * más de una fila en el mismo torneo, gana la aprobada (`INSCRITO_APROBADO_STATUS`).
+ * Quien muestra "en juego", "próximo" o "terminados" exige `inscritoAprobado` (view-models).
+ */
+async function leerTorneosQueJuego(supabase: SupabaseClient, userId: string): Promise<TorneoQueJuego[]> {
+  const f = await filas<FilaInscripcion[] | null>(
+    supabase.from('players').select(`status, tournaments(${COLUMNAS_TORNEO})`).eq('user_id', userId).order('created_at', { ascending: false }),
   )
-  // RLS: el torneo embebido llega null si el usuario no puede verlo (borrador ajeno, etc.).
-  const vistos = new Set<string>()
-  return (f ?? []).map(torneoDeLaFila).filter((t): t is Tournament => {
-    if (!t || vistos.has(t.id)) return false
-    vistos.add(t.id)
-    return true
-  })
+  const porTorneo = new Map<string, TorneoQueJuego>()
+  for (const fila of f ?? []) {
+    // RLS: el torneo embebido llega null si el usuario no puede verlo (borrador ajeno, etc.).
+    const t = (Array.isArray(fila.tournaments) ? fila.tournaments[0] : fila.tournaments) ?? null
+    if (!t || jugadorFueraDelTorneo(fila.status)) continue
+    const previo = porTorneo.get(t.id)
+    if (previo && previo.miInscripcion === INSCRITO_APROBADO_STATUS) continue
+    porTorneo.set(t.id, { ...t, miInscripcion: fila.status ?? null })
+  }
+  // Un torneo con una fila aprobada y otra de retiro sigue (la aprobada manda); con solo filas
+  // de retiro no entra. El orden de inserción conserva el orden de inscripción más reciente.
+  return [...porTorneo.values()]
 }
 
 async function leerTorneosQueOrganizo(supabase: SupabaseClient, userId: string): Promise<Tournament[]> {
@@ -233,6 +252,7 @@ const aRondaEnJuego = (r: FilaRondaLibre, userId: string): RondaEnJuegoFila => (
   anoto: anotaLaRonda(r, userId),
   formatoJuego: r.formato_juego ?? null,
   holes: r.holes ?? null,
+  clubIdFedegolf: (Array.isArray(r.courses) ? r.courses[0] : r.courses)?.fedegolf_club_id ?? null,
 })
 
 /**
@@ -268,6 +288,20 @@ async function leerRondasEnJuego(supabase: SupabaseClient, userId: string): Prom
   return [...porId.values()]
 }
 
+/**
+ * Las últimas tarjetas FedeGolf con el club de su cancha resuelto contra el catálogo ya
+ * cargado. Sin catálogo el bloque falla (no se muestran tarjetas con el club adivinado).
+ */
+async function leerTarjetasConClub(
+  supabase: SupabaseClient,
+  userId: string,
+  catalogoP: Promise<CourseCandidate[]>,
+): Promise<TarjetaFedegolfMiGolf[]> {
+  const [tarjetas, catalogo] = await Promise.all([fetchTarjetasFedegolf(supabase, userId), catalogoP])
+  const clubPorCancha = new Map(catalogo.map((c) => [c.id, c.fedegolf_club_id ?? null]))
+  return tarjetas.map((t) => ({ ...t, clubIdFedegolf: (t.course_id ? clubPorCancha.get(t.course_id) : null) ?? null }))
+}
+
 // ─── Carga ────────────────────────────────────────────────────────────────────
 
 /**
@@ -278,17 +312,18 @@ async function leerRondasEnJuego(supabase: SupabaseClient, userId: string): Prom
 export async function cargarMiGolfCon(supabase: SupabaseClient, userId: string): Promise<DatosMiGolf> {
   const perfilP = leerPerfil(supabase, userId)
   const filasP = leerFilasDeRondas(supabase, userId)
-  const catalogoP = leerCatalogoDeCanchas(supabase)
-  // Las promesas compartidas se consumen también dentro de `armarRondas`; esto evita un
+  const catalogoP = leerCatalogoDeCanchasOFallar(supabase)
+  // Las promesas compartidas se consumen también dentro de otros bloques; esto evita un
   // "unhandled rejection" si su propio bloque ya las reportó.
   perfilP.catch(() => {})
   filasP.catch(() => {})
+  catalogoP.catch(() => {})
 
   const [perfil, fedegolf, rondas, tarjetasFedegolf, torneosQueJuego, torneosQueOrganizo, rondasEnJuego] = await Promise.all([
     bloque('perfil', () => perfilP, userId),
     bloque('fedegolf', () => leerVinculoFedegolf(supabase, userId), userId),
     bloque('rondas', () => armarRondas(supabase, userId, filasP, perfilP, catalogoP), userId),
-    bloque('tarjetas-fedegolf', () => fetchTarjetasFedegolf(supabase, userId), userId),
+    bloque('tarjetas-fedegolf', () => leerTarjetasConClub(supabase, userId, catalogoP), userId),
     bloque('torneos-que-juego', () => leerTorneosQueJuego(supabase, userId), userId),
     bloque('torneos-que-organizo', () => leerTorneosQueOrganizo(supabase, userId), userId),
     bloque('rondas-en-juego', () => leerRondasEnJuego(supabase, userId), userId),
@@ -296,8 +331,14 @@ export async function cargarMiGolfCon(supabase: SupabaseClient, userId: string):
   return { perfil, fedegolf, rondas, tarjetasFedegolf, torneosQueJuego, torneosQueOrganizo, rondasEnJuego }
 }
 
-/** La carga de Mi Golf del request (memoizada con `cache()`: una sola por request). */
-export const cargarMiGolf = cache(async (userId: string): Promise<DatosMiGolf> => {
+/**
+ * Mi Golf del usuario de la sesión, una vez por request (`cache`). El usuario sale de
+ * `auth.getUser()` (verificado contra Supabase), nunca de un parámetro: no se puede pedir
+ * el Mi Golf de otro. `null` = sin sesión (la página redirige al login).
+ */
+export const cargarMiGolf = cache(async (): Promise<DatosMiGolf | null> => {
   const supabase = await createClient()
-  return cargarMiGolfCon(supabase, userId)
+  const { data, error } = await supabase.auth.getUser()
+  if (error || !data.user) return null
+  return cargarMiGolfCon(supabase, data.user.id)
 })

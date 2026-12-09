@@ -30,7 +30,7 @@ const sigueVivo = (estado: EstadoDelTorneo) => estado === 'por_jugar' || estado 
  * restantes en días calendario de Chile. Un torneo de abril que nadie cerró ya no
  * aparece en "Jugando en": sale por `estadoDelTorneo` y cae en finalizados.
  */
-export function enrichPlaying(activeTournaments: Tournament[], now: number): PlayingTournament[] {
+export function enrichPlaying<T extends Tournament>(activeTournaments: T[], now: number): (T & PlayingTournament)[] {
   const ahora = new Date(now)
   return activeTournaments
     .map((t) => ({ t, estado: estadoDelTorneo(t, ahora) }))
@@ -44,7 +44,7 @@ export function enrichPlaying(activeTournaments: Tournament[], now: number): Pla
  * cercano por jugar dentro de DIAS_INMINENTE días. Ordena por `date_start` (desempate por
  * id): la lectura no trae ORDER, y con dos torneos la semana elegía uno cualquiera.
  */
-export function proximoTorneo(enrichedPlaying: PlayingTournament[]): PlayingTournament | null {
+export function proximoTorneo<T extends PlayingTournament>(enrichedPlaying: T[]): T | null {
   const porFecha = [...enrichedPlaying].sort((a, b) =>
     (a.date_start ?? '9999').localeCompare(b.date_start ?? '9999') || a.id.localeCompare(b.id))
   return porFecha.find((t) => t.estado === 'en_curso')

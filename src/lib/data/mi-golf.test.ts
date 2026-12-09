@@ -6,7 +6,8 @@ vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => capt
 vi.mock('@/utils/supabase/server', () => ({ createClient: vi.fn() }))
 vi.mock('./tournaments/access', () => ({ ownedOrMemberFilter: async (_s: unknown, u: string) => `organizer_id.eq.${u}` }))
 
-import { bloque, cargarMiGolfCon } from './mi-golf'
+import { createClient } from '@/utils/supabase/server'
+import { bloque, cargarMiGolf, cargarMiGolfCon } from './mi-golf'
 
 const U = 'user-1'
 
@@ -65,13 +66,13 @@ function base(fallas: Partial<Record<string, true>> = {}): Responder {
       case 'profiles': return { data: { indice_golfers: 10.4, indice_golfers_updated_at: '2026-12-07T10:00:00Z', genero: 'M' }, error: null }
       case 'fedegolf_credentials': return { data: { ultimo_indice: 8.5, ultimo_sync: '2026-12-09T10:00:00Z', activo: true, sin_indice_desde: null, ultimo_sync_tarjetas: null }, error: null }
       case 'rondas': return { data: [RONDA], error: null }
-      case 'tarjetas': return { data: [{ id: 't1', course_name: 'C.G. Los Leones', course_id: null, played_at: '2026-11-15', total_gross: 98, diferencial: 20.5, holes_played: 18, tee_color: null }], error: null }
+      case 'tarjetas': return { data: [{ id: 't1', course_name: 'C.G. Los Leones', course_id: 'c1', played_at: '2026-11-15', total_gross: 98, diferencial: 20.5, holes_played: 18, tee_color: null }], error: null }
       case 'courses': return { data: [{ id: 'c1', nombre: 'C.G. Los Leones', fedegolf_club_id: 7 }], error: null }
       case 'course_holes': return { data: Array.from({ length: 9 }, (_, i) => ({ course_id: 'c1', numero: i + 1, par: 4 })), error: null }
-      case 'players': return { data: [{ tournaments: { id: 'T1', name: 'Ryder', slug: 'ryder', status: 'open', date_start: '2026-12-10', date_end: null, courses: null } }, { tournaments: null }], error: null }
+      case 'players': return { data: [{ status: 'approved', tournaments: { id: 'T1', name: 'Ryder', slug: 'ryder', status: 'open', date_start: '2026-12-10', date_end: null, courses: null } }, { status: 'approved', tournaments: null }], error: null }
       case 'tournaments': return { data: [{ id: 'T2', name: 'Padre-Hijo', slug: 'ph', status: 'open', date_start: '2026-12-10', players: [] }], error: null }
-      case 'rondas_donde_juego': return { data: [{ id: 'rl1', codigo: 'ABC', course_name: 'C.G. Los Leones', fecha: '2026-12-09', estado: 'en_curso', admin_mode: false, admin_user_id: null, formato_juego: 'scramble', holes: 9, ronda_libre_jugadores: [{ user_id: U }] }], error: null }
-      case 'rondas_libres': return { data: [{ id: 'rl2', codigo: 'XYZ', course_name: 'C.G. Los Leones', fecha: '2026-12-09', estado: 'en_curso', admin_mode: true, admin_user_id: U, formato_juego: 'stroke_play', holes: 18 }], error: null }
+      case 'rondas_donde_juego': return { data: [{ id: 'rl1', codigo: 'ABC', course_name: 'C.G. Los Leones', fecha: '2026-12-09', estado: 'en_curso', admin_mode: false, admin_user_id: null, formato_juego: 'scramble', holes: 9, courses: { fedegolf_club_id: 7 }, ronda_libre_jugadores: [{ user_id: U }] }], error: null }
+      case 'rondas_libres': return { data: [{ id: 'rl2', codigo: 'XYZ', course_name: 'C.G. Los Leones', fecha: '2026-12-09', estado: 'en_curso', admin_mode: true, admin_user_id: U, formato_juego: 'stroke_play', holes: 18, courses: null }], error: null }
       default: return { data: [], error: null }
     }
   }
@@ -98,13 +99,13 @@ describe('cargarMiGolfCon', () => {
     const d = await cargarMiGolfCon(cliente, U)
     expect(d.perfil).toEqual({ ok: true, data: { indiceGolfers: 10.4, indiceGolfersActualizado: '2026-12-07T10:00:00Z', genero: 'M' } })
     expect(d.fedegolf.ok && d.fedegolf.data.status.ultimoIndice).toBe(8.5)
-    expect(d.rondas.ok && d.rondas.data.normalizadas.map((r) => [r.id, r.tee, r.diferencial, r.clubIdFedegolf, r.vsPar])).toEqual([['r1', 'Azul', 12.3, 7, 0]])
+    expect(d.rondas.ok && d.rondas.data.normalizadas.map((r) => [r.id, r.tee, r.clubIdFedegolf, r.vsPar])).toEqual([['r1', 'Azul', 7, 0]])
     expect(d.rondas.ok && d.rondas.data.paraIndice[0]).toMatchObject({ id: 'r1', diferencial: 12.3, slope_rating: 130 })
-    expect(d.tarjetasFedegolf.ok && d.tarjetasFedegolf.data.length).toBe(1)
+    expect(d.tarjetasFedegolf.ok && d.tarjetasFedegolf.data.map((t) => [t.id, t.clubIdFedegolf])).toEqual([['t1', 7]])
     // El torneo que RLS no deja ver (embebido null) no entra.
     expect(d.torneosQueJuego.ok && d.torneosQueJuego.data.map((t) => t.id)).toEqual(['T1'])
     expect(d.torneosQueOrganizo.ok && d.torneosQueOrganizo.data.map((t) => t.id)).toEqual(['T2'])
-    expect(d.rondasEnJuego.ok && d.rondasEnJuego.data.map((r) => [r.id, r.anoto])).toEqual([['rl2', true], ['rl1', false]])
+    expect(d.rondasEnJuego.ok && d.rondasEnJuego.data.map((r) => [r.id, r.anoto, r.clubIdFedegolf])).toEqual([['rl2', true, null], ['rl1', false, 7]])
     expect(captureError).not.toHaveBeenCalled()
   })
 
@@ -152,6 +153,23 @@ describe('cargarMiGolfCon', () => {
     expect(captureError).toHaveBeenCalled()
   })
 
+  it('si falla el catálogo de canchas, caen las rondas y las tarjetas (error ≠ vacío); el resto sigue', async () => {
+    const { cliente } = clienteFalso(base({ courses: true }))
+    const d = await cargarMiGolfCon(cliente, U)
+    for (const [nombre, b] of Object.entries(d)) {
+      expect(b.ok, nombre).toBe(nombre !== 'rondas' && nombre !== 'tarjetasFedegolf')
+    }
+  })
+
+  it('sin fila en profiles (cuenta nueva): perfil vacío (ok null), y las rondas se leen igual', async () => {
+    const r = base()
+    const { cliente } = clienteFalso((c) => (c.tabla === 'profiles' ? { data: null, error: null } : r(c)))
+    const d = await cargarMiGolfCon(cliente, U)
+    expect(d.perfil).toEqual({ ok: true, data: null })
+    expect(d.rondas.ok).toBe(true)
+    expect(captureError).not.toHaveBeenCalled()
+  })
+
   it('si falla el perfil, caen el perfil y las rondas (sin género no se adivina la ficha); el resto sigue', async () => {
     const { cliente } = clienteFalso(base({ profiles: true }))
     const d = await cargarMiGolfCon(cliente, U)
@@ -173,5 +191,58 @@ describe('cargarMiGolfCon', () => {
     const d = await cargarMiGolfCon(cliente, U)
     expect(d.torneosQueJuego.ok).toBe(false)
     expect(d.torneosQueOrganizo.ok).toBe(true)
+  })
+})
+
+describe('torneos que juego: players.status', () => {
+  const t = (id: string) => ({ id, name: id, slug: id, status: 'open', date_start: '2026-12-10', date_end: null, courses: null })
+
+  it('pide el status; retirado y DQ salen de todo; pending y waitlist quedan con su inscripción', async () => {
+    const r = base()
+    const filas = [
+      { status: 'withdrawn', tournaments: t('RET') },
+      { status: 'disqualified', tournaments: t('DQ') },
+      { status: 'pending', tournaments: t('PEN') },
+      { status: 'waitlist', tournaments: t('WL') },
+      { status: 'approved', tournaments: t('OK') },
+    ]
+    const { cliente, consultas } = clienteFalso((c) => (c.tabla === 'players' ? { data: filas, error: null } : r(c)))
+    const d = await cargarMiGolfCon(cliente, U)
+    expect(consultas.find((c) => c.tabla === 'players')?.select).toMatch(/^status, tournaments[(]/)
+    expect(d.torneosQueJuego.ok && d.torneosQueJuego.data.map((x) => [x.id, x.miInscripcion])).toEqual([
+      ['PEN', 'pending'], ['WL', 'waitlist'], ['OK', 'approved'],
+    ])
+  })
+
+  it('dos filas en el mismo torneo: gana la aprobada; solo filas de retiro: fuera', async () => {
+    const r = base()
+    const filas = [
+      { status: 'pending', tournaments: t('A') },
+      { status: 'approved', tournaments: t('A') },
+      { status: 'withdrawn', tournaments: t('A') },
+      { status: 'withdrawn', tournaments: t('B') },
+    ]
+    const { cliente } = clienteFalso((c) => (c.tabla === 'players' ? { data: filas, error: null } : r(c)))
+    const d = await cargarMiGolfCon(cliente, U)
+    expect(d.torneosQueJuego.ok && d.torneosQueJuego.data.map((x) => [x.id, x.miInscripcion])).toEqual([['A', 'approved']])
+  })
+})
+
+describe('cargarMiGolf (sesión)', () => {
+  it('el usuario sale de auth.getUser(), no de un parámetro', async () => {
+    const { cliente, consultas } = clienteFalso(base())
+    const getUser = vi.fn(async () => ({ data: { user: { id: U } }, error: null }))
+    vi.mocked(createClient).mockResolvedValue({ ...cliente, auth: { getUser } } as never)
+    const d = await cargarMiGolf()
+    expect(getUser).toHaveBeenCalled()
+    expect(d?.perfil.ok).toBe(true)
+    expect(consultas.find((c) => c.tabla === 'profiles')?.eq).toEqual([['id', U]])
+  })
+
+  it('sin sesión: null, sin leer nada', async () => {
+    const { cliente, consultas } = clienteFalso(base())
+    vi.mocked(createClient).mockResolvedValue({ ...cliente, auth: { getUser: async () => ({ data: { user: null }, error: null }) } } as never)
+    expect(await cargarMiGolf()).toBeNull()
+    expect(consultas).toHaveLength(0)
   })
 })
