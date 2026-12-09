@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { normalizeCourseName, canonicalOrdered, courseGenderMarker, nombreCortoDeLaCancha } from './course-name'
+import { normalizeCourseName, canonicalOrdered, courseGenderMarker, nombreCortoDeLaCancha, formaDelClub, SEPARADOR_DE_RECORRIDO_RE } from './course-name'
 
 describe('normalizeCourseName — canónica para matching', () => {
   it('quita acentos y baja a minúsculas', () => {
@@ -100,5 +100,21 @@ describe('nombreCortoDeLaCancha — cabecera del anotador de la copa', () => {
 describe('nombreCortoDeLaCancha — otros clubes', () => {
   it('«Club» suelto no se corta (Club de Campo, Club Hípico)', () => {
     expect(nombreCortoDeLaCancha('Club de Campo Sur - A')).toBe('Club de Campo Sur')
+  })
+})
+
+describe('formaDelClub y separador de recorrido', () => {
+  it('quita tipo de club al inicio y al final, conserva artículos y números', () => {
+    expect(formaDelClub('C.G. 7 Rios')).toBe('7 rios')
+    expect(formaDelClub('Los Ríos')).toBe('los rios')
+    expect(formaDelClub('Club de Golf Los Leones (VARONES)')).toBe('los leones')
+    expect(formaDelClub('Iquique C.C.')).toBe('iquique')
+    expect(formaDelClub('C.G.P. El Principal')).toBe('el principal')
+  })
+
+  it('nombreCortoDeLaCancha corta también en " / " (mismo separador que clubOficial)', () => {
+    expect(nombreCortoDeLaCancha('C.G. Las Brisas De Santo Domingo / Norte - Este (VARONES)')).toBe('Las Brisas De Santo Domingo')
+    expect('a / b'.split(SEPARADOR_DE_RECORRIDO_RE)).toEqual(['a', 'b'])
+    expect('Sur-Este'.split(SEPARADOR_DE_RECORRIDO_RE)).toEqual(['Sur-Este'])
   })
 })

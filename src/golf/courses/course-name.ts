@@ -82,7 +82,34 @@ export function courseGenderMarker(name: string): 'V' | 'D' | null {
   return m[1] === 'damas' ? 'D' : 'V'
 }
 
-const PREFIJO_DE_CLUB_RE = /^(?:c\.\s*g\.|club\s+de\s+golf|golf\s+club)\s+/i
+/**
+ * Separador entre el club y el recorrido en los nombres de catálogo, Garmin y FedeGolf:
+ * " - ", " – ", " — ", " ~ " o " / " con espacios alrededor ("C.G. Los Leones - Los Leones",
+ * "C.G. Las Brisas De Santo Domingo / Norte - Este"). FUENTE ÚNICA: `clubOficial` y
+ * `nombreCortoDeLaCancha` cortan con esta misma expresión.
+ */
+export const SEPARADOR_DE_RECORRIDO_RE = /\s+[-–—~/]\s+/
+
+/**
+ * Tipo de club al inicio del nombre ("C.G.", "C.G.P.", "C.C.", "C.N.C.", "A.A.", "Club de Golf",
+ * "Club Golf", "Golf Club"). FUENTE ÚNICA para quitarlo del nombre corto, de la forma del club y
+ * del monograma.
+ */
+export const PREFIJO_DE_CLUB_RE = /^(?:c\.\s*g\.\s*p\.|c\.\s*n\.\s*c\.|c\.\s*g\.|c\.\s*c\.|a\.\s*a\.|club\s+(?:de\s+)?golf|golf\s+club)\s+/i
+
+/** Tipo de club al final del nombre ("Iquique C.C.", "Valdivia G.C.", "Hacienda Chicureo C.G.", "... S.C."). */
+export const SUFIJO_DE_CLUB_RE = /\s+(?:c\.\s*g\.|c\.\s*c\.|g\.\s*c\.|s\.\s*c\.|golf\s+club|country\s+club)$/i
+
+/**
+ * Forma ESTRICTA del club para reconocerlo en el catálogo: sin género, sin el tipo de club al
+ * inicio o al final, minúsculas, sin acentos ni puntuación, CONSERVANDO todas las palabras
+ * (artículos y tokens de 1 carácter incluidos). A diferencia de `canonicalOrdered`, que dropea
+ * "los" y "7", acá "C.G. 7 Rios" ("7 rios") nunca iguala a "Los Ríos" ("los rios").
+ */
+export function formaDelClub(nombre: string): string {
+  const sinTipo = stripGenderMarker(nombre ?? '').replace(PREFIJO_DE_CLUB_RE, '').replace(SUFIJO_DE_CLUB_RE, '')
+  return deburr(sinTipo).replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim()
+}
 
 /**
  * Nombre corto de la cancha para una cabecera angosta (el anotador de la copa a 390 px): el club, sin el recorrido,
@@ -91,7 +118,7 @@ const PREFIJO_DE_CLUB_RE = /^(?:c\.\s*g\.|club\s+de\s+golf|golf\s+club)\s+/i
  */
 export function nombreCortoDeLaCancha(nombre: string): string {
   const sinGenero = stripGenderMarker(nombre ?? '')
-  const club = sinGenero.split(/\s+[-–—~]\s+/)[0].trim()
+  const club = sinGenero.split(SEPARADOR_DE_RECORRIDO_RE)[0].trim()
   const corto = club.replace(PREFIJO_DE_CLUB_RE, '').trim()
   return corto || club || sinGenero
 }
