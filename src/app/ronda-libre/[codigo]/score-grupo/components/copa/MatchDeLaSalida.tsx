@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 import { ladoDelInscrito } from '@/lib/data/tournaments/tarjetas-que-anoto'
 import type { MotorDeTarjeta } from '../../hooks/useMotorDeTarjeta'
-import { BotonSeRetiro, FilaDelRetirado } from '../RetiroEnLaTarjeta'
+import { FilaDelRetirado } from '../RetiroEnLaTarjeta'
 import { TarjetaDeMatch } from './TarjetaDeMatch'
 import { FilaDeJugadorDelMatch } from './FilaDeJugadorDelMatch'
 import { enOrdenDelTablero, estadoDelMatchEnElScorer, ganadorDelHoyoConGolpes, type JugadorDelMatchEnElScorer } from './estado-del-match'
@@ -108,10 +108,6 @@ export function TarjetaDelMatchEnJuego({ motor: m, titulo = 'Match', detalle, pi
             onChange={(delta) => { alTocar(); m.anotar(j.id, delta) }}
             theme={theme}
             bloqueada={m.congelada}
-            accion={m.retiro.deTorneo && !m.cerrando && !m.congelada && m.retiro.ofrece(j.id) ? (
-              <BotonSeRetiro nombre={j.nombre} disabled={m.retiro.enCurso}
-                onClick={() => { alTocar(); m.retiro.pedir(j.id) }} />
-            ) : undefined}
           />
         )
       })}

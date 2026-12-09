@@ -1,6 +1,5 @@
 'use client'
 
-import type { ReactNode } from 'react'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
@@ -45,7 +44,7 @@ export function LeyendaDeGolpes({ theme }: { theme: ScorerTheme }) {
  * apaga y no lleva − / +); segundo toque pendiente; faltan sus golpes para avanzar.
  */
 export function FilaDeJugadorDelMatch({
-  jugador, golpes, par, golpesQueRecibe, sinValorPorDefecto, noSeJuega, faltaGolpe, pending, hoyoDado, ganoConGolpes = false, onChange, theme, accion, bloqueada = false,
+  jugador, golpes, par, golpesQueRecibe, sinValorPorDefecto, noSeJuega, faltaGolpe, pending, hoyoDado, ganoConGolpes = false, onChange, theme, bloqueada = false,
 }: {
   jugador: { id: string; nombre: string; lado: LadoDeCopa | null }
   /** Golpes anotados en el hoyo (undefined = sin anotar). */
@@ -62,8 +61,6 @@ export function FilaDeJugadorDelMatch({
   ganoConGolpes?: boolean
   onChange: (delta: number) => void
   theme: ScorerTheme
-  /** Acción junto al nombre (tarjeta de torneo: «Se retiró»). */
-  accion?: ReactNode
   /**
    * Tarjeta congelada (`congelada`: repintando desde el servidor, finalizando, cambiando quién anota): el motor descarta
    * los toques, así que − / +, el «—» y «Gana el hoyo» se ven y quedan deshabilitados (no parecen botones muertos).
@@ -92,11 +89,6 @@ export function FilaDeJugadorDelMatch({
             {/* Una línea: un nombre largo se corta con «…», nunca letra a letra. */}
             <span style={{ fontSize: '16px', fontWeight: 600, color: theme.text, lineHeight: 1.2, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{jugador.nombre}</span>
             {puntos}
-            {/* El «⋯» del retiro, al extremo de la línea del nombre: debajo, junto a la píldora, no cabía y tapaba
-                «Gana el hoyo». Subido 10 px (arriba hay 12 de padding sin nada tocable) para que su área de 44 px no
-                baje sobre la píldora, y corrido sobre el hueco hacia el «−» para quitarle menos ancho al nombre
-                (revisión Fable 09-dic, P2-B/P2-C). */}
-            {accion && <span style={{ marginLeft: 'auto', marginRight: '-8px', flexShrink: 0, position: 'relative', top: '-10px' }}>{accion}</span>}
           </div>
           {hoyoDado && (
             <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: '6px' }}>
