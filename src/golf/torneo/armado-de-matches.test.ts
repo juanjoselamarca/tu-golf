@@ -101,6 +101,18 @@ const g = (id: string, tee: string | null, jugadores: GrupoDeLaSalida['jugadores
   ({ id, nombre: id, tee_time: tee, anotadorUserId, jugadores })
 
 describe('anotadoresPorSalida (uno por salida)', () => {
+  it('un anotador que no juega el torneo (elegido con el buscador) se respeta y se extiende a la salida', () => {
+    const r = anotadoresPorSalida(
+      [
+        { ...g('m1', T1, [{ lado: 'A', userId: 'ua1' }]), anotadorUserId: 'u-padre' },
+        g('m2', T1, [{ lado: 'A', userId: 'ua2' }]),
+      ],
+      'org',
+      new Map([['p1', 'ua1'], ['p2', 'ua2']]),
+    )
+    expect(r).toEqual([{ grupos: ['m1', 'm2'], nombres: ['m1', 'm2'], userId: 'u-padre', yaTiene: false }])
+  })
+
   it('dos matches por salida: anota el primero con cuenta del primer match (lado A antes que B), para los dos', () => {
     const r = anotadoresPorSalida([
       g('m1', T1, [{ lado: 'A', userId: null }, { lado: 'B', userId: 'ub1' }]),

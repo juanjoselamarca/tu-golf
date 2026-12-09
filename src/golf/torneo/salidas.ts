@@ -179,9 +179,9 @@ export function agruparPorSalida<G extends { tee_time: HoraDeSalida }>(grupos: R
 }
 
 /**
- * ¿La cuenta `userId` juega en este grupo o en uno de su misma salida (`mismaSalida`)? Es quien puede anotarlo sin
- * ser el organizador. FUENTE ÚNICA del inicio (`motivoAnotadores`); el panel usa la misma regla vía `mismaSalida`
- * (`anotadoresPorSalida`, `candidatosAAnotar`).
+ * ¿La cuenta `userId` juega en este grupo o en uno de su misma salida (`mismaSalida`)? Es el jugador que puede
+ * anotarlo (`puedeAnotarElGrupo`); el panel usa la misma regla vía `mismaSalida` (`anotadoresPorSalida`,
+ * `candidatosAAnotar`).
  */
 export function cuentaSaleConElGrupo<G extends { tee_time?: HoraDeSalida; players: ReadonlyArray<{ player_id: string }> }>(
   grupo: G,
@@ -192,6 +192,33 @@ export function cuentaSaleConElGrupo<G extends { tee_time?: HoraDeSalida; player
   return grupos.some(
     (o) => (o === grupo || mismaSalida(o.tee_time, grupo.tee_time)) && o.players.some((x) => cuentaDe.get(x.player_id) === userId),
   )
+}
+
+/**
+ * ¿La cuenta `userId` NO juega el torneo? `cuentaDe`: inscrito aprobado → su cuenta. Una cuenta que no juega (un
+ * padre, un caddie, un jugador que se inscribió con el nombre escrito a mano y sin su cuenta) puede anotar cualquier
+ * salida: no está en la cancha jugando en otro lado (inbox Juanjo 09-dic).
+ */
+export function cuentaQueNoJuega(cuentaDe: ReadonlyMap<string, string | null>, userId: string): boolean {
+  for (const cuenta of cuentaDe.values()) if (cuenta === userId) return false
+  return true
+}
+
+/**
+ * ¿Puede `userId` anotar este grupo? El organizador y una cuenta que no juega el torneo (`cuentaQueNoJuega`), sí,
+ * cualquier salida. Un jugador, solo la suya (`cuentaSaleConElGrupo`): el que quedó elegido y después cambió de grupo
+ * o de hora estaría anotando a gente que juega en otro lado de la cancha. FUENTE ÚNICA del inicio (`motivoAnotadores`)
+ * y del panel (`ajustesDeAnotadorPorSalida`, el aviso del selector).
+ */
+export function puedeAnotarElGrupo<G extends { tee_time?: HoraDeSalida; players: ReadonlyArray<{ player_id: string }> }>(
+  grupo: G,
+  grupos: ReadonlyArray<G>,
+  cuentaDe: ReadonlyMap<string, string | null>,
+  userId: string,
+  organizerId: string | null | undefined,
+): boolean {
+  if (organizerId && userId === organizerId) return true
+  return cuentaQueNoJuega(cuentaDe, userId) || cuentaSaleConElGrupo(grupo, grupos, cuentaDe, userId)
 }
 
 /**

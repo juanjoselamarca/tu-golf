@@ -9,6 +9,7 @@ import {
 } from '@/lib/data/tournaments/groups'
 import { ladoDeLaCategoria, type LadoDeLaCopa } from '@/lib/data/tournaments/copa'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
+import { cuentasDeLosAprobados } from '@/lib/data/tournaments/anotador-antes-de-iniciar'
 import { nombreDeLaPareja } from '@/lib/ronda/nombres-de-la-pareja'
 import { inscritoAprobado } from '@/golf/tournament-status'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
@@ -81,6 +82,7 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
         jugadores: g.players.filter((gp) => aprobado.has(gp.player_id)).map((gp) => ({ lado: ladoDe(gp.player_id), userId: porId.get(gp.player_id)?.user_id ?? null })),
       })),
       tournament.organizer_id,
+      cuentasDeLosAprobados(players),
     )
     const sinAnotador: string[][] = []
     for (const s of salidas) {

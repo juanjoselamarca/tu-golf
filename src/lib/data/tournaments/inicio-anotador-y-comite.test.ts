@@ -163,10 +163,9 @@ describe('motivoAnotadores — todo o nada; organizador o aprobado con cuenta', 
     expect(motivoAnotadores(aprobados, [grupo('M1', ['a', 'b'], { anotador_user_id: 'org' })], 'org')).toBeNull()
   })
 
-  it('un anotador que no está inscrito (o ya no está aprobado): no inicia', () => {
-    expect(motivoAnotadores(aprobados, [grupo('M1', ['a', 'b'], { anotador_user_id: 'u-otro' })], 'org')).toBe(
-      'El anotador de "M1" no está inscrito en el torneo. Elige a otro antes de iniciar.',
-    )
+  it('un anotador que no juega el torneo (un padre, un caddie, el jugador inscrito sin su cuenta) anota cualquier grupo', () => {
+    // Inbox Juanjo 09-dic: «se tiene que poder asignar a un usuario con cuenta». La FK a profiles garantiza que existe.
+    expect(motivoAnotadores(aprobados, [grupo('M1', ['a', 'b'], { anotador_user_id: 'u-otro' })], 'org')).toBeNull()
   })
 })
 

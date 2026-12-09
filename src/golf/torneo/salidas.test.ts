@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cuantasSalidas, mismaSalida, seAnotanJuntas, gruposPorSalidaPorDefecto, horasDeSalida, horasParaLosSinHora, intervaloDeSalida, salidaSinCuentas, minutosDeInicio, horaDeInicio, unidadDelGrupo, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo } from './salidas'
+import { cuantasSalidas, mismaSalida, seAnotanJuntas, gruposPorSalidaPorDefecto, horasDeSalida, horasParaLosSinHora, intervaloDeSalida, salidaSinCuentas, minutosDeInicio, puedeAnotarElGrupo, cuentaQueNoJuega, horaDeInicio, unidadDelGrupo, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo } from './salidas'
 
 describe('unidadDelGrupo', () => {
   it('match play manda sobre equipo; sin ninguno es grupo', () => {
@@ -173,3 +173,23 @@ describe('hora de inicio vacía o mal escrita (nunca «NaN:NaN»)', () => {
   })
 })
 
+
+describe('puedeAnotarElGrupo (fuente única de quién anota una salida)', () => {
+  const T2 = '2026-12-10T12:10:00+00:00'
+  const g1 = { tee_time: T, players: [{ player_id: 'a' }, { player_id: 'b' }] }
+  const g2 = { tee_time: T, players: [{ player_id: 'c' }] }
+  const g3 = { tee_time: T2, players: [{ player_id: 'd' }, { player_id: 'e' }] }
+  const grupos = [g1, g2, g3]
+  const cuentaDe = new Map<string, string | null>([['a', 'u-a'], ['b', null], ['c', 'u-c'], ['d', 'u-d'], ['e', null]])
+  it('un jugador anota su salida (su grupo o uno a la misma hora), no otra', () => {
+    expect(puedeAnotarElGrupo(g1, grupos, cuentaDe, 'u-a', 'org')).toBe(true)
+    expect(puedeAnotarElGrupo(g1, grupos, cuentaDe, 'u-c', 'org')).toBe(true)
+    expect(puedeAnotarElGrupo(g1, grupos, cuentaDe, 'u-d', 'org')).toBe(false)
+  })
+  it('el organizador y una cuenta que no juega anotan cualquier salida', () => {
+    expect(puedeAnotarElGrupo(g3, grupos, cuentaDe, 'org', 'org')).toBe(true)
+    expect(puedeAnotarElGrupo(g3, grupos, cuentaDe, 'u-padre', 'org')).toBe(true)
+    expect(cuentaQueNoJuega(cuentaDe, 'u-padre')).toBe(true)
+    expect(cuentaQueNoJuega(cuentaDe, 'u-d')).toBe(false)
+  })
+})

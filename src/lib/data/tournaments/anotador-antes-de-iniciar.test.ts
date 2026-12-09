@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  ajustesDeAnotadorPorSalida, candidatosAAnotar, gruposQueTomanElAnotador, nombresPorCuenta, salidaDelAnotador, COPY_ANOTA_EL_ORGANIZADOR,
+  ajustesDeAnotadorPorSalida, anotadorQueNoJuega, candidatosAAnotar, cuentasDeLosAprobados, gruposQueTomanElAnotador, nombresPorCuenta, salidaDelAnotador, COPY_ANOTA_EL_ORGANIZADOR,
 } from './anotador-antes-de-iniciar'
 import { motivoAnotadores } from './motivo-para-no-iniciar'
 
@@ -76,6 +76,11 @@ describe('el anotador elegido que después deja de salir con el grupo', () => {
     expect(motivoAnotadores(inscritos, gs, 'org')).toBe('El anotador de "Match 1", "Match 2" no sale con ese grupo. Elige a alguien de su salida.')
   })
 
+  it('una cuenta que no juega (elegida con el buscador) anota todas las salidas: inicia', () => {
+    expect(motivoAnotadores(inscritos, elegidos().map((g) => ({ ...g, anotador_user_id: 'u-padre' })), 'org')).toBeNull()
+    expect(motivoAnotadores(inscritos, [grupo('1', null, ['a', 'b'], 'u-padre'), grupo('2', null, ['c', 'd'], 'u-padre')], 'org')).toBeNull()
+  })
+
   it('sin hora, anota solo alguien del mismo grupo (o el organizador)', () => {
     const gs = [grupo('1', null, ['a', 'b'], 'u-a'), grupo('2', null, ['c', 'd'], 'u-a')]
     expect(motivoAnotadores(inscritos, gs, 'org')).toMatch(/^El anotador de "Match 2" no sale con ese grupo/)
@@ -130,18 +135,31 @@ describe('ajustesDeAnotadorPorSalida (cambio de hora a mano)', () => {
   const cand = (gs: ReturnType<typeof grupo>[]) => candidatosAAnotar(gs, inscritos, 'org')
   it('salida pareja (o todas sin anotador): nada que ajustar', () => {
     const gs = [grupo('1', H8, ['a', 'b'], 'u-a'), grupo('2', H8, ['c', 'd'], 'u-a'), grupo('3', H810, ['e', 'f'])]
-    expect(ajustesDeAnotadorPorSalida(gs, cand(gs))).toEqual([])
+    expect(ajustesDeAnotadorPorSalida(gs, cand(gs), cuentasDeLosAprobados(inscritos))).toEqual([])
   })
   it('un match llega a una salida con otro anotador: queda el primero válido para los dos', () => {
     const gs = [grupo('1', H8, ['a', 'b'], 'u-a'), grupo('3', H8, ['e', 'f'], 'u-e')]
-    expect(ajustesDeAnotadorPorSalida(gs, cand(gs))).toEqual([{ grupos: ['1', '3'], nombres: ['Match 1', 'Match 3'], userId: 'u-a' }])
+    expect(ajustesDeAnotadorPorSalida(gs, cand(gs), cuentasDeLosAprobados(inscritos))).toEqual([{ grupos: ['1', '3'], nombres: ['Match 1', 'Match 3'], userId: 'u-a' }])
   })
   it('el match que se fue se llevó al anotador: la salida que queda lo pierde y hay que elegir; el que se fue lo conserva', () => {
     const gs = [grupo('1', H8, ['a', 'b'], 'u-e'), grupo('2', H8, ['c', 'd'], 'u-e'), grupo('3', H810, ['e', 'f'], 'u-e')]
-    expect(ajustesDeAnotadorPorSalida(gs, cand(gs))).toEqual([{ grupos: ['1', '2'], nombres: ['Match 1', 'Match 2'], userId: null }])
+    expect(ajustesDeAnotadorPorSalida(gs, cand(gs), cuentasDeLosAprobados(inscritos))).toEqual([{ grupos: ['1', '2'], nombres: ['Match 1', 'Match 2'], userId: null }])
   })
   it('el organizador sirve en cualquier salida y se extiende al que llega sin anotador', () => {
     const gs = [grupo('1', H8, ['a', 'b'], 'org'), grupo('3', H8, ['e', 'f'])]
-    expect(ajustesDeAnotadorPorSalida(gs, cand(gs))).toEqual([{ grupos: ['1', '3'], nombres: ['Match 1', 'Match 3'], userId: 'org' }])
+    expect(ajustesDeAnotadorPorSalida(gs, cand(gs), cuentasDeLosAprobados(inscritos))).toEqual([{ grupos: ['1', '3'], nombres: ['Match 1', 'Match 3'], userId: 'org' }])
+  })
+  it('una cuenta que no juega (elegida con el buscador) sirve en cualquier salida y se extiende al que llega', () => {
+    const gs = [grupo('1', H8, ['a', 'b'], 'u-padre'), grupo('3', H8, ['e', 'f'])]
+    expect(ajustesDeAnotadorPorSalida(gs, cand(gs), cuentasDeLosAprobados(inscritos))).toEqual([{ grupos: ['1', '3'], nombres: ['Match 1', 'Match 3'], userId: 'u-padre' }])
+  })
+})
+
+describe('anotadorQueNoJuega', () => {
+  it('una cuenta que no es de ningún aprobado ni el organizador, sí; un jugador, el organizador o nadie, no', () => {
+    expect(anotadorQueNoJuega(inscritos, 'org', 'u-padre')).toBe(true)
+    expect(anotadorQueNoJuega(inscritos, 'org', 'u-a')).toBe(false)
+    expect(anotadorQueNoJuega(inscritos, 'org', 'org')).toBe(false)
+    expect(anotadorQueNoJuega(inscritos, 'org', null)).toBe(false)
   })
 })

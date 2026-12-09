@@ -256,8 +256,11 @@ export function TarjetaDelGrupo({
         <AnotadorDeLaSalida
           grupoId={g.id}
           primero={salida.primero.nombre}
-          nombreDelElegido={g.anotador_user_id ? anotador.nombres.get(g.anotador_user_id) ?? 'Alguien' : null}
-          fuera={g.anotador_user_id != null && !(anotador.candidatos.get(g.id) ?? []).some((c) => c.userId === g.anotador_user_id)}
+          nombreDelElegido={g.anotador_user_id ? anotador.nombres.get(g.anotador_user_id) ?? 'Otro usuario' : null}
+          fuera={
+            g.anotador_user_id != null && !anotador.noJuega(g.anotador_user_id)
+            && !(anotador.candidatos.get(g.id) ?? []).some((c) => c.userId === g.anotador_user_id)
+          }
           sinCuentas={anotador.sinCuentas(g.id)}
         />
       ) : anotador && g.players.length > 0 && (
@@ -272,6 +275,9 @@ export function TarjetaDelGrupo({
           guardando={anotador.guardando === g.id}
           enEspera={anotador.guardando != null && anotador.guardando !== g.id}
           onElegir={anotador.elegir}
+          anotadorNoJuega={anotador.noJuega(g.anotador_user_id)}
+          onElegirOtro={anotador.elegirOtro}
+          motivoParaNoElegir={anotador.motivoParaNoElegir}
         />
       )}
       {handicapDeParejas && g.players.length > 0 && (

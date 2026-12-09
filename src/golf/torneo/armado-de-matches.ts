@@ -16,7 +16,7 @@
  */
 
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
-import { agruparPorSalida, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo } from './salidas'
+import { agruparPorSalida, cuentaQueNoJuega, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo } from './salidas'
 
 export interface JugadorParaArmar {
   id: string
@@ -163,16 +163,23 @@ export interface AnotadorDeLaSalida {
 /**
  * UN anotador por salida (los grupos con la misma hora, `mismaSalida`; un grupo sin hora es su propia salida): un
  * jugador de la salida con cuenta (`anotadorPropuesto`, el primer grupo primero). Si algún grupo de la salida ya
- * tiene un anotador válido (juega en la salida, o es el organizador), se extiende a los demás: no se pisa lo que
+ * tiene un anotador válido (juega en la salida, es el organizador o una cuenta que no juega el torneo,
+ * `cuentaQueNoJuega` con `cuentaDe`), se extiende a los demás: no se pisa lo que
  * eligió el comité. Uno que ya no sale con el grupo (cambió de match) se reemplaza.
  * Los grupos sin jugadores no cuentan.
  */
-export function anotadoresPorSalida(grupos: ReadonlyArray<GrupoDeLaSalida>, organizerId?: string | null): AnotadorDeLaSalida[] {
+export function anotadoresPorSalida(
+  grupos: ReadonlyArray<GrupoDeLaSalida>,
+  organizerId?: string | null,
+  /** Inscrito aprobado → su cuenta: reconoce al anotador que no juega (vale en cualquier salida). */
+  cuentaDe?: ReadonlyMap<string, string | null>,
+): AnotadorDeLaSalida[] {
   const salidas = agruparPorSalida(grupos, (g) => g.jugadores.length > 0)
   return salidas.map((s) => {
     const todos = s.flatMap((g) => g.jugadores)
     const cuentas = new Set(todos.map((j) => j.userId).filter(Boolean))
-    const valido = (u: string | null): u is string => u != null && (cuentas.has(u) || u === organizerId)
+    const valido = (u: string | null): u is string =>
+      u != null && (cuentas.has(u) || u === organizerId || (cuentaDe != null && cuentaQueNoJuega(cuentaDe, u)))
     const elegido = s.find((g) => valido(g.anotadorUserId))?.anotadorUserId ?? null
     return {
       grupos: s.map((g) => g.id),
