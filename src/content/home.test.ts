@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { HOME } from './home'
-import { FEATURE_MIN_TIER, type Feature } from '@/golf/billing/plans'
+import { featureDelModo } from '@/golf/billing/modo-por-plan'
 // Lista canónica de voseo: `scripts/lib/voseo.mjs`. Acá vivía una segunda lista
 // inline que cazaba formas que la canónica dejaba pasar (y al revés). Si falta
 // una forma se agrega ALLÁ y la ganan los cuatro detectores a la vez.
@@ -57,6 +57,7 @@ describe('HOME copy — sin promesas que la app no cumple', () => {
     [/coach|taiger/i, 'el coach es beta cerrada: no se vende en el home'],
     [/\bpro\b|premium/i, 'el plan Pro no se puede comprar todavía'],
     [/sincroniza/i, 'la importación no sincroniza: es pantallazo o archivo'],
+    [/federaci[oó]n|fedegolf|grint|18birdies|arccos|hole19/i, 'sin marcas con riesgo legal'],
   ]
   for (const [re, motivo] of PROHIBIDAS) {
     it(`no promete: ${motivo}`, () => {
@@ -67,18 +68,18 @@ describe('HOME copy — sin promesas que la app no cumple', () => {
 
 /**
  * El paywall está encendido en prod: lo que el home promete tiene que ser gratis.
- * Promete neto ("con hándicap incluido", "en gross y en neto") apoyado en Stroke Play,
- * que no tiene feature Pro. Si alguien vuelve Pro el stroke play neto o los torneos,
- * este test obliga a cambiar el copy en el mismo PR.
+ * "Con hándicap incluido" se apoya en el Stroke Play neto. Si se vuelve Pro, este
+ * test obliga a cambiar el copy en el mismo PR. Usa la regla canónica del paywall.
  */
 describe('HOME copy — alineado con el paywall', () => {
-  const tier = (f: string) => FEATURE_MIN_TIER[f as Feature]
-  it('el stroke play neto (base de "con hándicap incluido") no es Pro', () => {
-    const strokeNeto = Object.keys(FEATURE_MIN_TIER).filter((f) => /stroke/i.test(f))
-    expect(strokeNeto.filter((f) => tier(f) !== 'free')).toEqual([])
-  })
-  it('el copy menciona neto/hándicap solo mientras el stroke play neto sea gratis', () => {
+  it('el copy promete hándicap/neto', () => {
     expect(ALL_STRINGS.some((s) => /neto|hándicap/i.test(s))).toBe(true)
-    expect(tier('stroke-play-neto')).toBeUndefined()
+  })
+  it('el Stroke Play, en gross y en neto, no pide plan', () => {
+    expect(featureDelModo('stroke_play', 'neto')).toBeNull()
+    expect(featureDelModo('stroke_play', 'gross')).toBeNull()
+  })
+  it('control: la regla sí detecta un neto Pro (el test discrimina)', () => {
+    expect(featureDelModo('stableford', 'neto')).not.toBeNull()
   })
 })

@@ -13,12 +13,13 @@
  * - Solo se promete lo que un usuario recién registrado puede usar HOY. El coach
  *   tAIger+ (beta cerrada) y el plan Pro (sin pagos) NO se venden acá; tampoco
  *   pruebas gratis ni "cancela cuando quieras".
- * - Importación = pantallazo de la tarjeta de tu app de golf (no hay sincronización automática).
+ * - Importación = pantallazo de la tarjeta de Garmin Golf: es lo único que lee el importador
+ *   (api/import/screenshot). Se nombra Garmin porque decir "tu app de golf" promete de más.
  * - Con el paywall encendido en prod, lo prometido sigue siendo gratis: stroke play
  *   neto, formatos en gross y rondas guardadas (Pro = neto de otros formatos y
- *   estadísticas avanzadas). El test lo amarra a FEATURE_MIN_TIER.
+ *   estadísticas avanzadas). El test lo amarra a featureDelModo.
  * - "+180 canchas" = piso honesto (191 en el catálogo, 9-dic-2026).
- * - Sin marcas con riesgo legal: no nombrar a la Federación ni marcas de relojes o apps.
+ * - Sin marcas con riesgo legal: no nombrar a la Federación ni otras apps. Garmin, solo en la importación.
  */
 
 export const HOME = {
@@ -74,7 +75,7 @@ export const HOME = {
       },
       {
         title: 'Todos siguen el ranking',
-        desc: 'Compartes un link y el leaderboard se actualiza solo, en gross y en neto.',
+        desc: 'Compartes un link y el leaderboard se actualiza solo, hoyo a hoyo.',
         shot: 'podio',
         alt: 'Podio y leaderboard de un torneo en Golfers+',
       },
@@ -88,7 +89,7 @@ export const HOME = {
     items: [
       { title: 'Tu hándicap al día', desc: 'Tu índice oficial y tu nivel real de juego, lado a lado.' },
       { title: 'Todas tus rondas', desc: 'Cada tarjeta queda guardada, con sus números a mano.' },
-      { title: 'Trae tus rondas anteriores', desc: 'Con un pantallazo de la tarjeta de tu app de golf.' },
+      { title: 'Trae tus rondas de Garmin Golf', desc: 'Subes un pantallazo de la tarjeta y la ronda queda en tu historial.' },
     ],
     closeTitle: 'Tu próxima ronda, en Golfers+.',
     cta: 'Crear cuenta gratis',
