@@ -11,6 +11,7 @@ import { parsPorPosicion } from '@/golf/coach/hole-pars'
 import { paresParaElCoach, resumenHoyoAHoyo } from '@/golf/coach/context'
 import { buildContextString, type TaigerContext } from '@/golf/coach/prompts'
 import { tarjetaDelImport } from '@/lib/import-round'
+import { parDelCatalogoPorNombreDeCancha } from '@/golf/courses/par-del-catalogo'
 import { ImportRoundSchema } from '@/lib/import/esquema-confirmar'
 import { completarParConCatalogo, posicionesSinPar } from '@/lib/data/import-tarjeta'
 import { tarjetaDelHistorial } from '@/app/perfil/historial/lib/helpers'
@@ -175,12 +176,15 @@ describe('#1059 import', () => {
     expect(t.parPerHole).toBeNull()
   })
 
-  it('Garmin no inventa par: sin par de la base va vacío (ni reparto «calculated» ni todo par 4)', () => {
-    const src = fs.readFileSync(path.resolve(process.cwd(), 'src/app/api/import/garmin-zip/route.ts'), 'utf-8')
-    expect(src).not.toMatch(/parPerHole\[[^\]]+\]\s*=\s*(4|holePars)/)
-    expect(src).not.toMatch(/parSource = 'calculated'/)
-    expect(src).toMatch(/parDeGarminDesdeCatalogo\(/)
-    expect(src).not.toMatch(/database_fallback/)
+  it('Garmin y foto no inventan par: sin un catálogo cierto el par va undefined', () => {
+    const conRecorridos = [
+      ...IDA.map((par, i) => ({ recorrido: 'Norte', numero: i + 1, par })),
+      ...VUELTA.map((par, i) => ({ recorrido: 'Sur', numero: i + 1, par })),
+    ]
+    expect(parDelCatalogoPorNombreDeCancha([], 'Cancha desconocida', 18)).toBeUndefined()
+    expect(parDelCatalogoPorNombreDeCancha(conRecorridos, 'Club sin combinación', 18)).toBeUndefined()
+    expect(parDelCatalogoPorNombreDeCancha(conRecorridos, 'Club ~ Norte-Sur', 18)).toEqual(
+      Object.fromEntries([...IDA, ...VUELTA].map((p, i) => [String(i + 1), p])))
   })
 
   it('al guardar, la tarjeta manda y el catálogo rellena sólo las posiciones sin par', () => {

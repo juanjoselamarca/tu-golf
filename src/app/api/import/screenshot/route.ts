@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
+import { paresConClaveNumerica, parDelCatalogoPorNombreDeCancha, type HoyoDelCatalogoConRecorrido } from '@/golf/courses/par-del-catalogo'
 import { GoogleGenerativeAI } from '@google/generative-ai'
 import { validarRonda } from '@/golf/stats/cpi'
 import { ERROR_IMPORT_IA_NO_DISPONIBLE, ERROR_IMPORT_LECTURA_FALLIDA, type ImportRoundData } from '@/lib/import-types'
@@ -494,7 +495,7 @@ export async function POST(request: NextRequest) {
     // Cache: avoid repeated course lookups + hole fetches across images
     // -------------------------------------------------------------------
     const courseMatchCache = new Map<string, { id: string } | null>()
-    const courseHolesCache = new Map<string, Array<{ numero: number; par: number }>>()
+    const courseHolesCache = new Map<string, HoyoDelCatalogoConRecorrido[]>()
 
     // Género del jugador: la vista previa usa la misma ficha (VARONES o DAMAS) que después vincula el confirm
     // (import-tarjeta pasa el mismo género a resolve_and_link_course). LB-21.
@@ -506,7 +507,7 @@ export async function POST(request: NextRequest) {
       if (match && !courseHolesCache.has(match.id)) {
         const { data: holes } = await supabase
           .from('course_holes')
-          .select('numero, par')
+          .select('numero, par, recorrido')
           .eq('course_id', match.id)
           .order('numero')
         courseHolesCache.set(match.id, holes ?? [])
@@ -544,19 +545,12 @@ export async function POST(request: NextRequest) {
         round.par_per_hole = parsed.par_per_hole
       }
 
-      // If Gemini didn't return pars, look up from DB (cached)
+      // Sin par de Gemini: sólo un par cierto del catálogo (`parDelCatalogoPorNombreDeCancha`).
+      // Si no lo hay, la ronda va sin par y la cancha lo resuelve al guardar (#1059).
       if (!round.par_per_hole && round.course_name !== 'Cancha desconocida') {
         const match = await cachedMatchCourse(round.course_name)
-        if (match) {
-          const holes = getCachedHoles(match.id)
-          if (holes.length > 0) {
-            const pars: Record<string, number> = {}
-            for (const h of holes) {
-              pars[String(h.numero)] = h.par
-            }
-            round.par_per_hole = pars
-          }
-        }
+        const par = match ? parDelCatalogoPorNombreDeCancha(getCachedHoles(match.id), round.course_name, round.holes_played) : undefined
+        if (par) round.par_per_hole = par
       }
 
       if (!round.total_gross) {
@@ -576,27 +570,14 @@ export async function POST(request: NextRequest) {
       let dbPars: Record<number, number> | undefined
       let dbParPerHole: Record<string, number> | undefined
 
+      // Par sólo de un catálogo cierto (`parDelCatalogoPorNombreDeCancha`, el mismo de Garmin):
+      // antes «los primeros N hoyos» de la consulta. Sin par cierto, la reconstrucción va sin
+      // `dbPars` y el catálogo resuelve el par al guardar (#1059).
       if (actRound.course_name) {
         const match = await cachedMatchCourse(actRound.course_name)
         if (match) {
-          const holes = getCachedHoles(match.id)
-
-          if (holes.length > 0) {
-            // If course has multiple recorridos (e.g. 27 holes), try to match combo
-            // by checking if the course name hints at a specific 9-hole loop
-            let filteredHoles = holes
-            if (holes.length > actRound.holes_played) {
-              // Try to take first N holes matching holes_played
-              filteredHoles = holes.slice(0, actRound.holes_played)
-            }
-
-            dbPars = {}
-            dbParPerHole = {}
-            for (const h of filteredHoles) {
-              dbPars[h.numero] = h.par
-              dbParPerHole[String(h.numero)] = h.par
-            }
-          }
+          dbParPerHole = parDelCatalogoPorNombreDeCancha(getCachedHoles(match.id), actRound.course_name, actRound.holes_played)
+          dbPars = paresConClaveNumerica(dbParPerHole)
         }
       }
 

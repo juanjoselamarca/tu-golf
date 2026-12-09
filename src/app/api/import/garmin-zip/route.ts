@@ -7,7 +7,7 @@ import { leerGeneroDelPerfil } from '@/lib/data/perfil'
 import { extractTeeColor } from '@/golf/courses/tee-resolver'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { fetchParesDeCanchas } from '@/lib/data/course-holes'
-import { parDeGarminDesdeCatalogo } from '@/lib/import/par-garmin'
+import { parDelCatalogoPorNombreDeCancha } from '@/golf/courses/par-del-catalogo'
 import { captureError } from '@/lib/error-tracking'
 export const dynamic = 'force-dynamic'
 
@@ -263,12 +263,12 @@ export async function POST(request: NextRequest) {
       // Use strokes field if available, otherwise sum from holes
       const totalGross = sc.strokes || totalFromHoles
 
-      // Par sólo del catálogo (`parDeGarminDesdeCatalogo`); sin uno cierto va undefined y al
+      // Par sólo del catálogo (`parDelCatalogoPorNombreDeCancha`); sin uno cierto va undefined y al
       // guardar lo resuelve la cancha (#1059). Nunca se inventa.
       const courseMatch = matchPorNombre.get(courseName) ?? null
       const dbCourse = courseMatch ? { id: courseMatch.id } : null
       const parPerHole = dbCourse
-        ? parDeGarminDesdeCatalogo(holesByCourseId.get(dbCourse.id) ?? [], courseName, sc.holesCompleted)
+        ? parDelCatalogoPorNombreDeCancha(holesByCourseId.get(dbCourse.id) ?? [], courseName, sc.holesCompleted)
         : undefined
 
       const garminId = String(sc.id)

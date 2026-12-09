@@ -1,6 +1,8 @@
 // Clasificación visual de cada tarjeta en el paso de revisión del import
 // (nivel de confianza, etiqueta, borde, sombra). Funciones puras, sin React.
 import type { ImportRoundData } from '@/lib/import-types'
+import { tarjetaDelImport } from '@/golf/core/tarjeta-del-import'
+import { esParDeHoyo } from '@/golf/core/holes'
 
 export type CardStatus = 'accepted' | 'rejected'
 export type ConfidenceLevel = 'high' | 'medium' | 'low' | 'incomplete' | 'garmin'
@@ -85,15 +87,18 @@ export function resumenDeRevision(
 
 /**
  * Golpes sobre el par de la ronda importada, o `null` si la ronda no trae el par
- * de TODOS sus hoyos (un par parcial daría un "+/-" inventado).
+ * de TODOS sus hoyos (un par parcial daría un "+/-" inventado). El par se lee con
+ * `tarjetaDelImport`, por el número real de cada hoyo (un back 9 suma el par del 10..18).
  */
 export function vsParDeImportacion(round: ImportRoundData): number | null {
-  const pares = round.par_per_hole
-  if (!pares || round.total_gross == null) return null
+  if (!round.par_per_hole || round.total_gross == null) return null
+  const tarjeta = tarjetaDelImport(round.scores, round.par_per_hole)
+  const n = tarjeta.scores.length
+  if (n === 0 || n !== round.holes_played || !tarjeta.parPerHole) return null
   let par = 0
-  for (let h = 1; h <= round.holes_played; h++) {
-    const p = Number(pares[String(h)])
-    if (!Number.isFinite(p) || p <= 0) return null
+  for (let pos = 1; pos <= n; pos++) {
+    const p = tarjeta.parPerHole[String(pos)]
+    if (!esParDeHoyo(p)) return null
     par += p
   }
   if (par <= 0) return null
