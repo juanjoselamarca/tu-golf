@@ -29,7 +29,7 @@ import { COLUMNAS_RONDA_NORMALIZABLE, leerCatalogoDeCanchasOFallar, normalizarFi
 import { leerVinculoFedegolf, type VinculoFedegolf } from './perfil'
 import { fetchTarjetasFedegolf, type TarjetaFedegolf } from './fedegolf-tarjetas'
 import { ownedOrMemberFilter } from './tournaments/access'
-import { fetchEventosDelOrganizador } from './torneos-dos-formatos'
+import { fetchEventosDelOrganizador, fetchEventosDeLosTorneos, type EventoDelTorneo } from './torneos-dos-formatos'
 import type { EventoDeLaLista } from '@/golf/torneo/eventos-en-lista'
 
 import type { Tournament } from '@/lib/mi-golf/types'
@@ -108,7 +108,17 @@ export interface RondaEnJuegoFila {
    * El torneo si la ronda es la tarjeta de un grupo de torneo (`tournament_groups.ronda_libre_id`, la escribe
    * `materializeGroupScorecard` con el `user_id` de cada inscrito): la franja la muestra como el torneo.
    */
-  torneo: { slug: string; nombre: string } | null
+  torneo: {
+    slug: string
+    nombre: string
+    /** `tournaments.status`: si todavía acepta golpes (`tarjetasAnotablesDelEvento`). */
+    status: string | null
+    /**
+     * El evento de dos formatos del torneo. Solo se lee si quien anota tiene tarjetas vivas en más de un torneo (la
+     * franja decide con `tarjetaQueLeToca`); si no, o si no se pudo leer, null.
+     */
+    evento: EventoDelTorneo | null
+  } | null
   formatoJuego: string | null
   holes: number | null
   /** Id FedeGolf del club de la cancha de la ronda (`courses.fedegolf_club_id`). */
@@ -149,7 +159,7 @@ const MAX_RONDAS_EN_JUEGO = 20
 const COLUMNAS_TORNEO = 'id, name, slug, status, date_start, date_end, courses(nombre, fedegolf_club_id)'
 const COLUMNAS_RONDA_EN_JUEGO =
   'id, codigo, course_name, fecha, estado, admin_mode, admin_user_id, formato_juego, holes, courses!rondas_libres_course_id_fkey(fedegolf_club_id), ' +
-  'tournament_groups!tournament_groups_ronda_libre_id_fkey(tournaments!tournament_groups_tournament_id_fkey(slug, name))'
+  'tournament_groups!tournament_groups_ronda_libre_id_fkey(tournaments!tournament_groups_tournament_id_fkey(id, slug, name, status))'
 
 /** Lo de historical_rounds que necesitan la normalización, el índice (`isIndexEligible`) y la vista. */
 const COLUMNAS_RONDA_MI_GOLF =
@@ -182,14 +192,38 @@ type FilaRondaLibre = {
   ronda_equipos?: Array<{ handicap_origen: HandicapOrigen | null }> | null
 }
 
-type TorneoEmbebido = { slug: string | null; name: string | null }
+type TorneoEmbebido = { id: string | null; slug: string | null; name: string | null; status: string | null }
 
 const unoODeLista = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? v[0] ?? null : v ?? null)
 
 /** El torneo de la tarjeta de grupo, si lo es (el primer grupo que la apunta; hay uno por tarjeta). */
 function torneoDeLaFila(r: FilaRondaLibre): RondaEnJuegoFila['torneo'] {
   const t = unoODeLista(r.tournament_groups?.[0]?.tournaments)
-  return t?.slug ? { slug: t.slug, nombre: t.name ?? '' } : null
+  return t?.slug ? { slug: t.slug, nombre: t.name ?? '', status: t.status ?? null, evento: null } : null
+}
+
+/** El id del torneo de la tarjeta de grupo (solo para leer su evento). */
+const idDelTorneoDeLaFila = (r: FilaRondaLibre): string | null => unoODeLista(r.tournament_groups?.[0]?.tournaments)?.id ?? null
+
+/**
+ * Quien anota tarjetas en más de un torneo (Ryder 1-9 y Padre-Hijo 10-18 del LB Open): el evento de cada torneo, para
+ * que la franja lleve a la portada a elegir. Si no se puede leer, se reporta y la franja sigue sin evento (nunca cae el
+ * bloque por esto).
+ */
+async function conEventos(supabase: SupabaseClient, filas: FilaRondaLibre[], rondas: RondaEnJuegoFila[], userId: string): Promise<RondaEnJuegoFila[]> {
+  const idPorRonda = new Map(filas.map((f) => [f.id, idDelTorneoDeLaFila(f)]))
+  const ids = [...new Set(rondas.filter((r) => r.anoto && r.torneo).map((r) => idPorRonda.get(r.id)).filter((id): id is string => !!id))]
+  if (ids.length < 2) return rondas
+  try {
+    const eventos = await fetchEventosDeLosTorneos(supabase, ids)
+    return rondas.map((r) => {
+      const evento = eventos.get(idPorRonda.get(r.id) ?? '') ?? null
+      return r.torneo && evento ? { ...r, torneo: { ...r.torneo, evento } } : r
+    })
+  } catch (err) {
+    void captureError(err, { context: 'mi-golf.eventos-de-las-tarjetas', level: 'warning', userId })
+    return rondas
+  }
 }
 
 async function leerPerfil(supabase: SupabaseClient, userId: string): Promise<PerfilMiGolf | null> {
@@ -340,11 +374,12 @@ async function leerRondasEnJuego(supabase: SupabaseClient, userId: string): Prom
         .limit(MAX_RONDAS_EN_JUEGO),
     ),
   ])
+  const todas = [...(anoto ?? []), ...(juego ?? [])]
   const porId = new Map<string, RondaEnJuegoFila>()
-  for (const r of [...(anoto ?? []), ...(juego ?? [])]) {
+  for (const r of todas) {
     if (!porId.has(r.id)) porId.set(r.id, aRondaEnJuego(r, userId))
   }
-  return [...porId.values()]
+  return conEventos(supabase, todas, [...porId.values()], userId)
 }
 
 /**

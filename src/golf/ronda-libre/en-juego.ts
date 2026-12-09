@@ -8,11 +8,14 @@
  *     o la sin lectura no);
  *   - una ronda `en_curso` con fecha de hace más de DIAS_MAXIMOS_RONDA_EN_JUEGO días
  *     calendario de Chile es una ronda abandonada, no "en juego";
- *   - prioridad: la ronda que el usuario ANOTA > otra ronda en curso donde juega > torneo
- *     en curso (`estadoDelTorneo`). Entre rondas del mismo rango, la de fecha más reciente.
+ *   - primero la fecha más reciente: la tarjeta de ayer que nadie cerró nunca le gana a lo de
+ *     hoy (revisión del PR #1066). Un torneo en curso se juega hoy (fecha = hoy en Chile); una
+ *     ronda sin fecha cuenta por su estado, como de hoy;
+ *   - el mismo día: la ronda que el usuario ANOTA > otra ronda en curso donde juega > torneo
+ *     en curso (`estadoDelTorneo`); después el id (estable).
  */
 import { RONDA_EN_CURSO } from './estado-ronda'
-import { diasHastaFecha, type EstadoDelTorneo } from '@/golf/tournament-live-status'
+import { diasHastaFecha, fechaHoyChile, type EstadoDelTorneo } from '@/golf/tournament-live-status'
 
 /** Una ronda en curso con fecha de hace más días que esto no se ofrece como "en juego". */
 export const DIAS_MAXIMOS_RONDA_EN_JUEGO = 1
@@ -55,6 +58,7 @@ function sigueEnJuego(c: CandidatoEnJuego, ahora: Date): boolean {
 export function elegirEnJuego(candidatos: readonly CandidatoEnJuego[], ahora: Date): CandidatoEnJuego | null {
   const vivos = candidatos.filter(c => sigueEnJuego(c, ahora))
   if (vivos.length === 0) return null
-  const fecha = (c: CandidatoEnJuego) => (c.tipo === 'ronda' ? c.fecha ?? '' : '')
-  return [...vivos].sort((a, b) => rango(a) - rango(b) || fecha(b).localeCompare(fecha(a)) || a.id.localeCompare(b.id))[0]
+  const hoy = fechaHoyChile(ahora)
+  const fecha = (c: CandidatoEnJuego) => (c.tipo === 'ronda' && c.fecha ? c.fecha.slice(0, 10) : hoy)
+  return [...vivos].sort((a, b) => fecha(b).localeCompare(fecha(a)) || rango(a) - rango(b) || a.id.localeCompare(b.id))[0]
 }

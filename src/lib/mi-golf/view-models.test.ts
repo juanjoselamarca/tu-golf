@@ -332,7 +332,7 @@ describe('franja en juego', () => {
   it('torneo en curso: el anotador lleva el código de SU tarjeta de ese torneo; la de otro torneo no cuenta', () => {
     // La más reciente gana la franja (anota: rango 0); la de otro torneo, más vieja, no cuenta para este.
     const tarjeta = (codigo: string, slug: string | null, fecha = '2026-12-08') =>
-      r({ id: `r-${codigo}`, codigo, anoto: true, fecha, torneo: slug ? { slug, nombre: slug } : null })
+      r({ id: `r-${codigo}`, codigo, anoto: true, fecha, torneo: slug ? { slug, nombre: slug, status: 'in_progress', evento: null } : null })
     const torneos = ok([torneo({ status: 'in_progress', date_start: '2026-12-09' })])
     const anota = armarResumenVM(datos({ torneosQueJuego: torneos, rondasEnJuego: ok([tarjeta('OTRO', 'padre-hijo', '2026-12-07'), tarjeta('SUYA', 'prueba-ryder')]) }), AHORA)
     expect(anota.enJuego).toMatchObject({ tipo: 'torneo', slug: 'prueba-ryder', tarjetaQueAnoto: 'SUYA' })
@@ -344,7 +344,7 @@ describe('franja en juego', () => {
 
   it('la tarjeta del grupo de un torneo es el torneo: quien no anota va al en vivo del torneo, con su nombre', () => {
     // `materializeGroupScorecard` pone a cada inscrito en `ronda_libre_jugadores`: la tarjeta llega como ronda donde juega.
-    const grupo = (anoto: boolean) => r({ id: 'g1', codigo: 'GRP1', anoto, formatoJuego: 'stroke_play', torneo: { slug: 'lb-open', nombre: 'LB Open 2026' } })
+    const grupo = (anoto: boolean) => r({ id: 'g1', codigo: 'GRP1', anoto, formatoJuego: 'stroke_play', torneo: { slug: 'lb-open', nombre: 'LB Open 2026', status: 'in_progress', evento: null } })
     const torneos = ok([torneo({ status: 'in_progress', date_start: '2026-12-09' })])
     const noAnota = armarResumenVM(datos({ rondasEnJuego: ok([grupo(false)]), torneosQueJuego: torneos }), AHORA).enJuego
     expect(noAnota).toEqual({ estado: 'ok', tipo: 'torneo', id: 'g1', slug: 'lb-open', nombre: 'LB Open 2026', tarjetaQueAnoto: null, tarjetaDeSuFila: null })
@@ -357,15 +357,15 @@ describe('franja en juego', () => {
   })
 
   it('juega en una tarjeta del torneo y anota otra del mismo torneo: misma regla que la rama del torneo (su tarjeta)', () => {
-    const juega = r({ id: 'g1', codigo: 'GRP1', anoto: false, fecha: '2026-12-09', formatoJuego: 'stroke_play', torneo: { slug: 'lb-open', nombre: 'LB Open 2026' } })
-    const anotaOtra = r({ id: 'g2', codigo: 'GRP2', anoto: true, fecha: '2026-12-09', formatoJuego: 'stroke_play', torneo: { slug: 'lb-open', nombre: 'LB Open 2026' } })
+    const juega = r({ id: 'g1', codigo: 'GRP1', anoto: false, fecha: '2026-12-09', formatoJuego: 'stroke_play', torneo: { slug: 'lb-open', nombre: 'LB Open 2026', status: 'in_progress', evento: null } })
+    const anotaOtra = r({ id: 'g2', codigo: 'GRP2', anoto: true, fecha: '2026-12-09', formatoJuego: 'stroke_play', torneo: { slug: 'lb-open', nombre: 'LB Open 2026', status: 'in_progress', evento: null } })
     const vm = armarResumenVM(datos({ rondasEnJuego: ok([juega, anotaOtra]) }), AHORA).enJuego
     expect(vm).toMatchObject({ tipo: 'torneo', slug: 'lb-open', tarjetaQueAnoto: 'GRP2' })
     expect(vm.estado === 'ok' && rutaDeEnJuego(vm)).toBe('/ronda-libre/GRP2/score-grupo')
   })
 
   it('torneo de varias rondas: la tarjeta de ayer que nadie cerró no le gana a la de hoy', () => {
-    const lb = { slug: 'lb-open', nombre: 'LB Open 2026' }
+    const lb = { slug: 'lb-open', nombre: 'LB Open 2026', status: 'in_progress', evento: null }
     // Día 1 sin anotador (anotaba su fila), sigue en curso; día 2 la anota otro jugador.
     const dia1 = r({ id: 'd1', codigo: 'DIA1', anoto: false, anotaSuFila: true, fecha: '2026-12-08', torneo: lb })
     const dia2 = r({ id: 'd2', codigo: 'DIA2', anoto: false, anotaSuFila: false, fecha: '2026-12-09', torneo: lb })
@@ -387,8 +387,50 @@ describe('franja en juego', () => {
     expect(conVieja.estado === 'ok' && rutaDeEnJuego(conVieja)).toBe('/torneo/lb-open/en-vivo')
   })
 
+  describe('anota tarjetas en dos torneos (Ryder 1-9 y Padre-Hijo 10-18): la regla del evento, nunca el id', () => {
+    const LB = { slug: 'lb-open-2026', nombre: 'LB Open 2026' }
+    const ryder = (over: Partial<RondaEnJuegoFila> = {}) => r({ id: 'zz-ryder', codigo: 'RYD', anoto: true, formatoJuego: 'match_play',
+      torneo: { slug: 'lb-ryder', nombre: 'LB Open 2026 · Ryder', status: 'in_progress', evento: LB }, ...over })
+    const padreHijo = (over: Partial<RondaEnJuegoFila> = {}) => r({ id: 'aa-ph', codigo: 'PH', anoto: true, formatoJuego: 'stroke_play',
+      torneo: { slug: 'lb-padre-hijo', nombre: 'LB Open 2026 · Padre-Hijo', status: 'in_progress', evento: LB }, ...over })
+
+    it('las dos el mismo día y los dos torneos aceptan golpes: «Ir» a la portada del evento a elegir', () => {
+      const vm = armarResumenVM(datos({ rondasEnJuego: ok([ryder(), padreHijo()]) }), AHORA).enJuego
+      expect(vm).toEqual({ estado: 'ok', tipo: 'evento', id: 'lb-open-2026', slug: 'lb-open-2026', nombre: 'LB Open 2026' })
+      expect(vm.estado === 'ok' && rutaDeEnJuego(vm)).toBe('/evento/lb-open-2026?portada=1')
+      expect(vm.estado === 'ok' && textosDeEnJuego(vm)).toEqual({ titulo: 'Torneo en juego', detalle: 'LB Open 2026' })
+      // El orden de lectura no cambia nada.
+      expect(armarResumenVM(datos({ rondasEnJuego: ok([padreHijo(), ryder()]) }), AHORA).enJuego).toEqual(vm)
+    })
+
+    it('un torneo ya no acepta golpes (el Ryder se cerró): la del otro, a su scorer', () => {
+      const cerrado = ryder({ torneo: { slug: 'lb-ryder', nombre: 'LB Open 2026 · Ryder', status: 'completed', evento: LB } })
+      const vm = armarResumenVM(datos({ rondasEnJuego: ok([cerrado, padreHijo()]) }), AHORA).enJuego
+      expect(vm).toMatchObject({ tipo: 'torneo', slug: 'lb-padre-hijo', tarjetaQueAnoto: 'PH' })
+      expect(vm.estado === 'ok' && rutaDeEnJuego(vm)).toBe('/ronda-libre/PH/score-grupo')
+    })
+
+    it('ayer anotó el Ryder (no se cerró) y hoy anota el Padre-Hijo: el de hoy', () => {
+      const vm = armarResumenVM(datos({ rondasEnJuego: ok([ryder({ fecha: '2026-12-08' }), padreHijo()]) }), AHORA).enJuego
+      expect(vm).toMatchObject({ tipo: 'torneo', slug: 'lb-padre-hijo', tarjetaQueAnoto: 'PH' })
+    })
+
+    it('ayer anotó A y hoy juega B sin anotarla: B (su en vivo), nunca el scorer de ayer', () => {
+      const hoyJuega = padreHijo({ anoto: false, codigo: 'PH-J' })
+      const vm = armarResumenVM(datos({ rondasEnJuego: ok([ryder({ fecha: '2026-12-08' }), hoyJuega]) }), AHORA).enJuego
+      expect(vm).toMatchObject({ tipo: 'torneo', slug: 'lb-padre-hijo', tarjetaQueAnoto: null })
+      expect(vm.estado === 'ok' && rutaDeEnJuego(vm)).toBe('/torneo/lb-padre-hijo/en-vivo')
+    })
+
+    it('sin evento leído (o de eventos distintos) no se inventa la portada: manda elegirEnJuego', () => {
+      const sinEvento = (f: RondaEnJuegoFila) => ({ ...f, torneo: f.torneo && { ...f.torneo, evento: null } })
+      const vm = armarResumenVM(datos({ rondasEnJuego: ok([sinEvento(ryder()), sinEvento(padreHijo())]) }), AHORA).enJuego
+      expect(vm).toMatchObject({ tipo: 'torneo', tarjetaQueAnoto: expect.any(String) })
+    })
+  })
+
   it('tarjeta de grupo sin anotador único (cada uno anota su fila): «Ir» a su /score, no al en vivo', () => {
-    const fila = r({ id: 'g1', codigo: 'GRP1', anoto: false, anotaSuFila: true, formatoJuego: 'stroke_play', torneo: { slug: 'lb-open', nombre: 'LB Open 2026' } })
+    const fila = r({ id: 'g1', codigo: 'GRP1', anoto: false, anotaSuFila: true, formatoJuego: 'stroke_play', torneo: { slug: 'lb-open', nombre: 'LB Open 2026', status: 'in_progress', evento: null } })
     const vm = armarResumenVM(datos({ rondasEnJuego: ok([fila]) }), AHORA).enJuego
     expect(vm).toMatchObject({ tipo: 'torneo', nombre: 'LB Open 2026', tarjetaQueAnoto: null, tarjetaDeSuFila: 'GRP1' })
     expect(vm.estado === 'ok' && rutaDeEnJuego(vm)).toBe('/ronda-libre/GRP1/score')
