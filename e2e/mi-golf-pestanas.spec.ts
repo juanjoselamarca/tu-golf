@@ -2,7 +2,9 @@ import { test, expect, devices, type BrowserContext, type Page, type Locator } f
 import {
   adminClient,
   DEFAULT_COURSE_ID,
+  createEphemeralUser,
   createEphemeralUserConCredenciales,
+  DEFAULT_COURSE_NAME,
   deleteEphemeralUser,
   sinError,
 } from './helpers/ronda-fixture'
@@ -15,11 +17,14 @@ import { esperarStreaming } from './helpers/streaming'
  *  - El total de la pestaña Rondas es exactamente el número de filas de la lista («Todas»).
  *  - El filtro «9 hoyos» cambia la lista (solo las de 9; «18 hoyos», solo las de 18).
  *  - La ronda en curso aparece arriba de Rondas con «Ir» a su scorer (quien la anota va a su scorer).
+ *  - Torneos: el que juega (y el vencido sin iniciar, «Sin iniciar») en Juegas; el que organiza en Organizas, con
+ *    su menú ⋮ que abre sin quedar bajo la barra inferior.
  *
  * Reemplaza a `dashboard-rondas-recientes.spec.ts` (protegía el cruce ronda libre ↔ historial de la lista vieja, que
  * ya no existe: cada fila de Rondas ES una fila del historial).
  *
- * Fixture realista: usuario efímero propio (sin torneos). SOLO base de pruebas
+ * Fixture realista: usuario efímero propio; los torneos los siembra el test (uno que juega de otro organizador, uno
+ * vencido y uno que organiza). SOLO base de pruebas
  * (`node --env-file=.env.local scripts/test-db/e2e-local.mjs -- mi-golf-pestanas.spec.ts --project=mobile-chromium-auth`).
  * Todo se borra en afterAll.
  */
@@ -27,6 +32,12 @@ import { esperarStreaming } from './helpers/streaming'
 const PAR_LOS_LEONES = [4, 4, 3, 5, 4, 3, 4, 4, 5, 4, 3, 4, 4, 3, 4, 4, 5, 5]
 
 let jugador = { id: '', email: '', password: '' }
+let organizadorId = ''
+const torneos: string[] = []
+const SUFIJO = Date.now().toString(36)
+const JUEGA = { nombre: `E2E Copa que juego ${SUFIJO}`, slug: `e2e-mg-juega-${SUFIJO}` }
+const VENCIDO = { nombre: `E2E Copa vencida ${SUFIJO}`, slug: `e2e-mg-vencido-${SUFIJO}` }
+const ORGANIZA = { nombre: `E2E Copa que organizo ${SUFIJO}`, slug: `e2e-mg-organiza-${SUFIJO}` }
 let ctx: BrowserContext
 let page: Page
 
@@ -82,6 +93,22 @@ async function crearRondaEnCurso(): Promise<string> {
   return c
 }
 
+/** Fecha de calendario de Santiago, `dias` días después de hoy. */
+const fechaEn = (dias: number) => fechaSantiago(-dias)
+
+/** Torneo `open` (inscripciones abiertas) en Los Leones, con su inscrito aprobado. */
+async function crearTorneo(t: { nombre: string; slug: string }, organizer: string, fecha: string, inscrito: string) {
+  const sb = adminClient()
+  const r = await sinError('insert tournaments', sb.from('tournaments').insert({
+    name: t.nombre, slug: t.slug, organizer_id: organizer, course_id: DEFAULT_COURSE_ID, course_name: DEFAULT_COURSE_NAME,
+    date_start: fecha, format: 'stroke_play', hole_count: 18, tees: 'blanco', status: 'open',
+  }).select('id').single()) as { id: string }
+  torneos.push(r.id)
+  await sinError('insert players', sb.from('players').insert({
+    tournament_id: r.id, user_id: inscrito, handicap_at_registration: 13, status: 'approved',
+  }).select('id'))
+}
+
 const tab = (nombre: string) => page.getByRole('tab', { name: nombre, exact: true })
 const panel = (p: string): Locator => page.locator(`#mg-panel-${p}`)
 const filas = () => panel('rondas').getByTestId('mg-ronda-fila')
@@ -108,6 +135,10 @@ test.describe('Mi Golf: pestañas Resumen · Rondas · Torneos sobre datos sembr
     await sinError('update profiles', adminClient().from('profiles')
       .update({ indice_golfers: 13.4, indice_golfers_updated_at: new Date().toISOString() }).eq('id', jugador.id).select('id'))
     codigoEnCurso = await crearRondaEnCurso()
+    organizadorId = await createEphemeralUser('e2e-mi-golf-organizador')
+    await crearTorneo(JUEGA, organizadorId, fechaEn(3), jugador.id)
+    await crearTorneo(VENCIDO, organizadorId, fechaSantiago(10), jugador.id)
+    await crearTorneo(ORGANIZA, jugador.id, fechaEn(5), organizadorId)
 
     ctx = await browser.newContext({ ...devices['Pixel 5'], baseURL: testInfo.project.use.baseURL, storageState: { cookies: [], origins: [] } })
     page = await ctx.newPage()
@@ -122,7 +153,14 @@ test.describe('Mi Golf: pestañas Resumen · Rondas · Torneos sobre datos sembr
     await ctx?.close()
     if (!jugador.id) return
     await adminClient().from('rondas_libres').delete().eq('creador_id', jugador.id)
-    const errs = await deleteEphemeralUser(jugador.id)
+    const errs: string[] = []
+    // tournaments arrastra players (ON DELETE CASCADE); con un torneo vivo, borrar al usuario fallaría por FK.
+    if (torneos.length) {
+      const { error } = await adminClient().from('tournaments').delete().in('id', torneos)
+      if (error) errs.push(`tournaments: ${error.message}`)
+    }
+    if (organizadorId) errs.push(...(await deleteEphemeralUser(organizadorId)))
+    errs.push(...(await deleteEphemeralUser(jugador.id)))
     if (errs.length > 0) throw new Error(`Limpieza incompleta: ${errs.join(' · ')}`)
   })
 
@@ -140,6 +178,70 @@ test.describe('Mi Golf: pestañas Resumen · Rondas · Torneos sobre datos sembr
     await abrir('/dashboard?tab=torneos')
     await expect(panel('torneos').getByRole('link', { name: 'Unirme' })).toBeVisible({ timeout: 15_000 })
     await expect(panel('torneos')).toContainText('Aún no tienes torneos terminados.')
+  })
+
+  test('Torneos: Juegas (con el vencido «Sin iniciar») y Organizas con su menú ⋮ sobre la barra inferior', async () => {
+    await abrir('/dashboard?tab=torneos')
+    const juegas = panel('torneos').getByRole('region', { name: 'Juegas' })
+    const juega = juegas.getByRole('link', { name: new RegExp(JUEGA.nombre) })
+    await expect(juega).toHaveAttribute('href', `/torneo/${JUEGA.slug}`, { timeout: 15_000 })
+    await expect(juega).toContainText('En 3 días')
+    const vencido = juegas.getByRole('link', { name: new RegExp(VENCIDO.nombre) })
+    await expect(vencido).toHaveAttribute('href', `/torneo/${VENCIDO.slug}`)
+    await expect(vencido).toContainText('Sin iniciar')
+    // El vencido no es «terminado».
+    await expect(panel('torneos')).toContainText('Aún no tienes torneos terminados.')
+
+    const organizas = panel('torneos').getByRole('region', { name: 'Organizas' })
+    const organiza = organizas.getByRole('link', { name: new RegExp(ORGANIZA.nombre) })
+    await expect(organiza).toHaveAttribute('href', `/torneo/${ORGANIZA.slug}`)
+    await expect(organiza).toContainText('1 inscrito')
+    await expect(juegas.getByRole('link', { name: new RegExp(ORGANIZA.nombre) })).toHaveCount(0)
+
+    // El menú ⋮ abre con las acciones del organizador y no queda bajo la barra inferior ni su botón central. El caso
+    // que importa: la fila justo sobre la barra (se lleva ahí con scroll o, si está más arriba, con un relleno sobre la pestaña).
+    const boton = organizas.getByRole('button', { name: `Más opciones de ${ORGANIZA.nombre}` })
+    await boton.evaluate((b) => {
+      const barra = document.querySelector('[data-navbar="bottom"]')
+      let tope = window.innerHeight
+      if (barra) for (const e of [barra, ...Array.from(barra.querySelectorAll('*'))]) {
+        const r = e.getBoundingClientRect()
+        if (r.height > 0 && r.top < tope) tope = r.top
+      }
+      document.body.style.paddingBottom = `${window.innerHeight}px`
+      const falta = (tope - 8) - b.getBoundingClientRect().bottom
+      if (falta > 0) {
+        const relleno = document.createElement('div')
+        relleno.style.height = `${falta}px`
+        document.getElementById('mg-panel-torneos')!.prepend(relleno)
+      }
+      const destino = window.scrollY + b.getBoundingClientRect().bottom - (tope - 8)
+      window.scrollTo({ top: destino, behavior: 'instant' })
+      return { destino, scrollY: window.scrollY, finDelBoton: b.getBoundingClientRect().bottom, tope }
+    }).then((r) => {
+      // Si la fila ya estaba más arriba que eso sin poder subir más, el caso no se puede armar: que falle a la vista.
+      expect(Math.abs(r.finDelBoton - (r.tope - 8)), JSON.stringify(r)).toBeLessThan(2)
+    })
+    await boton.click({ noWaitAfter: true })
+    await expect(boton).toHaveAttribute('aria-expanded', 'true')
+    const menu = page.getByTestId('menu-torneo')
+    await expect(menu.getByRole('link', { name: 'Jugadores' })).toBeVisible()
+    await expect(menu).toHaveAttribute('data-hacia', 'arriba')
+    // Evidencia visual para la revisión (opcional): E2E_CAPTURAS=<carpeta>.
+    if (process.env.E2E_CAPTURAS) await page.screenshot({ path: `${process.env.E2E_CAPTURAS}/menu-organizador-sesion-real.png` })
+    const { finDelMenu, bordeDeLaBarra } = await page.evaluate(() => {
+      const m = document.querySelector('[data-testid="menu-torneo"]')!.getBoundingClientRect()
+      const barra = document.querySelector('[data-navbar="bottom"]')
+      let tope = window.innerHeight
+      if (barra) for (const e of [barra, ...Array.from(barra.querySelectorAll('*'))]) {
+        const r = e.getBoundingClientRect()
+        if (r.height > 0 && r.top < tope) tope = r.top
+      }
+      return { finDelMenu: m.bottom, bordeDeLaBarra: tope }
+    })
+    expect(finDelMenu, 'el menú termina antes de la barra inferior').toBeLessThanOrEqual(bordeDeLaBarra)
+    await page.keyboard.press('Escape')
+    await expect(boton).toHaveAttribute('aria-expanded', 'false')
   })
 
   test('el índice del hero es la línea del gráfico', async () => {
