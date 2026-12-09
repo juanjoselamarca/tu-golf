@@ -10,6 +10,7 @@
 
 import { parPlayedFromRound } from '@/golf/core/compare'
 import { hoyosConGolpes } from '@/golf/core/hoyos-jugados'
+import { hoyosDeUnaVuelta, vueltasDeLaRonda, parDeVariasVueltas } from '@/golf/courses/vueltas'
 import type { ParPerHoleInput } from '@/golf/core/holes'
 
 /** Normaliza `par_per_hole` (array [n,…] con índice 0 = hoyo 1, u objeto
@@ -108,8 +109,9 @@ export interface RondaParaParJugado {
  *   1) `par_per_hole` de la ronda (validado por `parPerHoleArray`), alineado por posición.
  *   2) catálogo `course_holes`, indexado por el NÚMERO REAL de cada hoyo jugado
  *      (`metadata.hoyos`); si a un hoyo jugado le falta el par, no hay par jugado.
- *   3) `courses.par_total`, solo si la ronda está completa (todos los hoyos jugados): ahí
- *      el par del recorrido ES el par jugado. Con una ronda parcial no se prorratea.
+ *   3) `courses.par_total`, solo si la ronda está completa, escalado a las vueltas de
+ *      `vueltas.ts` (cancha de 9 jugada a 18 → dos vueltas). 9 hoyos en una cancha de 18:
+ *      undefined (no se sabe qué nueve). Con una ronda parcial no se prorratea.
  */
 export function parJugadoDeLaRonda(
   ronda: RondaParaParJugado,
@@ -134,7 +136,13 @@ export function parJugadoDeLaRonda(
   }
 
   if (parTotalDelRecorrido != null && parTotalDelRecorrido > 0 && jugados.length === ronda.hoyosDeLaRonda) {
-    return parTotalDelRecorrido
+    // `par_total` es el par de UNA vuelta a la cancha (36 en una de 9), no el de la ronda:
+    // las vueltas las decide `vueltas.ts`, no se re-derivan acá.
+    const vuelta = hoyosDeUnaVuelta(parTotalDelRecorrido)
+    if (vuelta === ronda.hoyosDeLaRonda) return parTotalDelRecorrido
+    const vueltas = vueltasDeLaRonda(vuelta, ronda.hoyosDeLaRonda)
+    if (vueltas > 1) return parDeVariasVueltas(parTotalDelRecorrido, vueltas)
+    return undefined // 9 hoyos en una cancha de 18: no se sabe qué nueve; no se inventa
   }
   return undefined
 }

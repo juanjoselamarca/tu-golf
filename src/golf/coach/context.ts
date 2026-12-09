@@ -15,7 +15,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { rondasDelCoach } from '@/lib/data/historical-rounds-filters'
 import type { TaigerContext } from './prompts'
 import { parJugadoDeLaRonda } from './hole-pars'
-import { inferHoles, parPerHoleArray } from '@/golf/core/holes'
+import { inferHoles, parPerHoleArray, type ParPerHoleInput } from '@/golf/core/holes'
 
 // PlayerContext es un alias de TaigerContext (definido en prompts.ts) para
 // que buildContextString pueda consumir directo el output de buildPlayerContext.
@@ -152,14 +152,18 @@ export async function buildPlayerContext(
     // par_per_hole denormalizado en la ronda (parser lo guarda al importar).
     // Sin esto, el conteo asumia par 4 → eagle en par 3 (score 2) contado como
     // eagle, birdie en par 5 (score 4) contado como par. tAIger+ recibia sesgo.
-    const roundPars = (r as { par_per_hole?: Record<string, number> | null }).par_per_hole ?? null
+    // `parPerHoleArray` valida y alinea por posición (objeto {"1":..} o arreglo). Un hoyo
+    // sin par no cuenta para birdies/eagles: nunca se supone par 4.
+    const roundPars = parPerHoleArray((r as { par_per_hole?: ParPerHoleInput }).par_per_hole ?? null)
     for (let i = 0; i < scores.length; i++) {
       const s = scores[i]
       if (s == null) continue
-      const par = (roundPars?.[String(i + 1)] ?? 4)
-      const diff = s - par
-      if (diff <= -2) totalEagles++
-      else if (diff === -1) totalBirdies++
+      const par = roundPars?.[i]
+      if (typeof par === 'number' && Number.isFinite(par) && par > 0) {
+        const diff = s - par
+        if (diff <= -2) totalEagles++
+        else if (diff === -1) totalBirdies++
+      }
       if (i < 9) { front9Sum += s; front9Count++ }
       else        { back9Sum  += s; back9Count++ }
     }

@@ -35,4 +35,17 @@ describe('parJugadoDeLaRonda — over_under del coach sin par inventado', () => 
     expect(parJugadoDeLaRonda({ scores: nueve, hoyosDeLaRonda: 9 }, null, null)).toBeUndefined()
     expect(parJugadoDeLaRonda({ scores: [], hoyosDeLaRonda: 18 }, CATALOGO, 72)).toBeUndefined()
   })
+
+  it('3) par_total es el de UNA vuelta: se escala con vueltas.ts, nunca se toma como par de la ronda', () => {
+    const dieciocho = [...nueve, ...nueve]
+    // 9 hoyos en una cancha de 18 (par 72): no se sabe qué nueve → sin par (antes [-27]).
+    expect(parJugadoDeLaRonda({ scores: nueve, hoyosDeLaRonda: 9 }, null, 72)).toBeUndefined()
+    // 18 hoyos en una cancha de 9 (par 36): dos vueltas → 72 (antes [+49]).
+    expect(parJugadoDeLaRonda({ scores: dieciocho, hoyosDeLaRonda: 18 }, null, 36)).toBe(72)
+    // Catálogo solo con los hoyos 1..9 y ronda de 18 en esa cancha de 9 → 72.
+    const soloNueve = Object.fromEntries([4, 4, 3, 4, 5, 4, 3, 4, 5].map((p, i) => [i + 1, p]))
+    expect(parJugadoDeLaRonda({ scores: dieciocho, hoyosDeLaRonda: 18 }, soloNueve, 36)).toBe(72)
+    // 9 hoyos en una cancha de 9 (par 36) → 36.
+    expect(parJugadoDeLaRonda({ scores: nueve, hoyosDeLaRonda: 9 }, null, 36)).toBe(36)
+  })
 })
