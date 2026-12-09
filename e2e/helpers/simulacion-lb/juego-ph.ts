@@ -25,7 +25,7 @@ export async function armarPadreHijo(p: Page, b: Bitacora, admin: SupabaseClient
   const { data: t } = await admin.from('tournaments').select('id').eq('slug', ev.slugPh).single()
   const comites: Record<string, number | null> = {}
   // El comité escribe el HCP de la pareja en su campo del panel (#968), no por SQL; al recargar tiene que seguir ahí.
-  const campoHcp = (id: string) => p.getByRole('textbox', { name: `Hándicap de ${nombrePareja(id)} (18 hoyos)` })
+  const campoHcp = (id: string) => p.getByRole('textbox', { name: `Hándicap de ${nombrePareja(id)} (9 hoyos)` })
   for (const pa of PAREJAS) {
     comites[pa.id] = pa.comite
     if (pa.comite == null) continue
@@ -53,11 +53,11 @@ export async function armarPadreHijo(p: Page, b: Bitacora, admin: SupabaseClient
   b.log(`HCP del comité escrito en el panel: ${JSON.stringify(comites)}`)
   const motivo = await iniciar(p, b, 'padre-hijo')
   if (/hándicap del comité/i.test(motivo)) {
-    b.hallazgo({ sev: 'P1', rol: 'organizador', que: `Con HCP del comité en 4 de 8 parejas, main NO deja iniciar: «${motivo}». La decisión del 02-dic es POR PAREJA (el resto calculado 35/15). Resuelto en el PR fix/lb-hcp-pareja-panel-claude, sin mergear. Para seguir, la simulación escribe el calculado de 18 en las otras 4.`, evidencia: '38-ph-antes-de-iniciar.png', donde: 'src/lib/data/tournaments/motivo-para-no-iniciar.ts:196-203' })
+    b.hallazgo({ sev: 'P1', rol: 'organizador', que: `Con HCP del comité en 4 de 8 parejas, main NO deja iniciar: «${motivo}». La decisión del 02-dic es POR PAREJA (el resto calculado 35/15). Resuelto en el PR fix/lb-hcp-pareja-panel-claude, sin mergear. Para seguir, la simulación escribe el calculado (9 hoyos) en las otras 4.`, evidencia: '38-ph-antes-de-iniciar.png', donde: 'src/lib/data/tournaments/motivo-para-no-iniciar.ts:196-203' })
     const e = esperado()
     for (const pa of e.parejas) if (pa.comite == null) {
-      comites[pa.id] = pa.calculado18
-      await admin.from('tournament_groups').update({ handicap_comite: pa.calculado18 }).eq('tournament_id', t!.id).eq('name', nombrePareja(pa.id))
+      comites[pa.id] = pa.calculado
+      await admin.from('tournament_groups').update({ handicap_comite: pa.calculado }).eq('tournament_id', t!.id).eq('name', nombrePareja(pa.id))
     }
     b.log(`comité completado por SQL: ${JSON.stringify(comites)}`)
     await p.reload()

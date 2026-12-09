@@ -22,7 +22,7 @@ export function esperado(comites: Record<string, number | null> = {}) {
     const miembro = (k: string) => ({ indice: indice(k), tee: TEES[jugador(k).tee] })
     const comite = p.id in comites ? comites[p.id] : p.comite
     const h = hcpParejaVuelta([miembro(p.hijo), miembro(p.padre)], comite)
-    return { id: p.id, gross: TARJETAS_PH[p.id], juego: h.juego, completo: h.completo, calculado18: h.calculado18, comite }
+    return { id: p.id, gross: TARJETAS_PH[p.id], juego: h.juego, visible: h.visible, calculado: h.calculado, comite }
   })
   const ranking = rankingScramble(parejas)
   return { matches, copa: { junior: copa.A, senior: copa.B }, parejas, ranking }

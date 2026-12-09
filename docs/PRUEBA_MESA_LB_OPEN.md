@@ -50,8 +50,14 @@ Administradores de cada torneo aparecen Juanjo (Dueño) y Max.
 Como el jueves (decisión 4-dic): **A inscribe a todos** desde el panel, «Agregar jugador», con índice, tee y lado.
 B, C, D y E van «Con cuenta» (buscando su nombre); el resto «Sin cuenta». No usar «Varios»: no pide tee ni lado.
 En el Padre-Hijo se vuelve a agregar a cada uno (no se traen del Ryder).
-✅ Pasa si: cada inscrito muestra su tee (ninguno «Elegir tee», tampoco los con cuenta), el HCP se ve **a 18 hoyos**
-(nunca partido en 2) y las damas quedan en «Rojo · Damas».
+✅ Pasa si: cada inscrito muestra su tee (ninguno «Elegir tee», tampoco los con cuenta), el HCP se ve **de los 9 hoyos
+que se juegan** (rótulo «HCP · 9 hoyos»; decisión 8-dic: nunca el de 18 ni el de 18 partido en 2) y las damas quedan
+en «Rojo · Damas».
+
+HCP esperado de cada uno (Ryder = ida 1-9 · Padre-Hijo = vuelta 10-18): Tomás 2·2 · Benja 5·4 · Cata 8·8 · Nico 2·1 ·
+Vicente 11·10 · Martín 13·12 (con índice 22,0) · Juan 4·4 · Pedro 6·6 · María 10·10 · Andrés 12·12 · Felipe 3·2 ·
+Rodrigo 16·16 · Diego 14·14 · Sofía 19·19 · Ignacio 12·12 · Cristián 4·4. Rojo (damas) no tiene rating publicado de
+cada nueve: la app usa la mitad del de 18 (aproximación conocida, LB-26).
 
 ## Etapa 2 — Armado (A)
 
@@ -66,18 +72,19 @@ En el Padre-Hijo se vuelve a agregar a cada uno (no se traen del Ryder).
 | M5 | Vicente | Felipe | 1 | 08:30 | D |
 | M6 | Martín | Rodrigo | 1 | 08:40 | E |
 
-**Padre-Hijo** — parejas (HCP del comité donde dice; el resto lo calcula la app con 35/15):
+**Padre-Hijo** — parejas (HCP del comité donde dice, **ya a 9 hoyos**: se escribe en «HCP pareja · 9 hoyos» y se
+juega tal cual; el resto lo calcula la app con 35/15 sobre la vuelta):
 
 | Pareja | Hijo + padre | HCP comité | Salida | Anota |
 |---|---|---|---|---|
-| P1 | Tomás + Juan | **5** | 1 | A |
+| P1 | Tomás + Juan | **3** (calculado 1) | 1 | A |
 | P2 | Benja + Pedro | calculado | 1 | A |
-| P3 | Cata + María | **10** | 2 | C |
+| P3 | Cata + María | **5** (calculado 4) | 2 | C |
 | P4 | Nico + Andrés | calculado | 2 | C |
 | P5 | Vicente + Felipe | calculado | 3 | D |
-| P6 | Martín + Rodrigo | **12** | 3 | D |
+| P6 | Martín + Rodrigo | **6** (calculado 7) | 3 | D |
 | P7 | Diego + Ignacio | calculado | 4 | A (panel) |
-| P8 | Sofía + Cristián | **14** | 4 | A (panel) |
+| P8 | Sofía + Cristián | **7** (calculado 4) | 4 | A (panel) |
 
 ✅ Pasa si: cada match tiene **un solo** anotador y M3+M4 se anotan en una misma pantalla.
 
@@ -149,7 +156,8 @@ Un score por pareja (gross del scramble):
 | P7 | 5 | 4 | 5 | 5 | 4 | 5 | 5 | 6 | 6 | 45 | 6 | **39** |
 | P8 | 6 | 4 | 5 | 5 | 4 | 5 | 5 | 6 | 6 | 46 | 7 | **39** |
 
-HCP de la pareja visible a 18: P1 5 · P2 5 · P3 10 · P4 5 · P5 5 · P6 12 · P7 13 · P8 14.
+HCP de la pareja visible (9 hoyos, el mismo que se juega): P1 3 · P2 2 · P3 5 · P4 2 · P5 2 · P6 6 · P7 6 · P8 7.
+En vivo, el neto de cada pareja ya descuenta su HCP completo desde el hoyo 10 (#1028); el resultado final es el de la tabla.
 
 **Leaderboard esperado:** 1° P3 (33) · 2° P1 (33) · 3° P2 (34) · 4° P6 (36) · 5° P4 (36) · 6° P5 (37) · 7° P8 (39) ·
 8° P7 (39). Los empates se rompen por los últimos 6 hoyos: P3 sobre P1, P6 sobre P4 y P8 sobre P7.

@@ -59,18 +59,21 @@ export const MATCHES: Array<{ id: string; junior: string; senior: string; valor:
 /** Matches que se anotan juntos en una pantalla (misma hora y mismo anotador). */
 export const SALIDA_COMPARTIDA = ['M3', 'M4']
 
-/** Parejas del Padre-Hijo (10-18). `comite`: HCP de 18 hoyos que escribe el comité (null = calculado 35/15). La regla es
- *  POR PAREJA (decisión 02-dic): unas con número del comité, otras calculadas. Salidas de 2 parejas, un anotador por salida.
- *  Cada `comite` distinto de su calculado: escribir el calculado no guarda nada (es volver al calculado) y no se probaría el campo. */
+/** Parejas del Padre-Hijo (10-18). `comite`: HCP de la pareja que escribe el comité, A 9 HOYOS, y se juega tal cual
+ *  (decisión Juanjo 8-dic, #1024; null = calculado 35/15 de la vuelta). La regla es POR PAREJA (decisión 02-dic): unas
+ *  con número del comité, otras calculadas. Salidas de 2 parejas, un anotador por salida.
+ *  Cada `comite` distinto de su calculado (oráculo: P1 1, P3 4, P6 7, P8 4): escribir el calculado no guarda nada (es
+ *  volver al calculado) y no se probaría el campo. Son los HCP de juego que daba la conversión 18→9 anterior, así que los
+ *  netos y el orden esperados del Padre-Hijo no cambian. */
 export const PAREJAS: Array<{ id: string; hijo: string; padre: string; comite: number | null; salida: number; anotador: string }> = [
-  { id: 'P1', hijo: 'j1', padre: 's1', comite: 5, salida: 1, anotador: 's1' },
+  { id: 'P1', hijo: 'j1', padre: 's1', comite: 3, salida: 1, anotador: 's1' },
   { id: 'P2', hijo: 'j2', padre: 's2', comite: null, salida: 1, anotador: 's1' },
-  { id: 'P3', hijo: 'j3', padre: 's3', comite: 10, salida: 2, anotador: 'j3' },
+  { id: 'P3', hijo: 'j3', padre: 's3', comite: 5, salida: 2, anotador: 'j3' },
   { id: 'P4', hijo: 'j4', padre: 's4', comite: null, salida: 2, anotador: 'j3' },
   { id: 'P5', hijo: 'j5', padre: 's5', comite: null, salida: 3, anotador: 's5' },
-  { id: 'P6', hijo: 'j6', padre: 's6', comite: 12, salida: 3, anotador: 's5' },
+  { id: 'P6', hijo: 'j6', padre: 's6', comite: 6, salida: 3, anotador: 's5' },
   { id: 'P7', hijo: 'j7', padre: 'p7', comite: null, salida: 4, anotador: 'j7' },
-  { id: 'P8', hijo: 'j8', padre: 'p8', comite: 14, salida: 4, anotador: 'j7' },
+  { id: 'P8', hijo: 'j8', padre: 'p8', comite: 7, salida: 4, anotador: 'j7' },
 ]
 /** Índice con el que queda inscrito el junior sin índice (lo carga y se reinscribe, como en la vida real). */
 export const INDICE_REINSCRITO = 22.0
