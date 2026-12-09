@@ -108,7 +108,7 @@ test('Ryder: «Gana el hoyo» en la tarjeta del match — un toque, dos sobre go
   // Deshacer: tocar de nuevo el «✓ Ganó el hoyo» devuelve los golpes que el CONCEDE había reemplazado.
   await chipDe(page, JR).click()
   await expect(chipDe(page, JR)).toHaveAttribute('aria-pressed', 'false')
-  await expect(match).toHaveAccessibleName(/: Iguales$/)
+  await expect(match).toHaveAccessibleName(/: AS$/)
   await expect.poll(async () => (await golpesGuardados(t.rondaId))[SR]?.['3'], { timeout: 20_000, message: 'deshacer devuelve el par del Senior' })
     .toBe(GOLPES_SR[3])
   expect((await golpesGuardados(t.rondaId))[JR]?.['3']).toBe(GOLPES_JR[3])
@@ -117,7 +117,7 @@ test('Ryder: «Gana el hoyo» en la tarjeta del match — un toque, dos sobre go
   await page.reload({ waitUntil: 'domcontentloaded' })
   await expect(match).toBeVisible({ timeout: 30_000 })
   await expect(page.getByText('HOYO 4', { exact: true }), 'tras recargar abre en el primer hoyo sin anotar').toBeVisible()
-  await expect(match, 'tras recargar el match sigue iguales').toHaveAccessibleName(/: Iguales$/)
+  await expect(match, 'tras recargar el match sigue iguales').toHaveAccessibleName(/: AS$/)
   const anterior = page.getByRole('button', { name: '← Anterior', exact: true })
   await anterior.click()
   await anterior.click()

@@ -21,7 +21,7 @@ const tarjeta = (grupoId: string, extra: Partial<TarjetaDeGrupo> = {}): TarjetaD
 const salida = (numero: number, estado: SalidaDeLaTorre['estado'], extra: Partial<SalidaDeLaTorre> = {}): SalidaDeLaTorre => {
   const tarjetas = extra.tarjetas ?? [tarjeta(`${numero}`)]
   return {
-    clave: `s${numero}`, numero, hora: null, tarjetas, estado, bajada: ['Junior 1 UP', 'Iguales'],
+    clave: `s${numero}`, numero, hora: null, tarjetas, estado, bajada: ['Junior 1 UP', 'AS'],
     // Por defecto cada tarjeta con el estado de la salida.
     estadoDeTarjeta: Object.fromEntries(tarjetas.map((t) => [t.grupoId, estado])),
     tardios: { hoyos: 0, envio: null }, ...extra,
@@ -122,7 +122,7 @@ describe('TorreDeControl', () => {
     // «Sin partir» neutro: sin acciones urgentes; «Sin partir · 40 min»: urgente.
     expect(within(salidas[3]).queryByRole('button', { name: /^Anotar/ })).toBeNull()
     expect(within(salidas[4]).getByRole('button', { name: 'Anotar Match 5' })).toBeTruthy()
-    expect(within(salidas[0]).getByTestId('torre-bajada').textContent).toBe('Junior 1 UP · Iguales')
+    expect(within(salidas[0]).getByTestId('torre-bajada').textContent).toBe('Junior 1 UP · AS')
     expect(within(salidas[0]).queryByRole('button')).toBeNull()
     // En curso: quién anota y un «Cambiar» discreto.
     expect(within(salidas[1]).getByText('Anota Diego')).toBeTruthy()

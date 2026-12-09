@@ -29,10 +29,10 @@ const act = (grupoId: string, hoyosJugados: number, ultimaMin: number | null, eq
   ({ grupoId, hoyosJugados, partio: hoyosJugados > 0, totalHoyos: 9, ultimaAnotacion: ultimaMin == null ? null : hace(ultimaMin), equipoIds })
 
 describe('textoDelMatchEnLaTorre', () => {
-  it('en juego: el equipo del que va arriba con su marcador; parejo, «Iguales»', () => {
+  it('en juego: el equipo del que va arriba con su marcador; parejo, «AS»', () => {
     expect(textoDelMatchEnLaTorre(match('1'), LADOS)).toBe('Junior 1 UP')
     expect(textoDelMatchEnLaTorre(match('1', { lider: 'b', marcador: '2 UP' }), LADOS)).toBe('Senior 2 UP')
-    expect(textoDelMatchEnLaTorre(match('1', { lider: null, marcador: 'AS' }), LADOS)).toBe('Iguales')
+    expect(textoDelMatchEnLaTorre(match('1', { lider: null, marcador: 'AS' }), LADOS)).toBe('AS')
   })
   it('terminado: «Junior 2&1»; empatado, «Empate»', () => {
     expect(textoDelMatchEnLaTorre(match('1', { estado: 'cerrado', marcador: '2&1' }), LADOS)).toBe('Junior 2&1')
@@ -76,7 +76,7 @@ describe('armarSalidas', () => {
     })
     expect(salidas.map((s) => [s.numero, s.tarjetas.map((t) => t.grupoId), s.estado.tipo, s.bajada.join(' · ')])).toEqual([
       [1, ['1', '2'], 'terminada', 'Junior 2&1 · Empate'],
-      [2, ['3', '4'], 'sin_anotar', 'Junior 1 UP · Iguales'],
+      [2, ['3', '4'], 'sin_anotar', 'Junior 1 UP · AS'],
     ])
     // Manda la tarjeta más atrasada (25 min), y su fila es la que se marca.
     expect(salidas[1].estado).toEqual({ tipo: 'sin_anotar', tras: 6, minutos: 25 })

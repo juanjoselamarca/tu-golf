@@ -255,7 +255,7 @@ function FilaDelMatch({ match: m, abierto, onToggle, filaRef }: {
     <>
       {nombre('a')}
       <span aria-hidden style={{ width: '92px', flex: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '2px', textAlign: 'center', padding: '6px 0' }}>
-        {/* Quién va arriba, con nombre: el color solo no lo dice (daltonismo, sol). La jerga (UP, AS) queda tal cual. */}
+        {/* Quién va arriba, con nombre: el color solo no lo dice (daltonismo, sol). La jerga (UP, AS, 3&2) no se traduce. */}
         {quien && (
           <span data-testid="fila-quien-va-arriba" style={{ maxWidth: '100%', fontSize: '13px', fontWeight: 700, lineHeight: 1.25, color: colorLider, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {quien}

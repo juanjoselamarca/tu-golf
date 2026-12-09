@@ -166,7 +166,7 @@ export function columnaDelMatch(m: MatchEnVivo): { principal: string; secundaria
     case 'sin_empezar': return { principal: 'Por salir', secundaria: null }
     // Tarjeta cerrada a medio match: ya no queda nada por jugar; lo resuelve el comité.
     case 'sin_terminar': return { principal: 'Sin terminar', secundaria: `${m.jugados} de ${m.hoyos.length}` }
-    case 'en_juego': return { principal: m.lider ? m.marcador : 'Iguales', secundaria: quedanTexto(hoyosQueQuedan(m)) }
+    case 'en_juego': return { principal: m.lider ? m.marcador : 'AS', secundaria: quedanTexto(hoyosQueQuedan(m)) }
     case 'cerrado':
     case 'por_cerrar': {
       const principal = m.lider ? `Ganó ${m.marcador}` : 'Empate'
@@ -195,11 +195,11 @@ export function titularDelMatch(m: MatchEnVivo): { titular: string; detalle: str
   const avance = `${m.jugados} de ${m.hoyos.length} hoyos`
   if (m.estado === 'sin_empezar') return { titular: 'Por salir', detalle: null }
   if (m.estado === 'sin_terminar') {
-    return { titular: 'Sin terminar', detalle: `${lider ? `${m.marcador} ${lider}` : 'Iguales'} tras ${avance}` }
+    return { titular: 'Sin terminar', detalle: `${lider ? `${m.marcador} ${lider}` : 'AS'} tras ${avance}` }
   }
   if (m.estado === 'en_juego') {
     const q = hoyosQueQuedan(m)
-    return { titular: lider ? `${m.marcador} ${lider} con ${q} por jugar` : `Iguales con ${q} por jugar`, detalle: avance }
+    return { titular: lider ? `${m.marcador} ${lider} con ${q} por jugar` : `AS con ${q} por jugar`, detalle: avance }
   }
   const titular = lider ? `Ganó ${lider} ${m.marcador}` : `Empate, ${puntosDelEmpateConPalabra(m)} cada uno`
   return { titular, detalle: m.estado === 'por_cerrar' ? 'Falta cerrar la tarjeta' : 'Final' }
