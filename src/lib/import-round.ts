@@ -233,8 +233,15 @@ export function tarjetaDelFormularioManual(
  *   1..N (la lectura posicional ya es la correcta y la fila queda como antes);
  * - `parPerHole`: posicional; si el par del import viene por número real (cubre
  *   todos los hoyos de la tarjeta) se re-numera. Una tarjeta 1..N lo deja como vino;
- *   una que no parte en el 1 y cuyo par no cubre sus hoyos queda en null (catálogo).
+ *   una que no parte en el 1 y cuyo par ni la cubre por número ni viene por posición
+ *   (claves 1..N) queda en null (catálogo).
  */
+/** ¿El par trae exactamente las claves 1..n (par ya por posición de una tarjeta de n hoyos)? */
+function esParPosicional(parPerHole: Readonly<Record<string, number>>, n: number): boolean {
+  const claves = Object.keys(parPerHole)
+  return n > 0 && claves.length === n && claves.every(k => { const h = Number(k); return Number.isInteger(h) && h >= 1 && h <= n })
+}
+
 export function tarjetaDelImport(
   scoresPorHoyo: Readonly<Record<string, number | null | undefined>>,
   parPerHole: Readonly<Record<string, number>> | null | undefined,
@@ -250,12 +257,13 @@ export function tarjetaDelImport(
   return {
     scores: jugados.map(c => c.s),
     hoyos: esDesdeElUno ? null : numeros,
-    // Una tarjeta que no parte en el 1 con un par que no cubre todos sus hoyos no se puede
-    // leer por posición (sería el par de otros hoyos): queda null y la resolución de la
-    // cancha toma el par del catálogo por número real de hoyo (`parDelCatalogoPorPosicion`).
+    // Una tarjeta que no parte en el 1 con un par que ni la cubre por número ni viene ya por
+    // posición (claves exactamente 1..N, como el par que arma el import de Garmin) no se puede
+    // leer por posición (sería el par de otros hoyos): queda null y la resolución de la cancha
+    // toma el par del catálogo por número real de hoyo (`parDelCatalogoPorPosicion`).
     parPerHole: parPorNumero
       ? Object.fromEntries(numeros.map((h, i) => [String(i + 1), parPerHole![String(h)]]))
-      : esDesdeElUno && parPerHole ? { ...parPerHole } : null,
+      : parPerHole && (esDesdeElUno || esParPosicional(parPerHole, numeros.length)) ? { ...parPerHole } : null,
   }
 }
 

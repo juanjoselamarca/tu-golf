@@ -128,12 +128,18 @@ describe('#1059 import', () => {
     expect(src).not.toMatch(/min\(2\)\.max\(6\)/)
   })
 
-  it('back 9 con par que no cubre sus hoyos: queda null (lo resuelve el catálogo), no se lee por posición', () => {
+  it('back 9 con par parcial por número (no la cubre ni es posicional): queda null (lo resuelve el catálogo)', () => {
     const scores = Object.fromEntries(VUELTA_NUMEROS.map(h => [String(h), 4]))
-    const parDeLaIda = Object.fromEntries(IDA.map((p, i) => [String(i + 1), p]))
-    const t = tarjetaDelImport(scores, parDeLaIda)
+    const parcial = { '1': 4, '2': 4, '10': 4, '11': 3 }
+    const t = tarjetaDelImport(scores, parcial)
     expect(t.hoyos).toEqual(VUELTA_NUMEROS)
     expect(t.parPerHole).toBeNull()
+  })
+
+  it('back 9 con par ya posicional (claves 1..9, como lo arma Garmin): se deja como vino', () => {
+    const scores = Object.fromEntries(VUELTA_NUMEROS.map(h => [String(h), 4]))
+    const posicional = Object.fromEntries(VUELTA.map((p, i) => [String(i + 1), p]))
+    expect(tarjetaDelImport(scores, posicional).parPerHole).toEqual(posicional)
   })
 
   it('back 9 con par de 18 claves: se re-numera a posiciones con los pares del 10..18', () => {
