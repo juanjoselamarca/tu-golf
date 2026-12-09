@@ -19,6 +19,7 @@ interface Consulta {
   or: string[]
   match: Record<string, unknown>[]
   limit: number | null
+  range: [number, number] | null
 }
 type Respuesta = { data: unknown; error: unknown }
 type Responder = (c: Consulta) => Respuesta
@@ -27,7 +28,7 @@ type Responder = (c: Consulta) => Respuesta
 function clienteFalso(responder: Responder) {
   const consultas: Consulta[] = []
   const from = (tabla: string) => {
-    const c: Consulta = { tabla, select: '', eq: [], or: [], match: [], limit: null }
+    const c: Consulta = { tabla, select: '', eq: [], or: [], match: [], limit: null, range: null }
     consultas.push(c)
     const b: Record<string, unknown> = {}
     const encadena = (fn?: (...a: unknown[]) => void) => (...a: unknown[]) => { fn?.(...a); return b }
@@ -36,7 +37,8 @@ function clienteFalso(responder: Responder) {
       eq: encadena((k, v) => { c.eq.push([String(k), v]) }),
       or: encadena((s) => { c.or.push(String(s)) }),
       match: encadena((m) => { c.match.push(m as Record<string, unknown>) }),
-      in: encadena(), order: encadena(), range: encadena(),
+      in: encadena(), order: encadena(),
+      range: encadena((a, b) => { c.range = [Number(a), Number(b)] }),
       limit: encadena((n) => { c.limit = Number(n) }),
       maybeSingle: encadena(), single: encadena(),
       then: (ok: (r: Respuesta) => unknown, ko?: (e: unknown) => unknown) => Promise.resolve().then(() => responder(c)).then(ok, ko),
@@ -134,6 +136,7 @@ describe('cargarMiGolfCon', () => {
     const rondas = consultas.filter((c) => c.tabla === 'historical_rounds' && !tieneEq(c, 'import_source'))
     expect(rondas).toHaveLength(1)
     expect(rondas[0].limit).toBeNull()
+    expect(rondas[0].range).toEqual([0, 999])
     const tarjetas = consultas.filter((c) => c.tabla === 'historical_rounds' && tieneEq(c, 'import_source', 'fedegolf'))
     expect(tarjetas.map((c) => c.limit)).toEqual([5])
   })
@@ -154,6 +157,19 @@ describe('cargarMiGolfCon', () => {
       expect(b.ok, nombre).toBe(nombre !== cae)
     }
     expect(captureError).toHaveBeenCalled()
+  })
+
+  it('las rondas se paginan de a 1000 (PostgREST corta ahí sin avisar): 1003 rondas = 2 páginas, todas', async () => {
+    const r = base()
+    const { cliente, consultas } = clienteFalso((c) => {
+      if (c.tabla !== 'historical_rounds' || tieneEq(c, 'import_source')) return r(c)
+      const n = c.range?.[0] === 0 ? 1000 : 3
+      return { data: Array.from({ length: n }, (_, i) => ({ ...RONDA, id: `r${c.range?.[0]}-${i}` })), error: null }
+    })
+    const d = await cargarMiGolfCon(cliente, U)
+    const paginas = consultas.filter((c) => c.tabla === 'historical_rounds' && !tieneEq(c, 'import_source'))
+    expect(paginas.map((c) => c.range)).toEqual([[0, 999], [1000, 1999]])
+    expect(d.rondas.ok && d.rondas.data.paraIndice.length).toBe(1003)
   })
 
   it('si falla el catálogo de canchas, caen las rondas y las tarjetas (error ≠ vacío); el resto sigue', async () => {

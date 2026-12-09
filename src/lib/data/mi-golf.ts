@@ -2,8 +2,9 @@
  * Capa de datos de Mi Golf (rediseño 9-dic-2026) — UNA carga por request para las tres
  * pestañas (Resumen · Rondas · Torneos). Plan: PLAN-FLUJO-DATOS.md §4.
  *
- * - `cargarMiGolf(userId)`: envuelta en `cache()` de React, así las secciones que la piden
- *   en el mismo request comparten una sola carga.
+ * - `cargarMiGolf()`: el usuario sale de `auth.getUser()` (nunca de un parámetro); envuelta en
+ *   `cache()` de React, así las secciones que la piden en el mismo request comparten una
+ *   sola carga. `cargarMiGolfCon(cliente, userId)` es solo para tests y uso interno.
  * - Un solo `Promise.all` con las lecturas; cada una es un BLOQUE fail-soft (`bloque()`):
  *   `{ ok: true, data }` o `{ ok: false }` con el error reportado a `captureError`
  *   ('mi-golf.<bloque>'). Un bloque que falla no tumba a los demás, y `ok: false` NUNCA se
@@ -23,6 +24,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@/utils/supabase/server'
 import { captureError } from '@/lib/error-tracking'
 import { OR_EXCLUDE_FEDEGOLF } from './historical-rounds-filters'
+import { MAX_FILAS_POSTGREST } from './postgrest-limites'
 import { COLUMNAS_RONDA_NORMALIZABLE, leerCatalogoDeCanchasOFallar, normalizarFilasDeHistorial } from './historial'
 import { leerVinculoFedegolf, type VinculoFedegolf } from './perfil'
 import { fetchTarjetasFedegolf, type TarjetaFedegolf } from './fedegolf-tarjetas'
@@ -157,18 +159,29 @@ async function leerPerfil(supabase: SupabaseClient, userId: string): Promise<Per
   return { indiceGolfers: p.indice_golfers ?? null, indiceGolfersActualizado: p.indice_golfers_updated_at ?? null, genero: p.genero ?? null }
 }
 
-/** Todas las rondas propias (sin FedeGolf, sin tope de 50), en el orden de `fetchRondasNormalizadas`. */
-function leerFilasDeRondas(supabase: SupabaseClient, userId: string): Promise<FilaRonda[]> {
-  return filas<FilaRonda[] | null>(
-    supabase
-      .from('historical_rounds')
-      .select(COLUMNAS_RONDA_MI_GOLF)
-      .eq('user_id', userId)
-      .or(OR_EXCLUDE_FEDEGOLF)
-      .order('played_at', { ascending: false })
-      .order('created_at', { ascending: false, nullsFirst: false })
-      .order('id', { ascending: false }),
-  ).then((f) => f ?? [])
+/**
+ * Todas las rondas propias (sin FedeGolf), en el orden de `fetchRondasNormalizadas`. Sin tope
+ * de verdad: PostgREST corta cada respuesta en `MAX_FILAS_POSTGREST` (1000) sin avisar, así que
+ * se pagina con `.range()` hasta una página incompleta. El orden termina en `id` (único), así
+ * que las páginas no se pisan ni se saltan filas.
+ */
+async function leerFilasDeRondas(supabase: SupabaseClient, userId: string): Promise<FilaRonda[]> {
+  const todas: FilaRonda[] = []
+  for (let desde = 0; ; desde += MAX_FILAS_POSTGREST) {
+    const pagina = await filas<FilaRonda[] | null>(
+      supabase
+        .from('historical_rounds')
+        .select(COLUMNAS_RONDA_MI_GOLF)
+        .eq('user_id', userId)
+        .or(OR_EXCLUDE_FEDEGOLF)
+        .order('played_at', { ascending: false })
+        .order('created_at', { ascending: false, nullsFirst: false })
+        .order('id', { ascending: false })
+        .range(desde, desde + MAX_FILAS_POSTGREST - 1),
+    )
+    todas.push(...(pagina ?? []))
+    if ((pagina ?? []).length < MAX_FILAS_POSTGREST) return todas
+  }
 }
 
 /**
