@@ -15,35 +15,28 @@
  * categoría, la del FedeGolf (sin vínculo o sin índice FedeGolf vigente, la del Golfers+:
  * `indiceFedegolfVigente`): `categoriaDelJugador`.
  */
-import type { DatosMiGolf, RondaEnJuegoFila, RondaMiGolf, TarjetaFedegolfMiGolf, TorneoQueJuego } from '@/lib/data/mi-golf'
+import type { DatosMiGolf, RondaMiGolf, TarjetaFedegolfMiGolf, TorneoQueJuego } from '@/lib/data/mi-golf'
 import type { Tournament } from './types'
 import { indiceVisible, type IndiceVisible } from '@/golf/core/indice-visible'
 import { categoriaDelJugador, type Nivel, type FuenteDeCategoria } from '@/golf/stats/categoria'
 import { calcularTendencia, textoDeTendencia, sentidoDelDiferencial, edadDeRondaQueCuenta } from '@/golf/stats/tendencia-diferencial'
 import { serieDeDiferenciales, rangoYDelGrafico, type PuntoDiferencial } from '@/golf/stats/serie-diferenciales'
-import { agregarRondas, type ConteoHoyoAHoyo, type MotivoFueraDeNumeros } from '@/golf/stats/rondas-normalizadas'
+import { type ConteoHoyoAHoyo, type MotivoFueraDeNumeros } from '@/golf/stats/rondas-normalizadas'
 import { contarResultadosDeTarjeta } from '@/golf/stats/conteo-de-tarjeta'
-import { historialStatsDeRondas } from '@/golf/stats/historial'
-import { clubOficial, monogramaDelClub, type ClubOficial } from '@/golf/courses/club-oficial'
-import { elegirEnJuego, type CandidatoEnJuego } from '@/golf/ronda-libre/en-juego'
 import { etiquetaDeDias } from '@/golf/torneo/etiqueta-de-dias'
 import { agruparEnEventos, type EventoDeLaLista } from '@/golf/torneo/eventos-en-lista'
 import { nombreEnElEvento } from '@/golf/torneo/dos-formatos'
-
 import type { EstadoDelTorneo } from '@/golf/tournament-live-status'
-import { badgeDelTorneo, inscritoAprobado } from '@/golf/tournament-status'
-
+import { badgeDelTorneo } from '@/golf/tournament-status'
 import { estadoFedegolf, indiceFedegolfVigente, textoActualizado, type EstadoFedegolf } from '@/lib/fedegolf/estado-vinculo'
 import { enrichPlaying, enrichOrganizing, buildFinalizados, proximoTorneo } from './dashboard-derive'
-import { formatDate } from '@/lib/format'
-import { hoyEnChile } from '@/lib/fecha-chile'
-import { capitalizeFirst } from '@/lib/draft/field-labels'
+import { ERROR, aprobados, clubVM, type BloqueVM, type ClubVM } from './vm-comun'
+import { enJuegoVM, type EnJuegoVM } from './en-juego-vm'
 
-
-/** Un bloque de la vista: su modelo, o error (el dato del que depende no se pudo leer). */
-export type BloqueVM<T> = ({ estado: 'ok' } & T) | { estado: 'error' }
-
-const ERROR = { estado: 'error' } as const
+// Las pestañas importan todo desde acá: las piezas que viven en módulos propios se re-exportan.
+export type { BloqueVM, ClubVM } from './vm-comun'
+export type { EnJuegoVM } from './en-juego-vm'
+export * from './rondas-vm'
 
 /** Rótulo de la categoría cuando sale del índice FedeGolf (decisión de Juanjo, 9-dic). */
 export const ROTULO_CATEGORIA_FEDEGOLF = 'según tu índice FedeGolf'
@@ -54,16 +47,6 @@ export const ROTULO_CATEGORIA_FEDEGOLF = 'según tu índice FedeGolf'
  * Golfers+ va solo y no hace falta rótulo.
  */
 export const ROTULO_CATEGORIA_GOLFERS = 'según tu índice Golfers+'
-
-/** El club de una cancha como se muestra: nombre oficial FedeGolf y su monograma. */
-export interface ClubVM extends ClubOficial {
-  monograma: string
-}
-
-function clubVM(courseName: string | null | undefined, clubIdFedegolf?: number | null): ClubVM {
-  const club = clubOficial(courseName, { clubIdFedegolf })
-  return { ...club, monograma: monogramaDelClub(club.nombre) }
-}
 
 // ─── Índices del hero ─────────────────────────────────────────────────────────
 
@@ -275,100 +258,6 @@ function panelFedegolfVM(datos: DatosMiGolf, e: EstadoFedegolf | null, ahora: Da
   }
 }
 
-/**
- * Torneos donde el usuario está aprobado (`inscritoAprobado`). Pending y waitlist se listan en
- * «Juegas» con su estado, pero no son "en juego", "próximo" ni "terminados": todavía no juegan.
- */
-const aprobados = (torneos: TorneoQueJuego[]) => torneos.filter((t) => inscritoAprobado(t.miInscripcion))
-
-// ─── En juego ─────────────────────────────────────────────────────────────────
-
-export type EnJuegoVM =
-  | { estado: 'error' }
-  | { estado: 'nada' }
-  | {
-      estado: 'ok'; tipo: 'ronda'; id: string; codigo: string; club: ClubVM; formatoJuego: string | null; holes: number | null
-      /** Anota la tarjeta en el scorer de grupo (`anotaLaRonda`). */
-      anoto: boolean
-      /** Anota su fila desde `/score` (`anotaSuFilaDesdeScore`). */
-      anotaSuFila: boolean
-    }
-  | {
-      /** `id`: el del torneo, o el de su tarjeta de grupo cuando la elegida fue la tarjeta (solo sirve de clave). */
-      estado: 'ok'; tipo: 'torneo'; id: string; slug: string; nombre: string
-      /**
-       * Código de la tarjeta de grupo de este torneo que el usuario anota (una ronda en juego con `anoto` y ese torneo);
-       * null = no anota ninguna (o no se pudo leer: entonces va a la vista en vivo, que nunca falla y desde la que también
-       * se llega a anotar).
-       */
-      tarjetaQueAnoto: string | null
-      /**
-       * Código de la tarjeta de grupo SIN anotador único (`admin_mode` false) en la que el usuario anota su propia fila
-       * desde `/score` (`anotaSuFilaDesdeScore`); null = no hay. Pesa menos que `tarjetaQueAnoto`.
-       */
-      tarjetaDeSuFila: string | null
-    }
-
-/**
- * Las tarjetas en juego de ese torneo donde el usuario anota (una sola regla para las dos ramas de la franja). Cada
- * una sale de `elegirEnJuego` (mismo umbral de vigencia y misma preferencia por la más reciente): una tarjeta vieja que
- * nadie cerró nunca le gana a la de hoy.
- * - `tarjetaQueAnoto`: la vigente más reciente que el usuario anota entera.
- * - `tarjetaDeSuFila`: la vigente más reciente donde JUEGA sin anotarla (un jugador juega una sola tarjeta por ronda del
- *   torneo); si en esa se anota la propia fila desde `/score`, esa. Si no, null (aunque una tarjeta anterior lo permita).
- */
-function tarjetasDelTorneo(rondas: readonly RondaEnJuegoFila[], slug: string, ahora: Date): { tarjetaQueAnoto: string | null; tarjetaDeSuFila: string | null } {
-  const vigentes = rondas.filter((r) => r.torneo?.slug === slug && elegirEnJuego([candidatoDeRonda(r)], ahora))
-  // Solo cuenta la fecha más reciente del torneo: una tarjeta de una ronda anterior que nadie cerró (la anotara entera
-  // o solo su fila) nunca manda al scorer si ya hay una de un día posterior.
-  const ultimaFecha = vigentes.reduce<string | null>((max, r) => (r.fecha && (!max || r.fecha > max) ? r.fecha : max), null)
-  const delTorneo = ultimaFecha ? vigentes.filter((r) => !r.fecha || r.fecha === ultimaFecha) : vigentes
-  const masReciente = (filas: readonly RondaEnJuegoFila[]) => {
-    const elegida = elegirEnJuego(filas.map(candidatoDeRonda), ahora)
-    return elegida ? filas.find((r) => r.id === elegida.id) ?? null : null
-  }
-  const queAnota = masReciente(delTorneo.filter((r) => r.anoto))
-  const dondeJuega = masReciente(delTorneo.filter((r) => !r.anoto))
-  return {
-    tarjetaQueAnoto: queAnota?.codigo ?? null,
-    tarjetaDeSuFila: dondeJuega?.anotaSuFila ? dondeJuega.codigo : null,
-  }
-}
-
-const candidatoDeRonda = (r: RondaEnJuegoFila): CandidatoEnJuego =>
-  ({ tipo: 'ronda', id: r.id, codigo: r.codigo, courseName: r.courseName, estado: r.estado, fecha: r.fecha, anoto: r.anoto })
-
-/**
- * La franja «en juego · Ir» (Resumen y Rondas). Lo que sí se leyó se ofrece; si no hay
- * nada en juego pero alguna fuente falló, no se sabe: error, no "nada".
- */
-function enJuegoVM(datos: DatosMiGolf, ahora: Date): EnJuegoVM {
-  const rondas = datos.rondasEnJuego.ok ? datos.rondasEnJuego.data : []
-  const candidatos: CandidatoEnJuego[] = [
-    ...rondas.map(candidatoDeRonda),
-    ...(datos.torneosQueJuego.ok ? enrichPlaying(aprobados(datos.torneosQueJuego.data), ahora.getTime()) : []).map(
-      (t): CandidatoEnJuego => ({ tipo: 'torneo', id: t.id, slug: t.slug, nombre: t.name, estado: t.estado })),
-  ]
-  const elegido = elegirEnJuego(candidatos, ahora)
-  if (!elegido) return datos.rondasEnJuego.ok && datos.torneosQueJuego.ok ? { estado: 'nada' } : ERROR
-  if (elegido.tipo === 'torneo') {
-    return { estado: 'ok', tipo: 'torneo', id: elegido.id, slug: elegido.slug, nombre: elegido.nombre, ...tarjetasDelTorneo(rondas, elegido.slug, ahora) }
-  }
-  const fila = rondas.find((r) => r.id === elegido.id)
-  // La tarjeta de un grupo de torneo (`materializeGroupScorecard` pone a cada inscrito en ella) es el torneo: su nombre
-  // en la franja y, si no la anota, el en vivo del torneo — nunca la tarjeta del grupo como si fuera una ronda libre.
-  if (fila?.torneo) {
-    return {
-      estado: 'ok', tipo: 'torneo', id: elegido.id, slug: fila.torneo.slug, nombre: fila.torneo.nombre,
-      ...tarjetasDelTorneo(rondas, fila.torneo.slug, ahora),
-    }
-  }
-  return {
-    estado: 'ok', tipo: 'ronda', id: elegido.id, codigo: elegido.codigo, club: clubVM(elegido.courseName, fila?.clubIdFedegolf),
-    formatoJuego: fila?.formatoJuego ?? null, holes: fila?.holes ?? null, anoto: elegido.anoto, anotaSuFila: fila?.anotaSuFila ?? false,
-  }
-}
-
 // ─── Torneos ──────────────────────────────────────────────────────────────────
 
 export interface TorneoVM {
@@ -484,89 +373,6 @@ export function armarTorneosVM(datos: DatosMiGolf, ahora: Date): TorneosVM {
     terminados: juego.ok && organizo.ok
       ? { estado: 'ok', torneos: buildFinalizados(aprobados(juego.data), organizo.data, now, null).map((t) => torneoVM(t, 'finalizado')) }
       : ERROR,
-  }
-}
-
-// ─── Rondas ───────────────────────────────────────────────────────────────────
-
-export type FiltroDeRondas = 'todas' | '18' | '9'
-export const FILTROS_DE_RONDAS: readonly FiltroDeRondas[] = ['todas', '18', '9']
-
-export interface FilaRondaVM {
-  id: string
-  club: ClubVM
-  fecha: string
-  hoyos: 18 | 9 | null
-  gross: number
-  vsPar: number | null
-}
-
-export interface MesDeRondasVM {
-  /** "2026-12". */
-  mes: string
-  /** «Diciembre» (año en curso en Chile) o «Diciembre 2025» (otro año): `rotuloDelMes`. */
-  rotulo: string
-  rondas: FilaRondaVM[]
-}
-
-/** La mejor ronda de 18 o de 9 (`mejorRonda` vía `agregarRondas`), con el club oficial. */
-export interface RecordVM {
-  score: number
-  vsPar: number
-  fecha: string
-  roundId: string | null
-  club: ClubVM
-}
-
-export interface RondasVM {
-  enJuego: EnJuegoVM
-  lista: BloqueVM<{
-    /** Total de rondas = filas de la lista "Todas" (sin tope). */
-    total: number
-    /** Récord = mejor vs par (decisión de Juanjo 9-dic); se muestra el score con su vs par. */
-    record18: RecordVM | null
-    record9: RecordVM | null
-    porFiltro: Record<FiltroDeRondas, MesDeRondasVM[]>
-  }>
-}
-
-const pasaFiltro = (r: RondaMiGolf, f: FiltroDeRondas) => f === 'todas' || r.bucket === Number(f)
-
-/** Cabecera de un mes de la lista: sin año si es el año en curso (en Chile); con año si no. */
-export function rotuloDelMes(mes: string, ahora: Date): string {
-  const delAnioEnCurso = mes.slice(0, 4) === hoyEnChile(ahora).slice(0, 4)
-  return capitalizeFirst(formatDate(`${mes}-01`, delAnioEnCurso ? 'mes' : 'mes-anio'))
-}
-
-function mesesDeRondas(rondas: RondaMiGolf[], ahora: Date): MesDeRondasVM[] {
-  const porId = new Map(rondas.map((r) => [r.id, r]))
-  return historialStatsDeRondas(rondas).roundsByMonth.map((m) => ({
-    mes: m.month,
-    rotulo: rotuloDelMes(m.month, ahora),
-    rondas: m.rounds.flatMap((h) => {
-      const r = porId.get(h.id)
-      return r ? [{ id: r.id, club: clubVM(r.course_name, r.clubIdFedegolf), fecha: r.played_at, hoyos: r.bucket, gross: r.total_gross, vsPar: r.fueraDePromedios == null ? r.vsPar : null }] : []
-    }),
-  }))
-}
-
-export function armarRondasVM(datos: DatosMiGolf, ahora: Date): RondasVM {
-  const enJuego = enJuegoVM(datos, ahora)
-  if (!datos.rondas.ok) return { enJuego, lista: ERROR }
-  const rondas = datos.rondas.data.normalizadas
-  const agregados = agregarRondas(rondas)
-  const porFiltro = Object.fromEntries(
-    FILTROS_DE_RONDAS.map((f) => [f, mesesDeRondas(rondas.filter((r) => pasaFiltro(r, f)), ahora)]),
-  ) as Record<FiltroDeRondas, MesDeRondasVM[]>
-  const porId = new Map(rondas.map((r) => [r.id, r]))
-  const recordVM = (b: (typeof agregados)['bestRound18']): RecordVM | null =>
-    b && {
-      score: b.score, vsPar: b.vsPar, fecha: b.date, roundId: b.roundId,
-      club: clubVM(b.course, b.roundId ? porId.get(b.roundId)?.clubIdFedegolf : null),
-    }
-  return {
-    enJuego,
-    lista: { estado: 'ok', total: rondas.length, record18: recordVM(agregados.bestRound18), record9: recordVM(agregados.bestRound9), porFiltro },
   }
 }
 
