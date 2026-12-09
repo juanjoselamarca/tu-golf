@@ -65,11 +65,23 @@ async function elOrganizadorInicia() {
   await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
 }
 
+/**
+ * Espera la redirección re-avisando la vuelta a la pestaña en cada reintento: con la máquina cargada, el primer
+ * `visibilitychange` puede llegar antes de que el listener esté puesto (o mientras la carga inicial sigue en vuelo) y
+ * nadie lo vuelve a disparar — el test quedaba colgado sin que la página fallara (falso rojo del pre-push).
+ */
+async function esperarRedireccionA(ruta: string) {
+  await waitFor(() => {
+    if (!replace.mock.calls.some((c) => c[0] === ruta)) document.dispatchEvent(new Event('visibilitychange'))
+    expect(replace).toHaveBeenCalledWith(ruta)
+  }, { timeout: 10_000, interval: 200 })
+}
+
 describe('scorer de torneo — espera del inicio con jugador elegido', () => {
   it('al iniciar con tarjetas de grupo lo lleva directo a la tarjeta de su grupo', async () => {
     await esperandoConJugador()
     await elOrganizadorInicia()
-    await waitFor(() => expect(replace).toHaveBeenCalledWith('/ronda-libre/ABC123/score'), { timeout: 5_000 })
+    await esperarRedireccionA('/ronda-libre/ABC123/score')
     expect(fetchScorerDeTarjetaDeGrupo).toHaveBeenCalledWith(supabase, 't1', 'p1')
   })
 
@@ -77,21 +89,21 @@ describe('scorer de torneo — espera del inicio con jugador elegido', () => {
     fetchScorerDeTarjetaDeGrupo.mockResolvedValueOnce(null)
     await esperandoConJugador()
     await elOrganizadorInicia()
-    await waitFor(() => expect(replace).toHaveBeenCalledWith('/torneo/padre-hijo'), { timeout: 5_000 })
+    await esperarRedireccionA('/torneo/padre-hijo')
   })
 
   it('si leer su grupo falla, también cae a la ficha (nunca queda colgado)', async () => {
     fetchScorerDeTarjetaDeGrupo.mockRejectedValueOnce(new Error('timeout'))
     await esperandoConJugador()
     await elOrganizadorInicia()
-    await waitFor(() => expect(replace).toHaveBeenCalledWith('/torneo/padre-hijo'), { timeout: 5_000 })
+    await esperarRedireccionA('/torneo/padre-hijo')
   })
 
   it('tocó «Cambiar jugador» antes del inicio: a la ficha, sin buscar la tarjeta de nadie', async () => {
     await esperandoConJugador()
     fireEvent.click(screen.getByRole('button', { name: /Cambiar jugador/ }))
     await elOrganizadorInicia()
-    await waitFor(() => expect(replace).toHaveBeenCalledWith('/torneo/padre-hijo'), { timeout: 5_000 })
+    await esperarRedireccionA('/torneo/padre-hijo')
     expect(fetchScorerDeTarjetaDeGrupo).not.toHaveBeenCalled()
   })
 })
