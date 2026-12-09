@@ -140,12 +140,32 @@ export async function fetchSlugDelEventoDelTorneo(supabase: Pick<SupabaseClient,
  * hacia dónde caer. Unirse trata `null` como evento (`seUnePorSuCuenta`); la vista, como torneo suelto (`seVeComoEvento`).
  */
 export async function esParteDeUnEvento(supabase: SupabaseClient, torneoId: string): Promise<EnEvento> {
+  return (await eventoDeLaFicha(supabase, torneoId)).enEvento
+}
+
+/** Lo que la ficha de un torneo (`/torneo/[slug]`) necesita del evento en que está. */
+export interface EventoDeLaFicha {
+  /** `esParteDeUnEvento`: `null` = no se pudo leer. */
+  enEvento: EnEvento
+  /**
+   * La portada del evento, si se puede compartir (`portadaCompartible`): quien abre el link suelto de un torneo del
+   * evento ve un acceso a la portada (simulación 09-dic: la ficha no tenía camino a ella). `null` si no la hay.
+   */
+  portada: { href: string; nombre: string } | null
+}
+
+/** Una sola lectura para la ficha: si el torneo es de un evento y, si su portada es pública, adónde lleva. */
+export async function eventoDeLaFicha(supabase: SupabaseClient, torneoId: string): Promise<EventoDeLaFicha> {
+  let evento: EventoDosFormatos | null
   try {
-    return (await fetchEventoDelTorneo(supabase, torneoId)) !== null
+    evento = await fetchEventoDelTorneo(supabase, torneoId)
   } catch (err) {
     void captureError(err, { context: 'torneo.ficha.evento-del-torneo', level: 'warning', meta: { torneo: torneoId } })
-    return null
+    return { enEvento: null, portada: null }
   }
+  if (!evento) return { enEvento: false, portada: null }
+  const compartible = portadaCompartible(evento.primero, evento.segundo)
+  return { enEvento: true, portada: compartible ? { href: rutaDelEvento(evento.slug), nombre: evento.nombre } : null }
 }
 
 /** Un torneo del evento tal como lo necesita quien decide la siguiente tarjeta del anotador. */
