@@ -46,7 +46,7 @@ function mountBottomNav({ height = 68, zIndex = 100 as number | 'auto' } = {}) {
   return nav
 }
 
-/** El banner de instalación de la PWA: fijo a 70px del borde, zIndex 200, marcado como ancla. */
+/** El banner de instalación de la PWA: con barra inferior queda a 70px del borde (14 + 56), zIndex 200, marcado como ancla. */
 function mountInstallBanner({ height = 250, bottom = 70, zIndex = 200 } = {}) {
   const el = document.createElement('div')
   el.setAttribute('data-test', 'bottom-anchor')
