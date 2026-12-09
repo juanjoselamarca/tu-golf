@@ -256,7 +256,7 @@ describe('rondas en juego: quien anota en dos torneos lee el evento de cada uno'
     const { cliente } = clienteFalso(conDos({ data: null, error: { message: 'boom', code: 'XX000' } }))
     const d = await cargarMiGolfCon(cliente, U)
     expect(d.rondasEnJuego.ok && d.rondasEnJuego.data.filter((r) => r.anoto).map((r) => r.torneo?.evento)).toEqual([null, null])
-    expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ context: 'mi-golf.eventos-de-las-tarjetas' }))
+    expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ context: 'inicio.eventos_de_los_torneos' }))
   })
 
   it('con un solo torneo no se consulta el evento', async () => {

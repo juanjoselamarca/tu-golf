@@ -29,7 +29,7 @@ import { COLUMNAS_RONDA_NORMALIZABLE, leerCatalogoDeCanchasOFallar, normalizarFi
 import { leerVinculoFedegolf, type VinculoFedegolf } from './perfil'
 import { fetchTarjetasFedegolf, type TarjetaFedegolf } from './fedegolf-tarjetas'
 import { ownedOrMemberFilter } from './tournaments/access'
-import { fetchEventosDelOrganizador, fetchEventosDeLosTorneos, type EventoDelTorneo } from './torneos-dos-formatos'
+import { fetchEventosDelOrganizador, fetchEventosDeLosTorneos } from './torneos-dos-formatos'
 import type { EventoDeLaLista } from '@/golf/torneo/eventos-en-lista'
 
 import type { Tournament } from '@/lib/mi-golf/types'
@@ -117,7 +117,7 @@ export interface RondaEnJuegoFila {
      * El evento de dos formatos del torneo. Solo se lee si quien anota tiene tarjetas vivas en más de un torneo (la
      * franja decide con `tarjetaQueLeToca`); si no, o si no se pudo leer, null.
      */
-    evento: EventoDelTorneo | null
+    evento: { slug: string; nombre: string } | null
   } | null
   formatoJuego: string | null
   holes: number | null
@@ -207,23 +207,21 @@ const idDelTorneoDeLaFila = (r: FilaRondaLibre): string | null => unoODeLista(r.
 
 /**
  * Quien anota tarjetas en más de un torneo (Ryder 1-9 y Padre-Hijo 10-18 del LB Open): el evento de cada torneo, para
- * que la franja lleve a la portada a elegir. Si no se puede leer, se reporta y la franja sigue sin evento (nunca cae el
- * bloque por esto).
+ * que la franja lleve a la portada a elegir. Si no se puede leer, la franja sigue sin evento (nunca cae el bloque por esto).
  */
-async function conEventos(supabase: SupabaseClient, filas: FilaRondaLibre[], rondas: RondaEnJuegoFila[], userId: string): Promise<RondaEnJuegoFila[]> {
+async function conEventos(supabase: SupabaseClient, filas: FilaRondaLibre[], rondas: RondaEnJuegoFila[]): Promise<RondaEnJuegoFila[]> {
   const idPorRonda = new Map(filas.map((f) => [f.id, idDelTorneoDeLaFila(f)]))
   const ids = [...new Set(rondas.filter((r) => r.anoto && r.torneo).map((r) => idPorRonda.get(r.id)).filter((id): id is string => !!id))]
   if (ids.length < 2) return rondas
-  try {
-    const eventos = await fetchEventosDeLosTorneos(supabase, ids)
-    return rondas.map((r) => {
-      const evento = eventos.get(idPorRonda.get(r.id) ?? '') ?? null
-      return r.torneo && evento ? { ...r, torneo: { ...r.torneo, evento } } : r
-    })
-  } catch (err) {
-    void captureError(err, { context: 'mi-golf.eventos-de-las-tarjetas', level: 'warning', userId })
-    return rondas
+  // Si la lectura falla, fetchEventosDeLosTorneos lo reporta y devuelve []: las tarjetas siguen sin evento.
+  const eventos = new Map<string, { slug: string; nombre: string }>()
+  for (const e of await fetchEventosDeLosTorneos(supabase, ids)) {
+    for (const id of [e.torneo_primero, e.torneo_segundo]) if (id) eventos.set(id, { slug: e.slug, nombre: e.nombre })
   }
+  return rondas.map((r) => {
+    const evento = eventos.get(idPorRonda.get(r.id) ?? '') ?? null
+    return r.torneo && evento ? { ...r, torneo: { ...r.torneo, evento } } : r
+  })
 }
 
 async function leerPerfil(supabase: SupabaseClient, userId: string): Promise<PerfilMiGolf | null> {
@@ -379,7 +377,7 @@ async function leerRondasEnJuego(supabase: SupabaseClient, userId: string): Prom
   for (const r of todas) {
     if (!porId.has(r.id)) porId.set(r.id, aRondaEnJuego(r, userId))
   }
-  return conEventos(supabase, todas, [...porId.values()], userId)
+  return conEventos(supabase, todas, [...porId.values()])
 }
 
 /**

@@ -135,36 +135,6 @@ export async function fetchSlugDelEventoDelTorneo(supabase: Pick<SupabaseClient,
   return (data as { slug?: string | null } | null)?.slug ?? null
 }
 
-/** El evento de un torneo, liviano: lo que nombra y enlaza la franja «en juego» de Mi Golf. */
-export interface EventoDelTorneo {
-  slug: string
-  nombre: string
-}
-
-/**
- * El evento de cada uno de esos torneos, en una consulta (los que no son parte de uno no aparecen). Lo pide Mi Golf
- * cuando quien anota tiene tarjetas vivas en más de un torneo (Ryder 1-9 y Padre-Hijo 10-18): si son del mismo evento,
- * «Ir» lleva a su portada a elegir. Tabla ausente = sin eventos; un error de la base se propaga.
- */
-export async function fetchEventosDeLosTorneos(
-  supabase: Pick<SupabaseClient, 'from'>,
-  torneoIds: readonly string[],
-): Promise<Map<string, EventoDelTorneo>> {
-  const porTorneo = new Map<string, EventoDelTorneo>()
-  if (torneoIds.length === 0) return porTorneo
-  const lista = torneoIds.join(',')
-  const { data, error } = await supabase
-    .from('torneos_dos_formatos')
-    .select('slug, nombre, torneo_primero, torneo_segundo')
-    .or(`torneo_primero.in.(${lista}),torneo_segundo.in.(${lista})`)
-  if (esTablaAusente(error)) return porTorneo
-  if (error) throw new Error(error.message)
-  for (const e of (data ?? []) as Array<{ slug: string; nombre: string; torneo_primero: string | null; torneo_segundo: string | null }>) {
-    for (const id of [e.torneo_primero, e.torneo_segundo]) if (id) porTorneo.set(id, { slug: e.slug, nombre: e.nombre })
-  }
-  return porTorneo
-}
-
 /**
  * ¿El torneo es parte de un evento de dos formatos? `null` si no se puede saber (se reporta): la capa de datos no decide
  * hacia dónde caer. Unirse trata `null` como evento (`seUnePorSuCuenta`); la vista, como torneo suelto (`seVeComoEvento`).
@@ -283,7 +253,7 @@ export async function fetchEventosDelOrganizador(supabase: SupabaseClient, userI
 
 /**
  * Los eventos en que están estos torneos (arriba o abajo), visibles para quien lee (RLS). Para el «Hoy juegas» del
- * Inicio. Si la lectura falla, lista vacía y se reporta: cada torneo se muestra suelto (su ficha o su en vivo).
+ * Inicio y la franja «en juego» de Mi Golf (quien anota en dos torneos). Si la lectura falla, lista vacía y se reporta: cada torneo se muestra suelto (su ficha o su en vivo).
  */
 export async function fetchEventosDeLosTorneos(supabase: Pick<SupabaseClient, 'from'>, torneoIds: readonly string[]): Promise<EventoDeLaLista[]> {
   if (torneoIds.length === 0) return []
