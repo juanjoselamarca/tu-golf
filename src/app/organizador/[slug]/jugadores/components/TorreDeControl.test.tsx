@@ -38,7 +38,7 @@ const reintentar = vi.fn()
 function conLectura(lectura: UseTorreDeControlReturn['lectura'], reintentando = false): UseTorreDeControlReturn {
   return {
     lectura, reintentar, reintentando, userId: 'org',
-    cambio: { tarjeta: null, elegido: null, envio: { estado: 'listo' }, abrir, cerrar: vi.fn(), elegir, confirmar: vi.fn() },
+    cambio: { tarjeta: null, elegido: null, envio: { estado: 'listo' }, abrir, cerrar: vi.fn(), elegir, otro: null, elegirOtro: vi.fn(), motivoParaNoElegir: () => null, confirmar: vi.fn() },
     tardios: { envios: [], cargando: false, error: null, resolviendo: null, recargar: vi.fn(), resolver: vi.fn() },
     envioAbierto: null, abrirTardios, cerrarTardios: vi.fn(),
   }

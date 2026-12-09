@@ -3,7 +3,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { esRondaCerrada } from '@/golf/ronda-libre/estado-ronda'
-import { mismaSalida } from '@/golf/torneo/salidas'
+import { mismaSalida, motivoParaNoAnotarElGrupo } from '@/golf/torneo/salidas'
 
 export interface TarjetaDeGrupo {
   grupoId: string
@@ -24,6 +24,8 @@ export interface TarjetaDeGrupo {
    * (`/score`); son también a quiénes el organizador puede pasarle la tarjeta.
    */
   cuentas: Array<{ userId: string; nombre: string }>
+  /** Jugadores de la tarjeta SIN cuenta (nombre escrito a mano): el buscador de anotador los compara por nombre. */
+  sinCuenta?: string[]
   /**
    * A quiénes el organizador puede pasarle la tarjeta: las cuentas de las tarjetas de la MISMA SALIDA (mismo `tee_time`;
    * en el Ryder salen 2 matches juntos), primero las del grupo. Sin `tee_time`, solo las del grupo. `grupo`: el nombre
@@ -33,7 +35,8 @@ export interface TarjetaDeGrupo {
   /** Lo que el scorer mira para dejar entrar (`elScorerDelGrupoDejaAnotar`). */
   formatoJuego: string | null
   adminMode: boolean
-  /** Quien anota la tarjeta (modo admin); su nombre si juega en la salida (`cuentasDeLaSalida`). */
+  /** Quien anota la tarjeta (modo admin); su nombre si juega en la salida (`cuentasDeLaSalida`) o, si no juega, el que
+   *  completa el panel (`conNombresDeFuera`). */
   anotador: { userId: string; nombre: string | null } | null
 }
 
@@ -131,6 +134,7 @@ export async function fetchTarjetasDeGrupo(supabase: SupabaseClient, tournamentI
       jugadores: jugadores.map((j) => j.nombre?.trim() || 'Jugador'),
       esDemo: !!r?.es_demo,
       cuentas: cuentasDe(jugadores),
+      sinCuenta: jugadores.flatMap((j) => (!j.user_id && j.nombre?.trim() ? [j.nombre.trim()] : [])),
       formatoJuego: r?.formato_juego ?? null,
       adminMode: !!r?.admin_mode,
       anotadorId: r?.admin_mode ? r.admin_user_id : null,
@@ -143,11 +147,55 @@ export async function fetchTarjetasDeGrupo(supabase: SupabaseClient, tournamentI
   })
 }
 
-/** El anotador de la tarjeta con su nombre si juega en la salida (si no, null: «Anota otra persona»). */
+/**
+ * El anotador de la tarjeta con su nombre: el de la salida si juega en ella; si no (alguien que no juega, elegido con
+ * el buscador), el de `nombresDeFuera` (`leerNombresDeAnotadores`). Sin ninguno, null: «Anota otra persona».
+ */
 export function anotadorDe(
   anotadorId: string | null,
   cuentasDeLaSalida: TarjetaDeGrupo['cuentasDeLaSalida'],
+  nombresDeFuera?: ReadonlyMap<string, string>,
 ): TarjetaDeGrupo['anotador'] {
   if (!anotadorId) return null
-  return { userId: anotadorId, nombre: cuentasDeLaSalida.find((c) => c.userId === anotadorId)?.nombre ?? null }
+  const nombre = cuentasDeLaSalida.find((c) => c.userId === anotadorId)?.nombre ?? nombresDeFuera?.get(anotadorId) ?? null
+  return { userId: anotadorId, nombre }
+}
+
+/** Las tarjetas cuyo anotador no tiene nombre conocido (no juega en la salida), una vez cada cuenta. */
+export function anotadoresSinNombre(tarjetas: ReadonlyArray<Pick<TarjetaDeGrupo, 'anotador'>>): string[] {
+  return [...new Set(tarjetas.flatMap((t) => (t.anotador && t.anotador.nombre == null ? [t.anotador.userId] : [])))].sort()
+}
+
+/** Las tarjetas con el nombre de los anotadores que no juegan (`anotadorDe` con `nombresDeFuera`). */
+export function conNombresDeFuera(tarjetas: TarjetaDeGrupo[], nombresDeFuera: ReadonlyMap<string, string>): TarjetaDeGrupo[] {
+  if (nombresDeFuera.size === 0) return tarjetas
+  return tarjetas.map((t) => {
+    if (!t.anotador || t.anotador.nombre != null) return t
+    const nombre = nombresDeFuera.get(t.anotador.userId)
+    return nombre ? { ...t, anotador: { userId: t.anotador.userId, nombre } } : t
+  })
+}
+
+/**
+ * Por qué la cuenta encontrada con el buscador no puede anotar `tarjeta` en cancha (null = puede): la misma regla que
+ * antes de iniciar (`motivoParaNoAnotarElGrupo`). Los jugadores de cada tarjeta salen de sus filas con cuenta; quien
+ * no está en ninguna no juega. `organizerId`: quien administra (siempre puede; en la hoja es «Tomar la tarjeta»).
+ */
+export function motivoParaNoAnotarLaTarjeta(
+  tarjeta: Pick<TarjetaDeGrupo, 'grupoId'>,
+  tarjetas: ReadonlyArray<Pick<TarjetaDeGrupo, 'grupoId' | 'nombre' | 'teeTime' | 'cuentas' | 'sinCuenta'>>,
+  perfil: { id: string; name: string | null },
+  organizerId: string | null,
+): string | null {
+  const grupos = tarjetas.map((t) => ({
+    id: t.grupoId,
+    nombre: t.nombre,
+    tee_time: t.teeTime,
+    players: t.cuentas.map((c) => ({ player_id: c.userId })),
+  }))
+  const grupo = grupos.find((g) => g.id === tarjeta.grupoId)
+  if (!grupo) return null
+  const cuentaDe = new Map<string, string | null>(grupos.flatMap((g) => g.players.map((p) => [p.player_id, p.player_id] as const)))
+  const sinCuenta = tarjetas.flatMap((t, i) => (t.sinCuenta ?? []).map((nombre) => ({ nombre, grupo: grupos[i] })))
+  return motivoParaNoAnotarElGrupo(grupo, grupos, cuentaDe, perfil, organizerId, sinCuenta, (g) => g.nombre)
 }

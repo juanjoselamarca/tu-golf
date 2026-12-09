@@ -72,7 +72,7 @@ export interface UseTorreDeControlReturn {
 }
 
 export function useTorreDeControl({ slug, tournamentId, activo }: { slug: string; tournamentId: string; activo: boolean }): UseTorreDeControlReturn {
-  const grupos = useTarjetasDeGrupo(activo ? tournamentId : null)
+  const grupos = useTarjetasDeGrupo(activo ? tournamentId : null, slug)
   const supabase = useMemo(() => createClient(), [])
   const [claveTardios, setClaveTardios] = useState<string | null>(null)
   const tardios = useGolpesTardios({ supabase, tournamentId, activo, hojaAbierta: claveTardios != null })

@@ -93,7 +93,7 @@ export default function ScoringPage() {
   })
 
   // Torneo por grupos: se anota en la tarjeta de cada grupo, no por jugador (LB-12).
-  const grupos = useTarjetasDeGrupo(tournament?.id)
+  const grupos = useTarjetasDeGrupo(tournament?.id, slug)
   const porGrupos = grupos.lectura.estado === 'listo' && grupos.lectura.porGrupos
   const cambioDeAnotador = useCambiarAnotador({
     tarjetas: grupos.lectura.estado === 'listo' ? grupos.lectura.tarjetas : SIN_TARJETAS,

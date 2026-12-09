@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { admiteCambioDeAnotador, cuentasPorSalida, fetchTarjetasDeGrupo, tarjetaEnCurso } from './tarjetas-de-grupo'
+import { admiteCambioDeAnotador, anotadorDe, anotadoresSinNombre, conNombresDeFuera, cuentasPorSalida, fetchTarjetasDeGrupo, motivoParaNoAnotarLaTarjeta, tarjetaEnCurso, type TarjetaDeGrupo } from './tarjetas-de-grupo'
 
 function clienteCon(resultado: { data: unknown; error: { message: string } | null }) {
   const chain: Record<string, unknown> = {}
@@ -23,9 +23,9 @@ describe('fetchTarjetasDeGrupo', () => {
     })
     const tarjetas = await fetchTarjetasDeGrupo(supabase, 't1')
     expect(tarjetas).toEqual([
-      { grupoId: 'g1', nombre: 'Grupo 1', teeTime: '2026-12-10T11:30:00Z', rondaId: 'r1', codigo: 'ABC123', cerrada: false, jugadores: ['Juan', 'Jugador', 'Jugador', 'Juan bis'], esDemo: false, cuentas: [{ userId: 'u1', nombre: 'Juan' }, { userId: 'u2', nombre: 'Jugador' }], cuentasDeLaSalida: [{ userId: 'u1', nombre: 'Juan', grupo: null }, { userId: 'u2', nombre: 'Jugador', grupo: null }], formatoJuego: 'match_play', adminMode: true, anotador: { userId: 'u1', nombre: 'Juan' } },
-      { grupoId: 'g2', nombre: 'Grupo', teeTime: null, rondaId: 'r2', codigo: 'XYZ789', cerrada: true, jugadores: [], esDemo: true, cuentas: [], cuentasDeLaSalida: [], formatoJuego: 'scramble', adminMode: false, anotador: null },
-      { grupoId: 'g3', nombre: 'Grupo 3', teeTime: null, rondaId: null, codigo: null, cerrada: false, jugadores: [], esDemo: false, cuentas: [], cuentasDeLaSalida: [], formatoJuego: null, adminMode: false, anotador: null },
+      { grupoId: 'g1', nombre: 'Grupo 1', teeTime: '2026-12-10T11:30:00Z', rondaId: 'r1', codigo: 'ABC123', cerrada: false, jugadores: ['Juan', 'Jugador', 'Jugador', 'Juan bis'], esDemo: false, cuentas: [{ userId: 'u1', nombre: 'Juan' }, { userId: 'u2', nombre: 'Jugador' }], cuentasDeLaSalida: [{ userId: 'u1', nombre: 'Juan', grupo: null }, { userId: 'u2', nombre: 'Jugador', grupo: null }], sinCuenta: [], formatoJuego: 'match_play', adminMode: true, anotador: { userId: 'u1', nombre: 'Juan' } },
+      { grupoId: 'g2', nombre: 'Grupo', teeTime: null, rondaId: 'r2', codigo: 'XYZ789', cerrada: true, jugadores: [], esDemo: true, cuentas: [], cuentasDeLaSalida: [], sinCuenta: [], formatoJuego: 'scramble', adminMode: false, anotador: null },
+      { grupoId: 'g3', nombre: 'Grupo 3', teeTime: null, rondaId: null, codigo: null, cerrada: false, jugadores: [], esDemo: false, cuentas: [], cuentasDeLaSalida: [], sinCuenta: [], formatoJuego: null, adminMode: false, anotador: null },
     ])
   })
 
@@ -100,5 +100,46 @@ describe('admiteCambioDeAnotador (el grupo sin tarjeta, que la RPC acepta, el pa
     expect(admiteCambioDeAnotador({ codigo: null, cerrada: false, esDemo: false })).toBe(false)
     expect(admiteCambioDeAnotador({ codigo: 'A', cerrada: true, esDemo: false })).toBe(false)
     expect(admiteCambioDeAnotador({ codigo: 'A', cerrada: false, esDemo: true })).toBe(false)
+  })
+})
+
+describe('anotador que no juega (elegido con el buscador)', () => {
+  const base: TarjetaDeGrupo = {
+    grupoId: 'g1', nombre: 'Match 1', teeTime: null, rondaId: 'r1', codigo: 'A', cerrada: false, esDemo: false, jugadores: ['Juan', 'Pepe'],
+    cuentas: [{ userId: 'u-juan', nombre: 'Juan' }], cuentasDeLaSalida: [{ userId: 'u-juan', nombre: 'Juan', grupo: null }], sinCuenta: ['Pepe'],
+    formatoJuego: 'match_play', adminMode: true, anotador: { userId: 'u-padre', nombre: null },
+  }
+
+  it('fetch lista a los jugadores sin cuenta de cada tarjeta (por nombre)', async () => {
+    const [t] = await fetchTarjetasDeGrupo(clienteCon({
+      data: [{ id: 'g1', name: 'Match 1', tee_time: null, sort_order: 0, ronda_libre_id: 'r1',
+        rondas_libres: { codigo: 'A', estado: 'en_curso', es_demo: false, formato_juego: 'match_play', admin_mode: true, admin_user_id: 'u-padre', ronda_libre_jugadores: [{ nombre: 'Juan', user_id: 'u-juan' }, { nombre: ' Pepe ', user_id: null }] } }],
+      error: null,
+    }), 't1')
+    expect(t.sinCuenta).toEqual(['Pepe'])
+    expect(t.anotador).toEqual({ userId: 'u-padre', nombre: null })
+  })
+
+  it('anotadorDe usa el nombre de fuera si no juega en la salida; el de la salida manda', () => {
+    expect(anotadorDe('u-padre', base.cuentasDeLaSalida, new Map([['u-padre', 'Rodrigo']]))).toEqual({ userId: 'u-padre', nombre: 'Rodrigo' })
+    expect(anotadorDe('u-juan', base.cuentasDeLaSalida, new Map([['u-juan', 'Otro']]))).toEqual({ userId: 'u-juan', nombre: 'Juan' })
+    expect(anotadorDe('u-padre', base.cuentasDeLaSalida)).toEqual({ userId: 'u-padre', nombre: null })
+  })
+
+  it('anotadoresSinNombre y conNombresDeFuera completan el nombre (y no tocan los que ya lo tienen)', () => {
+    const conNombre = { ...base, grupoId: 'g2', anotador: { userId: 'u-juan', nombre: 'Juan' } }
+    expect(anotadoresSinNombre([base, base, conNombre, { ...base, anotador: null }])).toEqual(['u-padre'])
+    const [a, b] = conNombresDeFuera([base, conNombre], new Map([['u-padre', 'Rodrigo'], ['u-juan', 'X']]))
+    expect(a.anotador).toEqual({ userId: 'u-padre', nombre: 'Rodrigo' })
+    expect(b).toBe(conNombre)
+  })
+
+  it('motivoParaNoAnotarLaTarjeta: jugador de otra salida y homónimo de un sin cuenta de otra salida, no; quien no juega, sí', () => {
+    const otra = { ...base, grupoId: 'g2', nombre: 'Match 2', teeTime: '2026-12-12T11:10:00.000Z', cuentas: [{ userId: 'u-ana', nombre: 'Ana' }], sinCuenta: ['José Pérez'] }
+    const uno = { ...base, teeTime: '2026-12-12T11:00:00.000Z' }
+    expect(motivoParaNoAnotarLaTarjeta(uno, [uno, otra], { id: 'u-ana', name: 'Ana' }, 'u-org')).toBe('Juega en otra salida')
+    expect(motivoParaNoAnotarLaTarjeta(uno, [uno, otra], { id: 'u-jose', name: 'JOSE PÉREZ' }, 'u-org')).toBe('¿Es José Pérez? Juega en Match 2')
+    expect(motivoParaNoAnotarLaTarjeta(uno, [uno, otra], { id: 'u-pepe', name: 'Pepe' }, 'u-org')).toBeNull()
+    expect(motivoParaNoAnotarLaTarjeta(uno, [uno, otra], { id: 'u-padre', name: 'Rodrigo' }, 'u-org')).toBeNull()
   })
 })

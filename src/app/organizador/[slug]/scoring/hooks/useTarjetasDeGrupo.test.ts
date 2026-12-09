@@ -11,6 +11,9 @@ vi.mock('@/lib/data/tournaments/tarjetas-de-grupo', async (importOriginal) => ({
   fetchTarjetasDeGrupo: (...a: unknown[]) => fetchTarjetas(...a),
 }))
 
+const leerNombres = vi.fn()
+vi.mock('@/lib/data/tournaments/nombres-de-anotadores', () => ({ leerNombresDeAnotadores: (...a: unknown[]) => leerNombres(...a) }))
+
 import { useTarjetasDeGrupo } from './useTarjetasDeGrupo'
 
 const t1: TarjetaDeGrupo = {
@@ -18,7 +21,7 @@ const t1: TarjetaDeGrupo = {
   jugadores: ['Juan'], cuentas: [{ userId: 'u-juan', nombre: 'Juan' }], cuentasDeLaSalida: [{ userId: 'u-juan', nombre: 'Juan', grupo: null }], formatoJuego: 'scramble', adminMode: false, anotador: null,
 }
 
-beforeEach(() => fetchTarjetas.mockReset())
+beforeEach(() => { fetchTarjetas.mockReset(); leerNombres.mockReset() })
 
 describe('useTarjetasDeGrupo', () => {
   it('aplicarAnotador cambia solo esa tarjeta, en modo anotador', async () => {
@@ -72,5 +75,43 @@ describe('useTarjetasDeGrupo', () => {
     fetchTarjetas.mockReturnValueOnce(new Promise(() => {}))
     act(() => result.current.reintentar())
     expect(result.current.lectura.estado).toBe('cargando')
+  })
+})
+
+describe('useTarjetasDeGrupo · nombre del anotador que no juega', () => {
+  const conPadre: TarjetaDeGrupo = { ...t1, adminMode: true, anotador: { userId: 'u-padre', nombre: null } }
+
+  it('lo lee de la ruta de anotadores (el navegador no lee profiles) y lo pinta en la tarjeta', async () => {
+    fetchTarjetas.mockResolvedValue([conPadre])
+    leerNombres.mockResolvedValue(new Map([['u-padre', 'Rodrigo Ossandón']]))
+    const { result } = renderHook(() => useTarjetasDeGrupo('t1', 'copa'))
+    await waitFor(() => {
+      const l = result.current.lectura
+      expect(l.estado === 'listo' && l.tarjetas[0].anotador).toEqual({ userId: 'u-padre', nombre: 'Rodrigo Ossandón' })
+    })
+    expect(leerNombres).toHaveBeenCalledWith('copa')
+  })
+
+  it('si la ruta falla queda sin nombre («Anota otra persona»); sin slug no se lee', async () => {
+    fetchTarjetas.mockResolvedValue([conPadre])
+    leerNombres.mockRejectedValue(new Error('500'))
+    const { result } = renderHook(() => useTarjetasDeGrupo('t1', 'copa'))
+    await waitFor(() => expect(leerNombres).toHaveBeenCalled())
+    const l = result.current.lectura
+    expect(l.estado === 'listo' && l.tarjetas[0].anotador).toEqual({ userId: 'u-padre', nombre: null })
+    leerNombres.mockClear()
+    renderHook(() => useTarjetasDeGrupo('t1'))
+    await waitFor(() => expect(fetchTarjetas).toHaveBeenCalledTimes(2))
+    expect(leerNombres).not.toHaveBeenCalled()
+  })
+
+  it('aplicarAnotador con el nombre del buscador lo pinta al tiro, sin leer la ruta', async () => {
+    fetchTarjetas.mockResolvedValue([t1])
+    const { result } = renderHook(() => useTarjetasDeGrupo('t1', 'copa'))
+    await waitFor(() => expect(result.current.lectura.estado).toBe('listo'))
+    act(() => result.current.aplicarAnotador('g1', 'u-padre', 'Rodrigo Ossandón'))
+    const l = result.current.lectura
+    expect(l.estado === 'listo' && l.tarjetas[0].anotador).toEqual({ userId: 'u-padre', nombre: 'Rodrigo Ossandón' })
+    expect(leerNombres).not.toHaveBeenCalled()
   })
 })

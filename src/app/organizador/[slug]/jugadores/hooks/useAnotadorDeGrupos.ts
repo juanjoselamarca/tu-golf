@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase'
 import { useToast } from '@/hooks/useToast'
 import { captureError } from '@/lib/error-tracking'
 import { listGroups, setGroupsAnotador } from '@/lib/data/tournaments/groups'
+import { leerNombresDeAnotadores } from '@/lib/data/tournaments/nombres-de-anotadores'
 import {
   ajustesDeAnotadorPorSalida, anotadorQueNoJuega, candidatosAAnotar, cuentasDeLosAprobados, gruposQueTomanElAnotador, jugadoresSinCuenta, nombresPorCuenta,
   salidaDelAnotador, type CandidatoAAnotar,
@@ -77,10 +78,8 @@ export function useAnotadorDeGrupos({ tournamentId, slug, groups, players, organ
     let vigente = true
     void (async () => {
       try {
-        const res = await fetch(`/api/torneos/${encodeURIComponent(slug)}/anotadores`)
-        if (!res.ok) throw new Error(`anotadores ${res.status}`)
-        const json = (await res.json()) as { nombres?: Record<string, string> }
-        if (vigente) setNombresDeFuera((prev) => new Map([...prev, ...Object.entries(json.nombres ?? {})]))
+        const leidos = await leerNombresDeAnotadores(slug)
+        if (vigente) setNombresDeFuera((prev) => new Map([...prev, ...leidos]))
       } catch (e) {
         // Sin el nombre, el selector dice «Otro usuario»: se puede seguir y cambiar.
         captureError(e, { context: 'organizador.jugadores.nombres-de-anotadores', meta: { slug } })
