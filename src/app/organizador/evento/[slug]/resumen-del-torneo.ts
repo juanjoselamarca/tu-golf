@@ -44,16 +44,27 @@ export function filasDeLaPreparacion(t: Pick<TorneoDelPanelDelEvento, 'formato_j
   const p = t.preparacion
   if (!p) return []
   const g = nombreDeLosGrupos(t.formato_juego)
+  // Armados = listos para iniciar (en match play, completos); lo que falta va al lado, como lo pide la hoja de inicio.
+  const armados = [
+    String(p.grupos),
+    p.incompletos > 0 ? `${p.incompletos} ${p.incompletos === 1 ? 'incompleto' : 'incompletos'}` : null,
+    p.sinGrupo > 0 ? `${p.sinGrupo} sin ${g.singular}` : null,
+  ].filter((x): x is string => x !== null)
   const filas: FilaDelResumen[] = [
     { etiqueta: 'Inscritos', valor: String(p.inscritos) },
-    {
-      etiqueta: `${g.plural} armados`,
-      valor: p.sinGrupo > 0 ? `${p.grupos} · ${p.sinGrupo} sin ${g.singular}` : String(p.grupos),
-    },
+    { etiqueta: `${g.plural} armados`, valor: armados.join(' · ') },
   ]
   // Sin grupos todavía no hay a quién asignarle anotador: la fila no dice «0 de 0».
   if (p.grupos > 0) filas.push({ etiqueta: 'Con anotador', valor: `${p.conAnotador} de ${p.grupos}` })
   return filas
+}
+
+/**
+ * El torneo con lo que se abrió desde el panel (`useAbrirInscripciones`): un borrador recién abierto pasa a `open` sin
+ * esperar la relectura de la página. Solo cambia un borrador; cualquier otro estado ya viene del servidor.
+ */
+export function conInscripcionesAbiertas<T extends Pick<TorneoDelPanelDelEvento, 'id' | 'status'>>(t: T, abiertos: ReadonlySet<string>): T {
+  return abiertos.has(t.id) && torneoEnBorrador(t.status) ? { ...t, status: 'open' } : t
 }
 
 export function resumenDelTorneoEnElEvento(t: TorneoDelPanelDelEvento, nombreDelEvento: string): ResumenDelTorneoEnElEvento {

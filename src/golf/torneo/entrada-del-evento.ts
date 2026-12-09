@@ -212,6 +212,20 @@ export function rutaPanelDelEvento(slugDelEvento: string): string {
 /** El «volver» del panel de un torneo que es parte de un evento: al panel del evento, no a Mis torneos. */
 export const TEXTO_VOLVER_AL_PANEL_DEL_EVENTO = 'Panel del evento'
 
+/** Un «volver» de arriba de un panel: adónde y qué dice. */
+export interface VolverDelPanel {
+  href: string
+  texto: string
+}
+
+/** «← Mis torneos»: el volver del panel del evento y del panel de un torneo suelto. Fuente única de ruta y texto. */
+export const VOLVER_A_MIS_TORNEOS: VolverDelPanel = { href: '/organizador', texto: 'Mis torneos' }
+
+/** El volver del panel de un torneo: al panel de su evento si es parte de uno (`slugDelEvento`), si no a Mis torneos. */
+export function volverDelPanelDelTorneo(slugDelEvento: string | null | undefined): VolverDelPanel {
+  return slugDelEvento ? { href: rutaPanelDelEvento(slugDelEvento), texto: TEXTO_VOLVER_AL_PANEL_DEL_EVENTO } : VOLVER_A_MIS_TORNEOS
+}
+
 /** `?iniciar=1`: el panel del torneo se abre con la hoja «Revisar e iniciar» a la vista (viene de «Iniciar» del evento). */
 export const PARAMETRO_ABRIR_INICIO = 'iniciar'
 

@@ -6,17 +6,25 @@
 // Las reglas de qué se muestra viven en `src/app/organizador/evento/[slug]/resumen-del-torneo.ts`.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { isMatchPlayFormat } from '@/golf/formats'
 import { inscritoAprobado } from '@/golf/tournament-status'
+import { jugadoresSinGrupo, matchCompleto, soloAprobados } from '@/lib/data/tournaments/motivo-para-no-iniciar'
 import { canchaDelTorneo, fetchPortadaPorSlug, type TorneoDelEvento } from '@/lib/data/torneos-dos-formatos'
 import { listGroups, type GroupRow } from '@/lib/data/tournaments/groups'
+import { esTablaAusente } from '@/lib/data/pg-errors'
 
-/** Lo armado de un torneo, contado igual que el inicio: solo los grupos con jugadores son salidas. */
+/**
+ * Lo armado de un torneo, contado igual que la hoja «Revisar e iniciar»: solo cuentan los inscritos aprobados
+ * (`soloAprobados`) y solo los grupos con alguno de ellos son salidas.
+ */
 export interface PreparacionDelTorneo {
   /** Inscritos aprobados (`inscritoAprobado`, el mismo criterio que `contarInscritos`). */
   inscritos: number
-  /** Grupos (o matches) con al menos un jugador. */
+  /** Grupos con al menos un jugador; en match play, solo los matches completos (`matchCompleto`). */
   grupos: number
-  /** De esos grupos, cuántos tienen anotador asignado. */
+  /** Match play: matches con jugadores que no están completos (el inicio los rechaza). 0 en el resto. */
+  incompletos: number
+  /** De los grupos contados en `grupos`, cuántos tienen anotador asignado. */
   conAnotador: number
   /** Inscritos aprobados que todavía no están en ningún grupo. */
   sinGrupo: number
@@ -40,25 +48,35 @@ export interface PanelDelEvento {
 export function contarPreparacion(
   jugadores: ReadonlyArray<{ id: string; status: string | null }>,
   grupos: ReadonlyArray<Pick<GroupRow, 'anotador_user_id' | 'tournament_group_players'>>,
+  formatoJuego: string | null | undefined,
 ): PreparacionDelTorneo {
   const aprobados = jugadores.filter((j) => inscritoAprobado(j.status))
-  const conJugadores = grupos.filter((g) => (g.tournament_group_players ?? []).some((m) => m.player_id))
-  const ubicados = new Set(conJugadores.flatMap((g) => (g.tournament_group_players ?? []).map((m) => m.player_id).filter(Boolean)))
+  // La misma forma que la hoja de inicio: los grupos con solo sus integrantes aprobados.
+  const conAprobados = soloAprobados(
+    grupos.map((g) => ({
+      name: '', ronda_libre_id: null, anotador_user_id: g.anotador_user_id,
+      players: (g.tournament_group_players ?? []).filter((m) => m.player_id).map((m) => ({ player_id: m.player_id })),
+    })),
+    aprobados,
+  ).filter((g) => g.players.length > 0)
+  const esMatchPlay = isMatchPlayFormat(formatoJuego)
+  const armados = esMatchPlay ? conAprobados.filter(matchCompleto) : conAprobados
   return {
     inscritos: aprobados.length,
-    grupos: conJugadores.length,
-    conAnotador: conJugadores.filter((g) => !!g.anotador_user_id).length,
-    sinGrupo: aprobados.filter((j) => !ubicados.has(j.id)).length,
+    grupos: armados.length,
+    incompletos: conAprobados.length - armados.length,
+    conAnotador: armados.filter((g) => !!g.anotador_user_id).length,
+    sinGrupo: jugadoresSinGrupo(aprobados, conAprobados).length,
   }
 }
 
-async function leerPreparacion(supabase: SupabaseClient, torneoId: string): Promise<PreparacionDelTorneo> {
+async function leerPreparacion(supabase: SupabaseClient, torneoId: string, formatoJuego: string | null | undefined): Promise<PreparacionDelTorneo> {
   const [jugadores, grupos] = await Promise.all([
     supabase.from('players').select('id, status').eq('tournament_id', torneoId),
     listGroups(supabase, torneoId),
   ])
   if (jugadores.error) throw new Error(jugadores.error.message)
-  return contarPreparacion((jugadores.data ?? []) as Array<{ id: string; status: string | null }>, grupos)
+  return contarPreparacion((jugadores.data ?? []) as Array<{ id: string; status: string | null }>, grupos, formatoJuego)
 }
 
 function torneoDelPanel(t: TorneoDelEvento, preparacion: PreparacionDelTorneo | null): TorneoDelPanelDelEvento {
@@ -81,7 +99,7 @@ export async function fetchPanelDelEvento(
 ): Promise<PanelDelEvento | null> {
   const evento = await fetchPortadaPorSlug(supabase, slug)
   if (!evento) return null
-  const preparar = (t: TorneoDelEvento) => leerPreparacion(supabase, t.id).catch((error: unknown) => {
+  const preparar = (t: TorneoDelEvento) => leerPreparacion(supabase, t.id, t.formato_juego).catch((error: unknown) => {
     alFallarLaPreparacion?.(error, t.id)
     return null
   })
@@ -91,5 +109,43 @@ export async function fetchPanelDelEvento(
     slug: evento.slug,
     nombre: evento.nombre,
     torneos: [torneoDelPanel(evento.primero, p1), torneoDelPanel(evento.segundo, p2)],
+  }
+}
+
+/** Un torneo del evento que el organizador sí puede abrir, cuando el panel completo no se puede armar. */
+export interface TorneoConocidoDelEvento {
+  id: string
+  slug: string
+  name: string
+}
+
+/** Lo que se sabe de un evento cuyo panel no se pudo armar: su nombre (si se ve) y los torneos que sí se leen. */
+export interface EventoSinPanel {
+  nombre: string | null
+  torneos: TorneoConocidoDelEvento[]
+}
+
+/**
+ * Cuando `fetchPanelDelEvento` da `null` (un torneo no llegó, o el evento ya no se ve): el nombre y los torneos del
+ * evento que el organizador sí puede leer (RLS), en el orden de la portada, para que la página ofrezca entrar a cada uno
+ * en vez de devolverlo a Mis torneos (que lo traería de vuelta acá). Un error de la base lanza (la página: Reintentar).
+ */
+export async function fetchEventoSinPanel(supabase: SupabaseClient, slug: string): Promise<EventoSinPanel> {
+  const { data, error } = await supabase
+    .from('torneos_dos_formatos')
+    .select('nombre, torneo_primero, torneo_segundo')
+    .eq('slug', slug)
+    .maybeSingle()
+  if (esTablaAusente(error)) return { nombre: null, torneos: [] }
+  if (error) throw new Error(error.message)
+  const fila = data as { nombre: string; torneo_primero: string; torneo_segundo: string } | null
+  if (!fila) return { nombre: null, torneos: [] }
+  const ids = [fila.torneo_primero, fila.torneo_segundo]
+  const torneos = await supabase.from('tournaments').select('id, slug, name').in('id', ids)
+  if (torneos.error) throw new Error(torneos.error.message)
+  const leidos = (torneos.data ?? []) as TorneoConocidoDelEvento[]
+  return {
+    nombre: fila.nombre,
+    torneos: ids.map((id) => leidos.find((t) => t.id === id)).filter((t): t is TorneoConocidoDelEvento => t != null),
   }
 }

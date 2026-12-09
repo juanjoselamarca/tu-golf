@@ -1,15 +1,15 @@
 import { describe, it, expect } from 'vitest'
-import { filasDeLaPreparacion, nombreDeLosGrupos, resumenDelTorneoEnElEvento } from './resumen-del-torneo'
+import { conInscripcionesAbiertas, filasDeLaPreparacion, nombreDeLosGrupos, resumenDelTorneoEnElEvento } from './resumen-del-torneo'
 import type { TorneoDelPanelDelEvento } from '@/lib/data/panel-del-evento'
 
 const RYDER: TorneoDelPanelDelEvento = {
   id: 't1', slug: 'lb-ryder', name: 'LB Open 2026 Ryder Junior vs Senior', status: 'open', formato_juego: 'match_play',
   modo_juego: 'neto', hole_count: 9, hoyo_inicio: 1, total_rounds: 1, date_start: '2026-12-12', organizer_id: 'u1',
-  cancha: 'C.G. Los Leones', preparacion: { inscritos: 16, grupos: 6, conAnotador: 4, sinGrupo: 4 },
+  cancha: 'C.G. Los Leones', preparacion: { inscritos: 16, grupos: 6, incompletos: 0, conAnotador: 4, sinGrupo: 4 },
 }
 const PH: TorneoDelPanelDelEvento = {
   ...RYDER, id: 't2', slug: 'lb-ph', name: 'LB Open 2026 Padre e Hijo', status: 'draft', formato_juego: 'scramble',
-  hoyo_inicio: 10, preparacion: { inscritos: 0, grupos: 0, conAnotador: 0, sinGrupo: 0 },
+  hoyo_inicio: 10, preparacion: { inscritos: 0, grupos: 0, incompletos: 0, conAnotador: 0, sinGrupo: 0 },
 }
 
 describe('resumenDelTorneoEnElEvento', () => {
@@ -65,6 +65,12 @@ describe('filasDeLaPreparacion', () => {
     ])
   })
 
+  it('match play con matches incompletos: los armados son los completos y los incompletos se dicen al lado', () => {
+    const p = { inscritos: 16, grupos: 6, incompletos: 1, conAnotador: 6, sinGrupo: 3 }
+    expect(filasDeLaPreparacion({ ...RYDER, preparacion: p })[1]).toEqual({ etiqueta: 'Matches armados', valor: '6 · 1 incompleto · 3 sin match' })
+    expect(filasDeLaPreparacion({ ...RYDER, preparacion: { ...p, incompletos: 2, sinGrupo: 0 } })[1].valor).toBe('6 · 2 incompletos')
+  })
+
   it('sin grupos no hay fila de anotadores («0 de 0» no dice nada)', () => {
     expect(filasDeLaPreparacion(PH)).toEqual([
       { etiqueta: 'Inscritos', valor: '0' },
@@ -76,5 +82,15 @@ describe('filasDeLaPreparacion', () => {
     expect(nombreDeLosGrupos('match_play').plural).toBe('Matches')
     expect(nombreDeLosGrupos('scramble').plural).toBe('Grupos')
     expect(nombreDeLosGrupos(null).plural).toBe('Grupos')
+  })
+})
+
+describe('conInscripcionesAbiertas', () => {
+  it('un borrador abierto desde el panel pasa a open; otro estado o torneo no cambia', () => {
+    const abiertos = new Set(['t2'])
+    expect(conInscripcionesAbiertas(PH, abiertos).status).toBe('open')
+    expect(conInscripcionesAbiertas({ ...PH, status: 'in_progress' }, abiertos).status).toBe('in_progress')
+    expect(conInscripcionesAbiertas(RYDER, abiertos)).toBe(RYDER)
+    expect(conInscripcionesAbiertas(PH, new Set())).toBe(PH)
   })
 })

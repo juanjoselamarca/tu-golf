@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   entradaDelTorneo, etiquetaAnotar, ofrecerEntrarParaAnotar, type TorneoDeLaEntrada, destinoDirectoDelAnotador,
-  avisoAlQueVinoAAnotar, rutaDelEvento, rutaParaEntrarAAnotar,
+  avisoAlQueVinoAAnotar, rutaDelEvento, rutaParaEntrarAAnotar, volverDelPanelDelTorneo, VOLVER_A_MIS_TORNEOS,
 } from './entrada-del-evento'
 
 // 10-dic-2026 al mediodía en Chile (UTC-3).
@@ -268,5 +268,13 @@ describe('panel del evento y su atajo para iniciar', () => {
     expect(url.pathname).toBe('/organizador/lb-ryder/jugadores')
     expect(url.searchParams.get('paso')).toBe('preparar')
     expect(url.searchParams.get(PARAMETRO_ABRIR_INICIO)).toBe('1')
+  })
+})
+
+describe('volverDelPanelDelTorneo', () => {
+  it('en un evento vuelve a su panel; suelto (o sin saberlo), a Mis torneos', () => {
+    expect(volverDelPanelDelTorneo('lb-open-2026')).toEqual({ href: '/organizador/evento/lb-open-2026', texto: 'Panel del evento' })
+    expect(volverDelPanelDelTorneo(null)).toBe(VOLVER_A_MIS_TORNEOS)
+    expect(VOLVER_A_MIS_TORNEOS).toEqual({ href: '/organizador', texto: 'Mis torneos' })
   })
 })

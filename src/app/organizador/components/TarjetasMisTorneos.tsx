@@ -19,9 +19,12 @@ function fechaCorta(iso: string | null): string {
 
 const tarjeta = { background: 'var(--bg-surface)', borderColor: 'var(--border)' }
 
-/** Nombre, estado y datos de un torneo: lo mismo suelto que dentro de su evento. */
-function ResumenDelTorneo({ t, nombre }: { t: TorneoDelOrganizador; nombre: string }) {
-  const { label, bg, fg } = badgeDelTorneo(t, new Date(), 'organizer')
+/**
+ * Nombre, estado y datos de un torneo: lo mismo suelto que dentro de su evento. Dentro de un evento inscribe el comité
+ * (`inscribeElComite`): el chip dice «Armando lista», igual que el panel del evento y el del torneo.
+ */
+function ResumenDelTorneo({ t, nombre, inscribeElComite = false }: { t: TorneoDelOrganizador; nombre: string; inscribeElComite?: boolean }) {
+  const { label, bg, fg } = badgeDelTorneo(t, new Date(), 'organizer', 'lista', { inscribeElComite })
   const formatName = FORMATS[t.format]?.name ?? t.format
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-2.5">
@@ -87,7 +90,7 @@ export function EventoCard({ evento, torneos }: { evento: EventoDeLaLista; torne
       <ul>
         {torneos.map((t, i) => (
           <li key={t.id} className={`px-4 py-3.5${i > 0 ? ' border-t' : ''}`} style={{ borderColor: 'var(--border)' }}>
-            <ResumenDelTorneo t={t} nombre={nombreEnElEvento(t.name, evento.nombre)} />
+            <ResumenDelTorneo t={t} nombre={nombreEnElEvento(t.name, evento.nombre)} inscribeElComite />
           </li>
         ))}
       </ul>

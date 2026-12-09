@@ -13,11 +13,11 @@ import type { PanelDelEvento as Datos, TorneoDelPanelDelEvento } from '@/lib/dat
 const RYDER: TorneoDelPanelDelEvento = {
   id: 't1', slug: 'lb-ryder', name: 'LB Open 2026 Ryder Junior vs Senior', status: 'open', formato_juego: 'match_play',
   modo_juego: 'neto', hole_count: 9, hoyo_inicio: 1, total_rounds: 1, date_start: '2026-12-12', organizer_id: 'u1',
-  cancha: 'C.G. Los Leones', preparacion: { inscritos: 16, grupos: 8, conAnotador: 8, sinGrupo: 0 },
+  cancha: 'C.G. Los Leones', preparacion: { inscritos: 16, grupos: 8, incompletos: 0, conAnotador: 8, sinGrupo: 0 },
 }
 const PH: TorneoDelPanelDelEvento = {
   ...RYDER, id: 't2', slug: 'lb-ph', name: 'LB Open 2026 Padre e Hijo', status: 'draft', formato_juego: 'scramble',
-  hoyo_inicio: 10, preparacion: { inscritos: 0, grupos: 0, conAnotador: 0, sinGrupo: 0 },
+  hoyo_inicio: 10, preparacion: { inscritos: 0, grupos: 0, incompletos: 0, conAnotador: 0, sinGrupo: 0 },
 }
 const EVENTO: Datos = { id: 'e1', slug: 'lb-open-2026', nombre: 'LB Open 2026', torneos: [RYDER, PH] }
 
@@ -64,6 +64,23 @@ describe('PanelDelEvento', () => {
     expect(url).toBe('/api/game')
     expect(JSON.parse(init.body as string)).toEqual({ action: 'open_inscriptions', tournament_id: 't2' })
     expect(toast.showSuccess).toHaveBeenCalledWith('Ya puedes armar la lista', expect.any(String))
+  })
+
+  it('doble toque: un solo pedido y, abierto, la tarjeta pasa a «Armando lista» sin esperar la relectura', async () => {
+    // La relectura no llega (router.refresh no se espera): sin el arreglo el botón volvía y el 2º toque daba 409.
+    let responder: (r: Response) => void = () => {}
+    fetchSpy.mockImplementation(() => new Promise<Response>((r) => { responder = r }))
+    render(<PanelDelEvento evento={EVENTO} />)
+    const boton = screen.getByTestId('panel-evento-abrir')
+    fireEvent.click(boton)
+    fireEvent.click(boton)
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    responder(new Response('{}', { status: 200 }))
+    const ph = screen.getAllByTestId('panel-evento-torneo')[1]
+    await waitFor(() => expect(within(ph).queryByTestId('panel-evento-abrir')).toBeNull())
+    expect(within(ph).getByTestId('panel-evento-estado').textContent).toBe('Armando lista')
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    expect(toast.showError).not.toHaveBeenCalled()
   })
 
   it('si el servidor rechaza, lo dice con su motivo y no relee', async () => {

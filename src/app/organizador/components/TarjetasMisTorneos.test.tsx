@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
-import { EventoCard } from './TarjetasMisTorneos'
+import { EventoCard, TournamentCard } from './TarjetasMisTorneos'
 import type { TorneoDelOrganizador } from '@/lib/data/tournaments/lista-organizador'
 
 const base: TorneoDelOrganizador = {
@@ -26,6 +26,15 @@ describe('EventoCard (Mis Torneos)', () => {
     expect(within(filas[0]).getByText('Ryder')).toBeTruthy()
     expect(within(filas[1]).getByText('Padre-Hijo')).toBeTruthy()
     expect(within(filas[1]).getByText('1 jugador')).toBeTruthy()
+  })
+
+  it('dentro del evento inscribe el comité: «Armando lista», como en el panel del evento; suelto, «Inscripciones abiertas»', () => {
+    const abierto = { ...ryder, date_start: '2099-01-01' }
+    render(<EventoCard evento={evento} torneos={[abierto]} />)
+    expect(within(screen.getByTestId('mis-torneos-evento')).getByText('Armando lista')).toBeTruthy()
+    expect(screen.queryByText('Inscripciones abiertas')).toBeNull()
+    render(<TournamentCard tournament={abierto} />)
+    expect(screen.getByText('Inscripciones abiertas')).toBeTruthy()
   })
 
   it('con un solo torneo en la lista, lo dice en singular', () => {

@@ -7,11 +7,11 @@ import { buttonClassName } from '@/components/ui/button-classes'
 import { useToast } from '@/hooks/useToast'
 import { buildInvitacionAlTorneoShare } from '@/golf/share/payload'
 import { portadaCompartible } from '@/golf/torneo/dos-formatos'
-import { rutaDeLaPortadaParaRevisar } from '@/golf/torneo/entrada-del-evento'
+import { rutaDeLaPortadaParaRevisar, VOLVER_A_MIS_TORNEOS } from '@/golf/torneo/entrada-del-evento'
 import type { PanelDelEvento as Datos } from '@/lib/data/panel-del-evento'
 import { formatDate } from '@/lib/format'
 import { stripGenderMarker } from '@/golf/courses/course-name'
-import { resumenDelTorneoEnElEvento } from '../resumen-del-torneo'
+import { conInscripcionesAbiertas, resumenDelTorneoEnElEvento } from '../resumen-del-torneo'
 import { useAbrirInscripciones } from '../hooks/useAbrirInscripciones'
 import { TorneoDelEventoCard } from './TorneoDelEventoCard'
 
@@ -24,8 +24,11 @@ export const TEXTO_PORTADA_SIN_LINK = 'El link se activa al abrir inscripciones 
  */
 export function PanelDelEvento({ evento }: { evento: Datos }) {
   const { showInfo } = useToast()
-  const { abriendo, abrir } = useAbrirInscripciones()
-  const [primero, segundo] = evento.torneos
+  const { abriendo, abiertos, abrir } = useAbrirInscripciones()
+  // Lo abierto acá se ve abierto al tiro: la relectura de la página llega después y el botón no puede volver entretanto.
+  const primero = conInscripcionesAbiertas(evento.torneos[0], abiertos)
+  const segundo = conInscripcionesAbiertas(evento.torneos[1], abiertos)
+  const torneos = [primero, segundo]
   const compartible = portadaCompartible(primero, segundo)
   const compartir = compartible
     ? buildInvitacionAlTorneoShare({ tournamentName: evento.nombre, slug: primero.slug, portada: { slug: evento.slug, nombre: evento.nombre } })
@@ -43,8 +46,8 @@ export function PanelDelEvento({ evento }: { evento: Datos }) {
     <div className="min-h-screen" style={{ background: 'var(--bg)', paddingBottom: 'calc(100px + env(safe-area-inset-bottom, 0px))' }}>
       <div className="mx-auto max-w-[640px] px-4 pt-3">
         <div className="flex items-center justify-between gap-2">
-          <Link href="/organizador" className="inline-flex min-h-[44px] items-center gap-1.5 text-[15px]" style={{ color: 'var(--text-2)' }}>
-            <span aria-hidden="true" style={{ fontSize: 18 }}>←</span> Mis torneos
+          <Link href={VOLVER_A_MIS_TORNEOS.href} className="inline-flex min-h-[44px] items-center gap-1.5 text-[15px]" style={{ color: 'var(--text-2)' }}>
+            <span aria-hidden="true" style={{ fontSize: 18 }}>←</span> {VOLVER_A_MIS_TORNEOS.texto}
           </Link>
           {compartir ? (
             <ShareButton payload={compartir} variant="ghost" size="md" className="!px-0 w-12">{icono}</ShareButton>
@@ -83,7 +86,7 @@ export function PanelDelEvento({ evento }: { evento: Datos }) {
         )}
 
         <div className="mt-5 flex flex-col gap-3">
-          {evento.torneos.map((t, i) => (
+          {torneos.map((t, i) => (
             <TorneoDelEventoCard
               key={t.id}
               orden={i + 1}

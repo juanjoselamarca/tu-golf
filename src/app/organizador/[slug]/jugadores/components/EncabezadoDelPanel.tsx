@@ -6,6 +6,7 @@ import { Flag, Share2 } from '@/components/icons'
 import { ShareButton } from '@/components/share/ShareButton'
 import { buttonClassName } from '@/components/ui/button-classes'
 import { badgeDelStatusEscrito } from '@/golf/tournament-status'
+import { VOLVER_A_MIS_TORNEOS, type VolverDelPanel } from '@/golf/torneo/entrada-del-evento'
 import type { SharePayload } from '@/golf/share/types'
 import { useToast } from '@/hooks/useToast'
 
@@ -26,10 +27,8 @@ interface Props {
   /** Las pestañas del panel, debajo de los chips. */
   children?: ReactNode
   /** Adónde vuelve la flecha de arriba. Por defecto «Mis torneos»; en un evento, su panel (`rutaPanelDelEvento`). */
-  volver?: { href: string; texto: string }
+  volver?: VolverDelPanel
 }
-
-const VOLVER_A_MIS_TORNEOS = { href: '/organizador', texto: 'Mis torneos' }
 
 /**
  * Encabezado del panel del organizador (diseño v26): volver a «Mis torneos» y compartir (en todo estado), el nombre
