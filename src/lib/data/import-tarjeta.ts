@@ -137,12 +137,16 @@ export async function resolverTarjetaImportada(
   // tarjeta que no empieza en el 1 (back 9, `metadata.hoyos`) trae el par por
   // POSICIÓN y escribiría los pares del 10..18 en los hoyos 1..9 del catálogo
   // compartido. Esa tarjeta sólo resuelve por nombre, sin crear ni poblar hoyos.
+  // Un par PARCIAL (p. ej. un hoyo descartado por `paresValidosDelImport`) tampoco puebla:
+  // dejaría `course_holes` y `par_total` incompletos para todos los que usan la cancha.
+  const posiciones = hoyos ?? hoyosDesdeElUno(t.scores.length || t.holesPlayed)
+  const parPuebla = hoyos || posicionesSinPar(t.parPerHole ?? null, posiciones.length) > 0 ? null : (t.parPerHole ?? null)
   let courseId = t.courseId || null
   if (!courseId && t.courseName) {
     const r = await resolveCourse({
       supabase,
       courseName: t.courseName,
-      parPerHole: hoyos ? null : (t.parPerHole ?? null),
+      parPerHole: parPuebla,
       genero: perfil?.genero ?? null,
     })
     courseId = r.courseId
@@ -155,7 +159,6 @@ export async function resolverTarjetaImportada(
   // el par de los hoyos 10..18, no el del front.
   // La tarjeta manda; el catálogo rellena SÓLO las posiciones que quedaron sin par (p. ej.
   // el hoyo cuyo par mal leído descartó `paresValidosDelImport` en el confirm).
-  const posiciones = hoyos ?? hoyosDesdeElUno(t.scores.length || t.holesPlayed)
   let parPerHole: Record<string, number> | null = t.parPerHole ?? null
   if (courseId && posicionesSinPar(parPerHole, posiciones.length) > 0) {
     const filas = await fetchHoyosDeLaRonda(supabase, courseId, recorridos)

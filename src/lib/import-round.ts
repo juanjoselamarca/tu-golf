@@ -237,10 +237,10 @@ export function tarjetaDelFormularioManual(
  *   una que no parte en el 1 y cuyo par ni la cubre por número ni viene por posición
  *   (claves 1..N) queda en null (catálogo).
  */
-/** ¿El par trae exactamente las claves 1..n (par ya por posición de una tarjeta de n hoyos)? */
+/** ¿Todas las claves del par caen en 1..n (par ya por posición, aunque le falte algún hoyo descartado)? */
 function esParPosicional(parPerHole: Readonly<Record<string, number>>, n: number): boolean {
   const claves = Object.keys(parPerHole)
-  return n > 0 && claves.length === n && claves.every(k => { const h = Number(k); return Number.isInteger(h) && h >= 1 && h <= n })
+  return n > 0 && claves.length > 0 && claves.every(k => { const h = Number(k); return Number.isInteger(h) && h >= 1 && h <= n })
 }
 
 export function tarjetaDelImport(
@@ -254,7 +254,14 @@ export function tarjetaDelImport(
     .sort((a, b) => a.hoyo - b.hoyo)
   const numeros = jugados.map(c => c.hoyo)
   const esDesdeElUno = numeros.every((h, i) => h === i + 1)
-  const parPorNumero = !esDesdeElUno && parPerHole != null && numeros.every(h => typeof parPerHole[String(h)] === 'number')
+  // Par por número: cubre todos los hoyos jugados, o todas sus claves son hoyos jugados (un
+  // back 9 al que se le descartó el par de un hoyo conserva los otros 8; el hueco lo rellena
+  // el catálogo al guardar).
+  const clavesDelPar = parPerHole ? Object.keys(parPerHole) : []
+  const parPorNumero = !esDesdeElUno && parPerHole != null && (
+    numeros.every(h => typeof parPerHole[String(h)] === 'number') ||
+    (clavesDelPar.length > 0 && clavesDelPar.every(k => numeros.includes(Number(k))))
+  )
   return {
     scores: jugados.map(c => c.s),
     hoyos: esDesdeElUno ? null : numeros,
@@ -263,7 +270,10 @@ export function tarjetaDelImport(
     // leer por posición (sería el par de otros hoyos): queda null y la resolución de la cancha
     // toma el par del catálogo por número real de hoyo (`parDelCatalogoPorPosicion`).
     parPerHole: parPorNumero
-      ? Object.fromEntries(numeros.map((h, i) => [String(i + 1), parPerHole![String(h)]]))
+      ? Object.fromEntries(numeros.flatMap((h, i) => {
+          const p = parPerHole![String(h)]
+          return typeof p === 'number' ? [[String(i + 1), p] as const] : []
+        }))
       : parPerHole && (esDesdeElUno || esParPosicional(parPerHole, numeros.length)) ? { ...parPerHole } : null,
   }
 }

@@ -147,6 +147,24 @@ describe('#1059 import', () => {
     expect(mixto.success && mixto.data.par_per_hole).toEqual({ '1': 4, '3': 3 })
   })
 
+  it('back 9 por número al que se le descartó un par: conserva los otros 8, renumerados por posición', () => {
+    const scores = Object.fromEntries(VUELTA_NUMEROS.map(h => [String(h), 4]))
+    const par = Object.fromEntries(VUELTA_NUMEROS.map((h, i) => [String(h), VUELTA[i]]))
+    delete par['13']
+    const t = tarjetaDelImport(scores, par)
+    expect(t.hoyos).toEqual(VUELTA_NUMEROS)
+    const esperado = Object.fromEntries(VUELTA.map((p, i) => [String(i + 1), p]))
+    delete esperado['4']
+    expect(t.parPerHole).toEqual(esperado)
+  })
+
+  it('back 9 con par por posición al que le falta un hoyo (claves ⊆ 1..9): se conserva', () => {
+    const scores = Object.fromEntries(VUELTA_NUMEROS.map(h => [String(h), 4]))
+    const par = Object.fromEntries(VUELTA.map((p, i) => [String(i + 1), p]))
+    delete par['5']
+    expect(tarjetaDelImport(scores, par).parPerHole).toEqual(par)
+  })
+
   it('al guardar, la tarjeta manda y el catálogo rellena sólo las posiciones sin par', () => {
     const catalogo = Object.fromEntries(IDA.map((p, i) => [String(i + 1), p]))
     const propio = { '1': 5, '2': 4, '4': 5 } // el 3 se descartó (par mal leído)
