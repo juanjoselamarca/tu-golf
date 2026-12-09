@@ -277,6 +277,10 @@ sin datos explícito (texto, no gráfico vacío).
 5. Filtros: un control segmentado **o** un select, no ambos; máximo una fila.
 6. Texto de ayuda bajo un número solo si cambia una decisión del usuario.
 
+**Excepción (9-dic-2026, pedido de Juanjo):** el widget del PGA Tour del home (`PgaBroadcast`, `.pgalive`) conserva su
+look de transmisión deportiva: mono, mayúsculas, letra bajo 13 px y el punto rojo que late mientras hay ronda en vivo. Es
+el único lugar donde aplica; no se copia a otras pantallas.
+
 **Migración:** por "el que toca, ordena" — cada pantalla se lleva a §4/§13 cuando se modifica. Lo que vive en archivos
 protegidos (`layout.tsx`, `Navbar.tsx`) va por el protocolo de §11, en PR individual. Las pantallas de cancha (scorer,
 leaderboard, scorecard) se migran probando primero la alineación con `tabular-nums`.

@@ -5,6 +5,8 @@
    (marfil, 3 pasos con pantallazos reales) y tu golf + cierre (navy).
    Reglas DESIGN.md §4 y §13: escala 40/28/18/16/14/13, sin degradados ni
    blur, radios 8/12/16, movimiento 150–200 ms y solo en respuesta al usuario.
+   Excepción documentada en §13: el widget PGA (.pgalive, al final) conserva su
+   look de transmisión (mono, mayúsculas, letra chica y punto en vivo).
    ════════════════════════════════════════════════════════════════════ */
 
 .home-mkt {
@@ -41,7 +43,7 @@
 .home-mkt .hero{position:relative;overflow:hidden;padding:56px 0 64px}
 .home-mkt .hero-bg{position:absolute;inset:0;background:url('/home/hero-2.webp') center 70%/cover}
 .home-mkt .hero-bg::after{content:"";position:absolute;inset:0;background:rgba(7,13,24,0.86)}
-.home-mkt .hero-grid{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 360px;grid-template-areas:"copy shot" "pga shot";column-gap:64px;row-gap:36px;align-items:center}
+.home-mkt .hero-grid{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 360px;grid-template-areas:"copy shot" "pga shot";column-gap:64px;row-gap:36px;align-items:start}
 .home-mkt .hero-copy{grid-area:copy;min-width:0}
 .home-mkt .hero-shot{grid-area:shot}
 .home-mkt .hero h1{font-size:40px;line-height:1.1;max-width:16ch}
@@ -93,9 +95,9 @@
 }
 
 /* ════ PGA broadcast (lower-third en vivo) — diseño prototipo 4-jun ════ */
-.home-mkt .pgalive{width:100%;background:#0b1424;border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:0 30px 70px -30px rgba(0,0,0,0.8)}
+.home-mkt .pgalive{width:100%;background:#0b1424;border:1px solid var(--line);border-radius:16px;overflow:hidden}
 .home-mkt .pgalive .ph{display:flex;align-items:center;justify-content:space-between;padding:12px 15px;border-bottom:1px solid var(--line);background:rgba(196,153,42,0.06)}
-.home-mkt .pgalive .live{display:inline-flex;align-items:center;gap:7px;font-family:var(--font-dm-mono),'DM Mono',monospace;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--gold-br);font-weight:500}
+.home-mkt .pgalive .live{white-space:nowrap;flex-shrink:0;display:inline-flex;align-items:center;gap:7px;font-family:var(--font-dm-mono),'DM Mono',monospace;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--gold-br);font-weight:500}
 .home-mkt .pgalive .live .ld{width:6px;height:6px;border-radius:50%;background:#ff5a4d;animation:pga-pp 1.6s infinite}
 .home-mkt .pgalive .live.off .ld{background:var(--gold-ant);animation:none}
 .home-mkt .pgalive .live.done .ld{background:var(--gain);animation:none}

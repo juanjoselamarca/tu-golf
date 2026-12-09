@@ -13,13 +13,21 @@
  * - Solo se promete lo que un usuario recién registrado puede usar HOY. El coach
  *   tAIger+ (beta cerrada) y el plan Pro (sin pagos) NO se venden acá; tampoco
  *   pruebas gratis ni "cancela cuando quieras".
- * - Importación = pantallazo de la tarjeta en la app de Garmin o el archivo de Garmin
- *   (es lo que ofrece el importador; no hay sincronización automática).
+ * - Importación = pantallazo de la tarjeta de tu app de golf (no hay sincronización automática).
+ * - Con el paywall encendido en prod, lo prometido sigue siendo gratis: stroke play
+ *   neto, formatos en gross y rondas guardadas (Pro = neto de otros formatos y
+ *   estadísticas avanzadas). El test lo amarra a FEATURE_MIN_TIER.
  * - "+180 canchas" = piso honesto (191 en el catálogo, 9-dic-2026).
- * - Sin marcas con riesgo legal: no nombrar a la Federación.
+ * - Sin marcas con riesgo legal: no nombrar a la Federación ni marcas de relojes o apps.
  */
 
 export const HOME = {
+  meta: {
+    title: 'Golfers+ — Anota tu ronda y sigue el torneo en vivo',
+    description:
+      'La app para jugar y organizar golf con tus amigos o en tu club. Cada grupo anota en el celular y todos ven el ranking al instante, con hándicap incluido. Gratis.',
+  },
+
   hero: {
     title: 'Anota tu ronda. Sigue el torneo en vivo.',
     subtitle:
@@ -80,7 +88,7 @@ export const HOME = {
     items: [
       { title: 'Tu hándicap al día', desc: 'Tu índice oficial y tu nivel real de juego, lado a lado.' },
       { title: 'Todas tus rondas', desc: 'Cada tarjeta queda guardada, con sus números a mano.' },
-      { title: 'Trae tus rondas de Garmin', desc: 'Con un pantallazo de la tarjeta o el archivo de tu historial.' },
+      { title: 'Trae tus rondas anteriores', desc: 'Con un pantallazo de la tarjeta de tu app de golf.' },
     ],
     closeTitle: 'Tu próxima ronda, en Golfers+.',
     cta: 'Crear cuenta gratis',

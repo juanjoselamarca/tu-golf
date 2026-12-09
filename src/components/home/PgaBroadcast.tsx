@@ -112,7 +112,8 @@ export default function PgaBroadcast() {
     <div className="pgalive">
       <div className="ph">
         <span className={`live ${state}`}><span className="ld" />{label}</span>
-        {(tour || roundLabel) && (
+        {/* En "próximo evento" la tarjeta ya trae el nombre: no se repite en la cabecera. */}
+        {state !== 'off' && (tour || roundLabel) && (
           <span className="phr">
             {tour && <span className="tour">{tour}</span>}
             {roundLabel && <span className="rd">{roundLabel}</span>}
