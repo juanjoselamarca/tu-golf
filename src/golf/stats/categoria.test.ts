@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { getNivel, NIVELES_ORDEN } from './niveles'
+import { getNivel, NIVELES_ORDEN } from './categoria'
 
 describe('getNivel', () => {
   it('clasifica Scratch para índices 0-3', () => {
@@ -60,5 +60,15 @@ describe('getNivel', () => {
 
   it('exporta NIVELES_ORDEN de peor a mejor para UI', () => {
     expect(NIVELES_ORDEN).toEqual(['Novato', 'Amateur', 'Intermedio', 'Avanzado', 'Scratch'])
+  })
+})
+
+describe('nombre_anterior: la categoría vecina peor', () => {
+  it('rotula el otro extremo de la banda; null en Novato', () => {
+    expect(getNivel(1).nombre_anterior).toBe('Avanzado')
+    expect(getNivel(7).nombre_anterior).toBe('Intermedio')
+    expect(getNivel(12).nombre_anterior).toBe('Amateur')
+    expect(getNivel(20).nombre_anterior).toBe('Novato')
+    expect(getNivel(35).nombre_anterior).toBeNull()
   })
 })

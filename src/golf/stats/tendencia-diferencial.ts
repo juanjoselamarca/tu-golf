@@ -1,12 +1,27 @@
-// src/lib/mi-golf/tendencia.ts
+/**
+ * Tendencia del diferencial — FUENTE ÚNICA (antes src/lib/mi-golf/tendencia.ts).
+ * La consumen la línea de tAIger+ y Mi Golf; el gráfico de diferenciales usa el mismo
+ * predicado (`isIndexEligible`, ver serie-diferenciales.ts).
+ */
 import { isIndexEligible } from '@/golf/core/index-window'
-import type { HistoricalRound, Tendencia } from './types'
 
-const VENTANA_DIAS = 30
-const MINIMO_RONDAS_POR_VENTANA = 3
+export type Tendencia = {
+  /** `up` = MEJORA (los diferenciales recientes son más bajos). Ojo al dibujar: el diferencial baja. */
+  direccion: 'up' | 'down' | 'flat'
+  delta: number
+  dias: number
+} | null
+
+/** Lo que la tendencia lee de una ronda: su fecha y los campos de `isIndexEligible`. */
+export type RondaParaTendencia = Parameters<typeof isIndexEligible>[0] & { played_at: string | null }
+
+export const VENTANA_DIAS_TENDENCIA = 30
+export const MINIMO_RONDAS_POR_VENTANA = 3
 // Con 3 rondas por ventana el ruido entre rondas es de varios golpes: menos de 1 golpe de
 // diferencia en el promedio no es tendencia (y esta línea tiene prioridad en tAIger+).
-const UMBRAL_FLAT = 1
+export const UMBRAL_TENDENCIA_ESTABLE = 1
+const VENTANA_DIAS = VENTANA_DIAS_TENDENCIA
+const UMBRAL_FLAT = UMBRAL_TENDENCIA_ESTABLE
 const DIA_MS = 86400000
 
 /**
@@ -18,7 +33,7 @@ const DIA_MS = 86400000
  *
  * `up` = mejora (los diferenciales recientes son más bajos).
  */
-export function calcularTendencia(historico: HistoricalRound[], ahora: number = Date.now()): Tendencia {
+export function calcularTendencia(historico: readonly RondaParaTendencia[], ahora: number = Date.now()): Tendencia {
   const recientes: number[] = []
   const anteriores: number[] = []
   for (const r of historico) {
@@ -41,4 +56,26 @@ export function calcularTendencia(historico: HistoricalRound[], ahora: number = 
   const direccion: 'up' | 'down' | 'flat' =
     Math.abs(delta) < UMBRAL_FLAT ? 'flat' : delta > 0 ? 'up' : 'down'
   return { direccion, delta: Math.abs(delta), dias: VENTANA_DIAS }
+}
+
+/**
+ * Texto canónico de la tendencia (el mismo que dice tAIger+). null si no hay tendencia.
+ * Estable: se dice con palabras, sin flecha.
+ */
+export function textoDeTendencia(t: Tendencia): string | null {
+  if (!t) return null
+  if (t.direccion === 'up') return `Tu diferencial promedio bajó ${t.delta.toFixed(1)} frente a los ${t.dias} días anteriores.`
+  if (t.direccion === 'down') return `Tu diferencial promedio subió ${t.delta.toFixed(1)} frente a los ${t.dias} días anteriores.`
+  return `Tu diferencial promedio se mantiene frente a los ${t.dias} días anteriores.`
+}
+
+/**
+ * Hacia dónde se movió el DIFERENCIAL (lo que dibuja la flecha). `up` en Tendencia es
+ * mejora, o sea el diferencial BAJA: no usar `direccion` directo para el ícono.
+ */
+export function sentidoDelDiferencial(t: Tendencia): 'sube' | 'baja' | 'estable' | null {
+  if (!t) return null
+  if (t.direccion === 'up') return 'baja'
+  if (t.direccion === 'down') return 'sube'
+  return 'estable'
 }

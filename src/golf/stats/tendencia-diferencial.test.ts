@@ -1,13 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import { calcularTendencia } from './tendencia'
-import { getTaigerLine } from './taiger-line'
-import type { HistoricalRound } from './types'
+import { calcularTendencia, sentidoDelDiferencial, textoDeTendencia, type RondaParaTendencia } from './tendencia-diferencial'
+import { getTaigerLine } from '@/lib/mi-golf/taiger-line'
 
 const AHORA = new Date('2026-11-16T12:00:00').getTime()
-const r = (id: string, diasAtras: number, diferencial: number | null): HistoricalRound => ({
+const r = (id: string, diasAtras: number, diferencial: number | null): RondaParaTendencia & { id: string } => ({
   id,
   total_gross: 85,
-  course_name: 'A',
   played_at: new Date(AHORA - diasAtras * 86400000).toISOString().slice(0, 10),
   diferencial,
   holes_played: 18,
@@ -76,5 +74,30 @@ describe('calcularTendencia', () => {
     const t = calcularTendencia([r('1', 2, 12), r('2', 10, 12), r('3', 20, 12), r('4', 35, 12), r('5', 40, 12), r('6', 50, 12)], AHORA)
     expect(t?.direccion).toBe('flat')
     expect(calcularTendencia.length).toBeLessThanOrEqual(2)
+  })
+})
+
+describe('textoDeTendencia y sentidoDelDiferencial', () => {
+  it('sin tendencia: null en los dos', () => {
+    expect(textoDeTendencia(null)).toBeNull()
+    expect(sentidoDelDiferencial(null)).toBeNull()
+  })
+
+  it('mejora (up) = el diferencial BAJA; empeora (down) = SUBE', () => {
+    expect(sentidoDelDiferencial({ direccion: 'up', delta: 2, dias: 30 })).toBe('baja')
+    expect(sentidoDelDiferencial({ direccion: 'down', delta: 2, dias: 30 })).toBe('sube')
+    expect(textoDeTendencia({ direccion: 'up', delta: 2, dias: 30 })).toBe('Tu diferencial promedio bajó 2.0 frente a los 30 días anteriores.')
+    expect(textoDeTendencia({ direccion: 'down', delta: 1.25, dias: 30 })).toBe('Tu diferencial promedio subió 1.3 frente a los 30 días anteriores.')
+  })
+
+  it('estable: texto sin número y sentido estable', () => {
+    expect(sentidoDelDiferencial({ direccion: 'flat', delta: 0.4, dias: 30 })).toBe('estable')
+    expect(textoDeTendencia({ direccion: 'flat', delta: 0.4, dias: 30 })).toBe('Tu diferencial promedio se mantiene frente a los 30 días anteriores.')
+  })
+
+  it('tAIger+ dice exactamente el texto canónico', () => {
+    const t = { direccion: 'up' as const, delta: 3, dias: 30 }
+    const linea = getTaigerLine({ tendencia: t, golpesHastaSiguienteNivel: null, nombreSiguienteNivel: null, taigerSessionCount: 0, totalRounds: 20 })
+    expect(linea.texto).toBe(textoDeTendencia(t))
   })
 })

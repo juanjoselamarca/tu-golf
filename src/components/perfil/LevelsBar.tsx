@@ -1,6 +1,6 @@
 'use client'
 
-import { NIVELES_ORDEN } from '@/lib/mi-golf/niveles'
+import { NIVELES_ORDEN } from '@/golf/stats/categoria'
 import type { Nivel } from '@/lib/mi-golf/types'
 
 /**

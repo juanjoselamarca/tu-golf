@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest'
 import { render } from '@testing-library/react'
 import { IdentidadTab } from '../IdentidadTab'
-import { getNivel } from '@/lib/mi-golf/niveles'
+import { getNivel } from '@/golf/stats/categoria'
 import { indiceVisible } from '@/golf/core/indice-visible'
 import { RUTA_EDITAR_INDICE } from '@/lib/rutas'
 

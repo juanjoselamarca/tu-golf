@@ -1,5 +1,22 @@
-import type { Nivel, NivelNombre } from './types'
+/**
+ * Categoría Golfers+ por índice — FUENTE ÚNICA (antes src/lib/mi-golf/niveles.ts).
+ * Bandas de índice, categoría vecina mejor (`nombre_siguiente`) y peor (`nombre_anterior`).
+ */
 import type { IndiceVisible } from '@/golf/core/indice-visible'
+
+export type NivelNombre = 'Novato' | 'Amateur' | 'Intermedio' | 'Avanzado' | 'Scratch'
+
+export type Nivel = {
+  nombre: NivelNombre
+  indice_min: number
+  indice_max: number
+  posicion_en_banda: number
+  golpes_hasta_siguiente: number | null
+  /** Categoría mejor (índice más bajo); null en Scratch. */
+  nombre_siguiente: NivelNombre | null
+  /** Categoría peor (índice más alto); null en Novato. Rotula el otro extremo de la banda. */
+  nombre_anterior: NivelNombre | null
+}
 
 type NivelDef = {
   nombre: NivelNombre
@@ -42,6 +59,7 @@ export function getNivel(indice: number): Nivel {
 
   const siguienteIdx = NIVELES_ORDEN.indexOf(def.nombre) + 1
   const siguienteNombre = siguienteIdx < NIVELES_ORDEN.length ? NIVELES_ORDEN[siguienteIdx] : null
+  const anteriorNombre = siguienteIdx - 2 >= 0 ? NIVELES_ORDEN[siguienteIdx - 2] : null
 
   const posicion_en_banda =
     def.max === Infinity
@@ -57,5 +75,6 @@ export function getNivel(indice: number): Nivel {
     posicion_en_banda,
     golpes_hasta_siguiente,
     nombre_siguiente: siguienteNombre,
+    nombre_anterior: anteriorNombre,
   }
 }

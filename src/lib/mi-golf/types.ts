@@ -1,10 +1,8 @@
 // src/lib/mi-golf/types.ts
 
-export type Tendencia = {
-  direccion: 'up' | 'down' | 'flat'
-  delta: number
-  dias: number
-} | null
+// Tipos de golf: viven en src/golf/stats (fuente única); aquí solo se re-exportan para las vistas.
+export type { Tendencia } from '@/golf/stats/tendencia-diferencial'
+export type { Nivel, NivelNombre } from '@/golf/stats/categoria'
 
 export type InsightSource = 'stat' | 'comparativa' | 'benchmark' | 'fallback'
 
@@ -73,17 +71,6 @@ export type HistoricalRound = {
   // Opcionales para no romper fixtures existentes de mejor-del-mes/stats/tendencia.
   scores?: number[] | null
   parPerHole?: number[] | null
-}
-
-export type NivelNombre = 'Novato' | 'Amateur' | 'Intermedio' | 'Avanzado' | 'Scratch'
-
-export type Nivel = {
-  nombre: NivelNombre
-  indice_min: number
-  indice_max: number
-  posicion_en_banda: number
-  golpes_hasta_siguiente: number | null
-  nombre_siguiente: NivelNombre | null
 }
 
 export type TaigerLineSource =
