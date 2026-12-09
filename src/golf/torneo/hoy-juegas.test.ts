@@ -8,7 +8,7 @@ const AHORA = new Date('2026-12-12T12:00:00Z')
 function torneo(over: Partial<TorneoDeHoy> = {}): TorneoDeHoy {
   return {
     id: 't1', slug: 'lb-ryder', name: 'Ryder LB Open', status: 'open',
-    date_start: '2026-12-12', date_end: null, evento: null, primeraSalida: null, ...over,
+    date_start: '2026-12-12', date_end: null, evento: null, primeraSalida: null, tuSalida: null, ...over,
   }
 }
 
@@ -59,7 +59,15 @@ describe('entradasDeHoy', () => {
       torneo({ id: 'b', slug: 'padre-hijo', name: 'Padre-Hijo', evento, primeraSalida: '2026-12-12T11:00:00Z' }),
     ], AHORA)
     expect(entradas).toHaveLength(1)
-    expect(entradas[0].primeraSalida).toBe('2026-12-12T11:00:00Z')
+    expect(entradas[0].salida).toEqual({ hora: '2026-12-12T11:00:00Z', propia: false })
+  })
+
+  it('con grupo asignado manda la salida del jugador, aunque el torneo parta antes', () => {
+    const [e] = entradasDeHoy([
+      torneo({ id: 'a', evento, primeraSalida: '2026-12-12T11:00:00Z', tuSalida: '2026-12-12T13:40:00Z' }),
+      torneo({ id: 'b', slug: 'padre-hijo', evento, primeraSalida: '2026-12-12T12:00:00Z' }),
+    ], AHORA)
+    expect(e.salida).toEqual({ hora: '2026-12-12T13:40:00Z', propia: true })
   })
 
   it('el mismo torneo repetido (dos inscripciones) no duplica', () => {
@@ -92,7 +100,7 @@ describe('entradasDeHoy', () => {
   })
 
   it('una hora ilegible se ignora (no rompe el orden)', () => {
-    const [e] = entradasDeHoy([torneo({ primeraSalida: 'no-es-fecha' })], AHORA)
-    expect(e.primeraSalida).toBeNull()
+    const [e] = entradasDeHoy([torneo({ primeraSalida: 'no-es-fecha', tuSalida: 'tampoco' })], AHORA)
+    expect(e.salida).toBeNull()
   })
 })

@@ -30,7 +30,7 @@ describe('useHoyJuegas', () => {
     auth = { user: { id: 'u1' } }
     fetchTorneosDeHoy.mockResolvedValue([{
       id: 't1', slug: 'ryder', name: 'Ryder', status: 'open', date_start: hoy, date_end: null,
-      evento: { slug: 'lb-open', nombre: 'LB Open' }, primeraSalida: null,
+      evento: { slug: 'lb-open', nombre: 'LB Open' }, primeraSalida: null, tuSalida: null,
     }])
     const { result } = renderHook(() => useHoyJuegas())
     await waitFor(() => expect(result.current).toHaveLength(1))

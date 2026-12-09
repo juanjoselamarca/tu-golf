@@ -45,7 +45,8 @@ export const HOME = {
   hoyJuegas: {
     titulo: 'Hoy juegas',
     enJuego: 'En juego',
-    primeraSalida: 'Primera salida', // «Primera salida 08:30»
+    tuSalida: 'Tu salida', // «Tu salida 10:40» (la hora del grupo de quien mira)
+    primeraSalida: 'Primera salida', // «Primera salida 08:30» (sin grupo asignado: la primera del torneo)
   },
 
   /** Widget broadcast del PGA Tour. La data viene del API en vivo; acá solo el copy. */

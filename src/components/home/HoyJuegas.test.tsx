@@ -18,7 +18,7 @@ vi.mock('next/link', () => ({
 function entrada(over: Partial<EntradaDeHoy> = {}): EntradaDeHoy {
   return {
     clave: 'evento:lb-open-2026', nombre: 'LB Open 2026', href: '/evento/lb-open-2026',
-    etiqueta: 'Ver el evento', enJuego: false, primeraSalida: null, ...over,
+    etiqueta: 'Ver el evento', enJuego: false, salida: null, ...over,
   }
 }
 
@@ -40,17 +40,23 @@ describe('HoyJuegas', () => {
     expect(link.textContent).toBe('Ver el evento→')
   })
 
-  it('sin empezar con hora: «Primera salida HH:MM» en hora de Chile', () => {
-    entradas = [entrada({ primeraSalida: '2026-12-12T11:30:00Z' })]
+  it('sin empezar, con su grupo: «Tu salida HH:MM» en hora de Chile', () => {
+    entradas = [entrada({ salida: { hora: '2026-12-12T13:40:00Z', propia: true } })]
+    const { getByText } = render(<HoyJuegas />)
+    expect(getByText('Tu salida 10:40')).toBeTruthy()
+  })
+
+  it('sin empezar y sin grupo asignado: «Primera salida HH:MM» del torneo', () => {
+    entradas = [entrada({ salida: { hora: '2026-12-12T11:30:00Z', propia: false } })]
     const { getByText } = render(<HoyJuegas />)
     expect(getByText('Primera salida 08:30')).toBeTruthy()
   })
 
   it('en juego: «En juego» (no la hora)', () => {
-    entradas = [entrada({ enJuego: true, primeraSalida: '2026-12-12T11:30:00Z' })]
+    entradas = [entrada({ enJuego: true, salida: { hora: '2026-12-12T11:30:00Z', propia: true } })]
     const { getByText, queryByText } = render(<HoyJuegas />)
     expect(getByText('En juego')).toBeTruthy()
-    expect(queryByText(/Primera salida/)).toBeNull()
+    expect(queryByText(/salida/)).toBeNull()
   })
 
   it('sin hora ni juego: solo el nombre, sin línea de detalle', () => {

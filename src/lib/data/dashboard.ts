@@ -24,6 +24,7 @@ import {
   normalizarFilasDeHistorial,
 } from '@/lib/data/historial'
 import type { RawStatsRound, RondaNormalizada } from '@/golf/stats/rondas-normalizadas'
+import { TORNEO_POR_JUGAR_O_EN_JUEGO_STATUSES } from '@/golf/tournament-live-status'
 
 // Campos slim de historical_rounds: lo necesario para stats/tendencia/listado.
 // `scores`/`par_per_hole` se omiten a propósito (se traen aparte solo para la
@@ -96,7 +97,7 @@ export async function loadCompetenciaData(
     ownedOrMemberFilter(supabase, userId, ['id']).then((suyos) =>
       supabase.from('tournaments').select('id, name, slug, status, date_start, date_end, courses(nombre), players(status)').or(suyos).order('created_at', { ascending: false })),
     supabase.from('players').select('tournaments(id, name, slug, status, date_start, date_end, courses(nombre))').eq('user_id', userId).order('created_at', { ascending: false }),
-    supabase.from('players').select('tournaments!inner(id, name, slug, status, date_start, date_end, courses(nombre))').eq('user_id', userId).in('tournaments.status', ['open', 'in_progress']),
+    supabase.from('players').select('tournaments!inner(id, name, slug, status, date_start, date_end, courses(nombre))').eq('user_id', userId).in('tournaments.status', [...TORNEO_POR_JUGAR_O_EN_JUEGO_STATUSES]),
     supabase.from('rondas_libres').select('id, codigo, course_name, fecha, estado, holes, hoyo_inicio, formato_juego, ronda_libre_jugadores(id, user_id)').eq('creador_id', userId).order('created_at', { ascending: false }).limit(5),
     // created_at desempata las rondas del mismo día en el mismo orden que rondas_libres.
     supabase.from('historical_rounds').select(HISTORICO_COMPETENCIA_COLS).eq('user_id', userId).or(OR_EXCLUDE_FEDEGOLF).order('played_at', { ascending: false }).order('created_at', { ascending: false }).limit(50),

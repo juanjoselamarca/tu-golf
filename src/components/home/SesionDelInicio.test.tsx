@@ -22,11 +22,24 @@ describe('SesionDelInicio', () => {
     expect(html().hasAttribute(ATRIBUTO_SESION)).toBe(true)
   })
 
-  it('sin sesión confirmada quita la marca (cookie vencida)', () => {
+  it('sin sesión y sin cookie quita la marca (sesión cerrada: Supabase borró la cookie)', () => {
     html().setAttribute(ATRIBUTO_SESION, '')
     auth = { user: null, loading: false }
     render(<SesionDelInicio />)
     expect(html().hasAttribute(ATRIBUTO_SESION)).toBe(false)
+  })
+
+  it('sin sesión pero con la cookie todavía (sin red, token vencido) deja la marca: nunca «Crear cuenta» al logueado', () => {
+    const cookie = 'sb-abc-auth-token=base64-xyz'
+    document.cookie = `${cookie}; path=/`
+    try {
+      html().setAttribute(ATRIBUTO_SESION, '')
+      auth = { user: null, loading: false }
+      render(<SesionDelInicio />)
+      expect(html().hasAttribute(ATRIBUTO_SESION)).toBe(true)
+    } finally {
+      document.cookie = 'sb-abc-auth-token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT'
+    }
   })
 
   it('mientras carga no toca la pista del script', () => {

@@ -20,6 +20,14 @@ export interface TorneoDeHoy {
   evento: { slug: string; nombre: string } | null
   /** ISO de la primera salida del torneo (`tee_time` más temprano); null si sus grupos no tienen hora. */
   primeraSalida: string | null
+  /** ISO de la salida del grupo de quien mira; null si no tiene grupo con hora. */
+  tuSalida: string | null
+}
+
+/** La hora que muestra la entrada: la del jugador (`propia`) o, si no la tiene, la primera del torneo. */
+export interface SalidaDeHoy {
+  hora: string
+  propia: boolean
 }
 
 export interface EntradaDeHoy {
@@ -31,8 +39,8 @@ export interface EntradaDeHoy {
   etiqueta: string
   /** Algún torneo de la entrada ya se sigue en vivo. */
   enJuego: boolean
-  /** La salida más temprana de la entrada (ISO); null sin horas. */
-  primeraSalida: string | null
+  /** La salida del jugador (la más temprana si juega dos torneos del evento) o la primera del torneo; null sin horas. */
+  salida: SalidaDeHoy | null
 }
 
 export const ETIQUETA_VER_EL_EVENTO = 'Ver el evento'
@@ -56,10 +64,18 @@ export function seJuegaHoy(t: Pick<TorneoDeHoy, 'status' | 'date_start' | 'date_
 
 const enVivo = (t: TorneoDeHoy, ahora: Date) => torneoEnVivo(t.status, t.date_start, t.date_end, ahora)
 
-function salidaMasTemprana(torneos: readonly TorneoDeHoy[]): string | null {
-  const horas = torneos.map(t => t.primeraSalida).filter((h): h is string => !!h && !Number.isNaN(Date.parse(h)))
-  if (horas.length === 0) return null
-  return horas.reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a))
+function masTemprana(horas: ReadonlyArray<string | null>): string | null {
+  const validas = horas.filter((h): h is string => !!h && !Number.isNaN(Date.parse(h)))
+  if (validas.length === 0) return null
+  return validas.reduce((a, b) => (Date.parse(b) < Date.parse(a) ? b : a))
+}
+
+/** Antes la del jugador: «Primera salida 08:00» a quien sale 10:40 se lee como suya. */
+function salidaDe(torneos: readonly TorneoDeHoy[]): SalidaDeHoy | null {
+  const tuya = masTemprana(torneos.map(t => t.tuSalida))
+  if (tuya) return { hora: tuya, propia: true }
+  const primera = masTemprana(torneos.map(t => t.primeraSalida))
+  return primera ? { hora: primera, propia: false } : null
 }
 
 /**
@@ -83,27 +99,27 @@ export function entradasDeHoy(torneos: readonly TorneoDeHoy[], ahora: Date): Ent
   for (const [clave, grupo] of porClave) {
     const primero = grupo[0]
     const enJuego = grupo.some(t => enVivo(t, ahora))
-    const primeraSalida = salidaMasTemprana(grupo)
+    const salida = salidaDe(grupo)
     if (primero.evento) {
       entradas.push({
         clave, nombre: primero.evento.nombre, href: rutaDelEvento(primero.evento.slug),
-        etiqueta: ETIQUETA_VER_EL_EVENTO, enJuego, primeraSalida,
+        etiqueta: ETIQUETA_VER_EL_EVENTO, enJuego, salida,
       })
     } else {
       entradas.push({
         clave, nombre: primero.name,
         href: enJuego ? rutaEnVivoDelTorneo(primero.slug) : rutaDeLaFichaDelTorneo(primero.slug),
-        etiqueta: enJuego ? ETIQUETA_VER_EN_VIVO : ETIQUETA_VER_EL_TORNEO, enJuego, primeraSalida,
+        etiqueta: enJuego ? ETIQUETA_VER_EN_VIVO : ETIQUETA_VER_EL_TORNEO, enJuego, salida,
       })
     }
   }
 
   entradas.sort((a, b) => {
-    if (a.primeraSalida && b.primeraSalida) {
-      const d = Date.parse(a.primeraSalida) - Date.parse(b.primeraSalida)
+    if (a.salida && b.salida) {
+      const d = Date.parse(a.salida.hora) - Date.parse(b.salida.hora)
       if (d !== 0) return d
-    } else if (a.primeraSalida || b.primeraSalida) {
-      return a.primeraSalida ? -1 : 1
+    } else if (a.salida || b.salida) {
+      return a.salida ? -1 : 1
     }
     return a.nombre.localeCompare(b.nombre, 'es')
   })

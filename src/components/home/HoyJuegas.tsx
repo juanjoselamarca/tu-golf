@@ -8,8 +8,9 @@ import type { EntradaDeHoy } from '@/golf/torneo/hoy-juegas'
 
 function detalle(e: EntradaDeHoy): string | null {
   if (e.enJuego) return HOME.hoyJuegas.enJuego
-  const hora = horaDeSalidaEnChile(e.primeraSalida)
-  return hora ? `${HOME.hoyJuegas.primeraSalida} ${hora}` : null
+  const hora = horaDeSalidaEnChile(e.salida?.hora ?? null)
+  if (!hora) return null
+  return `${e.salida?.propia ? HOME.hoyJuegas.tuSalida : HOME.hoyJuegas.primeraSalida} ${hora}`
 }
 
 /**

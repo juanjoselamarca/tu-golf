@@ -13,7 +13,7 @@ import { fetchTorneosDeHoy } from './hoy-juegas'
 const AHORA = new Date('2026-12-12T12:00:00Z') // sábado 12-dic, 09:00 en Chile
 
 type Llamada = { tabla: string; eq: unknown[]; in: unknown[] }
-function supabaseCon(filas: unknown[] | null, error: { message: string } | null = null) {
+function supabaseCon(filas: unknown[] | null, error: { message: string } | null = null, grupos: unknown[] = []) {
   const llamadas: Llamada[] = []
   const sb = {
     from(tabla: string) {
@@ -22,7 +22,10 @@ function supabaseCon(filas: unknown[] | null, error: { message: string } | null 
       const q = {
         select: () => q,
         eq: (...a: unknown[]) => { l.eq.push(a); return q },
-        in: (...a: unknown[]) => { l.in.push(a); return Promise.resolve({ data: filas, error }) },
+        in: (...a: unknown[]) => {
+          l.in.push(a)
+          return Promise.resolve(tabla === 'tournament_group_players' ? { data: grupos, error: null } : { data: filas, error })
+        },
       }
       return q
     },
@@ -78,6 +81,24 @@ describe('fetchTorneosDeHoy', () => {
     expect(res.evento).toEqual({ slug: 'lb-open', nombre: 'LB Open' })
     expect(res.primeraSalida).toBe('2026-12-12T11:00:00Z')
     expect(fetchEventosDeLosTorneos).toHaveBeenCalledWith(sb, ['t1'])
+  })
+
+  it('la salida del jugador sale de su grupo (por su inscripción), la más temprana si hay dos', async () => {
+    const { sb, llamadas } = supabaseCon([{ id: 'p1', status: 'approved', tournaments: t() }], null, [
+      { tournament_groups: { tournament_id: 't1', tee_time: '2026-12-12T14:00:00Z' } },
+      { tournament_groups: { tournament_id: 't1', tee_time: '2026-12-12T13:40:00Z' } },
+      { tournament_groups: { tournament_id: 't1', tee_time: null } },
+    ])
+    const [res] = await fetchTorneosDeHoy(sb, 'u1', AHORA)
+    expect(res.tuSalida).toBe('2026-12-12T13:40:00Z')
+    const grupos = llamadas.find(l => l.tabla === 'tournament_group_players')!
+    expect(grupos.in).toEqual([['player_id', ['p1']]])
+  })
+
+  it('sin grupo asignado, tuSalida queda null (la tarjeta usa la primera del torneo)', async () => {
+    const { sb } = supabaseCon([{ id: 'p1', status: 'approved', tournaments: t() }])
+    const [res] = await fetchTorneosDeHoy(sb, 'u1', AHORA)
+    expect(res.tuSalida).toBeNull()
   })
 
   it('un error de la base al leer inscripciones lanza (quien llama lo reporta)', async () => {
