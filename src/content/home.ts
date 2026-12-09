@@ -92,9 +92,15 @@ export const HOME = {
       {
         title: 'Todos siguen el leaderboard',
         desc: 'Compartes un link y se actualiza solo, hoyo a hoyo.',
-        shot: 'podio',
-        alt: 'Podio y leaderboard de un torneo en Golfers+',
+        shot: 'copa',
+        alt: 'Marcador en vivo de una copa por equipos en match play, Juniors contra Seniors',
       },
+    ],
+    /** Fotos de ambiente de un major (Unsplash, licencia libre de uso comercial). Sin logos a la vista. */
+    fotos: [
+      { src: '/home/tour/salidas.webp', alt: 'Caja verde con los horarios de salida y los grupos de un torneo' },
+      { src: '/home/tour/carteles.webp', alt: 'Carteles de madera hacia el tee del 18 en una cancha de torneo' },
+      { src: '/home/tour/tee-1.webp', alt: 'Cartel del hoyo 1 junto a un quitasol verde y blanco' },
     ],
     formats: 'Stroke Play, Stableford, Match Play, Best Ball, Scramble y Foursome.',
     /** Guiño a la Ryder Cup (Juanjo, 9-dic), solo como comparación en la bajada: la marca no va en el título

@@ -1,3 +1,4 @@
+import Image from 'next/image'
 import { HOME } from '@/content/home'
 import CTAButton from './CTAButton'
 import { HOME_LINKS } from './links'
@@ -22,6 +23,8 @@ export default function TuGolf() {
           <p>{g.ia.desc}</p>
         </div>
         <div className="close">
+          {/* Fondo: fairway y lago de un major (Unsplash). La capa navy asegura el contraste del texto. */}
+          <Image className="close-bg" src="/home/tour/cierre.webp" alt="" fill sizes="(max-width: 860px) 100vw, 1100px" />
           <p className="display close-title">{g.closeTitle}</p>
           <CTAButton className="commit" href={HOME_LINKS.register} location="cierre" target="register">
             {g.cta}

@@ -1,11 +1,11 @@
 import Image from 'next/image'
 import { HOME } from '@/content/home'
 
-/** Medidas reales de cada pantallazo en /public/home (ancho 720). */
+/** Los tres pantallazos son la pantalla completa de un celular de 390x844, a 720x1558: mismo marco, misma altura. */
 const SHOTS = {
-  crear: { src: '/home/app-crear.webp', height: 1311 },
-  anotar: { src: '/home/app-anotar.webp', height: 1274 },
-  podio: { src: '/home/app-podio.webp', height: 1122 },
+  crear: '/home/paso-crear.webp',
+  anotar: '/home/paso-anotar.webp',
+  copa: '/home/paso-copa.webp',
 } as const
 
 /** Bloque 2: el torneo de punta a punta, en tres pasos con la pantalla real de cada uno. */
@@ -18,11 +18,10 @@ export default function Torneos() {
         <p className="sec-sub">{t.subtitle}</p>
         <ol className="steps">
           {t.steps.map((s, i) => {
-            const shot = SHOTS[s.shot]
             return (
               <li key={s.shot} className="step">
                 <figure className="shot">
-                  <Image src={shot.src} alt={s.alt} width={720} height={shot.height} sizes="(max-width: 860px) 280px, 300px" />
+                  <Image src={SHOTS[s.shot]} alt={s.alt} width={720} height={1558} sizes="(max-width: 860px) 280px, 300px" />
                 </figure>
                 <h3><span className="n" aria-hidden="true">{i + 1}</span>{s.title}</h3>
                 <p>{s.desc}</p>
@@ -31,6 +30,13 @@ export default function Torneos() {
           })}
         </ol>
         <p className="formats">{t.formats}</p>
+        <ul className="fotos">
+          {t.fotos.map((f) => (
+            <li key={f.src}>
+              <Image src={f.src} alt={f.alt} width={720} height={900} sizes="(max-width: 860px) 33vw, 360px" />
+            </li>
+          ))}
+        </ul>
         <div className="extras">
           <div className="extra">
             <h3>{t.campeonatos.title}</h3>

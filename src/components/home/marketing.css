@@ -76,7 +76,7 @@
 .home-mkt .sec-title{font-size:28px;line-height:1.2}
 .home-mkt .sec-sub{font-size:18px;line-height:1.55;margin-top:10px;color:var(--paper-mute);max-width:52ch}
 .home-mkt .steps{list-style:none;margin:44px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:40px}
-.home-mkt .step .shot{border-color:var(--paper-line);max-width:300px;aspect-ratio:720/951}
+.home-mkt .step .shot{border:1px solid var(--paper-line);border-radius:28px;width:100%;max-width:300px;aspect-ratio:720/1558;box-shadow:0 0 0 6px #fff,0 0 0 7px var(--paper-line),0 18px 40px -18px rgba(11,22,40,.35);margin:7px 7px 0}
 .home-mkt .step .shot img{object-fit:cover;object-position:top;height:100%}
 .home-mkt .step h3{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:700;margin-top:20px}
 .home-mkt .step .n{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--paper-ink);color:var(--gold-br);font-size:14px;font-weight:700;flex-shrink:0}
@@ -102,7 +102,12 @@
 .home-mkt .ia{padding:22px 0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:minmax(0,280px) minmax(0,1fr);column-gap:24px;align-items:start}
 .home-mkt .ia h3{font-size:18px;font-weight:700;color:var(--gold-br)}
 .home-mkt .ia p{font-size:16px;line-height:1.55;color:var(--mute)}
-.home-mkt .close{margin-top:72px;text-align:center;display:flex;flex-direction:column;align-items:center}
+.home-mkt .close{margin-top:72px;text-align:center;display:flex;flex-direction:column;align-items:center;position:relative;overflow:hidden;border-radius:20px;padding:88px 24px;isolation:isolate}
+.home-mkt .close-bg{object-fit:cover;z-index:-2}
+.home-mkt .close::before{content:"";position:absolute;inset:0;z-index:-1;background:rgba(8,16,30,.72)}
+.home-mkt .fotos{list-style:none;margin:56px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.home-mkt .fotos li{border-radius:14px;overflow:hidden;aspect-ratio:4/5}
+.home-mkt .fotos img{width:100%;height:100%;object-fit:cover;display:block}
 .home-mkt .close-title{font-size:28px;line-height:1.2;color:var(--ivory);margin-bottom:22px}
 
 /* ── responsive ── */
@@ -122,6 +127,9 @@
   .home-mkt .extra h3{font-size:20px}
   .home-mkt .ia{grid-template-columns:1fr;row-gap:6px}
   .home-mkt .step .shot{max-width:280px}
+  .home-mkt .fotos{gap:8px;margin-top:40px}
+  .home-mkt .fotos li{border-radius:10px}
+  .home-mkt .close{padding:64px 20px;border-radius:16px}
   .home-mkt .torneos,.home-mkt .tugolf{padding:56px 0 64px}
   .home-mkt .rows li{grid-template-columns:1fr;gap:6px}
 }
