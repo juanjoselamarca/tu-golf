@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { equiposEnOrdenDeSalida, type EquipoDeRonda } from './orden-de-grupos'
 import type { LeerIndicesDePerfil } from '@/lib/data/indices-de-perfil-lectura'
 import { indiceVieneDelPerfil, type FilaIndice } from '@/golf/ronda-libre/permisos'
 import type { ScrambleTeam, BestBallTeam } from '@/golf/formats'
@@ -81,7 +82,7 @@ export async function fetchScrambleTeams(
   // 1) Grupos del torneo con su ronda_libre.
   const { data: groups, error: gErr } = await supabase
     .from('tournament_groups')
-    .select('id, name, ronda_libre_id')
+    .select('id, name, ronda_libre_id, sort_order')
     .eq('tournament_id', tournamentId)
   // Un error de la base NO es "no hay equipos": se lanza (la vista lo muestra como
   // tabla no disponible). Armar equipos a medias daría nombres '?' y handicaps 0.
@@ -94,7 +95,7 @@ export async function fetchScrambleTeams(
   // 2) Equipos (ronda_equipos) de esas rondas + miembros.
   const { data: eqRows, error: eErr } = await supabase
     .from('ronda_equipos')
-    .select('id, nombre, handicap_equipo, handicap_equipo_juego, scores, ronda_id, ronda_equipo_jugadores(jugador_id, orden)')
+    .select('id, nombre, handicap_equipo, handicap_equipo_juego, scores, ronda_id, created_at, ronda_equipo_jugadores(jugador_id, orden)')
     .in('ronda_id', rondaIds)
   if (eErr) throw eErr
   if (!eqRows || eqRows.length === 0) return empty
@@ -113,7 +114,8 @@ export async function fetchScrambleTeams(
   const estadoPorEquipo: Record<string, EstadoFueraDelRanking> = {}
   const estadoScramblePorEquipo: Record<string, EstadoFueraDelRanking> = {}
 
-  for (const eq of eqRows) {
+  // En el orden de salida: los que aún no salen quedan al pie en ese orden (`equiposEnOrdenDeSalida`).
+  for (const eq of equiposEnOrdenDeSalida(eqRows as Array<typeof eqRows[number] & EquipoDeRonda>, groups)) {
     const members = ((eq.ronda_equipo_jugadores ?? []) as Array<{ jugador_id: string; orden: number }>)
       .sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0))
     const id = eq.id as string
@@ -178,7 +180,7 @@ export async function fetchBestBallTeams(
   // 1) Grupos del torneo con su ronda_libre.
   const { data: groups, error: gErr } = await supabase
     .from('tournament_groups')
-    .select('id, name, ronda_libre_id')
+    .select('id, name, ronda_libre_id, sort_order')
     .eq('tournament_id', tournamentId)
   // Un error de la base NO es "no hay equipos": se lanza (la vista lo muestra como
   // tabla no disponible). Armar equipos a medias daría nombres '?' y handicaps 0.
@@ -200,7 +202,7 @@ export async function fetchBestBallTeams(
   // 3) Equipos (ronda_equipos) → membresía. En best_ball `scores`/`handicap_equipo` no se usan.
   const { data: eqRows, error: eErr } = await supabase
     .from('ronda_equipos')
-    .select('id, nombre, ronda_id, ronda_equipo_jugadores(jugador_id, orden)')
+    .select('id, nombre, ronda_id, created_at, ronda_equipo_jugadores(jugador_id, orden)')
     .in('ronda_id', rondaIds)
   if (eErr) throw eErr
   if (!eqRows || eqRows.length === 0) return empty
@@ -250,7 +252,8 @@ export async function fetchBestBallTeams(
   const memberNames: Record<string, string[]> = {}
   const estadoPorEquipo: Record<string, EstadoFueraDelRanking> = {}
 
-  for (const eq of eqRows) {
+  // En el orden de salida: los que aún no salen quedan al pie en ese orden (`equiposEnOrdenDeSalida`).
+  for (const eq of equiposEnOrdenDeSalida(eqRows as Array<typeof eqRows[number] & EquipoDeRonda>, groups)) {
     const members = ((eq.ronda_equipo_jugadores ?? []) as Array<{ jugador_id: string; orden: number }>)
       .sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0))
 
