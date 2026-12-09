@@ -114,15 +114,16 @@ function envioTrasEntrar(t: TarjetaDeGrupo, pedido: string, userId: string | nul
 
 /** Lo que pasa al confirmar el cambio, dicho en la hoja antes de tocar el botón. */
 export const ADVERTENCIA_SIN_ANOTADOR_FIJO =
-  'Los jugadores dejan de anotar en sus teléfonos. No se puede deshacer: después solo puedes pasarle la tarjeta a otra persona.'
+  'Los jugadores dejan de anotar en sus teléfonos: desde ahora anota solo ese. Puedes pasarle la tarjeta a otra persona cuando quieras.'
 export const ADVERTENCIA_POR_EQUIPOS_SIN_ANOTADOR =
-  'Desde ahora anota solo ese teléfono. No se puede deshacer: después solo puedes pasarle la tarjeta a otra persona.'
+  'Desde ahora anota solo ese teléfono. Puedes pasarle la tarjeta a otra persona cuando quieras.'
 export const ADVERTENCIA_CON_ANOTADOR = 'El teléfono que anotaba deja de anotar.'
 export const ADVERTENCIA_SIN_NADIE = 'Desde ahora anota solo ese teléfono.'
 
 /**
  * La advertencia de la hoja. Sin anotador fijo el cambio es irreversible (la RPC no vuelve a «cada jugador anota su
- * fila»): se dice. `irreversible` para destacarla.
+ * fila»): se destaca (`irreversible`) y dice lo que sí se puede, pasarle la tarjeta a otro. Nunca «no se puede deshacer»
+ * junto a «puedes pasarla»: el organizador lo leía como contradicción (simulación LB 9-dic).
  */
 export function advertenciaDelCambio(
   t: Pick<TarjetaDeGrupo, 'adminMode' | 'anotador' | 'formatoJuego'>,
