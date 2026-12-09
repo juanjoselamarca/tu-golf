@@ -79,3 +79,13 @@ describe('TeamLeaderboard — tablero neto de parejas (diseño v26 · 11)', () =
     expect(screen.getByTestId('tarjeta-del-equipo').textContent).not.toMatch(/HCP|neto/)
   })
 })
+
+describe('TeamLeaderboard — piso de 13 px (DESIGN.md §4)', () => {
+  it('los encabezados Pos · Pareja · Neto · Gross · Thru no bajan de 13 px', () => {
+    render(<TeamLeaderboard holeCount={9} formato="scramble" teams={[lider, segundo]} delEvento />)
+    const bajoElPiso = Array.from(document.querySelectorAll<HTMLElement>('table *'))
+      .filter((el) => el.style.fontSize && parseFloat(el.style.fontSize) < 13)
+      .map((el) => `${el.style.fontSize}: ${el.textContent}`)
+    expect(bajoElPiso).toEqual([])
+  })
+})

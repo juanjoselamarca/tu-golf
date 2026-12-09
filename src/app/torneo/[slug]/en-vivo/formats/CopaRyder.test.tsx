@@ -274,3 +274,23 @@ describe('MarcadorDeLaCopa: la leyenda nunca pasa de dos líneas (Fable 3ª vuel
   })
 })
 
+
+// DESIGN.md §4: piso absoluto 13 px. El en vivo de la copa se lee al sol, entre hoyos (qa-design 9-dic: «Final»,
+// «½ y ½», «Capitanes · vale 2» y «Si terminara ahora» iban en 11–12 px).
+const tamanosBajoElPiso = (raiz: HTMLElement) =>
+  Array.from(raiz.querySelectorAll<HTMLElement>('*'))
+    .filter((el) => el.style.fontSize && parseFloat(el.style.fontSize) < 13)
+    .map((el) => `${el.style.fontSize}: ${textoDe(el)}`)
+
+describe('CopaRyder: piso de 13 px (DESIGN.md §4)', () => {
+  it('lista con capitanes, proyección y la línea bajo el marcador del match: nada bajo 13 px', () => {
+    const conValor: CopaEnVivo = {
+      ...copa,
+      marcador: { ...copa.marcador!, puntosEnJuego: 7, puntosParaGanar: 4 },
+      matches: [ruizCorrea, { ...perezRoss, valor: 2, capitanes: true }],
+    }
+    const { container } = render(<CopaRyder copa={conValor} />)
+    expect(screen.getByTestId('proyeccion-de-la-copa')).toBeTruthy()
+    expect(tamanosBajoElPiso(container)).toEqual([])
+  })
+})
