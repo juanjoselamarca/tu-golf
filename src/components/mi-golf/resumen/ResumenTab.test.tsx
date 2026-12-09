@@ -117,6 +117,9 @@ describe('ResumenTab', () => {
     const reintentar = screen.getAllByRole('button', { name: 'Reintentar' })
     expect(reintentar).toHaveLength(1)
     expect(screen.queryByText(/intentarlo/)).toBeNull()
+    // Los avisos llegan con la página: ninguno es región viva; la única es la de «Reintentar».
+    expect(screen.queryAllByRole('status')).toHaveLength(0)
+    expect(document.querySelectorAll('[aria-live]')).toHaveLength(1)
     fireEvent.click(reintentar[0])
     expect(refrescar).toHaveBeenCalled()
     expect(enlace('Estadísticas')).toBe('/perfil/stats')

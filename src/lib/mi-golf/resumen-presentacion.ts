@@ -86,12 +86,14 @@ export function lugarYFecha(club: { nombre: string } | null, fecha: string | nul
 
 /**
  * ¿Algún bloque del Resumen no se pudo leer? Entonces la pantalla ofrece UN «Reintentar»
- * (cada bloque solo dice qué no cargó).
+ * (cada bloque solo dice qué no cargó). Cuenta también las tarjetas FedeGolf caídas con el vínculo leído: su
+ * «No cargó» necesita el mismo «Reintentar».
  */
 export function resumenConErrores(vm: ResumenVM): boolean {
   const bloques = [
     vm.enJuego, vm.indices.golfers, vm.indices.fedegolf, vm.categoria, vm.grafico,
     vm.tendencia, vm.ultimaRonda, vm.fedegolf, vm.proximoTorneo,
   ]
+  if (vm.fedegolf.estado === 'ok' && vm.fedegolf.tarjetas.estado === 'error') return true
   return bloques.some((b) => b.estado === 'error')
 }

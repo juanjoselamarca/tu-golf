@@ -47,10 +47,12 @@ type Icono = ComponentType<{ size?: number; strokeWidth?: number; 'aria-hidden'?
 /**
  * Un problema dicho como ícono estándar + dos o tres palabras (regla de Juanjo 9-dic: nada de párrafos, franjas
  * ni banners). Gris secundario (`--text-2`, AA en los dos temas); el ícono es decorativo, el texto lo dice.
+ * Sin `role="status"`: llega con la página (no es un cambio que anunciar) y varios a la vez serían varias regiones
+ * vivas; lo único que se anuncia es la recarga de «Reintentar».
  */
 export function AvisoCorto({ texto, icono: I = AlertTriangle }: { texto: string; icono?: Icono }) {
   return (
-    <span role="status" style={{ ...SECUNDARIO, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+    <span style={{ ...SECUNDARIO, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
       <I aria-hidden size={16} strokeWidth={1.75} style={{ flex: 'none' }} />
       {texto}
     </span>

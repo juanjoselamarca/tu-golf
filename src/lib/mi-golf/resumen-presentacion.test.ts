@@ -2,7 +2,9 @@ import { describe, it, expect } from 'vitest'
 import { getNivel } from '@/golf/stats/categoria'
 import {
   rutaDeEnJuego, textosDeEnJuego, bandaDeCategoria, detalleDeRonda, textoVsPar, textoDelDiferencial, lugarYFecha,
+  resumenConErrores,
 } from './resumen-presentacion'
+import { conDatos, todoConError } from '@/components/mi-golf/resumen/__fixtures__/resumen-vm'
 
 const LEONES = { nombre: 'C.G. Los Leones', recorrido: null, esFederado: true, monograma: 'LL' }
 
@@ -68,5 +70,16 @@ describe('textos de la última ronda', () => {
     expect(lugarYFecha(LEONES, '2026-12-10')).toBe('C.G. Los Leones, jueves 10 dic')
     expect(lugarYFecha(null, '2026-12-10')).toBe('jueves 10 dic')
     expect(lugarYFecha(LEONES, null)).toBe('C.G. Los Leones')
+  })
+})
+
+describe('resumenConErrores', () => {
+  it('sin bloques caídos, sin «Reintentar»; con alguno, sí', () => {
+    expect(resumenConErrores(conDatos)).toBe(false)
+    expect(resumenConErrores(todoConError)).toBe(true)
+  })
+  it('las tarjetas FedeGolf caídas con el vínculo leído también piden «Reintentar» (su «No cargó» no queda sin arreglo)', () => {
+    if (conDatos.fedegolf.estado !== 'ok') throw new Error('fixture')
+    expect(resumenConErrores({ ...conDatos, fedegolf: { ...conDatos.fedegolf, tarjetas: { estado: 'error' } } })).toBe(true)
   })
 })
