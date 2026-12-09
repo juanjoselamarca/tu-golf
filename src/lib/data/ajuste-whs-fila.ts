@@ -32,7 +32,7 @@ import { hoyosDeLaVuelta, type HoyoDeCatalogo } from '@/golf/courses/vueltas'
 import { normalizeParPerHole } from '@/golf/coach/hole-pars'
 import { isSharedBallFormat } from '@/golf/formats'
 import { captureError } from '@/lib/error-tracking'
-import { ratingsDe9DelDiferencial } from '@/lib/indice-golfers'
+import { courseHcpDeLosRatings } from '@/golf/ronda-libre/ficha-del-jugador'
 import { fetchHoyosDeLaRonda } from './course-holes'
 
 /** Columnas de `historical_rounds` que necesita `grossAjustadoDeFila`. */
@@ -404,11 +404,7 @@ async function courseHcpDeLaFila(
     // Sin par conocido no hay CH (no se inventa el par): tope sin índice.
     if (parTotal == null) return null
     // 9 hoyos: los mismos CR/slope de 9 que usa el diferencial (publicados o CR/2).
-    const r9 = ratingsDe9DelDiferencial(ratings.cr, ratings.slope, ratings.nineHoleRatings)
-    const cd = roundHoles <= 9
-      ? { slope: r9.slope9h, courseRating: r9.cr9h, par: parTotal, is9Hole: true }
-      : { slope: ratings.slope, courseRating: ratings.cr, par: parTotal }
-    return courseHandicapDeLaCancha(indice, cd, roundHoles)
+    return courseHcpDeLosRatings(indice, { cr: ratings.cr, slope: ratings.slope, nineHole: ratings.nineHoleRatings }, parTotal, roundHoles)
   }
   // Sin tee no se sabe de qué fila salen los ratings: buscar con '' sería
   // `ilike '%'` (un tee cualquiera de la cancha). Sin CH: tope par + 5.

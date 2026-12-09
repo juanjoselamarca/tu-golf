@@ -138,6 +138,16 @@ describe('contextoDeTarjeta — match mixto con la ficha del género del jugador
     expect(r.estimados).toEqual([{ hoyo: 3, motivo: 'no_jugado' }])
   })
 
+  it('hoyo concedido: el neto del rival sale del SI de la ficha de la RONDA (la que juega él), no del de la ficha del dueño', async () => {
+    // Hoyo 1: SI 1 en la ficha de la ronda (la del rival) y SI 3 en la del dueño. El rival, CH completo 4 en 3 hoyos,
+    // recibe 2 golpes en el SI 1 y 1 en el SI 3. Anota 5 y el dueño concede: neto del rival 5 − 2 = 3, estimación
+    // neto + 1 = 4. Con el SI de la ficha del dueño saldría 5 − 1 + 1 = 5.
+    courseHandicapsDeRonda.mockResolvedValue({ courseHcpMap: { p1: 0, p2: 0 }, courseHcpCompletoMap: { p1: 0, p2: 4 }, indexByJugador: { p1: 0, p2: 8 }, sinIndice: new Set(), courseDataByTee: {} })
+    const r = await conFicha({ p1: { '1': -1, '2': 4, '3': 4 }, p2: { '1': 5, '2': 4, '3': 4 } })
+    expect(r.estimados).toEqual([{ hoyo: 1, motivo: 'concedido' }])
+    expect(r.scores[1]).toBe(4)
+  })
+
   it('sin índice el CH de su ficha no aplica: tope par + 5 como siempre', async () => {
     courseHandicapsDeRonda.mockResolvedValue({ courseHcpMap: { p1: 0, p2: 0 }, courseHcpCompletoMap: { p1: 0, p2: 0 }, indexByJugador: { p1: 0 }, sinIndice: new Set(['p1']), courseDataByTee: {} })
     const r = await conFicha({ p1: { '1': 3, '2': 3 }, p2: { '1': 4, '2': 4 } })

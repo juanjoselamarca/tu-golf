@@ -149,6 +149,13 @@ describe('fichaDelJugador — cada uno con la ficha de su género (#1055)', () =
     expect(await fichaDelJugador(conTees(TEES) as never, 'c-manual', 'F', 'rojo')).toBeNull()
   })
 
+  it('una lectura que falla porque el plazo del que llama la abortó no se reporta (lo reporta él, una vez)', async () => {
+    const control = new AbortController()
+    control.abort()
+    expect(await fichaDelJugador(conTees(TEES, { fallaTees: true }) as never, 'c-d', 'M', 'rojo', { senal: control.signal })).toBeNull()
+    expect(captureError).not.toHaveBeenCalled()
+  })
+
   it('si falla la lectura de tees, lo reporta y se queda la de la ronda', async () => {
     expect(await fichaDelJugador(conTees(TEES, { fallaTees: true }) as never, 'c-d', 'M', 'rojo')).toBeNull()
     expect(captureError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'courses.fichaDelJugador' }))

@@ -85,7 +85,12 @@ export function tarjetaParaHistorial(input: {
     siPorHoyo: normalizedStrokeIndexByHole([...(input.hoyosDelJugador ?? hoyosConSi)], ronda.holes ?? 18, hoyos),
     courseHcp: sinIndice.has(jugadorId) ? null : (courseHcpPorJugador[jugadorId] ?? 0),
     totalHoyos: ronda.holes ?? 18,
-    rival: rival ? { scores: scoresPorJugador[rival.id] ?? {}, courseHcp: courseHcpPorJugador[rival.id] ?? 0 } : null,
+    rival: rival ? {
+      scores: scoresPorJugador[rival.id] ?? {},
+      courseHcp: courseHcpPorJugador[rival.id] ?? 0,
+      // Con ficha propia del dueño (#1055), el rival sigue en la de la ronda: sus golpes, con el SI de la ronda.
+      ...(input.hoyosDelJugador ? { siPorHoyo: normalizedStrokeIndexByHole([...hoyosConSi], ronda.holes ?? 18, hoyos) } : {}),
+    } : null,
     hoyosNoJugados: match ? hoyosNoJugadosDelMatch(match) : [],
   })
   // Una corrección es el score real del jugador en ese hoyo: reemplaza la estimación

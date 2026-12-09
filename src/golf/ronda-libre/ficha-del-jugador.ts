@@ -49,9 +49,24 @@ export function courseHcpConLaFicha(
   hoyos: readonly HoyoDelMatch[],
   roundHoles: number,
 ): number | null {
+  if (hoyos.length === 0) return null
+  return courseHcpDeLosRatings(indice, ratings, hoyos.reduce((s, h) => s + h.par, 0), roundHoles)
+}
+
+/**
+ * FUENTE ÚNICA del course handicap de una tarjeta con ratings ya resueltos de un tee (Regla 6.1): CR/slope de 18, o en
+ * 9 hoyos los de 9 que usa el diferencial (publicados o CR/2), contra el par de los hoyos jugados. null sin rating o si
+ * no es creíble (no se aproxima con el índice: un CH bajo el real bajaría el tope WHS). La usan la tarjeta con la
+ * ficha del jugador y el ajuste WHS de una fila del historial (`courseHcpDeLaFila`).
+ */
+export function courseHcpDeLosRatings(
+  indice: number,
+  ratings: RatingsDelTee,
+  par: number,
+  roundHoles: number,
+): number | null {
   const { cr, slope } = ratings
-  if (hoyos.length === 0 || cr == null || slope == null) return null
-  const par = hoyos.reduce((s, h) => s + h.par, 0)
+  if (cr == null || slope == null) return null
   if (roundHoles <= 9) {
     const r9 = ratingsDe9DelDiferencial(cr, slope, ratings.nineHole)
     return courseHandicapDeLaCancha(indice, { slope: r9.slope9h, courseRating: r9.cr9h, par, is9Hole: true }, roundHoles)

@@ -160,10 +160,15 @@ export async function fetchCpi(supabase: SupabaseClient, userId: string): Promis
  * Género del perfil ('M'/'F' o lo que haya), para elegir entre las fichas VARONES/DAMAS de una cancha. No es fatal:
  * si la lectura falla se reporta y devuelve null, y el matcher cae a VARONES (misma regla que sin género).
  */
-export async function leerGeneroDelPerfil(supabase: SupabaseClient, userId: string): Promise<string | null> {
+export async function leerGeneroDelPerfil(
+  supabase: SupabaseClient,
+  userId: string,
+  /** La del plazo del que llama: una lectura que falla porque se abortó no se reporta (ya lo reporta él). */
+  { senal }: { senal?: AbortSignal } = {},
+): Promise<string | null> {
   const { data, error } = await supabase.from('profiles').select('genero').eq('id', userId).maybeSingle()
   if (error) {
-    await captureError(error, { context: 'leerGeneroDelPerfil', level: 'warning', userId })
+    if (!senal?.aborted) await captureError(error, { context: 'leerGeneroDelPerfil', level: 'warning', userId })
     return null
   }
   return (data as { genero?: string | null } | null)?.genero ?? null

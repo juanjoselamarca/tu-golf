@@ -48,9 +48,16 @@ function vigente(f: FilaCurso): CanchaVigente {
  *
  * Devuelve null si la base falla (se reporta): quien llama deja sus ids como estaban, sin perder nada.
  */
+/**
+ * `senal`: la del plazo del que llama (`conPlazoCancelable`). Una lectura que falla PORQUE se abortó no se reporta:
+ * el que llama ya reporta el plazo vencido una sola vez.
+ */
+export interface OpcionesDeLectura { senal?: AbortSignal }
+
 export async function canchaCanonica(
   supabase: MinimalClient,
   ids: readonly string[],
+  { senal }: OpcionesDeLectura = {},
 ): Promise<Map<string, CanchaCanonica> | null> {
   const pedidos = [...new Set(ids.filter(Boolean))]
   const out = new Map<string, CanchaCanonica>()
@@ -61,7 +68,7 @@ export async function canchaCanonica(
   for (let salto = 0; faltan.length > 0 && salto <= MAX_SALTOS; salto++) {
     const { data, error } = await supabase.from('courses').select(COLUMNAS).in('id', faltan)
     if (error) {
-      await captureError(error, { context: 'courses.canchaCanonica', level: 'warning', meta: { ids: pedidos.length } })
+      if (!senal?.aborted) await captureError(error, { context: 'courses.canchaCanonica', level: 'warning', meta: { ids: pedidos.length } })
       return null
     }
     for (const f of (data ?? []) as FilaCurso[]) filas.set(f.id, f)
@@ -95,7 +102,7 @@ export async function canchaCanonica(
       .eq('activa', true)
       .is('canonical_course_id', null)
     if (error) {
-      await captureError(error, { context: 'courses.canchaCanonica.hermanas', level: 'warning', meta: { clubes } })
+      if (!senal?.aborted) await captureError(error, { context: 'courses.canchaCanonica.hermanas', level: 'warning', meta: { clubes } })
       return null
     }
     delClub.push(...((data ?? []) as FilaCurso[]))
@@ -173,16 +180,17 @@ export async function fichaDelJugador(
   courseId: string | null | undefined,
   genero: CourseGender | null,
   tee: string | null | undefined,
+  opciones: OpcionesDeLectura = {},
 ): Promise<FichaDelJugador | null> {
   const nombreTee = (tee ?? '').trim().toLowerCase()
   if (!courseId || !genero || !nombreTee) return null
-  const r = (await canchaCanonica(supabase, [courseId]))?.get(courseId)
+  const r = (await canchaCanonica(supabase, [courseId], opciones))?.get(courseId)
   if (!r || r.redirigida) return null
   const ficha = fichaDelGenero(r.canonica, r.hermana, genero)
   if (ficha.id === courseId) return null
   const { data, error } = await supabase.from('course_tees').select(COLUMNAS_TEE_VERIFICADO).eq('course_id', ficha.id)
   if (error) {
-    await captureError(error, { context: 'courses.fichaDelJugador', level: 'warning', meta: { courseId, fichaId: ficha.id } })
+    if (!opciones.senal?.aborted) await captureError(error, { context: 'courses.fichaDelJugador', level: 'warning', meta: { courseId, fichaId: ficha.id } })
     return null
   }
   const delNombre = ((data ?? []) as unknown as Array<Partial<TeeVerificado> & { nombre: string | null }>)
@@ -197,8 +205,11 @@ export async function fichaDelJugador(
     ficha,
     tee: {
       nombre: t.nombre as string, rating, slope,
-      front_course_rating: t.front_course_rating ?? null, front_slope_rating: t.front_slope_rating ?? null,
-      back_course_rating: t.back_course_rating ?? null, back_slope_rating: t.back_slope_rating ?? null,
+      // Numéricos aunque PostgREST los entregue como texto (numeric): `ratingsPublicadosDe9` descarta 0 y no finitos.
+      front_course_rating: numeroONull(t.front_course_rating), front_slope_rating: numeroONull(t.front_slope_rating),
+      back_course_rating: numeroONull(t.back_course_rating), back_slope_rating: numeroONull(t.back_slope_rating),
     },
   }
 }
+
+const numeroONull = (v: unknown): number | null => (v == null ? null : Number(v))

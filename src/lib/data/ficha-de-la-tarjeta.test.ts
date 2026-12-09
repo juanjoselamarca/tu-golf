@@ -27,7 +27,7 @@ beforeEach(() => {
 describe('fichaDeLaTarjeta (#1055)', () => {
   it('con la ficha del género del jugador: su id, sus ratings, su par y su SI', async () => {
     const r = await fichaDeLaTarjeta({} as never, entrada)
-    expect(fichaDelJugador).toHaveBeenCalledWith(expect.anything(), 'c-d', 'M', 'rojo')
+    expect(fichaDelJugador).toHaveBeenCalledWith(expect.anything(), 'c-d', 'M', 'rojo', { senal: expect.any(AbortSignal) })
     expect(resolverHoyosDeLaRonda).toHaveBeenCalledWith(expect.anything(), 'c-v', null, { lanzarSiFalla: true })
     expect(r).toMatchObject({ courseId: 'c-v', courseName: 'Sur - Norte', ratings: { cr: 70.1, slope: 124, nineHole: null } })
     expect(r?.parMap[2]).toBe(5)
@@ -63,6 +63,8 @@ describe('fichaDeLaTarjeta (#1055)', () => {
       await vi.advanceTimersByTimeAsync(PLAZO_FICHA_DEL_JUGADOR_MS + 1)
       expect(await pendiente).toBeNull()
       expect(senal?.aborted).toBe(true)
+      // Un solo reporte por el plazo vencido.
+      expect(captureError).toHaveBeenCalledTimes(1)
       expect(captureError).toHaveBeenCalledWith(expect.objectContaining({ name: 'TiempoAgotadoError' }), expect.objectContaining({ context: 'historial.ficha-del-jugador' }))
     } finally {
       vi.useRealTimers()

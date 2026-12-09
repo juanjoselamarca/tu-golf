@@ -61,18 +61,23 @@ export async function fichaDeLaTarjeta(supabase: SupabaseClient, entrada: Entrad
   if (!entrada.ronda.course_id) return null
   try {
     // Plazo CANCELABLE: al vencer se abortan las lecturas en curso (no siguen ocupando la conexión del guardado).
-    return await conPlazoCancelable(senal => resolver(clienteConSenal(supabase, senal), entrada), PLAZO_FICHA_DEL_JUGADOR_MS)
+    // Un solo reporte al vencer (este catch): las lecturas abortadas no se reportan cada una (`senal`).
+    return await conPlazoCancelable(senal => resolver(clienteConSenal(supabase, senal), entrada, senal), PLAZO_FICHA_DEL_JUGADOR_MS)
   } catch (e) {
     void captureError(e, { context: 'historial.ficha-del-jugador', level: 'warning', meta: { rondaId: entrada.ronda.id } })
     return null
   }
 }
 
-async function resolver(supabase: SupabaseClient, { ronda, userId, tee, hoyos }: EntradaFichaDeLaTarjeta): Promise<FichaDeLaTarjeta | null> {
-  const genero = normalizeGender(await leerGeneroDelPerfil(supabase, userId))
-  if (!genero) return null
-  const propia = await fichaDelJugador(supabase, ronda.course_id, genero, tee)
-  if (!propia) return null
+async function resolver(
+  supabase: SupabaseClient,
+  { ronda, userId, tee, hoyos }: EntradaFichaDeLaTarjeta,
+  senal: AbortSignal,
+): Promise<FichaDeLaTarjeta | null> {
+  const genero = normalizeGender(await leerGeneroDelPerfil(supabase, userId, { senal }))
+  if (!genero || senal.aborted) return null
+  const propia = await fichaDelJugador(supabase, ronda.course_id, genero, tee, { senal })
+  if (!propia || senal.aborted) return null
   // Una lectura que falla LANZA (y se reporta abajo): leída como «sin hoyos» quedaría en silencio.
   const { hoyos: catalogo } = await resolverHoyosDeLaRonda(supabase, propia.ficha.id, ronda.recorridos ?? null, { lanzarSiFalla: true })
   const hoyosDeLaFicha = hoyosDeLaFichaParaLaRonda(catalogo, hoyos)
