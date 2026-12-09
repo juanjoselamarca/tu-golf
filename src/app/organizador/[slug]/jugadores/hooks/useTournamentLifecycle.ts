@@ -15,6 +15,7 @@ import {
 } from '@/lib/data/tournaments/motivo-para-no-iniciar'
 import { inscritoAprobado } from '@/golf/tournament-status'
 import { rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
+import { abrirInscripcionesDelTorneo } from '@/lib/data/tournaments/abrir-inscripciones'
 import type { PestanaDelPanel } from './usePestanaDelPanel'
 
 /** Donde aterriza el organizador tras iniciar el torneo. */
@@ -196,32 +197,19 @@ export function useTournamentLifecycle({
     router.push('/dashboard')
   }
 
-  // Abre las inscripciones (draft → open) vía el orquestador /api/game, que
-  // valida organizador server-side y delega en lifecycle.openTournament. No
-  // hacemos el update directo acá (a diferencia de start/close) porque abrir
-  // inscripciones expone el torneo públicamente: la validación server-side es
-  // la barrera correcta.
+  // Abre las inscripciones (draft → open): el pedido es el de `abrirInscripcionesDelTorneo` (fuente única, también la
+  // usa el panel del evento). No lanza, así el flag nunca queda pegado en «Abriendo...» (wifi de cancha entre hoyos).
   const handleOpenInscriptions = async () => {
     if (opening) return
     setOpening(true)
-    // try/finally: si fetch tira (offline, DNS, abort) el flag NO debe quedar
-    // pegado dejando el botón en "Abriendo..." para siempre (CERO FALLOS — wifi
-    // de cancha entre hoyos).
     try {
-      const res = await fetch('/api/game', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'open_inscriptions', tournament_id: tournament.id }),
-      })
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}))
-        showError('Error', data.error || 'No se pudieron abrir las inscripciones.')
+      const r = await abrirInscripcionesDelTorneo(tournament.id)
+      if (!r.ok) {
+        showError(r.titulo, r.texto)
         return
       }
       setTournamentStatus('open')
       showSuccess(tituloAlAbrirInscripciones(inscribeElComite), avisoAlAbrirInscripciones(inscribeElComite))
-    } catch {
-      showError('Sin conexión', 'No se pudieron abrir las inscripciones. Revisa tu conexión e intenta de nuevo.')
     } finally {
       setOpening(false)
     }

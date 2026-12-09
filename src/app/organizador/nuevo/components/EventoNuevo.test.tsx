@@ -110,10 +110,10 @@ describe('PantallaDelProblema', () => {
     expect(screen.queryByText('Volver a intentar')).toBeNull()
   })
 
-  it('ya armado (volvió atrás): portada y segundo torneo, sin ofrecer crear otro', () => {
+  it('ya armado (volvió atrás): el panel del evento y la portada, sin ofrecer crear otro', () => {
     render(<PantallaDelProblema problema={{ tipo: 'ya_armado', nombre: 'LB Open 2026', portadaSlug: 'lb-open', segundoSlug: 'lb-ph' }} reintentar="/x" />)
     expect(screen.getByText('Ver la portada').getAttribute('href')).toBe('/evento/lb-open?portada=1')
-    expect(screen.getByText('Ir al segundo torneo').getAttribute('href')).toBe('/organizador/lb-ph/jugadores?paso=preparar')
+    expect(screen.getByText('Ir al panel del evento').getAttribute('href')).toBe('/organizador/evento/lb-open')
     expect(screen.queryByText('Crear un torneo suelto')).toBeNull()
   })
 })

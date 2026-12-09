@@ -13,7 +13,7 @@ import Link from 'next/link'
 import { Button } from '@/components/ui/Button'
 import { buttonClassName } from '@/components/ui/button-classes'
 import { NOMBRE_EVENTO_MAX } from '@/golf/torneo/dos-formatos'
-import { rutaDeLaPortadaParaRevisar, rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
+import { rutaDeLaPortadaParaRevisar, rutaPanelDelEvento, rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
 import { inputStyle, labelStyle, pageStyle } from '../styles'
 import { olvidarEventoDelBorrador, rutaDelBorrador } from '../evento-del-borrador'
 import { nombreDelEvento, pasoDelEvento, textoDelAviso, textosDelProblema, type EventoNuevo, type ProblemaDelEvento } from '../evento-nuevo'
@@ -34,8 +34,9 @@ export function OpcionEventoDeDosFormatos({ onEmpezar, disabled }: { onEmpezar: 
         disabled={disabled}
         data-testid="nuevo-evento-dos-formatos"
       >
+        {/* Con borde dorado (variante nav) y no como una plantilla más: Juanjo no la veía y creaba el Ryder suelto (9-dic). */}
         <span style={opcionTituloStyle}>Evento de dos formatos</span>
-        <span style={opcionTextoStyle}>Dos torneos el mismo día con una sola portada. Ej.: Ryder y Padre-Hijo.</span>
+        <span style={opcionTextoStyle}>Dos torneos el mismo día, con un panel para prepararlos y una sola portada. Ej.: Ryder y Padre e Hijo.</span>
       </button>
     )
   }
@@ -129,11 +130,12 @@ export function PantallaDelProblema({ problema, reintentar, draftId }: { problem
           )}
           {problema.tipo === 'ya_armado' && (
             <>
-              <Link href={rutaDeLaPortadaParaRevisar(problema.portadaSlug)} className={buttonClassName({ variant: 'commit', fullWidth: true })}>
-                Ver la portada
+              {/* Ya armado, lo que sigue es prepararlo: el panel del evento tiene los dos torneos (Juanjo 9-dic). */}
+              <Link href={rutaPanelDelEvento(problema.portadaSlug)} className={buttonClassName({ variant: 'commit', fullWidth: true })}>
+                Ir al panel del evento
               </Link>
-              <Link href={rutaPanelDelTorneo(problema.segundoSlug, 'preparar')} className={buttonClassName({ variant: 'nav', fullWidth: true })}>
-                Ir al segundo torneo
+              <Link href={rutaDeLaPortadaParaRevisar(problema.portadaSlug)} className={buttonClassName({ variant: 'nav', fullWidth: true })}>
+                Ver la portada
               </Link>
             </>
           )}
@@ -162,18 +164,18 @@ const opcionStyle: React.CSSProperties = {
   gap: 4,
   width: '100%',
   minHeight: 44,
-  padding: '12px 14px',
-  borderRadius: 10,
-  border: '1px solid var(--border)',
-  background: 'var(--bg-surface)',
+  padding: '14px 16px',
+  borderRadius: 12,
+  border: '1px solid var(--brand-on-bg)',
+  background: 'transparent',
   color: 'var(--text-primary)',
   textAlign: 'left',
   cursor: 'pointer',
 }
 
-const opcionTituloStyle: React.CSSProperties = { fontWeight: 600, fontSize: 15 }
+const opcionTituloStyle: React.CSSProperties = { fontWeight: 600, fontSize: 16, color: 'var(--brand-on-bg)' }
 
-const opcionTextoStyle: React.CSSProperties = { fontSize: 13, color: 'var(--text-secondary)' }
+const opcionTextoStyle: React.CSSProperties = { fontSize: 14, lineHeight: 1.4, color: 'var(--text-secondary)' }
 
 const formStyle: React.CSSProperties = {
   display: 'flex',

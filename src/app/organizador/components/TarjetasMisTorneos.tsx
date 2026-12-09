@@ -1,4 +1,4 @@
-// Tarjetas de «Mis Torneos»: torneo suelto, evento de dos formatos (sus torneos juntos + la portada), borrador y
+// Tarjetas de «Mis Torneos»: torneo suelto, evento de dos formatos (una tarjeta al panel del evento), borrador y
 // estado vacío. Vista pura: la página trae los datos y agrupa con `agruparEnEventos`.
 
 import Link from 'next/link'
@@ -6,7 +6,7 @@ import { Trophy, Plus, Calendar, Users, Flag, ChevronRight } from 'lucide-react'
 import { FORMATS } from '@/golf/formats'
 import { badgeDelTorneo } from '@/golf/tournament-status'
 import { nombreEnElEvento } from '@/golf/torneo/dos-formatos'
-import { rutaDeLaPortadaParaRevisar, rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
+import { rutaPanelDelEvento, rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
 import type { EventoDeLaLista } from '@/golf/torneo/eventos-en-lista'
 import type { TorneoDelOrganizador } from '@/lib/data/tournaments/lista-organizador'
 import { formatDate } from '@/lib/format'
@@ -19,9 +19,12 @@ function fechaCorta(iso: string | null): string {
 
 const tarjeta = { background: 'var(--bg-surface)', borderColor: 'var(--border)' }
 
-/** Nombre, estado y datos de un torneo: lo mismo suelto que dentro de su evento. */
-function ResumenDelTorneo({ t, nombre }: { t: TorneoDelOrganizador; nombre: string }) {
-  const { label, bg, fg } = badgeDelTorneo(t, new Date(), 'organizer')
+/**
+ * Nombre, estado y datos de un torneo: lo mismo suelto que dentro de su evento. Dentro de un evento inscribe el comité
+ * (`inscribeElComite`): el chip dice «Armando lista», igual que el panel del evento y el del torneo.
+ */
+function ResumenDelTorneo({ t, nombre, inscribeElComite = false }: { t: TorneoDelOrganizador; nombre: string; inscribeElComite?: boolean }) {
+  const { label, bg, fg } = badgeDelTorneo(t, new Date(), 'organizer', 'lista', { inscribeElComite })
   const formatName = FORMATS[t.format]?.name ?? t.format
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-2.5">
@@ -60,45 +63,38 @@ export function TournamentCard({ tournament: t }: { tournament: TorneoDelOrganiz
 }
 
 /**
- * Un evento de dos formatos: su nombre, cada torneo al panel (en el orden de la portada) y la portada, que es el link
- * que se comparte. Sin CTA dorado: el de la vista es «Crear torneo» (DESIGN.md §5).
+ * Un evento de dos formatos: UNA tarjeta que lleva a su panel (Juanjo 9-dic), con el nombre y el resumen de cada torneo
+ * en el orden de la portada. La portada y cada torneo se abren desde el panel del evento. Sin CTA dorado: el de la vista
+ * es «Crear torneo» (DESIGN.md §5).
  */
 export function EventoCard({ evento, torneos }: { evento: EventoDeLaLista; torneos: readonly TorneoDelOrganizador[] }) {
   return (
-    <section
-      className="rounded-2xl border"
+    <Link
+      href={rutaPanelDelEvento(evento.slug)}
+      className="block rounded-2xl border"
       style={tarjeta}
-      aria-label={`Evento ${evento.nombre}`}
+      aria-label={`Evento ${evento.nombre}: abrir el panel del evento`}
       data-testid="mis-torneos-evento"
     >
-      <div className="px-4 pt-4 pb-1">
-        <p className="text-[13px] font-semibold" style={{ color: 'var(--text-2)' }}>
-          Evento · {torneos.length === 1 ? '1 torneo' : `${torneos.length} torneos`}
-        </p>
-        <h2 className="mt-0.5 text-lg font-semibold leading-snug" style={{ color: 'var(--text)', overflowWrap: 'anywhere' }}>
-          {evento.nombre}
-        </h2>
+      <div className="flex items-start gap-2 px-4 pt-4 pb-1">
+        <div className="min-w-0 flex-1">
+          <p className="text-[13px] font-semibold" style={{ color: 'var(--text-2)' }}>
+            Evento · {torneos.length === 1 ? '1 torneo' : `${torneos.length} torneos`}
+          </p>
+          <h2 className="mt-0.5 text-lg font-semibold leading-snug" style={{ color: 'var(--text)', overflowWrap: 'anywhere' }}>
+            {evento.nombre}
+          </h2>
+        </div>
+        <ChevronRight size={20} aria-hidden="true" style={{ color: 'var(--text-2)', flexShrink: 0, marginTop: 14 }} />
       </div>
       <ul>
-        {torneos.map((t) => (
-          <li key={t.id} className="border-b" style={{ borderColor: 'var(--border)' }}>
-            <Link href={rutaPanelDelTorneo(t.slug)} className="flex min-h-[44px] items-center gap-2 px-4 py-3.5">
-              <ResumenDelTorneo t={t} nombre={nombreEnElEvento(t.name, evento.nombre)} />
-              <ChevronRight size={18} aria-hidden="true" style={{ color: 'var(--text-2)', flexShrink: 0 }} />
-            </Link>
+        {torneos.map((t, i) => (
+          <li key={t.id} className={`px-4 py-3.5${i > 0 ? ' border-t' : ''}`} style={{ borderColor: 'var(--border)' }}>
+            <ResumenDelTorneo t={t} nombre={nombreEnElEvento(t.name, evento.nombre)} inscribeElComite />
           </li>
         ))}
       </ul>
-      <div className="p-3">
-        <Link
-          href={rutaDeLaPortadaParaRevisar(evento.slug)}
-          className="flex min-h-[44px] items-center justify-center rounded-xl border text-base font-semibold"
-          style={{ borderColor: 'var(--border-md)', color: 'var(--text)' }}
-        >
-          Ver portada del evento
-        </Link>
-      </div>
-    </section>
+    </Link>
   )
 }
 

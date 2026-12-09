@@ -6,6 +6,8 @@ import type { Category, Player, Tournament } from './types'
 import { loginUrl } from '@/lib/auth/login-url'
 import { fetchInscritosYCategorias, fetchTorneoDelPanel } from '@/lib/data/tournaments/panel-jugadores'
 import { getViewerTournamentAccess } from '@/lib/data/tournaments/viewer-access'
+import { fetchSlugDelEventoDelTorneo } from '@/lib/data/torneos-dos-formatos'
+import { captureError } from '@/lib/error-tracking'
 
 export default async function JugadoresPage(
   props: {
@@ -26,13 +28,22 @@ export default async function JugadoresPage(
   const access = await getViewerTournamentAccess(tournament, user.id)
   if (!access.can('tournament.view')) redirect('/dashboard')
 
-  const { players, categories } = await fetchInscritosYCategorias<Player, Category>(supabase, tournament.id)
+  // El evento en que está (si está en uno) se lee acá: el «volver» nace apuntando a su panel, sin esperar al cliente.
+  // Si la lectura falla, el panel se abre igual y el cliente lo resuelve al cargar el evento (`useTorneoDosFormatos`).
+  const [{ players, categories }, slugDelEvento] = await Promise.all([
+    fetchInscritosYCategorias<Player, Category>(supabase, tournament.id),
+    fetchSlugDelEventoDelTorneo(supabase, tournament.id).catch((error: unknown) => {
+      void captureError(error, { context: 'organizador.panel.slug_del_evento', level: 'warning', meta: { torneoId: tournament.id } })
+      return null
+    }),
+  ])
 
   return (
     <JugadoresPanel
       tournament={tournament}
       initialPlayers={players}
       categories={categories}
+      slugDelEventoInicial={slugDelEvento}
     />
   )
 }
