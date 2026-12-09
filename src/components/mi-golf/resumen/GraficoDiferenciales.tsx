@@ -16,6 +16,14 @@ const DER = 34
 const ARRIBA = 26
 const ABAJO = 24
 
+/**
+ * La etiqueta de la línea del índice va bajo la línea; si ahí choca con las fechas del eje X,
+ * va encima.
+ */
+function etiquetaReferencia(yLinea: number): number {
+  return yLinea + 17 > H - ABAJO - 2 ? yLinea - 7 : yLinea + 17
+}
+
 /** Marcas del eje Y: múltiplos del paso; con más de tres, una sí y una no (siempre los extremos). */
 export function marcasDelEje(min: number, max: number): number[] {
   const todas: number[] = []
@@ -67,13 +75,16 @@ function Grafico({ g }: { g: Extract<GraficoVM, { estado: 'ok' }> }) {
       ))}
       <path d={`${linea} L${ultimo.x},${H - ABAJO} L${xy[0].x},${H - ABAJO} Z`} fill="var(--brand-on-bg)" fillOpacity={0.1} />
       {referencia != null && (
-        <g>
-          <line x1={IZQ} x2={W - DER} y1={y(referencia)} y2={y(referencia)} stroke="var(--text)" strokeDasharray="3 4" strokeOpacity={0.55} />
-          <text x={IZQ} y={y(referencia) + 17} fill="var(--text-2)" {...texto}>Índice Golfers+ {formatearIndice(referencia)}</text>
-        </g>
+        <line x1={IZQ} x2={W - DER} y1={y(referencia)} y2={y(referencia)} stroke="var(--text)" strokeDasharray="3 4" strokeOpacity={0.55} />
       )}
       <path d={linea} fill="none" stroke="var(--brand-on-bg)" strokeWidth={2.25} strokeLinecap="round" />
       {xy.slice(0, -1).map((p, i) => <circle key={puntos[i].id} cx={p.x} cy={p.y} r={2.75} fill="var(--brand-on-bg)" />)}
+      {/* Encima de la curva, con halo del fondo: se lee aunque la línea pase por debajo. */}
+      {referencia != null && (
+        <text x={IZQ} y={etiquetaReferencia(y(referencia))} fill="var(--text-2)" stroke="var(--bg)" strokeWidth={4} paintOrder="stroke" {...texto}>
+          Índice Golfers+ {formatearIndice(referencia)}
+        </text>
+      )}
       <circle cx={ultimo.x} cy={ultimo.y} r={5} fill="var(--brand-on-bg)" stroke="var(--bg)" strokeWidth={2.5} />
       <text
         x={ultimo.x - 10} y={etiquetaY} textAnchor="end" fill="var(--text)" stroke="var(--bg)" strokeWidth={4} paintOrder="stroke"

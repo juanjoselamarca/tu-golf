@@ -47,7 +47,7 @@ export function TarjetasOficiales({ panel, abrirTodas }: { panel: PanelFedegolfV
   }
   const reconectar = vinculo.estado === 'requiere_reconexion'
   const subtitulo =
-    reconectar ? 'Cambiaste tu clave de FedeGolf: reconecta tu cuenta para seguir trayendo tus tarjetas.'
+    reconectar ? 'FedeGolf ya no acepta tu clave guardada: reconecta tu cuenta para seguir trayendo tus tarjetas.'
       : vinculo.estado === 'sin_indice_vigente' ? 'FedeGolf no informa un índice vigente para ti.'
         : actualizado
   const filas = tarjetas.estado === 'ok' ? tarjetas.filas : []
