@@ -1,5 +1,5 @@
 import type { MatchResult } from '@/golf/formats/match-play'
-import { marcadorDelMatch, type LadoDeCopa } from '@/golf/formats/copa-match-play'
+import { MATCH_IGUALADO, marcadorDelMatch, type LadoDeCopa } from '@/golf/formats/copa-match-play'
 import { apellidosDelMatch } from '@/app/torneo/[slug]/en-vivo/formats/copa-texto'
 
 /** Un jugador del match en el anotador, en el orden de la tarjeta (a = primero, como el motor). */
@@ -45,11 +45,11 @@ export function estadoDelMatchEnElScorer(
   if (ganoElHoyoDado) {
     // El marcador es del líder: si no es quien ganó el hoyo, se nombra (por apellido, como el que ganó el hoyo).
     const quien = lider && lider !== ganoElHoyoDado ? `${apellidos[lider]} ` : ''
-    const resto = terminado ? (lider ? `${quien}ganó ${marcador}` : 'empate') : lider ? `${quien}${marcador}` : 'AS'
+    const resto = terminado ? (lider ? `${quien}ganó ${marcador}` : 'empate') : lider ? `${quien}${marcador}` : MATCH_IGUALADO
     return { texto: `${apellidos[ganoElHoyoDado]} gana el hoyo · ${resto}`, lado }
   }
   if (terminado) return { texto: lider ? `${nombre(lider)} ganó ${marcador}` : 'Empate', lado }
-  return { texto: lider ? `${nombre(lider)} ${marcador}` : 'AS', lado }
+  return { texto: lider ? `${nombre(lider)} ${marcador}` : MATCH_IGUALADO, lado }
 }
 
 /**

@@ -93,7 +93,7 @@ describe('copa-texto', () => {
     expect(etiquetaDelMatch(match({ estado: 'sin_terminar', marcador: '2 UP', jugados: 1 })))
       .toBe('Ana contra Beto. Sin terminar tras 1 de 2 hoyos, Ana 2 UP')
     expect(etiquetaDelMatch(match({ estado: 'sin_terminar', marcador: 'AS', lider: null, jugados: 1 })))
-      .toBe('Ana contra Beto. Sin terminar tras 1 de 2 hoyos, iguales')
+      .toBe('Ana contra Beto. Sin terminar tras 1 de 2 hoyos, AS')
     expect(etiquetaDelMatch(match({ estado: 'sin_empezar', marcador: '', lider: null, jugados: 0 }))).toBe('Ana contra Beto. Por salir')
   })
 
