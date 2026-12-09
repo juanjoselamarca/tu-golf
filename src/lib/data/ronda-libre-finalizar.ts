@@ -32,6 +32,7 @@ import {
 import { teeDelJugador } from '@/golf/ronda-libre/tee-del-jugador'
 import { fichaDeLaTarjeta } from '@/lib/data/ficha-de-la-tarjeta'
 import type { HoyoDelMatch } from '@/golf/ronda-libre/match-de-la-ronda'
+import { courseHcpConLaFicha } from '@/golf/ronda-libre/ficha-del-jugador'
 import {
   equiposConGolpesEnPantalla, tarjetaPropiaParaElHistorial, type EquipoParaElHistorial, type RondaParaElHistorial,
 } from '@/golf/ronda-libre/tarjeta-propia-por-guardar'
@@ -234,7 +235,7 @@ async function guardarTarjeta(supabase: SupabaseClient, input: GuardarTarjetaInp
   const parMap = propia?.parMap ?? input.parMap
   const contexto = await contextoDeTarjeta(supabase, {
     ronda, jugadorId: jugador.id, scores: input.scores, scoresPorJugador: input.scoresPorJugador,
-    hoyos: input.hoyos, parMap, hoyosDelJugador: propia?.hoyos, correcciones: input.correcciones,
+    hoyos: input.hoyos, parMap, fichaDelJugador: propia ? { hoyos: propia.hoyos, ratings: propia.ratings } : undefined, correcciones: input.correcciones,
   })
   const tarjeta = armarTarjetaHistorica({ scores: contexto.scores, hoyos: input.hoyos, roundHoles, parMap })
   if (tarjeta.holesPlayed === 0) return { status: 'sin_hoyos', tarjeta }
@@ -474,8 +475,11 @@ export async function contextoDeTarjeta(
     scoresPorJugador: Record<string, ScoresDeTarjeta | null | undefined>
     hoyos: readonly number[]
     parMap: Record<number, number>
-    /** Par y SI de la ficha del jugador si no es la de la ronda (#1055): sus estimados; el match sigue con los de la ronda. */
-    hoyosDelJugador?: readonly HoyoDelMatch[]
+    /**
+     * La ficha del jugador si no es la de la ronda (#1055): par, SI y ratings de SUS estimados WHS (su CH completo sale
+     * de ahí). El match y el rival siguen con la ficha de la ronda.
+     */
+    fichaDelJugador?: { hoyos: readonly HoyoDelMatch[]; ratings: RatingsDelTee }
     correcciones?: Readonly<Record<number, number>>
   },
 ): Promise<ContextoDeTarjeta> {
@@ -488,12 +492,19 @@ export async function contextoDeTarjeta(
   }
 
   const { holeDataMap, finalParTotal } = await cargarHoyosDelScorer(supabase, ronda)
-  const { courseHcpMap, courseHcpCompletoMap, sinIndice } = await courseHandicapsDeRonda(supabase, ronda, finalParTotal, leerIndicesDelCliente(supabase))
+  const { courseHcpMap, courseHcpCompletoMap, indexByJugador, sinIndice } = await courseHandicapsDeRonda(supabase, ronda, finalParTotal, leerIndicesDelCliente(supabase))
+  // Con ficha propia, el CH completo del DUEÑO (solo sus estimados) sale de su ficha; el del rival y el de juego del
+  // match no se tocan. Si su rating no es creíble contra ese par, se queda el de la ronda.
+  const propia = input.fichaDelJugador
+  const chPropio = propia && !sinIndice.has(jugadorId)
+    ? courseHcpConLaFicha(indexByJugador[jugadorId] ?? 0, propia.ratings, propia.hoyos, ronda.holes)
+    : null
   const tarjeta = tarjetaParaHistorial({
     ronda, jugadorId, scores: input.scores, scoresPorJugador, hoyos, parMap,
     hoyosConSi: Object.values(holeDataMap).map(h => ({ numero: h.numero, par: h.par, stroke_index: h.stroke_index })),
-    handicapDeJuegoPorJugador: courseHcpMap, courseHcpPorJugador: courseHcpCompletoMap,
-    sinIndice, correcciones: input.correcciones, hoyosDelJugador: input.hoyosDelJugador,
+    handicapDeJuegoPorJugador: courseHcpMap,
+    courseHcpPorJugador: chPropio != null ? { ...courseHcpCompletoMap, [jugadorId]: chPropio } : courseHcpCompletoMap,
+    sinIndice, correcciones: input.correcciones, hoyosDelJugador: propia?.hoyos,
   })
   return { ...tarjeta, teamName }
 }

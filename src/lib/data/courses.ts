@@ -190,11 +190,13 @@ export async function fichaDelJugador(
   // Dos filas con el mismo nombre en una ficha: no se sabe cuál es, no se elige.
   if (delNombre.length !== 1) return null
   const t = delNombre[0]
-  if (t.rating == null || t.slope == null) return null
+  // Rating y slope publicados de verdad: un 0 o un valor no numérico no es un rating (tampoco se cae a los de la cancha).
+  const rating = Number(t.rating), slope = Number(t.slope)
+  if (t.rating == null || t.slope == null || !Number.isFinite(rating) || !Number.isFinite(slope) || rating <= 0 || slope <= 0) return null
   return {
     ficha,
     tee: {
-      nombre: t.nombre as string, rating: Number(t.rating), slope: Number(t.slope),
+      nombre: t.nombre as string, rating, slope,
       front_course_rating: t.front_course_rating ?? null, front_slope_rating: t.front_slope_rating ?? null,
       back_course_rating: t.back_course_rating ?? null, back_slope_rating: t.back_slope_rating ?? null,
     },

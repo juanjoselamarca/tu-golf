@@ -11,15 +11,18 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
-import { conTimeout } from '@/lib/red/con-timeout'
+import { conPlazoCancelable } from '@/lib/red/con-timeout'
+import { clienteConSenal } from '@/lib/red/cliente-con-senal'
 import { normalizeGender } from '@/golf/courses/gender-variant'
 import type { HoyoDelMatch } from '@/golf/ronda-libre/match-de-la-ronda'
 import type { RatingsDelTee } from '@/golf/ronda-libre/tarjeta-historica'
 import {
-  hoyosDeLaFichaParaLaRonda, nombreDeCanchaDeLaFicha, parMapDe, ratingsDelTeeVerificado,
+  nombreDeCanchaDeLaFicha, parMapDe, ratingsDelTeeVerificado,
 } from '@/golf/ronda-libre/ficha-del-jugador'
 import { fichaDelJugador } from '@/lib/data/courses'
 import { resolverHoyosDeLaRonda } from '@/lib/data/course-holes'
+import { catalogoPorHoyo } from '@/lib/data/ajuste-whs-fila'
+import type { HoyoDeCatalogo } from '@/golf/courses/vueltas'
 import { leerGeneroDelPerfil } from '@/lib/data/perfil'
 
 /**
@@ -57,7 +60,8 @@ export interface EntradaFichaDeLaTarjeta {
 export async function fichaDeLaTarjeta(supabase: SupabaseClient, entrada: EntradaFichaDeLaTarjeta): Promise<FichaDeLaTarjeta | null> {
   if (!entrada.ronda.course_id) return null
   try {
-    return await conTimeout(resolver(supabase, entrada), PLAZO_FICHA_DEL_JUGADOR_MS)
+    // Plazo CANCELABLE: al vencer se abortan las lecturas en curso (no siguen ocupando la conexión del guardado).
+    return await conPlazoCancelable(senal => resolver(clienteConSenal(supabase, senal), entrada), PLAZO_FICHA_DEL_JUGADOR_MS)
   } catch (e) {
     void captureError(e, { context: 'historial.ficha-del-jugador', level: 'warning', meta: { rondaId: entrada.ronda.id } })
     return null
@@ -80,4 +84,21 @@ async function resolver(supabase: SupabaseClient, { ronda, userId, tee, hoyos }:
     hoyos: hoyosDeLaFicha,
     parMap: parMapDe(hoyosDeLaFicha),
   }
+}
+
+/**
+ * Par y SI de cada hoyo de la ronda en la ficha del jugador, por la fuente única `catalogoPorHoyo` (la misma del tope
+ * WHS de la fila). null si el catálogo es ambiguo o le falta el par o el SI de ALGÚN hoyo: entonces no se cambia de
+ * ficha, porque la tarjeta quedaría con par o SI de dos cartas mezcladas.
+ */
+export function hoyosDeLaFichaParaLaRonda(catalogo: HoyoDeCatalogo[], hoyos: readonly number[]): HoyoDelMatch[] | null {
+  const c = catalogoPorHoyo(catalogo, hoyos)
+  if (!c) return null
+  const out: HoyoDelMatch[] = []
+  for (const numero of hoyos) {
+    const par = c.pares[numero], si = c.si[numero]
+    if (par == null || si == null) return null
+    out.push({ numero, par, stroke_index: si })
+  }
+  return out
 }

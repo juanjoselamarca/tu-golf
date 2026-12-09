@@ -8,11 +8,12 @@
  * `src/lib/data/ficha-de-la-tarjeta.ts`.
  */
 
-import { ratingsPublicadosDe9, type TeeRatings } from '@/golf/core/course-handicap'
+import { courseHandicapDeLaCancha, ratingsPublicadosDe9, type TeeRatings } from '@/golf/core/course-handicap'
 import { mitadJugada } from '@/golf/core/hoyos-jugados'
 import { courseGenderMarker } from '@/golf/courses/course-name'
 import type { HoyoDelMatch } from '@/golf/ronda-libre/match-de-la-ronda'
 import type { RatingsDelTee } from '@/golf/ronda-libre/tarjeta-historica'
+import { ratingsDe9DelDiferencial } from '@/lib/indice-golfers'
 
 /** CR y slope del tee verificado de la ficha (18 hoyos, y los publicados del nueve que se jugó en una ronda de 9). */
 export function ratingsDelTeeVerificado(
@@ -21,24 +22,6 @@ export function ratingsDelTeeVerificado(
 ): RatingsDelTee {
   const mitad = mitadJugada(hoyos)
   return { cr: tee.rating, slope: tee.slope, nineHole: mitad ? ratingsPublicadosDe9(tee, mitad) : null }
-}
-
-/**
- * Par y SI de cada hoyo de la ronda en la ficha del jugador, o null si la ficha no los tiene TODOS (un hoyo sin par
- * o sin SI): entonces no se cambia de ficha, porque la tarjeta quedaría con par o SI de dos cartas mezcladas.
- */
-export function hoyosDeLaFichaParaLaRonda(
-  catalogo: ReadonlyArray<{ numero: number; par: number | null; stroke_index: number | null }>,
-  hoyos: readonly number[],
-): HoyoDelMatch[] | null {
-  const porNumero = new Map(catalogo.map((h) => [h.numero, h]))
-  const out: HoyoDelMatch[] = []
-  for (const numero of hoyos) {
-    const h = porNumero.get(numero)
-    if (!h || typeof h.par !== 'number' || h.par <= 0 || typeof h.stroke_index !== 'number' || h.stroke_index <= 0) return null
-    out.push({ numero, par: h.par, stroke_index: h.stroke_index })
-  }
-  return out
 }
 
 /** Par por hoyo (el `parMap` del scorer) desde los hoyos de la ficha. */
@@ -52,4 +35,26 @@ export function parMapDe(hoyos: readonly HoyoDelMatch[]): Record<number, number>
  */
 export function nombreDeCanchaDeLaFicha(nombreDeLaRonda: string, nombreDeLaFicha: string): string {
   return courseGenderMarker(nombreDeLaRonda) ? nombreDeLaFicha : nombreDeLaRonda
+}
+
+/**
+ * Course handicap COMPLETO (100 %) del dueño de la tarjeta con SU ficha: los ratings de su tee verificado y el par de
+ * los hoyos de la ronda en esa ficha (en 9 hoyos, los CR/slope de 9 del diferencial). Es el CH de sus estimados WHS
+ * (match play); el match y el rival siguen con el de la ronda. null si el rating no es creíble contra ese par: entonces
+ * se queda el CH de la ronda.
+ */
+export function courseHcpConLaFicha(
+  indice: number,
+  ratings: RatingsDelTee,
+  hoyos: readonly HoyoDelMatch[],
+  roundHoles: number,
+): number | null {
+  const { cr, slope } = ratings
+  if (hoyos.length === 0 || cr == null || slope == null) return null
+  const par = hoyos.reduce((s, h) => s + h.par, 0)
+  if (roundHoles <= 9) {
+    const r9 = ratingsDe9DelDiferencial(cr, slope, ratings.nineHole)
+    return courseHandicapDeLaCancha(indice, { slope: r9.slope9h, courseRating: r9.cr9h, par, is9Hole: true }, roundHoles)
+  }
+  return courseHandicapDeLaCancha(indice, { slope, courseRating: cr, par }, roundHoles)
 }

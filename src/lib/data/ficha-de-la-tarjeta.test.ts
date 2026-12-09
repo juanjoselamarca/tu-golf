@@ -9,7 +9,7 @@ vi.mock('@/lib/data/perfil', () => ({ leerGeneroDelPerfil }))
 vi.mock('@/lib/data/courses', () => ({ fichaDelJugador }))
 vi.mock('@/lib/data/course-holes', () => ({ resolverHoyosDeLaRonda }))
 
-import { fichaDeLaTarjeta, PLAZO_FICHA_DEL_JUGADOR_MS } from './ficha-de-la-tarjeta'
+import { fichaDeLaTarjeta, hoyosDeLaFichaParaLaRonda, PLAZO_FICHA_DEL_JUGADOR_MS } from './ficha-de-la-tarjeta'
 
 const V = { id: 'c-v', nombre: 'C.G. Las Brisas De Santo Domingo - Sur - Norte (VARONES)', par_total: 72, fuente: 'fedegolf', fedegolf_club_id: 7 }
 const TEE = { nombre: 'rojo', rating: 70.1, slope: 124, front_course_rating: null, front_slope_rating: null, back_course_rating: null, back_slope_rating: null }
@@ -27,8 +27,8 @@ beforeEach(() => {
 describe('fichaDeLaTarjeta (#1055)', () => {
   it('con la ficha del género del jugador: su id, sus ratings, su par y su SI', async () => {
     const r = await fichaDeLaTarjeta({} as never, entrada)
-    expect(fichaDelJugador).toHaveBeenCalledWith({}, 'c-d', 'M', 'rojo')
-    expect(resolverHoyosDeLaRonda).toHaveBeenCalledWith({}, 'c-v', null, { lanzarSiFalla: true })
+    expect(fichaDelJugador).toHaveBeenCalledWith(expect.anything(), 'c-d', 'M', 'rojo')
+    expect(resolverHoyosDeLaRonda).toHaveBeenCalledWith(expect.anything(), 'c-v', null, { lanzarSiFalla: true })
     expect(r).toMatchObject({ courseId: 'c-v', courseName: 'Sur - Norte', ratings: { cr: 70.1, slope: 124, nineHole: null } })
     expect(r?.parMap[2]).toBe(5)
     expect(r?.hoyos).toHaveLength(18)
@@ -41,7 +41,7 @@ describe('fichaDeLaTarjeta (#1055)', () => {
   })
 
   it('si la ficha del jugador no tiene par y SI de todos los hoyos, se queda la de la ronda', async () => {
-    resolverHoyosDeLaRonda.mockResolvedValue({ hoyos: CATALOGO.slice(0, 9), loopsResueltos: 0 })
+    resolverHoyosDeLaRonda.mockResolvedValue({ hoyos: CATALOGO.map(h => (h.numero === 14 ? { ...h, stroke_index: null } : h)), loopsResueltos: 0 })
     expect(await fichaDeLaTarjeta({} as never, entrada)).toBeNull()
   })
 
@@ -54,10 +54,15 @@ describe('fichaDeLaTarjeta (#1055)', () => {
   it('P2-1: una lectura colgada no frena el guardado: al vencer el plazo, null y se reporta', async () => {
     vi.useFakeTimers()
     try {
-      leerGeneroDelPerfil.mockReturnValue(new Promise(() => {}))
-      const pendiente = fichaDeLaTarjeta({} as never, entrada)
+      // La lectura colgada recibe el cliente con la señal: al vencer el plazo, su consulta se ABORTA (no sigue viva).
+      let senal: AbortSignal | undefined
+      const colgada = { abortSignal: (s: AbortSignal) => { senal = s; return new Promise(() => {}) } }
+      const cliente = { from: () => ({ select: () => colgada }), rpc: () => null }
+      leerGeneroDelPerfil.mockImplementation((sb: typeof cliente) => sb.from().select())
+      const pendiente = fichaDeLaTarjeta(cliente as never, entrada)
       await vi.advanceTimersByTimeAsync(PLAZO_FICHA_DEL_JUGADOR_MS + 1)
       expect(await pendiente).toBeNull()
+      expect(senal?.aborted).toBe(true)
       expect(captureError).toHaveBeenCalledWith(expect.objectContaining({ name: 'TiempoAgotadoError' }), expect.objectContaining({ context: 'historial.ficha-del-jugador' }))
     } finally {
       vi.useRealTimers()
@@ -67,5 +72,20 @@ describe('fichaDeLaTarjeta (#1055)', () => {
   it('sin cancha en la ronda no lee nada', async () => {
     expect(await fichaDeLaTarjeta({} as never, { ...entrada, ronda: { ...entrada.ronda, course_id: null } })).toBeNull()
     expect(leerGeneroDelPerfil).not.toHaveBeenCalled()
+  })
+})
+
+describe('hoyosDeLaFichaParaLaRonda (#1055, sobre catalogoPorHoyo)', () => {
+  const catalogo = [
+    { numero: 1, par: 4, stroke_index: 7 }, { numero: 2, par: 5, stroke_index: 1 }, { numero: 3, par: 3, stroke_index: 9 },
+  ]
+  it('par y SI de cada hoyo de la ronda en la ficha', () => {
+    expect(hoyosDeLaFichaParaLaRonda(catalogo, [2, 3])).toEqual([{ numero: 2, par: 5, stroke_index: 1 }, { numero: 3, par: 3, stroke_index: 9 }])
+  })
+  it('si falta un hoyo, su par o su SI, o el catálogo es ambiguo: null (nunca dos cartas mezcladas)', () => {
+    expect(hoyosDeLaFichaParaLaRonda(catalogo, [3, 4])).toBeNull()
+    expect(hoyosDeLaFichaParaLaRonda([{ numero: 1, par: 4, stroke_index: null }], [1])).toBeNull()
+    expect(hoyosDeLaFichaParaLaRonda([{ numero: 1, par: null, stroke_index: 3 }], [1])).toBeNull()
+    expect(hoyosDeLaFichaParaLaRonda([...catalogo, { numero: 1, par: 4, stroke_index: 2 }], [1])).toBeNull()
   })
 })

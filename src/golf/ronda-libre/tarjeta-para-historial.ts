@@ -6,7 +6,11 @@
  * (concedidos, ganados sin terminar, no jugados tras decidirse el match). La usan
  * el guardado (`contextoDeTarjeta`, que carga hoyos y course handicaps de la base)
  * y "Resumen de tu ronda" (vista previa con los mismos datos que ya tiene la
- * pantalla), así lo que el jugador ve antes de guardar es lo que se guarda.
+ * pantalla). Excepción (#1055): si el jugador juega una ficha de otro género que
+ * la de la ronda, el guardado usa el par, el SI y el course handicap de SU ficha
+ * en los estimados (`hoyosDelJugador`, `courseHcpPorJugador`) y la vista previa
+ * todavía no (usa los de la ronda): sus estimados pueden diferir en un golpe.
+ * Seguimiento pendiente en el PR #1062 (toca la UI del scorer, después del LB Open).
  */
 
 import { ajustarTarjetaParaHistorial, type HoyoEstimado } from '@/golf/core/ajuste-whs'

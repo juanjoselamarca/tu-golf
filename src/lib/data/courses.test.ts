@@ -127,6 +127,10 @@ describe('fichaDelJugador — cada uno con la ficha de su género (#1055)', () =
   it('P1-1: si el tee de la hermana no publica rating o slope, se queda la de la ronda (no cae a los de la cancha)', async () => {
     expect(await fichaDelJugador(conTees({ ...TEES, 'c-v': [rojo(null, 124)] }) as never, 'c-d', 'M', 'rojo')).toBeNull()
     expect(await fichaDelJugador(conTees({ ...TEES, 'c-v': [rojo(70.1, null)] }) as never, 'c-d', 'M', 'rojo')).toBeNull()
+    // P2-c: un 0 o un valor no numérico tampoco es un rating publicado.
+    expect(await fichaDelJugador(conTees({ ...TEES, 'c-v': [rojo(0, 124)] }) as never, 'c-d', 'M', 'rojo')).toBeNull()
+    expect(await fichaDelJugador(conTees({ ...TEES, 'c-v': [rojo(70.1, 0)] }) as never, 'c-d', 'M', 'rojo')).toBeNull()
+    expect(await fichaDelJugador(conTees({ ...TEES, 'c-v': [rojo(Number.NaN, 124)] }) as never, 'c-d', 'M', 'rojo')).toBeNull()
   })
 
   it('dos filas con el mismo nombre en la hermana: no se elige ninguna', async () => {
