@@ -14,8 +14,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { rondasDelCoach } from '@/lib/data/historical-rounds-filters'
 import type { TaigerContext } from './prompts'
-import { parPerHoleArray, parPlayedFromRound } from '@/golf/core/compare'
-import { inferHoles } from '@/golf/core/holes'
+import { parPlayedFromRound } from '@/golf/core/compare'
+import { inferHoles, parPerHoleArray } from '@/golf/core/holes'
 
 // PlayerContext es un alias de TaigerContext (definido en prompts.ts) para
 // que buildContextString pueda consumir directo el output de buildPlayerContext.
@@ -254,10 +254,12 @@ export async function buildPlayerContext(
     // (priorizando par_per_hole de la ronda; sino el lookup de course_holes).
     let coursePartsForLLM: Record<number, number> | null = null
     if (idx < 10) {
-      const arr = parPerHoleArray(roundParPerHole, scoresArr.length || expectedHoles)
+      // Pares validados (9 o 18, sin huecos); un JSON incompleto cae al lookup de la cancha.
+      const arr = parPerHoleArray(roundParPerHole)
       if (arr) {
         coursePartsForLLM = {}
-        for (let i = 0; i < arr.length; i++) coursePartsForLLM[i + 1] = arr[i]
+        const hoyos = Math.min(arr.length, scoresArr.length || expectedHoles)
+        for (let i = 0; i < hoyos; i++) coursePartsForLLM[i + 1] = arr[i]
       } else if (coursePars) {
         coursePartsForLLM = coursePars
       }

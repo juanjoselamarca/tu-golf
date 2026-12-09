@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
   vsPar,
-  parPerHoleArray,
   parPlayedFromRound,
   type RoundForCompare,
 } from '../golf/core/compare'
@@ -44,37 +43,6 @@ describe('vsPar', () => {
 
   it('defaults to 18 holes when holes_played is null', () => {
     expect(vsPar({ total_gross: 80, holes_played: null })).toBe(8)
-  })
-})
-
-describe('parPerHoleArray', () => {
-  it('convierte JSONB { "1": 4, "2": 5, ... } a array posicional', () => {
-    const input = { '1': 4, '2': 5, '3': 3, '4': 4 }
-    expect(parPerHoleArray(input, 4)).toEqual([4, 5, 3, 4])
-  })
-
-  it('REGRESIÓN: par_per_hole real evita falso birdie en par 5 jugado en 5', () => {
-    // Bug audit: parser/pantallas asumian par 4 → par 5 jugado en 5 = "bogey".
-    // Con par_per_hole real, el resultado es correcto (par neutro).
-    // El conteo por resultado vive en golf/stats/rondas-normalizadas (contarHoyoAHoyo).
-    expect(parPerHoleArray({ '1': 5 }, 1)).toEqual([5])
-  })
-
-  it('devuelve undefined si par_per_hole es null/undefined/vacio', () => {
-    expect(parPerHoleArray(null, 18)).toBeUndefined()
-    expect(parPerHoleArray(undefined, 18)).toBeUndefined()
-    expect(parPerHoleArray({}, 18)).toBeUndefined()
-  })
-
-  it('rellena con par 4 si faltan hoyos puntuales pero hay otros validos', () => {
-    // par_per_hole con gaps: hoyo 1 ok, hoyo 2 falta, hoyo 3 ok
-    const result = parPerHoleArray({ '1': 3, '3': 5 }, 3)
-    expect(result).toEqual([3, 4, 5]) // hoyo 2 -> fallback puntual
-  })
-
-  it('respeta length aunque par_per_hole tenga mas hoyos', () => {
-    const input = { '1': 4, '2': 4, '3': 4, '4': 4, '5': 4, '6': 4, '7': 4, '8': 4, '9': 4 }
-    expect(parPerHoleArray(input, 5)).toEqual([4, 4, 4, 4, 4])
   })
 })
 
