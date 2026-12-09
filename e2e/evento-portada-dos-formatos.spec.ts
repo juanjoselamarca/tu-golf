@@ -17,8 +17,10 @@ import {
  *  3. Quien anota una sola tarjeta cae directo en ella al abrir el link (cero toques); con `?portada=1` ve la portada.
  *  4. El espectador sin cuenta, con los torneos en juego: «Ver en vivo» de los dos y «Soy anotador» (login que vuelve
  *     a la portada), nunca «Anotar» ni «Panel».
- *  5. Con la copa cerrada, una tarjeta que quedó «en curso» no secuestra el link: la portada muestra la copa como
- *     resultado (sin «Anotar Match 1») y el Padre-Hijo sigue en vivo.
+ *  5. Copa cerrada con una tarjeta que quedó «en curso»: no secuestra el link; la portada muestra la copa como resultado
+ *     (sin «Anotar Match 1») y el Padre-Hijo sigue en vivo. El estado se fuerza a propósito (status `closed` directo):
+ *     el cierre normal (`closeTournament`) finaliza las tarjetas antes, pero una tarjeta reabierta o un cierre a medias
+ *     lo producen, y es el caso que `tarjetasAnotablesDelEvento` filtra.
  * El anotador es el usuario de prueba (organizador de los dos). Todo se borra en afterAll (el evento cae en cascada).
  */
 
@@ -35,20 +37,30 @@ const PH = 'E2E Padre-Hijo portada'
 const portada = (page: Page) => page.getByRole('navigation', { name: 'Torneos del evento' })
 const seccion = (page: Page, nombre: string) => portada(page).getByRole('region', { name: nombre })
 
-/** Las tarjetas que no anota el usuario de prueba quedan sin anotador (modo admin apagado): así se elige qué anota. */
+/**
+ * Elige qué tarjetas anota el usuario de prueba: las demás quedan sin anotador, en la tarjeta (modo admin apagado, lo
+ * que lee `anotaLaRonda`) y en su grupo (`anotador_user_id`), para que el estado sea coherente si la regla mirara ahí.
+ */
 async function anotaSolo(todas: TarjetaDelGrupo[], codigos: string[]) {
   const admin = adminClient()
   for (const t of todas) {
     const anota = codigos.includes(t.codigo)
     await sinError(`anotador de ${t.grupo}`, admin.from('rondas_libres')
       .update({ admin_mode: anota, admin_user_id: anota ? testUserId : null }).eq('id', t.rondaId).select('id'))
+    const grupos = await sinError(`anotador del grupo ${t.grupo}`, admin.from('tournament_groups')
+      .update({ anotador_user_id: anota ? testUserId : null }).eq('ronda_libre_id', t.rondaId).select('id')) as unknown[]
+    expect(grupos, `la tarjeta de ${t.grupo} cuelga de un grupo`).toHaveLength(1)
   }
 }
 
 async function comoAnonimo<T>(browser: Browser, baseURL: string | undefined, fn: (page: Page) => Promise<T>): Promise<T> {
   const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] }, baseURL, viewport: { width: 390, height: 844 } })
   try {
-    return await fn(await ctx.newPage())
+    const anon = await ctx.newPage()
+    const errores = erroresDePagina(anon)
+    const r = await fn(anon)
+    expect(errores, 'sin errores de JavaScript en la portada del espectador').toEqual([])
+    return r
   } finally {
     await ctx.close()
   }
