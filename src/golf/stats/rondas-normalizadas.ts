@@ -21,6 +21,7 @@ import { buildCourseParMap } from '@/golf/courses/course-par-map'
 import { parsPorPosicion } from '@/golf/coach/hole-pars'
 import { isMatchPlayFormat, isSharedBallFormat } from '@/golf/formats'
 import { isImpossibleScore } from '@/golf/core/index-window'
+import { esParDeHoyo } from '@/golf/core/holes'
 import { contarResultadosDeTarjeta, conteoVacio, type ConteoDeTarjeta } from './conteo-de-tarjeta'
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
@@ -189,7 +190,7 @@ export function normalizarRondas(
     // Array.from y no slice: el mapa del catálogo es DISPERSO (indexado por `numero`) y
     // every/reduce se saltan los huecos; una cancha sin el hoyo 7 sumaba par 68.
     const pares18 = Array.from({ length: 18 }, (_, i) => catalogo?.[i])
-    const parCatalogo = bucket === 18 && pares18.every(p => typeof p === 'number' && p >= 3 && p <= 6)
+    const parCatalogo = bucket === 18 && pares18.every(esParDeHoyo)
       ? (pares18 as number[]).reduce((a, b) => a + b, 0)
       : null
     const totalPar = bucket == null ? null : parCatalogo ?? (bucket === 18 ? 72 : 36)

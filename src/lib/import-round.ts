@@ -5,6 +5,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { esTarjetaAMedias, MIN_HOYOS_JUGADOS_SCORE_9 } from '@/golf/core/ajuste-whs'
+import { tieneGolpes } from '@/golf/core/hoyos-jugados'
 import { metadataConAjusteWHS } from '@/lib/data/ajuste-whs-fila'
 import { COLS_PERFIL_IMPORT, resolverTarjetaImportada } from '@/lib/data/import-tarjeta'
 
@@ -215,7 +216,7 @@ export function tarjetaDelFormularioManual(
 ): { scores: number[]; hoyos: number[] } | null {
   const jugadas = casillas
     .map((s, i) => ({ s, hoyo: i + 1 }))
-    .filter((c): c is { s: number; hoyo: number } => typeof c.s === 'number' && c.s >= 1)
+    .filter((c): c is { s: number; hoyo: number } => tieneGolpes(c.s))
   if (jugadas.length < MIN_HOYOS_JUGADOS_SCORE_9 || esTarjetaAMedias(jugadas.length)) return null
   return { scores: jugadas.map(c => c.s), hoyos: jugadas.map(c => c.hoyo) }
 }
@@ -249,7 +250,7 @@ export function tarjetaDelImport(
   const jugados = Object.entries(scoresPorHoyo)
     .map(([k, s]) => ({ hoyo: Number(k), s }))
     .filter((c): c is { hoyo: number; s: number } =>
-      Number.isInteger(c.hoyo) && c.hoyo >= 1 && typeof c.s === 'number' && Number.isFinite(c.s) && c.s >= 1)
+      Number.isInteger(c.hoyo) && c.hoyo >= 1 && tieneGolpes(c.s))
     .sort((a, b) => a.hoyo - b.hoyo)
   const numeros = jugados.map(c => c.hoyo)
   const esDesdeElUno = numeros.every((h, i) => h === i + 1)

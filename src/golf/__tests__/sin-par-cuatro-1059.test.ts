@@ -11,6 +11,8 @@ import { parsPorPosicion } from '@/golf/coach/hole-pars'
 import { paresParaElCoach, resumenHoyoAHoyo } from '@/golf/coach/context'
 import { buildContextString, type TaigerContext } from '@/golf/coach/prompts'
 import { tarjetaDelImport } from '@/lib/import-round'
+import { ImportRoundSchema } from '@/lib/import/esquema-confirmar'
+import { completarParConCatalogo, posicionesSinPar } from '@/lib/data/import-tarjeta'
 import { tarjetaDelHistorial } from '@/app/perfil/historial/lib/helpers'
 
 // Los Leones (par 71): ida 4,4,3,5,4,4,3,4,5 · vuelta 4,3,4,4,5,3,4,4,4 (distribución distinta a propósito).
@@ -122,10 +124,39 @@ describe('#1059 import', () => {
     expect(paresValidosDelImport([4, 4])).toBeNull()
   })
 
-  it('el confirm usa la fuente única (transform por hoyo), no un rango propio', () => {
-    const src = fs.readFileSync(path.resolve(process.cwd(), 'src/app/api/import/confirm/route.ts'), 'utf-8')
-    expect(src).toMatch(/par_per_hole: z\.record\(z\.string\(\), z\.unknown\(\)\)\.optional\(\)\.nullable\(\)\.transform\(paresValidosDelImport\)/)
-    expect(src).not.toMatch(/min\(2\)\.max\(6\)/)
+  it('el esquema del confirm deja pasar la ronda con par ausente, null, vacío o inválido (safeParse real)', () => {
+    const ronda = {
+      tempId: 't1', played_at: '2026-12-01', course_name: 'C.G. Los Leones', total_gross: 45, holes_played: 9,
+      scores: Object.fromEntries(IDA.map((_, i) => [String(i + 1), 5])),
+      import_confidence: 0.9,
+      validation: { valid: true, holesPlayed: 9, issues: [] },
+    }
+    const casos: Array<[string, unknown, Record<string, number> | null | undefined]> = [
+      ['ausente', undefined, undefined],
+      ['null', null, null],
+      ['{}', {}, null],
+      ['{"5":7}', { '5': 7 }, null],
+    ]
+    for (const [nombre, par, esperado] of casos) {
+      const r = ImportRoundSchema.safeParse(par === undefined ? ronda : { ...ronda, par_per_hole: par })
+      expect(r.success, nombre).toBe(true)
+      if (r.success) expect(r.data.par_per_hole ?? undefined, nombre).toEqual(esperado ?? undefined)
+    }
+    // Un par inválido entre válidos se pierde sólo en ese hoyo.
+    const mixto = ImportRoundSchema.safeParse({ ...ronda, par_per_hole: { '1': 4, '2': 2, '3': 3 } })
+    expect(mixto.success && mixto.data.par_per_hole).toEqual({ '1': 4, '3': 3 })
+  })
+
+  it('al guardar, la tarjeta manda y el catálogo rellena sólo las posiciones sin par', () => {
+    const catalogo = Object.fromEntries(IDA.map((p, i) => [String(i + 1), p]))
+    const propio = { '1': 5, '2': 4, '4': 5 } // el 3 se descartó (par mal leído)
+    const completo = completarParConCatalogo(propio, catalogo, 9)
+    expect(completo).toEqual({ ...catalogo, '1': 5, '2': 4, '4': 5 })
+    expect(parPerHoleArray(completo)).toHaveLength(9)
+    expect(posicionesSinPar(propio, 9)).toBe(6)
+    expect(posicionesSinPar(completo, 9)).toBe(0)
+    expect(completarParConCatalogo(null, null, 9)).toBeNull()
+    expect(completarParConCatalogo(propio, null, 9)).toEqual(propio)
   })
 
   it('back 9 con par parcial por número (no la cubre ni es posicional): queda null (lo resuelve el catálogo)', () => {

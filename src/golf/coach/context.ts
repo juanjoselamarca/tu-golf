@@ -280,7 +280,7 @@ export async function buildPlayerContext(
     )
 
     // Pares por posición para el LLM (`paresParaElCoach`); `hoyos` le da al prompt el número real.
-    const coursePartsForLLM = paresParaElCoach(scoresArr, roundParPerHole, coursePars, hoyosReales)
+    const coursePartsForLLM = idx < 10 ? paresParaElCoach(scoresArr, roundParPerHole, coursePars, hoyosReales) : null
     const numerosReales = numerosDeLasPosiciones(scoresArr.length, hoyosReales)
 
     return {
