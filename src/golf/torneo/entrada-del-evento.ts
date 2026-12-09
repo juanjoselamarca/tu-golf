@@ -96,6 +96,11 @@ export function rutaEnVivoDelTorneo(slug: string): string {
   return `/torneo/${encodeURIComponent(slug)}/en-vivo`
 }
 
+/** La ficha del torneo: antes del juego, inscribirse y ver las salidas. */
+export function rutaDeLaFichaDelTorneo(slug: string): string {
+  return `/torneo/${encodeURIComponent(slug)}`
+}
+
 /** El parámetro de la URL del panel del organizador que guarda la pestaña (`?paso=preparar`, …). */
 export const PARAMETRO_PESTANA_DEL_PANEL = 'paso'
 
@@ -138,7 +143,7 @@ export function entradaDelTorneo(
   return {
     estado,
     iniciado: publico && torneoAceptaScores(torneo.status),
-    ficha: publico && !enJuego && !terminado ? `/torneo/${torneo.slug}` : null,
+    ficha: publico && !enJuego && !terminado ? rutaDeLaFichaDelTorneo(torneo.slug) : null,
     anotar,
     verEnVivo: enJuego ? { href: rutaEnVivoDelTorneo(torneo.slug), etiqueta: ETIQUETA_VER_EN_VIVO } : null,
     resultado: terminado ? { href: rutaEnVivoDelTorneo(torneo.slug), etiqueta: ETIQUETA_VER_RESULTADO } : null,
