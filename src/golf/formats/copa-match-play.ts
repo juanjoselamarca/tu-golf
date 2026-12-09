@@ -192,9 +192,12 @@ export function calcularCopaMatchPlay(matches: readonly MatchDeCopa[]): Marcador
   return { oficial, proyectado, cerrados, porCerrar, enJuego, sinEmpezar, sinTerminar, puntosEnJuego, puntosParaGanar, decidida, virtual }
 }
 
+/** Un match igualado: «AS» (all square). Jerga de golf: nunca se traduce («Iguales»), en ninguna pantalla. */
+export const MATCH_IGUALADO = 'AS'
+
 /** Marcador corto del match y quién lidera (sin perspectiva: A = primer jugador de la tarjeta). */
 export function marcadorDelMatch(r: MatchResult | null): { marcador: string; lider: 'a' | 'b' | null } {
   if (!r || (!r.isFinished && r.holesPlayed === 0)) return { marcador: '', lider: null }
-  if (r.isFinished) return r.winner == null ? { marcador: 'AS', lider: null } : { marcador: r.display, lider: r.winner }
+  if (r.isFinished) return r.winner == null ? { marcador: MATCH_IGUALADO, lider: null } : { marcador: r.display, lider: r.winner }
   return { marcador: displayDesdeJugador(Math.abs(r.state), 'a'), lider: r.state > 0 ? 'a' : r.state < 0 ? 'b' : null }
 }

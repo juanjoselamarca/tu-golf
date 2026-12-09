@@ -60,33 +60,45 @@ export interface EnVivoDeLaPortada {
   respondio: boolean
 }
 
-/** `final`: el torneo ya terminó: se lee hasta tener una respuesta definitiva y ahí para el polling. */
+/** `final`: el torneo ya terminó: se lee hasta tener el armado terminado y ahí para el polling. La tarjeta se remonta
+ *  por torneo (`key`), así que el slug no cambia en vida del hook. */
 export function useEnVivoDeLaPortada(slug: string, { final = false }: { final?: boolean } = {}): EnVivoDeLaPortada {
-  const [inicial] = useState(() => ({ slug, guardado: guardadoUsable(slug, final, Date.now()) }))
-  // El dato va con su slug: si la misma tarjeta pasa a otro torneo sin remontarse, no muestra el del anterior.
-  const [estado, setEstado] = useState<{ slug: string; data: TorneoEnVivo | null }>({ slug, data: inicial.guardado?.data ?? null })
+  const [inicial] = useState(() => guardadoUsable(slug, final, Date.now()))
+  const [data, setData] = useState<TorneoEnVivo | null>(inicial?.data ?? null)
   const [respondio, setRespondio] = useState(false)
-  // Solo una respuesta definitiva corta el polling de un torneo terminado: rendirse ante fallos pasajeros (que sí suelta
-  // el hueco) no puede dejar fijo un dato que no es el final.
+  // Para el polling de un torneo terminado solo el armado YA terminado (o que el torneo no exista): no el prop, porque
+  // el CDN puede servir hasta ~40 s un armado de antes del cierre (revisión Fable 09-dic), ni un `error` (portal
+  // cautivo del wifi del club), que solo suelta el hueco.
   const [definitivo, setDefinitivo] = useState(false)
   const pasajerosSeguidos = useRef(0)
   // Nunca hacia atrás: el CDN puede servir un armado anterior al que ya se muestra (como el en vivo y la tabla del scorer).
-  const armadoEnPantalla = useRef<number | null>(inicial.guardado?.data?.armadoEn ?? null)
+  const armadoEnPantalla = useRef<number | null>(inicial?.data?.armadoEn ?? null)
+  // Cuándo llegó lo que está en pantalla: con el teléfono en el bolsillo y sin señal al volver, pasado el plazo se
+  // suelta en vez de seguir mostrando bajo «EN VIVO» un marcador de hace media hora.
+  const recibidoEn = useRef<number | null>(inicial?.recibidoEn ?? null)
   useLivePoll(async () => {
     const res = await loadTorneoEnVivo(slug)
+    const ahora = Date.now()
+    const armadoFinal = res.status === 'ok' && res.data?.tournament?.live === false
     if (res.status === 'ok') {
       if (!esArmadoMasViejo(armadoEnPantalla.current, res.data?.armadoEn)) {
         armadoEnPantalla.current = armadoMostrado(armadoEnPantalla.current, res.data?.armadoEn)
-        setEstado({ slug, data: res.data })
-        ultimoConocido.set(slug, { data: res.data, recibidoEn: Date.now(), final })
+        recibidoEn.current = ahora
+        setData(res.data)
+        ultimoConocido.set(slug, { data: res.data, recibidoEn: ahora, final: final && armadoFinal })
       }
-    } else if (RESPUESTA_DEFINITIVA.has(res.status) && !ultimoConocido.has(slug)) {
-      ultimoConocido.set(slug, { data: null, recibidoEn: Date.now(), final })
+    } else {
+      if (RESPUESTA_DEFINITIVA.has(res.status) && !ultimoConocido.has(slug)) {
+        ultimoConocido.set(slug, { data: null, recibidoEn: ahora, final: false })
+      }
+      if (recibidoEn.current != null && ahora - recibidoEn.current > VIGENCIA_DE_LO_GUARDADO_MS) {
+        recibidoEn.current = null
+        setData(null)
+      }
     }
     pasajerosSeguidos.current = res.status === 'transient' ? pasajerosSeguidos.current + 1 : 0
-    if (RESPUESTA_DEFINITIVA.has(res.status)) setDefinitivo(true)
+    if (armadoFinal || res.status === 'not_found') setDefinitivo(true)
     if (RESPUESTA_DEFINITIVA.has(res.status) || pasajerosSeguidos.current >= FALLOS_PASAJEROS_HASTA_SOLTAR) setRespondio(true)
   }, { intervalMs: INTERVALO_TORNEO_S * 1000, enabled: !(final && definitivo) })
-  const conGuardado = inicial.slug === slug && inicial.guardado !== null
-  return { data: estado.slug === slug ? estado.data : null, respondio: respondio || conGuardado }
+  return { data, respondio: respondio || inicial !== null }
 }

@@ -10,7 +10,7 @@ vi.mock('@/lib/data/tournaments/en-vivo-api', () => ({ loadTorneoEnVivo: async (
 
 import { FALLOS_PASAJEROS_HASTA_SOLTAR, VIGENCIA_DE_LO_GUARDADO_MS, olvidarLoUltimoDelEnVivo, useEnVivoDeLaPortada } from './useEnVivoDeLaPortada'
 
-const armado = (marcador: number, armadoEn: number) => ({ marcador, armadoEn })
+const armado = (marcador: number, armadoEn: number, live = true) => ({ marcador, armadoEn, tournament: { live } })
 const ciclo = (r: unknown) => act(async () => { poll.respuestas.push(r); await poll.fn?.() })
 afterEach(() => { olvidarLoUltimoDelEnVivo(); vi.useRealTimers() })
 
@@ -25,17 +25,17 @@ describe('useEnVivoDeLaPortada', () => {
     for (let i = 0; i < FALLOS_PASAJEROS_HASTA_SOLTAR; i++) await ciclo({ status: 'transient' })
     expect(final.result.current.respondio).toBe(true)
     expect(poll.enabled).toBe(true)
-    await ciclo({ status: 'ok', data: armado(5, 200) })
-    expect(final.result.current.data).toEqual(armado(5, 200))
+    await ciclo({ status: 'ok', data: armado(5, 200, false) })
+    expect(final.result.current.data).toEqual(armado(5, 200, false))
     expect(poll.enabled).toBe(false)
   })
 
   it('lo leído ya terminado sí se pinta al volver a la portada del torneo terminado', async () => {
     const a = renderHook(() => useEnVivoDeLaPortada('ryder', { final: true }))
-    await ciclo({ status: 'ok', data: armado(5, 200) })
+    await ciclo({ status: 'ok', data: armado(5, 200, false) })
     a.unmount()
     const b = renderHook(() => useEnVivoDeLaPortada('ryder', { final: true }))
-    expect(b.result.current).toEqual({ data: armado(5, 200), respondio: true })
+    expect(b.result.current).toEqual({ data: armado(5, 200, false), respondio: true })
   })
 
   it('nunca hacia atrás: un armado más viejo que el mostrado (CDN) se descarta, también frente a lo guardado', async () => {
@@ -61,11 +61,34 @@ describe('useEnVivoDeLaPortada', () => {
     expect(b.result.current).toEqual({ data: null, respondio: false })
   })
 
-  it('lo guardado es por torneo: otro slug parte sin dato', async () => {
+  it('torneo terminado: un armado del CDN aún en juego (de antes del cierre) no apaga el polling ni queda como final', async () => {
+    const a = renderHook(() => useEnVivoDeLaPortada('ryder', { final: true }))
+    await ciclo({ status: 'ok', data: armado(4, 100, true) })
+    expect(poll.enabled).toBe(true)
+    a.unmount()
+    const b = renderHook(() => useEnVivoDeLaPortada('ryder', { final: true }))
+    expect(b.result.current.data).toBeNull()
+    await ciclo({ status: 'ok', data: armado(5, 200, false) })
+    expect(poll.enabled).toBe(false)
+  })
+
+  it('torneo terminado: un `error` (portal cautivo) suelta el hueco pero sigue consultando; `not_found` corta', async () => {
+    const a = renderHook(() => useEnVivoDeLaPortada('ryder', { final: true }))
+    await ciclo({ status: 'error' })
+    expect(a.result.current.respondio).toBe(true)
+    expect(poll.enabled).toBe(true)
+    await ciclo({ status: 'not_found' })
+    expect(poll.enabled).toBe(false)
+  })
+
+  it('con la portada abierta, pasado el plazo sin dato nuevo (sin señal al desbloquear) se suelta el marcador viejo', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
     const a = renderHook(() => useEnVivoDeLaPortada('ryder'))
     await ciclo({ status: 'ok', data: armado(3, 100) })
-    a.unmount()
-    const b = renderHook(() => useEnVivoDeLaPortada('padre-hijo'))
-    expect(b.result.current.data).toBeNull()
+    await ciclo({ status: 'transient' })
+    expect(a.result.current.data).toEqual(armado(3, 100))
+    vi.setSystemTime(Date.now() + VIGENCIA_DE_LO_GUARDADO_MS + 1)
+    await ciclo({ status: 'transient' })
+    expect(a.result.current.data).toBeNull()
   })
 })

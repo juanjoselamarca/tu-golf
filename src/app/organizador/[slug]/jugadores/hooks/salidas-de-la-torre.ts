@@ -9,7 +9,7 @@
 import { mismaSalida } from '@/golf/torneo/salidas'
 import { estadoDeLaSalida, estadoDeLaTarjeta, sinAlerta, tarjetaTerminada, type EstadoDeLaSalida } from '@/golf/torneo/estado-de-la-salida'
 import { isMatchPlayFormat } from '@/golf/formats'
-import { matchDeCopaTerminado, type LadoDeCopa } from '@/golf/formats/copa-match-play'
+import { MATCH_IGUALADO, matchDeCopaTerminado, type LadoDeCopa } from '@/golf/formats/copa-match-play'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import { apellidosDelMatch } from '@/app/torneo/[slug]/en-vivo/formats/copa-texto'
 import { formatVsPar } from '@/app/torneo/[slug]/en-vivo/formats/golf-format'
@@ -51,7 +51,7 @@ export function textoDelMatchEnLaTorre(m: MatchEnVivo, lados: CopaEnVivo['lados'
     return porEquipo && lados && lado ? lados[lado].nombre : apellidos[x]
   }
   if (m.lider) return `${nombre(m.lider)} ${m.marcador}`
-  return matchDeCopaTerminado(m.estado) ? 'Empate' : 'AS'
+  return matchDeCopaTerminado(m.estado) ? 'Empate' : MATCH_IGUALADO
 }
 
 /** «Lamarca −2» (el neto o bruto que muestra el leaderboard); sin hoyos jugados, solo el nombre. */
