@@ -148,8 +148,14 @@ const LINEA_DEL_MARCADOR_PX = 20
  * copa virtual (el titular ya dice quién gana) ni junto a la línea de puntos (sería la tercera).
  */
 const ALTO_LEYENDA_DEL_MARCADOR_PX = LINEA_DEL_MARCADOR_PX * 2 + GAP_DEL_MARCADOR_PX
-/** Alto completo del marcador (tiras + leyenda): la portada lo reserva mientras el marcador carga (sin salto). */
-export const ALTO_DEL_MARCADOR_DE_LA_COPA_PX = ALTO_TIRA_DE_LA_COPA_PX + GAP_DEL_MARCADOR_PX + ALTO_LEYENDA_DEL_MARCADOR_PX
+/**
+ * Rótulo de las tiras: lo grande son los puntos YA ganados (matches cerrados). Sin él, la familia leía dos marcadores
+ * que no calzan (las tiras y «Si terminara ahora»).
+ */
+export const ROTULO_PUNTOS_GANADOS = 'Puntos ganados'
+/** Alto completo del marcador (rótulo + tiras + leyenda): la portada lo reserva mientras el marcador carga (sin salto). */
+export const ALTO_DEL_MARCADOR_DE_LA_COPA_PX =
+  LINEA_DEL_MARCADOR_PX + GAP_DEL_MARCADOR_PX + ALTO_TIRA_DE_LA_COPA_PX + GAP_DEL_MARCADOR_PX + ALTO_LEYENDA_DEL_MARCADOR_PX
 
 /** Marcador de la copa (tiras de los dos equipos + titular + leyenda): también lo usa la portada del evento. */
 export function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
@@ -162,8 +168,10 @@ export function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
   // «Si terminara ahora» solo mientras se juega: ni decidida ni virtual (el titular ya dice quién gana), y sin la línea
   // de puntos al lado (el tope de la leyenda es de dos líneas).
   const hayProyeccion = marcador.enJuego + marcador.porCerrar > 0 && !marcador.decidida && !marcador.virtual && !caption
+  // role="img": el nombre accesible de la tira se lee (un aria-label en un div sin rol no lo anuncia el lector).
   const tira = (lado: LadoDeCopa) => (
     <div
+      role="img"
       aria-label={`${lados[lado].nombre}: ${puntosDeCopa(marcador.oficial[lado])} puntos`}
       style={{
         flex: 1, minWidth: 0, minHeight: `${ALTO_TIRA_DE_LA_COPA_PX}px`, background: EQUIPO[lado].relleno, color: 'var(--copa-sobre-lado)', borderRadius: '14px', padding: '8px 14px',
@@ -177,6 +185,9 @@ export function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
   )
   return (
     <div role="group" aria-label="Marcador de la copa" style={{ display: 'flex', flexDirection: 'column', gap: `${GAP_DEL_MARCADOR_PX}px` }}>
+      <p data-testid="rotulo-puntos-ganados" style={{ margin: 0, textAlign: 'center', fontSize: '13px', fontWeight: 600, lineHeight: `${LINEA_DEL_MARCADOR_PX}px`, color: 'var(--text-2)' }}>
+        {ROTULO_PUNTOS_GANADOS}
+      </p>
       <div style={{ display: 'flex', gap: '8px' }}>
         {tira('A')}
         {tira('B')}
@@ -185,14 +196,17 @@ export function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
       {titular && <p style={{ margin: 0, textAlign: 'center', fontSize: '15px', fontWeight: 600, lineHeight: `${LINEA_DEL_MARCADOR_PX}px` }}>{titular}</p>}
       {caption && <p className="num" style={{ margin: 0, textAlign: 'center', fontSize: '13px', lineHeight: `${LINEA_DEL_MARCADOR_PX}px`, color: 'var(--text-2)' }}>{caption}</p>}
       {hayProyeccion && (
+        // role="img": el aria-label de un párrafo no se anuncia (el lector leía un párrafo vacío).
         <p
+          role="img"
           aria-label={`Si terminara ahora: ${lados.A.nombre} ${puntosDeCopa(marcador.proyectado.A)}, ${lados.B.nombre} ${puntosDeCopa(marcador.proyectado.B)}`}
           // Una línea siempre (alto reservado): a 360 px con nombres largos se corta en «…» y el aria-label lo dice entero.
           data-testid="proyeccion-de-la-copa"
           style={{ margin: 0, display: 'flex', justifyContent: 'center', alignItems: 'baseline', gap: '8px', fontSize: '13px', lineHeight: `${LINEA_DEL_MARCADOR_PX}px`, whiteSpace: 'nowrap', minWidth: 0 }}
         >
-          <span aria-hidden style={{ flexShrink: 0, fontSize: '11px', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-2)' }}>
-            Si terminara ahora
+          {/* 13 px y color secundario de texto (AA): a 11 px en versalitas grises no se leía al sol. */}
+          <span aria-hidden style={{ flexShrink: 0, color: 'var(--text-2)' }}>
+            Si terminara ahora:
           </span>
           {/* Se cortan los nombres, nunca los números: cada equipo es nombre (cede) + puntos (fijo). */}
           <span aria-hidden className="num" style={{ display: 'flex', alignItems: 'baseline', minWidth: 0, fontVariantNumeric: 'tabular-nums', color: 'var(--text-2)' }}>
