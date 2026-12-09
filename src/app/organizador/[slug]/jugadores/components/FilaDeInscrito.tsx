@@ -179,7 +179,7 @@ export function FilaDeInscrito({ p, c }: { p: Player; c: ContextoDeFila }) {
   const idOpciones = useId()
   const nombre = nombreDe(p)
   const whs = esModoHcpWhs(c.hcpCalcMode)
-  const escalaDelHcp = aclaracionDelHcpDelJugador(c.torneoHcp.escala, c.hcpCalcMode)
+  const nueveQueJuega = aclaracionDelHcpDelJugador(c.torneoHcp.escala, c.hcpCalcMode)
   const aprobado = inscritoAprobado(p.status)
   const admite = torneoAdmiteCambiosDeInscritos(c.tournamentStatus) && aprobado
   const falta = aprobado && sinIndiceEnNingunaParte(p, c.hcpCalcMode)
@@ -242,8 +242,8 @@ export function FilaDeInscrito({ p, c }: { p: Player; c: ContextoDeFila }) {
           {whs && (
             // El nueve del HCP va bajo su casilla, en cursiva (inbox Juanjo 09-dic): «Front 9» o «Back 9», nada a 18.
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-              <CeldaHcpDelInscrito playerId={p.id} nombre={nombre} inscrito={p.handicap_at_registration} hcp={hcp} aIndice={aIndice} editor={c.editor} falta={falta} escala={escalaDelHcp} />
-              {escalaDelHcp && <span aria-hidden data-testid="escala-del-hcp" style={{ fontSize: 12, fontStyle: 'italic', color: 'var(--text-2)', whiteSpace: 'nowrap' }}>{escalaDelHcp}</span>}
+              <CeldaHcpDelInscrito playerId={p.id} nombre={nombre} inscrito={p.handicap_at_registration} hcp={hcp} aIndice={aIndice} editor={c.editor} falta={falta} escala={nueveQueJuega} />
+              {nueveQueJuega && <span aria-hidden data-testid="escala-del-hcp" style={{ fontSize: 12, fontStyle: 'italic', color: 'var(--text-2)', whiteSpace: 'nowrap' }}>{nueveQueJuega}</span>}
             </div>
           )}
         </div>
