@@ -150,24 +150,25 @@ test.describe('Dashboard — /dashboard', () => {
     test.fixme(!loaded, 'Vercel Security Checkpoint bloqueó el headless browser')
 
     const tab = (nombre: string) => page.getByRole('tab', { name: nombre, exact: true })
-    const panelVisible = page.locator('[role="tabpanel"]:not([hidden])')
+    // Por id: dentro de Torneos hay otro tabpanel (sus propias pestañas).
+    const panel = (p: string) => page.locator(`#mg-panel-${p}`)
     await expect(tab('Resumen')).toBeVisible({ timeout: 15_000 })
     await expect(tab('Rondas')).toBeVisible()
     await expect(tab('Torneos')).toBeVisible()
     // Sin ?tab= abre en Resumen.
     await expect(tab('Resumen')).toHaveAttribute('aria-selected', 'true')
-    await expect(panelVisible.getByRole('region', { name: 'Tus índices' })).toBeVisible({ timeout: 15_000 })
+    await expect(panel('resumen').getByRole('region', { name: 'Tus índices' })).toBeVisible({ timeout: 15_000 })
 
     // dispatchEvent: un skeleton puede interceptar el click normal mientras carga.
     await tab('Rondas').dispatchEvent('click')
     await expect(tab('Rondas')).toHaveAttribute('aria-selected', 'true')
-    await expect(panelVisible.getByRole('heading', { name: 'Tus rondas' })).toBeVisible({ timeout: 10_000 })
+    await expect(panel('rondas').getByRole('heading', { name: 'Tus rondas' })).toBeVisible({ timeout: 10_000 })
     expect(page.url()).toContain('tab=rondas')
 
     await tab('Torneos').dispatchEvent('click')
     await expect(tab('Torneos')).toHaveAttribute('aria-selected', 'true')
     expect(page.url()).toContain('tab=torneos')
-    await expect(panelVisible).toContainText(/Hola,|torneo|Organizar|EN VIVO/i, { timeout: 10_000 })
+    await expect(panel('torneos')).toContainText(/Hola,|torneo|Organizar|EN VIVO/i, { timeout: 10_000 })
 
     // «Mi Golf» en la barra (href /dashboard, Navbar) vuelve al Resumen: Next tiene que haber visto el
     // ?tab=torneos (replaceState con estado null); si no, cree que ya está en /dashboard y la pestaña queda pegada.
@@ -187,7 +188,7 @@ test.describe('Dashboard — /dashboard', () => {
     const loaded = await gotoDashboardReady(page)
     test.fixme(!loaded, 'Vercel Security Checkpoint bloqueó el headless browser')
 
-    const hero = page.locator('[role="tabpanel"]:not([hidden])').getByRole('region', { name: 'Tus índices' })
+    const hero = page.locator('#mg-panel-resumen').getByRole('region', { name: 'Tus índices' })
     await expect(hero).toBeVisible({ timeout: 15_000 })
     const texto = await hero.innerText()
     // Golfers+ siempre; FedeGolf solo con vínculo (decisión de Juanjo, 9-dic-2026).
@@ -200,7 +201,7 @@ test.describe('Dashboard — /dashboard', () => {
     const loaded = await gotoDashboardReady(page)
     test.fixme(!loaded, 'Vercel Security Checkpoint bloqueó el headless browser')
 
-    const hero = page.locator('[role="tabpanel"]:not([hidden])').getByRole('region', { name: 'Tus índices' })
+    const hero = page.locator('#mg-panel-resumen').getByRole('region', { name: 'Tus índices' })
     await expect(hero).toBeVisible({ timeout: 15_000 })
     const texto = await hero.innerText()
     // innerText puede venir en mayúsculas por CSS.
