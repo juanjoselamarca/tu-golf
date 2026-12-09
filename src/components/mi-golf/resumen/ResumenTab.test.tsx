@@ -29,7 +29,7 @@ describe('ResumenTab', () => {
     expect(screen.getByText('+17')).toBeTruthy()
     expect(screen.getAllByText('14.2')).toHaveLength(2) // pie de la tarjeta y último punto del gráfico
     // Sin nada en juego no hay franja.
-    expect(screen.queryByRole('link', { name: 'Seguir' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Ir' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull()
   })
 
@@ -37,7 +37,7 @@ describe('ResumenTab', () => {
     render(<ResumenTab vm={enJuego} />)
     expect(screen.getByText('Scramble en juego')).toBeTruthy()
     expect(screen.getByText('C.G. Los Leones, 9 hoyos')).toBeTruthy()
-    expect(enlace('Seguir')).toBe('/ronda-libre/ABC123/score-grupo')
+    expect(enlace('Ir')).toBe('/ronda-libre/ABC123/score-grupo')
   })
 
   it('el hoyo a hoyo se abre y se cierra con la tarjeta real', () => {

@@ -1,5 +1,6 @@
-// Franja «en juego · Seguir» arriba del Resumen (y de Rondas): la ronda o el torneo que el
-// jugador tiene en curso (`elegirEnJuego`). Sin nada en juego, no ocupa espacio.
+// Franja «en juego · Ir» arriba del Resumen (y de Rondas): la ronda o el torneo que el jugador tiene en
+// curso (`elegirEnJuego`). «Ir» lleva al scorer a quien anota y a la vista en vivo al resto (`rutaDeEnJuego`).
+// Sin nada en juego, no ocupa espacio.
 import Link from 'next/link'
 import type { EnJuegoVM } from '@/lib/mi-golf/view-models'
 import { rutaDeEnJuego, textosDeEnJuego } from '@/lib/mi-golf/resumen-presentacion'
@@ -23,7 +24,7 @@ export function FranjaEnJuego({ enJuego }: { enJuego: EnJuegoVM }) {
         </b>
         <span style={SECUNDARIO}>{detalle}</span>
       </div>
-      <Link href={rutaDeEnJuego(enJuego)} style={BOTON_PRIMARIO}>Seguir</Link>
+      <Link href={rutaDeEnJuego(enJuego)} style={BOTON_PRIMARIO}>Ir</Link>
     </div>
   )
 }

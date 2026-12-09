@@ -29,6 +29,7 @@ import { COLUMNAS_RONDA_NORMALIZABLE, leerCatalogoDeCanchasOFallar, normalizarFi
 import { leerVinculoFedegolf, type VinculoFedegolf } from './perfil'
 import { fetchTarjetasFedegolf, type TarjetaFedegolf } from './fedegolf-tarjetas'
 import { ownedOrMemberFilter } from './tournaments/access'
+import { fetchTarjetasQueAnoto, type TarjetaQueAnoto } from './tournaments/tarjetas-que-anoto'
 import type { Tournament } from '@/lib/mi-golf/types'
 import type { RawStatsRound, RondaNormalizada } from '@/golf/stats/rondas-normalizadas'
 import type { RondaParaSerie } from '@/golf/stats/serie-diferenciales'
@@ -115,6 +116,11 @@ export interface DatosMiGolf {
   torneosQueJuego: Bloque<TorneoQueJuego[]>
   torneosQueOrganizo: Bloque<Tournament[]>
   rondasEnJuego: Bloque<RondaEnJuegoFila[]>
+  /**
+   * Las tarjetas en curso que el usuario anota (`fetchTarjetasQueAnoto`, la fuente canónica): dicen si «Ir» del
+   * torneo en juego lleva a su scorer o a la vista en vivo.
+   */
+  tarjetasQueAnoto: Bloque<TarjetaQueAnoto[]>
 }
 
 // ─── Lecturas ─────────────────────────────────────────────────────────────────
@@ -332,7 +338,7 @@ export async function cargarMiGolfCon(supabase: SupabaseClient, userId: string):
   filasP.catch(() => {})
   catalogoP.catch(() => {})
 
-  const [perfil, fedegolf, rondas, tarjetasFedegolf, torneosQueJuego, torneosQueOrganizo, rondasEnJuego] = await Promise.all([
+  const [perfil, fedegolf, rondas, tarjetasFedegolf, torneosQueJuego, torneosQueOrganizo, rondasEnJuego, tarjetasQueAnoto] = await Promise.all([
     bloque('perfil', () => perfilP, userId),
     bloque('fedegolf', () => leerVinculoFedegolf(supabase, userId), userId),
     bloque('rondas', () => armarRondas(supabase, userId, filasP, perfilP, catalogoP), userId),
@@ -340,8 +346,9 @@ export async function cargarMiGolfCon(supabase: SupabaseClient, userId: string):
     bloque('torneos-que-juego', () => leerTorneosQueJuego(supabase, userId), userId),
     bloque('torneos-que-organizo', () => leerTorneosQueOrganizo(supabase, userId), userId),
     bloque('rondas-en-juego', () => leerRondasEnJuego(supabase, userId), userId),
+    bloque('tarjetas-que-anoto', () => fetchTarjetasQueAnoto(supabase, userId), userId),
   ])
-  return { perfil, fedegolf, rondas, tarjetasFedegolf, torneosQueJuego, torneosQueOrganizo, rondasEnJuego }
+  return { perfil, fedegolf, rondas, tarjetasFedegolf, torneosQueJuego, torneosQueOrganizo, rondasEnJuego, tarjetasQueAnoto }
 }
 
 /**

@@ -42,6 +42,7 @@ function datos(over: Partial<DatosMiGolf> = {}): DatosMiGolf {
     torneosQueJuego: ok([]),
     torneosQueOrganizo: ok([]),
     rondasEnJuego: ok([]),
+    tarjetasQueAnoto: ok([]),
     ...over,
   }
 }
@@ -312,7 +313,20 @@ describe('franja en juego', () => {
 
   it('sin rondas, el torneo en curso', () => {
     const vm = armarResumenVM(datos({ torneosQueJuego: ok([torneo({ status: 'in_progress', date_start: '2026-12-09' })]) }), AHORA)
-    expect(vm.enJuego).toEqual({ estado: 'ok', tipo: 'torneo', id: 'T1', slug: 'prueba-ryder', nombre: 'PRUEBA Ryder' })
+    expect(vm.enJuego).toEqual({ estado: 'ok', tipo: 'torneo', id: 'T1', slug: 'prueba-ryder', nombre: 'PRUEBA Ryder', tarjetaQueAnoto: null })
+  })
+
+  it('torneo en curso: el anotador lleva el código de SU tarjeta de ese torneo (fetchTarjetasQueAnoto); la de otro torneo no cuenta', () => {
+    const tarjeta = (codigo: string, slug: string | null) => ({
+      rondaId: `r-${codigo}`, codigo, cancha: null, torneo: slug ? { slug, nombre: slug, grupo: 'Match 1' } : null,
+    })
+    const torneos = ok([torneo({ status: 'in_progress', date_start: '2026-12-09' })])
+    const anota = armarResumenVM(datos({ torneosQueJuego: torneos, tarjetasQueAnoto: ok([tarjeta('OTRO', 'padre-hijo'), tarjeta('SUYA', 'prueba-ryder')]) }), AHORA)
+    expect(anota.enJuego).toMatchObject({ tipo: 'torneo', tarjetaQueAnoto: 'SUYA' })
+    const ajena = armarResumenVM(datos({ torneosQueJuego: torneos, tarjetasQueAnoto: ok([tarjeta('OTRO', 'padre-hijo'), tarjeta('LIBRE', null)]) }), AHORA)
+    expect(ajena.enJuego).toMatchObject({ tipo: 'torneo', tarjetaQueAnoto: null })
+    // Sin la lectura de tarjetas no se adivina: va a la vista en vivo (no es error: el torneo sí se sabe).
+    expect(armarResumenVM(datos({ torneosQueJuego: torneos, tarjetasQueAnoto: KO }), AHORA).enJuego).toMatchObject({ estado: 'ok', tipo: 'torneo', tarjetaQueAnoto: null })
   })
 
   it('una ronda en curso abandonada (de hace días) no está en juego', () => {

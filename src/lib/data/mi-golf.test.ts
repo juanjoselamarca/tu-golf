@@ -62,7 +62,9 @@ function base(fallas: Partial<Record<string, true>> = {}): Responder {
   return (c) => {
     const key = c.tabla === 'historical_rounds' ? (tieneEq(c, 'import_source') ? 'tarjetas' : 'rondas')
       : c.tabla === 'rondas_libres' && tieneEq(c, 'ronda_libre_jugadores.user_id') ? 'rondas_donde_juego'
-        : c.tabla
+        // `fetchTarjetasQueAnoto` (la fuente canónica de «Tus tarjetas») pide created_at; la lectura de en juego no.
+        : c.tabla === 'rondas_libres' && c.select.includes('created_at') ? 'tarjetas_que_anoto'
+          : c.tabla
     if (fallas[key]) return { data: null, error: err }
     switch (key) {
       case 'profiles': return { data: { indice_golfers: 10.4, indice_golfers_updated_at: '2026-12-07T10:00:00Z', genero: 'M' }, error: null }
@@ -75,6 +77,8 @@ function base(fallas: Partial<Record<string, true>> = {}): Responder {
       case 'tournaments': return { data: [{ id: 'T2', name: 'Padre-Hijo', slug: 'ph', status: 'open', date_start: '2026-12-10', players: [] }], error: null }
       case 'rondas_donde_juego': return { data: [{ id: 'rl1', codigo: 'ABC', course_name: 'C.G. Los Leones', fecha: '2026-12-09', estado: 'en_curso', admin_mode: false, admin_user_id: null, formato_juego: 'scramble', holes: 9, courses: { fedegolf_club_id: 7 }, ronda_libre_jugadores: [{ user_id: U }] }], error: null }
       case 'rondas_libres': return { data: [{ id: 'rl2', codigo: 'XYZ', course_name: 'C.G. Los Leones', fecha: '2026-12-09', estado: 'en_curso', admin_mode: true, admin_user_id: U, formato_juego: 'stroke_play', holes: 18, courses: null }], error: null }
+      case 'tarjetas_que_anoto': return { data: [{ id: 'rl2', codigo: 'XYZ', course_name: 'C.G. Los Leones', created_at: '2026-12-09T12:00:00Z', formato_juego: 'stroke_play', hoyo_inicio: 1, holes: 18 }], error: null }
+      case 'tournament_groups': return { data: [{ id: 'g1', ronda_libre_id: 'rl2', name: 'Match 1', tee_time: null, sort_order: 1, tournaments: { slug: 'ryder', name: 'Ryder', formato_juego: null, format: null } }], error: null }
       default: return { data: [], error: null }
     }
   }
@@ -108,6 +112,7 @@ describe('cargarMiGolfCon', () => {
     expect(d.torneosQueJuego.ok && d.torneosQueJuego.data.map((t) => t.id)).toEqual(['T1'])
     expect(d.torneosQueOrganizo.ok && d.torneosQueOrganizo.data.map((t) => t.id)).toEqual(['T2'])
     expect(d.rondasEnJuego.ok && d.rondasEnJuego.data.map((r) => [r.id, r.anoto, r.clubIdFedegolf])).toEqual([['rl2', true, null], ['rl1', false, 7]])
+    expect(d.tarjetasQueAnoto.ok && d.tarjetasQueAnoto.data.map((t) => [t.codigo, t.torneo?.slug])).toEqual([['XYZ', 'ryder']])
     expect(captureError).not.toHaveBeenCalled()
   })
 
@@ -122,11 +127,12 @@ describe('cargarMiGolfCon', () => {
     expect(libres.map((c) => c.match.length ? c.match : c.eq.filter(([k]) => k === 'ronda_libre_jugadores.user_id'))).toEqual([
       [['ronda_libre_jugadores.user_id', U]],
       [{ admin_mode: true, admin_user_id: U }],
+      [{ admin_mode: true, admin_user_id: U }], // fetchTarjetasQueAnoto
     ])
     expect(consultas.find((c) => c.tabla === 'tournaments')?.or).toEqual([`organizer_id.eq.${U}`])
     // rondas_libres tiene dos FK a courses (course_id y si_course_id): sin el hint, PostgREST
     // responde "more than one relationship" y el bloque entero cae (probado contra prod 9-dic).
-    for (const c of libres) expect(c.select).toContain('courses!rondas_libres_course_id_fkey(fedegolf_club_id)')
+    for (const c of libres.filter((c) => !c.select.includes('created_at'))) expect(c.select).toContain('courses!rondas_libres_course_id_fkey(fedegolf_club_id)')
   })
 
   it('una sola lectura de profiles y una de rondas propias, sin tope de 50', async () => {
@@ -148,6 +154,8 @@ describe('cargarMiGolfCon', () => {
     ['tournaments', 'torneosQueOrganizo'],
     ['rondas_libres', 'rondasEnJuego'],
     ['rondas_donde_juego', 'rondasEnJuego'],
+    ['tarjetas_que_anoto', 'tarjetasQueAnoto'],
+    ['tournament_groups', 'tarjetasQueAnoto'],
     ['rondas', 'rondas'],
     ['course_holes', 'rondas'],
   ] as const)('si falla %s, solo cae su bloque (%s) y se reporta', async (falla, cae) => {
@@ -194,7 +202,7 @@ describe('cargarMiGolfCon', () => {
     const d = await cargarMiGolfCon(cliente, U)
     expect(d.perfil.ok).toBe(false)
     expect(d.rondas.ok).toBe(false)
-    expect([d.fedegolf, d.tarjetasFedegolf, d.torneosQueJuego, d.torneosQueOrganizo, d.rondasEnJuego].every((b) => b.ok)).toBe(true)
+    expect([d.fedegolf, d.tarjetasFedegolf, d.torneosQueJuego, d.torneosQueOrganizo, d.rondasEnJuego, d.tarjetasQueAnoto].every((b) => b.ok)).toBe(true)
   })
 
   it('sin fila de credenciales = no vinculado (ok), no error', async () => {

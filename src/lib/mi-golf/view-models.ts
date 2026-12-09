@@ -277,10 +277,17 @@ export type EnJuegoVM =
   | { estado: 'error' }
   | { estado: 'nada' }
   | { estado: 'ok'; tipo: 'ronda'; id: string; codigo: string; club: ClubVM; formatoJuego: string | null; holes: number | null; anoto: boolean }
-  | { estado: 'ok'; tipo: 'torneo'; id: string; slug: string; nombre: string }
+  | {
+      estado: 'ok'; tipo: 'torneo'; id: string; slug: string; nombre: string
+      /**
+       * Código de una tarjeta de este torneo que el usuario anota (`fetchTarjetasQueAnoto`); null = no anota ninguna
+       * (o no se pudo leer: entonces va a la vista en vivo, que nunca falla y desde la que también se llega a anotar).
+       */
+      tarjetaQueAnoto: string | null
+    }
 
 /**
- * La franja «en juego · Seguir» (Resumen y Rondas). Lo que sí se leyó se ofrece; si no hay
+ * La franja «en juego · Ir» (Resumen y Rondas). Lo que sí se leyó se ofrece; si no hay
  * nada en juego pero alguna fuente falló, no se sabe: error, no "nada".
  */
 function enJuegoVM(datos: DatosMiGolf, ahora: Date): EnJuegoVM {
@@ -292,7 +299,11 @@ function enJuegoVM(datos: DatosMiGolf, ahora: Date): EnJuegoVM {
   ]
   const elegido = elegirEnJuego(candidatos, ahora)
   if (!elegido) return datos.rondasEnJuego.ok && datos.torneosQueJuego.ok ? { estado: 'nada' } : ERROR
-  if (elegido.tipo === 'torneo') return { estado: 'ok', tipo: 'torneo', id: elegido.id, slug: elegido.slug, nombre: elegido.nombre }
+  if (elegido.tipo === 'torneo') {
+    const tarjetas = datos.tarjetasQueAnoto.ok ? datos.tarjetasQueAnoto.data : []
+    const suya = tarjetas.find((t) => t.torneo?.slug === elegido.slug) ?? null
+    return { estado: 'ok', tipo: 'torneo', id: elegido.id, slug: elegido.slug, nombre: elegido.nombre, tarjetaQueAnoto: suya?.codigo ?? null }
+  }
   const fila = rondas.find((r) => r.id === elegido.id)
   return {
     estado: 'ok', tipo: 'ronda', id: elegido.id, codigo: elegido.codigo, club: clubVM(elegido.courseName, fila?.clubIdFedegolf),

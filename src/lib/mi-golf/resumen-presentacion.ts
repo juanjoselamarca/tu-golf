@@ -8,15 +8,17 @@ import type { Nivel } from '@/golf/stats/categoria'
 import { formatLabel, formatOverUnder } from '@/golf/core/rules'
 import { formatDate } from '@/lib/format'
 import { rutaDeLaTarjeta } from '@/lib/data/tournaments/tarjetas-que-anoto'
+import { rutaEnVivoDelTorneo } from '@/golf/torneo/entrada-del-evento'
 
 type EnJuegoOk = Extract<EnJuegoVM, { estado: 'ok' }>
 
 /**
- * «Seguir» de la franja en juego: quien anota va a su scorer; quien juega sin anotar, a la
- * ronda (la tarjeta la lleva otro); un torneo, a su página.
+ * «Ir» de la franja en juego (decisión de Juanjo 9-dic), según el rol: quien anota va a su scorer; quien no,
+ * a la vista de espectador — la de la ronda (`/ronda-libre/<código>`, la página en vivo de la ronda) o el
+ * en vivo del torneo (`rutaEnVivoDelTorneo`).
  */
 export function rutaDeEnJuego(e: EnJuegoOk): string {
-  if (e.tipo === 'torneo') return `/torneo/${encodeURIComponent(e.slug)}`
+  if (e.tipo === 'torneo') return e.tarjetaQueAnoto ? rutaDeLaTarjeta(e.tarjetaQueAnoto) : rutaEnVivoDelTorneo(e.slug)
   return e.anoto ? rutaDeLaTarjeta(e.codigo) : `/ronda-libre/${encodeURIComponent(e.codigo)}`
 }
 

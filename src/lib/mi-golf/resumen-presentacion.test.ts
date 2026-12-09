@@ -9,16 +9,18 @@ const LEONES = { nombre: 'C.G. Los Leones', recorrido: null, esFederado: true, m
 describe('franja en juego', () => {
   const ronda = { estado: 'ok', tipo: 'ronda', id: 'r1', codigo: 'AB12', club: LEONES, formatoJuego: 'scramble', holes: 9, anoto: true } as const
 
-  it('quien anota va a su scorer; quien solo juega, a la ronda; un torneo, a su página', () => {
+  it('«Ir» según el rol: quien anota va a su scorer; quien no, a la vista de espectador', () => {
     expect(rutaDeEnJuego(ronda)).toBe('/ronda-libre/AB12/score-grupo')
     expect(rutaDeEnJuego({ ...ronda, anoto: false })).toBe('/ronda-libre/AB12')
-    expect(rutaDeEnJuego({ estado: 'ok', tipo: 'torneo', id: 't', slug: 'lb-open', nombre: 'LB Open' })).toBe('/torneo/lb-open')
+    const torneo = { estado: 'ok', tipo: 'torneo', id: 't', slug: 'lb-open', nombre: 'LB Open', tarjetaQueAnoto: null } as const
+    expect(rutaDeEnJuego(torneo)).toBe('/torneo/lb-open/en-vivo')
+    expect(rutaDeEnJuego({ ...torneo, tarjetaQueAnoto: 'QW34' })).toBe('/ronda-libre/QW34/score-grupo')
   })
 
   it('dice el formato, el club oficial y los hoyos', () => {
     expect(textosDeEnJuego(ronda)).toEqual({ titulo: 'Scramble en juego', detalle: 'C.G. Los Leones, 9 hoyos' })
     expect(textosDeEnJuego({ ...ronda, formatoJuego: null, holes: null })).toEqual({ titulo: 'Ronda en juego', detalle: 'C.G. Los Leones' })
-    expect(textosDeEnJuego({ estado: 'ok', tipo: 'torneo', id: 't', slug: 's', nombre: 'LB Open' })).toEqual({ titulo: 'Torneo en juego', detalle: 'LB Open' })
+    expect(textosDeEnJuego({ estado: 'ok', tipo: 'torneo', id: 't', slug: 's', nombre: 'LB Open', tarjetaQueAnoto: null })).toEqual({ titulo: 'Torneo en juego', detalle: 'LB Open' })
   })
 })
 
