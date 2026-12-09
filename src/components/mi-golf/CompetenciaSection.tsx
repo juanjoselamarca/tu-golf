@@ -8,7 +8,7 @@ import {
   buildFinishedRondas,
   injectUltimaRondaDetalle,
   enrichPlaying,
-  findTorneoInminente,
+  proximoTorneo,
   enrichOrganizing,
   buildFinalizados,
 } from '@/lib/mi-golf/dashboard-derive'
@@ -49,7 +49,7 @@ export async function CompetenciaSection({ userId, userName }: { userId: string;
   }
 
   const enriquecidosPlaying = enrichPlaying(data.activeTournaments, now)
-  const torneoInminente = findTorneoInminente(enriquecidosPlaying, now)
+  const torneoInminente = proximoTorneo(enriquecidosPlaying)
   const enriquecidosOrganizing = enrichOrganizing(data.organizedTournaments, now)
   const finalizadosRecientes = buildFinalizados(data.playedTournaments, data.organizedTournaments, now)
 

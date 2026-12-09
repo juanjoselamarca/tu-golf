@@ -39,14 +39,16 @@ export function enrichPlaying(activeTournaments: Tournament[], now: number): Pla
 }
 
 /**
- * Torneo del hero: primero uno EN CURSO (aunque haya empezado ayer: sábado sin cerrar
- * visto el domingo, o el día 2 de un torneo de varios días); si no, el primero por
- * jugar dentro de 7 días. Sin esto el hero decía "Sin torneos ni rondas en curso"
- * mientras la lista decía "Jugando en: En curso".
+ * Próximo torneo (el del hero): primero uno EN CURSO (aunque haya empezado ayer: sábado
+ * sin cerrar visto el domingo, o el día 2 de un torneo de varios días); si no, el más
+ * cercano por jugar dentro de DIAS_INMINENTE días. Ordena por `date_start` (desempate por
+ * id): la lectura no trae ORDER, y con dos torneos la semana elegía uno cualquiera.
  */
-export function findTorneoInminente(enrichedPlaying: PlayingTournament[], _now: number): PlayingTournament | null {
-  return enrichedPlaying.find((t) => t.estado === 'en_curso')
-    ?? enrichedPlaying.find((t) => !!t.date_start && t.diasRestantes >= 0 && t.diasRestantes <= DIAS_INMINENTE)
+export function proximoTorneo(enrichedPlaying: PlayingTournament[]): PlayingTournament | null {
+  const porFecha = [...enrichedPlaying].sort((a, b) =>
+    (a.date_start ?? '9999').localeCompare(b.date_start ?? '9999') || a.id.localeCompare(b.id))
+  return porFecha.find((t) => t.estado === 'en_curso')
+    ?? porFecha.find((t) => !!t.date_start && t.diasRestantes >= 0 && t.diasRestantes <= DIAS_INMINENTE)
     ?? null
 }
 
@@ -64,14 +66,16 @@ export function enrichOrganizing(organizedTournaments: Tournament[], now: number
 }
 
 /**
- * Últimos 2 torneos finalizados (jugados u organizados), del más reciente al más
- * viejo. Finalizado = `estadoDelTorneo`: incluye los que nadie cerró pasada la fecha.
+ * Torneos finalizados (jugados u organizados), del más reciente al más viejo; los
+ * últimos `limite` (2 en la sección de Mi Golf; null = todos, para la pestaña Torneos).
+ * Finalizado = `estadoDelTorneo`: incluye los que nadie cerró pasada la fecha.
  * Un torneo que el usuario juega Y organiza aparece una vez.
  */
 export function buildFinalizados(
   playedTournaments: Tournament[],
   organizedTournaments: Tournament[],
   now: number,
+  limite: number | null = 2,
 ): FinishedTournament[] {
   const ahora = new Date(now)
   const vistos = new Set<string>()
@@ -83,7 +87,7 @@ export function buildFinalizados(
       return true
     })
     .sort((a, b) => fin(b).localeCompare(fin(a)))
-    .slice(0, 2)
+    .slice(0, limite ?? undefined)
     .map((t) => ({ ...t, posicionFinal: null, totalJugadores: null }))
 }
 
