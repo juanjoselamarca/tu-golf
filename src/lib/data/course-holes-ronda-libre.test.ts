@@ -83,6 +83,7 @@ const LECTURA_DIRECTA_PERMITIDA: Record<string, string> = {
   'lib/save-course-snapshot.ts': 'congelar el catálogo de la cancha',
   'lib/data/course-aptitud.ts': 'aptitud de la cancha al elegirla (aún no hay ronda)',
   'lib/data/skins-ronda-nueva.ts': 'Skins al CREAR la ronda (aún no hay match)',
+  'lib/data/ficha-de-la-tarjeta.ts': 'tarjeta del historial con la ficha del género del jugador (#1055); el match sigue con la tabla de la ronda',
 }
 const LECTURA_DIRECTA = /from\(\s*['"]course_holes['"]\s*\)|\bresolverHoyosDeLaRonda\(/
 

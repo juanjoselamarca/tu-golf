@@ -6,7 +6,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
-import { courseGenderOf, genderVariantIds } from '@/golf/courses/gender-variant'
+import { courseGenderOf, fichaDelGenero, genderVariantIds, type CourseGender } from '@/golf/courses/gender-variant'
 
 type MinimalClient = Pick<SupabaseClient, 'from'>
 
@@ -48,9 +48,16 @@ function vigente(f: FilaCurso): CanchaVigente {
  *
  * Devuelve null si la base falla (se reporta): quien llama deja sus ids como estaban, sin perder nada.
  */
+/**
+ * `senal`: la del plazo del que llama (`conPlazoCancelable`). Una lectura que falla PORQUE se abortó no se reporta:
+ * el que llama ya reporta el plazo vencido una sola vez.
+ */
+export interface OpcionesDeLectura { senal?: AbortSignal }
+
 export async function canchaCanonica(
   supabase: MinimalClient,
   ids: readonly string[],
+  { senal }: OpcionesDeLectura = {},
 ): Promise<Map<string, CanchaCanonica> | null> {
   const pedidos = [...new Set(ids.filter(Boolean))]
   const out = new Map<string, CanchaCanonica>()
@@ -61,7 +68,7 @@ export async function canchaCanonica(
   for (let salto = 0; faltan.length > 0 && salto <= MAX_SALTOS; salto++) {
     const { data, error } = await supabase.from('courses').select(COLUMNAS).in('id', faltan)
     if (error) {
-      await captureError(error, { context: 'courses.canchaCanonica', level: 'warning', meta: { ids: pedidos.length } })
+      if (!senal?.aborted) await captureError(error, { context: 'courses.canchaCanonica', level: 'warning', meta: { ids: pedidos.length } })
       return null
     }
     for (const f of (data ?? []) as FilaCurso[]) filas.set(f.id, f)
@@ -95,7 +102,7 @@ export async function canchaCanonica(
       .eq('activa', true)
       .is('canonical_course_id', null)
     if (error) {
-      await captureError(error, { context: 'courses.canchaCanonica.hermanas', level: 'warning', meta: { clubes } })
+      if (!senal?.aborted) await captureError(error, { context: 'courses.canchaCanonica.hermanas', level: 'warning', meta: { clubes } })
       return null
     }
     delClub.push(...((data ?? []) as FilaCurso[]))
@@ -137,3 +144,72 @@ export async function fichaVigenteParaGuardar(
   const r = mapa?.get(courseId)
   return r && r.redirigida ? r.canonica : null
 }
+
+/** Columnas del tee que se verifica en la ficha del jugador: las que dan sus ratings de 18 y de cada nueve. */
+const COLUMNAS_TEE_VERIFICADO = 'nombre, rating, slope, front_course_rating, front_slope_rating, back_course_rating, back_slope_rating'
+
+/** El tee jugado tal como está en la ficha del jugador, con rating y slope publicados. */
+export interface TeeVerificado {
+  nombre: string
+  rating: number
+  slope: number
+  front_course_rating: number | null
+  front_slope_rating: number | null
+  back_course_rating: number | null
+  back_slope_rating: number | null
+}
+
+/** Ficha del género del jugador, distinta de la de la ronda, con el tee que jugó ya verificado. */
+export interface FichaDelJugador {
+  ficha: CanchaVigente
+  tee: TeeVerificado
+}
+
+/**
+ * ¿Con qué ficha se mide la ronda de UN jugador, si no es la de la ronda? (#1055). La ronda apunta a una sola ficha
+ * (la que eligió el creador con «Varones / Damas»), pero en un grupo mixto cada uno juega la de su género: WHS pide el
+ * rating y el SI del género de quien juega (`fichaDelGenero`). Solo se cambia a la hermana si tiene el tee jugado
+ * —UNA fila con ese nombre exacto (sin distinguir mayúsculas ni espacios), con rating Y slope publicados—, y se
+ * devuelve esa fila: los ratings se leen de ella y no de una búsqueda por prefijo.
+ *
+ * null = se queda la ficha de la ronda: sin género, sin hermana, ya es la de su género, ficha redirigida, hermana sin
+ * ese tee (o con el tee sin ratings) o una lectura que falla (`canchaCanonica` y esta lo reportan). Nunca se adivina.
+ */
+export async function fichaDelJugador(
+  supabase: MinimalClient,
+  courseId: string | null | undefined,
+  genero: CourseGender | null,
+  tee: string | null | undefined,
+  opciones: OpcionesDeLectura = {},
+): Promise<FichaDelJugador | null> {
+  const nombreTee = (tee ?? '').trim().toLowerCase()
+  if (!courseId || !genero || !nombreTee) return null
+  const r = (await canchaCanonica(supabase, [courseId], opciones))?.get(courseId)
+  if (!r || r.redirigida) return null
+  const ficha = fichaDelGenero(r.canonica, r.hermana, genero)
+  if (ficha.id === courseId) return null
+  const { data, error } = await supabase.from('course_tees').select(COLUMNAS_TEE_VERIFICADO).eq('course_id', ficha.id)
+  if (error) {
+    if (!opciones.senal?.aborted) await captureError(error, { context: 'courses.fichaDelJugador', level: 'warning', meta: { courseId, fichaId: ficha.id } })
+    return null
+  }
+  const delNombre = ((data ?? []) as unknown as Array<Partial<TeeVerificado> & { nombre: string | null }>)
+    .filter((t) => (t.nombre ?? '').trim().toLowerCase() === nombreTee)
+  // Dos filas con el mismo nombre en una ficha: no se sabe cuál es, no se elige.
+  if (delNombre.length !== 1) return null
+  const t = delNombre[0]
+  // Rating y slope publicados de verdad: un 0 o un valor no numérico no es un rating (tampoco se cae a los de la cancha).
+  const rating = Number(t.rating), slope = Number(t.slope)
+  if (t.rating == null || t.slope == null || !Number.isFinite(rating) || !Number.isFinite(slope) || rating <= 0 || slope <= 0) return null
+  return {
+    ficha,
+    tee: {
+      nombre: t.nombre as string, rating, slope,
+      // Numéricos aunque PostgREST los entregue como texto (numeric): `ratingsPublicadosDe9` descarta 0 y no finitos.
+      front_course_rating: numeroONull(t.front_course_rating), front_slope_rating: numeroONull(t.front_slope_rating),
+      back_course_rating: numeroONull(t.back_course_rating), back_slope_rating: numeroONull(t.back_slope_rating),
+    },
+  }
+}
+
+const numeroONull = (v: unknown): number | null => (v == null ? null : Number(v))
