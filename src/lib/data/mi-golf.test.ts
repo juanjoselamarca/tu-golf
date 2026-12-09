@@ -1,0 +1,171 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import type { SupabaseClient } from '@supabase/supabase-js'
+
+const captureError = vi.fn()
+vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => captureError(...a) }))
+vi.mock('@/utils/supabase/server', () => ({ createClient: vi.fn() }))
+vi.mock('./tournaments/access', () => ({ ownedOrMemberFilter: async (_s: unknown, u: string) => `organizer_id.eq.${u}` }))
+
+import { bloque, cargarMiGolfCon } from './mi-golf'
+
+const U = 'user-1'
+
+/** Lo que se le pidió a una tabla: los filtros y el orden, para responder según la consulta. */
+interface Consulta {
+  tabla: string
+  select: string
+  eq: Array<[string, unknown]>
+  or: string[]
+  match: Record<string, unknown>[]
+  limit: number | null
+}
+type Respuesta = { data: unknown; error: unknown }
+type Responder = (c: Consulta) => Respuesta
+
+/** Cliente falso encadenable: cada consulta se resuelve con `responder(consulta)`. */
+function clienteFalso(responder: Responder) {
+  const consultas: Consulta[] = []
+  const from = (tabla: string) => {
+    const c: Consulta = { tabla, select: '', eq: [], or: [], match: [], limit: null }
+    consultas.push(c)
+    const b: Record<string, unknown> = {}
+    const encadena = (fn?: (...a: unknown[]) => void) => (...a: unknown[]) => { fn?.(...a); return b }
+    Object.assign(b, {
+      select: encadena((s) => { c.select = String(s) }),
+      eq: encadena((k, v) => { c.eq.push([String(k), v]) }),
+      or: encadena((s) => { c.or.push(String(s)) }),
+      match: encadena((m) => { c.match.push(m as Record<string, unknown>) }),
+      in: encadena(), order: encadena(), range: encadena(),
+      limit: encadena((n) => { c.limit = Number(n) }),
+      maybeSingle: encadena(), single: encadena(),
+      then: (ok: (r: Respuesta) => unknown, ko?: (e: unknown) => unknown) => Promise.resolve().then(() => responder(c)).then(ok, ko),
+    })
+    return b
+  }
+  return { cliente: { from } as unknown as SupabaseClient, consultas }
+}
+
+const tieneEq = (c: Consulta, k: string, v?: unknown) => c.eq.some(([kk, vv]) => kk === k && (v === undefined || vv === v))
+
+const RONDA = {
+  id: 'r1', course_name: 'C.G. Los Leones', course_id: 'c1', played_at: '2026-12-06', scores: [4, 4, 3, 5, 4, 4, 3, 5, 4],
+  total_gross: 36, holes_played: 9, import_source: null, metadata: null, par_per_hole: null, formato_juego: 'stroke_play',
+  diferencial: 12.3, slope_rating: 130, course_rating: 35.5, excluded_from_handicap: false, tee_color: 'Azul',
+}
+
+/** La base sana: cada tabla responde algo válido. `fallas` fuerza el error de una consulta. */
+function base(fallas: Partial<Record<string, true>> = {}): Responder {
+  const err = { message: 'boom', code: 'XX000' }
+  return (c) => {
+    const key = c.tabla === 'historical_rounds' ? (tieneEq(c, 'import_source') ? 'tarjetas' : 'rondas') : c.tabla
+    if (fallas[key]) return { data: null, error: err }
+    switch (key) {
+      case 'profiles': return { data: { indice_golfers: 10.4, indice_golfers_updated_at: '2026-12-07T10:00:00Z', genero: 'M' }, error: null }
+      case 'fedegolf_credentials': return { data: { ultimo_indice: 8.5, ultimo_sync: '2026-12-09T10:00:00Z', activo: true, sin_indice_desde: null, ultimo_sync_tarjetas: null }, error: null }
+      case 'rondas': return { data: [RONDA], error: null }
+      case 'tarjetas': return { data: [{ id: 't1', course_name: 'C.G. Los Leones', course_id: null, played_at: '2026-11-15', total_gross: 98, diferencial: 20.5, holes_played: 18, tee_color: null }], error: null }
+      case 'courses': return { data: [{ id: 'c1', nombre: 'C.G. Los Leones', fedegolf_club_id: 7 }], error: null }
+      case 'course_holes': return { data: Array.from({ length: 9 }, (_, i) => ({ course_id: 'c1', numero: i + 1, par: 4 })), error: null }
+      case 'players': return { data: [{ tournaments: { id: 'T1', name: 'Ryder', slug: 'ryder', status: 'open', date_start: '2026-12-10', date_end: null, courses: null } }, { tournaments: null }], error: null }
+      case 'tournaments': return { data: [{ id: 'T2', name: 'Padre-Hijo', slug: 'ph', status: 'open', date_start: '2026-12-10', players: [] }], error: null }
+      case 'ronda_libre_jugadores': return { data: [{ rondas_libres: { id: 'rl1', codigo: 'ABC', course_name: 'C.G. Los Leones', fecha: '2026-12-09', estado: 'en_curso', admin_mode: false, admin_user_id: null, formato_juego: 'scramble', holes: 9 } }], error: null }
+      case 'rondas_libres': return { data: [{ id: 'rl2', codigo: 'XYZ', course_name: 'C.G. Los Leones', fecha: '2026-12-09', estado: 'en_curso', admin_mode: true, admin_user_id: U, formato_juego: 'stroke_play', holes: 18 }], error: null }
+      default: return { data: [], error: null }
+    }
+  }
+}
+
+beforeEach(() => captureError.mockReset())
+
+describe('bloque()', () => {
+  it('devuelve el dato', async () => {
+    expect(await bloque('x', async () => 5, U)).toEqual({ ok: true, data: 5 })
+    expect(captureError).not.toHaveBeenCalled()
+  })
+
+  it('un error se reporta con el nombre del bloque y no se lanza', async () => {
+    const r = await bloque('perfil', async () => { throw new Error('caída') }, U)
+    expect(r).toEqual({ ok: false })
+    expect(captureError).toHaveBeenCalledWith(expect.any(Error), { context: 'mi-golf.perfil', userId: U })
+  })
+})
+
+describe('cargarMiGolfCon', () => {
+  it('con la base sana, todos los bloques ok', async () => {
+    const { cliente } = clienteFalso(base())
+    const d = await cargarMiGolfCon(cliente, U)
+    expect(d.perfil).toEqual({ ok: true, data: { indiceGolfers: 10.4, indiceGolfersActualizado: '2026-12-07T10:00:00Z', genero: 'M' } })
+    expect(d.fedegolf.ok && d.fedegolf.data.status.ultimoIndice).toBe(8.5)
+    expect(d.rondas.ok && d.rondas.data.normalizadas.map((r) => [r.id, r.tee, r.diferencial, r.clubIdFedegolf, r.vsPar])).toEqual([['r1', 'Azul', 12.3, 7, 0]])
+    expect(d.rondas.ok && d.rondas.data.paraIndice[0]).toMatchObject({ id: 'r1', diferencial: 12.3, slope_rating: 130 })
+    expect(d.tarjetasFedegolf.ok && d.tarjetasFedegolf.data.length).toBe(1)
+    // El torneo que RLS no deja ver (embebido null) no entra.
+    expect(d.torneosQueJuego.ok && d.torneosQueJuego.data.map((t) => t.id)).toEqual(['T1'])
+    expect(d.torneosQueOrganizo.ok && d.torneosQueOrganizo.data.map((t) => t.id)).toEqual(['T2'])
+    expect(d.rondasEnJuego.ok && d.rondasEnJuego.data.map((r) => [r.id, r.anoto])).toEqual([['rl2', true], ['rl1', false]])
+    expect(captureError).not.toHaveBeenCalled()
+  })
+
+  it('toda lectura filtra por el usuario (RLS deja ver filas ajenas)', async () => {
+    const { cliente, consultas } = clienteFalso(base())
+    await cargarMiGolfCon(cliente, U)
+    for (const c of consultas.filter((c) => ['historical_rounds', 'players', 'ronda_libre_jugadores', 'fedegolf_credentials'].includes(c.tabla))) {
+      expect(tieneEq(c, 'user_id', U), `${c.tabla} ${c.select}`).toBe(true)
+    }
+    expect(consultas.find((c) => c.tabla === 'profiles')?.eq).toEqual([['id', U]])
+    expect(consultas.find((c) => c.tabla === 'rondas_libres')?.match).toEqual([{ admin_mode: true, admin_user_id: U }])
+    expect(consultas.find((c) => c.tabla === 'tournaments')?.or).toEqual([`organizer_id.eq.${U}`])
+  })
+
+  it('una sola lectura de profiles y una de rondas propias, sin tope de 50', async () => {
+    const { cliente, consultas } = clienteFalso(base())
+    await cargarMiGolfCon(cliente, U)
+    expect(consultas.filter((c) => c.tabla === 'profiles')).toHaveLength(1)
+    const rondas = consultas.filter((c) => c.tabla === 'historical_rounds' && !tieneEq(c, 'import_source'))
+    expect(rondas).toHaveLength(1)
+    expect(rondas[0].limit).toBeNull()
+    const tarjetas = consultas.filter((c) => c.tabla === 'historical_rounds' && tieneEq(c, 'import_source', 'fedegolf'))
+    expect(tarjetas.map((c) => c.limit)).toEqual([5])
+  })
+
+  it.each([
+    ['fedegolf_credentials', 'fedegolf'],
+    ['tarjetas', 'tarjetasFedegolf'],
+    ['players', 'torneosQueJuego'],
+    ['tournaments', 'torneosQueOrganizo'],
+    ['rondas_libres', 'rondasEnJuego'],
+    ['ronda_libre_jugadores', 'rondasEnJuego'],
+    ['rondas', 'rondas'],
+    ['course_holes', 'rondas'],
+  ] as const)('si falla %s, solo cae su bloque (%s) y se reporta', async (falla, cae) => {
+    const { cliente } = clienteFalso(base({ [falla]: true }))
+    const d = await cargarMiGolfCon(cliente, U)
+    for (const [nombre, b] of Object.entries(d)) {
+      expect(b.ok, nombre).toBe(nombre !== cae)
+    }
+    expect(captureError).toHaveBeenCalled()
+  })
+
+  it('si falla el perfil, caen el perfil y las rondas (sin género no se adivina la ficha); el resto sigue', async () => {
+    const { cliente } = clienteFalso(base({ profiles: true }))
+    const d = await cargarMiGolfCon(cliente, U)
+    expect(d.perfil.ok).toBe(false)
+    expect(d.rondas.ok).toBe(false)
+    expect([d.fedegolf, d.tarjetasFedegolf, d.torneosQueJuego, d.torneosQueOrganizo, d.rondasEnJuego].every((b) => b.ok)).toBe(true)
+  })
+
+  it('sin fila de credenciales = no vinculado (ok), no error', async () => {
+    const r = base()
+    const { cliente } = clienteFalso((c) => (c.tabla === 'fedegolf_credentials' ? { data: null, error: null } : r(c)))
+    const d = await cargarMiGolfCon(cliente, U)
+    expect(d.fedegolf).toEqual({ ok: true, data: { status: expect.objectContaining({ vinculado: false, requiereReconexion: false }), ultimoSyncTarjetas: null } })
+  })
+
+  it('una excepción (no un {error}) también queda en su bloque', async () => {
+    const r = base()
+    const { cliente } = clienteFalso((c) => { if (c.tabla === 'players') throw new Error('red'); return r(c) })
+    const d = await cargarMiGolfCon(cliente, U)
+    expect(d.torneosQueJuego.ok).toBe(false)
+    expect(d.torneosQueOrganizo.ok).toBe(true)
+  })
+})
