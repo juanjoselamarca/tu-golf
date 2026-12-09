@@ -39,6 +39,13 @@ const ERROR = { estado: 'error' } as const
 /** Rótulo de la categoría cuando sale del índice FedeGolf (decisión de Juanjo, 9-dic). */
 export const ROTULO_CATEGORIA_FEDEGOLF = 'según tu índice FedeGolf'
 
+/**
+ * Rótulo cuando la categoría sale del Golfers+ teniendo vínculo FedeGolf (sin índice FedeGolf
+ * vigente): el hero muestra los dos números y hay que decir cuál manda. Sin vínculo el
+ * Golfers+ va solo y no hace falta rótulo.
+ */
+export const ROTULO_CATEGORIA_GOLFERS = 'según tu índice Golfers+'
+
 /** El club de una cancha como se muestra: nombre oficial FedeGolf y su monograma. */
 export interface ClubVM extends ClubOficial {
   monograma: string
@@ -107,7 +114,7 @@ function indiceFedegolfVM(e: EstadoFedegolf | null, ahora: Date): IndiceFedegolf
 export type CategoriaVM =
   | { estado: 'error' }
   | { estado: 'sin-indice' }
-  | { estado: 'ok'; nivel: Nivel; fuente: FuenteDeCategoria; /** «según tu índice FedeGolf» o null. */ rotuloFuente: string | null }
+  | { estado: 'ok'; nivel: Nivel; fuente: FuenteDeCategoria; /** «según tu índice FedeGolf» / «según tu índice Golfers+» (con vínculo), o null sin vínculo. */ rotuloFuente: string | null }
 
 /**
  * La categoría necesita saber si hay índice FedeGolf: si el vínculo no se pudo leer, no se
@@ -120,7 +127,9 @@ function categoriaVM(perfil: DatosMiGolf['perfil'], e: EstadoFedegolf | null): C
   if (indiceFedegolf == null && !perfil.ok) return ERROR
   const c = categoriaDelJugador({ indiceFedegolf, indiceGolfers: perfil.ok ? perfil.data?.indiceGolfers ?? null : null })
   if (!c) return { estado: 'sin-indice' }
-  return { estado: 'ok', nivel: c.nivel, fuente: c.fuente, rotuloFuente: c.fuente === 'fedegolf' ? ROTULO_CATEGORIA_FEDEGOLF : null }
+  const rotuloFuente = c.fuente === 'fedegolf' ? ROTULO_CATEGORIA_FEDEGOLF
+    : e.estado !== 'no_vinculado' ? ROTULO_CATEGORIA_GOLFERS : null
+  return { estado: 'ok', nivel: c.nivel, fuente: c.fuente, rotuloFuente }
 }
 
 // ─── Gráfico de diferenciales y tendencia ────────────────────────────────────

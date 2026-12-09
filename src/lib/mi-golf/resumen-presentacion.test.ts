@@ -1,0 +1,68 @@
+import { describe, it, expect } from 'vitest'
+import { getNivel } from '@/golf/stats/categoria'
+import {
+  rutaDeEnJuego, textosDeEnJuego, bandaDeCategoria, detalleDeRonda, textoVsPar, textoDelDiferencial, lugarYFecha,
+} from './resumen-presentacion'
+
+const LEONES = { nombre: 'C.G. Los Leones', recorrido: null, esFederado: true, monograma: 'LL' }
+
+describe('franja en juego', () => {
+  const ronda = { estado: 'ok', tipo: 'ronda', id: 'r1', codigo: 'AB12', club: LEONES, formatoJuego: 'scramble', holes: 9, anoto: true } as const
+
+  it('quien anota va a su scorer; quien solo juega, a la ronda; un torneo, a su página', () => {
+    expect(rutaDeEnJuego(ronda)).toBe('/ronda-libre/AB12/score-grupo')
+    expect(rutaDeEnJuego({ ...ronda, anoto: false })).toBe('/ronda-libre/AB12')
+    expect(rutaDeEnJuego({ estado: 'ok', tipo: 'torneo', id: 't', slug: 'lb-open', nombre: 'LB Open' })).toBe('/torneo/lb-open')
+  })
+
+  it('dice el formato, el club oficial y los hoyos', () => {
+    expect(textosDeEnJuego(ronda)).toEqual({ titulo: 'Scramble en juego', detalle: 'C.G. Los Leones, 9 hoyos' })
+    expect(textosDeEnJuego({ ...ronda, formatoJuego: null, holes: null })).toEqual({ titulo: 'Ronda en juego', detalle: 'C.G. Los Leones' })
+    expect(textosDeEnJuego({ estado: 'ok', tipo: 'torneo', id: 't', slug: 's', nombre: 'LB Open' })).toEqual({ titulo: 'Torneo en juego', detalle: 'LB Open' })
+  })
+})
+
+describe('bandaDeCategoria', () => {
+  it('índice 8.5 (Avanzado): 5.5 golpes para Scratch, extremos rotulados con la categoría vecina', () => {
+    const b = bandaDeCategoria(getNivel(8.5))
+    expect(b.golpes).toBe('5.5 golpes para Scratch')
+    expect(b.izquierda).toBe('Intermedio 10')
+    expect(b.derecha).toBe('Scratch 3')
+    expect(b.relleno).toBeCloseTo(1 - 5.5 / 7, 5)
+  })
+
+  it('Scratch: sin categoría mejor', () => {
+    const b = bandaDeCategoria(getNivel(1.2))
+    expect(b.derecha).toBeNull()
+    expect(b.golpes).toBe('La categoría más alta')
+  })
+
+  it('Novato: sin categoría peor; el relleno nunca sale de 0..1', () => {
+    const b = bandaDeCategoria(getNivel(36))
+    expect(b.izquierda).toBeNull()
+    expect(b.relleno).toBeGreaterThanOrEqual(0)
+    expect(b.relleno).toBeLessThanOrEqual(1)
+  })
+})
+
+describe('textos de la última ronda', () => {
+  it('detalle: recorrido, tee, nueve hoyos y fecha', () => {
+    const club = { ...LEONES, nombre: 'C.G. Las Brisas De Santo Domingo', recorrido: 'Sur - Norte' }
+    expect(detalleDeRonda({ club, tee: 'Rojo', fecha: '2026-12-06', hoyos: 18 })).toBe('Sur - Norte, tee rojo, domingo 6 dic')
+    expect(detalleDeRonda({ club: LEONES, tee: null, fecha: '2026-11-13', hoyos: 9 })).toBe('9 hoyos, viernes 13 nov')
+  })
+
+  it('vs par y diferencial: sin dato no se inventa', () => {
+    expect(textoVsPar(17)).toBe('+17')
+    expect(textoVsPar(0)).toBe('E')
+    expect(textoVsPar(null)).toBeNull()
+    expect(textoDelDiferencial(14.17)).toBe('Diferencial 14.2')
+    expect(textoDelDiferencial(null)).toBe('No cuenta para tu índice')
+  })
+
+  it('lugar y fecha del torneo', () => {
+    expect(lugarYFecha(LEONES, '2026-12-10')).toBe('C.G. Los Leones, jueves 10 dic')
+    expect(lugarYFecha(null, '2026-12-10')).toBe('jueves 10 dic')
+    expect(lugarYFecha(LEONES, null)).toBe('C.G. Los Leones')
+  })
+})

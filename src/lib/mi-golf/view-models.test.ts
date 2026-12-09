@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import type { Bloque, DatosMiGolf, RondaMiGolf, RondaEnJuegoFila, TorneoQueJuego } from '@/lib/data/mi-golf'
 import type { RondaParaSerie } from '@/golf/stats/serie-diferenciales'
 import type { FedegolfStatus } from '@/lib/data/perfil'
-import { armarResumenVM, armarRondasVM, armarTorneosVM, ROTULO_CATEGORIA_FEDEGOLF } from './view-models'
+import { armarResumenVM, armarRondasVM, armarTorneosVM, ROTULO_CATEGORIA_FEDEGOLF, ROTULO_CATEGORIA_GOLFERS } from './view-models'
 
 // Mediodía en Chile del miércoles 9-dic-2026.
 const AHORA = new Date('2026-12-09T15:00:00Z')
@@ -93,7 +93,7 @@ describe('Resumen — categoría', () => {
 
   it('vinculado pero aún sin índice FedeGolf: cae al Golfers+', () => {
     const vm = armarResumenVM(datos({ fedegolf: ok({ status: { ...VINCULADO, ultimoIndice: null }, ultimoSyncTarjetas: null }) }), AHORA)
-    expect(vm.categoria).toMatchObject({ fuente: 'golfers' })
+    expect(vm.categoria).toMatchObject({ fuente: 'golfers', rotuloFuente: ROTULO_CATEGORIA_GOLFERS })
   })
 
   it('sin ningún índice: sin-indice', () => {
@@ -133,18 +133,18 @@ describe('Resumen — perfil sin fila y reconexión (decisiones 9-dic)', () => {
     expect(vm.indices.fedegolf).toMatchObject({ estado: 'ok', vinculo: 'requiere_reconexion', indice: { valor: 8.5 } })
     const actualizado = vm.indices.fedegolf.estado === 'ok' ? vm.indices.fedegolf.actualizado : null
     expect(actualizado).toMatch(/^Sin índice vigente desde el /)
-    expect(vm.categoria).toMatchObject({ estado: 'ok', fuente: 'golfers', rotuloFuente: null })
+    expect(vm.categoria).toMatchObject({ estado: 'ok', fuente: 'golfers', rotuloFuente: ROTULO_CATEGORIA_GOLFERS })
   })
 
   it('sin índice vigente (vinculado): el último índice se muestra pero no define la categoría', () => {
     const vm = armarResumenVM(datos({ fedegolf: ok({ status: { ...VINCULADO, sinIndiceDesde: '2026-11-20T12:00:00Z' }, ultimoSyncTarjetas: null }) }), AHORA)
-    expect(vm.categoria).toMatchObject({ estado: 'ok', fuente: 'golfers' })
+    expect(vm.categoria).toMatchObject({ estado: 'ok', fuente: 'golfers', rotuloFuente: ROTULO_CATEGORIA_GOLFERS })
   })
 
   it('requiere reconexión SIN último índice: la categoría cae al Golfers+', () => {
     const status = { ...VINCULADO, vinculado: false, requiereReconexion: true, ultimoIndice: null }
     const vm = armarResumenVM(datos({ fedegolf: ok({ status, ultimoSyncTarjetas: null }) }), AHORA)
-    expect(vm.categoria).toMatchObject({ estado: 'ok', fuente: 'golfers', rotuloFuente: null })
+    expect(vm.categoria).toMatchObject({ estado: 'ok', fuente: 'golfers', rotuloFuente: ROTULO_CATEGORIA_GOLFERS })
   })
 })
 
