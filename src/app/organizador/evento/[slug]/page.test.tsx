@@ -42,6 +42,20 @@ describe('/organizador/evento/[slug]', () => {
     expect(links[0].textContent).toContain('Ryder')
   })
 
+  it('sin panel completo: solo ofrece los torneos que esta cuenta organiza', async () => {
+    datos.sinPanel = { nombre: 'LB Open 2026', torneos: [RYDER, PH] }
+    puedeVer = (id) => id === 't1'
+    render((await PanelDelEventoPage({ params })) as ReactElement)
+    const links = screen.getAllByTestId('panel-evento-torneo-conocido')
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/organizador/lb-ryder/jugadores'])
+  })
+
+  it('sin panel completo y sin organizar ninguno: a la portada pública', async () => {
+    datos.sinPanel = { nombre: 'LB Open 2026', torneos: [RYDER, PH] }
+    puedeVer = () => false
+    await expect(PanelDelEventoPage({ params })).rejects.toThrow(new Redirect('/evento/lb-open-2026'))
+  })
+
   it('evento que no se encuentra: lo dice y ofrece Mis torneos (no es un redirect mudo)', async () => {
     render((await PanelDelEventoPage({ params })) as ReactElement)
     expect(screen.getByTestId('panel-evento-no-disponible').textContent).toContain('No encontramos este evento')

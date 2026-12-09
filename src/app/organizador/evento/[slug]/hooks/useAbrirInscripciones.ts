@@ -32,6 +32,9 @@ export function useAbrirInscripciones() {
       const r = await abrirInscripcionesDelTorneo(torneoId)
       if (!r.ok) {
         showError(r.titulo, r.texto)
+        // El pedido pudo llegar y perderse la respuesta (señal de cancha): se relee para que la tarjeta muestre el
+        // estado real y no quede un botón que a cada toque responde 409.
+        router.refresh()
         return
       }
       yaAbiertos.current.add(torneoId)

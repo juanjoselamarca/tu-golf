@@ -83,12 +83,12 @@ describe('PanelDelEvento', () => {
     expect(toast.showError).not.toHaveBeenCalled()
   })
 
-  it('si el servidor rechaza, lo dice con su motivo y no relee', async () => {
+  it('si el servidor rechaza, lo dice con su motivo y relee el estado real', async () => {
     fetchSpy.mockResolvedValue(new Response(JSON.stringify({ error: 'Falta la cancha' }), { status: 400 }))
     render(<PanelDelEvento evento={EVENTO} />)
     fireEvent.click(screen.getByTestId('panel-evento-abrir'))
     await waitFor(() => expect(toast.showError).toHaveBeenCalledWith('Error', 'Falta la cancha'))
-    expect(router.refresh).not.toHaveBeenCalled()
+    expect(router.refresh).toHaveBeenCalled()
   })
 
   it('sin señal: «Sin conexión»', async () => {
@@ -96,6 +96,8 @@ describe('PanelDelEvento', () => {
     render(<PanelDelEvento evento={EVENTO} />)
     fireEvent.click(screen.getByTestId('panel-evento-abrir'))
     await waitFor(() => expect(toast.showError).toHaveBeenCalledWith('Sin conexión', expect.any(String)))
+    // El pedido pudo llegar y perderse la respuesta: se relee para no dejar un botón que responde 409.
+    expect(router.refresh).toHaveBeenCalled()
   })
 
   it('un torneo sin lo armado leído lo dice, sin ceros inventados', () => {

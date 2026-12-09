@@ -33,7 +33,12 @@ export default async function PanelDelEventoPage(props: { params: Promise<{ slug
   // ofrece entrar a cada torneo que sí se lee; el panel de cada uno vuelve a validar el acceso.
   if (!evento) {
     const conocido = await fetchEventoSinPanel(supabase, slug)
-    return <PanelDelEventoNoDisponible nombre={conocido.nombre} torneos={conocido.torneos} motivo="incompleto" />
+    // Mismo predicado que el panel: solo se ofrecen los torneos que esta cuenta organiza. Si no organiza ninguno (o el
+    // evento no se lee), va a la portada pública, como cualquier espectador.
+    const accesosConocidos = await Promise.all(conocido.torneos.map((t) => getViewerTournamentAccess(t, user.id)))
+    const propios = conocido.torneos.filter((_, i) => accesosConocidos[i].can('tournament.view'))
+    if (conocido.nombre != null && propios.length === 0) redirect(rutaDelEvento(slug))
+    return <PanelDelEventoNoDisponible nombre={conocido.nombre} torneos={propios} motivo="incompleto" />
   }
 
   // Solo quien organiza los dos torneos (dueño o admin, lo mismo que pide el panel de cada torneo) ve el panel. Quien
