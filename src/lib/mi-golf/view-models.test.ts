@@ -468,6 +468,37 @@ describe('franja en juego', () => {
       const vm = armarResumenVM(datos({ rondasEnJuego: ok([padreHijo()]), torneosQueJuego: otro }), DOMINGO).enJuego
       expect(vm).toMatchObject({ tipo: 'torneo', slug: 'copa-x', nombre: 'Copa X' })
     })
+
+    it('ganó un torneo en curso: una tarjeta sin cerrar de otro torneo sin relación no le quita la franja', () => {
+      const DOMINGO = new Date('2026-12-10T15:00:00Z')
+      const juegaA = r({ id: 'a1', codigo: 'A-J', anoto: false, torneo: { slug: 'copa-a', nombre: 'Copa A', status: 'in_progress', evento: null } })
+      const anotaB = r({ id: 'b1', codigo: 'B-A', anoto: true, torneo: { slug: 'copa-b', nombre: 'Copa B', status: 'in_progress', evento: null } })
+      const torneos = ok([torneo({ id: 'T-A', slug: 'copa-a', name: 'Copa A', status: 'in_progress', date_start: '2026-12-09' })])
+      const vm = armarResumenVM(datos({ rondasEnJuego: ok([juegaA, anotaB]), torneosQueJuego: torneos }), DOMINGO).enJuego
+      expect(vm).toMatchObject({ tipo: 'torneo', slug: 'copa-a', nombre: 'Copa A', tarjetaQueAnoto: null })
+      expect(vm.estado === 'ok' && rutaDeEnJuego(vm)).toBe('/torneo/copa-a/en-vivo')
+    })
+  })
+
+  describe('lo que se juega hoy antes que lo agendado para mañana (torneo iniciado antes de su fecha)', () => {
+    it('juega hoy una tarjeta de A y anota la de mañana de B: la franja es A (su en vivo), nunca el scorer de mañana', () => {
+      const hoyA = r({ id: 'zz-a', codigo: 'A-J', anoto: false, torneo: { slug: 'copa-a', nombre: 'Copa A', status: 'in_progress', evento: null } })
+      const mananaB = r({ id: 'aa-b', codigo: 'B-A', anoto: true, fecha: '2026-12-10', torneo: { slug: 'copa-b', nombre: 'Copa B', status: 'in_progress', evento: null } })
+      const vm = armarResumenVM(datos({ rondasEnJuego: ok([mananaB, hoyA]) }), AHORA).enJuego
+      expect(vm).toMatchObject({ tipo: 'torneo', slug: 'copa-a', tarjetaQueAnoto: null })
+      expect(vm.estado === 'ok' && rutaDeEnJuego(vm)).toBe('/torneo/copa-a/en-vivo')
+    })
+
+    it('mismo torneo: hoy juega y la tarjeta de mañana la anota → hoy (en vivo), no el scorer de mañana', () => {
+      const t = { slug: 'copa-a', nombre: 'Copa A', status: 'in_progress', evento: null }
+      const hoy = r({ id: 'zz-hoy', codigo: 'A-J', anoto: false, torneo: t })
+      const manana = r({ id: 'aa-man', codigo: 'A-M', anoto: true, fecha: '2026-12-10', torneo: t })
+      const vm = armarResumenVM(datos({ rondasEnJuego: ok([manana, hoy]) }), AHORA).enJuego
+      expect(vm).toMatchObject({ tipo: 'torneo', slug: 'copa-a', tarjetaQueAnoto: null })
+      // Solo la de mañana: esa sí (no hay otra cosa que jugar).
+      const solo = armarResumenVM(datos({ rondasEnJuego: ok([manana]) }), AHORA).enJuego
+      expect(solo).toMatchObject({ tipo: 'torneo', slug: 'copa-a', tarjetaQueAnoto: 'A-M' })
+    })
   })
 
   it('tarjeta de grupo sin anotador único (cada uno anota su fila): «Ir» a su /score, no al en vivo', () => {

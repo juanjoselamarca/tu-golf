@@ -4,6 +4,7 @@
  */
 import type { DatosMiGolf, RondaEnJuegoFila } from '@/lib/data/mi-golf'
 import { elegirEnJuego, fechaEfectivaEnJuego, type CandidatoEnJuego } from '@/golf/ronda-libre/en-juego'
+import { fechaHoyChile } from '@/golf/tournament-live-status'
 import { tarjetaQueLeToca, tarjetasAnotablesDelEvento } from '@/golf/torneo/tarjetas-anotables-del-evento'
 import { enrichPlaying } from './dashboard-derive'
 import { ERROR, aprobados, clubVM, type ClubVM } from './vm-comun'
@@ -49,12 +50,17 @@ const vigente = (r: RondaEnJuegoFila, ahora: Date) => elegirEnJuego([candidatoDe
 
 /**
  * Solo las de la fecha más reciente (`fechaEfectivaEnJuego`: una futura o sin fecha cuenta como hoy): una tarjeta de
- * un día anterior que nadie cerró nunca manda si ya hay una de un día posterior.
+ * un día anterior que nadie cerró nunca manda si ya hay una de un día posterior. Y, como en `elegirEnJuego`, lo que se
+ * juega hoy va antes que lo agendado para mañana: si hay alguna de hoy (o sin fecha), las futuras quedan fuera — si no,
+ * la tarjeta de mañana que anota le ganaría por rol a la de hoy donde juega (torneo iniciado antes de su fecha).
  */
 function delUltimoDia(filas: readonly RondaEnJuegoFila[], ahora: Date): RondaEnJuegoFila[] {
   const fecha = (r: RondaEnJuegoFila) => fechaEfectivaEnJuego(r.fecha, ahora)
   const ultima = filas.reduce<string | null>((max, r) => (!max || fecha(r) > max ? fecha(r) : max), null)
-  return filas.filter((r) => fecha(r) === ultima)
+  const delDia = filas.filter((r) => fecha(r) === ultima)
+  const hoy = fechaHoyChile(ahora)
+  const esFutura = (r: RondaEnJuegoFila) => r.fecha != null && r.fecha.slice(0, 10) > hoy
+  return delDia.some((r) => !esFutura(r)) ? delDia.filter((r) => !esFutura(r)) : delDia
 }
 
 /** La más reciente de esas (`elegirEnJuego`), o null. */
@@ -134,8 +140,13 @@ export function enJuegoVM(datos: DatosMiGolf, ahora: Date): EnJuegoVM {
   const tieneTarjetaDelTorneo = elegido.tipo === 'torneo' && rondas.some((r) => r.torneo?.slug === elegido.slug && vigente(r, ahora))
   if (fila?.torneo || tieneTarjetaDelTorneo) {
     const toca = queLeToca(rondas, ahora)
-    if (toca?.tipo === 'elegir') return { estado: 'ok', tipo: 'evento', id: toca.evento.slug, slug: toca.evento.slug, nombre: toca.evento.nombre }
-    if (toca?.tipo === 'una') return franjaDelTorneo(elegido.id, toca.torneo.slug, toca.torneo.nombre, rondas, ahora)
+    // Si ganó un torneo en curso, la regla del evento solo puede llevar a ESE torneo o a uno de su mismo evento: una
+    // tarjeta sin cerrar de otro torneo sin relación no le quita la franja.
+    const eventoDelElegido = elegido.tipo === 'torneo' ? rondas.find((r) => r.torneo?.slug === elegido.slug)?.torneo?.evento?.slug ?? null : null
+    const delElegido = (slug: string, evento: string | null | undefined) =>
+      elegido.tipo !== 'torneo' || slug === elegido.slug || (eventoDelElegido != null && evento === eventoDelElegido)
+    if (toca?.tipo === 'elegir' && delElegido('', toca.evento.slug)) return { estado: 'ok', tipo: 'evento', id: toca.evento.slug, slug: toca.evento.slug, nombre: toca.evento.nombre }
+    if (toca?.tipo === 'una' && delElegido(toca.torneo.slug, toca.torneo.evento?.slug)) return franjaDelTorneo(elegido.id, toca.torneo.slug, toca.torneo.nombre, rondas, ahora)
   }
   if (elegido.tipo === 'torneo') return franjaDelTorneo(elegido.id, elegido.slug, elegido.nombre, rondas, ahora)
   // La tarjeta de un grupo de torneo (`materializeGroupScorecard` pone a cada inscrito en ella) es el torneo: su nombre
