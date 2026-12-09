@@ -1,0 +1,444 @@
+import { describe, it, expect } from 'vitest'
+import type { Bloque, DatosMiGolf, RondaMiGolf, RondaEnJuegoFila, TorneoQueJuego } from '@/lib/data/mi-golf'
+import type { RondaParaSerie } from '@/golf/stats/serie-diferenciales'
+import type { FedegolfStatus } from '@/lib/data/perfil'
+import { armarResumenVM, armarRondasVM, armarTorneosVM, ROTULO_CATEGORIA_FEDEGOLF } from './view-models'
+
+// Mediodía en Chile del miércoles 9-dic-2026.
+const AHORA = new Date('2026-12-09T15:00:00Z')
+const ok = <T,>(data: T): Bloque<T> => ({ ok: true, data })
+const KO = { ok: false } as const
+
+const VINCULADO: FedegolfStatus = { vinculado: true, requiereReconexion: false, ultimoIndice: 8.5, ultimoSync: '2026-12-09T11:00:00Z', sinIndiceDesde: null }
+const SIN_VINCULO: FedegolfStatus = { vinculado: false, requiereReconexion: false, ultimoIndice: null, ultimoSync: null, sinIndiceDesde: null }
+
+function ronda(over: Partial<RondaMiGolf> = {}): RondaMiGolf {
+  const tarjeta = over.tarjeta ?? Array.from({ length: 18 }, () => 5)
+  return {
+    id: 'r1', course_name: 'C.G. Los Leones', played_at: '2026-12-06', scores: tarjeta.filter((x): x is number => x != null),
+    total_gross: 90, holes_played: 18, import_source: null, parPerHole: null, vsPar: 18,
+    tarjeta, pares: tarjeta.map(() => 4), hoyosEstimados: [], bucket: 18, fueraDePromedios: null, cuentaHoyoAHoyo: true,
+    tee: 'Azul', clubIdFedegolf: null,
+    ...over,
+  }
+}
+
+/** Fila para la serie/tendencia: cuenta para el índice salvo que se diga otra cosa. */
+function paraIndice(id: string, played_at: string, diferencial: number, over: Partial<RondaParaSerie> = {}): RondaParaSerie {
+  return { id, played_at, diferencial, slope_rating: 130, course_rating: 72, excluded_from_handicap: false, total_gross: 90, holes_played: 18, ...over }
+}
+
+const torneo = (over: Partial<TorneoQueJuego> = {}): TorneoQueJuego => ({
+  id: 'T1', name: 'PRUEBA Ryder', slug: 'prueba-ryder', status: 'open', date_start: '2026-12-10', date_end: null, courses: { nombre: 'C.G. Los Leones' },
+  miInscripcion: 'approved', ...over,
+})
+
+function datos(over: Partial<DatosMiGolf> = {}): DatosMiGolf {
+  return {
+    perfil: ok({ indiceGolfers: 10.4, indiceGolfersActualizado: '2026-12-07T12:00:00Z', genero: 'M' }),
+    fedegolf: ok({ status: VINCULADO, ultimoSyncTarjetas: '2026-12-09T11:00:00Z' }),
+    rondas: ok({ normalizadas: [ronda()], paraIndice: [paraIndice('r1', '2026-12-06', 14.2)] }),
+    tarjetasFedegolf: ok([{ id: 't1', course_name: 'C.G. Los Leones', course_id: null, played_at: '2026-11-15', total_gross: 98, diferencial: 20.5, holes_played: 18, tee_color: null, clubIdFedegolf: null }]),
+    torneosQueJuego: ok([]),
+    torneosQueOrganizo: ok([]),
+    rondasEnJuego: ok([]),
+    ...over,
+  }
+}
+
+describe('Resumen — índices del hero', () => {
+  it('muestra los dos índices, cada uno con su «Actualizado …»', () => {
+    const { indices } = armarResumenVM(datos(), AHORA)
+    expect(indices.golfers).toMatchObject({ estado: 'ok', indice: { estado: 'con-indice', valor: 10.4 }, actualizado: 'Actualizado hace 2 días' })
+    expect(indices.fedegolf).toMatchObject({ estado: 'ok', vinculo: 'vinculado', indice: { valor: 8.5 }, actualizado: 'Actualizado hoy' })
+  })
+
+  it('sin índice Golfers+: sin-indice y sin fecha', () => {
+    const vm = armarResumenVM(datos({ perfil: ok({ indiceGolfers: null, indiceGolfersActualizado: '2026-12-07T12:00:00Z', genero: null }) }), AHORA)
+    expect(vm.indices.golfers).toEqual({ estado: 'ok', indice: { estado: 'sin-indice' }, actualizado: null })
+  })
+
+  it('sin vínculo FedeGolf: el hero muestra solo el Golfers+', () => {
+    const vm = armarResumenVM(datos({ fedegolf: ok({ status: SIN_VINCULO, ultimoSyncTarjetas: null }) }), AHORA)
+    expect(vm.indices.fedegolf).toEqual({ estado: 'no_vinculado' })
+  })
+
+  it('requiere reconexión: conserva el último índice', () => {
+    const vm = armarResumenVM(datos({ fedegolf: ok({ status: { ...VINCULADO, vinculado: false, requiereReconexion: true }, ultimoSyncTarjetas: null }) }), AHORA)
+    expect(vm.indices.fedegolf).toMatchObject({ estado: 'ok', vinculo: 'requiere_reconexion', indice: { valor: 8.5 } })
+  })
+
+  it('sin índice vigente: NUNCA «Actualizado hoy» junto al índice viejo', () => {
+    const vm = armarResumenVM(datos({ fedegolf: ok({ status: { ...VINCULADO, sinIndiceDesde: '2026-11-20T12:00:00Z' }, ultimoSyncTarjetas: null }) }), AHORA)
+    expect(vm.indices.fedegolf).toMatchObject({ estado: 'ok', vinculo: 'sin_indice_vigente', indice: { valor: 8.5 } })
+    const actualizado = vm.indices.fedegolf.estado === 'ok' ? vm.indices.fedegolf.actualizado : null
+    expect(actualizado).toMatch(/^Sin índice vigente desde el /)
+  })
+
+  it('error de cada fuente queda en su índice', () => {
+    const vm = armarResumenVM(datos({ perfil: KO, fedegolf: KO }), AHORA)
+    expect(vm.indices).toEqual({ golfers: { estado: 'error' }, fedegolf: { estado: 'error' } })
+  })
+})
+
+describe('Resumen — categoría', () => {
+  it('con vínculo, según el índice FedeGolf (con rótulo)', () => {
+    expect(armarResumenVM(datos(), AHORA).categoria).toMatchObject({ estado: 'ok', fuente: 'fedegolf', rotuloFuente: ROTULO_CATEGORIA_FEDEGOLF, nivel: { nombre: 'Avanzado' } })
+  })
+
+  it('sin vínculo, según el Golfers+ (sin rótulo)', () => {
+    const vm = armarResumenVM(datos({ fedegolf: ok({ status: SIN_VINCULO, ultimoSyncTarjetas: null }) }), AHORA)
+    expect(vm.categoria).toMatchObject({ estado: 'ok', fuente: 'golfers', rotuloFuente: null, nivel: { nombre: 'Intermedio' } })
+  })
+
+  it('vinculado pero aún sin índice FedeGolf: cae al Golfers+', () => {
+    const vm = armarResumenVM(datos({ fedegolf: ok({ status: { ...VINCULADO, ultimoIndice: null }, ultimoSyncTarjetas: null }) }), AHORA)
+    expect(vm.categoria).toMatchObject({ fuente: 'golfers' })
+  })
+
+  it('sin ningún índice: sin-indice', () => {
+    const vm = armarResumenVM(datos({
+      fedegolf: ok({ status: SIN_VINCULO, ultimoSyncTarjetas: null }),
+      perfil: ok({ indiceGolfers: null, indiceGolfersActualizado: null, genero: null }),
+    }), AHORA)
+    expect(vm.categoria).toEqual({ estado: 'sin-indice' })
+  })
+
+  it('sin poder leer el vínculo no cae al Golfers+ (sería la categoría equivocada): error', () => {
+    expect(armarResumenVM(datos({ fedegolf: KO }), AHORA).categoria).toEqual({ estado: 'error' })
+  })
+
+  it('perfil caído: con índice FedeGolf sigue; sin él, error', () => {
+    expect(armarResumenVM(datos({ perfil: KO }), AHORA).categoria).toMatchObject({ estado: 'ok', fuente: 'fedegolf' })
+    expect(armarResumenVM(datos({ perfil: KO, fedegolf: ok({ status: SIN_VINCULO, ultimoSyncTarjetas: null }) }), AHORA).categoria).toEqual({ estado: 'error' })
+  })
+})
+
+describe('Resumen — perfil sin fila y reconexión (decisiones 9-dic)', () => {
+  it('sin fila en profiles: estados vacíos, no error', () => {
+    const vm = armarResumenVM(datos({ perfil: ok(null), fedegolf: ok({ status: SIN_VINCULO, ultimoSyncTarjetas: null }) }), AHORA)
+    expect(vm.indices.golfers).toEqual({ estado: 'ok', indice: { estado: 'sin-indice' }, actualizado: null })
+    expect(vm.categoria).toEqual({ estado: 'sin-indice' })
+  })
+
+  it('requiere reconexión CON último índice: la categoría sigue «según tu índice FedeGolf»', () => {
+    const vm = armarResumenVM(datos({ fedegolf: ok({ status: { ...VINCULADO, vinculado: false, requiereReconexion: true }, ultimoSyncTarjetas: null }) }), AHORA)
+    expect(vm.categoria).toMatchObject({ estado: 'ok', fuente: 'fedegolf', rotuloFuente: ROTULO_CATEGORIA_FEDEGOLF, nivel: { nombre: 'Avanzado' } })
+    expect(vm.indices.fedegolf).toMatchObject({ vinculo: 'requiere_reconexion', actualizado: 'Actualizado hoy' })
+  })
+
+  it('requiere reconexión + sin índice vigente: nunca «Actualizado hoy», y la categoría cae al Golfers+', () => {
+    const status = { ...VINCULADO, vinculado: false, requiereReconexion: true, sinIndiceDesde: '2026-11-20T12:00:00Z' }
+    const vm = armarResumenVM(datos({ fedegolf: ok({ status, ultimoSyncTarjetas: null }) }), AHORA)
+    expect(vm.indices.fedegolf).toMatchObject({ estado: 'ok', vinculo: 'requiere_reconexion', indice: { valor: 8.5 } })
+    const actualizado = vm.indices.fedegolf.estado === 'ok' ? vm.indices.fedegolf.actualizado : null
+    expect(actualizado).toMatch(/^Sin índice vigente desde el /)
+    expect(vm.categoria).toMatchObject({ estado: 'ok', fuente: 'golfers', rotuloFuente: null })
+  })
+
+  it('sin índice vigente (vinculado): el último índice se muestra pero no define la categoría', () => {
+    const vm = armarResumenVM(datos({ fedegolf: ok({ status: { ...VINCULADO, sinIndiceDesde: '2026-11-20T12:00:00Z' }, ultimoSyncTarjetas: null }) }), AHORA)
+    expect(vm.categoria).toMatchObject({ estado: 'ok', fuente: 'golfers' })
+  })
+
+  it('requiere reconexión SIN último índice: la categoría cae al Golfers+', () => {
+    const status = { ...VINCULADO, vinculado: false, requiereReconexion: true, ultimoIndice: null }
+    const vm = armarResumenVM(datos({ fedegolf: ok({ status, ultimoSyncTarjetas: null }) }), AHORA)
+    expect(vm.categoria).toMatchObject({ estado: 'ok', fuente: 'golfers', rotuloFuente: null })
+  })
+})
+
+describe('Resumen — gráfico y tendencia', () => {
+  const cuatro = [
+    paraIndice('a', '2026-11-01', 12), paraIndice('b', '2026-11-10', 18),
+    paraIndice('c', '2026-11-20', 14), paraIndice('d', '2026-12-01', 13),
+    paraIndice('x', '2026-12-05', 2, { excluded_from_handicap: true }),
+  ]
+
+  it('con 3+ rondas que cuentan: puntos cronológicos, sin la excluida, línea = Golfers+', () => {
+    const vm = armarResumenVM(datos({ rondas: ok({ normalizadas: [ronda()], paraIndice: cuatro }) }), AHORA)
+    expect(vm.grafico).toMatchObject({ estado: 'ok', referencia: 10.4, rangoY: { min: 10, max: 20 } })
+    expect(vm.grafico.estado === 'ok' && vm.grafico.puntos.map((p) => p.id)).toEqual(['a', 'b', 'c', 'd'])
+  })
+
+  it('el rango Y incluye la línea del índice aunque quede fuera de los diferenciales', () => {
+    const vm = armarResumenVM(datos({
+      perfil: ok({ indiceGolfers: 4.1, indiceGolfersActualizado: null, genero: null }),
+      rondas: ok({ normalizadas: [ronda()], paraIndice: cuatro }),
+    }), AHORA)
+    expect(vm.grafico).toMatchObject({ estado: 'ok', referencia: 4.1, rangoY: { min: 0, max: 20 } })
+  })
+
+  it('sin índice Golfers+, gráfico sin línea de referencia', () => {
+    const vm = armarResumenVM(datos({
+      perfil: ok({ indiceGolfers: null, indiceGolfersActualizado: null, genero: null }),
+      rondas: ok({ normalizadas: [ronda()], paraIndice: cuatro }),
+    }), AHORA)
+    expect(vm.grafico).toMatchObject({ estado: 'ok', referencia: null })
+  })
+
+  it.each([0, 1, 2])('con %i rondas que cuentan: texto, no gráfico', (n) => {
+    const vm = armarResumenVM(datos({ rondas: ok({ normalizadas: [], paraIndice: cuatro.slice(0, n) }) }), AHORA)
+    expect(vm.grafico).toEqual({ estado: 'insuficiente' })
+  })
+
+  it('tendencia null (menos de 3 por ventana): sin-tendencia', () => {
+    expect(armarResumenVM(datos(), AHORA).tendencia).toEqual({ estado: 'sin-tendencia' })
+  })
+
+  it('tendencia: el texto canónico y el sentido del DIFERENCIAL (mejora = baja)', () => {
+    const recientes = ['2026-12-01', '2026-12-03', '2026-12-05'].map((f, i) => paraIndice(`n${i}`, f, 10))
+    const anteriores = ['2026-10-25', '2026-10-28', '2026-11-01'].map((f, i) => paraIndice(`v${i}`, f, 14))
+    const vm = armarResumenVM(datos({ rondas: ok({ normalizadas: [], paraIndice: [...recientes, ...anteriores] }) }), AHORA)
+    expect(vm.tendencia).toEqual({ estado: 'ok', sentido: 'baja', texto: 'Tu diferencial promedio bajó 4.0 frente a los 30 días anteriores.' })
+  })
+
+  it('tendencia estable: sin flecha', () => {
+    const recientes = ['2026-12-01', '2026-12-03', '2026-12-05'].map((f, i) => paraIndice(`n${i}`, f, 12))
+    const anteriores = ['2026-10-25', '2026-10-28', '2026-11-01'].map((f, i) => paraIndice(`v${i}`, f, 12.5))
+    const vm = armarResumenVM(datos({ rondas: ok({ normalizadas: [], paraIndice: [...recientes, ...anteriores] }) }), AHORA)
+    expect(vm.tendencia).toMatchObject({ estado: 'ok', sentido: 'estable' })
+  })
+
+  it('rondas caídas: gráfico y tendencia en error (no "sin rondas")', () => {
+    const vm = armarResumenVM(datos({ rondas: KO }), AHORA)
+    expect(vm.grafico).toEqual({ estado: 'error' })
+    expect(vm.tendencia).toEqual({ estado: 'error' })
+  })
+})
+
+describe('Resumen — última ronda', () => {
+  it('la más reciente aunque no sea de hoy, con club oficial, monograma, tee y conteo', () => {
+    const vm = armarResumenVM(datos({ rondas: ok({ normalizadas: [ronda({ played_at: '2026-11-02', course_name: 'Los Leones' })], paraIndice: [paraIndice('r1', '2026-11-02', 14.2)] }) }), AHORA)
+    expect(vm.ultimaRonda).toMatchObject({
+      estado: 'ok', fecha: '2026-11-02', tee: 'Azul', hoyos: 18, gross: 90, vsPar: 18, diferencial: 14.2, soloTotal: false,
+      club: { nombre: 'C.G. Los Leones', monograma: 'LL' }, conteo: { bogeys: 18, pars: 0 },
+    })
+  })
+
+  it('9 hoyos', () => {
+    const t = Array.from({ length: 9 }, () => 4)
+    const vm = armarResumenVM(datos({ rondas: ok({ normalizadas: [ronda({ tarjeta: t, pares: t, bucket: 9, total_gross: 36, vsPar: 0 })], paraIndice: [] }) }), AHORA)
+    expect(vm.ultimaRonda).toMatchObject({ estado: 'ok', hoyos: 9, vsPar: 0, conteo: { pars: 9 } })
+  })
+
+  it('scramble / match play: sin vs par; sin fila que cuente para el índice, sin diferencial', () => {
+    for (const motivo of ['bola_compartida', 'match_play'] as const) {
+      const vm = armarResumenVM(datos({ rondas: ok({ normalizadas: [ronda({ fueraDePromedios: motivo, cuentaHoyoAHoyo: false })], paraIndice: [] }) }), AHORA)
+      expect(vm.ultimaRonda).toMatchObject({ estado: 'ok', vsPar: null, diferencial: null, fueraDePromedios: motivo, conteo: null })
+    }
+  })
+
+  it('solo total: sin hoyo a hoyo', () => {
+    const vm = armarResumenVM(datos({ rondas: ok({ normalizadas: [ronda({ tarjeta: [], pares: [], cuentaHoyoAHoyo: false })], paraIndice: [] }) }), AHORA)
+    expect(vm.ultimaRonda).toMatchObject({ estado: 'ok', soloTotal: true, conteo: null, gross: 90 })
+  })
+
+  it('sin rondas: vacío; rondas caídas: error', () => {
+    expect(armarResumenVM(datos({ rondas: ok({ normalizadas: [], paraIndice: [] }) }), AHORA).ultimaRonda).toEqual({ estado: 'vacio' })
+    expect(armarResumenVM(datos({ rondas: KO }), AHORA).ultimaRonda).toEqual({ estado: 'error' })
+  })
+})
+
+describe('Resumen — diferencial de la última ronda (mismo predicado que el gráfico)', () => {
+  const ultima = (r: RondaMiGolf, fila: ReturnType<typeof paraIndice>) =>
+    armarResumenVM(datos({ rondas: ok({ normalizadas: [r], paraIndice: [fila] }) }), AHORA).ultimaRonda
+
+  it('excluida del hándicap a mano: sin diferencial (aunque cuente para el vs par)', () => {
+    const vm = ultima(ronda(), paraIndice('r1', '2026-12-06', 14.2, { excluded_from_handicap: true }))
+    expect(vm).toMatchObject({ estado: 'ok', vsPar: 18, diferencial: null })
+  })
+
+  it('match play con diferencial válido: muestra el diferencial (cuenta para el índice) pero no el vs par', () => {
+    const vm = ultima(ronda({ fueraDePromedios: 'match_play' }), paraIndice('r1', '2026-12-06', 14.2))
+    expect(vm).toMatchObject({ estado: 'ok', vsPar: null, diferencial: 14.2 })
+  })
+
+  it('sin slope/rating: sin diferencial', () => {
+    expect(ultima(ronda(), paraIndice('r1', '2026-12-06', 14.2, { slope_rating: null }))).toMatchObject({ diferencial: null })
+  })
+})
+
+describe('Resumen — panel FedeGolf (estadoFedegolf)', () => {
+  const panel = (over: Partial<DatosMiGolf>) => armarResumenVM(datos(over), AHORA).fedegolf
+
+  it('vinculado con tarjetas: club oficial, fecha, score, diferencial y «Actualizado hoy»', () => {
+    expect(panel({})).toMatchObject({
+      estado: 'ok', vinculo: { estado: 'vinculado' }, actualizado: 'Actualizado hoy',
+      tarjetas: { estado: 'ok', filas: [{ id: 't1', club: { nombre: 'C.G. Los Leones' }, fecha: '2026-11-15', gross: 98, diferencial: 20.5 }] },
+    })
+  })
+
+  it('no vinculado (invitación)', () => {
+    expect(panel({ fedegolf: ok({ status: SIN_VINCULO, ultimoSyncTarjetas: null }), tarjetasFedegolf: ok([]) }))
+      .toMatchObject({ estado: 'ok', vinculo: { estado: 'no_vinculado' }, actualizado: null })
+  })
+
+  it('requiere reconexión', () => {
+    expect(panel({ fedegolf: ok({ status: { ...VINCULADO, vinculado: false, requiereReconexion: true }, ultimoSyncTarjetas: null }) }))
+      .toMatchObject({ vinculo: { estado: 'requiere_reconexion', ultimoIndice: 8.5 } })
+  })
+
+  it('sin índice vigente', () => {
+    expect(panel({ fedegolf: ok({ status: { ...VINCULADO, sinIndiceDesde: '2026-11-20T12:00:00Z' }, ultimoSyncTarjetas: null }) }))
+      .toMatchObject({ vinculo: { estado: 'sin_indice_vigente' } })
+  })
+
+  it('vinculado sin tarjetas', () => {
+    expect(panel({ tarjetasFedegolf: ok([]) })).toMatchObject({ vinculo: { estado: 'vinculado_sin_tarjetas' }, tarjetas: { estado: 'ok', filas: [] } })
+  })
+
+  it('tarjetas caídas: error de la lista, sin afirmar "sin tarjetas"', () => {
+    expect(panel({ tarjetasFedegolf: KO })).toMatchObject({ vinculo: { estado: 'vinculado' }, tarjetas: { estado: 'error' } })
+  })
+
+  it('vínculo caído: panel en error', () => {
+    expect(panel({ fedegolf: KO })).toEqual({ estado: 'error' })
+  })
+})
+
+describe('franja en juego', () => {
+  const r = (over: Partial<RondaEnJuegoFila>): RondaEnJuegoFila => ({
+    id: 'rl1', codigo: 'ABC', courseName: 'C.G. Los Leones', fecha: '2026-12-09', estado: 'en_curso', anoto: false, formatoJuego: 'scramble', holes: 9, clubIdFedegolf: null, ...over,
+  })
+
+  it('la ronda que anoto gana a la que solo juego y al torneo en curso', () => {
+    const vm = armarResumenVM(datos({
+      rondasEnJuego: ok([r({ id: 'juego' }), r({ id: 'anoto', codigo: 'XYZ', anoto: true, formatoJuego: 'stroke_play', holes: 18 })]),
+      torneosQueJuego: ok([torneo({ status: 'in_progress', date_start: '2026-12-09' })]),
+    }), AHORA)
+    expect(vm.enJuego).toMatchObject({ estado: 'ok', tipo: 'ronda', id: 'anoto', codigo: 'XYZ', anoto: true, holes: 18, club: { nombre: 'C.G. Los Leones' } })
+  })
+
+  it('sin rondas, el torneo en curso', () => {
+    const vm = armarResumenVM(datos({ torneosQueJuego: ok([torneo({ status: 'in_progress', date_start: '2026-12-09' })]) }), AHORA)
+    expect(vm.enJuego).toEqual({ estado: 'ok', tipo: 'torneo', id: 'T1', slug: 'prueba-ryder', nombre: 'PRUEBA Ryder' })
+  })
+
+  it('una ronda en curso abandonada (de hace días) no está en juego', () => {
+    expect(armarResumenVM(datos({ rondasEnJuego: ok([r({ fecha: '2026-12-01' })]) }), AHORA).enJuego).toEqual({ estado: 'nada' })
+  })
+
+  it('nada en juego pero una fuente cayó: error (no se sabe), y lo leído igual se ofrece', () => {
+    expect(armarResumenVM(datos({ rondasEnJuego: KO }), AHORA).enJuego).toEqual({ estado: 'error' })
+    expect(armarResumenVM(datos({ torneosQueJuego: KO, rondasEnJuego: ok([r({})]) }), AHORA).enJuego).toMatchObject({ estado: 'ok', tipo: 'ronda' })
+  })
+
+  it('la pestaña Rondas lleva la misma franja', () => {
+    const d = datos({ rondasEnJuego: ok([r({})]) })
+    expect(armarRondasVM(d, AHORA).enJuego).toEqual(armarResumenVM(d, AHORA).enJuego)
+  })
+})
+
+describe('Resumen — próximo torneo', () => {
+  it('el más cercano por fecha, con «Mañana»', () => {
+    const vm = armarResumenVM(datos({ torneosQueJuego: ok([torneo({ id: 'T9', date_start: '2026-12-14' }), torneo()]) }), AHORA)
+    expect(vm.proximoTorneo).toMatchObject({ estado: 'ok', id: 'T1', etiquetaDias: 'Mañana', club: { nombre: 'C.G. Los Leones', monograma: 'LL' }, estadoDelTorneo: 'por_jugar' })
+  })
+
+  it('sin torneo próximo: ninguno (la sección se oculta); lectura caída: error', () => {
+    expect(armarResumenVM(datos(), AHORA).proximoTorneo).toEqual({ estado: 'ninguno' })
+    expect(armarResumenVM(datos({ torneosQueJuego: KO }), AHORA).proximoTorneo).toEqual({ estado: 'error' })
+  })
+})
+
+describe('Rondas', () => {
+  const dieciocho = (i: number, vsPar: number) => ronda({ id: `a${i}`, played_at: `2026-11-${String(10 + i).padStart(2, '0')}`, vsPar, total_gross: 72 + vsPar })
+  const nueve = (i: number, vsPar: number) => ronda({ id: `n${i}`, played_at: `2026-10-${String(10 + i).padStart(2, '0')}`, bucket: 9, vsPar, total_gross: 36 + vsPar, tarjeta: Array(9).fill(4), pares: Array(9).fill(4) })
+
+  it('total = todas las filas (sin tope de 50), récord = mejor vs par, filtros 18/9', () => {
+    const muchas = Array.from({ length: 60 }, (_, i) => ronda({ id: `m${i}`, played_at: '2026-09-01', vsPar: 20 }))
+    const vm = armarRondasVM(datos({ rondas: ok({ normalizadas: [dieciocho(1, 8), dieciocho(2, 15), nueve(1, 2), ...muchas], paraIndice: [] }) }), AHORA)
+    if (vm.lista.estado !== 'ok') throw new Error('esperaba ok')
+    expect(vm.lista.total).toBe(63)
+    expect(vm.lista.record18).toMatchObject({ score: 80, vsPar: 8, roundId: 'a1', fecha: '2026-11-11', club: { nombre: 'C.G. Los Leones', monograma: 'LL' } })
+    expect(vm.lista.record9).toMatchObject({ score: 38, vsPar: 2, roundId: 'n1' })
+    const ids = (f: 'todas' | '18' | '9') => vm.lista.estado === 'ok' ? vm.lista.porFiltro[f].flatMap((m) => m.rondas.map((r) => r.id)) : []
+    expect(ids('todas')).toHaveLength(63)
+    expect(ids('9')).toEqual(['n1'])
+    expect(ids('18')).not.toContain('n1')
+    expect(vm.lista.porFiltro.todas.map((m) => m.mes)).toEqual(['2026-11', '2026-10', '2026-09'])
+  })
+
+  it('el récord muestra el club OFICIAL por el id FedeGolf de su cancha, no el nombre crudo', () => {
+    const vm = armarRondasVM(datos({ rondas: ok({ normalizadas: [ronda({ course_name: 'Cancha rara', clubIdFedegolf: 5 })], paraIndice: [] }) }), AHORA)
+    expect(vm.lista.estado === 'ok' && vm.lista.record18?.club.nombre).toBe('C.G. Los Leones')
+  })
+
+  it('una ronda fuera de números no muestra vs par en la lista', () => {
+    const vm = armarRondasVM(datos({ rondas: ok({ normalizadas: [ronda({ fueraDePromedios: 'bola_compartida' })], paraIndice: [] }) }), AHORA)
+    expect(vm.lista.estado === 'ok' && vm.lista.porFiltro.todas[0].rondas[0].vsPar).toBeNull()
+  })
+
+  it('sin rondas: total 0 y listas vacías; caídas: error', () => {
+    const vacio = armarRondasVM(datos({ rondas: ok({ normalizadas: [], paraIndice: [] }) }), AHORA)
+    expect(vacio.lista).toMatchObject({ estado: 'ok', total: 0, record18: null, record9: null, porFiltro: { todas: [], 18: [], 9: [] } })
+    expect(armarRondasVM(datos({ rondas: KO }), AHORA).lista).toEqual({ estado: 'error' })
+  })
+})
+
+describe('Torneos', () => {
+  it('Juegas (vivos, por fecha) / Organizas (con inscritos) / Terminados (sin repetir)', () => {
+    const fin = torneo({ id: 'F1', status: 'closed', date_start: '2026-11-01' })
+    const vm = armarTorneosVM(datos({
+      torneosQueJuego: ok([torneo({ id: 'T2', date_start: '2026-12-14' }), torneo(), fin]),
+      torneosQueOrganizo: ok([torneo({ id: 'O1', players: [{ status: 'approved' }, { status: 'approved' }, { status: 'pending' }] }), fin]),
+    }), AHORA)
+    expect(vm.juegas.estado === 'ok' && vm.juegas.torneos.map((t) => [t.id, t.etiquetaDias])).toEqual([['T1', 'Mañana'], ['T2', 'En 5 días']])
+    expect(vm.organizas).toMatchObject({ estado: 'ok', torneos: [{ id: 'O1', inscritos: 2 }] })
+    expect(vm.terminados).toMatchObject({ estado: 'ok', torneos: [{ id: 'F1', estadoDelTorneo: 'finalizado' }] })
+  })
+
+  it('sin terminados: lista vacía (no error)', () => {
+    expect(armarTorneosVM(datos(), AHORA)).toEqual({
+      juegas: { estado: 'ok', torneos: [] }, organizas: { estado: 'ok', torneos: [] }, terminados: { estado: 'ok', torneos: [] },
+    })
+  })
+
+  it('un torneo sin fecha no dice «Hoy»', () => {
+    const vm = armarTorneosVM(datos({ torneosQueJuego: ok([torneo({ date_start: null })]) }), AHORA)
+    expect(vm.juegas.estado === 'ok' && vm.juegas.torneos[0].etiquetaDias).toBeNull()
+  })
+
+  it('cada lista cae con su lectura; Terminados necesita las dos', () => {
+    const sinJuego = armarTorneosVM(datos({ torneosQueJuego: KO }), AHORA)
+    expect(sinJuego).toMatchObject({ juegas: { estado: 'error' }, organizas: { estado: 'ok' }, terminados: { estado: 'error' } })
+    const sinOrganizo = armarTorneosVM(datos({ torneosQueOrganizo: KO }), AHORA)
+    expect(sinOrganizo).toMatchObject({ juegas: { estado: 'ok' }, organizas: { estado: 'error' }, terminados: { estado: 'error' } })
+  })
+})
+
+describe('club oficial por id FedeGolf en tarjetas, en juego y torneos', () => {
+  it('tarjeta FedeGolf, ronda en juego y torneo usan el id del club', () => {
+    const d = datos({
+      tarjetasFedegolf: ok([{ id: 't1', course_name: 'Cancha rara', course_id: 'c1', played_at: '2026-11-15', total_gross: 98, diferencial: 20.5, holes_played: 18, tee_color: null, clubIdFedegolf: 5 }]),
+      rondasEnJuego: ok([{ id: 'rl1', codigo: 'ABC', courseName: 'Cancha rara', fecha: '2026-12-09', estado: 'en_curso', anoto: true, formatoJuego: null, holes: 18, clubIdFedegolf: 5 }]),
+      torneosQueJuego: ok([torneo({ courses: { nombre: 'Cancha rara', fedegolf_club_id: 5 } })]),
+    })
+    const vm = armarResumenVM(d, AHORA)
+    expect(vm.fedegolf.estado === 'ok' && vm.fedegolf.tarjetas.estado === 'ok' && vm.fedegolf.tarjetas.filas[0].club.nombre).toBe('C.G. Los Leones')
+    expect(vm.enJuego).toMatchObject({ tipo: 'ronda', club: { nombre: 'C.G. Los Leones' } })
+    expect(vm.proximoTorneo).toMatchObject({ estado: 'ok', club: { nombre: 'C.G. Los Leones' } })
+  })
+})
+
+describe('inscripción del usuario (players.status)', () => {
+  const enCurso = { status: 'in_progress', date_start: '2026-12-09' }
+
+  it.each(['pending', 'waitlist'])('%s: se lista en Juegas, pero no es en juego, próximo ni terminado', (estado) => {
+    const fin = torneo({ id: 'F1', status: 'closed', date_start: '2026-11-01', miInscripcion: estado })
+    const d = datos({ torneosQueJuego: ok([torneo({ ...enCurso, miInscripcion: estado }), fin]) })
+    const resumen = armarResumenVM(d, AHORA)
+    expect(resumen.enJuego).toEqual({ estado: 'nada' })
+    expect(resumen.proximoTorneo).toEqual({ estado: 'ninguno' })
+    const torneos = armarTorneosVM(d, AHORA)
+    expect(torneos.juegas).toMatchObject({ estado: 'ok', torneos: [{ id: 'T1', miInscripcion: estado }] })
+    expect(torneos.terminados).toEqual({ estado: 'ok', torneos: [] })
+  })
+
+  it('aprobado: en juego y próximo', () => {
+    const resumen = armarResumenVM(datos({ torneosQueJuego: ok([torneo(enCurso)]) }), AHORA)
+    expect(resumen.enJuego).toMatchObject({ tipo: 'torneo', id: 'T1' })
+    expect(resumen.proximoTorneo).toMatchObject({ estado: 'ok', id: 'T1', miInscripcion: 'approved' })
+  })
+})

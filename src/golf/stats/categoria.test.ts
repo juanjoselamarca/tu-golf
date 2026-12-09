@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { getNivel, NIVELES_ORDEN } from './categoria'
+import { getNivel, NIVELES_ORDEN, categoriaDelJugador } from './categoria'
 
 describe('getNivel', () => {
   it('clasifica Scratch para índices 0-3', () => {
@@ -70,5 +70,36 @@ describe('nombre_anterior: la categoría vecina peor', () => {
     expect(getNivel(12).nombre_anterior).toBe('Amateur')
     expect(getNivel(20).nombre_anterior).toBe('Novato')
     expect(getNivel(35).nombre_anterior).toBeNull()
+  })
+})
+
+describe('categoriaDelJugador (decisión Juanjo 9-dic: FedeGolf manda, si no Golfers+)', () => {
+  it('con índice FedeGolf, la categoría sale de él aunque haya Golfers+', () => {
+    const c = categoriaDelJugador({ indiceFedegolf: 8.5, indiceGolfers: 10.4 })
+    expect(c?.fuente).toBe('fedegolf')
+    expect(c?.nivel.nombre).toBe('Avanzado')
+  })
+
+  it('sin índice FedeGolf, sale del Golfers+', () => {
+    const c = categoriaDelJugador({ indiceFedegolf: null, indiceGolfers: 10.4 })
+    expect(c?.fuente).toBe('golfers')
+    expect(c?.nivel.nombre).toBe('Intermedio')
+  })
+
+  it('un índice FedeGolf 0 (scratch) es índice, no "sin índice"', () => {
+    expect(categoriaDelJugador({ indiceFedegolf: 0, indiceGolfers: 20 })).toMatchObject({ fuente: 'fedegolf', nivel: { nombre: 'Scratch' } })
+  })
+
+  it('un índice plus (negativo) clasifica Scratch', () => {
+    expect(categoriaDelJugador({ indiceFedegolf: -1.2, indiceGolfers: null })?.nivel.nombre).toBe('Scratch')
+  })
+
+  it('sin ningún índice (o valores no finitos) no hay categoría', () => {
+    expect(categoriaDelJugador({ indiceFedegolf: null, indiceGolfers: undefined })).toBeNull()
+    expect(categoriaDelJugador({ indiceFedegolf: Number.NaN, indiceGolfers: Number.POSITIVE_INFINITY })).toBeNull()
+  })
+
+  it('un FedeGolf no finito cae al Golfers+', () => {
+    expect(categoriaDelJugador({ indiceFedegolf: Number.NaN, indiceGolfers: 25 })?.fuente).toBe('golfers')
   })
 })
