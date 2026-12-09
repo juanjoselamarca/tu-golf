@@ -74,7 +74,7 @@ export function RoundCard({
   // La fuente del gross es total_gross. Con pares: menos el par de los hoyos jugados. Si no hay
   // pares, o no cubren todos los hoyos jugados (huecos, pares de 9 en ronda de 18): el par
   // estándar del recorrido (36 / 72) vía `vsPar`, la fuente del motor. Nunca un par 4 inventado.
-  const parJugado    = holePars ? computeStats(r.scores, holePars)?.parJugado ?? null : null
+  const parJugado    = (holePars && isComplete) ? computeStats(r.scores, holePars)?.parJugado ?? null : null
   const ov           = (r.total_gross != null && !isMatchPlay && isComplete)
     ? (parJugado != null
         ? r.total_gross - parJugado

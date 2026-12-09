@@ -24,5 +24,7 @@ describe('computeStats (historial)', () => {
 
   it('sin golpes: null', () => {
     expect(computeStats([null, null])).toBeNull()
+    expect(computeStats(null, [4, 4])).toBeNull()
+    expect(computeStats(undefined)).toBeNull()
   })
 })

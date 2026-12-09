@@ -183,6 +183,12 @@ describe('RoundCard — vs par de la tarjeta', () => {
     expect(screen.getByText('+4')).toBeTruthy()
   })
 
+  it('scores null con pares válidos: no revienta y no muestra vs par', () => {
+    montar({ scores: null as unknown as HistoricalRound['scores'], total_gross: 40, holes_played: 9, par_per_hole: pares9 })
+    expect(screen.getByText('40')).toBeTruthy()
+    expect(screen.queryByText(/^[+-]\d+$|^E$/)).toBeNull()
+  })
+
   it('con pares, el gross sale de total_gross (no de la suma de scores)', () => {
     // total_gross 41 aunque los scores sumen 40: manda total_gross − par jugado (36).
     montar({ scores: nueve, total_gross: 41, holes_played: 9, par_per_hole: pares9 })

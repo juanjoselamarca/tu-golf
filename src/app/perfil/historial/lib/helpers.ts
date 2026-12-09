@@ -31,7 +31,8 @@ export interface ComputedStats {
  * Sin pares no hay vs par ni conteo: antes se suponía par 4 en todos los hoyos y el
  * formulario mostraba "+X par" y birdies inventados.
  */
-export function computeStats(scores: (number | null)[], holePars?: number[] | null): ComputedStats | null {
+export function computeStats(scores: readonly (number | null)[] | null | undefined, holePars?: number[] | null): ComputedStats | null {
+  if (!Array.isArray(scores)) return null
   const filled = scores.filter((s): s is number => s != null)
   if (filled.length === 0) return null
   const total = filled.reduce((a, b) => a + b, 0)
