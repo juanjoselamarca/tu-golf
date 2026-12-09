@@ -9,13 +9,15 @@ vi.mock('@/lib/data/tournaments/en-vivo-api', () => ({
 vi.mock('@/app/torneo/[slug]/en-vivo/formats/CopaRyder', () => ({
   ALTO_TIRA_DE_LA_COPA_PX: 52,
   ALTO_DEL_MARCADOR_DE_LA_COPA_PX: 104,
+  ALTO_ROTULO_DEL_MARCADOR_PX: 26,
   MarcadorDeLaCopa: () => <p>marcador</p>,
 }))
 
 import { MarcadorDeLaCopaEnVivo } from './MarcadorDeLaCopaEnVivo'
+import { olvidarLoUltimoDelEnVivo } from '@/hooks/useEnVivoDeLaPortada'
 
 const copa = { lados: { A: { nombre: 'Junior' }, B: { nombre: 'Senior' } }, marcador: { oficial: { A: 1, B: 0 } } }
-afterEach(() => { cleanup(); soltar = null })
+afterEach(() => { cleanup(); soltar = null; olvidarLoUltimoDelEnVivo() })
 
 /** Responde la consulta en curso (el polling la lanza después del primer render). */
 async function responder() {
@@ -57,5 +59,26 @@ describe('MarcadorDeLaCopaEnVivo (portada del evento)', () => {
     const { container } = render(<MarcadorDeLaCopaEnVivo slug="ryder" />)
     await responder()
     await vi.waitFor(() => expect(container.innerHTML).toBe(''))
+  })
+
+  it('al volver atrás a la portada pinta al tiro el último marcador conocido (sin hueco gris) y lo renueva', async () => {
+    respuesta = { status: 'ok', data: { copa } }
+    const primera = render(<MarcadorDeLaCopaEnVivo slug="ryder" />)
+    await responder()
+    await screen.findByTestId('portada-marcador-copa')
+    primera.unmount()
+    soltar = null
+    // Vuelve: el marcador está antes de que responda la nueva consulta.
+    render(<MarcadorDeLaCopaEnVivo slug="ryder" />)
+    expect(screen.getByTestId('portada-marcador-copa').textContent).toBe('marcador')
+    expect(screen.queryByTestId('portada-marcador-cargando')).toBeNull()
+    // Y la consulta sale igual (el dato guardado puede ser viejo).
+    await vi.waitFor(() => expect(soltar).not.toBeNull())
+  })
+
+  it('el hueco gris deja las tiras donde van a quedar (bajo el rótulo «Puntos ganados»)', () => {
+    respuesta = { status: 'ok', data: { copa } }
+    render(<MarcadorDeLaCopaEnVivo slug="otro" />)
+    expect(screen.getByTestId('portada-marcador-cargando').style.paddingTop).toBe('26px')
   })
 })

@@ -153,9 +153,11 @@ const ALTO_LEYENDA_DEL_MARCADOR_PX = LINEA_DEL_MARCADOR_PX * 2 + GAP_DEL_MARCADO
  * que no calzan (las tiras y «Si terminara ahora»).
  */
 export const ROTULO_PUNTOS_GANADOS = 'Puntos ganados'
+/** Alto del rótulo sobre las tiras (su línea + la separación): el hueco de carga deja las tiras donde van a quedar. */
+export const ALTO_ROTULO_DEL_MARCADOR_PX = LINEA_DEL_MARCADOR_PX + GAP_DEL_MARCADOR_PX
 /** Alto completo del marcador (rótulo + tiras + leyenda): la portada lo reserva mientras el marcador carga (sin salto). */
 export const ALTO_DEL_MARCADOR_DE_LA_COPA_PX =
-  LINEA_DEL_MARCADOR_PX + GAP_DEL_MARCADOR_PX + ALTO_TIRA_DE_LA_COPA_PX + GAP_DEL_MARCADOR_PX + ALTO_LEYENDA_DEL_MARCADOR_PX
+  ALTO_ROTULO_DEL_MARCADOR_PX + ALTO_TIRA_DE_LA_COPA_PX + GAP_DEL_MARCADOR_PX + ALTO_LEYENDA_DEL_MARCADOR_PX
 
 /** Marcador de la copa (tiras de los dos equipos + titular + leyenda): también lo usa la portada del evento. */
 export function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {

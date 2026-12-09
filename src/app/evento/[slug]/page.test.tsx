@@ -102,6 +102,7 @@ vi.mock('@/lib/data/tournaments/en-vivo-api', () => ({
 vi.mock('@/app/torneo/[slug]/en-vivo/formats/CopaRyder', () => ({
   ALTO_TIRA_DE_LA_COPA_PX: 52,
   ALTO_DEL_MARCADOR_DE_LA_COPA_PX: 104,
+  ALTO_ROTULO_DEL_MARCADOR_PX: 26,
   MarcadorDeLaCopa: ({ copa }: { copa: typeof copaEnVivo }) => <p>{`${copa.lados.A.nombre} ${copa.marcador.oficial.A} · ${copa.lados.B.nombre} ${copa.marcador.oficial.B}`}</p>,
 }))
 const notFound = vi.fn(() => { throw new Error('NEXT_NOT_FOUND') })
@@ -117,6 +118,7 @@ vi.mock('@/lib/data/tournaments/viewer-access', () => ({
 }))
 
 import EventoPage, { generateMetadata } from './page'
+import { olvidarLoUltimoDelEnVivo } from '@/hooks/useEnVivoDeLaPortada'
 
 const RYDER: Torneo = {
   id: 't1', slug: 'lb-ryder', name: 'Ryder Junior vs Senior', status: 'open', formato_juego: 'match_play', modo_juego: 'neto',
@@ -131,6 +133,7 @@ async function renderPortada(slug = 'lb-open-x', searchParams: Record<string, st
 }
 
 beforeEach(() => {
+  olvidarLoUltimoDelEnVivo()
   fila = { id: 'e1', slug: 'lb-open-x', nombre: 'LB Open', organizer_id: 'u1', torneo_primero: 't1', torneo_segundo: 't2' }
   torneos = [PH, RYDER]
   esOrganizador = false
