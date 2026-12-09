@@ -59,6 +59,7 @@ describe('HOME copy — sin promesas que la app no cumple', () => {
     [/\bpro\b|premium/i, 'el plan Pro no se puede comprar todavía'],
     [/sincroniza/i, 'la importación no sincroniza: es pantallazo o archivo'],
     [/federaci[oó]n|fedegolf|grint|18birdies|arccos|hole19/i, 'sin marcas con riesgo legal'],
+    [/en beta/i, 'el coach es beta CERRADA: "en beta" se lee como que se puede probar'],
   ]
   for (const [re, motivo] of PROHIBIDAS) {
     it(`no promete: ${motivo}`, () => {
@@ -80,6 +81,10 @@ describe('HOME copy — alineado con el paywall', () => {
     expect(KNOWN_FORMAT_KEYS).toContain('stroke_play') // si se renombra, el test no queda en vacío
     expect(featureDelModo('stroke_play', 'neto')).toBeNull()
     expect(featureDelModo('stroke_play', 'gross')).toBeNull()
+  })
+  it('la copa por equipos (match play) en gross no pide plan', () => {
+    expect(KNOWN_FORMAT_KEYS).toContain('match_play')
+    expect(featureDelModo('match_play', 'gross')).toBeNull()
   })
   it('control: la regla sí detecta un neto Pro (el test discrimina)', () => {
     expect(featureDelModo('stableford', 'neto')).not.toBeNull()
@@ -108,5 +113,13 @@ describe('HOME copy — lo que aún no está abierto lleva etiqueta', () => {
   })
   it('la IA solo en su bloque', () => {
     expect(fuera(HOME.tuGolf.ia).filter((s) => /\bIA\b|inteligencia artificial/.test(s))).toEqual([])
+  })
+})
+
+/** La Ryder Cup es marca de terceros (memoria 9-dic): solo como comparación en la bajada, nunca de titular. */
+describe('HOME copy — la Ryder Cup, solo como guiño', () => {
+  it('aparece solo en la frase aprobada', () => {
+    expect(ALL_STRINGS.filter((s) => /ryder/i.test(s))).toEqual([HOME.torneos.campeonatos.desc])
+    expect(HOME.torneos.campeonatos.desc.startsWith('Al estilo de la Ryder Cup')).toBe(true)
   })
 })

@@ -27,7 +27,7 @@ export default function Hero() {
           </div>
           <p className="trust">{h.trust}</p>
         </div>
-        <figure className="phone hero-shot">
+        <figure className="shot hero-shot">
           <Image
             src="/home/app-marcador.webp"
             alt={h.shotAlt}

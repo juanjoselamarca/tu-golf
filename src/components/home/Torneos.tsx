@@ -37,8 +37,7 @@ export default function Torneos() {
             <p>{t.campeonatos.desc}</p>
           </div>
           <div className="extra">
-            <p className="pronto">{t.juegos.pronto}</p>
-            <h3>{t.juegos.title}</h3>
+            <h3>{t.juegos.title} <span className="pronto">{t.juegos.pronto}</span></h3>
             <p>{t.juegos.desc}</p>
           </div>
         </div>

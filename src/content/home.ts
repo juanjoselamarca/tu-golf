@@ -81,12 +81,13 @@ export const HOME = {
       },
     ],
     formats: 'Stroke Play, Stableford, Match Play, Best Ball, Scramble y Foursome.',
-    /** Guiño a las copas del PGA Tour (Juanjo, 9-dic). Todo lo que nombra existe hoy para cualquier organizador:
-     *  copa por equipos en match play con su marcador (`golf/formats/copa-match-play`), dos torneos con una sola
-     *  portada (`EventoNuevo`) y el porcentaje de hándicap por formato. Se nombra la Ryder Cup en texto, sin su logo. */
+    /** Guiño a la Ryder Cup (Juanjo, 9-dic), solo como comparación en la bajada: la marca no va en el título
+     *  (es de la PGA of America y Ryder Cup Europe; ver test). Lo que se nombra es gratis hoy para cualquier
+     *  organizador: copa por equipos en match play con su marcador (`golf/formats/copa-match-play`, en gross; el
+     *  neto del match play es Pro) y dos torneos con una sola portada (`EventoNuevo`). */
     campeonatos: {
-      title: 'Arma tu propia Ryder Cup.',
-      desc: 'Copas por equipos en match play con su marcador de puntos, dos torneos el mismo día con una sola portada y el hándicap que defina tu comité. Del interclubes al campeonato del club, a tu medida.',
+      title: 'Arma la copa por equipos de tu club.',
+      desc: 'Al estilo de la Ryder Cup: equipos que se enfrentan en match play, con el marcador de puntos en vivo. Y si el día trae dos torneos, los dos van en una sola portada.',
     },
     /** La Timba libre y el Skins, con otro nombre. Hoy solo los usan admins y probadores (el resto ve
      *  "Próximamente" en Nueva Ronda): por eso llevan `pronto`. Al abrirlos a todos, se saca. */
@@ -104,9 +105,9 @@ export const HOME = {
       { title: 'Todas tus rondas', desc: 'Cada tarjeta queda guardada, con sus números a mano.' },
       { title: 'Trae tus rondas de Garmin Golf', desc: 'Subes un pantallazo de la tarjeta y la ronda queda en tu historial.' },
     ],
-    /** Análisis con IA (Juanjo, 9-dic). Es el coach, en beta cerrada: va con `pronto`, sin su marca ni plan. */
+    /** Análisis con IA (Juanjo, 9-dic). Es el coach, en beta cerrada (quien se registra no lo ve): va con `pronto`, sin su marca ni plan. */
     ia: {
-      pronto: 'En beta',
+      pronto: 'Muy pronto',
       title: 'Análisis de tu juego con IA',
       desc: 'Lee tus rondas y te muestra dónde se te van los golpes y qué conviene practicar primero.',
     },

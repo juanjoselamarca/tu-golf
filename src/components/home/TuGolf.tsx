@@ -18,8 +18,7 @@ export default function TuGolf() {
           ))}
         </ul>
         <div className="ia">
-          <p className="pronto">{g.ia.pronto}</p>
-          <h3>{g.ia.title}</h3>
+          <h3>{g.ia.title} <span className="pronto">{g.ia.pronto}</span></h3>
           <p>{g.ia.desc}</p>
         </div>
         <div className="close">

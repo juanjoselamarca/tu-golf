@@ -49,9 +49,9 @@
 .home-mkt .hero h1{font-size:40px;line-height:1.1;max-width:16ch}
 .home-mkt .hero .sub{font-size:18px;line-height:1.55;color:var(--mute);margin-top:18px;max-width:52ch}
 .home-mkt .hcta{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
-/* El marcador del hero va en un celular: bisel oscuro, borde dorado tenue y esquinas de teléfono. Sin degradado ni blur. */
-.home-mkt .phone{margin:0;padding:10px;border-radius:44px;background:#05090f;border:1px solid rgba(203,177,136,0.35);box-shadow:0 30px 70px -30px rgba(0,0,0,0.95)}
-.home-mkt .phone img{display:block;width:100%;height:auto;border-radius:34px}
+/* El marcador del hero: la pantalla sola (un bisel de teléfono sobre un recorte casi cuadrado se leía como
+   tableta), con radio de pantalla, filete dorado y sombra que la despega de la foto. */
+.home-mkt .hero-shot{border-radius:24px;border:1px solid rgba(203,177,136,0.45);box-shadow:0 0 0 6px rgba(7,13,24,0.55),0 30px 70px -30px rgba(0,0,0,0.95)}
 .home-mkt .pgaslot{grid-area:pga;align-self:start;min-width:0;max-width:420px}
 .home-mkt .pgaslot:empty{display:none}
 
@@ -71,9 +71,11 @@
 .home-mkt .extras{margin-top:44px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px;border-top:1px solid var(--paper-line);padding-top:36px}
 .home-mkt .extra h3{font-size:24px;line-height:1.25;font-family:var(--font-clash),sans-serif;font-weight:600}
 .home-mkt .extra p{font-size:16px;line-height:1.55;color:var(--paper-mute);margin-top:10px;max-width:46ch}
-/* Etiqueta de lo que existe pero aún no está abierto a todos. Texto, no franja (memoria avisos como ícono). */
-.home-mkt .pronto{display:inline-block;font-size:13px;font-weight:700;line-height:1;padding:6px 10px;border-radius:8px;margin:0 0 12px}
-.home-mkt .extra .pronto{background:var(--paper-ink);color:var(--gold-br);margin-top:0}
+/* Etiqueta de lo que existe pero aún no está abierto a todos: contorno en línea con el título, nunca un
+   relleno que parezca botón. Misma pieza en marfil y en navy; cambia solo el color. */
+.home-mkt .pronto{display:inline-block;vertical-align:middle;margin-left:8px;font-family:var(--font-dm-sans),system-ui,sans-serif;font-size:13px;font-weight:700;line-height:1;letter-spacing:0;padding:5px 9px;border-radius:8px;border:1px solid currentColor;white-space:nowrap}
+.home-mkt .extra .pronto{color:var(--gold-text)}
+.home-mkt .ia .pronto{color:var(--gold-br)}
 
 /* ════ 3 · TU GOLF + CIERRE (navy) ════ */
 .home-mkt .tugolf{background:var(--navy);padding:80px 0 88px}
@@ -82,10 +84,9 @@
 .home-mkt .rows h3{font-size:18px;font-weight:700}
 .home-mkt .rows p{font-size:16px;line-height:1.55;color:var(--mute)}
 /* Análisis con IA: cierra la lista con el mismo ritmo, marcado en dorado. */
-.home-mkt .ia{padding:28px 0 26px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:minmax(0,280px) minmax(0,1fr);column-gap:24px;align-items:start}
-.home-mkt .ia .pronto{grid-column:1/-1;justify-self:start;border:1px solid rgba(231,185,76,0.55);color:var(--gold-br)}
+.home-mkt .ia{padding:22px 0;border-bottom:1px solid var(--line);display:grid;grid-template-columns:minmax(0,280px) minmax(0,1fr);column-gap:24px;align-items:start}
 .home-mkt .ia h3{font-size:18px;font-weight:700;color:var(--gold-br)}
-.home-mkt .ia p:not(.pronto){font-size:16px;line-height:1.55;color:var(--mute)}
+.home-mkt .ia p{font-size:16px;line-height:1.55;color:var(--mute)}
 .home-mkt .close{margin-top:72px;text-align:center;display:flex;flex-direction:column;align-items:center}
 .home-mkt .close-title{font-size:28px;line-height:1.2;color:var(--ivory);margin-bottom:22px}
 
@@ -99,8 +100,6 @@
   .home-mkt .extras{grid-template-columns:1fr;gap:36px}
   .home-mkt .extra h3{font-size:20px}
   .home-mkt .ia{grid-template-columns:1fr;row-gap:6px}
-  .home-mkt .phone{border-radius:38px;padding:8px}
-  .home-mkt .phone img{border-radius:30px}
   .home-mkt .step .shot{max-width:280px}
   .home-mkt .torneos,.home-mkt .tugolf{padding:56px 0 64px}
   .home-mkt .rows li{grid-template-columns:1fr;gap:6px}
