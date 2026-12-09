@@ -61,12 +61,12 @@ function verificar(b: Bitacora, e: ReturnType<typeof esperado>, api: { ryder: Ap
     if (copa.marcador.oficial[j] !== e.copa.junior || copa.marcador.oficial[sn] !== e.copa.senior) p0(`Copa distinta: ${lin}`)
     else ok.push(lin)
   }
-  // Padre-Hijo: el HCP del comité es de 18 y se convierte a la vuelta jugada (PR #964, mergeado 02-dic).
+  // Padre-Hijo: el HCP del comité se escribe a 9 hoyos y se juega tal cual (decisión 8-dic, #1024).
   for (const pa of e.parejas) {
     const t = api.ph?.teams?.find((x) => x.name === nombrePareja(pa.id))
     const gross = pa.gross.reduce((s: number, x: number) => s + x, 0)
     const hcpMain = pa.juego
-    const lin = `${pa.id} gross ${gross} − ${hcpMain} = ${gross - hcpMain} · API ${t?.team_total} (thru ${t?.thru}) (HCP comité de 18: ${comites[pa.id] ?? '—'})`
+    const lin = `${pa.id} gross ${gross} − ${hcpMain} = ${gross - hcpMain} · API ${t?.team_total} (thru ${t?.thru}) (HCP comité a 9 hoyos: ${comites[pa.id] ?? '—'})`
     if (!t) { p0(`${pa.id}: la pareja no está en la API`); continue }
     if (t.team_scores_per_hole.join(',') !== pa.gross.join(',')) p0(`${pa.id}: golpes por hoyo distintos: app ${t.team_scores_per_hole.join(',')} vs ${pa.gross.join(',')}`)
     if (t.team_total !== gross - hcpMain) p0(`${pa.id}: neto distinto. ${lin}`)
