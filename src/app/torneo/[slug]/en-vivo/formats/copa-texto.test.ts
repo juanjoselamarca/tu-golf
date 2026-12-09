@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import type { CopaEnVivo, HoyoDelMatchEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import {
   columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, textoSinMarcador, textosSinMarcador, lineasDeLaCopaParaCompartir, marcadorDeLaCopaConNombres, hoyosQueQuedan, marcadorConNombre, apellidosDelMatch, orientarMatch, puntosDeCopa,
-  titularDeLaCopa, titularDelMatch, copaDefinida, avisoDeLaCopaAlOrganizador, textoDePuntosDeLaCopa, valorDelMatchEnFila,
+  titularDeLaCopa, titularDelMatch, copaDefinida, avisoDeLaCopaAlOrganizador, textoDePuntosDeLaCopa, valorDelMatchEnFila, quienVaArribaEnLaFila,
 } from './copa-texto'
 
 const hoyo = (numero: number, extra: Partial<HoyoDelMatchEnVivo> = {}): HoyoDelMatchEnVivo => ({
@@ -256,5 +256,19 @@ describe('empate con valor (Fable v1 P1-1): el reparto sale del valor del match'
   })
   it('valorDelMatchEnFila normaliza un valor fuera de 1·2·3 a 1 (no muestra «vale 7»)', () => {
     expect(valorDelMatchEnFila({ valor: 7, capitanes: false })).toBeNull()
+  })
+})
+
+describe('quienVaArribaEnLaFila (la fila dice con nombre quién va arriba, no solo con color)', () => {
+  it('en juego y terminado: el nombre corto del que va arriba o ganó, del lado que sea', () => {
+    expect(quienVaArribaEnLaFila(match({ a: { nombre: 'Benja Ross', lado: 'A' }, b: { nombre: 'Pedro Ross', lado: 'B' }, lider: 'b', marcador: '3 UP' }))).toBe('Pedro')
+    expect(quienVaArribaEnLaFila(match({ a: { nombre: 'Agustín Pérez', lado: 'A' }, b: { nombre: 'Cristián Ross', lado: 'B' }, lider: 'a' }))).toBe('Pérez')
+    expect(quienVaArribaEnLaFila(match({ estado: 'cerrado', marcador: '2&1', lider: 'b' }))).toBe('Beto')
+    expect(quienVaArribaEnLaFila(match({ estado: 'por_cerrar', marcador: '2&1', lider: 'a' }))).toBe('Ana')
+  })
+  it('iguales, por salir o sin terminar: nadie', () => {
+    expect(quienVaArribaEnLaFila(match({ marcador: 'AS', lider: null }))).toBeNull()
+    expect(quienVaArribaEnLaFila(match({ estado: 'sin_empezar', marcador: '', lider: null, jugados: 0 }))).toBeNull()
+    expect(quienVaArribaEnLaFila(match({ estado: 'sin_terminar', lider: 'a' }))).toBeNull()
   })
 })

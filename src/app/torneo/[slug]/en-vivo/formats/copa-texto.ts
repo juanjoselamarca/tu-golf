@@ -124,6 +124,16 @@ export function orientarMatch(m: MatchEnVivo): MatchEnVivo {
   }
 }
 
+/**
+ * Quién va arriba (o ganó) en la fila del match, con el nombre corto del match (`apellidosDelMatch`): «Ross» sobre
+ * «3 UP». Sin él la fila solo lo decía con color. `null` si van iguales, no ha salido o quedó sin terminar (sin
+ * ganador: la fila no tiñe a nadie).
+ */
+export function quienVaArribaEnLaFila(m: MatchEnVivo): string | null {
+  if (!m.lider || m.estado === 'sin_empezar' || m.estado === 'sin_terminar') return null
+  return apellidosDelMatch(m.a.nombre, m.b.nombre)[m.lider]
+}
+
 /** Hoyos que faltan por jugar (los posteriores al cierre no cuentan: ya no se juegan). */
 export function hoyosQueQuedan(m: Pick<MatchEnVivo, 'hoyos'>): number {
   return m.hoyos.filter((h) => h.resultado === 'not_played' && !h.trasElCierre).length

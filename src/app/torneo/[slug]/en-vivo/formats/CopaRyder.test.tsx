@@ -46,8 +46,9 @@ describe('CopaRyder (lienzo 10 · 10b · 10c)', () => {
     expect(screen.getByLabelText('Senior: ½ puntos')).toBeTruthy()
     expect(screen.getByText('Gana el primero en llegar a 3½')).toBeTruthy()
     const filas = screen.getAllByRole('button', { expanded: false })
-    expect(textoDe(filas[0])).toBe('Tomás LamarcaGanó 2&1Falta cerrar la tarjetaJuan José Lamarca')
-    expect(textoDe(filas[1])).toBe('Agustín Pérez1 UPquedan 3Cristián Ross')
+    // Al centro, con nombre, quién va arriba (o ganó): el nombre corto del match (padre e hijo: el de pila).
+    expect(textoDe(filas[0])).toBe('Tomás LamarcaTomásGanó 2&1Falta cerrar la tarjetaJuan José Lamarca')
+    expect(textoDe(filas[1])).toBe('Agustín PérezPérez1 UPquedan 3Cristián Ross')
     expect(filas[1].getAttribute('aria-label')).toBe('Agustín Pérez contra Cristián Ross. Agustín Pérez 1 UP, quedan 3')
   })
 
@@ -122,7 +123,7 @@ describe('CopaRyder: valor por match (decisión 01-dic)', () => {
     expect(screen.getByText('Copa a 7 · gana con 4')).toBeTruthy()
     expect(screen.queryByText(/Gana el primero/)).toBeNull()
     const fila = screen.getByRole('button', { name: /^Capitanes · vale 2\. Agustín Pérez contra/ })
-    expect(textoDe(fila)).toBe('Capitanes · vale 2Agustín Pérez1 UPquedan 3Cristián Ross')
+    expect(textoDe(fila)).toBe('Capitanes · vale 2Agustín PérezPérez1 UPquedan 3Cristián Ross')
   })
 
   it('decidida: sin «Si terminara ahora»; con valores, «Copa a 7 · gana con 4» bajo el titular', () => {

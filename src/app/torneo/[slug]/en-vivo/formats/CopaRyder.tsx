@@ -17,7 +17,7 @@ import { MatchStrip, type DueloDeEquipos } from '@/app/ronda-libre/[codigo]/comp
 import { MatchDetailTable } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchDetailTable'
 import {
   avisoDeLaCopaAlOrganizador, columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, apellidosDelMatch, lineaDePuntosDeLaCopa, orientarMatch,
-  puntosDeCopa, titularDeLaCopa, titularDelMatch, valorDelMatchEnFila,
+  puntosDeCopa, quienVaArribaEnLaFila, titularDeLaCopa, titularDelMatch, valorDelMatchEnFila,
 } from './copa-texto'
 
 const SANS = "var(--font-dm-sans, 'DM Sans', sans-serif)"
@@ -218,6 +218,7 @@ function FilaDelMatch({ match: m, abierto, onToggle, filaRef }: {
   // Un match sin terminar no tiene ganador: sin color ni tinte del que iba arriba.
   const lider = m.estado === 'sin_terminar' ? null : m.lider
   const colorLider = lider ? EQUIPO[equipoDe(m, lider)].texto : 'var(--text-2)'
+  const quien = quienVaArribaEnLaFila(m)
   const nombre = (lado: 'a' | 'b') => {
     const gana = lider === lado
     return (
@@ -238,6 +239,12 @@ function FilaDelMatch({ match: m, abierto, onToggle, filaRef }: {
     <>
       {nombre('a')}
       <span aria-hidden style={{ width: '92px', flex: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '2px', textAlign: 'center', padding: '6px 0' }}>
+        {/* Quién va arriba, con nombre: el color solo no lo dice (daltonismo, sol). La jerga (UP, AS) queda tal cual. */}
+        {quien && (
+          <span data-testid="fila-quien-va-arriba" style={{ maxWidth: '100%', fontSize: '13px', fontWeight: 700, lineHeight: 1.25, color: colorLider, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {quien}
+          </span>
+        )}
         <span className="num" style={{ fontSize: '17px', fontWeight: 700, lineHeight: 1.2, color: colorLider }}>{principal}</span>
         {secundaria && <span className="num" style={{ fontSize: '12px', lineHeight: 1.25, color: 'var(--text-2)' }}>{secundaria}</span>}
       </span>
