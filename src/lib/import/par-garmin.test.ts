@@ -21,6 +21,23 @@ describe('parDeGarminDesdeCatalogo (#1059): sólo un par cierto del catálogo, n
     expect(parDeGarminDesdeCatalogo(club, 'Las Brisas ~ Sur-Norte', 9)).toBeUndefined()
   })
 
+  it('combinación por igualdad normalizada, nunca por subcadena: «Oeste-Norte» toma Oeste, no Este', () => {
+    const OESTE = [5, 3, 4, 4, 4, 5, 3, 4, 4]
+    const club = [...recorrido('Este', IDA), ...recorrido('Oeste', OESTE), ...recorrido('Norte', VUELTA)]
+    expect(parDeGarminDesdeCatalogo(club, 'Las Brisas ~ Oeste-Norte', 18)).toEqual(una([...OESTE, ...VUELTA]))
+    expect(parDeGarminDesdeCatalogo(club, 'Las Brisas ~ Este-Norte', 18)).toEqual(una([...IDA, ...VUELTA]))
+    // Sin acentos, mayúsculas ni espacios sobrantes; separador + o /.
+    expect(parDeGarminDesdeCatalogo(club, 'Las Brisas ~  OÉSTE + norte ', 18)).toEqual(una([...OESTE, ...VUELTA]))
+    // Una parte que no calza exacto: undefined (antes «Nor» calzaba con «Norte»).
+    expect(parDeGarminDesdeCatalogo(club, 'Las Brisas ~ Oeste-Nor', 18)).toBeUndefined()
+    expect(parDeGarminDesdeCatalogo(club, 'Las Brisas ~ Cancha Oeste/Cancha Norte', 18)).toBeUndefined()
+  })
+
+  it('recorridos con espacios en el nombre («Pacífico Norte»)', () => {
+    const club = [...recorrido('Pacifico Norte', IDA), ...recorrido('Pacifico Sur', VUELTA), ...recorrido('Andes Pro', IDA)]
+    expect(parDeGarminDesdeCatalogo(club, 'Marbella ~ Pacífico Sur / Pacífico Norte', 18)).toEqual(una([...VUELTA, ...IDA]))
+  })
+
   it('club de un recorrido: su par por número', () => {
     expect(parDeGarminDesdeCatalogo(recorrido(null, [...IDA, ...VUELTA]), 'C.G. Los Leones', 18)).toEqual(una([...IDA, ...VUELTA]))
     expect(parDeGarminDesdeCatalogo(recorrido(null, [...IDA, ...VUELTA]), 'C.G. Los Leones', 9)).toEqual(una([...IDA, ...VUELTA]))

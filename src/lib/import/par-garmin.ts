@@ -3,6 +3,7 @@
 // lo resuelve la cancha (`resolverTarjetaImportada`), que lo deja null si es ambiguo.
 
 import { tieneNumerosDeHoyoUnicos } from '@/golf/core/holes'
+import { nombreDeRecorridoNormalizado } from '@/golf/courses/course-name'
 
 export interface HoyoDelCatalogoGarmin {
   recorrido: string | null
@@ -15,7 +16,9 @@ export interface HoyoDelCatalogoGarmin {
  * - club de un solo recorrido: sus hoyos, si cada número aparece una sola vez
  *   (`tieneNumerosDeHoyoUnicos`, el criterio de `catalogoPorHoyo`) y alcanzan los jugados;
  * - club de varios recorridos, 18 hoyos: la combinación que nombra Garmin tras el «~»
- *   («Norte-Sur»): la ida es el primer recorrido y la vuelta el segundo (+9);
+ *   («Norte-Sur», «Pacífico Norte / Andes Pro»): la ida es el primer recorrido y la vuelta el
+ *   segundo (+9). Cada parte se compara con el nombre del recorrido por IGUALDAD normalizada
+ *   (`nombreDeRecorridoNormalizado`); si alguna no calza exacto, undefined;
  * - cualquier otro caso (varios recorridos sin «~», combinación no encontrada, 9 hoyos de
  *   un club de varios recorridos, números repetidos): `undefined`. Antes se tomaban «los
  *   primeros 18 hoyos» del club en el orden de la consulta: un par real, pero de otros hoyos.
@@ -39,18 +42,13 @@ export function parDeGarminDesdeCatalogo(
     if (hoyosCompletados !== 18) return undefined
     const combo = nombreCancha.match(/[~]\s*(.+)$/)?.[1].trim()
     if (!combo) return undefined
-    // «Norte + Sur», «Norte-Sur», «Roja/Azul»…
-    const partes = combo.split(/[\s+\-/]+/).map(s => s.trim()).filter(Boolean)
-    if (partes.length < 2) return undefined
-    const buscar = (nombre: string) => {
-      const lower = nombre.toLowerCase()
-      for (const [clave, filas] of recorridos) {
-        if (clave.toLowerCase().includes(lower) || lower.includes(clave.toLowerCase())) return filas
-      }
-      return null
-    }
-    const ida = buscar(partes[0])
-    const vuelta = buscar(partes[1])
+    // «Norte + Sur», «Norte-Sur», «Roja/Azul»: se separa sólo por + - /, no por espacios
+    // (un recorrido se llama «Pacífico Norte»).
+    const partes = combo.split(/[+\-/]/).map(nombreDeRecorridoNormalizado).filter(Boolean)
+    if (partes.length !== 2) return undefined
+    const porNombre = new Map(Array.from(recorridos, ([nombre, filas]) => [nombreDeRecorridoNormalizado(nombre), filas]))
+    const ida = porNombre.get(partes[0])
+    const vuelta = porNombre.get(partes[1])
     if (!ida || !vuelta) return undefined
     for (const h of ida) par[String(h.numero)] = h.par
     for (const h of vuelta) par[String(h.numero + 9)] = h.par
