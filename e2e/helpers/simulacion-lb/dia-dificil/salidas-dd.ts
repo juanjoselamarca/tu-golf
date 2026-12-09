@@ -127,7 +127,7 @@ export async function jugarSalida1(browser: Browser, b: Bitacora, ev: Evento): P
       // Caso 2: tras el 3, Benja se retira. ¿Ofrece la tarjeta «Se retiró» en match play?
       if (h === RETIRO_M2_TRAS) {
         const z = zonaMatch(p, m2.grupo)
-        const seRetiro = await z.getByRole('button', { name: /^Se retiró: / }).count()
+        const seRetiro = await z.getByRole('button', { name: /^Más opciones de / }).count()
         await foto(p, `${fotoBase}-h${h + 1}-retiro-de-${m2.junior}`)
         paso(`retiro de ${jugadorDD(m2.junior).nombre} tras el hoyo ${RETIRO_M2_TRAS}: «Se retiró» en la tarjeta del match = ${seRetiro}`)
         if (seRetiro) b.hallazgo({ sev: 'INFO', rol, que: `La tarjeta de match play SÍ ofrece «Se retiró» (${seRetiro}); la simulación sigue por el runbook (dar los hoyos que faltan)`, evidencia: `${fotoBase}-h${h + 1}-retiro-de-${m2.junior}.png` })

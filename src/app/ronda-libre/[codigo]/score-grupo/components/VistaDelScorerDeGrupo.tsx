@@ -229,7 +229,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
             <FilaDelRetirado key={equipo.id} nombre={equipo.nombre} desde={retiro.retiradoEn(equipo.id, currentHole) as number} deTorneo descalificado={retiro.descalificado(equipo.id)} onDeshacer={() => retiro.deshacer(equipo.id)} ocupado={retiro.enCurso || cerrando} />
           ) : (
             <SharedBallTeamCard
-              accion={!cerrando && !congelada && retiro.ofrece(equipo.id) ? <BotonSeRetiro etiqueta="Se retiró" nombre={equipo.nombre} disabled={retiro.enCurso} onClick={() => retiro.pedir(equipo.id)} /> : undefined}
+              accion={!cerrando && !congelada && retiro.ofrece(equipo.id) ? <BotonSeRetiro nombre={equipo.nombre} disabled={retiro.enCurso} onClick={() => retiro.pedir(equipo.id)} /> : undefined}
               key={equipo.id}
               equipo={equipo}
               formatoJuego={formatoJuego}
@@ -319,7 +319,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
               sinValorPorDefecto={paso.sinValorPorDefecto} faltaGolpe={paso.faltaGolpe(j.id)} noSeJuega={paso.noSeJuega(j.id)} hoyoDado={hoyoDadoDe(j.id)}
               theme={theme}
               accion={(esTimba || retiro.deTorneo) && !cerrando && !congelada && retiro.ofrece(j.id) ? (
-                <BotonSeRetiro etiqueta={retiro.deTorneo ? 'Se retiró' : 'Retirar'} nombre={j.nombre} disabled={timba.marcas.retirando || retiro.enCurso}
+                <BotonSeRetiro nombre={j.nombre} disabled={timba.marcas.retirando || retiro.enCurso}
                   onClick={() => { marcarInteraccion(); retiro.pedir(j.id) }} />
               ) : undefined}
             />

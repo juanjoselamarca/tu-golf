@@ -55,7 +55,7 @@ export function ParejasEnJuego({ motor: m, detalle, pie, alTocar, theme }: {
             onHandicap={llevaHandicapDeClub(equipo, m.modoJuego) && !m.congelada && m.handicap.puedeEscribir(equipo)
               ? () => { alTocar(); m.handicap.abrir(equipo) } : undefined}
             accion={!m.cerrando && !m.congelada && m.retiro.ofrece(equipo.id)
-              ? <BotonSeRetiro etiqueta="Se retiró" nombre={equipo.nombre} disabled={m.retiro.enCurso} onClick={() => { alTocar(); m.retiro.pedir(equipo.id) }} />
+              ? <BotonSeRetiro nombre={equipo.nombre} disabled={m.retiro.enCurso} onClick={() => { alTocar(); m.retiro.pedir(equipo.id) }} />
               : undefined}
           />
         )

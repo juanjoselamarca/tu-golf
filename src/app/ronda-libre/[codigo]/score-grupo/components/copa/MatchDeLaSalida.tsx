@@ -109,7 +109,7 @@ export function TarjetaDelMatchEnJuego({ motor: m, titulo = 'Match', detalle, pi
             theme={theme}
             bloqueada={m.congelada}
             accion={m.retiro.deTorneo && !m.cerrando && !m.congelada && m.retiro.ofrece(j.id) ? (
-              <BotonSeRetiro etiqueta="Se retiró" nombre={j.nombre} disabled={m.retiro.enCurso}
+              <BotonSeRetiro nombre={j.nombre} disabled={m.retiro.enCurso}
                 onClick={() => { alTocar(); m.retiro.pedir(j.id) }} />
             ) : undefined}
           />
