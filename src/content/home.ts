@@ -26,17 +26,17 @@ export const HOME = {
   meta: {
     title: 'Golfers+ — Anota tu ronda y sigue el torneo en vivo',
     description:
-      'La app para jugar y organizar golf con tus amigos o en tu club. Cada grupo anota en el celular y todos ven el ranking al instante, con hándicap incluido. Gratis.',
+      'La app para jugar y organizar golf con tus amigos o en tu club. Cada grupo anota en el celular y todos ven el leaderboard al instante, con hándicap incluido. Gratis.',
   },
 
   hero: {
     title: 'Anota tu ronda. Sigue el torneo en vivo.',
     subtitle:
-      'Golfers+ es la app para jugar y organizar golf con tus amigos o en tu club. Cada grupo anota en el celular y todos ven el ranking al instante, con hándicap incluido.',
+      'Golfers+ es la app para jugar y organizar golf con tus amigos o en tu club. Cada grupo anota en el celular y todos ven el leaderboard al instante, con hándicap incluido.',
     ctaPrimary: 'Crear cuenta gratis',
     ctaSecondary: 'Ver un torneo de ejemplo',
     trust: 'Gratis y sin tarjeta. Más de 180 canchas de Chile y Latinoamérica.',
-    shotAlt: 'Ranking en vivo de una ronda en Golfers+, visto desde el celular',
+    shotAlt: 'Leaderboard en vivo de una ronda en Golfers+, visto desde el celular',
   },
 
   /** Widget broadcast del PGA Tour. La data viene del API en vivo; acá solo el copy. */
@@ -57,6 +57,22 @@ export const HOME = {
     footer: 'El golf en vivo, también en Golfers+',
   },
 
+  /** Franja del tour (Juanjo, 9-dic): logos de los grandes del golf y foto de un torneo profesional. Juanjo
+   *  decidió usar los logos asumiendo el riesgo de marca (aviso dado: ningún permiso nuestro los cubre). Por eso
+   *  va el descargo `aviso`: no insinuar auspicio. Foto: Unsplash (licencia libre de uso comercial). */
+  tour: {
+    title: 'Juega en vivo como los pro del tour, con tus amigos.',
+    desc: 'El leaderboard hoyo a hoyo de los grandes del golf, ahora en tu salida del sábado y en el campeonato de tu club.',
+    photoAlt: 'Green de un torneo profesional con público alrededor',
+    logos: [
+      { src: '/home/tour/masters.svg', alt: 'Masters Tournament', w: 704, h: 303 },
+      { src: '/home/tour/ryder-cup.svg', alt: 'Ryder Cup', w: 150, h: 150 },
+      { src: '/home/tour/presidents-cup.webp', alt: 'Presidents Cup', w: 800, h: 590 },
+      { src: '/home/tour/the-open.webp', alt: 'The Open', w: 800, h: 380 },
+    ],
+    aviso: 'Golfers+ no está afiliado a estos torneos. Las marcas son de sus dueños.',
+  },
+
   torneos: {
     title: 'Un torneo completo, sin planillas.',
     subtitle: 'Desde el primer tee hasta la premiación, todo pasa en el celular.',
@@ -74,8 +90,8 @@ export const HOME = {
         alt: 'Tarjeta de un grupo anotando golpes hoyo a hoyo',
       },
       {
-        title: 'Todos siguen el ranking',
-        desc: 'Compartes un link y el leaderboard se actualiza solo, hoyo a hoyo.',
+        title: 'Todos siguen el leaderboard',
+        desc: 'Compartes un link y se actualiza solo, hoyo a hoyo.',
         shot: 'podio',
         alt: 'Podio y leaderboard de un torneo en Golfers+',
       },

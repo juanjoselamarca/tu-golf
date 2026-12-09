@@ -55,6 +55,21 @@
 .home-mkt .pgaslot{grid-area:pga;align-self:start;min-width:0;max-width:420px}
 .home-mkt .pgaslot:empty{display:none}
 
+/* ════ 1b · TOUR: foto de torneo profesional + logos de los grandes (marfil, abre el bloque de torneos) ════ */
+.home-mkt .tour{background:var(--paper);color:var(--paper-ink)}
+.home-mkt .tour-photo{position:relative;height:440px;overflow:hidden}
+.home-mkt .tour-photo img{object-fit:cover;object-position:center 60%}
+.home-mkt .tour-body{position:relative;padding-bottom:16px}
+/* Tarjeta navy que se monta sobre la foto: el titular no va sobre la imagen (contraste fijo, sin degradado). */
+.home-mkt .tour-card{background:var(--navy);border:1px solid var(--line);border-radius:16px;padding:32px 36px;max-width:640px;margin-top:-120px;position:relative}
+.home-mkt .tour-card h2{font-size:28px;line-height:1.2;color:var(--ivory)}
+.home-mkt .tour-card p{font-size:18px;line-height:1.55;color:var(--mute);margin-top:12px;max-width:48ch}
+.home-mkt .tour-logos{list-style:none;margin:48px 0 0;padding:28px 0;display:flex;align-items:center;justify-content:space-between;gap:32px;border-top:1px solid var(--paper-line);border-bottom:1px solid var(--paper-line)}
+.home-mkt .tour-logos li{flex:1;display:flex;justify-content:center}
+.home-mkt .tour-logos img{height:72px;width:auto;max-width:100%;object-fit:contain}
+.home-mkt .tour-aviso{font-size:13px;color:var(--paper-mute);margin-top:12px;text-align:center}
+.home-mkt .tour + .torneos{padding-top:56px}
+
 /* ════ 2 · TORNEOS (marfil) ════ */
 .home-mkt .torneos{background:var(--paper);color:var(--paper-ink);padding:80px 0}
 .home-mkt .torneos h2,.home-mkt .torneos h3{color:var(--paper-ink)}
@@ -97,6 +112,12 @@
   .home-mkt .hero-shot{width:100%;max-width:300px;justify-self:center}
   .home-mkt .pgaslot{max-width:none}
   .home-mkt .steps{grid-template-columns:1fr;gap:48px}
+  .home-mkt .tour-photo{height:280px}
+  .home-mkt .tour-card{margin-top:-64px;padding:24px 20px}
+  .home-mkt .tour-card h2{font-size:24px}
+  .home-mkt .tour-card p{font-size:16px}
+  .home-mkt .tour-logos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 16px;margin-top:36px}
+  .home-mkt .tour-logos img{height:56px}
   .home-mkt .extras{grid-template-columns:1fr;gap:36px}
   .home-mkt .extra h3{font-size:20px}
   .home-mkt .ia{grid-template-columns:1fr;row-gap:6px}

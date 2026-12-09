@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import '@/components/home/marketing.css'
 import { clashDisplay } from '@/components/home/fonts'
 import Hero from '@/components/home/Hero'
+import TourPro from '@/components/home/TourPro'
 import Torneos from '@/components/home/Torneos'
 import TuGolf from '@/components/home/TuGolf'
 import { HOME } from '@/content/home'
@@ -40,6 +41,7 @@ export default function Home() {
   return (
     <div className={`home-mkt ${clashDisplay.variable}`}>
       <Hero />
+      <TourPro />
       <Torneos />
       <TuGolf />
     </div>

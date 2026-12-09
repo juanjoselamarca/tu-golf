@@ -56,7 +56,7 @@ describe('HOME copy — sin promesas que la app no cumple', () => {
     [/prueba gratis|primeras rondas|trial/i, 'prueba gratis (no existe)'],
     [/cancela cuando quieras/i, 'no hay suscripción que cancelar'],
     [/coach|taiger/i, 'el coach es beta cerrada: no se vende en el home'],
-    [/\bpro\b|premium/i, 'el plan Pro no se puede comprar todavía'],
+    [/\bpro\b(?! del tour)|premium/i, 'el plan Pro no se puede comprar todavía ("los pro del tour" son los jugadores)'],
     [/sincroniza/i, 'la importación no sincroniza: es pantallazo o archivo'],
     [/federaci[oó]n|fedegolf|grint|18birdies|arccos|hole19/i, 'sin marcas con riesgo legal'],
     [/en beta/i, 'el coach es beta CERRADA: "en beta" se lee como que se puede probar'],
@@ -116,10 +116,14 @@ describe('HOME copy — lo que aún no está abierto lleva etiqueta', () => {
   })
 })
 
-/** La Ryder Cup es marca de terceros (memoria 9-dic): solo como comparación en la bajada, nunca de titular. */
+/** La Ryder Cup es marca de terceros: solo en la franja del tour (con descargo) y como comparación en la copa. */
 describe('HOME copy — la Ryder Cup, solo como guiño', () => {
+  it('la franja del tour lleva el descargo de no afiliación', () => {
+    expect(HOME.tour.aviso).toMatch(/no está afiliado/)
+  })
   it('aparece solo en la frase aprobada', () => {
-    expect(ALL_STRINGS.filter((s) => /ryder/i.test(s))).toEqual([HOME.torneos.campeonatos.desc])
+    const permitidas = [HOME.torneos.campeonatos.desc, ...collectStrings(HOME.tour)]
+    expect(ALL_STRINGS.filter((s) => /ryder/i.test(s) && !permitidas.includes(s))).toEqual([])
     expect(HOME.torneos.campeonatos.desc.startsWith('Al estilo de la Ryder Cup')).toBe(true)
   })
 })
