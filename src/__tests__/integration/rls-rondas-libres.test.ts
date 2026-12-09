@@ -16,6 +16,8 @@
  * Skipea si no hay service-role key (CI sin secrets).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import {
   createRondaFixture, cleanupRondaFixture, getTestUserId, createEphemeralUser, deleteEphemeralUser,
@@ -30,7 +32,10 @@ const e2ePassword = process.env.E2E_TEST_USER_PASSWORD
 const skipIfNoEnv = !url || !serviceKey || !anonKey || !e2eEmail || !e2ePassword
 
 /** Una condición "mira la identidad" si referencia alguna de estas. */
-const IDENTIDAD = /auth\.(uid|role|jwt)\(\)|is_admin|service_role/i
+// `has_tournament_permission` e `is_ronda_manager` (migraciones 20261207210000 y 20261207230000) parten con
+// `auth.uid() IS NOT NULL AND …`: miran la identidad adentro de la función. El test de abajo lo comprueba en su cuerpo.
+const FUNCIONES_CON_IDENTIDAD = ['has_tournament_permission', 'is_ronda_manager']
+const IDENTIDAD = new RegExp(`auth\\.(uid|role|jwt)\\(\\)|is_admin|service_role|${FUNCIONES_CON_IDENTIDAD.join('|')}`, 'i')
 
 interface PolicyRow {
   tablename: string
@@ -41,6 +46,26 @@ interface PolicyRow {
   qual: string | null
   with_check: string | null
 }
+
+/** Cuerpo de la última definición de `public.<nombre>` en las migraciones del repo (la que quedó vigente). */
+function ultimaDefinicion(nombre: string): string {
+  const dir = join(process.cwd(), 'supabase', 'migrations')
+  const cuerpos = readdirSync(dir).filter((a) => a.endsWith('.sql')).sort().flatMap((a) => {
+    const sql = readFileSync(join(dir, a), 'utf8')
+    const i = sql.indexOf(`CREATE OR REPLACE FUNCTION public.${nombre}(`)
+    if (i < 0) return []
+    // El cuerpo termina en el primer cierre de dólar ($$; o $function$;) después del CREATE.
+    const fin = Math.min(...['$$;', '$function$;'].map((c) => sql.indexOf(c, i)).filter((k) => k > i))
+    return [sql.slice(i, fin)]
+  })
+  return cuerpos.at(-1) ?? ''
+}
+
+describe('RLS — las funciones que cuentan como identidad la miran de verdad', () => {
+  it.each(FUNCIONES_CON_IDENTIDAD)('%s parte exigiendo auth.uid()', (nombre) => {
+    expect(ultimaDefinicion(nombre)).toMatch(/SELECT auth\.uid\(\) IS NOT NULL AND/)
+  })
+})
 
 describe.skipIf(skipIfNoEnv)('RLS ronda libre — sin escritura anónima (P0 29-sep)', () => {
   let admin: SupabaseClient
