@@ -84,8 +84,8 @@ export const HOME = {
     /** Caso real (permiso para usar nombres y logos, 9-dic). Club con su nombre FedeGolf. Sin número de
      *  edición ni tiempo verbal (no caduca tras el evento) y sin prometer lo que no está verificado. */
     caso: {
-      title: 'LB Open 2026, en el C.G. Los Leones',
-      desc: 'La Copa LB Ryder y la Copa Padre e Hijo, en Golfers+: grupos, tarjetas y marcador en vivo desde el celular.',
+      title: 'LB Open 2026, en el C.G. Los Leones',
+      desc: 'La Copa LB Ryder y la Copa Padre e Hijo, en Golfers+: tarjetas y marcador en vivo desde el celular.',
       cta: 'Ver la Copa LB Ryder',
       logosAlt: 'Logos de LB Golf y del C.G. Los Leones',
     },
