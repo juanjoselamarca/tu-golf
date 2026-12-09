@@ -29,10 +29,10 @@ export default function Hero() {
         </div>
         <figure className="shot hero-shot">
           <Image
-            src="/home/app-marcador.webp"
+            src="/home/app-marcador-neto.webp"
             alt={h.shotAlt}
             width={720}
-            height={951}
+            height={1062}
             preload
             sizes="(max-width: 860px) 300px, 360px"
           />

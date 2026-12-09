@@ -59,6 +59,7 @@ describe('HOME copy — sin promesas que la app no cumple', () => {
     [/\bpro\b(?! del tour)|premium/i, 'el plan Pro no se puede comprar todavía ("los pro del tour" son los jugadores)'],
     [/sincroniza/i, 'la importación no sincroniza: es pantallazo o archivo'],
     [/federaci[oó]n|fedegolf|grint|18birdies|arccos|hole19/i, 'sin marcas con riesgo legal'],
+    [/ranking|tablero/i, 'se dice leaderboard (Juanjo, 9-dic)'],
     [/en beta/i, 'el coach es beta CERRADA: "en beta" se lee como que se puede probar'],
   ]
   for (const [re, motivo] of PROHIBIDAS) {

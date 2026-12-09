@@ -17,7 +17,7 @@ export default function TourPro() {
         <ul className="tour-logos">
           {t.logos.map((l) => (
             <li key={l.src}>
-              <Image src={l.src} alt={l.alt} width={l.w} height={l.h} unoptimized />
+              <Image src={l.src} alt={l.alt} width={l.w} height={l.h} sizes="240px" unoptimized={l.src.endsWith('.svg')} />
             </li>
           ))}
         </ul>

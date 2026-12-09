@@ -63,9 +63,9 @@ export const HOME = {
   tour: {
     title: 'Juega en vivo como los pro del tour, con tus amigos.',
     desc: 'El leaderboard hoyo a hoyo de los grandes del golf, ahora en tu salida del sábado y en el campeonato de tu club.',
-    photoAlt: 'Green de un torneo profesional con público alrededor',
+    photoAlt: 'Green y bunkers de una cancha de torneo profesional, rodeados de azaleas',
     logos: [
-      { src: '/home/tour/masters.svg', alt: 'Masters Tournament', w: 704, h: 303 },
+      { src: '/home/tour/masters.webp', alt: 'Masters Tournament', w: 500, h: 141 },
       { src: '/home/tour/ryder-cup.svg', alt: 'Ryder Cup', w: 150, h: 150 },
       { src: '/home/tour/presidents-cup.webp', alt: 'Presidents Cup', w: 800, h: 590 },
       { src: '/home/tour/the-open.webp', alt: 'The Open', w: 800, h: 380 },

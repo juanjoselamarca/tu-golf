@@ -76,7 +76,7 @@
 .home-mkt .sec-title{font-size:28px;line-height:1.2}
 .home-mkt .sec-sub{font-size:18px;line-height:1.55;margin-top:10px;color:var(--paper-mute);max-width:52ch}
 .home-mkt .steps{list-style:none;margin:44px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:40px}
-.home-mkt .step .shot{border:1px solid var(--paper-line);border-radius:28px;width:100%;max-width:300px;aspect-ratio:720/1558;box-shadow:0 0 0 6px #fff,0 0 0 7px var(--paper-line),0 18px 40px -18px rgba(11,22,40,.35);margin:7px 7px 0}
+.home-mkt .step .shot{border:1px solid var(--paper-line);border-radius:28px;width:calc(100% - 14px);max-width:300px;aspect-ratio:720/1558;box-shadow:0 0 0 6px #fff,0 0 0 7px var(--paper-line),0 18px 40px -18px rgba(11,22,40,.35);margin:7px 7px 0}
 .home-mkt .step .shot img{object-fit:cover;object-position:top;height:100%}
 .home-mkt .step h3{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:700;margin-top:20px}
 .home-mkt .step .n{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--paper-ink);color:var(--gold-br);font-size:14px;font-weight:700;flex-shrink:0}
