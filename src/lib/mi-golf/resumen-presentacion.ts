@@ -2,6 +2,7 @@
  * Textos y rutas del Resumen de Mi Golf a partir de sus view-models (`armarResumenVM`).
  * Puras y sin golf propio: el cálculo ya viene hecho; aquí solo se decide cómo se dice.
  */
+import { formatearHandicap } from '@/golf/handicap-index-range'
 import type { EnJuegoVM, UltimaRondaModelo } from './view-models'
 import type { Nivel } from '@/golf/stats/categoria'
 import { formatLabel, formatOverUnder } from '@/golf/core/rules'
@@ -44,8 +45,8 @@ export function bandaDeCategoria(nivel: Nivel): BandaDeCategoria {
   const relleno = Math.min(1, Math.max(0, nivel.posicion_en_banda))
   return {
     relleno,
-    izquierda: nivel.nombre_anterior ? `${nivel.nombre_anterior} ${nivel.indice_max}` : null,
-    derecha: nivel.nombre_siguiente ? `${nivel.nombre_siguiente} ${nivel.indice_min}` : null,
+    izquierda: nivel.nombre_anterior ? `${nivel.nombre_anterior} ${formatearHandicap(nivel.indice_max)}` : null,
+    derecha: nivel.nombre_siguiente ? `${nivel.nombre_siguiente} ${formatearHandicap(nivel.indice_min)}` : null,
     golpes:
       nivel.nombre_siguiente && nivel.golpes_hasta_siguiente != null
         ? `${decima(nivel.golpes_hasta_siguiente)} golpes para ${nivel.nombre_siguiente}`
