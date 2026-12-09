@@ -22,6 +22,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { hoyosDesdeElUno } from '@/golf/core/hoyos-jugados'
 import { fetchRatingsDelTee } from './ronda-libre-finalizar'
 import { diferencialRecalculado } from './recompute-tee-rounds'
+import { IMPORT_SOURCE_FEDEGOLF } from './historical-rounds-filters'
 import {
   COLS_AJUSTE_WHS,
   grossAjustadoDeFila,
@@ -50,7 +51,7 @@ export interface FilaBackfillTope extends FilaParaAjuste {
 
 /** ¿La fila entra al backfill? FedeGolf (diferencial oficial), sin golpes por hoyo o excluida a mano: no. */
 export function entraAlBackfill(f: Pick<FilaBackfillTope, 'import_source' | 'scores' | 'excluded_from_handicap'>): boolean {
-  return f.import_source !== 'fedegolf' && Array.isArray(f.scores) && f.scores.length > 0 && !f.excluded_from_handicap
+  return f.import_source !== IMPORT_SOURCE_FEDEGOLF && Array.isArray(f.scores) && f.scores.length > 0 && !f.excluded_from_handicap
 }
 
 /** Tolerancia al comparar con el diferencial guardado (se guarda con 1-2 decimales). */

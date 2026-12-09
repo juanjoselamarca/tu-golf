@@ -16,6 +16,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { hoyosDesdeElUno } from '@/golf/core/hoyos-jugados'
 import { fetchRatingsDelTee } from './ronda-libre-finalizar'
 import { diferencialRecalculado } from './recompute-tee-rounds'
+import { IMPORT_SOURCE_FEDEGOLF } from './historical-rounds-filters'
 import { fetchIndiceParaTope, grossAjustadoDeFila, metadataConAjusteWHS, ratingsGuardadosDeLaFila, type RatingsResueltos } from './ajuste-whs-fila'
 
 type Estimado = { hoyo: number; motivo: string }
@@ -56,7 +57,7 @@ export function estimadosTrasEditar(
 
 /** ¿Se pueden corregir los golpes de esta ronda? Las de FedeGolf (oficiales, sin golpes por hoyo) no. */
 export function esRondaEditable(r: { import_source?: string | null }): boolean {
-  return r.import_source !== 'fedegolf'
+  return r.import_source !== IMPORT_SOURCE_FEDEGOLF
 }
 
 export type ResultadoEdicion =

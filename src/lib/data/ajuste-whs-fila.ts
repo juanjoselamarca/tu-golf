@@ -34,6 +34,7 @@ import { isSharedBallFormat } from '@/golf/formats'
 import { captureError } from '@/lib/error-tracking'
 import { ratingsDe9DelDiferencial } from '@/lib/indice-golfers'
 import { fetchHoyosDeLaRonda } from './course-holes'
+import { IMPORT_SOURCE_FEDEGOLF } from './historical-rounds-filters'
 
 /** Columnas de `historical_rounds` que necesita `grossAjustadoDeFila`. */
 export const COLS_AJUSTE_WHS = 'course_id, tee_color, holes_played, scores, par_per_hole, metadata, formato_juego, import_source'
@@ -224,7 +225,7 @@ export async function grossAjustadoDeFila(
   fila: FilaParaAjuste,
   opts: OpcionesAjusteFila,
 ): Promise<GrossAjustadoDeFila | null> {
-  if (fila.import_source === 'fedegolf') return null
+  if (fila.import_source === IMPORT_SOURCE_FEDEGOLF) return null
   if (isSharedBallFormat(fila.formato_juego)) return null
   if (!Array.isArray(fila.scores) || fila.scores.length === 0) return null
 
