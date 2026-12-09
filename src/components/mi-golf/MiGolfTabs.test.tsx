@@ -18,6 +18,8 @@ describe('MiGolfTabs', () => {
   })
 
   it('respeta la pestaña inicial (la de ?tab=)', () => {
+    // El servidor la saca del mismo ?tab= que lee el cliente; al montar, si difieren, manda la URL.
+    window.history.replaceState(null, '', '/dashboard?tab=torneos')
     render(<MiGolfTabs {...paneles} inicial="torneos" />)
     expect(visible('TORNEOS')).toBe(true)
     expect(screen.getByRole('tab', { name: 'Torneos' }).getAttribute('aria-selected')).toBe('true')
