@@ -34,9 +34,19 @@ export const HOME = {
     subtitle:
       'Golfers+ es la app para jugar y organizar golf con tus amigos o en tu club. Cada grupo anota en el celular y todos ven el leaderboard al instante, con hándicap incluido.',
     ctaPrimary: 'Crear cuenta gratis',
+    /** Con sesión, en lugar de crear cuenta (y sin la línea `trust`, que habla del registro). */
+    ctaConSesion: 'Ir a Mi Golf',
     ctaSecondary: 'Ver un torneo de ejemplo',
     trust: 'Gratis y sin tarjeta. Más de 180 canchas de Chile y Latinoamérica.',
     shotAlt: 'Leaderboard en vivo de una ronda en Golfers+, visto desde el celular',
+  },
+
+  /** «Hoy juegas»: solo con sesión y un torneo hoy (src/golf/torneo/hoy-juegas.ts decide cuál y adónde lleva). */
+  hoyJuegas: {
+    titulo: 'Hoy juegas',
+    enJuego: 'En juego',
+    tuSalida: 'Tu salida', // «Tu salida 10:40» (la hora del grupo de quien mira)
+    primeraSalida: 'Primera salida', // «Primera salida 08:30» (sin grupo asignado: la primera del torneo)
   },
 
   /** Widget broadcast del PGA Tour. La data viene del API en vivo; acá solo el copy. */
@@ -135,6 +145,8 @@ export const HOME = {
     },
     closeTitle: 'Tu próxima ronda, en Golfers+.',
     cta: 'Crear cuenta gratis',
+    /** Con sesión, en lugar de crear cuenta (y sin `closeNote`, que habla del registro). */
+    ctaConSesion: 'Ir a Mi Golf',
     closeNote: 'Gratis y sin tarjeta. Hecho en Chile.',
   },
 } as const

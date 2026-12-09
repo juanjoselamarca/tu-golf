@@ -26,10 +26,14 @@ export default function TuGolf() {
           {/* Fondo: fairway y lago de un major (Unsplash). La capa navy asegura el contraste del texto. */}
           <Image className="close-bg" src="/home/tour/cierre.webp" alt="" fill sizes="(max-width: 860px) 100vw, 1100px" />
           <p className="display close-title">{g.closeTitle}</p>
-          <CTAButton className="commit" href={HOME_LINKS.register} location="cierre" target="register">
+          {/* Con sesión, Mi Golf en vez de crear cuenta (SesionDelInicio marca `<html data-sesion>`). */}
+          <CTAButton className="commit solo-anonimo" href={HOME_LINKS.register} location="cierre" target="register">
             {g.cta}
           </CTAButton>
-          <p className="trust">{g.closeNote}</p>
+          <CTAButton className="commit solo-con-sesion" href={HOME_LINKS.miGolf} location="cierre" target="mi_golf">
+            {g.ctaConSesion}
+          </CTAButton>
+          <p className="trust solo-anonimo">{g.closeNote}</p>
         </div>
       </div>
     </section>

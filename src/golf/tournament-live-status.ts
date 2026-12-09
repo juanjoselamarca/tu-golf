@@ -54,6 +54,9 @@ export const FINALIZADO_STATUSES: ReadonlySet<string> = new Set(['closed', 'publ
  */
 export const TORNEO_ACEPTA_SCORES_STATUSES = ['active', 'in_progress'] as const
 
+/** Estados escritos de un torneo que todavía se juega: por empezar (`open`) o en juego. FUENTE ÚNICA (Mi Golf, «Hoy juegas»). */
+export const TORNEO_POR_JUGAR_O_EN_JUEGO_STATUSES = ['open', ...TORNEO_ACEPTA_SCORES_STATUSES] as const
+
 export function torneoAceptaScores(status: string | null | undefined): boolean {
   return !!status && (TORNEO_ACEPTA_SCORES_STATUSES as readonly string[]).includes(status)
 }
