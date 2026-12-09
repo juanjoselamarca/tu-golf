@@ -1,13 +1,13 @@
 'use client'
 
 // Cabecera oscura del en vivo de un torneo que es parte de un evento de dos formatos (LB Open, diseño v26 · 10 y 11):
-// sello, nombre del evento, «EN VIVO», «cancha · fecha · hace N s», compartir y las pestañas que cambian entre los dos
+// sello, nombre del evento, «EN VIVO», «cancha · fecha · hace N min» (la antigüedad, solo pasado el minuto), compartir y las pestañas que cambian entre los dos
 // torneos del evento. El sello y el nombre vuelven a la portada. La misma banda oscura en modo claro y oscuro (es la
 // identidad del evento).
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { formatDate, haceCuanto } from '@/lib/format'
+import { formatDate, frescuraVisible } from '@/lib/format'
 import type { EventoDelEnVivo } from '@/golf/torneo/dos-formatos'
 import { badgeDelTorneo } from '@/golf/tournament-status'
 import type { EstadoDelTorneo, TorneoConFechas } from '@/golf/tournament-live-status'
@@ -66,7 +66,7 @@ export function CabeceraDelEvento({ evento, torneo, estado, lastUpdate }: {
     // «C.G. Los Leones - Los Leones (VARONES)» → «Los Leones» (la misma limpieza que el selector de canchas).
     evento.cancha ? cleanCourseName(evento.cancha).displayName : null,
     evento.fecha ? formatDate(evento.fecha, 'dia-mes') : null,
-    enVivo && ahora > 0 ? haceCuanto(lastUpdate, ahora) : null,
+    enVivo && ahora > 0 ? frescuraVisible(lastUpdate, ahora) : null,
   ].filter(Boolean).join(' · ')
 
   const identidad = (
