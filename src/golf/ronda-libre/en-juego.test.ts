@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { elegirEnJuego, DIAS_MAXIMOS_RONDA_EN_JUEGO, type CandidatoEnJuego } from './en-juego'
+import { elegirEnJuego, fechaEfectivaEnJuego, DIAS_MAXIMOS_RONDA_EN_JUEGO, type CandidatoEnJuego } from './en-juego'
 
 // 9-dic-2026 15:00 en Chile (UTC-3).
 const AHORA = new Date('2026-12-09T18:00:00Z')
@@ -65,5 +65,11 @@ describe('elegirEnJuego', () => {
     expect(elegirEnJuego(mismoRango, AHORA)?.id).toBe('z-hoy')
     // Frente a la de ayer, la de mañana cuenta como de hoy: la fecha efectiva manda antes que el rango.
     expect(elegirEnJuego([ronda('ayer', { fecha: '2026-12-08', anoto: true }), ronda('manana', { fecha: '2026-12-10' })], AHORA)?.id).toBe('manana')
+  })
+
+  it('fechaEfectivaEnJuego: futura o sin fecha = hoy en Chile; pasada, la suya', () => {
+    expect(fechaEfectivaEnJuego('2026-12-11', AHORA)).toBe('2026-12-09')
+    expect(fechaEfectivaEnJuego(null, AHORA)).toBe('2026-12-09')
+    expect(fechaEfectivaEnJuego('2026-12-08T00:00:00', AHORA)).toBe('2026-12-08')
   })
 })

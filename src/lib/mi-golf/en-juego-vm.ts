@@ -3,7 +3,7 @@
  * Pura: sin I/O, sin React; `ahora` entra por parámetro. Quién gana lo decide `elegirEnJuego` (la fuente única).
  */
 import type { DatosMiGolf, RondaEnJuegoFila } from '@/lib/data/mi-golf'
-import { elegirEnJuego, type CandidatoEnJuego } from '@/golf/ronda-libre/en-juego'
+import { elegirEnJuego, fechaEfectivaEnJuego, type CandidatoEnJuego } from '@/golf/ronda-libre/en-juego'
 import { tarjetaQueLeToca, tarjetasAnotablesDelEvento } from '@/golf/torneo/tarjetas-anotables-del-evento'
 import { enrichPlaying } from './dashboard-derive'
 import { ERROR, aprobados, clubVM, type ClubVM } from './vm-comun'
@@ -35,8 +35,8 @@ export type EnJuegoVM =
     }
   | {
       /**
-       * Anota tarjetas vivas en dos torneos del mismo evento (Ryder 1-9 y Padre-Hijo 10-18) y no se puede saber cuál le
-       * toca (`tarjetaQueLeToca` → elegir): «Ir» lleva a la portada del evento, que muestra un botón por tarjeta.
+       * Anota (o juega) tarjetas vivas en dos torneos del mismo evento (Ryder 1-9 y Padre-Hijo 10-18) y no se puede
+       * saber cuál le toca (`tarjetaQueLeToca` → elegir): «Ir» lleva a la portada del evento, donde se elige.
        */
       estado: 'ok'; tipo: 'evento'; id: string; slug: string; nombre: string
     }
@@ -48,12 +48,13 @@ const candidatoDeRonda = (r: RondaEnJuegoFila): CandidatoEnJuego =>
 const vigente = (r: RondaEnJuegoFila, ahora: Date) => elegirEnJuego([candidatoDeRonda(r)], ahora) != null
 
 /**
- * Solo las de la fecha más reciente: una tarjeta de un día anterior que nadie cerró nunca manda si ya hay una de un día
- * posterior. Las sin fecha cuentan por su estado (se quedan).
+ * Solo las de la fecha más reciente (`fechaEfectivaEnJuego`: una futura o sin fecha cuenta como hoy): una tarjeta de
+ * un día anterior que nadie cerró nunca manda si ya hay una de un día posterior.
  */
-function delUltimoDia(filas: readonly RondaEnJuegoFila[]): RondaEnJuegoFila[] {
-  const ultima = filas.reduce<string | null>((max, r) => (r.fecha && (!max || r.fecha > max) ? r.fecha : max), null)
-  return ultima ? filas.filter((r) => !r.fecha || r.fecha === ultima) : [...filas]
+function delUltimoDia(filas: readonly RondaEnJuegoFila[], ahora: Date): RondaEnJuegoFila[] {
+  const fecha = (r: RondaEnJuegoFila) => fechaEfectivaEnJuego(r.fecha, ahora)
+  const ultima = filas.reduce<string | null>((max, r) => (!max || fecha(r) > max ? fecha(r) : max), null)
+  return filas.filter((r) => fecha(r) === ultima)
 }
 
 /** La más reciente de esas (`elegirEnJuego`), o null. */
@@ -71,7 +72,7 @@ function masReciente(filas: readonly RondaEnJuegoFila[], ahora: Date): RondaEnJu
  *   torneo); si en esa se anota la propia fila desde `/score`, esa. Si no, null (aunque una tarjeta anterior lo permita).
  */
 function tarjetasDelTorneo(rondas: readonly RondaEnJuegoFila[], slug: string, ahora: Date): { tarjetaQueAnoto: string | null; tarjetaDeSuFila: string | null } {
-  const delTorneo = delUltimoDia(rondas.filter((r) => r.torneo?.slug === slug && vigente(r, ahora)))
+  const delTorneo = delUltimoDia(rondas.filter((r) => r.torneo?.slug === slug && vigente(r, ahora)), ahora)
   const queAnota = masReciente(delTorneo.filter((r) => r.anoto), ahora)
   const dondeJuega = masReciente(delTorneo.filter((r) => !r.anoto), ahora)
   return {
@@ -83,19 +84,24 @@ function tarjetasDelTorneo(rondas: readonly RondaEnJuegoFila[], slug: string, ah
 type TorneoDeLaFila = NonNullable<RondaEnJuegoFila['torneo']>
 
 /**
- * Quien anota tarjetas vivas en más de un torneo (Ryder 1-9 y Padre-Hijo 10-18 el mismo día): `elegirEnJuego` no
- * puede desempatar (mismo rango, misma fecha: quedaría al azar por id). Decide la regla canónica del evento
- * (`tarjetasAnotablesDelEvento` + `tarjetaQueLeToca`, la misma de la portada y del en vivo): solo cuentan los torneos
- * que todavía aceptan golpes; con una, esa; con varias del mismo evento, a elegir en su portada.
- * null = una sola tarjeta (o ninguna, o torneos de eventos distintos): manda `elegirEnJuego`.
+ * Quien tiene tarjetas vivas de torneo (las anote o solo juegue en ellas) en más de un torneo — Ryder 1-9 y
+ * Padre-Hijo 10-18 el mismo día —: `elegirEnJuego` no puede desempatar (mismo rango, misma fecha: quedaría al azar
+ * por id) y, si ganó un torneo en curso sin tarjeta de hoy, ni siquiera mira las tarjetas. Decide la regla canónica
+ * del evento (`tarjetasAnotablesDelEvento` + `tarjetaQueLeToca`, la misma de la portada y del en vivo): solo cuentan
+ * los torneos que todavía aceptan golpes; si anota alguna de ellas, solo las que anota (el rol que más pesa); con una,
+ * esa; con varias del mismo evento, a elegir en su portada.
+ * null = ninguna, o varias de torneos sin evento común: manda `elegirEnJuego`.
  */
-function queLeTocaAnotar(rondas: readonly RondaEnJuegoFila[], ahora: Date):
+function queLeToca(rondas: readonly RondaEnJuegoFila[], ahora: Date):
   { tipo: 'una'; torneo: TorneoDeLaFila } | { tipo: 'elegir'; evento: NonNullable<TorneoDeLaFila['evento']> } | null {
-  const vivas = delUltimoDia(rondas.filter((r) => r.anoto && r.torneo && vigente(r, ahora)))
-  const torneos = [...new Map(vivas.map((r) => [r.torneo!.slug, r.torneo!])).values()]
-  if (torneos.length < 2) return null
+  const vivas = delUltimoDia(rondas.filter((r) => r.torneo && vigente(r, ahora)), ahora)
   // Una pantalla por torneo: dentro de un torneo, la tarjeta la elige `tarjetasDelTorneo` (la más reciente).
-  const anotables = tarjetasAnotablesDelEvento(torneos.map((t) => ({ torneoSlug: t.slug, torneo: t })), torneos)
+  const porTorneo = (filas: readonly RondaEnJuegoFila[]) => [...new Map(filas.map((r) => [r.torneo!.slug, r.torneo!])).values()]
+  const torneos = porTorneo(vivas)
+  const abiertos = new Set(tarjetasAnotablesDelEvento(torneos.map((t) => ({ torneoSlug: t.slug })), torneos).map((t) => t.torneoSlug))
+  const deTorneoAbierto = vivas.filter((r) => abiertos.has(r.torneo!.slug))
+  const queAnota = deTorneoAbierto.filter((r) => r.anoto)
+  const anotables = porTorneo(queAnota.length > 0 ? queAnota : deTorneoAbierto).map((t) => ({ torneoSlug: t.slug, torneo: t }))
   const toca = tarjetaQueLeToca(anotables, null)
   if (toca.tipo === 'una') return { tipo: 'una', torneo: toca.tarjeta.torneo }
   if (toca.tipo === 'ninguna') return null
@@ -122,10 +128,12 @@ export function enJuegoVM(datos: DatosMiGolf, ahora: Date): EnJuegoVM {
   const elegido = elegirEnJuego(candidatos, ahora)
   if (!elegido) return datos.rondasEnJuego.ok && datos.torneosQueJuego.ok ? { estado: 'nada' } : ERROR
   const fila = elegido.tipo === 'ronda' ? rondas.find((r) => r.id === elegido.id) : undefined
-  // Ganó una tarjeta de torneo que anota (la de la fecha más reciente: lo de un día anterior ya perdió en
-  // `elegirEnJuego`): si ese día anota en más de un torneo, decide la regla del evento.
-  if (fila?.anoto && fila.torneo) {
-    const toca = queLeTocaAnotar(rondas, ahora)
+  // Ganó un torneo (una tarjeta de grupo que anota o donde juega, o un torneo en curso donde tiene una tarjeta vigente
+  // de un día anterior sin cerrar): antes de bifurcar por tipo decide la regla del evento sobre sus tarjetas vigentes
+  // (las del día más reciente). Un torneo en curso sin tarjetas suyas no se cambia por las de otro torneo.
+  const tieneTarjetaDelTorneo = elegido.tipo === 'torneo' && rondas.some((r) => r.torneo?.slug === elegido.slug && vigente(r, ahora))
+  if (fila?.torneo || tieneTarjetaDelTorneo) {
+    const toca = queLeToca(rondas, ahora)
     if (toca?.tipo === 'elegir') return { estado: 'ok', tipo: 'evento', id: toca.evento.slug, slug: toca.evento.slug, nombre: toca.evento.nombre }
     if (toca?.tipo === 'una') return franjaDelTorneo(elegido.id, toca.torneo.slug, toca.torneo.nombre, rondas, ahora)
   }

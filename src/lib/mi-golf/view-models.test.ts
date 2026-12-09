@@ -430,6 +430,44 @@ describe('franja en juego', () => {
       const vm = armarResumenVM(datos({ rondasEnJuego: ok([sinEvento(ryder()), sinEvento(padreHijo())]) }), AHORA).enJuego
       expect(vm).toMatchObject({ tipo: 'torneo', tarjetaQueAnoto: expect.any(String) })
     })
+
+    it('juega (sin anotar) tarjetas de los dos torneos el mismo día: la misma regla, nunca el id', () => {
+      const juegaR = ryder({ anoto: false, codigo: 'RYD-J' })
+      const juegaPH = padreHijo({ anoto: false, codigo: 'PH-J' })
+      const vm = armarResumenVM(datos({ rondasEnJuego: ok([juegaR, juegaPH]) }), AHORA).enJuego
+      expect(vm).toEqual({ estado: 'ok', tipo: 'evento', id: 'lb-open-2026', slug: 'lb-open-2026', nombre: 'LB Open 2026' })
+      expect(armarResumenVM(datos({ rondasEnJuego: ok([juegaPH, juegaR]) }), AHORA).enJuego).toEqual(vm)
+      // El Ryder ya no acepta golpes: el Padre-Hijo, con su nombre, a su en vivo (no la anota).
+      const cerrado = ryder({ anoto: false, codigo: 'RYD-J', torneo: { slug: 'lb-ryder', nombre: 'LB Open 2026 · Ryder', status: 'completed', evento: LB } })
+      const unaVm = armarResumenVM(datos({ rondasEnJuego: ok([cerrado, juegaPH]) }), AHORA).enJuego
+      expect(unaVm).toMatchObject({ tipo: 'torneo', slug: 'lb-padre-hijo', nombre: 'LB Open 2026 · Padre-Hijo', tarjetaQueAnoto: null, tarjetaDeSuFila: null })
+      expect(unaVm.estado === 'ok' && rutaDeEnJuego(unaVm)).toBe('/torneo/lb-padre-hijo/en-vivo')
+      // Si en esa anota su propia fila desde /score: a /score.
+      const conFila = armarResumenVM(datos({ rondasEnJuego: ok([cerrado, padreHijo({ anoto: false, anotaSuFila: true, codigo: 'PH-F' })]) }), AHORA).enJuego
+      expect(conFila.estado === 'ok' && rutaDeEnJuego(conFila)).toBe('/ronda-libre/PH-F/score')
+    })
+
+    it('anota una y juega la otra: manda la que anota (el rol que más pesa)', () => {
+      const vm = armarResumenVM(datos({ rondasEnJuego: ok([ryder(), padreHijo({ anoto: false, codigo: 'PH-J' })]) }), AHORA).enJuego
+      expect(vm).toMatchObject({ tipo: 'torneo', slug: 'lb-ryder', tarjetaQueAnoto: 'RYD' })
+    })
+
+    it('el domingo, con las tarjetas del sábado sin cerrar y los dos torneos en curso: la regla del evento, no el id del torneo', () => {
+      const DOMINGO = new Date('2026-12-10T15:00:00Z')
+      const torneos = ok([
+        torneo({ id: 'T-R', slug: 'lb-ryder', name: 'LB Open 2026 · Ryder', status: 'in_progress', date_start: '2026-12-09' }),
+        torneo({ id: 'T-P', slug: 'lb-padre-hijo', name: 'LB Open 2026 · Padre-Hijo', status: 'in_progress', date_start: '2026-12-09' }),
+      ])
+      const vm = armarResumenVM(datos({ rondasEnJuego: ok([ryder(), padreHijo()]), torneosQueJuego: torneos }), DOMINGO).enJuego
+      expect(vm).toEqual({ estado: 'ok', tipo: 'evento', id: 'lb-open-2026', slug: 'lb-open-2026', nombre: 'LB Open 2026' })
+    })
+
+    it('un torneo en curso sin tarjetas suyas no se cambia por la tarjeta de ayer de otro torneo', () => {
+      const DOMINGO = new Date('2026-12-10T15:00:00Z')
+      const otro = ok([torneo({ id: 'T-X', slug: 'copa-x', name: 'Copa X', status: 'in_progress', date_start: '2026-12-10' })])
+      const vm = armarResumenVM(datos({ rondasEnJuego: ok([padreHijo()]), torneosQueJuego: otro }), DOMINGO).enJuego
+      expect(vm).toMatchObject({ tipo: 'torneo', slug: 'copa-x', nombre: 'Copa X' })
+    })
   })
 
   it('tarjeta de grupo sin anotador único (cada uno anota su fila): «Ir» a su /score, no al en vivo', () => {

@@ -56,6 +56,16 @@ function sigueEnJuego(c: CandidatoEnJuego, ahora: Date): boolean {
   return dias == null || dias >= -DIAS_MAXIMOS_RONDA_EN_JUEGO
 }
 
+/**
+ * La fecha con que una ronda compite por estar "en juego" (YYYY-MM-DD): la suya, pero una futura cuenta como hoy en
+ * Chile (la API acepta crear rondas con fecha de mañana) y una sin fecha también cuenta como hoy.
+ */
+export function fechaEfectivaEnJuego(fecha: string | null, ahora: Date): string {
+  const hoy = fechaHoyChile(ahora)
+  const f = fecha ? fecha.slice(0, 10) : hoy
+  return f > hoy ? hoy : f
+}
+
 export function elegirEnJuego(candidatos: readonly CandidatoEnJuego[], ahora: Date): CandidatoEnJuego | null {
   const vivos = candidatos.filter(c => sigueEnJuego(c, ahora))
   if (vivos.length === 0) return null
@@ -63,10 +73,7 @@ export function elegirEnJuego(candidatos: readonly CandidatoEnJuego[], ahora: Da
   const fecha = (c: CandidatoEnJuego) => (c.tipo === 'ronda' && c.fecha ? c.fecha.slice(0, 10) : hoy)
   // Una fecha futura (la API acepta crear rondas con fecha de mañana) cuenta como hoy: si no,
   // la ronda de mañana le ganaría a la tarjeta que el usuario está anotando ahora.
-  const efectiva = (c: CandidatoEnJuego) => {
-    const f = fecha(c)
-    return f > hoy ? hoy : f
-  }
+  const efectiva = (c: CandidatoEnJuego) => (c.tipo === 'ronda' ? fechaEfectivaEnJuego(c.fecha, ahora) : hoy)
   return [...vivos].sort(
     (a, b) =>
       efectiva(b).localeCompare(efectiva(a)) ||

@@ -114,8 +114,8 @@ export interface RondaEnJuegoFila {
     /** `tournaments.status`: si todavía acepta golpes (`tarjetasAnotablesDelEvento`). */
     status: string | null
     /**
-     * El evento de dos formatos del torneo. Solo se lee si quien anota tiene tarjetas vivas en más de un torneo (la
-     * franja decide con `tarjetaQueLeToca`); si no, o si no se pudo leer, null.
+     * El evento de dos formatos del torneo. Solo se lee si el usuario tiene tarjetas (las anote o no) en más de un
+     * torneo (la franja decide con `tarjetaQueLeToca`); si no, o si no se pudo leer, null.
      */
     evento: { slug: string; nombre: string } | null
   } | null
@@ -206,12 +206,12 @@ function torneoDeLaFila(r: FilaRondaLibre): RondaEnJuegoFila['torneo'] {
 const idDelTorneoDeLaFila = (r: FilaRondaLibre): string | null => unoODeLista(r.tournament_groups?.[0]?.tournaments)?.id ?? null
 
 /**
- * Quien anota tarjetas en más de un torneo (Ryder 1-9 y Padre-Hijo 10-18 del LB Open): el evento de cada torneo, para
- * que la franja lleve a la portada a elegir. Si no se puede leer, la franja sigue sin evento (nunca cae el bloque por esto).
+ * Quien tiene tarjetas (las anote o solo juegue en ellas) en más de un torneo (Ryder 1-9 y Padre-Hijo 10-18 del LB
+ * Open): el evento de cada torneo, para que la franja lleve a la portada a elegir. Si no se puede leer, la franja sigue sin evento (nunca cae el bloque por esto).
  */
 async function conEventos(supabase: SupabaseClient, filas: FilaRondaLibre[], rondas: RondaEnJuegoFila[]): Promise<RondaEnJuegoFila[]> {
   const idPorRonda = new Map(filas.map((f) => [f.id, idDelTorneoDeLaFila(f)]))
-  const ids = [...new Set(rondas.filter((r) => r.anoto && r.torneo).map((r) => idPorRonda.get(r.id)).filter((id): id is string => !!id))]
+  const ids = [...new Set(rondas.filter((r) => r.torneo).map((r) => idPorRonda.get(r.id)).filter((id): id is string => !!id))]
   if (ids.length < 2) return rondas
   // Si la lectura falla, fetchEventosDeLosTorneos lo reporta y devuelve []: las tarjetas siguen sin evento.
   const eventos = new Map<string, { slug: string; nombre: string }>()
