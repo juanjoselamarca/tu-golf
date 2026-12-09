@@ -1,5 +1,5 @@
 export {
-  Home, Trophy, Radio, TrendingUp, ClipboardList, Upload, Zap, Play,
+  Home, Trophy, Radio, TrendingUp, TrendingDown, ClipboardList, Upload, Zap, Play,
   Flag, Calendar, Users, BarChart3, Target, DollarSign, Wrench, RefreshCw,
   FileText, Bot, CheckCircle, Circle, Bell, Handshake, Sparkles,
   ChevronUp, ChevronDown, ChevronLeft, ChevronRight,
@@ -14,4 +14,5 @@ export {
   Loader2,
   ShieldCheck, Lock,
   Info, SlidersHorizontal, Shuffle,
+  ChartColumn, MessageSquare,
 } from 'lucide-react'

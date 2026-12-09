@@ -2,6 +2,7 @@
 
 // «Tus tarjetas» del Resumen: control segmentado Última ronda · FedeGolf y el panel elegido.
 import FedegolfIndiceModal from '@/components/FedegolfIndiceModal'
+import { LOGO_FEDEGOLF } from '@/lib/fedegolf/marca'
 import type { IndiceFedegolfVM, PanelFedegolfVM, UltimaRondaVM } from '@/lib/mi-golf/view-models'
 import { useTarjetasDelResumen, type PanelDeTarjetas } from '@/hooks/useTarjetasDelResumen'
 import { UltimaRondaTarjeta } from './UltimaRondaTarjeta'
@@ -10,7 +11,7 @@ import { H2, SECCION } from './piezas'
 
 const OPCIONES: { valor: PanelDeTarjetas; texto: string; logo?: string }[] = [
   { valor: 'ronda', texto: 'Última ronda' },
-  { valor: 'fedegolf', texto: 'FedeGolf', logo: '/images/fedegolf-logo.png' },
+  { valor: 'fedegolf', texto: 'FedeGolf', logo: LOGO_FEDEGOLF },
 ]
 
 export function TusTarjetasResumen({ ultimaRonda, fedegolf, indiceFedegolf }: {

@@ -1,6 +1,7 @@
 // Pestaña Rondas (provisional hasta el PR4, que trae la lista completa con filtros): la ronda
 // en juego, cuántas rondas llevas, tus récords de 18 y 9 hoyos y el acceso al historial.
 import Link from 'next/link'
+import { RUTA_NUEVA_RONDA } from '@/lib/rutas'
 import type { RecordVM, RondasVM } from '@/lib/mi-golf/view-models'
 import { lugarYFecha, textoVsPar } from '@/lib/mi-golf/resumen-presentacion'
 import { FranjaEnJuego } from '../resumen/FranjaEnJuego'
@@ -43,7 +44,7 @@ export function RondasTab({ vm }: { vm: RondasVM }) {
             {lista.record9 && <Record titulo="Tu récord en 9 hoyos" r={lista.record9} />}
           </>
         )}
-        <Link href={lista.estado === 'ok' && lista.total === 0 ? '/ronda-libre/nueva' : RUTA_HISTORIAL} style={{ ...BOTON_PRIMARIO, marginTop: 16 }}>
+        <Link href={lista.estado === 'ok' && lista.total === 0 ? RUTA_NUEVA_RONDA : RUTA_HISTORIAL} style={{ ...BOTON_PRIMARIO, marginTop: 16 }}>
           {lista.estado === 'ok' && lista.total === 0 ? 'Anotar una ronda' : 'Ver todas tus rondas'}
         </Link>
       </section>

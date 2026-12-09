@@ -1,4 +1,5 @@
 import type { NivelNombre, Tendencia, TaigerLine } from './types'
+import { RUTA_NUEVA_RONDA } from '@/lib/rutas'
 import { textoDeTendencia } from '@/golf/stats/tendencia-diferencial'
 
 type Input = {
@@ -11,7 +12,7 @@ type Input = {
 
 const CTA_ANALISIS = { texto: 'Pedir análisis →', href: '/coach' }
 const CTA_ACTIVAR = { texto: 'Hablar con tAIger →', href: '/coach' }
-const CTA_REGISTRAR = { texto: 'Registrar ronda →', href: '/ronda-libre/nueva' }
+const CTA_REGISTRAR = { texto: 'Registrar ronda →', href: RUTA_NUEVA_RONDA }
 
 export function getTaigerLine(inp: Input): TaigerLine {
   const {

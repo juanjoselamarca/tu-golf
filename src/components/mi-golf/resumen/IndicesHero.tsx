@@ -4,9 +4,9 @@
 import type { CategoriaVM, IndiceFedegolfVM, IndiceGolfersVM } from '@/lib/mi-golf/view-models'
 import { bandaDeCategoria } from '@/lib/mi-golf/resumen-presentacion'
 import { SECUNDARIO } from './piezas'
+import { LOGO_FEDEGOLF } from '@/lib/fedegolf/marca'
 
 const LOGO_GOLFERS = '/icon-192.svg'
-const LOGO_FEDEGOLF = '/images/fedegolf-logo.png'
 
 interface ColumnaProps {
   logo: string

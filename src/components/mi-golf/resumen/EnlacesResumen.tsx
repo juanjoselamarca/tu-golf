@@ -1,6 +1,6 @@
 // Atajos al pie del Resumen: tus estadísticas y pedirle un análisis a tAIger+.
 import Link from 'next/link'
-import { ChartColumn, MessageSquare } from 'lucide-react'
+import { ChartColumn, MessageSquare } from '@/components/icons'
 import { Chevron, SECCION } from './piezas'
 
 const ENLACES = [

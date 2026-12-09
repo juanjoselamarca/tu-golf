@@ -26,3 +26,6 @@ export const RUTA_EDITAR_INDICE = `/perfil?${PARAM_EDITAR_INDICE.clave}=${PARAM_
  */
 export const PARAM_VINCULAR_FEDEGOLF = { clave: 'fedegolf', valor: 'vincular' } as const
 export const RUTA_VINCULAR_FEDEGOLF = `/perfil?${PARAM_VINCULAR_FEDEGOLF.clave}=${PARAM_VINCULAR_FEDEGOLF.valor}`
+
+/** Anotar una ronda nueva (ronda libre). Lo usan los «Anotar una ronda» de Mi Golf. */
+export const RUTA_NUEVA_RONDA = '/ronda-libre/nueva'

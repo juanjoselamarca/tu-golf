@@ -1,7 +1,7 @@
 // «Diferenciales»: la tendencia en una línea y un punto por ronda que cuenta para el índice
 // (`serieDeDiferenciales`, el mismo predicado que la tendencia), con la línea del índice
 // Golfers+ de referencia. Curva monótona: entre dos rondas nunca dibuja un valor que no hubo.
-import { TrendingDown, TrendingUp } from 'lucide-react'
+import { TrendingDown, TrendingUp } from '@/components/icons'
 import type { GraficoVM, TendenciaVM } from '@/lib/mi-golf/view-models'
 import { trazoMonotono } from '@/lib/graficos/curva-monotona'
 import { formatDate } from '@/lib/format'

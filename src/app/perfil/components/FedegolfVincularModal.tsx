@@ -6,6 +6,7 @@ import { ShieldCheck, Lock, Check, X } from '@/components/icons'
 import { formatRelativeTime } from '@/lib/format'
 import type { FedegolfStatus } from '@/lib/data/perfil'
 import { formatearIndice } from '@/golf/handicap-index-range'
+import { LOGO_FEDEGOLF } from '@/lib/fedegolf/marca'
 
 const inputStyle: React.CSSProperties = {
   background: 'var(--bg-surface)',
@@ -43,7 +44,7 @@ function FedegolfBadge() {
       }}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/images/fedegolf-logo.png" alt="FedeGolf" width={30} height={30} style={{ objectFit: 'contain' }} />
+      <img src={LOGO_FEDEGOLF} alt="FedeGolf" width={30} height={30} style={{ objectFit: 'contain' }} />
     </span>
   )
 }

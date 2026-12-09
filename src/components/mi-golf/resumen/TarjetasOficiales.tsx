@@ -3,14 +3,14 @@
 // Lee solo lo guardado (`historical_rounds` FedeGolf): pintar no llama a fedegolf.cl. «Ver todas
 // tus tarjetas» abre la lista en vivo (`FedegolfIndiceModal`), que sí consulta al tocar.
 import Link from 'next/link'
-import { ChevronRight } from 'lucide-react'
+import { LOGO_FEDEGOLF } from '@/lib/fedegolf/marca'
+import { ChevronRight } from '@/components/icons'
 import type { PanelFedegolfVM, TarjetaFedegolfVM } from '@/lib/mi-golf/view-models'
 import { formatDate } from '@/lib/format'
 import { RUTA_VINCULAR_FEDEGOLF } from '@/lib/rutas'
 import { diferencialALaDecima } from '@/lib/mi-golf/resumen-presentacion'
 import { BloqueError, BOTON_PRIMARIO, ENLACE, SECUNDARIO, TARJETA } from './piezas'
 
-const LOGO_FEDEGOLF = '/images/fedegolf-logo.png'
 
 function Invitacion({ titulo, texto, accion }: { titulo: string; texto: string; accion: string }) {
   return (

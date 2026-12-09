@@ -1,15 +1,14 @@
 // La última ronda del Resumen: club oficial, score con su vs par, conteo de la tarjeta y su
 // diferencial; el hoyo a hoyo se abre con la tarjeta real (`Scorecard` incrustada).
 import Link from 'next/link'
-import { ChevronDown, ChevronUp } from 'lucide-react'
+import { RUTA_NUEVA_RONDA } from '@/lib/rutas'
+import { ChevronDown, ChevronUp } from '@/components/icons'
 import Scorecard from '@/components/Scorecard'
 import { FranjaDeConteo } from '@/components/scorecard/ScorecardStats'
 import type { UltimaRondaVM } from '@/lib/mi-golf/view-models'
 import { detalleDeRonda, diferencialALaDecima, textoDelDiferencial, textoVsPar } from '@/lib/mi-golf/resumen-presentacion'
 import { tarjetaParaScorecard } from '@/lib/mi-golf/tarjeta-para-scorecard'
 import { BloqueError, BOTON_PRIMARIO, ENLACE, Monograma, SECUNDARIO, TARJETA } from './piezas'
-
-const RUTA_NUEVA_RONDA = '/ronda-libre/nueva'
 
 export function UltimaRondaTarjeta({ ronda, hoyosAbiertos, alternarHoyos }: {
   ronda: UltimaRondaVM

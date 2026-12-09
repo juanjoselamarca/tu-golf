@@ -1,7 +1,7 @@
 // Piezas chicas compartidas por los bloques del Resumen de Mi Golf (escala DESIGN.md §4:
 // 40/24/18/16/14/13; espaciado 4/8/12/16/24/32; radios 12 botón · 16 tarjeta).
 import type { CSSProperties, ReactNode } from 'react'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight } from '@/components/icons'
 
 export const H2: CSSProperties = { fontSize: 18, fontWeight: 600, color: 'var(--text)', margin: 0 }
 export const SECUNDARIO: CSSProperties = { fontSize: 14, color: 'var(--text-2)' }
