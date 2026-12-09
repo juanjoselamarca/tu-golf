@@ -191,6 +191,23 @@ test.describe('Mi Golf: pestañas Resumen · Rondas · Torneos sobre datos sembr
     await expect(vencido).toContainText('Sin iniciar')
     // El vencido no es «terminado».
     await expect(panel('torneos')).toContainText('Aún no tienes torneos terminados.')
+    // Orden de Juegas: lo por jugar antes que el vencido sin iniciar (los vencidos al final).
+    const nombres = await juegas.getByRole('link').allTextContents()
+    const posJuega = nombres.findIndex((n) => n.includes(JUEGA.nombre))
+    const posVencido = nombres.findIndex((n) => n.includes(VENCIDO.nombre))
+    expect(posJuega, nombres.join(' | ')).toBeGreaterThanOrEqual(0)
+    expect(posVencido, nombres.join(' | ')).toBeGreaterThan(posJuega)
+    // Evidencia visual para la revisión (opcional): Juegas en claro y en oscuro.
+    if (process.env.E2E_CAPTURAS) {
+      for (const tema of ['light', 'dark'] as const) {
+        await page.evaluate((t) => localStorage.setItem('golfers-theme', t), tema)
+        await abrir('/dashboard?tab=torneos')
+        await expect(juegas.getByRole('link', { name: new RegExp(VENCIDO.nombre) })).toBeVisible({ timeout: 15_000 })
+        await page.screenshot({ path: `${process.env.E2E_CAPTURAS}/juegas-vencido-al-final-${tema}.png` })
+      }
+      await page.evaluate(() => localStorage.setItem('golfers-theme', 'light'))
+      await abrir('/dashboard?tab=torneos')
+    }
 
     const organizas = panel('torneos').getByRole('region', { name: 'Organizas' })
     const organiza = organizas.getByRole('link', { name: new RegExp(ORGANIZA.nombre) })
