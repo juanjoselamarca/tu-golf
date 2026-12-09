@@ -101,6 +101,7 @@ Meta: <10 archivos. Resto vía funciones tipadas en `src/lib/data/<dominio>.ts`.
 | Archivo de UI con acceso directo | Migrado a `lib/data/` | Fecha |
 |---|---|---|
 | (lista completa se llena cuando arranque la ola 4) | | |
+| Mi Golf (`/dashboard`, rediseño 9-dic PR4): las tres pestañas leen una sola vez `cargarMiGolf` (`src/lib/data/mi-golf.ts`) y la UI consume solo view-models (`src/lib/mi-golf/view-models.ts`). Borrados `CompetenciaTab/Section/Skeleton/Hero`, `UltimaRondaHero`, `TusTarjetas`, `competencia-tokens`, `lib/mi-golf/ultima-ronda.ts`; `lib/data/dashboard.ts` queda solo con `isNewUser`; `dashboard-derive.ts` sin el emparejamiento ronda libre ↔ historial (la lista de Rondas lee el historial directo) | `src/lib/data/mi-golf.ts` | 9 dic |
 
 ---
 

@@ -6,11 +6,12 @@ import { getPageUser } from '@/lib/auth/getPageUser'
 import { redirect } from 'next/navigation'
 import { PostLoginRedirect } from '@/components/PostLoginRedirect'
 import { MiGolfTabs } from '@/components/mi-golf/MiGolfTabs'
-import { CompetenciaSection } from '@/components/mi-golf/CompetenciaSection'
-import { CompetenciaSkeleton } from '@/components/mi-golf/CompetenciaSkeleton'
 import { ResumenSection } from '@/components/mi-golf/resumen/ResumenSection'
 import { ResumenSkeleton } from '@/components/mi-golf/resumen/ResumenSkeleton'
 import { RondasSection } from '@/components/mi-golf/rondas/RondasSection'
+import { RondasSkeleton } from '@/components/mi-golf/rondas/RondasSkeleton'
+import { TorneosSection } from '@/components/mi-golf/torneos/TorneosSection'
+import { TorneosSkeleton } from '@/components/mi-golf/torneos/TorneosSkeleton'
 import { PARAM_PESTANA, pestanaDeParam } from '@/lib/mi-golf/pestanas'
 import { isNewUser } from '@/lib/data/dashboard'
 import { OnboardingWizard } from './components/OnboardingWizard'
@@ -26,9 +27,8 @@ export const dynamic = 'force-dynamic'
  * Mi Golf: Resumen · Rondas · Torneos (`?tab=`). El shell (barra de tabs) pinta apenas resuelve el auth; cada tab es
  * una sección server que streamea independiente dentro de su <Suspense>. Antes
  * la página esperaba 9 queries antes de pintar nada (primera carga MUY lenta).
- * El fetch + derivación de cada tab vive en su Section + la capa de datos
- * `src/lib/data/dashboard.ts` (regla "el que toca, ordena": sin supabase.from
- * directo en la page).
+ * Las tres leen una sola vez `cargarMiGolf` (`src/lib/data/mi-golf.ts`, con `cache`) y arman su view-model
+ * (`src/lib/mi-golf/view-models.ts`): sin supabase.from directo en la page.
  *
  * Onboarding: si el usuario no tiene rondas (nuevo), muestra un wizard de 3
  * pasos para recoger handicap, club habitual, y enviarle a scorear su primera
@@ -66,13 +66,13 @@ export default async function DashboardPage(props: { searchParams: Promise<Recor
           </Suspense>
         }
         rondas={
-          <Suspense fallback={<ResumenSkeleton />}>
+          <Suspense fallback={<RondasSkeleton />}>
             <RondasSection />
           </Suspense>
         }
         torneos={
-          <Suspense fallback={<CompetenciaSkeleton />}>
-            <CompetenciaSection userId={user.id} userName={userName} />
+          <Suspense fallback={<TorneosSkeleton />}>
+            <TorneosSection />
           </Suspense>
         }
       />

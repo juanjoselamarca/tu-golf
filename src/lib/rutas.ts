@@ -29,3 +29,18 @@ export const RUTA_VINCULAR_FEDEGOLF = `/perfil?${PARAM_VINCULAR_FEDEGOLF.clave}=
 
 /** Anotar una ronda nueva (ronda libre). Lo usan los «Anotar una ronda» de Mi Golf. */
 export const RUTA_NUEVA_RONDA = '/ronda-libre/nueva'
+
+/** Las rondas del jugador para gestionarlas (editar, borrar, agregar): «Ver todas tus rondas» de Mi Golf. */
+export const RUTA_HISTORIAL = '/perfil/historial'
+
+/** La tarjeta de una ronda del historial (la del dueño): cada fila de la pestaña Rondas lleva a ella. */
+export const rutaDeRondaDelHistorial = (id: string): string => `${RUTA_HISTORIAL}/${encodeURIComponent(id)}`
+
+/** Unirse a un torneo con su código. */
+export const RUTA_UNIRME_A_TORNEO = '/torneo/unirme'
+
+/** Crear un torneo. */
+export const RUTA_ORGANIZAR_TORNEO = '/organizador/nuevo'
+
+/** La ficha de un torneo (la que decide qué ve cada uno: inscribirse, su tarjeta, el en vivo, los resultados). */
+export const rutaDelTorneo = (slug: string): string => `/torneo/${encodeURIComponent(slug)}`

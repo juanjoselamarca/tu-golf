@@ -1,12 +1,10 @@
 /**
  * Funciones puras de derivación del dashboard (Mi Golf). Antes vivían inline en
  * `src/app/dashboard/page.tsx` sin tests. Extraídas acá para testearlas y para
- * que las secciones server (CompetenciaSection) las reusen.
- * Sin I/O: reciben datos ya traídos por la capa `src/lib/data/dashboard.ts`.
+ * que los view-models de Mi Golf (`view-models.ts`) las reusen.
+ * Sin I/O: reciben datos ya traídos por `src/lib/data/mi-golf.ts`.
  */
-import type { Tournament, HistoricalRound, RondaLibre } from './types'
-import type { RondaNormalizada } from '@/golf/stats/rondas-normalizadas'
-import type { RondaConScores } from './ultima-ronda'
+import type { Tournament } from './types'
 import { estadoDelTorneo, diasHastaFecha, type EstadoDelTorneo } from '@/golf/tournament-live-status'
 import { badgeDelTorneo, contarInscritos } from '@/golf/tournament-status'
 
@@ -89,78 +87,4 @@ export function buildFinalizados(
     .sort((a, b) => fin(b).localeCompare(fin(a)))
     .slice(0, limite ?? undefined)
     .map((t) => ({ ...t, posicionFinal: null, totalJugadores: null }))
-}
-
-/**
- * Fila de `historical_rounds` que corresponde a cada ronda libre (por id de ronda).
- * Primero por el vínculo exacto (`metadata.ronda_libre_jugador_id` = mi jugador en la
- * ronda). Las filas viejas sin vínculo caen a cancha + fecha, pero cada fila se usa una
- * sola vez y nunca una que ya pertenece a otra ronda: antes, dos rondas el mismo día en
- * la misma cancha mostraban las dos el score de la primera (y el Hero, la tarjeta de otra).
- * Ambas listas vienen de la más nueva a la más vieja, así que el orden se respeta.
- */
-export function emparejarConHistorial(
-  rondas: RondaLibre[],
-  historico: HistoricalRound[],
-): Map<string, HistoricalRound> {
-  const pares = new Map<string, HistoricalRound>()
-  const usadas = new Set<string>()
-  for (const r of rondas) {
-    const exacta = r.miJugadorId ? historico.find((h) => h.rondaLibreJugadorId === r.miJugadorId) : undefined
-    if (exacta) { pares.set(r.id, exacta); usadas.add(exacta.id) }
-  }
-  for (const r of rondas) {
-    if (pares.has(r.id)) continue
-    const legado = historico.find((h) =>
-      !usadas.has(h.id) && !h.rondaLibreJugadorId && h.course_name === r.course_name && h.played_at === r.fecha,
-    )
-    if (legado) { pares.set(r.id, legado); usadas.add(legado.id) }
-  }
-  return pares
-}
-
-/**
- * Enriquece las rondas libres finalizadas con su fila de `historical_rounds`
- * (ver `emparejarConHistorial`). `scores`/`parPerHole` arrancan en null:
- * se inyectan después solo para la última ronda vía `injectUltimaRondaDetalle`.
- *
- * vsPar: el de la ronda NORMALIZADA (pares reales, misma fuente que historial y
- * stats), y solo si la ronda entra a los números. Un scramble, un match play o una
- * parcial no muestran "vs par" (antes se inventaba par 36/72 por hoyos jugados).
- */
-export function buildFinishedRondas(
-  finishedRondasRaw: RondaLibre[],
-  historico: HistoricalRound[],
-  rondasNormalizadas: RondaNormalizada[],
-): RondaConScores[] {
-  const pares = emparejarConHistorial(finishedRondasRaw, historico)
-  const normalizada = new Map(rondasNormalizadas.map((n) => [n.id, n]))
-  return finishedRondasRaw.map((r) => {
-    const match = pares.get(r.id)
-    const n = match ? normalizada.get(match.id) : undefined
-    return {
-      ...r,
-      historicoId: match?.id ?? null,
-      total_gross: match?.total_gross ?? null,
-      vsPar: n && n.fueraDePromedios == null ? n.vsPar : null,
-      scores: null,
-      parPerHole: null,
-    }
-  })
-}
-
-/**
- * Inyecta el detalle hoyo-por-hoyo (scores/parPerHole) en la ronda cuyo id
- * coincide con `ultimaId`. Las demás quedan sin detalle (no lo usan). Devuelve
- * un array nuevo (no muta).
- */
-export function injectUltimaRondaDetalle(
-  finishedRondas: RondaConScores[],
-  ultimaId: string,
-  detalle: { scores: number[] | null; parPerHole: number[] | null } | null,
-): RondaConScores[] {
-  if (!detalle) return finishedRondas
-  return finishedRondas.map((r) =>
-    r.id === ultimaId ? { ...r, scores: detalle.scores, parPerHole: detalle.parPerHole } : r,
-  )
 }

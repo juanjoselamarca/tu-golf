@@ -14,5 +14,6 @@ export {
   Loader2,
   ShieldCheck, Lock,
   Info, SlidersHorizontal, Shuffle,
-  ChartColumn, MessageSquare,
+  ChartColumn, MessageSquare, Ticket,
+
 } from 'lucide-react'

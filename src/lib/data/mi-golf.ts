@@ -29,6 +29,9 @@ import { COLUMNAS_RONDA_NORMALIZABLE, leerCatalogoDeCanchasOFallar, normalizarFi
 import { leerVinculoFedegolf, type VinculoFedegolf } from './perfil'
 import { fetchTarjetasFedegolf, type TarjetaFedegolf } from './fedegolf-tarjetas'
 import { ownedOrMemberFilter } from './tournaments/access'
+import { fetchEventosDelOrganizador } from './torneos-dos-formatos'
+import type { EventoDeLaLista } from '@/golf/torneo/eventos-en-lista'
+
 import type { Tournament } from '@/lib/mi-golf/types'
 import type { RawStatsRound, RondaNormalizada } from '@/golf/stats/rondas-normalizadas'
 import type { RondaParaSerie } from '@/golf/stats/serie-diferenciales'
@@ -123,6 +126,11 @@ export interface DatosMiGolf {
   tarjetasFedegolf: Bloque<TarjetaFedegolfMiGolf[]>
   torneosQueJuego: Bloque<TorneoQueJuego[]>
   torneosQueOrganizo: Bloque<Tournament[]>
+  /**
+   * Los eventos de dos formatos que organiza (`fetchEventosDelOrganizador`): en «Organizas» sus dos torneos van juntos
+   * en una fila. Esa lectura nunca falla (sin eventos = []): en el peor caso los torneos se listan sueltos.
+   */
+  eventosQueOrganizo: Bloque<EventoDeLaLista[]>
   /**
    * Rondas en curso donde juega o que anota, con su torneo si son tarjeta de grupo: dicen también si «Ir» del torneo en
    * juego lleva a su scorer (si esta lectura falla, a la vista en vivo; nunca al scorer).
@@ -364,16 +372,17 @@ export async function cargarMiGolfCon(supabase: SupabaseClient, userId: string):
   filasP.catch(() => {})
   catalogoP.catch(() => {})
 
-  const [perfil, fedegolf, rondas, tarjetasFedegolf, torneosQueJuego, torneosQueOrganizo, rondasEnJuego] = await Promise.all([
+  const [perfil, fedegolf, rondas, tarjetasFedegolf, torneosQueJuego, torneosQueOrganizo, eventosQueOrganizo, rondasEnJuego] = await Promise.all([
     bloque('perfil', () => perfilP, userId),
     bloque('fedegolf', () => leerVinculoFedegolf(supabase, userId), userId),
     bloque('rondas', () => armarRondas(supabase, userId, filasP, perfilP, catalogoP), userId),
     bloque('tarjetas-fedegolf', () => leerTarjetasConClub(supabase, userId, catalogoP), userId),
     bloque('torneos-que-juego', () => leerTorneosQueJuego(supabase, userId), userId),
     bloque('torneos-que-organizo', () => leerTorneosQueOrganizo(supabase, userId), userId),
+    bloque('eventos-que-organizo', () => fetchEventosDelOrganizador(supabase, userId), userId),
     bloque('rondas-en-juego', () => leerRondasEnJuego(supabase, userId), userId),
   ])
-  return { perfil, fedegolf, rondas, tarjetasFedegolf, torneosQueJuego, torneosQueOrganizo, rondasEnJuego }
+  return { perfil, fedegolf, rondas, tarjetasFedegolf, torneosQueJuego, torneosQueOrganizo, eventosQueOrganizo, rondasEnJuego }
 }
 
 /**

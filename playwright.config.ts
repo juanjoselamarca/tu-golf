@@ -89,7 +89,7 @@ export default defineConfig({
         'import-garmin-zip-flow.spec.ts',
         'torneo-score-sin-empezar.spec.ts',
         'organizador-scoring-estado.spec.ts',
-        'dashboard-rondas-recientes.spec.ts',
+        'mi-golf-pestanas.spec.ts',
         'torneo-live-api.spec.ts',
         'ronda-libre-equipos-leaderboard.spec.ts',
         'scorer-match-play.spec.ts',

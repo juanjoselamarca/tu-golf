@@ -3,7 +3,7 @@
  *
  * Verifica que el dashboard del usuario autenticado muestra datos reales:
  * 1. Pestañas Resumen · Rondas · Torneos visibles y conmutables (?tab= en la URL)
- * 2. Saludo con nombre del usuario ("Hola, <nombre>") en Torneos
+ * 2. Torneos: acciones Unirme / Organizar y datos reales
  * 3. Resumen: el hero «Tus índices» con número o el estado sin índice
  * 4. Resumen: la categoría con su nombre (o, sin índice, el estado sin índice)
  * 5. Secciones clave: rondas, torneos
@@ -131,13 +131,13 @@ test.describe('Dashboard — /dashboard', () => {
     expect(serverErrors, '5xx en /dashboard').toEqual([])
   })
 
-  test('muestra saludo "Hola, <nombre>" y datos del dashboard', async ({ page }) => {
-    // El saludo vive en la pestaña Torneos (la que era Competencia).
+  test('Torneos: acciones Unirme y Organizar, y datos del dashboard', async ({ page }) => {
     const loaded = await gotoDashboardReady(page, '/dashboard?tab=torneos')
     test.fixme(!loaded, 'Vercel Security Checkpoint bloqueó el headless browser')
 
-    // Esperar saludo
-    await expect(page.getByText(/Hola,/)).toBeVisible({ timeout: 20_000 })
+    const torneos = page.locator('#mg-panel-torneos')
+    await expect(torneos.getByRole('link', { name: 'Unirme' })).toHaveAttribute('href', '/torneo/unirme', { timeout: 20_000 })
+    await expect(torneos.getByRole('link', { name: 'Organizar' })).toHaveAttribute('href', '/organizador/nuevo')
 
     // Debe mostrar contenido real: rondas, torneos, o CTA
     const bodyText = await page.locator('body').innerText()
@@ -162,13 +162,14 @@ test.describe('Dashboard — /dashboard', () => {
     // dispatchEvent: un skeleton puede interceptar el click normal mientras carga.
     await tab('Rondas').dispatchEvent('click')
     await expect(tab('Rondas')).toHaveAttribute('aria-selected', 'true')
-    await expect(panel('rondas').getByRole('heading', { name: 'Tus rondas' })).toBeVisible({ timeout: 10_000 })
+    // Con rondas, el total; sin rondas, la invitación a anotar la primera.
+    await expect(panel('rondas').getByTestId('mg-rondas-total').or(panel('rondas').getByText('Aún no tienes rondas.'))).toBeVisible({ timeout: 10_000 })
     expect(page.url()).toContain('tab=rondas')
 
     await tab('Torneos').dispatchEvent('click')
     await expect(tab('Torneos')).toHaveAttribute('aria-selected', 'true')
     expect(page.url()).toContain('tab=torneos')
-    await expect(panel('torneos')).toContainText(/Hola,|torneo|Organizar|EN VIVO/i, { timeout: 10_000 })
+    await expect(panel('torneos').getByRole('link', { name: 'Organizar' })).toBeVisible({ timeout: 10_000 })
 
     // «Mi Golf» en la barra (href /dashboard, Navbar) vuelve al Resumen: Next tiene que haber visto el
     // ?tab=torneos (replaceState con estado null); si no, cree que ya está en /dashboard y la pestaña queda pegada.

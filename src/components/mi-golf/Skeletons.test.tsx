@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest'
 import { render } from '@testing-library/react'
 import { Bar } from './Shimmer'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
-import { CompetenciaSkeleton } from './CompetenciaSkeleton'
+import { RondasSkeleton } from './rondas/RondasSkeleton'
+import { TorneosSkeleton } from './torneos/TorneosSkeleton'
 import { ResumenSkeleton } from './resumen/ResumenSkeleton'
 
 // Regresión del 09-nov-2026: los skeletons del dashboard (Mi Golf) tenían grises
@@ -30,21 +31,13 @@ describe('skeletons de Mi Golf · colores theme-aware', () => {
   })
 
   it.each([
-    ['CompetenciaSkeleton', CompetenciaSkeleton],
     ['ResumenSkeleton', ResumenSkeleton],
+    ['RondasSkeleton', RondasSkeleton],
+    ['TorneosSkeleton', TorneosSkeleton],
   ])('%s no trae ningún color escrito a mano (hex o rgb) en sus estilos en línea', (_nombre, Skeleton) => {
     const { container } = render(<Skeleton />)
     const conHex = estilosInline(container as HTMLElement).filter((s) => COLOR_LITERAL.test(s))
     expect(conHex).toEqual([])
-  })
-
-  it.each([
-    ['CompetenciaSkeleton', CompetenciaSkeleton],
-  ])('%s dibuja sus bordes con var(--border)', (_nombre, Skeleton) => {
-    const { container } = render(<Skeleton />)
-    const bordes = estilosInline(container as HTMLElement).filter((s) => /border/.test(s) && /solid/.test(s))
-    expect(bordes.length).toBeGreaterThan(0)
-    for (const b of bordes) expect(b).toContain('var(--border)')
   })
 })
 
@@ -54,8 +47,9 @@ describe('skeletons de Mi Golf · colores theme-aware', () => {
 describe('skeletons · sin shimmer (DESIGN.md §13)', () => {
   it.each([
     ['Bar', () => <Bar width="50%" height={14} />],
-    ['CompetenciaSkeleton', () => <CompetenciaSkeleton />],
     ['ResumenSkeleton', () => <ResumenSkeleton />],
+    ['RondasSkeleton', () => <RondasSkeleton />],
+    ['TorneosSkeleton', () => <TorneosSkeleton />],
     ['LoadingSkeleton', () => <LoadingSkeleton lines={3} />],
   ])('%s no anima ni pinta degradados', (_nombre, Comp) => {
     const { container } = render(<Comp />)

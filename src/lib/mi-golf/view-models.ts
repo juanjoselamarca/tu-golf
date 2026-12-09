@@ -27,6 +27,9 @@ import { historialStatsDeRondas } from '@/golf/stats/historial'
 import { clubOficial, monogramaDelClub, type ClubOficial } from '@/golf/courses/club-oficial'
 import { elegirEnJuego, type CandidatoEnJuego } from '@/golf/ronda-libre/en-juego'
 import { etiquetaDeDias } from '@/golf/torneo/etiqueta-de-dias'
+import { agruparEnEventos, type EventoDeLaLista } from '@/golf/torneo/eventos-en-lista'
+import { nombreEnElEvento } from '@/golf/torneo/dos-formatos'
+
 import type { EstadoDelTorneo } from '@/golf/tournament-live-status'
 import { badgeDelTorneo, inscritoAprobado } from '@/golf/tournament-status'
 
@@ -426,22 +429,58 @@ function proximoTorneoVM(datos: DatosMiGolf, ahora: Date): ProximoTorneoVM {
   }
 }
 
+/**
+ * Un evento de dos formatos que organiza (LB Open): una fila con sus torneos, a la portada (ahí están los paneles y el
+ * link que se comparte). `etiqueta`: la del torneo en curso si alguno lo está; si no, la del primero (fecha vencida,
+ * inscripciones abiertas…).
+ */
+export interface EventoQueOrganizoVM {
+  id: string
+  slug: string
+  nombre: string
+  /** Nombre de cada torneo dentro del evento (`nombreEnElEvento`), en el orden de la portada. */
+  formatos: string[]
+  etiqueta: string
+}
+
+export type FilaOrganizasVM =
+  | { tipo: 'torneo'; torneo: TorneoQueOrganizoVM }
+  | { tipo: 'evento'; evento: EventoQueOrganizoVM }
+
 export interface TorneosVM {
   juegas: BloqueVM<{ torneos: TorneoQueJuegoVM[] }>
-  organizas: BloqueVM<{ torneos: TorneoQueOrganizoVM[] }>
+  /** Los torneos que organiza; los dos de un mismo evento de dos formatos, juntos en una fila (`agruparEnEventos`). */
+  organizas: BloqueVM<{ filas: FilaOrganizasVM[] }>
   /** Todos los terminados (jugados u organizados, sin repetir); error si falta cualquiera de las dos listas. */
   terminados: BloqueVM<{ torneos: TorneoVM[] }>
+}
+
+function filasOrganizasVM(organizo: Tournament[], eventos: readonly EventoDeLaLista[], ahora: Date): FilaOrganizasVM[] {
+  const torneos: TorneoQueOrganizoVM[] = enrichOrganizing(organizo, ahora.getTime())
+    .map((t) => ({ ...torneoVM(t, t.estado), inscritos: t.inscritos, etiqueta: t.etiqueta }))
+  return agruparEnEventos(torneos, eventos).map((i): FilaOrganizasVM => {
+    if (i.tipo === 'torneo') return i
+    const enCurso = i.torneos.find((t) => t.estadoDelTorneo === 'en_curso')
+    return {
+      tipo: 'evento',
+      evento: {
+        id: i.evento.id, slug: i.evento.slug, nombre: i.evento.nombre,
+        formatos: i.torneos.map((t) => nombreEnElEvento(t.nombre, i.evento.nombre)),
+        etiqueta: (enCurso ?? i.torneos[0]).etiqueta,
+      },
+    }
+  })
 }
 
 export function armarTorneosVM(datos: DatosMiGolf, ahora: Date): TorneosVM {
   const juego = datos.torneosQueJuego
   const organizo = datos.torneosQueOrganizo
   const now = ahora.getTime()
+  // Sin la lista de eventos (nunca debería faltar: su lectura no falla), los torneos se listan sueltos.
+  const eventos = datos.eventosQueOrganizo.ok ? datos.eventosQueOrganizo.data : []
   return {
     juegas: juego.ok ? { estado: 'ok', torneos: torneosQueJuegoVM(juego.data, ahora) } : ERROR,
-    organizas: organizo.ok
-      ? { estado: 'ok', torneos: enrichOrganizing(organizo.data, now).map((t) => ({ ...torneoVM(t, t.estado), inscritos: t.inscritos, etiqueta: t.etiqueta })) }
-      : ERROR,
+    organizas: organizo.ok ? { estado: 'ok', filas: filasOrganizasVM(organizo.data, eventos, ahora) } : ERROR,
     terminados: juego.ok && organizo.ok
       ? { estado: 'ok', torneos: buildFinalizados(aprobados(juego.data), organizo.data, now, null).map((t) => torneoVM(t, 'finalizado')) }
       : ERROR,

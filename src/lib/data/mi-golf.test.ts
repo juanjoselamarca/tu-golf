@@ -109,6 +109,8 @@ describe('cargarMiGolfCon', () => {
     // El torneo que RLS no deja ver (embebido null) no entra.
     expect(d.torneosQueJuego.ok && d.torneosQueJuego.data.map((t) => t.id)).toEqual(['T1'])
     expect(d.torneosQueOrganizo.ok && d.torneosQueOrganizo.data.map((t) => t.id)).toEqual(['T2'])
+    expect(d.eventosQueOrganizo).toEqual({ ok: true, data: [] })
+
     // rl1: ronda libre común donde juego (anota su fila desde /score); rl2: la tarjeta que anoto, de un torneo;
     // rl3: la tarjeta del grupo de un torneo donde juego sin anotarla.
     expect(d.rondasEnJuego.ok && d.rondasEnJuego.data.map((r) => [r.id, r.anoto, r.anotaSuFila, r.torneo?.slug ?? null, r.clubIdFedegolf])).toEqual([

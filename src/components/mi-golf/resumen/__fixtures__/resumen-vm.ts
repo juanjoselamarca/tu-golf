@@ -59,7 +59,7 @@ export const conDatos: ResumenVM = {
   fedegolf: panelFedegolf(vinculado),
   proximoTorneo: {
     estado: 'ok', id: 't-1', slug: 'prueba-ryder', nombre: 'PRUEBA Ryder', club: LEONES, fechaInicio: '2026-12-10',
-    estadoDelTorneo: 'por_jugar', miInscripcion: 'approved', etiquetaDias: 'Mañana',
+    estadoDelTorneo: 'por_jugar', miInscripcion: 'approved', etiquetaDias: 'Mañana', etiqueta: 'Inscripciones abiertas',
   },
 }
 

@@ -1,0 +1,76 @@
+'use client'
+
+// La lista de rondas de la pestaña Rondas, por mes, con los filtros Todas · 18 hoyos · 9 hoyos (cada uno de 44 px:
+// se usa con una mano entre hoyos). Las tres listas ya vienen armadas del servidor (`armarRondasVM`); aquí solo se
+// elige cuál se ve. Cada fila lleva a la tarjeta de esa ronda.
+import { useState } from 'react'
+import Link from 'next/link'
+import { FILTROS_DE_RONDAS, type FiltroDeRondas, type RondasVM } from '@/lib/mi-golf/view-models'
+import { detalleDeFilaDeRonda, NOMBRE_DEL_FILTRO, textoSinRondasDelFiltro } from '@/lib/mi-golf/rondas-torneos-presentacion'
+import { rutaDeRondaDelHistorial } from '@/lib/rutas'
+import { Monograma, SECUNDARIO } from '../resumen/piezas'
+
+type PorFiltro = Extract<RondasVM['lista'], { estado: 'ok' }>['porFiltro']
+
+function Filtros({ activo, cambiar }: { activo: FiltroDeRondas; cambiar: (f: FiltroDeRondas) => void }) {
+  return (
+    <div role="group" aria-label="Filtrar rondas" style={{ display: 'flex', gap: 20, marginTop: 24, borderBottom: '1px solid var(--surface-border-strong)' }}>
+      {FILTROS_DE_RONDAS.map((f) => {
+        const on = f === activo
+        return (
+          <button
+            key={f}
+            type="button"
+            aria-pressed={on}
+            onClick={() => cambiar(f)}
+            style={{
+              minHeight: 44, padding: 0, marginBottom: -1, background: 'none', border: 'none', cursor: 'pointer',
+              borderBottom: `2px solid ${on ? 'var(--text)' : 'transparent'}`, fontFamily: 'inherit', fontSize: 14,
+              fontWeight: on ? 600 : 500, color: on ? 'var(--text)' : 'var(--text-2)',
+            }}
+          >
+            {NOMBRE_DEL_FILTRO[f]}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+export function ListaDeRondas({ porFiltro }: { porFiltro: PorFiltro }) {
+  const [filtro, setFiltro] = useState<FiltroDeRondas>('todas')
+  const meses = porFiltro[filtro]
+  return (
+    <>
+      <Filtros activo={filtro} cambiar={setFiltro} />
+      {meses.length === 0 && filtro !== 'todas' && (
+        <p style={{ ...SECUNDARIO, margin: '24px 0 0' }}>{textoSinRondasDelFiltro(filtro)}</p>
+      )}
+      {meses.map((m) => (
+        <section key={m.mes} aria-labelledby={`mg-mes-${m.mes}`}>
+          <h3 id={`mg-mes-${m.mes}`} style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-2)', margin: '24px 0 0' }}>{m.rotulo}</h3>
+          <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+            {m.rondas.map((r) => (
+              <li key={r.id} style={{ borderBottom: '1px solid var(--surface-border)' }}>
+                <Link
+                  href={rutaDeRondaDelHistorial(r.id)}
+                  data-testid="mg-ronda-fila"
+                  style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 64, padding: '12px 0', textDecoration: 'none' }}
+                >
+                  <Monograma texto={r.club.monograma} />
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <b style={{ display: 'block', fontSize: 16, fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }}>{r.club.nombre}</b>
+                    <span style={SECUNDARIO}>{detalleDeFilaDeRonda(r)}</span>
+                  </span>
+                  <span className="num" style={{ minWidth: 44, textAlign: 'right', fontSize: 24, fontWeight: 600, lineHeight: 1, color: 'var(--text)' }}>
+                    {r.gross}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </>
+  )
+}

@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest'
 import type { Bloque, DatosMiGolf, RondaMiGolf, RondaEnJuegoFila, TorneoQueJuego } from '@/lib/data/mi-golf'
 import type { RondaParaSerie } from '@/golf/stats/serie-diferenciales'
 import type { FedegolfStatus } from '@/lib/data/perfil'
-import { armarResumenVM, armarRondasVM, armarTorneosVM, ROTULO_CATEGORIA_FEDEGOLF, ROTULO_CATEGORIA_GOLFERS } from './view-models'
+import { armarResumenVM, armarRondasVM, armarTorneosVM, rotuloDelMes, ROTULO_CATEGORIA_FEDEGOLF, ROTULO_CATEGORIA_GOLFERS } from './view-models'
+
 import { rutaDeEnJuego, textosDeEnJuego } from './resumen-presentacion'
 
 // Mediodía en Chile del miércoles 9-dic-2026.
@@ -42,6 +43,8 @@ function datos(over: Partial<DatosMiGolf> = {}): DatosMiGolf {
     tarjetasFedegolf: ok([{ id: 't1', course_name: 'C.G. Los Leones', course_id: null, played_at: '2026-11-15', total_gross: 98, diferencial: 20.5, holes_played: 18, tee_color: null, clubIdFedegolf: null }]),
     torneosQueJuego: ok([]),
     torneosQueOrganizo: ok([]),
+    eventosQueOrganizo: ok([]),
+
     rondasEnJuego: ok([]),
     ...over,
   }
@@ -456,6 +459,22 @@ describe('Rondas', () => {
     expect(vm.lista.estado === 'ok' && vm.lista.porFiltro.todas[0].rondas[0].vsPar).toBeNull()
   })
 
+  it('el total es exactamente las filas de «Todas», también con rondas sin hoyos conocidos (bucket null)', () => {
+    const rara = ronda({ id: 'x', bucket: null })
+    const vm = armarRondasVM(datos({ rondas: ok({ normalizadas: [ronda(), rara], paraIndice: [] }) }), AHORA)
+    if (vm.lista.estado !== 'ok') throw new Error('esperaba ok')
+    const filas = (f: 'todas' | '18' | '9') => vm.lista.estado === 'ok' ? vm.lista.porFiltro[f].reduce((n, m) => n + m.rondas.length, 0) : -1
+    expect(filas('todas')).toBe(vm.lista.total)
+    expect(filas('18') + filas('9')).toBe(1)
+  })
+
+  it('cabecera del mes: sin año el año en curso (en Chile), con año los anteriores', () => {
+    expect(rotuloDelMes('2026-12', AHORA)).toBe('Diciembre')
+    expect(rotuloDelMes('2025-12', AHORA)).toBe('Diciembre 2025')
+    // 31-dic 23:30 en Chile ya es 1-ene en UTC: manda Chile.
+    expect(rotuloDelMes('2026-12', new Date('2027-01-01T02:30:00Z'))).toBe('Diciembre')
+  })
+
   it('sin rondas: total 0 y listas vacías; caídas: error', () => {
     const vacio = armarRondasVM(datos({ rondas: ok({ normalizadas: [], paraIndice: [] }) }), AHORA)
     expect(vacio.lista).toMatchObject({ estado: 'ok', total: 0, record18: null, record9: null, porFiltro: { todas: [], 18: [], 9: [] } })
@@ -471,14 +490,43 @@ describe('Torneos', () => {
       torneosQueOrganizo: ok([torneo({ id: 'O1', players: [{ status: 'approved' }, { status: 'approved' }, { status: 'pending' }] }), fin]),
     }), AHORA)
     expect(vm.juegas.estado === 'ok' && vm.juegas.torneos.map((t) => [t.id, t.etiquetaDias])).toEqual([['T1', 'Mañana'], ['T2', 'En 5 días']])
-    expect(vm.organizas).toMatchObject({ estado: 'ok', torneos: [{ id: 'O1', inscritos: 2 }] })
+    expect(vm.organizas).toMatchObject({ estado: 'ok', filas: [{ tipo: 'torneo', torneo: { id: 'O1', inscritos: 2, etiqueta: 'Inscripciones abiertas' } }] })
     expect(vm.terminados).toMatchObject({ estado: 'ok', torneos: [{ id: 'F1', estadoDelTorneo: 'finalizado' }] })
   })
 
   it('sin terminados: lista vacía (no error)', () => {
     expect(armarTorneosVM(datos(), AHORA)).toEqual({
-      juegas: { estado: 'ok', torneos: [] }, organizas: { estado: 'ok', torneos: [] }, terminados: { estado: 'ok', torneos: [] },
+      juegas: { estado: 'ok', torneos: [] }, organizas: { estado: 'ok', filas: [] }, terminados: { estado: 'ok', torneos: [] },
     })
+  })
+
+  it('Juegas trae la etiqueta del jugador (badgeDelTorneo, la de la ficha): «En vivo» si se juega', () => {
+    const vm = armarTorneosVM(datos({
+      torneosQueJuego: ok([torneo({ id: 'A' }), torneo({ id: 'B', status: 'in_progress', date_start: '2026-12-09' })]),
+    }), AHORA)
+    expect(vm.juegas.estado === 'ok' && vm.juegas.torneos.map((t) => [t.id, t.etiqueta])).toEqual([['B', 'En vivo'], ['A', 'Inscripciones abiertas']])
+
+  })
+
+  it('Organizas: los dos torneos de un evento de dos formatos van en UNA fila, a la portada', () => {
+    const vm = armarTorneosVM(datos({
+      torneosQueOrganizo: ok([
+        torneo({ id: 'R', name: 'LB Open 2026 — Ryder' }), torneo({ id: 'S', name: 'Suelto' }), torneo({ id: 'P', name: 'LB Open 2026 — Padre-Hijo' }),
+      ]),
+      eventosQueOrganizo: ok([{ id: 'E', slug: 'lb-open', nombre: 'LB Open 2026', torneo_primero: 'R', torneo_segundo: 'P' }]),
+    }), AHORA)
+    expect(vm.organizas).toEqual({
+      estado: 'ok',
+      filas: [
+        { tipo: 'evento', evento: { id: 'E', slug: 'lb-open', nombre: 'LB Open 2026', formatos: ['Ryder', 'Padre-Hijo'], etiqueta: 'Inscripciones abiertas' } },
+        expect.objectContaining({ tipo: 'torneo', torneo: expect.objectContaining({ id: 'S' }) }),
+      ],
+    })
+  })
+
+  it('Organizas: sin la lista de eventos, los torneos se listan sueltos (no error)', () => {
+    const vm = armarTorneosVM(datos({ torneosQueOrganizo: ok([torneo({ id: 'R' })]), eventosQueOrganizo: KO }), AHORA)
+    expect(vm.organizas).toMatchObject({ estado: 'ok', filas: [{ tipo: 'torneo', torneo: { id: 'R' } }] })
   })
 
   it('un torneo sin fecha no dice «Hoy»', () => {
