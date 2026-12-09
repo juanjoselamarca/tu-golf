@@ -59,6 +59,15 @@ export function esParDeHoyo(p: unknown): p is number {
   return typeof p === 'number' && Number.isInteger(p) && p >= PAR_MINIMO && p <= PAR_MAXIMO
 }
 
+/**
+ * ¿Las filas del catálogo traen cada número de hoyo una sola vez? Un catálogo con números
+ * repetidos (recorridos sin etiquetar, damas/varones mezclados) no dice cuál es el par de
+ * ese hoyo: no se lee ni se adivina.
+ */
+export function tieneNumerosDeHoyoUnicos(filas: ReadonlyArray<{ numero: number }>): boolean {
+  return new Set(filas.map(f => f.numero)).size === filas.length
+}
+
 /** Número de hoyo de una clave de `par_per_hole` ("1".."N"): entero ≥ 1, o null si la clave no es un hoyo. */
 export function numeroDeHoyoDeLaClave(clave: string): number | null {
   const n = Number(clave)

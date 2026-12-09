@@ -179,7 +179,8 @@ describe('#1059 import', () => {
     const src = fs.readFileSync(path.resolve(process.cwd(), 'src/app/api/import/garmin-zip/route.ts'), 'utf-8')
     expect(src).not.toMatch(/parPerHole\[[^\]]+\]\s*=\s*(4|holePars)/)
     expect(src).not.toMatch(/parSource = 'calculated'/)
-    expect(src).toMatch(/par_per_hole: Object\.keys\(parPerHole\)\.length > 0 \? parPerHole : undefined/)
+    expect(src).toMatch(/parDeGarminDesdeCatalogo\(/)
+    expect(src).not.toMatch(/database_fallback/)
   })
 
   it('al guardar, la tarjeta manda y el catálogo rellena sólo las posiciones sin par', () => {
