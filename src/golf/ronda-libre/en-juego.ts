@@ -10,7 +10,8 @@
  *     calendario de Chile es una ronda abandonada, no "en juego";
  *   - primero la fecha más reciente: la tarjeta de ayer que nadie cerró nunca le gana a lo de
  *     hoy (revisión del PR #1066). Un torneo en curso se juega hoy (fecha = hoy en Chile); una
- *     ronda sin fecha cuenta por su estado, como de hoy;
+ *     ronda sin fecha cuenta por su estado, como de hoy; una fecha FUTURA cuenta como hoy (la
+ *     ronda de mañana no le gana a la que se anota hoy) y, empatadas, la de hoy va primero;
  *   - el mismo día: la ronda que el usuario ANOTA > otra ronda en curso donde juega > torneo
  *     en curso (`estadoDelTorneo`); después el id (estable).
  */
@@ -60,5 +61,17 @@ export function elegirEnJuego(candidatos: readonly CandidatoEnJuego[], ahora: Da
   if (vivos.length === 0) return null
   const hoy = fechaHoyChile(ahora)
   const fecha = (c: CandidatoEnJuego) => (c.tipo === 'ronda' && c.fecha ? c.fecha.slice(0, 10) : hoy)
-  return [...vivos].sort((a, b) => fecha(b).localeCompare(fecha(a)) || rango(a) - rango(b) || a.id.localeCompare(b.id))[0]
+  // Una fecha futura (la API acepta crear rondas con fecha de mañana) cuenta como hoy: si no,
+  // la ronda de mañana le ganaría a la tarjeta que el usuario está anotando ahora.
+  const efectiva = (c: CandidatoEnJuego) => {
+    const f = fecha(c)
+    return f > hoy ? hoy : f
+  }
+  return [...vivos].sort(
+    (a, b) =>
+      efectiva(b).localeCompare(efectiva(a)) ||
+      rango(a) - rango(b) ||
+      fecha(a).localeCompare(fecha(b)) || // empate: la de hoy antes que la futura
+      a.id.localeCompare(b.id),
+  )[0]
 }

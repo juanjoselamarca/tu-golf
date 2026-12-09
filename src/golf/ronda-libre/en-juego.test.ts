@@ -56,4 +56,14 @@ describe('elegirEnJuego', () => {
     expect(elegirEnJuego([ronda('a', { fecha: '2026-12-08' }), ronda('b', { fecha: '2026-12-09' })], AHORA)?.id).toBe('b')
     expect(elegirEnJuego([ronda('s', { fecha: null })], AHORA)?.id).toBe('s')
   })
+
+  it('una fecha futura cuenta como hoy: la ronda de mañana no le gana a la que anoto hoy', () => {
+    const c = [ronda('manana', { fecha: '2026-12-10' }), ronda('hoy', { anoto: true })]
+    expect(elegirEnJuego(c, AHORA)?.id).toBe('hoy')
+    // Mismo rango: empatan como hoy y va primero la de hoy (aunque su id ordene después).
+    const mismoRango = [ronda('a-manana', { fecha: '2026-12-10', anoto: true }), ronda('z-hoy', { anoto: true })]
+    expect(elegirEnJuego(mismoRango, AHORA)?.id).toBe('z-hoy')
+    // Frente a la de ayer, la de mañana cuenta como de hoy: la fecha efectiva manda antes que el rango.
+    expect(elegirEnJuego([ronda('ayer', { fecha: '2026-12-08', anoto: true }), ronda('manana', { fecha: '2026-12-10' })], AHORA)?.id).toBe('manana')
+  })
 })
