@@ -98,10 +98,10 @@ function estiloDeLaCapa(arriba: boolean): Record<string, string | number> {
     position:      'fixed',
     ...(arriba
       ? { top: 'calc(env(safe-area-inset-top, 0px) + 8px)' }
-      // Despega de la barra de navegación inferior (mobile): barra 52px + el botón central "+" elevado que
-      // sobresale ~24px + safe-area. Antes a 24px el toast quedaba tapado por la nav y el FAB central.
+      // Despega de la barra de navegación inferior (mobile): su alto (--bottom-nav-height, safe-area incluido) + 32 px
+      // por el botón central JUGAR que sobresale. Sin barra (evento, en vivo, organizador), 32 px sobre el safe-area.
       // Con una barra fija más alta en la página (`VAR_AVISOS_SOBRE_BARRA`), por encima de ella.
-      : { bottom: `max(calc(88px + env(safe-area-inset-bottom, 0px)), var(${VAR_AVISOS_SOBRE_BARRA}, 0px))` }),
+      : { bottom: `max(calc(32px + max(var(--bottom-nav-height), env(safe-area-inset-bottom, 0px))), var(${VAR_AVISOS_SOBRE_BARRA}, 0px))` }),
     left:          '50%',
     transform:     'translateX(-50%)',
     width:         '100%',

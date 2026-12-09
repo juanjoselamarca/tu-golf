@@ -58,6 +58,17 @@ describe('PWAInstallBanner — no tapa el scorer', () => {
     expect(screen.getByText('Golfers+ funciona mejor como app')).toBeTruthy()
   })
 
+  it('el banner ocupa el ancho (12 px por lado), va sobre la barra inferior y se apila en 200', () => {
+    ruta.value = '/dashboard'
+    const { container } = render(<PWAInstallBanner />)
+    act(() => { vi.advanceTimersByTime(3500) })
+    const banner = container.querySelector<HTMLElement>('[data-bottom-anchor="pwa-install"]')!
+    expect(banner.style.left).toBe('12px')
+    expect(banner.style.right).toBe('12px')
+    expect(banner.style.zIndex).toBe('200')
+    expect(banner.style.bottom).toContain('--bottom-nav-height')
+  })
+
   it('un pedido explícito se muestra aunque sea en el scorer', () => {
     ruta.value = '/ronda-libre/ABC123/score'
     render(<PWAInstallBanner />)

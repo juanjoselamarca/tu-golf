@@ -791,13 +791,14 @@ main {
 
 /* Barra fija de acciones del organizador (/organizador/[slug]/jugadores): en móvil sube sobre el
    bottom nav; con bottom: 0 el nav tapaba el CTA "Iniciar torneo" (03-nov-2026). La holgura de la
-   página crece lo mismo. Misma altura que .has-bottom-nav. */
+   página crece lo mismo. Con --bottom-nav-height (0 si el nav no está: desde el 09-dic el Navbar lo esconde en
+   /organizador/*), para que la barra no quede flotando sobre un hueco. */
 @media (max-width: 767px) {
   .organizador-barra-acciones {
-    bottom: calc(56px + env(safe-area-inset-bottom, 0px)) !important;
+    bottom: var(--bottom-nav-height) !important;
   }
   .organizador-jugadores-panel {
-    padding-bottom: calc(var(--alto-barra, 0px) + 24px + 56px + env(safe-area-inset-bottom, 0px)) !important;
+    padding-bottom: calc(var(--alto-barra, 0px) + 24px + var(--bottom-nav-height)) !important;
   }
 }
 

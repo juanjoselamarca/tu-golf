@@ -124,7 +124,7 @@ export function TournamentActionsBar({
       const caja = el.getBoundingClientRect()
       onAltura?.(caja.height)
       // La distancia desde el borde inferior de la pantalla hasta el TOPE de la barra, no su alto: en el teléfono la
-      // barra va sobre el nav (`.organizador-barra-acciones`, bottom 56 px + safe-area) y con el alto solo el aviso
+      // barra va sobre el nav si lo hay (`.organizador-barra-acciones`, bottom --bottom-nav-height) y con el alto solo el aviso
       // caía encima de «Revisar e iniciar» (revisión Fable, 07-dic). Escondida (alto 0): sin variable, manda el 88.
       const sobre = caja.height > 0 ? Math.round(window.innerHeight - caja.top) + 12 : 0
       raiz.style.setProperty(VAR_AVISOS_SOBRE_BARRA, `${sobre}px`)
@@ -158,7 +158,7 @@ export function TournamentActionsBar({
   const preInicio = tournamentStatus === 'draft' || tournamentStatus === 'open'
 
   return (
-    <div ref={barraRef} className="organizador-barra-acciones" style={{ position: 'fixed', bottom: 0, left: 0, right: 0, background: 'var(--bg)', borderTop: '1px solid var(--border-md)', padding: preInicio ? '10px 16px' : '16px 24px', paddingBottom: `calc(${preInicio ? 22 : 16}px + env(safe-area-inset-bottom, 0px))` /* ≥20: el botón JUGAR del nav sobresale ~15 px hacia arriba */, display: tecladoAbierto ? 'none' : 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: preInicio ? '8px' : '12px', zIndex: 50 }}>
+    <div ref={barraRef} className="organizador-barra-acciones" style={{ position: 'fixed', bottom: 0, left: 0, right: 0, background: 'var(--bg)', borderTop: '1px solid var(--border-md)', padding: preInicio ? '10px 16px' : '16px 24px', paddingBottom: 'calc(16px + env(safe-area-inset-bottom, 0px))', display: tecladoAbierto ? 'none' : 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: preInicio ? '8px' : '12px', zIndex: 50 }}>
       {preInicio && (
         <div style={{ display: 'flex', gap: '10px', width: '100%', maxWidth: '640px' }}>
           {tournamentStatus === 'draft' ? (
