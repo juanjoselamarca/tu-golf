@@ -10,7 +10,7 @@ import type { Player } from '@/lib/golf-data'
 const jugador = (id: string, name: string, holes: number): Player => ({
   pos: 1, id, name, country: 'CL', cat: 'General', hcp: 9, hcpDisplay: 18,
   today: 0, total: 0, holes, grossTotal: holes * 5, netTotal: holes * 5 - 9, stablefordTotal: 0,
-  status: holes === 9 ? 'F' : 'A', scores: Array.from({ length: holes }, () => 5), claveEmpate: '0#0', latestRound: 1,
+  status: holes === 9 ? 'F' : 'live', scores: Array.from({ length: holes }, () => 5), claveEmpate: '0#0', latestRound: 1,
 })
 
 describe('TournamentTabs — piso de 13 px (DESIGN.md §4)', () => {
