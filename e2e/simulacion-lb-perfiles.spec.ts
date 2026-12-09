@@ -79,7 +79,8 @@ test('LB Open: creación oficial (Evento de dos formatos) como no experto', asyn
         }
         const fr = main.getByRole('textbox', { name: 'Fecha', exact: true })
         if (await fr.count() && !(await fr.inputValue().catch(() => ''))) await fr.fill('2026-12-10')
-        const yaCancha = /Los Leones/.test(await main.innerText())
+        // «Los Leones» aparece también en «Canchas populares»: la cancha está puesta solo si ya no se ofrece el buscador.
+        const yaCancha = !(await main.getByRole('textbox', { name: 'Buscar cancha' }).isVisible().catch(() => false))
         if (!yaCancha || !(await main.getByRole('combobox', { name: 'Hoyos' }).count())) {
           await main.getByRole('textbox', { name: 'Buscar cancha' }).fill('Leones')
           await main.getByText(/Los Leones/).first().waitFor({ timeout: 10_000 })
@@ -113,7 +114,7 @@ test('LB Open: creación oficial (Evento de dos formatos) como no experto', asyn
     const { data: ts } = await adminDePruebas().from('tournaments').select('slug, name').like('name', 'SIM LB PRUEBA%').order('created_at', { ascending: false }).limit(2)
     for (const t of ts ?? []) {
       await paso(b, p, rol, `c31-abrir-${t.slug.slice(0, 20)}`, async () => {
-        await p.goto(`/organizador/${t.slug}`)
+        await p.goto(`/organizador/${t.slug}/jugadores`)
         await foto(p, `c31-panel-${t.name.includes('Ryder') ? 'ryder' : 'ph'}`)
         const abrir = p.getByRole('button', { name: 'Abrir inscripciones' })
         if (await abrir.count()) { await abrir.click(); await p.waitForTimeout(2000) }
@@ -125,7 +126,7 @@ test('LB Open: creación oficial (Evento de dos formatos) como no experto', asyn
     // Etapa 1 de la guía: el organizador agrega jugadores desde el panel (uno con cuenta, uno a mano).
     const ryder = (ts ?? []).find((t) => t.name.includes('Ryder'))
     if (ryder) {
-      await p.goto(`/organizador/${ryder.slug}`)
+      await p.goto(`/organizador/${ryder.slug}/jugadores`)
       await paso(b, p, rol, 'c40-agregar-con-cuenta', async () => {
         await p.getByRole('button', { name: 'Agregar jugador' }).first().click()
         await p.waitForTimeout(800)
@@ -139,7 +140,7 @@ test('LB Open: creación oficial (Evento de dos formatos) como no experto', asyn
         await foto(p, 'c42-con-cuenta-elegido')
         b.log(`alta con cuenta: ¿pide tee? ${await p.getByRole('radiogroup', { name: 'Tee de salida' }).count() > 0} · ¿pide lado? ${/Junior|Senior/.test(await textoDe(p))}`)
       })
-      await p.goto(`/organizador/${ryder.slug}`)
+      await p.goto(`/organizador/${ryder.slug}/jugadores`)
       await paso(b, p, rol, 'c45-agregar-a-mano', async () => {
         await p.getByRole('button', { name: 'Agregar jugador' }).first().click()
         await p.getByRole('button', { name: 'A mano', exact: true }).click()
@@ -168,7 +169,7 @@ async function eventoArmado(admin: SupabaseClient): Promise<Evento> {
   const ph = await uno('SIM LB Padre-Hijo')
   const { data: evt } = await admin.from('torneos_dos_formatos').select('slug').or(`torneo_primero.eq.${ry.id},torneo_segundo.eq.${ry.id}`).single()
   const base = process.env.PLAYWRIGHT_BASE_URL
-  return { ryder: `${base}/organizador/${ry.slug}`, ph: `${base}/organizador/${ph.slug}`, portada: `${base}/evento/${evt!.slug}`, slugRyder: ry.slug, slugPh: ph.slug }
+  return { ryder: `${base}/organizador/${ry.slug}/jugadores`, ph: `${base}/organizador/${ph.slug}/jugadores`, portada: `${base}/evento/${evt!.slug}`, slugRyder: ry.slug, slugPh: ph.slug }
 }
 
 async function recorrer(p: Page, b: Bitacora, rol: string, pref: string, pasos: Array<[string, () => Promise<unknown>]>) {
@@ -256,10 +257,10 @@ test('LB Open: perfiles a mitad del evento', async ({ browser }) => {
     ])
     const anotarBenja = await ofrece(vp, b, 'jugador Benja', 'portada')
     if (anotarBenja.length) b.hallazgo({ sev: 'P1', rol: 'jugador que solo mira', que: `La portada le ofrece a un jugador que no anota: ${anotarBenja.join(', ')}`, evidencia: 'pj-02-link-del-evento.png' })
-    for (const [nombre, re] of [['03-en-vivo-ryder', /en vivo/i], ['05-en-vivo-ph', /en vivo/i]] as const) {
+    for (const [nombre, re] of [['03-en-vivo-ryder', /ver en vivo/i], ['05-en-vivo-ph', /ver en vivo/i]] as const) {
       await paso(b, vp, 'jugador Benja', `pj-${nombre}`, async () => {
         await vp.goto(ev.portada + '?portada=1')
-        const links = vp.getByRole('link', { name: re })
+        const links = vp.getByRole('main').getByRole('link', { name: re })
         const n = await links.count()
         await links.nth(nombre.includes('ph') && n > 1 ? 1 : 0).click()
         await vp.waitForLoadState('domcontentloaded'); await vp.waitForTimeout(2500)
@@ -290,7 +291,7 @@ test('LB Open: perfiles a mitad del evento', async ({ browser }) => {
       for (const [nombre, idx] of [['02-en-vivo-ryder', 0], ['04-en-vivo-ph', 1]] as const) {
         await paso(b, ep, 'espectador', `${f}-${nombre}`, async () => {
           await ep.goto(ev.portada)
-          const links = ep.getByRole('link', { name: /en vivo/i })
+          const links = ep.getByRole('main').getByRole('link', { name: /ver en vivo/i })
           await links.nth(Math.min(idx, (await links.count()) - 1)).click()
           await ep.waitForLoadState('domcontentloaded'); await ep.waitForTimeout(2500)
           await foto(ep, `${f}-${nombre}`)
