@@ -285,7 +285,10 @@ describe('/evento/[slug]', () => {
       expect(screen.queryByTestId('portada-anotar')).toBeNull()
       expect(screen.queryByTestId('portada-panel')).toBeNull()
       const entrar = screen.getByTestId('portada-entrar-para-anotar')
-      expect(entrar.textContent).toBe('Soy anotador')
+      expect(entrar.textContent).toBe('¿Anotas? Ingresa')
+      // Link de texto, no un botón de ancho completo (no compite con «Compartir»), con área táctil de 44 px.
+      expect(entrar.className).not.toMatch(/w-full/)
+      expect(entrar.style.minHeight).toBe('44px')
       // Vuelve a la portada sabiendo que vino a anotar: si su cuenta no anota nada, se le dice (no un callejón).
       expect(entrar.getAttribute('href')).toBe('/login?next=%2Fevento%2Flb-open-x%3Fanotar%3D1')
       expect(screen.queryByTestId('portada-no-anotas')).toBeNull()
@@ -330,7 +333,7 @@ describe('/evento/[slug]', () => {
       }
     })
 
-    it('tocó «Soy anotador», entró y su cuenta no anota nada: se le dice, con qué cuenta entró y «Revisar de nuevo»', async () => {
+    it('tocó «¿Anotas? Ingresa», entró y su cuenta no anota nada: se le dice, con qué cuenta entró y «Revisar de nuevo»', async () => {
       enJuego()
       usuario = 'u-mira'
       tarjetasDB = [{ id: 'r1', codigo: 'ABC123', admin_user_id: 'u-anota', torneoSlug: 'lb-ryder', grupo: 'Match 2' }]
@@ -347,7 +350,7 @@ describe('/evento/[slug]', () => {
       expect(screen.queryByTestId('portada-entrar-para-anotar')).toBeNull()
     })
 
-    it('tocó «Soy anotador» mientras se juega el Ryder y el Padre-Hijo aún no se inicia: «todavía», no «no anotas»', async () => {
+    it('tocó «¿Anotas? Ingresa» mientras se juega el Ryder y el Padre-Hijo aún no se inicia: «todavía», no «no anotas»', async () => {
       enJuego()
       torneos = [{ ...PH, status: 'open' }, { ...RYDER, status: 'in_progress' }]
       usuario = 'u-mira'
@@ -364,7 +367,7 @@ describe('/evento/[slug]', () => {
       expect(screen.getByTestId('portada-revisar-de-nuevo').getAttribute('href')).toBe('/evento/lb-open-x?anotar=1')
     })
 
-    it('el organizador que entra por «Soy anotador» y no anota: sin aviso (tiene su panel)', async () => {
+    it('el organizador que entra por «¿Anotas? Ingresa» y no anota: sin aviso (tiene su panel)', async () => {
       enJuego()
       esOrganizador = true
       usuario = 'u1'
@@ -374,7 +377,7 @@ describe('/evento/[slug]', () => {
       expect(screen.queryByTestId('portada-todavia-no-anotas')).toBeNull()
     })
 
-    it('vuelve de «Soy anotador» y sí anota una pantalla: directo a su tarjeta, sin aviso', async () => {
+    it('vuelve de «¿Anotas? Ingresa» y sí anota una pantalla: directo a su tarjeta, sin aviso', async () => {
       enJuego()
       usuario = 'u-anota'
       tarjetasDB = [{ id: 'r1', codigo: 'ABC123', admin_user_id: 'u-anota', torneoSlug: 'lb-ryder', grupo: 'Match 2' }]

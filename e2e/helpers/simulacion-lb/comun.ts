@@ -143,9 +143,9 @@ export async function entrarATarjeta(ctx: BrowserContext, b: Bitacora, ev: Event
   await p.goto(ev.portada)
   const enTarjeta = /\/ronda-libre\//
   if (sinSesion) {
-    // El anotador que llega sin sesión: un botón («Soy anotador») → entra → cae en su tarjeta, sin volver a buscar el link.
+    // El anotador que llega sin sesión: un botón («¿Anotas? Ingresa») → entra → cae en su tarjeta, sin volver a buscar el link.
     if (fotoNombre) await foto(p, `${fotoNombre}-sin-sesion`)
-    await tocar(p.getByRole('link', { name: 'Soy anotador', exact: true }), cont)
+    await tocar(p.getByRole('link', { name: '¿Anotas? Ingresa', exact: true }), cont)
     await p.locator('input[type="email"]').first().fill(sinSesion.email)
     await p.locator('input[placeholder="Tu contraseña"]').first().fill(sinSesion.clave)
     await tocar(p.locator('button[type="submit"]').first(), cont)

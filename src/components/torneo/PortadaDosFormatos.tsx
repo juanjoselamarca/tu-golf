@@ -35,7 +35,7 @@ export interface QuienMira {
   tarjetas: TarjetaQueAnotaEnElEvento[]
   /** No se pudo leer si anota: la portada lo dice en vez de esconder su botón sin aviso. */
   sinLecturaDeTarjetas: boolean
-  /** Viene de «Soy anotador» (`?anotar=1`): si su cuenta no anota nada, la portada se lo dice. */
+  /** Viene de «¿Anotas? Ingresa» (`?anotar=1`): si su cuenta no anota nada, la portada se lo dice. */
   vinoAAnotar?: boolean
   /** El correo de la cuenta con la que entró: «Entraste como …» le deja ver si se equivocó de cuenta. */
   email?: string | null
@@ -43,7 +43,8 @@ export interface QuienMira {
   paneles?: readonly string[]
 }
 
-export const COPY_ENTRAR_PARA_ANOTAR = 'Soy anotador'
+/** Link de texto (no un botón): a ancho completo pesaba igual que «Compartir» y duplicaba «Entrar» de la barra. */
+export const COPY_ENTRAR_PARA_ANOTAR = '¿Anotas? Ingresa'
 export const COPY_COMPARTIR_EVENTO = 'Compartir'
 export const COPY_SIN_LECTURA_DE_TARJETAS = 'No pudimos revisar si anotas un grupo.'
 export const COPY_REINTENTAR = 'Reintentar'
@@ -245,7 +246,7 @@ export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION, salidas 
           </div>
         )}
 
-        {/* Tocó «Soy anotador», entró y su cuenta no anota nada: se le dice por qué no ve «Anotar» y qué hacer. */}
+        {/* Tocó «¿Anotas? Ingresa», entró y su cuenta no anota nada: se le dice por qué no ve «Anotar» y qué hacer. */}
         {aviso && (
           <div
             role="status"
@@ -315,10 +316,12 @@ export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION, salidas 
 
         {/* Sin saber si hay sesión (Auth caído) no se ofrece «Entrar»: con sesión, /login lo manda a /dashboard. */}
         {!quien.sinLecturaDeTarjetas && ofrecerEntrarParaAnotar(quien.userId, torneos.map(t => t.entrada)) && (
-          <p style={{ margin: '24px 0 0' }}>
+          <p style={{ margin: '16px 0 0', textAlign: 'center' }}>
+            {/* Link de texto con área táctil de 44 px (uso en cancha, una mano). */}
             <Link
               href={loginUrl(rutaParaEntrarAAnotar(evento.slug))}
-              className={buttonClassName({ variant: 'nav', size: 'lg', fullWidth: true })}
+              className={FOCO_VISIBLE}
+              style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minHeight: '44px', minWidth: '44px', padding: '0 12px', fontSize: '15px', fontWeight: 600, color: 'var(--brand-on-bg)', textDecoration: 'underline', textUnderlineOffset: '3px' }}
               data-testid="portada-entrar-para-anotar"
             >
               {COPY_ENTRAR_PARA_ANOTAR}
