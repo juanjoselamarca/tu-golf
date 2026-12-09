@@ -21,6 +21,7 @@ import { SelloDelEvento } from '@/components/torneo/CabeceraDelEvento'
 import { payloadParaSeguirElEvento } from '@/lib/torneo/compartir-el-evento'
 import { StatusChip } from '@/components/torneo/TorneoHeader'
 import { MarcadorDeLaCopaEnVivo } from '@/components/torneo/MarcadorDeLaCopaEnVivo'
+import { LiderDelTorneoEnVivo } from '@/components/torneo/LiderDelTorneoEnVivo'
 import {
   avisoAlQueVinoAAnotar, entradaDelTorneo, ofrecerEntrarParaAnotar, rutaDelEvento, rutaParaEntrarAAnotar,
   type AccionDeLaEntrada, type EntradaDelTorneo, type TarjetaQueAnotaEnElEvento,
@@ -172,7 +173,10 @@ function TorneoConMarcador({ torneo, ahora, conFecha, entrada, accion, final, de
           <ContenidoDelBoton torneo={torneo} ahora={ahora} abierto conFecha={conFecha} conFlecha delEvento={delEvento} enVivo={!!entrada.verEnVivo && !final} />
         </span>
         {/* Copa (Ryder): el marcador de los dos equipos, al día en juego y el final al terminar. */}
-        {isMatchPlayFormat(torneo.formato_juego) && <MarcadorDeLaCopaEnVivo slug={torneo.slug} final={final} />}
+        {isMatchPlayFormat(torneo.formato_juego)
+          ? <MarcadorDeLaCopaEnVivo slug={torneo.slug} final={final} />
+          // Equipos (Padre-Hijo) en juego: quién lidera, de la misma tabla del en vivo.
+          : !final && <LiderDelTorneoEnVivo slug={torneo.slug} />}
         {/* Adónde lleva, para el lector de pantalla (a la vista lo dicen la pastilla y el chevron). */}
         <span className="sr-only">{accion.etiqueta}</span>
       </Link>
