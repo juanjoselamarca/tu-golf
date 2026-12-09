@@ -92,8 +92,14 @@ describe('monogramaDelClub', () => {
     expect(monogramaDelClub('C.G. Lomas De La Dehesa')).toBe('LD')
     expect(monogramaDelClub('Club de Golf Los Leones')).toBe('LL')
     expect(monogramaDelClub('C.G.P. El Principal')).toBe('EP')
-    expect(monogramaDelClub('Prince Of Wales C.C.')).toBe('PO')
+    expect(monogramaDelClub('Prince Of Wales C.C.')).toBe('PW')
     expect(monogramaDelClub('The Lakes Barceló Golf Course')).toBe('LB')
+  })
+
+  it('una palabra de tipo de club se lleva los conectores que la siguen', () => {
+    expect(monogramaDelClub('Club De Polo y Equitacion S.C.')).toBe('PE')
+    expect(monogramaDelClub('Club de Polo y Equitación')).toBe('PE')
+    expect(monogramaDelClub('C.G. Los Leones')).toBe('LL')
   })
 
   it('nombre crudo: club / golf / country sueltos no aportan inicial', () => {
@@ -113,5 +119,85 @@ describe('monogramaDelClub', () => {
     expect(monogramaDelClub('Iquique C.C.')).toBe('IQ')
     expect(monogramaDelClub('')).toBe('')
     expect(monogramaDelClub(null)).toBe('')
+  })
+})
+
+/** Monograma esperado de cada club del catálogo FedeGolf (52). Un club nuevo obliga a fijar el suyo. */
+const MONOGRAMA_ESPERADO: Record<string, string> = {
+  'A.A. Antofagasta': 'AN',
+  'C.C. Bellavista': 'BE',
+  'C.C. Coya': 'CO',
+  'C.C. Granadilla': 'GR',
+  'C.C. La Posada': 'LP',
+  'C.C. Osorno': 'OS',
+  'C.C. Pan De Azucar': 'PA',
+  'C.G. 7 Rios': '7R',
+  'C.G. Angostura': 'AN',
+  'C.G. Bahia Coique': 'BC',
+  'C.G. Barquito Chanaral': 'BC',
+  'C.G. Cachagua': 'CA',
+  'C.G. Costa Cachagua': 'CC',
+  'C.G. El Alba': 'EA',
+  'C.G. Huinganal': 'HU',
+  'C.G. La Dehesa': 'LD',
+  'C.G. La Serena': 'LS',
+  'C.G. Las Araucarias': 'LA',
+  'C.G. Las Brisas De Chicureo': 'LB',
+  'C.G. Las Brisas De Santo Domingo': 'LB',
+  'C.G. Lomas De La Dehesa': 'LD',
+  'C.G. Los Leones': 'LL',
+  'C.G. Los Lirios Rancagua': 'LL',
+  'C.G. Mapocho': 'MA',
+  'C.G. Papudo': 'PA',
+  'C.G. Rinconada De Chillan': 'RC',
+  'C.G. Rio Blanco': 'RB',
+  'C.G. Rio Lluta': 'RL',
+  'C.G. Rio Loa': 'RL',
+  'C.G. Rocas De Santo Domingo': 'RS',
+  'C.G. Santa Augusta': 'SA',
+  'C.G. Sport Frances': 'SF',
+  'C.G. Tocopilla': 'TO',
+  'C.G. Valle Escondido': 'VE',
+  'C.G.P. El Principal': 'EP',
+  'C.N.C. Las Salinas': 'LS',
+  'C.N.C. Tumbes': 'TU',
+  'Cancha Internacional': 'CI',
+  'Club De Polo y Equitacion S.C.': 'PE',
+  'Hacienda Chicureo C.G.': 'HC',
+  'Hacienda Santa Martina': 'HS',
+  'Iquique C.C.': 'IQ',
+  'Magallanes G.C.': 'MA',
+  'Marbella C.C.': 'MA',
+  'Marina Golf Rapel': 'MR',
+  'Nevados de Villarica': 'NV',
+  'Nueva Frontera C.C.': 'NF',
+  'Patagonia Virgin Frutillar': 'PV',
+  'Prince Of Wales C.C.': 'PW',
+  'Quinteros Golf C.C.': 'QU',
+  'Talca C.C.': 'TA',
+  'Valdivia G.C.': 'VA',
+}
+
+describe('monogramaDelClub — catálogo FedeGolf completo', () => {
+  it('cada uno de los clubes del catálogo tiene su monograma fijado', () => {
+    expect(FEDEGOLF_CLUBES.map(c => c.nombre).sort()).toEqual(Object.keys(MONOGRAMA_ESPERADO).sort())
+    for (const c of FEDEGOLF_CLUBES) expect([c.nombre, monogramaDelClub(c.nombre)]).toEqual([c.nombre, MONOGRAMA_ESPERADO[c.nombre]])
+  })
+
+  it('choques conocidos (clubes distintos con el mismo monograma): lista explícita, decisión de producto pendiente', () => {
+    const porMonograma: Record<string, string[]> = {}
+    for (const c of FEDEGOLF_CLUBES) (porMonograma[monogramaDelClub(c.nombre)] ??= []).push(c.nombre)
+    const choques = Object.fromEntries(Object.entries(porMonograma).filter(([, v]) => v.length > 1).sort(([a], [b]) => a.localeCompare(b)))
+    expect(choques).toEqual({
+      AN: ['A.A. Antofagasta', 'C.G. Angostura'],
+      BC: ['C.G. Bahia Coique', 'C.G. Barquito Chanaral'],
+      LB: ['C.G. Las Brisas De Chicureo', 'C.G. Las Brisas De Santo Domingo'],
+      LD: ['C.G. La Dehesa', 'C.G. Lomas De La Dehesa'],
+      LL: ['C.G. Los Leones', 'C.G. Los Lirios Rancagua'],
+      LS: ['C.G. La Serena', 'C.N.C. Las Salinas'],
+      MA: ['C.G. Mapocho', 'Magallanes G.C.', 'Marbella C.C.'],
+      PA: ['C.C. Pan De Azucar', 'C.G. Papudo'],
+      RL: ['C.G. Rio Lluta', 'C.G. Rio Loa'],
+    })
   })
 })

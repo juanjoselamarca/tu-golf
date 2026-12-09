@@ -89,21 +89,30 @@ export function clubOficial(courseName: string | null | undefined, opciones: Opc
  */
 const PALABRA_DE_TIPO_DE_CLUB_RE = /^(c\.g\.p\.|c\.n\.c\.|c\.g\.|c\.c\.|a\.a\.|g\.c\.|s\.c\.|club|golf|country|course|the)$/i
 /** Conectores y artículos que no aportan inicial salvo al inicio ("Lomas De La Dehesa" → LD). */
-const CONECTORES = new Set(['de', 'del', 'y', 'la', 'las', 'los', 'el'])
+const CONECTORES = new Set(['de', 'del', 'y', 'la', 'las', 'los', 'el', 'of', 'and'])
 
 /**
  * Monograma del club: 2 iniciales del nombre sin "C.G.", "C.G.P.", "C.C.", "C.N.C.",
  * "A.A.", "G.C.", "Club de Golf" ni las palabras sueltas club / golf / country / course / the.
  * "C.G. Los Leones" → "LL", "C.G. Las Brisas De Chicureo" → "LB", "C.G. Lomas De La Dehesa" → "LD".
  * Un nombre de una palabra da sus 2 primeras letras ("Iquique C.C." → "IQ").
- * Choque conocido: "C.G. La Dehesa" y "C.G. Lomas De La Dehesa" dan ambos "LD" (decisión de
- * producto pendiente). Se reemplaza por el logo real del club cuando exista.
+ * Choques conocidos (9 grupos, p. ej. "C.G. La Dehesa" y "C.G. Lomas De La Dehesa" → "LD"): la
+ * lista vive como test en club-oficial.test.ts; resolverlos es decisión de producto pendiente. Se reemplaza por el logo real del club cuando exista.
  */
 export function monogramaDelClub(nombre: string | null | undefined): string {
   const sinTipo = stripGenderMarker(nombre ?? '').replace(PREFIJO_DE_CLUB_RE, '').replace(SUFIJO_DE_CLUB_RE, '')
-  const palabras = sinTipo
-    .split(/\s+/)
-    .filter(p => p && !PALABRA_DE_TIPO_DE_CLUB_RE.test(p))
+  // Una palabra de tipo de club se lleva los conectores que la siguen ("Club De Polo y
+  // Equitacion S.C." → "Polo y Equitacion" → PE). Un artículo que abre el nombre propio sí
+  // cuenta ("C.G. Los Leones" → LL): el prefijo ya lo quitó PREFIJO_DE_CLUB_RE.
+  const palabras: string[] = []
+  let trasTipo = false
+  for (const p of sinTipo.split(/\s+/)) {
+    if (!p) continue
+    if (PALABRA_DE_TIPO_DE_CLUB_RE.test(p)) { trasTipo = true; continue }
+    if (trasTipo && CONECTORES.has(p.toLowerCase())) continue
+    trasTipo = false
+    palabras.push(p)
+  }
   if (palabras.length === 0) return ''
   const base = [palabras[0], ...palabras.slice(1).filter(p => !CONECTORES.has(p.toLowerCase()))]
   if (base.length === 1) return base[0].slice(0, 2).toUpperCase()
