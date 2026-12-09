@@ -7,9 +7,11 @@ export type PanelDeTarjetas = 'ronda' | 'fedegolf'
 
 /**
  * Qué muestra primero «Tus tarjetas»: la última ronda; si no hay ninguna y el jugador tiene
- * vínculo FedeGolf, sus tarjetas oficiales (lo único que hay para ver).
+ * vínculo FedeGolf, sus tarjetas oficiales (lo único que hay para ver). Con el vínculo por
+ * reconectar abre en FedeGolf: ahí está el aviso y el botón para arreglarlo.
  */
 export function panelInicial(ultima: UltimaRondaVM, fedegolf: PanelFedegolfVM): PanelDeTarjetas {
+  if (fedegolf.estado === 'ok' && fedegolf.vinculo.estado === 'requiere_reconexion') return 'fedegolf'
   const sinRonda = ultima.estado === 'vacio'
   const conVinculo = fedegolf.estado === 'ok' && fedegolf.vinculo.estado !== 'no_vinculado'
   return sinRonda && conVinculo ? 'fedegolf' : 'ronda'

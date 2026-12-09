@@ -65,11 +65,15 @@ describe('ResumenTab', () => {
     expect(enlace('Vincular FedeGolf')).toBe(RUTA_VINCULAR_FEDEGOLF)
   })
 
-  it('requiere reconexión: lo dice y ofrece reconectar, sin «Ver todas»', () => {
+  it('requiere reconexión: abre en FedeGolf, lo dice y ofrece reconectar en el hero y en el panel, sin «Ver todas»', () => {
     render(<ResumenTab vm={requiereReconexion} />)
-    fireEvent.click(screen.getByRole('tab', { name: /FedeGolf/ }))
+    expect(screen.getByRole('tab', { name: /FedeGolf/ }).getAttribute('aria-selected')).toBe('true')
     expect(screen.getByText(/reconecta tu cuenta/)).toBeTruthy()
-    expect(enlace('Reconectar')).toBe(RUTA_VINCULAR_FEDEGOLF)
+    const hero = within(screen.getByRole('region', { name: 'Tus índices' }))
+    expect(hero.getByRole('link', { name: 'Reconectar' }).getAttribute('href')).toBe(RUTA_VINCULAR_FEDEGOLF)
+    const reconectar = screen.getAllByRole('link', { name: 'Reconectar' })
+    expect(reconectar).toHaveLength(2)
+    for (const r of reconectar) expect(r.getAttribute('href')).toBe(RUTA_VINCULAR_FEDEGOLF)
     expect(screen.queryByRole('button', { name: /Ver todas tus tarjetas/ })).toBeNull()
   })
 

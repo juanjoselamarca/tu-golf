@@ -19,6 +19,15 @@ describe('panelInicial', () => {
   it('sin rondas pero con vínculo FedeGolf, las tarjetas oficiales', () => {
     expect(panelInicial(VACIO, vinculo('vinculado'))).toBe('fedegolf')
   })
+  it('con el vínculo por reconectar, FedeGolf aunque haya ronda (ahí se reconecta)', () => {
+    const porReconectar: PanelFedegolfVM = {
+      estado: 'ok',
+      vinculo: { estado: 'requiere_reconexion', ultimoIndice: 8.5, ultimoSync: null, sinIndiceDesde: null },
+      tarjetas: { estado: 'ok', filas: [] },
+      actualizado: null,
+    }
+    expect(panelInicial(RONDA, porReconectar)).toBe('fedegolf')
+  })
   it('sin rondas ni vínculo, la ronda (su estado vacío invita a jugar)', () => {
     expect(panelInicial(VACIO, vinculo('no_vinculado'))).toBe('ronda')
   })

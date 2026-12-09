@@ -1,9 +1,11 @@
 // Hero del Resumen: los dos índices lado a lado (Golfers+ y FedeGolf, cada uno con su logo y
 // su «Actualizado …»), y debajo la categoría con su banda. Sin vínculo FedeGolf, el Golfers+
 // va solo (decisión de Juanjo, 9-dic-2026).
+import Link from 'next/link'
 import type { CategoriaVM, IndiceFedegolfVM, IndiceGolfersVM } from '@/lib/mi-golf/view-models'
 import { bandaDeCategoria } from '@/lib/mi-golf/resumen-presentacion'
-import { SECUNDARIO } from './piezas'
+import { RUTA_VINCULAR_FEDEGOLF } from '@/lib/rutas'
+import { ENLACE, SECUNDARIO } from './piezas'
 import { LOGO_FEDEGOLF } from '@/lib/fedegolf/marca'
 
 const LOGO_GOLFERS = '/icon-192.svg'
@@ -14,21 +16,24 @@ interface ColumnaProps {
   numero: string | null
   /** Bajo el número: «Actualizado …», o por qué no hay número. */
   nota: string | null
+  /** Lo que el jugador tiene que hacer para que el número vuelva (reconectar FedeGolf). */
+  accion?: { texto: string; href: string }
   separada?: boolean
 }
 
-function Columna({ logo, marca, numero, nota, separada }: ColumnaProps) {
+function Columna({ logo, marca, numero, nota, accion, separada }: ColumnaProps) {
   return (
     <div style={separada ? { paddingLeft: 16, borderLeft: '1px solid var(--surface-border-strong)' } : undefined}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 600, color: 'var(--text-2)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, height: 22, fontSize: 14, lineHeight: '22px', fontWeight: 600, color: 'var(--text-2)' }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={logo} alt="" width={22} height={22} style={{ borderRadius: 5 }} />
+        <img src={logo} alt="" width={22} height={22} style={{ display: 'block', flex: 'none', borderRadius: 5 }} />
         {marca}
       </div>
       {numero != null ? (
         <div className="num" style={{ fontSize: 40, fontWeight: 700, lineHeight: 1, marginTop: 10, color: 'var(--text)' }}>{numero}</div>
       ) : null}
       {nota && <span style={{ display: 'block', fontSize: 13, color: 'var(--text-2)', marginTop: numero != null ? 6 : 10 }}>{nota}</span>}
+      {accion && <Link href={accion.href} style={{ ...ENLACE, marginTop: numero != null || nota ? 0 : 4 }}>{accion.texto}</Link>}
     </div>
   )
 }
@@ -43,10 +48,10 @@ function columnaGolfers(g: IndiceGolfersVM): ColumnaProps {
 function columnaFedegolf(f: Exclude<IndiceFedegolfVM, { estado: 'no_vinculado' }>): ColumnaProps {
   const base = { logo: LOGO_FEDEGOLF, marca: 'FedeGolf', separada: true }
   if (f.estado === 'error') return { ...base, numero: null, nota: 'No pudimos cargar tu índice' }
-  if (f.indice.estado === 'sin-indice') {
-    return { ...base, numero: null, nota: f.vinculo === 'requiere_reconexion' ? 'Reconecta tu cuenta' : 'Sin índice vigente' }
-  }
-  return { ...base, numero: f.indice.texto, nota: f.actualizado }
+  // Sin reconectar el número no se actualiza: el arreglo va a un toque, no en una nota.
+  const accion = f.vinculo === 'requiere_reconexion' ? { texto: 'Reconectar', href: RUTA_VINCULAR_FEDEGOLF } : undefined
+  if (f.indice.estado === 'sin-indice') return { ...base, numero: null, nota: accion ? null : 'Sin índice vigente', accion }
+  return { ...base, numero: f.indice.texto, nota: f.actualizado, accion }
 }
 
 function Categoria({ categoria }: { categoria: CategoriaVM }) {
