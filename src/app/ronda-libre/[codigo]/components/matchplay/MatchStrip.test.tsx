@@ -1,0 +1,26 @@
+// @vitest-environment jsdom
+import { describe, it, expect, afterEach } from 'vitest'
+import { render, screen, cleanup } from '@testing-library/react'
+import { MatchStrip, LEYENDA_DEL_PUNTO_EN_LA_TIRA, type DueloDeEquipos, type HoyoDelDuelo } from './MatchStrip'
+
+afterEach(cleanup)
+
+const equipos: DueloDeEquipos = {
+  colores: { a: { bg: '#1e3a8a', fg: '#fff' }, b: { bg: '#9a3412', fg: '#fff' } } as unknown as DueloDeEquipos['colores'],
+  texto: { a: '#1e3a8a', b: '#9a3412' }, etiquetas: { a: 'J', b: 'S' }, nombres: { a: 'Junior', b: 'Senior' },
+}
+const hoyo = (numero: number, strokesA = 0, strokesB = 0): HoyoDelDuelo => ({
+  numero, par: 4, grossA: 4, grossB: 4, strokesA, strokesB, netoA: 4 - strokesA, netoB: 4 - strokesB,
+  result: 'halved', matchState: 0, afterMatchEnd: false,
+} as HoyoDelDuelo)
+
+describe('MatchStrip (copa): el punto de golpe se explica', () => {
+  it('con algún hoyo con golpe, la tira lleva la leyenda del punto', () => {
+    render(<MatchStrip mr={{ holes: [hoyo(1), hoyo(2, 1, 0), hoyo(3)] }} nombreA="Tomás" nombreB="Juan" equipos={equipos} />)
+    expect(screen.getByTestId('leyenda-punto-de-golpe').textContent).toBe(LEYENDA_DEL_PUNTO_EN_LA_TIRA)
+  })
+  it('sin golpes en ningún hoyo, sin leyenda (no explica algo que no está)', () => {
+    render(<MatchStrip mr={{ holes: [hoyo(1), hoyo(2)] }} nombreA="Tomás" nombreB="Juan" equipos={equipos} />)
+    expect(screen.queryByTestId('leyenda-punto-de-golpe')).toBeNull()
+  })
+})

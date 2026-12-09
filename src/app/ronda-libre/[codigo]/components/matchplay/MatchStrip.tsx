@@ -2,6 +2,7 @@
 // referencia de Juanjo para vistas de juego: la copa Ryder del torneo la reutiliza con los colores de sus equipos.
 import type { MatchHoleDetail } from '@/golf/formats/match-play'
 import { CasillaDeHoyo, type ColoresDelDuelo } from '../CasillaDeHoyo'
+import { PuntoDeGolpe } from '../PuntoDeGolpe'
 
 /** Lo que la vista hoyo a hoyo necesita de cada hoyo del match (el motor da más). */
 export type HoyoDelDuelo = Pick<MatchHoleDetail,
@@ -9,7 +10,8 @@ export type HoyoDelDuelo = Pick<MatchHoleDetail,
 
 /**
  * Match de una copa por equipos: casillas con el color y la letra de cada equipo, los hoyos que faltan vacíos
- * (se ve cuánto queda), un punto dorado bajo los hoyos con golpe y sin encabezado (la fila del match ya lo da).
+ * (se ve cuánto queda), un punto dorado bajo los hoyos con golpe (y, si hay alguno, su leyenda: sin ella el anotador
+ * veía puntos sin explicar al llegar desde Finalizar, simulación LB 9-dic) y sin encabezado (la fila del match ya lo da).
  */
 export interface DueloDeEquipos {
   colores: ColoresDelDuelo
@@ -20,6 +22,9 @@ export interface DueloDeEquipos {
   /** Nombre de cada equipo, para la leyenda ("Ganó Junior"). */
   nombres: { a: string; b: string }
 }
+
+/** Qué es el punto dorado bajo un hoyo de la tira: «Palo» (jerga del golf chileno, no se traduce) y qué significa. */
+export const LEYENDA_DEL_PUNTO_EN_LA_TIRA = 'Palo: golpe de ventaja en ese hoyo'
 
 export function ganadorDelHoyo(h: Pick<HoyoDelDuelo, 'result'>): 'a' | 'b' | null {
   if (h.result === 'won_a' || h.result === 'conceded_b') return 'a'
@@ -70,6 +75,12 @@ export function MatchStrip({ mr, nombreA, nombreB, equipos }: {
         {filas.map((fila, i) => (
           <div key={i} style={{ display: 'flex', justifyContent: 'space-between' }}>{fila.map(renderCell)}</div>
         ))}
+        {mr.holes.some(h => h.strokesA + h.strokesB > 0) && (
+          <p data-testid="leyenda-punto-de-golpe" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', lineHeight: 1.35, color: 'var(--text-2)' }}>
+            <PuntoDeGolpe />
+            {LEYENDA_DEL_PUNTO_EN_LA_TIRA}
+          </p>
+        )}
       </div>
     )
   }
