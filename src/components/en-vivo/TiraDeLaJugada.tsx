@@ -28,7 +28,8 @@ export function TiraDeLaJugada({ jugadas, version }: { jugadas: readonly JugadaD
   const hay = jugadas.length > 0
   useEffect(() => {
     if (!hay) return
-    const t = setTimeout(() => setTerminada(version), DURACION_TIRA_MS)
+    // Un poco antes del final: la animación va con `backwards` y no debe volver a su primer cuadro.
+    const t = setTimeout(() => setTerminada(version), DURACION_TIRA_MS - 60)
     return () => clearTimeout(t)
   }, [version, hay])
   if (!hay || terminada === version) return null
