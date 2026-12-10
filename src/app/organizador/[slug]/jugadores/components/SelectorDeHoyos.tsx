@@ -15,7 +15,7 @@ interface Props {
 export function SelectorDeHoyos({ opciones, actual, bloqueado, guardando, error, onElegir }: Props) {
   return (
     <section style={{ marginTop: 20 }}>
-      <h2 id="hoyos-del-torneo" style={{ fontSize: 15, fontWeight: 600, color: 'var(--text-2)', margin: '0 0 8px' }}>Hoyos</h2>
+      <h2 id="hoyos-del-torneo" style={{ fontSize: 15, fontWeight: 600, color: 'var(--text-2)', margin: '0 0 8px' }}>¿Qué hoyos se juegan?</h2>
       <div role="radiogroup" aria-labelledby="hoyos-del-torneo" aria-busy={guardando} style={{ display: 'flex', gap: 4, padding: 4, borderRadius: 14, background: 'var(--surface-soft)', border: '1px solid var(--border)' }}>
         {opciones.map((o) => {
           const activa = o.valor === actual.valor
@@ -41,6 +41,12 @@ export function SelectorDeHoyos({ opciones, actual, bloqueado, guardando, error,
           )
         })}
       </div>
+      {!bloqueado && (
+        // No son pestañas: es una elección del torneo (Juanjo 9-dic no entendía «18 hoyos / 1-9 / 10-18»).
+        <p style={{ fontSize: 13, color: 'var(--text-2)', margin: '6px 0 0' }}>
+          {opciones.length > 2 ? 'Los 18, el front 9 (hoyos 1-9) o el back 9 (hoyos 10-18).' : 'Los 18 o solo el front 9 (hoyos 1-9).'}
+        </p>
+      )}
       {bloqueado && <p style={{ fontSize: 13, color: 'var(--text-2)', margin: '6px 0 0' }}>Para cambiar los hoyos, vuelve el torneo a borrador.</p>}
       {error && <p role="alert" style={{ fontSize: 13, color: 'var(--error-fg)', margin: '6px 0 0' }}>{error}</p>}
     </section>

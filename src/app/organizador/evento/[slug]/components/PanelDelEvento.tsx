@@ -4,9 +4,11 @@ import Link from 'next/link'
 import { Calendar, Flag, Share2 } from 'lucide-react'
 import { ShareButton } from '@/components/share/ShareButton'
 import { buttonClassName } from '@/components/ui/button-classes'
+import { Button } from '@/components/ui/Button'
+import { torneoEnBorrador } from '@/golf/tournament-status'
 import { useToast } from '@/hooks/useToast'
 import { buildInvitacionAlTorneoShare } from '@/golf/share/payload'
-import { portadaCompartible } from '@/golf/torneo/dos-formatos'
+import { nombreEnElEvento, portadaCompartible } from '@/golf/torneo/dos-formatos'
 import { rutaDeLaPortadaParaRevisar, VOLVER_A_MIS_TORNEOS } from '@/golf/torneo/entrada-del-evento'
 import type { PanelDelEvento as Datos } from '@/lib/data/panel-del-evento'
 import { formatDate } from '@/lib/format'
@@ -14,9 +16,10 @@ import { stripGenderMarker } from '@/golf/courses/course-name'
 import { conInscripcionesAbiertas, resumenDelTorneoEnElEvento } from '../resumen-del-torneo'
 import { useAbrirInscripciones } from '../hooks/useAbrirInscripciones'
 import { TorneoDelEventoCard } from './TorneoDelEventoCard'
+import { AjustesDelEvento } from './AjustesDelEvento'
 
 /** Con algún torneo en borrador la portada todavía no se abre a nadie: el ícono lo dice en vez de compartir. */
-export const TEXTO_PORTADA_SIN_LINK = 'El link se activa al abrir inscripciones de los dos torneos'
+export const TEXTO_PORTADA_SIN_LINK = 'El link se activa al abrir el evento'
 
 /**
  * Panel del evento de dos formatos (Juanjo 9-dic): el evento y sus dos torneos en el orden de la portada, cada uno con
@@ -30,6 +33,9 @@ export function PanelDelEvento({ evento }: { evento: Datos }) {
   const segundo = conInscripcionesAbiertas(evento.torneos[1], abiertos)
   const torneos = [primero, segundo]
   const compartible = portadaCompartible(primero, segundo)
+  const enBorrador = torneos
+    .filter((t) => torneoEnBorrador(t.status))
+    .map((t) => ({ id: t.id, nombre: nombreEnElEvento(t.name, evento.nombre) }))
   const compartir = compartible
     ? buildInvitacionAlTorneoShare({ tournamentName: evento.nombre, slug: primero.slug, portada: { slug: evento.slug, nombre: evento.nombre } })
     : null
@@ -54,7 +60,7 @@ export function PanelDelEvento({ evento }: { evento: Datos }) {
           ) : (
             <button
               type="button"
-              onClick={() => showInfo(TEXTO_PORTADA_SIN_LINK, 'Ábrelas en cada torneo.')}
+              onClick={() => showInfo(TEXTO_PORTADA_SIN_LINK, 'Toca «Abrir el evento».')}
               className={`${buttonClassName({ variant: 'ghost', size: 'md' })} !px-0 w-12`}
               style={{ color: 'var(--text-2)' }}
             >
@@ -85,16 +91,31 @@ export function PanelDelEvento({ evento }: { evento: Datos }) {
           </div>
         )}
 
+        {enBorrador.length > 0 && (
+          // Un solo «Abrir el evento» para los dos (Fable 9-dic): con un torneo en borrador la portada no la ve nadie.
+          <section className="mt-5 rounded-2xl border p-4" style={{ background: 'var(--bg-surface)', borderColor: 'var(--brand)' }} data-testid="panel-evento-abrir-evento">
+            <h2 className="text-[17px] font-semibold" style={{ color: 'var(--text)' }}>Abrir el evento</h2>
+            <p className="mt-1 text-[15px]" style={{ color: 'var(--text-2)' }}>
+              {enBorrador.length === 2
+                ? 'Los dos torneos están en borrador: nadie más ve la portada ni el link. Ábrelo para armar la lista y compartirlo.'
+                : `«${enBorrador[0].nombre}» sigue en borrador: la portada y el link no se ven hasta abrirlo.`}
+            </p>
+            <Button
+              variant="commit"
+              fullWidth
+              className="mt-3"
+              loading={abriendo !== null}
+              onClick={() => void abrir(enBorrador.map((t) => t.id))}
+              data-testid="panel-evento-abrir"
+            >
+              Abrir el evento
+            </Button>
+          </section>
+        )}
+
         <div className="mt-5 flex flex-col gap-3">
           {torneos.map((t, i) => (
-            <TorneoDelEventoCard
-              key={t.id}
-              orden={i + 1}
-              resumen={resumenDelTorneoEnElEvento(t, evento.nombre)}
-              abriendo={abriendo === t.id}
-              ocupado={abriendo !== null}
-              onAbrirInscripciones={() => void abrir(t.id)}
-            />
+            <TorneoDelEventoCard key={t.id} orden={i + 1} resumen={resumenDelTorneoEnElEvento(t, evento.nombre)} />
           ))}
         </div>
 
@@ -105,6 +126,8 @@ export function PanelDelEvento({ evento }: { evento: Datos }) {
         >
           Ver portada del evento
         </Link>
+
+        <AjustesDelEvento slugDelPrimero={primero.slug} nombre={evento.nombre} />
       </div>
     </div>
   )

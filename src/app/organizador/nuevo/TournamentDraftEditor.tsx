@@ -11,7 +11,7 @@
 // La lógica vive en `hooks/`, la vista en `components/`, los datos en
 // `@/lib/data/tournament-drafts` y el estado en `@/lib/draft/store`.
 
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { useDraftStore, type CollaboratorInfo } from '@/lib/draft/store'
 import { pageStyle } from './styles'
@@ -41,9 +41,8 @@ import { InscripcionSection } from './sections/InscripcionSection'
 import { PremiosSection } from './sections/PremiosSection'
 import { AdminsSection, type Collaborator as AdminCollaborator } from './sections/AdminsSection'
 import { AvisoDelEvento } from './components/EventoNuevo'
-import { rutaDelPrimerTorneo, type EventoNuevo } from './evento-nuevo'
+import { rutaDelPrimerTorneo, rutaDelSegundoTorneo, type EventoNuevo } from './evento-nuevo'
 import { olvidarEventoDelBorrador, rutaDelBorrador } from './evento-del-borrador'
-import { rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
 
 export type { CourseOption, DraftSummary, TournamentSummary } from './types'
 
@@ -52,6 +51,8 @@ export interface TournamentDraftEditorProps {
   courses: CourseOption[]
   existingDrafts: DraftSummary[]
   recentTournaments: TournamentSummary[]
+  /** Torneos suyos que pueden ser el torneo 1 de un evento nuevo. */
+  libresParaEvento?: TournamentSummary[]
   initialDraftId?: string
   /** «Evento de dos formatos»: en qué paso va (lo arma la página desde la URL). */
   evento?: EventoNuevo | null
@@ -73,6 +74,7 @@ export default function TournamentDraftEditor({
   courses,
   existingDrafts,
   recentTournaments,
+  libresParaEvento = [],
   initialDraftId,
   evento = null,
 }: TournamentDraftEditorProps) {
@@ -90,15 +92,23 @@ export default function TournamentDraftEditor({
   const syncStatus = useDraftStore((s) => s.syncStatus)
   const pendingChanges = useDraftStore((s) => s.pendingChanges)
 
-  const empezarEvento = useCallback((nombre: string) => router.replace(rutaDelPrimerTorneo(nombre)), [router])
-  // Dejar el evento: en el primero, el arranque de un torneo suelto; en el segundo, el panel del primero (ya creado;
-  // se vincula después a mano desde «Torneo dos formatos»).
+  // Con `slugDelPrimero` (un torneo que ya creó) el evento salta directo al segundo: así se arma un evento con un
+  // torneo existente, sin vincular a mano después (Juanjo 9-dic: «se crea, se separan y después se vinculan»).
+  // Mientras entra al evento, el menú queda bloqueado: un «Empezar desde cero» tocado antes de que llegue la página
+  // del evento creaba el borrador suelto (visto en la prueba local del 10-dic).
+  const [entrandoAlEvento, entrarAlEvento] = useTransition()
+  const empezarEvento = useCallback(
+    (nombre: string, slugDelPrimero?: string) =>
+      entrarAlEvento(() => router.replace(slugDelPrimero ? rutaDelSegundoTorneo(nombre, slugDelPrimero) : rutaDelPrimerTorneo(nombre))),
+    [router],
+  )
+  // Dejar el evento solo antes de crear nada (paso 1): con el primero ya creado, salir lo dejaba suelto y obligaba a
+  // vincular a mano. En el paso 2 no hay salida: si se va igual, «Usar uno que ya creaste» lo retoma.
   const salirDelEvento = useCallback(() => {
     // El borrador abierto deja de ser del evento: retomarlo después no lo devuelve a él.
     olvidarEventoDelBorrador(useDraftStore.getState().draftId)
-    if (evento?.paso === 'segundo') router.push(rutaPanelDelTorneo(evento.primero.slug))
-    else router.replace('/organizador/nuevo')
-  }, [router, evento])
+    router.replace('/organizador/nuevo')
+  }, [router])
 
   // En el editor: este borrador deja el evento y sigue como torneo suelto (también saca uno abierto por error).
   const sacarBorradorDelEvento = useCallback(() => {
@@ -129,8 +139,10 @@ export default function TournamentDraftEditor({
         errorMsg={session.loadError}
         evento={evento}
         onEmpezarEvento={empezarEvento}
+        entrandoAlEvento={entrandoAlEvento}
+        libresParaEvento={libresParaEvento}
         onEmpezarJuntoAlPrimero={session.startJuntoAlPrimero}
-        onSalirDelEvento={salirDelEvento}
+        onSalirDelEvento={evento?.paso === 'primero' ? salirDelEvento : undefined}
       />
     )
   }
@@ -152,7 +164,7 @@ export default function TournamentDraftEditor({
       <DraftEditorStyles />
 
       <div className="draft-editor-page" style={pageInnerStyle}>
-        {evento && <AvisoDelEvento evento={evento} onSalir={sacarBorradorDelEvento} conBorrador />}
+        {evento && <AvisoDelEvento evento={evento} onSalir={evento.paso === 'primero' ? sacarBorradorDelEvento : undefined} conBorrador />}
 
         {/* Header del borrador (nombre, autosave, colaboradores) */}
         <DraftHeader

@@ -28,7 +28,7 @@ export default async function NuevoTorneoPage(props: NuevoTorneoPageProps) {
   // de este organizador y estar libre). Si no se puede seguir unido a él, se dice en vez de abrir un torneo suelto.
   const nombreDelEvento = leerNombreDelEvento(searchParams.evento)
   const slugDelPrimero = nombreDelEvento ? searchParams.eventoCon : undefined
-  const [{ courses, drafts, tournaments }, primero] = await Promise.all([
+  const [{ courses, drafts, tournaments, libresParaEvento }, primero] = await Promise.all([
     fetchDatosDelNuevoTorneo(supabase, user.id),
     slugDelPrimero && nombreDelEvento ? fetchPrimerTorneoDelEvento(supabase, user.id, slugDelPrimero, nombreDelEvento) : Promise.resolve(null),
   ])
@@ -56,6 +56,7 @@ export default async function NuevoTorneoPage(props: NuevoTorneoPageProps) {
       courses={courses}
       existingDrafts={drafts}
       recentTournaments={tournaments}
+      libresParaEvento={libresParaEvento}
       initialDraftId={searchParams.draft}
       evento={evento}
     />

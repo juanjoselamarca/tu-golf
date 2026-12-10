@@ -6,6 +6,8 @@ const router = { refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }
 vi.mock('next/navigation', () => ({ useRouter: () => router }))
 const toast = { showError: vi.fn(), showSuccess: vi.fn(), showInfo: vi.fn(), showWarning: vi.fn() }
 vi.mock('@/hooks/useToast', () => ({ useToast: () => toast }))
+// «Editar evento» lee el vínculo por su cuenta: acá no interesa.
+vi.mock('./AjustesDelEvento', () => ({ AjustesDelEvento: () => null }))
 
 import { PanelDelEvento, TEXTO_PORTADA_SIN_LINK } from './PanelDelEvento'
 import type { PanelDelEvento as Datos, TorneoDelPanelDelEvento } from '@/lib/data/panel-del-evento'
@@ -39,13 +41,19 @@ describe('PanelDelEvento', () => {
     expect(within(ryder).getByTestId('panel-evento-estado').textContent).toBe('Armando lista')
     expect(within(ryder).getByText('Matches armados')).toBeTruthy()
     expect(within(ryder).getByText('8 de 8')).toBeTruthy()
-    expect(within(ryder).getByTestId('panel-evento-preparar').getAttribute('href')).toBe('/organizador/lb-ryder/jugadores?paso=preparar')
+    // Con todo armado, UN botón: «Iniciar torneo»; la preparación queda a mano en un link chico.
     expect(within(ryder).getByTestId('panel-evento-iniciar').getAttribute('href')).toBe('/organizador/lb-ryder/jugadores?paso=preparar&iniciar=1')
-    expect(within(ryder).queryByTestId('panel-evento-abrir')).toBeNull()
+    expect(within(ryder).getByTestId('panel-evento-revisar').getAttribute('href')).toBe('/organizador/lb-ryder/jugadores?paso=preparar')
+    expect(within(ryder).queryByTestId('panel-evento-preparar')).toBeNull()
+    expect(within(ryder).queryByTestId('panel-evento-falta')).toBeNull()
     expect(within(ph).getByText('Torneo 2 de 2')).toBeTruthy()
     expect(within(ph).getByTestId('panel-evento-estado').textContent).toBe('Borrador')
-    expect(within(ph).getByTestId('panel-evento-iniciar')).toBeTruthy()
-    expect(within(ph).getByTestId('panel-evento-abrir')).toBeTruthy()
+    // Falta algo: «Preparar» y dice qué; nunca «Iniciar» al lado (Juanjo 9-dic).
+    expect(within(ph).getByTestId('panel-evento-preparar').getAttribute('href')).toBe('/organizador/lb-ph/jugadores?paso=preparar')
+    expect(within(ph).queryByTestId('panel-evento-iniciar')).toBeNull()
+    expect(within(ph).getByTestId('panel-evento-falta').textContent).toContain('Faltan los jugadores')
+    // Un solo «Abrir el evento» arriba de los torneos, no uno por torneo.
+    expect(screen.getAllByTestId('panel-evento-abrir')).toHaveLength(1)
     expect(screen.getByTestId('panel-evento-portada').getAttribute('href')).toBe('/evento/lb-open-2026?portada=1')
   })
 
@@ -55,7 +63,7 @@ describe('PanelDelEvento', () => {
     expect(toast.showInfo).toHaveBeenCalledWith(TEXTO_PORTADA_SIN_LINK, expect.any(String))
   })
 
-  it('«Abrir inscripciones» usa la acción de siempre (/api/game open_inscriptions) y relee la página', async () => {
+  it('«Abrir el evento» abre el torneo en borrador con la acción de siempre (/api/game open_inscriptions) y relee la página', async () => {
     fetchSpy.mockResolvedValue(new Response('{}', { status: 200 }))
     render(<PanelDelEvento evento={EVENTO} />)
     fireEvent.click(screen.getByTestId('panel-evento-abrir'))
@@ -64,6 +72,25 @@ describe('PanelDelEvento', () => {
     expect(url).toBe('/api/game')
     expect(JSON.parse(init.body as string)).toEqual({ action: 'open_inscriptions', tournament_id: 't2' })
     expect(toast.showSuccess).toHaveBeenCalledWith('Ya puedes armar la lista', expect.any(String))
+  })
+
+  it('con los dos en borrador los abre a los dos, uno tras otro, con un solo aviso', async () => {
+    fetchSpy.mockImplementation(async () => new Response('{}', { status: 200 }))
+    render(<PanelDelEvento evento={{ ...EVENTO, torneos: [{ ...RYDER, status: 'draft' }, PH] }} />)
+    fireEvent.click(screen.getByTestId('panel-evento-abrir'))
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled())
+    const ids = fetchSpy.mock.calls.map((c: unknown[]) => JSON.parse((c[1] as RequestInit).body as string).tournament_id)
+    expect(ids).toEqual(['t1', 't2'])
+    expect(toast.showSuccess).toHaveBeenCalledTimes(1)
+  })
+
+  it('si el primero falla no sigue con el segundo, y lo dice', async () => {
+    fetchSpy.mockResolvedValue(new Response(JSON.stringify({ error: 'Falta la cancha' }), { status: 400 }))
+    render(<PanelDelEvento evento={{ ...EVENTO, torneos: [{ ...RYDER, status: 'draft' }, PH] }} />)
+    fireEvent.click(screen.getByTestId('panel-evento-abrir'))
+    await waitFor(() => expect(toast.showError).toHaveBeenCalledWith('Error', 'Falta la cancha'))
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    expect(toast.showSuccess).not.toHaveBeenCalled()
   })
 
   it('doble toque: un solo pedido y, abierto, la tarjeta pasa a «Armando lista» sin esperar la relectura', async () => {
@@ -103,7 +130,9 @@ describe('PanelDelEvento', () => {
   it('un torneo sin lo armado leído lo dice, sin ceros inventados', () => {
     render(<PanelDelEvento evento={{ ...EVENTO, torneos: [{ ...RYDER, preparacion: null }, PH] }} />)
     const [ryder] = screen.getAllByTestId('panel-evento-torneo')
-    expect(within(ryder).getByRole('status').textContent).toContain('No pudimos leer cómo va')
+    expect(within(ryder).getByTestId('panel-evento-falta').textContent).toContain('Revisa cómo va en «Preparar»')
+    expect(within(ryder).getByTestId('panel-evento-preparar')).toBeTruthy()
+    expect(within(ryder).queryByTestId('panel-evento-iniciar')).toBeNull()
     expect(within(ryder).queryByText('Inscritos')).toBeNull()
   })
 

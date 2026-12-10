@@ -57,6 +57,7 @@ import { useHoyosDelTorneo } from './hooks/useHoyosDelTorneo'
 import { ResumenDelTorneo } from './components/ResumenDelTorneo'
 import { SelectorDeHoyos } from './components/SelectorDeHoyos'
 import { TarjetaDelOtroFormato } from './components/TarjetaDelOtroFormato'
+import { TarjetaDelEvento } from './components/TarjetaDelEvento'
 import { TorreDeControl } from './components/TorreDeControl'
 import { TarjetasPorFinalizar } from './components/TarjetasPorFinalizar'
 import { CierreDelTorneo } from './components/CierreDelTorneo'
@@ -67,9 +68,6 @@ import { escalaDelHcpVisible } from '@/golf/torneo/hcp-visible-del-torneo'
 
 import type { Tournament, Category, Player } from './types'
 import { isTeamFormat } from './types'
-
-/** El plegable bajo la tarjeta del otro formato: dice qué guarda (C13, 07-dic: «Portada del evento» parecía un título vacío). */
-export const TEXTO_AJUSTES_DEL_EVENTO = 'Orden, nombre y portada del evento'
 
 export type { Player } from './types'
 
@@ -345,18 +343,13 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
           <>
             <ResumenDelTorneo tournament={tournament} categories={categories} />
             <SelectorDeHoyos {...hoyos} onElegir={(o) => void hoyos.elegir(o)} />
+            {/* El evento se maneja desde su panel (Juanjo 9-dic, «casa única»): acá solo el camino hacia allá. Vincular a
+                mano quedó solo para rescatar una unión que no alcanzó a hacerse al crear el torneo 2. */}
             {dosFormatos.vinculo ? (
-              <>
-                <TarjetaDelOtroFormato vinculo={dosFormatos.vinculo} torneoId={tournament.id} />
-                {/* Orden, nombre, portada y desvincular siguen a mano, plegados bajo la tarjeta. */}
-                <details style={{ marginTop: 8 }}>
-                  <summary className="plegable-summary" style={{ minHeight: 44, display: 'flex', alignItems: 'center', cursor: 'pointer', color: 'var(--text-2)', fontSize: 15, gap: 6 }}>{TEXTO_AJUSTES_DEL_EVENTO}<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></summary>
-                  <TorneoDosFormatosCard dos={dosFormatos} tournamentName={tournament.name} />
-                </details>
-              </>
-            ) : (
+              <TarjetaDelEvento vinculo={dosFormatos.vinculo} torneoId={tournament.id} />
+            ) : unionPendiente ? (
               <TorneoDosFormatosCard dos={dosFormatos} tournamentName={tournament.name} unionPendiente={unionPendiente} />
-            )}
+            ) : null}
             {/* En un evento la lista la arma el comité: un tope de inscritos no aplica (simulación LB Open 09-dic). */}
             {!yaVinculado && <CupoSection slug={tournament.slug} initialMax={tournament.max_players ?? null} approvedCount={aprobadosCount} />}
             <TournamentMembersCard members={members} />

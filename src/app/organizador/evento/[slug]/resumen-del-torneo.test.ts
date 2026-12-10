@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { conInscripcionesAbiertas, filasDeLaPreparacion, nombreDeLosGrupos, resumenDelTorneoEnElEvento } from './resumen-del-torneo'
+import { conInscripcionesAbiertas, filasDeLaPreparacion, loQueFalta, nombreDeLosGrupos, resumenDelTorneoEnElEvento } from './resumen-del-torneo'
 import type { TorneoDelPanelDelEvento } from '@/lib/data/panel-del-evento'
 
 const RYDER: TorneoDelPanelDelEvento = {
@@ -92,5 +92,48 @@ describe('conInscripcionesAbiertas', () => {
     expect(conInscripcionesAbiertas({ ...PH, status: 'in_progress' }, abiertos).status).toBe('in_progress')
     expect(conInscripcionesAbiertas(RYDER, abiertos)).toBe(RYDER)
     expect(conInscripcionesAbiertas(PH, new Set())).toBe(PH)
+  })
+})
+
+describe('un solo botón: Preparar mientras falte algo, Iniciar con todo listo (Juanjo 9-dic)', () => {
+  const p = (x: Partial<NonNullable<TorneoDelPanelDelEvento['preparacion']>>) =>
+    ({ formato_juego: 'match_play', preparacion: { inscritos: 16, grupos: 8, incompletos: 0, conAnotador: 8, sinGrupo: 0, ...x } })
+
+  it('loQueFalta dice lo primero que falta, en orden, y null con todo listo', () => {
+    expect(loQueFalta({ formato_juego: 'match_play', preparacion: null })).toBe('Revisa cómo va en «Preparar»')
+    expect(loQueFalta(p({ inscritos: 0, grupos: 0, conAnotador: 0 }))).toBe('Faltan los jugadores')
+    expect(loQueFalta(p({ sinGrupo: 1 }))).toBe('1 jugador sin match')
+    expect(loQueFalta(p({ sinGrupo: 4 }))).toBe('4 jugadores sin match')
+    expect(loQueFalta(p({ incompletos: 1 }))).toBe('1 match incompleto')
+    expect(loQueFalta(p({ incompletos: 2 }))).toBe('2 matches incompletos')
+    expect(loQueFalta(p({ grupos: 0, conAnotador: 0 }))).toBe('Faltan los matches')
+    expect(loQueFalta(p({ conAnotador: 7 }))).toBe('1 match sin anotador')
+    expect(loQueFalta(p({ conAnotador: 5 }))).toBe('3 matches sin anotador')
+    expect(loQueFalta({ formato_juego: 'scramble', preparacion: { inscritos: 8, grupos: 2, incompletos: 0, conAnotador: 1, sinGrupo: 0 } })).toBe('1 grupo sin anotador')
+    expect(loQueFalta(p({}))).toBeNull()
+  })
+
+  it('falta algo: la acción es Preparar y dice qué falta', () => {
+    const r = resumenDelTorneoEnElEvento(RYDER, 'LB Open 2026')
+    expect(r.accion).toEqual({ tipo: 'preparar', href: r.preparar, etiqueta: expect.any(String) })
+    expect(r.falta).toBe('4 jugadores sin match')
+  })
+
+  it('todo listo: la acción es Iniciar torneo, sin «falta»', () => {
+    const r = resumenDelTorneoEnElEvento({ ...RYDER, preparacion: { inscritos: 16, grupos: 8, incompletos: 0, conAnotador: 8, sinGrupo: 0 } }, 'LB Open 2026')
+    expect(r.accion).toEqual({ tipo: 'iniciar', href: r.iniciar, etiqueta: 'Iniciar torneo' })
+    expect(r.falta).toBeNull()
+  })
+
+  it('sin la preparación leída nunca ofrece iniciar', () => {
+    const r = resumenDelTorneoEnElEvento({ ...RYDER, preparacion: null }, 'LB Open 2026')
+    expect(r.accion.tipo).toBe('preparar')
+  })
+
+  it('en juego: Ver en vivo, sin «falta»', () => {
+    const r = resumenDelTorneoEnElEvento({ ...RYDER, status: 'in_progress' }, 'LB Open 2026')
+    expect(r.accion.tipo).toBe('ver')
+    expect(r.accion.href).toBe(r.verEnVivo?.href)
+    expect(r.falta).toBeNull()
   })
 })

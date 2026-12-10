@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 
-import { fetchPrimerTorneoDelEvento } from './nuevo-torneo'
+import { fetchPrimerTorneoDelEvento, fueraDeEventos } from './nuevo-torneo'
 
 type Resp = { data?: unknown; error?: { code?: string; message: string } | null }
 
@@ -71,5 +71,18 @@ describe('fetchPrimerTorneoDelEvento', () => {
       'u1', 'ryder', 'Copa Otra',
     )
     expect(r).toMatchObject({ estado: 'ya_en_otro_evento', primero: { id: 't1' }, evento: { slug: 'lb-open-x', nombre: 'LB Open 2026' } })
+  })
+})
+
+describe('fueraDeEventos («Torneo 1» de un evento nuevo)', () => {
+  const t = (id: string, slug = id) => ({ id, name: id, format: 'stroke_play', date_start: '2026-12-20', slug })
+
+  it('saca los que ya están en un evento, como primero o como segundo, y los sin link', () => {
+    const libres = fueraDeEventos([t('a'), t('b'), t('c'), t('d', '')], [{ torneo_primero: 'a', torneo_segundo: 'x' }, { torneo_primero: 'y', torneo_segundo: 'b' }])
+    expect(libres.map((x) => x.id)).toEqual(['c'])
+  })
+
+  it('sin eventos quedan todos los que tienen link', () => {
+    expect(fueraDeEventos([t('a'), t('b')], []).map((x) => x.id)).toEqual(['a', 'b'])
   })
 })

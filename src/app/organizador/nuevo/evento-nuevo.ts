@@ -84,8 +84,8 @@ export function pasoDelEvento(evento: EventoNuevo): string {
  * que el organizador ve de un vistazo si le toca la otra vuelta).
  */
 export function textoDelAviso(evento: EventoNuevo): string {
-  if (evento.paso === 'primero') return 'Crea el primer torneo. Después sigues con el segundo.'
-  return `Se juega junto a «${evento.primero.name}» (${etiquetaDeLosHoyos(evento.primero)}). Al crearlo, quedan unidos en la portada del evento.`
+  if (evento.paso === 'primero') return 'Crea el torneo 1. Después sigues con el 2.'
+  return `Se juega junto a «${evento.primero.name}» (${etiquetaDeLosHoyos(evento.primero)}). Al crearlo, el evento queda armado.`
 }
 
 /** El segundo torneo no puede seguir unido al primero: la pantalla lo dice en vez de caer callada a un torneo suelto. */

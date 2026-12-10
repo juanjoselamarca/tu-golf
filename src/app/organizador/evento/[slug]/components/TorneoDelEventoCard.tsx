@@ -8,18 +8,15 @@ interface Props {
   /** 1 o 2: el orden de la portada (el primero arriba). */
   orden: number
   resumen: ResumenDelTorneoEnElEvento
-  /** Este torneo está abriendo inscripciones (el botón dice «Abriendo...»). */
-  abriendo: boolean
-  /** Otro torneo del evento está abriendo: un toque a la vez. */
-  ocupado: boolean
-  onAbrirInscripciones: () => void
 }
 
 /**
- * Un torneo dentro del panel del evento: nombre, estado, formato y hoyos, lo armado y sus acciones. «Preparar» lleva al
- * panel del torneo; «Iniciar» abre la hoja «Revisar e iniciar» de ese panel (el mismo flujo, que pide confirmar).
+ * Un torneo dentro del panel del evento: nombre, estado, formato y hoyos, lo armado y UN botón principal (Juanjo 9-dic):
+ * «Preparar» mientras falte algo (dice qué), «Iniciar torneo» con todo listo, «Ver en vivo» ya empezado. Listo o en
+ * juego, el panel del torneo sigue a mano en un link chico, para revisar o corregir.
  */
-export function TorneoDelEventoCard({ orden, resumen: r, abriendo, ocupado, onAbrirInscripciones }: Props) {
+export function TorneoDelEventoCard({ orden, resumen: r }: Props) {
+  const principal = r.accion
   return (
     <section
       aria-label={r.nombre}
@@ -46,11 +43,7 @@ export function TorneoDelEventoCard({ orden, resumen: r, abriendo, ocupado, onAb
         {r.bajada}
       </p>
 
-      {r.sinDatos ? (
-        <p role="status" className="mt-3 text-sm" style={{ color: 'var(--text-2)' }}>
-          No pudimos leer cómo va. Ábrelo con «Preparar» para verlo.
-        </p>
-      ) : (
+      {!r.sinDatos && (
         <dl className="mt-3 border-t" style={{ borderColor: 'var(--border)' }}>
           {r.filas.map((f) => (
             <div key={f.etiqueta} className="flex items-center justify-between gap-3 border-b py-2.5" style={{ borderColor: 'var(--border)' }}>
@@ -61,30 +54,27 @@ export function TorneoDelEventoCard({ orden, resumen: r, abriendo, ocupado, onAb
         </dl>
       )}
 
-      <div className="mt-4 grid grid-cols-2 gap-3">
-        <Link href={r.preparar} className={buttonClassName({ variant: 'nav', fullWidth: true })} data-testid="panel-evento-preparar">
-          Preparar
-        </Link>
-        {r.iniciar ? (
-          <Link href={r.iniciar} className={buttonClassName({ variant: 'nav', fullWidth: true })} data-testid="panel-evento-iniciar">
-            Iniciar
-          </Link>
-        ) : r.verEnVivo ? (
-          <Link href={r.verEnVivo.href} className={buttonClassName({ variant: 'nav', fullWidth: true })}>
-            {r.verEnVivo.etiqueta}
-          </Link>
-        ) : null}
-      </div>
-      {r.abrirInscripciones && (
-        <button
-          type="button"
-          onClick={onAbrirInscripciones}
-          disabled={ocupado}
+      {r.falta && (
+        <p className="mt-3 text-[15px]" style={{ color: 'var(--text-2)' }} data-testid="panel-evento-falta">
+          Falta: <span style={{ color: 'var(--text)', fontWeight: 600 }}>{r.falta}</span>
+        </p>
+      )}
+
+      <Link
+        href={principal.href}
+        className={`${buttonClassName({ variant: principal.tipo === 'preparar' ? 'nav' : 'commit', fullWidth: true })} mt-4`}
+        data-testid={`panel-evento-${principal.tipo}`}
+      >
+        {principal.etiqueta}
+      </Link>
+      {principal.tipo !== 'preparar' && (
+        <Link
+          href={r.preparar}
           className={`${buttonClassName({ variant: 'ghost', fullWidth: true })} mt-2`}
-          data-testid="panel-evento-abrir"
+          data-testid="panel-evento-revisar"
         >
-          {abriendo ? 'Abriendo...' : 'Abrir inscripciones'}
-        </button>
+          {principal.tipo === 'iniciar' ? 'Revisar la preparación' : 'Panel del torneo'}
+        </Link>
       )}
     </section>
   )

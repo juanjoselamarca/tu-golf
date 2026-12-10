@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { adminDePruebas, simulacionHabilitada, Bitacora, foto, login, nuevoContexto, CLAVE } from './helpers/simulacion-lb/base'
 import { email, jugador, limpiar, ORGANIZADOR, PAREJAS, JUNIORS, SENIORS, TODOS, LEONES_DAMAS } from './helpers/simulacion-lb/datos'
 import { alta, irAInscritos, type Medida } from './helpers/simulacion-lb/inscripcion'
+import { unirEnEvento } from './helpers/simulacion-lb/comun'
 
 /**
  * Simulación SOLO de la inscripción del LB Open con el modelo decidido el 4-dic: el COMITÉ inscribe a todos desde el
@@ -30,13 +31,8 @@ test('LB Open: inscripción por el comité', async ({ browser }) => {
   await login(p, ORGANIZADOR.email)
   const ryder = await crearTorneo(p, b, 'SIM LB Ryder Junior vs Senior', 'Match Play', 'Hoyos 1-9', ['Junior', 'Senior'])
   const ph = await crearTorneo(p, b, 'SIM LB Padre-Hijo', 'Scramble', 'Hoyos 10-18', ['General'])
-  // Vincular (dos formatos) desde el PH, como la simulación grande.
-  await p.goto(ph)
-  await p.getByRole('combobox', { name: 'Se juega junto a' }).selectOption({ index: 1 })
-  await p.getByRole('textbox', { name: 'Nombre del evento' }).fill('SIM LB Open 2026')
-  await p.getByRole('radio', { name: 'SIM LB Ryder Junior vs Senior' }).check()
-  await p.getByRole('button', { name: 'Vincular torneos' }).click()
-  await p.waitForTimeout(2500)
+  // Un evento con los dos, como la simulación grande.
+  await unirEnEvento(p, ph, 'SIM LB Ryder Junior vs Senior', 'SIM LB Open 2026')
 
   // ── Ryder: 12 jugadores con lado ──
   const ryderJug = [...JUNIORS, ...SENIORS].map((j) => ({ j, lado: j.clave.startsWith('j') ? 'Junior' : 'Senior' }))

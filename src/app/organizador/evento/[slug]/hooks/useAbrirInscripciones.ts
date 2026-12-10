@@ -24,21 +24,30 @@ export function useAbrirInscripciones() {
   const candado = useRef(false)
   const yaAbiertos = useRef<Set<string>>(new Set())
 
-  const abrir = useCallback(async (torneoId: string) => {
-    if (candado.current || yaAbiertos.current.has(torneoId)) return
+  /**
+   * «Abrir el evento»: abre los torneos en borrador que se le pasen, uno tras otro (Fable 9-dic: con uno en borrador la
+   * portada no la ve nadie). Si uno falla se dice cuál y se relee: lo ya abierto queda abierto y el botón sigue para el
+   * que falta.
+   */
+  const abrir = useCallback(async (torneoIds: readonly string[]) => {
+    const pendientes = torneoIds.filter((id) => !yaAbiertos.current.has(id))
+    if (candado.current || pendientes.length === 0) return
     candado.current = true
-    setAbriendo(torneoId)
+    setAbriendo(pendientes[0])
     try {
-      const r = await abrirInscripcionesDelTorneo(torneoId)
-      if (!r.ok) {
-        showError(r.titulo, r.texto)
-        // El pedido pudo llegar y perderse la respuesta (señal de cancha): se relee para que la tarjeta muestre el
-        // estado real y no quede un botón que a cada toque responde 409.
-        router.refresh()
-        return
+      for (const torneoId of pendientes) {
+        setAbriendo(torneoId)
+        const r = await abrirInscripcionesDelTorneo(torneoId)
+        if (!r.ok) {
+          showError(r.titulo, r.texto)
+          // El pedido pudo llegar y perderse la respuesta (señal de cancha): se relee para que el panel muestre el
+          // estado real y no quede un botón que a cada toque responde 409.
+          router.refresh()
+          return
+        }
+        yaAbiertos.current.add(torneoId)
+        setAbiertos(new Set(yaAbiertos.current))
       }
-      yaAbiertos.current.add(torneoId)
-      setAbiertos(new Set(yaAbiertos.current))
       // En un evento inscribe el comité: «Ya puedes armar la lista».
       showSuccess(tituloAlAbrirInscripciones(true), avisoAlAbrirInscripciones(true))
       router.refresh()
