@@ -7,12 +7,12 @@ import { AvisoSegundoToque, ControlesDeGolpes } from './ControlesDeGolpes'
 import { ANCHO_NUMERO_COMPACTO } from './MarcasDelNumeroDelHoyo'
 
 /** Un golpe de ventaja en el hoyo junto al nombre: el mismo punto dorado (texto AA) que la fila del match de la copa. */
-export function PuntosDeGolpeDelNombre({ golpes }: { golpes: number }) {
-  if (golpes <= 0) return null
+export function PuntosDeGolpeDelNombre({ ventaja }: { ventaja: number }) {
+  if (ventaja <= 0) return null
   return (
-    <span data-testid="golpes-recibidos-genericos" role="img" aria-label={golpes === 1 ? 'Recibe 1 golpe' : `Recibe ${golpes} golpes`}
+    <span data-testid="golpes-recibidos-genericos" role="img" aria-label={ventaja === 1 ? 'Recibe 1 golpe' : `Recibe ${ventaja} golpes`}
       style={{ display: 'inline-flex', gap: '3px', flex: '0 0 auto' }}>
-      {Array.from({ length: golpes }, (_, i) => (
+      {Array.from({ length: ventaja }, (_, i) => (
         <span key={i} style={{ display: 'inline-block', width: '8px', height: '8px', borderRadius: '50%', background: 'var(--brand-on-bg)' }} />
       ))}
     </span>
@@ -115,7 +115,7 @@ export function FilaDeAnotacion({
             </span>
             {golpesQueRecibe > 0 && (
               // Centrados con la 1ª línea del nombre (20 px de alto, puntos de 8 px).
-              <span style={{ flex: '0 0 auto', display: 'flex', marginTop: '6px' }}><PuntosDeGolpeDelNombre golpes={golpesQueRecibe} /></span>
+              <span style={{ flex: '0 0 auto', display: 'flex', marginTop: '6px' }}><PuntosDeGolpeDelNombre ventaja={golpesQueRecibe} /></span>
             )}
           </div>
           <div className="num" style={{ minHeight: '17px', marginTop: '2px', fontSize: '13px', lineHeight: 1.3, color: theme.textMuted, display: 'flex', flexWrap: 'wrap', columnGap: '6px' }}>
