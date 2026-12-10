@@ -164,8 +164,8 @@ describe('Escenario 6: estado loading (sub=null)', () => {
 // ---------------------------------------------------------------------------
 
 describe('Escenario 7: integridad del catalogo de planes', () => {
-  it('21 features en el catalogo (el en vivo #872 y los invitados de torneo son gratis)', () => {
-    expect(Object.keys(FEATURE_MIN_TIER)).toHaveLength(21)
+  it('20 features en el catalogo (el en vivo #872 y los invitados de torneo son gratis; el Modo TV se eliminó en #1090)', () => {
+    expect(Object.keys(FEATURE_MIN_TIER)).toHaveLength(20)
   })
 
   it('ningun feature mapeado a un tier inexistente', () => {
