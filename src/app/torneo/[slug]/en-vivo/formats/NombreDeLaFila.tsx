@@ -2,13 +2,14 @@
 
 // Nombre de un jugador en la fila de un match de la copa (inbox 10-dic: «Juan José Lamarca» salía en 3 líneas y
 // «Alberto Chadwic / k Sr.» partido a mitad de palabra). Reglas: como mucho 2 líneas y nunca se corta una palabra. Si el
-// nombre completo no cabe así en el ancho real de la columna, va la forma corta (`nombreCortoDePersona`: «J. Lamarca»,
+// nombre completo no cabe así en el ancho real de la columna, va la forma corta (`nombreConInicial`: «J. Lamarca»,
 // «A. Chadwick Sr.»). Se mide con una copia invisible del nombre completo y se vuelve a medir si cambia el ancho
 // (giro de pantalla, tamaño de letra). El apellido, su cola (Sr., «B.») y la C del capitán
 // van pegados: nunca queda un sufijo o la C sola en una línea.
 
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { apellidoConCola, nombreCortoDePersona } from '@/lib/nombre-corto'
+import { apellidoConCola } from '@/lib/nombre-corto'
+import { nombreConInicial } from '@/lib/iniciales'
 
 /** Alto de línea del nombre (×15 px): 2 líneas = 37,5 px. */
 const ALTO_DE_LINEA = 1.25
@@ -50,7 +51,7 @@ export function NombreDeLaFila({ nombre, corto: cortoDelPar, marca, alinear, sty
   alinear: 'left' | 'right'
   style?: CSSProperties
 }) {
-  const corto = cortoDelPar ?? nombreCortoDePersona(nombre)
+  const corto = cortoDelPar ?? nombreConInicial(nombre)
   const [usarCorto, setUsarCorto] = useState(false)
   const [cortoDesborda, setCortoDesborda] = useState(false)
   const medida = useRef<HTMLSpanElement | null>(null)

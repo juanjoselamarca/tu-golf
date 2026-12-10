@@ -56,3 +56,34 @@ describe('nombreConInicial', () => {
     expect(nombresConInicialDelPar('Tomás Lamarca', 'Juan José Lamarca')).toEqual({ a: 'T. Lamarca', b: 'J. Lamarca' })
   })
 })
+
+// Movido de nombre-corto.test.ts: la forma corta de la fila de la copa es nombreConInicial.
+describe('nombreConInicial: inicial + apellido, sin perder Sr./Jr. ni la inicial del segundo apellido', () => {
+  it.each([
+    ['Juan José Lamarca', 'J. Lamarca'],
+    ['Alberto Chadwick Sr.', 'A. Chadwick Sr.'],
+    ['Cristián Ross Sr.', 'C. Ross Sr.'],
+    ['Rodrigo Ochagavia Sr.', 'R. Ochagavia Sr.'],
+    ['Jorge Lamarca B.', 'J. Lamarca B.'],
+    ['Matías Vergara', 'M. Vergara'],
+    ['  Toño   Ureta ', 'T. Ureta'],
+    ['Álvaro Pérez Jr', 'Á. Pérez Jr'],
+    // El apellido PATERNO (el mismo del titular), con su partícula: nunca el materno.
+    ['Juan Pablo Pérez González', 'J. Pérez'],
+    ['Pedro de la Maza', 'P. de la Maza'],
+  ])('%s → %s', (completo, corto) => {
+    expect(nombreConInicial(completo)).toBe(corto)
+  })
+  it('un nombre de una palabra (o solo con sufijo) queda igual', () => {
+    expect(nombreConInicial('Pancho')).toBe('Pancho')
+    expect(nombreConInicial('Pancho Sr.')).toBe('Pancho Sr.')
+  })
+})
+
+describe('inicialesDelNombre sin la cola', () => {
+  it('«Jorge Lamarca B.» → JL (no JB); Sr./Jr. tampoco cuentan', () => {
+    expect(inicialesDelNombre('Jorge Lamarca B.')).toBe('JL')
+    expect(inicialesDelNombre('Alberto Chadwick Sr.')).toBe('AC')
+    expect(inicialesDelNombre('Pancho Sr.')).toBe('PA')
+  })
+})

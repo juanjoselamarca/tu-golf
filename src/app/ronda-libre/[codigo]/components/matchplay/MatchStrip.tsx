@@ -29,7 +29,11 @@ export function ganadorDelHoyo(h: Pick<HoyoDelDuelo, 'result'>): 'a' | 'b' | nul
   return null
 }
 
-/** El lado que recibe los golpes del hoyo (en match play solo uno: a la diferencia de course handicaps), o null. */
+/**
+ * El lado que recibe los golpes del hoyo, o null. Supone match play INDIVIDUAL (el motor da la diferencia de course
+ * handicaps a uno solo: el otro queda en 0). En un four-ball recibirían los dos lados en el mismo hoyo: si ese formato
+ * llega a esta tira, esto tiene que cambiar (hoy pintaría todo del color de A).
+ */
 function ladoQueRecibe(h: { strokesA: number; strokesB: number }): 'a' | 'b' | null {
   if (golpesDeVentajaEnHoyo(h) === 0) return null
   return h.strokesA >= h.strokesB ? 'a' : 'b'
@@ -67,7 +71,7 @@ export function MatchStrip({ mr, nombreA, nombreB, equipos }: {
           tamano={equipos ? 30 : 28}
           colores={equipos?.colores}
           golpes={equipos ? ventaja : undefined}
-          colorDelGolpe={equipos && recibe ? equipos.texto[recibe] : undefined}
+          colorDelGolpe={equipos ? (recibe ? equipos.texto[recibe] : '') : undefined}
           descripcion={`Hoyo ${h.numero} · Par ${h.par} · ${que}${equipos ? conGolpes : ''}`}
         />
       </div>

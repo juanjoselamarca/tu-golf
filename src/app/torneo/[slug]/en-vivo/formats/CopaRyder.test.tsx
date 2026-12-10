@@ -118,7 +118,7 @@ describe('CopaRyder (lienzo 10 · 10b · 10c)', () => {
 describe('CopaRyder: valor por match (decisión 01-dic)', () => {
   it('con todo a 1: sin «vale», sin «puntos en juego» y la proyección de siempre', () => {
     const { container } = render(<CopaRyder copa={copa} />)
-    expect(container.textContent).not.toMatch(/vale|Copa a/)
+    expect(container.textContent).not.toMatch(/vale|Copa a|puntos en juego|Capitanes/)
     expect(screen.getByLabelText('Cierre proyectado: Junior 3, Senior 1')).toBeTruthy()
   })
 

@@ -49,7 +49,10 @@ export function CasillaDeHoyo({ numero, lado, etiqueta, tamano, descripcion, col
    * (`golpesDeVentajaEnHoyo`), una por golpe. undefined = sin la fila.
    */
   golpes?: number
-  /** Color del lado que recibe esos golpes (así se sabe de quién son); sin él, dorado. */
+  /**
+   * Color del lado que recibe esos golpes (así se sabe de quién son). '' = fila con color pero sin golpe en este hoyo
+   * (mismo alto que las que tienen: los números quedan alineados). undefined = pelotas doradas.
+   */
   colorDelGolpe?: string
 }) {
   const relleno = lado === 'pendiente' || lado === 'sin_jugar' ? null : lado === 'empate' ? EMPATE : colores[lado]
@@ -74,7 +77,7 @@ export function CasillaDeHoyo({ numero, lado, etiqueta, tamano, descripcion, col
       >
         <span style={{ fontSize: letra.fluido }}>{texto}</span>
       </span>
-      {golpes !== undefined && <FilaDePuntosDeGolpe golpes={golpes} colores={colorDelGolpe ? Array.from({ length: golpes }, () => colorDelGolpe) : undefined} />}
+      {golpes !== undefined && <FilaDePuntosDeGolpe golpes={golpes} colores={colorDelGolpe !== undefined ? Array.from({ length: golpes }, () => colorDelGolpe) : undefined} />}
     </div>
   )
 }

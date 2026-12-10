@@ -52,6 +52,22 @@ describe('MatchStrip (copa): tantas pelotas como golpes recibe (inbox 10-dic: co
     expect(pelotasDelHoyo(5)).toBe(0)
   })
 
+  it('a quién va el golpe: A o B según quién recibe (nunca fijo en un lado)', () => {
+    render(<MatchStrip mr={{ holes: [hoyo(1, 2, 0), hoyo(2, 0, 1)] }} nombreA="Tomás" nombreB="Juan" equipos={equipos} />)
+    expect(screen.getByRole('img', { name: /^Hoyo 1 ·/ }).getAttribute('aria-label')).toMatch(new RegExp(`con 2 golpes para ${equipos.nombres.a}$`))
+    expect(screen.getByRole('img', { name: /^Hoyo 2 ·/ }).getAttribute('aria-label')).toMatch(new RegExp(`con golpe para ${equipos.nombres.b}$`))
+    const esperado = document.createElement('span')
+    esperado.style.backgroundColor = equipos.texto.a
+    const pelotaA = screen.getByRole('img', { name: /^Hoyo 1 ·/ }).lastElementChild?.firstElementChild as HTMLElement
+    expect(pelotaA.style.backgroundColor || pelotaA.style.background).toBe(esperado.style.backgroundColor)
+  })
+
+  it('las filas de pelotas tienen el mismo alto con y sin golpe (los números quedan alineados)', () => {
+    render(<MatchStrip mr={{ holes: [hoyo(1, 0, 2), hoyo(2)] }} nombreA="Tomás" nombreB="Juan" equipos={equipos} />)
+    const alto = (n: number) => (screen.getByRole('img', { name: new RegExp(`^Hoyo ${n} ·`) }).lastElementChild as HTMLElement).style.height
+    expect(alto(2)).toBe(alto(1))
+  })
+
   it('las pelotas llevan el color del lado que recibe (así se sabe de quién es el golpe)', () => {
     render(<MatchStrip mr={{ holes: [hoyo(1, 0, 2)] }} nombreA="Tomás" nombreB="Juan" equipos={equipos} />)
     const casilla = screen.getByRole('img', { name: /^Hoyo 1 ·/ })

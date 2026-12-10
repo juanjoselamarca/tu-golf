@@ -13,7 +13,9 @@ import { esConjuncionDeApellidos, esParticulaDeApellido } from './particulas-de-
  * palabras, y el mismo jugador salía «TL» en uno y «TS» en el otro.
  */
 export function inicialesDelNombre(nombre: string): string {
-  const todas = (nombre ?? '').trim().split(/\s+/).filter(Boolean)
+  // Sin la cola (Sr., Jr., «B.»): «Jorge Lamarca B.» es «JL», como la fila («J. Lamarca B.») y el titular («Lamarca»).
+  const conCola = (nombre ?? '').trim().split(/\s+/).filter(Boolean)
+  const todas = conCola.slice(0, finSinCola(conCola))
   const sinParticulas = todas.filter(p => !esParticulaDeApellido(p) && !esConjuncionDeApellidos(p))
   const partes = sinParticulas.length >= 2 ? sinParticulas : todas
   if (partes.length === 0) return '?'
@@ -27,6 +29,13 @@ export function inicialesDelNombre(nombre: string): string {
  * segundo apellido («Jorge Lamarca B.»). Fuente única: la usan `partesDelNombre` y la fila de la copa (`nombre-corto`).
  */
 export const COLA_DEL_NOMBRE = /^(?:sr|jr|ii|iii|iv|hijo|padre)\.?$|^\p{Lu}\.$/iu
+
+/** Dónde termina el nombre sin su cola: índice de la primera palabra de la cola. Nunca se come la primera palabra. */
+export function finSinCola(palabras: readonly string[]): number {
+  let fin = palabras.length
+  while (fin > 1 && COLA_DEL_NOMBRE.test(palabras[fin - 1])) fin--
+  return fin
+}
 
 /**
  * Inicial del nombre de pila + apellido paterno, a la chilena (la misma regla que `inicialesDelNombre`): «Juan José
@@ -51,8 +60,7 @@ export function partesDelNombre(nombre: string): { pila: string; apellido: strin
   const todas = (nombre ?? '').trim().split(/\s+/).filter(Boolean)
   const completo = todas.join(' ')
   // La cola (Sr., Jr., «B.») sale del final; nunca se come el nombre de pila («Pancho Sr.» queda entero).
-  let fin = todas.length
-  while (fin > 1 && COLA_DEL_NOMBRE.test(todas[fin - 1])) fin--
+  const fin = finSinCola(todas)
   const sufijo = fin < todas.length ? todas.slice(fin).join(' ') : null
   const partes = todas.slice(0, fin)
   const pila = partes[0] ?? completo
