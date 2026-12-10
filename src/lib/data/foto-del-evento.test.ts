@@ -41,6 +41,17 @@ describe('limpiarFotosDelEvento: la reemplazada y las no guardadas se van; la en
     expect(list).toHaveBeenCalledWith('eventos/ev1', { limit: 1000 })
     expect(remove).toHaveBeenCalledWith(['eventos/ev1/1.jpg', 'eventos/ev1/2.jpg'])
   })
+  it('al subir conserva la guardada de CADA torneo aunque difieran (ninguno queda sin su foto)', async () => {
+    const { remove } = storage(['1.jpg', '2.jpg', '3.jpg', '4.jpg'])
+    await limpiarFotosDelEvento('ev1', [subida('1.jpg'), subida('2.jpg'), subida('4.jpg')], SB)
+    expect(remove).toHaveBeenCalledWith(['eventos/ev1/3.jpg'])
+  })
+  it('el segundo torneo con su portada propia (drafts/…, fuera de la carpeta del evento): no borra NADA', async () => {
+    const { remove } = storage(['1.jpg', '2.jpg'])
+    const propia = `${SB}/storage/v1/object/public/tournament-covers/drafts/d9/1765.jpg`
+    await limpiarFotosDelEvento('ev1', [subida('1.jpg'), propia, subida('2.jpg')], SB)
+    expect(remove).not.toHaveBeenCalled()
+  })
   it('guardada una de la galería: se van todas las subidas', async () => {
     const { remove } = storage(['1.jpg'])
     await limpiarFotosDelEvento('ev1', [GALERIA_DE_PORTADA[0].src], SB)

@@ -43,8 +43,8 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
       await captureError(new Error('storage upload'), { context: 'evento.foto.subir', meta: { slug, size: file.size } })
       return NextResponse.json({ error: 'No se pudo subir la foto.' }, { status: 500 })
     }
-    // Una subida anterior que no se guardó queda sin uso: se va. Quedan la guardada y esta.
-    await limpiarFotosDelEvento(r.evento.id, [r.evento.foto, url], process.env.NEXT_PUBLIC_SUPABASE_URL ?? '')
+    // Una subida anterior que no se guardó queda sin uso: se va. Quedan la guardada en cada torneo y esta.
+    await limpiarFotosDelEvento(r.evento.id, [...r.evento.guardadas, url], process.env.NEXT_PUBLIC_SUPABASE_URL ?? '')
     return NextResponse.json({ ok: true, url })
   } catch (error) {
     await captureError(error, { context: 'evento.foto.subir', meta: { slug } })

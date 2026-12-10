@@ -66,6 +66,24 @@ describe('useFotoDelEvento', () => {
     expect(result.current.subida).toBe('https://sb/eventos/e1/2.jpg')
   })
 
+  it('un PNG grande achicado viaja como JPEG (tipo que el bucket acepta), no como blob sin tipo', async () => {
+    resize.mockImplementationOnce(async () => new Blob(['y'], { type: 'image/jpeg' }) as unknown as File)
+    subir.mockReturnValue({ promesa: Promise.resolve({ status: 200, body: { url: 'https://sb/eventos/e1/3.jpg' } }), cancelar: vi.fn() })
+    const { result } = renderHook(() => useFotoDelEvento('lb-open', null))
+    await act(() => result.current.subir(foto(3 * 1024 * 1024, 'image/png')))
+    const enviado = (subir.mock.calls[0][1] as FormData).get('file') as File
+    expect(enviado.type).toBe('image/jpeg')
+    expect(enviado.name).toBe('portada.jpg')
+  })
+
+  it('si no la puede decodificar devuelve la original: un PNG de 3 MB viaja tal cual, con su tipo', async () => {
+    subir.mockReturnValue({ promesa: Promise.resolve({ status: 200, body: { url: 'https://sb/eventos/e1/4.png' } }), cancelar: vi.fn() })
+    const { result } = renderHook(() => useFotoDelEvento('lb-open', null))
+    await act(() => result.current.subir(foto(3 * 1024 * 1024, 'image/png')))
+    expect(((subir.mock.calls[0][1] as FormData).get('file') as File).type).toBe('image/png')
+    expect(result.current.error).toBeNull()
+  })
+
   it('achicada sigue pasándose de lo que viaja (4 MB): no se manda, aviso claro', async () => {
     resize.mockImplementationOnce(async () => foto(4.5 * 1024 * 1024))
     const { result } = renderHook(() => useFotoDelEvento('lb-open', null))

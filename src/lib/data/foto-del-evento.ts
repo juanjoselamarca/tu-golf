@@ -72,6 +72,8 @@ export interface EventoEditable {
   nombre: string
   torneos: readonly [string, string]
   foto: string | null
+  /** La foto guardada en cada torneo: al subir otra, ninguna de las dos se borra (aunque difieran). */
+  guardadas: readonly [string | null, string | null]
 }
 
 /**
@@ -82,7 +84,8 @@ export async function eventoQueEdita(supabase: SupabaseClient, slug: string, use
   if (!evento) return null
   const accesos = await Promise.all([evento.primero, evento.segundo].map((t) => getViewerTournamentAccess(t, userId)))
   if (!accesos.every((a) => a.can('tournament.edit'))) return null
-  return { id: evento.id, slug: evento.slug, nombre: evento.nombre, torneos: [evento.primero.id, evento.segundo.id], foto: fotoDelEvento(evento) }
+  return { id: evento.id, slug: evento.slug, nombre: evento.nombre, torneos: [evento.primero.id, evento.segundo.id], foto: fotoDelEvento(evento),
+    guardadas: [evento.primero.cover_image_url ?? null, evento.segundo.cover_image_url ?? null] }
 }
 
 /** Guarda (o quita, con null) la foto en los dos torneos, en un solo UPDATE. Devuelve false si la base la rechazó. */
