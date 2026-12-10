@@ -64,11 +64,11 @@ export function HistorialView({ userId, initialRounds, initialLoadError, stats, 
   /* ── Hooks ── */
   const router = useRouter()
   const { loadError, rounds, setRounds, setLoadError, reload } =
-    useHistorialRounds({ initialRounds, initialLoadError })
+    useHistorialRounds({ userId, initialRounds, initialLoadError })
   const {
     deleting, deletingAll, savingEdit,
     deleteRound, toggleExcluded, saveEdit, deleteAllRounds,
-  } = useRoundActions({ userId, setRounds, alCambiar: router.refresh })
+  } = useRoundActions({ userId, setRounds, alCambiar: () => router.refresh() })
   const { isExpanded, toggleExpand, forceExpand, courseParCache } = useExpandedRounds()
   const toast = useToast()
 

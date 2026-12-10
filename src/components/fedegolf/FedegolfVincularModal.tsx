@@ -152,7 +152,7 @@ export function FedegolfVincularModal({
               onClick={close}
               disabled={busy}
               aria-label="Cerrar"
-              style={{ background: 'transparent', border: 'none', padding: '4px', cursor: busy ? 'not-allowed' : 'pointer', color: 'var(--text-3)', flexShrink: 0, lineHeight: 0, opacity: busy ? 0.4 : 1 }}
+              style={{ background: 'transparent', border: 'none', padding: 0, minWidth: 44, minHeight: 44, margin: '-8px -10px 0 0', display: 'grid', placeItems: 'center', cursor: busy ? 'not-allowed' : 'pointer', color: 'var(--text-3)', flexShrink: 0, lineHeight: 0, opacity: busy ? 0.4 : 1 }}
             >
               <X size={20} strokeWidth={2} />
             </button>
@@ -272,7 +272,7 @@ export function FedegolfVincularModal({
 
               <div style={{ marginTop: '20px' }}>
                 <Button variant="commit" size="lg" loading={submitting} disabled={submitting} onClick={handleVincular} style={{ width: '100%' }}>
-                  {trayendoTarjetas ? 'Trayendo tus tarjetas…' : submitting ? 'Vinculando…' : 'Vincular cuenta'}
+                  <span aria-live="polite">{trayendoTarjetas ? 'Trayendo tus tarjetas…' : submitting ? 'Vinculando…' : 'Vincular cuenta'}</span>
                 </Button>
               </div>
 

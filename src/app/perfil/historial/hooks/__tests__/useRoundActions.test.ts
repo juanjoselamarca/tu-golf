@@ -10,6 +10,8 @@ import type { HistoricalRound } from '../../lib/types'
 let selectResult: { data: unknown; error: unknown } = { data: [{ id: 'r1' }], error: null }
 /** Lo que responde la base al preguntar si la ronda sigue ahí (`existeRonda`). */
 let existeResult: { data: unknown; error: unknown } = { data: { id: 'r1' }, error: null }
+/** Usuario de la sesión del navegador (puede no ser el dueño de la lista: otra pestaña cambió de cuenta). */
+let usuarioDeLaSesion = 'u1'
 const rpcSpy = vi.fn(() => Promise.resolve({ data: 5.1, error: null }))
 
 vi.mock('@/lib/supabase', () => ({
@@ -24,6 +26,7 @@ vi.mock('@/lib/supabase', () => ({
       eq: () => ({ maybeSingle: () => Promise.resolve(existeResult) }),
     })
     b.rpc = rpcSpy
+    b.auth = { getSession: () => Promise.resolve({ data: { session: { user: { id: usuarioDeLaSesion } } } }) }
     return b
   },
 }))
@@ -34,6 +37,7 @@ const round = { id: 'r1', excluded_from_handicap: false } as HistoricalRound
 beforeEach(() => {
   selectResult = { data: [{ id: 'r1' }], error: null }
   existeResult = { data: { id: 'r1' }, error: null }
+  usuarioDeLaSesion = 'u1'
   rpcSpy.mockClear()
 })
 
@@ -67,6 +71,19 @@ describe('useRoundActions — falla silenciosa', () => {
     expect(setRounds).toHaveBeenCalledTimes(1)
     expect(alCambiar).toHaveBeenCalledTimes(1)
     expect(rpcSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('deleteRound: 0 filas con la sesión de OTRA cuenta (cambió en otra pestaña) → noop, no la saca aunque no la vea', async () => {
+    selectResult = { data: [], error: null }
+    existeResult = { data: null, error: null }
+    usuarioDeLaSesion = 'u2'
+    const setRounds = vi.fn()
+    const { result } = renderHook(() => useRoundActions({ userId: 'u1', setRounds }))
+    let res
+    await act(async () => { res = await result.current.deleteRound('r1') })
+    expect(res).toEqual({ ok: false, reason: 'noop' })
+    expect(setRounds).not.toHaveBeenCalled()
+    expect(rpcSpy).not.toHaveBeenCalled()
   })
 
   it('deleteRound: 0 filas y no se pudo saber si sigue → noop, no la saca', async () => {

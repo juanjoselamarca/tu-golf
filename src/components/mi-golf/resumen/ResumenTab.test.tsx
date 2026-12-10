@@ -94,7 +94,8 @@ describe('ResumenTab', () => {
     soltarTarjetas()
     await waitFor(() => expect(refrescar).toHaveBeenCalledTimes(1))
     expect(llamadas).toEqual(['/api/fedegolf/vincular', '/api/fedegolf/sync-tarjetas'])
-    expect(screen.queryByRole('dialog', { name: 'Vincular con FedeGolf' })).toBeNull()
+    // Se cierra junto con la recarga (misma transición), no antes.
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Vincular con FedeGolf' })).toBeNull())
   })
 
   it('requiere reconexión: abre en FedeGolf y ofrece «Reconectar» (sin frase) en el hero y en el panel, sin «Ver todas»', () => {

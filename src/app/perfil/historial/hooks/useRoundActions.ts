@@ -78,6 +78,19 @@ export interface UseRoundActionsResult {
  * Awaiteado para confirmar al usuario con el número real (no una promesa vacía).
  * La RPC retorna numeric (el índice) o null (<3 rondas válidas).
  */
+/**
+ * Un borrado de 0 filas fue porque la ronda ya no estaba (no porque RLS la frenó). Solo vale
+ * si la sesión es la del dueño de la lista: con otra cuenta abierta en otra pestaña, la ronda
+ * ajena tampoco se ve y parecería borrada sin estarlo.
+ */
+async function yaNoEstaba(id: string, userId: string | null): Promise<boolean> {
+  if (!userId) return false
+  const supabase = createClient()
+  const { data: { session } } = await supabase.auth.getSession()
+  if (session?.user.id !== userId) return false
+  return (await existeRonda(supabase, id)) === false
+}
+
 async function recalcIndice(userId: string | null): Promise<number | null> {
   if (!userId) return null
   const { indice, error } = await recalcularYLeerIndice(createClient(), userId)
@@ -107,7 +120,7 @@ export function useRoundActions({ userId, setRounds, alCambiar }: UseRoundAction
       // 0 filas: o ya no estaba (la pantalla mostraba una lista vieja: el jugador quería
       // que no estuviera y no está → se saca), o RLS la frenó (sigue ahí → NO se saca:
       // sería el bug "se borra pero vuelve"). Se pregunta a la base cuál de los dos es.
-      if (await existeRonda(createClient(), id) === false) {
+      if (await yaNoEstaba(id, userId)) {
         setRounds(prev => prev.filter(r => r.id !== id))
         alCambiar?.()
         return { ok: true, index: await recalcIndice(userId) }
@@ -136,8 +149,8 @@ export function useRoundActions({ userId, setRounds, alCambiar }: UseRoundAction
       })
       return { ok: false, reason: error ? 'error' : 'noop' }
     }
-    alCambiar?.()
     const index = await recalcIndice(userId)
+    alCambiar?.()
     return { ok: true, index }
   }, [userId, setRounds, alCambiar])
 
@@ -159,9 +172,9 @@ export function useRoundActions({ userId, setRounds, alCambiar }: UseRoundAction
         ? { ...r, scores: res.scores, total_gross: res.total_gross, holes_played: res.holes_played, diferencial: res.diferencial, metadata: res.metadata as HistoricalRound['metadata'] }
         : r
     ))
-    alCambiar?.()
-    // El diferencial cambió — recalcular índice.
+    // El diferencial cambió — recalcular índice (antes de refrescar: la página lo muestra).
     const index = await recalcIndice(userId)
+    alCambiar?.()
     return { ok: true, index }
   }, [userId, setRounds, alCambiar])
 
