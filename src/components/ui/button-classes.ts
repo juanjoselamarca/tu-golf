@@ -24,9 +24,11 @@ const SIZES: Record<Size, string> = {
 // #c4992a sobre blanco da 2.65:1 y reprueba WCAG AA; --brand-on-bg da
 // 5.06:1 en claro y 6.47:1 en oscuro. El borde de `nav` usa el mismo token
 // (con `border-gold/60` medía 1.74:1 en claro), igual que el CTA de UpsellCard.
+// `commit` rellena con el mismo dorado por tema y su texto encima: blanco en claro (5.06:1), navy en oscuro
+// (7.35:1). Hover y presionado oscurecen con brillo; bajar la opacidad aclaraba el fondo y el blanco caía a 4.1:1.
 const VARIANTS: Record<Variant, string> = {
   commit:
-    'bg-gold text-bg-deep hover:bg-gold/90 active:bg-gold/80 shadow-sm',
+    'bg-[color:var(--brand-on-bg)] text-[color:var(--on-brand-on-bg)] hover:brightness-95 active:brightness-90 shadow-sm',
   nav:
     'bg-transparent text-gold-text border border-[color:var(--brand-on-bg)] hover:bg-gold/10 active:bg-gold/20',
   ghost:
