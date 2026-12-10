@@ -12,17 +12,24 @@ import {
   type CourseRowParaAptitud,
 } from '@/lib/data/course-aptitud'
 import { captureError } from '@/lib/error-tracking'
+import { hoyEnChile } from '@/lib/fecha-chile'
+import { TORNEO_SIN_EMPEZAR_STATUSES, torneoSinEmpezar } from '@/golf/tournament-status'
 import type { CourseOption, DraftSummary, TournamentSummary } from '@/app/organizador/nuevo/types'
-import { fetchEventoDelTorneo, type EventoDosFormatos } from '@/lib/data/torneos-dos-formatos'
+import { fetchEventoDelTorneo, fueraDeEventos, type EventoDelOrganizador, type EventoDosFormatos } from '@/lib/data/torneos-dos-formatos'
 
 export interface DatosDelNuevoTorneo {
   courses: CourseOption[]
   drafts: DraftSummary[]
   tournaments: TournamentSummary[]
+  /**
+   * Sus torneos que pueden ser el torneo 1 de un evento nuevo («Ya lo creé»): sin empezar, de hoy en adelante (en
+   * Chile) y que no están en otro evento. Al elegir uno ya unido, el paso 2 lo rechazaba recién al final.
+   */
+  libresParaEvento: TournamentSummary[]
 }
 
 export async function fetchDatosDelNuevoTorneo(supabase: SupabaseClient, userId: string): Promise<DatosDelNuevoTorneo> {
-  const [coursesRes, teesRes, draftsRes, tournamentsRes] = await Promise.all([
+  const [coursesRes, teesRes, draftsRes, tournamentsRes, sinEmpezarRes, eventosRes] = await Promise.all([
     // par_total + course_rating viajan en la MISMA consulta que ya se hacía:
     // el guardarrail no agrega un round-trip a la carga del wizard.
     supabase.from('courses').select(`id, nombre, ciudad, ${COLUMNAS_APTITUD_COURSES}`).order('nombre'),
@@ -40,6 +47,18 @@ export async function fetchDatosDelNuevoTorneo(supabase: SupabaseClient, userId:
       .eq('organizer_id', userId)
       .order('date_start', { ascending: false })
       .limit(5),
+    supabase
+      .from('tournaments')
+      .select('id, name, slug, format, date_start')
+      .eq('organizer_id', userId)
+      .eq('es_demo', false)
+      .in('status', [...TORNEO_SIN_EMPEZAR_STATUSES])
+      .or(`date_start.is.null,date_start.gte.${hoyEnChile()}`)
+      .order('date_start', { ascending: true })
+      .order('id')
+      // Holgado: los que ya están en un evento se descartan después, y el selector muestra hasta 20.
+      .limit(200),
+    supabase.from('torneos_dos_formatos').select('torneo_primero, torneo_segundo').eq('organizer_id', userId),
   ])
 
   // tournament_drafts.name puede venir como columna generada (config->>name).
@@ -64,15 +83,26 @@ export async function fetchDatosDelNuevoTorneo(supabase: SupabaseClient, userId:
     aptitud: aptitudes.get(c.id),
   }))
 
-  const tournaments: TournamentSummary[] = (tournamentsRes.data ?? []).map((t) => ({
+  const aResumen = (t: Record<string, unknown>): TournamentSummary => ({
     id: t.id as string,
     name: (t.name as string) ?? '',
     format: (t.format as string) ?? '',
     date_start: (t.date_start as string) ?? '',
     slug: (t.slug as string) ?? '',
-  }))
+  })
+  const tournaments: TournamentSummary[] = (tournamentsRes.data ?? []).map(aResumen)
 
-  return { courses, drafts, tournaments }
+  // Sin poder leer sus eventos no se ofrece ninguno: mejor sin la opción que ofrecer uno ya unido.
+  if (sinEmpezarRes.error || eventosRes.error) {
+    void captureError(sinEmpezarRes.error ?? eventosRes.error, { context: 'nuevo-torneo.libresParaEvento' })
+  }
+  const libresParaEvento = eventosRes.error
+    ? []
+    : fueraDeEventos((sinEmpezarRes.data ?? []).map(aResumen), (eventosRes.data ?? []) as EventoDelOrganizador[])
+        .filter((t) => t.slug)
+        .slice(0, 20)
+
+  return { courses, drafts, tournaments, libresParaEvento }
 }
 
 /** El primer torneo de un «Evento de dos formatos», ya creado: el segundo se juega junto a él. */
@@ -105,6 +135,8 @@ export type LecturaDelPrimerTorneo =
    * Ya está en ESTE evento (mismo nombre): el segundo ya se creó y se unió, y se volvió atrás o se recargó la URL vieja.
    */
   | { estado: 'ya_armado'; primero: PrimerTorneoDelEvento; evento: Pick<EventoDosFormatos, 'slug' | 'nombre'> & { segundoSlug: string } }
+  /** Ya empezó o terminó: un evento no se separa con un torneo empezado, así que no se une (Fable 10-dic). */
+  | { estado: 'ya_empezo'; primero: PrimerTorneoDelEvento }
   /** No se pudo leer (se reporta): se puede reintentar. */
   | { estado: 'error' }
 
@@ -117,7 +149,7 @@ export async function fetchPrimerTorneoDelEvento(
 ): Promise<LecturaDelPrimerTorneo> {
   const { data, error } = await supabase
     .from('tournaments')
-    .select('id, slug, name, course_id, date_start, hole_count, hoyo_inicio, formato_juego')
+    .select('id, slug, name, status, course_id, date_start, hole_count, hoyo_inicio, formato_juego')
     .eq('slug', slug)
     .eq('organizer_id', userId)
     .maybeSingle()
@@ -143,7 +175,7 @@ export async function fetchPrimerTorneoDelEvento(
     void captureError(err, { context: 'organizador.nuevo.evento_del_primer_torneo', meta: { slug } })
     return { estado: 'error' }
   }
-  if (!evento) return { estado: 'ok', primero }
+  if (!evento) return torneoSinEmpezar(data.status as string | null) ? { estado: 'ok', primero } : { estado: 'ya_empezo', primero }
   if (evento.nombre === nombreDelEvento) {
     const segundo = evento.primero.id === primero.id ? evento.segundo : evento.primero
     return { estado: 'ya_armado', primero, evento: { slug: evento.slug, nombre: evento.nombre, segundoSlug: segundo.slug } }

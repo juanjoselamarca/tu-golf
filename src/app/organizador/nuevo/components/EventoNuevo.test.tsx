@@ -30,7 +30,28 @@ describe('StartModal: Evento de dos formatos', () => {
     fireEvent.change(screen.getByTestId('nuevo-evento-nombre'), { target: { value: '  LB Open 2026 ' } })
     expect(seguir.disabled).toBe(false)
     fireEvent.click(seguir)
-    expect(h.onEmpezarEvento).toHaveBeenCalledWith('LB Open 2026')
+    expect(h.onEmpezarEvento).toHaveBeenCalledWith('LB Open 2026', undefined)
+  })
+
+  it('«Torneo 1»: ofrece usar uno suyo libre (los elige el servidor) y sigue con el torneo 2', () => {
+    const libres = [{ id: 'a', name: 'LB Ryder', format: 'match_play', date_start: '2999-12-12', slug: 'lb-ryder' }]
+    const h = renderModal({ libresParaEvento: libres })
+    fireEvent.click(screen.getByTestId('nuevo-evento-dos-formatos'))
+    fireEvent.change(screen.getByTestId('nuevo-evento-nombre'), { target: { value: 'LB Open 2026' } })
+    const select = screen.getByTestId('nuevo-evento-primero-existente') as HTMLSelectElement
+    expect([...select.options].map((o) => o.value)).toEqual(['', 'lb-ryder'])
+    fireEvent.change(select, { target: { value: 'lb-ryder' } })
+    const seguir = screen.getByTestId('nuevo-evento-empezar')
+    expect(seguir.textContent).toBe('Seguir con el torneo 2')
+    fireEvent.click(seguir)
+    expect(h.onEmpezarEvento).toHaveBeenCalledWith('LB Open 2026', 'lb-ryder')
+  })
+
+  it('sin torneos suyos por jugar no muestra el selector', () => {
+    renderModal()
+    fireEvent.click(screen.getByTestId('nuevo-evento-dos-formatos'))
+    expect(screen.queryByTestId('nuevo-evento-primero-existente')).toBeNull()
+    expect(screen.getByTestId('nuevo-evento-empezar').textContent).toBe('Crear el torneo 1')
   })
 
   it('en el primero: el aviso «Torneo 1 de 2» con el nombre y la salida a un torneo suelto; sin la opción de evento', () => {

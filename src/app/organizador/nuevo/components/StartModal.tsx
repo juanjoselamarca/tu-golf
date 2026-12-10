@@ -31,7 +31,11 @@ export interface StartModalProps {
   /** Dentro de un «Evento de dos formatos»: en qué paso va. */
   evento?: EventoNuevo | null
   /** Fuera de un evento: empezar uno con este nombre. */
-  onEmpezarEvento?: (nombre: string) => void
+  onEmpezarEvento?: (nombre: string, slugDelPrimero?: string) => void
+  /** Navegando al evento recién empezado: nada más se puede tocar hasta que llegue. */
+  entrandoAlEvento?: boolean
+  /** Torneos suyos que pueden ser el torneo 1 de un evento nuevo. */
+  libresParaEvento?: TournamentSummary[]
   /** Segundo torneo de un evento: empezar con la cancha, la fecha y los hoyos del primero. */
   onEmpezarJuntoAlPrimero?: () => void
   /** Dentro de un evento: dejarlo (torneo suelto o, en el segundo, volver al primero). */
@@ -45,7 +49,9 @@ export function StartModal({
   onStartFromTemplate,
   onDuplicateFromTournament,
   onResumeDraft,
-  creating,
+  creating: creandoBorrador,
+  entrandoAlEvento = false,
+  libresParaEvento = [],
   errorMsg,
   evento = null,
   onEmpezarEvento,
@@ -56,10 +62,12 @@ export function StartModal({
   // Durante SSR renderea formato absoluto (determinístico); tras hydrate cambia a relativo.
   const [mounted, setMounted] = useState(false)
   useEffect(() => setMounted(true), [])
+  // Todo bloqueado mientras se crea el borrador o se entra al evento; «Creando...» solo al crear.
+  const creating = creandoBorrador || entrandoAlEvento
   // Qué botón de arriba se tocó: «Creando...» va en ese, no en el otro (en el segundo torneo hay dos).
   const [tocado, setTocado] = useState<'junto' | 'cero' | null>(null)
-  const creandoJunto = creating && tocado === 'junto'
-  const creandoDesdeCero = creating && (tocado === 'cero' || (tocado === null && evento?.paso !== 'segundo'))
+  const creandoJunto = creandoBorrador && tocado === 'junto'
+  const creandoDesdeCero = creandoBorrador && (tocado === 'cero' || (tocado === null && evento?.paso !== 'segundo'))
 
   return (
     <div style={pageStyle}>
@@ -99,7 +107,7 @@ export function StartModal({
           {creandoDesdeCero ? 'Creando...' : evento?.paso === 'segundo' ? 'Empezar en blanco' : '+ Empezar desde cero'}
         </Button>
 
-        {!evento && onEmpezarEvento && <OpcionEventoDeDosFormatos onEmpezar={onEmpezarEvento} disabled={creating} />}
+        {!evento && onEmpezarEvento && <OpcionEventoDeDosFormatos onEmpezar={onEmpezarEvento} disabled={creating} entrando={entrandoAlEvento} torneosPropios={libresParaEvento} />}
 
         {/* Dentro de un evento, las plantillas (18 hoyos, otros formatos) y duplicar torneos viejos solo confunden: el
             organizador no supo cuál tocar y el segundo torneo partía vacío (simulación LB Open 09-dic). */}

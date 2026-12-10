@@ -66,7 +66,9 @@ export async function vincularAlPrimeroDelEvento(
       const slugDelEvento = (json as { vinculo?: { slug?: unknown } | null } | null)?.vinculo?.slug
       return { unidos: true, slugDelEvento: typeof slugDelEvento === 'string' && slugDelEvento ? slugDelEvento : null }
     }
-    if ((json as { error?: unknown } | null)?.error === 'tope_admins') return { unidos: false }
+    // Esperables, no fallas: el torneo ya tenía muchos admins o uno de los dos ya empezó (el panel lo explica).
+    const codigo = (json as { error?: unknown } | null)?.error
+    if (codigo === 'tope_admins' || codigo === 'empezado') return { unidos: false }
     void captureError(new Error(`vincular evento nuevo: ${res.status}`), { context: 'organizador.nuevo.vincular_evento', meta: { slug } })
   } catch (err) {
     void captureError(err, { context: 'organizador.nuevo.vincular_evento', meta: { slug } })

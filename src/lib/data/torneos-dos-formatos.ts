@@ -16,6 +16,7 @@ import type { EventoDeLaLista } from '@/golf/torneo/eventos-en-lista'
 import { esTablaAusente } from '@/lib/data/pg-errors'
 import { rutaDelEvento } from '@/golf/torneo/entrada-del-evento'
 import { ownedOrMemberFilter } from '@/lib/data/tournaments/access'
+import { TORNEO_SIN_EMPEZAR_STATUSES, torneoSinEmpezar } from '@/golf/tournament-status'
 
 export const TORNEO_DE_LA_PORTADA_SELECT =
   'id, slug, name, status, formato_juego, modo_juego, hole_count, hoyo_inicio, total_rounds, date_start, date_end, course_name, organizer_id, courses(nombre)'
@@ -282,6 +283,15 @@ export interface TorneoVinculable {
   mismaFecha: boolean
 }
 
+/** Una fila de `torneos_dos_formatos` reducida a sus dos torneos. */
+export type EventoDelOrganizador = { torneo_primero: string; torneo_segundo: string }
+
+/** Los torneos que no están en ninguno de estos eventos (un torneo va en un solo evento; lo exige la base). */
+export function fueraDeEventos<T extends { id: string }>(torneos: readonly T[], eventos: readonly EventoDelOrganizador[]): T[] {
+  const enEvento = new Set(eventos.flatMap((e) => [e.torneo_primero, e.torneo_segundo]))
+  return torneos.filter((t) => !enEvento.has(t.id))
+}
+
 /**
  * Torneos del organizador que se pueden vincular con `torneo`: suyos, distintos y que no estén ya en otro evento.
  * Primero los de la misma fecha; después del más nuevo al más viejo. Tope 50 (el selector no es un buscador).
@@ -299,6 +309,9 @@ export async function listarTorneosVinculables(
     .select('id, slug, name, status, date_start')
     .eq('organizer_id', organizerId)
     .eq('es_demo', false)
+    // Solo sin empezar: un evento no se separa con un torneo empezado, así que unir uno empezado o cerrado dejaría
+    // al torneo nuevo atrapado para siempre (Fable 10-dic).
+    .in('status', [...TORNEO_SIN_EMPEZAR_STATUSES])
     .neq('id', torneo.id)
   const [{ data: torneos, error }, { data: eventos, error: errEventos }] = await Promise.all([
     (soloIds ? delDueno.in('id', [...soloIds]) : delDueno)
@@ -309,16 +322,20 @@ export async function listarTorneosVinculables(
   ])
   if (error) throw new Error(error.message)
   if (errEventos && !esTablaAusente(errEventos)) throw new Error(errEventos.message)
-  const ocupados = new Set<string>()
-  for (const e of (eventos ?? []) as Array<{ torneo_primero: string; torneo_segundo: string }>) {
-    ocupados.add(e.torneo_primero)
-    ocupados.add(e.torneo_segundo)
-  }
-  const lista = ((torneos ?? []) as Array<Omit<TorneoVinculable, 'mismaFecha'>>)
-    .filter(t => !ocupados.has(t.id))
+  const lista = fueraDeEventos((torneos ?? []) as Array<Omit<TorneoVinculable, 'mismaFecha'>>, (eventos ?? []) as EventoDelOrganizador[])
     .map(t => ({ ...t, mismaFecha: mismaFechaDeInicio(t.date_start, torneo.date_start) }))
   // sort estable: dentro de cada grupo se conserva el orden de la consulta.
   return lista.sort((a, b) => Number(b.mismaFecha) - Number(a.mismaFecha)).slice(0, 50)
+}
+
+/** Si los dos torneos siguen sin empezar: false si alguno visible empezó; null si no se ven los dos (lo decide `crearVinculo`). */
+export async function ambosSinEmpezar(supabase: SupabaseClient, ids: readonly [string, string]): Promise<boolean | null> {
+  const { data, error } = await supabase.from('tournaments').select('id, status').in('id', [...ids])
+  if (error) throw new Error(error.message)
+  const filas = (data ?? []) as Array<{ id: string; status: string | null }>
+  if (filas.some((t) => !torneoSinEmpezar(t.status))) return false
+  if (filas.length < 2) return null
+  return true
 }
 
 export type ErrorDelVinculo = 'ya_vinculado' | 'torneo_ajeno' | 'tope_admins' | 'no_disponible' | 'error'

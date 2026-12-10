@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
 import { join } from 'node:path'
 import { adminDePruebas, simulacionHabilitada, Bitacora, EVIDENCIA, foto, login, nuevoContexto, type Evento } from './helpers/simulacion-lb/base'
-import { abrirFila, crearGrupos, iniciar, irAPaso, slugDe } from './helpers/simulacion-lb/comun'
+import { abrirFila, crearGrupos, iniciar, irAPaso, slugDe, unirEnEvento } from './helpers/simulacion-lb/comun'
 import { crearCuentasDD, emailDD, jugadorDD, limpiarDD, MATCHES_DD, ORGANIZADOR_DD, PREFIJO_DD } from './helpers/simulacion-lb/dia-dificil/datos-dd'
 import { jugarSalida1, jugarSalida2, type ResultadoSalida1 } from './helpers/simulacion-lb/dia-dificil/salidas-dd'
 import { cerrarTorneo, compararDD, copaEmpatada, corregirTrasFinalizar, leerCopa, matchFinalizadoEnJuego, reabrirUnMatchEnJuego } from './helpers/simulacion-lb/dia-dificil/comite-dd'
@@ -78,21 +78,15 @@ test('LB Open: día difícil del Ryder', async ({ browser }) => {
 async function prepararEvento(p: Page, b: Bitacora): Promise<Evento> {
   const ryder = await crearTorneo(p, b, `${PREFIJO_DD} Ryder`, 'Match Play', 'Hoyos 1-9')
   const ph = await crearTorneo(p, b, `${PREFIJO_DD} Padre-Hijo`, 'Scramble', 'Hoyos 10-18')
-  await p.getByRole('combobox', { name: 'Se juega junto a' }).selectOption({ index: 1 })
-  await p.getByRole('textbox', { name: 'Nombre del evento' }).fill(`${PREFIJO_DD} Open`)
-  await p.getByRole('radio', { name: `${PREFIJO_DD} Ryder` }).check()
-  await p.getByRole('button', { name: 'Vincular torneos' }).click()
-  await p.getByRole('button', { name: 'Vincular torneos' }).waitFor({ state: 'hidden', timeout: 20_000 }).catch(() => {})
+  const portada = await unirEnEvento(p, ph, `${PREFIJO_DD} Ryder`, `${PREFIJO_DD} Open`)
   for (const url of [ph, ryder]) {
     await p.goto(url)
     await p.getByRole('button', { name: 'Abrir inscripciones' }).click()
     await p.getByRole('button', { name: 'Abrir inscripciones' }).waitFor({ state: 'hidden', timeout: 20_000 }).catch(() => {})
   }
   await p.goto(`${ryder}?paso=preparar`)
-  await p.getByText('Orden, nombre y portada del evento', { exact: true }).click()
-  const portada = await p.getByRole('link', { name: 'Ver portada' }).getAttribute('href')
   await foto(p, 'dd-10-evento-listo')
-  const ev = { ryder, ph, portada: portada!.split('?')[0], slugRyder: slugDe(ryder), slugPh: slugDe(ph) }
+  const ev = { ryder, ph, portada, slugRyder: slugDe(ryder), slugPh: slugDe(ph) }
   b.log(`evento: ${JSON.stringify(ev)}`)
   return ev
 }

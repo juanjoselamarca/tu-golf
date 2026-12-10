@@ -23,6 +23,26 @@ export const nombrePareja = (id: string) => {
 export const primerNombre = (clave: string) => jugador(clave).nombre.split(' ')[0]
 export const slugDe = (u: string) => u.split('/organizador/')[1].split('/')[0]
 
+/**
+ * Une dos torneos ya creados en un evento (el Padre-Hijo junto al Ryder, el Ryder arriba) por la misma API que usa la
+ * app, con la sesión del organizador. Desde el 9-dic la UI ya no tiene «Vincular» (el evento nace desde Nuevo torneo →
+ * «Evento de dos torneos»): estas simulaciones crean los torneos sueltos para medir el día de juego, no la creación,
+ * que la mide `simulacion-lb-perfiles`. Devuelve el link limpio de la portada.
+ */
+export async function unirEnEvento(p: Page, urlDelSegundo: string, nombreDelPrimero: string, nombreDelEvento: string): Promise<string> {
+  const slug = slugDe(urlDelSegundo)
+  const leido = await p.request.get(`/api/torneos/${slug}/dos-formatos`)
+  expect(leido.ok(), `leer candidatos de ${slug}`).toBe(true)
+  const { candidatos } = (await leido.json()) as { candidatos: Array<{ id: string; name: string }> }
+  const primero = candidatos.find((c) => c.name === nombreDelPrimero)
+  expect(primero, `«${nombreDelPrimero}» entre los torneos libres`).toBeTruthy()
+  const r = await p.request.post(`/api/torneos/${slug}/dos-formatos`, { data: { otroTorneoId: primero!.id, nombre: nombreDelEvento, esteArriba: false } })
+  expect(r.ok(), `unir en evento: ${r.status()}`).toBe(true)
+  const { vinculo } = (await r.json()) as { vinculo: { slug: string } | null }
+  expect(vinculo?.slug).toBeTruthy()
+  return `/evento/${vinculo!.slug}`
+}
+
 /** Toques contados por tarea (cada click de un dedo). */
 export const toques: Array<{ rol: string; tarea: string; n: number }> = []
 export async function tocar(l: Locator, cont: { n: number }) {
