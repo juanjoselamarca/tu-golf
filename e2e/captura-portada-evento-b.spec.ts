@@ -88,6 +88,8 @@ test('portada B del evento: fotos 390 px claro y oscuro de cada pantalla y estad
     await anon.goto(`/torneo/${ryder.slug}/en-vivo`)
     await expect(anon.getByTestId('cabecera-del-evento')).toBeVisible({ timeout: 30_000 })
     await expect(anon.getByTestId('copa-sin-matches')).toHaveText('Los matches aparecen al iniciar el torneo.', { timeout: 30_000 })
+    // El 0 a 0 de la copa arriba de la frase (sin filtros: lo cubre LiveView-evento.test).
+    await expect(anon.getByTestId('leyenda-del-marcador')).toBeVisible()
     await foto(anon, 'envivo-antes', tema)
     await anon.context().close()
 
@@ -98,6 +100,9 @@ test('portada B del evento: fotos 390 px claro y oscuro de cada pantalla y estad
     const caja = await iniciar.boundingBox()
     medidas[`panel-iniciar-${tema}`] = caja
     expect((caja?.y ?? 9999) + (caja?.height ?? 0), '«Iniciar torneo» del primero, entero sobre el pliegue a 390×844').toBeLessThanOrEqual(844)
+    // El volver del panel es el mismo del en vivo: cuadrado de 44 px con su chevron.
+    const volver = await p.getByTestId('panel-evento-volver').boundingBox()
+    expect([volver?.width, volver?.height]).toEqual([44, 44])
     await foto(p, 'panel-antes', tema)
     await p.screenshot({ path: join(DIR, `panel-antes-completo-${tema}.png`), fullPage: true })
 
@@ -122,7 +127,8 @@ test('portada B del evento: fotos 390 px claro y oscuro de cada pantalla y estad
     const p = await telefono(browser, baseURL, tema, true)
     await p.goto(`${panel}/foto`)
     await expect(p.getByTestId('selector-foto-quitar')).toBeVisible({ timeout: 30_000 })
-    await foto(p, 'selector-quitar', tema)
+    await expect(p.getByText('Volver al panel')).toBeVisible()
+    await p.screenshot({ path: join(DIR, `selector-quitar-${tema}.png`), fullPage: true })
     await p.context().close()
   }
 
