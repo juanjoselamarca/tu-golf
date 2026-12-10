@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { calcularScramble, calcularFoursome } from '@/golf/formats'
-import { netoEnVivo, conNetoEnVivo, netoEnVivoRestaElHcpCompleto, netoEnVivoDeLaTarjeta, estadoDeLaCopaPorConfirmar, rondaConFormaDeCopa } from './neto-en-vivo'
+import { netoEnVivo, conNetoEnVivo, golpesJugados, netoEnVivoRestaElHcpCompleto, netoEnVivoDeLaTarjeta, estadoDeLaCopaPorConfirmar, rondaConFormaDeCopa } from './neto-en-vivo'
 import { computeScrambleStandings, computeFoursomeStandings } from './team-standings'
 
 // Copa Padre-Hijo: 9 hoyos por el 10 (10-18), par 4, SI de la vuelta 1..9 desordenado.
@@ -185,5 +185,52 @@ describe('rondaConFormaDeCopa — fuente única de la forma', () => {
     expect(rondaConFormaDeCopa({ hoyos: 9, formato: 'best_ball', modo: 'neto' })).toBe(false)
     expect(rondaConFormaDeCopa({ hoyos: 9, formato: 'match_play', modo: 'neto' })).toBe(false)
     expect(rondaConFormaDeCopa({ hoyos: 9, formato: 'stroke_play', modo: 'neto' })).toBe(false)
+  })
+})
+
+// El GWI del Padre-Hijo proyecta en neto los hoyos que faltan: necesita el neto por SI de lo jugado (bruto − golpes
+// de los hoyos jugados), con el reparto del motor. Con HCP 3 los golpes caen en el 11 (SI 1), el 15 (SI 2) y el 13 (SI 3).
+describe('golpesJugados (los golpes de los hoyos ya jugados)', () => {
+  it('sin salir: ninguno; terminada: todos', () => {
+    expect(golpesJugados(calcularScramble(pareja('P', [], 3), HOYOS, PAR_TOTAL))).toBe(0)
+    expect(golpesJugados(calcularScramble(pareja('P', [4, 4, 4, 4, 4, 4, 4, 4, 4], 3), HOYOS, PAR_TOTAL))).toBe(3)
+  })
+
+  it('a mitad de vuelta por el 10: jugados 10-13 → los golpes del 11 y del 13', () => {
+    const r = calcularScramble(pareja('P', [4, 4, 4, 4], 3), HOYOS, PAR_TOTAL)
+    expect(golpesJugados(r)).toBe(2)
+    // Bruto − golpes jugados = neto por SI del motor, con o sin neto en vivo (que no toca el bruto ni los hoyos).
+    expect(r.overUnderGross - golpesJugados(r)).toBe(r.overUnderNeto)
+    expect(conNetoEnVivo(r).overUnderGross - golpesJugados(conNetoEnVivo(r))).toBe(-2)
+    expect(conNetoEnVivo(r).overUnderNeto).toBe(-3)
+  })
+
+  it('salida por otro hoyo (jugados 14-18): cuenta los hoyos con bruto, no los primeros de la lista', () => {
+    const r = calcularScramble(
+      { id: 'P', nombre: 'P', scores: { 14: 4, 15: 4, 16: 4, 17: 4, 18: 4 }, teamHandicap: 6, teamHandicapJuego: 3 },
+      HOYOS, PAR_TOTAL,
+    )
+    expect(r.holesPlayed).toBe(5)
+    expect(golpesJugados(r)).toBe(1) // el 15
+    expect(r.overUnderGross - golpesJugados(r)).toBe(r.overUnderNeto)
+  })
+
+  it('hándicap plus (-1) a mitad de vuelta: devuelve el golpe donde cae y bruto − golpes jugados = neto por SI', () => {
+    // Con -1 la pareja DEVUELVE un golpe en el hoyo más fácil (SI 9 → el 14).
+    const scores = { 10: 4, 11: 4, 12: 4, 13: 4, 14: 4 }
+    const r = calcularScramble({ id: 'P', nombre: 'P', scores, teamHandicap: -2, teamHandicapJuego: -1 }, HOYOS, PAR_TOTAL)
+    expect(golpesJugados(r)).toBe(-1)
+    expect(r.overUnderGross - golpesJugados(r)).toBe(r.overUnderNeto)
+    expect(r.overUnderNeto).toBe(1)
+    // Antes de llegar al 14 todavía no lo devolvió.
+    const antes = calcularScramble({ id: 'P', nombre: 'P', scores: { 10: 4, 11: 4 }, teamHandicap: -2, teamHandicapJuego: -1 }, HOYOS, PAR_TOTAL)
+    expect(golpesJugados(antes)).toBe(0)
+    expect(antes.overUnderGross - golpesJugados(antes)).toBe(antes.overUnderNeto)
+  })
+
+  it('un score inválido (0) cuenta como no jugado, igual que en el motor', () => {
+    const r = calcularScramble({ id: 'P', nombre: 'P', scores: { 10: 4, 11: 0 }, teamHandicap: 6, teamHandicapJuego: 3 }, HOYOS, PAR_TOTAL)
+    expect(r.holesPlayed).toBe(1)
+    expect(golpesJugados(r)).toBe(0)
   })
 })
