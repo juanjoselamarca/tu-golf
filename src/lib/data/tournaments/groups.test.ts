@@ -10,6 +10,9 @@ import {
   assignPlayerToGroup,
   teeTimeDesdeHoraLocal,
   diaDeLasSalidas,
+  escribirHorasDeSalida,
+  quedaronHorasAMedias,
+  ErrorAlEscribirHoras,
 } from './groups'
 import { horaDeSalidaEnChile, hoyEnChile as hoyEnChileReal } from '@/lib/fecha-chile'
 
@@ -26,6 +29,22 @@ describe('diaDeLasSalidas (revisión #1075)', () => {
     ]
     expect(diaDeLasSalidas(grupos, '2026-12-01')).toBe('2026-12-12')
   })
+  it('días mezclados: una hora que ya existe se une a ESA salida, aunque no sea la del día más tardío (2ª vuelta #1075)', () => {
+    // «Generar horarios» cortado a medias: Match 1-2 quedaron el 11-dic y Match 3 el 12-dic.
+    const grupos = [
+      { id: 'm1', tee_time: '2026-12-11T11:10:00+00:00' }, // 08:10 del 11
+      { id: 'm2', tee_time: '2026-12-11T11:20:00+00:00' }, // 08:20 del 11
+      { id: 'm3', tee_time: '2026-12-12T11:00:00+00:00' }, // 08:00 del 12
+    ]
+    expect(diaDeLasSalidas(grupos, '2026-12-12', undefined, '08:10')).toBe('2026-12-11')
+    expect(diaDeLasSalidas(grupos, '2026-12-12', undefined, '8:20')).toBe('2026-12-11')
+    // Una hora que nadie tiene: el día más tardío. El propio grupo no cuenta.
+    expect(diaDeLasSalidas(grupos, '2026-12-01', undefined, '09:00')).toBe('2026-12-12')
+    expect(diaDeLasSalidas(grupos, '2026-12-01', 'm1', '08:10')).toBe('2026-12-12')
+    // Dos grupos a esa hora en días distintos: el más tardío de ellos.
+    expect(diaDeLasSalidas([...grupos, { id: 'm4', tee_time: '2026-12-12T11:10:00+00:00' }], null, undefined, '08:10')).toBe('2026-12-12')
+  })
+
   it('el grupo que se está cambiando no cuenta', () => {
     const grupos = [{ id: 'a', tee_time: '2026-12-11T11:00:00+00:00' }, { id: 'c', tee_time: '2026-12-12T15:00:00+00:00' }]
     expect(diaDeLasSalidas(grupos, '2026-12-01', 'c')).toBe('2026-12-11')
@@ -112,6 +131,23 @@ describe('setGroupTeeTime', () => {
   it('si no tocó ninguna fila (sin permiso) no lo da por guardado', async () => {
     montar([])
     await expect(setGroupTeeTime(mockSupabase, 'g1', '2026-01-01T09:10:00')).rejects.toThrow('No se guardó la hora de salida.')
+  })
+})
+
+describe('escribirHorasDeSalida', () => {
+  it('se corta en el 2º: dice cuántas quedaron escritas (horarios a medias); si falla el 1º, no quedaron a medias', async () => {
+    let n = 0
+    const update = vi.fn(() => ({ eq: () => ({ select: async () => (++n === 2 ? { data: null, error: { message: 'sin señal' } } : { data: [{ id: 'x' }], error: null }) }) }))
+    mockFrom.mockReturnValue({ update })
+    const e = await escribirHorasDeSalida(mockSupabase, ['a', 'b', 'c'], ['2026-12-11', '2026-12-12', '2026-12-12'], ['08:00', '08:00', '08:10']).catch((x) => x)
+    expect(e).toBeInstanceOf(ErrorAlEscribirHoras)
+    expect(e.escritas).toBe(1)
+    expect(quedaronHorasAMedias(e)).toBe(true)
+    // Cada grupo con su día.
+    expect(update).toHaveBeenNthCalledWith(1, { tee_time: teeTimeDesdeHoraLocal('2026-12-11', '08:00') })
+    expect(update).toHaveBeenNthCalledWith(2, { tee_time: teeTimeDesdeHoraLocal('2026-12-12', '08:00') })
+    expect(quedaronHorasAMedias(new ErrorAlEscribirHoras(0, new Error('x')))).toBe(false)
+    expect(quedaronHorasAMedias(new Error('x'))).toBe(false)
   })
 })
 

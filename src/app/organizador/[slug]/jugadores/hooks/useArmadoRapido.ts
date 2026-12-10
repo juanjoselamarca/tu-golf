@@ -5,7 +5,7 @@ import { useToast } from '@/hooks/useToast'
 import { captureError } from '@/lib/error-tracking'
 import {
   addPlayersToGroups, createGroups, deleteGroup, escribirHorasDeSalida, limpiarHandicapDelComite, listGroups, reemplazarJugadoresEnGrupos,
-  setGroupsAnotador, teeTimeDesdeHoraLocal, diaDeLasSalidas,
+  setGroupsAnotador, teeTimeDesdeHoraLocal, diaDeLasSalidas, quedaronHorasAMedias,
 } from '@/lib/data/tournaments/groups'
 import { ladoDeLaCategoria, type LadoDeLaCopa } from '@/lib/data/tournaments/copa'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
@@ -144,8 +144,9 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
       const nuevas = horasParaLosSinHora(
         ahora.map((g) => (g.tee_time ? horaVisible(g.tee_time) : null)), horario.inicio, horario.intervalo, horario.porSalida)
       const conHoraNueva = ahora.flatMap((g, i) => (nuevas[i] ? [{ id: g.id, hora: nuevas[i] as string }] : []))
-      // En el día de las salidas que ya existen (`diaDeLasSalidas`): con otro día serían otra salida aunque digan la misma hora.
-      await escribirHorasDeSalida(supabase(), conHoraNueva.map((g) => g.id), diaDeLasSalidas(ahora, tournament.date_start), conHoraNueva.map((g) => g.hora))
+      // Cada hora en el día de la salida que ya sale a esa hora (`diaDeLasSalidas`): con otro día serían otra salida.
+      const dias = conHoraNueva.map((g) => diaDeLasSalidas(ahora, tournament.date_start, g.id, g.hora))
+      await escribirHorasDeSalida(supabase(), conHoraNueva.map((g) => g.id), dias, conHoraNueva.map((g) => g.hora))
       const sinAnotador = await ponerHorasYAnotadores(tocados)
       showSuccess('Matches armados', `${plan.matches.length} ${plan.matches.length === 1 ? 'match' : 'matches'} con su hora de salida.`)
       if (plan.sinRival.length > 0) {
@@ -176,7 +177,7 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
       // Sale con la última pareja si cabe (`horaDelGrupoNuevo`): sin hora no sería de ninguna salida y su anotador no
       // podría anotar a la otra pareja de su salida (inbox Juanjo 09-dic, mismo caso que el match a mano).
       const hora = horaDelGrupoNuevo(grupos.map((g) => (g.tee_time ? horaVisible(g.tee_time) : null)), horario.inicio, horario.intervalo, horario.porSalida)
-      const teeTime = teeTimeDesdeHoraLocal(diaDeLasSalidas(grupos, tournament.date_start), hora)
+      const teeTime = teeTimeDesdeHoraLocal(diaDeLasSalidas(grupos, tournament.date_start, undefined, hora), hora)
       const [id] = await createGroups(supabase(), [{ tournamentId: tournament.id, name: nombre, teeTime, sortOrder: ordenDelSiguienteGrupo(grupos.map((g) => g.sort_order)) }])
       try {
         await addPlayersToGroups(supabase(), [{ groupId: id, playerId: a }, { groupId: id, playerId: b }])
@@ -205,7 +206,8 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
       avisarSinAnotador(sin)
     } catch (e) {
       captureError(e, { context: 'organizador.jugadores.completar-salidas', meta: { tournamentId: tournament.id } })
-      showError('No se completaron las salidas', 'Revisa tu conexión y reintenta. La lista muestra lo que quedó guardado.')
+      if (quedaronHorasAMedias(e)) showError('Quedaron horarios a medias', 'Vuelve a generarlos.')
+      else showError('No se completaron las salidas', 'Revisa tu conexión y reintenta. La lista muestra lo que quedó guardado.')
     } finally {
       await fetchGroups()
       setOcupado(null)

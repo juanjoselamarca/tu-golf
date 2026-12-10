@@ -11,6 +11,7 @@ import {
   assignPlayerToGroup,
   teeTimeDesdeHoraLocal,
   diaDeLasSalidas,
+  quedaronHorasAMedias,
   esErrorGruposFijos,
   escribirHorasDeSalida,
   type GroupRow,
@@ -124,8 +125,8 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     }
   }
 
-  /** El día de una hora nueva: el de las salidas que ya existen (`diaDeLasSalidas`, en la capa de datos). */
-  const diaDeLaHoraNueva = (salvo?: string): string => diaDeLasSalidas(groups, tournament.date_start, salvo)
+  /** El día de la hora `hhmm`: el de la salida que ya sale a esa hora, o el de las existentes (`diaDeLasSalidas`). */
+  const diaDeLaHoraNueva = (hhmm: string, salvo?: string): string => diaDeLasSalidas(groups, tournament.date_start, salvo, hhmm)
   /** Candado de «+ Agregar»: un doble toque leería el mismo `groups` y crearía dos «Match 2» a la misma hora. */
   const creandoGrupo = useRef(false)
 
@@ -139,14 +140,15 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     // «Generar horarios» o el campo de la card la cambian.
     if (creandoGrupo.current) return
     creandoGrupo.current = true
-    const nombre = nombreDelSiguienteGrupo(groups.map((g) => g.name), unidad.uno)
     setCreatingGroup(true)
     try {
+      // Dentro del try: si algo de esto lanza, el `finally` suelta el candado y «+ Agregar» sigue vivo.
+      const nombre = nombreDelSiguienteGrupo(groups.map((g) => g.name), unidad.uno)
+      const hora = horaDelGrupoNuevo(groups.map((g) => horaDeSalidaEnChile(g.tee_time)), teeStartTime, teeInterval, gruposPorSalida)
       await createGroup(createClient(), {
         tournamentId: tournament.id,
         name: nombre,
-        teeTime: teeTimeDesdeHoraLocal(diaDeLaHoraNueva(), horaDelGrupoNuevo(
-          groups.map((g) => horaDeSalidaEnChile(g.tee_time)), teeStartTime, teeInterval, gruposPorSalida)),
+        teeTime: teeTimeDesdeHoraLocal(diaDeLaHoraNueva(hora), hora),
         sortOrder: ordenDelSiguienteGrupo(groups.map((g) => g.sort_order)),
       })
       await fetchGroups()
@@ -194,7 +196,7 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     if (gruposFijos) { avisarGruposFijos(); return false }
     let guardada = true
     try {
-      await setGroupTeeTime(createClient(), groupId, teeTimeDesdeHoraLocal(diaDeLaHoraNueva(groupId), hhmm))
+      await setGroupTeeTime(createClient(), groupId, teeTimeDesdeHoraLocal(diaDeLaHoraNueva(hhmm, groupId), hhmm))
     } catch (e) {
       guardada = false
       captureError(e, { context: 'organizador.jugadores.hora-de-grupo', meta: { groupId } })
@@ -212,11 +214,15 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     const supabase = createClient()
     const dateBase = tournament.date_start || hoyEnChile()
     try {
-      const horas = horasDeSalida(groups.length, teeStartTime, teeInterval, gruposPorSalida)
-      await escribirHorasDeSalida(supabase, groups.map((g) => g.id), dateBase, horas)
-      showSuccess('Horarios generados', `${groups.length} ${groups.length !== 1 ? unidad.varios : unidad.uno} con horarios desde las ${horaDeInicio(teeStartTime)} cada ${intervaloDeSalida(teeInterval)} min.`)
+      // Se relee la base, como `ponerHorasYAnotadores`: un grupo creado en otro teléfono también recibe su hora (si no,
+      // quedaría en el día viejo y no sería de ninguna salida).
+      const filas = await listGroups(supabase, tournament.id)
+      const horas = horasDeSalida(filas.length, teeStartTime, teeInterval, gruposPorSalida)
+      await escribirHorasDeSalida(supabase, filas.map((g) => g.id), dateBase, horas)
+      showSuccess('Horarios generados', `${filas.length} ${filas.length !== 1 ? unidad.varios : unidad.uno} con horarios desde las ${horaDeInicio(teeStartTime)} cada ${intervaloDeSalida(teeInterval)} min.`)
     } catch (e) {
-      showError('Error', e instanceof Error ? e.message : 'No se pudieron generar los horarios.')
+      if (quedaronHorasAMedias(e)) showError('Quedaron horarios a medias', 'Vuelve a generarlos.')
+      else showError('Error', e instanceof Error ? e.message : 'No se pudieron generar los horarios.')
     } finally {
       // Siempre se relee: si se cortó a medio camino, la pantalla muestra las horas que sí quedaron en la base.
       await fetchGroups()

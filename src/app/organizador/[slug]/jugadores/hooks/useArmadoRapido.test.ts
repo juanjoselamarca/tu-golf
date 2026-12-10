@@ -27,6 +27,8 @@ const db = {
 vi.mock('@/lib/data/tournaments/groups', async () => ({
   // La real: decide en qué día se escribe la hora nueva (revisión #1075).
   diaDeLasSalidas: (await vi.importActual<typeof import('@/lib/data/tournaments/groups')>('@/lib/data/tournaments/groups')).diaDeLasSalidas,
+  quedaronHorasAMedias: (await vi.importActual<typeof import('@/lib/data/tournaments/groups')>('@/lib/data/tournaments/groups')).quedaronHorasAMedias,
+  ErrorAlEscribirHoras: (await vi.importActual<typeof import('@/lib/data/tournaments/groups')>('@/lib/data/tournaments/groups')).ErrorAlEscribirHoras,
   listGroups: vi.fn(async () => filas),
   createGroups: (...a: unknown[]) => (db.createGroups as (...x: unknown[]) => unknown)(...a),
   addPlayersToGroups: (...a: unknown[]) => (db.addPlayersToGroups as (...x: unknown[]) => unknown)(...a),
@@ -97,7 +99,7 @@ describe('useArmadoRapido · Armar matches', () => {
     await act(async () => { await h.result.current.armarMatches() })
     expect(db.escribirHorasDeSalida).toHaveBeenCalledTimes(1)
     // Match 1 no se toca; el nuevo completa la salida de las 08:00 (2 por salida).
-    expect(db.escribirHorasDeSalida).toHaveBeenCalledWith({}, ['nuevo-Match 2'], '2026-12-10', ['08:00'])
+    expect(db.escribirHorasDeSalida).toHaveBeenCalledWith({}, ['nuevo-Match 2'], ['2026-12-10'], ['08:00'])
   })
 
   it('el nuevo se escribe en el día de la salida que ya existe, aunque date_start diga otro (si no, sería otra salida)', async () => {
@@ -108,7 +110,7 @@ describe('useArmadoRapido · Armar matches', () => {
     })
     const h = montar()
     await act(async () => { await h.result.current.armarMatches() })
-    expect(db.escribirHorasDeSalida).toHaveBeenCalledWith({}, ['nuevo-Match 2'], '2026-12-12', ['08:00'])
+    expect(db.escribirHorasDeSalida).toHaveBeenCalledWith({}, ['nuevo-Match 2'], ['2026-12-12'], ['08:00'])
   })
 })
 
@@ -118,6 +120,14 @@ describe('useArmadoRapido · cambiar', () => {
       { id: 'm1', name: 'Match 1', tee_time: null, sort_order: 0, ronda_libre_id: null, anotador_user_id: null, tournament_group_players: [{ id: 'f1', player_id: 'j1' }, { id: 'f2', player_id: 's1' }] },
       { id: 'm2', name: 'Match 2', tee_time: null, sort_order: 1, ronda_libre_id: null, anotador_user_id: null, tournament_group_players: [{ id: 'f3', player_id: 'j2' }, { id: 'f4', player_id: 's2' }] },
     ]
+  })
+
+  it('completar salidas cortado a medias: «Quedaron horarios a medias» (2ª vuelta #1075)', async () => {
+    const { ErrorAlEscribirHoras } = await vi.importActual<typeof import('@/lib/data/tournaments/groups')>('@/lib/data/tournaments/groups')
+    db.escribirHorasDeSalida.mockImplementationOnce(async () => { throw new ErrorAlEscribirHoras(1, new Error('sin señal')) })
+    const h = montar()
+    await act(async () => { await h.result.current.completarSalidas() })
+    expect(showError).toHaveBeenCalledWith('Quedaron horarios a medias', 'Vuelve a generarlos.')
   })
 
   it('completar salidas con la hora de inicio vacía avisa «desde las 08:00» (nunca la hora cruda)', async () => {
@@ -263,6 +273,24 @@ describe('useArmadoRapido · pareja', () => {
     }))
     await act(async () => { await h.result.current.armarPareja('a', 'b') })
     expect(db.createGroups).toHaveBeenLastCalledWith({}, [{ tournamentId: 't1', name: 'Lamarca', teeTime: '2026-12-12|09:30', sortOrder: 1 }])
+    filas = []
+  })
+
+  it('días mezclados: la pareja que completa la salida de las 08:10 va el día de ESA salida, no el más tardío (2ª vuelta #1075)', async () => {
+    const pareja = (id: string, tee: string, a: string, b: string) =>
+      ({ id, name: id, tee_time: tee, sort_order: 0, ronda_libre_id: null, anotador_user_id: null, tournament_group_players: [{ id: `f-${a}`, player_id: a }, { id: `f-${b}`, player_id: b }] })
+    // 08:10 del 11-dic y 08:00 del 12-dic (un «Generar horarios» cortado a medias).
+    filas = [pareja('Soto', '2026-12-11T11:10:00+00:00', 'c', 'd'), pareja('Rojas', '2026-12-12T11:00:00+00:00', 'e', 'f')]
+    const h = renderHook(() => useArmadoRapido({
+      tournament: { id: 't1', date_start: '2026-12-12', organizer_id: 'org' } as never,
+      players: [
+        { id: 'a', status: 'approved', profiles: { name: 'Juan José Lamarca', indice: 10 } },
+        { id: 'b', status: 'approved', profiles: { name: 'Tomás Lamarca', indice: 20 } },
+      ] as never[],
+      lados: null, gruposFijos: false, fetchGroups, horario: { inicio: '08:00', intervalo: 10, porSalida: 2 },
+    }))
+    await act(async () => { await h.result.current.armarPareja('a', 'b') })
+    expect(db.createGroups).toHaveBeenLastCalledWith({}, [expect.objectContaining({ teeTime: '2026-12-11|08:10' })])
     filas = []
   })
 })
