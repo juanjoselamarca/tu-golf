@@ -75,15 +75,25 @@ export function contarPreparacion(
   }
 }
 
-async function leerPreparacion(supabase: SupabaseClient, torneoId: string, formatoJuego: string | null | undefined): Promise<PreparacionDelTorneo> {
+async function leerPreparacion(
+  supabase: SupabaseClient,
+  torneoId: string,
+  formatoJuego: string | null | undefined,
+  alFallar?: (error: unknown, torneoId: string) => void,
+): Promise<PreparacionDelTorneo> {
+  // El valor de los matches es un detalle de la línea («1 match ×2»): si no se puede leer, se reporta y la preparación
+  // sigue (sin ella, el Ryder perdería «Iniciar torneo» por un dato decorativo).
+  const valoresDeLaCopa = isMatchPlayFormat(formatoJuego)
+    ? leerValoresDeLaCopa(supabase, torneoId).catch((error: unknown) => { alFallar?.(error, torneoId); return null })
+    : Promise.resolve(new Map<string, { valor: number }>())
   const [jugadores, grupos, valores] = await Promise.all([
     supabase.from('players').select('id, status').eq('tournament_id', torneoId),
     listGroups(supabase, torneoId),
-    isMatchPlayFormat(formatoJuego) ? leerValoresDeLaCopa(supabase, torneoId) : Promise.resolve(new Map<string, { valor: number }>()),
+    valoresDeLaCopa,
   ])
   if (jugadores.error) throw new Error(jugadores.error.message)
   const preparacion = contarPreparacion((jugadores.data ?? []) as Array<{ id: string; status: string | null }>, grupos, formatoJuego)
-  return { ...preparacion, conValor: matchesConValor([...valores.values()]) }
+  return valores ? { ...preparacion, conValor: matchesConValor([...valores.values()]) } : preparacion
 }
 
 /** Cuántos matches valen más de 1, por valor, de menor a mayor. Puro. */
@@ -113,7 +123,7 @@ export async function fetchPanelDelEvento(
 ): Promise<PanelDelEvento | null> {
   const evento = await fetchPortadaPorSlug(supabase, slug)
   if (!evento) return null
-  const preparar = (t: TorneoDelEvento) => leerPreparacion(supabase, t.id, t.formato_juego).catch((error: unknown) => {
+  const preparar = (t: TorneoDelEvento) => leerPreparacion(supabase, t.id, t.formato_juego, alFallarLaPreparacion).catch((error: unknown) => {
     alFallarLaPreparacion?.(error, t.id)
     return null
   })
