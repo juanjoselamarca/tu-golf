@@ -1,8 +1,7 @@
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react'
 import { ResumenTab } from './ResumenTab'
 import { conDatos, enJuego, requiereReconexion, sinIndiceVigente, sinVinculo, todoConError, usuarioNuevo } from './__fixtures__/resumen-vm'
-import { RUTA_VINCULAR_FEDEGOLF } from '@/lib/rutas'
 
 // El modal de todas las tarjetas consulta la API al abrirse: aquí basta saber si se abrió.
 vi.mock('@/components/FedegolfIndiceModal', () => ({
@@ -11,6 +10,9 @@ vi.mock('@/components/FedegolfIndiceModal', () => ({
 
 const refrescar = vi.hoisted(() => vi.fn())
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: refrescar }) }))
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }))
+
+afterEach(() => { vi.unstubAllGlobals(); refrescar.mockClear() })
 
 const enlace = (nombre: string | RegExp) => screen.getByRole('link', { name: nombre }).getAttribute('href')
 
@@ -66,7 +68,33 @@ describe('ResumenTab', () => {
     expect(indices.queryByText(/según tu índice/)).toBeNull()
     fireEvent.click(screen.getByRole('tab', { name: /FedeGolf/ }))
     expect(screen.getByText('Vincula tu cuenta FedeGolf')).toBeTruthy()
-    expect(enlace('Vincular FedeGolf')).toBe(RUTA_VINCULAR_FEDEGOLF)
+    // Vincula ahí mismo: abre el formulario, no lleva al Perfil.
+    expect(screen.queryByRole('link', { name: 'Vincular FedeGolf' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Vincular FedeGolf' }))
+    expect(screen.getByRole('dialog', { name: 'Vincular con FedeGolf' })).toBeTruthy()
+  })
+
+  it('al vincular desde Mi Golf: trae las tarjetas, cierra el formulario y recarga la pantalla con ellas', async () => {
+    const llamadas: string[] = []
+    let soltarTarjetas = () => {}
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      llamadas.push(url)
+      if (url === '/api/fedegolf/vincular') return Promise.resolve(new Response(JSON.stringify({ ok: true, indice: 12.3 })))
+      return new Promise<Response>((r) => { soltarTarjetas = () => r(new Response(JSON.stringify({ ok: true, capturadas: 7 }))) })
+    }))
+    render(<ResumenTab vm={sinVinculo} />)
+    fireEvent.click(screen.getByRole('tab', { name: /FedeGolf/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Vincular FedeGolf' }))
+    fireEvent.change(screen.getByLabelText(/RUT/), { target: { value: '7.654.321-k' } })
+    fireEvent.change(screen.getByLabelText('Clave de FedeGolf'), { target: { value: 'clave' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Vincular cuenta' }))
+    // Vinculó, pero no recarga hasta tener las tarjetas guardadas (si no, diría «Aún no hay tarjetas»).
+    await screen.findByRole('button', { name: /Trayendo tus tarjetas/ })
+    expect(refrescar).not.toHaveBeenCalled()
+    soltarTarjetas()
+    await waitFor(() => expect(refrescar).toHaveBeenCalledTimes(1))
+    expect(llamadas).toEqual(['/api/fedegolf/vincular', '/api/fedegolf/sync-tarjetas'])
+    expect(screen.queryByRole('dialog', { name: 'Vincular con FedeGolf' })).toBeNull()
   })
 
   it('requiere reconexión: abre en FedeGolf y ofrece «Reconectar» (sin frase) en el hero y en el panel, sin «Ver todas»', () => {
@@ -74,10 +102,13 @@ describe('ResumenTab', () => {
     expect(screen.getByRole('tab', { name: /FedeGolf/ }).getAttribute('aria-selected')).toBe('true')
     expect(screen.queryByText(/clave guardada|reconecta tu cuenta/)).toBeNull()
     const hero = within(screen.getByRole('region', { name: 'Tus índices' }))
-    expect(hero.getByRole('link', { name: 'Reconectar' }).getAttribute('href')).toBe(RUTA_VINCULAR_FEDEGOLF)
-    const reconectar = screen.getAllByRole('link', { name: 'Reconectar' })
+    expect(hero.getByRole('button', { name: 'Reconectar' })).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Reconectar' })).toBeNull()
+    const reconectar = screen.getAllByRole('button', { name: 'Reconectar' })
     expect(reconectar).toHaveLength(2)
-    for (const r of reconectar) expect(r.getAttribute('href')).toBe(RUTA_VINCULAR_FEDEGOLF)
+    // Reconecta ahí mismo: el formulario se abre en modo reconexión.
+    fireEvent.click(reconectar[1])
+    expect(screen.getByRole('dialog', { name: 'Reconectar FedeGolf' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Ver todas tus tarjetas/ })).toBeNull()
   })
 

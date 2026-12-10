@@ -1,10 +1,9 @@
 // Hero del Resumen: los dos índices lado a lado (Golfers+ y FedeGolf, cada uno con su logo y
 // su «Actualizado …»), y debajo la categoría con su banda. Sin vínculo FedeGolf, el Golfers+
 // va solo (decisión de Juanjo, 9-dic-2026).
-import Link from 'next/link'
 import type { CategoriaVM, IndiceFedegolfVM, IndiceGolfersVM } from '@/lib/mi-golf/view-models'
 import { bandaDeCategoria } from '@/lib/mi-golf/resumen-presentacion'
-import { RUTA_VINCULAR_FEDEGOLF } from '@/lib/rutas'
+import { VincularFedegolfBoton } from '@/components/fedegolf/VincularFedegolfBoton'
 import { LinkIcon } from '@/components/icons'
 import { AvisoCorto, ENLACE, SECUNDARIO, TEXTO_NO_CARGO } from './piezas'
 import { LOGO_FEDEGOLF } from '@/lib/fedegolf/marca'
@@ -20,8 +19,8 @@ interface ColumnaProps {
   nota: string | null
   /** La nota es un problema (no cargó, sin índice vigente): va con su ícono estándar (`AvisoCorto`). */
   problema?: boolean
-  /** Lo que el jugador tiene que hacer para que el número vuelva (reconectar FedeGolf). */
-  accion?: { texto: string; href: string }
+  /** Lo que el jugador tiene que hacer para que el número vuelva: reconectar FedeGolf, ahí mismo. */
+  accion?: { texto: string }
   separada?: boolean
 }
 
@@ -39,10 +38,10 @@ function Columna({ logo, marca, numero, nota, problema, accion, separada }: Colu
       {nota && problema && <div style={{ marginTop: 10 }}><AvisoCorto texto={nota} /></div>}
       {nota && !problema && <span style={{ display: 'block', fontSize: 13, color: 'var(--text-2)', marginTop: numero != null ? 6 : 10 }}>{nota}</span>}
       {accion && (
-        <Link href={accion.href} style={{ ...ENLACE, gap: 6, marginTop: numero != null || nota ? 0 : 4 }}>
+        <VincularFedegolfBoton reconectar style={{ ...ENLACE, gap: 6, marginTop: numero != null || nota ? 0 : 4 }}>
           <LinkIcon aria-hidden size={16} strokeWidth={1.75} style={{ flex: 'none' }} />
           {accion.texto}
-        </Link>
+        </VincularFedegolfBoton>
       )}
     </div>
   )
@@ -59,7 +58,7 @@ function columnaFedegolf(f: Exclude<IndiceFedegolfVM, { estado: 'no_vinculado' }
   const base = { logo: LOGO_FEDEGOLF, marca: 'FedeGolf', separada: true }
   if (f.estado === 'error') return { ...base, numero: null, nota: TEXTO_NO_CARGO, problema: true }
   // Sin reconectar el número no se actualiza: el arreglo va a un toque, no en una nota.
-  const accion = f.vinculo === 'requiere_reconexion' ? { texto: 'Reconectar', href: RUTA_VINCULAR_FEDEGOLF } : undefined
+  const accion = f.vinculo === 'requiere_reconexion' ? { texto: 'Reconectar' } : undefined
   if (f.indice.estado === 'sin-indice') return { ...base, numero: null, nota: accion ? null : TEXTO_SIN_INDICE_VIGENTE, problema: true, accion }
   return { ...base, numero: f.indice.texto, nota: f.actualizado, accion }
 }

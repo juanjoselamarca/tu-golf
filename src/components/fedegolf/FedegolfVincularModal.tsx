@@ -27,6 +27,8 @@ interface Props {
   vincular: (rut: string, password: string) => Promise<boolean>
   desvincular: () => Promise<boolean>
   submitting: boolean
+  /** Ya vinculó y está trayendo sus tarjetas: el botón lo dice, para que nadie cierre a medias. */
+  trayendoTarjetas?: boolean
   unlinking: boolean
   error: string | null
   clearError: () => void
@@ -70,7 +72,7 @@ function SoloLeeCallout() {
 }
 
 export function FedegolfVincularModal({
-  open, onClose, status, vincular, desvincular, submitting, unlinking, error, clearError,
+  open, onClose, status, vincular, desvincular, submitting, trayendoTarjetas = false, unlinking, error, clearError,
 }: Props) {
   const [rut, setRut] = useState('')
   const [password, setPassword] = useState('')
@@ -270,7 +272,7 @@ export function FedegolfVincularModal({
 
               <div style={{ marginTop: '20px' }}>
                 <Button variant="commit" size="lg" loading={submitting} disabled={submitting} onClick={handleVincular} style={{ width: '100%' }}>
-                  {submitting ? 'Vinculando…' : 'Vincular cuenta'}
+                  {trayendoTarjetas ? 'Trayendo tus tarjetas…' : submitting ? 'Vinculando…' : 'Vincular cuenta'}
                 </Button>
               </div>
 
