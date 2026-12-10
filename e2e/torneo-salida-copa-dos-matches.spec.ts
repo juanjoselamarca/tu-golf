@@ -6,6 +6,7 @@ import {
   anotar, erroresDePagina, estadoDeLaRonda, golpesGuardados, iniciarDesdeElPanel, limpiarTorneos, sembrarTorneoAbierto,
   tarjetaDeJugadorDelMatch as tarjetaDe, tarjetasDelTorneo, type CopaApi, type MatchApi, type Sembrado,
 } from './helpers/torneo-por-grupos'
+import { tapNav } from './helpers/tap-nav'
 
 /**
  * La salida compartida del Ryder del LB Open (jue 10-dic-2026): dos matches de la copa que salen a la misma hora con UN
@@ -124,7 +125,7 @@ test('Ryder: dos matches en una salida — el mixto recibe con la tabla DAMAS y 
     await anotar(tarjetaDe(page, m1, DAMA), GOLPES_DAMA[h], PAR_LEONES[h])
     await anotar(tarjetaDe(page, m2, JR2), GOLPES_JR2[h], PAR_LEONES[h])
     await anotar(tarjetaDe(page, m2, SR2), GOLPES_SR2[h], PAR_LEONES[h])
-    if (h < 4) await page.getByRole('button', { name: /^Siguiente/ }).click()
+    if (h < 4) await tapNav(page.getByRole('button', { name: /^Siguiente/ }))
   }
 
   // Match 2 decidido 5&4 en el 5: se cierra solo ese, desde su tarjeta.
@@ -140,7 +141,7 @@ test('Ryder: dos matches en una salida — el mixto recibe con la tabla DAMAS y 
     .toContain(new URL(page.url()).pathname)
   await expect(m1).toBeVisible({ timeout: 20_000 })
   for (let h = 5; h < 9; h++) {
-    await page.getByRole('button', { name: /^Siguiente/ }).click()
+    await tapNav(page.getByRole('button', { name: /^Siguiente/ }))
     await anotar(tarjetaDe(page, m1, JR1), GOLPES_JR1[h], PAR_LEONES[h])
     await anotar(tarjetaDe(page, m1, DAMA), GOLPES_DAMA[h], PAR_LEONES[h])
   }

@@ -4,6 +4,7 @@ import {
   erroresDePagina, iniciarDesdeElPanel, limpiarTorneos, sembrarTorneoAbierto as sembrar, tarjetasDelTorneo,
   type Jugador, type Sembrado,
 } from './helpers/torneo-por-grupos'
+import { tapNav } from './helpers/tap-nav'
 
 /**
  * «Iniciar torneo» desde el panel del organizador, en los dos formatos del LB Open (jue 10-dic-2026):
@@ -134,14 +135,14 @@ test.describe('Iniciar torneo — match play neto a 9 hoyos (Ryder)', () => {
     await expect(page.getByText(`${YO} 3 UP`)).toBeVisible()
 
     // Hoyo 4: empate en neto. Si la tarjeta del torneo hubiera nacido gross, diría «Juan Pérez gana» y 4 UP.
-    await page.getByRole('button', { name: 'Hoyo anterior' }).click()
+    await tapNav(page.getByRole('button', { name: 'Hoyo anterior' }))
     await expect(page.getByText('HOYO 4', { exact: true })).toBeVisible()
     await expect(page.getByText('Empate', { exact: true })).toBeVisible()
     await expect(page.getByText(`${YO} 3 UP`)).toBeVisible()
     await expect(page.getByText(`${YO} 4 UP`)).toHaveCount(0)
 
     // Hoyo 3: sin golpe para nadie → gano el hoyo.
-    await page.getByRole('button', { name: 'Hoyo anterior' }).click()
+    await tapNav(page.getByRole('button', { name: 'Hoyo anterior' }))
     await expect(page.getByText(`${YO} gana`)).toBeVisible()
 
     expect(errores).toEqual([])
