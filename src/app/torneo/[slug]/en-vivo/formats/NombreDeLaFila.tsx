@@ -24,7 +24,7 @@ function conMarca(texto: string, marca: ReactNode): ReactNode {
   return (
     <>
       {antes ? `${antes} ` : ''}
-      <span style={{ whiteSpace: 'nowrap' }}>{apellidoYCola}{marca ? <>{' '}{marca}</> : null}</span>
+      <span style={{ whiteSpace: 'nowrap' }}>{apellidoYCola}{marca ? <>{'\u00A0'}{marca}</> : null}</span>
     </>
   )
 }

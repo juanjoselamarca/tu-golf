@@ -42,6 +42,6 @@ describe('NombreDeLaFila: máximo 2 líneas y nunca media palabra (inbox 10-dic)
   ])('%s: apellido + cola (+ C) en un bloque que no se parte (marca: %s)', (nombre, conC, bloque) => {
     render(<NombreDeLaFila nombre={nombre} marca={conC ? <i data-testid="c">C</i> : undefined} alinear="left" style={{ fontSize: '15px' }} />)
     const nowrap = Array.from(visible().querySelectorAll('span')).find((s) => s.style.whiteSpace === 'nowrap')
-    expect(nowrap?.textContent).toBe(conC ? `${bloque} C` : bloque)
+    expect(nowrap?.textContent).toBe(conC ? `${bloque}\u00A0C` : bloque)
   })
 })
