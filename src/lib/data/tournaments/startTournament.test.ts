@@ -120,7 +120,7 @@ const group = (playerIds: string[], name = 'Grupo 1'): StartGroup => ({
   players: playerIds.map((pid, i) => ({ id: `gp${i}`, player_id: pid })),
 })
 const tournament = (format: string | null = 'stroke_play', extra: { formato_juego?: string | null; modo_juego?: string | null; hcp_pct?: number | null; team_config?: unknown; hcp_calc_mode?: string | null } = {}) =>
-  ({ format, tees: 'azul', course_name: 'Los Leones', courses: null, hoyo_inicio: 1, ...extra })
+  ({ format, tees: 'azul', course_name: 'Los Leones', courses: null, hoyo_inicio: 1, modo_juego: null, hcp_pct: null, ...extra })
 const ronda1 = { courseId: 'c1', holeCount: 18, date: '2026-10-30' }
 
 /**
