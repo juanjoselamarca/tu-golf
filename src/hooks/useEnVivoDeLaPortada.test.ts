@@ -35,7 +35,7 @@ describe('useEnVivoDeLaPortada', () => {
     await ciclo({ status: 'ok', data: armado(5, 200, false) })
     a.unmount()
     const b = renderHook(() => useEnVivoDeLaPortada('ryder', { final: true }))
-    expect(b.result.current).toEqual({ data: armado(5, 200, false), respondio: true })
+    expect(b.result.current).toMatchObject({ data: armado(5, 200, false), respondio: true })
   })
 
   it('nunca hacia atrás: un armado más viejo que el mostrado (CDN) se descarta, también frente a lo guardado', async () => {
@@ -58,7 +58,7 @@ describe('useEnVivoDeLaPortada', () => {
     a.unmount()
     vi.setSystemTime(Date.now() + VIGENCIA_DE_LO_GUARDADO_MS + 1)
     const b = renderHook(() => useEnVivoDeLaPortada('ryder'))
-    expect(b.result.current).toEqual({ data: null, respondio: false })
+    expect(b.result.current).toMatchObject({ data: null, respondio: false })
   })
 
   it('torneo terminado: un armado del CDN aún en juego (de antes del cierre) no apaga el polling ni queda como final', async () => {
@@ -100,5 +100,20 @@ describe('useEnVivoDeLaPortada', () => {
     vi.setSystemTime(Date.now() + VIGENCIA_DE_LO_GUARDADO_MS + 1)
     const b = renderHook(() => useEnVivoDeLaPortada('ryder', { final: true }))
     expect(b.result.current.data).toEqual(armado(5, 200, false))
+  })
+
+  it('sin señal con un marcador en pantalla: lo dice y guarda de qué hora es lo que se ve; vuelve la señal y se apaga', async () => {
+    const h = renderHook(() => useEnVivoDeLaPortada('sin-senal'))
+    expect(h.result.current.sinSenal).toBe(false)
+    await ciclo({ status: 'transient' })
+    expect(h.result.current.sinSenal).toBe(false) // sin nada en pantalla no hay «marcador de las…»
+    await ciclo({ status: 'ok', data: armado(3, 100) })
+    const recibido = h.result.current.recibidoEn
+    expect(recibido).not.toBeNull()
+    await ciclo({ status: 'transient' })
+    expect(h.result.current.sinSenal).toBe(true)
+    expect(h.result.current.recibidoEn).toBe(recibido)
+    await ciclo({ status: 'ok', data: armado(4, 200) })
+    expect(h.result.current.sinSenal).toBe(false)
   })
 })

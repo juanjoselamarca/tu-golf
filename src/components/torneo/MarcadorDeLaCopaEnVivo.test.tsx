@@ -6,11 +6,10 @@ let soltar: (() => void) | null = null
 vi.mock('@/lib/data/tournaments/en-vivo-api', () => ({
   loadTorneoEnVivo: () => new Promise((resolve) => { soltar = () => resolve(respuesta) }),
 }))
-vi.mock('@/app/torneo/[slug]/en-vivo/formats/CopaRyder', () => ({
-  ALTO_TIRA_DE_LA_COPA_PX: 52,
-  ALTO_DEL_MARCADOR_DE_LA_COPA_PX: 104,
-  ALTO_ROTULO_DEL_MARCADOR_PX: 26,
-  MarcadorDeLaCopa: () => <p>marcador</p>,
+vi.mock('./MarcadorDeLaPortada', () => ({
+  ALTO_TIRA_DE_LA_PORTADA_PX: 52,
+  ALTO_DEL_MARCADOR_DE_LA_PORTADA_PX: 104,
+  MarcadorDeLaPortada: () => <p>marcador</p>,
 }))
 
 import { MarcadorDeLaCopaEnVivo } from './MarcadorDeLaCopaEnVivo'
@@ -76,9 +75,9 @@ describe('MarcadorDeLaCopaEnVivo (portada del evento)', () => {
     await vi.waitFor(() => expect(soltar).not.toBeNull())
   })
 
-  it('el hueco gris deja las tiras donde van a quedar (bajo el rótulo «Puntos ganados»)', () => {
+  it('el hueco gris deja las tiras arriba, donde van a quedar (variante B: sin rótulo)', () => {
     respuesta = { status: 'ok', data: { copa } }
     render(<MarcadorDeLaCopaEnVivo slug="otro" />)
-    expect(screen.getByTestId('portada-marcador-cargando').style.paddingTop).toBe('26px')
+    expect(screen.getByTestId('portada-marcador-cargando').style.paddingTop).toBe('')
   })
 })

@@ -59,6 +59,10 @@ export interface EnVivoDeLaPortada {
   data: TorneoEnVivo | null
   /** Hubo ya una respuesta definitiva (o se soltó el hueco tras fallos seguidos): sin ella, la tarjeta reserva el lugar. */
   respondio: boolean
+  /** La última consulta no llegó (sin señal) y lo que se ve es de antes: la tarjeta dice de qué hora es. */
+  sinSenal: boolean
+  /** Cuándo llegó lo que se ve (ms del navegador); null sin dato. */
+  recibidoEn: number | null
 }
 
 /** `final`: el torneo ya terminó: se lee hasta tener el armado terminado y ahí para el polling. La tarjeta se remonta
@@ -67,6 +71,8 @@ export function useEnVivoDeLaPortada(slug: string, { final = false }: { final?: 
   const [inicial] = useState(() => guardadoUsable(slug, final, Date.now()))
   const [data, setData] = useState<TorneoEnVivo | null>(inicial?.data ?? null)
   const [respondio, setRespondio] = useState(false)
+  const [sinSenal, setSinSenal] = useState(false)
+  const [recibidoEnVisible, setRecibidoEnVisible] = useState<number | null>(inicial?.recibidoEn ?? null)
   // Para el polling de un torneo terminado solo el armado YA terminado (o que el torneo no exista): no el prop, porque
   // el CDN puede servir hasta ~40 s un armado de antes del cierre (revisión Fable 09-dic), ni un `error` (portal
   // cautivo del wifi del club), que solo suelta el hueco.
@@ -89,6 +95,7 @@ export function useEnVivoDeLaPortada(slug: string, { final = false }: { final?: 
         recibidoEn.current = ahora
         enPantallaEsFinal.current = final && armadoFinal
         setData(res.data)
+        setRecibidoEnVisible(ahora)
         ultimoConocido.set(slug, { data: res.data, recibidoEn: ahora, final: final && armadoFinal })
       }
     } else {
@@ -98,11 +105,13 @@ export function useEnVivoDeLaPortada(slug: string, { final = false }: { final?: 
       if (!enPantallaEsFinal.current && recibidoEn.current != null && ahora - recibidoEn.current > VIGENCIA_DE_LO_GUARDADO_MS) {
         recibidoEn.current = null
         setData(null)
+        setRecibidoEnVisible(null)
       }
     }
+    setSinSenal(res.status === 'transient')
     pasajerosSeguidos.current = res.status === 'transient' ? pasajerosSeguidos.current + 1 : 0
     if (armadoFinal || res.status === 'not_found') setDefinitivo(true)
     if (RESPUESTA_DEFINITIVA.has(res.status) || pasajerosSeguidos.current >= FALLOS_PASAJEROS_HASTA_SOLTAR) setRespondio(true)
   }, { intervalMs: INTERVALO_TORNEO_S * 1000, enabled: !(final && definitivo) })
-  return { data, respondio: respondio || inicial !== null }
+  return { data, respondio: respondio || inicial !== null, sinSenal: sinSenal && data !== null, recibidoEn: recibidoEnVisible }
 }

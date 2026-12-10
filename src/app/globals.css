@@ -168,6 +168,9 @@
   --copa-b-texto:  #A1450F;
   --copa-b-tinte:  rgba(161, 69, 15, 0.08);
   --copa-sobre-lado: #ffffff;
+  /* Aviso «Sin señal · marcador de las 10:42» de la portada del evento (8.40:1 claro, 9.58:1 oscuro). */
+  --aviso-sin-senal-bg: #fff4d6;
+  --aviso-sin-senal-fg: #5c4400;
 }
 
 [data-theme="light"] {
@@ -244,6 +247,8 @@
   --copa-b:        #B8561A;
   --copa-b-texto:  #F4A574;
   --copa-b-tinte:  rgba(184, 86, 26, 0.22);
+  --aviso-sin-senal-bg: rgba(196, 153, 42, 0.16);
+  --aviso-sin-senal-fg: #E8C766;
   --border:      rgba(196,153,42,0.12);
   --border-md:   rgba(196,153,42,0.2);
   --shadow-sm:   0 1px 3px rgba(0,0,0,0.3);

@@ -99,11 +99,10 @@ const copaEnVivo = {
 vi.mock('@/lib/data/tournaments/en-vivo-api', () => ({
   loadTorneoEnVivo: async () => ({ status: 'ok', data: { copa: copaEnVivo }, edadSegundos: 0 }),
 }))
-vi.mock('@/app/torneo/[slug]/en-vivo/formats/CopaRyder', () => ({
-  ALTO_TIRA_DE_LA_COPA_PX: 52,
-  ALTO_DEL_MARCADOR_DE_LA_COPA_PX: 104,
-  ALTO_ROTULO_DEL_MARCADOR_PX: 26,
-  MarcadorDeLaCopa: ({ copa }: { copa: typeof copaEnVivo }) => <p>{`${copa.lados.A.nombre} ${copa.marcador.oficial.A} · ${copa.lados.B.nombre} ${copa.marcador.oficial.B}`}</p>,
+vi.mock('@/components/torneo/MarcadorDeLaPortada', () => ({
+  ALTO_TIRA_DE_LA_PORTADA_PX: 52,
+  ALTO_DEL_MARCADOR_DE_LA_PORTADA_PX: 104,
+  MarcadorDeLaPortada: ({ copa }: { copa: typeof copaEnVivo }) => <p>{`${copa.lados.A.nombre} ${copa.marcador.oficial.A} · ${copa.lados.B.nombre} ${copa.marcador.oficial.B}`}</p>,
 }))
 const notFound = vi.fn(() => { throw new Error('NEXT_NOT_FOUND') })
 const redirect = vi.fn((url: string) => { throw new Error(`NEXT_REDIRECT ${url}`) })
