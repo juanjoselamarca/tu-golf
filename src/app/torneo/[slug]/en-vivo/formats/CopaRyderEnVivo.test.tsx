@@ -67,7 +67,7 @@ describe('CopaRyder en vivo: transiciones', () => {
     expect(panel('B')).toBe('Senior: 56 % de ganar la copa, bajó')
   })
 
-  it('la copa ganada se celebra una sola vez y queda la franja en lugar del GWI', () => {
+  it('la copa ganada se celebra una vez y queda la franja en lugar del GWI', () => {
     vi.useFakeTimers()
     const { rerender } = render(enVivo(ANTES_DE_LA_COPA))
     rerender(enVivo(COPA_GANADA))
@@ -80,11 +80,22 @@ describe('CopaRyder en vivo: transiciones', () => {
     expect(screen.queryByTestId('gwi-de-la-copa')).toBeNull()
     act(() => { vi.advanceTimersByTime(DURACION_COPA_MS + 10) })
     expect(screen.queryByTestId('celebracion-de-la-copa')).toBeNull()
-    // El comité la deshace y vuelve a decidirse: no se celebra dos veces en la sesión.
-    rerender(enVivo(ANTES_DE_LA_COPA))
-    rerender(enVivo(COPA_GANADA))
+    // Una actualización sin cambios en la copa ya decidida no la vuelve a celebrar.
+    rerender(enVivo({ ...COPA_GANADA }))
     expect(screen.queryByTestId('celebracion-de-la-copa')).toBeNull()
     expect(screen.getByTestId('franja-de-la-copa')).toBeTruthy()
+  })
+
+  it('el comité la deja sin dueño y el MISMO equipo la gana de nuevo con una jugada: se celebra otra vez', () => {
+    vi.useFakeTimers()
+    const { rerender } = render(enVivo(ANTES_DE_LA_COPA))
+    rerender(enVivo(COPA_GANADA))
+    expect(screen.getByTestId('celebracion-de-la-copa')).toBeTruthy()
+    act(() => { vi.advanceTimersByTime(DURACION_COPA_MS + 10) })
+    rerender(enVivo(ANTES_DE_LA_COPA))
+    expect(screen.queryByTestId('franja-de-la-copa')).toBeNull()
+    rerender(enVivo(COPA_GANADA))
+    expect(screen.getByTestId('celebracion-de-la-copa').textContent).toContain('Senior')
   })
 
   it('el comité revierte y la copa la gana el OTRO equipo con una jugada: ese resultado nuevo sí se celebra', () => {

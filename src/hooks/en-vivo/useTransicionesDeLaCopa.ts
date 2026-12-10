@@ -28,12 +28,14 @@ export function useTransicionesDeLaCopa(copa: CopaEnVivo, enVivo: boolean) {
   const gwi = useMemo(() => (enVivo ? gwiDeLaCopaEnVivo(actual) : null), [enVivo, actual])
   const gwiAnterior = useMemo(() => (enVivo && anterior ? gwiDeLaCopaEnVivo(anterior) : null), [enVivo, anterior])
 
-  // Cada resultado de la copa se celebra una vez por sesión: la primera actualización que lo decide en vivo. Si el
-  // comité revierte y la copa la gana otro (o queda empatada) con una jugada, ese resultado nuevo sí se celebra. Se
-  // guarda al renderizar (el patrón de React para derivar de la actualización anterior; converge porque `celebrada`
-  // queda igual a `transicion.copa`).
+  // Cada vez que la copa se decide en vivo con una jugada se celebra una vez. Si el comité la deja sin dueño,
+  // `celebrada` vuelve a null y la próxima decisión con una jugada (del mismo equipo o de otro) se celebra de nuevo.
+  // Se guarda al renderizar (el patrón de React para derivar de la actualización anterior; converge porque
+  // `celebrada` queda igual a `transicion.copa`, o en null sin copa decidida).
   const [celebrada, setCelebrada] = useState<LadoDeCopa | 'empate' | null>(null)
   const [celebracion, setCelebracion] = useState<CelebracionEnCurso | null>(null)
+  const decididaAhora = enVivo ? copaDecidida(actual) : null
+  if (celebrada && !decididaAhora && !transicion.copa) setCelebrada(null)
   if (transicion.copa && transicion.copa !== celebrada) {
     setCelebrada(transicion.copa)
     if (!reducido) setCelebracion({ resultado: transicion.copa, version })
@@ -47,7 +49,7 @@ export function useTransicionesDeLaCopa(copa: CopaEnVivo, enVivo: boolean) {
     gwi,
     gwiAnterior,
     /** Resultado de la copa ya decidida (oficial o virtual): reemplaza al GWI por la franja. */
-    decidida: enVivo ? copaDecidida(actual) : null,
+    decidida: decididaAhora,
     celebracion,
     terminarCelebracion: () => setCelebracion(null),
   }
