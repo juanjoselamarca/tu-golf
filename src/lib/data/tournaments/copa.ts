@@ -28,7 +28,7 @@ import type { LeerIndicesDePerfil } from '@/lib/data/indices-de-perfil-lectura'
 import { leerValoresDeLaCopa } from '@/lib/data/tournaments/valor-en-copa'
 import { esCapitanDeSuEquipo, leerCapitanesDeLaCopa } from '@/lib/data/tournaments/capitanes-de-copa'
 import { compararComoElPanel } from '@/lib/data/tournaments/orden-de-grupos'
-import { jugadoresSinGrupo } from '@/lib/data/tournaments/motivo-para-no-iniciar'
+import { jugadoresSinGrupo, matchCompleto } from '@/lib/data/tournaments/integrantes-de-los-grupos'
 import { EQUIPOS_DE_UNA_COPA } from '@/golf/torneo/copa-por-equipos'
 import { RONDA_FINALIZADA } from '@/golf/ronda-libre/estado-ronda'
 import { inscritoAprobado } from '@/golf/tournament-status'
@@ -348,8 +348,10 @@ async function armarCopaPorIniciar(
     }
     const deCopa: MatchDeCopa[] = []
     for (const [i, g] of grupos.entries()) {
+      // Un grupo de 3 o 4 (o vacío) no es un match: la copa está a medio armar.
+      if (!matchCompleto(enMatches[i])) return sinCopa
       const ladosDelGrupo = enMatches[i].players.map((p) => ladoDe(p.player_id))
-      if (ladosDelGrupo.length === 0 || ladosDelGrupo.some((l) => l === null)) return sinCopa
+      if (ladosDelGrupo.some((l) => l === null)) return sinCopa
       if (!ladosDelGrupo.includes('A') || !ladosDelGrupo.includes('B')) return sinCopa
       deCopa.push({ id: g.id, valor: valores.get(g.id)?.valor ?? VALOR_DE_MATCH_POR_DEFECTO, ladoDeA: 'A', resultado: null })
     }

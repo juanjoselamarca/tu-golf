@@ -329,6 +329,18 @@ describe('copa antes de iniciar (ningÃºn grupo con tarjeta): portada B, estado Â
     expect((await armarCopaDelTorneo(conPendienteEnMatch.sb, conPendienteEnMatch.row, null)).marcador).toBeNull()
   })
 
+  it('un grupo de 4 (2A+2B) o de 3 (A,B,B) no es un match: sin marcador, aunque tenga a los dos equipos', async () => {
+    for (const extra of [['x1', 'cat-j', 'x2', 'cat-s'], ['x1', 'cat-s']]) {
+      const { row } = sinIniciar()
+      const base = row.tournament_groups.flatMap((g, i) => [{ id: `p${i + 1}a`, category_id: 'cat-j' }, { id: `p${i + 1}b`, category_id: 'cat-s' }])
+      const nuevos = [] as Array<{ id: string; category_id: string }>
+      for (let k = 0; k < extra.length; k += 2) nuevos.push({ id: extra[k], category_id: extra[k + 1] })
+      const { sb, row: conGrande } = sinIniciar({ players: [...base, ...nuevos] })
+      conGrande.tournament_groups[0].tournament_group_players.push(...nuevos.map((n) => ({ player_id: n.id })))
+      expect((await armarCopaDelTorneo(sb, conGrande, null)).marcador).toBeNull()
+    }
+  })
+
   it('si no puede leer los inscritos: sin marcador, sin error (el torneo no ha empezado)', async () => {
     const { sb, row } = sinIniciar({ errorPlayers: true })
     const copa = await armarCopaDelTorneo(sb, row, null)

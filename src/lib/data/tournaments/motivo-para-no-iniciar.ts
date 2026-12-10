@@ -21,6 +21,9 @@ import { excedeRondasDeTorneo } from '@/golf/tournament-rounds'
 import { leerHandicapDeEquipo } from '@/lib/draft/team-config-legacy'
 import { esModoHcpWhs, sinIndiceEnNingunaParte, type InscritoConIndice } from '@/golf/core/compute-player-course-hcp'
 import { ladoDeLaCategoria, ladosDeLaCopa } from './copa'
+import { jugadoresSinGrupo, matchCompleto } from './integrantes-de-los-grupos'
+
+export { jugadoresSinGrupo, matchCompleto }
 import { puedeAnotarElGrupo } from '@/golf/torneo/salidas'
 import { esCopaPorEquipos } from '@/golf/torneo/copa-por-equipos'
 
@@ -109,13 +112,6 @@ export function soloAprobados<G extends GrupoParaIniciar>(
 ): G[] {
   const aprobados = new Set(approvedPlayers.map((p) => p.id))
   return groups.map((g) => ({ ...g, players: g.players.filter((gp) => aprobados.has(gp.player_id)) }))
-}
-
-/** Los aprobados que no están en ningún grupo de salida: sin grupo no reciben tarjeta y el torneo no inicia. */
-export function jugadoresSinGrupo<J extends { id: string }>(approvedPlayers: J[], groups: GrupoParaIniciar[]): J[] {
-  const agrupados = new Set<string>()
-  for (const g of groups) for (const gp of g.players) agrupados.add(gp.player_id)
-  return approvedPlayers.filter((p) => !agrupados.has(p.id))
 }
 
 /** El motivo para no iniciar con aprobados sin grupo (`jugadoresSinGrupo`). */
@@ -222,15 +218,6 @@ export function motivoCanchaSinLosHoyosDeSalida(
 
 const conJugadores = <G extends GrupoParaIniciar>(groups: G[]): G[] => groups.filter((g) => g.players.length > 0)
 const nombresDe = (groups: GrupoParaIniciar[]) => listaCorta(groups.map((g) => `"${g.name}"`))
-
-/**
- * Un match listo para jugarse: exactamente `JUGADORES_POR_MATCH` integrantes (aprobados: pasar antes por
- * `soloAprobados`). Fuente única de «match completo»: la usan la hoja «Revisar e iniciar» (`motivoGruposDeMatchPlay`) y
- * el panel del evento (`contarPreparacion`).
- */
-export function matchCompleto(g: Pick<GrupoParaIniciar, 'players'>): boolean {
-  return g.players.length === JUGADORES_POR_MATCH
-}
 
 /**
  * Match play: cada grupo del torneo es UN match, de exactamente 2 jugadores. Una salida con dos matches son dos grupos
