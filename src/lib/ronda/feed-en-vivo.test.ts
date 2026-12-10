@@ -100,7 +100,7 @@ describe('filasDeLaTarjeta — orden y posiciones con empate', () => {
 })
 
 describe('separarPorTorneo', () => {
-  const ronda = (id: string, torneo: { slug: string; nombre: string } | null, inicio: string, totalJugadores = 4, maxHolesCompleted = 0) =>
+  const ronda = (id: string, torneo: { slug: string; nombre: string; formato?: string } | null, inicio: string, totalJugadores = 4, maxHolesCompleted = 0) =>
     ({ id, torneo, formato_juego: 'match_play', course_name: 'C.G. Los Leones', inicio, totalJugadores, maxHolesCompleted })
 
   it('una copa de 6 matches es UNA tarjeta; las rondas libres siguen sueltas', () => {
@@ -115,6 +115,12 @@ describe('separarPorTorneo', () => {
       slug: 'lb-ryder', nombre: 'LB Ryder Cup', formato_juego: 'match_play', course_name: 'C.G. Los Leones',
       enCancha: 6, jugadores: 16, inicio: '2026-12-12T11:00:00Z', empezado: false,
     }])
+  })
+
+  it('el formato es el del torneo, no el de su primera tarjeta (un grupo impar de la copa anota en stroke play)', () => {
+    const ryder = { slug: 'lb-ryder', nombre: 'LB Ryder Cup', formato: 'match_play' }
+    const impar = { ...ronda('g7', ryder, 'x', 3), formato_juego: 'stroke_play' }
+    expect(separarPorTorneo([impar, ronda('m1', ryder, 'x')]).torneos[0].formato_juego).toBe('match_play')
   })
 
   it('empezado en cuanto un match jugó un hoyo', () => {

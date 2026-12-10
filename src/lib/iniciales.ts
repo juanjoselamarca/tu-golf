@@ -32,18 +32,31 @@ const SUFIJOS_DE_NOMBRE = /^(sr|jr|hijo|padre|ii|iii|iv)\.?$/i
  * 10-dic). Una sola palabra queda igual.
  */
 export function nombreConInicial(nombre: string): string {
+  const p = partesDelNombre(nombre)
+  if (!p.apellido) return p.completo
+  return `${p.pila[0].toUpperCase()}. ${p.apellido}${p.sufijo ? ` ${p.sufijo}` : ''}`
+}
+
+/**
+ * Nombre de pila, apellido paterno (con sus partículas) y sufijo (Sr., Jr., Hijo) de una persona, a la chilena. Fuente
+ * única del «apellido» que se muestra: la fila del match (`nombreConInicial`) y el titular de la copa
+ * (`apellidosDelMatch`) usaban reglas distintas y el mismo jugador salía «J. Pérez» en la fila y «González» al centro.
+ * `apellido` es null cuando el nombre no alcanza (una sola palabra, o solo partículas).
+ */
+export function partesDelNombre(nombre: string): { pila: string; apellido: string | null; sufijo: string | null; completo: string } {
   const todas = (nombre ?? '').trim().split(/\s+/).filter(Boolean)
+  const completo = todas.join(' ')
   const sufijo = todas.length > 2 && SUFIJOS_DE_NOMBRE.test(todas[todas.length - 1]) ? todas[todas.length - 1] : null
   const partes = sufijo ? todas.slice(0, -1) : todas
-  if (partes.length < 2) return todas.join(' ')
+  const pila = partes[0] ?? completo
+  if (partes.length < 2) return { pila, apellido: null, sufijo, completo }
   const palabras = partes.map((p, i) => ({ p, i })).filter(({ p }) => !esParticulaDeApellido(p) && !esConjuncionDeApellidos(p))
-  if (palabras.length < 2) return todas.join(' ')
+  if (palabras.length < 2) return { pila, apellido: null, sufijo, completo }
   const paterno = palabras[palabras.length >= 4 ? 2 : palabras.length - 1].i
   // Las partículas pegadas antes del paterno van con él («de la Maza»).
   let desde = paterno
   while (desde > 1 && esParticulaDeApellido(partes[desde - 1])) desde--
-  const apellido = partes.slice(desde, paterno + 1).join(' ')
-  return `${partes[0][0].toUpperCase()}. ${apellido}${sufijo ? ` ${sufijo}` : ''}`
+  return { pila, apellido: partes.slice(desde, paterno + 1).join(' '), sufijo, completo }
 }
 
 /**

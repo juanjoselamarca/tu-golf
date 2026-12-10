@@ -62,5 +62,10 @@ describe('progreso de una copa y «Por comenzar» (revisión LB Open, 10-dic)', 
   it('sin un hoyo jugado no empezó; con uno, sí', () => {
     expect(yaSeJuegaAlgunHoyo([{ thru: 0 }], [])).toBe(false)
     expect(yaSeJuegaAlgunHoyo([{ thru: 0 }], [{ thru: 1 }])).toBe(true)
+    // Copa: basta un match con un hoyo jugado.
+    expect(yaSeJuegaAlgunHoyo([], [], { matchesDeLaCopa: [{ jugados: 0 }, { jugados: 2 }] })).toBe(true)
+    expect(yaSeJuegaAlgunHoyo([], [], { matchesDeLaCopa: [{ jugados: 0 }] })).toBe(false)
+    // Tabla de equipos caída: no se degrada a «Por comenzar» a media ronda.
+    expect(yaSeJuegaAlgunHoyo([], [], { tablaDeEquiposCaida: true })).toBe(true)
   })
 })

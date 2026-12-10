@@ -120,7 +120,7 @@ export interface TorneoEnElFeed {
 }
 
 interface RondaConTorneo {
-  torneo?: { slug: string; nombre: string } | null
+  torneo?: { slug: string; nombre: string; formato?: string | null } | null
   formato_juego: string
   course_name: string
   inicio: string
@@ -141,7 +141,7 @@ export function separarPorTorneo<T extends RondaConTorneo>(rondas: readonly T[])
     const t = torneos.get(r.torneo.slug)
     if (!t) {
       torneos.set(r.torneo.slug, {
-        slug: r.torneo.slug, nombre: r.torneo.nombre, formato_juego: r.formato_juego, course_name: r.course_name,
+        slug: r.torneo.slug, nombre: r.torneo.nombre, formato_juego: r.torneo.formato || r.formato_juego, course_name: r.course_name,
         enCancha: 1, jugadores: r.totalJugadores, inicio: r.inicio, empezado: r.maxHolesCompleted > 0,
       })
       continue

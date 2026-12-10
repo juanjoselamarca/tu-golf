@@ -26,7 +26,7 @@ describe('MatchStrip (copa): el punto de golpe se explica', () => {
       `${LEYENDA_DEL_PUNTO_DE_GOLPE}: Junior`, `${LEYENDA_DEL_PUNTO_DE_GOLPE}: Senior`,
     ])
     const punto = (n: number) => [...screen.getByRole('img', { name: new RegExp(`^Hoyo ${n} `) }).querySelectorAll('span')]
-      .filter(s => s.style.width === '6px').map(s => s.style.background)
+      .filter(s => s.style.width === '8px').map(s => s.style.background) // con color, 8 px (se lee al sol)
     expect(punto(1)).toEqual(['rgb(30, 58, 138)'])
     expect(punto(2)).toEqual(['rgb(154, 52, 18)'])
     expect(screen.getByRole('img', { name: /^Hoyo 2 .* golpe para Senior$/ })).toBeTruthy()

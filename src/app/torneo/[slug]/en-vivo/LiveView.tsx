@@ -150,7 +150,10 @@ export default function LiveView({
     const terminados = new Set((data.copa?.matches ?? []).filter((m) => matchDeCopaTerminado(m.estado)).map((m) => m.id))
     return progresoDelEnVivo(tournament.format, tournament.hole_count, players, teams, terminados, data.copa?.matches.length)
   }, [tournament.format, tournament.hole_count, players, teams, data.copa])
-  const empezado = useMemo(() => yaSeJuegaAlgunHoyo(players, teams), [players, teams])
+  const empezado = useMemo(
+    () => yaSeJuegaAlgunHoyo(players, teams, { matchesDeLaCopa: data.copa?.matches, tablaDeEquiposCaida: equiposFallaDesde !== undefined }),
+    [players, teams, data.copa?.matches, equiposFallaDesde],
+  )
 
   const canEnableMyView = useMemo(() => {
     if (!initialUserId) return false

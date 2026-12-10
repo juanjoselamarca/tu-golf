@@ -37,13 +37,15 @@ const equipo = (id: string, ronda_id: string, nombre: string, scores: Record<str
 let rondas: Ronda[] = []
 let equipos: Array<ReturnType<typeof equipo>> = []
 let errorEquipos: { message: string } | null = null
+let torneosEnJuego: Array<{ id: string }> = []
+let gruposEnJuego: Array<{ ronda_libre_id: string }> = []
 const consultas: Array<{ tabla: string; filtros: string[] }> = []
 
 function query(tabla: string, data: unknown[]) {
   const registro = { tabla, filtros: [] as string[] }
   consultas.push(registro)
   const q: Record<string, unknown> = {}
-  for (const m of ['select', 'eq', 'in', 'or', 'order', 'limit', 'ilike']) {
+  for (const m of ['select', 'eq', 'in', 'or', 'order', 'limit', 'ilike', 'gte']) {
     q[m] = (...args: unknown[]) => { registro.filtros.push(`${m}:${JSON.stringify(args)}`); return q }
   }
   const error = tabla === 'ronda_equipos' ? errorEquipos : null
@@ -53,7 +55,7 @@ function query(tabla: string, data: unknown[]) {
 
 vi.mock('@/utils/supabase/server', () => ({
   createClient: async () => ({
-    from: (t: string) => query(t, t === 'rondas_libres' ? rondas : t === 'ronda_equipos' ? equipos : []),
+    from: (t: string) => query(t, t === 'rondas_libres' ? rondas : t === 'ronda_equipos' ? equipos : t === 'tournaments' ? torneosEnJuego : t === 'tournament_groups' ? gruposEnJuego : []),
   }),
 }))
 vi.mock('@/lib/data/ronda-libre-scorer', () => ({
@@ -85,6 +87,19 @@ beforeEach(() => {
 })
 
 describe('GET /api/en-vivo — scramble y foursome', () => {
+  it('las rondas de un torneo en juego entran sin el corte de 6 h (nacen al «Iniciar», no al primer golpe)', async () => {
+    torneosEnJuego = [{ id: 't1' }]
+    gruposEnJuego = [{ ronda_libre_id: 'r-torneo-1' }, { ronda_libre_id: 'r-torneo-2' }]
+    try {
+      await feed()
+      const or = consultas.find((c) => c.tabla === 'rondas_libres')?.filtros.find((f) => f.startsWith('or:'))
+      expect(or).toContain('id.in.(r-torneo-1,r-torneo-2)')
+    } finally {
+      torneosEnJuego = []
+      gruposEnJuego = []
+    }
+  })
+
   it('scramble en el hoyo 3: una fila por equipo con el avance del equipo, no 4 jugadores en cero', async () => {
     const { rondas: [r], omitidas, cacheControl } = await feed()
     expect(r.jugadores).toEqual([

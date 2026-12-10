@@ -78,6 +78,12 @@ describe('copa-texto', () => {
     expect(apellidosDelMatch('Tomás Lamarca', 'Juan José Lamarca')).toEqual({ a: 'Tomás', b: 'Juan' })
     expect(apellidosDelMatch('Juan Ruiz', 'Juan Ruiz')).toEqual({ a: 'Juan Ruiz', b: 'Juan Ruiz' })
     expect(apellidosDelMatch('Ana', 'Beto')).toEqual({ a: 'Ana', b: 'Beto' })
+    // El mismo apellido que la fila («J. Pérez»): el paterno, nunca el materno ni el sufijo.
+    expect(apellidosDelMatch('Juan Pablo Pérez González', 'Cristián Ross')).toEqual({ a: 'Pérez', b: 'Ross' })
+    expect(apellidosDelMatch('Francisco Errázuriz Jr.', 'Alberto Chadwick Sr.')).toEqual({ a: 'Errázuriz', b: 'Chadwick' })
+    expect(apellidosDelMatch('Pedro de la Maza', 'Juan Ruiz')).toEqual({ a: 'de la Maza', b: 'Ruiz' })
+    // Padre e hijo con el mismo nombre: el sufijo los distingue.
+    expect(apellidosDelMatch('Alberto Chadwick Sr.', 'Alberto Chadwick Jr.')).toEqual({ a: 'Chadwick Sr.', b: 'Chadwick Jr.' })
   })
 
   it('marcador con nombre (lector de pantalla)', () => {

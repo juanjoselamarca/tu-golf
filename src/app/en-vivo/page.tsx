@@ -46,7 +46,7 @@ interface RondaEnVivo {
   /** Personas en la ronda (no filas): en un scramble de 2 equipos sigue siendo 4. */
   totalJugadores: number
   /** El torneo de la ronda (null = ronda libre): las de un torneo van juntas en una tarjeta. */
-  torneo?: { slug: string; nombre: string } | null
+  torneo?: { slug: string; nombre: string; formato?: string | null } | null
 }
 
 export default function EnVivoPage() {

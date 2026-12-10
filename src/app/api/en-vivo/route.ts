@@ -13,7 +13,7 @@ import type { Equipo } from '@/app/ronda-libre/[codigo]/types'
 import { captureError } from '@/lib/error-tracking'
 import type { FormatoJuego, Jugador, RondaLibre } from '@/types/ronda'
 import { SITE_URL } from '@/lib/site-url'
-import { torneosDeLasRondas, type TorneoDeLaRonda } from '@/lib/data/en-vivo/torneos-de-las-rondas'
+import { rondasDeTorneosEnJuego, torneosDeLasRondas, type TorneoDeLaRonda } from '@/lib/data/en-vivo/torneos-de-las-rondas'
 
 // force-dynamic necesario porque createClient() usa cookies().
 // El cache se maneja vía Cache-Control headers (s-maxage=10) que Vercel CDN respeta.
@@ -250,6 +250,14 @@ export async function GET(request: Request) {
     const cutoffEnVivo = new Date(Date.now() - VENTANA_EN_VIVO_HORAS * 3_600_000).toISOString()
     const cutoffDemo = new Date(Date.now() - VENTANA_DEMO_HORAS * 3_600_000).toISOString()
 
+    // Las rondas de un torneo en juego entran sin el corte de 6 h (nacen al «Iniciar», no al primer golpe). Si falla la
+    // lectura, el feed sale con el corte de siempre.
+    const deTorneos = await rondasDeTorneosEnJuego(supabase).catch(err => {
+      void captureError(err, { context: 'api.en-vivo.torneos-en-juego', level: 'warning' })
+      return [] as string[]
+    })
+    const filtroDeTorneos = deTorneos.length > 0 ? `,id.in.(${deTorneos.join(',')})` : ''
+
     let query = supabase
       .from('rondas_libres')
       .select(`
@@ -258,7 +266,7 @@ export async function GET(request: Request) {
         ronda_libre_jugadores ( id, nombre, user_id, scores, handicap, tees )
       `)
       .eq('estado', 'en_curso')
-      .or(`created_at.gte.${cutoffEnVivo},and(es_demo.eq.true,created_at.gte.${cutoffDemo})`)
+      .or(`created_at.gte.${cutoffEnVivo},and(es_demo.eq.true,created_at.gte.${cutoffDemo})${filtroDeTorneos}`)
       .order('created_at', { ascending: false })
       .limit(LIMITE_FEED)
 

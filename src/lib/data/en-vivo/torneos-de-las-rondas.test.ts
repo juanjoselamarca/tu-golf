@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { torneosDeLasRondas } from './torneos-de-las-rondas'
+import { rondasDeTorneosEnJuego, torneosDeLasRondas } from './torneos-de-las-rondas'
 
 function cliente(tablas: Record<string, { data?: unknown; error?: { message: string } | null }>) {
   const llamadas: string[] = []
@@ -11,6 +11,8 @@ function cliente(tablas: Record<string, { data?: unknown; error?: { message: str
       const b: Record<string, unknown> = {}
       b.select = () => b
       b.in = () => Promise.resolve({ data: r.data ?? null, error: r.error ?? null })
+      b.eq = () => b
+      b.gte = () => Promise.resolve({ data: r.data ?? null, error: r.error ?? null })
       return b
     },
   } as unknown as SupabaseClient
@@ -27,8 +29,8 @@ describe('torneosDeLasRondas', () => {
       tournaments: { data: [{ id: 't1', slug: 'lb-ryder', name: ' LB Ryder Cup ' }] },
     })
     const mapa = await torneosDeLasRondas(client, ['r1', 'r2', 'r3'])
-    expect(mapa.get('r1')).toEqual({ slug: 'lb-ryder', nombre: 'LB Ryder Cup' })
-    expect(mapa.get('r2')).toEqual({ slug: 'lb-ryder', nombre: 'LB Ryder Cup' })
+    expect(mapa.get('r1')).toEqual({ slug: 'lb-ryder', nombre: 'LB Ryder Cup', formato: null })
+    expect(mapa.get('r2')).toEqual({ slug: 'lb-ryder', nombre: 'LB Ryder Cup', formato: null })
     expect(mapa.has('r3')).toBe(false)
   })
 
@@ -52,5 +54,26 @@ describe('torneosDeLasRondas', () => {
   it('lanza si falla la lectura', async () => {
     const { client } = cliente({ tournament_groups: { error: { message: 'timeout' } } })
     await expect(torneosDeLasRondas(client, ['r1'])).rejects.toThrow('timeout')
+  })
+})
+
+describe('rondasDeTorneosEnJuego', () => {
+  it('trae las rondas de los torneos en juego, sin repetir', async () => {
+    const { client } = cliente({
+      tournaments: { data: [{ id: 't1' }] },
+      tournament_groups: { data: [{ ronda_libre_id: 'r1' }, { ronda_libre_id: 'r1' }, { ronda_libre_id: null }, { ronda_libre_id: 'r2' }] },
+    })
+    expect(await rondasDeTorneosEnJuego(client)).toEqual(['r1', 'r2'])
+  })
+
+  it('sin torneos en juego no lee grupos', async () => {
+    const { client, llamadas } = cliente({ tournaments: { data: [] } })
+    expect(await rondasDeTorneosEnJuego(client)).toEqual([])
+    expect(llamadas).toEqual(['tournaments'])
+  })
+
+  it('lanza si falla la lectura (la ruta sigue con el corte de siempre)', async () => {
+    const { client } = cliente({ tournaments: { error: { message: 'timeout' } } })
+    await expect(rondasDeTorneosEnJuego(client)).rejects.toThrow('timeout')
   })
 })

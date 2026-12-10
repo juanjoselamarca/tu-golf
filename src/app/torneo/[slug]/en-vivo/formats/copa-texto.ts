@@ -1,5 +1,6 @@
 // Textos y forma de la copa Ryder en vivo (LB-4, lienzo 10/10b/10c). Puros: los prueba copa-texto.test.ts.
 import type { HoleResult } from '@/golf/formats/match-play'
+import { partesDelNombre } from '@/lib/iniciales'
 import type { CopaEnVivo, HoyoDelMatchEnVivo, LadoDeLaCopa, MatchEnVivo, MotivoSinMarcador } from '@/lib/data/tournaments/copa'
 import {
   copaConPuntajePersonalizado, MATCH_IGUALADO, matchDeCopaTerminado, puntosParaGanarLaCopa, puntosPorEmpate, VALOR_DE_MATCH_POR_DEFECTO, valorDeMatch, type LadoDeCopa,
@@ -153,15 +154,18 @@ export function hoyosQueQuedan(m: Pick<MatchEnVivo, 'hoyos'>): number {
  * tabla-del-juego.ts (la Timba: primer nombre de N jugadores).
  */
 export function apellidosDelMatch(a: string, b: string): { a: string; b: string } {
-  const partes = (n: string) => n.trim().split(/\s+/).filter(Boolean)
-  const pa = partes(a)
-  const pb = partes(b)
-  const apellidoA = pa[pa.length - 1] ?? a
-  const apellidoB = pb[pb.length - 1] ?? b
-  if (apellidoA.toLowerCase() !== apellidoB.toLowerCase()) return { a: apellidoA, b: apellidoB }
-  const pilaA = pa[0] ?? a
-  const pilaB = pb[0] ?? b
-  if (pilaA.toLowerCase() !== pilaB.toLowerCase()) return { a: pilaA, b: pilaB }
+  // El apellido paterno de `partesDelNombre` (el mismo de la fila «J. Pérez»): nunca el materno ni el «Sr.».
+  const pa = partesDelNombre(a)
+  const pb = partesDelNombre(b)
+  const distintos = (x: string, y: string) => x.toLowerCase() !== y.toLowerCase()
+  const apellidoA = pa.apellido ?? pa.completo
+  const apellidoB = pb.apellido ?? pb.completo
+  if (distintos(apellidoA, apellidoB)) return { a: apellidoA, b: apellidoB }
+  // Mismo apellido: padre e hijo con sufijo («Chadwick Sr.» / «Chadwick Jr.»); si no, el nombre de pila.
+  const conSufijoA = pa.sufijo ? `${apellidoA} ${pa.sufijo}` : apellidoA
+  const conSufijoB = pb.sufijo ? `${apellidoB} ${pb.sufijo}` : apellidoB
+  if (distintos(conSufijoA, conSufijoB)) return { a: conSufijoA, b: conSufijoB }
+  if (distintos(pa.pila, pb.pila)) return { a: pa.pila, b: pb.pila }
   return { a, b }
 }
 
