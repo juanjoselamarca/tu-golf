@@ -24,16 +24,19 @@ describe('HoleProgressRow: una vuelta de 9 va a lo ancho (todos los scorers)', (
     expect(screen.getByRole('button', { name: 'Hoyo 3' }).getAttribute('aria-current')).toBe('step')
     const anotado = screen.getByRole('button', { name: 'Hoyo 1, anotado' }).children[0] as HTMLElement
     const porJugar = screen.getByRole('button', { name: 'Hoyo 7' }).children[0] as HTMLElement
-    expect(anotado.textContent).toBe('1')
+    expect(anotado.firstChild?.textContent).toBe('1') // el número; el ✓ va aparte, aria-hidden
     expect(anotado.style.background).not.toBe(porJugar.style.background)
     expect(screen.getByRole('button', { name: 'Hoyo 4, con golpe de ventaja' })).toBeTruthy()
   })
 
-  it('anotado no es solo color: la barra al pie de la casilla, solo en los hoyos anotados (Fable 10-dic P2)', () => {
+  it('anotado no es solo color: el ✓ en la casilla, solo en los hoyos anotados (Fable 10-dic P2; ✓ arriba, Juanjo 10-dic)', () => {
     render(<HoleProgressRow {...base} setCurrentHole={() => {}} />)
     for (const b of screen.getAllByRole('button')) {
       const anotado = Number(b.getAttribute('data-hoyo')) < 3
-      expect(b.querySelector('[data-testid="marca-hoyo-anotado"]') !== null).toBe(anotado)
+      const marca = b.querySelector('[data-testid="marca-hoyo-anotado"]') as HTMLElement | null
+      expect(marca !== null).toBe(anotado)
+      // Arriba a la derecha: abajo a la derecha va el punto de golpe, no chocan.
+      if (marca) { expect(marca.textContent).toBe('✓'); expect(marca.style.top).toBe('2px'); expect(marca.style.right).toBe('4px') }
     }
   })
 
@@ -63,10 +66,11 @@ describe('HoleProgressRow: una vuelta de 9 va a lo ancho (todos los scorers)', (
     expect(screen.queryAllByRole('button')).toHaveLength(0)
   })
 
-  it('18 hoyos: la misma barra de anotado que la vuelta de 9, sin ✓', () => {
-    const { container } = render(<HoleProgressRow {...base} ordenHoyos={Array.from({ length: 18 }, (_, i) => i + 1)} setCurrentHole={() => {}} />)
-    expect(screen.getAllByTestId('marca-hoyo-anotado')).toHaveLength(2)
-    expect(container.textContent).not.toContain('✓')
+  it('18 hoyos: el mismo ✓ de anotado que la vuelta de 9, solo en los anotados', () => {
+    render(<HoleProgressRow {...base} ordenHoyos={Array.from({ length: 18 }, (_, i) => i + 1)} setCurrentHole={() => {}} />)
+    const marcas = screen.getAllByTestId('marca-hoyo-anotado')
+    expect(marcas).toHaveLength(2)
+    for (const m of marcas) expect(m.textContent).toBe('✓')
   })
   it('18 hoyos: el número del activo y el de los anotados en el mismo tono de texto (--brand-on-bg), igual que la de 9 (Fable 10-dic P2)', () => {
     const { container } = render(<HoleProgressRow {...base} ordenHoyos={Array.from({ length: 18 }, (_, i) => i + 1)} setCurrentHole={() => {}} />)

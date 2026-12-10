@@ -26,21 +26,23 @@ describe('copa-texto', () => {
 
   it('titular: decidida, virtual, empate y lo que falta', () => {
     const copa = (m: ReturnType<typeof marcador>): CopaEnVivo => ({ lados: LADOS, marcador: m, sinMarcador: [], matches: [] })
-    expect(titularDeLaCopa(copa(marcador()))).toBe('Gana el primero en llegar a 3½')
+    // Mientras se juega no hay titular (Juanjo 10-dic: «Gana el primero en llegar a…» no aportaba).
+    expect(titularDeLaCopa(copa(marcador()))).toBeNull()
     expect(titularDeLaCopa(copa(marcador({ decidida: 'A' })))).toBe('Junior gana la copa')
     expect(titularDeLaCopa(copa(marcador({ decidida: 'empate' })))).toBe('Copa empatada')
     expect(titularDeLaCopa(copa(marcador({ virtual: 'B' })))).toBe('Senior gana · falta cerrar tarjetas')
     expect(titularDeLaCopa({ lados: null, marcador: null, sinMarcador: [], matches: [] })).toBeNull()
   })
 
-  it('titular del marcador (mockup, SPEC §6): empatados, lidera, gana o empata la copa con el marcador oficial', () => {
+  it('titular del marcador: gana o empata la copa con el marcador oficial; mientras se juega, nada (Juanjo 10-dic)', () => {
     const copa = (m: ReturnType<typeof marcador>): CopaEnVivo => ({ lados: LADOS, marcador: m, sinMarcador: [], matches: [] })
-    expect(titularDelMarcadorDeLaCopa(copa(marcador({ oficial: { A: 1.5, B: 1.5 } })))).toBe('Empatados 1½ a 1½')
-    expect(titularDelMarcadorDeLaCopa(copa(marcador({ oficial: { A: 1.5, B: 2.5 } })))).toBe('Senior lidera 2½ a 1½')
+    // «Empatados 1½ a 1½» y «Senior lidera 2½ a 1½» repetían las tiras.
+    expect(titularDelMarcadorDeLaCopa(copa(marcador({ oficial: { A: 1.5, B: 1.5 } })))).toBeNull()
+    expect(titularDelMarcadorDeLaCopa(copa(marcador({ oficial: { A: 1.5, B: 2.5 } })))).toBeNull()
     expect(titularDelMarcadorDeLaCopa(copa(marcador({ oficial: { A: 3, B: 4 }, decidida: 'B' })))).toBe('Senior gana la copa 4 a 3')
     expect(titularDelMarcadorDeLaCopa(copa(marcador({ oficial: { A: 3.5, B: 3.5 }, decidida: 'empate' })))).toBe('Copa empatada 3½ a 3½')
-    // Antes del primer punto dice cómo se gana; la virtual y lo que resuelve el comité, el texto de prod.
-    expect(titularDelMarcadorDeLaCopa(copa(marcador({ oficial: { A: 0, B: 0 } })))).toBe('Gana el primero en llegar a 3½')
+    // Antes del primer punto, nada; la virtual y lo que resuelve el comité, el texto de prod.
+    expect(titularDelMarcadorDeLaCopa(copa(marcador({ oficial: { A: 0, B: 0 } })))).toBeNull()
     expect(titularDelMarcadorDeLaCopa(copa(marcador({ oficial: { A: 2, B: 3 }, virtual: 'B' })))).toBe('Senior gana · falta cerrar tarjetas')
     expect(titularDelMarcadorDeLaCopa(copa(marcador({ oficial: { A: 2, B: 3 }, sinEmpezar: 0, sinTerminar: 1 })))).toBe('Falta resolver 1 match')
     expect(titularDelMarcadorDeLaCopa({ lados: null, marcador: null, sinMarcador: [], matches: [] })).toBeNull()
@@ -50,9 +52,9 @@ describe('copa-texto', () => {
     const copa = (m: ReturnType<typeof marcador>): CopaEnVivo => ({ lados: LADOS, marcador: m, sinMarcador: [], matches: [] })
     expect(titularDeLaCopa(copa(marcador({ sinEmpezar: 0, cerrados: 5, sinTerminar: 1 })))).toBe('Falta resolver 1 match')
     expect(titularDeLaCopa(copa(marcador({ sinEmpezar: 0, cerrados: 4, sinTerminar: 2 })))).toBe('Falta resolver 2 matches')
-    // Con algo en juego o por salir, todavía se juega: el titular de siempre.
-    expect(titularDeLaCopa(copa(marcador({ sinEmpezar: 0, enJuego: 1, sinTerminar: 1 })))).toBe('Gana el primero en llegar a 3½')
-    expect(titularDeLaCopa(copa(marcador({ sinEmpezar: 1, sinTerminar: 1 })))).toBe('Gana el primero en llegar a 3½')
+    // Con algo en juego o por salir, todavía se juega: sin titular.
+    expect(titularDeLaCopa(copa(marcador({ sinEmpezar: 0, enJuego: 1, sinTerminar: 1 })))).toBeNull()
+    expect(titularDeLaCopa(copa(marcador({ sinEmpezar: 1, sinTerminar: 1 })))).toBeNull()
     // Decidida igual manda.
     expect(titularDeLaCopa(copa(marcador({ sinEmpezar: 0, sinTerminar: 1, decidida: 'A' })))).toBe('Junior gana la copa')
   })
@@ -270,12 +272,12 @@ describe('valor por match en los textos (decisión 01-dic)', () => {
       'Junior gana la copa', 'Junior 4 – Senior 2', '7 puntos en juego · gana con 4', '', 'Match 1 (vale 2): Ana le ganó 3&2 a Beto',
     ])
   })
-  it('titular sin decidir con valores: dice cuánto vale la copa (no repite «gana el primero…»)', () => {
+  it('titular sin decidir con valores: nada, tampoco lo que vale la copa (Juanjo 10-dic)', () => {
     const copa: CopaEnVivo = {
       lados: LADOS, marcador: marcador({ puntosEnJuego: 7, puntosParaGanar: 4 }), sinMarcador: [], matches: [match({ valor: 2 })],
     }
-    expect(titularDeLaCopa(copa)).toBe('7 puntos en juego · gana con 4')
-    expect(titularDeLaCopa({ ...copa, matches: [match()] })).toBe('Gana el primero en llegar a 4')
+    expect(titularDeLaCopa(copa)).toBeNull()
+    expect(titularDeLaCopa({ ...copa, matches: [match()] })).toBeNull()
   })
 })
 

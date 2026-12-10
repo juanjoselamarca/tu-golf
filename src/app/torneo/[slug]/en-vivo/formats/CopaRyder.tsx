@@ -26,7 +26,7 @@ import { FilaDelMatch } from './FilaDelMatchDeLaCopa'
 import { GwiCaraACara } from './GwiCaraACara'
 import { CelebracionDeLaCopa, FranjaDeLaCopa } from './CelebracionDeLaCopa'
 import {
-  avisoDeLaCopaAlOrganizador, hoyosDelDuelo, apellidosDelMatch, inicialesDelMatch, ladoDelJugador, lineaDePuntosDeLaCopa, orientarMatch,
+  avisoDeLaCopaAlOrganizador, hoyosDelDuelo, apellidosDelMatch, inicialesDelMatch, ladoDelJugador, orientarMatch,
   puntosDeCopa, ROTULO_CIERRE_PROYECTADO, titularDeLaCopa, titularDelMarcadorDeLaCopa, titularDelMatch,
 } from './copa-texto'
 
@@ -197,15 +197,14 @@ function marcadorDeLaCelebracion(copa: CopaEnVivo, resultado: LadoDeCopa | 'empa
 export const ALTO_TIRA_DE_LA_COPA_PX = 52
 /** Separación entre las tiras y cada línea de la leyenda. */
 const GAP_DEL_MARCADOR_PX = 6
-/** Alto de cada línea de la leyenda (titular, puntos en juego, «Cierre proyectado»): fijo, para poder reservarlo. */
+/** Alto de cada línea de la leyenda (titular, «Cierre proyectado»): fijo, para poder reservarlo. */
 const LINEA_DEL_MARCADOR_PX = 20
 /**
- * La leyenda tiene como mucho dos líneas. El titular: en el en vivo, el del mockup (`titularDelMarcadorDeLaCopa`); fuera de él, el de prod (`titularDeLaCopa`). La segunda:
- * - con puntaje personalizado, lo que vale la copa;
- * - fuera del en vivo (portada, Torre de Control, Leaderboard del anotador, copa cerrada), «Cierre proyectado»
- *   mientras se juega, como en prod;
- * - en el en vivo no hay proyección (Juanjo 10-dic: el GWI ya dice cómo viene la copa), así que la segunda línea se
- *   reserva solo cuando hay línea de puntos que mostrar; el caso por defecto no deja hueco.
+ * La leyenda tiene como mucho dos líneas. El titular, solo cuando dice algo propio (copa decidida, virtual o por
+ * resolver; en el en vivo `titularDelMarcadorDeLaCopa`, fuera de él `titularDeLaCopa`). Debajo, fuera del en vivo
+ * (portada, Torre de Control, Leaderboard del anotador), «Cierre proyectado» mientras se juega, como en prod. En el en
+ * vivo no hay proyección (Juanjo 10-dic: el GWI ya dice cómo viene la copa) y la leyenda es una línea, solo con titular.
+ * Fuera del en vivo se reservan las dos para que nada salte al cerrarse un match.
  */
 const ALTO_LEYENDA_DEL_MARCADOR_PX = LINEA_DEL_MARCADOR_PX * 2 + GAP_DEL_MARCADOR_PX
 /**
@@ -223,19 +222,16 @@ export const ALTO_DEL_MARCADOR_DE_LA_COPA_PX =
 export function MarcadorDeLaCopa({ copa, enVivo = false }: { copa: CopaEnVivo; enVivo?: boolean }) {
   const { lados, marcador } = copa
   if (!lados || !marcador) return null
-  // En el en vivo, el titular del mockup; fuera (portada, Torre de Control, Leaderboard del anotador, copa cerrada),
-  // el de prod: «Gana el primero en llegar a 4» o lo que vale la copa, con «Cierre proyectado» debajo.
+  // El titular solo existe con algo propio que decir (copa decidida, virtual o por resolver): mientras se juega, las
+  // tiras ya dicen cómo va (Juanjo 10-dic). Fuera del en vivo, «Cierre proyectado» debajo.
   const titular = enVivo ? titularDelMarcadorDeLaCopa(copa) : titularDeLaCopa(copa)
-  // Con puntaje personalizado: cuánto vale la copa, si el titular no lo dice ya.
-  const puntos = lineaDePuntosDeLaCopa(copa)
-  const caption = puntos !== titular ? puntos : null
   // «Cierre proyectado» solo fuera del en vivo y mientras se juega: ni decidida ni virtual (el titular ya dice quién
-  // gana), y sin la línea de puntos al lado (el tope de la leyenda es de dos líneas).
-  const hayProyeccion = !enVivo && marcador.enJuego + marcador.porCerrar > 0 && !marcador.decidida && !marcador.virtual && !caption
-  // En el en vivo la segunda línea solo existe con puntaje personalizado y cuando el titular no la dice ya (a 0 a 0
-  // el titular ES la línea de puntos): sin ella no se reserva hueco. Fuera del en vivo se reservan las dos (la portada
+  // gana).
+  const hayProyeccion = !enVivo && marcador.enJuego + marcador.porCerrar > 0 && !marcador.decidida && !marcador.virtual
+  // En el en vivo sin titular no hay leyenda (ni hueco). Fuera del en vivo se reservan las dos líneas (la portada
   // guarda ese alto mientras carga).
-  const altoDeLaLeyenda = enVivo && !caption ? LINEA_DEL_MARCADOR_PX : ALTO_LEYENDA_DEL_MARCADOR_PX
+  const hayLeyenda = !enVivo || titular != null
+  const altoDeLaLeyenda = enVivo ? LINEA_DEL_MARCADOR_PX : ALTO_LEYENDA_DEL_MARCADOR_PX
   // role="img": el nombre accesible de la tira se lee (un aria-label en un div sin rol no lo anuncia el lector).
   const tira = (lado: LadoDeCopa) => (
     <div
@@ -260,9 +256,8 @@ export function MarcadorDeLaCopa({ copa, enVivo = false }: { copa: CopaEnVivo; e
         {tira('A')}
         {tira('B')}
       </div>
-      <div data-testid="leyenda-del-marcador" style={{ display: 'flex', flexDirection: 'column', gap: `${GAP_DEL_MARCADOR_PX}px`, minHeight: `${altoDeLaLeyenda}px` }}>
+      {hayLeyenda && <div data-testid="leyenda-del-marcador" style={{ display: 'flex', flexDirection: 'column', gap: `${GAP_DEL_MARCADOR_PX}px`, minHeight: `${altoDeLaLeyenda}px` }}>
       {titular && <p style={{ margin: 0, textAlign: 'center', fontSize: '15px', fontWeight: 600, lineHeight: `${LINEA_DEL_MARCADOR_PX}px` }}>{titular}</p>}
-      {caption && <p className="num" style={{ margin: 0, textAlign: 'center', fontSize: '13px', lineHeight: `${LINEA_DEL_MARCADOR_PX}px`, color: 'var(--text-2)' }}>{caption}</p>}
       {hayProyeccion && (
         // role="img": el aria-label de un párrafo no se anuncia (el lector leía un párrafo vacío).
         <p
@@ -288,7 +283,7 @@ export function MarcadorDeLaCopa({ copa, enVivo = false }: { copa: CopaEnVivo; e
           </span>
         </p>
       )}
-      </div>
+      </div>}
     </div>
   )
 }

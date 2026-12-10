@@ -21,8 +21,8 @@ interface ShareSheetProps {
  * ShareSheet "Vitrina" (variante A aprobada en design-shotgun 2026-06-28).
  * Decisión: `docs/design-decisions/2026-06-28-sharesheet-vitrina.md`.
  *
- * Bottom-sheet SIEMPRE-oscuro (paleta vitrina, no tokens de tema que voltean en
- * light): la tarjeta PNG es el héroe con marco hairline dorado, y debajo un
+ * Bottom-sheet con los tokens del tema (desde el 10-dic sigue claro/oscuro: en claro salía oscura y chocaba con la
+ * página, Juanjo): la tarjeta PNG es el héroe con marco hairline dorado, y debajo un
  * stack de botones que mapea la jerarquía DESIGN.md §5 (commit → nav → ghost).
  *
  * Cada botón = una acción explícita sobre los canónicos (un concepto, una fuente):
@@ -104,16 +104,12 @@ export function ShareSheet({ open, onClose, payload, onCopied }: ShareSheetProps
         style={{ zIndex: Z_OVERLAY_BACKDROP }}
       />
 
-      {/* Sheet (siempre-oscuro, paleta vitrina) */}
+      {/* Sheet: sigue el tema de la app (Juanjo 10-dic-2026: en claro se veía oscura, ajena al resto). */}
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label="Compartir"
-        // SIEMPRE oscuro (decisión 2026-06-28): el subárbol usa los tokens del tema
-        // oscuro aunque la app esté en claro. Sin esto `var(--bg)` volteaba a blanco
-        // y el título (#eef2f8) y los botones dorados quedaban sin contraste.
-        data-theme="dark"
         tabIndex={-1}
         className="fixed inset-x-0 bottom-0 mx-auto w-full max-w-md
                    rounded-t-[26px] px-5 pb-sheet-safe pt-3.5 outline-none
@@ -121,8 +117,8 @@ export function ShareSheet({ open, onClose, payload, onCopied }: ShareSheetProps
         style={{
           zIndex: Z_OVERLAY,
           background: 'var(--bg)',
-          borderTop: '1px solid rgba(196,153,42,0.18)',
-          boxShadow: '0 -20px 50px rgba(0,0,0,0.5)',
+          borderTop: '1px solid var(--border-md)',
+          boxShadow: 'var(--shadow-lg)',
         }}
       >
         {/* Cerrar (X) — accesible; el mockup cierra por backdrop/escape, esto suma a11y */}
@@ -130,9 +126,9 @@ export function ShareSheet({ open, onClose, payload, onCopied }: ShareSheetProps
           onClick={onClose}
           aria-label="Cerrar"
           className="absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-full
-                     transition-colors hover:bg-white/5 focus-visible:outline-none
-                     focus-visible:ring-2 focus-visible:ring-gold/50"
-          style={{ color: '#9fb0c6' }}
+                     transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-none
+                     focus-visible:ring-2 focus-visible:ring-[var(--brand-on-bg)]"
+          style={{ color: 'var(--text-2)' }}
         >
           <X className="h-5 w-5" />
         </button>
@@ -147,7 +143,7 @@ export function ShareSheet({ open, onClose, payload, onCopied }: ShareSheetProps
         {/* Título */}
         <h2
           className="mb-4 text-center font-display text-xl"
-          style={{ color: '#eef2f8' }}
+          style={{ color: 'var(--text)' }}
         >
           Compartir
         </h2>

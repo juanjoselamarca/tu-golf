@@ -222,8 +222,10 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
           currentHole={hoyo}
           setCurrentHole={(h) => { marcarTodo(); guia.setCurrentHole(h) }}
           hoyoCompleto={(h) => delProgreso.every(m => m.hoyoCompleto(h))}
-          // Sin punto dorado en la fila de hoyos de la salida: cada match / pareja recibe golpes en hoyos distintos.
-          hoyoConGolpe={() => false}
+          // Punto dorado donde ALGUIEN de las tarjetas abiertas recibe golpe, como en una ronda normal (Juanjo 10-dic):
+          // la fuente es la del motor (`hoyoConGolpe`: golpes del match, nunca en gross ni con neto al total, así que
+          // el Padre-Hijo no lo lleva); quién lo recibe lo dice el punto junto al nombre al entrar al hoyo.
+          hoyoConGolpe={(h) => abiertos.some(m => m.hoyoConGolpe(h))}
           progressRowRef={guia.nav.progressRowRef}
           theme={theme}
         />
