@@ -1,5 +1,6 @@
 import { useId, type CSSProperties } from 'react'
 import { X } from '@/components/icons'
+import { formatearHandicap } from '@/golf/handicap-index-range'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 
@@ -50,7 +51,7 @@ export function FilaDelJugadorDelGrupo({ nombre, grupo, aprobado, equipo, match,
             <span style={{ fontWeight: 600, color: colores ? colores.texto : 'var(--text-2)' }}>{equipo.lado ? equipo.nombre : 'Sin equipo'}</span>
           )}
           {match && (
-            <span>{equipo && '· '}{match.hcp != null ? `HCP ${match.hcp}` : 'Sin HCP'}</span>
+            <span>{equipo && '· '}{match.hcp != null ? `HCP ${formatearHandicap(match.hcp)}` : 'Sin HCP'}</span>
           )}
           {match?.ventaja && (
             <span style={{ fontWeight: match.recibe ? 700 : 400, color: match.recibe ? 'var(--text)' : 'var(--text-2)' }}>· {match.ventaja}</span>

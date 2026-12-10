@@ -106,7 +106,11 @@ export function sortSpectatorPlayers(players: SpectatorPlayer[]): SpectatorPlaye
  */
 function lastName(nombre: string): string {
   const p = partesDelNombre(nombre)
-  return p.apellido ?? (p.completo || nombre)
+  if (p.apellido) return p.apellido
+  // Sin apellido (una palabra, o un equipo «Los Tigres»): la última palabra sin la cola, como siempre.
+  const sinCola = p.sufijo ? p.completo.slice(0, p.completo.length - p.sufijo.length).trim() : p.completo
+  const palabras = sinCola.split(/\s+/).filter(Boolean)
+  return palabras[palabras.length - 1] || nombre
 }
 
 /**
