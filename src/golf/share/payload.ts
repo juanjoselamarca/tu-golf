@@ -24,7 +24,7 @@ import {
   inviteTournamentText,
   tournamentResultText,
 } from './copy'
-import { rutaDelEvento, textoParaSeguirElEvento } from '@/golf/torneo/entrada-del-evento'
+import { rutaDelEvento } from '@/golf/torneo/entrada-del-evento'
 import { motivoSinScores, torneoVisiblePublicamente } from '@/golf/tournament-status'
 
 /** Mi ronda (primera persona): "Jugué 82 (+10) en Los Leones". */
@@ -127,7 +127,7 @@ export function buildInvitacionAlTorneoShare(input: {
   portada?: { slug: string; nombre: string } | null
 }): SharePayload {
   const { tournamentName, slug, portada } = input
-  if (portada) return { title: portada.nombre, text: textoParaSeguirElEvento(portada.nombre), url: `${SITE_URL}${rutaDelEvento(portada.slug)}` }
+  if (portada) return { title: portada.nombre, text: followTournamentText(portada.nombre), url: `${SITE_URL}${rutaDelEvento(portada.slug)}` }
   return { title: tournamentName, text: inviteTournamentText(tournamentName), url: `${SITE_URL}/torneo/${slug}/unirse` }
 }
 

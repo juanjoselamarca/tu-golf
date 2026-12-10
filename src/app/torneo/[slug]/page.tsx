@@ -273,7 +273,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
         fetchLegacyPlayers(supabase, tournament.id, nombresDePerfil),
         fetchLegacyHcpContext(supabase, tournament.id),
         // Contexto propio de las rondas que se juegan en otra cancha que la 1
-        // (vacío en un torneo de una ronda). Misma fuente que /tv, /en-vivo y
+        // (vacío en un torneo de una ronda). Misma fuente que /en-vivo y
         // el Resumen del organizador.
         fetchRoundContexts(supabase, tournament),
       ])

@@ -4,7 +4,6 @@
 // Cliente raiz del Live polimorfico. Orquesta:
 //   - Filtros (categoria, grupo, "solo mi grupo")
 //   - Tabs por ronda
-//   - TV mode (toggle + autoswitch de categoria)
 //   - Switch de sub-componente segun tournament.format
 //
 // Los datos iniciales (players/teams/matches) vienen del server component como props;
@@ -14,7 +13,6 @@
 
 import { useMemo, useState } from 'react'
 import { isTeamFormat } from '@/golf/formats'
-import { useEntitlement } from '@/hooks/useEntitlement'
 import Link from 'next/link'
 import { RefreshStatus } from '@/components/RefreshStatus'
 import { loginUrl } from '@/lib/auth/login-url'
@@ -33,7 +31,6 @@ import type { StatusAudience } from '@/golf/tournament-status'
 import { estadoDelTorneo, FINALIZADO_STATUSES } from '@/golf/tournament-live-status'
 import LiveTabs, { type LiveTabValue } from './LiveTabs'
 import LiveFilterBar from './LiveFilterBar'
-import TVMode from './TVMode'
 import { TournamentWithdrawnList } from '../components/TournamentWithdrawnList'
 import IndividualLeaderboard from './formats/IndividualLeaderboard'
 import PadreHijoEnVivo from './formats/PadreHijoEnVivo'
@@ -73,7 +70,7 @@ export interface LiveViewProps {
   tarjetaDelMatch?: string | null
   /**
    * El torneo es parte de un evento de dos formatos (LB Open, diseño v26): cabecera oscura del evento y pestañas
-   * entre sus dos torneos, sin la tarjeta del torneo, el progreso ni el Modo TV. null/undefined = en vivo normal.
+   * entre sus dos torneos, sin la tarjeta del torneo ni el progreso. null/undefined = en vivo normal.
    */
   evento?: EventoDelEnVivo | null
   /** En un evento, la tarjeta (o las tarjetas) que anota quien mira (`siguientePasoDelAnotador`). */
@@ -104,10 +101,6 @@ export default function LiveView({
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null)
   const [groupFilter, setGroupFilter] = useState<string | null>(null)
   const [myViewEnabled, setMyViewEnabled] = useState<boolean>(false)
-  const [tvMode, setTvMode] = useState<boolean>(false)
-  // El en vivo es de cualquier cuenta, pero el Modo TV sigue PRO (misma feature que /tv).
-  // Sin acceso (o mientras se lee el plan) no hay botón y `tvMode` no se respeta.
-  const { allowed: puedeModoTV } = useEntitlement('tournament-tv')
 
   // selectedRound se preserva para cuando agreguemos slicing por ronda (Wave 3 tanda 2).
   // Por ahora los datos llegan ya agregados desde el server component.
@@ -223,11 +216,9 @@ export default function LiveView({
     return <IndividualLeaderboard players={filteredPlayers} format="stroke_play" modo="gross" holeCount={tournament.hole_count} posiciones={posicionesJugadores} />
   }, [tournament, filteredPlayers, filteredTeams, filteredMatches, equiposFallaDesde, data.copa, audiencia, matchAbierto, tarjetaDelMatch, siguientePaso, data.tournament.vista, posicionesJugadores, posicionesEquipos, equiposDeLaCompetencia, evento])
 
-  // Aviso de tabla de equipos no disponible / desactualizada: en la vista normal Y en
-  // modo TV (las dos ramas: sin tabla previa, o con la última buena y su hora).
-  // En la TV del club, 13 px fijos son ilegibles: hereda el tamaño grande de TVMode.
+  // Aviso de tabla de equipos no disponible / desactualizada (sin tabla previa, o con la última buena y su hora).
   const avisoEquipos = equiposFallaDesde !== undefined ? (
-    <p role="status" style={{ margin: 0, fontSize: tvMode ? 'inherit' : '13px', color: 'var(--text-2)' }}>
+    <p role="status" style={{ margin: 0, fontSize: '13px', color: 'var(--text-2)' }}>
       {equiposFallaDesde === null
         ? 'No pudimos cargar la tabla de equipos. Reintentando…'
         : `No pudimos actualizar la tabla de equipos; se muestra la de las ${new Date(equiposFallaDesde).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false })}.`}
@@ -244,21 +235,7 @@ export default function LiveView({
       Inicia sesión para seguir el neto
     </Link>
   ) : undefined
-  const pie = fueraFiltrados.length > 0 ? <TournamentWithdrawnList withdrawnPlayers={fueraFiltrados} tv={tvMode} /> : null
-
-  if (tvMode && puedeModoTV) {
-    return (
-      <TVMode
-        categories={categories}
-        onCategoryAutoswitch={setCategoryFilter}
-        onExit={() => setTvMode(false)}
-      >
-        {avisoEquipos}
-        {body}
-        {pie}
-      </TVMode>
-    )
-  }
+  const pie = fueraFiltrados.length > 0 ? <TournamentWithdrawnList withdrawnPlayers={fueraFiltrados} /> : null
 
   return (
     <main
@@ -320,7 +297,6 @@ export default function LiveView({
         onCategoryChange={setCategoryFilter}
         onGroupChange={setGroupFilter}
         onMyViewToggle={setMyViewEnabled}
-        onTVMode={puedeModoTV && !evento ? () => setTvMode(true) : undefined}
       />}
       {avisoEquipos}
       <div>{body}</div>

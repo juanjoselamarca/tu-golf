@@ -1,6 +1,6 @@
 /**
  * Canario (Fable #829): "quién aparece en la tabla" vive en JUGADOR_EN_TABLA_STATUSES (src/golf/tournament-status).
- * leaderboard.ts, scoring.ts (Resumen) y tvBoard.ts repetían el literal; si uno cambiaba, las pantallas mostraban
+ * leaderboard.ts y scoring.ts (Resumen) repetían el literal; si uno cambiaba, las pantallas mostraban
  * jugadores distintos. Y la tabla es el complemento de JUGADOR_FUERA_STATUSES dentro de players_status_check.
  */
 import { readFileSync } from 'node:fs'
@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
 import { INSCRITO_APROBADO_STATUS, JUGADOR_EN_TABLA_STATUSES, JUGADOR_FUERA_STATUSES } from '@/golf/tournament-status'
 
 const leer = (...p: string[]) => readFileSync(path.resolve(process.cwd(), ...p), 'utf8')
-const ARCHIVOS = ['leaderboard.ts', 'scoring.ts', 'tvBoard.ts'].map((f) => ['src', 'lib', 'data', 'tournaments', f])
+const ARCHIVOS = ['leaderboard.ts', 'scoring.ts'].map((f) => ['src', 'lib', 'data', 'tournaments', f])
 
 describe('canario: quién aparece en la tabla = JUGADOR_EN_TABLA_STATUSES', () => {
   it.each(ARCHIVOS)('%s/%s/%s/%s/%s importa la lista y no repite el literal', (...p) => {

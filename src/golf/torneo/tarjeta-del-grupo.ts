@@ -19,7 +19,7 @@ export type HoyoDeSalidaDelTorneo = (typeof HOYOS_DE_SALIDA_DEL_TORNEO)[number]
 
 /**
  * ¿Este torneo puede salir por el 10? Solo una ronda de 9 hoyos (la vuelta 10-18) en un formato de bola compartida
- * (scramble, foursome: el Padre-Hijo del LB Open). El board individual, la mejor bola, el match play, la TV y el
+ * (scramble, foursome: el Padre-Hijo del LB Open). El board individual, la mejor bola, el match play y el
  * historial desde `hole_scores` todavía cuentan los hoyos desde el 1: hasta portarlos, `motivoHoyoDeSalida` los frena.
  */
 export function puedeSalirPorElDiez(holeCount: number | null | undefined, formato: string | null | undefined): boolean {

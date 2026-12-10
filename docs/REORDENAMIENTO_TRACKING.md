@@ -442,7 +442,7 @@ invitados de `torneo/[slug]/score/page.tsx` (cambio trivial: import + envolver +
 - [ ] **Escala de z-index de overlays.** Fuente única: `Z_OVERLAY_BACKDROP = 240` / `Z_OVERLAY = 250` en `Portal.tsx` (canario prohíbe
   copiar 240/250 a mano). Quedan escalas paralelas sin unificar: modales de perfil e historial en **999-1001** (RoundMenu backdrop 999 /
   menú 1000 / ConfirmDeleteSheet 1001, FedegolfVincularModal 1000, DeleteAccountModal 1000, IndiceBreakdownModal 1000), admin
-  (AdminConfirmModal/AdminDrawer 999-1000), QRModal 1000, ConfirmModal 9999, TVMode 9999, TournamentBottomSheet 199-200. Todos van montados
+  (AdminConfirmModal/AdminDrawer 999-1000), QRModal 1000, ConfirmModal 9999, TournamentBottomSheet 199-200. Todos van montados
   en body o fuera de cancha, así que no compiten hoy; al tocarlos, mapear a la escala de `Portal.tsx` (sumar `Z_MENU`/`Z_TOAST` si hace falta).
 
 ### Concepto "GWI del torneo" — DOS armadores con números distintos (anotado 4-oct-2026, revisión del PR #501)
@@ -757,7 +757,7 @@ Objetivo: `actions.ts` < 400 LOC, cada acción un orquestador delgado.
 **Thru — copias pendientes de migrar a `formatThru` (`src/golf/leaderboard/thru.ts`, PR #448):**
 - `src/app/ronda-libre/[codigo]/score/page.tsx:641` muestra `THRU {holesPlayed}/{totalHoles}` (fracción con rótulo Thru). Archivo sucio (>1000 LOC): migrar al refactorizarlo.
 - `src/components/MiniLeaderboard.tsx:123-149` muestra `3/9 · H.4` (hoyo en juego, otro concepto, sin rótulo Thru): unificar con un formateador canónico de "hoyo en juego" si se toca.
-- TV multi-ronda (`TVBoard.tsx`): hoy muestra hoyos ACUMULADOS del torneo hasta "F"; el Thru de PGA es por ronda en curso. Requiere hoyos de la ronda activa por jugador. 0 torneos multi-ronda en prod.
+- ~~TV multi-ronda (`TVBoard.tsx`)~~ — obsoleto: el Modo TV se eliminó el 10-dic-2026 (`/torneo/<slug>/tv` redirige al en vivo). Decía: hoy muestra hoyos ACUMULADOS del torneo hasta "F"; el Thru de PGA es por ronda en curso. Requiere hoyos de la ronda activa por jugador. 0 torneos multi-ronda en prod.
 - Otros componentes con `--bg-deep` y colores de texto del tema (posible texto oscuro sobre oscuro en modo claro): `ronda-libre/[codigo]/score/page.tsx`, `components/matchplay/MatchDetailTable.tsx`, `torneo/[slug]/en-vivo/TVMode.tsx`. Auditar contraste.
 
 **PR #449 (notificaciones en vivo) — quinta revisión, queda en tracking (no se ensancha el PR):**

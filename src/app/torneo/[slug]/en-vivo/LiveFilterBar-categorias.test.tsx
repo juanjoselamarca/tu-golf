@@ -5,7 +5,7 @@ import LiveFilterBar from './LiveFilterBar'
 const base = {
   groups: [{ id: 'g1', name: 'Grupo 1' }], selectedCategory: null, selectedGroup: null,
   myViewEnabled: false, canEnableMyView: false,
-  onCategoryChange: vi.fn(), onGroupChange: vi.fn(), onMyViewToggle: vi.fn(), onTVMode: vi.fn(),
+  onCategoryChange: vi.fn(), onGroupChange: vi.fn(), onMyViewToggle: vi.fn(),
 }
 
 describe('LiveFilterBar — filtro de categoría', () => {
@@ -25,13 +25,8 @@ describe('LiveFilterBar — sin nada que filtrar (copa Ryder: grupos ocultos)', 
     render(<LiveFilterBar {...base} groups={[]} categories={[{ id: 'c1', name: 'Damas' }]} />)
     expect(screen.queryByLabelText('Grupo')).toBeNull()
   })
-  it('sin categorías, grupos, «Solo mi grupo» ni TV: la barra no se pinta', () => {
-    const { container } = render(<LiveFilterBar {...base} groups={[]} categories={[]} onTVMode={undefined} />)
-    expect(container.firstChild).toBeNull()
-  })
-  it('solo el Modo TV: el botón suelto, sin la tarjeta vacía alrededor', () => {
+  it('sin categorías, grupos ni «Solo mi grupo»: la barra no se pinta', () => {
     const { container } = render(<LiveFilterBar {...base} groups={[]} categories={[]} />)
-    expect(screen.getByRole('button', { name: 'TV mode' })).toBeTruthy()
-    expect((container.firstChild as HTMLElement).style.background).toBe('')
+    expect(container.firstChild).toBeNull()
   })
 })

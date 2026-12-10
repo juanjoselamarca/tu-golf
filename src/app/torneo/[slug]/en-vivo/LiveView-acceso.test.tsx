@@ -3,8 +3,7 @@
  *
  * - El en vivo lo ve cualquier cuenta: un usuario gratis ve el leaderboard, nunca
  *   un upsell (si LiveView vuelve a envolverse en un gate de plan, esto falla).
- * - El Modo TV sigue PRO ('tournament-tv'): sin acceso, el botón no aparece y no
- *   hay forma de entrar; con acceso, entra.
+ * - El Modo TV ya no existe (Juanjo 10-dic): no hay botón ni para un PRO.
  * - Compartir invita a la página pública del torneo (no pide cuenta), con la misma
  *   fuente que el resto de la app (`enlacesDeTorneo`).
  */
@@ -67,27 +66,14 @@ describe('/en-vivo — usuario gratis', () => {
     expect(document.body.textContent).not.toMatch(/Ver planes|Probar 14 días/)
   })
 
-  it('no ve el botón del Modo TV (sigue PRO) y no hay cómo entrar', () => {
-    pintar()
-    expect(screen.queryByRole('button', { name: /TV mode/i })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Salir del modo TV' })).toBeNull()
-    expect(vi.mocked(useEntitlement).mock.calls.some(([f]) => f === 'tournament-tv')).toBe(true)
-  })
-
-  it('mientras se lee el plan, tampoco aparece el botón', () => {
-    plan.pro = true
-    plan.loading = true
-    pintar()
-    expect(screen.queryByRole('button', { name: /TV mode/i })).toBeNull()
-  })
 })
 
-describe('/en-vivo — usuario PRO', () => {
-  it('ve el botón del Modo TV y entra', () => {
-    plan.pro = true
+describe('/en-vivo — sin Modo TV (Juanjo 10-dic)', () => {
+  it.each([false, true])('PRO=%s: no hay botón de TV', (pro) => {
+    plan.pro = pro
     pintar()
-    fireEvent.click(screen.getByRole('button', { name: /TV mode/i }))
-    expect(screen.getByRole('button', { name: 'Salir del modo TV' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /TV/i })).toBeNull()
+    expect(document.body.textContent).not.toMatch(/TV mode|modo TV/i)
   })
 })
 

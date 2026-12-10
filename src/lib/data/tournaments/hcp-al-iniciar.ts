@@ -67,7 +67,7 @@ export async function fetchContextoHcpDeEquipos(
   if (!isSharedBallFormat(formato)) return null
   // Efectivo y con los hoyos de la ronda 1: el inicio, la corrección y colocar leen el MISMO (`hoyo_inicio`, #932).
   const hoyoInicio = hoyoDeSalidaEfectivo(tournament.hoyo_inicio, ronda1.holeCount, formato)
-  // El cast es sólo de tipos (mismo patrón que tvBoard): los helpers del board
+  // El cast es sólo de tipos (mismo patrón que scoring.ts): los helpers del board
   // están tipados contra el cliente de servidor; la query es la misma.
   const client = svc as unknown as Client
   const [ctx, hoyos] = await Promise.all([

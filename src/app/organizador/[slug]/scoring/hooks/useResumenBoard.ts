@@ -1,6 +1,6 @@
 // El board del tab "Resumen" del organizador — EL MISMO MOTOR que la vista
 // pública (`buildLeaderboardFromLegacy`), con el MISMO contexto que arman
-// `/torneo`, `/tv` y `/en-vivo`. El Resumen no calcula nada: proyecta.
+// `/torneo` y `/en-vivo`. El Resumen no calcula nada: proyecta.
 //
 // Antes este tab recalculaba "quién va mejor" por su cuenta desde las columnas
 // denormalizadas (`rounds.total_net`, `status === 'completed'`) y las dos

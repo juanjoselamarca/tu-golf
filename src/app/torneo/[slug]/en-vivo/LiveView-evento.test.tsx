@@ -79,7 +79,7 @@ describe('/en-vivo de un torneo de evento (diseño v26)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'WhatsApp' }))
     const url = decodeURIComponent(String(abrir.mock.calls[0]?.[0]))
     abrir.mockRestore()
-    expect(url).toContain('Sigue el LB Open 2026 en vivo en Golfers+.')
+    expect(url).toContain('LB Open 2026 en vivo en Golfers+. Sigue el torneo o anota tu tarjeta aquí:')
     expect(url).toContain('/evento/lb-open-2026')
   })
 
@@ -165,10 +165,10 @@ describe('/en-vivo de un torneo de evento (diseño v26)', () => {
     expect(screen.queryByTestId('cabecera-del-evento-terminado')).toBeNull()
   })
 
-  it('sin evento: el en vivo de siempre (tarjeta del torneo y Modo TV)', () => {
+  it('sin evento: el en vivo de siempre (tarjeta del torneo; sin Modo TV, que ya no existe)', () => {
     render(<LiveView tournament={tournament} players={[]} categories={[]} groups={[]} />)
     expect(screen.queryByTestId('cabecera-del-evento')).toBeNull()
     expect(screen.getByText('LB Open 2026 — Ryder')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'TV mode' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'TV mode' })).toBeNull()
   })
 })
