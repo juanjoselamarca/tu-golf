@@ -3,13 +3,15 @@
 -- explícita a la regla «FedeGolf manda» (1-dic) para esta cancha.
 --
 -- Qué había (FedeGolf, sync 2026-04-10):
---   · VARONES: otro orden de SI en 11 de 18 hoyos (hoyo 4 = SI 1 y hoyo 5 = SI 11; en la tarjeta, hoyo 5 = SI 1 y
+--   · VARONES: otro orden de SI en 9 de 18 hoyos (2, 4, 5, 7, 8, 9, 10, 15, 18) (hoyo 4 = SI 1 y hoyo 5 = SI 11; en la tarjeta, hoyo 5 = SI 1 y
 --     hoyo 4 = SI 3). En la ida era casi el orden de damas: un error de carga en FedeGolf.
 --   · DAMAS: el SI ya coincide hoyo a hoyo con la tarjeta (columna HDCP de los rojos): no se toca.
 --   · Yardas antiguas en 6 hoyos (4, 6, 7, 9, 12, 15) y sin yardas de rojo.
 -- Qué NO cambia: par (igual en la tarjeta) ni course rating/slope (la tarjeta no los trae; siguen los de FedeGolf).
 -- El sync de FedeGolf (scripts/fedegolf-sync.ts) no escribe course_holes: no pisa esta corrección.
--- Torneos y rondas leen el SI en vivo de course_holes (sin copia congelada): los del LB Open toman este SI al iniciar.
+-- Torneos y rondas leen el SI en vivo de course_holes (rondas_libres.si_course_id guarda el id de la carta, no los
+-- valores). Lo único que queda firmado con el SI viejo es el neto/puntos de un score de torneo ya anotado
+-- (src/app/api/game/actions.ts): aplicar esta migración ANTES de anotar scores del LB Open, pruebas incluidas.
 --
 -- Totales de la tarjeta (verificados): negras 3634 + 3524 = 7158 · azul 3451 + 3376 = 6827 ·
 -- blanco 3233 + 3184 = 6417 · rojo 2913 + 2871 = 5784.
@@ -64,11 +66,11 @@ BEGIN
   END IF;
   -- El par de la base ya es el de la tarjeta, y el SI de damas también: si no, algo cambió y hay que mirarlo.
   IF EXISTS (SELECT 1 FROM course_holes h JOIN tarjeta_leones t USING (numero)
-             WHERE h.course_id IN (v_varones, v_damas) AND h.par <> t.par) THEN
+             WHERE h.course_id IN (v_varones, v_damas) AND h.par IS DISTINCT FROM t.par) THEN
     RAISE EXCEPTION 'Los Leones: el par de la base no coincide con la tarjeta';
   END IF;
   IF EXISTS (SELECT 1 FROM course_holes h JOIN tarjeta_leones t USING (numero)
-             WHERE h.course_id = v_damas AND h.stroke_index <> t.si_damas) THEN
+             WHERE h.course_id = v_damas AND h.stroke_index IS DISTINCT FROM t.si_damas) THEN
     RAISE EXCEPTION 'Los Leones DAMAS: el SI de la base no coincide con la tarjeta';
   END IF;
 
@@ -82,6 +84,8 @@ BEGIN
          yardaje_verificado_at = now()
     FROM tarjeta_leones t
    WHERE h.course_id IN (v_varones, v_damas) AND h.numero = t.numero;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  IF n <> 36 THEN RAISE EXCEPTION 'Los Leones: se esperaban 36 hoyos actualizados, fueron %', n; END IF;
 
   UPDATE courses SET si_verificado = true, updated_at = now() WHERE id IN (v_varones, v_damas);
 
@@ -89,10 +93,13 @@ BEGIN
   UPDATE course_tees SET yardaje_total = x.yardas, total_yards = x.yardas, total_meters = round(x.yardas * 0.9144)
     FROM (VALUES ('negras', 7158), ('azul', 6827), ('blanco', 6417), ('rojo', 5784)) AS x(nombre, yardas)
    WHERE course_tees.course_id IN (v_varones, v_damas) AND course_tees.nombre = x.nombre;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  -- negras, azul, blanco y rojo de VARONES + rojo de DAMAS.
+  IF n <> 5 THEN RAISE EXCEPTION 'Los Leones: se esperaban 5 tees actualizados, fueron %', n; END IF;
 
   -- Comprobación final: el SI de varones quedó como la tarjeta.
   IF EXISTS (SELECT 1 FROM course_holes h JOIN tarjeta_leones t USING (numero)
-             WHERE h.course_id = v_varones AND h.stroke_index <> t.si_varones) THEN
+             WHERE h.course_id = v_varones AND h.stroke_index IS DISTINCT FROM t.si_varones) THEN
     RAISE EXCEPTION 'Los Leones VARONES: el SI no quedó como la tarjeta';
   END IF;
 END $$;
