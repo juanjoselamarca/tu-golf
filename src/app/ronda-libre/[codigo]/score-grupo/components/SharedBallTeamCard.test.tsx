@@ -27,17 +27,16 @@ const pintar = (modoJuego: 'gross' | 'neto') => render(
 )
 
 describe('SharedBallTeamCard — totales del equipo', () => {
-  it('neto 9h: muestra el NETO del motor (mitad del handicap 18h) y el gross como secundario', () => {
+  it('neto 9h: muestra el NETO del motor (mitad del handicap 18h); solo un resultado, como en la salida (inbox 10-dic)', () => {
     pintar('neto')
     expect(screen.getByText('Neto')).toBeTruthy()
     expect(screen.getByText('+4')).toBeTruthy()          // 45 − 5 golpes − 36
-    expect(screen.getByText('Gross +9 · 45')).toBeTruthy()
+    expect(screen.queryByText(/Gross/)).toBeNull()
     expect(screen.getByText('HCP 10')).toBeTruthy()      // escala 18h, igual que el board
   })
   it('gross: el vs par gross, sin "Neto" ni chip de handicap (no juega)', () => {
     pintar('gross')
-    expect(screen.getByText('+9')).toBeTruthy()
-    expect(screen.getByText('45')).toBeTruthy()
+    expect(screen.getByTestId('resultado-de-la-pareja').textContent).toBe('Gross+9')
     expect(screen.queryByText('Neto')).toBeNull()
     expect(screen.queryByText(/^HCP/)).toBeNull()
   })
@@ -67,7 +66,7 @@ describe('SharedBallTeamCard — equipo de club (scramble rápido)', () => {
     pintarDeClub('gross')
     expect(screen.queryByText('Juanjo')).toBeNull()
     expect(screen.queryByText(/^HCP/)).toBeNull()
-    expect(screen.getByText('Los Tigres').nextElementSibling).toBeNull()
+    expect(screen.getByText('Los Tigres').parentElement!.nextElementSibling).toBeNull()
   })
 })
 
@@ -186,7 +185,7 @@ describe('SharedBallTeamCard — drives del scramble', () => {
 describe('SharedBallTeamCard — resultado en la cabecera de la salida (UX LB Open A3)', () => {
   const pintarSalida = (modoJuego: 'gross' | 'neto') => render(
     <SharedBallTeamCard
-      equipo={equipo} formatoJuego="scramble" modoJuego={modoJuego} currentHole={9} par={4} cabecera="salida"
+      equipo={equipo} formatoJuego="scramble" modoJuego={modoJuego} currentHole={9} par={4}
       totales={totalesBolaCompartida('scramble', equipo, hoyosDeBolaCompartida(ordenHoyos, parMap, holeDataMap))}
       foursomeInvertido={false} onToggleInvertido={() => {}} onChange={() => {}} theme={SCORER_THEME}
     />,
@@ -207,7 +206,7 @@ describe('SharedBallTeamCard — resultado en la cabecera de la salida (UX LB Op
     const ph = { ...equipo, jugadorNombres: ['Juan José Lamarca Ruiz', 'Juan José Lamarca Pérez'] }
     render(
       <SharedBallTeamCard
-        equipo={ph} formatoJuego="scramble" modoJuego="neto" currentHole={9} par={4} cabecera="salida"
+        equipo={ph} formatoJuego="scramble" modoJuego="neto" currentHole={9} par={4}
         totales={totalesBolaCompartida('scramble', ph, hoyosDeBolaCompartida(ordenHoyos, parMap, holeDataMap))}
         foursomeInvertido={false} onToggleInvertido={() => {}} onChange={() => {}} theme={SCORER_THEME}
       />,

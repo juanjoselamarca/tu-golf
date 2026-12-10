@@ -54,22 +54,41 @@ describe('PlayerScoreCard · cómo se escribe el neto', () => {
   // En golf el par NO se escribe "+0": se escribe "E" (even), que es lo que
   // muestran el marcador en vivo y el ranking de la MISMA ronda. La tarjeta
   // armaba el signo a mano y escribía "Net: +0", así que la app se contradecía
-  // entre dos pantallas de la misma vuelta. Las dos escrituras del neto de la
-  // tarjeta —el total corrido y el chip del hoyo— entran en este caso.
+  // entre dos pantallas de la misma vuelta. El total corrido de la vuelta va bajo
+  // el nombre («Neto E»); bajo el número, el neto del HOYO en golpes («neto 4»).
   it('el neto en par se escribe E, nunca +0', () => {
     renderTarjeta(5)
     expect(screen.queryByText(/\+0/)).toBeNull()
-    expect(screen.getAllByText('Net: E').length).toBe(2)
+    expect(screen.getByText('Neto E')).toBeTruthy()
+    expect(screen.getByText('neto 4')).toBeTruthy()
   })
 
   it('sobre par lleva el signo', () => {
     renderTarjeta(6)
-    expect(screen.getAllByText('Net: +1').length).toBe(2)
+    expect(screen.getByText('Neto +1')).toBeTruthy()
+    expect(screen.getByText('neto 5')).toBeTruthy()
   })
 
   it('bajo par lleva el signo menos', () => {
     renderTarjeta(4)
-    expect(screen.getAllByText('Net: -1').length).toBe(2)
+    expect(screen.getByText('Neto -1')).toBeTruthy()
+    expect(screen.getByText('neto 3')).toBeTruthy()
+  })
+
+  it('el HCP que se muestra va bajo el nombre, con el punto del golpe que recibe en el hoyo', () => {
+    renderTarjeta(5)
+    expect(screen.getByText('HCP 18')).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Recibe 1 golpe' })).toBeTruthy()
+  })
+
+  // Fable 10-dic: en stroke play neto el jugador también quiere su gross de la vuelta; va en su propia línea, rotulado.
+  it('stroke play neto muestra también el gross de la vuelta, rotulado', () => {
+    renderTarjeta(5)
+    expect(screen.getByText('Neto E')).toBeTruthy()
+    const gross = screen.getByTestId('gross-de-la-vuelta')
+    expect(gross.textContent).toBe('Gross +1')
+    // Es un extra: en pantalla baja se esconde (el cuarto jugador no puede quedar bajo la barra).
+    expect(gross.style.display).toBe('var(--scorer-linea-extra, block)')
   })
 
   // En stableford la tarjeta cuenta PUNTOS, no golpes contra el par: un "E" ahí
@@ -77,11 +96,18 @@ describe('PlayerScoreCard · cómo se escribe el neto', () => {
   // escrituras bifurcan antes de llegar al formateador y esto lo fija.
   it('en stableford escribe puntos y ningún vs-par', () => {
     renderTarjeta(5, 'stableford')
-    expect(screen.queryByText(/Net: /)).toBeNull()
+    expect(screen.queryByText(/neto/i)).toBeNull()
     expect(screen.queryByText('E')).toBeNull()
     expect(screen.getAllByText(/\d+ pts$/).length).toBe(2)
   })
 })
+
+/** La cifra de la vuelta como la lee el lector de pantalla (sin la forma corta del rótulo, que es solo visual). */
+function cifraDeLaVuelta(): string {
+  const el = screen.getByTestId('cifra-de-la-vuelta').cloneNode(true) as HTMLElement
+  el.querySelectorAll('[aria-hidden="true"]').forEach(n => n.remove())
+  return el.textContent ?? ''
+}
 
 describe('PlayerScoreCard · tecla X del skins', () => {
   function tarjeta(p: { formatoJuego: string; fuera?: Record<number, true>; onFuera?: () => void; golpes?: Record<number, number> }) {
@@ -116,10 +142,26 @@ describe('PlayerScoreCard · tecla X del skins', () => {
   it('con X muestra la X (nunca el par) y los totales cuentan la X sin sumar golpes', () => {
     tarjeta({ formatoJuego: 'skins', onFuera: () => {}, fuera: { 12: true }, golpes: { 11: 5 } })
     expect(screen.getByRole('button', { name: 'Fuera del hoyo' }).getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByText('X', { selector: 'div' })).toBeTruthy()
+    expect(screen.getByTestId('numero-de-la-fila').textContent).toBe('X')
     expect(screen.getByText('1 fuera')).toBeTruthy()
     expect(screen.queryByText(/1X/)).toBeNull()
-    expect(screen.getByText(/^5=5$/)).toBeTruthy() // solo los golpes del 11; la X no suma
+    // Rotulado también en un juego con plata: «+1» solo no dice si es gross o neto (Fable 10-dic P2).
+    expect(cifraDeLaVuelta()).toBe('Gross +1') // solo los golpes del 11 (5 en par 4); la X no suma
+    expect(screen.queryByTestId('gross-de-la-vuelta')).toBeNull() // sin neto, la cifra de la vuelta ya es el gross
+  })
+
+  it('sin tecla X el rótulo del gross es fijo: «Gross +1», nunca escondible (la columna es ancha)', () => {
+    tarjeta({ formatoJuego: 'skins', golpes: { 11: 5 } })
+    const cifra = screen.getByTestId('cifra-de-la-vuelta')
+    expect(cifra.querySelector('.rotulo-largo')).toBeNull()
+    expect(cifra.textContent).toBe('Gross +1')
+  })
+
+  it('con tecla X pero sin hoyos fuera, el rótulo se comporta igual que en las filas con X (grupo parejo)', () => {
+    tarjeta({ formatoJuego: 'skins', onFuera: () => {}, golpes: { 11: 5 } })
+    const cifra = screen.getByTestId('cifra-de-la-vuelta')
+    expect(cifra.querySelector('.rotulo-largo')?.textContent).toBe('Gross ')
+    expect(cifraDeLaVuelta()).toBe('Gross +1')
   })
 
   it('solo con X (sin golpes) muestra el contador de X, sin «=0» ni «E»', () => {
@@ -130,10 +172,27 @@ describe('PlayerScoreCard · tecla X del skins', () => {
     expect(screen.queryByText('E')).toBeNull()
   })
 
-  it('el contador «N fuera» va separado del total por una línea; la tecla X, 8 px más lejos del +', () => {
+  it('el contador «N fuera» va aparte del total; la tecla X, 8 px más lejos del +, y − / + a su mínimo de 44 px', () => {
     tarjeta({ formatoJuego: 'skins', onFuera: () => {}, fuera: { 11: true, 12: true }, golpes: { 13: 4 } })
-    expect(screen.getByText('2 fuera').style.borderLeft).toContain('1px solid')
+    expect(screen.getByText('2 fuera')).toBeTruthy()
+    expect(cifraDeLaVuelta()).toBe('Gross E')
     expect(screen.getByRole('button', { name: 'Fuera del hoyo' }).style.marginLeft).toBe('8px')
+    expect(screen.getByRole('button', { name: '+' }).style.width).toBe('44px')
+  })
+
+  // Fable 10-dic P1: a 360 px con la X, «Gross +12 · 1 fuera» no cabía y la tarjeta crecía 17 px. En columna angosta el
+  // rótulo se esconde a la vista (globals.css) y queda «+12 · 1 fuera»: nunca una sigla inventada («G»). Las dos partes
+  // van en el mismo detalle, con el «·» pegado.
+  it('el gross y las X van en el mismo detalle, con el rótulo que se puede esconder y sin «·» suelto', () => {
+    tarjeta({ formatoJuego: 'skins', onFuera: () => {}, fuera: { 11: true }, golpes: { 13: 16 } })
+    const cifra = screen.getByTestId('cifra-de-la-vuelta')
+    expect(cifra.querySelector('.rotulo-largo')?.textContent).toBe('Gross ')
+    expect(cifra.querySelector('.rotulo-corto')).toBeNull()
+    expect(cifraDeLaVuelta()).toBe('Gross +12')
+    const detalle = screen.getByTestId('detalle-unido')
+    expect(detalle.contains(cifra)).toBe(true)
+    expect(detalle.contains(screen.getByText('1 fuera'))).toBe(true)
+    expect(screen.getAllByTestId('separador-del-detalle').every(sep => (sep.parentElement as HTMLElement).style.whiteSpace === 'nowrap')).toBe(true)
   })
 })
 
@@ -166,7 +225,8 @@ describe('PlayerScoreCard · match play: el golpe y el neto son los del MOTOR (P
         theme={SCORER_THEME}
       />,
     )
-    expect(screen.getAllByText('Net: +1').length).toBeGreaterThan(0)
-    expect(screen.queryByText('Net: E')).toBeNull()
+    expect(screen.getByText('Neto +1')).toBeTruthy()
+    expect(screen.getByText('neto 5')).toBeTruthy()
+    expect(screen.queryByText('Neto E')).toBeNull()
   })
 })

@@ -810,6 +810,46 @@ body:has(.scorer-pantalla) .toast-container {
   bottom: auto !important;
 }
 
+/* Densidad del scorer (inbox 10-dic: los cuatro jugadores o dos matches sin scroll). Una fuente para todas las
+   tarjetas (`DENSIDAD_SCORER`, src/components/ronda/scorer-densidad.ts). En pantallas bajas (360×640, o el
+   navegador con su barra) se aprieta el aire, nunca el toque: los botones no bajan de 48 px ni las casillas de 44. */
+.scorer-pantalla {
+  --scorer-panel-py: 12px;
+  --scorer-fila-py: 6px;
+  --scorer-info-py: 6px;
+  --scorer-franja-py: 6px;
+  --scorer-barra-py: 8px;
+  --scorer-alto-boton: 52px;
+  --scorer-separacion: 12px;
+  --scorer-linea-extra: block;
+}
+@media (max-height: 720px) {
+  .scorer-pantalla {
+    --scorer-panel-py: 8px;
+    --scorer-fila-py: 2px;
+    --scorer-info-py: 2px;
+    --scorer-franja-py: 4px;
+    --scorer-barra-py: 6px;
+    --scorer-alto-boton: 48px;
+    --scorer-separacion: 8px;
+  }
+  /* La línea extra (el gross bajo «HCP · Neto») se esconde solo si hay 4 filas o más: con 2 o 3 cabe y se ve. */
+  .scorer-pantalla [data-muchas-filas] {
+    --scorer-linea-extra: none;
+  }
+}
+/* Detalle bajo el nombre en una fila de anotación (FilaDeAnotacion → unirDetalle / RotuloAbreviable). 10em (= 130 px
+   con la letra de 13 px del detalle; crece si se agranda el texto) es lo que pide «Gross +12 · 10 fuera»: más angosto el
+   rótulo se esconde a la vista («+12 · 1 fuera») y la tarjeta no crece. El lector de pantalla lo sigue leyendo. */
+.detalle-de-la-fila { container-type: inline-size; }
+.detalle-de-la-fila .rotulo-corto { display: none; }
+@container (max-width: 9.99em) {
+  .detalle-de-la-fila .rotulo-corto { display: inline; }
+  .detalle-de-la-fila .rotulo-largo {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap;
+  }
+}
+
 /* â”€â”€ QA: Prevent horizontal overflow â”€â”€ */
 html, body { overflow-x: hidden; max-width: 100vw; }
 /* hidden turns body into a scroll container that never scrolls, so no position: sticky stuck to the screen; clip trims

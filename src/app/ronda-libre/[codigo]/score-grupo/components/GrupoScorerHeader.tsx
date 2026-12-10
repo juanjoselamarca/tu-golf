@@ -3,12 +3,10 @@
 import type { ReactNode } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
-import { clubSinRecorrido } from '@/golf/courses/club-oficial'
 
 interface GrupoScorerHeaderProps {
   currentHole: number
   modoLabel: string
-  courseName: string
   anotadorNombre: string
   maxThru: number
   totalHoles: number
@@ -22,7 +20,7 @@ interface GrupoScorerHeaderProps {
 export const ETIQUETA_SALIR_DEL_SCORER = 'Salir del scorer'
 
 /** Header 48px del scorer de grupo (con identidad del anotador) + barra de progreso. */
-export function GrupoScorerHeader({ currentHole, modoLabel, courseName, anotadorNombre, maxThru, totalHoles, onExit, theme, estadoDeGuardado }: GrupoScorerHeaderProps) {
+export function GrupoScorerHeader({ currentHole, modoLabel, anotadorNombre, maxThru, totalHoles, onExit, theme, estadoDeGuardado }: GrupoScorerHeaderProps) {
   return (
     <>
       <header style={{
@@ -42,40 +40,25 @@ export function GrupoScorerHeader({ currentHole, modoLabel, courseName, anotador
         }}>
           <ArrowLeft size={24} strokeWidth={2} aria-hidden="true" />
         </button>
+        {/* Dos líneas, sin cortar lo que importa (inbox 10-dic: «SCRAMBL…» y el anotador cortado a 360 px): el hoyo, y
+            debajo la modalidad completa y quién anota. La cancha no va: el anotador sabe dónde está y le comía el ancho. */}
         <div style={{ textAlign: 'center', flex: 1, minWidth: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
-            <div style={{ fontFamily: 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace', fontSize: '13px', fontWeight: 600, color: theme.goldText, letterSpacing: '0.05em', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', flexShrink: 0 }}>
-              HOYO {currentHole}
-            </div>
-            <span style={{
-              fontSize: '9px', fontWeight: 600, letterSpacing: '0.05em',
-              padding: '2px 8px', borderRadius: '10px',
-              // 0,10 y no 0,15: con el oro de texto en claro, el 0,15 compositado quedaba bajo 4,5:1 en 9 px.
-              background: 'rgba(196,153,42,0.10)', color: theme.goldText,
-              border: '1px solid rgba(196,153,42,0.25)',
-              textTransform: 'uppercase' as const,
-              // A 320 px no cabía y se partía en dos líneas: el hoyo no cede y el formato se corta con «…».
-              whiteSpace: 'nowrap', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis',
-            }}>
-              {modoLabel}
-            </span>
+          <div className="num" style={{ fontSize: '16px', fontWeight: 700, lineHeight: 1.25, color: theme.goldText, letterSpacing: '0.04em', whiteSpace: 'nowrap' }}>
+            HOYO {currentHole}
           </div>
-          {/* Una línea: cede la cancha (nombre oficial FedeGolf sin recorrido; «…» si aún no cabe, nunca se recorta el «C.G.») y el anotador se ve siempre (con su propio tope). */}
-          <div style={{ fontSize: '10px', color: theme.textFaint, marginTop: '1px', display: 'flex', justifyContent: 'center', alignItems: 'center', whiteSpace: 'nowrap', minWidth: 0 }}>
-            <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{clubSinRecorrido(courseName)}</span>
+          <div style={{ fontSize: '13px', lineHeight: 1.3, color: theme.textMuted, display: 'flex', justifyContent: 'center', alignItems: 'center', whiteSpace: 'nowrap', minWidth: 0 }}>
+            <span data-testid="scorer-modalidad" style={{ flexShrink: 0, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis' }}>{modoLabel}</span>
             {anotadorNombre && (
               <>
-                <span style={{ flexShrink: 0, whiteSpace: 'pre' }}>{' · '}</span>
-                {/* Lápiz en SVG de línea fina, no el emoji ✏️: el emoji se
-                    pinta con el color del sistema (amarillo infantil en
-                    Android, otro en iOS) y rompe el dorado del header. */}
+                <span aria-hidden="true" style={{ flexShrink: 0, whiteSpace: 'pre' }}>{' · '}</span>
+                {/* Lápiz en SVG de línea fina, no el emoji ✏️: el emoji se pinta con el color del sistema (amarillo
+                    infantil en Android, otro en iOS) y rompe el dorado del header. Si algo cede, cede el nombre. */}
                 <span
-                  style={{ color: theme.goldText, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '3px', flexShrink: 0, maxWidth: '60%' }}
-                  // El label pisa el contenido del span: sin el nombre, el
-                  // lector de pantalla decía que hay un anotador y nunca quién.
+                  style={{ color: theme.goldText, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '3px', minWidth: 0 }}
+                  // El label pisa el contenido del span: sin el nombre, el lector de pantalla decía que hay un anotador y nunca quién.
                   aria-label={`Anotador de la ronda: ${anotadorNombre}`}
                 >
-                  <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
                     <path d="M12 20h9" />
                     <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
                   </svg>
@@ -86,9 +69,9 @@ export function GrupoScorerHeader({ currentHole, modoLabel, courseName, anotador
           </div>
         </div>
         {estadoDeGuardado}
-        <div style={{ textAlign: 'right', minWidth: '60px' }}>
-          <div style={{ fontSize: '10px', color: theme.textFaint, letterSpacing: '0.04em' }}>THRU</div>
-          <div style={{ fontSize: '14px', fontWeight: 700, color: theme.goldText }}>{maxThru}/{totalHoles}</div>
+        <div style={{ textAlign: 'right', flexShrink: 0, minWidth: '44px' }}>
+          <div style={{ fontSize: '13px', lineHeight: 1.25, color: theme.textMuted, letterSpacing: '0.04em' }}>THRU</div>
+          <div className="num" style={{ fontSize: '16px', lineHeight: 1.25, fontWeight: 700, color: theme.goldText }}>{maxThru}/{totalHoles}</div>
         </div>
       </header>
 

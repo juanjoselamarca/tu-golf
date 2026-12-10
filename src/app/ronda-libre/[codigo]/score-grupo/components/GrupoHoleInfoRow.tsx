@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react'
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
+import { DENSIDAD_SCORER } from '@/components/ronda/scorer-densidad'
 
 interface GrupoHoleInfoRowProps {
   /** null: distinto entre los matches de la salida (va en la cabecera de cada match, LB-22); la columna no va. */
@@ -46,7 +47,7 @@ interface GrupoHoleInfoRowProps {
  */
 const FLEX_COLUMNA_LARGA = '1.6 1 0%'
 /** Rótulo de cada columna (PAR, SI, YDS, VALE, GOLPES GRUPO): 11 px, el mínimo legible al sol con el brazo estirado. */
-const ROTULO = { fontSize: '11px', fontWeight: 600, letterSpacing: '0.05em', textTransform: 'uppercase' as const, marginBottom: '1px', whiteSpace: 'nowrap' as const }
+const ROTULO = { fontSize: '11px', fontWeight: 600, letterSpacing: '0.05em', textTransform: 'uppercase' as const, marginBottom: '1px', whiteSpace: 'nowrap' as const, lineHeight: 1.15 }
 
 /** Lo que vale el hoyo, en palabras: lo mismo se ve y se lee en voz alta. */
 export function textoDelValorSkins(skins: { valor: number; provisional: boolean }): string {
@@ -77,11 +78,11 @@ export function GrupoHoleInfoRow({ par, strokeIndex, yardaje, showNetStableford,
       <div style={{ display: 'flex', flex: 1, justifyContent: 'center', minWidth: 0 }}>
         {cols.map((col, i, arr) => (
           <div key={col.label} style={{
-            flex: 1, maxWidth: '33.333%', textAlign: 'center', padding: '6px 2px',
+            flex: 1, maxWidth: '33.333%', textAlign: 'center', padding: `${DENSIDAD_SCORER.infoPy} 2px`,
             borderRight: i < arr.length - 1 || conGolpesGrupo || skins !== undefined ? `1px solid ${theme.border}` : 'none',
           }}>
             <div style={{ ...ROTULO, color: theme.textFaint }}>{col.label}</div>
-            <div style={{ fontSize: '15px', fontWeight: 600, color: theme.text }}>{col.value}</div>
+            <div style={{ fontSize: '15px', fontWeight: 600, lineHeight: 1.2, color: theme.text }}>{col.value}</div>
           </div>
         ))}
         {skins !== undefined && (
@@ -91,7 +92,7 @@ export function GrupoHoleInfoRow({ par, strokeIndex, yardaje, showNetStableford,
           <div
             role="status"
             aria-label={skins ? `Vale ${textoDelValorSkins(skins)}` : 'Valor no disponible'}
-            style={{ flex: FLEX_COLUMNA_LARGA, minWidth: 0, textAlign: 'center', padding: '6px 2px' }}
+            style={{ flex: FLEX_COLUMNA_LARGA, minWidth: 0, textAlign: 'center', padding: `${DENSIDAD_SCORER.infoPy} 2px` }}
           >
             <div aria-hidden style={{ ...ROTULO, color: theme.textFaint }}>VALE</div>
             <div aria-hidden style={{ fontSize: '15px', fontWeight: 700, color: skins ? 'var(--brand-on-bg)' : theme.textFaint, whiteSpace: 'nowrap' }}>
@@ -102,7 +103,7 @@ export function GrupoHoleInfoRow({ par, strokeIndex, yardaje, showNetStableford,
         )}
         {conGolpesGrupo && (
           // Sin `minWidth: 0`: el rótulo (nowrap) nunca queda más ancho que su columna.
-          <div data-columna="golpes-grupo" style={{ flex: FLEX_COLUMNA_LARGA, maxWidth: '40%', textAlign: 'center', padding: '6px 2px' }}>
+          <div data-columna="golpes-grupo" style={{ flex: FLEX_COLUMNA_LARGA, maxWidth: '40%', textAlign: 'center', padding: `${DENSIDAD_SCORER.infoPy} 2px` }}>
             <div style={{ ...ROTULO, color: theme.textFaint }}>GOLPES GRUPO</div>
             <div style={{ fontSize: '15px', fontWeight: 600, color: 'var(--brand-on-bg)' }}>{maxStrokes > 0 ? `+${maxStrokes}` : '0'}</div>
           </div>

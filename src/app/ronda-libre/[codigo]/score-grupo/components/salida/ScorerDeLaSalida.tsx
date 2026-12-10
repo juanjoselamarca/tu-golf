@@ -7,7 +7,7 @@ import { ConfirmarFinalizarHoja } from '@/components/ronda/ConfirmarFinalizarHoj
 import { hojaFinalizarGrupo } from '@/components/ronda/finalizar-copy'
 import { SCORER_THEME as theme } from '@/components/ronda/scorer-theme'
 import { CompartirEnJuego } from '@/components/ronda/CompartirEnJuego'
-import { enlacesDeRondaLibre } from '@/components/ronda/OpcionesParaCompartir'
+import { DENSIDAD_SCORER } from '@/components/ronda/scorer-densidad'
 import { haptic } from '@/lib/ronda/helpers'
 import { guardarParaSinSenal } from '@/lib/pwa/sin-senal'
 import { resultadoDelMatchDecidido } from '@/golf/ronda-libre/match-de-la-ronda'
@@ -27,12 +27,13 @@ import { EstadoDelGuardado, envioDeTarjeta } from '../EstadoDelGuardado'
 import { LeyendaDeGolpes } from '../copa/FilaDeJugadorDelMatch'
 import { ConexionScorerBanner } from '../ConexionScorerBanner'
 import { useSalirDelScorer } from '../../hooks/useSalirDelScorer'
+import { useCompartirDelScorer } from '../../hooks/useCompartirDelScorer'
 import { DETALLE_RETIRO_TORNEO } from '../RetiroEnLaTarjeta'
 import { HandicapDeEquipoSheet } from '../HandicapDeEquipoSheet'
 import { EnlaceAlEnVivoDelTorneo, TablaDelTorneoEnVivo } from '../TablaEnVivoDelScorer'
 import { ConMotores } from './ConMotores'
 import { TarjetaDeLaSalida, tituloDeLaPareja } from './TarjetaDeLaSalida'
-import { algunoRecibeGolpeEnElHoyo, tituloDelMatch } from '../copa/MatchDeLaSalida'
+import { AyudaGanaElHoyo, algunoRecibeGolpeEnElHoyo, necesitaAyudaGanaElHoyo, tituloDelMatch } from '../copa/MatchDeLaSalida'
 
 /**
  * El anotador de la salida (`TipoDeSalida`): las tarjetas que este teléfono anota en la misma salida, un motor por
@@ -92,7 +93,10 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
   const motores = [...enMontaje].sort((a, b) => posicion(a.codigo) - posicion(b.codigo))
   // La flecha de salir lleva a la portada del evento (LB Open); si no es de uno, a la ronda.
   const router = useRouter()
-  const salirA = useSalirDelScorer(ancla, motores.find(m => m.torneo?.torneoId)?.torneo?.torneoId)
+  const torneo = motores.find(m => m.torneo?.torneoId)?.torneo ?? motores.find(m => m.torneo)?.torneo
+  const salirA = useSalirDelScorer(ancla, torneo?.torneoId)
+  // Compartir: en un torneo, el evento (o el torneo); en una ronda libre, la ronda.
+  const compartir = useCompartirDelScorer(ancla, torneo, { unCelularPorEquipo: false })
   // Solo la primera carga tapa la pantalla; una tarjeta que se suma después carga en su lugar (`TarjetaDeLaSalida`).
   const yaAbrio = useRef(false)
   const cargando = !yaAbrio.current && motores.some(m => m.loading && !cerradas[m.codigo])
@@ -192,7 +196,6 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
       <GrupoScorerHeader
         currentHole={hoyo}
         modoLabel={guia.modoLabel}
-        courseName={guia.ronda.course_name}
         anotadorNombre={guia.anotadorNombre}
         maxThru={thru}
         totalHoles={guia.totalHoles}
@@ -201,7 +204,7 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
         estadoDeGuardado={<EstadoDelGuardado tarjetas={motores.map(m => ({ ...envioDeTarjeta(m), nombre: tituloDe(m) }))} />}
       />
 
-      <div style={{ padding: '8px 8px 0' }}>
+      <div style={{ padding: `${DENSIDAD_SCORER.franjaPy} 8px 0` }}>
         <PestanasDeLaTimba activa={pestana} onCambiar={setPestana} etiquetas={ETIQUETAS_DE_EQUIPOS} />
       </div>
 
@@ -223,7 +226,6 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
           hoyoConGolpe={() => false}
           progressRowRef={guia.nav.progressRowRef}
           theme={theme}
-          llena={guia.ordenHoyos.length <= 9}
         />
         <GrupoHoleInfoRow
           par={parComun}
@@ -231,10 +233,10 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
           yardaje={null}
           showNetStableford={false}
           maxStrokes={0}
-          accion={<CompartirEnJuego de="ronda" enlaces={enlacesDeRondaLibre(ancla, { conJugar: false, unCelularPorEquipo: false })} color={theme.textFaint} />}
+          accion={<CompartirEnJuego de={compartir.de} enlaces={compartir.enlaces} color={theme.textFaint} />}
           theme={theme}
         />
-        <div id={PANEL_DE_PESTANA('tarjeta')} role="tabpanel" style={{ flex: 1, overflowY: 'auto', padding: '12px 8px', minHeight: 0 }}>
+        <div id={PANEL_DE_PESTANA('tarjeta')} role="tabpanel" style={{ flex: 1, overflowY: 'auto', padding: `${DENSIDAD_SCORER.panelPy} 8px`, minHeight: 0 }}>
           {motores.map((m) => (
             <TarjetaDeLaSalida
               key={m.codigo}
@@ -251,6 +253,7 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
           ))}
           {/* La leyenda del punto dorado solo si alguna fila en pantalla lo lleva en este hoyo; va al pie y no mueve los − / +. */}
           {tipo === 'copa' && abiertos.some(algunoRecibeGolpeEnElHoyo) && <LeyendaDeGolpes theme={theme} />}
+          {tipo === 'copa' && abiertos.some(necesitaAyudaGanaElHoyo) && <AyudaGanaElHoyo theme={theme} />}
         </div>
       </div>
 
