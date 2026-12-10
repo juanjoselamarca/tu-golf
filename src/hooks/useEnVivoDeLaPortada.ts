@@ -65,9 +65,10 @@ export interface EnVivoDeLaPortada {
   recibidoEn: number | null
 }
 
-/** `final`: el torneo ya terminó: se lee hasta tener el armado terminado y ahí para el polling. La tarjeta se remonta
- *  por torneo (`key`), así que el slug no cambia en vida del hook. */
-export function useEnVivoDeLaPortada(slug: string, { final = false }: { final?: boolean } = {}): EnVivoDeLaPortada {
+/** `final`: el torneo ya terminó: se lee hasta tener el armado terminado y ahí para el polling. `antes`: el torneo no
+ *  ha empezado (el 0 a 0 y los puntos en juego): basta una lectura buena; que empiece lo trae la portada al recargar,
+ *  no este polling. La tarjeta se remonta por torneo (`key`), así que el slug no cambia en vida del hook. */
+export function useEnVivoDeLaPortada(slug: string, { final = false, antes = false }: { final?: boolean; antes?: boolean } = {}): EnVivoDeLaPortada {
   const [inicial] = useState(() => guardadoUsable(slug, final, Date.now()))
   const [data, setData] = useState<TorneoEnVivo | null>(inicial?.data ?? null)
   const [respondio, setRespondio] = useState(false)
@@ -110,8 +111,8 @@ export function useEnVivoDeLaPortada(slug: string, { final = false }: { final?: 
     }
     setSinSenal(res.status === 'transient')
     pasajerosSeguidos.current = res.status === 'transient' ? pasajerosSeguidos.current + 1 : 0
-    if (armadoFinal || res.status === 'not_found') setDefinitivo(true)
+    if (armadoFinal || res.status === 'not_found' || (antes && res.status === 'ok')) setDefinitivo(true)
     if (RESPUESTA_DEFINITIVA.has(res.status) || pasajerosSeguidos.current >= FALLOS_PASAJEROS_HASTA_SOLTAR) setRespondio(true)
-  }, { intervalMs: INTERVALO_TORNEO_S * 1000, enabled: !(final && definitivo) })
+  }, { intervalMs: INTERVALO_TORNEO_S * 1000, enabled: !((final || antes) && definitivo) })
   return { data, respondio: respondio || inicial !== null, sinSenal: sinSenal && data !== null, recibidoEn: recibidoEnVisible }
 }

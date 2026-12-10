@@ -276,3 +276,55 @@ describe('marcadorDelMatch', () => {
     expect(marcadorDelMatch(null)).toEqual({ marcador: '', lider: null })
   })
 })
+
+describe('copa antes de iniciar (ningún grupo con tarjeta): portada B, estado «antes»', () => {
+  const JR = { id: 'cat-j', name: 'Junior' }
+  const SR = { id: 'cat-s', name: 'Senior' }
+  /** Seis matches de 1 contra 1 sin tarjeta; el 6 (Capitanes) vale 2. */
+  function sinIniciar(opciones: { valores?: Record<string, number>; players?: Array<{ id: string; category_id: string | null }>; errorPlayers?: boolean } = {}) {
+    const grupos = [1, 2, 3, 4, 5, 6].map((n) => ({
+      id: `g${n}`, name: `Match ${n}`, sort_order: n, ronda_libre_id: null,
+      tournament_group_players: [{ player_id: `p${n}a` }, { player_id: `p${n}b` }],
+    }))
+    const players = opciones.players ?? grupos.flatMap((g, i) => [{ id: `p${i + 1}a`, category_id: JR.id }, { id: `p${i + 1}b`, category_id: SR.id }])
+    const valores = Object.entries(opciones.valores ?? { g6: 2 }).map(([id, v]) => ({ id, valor_en_copa: v }))
+    const sb = {
+      from: (tabla: string) => ({
+        select: () => ({
+          eq: async () => tabla === 'players'
+            ? (opciones.errorPlayers ? { data: null, error: new Error('timeout') } : { data: players, error: null })
+            : { data: tabla === 'tournament_groups' ? valores : [], error: null },
+        }),
+      }),
+    }
+    return { sb: sb as never, row: { id: 't1', categories: [SR, JR], tournament_groups: grupos } }
+  }
+
+  it('cada match con los dos equipos: 0 a 0, 7 puntos en juego (Capitanes ×2) y se gana con 4', async () => {
+    const { sb, row } = sinIniciar()
+    const copa = await armarCopaDelTorneo(sb, row, null)
+    expect(copa.lados?.A.nombre).toBe('Junior')
+    expect(copa.marcador).toMatchObject({ oficial: { A: 0, B: 0 }, sinEmpezar: 6, puntosEnJuego: 7, puntosParaGanar: 4, decidida: null })
+    expect(copa.sinMarcador).toEqual([])
+    expect(copa.matches).toEqual([])
+  })
+
+  it('un match sin los dos equipos (o un inscrito sin categoría): sin marcador, nunca una copa a medio armar', async () => {
+    const { sb, row } = sinIniciar({ players: [{ id: 'p1a', category_id: 'cat-j' }, { id: 'p1b', category_id: 'cat-j' }] })
+    expect((await armarCopaDelTorneo(sb, row, null)).marcador).toBeNull()
+  })
+
+  it('si no puede leer los inscritos: sin marcador, sin error (el torneo no ha empezado)', async () => {
+    const { sb, row } = sinIniciar({ errorPlayers: true })
+    const copa = await armarCopaDelTorneo(sb, row, null)
+    expect(copa.marcador).toBeNull()
+    expect(copa.lados).not.toBeNull()
+  })
+
+  it('sin grupos: los lados, sin marcador', async () => {
+    const { sb, row } = sinIniciar()
+    const copa = await armarCopaDelTorneo(sb, { ...row, tournament_groups: [] }, null)
+    expect(copa).toMatchObject({ marcador: null, matches: [] })
+    expect(copa.lados).not.toBeNull()
+  })
+})

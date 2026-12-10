@@ -15,7 +15,7 @@ export interface LineasDelMarcadorDeLaPortada {
   decidida: { ganador: LadoDeCopa | 'empate'; titular: string } | null
   /** Titular de prod cuando no repite la línea de puntos (copa virtual, matches por resolver). */
   titular: string | null
-  /** «7 puntos por jugar · gana con 4». null con la copa decidida. */
+  /** «7 puntos por jugar · gana con 4». null con la copa decidida o con el torneo terminado. */
   porJugar: string | null
 }
 
@@ -32,7 +32,9 @@ export function textoDePuntosPorJugar(porJugar: number, puntosEnJuego: number): 
   return `${n} ${porJugar === 1 ? 'punto' : 'puntos'} por jugar · gana con ${puntosDeCopa(puntosParaGanarLaCopa(puntosEnJuego))}`
 }
 
-export function lineasDelMarcadorDeLaPortada(copa: CopaEnVivo): LineasDelMarcadorDeLaPortada | null {
+/** `final`: el torneo terminó. Si la copa no quedó decidida no quedan puntos «por jugar»: se dice qué falta
+ *  (el titular de prod cuando lo nombra; si no, cuántos matches no terminaron). */
+export function lineasDelMarcadorDeLaPortada(copa: CopaEnVivo, { final = false }: { final?: boolean } = {}): LineasDelMarcadorDeLaPortada | null {
   const { lados, marcador } = copa
   if (!lados || !marcador) return null
   const puntos = { A: puntosDeCopa(marcador.oficial.A), B: puntosDeCopa(marcador.oficial.B) }
@@ -41,5 +43,12 @@ export function lineasDelMarcadorDeLaPortada(copa: CopaEnVivo): LineasDelMarcado
   // En juego, el titular de prod es «Gana el primero en llegar a N» o los puntos en juego: lo dice ya la línea de abajo.
   const porResolver = marcador.enJuego === 0 && marcador.sinEmpezar === 0 && marcador.sinTerminar > 0
   const propio = marcador.virtual != null || porResolver ? titular : null
+  if (final) return { puntos, decidida: null, titular: propio ?? copaSinDefinir(marcador), porJugar: null }
   return { puntos, decidida: null, titular: propio, porJugar: textoDePuntosPorJugar(puntosPorJugar(copa), marcador.puntosEnJuego) }
+}
+
+/** «Copa sin definir · faltan 2 matches»: torneo terminado con matches sin terminar ni adjudicar. */
+function copaSinDefinir(m: NonNullable<CopaEnVivo['marcador']>): string {
+  const faltan = m.porCerrar + m.enJuego + m.sinEmpezar + m.sinTerminar
+  return faltan > 0 ? `Copa sin definir · ${faltan === 1 ? 'falta 1 match' : `faltan ${faltan} matches`}` : 'Copa sin definir'
 }

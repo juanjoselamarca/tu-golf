@@ -15,6 +15,15 @@ const ciclo = (r: unknown) => act(async () => { poll.respuestas.push(r); await p
 afterEach(() => { olvidarLoUltimoDelEnVivo(); vi.useRealTimers() })
 
 describe('useEnVivoDeLaPortada', () => {
+  it('antes de iniciar: una lectura buena basta (el 0 a 0 no cambia) y apaga el polling; sin señal sigue probando', async () => {
+    const a = renderHook(() => useEnVivoDeLaPortada('ryder-antes', { antes: true }))
+    await ciclo({ status: 'transient' })
+    expect(poll.enabled).toBe(true)
+    await ciclo({ status: 'ok', data: armado(0, 100, false) })
+    expect(a.result.current.data).toEqual(armado(0, 100, false))
+    expect(poll.enabled).toBe(false)
+  })
+
   it('lo guardado a media ronda no se pinta como final, y rendirse ante fallos pasajeros no apaga el polling del final', async () => {
     const enJuego = renderHook(() => useEnVivoDeLaPortada('ryder'))
     await ciclo({ status: 'ok', data: armado(3, 100) })

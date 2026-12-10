@@ -40,4 +40,17 @@ describe('marcador de la portada (variante B)', () => {
   it('sin marcador (copa mal armada): nada', () => {
     expect(lineasDelMarcadorDeLaPortada({ lados: null, marcador: null, sinMarcador: [], matches: [] })).toBeNull()
   })
+  it('torneo terminado sin decidir: nada «por jugar»; dice cuántos matches faltan', () => {
+    const copa = copaDe([sinEmpezar(2), sinEmpezar()])
+    const l = lineasDelMarcadorDeLaPortada(copa, { final: true })
+    expect(l?.porJugar).toBeNull()
+    expect(l?.decidida).toBeNull()
+    expect(l?.titular).toBe('Copa sin definir · faltan 2 matches')
+  })
+  it('torneo terminado con matches cortados: el titular de prod («Falta resolver N matches»)', () => {
+    const marcador = { ...calcularCopaMatchPlay([sinEmpezar()]), sinEmpezar: 0, enJuego: 0, sinTerminar: 1, oficial: { A: 3, B: 3 }, decidida: null, virtual: null }
+    const l = lineasDelMarcadorDeLaPortada({ lados, marcador, sinMarcador: [], matches: [] }, { final: true })
+    expect(l?.titular).toBe('Falta resolver 1 match')
+    expect(l?.porJugar).toBeNull()
+  })
 })

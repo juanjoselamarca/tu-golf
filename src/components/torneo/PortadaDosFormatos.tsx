@@ -211,7 +211,7 @@ function TorneoConMarcador({ torneo, ahora, conFecha, entrada, accion, final, de
         </span>
         {/* Copa (Ryder): el marcador de los dos equipos, al día en juego y el final al terminar. */}
         {isMatchPlayFormat(torneo.formato_juego)
-          ? <MarcadorDeLaCopaEnVivo slug={torneo.slug} final={final} />
+          ? <MarcadorDeLaCopaEnVivo slug={torneo.slug} final={final} antes={antes} />
           // Equipos (Padre-Hijo) en juego: quién lidera, de la misma tabla del en vivo.
           : !final && !antes && <LiderDelTorneoEnVivo slug={torneo.slug} />}
         {/* Adónde lleva, para el lector de pantalla (a la vista lo dicen la pastilla y el chevron). */}

@@ -31,6 +31,7 @@ import { compararComoElPanel } from '@/lib/data/tournaments/orden-de-grupos'
 import { EQUIPOS_DE_UNA_COPA } from '@/golf/torneo/copa-por-equipos'
 import { RONDA_FINALIZADA } from '@/golf/ronda-libre/estado-ronda'
 import { inscritoAprobado } from '@/golf/tournament-status'
+import { captureError } from '@/lib/error-tracking'
 
 /** Estado de la tarjeta que cierra el match (la ronda libre se finalizó). */
 export const ESTADO_TARJETA_CERRADA = RONDA_FINALIZADA
@@ -230,10 +231,7 @@ export async function armarCopaDelTorneo(
 ): Promise<CopaEnVivo> {
   const grupos = ordenDelPanel((torneo.tournament_groups ?? []).filter((g) => g.ronda_libre_id))
   const rondaIds = grupos.map((g) => g.ronda_libre_id as string)
-  if (rondaIds.length === 0) {
-    const sinGrupos = ladosDeLaCopa(torneo.categories ?? [])
-    return { lados: sinGrupos, marcador: null, sinMarcador: motivosSinMarcador(sinGrupos, torneo.categories?.length ?? 0, []), matches: [] }
-  }
+  if (rondaIds.length === 0) return copaSinIniciar(supabase, torneo)
 
   const [{ data: rondas, error: rErr }, { data: inscritos, error: pErr }, valores, capitanes] = await Promise.all([
     supabase.from('rondas_libres').select('id, codigo').in('id', rondaIds),
@@ -312,6 +310,47 @@ export async function armarCopaDelTorneo(
   const sinMarcador = motivosSinMarcador(lados, torneo.categories?.length ?? 0, armados, gruposSinTarjeta)
   const marcador = sinMarcador.length === 0 && deCopa.length === matches.length ? calcularCopaMatchPlay(deCopa) : null
   return { lados, marcador, sinMarcador, matches }
+}
+
+/**
+ * La copa antes de iniciar (ningún grupo tiene tarjeta todavía): los lados y, si cada match ya tiene a los dos equipos,
+ * el marcador 0 a 0 con los puntos en juego del motor (`calcularCopaMatchPlay` con todos los matches sin empezar: el
+ * valor de cada uno, Capitanes ×2 incluido). Si un grupo está vacío o no tiene a los dos lados, sin marcador: no se
+ * afirma una copa que todavía no está armada. Leer los inscritos o los valores puede fallar: ahí la copa queda sin
+ * marcador (lo de antes), nunca un error en la portada de un torneo que no ha empezado.
+ */
+async function copaSinIniciar(
+  supabase: SupabaseClient,
+  torneo: { id: string; categories: ReadonlyArray<{ id: string; name: string }> | null; tournament_groups: readonly GrupoDelTorneo[] | null },
+): Promise<CopaEnVivo> {
+  const lados = ladosDeLaCopa(torneo.categories ?? [])
+  const sinMarcador = motivosSinMarcador(lados, torneo.categories?.length ?? 0, [])
+  const sinCopa: CopaEnVivo = { lados, marcador: null, sinMarcador, matches: [] }
+  const grupos = ordenDelPanel(torneo.tournament_groups ?? [])
+  if (!lados || grupos.length === 0) return sinCopa
+  try {
+    const [{ data: inscritos, error }, valores] = await Promise.all([
+      supabase.from('players').select('id, category_id').eq('tournament_id', torneo.id),
+      leerValoresDeLaCopa(supabase, torneo.id),
+    ])
+    if (error) throw error
+    const categoriaDe = new Map(((inscritos ?? []) as Array<{ id: string; category_id: string | null }>).map((p) => [p.id, p.category_id]))
+    const ladoDe = (playerId: string): LadoDeCopa | null => {
+      const cat = categoriaDe.get(playerId)
+      return cat === lados.A.id ? 'A' : cat === lados.B.id ? 'B' : null
+    }
+    const deCopa: MatchDeCopa[] = []
+    for (const g of grupos) {
+      const ladosDelGrupo = (g.tournament_group_players ?? []).map((p) => ladoDe(p.player_id))
+      if (ladosDelGrupo.length === 0 || ladosDelGrupo.some((l) => l === null)) return sinCopa
+      if (!ladosDelGrupo.includes('A') || !ladosDelGrupo.includes('B')) return sinCopa
+      deCopa.push({ id: g.id, valor: valores.get(g.id)?.valor ?? VALOR_DE_MATCH_POR_DEFECTO, ladoDeA: 'A', resultado: null })
+    }
+    return { lados, marcador: calcularCopaMatchPlay(deCopa), sinMarcador, matches: [] }
+  } catch (e) {
+    void captureError(e, { context: 'copa.sin_iniciar', level: 'warning', meta: { torneoId: torneo.id } })
+    return sinCopa
+  }
 }
 
 /**

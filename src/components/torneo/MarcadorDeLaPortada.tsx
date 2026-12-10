@@ -31,8 +31,8 @@ function CopaDorada({ size = 28 }: { size?: number }) {
   )
 }
 
-export function MarcadorDeLaPortada({ copa }: { copa: CopaEnVivo }) {
-  const l = lineasDelMarcadorDeLaPortada(copa)
+export function MarcadorDeLaPortada({ copa, final = false }: { copa: CopaEnVivo; final?: boolean }) {
+  const l = lineasDelMarcadorDeLaPortada(copa, { final })
   if (!l || !copa.lados) return null
   const lados = copa.lados
   const tira = (lado: LadoDeCopa) => (

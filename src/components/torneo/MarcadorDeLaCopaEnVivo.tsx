@@ -20,9 +20,9 @@ export function avisoSinSenal(recibidoEn: number | null): string {
 }
 
 /** `final`: la copa ya terminó (marcador final en la portada): se lee hasta tener el armado terminado. */
-export function MarcadorDeLaCopaEnVivo({ slug, final = false }: { slug: string; final?: boolean }) {
+export function MarcadorDeLaCopaEnVivo({ slug, final = false, antes = false }: { slug: string; final?: boolean; antes?: boolean }) {
   // Al volver a la portada se pinta al tiro el último marcador conocido (el hueco gris, solo si nunca hubo dato).
-  const { data, respondio, sinSenal, recibidoEn } = useEnVivoDeLaPortada(slug, { final })
+  const { data, respondio, sinSenal, recibidoEn } = useEnVivoDeLaPortada(slug, { final, antes })
   const copa = data?.copa ?? null
   if (!respondio) {
     const hueco = { flex: 1, height: `${ALTO_TIRA_DE_LA_PORTADA_PX}px`, borderRadius: '14px', background: 'var(--surface-soft)' }
@@ -38,7 +38,7 @@ export function MarcadorDeLaCopaEnVivo({ slug, final = false }: { slug: string; 
   if (!copa?.lados || !copa.marcador) return null
   return (
     <div data-testid="portada-marcador-copa" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-      {sinSenal && !final && (
+      {sinSenal && !final && !antes && (
         <p
           role="status"
           data-testid="portada-sin-senal"
@@ -50,7 +50,7 @@ export function MarcadorDeLaCopaEnVivo({ slug, final = false }: { slug: string; 
           {avisoSinSenal(recibidoEn)}
         </p>
       )}
-      <MarcadorDeLaPortada copa={copa} />
+      <MarcadorDeLaPortada copa={copa} final={final} />
     </div>
   )
 }
