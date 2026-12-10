@@ -6,7 +6,7 @@ import type { TorneoQueJuegoVM, TorneoVM, TorneosVM } from '@/lib/mi-golf/view-m
 const refrescar = vi.hoisted(() => vi.fn())
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: refrescar, push: vi.fn() }), usePathname: () => '/dashboard' }))
 
-const LEONES = { nombre: 'C.G. Los Leones', recorrido: null, esFederado: true, monograma: 'LL' }
+const LEONES = { nombre: 'C.G. Los Leones', recorrido: null, esFederado: true, monograma: 'LL', logo: null }
 const base = (id: string, nombre: string, over: Partial<TorneoVM> = {}): TorneoVM => ({
   id, slug: `slug-${id}`, nombre, club: LEONES, fechaInicio: '2026-12-12', estadoDelTorneo: 'por_jugar', ...over,
 })

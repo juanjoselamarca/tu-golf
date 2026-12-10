@@ -4,6 +4,7 @@
  */
 import type { TorneoQueJuego } from '@/lib/data/mi-golf'
 import { clubOficial, monogramaDelClub, type ClubOficial } from '@/golf/courses/club-oficial'
+import { logoDelClub } from '@/golf/courses/logos-de-clubes'
 import { inscritoAprobado } from '@/golf/tournament-status'
 
 /** Un bloque de la vista: su modelo, o error (el dato del que depende no se pudo leer). */
@@ -14,11 +15,13 @@ export const ERROR = { estado: 'error' } as const
 /** El club de una cancha como se muestra: nombre oficial FedeGolf y su monograma. */
 export interface ClubVM extends ClubOficial {
   monograma: string
+  /** Logo del club (`logoDelClub`); sin logo, la vista usa el monograma. */
+  logo: string | null
 }
 
 export function clubVM(courseName: string | null | undefined, clubIdFedegolf?: number | null): ClubVM {
   const club = clubOficial(courseName, { clubIdFedegolf })
-  return { ...club, monograma: monogramaDelClub(club.nombre) }
+  return { ...club, monograma: monogramaDelClub(club.nombre), logo: logoDelClub(club) }
 }
 
 /**

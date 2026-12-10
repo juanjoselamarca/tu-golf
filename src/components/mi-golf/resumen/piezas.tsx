@@ -2,6 +2,8 @@
 // 40/24/18/16/14/13; espaciado 4/8/12/16/24/32; radios 12 botón · 16 tarjeta).
 import type { CSSProperties, ComponentType } from 'react'
 import { AlertTriangle, ChevronRight } from '@/components/icons'
+import Image from 'next/image'
+import type { ClubVM } from '@/lib/mi-golf/vm-comun'
 
 export const H2: CSSProperties = { fontSize: 18, fontWeight: 600, color: 'var(--text)', margin: 0 }
 export const SECUNDARIO: CSSProperties = { fontSize: 14, color: 'var(--text-2)' }
@@ -25,13 +27,21 @@ export const ENLACE: CSSProperties = {
 }
 
 /** Iniciales del club en un círculo (`monogramaDelClub`); el nombre oficial va al lado. */
-export function Monograma({ texto }: { texto: string }) {
+/** El club en un círculo de 40 px: su logo (`logoDelClub`) o, si no tiene, su monograma. */
+export function EscudoDelClub({ club }: { club: Pick<ClubVM, 'monograma' | 'logo'> }) {
+  if (club.logo) {
+    return (
+      <Image src={club.logo} alt="" aria-hidden width={40} height={40} data-testid="mg-escudo-logo" style={{
+        flex: 'none', borderRadius: '50%', border: '1px solid var(--surface-border-strong)', objectFit: 'cover',
+      }} />
+    )
+  }
   return (
-    <span aria-hidden style={{
+    <span aria-hidden data-testid="mg-escudo-monograma" style={{
       width: 40, height: 40, flex: 'none', display: 'grid', placeItems: 'center', borderRadius: '50%',
       border: '1px solid var(--surface-border-strong)', background: 'var(--bg-surface)',
       color: 'var(--text-2)', fontSize: 14, fontWeight: 600,
-    }}>{texto}</span>
+    }}>{club.monograma}</span>
   )
 }
 

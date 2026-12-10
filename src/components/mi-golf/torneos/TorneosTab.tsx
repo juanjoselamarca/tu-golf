@@ -12,7 +12,7 @@ import { rutaDeLaPortadaParaRevisar } from '@/golf/torneo/entrada-del-evento'
 import { Ticket, Trophy } from '@/components/icons'
 import TournamentCardMenu from '@/components/TournamentCardMenu'
 import { Reintentar } from '../resumen/Reintentar'
-import { BloqueError, Chevron, H2, Monograma, SECCION, SECUNDARIO } from '../resumen/piezas'
+import { BloqueError, Chevron, H2, EscudoDelClub, SECCION, SECUNDARIO } from '../resumen/piezas'
 
 const FILA: CSSProperties = { display: 'flex', alignItems: 'center', gap: 12, minHeight: 64, padding: '12px 0', textDecoration: 'none' }
 const NOMBRE: CSSProperties = { display: 'block', fontSize: 16, fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }
@@ -48,7 +48,7 @@ function FilaJuegas({ t }: { t: TorneoQueJuegoVM }) {
   return (
     <li style={LI}>
       <Link href={rutaDelTorneo(t.slug)} style={FILA}>
-        {t.club && <Monograma texto={t.club.monograma} />}
+        {t.club && <EscudoDelClub club={t.club} />}
         <span style={{ flex: 1, minWidth: 0 }}>
           <b style={NOMBRE}>{t.nombre}</b>
           <span style={SECUNDARIO}>{lugarYFecha(t.club, t.fechaInicio)}</span>
@@ -100,7 +100,7 @@ function FilaTerminado({ t }: { t: TorneoVM }) {
   return (
     <li style={LI}>
       <Link href={rutaDelTorneo(t.slug)} style={FILA}>
-        {t.club && <Monograma texto={t.club.monograma} />}
+        {t.club && <EscudoDelClub club={t.club} />}
         <span style={{ flex: 1, minWidth: 0 }}>
           <b style={NOMBRE}>{t.nombre}</b>
           <span style={SECUNDARIO}>{lugarYFecha(t.club, t.fechaInicio)}</span>

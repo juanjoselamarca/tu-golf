@@ -6,7 +6,7 @@ import {
 } from './resumen-presentacion'
 import { conDatos, todoConError } from '@/components/mi-golf/resumen/__fixtures__/resumen-vm'
 
-const LEONES = { nombre: 'C.G. Los Leones', recorrido: null, esFederado: true, monograma: 'LL' }
+const LEONES = { nombre: 'C.G. Los Leones', recorrido: null, esFederado: true, monograma: 'LL', logo: null }
 
 describe('franja en juego', () => {
   const ronda = { estado: 'ok', tipo: 'ronda', id: 'r1', codigo: 'AB12', club: LEONES, formatoJuego: 'scramble', holes: 9, anoto: true, anotaSuFila: false } as const
