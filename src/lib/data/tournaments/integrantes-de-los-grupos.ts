@@ -9,6 +9,20 @@ interface GrupoConIntegrantes {
 }
 
 /**
+ * Los grupos con solo sus integrantes aprobados. Un inscrito pendiente o retirado
+ * que quedó en un grupo no juega: no recibe tarjeta, no cuenta para el tamaño del
+ * equipo y no deja una tarjeta "incompleta" por no estar en ella. Fuente única: la usan
+ * «Iniciar torneo», la hoja «Revisar e iniciar», el panel y la copa (por iniciar y en juego).
+ */
+export function soloAprobados<G extends GrupoConIntegrantes>(
+  groups: readonly G[],
+  approvedPlayers: ReadonlyArray<{ id: string }>,
+): G[] {
+  const aprobados = new Set(approvedPlayers.map((p) => p.id))
+  return groups.map((g) => ({ ...g, players: g.players.filter((gp) => aprobados.has(gp.player_id)) }))
+}
+
+/**
  * Los grupos con alguien adentro (pasar antes por `soloAprobados`: un grupo con solo pendientes cuenta como vacío).
  * Un grupo vacío no recibe tarjeta al iniciar ni cuenta como match: lo ignoran igual la hoja «Revisar e iniciar», el
  * panel del evento, la copa por iniciar y la copa en juego (no es un «match sin tarjeta» que deje la copa sin marcador).

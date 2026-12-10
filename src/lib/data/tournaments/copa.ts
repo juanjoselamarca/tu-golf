@@ -28,7 +28,7 @@ import type { LeerIndicesDePerfil } from '@/lib/data/indices-de-perfil-lectura'
 import { leerValoresDeLaCopa } from '@/lib/data/tournaments/valor-en-copa'
 import { esCapitanDeSuEquipo, leerCapitanesDeLaCopa } from '@/lib/data/tournaments/capitanes-de-copa'
 import { compararComoElPanel } from '@/lib/data/tournaments/orden-de-grupos'
-import { conJugadores, jugadoresSinGrupo, matchCompleto } from '@/lib/data/tournaments/integrantes-de-los-grupos'
+import { conJugadores, jugadoresSinGrupo, matchCompleto, soloAprobados } from '@/lib/data/tournaments/integrantes-de-los-grupos'
 import { EQUIPOS_DE_UNA_COPA } from '@/golf/torneo/copa-por-equipos'
 import { RONDA_FINALIZADA } from '@/golf/ronda-libre/estado-ronda'
 import { inscritoAprobado } from '@/golf/tournament-status'
@@ -246,7 +246,7 @@ export async function armarCopaDelTorneo(
   if (pErr) throw pErr
   const codigoDe = new Map(((rondas ?? []) as Array<{ id: string; codigo: string }>).map((r) => [r.id, r.codigo]))
   const categoriaDe = new Map(((inscritos ?? []) as Array<{ id: string; category_id: string | null }>).map((p) => [p.id, p.category_id]))
-  const aprobado = new Set(((inscritos ?? []) as Array<{ id: string; status?: string | null }>).filter((p) => inscritoAprobado(p.status)).map((p) => p.id))
+  const aprobadosDelTorneo = ((inscritos ?? []) as Array<{ id: string; status?: string | null }>).filter((p) => inscritoAprobado(p.status))
   const lados = ladosDeLaCopa(torneo.categories ?? [])
   const ladoDeCategoria = (cat: string | null | undefined): LadoDeCopa | null =>
     !lados || !cat ? null : cat === lados.A.id ? 'A' : cat === lados.B.id ? 'B' : null
@@ -310,9 +310,8 @@ export async function armarCopaDelTorneo(
   // Marcador solo si TODOS los matches son uno de cada lado: con uno mal armado la copa mentiría.
   // Un grupo vacío o con solo pendientes no recibe tarjeta al iniciar (`conJugadores`, como la hoja de inicio): no cuenta
   // como match sin tarjeta, o la copa que antes de iniciar mostraba 0 a 0 quedaría sin marcador toda la ronda.
-  const gruposSinTarjeta = conJugadores((torneo.tournament_groups ?? []).filter((g) => !g.ronda_libre_id).map((g) => ({
-    name: g.name, players: (g.tournament_group_players ?? []).filter((p) => aprobado.has(p.player_id)),
-  }))).map((g) => g.name)
+  const gruposSinTarjeta = conJugadores(soloAprobados((torneo.tournament_groups ?? []).filter((g) => !g.ronda_libre_id)
+    .map((g) => ({ name: g.name, players: g.tournament_group_players ?? [] })), aprobadosDelTorneo)).map((g) => g.name)
   const sinMarcador = motivosSinMarcador(lados, torneo.categories?.length ?? 0, armados, gruposSinTarjeta)
   const marcador = sinMarcador.length === 0 && deCopa.length === matches.length ? calcularCopaMatchPlay(deCopa) : null
   return { lados, marcador, sinMarcador, matches }
@@ -343,7 +342,7 @@ async function armarCopaPorIniciar(
     if (error) throw error
     // Solo los aprobados (como «Iniciar torneo»): un pendiente en un grupo no arma su match.
     const aprobados = ((inscritos ?? []) as Array<{ id: string; category_id: string | null; status: string | null }>).filter((p) => inscritoAprobado(p.status))
-    const enMatches = grupos.map((g) => ({ id: g.id, name: g.name, ronda_libre_id: g.ronda_libre_id ?? null, players: (g.tournament_group_players ?? []).filter((p) => aprobados.some((a) => a.id === p.player_id)) }))
+    const enMatches = soloAprobados(grupos.map((g) => ({ id: g.id, name: g.name, ronda_libre_id: g.ronda_libre_id ?? null, players: g.tournament_group_players ?? [] })), aprobados)
     // Con un aprobado sin match la copa está a medio armar: no se afirma cuántos puntos hay en juego.
     if (jugadoresSinGrupo(aprobados, enMatches).length > 0) return sinCopa
     const categoriaDe = new Map(aprobados.map((p) => [p.id, p.category_id]))

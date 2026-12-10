@@ -21,9 +21,9 @@ import { excedeRondasDeTorneo } from '@/golf/tournament-rounds'
 import { leerHandicapDeEquipo } from '@/lib/draft/team-config-legacy'
 import { esModoHcpWhs, sinIndiceEnNingunaParte, type InscritoConIndice } from '@/golf/core/compute-player-course-hcp'
 import { ladoDeLaCategoria, ladosDeLaCopa } from './copa'
-import { conJugadores, jugadoresSinGrupo, matchCompleto } from './integrantes-de-los-grupos'
+import { conJugadores, jugadoresSinGrupo, matchCompleto, soloAprobados } from './integrantes-de-los-grupos'
 
-export { jugadoresSinGrupo, matchCompleto }
+export { jugadoresSinGrupo, matchCompleto, soloAprobados }
 import { puedeAnotarElGrupo } from '@/golf/torneo/salidas'
 import { esCopaPorEquipos } from '@/golf/torneo/copa-por-equipos'
 
@@ -100,19 +100,6 @@ export function playerName(p: Pick<JugadorParaIniciar, 'profiles' | 'player_name
 }
 
 export { listaCorta }
-
-/**
- * Los grupos con solo sus integrantes aprobados. Un inscrito pendiente o retirado
- * que quedó en un grupo no juega: no recibe tarjeta, no cuenta para el tamaño del
- * equipo y no deja una tarjeta "incompleta" por no estar en ella.
- */
-export function soloAprobados<G extends GrupoParaIniciar>(
-  groups: G[],
-  approvedPlayers: Array<{ id: string }>,
-): G[] {
-  const aprobados = new Set(approvedPlayers.map((p) => p.id))
-  return groups.map((g) => ({ ...g, players: g.players.filter((gp) => aprobados.has(gp.player_id)) }))
-}
 
 /** El motivo para no iniciar con aprobados sin grupo (`jugadoresSinGrupo`). */
 export function motivoSinGrupo(ungrouped: JugadorParaIniciar[]): string {
