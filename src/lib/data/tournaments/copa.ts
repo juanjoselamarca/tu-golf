@@ -20,7 +20,7 @@ import {
   calcularCopaMatchPlay, marcadorDelMatch, puntosDeMatchDeCopa, VALOR_DE_MATCH_POR_DEFECTO,
   type EstadoMatchDeCopa, type LadoDeCopa, type MarcadorDeCopa, type MatchDeCopa,
 } from '@/golf/formats/copa-match-play'
-import type { HoleResult } from '@/golf/formats/match-play'
+import type { HoleResult, MatchHoleDetail } from '@/golf/formats/match-play'
 import { parDelMatch } from '@/golf/ronda-libre/formato-tarjeta-de-grupo'
 import { buildMatchResult } from '@/lib/ronda/match'
 import { cargarRondaLibreEnVivo } from '@/lib/data/ronda-libre'
@@ -51,6 +51,21 @@ export interface HoyoDelMatchEnVivo {
   estado: number
   /** El match ya estaba decidido antes de este hoyo (no se jugó). */
   trasElCierre: boolean
+}
+
+/** Los hoyos del motor (`calcularMatchPlay`) en la forma del en vivo: los golpes recibidos van tal cual (pueden ser 2). */
+export function hoyosDelMatchEnVivo(holes: readonly MatchHoleDetail[]): HoyoDelMatchEnVivo[] {
+  return holes.map((h) => ({
+    numero: h.numero,
+    par: h.par,
+    golpesA: h.grossA,
+    golpesB: h.grossB,
+    recibeA: h.strokesA,
+    recibeB: h.strokesB,
+    resultado: h.result,
+    estado: h.matchState,
+    trasElCierre: h.afterMatchEnd,
+  }))
 }
 
 export interface JugadorDelMatch {
@@ -288,17 +303,7 @@ export async function armarCopaDelTorneo(
       ...marcadorDelMatch(resultado),
       jugados: resultado?.holesPlayed ?? 0,
       valor,
-      hoyos: (resultado?.holes ?? []).map((h) => ({
-        numero: h.numero,
-        par: h.par,
-        golpesA: h.grossA,
-        golpesB: h.grossB,
-        recibeA: h.strokesA,
-        recibeB: h.strokesB,
-        resultado: h.result,
-        estado: h.matchState,
-        trasElCierre: h.afterMatchEnd,
-      })),
+      hoyos: hoyosDelMatchEnVivo(resultado?.holes ?? []),
     }
   })
 

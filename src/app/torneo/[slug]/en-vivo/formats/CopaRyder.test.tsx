@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import type { CopaEnVivo, HoyoDelMatchEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
+import { hoyosDelMatchEnVivo } from '@/lib/data/tournaments/copa'
+import { calcularMatchPlay } from '@/golf/formats/match-play'
+import { LEONES_1_9 } from '@/golf/formats/__fixtures__/los-leones-1-9'
 import CopaRyder, { ALTO_DEL_MARCADOR_DE_LA_COPA_PX, ALTO_TIRA_DE_LA_COPA_PX, MarcadorDeLaCopa } from './CopaRyder'
 
 const hoyo = (numero: number, extra: Partial<HoyoDelMatchEnVivo> = {}): HoyoDelMatchEnVivo => ({
@@ -315,5 +318,54 @@ describe('MarcadorDeLaCopa: dos marcadores que no se confunden (simulación 09-d
     const grupo = screen.getByRole('group', { name: 'Marcador de la copa' })
     const nombres = within(grupo).getAllByRole('img').map((el) => el.getAttribute('aria-label'))
     expect(nombres).toEqual(['Junior: 1½ puntos', 'Senior: ½ puntos', 'Cierre proyectado: Junior 3, Senior 1'])
+  })
+})
+
+describe('CopaRyder con los golpes del motor: 9 hoyos, CH reales de 9 hoyos, SI real de Los Leones 1–9 (inbox 10-dic)', () => {
+  /**
+   * Match de 9 hoyos armado por el MISMO camino que el en vivo (motor → `hoyosDelMatchEnVivo`), sin escribir a mano
+   * `recibeA/B`. Todos los hoyos empatados en neto (Ross hace 4 + sus golpes): el match llega vivo al 9 y la tabla
+   * muestra cada hoyo.
+   */
+  function matchDelMotor(chPerez: number, chRoss: number): MatchEnVivo {
+    const opciones = { courseHandicapA: chPerez, courseHandicapB: chRoss, totalHoles: 9 as const, modo: 'neto' as const }
+    const golpes = calcularMatchPlay({}, {}, LEONES_1_9, opciones).holes
+    const perez = Object.fromEntries(LEONES_1_9.map((h) => [h.numero, 4]))
+    const ross = Object.fromEntries(golpes.map((h) => [h.numero, 4 + h.strokesB]))
+    const r = calcularMatchPlay(perez, ross, LEONES_1_9, opciones)
+    return {
+      id: 'g9', grupo: 'Match 3', a: { nombre: 'Agustín Pérez', lado: 'A' }, b: { nombre: 'Cristián Ross', lado: 'B' },
+      estado: 'por_cerrar', marcador: 'AS', lider: null, jugados: r.holesPlayed, valor: 1, hoyos: hoyosDelMatchEnVivo(r.holes),
+    }
+  }
+  const pelotasEnLaTira = (numero: number) =>
+    screen.getByRole('img', { name: new RegExp(`^Hoyo ${numero} ·`) }).lastElementChild?.childElementCount ?? -1
+
+  function abrir(m: MatchEnVivo) {
+    render(<CopaRyder copa={{ ...copa, matches: [m] }} />)
+    fireEvent.click(screen.getByRole('button', { name: /^Agustín Pérez contra/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ver hoyo a hoyo' }))
+    return screen.getByRole('table')
+  }
+
+  it('CH 5 vs 15 (diferencia 10): Ross recibe 2 en el 4 (SI 1 del nueve) y 1 en el resto, en la tira y en la tabla', () => {
+    const tabla = abrir(matchDelMotor(5, 15))
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9].map(pelotasEnLaTira)).toEqual([1, 1, 1, 2, 1, 1, 1, 1, 1])
+    expect(within(tabla).getAllByRole('img', { name: /^Ross: \d+, recibe 2 golpes$/ }).map((e) => e.getAttribute('aria-label'))).toEqual(['Ross: 6, recibe 2 golpes'])
+    expect(within(tabla).getAllByRole('img', { name: /^Ross: 5, recibe 1 golpe$/ })).toHaveLength(8)
+    expect(within(tabla).queryAllByRole('img', { name: /^Pérez: .*recibe/ })).toHaveLength(0)
+  })
+
+  it('CH 3 vs 15 (diferencia 12): 2 pelotas en el 4, el 7 y el 9 (SI 1, 2 y 3 del nueve)', () => {
+    const tabla = abrir(matchDelMotor(3, 15))
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9].map(pelotasEnLaTira)).toEqual([1, 1, 1, 2, 1, 1, 2, 1, 2])
+    expect(within(tabla).getAllByRole('img', { name: /recibe 2 golpes$/ })).toHaveLength(3)
+  })
+
+  it('CH 9 vs 15 (diferencia 6, la de siempre): una pelota por hoyo con golpe, nunca 2', () => {
+    abrir(matchDelMotor(9, 15))
+    const pelotas = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(pelotasEnLaTira)
+    expect(pelotas.reduce((a, b) => a + b, 0)).toBe(6)
+    expect(Math.max(...pelotas)).toBe(1)
   })
 })
