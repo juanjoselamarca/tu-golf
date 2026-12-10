@@ -58,7 +58,8 @@ Definida en `src/app/globals.css` como CSS custom properties. NO inventar colore
 
 | Token | Valor | Uso |
 |-------|-------|-----|
-| `--brand` | `#C4992A` | Gold. Acciones primarias, marca, métrica héroe, indicador activo único. Uso rationed — ver § 5. |
+| `--brand` | `#C4992A` | Gold. Marca, métrica héroe, indicador activo único, bordes e íconos. Uso rationed — ver § 5. |
+| `--brand-on-bg` / `--on-brand-on-bg` | `#8A6A16` / `#ffffff` en claro, `#C4992A` / `#070D18` en oscuro | Dorado por tema. Solo, es el oro como texto (AA sobre el fondo). En par, es el relleno de todo botón dorado con su texto encima: 5,06:1 en claro y 7,35:1 en oscuro. Ningún dorado pasa 4,5:1 con blanco y con `#070d18` a la vez. Hover y presionado oscurecen con `brightness`, nunca con opacidad (el blanco caía a 4,1:1). |
 | `--bg` | `#070d18` | Deep navy. Fondo dark surfaces. |
 | `--bg-surface` | `#0e1c2f` | Card / panel dark. |
 | `--eagle` | `#0B6BA6` | Eagle (-2+). Azul profundo. |
@@ -121,7 +122,7 @@ Componente `@/components/ui/Button`. Cuatro variantes:
 
 | Variant | Aspecto | Uso |
 |---------|---------|-----|
-| `commit` | Dorado sólido, texto negro | Acción irreversible / principal (crear ronda, guardar, empezar a jugar). Máximo UNA por vista. |
+| `commit` | Dorado sólido por tema (`--brand-on-bg`), texto blanco en claro y navy en oscuro (`--on-brand-on-bg`) | Acción irreversible / principal (crear ronda, guardar, empezar a jugar). Máximo UNA por vista. |
 | `nav` | Dorado outline, texto dorado | Avanzar wizard, "Revisar", "Siguiente". Reversible. |
 | `ghost` | Transparente, texto dorado | Acción terciaria, link-style. "Cómo funciona →", "Ver demo →". |
 | `destructive` | Rojo sólido | Eliminar cuenta / cancelar con consecuencia. |
@@ -129,6 +130,8 @@ Componente `@/components/ui/Button`. Cuatro variantes:
 **Motivo:** el audit P14 encontró que todos los CTAs eran dorado sólido idéntico → el usuario no distingue peso de "Siguiente" vs "Crear ronda". Ahora sí.
 
 **Diet del dorado:** dorado sólido es costoso visualmente. Solo para un CTA commit por vista + la marca. El resto es nav/ghost.
+
+**Estados del botón dorado:** hover y presionado oscurecen con `brightness` menor que 1. Ocupado («Guardando…») no se atenúa: el rótulo y el cursor ya lo dicen, y con opacidad 0,9 o menos el texto blanco cae bajo 4,5:1 en claro. La opacidad queda solo para el deshabilitado de verdad (WCAG 1.4.3 lo exime).
 
 ---
 
