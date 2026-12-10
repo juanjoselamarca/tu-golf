@@ -186,9 +186,13 @@ const ofensas = archivos.flatMap((a) => ofensasDeRuta(a.ruta, a.src))
 describe('canario — cada ruta de API autentica o está declarada pública', () => {
   it('cada puerta compartida exporta una sola función: su cuerpo leído es el de la puerta y no el de un vecino', () => {
     for (const p of PUERTAS) {
-      const exportadas = p.cuerpo.match(/^export\s+(async\s+)?function\s+\w+/gm) ?? []
-      const constantes = p.cuerpo.match(/^export\s+const\s+\w+\s*=\s*(async\s*)?\(/gm) ?? []
-      expect({ puerta: p.nombre, funciones: exportadas.length + constantes.length }).toEqual({ puerta: p.nombre, funciones: 1 })
+      // Toda función de primer nivel, exportada o no: un helper con su propio getUser/401 haría contar como puerta
+      // un archivo cuya puerta real ya no los tiene.
+      const funciones = p.cuerpo.match(/^(export\s+)?(default\s+)?(async\s+)?function\b/gm) ?? []
+      const flechas = p.cuerpo.match(/^(export\s+)?(const|let|var)\s+\w+\s*(:[^=]+)?=\s*(async\s*)?(\(|function\b|\w+\s*=>)/gm) ?? []
+      const reexporta = /^export\s*(\{|\*|default\b(?!\s+(async\s+)?function))/m.test(p.cuerpo)
+      expect({ puerta: p.nombre, funciones: funciones.length + flechas.length, reexporta }).toEqual({ puerta: p.nombre, funciones: 1, reexporta: false })
+      expect(p.cuerpo).toMatch(new RegExp(`^export\\s+(async\\s+)?function\\s+${p.nombre}\\b`, 'm'))
     }
   })
 

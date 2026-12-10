@@ -28,7 +28,7 @@ function conMarca(texto: string, marca: ReactNode, soloUltimaPalabra = false): R
     return (
       <>
         {antes ? `${antes} ` : ''}
-        <span style={{ whiteSpace: 'nowrap' }}>{ultima}{marca ? <>{'00A0'}{marca}</> : null}</span>
+        <span style={{ whiteSpace: 'nowrap' }}>{ultima}{marca ? <>{'\u00A0'}{marca}</> : null}</span>
       </>
     )
   }
@@ -57,7 +57,12 @@ export function NombreDeLaFila({ nombre, marca, alinear, style }: {
 
   useLayoutEffect(() => {
     const el = medida.current
-    if (!el || corto === nombre) return
+    if (!el || corto === nombre) {
+      // Sin forma corta distinta no hay nada que medir: no se arrastra el estado de un nombre anterior.
+      setUsarCorto(false)
+      setCortoDesborda(false)
+      return
+    }
     const medir = () => {
       // Alto de una línea desde el tamaño de letra (un line-height sin unidad no se resuelve igual en todo navegador).
       const alto = (parseFloat(getComputedStyle(el).fontSize) || 0) * ALTO_DE_LINEA
