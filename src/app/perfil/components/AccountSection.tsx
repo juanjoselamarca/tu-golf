@@ -130,7 +130,7 @@ export function AccountSection({ profile, userEmail, edit }: Props) {
             </div>
           ))}
           <Link
-            href={RUTA_NUEVA_CONTRASENA}
+            href={`${RUTA_NUEVA_CONTRASENA}?next=${encodeURIComponent('/perfil')}`}
             style={{
               display: 'flex',
               justifyContent: 'space-between',

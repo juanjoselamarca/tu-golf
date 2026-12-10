@@ -14,6 +14,14 @@ import { PASSWORD_MIN_LENGTH, PASSWORD_TOO_SHORT } from './register-errors'
  */
 export const RUTA_NUEVA_CONTRASENA = '/auth/nueva-contrasena'
 
+/** Pantalla de enlace fallido. `?origen=recuperar` le cambia el mensaje y el botón principal. */
+export const RUTA_ERROR_DE_ENLACE = '/auth/auth-code-error'
+export const ORIGEN_RECUPERAR = { clave: 'origen', valor: 'recuperar' } as const
+
+export function rutaErrorDeEnlace(esRecuperacion: boolean): string {
+  return esRecuperacion ? `${RUTA_ERROR_DE_ENLACE}?${ORIGEN_RECUPERAR.clave}=${ORIGEN_RECUPERAR.valor}` : RUTA_ERROR_DE_ENLACE
+}
+
 export type ErrorNuevaContrasena = {
   /** `password`/`confirmacion`: va bajo ese campo. `enlace`: la sesión no sirve, hay que pedir otro enlace. */
   campo: 'password' | 'confirmacion' | 'enlace' | null

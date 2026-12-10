@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
 import { sanitizeNext } from '@/lib/auth/login-url'
 import { captureError } from '@/lib/error-tracking'
-import { RUTA_NUEVA_CONTRASENA } from '@/lib/auth/nueva-contrasena'
+import { RUTA_NUEVA_CONTRASENA, rutaErrorDeEnlace } from '@/lib/auth/nueva-contrasena'
 
 /**
  * Callback de auth: canjea el código (PKCE) o el token (OTP) por la sesión y
@@ -57,5 +57,9 @@ export async function GET(request: Request) {
     void captureError(error, { context: 'auth.callback.otp', level: 'warning' })
   }
 
-  return NextResponse.redirect(`${baseUrl}/auth/auth-code-error`)
+  // Enlace de recuperación que no se pudo canjear: casi siempre se abrió en otro navegador
+  // (PKCE guarda la llave en el que lo pidió) o ya venció. Esa pantalla lo explica y ofrece
+  // pedir otro; nunca a /auth/nueva-contrasena, que con otra sesión abierta mostraría otra cuenta.
+  const esRecuperacion = next === RUTA_NUEVA_CONTRASENA
+  return NextResponse.redirect(`${baseUrl}${rutaErrorDeEnlace(esRecuperacion)}`)
 }

@@ -1,7 +1,9 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { Suspense, useState } from 'react'
 import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
+import { isAuthApiError } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase'
 import { RUTA_NUEVA_CONTRASENA } from '@/lib/auth/nueva-contrasena'
 
@@ -18,16 +20,19 @@ const inputStyle: React.CSSProperties = {
 }
 
 export default function RecuperarPage() {
-  const [email, setEmail] = useState('')
+  return (
+    <Suspense>
+      <RecuperarContent />
+    </Suspense>
+  )
+}
+
+function RecuperarContent() {
+  // «Pedir enlace al correo» desde la pantalla de contraseña nueva trae el correo: no hay que volver a escribirlo.
+  const [email, setEmail] = useState(useSearchParams().get('email') ?? '')
   const [loading, setLoading] = useState(false)
   const [sent, setSent] = useState(false)
   const [error, setError] = useState('')
-
-  // «Pedir otro enlace» desde la pantalla de contraseña nueva trae el correo: no hay que volver a escribirlo.
-  useEffect(() => {
-    const previo = new URLSearchParams(window.location.search).get('email')
-    if (previo) setEmail(previo)
-  }, [])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -40,7 +45,10 @@ export default function RecuperarPage() {
         redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(RUTA_NUEVA_CONTRASENA)}`,
       })
 
-      if (err) {
+      if (err && (err.status === 429 || (isAuthApiError(err) && err.code === 'over_email_send_rate_limit'))) {
+        // Pedir varios enlaces seguidos topa el límite de correos: el anterior probablemente ya llegó.
+        setError('Ya te enviamos un enlace. Espera un minuto y revisa tu correo, también spam.')
+      } else if (err) {
         setError('No pudimos enviar el email. Verifica que el correo sea correcto.')
       } else {
         setSent(true)

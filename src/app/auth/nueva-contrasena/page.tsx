@@ -3,23 +3,24 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { Button } from '@/components/ui/Button'
-import { buttonClassName } from '@/components/ui/button-classes'
+import { buttonClassName, FOCO_VISIBLE } from '@/components/ui/button-classes'
 import { AvisoCampo } from '@/components/ui/AvisoCampo'
 import { Eye, EyeOff, Loader2 } from '@/components/icons'
-import { DEFAULT_NEXT } from '@/lib/auth/login-url'
 import { PASSWORD_MIN_LENGTH } from '@/lib/auth/register-errors'
 import { useNuevaContrasena } from './hooks/useNuevaContrasena'
 
 const inputStyle: React.CSSProperties = {
   background:   'var(--input-bg)',
-  border:       '1px solid var(--input-border)',
   color:        'var(--text)',
   borderRadius: '8px',
   padding:      '12px 44px 12px 12px',
   width:        '100%',
   fontSize:     '16px',
-  outline:      'none',
 }
+
+/** Borde y anillo dorados al enfocar (WCAG 2.4.7): sin esto el foco del teclado no se veía. */
+const INPUT_CLASS =
+  'border border-[color:var(--input-border)] focus:outline-none focus:border-[color:var(--brand-on-bg)] focus:ring-1 focus:ring-[color:var(--brand-on-bg)]'
 
 const labelStyle: React.CSSProperties = { display: 'block', fontSize: '13px', color: 'var(--text-2)', marginBottom: '6px' }
 
@@ -63,11 +64,25 @@ export default function NuevaContrasenaPage() {
               El enlace ya no sirve
             </h1>
             <p style={{ fontSize: '14px', color: 'var(--text-2)', lineHeight: 1.5, margin: '0 0 24px' }}>
-              Venció o ya se usó. Pide uno nuevo y ábrelo en este mismo teléfono.
+              Venció o ya se usó. Pide uno nuevo y ábrelo en este mismo navegador.
             </p>
             <Link href="/recuperar" className={buttonClassName({ variant: 'commit', size: 'lg', fullWidth: true })}>
               Pedir otro enlace
             </Link>
+          </div>
+        )}
+
+        {nc.estado === 'sin-conexion' && (
+          <div style={{ textAlign: 'center' }}>
+            <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: '22px', color: 'var(--text)', margin: '12px 0 8px' }}>
+              Sin conexión
+            </h1>
+            <p style={{ fontSize: '14px', color: 'var(--text-2)', lineHeight: 1.5, margin: '0 0 24px' }}>
+              Revisa tu internet. Tu enlace sigue sirviendo.
+            </p>
+            <Button type="button" variant="commit" size="lg" fullWidth onClick={nc.reintentar}>
+              Reintentar
+            </Button>
           </div>
         )}
 
@@ -79,7 +94,8 @@ export default function NuevaContrasenaPage() {
             <p style={{ fontSize: '14px', color: 'var(--text-2)', lineHeight: 1.5, margin: '0 0 24px' }}>
               Desde ahora entras con tu contraseña nueva.
             </p>
-            <a href={DEFAULT_NEXT} className={buttonClassName({ variant: 'commit', size: 'lg', fullWidth: true })}>
+            {/* Navegación dura: la sesión cambió y el caché del router podía servir la pantalla vieja. */}
+            <a href={nc.volverA} className={buttonClassName({ variant: 'commit', size: 'lg', fullWidth: true })}>
               Continuar
             </a>
           </div>
@@ -116,12 +132,15 @@ export default function NuevaContrasenaPage() {
                     onChange={(e) => nc.cambiarPassword(e.target.value)}
                     aria-invalid={nc.error?.campo === 'password' || undefined}
                     aria-describedby={nc.error?.campo === 'password' ? 'nueva-contrasena-error' : undefined}
+                    className={INPUT_CLASS}
                     style={inputStyle}
                   />
                   <button
                     type="button"
                     onClick={() => setVer(!ver)}
-                    aria-label={ver ? 'Ocultar contraseñas' : 'Mostrar contraseñas'}
+                    aria-label="Mostrar contraseñas"
+                    aria-pressed={ver}
+                    className={`${FOCO_VISIBLE} rounded-lg`}
                     style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: '44px', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                   >
                     {ver ? <EyeOff size={18} /> : <Eye size={18} />}
@@ -140,6 +159,7 @@ export default function NuevaContrasenaPage() {
                   onChange={(e) => nc.cambiarConfirmacion(e.target.value)}
                   aria-invalid={nc.error?.campo === 'confirmacion' || undefined}
                   aria-describedby={nc.error?.campo === 'confirmacion' ? 'confirmar-contrasena-error' : undefined}
+                  className={INPUT_CLASS}
                   style={inputStyle}
                 />
                 {nc.error?.campo === 'confirmacion' && <AvisoCampo id="confirmar-contrasena-error">{nc.error.mensaje}</AvisoCampo>}

@@ -1,8 +1,10 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { isAuthRetryableFetchError } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase'
 import { captureError } from '@/lib/error-tracking'
+import { DEFAULT_NEXT, sanitizeNext } from '@/lib/auth/login-url'
 import {
   traducirErrorNuevaContrasena,
   validarNuevaContrasena,
@@ -12,10 +14,12 @@ import {
 /**
  * - `verificando`: leyendo la sesión que dejó el enlace del correo.
  * - `sin-sesion`: el enlace venció, ya se usó o se abrió en otro navegador → pedir otro.
+ * - `sin-conexion`: no se pudo leer la sesión por la red. NO es «el enlace no sirve»: con mala
+ *   señal en el club el enlace sigue vigente y pedir otro gastaría el cupo de correos.
  * - `formulario`: puede escribir la contraseña nueva.
  * - `listo`: guardada; desde ahora entra con ella.
  */
-export type EstadoNuevaContrasena = 'verificando' | 'sin-sesion' | 'formulario' | 'listo'
+export type EstadoNuevaContrasena = 'verificando' | 'sin-sesion' | 'sin-conexion' | 'formulario' | 'listo'
 
 export function useNuevaContrasena() {
   const [estado, setEstado] = useState<EstadoNuevaContrasena>('verificando')
@@ -25,17 +29,28 @@ export function useNuevaContrasena() {
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState<ErrorNuevaContrasena | null>(null)
 
+  const [volverA, setVolverA] = useState(DEFAULT_NEXT)
+  const [intento, setIntento] = useState(0)
+
   useEffect(() => {
     let vigente = true
     createClient().auth.getUser()
       .then(({ data, error: err }) => {
         if (!vigente) return
+        // Desde Perfil se llega con ?next=/perfil: «Continuar» vuelve ahí. Saneado: nunca sale del sitio.
+        setVolverA(sanitizeNext(new URLSearchParams(window.location.search).get('next')))
+        if (err && isAuthRetryableFetchError(err)) { setEstado('sin-conexion'); return }
         if (err || !data.user) { setEstado('sin-sesion'); return }
         setEmail(data.user.email ?? null)
         setEstado('formulario')
       })
-      .catch(() => { if (vigente) setEstado('sin-sesion') })
+      .catch(() => { if (vigente) setEstado('sin-conexion') })
     return () => { vigente = false }
+  }, [intento])
+
+  const reintentar = useCallback(() => {
+    setEstado('verificando')
+    setIntento((n) => n + 1)
   }, [])
 
   const guardar = async () => {
@@ -73,5 +88,5 @@ export function useNuevaContrasena() {
     if (error?.campo === 'confirmacion') setError(null)
   }
 
-  return { estado, email, password, confirmacion, guardando, error, cambiarPassword, cambiarConfirmacion, guardar }
+  return { estado, email, volverA, reintentar, password, confirmacion, guardando, error, cambiarPassword, cambiarConfirmacion, guardar }
 }

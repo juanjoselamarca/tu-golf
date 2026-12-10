@@ -95,6 +95,27 @@ describe('GET /auth/callback — recuperar contraseña', () => {
     expect(res.headers.get('location')).toBe('https://golfersplus.vercel.app/auth/nueva-contrasena')
   })
 
+  // Revisión Fable: abierto en otro navegador (sin la llave PKCE) caía en «Volver al login».
+  it('enlace de recuperación abierto en otro navegador: pantalla de error con «pedir otro enlace»', async () => {
+    exchangeCodeForSession.mockResolvedValue({ error: new Error('code verifier not found') })
+    const res = await GET(
+      new Request('https://golfersplus.vercel.app/auth/callback?code=abc&next=%2Fauth%2Fnueva-contrasena'),
+    )
+    expect(res.headers.get('location')).toBe('https://golfersplus.vercel.app/auth/auth-code-error?origen=recuperar')
+  })
+
+  it('enlace de recuperación vencido (Supabase vuelve sin code, con el error en el hash): misma pantalla', async () => {
+    const res = await GET(new Request('https://golfersplus.vercel.app/auth/callback?next=%2Fauth%2Fnueva-contrasena'))
+    expect(res.headers.get('location')).toBe('https://golfersplus.vercel.app/auth/auth-code-error?origen=recuperar')
+    expect(exchangeCodeForSession).not.toHaveBeenCalled()
+  })
+
+  it('token_hash de recuperación inválido: también ofrece pedir otro', async () => {
+    verifyOtp.mockResolvedValue({ error: new Error('otp expired') })
+    const res = await GET(new Request('https://golfersplus.vercel.app/auth/callback?token_hash=t&type=recovery'))
+    expect(res.headers.get('location')).toBe('https://golfersplus.vercel.app/auth/auth-code-error?origen=recuperar')
+  })
+
   it('/recuperar pide el enlace hacia la pantalla de contraseña nueva, no hacia /perfil', () => {
     const src = readFileSync(join(__dirname, '..', '..', '..', 'recuperar', 'page.tsx'), 'utf-8')
     expect(src).toMatch(/auth\/callback\?next=\$\{encodeURIComponent\(RUTA_NUEVA_CONTRASENA\)\}/)

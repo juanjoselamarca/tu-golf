@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act, waitFor } from '@testing-library/react'
-import { AuthApiError } from '@supabase/supabase-js'
+import { AuthApiError, AuthRetryableFetchError } from '@supabase/supabase-js'
 import { useNuevaContrasena } from './useNuevaContrasena'
 
 const getUser = vi.hoisted(() => vi.fn())
@@ -35,10 +35,30 @@ describe('useNuevaContrasena', () => {
     await waitFor(() => expect(result.current.estado).toBe('sin-sesion'))
   })
 
-  it('si leer la sesión lanza (sin red), cae en pedir otro enlace y no se queda cargando', async () => {
-    getUser.mockRejectedValue(new Error('Failed to fetch'))
+  // Revisión Fable: con mala señal en el club decía «El enlace ya no sirve» a un enlace vigente.
+  it('sin red al leer la sesión NO dice que el enlace venció: ofrece reintentar', async () => {
+    getUser.mockRejectedValueOnce(new Error('Failed to fetch'))
     const { result } = renderHook(() => useNuevaContrasena())
-    await waitFor(() => expect(result.current.estado).toBe('sin-sesion'))
+    await waitFor(() => expect(result.current.estado).toBe('sin-conexion'))
+    act(() => { result.current.reintentar() })
+    await waitFor(() => expect(result.current.estado).toBe('formulario'))
+  })
+
+  it('error de red devuelto por supabase-js (no lanzado) también es sin conexión', async () => {
+    getUser.mockResolvedValue({ data: { user: null }, error: new AuthRetryableFetchError('Failed to fetch', 0) })
+    const { result } = renderHook(() => useNuevaContrasena())
+    await waitFor(() => expect(result.current.estado).toBe('sin-conexion'))
+  })
+
+  it('«Continuar» vuelve a la ruta interna de ?next y nunca a un sitio externo', async () => {
+    window.history.replaceState(null, '', '/auth/nueva-contrasena?next=%2Fperfil')
+    const a = await listoParaEscribir()
+    expect(a.result.current.volverA).toBe('/perfil')
+    a.unmount()
+    window.history.replaceState(null, '', '/auth/nueva-contrasena?next=https%3A%2F%2Fphishing.example')
+    const b = await listoParaEscribir()
+    expect(b.result.current.volverA).toBe('/dashboard')
+    window.history.replaceState(null, '', '/')
   })
 
   it('guarda la contraseña y termina en listo', async () => {
