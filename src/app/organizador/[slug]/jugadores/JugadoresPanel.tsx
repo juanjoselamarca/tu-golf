@@ -54,7 +54,7 @@ import { RevisarEIniciarSheet } from './components/RevisarEIniciarSheet'
 import { errorDeLecturaDeInicio, TEXTO_TEES_SIN_LEER, useHojaDeInicio } from './hooks/useHojaDeInicio'
 import { useAnotadorDeGrupos } from './hooks/useAnotadorDeGrupos'
 import { inscritosSinPareja, useArmadoRapido } from './hooks/useArmadoRapido'
-import { hcpDeJuegoDelMatch } from './hooks/hcpDeJuegoDelMatch'
+import { useHcpDeJuegoDelMatch } from './hooks/useHcpDeJuegoDelMatch'
 import { candidatosAlCambio } from './hooks/cambioDeJugadores'
 import { useHoyosDelTorneo } from './hooks/useHoyosDelTorneo'
 import { ResumenDelTorneo } from './components/ResumenDelTorneo'
@@ -275,7 +275,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
   // El tope de cada grupo: en equipos, el tamaño del torneo (`team_config.size`), no el máximo del formato.
   const capacidadDelGrupo = maxJugadoresDelGrupo(resolveFormatoJuego(tournament), tournament.team_config?.size ?? null)
   const inscritoPorId = new Map(players.map((p) => [p.id, p]))
-  const hcpDeJuego = hcpDeJuegoDelMatch({ tournament, torneoHcp, players, tees })
+  const hcpDeJuego = useHcpDeJuegoDelMatch(tournament, players.filter((p) => idsAprobados.has(p.id)))
   const onTee = async (playerId: string, teeId: string | null) => {
     try {
       await tees.assignTee(playerId, teeId)

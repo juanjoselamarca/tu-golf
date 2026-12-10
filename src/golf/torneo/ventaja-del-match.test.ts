@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { calcularMatchPlay } from '@/golf/formats/match-play'
-import { textoDeLaVentaja, ventajaDelMatch } from './ventaja-del-match'
+import { matchConGolpes, textoDeLaVentaja, ventajaDelMatch } from './ventaja-del-match'
 
 describe('ventajaDelMatch', () => {
   it('recibe el de mayor HCP de juego, la diferencia completa (6.2a)', () => {
@@ -36,5 +36,14 @@ describe('textoDeLaVentaja', () => {
   it('iguales o sin dato: nada', () => {
     expect(textoDeLaVentaja(ventajaDelMatch(4, 4), 'a')).toBeNull()
     expect(textoDeLaVentaja(null, 'a')).toBeNull()
+  })
+})
+
+describe('matchConGolpes', () => {
+  it('solo match play neto (en gross nadie recibe golpes; en stroke play no hay rival)', () => {
+    expect(matchConGolpes({ format: 'match_play', modo_juego: 'neto' })).toBe(true)
+    expect(matchConGolpes({ format: 'match_play', modo_juego: 'gross' })).toBe(false)
+    expect(matchConGolpes({ format: 'match_play', modo_juego: null })).toBe(false)
+    expect(matchConGolpes({ format: 'stroke_play', modo_juego: 'neto' })).toBe(false)
   })
 })

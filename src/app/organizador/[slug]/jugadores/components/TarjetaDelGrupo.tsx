@@ -13,6 +13,7 @@ import type { AnotadorDeGrupos } from '../hooks/useAnotadorDeGrupos'
 import type { GuardarHandicap, HandicapDePareja } from '../hooks/useHandicapDeParejas'
 import { inputStyle } from '../styles'
 import type { TournamentGroup } from '../types'
+import type { HcpDeJuegoDelMatch } from '../hooks/useHcpDeJuegoDelMatch'
 import { AnotadorDelGrupoCampo, AnotadorDeLaSalida } from './AnotadorDelGrupoCampo'
 import { FilaDelJugadorDelGrupo, type HcpDelJugadorEnElMatch } from './FilaDelJugadorDelGrupo'
 import { HandicapDeParejaCampo } from './HandicapDeParejaCampo'
@@ -74,8 +75,8 @@ interface Props {
   asignacion: AsignacionDeLaTarjeta | null
   /** Tocar el nombre de un jugador abre «Cambiar a X por…». null = no se cambia desde acá. */
   onTocarJugador?: ((jugador: { id: string; nombre: string }) => void) | null
-  /** Match play neto: el HCP de juego del match de cada inscrito (`hcpDeJuegoDelMatch`); null = no se muestra. */
-  hcpDeJuego?: ((playerId: string) => number | null) | null
+  /** Match play neto: el HCP con que cada inscrito juega el match (`useHcpDeJuegoDelMatch`); null = no se muestra. */
+  hcpDeJuego?: HcpDeJuegoDelMatch | null
 }
 
 /** La tarjeta de un grupo (match o equipo) en el paso Grupos: cabecera, jugadores, agregar, anotador y hándicap. */
@@ -101,13 +102,15 @@ export function TarjetaDelGrupo({
   // Match play neto de dos: quién da golpes y cuántos, con el HCP de juego de cada uno (nada se calcula acá).
   const enJuego = jugadores.filter((gp) => aprobado(gp.player_id))
   const ventaja = hcpDeJuego && enJuego.length === 2
-    ? ventajaDelMatch(hcpDeJuego(enJuego[0].player_id), hcpDeJuego(enJuego[1].player_id))
+    ? ventajaDelMatch(hcpDeJuego(enJuego[0].player_id)?.hcp, hcpDeJuego(enJuego[1].player_id)?.hcp)
     : null
   const hcpDelMatch = (playerId: string): HcpDelJugadorEnElMatch | null => {
     if (!hcpDeJuego || !aprobado(playerId)) return null
     const lado = enJuego.length === 2 ? (enJuego[0].player_id === playerId ? 'a' : 'b') : null
+    const dato = hcpDeJuego(playerId)
     return {
-      hcp: hcpDeJuego(playerId),
+      hcp: dato?.hcp ?? null,
+      sinIndice: dato?.sinIndice ?? false,
       ventaja: lado ? textoDeLaVentaja(ventaja, lado) : null,
       recibe: lado != null && ventaja?.recibe === lado,
     }
@@ -203,7 +206,7 @@ export function TarjetaDelGrupo({
             )
           })}
           {ventaja?.recibe === null && (
-            <div style={{ fontSize: '13px', color: 'var(--text-2)', paddingTop: '6px', borderTop: '1px solid var(--border)' }}>
+            <div style={{ fontSize: '15px', lineHeight: 1.35, color: 'var(--text)', paddingTop: '6px', borderTop: '1px solid var(--border)' }}>
               Mismo HCP: juegan sin golpes.
             </div>
           )}

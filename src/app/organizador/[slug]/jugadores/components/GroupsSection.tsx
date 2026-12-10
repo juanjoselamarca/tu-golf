@@ -14,6 +14,7 @@ import { ArmadoRapido } from './ArmadoRapido'
 import { CambiarJugadorSheet } from './CambiarJugadorSheet'
 import type { CandidatoAlCambio } from '../hooks/cambioDeJugadores'
 import { HORA_DE_INICIO_POR_DEFECTO, MAX_GRUPOS_POR_SALIDA, unidadDelGrupo } from '@/golf/torneo/salidas'
+import type { HcpDeJuegoDelMatch } from '../hooks/useHcpDeJuegoDelMatch'
 
 interface Props {
   tournamentStatus: string
@@ -51,8 +52,8 @@ interface Props {
   capacidadDelGrupo?: number | null
   /** Copa por equipos: cada tarjeta muestra el equipo de cada jugador. null = no es copa. */
   copa?: CopaDeLaTarjeta | null
-  /** Match play neto: el HCP de juego del match de cada inscrito (`hcpDeJuegoDelMatch`); null = no se muestra. */
-  hcpDeJuego?: ((playerId: string) => number | null) | null
+  /** Match play neto: el HCP con que cada inscrito juega el match (`useHcpDeJuegoDelMatch`); null = no se muestra. */
+  hcpDeJuego?: HcpDeJuegoDelMatch | null
   /** Scramble/foursome: el hándicap de cada pareja (calculado y del comité). null = el formato no tiene uno. */
   handicapDeParejas: {
     parejas: ReadonlyMap<string, HandicapDePareja>

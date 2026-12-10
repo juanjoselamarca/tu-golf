@@ -6,8 +6,10 @@ import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 
 /** Lo que la fila dice del match del jugador (match play neto): su HCP de juego y si da o recibe golpes. */
 export interface HcpDelJugadorEnElMatch {
-  /** HCP de juego del match (`hcpDeJuegoDelInscrito`); null = sin índice o sin cancha: se dice «Sin HCP». */
+  /** HCP con que juega el match (`useHcpDeJuegoDelMatch`, la cadena de la tarjeta); null = aún no se sabe: no se muestra. */
   hcp: number | null
+  /** Sin índice: la tarjeta lo hace jugar con índice 0 y se avisa (su HCP y su ventaja son los de ese 0). */
+  sinIndice: boolean
   /** «Recibe 3 golpes» / «Da 3 golpes» (`textoDeLaVentaja`); null = no aplica o mismo HCP. */
   ventaja: string | null
   recibe: boolean
@@ -33,7 +35,7 @@ export function FilaDelJugadorDelGrupo({ nombre, grupo, aprobado, equipo, match,
   const idDetalle = useId()
   const colores = equipo?.lado ? EQUIPO_DE_COPA[equipo.lado] : null
   const tocable = onTocar != null && aprobado
-  const detalle = equipo != null || match != null || !aprobado
+  const detalle = equipo != null || match?.hcp != null || !aprobado
   const columna: CSSProperties = { flex: '1 1 auto', minWidth: 0, minHeight: '44px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }
   const contenido = (
     <>
@@ -46,19 +48,32 @@ export function FilaDelJugadorDelGrupo({ nombre, grupo, aprobado, equipo, match,
         {nombre}
       </span>
       {detalle && (
-        <span id={idDetalle} data-testid="detalle-jugador" style={{ display: 'flex', flexWrap: 'wrap', columnGap: '6px', rowGap: '2px', marginTop: '2px', fontSize: '13px', lineHeight: 1.35, color: 'var(--text-2)' }}>
-          {equipo && (
-            <span style={{ fontWeight: 600, color: colores ? colores.texto : 'var(--text-2)' }}>{equipo.lado ? equipo.nombre : 'Sin equipo'}</span>
+        // Tres líneas, cada una con un solo dato: equipo (y pendiente), HCP con que juega, y la ventaja del match. El HCP y
+        // la ventaja son lo que el comité busca («quién le da palo a quién»): 15 px en `--text`.
+        <span id={idDetalle} data-testid="detalle-jugador" style={{ display: 'flex', flexDirection: 'column', rowGap: '2px', marginTop: '2px' }}>
+          {(equipo || !aprobado) && (
+            <span style={{ display: 'flex', flexWrap: 'wrap', columnGap: '6px', fontSize: '13px', lineHeight: 1.35, color: 'var(--text-2)' }}>
+              {equipo && (
+                <span style={{ fontWeight: 600, color: colores ? colores.texto : 'var(--text-2)' }}>{equipo.lado ? equipo.nombre : 'Sin equipo'}</span>
+              )}
+              {!aprobado && (
+                // Pendiente de aprobación: está en el grupo pero no juega ni ocupa cupo hasta que se apruebe.
+                <span style={{ fontWeight: 600, color: 'var(--status-warn-fg)' }}>{equipo ? '· ' : ''}Pendiente</span>
+              )}
+            </span>
           )}
-          {match && (
-            <span>{equipo && '· '}{match.hcp != null ? `HCP ${formatearHandicap(match.hcp)}` : 'Sin HCP'}</span>
+          {match?.hcp != null && (
+            <span data-testid="hcp-del-match" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: '8px', fontSize: '15px', lineHeight: 1.35, color: 'var(--text)' }}>
+              <span>HCP {formatearHandicap(match.hcp)}</span>
+              {match.sinIndice && (
+                <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--status-warn-fg)' }}>Sin índice: juega con 0</span>
+              )}
+            </span>
           )}
           {match?.ventaja && (
-            <span style={{ fontWeight: match.recibe ? 700 : 400, color: match.recibe ? 'var(--text)' : 'var(--text-2)' }}>· {match.ventaja}</span>
-          )}
-          {!aprobado && (
-            // Pendiente de aprobación: está en el grupo pero no juega ni ocupa cupo hasta que se apruebe.
-            <span style={{ fontWeight: 600, color: 'var(--status-warn-fg)' }}>{equipo || match ? '· ' : ''}Pendiente</span>
+            <span data-testid="ventaja-del-match" style={{ fontSize: '15px', lineHeight: 1.35, fontWeight: match.recibe ? 700 : 400, color: 'var(--text)' }}>
+              {match.ventaja}
+            </span>
           )}
         </span>
       )}

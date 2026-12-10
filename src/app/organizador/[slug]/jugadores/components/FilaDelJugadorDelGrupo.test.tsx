@@ -8,7 +8,7 @@ describe('FilaDelJugadorDelGrupo', () => {
     render(
       <FilaDelJugadorDelGrupo
         nombre="Rodrigo Ochagavía Larraín" grupo="Match 3" aprobado equipo={{ lado: 'B', nombre: 'Senior' }}
-        match={{ hcp: -2, ventaja: 'Da 12 golpes', recibe: false }} moviendo={false} onTocar={null} onSacar={null}
+        match={{ hcp: -2, sinIndice: false, ventaja: 'Da 12 golpes', recibe: false }} moviendo={false} onTocar={null} onSacar={null}
       />,
     )
     const detalle = screen.getByTestId('detalle-jugador').textContent

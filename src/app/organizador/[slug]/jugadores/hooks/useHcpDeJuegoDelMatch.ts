@@ -1,0 +1,81 @@
+// hooks/useHcpDeJuegoDelMatch.ts
+//
+// El HCP con que cada aprobado juega su match, para la tarjeta del match en Grupos (inbox Juanjo 10-dic e9ac46ab:
+// «quién le da palo a quién»). Nada se calcula acá: `hcpDeJuegoDeLosInscritos` corre la MISMA cadena con que la
+// tarjeta del grupo puntúa el match. Solo los aprobados: la tarjeta se arma solo con ellos.
+
+import { useEffect, useMemo, useState } from 'react'
+import { createClient } from '@/lib/supabase'
+import { captureError } from '@/lib/error-tracking'
+import {
+  hcpDeJuegoDeLosInscritos,
+  seMuestraHcpDeJuego,
+  type HcpDeJuegoDelInscrito,
+  type InscritoParaHcpDeJuego,
+  type TorneoParaHcpDeJuego,
+} from '@/lib/data/tournaments/hcp-de-juego-del-match'
+import type { Player, Tournament } from '../types'
+
+/** El HCP de juego de un inscrito; null = no se sabe (aún no se leyó, falló o no está aprobado). */
+export type HcpDeJuegoDelMatch = (playerId: string) => HcpDeJuegoDelInscrito | null
+
+/** Lo que decide el HCP del torneo (sin `?` en el tipo del panel: `hcp_pct` y `hoyo_inicio` siempre llegan). */
+export function torneoParaHcpDeJuego(t: Tournament): TorneoParaHcpDeJuego {
+  return {
+    tees: t.tees ?? null,
+    hoyo_inicio: t.hoyo_inicio,
+    hcp_pct: t.hcp_pct,
+    modo_juego: t.modo_juego,
+    formato_juego: t.formato_juego ?? null,
+    format: t.format ?? null,
+    hcp_calc_mode: t.hcp_calc_mode ?? null,
+    course_id: t.course_id ?? null,
+    hole_count: t.hole_count ?? null,
+    date_start: t.date_start ?? null,
+  }
+}
+
+/** El aprobado con lo que resuelve su tee y su índice. */
+export function inscritoParaHcpDeJuego(p: Player): InscritoParaHcpDeJuego {
+  return {
+    id: p.id,
+    user_id: p.user_id ?? null,
+    handicap_at_registration: p.handicap_at_registration,
+    profiles: p.profiles ? { indice: p.profiles.indice } : null,
+    tee_id: p.tee_id ?? null,
+    genero: p.genero ?? null,
+    categories: p.categories ? { default_tee_color: p.categories.default_tee_color ?? null, gender: p.categories.gender ?? null } : null,
+  }
+}
+
+/**
+ * `null` = no aplica (no es match play neto WHS). Mientras se lee, tras un cambio (tee, índice, categoría) o si la
+ * lectura falla, cada inscrito da null: se muestra nada antes que un HCP viejo o aproximado.
+ */
+export function useHcpDeJuegoDelMatch(tournament: Tournament, aprobados: readonly Player[]): HcpDeJuegoDelMatch | null {
+  const torneo = torneoParaHcpDeJuego(tournament)
+  const aplica = seMuestraHcpDeJuego(torneo)
+  // La clave serializa TODO lo que mueve el número: un cambio relee; el resultado de una clave vieja no se muestra.
+  const clave = aplica ? JSON.stringify([torneo, aprobados.map(inscritoParaHcpDeJuego)]) : null
+  const [leido, setLeido] = useState<{ clave: string; mapa: Map<string, HcpDeJuegoDelInscrito> | null } | null>(null)
+
+  useEffect(() => {
+    if (clave == null) return
+    let vigente = true
+    const [t, inscritos] = JSON.parse(clave) as [TorneoParaHcpDeJuego, InscritoParaHcpDeJuego[]]
+    hcpDeJuegoDeLosInscritos(createClient(), t, inscritos).then(
+      (mapa) => { if (vigente) setLeido({ clave, mapa }) },
+      (err) => {
+        void captureError(err, { context: 'organizador.hcp-de-juego-del-match', level: 'warning' })
+        if (vigente) setLeido({ clave, mapa: null })
+      },
+    )
+    return () => { vigente = false }
+  }, [clave])
+
+  return useMemo(() => {
+    if (clave == null) return null
+    const mapa = leido?.clave === clave ? leido.mapa : null
+    return (id: string) => mapa?.get(id) ?? null
+  }, [clave, leido])
+}

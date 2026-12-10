@@ -2,9 +2,16 @@
  * Quién da y quién recibe golpes en un match play neto, y cuántos: para que el comité lo vea al armar los matches
  * («Da 3 golpes» / «Recibe 3 golpes», inbox Juanjo 10-dic e9ac46ab). No es una cuenta propia: la diferencia sale de
  * `calcularDiferenciaHandicap` (R&A 6.2a, 100 % de la diferencia), la misma que reparte `calcularMatchPlay`. Los HCP
- * que recibe son los de juego del match (`hcpDeJuegoDelInscrito`), no los índices.
+ * que recibe son los de juego del match (`hcpDeJuegoDeLosInscritos`, la cadena de la tarjeta), no los índices.
  */
 import { calcularDiferenciaHandicap, esHandicapUsable } from '@/golf/formats/match-play'
+import { isMatchPlayFormat, resolveFormatoJuego } from '@/golf/formats'
+import { modoDeJuego } from '@/golf/core/rules'
+
+/** ¿El match reparte golpes? Match play neto (en gross nadie recibe; en stroke play no hay rival). */
+export function matchConGolpes(t: { modo_juego?: string | null; formato_juego?: string | null; format?: string | null }): boolean {
+  return isMatchPlayFormat(resolveFormatoJuego(t)) && modoDeJuego(t.modo_juego) === 'neto'
+}
 
 export interface VentajaDelMatch {
   /** El que recibe los golpes (el de MAYOR HCP de juego); null con HCP iguales: nadie recibe. */

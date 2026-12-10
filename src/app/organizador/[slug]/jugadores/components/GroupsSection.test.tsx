@@ -226,7 +226,7 @@ describe('GroupsSection', () => {
     const detalles = screen.getAllByTestId('detalle-jugador')
     // El de Team Junior (lado A) primero, aunque en el grupo esté segundo.
     expect(detalles.map((d) => d.textContent)).toEqual(['Team Junior', 'Team Senior'])
-    expect((detalles[0].firstChild as HTMLElement).style.color).toBe('var(--copa-a-texto)')
+    expect((detalles[0].firstChild?.firstChild as HTMLElement).style.color).toBe('var(--copa-a-texto)')
     expect(screen.getAllByTestId('barra-equipo').map((b) => b.style.background)).toEqual(['var(--copa-a)', 'var(--copa-b)'])
     const nombre = screen.getByText('Bartolomé Fernández-Valdivieso de la Fuente')
     expect(nombre.style.whiteSpace).not.toBe('nowrap')
@@ -237,19 +237,42 @@ describe('GroupsSection', () => {
     expect(sacarOtro.compareDocumentPosition(sacar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('match play neto: HCP de juego de cada uno y quién da / recibe golpes; con el mismo HCP, sin golpes', () => {
-    const hcp = new Map([['2-a', 12], ['2-b', 9]])
+  it('match play neto: HCP de juego de cada uno y quién da / recibe golpes, cada dato en su línea; con el mismo HCP, sin golpes', () => {
+    const juega = (hcp: number, sinIndice = false) => ({ hcp, sinIndice })
+    const hcp = new Map([['2-a', juega(12)], ['2-b', juega(9)]])
+    const textos = (id: string) => screen.queryAllByTestId(id).map((d) => d.textContent)
     render(<GroupsSection {...props({ groups: [grupo('2', null, ['a', 'b'])], capacidadDelGrupo: 2, hcpDeJuego: (id) => hcp.get(id) ?? null })} />)
-    expect(screen.getAllByTestId('detalle-jugador').map((d) => d.textContent)).toEqual(['HCP 12· Recibe 3 golpes', 'HCP 9· Da 3 golpes'])
+    expect(textos('hcp-del-match')).toEqual(['HCP 12', 'HCP 9'])
+    // La ventaja en su propia línea, sin «· » colgando al saltar de línea (Fable #1084).
+    expect(textos('ventaja-del-match')).toEqual(['Recibe 3 golpes', 'Da 3 golpes'])
+    // Lo que el comité busca se lee: 15 px en el color de texto principal.
+    for (const el of [...screen.getAllByTestId('hcp-del-match'), ...screen.getAllByTestId('ventaja-del-match')]) {
+      expect([el.style.fontSize, el.style.color]).toEqual(['15px', 'var(--text)'])
+    }
     cleanup()
-    render(<GroupsSection {...props({ groups: [grupo('2', null, ['a', 'b'])], capacidadDelGrupo: 2, hcpDeJuego: () => 7 })} />)
-    expect(screen.getAllByTestId('detalle-jugador').map((d) => d.textContent)).toEqual(['HCP 7', 'HCP 7'])
+    render(<GroupsSection {...props({ groups: [grupo('2', null, ['a', 'b'])], capacidadDelGrupo: 2, hcpDeJuego: () => juega(7) })} />)
+    expect(textos('hcp-del-match')).toEqual(['HCP 7', 'HCP 7'])
+    expect(textos('ventaja-del-match')).toEqual([])
     expect(screen.getByText('Mismo HCP: juegan sin golpes.')).toBeTruthy()
     cleanup()
-    // Sin índice: se dice, y no se inventa quién da golpes.
-    render(<GroupsSection {...props({ groups: [grupo('2', null, ['a', 'b'])], capacidadDelGrupo: 2, hcpDeJuego: (id) => (id === '2-a' ? 5 : null) })} />)
-    expect(screen.getAllByTestId('detalle-jugador').map((d) => d.textContent)).toEqual(['HCP 5', 'Sin HCP'])
+    // Sin índice: la tarjeta lo hace jugar con 0; se muestra ese HCP (acá +1), el aviso y la ventaja real.
+    const sinIndice = new Map([['2-a', juega(5)], ['2-b', juega(-1, true)]])
+    render(<GroupsSection {...props({ groups: [grupo('2', null, ['a', 'b'])], capacidadDelGrupo: 2, hcpDeJuego: (id) => sinIndice.get(id) ?? null })} />)
+    expect(textos('hcp-del-match')).toEqual(['HCP 5', 'HCP +1Sin índice: juega con 0'])
+    expect(textos('ventaja-del-match')).toEqual(['Recibe 6 golpes', 'Da 6 golpes'])
+    cleanup()
+    // Aún sin leer (o la lectura falló): no se muestra nada, ni «Sin HCP» ni golpes.
+    render(<GroupsSection {...props({ groups: [grupo('2', null, ['a', 'b'])], capacidadDelGrupo: 2, hcpDeJuego: () => null })} />)
+    expect(screen.queryByTestId('detalle-jugador')).toBeNull()
+    expect(screen.queryByText(/golpes|Sin HCP/)).toBeNull()
+  })
+
+  it('un pendiente en el match no entra en la ventaja: la tarjeta se arma solo con los aprobados', () => {
+    const hcpDeJuego = (id: string) => ({ '1-a': { hcp: 10, sinIndice: false }, '1-b': { hcp: 2, sinIndice: false } })[id] ?? null
+    render(<GroupsSection {...props({ groups: [grupo('1', null)], aprobados: new Set(['1-a']), capacidadDelGrupo: 2, hcpDeJuego })} />)
+    expect(screen.getAllByTestId('hcp-del-match').map((d) => d.textContent)).toEqual(['HCP 10'])
     expect(screen.queryByText(/golpes/)).toBeNull()
+    expect(screen.getAllByText('Pendiente')).toHaveLength(1)
   })
 
   it('fuera de una copa y sin match play neto la fila es solo el nombre', () => {
