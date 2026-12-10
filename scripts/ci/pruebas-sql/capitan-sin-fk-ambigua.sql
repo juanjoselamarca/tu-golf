@@ -31,9 +31,9 @@ INSERT INTO public.tournaments (id, name, slug, organizer_id, date_start, status
 INSERT INTO public.categories (id, tournament_id, name) VALUES
   ('c9400000-0000-4000-8000-000000000001', 'b9400000-0000-4000-8000-000000000001', 'Junior');
 
-INSERT INTO public.players (id, tournament_id, category_id, player_name) VALUES
+INSERT INTO public.players (id, tournament_id, category_id, player_name, pending_user_id) VALUES
   ('d9400000-0000-4000-8000-000000000001', 'b9400000-0000-4000-8000-000000000001',
-   'c9400000-0000-4000-8000-000000000001', 'Capitán');
+   'c9400000-0000-4000-8000-000000000001', 'Capitán', gen_random_uuid());
 
 UPDATE public.categories SET capitan_player_id = 'd9400000-0000-4000-8000-000000000001'
  WHERE id = 'c9400000-0000-4000-8000-000000000001';
