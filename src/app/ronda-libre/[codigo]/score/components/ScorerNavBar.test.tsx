@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { act, render, screen, fireEvent } from '@testing-library/react'
+import { act, cleanup, render, screen, fireEvent } from '@testing-library/react'
 import { ScorerNavBar } from './ScorerNavBar'
 import { SCORER_THEME } from '@/components/ronda/scorer-theme'
 import { TAP_COOLDOWN_MS } from '@/hooks/useTapGuard'
@@ -44,8 +44,10 @@ describe('ScorerNavBar', () => {
   })
 
   it('sin Finalizar en curso, navegan', () => {
-    const { onPrev, onNext } = renderBar(false)
+    const { onNext } = renderBar(false)
     fireEvent.click(screen.getByRole('button', { name: 'Siguiente hoyo' }))
+    cleanup()
+    const { onPrev } = renderBar(false)
     fireEvent.click(screen.getByRole('button', { name: 'Hoyo anterior' }))
     expect(onNext).toHaveBeenCalledTimes(1)
     expect(onPrev).toHaveBeenCalledTimes(1)
@@ -75,7 +77,8 @@ describe('ScorerNavBar', () => {
   })
 })
 
-// The second tap of a double tap on «Siguiente» lands on the next hole: it would fill it with par and skip it.
+// The second tap of a double tap on «Siguiente» lands on the next hole (it would fill it with par and skip it) or on the
+// button that appears under the finger.
 describe('ScorerNavBar — Siguiente double tap', () => {
   afterEach(() => { vi.useRealTimers() })
 
@@ -92,5 +95,36 @@ describe('ScorerNavBar — Siguiente double tap', () => {
     await act(async () => { vi.advanceTimersByTime(1) })
     fireEvent.click(boton)
     expect(onNext).toHaveBeenCalledTimes(2)
+  })
+
+  it('ignores the second tap on the button that appears under the finger: Anterior on hole 2, Finalizar on the last', async () => {
+    vi.useFakeTimers()
+    const onPrev = vi.fn()
+    const onNext = vi.fn()
+    const onFinalize = vi.fn()
+    const bar = (currentHoleIdx: number, isLastHole: boolean) => (
+      <ScorerNavBar
+        currentHoleIdx={currentHoleIdx} isLastHole={isLastHole} canFinalize={isLastHole} finalizando={false} descartando={false}
+        onPrev={onPrev} onNext={onNext} onFinalize={onFinalize} theme={SCORER_THEME}
+      />
+    )
+    const { rerender } = render(bar(0, false))
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente hoyo' }))
+    await act(async () => {})
+    rerender(bar(1, false))
+    fireEvent.click(screen.getByRole('button', { name: 'Hoyo anterior' }))
+    expect(onPrev).not.toHaveBeenCalled()
+
+    rerender(bar(16, false))
+    await act(async () => { vi.advanceTimersByTime(TAP_COOLDOWN_MS) })
+    fireEvent.click(screen.getByRole('button', { name: 'Siguiente hoyo' }))
+    await act(async () => {})
+    rerender(bar(17, true))
+    fireEvent.click(screen.getByRole('button', { name: 'Finalizar ronda' }))
+    expect(onFinalize).not.toHaveBeenCalled()
+    await act(async () => { vi.advanceTimersByTime(TAP_COOLDOWN_MS) })
+    fireEvent.click(screen.getByRole('button', { name: 'Finalizar ronda' }))
+    expect(onNext).toHaveBeenCalledTimes(2)
+    expect(onFinalize).toHaveBeenCalledTimes(1)
   })
 })

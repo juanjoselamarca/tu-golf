@@ -30,7 +30,8 @@ export function ScorerNavBar({
   currentHoleIdx, isLastHole, canFinalize, finalizando, descartando,
   onPrev, onNext, onFinalize, matchDecidido = false, siguienteSeJuega = true, theme,
 }: ScorerNavBarProps) {
-  // The second tap of a double tap lands on the next hole: it would fill it with par and skip it.
+  // One guard for the three buttons: the second tap of a double tap lands on the next hole (it would fill it with par
+  // and skip it) or on the button that appears under the finger (Anterior on hole 2, Finalizar on the last).
   const tapGuard = useTapGuard()
   const finalizarInactivo = finalizando || descartando
   const cierreMatch = matchDecidido && canFinalize
@@ -48,7 +49,7 @@ export function ScorerNavBar({
       {currentHoleIdx > 0 && (
         <button
           onTouchStart={() => {}}
-          onClick={onPrev}
+          onClick={() => { void tapGuard(onPrev) }}
           disabled={finalizando}
           aria-label="Hoyo anterior"
           style={{
@@ -80,7 +81,8 @@ export function ScorerNavBar({
       {canFinalize && (
         <button
           onTouchStart={() => {}}
-          onClick={onFinalize}
+          // Not awaited: a slow close must not leave Anterior dead.
+          onClick={() => { void tapGuard(() => { onFinalize() }) }}
           disabled={finalizarInactivo}
           aria-busy={finalizando}
           aria-label={finalizando ? 'Finalizando ronda' : cierreMatch ? 'Finalizar match' : 'Finalizar ronda'}
