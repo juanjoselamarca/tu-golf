@@ -5,11 +5,11 @@
 // el nombre. Reemplaza la tabla de jugadores y la sección de tees: era el mismo inscrito en dos listas.
 
 import { aclaracionDelHcpDelJugador } from '@/golf/torneo/hcp-visible-del-torneo'
-import { useId, useState } from 'react'
+import { Fragment, useId, useState } from 'react'
 import { Avatar } from '@/components/ui/Avatar'
 import { ChevronDown, Loader2 } from '@/components/icons'
 import { playerGenderOf, resolvePlayerTee, type CourseTeeRow } from '@/golf/courses/resolve-player-tee'
-import { etiquetaDelTee } from '@/golf/courses/gender-variant'
+import { nombreVisibleDelTee, teesParaElegir, textoDelTeePorDefecto } from '@/golf/courses/opciones-de-tee'
 import { swatchDeTee } from '@/golf/courses/tee-colors'
 import { esModoHcpWhs, sinIndiceEnNingunaParte } from '@/golf/core/compute-player-course-hcp'
 import { hcpVisibleDelInscrito, indiceDesdeHcpVisibleDelInscrito, type CatalogoDeHoyos, type TorneoParaHcpVisible } from '@/golf/core/hcp-visible-del-inscrito'
@@ -60,18 +60,20 @@ export interface ContextoDeFila {
 }
 
 const nombreDe = (p: Player) => playerName(p)
-const conMayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 
 const insignia = { marginLeft: 8, fontSize: 13, fontWeight: 700, padding: '2px 6px', borderRadius: 4, letterSpacing: '0.04em' } as const
 
 function ChipDelTee({ p, c, nombre }: { p: Player; c: ContextoDeFila; nombre: string }) {
-  const { tee } = resolvePlayerTee({
+  const entrada = {
     playerTeeId: p.tee_id ?? null,
     categoryDefaultTeeColor: p.categories?.default_tee_color ?? null,
     tournamentTeesGlobal: c.torneoHcp.tees,
     courseTees: c.courseTees,
     playerGender: playerGenderOf(p),
-  })
+  }
+  const { tee } = resolvePlayerTee(entrada)
+  // Lo que se le aplicaría sin tee propio: la primera opción lo dice («El del torneo (Blanco)») en vez de «hereda».
+  const porDefecto = textoDelTeePorDefecto(resolvePlayerTee({ ...entrada, playerTeeId: null }), c.courseTees)
   const muestra = swatchDeTee(tee?.nombre)
   const guardando = c.teesGuardando.has(p.id)
   const editable = c.teeEditable && inscritoAprobado(p.status)
@@ -87,7 +89,7 @@ function ChipDelTee({ p, c, nombre }: { p: Player; c: ContextoDeFila; nombre: st
     }}>
       <span aria-hidden style={{ width: 12, height: 12, borderRadius: '50%', flexShrink: 0, boxSizing: 'border-box', ...punto }} />
       {/* «Rojo · Damas» en una línea: partido en dos, el chip doblaba el alto de la fila. */}
-      <span style={{ whiteSpace: 'nowrap' }}>{tee ? conMayuscula(etiquetaDelTee(tee, c.courseTees)) : 'Elegir tee'}</span>
+      <span style={{ whiteSpace: 'nowrap' }}>{tee ? nombreVisibleDelTee(tee, c.courseTees) : 'Elegir tee'}</span>
       {editable && (guardando ? <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} /> : <ChevronDown size={14} />)}
       {editable && (
         <select
@@ -98,12 +100,11 @@ function ChipDelTee({ p, c, nombre }: { p: Player; c: ContextoDeFila; nombre: st
           // inset -1: cubre también el borde del chip; con 0 el área tocable medía 42 px de alto.
           style={{ position: 'absolute', inset: -1, opacity: 0, cursor: 'pointer', appearance: 'none', fontSize: 16 }}
         >
-          <option value="">Sin asignar (hereda)</option>
-          {c.courseTees.map((t) => (
-            <option key={t.id} value={t.id}>
-              {etiquetaDelTee(t, c.courseTees)}{t.yardaje_total ? `   ${t.yardaje_total} yd · slope ${t.slope ?? '—'}` : ''}
-            </option>
-          ))}
+          <option value="">{porDefecto}</option>
+          {teesParaElegir(c.courseTees).map((g, i) => {
+            const opciones = g.opciones.map(({ tee: t, etiqueta }) => <option key={t.id} value={t.id}>{etiqueta}</option>)
+            return g.titulo ? <optgroup key={g.titulo} label={g.titulo}>{opciones}</optgroup> : <Fragment key={`sin-titulo-${i}`}>{opciones}</Fragment>
+          })}
         </select>
       )}
     </label>
