@@ -85,7 +85,10 @@ describe('PlayerScoreCard · cómo se escribe el neto', () => {
   it('stroke play neto muestra también el gross de la vuelta, rotulado', () => {
     renderTarjeta(5)
     expect(screen.getByText('Neto E')).toBeTruthy()
-    expect(screen.getByTestId('gross-de-la-vuelta').textContent).toBe('Gross +1')
+    const gross = screen.getByTestId('gross-de-la-vuelta')
+    expect(gross.textContent).toBe('Gross +1')
+    // Es un extra: en pantalla baja se esconde (el cuarto jugador no puede quedar bajo la barra).
+    expect(gross.style.display).toBe('var(--scorer-linea-extra, block)')
   })
 
   // En stableford la tarjeta cuenta PUNTOS, no golpes contra el par: un "E" ahí

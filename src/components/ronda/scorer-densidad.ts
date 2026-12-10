@@ -20,6 +20,11 @@ export const DENSIDAD_SCORER = {
   altoBoton: 'var(--scorer-alto-boton, 52px)',
   /** Entre tarjetas. */
   separacion: 'var(--scorer-separacion, 12px)',
+  /**
+   * Una línea de detalle que es un extra (el gross de la vuelta en stroke play neto, bajo «HCP · Neto»): se ve en
+   * pantalla alta y se esconde en la baja, donde los 17 px por jugador dejarían al cuarto bajo la barra.
+   */
+  lineaExtra: 'var(--scorer-linea-extra, block)',
 } as const
 
 /**

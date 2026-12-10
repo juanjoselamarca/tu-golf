@@ -821,6 +821,7 @@ body:has(.scorer-pantalla) .toast-container {
   --scorer-barra-py: 8px;
   --scorer-alto-boton: 52px;
   --scorer-separacion: 12px;
+  --scorer-linea-extra: block;
 }
 @media (max-height: 720px) {
   .scorer-pantalla {
@@ -831,6 +832,7 @@ body:has(.scorer-pantalla) .toast-container {
     --scorer-barra-py: 6px;
     --scorer-alto-boton: 48px;
     --scorer-separacion: 8px;
+    --scorer-linea-extra: none;
   }
 }
 

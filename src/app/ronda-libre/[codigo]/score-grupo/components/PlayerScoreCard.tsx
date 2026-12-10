@@ -150,11 +150,12 @@ export function PlayerScoreCard({
   // como multiplicador).
   if (cuantasX > 0) partes.push(<span key="x" style={{ fontWeight: 600 }}>{cuantasX} fuera</span>)
   if (noSeJuegaElHoyo && hoyoDado?.estado !== 'gano') partes.push(<span key="nsj" style={{ fontWeight: 600 }}>No se juega</span>)
-  // Stroke play neto: el gross de la vuelta también, en su propia línea (en la de «HCP · Neto» no cabe a 360 px, Fable
-  // 10-dic). La línea manda el neto (en negrita, es lo que puntúa); el gross va atenuado. Stableford no lo lleva: sus
-  // puntos ya resumen la vuelta.
-  const grossDelNeto = muestraNeto && !isStableford && played > 0 && gross > 0
-    ? <span key="gross" data-testid="gross-de-la-vuelta" style={{ flexBasis: '100%' }}>Gross {formatVsPar(vsPar)}</span>
+  // Stroke play neto: el gross de la vuelta también (Fable 10-dic), en su propia línea: en la de «HCP · Neto» no cabe a
+  // 360 px de ancho. Manda el neto (negrita, es lo que puntúa); el gross va atenuado y es un extra: en pantalla baja
+  // (`lineaExtra`) se esconde para que el cuarto jugador no quede bajo la barra. Ni match play (se juega por hoyos) ni
+  // stableford (sus puntos ya resumen la vuelta).
+  const grossDelNeto = muestraNeto && formatoJuego === 'stroke_play' && played > 0 && gross > 0
+    ? <span key="gross" data-testid="gross-de-la-vuelta" style={{ flexBasis: '100%', display: DENSIDAD_SCORER.lineaExtra }}>Gross {formatVsPar(vsPar)}</span>
     : null
   const detalle = <>{unirDetalle(partes)}{grossDelNeto}</>
 

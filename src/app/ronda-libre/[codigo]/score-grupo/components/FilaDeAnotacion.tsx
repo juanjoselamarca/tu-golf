@@ -71,10 +71,12 @@ export function FilaDeAnotacion({
         <div style={{ flex: 1, minWidth: 0, opacity: dio ? 0.55 : 1 }}>
           {/* Nombre y puntos de golpe, hermanos en una fila (como `FilaDeJugadorDelMatch`): el nombre, hasta dos líneas
               (lo que distingue a dos hermanos va al final y «…» en la 1ª lo escondería), es lo único que se recorta; los
-              puntos nunca entran al bloque recortado (Fable 10-dic P1: «Subercaseaux-Errázuriz» se los comía). */}
+              puntos nunca entran al bloque recortado (Fable 10-dic P1: «Subercaseaux-Errázuriz» se los comía). El nombre
+              llena la columna: un nombre en dos líneas no se encoge a su línea más larga, así que los puntos van siempre
+              al borde de la columna, alineados en las cuatro filas (si no, unos irían junto al nombre y otros al borde). */}
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
             <span data-testid="nombre-de-la-fila" style={{
-              flex: '0 1 auto', minWidth: 0, fontSize: '16px', fontWeight: 600, color: theme.text, lineHeight: 1.25, overflow: 'hidden',
+              flex: '1 1 auto', minWidth: 0, fontSize: '16px', fontWeight: 600, color: theme.text, lineHeight: 1.25, overflow: 'hidden',
               display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 2, overflowWrap: 'anywhere',
             }}>
               {nombre}
