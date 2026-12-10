@@ -12,6 +12,7 @@
 // permite el listado.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { hoyEnChile, horaDeSalidaEnChile } from '@/lib/fecha-chile'
 
 /**
  * SELECT único de grupos. Incluye el id de la membresía
@@ -82,6 +83,43 @@ export async function createGroup(
 export async function deleteGroup(supabase: SupabaseClient, groupId: string): Promise<void> {
   const { error } = await supabase.from('tournament_groups').delete().eq('id', groupId)
   if (error) throw new Error(error.message)
+}
+
+/**
+ * El día (AAAA-MM-DD, en Chile) en que se escribe la hora `hhmm` de una salida. Dos grupos «a las 8:20» son una salida
+ * solo si es el mismo instante (`mismaSalida`), y la fecha del torneo pudo cambiar (o venir vacía) después de generarlas:
+ * 1. Si otro grupo ya sale a `hhmm` (en Chile), el día de ese grupo (el más tardío si hay varios): la hora nueva se une
+ *    a ESA salida aunque haya salidas en días mezclados (un «Generar horarios» cortado a medias, una pestaña vieja).
+ * 2. Si no, el de la salida MÁS TARDÍA que ya existe. 3. Sin ninguna salida con fecha: `dateStart`, o hoy.
+ * `salvoId`: el grupo cuya hora se está cambiando no cuenta. `tournament_groups` no distingue rondas (una sola ronda por
+ * torneo): «la más tardía» no mezcla días de juego. FUENTE ÚNICA de useGroups (hora a mano, «+ Agregar») y del armado
+ * rápido (pareja, «Armar matches»).
+ */
+export function diaDeLasSalidas(
+  grupos: ReadonlyArray<{ id: string; tee_time: string | null | undefined }>,
+  dateStart: string | null | undefined,
+  salvoId?: string,
+  hhmm?: string,
+): string {
+  const buscada = hhmm != null ? minutosDelDia(hhmm) : null
+  let ultima: number | null = null
+  let ultimaALaHora: number | null = null
+  for (const g of grupos) {
+    if (g.id === salvoId || !g.tee_time?.includes('T')) continue
+    const t = Date.parse(g.tee_time)
+    if (!Number.isFinite(t)) continue
+    if (ultima == null || t > ultima) ultima = t
+    const hora = horaDeSalidaEnChile(g.tee_time)
+    if (buscada != null && hora != null && minutosDelDia(hora) === buscada && (ultimaALaHora == null || t > ultimaALaHora)) ultimaALaHora = t
+  }
+  const dia = ultimaALaHora ?? ultima
+  return dia != null ? hoyEnChile(new Date(dia)) : dateStart || hoyEnChile()
+}
+
+/** «8:05» / «08:05» → minutos desde medianoche; NaN si no es una hora. */
+function minutosDelDia(hhmm: string): number {
+  const m = /^(\d{1,2}):(\d{2})/.exec(hhmm.trim())
+  return m ? Number(m[1]) * 60 + Number(m[2]) : Number.NaN
 }
 
 /**
@@ -275,12 +313,29 @@ export async function limpiarHandicapDelComite(supabase: SupabaseClient, groupId
 export async function escribirHorasDeSalida(
   supabase: SupabaseClient,
   groupIds: readonly string[],
-  fecha: string,
+  fecha: string | readonly string[],
   horas: readonly string[],
 ): Promise<void> {
   for (let i = 0; i < groupIds.length; i++) {
-    await setGroupTeeTime(supabase, groupIds[i], teeTimeDesdeHoraLocal(fecha, horas[i]))
+    try {
+      await setGroupTeeTime(supabase, groupIds[i], teeTimeDesdeHoraLocal(typeof fecha === 'string' ? fecha : fecha[i], horas[i]))
+    } catch (e) {
+      throw new ErrorAlEscribirHoras(i, e)
+    }
   }
+}
+
+/** Se cortó `escribirHorasDeSalida`: `escritas` grupos ya tienen la hora nueva y el resto conserva la vieja. */
+export class ErrorAlEscribirHoras extends Error {
+  constructor(readonly escritas: number, readonly causa: unknown) {
+    super(causa instanceof Error ? causa.message : String(causa))
+    this.name = 'ErrorAlEscribirHoras'
+  }
+}
+
+/** ¿Quedaron unas horas nuevas y otras viejas? Entonces el aviso pide volver a generarlas (no «no se generaron»). */
+export function quedaronHorasAMedias(e: unknown): boolean {
+  return e instanceof ErrorAlEscribirHoras && e.escritas > 0
 }
 
 /**

@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
-import { hoyEnChile } from '@/lib/fecha-chile'
+import { hoyEnChile, horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import { useToast } from '@/hooks/useToast'
 import {
   listGroups,
@@ -10,12 +10,14 @@ import {
   setGroupName,
   assignPlayerToGroup,
   teeTimeDesdeHoraLocal,
+  diaDeLasSalidas,
+  quedaronHorasAMedias,
   esErrorGruposFijos,
   escribirHorasDeSalida,
   type GroupRow,
 } from '@/lib/data/tournaments/groups'
 import { isMatchPlayFormat, isTeamFormat, resolveFormatoJuego } from '@/golf/formats'
-import { gruposPorSalidaPorDefecto, horaDeInicio, horasDeSalida, intervaloDeSalida, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo, unidadDelGrupo } from '@/golf/torneo/salidas'
+import { gruposPorSalidaPorDefecto, horaDeInicio, horaDelGrupoNuevo, horasDeSalida, intervaloDeSalida, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo, unidadDelGrupo } from '@/golf/torneo/salidas'
 import { gruposFijos as calcularGruposFijos, torneoSinEmpezar } from '@/golf/tournament-status'
 import { captureError } from '@/lib/error-tracking'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
@@ -123,34 +125,37 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     }
   }
 
-  /**
-   * El día de una hora escrita a mano: el mismo de las salidas que ya tienen hora. Dos grupos «a las 8:20» son una
-   * salida solo si es el mismo instante (`mismaSalida`), y la fecha del torneo pudo cambiar después de generarlas.
-   */
-  const diaDeLasSalidas = (salvo?: string): string => {
-    const otra = groups.find((g) => g.id !== salvo && g.tee_time?.includes('T'))?.tee_time
-    return otra ? hoyEnChile(new Date(otra)) : tournament.date_start || hoyEnChile()
-  }
+  /** El día de la hora `hhmm`: el de la salida que ya sale a esa hora, o el de las existentes (`diaDeLasSalidas`). */
+  const diaDeLaHoraNueva = (hhmm: string, salvo?: string): string => diaDeLasSalidas(groups, tournament.date_start, salvo, hhmm)
+  /** Candado de «+ Agregar»: un doble toque leería el mismo `groups` y crearía dos «Match 2» a la misma hora. */
+  const creandoGrupo = useRef(false)
 
   const handleCreateGroup = async () => {
     // Con los grupos fijos nadie puede poblar un grupo nuevo (#810).
     if (gruposFijos) { avisarGruposFijos(); return }
     // Sin la lista leída el nombre y el orden saldrían de una lista vacía o vieja (otro «Match 1» con orden 0).
     if (!gruposCargados) { showError('Aún no se leen los grupos', 'Revisa tu conexión y reintenta.'); void fetchGroups(); return }
-    // Un toque: nombre y orden los pone la app; la hora la ponen «Generar horarios» o el campo de la card.
-    const nombre = nombreDelSiguienteGrupo(groups.map((g) => g.name), unidad.uno)
+    // Un toque: nombre, orden y hora los pone la app. La hora completa la última salida (`horaDelGrupoNuevo`): el
+    // «Match 2» sale con el «Match 1», como con «Armar matches»; sin hora su jugador no podía anotar los dos (inbox 09-dic).
+    // «Generar horarios» o el campo de la card la cambian.
+    if (creandoGrupo.current) return
+    creandoGrupo.current = true
     setCreatingGroup(true)
     try {
+      // Dentro del try: si algo de esto lanza, el `finally` suelta el candado y «+ Agregar» sigue vivo.
+      const nombre = nombreDelSiguienteGrupo(groups.map((g) => g.name), unidad.uno)
+      const hora = horaDelGrupoNuevo(groups.map((g) => horaDeSalidaEnChile(g.tee_time)), teeStartTime, teeInterval, gruposPorSalida)
       await createGroup(createClient(), {
         tournamentId: tournament.id,
         name: nombre,
-        teeTime: null,
+        teeTime: teeTimeDesdeHoraLocal(diaDeLaHoraNueva(hora), hora),
         sortOrder: ordenDelSiguienteGrupo(groups.map((g) => g.sort_order)),
       })
       await fetchGroups()
     } catch (e) {
       showError(`Error al crear ${unidad.uno}`, e instanceof Error ? e.message : `No se pudo crear el ${unidad.uno}.`)
     } finally {
+      creandoGrupo.current = false
       setCreatingGroup(false)
     }
   }
@@ -191,7 +196,7 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     if (gruposFijos) { avisarGruposFijos(); return false }
     let guardada = true
     try {
-      await setGroupTeeTime(createClient(), groupId, teeTimeDesdeHoraLocal(diaDeLasSalidas(groupId), hhmm))
+      await setGroupTeeTime(createClient(), groupId, teeTimeDesdeHoraLocal(diaDeLaHoraNueva(hhmm, groupId), hhmm))
     } catch (e) {
       guardada = false
       captureError(e, { context: 'organizador.jugadores.hora-de-grupo', meta: { groupId } })
@@ -209,11 +214,17 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     const supabase = createClient()
     const dateBase = tournament.date_start || hoyEnChile()
     try {
-      const horas = horasDeSalida(groups.length, teeStartTime, teeInterval, gruposPorSalida)
-      await escribirHorasDeSalida(supabase, groups.map((g) => g.id), dateBase, horas)
-      showSuccess('Horarios generados', `${groups.length} ${groups.length !== 1 ? unidad.varios : unidad.uno} con horarios desde las ${horaDeInicio(teeStartTime)} cada ${intervaloDeSalida(teeInterval)} min.`)
+      // Se relee la base, como `ponerHorasYAnotadores`: un grupo creado en otro teléfono también recibe su hora (si no,
+      // quedaría en el día viejo y no sería de ninguna salida).
+      const enLaBase = await listGroups(supabase, tournament.id)
+      // Otro teléfono pudo borrarlos todos: sin grupos no hay «0 matches con horarios».
+      if (enLaBase.length === 0) { showWarning(`Sin ${unidad.varios}`, `Crea ${unidad.varios} antes de generar horarios.`); return }
+      const horas = horasDeSalida(enLaBase.length, teeStartTime, teeInterval, gruposPorSalida)
+      await escribirHorasDeSalida(supabase, enLaBase.map((g) => g.id), dateBase, horas)
+      showSuccess('Horarios generados', `${enLaBase.length} ${enLaBase.length !== 1 ? unidad.varios : unidad.uno} con horarios desde las ${horaDeInicio(teeStartTime)} cada ${intervaloDeSalida(teeInterval)} min.`)
     } catch (e) {
-      showError('Error', e instanceof Error ? e.message : 'No se pudieron generar los horarios.')
+      if (quedaronHorasAMedias(e)) showError('Quedaron horarios a medias', 'Vuelve a generarlos.')
+      else showError('Error', e instanceof Error ? e.message : 'No se pudieron generar los horarios.')
     } finally {
       // Siempre se relee: si se cortó a medio camino, la pantalla muestra las horas que sí quedaron en la base.
       await fetchGroups()

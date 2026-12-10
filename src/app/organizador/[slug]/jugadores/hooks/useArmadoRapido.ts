@@ -5,7 +5,7 @@ import { useToast } from '@/hooks/useToast'
 import { captureError } from '@/lib/error-tracking'
 import {
   addPlayersToGroups, createGroups, deleteGroup, escribirHorasDeSalida, limpiarHandicapDelComite, listGroups, reemplazarJugadoresEnGrupos,
-  setGroupsAnotador,
+  setGroupsAnotador, teeTimeDesdeHoraLocal, diaDeLasSalidas, quedaronHorasAMedias, ErrorAlEscribirHoras,
 } from '@/lib/data/tournaments/groups'
 import { ladoDeLaCategoria, type LadoDeLaCopa } from '@/lib/data/tournaments/copa'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
@@ -13,7 +13,7 @@ import { cuentasDeLosAprobados } from '@/lib/data/tournaments/anotador-antes-de-
 import { nombreDeLaPareja } from '@/lib/ronda/nombres-de-la-pareja'
 import { inscritoAprobado } from '@/golf/tournament-status'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
-import { horaDeInicio, horasDeSalida, horasParaLosSinHora, mismaSalida, ordenDelSiguienteGrupo } from '@/golf/torneo/salidas'
+import { horaDeInicio, horaDelGrupoNuevo, horasDeSalida, horasParaLosSinHora, mismaSalida, ordenDelSiguienteGrupo } from '@/golf/torneo/salidas'
 import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
 import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
@@ -144,7 +144,9 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
       const nuevas = horasParaLosSinHora(
         ahora.map((g) => (g.tee_time ? horaVisible(g.tee_time) : null)), horario.inicio, horario.intervalo, horario.porSalida)
       const conHoraNueva = ahora.flatMap((g, i) => (nuevas[i] ? [{ id: g.id, hora: nuevas[i] as string }] : []))
-      await escribirHorasDeSalida(supabase(), conHoraNueva.map((g) => g.id), tournament.date_start || hoyEnChile(), conHoraNueva.map((g) => g.hora))
+      // Cada hora en el día de la salida que ya sale a esa hora (`diaDeLasSalidas`): con otro día serían otra salida.
+      const dias = conHoraNueva.map((g) => diaDeLasSalidas(ahora, tournament.date_start, g.id, g.hora))
+      await escribirHorasDeSalida(supabase(), conHoraNueva.map((g) => g.id), dias, conHoraNueva.map((g) => g.hora))
       const sinAnotador = await ponerHorasYAnotadores(tocados)
       showSuccess('Matches armados', `${plan.matches.length} ${plan.matches.length === 1 ? 'match' : 'matches'} con su hora de salida.`)
       if (plan.sinRival.length > 0) {
@@ -153,7 +155,10 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
       avisarSinAnotador(sinAnotador)
     } catch (e) {
       captureError(e, { context: 'organizador.jugadores.armar-matches', meta: { tournamentId: tournament.id } })
-      showError('No se armaron los matches', 'Revisa tu conexión y reintenta. La lista muestra lo que quedó guardado.')
+      // Las horas se escriben después de crear los matches: si se cortó ahí, los matches ya existen (reintentar «Armar»
+      // diría «Nada que armar»). Lo que falta es la hora, y la pone «Poner horarios y anotadores».
+      if (e instanceof ErrorAlEscribirHoras) showError('Matches armados sin hora', 'Toca «Poner horarios y anotadores».')
+      else showError('No se armaron los matches', 'Revisa tu conexión y reintenta. La lista muestra lo que quedó guardado.')
     } finally {
       await fetchGroups()
       setOcupado(null)
@@ -172,7 +177,11 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
         return false
       }
       const nombre = nombreDeLaPareja([nombreDelInscrito(porId.get(a)), nombreDelInscrito(porId.get(b))], grupos.map((g) => g.name))
-      const [id] = await createGroups(supabase(), [{ tournamentId: tournament.id, name: nombre, teeTime: null, sortOrder: ordenDelSiguienteGrupo(grupos.map((g) => g.sort_order)) }])
+      // Sale con la última pareja si cabe (`horaDelGrupoNuevo`): sin hora no sería de ninguna salida y su anotador no
+      // podría anotar a la otra pareja de su salida (inbox Juanjo 09-dic, mismo caso que el match a mano).
+      const hora = horaDelGrupoNuevo(grupos.map((g) => (g.tee_time ? horaVisible(g.tee_time) : null)), horario.inicio, horario.intervalo, horario.porSalida)
+      const teeTime = teeTimeDesdeHoraLocal(diaDeLasSalidas(grupos, tournament.date_start, undefined, hora), hora)
+      const [id] = await createGroups(supabase(), [{ tournamentId: tournament.id, name: nombre, teeTime, sortOrder: ordenDelSiguienteGrupo(grupos.map((g) => g.sort_order)) }])
       try {
         await addPlayersToGroups(supabase(), [{ groupId: id, playerId: a }, { groupId: id, playerId: b }])
       } catch (e) {
@@ -200,7 +209,8 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
       avisarSinAnotador(sin)
     } catch (e) {
       captureError(e, { context: 'organizador.jugadores.completar-salidas', meta: { tournamentId: tournament.id } })
-      showError('No se completaron las salidas', 'Revisa tu conexión y reintenta. La lista muestra lo que quedó guardado.')
+      if (quedaronHorasAMedias(e)) showError('Quedaron horarios a medias', 'Vuelve a generarlos.')
+      else showError('No se completaron las salidas', 'Revisa tu conexión y reintenta. La lista muestra lo que quedó guardado.')
     } finally {
       await fetchGroups()
       setOcupado(null)

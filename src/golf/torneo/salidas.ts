@@ -131,6 +131,19 @@ export function horasParaLosSinHora(
   })
 }
 
+/**
+ * La hora «HH:MM» del grupo que se agrega a mano (`horasParaLosSinHora` con un grupo más): completa la última salida
+ * hasta `gruposPorSalida` y si está llena va `intervaloMin` después; sin ninguna hora, `inicio`. Los grupos sin hora no
+ * cuentan. Así el «Match 2» agregado a mano sale con el «Match 1», igual que con «Armar matches»: sin hora no había
+ * salida y su jugador no podía anotar los dos matches (inbox Juanjo 09-dic).
+ */
+export function horaDelGrupoNuevo(
+  horas: ReadonlyArray<string | null>, inicio: string, intervaloMin: number, gruposPorSalida: number,
+): string {
+  const conHora = horas.filter((h): h is string => h != null)
+  return horasParaLosSinHora([...conHora, null], inicio, intervaloMin, gruposPorSalida)[conHora.length] as string
+}
+
 /** Hora de salida de un grupo (`tournament_groups.tee_time`); null = sin hora asignada. */
 type HoraDeSalida = string | null | undefined
 
@@ -265,6 +278,15 @@ export function puedeAnotarElGrupo<G extends { tee_time?: HoraDeSalida; players:
 /** Un jugador de otra salida encontrado con el buscador: el inicio no lo dejaría anotar esta salida. */
 export const COPY_JUEGA_EN_OTRA_SALIDA = 'Juega en otra salida'
 
+/**
+ * Un jugador de otro grupo cuando este grupo o el suyo no tienen hora: sin hora no se sabe si salen juntos
+ * (`mismaSalida`), y «Juega en otra salida» mentía si eran dos matches de la misma salida (inbox Juanjo 09-dic).
+ */
+export const COPY_FALTA_LA_HORA_DE_SALIDA = 'Falta la hora de salida: ponla para que anote su salida'
+
+/** Lo mismo con el torneo iniciado: la hora ya no se edita, así que no se pide ponerla (revisión #1075). */
+export const COPY_SIN_HORA_DE_SALIDA = 'Sin hora de salida'
+
 /** El nombre para comparar: sin tildes, mayúsculas ni espacios de más («José  PÉREZ» = «jose perez»). */
 export function nombreComparable(nombre: string | null | undefined): string {
   return clave((nombre ?? '').trim().replace(/\s+/g, ' '))
@@ -297,7 +319,9 @@ export function homonimoDeOtraSalida<G extends { id: string; tee_time?: HoraDeSa
 
 /**
  * Por qué la cuenta `perfil` (encontrada con el buscador «Otro usuario de Golfers+…») no puede anotar `grupo`; null =
- * puede. FUENTE ÚNICA del buscador antes de iniciar y en cancha: un jugador de otra salida (`puedeAnotarElGrupo`), o
+ * puede. FUENTE ÚNICA del buscador antes de iniciar y en cancha: un jugador de otra salida (`puedeAnotarElGrupo`; si
+ * este grupo o el suyo no tienen hora, se pide la hora: `COPY_FALTA_LA_HORA_DE_SALIDA`; con `horaEditable` false, ya
+ * iniciado, solo `COPY_SIN_HORA_DE_SALIDA`), o
  * una cuenta con el mismo nombre que un inscrito sin cuenta de otra salida (`homonimoDeOtraSalida`: se pregunta «¿Es X?»,
  * pero se puede elegir igual: padre e hijo con el mismo nombre). Bloquea o solo avisa: `motivoImpideAnotar`.
  */
@@ -309,8 +333,14 @@ export function motivoParaNoAnotarElGrupo<G extends { id: string; tee_time?: Hor
   organizerId: string | null | undefined,
   sinCuenta: ReadonlyArray<JugadorSinCuenta<G>>,
   nombreDelGrupo: (g: G) => string,
+  horaEditable = true,
 ): string | null {
-  if (!puedeAnotarElGrupo(grupo, grupos, cuentaDe, perfil.id, organizerId)) return COPY_JUEGA_EN_OTRA_SALIDA
+  if (!puedeAnotarElGrupo(grupo, grupos, cuentaDe, perfil.id, organizerId)) {
+    const susGrupos = grupos.filter((o) => o.players.some((x) => cuentaDe.get(x.player_id) === perfil.id))
+    const sinHora = grupo.tee_time == null || susGrupos.some((o) => o.tee_time == null)
+    if (!sinHora) return COPY_JUEGA_EN_OTRA_SALIDA
+    return horaEditable ? COPY_FALTA_LA_HORA_DE_SALIDA : COPY_SIN_HORA_DE_SALIDA
+  }
   if (perfil.id === organizerId || !cuentaQueNoJuega(cuentaDe, perfil.id)) return null
   const homonimo = homonimoDeOtraSalida(grupo, sinCuenta, perfil.name)
   if (!homonimo) return null
@@ -318,11 +348,11 @@ export function motivoParaNoAnotarElGrupo<G extends { id: string; tee_time?: Hor
 }
 
 /**
- * Si el motivo de `motivoParaNoAnotarElGrupo` impide elegir la cuenta (juega en otra salida) o solo avisa (homónimo de
+ * Si el motivo de `motivoParaNoAnotarElGrupo` impide elegir la cuenta (juega en otra salida, o falta la hora) o solo avisa (homónimo de
  * un inscrito sin cuenta: puede ser otra persona, y se elige igual).
  */
 export function motivoImpideAnotar(motivo: string | null): boolean {
-  return motivo === COPY_JUEGA_EN_OTRA_SALIDA
+  return motivo === COPY_JUEGA_EN_OTRA_SALIDA || motivo === COPY_FALTA_LA_HORA_DE_SALIDA || motivo === COPY_SIN_HORA_DE_SALIDA
 }
 
 /**

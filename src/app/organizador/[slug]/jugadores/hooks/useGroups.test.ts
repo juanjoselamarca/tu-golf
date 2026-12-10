@@ -18,7 +18,9 @@ const deleteGroup = vi.fn(async () => {})
 const createGroup = vi.fn(async () => {})
 const setGroupTeeTime = vi.fn(async () => {})
 const setGroupName = vi.fn(async () => {})
-vi.mock('@/lib/data/tournaments/groups', () => ({
+vi.mock('@/lib/data/tournaments/groups', async () => ({
+  diaDeLasSalidas: (await vi.importActual<typeof import('@/lib/data/tournaments/groups')>('@/lib/data/tournaments/groups')).diaDeLasSalidas,
+  quedaronHorasAMedias: (await vi.importActual<typeof import('@/lib/data/tournaments/groups')>('@/lib/data/tournaments/groups')).quedaronHorasAMedias,
   listGroups: vi.fn(async () => filas),
   createGroup: (...a: unknown[]) => createGroup(...(a as [])),
   deleteGroup: (...a: unknown[]) => deleteGroup(...(a as [])),
@@ -26,8 +28,11 @@ vi.mock('@/lib/data/tournaments/groups', () => ({
   setGroupName: (...a: unknown[]) => setGroupName(...(a as [])),
   assignPlayerToGroup: (...a: unknown[]) => assignPlayerToGroup(...(a as [])),
   teeTimeDesdeHoraLocal: (dia: string, hhmm: string) => `${dia}|${hhmm}`,
-  escribirHorasDeSalida: async (s: unknown, ids: string[], fecha: string, horas: string[]) => {
-    for (let i = 0; i < ids.length; i++) await (setGroupTeeTime as (...a: unknown[]) => Promise<void>)(s, ids[i], `${fecha}|${horas[i]}`)
+  escribirHorasDeSalida: async (s: unknown, ids: string[], fecha: string | string[], horas: string[]) => {
+    const { ErrorAlEscribirHoras } = await vi.importActual<typeof import('@/lib/data/tournaments/groups')>('@/lib/data/tournaments/groups')
+    for (let i = 0; i < ids.length; i++) {
+      try { await (setGroupTeeTime as (...a: unknown[]) => Promise<void>)(s, ids[i], `${typeof fecha === 'string' ? fecha : fecha[i]}|${horas[i]}`) } catch (e) { throw new ErrorAlEscribirHoras(i, e) }
+    }
   },
   esErrorGruposFijos: (e: unknown) => e instanceof Error && e.message.startsWith('El torneo ya empezó'),
 }))
@@ -127,7 +132,39 @@ describe('agregar un grupo, de un toque', () => {
     const h = renderHook(() => useGroups({ tournament: { id: 't1', slug: 's', format: 'match_play' } as never, players, tournamentStatus: 'open' }))
     await act(async () => { await h.result.current.fetchGroups() })
     await act(async () => { await h.result.current.handleCreateGroup() })
-    expect(createGroup).toHaveBeenCalledWith({}, { tournamentId: 't1', name: 'Match 6', teeTime: null, sortOrder: 6 })
+    expect(createGroup).toHaveBeenCalledWith({}, expect.objectContaining({ tournamentId: 't1', name: 'Match 6', sortOrder: 6 }))
+  })
+
+  it('Ryder a mano: el match nuevo sale con el anterior (misma salida, su jugador puede anotar los dos; inbox Juanjo 09-dic)', async () => {
+    // Match 1 a las 12:00 de Chile del 12-dic; el Match 2 agregado a mano completa esa salida (2 matches por salida).
+    filas = [{ ...grupo('Match 1', null, ['p1']), tee_time: '2026-12-12T15:00:00+00:00', sort_order: 0 }]
+    const h = renderHook(() => useGroups({ tournament: { id: 't1', slug: 's', format: 'match_play', date_start: '2026-12-01' } as never, players, tournamentStatus: 'open' }))
+    await act(async () => { await h.result.current.fetchGroups() })
+    await act(async () => { await h.result.current.handleCreateGroup() })
+    expect(createGroup).toHaveBeenCalledWith({}, { tournamentId: 't1', name: 'Match 2', teeTime: '2026-12-12|12:00', sortOrder: 1 })
+  })
+
+  it('doble toque en «+ Agregar»: crea un solo match (el segundo leería la misma lista y saldría otro «Match 2»)', async () => {
+    filas = [{ ...grupo('Match 1', null, ['p1']), tee_time: '2026-12-12T15:00:00+00:00', sort_order: 0 }]
+    let soltar: () => void = () => {}
+    createGroup.mockImplementationOnce(() => new Promise<void>((r) => { soltar = r }))
+    const h = renderHook(() => useGroups({ tournament: { id: 't1', slug: 's', format: 'match_play', date_start: '2026-12-12' } as never, players, tournamentStatus: 'open' }))
+    await act(async () => { await h.result.current.fetchGroups() })
+    await act(async () => {
+      const primero = h.result.current.handleCreateGroup()
+      const segundo = h.result.current.handleCreateGroup()
+      soltar()
+      await Promise.all([primero, segundo])
+    })
+    expect(createGroup).toHaveBeenCalledTimes(1)
+  })
+
+  it('el primero de todos sale a la hora de inicio del recuadro, el día del torneo', async () => {
+    filas = []
+    const h = renderHook(() => useGroups({ tournament: { id: 't1', slug: 's', format: 'match_play', date_start: '2026-12-12' } as never, players, tournamentStatus: 'open' }))
+    await act(async () => { await h.result.current.fetchGroups() })
+    await act(async () => { await h.result.current.handleCreateGroup() })
+    expect(createGroup).toHaveBeenCalledWith({}, { tournamentId: 't1', name: 'Match 1', teeTime: '2026-12-12|08:00', sortOrder: 0 })
   })
 
   it('sin la lista leída no crea (saldría otro «Match 1» con orden 0): avisa y relee', async () => {
@@ -172,6 +209,24 @@ describe('la hora de un grupo, a mano', () => {
     await act(async () => { await h.result.current.handleGenerateTeeTimes() })
     expect(setGroupTeeTime).toHaveBeenCalledTimes(2)
     expect(h.result.current.groups.map((g) => g.tee_time)).toEqual(['2026-12-10T11:00:00.000Z', null])
+    // Una quedó y la otra no: se dice que quedaron a medias, no un error genérico (2ª vuelta #1075).
+    expect(showError).toHaveBeenLastCalledWith('Quedaron horarios a medias', 'Vuelve a generarlos.')
+  })
+
+  it('generar horarios relee la base: un grupo creado en otro teléfono también recibe su hora', async () => {
+    filas = [grupo('g1', null, ['p1'])]
+    const h = await montar('open')
+    filas = [grupo('g1', null, ['p1']), grupo('g2', null, [])]
+    await act(async () => { await h.result.current.handleGenerateTeeTimes() })
+    expect(setGroupTeeTime).toHaveBeenCalledWith(expect.anything(), 'g2', expect.any(String))
+  })
+
+  it('si falla la primera hora no quedó nada a medias: el aviso de siempre', async () => {
+    filas = [grupo('g1', null, ['p1']), grupo('g2', null, ['p2'])]
+    const h = await montar('open')
+    setGroupTeeTime.mockRejectedValueOnce(new Error('sin señal'))
+    await act(async () => { await h.result.current.handleGenerateTeeTimes() })
+    expect(showError).toHaveBeenLastCalledWith('Error', 'sin señal')
   })
 
   it('con la hora de inicio vacía genera y avisa desde las 08:00 (nunca la hora cruda)', async () => {
