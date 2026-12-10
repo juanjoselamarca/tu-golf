@@ -1,12 +1,12 @@
 // hooks/salidas-de-la-torre.ts
 //
 // Las salidas de la «torre de control» (pestaña En juego del panel): junta las tarjetas de grupo por salida
-// (`mismaSalida`), les pone el estado de cada tarjeta y el de la salida (`estadoDeLaTarjeta`, `estadoDeLaSalida`: manda
+// (`salidasPorHora`: por hora y numeradas), les pone el estado de cada tarjeta y el de la salida (`estadoDeLaTarjeta`, `estadoDeLaSalida`: manda
 // la más atrasada) y la bajada de cada una: el estado de cada match de la copa
 // (el mismo `/neto` que la copa en vivo, nunca recalculado acá) o el neto de cada pareja (las mismas filas que el
 // leaderboard de equipos). Sin eso, los nombres del grupo. Puro, para los tests; lo usa `useTorreDeControl`.
 
-import { mismaSalida } from '@/golf/torneo/salidas'
+import { salidasPorHora } from '@/golf/torneo/salidas'
 import { estadoDeLaSalida, estadoDeLaTarjeta, sinAlerta, tarjetaTerminada, type EstadoDeLaSalida } from '@/golf/torneo/estado-de-la-salida'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { MATCH_IGUALADO, matchDeCopaTerminado, type LadoDeCopa } from '@/golf/formats/copa-match-play'
@@ -22,7 +22,7 @@ import type { EnvioTardio } from '@/lib/data/tournaments/golpes-tardios'
 export interface SalidaDeLaTorre {
   /** Estable entre lecturas: el primer grupo de la salida. */
   clave: string
-  /** 1, 2, 3… en el orden de salida del panel. */
+  /** 1, 2, 3… por hora de salida (`salidasPorHora`). */
   numero: number
   /** «08:10» (hora de Chile); null sin hora. */
   hora: string | null
@@ -76,13 +76,8 @@ export interface FuentesDeLaTorre {
 export function armarSalidas({ tarjetas, actividad, copa, liveLeido, equipos, envios }: FuentesDeLaTorre): SalidaDeLaTorre[] {
   const porGrupo = new Map<string, ActividadDeTarjeta>(actividad.tarjetas.map((a) => [a.grupoId, a]))
   const ahora = Date.parse(actividad.ahora)
-  const grupos: TarjetaDeGrupo[][] = []
-  for (const t of tarjetas) {
-    const salida = grupos.find((g) => mismaSalida(g[0].teeTime, t.teeTime))
-    if (salida) salida.push(t)
-    else grupos.push([t])
-  }
-  return grupos.map((g, i) => {
+  // Por hora y numeradas: la misma «Salida N» que la pestaña Tarjetas (`salidasPorHora`).
+  return salidasPorHora(tarjetas, (t) => t.teeTime).map(({ grupos: g, numero }) => {
     const estadoDeTarjeta: Record<string, EstadoDeLaSalida> = {}
     for (const t of g) {
       const a = porGrupo.get(t.grupoId)
@@ -122,7 +117,7 @@ export function armarSalidas({ tarjetas, actividad, copa, liveLeido, equipos, en
     const tardios = envios.filter((e) => ids.has(e.grupoId))
     return {
       clave: g[0].grupoId,
-      numero: i + 1,
+      numero,
       hora: horaDeSalidaEnChile(g[0].teeTime),
       tarjetas: g,
       estado,

@@ -200,5 +200,7 @@ export interface EventoDelEnVivo {
   cancha: string | null
   /** YYYY-MM-DD del torneo que se mira, o null. */
   fecha: string | null
+  /** La foto del evento (`fotoDelEvento`); null/ausente = la foto de cancha de la marca. */
+  foto?: string | null
   pestanas: PestanaDelEvento[]
 }

@@ -22,7 +22,11 @@ export function inicialesDelNombre(nombre: string): string {
   return (partes[0][0] + apellido[0]).toUpperCase()
 }
 
-const SUFIJOS_DE_NOMBRE = /^(sr|jr|hijo|padre|ii|iii|iv)\.?$/i
+/**
+ * Lo que va DESPUÉS del apellido y se conserva al acortar: sufijos de generación (Sr., Jr., Hijo) y la inicial del
+ * segundo apellido («Jorge Lamarca B.»). Fuente única: la usan `partesDelNombre` y la fila de la copa (`nombre-corto`).
+ */
+export const COLA_DEL_NOMBRE = /^(?:sr|jr|ii|iii|iv|hijo|padre)\.?$|^\p{Lu}\.$/iu
 
 /**
  * Inicial del nombre de pila + apellido paterno, a la chilena (la misma regla que `inicialesDelNombre`): «Juan José
@@ -46,8 +50,11 @@ export function nombreConInicial(nombre: string): string {
 export function partesDelNombre(nombre: string): { pila: string; apellido: string | null; sufijo: string | null; completo: string } {
   const todas = (nombre ?? '').trim().split(/\s+/).filter(Boolean)
   const completo = todas.join(' ')
-  const sufijo = todas.length > 2 && SUFIJOS_DE_NOMBRE.test(todas[todas.length - 1]) ? todas[todas.length - 1] : null
-  const partes = sufijo ? todas.slice(0, -1) : todas
+  // La cola (Sr., Jr., «B.») sale del final; nunca se come el nombre de pila («Pancho Sr.» queda entero).
+  let fin = todas.length
+  while (fin > 1 && COLA_DEL_NOMBRE.test(todas[fin - 1])) fin--
+  const sufijo = fin < todas.length ? todas.slice(fin).join(' ') : null
+  const partes = todas.slice(0, fin)
   const pila = partes[0] ?? completo
   if (partes.length < 2) return { pila, apellido: null, sufijo, completo }
   const palabras = partes.map((p, i) => ({ p, i })).filter(({ p }) => !esParticulaDeApellido(p) && !esConjuncionDeApellidos(p))

@@ -16,6 +16,8 @@ import { COLORES_DEL_DUELO_DE_COPA, EQUIPO_DE_COPA } from '@/lib/torneo/colores-
 import type { ColoresDelDuelo } from '@/app/ronda-libre/[codigo]/components/CasillaDeHoyo'
 import { MatchStrip, type DueloDeEquipos } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchStrip'
 import { MatchDetailTable } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchDetailTable'
+import { ALTO_DE_MARCA_PX, MarcaDeCapitan } from './MarcaDeCapitan'
+import { NombreDeLaFila } from './NombreDeLaFila'
 import {
   avisoDeLaCopaAlOrganizador, columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, apellidosDelMatch, inicialesDelMatch, lineaDePuntosDeLaCopa, orientarMatch,
   multiplicadorDelMatch, puntosDeCopa, quienVaArribaEnLaFila, ROTULO_CIERRE_PROYECTADO, titularDeLaCopa, titularDelMatch,
@@ -245,26 +247,36 @@ function FilaDelMatch({ match: m, abierto, onToggle, filaRef }: {
         justifyContent: lado === 'a' ? 'flex-start' : 'flex-end', textAlign: lado === 'a' ? 'left' : 'right',
         background: gana ? EQUIPO[equipoDe(m, lado)].tinte : undefined,
       }}>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', minWidth: 0, flexDirection: lado === 'a' ? 'row' : 'row-reverse' }}>
-          <span style={{ fontSize: '15px', fontWeight: gana ? 700 : 500, color: m[lado].lado ? EQUIPO[m[lado].lado].texto : 'var(--text)', overflowWrap: 'anywhere' }}>
-            {/* Inicial del nombre de pila: entero se partía en 2-3 líneas a 390 px. El nombre completo va en el aria-label. */}
-            {/* La inicial va pegada al apellido: «A. Chadwick» no se parte; si no cabe, baja solo el «Sr.». */}
-            {cortos[lado].replace(/^(\S+\.) /, '$1\u00a0')}
-          </span>
-          {m.capitanes && <MarcaDeCapitan />}
-        </span>
+        <NombreDeLaFila
+          nombre={m[lado].nombre}
+          // Forma corta del PAR: si los dos se acortan igual («J. Lamarca» y «J. Lamarca»), van enteros.
+          corto={cortos[lado]}
+          marca={m[lado].capitan ? <MarcaDeCapitan lado={equipoDe(m, lado)} /> : null}
+          alinear={lado === 'a' ? 'left' : 'right'}
+          style={{ fontSize: '15px', fontWeight: gana ? 700 : 500, color: m[lado].lado ? EQUIPO[m[lado].lado].texto : 'var(--text)' }}
+        />
       </span>
     )
   }
-  // Lo que vale el match (≠ 1): un «×2» chico sobre el estado. «Capitanes» va como una (C) junto a cada nombre. Antes
-  // era una línea «CAPITANES · VALE 2» encima de la fila (inbox 09-dic: «muy feo y poco pro»).
+  // Lo que vale el match (≠ 1): un sello «×2» sobre el estado, de la misma familia que la C del capitán (inbox 10-dic:
+  // el «×2» dorado suelto era «pobre y feo»). La C va junto al capitán de cada equipo, no por match.
   const multiplicador = multiplicadorDelMatch(m)
   const fila = (
     <>
       {nombre('a')}
       <span aria-hidden style={{ width: '92px', flex: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '2px', textAlign: 'center', padding: '6px 0' }}>
         {multiplicador && (
-          <span data-testid="fila-multiplicador" className="num" style={{ fontSize: '12px', fontWeight: 700, lineHeight: 1.2, color: 'var(--brand-on-bg)' }}>{multiplicador}</span>
+          <span
+            data-testid="fila-multiplicador"
+            className="num"
+            style={{
+              display: 'inline-flex', alignItems: 'center', height: `${ALTO_DE_MARCA_PX}px`, padding: '0 6px', borderRadius: '5px',
+              background: 'var(--text)', color: 'var(--bg-surface)', fontSize: '12px', fontWeight: 700, lineHeight: 1,
+              fontVariantNumeric: 'tabular-nums', marginBottom: '2px',
+            }}
+          >
+            {multiplicador}
+          </span>
         )}
         {/* Quién va arriba, con nombre: el color solo no lo dice (daltonismo, sol). La jerga (UP, AS, 3&2) no se traduce. */}
         {quien && (
@@ -293,25 +305,6 @@ function FilaDelMatch({ match: m, abierto, onToggle, filaRef }: {
     >
       {fila}
     </button>
-  )
-}
-
-/**
- * (C) junto al nombre de un capitán, como la cinta del brazo. 13 px en un círculo de 22: se lee al sol sin competir
- * con el nombre (15 px); a 10 px no se leía. El lector lo oye en la etiqueta de la fila.
- */
-function MarcaDeCapitan() {
-  return (
-    <span
-      aria-hidden
-      data-testid="marca-de-capitan"
-      style={{
-        flex: 'none', display: 'inline-grid', placeItems: 'center', width: '22px', height: '22px', borderRadius: '50%',
-        border: '1.5px solid var(--brand-on-bg)', color: 'var(--brand-on-bg)', fontSize: '13px', fontWeight: 700, lineHeight: 1,
-      }}
-    >
-      C
-    </span>
   )
 }
 

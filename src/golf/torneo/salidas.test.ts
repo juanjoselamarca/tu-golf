@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cuantasSalidas, mismaSalida, seAnotanJuntas, gruposPorSalidaPorDefecto, horasDeSalida, horasParaLosSinHora, intervaloDeSalida, salidaSinCuentas, minutosDeInicio, puedeAnotarElGrupo, cuentaQueNoJuega, horaDeInicio, unidadDelGrupo, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo, homonimoDeOtraSalida, motivoParaNoAnotarElGrupo, nombreComparable, motivoImpideAnotar, COPY_JUEGA_EN_OTRA_SALIDA } from './salidas'
+import { cuantasSalidas, mismaSalida, seAnotanJuntas, gruposPorSalidaPorDefecto, horasDeSalida, horasParaLosSinHora, intervaloDeSalida, salidaSinCuentas, minutosDeInicio, puedeAnotarElGrupo, cuentaQueNoJuega, horaDeInicio, unidadDelGrupo, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo, homonimoDeOtraSalida, motivoParaNoAnotarElGrupo, nombreComparable, motivoImpideAnotar, COPY_JUEGA_EN_OTRA_SALIDA, salidasPorHora, hayHoraDeSalida } from './salidas'
 
 describe('unidadDelGrupo', () => {
   it('match play manda sobre equipo; sin ninguno es grupo', () => {
@@ -246,5 +246,39 @@ describe('motivoImpideAnotar', () => {
     expect(motivoImpideAnotar(COPY_JUEGA_EN_OTRA_SALIDA)).toBe(true)
     expect(motivoImpideAnotar('¿Es José Pérez? Juega en Match 2')).toBe(false)
     expect(motivoImpideAnotar(null)).toBe(false)
+  })
+})
+
+describe('salidasPorHora', () => {
+  const g = (id: string, hora: string | null) => ({ id, hora })
+  it('ordena por hora, junta la misma hora y numera (foto 10-dic: 15:10, 15:30, 15:00 desordenado)', () => {
+    const s = salidasPorHora([
+      g('chadwick', '2026-12-10T18:10:00Z'), g('donoso', '2026-12-10T18:30:00Z'), g('correa', '2026-12-10T18:00:00Z'),
+      g('lamarca', '2026-12-10T18:10:00.000+00:00'),
+    ], (x) => x.hora)
+    expect(s.map((x) => [x.numero, x.grupos.map((y) => y.id)])).toEqual([
+      [1, ['correa']], [2, ['chadwick', 'lamarca']], [3, ['donoso']],
+    ])
+    expect(s[0].hora).toBe('2026-12-10T18:00:00Z')
+  })
+  it('sin hora: al final, cada grupo su propia salida, en el orden recibido', () => {
+    const s = salidasPorHora([g('a', null), g('b', '2026-12-10T12:00:00Z'), g('c', null)], (x) => x.hora)
+    expect(s.map((x) => x.grupos.map((y) => y.id))).toEqual([['b'], ['a'], ['c']])
+    expect(s.map((x) => x.numero)).toEqual([1, 2, 3])
+  })
+  it('sin grupos, sin salidas', () => {
+    expect(salidasPorHora([], (x: { hora: string | null }) => x.hora)).toEqual([])
+  })
+})
+
+describe('hayHoraDeSalida', () => {
+  const de = (...horas: Array<string | null>) => salidasPorHora(horas.map((hora) => ({ hora })), (x) => x.hora)
+  it('ninguna hora (o ilegibles): false → una sola lista sin «Salida N»', () => {
+    expect(hayHoraDeSalida(de(null, null))).toBe(false)
+    expect(hayHoraDeSalida(de('no-es-hora'))).toBe(false)
+    expect(hayHoraDeSalida([])).toBe(false)
+  })
+  it('con al menos una hora: true', () => {
+    expect(hayHoraDeSalida(de(null, '2026-12-10T18:00:00Z'))).toBe(true)
   })
 })

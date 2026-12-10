@@ -17,9 +17,8 @@ export const COPY_PUNTAJE = {
   noDisponible: 'El puntaje personalizado todavía no está disponible.',
   reintentar: 'Reintentar',
   reintentando: 'Reintentando…',
-  capitanes: 'Capitanes',
-  /** Qué se elige acá (Juanjo 07-dic: no se sabía si el valor era por salida ni qué hacía «Capitanes»). */
-  ayuda: 'Cuánto vale cada match en la copa. «Capitanes» solo lo marca así en el tablero; no cambia los puntos.',
+  /** Qué se elige acá (Juanjo 07-dic: no se sabía si el valor era por salida). El capitán va en su propia sección. */
+  ayuda: 'Cuánto vale cada match en la copa.',
   vale: 'vale',
 } as const
 
@@ -134,23 +133,6 @@ export function PuntajeDeLaCopaVista({ copa }: { copa: ValorEnCopa }) {
                     )
                   })}
                 </div>
-                <button
-                  type="button"
-                  aria-pressed={m.capitanes}
-                  aria-label={`${m.nombre}: match de ${COPY_PUNTAJE.capitanes.toLowerCase()}`}
-                  disabled={controlesInactivos}
-                  onClick={() => copa.alternarCapitanes(m.id)}
-                  style={{
-                    minHeight: '44px', padding: '0 14px', borderRadius: '999px', fontSize: '13px', fontWeight: 600,
-                    border: `1px solid ${m.capitanes ? 'var(--brand-on-bg)' : 'var(--border-md)'}`,
-                    background: m.capitanes ? 'var(--brand-on-bg)' : 'transparent',
-                    color: m.capitanes ? 'var(--bg-card-light)' : 'var(--text-2)',
-                    cursor: controlesInactivos ? 'not-allowed' : 'pointer',
-                    opacity: fijo && !m.capitanes ? 0.5 : 1,
-                  }}
-                >
-                  {COPY_PUNTAJE.capitanes}
-                </button>
               </div>
             </li>
           ))}
