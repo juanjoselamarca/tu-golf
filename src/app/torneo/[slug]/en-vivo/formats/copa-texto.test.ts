@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import type { CopaEnVivo, HoyoDelMatchEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import {
   columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, textoSinMarcador, textosSinMarcador, lineasDeLaCopaParaCompartir, marcadorDeLaCopaConNombres, marcadorConNombre, apellidosDelMatch, inicialesDelMatch, orientarMatch, puntosDeCopa,
-  titularDeLaCopa, titularDelMatch, copaDefinida, avisoDeLaCopaAlOrganizador, textoDePuntosDeLaCopa, valorDelMatchEnFila, multiplicadorDelMatch, quienVaArribaEnLaFila,
+  titularDeLaCopa, titularDelMarcadorDeLaCopa, titularDelMatch, copaDefinida, avisoDeLaCopaAlOrganizador, textoDePuntosDeLaCopa, valorDelMatchEnFila, multiplicadorDelMatch, quienVaArribaEnLaFila,
 } from './copa-texto'
 
 const hoyo = (numero: number, extra: Partial<HoyoDelMatchEnVivo> = {}): HoyoDelMatchEnVivo => ({
@@ -31,6 +31,19 @@ describe('copa-texto', () => {
     expect(titularDeLaCopa(copa(marcador({ decidida: 'empate' })))).toBe('Copa empatada')
     expect(titularDeLaCopa(copa(marcador({ virtual: 'B' })))).toBe('Senior gana · falta cerrar tarjetas')
     expect(titularDeLaCopa({ lados: null, marcador: null, sinMarcador: [], matches: [] })).toBeNull()
+  })
+
+  it('titular del marcador (mockup, SPEC §6): empatados, lidera, gana o empata la copa con el marcador oficial', () => {
+    const copa = (m: ReturnType<typeof marcador>): CopaEnVivo => ({ lados: LADOS, marcador: m, sinMarcador: [], matches: [] })
+    expect(titularDelMarcadorDeLaCopa(copa(marcador({ oficial: { A: 1.5, B: 1.5 } })))).toBe('Empatados 1½ a 1½')
+    expect(titularDelMarcadorDeLaCopa(copa(marcador({ oficial: { A: 1.5, B: 2.5 } })))).toBe('Senior lidera 2½ a 1½')
+    expect(titularDelMarcadorDeLaCopa(copa(marcador({ oficial: { A: 3, B: 4 }, decidida: 'B' })))).toBe('Senior gana la copa 4 a 3')
+    expect(titularDelMarcadorDeLaCopa(copa(marcador({ oficial: { A: 3.5, B: 3.5 }, decidida: 'empate' })))).toBe('Copa empatada 3½ a 3½')
+    // Antes del primer punto dice cómo se gana; la virtual y lo que resuelve el comité, el texto de prod.
+    expect(titularDelMarcadorDeLaCopa(copa(marcador({ oficial: { A: 0, B: 0 } })))).toBe('Gana el primero en llegar a 3½')
+    expect(titularDelMarcadorDeLaCopa(copa(marcador({ oficial: { A: 2, B: 3 }, virtual: 'B' })))).toBe('Senior gana · falta cerrar tarjetas')
+    expect(titularDelMarcadorDeLaCopa(copa(marcador({ oficial: { A: 2, B: 3 }, sinEmpezar: 0, sinTerminar: 1 })))).toBe('Falta resolver 1 match')
+    expect(titularDelMarcadorDeLaCopa({ lados: null, marcador: null, sinMarcador: [], matches: [] })).toBeNull()
   })
 
   it('titular: nada en juego ni por salir y matches sin terminar → lo que tiene que resolver el comité', () => {
