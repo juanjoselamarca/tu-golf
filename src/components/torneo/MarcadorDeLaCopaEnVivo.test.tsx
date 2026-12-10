@@ -3,6 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 
 let respuesta: unknown = null
 let soltar: (() => void) | null = null
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }))
 vi.mock('@/lib/data/tournaments/en-vivo-api', () => ({
   loadTorneoEnVivo: () => new Promise((resolve) => { soltar = () => resolve(respuesta) }),
 }))

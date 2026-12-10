@@ -6,22 +6,35 @@ const poll = vi.hoisted(() => ({ fn: null as null | (() => Promise<void>), enabl
 vi.mock('@/hooks/ronda/useLivePoll', () => ({
   useLivePoll: (fn: () => Promise<void>, o: { enabled?: boolean }) => { poll.fn = fn; poll.enabled = o.enabled !== false },
 }))
+const refresh = vi.hoisted(() => vi.fn())
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }))
 vi.mock('@/lib/data/tournaments/en-vivo-api', () => ({ loadTorneoEnVivo: async () => poll.respuestas.shift() }))
 
 import { FALLOS_PASAJEROS_HASTA_SOLTAR, VIGENCIA_DE_LO_GUARDADO_MS, olvidarLoUltimoDelEnVivo, useEnVivoDeLaPortada } from './useEnVivoDeLaPortada'
 
-const armado = (marcador: number, armadoEn: number, live = true) => ({ marcador, armadoEn, tournament: { live } })
+const armado = (marcador: number, armadoEn: number, live = true, status = live ? 'in_progress' : 'closed') => ({ marcador, armadoEn, tournament: { live, status } })
 const ciclo = (r: unknown) => act(async () => { poll.respuestas.push(r); await poll.fn?.() })
 afterEach(() => { olvidarLoUltimoDelEnVivo(); vi.useRealTimers() })
 
 describe('useEnVivoDeLaPortada', () => {
-  it('antes de iniciar: una lectura buena basta (el 0 a 0 no cambia) y apaga el polling; sin señal sigue probando', async () => {
+  it('antes de iniciar: muestra el 0 a 0 y sigue consultando (nunca se congela); sin señal sigue probando', async () => {
+    refresh.mockClear()
     const a = renderHook(() => useEnVivoDeLaPortada('ryder-antes', { antes: true }))
     await ciclo({ status: 'transient' })
     expect(poll.enabled).toBe(true)
-    await ciclo({ status: 'ok', data: armado(0, 100, false) })
-    expect(a.result.current.data).toEqual(armado(0, 100, false))
-    expect(poll.enabled).toBe(false)
+    await ciclo({ status: 'ok', data: armado(0, 100, false, 'open') })
+    expect(a.result.current.data).toEqual(armado(0, 100, false, 'open'))
+    expect(poll.enabled).toBe(true)
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it('antes de iniciar y el armado ya está en juego: recarga la portada una sola vez', async () => {
+    refresh.mockClear()
+    renderHook(() => useEnVivoDeLaPortada('ryder-empieza', { antes: true }))
+    await ciclo({ status: 'ok', data: armado(0, 100, false, 'open') })
+    await ciclo({ status: 'ok', data: armado(0, 200, true, 'in_progress') })
+    await ciclo({ status: 'ok', data: armado(1, 300, true, 'in_progress') })
+    expect(refresh).toHaveBeenCalledTimes(1)
   })
 
   it('lo guardado a media ronda no se pinta como final, y rendirse ante fallos pasajeros no apaga el polling del final', async () => {

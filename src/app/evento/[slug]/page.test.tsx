@@ -106,7 +106,7 @@ vi.mock('@/components/torneo/MarcadorDeLaPortada', () => ({
 }))
 const notFound = vi.fn(() => { throw new Error('NEXT_NOT_FOUND') })
 const redirect = vi.fn((url: string) => { throw new Error(`NEXT_REDIRECT ${url}`) })
-vi.mock('next/navigation', () => ({ notFound: () => notFound(), redirect: (url: string) => redirect(url) }))
+vi.mock('next/navigation', () => ({ notFound: () => notFound(), redirect: (url: string) => redirect(url), useRouter: () => ({ refresh: () => {} }) }))
 const captureError = vi.fn(async (..._a: unknown[]) => {})
 vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => captureError(...a) }))
 // Tournament ids where each user holds tournament.view (u1 owns both).

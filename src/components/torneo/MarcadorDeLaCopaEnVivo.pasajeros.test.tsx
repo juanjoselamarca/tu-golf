@@ -3,6 +3,7 @@ import { act, render, screen } from '@testing-library/react'
 
 // El polling a mano: cada `ciclo()` es una vuelta del `/live`.
 const poll = vi.hoisted(() => ({ fn: null as null | (() => Promise<void>), respuestas: [] as unknown[] }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }))
 vi.mock('@/hooks/ronda/useLivePoll', () => ({ useLivePoll: (fn: () => Promise<void>) => { poll.fn = fn } }))
 vi.mock('@/lib/data/tournaments/en-vivo-api', () => ({ loadTorneoEnVivo: async () => poll.respuestas.shift() }))
 vi.mock('./MarcadorDeLaPortada', () => ({
