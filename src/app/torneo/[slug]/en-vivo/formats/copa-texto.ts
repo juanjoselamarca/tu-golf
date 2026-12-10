@@ -94,6 +94,9 @@ function faltaQueResuelvaElComite(m: NonNullable<CopaEnVivo['marcador']>): boole
   return m.enJuego === 0 && m.sinEmpezar === 0 && m.sinTerminar > 0
 }
 
+/** Rótulo de la proyección bajo el marcador fuera del en vivo: cómo quedaría la copa si cada match terminara como va. */
+export const ROTULO_CIERRE_PROYECTADO = 'Cierre proyectado'
+
 /** Titular de la copa: decidida, virtual o qué falta para ganar. */
 export function titularDeLaCopa(copa: CopaEnVivo): string | null {
   const { lados, marcador } = copa
