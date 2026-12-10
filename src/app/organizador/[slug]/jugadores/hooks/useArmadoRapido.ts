@@ -5,7 +5,7 @@ import { useToast } from '@/hooks/useToast'
 import { captureError } from '@/lib/error-tracking'
 import {
   addPlayersToGroups, createGroups, deleteGroup, escribirHorasDeSalida, limpiarHandicapDelComite, listGroups, reemplazarJugadoresEnGrupos,
-  setGroupsAnotador, teeTimeDesdeHoraLocal, diaDeLasSalidas, quedaronHorasAMedias,
+  setGroupsAnotador, teeTimeDesdeHoraLocal, diaDeLasSalidas, quedaronHorasAMedias, ErrorAlEscribirHoras,
 } from '@/lib/data/tournaments/groups'
 import { ladoDeLaCategoria, type LadoDeLaCopa } from '@/lib/data/tournaments/copa'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
@@ -155,7 +155,10 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
       avisarSinAnotador(sinAnotador)
     } catch (e) {
       captureError(e, { context: 'organizador.jugadores.armar-matches', meta: { tournamentId: tournament.id } })
-      showError('No se armaron los matches', 'Revisa tu conexión y reintenta. La lista muestra lo que quedó guardado.')
+      // Las horas se escriben después de crear los matches: si se cortó ahí, los matches ya existen (reintentar «Armar»
+      // diría «Nada que armar»). Lo que falta es la hora, y la pone «Poner horarios y anotadores».
+      if (e instanceof ErrorAlEscribirHoras) showError('Matches armados sin hora', 'Toca «Poner horarios y anotadores».')
+      else showError('No se armaron los matches', 'Revisa tu conexión y reintenta. La lista muestra lo que quedó guardado.')
     } finally {
       await fetchGroups()
       setOcupado(null)

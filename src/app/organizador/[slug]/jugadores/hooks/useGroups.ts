@@ -216,10 +216,12 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     try {
       // Se relee la base, como `ponerHorasYAnotadores`: un grupo creado en otro teléfono también recibe su hora (si no,
       // quedaría en el día viejo y no sería de ninguna salida).
-      const filas = await listGroups(supabase, tournament.id)
-      const horas = horasDeSalida(filas.length, teeStartTime, teeInterval, gruposPorSalida)
-      await escribirHorasDeSalida(supabase, filas.map((g) => g.id), dateBase, horas)
-      showSuccess('Horarios generados', `${filas.length} ${filas.length !== 1 ? unidad.varios : unidad.uno} con horarios desde las ${horaDeInicio(teeStartTime)} cada ${intervaloDeSalida(teeInterval)} min.`)
+      const enLaBase = await listGroups(supabase, tournament.id)
+      // Otro teléfono pudo borrarlos todos: sin grupos no hay «0 matches con horarios».
+      if (enLaBase.length === 0) { showWarning(`Sin ${unidad.varios}`, `Crea ${unidad.varios} antes de generar horarios.`); return }
+      const horas = horasDeSalida(enLaBase.length, teeStartTime, teeInterval, gruposPorSalida)
+      await escribirHorasDeSalida(supabase, enLaBase.map((g) => g.id), dateBase, horas)
+      showSuccess('Horarios generados', `${enLaBase.length} ${enLaBase.length !== 1 ? unidad.varios : unidad.uno} con horarios desde las ${horaDeInicio(teeStartTime)} cada ${intervaloDeSalida(teeInterval)} min.`)
     } catch (e) {
       if (quedaronHorasAMedias(e)) showError('Quedaron horarios a medias', 'Vuelve a generarlos.')
       else showError('Error', e instanceof Error ? e.message : 'No se pudieron generar los horarios.')
