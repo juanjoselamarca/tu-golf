@@ -95,7 +95,7 @@ describe('fetchResumenBoardInputs', () => {
     expect(rounds.size).toBe(0)
     expect(calls.tournament_rounds).toBeUndefined()
     // La MISMA lista de columnas que alimenta a buildLeaderboardFromLegacy en
-    // /torneo, /tv y /en-vivo (incluye hole_scores para derivar el neto).
+    // /torneo y /en-vivo (incluye hole_scores para derivar el neto).
     expect(calls.players.select).toBe(LEGACY_PLAYER_SELECT)
     expect(calls.players.in).toEqual(['status', ['pending', 'approved', 'waitlist']])
   })

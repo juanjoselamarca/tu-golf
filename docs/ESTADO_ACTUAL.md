@@ -65,7 +65,6 @@
 - `/torneo/[slug]/en-vivo`
 - `/torneo/[slug]`
 - `/torneo/[slug]/score`
-- `/torneo/[slug]/tv`
 - `/torneo/[slug]/unirse`
 
 ## Documentación del proyecto

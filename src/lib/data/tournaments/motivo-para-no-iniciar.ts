@@ -189,7 +189,7 @@ export function motivoParaNoIniciar(
  * Hoyo de salida. Por el 1 inicia siempre. Por el 10, solo una ronda de 9 hoyos en scramble o foursome
  * (`puedeSalirPorElDiez`): su tarjeta, el board de equipos, el par, el hándicap de equipo (ratings de la vuelta), el
  * «thru» y el countback ya usan los hoyos 10-18 (`hoyosDeLaRondaDelTorneo`). El board individual, la mejor bola, el
- * match play, la TV y el historial desde `hole_scores` todavía cuentan desde el 1, así que esos siguen frenados.
+ * match play y el historial desde `hole_scores` todavía cuentan desde el 1, así que esos siguen frenados.
  */
 export function motivoHoyoDeSalida(
   hoyoInicio: number | null | undefined,

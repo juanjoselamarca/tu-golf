@@ -163,10 +163,10 @@ describe('/en-vivo de un torneo de evento (diseño v26)', () => {
     expect(screen.queryByTestId('cabecera-del-evento-terminado')).toBeNull()
   })
 
-  it('sin evento: el en vivo de siempre (tarjeta del torneo y Modo TV)', () => {
+  it('sin evento: el en vivo de siempre (tarjeta del torneo; sin Modo TV, que ya no existe)', () => {
     render(<LiveView tournament={tournament} players={[]} categories={[]} groups={[]} />)
     expect(screen.queryByTestId('cabecera-del-evento')).toBeNull()
     expect(screen.getByText('LB Open 2026 — Ryder')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'TV mode' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'TV mode' })).toBeNull()
   })
 })

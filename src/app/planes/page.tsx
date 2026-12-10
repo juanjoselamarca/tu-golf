@@ -32,7 +32,6 @@ const PRO_FEATURES = [
   'Historial avanzado',
   'Modos neto avanzados',
   'Herramientas de organizador',
-  'Modo TV',
   'Share cards premium',
 ]
 

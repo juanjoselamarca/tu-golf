@@ -3,16 +3,15 @@ import { createEphemeralUser, deleteEphemeralUser } from './helpers/ronda-fixtur
 import { createIndividualTournamentFixture, tarjeta } from './helpers/tournament-individual-fixture'
 
 /**
- * E2E — Torneo TV mode + paywall gate.
+ * E2E — En vivo del torneo para el anónimo, y el link viejo del Modo TV.
  *
  * Cubre:
- * 1. /torneo/[slug]/tv — modo TV (Pro-gated, debe mostrar UpsellCard para free)
+ * 1. /torneo/[slug]/tv — el Modo TV se eliminó (Juanjo 10-dic): el link viejo redirige al en vivo, nunca 404.
  * 2. /torneo/[slug]/en-vivo — sin sesión manda al login (no es PRO desde el 24-nov-2026: basta una cuenta gratis)
  * 3. Slug inexistente → error controlado (no 500)
- * 4. UpsellCard contenido y CTA verificados
  *
  * Crea un torneo demo en curso y uno cerrado (de un organizador efímero) en beforeAll y los borra en afterAll.
- * NO requiere plan Pro — testea el gate de acceso.
+ * NO requiere plan Pro.
  */
 
 const NONEXISTENT_SLUG = 'slug-que-no-existe-tv-xyz-99999'
@@ -59,92 +58,29 @@ async function isBlockedByVercel(page: Page): Promise<boolean> {
 }
 
 /* ═══════════════════════════════════════════════════════ */
-/*  /torneo/[slug]/tv — TV mode (Pro-gated)               */
+/*  /torneo/[slug]/tv — link viejo del Modo TV             */
 /* ═══════════════════════════════════════════════════════ */
 
-test.describe('TV mode — /torneo/[slug]/tv (anónimo)', () => {
-  test('carga sin 5xx y muestra contenido o gate Pro', async ({ page }) => {
+test.describe('Link viejo del Modo TV — /torneo/[slug]/tv', () => {
+  test('redirige al en vivo del torneo (con su query), sin 404 ni 5xx', async ({ page }) => {
     const { pageErrors, serverErrors } = attachErrorTrackers(page)
-
-    await page.goto(`/torneo/${DEMO_SLUG}/tv`, {
-      waitUntil: 'domcontentloaded',
+    const respuestas: number[] = []
+    page.on('response', (res) => {
+      if (new URL(res.url()).pathname.endsWith('/tv')) respuestas.push(res.status())
     })
 
-    test.fixme(
-      await isBlockedByVercel(page),
-      'Vercel Security Checkpoint bloqueó el headless browser',
-    )
+    await page.goto(`/torneo/${DEMO_SLUG}/tv?cat=x`, { waitUntil: 'domcontentloaded' })
 
-    await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {})
+    test.fixme(await isBlockedByVercel(page), 'Vercel Security Checkpoint bloqueó el headless browser')
 
-    const body = await page.locator('body').innerText()
-
-    // Debe mostrar ALGO — nunca blank
-    expect(body.length).toBeGreaterThan(50)
-
-    // Para usuario anónimo/free, esperamos UpsellCard O contenido del TV board
-    const hasUpsell =
-      body.includes('Modo TV') ||
-      body.includes('Pro') ||
-      body.includes('Probar') ||
-      body.includes('planes')
-    const hasTVContent =
-      body.includes('Leaderboard') ||
-      body.includes('actualizado') ||
-      body.includes('Jugador') ||
-      body.includes('Pos')
-
-    expect(
-      hasUpsell || hasTVContent,
-      'La página TV debe mostrar upsell Pro o contenido de leaderboard',
-    ).toBe(true)
-
-    expect(pageErrors, 'pageerrors en /tv').toEqual([])
-    expect(serverErrors, '5xx en /tv').toEqual([])
-  })
-
-  test('slug inexistente no produce 500', async ({ page }) => {
-    const { serverErrors } = attachErrorTrackers(page)
-
-    const response = await page.goto(`/torneo/${NONEXISTENT_SLUG}/tv`, {
-      waitUntil: 'domcontentloaded',
-    })
-
-    test.fixme(
-      await isBlockedByVercel(page),
-      'Vercel Security Checkpoint bloqueó el headless browser',
-    )
-
-    await page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {})
-
-    const status = response?.status() ?? 0
-
-    // 404 es correcto, 200 con página vacía/error es aceptable, 500 es bug
-    expect(status, 'slug inexistente no debe dar 500').not.toBe(500)
-    expect(serverErrors, '5xx en slug inexistente').toEqual([])
-
-    // Lo importante es que NO crashee con 500 — la página maneja el error
-    // gracefully (puede mostrar UpsellCard, página vacía, o 404)
-    const body = await page.locator('body').innerText()
-    expect(body.length, 'La página no debe estar completamente en blanco').toBeGreaterThan(10)
-  })
-
-  test('torneo cerrado carga TV sin errores', async ({ page }) => {
-    const { pageErrors, serverErrors } = attachErrorTrackers(page)
-
-    await page.goto(`/torneo/${CLOSED_SLUG}/tv`, {
-      waitUntil: 'domcontentloaded',
-    })
-
-    test.fixme(
-      await isBlockedByVercel(page),
-      'Vercel Security Checkpoint bloqueó el headless browser',
-    )
-
-    await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {})
-
-    expect(pageErrors, 'pageerrors en tv cerrado').toEqual([])
-    expect(serverErrors, '5xx en tv cerrado').toEqual([])
+    // Sin sesión el en vivo pide entrar y vuelve a él: el destino final es el en vivo (o el login que vuelve ahí).
+    await page.waitForURL((u) => u.pathname.endsWith('/en-vivo') || u.pathname === '/login', { timeout: 15_000 })
+    const url = new URL(page.url())
+    const destino = url.pathname === '/login' ? url.searchParams.get('next') ?? '' : url.pathname
+    expect(destino.startsWith(`/torneo/${DEMO_SLUG}/en-vivo`), `terminó en ${page.url()}`).toBe(true)
+    expect(respuestas.every((s) => s >= 300 && s < 400), `respuestas de /tv: ${respuestas.join(',')}`).toBe(true)
+    expect(pageErrors).toEqual([])
+    expect(serverErrors).toEqual([])
   })
 })
 
@@ -199,47 +135,5 @@ test.describe('En vivo torneo — /torneo/[slug]/en-vivo (anónimo)', () => {
     // 404 antes que login: pedir entrar insinuaría que el torneo existe.
     expect(new URL(page.url()).pathname, 'slug inexistente no pide login').not.toBe('/login')
     expect(serverErrors, '5xx en slug inexistente en-vivo').toEqual([])
-  })
-})
-
-/* ═══════════════════════════════════════════════════════ */
-/*  UpsellCard — verifica contenido del gate Pro          */
-/* ═══════════════════════════════════════════════════════ */
-
-test.describe('UpsellCard en páginas Pro-gated (anónimo)', () => {
-  test('si /tv muestra upsell, tiene CTA a /planes', async ({ page }) => {
-    await page.goto(`/torneo/${DEMO_SLUG}/tv`, {
-      waitUntil: 'domcontentloaded',
-    })
-
-    test.fixme(
-      await isBlockedByVercel(page),
-      'Vercel Security Checkpoint bloqueó el headless browser',
-    )
-
-    await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {})
-
-    const body = await page.locator('body').innerText()
-
-    // Si hay upsell, debe tener link a /planes
-    const hasUpsell =
-      body.includes('Pro') ||
-      body.includes('Probar') ||
-      body.includes('planes')
-
-    if (hasUpsell) {
-      // Verificar que hay un CTA que lleva a planes
-      const planesLink = page.locator('a[href*="planes"]')
-      const planesBtn = page.getByRole('link', { name: /probar|planes|pro/i })
-
-      const hasCTA =
-        (await planesLink.count()) > 0 ||
-        (await planesBtn.count()) > 0
-
-      expect(hasCTA, 'El upsell debe tener un CTA hacia /planes').toBe(true)
-    } else {
-      // Si no hay upsell, el torneo TV cargó públicamente — eso también es válido
-      expect(body.length).toBeGreaterThan(100)
-    }
   })
 })

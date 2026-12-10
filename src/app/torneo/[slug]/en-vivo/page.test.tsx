@@ -4,7 +4,6 @@
  * LB-14 (LB Open, 1-dic-2026): ruta PÚBLICA de solo lectura. Sin sesión se pinta la
  * vista del anónimo (`visorConSesion: false`), sin redirigir al login. Un slug
  * inexistente es 404.
- * El Modo TV (/tv) sigue siendo PRO: no es este archivo.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'

@@ -95,7 +95,6 @@ describe('canario · las lecturas de tournaments que alimentan el gate traen hcp
     ['lib/data/tournaments/leaderboard.ts', /select\(`tees, hcp_calc_mode, hcp_pct, modo_juego, formato_juego, format,/],
     ['lib/data/tournaments/scoring.ts', /hcp_calc_mode, hcp_pct,/],
     ['lib/data/tournaments/en-vivo.ts', /hcp_calc_mode, hcp_pct,/],
-    ['lib/data/tournaments/tvBoard.ts', /hcp_calc_mode, hcp_pct,/],
     ['lib/data/gwi-torneo.ts', /hcp_calc_mode, hcp_pct,/],
   ]
   it.each(LECTURAS)('%s pide hcp_pct', (archivo, re) => {
