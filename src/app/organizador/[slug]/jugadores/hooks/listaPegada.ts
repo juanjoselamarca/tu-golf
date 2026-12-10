@@ -1,4 +1,4 @@
-import { parsearHandicap } from '@/golf/handicap-index-range'
+import { esIndiceDeHandicapValido, formatearHandicap, parsearHandicap } from '@/golf/handicap-index-range'
 
 /** Una línea de la lista pegada en «Varios»: el nombre y, si venía, su hándicap. */
 export interface LineaDeLaLista {
@@ -14,24 +14,56 @@ const HCP_AL_FINAL = /(?:[,;\t]\s*|\s+(?=[+-]|\d+[.,]\d))([+-]?\d+(?:[.,]\d+)?)$
 /** Separadores sobrantes al final ("Juan;18,5;" de una planilla). */
 const SEPARADORES_AL_FINAL = /[\s,;\t]+$/
 
+/** La línea partida: las partes de texto (separadas por coma, punto y coma o tab) y el hándicap del final, si hay. */
+function partirLinea(line: string): { partes: string[]; hcp: string | null } {
+  const trimmed = line.trim().replace(SEPARADORES_AL_FINAL, '')
+  const m = HCP_AL_FINAL.exec(trimmed)
+  const resto = m ? trimmed.slice(0, m.index) : trimmed
+  return { partes: resto.split(/[,;\t]+/).map(s => s.trim()).filter(Boolean), hcp: m ? m[1] : null }
+}
+
 /** Parsea una línea de texto en {nombre, handicap}.
  *  Acepta "Nombre", "Nombre, 18.4", "Nombre 18,5", "Nombre<TAB>18,5" (Excel chileno),
  *  "Nombre, email@x.com, 18.4" y el plus "Nombre, +2" (−2).
  *  El hándicap se saca del FINAL antes de partir por comas: si no, "18,5" quedaba en 18.
  *  Es opcional; si la línea no termina en un número, queda null. */
 export function parseBatchLine(line: string): LineaDeLaLista | null {
-  const trimmed = line.trim().replace(SEPARADORES_AL_FINAL, '')
-  if (!trimmed) return null
-  const m = HCP_AL_FINAL.exec(trimmed)
-  const resto = m ? trimmed.slice(0, m.index) : trimmed
-  const name = resto.split(/[,;\t]+/).map(s => s.trim()).find(Boolean)
+  const { partes, hcp } = partirLinea(line)
+  const name = partes[0]
   if (!name) return null
-  return { name, hcp: m ? parsearHandicap(m[1]) : null }
+  return { name, hcp: hcp != null ? parsearHandicap(hcp) : null }
 }
 
-/** La lista pegada entera: las líneas válidas y los nombres repetidos (sin distinguir mayúsculas), cada uno una vez. */
-export function leerListaPegada(texto: string): { lineas: LineaDeLaLista[]; repetidos: string[] } {
-  const lineas = texto.split('\n').map(parseBatchLine).filter((e): e is LineaDeLaLista => e !== null)
+/** Una línea vuelta a escribir para el campo (las que no entraron quedan escritas). "+2" es el plus (−2). */
+export function escribirLinea({ name, hcp }: LineaDeLaLista): string {
+  return hcp == null ? name : `${name}, ${formatearHandicap(hcp)}`
+}
+
+/** ¿El número de la línea es un índice que el servidor rechaza? Mismo predicado que `/api/torneos/[slug]/players`. */
+export function hcpFueraDeRango(l: LineaDeLaLista): boolean {
+  return l.hcp != null && !esIndiceDeHandicapValido(l.hcp)
+}
+
+/** Lo que se descarta de una línea: el texto que trae además del nombre, sin el hándicap ni un email. */
+export interface LineaConDescarte {
+  name: string
+  descartado: string
+}
+
+/**
+ * La lista pegada entera: las líneas válidas, los nombres repetidos (sin distinguir mayúsculas), cada uno una vez,
+ * y las líneas donde se descarta texto: "Pérez, Juan" (planilla de club) inscribe a «Pérez», y hay que verlo antes.
+ */
+export function leerListaPegada(texto: string): { lineas: LineaDeLaLista[]; repetidos: string[]; descartes: LineaConDescarte[] } {
+  const lineas: LineaDeLaLista[] = []
+  const descartes: LineaConDescarte[] = []
+  for (const fila of texto.split('\n')) {
+    const linea = parseBatchLine(fila)
+    if (!linea) continue
+    lineas.push(linea)
+    const sobra = partirLinea(fila).partes.slice(1).filter(p => !p.includes('@'))
+    if (sobra.length > 0) descartes.push({ name: linea.name, descartado: sobra.join(', ') })
+  }
   const cuenta = new Map<string, number>()
   for (const { name } of lineas) {
     const clave = name.toLowerCase()
@@ -46,5 +78,16 @@ export function leerListaPegada(texto: string): { lineas: LineaDeLaLista[]; repe
       repetidos.push(name)
     }
   }
-  return { lineas, repetidos }
+  return { lineas, repetidos, descartes }
+}
+
+/** Una línea que el servidor no inscribió, con el motivo que dio (o el de la conexión). */
+export interface LineaFallida extends LineaDeLaLista {
+  motivo: string
+}
+
+/** Lo que devuelve inscribir un lote: cuántos entraron y cuáles no. */
+export interface ResultadoDeInscribir {
+  agregados: number
+  fallidas: LineaFallida[]
 }

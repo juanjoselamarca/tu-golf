@@ -16,7 +16,7 @@ describe('feed /en-vivo — chip de formato', () => {
 
   it('ronda neto: la modalidad REAL (neto) más "· en gross", porque lo que viaja es la clasificación gross', () => {
     expect(chipDeFormato(strokeNeto)).toBe('Stroke Play Neto · en gross')
-    expect(chipDeFormato(stabNeto)).toBe('Stableford · en gross')
+    expect(chipDeFormato(stabNeto)).toBe('Stableford Neto · en gross')
     expect(chipDeFormato(scrambleNeto)).toBe('Scramble Neto · en gross')
   })
 
@@ -63,7 +63,7 @@ describe('feed /en-vivo — respuesta cacheada de antes de `clasificacion_bruta`
     expect(esClasificacionBruta({ formato_juego: 'stableford', muestra_puntos: false })).toBe(true)
     expect(esClasificacionBruta({ formato_juego: 'stableford', muestra_puntos: true })).toBe(false)
     expect(esClasificacionBruta({ formato_juego: 'stroke_play', muestra_puntos: false })).toBe(false)
-    expect(chipDeFormato({ formato_juego: 'stableford', muestra_puntos: false })).toBe('Stableford · en gross')
+    expect(chipDeFormato({ formato_juego: 'stableford', muestra_puntos: false })).toBe('Stableford Neto · en gross')
   })
 
   it('el campo del servidor manda sobre la deducción', () => {

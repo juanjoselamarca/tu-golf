@@ -19,7 +19,7 @@ function pintar(guestHcp: string, teeDelInvitado: TeeDelInvitado = { courseTees:
       setShowResults={noop} selectedProfile={null} setSelectedProfile={noop} loading={false} onInscribir={noop}
       mode="guest" setMode={noop} guestName="Juan" setGuestName={noop} guestHcp={guestHcp} setGuestHcp={noop}
       teeDelInvitado={teeDelInvitado} onInscribirGuest={onInscribirGuest}
-      lote={{ texto: '', setTexto: noop, resultado: null, setResultado: noop }}
+      lote={{ texto: '', setTexto: noop, resultado: null, setResultado: noop, agregando: false, setAgregando: noop }}
     />,
   )
 }
@@ -70,7 +70,7 @@ describe('InscribirPlayerForm — sin hándicap se agrega solo confirmándolo', 
       setShowResults: noop, selectedProfile: null, setSelectedProfile: noop, loading: false, onInscribir: noop,
       mode: 'guest' as const, setMode: noop, setGuestName: noop, guestHcp: '', setGuestHcp: noop,
       teeDelInvitado: { courseTees: [], teeId: null, onTee: () => {} }, onInscribirGuest: vi.fn(),
-      lote: { texto: '', setTexto: noop, resultado: null, setResultado: noop },
+      lote: { texto: '', setTexto: noop, resultado: null, setResultado: noop, agregando: false, setAgregando: noop },
     }
     const { rerender } = render(<InscribirPlayerForm {...props} guestName="Juan" />)
     fireEvent.click(boton())
@@ -171,7 +171,7 @@ describe('tee de salida del jugador con cuenta', () => {
         loading={false} onInscribir={onInscribir}
         mode="search" setMode={noop} guestName="" setGuestName={noop} guestHcp="" setGuestHcp={noop}
         teeDelInvitado={teeDelInvitado} onInscribirGuest={noop}
-        lote={{ texto: '', setTexto: noop, resultado: null, setResultado: noop }}
+        lote={{ texto: '', setTexto: noop, resultado: null, setResultado: noop, agregando: false, setAgregando: noop }}
       />,
     )
   }

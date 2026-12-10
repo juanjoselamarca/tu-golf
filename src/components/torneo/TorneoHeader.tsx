@@ -16,7 +16,7 @@
 
 import type { ReactNode } from 'react'
 import { getFormat, KNOWN_FORMAT_KEYS } from '@/golf/formats'
-import { nombreDelModo } from '@/golf/core/rules'
+import { sufijoDeModalidad } from '@/golf/core/rules'
 import { COPY_CLASIFICACION_BRUTA } from '@/lib/vista-publica-copy'
 import { badgeDelTorneo } from '@/golf/tournament-status'
 import type { StatusAudience, VistaDelBadge } from '@/golf/tournament-status'
@@ -72,7 +72,7 @@ function metaLine(p: TorneoHeaderProps): string {
     p.holeCount ? `${p.holeCount} hoyos` : null,
     ...(p.clasificacionBruta
       ? [formatName, COPY_CLASIFICACION_BRUTA]
-      : [`${formatName} ${nombreDelModo(p.modo)}`.trim()]),
+      : [[formatName, sufijoDeModalidad(p.format, p.modo)].filter(Boolean).join(' ')]),
     p.dateStr || null,
   ].filter(Boolean).join('  ·  ')
 }

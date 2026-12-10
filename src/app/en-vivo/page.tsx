@@ -38,7 +38,7 @@ interface RondaEnVivo {
   formato_juego: string
   /** false en Stableford neto: el feed público es "solo bruto" (decisión 08-oct). */
   muestra_puntos?: boolean
-  /** true en una ronda NETO: lo que llega es la clasificación bruta, y la tarjeta lo dice (chip "· bruto", "Gross +7"). */
+  /** true en una ronda NETO: lo que llega es la clasificación bruta, y la tarjeta lo dice (chip "Stroke Play Neto · en gross", "Gross +7"). */
   clasificacion_bruta?: boolean
   jugadores: JugadorEnVivo[]
   maxHolesCompleted: number

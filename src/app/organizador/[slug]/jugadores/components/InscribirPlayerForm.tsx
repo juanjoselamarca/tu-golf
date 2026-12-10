@@ -15,6 +15,7 @@ import { AgregarVarios } from './AgregarVarios'
 import { SelectorTeeInvitado, useTeeAlEnviar, type TeeDelInvitado } from '@/components/torneo/SelectorTeeInvitado'
 import { AvisoCampo } from '@/components/ui/AvisoCampo'
 import type { LoteDelAlta } from '../hooks/useLoteDelAlta'
+import type { LineaDeLaLista, ResultadoDeInscribir } from '../hooks/listaPegada'
 import { ID_CAMPO_HCP_DEL_ALTA } from '../hooks/useIndiceOHcpDelAlta'
 import { useAvisoIndiceAlEnviar } from '@/hooks/useAvisoIndiceAlEnviar'
 import { useConfirmaSinIndice } from '../hooks/useConfirmaSinIndice'
@@ -45,7 +46,7 @@ interface Props {
   teeDelInvitado: TeeDelInvitado
   onInscribirGuest: () => void
   /** Inscripcion masiva: recibe array de {name, hcp} y retorna cuantos se agregaron. */
-  onInscribirBatch?: (entries: Array<{ name: string; hcp: number | null }>) => Promise<number>
+  onInscribirBatch?: (entries: LineaDeLaLista[]) => Promise<ResultadoDeInscribir>
   /** `tournaments.hcp_calc_mode`: decide si el número del lote se rotula Índice o HCP. */
   hcpCalcMode?: string | null
   /** Con los grupos fijos (torneo iniciado), el alta no entra a ningún grupo ni tarjeta: se avisa, no se

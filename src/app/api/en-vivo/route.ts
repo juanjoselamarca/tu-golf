@@ -102,7 +102,7 @@ function filasDeEquipos(formato: 'scramble' | 'foursome', hoyos: readonly number
  * feed es público y el CDN lo cachea igual para todos. Decisión de producto
  * (Juanjo, 08-oct-2026), "solo bruto": nunca lleva nada neto.
  *  - Ronda NETO → `clasificacionBruta`: se publica la clasificación bruta y la
- *    tarjeta lo dice ("· bruto", "Gross +7"). Antes el feed mostraba el vs par
+ *    tarjeta lo dice ("Stroke Play Neto · en gross", "Gross +7"). Antes el feed mostraba el vs par
  *    bruto de un stroke play neto sin aclararlo, y se leía como el neto.
  *  - Puntos Stableford SÓLO en gross: en Stableford neto no se publican (con ellos
  *    y el bruto se deduce el handicap del jugador, y de ahí su índice); la ronda
