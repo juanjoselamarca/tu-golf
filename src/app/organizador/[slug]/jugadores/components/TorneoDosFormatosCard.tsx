@@ -11,7 +11,7 @@ import { ConfirmModal } from '@/components/ConfirmModal'
 import { formatDate } from '@/lib/format'
 import { NOMBRE_EVENTO_MAX, nombreDelEventoValido, nombreSugeridoDelEvento } from '@/golf/torneo/dos-formatos'
 import type { TorneoVinculable } from '@/lib/data/torneos-dos-formatos'
-import { rutaDeLaPortadaParaRevisar } from '@/golf/torneo/entrada-del-evento'
+import { rutaDeLaPortadaParaRevisar, TITULO_UNIR_EN_EVENTO } from '@/golf/torneo/entrada-del-evento'
 import { quitarUnionPendienteDeLaUrl, type UnionPendiente } from '@/lib/dos-formatos-cliente'
 import { inputStyle } from '../styles'
 import type { useTorneoDosFormatos } from '../hooks/useTorneoDosFormatos'
@@ -28,9 +28,6 @@ interface Props {
   /** Va dentro de un plegable que ya dice qué es: sin su propio título. */
   sinTitulo?: boolean
 }
-
-/** El título de la tarjeta y del plegable que la contiene. */
-export const TITULO_UNIR_EN_EVENTO = 'Unir a otro torneo en un evento'
 
 const tarjeta: CSSProperties = {
   background: 'var(--bg-surface)',

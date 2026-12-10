@@ -38,6 +38,7 @@ export default async function NuevoTorneoPage(props: NuevoTorneoPageProps) {
     if (!primero) evento = { paso: 'primero', nombre: nombreDelEvento }
     else if (primero.estado === 'ok') evento = { paso: 'segundo', nombre: nombreDelEvento, primero: primero.primero }
     else if (primero.estado === 'ya_en_otro_evento') problema = { tipo: 'ya_en_otro_evento', nombre: nombreDelEvento, primero: primero.primero, otroEvento: primero.evento }
+    else if (primero.estado === 'ya_empezo') problema = { tipo: 'ya_empezo', nombre: nombreDelEvento, primero: primero.primero }
     else if (primero.estado === 'ya_armado') problema = { tipo: 'ya_armado', nombre: nombreDelEvento, portadaSlug: primero.evento.slug, segundoSlug: primero.evento.segundoSlug }
     else problema = { tipo: primero.estado === 'error' ? 'no_se_pudo_leer' : 'no_encontrado', nombre: nombreDelEvento }
   }

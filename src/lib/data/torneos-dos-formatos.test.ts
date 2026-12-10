@@ -249,5 +249,6 @@ describe('ambosSinEmpezar', () => {
     expect(await ambosSinEmpezar(con([{ id: 'a', status: 'open' }, { id: 'b', status: 'in_progress' }]), ['a', 'b'])).toBe(false)
     expect(await ambosSinEmpezar(con([{ id: 'a', status: 'open' }, { id: 'b', status: 'closed' }]), ['a', 'b'])).toBe(false)
     expect(await ambosSinEmpezar(con([{ id: 'a', status: 'open' }]), ['a', 'b'])).toBeNull()
+    expect(await ambosSinEmpezar(con([{ id: 'a', status: 'in_progress' }]), ['a', 'b'])).toBe(false)
   })
 })

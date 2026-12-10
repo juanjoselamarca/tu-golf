@@ -55,6 +55,9 @@ export interface EntradaDelTorneo {
 
 export const ETIQUETA_VER_EN_VIVO = 'Ver en vivo'
 export const ETIQUETA_VER_RESULTADO = 'Ver resultado'
+
+/** Rótulo de la tarjeta (y su plegable) que une un torneo suelto con otro en un evento. Lo cita el aviso de separar. */
+export const TITULO_UNIR_EN_EVENTO = 'Unir a otro torneo en un evento'
 /** «Panel de Padre-Hijo»: el nombre dice de qué torneo es (el link va bajo la tarjeta, no dentro). */
 export function etiquetaPanel(nombreDelTorneo: string): string {
   return `Panel de ${nombreDelTorneo.trim()}`

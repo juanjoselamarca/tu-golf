@@ -92,6 +92,7 @@ export function textoDelAviso(evento: EventoNuevo): string {
 export type ProblemaDelEvento =
   | { tipo: 'no_se_pudo_leer'; nombre: string }
   | { tipo: 'no_encontrado'; nombre: string }
+  | { tipo: 'ya_empezo'; nombre: string; primero: PrimerTorneoDelEvento }
   /** `otroEvento`: el evento real donde está el primero (puede ser este, renombrado). */
   | { tipo: 'ya_en_otro_evento'; nombre: string; primero: PrimerTorneoDelEvento; otroEvento: { slug: string; nombre: string } }
   /** Volvió atrás tras crear el segundo: el evento ya está armado. */
@@ -103,6 +104,8 @@ export function textosDelProblema(p: ProblemaDelEvento): { titulo: string; texto
       return { titulo: 'No pudimos cargar el primer torneo', texto: `Revisa la señal y vuelve a intentar para seguir con el segundo torneo de «${p.nombre}».` }
     case 'no_encontrado':
       return { titulo: 'No encontramos el primer torneo', texto: `El primer torneo de «${p.nombre}» no está entre los que organizas. Puedes crear este suelto y unirlo después desde su panel.` }
+    case 'ya_empezo':
+      return { titulo: `«${p.primero.name}» ya empezó`, texto: `Solo se unen en un evento torneos que aún no empiezan. Puedes crear este torneo suelto.` }
     case 'ya_en_otro_evento':
       return {
         titulo: `«${p.primero.name}» ya está en «${p.otroEvento.nombre}»`,

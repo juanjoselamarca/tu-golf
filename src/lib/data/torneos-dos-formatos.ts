@@ -328,13 +328,14 @@ export async function listarTorneosVinculables(
   return lista.sort((a, b) => Number(b.mismaFecha) - Number(a.mismaFecha)).slice(0, 50)
 }
 
-/** Si los dos torneos siguen sin empezar. null si alguno no se ve (ajeno o borrado): eso lo decide `crearVinculo`. */
+/** Si los dos torneos siguen sin empezar: false si alguno visible empezó; null si no se ven los dos (lo decide `crearVinculo`). */
 export async function ambosSinEmpezar(supabase: SupabaseClient, ids: readonly [string, string]): Promise<boolean | null> {
   const { data, error } = await supabase.from('tournaments').select('id, status').in('id', [...ids])
   if (error) throw new Error(error.message)
   const filas = (data ?? []) as Array<{ id: string; status: string | null }>
+  if (filas.some((t) => !torneoSinEmpezar(t.status))) return false
   if (filas.length < 2) return null
-  return filas.every((t) => torneoSinEmpezar(t.status))
+  return true
 }
 
 export type ErrorDelVinculo = 'ya_vinculado' | 'torneo_ajeno' | 'tope_admins' | 'no_disponible' | 'error'

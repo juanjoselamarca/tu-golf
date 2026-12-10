@@ -182,7 +182,7 @@ export function PantallaDelProblema({ problema, reintentar, draftId }: { problem
               Ir al panel del primero
             </Link>
           )}
-          {problema.tipo === 'no_encontrado' && (
+          {(problema.tipo === 'no_encontrado' || problema.tipo === 'ya_empezo') && (
             <Link href="/organizador" className={buttonClassName({ variant: 'ghost', fullWidth: true })}>Mis torneos</Link>
           )}
         </div>

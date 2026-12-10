@@ -15,7 +15,7 @@ import type { RespuestaDosFormatos, TorneoVinculable, VinculoDelPanel } from '@/
 export function mensajeDelError(codigo: string | undefined): string {
   switch (codigo) {
     case 'ya_empezo': return 'Un torneo del evento ya empezó: los torneos ya no se pueden separar.'
-    case 'empezado': return 'Ese torneo ya empezó: solo se unen torneos que aún no empiezan.'
+    case 'empezado': return 'Uno de los dos torneos ya empezó: solo se unen torneos que aún no empiezan.'
     case 'ya_vinculado': return 'Ese torneo ya está en otro evento. Sepáralo primero.'
     case 'torneo_ajeno':
     case 'forbidden': return 'Solo puedes unir torneos que organizas.'

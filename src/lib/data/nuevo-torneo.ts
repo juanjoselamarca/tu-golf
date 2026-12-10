@@ -13,7 +13,7 @@ import {
 } from '@/lib/data/course-aptitud'
 import { captureError } from '@/lib/error-tracking'
 import { hoyEnChile } from '@/lib/fecha-chile'
-import { TORNEO_SIN_EMPEZAR_STATUSES } from '@/golf/tournament-status'
+import { TORNEO_SIN_EMPEZAR_STATUSES, torneoSinEmpezar } from '@/golf/tournament-status'
 import type { CourseOption, DraftSummary, TournamentSummary } from '@/app/organizador/nuevo/types'
 import { fetchEventoDelTorneo, fueraDeEventos, type EventoDelOrganizador, type EventoDosFormatos } from '@/lib/data/torneos-dos-formatos'
 
@@ -135,6 +135,8 @@ export type LecturaDelPrimerTorneo =
    * Ya está en ESTE evento (mismo nombre): el segundo ya se creó y se unió, y se volvió atrás o se recargó la URL vieja.
    */
   | { estado: 'ya_armado'; primero: PrimerTorneoDelEvento; evento: Pick<EventoDosFormatos, 'slug' | 'nombre'> & { segundoSlug: string } }
+  /** Ya empezó o terminó: un evento no se separa con un torneo empezado, así que no se une (Fable 10-dic). */
+  | { estado: 'ya_empezo'; primero: PrimerTorneoDelEvento }
   /** No se pudo leer (se reporta): se puede reintentar. */
   | { estado: 'error' }
 
@@ -147,7 +149,7 @@ export async function fetchPrimerTorneoDelEvento(
 ): Promise<LecturaDelPrimerTorneo> {
   const { data, error } = await supabase
     .from('tournaments')
-    .select('id, slug, name, course_id, date_start, hole_count, hoyo_inicio, formato_juego')
+    .select('id, slug, name, status, course_id, date_start, hole_count, hoyo_inicio, formato_juego')
     .eq('slug', slug)
     .eq('organizer_id', userId)
     .maybeSingle()
@@ -173,7 +175,7 @@ export async function fetchPrimerTorneoDelEvento(
     void captureError(err, { context: 'organizador.nuevo.evento_del_primer_torneo', meta: { slug } })
     return { estado: 'error' }
   }
-  if (!evento) return { estado: 'ok', primero }
+  if (!evento) return torneoSinEmpezar(data.status as string | null) ? { estado: 'ok', primero } : { estado: 'ya_empezo', primero }
   if (evento.nombre === nombreDelEvento) {
     const segundo = evento.primero.id === primero.id ? evento.segundo : evento.primero
     return { estado: 'ya_armado', primero, evento: { slug: evento.slug, nombre: evento.nombre, segundoSlug: segundo.slug } }
