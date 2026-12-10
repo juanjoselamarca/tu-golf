@@ -63,6 +63,8 @@ export function CambiarAnotadorSheet({ cambio, userId }: { cambio: UseCambiarAno
     cambio.cerrar()
   }
 
+  // Al cerrar la hoja se cierra también el buscador: reabrirla no lo trae abierto con el teclado encima.
+  if (!tarjeta && buscandoEn !== null) setBuscandoEn(null)
   if (!tarjeta) return null
   const enviando = envio.estado === 'enviando'
   const abierta = admiteCambioDeAnotador(tarjeta)
