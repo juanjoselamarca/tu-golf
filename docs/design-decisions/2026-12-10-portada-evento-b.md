@@ -19,7 +19,7 @@ Renders en `~/.gstack/projects/juanjoselamarca-tu-golf/designs/portada-evento-20
 Nombre y datos sobre fondo liso; la foto como miniatura. Panel con tabla de lo armado.
 
 ### Variante B — foto a todo el ancho, velo solo detrás del texto
-Foto a todo el ancho con el nombre del evento encima; el velo navy cubre solo el 40-45 % inferior. Cada torneo con el
+Foto a todo el ancho con el nombre del evento encima; el velo navy cubre solo el bloque de texto más 40 px de entrada (y arriba se reservan 64 px para los botones). Cada torneo con el
 marcador de la copa en dos bloques de equipo (Junior azul, Senior naranja), el titular de prod y «N puntos por jugar ·
 gana con N» del motor. Botones «Compartir» y «¿Anotas? Ingresa».
 
@@ -55,3 +55,11 @@ acción de cada torneo (Preparar con «Falta:», Iniciar torneo, Ver en vivo). L
 - El velo sobre fotos vive solo detrás del texto (excepción documentada en DESIGN.md §13); no se copia.
 - La foto del evento se guarda en `cover_image_url` de los dos torneos (sin columna nueva): guardar o quitar en uno solo
   dejaría la vieja del otro a la vista.
+
+## Correcciones tras la revisión Fable (10-dic)
+
+- Club con su nombre oficial y completo (`clubOficial`), en una sola función para la portada, la cabecera del en vivo y la imagen de WhatsApp: «Jueves 10 dic · C.G. Los Leones».
+- Antes de empezar la copa ya muestra 0 a 0 y «7 puntos por jugar · gana con 4» (el motor arma la copa sin tarjetas).
+- Torneo terminado con la copa sin definir: «Copa sin definir · faltan N matches», nunca «por jugar».
+- Las fotos de la cámara (3-8 MB) se achican en el teléfono y se suben; el límite de 5 MB se mide después de achicar.
+- Tiras de la copa con los colores medidos (Junior #1D4E89, Senior #A1450F), iguales en claro y oscuro.

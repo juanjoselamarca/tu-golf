@@ -2,7 +2,7 @@ import { test, expect, type Browser, type Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { adminClient, getTestUserId, sinError, sufijo } from './helpers/ronda-fixture'
-import { iniciarDesdeElPanel, limpiarTorneos, sembrarTorneoAbierto } from './helpers/torneo-por-grupos'
+import { iniciarDesdeElPanel, limpiarTorneos, sembrarTorneoAbierto, tarjetasDelTorneo } from './helpers/torneo-por-grupos'
 import { JUNIORS, MATCHES, SENIORS, EXTRA_PH, jugador } from './helpers/simulacion-lb/datos'
 
 /**
@@ -80,6 +80,10 @@ test('portada B del evento: fotos 390 px claro y oscuro de cada pantalla y estad
     await anon.goto(portada)
     await expect(anon.getByRole('heading', { level: 1, name: nombreEvento })).toBeVisible({ timeout: 30_000 })
     await expect(anon.getByTestId('portada-torneo-por-jugar').first()).toBeVisible({ timeout: 30_000 })
+    // Sin sesión de verdad: «¿Anotas? Ingresa»; y la copa sin iniciar ya muestra su 0 a 0 y lo que hay en juego.
+    await expect(anon.getByTestId('portada-entrar-para-anotar')).toBeVisible()
+    await expect(anon.getByTestId('portada-tira-A')).toBeVisible({ timeout: 30_000 })
+    await expect(anon.getByText('7 puntos por jugar · gana con 4')).toBeVisible()
     await foto(anon, 'portada-antes', tema)
     await anon.context().close()
 
@@ -159,21 +163,69 @@ test('portada B del evento: fotos 390 px claro y oscuro de cada pantalla y estad
     await expect(anon.getByTestId('cabecera-del-evento')).toBeVisible({ timeout: 30_000 })
     await foto(anon, 'envivo-largo-foto-rota', tema)
     await anon.context().close()
+    const p = await telefono(browser, baseURL, tema, true)
+    await p.goto(panel)
+    await expect(p.getByTestId('panel-evento-cambiar-foto')).toBeVisible({ timeout: 30_000 })
+    await foto(p, 'panel-largo-foto-rota', tema)
+    await p.context().close()
   }
   await cover(null)
   await sinError('nombre', adminClient().from('torneos_dos_formatos').update({ nombre: nombreEvento }).eq('id', ev[0].id).select('id'))
 
-  // ── Copa cerrada ────────────────────────────────────────────────────────────────────────────────────────────
+  // ── Torneo terminado con la copa sin definir (nadie anotó) ─────────────────────────────────────────────────
   await sinError('cerrar', adminClient().from('tournaments').update({ status: 'closed' }).eq('id', ryder.tournamentId).select('id'))
   for (const tema of TEMAS) {
     const anon = await telefono(browser, baseURL, tema, false)
     await anon.goto(portada)
     await expect(anon.getByTestId('portada-torneo-terminado')).toBeVisible({ timeout: 30_000 })
-    await foto(anon, 'portada-terminado', tema)
+    await expect(anon.getByTestId('portada-titular-copa')).toContainText('Copa sin definir', { timeout: 30_000 })
+    await foto(anon, 'portada-terminado-sin-definir', tema)
+    await anon.context().close()
+  }
+
+  // ── Copa decidida, con golpes reales que arma el motor ──────────────────────────────────────────────────────
+  // Gana cada hoyo del 1 al 9 el que hace 3 contra 7 (ningún golpe de ventaja da vuelta 4 golpes). Junior gana M1
+  // (Capitanes, vale 2), M2 y M3; Senior M4, M5 y M6: 4 a 3, Junior gana la copa. Tarjetas cerradas: puntos oficiales.
+  const tarjetas = await tarjetasDelTorneo(ryder.tournamentId)
+  const golpes = (n: number) => Object.fromEntries(Array.from({ length: 9 }, (_, i) => [String(i + 1), n]))
+  for (const [i, m] of MATCHES.entries()) {
+    const t = tarjetas[i]
+    const ganaJunior = i < 3
+    for (const [quien, gana] of [[jugador(m.junior).nombre, ganaJunior], [jugador(m.senior).nombre, !ganaJunior]] as const) {
+      await sinError('golpes', adminClient().from('ronda_libre_jugadores').update({ scores: golpes(gana ? 3 : 7) }).eq('ronda_id', t.rondaId).eq('nombre', quien).select('id'))
+    }
+    await sinError('cerrar tarjeta', adminClient().from('rondas_libres').update({ estado: 'finalizada' }).eq('id', t.rondaId).select('id'))
+  }
+  for (const tema of TEMAS) {
+    const anon = await telefono(browser, baseURL, tema, false)
+    await anon.goto(portada)
+    await expect(anon.getByTestId('portada-copa-decidida')).toContainText('Junior gana la copa', { timeout: 60_000 })
+    await foto(anon, 'portada-decidida', tema)
     await anon.goto(`/torneo/${ryder.slug}/en-vivo`)
     await expect(anon.getByTestId('cabecera-del-evento-terminado')).toBeVisible({ timeout: 30_000 })
-    await foto(anon, 'envivo-terminado', tema)
+    await foto(anon, 'envivo-decidida', tema)
     await anon.context().close()
+  }
+
+  // ── Evento sin copa (dos torneos de equipos) ────────────────────────────────────────────────────────────────
+  const pareja = (i: number) => ({ nombre: `Pareja ${i + 1}`, jugadores: [{ nombre: hijos[i].nombre, indice: hijos[i].indice ?? 20 }, { nombre: padres[i].nombre, indice: padres[i].indice ?? 20 }] })
+  const sc1 = await sembrarTorneoAbierto({ organizerId: org, registro: torneos, slugPrefijo: 'e2e-portada-b', nombre: 'Copa Amistad Scramble mañana', formato: 'scramble', grupos: [pareja(0), pareja(1)] })
+  const sc2 = await sembrarTorneoAbierto({ organizerId: org, registro: torneos, slugPrefijo: 'e2e-portada-b', nombre: 'Copa Amistad Scramble tarde', formato: 'scramble', hoyoInicio: 10, grupos: [pareja(2), pareja(3)] })
+  const slugSinCopa = `e2e-amistad-b-${sufijo()}`
+  await sinError('evento sin copa', adminClient().from('torneos_dos_formatos').insert({
+    slug: slugSinCopa, nombre: 'Copa Amistad', organizer_id: org, torneo_primero: sc1.tournamentId, torneo_segundo: sc2.tournamentId,
+  }).select('id'))
+  for (const tema of TEMAS) {
+    const anon = await telefono(browser, baseURL, tema, false)
+    await anon.goto(`/evento/${slugSinCopa}?portada=1`)
+    await expect(anon.getByRole('heading', { level: 1, name: 'Copa Amistad' })).toBeVisible({ timeout: 30_000 })
+    await foto(anon, 'portada-sin-copa', tema)
+    await anon.context().close()
+    const p = await telefono(browser, baseURL, tema, true)
+    await p.goto(`/organizador/evento/${slugSinCopa}`)
+    await expect(p.getByTestId('panel-evento-iniciar').first()).toBeVisible({ timeout: 30_000 })
+    await foto(p, 'panel-sin-copa', tema)
+    await p.context().close()
   }
   writeFileSync(join(DIR, 'medidas.json'), JSON.stringify(medidas, null, 2))
 })
