@@ -45,6 +45,8 @@ describe('Padre-Hijo en vivo', () => {
     expect(flechaDe('Chadwick')).toBeNull()
     expect(gwiDe('Chadwick')).toBe('52 %')
     expect(screen.getByRole('columnheader', { name: 'GWI' })).toBeTruthy()
+    // Columnas del mockup: Pos · Pareja · Neto · Thru · GWI (el bruto queda en la tarjeta de la pareja).
+    expect(screen.getAllByRole('columnheader').map((th) => th.textContent)).toEqual(['Pos', 'Pareja', 'Neto', 'Thru', 'GWI'])
     expect(screen.getByTestId('leyenda-del-gwi').textContent).toContain('GWI: % de ganar el torneo según el neto y los hoyos que quedan.')
   })
 
@@ -123,6 +125,7 @@ describe('Padre-Hijo en vivo', () => {
     expect(screen.queryByRole('columnheader', { name: 'GWI' })).toBeNull()
     expect(screen.queryByTestId('leyenda-del-gwi')).toBeNull()
     expect(screen.queryAllByTestId('gwi-de-la-pareja')).toHaveLength(0)
+    expect(screen.getByRole('columnheader', { name: 'Gross' })).toBeTruthy()
   })
 
   it('fuera de un evento: la tabla de siempre, sin GWI', () => {

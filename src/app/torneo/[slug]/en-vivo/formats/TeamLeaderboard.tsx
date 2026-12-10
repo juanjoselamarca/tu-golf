@@ -89,10 +89,12 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
   }
 
   const neto = sorted.some((t) => t.modo === 'neto')
-  const conGross = neto && sorted.some((t) => t.gross_vs_par !== undefined)
-  const principal = neto ? 'Neto' : sorted.some((t) => t.modo === 'gross') ? 'Gross' : 'Score'
   // Con todas las parejas terminadas no hay GWI (null): la columna desaparece.
   const gwi = presentacion?.gwi ?? null
+  // Con la columna GWI, la tabla del mockup aprobado (Pos · Pareja · Neto · Thru · GWI): el bruto se ve en la tarjeta
+  // de la pareja. Así el nombre cabe en una línea a 390 px.
+  const conGross = neto && !gwi && sorted.some((t) => t.gross_vs_par !== undefined)
+  const principal = neto ? 'Neto' : sorted.some((t) => t.modo === 'gross') ? 'Gross' : 'Score'
   const columnas = (conGross ? 5 : 4) + (gwi ? 1 : 0)
 
   const th: React.CSSProperties = {
