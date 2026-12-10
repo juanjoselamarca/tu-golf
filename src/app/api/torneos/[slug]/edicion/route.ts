@@ -33,9 +33,9 @@ const bodySchema = z.object({
   candados: z.object({ estructuraBloqueada: z.boolean(), canchaBloqueada: z.boolean() }),
 })
 
-const RESPUESTA: Record<Exclude<ResultadoDeGuardarEdicion['estado'], 'ok'>, { status: number; message: string }> = {
+const RESPUESTA: Record<Exclude<ResultadoDeGuardarEdicion['estado'], 'ok' | 'dato-invalido'>, { status: number; message: string }> = {
   'cambio-de-estado': { status: 409, message: MENSAJE_CAMBIO_DE_ESTADO },
-  'con-golpes': { status: 409, message: 'Ya hay golpes anotados: el formato, los hoyos y la modalidad quedan fijos. Recarga la página.' },
+  'con-golpes': { status: 409, message: 'Ya hay golpes anotados: el formato, los hoyos, la modalidad y la cancha quedan fijos. Recarga la página.' },
   'formato-invalido': { status: 400, message: 'Ese formato no se puede elegir para este torneo.' },
   rechazado: { status: 500, message: 'No se guardó. Revisa tu señal e intenta de nuevo.' },
 }
@@ -58,13 +58,13 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ slug: s
   const admin = createAdminClient()
   const { data: t, error: errT } = await admin
     .from('tournaments')
-    .select('id, organizer_id, format, formato_juego, modo_juego, course_id, hcp_pct, total_rounds')
+    .select('id, organizer_id, format, formato_juego, modo_juego, course_id, total_rounds, date_end')
     .eq('slug', slug)
     .maybeSingle()
   if (errT || !t) return NextResponse.json({ error: 'tournament_not_found' }, { status: 404 })
   const torneo = t as {
     id: string; organizer_id: string; format: string; formato_juego: string | null; modo_juego: string | null
-    course_id: string | null; hcp_pct: number | null; total_rounds: number | null
+    course_id: string | null; total_rounds: number | null; date_end: string | null
   }
   const denied = await denyWithoutPermission(admin, torneo, user.id, 'tournament.edit', { context: 'api.torneo.edicion.access' })
   if (denied) return denied
@@ -79,9 +79,10 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ slug: s
   }
 
   const r = await guardarEdicionDelTorneo(admin, torneo.id, edicion, candados, {
-    format: formatoAntes, course_id: torneo.course_id, hcp_pct: torneo.hcp_pct, total_rounds: torneo.total_rounds,
+    format: formatoAntes, course_id: torneo.course_id, total_rounds: torneo.total_rounds, date_end: torneo.date_end,
   })
   if (r.estado === 'ok') return NextResponse.json({ ok: true, teesSinEquivalente: r.teesSinEquivalente })
+  if (r.estado === 'dato-invalido') return NextResponse.json({ error: r.estado, message: r.mensaje }, { status: 400 })
   const { status, message } = RESPUESTA[r.estado]
   return NextResponse.json({ error: r.estado, message }, { status })
 }

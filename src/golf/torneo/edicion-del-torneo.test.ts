@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { formatosParaElegirAlEditar, motivoDeLaModalidadFija, motivoDelFormatoFijo } from './edicion-del-torneo'
+import {
+  errorDeLaFechaDeInicio, errorDeLosNombresDeEquipos, formatosParaElegirAlEditar, motivoDeLaModalidadFija, motivoDeLosEquiposFijos,
+  motivoDelFormatoFijo,
+} from './edicion-del-torneo'
 
 const valores = (f: string) => formatosParaElegirAlEditar(f).map((o) => o.value)
 
@@ -44,5 +47,35 @@ describe('motivoDeLaModalidadFija — se edita solo en borrador sin golpes (deci
     expect(motivoDeLaModalidadFija('open', false)).toMatch(/^Con la inscripción abierta queda fija.*vuelve el torneo a borrador\.$/)
     expect(motivoDeLaModalidadFija('in_progress', false)).toBe('Ya no se puede cambiar: el torneo empezó.')
     expect(motivoDeLaModalidadFija('closed', false)).toBe('Ya no se puede cambiar: el torneo empezó.')
+  })
+})
+
+describe('motivoDeLosEquiposFijos — motivo propio (no repite el de la modalidad)', () => {
+  it('borrador sin golpes: se pueden renombrar', () => expect(motivoDeLosEquiposFijos('draft', false)).toBeNull())
+  it('abierto: habla de los equipos, no de «cambiarla»', () => {
+    const m = motivoDeLosEquiposFijos('open', false)!
+    expect(m).toMatch(/equipos/)
+    expect(m).not.toBe(motivoDeLaModalidadFija('open', false))
+  })
+  it('con golpes o en juego: fijos', () => {
+    expect(motivoDeLosEquiposFijos('draft', true)).toMatch(/golpes/)
+    expect(motivoDeLosEquiposFijos('in_progress', false)).toMatch(/empezó/)
+  })
+})
+
+describe('errorDeLaFechaDeInicio / errorDeLosNombresDeEquipos (pantalla y servidor)', () => {
+  const dos = { total_rounds: 2, fecha_ronda_2: '2026-12-12', date_end: '2026-12-13' }
+  it('una ronda: cualquier fecha', () => expect(errorDeLaFechaDeInicio('2027-01-01', { ...dos, total_rounds: 1 })).toBeNull())
+  it('hasta el día de la ronda 2', () => {
+    expect(errorDeLaFechaDeInicio('2026-12-12', dos)).toBeNull()
+    expect(errorDeLaFechaDeInicio('2026-12-13', dos)).toMatch(/ronda 2/)
+  })
+  it('sin fecha de la ronda 2: contra la última', () => {
+    expect(errorDeLaFechaDeInicio('2026-12-14', { ...dos, fecha_ronda_2: null })).toMatch(/última ronda/)
+  })
+  it('nombres vacíos o repetidos', () => {
+    expect(errorDeLosNombresDeEquipos(['A', ' '])).toMatch(/necesita un nombre/)
+    expect(errorDeLosNombresDeEquipos(['Leones', 'LEONES '])).toMatch(/llamarse igual/)
+    expect(errorDeLosNombresDeEquipos(['Leones', 'Tigres'])).toBeNull()
   })
 })

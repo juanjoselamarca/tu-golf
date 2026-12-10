@@ -22,7 +22,7 @@ beforeEach(() => { mockCapture.mockClear(); mockRemapear.mockClear() })
 
 describe('guardarEdicionDelTorneo — guard de estado en el UPDATE', () => {
   type Resp = { data: unknown; error: unknown }
-  const cliente = (resp: Resp, golpes = 0) => {
+  const cliente = (resp: Resp, golpes = 0, opts: { errorEquipos?: boolean; fechaRonda2?: string } = {}) => {
     const llamadas: unknown[][] = []
     const q: Record<string, unknown> = {}
     for (const m of ['update', 'eq', 'in']) q[m] = (...a: unknown[]) => { llamadas.push([m, ...a]); return q }
@@ -30,12 +30,17 @@ describe('guardarEdicionDelTorneo — guard de estado en el UPDATE', () => {
     const cats: Record<string, unknown> = {}
     cats.update = (...a: unknown[]) => { llamadas.push(['categories.update', ...a]); return cats }
     let eqs = 0
-    cats.eq = () => (++eqs % 2 === 0 ? Promise.resolve({ error: null }) : cats)
+    cats.eq = () => (++eqs % 2 === 0 ? Promise.resolve({ error: opts.errorEquipos ? { message: 'x' } : null }) : cats)
     const conteo = { select: () => ({ eq: () => Promise.resolve({ count: golpes, error: null }) }) }
-    const sb = { from: (t: string) => (t === 'hole_scores' ? conteo : t === 'categories' ? cats : q) } as never
+    const r2: Record<string, unknown> = {}
+    r2.select = () => r2
+    r2.eq = () => r2
+    r2.maybeSingle = () => Promise.resolve({ data: opts.fechaRonda2 ? { date: opts.fechaRonda2 } : null, error: null })
+    const tablas: Record<string, unknown> = { hole_scores: conteo, categories: cats, tournament_rounds: r2 }
+    const sb = { from: (t: string) => tablas[t] ?? q } as never
     return { sb, llamadas }
   }
-  const antes = { format: 'scramble', course_id: 'c1', hcp_pct: 100, total_rounds: 1 }
+  const antes = { format: 'scramble', course_id: 'c1', total_rounds: 1, date_end: '2026-12-10' }
 
   it('con la estructura: solo en borrador, con select para saber si tocó la fila', async () => {
     const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null })
@@ -86,10 +91,36 @@ describe('guardarEdicionDelTorneo — guard de estado en el UPDATE', () => {
     expect(mockRemapear).toHaveBeenCalledWith(sb, 't', 'c2')
   })
 
-  it('misma cancha: no se tocan los tees', async () => {
+  it('misma cancha: el remapeo corre igual (idempotente) — un reintento tras un fallo lo necesita', async () => {
     const { sb } = cliente({ data: [{ id: 't' }], error: null })
     await guardarEdicionDelTorneo(sb, 't', base, abierto, antes)
+    expect(mockRemapear).toHaveBeenCalledWith(sb, 't', 'c1')
+  })
+
+  it('P1: fallan los equipos tras cambiar la cancha → el reintento (cancha ya guardada) remapea los tees', async () => {
+    const copa = { ...antes, format: 'match_play' }
+    const edicion = { ...base, format: 'match_play', hoyoInicio: 1, courseId: 'c2', equipos: [{ id: 'k1', name: 'Juniors' }, { id: 'k2', name: 'Seniors' }] }
+    const a = cliente({ data: [{ id: 't' }], error: null }, 0, { errorEquipos: true })
+    expect(await guardarEdicionDelTorneo(a.sb, 't', edicion, libre, copa)).toEqual({ estado: 'rechazado' })
+    // Los tees se remapearon ANTES de fallar los equipos.
+    expect(mockRemapear).toHaveBeenCalledTimes(1)
+    mockRemapear.mockClear()
+    // Reintento: la base ya tiene la cancha c2 (antes.course_id === courseId) y el remapeo corre igual.
+    const b = cliente({ data: [{ id: 't' }], error: null })
+    expect(await guardarEdicionDelTorneo(b.sb, 't', edicion, libre, { ...copa, course_id: 'c2' })).toEqual({ estado: 'ok', teesSinEquivalente: 0 })
+    expect(mockRemapear).toHaveBeenCalledWith(b.sb, 't', 'c2')
+  })
+
+  it('torneo en juego: los tees no se tocan', async () => {
+    const { sb } = cliente({ data: [{ id: 't' }], error: null })
+    await guardarEdicionDelTorneo(sb, 't', { ...base, courseId: 'c2' }, enJuego, antes)
     expect(mockRemapear).not.toHaveBeenCalled()
+  })
+
+  it('abierto con golpes: no se cambia la cancha (el servidor lo revisa, no solo la pantalla)', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, 3)
+    expect(await guardarEdicionDelTorneo(sb, 't', { ...base, courseId: 'c2' }, abierto, antes)).toEqual({ estado: 'con-golpes' })
+    expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
   })
 
   it('no se pudieron revisar los tees: se guarda igual, se reporta y se avisa (null)', async () => {
@@ -103,10 +134,49 @@ describe('guardarEdicionDelTorneo — guard de estado en el UPDATE', () => {
     const copa = { ...antes, format: 'match_play' }
     const equipos = [{ id: 'k1', name: 'Juniors' }]
     const a = cliente({ data: [{ id: 't' }], error: null })
-    await guardarEdicionDelTorneo(a.sb, 't', { ...base, format: 'match_play', equipos }, libre, copa)
+    await guardarEdicionDelTorneo(a.sb, 't', { ...base, format: 'match_play', hoyoInicio: 1, equipos }, libre, copa)
     expect(a.llamadas).toContainEqual(['categories.update', { name: 'Juniors' }])
     const b = cliente({ data: [{ id: 't' }], error: null })
     await guardarEdicionDelTorneo(b.sb, 't', { ...base, equipos }, libre, antes)
     expect(b.llamadas.some((l) => l[0] === 'categories.update')).toBe(false)
+  })
+
+  describe('valida lo mismo que la pantalla', () => {
+    const sinUpdate = (ll: unknown[][]) => ll.some((l) => l[0] === 'update')
+
+    it('fecha después de la ronda 2: dato inválido, sin escribir', async () => {
+      const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, 0, { fechaRonda2: '2026-12-12' })
+      const r = await guardarEdicionDelTorneo(sb, 't', { ...base, dateStart: '2026-12-14' }, abierto, { ...antes, total_rounds: 2, date_end: '2026-12-12' })
+      expect(r).toEqual({ estado: 'dato-invalido', mensaje: 'La fecha no puede quedar después de la ronda 2.' })
+      expect(sinUpdate(llamadas)).toBe(false)
+    })
+
+    it('el mismo día que la ronda 2 sí vale', async () => {
+      const { sb } = cliente({ data: [{ id: 't' }], error: null }, 0, { fechaRonda2: '2026-12-12' })
+      const r = await guardarEdicionDelTorneo(sb, 't', { ...base, dateStart: '2026-12-12' }, abierto, { ...antes, total_rounds: 2 })
+      expect(r.estado).toBe('ok')
+    })
+
+    it('hoyos que el formato no ofrece (match play por el 10): dato inválido', async () => {
+      const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null })
+      const r = await guardarEdicionDelTorneo(sb, 't', { ...base, format: 'match_play', holeCount: 9, hoyoInicio: 10 }, libre, { ...antes, format: 'match_play' })
+      expect(r.estado).toBe('dato-invalido')
+      expect(sinUpdate(llamadas)).toBe(false)
+    })
+
+    it('hoyos fuera de las opciones (12): dato inválido; con la estructura fija no se revisan (no viajan)', async () => {
+      const a = cliente({ data: [{ id: 't' }], error: null })
+      expect((await guardarEdicionDelTorneo(a.sb, 't', { ...base, holeCount: 12 }, libre, antes)).estado).toBe('dato-invalido')
+      const b = cliente({ data: [{ id: 't' }], error: null })
+      expect((await guardarEdicionDelTorneo(b.sb, 't', { ...base, holeCount: 12 }, enJuego, antes)).estado).toBe('ok')
+    })
+
+    it('equipos con el mismo nombre (sin mirar mayúsculas): dato inválido', async () => {
+      const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null })
+      const equipos = [{ id: 'k1', name: 'Leones' }, { id: 'k2', name: ' leones ' }]
+      const r = await guardarEdicionDelTorneo(sb, 't', { ...base, format: 'match_play', hoyoInicio: 1, equipos }, libre, { ...antes, format: 'match_play' })
+      expect(r).toEqual({ estado: 'dato-invalido', mensaje: 'Los dos equipos no pueden llamarse igual.' })
+      expect(sinUpdate(llamadas)).toBe(false)
+    })
   })
 })

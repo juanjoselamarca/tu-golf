@@ -9,7 +9,6 @@ import { captureError } from '@/lib/error-tracking'
 import { resolveFormatoJuego } from '@/golf/formats'
 import { hoyoDeSalidaEfectivo, type HoyoDeSalidaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
 import { modoDeJuego } from '@/golf/core/rules'
-import { hcpPctEfectivo, type FormatoParaHcpPct } from '@/golf/core/playing-handicap'
 import { displayTees } from './hoja-salida'
 
 type Cliente = Pick<SupabaseClient, 'from'>
@@ -69,7 +68,7 @@ export async function leerTorneoParaEditar(supabase: Cliente, slug: string): Pro
 }
 
 /** Fecha de la ronda 2. Un fallo no bloquea: se valida contra `date_end` (la última ronda). */
-async function leerFechaDeLaRonda2(supabase: Cliente, torneoId: string): Promise<string | null> {
+export async function leerFechaDeLaRonda2(supabase: Cliente, torneoId: string): Promise<string | null> {
   const { data, error } = await supabase
     .from('tournament_rounds').select('date').eq('tournament_id', torneoId).eq('round_number', 2).maybeSingle()
   if (error) {
@@ -143,8 +142,8 @@ export interface CandadosDeLaEdicion { estructuraBloqueada: boolean; canchaBloqu
 export const ESTADOS_QUE_EDITAN_LA_ESTRUCTURA = ['draft'] as const
 export const ESTADOS_QUE_EDITAN_LA_CANCHA = ['draft', 'open'] as const
 
-/** La fila que se escribe. Pura para testearla. `hcpPctActual` es la columna de hoy (se recalcula con el modo). */
-export function filaDeLaEdicion(e: EdicionDelTorneo, candados: CandadosDeLaEdicion, hcpPctActual?: number | null) {
+/** La fila que se escribe. Pura para testearla. */
+export function filaDeLaEdicion(e: EdicionDelTorneo, candados: CandadosDeLaEdicion) {
   return {
     name: e.name,
     ...(candados.canchaBloqueada ? {} : { course_id: e.courseId }),
@@ -154,8 +153,8 @@ export function filaDeLaEdicion(e: EdicionDelTorneo, candados: CandadosDeLaEdici
       format: e.format,
       formato_juego: e.format,
       modo_juego: modoDeJuego(e.modo),
-      // El % EFECTIVO, como al publicar: un gross o un scramble guardan 100 (la columna nunca dice algo que no se juega).
-      hcp_pct: hcpPctEfectivo({ formato: e.format as FormatoParaHcpPct, modo: e.modo, hcpPct: hcpPctActual }),
+      // `hcp_pct` NO se escribe: este formulario no lo edita, y todos lo leen por `hcpPctDelTorneo` (gross o bola
+      // compartida → 100). Si pasar a gross lo dejara en 100, volver a neto perdía en silencio el 85 % elegido.
       ...filaDeLosHoyos(e),
     }),
     // `tees` y `use_handicap` no se escriben: `tees` guarda el modo de asignación del wizard (por jugador, manual), y

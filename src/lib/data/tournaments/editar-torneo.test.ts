@@ -31,9 +31,10 @@ describe('filaDeLaEdicion', () => {
     expect(filaDeLaEdicion({ ...base, hoyoInicio: null }, libre).hoyo_inicio).toBe(1)
   })
 
-  it('modalidad: modo_juego y el % efectivo (gross guarda 100; neto conserva el % del torneo)', () => {
-    expect(filaDeLaEdicion({ ...base, format: 'stroke_play', modo: 'gross' }, libre, 85)).toMatchObject({ modo_juego: 'gross', hcp_pct: 100 })
-    expect(filaDeLaEdicion({ ...base, format: 'stroke_play', modo: 'neto' }, libre, 85)).toMatchObject({ modo_juego: 'neto', hcp_pct: 85 })
+  it('modalidad: escribe modo_juego y NO hcp_pct (neto 85 % → gross → neto recupera su 85 %)', () => {
+    expect(filaDeLaEdicion({ ...base, format: 'stroke_play', modo: 'gross' }, libre)).toMatchObject({ modo_juego: 'gross' })
+    expect(filaDeLaEdicion({ ...base, format: 'stroke_play', modo: 'gross' }, libre)).not.toHaveProperty('hcp_pct')
+    expect(filaDeLaEdicion({ ...base, format: 'stroke_play', modo: 'neto' }, libre)).not.toHaveProperty('hcp_pct')
   })
 })
 

@@ -13,7 +13,10 @@ import { netoBloqueadoPorPlan } from '@/golf/billing/modo-por-plan'
 import type { NetoFeature } from '@/golf/billing/plans'
 import { opcionDeHoyosActual } from '@/golf/torneo/opciones-de-hoyos'
 import { rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
-import { formatosParaElegirAlEditar, motivoDeLaModalidadFija, motivoDelFormatoFijo } from '@/golf/torneo/edicion-del-torneo'
+import {
+  errorDeLaFechaDeInicio, errorDeLosNombresDeEquipos, formatosParaElegirAlEditar, motivoDeLaModalidadFija, motivoDeLosEquiposFijos,
+  motivoDelFormatoFijo,
+} from '@/golf/torneo/edicion-del-torneo'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { captureError } from '@/lib/error-tracking'
 import {
@@ -35,15 +38,22 @@ export function avisoDeTees(sinEquivalente: number | null): string | null {
   return `Vuelve a elegir el tee de ${sinEquivalente} ${sinEquivalente === 1 ? 'jugador' : 'jugadores'} en Inscritos: la cancha nueva no tiene su tee.`
 }
 
-/**
- * La fecha que se valida con varias rondas: la de la ronda 2 (la que le sigue a la primera); sin ella, la última.
- * Se puede jugar dos rondas el mismo día, así que igual vale.
- */
+/** La misma validación que hace el servidor (`errorDeLaFechaDeInicio`). */
 export function errorDeFecha(fecha: string, t: Pick<TorneoParaEditar, 'total_rounds' | 'fecha_ronda_2' | 'date_end'>): string | null {
-  if ((t.total_rounds ?? 1) <= 1) return null
-  const tope = t.fecha_ronda_2 ?? t.date_end
-  if (!tope || fecha <= tope) return null
-  return t.fecha_ronda_2 ? 'La fecha no puede quedar después de la ronda 2.' : 'La fecha no puede quedar después de la última ronda.'
+  return errorDeLaFechaDeInicio(fecha, t)
+}
+
+/**
+ * Lo que se le muestra al organizador si el servidor rechaza el guardado. Nunca el código crudo (`rate_limited`,
+ * `invalid_body`): el mensaje del servidor si viene, o uno propio por estado.
+ */
+export function mensajeDelRechazo(status: number, message: string | undefined): string {
+  if (message) return message
+  if (status === 429) return 'Guardaste muchas veces seguidas. Espera unos minutos e intenta de nuevo.'
+  if (status === 400) return 'Algún dato no es válido. Revisa el formulario e intenta de nuevo.'
+  if (status === 401) return 'Tu sesión expiró. Vuelve a entrar e intenta de nuevo.'
+  if (status === 403) return 'No tienes permiso para editar este torneo.'
+  return 'No se guardó. Revisa tu señal e intenta de nuevo.'
 }
 
 export function useEditarTorneo(tournament: TorneoParaEditar) {
@@ -75,6 +85,7 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
   const canchaBloqueada = canchaDelTorneoBloqueada(tournament.status, hasScores)
   const motivoFormatoFijo = motivoDelFormatoFijo(tournament.format, tournament.status, hasScores)
   const motivoModalidadFija = motivoDeLaModalidadFija(tournament.status, hasScores)
+  const motivoEquiposFijos = motivoDeLosEquiposFijos(tournament.status, hasScores)
   const formatos = formatosParaElegirAlEditar(tournament.format)
   // Los equipos que se renombran son los dos lados de la copa (categorías). Renombrar no mueve a nadie: cada jugador
   // sigue en su categoría (`players.category_id`).
@@ -106,9 +117,8 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
       if (errFecha) { setFieldError('date', errFecha); conErrores = true }
     }
     if (equiposEditables) {
-      const nombres = equipos.map((c) => c.name.trim().toLowerCase())
-      if (nombres.some((n) => !n)) { setFieldError('equipos', 'Cada equipo necesita un nombre.'); conErrores = true }
-      else if (new Set(nombres).size < nombres.length) { setFieldError('equipos', 'Los dos equipos no pueden llamarse igual.'); conErrores = true }
+      const errEquipos = errorDeLosNombresDeEquipos(equipos.map((c) => c.name))
+      if (errEquipos) { setFieldError('equipos', errEquipos); conErrores = true }
     }
     if (conErrores) return
 
@@ -127,9 +137,9 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
           candados: { estructuraBloqueada, canchaBloqueada },
         }),
       })
-      const body = (await res.json().catch(() => ({}))) as { message?: string; error?: string; teesSinEquivalente?: number | null }
+      const body = (await res.json().catch(() => ({}))) as { message?: string; teesSinEquivalente?: number | null }
       if (!res.ok) {
-        setErrorGeneral(body.message ?? body.error ?? 'No se guardó. Revisa tu señal e intenta de nuevo.')
+        setErrorGeneral(mensajeDelRechazo(res.status, body.message))
         return
       }
       const aviso = avisoDeTees(body.teesSinEquivalente ?? 0)
@@ -150,7 +160,7 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
 
   return {
     name, cambiarNombre, courseSearch, buscarCancha, selectedCourse, elegirCancha, format, setFormat, formatos,
-    modo, setModo, netoBloqueado, motivoModalidadFija, equipos, renombrarEquipo, equiposEditables,
+    modo, setModo, netoBloqueado, motivoModalidadFija, motivoEquiposFijos, equipos, renombrarEquipo, equiposEditables,
     opcionHoyos, elegirHoyos, dateValue, cambiarFecha, coverUrl, setCoverUrl, loading, fieldError, guardar,
     estructuraBloqueada, motivoFormatoFijo, canchaBloqueada, hasScores, errorGeneral, avisoTrasGuardar,
   }

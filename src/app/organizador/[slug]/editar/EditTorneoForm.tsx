@@ -207,7 +207,7 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
                 <p style={nota}>Cambiar el nombre no mueve a nadie: cada jugador sigue en su equipo.</p>
               </div>
             ) : lados ? (
-              <FilaFija titulo="Equipos" motivo={e.motivoModalidadFija}>
+              <FilaFija titulo="Equipos" motivo={e.motivoEquiposFijos}>
                 {(['A', 'B'] as const).map((l, i) => (
                   <span key={l}>
                     {i > 0 && ' · '}

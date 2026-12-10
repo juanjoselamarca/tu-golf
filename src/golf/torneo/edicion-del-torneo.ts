@@ -59,3 +59,33 @@ export function motivoDeLaModalidadFija(status: string | null | undefined, hasSc
   if (status === 'open') return 'Con la inscripción abierta queda fija: los jugadores se inscribieron sabiendo cómo se juega. Para cambiarla, vuelve el torneo a borrador.'
   return 'Ya no se puede cambiar: el torneo empezó.'
 }
+
+/** Por qué los nombres de los equipos de la copa ya no se cambian; null si se puede (misma regla que la modalidad). */
+export function motivoDeLosEquiposFijos(status: string | null | undefined, hasScores: boolean): string | null {
+  if (hasScores) return 'Ya hay golpes anotados: los equipos quedan como están.'
+  if (status == null || status === 'draft') return null
+  if (status === 'open') return 'Con la inscripción abierta los equipos quedan fijos: los jugadores ya eligieron el suyo. Para renombrarlos, vuelve el torneo a borrador.'
+  return 'Ya no se pueden cambiar: el torneo empezó.'
+}
+
+/**
+ * Error de la fecha de inicio con varias rondas: no puede quedar después de la ronda 2 (la que le sigue); sin su
+ * fecha, de la última. Se pueden jugar dos rondas el mismo día, así que igual vale. La usan la pantalla y el servidor.
+ */
+export function errorDeLaFechaDeInicio(
+  fecha: string,
+  t: { total_rounds: number | null | undefined; fecha_ronda_2: string | null | undefined; date_end: string | null | undefined },
+): string | null {
+  if ((t.total_rounds ?? 1) <= 1) return null
+  const tope = t.fecha_ronda_2 ?? t.date_end
+  if (!tope || fecha <= tope) return null
+  return t.fecha_ronda_2 ? 'La fecha no puede quedar después de la ronda 2.' : 'La fecha no puede quedar después de la última ronda.'
+}
+
+/** Error de los nombres de los equipos de la copa (vacíos o repetidos, sin mirar mayúsculas); null si están bien. */
+export function errorDeLosNombresDeEquipos(nombres: ReadonlyArray<string>): string | null {
+  const limpios = nombres.map((n) => n.trim().toLowerCase())
+  if (limpios.some((n) => !n)) return 'Cada equipo necesita un nombre.'
+  if (new Set(limpios).size < limpios.length) return 'Los dos equipos no pueden llamarse igual.'
+  return null
+}

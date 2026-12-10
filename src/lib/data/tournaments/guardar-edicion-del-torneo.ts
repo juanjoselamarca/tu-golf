@@ -8,8 +8,12 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
 import { isMatchPlayFormat } from '@/golf/formats'
-import { formatosParaElegirAlEditar } from '@/golf/torneo/edicion-del-torneo'
-import { estadosQuePermitenLaEdicion, filaDeLaEdicion, torneoTieneGolpes, type CandadosDeLaEdicion, type EdicionDelTorneo } from './editar-torneo'
+import { errorDeLaFechaDeInicio, errorDeLosNombresDeEquipos, formatosParaElegirAlEditar } from '@/golf/torneo/edicion-del-torneo'
+import { opcionesDeHoyosDelTorneo } from '@/golf/torneo/opciones-de-hoyos'
+import {
+  estadosQuePermitenLaEdicion, filaDeLaEdicion, leerFechaDeLaRonda2, torneoTieneGolpes, type CandadosDeLaEdicion,
+  type EdicionDelTorneo,
+} from './editar-torneo'
 import { remapearTeesPorCambioDeCancha } from './remapear-tees-por-cancha'
 
 type Cliente = Pick<SupabaseClient, 'from'>
@@ -18,19 +22,43 @@ type Cliente = Pick<SupabaseClient, 'from'>
 export interface TorneoAntesDeGuardar {
   format: string
   course_id: string | null
-  hcp_pct: number | null
   total_rounds: number | null
+  date_end: string | null
 }
 
 export type ResultadoDeGuardarEdicion =
   | { estado: 'ok'; teesSinEquivalente: number | null }
+  | { estado: 'dato-invalido'; mensaje: string }
   | { estado: 'cambio-de-estado' | 'con-golpes' | 'formato-invalido' | 'rechazado' }
 
 /**
+ * Lo mismo que valida la pantalla, del lado del servidor (la pantalla no es la autoridad): fecha contra la ronda 2,
+ * hoyos entre las opciones del formato y nombres de equipo distintos. null si está todo bien.
+ */
+async function errorDeLaEdicion(
+  supabase: Cliente, torneoId: string, e: Omit<EdicionDelTorneo, 'totalRounds'>, candados: CandadosDeLaEdicion,
+  antes: TorneoAntesDeGuardar,
+): Promise<string | null> {
+  const fechaRonda2 = (antes.total_rounds ?? 1) > 1 ? await leerFechaDeLaRonda2(supabase, torneoId) : null
+  const errFecha = errorDeLaFechaDeInicio(e.dateStart, { total_rounds: antes.total_rounds, fecha_ronda_2: fechaRonda2, date_end: antes.date_end })
+  if (errFecha) return errFecha
+  if (candados.estructuraBloqueada) return null
+  const hoyoInicio = e.hoyoInicio ?? 1
+  if (!opcionesDeHoyosDelTorneo(e.format).some((o) => o.holeCount === e.holeCount && o.hoyoInicio === hoyoInicio)) {
+    return 'Esa cantidad de hoyos no se puede elegir para este formato.'
+  }
+  if (e.equipos?.length) return errorDeLosNombresDeEquipos(e.equipos.map((q) => q.name))
+  return null
+}
+
+/**
  * Guarda la edición. El UPDATE lleva el estado que admite lo que viaja (`estadosQuePermitenLaEdicion`) y `.select`:
- * 0 filas = el torneo cambió de estado en otra pestaña ('cambio-de-estado'), nunca un éxito mudo. Con la cancha nueva,
- * el tee de cada inscrito pasa al equivalente (`teesSinEquivalente`: cuántos quedaron sin tee; null si no se pudo
- * revisar, y queda registrado).
+ * 0 filas = el torneo cambió de estado en otra pestaña ('cambio-de-estado'), nunca un éxito mudo.
+ *
+ * Tees: con la cancha editable se remapean SIEMPRE, no solo si la cancha cambió en esta llamada. Si un paso posterior
+ * fallaba, la cancha ya había cambiado y al reintentar `courseId === antes.course_id`: el remapeo no volvía a correr
+ * y los inscritos quedaban con tees de la cancha anterior. Es idempotente (un tee que ya es de la cancha no se toca).
+ * `teesSinEquivalente`: cuántos quedaron sin tee; null si no se pudo revisar (queda registrado).
  */
 export async function guardarEdicionDelTorneo(
   supabase: Cliente,
@@ -39,12 +67,16 @@ export async function guardarEdicionDelTorneo(
   candados: CandadosDeLaEdicion,
   antes: TorneoAntesDeGuardar,
 ): Promise<ResultadoDeGuardarEdicion> {
-  if (!candados.estructuraBloqueada) {
+  if (!candados.estructuraBloqueada && !formatosParaElegirAlEditar(antes.format).some((f) => f.value === e.format)) {
     // Solo entre formatos de la misma estructura (un torneo por equipos no pasa a individual desde acá).
-    if (!formatosParaElegirAlEditar(antes.format).some((f) => f.value === e.format)) return { estado: 'formato-invalido' }
-    if (await torneoTieneGolpes(supabase, torneoId)) return { estado: 'con-golpes' }
+    return { estado: 'formato-invalido' }
   }
-  const fila = filaDeLaEdicion({ ...e, totalRounds: antes.total_rounds }, candados, antes.hcp_pct)
+  const mensaje = await errorDeLaEdicion(supabase, torneoId, e, candados, antes)
+  if (mensaje) return { estado: 'dato-invalido', mensaje }
+  // Con golpes ni la estructura ni la cancha se tocan (la cancha cambia el rating de tarjetas ya anotadas).
+  if (!candados.canchaBloqueada && await torneoTieneGolpes(supabase, torneoId)) return { estado: 'con-golpes' }
+
+  const fila = filaDeLaEdicion({ ...e, totalRounds: antes.total_rounds }, candados)
   let q = supabase.from('tournaments').update(fila).eq('id', torneoId)
   const estados = estadosQuePermitenLaEdicion(candados)
   if (estados) q = q.in('status', [...estados])
@@ -55,6 +87,17 @@ export async function guardarEdicionDelTorneo(
   }
   if ((data ?? []).length === 0) return { estado: 'cambio-de-estado' }
 
+  // Antes que los equipos: si renombrarlos falla, los tees ya quedaron en la cancha nueva.
+  let teesSinEquivalente: number | null = 0
+  if (!candados.canchaBloqueada) {
+    try {
+      teesSinEquivalente = await remapearTeesPorCambioDeCancha(supabase, torneoId, e.courseId)
+    } catch (err) {
+      await captureError(err, { context: 'torneo.editar.tees', meta: { torneoId } })
+      teesSinEquivalente = null
+    }
+  }
+
   // Solo los dos lados de una copa: renombrar una categoría no mueve a nadie (`players.category_id`).
   if (!candados.estructuraBloqueada && e.equipos?.length && isMatchPlayFormat(antes.format)) {
     for (const eq of e.equipos) {
@@ -63,16 +106,6 @@ export async function guardarEdicionDelTorneo(
         await captureError(eEq, { context: 'torneo.editar.equipos', meta: { torneoId } })
         return { estado: 'rechazado' }
       }
-    }
-  }
-
-  let teesSinEquivalente: number | null = 0
-  if (!candados.canchaBloqueada && e.courseId !== antes.course_id) {
-    try {
-      teesSinEquivalente = await remapearTeesPorCambioDeCancha(supabase, torneoId, e.courseId)
-    } catch (err) {
-      await captureError(err, { context: 'torneo.editar.tees', meta: { torneoId } })
-      teesSinEquivalente = null
     }
   }
   return { estado: 'ok', teesSinEquivalente }

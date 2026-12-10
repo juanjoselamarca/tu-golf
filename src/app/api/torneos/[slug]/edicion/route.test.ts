@@ -48,7 +48,7 @@ const patch = (body: unknown) => PATCH(
 beforeEach(() => {
   authUser = { id: OWNER }; puede = true; rechazoPlan = null; gate.length = 0; guardados.length = 0
   resultado = { estado: 'ok', teesSinEquivalente: 0 }
-  torneo = { id: 't1', organizer_id: OWNER, format: 'match_play', formato_juego: 'match_play', modo_juego: 'gross', course_id: 'c1', hcp_pct: 100, total_rounds: 1 }
+  torneo = { id: 't1', organizer_id: OWNER, format: 'match_play', formato_juego: 'match_play', modo_juego: 'gross', course_id: 'c1', total_rounds: 1, date_end: '2026-12-12' }
 })
 
 describe('PATCH edicion', () => {
@@ -91,6 +91,14 @@ describe('PATCH edicion', () => {
     const res = await patch(cuerpo({ totalRounds: 1 }))
     expect(await res.json()).toEqual({ ok: true, teesSinEquivalente: 2 })
     expect(guardados[0][3]).toMatchObject({ total_rounds: 1, format: 'match_play', course_id: 'c1' })
+  })
+
+  it('dato inválido (fecha, hoyos, equipos): 400 con el mensaje del servidor; date_end sale de la base', async () => {
+    resultado = { estado: 'dato-invalido', mensaje: 'La fecha no puede quedar después de la ronda 2.' }
+    const res = await patch(cuerpo())
+    expect(res.status).toBe(400)
+    expect((await res.json()).message).toBe('La fecha no puede quedar después de la ronda 2.')
+    expect(guardados[0][3]).toMatchObject({ date_end: '2026-12-12' })
   })
 
   it('cuerpo inválido: 400', async () => {
