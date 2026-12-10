@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
-import { hoyEnChile } from '@/lib/fecha-chile'
+import { hoyEnChile, horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import { useToast } from '@/hooks/useToast'
 import {
   listGroups,
@@ -15,7 +15,7 @@ import {
   type GroupRow,
 } from '@/lib/data/tournaments/groups'
 import { isMatchPlayFormat, isTeamFormat, resolveFormatoJuego } from '@/golf/formats'
-import { gruposPorSalidaPorDefecto, horaDeInicio, horasDeSalida, intervaloDeSalida, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo, unidadDelGrupo } from '@/golf/torneo/salidas'
+import { gruposPorSalidaPorDefecto, horaDeInicio, horaDelGrupoNuevo, horasDeSalida, intervaloDeSalida, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo, unidadDelGrupo } from '@/golf/torneo/salidas'
 import { gruposFijos as calcularGruposFijos, torneoSinEmpezar } from '@/golf/tournament-status'
 import { captureError } from '@/lib/error-tracking'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
@@ -137,14 +137,17 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     if (gruposFijos) { avisarGruposFijos(); return }
     // Sin la lista leída el nombre y el orden saldrían de una lista vacía o vieja (otro «Match 1» con orden 0).
     if (!gruposCargados) { showError('Aún no se leen los grupos', 'Revisa tu conexión y reintenta.'); void fetchGroups(); return }
-    // Un toque: nombre y orden los pone la app; la hora la ponen «Generar horarios» o el campo de la card.
+    // Un toque: nombre, orden y hora los pone la app. La hora completa la última salida (`horaDelGrupoNuevo`): el
+    // «Match 2» sale con el «Match 1», como con «Armar matches»; sin hora su jugador no podía anotar los dos (inbox 09-dic).
+    // «Generar horarios» o el campo de la card la cambian.
     const nombre = nombreDelSiguienteGrupo(groups.map((g) => g.name), unidad.uno)
     setCreatingGroup(true)
     try {
       await createGroup(createClient(), {
         tournamentId: tournament.id,
         name: nombre,
-        teeTime: null,
+        teeTime: teeTimeDesdeHoraLocal(diaDeLasSalidas(), horaDelGrupoNuevo(
+          groups.map((g) => horaDeSalidaEnChile(g.tee_time)), teeStartTime, teeInterval, gruposPorSalida)),
         sortOrder: ordenDelSiguienteGrupo(groups.map((g) => g.sort_order)),
       })
       await fetchGroups()

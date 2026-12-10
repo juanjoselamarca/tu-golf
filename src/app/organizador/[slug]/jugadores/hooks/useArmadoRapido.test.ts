@@ -33,6 +33,7 @@ vi.mock('@/lib/data/tournaments/groups', () => ({
   reemplazarJugadoresEnGrupos: (...a: unknown[]) => (db.reemplazarJugadoresEnGrupos as (...x: unknown[]) => unknown)(...a),
   setGroupsAnotador: (...a: unknown[]) => (db.setGroupsAnotador as (...x: unknown[]) => unknown)(...a),
   limpiarHandicapDelComite: (...a: unknown[]) => (db.limpiarHandicapDelComite as (...x: unknown[]) => unknown)(...a),
+  teeTimeDesdeHoraLocal: (dia: string, hhmm: string) => `${dia}|${hhmm}`,
 }))
 
 import { useArmadoRapido } from './useArmadoRapido'
@@ -232,8 +233,23 @@ describe('useArmadoRapido · pareja', () => {
       lados: null, gruposFijos: false, fetchGroups, horario: { inicio: '08:00', intervalo: 10, porSalida: 2 },
     }))
     await act(async () => { await h.result.current.armarPareja('a', 'b') })
-    expect(db.createGroups).toHaveBeenCalledWith({}, [{ tournamentId: 't1', name: 'Lamarca', teeTime: null, sortOrder: 0 }])
+    expect(db.createGroups).toHaveBeenCalledWith({}, [{ tournamentId: 't1', name: 'Lamarca', teeTime: '2026-12-10|08:00', sortOrder: 0 }])
     expect(db.addPlayersToGroups).toHaveBeenCalledWith({}, [{ groupId: 'nuevo-Lamarca', playerId: 'a' }, { groupId: 'nuevo-Lamarca', playerId: 'b' }])
+  })
+
+  it('la segunda pareja sale con la primera (misma salida: un anotador para las dos, inbox 09-dic)', async () => {
+    filas = [{ id: 'g1', name: 'Soto', tee_time: '2026-12-10T12:30:00+00:00', sort_order: 0, ronda_libre_id: null, anotador_user_id: null, tournament_group_players: [{ id: 'f1', player_id: 'c' }, { id: 'f2', player_id: 'd' }] }]
+    const h = renderHook(() => useArmadoRapido({
+      tournament: { id: 't1', date_start: '2026-12-10', organizer_id: 'org' } as never,
+      players: [
+        { id: 'a', status: 'approved', profiles: { name: 'Juan José Lamarca', indice: 10 } },
+        { id: 'b', status: 'approved', profiles: { name: 'Tomás Lamarca', indice: 20 } },
+      ] as never[],
+      lados: null, gruposFijos: false, fetchGroups, horario: { inicio: '08:00', intervalo: 10, porSalida: 2 },
+    }))
+    await act(async () => { await h.result.current.armarPareja('a', 'b') })
+    expect(db.createGroups).toHaveBeenLastCalledWith({}, [{ tournamentId: 't1', name: 'Lamarca', teeTime: '2026-12-10|09:30', sortOrder: 1 }])
+    filas = []
   })
 })
 

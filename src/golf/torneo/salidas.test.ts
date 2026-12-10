@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cuantasSalidas, mismaSalida, seAnotanJuntas, gruposPorSalidaPorDefecto, horasDeSalida, horasParaLosSinHora, intervaloDeSalida, salidaSinCuentas, minutosDeInicio, puedeAnotarElGrupo, cuentaQueNoJuega, horaDeInicio, unidadDelGrupo, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo, homonimoDeOtraSalida, motivoParaNoAnotarElGrupo, nombreComparable, motivoImpideAnotar, COPY_JUEGA_EN_OTRA_SALIDA } from './salidas'
+import { cuantasSalidas, mismaSalida, seAnotanJuntas, gruposPorSalidaPorDefecto, horasDeSalida, horasParaLosSinHora, intervaloDeSalida, salidaSinCuentas, minutosDeInicio, puedeAnotarElGrupo, cuentaQueNoJuega, horaDeInicio, unidadDelGrupo, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo, homonimoDeOtraSalida, motivoParaNoAnotarElGrupo, nombreComparable, motivoImpideAnotar, COPY_JUEGA_EN_OTRA_SALIDA, COPY_FALTA_LA_HORA_DE_SALIDA, horaDelGrupoNuevo } from './salidas'
 
 describe('unidadDelGrupo', () => {
   it('match play manda sobre equipo; sin ninguno es grupo', () => {
@@ -120,6 +120,21 @@ describe('horasParaLosSinHora', () => {
   })
 })
 
+describe('horaDelGrupoNuevo (agregar un match a mano, inbox Juanjo 09-dic)', () => {
+  it('el segundo match a mano sale con el primero: misma salida, igual que el armado aleatorio', () => {
+    expect(horaDelGrupoNuevo(['12:00'], '08:00', 10, 2)).toBe('12:00')
+    expect(horaDelGrupoNuevo(['12:00', '12:00'], '08:00', 10, 2)).toBe('12:10')
+  })
+  it('el primero de todos sale a la hora de inicio; los sin hora no cuentan', () => {
+    expect(horaDelGrupoNuevo([], '09:30', 10, 2)).toBe('09:30')
+    expect(horaDelGrupoNuevo([null, null], '09:30', 10, 2)).toBe('09:30')
+    expect(horaDelGrupoNuevo([null, '12:00'], '08:00', 10, 2)).toBe('12:00')
+  })
+  it('un grupo por salida (stroke play): cada uno, una salida nueva', () => {
+    expect(horaDelGrupoNuevo(['08:00'], '08:00', 10, 1)).toBe('08:10')
+  })
+})
+
 describe('intervalo vacío, 0 o NaN', () => {
   it('usa 10 min: nunca «NaN:NaN» ni todos a la misma hora', () => {
     for (const malo of [0, -5, Number.NaN, null, undefined]) expect(intervaloDeSalida(malo)).toBe(10)
@@ -228,6 +243,21 @@ describe('motivoParaNoAnotarElGrupo / homonimoDeOtraSalida (inscrito a mano sin 
   it('un jugador con cuenta de otra salida: «Juega en otra salida»; de la misma salida, puede', () => {
     expect(motivo(m1, { id: 'u3', name: 'Tercero' })).toBe(COPY_JUEGA_EN_OTRA_SALIDA)
     expect(motivo(m1, { id: 'u2', name: 'Segundo' })).toBeNull()
+  })
+
+  it('un match sin hora (agregado a mano): no se sabe con quién sale; se pide la hora, no «Juega en otra salida»', () => {
+    const sinHora = { id: 'm4', name: 'Match 4', tee_time: null, players: [{ player_id: 'p4' }] }
+    const conSinHora = [...grupos, sinHora]
+    const cuentas = new Map([...cuentaDe, ['p4', 'u4']])
+    const m = (g: typeof m1 | typeof sinHora, id: string) => motivoParaNoAnotarElGrupo(g, conSinHora, cuentas, { id, name: 'X' }, 'org', sinCuenta, (x) => x.name)
+    // El jugador del Match 1 para el Match 4 sin hora, y el del Match 4 sin hora para el Match 1.
+    expect(m(sinHora, 'u1')).toBe(COPY_FALTA_LA_HORA_DE_SALIDA)
+    expect(m(m1, 'u4')).toBe(COPY_FALTA_LA_HORA_DE_SALIDA)
+    // El de su propio match, sí; el que no juega, también.
+    expect(m(sinHora, 'u4')).toBeNull()
+    expect(m(sinHora, 'u-padre')).toBeNull()
+    // Con hora las dos y distinta, sí es otra salida.
+    expect(m(m1, 'u3')).toBe(COPY_JUEGA_EN_OTRA_SALIDA)
   })
 
   it('un inscrito sin cuenta y sin grupo todavía: se trata como que juega', () => {

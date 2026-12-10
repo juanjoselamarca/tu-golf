@@ -5,7 +5,7 @@ import { useToast } from '@/hooks/useToast'
 import { captureError } from '@/lib/error-tracking'
 import {
   addPlayersToGroups, createGroups, deleteGroup, escribirHorasDeSalida, limpiarHandicapDelComite, listGroups, reemplazarJugadoresEnGrupos,
-  setGroupsAnotador,
+  setGroupsAnotador, teeTimeDesdeHoraLocal,
 } from '@/lib/data/tournaments/groups'
 import { ladoDeLaCategoria, type LadoDeLaCopa } from '@/lib/data/tournaments/copa'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
@@ -13,7 +13,7 @@ import { cuentasDeLosAprobados } from '@/lib/data/tournaments/anotador-antes-de-
 import { nombreDeLaPareja } from '@/lib/ronda/nombres-de-la-pareja'
 import { inscritoAprobado } from '@/golf/tournament-status'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
-import { horaDeInicio, horasDeSalida, horasParaLosSinHora, mismaSalida, ordenDelSiguienteGrupo } from '@/golf/torneo/salidas'
+import { horaDeInicio, horaDelGrupoNuevo, horasDeSalida, horasParaLosSinHora, mismaSalida, ordenDelSiguienteGrupo } from '@/golf/torneo/salidas'
 import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
 import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
@@ -172,7 +172,11 @@ export function useArmadoRapido({ tournament, players, lados, horario, gruposFij
         return false
       }
       const nombre = nombreDeLaPareja([nombreDelInscrito(porId.get(a)), nombreDelInscrito(porId.get(b))], grupos.map((g) => g.name))
-      const [id] = await createGroups(supabase(), [{ tournamentId: tournament.id, name: nombre, teeTime: null, sortOrder: ordenDelSiguienteGrupo(grupos.map((g) => g.sort_order)) }])
+      // Sale con la última pareja si cabe (`horaDelGrupoNuevo`): sin hora no sería de ninguna salida y su anotador no
+      // podría anotar a la otra pareja de su salida (inbox Juanjo 09-dic, mismo caso que el match a mano).
+      const hora = horaDelGrupoNuevo(grupos.map((g) => (g.tee_time ? horaVisible(g.tee_time) : null)), horario.inicio, horario.intervalo, horario.porSalida)
+      const teeTime = teeTimeDesdeHoraLocal(tournament.date_start || hoyEnChile(), hora)
+      const [id] = await createGroups(supabase(), [{ tournamentId: tournament.id, name: nombre, teeTime, sortOrder: ordenDelSiguienteGrupo(grupos.map((g) => g.sort_order)) }])
       try {
         await addPlayersToGroups(supabase(), [{ groupId: id, playerId: a }, { groupId: id, playerId: b }])
       } catch (e) {

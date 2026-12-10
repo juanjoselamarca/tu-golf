@@ -127,7 +127,24 @@ describe('agregar un grupo, de un toque', () => {
     const h = renderHook(() => useGroups({ tournament: { id: 't1', slug: 's', format: 'match_play' } as never, players, tournamentStatus: 'open' }))
     await act(async () => { await h.result.current.fetchGroups() })
     await act(async () => { await h.result.current.handleCreateGroup() })
-    expect(createGroup).toHaveBeenCalledWith({}, { tournamentId: 't1', name: 'Match 6', teeTime: null, sortOrder: 6 })
+    expect(createGroup).toHaveBeenCalledWith({}, expect.objectContaining({ tournamentId: 't1', name: 'Match 6', sortOrder: 6 }))
+  })
+
+  it('Ryder a mano: el match nuevo sale con el anterior (misma salida, su jugador puede anotar los dos; inbox Juanjo 09-dic)', async () => {
+    // Match 1 a las 12:00 de Chile del 12-dic; el Match 2 agregado a mano completa esa salida (2 matches por salida).
+    filas = [{ ...grupo('Match 1', null, ['p1']), tee_time: '2026-12-12T15:00:00+00:00', sort_order: 0 }]
+    const h = renderHook(() => useGroups({ tournament: { id: 't1', slug: 's', format: 'match_play', date_start: '2026-12-01' } as never, players, tournamentStatus: 'open' }))
+    await act(async () => { await h.result.current.fetchGroups() })
+    await act(async () => { await h.result.current.handleCreateGroup() })
+    expect(createGroup).toHaveBeenCalledWith({}, { tournamentId: 't1', name: 'Match 2', teeTime: '2026-12-12|12:00', sortOrder: 1 })
+  })
+
+  it('el primero de todos sale a la hora de inicio del recuadro, el día del torneo', async () => {
+    filas = []
+    const h = renderHook(() => useGroups({ tournament: { id: 't1', slug: 's', format: 'match_play', date_start: '2026-12-12' } as never, players, tournamentStatus: 'open' }))
+    await act(async () => { await h.result.current.fetchGroups() })
+    await act(async () => { await h.result.current.handleCreateGroup() })
+    expect(createGroup).toHaveBeenCalledWith({}, { tournamentId: 't1', name: 'Match 1', teeTime: '2026-12-12|08:00', sortOrder: 0 })
   })
 
   it('sin la lista leída no crea (saldría otro «Match 1» con orden 0): avisa y relee', async () => {
