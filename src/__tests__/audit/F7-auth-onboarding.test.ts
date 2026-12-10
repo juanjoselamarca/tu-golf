@@ -163,7 +163,7 @@ describe('F7.1 — Registration paths (peso 3)', () => {
   })
 
   it('password recovery flow: /recuperar page calls resetPasswordForEmail', () => {
-    // src/app/recuperar/page.tsx calls:
+    // src/app/recuperar/RecuperarForm.tsx calls:
     //   supabase.auth.resetPasswordForEmail(email, { redirectTo: .../auth/callback?next=/perfil })
     // Shows success state after sending; provides link back to /login
     const recoveryCallbackDestination = '/perfil'

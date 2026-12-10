@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
 import { sanitizeNext } from '@/lib/auth/login-url'
 import { captureError } from '@/lib/error-tracking'
+import { RUTA_NUEVA_CONTRASENA, rutaErrorDeEnlace } from '@/lib/auth/nueva-contrasena'
 
 /**
  * Callback de auth: canjea el código (PKCE) o el token (OTP) por la sesión y
@@ -19,7 +20,11 @@ export async function GET(request: Request) {
   const type       = searchParams.get('type')
   // Read 'next' from URL param; localStorage fallback is handled client-side
   // after redirect lands on the destination page
-  const next       = sanitizeNext(searchParams.get('next') || searchParams.get('redirect'))
+  // Un enlace de recuperación SIEMPRE termina en la pantalla de contraseña nueva, venga
+  // el `next` que venga: sin ella el usuario quedaba adentro sin poder cambiarla.
+  const next       = type === 'recovery'
+    ? RUTA_NUEVA_CONTRASENA
+    : sanitizeNext(searchParams.get('next') || searchParams.get('redirect'))
   const forwardedHost = request.headers.get('x-forwarded-host')
   const isLocalEnv    = process.env.NODE_ENV === 'development'
 
@@ -52,5 +57,9 @@ export async function GET(request: Request) {
     void captureError(error, { context: 'auth.callback.otp', level: 'warning' })
   }
 
-  return NextResponse.redirect(`${baseUrl}/auth/auth-code-error`)
+  // Enlace de recuperación que no se pudo canjear: casi siempre se abrió en otro navegador
+  // (PKCE guarda la llave en el que lo pidió) o ya venció. Esa pantalla lo explica y ofrece
+  // pedir otro; nunca a /auth/nueva-contrasena, que con otra sesión abierta mostraría otra cuenta.
+  const esRecuperacion = next === RUTA_NUEVA_CONTRASENA
+  return NextResponse.redirect(`${baseUrl}${rutaErrorDeEnlace(esRecuperacion)}`)
 }

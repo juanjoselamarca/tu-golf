@@ -7,6 +7,7 @@ import { Check } from '@/components/icons'
 import { ProBadge } from '@/components/billing/ProBadge'
 import { NOMBRE_DE_PLAN, esPlanPago, tierDePerfil } from '@/golf/billing/nombre-de-plan'
 import { planesUrl } from '@/lib/planes-url'
+import { RUTA_NUEVA_CONTRASENA } from '@/lib/auth/nueva-contrasena'
 import type { Profile } from '@/lib/data/perfil'
 import type { useProfileEdit } from '../hooks/useProfileEdit'
 
@@ -128,6 +129,26 @@ export function AccountSection({ profile, userEmail, edit }: Props) {
               <span style={{ fontSize: '14px', color: 'var(--text)', fontWeight: 600, textAlign: 'right' }}>{value}</span>
             </div>
           ))}
+          <Link
+            href={`${RUTA_NUEVA_CONTRASENA}?next=${encodeURIComponent('/perfil')}`}
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              padding: '12px 0',
+              borderBottom: '1px solid var(--border)',
+              gap: '12px',
+              textDecoration: 'none',
+            }}
+          >
+            <span style={{ fontSize: '13px', color: 'var(--text-2)' }}>Contraseña</span>
+            <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <span style={{ fontSize: '14px', color: 'var(--text)', fontWeight: 600 }}>Cambiar</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: 'var(--text-3)' }}>
+                <path d="M9 18l6-6-6-6" />
+              </svg>
+            </span>
+          </Link>
           <Link
             href={planesUrl('/perfil')}
             style={{
