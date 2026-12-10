@@ -144,7 +144,7 @@ export function formatLabel(formato: FormatoJuego | string, modo?: ModoJuego | s
 }
 
 /**
- * El formato que se nombra junto a una ronda del historial (el chip de la tarjeta, el detalle de la lista de Mi Golf):
+ * El formato que se nombra junto a una ronda del historial (el chip de la tarjeta, la nota bajo el gross en la lista de Mi Golf):
  * `formatLabel`, salvo stroke play o sin formato, que es lo de siempre y no se dice (null).
  */
 export function formatoQueSeNombra(formato: string | null | undefined, modo?: string | null): string | null {

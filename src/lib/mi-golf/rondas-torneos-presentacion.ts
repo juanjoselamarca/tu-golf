@@ -18,23 +18,23 @@ export function textoSinRondasDelFiltro(f: Exclude<FiltroDeRondas, 'todas'>): st
 }
 
 /**
- * «Domingo 6, 18 hoyos» o «Sábado 12, 18 hoyos, Scramble»: la fila va bajo la cabecera de su mes (sin hoyos conocidos,
- * solo el día). El formato, como en la tarjeta del historial (`formatoQueSeNombra`: stroke play no se dice).
+ * «Domingo 6»: la línea bajo el club es solo la fecha (decisión de Juanjo 9-dic: hoyos y formato no aportaban). La fila va
+ * bajo la cabecera de su mes, así que basta el día.
  */
-export function detalleDeFilaDeRonda(f: Pick<FilaRondaVM, 'fecha' | 'hoyos' | 'formatoJuego' | 'modoJuego'>): string {
-  return [
-    capitalizeFirst(formatDate(f.fecha, 'semana-dia')),
-    f.hoyos ? `${f.hoyos} hoyos` : null,
-    formatoQueSeNombra(f.formatoJuego, f.modoJuego),
-  ].filter(Boolean).join(', ')
+export function detalleDeFilaDeRonda(f: Pick<FilaRondaVM, 'fecha'>): string {
+  return capitalizeFirst(formatDate(f.fecha, 'semana-dia'))
 }
 
 /**
- * Bajo el gross de la fila: en bola compartida (scramble, foursome…) el total es del equipo, no tuyo, y se dice. El
- * resto lleva solo el número, como la tarjeta del historial (match play incluido: sin vs par).
+ * Bajo el gross, lo que impide leerlo como tu score de una ronda completa (sin formato en la línea, lo dice aquí):
+ * bola compartida → «Equipo» (el total es del equipo); match play → su nombre (`formatoQueSeNombra`: hay hoyos
+ * concedidos); parcial → sus hoyos marcados («12 hoyos»). Una ronda normal de 18 o 9, solo el número.
  */
-export function notaDelGross(f: Pick<FilaRondaVM, 'fueraDePromedios'>): string | null {
-  return f.fueraDePromedios === 'bola_compartida' ? 'Equipo' : null
+export function notaDelGross(f: Pick<FilaRondaVM, 'fueraDePromedios' | 'formatoJuego' | 'modoJuego' | 'hoyos'>): string | null {
+  if (f.fueraDePromedios === 'bola_compartida') return 'Equipo'
+  if (f.fueraDePromedios === 'match_play') return formatoQueSeNombra(f.formatoJuego, f.modoJuego)
+  if (f.fueraDePromedios === 'parcial' && f.hoyos) return `${f.hoyos} hoyos`
+  return null
 }
 
 // ─── Torneos ──────────────────────────────────────────────────────────────────

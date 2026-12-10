@@ -1,14 +1,15 @@
 'use client'
 
 // La lista de rondas de la pestaña Rondas, por mes, con los filtros Todas · 18 hoyos · 9 hoyos (cada uno de 44 px:
-// se usa con una mano entre hoyos). Las tres listas ya vienen armadas del servidor (`armarRondasVM`); aquí solo se
+// se usa con una mano entre hoyos) y, en la misma fila a la derecha, «Historial». Las tres listas ya vienen armadas del servidor (`armarRondasVM`); aquí solo se
 // elige cuál se ve. Cada fila lleva a la tarjeta de esa ronda.
 import { useState } from 'react'
 import Link from 'next/link'
 import { FILTROS_DE_RONDAS, type FiltroDeRondas, type RondasVM } from '@/lib/mi-golf/view-models'
 import { detalleDeFilaDeRonda, notaDelGross, NOMBRE_DEL_FILTRO, textoSinRondasDelFiltro } from '@/lib/mi-golf/rondas-torneos-presentacion'
-import { rutaDeRondaDelHistorial } from '@/lib/rutas'
-import { Monograma, SECUNDARIO } from '../resumen/piezas'
+import { RUTA_HISTORIAL, rutaDeRondaDelHistorial } from '@/lib/rutas'
+import { ChevronRight } from '@/components/icons'
+import { ENLACE, EscudoDelClub, SECUNDARIO } from '../resumen/piezas'
 
 type PorFiltro = Extract<RondasVM['lista'], { estado: 'ok' }>['porFiltro']
 
@@ -33,6 +34,11 @@ function Filtros({ activo, cambiar }: { activo: FiltroDeRondas; cambiar: (f: Fil
           </button>
         )
       })}
+      {/* Al historial, donde se ven y se editan las rondas. «Historial» y no «Todas las rondas»: no compite con el filtro «Todas». */}
+      <Link href={RUTA_HISTORIAL} data-testid="mg-rondas-historial" style={{ ...ENLACE, marginLeft: 'auto', marginBottom: -1, gap: 2 }}>
+        Historial
+        <ChevronRight aria-hidden size={18} strokeWidth={1.75} />
+      </Link>
     </div>
   )
 }
@@ -59,7 +65,7 @@ export function ListaDeRondas({ porFiltro }: { porFiltro: PorFiltro }) {
                   data-testid="mg-ronda-fila"
                   style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 64, padding: '12px 0', textDecoration: 'none' }}
                 >
-                  <Monograma texto={r.club.monograma} />
+                  <EscudoDelClub club={r.club} />
                   <span style={{ flex: 1, minWidth: 0 }}>
                     <b style={{ display: 'block', fontSize: 16, fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }}>{r.club.nombre}</b>
                     <span style={SECUNDARIO}>{detalleDeFilaDeRonda(r)}</span>

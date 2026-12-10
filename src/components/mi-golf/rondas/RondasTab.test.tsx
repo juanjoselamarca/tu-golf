@@ -6,7 +6,7 @@ import type { FilaRondaVM, MesDeRondasVM, RondasVM } from '@/lib/mi-golf/view-mo
 const refrescar = vi.hoisted(() => vi.fn())
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: refrescar }) }))
 
-const LEONES = { nombre: 'C.G. Los Leones', recorrido: null, esFederado: true, monograma: 'LL' }
+const LEONES = { nombre: 'C.G. Los Leones', recorrido: null, esFederado: true, monograma: 'LL', logo: null }
 
 const fila = (id: string, fecha: string, hoyos: 18 | 9, gross: number, over: Partial<FilaRondaVM> = {}): FilaRondaVM =>
   ({ id, club: LEONES, fecha, hoyos, gross, vsPar: null, formatoJuego: 'stroke_play', modoJuego: null, fueraDePromedios: null, ...over })
@@ -43,20 +43,39 @@ describe('RondasTab', () => {
     expect(screen.getByText('Récord 9 hoyos')).toBeTruthy()
     expect(screen.getByText('+12')).toBeTruthy()
     expect(screen.getByText('+5')).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Ver todas tus rondas' }).getAttribute('href')).toBe('/perfil/historial')
+    const historial = screen.getByRole('link', { name: 'Historial' })
+    expect(historial.getAttribute('href')).toBe('/perfil/historial')
+    expect(historial.style.minHeight).toBe('44px')
+    // En la fila de los filtros (arriba a la derecha), no al pie de la lista.
+    expect(screen.getByRole('group', { name: 'Filtrar rondas' }).contains(historial)).toBe(true)
     expect(filas()[0].getAttribute('href')).toBe('/perfil/historial/r1')
     expect(screen.getByRole('heading', { level: 2, name: 'Diciembre' })).toBeTruthy()
   })
 
-  it('scramble: el detalle nombra el formato y el gross dice que es del equipo; match play, solo el número', () => {
+  it('la línea bajo el club es solo la fecha; lo que no es score propio lo dice bajo el gross (Equipo, Match Play, hoyos de la parcial)', () => {
     const scramble = fila('s', '2026-12-12', 18, 64, { formatoJuego: 'scramble', fueraDePromedios: 'bola_compartida' })
     const match = fila('m', '2026-12-05', 18, 86, { formatoJuego: 'match_play', fueraDePromedios: 'match_play' })
-    const meses = [mes('2026-12', 'Diciembre', [scramble, match])]
-    render(<RondasTab vm={vm({ total: 2, porFiltro: { todas: meses, '18': meses, '9': [] } })} />)
-    expect(within(filas()[0]).getByText('Sábado 12, 18 hoyos, Scramble')).toBeTruthy()
+    const parcial = { ...fila('p', '2026-12-03', 18, 58, { fueraDePromedios: 'parcial' }), hoyos: 12 }
+    const normal = fila('n', '2026-12-02', 18, 88)
+    const meses = [mes('2026-12', 'Diciembre', [scramble, match, parcial, normal])]
+    render(<RondasTab vm={vm({ total: 4, porFiltro: { todas: meses, '18': meses, '9': [] } })} />)
+    expect(within(filas()[0]).getByText('Sábado 12')).toBeTruthy()
     expect(within(filas()[0]).getByTestId('mg-ronda-nota').textContent).toBe('Equipo')
-    expect(within(filas()[1]).getByText('Sábado 5, 18 hoyos, Match Play')).toBeTruthy()
-    expect(within(filas()[1]).queryByTestId('mg-ronda-nota')).toBeNull()
+    expect(within(filas()[1]).getByText('Sábado 5')).toBeTruthy()
+    expect(within(filas()[1]).getByTestId('mg-ronda-nota').textContent).toBe('Match Play')
+    expect(within(filas()[2]).getByTestId('mg-ronda-nota').textContent).toBe('12 hoyos')
+    expect(within(filas()[3]).queryByTestId('mg-ronda-nota')).toBeNull()
+    for (const f of filas()) expect(f.textContent).not.toMatch(/Scramble|18 hoyos/)
+  })
+
+  it('el círculo de la fila es el logo del club; sin logo, sus iniciales', () => {
+    const conLogo = fila('l', '2026-12-06', 18, 84, { club: { ...LEONES, logo: '/clubes/5.webp' } })
+    const sinLogo = fila('x', '2026-12-05', 18, 90, { club: { nombre: 'Smoke Course', recorrido: null, esFederado: false, monograma: 'SC', logo: null } })
+    const meses = [mes('2026-12', 'Diciembre', [conLogo, sinLogo])]
+    render(<RondasTab vm={vm({ total: 2, porFiltro: { todas: meses, '18': meses, '9': [] } })} />)
+    expect(within(filas()[0]).getByTestId('mg-escudo-logo').getAttribute('src')).toContain('clubes%2F5.webp')
+    expect(within(filas()[0]).queryByTestId('mg-escudo-monograma')).toBeNull()
+    expect(within(filas()[1]).getByTestId('mg-escudo-monograma').textContent).toBe('SC')
   })
 
   it('cada filtro mide al menos 44 × 44 px de área de toque', () => {

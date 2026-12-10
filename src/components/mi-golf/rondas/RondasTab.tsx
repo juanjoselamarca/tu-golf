@@ -1,13 +1,13 @@
 // Pestaña Rondas de Mi Golf (mockup v4 `rondas.png`): la ronda en juego, cuántas rondas llevas y tus récords de 18 y
 // 9 hoyos (el mejor vs par), y la lista de todas tus rondas por mes con los filtros 18/9. Cada fila lleva a su
-// tarjeta; «Ver todas tus rondas» al historial, donde se gestionan (editar, borrar, agregar).
+// tarjeta; «Historial» (arriba a la derecha, en la fila de los filtros) al historial, donde se gestionan.
 import Link from 'next/link'
-import { RUTA_HISTORIAL, RUTA_NUEVA_RONDA } from '@/lib/rutas'
+import { RUTA_NUEVA_RONDA } from '@/lib/rutas'
 import type { RecordVM, RondasVM } from '@/lib/mi-golf/view-models'
 import { textoVsPar } from '@/lib/mi-golf/resumen-presentacion'
 import { FranjaEnJuego } from '../resumen/FranjaEnJuego'
 import { Reintentar } from '../resumen/Reintentar'
-import { BloqueError, BOTON_PRIMARIO, Chevron, ENLACE, SECUNDARIO } from '../resumen/piezas'
+import { BloqueError, BOTON_PRIMARIO, SECUNDARIO } from '../resumen/piezas'
 import { ListaDeRondas } from './ListaDeRondas'
 
 type ListaOk = Extract<RondasVM['lista'], { estado: 'ok' }>
@@ -65,10 +65,6 @@ export function RondasTab({ vm }: { vm: RondasVM }) {
         <>
           <Totales lista={lista} />
           <ListaDeRondas porFiltro={lista.porFiltro} />
-          <Link href={RUTA_HISTORIAL} style={{ ...ENLACE, marginTop: 16 }}>
-            Ver todas tus rondas
-            <Chevron />
-          </Link>
         </>
       )}
     </div>

@@ -2,24 +2,19 @@ import { describe, it, expect } from 'vitest'
 import { detalleDeFilaDeRonda, notaDelGross, estadoEnJuegas, rotuloDeInscritos, textoSinRondasDelFiltro, torneosConErrores } from './rondas-torneos-presentacion'
 
 describe('Rondas', () => {
-  it('fila: día de la semana y día del mes (el mes está en la cabecera) + hoyos', () => {
-    const sp = { formatoJuego: 'stroke_play', modoJuego: null }
-    expect(detalleDeFilaDeRonda({ fecha: '2026-12-06', hoyos: 18, ...sp })).toBe('Domingo 6, 18 hoyos')
-    expect(detalleDeFilaDeRonda({ fecha: '2026-11-04', hoyos: 9, ...sp })).toBe('Miércoles 4, 9 hoyos')
-    expect(detalleDeFilaDeRonda({ fecha: '2026-11-04', hoyos: null, formatoJuego: null, modoJuego: null })).toBe('Miércoles 4')
+  it('fila: solo la fecha (día de la semana y día del mes; el mes está en la cabecera), sin hoyos ni formato', () => {
+    expect(detalleDeFilaDeRonda({ fecha: '2026-12-06' })).toBe('Domingo 6')
+    expect(detalleDeFilaDeRonda({ fecha: '2026-11-04' })).toBe('Miércoles 4')
   })
 
-  it('fila: el formato con su nombre canónico (stroke play no se dice); la parcial, sus hoyos marcados', () => {
-    expect(detalleDeFilaDeRonda({ fecha: '2026-12-12', hoyos: 18, formatoJuego: 'scramble', modoJuego: null })).toBe('Sábado 12, 18 hoyos, Scramble')
-    expect(detalleDeFilaDeRonda({ fecha: '2026-12-12', hoyos: 9, formatoJuego: 'match_play', modoJuego: 'neto' })).toBe('Sábado 12, 9 hoyos, Match Play Neto')
-    expect(detalleDeFilaDeRonda({ fecha: '2026-12-12', hoyos: 12, formatoJuego: 'stroke_play', modoJuego: 'gross' })).toBe('Sábado 12, 12 hoyos')
-  })
-
-  it('bajo el gross: «Equipo» solo en bola compartida; match play y parcial, solo el número (como la tarjeta del historial)', () => {
-    expect(notaDelGross({ fueraDePromedios: 'bola_compartida' })).toBe('Equipo')
-    expect(notaDelGross({ fueraDePromedios: 'match_play' })).toBeNull()
-    expect(notaDelGross({ fueraDePromedios: 'parcial' })).toBeNull()
-    expect(notaDelGross({ fueraDePromedios: null })).toBeNull()
+  it('bajo el gross: lo que impide leerlo como score propio de una ronda completa; una ronda normal, solo el número', () => {
+    const f = { formatoJuego: 'stroke_play', modoJuego: null, hoyos: 18 }
+    expect(notaDelGross({ ...f, formatoJuego: 'scramble', fueraDePromedios: 'bola_compartida' })).toBe('Equipo')
+    expect(notaDelGross({ ...f, formatoJuego: 'match_play', modoJuego: 'neto', fueraDePromedios: 'match_play' })).toBe('Match Play Neto')
+    expect(notaDelGross({ ...f, formatoJuego: 'match_play', fueraDePromedios: 'match_play' })).toBe('Match Play')
+    expect(notaDelGross({ ...f, hoyos: 12, fueraDePromedios: 'parcial' })).toBe('12 hoyos')
+    expect(notaDelGross({ ...f, fueraDePromedios: null })).toBeNull()
+    expect(notaDelGross({ ...f, hoyos: 9, fueraDePromedios: null })).toBeNull()
   })
 
   it('filtro vacío', () => {

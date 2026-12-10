@@ -283,10 +283,10 @@ test.describe('Mi Golf: pestañas Resumen · Rondas · Torneos sobre datos sembr
     await filtro('9 hoyos').click()
     await expect(filtro('9 hoyos')).toHaveAttribute('aria-pressed', 'true')
     await expect(filas()).toHaveCount(3)
-    for (const t of await filas().allInnerTexts()) expect(t).toContain('9 hoyos')
+    // La línea bajo el club es solo la fecha (sin hoyos ni formato): «Domingo 6».
+    for (const t of await filas().allInnerTexts()) expect(t).not.toContain('hoyos')
     await filtro('18 hoyos').click()
     await expect(filas()).toHaveCount(5)
-    for (const t of await filas().allInnerTexts()) expect(t).toContain('18 hoyos')
     await filtro('Todas').click()
     await expect(filas()).toHaveCount(8)
     // El total no cambia con el filtro.
@@ -296,9 +296,9 @@ test.describe('Mi Golf: pestañas Resumen · Rondas · Torneos sobre datos sembr
     await expect(panel('rondas')).toContainText('Récord 18 hoyos')
     await expect(panel('rondas')).toContainText('Récord 9 hoyos')
 
-    // Cada fila lleva a la tarjeta de su ronda; «Ver todas tus rondas» al historial.
+    // Cada fila lleva a la tarjeta de su ronda; «Historial» (fila de los filtros) al historial.
     await expect(filas().first()).toHaveAttribute('href', /^\/perfil\/historial\/[0-9a-f-]+$/)
-    await expect(panel('rondas').getByRole('link', { name: 'Ver todas tus rondas' })).toHaveAttribute('href', '/perfil/historial')
+    await expect(panel('rondas').getByRole('link', { name: 'Historial', exact: true })).toHaveAttribute('href', '/perfil/historial')
 
     // La ronda en curso que anota: franja arriba de Rondas con «Ir» a su scorer.
     await expect(panel('rondas').getByRole('link', { name: 'Ir', exact: true })).toHaveAttribute('href', new RegExp(`^/ronda-libre/${codigoEnCurso}/score`))
