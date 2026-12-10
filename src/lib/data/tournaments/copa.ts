@@ -33,6 +33,7 @@ import { EQUIPOS_DE_UNA_COPA } from '@/golf/torneo/copa-por-equipos'
 import { RONDA_FINALIZADA } from '@/golf/ronda-libre/estado-ronda'
 import { inscritoAprobado } from '@/golf/tournament-status'
 import { captureError } from '@/lib/error-tracking'
+import { torneoPorJugarOEnJuego } from '@/golf/tournament-live-status'
 
 /** Estado de la tarjeta que cierra el match (la ronda libre se finalizó). */
 export const ESTADO_TARJETA_CERRADA = RONDA_FINALIZADA
@@ -231,7 +232,11 @@ export { marcadorDelMatch }
  */
 export async function armarCopaDelTorneo(
   supabase: SupabaseClient,
-  torneo: { id: string; categories: ReadonlyArray<{ id: string; name: string }> | null; tournament_groups: readonly GrupoDelTorneo[] | null },
+  torneo: {
+    id: string; categories: ReadonlyArray<{ id: string; name: string }> | null; tournament_groups: readonly GrupoDelTorneo[] | null
+    /** Status del torneo: la hora de salida viaja solo mientras se juega (`torneoPorJugarOEnJuego`); sin él, sin hora. */
+    status?: string | null
+  },
   leerIndices: LeerIndicesDePerfil | null,
 ): Promise<CopaEnVivo> {
   const grupos = ordenDelPanel((torneo.tournament_groups ?? []).filter((g) => g.ronda_libre_id))
@@ -252,6 +257,7 @@ export async function armarCopaDelTorneo(
   const categoriaDe = new Map(((inscritos ?? []) as Array<{ id: string; category_id: string | null }>).map((p) => [p.id, p.category_id]))
   const aprobadosDelTorneo = ((inscritos ?? []) as Array<{ id: string; status?: string | null }>).filter((p) => inscritoAprobado(p.status))
   const lados = ladosDeLaCopa(torneo.categories ?? [])
+  const conHora = torneoPorJugarOEnJuego(torneo.status)
   const ladoDeCategoria = (cat: string | null | undefined): LadoDeCopa | null =>
     !lados || !cat ? null : cat === lados.A.id ? 'A' : cat === lados.B.id ? 'B' : null
 
@@ -307,7 +313,7 @@ export async function armarCopaDelTorneo(
       ...marcadorDelMatch(resultado),
       jugados: resultado?.holesPlayed ?? 0,
       valor,
-      salida: g.tee_time ?? null,
+      salida: conHora ? g.tee_time ?? null : null,
       hoyos: hoyosDelMatchEnVivo(resultado?.holes ?? []),
     }
   })

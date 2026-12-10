@@ -26,6 +26,7 @@ import { fetchBestBallTeams, fetchScrambleTeams, type EstadoPorTarjeta } from '.
 import { separarEquiposFuera } from './fuera-del-ranking'
 import { hoyosDeLaRondaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
 import { netoEnVivoRestaElHcpCompleto } from '@/golf/leaderboard/neto-en-vivo'
+import { torneoPorJugarOEnJuego } from '@/golf/tournament-live-status'
 
 export interface EquiposDelBoard {
   /** Equipos que compiten, ya ordenados (podio y resultados del cierre). */
@@ -79,18 +80,20 @@ export async function armarEquiposDelBoard(
     const equipos = args.formatoReal === 'foursome'
       ? separarEquiposFuera(computeFoursomeStandings(teams, memberNames, courseHoles, parTotal, formato, modo, hoyos, netoEnVivo), estadoPorEquipo, modoLive)
       : separarEquiposFuera(computeScrambleStandings(teams, courseHoles, parTotal, formato, modo, hoyos, netoEnVivo), estadoScramblePorEquipo, modoLive)
-    return { ordenados: equipos.enRanking, live: conSalida(scrambleResultsToLiveTeams(equipos.enRanking, memberNames, modoLive), salidaPorEquipo), memberNames, fuera: equipos.fuera }
+    return { ordenados: equipos.enRanking, live: conSalida(scrambleResultsToLiveTeams(equipos.enRanking, memberNames, modoLive), salidaPorEquipo, args.status), memberNames, fuera: equipos.fuera }
   }
   if (args.formatoReal === 'best_ball') {
     const { teams, memberNames, salidaPorEquipo, estadoPorEquipo } = await fetchBestBallTeams(supabase, args.tournamentId, parTotal, args.leerIndices, args.porTarjeta)
     if (teams.length === 0) return null
     const equipos = separarEquiposFuera(computeBestBallStandings(teams, courseHoles, parTotal, formato, modo, hoyos), estadoPorEquipo, modoLive)
-    return { ordenados: equipos.enRanking, live: conSalida(bestBallResultsToLiveTeams(equipos.enRanking, memberNames, modoLive), salidaPorEquipo), memberNames, fuera: equipos.fuera }
+    return { ordenados: equipos.enRanking, live: conSalida(bestBallResultsToLiveTeams(equipos.enRanking, memberNames, modoLive), salidaPorEquipo, args.status), memberNames, fuera: equipos.fuera }
   }
   return null
 }
 
 /** Cada fila con la hora de salida de su equipo (la tabla la muestra mientras el equipo no juega). */
-function conSalida(live: LiveTeam[], salidaPorEquipo: Record<string, string | null>): LiveTeam[] {
+function conSalida(live: LiveTeam[], salidaPorEquipo: Record<string, string | null>, status: string | null): LiveTeam[] {
+  // Con el torneo cerrado, la pareja que nunca salió no muestra su hora como si aún fuera a salir.
+  if (!torneoPorJugarOEnJuego(status)) return live
   return live.map((t) => ({ ...t, salida: salidaPorEquipo[t.id] ?? null }))
 }

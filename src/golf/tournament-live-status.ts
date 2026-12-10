@@ -57,6 +57,14 @@ export const TORNEO_ACEPTA_SCORES_STATUSES = ['active', 'in_progress'] as const
 /** Estados escritos de un torneo que todavía se juega: por empezar (`open`) o en juego. FUENTE ÚNICA (Mi Golf, «Hoy juegas»). */
 export const TORNEO_POR_JUGAR_O_EN_JUEGO_STATUSES = ['open', ...TORNEO_ACEPTA_SCORES_STATUSES] as const
 
+/**
+ * ¿El torneo todavía se juega (por empezar o en juego)? Decide si la hora de salida tiene sentido: con el torneo
+ * cerrado, una pareja o un match que nunca salió no muestra «08:20» como si aún fuera a salir.
+ */
+export function torneoPorJugarOEnJuego(status: string | null | undefined): boolean {
+  return !!status && (TORNEO_POR_JUGAR_O_EN_JUEGO_STATUSES as readonly string[]).includes(status)
+}
+
 export function torneoAceptaScores(status: string | null | undefined): boolean {
   return !!status && (TORNEO_ACEPTA_SCORES_STATUSES as readonly string[]).includes(status)
 }
