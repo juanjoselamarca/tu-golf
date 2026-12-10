@@ -8,7 +8,7 @@ interface HoleProgressRowProps {
   ordenHoyos: readonly number[]
   currentHole: number
   setCurrentHole: (h: number) => void
-  /** Anotado (barra bajo el número): el hoyo tiene score en todas las tarjetas (de `useGrupoScoreboard`). */
+  /** Anotado (✓ en la casilla): el hoyo tiene score en todas las tarjetas (de `useGrupoScoreboard`). */
   hoyoCompleto: (hoyo: number) => boolean
   /** Punto dorado: alguna tarjeta recibe golpe en el hoyo (sólo neto; de `useGrupoScoreboard`). */
   hoyoConGolpe: (hoyo: number) => boolean
