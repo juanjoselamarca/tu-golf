@@ -9,7 +9,7 @@ vi.mock('@/hooks/useToast', () => ({ useToast: () => toast }))
 // «Editar evento» lee el vínculo por su cuenta: acá no interesa.
 vi.mock('./AjustesDelEvento', () => ({ AjustesDelEvento: () => null }))
 
-import { PanelDelEvento, TEXTO_PORTADA_SIN_LINK } from './PanelDelEvento'
+import { PanelDelEvento } from './PanelDelEvento'
 import type { PanelDelEvento as Datos, TorneoDelPanelDelEvento } from '@/lib/data/panel-del-evento'
 
 const RYDER: TorneoDelPanelDelEvento = {
@@ -58,10 +58,10 @@ describe('PanelDelEvento', () => {
     expect(screen.getByTestId('panel-evento-portada').getAttribute('href')).toBe('/evento/lb-open-2026?portada=1')
   })
 
-  it('con un torneo en borrador el link no se comparte todavía: el ícono lo explica', () => {
+  it('with a tournament in draft there is no link to share and «Abrir el evento» says why', () => {
     render(<PanelDelEvento evento={EVENTO} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Compartir link del evento' }))
-    expect(toast.showInfo).toHaveBeenCalledWith(TEXTO_PORTADA_SIN_LINK, expect.any(String))
+    expect(screen.queryByRole('button', { name: 'Compartir link del evento' })).toBeNull()
+    expect(screen.getByTestId('panel-evento-abrir-evento').textContent).toContain('la portada y el link no se ven hasta abrirlo')
   })
 
   it('«Abrir el evento» abre el torneo en borrador con la acción de siempre (/api/game open_inscriptions) y relee la página', async () => {
@@ -151,9 +151,12 @@ describe('PanelDelEvento', () => {
     expect(within(ryder).queryByText('Inscritos')).toBeNull()
   })
 
-  it('los dos abiertos: el ícono comparte la portada (ShareButton), sin aviso', () => {
+  it('with both open, a full-width «Compartir link del evento» opens the share sheet', () => {
     render(<PanelDelEvento evento={{ ...EVENTO, torneos: [RYDER, { ...PH, status: 'open' }] }} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Compartir link del evento' }))
-    expect(toast.showInfo).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('panel-evento-abrir-evento')).toBeNull()
+    const compartir = screen.getByRole('button', { name: 'Compartir link del evento' })
+    expect(compartir.className).toContain('w-full')
+    fireEvent.click(compartir)
+    expect(screen.getByText('Copiar link')).toBeTruthy()
   })
 })
