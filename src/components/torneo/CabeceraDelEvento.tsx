@@ -1,9 +1,11 @@
 'use client'
 
-// Cabecera del en vivo de un torneo que es parte de un evento de dos formatos (LB Open): la foto del evento
-// (`BandaDelEvento`, la misma de la portada), «‹» de vuelta a la portada o, si no es pública, a la ficha del torneo
-// (la ÚNICA salida hacia atrás del en vivo), nombre del evento, «EN VIVO», «cancha · fecha · hace N min» (la antigüedad, solo pasado el minuto), compartir y las
-// pestañas que cambian entre los dos torneos, simétricas y con el nombre completo (Juanjo 10-dic: «LB PADRE E HIJO 2…»).
+// Cabecera del en vivo de un torneo que es parte de un evento de dos formatos (LB Open), en línea con la portada B
+// (Juanjo 10-dic): la foto del evento a todo el ancho (`BandaDelEvento`, la misma de la portada) con, sobre la foto limpia,
+// «‹» de vuelta a la portada o, si no es pública, a la ficha del torneo (la ÚNICA salida hacia atrás del en vivo), el
+// estado («En vivo», «Por empezar», «Finalizado») y compartir; abajo, sobre el velo, el evento, el NOMBRE DEL TORNEO y
+// «día · club · hace N min» (la antigüedad, solo pasado el minuto). Debajo, las pestañas que cambian entre los dos
+// torneos, simétricas y con el nombre completo (Juanjo 10-dic: «LB PADRE E HIJO 2…»).
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
@@ -17,12 +19,21 @@ import { payloadParaSeguirElEvento } from '@/lib/torneo/compartir-el-evento'
 import { ShareButton } from '@/components/share/ShareButton'
 import { enlacesDeTorneo } from '@/components/ronda/OpcionesParaCompartir'
 import { ChevronLeft, Share2 } from '@/components/icons'
-import { BandaDelEvento, SOMBRA_DEL_TITULO } from './BandaDelEvento'
+import { BandaDelEvento, FONDO_SOBRE_LA_FOTO, SOMBRA_DEL_TITULO, TEXTO_2_SOBRE_LA_FOTO } from './BandaDelEvento'
 
 /** Botón sobre la foto (volver, compartir): 44 px, velo propio para leerse sobre cualquier foto. */
+/** Alto de la foto del en vivo (variante B, 390 px de ancho): la copa sigue a la vista sin desplazar. */
+export const ALTO_DE_LA_FOTO_DEL_EN_VIVO_PX = 304
+
+/** Pastilla de estado sobre la foto (navy propio, se lee sobre cualquier foto). */
+const PASTILLA_SOBRE_LA_FOTO = {
+  display: 'inline-flex', alignItems: 'center', gap: '6px', minHeight: '32px', padding: '0 12px', whiteSpace: 'nowrap',
+  borderRadius: '999px', background: FONDO_SOBRE_LA_FOTO, fontSize: '13px', fontWeight: 600, color: '#ffffff',
+} as const
+
 const BOTON_DE_LA_BANDA = {
   flex: 'none', width: '44px', height: '44px', borderRadius: '12px', display: 'inline-flex', alignItems: 'center',
-  justifyContent: 'center', background: 'rgba(7,13,24,0.45)', border: '1px solid rgba(255,255,255,0.24)',
+  justifyContent: 'center', background: FONDO_SOBRE_LA_FOTO, border: '1px solid rgba(255,255,255,0.24)',
   color: '#ffffff', cursor: 'pointer', textDecoration: 'none',
 } as const
 
@@ -49,12 +60,18 @@ export function CabeceraDelEvento({ evento, torneo, estado, lastUpdate }: {
     const tick = setInterval(() => setAhora(Date.now()), 1000)
     return () => clearInterval(tick)
   }, [enVivo])
+  const club = evento.cancha ? cleanCourseName(evento.cancha) : null
   const datos = [
-    // «C.G. Los Leones - Los Leones (VARONES)» → «Los Leones» (la misma limpieza que el selector de canchas).
-    evento.cancha ? cleanCourseName(evento.cancha).displayName : null,
-    evento.fecha ? formatDate(evento.fecha, 'dia-mes') : null,
+    evento.fecha ? formatDate(evento.fecha, 'dia-semana') : null,
+    // El nombre del club como lo publica FedeGolf, entero («C.G. Los Leones»); sin club, la cancha limpia.
+    club ? club.clubName || club.displayName : null,
     enVivo && ahora > 0 ? frescuraVisible(lastUpdate, ahora) : null,
   ].filter(Boolean).join(' · ')
+  // «Jueves 10 dic · …»: abre la línea, con mayúscula.
+  const linea = datos ? datos.charAt(0).toLocaleUpperCase('es-CL') + datos.slice(1) : ''
+  // El título es el torneo que se mira (el evento va chico encima): con dos torneos, el nombre del evento solo no dice cuál.
+  const nombreDelTorneo = evento.pestanas.find(p => p.actual)?.etiqueta ?? torneo.name
+  const porEmpezar = estado === 'por_jugar'
 
   // La vuelta, a la vista y SIEMPRE (antes era el sello y el nombre, un link que nadie veía): a la portada si es pública;
   // si no (al anónimo le daría 404), a la ficha del torneo, que es pública y lleva al evento. Nunca sin salida.
@@ -66,7 +83,7 @@ export function CabeceraDelEvento({ evento, torneo, estado, lastUpdate }: {
       href={vuelta.href}
       aria-label={`Volver a ${vuelta.nombre}`}
       className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-      style={{ ...BOTON_DE_LA_BANDA, marginLeft: '-8px' }}
+      style={BOTON_DE_LA_BANDA}
       data-testid="cabecera-del-evento-portada"
     >
       <ChevronLeft size={24} strokeWidth={1.75} aria-hidden="true" />
@@ -75,56 +92,49 @@ export function CabeceraDelEvento({ evento, torneo, estado, lastUpdate }: {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      <BandaDelEvento foto={evento.foto} minHeight={152} testId="cabecera-del-evento" style={{ margin: '-24px -16px 0' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 16px 0' }}>
-          {atras}
-          <ShareButton
-            payload={evento.portadaPublica ? payloadParaSeguirElEvento(evento) : enlacesDeTorneo(torneo.slug, torneo.name).seguir}
-            renderTrigger={abrir => (
-              <button
-                type="button"
-                onClick={abrir}
-                aria-label="Compartir"
-                data-testid="cabecera-del-evento-compartir"
-                className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-                style={{ ...BOTON_DE_LA_BANDA, marginRight: '-8px' }}
-              >
-                <Share2 size={20} strokeWidth={1.75} aria-hidden="true" />
-              </button>
-            )}
-          />
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', padding: '4px 16px 16px', minWidth: 0 }}>
-          <h1 style={{ margin: 0, color: '#ffffff', fontFamily: "var(--font-playfair, 'Playfair Display', serif)", fontSize: '28px', fontWeight: 600, lineHeight: 1.15, overflowWrap: 'anywhere', textShadow: SOMBRA_DEL_TITULO }}>
-            {evento.nombre}
-          </h1>
-          <span style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', fontSize: '14px', color: '#E4E7EC' }}>
+      <BandaDelEvento
+        foto={evento.foto}
+        minHeight={ALTO_DE_LA_FOTO_DEL_EN_VIVO_PX}
+        testId="cabecera-del-evento"
+        style={{ margin: '-24px -16px 0' }}
+        sobreLaFoto={
+          <div style={{ position: 'absolute', top: 0, left: 0, right: 0, display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 16px 0' }}>
+            {atras}
             {enVivo && (
-              <span
-                style={{
-                  display: 'inline-flex', alignItems: 'center', gap: '6px', height: '24px', padding: '0 10px', whiteSpace: 'nowrap',
-                  borderRadius: '999px', border: '1px solid rgba(52,199,123,0.6)', background: 'rgba(7,13,24,0.55)',
-                  fontSize: '13px', fontWeight: 600, letterSpacing: '0.04em', color: '#6FE0A6',
-                }}
-              >
-                <span aria-hidden style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#34C77B', flex: 'none' }} />
-                EN VIVO
+              <span style={PASTILLA_SOBRE_LA_FOTO} data-testid="cabecera-del-evento-en-vivo">
+                <span aria-hidden style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#4ade80', flex: 'none' }} />
+                En vivo
               </span>
             )}
-            {terminado && (
-              <span
-                data-testid="cabecera-del-evento-terminado"
-                style={{
-                  display: 'inline-flex', alignItems: 'center', height: '24px', padding: '0 10px', whiteSpace: 'nowrap',
-                  borderRadius: '999px', border: '1px solid rgba(255,255,255,0.4)', background: 'rgba(7,13,24,0.55)',
-                  fontSize: '13px', fontWeight: 600, color: '#E4E7EC',
-                }}
-              >
-                {terminado}
-              </span>
-            )}
-            {datos && <span className="num">{datos}</span>}
-          </span>
+            {terminado && <span style={PASTILLA_SOBRE_LA_FOTO} data-testid="cabecera-del-evento-terminado">{terminado}</span>}
+            {porEmpezar && <span style={PASTILLA_SOBRE_LA_FOTO} data-testid="cabecera-del-evento-por-empezar">Por empezar</span>}
+            <span style={{ flex: 1 }} />
+            <ShareButton
+              payload={evento.portadaPublica ? payloadParaSeguirElEvento(evento) : enlacesDeTorneo(torneo.slug, torneo.name).seguir}
+              renderTrigger={abrir => (
+                <button
+                  type="button"
+                  onClick={abrir}
+                  aria-label="Compartir"
+                  data-testid="cabecera-del-evento-compartir"
+                  className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                  style={BOTON_DE_LA_BANDA}
+                >
+                  <Share2 size={20} strokeWidth={1.75} aria-hidden="true" />
+                </button>
+              )}
+            />
+          </div>
+        }
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
+          <p style={{ margin: 0, fontSize: '13px', fontWeight: 500, color: TEXTO_2_SOBRE_LA_FOTO, overflowWrap: 'anywhere' }} data-testid="cabecera-del-evento-evento">
+            {evento.nombre}
+          </p>
+          <h1 style={{ margin: 0, color: '#ffffff', fontFamily: "var(--font-playfair, 'Playfair Display', serif)", fontSize: '28px', fontWeight: 600, lineHeight: 1.15, overflowWrap: 'anywhere', textShadow: SOMBRA_DEL_TITULO }}>
+            {nombreDelTorneo}
+          </h1>
+          {linea && <p className="num" style={{ margin: '2px 0 0', fontSize: '14px', color: TEXTO_2_SOBRE_LA_FOTO }}>{linea}</p>}
         </div>
       </BandaDelEvento>
 
