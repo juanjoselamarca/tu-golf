@@ -11,7 +11,7 @@ export interface LineasDelMarcadorDeLaPortada {
   puntos: Record<LadoDeCopa, string>
   /** Copa decidida: quién la ganó (o empate) y el titular de prod. null mientras se juega. */
   decidida: { ganador: LadoDeCopa | 'empate'; titular: string } | null
-  /** Titular de prod cuando no repite la línea de puntos (copa virtual, matches por resolver). */
+  /** Titular de prod mientras no está decidida: solo cuando dice algo propio (copa virtual, matches por resolver). */
   titular: string | null
 }
 
@@ -23,11 +23,9 @@ export function lineasDelMarcadorDeLaPortada(copa: CopaEnVivo, { final = false }
   const puntos = { A: puntosDeCopa(marcador.oficial.A), B: puntosDeCopa(marcador.oficial.B) }
   const titular = titularDeLaCopa(copa)
   if (marcador.decidida && titular) return { puntos, decidida: { ganador: marcador.decidida, titular }, titular: null }
-  // En juego, el titular de prod es «Gana el primero en llegar a N» o los puntos en juego: lo dice ya la línea de abajo.
-  const porResolver = marcador.enJuego === 0 && marcador.sinEmpezar === 0 && marcador.sinTerminar > 0
-  const propio = marcador.virtual != null || porResolver ? titular : null
-  if (final) return { puntos, decidida: null, titular: propio ?? copaSinDefinir(marcador) }
-  return { puntos, decidida: null, titular: propio }
+  // `titularDeLaCopa` ya es null mientras se juega (las tiras dicen cómo va): solo habla la copa virtual o por resolver.
+  if (final) return { puntos, decidida: null, titular: titular ?? copaSinDefinir(marcador) }
+  return { puntos, decidida: null, titular }
 }
 
 /** «Copa sin definir · faltan 2 matches»: torneo terminado con matches sin terminar ni adjudicar. */

@@ -40,12 +40,7 @@ export function estadoDeLaTarjeta(m: MotorDeTarjeta) {
  * (`strokesEnHoyo` de los jugadores del match). Solo así va la leyenda del punto (UX LB P1-2).
  */
 export function algunoRecibeGolpeEnElHoyo(m: MotorDeTarjeta): boolean {
-  return algunoRecibeGolpeEn(m, m.currentHole)
-}
-
-/** Alguien del match recibe golpe en ese hoyo: el punto dorado de la fila de hoyos de la salida (mismo cálculo). */
-export function algunoRecibeGolpeEn(m: MotorDeTarjeta, hoyo: number): boolean {
-  return estadoDeLaTarjeta(m).delMatch.some(j => m.strokesEnHoyo(j.id, hoyo) > 0)
+  return estadoDeLaTarjeta(m).delMatch.some(j => m.strokesEnHoyo(j.id, m.currentHole) > 0)
 }
 
 /**

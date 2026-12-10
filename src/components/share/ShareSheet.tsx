@@ -21,8 +21,8 @@ interface ShareSheetProps {
  * ShareSheet "Vitrina" (variante A aprobada en design-shotgun 2026-06-28).
  * Decisión: `docs/design-decisions/2026-06-28-sharesheet-vitrina.md`.
  *
- * Bottom-sheet SIEMPRE-oscuro (paleta vitrina, no tokens de tema que voltean en
- * light): la tarjeta PNG es el héroe con marco hairline dorado, y debajo un
+ * Bottom-sheet con los tokens del tema (desde el 10-dic sigue claro/oscuro: en claro salía oscura y chocaba con la
+ * página, Juanjo): la tarjeta PNG es el héroe con marco hairline dorado, y debajo un
  * stack de botones que mapea la jerarquía DESIGN.md §5 (commit → nav → ghost).
  *
  * Cada botón = una acción explícita sobre los canónicos (un concepto, una fuente):
@@ -127,7 +127,7 @@ export function ShareSheet({ open, onClose, payload, onCopied }: ShareSheetProps
           aria-label="Cerrar"
           className="absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-full
                      transition-colors hover:bg-[var(--surface-soft)] focus-visible:outline-none
-                     focus-visible:ring-2 focus-visible:ring-gold/50"
+                     focus-visible:ring-2 focus-visible:ring-[var(--brand-on-bg)]"
           style={{ color: 'var(--text-2)' }}
         >
           <X className="h-5 w-5" />

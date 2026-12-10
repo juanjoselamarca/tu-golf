@@ -197,15 +197,14 @@ function marcadorDeLaCelebracion(copa: CopaEnVivo, resultado: LadoDeCopa | 'empa
 export const ALTO_TIRA_DE_LA_COPA_PX = 52
 /** Separación entre las tiras y cada línea de la leyenda. */
 const GAP_DEL_MARCADOR_PX = 6
-/** Alto de cada línea de la leyenda (titular, puntos en juego, «Cierre proyectado»): fijo, para poder reservarlo. */
+/** Alto de cada línea de la leyenda (titular, «Cierre proyectado»): fijo, para poder reservarlo. */
 const LINEA_DEL_MARCADOR_PX = 20
 /**
- * La leyenda tiene como mucho dos líneas. El titular: en el en vivo, el del mockup (`titularDelMarcadorDeLaCopa`); fuera de él, el de prod (`titularDeLaCopa`). La segunda:
- * - con puntaje personalizado, lo que vale la copa;
- * - fuera del en vivo (portada, Torre de Control, Leaderboard del anotador, copa cerrada), «Cierre proyectado»
- *   mientras se juega, como en prod;
- * - en el en vivo no hay proyección (Juanjo 10-dic: el GWI ya dice cómo viene la copa), así que la segunda línea se
- *   reserva solo cuando hay línea de puntos que mostrar; el caso por defecto no deja hueco.
+ * La leyenda tiene como mucho dos líneas. El titular, solo cuando dice algo propio (copa decidida, virtual o por
+ * resolver; en el en vivo `titularDelMarcadorDeLaCopa`, fuera de él `titularDeLaCopa`). Debajo, fuera del en vivo
+ * (portada, Torre de Control, Leaderboard del anotador), «Cierre proyectado» mientras se juega, como en prod. En el en
+ * vivo no hay proyección (Juanjo 10-dic: el GWI ya dice cómo viene la copa) y la leyenda es una línea, solo con titular.
+ * Fuera del en vivo se reservan las dos para que nada salte al cerrarse un match.
  */
 const ALTO_LEYENDA_DEL_MARCADOR_PX = LINEA_DEL_MARCADOR_PX * 2 + GAP_DEL_MARCADOR_PX
 /**
