@@ -292,15 +292,18 @@ function FilaDelMatch({ match: m, abierto, onToggle, filaRef }: {
   )
 }
 
-/** (C) junto al nombre de un capitán: chica y silenciosa, como la cinta del brazo. El lector lo oye en la etiqueta de la fila. */
+/**
+ * (C) junto al nombre de un capitán, como la cinta del brazo. 13 px en un círculo de 22: se lee al sol sin competir
+ * con el nombre (15 px); a 10 px no se leía. El lector lo oye en la etiqueta de la fila.
+ */
 function MarcaDeCapitan() {
   return (
     <span
       aria-hidden
       data-testid="marca-de-capitan"
       style={{
-        flex: 'none', display: 'inline-grid', placeItems: 'center', width: '18px', height: '18px', borderRadius: '50%',
-        border: '1.5px solid var(--brand-on-bg)', color: 'var(--brand-on-bg)', fontSize: '10px', fontWeight: 700, lineHeight: 1,
+        flex: 'none', display: 'inline-grid', placeItems: 'center', width: '22px', height: '22px', borderRadius: '50%',
+        border: '1.5px solid var(--brand-on-bg)', color: 'var(--brand-on-bg)', fontSize: '13px', fontWeight: 700, lineHeight: 1,
       }}
     >
       C

@@ -125,6 +125,8 @@ describe('CopaRyder: valor por match (decisión 01-dic)', () => {
     const fila = screen.getByRole('button', { name: /^Capitanes · vale 2\. Agustín Pérez contra/ })
     expect(textoDe(fila)).toBe('Agustín PérezC×2Pérez1 UPquedan 3Cristián RossC')
     expect(within(fila).getAllByTestId('marca-de-capitan')).toHaveLength(2)
+    // Legible al sol: la (C) no baja de 12 px (a 10 px no se leía; revisión 9-dic).
+    for (const c of within(fila).getAllByTestId('marca-de-capitan')) expect(parseFloat(c.style.fontSize)).toBeGreaterThanOrEqual(12)
     expect(within(fila).getByTestId('fila-multiplicador').textContent).toBe('×2')
     // Un match que vale 1 y sin capitanes: ni marca ni multiplicador, pero sí la flecha de que se despliega.
     const otra = screen.getAllByRole('button', { expanded: false }).find(b => b !== fila && /contra/.test(b.getAttribute('aria-label') ?? ''))!
