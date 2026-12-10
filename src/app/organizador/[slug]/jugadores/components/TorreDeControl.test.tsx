@@ -22,7 +22,7 @@ const salida = (numero: number, estado: SalidaDeLaTorre['estado'], extra: Partia
   const tarjetas = extra.tarjetas ?? [tarjeta(`${numero}`)]
   return {
     clave: `s${numero}`, numero, hora: null, tarjetas, estado,
-    detalle: Object.fromEntries(tarjetas.map((t) => [t.grupoId, { jugadores: [], marcador: null }])),
+    detalle: Object.fromEntries(tarjetas.map((t) => [t.grupoId, { jugadores: [], parejas: [], marcador: null }])),
     // Por defecto cada tarjeta con el estado de la salida.
     estadoDeTarjeta: Object.fromEntries(tarjetas.map((t) => [t.grupoId, estado])),
     tardios: { hoyos: 0, envio: null }, ...extra,
@@ -109,7 +109,7 @@ describe('TorreDeControl', () => {
 
   it('cada salida con su estado; la terminada con su resultado y sin acciones', () => {
     torre = conLectura(lista([
-      salida(1, { tipo: 'terminada' }, { detalle: { 1: { jugadores: [], marcador: 'Junior 2&1' } } }),
+      salida(1, { tipo: 'terminada' }, { detalle: { 1: { jugadores: [], parejas: [], marcador: 'Junior 2&1' } } }),
       salida(2, { tipo: 'en_curso', tras: 6 }),
       salida(3, { tipo: 'sin_anotar', tras: 4, minutos: 25 }),
       salida(4, { tipo: 'sin_partir', minutos: null }),
@@ -189,13 +189,25 @@ describe('TorreDeControl', () => {
     expect(within(filas[1]).getByRole('button', { name: 'Cambiar anotador de Match b' }).textContent).toBe('Cambiar')
   })
 
+  it('Padre-Hijo: la tarjeta de dos parejas se lee por pareja, «A / B» vs «C / D»', () => {
+    torre = conLectura(lista([
+      salida(1, { tipo: 'en_curso', tras: 3 }, {
+        detalle: { 1: { jugadores: [], parejas: [['Juan Lamarca', 'Juan Lamarca Jr.'], ['Cristián Ross', 'Cristián Ross Jr.']], marcador: 'Ross −1' } },
+      }),
+    ]))
+    render(<TorreDeControl slug="lb" tournamentId="t1" />)
+    expect(screen.getAllByTestId('torre-pareja').map((e) => e.textContent)).toEqual(['Juan Lamarca / Juan Lamarca Jr.', 'Cristián Ross / Cristián Ross Jr.'])
+    expect(screen.getByRole('list', { name: /Parejas/ }).textContent).toContain('vs')
+    expect(screen.queryAllByTestId('torre-jugador')).toHaveLength(0)
+  })
+
   it('cada match dice quién lo juega: nombres completos, equipo 1 arriba con su color y equipo en texto, y quién anota (inbox 22757191)', () => {
     torre = conLectura(lista([
       salida(1, { tipo: 'en_curso', tras: 3 }, {
         tarjetas: [tarjeta('1'), tarjeta('2', { anotador: { userId: 'org', nombre: 'Yo' } })],
         detalle: {
-          1: { jugadores: [{ nombre: 'Pedro Correa', lado: 'A', equipo: 'Junior' }, { nombre: 'Cristián Ross Sr.', lado: 'B', equipo: 'Senior' }], marcador: 'Junior 1 UP' },
-          2: { jugadores: [{ nombre: 'José Vergara', lado: 'A', equipo: 'Junior' }, { nombre: 'Ana Ureta', lado: 'B', equipo: 'Senior' }], marcador: null },
+          1: { jugadores: [{ nombre: 'Pedro Correa', lado: 'A', equipo: 'Junior' }, { nombre: 'Cristián Ross Sr.', lado: 'B', equipo: 'Senior' }], parejas: [], marcador: 'Junior 1 UP' },
+          2: { jugadores: [{ nombre: 'José Vergara', lado: 'A', equipo: 'Junior' }, { nombre: 'Ana Ureta', lado: 'B', equipo: 'Senior' }], parejas: [], marcador: null },
         },
       }),
     ]))

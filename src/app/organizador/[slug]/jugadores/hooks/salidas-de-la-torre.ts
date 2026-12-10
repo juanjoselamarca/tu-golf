@@ -42,6 +42,11 @@ export interface SalidaDeLaTorre {
 export interface DetalleDeLaTarjeta {
   /** Nombres completos; en la copa, el equipo 1 arriba (`ordenarPorEquipo`), como en la tarjeta del match de Grupos. */
   jugadores: Array<{ nombre: string; lado: LadoDeCopa | null; equipo: string | null }>
+  /**
+   * Bola compartida (Padre-Hijo, scramble): una tarjeta de 4 lleva DOS parejas (dos `ronda_equipos`). Los nombres de cada
+   * pareja, para leer «Lamarca / Lamarca Jr. vs Ross / Ross Jr.»; `jugadores` queda con los que no están en ninguna.
+   */
+  parejas: string[][]
   /** «Junior 2 UP», «AS» / «Lamarca −2»; null mientras no parte (los nombres ya dicen quién juega). */
   marcador: string | null
 }
@@ -85,12 +90,16 @@ export function detalleDeLaTarjeta(
       jugadores: ordenarPorEquipo([match.a, match.b], (j) => j.lado).map((j) => ({
         nombre: j.nombre, lado: j.lado, equipo: j.lado && lados ? lados[j.lado].nombre : null,
       })),
+      parejas: [],
       marcador: match.estado === 'sin_empezar' ? null : textoDelMatchEnLaTorre(match, copa?.lados ?? null),
     }
   }
-  const jugadores = t.jugadores.map((nombre) => ({ nombre, lado: null, equipo: null }))
-  const enJuego = equipos.filter((e) => equipoIds.includes(e.id) && e.thru > 0)
-  return { jugadores, marcador: enJuego.length > 0 ? enJuego.map(textoDeLaParejaEnLaTorre).join(' · ') : null }
+  const deLaTarjeta = equipoIds.flatMap((id) => equipos.filter((e) => e.id === id))
+  const parejas = deLaTarjeta.map((e) => e.players.map((p) => p.name.trim()).filter(Boolean)).filter((p) => p.length > 0)
+  const enAlgunaPareja = new Set(parejas.flat())
+  const jugadores = t.jugadores.filter((nombre) => !enAlgunaPareja.has(nombre.trim())).map((nombre) => ({ nombre, lado: null, equipo: null }))
+  const enJuego = deLaTarjeta.filter((e) => e.thru > 0)
+  return { jugadores, parejas, marcador: enJuego.length > 0 ? enJuego.map(textoDeLaParejaEnLaTorre).join(' · ') : null }
 }
 
 export interface FuentesDeLaTorre {

@@ -64,6 +64,7 @@ describe('detalleDeLaTarjeta', () => {
     const m = match('1', { a: { nombre: 'Cristián Ross Sr.', lado: 'B' }, b: { nombre: 'Pedro Correa', lado: 'A' }, lider: 'b', marcador: '2 UP' })
     expect(detalleDeLaTarjeta(tarjeta('1', S1), copaCon(m), [], [])).toEqual({
       jugadores: [{ nombre: 'Pedro Correa', lado: 'A', equipo: 'Junior' }, { nombre: 'Cristián Ross Sr.', lado: 'B', equipo: 'Senior' }],
+      parejas: [],
       marcador: 'Junior 2 UP',
     })
   })
@@ -77,6 +78,19 @@ describe('detalleDeLaTarjeta', () => {
     const m = match('1', { a: { nombre: 'Bea Ross', lado: 'B' }, b: { nombre: 'Ana Pérez', lado: 'A' } })
     expect(detalleDeLaTarjeta(tarjeta('1', S1), copaCon(m, null), [], []).jugadores.map((j) => [j.nombre, j.equipo]))
       .toEqual([['Ana Pérez', null], ['Bea Ross', null]])
+  })
+
+  it('Padre-Hijo: una tarjeta de 4 lleva dos parejas y se leen por pareja, en el orden de la tarjeta', () => {
+    const jugador = (name: string) => ({ id: name, name, scores_per_hole: [], gross_total: 0, vs_par: 0, thru: 0 })
+    const pareja = (id: string, nombres: string[], thru = 0): LiveTeam => ({
+      id, name: nombres[0].split(' ').at(-1)!, players: nombres.map(jugador), team_scores_per_hole: [], team_total: 0, vs_par: -1, thru,
+    })
+    const t = { ...tarjeta('1', S1, { formatoJuego: 'scramble' }), jugadores: ['Juan Lamarca', 'Cristián Ross', 'Juan Lamarca Jr.', 'Cristián Ross Jr.', 'Suelto Pérez'] }
+    const equipos = [pareja('e2', ['Cristián Ross', 'Cristián Ross Jr.'], 3), pareja('e1', ['Juan Lamarca', 'Juan Lamarca Jr.']), pareja('otra', ['Ajeno Uno', 'Ajeno Dos'])]
+    const d = detalleDeLaTarjeta(t, null, equipos, ['e1', 'e2'])
+    expect(d.parejas).toEqual([['Juan Lamarca', 'Juan Lamarca Jr.'], ['Cristián Ross', 'Cristián Ross Jr.']])
+    expect(d.jugadores.map((j) => j.nombre)).toEqual(['Suelto Pérez'])
+    expect(d.marcador).toBe('Ross −1')
   })
 
   it('parejas que no partieron: los jugadores del grupo, sin marcador', () => {
@@ -223,6 +237,7 @@ describe('armarSalidas', () => {
     const [s] = armarSalidas({ tarjetas: [tarjeta('1', S1)], actividad: { ahora: AHORA, tarjetas: [act('1', 1, 1)] }, copa: null, liveLeido: true, equipos: [], envios: [] })
     expect(s.detalle['1']).toEqual({
       jugadores: [{ nombre: 'Ana Pérez', lado: null, equipo: null }, { nombre: 'Bea Ross', lado: null, equipo: null }],
+      parejas: [],
       marcador: null,
     })
   })
