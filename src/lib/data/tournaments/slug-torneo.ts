@@ -8,10 +8,11 @@
 // torneos y eventos NUEVOS: un slug existente no se toca nunca (los links ya compartidos siguen sirviendo).
 
 /**
- * Segmentos fijos que comparten carpeta con `[slug]` (`src/app/torneo/unirme`): un torneo con ese slug quedaría tapado
- * por la ruta fija. Lo ata slug-torneo.test.ts leyendo las carpetas de `src/app/torneo` y `src/app/evento`.
+ * Segmentos fijos que comparten carpeta con un `[slug]` de torneo o evento (`/torneo/unirme`, `/organizador/nuevo`,
+ * `/organizador/evento`, `/api/torneos/draft`): un torneo o evento con ese slug quedaría tapado por la ruta fija. Lo ata
+ * slug-torneo.test.ts recorriendo TODAS las carpetas `[slug]` de `src/app`: una carpeta fija nueva lo deja en rojo.
  */
-export const SLUGS_RESERVADOS: ReadonlySet<string> = new Set(['unirme'])
+export const SLUGS_RESERVADOS: ReadonlySet<string> = new Set(['unirme', 'nuevo', 'evento', 'components', 'draft'])
 
 /**
  * El nombre en kebab-case sin acentos (ñ → n), sin guiones al inicio, al final ni dobles, hasta 50 caracteres. '' si el

@@ -144,12 +144,28 @@ describe('slug limpio (inbox 160688eb)', () => {
     }
   })
 
-  it('SLUGS_RESERVADOS cubre toda carpeta fija junto a [slug] en /torneo y /evento', () => {
-    for (const ruta of ['src/app/torneo', 'src/app/evento']) {
+  it('SLUGS_RESERVADOS cubre toda carpeta fija hermana de un [slug] de torneo o evento en src/app', () => {
+    // `[slug]` que NO son de torneo ni evento (otro espacio de nombres): se excluyen a mano, con su motivo.
+    const AJENOS = new Set(['src/app/api/admin/cerebro/sources']) // slug de una fuente del cerebro
+    const padres: string[] = []
+    const recorrer = (dir: string) => {
+      const hijos = readdirSync(join(process.cwd(), dir), { withFileTypes: true }).filter((d) => d.isDirectory())
+      if (hijos.some((d) => d.name === '[slug]')) padres.push(dir)
+      for (const h of hijos) recorrer(`${dir}/${h.name}`)
+    }
+    recorrer('src/app')
+    const deTorneo = padres.filter((p) => !AJENOS.has(p))
+    // No pasa en vacío: las rutas conocidas están.
+    expect(deTorneo).toEqual(expect.arrayContaining(['src/app/torneo', 'src/app/evento', 'src/app/organizador', 'src/app/organizador/evento', 'src/app/api/torneos', 'src/app/api/torneo']))
+    for (const ruta of deTorneo) {
       const fijas = readdirSync(join(process.cwd(), ruta), { withFileTypes: true })
         .filter((d) => d.isDirectory() && !d.name.startsWith('[') && !d.name.startsWith('(') && !d.name.startsWith('_'))
         .map((d) => d.name)
       for (const f of fijas) expect(SLUGS_RESERVADOS.has(f), `${ruta}/${f}`).toBe(true)
     }
+  })
+
+  it.each(['Nuevo', 'Evento', 'Draft', 'Unirme'])('«%s» nunca sale limpio (ruta fija)', (nombre) => {
+    expect(slugsCandidatos(nombre, AHORA)).toEqual([`${nombre.toLowerCase()}-${TS}`])
   })
 })

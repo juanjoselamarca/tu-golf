@@ -8,8 +8,8 @@
 //   3. ¿Hay datos para mostrar?          → hasPlayData
 //
 // Antes del 29-jul-2026 cada una de las tres pantallas del board individual
-// (`/torneo/[slug]`, `/torneo/[slug]/tv`, `/torneo/[slug]/en-vivo`) traía su
-// propia respuesta, y las respuestas no coincidían. El caso grave era (2):
+// (`/torneo/[slug]`, `/torneo/[slug]/tv` —eliminada el 10-dic-2026—, `/torneo/[slug]/en-vivo`)
+// traía su propia respuesta, y las respuestas no coincidían. El caso grave era (2):
 // medir un jugador a mitad de vuelta contra el par de la vuelta ENTERA lo
 // pinta líder bajo par por el solo hecho de haber jugado poco.
 

@@ -442,7 +442,7 @@ invitados de `torneo/[slug]/score/page.tsx` (cambio trivial: import + envolver +
 - [ ] **Escala de z-index de overlays.** Fuente única: `Z_OVERLAY_BACKDROP = 240` / `Z_OVERLAY = 250` en `Portal.tsx` (canario prohíbe
   copiar 240/250 a mano). Quedan escalas paralelas sin unificar: modales de perfil e historial en **999-1001** (RoundMenu backdrop 999 /
   menú 1000 / ConfirmDeleteSheet 1001, FedegolfVincularModal 1000, DeleteAccountModal 1000, IndiceBreakdownModal 1000), admin
-  (AdminConfirmModal/AdminDrawer 999-1000), QRModal 1000, ConfirmModal 9999, TVMode 9999, TournamentBottomSheet 199-200. Todos van montados
+  (AdminConfirmModal/AdminDrawer 999-1000), QRModal 1000, ConfirmModal 9999, TournamentBottomSheet 199-200. Todos van montados
   en body o fuera de cancha, así que no compiten hoy; al tocarlos, mapear a la escala de `Portal.tsx` (sumar `Z_MENU`/`Z_TOAST` si hace falta).
 
 ### Concepto "GWI del torneo" — DOS armadores con números distintos (anotado 4-oct-2026, revisión del PR #501)

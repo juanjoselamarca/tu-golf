@@ -51,10 +51,10 @@ export function liveText(): string {
 /**
  * El link de un torneo o evento en juego (ficha `/torneo/<slug>` o portada `/evento/<slug>`): FUENTE ÚNICA del texto.
  * Sirve a los dos que lo reciben por el mismo link (inbox 160688eb, Juanjo 10-dic: «ambos»): el que mira (en vivo) y
- * el que anota (la ficha le muestra su tarjeta; la portada lo lleva directo). El link va después de los dos puntos.
+ * el que anota (el mismo link lo lleva a su tarjeta si está en un grupo). El link va después de los dos puntos.
  */
 export function followTournamentText(tournamentName: string): string {
-  return `${tournamentName} en vivo en ${BRAND}. Si te toca anotar, entra aquí:`
+  return `${tournamentName} en vivo en ${BRAND}. Síguelo o anota tu tarjeta aquí:`
 }
 
 /** Invitar a inscribirse en un torneo (el link de inscripción va después). */

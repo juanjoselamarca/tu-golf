@@ -562,8 +562,7 @@ export const LEGACY_PLAYER_SELECT =
 
 /** `leerNombres`: con un visor ANÓNIMO el embed `profiles(name)` llega null y
  *  `resolveLegacyPlayerName` caía a "Jugador" en TODAS las filas del board. El
- *  caller de servidor inyecta `nombresDePerfil` (servicio); los gemelos de
- *  navegador, cuyo visor siempre tiene sesión, `sinLecturaDeNombres`. */
+ *  caller de servidor inyecta `nombresDePerfil` (servicio). */
 export async function fetchLegacyPlayers(
   supabase: Client,
   tournamentId: string,

@@ -183,7 +183,7 @@ describe('/evento/[slug]', () => {
     fireEvent.click(screen.getByRole('button', { name: 'WhatsApp' }))
     const url = decodeURIComponent(String(abrir.mock.calls[0]?.[0]))
     abrir.mockRestore()
-    expect(url).toContain('LB Open en vivo en Golfers+. Si te toca anotar, entra aquí:')
+    expect(url).toContain('LB Open en vivo en Golfers+. Síguelo o anota tu tarjeta aquí:')
     expect(url).toContain('/evento/lb-open-x')
   })
 
