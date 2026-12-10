@@ -26,7 +26,7 @@ describe('CopaCerrada (ficha de una copa match play cerrada)', () => {
   it('muestra el ganador, el marcador y cada match con su resultado; ningún podio', () => {
     render(<CopaCerrada copa={cerrada} audiencia="player" slug="ryder" />)
     expect(screen.getByRole('heading', { name: 'Resultado final' })).toBeTruthy()
-    expect(screen.getByText('Senior gana la copa 4 a 2')).toBeTruthy()
+    expect(screen.getByText('Senior gana la copa')).toBeTruthy()
     expect(screen.getByLabelText('Senior: 4 puntos')).toBeTruthy()
     expect(screen.getByLabelText('Junior: 2 puntos')).toBeTruthy()
     expect(screen.getAllByText('Ganó 3&2')).toHaveLength(1)
