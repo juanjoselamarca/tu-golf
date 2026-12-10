@@ -1,5 +1,6 @@
 // Valida por los primeros bytes que un archivo subido es de verdad JPG, PNG o WebP. FUENTE ÚNICA: la usan las rutas que
 // suben fotos de portada (borrador del torneo y foto del evento).
+import { TIPOS_DE_FOTO_DE_PORTADA } from '@/lib/eventos/galeria-de-portada'
 
 /**
  * Sniff de magic bytes para validar que el archivo realmente es del tipo
@@ -19,4 +20,4 @@ export async function sniffImageMagic(file: File): Promise<'jpeg' | 'png' | 'web
 }
 
 /** Los tipos que se aceptan como foto de portada. */
-export const MIME_DE_PORTADA: ReadonlySet<string> = new Set(['image/jpeg', 'image/png', 'image/webp'])
+export const MIME_DE_PORTADA: ReadonlySet<string> = new Set(TIPOS_DE_FOTO_DE_PORTADA)

@@ -5,13 +5,10 @@ import { useRef, type ReactNode } from 'react'
 import { Check, Upload, AlertCircle } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { buttonClassName } from '@/components/ui/button-classes'
-import { BandaDelEvento, FOTO_DE_CANCHA, SOMBRA_DEL_TITULO, TEXTO_2_SOBRE_LA_FOTO } from '@/components/torneo/BandaDelEvento'
-import { GALERIA_DE_PORTADA } from '@/lib/eventos/galeria-de-portada'
+import { BandaDelEvento, FONDO_SOBRE_LA_FOTO, FOTO_DE_CANCHA, SOMBRA_DEL_TITULO, TEXTO_2_SOBRE_LA_FOTO } from '@/components/torneo/BandaDelEvento'
+import { GALERIA_DE_PORTADA, TEXTO_DE_LO_QUE_SE_SUBE, TIPOS_DE_FOTO_DE_PORTADA } from '@/lib/eventos/galeria-de-portada'
 import { rutaPanelDelEvento } from '@/golf/torneo/entrada-del-evento'
 import { useFotoDelEvento } from '../hooks/useFotoDelEvento'
-
-/** Pie de la miniatura («Tu foto», «De cancha»): degradado chico SOLO detrás de la etiqueta, como el velo de la banda. */
-const PIE_DE_LA_MINIATURA = 'linear-gradient(180deg, rgba(7,13,24,0), rgba(7,13,24,0.85))'
 
 function Miniatura({ src, etiqueta, descripcion, elegida, onElegir }: {
   src: string; etiqueta?: string; descripcion: string; elegida: boolean; onElegir: () => void
@@ -35,7 +32,8 @@ function Miniatura({ src, etiqueta, descripcion, elegida, onElegir }: {
         </span>
       )}
       {etiqueta && (
-        <span className="absolute inset-x-0 bottom-0 px-2 pb-1.5 pt-4 text-left text-[13px] font-semibold text-white" style={{ background: PIE_DE_LA_MINIATURA }}>
+        // Pastilla sólida (la de los botones sobre la foto): se lee igual sobre cielo claro que sobre pasto oscuro.
+        <span className="absolute bottom-1.5 left-1.5 rounded-full px-2 py-0.5 text-left text-[13px] font-semibold text-white" style={{ background: FONDO_SOBRE_LA_FOTO }}>
           {etiqueta}
         </span>
       )}
@@ -46,7 +44,7 @@ function Miniatura({ src, etiqueta, descripcion, elegida, onElegir }: {
 /**
  * Selector de la foto del evento (variante B, Juanjo 10-dic): arriba cómo se ve en la portada; abajo subir la tuya, la
  * de cancha y la galería libre (Pexels; nunca fotos oficiales de Augusta ni del PGA). Guardar, quitar, progreso con
- * cancelar y el aviso de más de 5 MB.
+ * cancelar y el aviso de una foto demasiado pesada.
  */
 export function SelectorDeFoto({ slug, nombre, guardada, propia }: {
   slug: string
@@ -81,6 +79,7 @@ export function SelectorDeFoto({ slug, nombre, guardada, propia }: {
       <>
         <Button variant="nav" fullWidth loading={f.guardando} onClick={() => void f.quitar()} data-testid="selector-foto-quitar">Quitar tu foto</Button>
         <p className="text-center text-[13px]" style={{ color: 'var(--text-2)' }}>Vuelve la foto de cancha.</p>
+        <Link href={rutaPanelDelEvento(slug)} className={buttonClassName({ variant: 'ghost', fullWidth: true })} data-testid="selector-foto-volver">Volver al panel</Link>
       </>
     )
   } else {
@@ -134,7 +133,7 @@ export function SelectorDeFoto({ slug, nombre, guardada, propia }: {
         <input
           ref={archivo}
           type="file"
-          accept="image/jpeg,image/png,image/webp"
+          accept={TIPOS_DE_FOTO_DE_PORTADA.join(',')}
           className="hidden"
           data-testid="selector-foto-archivo"
           onChange={(e) => {
@@ -156,7 +155,7 @@ export function SelectorDeFoto({ slug, nombre, guardada, propia }: {
           <span>{f.error}</span>
         </p>
       )}
-      <p className="mt-3 text-[13px]" style={{ color: 'var(--text-2)' }}>JPG, PNG o WebP · hasta 5 MB · galería: Pexels</p>
+      <p className="mt-3 text-[13px]" style={{ color: 'var(--text-2)' }}>{TEXTO_DE_LO_QUE_SE_SUBE} · galería: Pexels</p>
       <div className="mt-4 flex flex-col gap-1">{botones}</div>
     </main>
   )

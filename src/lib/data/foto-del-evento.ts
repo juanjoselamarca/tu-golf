@@ -10,6 +10,7 @@ import { createAdminClient } from '@/lib/supabaseAdmin'
 import { getViewerTournamentAccess } from '@/lib/data/tournaments/viewer-access'
 import { fetchPortadaPorSlug, fotoDelEvento } from '@/lib/data/torneos-dos-formatos'
 import { esFotoDeLaGaleria } from '@/lib/eventos/galeria-de-portada'
+import { captureError } from '@/lib/error-tracking'
 
 export const BUCKET_DE_PORTADAS = 'tournament-covers'
 
@@ -29,6 +30,40 @@ export function fotoPermitida(url: string | null, eventoId: string, supabaseUrl:
   if (esFotoDeLaGaleria(url)) return true
   const prefijo = prefijoPublicoDelEvento(supabaseUrl, eventoId)
   return url.startsWith(prefijo) && !url.slice(prefijo.length).includes('/') && !url.includes('..')
+}
+
+/** El archivo de la carpeta del evento al que apunta la URL («1765400000.jpg»), o null si no es una subida suya. */
+export function archivoDelEvento(url: string | null, eventoId: string, supabaseUrl: string): string | null {
+  if (!url || esFotoDeLaGaleria(url) || !fotoPermitida(url, eventoId, supabaseUrl)) return null
+  return url.slice(prefijoPublicoDelEvento(supabaseUrl, eventoId).length) || null
+}
+
+/**
+ * Borra de la carpeta del evento las fotos que ya no usa nadie (la reemplazada, las subidas que no se guardaron): todo
+ * menos las de `conservar` (URLs: la guardada, la recién subida; null y las de la galería no cuentan). Si una URL a
+ * conservar es una subida que no se reconoce como archivo de la carpeta, no se borra NADA: nunca la foto en uso.
+ * Best effort: si Storage falla queda registrado y la foto se guarda igual (un archivo de más no rompe nada).
+ */
+export async function limpiarFotosDelEvento(eventoId: string, conservar: ReadonlyArray<string | null>, supabaseUrl: string): Promise<void> {
+  try {
+    const quedan = new Set<string>()
+    for (const url of conservar) {
+      if (!url || esFotoDeLaGaleria(url)) continue
+      const archivo = archivoDelEvento(url, eventoId, supabaseUrl)
+      if (!archivo) return
+      quedan.add(archivo)
+    }
+    const bucket = createAdminClient().storage.from(BUCKET_DE_PORTADAS)
+    const carpeta = carpetaDelEvento(eventoId)
+    const { data, error } = await bucket.list(carpeta.slice(0, -1), { limit: 1000 })
+    if (error) throw error
+    const sobran = (data ?? []).map((f) => f.name).filter((n) => n && !quedan.has(n)).map((n) => `${carpeta}${n}`)
+    if (sobran.length === 0) return
+    const { error: errBorrar } = await bucket.remove(sobran)
+    if (errBorrar) throw errBorrar
+  } catch (e) {
+    void captureError(e, { context: 'evento.foto.limpiar', level: 'warning', meta: { eventoId } })
+  }
 }
 
 export interface EventoEditable {

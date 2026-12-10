@@ -3,8 +3,8 @@ import { createClient } from '@/utils/supabase/server'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { captureError } from '@/lib/error-tracking'
 import { MIME_DE_PORTADA, sniffImageMagic } from '@/lib/images/sniff-image'
-import { MAX_BYTES_FOTO_DE_PORTADA, avisoFotoMuyPesada } from '@/lib/eventos/galeria-de-portada'
-import { eventoQueEdita, fotoPermitida, guardarFotoDelEvento, subirFotoDelEvento } from '@/lib/data/foto-del-evento'
+import { AVISO_FOTO_NO_SE_ACHICA, MAX_BYTES_FOTO_DE_PORTADA } from '@/lib/eventos/galeria-de-portada'
+import { eventoQueEdita, fotoPermitida, guardarFotoDelEvento, limpiarFotosDelEvento, subirFotoDelEvento } from '@/lib/data/foto-del-evento'
 
 export const dynamic = 'force-dynamic'
 
@@ -34,7 +34,8 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
     const file = form.get('file')
     if (!(file instanceof File)) return NextResponse.json({ error: 'Falta la foto.' }, { status: 400 })
     if (!MIME_DE_PORTADA.has(file.type)) return NextResponse.json({ error: 'Sube una foto JPG, PNG o WebP.' }, { status: 400 })
-    if (file.size > MAX_BYTES_FOTO_DE_PORTADA) return NextResponse.json({ error: avisoFotoMuyPesada(file.size) }, { status: 400 })
+    // Llega ya achicada del teléfono; el tope es el del bucket (más arriba Vercel ni la deja pasar).
+    if (file.size > MAX_BYTES_FOTO_DE_PORTADA) return NextResponse.json({ error: AVISO_FOTO_NO_SE_ACHICA }, { status: 400 })
     const tipo = await sniffImageMagic(file)
     if (!tipo) return NextResponse.json({ error: 'Ese archivo no es una foto JPG, PNG o WebP.' }, { status: 400 })
     const url = await subirFotoDelEvento(r.evento.id, file, tipo === 'jpeg' ? 'jpg' : tipo)
@@ -42,6 +43,8 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
       await captureError(new Error('storage upload'), { context: 'evento.foto.subir', meta: { slug, size: file.size } })
       return NextResponse.json({ error: 'No se pudo subir la foto.' }, { status: 500 })
     }
+    // Una subida anterior que no se guardó queda sin uso: se va. Quedan la guardada y esta.
+    await limpiarFotosDelEvento(r.evento.id, [r.evento.foto, url], process.env.NEXT_PUBLIC_SUPABASE_URL ?? '')
     return NextResponse.json({ ok: true, url })
   } catch (error) {
     await captureError(error, { context: 'evento.foto.subir', meta: { slug } })
@@ -64,6 +67,8 @@ export async function PUT(req: NextRequest, props: { params: Promise<{ slug: str
       await captureError(new Error('update cover_image_url'), { context: 'evento.foto.guardar', meta: { slug } })
       return NextResponse.json({ error: 'No se pudo guardar la foto.' }, { status: 500 })
     }
+    // Guardada: la reemplazada y las subidas que no se usaron se van de Storage.
+    await limpiarFotosDelEvento(r.evento.id, [url], process.env.NEXT_PUBLIC_SUPABASE_URL ?? '')
     return NextResponse.json({ ok: true, url })
   } catch (error) {
     await captureError(error, { context: 'evento.foto.guardar', meta: { slug } })

@@ -48,11 +48,29 @@ describe('useFotoDelEvento', () => {
     expect(toast.showSuccess).toHaveBeenCalledWith('Volvió la foto de cancha')
   })
 
-  it('una foto de más de 5 MB se rechaza antes de achicarla ni subirla, con su peso', async () => {
+  it('una foto de más de 25 MB se rechaza antes de abrirla ni subirla, con su peso', async () => {
     const { result } = renderHook(() => useFotoDelEvento('lb-open', null))
-    await act(() => result.current.subir(foto(7.4 * 1024 * 1024)))
-    expect(result.current.error).toBe('Esa foto pesa 7,4 MB. Elige una de hasta 5 MB.')
+    await act(() => result.current.subir(foto(31.2 * 1024 * 1024)))
+    expect(result.current.error).toBe('Esa foto pesa 31,2 MB. Elige una de hasta 25 MB.')
     expect(resize).not.toHaveBeenCalled()
+    expect(subir).not.toHaveBeenCalled()
+  })
+
+  it('una foto de cámara de 8 MB se achica y sube (el tope se mide ya achicada)', async () => {
+    resize.mockImplementationOnce(async () => foto(220 * 1024))
+    subir.mockReturnValue({ promesa: Promise.resolve({ status: 200, body: { url: 'https://sb/eventos/e1/2.jpg' } }), cancelar: vi.fn() })
+    const { result } = renderHook(() => useFotoDelEvento('lb-open', null))
+    await act(() => result.current.subir(foto(8 * 1024 * 1024)))
+    expect(result.current.error).toBeNull()
+    expect(subir).toHaveBeenCalledTimes(1)
+    expect(result.current.subida).toBe('https://sb/eventos/e1/2.jpg')
+  })
+
+  it('achicada sigue pasándose de lo que viaja (4 MB): no se manda, aviso claro', async () => {
+    resize.mockImplementationOnce(async () => foto(4.5 * 1024 * 1024))
+    const { result } = renderHook(() => useFotoDelEvento('lb-open', null))
+    await act(() => result.current.subir(foto(9 * 1024 * 1024)))
+    expect(result.current.error).toBe('No se pudo achicar esa foto. Prueba con otra.')
     expect(subir).not.toHaveBeenCalled()
   })
 

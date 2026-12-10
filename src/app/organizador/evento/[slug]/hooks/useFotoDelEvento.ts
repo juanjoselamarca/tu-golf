@@ -10,7 +10,8 @@ import { useToast } from '@/hooks/useToast'
 import { resizeImage } from '@/lib/images/resize-image'
 import { MIME_DE_PORTADA } from '@/lib/images/sniff-image'
 import { subirConProgreso, type Subida } from '@/lib/images/subir-con-progreso'
-import { MAX_BYTES_FOTO_DE_PORTADA, avisoFotoMuyPesada } from '@/lib/eventos/galeria-de-portada'
+import { AVISO_FOTO_NO_SE_ACHICA, MAX_BYTES_FOTO_ELEGIDA, avisoFotoMuyPesada } from '@/lib/eventos/galeria-de-portada'
+import { LIMITE_CUERPO_SUBIDA_BYTES } from '@/lib/red/limite-cuerpo'
 import { rutaPanelDelEvento } from '@/golf/torneo/entrada-del-evento'
 
 export const AVISO_SIN_CONEXION = 'Sin conexión. Revisa tu señal e intenta de nuevo.'
@@ -57,12 +58,15 @@ export function useFotoDelEvento(slug: string, guardada: string | null): FotoDel
 
   const subir = useCallback(async (archivo: File) => {
     setError(null)
-    if (archivo.size > MAX_BYTES_FOTO_DE_PORTADA) { setError(avisoFotoMuyPesada(archivo.size)); return }
+    // Tope holgado antes de abrirla; lo que viaja se mide ya achicado (una foto de cámara de 8 MB sube sin problema).
+    if (archivo.size > MAX_BYTES_FOTO_ELEGIDA) { setError(avisoFotoMuyPesada(archivo.size)); return }
     if (!MIME_DE_PORTADA.has(archivo.type)) { setError(AVISO_FORMATO); return }
     if (enCurso.current) return
     setProgreso(0)
     try {
       const chica = await resizeImage(archivo)
+      // Vercel corta en 4,5 MB antes de que corra la ruta (413 en texto plano): lo que no entra no se manda.
+      if (chica.size > LIMITE_CUERPO_SUBIDA_BYTES) { setError(AVISO_FOTO_NO_SE_ACHICA); return }
       const form = new FormData()
       form.append('file', chica instanceof File ? chica : new File([chica], 'portada.jpg', { type: 'image/jpeg' }))
       const s = subirConProgreso(`/api/eventos/${encodeURIComponent(slug)}/foto`, form, setProgreso)

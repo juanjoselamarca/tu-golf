@@ -93,12 +93,12 @@ test('portada B del evento: fotos 390 px claro y oscuro de cada pantalla y estad
     await foto(p, 'panel-antes', tema)
     await p.screenshot({ path: join(DIR, `panel-antes-completo-${tema}.png`), fullPage: true })
 
-    // Selector: elegir de la galería (Guardar), aviso de más de 5 MB, subida en progreso.
+    // Selector: elegir de la galería (Guardar), aviso de una foto de más de 25 MB, subida en progreso.
     await p.goto(`${panel}/foto`)
     await expect(p.getByTestId('selector-foto-subir')).toBeVisible({ timeout: 30_000 })
     await p.getByTestId('selector-foto-opcion').nth(5).click()
     await foto(p, 'selector-guardar', tema)
-    await p.getByTestId('selector-foto-archivo').setInputFiles({ name: 'grande.jpg', mimeType: 'image/jpeg', buffer: Buffer.alloc(Math.round(7.4 * 1024 * 1024), 1) })
+    await p.getByTestId('selector-foto-archivo').setInputFiles({ name: 'grande.jpg', mimeType: 'image/jpeg', buffer: Buffer.alloc(Math.round(26.3 * 1024 * 1024), 1) })
     await expect(p.getByTestId('selector-foto-error')).toBeVisible()
     await foto(p, 'selector-error', tema)
     await p.route('**/api/eventos/*/foto', (r) => (r.request().method() === 'POST' ? new Promise(() => {}) : r.continue()))

@@ -3,13 +3,12 @@ import { createClient } from '@/utils/supabase/server'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { captureError } from '@/lib/error-tracking'
-import { sniffImageMagic } from '@/lib/images/sniff-image'
+import { MIME_DE_PORTADA, sniffImageMagic } from '@/lib/images/sniff-image'
 import { MAX_BYTES_FOTO_DE_PORTADA } from '@/lib/eventos/galeria-de-portada'
+import { BUCKET_DE_PORTADAS } from '@/lib/data/foto-del-evento'
 
 export const dynamic = 'force-dynamic'
 
-const BUCKET = 'tournament-covers'
-const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp'])
 const MAX_SIZE = MAX_BYTES_FOTO_DE_PORTADA // 5MB (también está limitado en el bucket)
 
 
@@ -61,7 +60,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
   if (!(file instanceof File)) {
     return NextResponse.json({ error: 'Falta archivo (campo "file")' }, { status: 400 })
   }
-  if (!ALLOWED_MIME.has(file.type)) {
+  if (!MIME_DE_PORTADA.has(file.type)) {
     return NextResponse.json({
       error: 'Tipo no permitido. Sube JPG, PNG o WebP.',
     }, { status: 400 })
@@ -87,7 +86,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
   // la auth/owner-check ya ocurrió arriba con el cliente del usuario.
   const admin = createAdminClient()
   const { error: upErr } = await admin.storage
-    .from(BUCKET)
+    .from(BUCKET_DE_PORTADAS)
     .upload(path, file, {
       contentType: file.type,
       cacheControl: '3600',
@@ -101,7 +100,7 @@ export async function POST(req: NextRequest, props: { params: Promise<{ id: stri
     return NextResponse.json({ error: 'No se pudo subir la imagen' }, { status: 500 })
   }
 
-  const { data: pub } = admin.storage.from(BUCKET).getPublicUrl(path)
+  const { data: pub } = admin.storage.from(BUCKET_DE_PORTADAS).getPublicUrl(path)
 
   return NextResponse.json({ ok: true, url: pub.publicUrl })
 }

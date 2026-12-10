@@ -19,7 +19,7 @@ describe('SelectorDeFoto', () => {
     expect(opciones).toHaveLength(1 + GALERIA_DE_PORTADA.length)
     expect(screen.getByRole('radio', { name: 'De cancha' }).getAttribute('aria-checked')).toBe('true')
     expect((screen.getByRole('button', { name: 'Guardar foto' }) as HTMLButtonElement).disabled).toBe(true)
-    expect(screen.getByText('JPG, PNG o WebP · hasta 5 MB · galería: Pexels')).toBeTruthy()
+    expect(screen.getByText('JPG, PNG o WebP · hasta 25 MB · galería: Pexels')).toBeTruthy()
   })
 
   it('elegir una de la galería la muestra en la vista y habilita «Guardar foto»', () => {
@@ -35,13 +35,14 @@ describe('SelectorDeFoto', () => {
     expect(screen.getByRole('radio', { name: 'Tu foto' }).getAttribute('aria-checked')).toBe('true')
     expect(screen.getByTestId('selector-foto-quitar')).toBeTruthy()
     expect(screen.getByText('Vuelve la foto de cancha.')).toBeTruthy()
+    expect(screen.getByTestId('selector-foto-volver').getAttribute('href')).toBe('/organizador/evento/lb')
   })
 
-  it('una foto de más de 5 MB: el aviso con su peso', async () => {
+  it('una foto de más de 25 MB: el aviso con su peso', async () => {
     render(<SelectorDeFoto slug="lb" nombre="LB Open 2026" guardada={null} propia={false} />)
     const f = new File(['x'], 'g.jpg', { type: 'image/jpeg' })
-    Object.defineProperty(f, 'size', { value: 7.4 * 1024 * 1024 })
+    Object.defineProperty(f, 'size', { value: 31.2 * 1024 * 1024 })
     fireEvent.change(screen.getByTestId('selector-foto-archivo'), { target: { files: [f] } })
-    expect((await screen.findByTestId('selector-foto-error')).textContent).toBe('Esa foto pesa 7,4 MB. Elige una de hasta 5 MB.')
+    expect((await screen.findByTestId('selector-foto-error')).textContent).toBe('Esa foto pesa 31,2 MB. Elige una de hasta 25 MB.')
   })
 })

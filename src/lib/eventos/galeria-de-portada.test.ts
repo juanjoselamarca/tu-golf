@@ -18,9 +18,9 @@ describe('galería de portada del evento', () => {
     expect(esFotoDeLaGaleria('https://evil.example/x.webp')).toBe(false)
     expect(esFotoDeLaGaleria(null)).toBe(false)
   })
-  it('aviso de peso con coma decimal y el tope de 5 MB', () => {
+  it('aviso de peso con coma decimal y el tope de 25 MB', () => {
     expect(pesoEnMb(7.4 * 1024 * 1024)).toBe('7,4 MB')
-    expect(avisoFotoMuyPesada(7.4 * 1024 * 1024)).toBe('Esa foto pesa 7,4 MB. Elige una de hasta 5 MB.')
+    expect(avisoFotoMuyPesada(7.4 * 1024 * 1024)).toBe('Esa foto pesa 7,4 MB. Elige una de hasta 25 MB.')
     expect(MAX_BYTES_FOTO_DE_PORTADA).toBe(5 * 1024 * 1024)
   })
 })

@@ -28,18 +28,37 @@ export function esFotoDeLaGaleria(url: string | null | undefined): boolean {
   return !!url && GALERIA_DE_PORTADA.some((f) => f.src === url)
 }
 
-/** Tope de la foto que sube el organizador. FUENTE ÚNICA: la validan el selector y las rutas que suben a Storage. */
+/** Tope del archivo guardado en Storage (el bucket `tournament-covers` tiene el mismo). FUENTE ÚNICA. */
 export const MAX_BYTES_FOTO_DE_PORTADA = 5 * 1024 * 1024
+
+/**
+ * Tope de la foto que ELIGE el organizador, antes de achicarla: holgado (una foto de cámara pesa 3 a 12 MB y se achica
+ * en el teléfono a ~200 KB). Lo que viaja al servidor se valida después de achicar, contra `LIMITE_CUERPO_SUBIDA_BYTES`.
+ * Este tope solo evita abrir en el teléfono un archivo que no es una foto de cámara.
+ */
+export const MAX_BYTES_FOTO_ELEGIDA = 25 * 1024 * 1024
+
+/** Formatos de foto que se aceptan (el `accept` del selector y lo que validan las rutas). FUENTE ÚNICA. */
+export const TIPOS_DE_FOTO_DE_PORTADA = ['image/jpeg', 'image/png', 'image/webp'] as const
 
 /** «7,4 MB»: el peso de una foto, como lo lee el organizador. */
 export function pesoEnMb(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toLocaleString('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB`
 }
 
-/** El aviso de una foto demasiado pesada (estado de error del selector). */
+/** «25 MB»: un tope, sin decimales. */
+const tope = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`
+
+/** «JPG, PNG o WebP · hasta 25 MB»: lo que se puede subir, de las constantes. */
+export const TEXTO_DE_LO_QUE_SE_SUBE = `JPG, PNG o WebP · hasta ${tope(MAX_BYTES_FOTO_ELEGIDA)}`
+
+/** El aviso de una foto demasiado pesada para abrirla (estado de error del selector). */
 export function avisoFotoMuyPesada(bytes: number): string {
-  return `Esa foto pesa ${pesoEnMb(bytes)}. Elige una de hasta ${Math.round(MAX_BYTES_FOTO_DE_PORTADA / (1024 * 1024))} MB.`
+  return `Esa foto pesa ${pesoEnMb(bytes)}. Elige una de hasta ${tope(MAX_BYTES_FOTO_ELEGIDA)}.`
 }
+
+/** Achicada, la foto sigue pasándose de lo que puede viajar (rarísimo: una foto enorme que no se pudo comprimir). */
+export const AVISO_FOTO_NO_SE_ACHICA = 'No se pudo achicar esa foto. Prueba con otra.'
 
 /**
  * La foto del evento: la del primer torneo y, si no tiene, la del segundo. null = sin foto (la vista pone la de cancha
