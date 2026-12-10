@@ -47,7 +47,7 @@ export function esCapitanDeSuEquipo(
   return !!playerId && !!categoriaId && capitanes.get(categoriaId) === playerId
 }
 
-/** Un equipo de la copa para el panel del organizador: sus jugadores (inscritos aprobados) y su capitán. */
+/** Un equipo de la copa para el panel del organizador: sus jugadores (inscritos aprobados, más el capitán) y su capitán. */
 export interface EquipoConCapitan {
   id: string
   nombre: string
@@ -80,13 +80,17 @@ export async function leerEquiposConCapitan(
   const jugadores = (inscritos.data ?? []) as Array<{ id: string; player_name: string | null; category_id: string | null; status: string | null }>
   // El orden de los lados de la copa (`ladosDeLaCopa`: por nombre), el mismo del tablero.
   const ordenadas = [...(filas ?? [])].sort((x, y) => x.name.localeCompare(y.name, 'es'))
+  const capitanes = new Map(
+    (filas ?? []).flatMap((c) => (c.capitan_player_id ? [[c.id, c.capitan_player_id] as const] : [])),
+  )
   const equipos = ordenadas.map((c) => {
+    // Mismo predicado que el tablero (`esCapitanDeSuEquipo`: designado y en la categoría ACTUAL), sin filtrar por estado
+    // de inscripción: si el tablero muestra la C, el panel muestra al mismo capitán. Si lo cambiaron de equipo, no hay.
+    const capitan = jugadores.find((p) => p.category_id === c.id && esCapitanDeSuEquipo(capitanes, p.id, p.category_id))
     const delEquipo = jugadores
-      .filter((p) => p.category_id === c.id && inscritoAprobado(p.status))
+      .filter((p) => p.category_id === c.id && (inscritoAprobado(p.status) || p.id === capitan?.id))
       .map((p) => ({ id: p.id, nombre: p.player_name ?? '' }))
-    // Un capitán que ya no está en el equipo (lo cambiaron de categoría) no se muestra como designado.
-    const capitanId = c.capitan_player_id && delEquipo.some((p) => p.id === c.capitan_player_id) ? c.capitan_player_id : null
-    return { id: c.id, nombre: c.name, capitanId, jugadores: delEquipo }
+    return { id: c.id, nombre: c.name, capitanId: capitan?.id ?? null, jugadores: delEquipo }
   })
   return { equipos, disponible }
 }

@@ -1,7 +1,9 @@
 'use client'
 
 // Capitán de cada equipo de la copa (inbox 10-dic-2026): uno por equipo, elegido de sus jugadores. Lógica en
-// `useCapitanesDeLaCopa`; acá solo la vista. La C del tablero (`MarcaDeCapitan`) se repite junto al equipo.
+// `useCapitanesDeLaCopa`; acá solo la vista. La fila no se sale de la tarjeta a 360 px: la columna es `minmax(0, 1fr)`
+// y el select encoge (su ancho mínimo nativo es el de la opción más larga, «Rodrigo Ochagavia Sr.»).
+// La C del tablero (`MarcaDeCapitan`) se repite junto al equipo.
 
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
@@ -40,13 +42,13 @@ export function CapitanesDeLaCopaVista({ capitanes }: { capitanes: CapitanesDeLa
         {disponible || equipos.length === 0 ? COPY_CAPITANES.ayuda : COPY_CAPITANES.noDisponible}
       </p>
       {equipos.length > 0 && (
-        <ul style={{ listStyle: 'none', margin: '12px 0 0', padding: 0, display: 'grid', gap: '8px' }}>
+        <ul style={{ listStyle: 'none', margin: '12px 0 0', padding: 0, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: '8px' }}>
           {equipos.slice(0, 2).map((e, i) => {
             const lado: LadoDeCopa = i === 0 ? 'A' : 'B'
             const id = `capitan-${e.id}`
             return (
-              <li key={e.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: '10px 12px', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '12px' }}>
-                <label htmlFor={id} style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', minWidth: 0, fontSize: '15px', fontWeight: 600, color: EQUIPO_DE_COPA[lado].texto }}>
+              <li key={e.id} style={{ display: 'flex', alignItems: 'center', minWidth: 0, justifyContent: 'space-between', gap: '12px', padding: '10px 12px', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '12px' }}>
+                <label htmlFor={id} style={{ display: 'inline-flex', flex: '1 1 0', alignItems: 'center', gap: '8px', minWidth: 0, fontSize: '15px', fontWeight: 600, color: EQUIPO_DE_COPA[lado].texto }}>
                   {e.capitanId && <MarcaDeCapitan lado={lado} />}
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{e.nombre}</span>
                 </label>
@@ -56,7 +58,7 @@ export function CapitanesDeLaCopaVista({ capitanes }: { capitanes: CapitanesDeLa
                   disabled={inactivo}
                   onChange={(ev) => capitanes.designar(e.id, ev.target.value || null)}
                   style={{
-                    minHeight: '44px', maxWidth: '60%', padding: '0 12px', borderRadius: '12px', fontSize: '15px',
+                    minHeight: '44px', minWidth: 0, flex: '0 1 60%', maxWidth: '60%', textOverflow: 'ellipsis', padding: '0 12px', borderRadius: '12px', fontSize: '15px',
                     border: '1px solid var(--border-md)', background: 'var(--bg-surface)', color: 'var(--text)',
                     cursor: inactivo ? 'not-allowed' : 'pointer',
                   }}

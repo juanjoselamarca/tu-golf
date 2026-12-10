@@ -65,6 +65,15 @@ describe('leerEquiposConCapitan', () => {
       ],
     })
   })
+  it('mismo predicado que el tablero: el designado no se filtra por estado de inscripción (sigue en la lista)', async () => {
+    const { cliente: c } = cliente({
+      categories: [{ data: [{ id: 's', name: 'Senior', capitan_player_id: 'p3' }], error: null }],
+      players: [inscritos],
+    })
+    const [senior] = (await leerEquiposConCapitan(c, 't1')).equipos
+    expect(senior.capitanId).toBe('p3')
+    expect(senior.jugadores).toEqual([{ id: 'p2', nombre: 'Beto' }, { id: 'p3', nombre: 'Caro' }])
+  })
   it('sin la migración: los equipos sin capitán y no disponible', async () => {
     const { cliente: c, pedidos } = cliente({
       categories: [{ data: null, error: { code: 'PGRST204' } }, { data: [{ id: 'j', name: 'Junior' }], error: null }],
