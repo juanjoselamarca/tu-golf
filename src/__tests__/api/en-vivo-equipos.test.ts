@@ -105,6 +105,8 @@ describe('GET /api/en-vivo — scramble y foursome', () => {
       expect(cacheControl).toContain('s-maxage')
       // Solo las tarjetas que siguen en cancha cuentan para el tope.
       expect(consultas.find((c) => c.tabla === 'tournament_groups')?.filtros).toContain('eq:["rondas_libres.estado","en_curso"]')
+      // `!inner`: sin él, el filtro solo vacía lo embebido y las tarjetas terminadas vuelven a contar para el tope.
+      expect(consultas.find((c) => c.tabla === 'tournament_groups')?.filtros.find((f) => f.startsWith('select:'))).toContain('rondas_libres!inner(estado)')
     } finally {
       torneosEnJuego = []
       gruposEnJuego = []
