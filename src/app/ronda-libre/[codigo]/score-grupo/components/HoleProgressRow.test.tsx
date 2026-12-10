@@ -29,6 +29,14 @@ describe('HoleProgressRow: una vuelta de 9 va a lo ancho (todos los scorers)', (
     expect(screen.getByRole('button', { name: 'Hoyo 4, con golpe de ventaja' })).toBeTruthy()
   })
 
+  it('anotado no es solo color: la barra al pie de la casilla, solo en los hoyos anotados (Fable 10-dic P2)', () => {
+    render(<HoleProgressRow {...base} setCurrentHole={() => {}} />)
+    for (const b of screen.getAllByRole('button')) {
+      const anotado = Number(b.getAttribute('data-hoyo')) < 3
+      expect(b.querySelector('[data-testid="marca-hoyo-anotado"]') !== null).toBe(anotado)
+    }
+  })
+
   it('la casilla mide 44 px de alto y los botones se tocan sin hueco entre ellos (A2)', () => {
     const { container } = render(<HoleProgressRow {...base} setCurrentHole={() => {}} />)
     const fila = container.firstElementChild as HTMLElement
@@ -53,5 +61,11 @@ describe('HoleProgressRow: una vuelta de 9 va a lo ancho (todos los scorers)', (
   it('18 hoyos: la tira compacta que se desliza (sin botones)', () => {
     render(<HoleProgressRow {...base} ordenHoyos={Array.from({ length: 18 }, (_, i) => i + 1)} setCurrentHole={() => {}} />)
     expect(screen.queryAllByRole('button')).toHaveLength(0)
+  })
+
+  it('18 hoyos: la misma barra de anotado que la vuelta de 9, sin ✓', () => {
+    const { container } = render(<HoleProgressRow {...base} ordenHoyos={Array.from({ length: 18 }, (_, i) => i + 1)} setCurrentHole={() => {}} />)
+    expect(screen.getAllByTestId('marca-hoyo-anotado')).toHaveLength(2)
+    expect(container.textContent).not.toContain('✓')
   })
 })

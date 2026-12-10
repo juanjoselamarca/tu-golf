@@ -8,7 +8,7 @@ interface HoleProgressRowProps {
   ordenHoyos: readonly number[]
   currentHole: number
   setCurrentHole: (h: number) => void
-  /** ✓: el hoyo tiene score en todas las tarjetas (de `useGrupoScoreboard`). */
+  /** Anotado (barra bajo el número): el hoyo tiene score en todas las tarjetas (de `useGrupoScoreboard`). */
   hoyoCompleto: (hoyo: number) => boolean
   /** Punto dorado: alguna tarjeta recibe golpe en el hoyo (sólo neto; de `useGrupoScoreboard`). */
   hoyoConGolpe: (hoyo: number) => boolean
@@ -17,7 +17,21 @@ interface HoleProgressRowProps {
   theme: ScorerTheme
 }
 
-/** Fila de hoyos en orden de juego: ✓ cuando todas las tarjetas anotaron, activo resaltado. */
+/**
+ * La marca de «hoyo anotado», la misma en las dos tiras: una barra de 3 px en `--brand-on-bg` (texto AA, ≥3:1 como
+ * marca no textual) al pie de la casilla. No es solo color (Fable 10-dic P2: el relleno dorado al 12 % quedaba ~1,1:1
+ * contra la casilla blanca) y, a diferencia del ✓, cabe junto al número en la casilla de 9 hoyos.
+ */
+function MarcaDeHoyoAnotado({ ancho }: { ancho: number }) {
+  return (
+    <span data-testid="marca-hoyo-anotado" aria-hidden="true" style={{
+      position: 'absolute', left: '50%', bottom: '3px', transform: 'translateX(-50%)', width: `${ancho}px`, height: '3px',
+      borderRadius: '2px', background: 'var(--brand-on-bg)',
+    }} />
+  )
+}
+
+/** Fila de hoyos en orden de juego: la barra de anotado cuando todas las tarjetas anotaron, activo resaltado. */
 export function HoleProgressRow({
   ordenHoyos, currentHole, setCurrentHole, hoyoCompleto, hoyoConGolpe, progressRowRef, theme,
 }: HoleProgressRowProps) {
@@ -38,15 +52,13 @@ export function HoleProgressRow({
             <div key={h} data-hoyo={h} onClick={() => setCurrentHole(h)} style={{
               display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: '22px', cursor: 'pointer', position: 'relative',
             }}>
-              <div style={{ fontSize: '10px', color: isActive ? theme.gold : theme.textMuted, fontWeight: isActive ? 600 : 400, marginBottom: '2px' }}>{h}</div>
+              <div style={{ fontSize: '10px', color: isActive ? theme.gold : allHaveScore ? 'var(--brand-on-bg)' : theme.textMuted, fontWeight: isActive || allHaveScore ? 700 : 400, marginBottom: '2px' }}>{h}</div>
               <div style={{
-                width: '22px', height: '22px', borderRadius: '3px',
+                position: 'relative', width: '22px', height: '22px', borderRadius: '3px', boxSizing: 'border-box',
                 background: allHaveScore ? 'rgba(196,153,42,0.12)' : isActive ? 'rgba(196,153,42,0.08)' : 'var(--bg)',
                 border: isActive ? `1.5px solid ${theme.gold}` : allHaveScore ? '1px solid rgba(196,153,42,0.3)' : `1px solid ${theme.border}`,
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontSize: '9px', color: allHaveScore ? theme.gold : 'transparent', fontWeight: 600,
               }}>
-                {allHaveScore ? '✓' : ''}
+                {allHaveScore && <MarcaDeHoyoAnotado ancho={10} />}
               </div>
               {anyPlayerGetsStroke && (
                 <div style={{ position: 'absolute', bottom: '-2px', right: '-1px', width: '6px', height: '6px', borderRadius: '50%', background: '#c4992a', border: '0.5px solid rgba(255,255,255,0.8)' }} />
@@ -69,9 +81,9 @@ export const ALTO_CASILLA_HOYO_PX = 44
 const MEDIO_HUECO_PX = 3
 
 /**
- * La vuelta a lo ancho: el número del hoyo dentro de su casilla (rellena de dorado y con el número en dorado = anotado en
+ * La vuelta a lo ancho: el número del hoyo dentro de su casilla (número en dorado 700 con la barra al pie = anotado en
  * todas; borde dorado grueso = el actual; blanca con el número gris = por jugar; punto abajo a la derecha = golpe de
- * ventaja). Como la tira de hoyos de Garmin / The Grint: un ✓ encima del número no cabía en 36 px de ancho.
+ * ventaja). Como la tira de hoyos de Garmin / The Grint: un ✓ junto al número no cabía en 36 px de ancho.
  */
 function FilaDeHoyosLlena({
   ordenHoyos, currentHole, setCurrentHole, hoyoCompleto, hoyoConGolpe, progressRowRef, theme,
@@ -100,9 +112,10 @@ function FilaDeHoyosLlena({
               background: completo || activo ? 'rgba(196,153,42,0.12)' : theme.card,
               border: activo ? `2px solid ${theme.gold}` : completo ? '1px solid rgba(196,153,42,0.45)' : `1px solid ${theme.border}`,
               display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: '16px', fontWeight: activo ? 700 : 600, color: completo || activo ? 'var(--brand-on-bg)' : theme.textMuted,
+              fontSize: '16px', fontWeight: completo || activo ? 700 : 500, color: completo || activo ? 'var(--brand-on-bg)' : theme.textMuted,
             }}>
               {h}
+              {completo && <MarcaDeHoyoAnotado ancho={12} />}
               {conGolpe && (
                 <span aria-hidden="true" style={{ position: 'absolute', bottom: '3px', right: '3px', width: '6px', height: '6px', borderRadius: '50%', background: 'var(--brand-on-bg)' }} />
               )}
