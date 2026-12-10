@@ -29,6 +29,16 @@ export function ganadorDelHoyo(h: Pick<HoyoDelDuelo, 'result'>): 'a' | 'b' | nul
   return null
 }
 
+/**
+ * El lado que recibe los golpes del hoyo, o null. Supone match play INDIVIDUAL (el motor da la diferencia de course
+ * handicaps a uno solo: el otro queda en 0). En un four-ball recibirían los dos lados en el mismo hoyo: si ese formato
+ * llega a esta tira, esto tiene que cambiar (hoy pintaría todo del color de A).
+ */
+function ladoQueRecibe(h: { strokesA: number; strokesB: number }): 'a' | 'b' | null {
+  if (golpesDeVentajaEnHoyo(h) === 0) return null
+  return h.strokesA >= h.strokesB ? 'a' : 'b'
+}
+
 export function MatchStrip({ mr, nombreA, nombreB, equipos }: {
   mr: { holes: readonly HoyoDelDuelo[] }
   nombreA: string
@@ -46,7 +56,9 @@ export function MatchStrip({ mr, nombreA, nombreB, equipos }: {
       ? equipos?.etiquetas.a ?? firstName[0]?.toUpperCase() ?? 'A'
       : ganador === 'b' ? equipos?.etiquetas.b ?? secondName[0]?.toUpperCase() ?? 'B' : '='
     const ventaja = golpesDeVentajaEnHoyo(h)
-    const conGolpes = ventaja === 0 ? '' : ventaja === 1 ? ' · con golpe' : ` · con ${ventaja} golpes`
+    // En match play solo recibe uno (a la diferencia de course handicaps): el que tiene más golpes en el hoyo.
+    const recibe = ladoQueRecibe(h)
+    const conGolpes = ventaja === 0 ? '' : `${ventaja === 1 ? ' · con golpe' : ` · con ${ventaja} golpes`}${equipos && recibe ? ` para ${equipos.nombres[recibe]}` : ''}`
     const que = !jugado
       ? (h.afterMatchEnd ? 'No se jugó' : 'Por jugar')
       : ganador === 'a' ? `${firstName} gana` : ganador === 'b' ? `${secondName} gana` : 'Empate'
@@ -59,6 +71,7 @@ export function MatchStrip({ mr, nombreA, nombreB, equipos }: {
           tamano={equipos ? 30 : 28}
           colores={equipos?.colores}
           golpes={equipos ? ventaja : undefined}
+          colorDelGolpe={equipos ? (recibe ? equipos.texto[recibe] : '') : undefined}
           descripcion={`Hoyo ${h.numero} · Par ${h.par} · ${que}${equipos ? conGolpes : ''}`}
         />
       </div>
@@ -73,12 +86,13 @@ export function MatchStrip({ mr, nombreA, nombreB, equipos }: {
         {filas.map((fila, i) => (
           <div key={i} style={{ display: 'flex', justifyContent: 'space-between' }}>{fila.map(renderCell)}</div>
         ))}
-        {mr.holes.some(h => golpesDeVentajaEnHoyo(h) > 0) && (
-          <p data-testid="leyenda-punto-de-golpe" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', lineHeight: 1.35, color: 'var(--text-2)' }}>
-            <PuntoDeGolpe />
-            {LEYENDA_DEL_PUNTO_DE_GOLPE}
+        {(['a', 'b'] as const).filter(l => mr.holes.some(h => ladoQueRecibe(h) === l)).map(l => (
+          // Una línea por lado que recibe: el punto lleva su color, así se sabe de quién es el golpe.
+          <p key={l} data-testid="leyenda-punto-de-golpe" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', lineHeight: 1.35, color: 'var(--text-2)' }}>
+            <PuntoDeGolpe color={equipos.texto[l]} />
+            {LEYENDA_DEL_PUNTO_DE_GOLPE}: {equipos.nombres[l]}
           </p>
-        )}
+        ))}
       </div>
     )
   }

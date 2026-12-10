@@ -13,6 +13,7 @@ import type { Equipo } from '@/app/ronda-libre/[codigo]/types'
 import { captureError } from '@/lib/error-tracking'
 import type { FormatoJuego, Jugador, RondaLibre } from '@/types/ronda'
 import { SITE_URL } from '@/lib/site-url'
+import { rondasDeTorneosEnJuego, TOPE_RONDAS_DE_TORNEOS_EN_JUEGO, torneosDeLasRondas, type TorneoDeLaRonda } from '@/lib/data/en-vivo/torneos-de-las-rondas'
 
 // force-dynamic necesario porque createClient() usa cookies().
 // El cache se maneja vía Cache-Control headers (s-maxage=10) que Vercel CDN respeta.
@@ -249,25 +250,52 @@ export async function GET(request: Request) {
     const cutoffEnVivo = new Date(Date.now() - VENTANA_EN_VIVO_HORAS * 3_600_000).toISOString()
     const cutoffDemo = new Date(Date.now() - VENTANA_DEMO_HORAS * 3_600_000).toISOString()
 
-    let query = supabase
-      .from('rondas_libres')
-      .select(`
-        id, codigo, course_name, course_id, tees, holes,
-        fecha, created_at, creador_id, estado, hoyo_inicio, formato_juego, modo_juego, recorridos,
-        ronda_libre_jugadores ( id, nombre, user_id, scores, handicap, tees )
-      `)
-      .eq('estado', 'en_curso')
-      .or(`created_at.gte.${cutoffEnVivo},and(es_demo.eq.true,created_at.gte.${cutoffDemo})`)
-      .order('created_at', { ascending: false })
-      .limit(LIMITE_FEED)
+    // Las rondas de un torneo en juego entran sin el corte de 6 h (nacen al «Iniciar», no al primer golpe). Si falla la
+    // lectura, el feed sale con el corte de siempre.
+    // `torneosDegradado`: el feed sale SIN alguna ronda de un torneo que sí está en juego. Entonces no es completo ni se
+    // cachea: la página des-sigue (y des-suscribe del push) toda ronda que falta en un feed completo.
+    let torneosDegradado = false
+    const deTorneos = await rondasDeTorneosEnJuego(supabase).catch(err => {
+      void captureError(err, { context: 'api.en-vivo.torneos-en-juego', level: 'warning' })
+      torneosDegradado = true
+      return [] as string[]
+    })
+    // La lista va en la URL: con un tope, y si se recorta se avisa (las más nuevas siguen entrando por el corte de 6 h).
+    if (deTorneos.length > TOPE_RONDAS_DE_TORNEOS_EN_JUEGO) {
+      torneosDegradado = true
+      void captureError(new Error('rondas de torneos en juego recortadas'), { context: 'api.en-vivo.torneos-en-juego', level: 'warning', meta: { rondas: deTorneos.length } })
+    }
+    const idsDeTorneos = deTorneos.slice(0, TOPE_RONDAS_DE_TORNEOS_EN_JUEGO)
 
-    // El filtro por cancha va en la query y no en memoria: con el `limit`,
-    // filtrar después podría dejar fuera rondas de esa cancha que sí existen.
-    if (cancha?.trim() && cancha.trim().length >= 2) {
-      query = query.ilike('course_name', `%${cancha.trim()}%`)
+    const consultarRondas = (conTorneos: boolean) => {
+      const filtroDeTorneos = conTorneos && idsDeTorneos.length > 0 ? `,id.in.(${idsDeTorneos.join(',')})` : ''
+      let query = supabase
+        .from('rondas_libres')
+        .select(`
+          id, codigo, course_name, course_id, tees, holes,
+          fecha, created_at, creador_id, estado, hoyo_inicio, formato_juego, modo_juego, recorridos,
+          ronda_libre_jugadores ( id, nombre, user_id, scores, handicap, tees )
+        `)
+        .eq('estado', 'en_curso')
+        .or(`created_at.gte.${cutoffEnVivo},and(es_demo.eq.true,created_at.gte.${cutoffDemo})${filtroDeTorneos}`)
+        .order('created_at', { ascending: false })
+        .limit(LIMITE_FEED)
+
+      // El filtro por cancha va en la query y no en memoria: con el `limit`,
+      // filtrar después podría dejar fuera rondas de esa cancha que sí existen.
+      if (cancha?.trim() && cancha.trim().length >= 2) {
+        query = query.ilike('course_name', `%${cancha.trim()}%`)
+      }
+      return query
     }
 
-    const { data, error } = await query
+    let { data, error } = await consultarRondas(true)
+    // Si la consulta con las rondas de torneos falla, el feed sale con el corte de siempre: nunca se cae por esto.
+    if (error && idsDeTorneos.length > 0) {
+      void captureError(error, { context: 'api.en-vivo.torneos-en-juego', level: 'warning', meta: { rondas: idsDeTorneos.length } })
+      torneosDegradado = true
+      ;({ data, error } = await consultarRondas(false))
+    }
     if (error) throw error
 
     // Mismo orden canónico que el scorer y el marcador de la ronda: el embed
@@ -313,7 +341,15 @@ export async function GET(request: Request) {
         return null
       }
     }))
-    const rondas = resultados.filter((r): r is NonNullable<typeof r> => r != null)
+    // A qué torneo va cada ronda: la página junta los matches de un torneo en UNA tarjeta con link a su marcador.
+    // Si la lectura falla, el feed sale igual (cada ronda suelta, como antes): no se pierde el en vivo por esto.
+    const torneos = await torneosDeLasRondas(supabase, rondasRaw.map(r => r.id)).catch(err => {
+      void captureError(err, { context: 'api.en-vivo.torneos', level: 'warning', meta: { rondas: rondasRaw.length } })
+      return new Map<string, TorneoDeLaRonda>()
+    })
+    const rondas = resultados
+      .filter((r): r is NonNullable<typeof r> => r != null)
+      .map(r => ({ ...r, torneo: torneos.get(r.id) ?? null }))
 
     return NextResponse.json({
       rondas,
@@ -321,13 +357,13 @@ export async function GET(request: Request) {
       omitidas,
       // false = el feed vino cortado por el tope: hay rondas en juego que no están ni en
       // `rondas` ni en `omitidas`, así que la página no debe des-seguir nada.
-      completo: rondasRaw.length < LIMITE_FEED,
+      completo: rondasRaw.length < LIMITE_FEED && !torneosDegradado,
       timestamp: new Date().toISOString(),
     }, {
       headers: {
         'Access-Control-Allow-Origin': SITE_URL,
         // Una respuesta parcial no se reparte 30 s desde el CDN a todos los espectadores.
-        'Cache-Control': omitidas.length > 0 ? 'no-store' : 'public, s-maxage=10, stale-while-revalidate=20',
+        'Cache-Control': omitidas.length > 0 || torneosDegradado ? 'no-store' : 'public, s-maxage=10, stale-while-revalidate=20',
       },
     })
   } catch (err) {

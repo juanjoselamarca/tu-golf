@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { CopaEnVivo, HoyoDelMatchEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import {
-  columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, textoSinMarcador, textosSinMarcador, lineasDeLaCopaParaCompartir, marcadorDeLaCopaConNombres, marcadorConNombre, apellidosDelMatch, orientarMatch, puntosDeCopa,
+  columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, textoSinMarcador, textosSinMarcador, lineasDeLaCopaParaCompartir, marcadorDeLaCopaConNombres, marcadorConNombre, apellidosDelMatch, inicialesDelMatch, orientarMatch, puntosDeCopa,
   titularDeLaCopa, titularDelMatch, copaDefinida, avisoDeLaCopaAlOrganizador, textoDePuntosDeLaCopa, valorDelMatchEnFila, multiplicadorDelMatch, quienVaArribaEnLaFila,
 } from './copa-texto'
 
@@ -74,6 +74,26 @@ describe('copa-texto', () => {
     expect(apellidosDelMatch('Tomás Lamarca', 'Juan José Lamarca')).toEqual({ a: 'Tomás', b: 'Juan' })
     expect(apellidosDelMatch('Juan Ruiz', 'Juan Ruiz')).toEqual({ a: 'Juan Ruiz', b: 'Juan Ruiz' })
     expect(apellidosDelMatch('Ana', 'Beto')).toEqual({ a: 'Ana', b: 'Beto' })
+    // El mismo apellido que la fila («J. Pérez»): el paterno, nunca el materno ni el sufijo.
+    expect(apellidosDelMatch('Juan Pablo Pérez González', 'Cristián Ross')).toEqual({ a: 'Pérez', b: 'Ross' })
+    expect(apellidosDelMatch('Francisco Errázuriz Jr.', 'Alberto Chadwick Sr.')).toEqual({ a: 'Errázuriz', b: 'Chadwick' })
+    expect(apellidosDelMatch('Pedro de la Maza', 'Juan Ruiz')).toEqual({ a: 'de la Maza', b: 'Ruiz' })
+    // Padre e hijo con el mismo nombre: el sufijo los distingue.
+    expect(apellidosDelMatch('Alberto Chadwick Sr.', 'Alberto Chadwick Jr.')).toEqual({ a: 'Chadwick Sr.', b: 'Chadwick Jr.' })
+  })
+
+  it('una letra por jugador para la tira sin equipos: la del apellido, sin la partícula', () => {
+    expect(inicialesDelMatch('Agustín Pérez', 'Cristián Ross')).toEqual({ a: 'P', b: 'R' })
+    expect(inicialesDelMatch('Pedro de la Maza', 'Juan Ruiz')).toEqual({ a: 'M', b: 'R' })
+    // Misma letra: A y B (antes «D»/«D» con «de la Maza» contra «del Río»).
+    expect(inicialesDelMatch('Pedro de la Maza', 'Ana del Río')).toEqual({ a: 'M', b: 'R' })
+    expect(inicialesDelMatch('Juan Ruiz', 'Pedro Rojas')).toEqual({ a: 'A', b: 'B' })
+    // La inicial del segundo apellido es cola, no apellido: «Jorge Lamarca B.» es Lamarca (en la fila y en el titular).
+    expect(apellidosDelMatch('Jorge Lamarca B.', 'Pedro Ruiz')).toEqual({ a: 'Lamarca', b: 'Ruiz' })
+    expect(inicialesDelMatch('Jorge Lamarca B.', 'Pedro Ruiz')).toEqual({ a: 'L', b: 'R' })
+    // Padre e hijo: «S»/«J» serían el sufijo, no la inicial de nadie.
+    expect(inicialesDelMatch('Juan Chadwick Sr.', 'Juan Chadwick Jr.')).toEqual({ a: 'A', b: 'B' })
+    expect(inicialesDelMatch('Juan Chadwick Sr.', 'Pedro Ruiz')).toEqual({ a: 'C', b: 'R' })
   })
 
   it('marcador con nombre (lector de pantalla)', () => {
@@ -205,10 +225,10 @@ describe('copa-texto', () => {
 })
 
 describe('valor por match en los textos (decisión 01-dic)', () => {
-  it('textoDePuntosDeLaCopa: «Copa a 7 · gana con 4»; con la palabra, «Copa a 6 puntos · gana con 3½»', () => {
-    expect(textoDePuntosDeLaCopa(7)).toBe('Copa a 7 · gana con 4')
-    expect(textoDePuntosDeLaCopa(8)).toBe('Copa a 8 · gana con 4½')
-    expect(textoDePuntosDeLaCopa(6, { conPalabraPuntos: true })).toBe('Copa a 6 puntos · gana con 3½')
+  it('textoDePuntosDeLaCopa: «7 puntos en juego · gana con 4»', () => {
+    expect(textoDePuntosDeLaCopa(7)).toBe('7 puntos en juego · gana con 4')
+    expect(textoDePuntosDeLaCopa(8)).toBe('8 puntos en juego · gana con 4½')
+    expect(textoDePuntosDeLaCopa(6)).toBe('6 puntos en juego · gana con 3½')
   })
   it('multiplicadorDelMatch: «×2», «×3»; nada si vale 1 o un valor fuera de 1·2·3', () => {
     expect(multiplicadorDelMatch({ valor: 1 })).toBeNull()
@@ -234,14 +254,14 @@ describe('valor por match en los textos (decisión 01-dic)', () => {
       matches: [match({ estado: 'cerrado', marcador: '3&2', lider: 'a', valor: 2 })],
     }
     expect(lineasDeLaCopaParaCompartir(conValor)).toEqual([
-      'Junior gana la copa', 'Junior 4 – Senior 2', 'Copa a 7 · gana con 4', '', 'Match 1 (vale 2): Ana le ganó 3&2 a Beto',
+      'Junior gana la copa', 'Junior 4 – Senior 2', '7 puntos en juego · gana con 4', '', 'Match 1 (vale 2): Ana le ganó 3&2 a Beto',
     ])
   })
   it('titular sin decidir con valores: dice cuánto vale la copa (no repite «gana el primero…»)', () => {
     const copa: CopaEnVivo = {
       lados: LADOS, marcador: marcador({ puntosEnJuego: 7, puntosParaGanar: 4 }), sinMarcador: [], matches: [match({ valor: 2 })],
     }
-    expect(titularDeLaCopa(copa)).toBe('Copa a 7 · gana con 4')
+    expect(titularDeLaCopa(copa)).toBe('7 puntos en juego · gana con 4')
     expect(titularDeLaCopa({ ...copa, matches: [match()] })).toBe('Gana el primero en llegar a 4')
   })
 })

@@ -135,6 +135,19 @@ function rangoDelTorneo(t: TorneoConFechas): { inicio: string; fin: string } | n
   return { inicio, fin: finCrudo < inicio ? inicio : finCrudo }
 }
 
+/**
+ * ¿El torneo se juega HOY (hora de Chile)? Estado que acepta golpes y hoy dentro de sus fechas (`rangoDelTorneo`).
+ * Lo usa el feed público para no cortar a las 6 h las tarjetas de un torneo en juego (nacen al «Iniciar») sin dejar
+ * entrar una prueba de otro día que nadie cerró.
+ */
+export function torneoSeJuegaHoy(t: TorneoConFechas, ahora: Date): boolean {
+  if (!torneoAceptaScores(t.status)) return false
+  const rango = rangoDelTorneo(t)
+  if (!rango) return false
+  const hoy = fechaHoyChile(ahora)
+  return rango.inicio <= hoy && hoy <= rango.fin
+}
+
 /** Días enteros desde `desde` hasta `hasta` (ambos YYYY-MM-DD). Positivo si hasta > desde. */
 function diffDias(desde: string, hasta: string): number {
   const a = Date.parse(`${desde}T00:00:00Z`)

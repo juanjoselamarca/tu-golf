@@ -67,9 +67,9 @@ describe('CopaRyder (lienzo 10 · 10b · 10c)', () => {
     expect(screen.getByText('1 UP Pérez')).toBeTruthy()
     expect(screen.getByText('6 de 9 hoyos')).toBeTruthy()
     expect(screen.getByRole('img', { name: 'Hoyo 3 · Par 4 · Agustín gana' })).toBeTruthy()
-    expect(screen.getByRole('img', { name: 'Hoyo 4 · Par 4 · Empate · con golpe' })).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Hoyo 4 · Par 4 · Empate · con golpe para Senior' })).toBeTruthy()
     expect(screen.getByRole('img', { name: 'Hoyo 5 · Par 4 · Agustín gana' })).toBeTruthy()
-    expect(screen.getByRole('img', { name: 'Hoyo 7 · Par 4 · Por jugar · con golpe' })).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Hoyo 7 · Par 4 · Por jugar · con golpe para Senior' })).toBeTruthy()
     expect(screen.queryByRole('table')).toBeNull()
   })
 
@@ -116,9 +116,9 @@ describe('CopaRyder (lienzo 10 · 10b · 10c)', () => {
 })
 
 describe('CopaRyder: valor por match (decisión 01-dic)', () => {
-  it('con todo a 1: sin «vale», sin «Copa a …» y la proyección de siempre', () => {
+  it('con todo a 1: sin «vale», sin «puntos en juego» y la proyección de siempre', () => {
     const { container } = render(<CopaRyder copa={copa} />)
-    expect(container.textContent).not.toMatch(/vale|Copa a/)
+    expect(container.textContent).not.toMatch(/vale|Copa a|puntos en juego|Capitanes/)
     expect(screen.getByLabelText('Cierre proyectado: Junior 3, Senior 1')).toBeTruthy()
   })
 
@@ -130,7 +130,7 @@ describe('CopaRyder: valor por match (decisión 01-dic)', () => {
       matches: [ruizCorrea, { ...perezRoss, valor: 2, a: { ...perezRoss.a, capitan: true } }],
     }
     render(<CopaRyder copa={conValor} />)
-    expect(screen.getByText('Copa a 7 · gana con 4')).toBeTruthy()
+    expect(screen.getByText('7 puntos en juego · gana con 4')).toBeTruthy()
     expect(screen.queryByText(/Gana el primero/)).toBeNull()
     const fila = screen.getByRole('button', { name: /^vale 2\. Agustín Pérez contra Cristián Ross, capitán\./ })
     expect(textoDe(fila)).toBe('Agustín Pérez×2Pérez1 UPCristián Ross C')
@@ -148,7 +148,7 @@ describe('CopaRyder: valor por match (decisión 01-dic)', () => {
     expect(within(otra).getByTestId('fila-flecha')).toBeTruthy()
   })
 
-  it('decidida: sin «Cierre proyectado»; con valores, «Copa a 7 · gana con 4» bajo el titular', () => {
+  it('decidida: sin «Cierre proyectado»; con valores, «7 puntos en juego · gana con 4» bajo el titular', () => {
     const decidida: CopaEnVivo = {
       ...copa,
       marcador: { ...copa.marcador!, oficial: { A: 4, B: 1 }, puntosEnJuego: 7, puntosParaGanar: 4, decidida: 'A' },
@@ -156,7 +156,7 @@ describe('CopaRyder: valor por match (decisión 01-dic)', () => {
     }
     render(<CopaRyder copa={decidida} />)
     expect(screen.getByText('Junior gana la copa')).toBeTruthy()
-    expect(screen.getByText('Copa a 7 · gana con 4')).toBeTruthy()
+    expect(screen.getByText('7 puntos en juego · gana con 4')).toBeTruthy()
     expect(screen.queryByLabelText(/Cierre proyectado/)).toBeNull()
   })
 })

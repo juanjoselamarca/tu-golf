@@ -5,6 +5,7 @@
 // en su lugar con la vista de espectador de match play (titular, tira de hoyos y, abajo, el hoyo a hoyo). La ven
 // igual el espectador, el jugador y el anotador. Todo el cálculo viene del servidor (`armarCopaDelTorneo`).
 
+import { nombresConInicialDelPar } from '@/lib/iniciales'
 import { useEffect, useRef, useState, type Ref } from 'react'
 import type { CopaEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
@@ -18,7 +19,7 @@ import { MatchDetailTable } from '@/app/ronda-libre/[codigo]/components/matchpla
 import { ALTO_DE_MARCA_PX, MarcaDeCapitan } from './MarcaDeCapitan'
 import { NombreDeLaFila } from './NombreDeLaFila'
 import {
-  avisoDeLaCopaAlOrganizador, columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, apellidosDelMatch, lineaDePuntosDeLaCopa, orientarMatch,
+  avisoDeLaCopaAlOrganizador, columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, apellidosDelMatch, inicialesDelMatch, lineaDePuntosDeLaCopa, orientarMatch,
   multiplicadorDelMatch, puntosDeCopa, quienVaArribaEnLaFila, ROTULO_CIERRE_PROYECTADO, titularDeLaCopa, titularDelMatch,
 } from './copa-texto'
 
@@ -124,7 +125,7 @@ export default function CopaRyder({ copa, audiencia = 'player', cerrada = false,
                     equipos={{
                       colores: COLORES,
                       texto: { a: EQUIPO.A.texto, b: EQUIPO.B.texto },
-                      etiquetas: etiquetas ?? { a: (apellidosDelMatch(m.a.nombre, m.b.nombre).a[0] ?? 'A').toUpperCase(), b: (apellidosDelMatch(m.a.nombre, m.b.nombre).b[0] ?? 'B').toUpperCase() },
+                      etiquetas: etiquetas ?? inicialesDelMatch(m.a.nombre, m.b.nombre),
                       nombres: lados ? { a: lados.A.nombre, b: lados.B.nombre } : apellidosDelMatch(m.a.nombre, m.b.nombre),
                     }}
                   />
@@ -237,16 +238,19 @@ function FilaDelMatch({ match: m, abierto, onToggle, filaRef }: {
   const lider = m.estado === 'sin_terminar' ? null : m.lider
   const colorLider = lider ? EQUIPO[equipoDe(m, lider)].texto : 'var(--text-2)'
   const quien = quienVaArribaEnLaFila(m)
+  const cortos = nombresConInicialDelPar(m.a.nombre, m.b.nombre)
   const nombre = (lado: 'a' | 'b') => {
     const gana = lider === lado
     return (
       <span style={{
-        flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', padding: '8px 10px',
+        flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', padding: '8px',
         justifyContent: lado === 'a' ? 'flex-start' : 'flex-end', textAlign: lado === 'a' ? 'left' : 'right',
         background: gana ? EQUIPO[equipoDe(m, lado)].tinte : undefined,
       }}>
         <NombreDeLaFila
           nombre={m[lado].nombre}
+          // Forma corta del PAR: si los dos se acortan igual («J. Lamarca» y «J. Lamarca»), van enteros.
+          corto={cortos[lado]}
           marca={m[lado].capitan ? <MarcaDeCapitan lado={equipoDe(m, lado)} /> : null}
           alinear={lado === 'a' ? 'left' : 'right'}
           style={{ fontSize: '15px', fontWeight: gana ? 700 : 500, color: m[lado].lado ? EQUIPO[m[lado].lado].texto : 'var(--text)' }}
@@ -314,7 +318,11 @@ function MatchAbierto({ match: m, equipos, tarjeta }: { match: MatchEnVivo; equi
   return (
     <div style={{ padding: '12px', display: 'flex', flexDirection: 'column', gap: '10px', borderTop: '1px solid var(--border-md)', boxShadow: 'inset 3px 0 0 var(--brand)' }}>
       <div aria-live="polite" style={{ borderRadius: '14px', background: lider?.tinte ?? 'var(--surface-soft)', padding: '10px', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '2px' }}>
-        <span style={{ fontFamily: SERIF, fontSize: '24px', fontWeight: 700, lineHeight: 1.15, fontVariantNumeric: 'lining-nums', color: lider?.texto ?? 'var(--text)' }}>{titular}</span>
+        {/* «Por salir» no es un resultado: va en texto normal; el titular grande es solo para el estado del match
+            (la fila ya lo dice en grande; revisión del espectador, LB Open 10-dic). */}
+        {m.estado === 'sin_empezar'
+          ? <span style={{ fontFamily: SANS, fontSize: '15px', fontWeight: 600, color: 'var(--text-2)' }}>{titular}</span>
+          : <span style={{ fontFamily: SERIF, fontSize: '24px', fontWeight: 700, lineHeight: 1.15, fontVariantNumeric: 'lining-nums', color: lider?.texto ?? 'var(--text)' }}>{titular}</span>}
         {detalle && <span style={{ fontSize: '14px', color: 'var(--text-2)' }}>{detalle}</span>}
       </div>
       {holes.length > 0 && <MatchStrip mr={{ holes }} nombreA={m.a.nombre} nombreB={m.b.nombre} equipos={equipos} />}

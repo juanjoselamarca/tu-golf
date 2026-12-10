@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { progresoDelEnVivo, quedaAlguienEnCancha } from './progreso-en-vivo'
+import { progresoDelEnVivo, quedaAlguienEnCancha, yaSeJuegaAlgunHoyo } from './progreso-en-vivo'
 
 describe('quedaAlguienEnCancha (LB-33)', () => {
   it('3 de 3 parejas terminaron: no se dice que hay gente en cancha', () => {
@@ -49,5 +49,23 @@ describe('progresoDelEnVivo (LB-17)', () => {
     expect(progresoDelEnVivo('match_play', 9, jugadores, [], new Set(['g1', 'g2'])).texto).toBe('4 de 6 rondas completadas')
     // Sin la copa, el THRU solo: el 4&3 quedaba como no terminado.
     expect(progresoDelEnVivo('match_play', 9, jugadores, []).texto).toBe('2 de 6 rondas completadas')
+  })
+})
+
+describe('progreso de una copa y «Por comenzar» (revisión LB Open, 10-dic)', () => {
+  it('en una copa cuenta matches, no jugadores', () => {
+    const jugadores = Array.from({ length: 12 }, (_, i) => ({ thru: 0, group_id: `g${i % 6}` }))
+    expect(progresoDelEnVivo('match_play', 18, jugadores, [], new Set(), 6).texto).toBe('0 de 6 matches terminaron')
+    expect(progresoDelEnVivo('match_play', 18, jugadores, [], new Set(['g1']), 6)).toEqual({ completados: 1, total: 6, texto: '1 de 6 matches terminó' })
+  })
+
+  it('sin un hoyo jugado no empezó; con uno, sí', () => {
+    expect(yaSeJuegaAlgunHoyo([{ thru: 0 }], [])).toBe(false)
+    expect(yaSeJuegaAlgunHoyo([{ thru: 0 }], [{ thru: 1 }])).toBe(true)
+    // Copa: basta un match con un hoyo jugado.
+    expect(yaSeJuegaAlgunHoyo([], [], { matchesDeLaCopa: [{ jugados: 0 }, { jugados: 2 }] })).toBe(true)
+    expect(yaSeJuegaAlgunHoyo([], [], { matchesDeLaCopa: [{ jugados: 0 }] })).toBe(false)
+    // Tabla de equipos caída: no se degrada a «Por comenzar» a media ronda.
+    expect(yaSeJuegaAlgunHoyo([], [], { tablaDeEquiposCaida: true })).toBe(true)
   })
 })

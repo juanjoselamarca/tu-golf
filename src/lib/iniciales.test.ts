@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { inicialesDelNombre } from './iniciales'
+import { inicialesDelNombre, nombreConInicial, nombresConInicialDelPar } from './iniciales'
 
 describe('inicialesDelNombre', () => {
   it('primer nombre y última palabra', () => {
@@ -33,5 +33,57 @@ describe('inicialesDelNombre', () => {
   it('vacío: «?»', () => {
     expect(inicialesDelNombre('')).toBe('?')
     expect(inicialesDelNombre('   ')).toBe('?')
+  })
+})
+
+describe('nombreConInicial', () => {
+  it('inicial del nombre de pila + apellido paterno, a la chilena', () => {
+    expect(nombreConInicial('Juan José Lamarca')).toBe('J. Lamarca')
+    expect(nombreConInicial('Juan Pablo Pérez González')).toBe('J. Pérez')
+    expect(nombreConInicial('Tomás Lamarca')).toBe('T. Lamarca')
+    expect(nombreConInicial('Pedro de la Maza')).toBe('P. de la Maza')
+  })
+  it('el sufijo se conserva: en un Padre e Hijo es lo que los distingue', () => {
+    expect(nombreConInicial('Alberto Chadwick Sr.')).toBe('A. Chadwick Sr.')
+    expect(nombreConInicial('Alberto Chadwick Jr')).toBe('A. Chadwick Jr')
+  })
+  it('una palabra o vacío quedan igual', () => {
+    expect(nombreConInicial('Tomás')).toBe('Tomás')
+    expect(nombreConInicial('')).toBe('')
+  })
+  it('si los dos del match quedan iguales, van enteros', () => {
+    expect(nombresConInicialDelPar('Juan Lamarca', 'José Lamarca')).toEqual({ a: 'Juan Lamarca', b: 'José Lamarca' })
+    expect(nombresConInicialDelPar('Tomás Lamarca', 'Juan José Lamarca')).toEqual({ a: 'T. Lamarca', b: 'J. Lamarca' })
+  })
+})
+
+// Movido de nombre-corto.test.ts: la forma corta de la fila de la copa es nombreConInicial.
+describe('nombreConInicial: inicial + apellido, sin perder Sr./Jr. ni la inicial del segundo apellido', () => {
+  it.each([
+    ['Juan José Lamarca', 'J. Lamarca'],
+    ['Alberto Chadwick Sr.', 'A. Chadwick Sr.'],
+    ['Cristián Ross Sr.', 'C. Ross Sr.'],
+    ['Rodrigo Ochagavia Sr.', 'R. Ochagavia Sr.'],
+    ['Jorge Lamarca B.', 'J. Lamarca B.'],
+    ['Matías Vergara', 'M. Vergara'],
+    ['  Toño   Ureta ', 'T. Ureta'],
+    ['Álvaro Pérez Jr', 'Á. Pérez Jr'],
+    // El apellido PATERNO (el mismo del titular), con su partícula: nunca el materno.
+    ['Juan Pablo Pérez González', 'J. Pérez'],
+    ['Pedro de la Maza', 'P. de la Maza'],
+  ])('%s → %s', (completo, corto) => {
+    expect(nombreConInicial(completo)).toBe(corto)
+  })
+  it('un nombre de una palabra (o solo con sufijo) queda igual', () => {
+    expect(nombreConInicial('Pancho')).toBe('Pancho')
+    expect(nombreConInicial('Pancho Sr.')).toBe('Pancho Sr.')
+  })
+})
+
+describe('inicialesDelNombre sin la cola', () => {
+  it('«Jorge Lamarca B.» → JL (no JB); Sr./Jr. tampoco cuentan', () => {
+    expect(inicialesDelNombre('Jorge Lamarca B.')).toBe('JL')
+    expect(inicialesDelNombre('Alberto Chadwick Sr.')).toBe('AC')
+    expect(inicialesDelNombre('Pancho Sr.')).toBe('PA')
   })
 })

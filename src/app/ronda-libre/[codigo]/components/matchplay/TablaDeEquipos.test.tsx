@@ -51,6 +51,9 @@ describe('TablaDeEquipos: el golpe de ventaja es la pelota dorada de la tira, no
 
   it('la tira de hoyos dibuja la misma pelota (un solo concepto)', () => {
     render(<MatchStrip mr={{ holes: HOYOS }} nombreA="Lamarca" nombreB="Juan" equipos={EQUIPOS} />)
-    expect(pelotas(screen.getByRole('img', { name: /^Hoyo 4 .* con golpe$/ }))).toHaveLength(1)
+    // Misma pelota redonda (8 px con color), del color del equipo que recibe el golpe: Senior (revisión LB Open, 10-dic).
+    const casilla = screen.getByRole('img', { name: /^Hoyo 4 .* golpe para Senior$/ })
+    const puntos = [...casilla.querySelectorAll('span')].filter(s => s.style.width === '8px' && s.style.borderRadius === '50%')
+    expect(puntos.map(s => s.style.background)).toEqual(['rgb(180, 71, 26)']) // EQUIPOS.texto.b
   })
 })

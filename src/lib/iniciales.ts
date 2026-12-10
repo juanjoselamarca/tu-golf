@@ -13,11 +13,72 @@ import { esConjuncionDeApellidos, esParticulaDeApellido } from './particulas-de-
  * palabras, y el mismo jugador salía «TL» en uno y «TS» en el otro.
  */
 export function inicialesDelNombre(nombre: string): string {
-  const todas = (nombre ?? '').trim().split(/\s+/).filter(Boolean)
+  // Sin la cola (Sr., Jr., «B.»): «Jorge Lamarca B.» es «JL», como la fila («J. Lamarca B.») y el titular («Lamarca»).
+  const conCola = (nombre ?? '').trim().split(/\s+/).filter(Boolean)
+  const todas = conCola.slice(0, finSinCola(conCola))
   const sinParticulas = todas.filter(p => !esParticulaDeApellido(p) && !esConjuncionDeApellidos(p))
   const partes = sinParticulas.length >= 2 ? sinParticulas : todas
   if (partes.length === 0) return '?'
   if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase()
   const apellido = partes.length >= 4 ? partes[2] : partes[partes.length - 1]
   return (partes[0][0] + apellido[0]).toUpperCase()
+}
+
+/**
+ * Lo que va DESPUÉS del apellido y se conserva al acortar: sufijos de generación (Sr., Jr., Hijo) y la inicial del
+ * segundo apellido («Jorge Lamarca B.»). Fuente única: la usan `partesDelNombre` y la fila de la copa (`nombre-corto`).
+ */
+export const COLA_DEL_NOMBRE = /^(?:sr|jr|ii|iii|iv|hijo|padre)\.?$|^\p{Lu}\.$/iu
+
+/** Dónde termina el nombre sin su cola: índice de la primera palabra de la cola. Nunca se come la primera palabra. */
+export function finSinCola(palabras: readonly string[]): number {
+  let fin = palabras.length
+  while (fin > 1 && COLA_DEL_NOMBRE.test(palabras[fin - 1])) fin--
+  return fin
+}
+
+/**
+ * Inicial del nombre de pila + apellido paterno, a la chilena (la misma regla que `inicialesDelNombre`): «Juan José
+ * Lamarca» → «J. Lamarca», «Juan Pablo Pérez González» → «J. Pérez», «Pedro de la Maza» → «P. de la Maza». Un sufijo
+ * (Sr., Jr., Hijo) se conserva: en un Padre e Hijo es lo que los distingue («A. Chadwick Sr.»). Para filas angostas
+ * (la fila del match de la copa a 390 px): el nombre entero se partía en 2 o 3 líneas (revisión del espectador, LB Open
+ * 10-dic). Una sola palabra queda igual.
+ */
+export function nombreConInicial(nombre: string): string {
+  const p = partesDelNombre(nombre)
+  if (!p.apellido) return p.completo
+  return `${p.pila[0].toUpperCase()}. ${p.apellido}${p.sufijo ? ` ${p.sufijo}` : ''}`
+}
+
+/**
+ * Nombre de pila, apellido paterno (con sus partículas) y sufijo (Sr., Jr., Hijo) de una persona, a la chilena. Fuente
+ * única del «apellido» que se muestra: la fila del match (`nombreConInicial`) y el titular de la copa
+ * (`apellidosDelMatch`) usaban reglas distintas y el mismo jugador salía «J. Pérez» en la fila y «González» al centro.
+ * `apellido` es null cuando el nombre no alcanza (una sola palabra, o solo partículas).
+ */
+export function partesDelNombre(nombre: string): { pila: string; apellido: string | null; sufijo: string | null; completo: string } {
+  const todas = (nombre ?? '').trim().split(/\s+/).filter(Boolean)
+  const completo = todas.join(' ')
+  // La cola (Sr., Jr., «B.») sale del final; nunca se come el nombre de pila («Pancho Sr.» queda entero).
+  const fin = finSinCola(todas)
+  const sufijo = fin < todas.length ? todas.slice(fin).join(' ') : null
+  const partes = todas.slice(0, fin)
+  const pila = partes[0] ?? completo
+  if (partes.length < 2) return { pila, apellido: null, sufijo, completo }
+  const palabras = partes.map((p, i) => ({ p, i })).filter(({ p }) => !esParticulaDeApellido(p) && !esConjuncionDeApellidos(p))
+  if (palabras.length < 2) return { pila, apellido: null, sufijo, completo }
+  const paterno = palabras[palabras.length >= 4 ? 2 : palabras.length - 1].i
+  // Las partículas pegadas antes del paterno van con él («de la Maza»).
+  let desde = paterno
+  while (desde > 1 && esParticulaDeApellido(partes[desde - 1])) desde--
+  return { pila, apellido: partes.slice(desde, paterno + 1).join(' '), sufijo, completo }
+}
+
+/**
+ * Los dos nombres de un match con `nombreConInicial`; si así quedan iguales («J. Lamarca» y «J. Lamarca»), enteros.
+ */
+export function nombresConInicialDelPar(a: string, b: string): { a: string; b: string } {
+  const ca = nombreConInicial(a)
+  const cb = nombreConInicial(b)
+  return ca.toLowerCase() === cb.toLowerCase() ? { a, b } : { a: ca, b: cb }
 }

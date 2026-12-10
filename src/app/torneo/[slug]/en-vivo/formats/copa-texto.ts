@@ -1,5 +1,6 @@
 // Textos y forma de la copa Ryder en vivo (LB-4, lienzo 10/10b/10c). Puros: los prueba copa-texto.test.ts.
 import type { HoleResult } from '@/golf/formats/match-play'
+import { partesDelNombre } from '@/lib/iniciales'
 import type { CopaEnVivo, HoyoDelMatchEnVivo, LadoDeLaCopa, MatchEnVivo, MotivoSinMarcador } from '@/lib/data/tournaments/copa'
 import {
   copaConPuntajePersonalizado, MATCH_IGUALADO, matchDeCopaTerminado, puntosParaGanarLaCopa, puntosPorEmpate, VALOR_DE_MATCH_POR_DEFECTO, valorDeMatch, type LadoDeCopa,
@@ -15,12 +16,11 @@ export function puntosDeCopa(n: number): string {
 }
 
 /**
- * «Copa a 7 · gana con 4» (con `conPalabraPuntos`: «Copa a 7 puntos · gana con 4», el panel del organizador). Los puntos
- * para ganar salen del motor (`puntosParaGanarLaCopa`).
+ * «7 puntos en juego · gana con 4»: el mismo texto para el espectador y el panel del organizador. «Copa a 8» no se
+ * entendía (revisión del espectador, LB Open 10-dic). Los puntos para ganar salen del motor (`puntosParaGanarLaCopa`).
  */
-export function textoDePuntosDeLaCopa(puntosEnJuego: number, opciones: { conPalabraPuntos?: boolean } = {}): string {
-  const total = opciones.conPalabraPuntos ? `${puntosDeCopa(puntosEnJuego)} puntos` : puntosDeCopa(puntosEnJuego)
-  return `Copa a ${total} · gana con ${puntosDeCopa(puntosParaGanarLaCopa(puntosEnJuego))}`
+export function textoDePuntosDeLaCopa(puntosEnJuego: number): string {
+  return `${puntosDeCopa(puntosEnJuego)} puntos en juego · gana con ${puntosDeCopa(puntosParaGanarLaCopa(puntosEnJuego))}`
 }
 
 /**
@@ -148,16 +148,31 @@ export function quienVaArribaEnLaFila(m: MatchEnVivo): string | null {
  * tabla-del-juego.ts (la Timba: primer nombre de N jugadores).
  */
 export function apellidosDelMatch(a: string, b: string): { a: string; b: string } {
-  const partes = (n: string) => n.trim().split(/\s+/).filter(Boolean)
-  const pa = partes(a)
-  const pb = partes(b)
-  const apellidoA = pa[pa.length - 1] ?? a
-  const apellidoB = pb[pb.length - 1] ?? b
-  if (apellidoA.toLowerCase() !== apellidoB.toLowerCase()) return { a: apellidoA, b: apellidoB }
-  const pilaA = pa[0] ?? a
-  const pilaB = pb[0] ?? b
-  if (pilaA.toLowerCase() !== pilaB.toLowerCase()) return { a: pilaA, b: pilaB }
+  // El apellido paterno de `partesDelNombre` (el mismo de la fila «J. Pérez»): nunca el materno ni el «Sr.».
+  const pa = partesDelNombre(a)
+  const pb = partesDelNombre(b)
+  const distintos = (x: string, y: string) => x.toLowerCase() !== y.toLowerCase()
+  const apellidoA = pa.apellido ?? pa.completo
+  const apellidoB = pb.apellido ?? pb.completo
+  if (distintos(apellidoA, apellidoB)) return { a: apellidoA, b: apellidoB }
+  // Mismo apellido: padre e hijo con sufijo («Chadwick Sr.» / «Chadwick Jr.»); si no, el nombre de pila.
+  const conSufijoA = pa.sufijo ? `${apellidoA} ${pa.sufijo}` : apellidoA
+  const conSufijoB = pb.sufijo ? `${apellidoB} ${pb.sufijo}` : apellidoB
+  if (distintos(conSufijoA, conSufijoB)) return { a: conSufijoA, b: conSufijoB }
+  if (distintos(pa.pila, pb.pila)) return { a: pa.pila, b: pb.pila }
   return { a, b }
+}
+
+/**
+ * Una letra por jugador para la tira del match sin equipos: la del apellido paterno, sin partícula ni sufijo. Si las
+ * dos coinciden (padre e hijo, dos Ruiz), «A» y «B».
+ */
+export function inicialesDelMatch(a: string, b: string): { a: string; b: string } {
+  // Del apellido paterno sin partícula ni sufijo («Chadwick Sr.» → C, no «S»; «de la Maza» → M, no «D»).
+  const letra = (nombre: string) => ((partesDelNombre(nombre).apellido ?? nombre).trim().split(/\s+/).filter(Boolean).pop()?.[0] ?? '').toUpperCase()
+  const la = letra(a)
+  const lb = letra(b)
+  return la && lb && la !== lb ? { a: la, b: lb } : { a: 'A', b: 'B' }
 }
 
 const terminado = (m: Pick<MatchEnVivo, 'estado'>) => matchDeCopaTerminado(m.estado)
