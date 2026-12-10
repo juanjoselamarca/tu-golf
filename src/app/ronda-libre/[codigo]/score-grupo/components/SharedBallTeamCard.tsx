@@ -145,11 +145,11 @@ export function anclaDeDrives(equipoId: string): string {
 }
 
 /**
- * Cabecera del equipo (diseño v26 del anotador de la salida, la misma en todos los scorers de bola compartida): a la izquierda el nombre del equipo (grande, una
+ * Cabecera del equipo (diseño v26 del anotador de la salida, la misma en todos los scorers de pareja: bola compartida y Best Ball): a la izquierda el nombre del equipo (grande, una
  * línea) y los nombres de pila; a la derecha cómo va (neto, o gross si no hay neto) y el HCP; en la esquina, su acción
  * (el «⋯» del retiro), lejos del nombre: pegada a él se leía como un estado («Se retiró»; simulación LB 9-dic).
  */
-function CabeceraDeLaPareja({ nombre, integrantes, accion, resultado, etiquetaDelResultado, chip, theme, children }: {
+export function CabeceraDeLaPareja({ nombre, integrantes, accion, resultado, etiquetaDelResultado, chip, theme, children }: {
   nombre: string
   integrantes: readonly string[]
   accion?: ReactNode

@@ -222,6 +222,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
               hoyos={ordenHoyos}
               onIncrement={(jid) => anotar(jid, 1)}
               onDecrement={(jid) => anotar(jid, -1)}
+              pendiente={(jid) => pendingScoreConfirm?.jugadorId === jid && pendingScoreConfirm?.hole === currentHole}
               theme={theme}
             />
           ))}
