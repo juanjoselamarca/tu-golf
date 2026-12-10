@@ -563,6 +563,22 @@ describe('Rondas', () => {
     expect(vm.lista.porFiltro.todas.map((m) => m.mes)).toEqual(['2026-11', '2026-10', '2026-09'])
   })
 
+  it('con una sola ronda, el récord ES esa ronda: mismo score, vs par, fecha, club e id que su fila (prod 9-dic: 88 en Los Leones)', () => {
+    const tarjeta = [5, 4, 6, 5, 4, 5, 6, 3, 5, 5, 4, 6, 5, 4, 5, 6, 4, 6]
+    for (const unica of [
+      ronda({ id: 'u1', course_name: 'C.G. Los Leones - Los Leones (VARONES)', played_at: '2026-12-08', tarjeta, total_gross: 88, vsPar: 16, clubIdFedegolf: 5 }),
+      ronda({ id: 'u9', played_at: '2026-11-15', tarjeta: tarjeta.slice(0, 9), total_gross: 43, holes_played: 9, bucket: 9, vsPar: 7 }),
+    ]) {
+      const vm = armarRondasVM(datos({ rondas: ok({ normalizadas: [unica], paraIndice: [] }) }), AHORA)
+      if (vm.lista.estado !== 'ok') throw new Error('la lista debía cargar')
+      const fila = vm.lista.porFiltro.todas[0].rondas[0]
+      const record = unica.bucket === 18 ? vm.lista.record18 : vm.lista.record9
+      expect(vm.lista.total).toBe(1)
+      expect(record).toEqual({ score: fila.gross, vsPar: fila.vsPar, fecha: fila.fecha, roundId: fila.id, club: fila.club })
+      expect(unica.bucket === 18 ? vm.lista.record9 : vm.lista.record18).toBeNull()
+    }
+  })
+
   it('el récord muestra el club OFICIAL por el id FedeGolf de su cancha, no el nombre crudo', () => {
     const vm = armarRondasVM(datos({ rondas: ok({ normalizadas: [ronda({ course_name: 'Cancha rara', clubIdFedegolf: 5 })], paraIndice: [] }) }), AHORA)
     expect(vm.lista.estado === 'ok' && vm.lista.record18?.club.nombre).toBe('C.G. Los Leones')
