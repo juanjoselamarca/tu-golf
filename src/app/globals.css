@@ -36,6 +36,9 @@
   --brand-light: #FDF6E3;
   /* Oro COMO TEXTO → `--brand-on-bg` (definido por tema más abajo), nunca
      #c4992a literal: da 2.65:1 sobre blanco y reprueba WCAG AA.
+     Oro COMO RELLENO de un botón → también `--brand-on-bg`, con su texto en
+     `--on-brand-on-bg`: blanco en claro (5.06:1) y navy en oscuro (7.35:1).
+     Ningún dorado pasa 4.5:1 con blanco y con #070d18 a la vez.
      Hubo acá un `--brand-text: #8A6A16` fijo en ambos modos, sin un solo
      consumidor. Era una trampa: fijo significa #8A6A16 sobre navy en dark
      (~3.35:1, reprueba) justo donde `--brand-on-bg` sí pasa. Borrado el
@@ -80,6 +83,7 @@
   --text-2-rgb:  90, 101, 115;
   --text-3-rgb:  107, 114, 128;
   --brand-on-bg: #8A6A16;
+  --on-brand-on-bg: #ffffff;
   --border:      rgba(26, 29, 36, 0.08);
   --border-md:   rgba(26, 29, 36, 0.12);
   --shadow-sm:   0 1px 2px rgba(20, 25, 35, 0.04);
@@ -216,6 +220,7 @@
   --text-2-rgb:  90, 101, 115;
   --text-3-rgb:  107, 114, 128;
   --brand-on-bg: #8A6A16;
+  --on-brand-on-bg: #ffffff;
   --border:      rgba(26, 29, 36, 0.08);
   --border-md:   rgba(26, 29, 36, 0.12);
   --shadow-sm:   0 1px 2px rgba(20, 25, 35, 0.04);
@@ -256,6 +261,7 @@
   --text-2-rgb:  148, 168, 192;
   --text-3-rgb:  136, 149, 168;
   --brand-on-bg: #C4992A;
+  --on-brand-on-bg: #070D18;
   --status-live-bg:   rgba(34, 197, 94, 0.18);
   --status-live-fg:   #4ade80;
   --status-draft-bg:  rgba(122, 158, 245, 0.18);
@@ -409,7 +415,8 @@
    --brand-on-bg es la versión accesible (#8A6A16, 5:1 sobre #fff).
    En dark mantiene #c4992a (7.35:1 sobre navy). Aplicar a links/CTAs:
      <span className="text-gold-text">
-   Para fondos/bordes/iconos seguir usando 'gold' (#c4992a) sin restricción.
+   Para bordes/iconos/fondos decorativos seguir usando 'gold' (#c4992a); el
+   relleno de un botón va con --brand-on-bg y texto --on-brand-on-bg (ver :root).
 
    Vive en @layer utilities (no CSS plano): así compite con las demás
    utilidades de Tailwind por capa y especificidad, no por orden de archivo,
