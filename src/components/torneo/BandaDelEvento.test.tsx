@@ -26,4 +26,9 @@ describe('BandaDelEvento', () => {
     render(<BandaDelEvento foto={null} minHeight={152}><span /></BandaDelEvento>)
     expect(screen.getByTestId('banda-del-evento-foto').getAttribute('src')).toBe(FOTO_DE_CANCHA)
   })
+  it('si la foto del organizador no carga, debajo queda la de cancha (nunca navy liso, sin JS)', () => {
+    render(<BandaDelEvento foto="https://cdn/rota.jpg" minHeight={152} testId="banda"><span /></BandaDelEvento>)
+    expect(screen.getByTestId('banda').style.backgroundImage).toContain(FOTO_DE_CANCHA)
+    expect(screen.getByTestId('banda-del-evento-foto').getAttribute('src')).toBe('https://cdn/rota.jpg')
+  })
 })

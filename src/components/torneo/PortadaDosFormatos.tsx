@@ -17,7 +17,7 @@ import { bajadaDelTorneo, nombreEnElEvento } from '@/golf/torneo/dos-formatos'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import { lineaDelEvento, textoDeLaLinea } from '@/lib/torneo/linea-del-evento'
-import { BandaDelEvento } from '@/components/torneo/BandaDelEvento'
+import { BandaDelEvento, SOMBRA_DEL_TITULO } from '@/components/torneo/BandaDelEvento'
 import { payloadParaSeguirElEvento } from '@/lib/torneo/compartir-el-evento'
 import { StatusChip } from '@/components/torneo/TorneoHeader'
 import { MarcadorDeLaCopaEnVivo } from '@/components/torneo/MarcadorDeLaCopaEnVivo'
@@ -219,7 +219,7 @@ export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION, salidas 
             Sin sello: Juanjo 10-dic, «ícono de bandera en círculo» = look IA. */}
         <BandaDelEvento foto={fotoDelEvento(evento)} minHeight={232} testId="portada-cabecera" style={{ margin: '-32px -16px 0' }}>
           <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: '4px', padding: '24px 16px 20px' }}>
-            <h1 style={{ margin: 0, color: '#ffffff', fontFamily: "var(--font-playfair, 'Playfair Display', serif)", fontSize: '28px', fontWeight: 600, lineHeight: 1.15, overflowWrap: 'anywhere' }}>
+            <h1 style={{ margin: 0, color: '#ffffff', fontFamily: "var(--font-playfair, 'Playfair Display', serif)", fontSize: '28px', fontWeight: 600, lineHeight: 1.15, overflowWrap: 'anywhere', textShadow: SOMBRA_DEL_TITULO }}>
               {evento.nombre}
             </h1>
             {datos && <p className="num" style={{ margin: 0, fontSize: '16px', color: '#E4E7EC' }}>{datos}</p>}
