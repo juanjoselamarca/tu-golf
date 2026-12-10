@@ -19,7 +19,19 @@ const LINEAS_MAXIMAS = 2
  * «Sr. [C]» ni «B.» solo en la segunda línea. «Cristián Ross Sr.» + C → «Cristián <nowrap>Ross Sr. C</nowrap>».
  * Si ese bloque no cabe, la medición lo detecta (desborde a lo ancho) y cae a la forma corta.
  */
-function conMarca(texto: string, marca: ReactNode): ReactNode {
+function conMarca(texto: string, marca: ReactNode, soloUltimaPalabra = false): ReactNode {
+  if (soloUltimaPalabra) {
+    // Ni la forma corta cabe con el bloque entero: solo la última palabra y la C quedan pegadas (la C nunca se recorta).
+    const corte = texto.lastIndexOf(' ')
+    const antes = corte > 0 ? texto.slice(0, corte) : ''
+    const ultima = corte > 0 ? texto.slice(corte + 1) : texto
+    return (
+      <>
+        {antes ? `${antes} ` : ''}
+        <span style={{ whiteSpace: 'nowrap' }}>{ultima}{marca ? <>{'00A0'}{marca}</> : null}</span>
+      </>
+    )
+  }
   const { antes, apellidoYCola } = apellidoConCola(texto)
   return (
     <>
@@ -38,7 +50,10 @@ export function NombreDeLaFila({ nombre, marca, alinear, style }: {
 }) {
   const corto = nombreCortoDePersona(nombre)
   const [usarCorto, setUsarCorto] = useState(false)
+  const [cortoDesborda, setCortoDesborda] = useState(false)
   const medida = useRef<HTMLSpanElement | null>(null)
+  const medidaCorta = useRef<HTMLSpanElement | null>(null)
+  const conC = !!marca
 
   useLayoutEffect(() => {
     const el = medida.current
@@ -53,13 +68,15 @@ export function NombreDeLaFila({ nombre, marca, alinear, style }: {
       const masDeDosLineas = el.scrollHeight > alto * (LINEAS_MAXIMAS + 0.5)
       const palabraQueNoCabe = el.scrollWidth > el.clientWidth + 1
       setUsarCorto(masDeDosLineas || palabraQueNoCabe)
+      const c = medidaCorta.current
+      setCortoDesborda(!!c && c.clientWidth > 0 && c.scrollWidth > c.clientWidth + 1)
     }
     medir()
     if (typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(medir)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [nombre, corto])
+  }, [nombre, corto, conC])
 
   const texto: CSSProperties = {
     ...style,
@@ -75,13 +92,16 @@ export function NombreDeLaFila({ nombre, marca, alinear, style }: {
       <span ref={medida} aria-hidden data-testid="medida-del-nombre" style={{ ...texto, position: 'absolute', inset: '0 0 auto 0', visibility: 'hidden', pointerEvents: 'none', display: 'block' }}>
         {conMarca(nombre, marca)}
       </span>
+      <span ref={medidaCorta} aria-hidden data-testid="medida-del-nombre" style={{ ...texto, position: 'absolute', inset: '0 0 auto 0', visibility: 'hidden', pointerEvents: 'none', display: 'block' }}>
+        {conMarca(corto, marca)}
+      </span>
       {/* Tope de 2 líneas también en la vista (último recurso si ni la forma corta cabe: «…», nunca media palabra). */}
       <span
         data-testid="nombre-de-la-fila"
         title={usarCorto ? nombre : undefined}
         style={{ ...texto, display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: LINEAS_MAXIMAS, overflow: 'hidden' }}
       >
-        {conMarca(usarCorto ? corto : nombre, marca)}
+        {conMarca(usarCorto ? corto : nombre, marca, usarCorto && cortoDesborda)}
       </span>
     </span>
   )

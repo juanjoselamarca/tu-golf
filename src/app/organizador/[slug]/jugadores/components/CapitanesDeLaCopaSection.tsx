@@ -47,8 +47,8 @@ export function CapitanesDeLaCopaVista({ capitanes }: { capitanes: CapitanesDeLa
             const lado: LadoDeCopa = i === 0 ? 'A' : 'B'
             const id = `capitan-${e.id}`
             return (
-              <li key={e.id} style={{ display: 'flex', alignItems: 'center', minWidth: 0, justifyContent: 'space-between', gap: '12px', padding: '10px 12px', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '12px' }}>
-                <label htmlFor={id} style={{ display: 'inline-flex', flex: '1 1 0', alignItems: 'center', gap: '8px', minWidth: 0, fontSize: '15px', fontWeight: 600, color: EQUIPO_DE_COPA[lado].texto }}>
+              <li key={e.id} style={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch', minWidth: 0, gap: '8px', padding: '10px 12px', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '12px' }}>
+                <label htmlFor={id} style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, fontSize: '15px', fontWeight: 600, color: EQUIPO_DE_COPA[lado].texto }}>
                   {e.capitanId && <MarcaDeCapitan lado={lado} />}
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{e.nombre}</span>
                 </label>
@@ -58,7 +58,7 @@ export function CapitanesDeLaCopaVista({ capitanes }: { capitanes: CapitanesDeLa
                   disabled={inactivo}
                   onChange={(ev) => capitanes.designar(e.id, ev.target.value || null)}
                   style={{
-                    minHeight: '44px', minWidth: 0, flex: '0 1 60%', maxWidth: '60%', textOverflow: 'ellipsis', padding: '0 12px', borderRadius: '12px', fontSize: '15px',
+                    minHeight: '44px', minWidth: 0, width: '100%', textOverflow: 'ellipsis', padding: '0 12px', borderRadius: '12px', fontSize: '15px',
                     border: '1px solid var(--border-md)', background: 'var(--bg-surface)', color: 'var(--text)',
                     cursor: inactivo ? 'not-allowed' : 'pointer',
                   }}

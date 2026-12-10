@@ -184,6 +184,14 @@ const handlers = archivos.flatMap((a) => [...a.src.matchAll(RE_HANDLER)].map((m)
 const ofensas = archivos.flatMap((a) => ofensasDeRuta(a.ruta, a.src))
 
 describe('canario — cada ruta de API autentica o está declarada pública', () => {
+  it('cada puerta compartida exporta una sola función: su cuerpo leído es el de la puerta y no el de un vecino', () => {
+    for (const p of PUERTAS) {
+      const exportadas = p.cuerpo.match(/^export\s+(async\s+)?function\s+\w+/gm) ?? []
+      const constantes = p.cuerpo.match(/^export\s+const\s+\w+\s*=\s*(async\s*)?\(/gm) ?? []
+      expect({ puerta: p.nombre, funciones: exportadas.length + constantes.length }).toEqual({ puerta: p.nombre, funciones: 1 })
+    }
+  })
+
   it('el barrido ve las rutas de verdad (no pasa en vacío)', () => {
     expect(archivos.length).toBeGreaterThanOrEqual(100)
     expect(handlers.length).toBeGreaterThanOrEqual(archivos.length)
