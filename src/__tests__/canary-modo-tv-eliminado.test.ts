@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * CANARIO — el Modo TV se eliminó (Juanjo 10-dic-2026): ni la pantalla /torneo/[slug]/tv ni el botón del en vivo.
  *
