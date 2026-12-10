@@ -1,9 +1,17 @@
 {
+  "separador-claro": {
+    "sangria": 10.21875,
+    "texto": 10.234375
+  },
   "panel-iniciar-claro": {
     "x": 20,
     "y": 544.578125,
     "width": 350,
     "height": 48
+  },
+  "separador-oscuro": {
+    "sangria": 10.21875,
+    "texto": 10.234375
   },
   "panel-iniciar-oscuro": {
     "x": 20,

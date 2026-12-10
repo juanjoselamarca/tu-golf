@@ -125,7 +125,7 @@ const panelAltoLibre: CSSProperties = {
 
 /** Sangría de cada tramo de la bajada, donde va su «·» centrado: el ancho de « · » (espacio, punto, espacio) en DM Sans,
  *  en `em` para que escale con el zoom de texto y se vea igual que los otros «·» de la pantalla. */
-const SANGRIA_DEL_TRAMO = '0.8em'
+const SANGRIA_DEL_TRAMO = '0.73em'
 
 /** «Match Play Neto · Hoyos 1-9» → «Match play neto · hoyos 1-9»: en la portada va en minúscula (diseño v26 · 1). */
 function aMinuscula(texto: string): string {
