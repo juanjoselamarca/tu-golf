@@ -49,7 +49,6 @@ export function ParejasEnJuego({ motor: m, detalle, pie, alTocar, theme }: {
             drives={drives}
             drivesDeshabilitados={m.congelada}
             faltaDrive={m.freno.faltaDriveEnHoyo === hoyo && drives?.driveDelHoyo == null}
-            sinValorPorDefecto={m.paso.sinValorPorDefecto}
             faltaGolpe={m.paso.faltaGolpe(equipo.id)}
             theme={theme}
             onHandicap={llevaHandicapDeClub(equipo, m.modoJuego) && !m.congelada && m.handicap.puedeEscribir(equipo)

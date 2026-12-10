@@ -13,7 +13,7 @@ import {
   ADVERTENCIA_CON_ANOTADOR, ADVERTENCIA_POR_EQUIPOS_SIN_ANOTADOR, ADVERTENCIA_SIN_ANOTADOR_FIJO, ADVERTENCIA_SIN_NADIE,
   MENSAJE_OTRO_CAMBIO, RELECTURA_SIN_SENAL_MS, advertenciaDelCambio, avisoDelCambioConLaHojaCerrada, linkDeWhatsappAlAnotador,
   textoListoAhoraAnota, textoMandarLinkA, tituloCambioFallido, tituloSinSenal, mensajeEsperaOtroGrupo, opcionesDeAnotador, useCambiarAnotador,
-  whatsappDelAnotadorVigente, estadoDelSinSenal,
+  whatsappDelAnotadorVigente, estadoDelSinSenal, nombreDelNuevoAnotador,
 } from './useCambiarAnotador'
 import { conAnotador } from './useTarjetasDeGrupo'
 
@@ -46,7 +46,7 @@ describe('opcionesDeAnotador', () => {
   it('el organizador que juega en el grupo no se repite; sin cuentas queda solo él; sin sesión, nadie', () => {
     const conOrg = { ...tarjeta, cuentasDeLaSalida: [{ userId: ORG, nombre: 'Org', grupo: null }], anotador: { userId: ORG, nombre: 'Org' } }
     expect(opcionesDeAnotador(conOrg, ORG)).toEqual([{ userId: ORG, nombre: 'Yo', grupo: null, esYo: true, anotaAhora: true }])
-    expect(opcionesDeAnotador({ ...tarjeta, cuentasDeLaSalida: [] }, ORG)).toHaveLength(1)
+    expect(opcionesDeAnotador({ ...tarjeta, cuentasDeLaSalida: [], anotador: null }, ORG)).toHaveLength(1)
     expect(opcionesDeAnotador(tarjeta, null)).toEqual([])
   })
 
@@ -81,7 +81,7 @@ describe('useCambiarAnotador', () => {
     act(() => h.result.current.elegir(ORG))
     await act(() => h.result.current.confirmar())
     expect(cambiar).toHaveBeenCalledWith(expect.anything(), 'g1', ORG, 'u-juan')
-    expect(h.onCambiado).toHaveBeenCalledWith('g1', ORG)
+    expect(h.onCambiado).toHaveBeenCalledWith('g1', ORG, null)
     expect(h.result.current.tarjeta).toBeNull()
     expect(h.result.current.envio).toEqual({ estado: 'listo' })
   })
@@ -171,7 +171,7 @@ describe('useCambiarAnotador', () => {
     cambiar.mockResolvedValueOnce({ estado: 'ok', anotador: 'u-pedro' })
     await act(() => h.result.current.confirmar())
     expect(cambiar).toHaveBeenLastCalledWith(expect.anything(), 'g2', 'u-pedro', 'u-juan')
-    expect(h.onCambiado).toHaveBeenCalledWith('g2', 'u-pedro')
+    expect(h.onCambiado).toHaveBeenCalledWith('g2', 'u-pedro', null)
   })
 
   it('ok de A con la hoja de B abierta: aplica el cambio pero no cierra la hoja de B', async () => {
@@ -185,7 +185,7 @@ describe('useCambiarAnotador', () => {
     act(() => { pA = h.result.current.confirmar() })
     act(() => h.result.current.abrir('g2'))
     await act(async () => { soltar({ estado: 'ok', anotador: ORG }); await pA })
-    expect(h.onCambiado).toHaveBeenCalledWith('g1', ORG)
+    expect(h.onCambiado).toHaveBeenCalledWith('g1', ORG, null)
     expect(h.result.current.tarjeta?.grupoId).toBe('g2')
   })
 
@@ -252,7 +252,7 @@ describe('useCambiarAnotador', () => {
     act(() => h.result.current.abrir('g1'))
     act(() => h.result.current.elegir('u-pedro'))
     await act(() => h.result.current.confirmar())
-    expect(h.onCambiado).toHaveBeenCalledWith('g1', 'u-pedro')
+    expect(h.onCambiado).toHaveBeenCalledWith('g1', 'u-pedro', null)
     expect(h.result.current.tarjeta?.grupoId).toBe('g1')
     expect(h.result.current.envio).toEqual({ estado: 'hecho', nombre: 'Pedro', whatsapp: linkDeWhatsappAlAnotador('Pedro', 'Grupo 1', 'ABC') })
     expect(h.result.current.elegido).toBeNull()
@@ -528,5 +528,52 @@ describe('copy del aviso al nuevo anotador', () => {
 
   it('sin código de tarjeta no hay link', () => {
     expect(linkDeWhatsappAlAnotador('Pedro', 'Match 1', null)).toBeNull()
+  })
+})
+
+describe('otro usuario de Golfers+ en cancha (buscador)', () => {
+  const T1 = '2026-12-12T11:00:00.000Z'
+  const g1: TarjetaDeGrupo = { ...tarjeta, teeTime: T1, sinCuenta: [] }
+  const g2: TarjetaDeGrupo = {
+    ...tarjeta, grupoId: 'g2', nombre: 'Grupo 2', teeTime: '2026-12-12T11:10:00.000Z', codigo: 'DEF',
+    cuentas: [{ userId: 'u-ana', nombre: 'Ana' }], cuentasDeLaSalida: [{ userId: 'u-ana', nombre: 'Ana', grupo: null }],
+    sinCuenta: ['José Pérez'], anotador: { userId: 'u-ana', nombre: 'Ana' },
+  }
+
+  it('elegir a otra cuenta la agrega como opción elegida; al confirmar, el panel recibe su nombre y la hoja lo nombra', async () => {
+    cambiar.mockResolvedValue({ estado: 'ok', anotador: 'u-padre' })
+    const h = montar([g1, g2])
+    act(() => h.result.current.abrir('g1'))
+    act(() => h.result.current.elegirOtro({ id: 'u-padre', name: 'Rodrigo Ossandón' }))
+    expect(h.result.current.elegido).toBe('u-padre')
+    expect(opcionesDeAnotador(g1, ORG, h.result.current.otro).at(-1)).toEqual(
+      { userId: 'u-padre', nombre: 'Rodrigo Ossandón', grupo: null, esYo: false, anotaAhora: false, noJuega: true },
+    )
+    await act(() => h.result.current.confirmar())
+    expect(cambiar).toHaveBeenCalledWith(expect.anything(), 'g1', 'u-padre', 'u-juan')
+    expect(h.onCambiado).toHaveBeenCalledWith('g1', 'u-padre', 'Rodrigo Ossandón')
+    expect(h.result.current.envio).toEqual({ estado: 'hecho', nombre: 'Rodrigo Ossandón', whatsapp: linkDeWhatsappAlAnotador('Rodrigo Ossandón', 'Grupo 1', 'ABC') })
+    expect(h.result.current.otro).toBeNull()
+  })
+
+  it('misma regla que antes de iniciar: un jugador de otra salida y el homónimo de un inscrito sin cuenta de otra salida no se pueden elegir', () => {
+    const h = montar([g1, g2])
+    act(() => h.result.current.abrir('g1'))
+    expect(h.result.current.motivoParaNoElegir({ id: 'u-ana', name: 'Ana' })).toBe('Juega en otra salida')
+    expect(h.result.current.motivoParaNoElegir({ id: 'u-jose', name: 'jose perez' })).toBe('¿Es José Pérez? Juega en Grupo 2')
+    expect(h.result.current.motivoParaNoElegir({ id: 'u-padre', name: 'Rodrigo Ossandón' })).toBeNull()
+    expect(h.result.current.motivoParaNoElegir({ id: 'u-pedro', name: 'Pedro' })).toBeNull()
+  })
+
+  it('el anotador vigente que no juega en la salida aparece con su nombre, como «Anota ahora»', () => {
+    const t = { ...g1, anotador: { userId: 'u-padre', nombre: 'Rodrigo Ossandón' } }
+    expect(opcionesDeAnotador(t, ORG).at(-1)).toEqual({ userId: 'u-padre', nombre: 'Rodrigo Ossandón', grupo: null, esYo: false, anotaAhora: true, noJuega: true })
+  })
+
+  it('el nombre del nuevo anotador sale de la salida, del buscador o del que el panel ya tiene', () => {
+    expect(nombreDelNuevoAnotador(g1, 'u-pedro')).toBe('Pedro')
+    expect(nombreDelNuevoAnotador(g1, 'u-padre', 'Rodrigo')).toBe('Rodrigo')
+    expect(nombreDelNuevoAnotador({ ...g1, anotador: { userId: 'u-padre', nombre: 'Rodrigo' } }, 'u-padre')).toBe('Rodrigo')
+    expect(nombreDelNuevoAnotador(g1, 'u-x')).toBe('el nuevo anotador')
   })
 })

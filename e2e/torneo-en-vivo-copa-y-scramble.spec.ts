@@ -9,7 +9,7 @@ import {
  * Lo que ve el espectador SIN cuenta en `/torneo/[slug]/en-vivo` (y lo que le entrega `/api/torneo/[slug]/live`, que
  * su navegador consulta por polling) en los dos formatos del LB Open del jue 10-dic-2026:
  *  - Ryder: copa por equipos (match play neto a 9 hoyos, Junior vs Senior). El marcador de la copa suma solo los
- *    matches con la tarjeta cerrada; el que sigue en juego va en «Si terminara ahora».
+ *    matches con la tarjeta cerrada; el que sigue en juego va en «Cierre proyectado».
  *  - Padre-Hijo: scramble neto de parejas a 9 hoyos saliendo por el 10 (10-18). Sin sesión se ve el
  *    neto de cada pareja (bruto − hándicap de juego de la vuelta), igual que con sesión: el torneo publica su neto
  *    completo (decisión LB-5) y el hándicap es de la pareja, no el índice de nadie.
@@ -193,7 +193,7 @@ test.describe('En vivo — copa por equipos, match play neto a 9 hoyos (Ryder)',
       await expect(marcador).toBeVisible({ timeout: 30_000 })
       await expect(marcador.getByLabel('Junior: 1½ puntos')).toBeVisible()
       await expect(marcador.getByLabel('Senior: ½ puntos')).toBeVisible()
-      await expect(marcador.getByTestId('proyeccion-de-la-copa')).toHaveAttribute('aria-label', /^Si terminara ahora: (Junior 1½, Senior 1½|Senior 1½, Junior 1½)$/)
+      await expect(marcador.getByTestId('proyeccion-de-la-copa')).toHaveAttribute('aria-label', /^Cierre proyectado: (Junior 1½, Senior 1½|Senior 1½, Junior 1½)$/)
 
       const matches = page.getByRole('list', { name: 'Matches' }).getByRole('listitem')
       await expect(matches).toHaveCount(3)

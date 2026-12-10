@@ -39,6 +39,15 @@ export function valorDelMatchEnFila(m: Pick<MatchEnVivo, 'valor' | 'capitanes'>)
   return [m.capitanes ? 'Capitanes' : null, vale].filter((x): x is string => !!x).join(' · ') || null
 }
 
+/** «×2», «×3»: lo que vale el match en su fila, discreto junto al estado (inbox 09-dic); null si vale 1. */
+export function multiplicadorDelMatch(m: Pick<MatchEnVivo, 'valor'>): string | null {
+  const valor = valorDeMatch(m.valor)
+  return valor !== VALOR_DE_MATCH_POR_DEFECTO ? `×${valor}` : null
+}
+
+/** Rótulo de la proyección bajo el marcador: cómo quedaría la copa si cada match terminara como va. */
+export const ROTULO_CIERRE_PROYECTADO = 'Cierre proyectado'
+
 /** Lo que el organizador tiene que corregir para que la copa tenga marcador. */
 export function textoSinMarcador(m: MotivoSinMarcador, lados: Record<LadoDeCopa, LadoDeLaCopa> | null): string {
   if (m.motivo === 'sin_dos_categorias') return `La copa necesita exactamente 2 categorías y el torneo tiene ${m.categorias}.`

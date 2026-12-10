@@ -21,7 +21,7 @@ const opciones = () => within(screen.getByRole('group', { name: 'Quién anota' }
 function cambio(p: Partial<UseCambiarAnotadorReturn> = {}): UseCambiarAnotadorReturn {
   return {
     tarjeta, elegido: null, envio: { estado: 'listo' },
-    abrir: vi.fn(), cerrar: vi.fn(), elegir: vi.fn(), confirmar: vi.fn(async () => {}),
+    abrir: vi.fn(), cerrar: vi.fn(), elegir: vi.fn(), otro: null, elegirOtro: vi.fn(), motivoParaNoElegir: () => null, confirmar: vi.fn(async () => {}),
     ...p,
   }
 }

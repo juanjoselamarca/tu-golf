@@ -25,7 +25,7 @@ const grupo = (id: string, ids: string[], anotador: string | null = null) => ({
 const players = ['a', 'b', 'c', 'd'].map((id) => ({ id, user_id: `u-${id}`, status: 'approved' })) as never
 const fetchGroups = vi.fn(async () => {})
 const montar = (activo = true, porSalida = true) =>
-  renderHook(() => useAnotadorDeGrupos({ tournamentId: 't1', groups: [grupo('1', ['a', 'b']), grupo('2', ['c', 'd'])], players, organizerId: 'org', activo, porSalida, fetchGroups }))
+  renderHook(() => useAnotadorDeGrupos({ tournamentId: 't1', slug: 'copa', groups: [grupo('1', ['a', 'b']), grupo('2', ['c', 'd'])], players, organizerId: 'org', activo, porSalida, fetchGroups }))
 
 beforeEach(() => { setGroupsAnotador.mockClear(); fetchGroups.mockClear(); showError.mockClear(); showWarning.mockClear() })
 
@@ -49,6 +49,18 @@ describe('useAnotadorDeGrupos', () => {
     expect(showError).toHaveBeenCalledTimes(1)
     expect(fetchGroups).toHaveBeenCalledTimes(1)
     expect(h.result.current!.guardando).toBeNull()
+  })
+
+  it('otro usuario: queda su nombre y se guarda en toda la salida; un jugador de otra salida no se puede elegir', async () => {
+    const h = montar()
+    await act(async () => { await h.result.current!.elegirOtro('1', { id: 'u-padre', name: 'Rodrigo Ossandón' }) })
+    expect(setGroupsAnotador).toHaveBeenCalledWith(expect.anything(), ['1', '2'], 'u-padre')
+    expect(h.result.current!.nombres.get('u-padre')).toBe('Rodrigo Ossandón')
+    expect(h.result.current!.noJuega('u-padre')).toBe(true)
+    expect(h.result.current!.noJuega('u-a')).toBe(false)
+    expect(h.result.current!.motivoParaNoElegir('1', { id: 'u-padre', name: 'Rodrigo Ossandón' })).toBeNull()
+    expect(h.result.current!.motivoParaNoElegir('1', { id: 'u-a', name: 'J a' })).toBeNull()
+    expect(h.result.current!.motivoParaNoElegir('1', { id: 'org', name: 'Org' })).toBeNull()
   })
 
   it('un selector por salida: los dos matches de las 8:00 apuntan al primero', () => {
@@ -96,7 +108,7 @@ describe('useAnotadorDeGrupos', () => {
 
   it('sinCuentas: ningún aprobado de la salida tiene cuenta (salidaSinCuentas)', () => {
     const conLosDe = (ps: unknown) => renderHook(() => useAnotadorDeGrupos({
-      tournamentId: 't1', groups: [grupo('1', ['x']), grupo('2', ['y'])], players: ps as never,
+      tournamentId: 't1', slug: 'copa', groups: [grupo('1', ['x']), grupo('2', ['y'])], players: ps as never,
       organizerId: 'org', activo: true, porSalida: true, fetchGroups,
     }))
     expect(conLosDe([{ id: 'x', user_id: null, status: 'approved' }, { id: 'y', user_id: null, status: 'approved' }]).result.current!.sinCuentas('1')).toBe(true)
@@ -112,5 +124,21 @@ describe('useAnotadorDeGrupos', () => {
     const h = montar(true, false)
     await act(async () => { await h.result.current!.elegirSalida('1', 'org') })
     expect(setGroupsAnotador).toHaveBeenCalledWith(expect.anything(), ['1', '2'], 'org')
+  })
+})
+
+describe('useAnotadorDeGrupos · buscador (salidas distintas e inscrito sin cuenta)', () => {
+  const H810 = '2026-12-10T11:10:00.000Z'
+  const conMano = [
+    ...['a', 'b', 'c'].map((id) => ({ id, user_id: `u-${id}`, status: 'approved' })),
+    { id: 'm', user_id: null, player_name: 'José Pérez', status: 'approved' },
+  ] as never
+  const grupos = [grupo('1', ['a', 'b']), { ...grupo('2', ['c', 'm']), tee_time: H810 }]
+
+  it('un jugador de otra salida y la cuenta homónima de un inscrito sin cuenta de otra salida no se pueden elegir', () => {
+    const h = renderHook(() => useAnotadorDeGrupos({ tournamentId: 't1', slug: 'copa', groups: grupos, players: conMano, organizerId: 'org', activo: true, porSalida: true, fetchGroups }))
+    expect(h.result.current!.motivoParaNoElegir('1', { id: 'u-c', name: 'J c' })).toBe('Juega en otra salida')
+    expect(h.result.current!.motivoParaNoElegir('1', { id: 'u-jose', name: 'jose perez' })).toBe('¿Es José Pérez? Juega en Match 2')
+    expect(h.result.current!.motivoParaNoElegir('2', { id: 'u-jose', name: 'José Pérez' })).toBeNull()
   })
 })

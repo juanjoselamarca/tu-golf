@@ -1,16 +1,14 @@
 'use client'
 
-// Pestaña Inscritos (diseño v26 · 2): «12 inscritos · 6 Junior · 6 Senior», los rótulos Índice / HCP sobre las
+// Pestaña Inscritos (diseño v26 · 2): «12 inscritos» (sin el conteo por equipo: cada fila ya lleva su equipo), los rótulos Índice / HCP sobre las
 // casillas y una `FilaDeInscrito` por jugador. Con muchos inscritos aparece el buscador; con retirados o
 // descalificados, el filtro por estado.
 
-import { aclaracionDelHcpDelJugador } from '@/golf/torneo/hcp-visible-del-torneo'
 import { useMemo, useState } from 'react'
 import { Users } from '@/components/icons'
 import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
 import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
 import { inscritoAprobado, contarInscritos } from '@/golf/tournament-status'
-import { conteoPorLado } from '@/lib/data/tournaments/copa'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
 import { inputStyle } from '../styles'
 import type { Player } from '../types'
@@ -30,16 +28,12 @@ const FILTROS: { value: FiltroDeEstado; label: string }[] = [
 const rotuloColumna = { width: 56, textAlign: 'center', fontSize: 14, color: 'var(--text-2)', fontWeight: 500 } as const
 
 export function ListaDeInscritos({ players, contexto }: { players: Player[]; contexto: ContextoDeFila }) {
-  // «9 hoyos» solo en WHS: sin WHS el HCP del inscrito no está en ninguna escala de 9 (`aclaracionDelHcpDelJugador`).
-  const escala9 = aclaracionDelHcpDelJugador(contexto.torneoHcp.escala.hoyos, contexto.hcpCalcMode)
   const [busqueda, setBusqueda] = useState('')
   const [filtro, setFiltro] = useState<FiltroDeEstado>('all')
   const editor = contexto.editor
   // Filtrar puede desmontar la casilla abierta: se guarda como al salir de ella (en el iPhone el blur puede no llegar).
   const cerrarEdicion = () => { if (editor.editingId !== null) editor.salir(editor.editingId, editor.campo) }
   const hayRetirados = players.some((p) => !inscritoAprobado(p.status))
-  const aprobados = players.filter((p) => inscritoAprobado(p.status))
-  const conteo = contexto.lados ? conteoPorLado(aprobados, contexto.lados) : null
   const inscritos = contarInscritos(players)
   const whs = esModoHcpWhs(contexto.hcpCalcMode)
 
@@ -57,7 +51,6 @@ export function ListaDeInscritos({ players, contexto }: { players: Player[]; con
           {/* Los aprobados (fuente única `contarInscritos`): el mismo número que la hoja «Revisar e iniciar». */}
           {inscritos} {inscritos === 1 ? 'inscrito' : 'inscritos'}
         </h2>
-        {conteo && <span style={{ fontSize: 15, color: 'var(--text-2)' }}>{conteo.map((l) => `${l.n} ${l.nombre}`).join(' · ')}</span>}
       </div>
 
       {(players.length >= INSCRITOS_PARA_BUSCAR || hayRetirados) && (
@@ -103,8 +96,6 @@ export function ListaDeInscritos({ players, contexto }: { players: Player[]; con
             {(whs ? ['Índice', 'HCP'] : [presentacionHandicapInscrito(contexto.hcpCalcMode).rotulo]).map((r) => (
               <span key={r} style={rotuloColumna}>
                 {r}
-                {/* El HCP de una copa de 9 va en la escala de esos 9: se dice al lado del rótulo, no solo al lector. */}
-                {whs && r === 'HCP' && escala9 && <span style={{ display: 'block', fontSize: 13 }}>{escala9}</span>}
               </span>
             ))}
           </div>

@@ -1,12 +1,13 @@
 // «Cambiar anotador» de la tarjeta de un grupo, desde el panel del organizador. El organizador elige entre los
-// jugadores con cuenta de la salida (`cuentasDeLaSalida`) y él mismo («Tomar la tarjeta»: desde ahí anota o corrige). La RPC
+// jugadores con cuenta de la salida (`cuentasDeLaSalida`), él mismo («Tomar la tarjeta»: desde ahí anota o corrige) u
+// otra cuenta de Golfers+ que no juegue, con el buscador (si al anotador se le acabó la batería: `elegirOtro`). La RPC
 // (`cambiarAnotadorDeGrupo`) recibe el anotador que el panel tenía a la vista: si otro cambio llegó antes, contesta
 // 'cambio', el panel se recarga y la hoja lo dice.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { cambiarAnotadorDeGrupo } from '@/lib/data/tournaments/cambiar-anotador'
-import type { TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
+import { motivoParaNoAnotarLaTarjeta, type TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
 import { isTeamFormat } from '@/golf/formats'
 import { buildAnotadorDeTarjetaShare } from '@/golf/share/payload'
 import { whatsappShareUrl } from '@/golf/share/whatsapp'
@@ -84,9 +85,24 @@ export function whatsappDelAnotadorVigente(
   return nombre && url ? { nombre, url } : null
 }
 
-/** La confirmación «Listo» de un cambio que entró a un jugador (no al organizador), con el link de WhatsApp. */
-function envioHecho(t: TarjetaDeGrupo, anotadorUserId: string): EnvioCambioDeAnotador {
-  const nombre = t.cuentasDeLaSalida.find((c) => c.userId === anotadorUserId)?.nombre ?? 'el nuevo anotador'
+/**
+ * El nombre de quien pasa a anotar: el de la salida si juega en ella; si no, el que se eligió con el buscador
+ * (`nombreDeOtro`) o el que el panel ya tiene del anotador vigente. Último recurso: «el nuevo anotador».
+ */
+export function nombreDelNuevoAnotador(
+  t: Pick<TarjetaDeGrupo, 'cuentasDeLaSalida' | 'anotador'>,
+  anotadorUserId: string,
+  nombreDeOtro?: string | null,
+): string {
+  return t.cuentasDeLaSalida.find((c) => c.userId === anotadorUserId)?.nombre
+    ?? nombreDeOtro
+    ?? (t.anotador?.userId === anotadorUserId ? t.anotador.nombre : null)
+    ?? 'el nuevo anotador'
+}
+
+/** La confirmación «Listo» de un cambio que entró a otra persona (no al organizador), con el link de WhatsApp. */
+function envioHecho(t: TarjetaDeGrupo, anotadorUserId: string, nombreDeOtro?: string | null): EnvioCambioDeAnotador {
+  const nombre = nombreDelNuevoAnotador(t, anotadorUserId, nombreDeOtro)
   return { estado: 'hecho', nombre, whatsapp: linkDeWhatsappAlAnotador(nombre, t.nombre, t.codigo) }
 }
 
@@ -108,8 +124,8 @@ export function estadoDelSinSenal(
  * La hoja tras un cambio sin respuesta que sí entró: si lo tomó el organizador abre normal (ya dice «Anotas tú»); si fue
  * a un jugador, en la confirmación con el link de WhatsApp. No cierra la hoja: no viene de un toque.
  */
-function envioTrasEntrar(t: TarjetaDeGrupo, pedido: string, userId: string | null): EnvioCambioDeAnotador {
-  return pedido === userId ? { estado: 'listo' } : envioHecho(t, pedido)
+function envioTrasEntrar(t: TarjetaDeGrupo, pedido: string, userId: string | null, nombreDeOtro?: string | null): EnvioCambioDeAnotador {
+  return pedido === userId ? { estado: 'listo' } : envioHecho(t, pedido, nombreDeOtro)
 }
 
 /** Lo que pasa al confirmar el cambio, dicho en la hoja antes de tocar el botón. */
@@ -143,24 +159,35 @@ export interface OpcionDeAnotador {
   esYo: boolean
   /** Ya anota la tarjeta: no se puede elegir. */
   anotaAhora: boolean
+  /** No juega en la salida (elegida con el buscador, o quien la anota hoy sin jugar en ella). */
+  noJuega?: boolean
 }
 
 /**
  * A quiénes se les puede pasar la tarjeta: primero el organizador («Tomar la tarjeta»), después los jugadores con cuenta
- * de la salida, los del grupo primero (`cuentasDeLaSalida`; sin repetir al organizador si juega). Sin sesión, nadie.
+ * de la salida, los del grupo primero (`cuentasDeLaSalida`; sin repetir al organizador si juega). Al final, quien la
+ * anota hoy sin jugar y la cuenta elegida con el buscador (`otro`, «Otro usuario de Golfers+…»). Sin sesión, nadie.
  */
 export function opcionesDeAnotador(
   tarjeta: Pick<TarjetaDeGrupo, 'cuentasDeLaSalida' | 'anotador'>,
   userId: string | null,
+  otro?: { id: string; name: string } | null,
 ): OpcionDeAnotador[] {
   if (!userId) return []
   const vigente = tarjeta.anotador?.userId ?? null
-  return [
+  const opciones: OpcionDeAnotador[] = [
     { userId, nombre: 'Yo', grupo: null, esYo: true, anotaAhora: vigente === userId },
     ...tarjeta.cuentasDeLaSalida
       .filter((c) => c.userId !== userId)
       .map((c) => ({ userId: c.userId, nombre: c.nombre, grupo: c.grupo, esYo: false, anotaAhora: vigente === c.userId })),
   ]
+  const fuera = (id: string, nombre: string) => {
+    if (opciones.some((o) => o.userId === id)) return
+    opciones.push({ userId: id, nombre, grupo: null, esYo: false, anotaAhora: vigente === id, noJuega: true })
+  }
+  if (vigente) fuera(vigente, tarjeta.anotador?.nombre ?? 'Otra persona')
+  if (otro) fuera(otro.id, otro.name)
+  return opciones
 }
 
 export type EnvioCambioDeAnotador =
@@ -180,8 +207,8 @@ export interface UseCambiarAnotadorArgs {
   tarjetas: TarjetaDeGrupo[]
   /** El organizador (el que «Toma la tarjeta»): si la toma él, la hoja se cierra sin ofrecer WhatsApp. */
   userId: string | null
-  /** La tarjeta cambió de anotador: el panel la actualiza sin recargar. */
-  onCambiado: (grupoId: string, anotadorUserId: string) => void
+  /** La tarjeta cambió de anotador: el panel la actualiza sin recargar (`nombre`: el de una cuenta que no juega). */
+  onCambiado: (grupoId: string, anotadorUserId: string, nombre?: string | null) => void
   /** Lo que el panel ve puede estar viejo (otro cambio, tarjeta cerrada, sin señal): recargar sin tapar la lista. */
   onDesactualizado: () => void
 }
@@ -194,6 +221,11 @@ export interface UseCambiarAnotadorReturn {
   abrir: (grupoId: string) => void
   cerrar: () => void
   elegir: (userId: string) => void
+  /** La cuenta encontrada con el buscador («Otro usuario de Golfers+…»): queda como opción y elegida. */
+  otro: { id: string; name: string } | null
+  elegirOtro: (perfil: { id: string; name: string }) => void
+  /** Por qué una cuenta encontrada no puede anotar esta tarjeta (null = puede): `motivoParaNoAnotarLaTarjeta`. */
+  motivoParaNoElegir: (perfil: { id: string; name: string | null }) => string | null
   confirmar: () => Promise<void>
 }
 
@@ -201,6 +233,10 @@ export function useCambiarAnotador({ tarjetas, userId, onCambiado, onDesactualiz
   const [grupoId, setGrupoId] = useState<string | null>(null)
   const [elegido, setElegido] = useState<string | null>(null)
   const [envio, setEnvio] = useState<EnvioCambioDeAnotador>({ estado: 'listo' })
+  // La cuenta elegida con el buscador en la hoja abierta (no juega en la salida: el panel no tiene su nombre).
+  const [otro, setOtro] = useState<{ id: string; name: string } | null>(null)
+  // El nombre de cada cuenta elegida con el buscador: sobrevive a cerrar la hoja (un «Sin señal» que después entró).
+  const nombresDeOtros = useRef(new Map<string, string>())
   // El grupo de la hoja abierta, al día aunque el envío se haya lanzado con otro render: la respuesta de un envío solo
   // toca la hoja si sigue abierta la del mismo grupo (cerrar A y abrir B mientras A viaja no le pinta a B lo de A).
   const abierto = useRef<string | null>(null)
@@ -237,13 +273,14 @@ export function useCambiarAnotador({ tarjetas, userId, onCambiado, onDesactualiz
   const terminar = useCallback((t: TarjetaDeGrupo, anotadorUserId: string) => {
     if (sinSenal.current?.grupoId === t.grupoId) sinSenal.current = null
     setElegido(null)
+    setOtro(null)
     if (anotadorUserId === userId) {
       abierto.current = null
       setGrupoId(null)
       setEnvio({ estado: 'listo' })
       return
     }
-    setEnvio(envioHecho(t, anotadorUserId))
+    setEnvio(envioHecho(t, anotadorUserId, nombresDeOtros.current.get(anotadorUserId)))
   }, [userId])
 
   // Con la hoja abierta en «Sin señal», la recarga decide el aviso (se compara con lo pedido, guardado en el envío, no
@@ -259,7 +296,9 @@ export function useCambiarAnotador({ tarjetas, userId, onCambiado, onDesactualiz
     if (sinSenal.current?.grupoId === tarjeta.grupoId) sinSenal.current = null
     setElegido(null)
     // Entró: «Anotas tú» o la confirmación con WhatsApp. Anota otra persona: reintentar le quitaría la tarjeta sin saberlo.
-    setEnvio(sinSenalAhora === 'entro' ? envioTrasEntrar(tarjeta, pedidoDelAviso, userId) : { estado: 'aviso', mensaje: MENSAJE_OTRO_CAMBIO })
+    setEnvio(sinSenalAhora === 'entro'
+      ? envioTrasEntrar(tarjeta, pedidoDelAviso, userId, nombresDeOtros.current.get(pedidoDelAviso))
+      : { estado: 'aviso', mensaje: MENSAJE_OTRO_CAMBIO })
   }, [tarjeta, pedidoDelAviso, sinSenalAhora, userId])
 
   const abrir = useCallback((id: string) => {
@@ -278,7 +317,8 @@ export function useCambiarAnotador({ tarjetas, userId, onCambiado, onDesactualiz
         // El cambio sin respuesta sí entró: «Anotas tú» o la confirmación con el link de WhatsApp.
         sinSenal.current = null
         setElegido(null)
-        setEnvio(envioTrasEntrar(t, pendiente.pedido, userId))
+        setOtro(null)
+        setEnvio(envioTrasEntrar(t, pendiente.pedido, userId, nombresDeOtros.current.get(pendiente.pedido)))
         return
       }
       // Ya anota otra persona (otro cambio llegó después, con la hoja cerrada): el «Sin señal» guardado no corresponde,
@@ -292,6 +332,9 @@ export function useCambiarAnotador({ tarjetas, userId, onCambiado, onDesactualiz
       }
     }
     setElegido(pendiente ? pendiente.pedido : null)
+    // Lo pedido sin respuesta era una cuenta del buscador: vuelve como opción (reintentar es un toque).
+    const nombrePendiente = pendiente ? nombresDeOtros.current.get(pendiente.pedido) : undefined
+    setOtro(pendiente && nombrePendiente ? { id: pendiente.pedido, name: nombrePendiente } : null)
     setEnvio(viaja ? { estado: 'enviando' }
       : pendiente ? { estado: 'aviso', mensaje: pendiente.mensaje, pedido: pendiente.pedido, esperado: pendiente.esperado }
         : { estado: 'listo' })
@@ -303,6 +346,7 @@ export function useCambiarAnotador({ tarjetas, userId, onCambiado, onDesactualiz
     abierto.current = null
     setGrupoId(null)
     setElegido(null)
+    setOtro(null)
     setEnvio({ estado: 'listo' })
   }, [envio.estado, onDesactualizado])
 
@@ -310,6 +354,17 @@ export function useCambiarAnotador({ tarjetas, userId, onCambiado, onDesactualiz
     setElegido(userId)
     setEnvio((e) => (e.estado === 'enviando' ? e : { estado: 'listo' }))
   }, [])
+
+  const elegirOtro = useCallback((perfil: { id: string; name: string }) => {
+    nombresDeOtros.current.set(perfil.id, perfil.name)
+    setOtro(perfil)
+    elegir(perfil.id)
+  }, [elegir])
+
+  const motivoParaNoElegir = useCallback(
+    (perfil: { id: string; name: string | null }) => (tarjeta ? motivoParaNoAnotarLaTarjeta(tarjeta, tarjetas, perfil, userId) : null),
+    [tarjeta, tarjetas, userId],
+  )
 
   const confirmar = useCallback(async () => {
     if (!tarjeta || !elegido) return
@@ -339,7 +394,7 @@ export function useCambiarAnotador({ tarjetas, userId, onCambiado, onDesactualiz
     try {
       const r = await cambiarAnotadorDeGrupo(createClient(), grupo, pedido, vigente)
       if (r.estado === 'ok') {
-        onCambiado(grupo, r.anotador)
+        onCambiado(grupo, r.anotador, nombresDeOtros.current.get(r.anotador) ?? null)
         if (esLaHoja()) terminar(tarjeta, r.anotador)
         return
       }
@@ -369,5 +424,5 @@ export function useCambiarAnotador({ tarjetas, userId, onCambiado, onDesactualiz
     }
   }, [tarjeta, elegido, vigente, pedidoQueEntro, sinSenalAhora, onCambiado, onDesactualizado, terminar, releerMasTarde])
 
-  return { tarjeta, elegido, envio, abrir, cerrar, elegir, confirmar }
+  return { tarjeta, elegido, envio, abrir, cerrar, elegir, otro, elegirOtro, motivoParaNoElegir, confirmar }
 }

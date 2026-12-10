@@ -12,7 +12,7 @@ import type { TotalesDeTarjeta } from '@/golf/ronda-libre/progreso-de-ronda'
 import type { FormatoJuego, HoleData, Jugador, ModoJuego } from '@/types/ronda'
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 import { chipLabelCorto } from './chip-label'
-import { AvisoFaltanGolpes, BORDE_FALTAN_GOLPES, HoyoQueNoSeJuega, NumeroVacioDelHoyo } from './NumeroVacioDelHoyo'
+import { AvisoFaltanGolpes, BORDE_FALTAN_GOLPES, HoyoQueNoSeJuega, ParSinAnotar } from './MarcasDelNumeroDelHoyo'
 import { anclaDeTarjetaDelHoyo } from '../hooks/usePasoDeHoyo'
 import type { HoyoDadoDeJugador } from '../hooks/useHoyoDado'
 import { AvisoSegundoToque, ControlesDeGolpes } from './ControlesDeGolpes'
@@ -55,9 +55,7 @@ interface PlayerScoreCardProps {
   fuera?: HoyosFuera
   /** Skins: la tecla X («Fuera del hoyo»). Sin ella (cualquier otro formato) la tecla no aparece. */
   onFueraDelHoyo?: () => void
-  /** Tarjeta de torneo (`usePasoDeHoyo`): el hoyo sin anotar se ve vacío y no con el par en gris. */
-  sinValorPorDefecto?: boolean
-  /** Se intentó avanzar sin los golpes de este jugador en el hoyo (`usePasoDeHoyo.faltaGolpe`). */
+  /** Un cierre frenado llevó a este hoyo y al jugador le faltan los golpes (`usePasoDeHoyo.faltaGolpe`). */
   faltaGolpe?: boolean
   /** El match ya se decidió (o el formato lo dice) y este hoyo no se juega (`usePasoDeHoyo.noSeJuega`). */
   noSeJuega?: boolean
@@ -73,7 +71,7 @@ interface PlayerScoreCardProps {
 export function PlayerScoreCard({
   jugador: j, playerScores, currentHole, par, holeData, totals, played, hcp, displayHcp, dotHcp, golpesEnHoyo,
   siAllocByHole, ordenHoyos, holeDataMap, totalHoles, modoJuego, formatoJuego, showNetStableford, muestraGolpes, pending, onChange, theme, accion,
-  fuera, onFueraDelHoyo, sinValorPorDefecto, faltaGolpe, noSeJuega, hoyoDado,
+  fuera, onFueraDelHoyo, faltaGolpe, noSeJuega, hoyoDado,
 }: PlayerScoreCardProps) {
   const playerScore = playerScores?.[currentHole]
   // Sin golpes que anotar en este hoyo: ganado por concesión («—») o el match ya se decidió («No se juega»). − / + no
@@ -83,7 +81,6 @@ export function PlayerScoreCard({
   // Skins: X en este hoyo. No es un número: se muestra la X y no hay chip, neto ni puntos.
   const conX = estaFueraDelHoyo(fuera, currentHole)
   const cuantasX = hoyosConX(fuera, ordenHoyos).length
-  const displayScore = conX ? 'X' : playerScore ?? par
   const diff = playerScore != null ? playerScore - par : 0
   const { gross, vsPar, out, inn } = totals
   const chipStyle = playerScore != null ? scoreChipStyle(playerScore, par) : null
@@ -224,13 +221,11 @@ export function PlayerScoreCard({
           </button>
         )}
       >
-        {/* Score display (tarjeta de torneo sin anotar: vacío, tocar = par) */}
+        {/* Score display (sin anotar: el par en gris, que «Siguiente» confirma) */}
         {hoyoDado?.estado === 'gano' && playerScore == null ? (
           <HoyoQueNoSeJuega theme={theme} sinTexto />
         ) : playerScore == null && !conX && noSeJuega ? (
           <HoyoQueNoSeJuega theme={theme} />
-        ) : sinValorPorDefecto && playerScore == null && !conX ? (
-          <NumeroVacioDelHoyo par={par} onTocar={() => onChange(0)} theme={theme} />
         ) : (
         <div style={{ textAlign: 'center', minWidth: '80px', ...(porReemplazar ? { background: 'rgba(196,153,42,0.2)', border: '2px solid var(--brand)', borderRadius: '12px', padding: '4px 6px' } : {}) }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
@@ -240,7 +235,7 @@ export function PlayerScoreCard({
               color: playerScore != null || conX ? theme.scoreText : theme.scoreDimmed,
               fontVariantNumeric: 'tabular-nums',
             }}>
-              {displayScore}
+              {conX ? 'X' : playerScore ?? <ParSinAnotar par={par} />}
             </div>
             {modoJuego !== 'gross' && muestraGolpes && strokesThisHole > 0 && (
               <span data-testid="golpes-recibidos-genericos" style={{

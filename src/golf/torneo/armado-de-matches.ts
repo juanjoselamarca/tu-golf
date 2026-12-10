@@ -16,7 +16,7 @@
  */
 
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
-import { agruparPorSalida, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo } from './salidas'
+import { agruparPorSalida, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo, puedeAnotarElGrupo } from './salidas'
 
 export interface JugadorParaArmar {
   id: string
@@ -163,16 +163,31 @@ export interface AnotadorDeLaSalida {
 /**
  * UN anotador por salida (los grupos con la misma hora, `mismaSalida`; un grupo sin hora es su propia salida): un
  * jugador de la salida con cuenta (`anotadorPropuesto`, el primer grupo primero). Si algún grupo de la salida ya
- * tiene un anotador válido (juega en la salida, o es el organizador), se extiende a los demás: no se pisa lo que
+ * tiene un anotador válido (`puedeAnotarElGrupo`: juega en la salida, es el organizador o una cuenta que no juega
+ * el torneo), se extiende a los demás: no se pisa lo que
  * eligió el comité. Uno que ya no sale con el grupo (cambió de match) se reemplaza.
  * Los grupos sin jugadores no cuentan.
  */
-export function anotadoresPorSalida(grupos: ReadonlyArray<GrupoDeLaSalida>, organizerId?: string | null): AnotadorDeLaSalida[] {
+export function anotadoresPorSalida(
+  grupos: ReadonlyArray<GrupoDeLaSalida>,
+  organizerId: string | null | undefined,
+  /** Inscrito aprobado → su cuenta (`cuentasDeLosAprobados`): reconoce al anotador que no juega (vale en cualquier salida). */
+  cuentaDe: ReadonlyMap<string, string | null>,
+): AnotadorDeLaSalida[] {
+  // `puedeAnotarElGrupo` mira a los jugadores por `player_id` y su cuenta en `cuentaDe`; acá cada jugador ya trae su
+  // cuenta: se le da un `player_id` propio («cuenta:<id>») y se suma a `cuentaDe` (ya estaba como inscrito aprobado).
+  const comoGrupo = new Map(grupos.map((g) => [g.id, {
+    tee_time: g.tee_time,
+    players: g.jugadores.flatMap((j) => (j.userId ? [{ player_id: `cuenta:${j.userId}` }] : [])),
+  }]))
+  const todosLosGrupos = [...comoGrupo.values()]
+  const cuentas = new Map(cuentaDe)
+  for (const g of todosLosGrupos) for (const p of g.players) cuentas.set(p.player_id, p.player_id.slice('cuenta:'.length))
   const salidas = agruparPorSalida(grupos, (g) => g.jugadores.length > 0)
   return salidas.map((s) => {
-    const todos = s.flatMap((g) => g.jugadores)
-    const cuentas = new Set(todos.map((j) => j.userId).filter(Boolean))
-    const valido = (u: string | null): u is string => u != null && (cuentas.has(u) || u === organizerId)
+    const salida = comoGrupo.get(s[0].id)
+    const valido = (u: string | null): u is string =>
+      u != null && salida != null && puedeAnotarElGrupo(salida, todosLosGrupos, cuentas, u, organizerId)
     const elegido = s.find((g) => valido(g.anotadorUserId))?.anotadorUserId ?? null
     return {
       grupos: s.map((g) => g.id),

@@ -48,7 +48,7 @@ export async function matchFinalizadoEnJuego(org: Page, b: Bitacora, ev: Evento,
     await ver.click()
     await org.waitForURL(/\/ronda-libre\//, { timeout: 30_000 })
     await foto(org, 'dd-31-ver-tarjeta-finalizada')
-    const editables = await org.getByRole('button', { name: /^Anotar par \d|^\+$/ }).count()
+    const editables = await org.getByRole('button', { name: '+', exact: true }).count()
     b.log(`organizador: «Ver tarjeta» de ${grupo} → ${org.url()} con ${editables} controles de golpe`)
   }
 }

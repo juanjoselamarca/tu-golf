@@ -21,7 +21,7 @@ import { excedeRondasDeTorneo } from '@/golf/tournament-rounds'
 import { leerHandicapDeEquipo } from '@/lib/draft/team-config-legacy'
 import { esModoHcpWhs, sinIndiceEnNingunaParte, type InscritoConIndice } from '@/golf/core/compute-player-course-hcp'
 import { ladoDeLaCategoria, ladosDeLaCopa } from './copa'
-import { cuentaSaleConElGrupo } from '@/golf/torneo/salidas'
+import { puedeAnotarElGrupo } from '@/golf/torneo/salidas'
 import { esCopaPorEquipos } from '@/golf/torneo/copa-por-equipos'
 
 /** Lo que el motivo necesita de un jugador aprobado. `StartPlayer` lo cumple. */
@@ -45,7 +45,7 @@ export interface GrupoParaIniciar {
   handicap_comite?: number | null
   /** `tournament_groups.anotador_user_id`: quién anota la tarjeta del grupo. */
   anotador_user_id?: string | null
-  /** `tournament_groups.tee_time`: su salida (`mismaSalida`). `undefined` = no leído: no se exige que el anotador salga con el grupo. */
+  /** `tournament_groups.tee_time`: su salida (`mismaSalida`). Sin hora (null o no leída), la salida es el propio grupo. */
   tee_time?: string | null
 }
 
@@ -318,10 +318,9 @@ export function ningunGrupoConAnotador(groups: GrupoParaIniciar[]): boolean {
 
 /**
  * Anotador: todo o nada. Si un grupo tiene anotador, todos lo tienen (un grupo sin él
- * quedaría con cada jugador anotando su fila mientras los demás anotan por todos). El anotador es el organizador o un
- * aprobado con cuenta: el `admin_user_id` de la tarjeta le da permiso de anotar por todos.
- * Un jugador anota solo su salida (su grupo o uno que sale a la misma hora, `mismaSalida`): el que quedó elegido y
- * después cambió de grupo o de hora estaría anotando a gente que juega en otro lado de la cancha.
+ * quedaría con cada jugador anotando su fila mientras los demás anotan por todos). El anotador es cualquier cuenta de
+ * Golfers+ (el `admin_user_id` de la tarjeta le da permiso de anotar por todos; la FK a `profiles` garantiza que existe):
+ * el organizador o alguien que no juega anotan cualquier salida; un jugador, solo la suya (`puedeAnotarElGrupo`).
  * Sin ningún anotador el torneo inicia como hasta ahora (cada jugador anota su fila). Lo vuelve obligatorio el panel
  * por etapas, que es donde se elige: exigirlo antes dejaría sin poder iniciar a todo torneo armado con el panel actual.
  */
@@ -336,16 +335,9 @@ export function motivoAnotadores(
   if (sinAnotador.length > 0) {
     return `Falta el anotador de ${nombresDe(sinAnotador)}. Si un grupo tiene anotador, todos lo tienen.`
   }
-  const habilitados = new Set(approvedPlayers.map((p) => p.user_id).filter((u): u is string => !!u))
-  if (organizerId) habilitados.add(organizerId)
-  const ajenos = grupos.filter((g) => !habilitados.has(g.anotador_user_id as string))
-  if (ajenos.length > 0) {
-    return `El anotador de ${nombresDe(ajenos)} no está inscrito en el torneo. Elige a otro antes de iniciar.`
-  }
   const cuentaDe = new Map(approvedPlayers.map((p) => [p.id, p.user_id ?? null]))
-  const saleCon = (g: GrupoParaIniciar, userId: string) => cuentaSaleConElGrupo(g, grupos, cuentaDe, userId)
   const deOtraSalida = grupos.filter(
-    (g) => g.tee_time !== undefined && g.anotador_user_id !== organizerId && !saleCon(g, g.anotador_user_id as string),
+    (g) => !puedeAnotarElGrupo(g, grupos, cuentaDe, g.anotador_user_id as string, organizerId),
   )
   if (deOtraSalida.length > 0) {
     return `El anotador de ${nombresDe(deOtraSalida)} no sale con ese grupo. Elige a alguien de su salida.`

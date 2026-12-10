@@ -76,7 +76,7 @@ export function TarjetaDelMatchEnJuego({ motor: m, titulo = 'Match', detalle, pi
     </>
   ) : pie
   return (
-    <TarjetaDeMatch titulo={titulo} estado={estado} detalle={detalle} theme={theme} pie={pieConAyuda} actualizando={m.repintando}>
+    <TarjetaDeMatch titulo={titulo} estado={estado} detalle={detalle} theme={theme} pie={pieConAyuda} actualizando={m.repintando} vs={delMatch.length === 2}>
       {/* Equipo 1 (Junior) siempre arriba, como el tablero; el estado del match ya se calculó en el orden del motor. */}
       {enOrdenDelTablero(delMatch).map(j => {
         const dado = m.hoyoDadoDe(j.id)
@@ -87,7 +87,6 @@ export function TarjetaDelMatchEnJuego({ motor: m, titulo = 'Match', detalle, pi
             golpes={m.scores[j.id]?.[hoyo]}
             par={m.par}
             golpesQueRecibe={m.strokesEnHoyo(j.id, hoyo)}
-            sinValorPorDefecto={m.paso.sinValorPorDefecto}
             noSeJuega={m.paso.noSeJuega(j.id)}
             faltaGolpe={m.paso.faltaGolpe(j.id)}
             pending={m.pendingScoreConfirm?.jugadorId === j.id && m.pendingScoreConfirm?.hole === hoyo}

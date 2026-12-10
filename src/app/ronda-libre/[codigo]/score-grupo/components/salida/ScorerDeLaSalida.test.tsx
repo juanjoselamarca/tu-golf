@@ -23,7 +23,7 @@ function motor(codigo: string, ids: [string, string], extra: Partial<Record<stri
     codigo, loading: false, loadError: null, rondaCerrada: false, ronda: { course_name: 'Los Leones' },
     tarjeta: { estado: 'anota', nombre: null }, matchResult: null, currentHole: 1, currentHoleIdx: 0, maxThru: 0, par: 4,
     holeData: { stroke_index: 7 }, saveStatus: 'idle', conexion: 'ok', pendienteDeEnvio: false, sesionPerdida: false, congelada: false,
-    paso: { frenaEnPantalla: () => false, sinValorPorDefecto: false, noSeJuega: () => false, faltaGolpe: () => false },
+    paso: { noSeJuega: () => false, faltaGolpe: () => false },
     freno: { frenaEnPantalla: () => false }, confirmarHoyoEnPantalla: vi.fn(async () => {}),
     nav: { advanceHole: vi.fn(), goToPrevHole: vi.fn(), progressRowRef: { current: null } },
     retiro: { pedido: null, retiradoEn: () => null, deTorneo: true, ofrece: () => false, enCurso: false, descalificado: () => false, deshacer: vi.fn(), pedir: vi.fn(), confirmar: vi.fn(), cancelar: vi.fn() },
@@ -89,7 +89,7 @@ describe('VistaDeLaSalida (copa) — dos matches, un motor cada uno', () => {
   })
 
   it('Siguiente: si un match frena, no avanza nadie; si no, cada uno confirma su hoyo y el hoyo avanza una vez', async () => {
-    const m3 = motor('M3', ['a3', 'b3']); const m4 = motor('M4', ['a4', 'b4'], { paso: { frenaEnPantalla: () => true, sinValorPorDefecto: false, noSeJuega: () => false, faltaGolpe: () => false } })
+    const m3 = motor('M3', ['a3', 'b3']); const m4 = motor('M4', ['a4', 'b4'], { freno: { frenaEnPantalla: () => true } })
     pantalla(m3, m4)
     fireEvent.click(screen.getByRole('button', { name: /Siguiente/ }))
     expect(m3.nav.advanceHole).not.toHaveBeenCalled()

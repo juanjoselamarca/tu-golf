@@ -9,7 +9,7 @@ const grupo = (id: string, anotador: string | null, ids = ['a', 'b']) => ({
   id, name: `Match ${id}`, tee_time: '2026-12-10T11:00:00.000Z', sort_order: 0, ronda_libre_id: null, anotador_user_id: anotador,
   players: ids.map((p) => ({ id: `gp-${id}-${p}`, player_id: `${id}-${p}`, playerName: `J ${p}` })),
 })
-const anotador = { candidatos: new Map(), nombres: new Map(), elegir: vi.fn(async () => {}), guardando: null, salidaDe: new Map(), emparejarSalidas: vi.fn(async () => {}), elegirSalida: vi.fn(async () => {}), sinCuentas: () => false }
+const anotador = { candidatos: new Map(), nombres: new Map(), elegir: vi.fn(async () => {}), guardando: null, salidaDe: new Map(), emparejarSalidas: vi.fn(async () => {}), elegirSalida: vi.fn(async () => {}), sinCuentas: () => false, noJuega: () => false, elegirOtro: vi.fn(async () => {}), motivoParaNoElegir: () => null }
 const props = (over: Partial<Props> = {}): Props => ({
   tournamentStatus: 'open', groups: [grupo('1', 'u-a'), grupo('2', null), grupo('3', null), grupo('4', null, [])],
   creatingGroup: false, onCreateGroup: vi.fn(),

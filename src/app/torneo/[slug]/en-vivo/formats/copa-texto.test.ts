@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import type { CopaEnVivo, HoyoDelMatchEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import {
   columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, textoSinMarcador, textosSinMarcador, lineasDeLaCopaParaCompartir, marcadorDeLaCopaConNombres, hoyosQueQuedan, marcadorConNombre, apellidosDelMatch, orientarMatch, puntosDeCopa,
-  titularDeLaCopa, titularDelMatch, copaDefinida, avisoDeLaCopaAlOrganizador, textoDePuntosDeLaCopa, valorDelMatchEnFila, quienVaArribaEnLaFila,
+  titularDeLaCopa, titularDelMatch, copaDefinida, avisoDeLaCopaAlOrganizador, textoDePuntosDeLaCopa, valorDelMatchEnFila, multiplicadorDelMatch, quienVaArribaEnLaFila,
 } from './copa-texto'
 
 const hoyo = (numero: number, extra: Partial<HoyoDelMatchEnVivo> = {}): HoyoDelMatchEnVivo => ({
@@ -212,6 +212,13 @@ describe('valor por match en los textos (decisión 01-dic)', () => {
     expect(textoDePuntosDeLaCopa(8)).toBe('Copa a 8 · gana con 4½')
     expect(textoDePuntosDeLaCopa(6, { conPalabraPuntos: true })).toBe('Copa a 6 puntos · gana con 3½')
   })
+  it('multiplicadorDelMatch: «×2», «×3»; nada si vale 1 o un valor fuera de 1·2·3', () => {
+    expect(multiplicadorDelMatch({ valor: 1 })).toBeNull()
+    expect(multiplicadorDelMatch({ valor: 2 })).toBe('×2')
+    expect(multiplicadorDelMatch({ valor: 3 })).toBe('×3')
+    expect(multiplicadorDelMatch({ valor: 7 })).toBeNull()
+  })
+
   it('valorDelMatchEnFila: solo lo que no es 1 sin marca', () => {
     expect(valorDelMatchEnFila({ valor: 1, capitanes: false })).toBeNull()
     expect(valorDelMatchEnFila({ valor: 2, capitanes: false })).toBe('vale 2')

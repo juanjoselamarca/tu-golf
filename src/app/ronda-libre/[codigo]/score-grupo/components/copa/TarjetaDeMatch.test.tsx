@@ -19,6 +19,19 @@ describe('TarjetaDeMatch', () => {
     expect(screen.getAllByRole('separator')).toHaveLength(1)
   })
 
+  it('con `vs` (los dos jugadores de un match): la línea lleva el «VS» y el lector oye «contra»; sin `vs`, línea sola', () => {
+    render(
+      <TarjetaDeMatch titulo="Match 3" estado={{ texto: 'AS', lado: null }} theme={SCORER_THEME} vs>
+        <div>Pérez</div>
+        <div>Ross</div>
+      </TarjetaDeMatch>,
+    )
+    expect(screen.getByRole('separator', { name: 'contra' }).textContent).toBe('VS')
+    cleanup()
+    render(<TarjetaDeMatch titulo="P1" estado={{ texto: 'AS', lado: null }} theme={SCORER_THEME}><div>a</div><div>b</div></TarjetaDeMatch>)
+    expect(screen.queryByTestId('separador-vs')).toBeNull()
+  })
+
   it('iguales: gris', () => {
     render(<TarjetaDeMatch titulo="Match 1" estado={{ texto: 'AS', lado: null }} theme={SCORER_THEME}><div>x</div></TarjetaDeMatch>)
     expect(screen.getByText('AS').style.color).toBe('var(--text-2)')

@@ -145,7 +145,8 @@ export async function setGroupTeeTime(
  * Fija (o quita, con null) quién anota la tarjeta de esos grupos (`tournament_groups.anotador_user_id`). Antes del
  * inicio: el inicio lo copia a la tarjeta. Con la tarjeta ya armada se cambia con `cambiarAnotadorDeGrupo`.
  * No usa esa RPC porque ella exige tarjeta armada, no acepta null ni varios grupos; acá no hay tarjeta que proteger y
- * el inicio vuelve a validar al anotador (`motivoAnotadores`: inscrito, con cuenta y de la salida).
+ * el inicio vuelve a validar al anotador (`motivoAnotadores` → `puedeAnotarElGrupo`): un jugador con cuenta de esa
+ * salida, el organizador u otra cuenta que no juegue el torneo.
  */
 export async function setGroupsAnotador(
   supabase: SupabaseClient,

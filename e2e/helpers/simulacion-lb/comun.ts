@@ -178,7 +178,7 @@ export async function entrarATarjeta(ctx: BrowserContext, b: Bitacora, ev: Event
 
 /** Tarjeta de un jugador (o la del equipo) dentro de la pantalla de anotar; `dentro`: solo en esa tarjeta de match. */
 export function tarjetaDe(p: Page, nombre: string | null, dentro?: Locator): Locator {
-  const conControles = p.getByRole('button', { name: /^Anotar par \d|^\+$/ })
+  const conControles = p.getByRole('button', { name: '+', exact: true })
   if (!nombre) return dentro ?? p.locator('main')
   return (dentro ?? p).locator('div').filter({ has: p.getByText(new RegExp(`\\b${nombre}\\b`)) }).filter({ has: conControles }).last()
 }
@@ -201,11 +201,20 @@ export async function pasarTarjeta(p: Page, grupo: string, anotador: string, con
   await hoja.waitFor({ state: 'hidden', timeout: 10_000 })
 }
 
-/** Lleva el número de la tarjeta a `gross`: «Anotar par N» y después +/−. `desde`: lo que ya tenía (corrección). */
+/**
+ * Lleva el número de la tarjeta a `gross`. Sin anotar parte en el par gris («Par N, sin anotar» para el lector) y +/−
+ * parten de él. El par se guarda explícito con «+» y «−» (dentro de la ventana libre de 3 s, A3), sin depender de que
+ * «Siguiente» lo confirme: el último hoyo de un match decidido no tiene «Siguiente». `desde`: lo que ya tenía.
+ */
 export async function anotarGolpes(card: Locator, gross: number, par: number, cont: { n: number }, desde?: number) {
   let actual = desde
   if (actual == null) {
-    await tocar(card.getByRole('button', { name: `Anotar par ${par}` }), cont)
+    await card.getByText(`Par ${par}, sin anotar`, { exact: true }).waitFor({ state: 'attached', timeout: 20_000 })
+    if (gross === par) {
+      await tocar(card.getByRole('button', { name: '+', exact: true }), cont)
+      await tocar(card.getByRole('button', { name: '−', exact: true }), cont)
+      return
+    }
     actual = par
   }
   const dif = gross - actual

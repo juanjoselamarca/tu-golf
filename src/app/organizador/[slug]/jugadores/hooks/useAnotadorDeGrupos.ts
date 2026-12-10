@@ -1,18 +1,22 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { useToast } from '@/hooks/useToast'
 import { captureError } from '@/lib/error-tracking'
 import { listGroups, setGroupsAnotador } from '@/lib/data/tournaments/groups'
+import { leerNombresDeAnotadores } from '@/lib/data/tournaments/nombres-de-anotadores'
 import {
-  ajustesDeAnotadorPorSalida, candidatosAAnotar, gruposQueTomanElAnotador, nombresPorCuenta, salidaDelAnotador, type CandidatoAAnotar,
+  ajustesDeAnotadorPorSalida, anotadorQueNoJuega, candidatosAAnotar, cuentasDeLosAprobados, gruposQueTomanElAnotador, jugadoresSinCuenta, nombresPorCuenta,
+  salidaDelAnotador, type CandidatoAAnotar,
 } from '@/lib/data/tournaments/anotador-antes-de-iniciar'
 import { unirNombres } from '@/golf/ronda-libre/juego-en-vivo'
-import { salidaSinCuentas } from '@/golf/torneo/salidas'
+import { motivoParaNoAnotarElGrupo, salidaSinCuentas } from '@/golf/torneo/salidas'
 import { grupoDelPanel } from './useGroups'
 import type { Player, TournamentGroup } from '../types'
 
 interface Args {
   tournamentId: string
+  /** Para leer el nombre de un anotador que no juega (`GET /api/torneos/[slug]/anotadores`). */
+  slug: string
   groups: TournamentGroup[]
   players: Player[]
   organizerId: string | null | undefined
@@ -43,14 +47,46 @@ export interface AnotadorDeGrupos {
   emparejarSalidas: () => Promise<void>
   /** Nadie de la salida del grupo tiene cuenta (`salidaSinCuentas`): solo queda el organizador o el papel. */
   sinCuentas: (grupoId: string) => boolean
+  /** La cuenta no juega el torneo ni es el organizador (`anotadorQueNoJuega`): anota cualquier salida. */
+  noJuega: (userId: string | null | undefined) => boolean
+  /** Elegir a una cuenta encontrada con el buscador («Otro usuario de Golfers+…»). */
+  elegirOtro: (grupoId: string, perfil: { id: string; name: string }) => Promise<void>
+  /** Por qué esa cuenta no puede anotar la salida del grupo (null = puede): `motivoParaNoAnotarElGrupo`. */
+  motivoParaNoElegir: (grupoId: string, perfil: { id: string; name: string | null }) => string | null
 }
 
+export { COPY_JUEGA_EN_OTRA_SALIDA } from '@/golf/torneo/salidas'
+
 /** Elegir quién anota cada grupo en el paso Grupos, antes de iniciar. null = ya no se elige acá. */
-export function useAnotadorDeGrupos({ tournamentId, groups, players, organizerId, activo, porSalida, fetchGroups }: Args): AnotadorDeGrupos | null {
+export function useAnotadorDeGrupos({ tournamentId, slug, groups, players, organizerId, activo, porSalida, fetchGroups }: Args): AnotadorDeGrupos | null {
   const { showError, showWarning } = useToast()
   const [guardando, setGuardando] = useState<string | null>(null)
+  // Nombres de los anotadores que no juegan: el panel no los tiene (no están en los grupos ni son el organizador).
+  const [nombresDeFuera, setNombresDeFuera] = useState<ReadonlyMap<string, string>>(new Map())
   const candidatos = useMemo(() => candidatosAAnotar(groups, players, organizerId), [groups, players, organizerId])
-  const nombres = useMemo(() => nombresPorCuenta(groups, players, organizerId), [groups, players, organizerId])
+  const nombresDeJugadores = useMemo(() => nombresPorCuenta(groups, players, organizerId), [groups, players, organizerId])
+  const nombres = useMemo(
+    () => new Map([...nombresDeFuera, ...nombresDeJugadores]),
+    [nombresDeFuera, nombresDeJugadores],
+  )
+  const noJuega = (userId: string | null | undefined) => anotadorQueNoJuega(players, organizerId, userId)
+
+  // Un anotador guardado sin nombre conocido (elegido en otra sesión con el buscador): se lee una vez por conjunto.
+  const sinNombre = [...new Set(groups.map((g) => g.anotador_user_id).filter((u): u is string => !!u && !nombres.has(u)))].sort().join(',')
+  useEffect(() => {
+    if (!activo || !sinNombre) return
+    let vigente = true
+    void (async () => {
+      try {
+        const leidos = await leerNombresDeAnotadores(slug)
+        if (vigente) setNombresDeFuera((prev) => new Map([...prev, ...leidos]))
+      } catch (e) {
+        // Sin el nombre, el selector dice «Otro usuario»: se puede seguir y cambiar.
+        captureError(e, { context: 'organizador.jugadores.nombres-de-anotadores', meta: { slug } })
+      }
+    })()
+    return () => { vigente = false }
+  }, [activo, slug, sinNombre])
   const salidaDe = useMemo(() => (porSalida ? salidaDelAnotador(groups) : new Map()), [groups, porSalida])
   const sinCuentas = (grupoId: string) => salidaSinCuentas(groups, grupoId, players, organizerId)
 
@@ -72,15 +108,24 @@ export function useAnotadorDeGrupos({ tournamentId, groups, players, organizerId
   const elegir = (grupoId: string, userId: string | null) =>
     elegirEn(porSalida ? gruposQueTomanElAnotador(groups, grupoId) : [grupoId], userId)
   const elegirSalida = (grupoId: string, userId: string | null) => elegirEn(gruposQueTomanElAnotador(groups, grupoId), userId)
+  const elegirOtro = (grupoId: string, perfil: { id: string; name: string }) => {
+    setNombresDeFuera((prev) => new Map(prev).set(perfil.id, perfil.name))
+    return elegir(grupoId, perfil.id)
+  }
+  const motivoParaNoElegir = (grupoId: string, perfil: { id: string; name: string | null }) => {
+    const grupo = groups.find((g) => g.id === grupoId)
+    if (!grupo) return null
+    return motivoParaNoAnotarElGrupo(grupo, groups, cuentasDeLosAprobados(players), perfil, organizerId, jugadoresSinCuenta(groups, players), (g) => g.name)
+  }
 
   const emparejarSalidas = async () => {
     if (!activo || !porSalida) return
     try {
       // Se lee de la base: la hora recién guardada todavía no está en `groups`.
       const frescos = (await listGroups(createClient(), tournamentId)).map((g) => grupoDelPanel(g, players))
-      const ajustes = ajustesDeAnotadorPorSalida(frescos, candidatosAAnotar(frescos, players, organizerId))
+      const ajustes = ajustesDeAnotadorPorSalida(frescos, cuentasDeLosAprobados(players), organizerId)
       if (ajustes.length === 0) return
-      const nombresFrescos = nombresPorCuenta(frescos, players, organizerId)
+      const nombresFrescos = new Map([...nombresDeFuera, ...nombresPorCuenta(frescos, players, organizerId)])
       for (const a of ajustes) await setGroupsAnotador(createClient(), a.grupos, a.userId)
       showWarning('Cambió quién anota', ajustes.map((a) => {
         const salida = unirNombres(a.nombres)
@@ -96,5 +141,7 @@ export function useAnotadorDeGrupos({ tournamentId, groups, players, organizerId
     }
   }
 
-  return activo ? { candidatos, nombres, elegir, elegirSalida, guardando, salidaDe, emparejarSalidas, sinCuentas } : null
+  return activo
+    ? { candidatos, nombres, elegir, elegirSalida, guardando, salidaDe, emparejarSalidas, sinCuentas, noJuega, elegirOtro, motivoParaNoElegir }
+    : null
 }

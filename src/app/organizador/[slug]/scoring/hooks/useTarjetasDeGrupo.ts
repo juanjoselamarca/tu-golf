@@ -2,11 +2,12 @@
 // organizador NO anota por jugador (eso escribe en `hole_scores`, que el leaderboard no lee: LB-12): lleva a la
 // tarjeta de cada grupo, donde anota quien la tiene (el organizador, si la tomó).
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { captureError } from '@/lib/error-tracking'
 import { anotacionDeLaTarjeta, juegaConTarjetasDeGrupo } from '@/golf/torneo/tarjeta-del-grupo'
-import { anotadorDe, fetchTarjetasDeGrupo, type TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
+import { anotadorDe, anotadoresSinNombre, conNombresDeFuera, fetchTarjetasDeGrupo, type TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
+import { leerNombresDeAnotadores } from '@/lib/data/tournaments/nombres-de-anotadores'
 
 export type EstadoTarjetasDeGrupo =
   | { estado: 'cargando' }
@@ -19,8 +20,11 @@ export interface UseTarjetasDeGrupoReturn {
   reintentar: () => void
   /** Vuelve a leer sin tapar la lista (otro cambio de anotador llegó antes); si falla, la lista queda como estaba. */
   refrescar: () => void
-  /** La tarjeta del grupo pasó a `anotadorUserId` (respuesta ok de `cambiar_anotador_de_grupo`). */
-  aplicarAnotador: (grupoId: string, anotadorUserId: string) => void
+  /**
+   * La tarjeta del grupo pasó a `anotadorUserId` (respuesta ok de `cambiar_anotador_de_grupo`). `nombre`: el de una
+   * cuenta que no juega elegida con el buscador (el panel no lo tiene de otra forma).
+   */
+  aplicarAnotador: (grupoId: string, anotadorUserId: string, nombre?: string | null) => void
   /** La tarjeta del grupo se reabrió (respuesta ok de `reopen_tarjeta`). */
   aplicarReabierta: (grupoId: string) => void
 }
@@ -35,9 +39,40 @@ export function conAnotador(t: TarjetaDeGrupo, anotadorUserId: string): TarjetaD
   }
 }
 
-export function useTarjetasDeGrupo(tournamentId: string | null | undefined): UseTarjetasDeGrupoReturn {
-  const [lectura, setLectura] = useState<EstadoTarjetasDeGrupo>({ estado: 'cargando' })
+/**
+ * `slug`: para leer el nombre de un anotador que no juega (`leerNombresDeAnotadores`); sin él, la tarjeta dice «Anota
+ * otra persona».
+ */
+export function useTarjetasDeGrupo(tournamentId: string | null | undefined, slug?: string | null): UseTarjetasDeGrupoReturn {
+  const [leida, setLectura] = useState<EstadoTarjetasDeGrupo>({ estado: 'cargando' })
+  // Nombres de los anotadores que no juegan (el navegador no lee `profiles` de otro): por la ruta o por el buscador.
+  const [nombresDeFuera, setNombresDeFuera] = useState<ReadonlyMap<string, string>>(new Map())
+  const lectura = useMemo<EstadoTarjetasDeGrupo>(
+    () => (leida.estado === 'listo' ? { ...leida, tarjetas: conNombresDeFuera(leida.tarjetas, nombresDeFuera) } : leida),
+    [leida, nombresDeFuera],
+  )
   const [nonce, setNonce] = useState(0)
+  // Si leer el nombre falla (señal de cancha), se reintenta con la próxima relectura (`nonce`) hasta que llegue.
+  const [nombresFallaron, setNombresFallaron] = useState(false)
+  // Un anotador sin nombre conocido: se lee una vez por conjunto de cuentas.
+  const sinNombre = lectura.estado === 'listo' ? anotadoresSinNombre(lectura.tarjetas).join(',') : ''
+  const reintentoDeNombres = nombresFallaron ? nonce : 0
+  useEffect(() => {
+    if (!slug || !sinNombre) return
+    let vigente = true
+    leerNombresDeAnotadores(slug)
+      .then((leidos) => {
+        if (!vigente) return
+        setNombresFallaron(false)
+        if (leidos.size > 0) setNombresDeFuera((prev) => new Map([...prev, ...leidos]))
+      })
+      // Sin el nombre la tarjeta dice «Anota otra persona»: se puede seguir y cambiar.
+      .catch((err) => {
+        if (vigente) setNombresFallaron(true)
+        void captureError(err, { context: 'organizador.scoring.nombres-de-anotadores', meta: { slug } })
+      })
+    return () => { vigente = false }
+  }, [slug, sinNombre, reintentoDeNombres])
   // La próxima lectura no pasa por «Cargando» ni tapa la lista si falla.
   const silenciosa = useRef(false)
   // Sube con cada `aplicarAnotador`: una lectura que salió antes trae el anotador viejo y no pisa lo pintado.
@@ -80,8 +115,9 @@ export function useTarjetasDeGrupo(tournamentId: string | null | undefined): Use
     silenciosa.current = true
     setNonce((n) => n + 1)
   }, [])
-  const aplicarAnotador = useCallback((grupoId: string, anotadorUserId: string) => {
+  const aplicarAnotador = useCallback((grupoId: string, anotadorUserId: string, nombre?: string | null) => {
     generacion.current += 1
+    if (nombre) setNombresDeFuera((prev) => new Map(prev).set(anotadorUserId, nombre))
     setLectura((l) => l.estado !== 'listo' ? l
       : { ...l, tarjetas: l.tarjetas.map((t) => (t.grupoId === grupoId ? conAnotador(t, anotadorUserId) : t)) })
   }, [])

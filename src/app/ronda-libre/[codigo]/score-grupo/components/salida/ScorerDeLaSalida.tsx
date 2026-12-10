@@ -174,8 +174,8 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
   const siguiente = async () => {
     if (congelada || abiertos.length === 0) return
     marcarTodo()
-    // Cada match frena por lo suyo (golpes que faltan, LB-16): se marcan todos y no se avanza.
-    const frenan = abiertos.map(m => m.paso.frenaEnPantalla() || m.freno.frenaEnPantalla())
+    // Cada match frena por lo suyo (el drive que falta): se marcan todos y no se avanza.
+    const frenan = abiertos.map(m => m.freno.frenaEnPantalla())
     if (frenan.some(Boolean)) return
     haptic(30)
     // Cada tarjeta confirma SU hoyo (relleno, respaldo y cola propios); el hoyo avanza una sola vez.

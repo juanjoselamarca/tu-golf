@@ -17,7 +17,7 @@ import { MatchStrip, type DueloDeEquipos } from '@/app/ronda-libre/[codigo]/comp
 import { MatchDetailTable } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchDetailTable'
 import {
   avisoDeLaCopaAlOrganizador, columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, apellidosDelMatch, lineaDePuntosDeLaCopa, orientarMatch,
-  puntosDeCopa, quienVaArribaEnLaFila, titularDeLaCopa, titularDelMatch, valorDelMatchEnFila,
+  multiplicadorDelMatch, puntosDeCopa, quienVaArribaEnLaFila, ROTULO_CIERRE_PROYECTADO, titularDeLaCopa, titularDelMatch,
 } from './copa-texto'
 
 const SANS = "var(--font-dm-sans, 'DM Sans', sans-serif)"
@@ -140,17 +140,17 @@ export default function CopaRyder({ copa, audiencia = 'player', cerrada = false,
 export const ALTO_TIRA_DE_LA_COPA_PX = 52
 /** Separación entre las tiras y cada línea de la leyenda. */
 const GAP_DEL_MARCADOR_PX = 6
-/** Alto de cada línea de la leyenda (titular, puntos, «Si terminara ahora»): fijo, para poder reservarlo. */
+/** Alto de cada línea de la leyenda (titular, puntos, «Cierre proyectado»): fijo, para poder reservarlo. */
 const LINEA_DEL_MARCADOR_PX = 20
 /**
- * La leyenda tiene como mucho dos líneas y las reserva siempre: titular + «Si terminara ahora» en juego; titular + lo
+ * La leyenda tiene como mucho dos líneas y las reserva siempre: titular + «Cierre proyectado» en juego; titular + lo
  * que vale la copa (puntaje personalizado) decidida, virtual o con matches por resolver. La proyección no va con la
  * copa virtual (el titular ya dice quién gana) ni junto a la línea de puntos (sería la tercera).
  */
 const ALTO_LEYENDA_DEL_MARCADOR_PX = LINEA_DEL_MARCADOR_PX * 2 + GAP_DEL_MARCADOR_PX
 /**
  * Rótulo de las tiras: lo grande son los puntos YA ganados (matches cerrados). Sin él, la familia leía dos marcadores
- * que no calzan (las tiras y «Si terminara ahora»).
+ * que no calzan (las tiras y «Cierre proyectado»).
  */
 export const ROTULO_PUNTOS_GANADOS = 'Puntos ganados'
 /** Alto del rótulo sobre las tiras (su línea + la separación): el hueco de carga deja las tiras donde van a quedar. */
@@ -167,7 +167,7 @@ export function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
   // Con puntaje personalizado: cuánto vale la copa, si el titular no lo dice ya (copa decidida o virtual).
   const puntos = lineaDePuntosDeLaCopa(copa)
   const caption = puntos !== titular ? puntos : null
-  // «Si terminara ahora» solo mientras se juega: ni decidida ni virtual (el titular ya dice quién gana), y sin la línea
+  // «Cierre proyectado» solo mientras se juega: ni decidida ni virtual (el titular ya dice quién gana), y sin la línea
   // de puntos al lado (el tope de la leyenda es de dos líneas).
   const hayProyeccion = marcador.enJuego + marcador.porCerrar > 0 && !marcador.decidida && !marcador.virtual && !caption
   // role="img": el nombre accesible de la tira se lee (un aria-label en un div sin rol no lo anuncia el lector).
@@ -201,14 +201,14 @@ export function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
         // role="img": el aria-label de un párrafo no se anuncia (el lector leía un párrafo vacío).
         <p
           role="img"
-          aria-label={`Si terminara ahora: ${lados.A.nombre} ${puntosDeCopa(marcador.proyectado.A)}, ${lados.B.nombre} ${puntosDeCopa(marcador.proyectado.B)}`}
+          aria-label={`${ROTULO_CIERRE_PROYECTADO}: ${lados.A.nombre} ${puntosDeCopa(marcador.proyectado.A)}, ${lados.B.nombre} ${puntosDeCopa(marcador.proyectado.B)}`}
           // Una línea siempre (alto reservado): a 360 px con nombres largos se corta en «…» y el aria-label lo dice entero.
           data-testid="proyeccion-de-la-copa"
           style={{ margin: 0, display: 'flex', justifyContent: 'center', alignItems: 'baseline', gap: '8px', fontSize: '13px', lineHeight: `${LINEA_DEL_MARCADOR_PX}px`, whiteSpace: 'nowrap', minWidth: 0 }}
         >
           {/* 13 px y color secundario de texto (AA): a 11 px en versalitas grises no se leía al sol. */}
           <span aria-hidden style={{ flexShrink: 0, color: 'var(--text-2)' }}>
-            Si terminara ahora:
+            {ROTULO_CIERRE_PROYECTADO}:
           </span>
           {/* Se cortan los nombres, nunca los números: cada equipo es nombre (cede) + puntos (fijo). */}
           <span aria-hidden className="num" style={{ display: 'flex', alignItems: 'baseline', minWidth: 0, fontVariantNumeric: 'tabular-nums', color: 'var(--text-2)' }}>
@@ -243,18 +243,25 @@ function FilaDelMatch({ match: m, abierto, onToggle, filaRef }: {
         justifyContent: lado === 'a' ? 'flex-start' : 'flex-end', textAlign: lado === 'a' ? 'left' : 'right',
         background: gana ? EQUIPO[equipoDe(m, lado)].tinte : undefined,
       }}>
-        <span style={{ fontSize: '15px', fontWeight: gana ? 700 : 500, color: m[lado].lado ? EQUIPO[m[lado].lado].texto : 'var(--text)', overflowWrap: 'anywhere' }}>
-          {m[lado].nombre}
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', minWidth: 0, flexDirection: lado === 'a' ? 'row' : 'row-reverse' }}>
+          <span style={{ fontSize: '15px', fontWeight: gana ? 700 : 500, color: m[lado].lado ? EQUIPO[m[lado].lado].texto : 'var(--text)', overflowWrap: 'anywhere' }}>
+            {m[lado].nombre}
+          </span>
+          {m.capitanes && <MarcaDeCapitan />}
         </span>
       </span>
     )
   }
-  // Solo un match que vale ≠ 1 o lleva «Capitanes» suma esta línea: con todo a 1 la fila es la de siempre.
-  const valor = valorDelMatchEnFila(m)
+  // Lo que vale el match (≠ 1): un «×2» chico sobre el estado. «Capitanes» va como una (C) junto a cada nombre. Antes
+  // era una línea «CAPITANES · VALE 2» encima de la fila (inbox 09-dic: «muy feo y poco pro»).
+  const multiplicador = multiplicadorDelMatch(m)
   const fila = (
     <>
       {nombre('a')}
       <span aria-hidden style={{ width: '92px', flex: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '2px', textAlign: 'center', padding: '6px 0' }}>
+        {multiplicador && (
+          <span data-testid="fila-multiplicador" className="num" style={{ fontSize: '12px', fontWeight: 700, lineHeight: 1.2, color: 'var(--brand-on-bg)' }}>{multiplicador}</span>
+        )}
         {/* Quién va arriba, con nombre: el color solo no lo dice (daltonismo, sol). La jerga (UP, AS, 3&2) no se traduce. */}
         {quien && (
           <span data-testid="fila-quien-va-arriba" style={{ maxWidth: '100%', fontSize: '13px', fontWeight: 700, lineHeight: 1.25, color: colorLider, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -263,6 +270,8 @@ function FilaDelMatch({ match: m, abierto, onToggle, filaRef }: {
         )}
         <span className="num" style={{ fontSize: '17px', fontWeight: 700, lineHeight: 1.2, color: colorLider }}>{principal}</span>
         {secundaria && <span className="num" style={{ fontSize: '12px', lineHeight: 1.25, color: 'var(--text-2)' }}>{secundaria}</span>}
+        {/* Se despliega: la flecha leve dice que tocar el match abre su tarjeta hoyo a hoyo (inbox 09-dic). */}
+        <svg data-testid="fila-flecha" aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-2)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ transform: abierto ? 'rotate(180deg)' : undefined, transition: 'transform 150ms ease-out' }}><path d="m6 9 6 6 6-6" /></svg>
       </span>
       {nombre('b')}
     </>
@@ -276,21 +285,29 @@ function FilaDelMatch({ match: m, abierto, onToggle, filaRef }: {
       aria-expanded={abierto}
       aria-label={etiquetaDelMatch(m)}
       className={FOCO}
-      style={valor ? { ...boton, flexDirection: 'column', alignItems: 'stretch' } : { ...boton, alignItems: 'stretch' }}
+      style={{ ...boton, alignItems: 'stretch' }}
     >
-      {valor ? (
-        <>
-          <span
-            aria-hidden
-            className="num"
-            style={{ display: 'block', paddingTop: '8px', textAlign: 'center', fontSize: '11px', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--brand-on-bg)' }}
-          >
-            {valor}
-          </span>
-          <span style={{ display: 'flex', alignItems: 'stretch', flex: 1 }}>{fila}</span>
-        </>
-      ) : fila}
+      {fila}
     </button>
+  )
+}
+
+/**
+ * (C) junto al nombre de un capitán, como la cinta del brazo. 13 px en un círculo de 22: se lee al sol sin competir
+ * con el nombre (15 px); a 10 px no se leía. El lector lo oye en la etiqueta de la fila.
+ */
+function MarcaDeCapitan() {
+  return (
+    <span
+      aria-hidden
+      data-testid="marca-de-capitan"
+      style={{
+        flex: 'none', display: 'inline-grid', placeItems: 'center', width: '22px', height: '22px', borderRadius: '50%',
+        border: '1.5px solid var(--brand-on-bg)', color: 'var(--brand-on-bg)', fontSize: '13px', fontWeight: 700, lineHeight: 1,
+      }}
+    >
+      C
+    </span>
   )
 }
 

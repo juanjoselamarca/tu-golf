@@ -23,8 +23,8 @@ export async function hoyoActual(p: Page): Promise<number | null> {
   return m ? Number(m[1]) : null
 }
 
-/** La fila no tiene número anotado: muestra «Anotar par N». */
-const filaVacia = (fila: Locator, par: number) => fila.getByRole('button', { name: `Anotar par ${par}` }).count().then((n) => n > 0)
+/** La fila no tiene número anotado: muestra el par gris («Par N, sin anotar» para el lector). */
+const filaVacia = (fila: Locator, par: number) => fila.getByText(`Par ${par}, sin anotar`, { exact: true }).count().then((n) => n > 0)
 
 /** Golpes de ventaja que la fila muestra en el hoyo (puntos «Recibe N golpe(s)»). */
 async function golpesQueMuestra(fila: Locator): Promise<number> {
@@ -265,12 +265,14 @@ export async function jugarSalida2(browser: Browser, b: Bitacora, ev: Evento, ad
         await anotarHoyo(p, m3, h, cont)
         const pasar = await prepararTraspaso(pOrg, ev.slugRyder, m4.grupo, m4.senior)
         const z4 = zonaMatch(p, m4.grupo)
-        const anotar = filaDe(p, m4.junior, z4).getByRole('button', { name: `Anotar par ${PAR_LEONES[h]}` })
+        // Un toque que guarda: «−» sobre el par gris (par − 1, distinto del número bueno de abajo).
+        const tocado = PAR_LEONES[h] - 1
+        const anotar = filaDe(p, m4.junior, z4).getByRole('button', { name: '−', exact: true })
         await Promise.all([pasar.click(), anotar.click()])
         await cerrarHojaListo(pOrg, m4.grupo)
         const aviso = await z4.getByText(/^Ahora la anota /).waitFor({ timeout: 60_000 }).then(() => true, () => false)
         await foto(p, `${fotoBase}-carrera-traspaso`)
-        const tras = await esperarEnBase(admin, ids, ev.slugRyder, m4.grupo, m4.junior, hoyo, PAR_LEONES[h], 15_000)
+        const tras = await esperarEnBase(admin, ids, ev.slugRyder, m4.grupo, m4.junior, hoyo, tocado, 15_000)
         paso(`carrera: aviso «Ahora la anota» ${aviso}; base hoyo ${hoyo} de ${primerNombreDD(m4.junior)} = ${tras}`)
         // De vuelta a Lucas.
         const volver = await prepararTraspaso(pOrg, ev.slugRyder, m4.grupo, m4.anotador)
@@ -283,16 +285,16 @@ export async function jugarSalida2(browser: Browser, b: Bitacora, ev: Evento, ad
         const vacia = await filaVacia(fila, PAR_LEONES[h])
         const enBase = (await golpesEnBase(admin, ids, ev.slugRyder, m4.grupo, m4.junior))[String(hoyo)]
         await foto(p, `${fotoBase}-carrera-vuelta`)
-        const linea = `golpe tocado durante el traspaso: base ${enBase} (tocado: ${PAR_LEONES[h]}), pantalla al volver ${vacia ? 'VACÍA' : 'con número'}`
+        const linea = `golpe tocado durante el traspaso: base ${enBase} (tocado: ${tocado}), pantalla al volver ${vacia ? 'VACÍA' : 'con número'}`
         paso(linea)
-        if (enBase != null && Number(enBase) !== PAR_LEONES[h]) b.hallazgo({ sev: 'P0', rol, que: `Carrera traspaso/golpe: el golpe quedó distinto (duplicado o pisado). ${linea}`, evidencia: `${fotoBase}-carrera-vuelta.png` })
+        if (enBase != null && Number(enBase) !== tocado) b.hallazgo({ sev: 'P0', rol, que: `Carrera traspaso/golpe: el golpe quedó distinto (duplicado o pisado). ${linea}`, evidencia: `${fotoBase}-carrera-vuelta.png` })
         else if (enBase == null && !vacia) b.hallazgo({ sev: 'P0', rol, que: `Carrera traspaso/golpe: la pantalla muestra el golpe pero la base no lo tiene (pérdida silenciosa). ${linea}`, evidencia: `${fotoBase}-carrera-vuelta.png` })
         else if (enBase == null) b.hallazgo({ sev: 'P2', rol, que: `Carrera traspaso/golpe: el golpe tocado justo cuando el comité pasaba la tarjeta se perdió, aunque al volver se ve vacío (hay que anotarlo de nuevo). ${linea}`, evidencia: `${fotoBase}-carrera-vuelta.png` })
         else paso('carrera: el golpe quedó una vez, ni perdido ni duplicado')
         // El número bueno es otro (6): si el golpe apartado de la carrera (5) se reenvía después, pisa al bueno.
         const bueno = TARJETAS_DD[m4.id].junior[h] as number
         if (vacia) await anotarGolpes(fila, bueno, PAR_LEONES[h], cont)
-        else if (bueno !== PAR_LEONES[h]) await anotarGolpes(fila, bueno, PAR_LEONES[h], cont, PAR_LEONES[h])
+        else if (bueno !== tocado) await anotarGolpes(fila, bueno, PAR_LEONES[h], cont, tocado)
         const quedo = await esperarEnBase(admin, ids, ev.slugRyder, m4.grupo, m4.junior, hoyo, bueno, 15_000)
         paso(`carrera: el anotador deja el hoyo ${hoyo} de ${primerNombreDD(m4.junior)} en ${bueno}; base ${quedo}`)
         await anotarHoyo(p, m4, h, cont, 'senior')

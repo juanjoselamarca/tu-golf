@@ -14,7 +14,7 @@ import { puedeSumarGolpe, puedeRestarGolpe } from '@/golf/ronda-libre/golpes-por
 import { faltaHandicapDeClub, integrantesQueSeMuestran } from '@/golf/ronda-libre/equipos-de-club'
 import type { DrivesDeUnEquipo } from '../hooks/useDrivesDelScorer'
 import { DrivesDelEquipo } from './DrivesDelEquipo'
-import { AvisoFaltanGolpes, BORDE_FALTAN_GOLPES, NumeroVacioDelHoyo } from './NumeroVacioDelHoyo'
+import { AvisoFaltanGolpes, BORDE_FALTAN_GOLPES, ParSinAnotar } from './MarcasDelNumeroDelHoyo'
 import { anclaDeTarjetaDelHoyo } from '../hooks/usePasoDeHoyo'
 import { lineaDeNombresDeLaPareja, nombresConTexto } from '@/lib/ronda/nombres-de-la-pareja'
 
@@ -42,9 +42,7 @@ interface SharedBallTeamCardProps {
    * la hoja («Poner hándicap» o «HCP n» para corregirlo). Sin esto el chip es solo texto.
    */
   onHandicap?: () => void
-  /** Tarjeta de torneo (`usePasoDeHoyo`): el hoyo sin anotar se ve vacío y no con el par en gris. */
-  sinValorPorDefecto?: boolean
-  /** Se intentó avanzar sin los golpes de este equipo en el hoyo (`usePasoDeHoyo.faltaGolpe`). */
+  /** Un cierre frenado llevó a este hoyo y al equipo le faltan los golpes (`usePasoDeHoyo.faltaGolpe`). */
   faltaGolpe?: boolean
   /** Acción junto al nombre (tarjeta de torneo: «Se retiró»). */
   accion?: ReactNode
@@ -60,10 +58,9 @@ interface SharedBallTeamCardProps {
 export function SharedBallTeamCard({
   equipo, formatoJuego, modoJuego, currentHole, par, totales: tot,
   foursomeInvertido, onToggleInvertido, onChange, drives, drivesDeshabilitados, faltaDrive, theme, onHandicap,
-  sinValorPorDefecto, faltaGolpe, accion, cabecera = 'tarjeta',
+  faltaGolpe, accion, cabecera = 'tarjeta',
 }: SharedBallTeamCardProps) {
   const teamScore = equipo.scores[String(currentHole)]
-  const displayTeamScore = teamScore ?? par
   const teamDiff = teamScore != null ? teamScore - par : 0
   const chipStyle = teamScore != null ? scoreChipStyle(teamScore, par) : null
   // En neto 9h el handicap de equipo (escala 18h) se reparte por la mitad, igual que en el board.
@@ -181,12 +178,9 @@ export function SharedBallTeamCard({
             opacity: puedeRestarGolpe(teamScore) ? 1 : 0.3,
           }}
         >{'−'}</button>
-        {sinValorPorDefecto && teamScore == null ? (
-          <NumeroVacioDelHoyo par={par} onTocar={() => onChange(0)} theme={theme} />
-        ) : (
         <div style={{ textAlign: 'center', minWidth: '80px' }}>
           <div style={{ fontFamily: 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace', fontSize: '42px', fontWeight: 700, lineHeight: 1, color: teamScore != null ? theme.scoreText : theme.scoreDimmed, fontVariantNumeric: 'tabular-nums' }}>
-            {displayTeamScore}
+            {teamScore == null ? <ParSinAnotar par={par} /> : teamScore}
           </div>
           {teamScore != null && chipStyle && (
             <div style={{
@@ -198,7 +192,6 @@ export function SharedBallTeamCard({
             </div>
           )}
         </div>
-        )}
         <button
           onClick={() => onChange(1)}
           disabled={!puedeSumarGolpe(teamScore)}

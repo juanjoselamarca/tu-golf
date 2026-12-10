@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cuantasSalidas, mismaSalida, seAnotanJuntas, gruposPorSalidaPorDefecto, horasDeSalida, horasParaLosSinHora, intervaloDeSalida, salidaSinCuentas, minutosDeInicio, horaDeInicio, unidadDelGrupo, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo } from './salidas'
+import { cuantasSalidas, mismaSalida, seAnotanJuntas, gruposPorSalidaPorDefecto, horasDeSalida, horasParaLosSinHora, intervaloDeSalida, salidaSinCuentas, minutosDeInicio, puedeAnotarElGrupo, cuentaQueNoJuega, horaDeInicio, unidadDelGrupo, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo, homonimoDeOtraSalida, motivoParaNoAnotarElGrupo, nombreComparable, motivoImpideAnotar, COPY_JUEGA_EN_OTRA_SALIDA } from './salidas'
 
 describe('unidadDelGrupo', () => {
   it('match play manda sobre equipo; sin ninguno es grupo', () => {
@@ -173,3 +173,78 @@ describe('hora de inicio vacía o mal escrita (nunca «NaN:NaN»)', () => {
   })
 })
 
+
+describe('puedeAnotarElGrupo (fuente única de quién anota una salida)', () => {
+  const T2 = '2026-12-10T12:10:00+00:00'
+  const g1 = { tee_time: T, players: [{ player_id: 'a' }, { player_id: 'b' }] }
+  const g2 = { tee_time: T, players: [{ player_id: 'c' }] }
+  const g3 = { tee_time: T2, players: [{ player_id: 'd' }, { player_id: 'e' }] }
+  const grupos = [g1, g2, g3]
+  const cuentaDe = new Map<string, string | null>([['a', 'u-a'], ['b', null], ['c', 'u-c'], ['d', 'u-d'], ['e', null]])
+  it('un jugador anota su salida (su grupo o uno a la misma hora), no otra', () => {
+    expect(puedeAnotarElGrupo(g1, grupos, cuentaDe, 'u-a', 'org')).toBe(true)
+    expect(puedeAnotarElGrupo(g1, grupos, cuentaDe, 'u-c', 'org')).toBe(true)
+    expect(puedeAnotarElGrupo(g1, grupos, cuentaDe, 'u-d', 'org')).toBe(false)
+  })
+  it('el organizador y una cuenta que no juega anotan cualquier salida', () => {
+    expect(puedeAnotarElGrupo(g3, grupos, cuentaDe, 'org', 'org')).toBe(true)
+    expect(puedeAnotarElGrupo(g3, grupos, cuentaDe, 'u-padre', 'org')).toBe(true)
+    expect(cuentaQueNoJuega(cuentaDe, 'u-padre')).toBe(true)
+    expect(cuentaQueNoJuega(cuentaDe, 'u-d')).toBe(false)
+  })
+})
+
+describe('motivoParaNoAnotarElGrupo / homonimoDeOtraSalida (inscrito a mano sin cuenta)', () => {
+  const T1 = '2026-12-12T11:00:00.000Z'
+  const T2 = '2026-12-12T11:10:00.000Z'
+  const m1 = { id: 'm1', name: 'Match 1', tee_time: T1, players: [{ player_id: 'p1' }] }
+  const m2 = { id: 'm2', name: 'Match 2', tee_time: T1, players: [{ player_id: 'p2' }] }
+  const m3 = { id: 'm3', name: 'Match 3', tee_time: T2, players: [{ player_id: 'p3' }, { player_id: 'p-mano' }] }
+  const grupos = [m1, m2, m3]
+  // p-mano es «José Pérez», inscrito a mano sin cuenta: juega en Match 3.
+  const cuentaDe = new Map<string, string | null>([['p1', 'u1'], ['p2', 'u2'], ['p3', 'u3'], ['p-mano', null]])
+  const sinCuenta = [{ nombre: 'José Pérez', grupo: m3 }]
+  const motivo = (grupo: typeof m1, perfil: { id: string; name: string | null }) =>
+    motivoParaNoAnotarElGrupo(grupo, grupos, cuentaDe, perfil, 'org', sinCuenta, (g) => g.name)
+
+  it('nombreComparable ignora tildes, mayúsculas y espacios de más', () => {
+    expect(nombreComparable('  JOSÉ   pérez ')).toBe('jose perez')
+    expect(nombreComparable(null)).toBe('')
+  })
+
+  it('la cuenta con el nombre del inscrito sin cuenta de otra salida no puede anotar: se pregunta si es él', () => {
+    expect(motivo(m1, { id: 'u-jose', name: 'jose PEREZ' })).toBe('¿Es José Pérez? Juega en Match 3')
+  })
+
+  it('si el homónimo juega en la misma salida, sí puede anotarla', () => {
+    expect(motivo(m3, { id: 'u-jose', name: 'José Pérez' })).toBeNull()
+  })
+
+  it('otro nombre que no juega: puede anotar cualquier salida; el organizador nunca se frena', () => {
+    expect(motivo(m1, { id: 'u-padre', name: 'Pedro Pérez' })).toBeNull()
+    expect(motivo(m1, { id: 'org', name: 'José Pérez' })).toBeNull()
+  })
+
+  it('un jugador con cuenta de otra salida: «Juega en otra salida»; de la misma salida, puede', () => {
+    expect(motivo(m1, { id: 'u3', name: 'Tercero' })).toBe(COPY_JUEGA_EN_OTRA_SALIDA)
+    expect(motivo(m1, { id: 'u2', name: 'Segundo' })).toBeNull()
+  })
+
+  it('un inscrito sin cuenta y sin grupo todavía: se trata como que juega', () => {
+    expect(homonimoDeOtraSalida(m1, [{ nombre: 'Ana Soto', grupo: null }], 'Ana Soto')).toEqual({ nombre: 'Ana Soto', grupo: null })
+    expect(motivoParaNoAnotarElGrupo(m1, grupos, cuentaDe, { id: 'u-ana', name: 'ana soto' }, 'org', [{ nombre: 'Ana Soto', grupo: null }], (g) => g.name))
+      .toBe('¿Es Ana Soto? Juega el torneo')
+  })
+
+  it('sin nombre en el perfil no hay homónimo', () => {
+    expect(homonimoDeOtraSalida(m1, sinCuenta, '  ')).toBeNull()
+  })
+})
+
+describe('motivoImpideAnotar', () => {
+  it('solo jugar en otra salida impide; el homónimo avisa y se elige igual', () => {
+    expect(motivoImpideAnotar(COPY_JUEGA_EN_OTRA_SALIDA)).toBe(true)
+    expect(motivoImpideAnotar('¿Es José Pérez? Juega en Match 2')).toBe(false)
+    expect(motivoImpideAnotar(null)).toBe(false)
+  })
+})

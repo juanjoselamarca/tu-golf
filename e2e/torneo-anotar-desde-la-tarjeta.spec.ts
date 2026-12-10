@@ -9,7 +9,7 @@ import {
  * El eslabón «anotar» de la cadena crear → iniciar → ANOTAR → en vivo → cerrar, en los dos formatos del LB Open
  * (jue 10-dic-2026), tocando la tarjeta del grupo como lo hace el anotador en la cancha (los otros specs de torneo
  * escriben los golpes directo en la base):
- *  - Ryder: match play neto a 9 hoyos (1-9) en copa Junior vs Senior. El anotador anota hoyo a hoyo con «Anotar par»
+ *  - Ryder: match play neto a 9 hoyos (1-9) en copa Junior vs Senior. El anotador anota hoyo a hoyo desde el par gris
  *    y «+», el match se decide 4&3 en el 6 y lo cierra con «Finalizar match» sin pasar por el 7, 8 y 9.
  *  - Padre-Hijo: scramble neto de parejas a 9 hoyos saliendo por el 10 (10-18). La tarjeta arranca en el 10, se
  *    anotan los nueve hoyos y se finaliza.
@@ -28,16 +28,17 @@ test.afterAll(async () => { await limpiarTorneos(torneos) })
 const ESPERA_DEL_ARMADO_MS = 45_000
 
 /**
- * Anota `golpes` en una tarjeta sin nada en ese hoyo: «Anotar par N» y luego «+» o «−». Devuelve el par que mostraba
- * el botón, para comparar con el par real de la cancha.
+ * Anota `golpes` en una tarjeta sin nada en ese hoyo: parte del par gris («Par N, sin anotar» para el lector) y toca
+ * «+» o «−»; el par se guarda explícito con «+» y «−» (ventana libre de 3 s). Devuelve el par que mostraba la tarjeta,
+ * para comparar con el par real de la cancha.
  */
 async function anotar(card: Locator, golpes: number): Promise<number> {
-  const boton = card.getByRole('button', { name: /^Anotar par \d/ })
-  await expect(boton).toBeVisible({ timeout: 20_000 })
-  const par = Number(((await boton.getAttribute('aria-label')) ?? (await boton.innerText())).match(/\d+/)?.[0])
-  await boton.click()
+  const sinAnotar = card.getByText(/^Par \d+, sin anotar$/)
+  await expect(sinAnotar).toBeAttached({ timeout: 20_000 })
+  const par = Number((await sinAnotar.innerText()).match(/\d+/)?.[0])
   const dif = golpes - par
-  for (let k = 0; k < Math.abs(dif); k++) await card.getByRole('button', { name: dif > 0 ? '+' : '−', exact: true }).click()
+  const toques = dif === 0 ? ['+', '−'] : Array.from({ length: Math.abs(dif) }, () => (dif > 0 ? '+' : '−'))
+  for (const t of toques) await card.getByRole('button', { name: t, exact: true }).click()
   return par
 }
 
@@ -49,7 +50,7 @@ async function abrirTarjeta(page: Page, codigo: string) {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`/ronda-libre/${codigo}/score-grupo`, { waitUntil: 'domcontentloaded' })
   // Ya hidratada (scorer listo para anotar), sigue en la tarjeta: nada lo sacó a otra pantalla ni a «¿Quién eres?».
-  await expect(page.getByRole('button', { name: /^Anotar par \d/ }).first()).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByText(/^Par \d+, sin anotar$/).first()).toBeAttached({ timeout: 20_000 })
   expect(page.url(), 'el organizador entra a la tarjeta del grupo').toContain(`/ronda-libre/${codigo}/score-grupo`)
 }
 
@@ -102,7 +103,7 @@ test('Ryder: el anotador anota el match desde la tarjeta, se decide 4&3 y la cop
   await abrirTarjeta(page, t.codigo)
   const tarjeta = (nombre: string) => page.locator('div')
     .filter({ has: page.getByText(nombre, { exact: true }) })
-    .filter({ has: page.getByRole('button', { name: /^Anotar par \d|^\+$/ }) }).last()
+    .filter({ has: page.getByRole('button', { name: '+', exact: true }) }).last()
   for (let h = 0; h < 6; h++) {
     const parJr = await anotar(tarjeta(JR), golpesJr[h])
     const parSr = await anotar(tarjeta(SR), golpesSr[h])
@@ -174,7 +175,7 @@ test('Padre-Hijo: el anotador anota la pareja del 10 al 18 desde la tarjeta y el
   expect(total).toBe(37)
 
   await abrirTarjeta(page, t.codigo)
-  // La tarjeta de la pareja (diseño v26). Arranca en el hoyo 10, no en el 1: el primer «Anotar par» es el del 10 (4)
+  // La tarjeta de la pareja (diseño v26). Arranca en el hoyo 10, no en el 1: el primer par gris es el del 10 (4)
   // y lo guardado abajo cae en las claves 10 a 18.
   const card = page.locator('[id^="tarjeta-del-hoyo-"]').filter({ hasText: PAREJA })
   await expect(card).toBeVisible({ timeout: 20_000 })

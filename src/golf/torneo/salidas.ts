@@ -8,6 +8,7 @@
 
 import { isMatchPlayFormat, isSharedBallFormat } from '@/golf/formats'
 import { inscritoAprobado } from '@/golf/tournament-status'
+import { clave } from '@/lib/particulas-de-apellido'
 
 /**
  * Cuántos grupos del torneo parten juntos del tee, por defecto, al generar horarios: en match play cada grupo es un
@@ -179,9 +180,9 @@ export function agruparPorSalida<G extends { tee_time: HoraDeSalida }>(grupos: R
 }
 
 /**
- * ¿La cuenta `userId` juega en este grupo o en uno de su misma salida (`mismaSalida`)? Es quien puede anotarlo sin
- * ser el organizador. FUENTE ÚNICA del inicio (`motivoAnotadores`); el panel usa la misma regla vía `mismaSalida`
- * (`anotadoresPorSalida`, `candidatosAAnotar`).
+ * ¿La cuenta `userId` juega en este grupo o en uno de su misma salida (`mismaSalida`)? Es el jugador que puede
+ * anotarlo (`puedeAnotarElGrupo`); el panel usa la misma regla vía `mismaSalida` (`anotadoresPorSalida`,
+ * `candidatosAAnotar`).
  */
 export function cuentaSaleConElGrupo<G extends { tee_time?: HoraDeSalida; players: ReadonlyArray<{ player_id: string }> }>(
   grupo: G,
@@ -192,6 +193,97 @@ export function cuentaSaleConElGrupo<G extends { tee_time?: HoraDeSalida; player
   return grupos.some(
     (o) => (o === grupo || mismaSalida(o.tee_time, grupo.tee_time)) && o.players.some((x) => cuentaDe.get(x.player_id) === userId),
   )
+}
+
+/**
+ * ¿La cuenta `userId` NO juega el torneo? `cuentaDe`: inscrito aprobado → su cuenta. Una cuenta que no juega (un
+ * padre, un caddie) puede anotar cualquier salida: no está en la cancha jugando en otro lado (inbox Juanjo 09-dic).
+ * Ojo: un inscrito a mano SIN cuenta vinculada no aparece en `cuentaDe`; el buscador lo detecta por el nombre
+ * (`homonimoDeOtraSalida`, dentro de `motivoParaNoAnotarElGrupo`).
+ */
+export function cuentaQueNoJuega(cuentaDe: ReadonlyMap<string, string | null>, userId: string): boolean {
+  for (const cuenta of cuentaDe.values()) if (cuenta === userId) return false
+  return true
+}
+
+/**
+ * ¿Puede `userId` anotar este grupo? El organizador y una cuenta que no juega el torneo (`cuentaQueNoJuega`), sí,
+ * cualquier salida. Un jugador, solo la suya (`cuentaSaleConElGrupo`): el que quedó elegido y después cambió de grupo
+ * o de hora estaría anotando a gente que juega en otro lado de la cancha. FUENTE ÚNICA del inicio (`motivoAnotadores`)
+ * y del panel (`ajustesDeAnotadorPorSalida`, el aviso del selector).
+ */
+export function puedeAnotarElGrupo<G extends { tee_time?: HoraDeSalida; players: ReadonlyArray<{ player_id: string }> }>(
+  grupo: G,
+  grupos: ReadonlyArray<G>,
+  cuentaDe: ReadonlyMap<string, string | null>,
+  userId: string,
+  organizerId: string | null | undefined,
+): boolean {
+  if (organizerId && userId === organizerId) return true
+  return cuentaQueNoJuega(cuentaDe, userId) || cuentaSaleConElGrupo(grupo, grupos, cuentaDe, userId)
+}
+
+/** Un jugador de otra salida encontrado con el buscador: el inicio no lo dejaría anotar esta salida. */
+export const COPY_JUEGA_EN_OTRA_SALIDA = 'Juega en otra salida'
+
+/** El nombre para comparar: sin tildes, mayúsculas ni espacios de más («José  PÉREZ» = «jose perez»). */
+export function nombreComparable(nombre: string | null | undefined): string {
+  return clave((nombre ?? '').trim().replace(/\s+/g, ' '))
+}
+
+/** Un inscrito aprobado SIN cuenta (nombre escrito a mano) y el grupo donde juega (null = todavía sin grupo). */
+export interface JugadorSinCuenta<G> {
+  nombre: string
+  grupo: G | null
+}
+
+/**
+ * ¿La cuenta `nombre` es, con toda probabilidad, un inscrito sin cuenta que juega en OTRA salida que `grupo`? Mismo
+ * nombre completo (`nombreComparable`). `cuentaQueNoJuega` no lo ve (el inscrito no tiene `user_id`): sin esto, su
+ * propia cuenta pasaría por «no juega» y anotaría otra salida mientras él juega la suya. Si alguno de los homónimos
+ * sale con `grupo`, puede anotarla (es de su salida). Devuelve el homónimo de otra salida, o null.
+ */
+export function homonimoDeOtraSalida<G extends { id: string; tee_time?: HoraDeSalida }>(
+  grupo: G,
+  sinCuenta: ReadonlyArray<JugadorSinCuenta<G>>,
+  nombre: string | null | undefined,
+): JugadorSinCuenta<G> | null {
+  const buscado = nombreComparable(nombre)
+  if (!buscado) return null
+  const mismos = sinCuenta.filter((j) => nombreComparable(j.nombre) === buscado)
+  const deEstaSalida = (j: JugadorSinCuenta<G>) => j.grupo != null && (j.grupo.id === grupo.id || mismaSalida(j.grupo.tee_time, grupo.tee_time))
+  if (mismos.length === 0 || mismos.some(deEstaSalida)) return null
+  return mismos[0]
+}
+
+/**
+ * Por qué la cuenta `perfil` (encontrada con el buscador «Otro usuario de Golfers+…») no puede anotar `grupo`; null =
+ * puede. FUENTE ÚNICA del buscador antes de iniciar y en cancha: un jugador de otra salida (`puedeAnotarElGrupo`), o
+ * una cuenta con el mismo nombre que un inscrito sin cuenta de otra salida (`homonimoDeOtraSalida`: se pregunta «¿Es X?»,
+ * pero se puede elegir igual: padre e hijo con el mismo nombre). Bloquea o solo avisa: `motivoImpideAnotar`.
+ */
+export function motivoParaNoAnotarElGrupo<G extends { id: string; tee_time?: HoraDeSalida; players: ReadonlyArray<{ player_id: string }> }>(
+  grupo: G,
+  grupos: ReadonlyArray<G>,
+  cuentaDe: ReadonlyMap<string, string | null>,
+  perfil: { id: string; name: string | null },
+  organizerId: string | null | undefined,
+  sinCuenta: ReadonlyArray<JugadorSinCuenta<G>>,
+  nombreDelGrupo: (g: G) => string,
+): string | null {
+  if (!puedeAnotarElGrupo(grupo, grupos, cuentaDe, perfil.id, organizerId)) return COPY_JUEGA_EN_OTRA_SALIDA
+  if (perfil.id === organizerId || !cuentaQueNoJuega(cuentaDe, perfil.id)) return null
+  const homonimo = homonimoDeOtraSalida(grupo, sinCuenta, perfil.name)
+  if (!homonimo) return null
+  return `¿Es ${homonimo.nombre}? ${homonimo.grupo ? `Juega en ${nombreDelGrupo(homonimo.grupo)}` : 'Juega el torneo'}`
+}
+
+/**
+ * Si el motivo de `motivoParaNoAnotarElGrupo` impide elegir la cuenta (juega en otra salida) o solo avisa (homónimo de
+ * un inscrito sin cuenta: puede ser otra persona, y se elige igual).
+ */
+export function motivoImpideAnotar(motivo: string | null): boolean {
+  return motivo === COPY_JUEGA_EN_OTRA_SALIDA
 }
 
 /**

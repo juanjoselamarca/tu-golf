@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { cleanup, render, screen, fireEvent } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import { SharedBallTeamCard } from './SharedBallTeamCard'
-import { HoyoQueNoSeJuega } from './NumeroVacioDelHoyo'
+import { HoyoQueNoSeJuega } from './MarcasDelNumeroDelHoyo'
 import type { EquipoDelScorer } from '@/lib/data/ronda-libre-scorer'
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 
@@ -20,29 +20,24 @@ const tarjeta = (scores: Record<string, number>, extra: Partial<Parameters<typeo
   return onChange
 }
 
-describe('número del hoyo de la pareja (LB-16)', () => {
-  it('ronda libre: el hoyo sin anotar muestra el par en gris (lo de siempre)', () => {
+describe('número del hoyo de la pareja: parte en el par, como en el resto de la app (inbox 08-dic)', () => {
+  it('sin anotar: el par en gris, sin «—» ni botón «Anotar par»', () => {
     tarjeta({})
     expect(screen.queryByRole('button', { name: 'Anotar par 4' })).toBeNull()
+    expect(screen.queryByText('—')).toBeNull()
     expect(screen.getByText('4')).toBeTruthy()
+    // El lector de pantalla distingue el par propuesto del 4 anotado.
+    expect(screen.getByText('Par 4, sin anotar')).toBeTruthy()
   })
 
-  it('torneo: vacío (—), y tocarlo anota el par (delta 0)', () => {
-    const onChange = tarjeta({}, { sinValorPorDefecto: true })
-    const boton = screen.getByRole('button', { name: 'Anotar par 4' })
-    expect(boton.textContent).toContain('—')
-    fireEvent.click(boton)
-    expect(onChange).toHaveBeenCalledWith(0)
-  })
-
-  it('torneo con golpes: muestra el número, sin el botón de par', () => {
-    tarjeta({ '1': 3 }, { sinValorPorDefecto: true })
-    expect(screen.queryByRole('button', { name: 'Anotar par 4' })).toBeNull()
+  it('con golpes: muestra el número anotado', () => {
+    tarjeta({ '1': 3 })
     expect(screen.getByText('3')).toBeTruthy()
+    expect(screen.queryByText(/sin anotar/)).toBeNull()
   })
 
-  it('tras un «Siguiente» frenado avisa qué falta, con texto', () => {
-    tarjeta({}, { sinValorPorDefecto: true, faltaGolpe: true })
+  it('tras un cierre frenado avisa qué falta, con texto', () => {
+    tarjeta({}, { faltaGolpe: true })
     expect(screen.getByRole('alert').textContent).toBe('Elige los golpes de este hoyo')
   })
 })
