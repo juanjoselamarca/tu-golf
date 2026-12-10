@@ -188,7 +188,7 @@ const GAP_DEL_MARCADOR_PX = 6
 /** Alto de cada línea de la leyenda (titular, puntos en juego, «Cierre proyectado»): fijo, para poder reservarlo. */
 const LINEA_DEL_MARCADOR_PX = 20
 /**
- * La leyenda tiene como mucho dos líneas. El titular es el del mockup (`titularDelMarcadorDeLaCopa`). La segunda:
+ * La leyenda tiene como mucho dos líneas. El titular: en el en vivo, el del mockup (`titularDelMarcadorDeLaCopa`); fuera de él, el de prod (`titularDeLaCopa`). La segunda:
  * - con puntaje personalizado, lo que vale la copa;
  * - fuera del en vivo (portada, Torre de Control, Leaderboard del anotador, copa cerrada), «Cierre proyectado»
  *   mientras se juega, como en prod;

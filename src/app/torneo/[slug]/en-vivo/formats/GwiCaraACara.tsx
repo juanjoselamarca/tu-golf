@@ -67,7 +67,7 @@ function PanelDelGwi({ lado, gwi, anterior, lados, version, corre }: PropsDelGwi
       {sube && <div key={`d-${version}`} aria-hidden data-testid={`gwi-destello-${lado}`} className={izquierda ? 'ev-destello-a' : 'ev-destello-b'} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }} />}
       <div aria-hidden style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: izquierda ? 'flex-start' : 'flex-end', gap: '6px', padding: '10px 12px' }}>
         <span style={{ maxWidth: '100%', fontSize: '13px', fontWeight: 600, color: e.texto, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{lados[lado].nombre}</span>
-        {/* 10 px: con el latido (escala 1,12) la cifra crece hacia la flecha y a 6 px quedaban pegadas. */}
+        {/* 10 px de aire; además el latido (escala 1,12) crece hacia el borde exterior, no hacia la flecha (globals.css). */}
         <span data-testid={`gwi-cifra-y-flecha-${lado}`} style={{ display: 'flex', alignItems: 'baseline', gap: '10px' }}>{izquierda ? <>{cifra}{marca}</> : <>{marca}{cifra}</>}</span>
       </div>
     </div>
