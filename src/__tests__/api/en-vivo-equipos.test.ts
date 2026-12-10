@@ -39,6 +39,7 @@ let equipos: Array<ReturnType<typeof equipo>> = []
 let errorEquipos: { message: string } | null = null
 let torneosEnJuego: Array<{ id: string; status: string; date_start: string; date_end: null }> = []
 let fallaConTorneos = false
+let fallaLecturaDeTorneos = false
 let gruposEnJuego: Array<{ ronda_libre_id: string }> = []
 const consultas: Array<{ tabla: string; filtros: string[] }> = []
 
@@ -51,7 +52,7 @@ function query(tabla: string, data: unknown[]) {
   }
   q.then = (res: (v: unknown) => unknown) => {
     const conTorneos = tabla === 'rondas_libres' && registro.filtros.some((f) => f.startsWith('or:') && f.includes('id.in.('))
-    const error = tabla === 'ronda_equipos' ? errorEquipos : fallaConTorneos && conTorneos ? { message: 'URI too long' } : null
+    const error = tabla === 'ronda_equipos' ? errorEquipos : fallaConTorneos && conTorneos ? { message: 'URI too long' } : fallaLecturaDeTorneos && tabla === 'tournaments' ? { message: 'timeout' } : null
     return Promise.resolve(error ? { data: null, error } : { data, error: null }).then(res)
   }
   return q
@@ -110,8 +111,11 @@ describe('GET /api/en-vivo — scramble y foursome', () => {
     gruposEnJuego = [{ ronda_libre_id: 'r-torneo-1' }]
     fallaConTorneos = true
     try {
-      const { rondas } = await feed()
+      const { rondas, completo, cacheControl } = await feed()
       expect(rondas.length).toBeGreaterThan(0)
+      // Falta alguna ronda del torneo: no es completo (la página no des-sigue) ni se cachea.
+      expect(completo).toBe(false)
+      expect(cacheControl).toBe('no-store')
       const ors = consultas.filter((c) => c.tabla === 'rondas_libres').map((c) => c.filtros.find((f) => f.startsWith('or:')) ?? '')
       expect(ors).toHaveLength(2)
       expect(ors[1]).not.toContain('id.in.(')
@@ -120,6 +124,24 @@ describe('GET /api/en-vivo — scramble y foursome', () => {
       gruposEnJuego = []
       fallaConTorneos = false
     }
+  })
+
+  it('si falla la lectura de los torneos, el feed sale con el corte de siempre, incompleto y sin cache', async () => {
+    fallaLecturaDeTorneos = true
+    try {
+      const { rondas, completo, cacheControl } = await feed()
+      expect(rondas.length).toBeGreaterThan(0)
+      expect(completo).toBe(false)
+      expect(cacheControl).toBe('no-store')
+    } finally {
+      fallaLecturaDeTorneos = false
+    }
+  })
+
+  it('sin torneos en juego el feed normal sigue completo y cacheable', async () => {
+    const { completo, cacheControl } = await feed()
+    expect(completo).toBe(true)
+    expect(cacheControl).toContain('s-maxage')
   })
 
   it('scramble en el hoyo 3: una fila por equipo con el avance del equipo, no 4 jugadores en cero', async () => {

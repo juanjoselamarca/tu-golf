@@ -92,6 +92,9 @@ describe('copa-texto', () => {
     // Misma letra: A y B (antes «D»/«D» con «de la Maza» contra «del Río»).
     expect(inicialesDelMatch('Pedro de la Maza', 'Ana del Río')).toEqual({ a: 'M', b: 'R' })
     expect(inicialesDelMatch('Juan Ruiz', 'Pedro Rojas')).toEqual({ a: 'A', b: 'B' })
+    // Padre e hijo: «S»/«J» serían el sufijo, no la inicial de nadie.
+    expect(inicialesDelMatch('Juan Chadwick Sr.', 'Juan Chadwick Jr.')).toEqual({ a: 'A', b: 'B' })
+    expect(inicialesDelMatch('Juan Chadwick Sr.', 'Pedro Ruiz')).toEqual({ a: 'C', b: 'R' })
   })
 
   it('marcador con nombre (lector de pantalla)', () => {

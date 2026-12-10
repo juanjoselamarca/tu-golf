@@ -252,12 +252,17 @@ export async function GET(request: Request) {
 
     // Las rondas de un torneo en juego entran sin el corte de 6 h (nacen al «Iniciar», no al primer golpe). Si falla la
     // lectura, el feed sale con el corte de siempre.
+    // `torneosDegradado`: el feed sale SIN alguna ronda de un torneo que sí está en juego. Entonces no es completo ni se
+    // cachea: la página des-sigue (y des-suscribe del push) toda ronda que falta en un feed completo.
+    let torneosDegradado = false
     const deTorneos = await rondasDeTorneosEnJuego(supabase).catch(err => {
       void captureError(err, { context: 'api.en-vivo.torneos-en-juego', level: 'warning' })
+      torneosDegradado = true
       return [] as string[]
     })
     // La lista va en la URL: con un tope, y si se recorta se avisa (las más nuevas siguen entrando por el corte de 6 h).
     if (deTorneos.length > TOPE_RONDAS_DE_TORNEOS_EN_JUEGO) {
+      torneosDegradado = true
       void captureError(new Error('rondas de torneos en juego recortadas'), { context: 'api.en-vivo.torneos-en-juego', level: 'warning', meta: { rondas: deTorneos.length } })
     }
     const idsDeTorneos = deTorneos.slice(0, TOPE_RONDAS_DE_TORNEOS_EN_JUEGO)
@@ -288,6 +293,7 @@ export async function GET(request: Request) {
     // Si la consulta con las rondas de torneos falla, el feed sale con el corte de siempre: nunca se cae por esto.
     if (error && idsDeTorneos.length > 0) {
       void captureError(error, { context: 'api.en-vivo.torneos-en-juego', level: 'warning', meta: { rondas: idsDeTorneos.length } })
+      torneosDegradado = true
       ;({ data, error } = await consultarRondas(false))
     }
     if (error) throw error
@@ -351,13 +357,13 @@ export async function GET(request: Request) {
       omitidas,
       // false = el feed vino cortado por el tope: hay rondas en juego que no están ni en
       // `rondas` ni en `omitidas`, así que la página no debe des-seguir nada.
-      completo: rondasRaw.length < LIMITE_FEED,
+      completo: rondasRaw.length < LIMITE_FEED && !torneosDegradado,
       timestamp: new Date().toISOString(),
     }, {
       headers: {
         'Access-Control-Allow-Origin': SITE_URL,
         // Una respuesta parcial no se reparte 30 s desde el CDN a todos los espectadores.
-        'Cache-Control': omitidas.length > 0 ? 'no-store' : 'public, s-maxage=10, stale-while-revalidate=20',
+        'Cache-Control': omitidas.length > 0 || torneosDegradado ? 'no-store' : 'public, s-maxage=10, stale-while-revalidate=20',
       },
     })
   } catch (err) {
