@@ -4,7 +4,7 @@ import type { CopaEnVivo, HoyoDelMatchEnVivo, MatchEnVivo } from '@/lib/data/tou
 import { hoyosDelMatchEnVivo } from '@/lib/data/tournaments/copa'
 import { calcularMatchPlay } from '@/golf/formats/match-play'
 import { LEONES_1_9 } from '@/golf/formats/__fixtures__/los-leones-1-9'
-import CopaRyder, { ALTO_DEL_MARCADOR_DE_LA_COPA_PX, ALTO_TIRA_DE_LA_COPA_PX, MarcadorDeLaCopa } from './CopaRyder'
+import CopaRyder, { ALTO_DEL_MARCADOR_DE_LA_COPA_PX, COPY_MATCHES_AL_INICIAR, ALTO_TIRA_DE_LA_COPA_PX, MarcadorDeLaCopa } from './CopaRyder'
 
 const hoyo = (numero: number, extra: Partial<HoyoDelMatchEnVivo> = {}): HoyoDelMatchEnVivo => ({
   numero, par: 4, golpesA: 4, golpesB: 4, recibeA: 0, recibeB: 0, resultado: 'halved', estado: 0, trasElCierre: false, ...extra,
@@ -367,5 +367,16 @@ describe('CopaRyder con los golpes del motor: 9 hoyos, CH reales de 9 hoyos, SI 
     const pelotas = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(pelotasEnLaTira)
     expect(pelotas.reduce((a, b) => a + b, 0)).toBe(6)
     expect(Math.max(...pelotas)).toBe(1)
+  })
+})
+
+describe('CopaRyder por iniciar', () => {
+  it('con marcador y sin matches (copa sin iniciar) no dice que no hay matches armados', () => {
+    render(<CopaRyder copa={{ ...copa, matches: [] }} />)
+    expect(screen.getByTestId('copa-sin-matches').textContent).toBe(COPY_MATCHES_AL_INICIAR)
+  })
+  it('sin marcador (sin grupos): «Aún no hay matches armados.»', () => {
+    render(<CopaRyder copa={{ ...copa, matches: [], marcador: null }} />)
+    expect(screen.getByTestId('copa-sin-matches').textContent).toBe('Aún no hay matches armados.')
   })
 })

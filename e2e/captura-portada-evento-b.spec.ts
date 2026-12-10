@@ -87,6 +87,7 @@ test('portada B del evento: fotos 390 px claro y oscuro de cada pantalla y estad
     await foto(anon, 'portada-antes', tema)
     await anon.goto(`/torneo/${ryder.slug}/en-vivo`)
     await expect(anon.getByTestId('cabecera-del-evento')).toBeVisible({ timeout: 30_000 })
+    await expect(anon.getByTestId('copa-sin-matches')).toHaveText('Los matches aparecen al iniciar el torneo.', { timeout: 30_000 })
     await foto(anon, 'envivo-antes', tema)
     await anon.context().close()
 
