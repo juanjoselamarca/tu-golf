@@ -241,14 +241,15 @@ function FilaDelMatch({ match: m, abierto, onToggle, filaRef }: {
     const gana = lider === lado
     return (
       <span style={{
-        flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', padding: '8px 10px',
+        flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', padding: '8px',
         justifyContent: lado === 'a' ? 'flex-start' : 'flex-end', textAlign: lado === 'a' ? 'left' : 'right',
         background: gana ? EQUIPO[equipoDe(m, lado)].tinte : undefined,
       }}>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', minWidth: 0, flexDirection: lado === 'a' ? 'row' : 'row-reverse' }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', minWidth: 0, flexDirection: lado === 'a' ? 'row' : 'row-reverse' }}>
           <span style={{ fontSize: '15px', fontWeight: gana ? 700 : 500, color: m[lado].lado ? EQUIPO[m[lado].lado].texto : 'var(--text)', overflowWrap: 'anywhere' }}>
             {/* Inicial del nombre de pila: entero se partía en 2-3 líneas a 390 px. El nombre completo va en el aria-label. */}
-            {cortos[lado]}
+            {/* La inicial va pegada al apellido: «A. Chadwick» no se parte; si no cabe, baja solo el «Sr.». */}
+            {cortos[lado].replace(/^(\S+\.) /, '$1\u00a0')}
           </span>
           {m.capitanes && <MarcaDeCapitan />}
         </span>

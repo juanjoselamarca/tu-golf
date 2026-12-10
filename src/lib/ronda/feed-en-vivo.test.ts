@@ -139,5 +139,6 @@ describe('enCanchaDelTorneo', () => {
     expect(enCanchaDelTorneo({ formato_juego: 'match_play', enCancha: 1 })).toBe('1 match en cancha')
     expect(enCanchaDelTorneo({ formato_juego: 'scramble', enCancha: 8 })).toBe('8 grupos en cancha')
     expect(enCanchaDelTorneo({ formato_juego: 'stroke_play', enCancha: 1 })).toBe('1 grupo en cancha')
+    expect(enCanchaDelTorneo({ formato_juego: 'match_play', enCancha: 6, empezado: false })).toBe('6 matches')
   })
 })

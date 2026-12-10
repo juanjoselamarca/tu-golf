@@ -33,7 +33,9 @@ export function TorneoEnVivoCard({ torneo, haceCuanto }: { torneo: TorneoEnElFee
         </div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 6 }}>
           <span style={{ fontSize: 14, color: 'var(--text)', fontFamily: 'var(--font-dm-sans)' }}>
-            {enCanchaDelTorneo(torneo)} <span style={{ color: 'var(--text-2)' }}>· {torneo.empezado ? haceCuanto : 'Por comenzar'}</span>
+            {/* Cada tramo entero: a 390 px se cortaba «Por / comenzar». */}
+            <span style={{ whiteSpace: 'nowrap' }}>{enCanchaDelTorneo(torneo)} <span style={{ color: 'var(--text-2)' }}>·</span></span>{' '}
+            <span style={{ color: 'var(--text-2)', whiteSpace: 'nowrap' }}>{torneo.empezado ? haceCuanto : 'Por comenzar'}</span>
           </span>
           <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--brand-on-bg)', fontFamily: 'var(--font-dm-sans)', whiteSpace: 'nowrap', minHeight: 44, display: 'inline-flex', alignItems: 'center' }}>
             Ver marcador →

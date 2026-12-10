@@ -154,9 +154,9 @@ export function separarPorTorneo<T extends RondaConTorneo>(rondas: readonly T[])
   return { torneos: [...torneos.values()], sueltas }
 }
 
-/** «6 matches en cancha» / «1 grupo en cancha». */
-export function enCanchaDelTorneo(t: Pick<TorneoEnElFeed, 'formato_juego' | 'enCancha'>): string {
+/** «6 matches en cancha» / «1 grupo en cancha»; antes del primer hoyo, solo «6 matches» (aún no hay nadie en cancha). */
+export function enCanchaDelTorneo(t: Pick<TorneoEnElFeed, 'formato_juego' | 'enCancha'> & { empezado?: boolean }): string {
   const match = isMatchPlayFormat(t.formato_juego)
   const unidad = match ? (t.enCancha === 1 ? 'match' : 'matches') : (t.enCancha === 1 ? 'grupo' : 'grupos')
-  return `${t.enCancha} ${unidad} en cancha`
+  return t.empezado === false ? `${t.enCancha} ${unidad}` : `${t.enCancha} ${unidad} en cancha`
 }
