@@ -7,7 +7,11 @@
  */
 
 import { hoyosJugadosDeLaRonda } from '@/golf/core/hoyos-jugados'
-import { isSharedBallFormat } from '@/golf/formats'
+import { hcpPctDelTorneo } from '@/golf/core/playing-handicap'
+import { isSharedBallFormat, resolveFormatoJuego } from '@/golf/formats'
+import { filaDeHandicapDeTorneo, type InscritoParaTarjeta } from '@/golf/ronda-libre/handicap-tarjeta-de-torneo'
+import { teeDeLaTarjetaDeTorneo, type ContextoTeesDelTorneo } from '@/golf/ronda-libre/tee-de-la-tarjeta-de-torneo'
+import type { PlayerForCourseHcp } from '@/golf/core/compute-player-course-hcp'
 
 /** Hoyos por los que puede salir un torneo (`tournaments_hoyo_inicio_check`). */
 export const HOYOS_DE_SALIDA_DEL_TORNEO = [1, 10] as const
@@ -72,4 +76,59 @@ export function anotacionDeLaTarjeta(anotadorUserId: string | null | undefined):
  */
 export function juegaConTarjetasDeGrupo(grupos: ReadonlyArray<{ ronda_libre_id?: string | null }>): boolean {
   return grupos.some((g) => g.ronda_libre_id != null)
+}
+
+/**
+ * Lo que la tarjeta del grupo hereda del torneo para PUNTUAR. Las columnas van sin `?` a propósito: un caller que no
+ * seleccione `hcp_pct` u `hoyo_inicio` no compila, en vez de puntuar al 100 % o por el 1 en silencio.
+ */
+export interface TorneoDeLaTarjeta {
+  tees: string | null | undefined
+  hoyo_inicio: number | null | undefined
+  hcp_pct: number | null | undefined
+  modo_juego: string | null | undefined
+  formato_juego?: string | null
+  format?: string | null
+}
+
+/** La ronda del torneo que juega la tarjeta (`fetchRoundPlayConfig`): su cancha y sus hoyos. */
+export interface RondaDeLaTarjeta {
+  courseId: string | null
+  holeCount: number
+}
+
+/**
+ * FUENTE ÚNICA de las columnas de `rondas_libres` que deciden el hándicap con que puntúa la tarjeta de un grupo:
+ * cancha, tee global, hoyos, hoyo de salida y porcentaje. La usan el inicio (`materializeGroupScorecard`) y el panel
+ * (`hcpDeJuegoDeLosInscritos`, el HCP de juego que se muestra en Grupos): lo que se muestra es lo que se juega.
+ */
+export function rondaDeLaTarjetaDelGrupo(t: TorneoDeLaTarjeta, ronda: RondaDeLaTarjeta) {
+  return {
+    course_id: ronda.courseId,
+    tees: t.tees || 'blanco',
+    holes: ronda.holeCount,
+    hoyo_inicio: hoyoDeSalidaEfectivo(t.hoyo_inicio, ronda.holeCount, resolveFormatoJuego(t)),
+    // Handicap de juego: el % con que puntúa la tarjeta (scramble/foursome y gross → 100).
+    hcp_pct: hcpPctDelTorneo(t),
+  }
+}
+
+/** Columnas de tee y hándicap de la fila (`ronda_libre_jugadores`). */
+export type FilaDeLaTarjetaDelInscrito = { tees: string | null; handicap?: number | null; handicap_de_inscripcion?: true }
+
+/**
+ * FUENTE ÚNICA de la fila de un inscrito en la tarjeta de su grupo: su tee (`teeDeLaTarjetaDeTorneo`, LB-24; sin
+ * contexto o sin resolver, hereda el de la ronda) y su hándicap (`filaDeHandicapDeTorneo`). Mismo uso que
+ * `rondaDeLaTarjetaDelGrupo`.
+ */
+export function filaDeLaTarjetaDelInscrito(
+  player: InscritoParaTarjeta & Pick<PlayerForCourseHcp, 'tee_id' | 'categories' | 'genero'>,
+  hcpCalcMode: string | null | undefined,
+  teamFormat: boolean,
+  teesDelTorneo: ContextoTeesDelTorneo | null | undefined,
+): FilaDeLaTarjetaDelInscrito {
+  return {
+    tees: teesDelTorneo ? teeDeLaTarjetaDeTorneo(player, teesDelTorneo)?.nombre ?? null : null,
+    ...filaDeHandicapDeTorneo(player, hcpCalcMode, teamFormat),
+  }
 }

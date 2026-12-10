@@ -20,6 +20,8 @@
 import {
   computePlayerCourseHcp,
   computePlayerCourseHcpSinRedondear,
+  esModoHcpWhs,
+  type InscritoConIndice,
   type PlayerForCourseHcp,
   type TournamentForCourseHcp,
 } from './compute-player-course-hcp'
@@ -95,4 +97,14 @@ export function indiceDesdeHcpVisibleDelInscrito(
     (indice) => computePlayerCourseHcp(con(indice), torneo, courseTees, m.par, m.hoyos, m.mitad),
     (indice) => computePlayerCourseHcpSinRedondear(con(indice), torneo, courseTees, m.par, m.hoyos, m.mitad),
   )
+}
+
+/**
+ * El dato de hándicap con que juega el inscrito: en un torneo WHS, su índice inscrito o, sin él, el de su perfil (se
+ * copia a la inscripción al iniciar, `completarIndicesInscritos`); en otro modo, lo inscrito tal cual. `null` = no
+ * tiene. Fuente única de esa elección para el panel (la fila de Inscritos) y para el HCP de juego del match
+ * (`hcpDeJuegoDeLosInscritos`, que así replica el índice que el inicio completa: `completarIndicesInscritos`).
+ */
+export function datoDeHandicapDelInscrito(p: InscritoConIndice, hcpCalcMode: string | null | undefined): number | null {
+  return p.handicap_at_registration ?? (esModoHcpWhs(hcpCalcMode) ? p.profiles?.indice ?? null : null)
 }

@@ -35,6 +35,8 @@ export interface TorneoParaIniciar {
   format: string | null
   formato_juego: string | null
   modo_juego: string | null
+  /** El % con que puntúa la tarjeta (`rondaDeLaTarjetaDelGrupo`). */
+  hcp_pct: number | null
   course_id: string | null
   course_name: string | null
   tees: string | null

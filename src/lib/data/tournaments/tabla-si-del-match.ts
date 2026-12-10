@@ -11,45 +11,19 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
-import { COURSE_TEE_COLUMNS, type CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 import { canchaDeLaTablaDeSi } from '@/golf/ronda-libre/tabla-si-del-match'
 import { modoDeJuego } from '@/golf/core/rules'
 import { teeDeLaTarjetaDeTorneo, type ContextoTeesDelTorneo } from '@/golf/ronda-libre/tee-de-la-tarjeta-de-torneo'
-import { getSiblingVariantTees, COURSE_VARIANT_COLUMNS } from '@/lib/data/course-tees'
+import { contextoTeesDelTorneo } from './contexto-tees-del-torneo'
 import { courseHandicapsDeRonda } from '@/lib/data/ronda-libre'
 import { cargarHoyosDelScorer } from '@/lib/data/ronda-libre-scorer'
 import { esSinColumnaDeTablaDeSi } from '@/lib/data/course-holes'
 import { indicesDePerfil } from '@/lib/data/indices-de-perfil'
 import type { RondaLibre } from '@/types/ronda'
 
-/** Lectura que no pudo hacerse: el caller decide (el inicio no pone el torneo en juego; el resto lo registra). */
-export class LecturaDeTeesFallida extends Error {}
-
-/**
- * Tees de la carta del torneo y de su variante de género, con la carta de cada uno. Un error LANZA: la fila de la
- * tarjeta no puede nacer con un tee adivinado.
- */
-export async function contextoTeesDelTorneo(
-  svc: Pick<SupabaseClient, 'from'>,
-  courseId: string | null,
-  teesDelTorneo: string | null,
-): Promise<ContextoTeesDelTorneo> {
-  if (!courseId) return { teesDelTorneo, courseTees: [], cartaPorTee: new Map() }
-  const [{ data: course, error: cErr }, { data: propios, error: tErr }] = await Promise.all([
-    svc.from('courses').select(COURSE_VARIANT_COLUMNS).eq('id', courseId).maybeSingle(),
-    svc.from('course_tees').select(COURSE_TEE_COLUMNS).eq('course_id', courseId).order('nombre'),
-  ])
-  if (cErr || tErr) throw new LecturaDeTeesFallida(`tees del torneo: ${(cErr ?? tErr)?.message}`)
-  const own = (propios ?? []) as unknown as CourseTeeRow[]
-  const hermanos = course ? await getSiblingVariantTees(svc, course as never) : []
-  const cartaPorTee = new Map<string, string>(own.map((t) => [t.id, courseId]))
-  if (hermanos.length > 0) {
-    const { data: cartas, error } = await svc.from('course_tees').select('id, course_id').in('id', hermanos.map((t) => t.id))
-    if (error) throw new LecturaDeTeesFallida(`carta de los tees hermanos: ${error.message}`)
-    for (const c of (cartas ?? []) as Array<{ id: string; course_id: string }>) cartaPorTee.set(c.id, c.course_id)
-  }
-  return { teesDelTorneo, courseTees: [...own, ...hermanos], cartaPorTee }
-}
+// El contexto de tees (y su error) vive en './contexto-tees-del-torneo' (el panel lo lee en el navegador y este
+// módulo es de servidor). Se re-exporta para no romper los imports existentes.
+export { contextoTeesDelTorneo, LecturaDeTeesFallida } from './contexto-tees-del-torneo'
 
 /** Inscrito tal como lo necesita la tabla de SI: su tee y su género. */
 interface InscritoDeLaTarjeta {

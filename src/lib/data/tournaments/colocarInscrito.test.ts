@@ -74,7 +74,7 @@ const svc = {
 } as unknown as SupabaseClient
 
 const torneoDe = (formato_juego: string, extra: Partial<TorneoParaEditar> = {}): TorneoParaEditar => ({
-  id: 'T', organizer_id: 'org', status: 'in_progress', format: null, formato_juego, modo_juego: null,
+  id: 'T', organizer_id: 'org', status: 'in_progress', format: null, formato_juego, modo_juego: null, hcp_pct: null,
   tees: 'Blancas', course_name: null, course_id: null, hole_count: 18, hoyo_inicio: 1, date_start: null, total_rounds: 1,
   team_config: null, hcp_calc_mode: 'whs', courses: null, ...extra,
 })
