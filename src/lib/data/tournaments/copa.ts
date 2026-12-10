@@ -92,6 +92,8 @@ export interface MatchEnVivo {
   hoyos: HoyoDelMatchEnVivo[]
   /** Puntos que vale el match en la copa: 1, 2 o 3 (`tournament_groups.valor_en_copa`). */
   valor: number
+  /** Hora de salida del match (`tournament_groups.tee_time`, ISO); null si el organizador no la cargó. */
+  salida?: string | null
 }
 
 /**
@@ -159,6 +161,8 @@ interface GrupoDelTorneo {
   name: string
   /** Orden del panel (Match 1, 2, …): la copa lista los matches en ese orden, no en el que devuelve la base. */
   sort_order?: number | null
+  /** Hora de salida (ISO). Opcional: un lector que no la pide deja el match sin hora, nunca falla. */
+  tee_time?: string | null
   ronda_libre_id: string | null
   tournament_group_players: Array<{ player_id: string; jugador_ronda_id?: string | null }> | null
 }
@@ -303,6 +307,7 @@ export async function armarCopaDelTorneo(
       ...marcadorDelMatch(resultado),
       jugados: resultado?.holesPlayed ?? 0,
       valor,
+      salida: g.tee_time ?? null,
       hoyos: hoyosDelMatchEnVivo(resultado?.holes ?? []),
     }
   })

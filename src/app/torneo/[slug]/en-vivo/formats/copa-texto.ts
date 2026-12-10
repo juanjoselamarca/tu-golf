@@ -1,6 +1,7 @@
 // Textos y forma de la copa Ryder en vivo (LB-4, lienzo 10/10b/10c). Puros: los prueba copa-texto.test.ts.
 import type { HoleResult } from '@/golf/formats/match-play'
 import { partesDelNombre } from '@/lib/iniciales'
+import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import type { CopaEnVivo, HoyoDelMatchEnVivo, LadoDeLaCopa, MatchEnVivo, MotivoSinMarcador } from '@/lib/data/tournaments/copa'
 import {
   copaConPuntajePersonalizado, MATCH_IGUALADO, matchDeCopaTerminado, puntosParaGanarLaCopa, puntosPorEmpate, VALOR_DE_MATCH_POR_DEFECTO, valorDeMatch, type LadoDeCopa,
@@ -215,7 +216,8 @@ const terminado = (m: Pick<MatchEnVivo, 'estado'>) => matchDeCopaTerminado(m.est
  */
 export function columnaDelMatch(m: MatchEnVivo): { principal: string; secundaria: string | null } {
   switch (m.estado) {
-    case 'sin_empezar': return { principal: 'Por salir', secundaria: null }
+    // Debajo, la hora de salida del match («08:10»): lo primero que busca el jugador antes de partir (LB Open 10-dic).
+    case 'sin_empezar': return { principal: 'Por salir', secundaria: horaDeSalidaEnChile(m.salida) }
     // Tarjeta cerrada a medio match: ya no queda nada por jugar; lo resuelve el comité.
     case 'sin_terminar': return { principal: 'Sin terminar', secundaria: `${m.jugados} de ${m.hoyos.length}` }
     case 'en_juego': return { principal: m.lider ? m.marcador : MATCH_IGUALADO, secundaria: null }
@@ -245,7 +247,10 @@ export function titularDelMatch(m: MatchEnVivo): { titular: string; detalle: str
   const cortos = apellidosDelMatch(m.a.nombre, m.b.nombre)
   const lider = m.lider ? cortos[m.lider] : null
   const avance = `${m.jugados} de ${m.hoyos.length} hoyos`
-  if (m.estado === 'sin_empezar') return { titular: 'Por salir', detalle: null }
+  if (m.estado === 'sin_empezar') {
+    const hora = horaDeSalidaEnChile(m.salida)
+    return { titular: 'Por salir', detalle: hora ? `Sale a las ${hora}` : null }
+  }
   if (m.estado === 'sin_terminar') {
     return { titular: 'Sin terminar', detalle: `${lider ? `${m.marcador} ${lider}` : MATCH_IGUALADO} tras ${avance}` }
   }
@@ -274,6 +279,7 @@ export function etiquetaDelMatch(m: MatchEnVivo): string {
     return `${nombres} Sin terminar tras ${m.jugados} de ${m.hoyos.length} hoyos, ${m.lider ? marcadorConNombre(m) : MATCH_IGUALADO}`
   }
   const { principal, secundaria } = columnaDelMatch(m)
+  if (m.estado === 'sin_empezar') return `${nombres} ${principal}${secundaria ? `, sale a las ${secundaria}` : ''}`
   return `${nombres} ${marcadorConNombre(m) || principal}${secundaria ? `, ${secundaria}` : ''}`
 }
 
