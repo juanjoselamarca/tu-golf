@@ -94,11 +94,11 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
       <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: SANS, color: 'var(--text)', tableLayout: 'auto' }}>
         <thead style={{ borderBottom: '1px solid var(--border-md)' }}>
           <tr>
-            <th style={{ ...th, textAlign: 'left', paddingLeft: '14px', width: '44px' }}>Pos</th>
-            {/* El nombre se lleva todo el ancho que dejan los números: «Team Chadwick» en una línea a 390 px (foto 10-dic). */}
+            <th style={{ ...th, textAlign: 'left', paddingLeft: '14px', width: '38px' }}>Pos</th>
+            {/* Columnas de números angostas (Pos 38 · Neto 48 · Gross 44): liberan ancho real para que «Team Chadwick» quepa en una línea a 390 px con DM Sans (revisión 10-dic). */}
             <th style={{ ...th, textAlign: 'left', width: '100%' }}>{rotuloDelEquipo(sorted)}</th>
-            <th style={{ ...th, textAlign: 'center', width: '56px' }}>{principal}</th>
-            {conGross && <th style={{ ...th, textAlign: 'center', width: '52px' }}>Gross</th>}
+            <th style={{ ...th, textAlign: 'center', width: '48px' }}>{principal}</th>
+            {conGross && <th style={{ ...th, textAlign: 'center', width: '44px' }}>Gross</th>}
             <th style={{ ...th, textAlign: 'right', paddingRight: '14px', width: '48px' }}>Thru</th>
           </tr>
         </thead>
@@ -124,7 +124,7 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
                       className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
                       style={{
                         appearance: 'none', background: 'transparent', border: 0, padding: 0, margin: 0, color: 'inherit', font: 'inherit',
-                        minHeight: '44px', display: 'inline-flex', alignItems: 'center', gap: '6px', textAlign: 'left', cursor: 'pointer',
+                        minHeight: '44px', display: 'inline-flex', alignItems: 'center', gap: '4px', textAlign: 'left', cursor: 'pointer',
                         fontSize: '16px', fontWeight: 500,
                       }}
                     >
