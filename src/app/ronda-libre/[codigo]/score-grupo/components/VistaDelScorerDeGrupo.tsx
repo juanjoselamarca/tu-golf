@@ -18,13 +18,13 @@ import { HoleProgressRow } from './HoleProgressRow'
 import { GrupoHoleInfoRow } from './GrupoHoleInfoRow'
 import { CompartirEnJuego } from '@/components/ronda/CompartirEnJuego'
 import { DENSIDAD_SCORER } from '@/components/ronda/scorer-densidad'
-import { enlacesDeRondaLibre } from '@/components/ronda/OpcionesParaCompartir'
 import { SharedBallTeamCard } from './SharedBallTeamCard'
 import { PlayerScoreCard } from './PlayerScoreCard'
 import { PieDelScorerGrupo } from './PieDelScorerGrupo'
 import { DiscardRoundModal } from './DiscardRoundModal'
 import { ConexionScorerBanner } from './ConexionScorerBanner'
 import { useSalirDelScorer } from '../hooks/useSalirDelScorer'
+import { useCompartirDelScorer } from '../hooks/useCompartirDelScorer'
 import { EstadoDelGuardado, envioDeTarjeta } from './EstadoDelGuardado'
 import { ElegirEquipo } from './ElegirEquipo'
 import { EquiposDeOtroCelular } from './EquiposDeOtroCelular'
@@ -72,6 +72,8 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
   // La flecha de salir lleva a la portada del evento (LB Open); si no es de uno, a la ronda.
   const router = useRouter()
   const salirA = useSalirDelScorer(codigo, torneo?.torneoId)
+  // Compartir: en un torneo, el evento (o el torneo); en una ronda libre, la ronda.
+  const compartir = useCompartirDelScorer(codigo, torneo, { unCelularPorEquipo })
 
   // Match play de dos (ronda libre, o una tarjeta de copa con ?clasico=1): la tarjeta del match (pantalla 9), sin totales.
   const tarjetaDeMatch = isMatchPlay && jugadores.length === 2 && !isTeamFormat(formatoJuego)
@@ -182,7 +184,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
         showNetStableford={muestraGolpesPorHoyo && !tarjetaDeMatch}
         maxStrokes={maxStrokesOnHole}
         // Un celular: anota por todo el grupo, solo se invita a seguir. Un celular por equipo: también a anotar el suyo.
-        accion={<CompartirEnJuego de="ronda" enlaces={enlacesDeRondaLibre(codigo, { conJugar: false, unCelularPorEquipo })} color={theme.textFaint} />}
+        accion={<CompartirEnJuego de={compartir.de} enlaces={compartir.enlaces} color={theme.textFaint} />}
         theme={theme}
         skins={esSkins ? valorSkins : undefined}
       />
