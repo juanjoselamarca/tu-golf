@@ -513,7 +513,7 @@ describe('hoyoInicial', () => {
   })
   it('scramble (bola compartida): mira la tarjeta del primer EQUIPO, no la del jugador (vacía)', () => {
     const r = { ...base, formato_juego: 'scramble' } as never
-    expect(hoyoInicial(r, { p1: {} }, [{ scores: { '1': 4, '2': 3, '3': 5 } }])).toBe(4)
+    expect(hoyoInicial(r, { p1: {} }, [{ id: 'e1', scores: { '1': 4, '2': 3, '3': 5 } }])).toBe(4)
   })
   it('salida del 10 en 18 hoyos: respeta el orden de juego', () => {
     const r = { ...base, holes: 18, hoyo_inicio: 10, formato_juego: 'stroke_play' } as never
