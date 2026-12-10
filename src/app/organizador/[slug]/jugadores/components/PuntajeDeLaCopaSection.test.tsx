@@ -16,7 +16,7 @@ describe('PuntajeDeLaCopaVista', () => {
   it('apagado: el interruptor y la línea de la copa, sin la lista de matches', () => {
     render(<PuntajeDeLaCopaVista copa={copa()} />)
     expect(screen.getByRole('switch', { name: 'Puntaje personalizado' }).getAttribute('aria-checked')).toBe('false')
-    expect(screen.getByText('Copa a 7 puntos · gana con 4')).toBeTruthy()
+    expect(screen.getByText('7 puntos en juego · gana con 4')).toBeTruthy()
     expect(screen.queryByRole('group', { name: 'Puntos de Match 1' })).toBeNull()
   })
 

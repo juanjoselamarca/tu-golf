@@ -15,7 +15,7 @@ import { useShare } from '@/components/share/useShare'
 import { enlacesDeTorneo } from '@/components/ronda/OpcionesParaCompartir'
 
 /* ── ConnectionStatus — indicador de conectividad en vivo ── */
-function ConnectionStatus() {
+function ConnectionStatus({ empezado }: { empezado: boolean }) {
   const [online, setOnline] = useState(true)
 
   useEffect(() => {
@@ -35,15 +35,16 @@ function ConnectionStatus() {
     <div style={{
       display: 'flex', alignItems: 'center', gap: '6px',
       fontSize: '11px', fontWeight: 500, letterSpacing: '0.02em',
-      color: online ? 'var(--status-live-fg)' : 'var(--status-closed-fg)',
+      color: !online ? 'var(--status-closed-fg)' : empezado ? 'var(--status-live-fg)' : 'var(--text-2)',
     }}>
       <div style={{
         width: '8px', height: '8px', borderRadius: '50%',
-        background: online ? 'var(--status-live-fg)' : 'var(--status-closed-fg)',
-        boxShadow: online ? '0 0 4px rgba(22,163,106,0.4)' : '0 0 4px rgba(220,38,38,0.4)',
-        animation: online ? 'livePulse 2s ease-in-out infinite' : 'none',
+        background: !online ? 'var(--status-closed-fg)' : empezado ? 'var(--status-live-fg)' : 'var(--text-3)',
+        boxShadow: online && empezado ? '0 0 4px rgba(22,163,106,0.4)' : 'none',
+        animation: online && empezado ? 'livePulse 2s ease-in-out infinite' : 'none',
       }} />
-      {online ? 'En vivo' : 'Sin conexión'}
+      {/* Sin un hoyo jugado no hay nada en vivo todavía: el punto verde pulsando al lado de «0 de 6» mentía. */}
+      {!online ? 'Sin conexión' : empezado ? 'En vivo' : 'Por comenzar'}
     </div>
   )
 }
@@ -55,6 +56,8 @@ export interface LiveHeaderProps {
   audiencia?: StatusAudience
   /** Cuántos terminaron su ronda (THRU = "F"): jugadores, o equipos en un formato de equipos. */
   progreso?: ProgresoEnVivo
+  /** ¿Alguien jugó ya un hoyo? Sin eso el indicador dice «Por comenzar» en vez de «En vivo». */
+  empezado?: boolean
 }
 
 function formatLastUpdate(ts: number): string {
@@ -115,7 +118,7 @@ function LiveShareButton({ tournament }: { tournament: LiveTournament }) {
   )
 }
 
-export default function LiveHeader({ tournament, lastUpdate, audiencia = 'player', progreso }: LiveHeaderProps) {
+export default function LiveHeader({ tournament, lastUpdate, audiencia = 'player', progreso, empezado = true }: LiveHeaderProps) {
   const showProgress = progreso != null && progreso.total > 0
 
   return (
@@ -168,7 +171,7 @@ export default function LiveHeader({ tournament, lastUpdate, audiencia = 'player
         )}
         {!showProgress && <div />}
         {/* Sin torneo en curso no hay nada «en vivo»: el indicador mentiría sobre una copa ya decidida. */}
-        {tournament.live && <ConnectionStatus />}
+        {tournament.live && <ConnectionStatus empezado={empezado} />}
       </div>
     </div>
   )

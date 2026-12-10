@@ -15,12 +15,11 @@ export function puntosDeCopa(n: number): string {
 }
 
 /**
- * «Copa a 7 · gana con 4» (con `conPalabraPuntos`: «Copa a 7 puntos · gana con 4», el panel del organizador). Los puntos
- * para ganar salen del motor (`puntosParaGanarLaCopa`).
+ * «7 puntos en juego · gana con 4»: el mismo texto para el espectador y el panel del organizador. «Copa a 8» no se
+ * entendía (revisión del espectador, LB Open 10-dic). Los puntos para ganar salen del motor (`puntosParaGanarLaCopa`).
  */
-export function textoDePuntosDeLaCopa(puntosEnJuego: number, opciones: { conPalabraPuntos?: boolean } = {}): string {
-  const total = opciones.conPalabraPuntos ? `${puntosDeCopa(puntosEnJuego)} puntos` : puntosDeCopa(puntosEnJuego)
-  return `Copa a ${total} · gana con ${puntosDeCopa(puntosParaGanarLaCopa(puntosEnJuego))}`
+export function textoDePuntosDeLaCopa(puntosEnJuego: number): string {
+  return `${puntosDeCopa(puntosEnJuego)} puntos en juego · gana con ${puntosDeCopa(puntosParaGanarLaCopa(puntosEnJuego))}`
 }
 
 /**

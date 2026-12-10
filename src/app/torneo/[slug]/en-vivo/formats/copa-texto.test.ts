@@ -207,10 +207,10 @@ describe('copa-texto', () => {
 })
 
 describe('valor por match en los textos (decisión 01-dic)', () => {
-  it('textoDePuntosDeLaCopa: «Copa a 7 · gana con 4»; con la palabra, «Copa a 6 puntos · gana con 3½»', () => {
-    expect(textoDePuntosDeLaCopa(7)).toBe('Copa a 7 · gana con 4')
-    expect(textoDePuntosDeLaCopa(8)).toBe('Copa a 8 · gana con 4½')
-    expect(textoDePuntosDeLaCopa(6, { conPalabraPuntos: true })).toBe('Copa a 6 puntos · gana con 3½')
+  it('textoDePuntosDeLaCopa: «7 puntos en juego · gana con 4»', () => {
+    expect(textoDePuntosDeLaCopa(7)).toBe('7 puntos en juego · gana con 4')
+    expect(textoDePuntosDeLaCopa(8)).toBe('8 puntos en juego · gana con 4½')
+    expect(textoDePuntosDeLaCopa(6)).toBe('6 puntos en juego · gana con 3½')
   })
   it('multiplicadorDelMatch: «×2», «×3»; nada si vale 1 o un valor fuera de 1·2·3', () => {
     expect(multiplicadorDelMatch({ valor: 1 })).toBeNull()
@@ -237,14 +237,14 @@ describe('valor por match en los textos (decisión 01-dic)', () => {
       matches: [match({ estado: 'cerrado', marcador: '3&2', lider: 'a', valor: 2, capitanes: true })],
     }
     expect(lineasDeLaCopaParaCompartir(conValor)).toEqual([
-      'Junior gana la copa', 'Junior 4 – Senior 2', 'Copa a 7 · gana con 4', '', 'Match 1 (Capitanes · vale 2): Ana le ganó 3&2 a Beto',
+      'Junior gana la copa', 'Junior 4 – Senior 2', '7 puntos en juego · gana con 4', '', 'Match 1 (Capitanes · vale 2): Ana le ganó 3&2 a Beto',
     ])
   })
   it('titular sin decidir con valores: dice cuánto vale la copa (no repite «gana el primero…»)', () => {
     const copa: CopaEnVivo = {
       lados: LADOS, marcador: marcador({ puntosEnJuego: 7, puntosParaGanar: 4 }), sinMarcador: [], matches: [match({ valor: 2 })],
     }
-    expect(titularDeLaCopa(copa)).toBe('Copa a 7 · gana con 4')
+    expect(titularDeLaCopa(copa)).toBe('7 puntos en juego · gana con 4')
     expect(titularDeLaCopa({ ...copa, matches: [match()] })).toBe('Gana el primero en llegar a 4')
   })
 })

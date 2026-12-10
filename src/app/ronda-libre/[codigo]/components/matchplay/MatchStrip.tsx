@@ -46,6 +46,7 @@ export function MatchStrip({ mr, nombreA, nombreB, equipos }: {
       ? equipos?.etiquetas.a ?? firstName[0]?.toUpperCase() ?? 'A'
       : ganador === 'b' ? equipos?.etiquetas.b ?? secondName[0]?.toUpperCase() ?? 'B' : '='
     const conGolpe = h.strokesA + h.strokesB > 0
+    const quienRecibe = [h.strokesA > 0 ? 'a' : null, h.strokesB > 0 ? 'b' : null].filter((l): l is 'a' | 'b' => l != null)
     const que = !jugado
       ? (h.afterMatchEnd ? 'No se jugó' : 'Por jugar')
       : ganador === 'a' ? `${firstName} gana` : ganador === 'b' ? `${secondName} gana` : 'Empate'
@@ -57,8 +58,8 @@ export function MatchStrip({ mr, nombreA, nombreB, equipos }: {
           etiqueta={label}
           tamano={equipos ? 30 : 28}
           colores={equipos?.colores}
-          golpe={equipos ? conGolpe : undefined}
-          descripcion={`Hoyo ${h.numero} · Par ${h.par} · ${que}${equipos && conGolpe ? ' · con golpe' : ''}`}
+          golpe={equipos ? quienRecibe.map(l => equipos.texto[l]) : undefined}
+          descripcion={`Hoyo ${h.numero} · Par ${h.par} · ${que}${equipos && conGolpe ? ` · golpe para ${quienRecibe.map(l => equipos.nombres[l]).join(' y ')}` : ''}`}
         />
       </div>
     )
@@ -72,12 +73,13 @@ export function MatchStrip({ mr, nombreA, nombreB, equipos }: {
         {filas.map((fila, i) => (
           <div key={i} style={{ display: 'flex', justifyContent: 'space-between' }}>{fila.map(renderCell)}</div>
         ))}
-        {mr.holes.some(h => h.strokesA + h.strokesB > 0) && (
-          <p data-testid="leyenda-punto-de-golpe" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', lineHeight: 1.35, color: 'var(--text-2)' }}>
-            <PuntoDeGolpe />
-            {LEYENDA_DEL_PUNTO_DE_GOLPE}
+        {(['a', 'b'] as const).filter(l => mr.holes.some(h => (l === 'a' ? h.strokesA : h.strokesB) > 0)).map(l => (
+          // Una línea por lado que recibe: el punto lleva su color, así se sabe de quién es el golpe.
+          <p key={l} data-testid="leyenda-punto-de-golpe" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', lineHeight: 1.35, color: 'var(--text-2)' }}>
+            <PuntoDeGolpe color={equipos.texto[l]} />
+            {LEYENDA_DEL_PUNTO_DE_GOLPE}: {equipos.nombres[l]}
           </p>
-        )}
+        ))}
       </div>
     )
   }

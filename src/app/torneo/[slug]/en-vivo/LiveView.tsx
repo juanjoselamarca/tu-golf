@@ -27,7 +27,7 @@ import { TarjetaRegistrada } from './TarjetaRegistrada'
 import { SiguientePasoDelAnotador } from './SiguientePasoDelAnotador'
 import type { SiguientePasoDelAnotador as SiguientePasoDelAnotadorTipo } from '@/lib/torneo/siguiente-del-anotador'
 import type { EventoDelEnVivo } from '@/golf/torneo/dos-formatos'
-import { progresoDelEnVivo, quedaAlguienEnCancha } from './progreso-en-vivo'
+import { progresoDelEnVivo, quedaAlguienEnCancha, yaSeJuegaAlgunHoyo } from './progreso-en-vivo'
 import { matchDeCopaTerminado } from '@/golf/formats/copa-match-play'
 import type { StatusAudience } from '@/golf/tournament-status'
 import { estadoDelTorneo } from '@/golf/tournament-live-status'
@@ -148,8 +148,9 @@ export default function LiveView({
   // Copa: un match decidido antes del último hoyo (4&3) también terminó.
   const progreso = useMemo(() => {
     const terminados = new Set((data.copa?.matches ?? []).filter((m) => matchDeCopaTerminado(m.estado)).map((m) => m.id))
-    return progresoDelEnVivo(tournament.format, tournament.hole_count, players, teams, terminados)
+    return progresoDelEnVivo(tournament.format, tournament.hole_count, players, teams, terminados, data.copa?.matches.length)
   }, [tournament.format, tournament.hole_count, players, teams, data.copa])
+  const empezado = useMemo(() => yaSeJuegaAlgunHoyo(players, teams), [players, teams])
 
   const canEnableMyView = useMemo(() => {
     if (!initialUserId) return false
@@ -278,12 +279,15 @@ export default function LiveView({
             lastUpdate={lastUpdate}
             audiencia={audiencia}
             progreso={progreso}
+            empezado={empezado}
           />
           {tarjetaRegistrada && <TarjetaRegistrada />}
         </>
       )}
-      {/* En un evento la frescura va en la cabecera («hace 8 s»); el contador solo si hay algo que avisar. */}
-      {isLive && (!evento || avisoSesion) && (
+      {/* Arriba solo si hay algo que avisar (sesión vencida); el contador normal va al pie, bajo la tabla: el
+          espectador abre esto para ver el marcador, no el refresco (revisión LB Open, 10-dic). En un evento la
+          frescura ya va en la cabecera («hace 8 s»). */}
+      {isLive && avisoSesion && (
         <RefreshStatus
           countdown={countdown}
           maxCountdown={INTERVALO_TORNEO_S}
@@ -312,6 +316,9 @@ export default function LiveView({
       {avisoEquipos}
       <div>{body}</div>
       {pie}
+      {isLive && !evento && !avisoSesion && (
+        <RefreshStatus countdown={countdown} maxCountdown={INTERVALO_TORNEO_S} onRefresh={refresh} alPie />
+      )}
 
       {/* Hint sutil cuando hay pocos jugadores en curso y de verdad queda alguien jugando (LB-33) */}
       {(filteredPlayers.length + filteredTeams.length) > 0

@@ -5,6 +5,7 @@
 // en su lugar con la vista de espectador de match play (titular, tira de hoyos y, abajo, el hoyo a hoyo). La ven
 // igual el espectador, el jugador y el anotador. Todo el cálculo viene del servidor (`armarCopaDelTorneo`).
 
+import { nombresConInicialDelPar } from '@/lib/iniciales'
 import { useEffect, useRef, useState, type Ref } from 'react'
 import type { CopaEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
@@ -235,6 +236,7 @@ function FilaDelMatch({ match: m, abierto, onToggle, filaRef }: {
   const lider = m.estado === 'sin_terminar' ? null : m.lider
   const colorLider = lider ? EQUIPO[equipoDe(m, lider)].texto : 'var(--text-2)'
   const quien = quienVaArribaEnLaFila(m)
+  const cortos = nombresConInicialDelPar(m.a.nombre, m.b.nombre)
   const nombre = (lado: 'a' | 'b') => {
     const gana = lider === lado
     return (
@@ -245,7 +247,8 @@ function FilaDelMatch({ match: m, abierto, onToggle, filaRef }: {
       }}>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', minWidth: 0, flexDirection: lado === 'a' ? 'row' : 'row-reverse' }}>
           <span style={{ fontSize: '15px', fontWeight: gana ? 700 : 500, color: m[lado].lado ? EQUIPO[m[lado].lado].texto : 'var(--text)', overflowWrap: 'anywhere' }}>
-            {m[lado].nombre}
+            {/* Inicial del nombre de pila: entero se partía en 2-3 líneas a 390 px. El nombre completo va en el aria-label. */}
+            {cortos[lado]}
           </span>
           {m.capitanes && <MarcaDeCapitan />}
         </span>
@@ -321,7 +324,11 @@ function MatchAbierto({ match: m, equipos, tarjeta }: { match: MatchEnVivo; equi
   return (
     <div style={{ padding: '12px', display: 'flex', flexDirection: 'column', gap: '10px', borderTop: '1px solid var(--border-md)', boxShadow: 'inset 3px 0 0 var(--brand)' }}>
       <div aria-live="polite" style={{ borderRadius: '14px', background: lider?.tinte ?? 'var(--surface-soft)', padding: '10px', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '2px' }}>
-        <span style={{ fontFamily: SERIF, fontSize: '24px', fontWeight: 700, lineHeight: 1.15, fontVariantNumeric: 'lining-nums', color: lider?.texto ?? 'var(--text)' }}>{titular}</span>
+        {/* «Por salir» no es un resultado: va en texto normal; el titular grande es solo para el estado del match
+            (la fila ya lo dice en grande; revisión del espectador, LB Open 10-dic). */}
+        {m.estado === 'sin_empezar'
+          ? <span style={{ fontFamily: SANS, fontSize: '15px', fontWeight: 600, color: 'var(--text-2)' }}>{titular}</span>
+          : <span style={{ fontFamily: SERIF, fontSize: '24px', fontWeight: 700, lineHeight: 1.15, fontVariantNumeric: 'lining-nums', color: lider?.texto ?? 'var(--text)' }}>{titular}</span>}
         {detalle && <span style={{ fontSize: '14px', color: 'var(--text-2)' }}>{detalle}</span>}
       </div>
       {holes.length > 0 && <MatchStrip mr={{ holes }} nombreA={m.a.nombre} nombreB={m.b.nombre} equipos={equipos} />}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { chipDeFormato, esClasificacionBruta, filasDeLaTarjeta, publicaPuntos, scoreDeLaFila } from './feed-en-vivo'
+import { chipDeFormato, enCanchaDelTorneo, esClasificacionBruta, filasDeLaTarjeta, publicaPuntos, scoreDeLaFila, separarPorTorneo } from './feed-en-vivo'
 import { COPY_CHIP_BRUTO, COPY_CLASIFICACION_BRUTA, COPY_SCORE_BRUTO } from '@/lib/vista-publica-copy'
 
 const strokeGross = { formato_juego: 'stroke_play', muestra_puntos: false, clasificacion_bruta: false }
@@ -96,5 +96,48 @@ describe('filasDeLaTarjeta — orden y posiciones con empate', () => {
     const stab = { formato_juego: 'stableford', muestra_puntos: true }
     const filas = filasDeLaTarjeta(stab, [j('Ana', 5, 9, 18), j('Beto', 1, 9, 20), j('Carla', 9, 9, 18)])
     expect(ver(filas)).toEqual(['1 Beto', 'T2 Ana', 'T2 Carla'])
+  })
+})
+
+describe('separarPorTorneo', () => {
+  const ronda = (id: string, torneo: { slug: string; nombre: string } | null, inicio: string, totalJugadores = 4, maxHolesCompleted = 0) =>
+    ({ id, torneo, formato_juego: 'match_play', course_name: 'C.G. Los Leones', inicio, totalJugadores, maxHolesCompleted })
+
+  it('una copa de 6 matches es UNA tarjeta; las rondas libres siguen sueltas', () => {
+    const ryder = { slug: 'lb-ryder', nombre: 'LB Ryder Cup' }
+    const rondas = [
+      ronda('libre', null, '2026-12-12T12:00:00Z'),
+      ...['m1', 'm2', 'm3', 'm4', 'm5', 'm6'].map((id, i) => ronda(id, ryder, `2026-12-12T11:0${i}:00Z`, i < 4 ? 2 : 4)),
+    ]
+    const { torneos, sueltas } = separarPorTorneo(rondas)
+    expect(sueltas.map((r) => r.id)).toEqual(['libre'])
+    expect(torneos).toEqual([{
+      slug: 'lb-ryder', nombre: 'LB Ryder Cup', formato_juego: 'match_play', course_name: 'C.G. Los Leones',
+      enCancha: 6, jugadores: 16, inicio: '2026-12-12T11:00:00Z', empezado: false,
+    }])
+  })
+
+  it('empezado en cuanto un match jugó un hoyo', () => {
+    const ryder = { slug: 'lb-ryder', nombre: 'LB Ryder Cup' }
+    const { torneos } = separarPorTorneo([ronda('m1', ryder, 'x', 2, 0), ronda('m2', ryder, 'x', 2, 3)])
+    expect(torneos[0].empezado).toBe(true)
+  })
+
+  it('dos torneos del mismo evento son dos tarjetas, en el orden del feed', () => {
+    const { torneos } = separarPorTorneo([
+      ronda('a', { slug: 'ph', nombre: 'Padre e Hijo' }, '2026-12-12T13:00:00Z'),
+      ronda('b', { slug: 'ryder', nombre: 'Ryder' }, '2026-12-12T11:00:00Z'),
+      ronda('c', { slug: 'ph', nombre: 'Padre e Hijo' }, '2026-12-12T12:00:00Z'),
+    ])
+    expect(torneos.map((t) => [t.slug, t.enCancha])).toEqual([['ph', 2], ['ryder', 1]])
+  })
+})
+
+describe('enCanchaDelTorneo', () => {
+  it('matches en match play, grupos en el resto, con singular', () => {
+    expect(enCanchaDelTorneo({ formato_juego: 'match_play', enCancha: 6 })).toBe('6 matches en cancha')
+    expect(enCanchaDelTorneo({ formato_juego: 'match_play', enCancha: 1 })).toBe('1 match en cancha')
+    expect(enCanchaDelTorneo({ formato_juego: 'scramble', enCancha: 8 })).toBe('8 grupos en cancha')
+    expect(enCanchaDelTorneo({ formato_juego: 'stroke_play', enCancha: 1 })).toBe('1 grupo en cancha')
   })
 })

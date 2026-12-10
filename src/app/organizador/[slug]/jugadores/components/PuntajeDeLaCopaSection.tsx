@@ -86,7 +86,7 @@ export function PuntajeDeLaCopaVista({ copa }: { copa: ValorEnCopa }) {
             {COPY_PUNTAJE.titulo}
           </h2>
           <p style={{ fontSize: '13px', color: 'var(--text-2)', margin: '4px 0 0', fontVariantNumeric: 'tabular-nums' }}>
-            {textoDePuntosDeLaCopa(copa.puntosEnJuego, { conPalabraPuntos: true })}
+            {textoDePuntosDeLaCopa(copa.puntosEnJuego)}
           </p>
         </div>
         <Toggle checked={encendido} onChange={copa.alternar} disabled={controlesInactivos} ariaLabel={COPY_PUNTAJE.titulo} />

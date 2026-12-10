@@ -44,8 +44,9 @@ export function CasillaDeHoyo({ numero, lado, etiqueta, tamano, descripcion, col
   /** Para lectores de pantalla: "Hoyo 7, ganan Pancho y Tomás". */
   descripcion: string
   colores?: ColoresDelDuelo
-  /** Pelota dorada bajo la casilla (`PuntoDeGolpe`): alguien recibe golpe en el hoyo. undefined = sin la fila. */
-  golpe?: boolean
+  /** Pelotas bajo la casilla (`PuntoDeGolpe`), una por lado que recibe golpe en el hoyo, del color de ese lado
+   *  ([] = nadie). undefined = sin la fila. */
+  golpe?: readonly string[]
 }) {
   const relleno = lado === 'pendiente' || lado === 'sin_jugar' ? null : lado === 'empate' ? EMPATE : colores[lado]
   const texto = lado === 'empate' ? '=' : lado === 'sin_jugar' ? '—' : relleno ? etiqueta : ''
@@ -69,7 +70,7 @@ export function CasillaDeHoyo({ numero, lado, etiqueta, tamano, descripcion, col
       >
         <span style={{ fontSize: letra.fluido }}>{texto}</span>
       </span>
-      {golpe !== undefined && <FilaDePuntosDeGolpe golpes={golpe ? 1 : 0} />}
+      {golpe !== undefined && <FilaDePuntosDeGolpe golpes={golpe.length} colores={golpe} />}
     </div>
   )
 }

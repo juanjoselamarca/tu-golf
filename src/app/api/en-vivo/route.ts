@@ -13,6 +13,7 @@ import type { Equipo } from '@/app/ronda-libre/[codigo]/types'
 import { captureError } from '@/lib/error-tracking'
 import type { FormatoJuego, Jugador, RondaLibre } from '@/types/ronda'
 import { SITE_URL } from '@/lib/site-url'
+import { torneosDeLasRondas, type TorneoDeLaRonda } from '@/lib/data/en-vivo/torneos-de-las-rondas'
 
 // force-dynamic necesario porque createClient() usa cookies().
 // El cache se maneja vía Cache-Control headers (s-maxage=10) que Vercel CDN respeta.
@@ -313,7 +314,15 @@ export async function GET(request: Request) {
         return null
       }
     }))
-    const rondas = resultados.filter((r): r is NonNullable<typeof r> => r != null)
+    // A qué torneo va cada ronda: la página junta los matches de un torneo en UNA tarjeta con link a su marcador.
+    // Si la lectura falla, el feed sale igual (cada ronda suelta, como antes): no se pierde el en vivo por esto.
+    const torneos = await torneosDeLasRondas(supabase, rondasRaw.map(r => r.id)).catch(err => {
+      void captureError(err, { context: 'api.en-vivo.torneos', level: 'warning', meta: { rondas: rondasRaw.length } })
+      return new Map<string, TorneoDeLaRonda>()
+    })
+    const rondas = resultados
+      .filter((r): r is NonNullable<typeof r> => r != null)
+      .map(r => ({ ...r, torneo: torneos.get(r.id) ?? null }))
 
     return NextResponse.json({
       rondas,

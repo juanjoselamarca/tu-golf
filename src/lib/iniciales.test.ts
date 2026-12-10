@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { inicialesDelNombre } from './iniciales'
+import { inicialesDelNombre, nombreConInicial, nombresConInicialDelPar } from './iniciales'
 
 describe('inicialesDelNombre', () => {
   it('primer nombre y última palabra', () => {
@@ -33,5 +33,26 @@ describe('inicialesDelNombre', () => {
   it('vacío: «?»', () => {
     expect(inicialesDelNombre('')).toBe('?')
     expect(inicialesDelNombre('   ')).toBe('?')
+  })
+})
+
+describe('nombreConInicial', () => {
+  it('inicial del nombre de pila + apellido paterno, a la chilena', () => {
+    expect(nombreConInicial('Juan José Lamarca')).toBe('J. Lamarca')
+    expect(nombreConInicial('Juan Pablo Pérez González')).toBe('J. Pérez')
+    expect(nombreConInicial('Tomás Lamarca')).toBe('T. Lamarca')
+    expect(nombreConInicial('Pedro de la Maza')).toBe('P. de la Maza')
+  })
+  it('el sufijo se conserva: en un Padre e Hijo es lo que los distingue', () => {
+    expect(nombreConInicial('Alberto Chadwick Sr.')).toBe('A. Chadwick Sr.')
+    expect(nombreConInicial('Alberto Chadwick Jr')).toBe('A. Chadwick Jr')
+  })
+  it('una palabra o vacío quedan igual', () => {
+    expect(nombreConInicial('Tomás')).toBe('Tomás')
+    expect(nombreConInicial('')).toBe('')
+  })
+  it('si los dos del match quedan iguales, van enteros', () => {
+    expect(nombresConInicialDelPar('Juan Lamarca', 'José Lamarca')).toEqual({ a: 'Juan Lamarca', b: 'José Lamarca' })
+    expect(nombresConInicialDelPar('Tomás Lamarca', 'Juan José Lamarca')).toEqual({ a: 'T. Lamarca', b: 'J. Lamarca' })
   })
 })

@@ -7,18 +7,20 @@
 /** Qué es el punto dorado: UNA leyenda para el scorer y la tira del en vivo (revisión Fable 09-dic: decían distinto). */
 export const LEYENDA_DEL_PUNTO_DE_GOLPE = 'Golpe de ventaja en el hoyo'
 
-export function PuntoDeGolpe() {
-  return <span aria-hidden="true" style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--brand-on-bg)', flexShrink: 0 }} />
+/** `color`: el del lado que recibe el golpe en una copa (sin él no se sabe quién lo recibe; revisión LB Open, 10-dic). */
+export function PuntoDeGolpe({ color }: { color?: string } = {}) {
+  return <span aria-hidden="true" style={{ width: '6px', height: '6px', borderRadius: '50%', background: color ?? 'var(--brand-on-bg)', flexShrink: 0 }} />
 }
 
 /**
  * La fila de las pelotas bajo un hoyo o un score: siempre del mismo alto (6 px), con o sin golpe, para que los números
  * de la fila queden alineados. `golpes`: cuántos recibe (0 = fila vacía).
  */
-export function FilaDePuntosDeGolpe({ golpes }: { golpes: number }) {
+export function FilaDePuntosDeGolpe({ golpes, colores }: { golpes: number; /** Un color por punto (el del lado que lo recibe). */ colores?: readonly string[] }) {
+  const puntos = colores ?? Array.from({ length: Math.max(0, golpes) }, () => undefined)
   return (
     <span aria-hidden="true" style={{ height: '6px', display: 'flex', justifyContent: 'center', gap: '3px' }}>
-      {Array.from({ length: Math.max(0, golpes) }, (_, i) => <PuntoDeGolpe key={i} />)}
+      {puntos.map((color, i) => <PuntoDeGolpe key={i} color={color} />)}
     </span>
   )
 }

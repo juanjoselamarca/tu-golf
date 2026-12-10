@@ -47,8 +47,8 @@ describe('CopaRyder (lienzo 10 · 10b · 10c)', () => {
     expect(screen.getByText('Gana el primero en llegar a 3½')).toBeTruthy()
     const filas = screen.getAllByRole('button', { expanded: false })
     // Al centro, con nombre, quién va arriba (o ganó): el nombre corto del match (padre e hijo: el de pila).
-    expect(textoDe(filas[0])).toBe('Tomás LamarcaTomásGanó 2&1Falta cerrar la tarjetaJuan José Lamarca')
-    expect(textoDe(filas[1])).toBe('Agustín PérezPérez1 UPquedan 3Cristián Ross')
+    expect(textoDe(filas[0])).toBe('T. LamarcaTomásGanó 2&1Falta cerrar la tarjetaJ. Lamarca')
+    expect(textoDe(filas[1])).toBe('A. PérezPérez1 UPquedan 3C. Ross')
     expect(filas[1].getAttribute('aria-label')).toBe('Agustín Pérez contra Cristián Ross. Agustín Pérez 1 UP, quedan 3')
   })
 
@@ -58,9 +58,9 @@ describe('CopaRyder (lienzo 10 · 10b · 10c)', () => {
     expect(screen.getByText('1 UP Pérez con 3 por jugar')).toBeTruthy()
     expect(screen.getByText('6 de 9 hoyos')).toBeTruthy()
     expect(screen.getByRole('img', { name: 'Hoyo 3 · Par 4 · Agustín gana' })).toBeTruthy()
-    expect(screen.getByRole('img', { name: 'Hoyo 4 · Par 4 · Empate · con golpe' })).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Hoyo 4 · Par 4 · Empate · golpe para Senior' })).toBeTruthy()
     expect(screen.getByRole('img', { name: 'Hoyo 5 · Par 4 · Agustín gana' })).toBeTruthy()
-    expect(screen.getByRole('img', { name: 'Hoyo 7 · Par 4 · Por jugar · con golpe' })).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Hoyo 7 · Par 4 · Por jugar · golpe para Senior' })).toBeTruthy()
     expect(screen.queryByRole('table')).toBeNull()
   })
 
@@ -107,9 +107,9 @@ describe('CopaRyder (lienzo 10 · 10b · 10c)', () => {
 })
 
 describe('CopaRyder: valor por match (decisión 01-dic)', () => {
-  it('con todo a 1: sin «vale», sin «Copa a …» y la proyección de siempre', () => {
+  it('con todo a 1: sin «vale», sin «puntos en juego» y la proyección de siempre', () => {
     const { container } = render(<CopaRyder copa={copa} />)
-    expect(container.textContent).not.toMatch(/vale|Capitanes|Copa a/)
+    expect(container.textContent).not.toMatch(/vale|Capitanes|puntos en juego/)
     expect(screen.getByLabelText('Cierre proyectado: Junior 3, Senior 1')).toBeTruthy()
   })
 
@@ -120,10 +120,10 @@ describe('CopaRyder: valor por match (decisión 01-dic)', () => {
       matches: [ruizCorrea, { ...perezRoss, valor: 2, capitanes: true }],
     }
     render(<CopaRyder copa={conValor} />)
-    expect(screen.getByText('Copa a 7 · gana con 4')).toBeTruthy()
+    expect(screen.getByText('7 puntos en juego · gana con 4')).toBeTruthy()
     expect(screen.queryByText(/Gana el primero/)).toBeNull()
     const fila = screen.getByRole('button', { name: /^Capitanes · vale 2\. Agustín Pérez contra/ })
-    expect(textoDe(fila)).toBe('Agustín PérezC×2Pérez1 UPquedan 3Cristián RossC')
+    expect(textoDe(fila)).toBe('A. PérezC×2Pérez1 UPquedan 3C. RossC')
     expect(within(fila).getAllByTestId('marca-de-capitan')).toHaveLength(2)
     // Legible al sol: la (C) no baja de 12 px (a 10 px no se leía; revisión 9-dic).
     for (const c of within(fila).getAllByTestId('marca-de-capitan')) expect(parseFloat(c.style.fontSize)).toBeGreaterThanOrEqual(12)
@@ -135,7 +135,7 @@ describe('CopaRyder: valor por match (decisión 01-dic)', () => {
     expect(within(otra).getByTestId('fila-flecha')).toBeTruthy()
   })
 
-  it('decidida: sin «Cierre proyectado»; con valores, «Copa a 7 · gana con 4» bajo el titular', () => {
+  it('decidida: sin «Cierre proyectado»; con valores, «7 puntos en juego · gana con 4» bajo el titular', () => {
     const decidida: CopaEnVivo = {
       ...copa,
       marcador: { ...copa.marcador!, oficial: { A: 4, B: 1 }, puntosEnJuego: 7, puntosParaGanar: 4, decidida: 'A' },
@@ -143,7 +143,7 @@ describe('CopaRyder: valor por match (decisión 01-dic)', () => {
     }
     render(<CopaRyder copa={decidida} />)
     expect(screen.getByText('Junior gana la copa')).toBeTruthy()
-    expect(screen.getByText('Copa a 7 · gana con 4')).toBeTruthy()
+    expect(screen.getByText('7 puntos en juego · gana con 4')).toBeTruthy()
     expect(screen.queryByLabelText(/Cierre proyectado/)).toBeNull()
   })
 })

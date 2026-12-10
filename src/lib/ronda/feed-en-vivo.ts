@@ -14,6 +14,7 @@ import { formatVsPar } from '@/golf/share/vs-par'
 import { formatPuntosStableford } from '@/golf/leaderboard/formato-score'
 import { COPY_CHIP_BRUTO, COPY_SCORE_BRUTO } from '@/lib/vista-publica-copy'
 import { etiquetasDePosicion } from '@/golf/core/posiciones'
+import { isMatchPlayFormat } from '@/golf/formats'
 
 /** Lo que la tarjeta necesita saber de una ronda del feed. */
 export interface RondaDelFeed {
@@ -100,4 +101,62 @@ export function filasDeLaTarjeta<J extends JugadorDelFeed>(
   })
   const posiciones = etiquetasDePosicion(ordenados, (a, b) => score(a) === score(b), { sinPosicion: sinHoyos })
   return ordenados.map((jugador, i) => ({ jugador, posicion: posiciones[i] }))
+}
+
+/** Una tarjeta del feed por torneo: sus grupos o matches en cancha, juntos, con link a su marcador. */
+export interface TorneoEnElFeed {
+  slug: string
+  nombre: string
+  formato_juego: string
+  course_name: string
+  /** Grupos o matches del torneo en cancha ahora. */
+  enCancha: number
+  /** Personas en cancha (suma de los grupos). */
+  jugadores: number
+  /** La salida más temprana: de ahí el «Hace Xh». */
+  inicio: string
+  /** ¿Algún grupo jugó ya un hoyo? Sin eso la tarjeta dice «Por comenzar», no «Hace 24m». */
+  empezado: boolean
+}
+
+interface RondaConTorneo {
+  torneo?: { slug: string; nombre: string } | null
+  formato_juego: string
+  course_name: string
+  inicio: string
+  totalJugadores: number
+  maxHolesCompleted: number
+}
+
+/**
+ * Separa las rondas de torneo (una tarjeta por torneo) de las rondas libres (una tarjeta cada una). Sin esto, una copa
+ * de 6 matches salía como 6 tarjetas «Match Play» sueltas, sin el nombre del torneo ni los equipos (revisión del
+ * espectador, LB Open 10-dic). El orden de los torneos es el de su primera ronda en el feed.
+ */
+export function separarPorTorneo<T extends RondaConTorneo>(rondas: readonly T[]): { torneos: TorneoEnElFeed[]; sueltas: T[] } {
+  const torneos = new Map<string, TorneoEnElFeed>()
+  const sueltas: T[] = []
+  for (const r of rondas) {
+    if (!r.torneo) { sueltas.push(r); continue }
+    const t = torneos.get(r.torneo.slug)
+    if (!t) {
+      torneos.set(r.torneo.slug, {
+        slug: r.torneo.slug, nombre: r.torneo.nombre, formato_juego: r.formato_juego, course_name: r.course_name,
+        enCancha: 1, jugadores: r.totalJugadores, inicio: r.inicio, empezado: r.maxHolesCompleted > 0,
+      })
+      continue
+    }
+    t.enCancha += 1
+    t.jugadores += r.totalJugadores
+    t.empezado ||= r.maxHolesCompleted > 0
+    if (r.inicio < t.inicio) t.inicio = r.inicio
+  }
+  return { torneos: [...torneos.values()], sueltas }
+}
+
+/** «6 matches en cancha» / «1 grupo en cancha». */
+export function enCanchaDelTorneo(t: Pick<TorneoEnElFeed, 'formato_juego' | 'enCancha'>): string {
+  const match = isMatchPlayFormat(t.formato_juego)
+  const unidad = match ? (t.enCancha === 1 ? 'match' : 'matches') : (t.enCancha === 1 ? 'grupo' : 'grupos')
+  return `${t.enCancha} ${unidad} en cancha`
 }

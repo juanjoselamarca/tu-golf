@@ -21,3 +21,36 @@ export function inicialesDelNombre(nombre: string): string {
   const apellido = partes.length >= 4 ? partes[2] : partes[partes.length - 1]
   return (partes[0][0] + apellido[0]).toUpperCase()
 }
+
+const SUFIJOS_DE_NOMBRE = /^(sr|jr|hijo|padre|ii|iii|iv)\.?$/i
+
+/**
+ * Inicial del nombre de pila + apellido paterno, a la chilena (la misma regla que `inicialesDelNombre`): «Juan José
+ * Lamarca» → «J. Lamarca», «Juan Pablo Pérez González» → «J. Pérez», «Pedro de la Maza» → «P. de la Maza». Un sufijo
+ * (Sr., Jr., Hijo) se conserva: en un Padre e Hijo es lo que los distingue («A. Chadwick Sr.»). Para filas angostas
+ * (la fila del match de la copa a 390 px): el nombre entero se partía en 2 o 3 líneas (revisión del espectador, LB Open
+ * 10-dic). Una sola palabra queda igual.
+ */
+export function nombreConInicial(nombre: string): string {
+  const todas = (nombre ?? '').trim().split(/\s+/).filter(Boolean)
+  const sufijo = todas.length > 2 && SUFIJOS_DE_NOMBRE.test(todas[todas.length - 1]) ? todas[todas.length - 1] : null
+  const partes = sufijo ? todas.slice(0, -1) : todas
+  if (partes.length < 2) return todas.join(' ')
+  const palabras = partes.map((p, i) => ({ p, i })).filter(({ p }) => !esParticulaDeApellido(p) && !esConjuncionDeApellidos(p))
+  if (palabras.length < 2) return todas.join(' ')
+  const paterno = palabras[palabras.length >= 4 ? 2 : palabras.length - 1].i
+  // Las partículas pegadas antes del paterno van con él («de la Maza»).
+  let desde = paterno
+  while (desde > 1 && esParticulaDeApellido(partes[desde - 1])) desde--
+  const apellido = partes.slice(desde, paterno + 1).join(' ')
+  return `${partes[0][0].toUpperCase()}. ${apellido}${sufijo ? ` ${sufijo}` : ''}`
+}
+
+/**
+ * Los dos nombres de un match con `nombreConInicial`; si así quedan iguales («J. Lamarca» y «J. Lamarca»), enteros.
+ */
+export function nombresConInicialDelPar(a: string, b: string): { a: string; b: string } {
+  const ca = nombreConInicial(a)
+  const cb = nombreConInicial(b)
+  return ca.toLowerCase() === cb.toLowerCase() ? { a, b } : { a: ca, b: cb }
+}
