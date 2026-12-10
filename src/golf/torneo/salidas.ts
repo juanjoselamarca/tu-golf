@@ -259,8 +259,8 @@ export function homonimoDeOtraSalida<G extends { id: string; tee_time?: HoraDeSa
 /**
  * Por qué la cuenta `perfil` (encontrada con el buscador «Otro usuario de Golfers+…») no puede anotar `grupo`; null =
  * puede. FUENTE ÚNICA del buscador antes de iniciar y en cancha: un jugador de otra salida (`puedeAnotarElGrupo`), o
- * una cuenta con el mismo nombre que un inscrito sin cuenta de otra salida (`homonimoDeOtraSalida`: se trata como que
- * juega, y se pregunta).
+ * una cuenta con el mismo nombre que un inscrito sin cuenta de otra salida (`homonimoDeOtraSalida`: se pregunta «¿Es X?»,
+ * pero se puede elegir igual: padre e hijo con el mismo nombre). Bloquea o solo avisa: `motivoImpideAnotar`.
  */
 export function motivoParaNoAnotarElGrupo<G extends { id: string; tee_time?: HoraDeSalida; players: ReadonlyArray<{ player_id: string }> }>(
   grupo: G,
@@ -276,6 +276,14 @@ export function motivoParaNoAnotarElGrupo<G extends { id: string; tee_time?: Hor
   const homonimo = homonimoDeOtraSalida(grupo, sinCuenta, perfil.name)
   if (!homonimo) return null
   return `¿Es ${homonimo.nombre}? ${homonimo.grupo ? `Juega en ${nombreDelGrupo(homonimo.grupo)}` : 'Juega el torneo'}`
+}
+
+/**
+ * Si el motivo de `motivoParaNoAnotarElGrupo` impide elegir la cuenta (juega en otra salida) o solo avisa (homónimo de
+ * un inscrito sin cuenta: puede ser otra persona, y se elige igual).
+ */
+export function motivoImpideAnotar(motivo: string | null): boolean {
+  return motivo === COPY_JUEGA_EN_OTRA_SALIDA
 }
 
 /**

@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, type CSSProperties } from 'react'
 import { Button } from '@/components/ui/Button'
 import { PROFILE_SEARCH_MIN_CHARS } from '@/lib/profile-search'
+import { motivoImpideAnotar } from '@/golf/torneo/salidas'
 import { inputStyle } from '../styles'
 import { useProfileSearch, type Profile } from '../hooks/useProfileSearch'
 import { EstadoBusquedaPerfil } from './EstadoBusquedaPerfil'
@@ -13,8 +14,8 @@ const detalle: CSSProperties = { display: 'block', fontSize: '13px', color: 'var
 
 interface Props {
   grupo: string
-  /** null = se puede elegir; un texto = por qué no (`motivoParaNoAnotarElGrupo`: juega en otra salida, o se llama igual
-   *  que un inscrito sin cuenta de otra salida). */
+  /** null = se puede elegir; un texto = por qué no (`motivoParaNoAnotarElGrupo`). Si juega en otra salida no se elige;
+   *  si solo se llama igual que un inscrito sin cuenta, se avisa y se puede «Elegir igual» (`motivoImpideAnotar`). */
   motivoParaNoElegir: (perfil: Pick<Profile, 'id' | 'name'>) => string | null
   onElegir: (perfil: Pick<Profile, 'id' | 'name'>) => void
   onCancelar: () => void
@@ -57,15 +58,17 @@ export function BuscadorDeAnotador({ grupo, motivoParaNoElegir, onElegir, onCanc
         <ul aria-label="Resultados" style={{ listStyle: 'none', margin: '8px 0 0', padding: 0 }}>
           {visibles.map((p) => {
             const motivo = motivoParaNoElegir({ id: p.id, name: p.name })
+            const impide = motivoImpideAnotar(motivo)
             return (
               <li key={p.id} style={fila}>
                 <span style={nombre}>
                   {p.name}
                   {p.email && <span style={detalle}>{p.email}</span>}
+                  {motivo && !impide && <span style={detalle}>{motivo}</span>}
                 </span>
-                {motivo
+                {impide
                   ? <span style={{ ...detalle, flexShrink: 0, maxWidth: '40%', textAlign: 'right' }}>{motivo}</span>
-                  : <Button variant="nav" onClick={() => onElegir({ id: p.id, name: p.name })}>Elegir</Button>}
+                  : <Button variant="nav" onClick={() => onElegir({ id: p.id, name: p.name })}>{motivo ? 'Elegir igual' : 'Elegir'}</Button>}
               </li>
             )
           })}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cuantasSalidas, mismaSalida, seAnotanJuntas, gruposPorSalidaPorDefecto, horasDeSalida, horasParaLosSinHora, intervaloDeSalida, salidaSinCuentas, minutosDeInicio, puedeAnotarElGrupo, cuentaQueNoJuega, horaDeInicio, unidadDelGrupo, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo, homonimoDeOtraSalida, motivoParaNoAnotarElGrupo, nombreComparable, COPY_JUEGA_EN_OTRA_SALIDA } from './salidas'
+import { cuantasSalidas, mismaSalida, seAnotanJuntas, gruposPorSalidaPorDefecto, horasDeSalida, horasParaLosSinHora, intervaloDeSalida, salidaSinCuentas, minutosDeInicio, puedeAnotarElGrupo, cuentaQueNoJuega, horaDeInicio, unidadDelGrupo, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo, homonimoDeOtraSalida, motivoParaNoAnotarElGrupo, nombreComparable, motivoImpideAnotar, COPY_JUEGA_EN_OTRA_SALIDA } from './salidas'
 
 describe('unidadDelGrupo', () => {
   it('match play manda sobre equipo; sin ninguno es grupo', () => {
@@ -238,5 +238,13 @@ describe('motivoParaNoAnotarElGrupo / homonimoDeOtraSalida (inscrito a mano sin 
 
   it('sin nombre en el perfil no hay homónimo', () => {
     expect(homonimoDeOtraSalida(m1, sinCuenta, '  ')).toBeNull()
+  })
+})
+
+describe('motivoImpideAnotar', () => {
+  it('solo jugar en otra salida impide; el homónimo avisa y se elige igual', () => {
+    expect(motivoImpideAnotar(COPY_JUEGA_EN_OTRA_SALIDA)).toBe(true)
+    expect(motivoImpideAnotar('¿Es José Pérez? Juega en Match 2')).toBe(false)
+    expect(motivoImpideAnotar(null)).toBe(false)
   })
 })
