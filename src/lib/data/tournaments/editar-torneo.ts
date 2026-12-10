@@ -8,6 +8,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { captureError } from '@/lib/error-tracking'
 import { resolveFormatoJuego } from '@/golf/formats'
 import { hoyoDeSalidaEfectivo, type HoyoDeSalidaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
+import { modoDeJuego } from '@/golf/core/rules'
+import { displayTees } from './hoja-salida'
 
 type Cliente = Pick<SupabaseClient, 'from'>
 
@@ -20,16 +22,27 @@ export interface TorneoDelFormularioDeEdicion {
   hole_count: number
   /** `tournaments.hoyo_inicio` (1 o 10). */
   hoyo_inicio: number | null
-  tees: string; use_handicap: boolean; date_start: string | null
+  /** `modo_juego` ('neto' | 'gross'): se muestra, no se edita acá. */
+  modo_juego: string | null
+  date_start: string | null
+  /** Fecha de la última ronda. En un torneo de una ronda es `date_start` y se mueve con ella. */
+  date_end: string | null
+  total_rounds: number | null
+  /** Fecha de la ronda 2 (`tournament_rounds`): la primera no puede quedar después. null con una ronda. */
+  fecha_ronda_2: string | null
+  /** Cómo se asignan los tees (`tournaments.tees`), en palabras (`displayTees`). null si no hay. */
+  tees_etiqueta: string | null
   cover_image_url: string | null; courses: { id: string; nombre: string } | null
   organizer_id: string
   status?: string
   /** Hay golpes en `hole_scores` (tarjetas individuales). */
   has_scores: boolean
+  /** Categorías del torneo (en una copa, sus dos equipos). Solo se muestran. */
+  categorias: Array<{ id: string; name: string }>
 }
 
 const SELECT_TORNEO =
-  'id, name, slug, format, formato_juego, hole_count, hoyo_inicio, tees, use_handicap, date_start, cover_image_url, organizer_id, status, courses(id, nombre)'
+  'id, name, slug, format, formato_juego, modo_juego, hole_count, hoyo_inicio, date_start, date_end, total_rounds, tees, cover_image_url, organizer_id, status, courses(id, nombre)'
 
 /** El torneo del formulario, o null si no existe. El dueño lo valida la página. */
 export async function leerTorneoParaEditar(supabase: Cliente, slug: string): Promise<TorneoDelFormularioDeEdicion | null> {
@@ -40,11 +53,39 @@ export async function leerTorneoParaEditar(supabase: Cliente, slug: string): Pro
     return null
   }
   if (!data) return null
-  const t = data as unknown as Omit<TorneoDelFormularioDeEdicion, 'has_scores'> & { formato_juego: string | null }
+  const t = data as unknown as Omit<TorneoDelFormularioDeEdicion, 'has_scores' | 'categorias' | 'fecha_ronda_2' | 'tees_etiqueta'>
+    & { formato_juego: string | null; tees: string | null }
 
-  const hasScores = await torneoTieneGolpes(supabase, t.id)
-  const { formato_juego, ...resto } = t
-  return { ...resto, format: resolveFormatoJuego({ formato_juego, format: t.format }), has_scores: hasScores }
+  const [hasScores, categorias, fechaRonda2] = await Promise.all([
+    torneoTieneGolpes(supabase, t.id), leerCategorias(supabase, t.id),
+    (t.total_rounds ?? 1) > 1 ? leerFechaDeLaRonda2(supabase, t.id) : Promise.resolve(null),
+  ])
+  const { formato_juego, tees, ...resto } = t
+  return {
+    ...resto, format: resolveFormatoJuego({ formato_juego, format: t.format }), has_scores: hasScores, categorias,
+    fecha_ronda_2: fechaRonda2, tees_etiqueta: tees ? displayTees(tees) : null,
+  }
+}
+
+/** Fecha de la ronda 2. Un fallo no bloquea: se valida contra `date_end` (la última ronda). */
+export async function leerFechaDeLaRonda2(supabase: Cliente, torneoId: string): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('tournament_rounds').select('date').eq('tournament_id', torneoId).eq('round_number', 2).maybeSingle()
+  if (error) {
+    await captureError(error, { context: 'torneo.editar.ronda-2', meta: { torneoId } })
+    return null
+  }
+  return (data as { date: string | null } | null)?.date ?? null
+}
+
+/** Nombres de las categorías (equipos de la copa). Un fallo no bloquea la edición: la fila no se muestra. */
+async function leerCategorias(supabase: Cliente, torneoId: string): Promise<Array<{ id: string; name: string }>> {
+  const { data, error } = await supabase.from('categories').select('id, name').eq('tournament_id', torneoId)
+  if (error) {
+    await captureError(error, { context: 'torneo.editar.categorias', meta: { torneoId } })
+    return []
+  }
+  return (data as Array<{ id: string; name: string }> | null) ?? []
 }
 
 /**
@@ -79,36 +120,61 @@ export interface EdicionDelTorneo {
   name: string
   courseId: string
   format: string
+  /** 'neto' | 'gross'. Se escribe con la estructura (solo en borrador sin golpes). */
+  modo: string
   holeCount: number
   hoyoInicio: number | null | undefined
-  tees: string
-  useHandicap: boolean
   coverImageUrl: string | null
   dateStart: string
+  /** Rondas del torneo: con una sola, la fecha de término es la misma de inicio. */
+  totalRounds: number | null | undefined
+  /** Nombres de los equipos de la copa (categorías). Se escriben con la estructura. */
+  equipos?: Array<{ id: string; name: string }>
 }
 
+/**
+ * Lo que la pantalla mostró fijo. Lo fijo NO viaja en el UPDATE: si otra pestaña inicia el torneo, guardar el nombre
+ * no puede reescribir su formato, hoyos o cancha con los valores que la pantalla tenía cargados.
+ */
+export interface CandadosDeLaEdicion { estructuraBloqueada: boolean; canchaBloqueada: boolean }
+
+/** Estados en que se puede escribir cada parte. El guard va en el UPDATE (`.in('status', …)`), no solo en la pantalla. */
+export const ESTADOS_QUE_EDITAN_LA_ESTRUCTURA = ['draft'] as const
+export const ESTADOS_QUE_EDITAN_LA_CANCHA = ['draft', 'open'] as const
+
 /** La fila que se escribe. Pura para testearla. */
-export function filaDeLaEdicion(e: EdicionDelTorneo) {
+export function filaDeLaEdicion(e: EdicionDelTorneo, candados: CandadosDeLaEdicion) {
   return {
     name: e.name,
-    course_id: e.courseId,
-    // `formato_juego` es la columna que manda (`resolveFormatoJuego`): se escriben las dos, como al publicar el
-    // borrador. Antes solo `format`, y un cambio de formato acá no llegaba al motor.
-    format: e.format,
-    formato_juego: e.format,
-    ...filaDeLosHoyos(e),
-    tees: e.tees,
-    use_handicap: e.useHandicap,
+    ...(candados.canchaBloqueada ? {} : { course_id: e.courseId }),
+    ...(candados.estructuraBloqueada ? {} : {
+      // `formato_juego` es la columna que manda (`resolveFormatoJuego`): se escriben las dos, como al publicar el
+      // borrador. Antes solo `format`, y un cambio de formato acá no llegaba al motor.
+      format: e.format,
+      formato_juego: e.format,
+      modo_juego: modoDeJuego(e.modo),
+      // `hcp_pct` NO se escribe: este formulario no lo edita, y todos lo leen por `hcpPctDelTorneo` (gross o bola
+      // compartida → 100). Si pasar a gross lo dejara en 100, volver a neto perdía en silencio el 85 % elegido.
+      ...filaDeLosHoyos(e),
+    }),
+    // `tees` y `use_handicap` no se escriben: `tees` guarda el modo de asignación del wizard (por jugador, manual), y
+    // el formulario ofrecía cuatro colores fijos que lo pisaban y cambiaban el tee con que se calcula el hándicap.
     cover_image_url: e.coverImageUrl,
     date_start: e.dateStart,
+    // Un torneo de una ronda termina el mismo día: sin esto, mover la fecha dejaba `date_end` en la vieja y el torneo
+    // seguía «en vivo» (o terminaba) según la fecha anterior. Con varias rondas, sus fechas no se tocan acá.
+    ...((e.totalRounds ?? 1) <= 1 ? { date_end: e.dateStart } : {}),
   }
 }
 
-/** Guarda la edición. Devuelve false si la base la rechazó. */
-export async function guardarEdicionDelTorneo(supabase: Cliente, torneoId: string, e: EdicionDelTorneo): Promise<boolean> {
-  const { error } = await supabase.from('tournaments').update(filaDeLaEdicion(e)).eq('id', torneoId)
-  return !error
+/** El estado que exige el UPDATE: el más estricto de lo que viaja. null = solo datos libres (nombre, fecha, portada). */
+export function estadosQuePermitenLaEdicion(candados: CandadosDeLaEdicion): readonly string[] | null {
+  if (!candados.estructuraBloqueada) return ESTADOS_QUE_EDITAN_LA_ESTRUCTURA
+  if (!candados.canchaBloqueada) return ESTADOS_QUE_EDITAN_LA_CANCHA
+  return null
 }
+
+export const MENSAJE_CAMBIO_DE_ESTADO = 'El torneo cambió de estado, recarga la página.'
 
 /**
  * Formato y cantidad de hoyos son la estructura del torneo: se fijan apenas deja de ser borrador (o si ya tiene golpes).
@@ -116,7 +182,12 @@ export async function guardarEdicionDelTorneo(supabase: Cliente, torneoId: strin
  * en juego sin golpes individuales. La usan «Editar torneo» y el selector de hoyos del panel (Preparar).
  */
 export function estructuraDelTorneoBloqueada(status: string | null | undefined, hasScores = false): boolean {
-  return hasScores || (status != null && status !== 'draft')
+  return hasScores || (status != null && !(ESTADOS_QUE_EDITAN_LA_ESTRUCTURA as readonly string[]).includes(status))
+}
+
+/** La cancha se fija recién cuando el torneo empezó: ahí sus tarjetas ya nacieron sobre ella (LB-21). */
+export function canchaDelTorneoBloqueada(status: string | null | undefined, hasScores = false): boolean {
+  return hasScores || (status != null && !(ESTADOS_QUE_EDITAN_LA_CANCHA as readonly string[]).includes(status))
 }
 
 /** Las columnas de los hoyos. Un 10 que el motor no juega (18 hoyos, match play) se guarda como 1. */

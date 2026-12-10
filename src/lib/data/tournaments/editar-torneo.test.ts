@@ -1,26 +1,70 @@
 // «Editar torneo»: la fila que se guarda. El hoyo de salida pasa por la regla del motor y el formato va a las dos
-// columnas (formato_juego manda en el motor).
-import { describe, it, expect, vi } from 'vitest'
+// columnas (formato_juego manda en el motor). Lo fijo no viaja y el UPDATE lleva el estado (revisión Fable #1085, P1).
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const mockCapture = vi.fn()
 vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => mockCapture(...a) }))
 
-import { estructuraDelTorneoBloqueada, filaDeLaEdicion, filaDeLosHoyos, guardarHoyosDelTorneo, leerTorneoParaEditar, type EdicionDelTorneo } from './editar-torneo'
+import {
+  canchaDelTorneoBloqueada, estructuraDelTorneoBloqueada, filaDeLaEdicion, filaDeLosHoyos,
+  guardarHoyosDelTorneo, leerTorneoParaEditar, type CandadosDeLaEdicion, type EdicionDelTorneo,
+} from './editar-torneo'
 
 const base: EdicionDelTorneo = {
-  name: 'Padre-Hijo', courseId: 'c1', format: 'scramble', holeCount: 9, hoyoInicio: 10, tees: 'blanco',
-  useHandicap: true, coverImageUrl: null, dateStart: '2026-12-10',
+  name: 'Padre-Hijo', courseId: 'c1', format: 'scramble', modo: 'neto', holeCount: 9, hoyoInicio: 10,
+  coverImageUrl: null, dateStart: '2026-12-10', totalRounds: 1,
 }
+const libre: CandadosDeLaEdicion = { estructuraBloqueada: false, canchaBloqueada: false }
+const enJuego: CandadosDeLaEdicion = { estructuraBloqueada: true, canchaBloqueada: true }
+const abierto: CandadosDeLaEdicion = { estructuraBloqueada: true, canchaBloqueada: false }
+
+beforeEach(() => { mockCapture.mockClear() })
 
 describe('filaDeLaEdicion', () => {
   it('scramble de 9 por el 10 → hoyo_inicio 10, formato en format y formato_juego', () => {
-    expect(filaDeLaEdicion(base)).toMatchObject({ hole_count: 9, hoyo_inicio: 10, format: 'scramble', formato_juego: 'scramble' })
+    expect(filaDeLaEdicion(base, libre)).toMatchObject({ hole_count: 9, hoyo_inicio: 10, format: 'scramble', formato_juego: 'scramble' })
   })
 
   it('un 10 que el motor no juega se guarda como 1', () => {
-    expect(filaDeLaEdicion({ ...base, holeCount: 18 }).hoyo_inicio).toBe(1)
-    expect(filaDeLaEdicion({ ...base, format: 'match_play' }).hoyo_inicio).toBe(1)
-    expect(filaDeLaEdicion({ ...base, hoyoInicio: null }).hoyo_inicio).toBe(1)
+    expect(filaDeLaEdicion({ ...base, holeCount: 18 }, libre).hoyo_inicio).toBe(1)
+    expect(filaDeLaEdicion({ ...base, format: 'match_play' }, libre).hoyo_inicio).toBe(1)
+    expect(filaDeLaEdicion({ ...base, hoyoInicio: null }, libre).hoyo_inicio).toBe(1)
+  })
+
+  it('modalidad: escribe modo_juego y NO hcp_pct (neto 85 % → gross → neto recupera su 85 %)', () => {
+    expect(filaDeLaEdicion({ ...base, format: 'stroke_play', modo: 'gross' }, libre)).toMatchObject({ modo_juego: 'gross' })
+    expect(filaDeLaEdicion({ ...base, format: 'stroke_play', modo: 'gross' }, libre)).not.toHaveProperty('hcp_pct')
+    expect(filaDeLaEdicion({ ...base, format: 'stroke_play', modo: 'neto' }, libre)).not.toHaveProperty('hcp_pct')
+  })
+})
+
+describe('filaDeLaEdicion — lo fijo no viaja (otra pestaña pudo iniciar el torneo)', () => {
+  it('torneo en juego: sin format, formato_juego, modo, hoyos ni cancha', () => {
+    const fila = filaDeLaEdicion(base, enJuego)
+    for (const col of ['format', 'formato_juego', 'modo_juego', 'hcp_pct', 'hole_count', 'hoyo_inicio', 'course_id']) {
+      expect(fila).not.toHaveProperty(col)
+    }
+    expect(fila).toMatchObject({ name: 'Padre-Hijo', date_start: '2026-12-10' })
+  })
+  it('abierto: viaja la cancha, no la estructura', () => {
+    const fila = filaDeLaEdicion(base, abierto)
+    expect(fila).toHaveProperty('course_id', 'c1')
+    expect(fila).not.toHaveProperty('format')
+    expect(fila).not.toHaveProperty('hole_count')
+  })
+})
+
+describe('filaDeLaEdicion — fecha y lo que no se pisa', () => {
+  it('una ronda: date_end se mueve con date_start', () => {
+    expect(filaDeLaEdicion({ ...base, dateStart: '2026-12-12' }, libre)).toMatchObject({ date_start: '2026-12-12', date_end: '2026-12-12' })
+  })
+  it('varias rondas: date_end no se toca', () => {
+    expect(filaDeLaEdicion({ ...base, totalRounds: 3 }, libre)).not.toHaveProperty('date_end')
+  })
+  it('no escribe tees ni use_handicap (tees guarda el modo de asignación del wizard)', () => {
+    const fila = filaDeLaEdicion(base, libre)
+    expect(fila).not.toHaveProperty('tees')
+    expect(fila).not.toHaveProperty('use_handicap')
   })
 })
 
@@ -51,6 +95,13 @@ describe('estructuraDelTorneoBloqueada', () => {
     expect(estructuraDelTorneoBloqueada('open')).toBe(true)
     expect(estructuraDelTorneoBloqueada('in_progress')).toBe(true)
     expect(estructuraDelTorneoBloqueada(null)).toBe(false)
+  })
+  it('la cancha se fija recién al empezar', () => {
+    expect(canchaDelTorneoBloqueada('draft')).toBe(false)
+    expect(canchaDelTorneoBloqueada('open')).toBe(false)
+    expect(canchaDelTorneoBloqueada('open', true)).toBe(true)
+    expect(canchaDelTorneoBloqueada('in_progress')).toBe(true)
+    expect(canchaDelTorneoBloqueada('closed')).toBe(true)
   })
 })
 
