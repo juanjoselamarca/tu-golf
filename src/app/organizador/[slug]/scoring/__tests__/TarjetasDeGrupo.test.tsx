@@ -110,19 +110,31 @@ describe('TarjetasDeGrupo (panel del organizador en torneo por grupos)', () => {
     expect(screen.queryByRole('button', { name: /Cambiar anotador/ })).toBeNull()
   })
 
-  // A 390 px el botón al lado del texto dejaba ~55 % del ancho a los nombres y los partía en dos líneas.
-  it('los nombres usan todo el ancho: las acciones van en su propia fila, la principal primero', () => {
-    render(<TarjetasDeGrupo tarjetas={[base]} userId={ORGANIZADOR} onCambiarAnotador={vi.fn()} />)
-    const fila = screen.getByRole('listitem')
-    expect(fila.style.flexDirection).toBe('column')
-    const nombres = screen.getByText('Juan · Pedro')
-    const anotar = screen.getByRole('link', { name: 'Anotar' })
+  it('una acción principal por grupo; cambiar anotador es texto en la línea de quién anota, ≥44 px', () => {
+    render(<TarjetasDeGrupo tarjetas={[{ ...base, adminMode: true, anotador: { userId: 'juan', nombre: 'Juan' } }]} userId={ORGANIZADOR} onCambiarAnotador={vi.fn()} />)
     const cambiar = screen.getByRole('button', { name: /Cambiar anotador/ })
-    const acciones = anotar.parentElement as HTMLElement
-    expect(cambiar.parentElement).toBe(acciones)
-    expect(acciones.contains(nombres)).toBe(false)
-    expect(nombres.parentElement?.contains(anotar)).toBe(false)
-    expect(Array.from(acciones.children).indexOf(anotar)).toBeLessThan(Array.from(acciones.children).indexOf(cambiar))
-    for (const b of [anotar, cambiar]) expect(parseInt(b.style.minHeight, 10)).toBeGreaterThanOrEqual(44)
+    expect(cambiar.textContent).toBe('Cambiar')
+    expect(cambiar.parentElement?.textContent).toContain('Anota Juan')
+    expect(parseInt(cambiar.style.minHeight, 10)).toBeGreaterThanOrEqual(44)
+    const ver = screen.getByRole('link', { name: 'Ver tarjeta' })
+    expect(parseInt(ver.style.minHeight, 10)).toBeGreaterThanOrEqual(44)
+    expect(screen.getAllByRole('link')).toHaveLength(1)
+  })
+
+  // Foto del 10-dic: 15:10, 15:30, 15:00 en el orden de la base. Ahora por hora, la misma hora junta y numerada.
+  it('salidas por hora, numeradas, con los grupos de la misma hora juntos', () => {
+    const t = (grupoId: string, nombre: string, teeTime: string | null) => ({ ...base, grupoId, nombre, teeTime })
+    render(
+      <TarjetasDeGrupo
+        tarjetas={[
+          t('g1', 'Team Chadwick', '2026-12-10T18:10:00Z'), t('g2', 'Team Donoso', '2026-12-10T18:30:00Z'),
+          t('g3', 'Team Correa', '2026-12-10T18:00:00Z'), t('g4', 'Team Lamarca', '2026-12-10T18:10:00Z'),
+        ]}
+        userId={ORGANIZADOR}
+      />,
+    )
+    const salidas = screen.getAllByTestId('tarjetas-salida')
+    expect(salidas.map((s) => s.getAttribute('aria-label'))).toEqual(['Salida 1, 15:00', 'Salida 2, 15:10', 'Salida 3, 15:30'])
+    expect(Array.from(salidas[1].querySelectorAll('[data-testid="tarjetas-grupo"]')).map((li) => li.textContent?.includes('Chadwick') ? 'C' : li.textContent?.includes('Lamarca') ? 'L' : '?')).toEqual(['C', 'L'])
   })
 })
