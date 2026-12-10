@@ -7,10 +7,26 @@
 /** Lo que va DESPUÉS del apellido y se conserva: sufijos de generación y una inicial con punto. */
 const COLA_DEL_NOMBRE = /^(?:sr|jr|ii|iii|iv|hijo|padre)\.?$|^\p{Lu}\.$/iu
 
-export function nombreCortoDePersona(nombre: string): string {
+function partesDelNombre(nombre: string): { partes: string[]; fin: number } {
   const partes = nombre.trim().split(/\s+/).filter(Boolean)
   let fin = partes.length
   while (fin > 1 && COLA_DEL_NOMBRE.test(partes[fin - 1])) fin--
+  return { partes, fin }
+}
+
+/**
+ * Parte un nombre en lo de adelante y el bloque «apellido + cola» que nunca debe separarse al partir línea
+ * («Cristián Ross Sr.» → «Cristián» + «Ross Sr.»; «Jorge Lamarca B.» → «Jorge» + «Lamarca B.»).
+ */
+export function apellidoConCola(nombre: string): { antes: string; apellidoYCola: string } {
+  const { partes, fin } = partesDelNombre(nombre)
+  if (partes.length === 0) return { antes: '', apellidoYCola: '' }
+  const inicio = Math.max(0, fin - 1)
+  return { antes: partes.slice(0, inicio).join(' '), apellidoYCola: partes.slice(inicio).join(' ') }
+}
+
+export function nombreCortoDePersona(nombre: string): string {
+  const { partes, fin } = partesDelNombre(nombre)
   // Nombre + apellido como mínimo antes de la cola; si no, ya es corto.
   if (fin < 2) return partes.join(' ')
   const inicial = `${Array.from(partes[0])[0].toUpperCase()}.`

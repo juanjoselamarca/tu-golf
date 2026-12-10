@@ -4,25 +4,27 @@
 // «Alberto Chadwic / k Sr.» partido a mitad de palabra). Reglas: como mucho 2 líneas y nunca se corta una palabra. Si el
 // nombre completo no cabe así en el ancho real de la columna, va la forma corta (`nombreCortoDePersona`: «J. Lamarca»,
 // «A. Chadwick Sr.»). Se mide con una copia invisible del nombre completo y se vuelve a medir si cambia el ancho
-// (giro de pantalla, tamaño de letra). La C del capitán va pegada a la última palabra: nunca queda sola en una línea.
+// (giro de pantalla, tamaño de letra). El apellido, su cola (Sr., «B.») y la C del capitán
+// van pegados: nunca queda un sufijo o la C sola en una línea.
 
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { nombreCortoDePersona } from '@/lib/nombre-corto'
+import { apellidoConCola, nombreCortoDePersona } from '@/lib/nombre-corto'
 
 /** Alto de línea del nombre (×15 px): 2 líneas = 37,5 px. */
 const ALTO_DE_LINEA = 1.25
 const LINEAS_MAXIMAS = 2
 
-/** «Juan José Lamarca» + C → «Juan José <nowrap>Lamarca C</nowrap>». */
+/**
+ * El apellido y lo que lo sigue (Sr., Jr., «B.», la C del capitán) van en un bloque que no se parte: nunca queda
+ * «Sr. [C]» ni «B.» solo en la segunda línea. «Cristián Ross Sr.» + C → «Cristián <nowrap>Ross Sr. C</nowrap>».
+ * Si ese bloque no cabe, la medición lo detecta (desborde a lo ancho) y cae a la forma corta.
+ */
 function conMarca(texto: string, marca: ReactNode): ReactNode {
-  if (!marca) return texto
-  const i = texto.lastIndexOf(' ')
-  const resto = i >= 0 ? texto.slice(0, i + 1) : ''
-  const ultima = i >= 0 ? texto.slice(i + 1) : texto
+  const { antes, apellidoYCola } = apellidoConCola(texto)
   return (
     <>
-      {resto}
-      <span style={{ whiteSpace: 'nowrap' }}>{ultima}{' '}{marca}</span>
+      {antes ? `${antes} ` : ''}
+      <span style={{ whiteSpace: 'nowrap' }}>{apellidoYCola}{marca ? <>{' '}{marca}</> : null}</span>
     </>
   )
 }
