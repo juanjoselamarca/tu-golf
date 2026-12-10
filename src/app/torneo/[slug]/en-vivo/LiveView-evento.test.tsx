@@ -81,9 +81,12 @@ describe('/en-vivo de un torneo de evento (diseño v26)', () => {
     expect(url).toContain('/evento/lb-open-2026')
   })
 
-  it('con la portada aún no pública (un torneo en borrador): sin vuelta a una portada que daría 404', () => {
+  it('con la portada aún no pública (un torneo en borrador): «‹» vuelve a la ficha del torneo, nunca sin salida', () => {
     render(<LiveView tournament={tournament} players={[]} categories={[]} groups={[]} evento={{ ...evento, portadaPublica: false }} />)
-    expect(screen.queryByTestId('cabecera-del-evento-portada')).toBeNull()
+    const atras = screen.getByTestId('cabecera-del-evento-portada')
+    expect(atras.getAttribute('href')).toBe('/torneo/ryder')
+    expect(atras.getAttribute('aria-label')).toBe('Volver a LB Open 2026 — Ryder')
+    expect(screen.queryByRole('link', { name: /Volver a LB Open 2026$/ })).toBeNull()
     expect(screen.getByTestId('cabecera-del-evento-compartir')).toBeTruthy()
   })
 

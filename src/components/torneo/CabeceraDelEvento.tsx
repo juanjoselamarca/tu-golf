@@ -1,8 +1,8 @@
 'use client'
 
 // Cabecera del en vivo de un torneo que es parte de un evento de dos formatos (LB Open): la foto del evento
-// (`BandaDelEvento`, la misma de la portada), «‹» de vuelta a la portada (la ÚNICA salida hacia atrás del en vivo),
-// nombre del evento, «EN VIVO», «cancha · fecha · hace N min» (la antigüedad, solo pasado el minuto), compartir y las
+// (`BandaDelEvento`, la misma de la portada), «‹» de vuelta a la portada o, si no es pública, a la ficha del torneo
+// (la ÚNICA salida hacia atrás del en vivo), nombre del evento, «EN VIVO», «cancha · fecha · hace N min» (la antigüedad, solo pasado el minuto), compartir y las
 // pestañas que cambian entre los dos torneos, simétricas y con el nombre completo (Juanjo 10-dic: «LB PADRE E HIJO 2…»).
 
 import Link from 'next/link'
@@ -12,12 +12,12 @@ import type { EventoDelEnVivo } from '@/golf/torneo/dos-formatos'
 import { badgeDelTorneo } from '@/golf/tournament-status'
 import type { EstadoDelTorneo, TorneoConFechas } from '@/golf/tournament-live-status'
 import { cleanCourseName } from '@/components/course-selector/nombre-cancha'
-import { rutaDelEvento } from '@/golf/torneo/entrada-del-evento'
+import { rutaDeLaFichaDelTorneo, rutaDelEvento } from '@/golf/torneo/entrada-del-evento'
 import { payloadParaSeguirElEvento } from '@/lib/torneo/compartir-el-evento'
 import { ShareButton } from '@/components/share/ShareButton'
 import { enlacesDeTorneo } from '@/components/ronda/OpcionesParaCompartir'
 import { ChevronLeft, Share2 } from '@/components/icons'
-import { BandaDelEvento } from './BandaDelEvento'
+import { BandaDelEvento, SOMBRA_DEL_TITULO } from './BandaDelEvento'
 
 /** Botón sobre la foto (volver, compartir): 44 px, velo propio para leerse sobre cualquier foto. */
 const BOTON_DE_LA_BANDA = {
@@ -56,25 +56,28 @@ export function CabeceraDelEvento({ evento, torneo, estado, lastUpdate }: {
     enVivo && ahora > 0 ? frescuraVisible(lastUpdate, ahora) : null,
   ].filter(Boolean).join(' · ')
 
-  const atras = evento.portadaPublica ? (
-    // La vuelta a la portada, a la vista (antes era el sello y el nombre, un link que nadie veía). Si la portada no es
-    // pública no hay vuelta: al anónimo le daría 404.
+  // La vuelta, a la vista y SIEMPRE (antes era el sello y el nombre, un link que nadie veía): a la portada si es pública;
+  // si no (al anónimo le daría 404), a la ficha del torneo, que es pública y lleva al evento. Nunca sin salida.
+  const vuelta = evento.portadaPublica
+    ? { href: rutaDelEvento(evento.slug), nombre: evento.nombre }
+    : { href: rutaDeLaFichaDelTorneo(torneo.slug), nombre: torneo.name }
+  const atras = (
     <Link
-      href={rutaDelEvento(evento.slug)}
-      aria-label={`Volver a ${evento.nombre}`}
+      href={vuelta.href}
+      aria-label={`Volver a ${vuelta.nombre}`}
       className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
       style={{ ...BOTON_DE_LA_BANDA, marginLeft: '-8px' }}
       data-testid="cabecera-del-evento-portada"
     >
       <ChevronLeft size={24} strokeWidth={1.75} aria-hidden="true" />
     </Link>
-  ) : null
+  )
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
       <BandaDelEvento foto={evento.foto} minHeight={152} testId="cabecera-del-evento" style={{ margin: '-24px -16px 0' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 16px 0' }}>
-          {atras ?? <span />}
+          {atras}
           <ShareButton
             payload={evento.portadaPublica ? payloadParaSeguirElEvento(evento) : enlacesDeTorneo(torneo.slug, torneo.name).seguir}
             renderTrigger={abrir => (
@@ -92,7 +95,7 @@ export function CabeceraDelEvento({ evento, torneo, estado, lastUpdate }: {
           />
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', padding: '4px 16px 16px', minWidth: 0 }}>
-          <h1 style={{ margin: 0, color: '#ffffff', fontFamily: "var(--font-playfair, 'Playfair Display', serif)", fontSize: '28px', fontWeight: 600, lineHeight: 1.15, overflowWrap: 'anywhere' }}>
+          <h1 style={{ margin: 0, color: '#ffffff', fontFamily: "var(--font-playfair, 'Playfair Display', serif)", fontSize: '28px', fontWeight: 600, lineHeight: 1.15, overflowWrap: 'anywhere', textShadow: SOMBRA_DEL_TITULO }}>
             {evento.nombre}
           </h1>
           <span style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', fontSize: '14px', color: '#E4E7EC' }}>
