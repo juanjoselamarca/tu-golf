@@ -282,8 +282,9 @@ look de transmisión deportiva: mono, mayúsculas, letra bajo 13 px y el punto r
 el único lugar donde aplica; no se copia a otras pantallas.
 
 **Excepción (10-dic-2026, variante B de la portada del evento):** el velo de la banda del evento (`BandaDelEvento`). Es un
-degradado navy (0 → .72 en 40 px → .92) SOLO detrás del bloque de texto: ≤45 % inferior de la foto con nombres normales;
-solo un nombre largo lo hace crecer (la banda crece con él). Existe para que el texto blanco encima cumpla AA sobre
+degradado navy (0 → .72 en 40 px → .92) SOLO detrás del bloque de texto: su alto es el del bloque de texto + 40 px de
+entrada (`ENTRADA_DEL_VELO_PX`), nunca un porcentaje de la foto; un nombre largo lo alarga con su texto y la banda crece
+con él, reservando arriba 64 px (`RESERVA_DE_LOS_BOTONES_PX`) para los botones sobre la foto. Existe para que el texto blanco encima cumpla AA sobre
 cualquier foto (medido con toda la galería). Encima del texto la foto queda sin velo: la foto se ve limpia. No se copia a
 otras superficies.
 

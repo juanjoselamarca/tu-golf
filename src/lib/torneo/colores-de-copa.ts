@@ -24,6 +24,9 @@ export const EQUIPO_DE_COPA: Readonly<Record<LadoDeCopa, ColoresDeUnLado>> = {
   B: { relleno: 'var(--copa-b)', texto: 'var(--copa-b-texto)', tinte: 'var(--copa-b-tinte)' },
 }
 
+/** Relleno de las tiras del marcador de la portada del evento: igual en claro y oscuro (contraste-medido-v2, 10-dic). */
+export const TIRA_DE_COPA: Readonly<Record<LadoDeCopa, string>> = { A: 'var(--copa-a-tira)', B: 'var(--copa-b-tira)' }
+
 /** Texto sobre el relleno de cualquiera de los dos lados (AA en claro y oscuro). */
 export const TEXTO_SOBRE_LADO = 'var(--copa-sobre-lado)'
 

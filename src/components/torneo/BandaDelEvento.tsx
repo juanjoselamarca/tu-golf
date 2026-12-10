@@ -1,8 +1,8 @@
 // La banda de foto del evento: la foto que eligió o subió el organizador (`fotoDelEvento`) o, sin ella, una foto real de
 // cancha de la marca (DESIGN.md §10b: foto real de cancha, nunca un ícono ni una imagen generada). Una sola pieza para la
 // portada (/evento/[slug]), el panel del organizador (la misma portada) y la cabecera del en vivo de sus torneos.
-// Variante B (Juanjo 10-dic): la foto a todo el ancho y limpia; el velo vive SOLO detrás del bloque de texto (≤45 %
-// inferior con nombres normales; crece con un nombre largo). Excepción documentada a «sin degradados», DESIGN.md §13.
+// Variante B (Juanjo 10-dic): la foto a todo el ancho y limpia; el velo vive SOLO detrás del bloque de texto (su alto
+// más 40 px de entrada; crece con un nombre largo). Excepción documentada a «sin degradados», DESIGN.md §13.
 // Superficie de marca (P1): siempre oscura en claro y en oscuro; el texto encima va en blanco fijo, nunca en un token.
 // Si ninguna foto carga (sin red en la primera visita), queda navy #070d18 y el texto blanco se lee igual.
 
@@ -32,6 +32,10 @@ export const TEXTO_2_SOBRE_LA_FOTO = '#E4E7EC'
 /** Pastilla o botón sobre la foto (cámara, volver, «En vivo»): navy propio para leerse sobre cualquier foto, 44 px. */
 export const FONDO_SOBRE_LA_FOTO = 'rgba(7,13,24,0.78)'
 
+/** Franja de arriba que se reserva para los botones sobre la foto (12 de margen + 44 de botón + 8): un nombre de tres
+ *  líneas empuja la banda hacia abajo en vez de quedar debajo de volver / compartir. */
+export const RESERVA_DE_LOS_BOTONES_PX = 64
+
 export function BandaDelEvento({ foto, minHeight, style, children, sobreLaFoto, testId }: {
   foto: string | null | undefined
   minHeight: number
@@ -48,6 +52,7 @@ export function BandaDelEvento({ foto, minHeight, style, children, sobreLaFoto, 
       data-testid={testId}
       style={{
         position: 'relative', overflow: 'hidden', minHeight: `${minHeight}px`, color: '#ffffff',
+        paddingTop: sobreLaFoto ? `${RESERVA_DE_LOS_BOTONES_PX}px` : undefined, boxSizing: 'border-box',
         display: 'flex', flexDirection: 'column', justifyContent: 'flex-end',
         // Debajo de la foto del organizador, la de cancha de la marca: si la suya no carga, la banda nunca queda navy lisa
         // (sin JS ni onError). FOTO_DE_CANCHA es una constante nuestra, no una URL que escribe el organizador.

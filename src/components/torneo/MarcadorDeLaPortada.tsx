@@ -1,11 +1,11 @@
 // Marcador de la copa en la tarjeta de la portada del evento (variante B, Juanjo 10-dic): dos bloques de color, Junior
-// azul y Senior naranja (tokens de equipo, `EQUIPO_DE_COPA`), con los puntos ya ganados; debajo, el titular de prod
+// azul y Senior naranja (`TIRA_DE_COPA`: los mismos en claro y oscuro), con los puntos ya ganados; debajo, el titular de prod
 // cuando dice algo propio y «N puntos por jugar · gana con N». Decidida: la franja de la copa con el titular arriba.
 // Lo que dice lo arma `lineasDelMarcadorDeLaPortada` (puro, con tests). La misma pieza en la portada y en el panel.
 
 import type { CopaEnVivo } from '@/lib/data/tournaments/copa'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
-import { EQUIPO_DE_COPA, TEXTO_SOBRE_LADO } from '@/lib/torneo/colores-de-copa'
+import { EQUIPO_DE_COPA, TEXTO_SOBRE_LADO, TIRA_DE_COPA } from '@/lib/torneo/colores-de-copa'
 import { lineasDelMarcadorDeLaPortada } from '@/lib/torneo/marcador-de-la-portada'
 
 /** Alto de cada tira (8 + 36 + 8). */
@@ -41,7 +41,7 @@ export function MarcadorDeLaPortada({ copa, final = false }: { copa: CopaEnVivo;
       aria-label={`${lados[lado].nombre}: ${l.puntos[lado]} puntos`}
       data-testid={`portada-tira-${lado}`}
       style={{
-        flex: 1, minWidth: 0, minHeight: `${ALTO_TIRA_DE_LA_PORTADA_PX}px`, background: EQUIPO_DE_COPA[lado].relleno, color: TEXTO_SOBRE_LADO,
+        flex: 1, minWidth: 0, minHeight: `${ALTO_TIRA_DE_LA_PORTADA_PX}px`, background: TIRA_DE_COPA[lado], color: TEXTO_SOBRE_LADO,
         borderRadius: '14px', padding: '8px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px',
         flexDirection: lado === 'A' ? 'row' : 'row-reverse',
       }}
