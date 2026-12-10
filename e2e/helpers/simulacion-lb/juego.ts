@@ -88,7 +88,9 @@ export async function cierre(p: Page, b: Bitacora, ev: Evento) {
     const wa = p.getByRole('link', { name: /WhatsApp/ })
     const href = await wa.first().getAttribute('href').catch(() => null)
     b.log(`${k} cerrado: WhatsApp → ${href ? decodeURIComponent(href.split('text=')[1] ?? href) : '(no hay)'}`)
-    if (!href) b.hallazgo({ sev: 'P2', rol: 'organizador', que: `${k}: tras cerrar no hay botón para compartir resultados por WhatsApp`, evidencia: `92-${k}-cerrado.png` })
+    // Desde el share sheet (10-dic) el cierre comparte con la hoja del teléfono («Compartir resultado»), no un link fijo a WhatsApp.
+    const compartir = await p.getByRole('button', { name: /Compartir resultado/ }).count()
+    if (!href && !compartir) b.hallazgo({ sev: 'P2', rol: 'organizador', que: `${k}: tras cerrar no hay botón para compartir el resultado`, evidencia: `92-${k}-cerrado.png` })
   }
 }
 
