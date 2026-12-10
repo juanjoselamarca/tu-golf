@@ -26,7 +26,8 @@ async function telefono(browser: Browser, baseURL: string | undefined, tema: Tem
   const ctx = await browser.newContext({
     viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, baseURL,
     colorScheme: tema === 'oscuro' ? 'dark' : 'light',
-    ...(conSesion ? { storageState: 'e2e/.auth/user.json' } : {}),
+    // Sin sesión de verdad: el proyecto «-auth» le pasa su sesión a todo contexto nuevo si no se le pisa.
+    storageState: conSesion ? 'e2e/.auth/user.json' : { cookies: [], origins: [] },
   })
   // La app lee su preferencia guardada (no prefers-color-scheme).
   await ctx.addInitScript((t) => { try { localStorage.setItem('golfers-theme', t) } catch { /* sin storage */ } }, tema === 'oscuro' ? 'dark' : 'light')
@@ -80,11 +81,13 @@ test('portada B del evento: fotos 390 px claro y oscuro de cada pantalla y estad
     await anon.goto(portada)
     await expect(anon.getByRole('heading', { level: 1, name: nombreEvento })).toBeVisible({ timeout: 30_000 })
     await expect(anon.getByTestId('portada-torneo-por-jugar').first()).toBeVisible({ timeout: 30_000 })
-    // Sin sesión de verdad: «¿Anotas? Ingresa»; y la copa sin iniciar ya muestra su 0 a 0 y lo que hay en juego.
-    await expect(anon.getByTestId('portada-entrar-para-anotar')).toBeVisible()
+    // La copa sin iniciar ya muestra su 0 a 0 y lo que hay en juego (sin sesión de verdad).
     await expect(anon.getByTestId('portada-tira-A')).toBeVisible({ timeout: 30_000 })
     await expect(anon.getByText('7 puntos por jugar · gana con 4')).toBeVisible()
     await foto(anon, 'portada-antes', tema)
+    await anon.goto(`/torneo/${ryder.slug}/en-vivo`)
+    await expect(anon.getByTestId('cabecera-del-evento')).toBeVisible({ timeout: 30_000 })
+    await foto(anon, 'envivo-antes', tema)
     await anon.context().close()
 
     const p = await telefono(browser, baseURL, tema, true)
@@ -132,6 +135,8 @@ test('portada B del evento: fotos 390 px claro y oscuro de cada pantalla y estad
     const anon = await telefono(browser, baseURL, tema, false)
     await anon.goto(portada)
     await expect(anon.getByTestId('portada-en-vivo').first()).toBeVisible({ timeout: 30_000 })
+    // Sin sesión y con el torneo en juego: «¿Anotas? Ingresa».
+    await expect(anon.getByTestId('portada-entrar-para-anotar')).toBeVisible()
     await foto(anon, 'portada-en-juego', tema)
     await anon.goto(`/torneo/${ryder.slug}/en-vivo`)
     await expect(anon.getByTestId('cabecera-del-evento')).toBeVisible({ timeout: 30_000 })

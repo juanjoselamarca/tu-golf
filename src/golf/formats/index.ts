@@ -188,6 +188,22 @@ export function seJuegaComoCopa(args: {
 }
 
 /**
+ * La copa de un torneo por grupos que todavía no empieza: ningún grupo tiene tarjeta (las arma «Iniciar torneo»), así
+ * que `seJuegaComoCopa` aún no aplica, pero la portada y el en vivo ya muestran el 0 a 0 y lo que hay en juego.
+ */
+export function copaPorIniciar(args: {
+  formato: string | null | undefined
+  /** El torneo no empezó (`torneoSinEmpezar`). */
+  sinEmpezar: boolean
+  /** El torneo juega con tarjetas de grupo (`juegaConTarjetasDeGrupo`): si ya las tiene, es `seJuegaComoCopa`. */
+  caminoRondaLibre: boolean
+  /** Cuántos grupos (matches) armó el organizador. */
+  grupos: number
+}): boolean {
+  return args.sinEmpezar && !args.caminoRondaLibre && args.grupos > 0 && isMatchPlayFormat(args.formato)
+}
+
+/**
  * True si el formato puntúa por puntos Stableford (neto por hoyo → puntos).
  *
  * Fuente canónica del predicado "¿es stableford?" (tracking 30-jul-2026): estaba
