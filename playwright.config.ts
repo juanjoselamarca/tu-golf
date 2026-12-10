@@ -40,6 +40,7 @@ export default defineConfig({
     {
       name: 'mobile-chromium-auth',
       testMatch: [
+        'captura-portada-evento-b.spec.ts',
         'authenticated-flow.spec.ts',
         'ronda-flow.spec.ts',
         'ronda-scoring.spec.ts',

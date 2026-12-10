@@ -47,6 +47,9 @@ const COLORES: ColoresDelDuelo = COLORES_DEL_DUELO_DE_COPA
  * `matchInicial` (`?match=` de la URL, LB-I): quien acaba de finalizar la tarjeta de un match llega con ese match
  * abierto, a la vista y con el foco en su fila. Una sola vez: después cada toque manda. Un id que no está se ignora.
  */
+/** La copa por iniciar en el en vivo: los matches se ven cuando el organizador inicia el torneo. */
+export const COPY_MATCHES_AL_INICIAR = 'Los matches aparecen al iniciar el torneo.'
+
 export default function CopaRyder({ copa: recibida, audiencia = 'player', cerrada = false, panelHref, matchInicial, tarjetaDelMatch, llevarAlMatch = true, enVivo = false }: {
   copa: CopaEnVivo; audiencia?: StatusAudience; cerrada?: boolean; panelHref?: string; matchInicial?: string | null
   /** La pantalla en vivo (polling): GWI, transiciones y la copa celebrada. La portada y la copa cerrada, quietas. */
@@ -84,7 +87,16 @@ export default function CopaRyder({ copa: recibida, audiencia = 'player', cerrad
     return () => cancelAnimationFrame(raf)
   }, [pedido, llevarAlMatch])
   if (copa.matches.length === 0) {
-    return <p style={{ padding: '32px 16px', textAlign: 'center', color: 'var(--text-2)', fontFamily: SANS, fontSize: '15px', margin: 0 }}>Aún no hay matches armados.</p>
+    const frase = <p data-testid="copa-sin-matches" style={{ padding: '32px 16px', textAlign: 'center', color: 'var(--text-2)', fontFamily: SANS, fontSize: '15px', margin: 0 }}>{copa.marcador ? COPY_MATCHES_AL_INICIAR : 'Aún no hay matches armados.'}</p>
+    // Con marcador es la copa por iniciar (`armarCopaPorIniciar`): el 0 a 0 y lo que hay en juego; los matches (sus tarjetas)
+    // nacen al iniciar.
+    if (!copa.marcador) return frase
+    return (
+      <section style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontFamily: SANS, color: 'var(--text)' }}>
+        <MarcadorDeLaCopa copa={copa} enVivo={enVivo} />
+        {frase}
+      </section>
+    )
   }
   const lados = copa.lados
   const aviso = audiencia === 'organizer' ? avisoDeLaCopaAlOrganizador(copa, cerrada) : null

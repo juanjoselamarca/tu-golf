@@ -152,3 +152,16 @@ describe('un solo botón: Preparar mientras falte algo, Iniciar con todo listo (
     expect(r.falta).toBeNull()
   })
 })
+
+describe('lineaDeLaPreparacion (variante B: lo armado en una línea)', () => {
+  const base = { formato_juego: 'match_play', preparacion: { inscritos: 12, grupos: 6, incompletos: 0, conAnotador: 6, sinGrupo: 0, conValor: [{ valor: 2, matches: 1 }] } }
+  it('copa con Capitanes ×2: «12 inscritos · 6 matches · 1 match ×2 · 6 de 6 con anotador»', async () => {
+    const { lineaDeLaPreparacion } = await import('./resumen-del-torneo')
+    expect(lineaDeLaPreparacion(base)).toBe('12 inscritos · 6 matches · 1 match ×2 · 6 de 6 con anotador')
+  })
+  it('scramble sin grupos: no dice «0 de 0»; sin lectura: null', async () => {
+    const { lineaDeLaPreparacion } = await import('./resumen-del-torneo')
+    expect(lineaDeLaPreparacion({ formato_juego: 'scramble', preparacion: { inscritos: 1, grupos: 0, incompletos: 0, conAnotador: 0, sinGrupo: 1 } })).toBe('1 inscrito · 0 grupos · 1 sin grupo')
+    expect(lineaDeLaPreparacion({ formato_juego: 'scramble', preparacion: null })).toBeNull()
+  })
+})

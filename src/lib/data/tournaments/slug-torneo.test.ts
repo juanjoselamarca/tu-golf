@@ -158,7 +158,7 @@ describe('slug limpio (inbox 160688eb)', () => {
     // Lista EXACTA: un `[slug]` nuevo en cualquier parte obliga a clasificarlo (de torneo/evento o en AJENOS). Un segmento
     // dinámico con otro nombre (`[torneo]`, `[evento]`) que lleve slug se debe nombrar `[slug]` para quedar cubierto acá.
     // Archivos de metadata (`opengraph-image.tsx`, `icon.tsx`) sueltos en estas carpetas también crean ruta: no los hay.
-    expect([...deTorneo].sort()).toEqual(['src/app/api/gwi/torneo', 'src/app/api/torneo', 'src/app/api/torneos', 'src/app/evento', 'src/app/organizador', 'src/app/organizador/evento', 'src/app/torneo'])
+    expect([...deTorneo].sort()).toEqual(['src/app/api/eventos', 'src/app/api/gwi/torneo', 'src/app/api/torneo', 'src/app/api/torneos', 'src/app/evento', 'src/app/organizador', 'src/app/organizador/evento', 'src/app/torneo'])
     for (const ruta of deTorneo) {
       // Un grupo de rutas `(x)` no agrega segmento: sus hijos son hermanos de `[slug]` y se aplanan.
       const listar = (dir: string): string[] => readdirSync(join(process.cwd(), dir), { withFileTypes: true })

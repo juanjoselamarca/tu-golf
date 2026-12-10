@@ -6,15 +6,37 @@ const poll = vi.hoisted(() => ({ fn: null as null | (() => Promise<void>), enabl
 vi.mock('@/hooks/ronda/useLivePoll', () => ({
   useLivePoll: (fn: () => Promise<void>, o: { enabled?: boolean }) => { poll.fn = fn; poll.enabled = o.enabled !== false },
 }))
+const refresh = vi.hoisted(() => vi.fn())
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }))
 vi.mock('@/lib/data/tournaments/en-vivo-api', () => ({ loadTorneoEnVivo: async () => poll.respuestas.shift() }))
 
 import { FALLOS_PASAJEROS_HASTA_SOLTAR, VIGENCIA_DE_LO_GUARDADO_MS, olvidarLoUltimoDelEnVivo, useEnVivoDeLaPortada } from './useEnVivoDeLaPortada'
 
-const armado = (marcador: number, armadoEn: number, live = true) => ({ marcador, armadoEn, tournament: { live } })
+const armado = (marcador: number, armadoEn: number, live = true, status = live ? 'in_progress' : 'closed') => ({ marcador, armadoEn, tournament: { live, status } })
 const ciclo = (r: unknown) => act(async () => { poll.respuestas.push(r); await poll.fn?.() })
 afterEach(() => { olvidarLoUltimoDelEnVivo(); vi.useRealTimers() })
 
 describe('useEnVivoDeLaPortada', () => {
+  it('antes de iniciar: muestra el 0 a 0 y sigue consultando (nunca se congela); sin señal sigue probando', async () => {
+    refresh.mockClear()
+    const a = renderHook(() => useEnVivoDeLaPortada('ryder-antes', { antes: true }))
+    await ciclo({ status: 'transient' })
+    expect(poll.enabled).toBe(true)
+    await ciclo({ status: 'ok', data: armado(0, 100, false, 'open') })
+    expect(a.result.current.data).toEqual(armado(0, 100, false, 'open'))
+    expect(poll.enabled).toBe(true)
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it('antes de iniciar y el armado ya está en juego: recarga la portada una sola vez', async () => {
+    refresh.mockClear()
+    renderHook(() => useEnVivoDeLaPortada('ryder-empieza', { antes: true }))
+    await ciclo({ status: 'ok', data: armado(0, 100, false, 'open') })
+    await ciclo({ status: 'ok', data: armado(0, 200, true, 'in_progress') })
+    await ciclo({ status: 'ok', data: armado(1, 300, true, 'in_progress') })
+    expect(refresh).toHaveBeenCalledTimes(1)
+  })
+
   it('lo guardado a media ronda no se pinta como final, y rendirse ante fallos pasajeros no apaga el polling del final', async () => {
     const enJuego = renderHook(() => useEnVivoDeLaPortada('ryder'))
     await ciclo({ status: 'ok', data: armado(3, 100) })
@@ -35,7 +57,7 @@ describe('useEnVivoDeLaPortada', () => {
     await ciclo({ status: 'ok', data: armado(5, 200, false) })
     a.unmount()
     const b = renderHook(() => useEnVivoDeLaPortada('ryder', { final: true }))
-    expect(b.result.current).toEqual({ data: armado(5, 200, false), respondio: true })
+    expect(b.result.current).toMatchObject({ data: armado(5, 200, false), respondio: true })
   })
 
   it('nunca hacia atrás: un armado más viejo que el mostrado (CDN) se descarta, también frente a lo guardado', async () => {
@@ -58,7 +80,7 @@ describe('useEnVivoDeLaPortada', () => {
     a.unmount()
     vi.setSystemTime(Date.now() + VIGENCIA_DE_LO_GUARDADO_MS + 1)
     const b = renderHook(() => useEnVivoDeLaPortada('ryder'))
-    expect(b.result.current).toEqual({ data: null, respondio: false })
+    expect(b.result.current).toMatchObject({ data: null, respondio: false })
   })
 
   it('torneo terminado: un armado del CDN aún en juego (de antes del cierre) no apaga el polling ni queda como final', async () => {
@@ -100,5 +122,20 @@ describe('useEnVivoDeLaPortada', () => {
     vi.setSystemTime(Date.now() + VIGENCIA_DE_LO_GUARDADO_MS + 1)
     const b = renderHook(() => useEnVivoDeLaPortada('ryder', { final: true }))
     expect(b.result.current.data).toEqual(armado(5, 200, false))
+  })
+
+  it('sin señal con un marcador en pantalla: lo dice y guarda de qué hora es lo que se ve; vuelve la señal y se apaga', async () => {
+    const h = renderHook(() => useEnVivoDeLaPortada('sin-senal'))
+    expect(h.result.current.sinSenal).toBe(false)
+    await ciclo({ status: 'transient' })
+    expect(h.result.current.sinSenal).toBe(false) // sin nada en pantalla no hay «marcador de las…»
+    await ciclo({ status: 'ok', data: armado(3, 100) })
+    const recibido = h.result.current.recibidoEn
+    expect(recibido).not.toBeNull()
+    await ciclo({ status: 'transient' })
+    expect(h.result.current.sinSenal).toBe(true)
+    expect(h.result.current.recibidoEn).toBe(recibido)
+    await ciclo({ status: 'ok', data: armado(4, 200) })
+    expect(h.result.current.sinSenal).toBe(false)
   })
 })

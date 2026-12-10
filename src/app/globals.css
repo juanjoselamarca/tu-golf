@@ -168,6 +168,9 @@
   --copa-b-texto:  #A1450F;
   --copa-b-tinte:  rgba(161, 69, 15, 0.08);
   --copa-sobre-lado: #ffffff;
+  /* Aviso «Sin señal · marcador de las 10:42» de la portada del evento (8.40:1 claro, 9.58:1 oscuro). */
+  --aviso-sin-senal-bg: #fff4d6;
+  --aviso-sin-senal-fg: #5c4400;
   /* Transiciones del en vivo (diseño cerrado 10-dic, gen-borrador.mjs). Tintes de cada lado de la copa por uso:
      panel del GWI (.05 / favorito .12), media fila del que va arriba y fila del ganador (.14), destello (.24) y
      destello al cerrar (.28); el empate en dorado (.16 / .30) y el destello dorado (.22). `-cero` = el mismo color
@@ -276,6 +279,8 @@
   --copa-b:        #B8561A;
   --copa-b-texto:  #F4A574;
   --copa-b-tinte:  rgba(184, 86, 26, 0.22);
+  --aviso-sin-senal-bg: rgba(196, 153, 42, 0.16);
+  --aviso-sin-senal-fg: #E8C766;
   /* Transiciones del en vivo en oscuro: los mismos usos con alfas más altos (el tinte al .14 sobre navy no se
      ve). Compositado sobre --bg-surface: texto A 5.6 y B 5.5 en el pico (.42), --text sobre dorado .38 7.2,
      --text-2 sobre dorado .22 4.9; flechas 7.5 y 6.8. */

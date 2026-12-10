@@ -43,3 +43,21 @@ describe('globals.css: el respaldo de la foto rota repite la foto de cancha', ()
     expect(regla).toContain(`url('${FOTO_DE_CANCHA}')`)
   })
 })
+
+describe('BandaDelEvento: variante B (velo solo detrás del texto)', () => {
+  it('el velo envuelve solo el bloque de texto; lo de arriba va sobre la foto limpia', () => {
+    render(
+      <BandaDelEvento foto={null} minHeight={300} sobreLaFoto={<button type="button">Cambiar foto</button>}>
+        <h1>LB Open</h1>
+      </BandaDelEvento>,
+    )
+    const velo = screen.getByTestId('banda-del-evento-velo')
+    expect(velo.style.background).toContain('linear-gradient')
+    expect(velo.contains(screen.getByRole('heading', { name: 'LB Open' }))).toBe(true)
+    expect(velo.contains(screen.getByRole('button', { name: 'Cambiar foto' }))).toBe(false)
+  })
+  it('sin ninguna foto (sin red), el fondo es navy: el texto blanco se lee igual', () => {
+    render(<BandaDelEvento foto={null} minHeight={300} testId="banda"><span /></BandaDelEvento>)
+    expect(screen.getByTestId('banda').style.backgroundColor).toBe('rgb(7, 13, 24)')
+  })
+})

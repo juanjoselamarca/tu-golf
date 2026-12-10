@@ -3,13 +3,13 @@ import { act, render, screen } from '@testing-library/react'
 
 // El polling a mano: cada `ciclo()` es una vuelta del `/live`.
 const poll = vi.hoisted(() => ({ fn: null as null | (() => Promise<void>), respuestas: [] as unknown[] }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => {} }) }))
 vi.mock('@/hooks/ronda/useLivePoll', () => ({ useLivePoll: (fn: () => Promise<void>) => { poll.fn = fn } }))
 vi.mock('@/lib/data/tournaments/en-vivo-api', () => ({ loadTorneoEnVivo: async () => poll.respuestas.shift() }))
-vi.mock('@/app/torneo/[slug]/en-vivo/formats/CopaRyder', () => ({
-  ALTO_TIRA_DE_LA_COPA_PX: 52,
-  ALTO_DEL_MARCADOR_DE_LA_COPA_PX: 104,
-  ALTO_ROTULO_DEL_MARCADOR_PX: 26,
-  MarcadorDeLaCopa: () => <p>marcador</p>,
+vi.mock('./MarcadorDeLaPortada', () => ({
+  ALTO_TIRA_DE_LA_PORTADA_PX: 52,
+  ALTO_DEL_MARCADOR_DE_LA_PORTADA_PX: 104,
+  MarcadorDeLaPortada: () => <p>marcador</p>,
 }))
 
 import { FALLOS_PASAJEROS_HASTA_SOLTAR, MarcadorDeLaCopaEnVivo } from './MarcadorDeLaCopaEnVivo'

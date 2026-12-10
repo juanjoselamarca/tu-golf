@@ -1,0 +1,70 @@
+// FUENTE ÚNICA de la galería de fotos de portada del evento (Juanjo 10-dic, variante B): fotos de banco libre (Pexels,
+// créditos en public/eventos/galeria/CREDITOS.md), nunca oficiales de Augusta ni del PGA. Sin foto elegida, la de
+// cancha de la marca (`FOTO_DE_CANCHA`). El organizador también puede subir la suya (`tournaments.cover_image_url`).
+
+export interface FotoDeLaGaleria {
+  /** Ruta pública, la que se guarda en `cover_image_url`. */
+  src: string
+  /** Para el lector de pantalla del selector. */
+  descripcion: string
+  /** Crédito (Pexels License: no obligatorio, se da igual). */
+  autor: string
+}
+
+const DIR = '/eventos/galeria'
+
+export const GALERIA_DE_PORTADA: readonly FotoDeLaGaleria[] = [
+  { src: `${DIR}/01-fairway-cerros.webp`, descripcion: 'Fairway con cerros', autor: 'Ryan Lansdown' },
+  { src: `${DIR}/02-green-atardecer.webp`, descripcion: 'Green al atardecer', autor: 'Benny Hassum' },
+  { src: `${DIR}/03-bandera-roja.webp`, descripcion: 'Bandera roja en el green', autor: 'Rushay Booysen' },
+  { src: `${DIR}/06-green-pinos.webp`, descripcion: 'Green entre pinos', autor: 'Pixabay' },
+  { src: `${DIR}/07-lago-y-bunker.webp`, descripcion: 'Lago y bunker', autor: 'CK Seng' },
+  { src: `${DIR}/08-bandera-mar.webp`, descripcion: 'Bandera frente al mar', autor: 'Anthony' },
+  { src: `${DIR}/09-fairway-luz-tarde.webp`, descripcion: 'Fairway con luz de tarde', autor: 'James LaMorder' },
+]
+
+/** ¿La URL es una foto de la galería? (lo único que se acepta como foto «elegida» sin subir un archivo). */
+export function esFotoDeLaGaleria(url: string | null | undefined): boolean {
+  return !!url && GALERIA_DE_PORTADA.some((f) => f.src === url)
+}
+
+/** Tope del archivo guardado en Storage (el bucket `tournament-covers` tiene el mismo). FUENTE ÚNICA. */
+export const MAX_BYTES_FOTO_DE_PORTADA = 5 * 1024 * 1024
+
+/**
+ * Tope de la foto que ELIGE el organizador, antes de achicarla: holgado (una foto de cámara pesa 3 a 12 MB y se achica
+ * en el teléfono a ~200 KB). Lo que viaja al servidor se valida después de achicar, contra `LIMITE_CUERPO_SUBIDA_BYTES`.
+ * Este tope solo evita abrir en el teléfono un archivo que no es una foto de cámara.
+ */
+export const MAX_BYTES_FOTO_ELEGIDA = 25 * 1024 * 1024
+
+/** Formatos de foto que se aceptan (el `accept` del selector y lo que validan las rutas). FUENTE ÚNICA. */
+export const TIPOS_DE_FOTO_DE_PORTADA = ['image/jpeg', 'image/png', 'image/webp'] as const
+
+/** «7,4 MB»: el peso de una foto, como lo lee el organizador. */
+export function pesoEnMb(bytes: number): string {
+  return `${(bytes / (1024 * 1024)).toLocaleString('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB`
+}
+
+/** «25 MB»: un tope, sin decimales. */
+const tope = (bytes: number) => `${Math.round(bytes / (1024 * 1024))} MB`
+
+/** «JPG, PNG o WebP · hasta 25 MB»: lo que se puede subir, de las constantes. */
+export const TEXTO_DE_LO_QUE_SE_SUBE = `JPG, PNG o WebP · hasta ${tope(MAX_BYTES_FOTO_ELEGIDA)}`
+
+/** El aviso de una foto demasiado pesada para abrirla (estado de error del selector). */
+export function avisoFotoMuyPesada(bytes: number): string {
+  return `Esa foto pesa ${pesoEnMb(bytes)}. Elige una de hasta ${tope(MAX_BYTES_FOTO_ELEGIDA)}.`
+}
+
+/** Achicada, la foto sigue pasándose de lo que puede viajar (rarísimo: una foto enorme que no se pudo comprimir). */
+export const AVISO_FOTO_NO_SE_ACHICA = 'No se pudo achicar esa foto. Prueba con otra.'
+
+/**
+ * La foto del evento: la del primer torneo y, si no tiene, la del segundo. null = sin foto (la vista pone la de cancha
+ * de la marca). FUENTE ÚNICA para la portada y la cabecera del en vivo (Juanjo 10-dic: «¿por qué no se pueden agregar
+ * fotos?»; ya se suben al armar el torneo).
+ */
+export function fotoDelEvento(evento: { primero: { cover_image_url?: string | null }; segundo: { cover_image_url?: string | null } }): string | null {
+  return evento.primero.cover_image_url?.trim() || evento.segundo.cover_image_url?.trim() || null
+}

@@ -6,6 +6,7 @@ vi.mock('@/lib/error-tracking', () => ({
 
 import { captureError } from '@/lib/error-tracking'
 import {
+  copaPorIniciar,
   FORMATS,
   KNOWN_FORMAT_KEYS,
   TEAM_FORMAT_KEYS,
@@ -229,5 +230,20 @@ describe('formatoRealDelTorneo (LB-I: en vivo y scorer deciden copa con el mismo
     expect(formatoRealDelTorneo({ formato_juego: null, format: 'match_play' })).toBe('match_play')
     expect(formatoRealDelTorneo({ formato_juego: 'Match Play', format: 'match_play' })).toBe('stroke_play')
     expect(formatoRealDelTorneo({})).toBe('stroke_play')
+  })
+})
+
+describe('copaPorIniciar', () => {
+  const base = { formato: 'match_play', sinEmpezar: true, caminoRondaLibre: false, grupos: 6 }
+  it('match play por grupos que no empieza: se arma la copa (0 a 0)', () => {
+    expect(copaPorIniciar(base)).toBe(true)
+  })
+  it('ya con tarjetas es seJuegaComoCopa, no por iniciar', () => {
+    expect(copaPorIniciar({ ...base, caminoRondaLibre: true })).toBe(false)
+  })
+  it('empezado, sin grupos o de otro formato: no', () => {
+    expect(copaPorIniciar({ ...base, sinEmpezar: false })).toBe(false)
+    expect(copaPorIniciar({ ...base, grupos: 0 })).toBe(false)
+    expect(copaPorIniciar({ ...base, formato: 'scramble' })).toBe(false)
   })
 })

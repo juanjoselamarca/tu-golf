@@ -8,6 +8,8 @@
 // Ryder era dos cajas grises hasta que respondía `/live` (simulación 09-dic: parecía que se había borrado el resultado).
 
 import { useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { torneoSinEmpezar } from '@/golf/tournament-status'
 import { useLivePoll } from '@/hooks/ronda/useLivePoll'
 import { loadTorneoEnVivo, type ResultadoTorneoEnVivo } from '@/lib/data/tournaments/en-vivo-api'
 import type { TorneoEnVivo } from '@/lib/data/tournaments/en-vivo'
@@ -59,19 +61,28 @@ export interface EnVivoDeLaPortada {
   data: TorneoEnVivo | null
   /** Hubo ya una respuesta definitiva (o se soltó el hueco tras fallos seguidos): sin ella, la tarjeta reserva el lugar. */
   respondio: boolean
+  /** La última consulta no llegó (sin señal) y lo que se ve es de antes: la tarjeta dice de qué hora es. */
+  sinSenal: boolean
+  /** Cuándo llegó lo que se ve (ms del navegador); null sin dato. */
+  recibidoEn: number | null
 }
 
-/** `final`: el torneo ya terminó: se lee hasta tener el armado terminado y ahí para el polling. La tarjeta se remonta
- *  por torneo (`key`), así que el slug no cambia en vida del hook. */
-export function useEnVivoDeLaPortada(slug: string, { final = false }: { final?: boolean } = {}): EnVivoDeLaPortada {
+/** `final`: el torneo ya terminó: se lee hasta tener el armado terminado y ahí para el polling. `antes`: el torneo no
+ *  ha empezado (el 0 a 0 y los puntos en juego): sigue consultando y, cuando el armado dice que ya empezó, recarga la
+ *  portada (`router.refresh`) para que pase a «en juego»; nunca se queda congelada en el 0 a 0. La tarjeta se remonta por torneo (`key`), así que el slug no cambia en vida del hook. */
+export function useEnVivoDeLaPortada(slug: string, { final = false, antes = false }: { final?: boolean; antes?: boolean } = {}): EnVivoDeLaPortada {
   const [inicial] = useState(() => guardadoUsable(slug, final, Date.now()))
   const [data, setData] = useState<TorneoEnVivo | null>(inicial?.data ?? null)
   const [respondio, setRespondio] = useState(false)
+  const [sinSenal, setSinSenal] = useState(false)
+  const [recibidoEnVisible, setRecibidoEnVisible] = useState<number | null>(inicial?.recibidoEn ?? null)
   // Para el polling de un torneo terminado solo el armado YA terminado (o que el torneo no exista): no el prop, porque
   // el CDN puede servir hasta ~40 s un armado de antes del cierre (revisión Fable 09-dic), ni un `error` (portal
   // cautivo del wifi del club), que solo suelta el hueco.
   const [definitivo, setDefinitivo] = useState(false)
   const pasajerosSeguidos = useRef(0)
+  const router = useRouter()
+  const yaRecargo = useRef(false)
   // Nunca hacia atrás: el CDN puede servir un armado anterior al que ya se muestra (como el en vivo y la tabla del scorer).
   const armadoEnPantalla = useRef<number | null>(inicial?.data?.armadoEn ?? null)
   // Cuándo llegó lo que está en pantalla: con el teléfono en el bolsillo y sin señal al volver, pasado el plazo se
@@ -89,6 +100,7 @@ export function useEnVivoDeLaPortada(slug: string, { final = false }: { final?: 
         recibidoEn.current = ahora
         enPantallaEsFinal.current = final && armadoFinal
         setData(res.data)
+        setRecibidoEnVisible(ahora)
         ultimoConocido.set(slug, { data: res.data, recibidoEn: ahora, final: final && armadoFinal })
       }
     } else {
@@ -98,11 +110,18 @@ export function useEnVivoDeLaPortada(slug: string, { final = false }: { final?: 
       if (!enPantallaEsFinal.current && recibidoEn.current != null && ahora - recibidoEn.current > VIGENCIA_DE_LO_GUARDADO_MS) {
         recibidoEn.current = null
         setData(null)
+        setRecibidoEnVisible(null)
       }
     }
+    setSinSenal(res.status === 'transient')
     pasajerosSeguidos.current = res.status === 'transient' ? pasajerosSeguidos.current + 1 : 0
-    if (armadoFinal || res.status === 'not_found') setDefinitivo(true)
+    if (res.status === 'not_found' || (!antes && armadoFinal)) setDefinitivo(true)
+    // Por jugar y el armado ya no está sin empezar: la portada (servidor) decide el estado nuevo de la tarjeta.
+    if (antes && res.status === 'ok' && res.data?.tournament && !torneoSinEmpezar(res.data.tournament.status) && !yaRecargo.current) {
+      yaRecargo.current = true
+      router.refresh()
+    }
     if (RESPUESTA_DEFINITIVA.has(res.status) || pasajerosSeguidos.current >= FALLOS_PASAJEROS_HASTA_SOLTAR) setRespondio(true)
-  }, { intervalMs: INTERVALO_TORNEO_S * 1000, enabled: !(final && definitivo) })
-  return { data, respondio: respondio || inicial !== null }
+  }, { intervalMs: INTERVALO_TORNEO_S * 1000, enabled: !((final || antes) && definitivo) })
+  return { data, respondio: respondio || inicial !== null, sinSenal: sinSenal && data !== null, recibidoEn: recibidoEnVisible }
 }

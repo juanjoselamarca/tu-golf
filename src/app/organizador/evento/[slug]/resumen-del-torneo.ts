@@ -25,6 +25,8 @@ export interface ResumenDelTorneoEnElEvento {
   /** Inscritos, matches o grupos armados, anotadores. Vacío si no se pudo leer (`sinDatos`). */
   filas: FilaDelResumen[]
   sinDatos: boolean
+  /** Lo armado en una línea, bajo la tarjeta de la portada: «12 inscritos · 6 matches · 1 match ×2 · 6 de 6 con anotador». */
+  linea: string | null
   /** Siempre: el panel del torneo. */
   preparar: string
   /** Borrador o lista abierta: la hoja de inicio del torneo. null = ya empezó o terminó. */
@@ -89,6 +91,27 @@ export function filasDeLaPreparacion(t: Pick<TorneoDelPanelDelEvento, 'formato_j
 }
 
 /**
+ * Lo armado en UNA línea (variante B: el panel es la portada, sin tabla): inscritos, matches o grupos armados, los matches
+ * que valen más en la copa y cuántos tienen anotador. null si no se pudo leer (la tarjeta lo dice, sin ceros inventados).
+ */
+export function lineaDeLaPreparacion(t: Pick<TorneoDelPanelDelEvento, 'formato_juego' | 'preparacion'>): string | null {
+  const p = t.preparacion
+  if (!p) return null
+  const g = nombreDeLosGrupos(t.formato_juego)
+  const cuenta = (n: number, singular: string, plural: string) => `${n} ${n === 1 ? singular : plural}`
+  const partes = [
+    cuenta(p.inscritos, 'inscrito', 'inscritos'),
+    cuenta(p.grupos, g.singular, g.plural.toLocaleLowerCase('es-CL')),
+    p.incompletos > 0 ? cuenta(p.incompletos, 'incompleto', 'incompletos') : null,
+    p.sinGrupo > 0 ? `${p.sinGrupo} sin ${g.singular}` : null,
+    ...(p.conValor ?? []).map((v) => `${cuenta(v.matches, 'match', 'matches')} ×${v.valor}`),
+    // Sin grupos todavía no hay a quién asignarle anotador: no dice «0 de 0».
+    p.grupos > 0 ? `${p.conAnotador} de ${p.grupos} con anotador` : null,
+  ]
+  return partes.filter((x): x is string => x !== null).join(' · ')
+}
+
+/**
  * El torneo con lo que se abrió desde el panel (`useAbrirInscripciones`): un borrador recién abierto pasa a `open` sin
  * esperar la relectura de la página. Solo cambia un borrador; cualquier otro estado ya viene del servidor.
  */
@@ -118,6 +141,7 @@ export function resumenDelTorneoEnElEvento(t: TorneoDelPanelDelEvento, nombreDel
     bajada: bajadaDelTorneo(t),
     estado: { label, bg, fg },
     filas: filasDeLaPreparacion(t),
+    linea: lineaDeLaPreparacion(t),
     sinDatos: t.preparacion === null,
     preparar,
     iniciar: sinEmpezar ? rutaParaIniciarElTorneo(t.slug) : null,
