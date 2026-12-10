@@ -143,8 +143,14 @@ export function PlayerScoreCard({
       // `formatVsPar`, el mismo de toda la app: el par se escribe «E», nunca «+0».
       partes.push(<span key="tot" style={total}>Neto {formatVsPar(runningNetVsPar)}</span>)
     } else if (gross > 0) {
-      // Con la tecla X (skins, 360 px) la columna es angosta: «G +12» (`RotuloAbreviable`), así la tarjeta no crece.
-      partes.push(<span key="tot" data-testid="cifra-de-la-vuelta" style={total}><RotuloAbreviable largo="Gross" corto="G" /> {formatVsPar(vsPar)}</span>)
+      // Solo con «N fuera» al lado (skins) puede faltar ancho: ahí, en columna angosta, va la cifra sola («+12 · 1 fuera»,
+      // el vs par sin rótulo es la convención y en un juego gross no hay neto con que confundirlo; nunca una sigla
+      // inventada como «G», Fable 10-dic). Sin X la línea tiene espacio y dice «Gross +1».
+      partes.push(
+        <span key="tot" data-testid="cifra-de-la-vuelta" style={total}>
+          {cuantasX > 0 ? <RotuloAbreviable largo="Gross" /> : 'Gross '}{formatVsPar(vsPar)}
+        </span>,
+      )
     }
   }
   // Hoyos con X: no suman golpes (ni par al vs par); se cuentan aparte, en palabras («1 fuera», no «1X», que se lee

@@ -47,15 +47,16 @@ export function unirDetalle(partes: readonly ReactNode[]): ReactNode {
 
 /**
  * Un rótulo del detalle que en una columna angosta (360 px con la tecla X del skins: «Gross +12 · 1 fuera» no cabe en
- * una línea y la tarjeta crecía 17 px, Fable 10-dic P1) se escribe corto: «G +12». El dato no se pierde: la forma larga
- * queda para el lector de pantalla y en el `title`. El corte lo hace `globals.css` (`.detalle-de-la-fila`, por el ancho
- * de la columna, sin JS); sin container queries se ve la forma larga y la línea baja entera, sin «·» huérfano.
+ * una línea y la tarjeta crecía 17 px, Fable 10-dic P1) se esconde a la vista, o pasa a `corto` si se da uno (nunca
+ * una sigla inventada: «G» no es jerga de golf). El dato no se pierde: el lector de pantalla sigue leyendo la forma
+ * larga. El corte lo hace `globals.css` (`.detalle-de-la-fila`, por el ancho de la columna en em, sin JS); sin
+ * container queries se ve la forma larga y la línea baja entera, sin «·» huérfano.
  */
-export function RotuloAbreviable({ largo, corto }: { largo: string; corto: string }) {
+export function RotuloAbreviable({ largo, corto }: { largo: string; corto?: string }) {
   return (
     <>
-      <span className="rotulo-largo">{largo}</span>
-      <span className="rotulo-corto" aria-hidden="true" title={largo}>{corto}</span>
+      <span className="rotulo-largo">{largo}{' '}</span>
+      {corto ? <span className="rotulo-corto" aria-hidden="true" title={largo}>{corto}{' '}</span> : null}
     </>
   )
 }

@@ -838,12 +838,12 @@ body:has(.scorer-pantalla) .toast-container {
     --scorer-linea-extra: none;
   }
 }
-/* Detalle bajo el nombre en una fila de anotación (FilaDeAnotacion → unirDetalle / RotuloAbreviable). 130 px es lo que
-   pide «Gross +12 · 10 fuera»: más angosto (360 px con la tecla X del skins) el rótulo va corto («G +12») y la tarjeta
-   no crece. La forma larga sigue para el lector de pantalla (oculta solo a la vista). */
+/* Detalle bajo el nombre en una fila de anotación (FilaDeAnotacion → unirDetalle / RotuloAbreviable). 10em (= 130 px
+   con la letra de 13 px del detalle; crece si se agranda el texto) es lo que pide «Gross +12 · 10 fuera»: más angosto el
+   rótulo se esconde a la vista («+12 · 1 fuera») y la tarjeta no crece. El lector de pantalla lo sigue leyendo. */
 .detalle-de-la-fila { container-type: inline-size; }
 .detalle-de-la-fila .rotulo-corto { display: none; }
-@container (max-width: 129px) {
+@container (max-width: 9.99em) {
   .detalle-de-la-fila .rotulo-corto { display: inline; }
   .detalle-de-la-fila .rotulo-largo {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap;

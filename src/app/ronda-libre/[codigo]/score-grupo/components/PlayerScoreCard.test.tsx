@@ -150,6 +150,13 @@ describe('PlayerScoreCard · tecla X del skins', () => {
     expect(screen.queryByTestId('gross-de-la-vuelta')).toBeNull() // sin neto, la cifra de la vuelta ya es el gross
   })
 
+  it('sin X el rótulo del gross es fijo: «Gross +1», nunca escondible (la línea tiene espacio)', () => {
+    tarjeta({ formatoJuego: 'skins', onFuera: () => {}, golpes: { 11: 5 } })
+    const cifra = screen.getByTestId('cifra-de-la-vuelta')
+    expect(cifra.querySelector('.rotulo-largo')).toBeNull()
+    expect(cifra.textContent).toBe('Gross +1')
+  })
+
   it('solo con X (sin golpes) muestra el contador de X, sin «=0» ni «E»', () => {
     tarjeta({ formatoJuego: 'skins', onFuera: () => {}, fuera: { 11: true }, golpes: {} })
     expect(screen.getByText('1 fuera')).toBeTruthy()
@@ -166,12 +173,14 @@ describe('PlayerScoreCard · tecla X del skins', () => {
     expect(screen.getByRole('button', { name: '+' }).style.width).toBe('44px')
   })
 
-  // Fable 10-dic P1: a 360 px con la X, «Gross +12 · 1 fuera» no cabía y la tarjeta crecía 17 px. El rótulo se abrevia
-  // («G», por el ancho de la columna, en globals.css) y las dos partes van en el mismo detalle, con el «·» pegado.
-  it('el gross y las X van en el mismo detalle, con el rótulo abreviable y sin «·» suelto', () => {
+  // Fable 10-dic P1: a 360 px con la X, «Gross +12 · 1 fuera» no cabía y la tarjeta crecía 17 px. En columna angosta el
+  // rótulo se esconde a la vista (globals.css) y queda «+12 · 1 fuera»: nunca una sigla inventada («G»). Las dos partes
+  // van en el mismo detalle, con el «·» pegado.
+  it('el gross y las X van en el mismo detalle, con el rótulo que se puede esconder y sin «·» suelto', () => {
     tarjeta({ formatoJuego: 'skins', onFuera: () => {}, fuera: { 11: true }, golpes: { 13: 16 } })
     const cifra = screen.getByTestId('cifra-de-la-vuelta')
-    expect(cifra.querySelector('.rotulo-corto')?.textContent).toBe('G')
+    expect(cifra.querySelector('.rotulo-largo')?.textContent).toBe('Gross ')
+    expect(cifra.querySelector('.rotulo-corto')).toBeNull()
     expect(cifraDeLaVuelta()).toBe('Gross +12')
     const detalle = screen.getByTestId('detalle-unido')
     expect(detalle.contains(cifra)).toBe(true)

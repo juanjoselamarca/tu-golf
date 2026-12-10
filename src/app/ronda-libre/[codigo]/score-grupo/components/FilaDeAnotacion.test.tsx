@@ -77,14 +77,19 @@ describe('unirDetalle: un «·» nunca queda solo al inicio ni al final de una l
     expect(unirDetalle([])).toBeNull()
   })
 
-  it('RotuloAbreviable: la forma corta es solo visual; el lector de pantalla lee la larga', () => {
-    const { container } = render(<span><RotuloAbreviable largo="Gross" corto="G" /> +12</span>)
+  it('RotuloAbreviable: sin forma corta solo se esconde a la vista; el lector de pantalla lee la larga', () => {
+    const { container } = render(<span><RotuloAbreviable largo="Gross" />+12</span>)
     const largo = container.querySelector('.rotulo-largo') as HTMLElement
-    const corto = container.querySelector('.rotulo-corto') as HTMLElement
-    expect(largo.textContent).toBe('Gross')
+    expect(largo.textContent).toBe('Gross ')
     expect(largo.getAttribute('aria-hidden')).toBeNull()
-    expect(corto.textContent).toBe('G')
+    expect(container.querySelector('.rotulo-corto')).toBeNull()
+    expect(container.textContent).toBe('Gross +12')
+  })
+  it('RotuloAbreviable con forma corta: la corta es solo visual', () => {
+    const { container } = render(<span><RotuloAbreviable largo="Hándicap" corto="HCP" />12</span>)
+    const corto = container.querySelector('.rotulo-corto') as HTMLElement
+    expect(corto.textContent).toBe('HCP ')
     expect(corto.getAttribute('aria-hidden')).toBe('true')
-    expect(corto.getAttribute('title')).toBe('Gross')
+    expect(corto.getAttribute('title')).toBe('Hándicap')
   })
 })
