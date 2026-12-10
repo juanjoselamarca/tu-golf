@@ -81,9 +81,9 @@ test('portada B del evento: fotos 390 px claro y oscuro de cada pantalla y estad
     await anon.goto(portada)
     await expect(anon.getByRole('heading', { level: 1, name: nombreEvento })).toBeVisible({ timeout: 30_000 })
     await expect(anon.getByTestId('portada-torneo-por-jugar').first()).toBeVisible({ timeout: 30_000 })
-    // La copa sin iniciar ya muestra su 0 a 0 y lo que hay en juego (sin sesión de verdad).
+    // La copa sin iniciar ya muestra su 0 a 0 (sin sesión de verdad), sin «N puntos por jugar · gana con N» (Juanjo 10-dic).
     await expect(anon.getByTestId('portada-tira-A')).toBeVisible({ timeout: 30_000 })
-    await expect(anon.getByText('7 puntos por jugar · gana con 4')).toBeVisible()
+    await expect(anon.getByText(/puntos por jugar/)).toHaveCount(0)
     await foto(anon, 'portada-antes', tema)
     // El «·» de la bajada mide lo mismo que un « · » de texto corrido en esa letra (tolerancia de 0,5 px).
     const sep = await anon.locator('[data-testid="portada-boton"] [aria-hidden="true"]', { hasText: '·' }).first().evaluate((el) => {
