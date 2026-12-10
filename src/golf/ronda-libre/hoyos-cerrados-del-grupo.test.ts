@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CONCEDE } from '@/golf/formats/match-play'
-import { hoyoCerradoPorElGrupo, hoyosCerradosPorElGrupo, type TarjetasDelGrupo } from './hoyos-cerrados-del-grupo'
+import { hoyoCerradoPorElGrupo, hoyosCerradosDeLaRonda, hoyosCerradosPorElGrupo, type TarjetasDelGrupo } from './hoyos-cerrados-del-grupo'
 
 const ORDEN_18 = Array.from({ length: 18 }, (_, i) => i + 1)
 
@@ -69,5 +69,23 @@ describe('hoyosCerradosPorElGrupo', () => {
     const g = grupo({ jugadores: [{ id: 'a' }, { id: 'b' }], scores: { a: { ...hoyos(1, 4) }, b: { 1: 4, 2: 4, 4: 4 } } })
     expect(hoyosCerradosPorElGrupo(g)).toBe(3)
     expect(hoyoCerradoPorElGrupo(g, 3)).toBe(false)
+  })
+})
+
+describe('hoyosCerradosDeLaRonda', () => {
+  const ronda = { formato: 'skins', equipos: [], hoyoInicio: 10, holes: 9 }
+
+  it('reads a round as stored: its own holes, the Skins X and a card without scores', () => {
+    const jugadores = [
+      { id: 'a', scores: hoyos(10, 12) },
+      { id: 'b', scores: hoyos(10, 11), fuera_del_hoyo: { 12: true, 3: true } },
+    ]
+    expect(hoyosCerradosDeLaRonda({ ...ronda, jugadores })).toBe(3)
+    expect(hoyosCerradosDeLaRonda({ ...ronda, jugadores: [...jugadores, { id: 'c', scores: null }] })).toBe(0)
+  })
+
+  it('a missing holes count means 18', () => {
+    const jugadores = [{ id: 'a', scores: hoyos(1, 18) }]
+    expect(hoyosCerradosDeLaRonda({ formato: 'stroke_play', equipos: [], hoyoInicio: null, holes: null, jugadores })).toBe(18)
   })
 })

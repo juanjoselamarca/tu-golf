@@ -5,8 +5,9 @@
 // guardado).
 
 import { isSharedBallFormat } from '@/golf/formats'
+import { hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { estaRetiradoEn } from '@/golf/formats/personalizado/retiro'
-import type { HoyosFuera } from '@/golf/formats/skins/fuera-del-hoyo'
+import { hoyosFueraDesdeLaBase, type HoyosFuera } from '@/golf/formats/skins/fuera-del-hoyo'
 import { grupoAlDiaEnHoyo } from './hoyos-sin-rellenar'
 import type { ScoresDeTarjeta } from './tarjeta-historica'
 
@@ -45,4 +46,23 @@ export function hoyoCerradoPorElGrupo(g: TarjetasDelGrupo, hoyo: number): boolea
  */
 export function hoyosCerradosPorElGrupo(g: TarjetasDelGrupo): number {
   return g.ordenHoyos.filter(h => hoyoCerradoPorElGrupo(g, h)).length
+}
+
+export interface RondaConSusTarjetas extends Pick<TarjetasDelGrupo, 'formato' | 'equipos' | 'retiros' | 'equiposRetirados'> {
+  hoyoInicio: number | null | undefined
+  holes: number | null | undefined
+  /** `ronda_libre_jugadores` con sus golpes y, si se leyó, la X del Skins (`fuera_del_hoyo`). */
+  jugadores: ReadonlyArray<{ id: string; scores?: ScoresDeTarjeta | null; fuera_del_hoyo?: unknown }>
+}
+
+/** `hoyosCerradosPorElGrupo` de una ronda como viene de la base: el push, la página de la ronda y el feed en vivo. */
+export function hoyosCerradosDeLaRonda(r: RondaConSusTarjetas): number {
+  const ordenHoyos = hoyosDeLaRonda(r.hoyoInicio, r.holes ?? 18)
+  const scores: Record<string, ScoresDeTarjeta> = {}
+  const fuera: Record<string, HoyosFuera> = {}
+  for (const j of r.jugadores) {
+    scores[j.id] = j.scores ?? {}
+    fuera[j.id] = hoyosFueraDesdeLaBase(j.fuera_del_hoyo, ordenHoyos)
+  }
+  return hoyosCerradosPorElGrupo({ ...r, ordenHoyos, scores, fuera })
 }
