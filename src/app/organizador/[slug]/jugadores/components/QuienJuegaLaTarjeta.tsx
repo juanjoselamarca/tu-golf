@@ -3,8 +3,7 @@
 // Quién juega una tarjeta de la torre (pestaña En juego) y cómo va (inbox Juanjo 10-dic 22757191: «no se entiende ni
 // quiénes juegan cada match»). Arriba el nombre del match y su marcador; abajo un jugador por línea con su nombre
 // COMPLETO. En la copa, el equipo 1 arriba (`ordenarPorEquipo`, ya ordenado en `detalleDeLaTarjeta`), con la barra de
-// su color y el nombre del equipo en texto (no depende solo del color), igual que la tarjeta del match en Grupos. En bola
-// compartida (Padre-Hijo) una tarjeta lleva dos parejas: una línea por pareja («Lamarca / Lamarca Jr.») y «vs» entre ellas.
+// su color y el nombre del equipo en texto (no depende solo del color), igual que la tarjeta del match en Grupos.
 
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 import type { DetalleDeLaTarjeta } from '../hooks/salidas-de-la-torre'
@@ -18,7 +17,6 @@ export function QuienJuegaLaTarjeta({ nombre, detalle, alerta }: {
 }) {
   const marcador = detalle?.marcador ?? null
   const jugadores = detalle?.jugadores ?? []
-  const parejas = detalle?.parejas ?? []
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       {(nombre || marcador) && (
@@ -34,18 +32,6 @@ export function QuienJuegaLaTarjeta({ nombre, detalle, alerta }: {
             </span>
           )}
         </div>
-      )}
-      {parejas.length > 0 && (
-        <ul aria-label={nombre ? `Parejas de ${nombre}` : 'Parejas'} style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-          {parejas.map((p, i) => (
-            <li key={`${i}-${p.join('/')}`} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              {i > 0 && <span aria-hidden="true" style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-2)' }}>vs</span>}
-              <span data-testid="torre-pareja" style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.35, color: 'var(--text)', overflowWrap: 'anywhere' }}>
-                {p.join(' / ')}
-              </span>
-            </li>
-          ))}
-        </ul>
       )}
       {jugadores.length > 0 && (
         <ul aria-label={nombre ? `Juegan ${nombre}` : 'Juegan'} style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
