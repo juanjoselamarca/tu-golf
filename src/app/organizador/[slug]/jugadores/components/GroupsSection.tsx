@@ -207,7 +207,7 @@ export function GroupsSection({
             <p style={{ flexBasis: '100%', margin: 0, fontSize: '13px', lineHeight: 1.45, color: 'var(--text-2)' }}>
               {gruposPorSalida === 1
                 ? `Cada ${noun} sale a su hora y lo anota un jugador con cuenta de ese ${noun}.`
-                : `Cada salida lleva ${gruposPorSalida} ${nouns} a la misma hora y la anota un solo jugador con cuenta de esa salida. Se respeta el anotador que ya elegiste.`}
+                : `Cada salida lleva ${gruposPorSalida} ${nouns} a la misma hora y la anota un jugador de esa salida u otro usuario de Golfers+ que no juegue. Se respeta el anotador que ya elegiste.`}
             </p>
           )}
         </div>
