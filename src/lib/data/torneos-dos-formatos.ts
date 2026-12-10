@@ -253,7 +253,7 @@ export async function fetchEventosDelOrganizador(supabase: SupabaseClient, userI
 
 /**
  * Los eventos en que están estos torneos (arriba o abajo), visibles para quien lee (RLS). Para el «Hoy juegas» del
- * Inicio. Si la lectura falla, lista vacía y se reporta: cada torneo se muestra suelto (su ficha o su en vivo).
+ * Inicio y la franja «en juego» de Mi Golf (quien anota en dos torneos). Si la lectura falla, lista vacía y se reporta: cada torneo se muestra suelto (su ficha o su en vivo).
  */
 export async function fetchEventosDeLosTorneos(supabase: Pick<SupabaseClient, 'from'>, torneoIds: readonly string[]): Promise<EventoDeLaLista[]> {
   if (torneoIds.length === 0) return []

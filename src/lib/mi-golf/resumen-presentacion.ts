@@ -8,16 +8,19 @@ import type { Nivel } from '@/golf/stats/categoria'
 import { formatLabel, formatOverUnder } from '@/golf/core/rules'
 import { formatDate } from '@/lib/format'
 import { rutaDeLaTarjeta } from '@/lib/data/tournaments/tarjetas-que-anoto'
-import { rutaEnVivoDelTorneo } from '@/golf/torneo/entrada-del-evento'
+import { rutaDeLaPortadaParaRevisar, rutaEnVivoDelTorneo } from '@/golf/torneo/entrada-del-evento'
 
 type EnJuegoOk = Extract<EnJuegoVM, { estado: 'ok' }>
 
 /**
  * «Ir» de la franja en juego (decisión de Juanjo 9-dic), según el rol: quien anota va a su scorer (el de grupo,
  * o `/score` si anota su fila en una ronda libre común); quien no, a la vista de espectador — la de la ronda
- * (`/ronda-libre/<código>`, la página en vivo de la ronda) o el en vivo del torneo (`rutaEnVivoDelTorneo`).
+ * (`/ronda-libre/<código>`, la página en vivo de la ronda) o el en vivo del torneo (`rutaEnVivoDelTorneo`). Quien anota
+ * en dos torneos del mismo evento y no se sabe cuál le toca, a la portada del evento a elegir (la misma ruta que
+ * «Elegir qué anotar» del en vivo: `rutaDeLaPortadaParaRevisar`).
  */
 export function rutaDeEnJuego(e: EnJuegoOk): string {
+  if (e.tipo === 'evento') return rutaDeLaPortadaParaRevisar(e.slug)
   if (e.tipo === 'torneo') {
     if (e.tarjetaQueAnoto) return rutaDeLaTarjeta(e.tarjetaQueAnoto)
     if (e.tarjetaDeSuFila) return `/ronda-libre/${encodeURIComponent(e.tarjetaDeSuFila)}/score`
@@ -29,7 +32,7 @@ export function rutaDeEnJuego(e: EnJuegoOk): string {
 }
 
 export function textosDeEnJuego(e: EnJuegoOk): { titulo: string; detalle: string } {
-  if (e.tipo === 'torneo') return { titulo: 'Torneo en juego', detalle: e.nombre }
+  if (e.tipo === 'torneo' || e.tipo === 'evento') return { titulo: 'Torneo en juego', detalle: e.nombre }
   const titulo = e.formatoJuego ? `${formatLabel(e.formatoJuego)} en juego` : 'Ronda en juego'
   const detalle = [e.club.nombre, e.holes === 9 || e.holes === 18 ? `${e.holes} hoyos` : null].filter(Boolean).join(', ')
   return { titulo, detalle }

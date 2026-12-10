@@ -8,7 +8,7 @@ import { contarResultadosDeTarjeta } from '@/golf/stats/conteo-de-tarjeta'
 import { rangoYDelGrafico } from '@/golf/stats/serie-diferenciales'
 import { textoDeTendencia } from '@/golf/stats/tendencia-diferencial'
 
-const club = (nombre: string, monograma: string, recorrido: string | null = null): ClubVM => ({ nombre, recorrido, esFederado: true, monograma })
+const club = (nombre: string, monograma: string, recorrido: string | null = null): ClubVM => ({ nombre, recorrido, esFederado: true, monograma, logo: null })
 const LEONES = club('C.G. Los Leones', 'LL')
 const BRISAS = club('C.G. Las Brisas De Santo Domingo', 'LB', 'Sur - Norte')
 
@@ -59,7 +59,7 @@ export const conDatos: ResumenVM = {
   fedegolf: panelFedegolf(vinculado),
   proximoTorneo: {
     estado: 'ok', id: 't-1', slug: 'prueba-ryder', nombre: 'PRUEBA Ryder', club: LEONES, fechaInicio: '2026-12-10',
-    estadoDelTorneo: 'por_jugar', miInscripcion: 'approved', etiquetaDias: 'Mañana',
+    estadoDelTorneo: 'por_jugar', miInscripcion: 'approved', etiquetaDias: 'Mañana', etiqueta: 'Inscripciones abiertas',
   },
 }
 

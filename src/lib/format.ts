@@ -17,8 +17,11 @@ const MESES_LONG = [
 
 const DIAS_LONG = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'] as const
 
-/** `dia-mes`: «10 dic» · `dia-semana`: «jueves 10 dic» (cabeceras de un evento, donde el año sobra). */
-export type DateFormat = 'short' | 'long' | 'input' | 'dia-mes' | 'dia-semana'
+/**
+ * `dia-mes`: «10 dic» · `dia-semana`: «jueves 10 dic» (cabeceras de un evento, donde el año sobra) ·
+ * `semana-dia`: «domingo 6» (una fila bajo la cabecera de su mes) · `mes`: «diciembre» · `mes-anio`: «diciembre 2025».
+ */
+export type DateFormat = 'short' | 'long' | 'input' | 'dia-mes' | 'dia-semana' | 'semana-dia' | 'mes' | 'mes-anio'
 
 const SOLO_FECHA = /^\d{4}-\d{2}-\d{2}$/
 
@@ -56,6 +59,12 @@ export function formatDate(d: Date | string | number, format: DateFormat = 'shor
       return `${day} ${MESES_SHORT[month]}`
     case 'dia-semana':
       return `${DIAS_LONG[date.getDay()]} ${day} ${MESES_SHORT[month]}`
+    case 'semana-dia':
+      return `${DIAS_LONG[date.getDay()]} ${day}`
+    case 'mes':
+      return MESES_LONG[month]
+    case 'mes-anio':
+      return `${MESES_LONG[month]} ${year}`
     default:
       return `${day} ${MESES_SHORT[month]} ${year}`
   }

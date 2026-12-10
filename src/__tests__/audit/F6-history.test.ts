@@ -204,10 +204,12 @@ describe('F6 | Display Logic (peso 3)', () => {
   })
 
   it('[DL-3] Format badge is shown only when formato_juego !== stroke_play', () => {
-    // Must check that the badge renders conditionally
-    expect(pageSource).toMatch(/r\.formato_juego.*!==.*['"]stroke_play['"]/)
-    // Must use formatLabel() to get the badge text
-    expect(pageSource).toMatch(/formatLabel\(r\.formato_juego/)
+    // El chip sale de la fuente canónica formatoQueSeNombra (la misma de la lista de Mi Golf): solo si nombra algo.
+    expect(pageSource).toMatch(/formatoQueSeNombra\(r\.formato_juego, r\.modo_juego\)/)
+    expect(pageSource).toMatch(/\{formatoNombrado && \(/)
+    // Y la canónica excluye stroke play y usa formatLabel para el texto.
+    const rules = fs.readFileSync(path.resolve(process.cwd(), 'src/golf/core/rules.ts'), 'utf-8')
+    expect(rules).toMatch(/formato && formato !== 'stroke_play' \? formatLabel\(formato, modo\) : null/)
   })
 
   it('[DL-4] Modo badge "NETO" shown when modo === neto AND not stableford/match_play', () => {

@@ -109,6 +109,8 @@ describe('cargarMiGolfCon', () => {
     // El torneo que RLS no deja ver (embebido null) no entra.
     expect(d.torneosQueJuego.ok && d.torneosQueJuego.data.map((t) => t.id)).toEqual(['T1'])
     expect(d.torneosQueOrganizo.ok && d.torneosQueOrganizo.data.map((t) => t.id)).toEqual(['T2'])
+    expect(d.eventosQueOrganizo).toEqual({ ok: true, data: [] })
+
     // rl1: ronda libre común donde juego (anota su fila desde /score); rl2: la tarjeta que anoto, de un torneo;
     // rl3: la tarjeta del grupo de un torneo donde juego sin anotarla.
     expect(d.rondasEnJuego.ok && d.rondasEnJuego.data.map((r) => [r.id, r.anoto, r.anotaSuFila, r.torneo?.slug ?? null, r.clubIdFedegolf])).toEqual([
@@ -135,7 +137,7 @@ describe('cargarMiGolfCon', () => {
     for (const c of libres) {
       expect(c.select).toContain('courses!rondas_libres_course_id_fkey(fedegolf_club_id)')
       // El torneo de la tarjeta de grupo viaja embebido (sin otra lectura de tarjetas que anoto).
-      expect(c.select).toContain('tournament_groups!tournament_groups_ronda_libre_id_fkey(tournaments!tournament_groups_tournament_id_fkey(slug, name))')
+      expect(c.select).toContain('tournament_groups!tournament_groups_ronda_libre_id_fkey(tournaments!tournament_groups_tournament_id_fkey(id, slug, name, status))')
     }
   })
 
@@ -220,6 +222,47 @@ describe('cargarMiGolfCon', () => {
     const d = await cargarMiGolfCon(cliente, U)
     expect(d.torneosQueJuego.ok).toBe(false)
     expect(d.torneosQueOrganizo.ok).toBe(true)
+  })
+})
+
+describe('rondas en juego: quien anota en dos torneos lee el evento de cada uno', () => {
+  const tarjeta = (id: string, torneoId: string, slug: string) => ({
+    id, codigo: id.toUpperCase(), course_name: 'C.G. Los Leones', fecha: '2026-12-09', estado: 'en_curso', admin_mode: true, admin_user_id: U,
+    formato_juego: 'stroke_play', holes: 9, courses: null, tournament_groups: [{ tournaments: { id: torneoId, slug, name: slug, status: 'in_progress' } }],
+  })
+  // La de los eventos de las tarjetas (la del organizador también lee torneos_dos_formatos, con otro filtro).
+  const deLosTorneos = (c: Consulta) => c.tabla === 'torneos_dos_formatos' && c.or.some((o) => o.includes('.in.('))
+  const conDos = (evento: Respuesta): Responder => {
+    const r = base()
+    return (c) => c.tabla === 'rondas_libres' && !tieneEq(c, 'ronda_libre_jugadores.user_id')
+      ? { data: [tarjeta('ryd', 'T-R', 'lb-ryder'), tarjeta('ph', 'T-P', 'lb-ph')], error: null }
+      : deLosTorneos(c) ? evento : r(c)
+  }
+
+  it('dos torneos: una consulta al evento y cada tarjeta lleva el suyo (con el status del torneo)', async () => {
+    const { cliente, consultas } = clienteFalso(conDos({ data: [{ slug: 'lb-open', nombre: 'LB Open 2026', torneo_primero: 'T-R', torneo_segundo: 'T-P' }], error: null }))
+    const d = await cargarMiGolfCon(cliente, U)
+    const ev = consultas.filter(deLosTorneos)
+    expect(ev).toHaveLength(1)
+    expect(ev[0].or).toEqual(['torneo_primero.in.(T-R,T-P),torneo_segundo.in.(T-R,T-P)'])
+    const deTorneo = d.rondasEnJuego.ok ? d.rondasEnJuego.data.filter((r) => r.anoto) : []
+    expect(deTorneo.map((r) => r.torneo)).toEqual([
+      { slug: 'lb-ryder', nombre: 'lb-ryder', status: 'in_progress', evento: { slug: 'lb-open', nombre: 'LB Open 2026' } },
+      { slug: 'lb-ph', nombre: 'lb-ph', status: 'in_progress', evento: { slug: 'lb-open', nombre: 'LB Open 2026' } },
+    ])
+  })
+
+  it('si el evento no se puede leer, se reporta y las tarjetas siguen (sin evento): el bloque no cae', async () => {
+    const { cliente } = clienteFalso(conDos({ data: null, error: { message: 'boom', code: 'XX000' } }))
+    const d = await cargarMiGolfCon(cliente, U)
+    expect(d.rondasEnJuego.ok && d.rondasEnJuego.data.filter((r) => r.anoto).map((r) => r.torneo?.evento)).toEqual([null, null])
+    expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ context: 'inicio.eventos_de_los_torneos' }))
+  })
+
+  it('con un solo torneo no se consulta el evento', async () => {
+    const { cliente, consultas } = clienteFalso(base())
+    await cargarMiGolfCon(cliente, U)
+    expect(consultas.some(deLosTorneos)).toBe(false)
   })
 })
 

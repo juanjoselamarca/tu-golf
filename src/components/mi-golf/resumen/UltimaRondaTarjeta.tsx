@@ -8,7 +8,7 @@ import { FranjaDeConteo } from '@/components/scorecard/ScorecardStats'
 import type { UltimaRondaVM } from '@/lib/mi-golf/view-models'
 import { detalleDeRonda, diferencialALaDecima, textoDelDiferencial, textoVsPar } from '@/lib/mi-golf/resumen-presentacion'
 import { tarjetaParaScorecard } from '@/lib/mi-golf/tarjeta-para-scorecard'
-import { BloqueError, BOTON_PRIMARIO, ENLACE, Monograma, SECUNDARIO, TARJETA } from './piezas'
+import { BloqueError, BOTON_PRIMARIO, ENLACE, EscudoDelClub, SECUNDARIO, TARJETA } from './piezas'
 
 export function UltimaRondaTarjeta({ ronda, hoyosAbiertos, alternarHoyos }: {
   ronda: UltimaRondaVM
@@ -32,7 +32,7 @@ export function UltimaRondaTarjeta({ ronda, hoyosAbiertos, alternarHoyos }: {
   return (
     <div style={TARJETA}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 16 }}>
-        <Monograma texto={ronda.club.monograma} />
+        <EscudoDelClub club={ronda.club} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <b style={{ display: 'block', fontSize: 16, fontWeight: 600, color: 'var(--text)' }}>{ronda.club.nombre}</b>
           <span style={SECUNDARIO}>{detalleDeRonda(ronda)}</span>

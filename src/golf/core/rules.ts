@@ -143,6 +143,14 @@ export function formatLabel(formato: FormatoJuego | string, modo?: ModoJuego | s
   return base
 }
 
+/**
+ * El formato que se nombra junto a una ronda del historial (el chip de la tarjeta, la nota bajo el gross en la lista de Mi Golf):
+ * `formatLabel`, salvo stroke play o sin formato, que es lo de siempre y no se dice (null).
+ */
+export function formatoQueSeNombra(formato: string | null | undefined, modo?: string | null): string | null {
+  return formato && formato !== 'stroke_play' ? formatLabel(formato, modo) : null
+}
+
 /** Label textual de un resultado vs par */
 export function labelResultado(overUnder: number): string {
   if (overUnder <= -3) return 'albatros'

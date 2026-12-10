@@ -27,7 +27,7 @@ export async function fetchTorneosDelOrganizador(
   supabase: SupabaseClient,
   userId: string,
 ): Promise<TorneoDelOrganizador[]> {
-  // Los inscritos van EMBEBIDOS por torneo (como `loadCompetenciaData`): una consulta plana a `players` con
+  // Los inscritos van EMBEBIDOS por torneo (como Mi Golf en `cargarMiGolf`): una consulta plana a `players` con
   // `.in(ids)` la corta el tope de filas de PostgREST y el conteo saldría bajo sin aviso.
   const { data: rawTournaments } = await supabase
     .from('tournaments')

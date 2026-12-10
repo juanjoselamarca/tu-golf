@@ -6,8 +6,10 @@
  * - `fetchTorneoDeLaTarjeta`: ¿esta ronda es la tarjeta de un grupo de torneo? El scorer lo necesita para dos cosas:
  *   el paso de hoyo sin valor por defecto (`usePasoDeHoyo`, LB-16) y la pestaña Leaderboard con TODAS las parejas del
  *   torneo, leída de `/live` igual que el espectador (LB-15).
- * - `fetchTarjetasQueAnoto`: «Tus tarjetas» de Mi Golf, las rondas en curso donde `admin_user_id` = yo (el anotador
- *   único de #941). Cruza torneos: el 10-dic el anotador del Ryder (1-9) pasa al Padre-Hijo (10-18) desde la misma lista.
+ * - `fetchTarjetasQueAnoto`: las rondas en curso donde `admin_user_id` = yo (el anotador único de #941). La leen la
+ *   portada y el en vivo del evento (`fetchPantallasQueAnotaEnElEvento`): cruza torneos, el 10-dic el anotador del Ryder
+ *   (1-9) pasa al Padre-Hijo (10-18). Mi Golf decide su franja con sus propias rondas en juego y la misma regla
+ *   (`tarjetaQueLeToca`).
  *
  * El vínculo ronda ↔ torneo es `tournament_groups.ronda_libre_id` (lo escribe `materializeGroupScorecard`).
  */

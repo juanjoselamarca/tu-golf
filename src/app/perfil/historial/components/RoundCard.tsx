@@ -12,7 +12,7 @@
 
 import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { formatLabel } from '@/golf/core/rules'
+import { formatoQueSeNombra } from '@/golf/core/rules'
 import { cuentaParaIndice } from '@/golf/formats'
 import { vsPar } from '@/golf/core/compare'
 import { parPerHoleArray } from '@/golf/core/holes'
@@ -70,6 +70,8 @@ export function RoundCard({
 
   // Match Play no se mide por strokes vs par
   const isMatchPlay = r.formato_juego === 'match_play'
+  // El formato que se nombra (stroke play no se dice): `formatoQueSeNombra`, el mismo de la lista de Mi Golf.
+  const formatoNombrado = formatoQueSeNombra(r.formato_juego, r.modo_juego)
   // vsPar solo es válido sobre rondas COMPLETAS
   const playedScores = r.scores?.filter((s: number | null) => s != null).length ?? 0
   const isComplete   = playedScores >= holes && playedScores > 0
@@ -127,7 +129,7 @@ export function RoundCard({
             <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text)', flex: '1 1 auto', minWidth: 0, lineHeight: 1.25, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
               {r.course_name}
             </span>
-            {r.formato_juego && r.formato_juego !== 'stroke_play' && (
+            {formatoNombrado && (
               <span style={{
                 display: 'inline-block',
                 padding: '2px 8px',
@@ -141,7 +143,7 @@ export function RoundCard({
                 marginLeft: '6px',
                 flexShrink: 0,
               }}>
-                {formatLabel(r.formato_juego, r.modo_juego)}
+                {formatoNombrado}
               </span>
             )}
             {llevaChipNeto(r.formato_juego, r.modo_juego) && (
