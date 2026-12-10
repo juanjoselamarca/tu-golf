@@ -25,6 +25,8 @@ describe('scrambleResultsToLiveTeams', () => {
     expect(t.gross_total).toBe(9)
     expect(t.gross_vs_par).toBe(1)
     expect(t.hcp_equipo).toBe(6)
+    // Los golpes de la vuelta (los que resta el neto en vivo): el GWI de una pareja sin salir los lee.
+    expect(t.golpes_recibidos).toBe(2)
     expect(t.hoyos).toEqual([{ numero: 1, par: 4, gross: 4 }, { numero: 2, par: 4, gross: 5 }])
   })
   // Fable #1031 P1-C: un equipo sin número guardado llegaba al board como «HCP 0».
@@ -36,6 +38,7 @@ describe('scrambleResultsToLiveTeams', () => {
     const [t] = scrambleResultsToLiveTeams([result], { a: ['Juan', 'Pedro'] }, 'gross')
     expect(t.modo).toBe('gross')
     expect('hcp_equipo' in t).toBe(false)
+    expect('golpes_recibidos' in t).toBe(false)
   })
   it('mapea a LiveTeam usando neto en modo neto', () => {
     const [t] = scrambleResultsToLiveTeams([result], { a: ['Juan', 'Pedro'] }, 'neto')

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  flechasDelGwi, gwiDelPadreHijoEnVivo, huellaDelPadreHijo, todasTerminadas, transicionDelPadreHijo,
+  flechasDelGwi, gwiDelPadreHijoEnVivo, huellaDelPadreHijo, netoParaElGwi, todasTerminadas, transicionDelPadreHijo,
 } from './transiciones-del-padre-hijo'
 import { BASE_PH, CASOS_PH, HOYOS_PH, TERMINADAS_PH, pareja } from './__fixtures__/padre-hijo'
 
@@ -91,5 +91,52 @@ describe('Padre-Hijo: bordes', () => {
   it('la huella cambia con el neto o el thru, no con el hoyo a hoyo', () => {
     expect(huellaDelPadreHijo(BASE_PH)).toBe(huellaDelPadreHijo(BASE_PH.map((t) => ({ ...t, hoyos: [] }))))
     expect(huellaDelPadreHijo(BASE_PH)).not.toBe(huellaDelPadreHijo(CASOS_PH.comite))
+  })
+})
+
+// Fable #1088 P1: una pareja sin salir compite con todos sus golpes a favor (el neto en vivo de la copa resta el
+// hándicap completo desde el hoyo 1), no con 0.
+describe('Padre-Hijo: pareja que todavía no sale', () => {
+  const sinSalir = (golpes?: number) => ({ ...pareja('sot', 0, 0), gross_vs_par: 0, golpes_recibidos: golpes })
+
+  it('su neto para el GWI es −golpes recibidos; con hoyos jugados, el de la tabla', () => {
+    expect(netoParaElGwi(sinSalir(6))).toBe(-6)
+    expect(netoParaElGwi(sinSalir(0))).toBe(-0)
+    expect(netoParaElGwi(pareja('lam', -4, 6))).toBe(-4)
+    expect(netoParaElGwi({ ...pareja('lam', -4, 6), golpes_recibidos: 6 })).toBe(-4)
+    // Sin el dato (vista vieja en caché), el de la tabla: nunca un NaN.
+    expect(netoParaElGwi(sinSalir(undefined))).toBe(0)
+    expect(netoParaElGwi(sinSalir(Number.NaN))).toBe(0)
+  })
+
+  it('con 6 golpes a favor tiene más GWI que con la tabla en 0 (antes competía sin hándicap)', () => {
+    const conGolpes = gwiDelPadreHijoEnVivo([...BASE_PH.slice(0, 4), sinSalir(6)], HOYOS_PH)!
+    const sinGolpes = gwiDelPadreHijoEnVivo([...BASE_PH.slice(0, 4), sinSalir(undefined)], HOYOS_PH)!
+    expect(conGolpes.sot).toBeGreaterThan(sinGolpes.sot)
+    expect(conGolpes.lam).toBeLessThan(sinGolpes.lam)
+    expect(Object.values(conGolpes).reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(98)
+  })
+
+  it('la huella cambia si cambian sus golpes (el GWI se recalcula)', () => {
+    expect(huellaDelPadreHijo([sinSalir(6)])).not.toBe(huellaDelPadreHijo([sinSalir(8)]))
+  })
+})
+
+// Fable #1088 P1: la columna se va solo cuando ya no queda vuelta, no cuando «alguna terminó».
+describe('Padre-Hijo: cuándo desaparece la columna GWI', () => {
+  it('salidas escalonadas: unas terminadas y otras sin salir → sigue el GWI', () => {
+    const escalonadas = [pareja('lam', -6, 9), pareja('ros', -5, 9), pareja('cha', 0, 0), pareja('vid', 0, 0)]
+    expect(todasTerminadas(escalonadas, HOYOS_PH)).toBe(false)
+    expect(gwiDelPadreHijoEnVivo(escalonadas, HOYOS_PH)).not.toBeNull()
+  })
+  it('unas terminadas y otras en juego → sigue el GWI', () => {
+    expect(gwiDelPadreHijoEnVivo([pareja('lam', -6, 9), pareja('ros', -5, 7)], HOYOS_PH)).not.toBeNull()
+  })
+  it('torneo cerrado → sin GWI aunque alguna tarjeta haya quedado incompleta', () => {
+    expect(gwiDelPadreHijoEnVivo(BASE_PH, HOYOS_PH, true)).toBeNull()
+    expect(gwiDelPadreHijoEnVivo(BASE_PH, HOYOS_PH, false)).not.toBeNull()
+  })
+  it('todas terminadas (WD/DQ no llegan: van al pie) → sin GWI', () => {
+    expect(gwiDelPadreHijoEnVivo(TERMINADAS_PH, HOYOS_PH)).toBeNull()
   })
 })

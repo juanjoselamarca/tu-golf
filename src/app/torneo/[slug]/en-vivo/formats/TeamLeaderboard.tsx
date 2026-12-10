@@ -64,6 +64,21 @@ export function hayEmpateSeparado(teams: readonly LiveTeam[], posiciones: Posici
 }
 
 /** «Pareja» si todos los equipos son de dos (Padre-Hijo); si no, «Equipo». */
+/**
+ * El nombre de la pareja con el alto de su versión en 700: una copia invisible en 700 ocupa la misma celda de la
+ * grilla, así al marcar la fila (600 → 700) el nombre no cambia de cuántas líneas usa y la fila no salta. Nunca se
+ * recorta: si no cabe, baja de línea igual en las dos versiones.
+ */
+function NombreSinSalto({ nombre, pesado }: { nombre: string; pesado: boolean }) {
+  const capa: React.CSSProperties = { gridArea: '1 / 1', overflowWrap: 'anywhere' }
+  return (
+    <span style={{ display: 'inline-grid' }}>
+      <span aria-hidden style={{ ...capa, fontWeight: 700, visibility: 'hidden' }}>{nombre}</span>
+      <span style={{ ...capa, fontWeight: pesado ? 700 : 600 }}>{nombre}</span>
+    </span>
+  )
+}
+
 function rotuloDelEquipo(teams: LiveTeam[]): string {
   return teams.length > 0 && teams.every((t) => t.players?.length === 2) ? 'Pareja' : 'Equipo'
 }
@@ -78,7 +93,8 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
   const positions = posiciones ?? posicionesDeEquipos(sorted)
   const [abierto, setAbierto] = useState<string | null>(null)
   const cuerpo = useRef<HTMLTableSectionElement>(null)
-  useDeslizarFilas(cuerpo, presentacion?.version ?? 0, !!presentacion?.deslizar)
+  // Sin `presentacion` (ficha, scorer, ronda libre, otros formatos) no se mide nada.
+  useDeslizarFilas(cuerpo, presentacion?.version ?? 0, !!presentacion?.deslizar, !!presentacion)
 
   if (sorted.length === 0) {
     return (
@@ -91,9 +107,10 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
   const neto = sorted.some((t) => t.modo === 'neto')
   // Con todas las parejas terminadas no hay GWI (null): la columna desaparece.
   const gwi = presentacion?.gwi ?? null
-  // Con la columna GWI, la tabla del mockup aprobado (Pos · Pareja · Neto · Thru · GWI): el bruto se ve en la tarjeta
-  // de la pareja. Así el nombre cabe en una línea a 390 px.
-  const conGross = neto && !gwi && sorted.some((t) => t.gross_vs_par !== undefined)
+  const conGross = neto && sorted.some((t) => t.gross_vs_par !== undefined)
+  // Padre-Hijo en vivo (decisión de Juanjo, 10-dic): Pos · Pareja · Gross · Neto · Thru · GWI. Las demás tablas
+  // de equipos siguen con el neto antes del bruto.
+  const grossPrimero = conGross && !!presentacion
   const principal = neto ? 'Neto' : sorted.some((t) => t.modo === 'gross') ? 'Gross' : 'Score'
   const columnas = (conGross ? 5 : 4) + (gwi ? 1 : 0)
 
@@ -112,9 +129,10 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
             <th style={{ ...th, textAlign: 'left', paddingLeft: '12px', width: '38px' }}>Pos</th>
             {/* El ancho de Pos/Neto/Gross/Thru lo fija su encabezado mono (nowrap): por eso el rótulo va con poco tracking y 4 px de padding, para que el nombre del equipo quepa en una línea (revisión 10-dic). */}
             <th style={{ ...th, textAlign: 'left', width: '100%' }}>{rotuloDelEquipo(sorted)}</th>
+            {grossPrimero && <th style={{ ...th, textAlign: 'center', width: '44px' }}>Gross</th>}
             <th style={{ ...th, textAlign: 'center', width: '48px' }}>{principal}</th>
-            {conGross && <th style={{ ...th, textAlign: 'center', width: '44px' }}>Gross</th>}
-            <th style={{ ...th, textAlign: 'right', paddingRight: gwi ? '4px' : '12px', width: '48px' }}>Thru</th>
+            {conGross && !grossPrimero && <th style={{ ...th, textAlign: 'center', width: '44px' }}>Gross</th>}
+            <th style={{ ...th, textAlign: 'right', paddingRight: gwi ? '2px' : '12px', width: gwi ? '40px' : '48px' }}>Thru</th>
             {gwi && <th style={{ ...th, textAlign: 'right', paddingRight: '12px', width: '60px' }}>GWI</th>}
           </tr>
         </thead>
@@ -130,6 +148,11 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
             const marcada = presentacion?.marcadas.has(t.id) ?? false
             const fx = marcada ? 'ev-fila' : undefined
             const valorGwi = gwi?.[t.id]
+            const celdaGross = (
+              <td className={fx} style={{ ...num, fontSize: '15px', color: marcada ? 'var(--text)' : 'var(--text-2)' }}>
+                {sinHoyos || t.gross_vs_par === undefined ? EMPTY : formatVsPar(t.gross_vs_par)}
+              </td>
+            )
             return (
               <Fragment key={t.id}>
                 <tr
@@ -138,7 +161,8 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
                   onClick={alternar}
                   style={{ cursor: 'pointer', background: isLeader ? 'var(--leader-row-bg)' : undefined, ...(presentacion ? { position: 'relative', zIndex: marcada ? 2 : 1 } : null) }}
                 >
-                  <td className={fx} style={{ ...td, paddingLeft: '12px', fontSize: '16px', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: isLeader ? 'var(--brand-on-bg)' : 'var(--text-2)' }}>
+                  {/* Fila marcada (fondo dorado): Pos y Thru en `--text` para el contraste sobre el oro compositado. */}
+                  <td className={fx} style={{ ...td, paddingLeft: '12px', fontSize: '16px', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: marcada ? 'var(--text)' : isLeader ? 'var(--brand-on-bg)' : 'var(--text-2)' }}>
                     {posicion ?? EMPTY}
                   </td>
                   <td className={fx} style={td}>
@@ -154,23 +178,22 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
                       }}
                     >
                       {/* Una línea: el nombre del equipo; sus integrantes van en la tarjeta al tocarlo (diseño v26 · 11). */}
-                      <span style={{ fontWeight: isLeader || marcada ? 700 : 600 }}>{t.name}</span>
+                      {presentacion
+                        ? <NombreSinSalto nombre={t.name} pesado={isLeader || marcada} />
+                        : <span style={{ fontWeight: isLeader || marcada ? 700 : 600 }}>{t.name}</span>}
                       <svg aria-hidden width="12" height="12" viewBox="0 0 12 12" style={{ flex: 'none', color: 'var(--text-3)', transform: estaAbierto ? 'rotate(180deg)' : undefined }}>
                         <path d="M2 4h8L6 9z" fill="currentColor" />
                       </svg>
                     </button>
                   </td>
+                  {grossPrimero && celdaGross}
                   <td className={fx} style={{ ...num, fontSize: '17px', fontWeight: 700, color: sinHoyos ? 'var(--text-3)' : neto && delEvento ? vsParColorDelEvento(t.vs_par) : vsParColor(t.vs_par) }}>
                     {presentacion
                       ? <span className={marcada ? 'ev-num' : undefined} style={{ display: 'inline-block', padding: '2px 6px', borderRadius: '8px' }}>{sinHoyos ? EMPTY : formatVsPar(t.vs_par)}</span>
                       : sinHoyos ? EMPTY : formatVsPar(t.vs_par)}
                   </td>
-                  {conGross && (
-                    <td className={fx} style={{ ...num, fontSize: '15px', color: 'var(--text-2)' }}>
-                      {sinHoyos || t.gross_vs_par === undefined ? EMPTY : formatVsPar(t.gross_vs_par)}
-                    </td>
-                  )}
-                  <td className={fx} style={{ ...num, textAlign: 'right', paddingRight: gwi ? '4px' : '12px', fontSize: '15px', color: 'var(--text-2)' }}>
+                  {conGross && !grossPrimero && celdaGross}
+                  <td className={fx} style={{ ...num, textAlign: 'right', paddingRight: gwi ? '2px' : '12px', fontSize: '15px', color: marcada ? 'var(--text)' : 'var(--text-2)' }}>
                     {formatThru(t.thru, holeCount)}
                   </td>
                   {gwi && (

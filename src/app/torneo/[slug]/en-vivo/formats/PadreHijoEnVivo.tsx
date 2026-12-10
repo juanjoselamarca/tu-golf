@@ -15,30 +15,40 @@ import TeamLeaderboard, { type TeamLeaderboardProps } from './TeamLeaderboard'
 import { SoloPresentacion } from '@/components/en-vivo/SoloPresentacion'
 import { TiraDeLaJugada } from '@/components/en-vivo/TiraDeLaJugada'
 import { useTransicionesDelPadreHijo } from '@/hooks/en-vivo/useTransicionesDelPadreHijo'
+import { rondaConFormaDeCopa } from '@/golf/leaderboard/neto-en-vivo'
 
 export interface PadreHijoEnVivoProps extends TeamLeaderboardProps {
   /** Parejas de la competencia (filtradas por categoría, no por grupo): el GWI y el líder se calculan sobre ellas. */
   competencia: LiveTeam[]
+  /** El torneo terminó (status finalizado): la columna GWI no se muestra. */
+  cerrado?: boolean
 }
 
-/** El Padre-Hijo: tabla de equipos de un evento que se juega por neto. */
-export function esPadreHijoEnVivo(teams: readonly LiveTeam[], delEvento: boolean): boolean {
-  return delEvento && teams.length > 0 && teams.every((t) => t.modo === 'neto')
+/**
+ * El Padre-Hijo: scramble de parejas de un evento con la forma de una copa de 9 por neto (`rondaConFormaDeCopa`, la
+ * misma que decide el neto en vivo). Best ball (golpes por jugador) y foursome no entran.
+ */
+export function esPadreHijoEnVivo(p: { teams: readonly LiveTeam[]; delEvento: boolean; formato: string | null | undefined; holeCount: number }): boolean {
+  return p.delEvento
+    && p.formato === 'scramble'
+    && p.teams.length > 0
+    && p.teams.every((t) => t.modo === 'neto')
+    && rondaConFormaDeCopa({ hoyos: p.holeCount, formato: p.formato, modo: 'neto' })
 }
 
-export default function PadreHijoEnVivo({ competencia, ...tabla }: PadreHijoEnVivoProps) {
+export default function PadreHijoEnVivo({ competencia, cerrado = false, ...tabla }: PadreHijoEnVivoProps) {
   const respaldo = <TeamLeaderboard {...tabla} />
-  if (!esPadreHijoEnVivo(competencia, !!tabla.delEvento)) return respaldo
+  if (!esPadreHijoEnVivo({ teams: competencia, delEvento: !!tabla.delEvento, formato: tabla.formato, holeCount: tabla.holeCount })) return respaldo
   return (
     <SoloPresentacion nombre="padre-hijo" respaldo={respaldo}>
-      <ConTransiciones competencia={competencia} {...tabla} />
+      <ConTransiciones competencia={competencia} cerrado={cerrado} {...tabla} />
     </SoloPresentacion>
   )
 }
 
-function ConTransiciones({ competencia, teams, posiciones, ...resto }: PadreHijoEnVivoProps) {
+function ConTransiciones({ competencia, cerrado, teams, posiciones, ...resto }: PadreHijoEnVivoProps) {
   const dato = useMemo(() => ({ competencia, teams, posiciones }), [competencia, teams, posiciones])
-  const { foto, presentacion, jugadas } = useTransicionesDelPadreHijo(dato, resto.holeCount)
+  const { foto, presentacion, jugadas } = useTransicionesDelPadreHijo(dato, resto.holeCount, !!cerrado)
   return (
     <>
       <TeamLeaderboard {...resto} teams={foto.teams} posiciones={foto.posiciones} presentacion={presentacion} />

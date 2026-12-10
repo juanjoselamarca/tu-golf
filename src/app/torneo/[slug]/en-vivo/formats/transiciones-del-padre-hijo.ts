@@ -24,19 +24,42 @@ import { posicionesDeEquipos } from '../posiciones-en-vivo'
 
 /** Lo que cambia lo que se ve de la competencia (orden, neto, thru, empate, nombre). */
 export function huellaDelPadreHijo(competencia: readonly LiveTeam[]): string {
-  return competencia.map((t) => `${t.id}:${t.vs_par}:${t.thru}:${t.clave_empate ?? ''}:${t.name}`).join('|')
+  return competencia.map((t) => `${t.id}:${t.vs_par}:${t.thru}:${t.clave_empate ?? ''}:${t.golpes_recibidos ?? ''}:${t.name}`).join('|')
 }
 
-/** ¿Todas las parejas terminaron la ronda? (sin parejas: no). */
+/**
+ * ¿Ya no queda vuelta por jugar? Ninguna pareja en juego (0 < thru < hoyos) y todas terminadas. Las parejas WD/DQ no
+ * llegan acá: `separarEquiposFuera` las saca de `teams` y van al pie (`fuera`). Una pareja que todavía no sale (thru
+ * 0) NO está terminada: con salidas escalonadas puede haber parejas con la tarjeta cerrada y otras por salir, y el
+ * GWI sigue (no basta con que «alguna terminó»). Sin parejas: no.
+ */
 export function todasTerminadas(competencia: readonly LiveTeam[], holeCount: number): boolean {
   return competencia.length > 0 && holeCount > 0 && competencia.every((t) => t.thru >= holeCount)
 }
 
-/** GWI (%) por pareja; null = no se muestra (sin parejas, ronda sin hoyos, todas terminadas o dato raro). */
-export function gwiDelPadreHijoEnVivo(competencia: readonly LiveTeam[], holeCount: number): Record<string, number> | null {
+/**
+ * El neto con que compite la pareja para el GWI: el de la tabla (`vs_par`, que en la copa ya resta el hándicap
+ * completo desde el hoyo 1). Sin salir (thru 0) la tabla dice 0, pero la pareja arranca con todos sus golpes a favor
+ * (`golpes_recibidos`, los mismos que resta `netoEnVivo`): su neto es −golpes.
+ */
+export function netoParaElGwi(t: LiveTeam): number {
+  return t.thru === 0 && typeof t.golpes_recibidos === 'number' && Number.isFinite(t.golpes_recibidos)
+    ? -t.golpes_recibidos
+    : t.vs_par
+}
+
+/**
+ * GWI (%) por pareja; null = sin columna: torneo cerrado (`cerrado`), todas terminadas, sin parejas, ronda sin hoyos
+ * o dato raro.
+ */
+export function gwiDelPadreHijoEnVivo(
+  competencia: readonly LiveTeam[],
+  holeCount: number,
+  cerrado = false,
+): Record<string, number> | null {
   try {
-    if (!(holeCount > 0) || competencia.length === 0 || todasTerminadas(competencia, holeCount)) return null
-    return gwiPadreHijo(competencia.map((t) => ({ id: t.id, neto: t.vs_par, hoyosPorJugar: holeCount - t.thru })))
+    if (cerrado || !(holeCount > 0) || competencia.length === 0 || todasTerminadas(competencia, holeCount)) return null
+    return gwiPadreHijo(competencia.map((t) => ({ id: t.id, neto: netoParaElGwi(t), hoyosPorJugar: holeCount - t.thru })))
   } catch {
     return null
   }

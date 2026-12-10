@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
-import PadreHijoEnVivo from './PadreHijoEnVivo'
-import { BASE_PH, CASOS_PH, HOYOS_PH, TERMINADAS_PH } from './__fixtures__/padre-hijo'
+import PadreHijoEnVivo, { esPadreHijoEnVivo } from './PadreHijoEnVivo'
+import { BASE_PH, CASOS_PH, HOYOS_PH, TERMINADAS_PH, pareja } from './__fixtures__/padre-hijo'
 import type { LiveTeam } from '../types'
 
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn(async () => {}) }))
@@ -19,8 +19,8 @@ vi.mock('./GwiDeLaPareja', async (original) => {
   }
 })
 
-const props = (equipos: LiveTeam[], delEvento = true) => ({
-  teams: equipos, competencia: equipos, holeCount: HOYOS_PH, formato: 'scramble', delEvento,
+const props = (equipos: LiveTeam[], delEvento = true, extra: { formato?: string; holeCount?: number; cerrado?: boolean } = {}) => ({
+  teams: equipos, competencia: equipos, holeCount: HOYOS_PH, formato: 'scramble', delEvento, ...extra,
 })
 const filas = () => Array.from(document.querySelectorAll<HTMLTableRowElement>('tbody tr[data-fila]'))
 const fila = (nombre: string) => filas().find((tr) => tr.textContent?.includes(nombre))!
@@ -45,8 +45,8 @@ describe('Padre-Hijo en vivo', () => {
     expect(flechaDe('Chadwick')).toBeNull()
     expect(gwiDe('Chadwick')).toBe('52 %')
     expect(screen.getByRole('columnheader', { name: 'GWI' })).toBeTruthy()
-    // Columnas del mockup: Pos · Pareja · Neto · Thru · GWI (el bruto queda en la tarjeta de la pareja).
-    expect(screen.getAllByRole('columnheader').map((th) => th.textContent)).toEqual(['Pos', 'Pareja', 'Neto', 'Thru', 'GWI'])
+    // Decisión de Juanjo (10-dic): el Gross se queda. Pos · Pareja · Gross · Neto · Thru · GWI.
+    expect(screen.getAllByRole('columnheader').map((th) => th.textContent)).toEqual(['Pos', 'Pareja', 'Gross', 'Neto', 'Thru', 'GWI'])
     expect(screen.getByTestId('leyenda-del-gwi').textContent).toContain('GWI: % de ganar el torneo según el neto y los hoyos que quedan.')
   })
 
@@ -142,5 +142,50 @@ describe('Padre-Hijo en vivo', () => {
       return `${c[0].textContent} ${c[2].textContent}`
     })).toEqual(['1 −4', '2 −3', 'T3 −2', 'T3 −2', '5 −1'])
     expect(screen.queryByRole('columnheader', { name: 'GWI' })).toBeNull()
+  })
+})
+
+describe('Padre-Hijo en vivo: correcciones de la revisión (#1088)', () => {
+  it('solo el scramble de 9 por neto de un evento es Padre-Hijo (best ball, foursome y 18 hoyos no)', () => {
+    const base = { teams: BASE_PH, delEvento: true, holeCount: HOYOS_PH }
+    expect(esPadreHijoEnVivo({ ...base, formato: 'scramble' })).toBe(true)
+    expect(esPadreHijoEnVivo({ ...base, formato: 'best_ball' })).toBe(false)
+    expect(esPadreHijoEnVivo({ ...base, formato: 'foursome' })).toBe(false)
+    expect(esPadreHijoEnVivo({ ...base, formato: 'scramble', holeCount: 18 })).toBe(false)
+    expect(esPadreHijoEnVivo({ ...base, formato: 'scramble', delEvento: false })).toBe(false)
+    expect(esPadreHijoEnVivo({ ...base, formato: 'scramble', teams: [] })).toBe(false)
+    render(<PadreHijoEnVivo {...props(BASE_PH, true, { formato: 'best_ball' })} />)
+    expect(screen.queryByRole('columnheader', { name: 'GWI' })).toBeNull()
+  })
+
+  it('torneo cerrado: sin columna GWI ni leyenda, con el Gross', () => {
+    render(<PadreHijoEnVivo {...props(BASE_PH, true, { cerrado: true })} />)
+    expect(screen.queryByRole('columnheader', { name: 'GWI' })).toBeNull()
+    expect(screen.queryByTestId('leyenda-del-gwi')).toBeNull()
+    expect(screen.getAllByRole('columnheader').map((th) => th.textContent)).toEqual(['Pos', 'Pareja', 'Gross', 'Neto', 'Thru'])
+  })
+
+  it('salidas escalonadas (dos terminadas, una sin salir): sigue la columna GWI', () => {
+    const escalonadas = [pareja('lam', -6, 9), pareja('ros', -5, 9), { ...pareja('cha', 0, 0), golpes_recibidos: 5 }]
+    render(<PadreHijoEnVivo {...props(escalonadas)} />)
+    expect(screen.getByRole('columnheader', { name: 'GWI' })).toBeTruthy()
+    expect(gwiDe('Chadwick')).toMatch(/%$/)
+  })
+
+  it('fila marcada: Pos, Gross y Thru en --text; el nombre reserva su ancho en 700 (la fila no salta)', () => {
+    const { rerender } = render(<PadreHijoEnVivo {...props(BASE_PH)} />)
+    rerender(<PadreHijoEnVivo {...props(CASOS_PH.eagle)} />)
+    const celdas = fila('Chadwick').querySelectorAll('td')
+    expect(celdas[0].style.color).toBe('var(--text)')
+    expect(celdas[2].style.color).toBe('var(--text)')
+    expect(celdas[4].style.color).toBe('var(--text)')
+    expect(fila('Lamarca').querySelectorAll('td')[4].style.color).toBe('var(--text-2)')
+    for (const tr of filas()) {
+      const capas = Array.from(tr.querySelectorAll<HTMLElement>('button span[style*="grid-area"]'))
+      expect(capas).toHaveLength(2)
+      expect(capas[0].getAttribute('aria-hidden')).toBe('true')
+      expect(capas[0].style.fontWeight).toBe('700')
+      expect(capas[0].style.visibility).toBe('hidden')
+    }
   })
 })

@@ -18,12 +18,22 @@ const useEfectoDeLayout = typeof window === 'undefined' ? useEffect : useLayoutE
 /** Un poco más que la transición: después se limpia el estilo. */
 const LIMPIAR_MS = 520
 
-export function useDeslizarFilas(contenedor: RefObject<HTMLElement | null>, version: number, activo: boolean): void {
+/**
+ * `habilitado`: la tabla tiene transiciones (hoy, solo el Padre-Hijo). Sin eso no se mide nada: la ficha, el scorer y
+ * la ronda libre no pagan el costo. `activo`: esta versión se desliza.
+ */
+export function useDeslizarFilas(
+  contenedor: RefObject<HTMLElement | null>,
+  version: number,
+  activo: boolean,
+  habilitado = true,
+): void {
   const lugares = useRef<Map<string, number>>(new Map())
   const versionVista = useRef(version)
   const limpiar = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEfectoDeLayout(() => {
+    if (!habilitado) return
     const raiz = contenedor.current
     if (!raiz) return
     try {

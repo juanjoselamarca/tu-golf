@@ -91,8 +91,8 @@ export interface ResultadoParaNetoEnVivo {
   holes: ReadonlyArray<{ strokesRecibidos: number }>
 }
 
-/** Golpes de la pareja en la vuelta: los que el motor reparte en todos sus hoyos (el `handicap_equipo_juego`). */
-function golpesDeLaVuelta(r: ResultadoParaNetoEnVivo): number {
+/** Golpes de la pareja en la vuelta: los que el motor reparte en todos sus hoyos (el `handicap_equipo_juego`). FUENTE ÚNICA: la usan el neto en vivo y el GWI del Padre-Hijo (vía `LiveTeam.golpes_recibidos`). */
+export function golpesDeLaVuelta(r: ResultadoParaNetoEnVivo): number {
   return r.holes.reduce((s, h) => s + h.strokesRecibidos, 0)
 }
 

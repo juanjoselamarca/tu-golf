@@ -52,7 +52,8 @@ export interface PresentacionDelPadreHijo {
 const huella = (f: FotoDelPadreHijo) => huellaDelPadreHijo(f.competencia)
 const NINGUNA: ReadonlySet<string> = new Set()
 
-export function useTransicionesDelPadreHijo(dato: FotoDelPadreHijo, holeCount: number): {
+/** `cerrado`: el torneo terminó (status finalizado): sin GWI aunque alguna tarjeta haya quedado incompleta. */
+export function useTransicionesDelPadreHijo(dato: FotoDelPadreHijo, holeCount: number, cerrado = false): {
   foto: FotoDelPadreHijo
   presentacion: PresentacionDelPadreHijo
   jugadas: JugadaDeLaTira[]
@@ -61,10 +62,10 @@ export function useTransicionesDelPadreHijo(dato: FotoDelPadreHijo, holeCount: n
   const { actual, anterior, animar, version } = useActualizacionEnVivo(dato, huella, { intervaloMs: INTERVALO_TORNEO_S * 1000 })
   const comparable = anterior != null && mismasParejas(anterior.competencia, actual.competencia)
 
-  const gwi = useMemo(() => gwiDelPadreHijoEnVivo(actual.competencia, holeCount), [actual.competencia, holeCount])
+  const gwi = useMemo(() => gwiDelPadreHijoEnVivo(actual.competencia, holeCount, cerrado), [actual.competencia, holeCount, cerrado])
   const gwiAnterior = useMemo(
-    () => (comparable && anterior ? gwiDelPadreHijoEnVivo(anterior.competencia, holeCount) : null),
-    [comparable, anterior, holeCount],
+    () => (comparable && anterior ? gwiDelPadreHijoEnVivo(anterior.competencia, holeCount, cerrado) : null),
+    [comparable, anterior, holeCount, cerrado],
   )
   const flechas = useMemo(() => (comparable ? flechasDelGwi(gwiAnterior, gwi) : {}), [comparable, gwiAnterior, gwi])
   const transicion = useMemo(
@@ -89,7 +90,8 @@ export function useTransicionesDelPadreHijo(dato: FotoDelPadreHijo, holeCount: n
       flechas,
       marcadas: hayMarca && apagada !== version ? transicion.marcadas : NINGUNA,
       cifrasCorren: animar && !transicion.correccion && !reducido,
-      deslizar: animar && !reducido,
+      // Solo entre fotos de la misma competencia: con otra categoría o un alta/baja no hay «de dónde» venir.
+      deslizar: animar && comparable && !reducido,
       version,
     },
     jugadas: transicion.jugadas,
