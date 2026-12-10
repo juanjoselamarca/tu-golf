@@ -14,6 +14,7 @@
 // Puro: sin DOM, sin React, sin Supabase.
 
 import { formatVsPar } from '@/golf/share/vs-par'
+import { partesDelNombre } from '@/lib/iniciales'
 import { formatThru, THRU_LABEL } from '@/golf/leaderboard/thru'
 import { nombreDelJuegoConPlata } from '@/golf/formats/juegos-con-plata'
 
@@ -99,9 +100,13 @@ export function sortSpectatorPlayers(players: SpectatorPlayer[]): SpectatorPlaye
   return [...started, ...pending]
 }
 
+/**
+ * El apellido paterno de `partesDelNombre` (fuente única, la misma del titular de la copa): nunca la cola del nombre
+ * («Sr.», «Jr.», «B.») ni el materno. Antes tomaba la última palabra y el padre del LB Open salía «Sr. -1».
+ */
 function lastName(nombre: string): string {
-  const parts = nombre.trim().split(/\s+/)
-  return parts[parts.length - 1] || nombre
+  const p = partesDelNombre(nombre)
+  return p.apellido ?? (p.completo || nombre)
 }
 
 /**
