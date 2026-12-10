@@ -150,11 +150,18 @@ describe('PlayerScoreCard · tecla X del skins', () => {
     expect(screen.queryByTestId('gross-de-la-vuelta')).toBeNull() // sin neto, la cifra de la vuelta ya es el gross
   })
 
-  it('sin X el rótulo del gross es fijo: «Gross +1», nunca escondible (la línea tiene espacio)', () => {
-    tarjeta({ formatoJuego: 'skins', onFuera: () => {}, golpes: { 11: 5 } })
+  it('sin tecla X el rótulo del gross es fijo: «Gross +1», nunca escondible (la columna es ancha)', () => {
+    tarjeta({ formatoJuego: 'skins', golpes: { 11: 5 } })
     const cifra = screen.getByTestId('cifra-de-la-vuelta')
     expect(cifra.querySelector('.rotulo-largo')).toBeNull()
     expect(cifra.textContent).toBe('Gross +1')
+  })
+
+  it('con tecla X pero sin hoyos fuera, el rótulo se comporta igual que en las filas con X (grupo parejo)', () => {
+    tarjeta({ formatoJuego: 'skins', onFuera: () => {}, golpes: { 11: 5 } })
+    const cifra = screen.getByTestId('cifra-de-la-vuelta')
+    expect(cifra.querySelector('.rotulo-largo')?.textContent).toBe('Gross ')
+    expect(cifraDeLaVuelta()).toBe('Gross +1')
   })
 
   it('solo con X (sin golpes) muestra el contador de X, sin «=0» ni «E»', () => {
