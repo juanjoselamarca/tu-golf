@@ -129,12 +129,18 @@ describe('ListaDeInscritos — HCP de juego (escribes uno, sale el otro)', () =>
 describe('ListaDeInscritos — tee en la fila', () => {
   it('muestra el tee asignado y cambiarlo llama onTee', () => {
     const { c } = pintar()
-    expect(screen.getByText('Azul')).toBeTruthy()
+    expect(screen.getByText('Azul', { selector: 'span' })).toBeTruthy()
     fireEvent.change(screen.getByRole('combobox', { name: 'Tee de Ana' }), { target: { value: 'rojo' } })
     expect(c.onTee).toHaveBeenCalledWith('p1', 'rojo')
   })
 
-  it('volver a «Sin asignar» manda null (hereda)', () => {
+  it('las opciones: primero cuál se aplica sin tee propio, después los tees de largo a corto, sin yardas ni slope', () => {
+    pintar()
+    const opciones = [...(screen.getByRole('combobox', { name: 'Tee de Ana' }) as HTMLSelectElement).options].map((o) => o.text)
+    expect(opciones).toEqual(['El del torneo (Azul)', 'Azul', 'Rojo'])
+  })
+
+  it('volver a la opción por defecto manda null (sin tee propio)', () => {
     const { c } = pintar()
     fireEvent.change(screen.getByRole('combobox', { name: 'Tee de Ana' }), { target: { value: '' } })
     expect(c.onTee).toHaveBeenCalledWith('p1', null)
@@ -142,7 +148,8 @@ describe('ListaDeInscritos — tee en la fila', () => {
 
   it('sin tee propio muestra el heredado de su categoría', () => {
     pintar({ players: [jugador({ tee_id: null, categories: { name: 'Damas', default_tee_color: 'Rojo', gender: null } })] })
-    expect(screen.getByText('Rojo')).toBeTruthy()
+    expect(screen.getByText('Rojo', { selector: 'span' })).toBeTruthy()
+    expect((screen.getByRole('combobox', { name: 'Tee de Ana' }) as HTMLSelectElement).options[0].text).toBe('El de su categoría (Rojo)')
   })
 
   it('sin tees editables (en juego, sin modo manual) no hay selector', () => {

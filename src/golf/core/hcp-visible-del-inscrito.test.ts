@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { hcpVisibleDelInscrito, indiceDesdeHcpVisibleDelInscrito, type InscritoParaHcp, type TorneoParaHcpVisible } from './hcp-visible-del-inscrito'
+import { datoDeHandicapDelInscrito, hcpVisibleDelInscrito, indiceDesdeHcpVisibleDelInscrito, type InscritoParaHcp, type TorneoParaHcpVisible } from './hcp-visible-del-inscrito'
 import { computePlayerCourseHcp } from './compute-player-course-hcp'
 import { ESCALA_DE_18, escalaDelHcpVisible } from '@/golf/torneo/hcp-visible-del-torneo'
 import { courseHandicapDeScoring } from './hole-scoring'
@@ -163,5 +163,14 @@ describe('copas de 9 hoyos del LB Open (excepción Juanjo 8-dic): HCP de los 9 q
         expect(hcpVisibleDelInscrito(indice!, enBlanco, torneo, LEONES_TEES, LEONES_CATALOGO)).toBe(hcp)
       }
     }
+  })
+})
+
+describe('datoDeHandicapDelInscrito', () => {
+  it('WHS: el índice inscrito y, sin él, el del perfil; raw: solo lo inscrito', () => {
+    expect(datoDeHandicapDelInscrito({ handicap_at_registration: 8.1, profiles: { indice: 5 } }, 'whs')).toBe(8.1)
+    expect(datoDeHandicapDelInscrito({ handicap_at_registration: null, profiles: { indice: 5 } }, 'whs')).toBe(5)
+    expect(datoDeHandicapDelInscrito({ handicap_at_registration: null, profiles: { indice: 5 } }, 'raw')).toBeNull()
+    expect(datoDeHandicapDelInscrito({ handicap_at_registration: 0, profiles: null }, 'raw')).toBe(0)
   })
 })

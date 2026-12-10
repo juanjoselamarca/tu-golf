@@ -57,7 +57,7 @@ describe('useTorreDeControl', () => {
     expect(pedirActividad).not.toHaveBeenCalled()
   })
 
-  it('cargando → listo con las salidas, aunque /live falle (la bajada cae a los jugadores)', async () => {
+  it('cargando → listo con las salidas, aunque /live falle (cada tarjeta con sus jugadores)', async () => {
     const { result } = renderHook(() => useTorreDeControl({ slug: 'lb', tournamentId: 't1', activo: true }))
     expect(result.current.lectura.estado).toBe('cargando')
     await waitFor(() => expect(result.current.lectura.estado).toBe('listo'))
@@ -65,7 +65,7 @@ describe('useTorreDeControl', () => {
     if (l.estado !== 'listo') throw new Error('no listo')
     expect(l.salidas).toHaveLength(1)
     expect(l.salidas[0].estado).toEqual({ tipo: 'en_curso', tras: 4 })
-    expect(l.salidas[0].bajada).toEqual(['Ana Pérez, Bea Ross'])
+    expect(Object.values(l.salidas[0].detalle).map((d) => d.jugadores.map((j) => j.nombre))).toEqual([['Ana Pérez', 'Bea Ross']])
     expect(pedirActividad).toHaveBeenCalledWith('lb')
     expect(loadLive).toHaveBeenCalledWith('lb')
   })

@@ -14,6 +14,7 @@ import { ArmadoRapido } from './ArmadoRapido'
 import { CambiarJugadorSheet } from './CambiarJugadorSheet'
 import type { CandidatoAlCambio } from '../hooks/cambioDeJugadores'
 import { HORA_DE_INICIO_POR_DEFECTO, MAX_GRUPOS_POR_SALIDA, unidadDelGrupo } from '@/golf/torneo/salidas'
+import type { HcpDeJuegoDelMatch } from '../hooks/useHcpDeJuegoDelMatch'
 
 interface Props {
   tournamentStatus: string
@@ -51,6 +52,8 @@ interface Props {
   capacidadDelGrupo?: number | null
   /** Copa por equipos: cada tarjeta muestra el equipo de cada jugador. null = no es copa. */
   copa?: CopaDeLaTarjeta | null
+  /** Match play neto: el HCP con que cada inscrito juega el match (`useHcpDeJuegoDelMatch`); null = no se muestra. */
+  hcpDeJuego?: HcpDeJuegoDelMatch | null
   /** Scramble/foursome: el hándicap de cada pareja (calculado y del comité). null = el formato no tiene uno. */
   handicapDeParejas: {
     parejas: ReadonlyMap<string, HandicapDePareja>
@@ -91,7 +94,7 @@ export function GroupsSection({
   teeStartTime, setTeeStartTime, teeInterval, setTeeInterval,
   generatingTees, onGenerateTeeTimes, gruposPorSalida, setGruposPorSalida, onSetTeeTime, onRenameGroup, anotador, aprobados, esMatchPlay,
   onDeleteGroup, notaGruposFijos,
-  isTeam, teamSize, capacidadDelGrupo = null, copa = null, handicapDeParejas, asignacion = null, armado = null, cambio = null,
+  isTeam, teamSize, capacidadDelGrupo = null, copa = null, hcpDeJuego = null, handicapDeParejas, asignacion = null, armado = null, cambio = null,
   organizerId = null, ponerHorarios = null,
 }: Props) {
   // El jugador tocado en su tarjeta: abre «Cambiar a X por…».
@@ -275,6 +278,7 @@ export function GroupsSection({
               teamSize={teamSize}
               capacidad={capacidadDelGrupo}
               copa={copa}
+              hcpDeJuego={hcpDeJuego}
               aprobados={aprobados}
               hayAprobados={hayAprobados}
               tournamentStatus={tournamentStatus}

@@ -14,7 +14,7 @@ import { nombreDeLaPareja } from '@/lib/ronda/nombres-de-la-pareja'
 import { inscritoAprobado } from '@/golf/tournament-status'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import { horaDeInicio, horaDelGrupoNuevo, horasDeSalida, horasParaLosSinHora, mismaSalida, ordenDelSiguienteGrupo } from '@/golf/torneo/salidas'
-import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
+import { datoDeHandicapDelInscrito } from '@/golf/core/hcp-visible-del-inscrito'
 import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import { unirNombres } from '@/golf/ronda-libre/juego-en-vivo'
@@ -44,13 +44,20 @@ interface Args {
  * perfil si no se inscribió con uno (en otro modo serían escalas distintas).
  */
 export const indiceParaElCruce = (p: Player, hcpCalcMode?: string | null): number | null =>
-  p.handicap_at_registration ?? (esModoHcpWhs(hcpCalcMode) ? p.profiles?.indice ?? null : null)
+  datoDeHandicapDelInscrito(p, hcpCalcMode)
 
 /** Lo que se muestra junto al nombre al armar parejas, con su rótulo real: «Índice 12,3» en WHS, «HCP 14» si no. */
 export function etiquetaDelHandicap(p: Player, hcpCalcMode: string | null | undefined): string {
   const pres = presentacionHandicapInscrito(hcpCalcMode)
   const v = indiceParaElCruce(p, hcpCalcMode)
   return v != null ? `${pres.rotulo} ${pres.formatear(v)}` : `Sin ${pres.enFrase}`
+}
+
+/** Los libres para armar parejas tocando de a dos: nombre y su número con rótulo (`etiquetaDelHandicap`), por nombre. */
+export function inscritosSinPareja(libres: readonly Player[], hcpCalcMode: string | null | undefined): Array<{ id: string; nombre: string; etiqueta: string }> {
+  return libres
+    .map((p) => ({ id: p.id, nombre: nombreDelInscrito(p), etiqueta: etiquetaDelHandicap(p, hcpCalcMode) }))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))
 }
 
 /**

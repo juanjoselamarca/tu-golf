@@ -21,7 +21,8 @@ const tarjeta = (grupoId: string, extra: Partial<TarjetaDeGrupo> = {}): TarjetaD
 const salida = (numero: number, estado: SalidaDeLaTorre['estado'], extra: Partial<SalidaDeLaTorre> = {}): SalidaDeLaTorre => {
   const tarjetas = extra.tarjetas ?? [tarjeta(`${numero}`)]
   return {
-    clave: `s${numero}`, numero, hora: null, tarjetas, estado, bajada: ['Junior 1 UP', 'AS'],
+    clave: `s${numero}`, numero, hora: null, tarjetas, estado,
+    detalle: Object.fromEntries(tarjetas.map((t) => [t.grupoId, { jugadores: [], marcador: null }])),
     // Por defecto cada tarjeta con el estado de la salida.
     estadoDeTarjeta: Object.fromEntries(tarjetas.map((t) => [t.grupoId, estado])),
     tardios: { hoyos: 0, envio: null }, ...extra,
@@ -106,9 +107,9 @@ describe('TorreDeControl', () => {
     expect(screen.getByText(/no hay salidas/)).toBeTruthy()
   })
 
-  it('cada salida con su estado y bajada; la terminada sin acciones', () => {
+  it('cada salida con su estado; la terminada con su resultado y sin acciones', () => {
     torre = conLectura(lista([
-      salida(1, { tipo: 'terminada' }),
+      salida(1, { tipo: 'terminada' }, { detalle: { 1: { jugadores: [], marcador: 'Junior 2&1' } } }),
       salida(2, { tipo: 'en_curso', tras: 6 }),
       salida(3, { tipo: 'sin_anotar', tras: 4, minutos: 25 }),
       salida(4, { tipo: 'sin_partir', minutos: null }),
@@ -122,7 +123,7 @@ describe('TorreDeControl', () => {
     // «Sin partir» neutro: sin acciones urgentes; «Sin partir · 40 min»: urgente.
     expect(within(salidas[3]).queryByRole('button', { name: /^Anotar/ })).toBeNull()
     expect(within(salidas[4]).getByRole('button', { name: 'Anotar Match 5' })).toBeTruthy()
-    expect(within(salidas[0]).getByTestId('torre-bajada').textContent).toBe('Junior 1 UP · AS')
+    expect(within(salidas[0]).getByTestId('torre-marcador').textContent).toBe('Junior 2&1')
     expect(within(salidas[0]).queryByRole('button')).toBeNull()
     // En curso: quién anota y un «Cambiar» discreto.
     expect(within(salidas[1]).getByText('Anota Diego')).toBeTruthy()
@@ -178,13 +179,37 @@ describe('TorreDeControl', () => {
     render(<TorreDeControl slug="lb" tournamentId="t1" />)
     const filas = screen.getAllByTestId('torre-tarjeta')
     expect(filas.map((f) => [f.textContent?.startsWith('Match a') ? 'a' : 'b', f.getAttribute('data-alerta')])).toEqual([['a', 'true'], ['b', null]])
-    expect(filas[0].textContent).toContain('Match a · Anota Diego')
+    expect(within(filas[0]).getByTestId('torre-nombre-tarjeta').textContent).toBe('Match a')
+    expect(within(filas[0]).getByTestId('torre-anota').textContent).toBe('Anota Diego')
     expect(within(filas[0]).getByRole('button', { name: 'Anotar Match a' })).toBeTruthy()
     expect(within(filas[0]).getByRole('button', { name: 'Cambiar anotador de Match a' }).textContent).toBe('Cambiar anotador')
     // El que anota al día: su fila discreta, sin «Anotar».
-    expect(screen.getByText('Match b · Anota Ximena')).toBeTruthy()
+    expect(within(filas[1]).getByTestId('torre-anota').textContent).toBe('Anota Ximena')
     expect(within(filas[1]).queryByRole('button', { name: /^Anotar/ })).toBeNull()
     expect(within(filas[1]).getByRole('button', { name: 'Cambiar anotador de Match b' }).textContent).toBe('Cambiar')
+  })
+
+  it('cada match dice quién lo juega: nombres completos, equipo 1 arriba con su color y equipo en texto, y quién anota (inbox 22757191)', () => {
+    torre = conLectura(lista([
+      salida(1, { tipo: 'en_curso', tras: 3 }, {
+        tarjetas: [tarjeta('1'), tarjeta('2', { anotador: { userId: 'org', nombre: 'Yo' } })],
+        detalle: {
+          1: { jugadores: [{ nombre: 'Pedro Correa', lado: 'A', equipo: 'Junior' }, { nombre: 'Cristián Ross Sr.', lado: 'B', equipo: 'Senior' }], marcador: 'Junior 1 UP' },
+          2: { jugadores: [{ nombre: 'José Vergara', lado: 'A', equipo: 'Junior' }, { nombre: 'Ana Ureta', lado: 'B', equipo: 'Senior' }], marcador: null },
+        },
+      }),
+    ]))
+    render(<TorreDeControl slug="lb" tournamentId="t1" />)
+    const [m1, m2] = screen.getAllByTestId('torre-tarjeta')
+    expect(within(m1).getAllByTestId('torre-jugador').map((j) => [j.getAttribute('data-lado'), j.textContent]))
+      .toEqual([['A', 'Pedro CorreaJunior'], ['B', 'Cristián Ross Sr.Senior']])
+    expect(within(m1).getAllByTestId('torre-barra-equipo')).toHaveLength(2)
+    expect(within(m1).getByTestId('torre-marcador').textContent).toBe('Junior 1 UP')
+    expect(within(m1).getByTestId('torre-anota').textContent).toBe('Anota Diego')
+    // Sin empezar: sin marcador (los nombres ya dicen quién juega); el organizador lee «Anotas tú».
+    expect(within(m2).queryByTestId('torre-marcador')).toBeNull()
+    expect(within(m2).getByTestId('torre-anota').textContent).toBe('Anotas tú')
+    expect(within(m2).getByRole('button', { name: 'Cambiar anotador de Match 2' })).toBeTruthy()
   })
 
   it('el encabezado se parte en dos líneas si no cabe (390 px con «Sin anotar · 1 h 5 min»)', () => {

@@ -13,6 +13,17 @@ export function esRutaDeScoring(pathname: string | null | undefined): boolean {
 }
 
 /**
+ * Prefix of an event's public page (`/evento/<slug>`), the link that gets shared.
+ * `src/components/Navbar.tsx` (protected file) keeps its own inline copy; migrate it when
+ * that file is touched under the protected-files protocol.
+ */
+export const EVENT_ROUTE_PREFIX = '/evento/'
+
+export function isEventRoute(pathname: string | null | undefined): boolean {
+  return !!pathname?.startsWith(EVENT_ROUTE_PREFIX)
+}
+
+/**
  * Donde el jugador agrega o corrige su índice oficial (`profiles.indice`): /perfil
  * abre el formulario de edición y lleva el foco al campo del índice. Lo usa el CTA
  * "Agrega tu índice" de las pantallas que muestran el índice (`indiceVisible`).

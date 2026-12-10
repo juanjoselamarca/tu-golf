@@ -42,6 +42,8 @@ describe('PWAInstallBanner — no tapa el scorer', () => {
   afterEach(() => {
     vi.useRealTimers()
     vi.restoreAllMocks()
+    sessionStorage.clear()
+    window.history.replaceState({}, '', '/')
   })
 
   it('en el scorer de grupo NO se auto-muestra a los 3 s (iPhone Safari)', () => {
@@ -71,6 +73,42 @@ describe('PWAInstallBanner — no tapa el scorer', () => {
 
   it('un pedido explícito se muestra aunque sea en el scorer', () => {
     ruta.value = '/ronda-libre/ABC123/score'
+    render(<PWAInstallBanner />)
+    act(() => { requestPwaInstall('Para recibir el marcador en vivo') })
+    expect(screen.getByText('Instala Golfers+ para seguir la ronda')).toBeTruthy()
+  })
+
+  it('does not auto-show to a visitor who opened an event link', () => {
+    window.history.replaceState({}, '', '/evento/lb-open-2026')
+    ruta.value = '/evento/lb-open-2026'
+    render(<PWAInstallBanner />)
+    act(() => { vi.advanceTimersByTime(3500) })
+    expect(screen.queryByText('Golfers+ funciona mejor como app')).toBeNull()
+  })
+
+  it('keeps it hidden after a reload on a tournament page of that same visit', () => {
+    window.history.replaceState({}, '', '/evento/lb-open-2026')
+    render(<PWAInstallBanner />).unmount()
+    window.history.replaceState({}, '', '/torneo/lb-ryder/en-vivo')
+    ruta.value = '/torneo/lb-ryder/en-vivo'
+    render(<PWAInstallBanner />)
+    act(() => { vi.advanceTimersByTime(3500) })
+    expect(screen.queryByText('Golfers+ funciona mejor como app')).toBeNull()
+  })
+
+  it('hides the automatic sheet when the visitor navigates inside the app to an event', () => {
+    ruta.value = '/dashboard'
+    const { rerender } = render(<PWAInstallBanner />)
+    act(() => { vi.advanceTimersByTime(3500) })
+    expect(screen.getByText('Golfers+ funciona mejor como app')).toBeTruthy()
+    ruta.value = '/evento/lb-open-2026'
+    rerender(<PWAInstallBanner />)
+    expect(screen.queryByText('Golfers+ funciona mejor como app')).toBeNull()
+  })
+
+  it('still shows an explicit request during an event visit', () => {
+    window.history.replaceState({}, '', '/evento/lb-open-2026')
+    ruta.value = '/evento/lb-open-2026'
     render(<PWAInstallBanner />)
     act(() => { requestPwaInstall('Para recibir el marcador en vivo') })
     expect(screen.getByText('Instala Golfers+ para seguir la ronda')).toBeTruthy()

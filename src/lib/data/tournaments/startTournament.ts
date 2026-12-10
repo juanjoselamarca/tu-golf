@@ -24,15 +24,13 @@ import { captureError } from '@/lib/error-tracking'
 import { fechaHoyChile, sumarDias } from '@/golf/tournament-live-status'
 import { modoDeJuego } from '@/golf/core/rules'
 import { isSharedBallFormat, resolveFormatoJuego } from '@/golf/formats'
-import { hcpPctDelTorneo } from '@/golf/core/playing-handicap'
 import type { PlayerForCourseHcp } from '@/golf/core/compute-player-course-hcp'
 import { leerHandicapDeEquipo } from '@/lib/draft/team-config-legacy'
 import { formatoDeLaTarjetaDelGrupo } from '@/golf/ronda-libre/formato-tarjeta-de-grupo'
-import { filaDeHandicapDeTorneo } from '@/golf/ronda-libre/handicap-tarjeta-de-torneo'
 import { esHandicapDelComiteValido } from '@/golf/ronda-libre/equipos-de-club'
 import { escalaDelHcpVisible } from '@/golf/torneo/hcp-visible-del-torneo'
-import { anotacionDeLaTarjeta, hoyoDeSalidaEfectivo } from '@/golf/torneo/tarjeta-del-grupo'
-import { teeDeLaTarjetaDeTorneo, type ContextoTeesDelTorneo } from '@/golf/ronda-libre/tee-de-la-tarjeta-de-torneo'
+import { anotacionDeLaTarjeta, filaDeLaTarjetaDelInscrito, rondaDeLaTarjetaDelGrupo } from '@/golf/torneo/tarjeta-del-grupo'
+import type { ContextoTeesDelTorneo } from '@/golf/ronda-libre/tee-de-la-tarjeta-de-torneo'
 import { TORNEO_SIN_EMPEZAR_STATUSES, torneoAceptaScores, torneoSinEmpezar } from '@/golf/tournament-status'
 import {
   handicapsDeEquipoDelComite,
@@ -111,9 +109,10 @@ export interface StartRoundConfig {
 export interface StartTournamentInfo {
   format: string | null
   formato_juego?: string | null
-  modo_juego?: string | null
-  /** `tournaments.hcp_pct`: la tarjeta del grupo hereda el % EFECTIVO (`hcpPctDelTorneo`). */
-  hcp_pct?: number | null
+  /** Obligatorio (`TorneoDeLaTarjeta`): sin él la tarjeta de un torneo gross puntuaría con el % del neto. */
+  modo_juego: string | null
+  /** `tournaments.hcp_pct`: la tarjeta del grupo hereda el % EFECTIVO (`hcpPctDelTorneo`). Obligatorio: sin él, 100 % en silencio. */
+  hcp_pct: number | null
   tees: string | null
   course_name: string | null
   courses: { nombre?: string } | null
@@ -377,19 +376,15 @@ export async function materializeGroupScorecard(
       .insert({
         codigo: nuevoCodigo(),
         creador_id: creatorId,
-        course_id: ronda1.courseId,
+        // Cancha, tee, hoyos, salida y % (fuente única con el panel: el HCP de juego que muestra Grupos).
+        ...rondaDeLaTarjetaDelGrupo(t, ronda1),
         course_name: t.courses?.nombre || t.course_name || 'Cancha',
-        tees: t.tees || 'blanco',
-        holes: ronda1.holeCount,
-        hoyo_inicio: hoyoDeSalidaEfectivo(t.hoyo_inicio, ronda1.holeCount, formato),
         ...anotacionDeLaTarjeta(group.anotador_user_id),
         // Sin fecha: el día de Chile (no el UTC, que de noche ya es mañana).
         fecha: ronda1.date || fechaHoyChile(new Date()),
         estado: 'en_curso',
         formato_juego: formatoDeLaTarjetaDelGrupo(formato, group.players.length),
         modo_juego: modoDeJuego(t.modo_juego),
-        // Handicap de juego: el % con que puntúa la tarjeta (scramble/foursome y gross → 100).
-        hcp_pct: hcpPctDelTorneo(t),
       })
       .select('id')
       .single()
@@ -418,9 +413,9 @@ export async function materializeGroupScorecard(
           ronda_id: rondaId,
           nombre: playerName(player),
           user_id: player.user_id || null,
-          // El tee del inscrito (asignado, de su categoría o el global, con su género): el mismo que usa el board.
-          tees: teesDelTorneo ? teeDeLaTarjetaDeTorneo(player, teesDelTorneo)?.nombre ?? null : null,
-          ...filaDeHandicapDeTorneo(player, t.hcp_calc_mode, teamFormat),
+          // El tee del inscrito (asignado, de su categoría o el global, con su género: el mismo que usa el board) y su
+          // hándicap; fuente única con el panel.
+          ...filaDeLaTarjetaDelInscrito(player, t.hcp_calc_mode, teamFormat, teesDelTorneo),
           scores: {},
         })
         .select('id')

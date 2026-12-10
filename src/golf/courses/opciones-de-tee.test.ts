@@ -1,0 +1,94 @@
+import { describe, it, expect } from 'vitest'
+import { nombreVisibleDelTee, ordenarDeLargoACorto, teesParaElegir, textoDelTeePorDefecto, type TeeElegible } from './opciones-de-tee'
+
+// Los tees de C.G. Los Leones como los trae el catálogo (las dos cartas, en el orden del panel): minúsculas, unos con
+// yardaje y otros sin él. Es la lista de la foto del reporte.
+const leones: TeeElegible[] = [
+  { id: 'neg', nombre: 'negras', genero: 'M', yardaje_total: 7132, rating: 75.1 },
+  { id: 'azu', nombre: 'azul', genero: 'M', yardaje_total: 6902, rating: 73.3 },
+  { id: 'bla', nombre: 'blanco', genero: 'M', yardaje_total: 6440, rating: 71.6 },
+  { id: 'rojM', nombre: 'rojo', genero: 'M', yardaje_total: null, rating: 68.2 },
+  { id: 'dor', nombre: 'dorado', genero: 'M', yardaje_total: null, rating: 70.1 },
+  { id: 'rojF', nombre: 'rojo', genero: 'F', yardaje_total: null, rating: 74.8 },
+]
+
+describe('teesParaElegir — formato único, de largo a corto, Varones y Damas aparte', () => {
+  it('con las dos cartas: Varones y después Damas, cada tee con mayúscula y sin yardas ni slope', () => {
+    const grupos = teesParaElegir(leones)
+    expect(grupos.map((g) => g.titulo)).toEqual(['Varones', 'Damas'])
+    expect(grupos[0].opciones.map((o) => o.etiqueta)).toEqual(['Negras', 'Azul', 'Blanco', 'Dorado', 'Rojo'])
+    expect(grupos[1].opciones.map((o) => o.etiqueta)).toEqual(['Rojo'])
+    for (const g of grupos) for (const o of g.opciones) expect(o.etiqueta).not.toMatch(/yd|slope|\d/)
+  })
+
+  it('el id que se guarda es el del tee de su carta (rojo Damas ≠ rojo Varones)', () => {
+    const [varones, damas] = teesParaElegir(leones)
+    expect(varones.opciones.find((o) => o.etiqueta === 'Rojo')?.tee.id).toBe('rojM')
+    expect(damas.opciones[0].tee.id).toBe('rojF')
+  })
+
+  it('con una sola carta: un grupo sin título; nombres repetidos llevarían el sufijo', () => {
+    const soloVarones = leones.filter((t) => t.genero === 'M')
+    const grupos = teesParaElegir(soloVarones)
+    expect(grupos).toHaveLength(1)
+    expect(grupos[0].titulo).toBeNull()
+    expect(grupos[0].opciones.map((o) => o.etiqueta)).toEqual(['Negras', 'Azul', 'Blanco', 'Dorado', 'Rojo'])
+  })
+
+  it('los tees sin género van al final, sin título, cuando hay dos cartas', () => {
+    const grupos = teesParaElegir([...leones, { id: 'x', nombre: 'verde', genero: null, yardaje_total: 5000 }])
+    expect(grupos.map((g) => g.titulo)).toEqual(['Varones', 'Damas', null])
+    expect(grupos[2].opciones.map((o) => o.etiqueta)).toEqual(['Verde'])
+  })
+
+  it('no pierde ni duplica tees', () => {
+    const ids = teesParaElegir(leones).flatMap((g) => g.opciones.map((o) => o.tee.id))
+    expect([...ids].sort()).toEqual(leones.map((t) => t.id).sort())
+  })
+
+  it('«Rojo» y «Rojo Damas» (nombres con prefijo común) siguen siendo dos opciones distintas', () => {
+    const tees = [
+      { id: 'r', nombre: 'Rojo', genero: 'M', yardaje_total: 5600 },
+      { id: 'rd', nombre: 'Rojo Damas', genero: 'M', yardaje_total: 5400 },
+    ]
+    const [g] = teesParaElegir(tees)
+    expect(g.opciones.map((o) => [o.tee.id, o.etiqueta])).toEqual([['r', 'Rojo'], ['rd', 'Rojo Damas']])
+  })
+})
+
+describe('ordenarDeLargoACorto', () => {
+  it('yardaje primero; sin yardaje, por rating; empate, por nombre', () => {
+    expect(ordenarDeLargoACorto(leones).map((t) => t.id)).toEqual(['neg', 'azu', 'bla', 'rojF', 'dor', 'rojM'])
+    const sinNada = [{ id: 'b', nombre: 'b' }, { id: 'a', nombre: 'a' }]
+    expect(ordenarDeLargoACorto(sinNada).map((t) => t.id)).toEqual(['a', 'b'])
+  })
+  it('no muta la lista original', () => {
+    const copia = [...leones]
+    ordenarDeLargoACorto(leones)
+    expect(leones).toEqual(copia)
+  })
+})
+
+describe('nombreVisibleDelTee', () => {
+  it('mayúscula y sufijo de carta solo si el nombre se repite en la otra', () => {
+    expect(nombreVisibleDelTee(leones[5], leones)).toBe('Rojo · Damas')
+    expect(nombreVisibleDelTee(leones[3], leones)).toBe('Rojo · Varones')
+    expect(nombreVisibleDelTee(leones[4], leones)).toBe('Dorado')
+  })
+  it('canchas de 27 hoyos: «azul_norte_sur» → «Azul · norte / sur»', () => {
+    const t = { id: 'a', nombre: 'azul_norte_sur', genero: 'M' }
+    expect(nombreVisibleDelTee(t, [t])).toBe('Azul · norte / sur')
+  })
+})
+
+describe('textoDelTeePorDefecto — dice qué tee se aplica, nunca «hereda»', () => {
+  it('del torneo', () => {
+    expect(textoDelTeePorDefecto({ tee: leones[2], source: 'global' }, leones)).toBe('El del torneo (Blanco)')
+  })
+  it('de la categoría, con sufijo de carta si hace falta', () => {
+    expect(textoDelTeePorDefecto({ tee: leones[5], source: 'category' }, leones)).toBe('El de su categoría (Rojo · Damas)')
+  })
+  it('sin tee que aplicar', () => {
+    expect(textoDelTeePorDefecto({ tee: null, source: 'none' }, leones)).toBe('Sin tee asignado')
+  })
+})
