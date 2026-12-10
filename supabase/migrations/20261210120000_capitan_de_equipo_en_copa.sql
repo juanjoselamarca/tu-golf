@@ -72,18 +72,19 @@ WITH unico AS (
    GROUP BY g.tournament_id
   HAVING count(*) = 1
 ), candidato AS (
-  SELECT p.category_id, (array_agg(p.id))[1] AS player_id
+  SELECT p.category_id, u.tournament_id, (array_agg(p.id))[1] AS player_id
     FROM unico u
     JOIN public.tournament_group_players gp ON gp.group_id = u.group_id
     JOIN public.players p ON p.id = gp.player_id AND p.tournament_id = u.tournament_id
    WHERE p.category_id IS NOT NULL
-   GROUP BY p.category_id
+   GROUP BY p.category_id, u.tournament_id
   HAVING count(*) = 1
 )
 UPDATE public.categories c
    SET capitan_player_id = k.player_id
   FROM candidato k
  WHERE c.id = k.category_id
+   AND c.tournament_id = k.tournament_id  -- la guarda exige mismo torneo: una categoría ajena se salta, no aborta
    AND c.capitan_player_id IS NULL;
 
 NOTIFY pgrst, 'reload schema';
