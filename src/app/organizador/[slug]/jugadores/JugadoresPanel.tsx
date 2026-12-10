@@ -53,8 +53,8 @@ import { EnlaceDelPanel, PasoSinContenido } from './components/PiezasDelPaso'
 import { RevisarEIniciarSheet } from './components/RevisarEIniciarSheet'
 import { errorDeLecturaDeInicio, TEXTO_TEES_SIN_LEER, useHojaDeInicio } from './hooks/useHojaDeInicio'
 import { useAnotadorDeGrupos } from './hooks/useAnotadorDeGrupos'
-import { etiquetaDelHandicap, useArmadoRapido } from './hooks/useArmadoRapido'
-import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
+import { inscritosSinPareja, useArmadoRapido } from './hooks/useArmadoRapido'
+import { hcpDeJuegoDelMatch } from './hooks/hcpDeJuegoDelMatch'
 import { candidatosAlCambio } from './hooks/cambioDeJugadores'
 import { useHoyosDelTorneo } from './hooks/useHoyosDelTorneo'
 import { ResumenDelTorneo } from './components/ResumenDelTorneo'
@@ -268,13 +268,14 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
     },
     torneoHcp, courseTees: tees.courseTees, catalogo: tees.catalogo, teesCargados: tees.cargados,
   })
-  const esCopa = isMatchPlayFormat(resolveFormatoJuego(tournament)) && ladosDeLaCopa(categories) != null
-  const lados = ladosDeLaCopa(categories)
   // Copa por equipos: lo que se valida por equipo (el match es uno de cada lado) usa estos lados; fuera de ella, null.
-  const ladosDeCopa = esCopa ? lados : null
+  const lados = ladosDeLaCopa(categories)
+  const ladosDeCopa = isMatchPlayFormat(resolveFormatoJuego(tournament)) && lados != null ? lados : null
+  const esCopa = ladosDeCopa != null
   // El tope de cada grupo: en equipos, el tamaño del torneo (`team_config.size`), no el máximo del formato.
   const capacidadDelGrupo = maxJugadoresDelGrupo(resolveFormatoJuego(tournament), tournament.team_config?.size ?? null)
   const inscritoPorId = new Map(players.map((p) => [p.id, p]))
+  const hcpDeJuego = hcpDeJuegoDelMatch({ tournament, torneoHcp, players, tees })
   const onTee = async (playerId: string, teeId: string | null) => {
     try {
       await tees.assignTee(playerId, teeId)
@@ -312,9 +313,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
   const atajosDelArmado = rearmable && (ladosDeCopa || armaParejas) ? {
     copa: ladosDeCopa ? { libres: libresConEquipo, sinEquipo: libresAprobados.length - libresConEquipo, onArmar: () => void armado.armarMatches() } : null,
     parejas: armaParejas ? {
-      sinPareja: libresAprobados
-        .map((p) => ({ id: p.id, nombre: nombreDelInscrito(p), etiqueta: etiquetaDelHandicap(p, tournament.hcp_calc_mode) }))
-        .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
+      sinPareja: inscritosSinPareja(libresAprobados, tournament.hcp_calc_mode),
       onArmar: armado.armarPareja,
     } : null,
     ocupado: armado.ocupado,
@@ -450,6 +449,7 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
               teamSize={teamSize}
               capacidadDelGrupo={capacidadDelGrupo}
               copa={ladosDeCopa ? { lados: ladosDeCopa, ladoDe: (id) => ladoDeLaCategoria(inscritoPorId.get(id)?.category_id, ladosDeCopa) } : null}
+              hcpDeJuego={hcpDeJuego}
               handicapDeParejas={
                 isSharedBallFormat(resolveFormatoJuego(tournament))
                   ? { ...handicapDeParejas, editable: parejasActivas }

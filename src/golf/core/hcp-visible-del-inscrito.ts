@@ -20,11 +20,15 @@
 import {
   computePlayerCourseHcp,
   computePlayerCourseHcpSinRedondear,
+  esModoHcpWhs,
+  resolveScoringCourseHcp,
+  type InscritoConIndice,
   type PlayerForCourseHcp,
   type TournamentForCourseHcp,
 } from './compute-player-course-hcp'
 import { indiceQueDaElHandicap } from './indice-desde-course-handicap'
 import { parDeLaRondaDelTorneo } from './course-handicap'
+import { hcpPctDelTorneo } from './playing-handicap'
 import { mitadQueSeJuega, type MitadDeLaCancha } from './hoyos-jugados'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
 import type { EscalaDelHcpVisible } from '@/golf/torneo/hcp-visible-del-torneo'
@@ -95,4 +99,48 @@ export function indiceDesdeHcpVisibleDelInscrito(
     (indice) => computePlayerCourseHcp(con(indice), torneo, courseTees, m.par, m.hoyos, m.mitad),
     (indice) => computePlayerCourseHcpSinRedondear(con(indice), torneo, courseTees, m.par, m.hoyos, m.mitad),
   )
+}
+
+/**
+ * El dato de hándicap con que juega el inscrito: en un torneo WHS, su índice inscrito o, sin él, el de su perfil (se
+ * copia a la inscripción al iniciar, `completarIndicesInscritos`); en otro modo, lo inscrito tal cual. `null` = no
+ * tiene. Fuente única de esa elección para el panel (la fila de Inscritos y la tarjeta del match).
+ */
+export function datoDeHandicapDelInscrito(p: InscritoConIndice, hcpCalcMode: string | null | undefined): number | null {
+  return p.handicap_at_registration ?? (esModoHcpWhs(hcpCalcMode) ? p.profiles?.indice ?? null : null)
+}
+
+/** El torneo para el HCP de juego: el del HCP visible más lo que decide el porcentaje (`hcpPctDelTorneo`) y el modo. */
+export type TorneoParaHcpDeJuego = TorneoParaHcpVisible & {
+  hcp_calc_mode: string | null
+  hcp_pct?: number | null
+  modo_juego?: string | null
+  formato_juego?: string | null
+  format?: string | null
+}
+
+/**
+ * HCP DE JUEGO del inscrito en la escala visible del torneo: el que reparte los golpes de su match (inbox Juanjo 10-dic
+ * e9ac46ab, «el handicap con que jugará cada jugador su match»). Es `resolveScoringCourseHcp`, el MISMO gate del
+ * scorer y del board (porcentaje del torneo con un solo redondeo, WHS 6.2a), medido contra la misma escala que
+ * `hcpVisibleDelInscrito`: en una copa de 9 hoyos, el course handicap del nueve que se juega. Al 100 % coincide con
+ * `hcpVisibleDelInscrito`. `null` si falta el dato o, en WHS, la cancha.
+ */
+export function hcpDeJuegoDelInscrito(
+  dato: number | null,
+  inscrito: InscritoParaHcp,
+  torneo: TorneoParaHcpDeJuego,
+  courseTees: CourseTeeRow[],
+  catalogo: CatalogoDeHoyos,
+): number | null {
+  if (dato == null) return null
+  const m = medidaDeLaEscala(torneo, catalogo)
+  // En raw lo inscrito ya es el HCP: no se mide contra la cancha (`resolveScoringCourseHcp` no usa par ni hoyos).
+  if (m == null && esModoHcpWhs(torneo.hcp_calc_mode)) return null
+  const medida = m ?? { par: 0, hoyos: torneo.escala.hoyos, mitad: 'front' as const }
+  const jugador = { ...inscrito, handicap_at_registration: dato }
+  // `+ 0`: el redondeo deja «-0» en un plus cercano a cero y la UI lo pintaría con signo.
+  return resolveScoringCourseHcp(
+    torneo.hcp_calc_mode, jugador, torneo, courseTees, medida.par, medida.hoyos, hcpPctDelTorneo(torneo), medida.mitad,
+  ) + 0
 }

@@ -12,7 +12,7 @@ import { playerGenderOf, resolvePlayerTee, type CourseTeeRow } from '@/golf/cour
 import { etiquetaDelTee } from '@/golf/courses/gender-variant'
 import { swatchDeTee } from '@/golf/courses/tee-colors'
 import { esModoHcpWhs, sinIndiceEnNingunaParte } from '@/golf/core/compute-player-course-hcp'
-import { hcpVisibleDelInscrito, indiceDesdeHcpVisibleDelInscrito, type CatalogoDeHoyos, type TorneoParaHcpVisible } from '@/golf/core/hcp-visible-del-inscrito'
+import { datoDeHandicapDelInscrito, hcpVisibleDelInscrito, indiceDesdeHcpVisibleDelInscrito, type CatalogoDeHoyos, type TorneoParaHcpVisible } from '@/golf/core/hcp-visible-del-inscrito'
 import { formatearIndice, presentacionHandicapInscrito } from '@/golf/handicap-index-range'
 import { inscritoAprobado, torneoAdmiteCambiosDeInscritos } from '@/golf/tournament-status'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
@@ -185,7 +185,7 @@ export function FilaDeInscrito({ p, c }: { p: Player; c: ContextoDeFila }) {
   const falta = aprobado && sinIndiceEnNingunaParte(p, c.hcpCalcMode)
   const lado = ladoDeLaCategoria(p.category_id, c.lados)
   // WHS: sin índice inscrito juega con el del perfil (se copia al iniciar), así que ese es el que da su HCP.
-  const indice = p.handicap_at_registration ?? (whs ? p.profiles?.indice ?? null : null)
+  const indice = datoDeHandicapDelInscrito(p, c.hcpCalcMode)
   const inscritoHcp = {
     tee_id: p.tee_id ?? null, genero: p.genero ?? null,
     categories: p.categories ? { default_tee_color: p.categories.default_tee_color ?? null, gender: p.categories.gender ?? null } : null,

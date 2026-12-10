@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { hcpVisibleDelInscrito, indiceDesdeHcpVisibleDelInscrito, type InscritoParaHcp, type TorneoParaHcpVisible } from './hcp-visible-del-inscrito'
+import { datoDeHandicapDelInscrito, hcpDeJuegoDelInscrito, hcpVisibleDelInscrito, indiceDesdeHcpVisibleDelInscrito, type InscritoParaHcp, type TorneoParaHcpVisible } from './hcp-visible-del-inscrito'
+import { resolveScoringCourseHcp } from './compute-player-course-hcp'
 import { computePlayerCourseHcp } from './compute-player-course-hcp'
 import { ESCALA_DE_18, escalaDelHcpVisible } from '@/golf/torneo/hcp-visible-del-torneo'
 import { courseHandicapDeScoring } from './hole-scoring'
@@ -163,5 +164,48 @@ describe('copas de 9 hoyos del LB Open (excepción Juanjo 8-dic): HCP de los 9 q
         expect(hcpVisibleDelInscrito(indice!, enBlanco, torneo, LEONES_TEES, LEONES_CATALOGO)).toBe(hcp)
       }
     }
+  })
+})
+
+describe('hcpDeJuegoDelInscrito: el HCP con que juega su match (inbox Juanjo 10-dic e9ac46ab)', () => {
+  const LEONES_TEES: CourseTeeRow[] = [
+    { id: 'blanco', nombre: 'blanco', rating: 71.6, slope: 129, yardaje_total: 6200, genero: 'M',
+      front_course_rating: 36.2, front_slope_rating: 128, back_course_rating: 35.6, back_slope_rating: 131 },
+  ] as CourseTeeRow[]
+  const CATALOGO = Array.from({ length: 18 }, (_, k) => ({ numero: k + 1, par: [4, 4, 3, 5, 4, 4, 3, 5, 4][k % 9] }))
+  const cancha = { par_total: 72, slope_rating: 129, course_rating: 71.6 }
+  const escala = escalaDelHcpVisible({ hole_count: 9, formato_juego: 'match_play', hoyo_inicio: 1 })
+  const ryder = { tees: 'blanco', courses: cancha, escala, hcp_calc_mode: 'whs', hcp_pct: 100, modo_juego: 'neto', formato_juego: 'match_play' }
+
+  it('al 100 % es el HCP visible de la copa (el del nueve, nunca el de 18 / 2)', () => {
+    for (const indice of [0, 4.2, 14, 25.3, 36]) {
+      expect(hcpDeJuegoDelInscrito(indice, enBlanco, ryder, LEONES_TEES, CATALOGO)).toBe(hcpVisibleDelInscrito(indice, enBlanco, ryder, LEONES_TEES, CATALOGO))
+    }
+    expect(hcpDeJuegoDelInscrito(14, enBlanco, ryder, LEONES_TEES, CATALOGO)).toBe(8)
+  })
+
+  it('con porcentaje es el gate del scorer (`resolveScoringCourseHcp`), no el visible', () => {
+    const al75 = { ...ryder, hcp_pct: 75 }
+    const jugador = { ...enBlanco, handicap_at_registration: 25.3 }
+    expect(hcpDeJuegoDelInscrito(25.3, enBlanco, al75, LEONES_TEES, CATALOGO))
+      .toBe(resolveScoringCourseHcp('whs', jugador, al75, LEONES_TEES, 36, 9, 75, 'front'))
+    expect(hcpDeJuegoDelInscrito(25.3, enBlanco, al75, LEONES_TEES, CATALOGO))
+      .not.toBe(hcpVisibleDelInscrito(25.3, enBlanco, al75, LEONES_TEES, CATALOGO))
+  })
+
+  it('raw: lo inscrito es el HCP (sin cancha también); sin dato, null', () => {
+    const raw = { ...ryder, hcp_calc_mode: 'raw', courses: null }
+    expect(hcpDeJuegoDelInscrito(12, enBlanco, raw, [], [])).toBe(12)
+    expect(hcpDeJuegoDelInscrito(null, enBlanco, ryder, LEONES_TEES, CATALOGO)).toBeNull()
+    expect(hcpDeJuegoDelInscrito(10, enBlanco, { ...ryder, courses: null }, LEONES_TEES, [])).toBeNull()
+  })
+})
+
+describe('datoDeHandicapDelInscrito', () => {
+  it('WHS: el índice inscrito y, sin él, el del perfil; raw: solo lo inscrito', () => {
+    expect(datoDeHandicapDelInscrito({ handicap_at_registration: 8.1, profiles: { indice: 5 } }, 'whs')).toBe(8.1)
+    expect(datoDeHandicapDelInscrito({ handicap_at_registration: null, profiles: { indice: 5 } }, 'whs')).toBe(5)
+    expect(datoDeHandicapDelInscrito({ handicap_at_registration: null, profiles: { indice: 5 } }, 'raw')).toBeNull()
+    expect(datoDeHandicapDelInscrito({ handicap_at_registration: 0, profiles: null }, 'raw')).toBe(0)
   })
 })

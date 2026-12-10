@@ -2,9 +2,10 @@
 
 import { useState } from 'react'
 import { ConfirmModal } from '@/components/ConfirmModal'
-import { X } from '@/components/icons'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import type { LadoDeLaCopa } from '@/lib/data/tournaments/copa'
+import { ordenarPorEquipo } from '@/golf/torneo/orden-por-equipo'
+import { textoDeLaVentaja, ventajaDelMatch } from '@/golf/torneo/ventaja-del-match'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import { aprobadosEnElGrupo, grupoLleno, textoSinEquipo, type CandidatosDeUnEquipo } from '../hooks/candidatosPorEquipo'
 import { grupoConJuego } from '../hooks/useGroups'
@@ -13,7 +14,7 @@ import type { GuardarHandicap, HandicapDePareja } from '../hooks/useHandicapDePa
 import { inputStyle } from '../styles'
 import type { TournamentGroup } from '../types'
 import { AnotadorDelGrupoCampo, AnotadorDeLaSalida } from './AnotadorDelGrupoCampo'
-import { ChipDelEquipo } from './ChipDelEquipo'
+import { FilaDelJugadorDelGrupo, type HcpDelJugadorEnElMatch } from './FilaDelJugadorDelGrupo'
 import { HandicapDeParejaCampo } from './HandicapDeParejaCampo'
 import { HoraDelGrupoCampo } from './HoraDelGrupoCampo'
 import { NombreDelGrupoCampo } from './NombreDelGrupoCampo'
@@ -26,7 +27,7 @@ export interface HandicapDeParejasDeLaTarjeta {
   errorLectura: boolean
 }
 
-/** Copa por equipos: el equipo de cada jugador, con el mismo chip que la fila de Inscritos. */
+/** Copa por equipos: el equipo de cada jugador (barra de su color y su nombre bajo el del jugador). */
 export interface CopaDeLaTarjeta {
   lados: Record<LadoDeCopa, LadoDeLaCopa>
   ladoDe: (playerId: string) => LadoDeCopa | null
@@ -54,7 +55,7 @@ interface Props {
   teamSize: number
   /** Máximo de jugadores del grupo (`maxJugadoresDelGrupo`); null = sin tope. */
   capacidad: number | null
-  /** Copa por equipos; null = no es copa (sin chip de equipo). */
+  /** Copa por equipos; null = no es copa (sin equipo en la fila). */
   copa?: CopaDeLaTarjeta | null
   /** Inscritos aprobados (ids). Cuentan como el inicio: un pendiente no ocupa cupo y se marca. Sin dato, todos. */
   aprobados?: ReadonlySet<string>
@@ -73,12 +74,14 @@ interface Props {
   asignacion: AsignacionDeLaTarjeta | null
   /** Tocar el nombre de un jugador abre «Cambiar a X por…». null = no se cambia desde acá. */
   onTocarJugador?: ((jugador: { id: string; nombre: string }) => void) | null
+  /** Match play neto: el HCP de juego del match de cada inscrito (`hcpDeJuegoDelMatch`); null = no se muestra. */
+  hcpDeJuego?: ((playerId: string) => number | null) | null
 }
 
 /** La tarjeta de un grupo (match o equipo) en el paso Grupos: cabecera, jugadores, agregar, anotador y hándicap. */
 export function TarjetaDelGrupo({
   g, noun, isTeam, teamSize, capacidad, copa = null, aprobados, hayAprobados, tournamentStatus, notaGruposFijos, horaEditable,
-  onSetTeeTime, onRenameGroup, onDeleteGroup, anotador, handicapDeParejas, asignacion, onTocarJugador = null,
+  onSetTeeTime, onRenameGroup, onDeleteGroup, anotador, handicapDeParejas, asignacion, onTocarJugador = null, hcpDeJuego = null,
 }: Props) {
   const aprobado = (playerId: string) => !aprobados || aprobados.has(playerId)
   const enElGrupo = aprobadosEnElGrupo(g, aprobado)
@@ -93,6 +96,22 @@ export function TarjetaDelGrupo({
   const [confirmandoEliminar, setConfirmandoEliminar] = useState(false)
   const eliminarGrupo = () => setConfirmandoEliminar(true)
   const n = g.players.length
+  // Copa: el equipo 1 siempre arriba, en todos los matches (inbox Juanjo 10-dic e9ac46ab).
+  const jugadores = copa ? ordenarPorEquipo(g.players, (gp) => copa.ladoDe(gp.player_id)) : g.players
+  // Match play neto de dos: quién da golpes y cuántos, con el HCP de juego de cada uno (nada se calcula acá).
+  const enJuego = jugadores.filter((gp) => aprobado(gp.player_id))
+  const ventaja = hcpDeJuego && enJuego.length === 2
+    ? ventajaDelMatch(hcpDeJuego(enJuego[0].player_id), hcpDeJuego(enJuego[1].player_id))
+    : null
+  const hcpDelMatch = (playerId: string): HcpDelJugadorEnElMatch | null => {
+    if (!hcpDeJuego || !aprobado(playerId)) return null
+    const lado = enJuego.length === 2 ? (enJuego[0].player_id === playerId ? 'a' : 'b') : null
+    return {
+      hcp: hcpDeJuego(playerId),
+      ventaja: lado ? textoDeLaVentaja(ventaja, lado) : null,
+      recibe: lado != null && ventaja?.recibe === lado,
+    }
+  }
   const detalleEliminar = n > 0
     ? `${n} jugador${n !== 1 ? 'es' : ''} asignado${n !== 1 ? 's' : ''} quedará${n !== 1 ? 'n' : ''} sin ${noun}.`
     : `El ${noun} está vacío.`
@@ -166,58 +185,29 @@ export function TarjetaDelGrupo({
       {g.players.length === 0 && !asignacion ? (
         <div style={{ fontSize: '13px', color: 'var(--text-2)' }}>Sin jugadores</div>
       ) : (
-        g.players.map((gp) => (
-          <div key={gp.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', fontSize: '15px', color: 'var(--text)', minHeight: asignacion ? '44px' : undefined, padding: asignacion ? 0 : '4px 0', borderTop: '1px solid var(--border)' }}>
-            {/* El nombre largo se corta con «…» (en una línea, 360 px): el chip del equipo y la × de 44 px siguen a la vista. */}
-            <span style={{ flex: '1 1 auto', minWidth: 0, display: 'flex', alignItems: 'center', gap: '6px' }}>
-              {onTocarJugador && aprobado(gp.player_id) ? (
-                // Primer toque del cambio: abre la hoja con los de su equipo (el segundo toque elige).
-                <button
-                  type="button"
-                  aria-label={`Cambiar a ${gp.playerName}`}
-                  title={gp.playerName}
-                  disabled={moviendo}
-                  onClick={() => onTocarJugador({ id: gp.player_id, nombre: gp.playerName })}
-                  style={{
-                    minWidth: '44px', maxWidth: '100%', minHeight: '44px', padding: 0, background: 'transparent', border: 'none', color: 'var(--text)',
-                    fontSize: '15px', textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                    textDecoration: 'underline', textDecorationColor: 'var(--border-md)', textUnderlineOffset: '4px',
-                    cursor: moviendo ? 'wait' : 'pointer', touchAction: 'manipulation',
-                  }}
-                >
-                  {gp.playerName}
-                </button>
-              ) : (
-                <span title={gp.playerName} style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {gp.playerName}
-                </span>
-              )}
-              {!aprobado(gp.player_id) && (
-                // Pendiente de aprobación: está en el grupo pero no juega ni ocupa cupo hasta que se apruebe.
-                <span style={{ flexShrink: 0, fontSize: '13px', fontWeight: 600, color: 'var(--status-warn-fg)', whiteSpace: 'nowrap' }}>
-                  Pendiente
-                </span>
-              )}
-            </span>
-            {copa && (
-              // Un equipo de nombre largo se corta dentro de su chip; no le quita todo el ancho al nombre.
-              <span style={{ flexShrink: 0, maxWidth: '40%', display: 'inline-flex' }}>
-                <ChipDelEquipo compacto lado={copa.ladoDe(gp.player_id)} lados={copa.lados} />
-              </span>
-            )}
-            {asignacion && (
-              <button
-                type="button"
-                aria-label={`Sacar a ${gp.playerName} de ${g.name}`}
-                disabled={moviendo}
-                onClick={() => asignacion.mover(gp.player_id, '')}
-                style={{ flexShrink: 0, background: 'transparent', border: 'none', color: 'var(--text-2)', minWidth: '44px', minHeight: '44px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: moviendo ? 'wait' : 'pointer', opacity: moviendo ? 0.5 : 1 }}
-              >
-                <X size={18} aria-hidden="true" />
-              </button>
-            )}
-          </div>
-        ))
+        <>
+          {jugadores.map((gp) => {
+            const lado = copa ? copa.ladoDe(gp.player_id) : null
+            return (
+              <FilaDelJugadorDelGrupo
+                key={gp.id}
+                nombre={gp.playerName}
+                grupo={g.name}
+                aprobado={aprobado(gp.player_id)}
+                equipo={copa ? { lado, nombre: lado ? copa.lados[lado].nombre : '' } : undefined}
+                match={hcpDelMatch(gp.player_id)}
+                moviendo={moviendo}
+                onTocar={onTocarJugador ? () => onTocarJugador({ id: gp.player_id, nombre: gp.playerName }) : null}
+                onSacar={asignacion ? () => asignacion.mover(gp.player_id, '') : null}
+              />
+            )
+          })}
+          {ventaja?.recibe === null && (
+            <div style={{ fontSize: '13px', color: 'var(--text-2)', paddingTop: '6px', borderTop: '1px solid var(--border)' }}>
+              Mismo HCP: juegan sin golpes.
+            </div>
+          )}
+        </>
       )}
       {asignacion && !lleno && (
         hayCandidatos ? (

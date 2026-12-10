@@ -42,6 +42,8 @@ export interface Tournament {
   rounds?: Array<{ tee_assignment_mode?: string }>
   /** 'whs': lo inscrito es el índice; 'raw' (torneos viejos): un hándicap ya convertido. */
   hcp_calc_mode?: string | null
+  /** Porcentaje del hándicap de juego (lo trae el `*` del panel; `hcpPctDelTorneo` lo resuelve). */
+  hcp_pct?: number | null
   /** El organizador (lo trae el `*` del panel): puede ser el anotador de un grupo. */
   organizer_id?: string
   /** Hoyo de salida, 1 o 10 (lo trae el `*` del panel): por ahora solo se inicia por el 1. */

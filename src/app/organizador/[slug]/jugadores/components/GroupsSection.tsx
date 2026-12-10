@@ -51,6 +51,8 @@ interface Props {
   capacidadDelGrupo?: number | null
   /** Copa por equipos: cada tarjeta muestra el equipo de cada jugador. null = no es copa. */
   copa?: CopaDeLaTarjeta | null
+  /** Match play neto: el HCP de juego del match de cada inscrito (`hcpDeJuegoDelMatch`); null = no se muestra. */
+  hcpDeJuego?: ((playerId: string) => number | null) | null
   /** Scramble/foursome: el hándicap de cada pareja (calculado y del comité). null = el formato no tiene uno. */
   handicapDeParejas: {
     parejas: ReadonlyMap<string, HandicapDePareja>
@@ -91,7 +93,7 @@ export function GroupsSection({
   teeStartTime, setTeeStartTime, teeInterval, setTeeInterval,
   generatingTees, onGenerateTeeTimes, gruposPorSalida, setGruposPorSalida, onSetTeeTime, onRenameGroup, anotador, aprobados, esMatchPlay,
   onDeleteGroup, notaGruposFijos,
-  isTeam, teamSize, capacidadDelGrupo = null, copa = null, handicapDeParejas, asignacion = null, armado = null, cambio = null,
+  isTeam, teamSize, capacidadDelGrupo = null, copa = null, hcpDeJuego = null, handicapDeParejas, asignacion = null, armado = null, cambio = null,
   organizerId = null, ponerHorarios = null,
 }: Props) {
   // El jugador tocado en su tarjeta: abre «Cambiar a X por…».
@@ -275,6 +277,7 @@ export function GroupsSection({
               teamSize={teamSize}
               capacidad={capacidadDelGrupo}
               copa={copa}
+              hcpDeJuego={hcpDeJuego}
               aprobados={aprobados}
               hayAprobados={hayAprobados}
               tournamentStatus={tournamentStatus}
