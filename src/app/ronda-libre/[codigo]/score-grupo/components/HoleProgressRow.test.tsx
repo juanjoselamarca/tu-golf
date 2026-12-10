@@ -68,4 +68,17 @@ describe('HoleProgressRow: una vuelta de 9 va a lo ancho (todos los scorers)', (
     expect(screen.getAllByTestId('marca-hoyo-anotado')).toHaveLength(2)
     expect(container.textContent).not.toContain('✓')
   })
+  it('18 hoyos: el número del activo y el de los anotados en el mismo tono de texto (--brand-on-bg), igual que la de 9 (Fable 10-dic P2)', () => {
+    const { container } = render(<HoleProgressRow {...base} ordenHoyos={Array.from({ length: 18 }, (_, i) => i + 1)} setCurrentHole={() => {}} />)
+    const numero = (h: number) => (container.querySelector(`[data-hoyo="${h}"]`) as HTMLElement).children[0] as HTMLElement
+    expect(numero(3).style.color).toBe('var(--brand-on-bg)') // activo
+    expect(numero(1).style.color).toBe('var(--brand-on-bg)') // anotado
+    expect(numero(7).style.color).toBe(SCORER_THEME.textMuted)
+  })
+
+  it('18 hoyos: el punto de golpe de ventaja en el hoyo que lo lleva, y solo ahí', () => {
+    const { container } = render(<HoleProgressRow {...base} ordenHoyos={Array.from({ length: 18 }, (_, i) => i + 1)} setCurrentHole={() => {}} />)
+    const conPunto = [...container.querySelectorAll('[data-hoyo]')].filter(el => el.children.length === 3).map(el => el.getAttribute('data-hoyo'))
+    expect(conPunto).toEqual(['4'])
+  })
 })
