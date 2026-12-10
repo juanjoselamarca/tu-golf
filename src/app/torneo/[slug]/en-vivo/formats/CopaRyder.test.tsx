@@ -48,11 +48,11 @@ const textoDe = (el: HTMLElement) => {
 }
 
 describe('CopaRyder (lienzo 10 · 10b · 10c)', () => {
-  it('lista: marcador por equipo, el titular del mockup, Junior a la izquierda y lo que queda al centro', () => {
+  it('lista: marcador por equipo, «primero a 3½», Junior a la izquierda y lo que queda al centro', () => {
     render(<CopaRyder copa={copa} />)
     expect(screen.getByLabelText('Junior: 1½ puntos')).toBeTruthy()
     expect(screen.getByLabelText('Senior: ½ puntos')).toBeTruthy()
-    expect(screen.getByText('Junior lidera 1½ a ½')).toBeTruthy()
+    expect(screen.getByText('Gana el primero en llegar a 3½')).toBeTruthy()
     const filas = screen.getAllByRole('button', { expanded: false })
     // Al centro, con nombre, quién va arriba (o ganó): el nombre corto del match (padre e hijo: el de pila).
     expect(textoDe(filas[0])).toBe('Tomás LamarcaTomásGanó 2&1Falta cerrar la tarjetaJuan José Lamarca')
@@ -160,7 +160,7 @@ describe('CopaRyder: valor por match (decisión 01-dic)', () => {
       matches: [ruizCorrea, { ...perezRoss, valor: 2 }],
     }
     render(<CopaRyder copa={decidida} />)
-    expect(screen.getByText('Junior gana la copa 4 a 1')).toBeTruthy()
+    expect(screen.getByText('Junior gana la copa')).toBeTruthy()
     expect(screen.getByText('7 puntos en juego · gana con 4')).toBeTruthy()
     expect(screen.queryByLabelText(/Cierre proyectado/)).toBeNull()
   })
@@ -301,10 +301,26 @@ describe('MarcadorDeLaCopa: la leyenda nunca pasa de dos líneas (Fable 3ª vuel
     expect(screen.queryByLabelText(/Cierre proyectado/)).toBeNull()
   })
 
-  it('con puntaje personalizado: titular del mockup y debajo «7 puntos en juego · gana con 4»', () => {
-    render(<MarcadorDeLaCopa copa={estados[1][1]} />)
+  it('en el en vivo con puntaje personalizado: titular del mockup y debajo «7 puntos en juego · gana con 4»', () => {
+    render(<MarcadorDeLaCopa copa={estados[1][1]} enVivo />)
     const lineas = Array.from(screen.getByTestId('leyenda-del-marcador').children).map((l) => l.textContent)
     expect(lineas).toEqual(['Junior lidera 1½ a ½', '7 puntos en juego · gana con 4'])
+  })
+
+  it('fuera del en vivo con ×N y 1½ a ½: como en prod, lo que vale la copa y «Cierre proyectado» debajo', () => {
+    render(<MarcadorDeLaCopa copa={estados[1][1]} />)
+    const leyenda = screen.getByTestId('leyenda-del-marcador')
+    expect(leyenda.children[0].textContent).toBe('7 puntos en juego · gana con 4')
+    expect(screen.getByTestId('proyeccion-de-la-copa')).toBeTruthy()
+    expect(leyenda.textContent).not.toMatch(/lidera/)
+  })
+
+  it('en el en vivo con ×N a 0 a 0: el titular ya es la línea de puntos y no se reserva una segunda', () => {
+    const cero: CopaEnVivo = { ...estados[1][1], marcador: { ...m, oficial: { A: 0, B: 0 }, puntosEnJuego: 7, puntosParaGanar: 4 } }
+    render(<MarcadorDeLaCopa copa={cero} enVivo />)
+    const leyenda = screen.getByTestId('leyenda-del-marcador')
+    expect(Array.from(leyenda.children).map((l) => l.textContent)).toEqual(['7 puntos en juego · gana con 4'])
+    expect(leyenda.style.minHeight).toBe('20px')
   })
 })
 

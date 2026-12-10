@@ -12,7 +12,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CopaEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
-import { copaConPuntajePersonalizado } from '@/golf/formats/copa-match-play'
 import type { StatusAudience } from '@/golf/tournament-status'
 import { navbarHeight } from '@/lib/navbar-height'
 import { matchPedidoEnLaCopa } from '@/lib/torneo/match-en-la-copa'
@@ -194,7 +193,7 @@ const LINEA_DEL_MARCADOR_PX = 20
  * - fuera del en vivo (portada, Torre de Control, Leaderboard del anotador, copa cerrada), «Cierre proyectado»
  *   mientras se juega, como en prod;
  * - en el en vivo no hay proyección (Juanjo 10-dic: el GWI ya dice cómo viene la copa), así que la segunda línea se
- *   reserva solo con puntaje personalizado (no cambia en pleno evento) y el caso por defecto no deja hueco.
+ *   reserva solo cuando hay línea de puntos que mostrar; el caso por defecto no deja hueco.
  */
 const ALTO_LEYENDA_DEL_MARCADOR_PX = LINEA_DEL_MARCADOR_PX * 2 + GAP_DEL_MARCADOR_PX
 /**
@@ -212,14 +211,19 @@ export const ALTO_DEL_MARCADOR_DE_LA_COPA_PX =
 export function MarcadorDeLaCopa({ copa, enVivo = false }: { copa: CopaEnVivo; enVivo?: boolean }) {
   const { lados, marcador } = copa
   if (!lados || !marcador) return null
-  const titular = titularDelMarcadorDeLaCopa(copa)
-  // Con puntaje personalizado: cuánto vale la copa, si el titular no lo dice ya (antes del primer punto).
+  // En el en vivo, el titular del mockup; fuera (portada, Torre de Control, Leaderboard del anotador, copa cerrada),
+  // el de prod: «Gana el primero en llegar a 4» o lo que vale la copa, con «Cierre proyectado» debajo.
+  const titular = enVivo ? titularDelMarcadorDeLaCopa(copa) : titularDeLaCopa(copa)
+  // Con puntaje personalizado: cuánto vale la copa, si el titular no lo dice ya.
   const puntos = lineaDePuntosDeLaCopa(copa)
   const caption = puntos !== titular ? puntos : null
   // «Cierre proyectado» solo fuera del en vivo y mientras se juega: ni decidida ni virtual (el titular ya dice quién
   // gana), y sin la línea de puntos al lado (el tope de la leyenda es de dos líneas).
   const hayProyeccion = !enVivo && marcador.enJuego + marcador.porCerrar > 0 && !marcador.decidida && !marcador.virtual && !caption
-  const altoDeLaLeyenda = enVivo && !copaConPuntajePersonalizado(copa.matches) ? LINEA_DEL_MARCADOR_PX : ALTO_LEYENDA_DEL_MARCADOR_PX
+  // En el en vivo la segunda línea solo existe con puntaje personalizado y cuando el titular no la dice ya (a 0 a 0
+  // el titular ES la línea de puntos): sin ella no se reserva hueco. Fuera del en vivo se reservan las dos (la portada
+  // guarda ese alto mientras carga).
+  const altoDeLaLeyenda = enVivo && !caption ? LINEA_DEL_MARCADOR_PX : ALTO_LEYENDA_DEL_MARCADOR_PX
   // role="img": el nombre accesible de la tira se lee (un aria-label en un div sin rol no lo anuncia el lector).
   const tira = (lado: LadoDeCopa) => (
     <div
