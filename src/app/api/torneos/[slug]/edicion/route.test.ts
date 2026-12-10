@@ -27,8 +27,7 @@ vi.mock('@/lib/api/tournament-access', () => ({
 vi.mock('@/golf/billing/require-feature', () => ({
   checkModoAccess: async (...a: unknown[]) => { gate.push(a.slice(1)); return rechazoPlan },
 }))
-vi.mock('@/lib/data/tournaments/editar-torneo', async (orig) => ({
-  ...(await orig<object>()),
+vi.mock('@/lib/data/tournaments/guardar-edicion-del-torneo', () => ({
   guardarEdicionDelTorneo: async (...a: unknown[]) => { guardados.push(a.slice(1)); return resultado },
 }))
 
