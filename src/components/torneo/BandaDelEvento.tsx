@@ -32,6 +32,13 @@ export const TEXTO_2_SOBRE_LA_FOTO = '#E4E7EC'
 /** Pastilla o botón sobre la foto (cámara, volver, «En vivo»): navy propio para leerse sobre cualquier foto, 44 px. */
 export const FONDO_SOBRE_LA_FOTO = 'rgba(7,13,24,0.78)'
 
+/** Botón cuadrado de 44 px sobre la banda (volver, compartir): el mismo en el en vivo y en el panel del evento. */
+export const BOTON_DE_LA_BANDA = {
+  flex: 'none', width: '44px', height: '44px', borderRadius: '12px', display: 'inline-flex', alignItems: 'center',
+  justifyContent: 'center', background: FONDO_SOBRE_LA_FOTO, border: '1px solid rgba(255,255,255,0.24)',
+  color: '#ffffff', cursor: 'pointer', textDecoration: 'none',
+} as const
+
 /** Franja de arriba que se reserva para los botones sobre la foto (12 de margen + 44 de botón + 8): un nombre de tres
  *  líneas empuja la banda hacia abajo en vez de quedar debajo de volver / compartir. */
 export const RESERVA_DE_LOS_BOTONES_PX = 64

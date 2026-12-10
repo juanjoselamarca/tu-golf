@@ -19,7 +19,7 @@ import { payloadParaSeguirElEvento } from '@/lib/torneo/compartir-el-evento'
 import { ShareButton } from '@/components/share/ShareButton'
 import { enlacesDeTorneo } from '@/components/ronda/OpcionesParaCompartir'
 import { ChevronLeft, Share2 } from '@/components/icons'
-import { BandaDelEvento, FONDO_SOBRE_LA_FOTO, SOMBRA_DEL_TITULO, TEXTO_2_SOBRE_LA_FOTO } from './BandaDelEvento'
+import { BandaDelEvento, BOTON_DE_LA_BANDA, FONDO_SOBRE_LA_FOTO, SOMBRA_DEL_TITULO, TEXTO_2_SOBRE_LA_FOTO } from './BandaDelEvento'
 
 /** Botón sobre la foto (volver, compartir): 44 px, velo propio para leerse sobre cualquier foto. */
 /** Alto de la foto del en vivo (variante B, 390 px de ancho): la copa sigue a la vista sin desplazar. */
@@ -29,12 +29,6 @@ export const ALTO_DE_LA_FOTO_DEL_EN_VIVO_PX = 304
 const PASTILLA_SOBRE_LA_FOTO = {
   display: 'inline-flex', alignItems: 'center', gap: '6px', minHeight: '32px', padding: '0 12px', whiteSpace: 'nowrap',
   borderRadius: '999px', background: FONDO_SOBRE_LA_FOTO, fontSize: '13px', fontWeight: 600, color: '#ffffff',
-} as const
-
-const BOTON_DE_LA_BANDA = {
-  flex: 'none', width: '44px', height: '44px', borderRadius: '12px', display: 'inline-flex', alignItems: 'center',
-  justifyContent: 'center', background: FONDO_SOBRE_LA_FOTO, border: '1px solid rgba(255,255,255,0.24)',
-  color: '#ffffff', cursor: 'pointer', textDecoration: 'none',
 } as const
 
 export function CabeceraDelEvento({ evento, torneo, estado, lastUpdate }: {

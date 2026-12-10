@@ -164,8 +164,10 @@ function ContenidoDelBoton({ torneo, ahora, abierto, conFecha, conFlecha, delEve
           {nombreEnElEvento(torneo.name, delEvento.nombre, torneo.lados)}
         </span>
         <span style={{ display: 'block', marginTop: '4px', fontSize: '14px', color: 'var(--text-2)' }}>
-          {aMinuscula(bajadaDelTorneo(torneo))}
-          {conFecha && torneo.date_start ? ` · ${formatDate(torneo.date_start, 'short')}` : null}
+          {/* Corta solo entre los tramos («hoyos 1-9» nunca queda partido junto a la pastilla). */}
+          {[aMinuscula(bajadaDelTorneo(torneo)), conFecha && torneo.date_start ? formatDate(torneo.date_start, 'short') : null]
+            .filter(Boolean).join(' · ').split(' · ')
+            .map((tramo, i) => <span key={i}>{i > 0 && ' · '}<span style={{ whiteSpace: 'nowrap' }}>{tramo}</span></span>)}
         </span>
       </span>
       {/* A la derecha, como en el diseño: la hora de salida (por jugar) o la pastilla de estado. */}

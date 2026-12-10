@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Camera } from 'lucide-react'
+import { Camera, ChevronLeft } from 'lucide-react'
 import { ShareButton } from '@/components/share/ShareButton'
 import { buttonClassName } from '@/components/ui/button-classes'
 import { Button } from '@/components/ui/Button'
@@ -11,7 +11,7 @@ import { nombreEnElEvento, portadaCompartible } from '@/golf/torneo/dos-formatos
 import { rutaDeLaFotoDelEvento, rutaDeLaPortadaParaRevisar, VOLVER_A_MIS_TORNEOS } from '@/golf/torneo/entrada-del-evento'
 import type { PanelDelEvento as Datos } from '@/lib/data/panel-del-evento'
 import { PortadaDosFormatos } from '@/components/torneo/PortadaDosFormatos'
-import { FONDO_SOBRE_LA_FOTO } from '@/components/torneo/BandaDelEvento'
+import { BOTON_DE_LA_BANDA, FONDO_SOBRE_LA_FOTO } from '@/components/torneo/BandaDelEvento'
 import { conInscripcionesAbiertas, resumenDelTorneoEnElEvento } from '../resumen-del-torneo'
 import { useAbrirInscripciones } from '../hooks/useAbrirInscripciones'
 import { AccionDelTorneoEnElEvento, PastillaDelOrganizador } from './AccionDelTorneoEnElEvento'
@@ -57,14 +57,16 @@ export function PanelDelEvento({ evento }: { evento: Datos }) {
         organizador={{
           altoDeLaFoto: ALTO_DE_LA_FOTO_EN_EL_PANEL_PX,
           sobreLaFoto: (
-            <div className="absolute inset-x-0 top-0 flex items-center justify-between px-3 pt-3">
+            <div className="absolute inset-x-0 top-0 flex items-center justify-between px-4 pt-3">
+              {/* El mismo volver del en vivo (forma y glifo), sobre la misma banda. */}
               <Link
                 href={VOLVER_A_MIS_TORNEOS.href}
-                className={BOTON_SOBRE_LA_FOTO}
-                style={{ background: FONDO_SOBRE_LA_FOTO }}
+                className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                style={BOTON_DE_LA_BANDA}
                 aria-label={VOLVER_A_MIS_TORNEOS.texto}
+                data-testid="panel-evento-volver"
               >
-                <span aria-hidden="true" style={{ fontSize: 18 }}>←</span>
+                <ChevronLeft size={24} strokeWidth={1.75} aria-hidden="true" />
               </Link>
               <Link
                 href={rutaDeLaFotoDelEvento(evento.slug)}
