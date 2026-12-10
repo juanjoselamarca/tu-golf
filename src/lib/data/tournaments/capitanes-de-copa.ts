@@ -10,6 +10,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { inscritoAprobado } from '@/golf/tournament-status'
+import { resolveLegacyPlayerName } from '@/golf/leaderboard/board-rules'
 
 type Cliente = Pick<SupabaseClient, 'from'>
 
@@ -65,7 +66,10 @@ export async function leerEquiposConCapitan(
 ): Promise<{ equipos: EquipoConCapitan[]; disponible: boolean }> {
   const [cats, inscritos] = await Promise.all([
     supabase.from('categories').select('id, name, capitan_player_id').eq('tournament_id', torneoId),
-    supabase.from('players').select('id, player_name, category_id, status').eq('tournament_id', torneoId).order('player_name'),
+    // El nombre, como en el tablero (`resolveLegacyPlayerName`): perfil → nombre de inscripción. Solo `player_name`
+    // dejaba en blanco a todo inscrito con cuenta (el invitado es el único que lo trae); el panel es de una sesión
+    // autenticada, que sí lee `profiles`.
+    supabase.from('players').select('id, player_name, category_id, status, profiles(name)').eq('tournament_id', torneoId),
   ])
   if (inscritos.error) throw inscritos.error
   let disponible = true
@@ -77,7 +81,9 @@ export async function leerEquiposConCapitan(
     if (sinColumna.error) throw sinColumna.error
     filas = sinColumna.data as Array<{ id: string; name: string }>
   }
-  const jugadores = (inscritos.data ?? []) as Array<{ id: string; player_name: string | null; category_id: string | null; status: string | null }>
+  const jugadores = (inscritos.data ?? []) as unknown as Array<{
+    id: string; player_name: string | null; category_id: string | null; status: string | null; profiles: { name: string | null } | null
+  }>
   // El orden de los lados de la copa (`ladosDeLaCopa`: por nombre), el mismo del tablero.
   const ordenadas = [...(filas ?? [])].sort((x, y) => x.name.localeCompare(y.name, 'es'))
   const capitanes = new Map(
@@ -89,7 +95,8 @@ export async function leerEquiposConCapitan(
     const capitan = jugadores.find((p) => p.category_id === c.id && esCapitanDeSuEquipo(capitanes, p.id, p.category_id))
     const delEquipo = jugadores
       .filter((p) => p.category_id === c.id && (inscritoAprobado(p.status) || p.id === capitan?.id))
-      .map((p) => ({ id: p.id, nombre: p.player_name ?? '' }))
+      .map((p) => ({ id: p.id, nombre: resolveLegacyPlayerName(p) }))
+      .sort((x, y) => x.nombre.localeCompare(y.nombre, 'es'))
     return { id: c.id, nombre: c.name, capitanId: capitan?.id ?? null, jugadores: delEquipo }
   })
   return { equipos, disponible }

@@ -74,6 +74,23 @@ describe('leerEquiposConCapitan', () => {
     expect(senior.capitanId).toBe('p3')
     expect(senior.jugadores).toEqual([{ id: 'p2', nombre: 'Beto' }, { id: 'p3', nombre: 'Caro' }])
   })
+  it('el inscrito con cuenta sale con el nombre de su perfil (no en blanco), y la lista va por nombre', async () => {
+    const { cliente: c, pedidos } = cliente({
+      categories: [{ data: [{ id: 'j', name: 'Junior', capitan_player_id: null }], error: null }],
+      players: [{ data: [
+        { id: 'p7', player_name: null, category_id: 'j', status: 'approved', profiles: { name: 'Tomás Lamarca' } },
+        { id: 'p8', player_name: 'Martín (invitado)', category_id: 'j', status: 'approved', profiles: null },
+        { id: 'p9', player_name: 'tomi', category_id: 'j', status: 'approved', profiles: { name: 'Benja Ross' } },
+      ], error: null }],
+    })
+    const [junior] = (await leerEquiposConCapitan(c, 't1')).equipos
+    expect(junior.jugadores).toEqual([
+      { id: 'p9', nombre: 'Benja Ross' },
+      { id: 'p8', nombre: 'Martín (invitado)' },
+      { id: 'p7', nombre: 'Tomás Lamarca' },
+    ])
+    expect(pedidos.find((p) => p.tabla === 'players')?.select).toContain('profiles(name)')
+  })
   it('sin la migración: los equipos sin capitán y no disponible', async () => {
     const { cliente: c, pedidos } = cliente({
       categories: [{ data: null, error: { code: 'PGRST204' } }, { data: [{ id: 'j', name: 'Junior' }], error: null }],
