@@ -6,8 +6,8 @@ import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import { elScorerDelGrupoDejaAnotar } from '@/golf/ronda-libre/permisos'
 import { isTeamFormat } from '@/golf/formats'
 import { admiteCambioDeAnotador, admiteReabrir, tarjetaEnCurso, type TarjetaDeGrupo } from '@/lib/data/tournaments/tarjetas-de-grupo'
-import { textoDeQuienAnota } from '@/golf/torneo/quien-anota'
-import { salidasPorHora } from '@/golf/torneo/salidas'
+import { quedoSinAnotador, textoDeQuienAnota, TEXTO_SIN_ANOTADOR } from '@/golf/torneo/quien-anota'
+import { hayHoraDeSalida, salidasPorHora } from '@/golf/torneo/salidas'
 
 // DESIGN.md §4 y §13: tres tamaños (18 la salida, 16 el grupo, 14 lo secundario), botón 12 px, tarjeta 16 px, filas con
 // divisor dentro de la tarjeta de la salida. Una acción principal por grupo; cambiar anotador y reabrir son texto.
@@ -35,6 +35,18 @@ export function TarjetasDeGrupo({ tarjetas, userId, onCambiarAnotador, onReabrir
   // Por hora y numeradas, las de la misma hora juntas (`salidasPorHora`, Juanjo 10-dic). El leaderboard se abre desde la
   // cabecera («Leaderboard ↗»): un solo acceso (LB-31).
   const salidas = salidasPorHora(tarjetas, (t) => t.teeTime)
+  const filas = (grupos: TarjetaDeGrupo[]) => (
+    <ul style={{ listStyle: 'none', margin: 0, padding: '0 16px', background: 'var(--card-bg)', border: '1px solid var(--surface-border)', borderRadius: '16px' }}>
+      {grupos.map((t, i) => (
+        <FilaDelGrupo
+          key={t.grupoId} t={t} userId={userId} primera={i === 0}
+          onCambiarAnotador={onCambiarAnotador} onReabrir={onReabrir}
+        />
+      ))}
+    </ul>
+  )
+  // Sin ninguna hora no hay salidas que numerar: una sola lista, en el orden recibido.
+  if (!hayHoraDeSalida(salidas)) return filas(salidas.flatMap((s) => s.grupos))
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
       {salidas.map((s) => {
@@ -46,14 +58,7 @@ export function TarjetasDeGrupo({ tarjetas, userId, onCambiarAnotador, onReabrir
               <span>Salida {s.numero}</span>
               {hora && <span className="num">{hora}</span>}
             </h3>
-            <ul style={{ listStyle: 'none', margin: 0, padding: '0 16px', background: 'var(--card-bg)', border: '1px solid var(--surface-border)', borderRadius: '16px' }}>
-              {s.grupos.map((t, i) => (
-                <FilaDelGrupo
-                  key={t.grupoId} t={t} userId={userId} primera={i === 0}
-                  onCambiarAnotador={onCambiarAnotador} onReabrir={onReabrir}
-                />
-              ))}
-            </ul>
+            {filas(s.grupos)}
           </section>
         )
       })}
@@ -73,6 +78,8 @@ function FilaDelGrupo({ t, userId, primera, onCambiarAnotador, onReabrir }: {
   const anota = tarjetaEnCurso(t) ? textoDeQuienAnota(t, userId) : null
   const cambiable = !!onCambiarAnotador && !!userId && admiteCambioDeAnotador(t)
   const reabrible = !!onReabrir && !!userId && admiteReabrir(t)
+  // Sin anotador y con botón al lado: «Sin anotador» + «Elegir» (no «Nadie anota: elige anotador» + «Cambiar»).
+  const elegir = cambiable && !!anota && quedoSinAnotador(t)
   // Individual sin anotador y el organizador juega en el grupo: anota su propia fila, como cada jugador.
   const anotaSuFila = !puedeAnotar && !t.adminMode && !isTeamFormat(t.formatoJuego) && !!userId && t.cuentas.some((c) => c.userId === userId)
   return (
@@ -85,12 +92,19 @@ function FilaDelGrupo({ t, userId, primera, onCambiarAnotador, onReabrir }: {
         <div style={{ ...SECUNDARIO, marginTop: '2px', overflowWrap: 'anywhere' }}>
           {t.jugadores.length > 0 ? t.jugadores.join(' · ') : 'Sin jugadores'}
         </div>
-        {(anota || cambiable || reabrible) && (
-          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: '12px' }}>
-            {anota && <span style={SECUNDARIO}>{anota}</span>}
+        {anota && (
+          <div style={{ ...SECUNDARIO, marginTop: '2px', overflowWrap: 'anywhere' }}>{elegir ? TEXTO_SIN_ANOTADOR : anota}</div>
+        )}
+        {/* Las acciones de texto, siempre en su propia línea bajo el texto: el mismo lugar en todas las filas, sin
+            depender de cuánto mida el nombre del anotador (revisión 10-dic). */}
+        {(cambiable || reabrible) && (
+          <div style={{ display: 'flex', alignItems: 'center', columnGap: '16px' }}>
             {cambiable && (
-              <button type="button" onClick={() => onCambiarAnotador(t.grupoId)} aria-label={`Cambiar anotador de ${t.nombre}`} style={ACCION_DE_TEXTO}>
-                Cambiar
+              <button
+                type="button" onClick={() => onCambiarAnotador(t.grupoId)} style={ACCION_DE_TEXTO}
+                aria-label={elegir ? `Elegir anotador de ${t.nombre}` : `Cambiar anotador de ${t.nombre}`}
+              >
+                {elegir ? 'Elegir' : 'Cambiar'}
               </button>
             )}
             {reabrible && (

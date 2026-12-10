@@ -50,6 +50,56 @@ describe('TarjetasDeGrupo (panel del organizador en torneo por grupos)', () => {
     expect(screen.getAllByText('Nadie anota: elige anotador')).toHaveLength(1)
   })
 
+  it('sin anotador y con botón al lado: «Sin anotador» + «Elegir» (no «elige anotador» + «Cambiar»)', () => {
+    const abrir = vi.fn()
+    const huerfana = { ...base, formatoJuego: 'match_play', adminMode: true, anotador: null }
+    render(<TarjetasDeGrupo tarjetas={[huerfana]} userId={ORGANIZADOR} onCambiarAnotador={abrir} />)
+    expect(screen.getByText('Sin anotador')).toBeTruthy()
+    expect(screen.queryByText(/elige anotador/)).toBeNull()
+    expect(screen.queryByRole('button', { name: /Cambiar/ })).toBeNull()
+    const elegir = screen.getByRole('button', { name: 'Elegir anotador de Grupo 1' })
+    expect(elegir.textContent).toBe('Elegir')
+    fireEvent.click(elegir)
+    expect(abrir).toHaveBeenCalledWith('g1')
+  })
+
+  it('Reabrir: solo en la cerrada (no demo), en la línea de acciones; «Sin tarjeta» sin botones', () => {
+    const reabrir = vi.fn()
+    render(
+      <TarjetasDeGrupo
+        tarjetas={[
+          { ...base, cerrada: true },
+          { ...base, grupoId: 'g2', nombre: 'Grupo 2', cerrada: true, esDemo: true },
+          { ...base, grupoId: 'g3', nombre: 'Grupo 3' },
+          { ...base, grupoId: 'g4', nombre: 'Grupo 4', codigo: null, rondaId: null },
+        ]}
+        userId={ORGANIZADOR}
+        onReabrir={reabrir}
+        onCambiarAnotador={vi.fn()}
+      />,
+    )
+    const botones = screen.getAllByRole('button', { name: /Reabrir/ })
+    expect(botones).toHaveLength(1)
+    expect(botones[0].getAttribute('aria-label')).toBe('Reabrir la tarjeta de Grupo 1')
+    fireEvent.click(botones[0])
+    expect(reabrir).toHaveBeenCalledWith('g1')
+    const sinTarjeta = screen.getAllByTestId('tarjetas-grupo').find((li) => li.textContent?.includes('Grupo 4'))!
+    expect(sinTarjeta.textContent).toContain('Sin tarjeta')
+    expect(sinTarjeta.querySelectorAll('button, a')).toHaveLength(0)
+  })
+
+  it('ninguna salida con hora: una sola lista, sin «Salida N»', () => {
+    render(
+      <TarjetasDeGrupo
+        tarjetas={[{ ...base, teeTime: null }, { ...base, grupoId: 'g2', nombre: 'Grupo 2', teeTime: null }]}
+        userId={ORGANIZADOR}
+      />,
+    )
+    expect(screen.queryAllByTestId('tarjetas-salida')).toHaveLength(0)
+    expect(screen.queryByText(/Salida/)).toBeNull()
+    expect(screen.getAllByTestId('tarjetas-grupo').map((li) => li.textContent?.includes('Grupo 2') ? 2 : 1)).toEqual([1, 2])
+  })
+
   it('stroke play sin anotador y el organizador juega en el grupo: Anotar lleva a su fila', () => {
     render(<TarjetasDeGrupo tarjetas={[{ ...base, formatoJuego: 'stroke_play', cuentas: [{ userId: ORGANIZADOR, nombre: 'Org' }] }]} userId={ORGANIZADOR} />)
     expect(screen.getByRole('link', { name: 'Anotar' }).getAttribute('href')).toBe('/ronda-libre/ABC123/score')
@@ -110,11 +160,13 @@ describe('TarjetasDeGrupo (panel del organizador en torneo por grupos)', () => {
     expect(screen.queryByRole('button', { name: /Cambiar anotador/ })).toBeNull()
   })
 
-  it('una acción principal por grupo; cambiar anotador es texto en la línea de quién anota, ≥44 px', () => {
+  it('una acción principal por grupo; cambiar anotador es texto en su propia línea bajo quién anota, ≥44 px', () => {
     render(<TarjetasDeGrupo tarjetas={[{ ...base, adminMode: true, anotador: { userId: 'juan', nombre: 'Juan' } }]} userId={ORGANIZADOR} onCambiarAnotador={vi.fn()} />)
     const cambiar = screen.getByRole('button', { name: /Cambiar anotador/ })
     expect(cambiar.textContent).toBe('Cambiar')
-    expect(cambiar.parentElement?.textContent).toContain('Anota Juan')
+    // Determinista: la línea de acciones no comparte renglón con el texto (no salta según el largo del nombre).
+    expect(cambiar.parentElement?.textContent).not.toContain('Anota Juan')
+    expect(cambiar.parentElement?.previousElementSibling?.textContent).toBe('Anota Juan')
     expect(parseInt(cambiar.style.minHeight, 10)).toBeGreaterThanOrEqual(44)
     const ver = screen.getByRole('link', { name: 'Ver tarjeta' })
     expect(parseInt(ver.style.minHeight, 10)).toBeGreaterThanOrEqual(44)

@@ -211,6 +211,14 @@ export function salidasPorHora<G>(grupos: ReadonlyArray<G>, horaDe: (g: G) => Ho
 }
 
 /**
+ * ¿Alguna salida tiene hora? Sin ninguna, numerarlas («Salida 1», «Salida 2»…, una por grupo) inventa un orden que
+ * el comité no fijó: se muestran como una sola lista, sin encabezados (revisión 10-dic).
+ */
+export function hayHoraDeSalida(salidas: ReadonlyArray<Pick<SalidaNumerada<unknown>, 'hora'>>): boolean {
+  return salidas.some((s) => s.hora != null && Number.isFinite(Date.parse(s.hora)))
+}
+
+/**
  * ¿La cuenta `userId` juega en este grupo o en uno de su misma salida (`mismaSalida`)? Es el jugador que puede
  * anotarlo (`puedeAnotarElGrupo`); el panel usa la misma regla vía `mismaSalida` (`anotadoresPorSalida`,
  * `candidatosAAnotar`).

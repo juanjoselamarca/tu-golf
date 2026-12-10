@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cuantasSalidas, mismaSalida, seAnotanJuntas, gruposPorSalidaPorDefecto, horasDeSalida, horasParaLosSinHora, intervaloDeSalida, salidaSinCuentas, minutosDeInicio, puedeAnotarElGrupo, cuentaQueNoJuega, horaDeInicio, unidadDelGrupo, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo, homonimoDeOtraSalida, motivoParaNoAnotarElGrupo, nombreComparable, motivoImpideAnotar, COPY_JUEGA_EN_OTRA_SALIDA, salidasPorHora } from './salidas'
+import { cuantasSalidas, mismaSalida, seAnotanJuntas, gruposPorSalidaPorDefecto, horasDeSalida, horasParaLosSinHora, intervaloDeSalida, salidaSinCuentas, minutosDeInicio, puedeAnotarElGrupo, cuentaQueNoJuega, horaDeInicio, unidadDelGrupo, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo, homonimoDeOtraSalida, motivoParaNoAnotarElGrupo, nombreComparable, motivoImpideAnotar, COPY_JUEGA_EN_OTRA_SALIDA, salidasPorHora, hayHoraDeSalida } from './salidas'
 
 describe('unidadDelGrupo', () => {
   it('match play manda sobre equipo; sin ninguno es grupo', () => {
@@ -268,5 +268,17 @@ describe('salidasPorHora', () => {
   })
   it('sin grupos, sin salidas', () => {
     expect(salidasPorHora([], (x: { hora: string | null }) => x.hora)).toEqual([])
+  })
+})
+
+describe('hayHoraDeSalida', () => {
+  const de = (...horas: Array<string | null>) => salidasPorHora(horas.map((hora) => ({ hora })), (x) => x.hora)
+  it('ninguna hora (o ilegibles): false → una sola lista sin «Salida N»', () => {
+    expect(hayHoraDeSalida(de(null, null))).toBe(false)
+    expect(hayHoraDeSalida(de('no-es-hora'))).toBe(false)
+    expect(hayHoraDeSalida([])).toBe(false)
+  })
+  it('con al menos una hora: true', () => {
+    expect(hayHoraDeSalida(de(null, '2026-12-10T18:00:00Z'))).toBe(true)
   })
 })
