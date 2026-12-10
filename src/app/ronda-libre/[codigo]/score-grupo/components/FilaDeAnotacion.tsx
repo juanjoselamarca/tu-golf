@@ -19,14 +19,45 @@ export function PuntosDeGolpeDelNombre({ golpes }: { golpes: number }) {
   )
 }
 
+/** Ancho del «·» entre dos partes del detalle (el aire a cada lado incluido). */
+const ANCHO_SEPARADOR_PX = 16
+
 /**
- * La línea de detalle bajo el nombre: las partes separadas por «·». Cada separador viaja pegado a la parte que sigue: si
- * la línea no cabe, baja la parte entera y nunca queda un «·» colgando al final de la línea.
+ * La línea de detalle bajo el nombre: las partes separadas por «·». Un «·» nunca queda solo al final ni al inicio de una
+ * línea (Fable 10-dic P1: «· 1 fuera» al bajar). Cada parte lleva su «·» delante, pegado (nowrap), y el bloque se corre
+ * a la izquierda lo que mide un «·» dentro de una caja que recorta: el «·» de la parte que abre cada línea cae fuera de
+ * la caja y no se ve. Las partes nunca se parten por dentro.
  */
 export function unirDetalle(partes: readonly ReactNode[]): ReactNode {
-  return partes.map((p, i) => i === 0 ? <span key={i}>{p}</span> : (
-    <span key={i} style={{ whiteSpace: 'nowrap' }}><span aria-hidden="true" style={{ marginRight: '6px' }}>·</span>{p}</span>
-  ))
+  if (partes.length === 0) return null
+  return (
+    // `detalle-de-la-fila` (globals.css): mide su ancho para que un `RotuloAbreviable` pase a su forma corta.
+    <span data-testid="detalle-unido" className="detalle-de-la-fila" style={{ display: 'block', flexBasis: '100%', overflow: 'hidden' }}>
+      <span style={{ display: 'flex', flexWrap: 'wrap', marginLeft: `-${ANCHO_SEPARADOR_PX}px` }}>
+        {partes.map((p, i) => (
+          <span key={i} style={{ whiteSpace: 'nowrap' }}>
+            <span aria-hidden="true" data-testid="separador-del-detalle" style={{ display: 'inline-block', width: `${ANCHO_SEPARADOR_PX}px`, textAlign: 'center' }}>·</span>
+            {p}
+          </span>
+        ))}
+      </span>
+    </span>
+  )
+}
+
+/**
+ * Un rótulo del detalle que en una columna angosta (360 px con la tecla X del skins: «Gross +12 · 1 fuera» no cabe en
+ * una línea y la tarjeta crecía 17 px, Fable 10-dic P1) se escribe corto: «G +12». El dato no se pierde: la forma larga
+ * queda para el lector de pantalla y en el `title`. El corte lo hace `globals.css` (`.detalle-de-la-fila`, por el ancho
+ * de la columna, sin JS); sin container queries se ve la forma larga y la línea baja entera, sin «·» huérfano.
+ */
+export function RotuloAbreviable({ largo, corto }: { largo: string; corto: string }) {
+  return (
+    <>
+      <span className="rotulo-largo">{largo}</span>
+      <span className="rotulo-corto" aria-hidden="true" title={largo}>{corto}</span>
+    </>
+  )
 }
 
 /**

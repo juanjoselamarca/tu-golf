@@ -21,11 +21,15 @@ export const DENSIDAD_SCORER = {
   /** Entre tarjetas. */
   separacion: 'var(--scorer-separacion, 12px)',
   /**
-   * Una línea de detalle que es un extra (el gross de la vuelta en stroke play neto, bajo «HCP · Neto»): se ve en
-   * pantalla alta y se esconde en la baja, donde los 17 px por jugador dejarían al cuarto bajo la barra.
+   * Una línea de detalle que es un extra (el gross de la vuelta en stroke play neto, bajo «HCP · Neto»): se ve, salvo
+   * en pantalla baja con `FILAS_QUE_ESCONDEN_LINEA_EXTRA` filas o más (la lista lleva `data-muchas-filas`), donde los
+   * 17 px por jugador dejarían al cuarto bajo la barra.
    */
   lineaExtra: 'var(--scorer-linea-extra, block)',
 } as const
+
+/** Desde cuántas filas de anotación la línea extra se esconde en pantalla baja (con 3 caben con ella). */
+export const FILAS_QUE_ESCONDEN_LINEA_EXTRA = 4
 
 /**
  * Ancho de − y + en una FILA de anotación (identidad a la izquierda, teclas a la derecha: el match de la copa, cada

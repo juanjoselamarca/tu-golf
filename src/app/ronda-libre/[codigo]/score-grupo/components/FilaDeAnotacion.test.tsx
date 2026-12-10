@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import { SCORER_THEME } from '@/components/ronda/scorer-theme'
-import { FilaDeAnotacion } from './FilaDeAnotacion'
+import { FilaDeAnotacion, RotuloAbreviable, unirDetalle } from './FilaDeAnotacion'
 
 afterEach(cleanup)
 
@@ -47,5 +47,44 @@ describe('FilaDeAnotacion: los puntos de golpe nunca se recortan con el nombre (
     fila('Max Undurraga', 0)
     expect(screen.queryByRole('img')).toBeNull()
     expect(screen.getByTestId('nombre-de-la-fila').textContent).toBe('Max Undurraga')
+  })
+})
+
+describe('unirDetalle: un «·» nunca queda solo al inicio ni al final de una línea (Fable 10-dic P1)', () => {
+  it('cada parte lleva su «·» pegado delante y el bloque se corre ese ancho dentro de una caja que recorta', () => {
+    render(<div>{unirDetalle([<span key="a">Gross +12</span>, <span key="b">1 fuera</span>])}</div>)
+    const caja = screen.getByTestId('detalle-unido')
+    expect(caja.style.overflow).toBe('hidden')
+    expect(caja.className).toBe('detalle-de-la-fila')
+    const lista = caja.firstElementChild as HTMLElement
+    expect(lista.style.flexWrap).toBe('wrap')
+    const seps = screen.getAllByTestId('separador-del-detalle')
+    expect(seps).toHaveLength(2)
+    // El «·» de la parte que abre una línea cae en el margen negativo, fuera de la caja.
+    expect(lista.style.marginLeft).toBe(`-${seps[0].style.width}`)
+    for (const sep of seps) {
+      expect(sep.getAttribute('aria-hidden')).toBe('true')
+      // Pegado a su parte: nunca un ítem flex suelto que pueda quedar solo en una línea.
+      const parte = sep.parentElement as HTMLElement
+      expect(parte.parentElement).toBe(lista)
+      expect(parte.style.whiteSpace).toBe('nowrap')
+      expect(parte.firstElementChild).toBe(sep)
+    }
+    expect(lista.textContent).toBe('·Gross +12·1 fuera')
+  })
+
+  it('sin partes no dibuja nada', () => {
+    expect(unirDetalle([])).toBeNull()
+  })
+
+  it('RotuloAbreviable: la forma corta es solo visual; el lector de pantalla lee la larga', () => {
+    const { container } = render(<span><RotuloAbreviable largo="Gross" corto="G" /> +12</span>)
+    const largo = container.querySelector('.rotulo-largo') as HTMLElement
+    const corto = container.querySelector('.rotulo-corto') as HTMLElement
+    expect(largo.textContent).toBe('Gross')
+    expect(largo.getAttribute('aria-hidden')).toBeNull()
+    expect(corto.textContent).toBe('G')
+    expect(corto.getAttribute('aria-hidden')).toBe('true')
+    expect(corto.getAttribute('title')).toBe('Gross')
   })
 })

@@ -102,6 +102,13 @@ describe('PlayerScoreCard · cómo se escribe el neto', () => {
   })
 })
 
+/** La cifra de la vuelta como la lee el lector de pantalla (sin la forma corta del rótulo, que es solo visual). */
+function cifraDeLaVuelta(): string {
+  const el = screen.getByTestId('cifra-de-la-vuelta').cloneNode(true) as HTMLElement
+  el.querySelectorAll('[aria-hidden="true"]').forEach(n => n.remove())
+  return el.textContent ?? ''
+}
+
 describe('PlayerScoreCard · tecla X del skins', () => {
   function tarjeta(p: { formatoJuego: string; fuera?: Record<number, true>; onFuera?: () => void; golpes?: Record<number, number> }) {
     const golpes = p.golpes ?? {}
@@ -139,7 +146,7 @@ describe('PlayerScoreCard · tecla X del skins', () => {
     expect(screen.getByText('1 fuera')).toBeTruthy()
     expect(screen.queryByText(/1X/)).toBeNull()
     // Rotulado también en un juego con plata: «+1» solo no dice si es gross o neto (Fable 10-dic P2).
-    expect(screen.getByText('Gross +1')).toBeTruthy() // solo los golpes del 11 (5 en par 4); la X no suma
+    expect(cifraDeLaVuelta()).toBe('Gross +1') // solo los golpes del 11 (5 en par 4); la X no suma
     expect(screen.queryByTestId('gross-de-la-vuelta')).toBeNull() // sin neto, la cifra de la vuelta ya es el gross
   })
 
@@ -154,9 +161,22 @@ describe('PlayerScoreCard · tecla X del skins', () => {
   it('el contador «N fuera» va aparte del total; la tecla X, 8 px más lejos del +, y − / + a su mínimo de 44 px', () => {
     tarjeta({ formatoJuego: 'skins', onFuera: () => {}, fuera: { 11: true, 12: true }, golpes: { 13: 4 } })
     expect(screen.getByText('2 fuera')).toBeTruthy()
-    expect(screen.getByText('Gross E')).toBeTruthy()
+    expect(cifraDeLaVuelta()).toBe('Gross E')
     expect(screen.getByRole('button', { name: 'Fuera del hoyo' }).style.marginLeft).toBe('8px')
     expect(screen.getByRole('button', { name: '+' }).style.width).toBe('44px')
+  })
+
+  // Fable 10-dic P1: a 360 px con la X, «Gross +12 · 1 fuera» no cabía y la tarjeta crecía 17 px. El rótulo se abrevia
+  // («G», por el ancho de la columna, en globals.css) y las dos partes van en el mismo detalle, con el «·» pegado.
+  it('el gross y las X van en el mismo detalle, con el rótulo abreviable y sin «·» suelto', () => {
+    tarjeta({ formatoJuego: 'skins', onFuera: () => {}, fuera: { 11: true }, golpes: { 13: 16 } })
+    const cifra = screen.getByTestId('cifra-de-la-vuelta')
+    expect(cifra.querySelector('.rotulo-corto')?.textContent).toBe('G')
+    expect(cifraDeLaVuelta()).toBe('Gross +12')
+    const detalle = screen.getByTestId('detalle-unido')
+    expect(detalle.contains(cifra)).toBe(true)
+    expect(detalle.contains(screen.getByText('1 fuera'))).toBe(true)
+    expect(screen.getAllByTestId('separador-del-detalle').every(sep => (sep.parentElement as HTMLElement).style.whiteSpace === 'nowrap')).toBe(true)
   })
 })
 

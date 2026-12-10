@@ -15,7 +15,7 @@ import { AvisoFaltanGolpes, BORDE_FALTAN_GOLPES, HoyoQueNoSeJuega, ParSinAnotar 
 import { anclaDeTarjetaDelHoyo } from '../hooks/usePasoDeHoyo'
 import type { HoyoDadoDeJugador } from '../hooks/useHoyoDado'
 import { ChipGanaElHoyo } from './ChipGanaElHoyo'
-import { FilaDeAnotacion, NumeroDeLaFila, unirDetalle } from './FilaDeAnotacion'
+import { FilaDeAnotacion, NumeroDeLaFila, RotuloAbreviable, unirDetalle } from './FilaDeAnotacion'
 
 interface PlayerScoreCardProps {
   jugador: Jugador
@@ -143,7 +143,8 @@ export function PlayerScoreCard({
       // `formatVsPar`, el mismo de toda la app: el par se escribe «E», nunca «+0».
       partes.push(<span key="tot" style={total}>Neto {formatVsPar(runningNetVsPar)}</span>)
     } else if (gross > 0) {
-      partes.push(<span key="tot" style={total}>Gross {formatVsPar(vsPar)}</span>)
+      // Con la tecla X (skins, 360 px) la columna es angosta: «G +12» (`RotuloAbreviable`), así la tarjeta no crece.
+      partes.push(<span key="tot" data-testid="cifra-de-la-vuelta" style={total}><RotuloAbreviable largo="Gross" corto="G" /> {formatVsPar(vsPar)}</span>)
     }
   }
   // Hoyos con X: no suman golpes (ni par al vs par); se cuentan aparte, en palabras («1 fuera», no «1X», que se lee
@@ -151,8 +152,8 @@ export function PlayerScoreCard({
   if (cuantasX > 0) partes.push(<span key="x" style={{ fontWeight: 600 }}>{cuantasX} fuera</span>)
   if (noSeJuegaElHoyo && hoyoDado?.estado !== 'gano') partes.push(<span key="nsj" style={{ fontWeight: 600 }}>No se juega</span>)
   // Stroke play neto: el gross de la vuelta también (Fable 10-dic), en su propia línea: en la de «HCP · Neto» no cabe a
-  // 360 px de ancho. Manda el neto (negrita, es lo que puntúa); el gross va atenuado y es un extra: en pantalla baja
-  // (`lineaExtra`) se esconde para que el cuarto jugador no quede bajo la barra. Ni match play (se juega por hoyos) ni
+  // 360 px de ancho. Manda el neto (negrita, es lo que puntúa); el gross va atenuado y es un extra: con 4 jugadores en
+  // pantalla baja (`lineaExtra`) se esconde para que el cuarto jugador no quede bajo la barra. Ni match play (se juega por hoyos) ni
   // stableford (sus puntos ya resumen la vuelta).
   const grossDelNeto = muestraNeto && formatoJuego === 'stroke_play' && played > 0 && gross > 0
     ? <span key="gross" data-testid="gross-de-la-vuelta" style={{ flexBasis: '100%', display: DENSIDAD_SCORER.lineaExtra }}>Gross {formatVsPar(vsPar)}</span>

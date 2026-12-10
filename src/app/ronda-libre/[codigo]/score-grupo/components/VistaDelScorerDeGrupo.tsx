@@ -17,7 +17,7 @@ import { GrupoScorerHeader } from './GrupoScorerHeader'
 import { HoleProgressRow } from './HoleProgressRow'
 import { GrupoHoleInfoRow } from './GrupoHoleInfoRow'
 import { CompartirEnJuego } from '@/components/ronda/CompartirEnJuego'
-import { DENSIDAD_SCORER } from '@/components/ronda/scorer-densidad'
+import { DENSIDAD_SCORER, FILAS_QUE_ESCONDEN_LINEA_EXTRA } from '@/components/ronda/scorer-densidad'
 import { SharedBallTeamCard } from './SharedBallTeamCard'
 import { PlayerScoreCard } from './PlayerScoreCard'
 import { PieDelScorerGrupo } from './PieDelScorerGrupo'
@@ -195,7 +195,8 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
         style={{ flex: 1, overflowY: 'auto', padding: `${DENSIDAD_SCORER.panelPy} 8px`, minHeight: 0 }}
         {...nav.swipeHandlers}
       >
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        {/* Con 4 filas o más, en pantalla baja se esconde la línea extra de cada tarjeta (`DENSIDAD_SCORER.lineaExtra`). */}
+        <div data-muchas-filas={jugadores.length >= FILAS_QUE_ESCONDEN_LINEA_EXTRA || undefined} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           {esSkins && (
             <EditarSkinsDelScorer
               ronda={ronda} vista={timba.vistaSkins} userId={authUserId} enElHoyoDeSalida={currentHole === ordenHoyos[0]}
