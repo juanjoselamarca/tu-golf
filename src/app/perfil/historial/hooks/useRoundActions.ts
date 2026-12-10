@@ -33,6 +33,7 @@ import {
   actualizarScoresDeRonda,
   borrarRonda,
   borrarTodasLasRondas,
+  existeRonda,
   marcarExcluidaDelIndice,
   recalcularYLeerIndice,
 } from '@/lib/data/historial-edicion'
@@ -54,6 +55,12 @@ export interface BulkDeleteResult extends ActionResult {
 export interface UseRoundActionsParams {
   userId: string | null
   setRounds: React.Dispatch<React.SetStateAction<HistoricalRound[]>>
+  /**
+   * Tras cada cambio que sí quedó en la base: refresca la página del server (`router.refresh()`).
+   * Sin esto, al volver atrás (abrir una ronda y regresar) Next mostraba la lista vieja con la
+   * ronda ya borrada, y borrarla de nuevo daba «ya no existe» (reporte iPhone, 9-dic-2026).
+   */
+  alCambiar?: () => void
 }
 
 export interface UseRoundActionsResult {
@@ -82,7 +89,7 @@ async function recalcIndice(userId: string | null): Promise<number | null> {
   return indice
 }
 
-export function useRoundActions({ userId, setRounds }: UseRoundActionsParams): UseRoundActionsResult {
+export function useRoundActions({ userId, setRounds, alCambiar }: UseRoundActionsParams): UseRoundActionsResult {
   const [deleting,    setDeleting]    = useState<string | null>(null)
   const [deletingAll, setDeletingAll] = useState(false)
   const [savingEdit,  setSavingEdit]  = useState(false)
@@ -97,16 +104,23 @@ export function useRoundActions({ userId, setRounds }: UseRoundActionsParams): U
       return { ok: false, reason: 'error' }
     }
     if (filas === 0) {
-      // 0 filas: la ronda ya no existe o RLS la filtró. NO la sacamos de la UI
-      // como si hubiera éxito — sería el bug "se borra pero vuelve".
+      // 0 filas: o ya no estaba (la pantalla mostraba una lista vieja: el jugador quería
+      // que no estuviera y no está → se saca), o RLS la frenó (sigue ahí → NO se saca:
+      // sería el bug "se borra pero vuelve"). Se pregunta a la base cuál de los dos es.
+      if (await existeRonda(createClient(), id) === false) {
+        setRounds(prev => prev.filter(r => r.id !== id))
+        alCambiar?.()
+        return { ok: true, index: await recalcIndice(userId) }
+      }
       void captureError('delete afectó 0 filas', { context: 'historial.delete.noop', userId, meta: { roundId: id } })
       return { ok: false, reason: 'noop' }
     }
     setRounds(prev => prev.filter(r => r.id !== id))
+    alCambiar?.()
     // FIX inbox f772e78b: recalcular el índice tras borrar.
     const index = await recalcIndice(userId)
     return { ok: true, index }
-  }, [userId, setRounds])
+  }, [userId, setRounds, alCambiar])
 
   const toggleExcluded = useCallback(async (round: HistoricalRound): Promise<ActionResult> => {
     const next = !round.excluded_from_handicap
@@ -122,9 +136,10 @@ export function useRoundActions({ userId, setRounds }: UseRoundActionsParams): U
       })
       return { ok: false, reason: error ? 'error' : 'noop' }
     }
+    alCambiar?.()
     const index = await recalcIndice(userId)
     return { ok: true, index }
-  }, [userId, setRounds])
+  }, [userId, setRounds, alCambiar])
 
   const saveEdit = useCallback(async (id: string, editScores: (number | null)[]): Promise<ActionResult> => {
     setSavingEdit(true)
@@ -144,10 +159,11 @@ export function useRoundActions({ userId, setRounds }: UseRoundActionsParams): U
         ? { ...r, scores: res.scores, total_gross: res.total_gross, holes_played: res.holes_played, diferencial: res.diferencial, metadata: res.metadata as HistoricalRound['metadata'] }
         : r
     ))
+    alCambiar?.()
     // El diferencial cambió — recalcular índice.
     const index = await recalcIndice(userId)
     return { ok: true, index }
-  }, [userId, setRounds])
+  }, [userId, setRounds, alCambiar])
 
   const deleteAllRounds = useCallback(async (): Promise<BulkDeleteResult> => {
     if (!userId) return { ok: false, reason: 'error', deletedCount: 0 }
@@ -167,9 +183,10 @@ export function useRoundActions({ userId, setRounds }: UseRoundActionsParams): U
       return { ok: false, reason: 'noop', deletedCount: 0 }
     }
     setRounds([])
+    alCambiar?.()
     const index = await recalcIndice(userId)
     return { ok: true, deletedCount, index }
-  }, [userId, setRounds])
+  }, [userId, setRounds, alCambiar])
 
   return { deleting, deletingAll, savingEdit, deleteRound, toggleExcluded, saveEdit, deleteAllRounds }
 }

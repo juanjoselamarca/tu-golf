@@ -8,6 +8,8 @@ import { useRoundActions } from '../useRoundActions'
 import type { HistoricalRound } from '../../lib/types'
 
 let selectResult: { data: unknown; error: unknown } = { data: [{ id: 'r1' }], error: null }
+/** Lo que responde la base al preguntar si la ronda sigue ahí (`existeRonda`). */
+let existeResult: { data: unknown; error: unknown } = { data: { id: 'r1' }, error: null }
 const rpcSpy = vi.fn(() => Promise.resolve({ data: 5.1, error: null }))
 
 vi.mock('@/lib/supabase', () => ({
@@ -17,7 +19,10 @@ vi.mock('@/lib/supabase', () => ({
     b.delete = () => b
     b.update = () => b
     b.eq = () => b
-    b.select = () => Promise.resolve(selectResult)
+    // Tras delete/update, `.select('id')` cierra la mutación; leído suelto, sigue `.eq().maybeSingle()`.
+    b.select = () => Object.assign(Promise.resolve(selectResult), {
+      eq: () => ({ maybeSingle: () => Promise.resolve(existeResult) }),
+    })
     b.rpc = rpcSpy
     return b
   },
@@ -26,7 +31,11 @@ vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 
 const round = { id: 'r1', excluded_from_handicap: false } as HistoricalRound
 
-beforeEach(() => { selectResult = { data: [{ id: 'r1' }], error: null }; rpcSpy.mockClear() })
+beforeEach(() => {
+  selectResult = { data: [{ id: 'r1' }], error: null }
+  existeResult = { data: { id: 'r1' }, error: null }
+  rpcSpy.mockClear()
+})
 
 describe('useRoundActions — falla silenciosa', () => {
   it('deleteRound: 1 fila → ok, saca de estado, recalcula índice', async () => {
@@ -39,7 +48,39 @@ describe('useRoundActions — falla silenciosa', () => {
     expect(rpcSpy).toHaveBeenCalledTimes(1)
   })
 
-  it('deleteRound: 0 filas (RLS/no existe) → noop, NO toca la UI ni recalcula', async () => {
+  it('deleteRound: avisa el cambio (refresca la página del server) para que volver atrás no muestre la lista vieja', async () => {
+    const alCambiar = vi.fn()
+    const { result } = renderHook(() => useRoundActions({ userId: 'u1', setRounds: vi.fn(), alCambiar }))
+    await act(async () => { await result.current.deleteRound('r1') })
+    expect(alCambiar).toHaveBeenCalledTimes(1)
+  })
+
+  it('deleteRound: 0 filas porque ya no estaba (lista vieja en pantalla) → se saca, recalcula y cuenta como borrada', async () => {
+    selectResult = { data: [], error: null }
+    existeResult = { data: null, error: null }
+    const setRounds = vi.fn()
+    const alCambiar = vi.fn()
+    const { result } = renderHook(() => useRoundActions({ userId: 'u1', setRounds, alCambiar }))
+    let res
+    await act(async () => { res = await result.current.deleteRound('r1') })
+    expect(res).toEqual({ ok: true, index: 5.1 })
+    expect(setRounds).toHaveBeenCalledTimes(1)
+    expect(alCambiar).toHaveBeenCalledTimes(1)
+    expect(rpcSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('deleteRound: 0 filas y no se pudo saber si sigue → noop, no la saca', async () => {
+    selectResult = { data: [], error: null }
+    existeResult = { data: null, error: { message: 'red' } }
+    const setRounds = vi.fn()
+    const { result } = renderHook(() => useRoundActions({ userId: 'u1', setRounds }))
+    let res
+    await act(async () => { res = await result.current.deleteRound('r1') })
+    expect(res).toEqual({ ok: false, reason: 'noop' })
+    expect(setRounds).not.toHaveBeenCalled()
+  })
+
+  it('deleteRound: 0 filas y la ronda SIGUE (RLS la frenó) → noop, NO toca la UI ni recalcula', async () => {
     selectResult = { data: [], error: null }
     const setRounds = vi.fn()
     const { result } = renderHook(() => useRoundActions({ userId: 'u1', setRounds }))

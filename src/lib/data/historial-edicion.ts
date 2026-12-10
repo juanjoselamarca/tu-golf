@@ -140,6 +140,16 @@ export function borrarRonda(supabase: SupabaseClient, id: string): Promise<Resul
   return filas(supabase.from('historical_rounds').delete().eq('id', id).select('id'))
 }
 
+/**
+ * ¿Sigue la ronda en la base? `null` si no se pudo saber. Distingue un borrado de 0 filas
+ * porque ya no estaba (se borró antes y la pantalla mostraba una lista vieja) de uno que RLS frenó.
+ */
+export async function existeRonda(supabase: SupabaseClient, id: string): Promise<boolean | null> {
+  const { data, error } = await supabase.from('historical_rounds').select('id').eq('id', id).maybeSingle()
+  if (error) return null
+  return data != null
+}
+
 export function marcarExcluidaDelIndice(supabase: SupabaseClient, id: string, excluida: boolean): Promise<ResultadoMutacion> {
   return filas(supabase.from('historical_rounds').update({ excluded_from_handicap: excluida }).eq('id', id).select('id'))
 }
