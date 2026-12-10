@@ -21,3 +21,12 @@ export const DENSIDAD_SCORER = {
   /** Entre tarjetas. */
   separacion: 'var(--scorer-separacion, 12px)',
 } as const
+
+/**
+ * Ancho de − y + en una FILA de anotación (identidad a la izquierda, teclas a la derecha: el match de la copa, cada
+ * jugador, cada jugador del Best Ball): 52 px desde 390 px de ancho, 48 px en 360. Nunca bajo 44 (uso con guante).
+ */
+export const ANCHO_BOTON_FILA = 'clamp(44px, 13.4vw, 52px)'
+
+/** Con una tecla más en la fila (Skins: la X), − y + van a su mínimo para que el nombre no quede sin aire. */
+export const ANCHO_BOTON_FILA_CON_TECLA_EXTRA = '44px'

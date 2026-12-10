@@ -67,8 +67,9 @@ describe('PlayerScoreCard — «Gana el hoyo» (hoyo dado, Regla 3.2b)', () => {
     tarjeta('gano', 4)
     expect((screen.getByRole('button', { name: '+' }) as HTMLButtonElement).disabled).toBe(false)
   })
-  it('«No se juega» (match decidido): − y + deshabilitados', () => {
+  it('«No se juega» (match decidido): lo dice bajo el nombre; − y + deshabilitados', () => {
     const { onChange } = tarjeta('libre', undefined, { noSeJuega: true, sinHoyoDado: true })
+    expect(screen.getByText('No se juega')).toBeTruthy()
     const mas = screen.getByRole('button', { name: '+' }) as HTMLButtonElement
     expect(mas.disabled).toBe(true)
     expect((screen.getByRole('button', { name: '−' }) as HTMLButtonElement).disabled).toBe(true)
@@ -83,8 +84,9 @@ describe('PlayerScoreCard — «Gana el hoyo» (hoyo dado, Regla 3.2b)', () => {
   })
   it('golpes del rival por reemplazar (su chip espera el 2º toque): el número se resalta en dorado, sin el aviso de cambiar score', () => {
     tarjeta('libre', 5, { golpesPorReemplazar: true })
-    const numero = screen.getByText('5', { selector: 'div' })
-    expect(numero.parentElement?.parentElement?.style.border).toContain('2px solid')
+    const numero = screen.getByTestId('numero-de-la-fila')
+    expect(numero.textContent).toBe('5')
+    expect(numero.style.border).toContain('2px solid')
     expect(screen.queryByText(/Toca otra vez para cambiar el score/)).toBeNull()
   })
 })

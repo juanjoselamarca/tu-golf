@@ -3,7 +3,7 @@
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
-import { DENSIDAD_SCORER } from '@/components/ronda/scorer-densidad'
+import { ANCHO_BOTON_FILA as ANCHO_BOTON, DENSIDAD_SCORER } from '@/components/ronda/scorer-densidad'
 import { AvisoSegundoToque, ControlesDeGolpes } from '../ControlesDeGolpes'
 import { ChipGanaElHoyo } from '../ChipGanaElHoyo'
 import { ANCHO_NUMERO_COMPACTO, AvisoFaltanGolpes, HoyoQueNoSeJuega, ParSinAnotar } from '../MarcasDelNumeroDelHoyo'
@@ -11,9 +11,6 @@ import { anclaDeTarjetaDelHoyo } from '../../hooks/usePasoDeHoyo'
 import type { HoyoDadoDeJugador } from '../../hooks/useHoyoDado'
 import { AvatarDeEquipo } from './AvatarDeEquipo'
 import { LEYENDA_DEL_PUNTO_DE_GOLPE } from '../../../components/PuntoDeGolpe'
-
-/** − y + de la fila: 52 px desde 390 px de ancho, 48 px en 360 (nunca bajo 44: uso con guante). */
-const ANCHO_BOTON = 'clamp(44px, 13.4vw, 52px)'
 
 /** Un golpe de ventaja en el hoyo: el punto dorado junto al nombre (y en su leyenda, el mismo). */
 function PuntoDeGolpe() {

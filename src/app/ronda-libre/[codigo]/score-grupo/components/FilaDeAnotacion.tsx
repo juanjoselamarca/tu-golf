@@ -1,0 +1,141 @@
+'use client'
+
+import type { ReactNode } from 'react'
+import type { ScorerTheme } from '@/components/ronda/scorer-theme'
+import { ANCHO_BOTON_FILA, DENSIDAD_SCORER } from '@/components/ronda/scorer-densidad'
+import { AvisoSegundoToque, ControlesDeGolpes } from './ControlesDeGolpes'
+import { ANCHO_NUMERO_COMPACTO } from './MarcasDelNumeroDelHoyo'
+
+/** Un golpe de ventaja en el hoyo junto al nombre: el mismo punto dorado (texto AA) que la fila del match de la copa. */
+export function PuntosDeGolpeDelNombre({ golpes }: { golpes: number }) {
+  if (golpes <= 0) return null
+  return (
+    <span data-testid="golpes-recibidos-genericos" role="img" aria-label={golpes === 1 ? 'Recibe 1 golpe' : `Recibe ${golpes} golpes`}
+      style={{ display: 'inline-flex', gap: '3px', flex: '0 0 auto' }}>
+      {Array.from({ length: golpes }, (_, i) => (
+        <span key={i} style={{ display: 'inline-block', width: '8px', height: '8px', borderRadius: '50%', background: 'var(--brand-on-bg)' }} />
+      ))}
+    </span>
+  )
+}
+
+/**
+ * La línea de detalle bajo el nombre: las partes separadas por «·». Cada separador viaja pegado a la parte que sigue: si
+ * la línea no cabe, baja la parte entera y nunca queda un «·» colgando al final de la línea.
+ */
+export function unirDetalle(partes: readonly ReactNode[]): ReactNode {
+  return partes.map((p, i) => i === 0 ? <span key={i}>{p}</span> : (
+    <span key={i} style={{ whiteSpace: 'nowrap' }}><span aria-hidden="true" style={{ marginRight: '6px' }}>·</span>{p}</span>
+  ))
+}
+
+/**
+ * Una fila de anotación (inbox 10-dic: cuatro jugadores sin scroll): a la izquierda quién es (nombre, hasta dos líneas,
+ * con sus puntos de golpe) y una línea de detalle (HCP, cómo va en la vuelta); a la derecha − [golpes] +, como la fila
+ * del match de la copa (`FilaDeJugadorDelMatch`), con lo del hoyo bajo el número (`NumeroDeLaFila`); en la esquina,
+ * su acción (el «⋯» del retiro), lejos del nombre. La usan la tarjeta de cada jugador (`PlayerScoreCard`) y cada
+ * jugador del Best Ball (`BestBallTeamCard`).
+ *
+ * La línea de detalle guarda su alto aunque esté vacía: el primer toque no empuja las filas de abajo bajo el dedo.
+ */
+export function FilaDeAnotacion({
+  nombre, golpesQueRecibe, detalle, debajo, numero, golpes, sinGolpesQueAnotar, resaltado, pending, onChange,
+  despues, anchoBoton = ANCHO_BOTON_FILA, accion, dio = false, theme,
+}: {
+  nombre: string
+  /** Golpes de ventaja en el hoyo: un punto por golpe (0 = ninguno). */
+  golpesQueRecibe: number
+  /** Bajo el nombre: HCP y cómo va en la vuelta (neto, puntos o gross). */
+  detalle?: ReactNode
+  /** Bajo la identidad (match de 2: «Gana el hoyo»). */
+  debajo?: ReactNode
+  /** Lo que va entre − y + (el número, la X, «—»). */
+  numero: ReactNode
+  golpes: number | undefined
+  sinGolpesQueAnotar: boolean
+  resaltado: boolean
+  pending: boolean
+  onChange: (delta: number) => void
+  /** Tecla extra a la derecha del + (Skins: la X). */
+  despues?: ReactNode
+  anchoBoton?: string
+  accion?: ReactNode
+  /** Dio el hoyo (match de 2): la fila se apaga y no lleva − / +. */
+  dio?: boolean
+  theme: ScorerTheme
+}) {
+  return (
+    <>
+      {pending && <AvisoSegundoToque />}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ flex: 1, minWidth: 0, opacity: dio ? 0.55 : 1 }}>
+          {/* Hasta dos líneas: lo que distingue a dos hermanos va al final y «…» lo escondería. Los puntos de golpe van
+              pegados a la última palabra, no al borde de la columna. */}
+          <div style={{
+            fontSize: '16px', fontWeight: 600, color: theme.text, lineHeight: 1.25, overflow: 'hidden',
+            display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 2, overflowWrap: 'break-word',
+          }}>
+            {golpesQueRecibe > 0 ? (
+              // La última palabra y sus puntos no se separan: nunca un punto solo en una línea.
+              <>
+                {nombre.slice(0, nombre.lastIndexOf(' ') + 1)}
+                <span style={{ whiteSpace: 'nowrap' }}>
+                  {nombre.slice(nombre.lastIndexOf(' ') + 1)}
+                  <span style={{ marginLeft: '6px', verticalAlign: '1px' }}><PuntosDeGolpeDelNombre golpes={golpesQueRecibe} /></span>
+                </span>
+              </>
+            ) : nombre}
+          </div>
+          <div className="num" style={{ minHeight: '17px', marginTop: '2px', fontSize: '13px', lineHeight: 1.3, color: theme.textMuted, display: 'flex', flexWrap: 'wrap', columnGap: '6px' }}>
+            {detalle}
+          </div>
+          {debajo}
+        </div>
+        {dio ? (
+          <div role="img" aria-label="Dio el hoyo" style={{ minWidth: ANCHO_NUMERO_COMPACTO, minHeight: DENSIDAD_SCORER.altoBoton, marginRight: `calc(${anchoBoton} + 4px)`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <span aria-hidden="true" className="num" style={{ fontSize: '36px', fontWeight: 700, lineHeight: 1, color: theme.scoreDimmed }}>—</span>
+          </div>
+        ) : (
+          <ControlesDeGolpes
+            golpes={golpes} sinGolpesQueAnotar={sinGolpesQueAnotar} resaltado={resaltado} pending={pending} onChange={onChange}
+            theme={theme} estilo={{ gap: '4px', flex: '0 0 auto' }} anchoBoton={anchoBoton} despues={despues}
+          >
+            {numero}
+          </ControlesDeGolpes>
+        )}
+        {accion && <div style={{ flexShrink: 0, alignSelf: 'flex-start', margin: '-4px -8px 0 -4px' }}>{accion}</div>}
+      </div>
+    </>
+  )
+}
+
+/**
+ * El número del hoyo en la fila (40 px, cifras tabulares): anotado en `--text`, sin anotar (el par) apagado. Debajo, lo
+ * del hoyo (`bajo`: su neto o sus puntos); con `reservaBajo` esa línea guarda su alto aunque todavía no haya nada.
+ */
+export function NumeroDeLaFila({ anotado, reemplazable = false, bajo, reservaBajo = false, theme, children }: {
+  anotado: boolean
+  /** El rival tocó «Gana el hoyo» y falta su 2º toque: estos golpes se reemplazarían (Fable v3, #953). */
+  reemplazable?: boolean
+  bajo?: ReactNode
+  reservaBajo?: boolean
+  theme: ScorerTheme
+  children: ReactNode
+}) {
+  return (
+    <span style={{ minWidth: ANCHO_NUMERO_COMPACTO, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}>
+      <span data-testid="numero-de-la-fila" className="num" style={{
+        minWidth: ANCHO_NUMERO_COMPACTO, textAlign: 'center', fontSize: '40px', fontWeight: 700, lineHeight: 1,
+        color: anotado ? theme.scoreText : theme.scoreDimmed,
+        ...(reemplazable ? { background: 'rgba(196,153,42,0.2)', border: '2px solid var(--brand)', borderRadius: '12px', padding: '4px 2px' } : {}),
+      }}>
+        {children}
+      </span>
+      {(bajo || reservaBajo) && (
+        <span className="num" style={{ minHeight: '17px', fontSize: '13px', lineHeight: 1.3, whiteSpace: 'nowrap', color: theme.textMuted }}>
+          {bajo}
+        </span>
+      )}
+    </span>
+  )
+}

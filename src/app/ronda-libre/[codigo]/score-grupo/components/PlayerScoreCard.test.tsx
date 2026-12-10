@@ -54,22 +54,31 @@ describe('PlayerScoreCard · cómo se escribe el neto', () => {
   // En golf el par NO se escribe "+0": se escribe "E" (even), que es lo que
   // muestran el marcador en vivo y el ranking de la MISMA ronda. La tarjeta
   // armaba el signo a mano y escribía "Net: +0", así que la app se contradecía
-  // entre dos pantallas de la misma vuelta. Las dos escrituras del neto de la
-  // tarjeta —el total corrido y el chip del hoyo— entran en este caso.
+  // entre dos pantallas de la misma vuelta. El total corrido de la vuelta va bajo
+  // el nombre («Neto E»); bajo el número, el neto del HOYO en golpes («neto 4»).
   it('el neto en par se escribe E, nunca +0', () => {
     renderTarjeta(5)
     expect(screen.queryByText(/\+0/)).toBeNull()
-    expect(screen.getAllByText('Net: E').length).toBe(2)
+    expect(screen.getByText('Neto E')).toBeTruthy()
+    expect(screen.getByText('neto 4')).toBeTruthy()
   })
 
   it('sobre par lleva el signo', () => {
     renderTarjeta(6)
-    expect(screen.getAllByText('Net: +1').length).toBe(2)
+    expect(screen.getByText('Neto +1')).toBeTruthy()
+    expect(screen.getByText('neto 5')).toBeTruthy()
   })
 
   it('bajo par lleva el signo menos', () => {
     renderTarjeta(4)
-    expect(screen.getAllByText('Net: -1').length).toBe(2)
+    expect(screen.getByText('Neto -1')).toBeTruthy()
+    expect(screen.getByText('neto 3')).toBeTruthy()
+  })
+
+  it('el HCP que se muestra va bajo el nombre, con el punto del golpe que recibe en el hoyo', () => {
+    renderTarjeta(5)
+    expect(screen.getByText('HCP 18')).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'Recibe 1 golpe' })).toBeTruthy()
   })
 
   // En stableford la tarjeta cuenta PUNTOS, no golpes contra el par: un "E" ahí
@@ -77,7 +86,7 @@ describe('PlayerScoreCard · cómo se escribe el neto', () => {
   // escrituras bifurcan antes de llegar al formateador y esto lo fija.
   it('en stableford escribe puntos y ningún vs-par', () => {
     renderTarjeta(5, 'stableford')
-    expect(screen.queryByText(/Net: /)).toBeNull()
+    expect(screen.queryByText(/neto/i)).toBeNull()
     expect(screen.queryByText('E')).toBeNull()
     expect(screen.getAllByText(/\d+ pts$/).length).toBe(2)
   })
@@ -116,10 +125,10 @@ describe('PlayerScoreCard · tecla X del skins', () => {
   it('con X muestra la X (nunca el par) y los totales cuentan la X sin sumar golpes', () => {
     tarjeta({ formatoJuego: 'skins', onFuera: () => {}, fuera: { 12: true }, golpes: { 11: 5 } })
     expect(screen.getByRole('button', { name: 'Fuera del hoyo' }).getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByText('X', { selector: 'div' })).toBeTruthy()
+    expect(screen.getByTestId('numero-de-la-fila').textContent).toBe('X')
     expect(screen.getByText('1 fuera')).toBeTruthy()
     expect(screen.queryByText(/1X/)).toBeNull()
-    expect(screen.getByText(/^5=5$/)).toBeTruthy() // solo los golpes del 11; la X no suma
+    expect(screen.getByText('+1')).toBeTruthy() // solo los golpes del 11 (5 en par 4); la X no suma
   })
 
   it('solo con X (sin golpes) muestra el contador de X, sin «=0» ni «E»', () => {
@@ -130,10 +139,12 @@ describe('PlayerScoreCard · tecla X del skins', () => {
     expect(screen.queryByText('E')).toBeNull()
   })
 
-  it('el contador «N fuera» va separado del total por una línea; la tecla X, 8 px más lejos del +', () => {
+  it('el contador «N fuera» va aparte del total; la tecla X, 8 px más lejos del +, y − / + a su mínimo de 44 px', () => {
     tarjeta({ formatoJuego: 'skins', onFuera: () => {}, fuera: { 11: true, 12: true }, golpes: { 13: 4 } })
-    expect(screen.getByText('2 fuera').style.borderLeft).toContain('1px solid')
+    expect(screen.getByText('2 fuera')).toBeTruthy()
+    expect(screen.getByText('E')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Fuera del hoyo' }).style.marginLeft).toBe('8px')
+    expect(screen.getByRole('button', { name: '+' }).style.width).toBe('44px')
   })
 })
 
@@ -166,7 +177,8 @@ describe('PlayerScoreCard · match play: el golpe y el neto son los del MOTOR (P
         theme={SCORER_THEME}
       />,
     )
-    expect(screen.getAllByText('Net: +1').length).toBeGreaterThan(0)
-    expect(screen.queryByText('Net: E')).toBeNull()
+    expect(screen.getByText('Neto +1')).toBeTruthy()
+    expect(screen.getByText('neto 5')).toBeTruthy()
+    expect(screen.queryByText('Neto E')).toBeNull()
   })
 })
