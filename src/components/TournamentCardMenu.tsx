@@ -1,7 +1,7 @@
 'use client'
 
 // Menú ⋮ de un torneo que organizas (Mi Golf › Torneos › Organizas): ver, editar, jugadores, scoring (en curso),
-// copiar el link y el QR. La fila ya lleva al torneo; el menú son las acciones del organizador. En la última fila abre
+// copiar el link público y el QR. La fila ya lleva al torneo; el menú son las acciones del organizador. En la última fila abre
 // hacia arriba: hacia abajo lo taparían la barra inferior y su botón central (`abreHaciaArriba`, medido al abrir).
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Link from 'next/link'
@@ -9,7 +9,6 @@ import type { ComponentType } from 'react'
 import QRModal from '@/components/QRModal'
 import { Check, ClipboardList, Eye, LinkIcon, MoreVertical, Pencil, QrCode, Users } from '@/components/icons'
 import { copyToClipboard } from '@/lib/clipboard'
-import { loginUrl } from '@/lib/auth/login-url'
 import { rutaDelTorneo } from '@/lib/rutas'
 import { SITE_URL } from '@/lib/site-url'
 import { abreHaciaArriba, bordeSuperiorDeLaBarraInferior } from '@/lib/ui/menu-desplegable'
@@ -71,8 +70,9 @@ export default function TournamentCardMenu({ slug, isActive, nombre }: Props) {
   const s = encodeURIComponent(slug)
   const cerrar = () => setOpen(false)
   const copiar = async () => {
-    // El link de invitación al panel de jugadores (con login de por medio): el mismo que daba el botón anterior.
-    if (await copyToClipboard(`${SITE_URL}${loginUrl(`/organizador/${slug}/jugadores`)}`)) {
+    // El link público del torneo (el mismo del QR): se copia para compartir, así que quien lo abre
+    // entra a la portada pública; si ya tiene sesión y juega, esa misma página le muestra lo suyo.
+    if (await copyToClipboard(`${SITE_URL}${rutaDelTorneo(slug)}`)) {
       setCopiado(true)
       cancelarTemporizador()
       temporizador.current = setTimeout(() => { temporizador.current = null; setCopiado(false); setOpen(false) }, 1200)

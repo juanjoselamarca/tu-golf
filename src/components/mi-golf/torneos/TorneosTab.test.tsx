@@ -1,9 +1,11 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react'
 import { TorneosTab } from './TorneosTab'
 import type { TorneoQueJuegoVM, TorneoVM, TorneosVM } from '@/lib/mi-golf/view-models'
 
 const refrescar = vi.hoisted(() => vi.fn())
+const copiado = vi.hoisted(() => vi.fn(async (_texto: string) => true))
+vi.mock('@/lib/clipboard', () => ({ copyToClipboard: copiado }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: refrescar, push: vi.fn() }), usePathname: () => '/dashboard' }))
 
 const LEONES = { nombre: 'C.G. Los Leones', recorrido: null, esFederado: true, monograma: 'LL', logo: null }
@@ -63,6 +65,19 @@ describe('TorneosTab', () => {
     expect(screen.getByRole('link', { name: 'Jugadores' })).toBeTruthy()
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(boton.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('«Copiar link» copia el link público del torneo (el mismo del QR), no el panel del organizador', async () => {
+    render(<TorneosTab vm={{ ...vacio, organizas: ok({ filas: [
+      { tipo: 'torneo', torneo: { ...base('c', 'Fourball Club'), inscritos: 3, etiqueta: 'Inscripciones abiertas' } },
+    ] }) }} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Más opciones de Fourball Club' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Copiar link' }))
+    await waitFor(() => expect(copiado).toHaveBeenCalledTimes(1))
+    const url = copiado.mock.calls[0][0]
+    expect(url.endsWith('/torneo/slug-c')).toBe(true)
+    expect(url).not.toMatch(/organizador|login/)
+    expect(await screen.findByText('Link copiado')).toBeTruthy()
   })
 
   it('el menú ⋮ es simétrico: todas las filas iguales (≥44 px, misma columna de ícono) y el QR se abre desde una fila', () => {
