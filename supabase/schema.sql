@@ -5582,7 +5582,6 @@ alter table public."tournaments" add constraint "tournaments_slope_rating_check"
 alter table public."tournaments" add constraint "tournaments_slug_key" UNIQUE (slug);
 alter table public."tournaments" add constraint "tournaments_status_check" CHECK ((status = ANY (ARRAY['draft'::text, 'open'::text, 'in_progress'::text, 'closed'::text, 'published'::text])));
 alter table public."analytics_events" add constraint "analytics_events_user_id_fkey" FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE SET NULL;
-alter table public."categories" add constraint "categories_capitan_player_id_fkey" FOREIGN KEY (capitan_player_id) REFERENCES public.players(id) ON DELETE SET NULL;
 alter table public."categories" add constraint "categories_tournament_id_fkey" FOREIGN KEY (tournament_id) REFERENCES public.tournaments(id) ON DELETE CASCADE;
 alter table public."cerebro_events" add constraint "cerebro_events_user_id_fkey" FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE SET NULL;
 alter table public."coach_episodic_memory" add constraint "coach_episodic_memory_superseded_by_fkey" FOREIGN KEY (superseded_by) REFERENCES public.coach_episodic_memory(id);
