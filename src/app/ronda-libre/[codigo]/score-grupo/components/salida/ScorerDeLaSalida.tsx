@@ -33,7 +33,7 @@ import { HandicapDeEquipoSheet } from '../HandicapDeEquipoSheet'
 import { EnlaceAlEnVivoDelTorneo, TablaDelTorneoEnVivo } from '../TablaEnVivoDelScorer'
 import { ConMotores } from './ConMotores'
 import { TarjetaDeLaSalida, tituloDeLaPareja } from './TarjetaDeLaSalida'
-import { AyudaGanaElHoyo, algunoRecibeGolpeEnElHoyo, necesitaAyudaGanaElHoyo, tituloDelMatch } from '../copa/MatchDeLaSalida'
+import { AyudaGanaElHoyo, algunoRecibeGolpeEn, algunoRecibeGolpeEnElHoyo, necesitaAyudaGanaElHoyo, tituloDelMatch } from '../copa/MatchDeLaSalida'
 
 /**
  * El anotador de la salida (`TipoDeSalida`): las tarjetas que este teléfono anota en la misma salida, un motor por
@@ -222,8 +222,10 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
           currentHole={hoyo}
           setCurrentHole={(h) => { marcarTodo(); guia.setCurrentHole(h) }}
           hoyoCompleto={(h) => delProgreso.every(m => m.hoyoCompleto(h))}
-          // Sin punto dorado en la fila de hoyos de la salida: cada match / pareja recibe golpes en hoyos distintos.
-          hoyoConGolpe={() => false}
+          // Copa: punto dorado en el hoyo donde ALGUIEN de los matches abiertos recibe golpe (Juanjo 10-dic), con el
+          // mismo cálculo que el punto junto al nombre; quién lo recibe lo dice ese punto al entrar al hoyo. Padre-Hijo:
+          // sin punto (cada pareja tiene sus golpes y la tarjeta no los marca por jugador).
+          hoyoConGolpe={(h) => tipo === 'copa' && abiertos.some(m => algunoRecibeGolpeEn(m, h))}
           progressRowRef={guia.nav.progressRowRef}
           theme={theme}
         />
