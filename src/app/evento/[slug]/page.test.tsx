@@ -165,9 +165,9 @@ describe('/evento/[slug]', () => {
     const botones = screen.getAllByTestId('portada-boton')
     expect(botones).toHaveLength(2)
     expect(botones[0].getAttribute('href')).toBe('/torneo/lb-ryder')
-    expect(botones[0].textContent).toContain('Match play neto · hoyos 1-9')
+    expect(botones[0].textContent).toContain('Match play neto·hoyos 1-9')
     expect(botones[1].getAttribute('href')).toBe('/torneo/lb-padre-hijo')
-    expect(botones[1].textContent).toContain('Scramble neto · hoyos 10-18')
+    expect(botones[1].textContent).toContain('Scramble neto·hoyos 10-18')
     // Nombre corto: sin el prefijo del evento ni los lados de la copa.
     expect(botones[0].textContent?.startsWith('Ryder')).toBe(true)
     expect(botones[0].style.minHeight).toBe('88px')
@@ -261,7 +261,7 @@ describe('/evento/[slug]', () => {
     await renderPortada()
     const hora = screen.getByLabelText('Sale a las 10:30')
     expect(hora.textContent).toBe('10:30')
-    expect(screen.getByTestId('portada-boton').textContent).toContain('Scramble neto · hoyos 10-18')
+    expect(screen.getByTestId('portada-boton').textContent).toContain('Scramble neto·hoyos 10-18')
     expect(screen.getByTestId('portada-boton').textContent).not.toContain('· 10:30')
   })
 

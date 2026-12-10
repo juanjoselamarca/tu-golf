@@ -123,6 +123,9 @@ const panelAltoLibre: CSSProperties = {
   overflowWrap: 'anywhere',
 }
 
+/** Sangría de cada tramo de la bajada, donde va su «·» (14 px de texto: 5 de aire, el punto y otros 5). */
+const SANGRIA_DEL_TRAMO_PX = 15
+
 /** «Match Play Neto · Hoyos 1-9» → «Match play neto · hoyos 1-9»: en la portada va en minúscula (diseño v26 · 1). */
 function aMinuscula(texto: string): string {
   const bajo = texto.toLocaleLowerCase('es-CL')
@@ -164,12 +167,20 @@ function ContenidoDelBoton({ torneo, ahora, abierto, conFecha, conFlecha, delEve
         <span title={torneo.name} style={ESTILO_NOMBRE_DEL_TORNEO}>
           {nombreEnElEvento(torneo.name, delEvento.nombre, torneo.lados)}
         </span>
-        <span style={{ display: 'block', marginTop: '4px', fontSize: '14px', color: 'var(--text-2)' }}>
-          {/* Corta solo entre los tramos («hoyos 1-9» nunca queda partido junto a la pastilla), y el «·» va pegado con
-              espacio duro al tramo que sigue: nunca queda colgando al final de la línea. */}
-          {[aMinuscula(bajadaDelTorneo(torneo)), conFecha && torneo.date_start ? formatDate(torneo.date_start, 'short') : null]
-            .filter(Boolean).join(' · ').split(' · ')
-            .map((tramo, i) => <span key={i}>{i > 0 && ' '}<span style={{ whiteSpace: 'nowrap' }}>{i > 0 && '· '}{tramo}</span></span>)}
+        {/* Corta solo entre los tramos («hoyos 1-9» nunca queda partido junto a la pastilla). El «·» de cada tramo vive en
+            su sangría: el que empieza línea lo deja fuera del borde y el `overflow: hidden` lo recorta, así nunca queda
+            un punto colgando al final ni al inicio de una línea (solo entre dos tramos de la misma). */}
+        <span style={{ display: 'block', marginTop: '4px', fontSize: '14px', color: 'var(--text-2)', overflow: 'hidden' }}>
+          <span style={{ display: 'flex', flexWrap: 'wrap', marginLeft: `-${SANGRIA_DEL_TRAMO_PX}px` }}>
+            {[aMinuscula(bajadaDelTorneo(torneo)), conFecha && torneo.date_start ? formatDate(torneo.date_start, 'short') : null]
+              .filter(Boolean).join(' · ').split(' · ')
+              .map((tramo, i) => (
+                <span key={i} style={{ position: 'relative', whiteSpace: 'nowrap', paddingLeft: `${SANGRIA_DEL_TRAMO_PX}px` }}>
+                  {i > 0 && <span style={{ position: 'absolute', left: '5px' }}>·</span>}
+                  {tramo}
+                </span>
+              ))}
+          </span>
         </span>
       </span>
       {/* A la derecha, como en el diseño: la hora de salida (por jugar) o la pastilla de estado. */}
