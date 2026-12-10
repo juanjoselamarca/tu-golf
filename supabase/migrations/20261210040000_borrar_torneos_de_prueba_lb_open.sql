@@ -9,12 +9,16 @@
 --
 -- Cada uno se borra con delete_tournament() (20261208120000), la función canónica del «Eliminar torneo» del organizador:
 -- se lleva en una transacción el torneo, el vínculo de dos formatos, grupos, tarjetas (rondas_libres), seguidores y
--- borradores. Esa función no borra torneos cerrados: los 3 cerrados se reabren a in_progress justo antes, dentro de la
--- misma transacción.
+-- borradores. Esa función solo borra draft/open/in_progress: un torneo en otro estado (los 2 cerrados que quedan) se
+-- reabre a in_progress justo antes, dentro de la misma transacción.
 --
 -- Guardas: solo borra si el torneo sigue siendo de Juanjo y no es demo; un id que ya no existe (borrado a mano desde la
 -- app antes de aplicar esto) se salta. Una base sin estos torneos (check de esquema, base de pruebas) no hace nada.
--- Sin rollback: un borrado de datos de prueba no se deshace (no hay respaldo que restaurar ni nada que restaurar).
+-- Nunca lanza una excepción hacia afuera (trabaría migraciones-prod y las que vienen detrás, como advierten
+-- 20261207130000 y 20261208000000): cada torneo va en su propio sub-bloque; si uno falla (historial nuevo de un
+-- jugador, un plan_outcomes, la función ausente) ese torneo se revierte entero y queda en un NOTICE, y el resto sigue.
+-- Tras aplicarla se confirma con un SELECT de solo lectura que no quedan.
+-- Rollback: supabase/migrations/rollback/20261210_borrar_torneos_de_prueba_lb_open_rollback.sql (respaldo del 10-dic).
 
 DO $$
 DECLARE
@@ -41,13 +45,18 @@ BEGIN
       CONTINUE;
     END IF;
 
-    UPDATE public.tournaments SET status = 'in_progress' WHERE id = v_id AND status = 'closed';
-    v_users := public.delete_tournament(v_id);
-    IF cardinality(v_users) > 0 THEN
-      -- Medido: 0 historial. Si apareció, alguien jugó de verdad: se aborta todo antes que borrar su ronda.
-      RAISE EXCEPTION 'borrar_torneos_de_prueba: % tenía rondas en el historial de % jugador(es)', v_id, cardinality(v_users);
-    END IF;
-    n := n + 1;
+    BEGIN
+      UPDATE public.tournaments SET status = 'in_progress'
+      WHERE id = v_id AND status NOT IN ('draft', 'open', 'in_progress');
+      v_users := public.delete_tournament(v_id);
+      IF cardinality(v_users) > 0 THEN
+        -- Medido: 0 historial. Si apareció, alguien jugó de verdad: ese torneo no se borra (el savepoint lo revierte).
+        RAISE EXCEPTION 'tenía rondas en el historial de % jugador(es)', cardinality(v_users);
+      END IF;
+      n := n + 1;
+    EXCEPTION WHEN OTHERS THEN
+      RAISE NOTICE 'borrar_torneos_de_prueba: % se salta: %', v_id, SQLERRM;
+    END;
   END LOOP;
 
   RAISE NOTICE 'borrar_torneos_de_prueba: % torneo(s) borrado(s)', n;
