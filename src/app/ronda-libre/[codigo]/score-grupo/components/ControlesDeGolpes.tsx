@@ -6,7 +6,8 @@ import { DENSIDAD_SCORER } from '@/components/ronda/scorer-densidad'
 import { puedeSumarGolpe, puedeRestarGolpe } from '@/golf/ronda-libre/golpes-por-hoyo'
 
 /**
- * − [golpes] + de un jugador en el hoyo: la misma tecla para la tarjeta de cada jugador (`PlayerScoreCard`) y la fila
+ * − [golpes] + en el hoyo: la misma tecla para la tarjeta de cada jugador (`PlayerScoreCard`), la del equipo de bola
+ * compartida (`SharedBallTeamCard`) y la fila
  * del match de la copa (`FilaDeJugadorDelMatch`). Lo del centro (número, vacío, «—») lo pinta quien la usa.
  * `sinGolpesQueAnotar`: hoyo ganado por concesión o que ya no se juega: − / + deshabilitados.
  */

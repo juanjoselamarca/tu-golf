@@ -9,7 +9,7 @@ import { BotonSeRetiro, FilaDelRetirado } from '../RetiroEnLaTarjeta'
 
 /**
  * Las parejas de UNA tarjeta en la pantalla de la salida (diseño v26, ScorerPH): la tarjeta de bola compartida de
- * siempre (`SharedBallTeamCard`, cabecera `salida`), con sus golpes, drives, HCP y retiro, todo al `motor` de su
+ * siempre (`SharedBallTeamCard`), con sus golpes, drives, HCP y retiro, todo al `motor` de su
  * tarjeta. `pie`: «Finalizar …» de esta tarjeta. `detalle`: par / SI propios si difieren en la salida.
  */
 export function ParejasEnJuego({ motor: m, detalle, pie, alTocar, theme }: {
@@ -36,7 +36,6 @@ export function ParejasEnJuego({ motor: m, detalle, pie, alTocar, theme }: {
         return (
           <SharedBallTeamCard
             key={equipo.id}
-            cabecera="salida"
             equipo={equipo}
             formatoJuego={m.formatoJuego}
             modoJuego={m.modoJuego}

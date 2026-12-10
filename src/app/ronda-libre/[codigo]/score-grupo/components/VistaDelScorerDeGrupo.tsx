@@ -118,7 +118,6 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
       <GrupoScorerHeader
         currentHole={currentHole}
         modoLabel={modoLabel}
-        courseName={ronda.course_name}
         anotadorNombre={anotadorNombre}
         maxThru={maxThru}
         totalHoles={totalHoles}

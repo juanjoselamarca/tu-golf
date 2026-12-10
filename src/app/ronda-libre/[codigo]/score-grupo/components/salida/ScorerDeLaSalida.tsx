@@ -196,7 +196,6 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
       <GrupoScorerHeader
         currentHole={hoyo}
         modoLabel={guia.modoLabel}
-        courseName={guia.ronda.course_name}
         anotadorNombre={guia.anotadorNombre}
         maxThru={thru}
         totalHoles={guia.totalHoles}
@@ -227,7 +226,6 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
           hoyoConGolpe={() => false}
           progressRowRef={guia.nav.progressRowRef}
           theme={theme}
-          llena={guia.ordenHoyos.length <= 9}
         />
         <GrupoHoleInfoRow
           par={parComun}

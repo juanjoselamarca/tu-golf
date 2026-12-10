@@ -15,18 +15,15 @@ interface HoleProgressRowProps {
   /** De `useHoleNavigation`: centra el hoyo actual (celdas con `data-hoyo`). */
   progressRowRef: React.RefObject<HTMLDivElement | null>
   theme: ScorerTheme
-  /**
-   * Una vuelta de 9 a lo ancho (anotador de la copa, pantalla 9): cada hoyo es un botón de ≥44 px que reparte el ancho,
-   * en vez de la tira compacta de 22 px donde caben 18 hoyos.
-   */
-  llena?: boolean
 }
 
 /** Fila de hoyos en orden de juego: ✓ cuando todas las tarjetas anotaron, activo resaltado. */
 export function HoleProgressRow({
-  ordenHoyos, currentHole, setCurrentHole, hoyoCompleto, hoyoConGolpe, progressRowRef, theme, llena = false,
+  ordenHoyos, currentHole, setCurrentHole, hoyoCompleto, hoyoConGolpe, progressRowRef, theme,
 }: HoleProgressRowProps) {
-  if (llena) {
+  // Una vuelta de 9 (o menos) va a lo ancho, en todos los scorers: cada hoyo un botón de ≥44 px que reparte el ancho. Con
+  // 18 no caben: la tira compacta de 22 px, que se desliza.
+  if (ordenHoyos.length <= 9) {
     return <FilaDeHoyosLlena ordenHoyos={ordenHoyos} currentHole={currentHole} setCurrentHole={setCurrentHole}
       hoyoCompleto={hoyoCompleto} hoyoConGolpe={hoyoConGolpe} progressRowRef={progressRowRef} theme={theme} />
   }
@@ -78,7 +75,7 @@ const MEDIO_HUECO_PX = 3
  */
 function FilaDeHoyosLlena({
   ordenHoyos, currentHole, setCurrentHole, hoyoCompleto, hoyoConGolpe, progressRowRef, theme,
-}: Omit<HoleProgressRowProps, 'llena'>) {
+}: HoleProgressRowProps) {
   return (
     <div ref={progressRowRef} style={{ display: 'flex', padding: `${DENSIDAD_SCORER.franjaPy} ${8 - MEDIO_HUECO_PX}px`, borderBottom: `1px solid ${theme.border}`, flexShrink: 0 }}>
       {ordenHoyos.map(h => {

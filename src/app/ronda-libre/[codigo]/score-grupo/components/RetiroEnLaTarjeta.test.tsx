@@ -31,13 +31,13 @@ describe('«⋯» de la tarjeta (retiro): no se lee como «ya se retiró» y tie
   })
 })
 
-describe('pareja en la salida: el «⋯» va en la esquina, no pegado al nombre', () => {
+describe('equipo de bola compartida (salida y scorer de siempre): el «⋯» va en la esquina, no pegado al nombre', () => {
   it('el nombre de la pareja y el «⋯» no comparten línea', () => {
     const theme = new Proxy({}, { get: () => '#000' }) as ScorerTheme
     const equipo = { id: 'e1', nombre: 'P1 Lamarca', scores: {}, jugadorNombres: ['Tomás', 'Juan'], handicap_equipo: 3 } as unknown as EquipoDelScorer
     render(
       <SharedBallTeamCard
-        cabecera="salida" equipo={equipo} formatoJuego="scramble" modoJuego="neto" currentHole={10} par={4} totales={null}
+        equipo={equipo} formatoJuego="scramble" modoJuego="neto" currentHole={10} par={4} totales={null}
         foursomeInvertido={false} onToggleInvertido={() => {}} onChange={() => {}} theme={theme}
         accion={<BotonSeRetiro nombre="P1 Lamarca" disabled={false} onClick={() => {}} />}
       />,

@@ -15,9 +15,9 @@ const base = {
   theme: SCORER_THEME,
 }
 
-describe('HoleProgressRow llena (anotador de la copa)', () => {
+describe('HoleProgressRow: una vuelta de 9 va a lo ancho (todos los scorers)', () => {
   it('un botón por hoyo de ≥44 px con su número, el actual marcado y los anotados rellenos', () => {
-    render(<HoleProgressRow {...base} setCurrentHole={() => {}} llena />)
+    render(<HoleProgressRow {...base} setCurrentHole={() => {}} />)
     const hoyos = screen.getAllByRole('button')
     expect(hoyos).toHaveLength(9)
     for (const b of hoyos) expect(parseInt(b.style.minHeight, 10)).toBeGreaterThanOrEqual(44)
@@ -30,7 +30,7 @@ describe('HoleProgressRow llena (anotador de la copa)', () => {
   })
 
   it('la casilla mide 44 px de alto y los botones se tocan sin hueco entre ellos (A2)', () => {
-    const { container } = render(<HoleProgressRow {...base} setCurrentHole={() => {}} llena />)
+    const { container } = render(<HoleProgressRow {...base} setCurrentHole={() => {}} />)
     const fila = container.firstElementChild as HTMLElement
     expect(fila.style.gap).toBe('')
     for (const b of screen.getAllByRole('button')) {
@@ -45,13 +45,13 @@ describe('HoleProgressRow llena (anotador de la copa)', () => {
 
   it('tocar un hoyo lo elige', () => {
     const set = vi.fn()
-    render(<HoleProgressRow {...base} setCurrentHole={set} llena />)
+    render(<HoleProgressRow {...base} setCurrentHole={set} />)
     fireEvent.click(screen.getByRole('button', { name: 'Hoyo 7' }))
     expect(set).toHaveBeenCalledWith(7)
   })
 
-  it('sin `llena`: la tira compacta de siempre (sin botones)', () => {
-    render(<HoleProgressRow {...base} setCurrentHole={() => {}} />)
+  it('18 hoyos: la tira compacta que se desliza (sin botones)', () => {
+    render(<HoleProgressRow {...base} ordenHoyos={Array.from({ length: 18 }, (_, i) => i + 1)} setCurrentHole={() => {}} />)
     expect(screen.queryAllByRole('button')).toHaveLength(0)
   })
 })
