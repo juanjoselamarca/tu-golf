@@ -6,7 +6,7 @@
 // en la vista bruta (sin sesión en un torneo neto que no publica el neto) la principal es GROSS y no hay neto.
 // Tocar un equipo abre su tarjeta: integrantes, handicap del equipo (solo con el neto) y el hoyo a hoyo bruto.
 
-import { Fragment, useState } from 'react'
+import { Fragment, useRef, useState } from 'react'
 import type { LiveTeam } from '../types'
 import { formatVsPar, formatThru, vsParColor, vsParColorDelEvento } from './golf-format'
 import { esPrimerLugar } from '@/golf/core/posiciones'
@@ -17,6 +17,9 @@ import { formatLabel } from '@/golf/core/rules'
 import ScoreSymbol from '@/components/ScoreSymbol'
 import { formatearHandicap } from '@/golf/handicap-index-range'
 import { posicionesDeEquipos, type PosicionesPorId } from '../posiciones-en-vivo'
+import type { PresentacionDelPadreHijo } from '@/hooks/en-vivo/useTransicionesDelPadreHijo'
+import { useDeslizarFilas } from '@/hooks/en-vivo/useDeslizarFilas'
+import { GwiDeLaPareja } from './GwiDeLaPareja'
 
 export interface TeamLeaderboardProps {
   teams: LiveTeam[]
@@ -31,6 +34,12 @@ export interface TeamLeaderboardProps {
    * (`vsParColorDelEvento`). Fuera de un evento, el color de siempre (`vsParColor`).
    */
   delEvento?: boolean
+  /**
+   * Transiciones del Padre-Hijo en el en vivo (diseño cerrado 10-dic, SPEC §1): columna GWI, pareja marcada y filas
+   * que se deslizan. Solo presentación: las posiciones y los netos salen siempre de `teams`/`posiciones`. Sin esto
+   * (ficha, scorer, otros formatos), la tabla de siempre.
+   */
+  presentacion?: PresentacionDelPadreHijo
 }
 
 const EMPTY = '—'
@@ -59,7 +68,7 @@ function rotuloDelEquipo(teams: LiveTeam[]): string {
   return teams.length > 0 && teams.every((t) => t.players?.length === 2) ? 'Pareja' : 'Equipo'
 }
 
-export default function TeamLeaderboard({ teams, holeCount, posiciones, formato, delEvento = false }: TeamLeaderboardProps) {
+export default function TeamLeaderboard({ teams, holeCount, posiciones, formato, delEvento = false, presentacion }: TeamLeaderboardProps) {
   // El orden lo decide el motor (`rankTeamsWithCountback`): vs par, más hoyos
   // arriba entre empatados, countback cuando el grupo terminó y sin hoyos al final.
   // Re-ordenar acá por vs par perdía el countback y contradecía al podio.
@@ -68,6 +77,8 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
   // separó (equipos que terminaron) no lleva T: es la misma clave del motor.
   const positions = posiciones ?? posicionesDeEquipos(sorted)
   const [abierto, setAbierto] = useState<string | null>(null)
+  const cuerpo = useRef<HTMLTableSectionElement>(null)
+  useDeslizarFilas(cuerpo, presentacion?.version ?? 0, !!presentacion?.deslizar)
 
   if (sorted.length === 0) {
     return (
@@ -80,7 +91,9 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
   const neto = sorted.some((t) => t.modo === 'neto')
   const conGross = neto && sorted.some((t) => t.gross_vs_par !== undefined)
   const principal = neto ? 'Neto' : sorted.some((t) => t.modo === 'gross') ? 'Gross' : 'Score'
-  const columnas = conGross ? 5 : 4
+  // Con todas las parejas terminadas no hay GWI (null): la columna desaparece.
+  const gwi = presentacion?.gwi ?? null
+  const columnas = (conGross ? 5 : 4) + (gwi ? 1 : 0)
 
   const th: React.CSSProperties = {
     padding: '10px 4px', fontFamily: MONO, fontSize: '12px', fontWeight: 500, letterSpacing: '0.02em',
@@ -99,10 +112,11 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
             <th style={{ ...th, textAlign: 'left', width: '100%' }}>{rotuloDelEquipo(sorted)}</th>
             <th style={{ ...th, textAlign: 'center', width: '48px' }}>{principal}</th>
             {conGross && <th style={{ ...th, textAlign: 'center', width: '44px' }}>Gross</th>}
-            <th style={{ ...th, textAlign: 'right', paddingRight: '12px', width: '48px' }}>Thru</th>
+            <th style={{ ...th, textAlign: 'right', paddingRight: gwi ? '4px' : '12px', width: '48px' }}>Thru</th>
+            {gwi && <th style={{ ...th, textAlign: 'right', paddingRight: '12px', width: '60px' }}>GWI</th>}
           </tr>
         </thead>
-        <tbody>
+        <tbody ref={cuerpo}>
           {sorted.map((t) => {
             const posicion = positions.get(t.id) ?? null
             // Sin hoyos jugados no hay score: «0 · E» parecía un equipo jugando a par (LB-15).
@@ -110,13 +124,22 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
             const isLeader = esPrimerLugar(posicion)
             const estaAbierto = abierto === t.id
             const alternar = () => setAbierto(estaAbierto ? null : t.id)
+            // La pareja que sube y jugó un hoyo más: fila dorada y neto enmarcado 5 s, nombre en 700.
+            const marcada = presentacion?.marcadas.has(t.id) ?? false
+            const fx = marcada ? 'ev-fila' : undefined
+            const valorGwi = gwi?.[t.id]
             return (
               <Fragment key={t.id}>
-                <tr onClick={alternar} style={{ cursor: 'pointer', background: isLeader ? 'var(--leader-row-bg)' : undefined }}>
-                  <td style={{ ...td, paddingLeft: '12px', fontSize: '16px', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: isLeader ? 'var(--brand-on-bg)' : 'var(--text-2)' }}>
+                <tr
+                  data-fila={t.id}
+                  data-marcada={marcada || undefined}
+                  onClick={alternar}
+                  style={{ cursor: 'pointer', background: isLeader ? 'var(--leader-row-bg)' : undefined, ...(presentacion ? { position: 'relative', zIndex: marcada ? 2 : 1 } : null) }}
+                >
+                  <td className={fx} style={{ ...td, paddingLeft: '12px', fontSize: '16px', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: isLeader ? 'var(--brand-on-bg)' : 'var(--text-2)' }}>
                     {posicion ?? EMPTY}
                   </td>
-                  <td style={td}>
+                  <td className={fx} style={td}>
                     <button
                       type="button"
                       aria-expanded={estaAbierto}
@@ -129,26 +152,41 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
                       }}
                     >
                       {/* Una línea: el nombre del equipo; sus integrantes van en la tarjeta al tocarlo (diseño v26 · 11). */}
-                      <span style={{ fontWeight: isLeader ? 700 : 600 }}>{t.name}</span>
+                      <span style={{ fontWeight: isLeader || marcada ? 700 : 600 }}>{t.name}</span>
                       <svg aria-hidden width="12" height="12" viewBox="0 0 12 12" style={{ flex: 'none', color: 'var(--text-3)', transform: estaAbierto ? 'rotate(180deg)' : undefined }}>
                         <path d="M2 4h8L6 9z" fill="currentColor" />
                       </svg>
                     </button>
                   </td>
-                  <td style={{ ...num, fontSize: '17px', fontWeight: 700, color: sinHoyos ? 'var(--text-3)' : neto && delEvento ? vsParColorDelEvento(t.vs_par) : vsParColor(t.vs_par) }}>
-                    {sinHoyos ? EMPTY : formatVsPar(t.vs_par)}
+                  <td className={fx} style={{ ...num, fontSize: '17px', fontWeight: 700, color: sinHoyos ? 'var(--text-3)' : neto && delEvento ? vsParColorDelEvento(t.vs_par) : vsParColor(t.vs_par) }}>
+                    {presentacion
+                      ? <span className={marcada ? 'ev-num' : undefined} style={{ display: 'inline-block', padding: '2px 6px', borderRadius: '8px' }}>{sinHoyos ? EMPTY : formatVsPar(t.vs_par)}</span>
+                      : sinHoyos ? EMPTY : formatVsPar(t.vs_par)}
                   </td>
                   {conGross && (
-                    <td style={{ ...num, fontSize: '15px', color: 'var(--text-2)' }}>
+                    <td className={fx} style={{ ...num, fontSize: '15px', color: 'var(--text-2)' }}>
                       {sinHoyos || t.gross_vs_par === undefined ? EMPTY : formatVsPar(t.gross_vs_par)}
                     </td>
                   )}
-                  <td style={{ ...num, textAlign: 'right', paddingRight: '12px', fontSize: '15px', color: 'var(--text-2)' }}>
+                  <td className={fx} style={{ ...num, textAlign: 'right', paddingRight: gwi ? '4px' : '12px', fontSize: '15px', color: 'var(--text-2)' }}>
                     {formatThru(t.thru, holeCount)}
                   </td>
+                  {gwi && (
+                    <td className={fx} style={{ ...td, textAlign: 'right', paddingRight: '12px', whiteSpace: 'nowrap' }}>
+                      {valorGwi == null ? EMPTY : (
+                        <GwiDeLaPareja
+                          valor={valorGwi}
+                          desde={presentacion?.gwiAnterior?.[t.id] ?? null}
+                          sentido={presentacion?.flechas[t.id] ?? 0}
+                          animar={!!presentacion?.cifrasCorren}
+                          version={presentacion?.version ?? 0}
+                        />
+                      )}
+                    </td>
+                  )}
                 </tr>
                 {estaAbierto && (
-                  <tr>
+                  <tr data-fila={`${t.id}:tarjeta`}>
                     <td colSpan={columnas} style={{ padding: 0, borderBottom: '1px solid var(--border-md)' }}>
                       <TarjetaDelEquipo team={t} formato={formato} sinHoyos={sinHoyos} />
                     </td>
