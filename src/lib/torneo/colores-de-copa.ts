@@ -30,8 +30,6 @@ export const EQUIPO_DE_COPA: Readonly<Record<LadoDeCopa, ColoresDeUnLado>> = {
   B: { relleno: 'var(--copa-b)', texto: 'var(--copa-b-texto)', tinte: 'var(--copa-b-tinte)', panel: 'var(--copa-b-panel)', favorito: 'var(--copa-b-favorito)', marca: 'var(--copa-b-marca)' },
 }
 
-/** Relleno de las tiras del marcador de la portada del evento: igual en claro y oscuro (contraste-medido-v2, 10-dic). */
-export const TIRA_DE_COPA: Readonly<Record<LadoDeCopa, string>> = { A: 'var(--copa-a-tira)', B: 'var(--copa-b-tira)' }
 /** El dorado neutro de la copa: match terminado empatado y copa empatada (no es de ningún equipo). */
 export const ORO_DE_COPA = { marca: 'var(--oro-marca)' } as const
 

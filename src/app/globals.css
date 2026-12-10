@@ -168,10 +168,6 @@
   --copa-b-texto:  #A1450F;
   --copa-b-tinte:  rgba(161, 69, 15, 0.08);
   --copa-sobre-lado: #ffffff;
-  /* Tiras del marcador de la portada del evento (variante B, contraste-medido-v2): los mismos rellenos en claro y en
-     oscuro (no se pisan en el tema oscuro). Blanco encima: 8.39:1 y 6.22:1. */
-  --copa-a-tira:   #1D4E89;
-  --copa-b-tira:   #A1450F;
   /* Aviso «Sin señal · marcador de las 10:42» de la portada del evento (8.40:1 claro, 9.58:1 oscuro). */
   --aviso-sin-senal-bg: #fff4d6;
   --aviso-sin-senal-fg: #5c4400;

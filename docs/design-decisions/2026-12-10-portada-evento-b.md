@@ -62,4 +62,4 @@ acción de cada torneo (Preparar con «Falta:», Iniciar torneo, Ver en vivo). L
 - Antes de empezar la copa ya muestra 0 a 0 y «7 puntos por jugar · gana con 4» (el motor arma la copa sin tarjetas).
 - Torneo terminado con la copa sin definir: «Copa sin definir · faltan N matches», nunca «por jugar».
 - Las fotos de la cámara (3-8 MB) se achican en el teléfono y se suben; el límite de 5 MB se mide después de achicar.
-- Tiras de la copa con los colores medidos (Junior #1D4E89, Senior #A1450F), iguales en claro y oscuro.
+- Tiras de la copa con los mismos tokens del en vivo (`EQUIPO_DE_COPA`, `--copa-a`/`--copa-b`: #1D4E89 y #A1450F en claro, #2F6DB5 y #B8561A en oscuro). Blanco encima: 8.39 y 6.22 en claro, 5.28 y 4.79 en oscuro (tira opaca, AA).
