@@ -84,5 +84,6 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ slug: s
   if (r.estado === 'ok') return NextResponse.json({ ok: true, teesSinEquivalente: r.teesSinEquivalente })
   if (r.estado === 'dato-invalido') return NextResponse.json({ error: r.estado, message: r.mensaje }, { status: 400 })
   const { status, message } = RESPUESTA[r.estado]
-  return NextResponse.json({ error: r.estado, message }, { status })
+  const tees = r.estado === 'rechazado' && r.teesSinEquivalente !== undefined ? { teesSinEquivalente: r.teesSinEquivalente } : {}
+  return NextResponse.json({ error: r.estado, message, ...tees }, { status })
 }

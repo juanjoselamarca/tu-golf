@@ -254,7 +254,17 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
             </div>
           </section>
 
-          {e.errorGeneral && <Aviso tono="error">{e.errorGeneral}</Aviso>}
+          {e.errorGeneral && (
+            <Aviso tono="error">
+              {e.errorGeneral}
+              {e.avisoDeTeesConError && (
+                <>
+                  <span style={{ display: 'block', marginTop: 8 }}>{e.avisoDeTeesConError}</span>
+                  <Link href={inscritos} style={{ ...enlace, display: 'flex', fontWeight: 600 }}>Ir a Inscritos</Link>
+                </>
+              )}
+            </Aviso>
+          )}
           {e.avisoTrasGuardar && (
             <Aviso tono="aviso">
               <strong style={{ display: 'block', marginBottom: 4 }}>Cambios guardados.</strong>

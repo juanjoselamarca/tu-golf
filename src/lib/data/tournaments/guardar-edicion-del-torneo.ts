@@ -10,6 +10,7 @@ import { captureError } from '@/lib/error-tracking'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { errorDeLaFechaDeInicio, errorDeLosNombresDeEquipos, formatosParaElegirAlEditar } from '@/golf/torneo/edicion-del-torneo'
 import { opcionesDeHoyosDelTorneo } from '@/golf/torneo/opciones-de-hoyos'
+import { hoyoDeSalidaEfectivo } from '@/golf/torneo/tarjeta-del-grupo'
 import {
   estadosQuePermitenLaEdicion, filaDeLaEdicion, leerFechaDeLaRonda2, torneoTieneGolpes, type CandadosDeLaEdicion,
   type EdicionDelTorneo,
@@ -29,7 +30,9 @@ export interface TorneoAntesDeGuardar {
 export type ResultadoDeGuardarEdicion =
   | { estado: 'ok'; teesSinEquivalente: number | null }
   | { estado: 'dato-invalido'; mensaje: string }
-  | { estado: 'cambio-de-estado' | 'con-golpes' | 'formato-invalido' | 'rechazado' }
+  /** `teesSinEquivalente` viaja si los tees ya se remapearon cuando falló un paso posterior (los equipos). */
+  | { estado: 'rechazado'; teesSinEquivalente?: number | null }
+  | { estado: 'cambio-de-estado' | 'con-golpes' | 'formato-invalido' }
 
 /**
  * Lo mismo que valida la pantalla, del lado del servidor (la pantalla no es la autoridad): fecha contra la ronda 2,
@@ -43,7 +46,9 @@ async function errorDeLaEdicion(
   const errFecha = errorDeLaFechaDeInicio(e.dateStart, { total_rounds: antes.total_rounds, fecha_ronda_2: fechaRonda2, date_end: antes.date_end })
   if (errFecha) return errFecha
   if (candados.estructuraBloqueada) return null
-  const hoyoInicio = e.hoyoInicio ?? 1
+  // El hoyo de salida EFECTIVO, el mismo que se escribe (`filaDeLosHoyos`): un 10 guardado en 18 hoyos se juega por
+  // el 1, y un borrador así no puede quedar sin poder guardarse el nombre.
+  const hoyoInicio = hoyoDeSalidaEfectivo(e.hoyoInicio, e.holeCount, e.format)
   if (!opcionesDeHoyosDelTorneo(e.format).some((o) => o.holeCount === e.holeCount && o.hoyoInicio === hoyoInicio)) {
     return 'Esa cantidad de hoyos no se puede elegir para este formato.'
   }
@@ -67,14 +72,19 @@ export async function guardarEdicionDelTorneo(
   candados: CandadosDeLaEdicion,
   antes: TorneoAntesDeGuardar,
 ): Promise<ResultadoDeGuardarEdicion> {
-  if (!candados.estructuraBloqueada && !formatosParaElegirAlEditar(antes.format).some((f) => f.value === e.format)) {
-    // Solo entre formatos de la misma estructura (un torneo por equipos no pasa a individual desde acá).
+  // Solo entre formatos de la misma estructura (un torneo por equipos no pasa a individual desde acá). El mismo
+  // formato siempre vale: uno fuera de FORMAT_META no tiene lista para elegir, y guardar el nombre no puede fallar.
+  if (!candados.estructuraBloqueada && e.format !== antes.format
+    && !formatosParaElegirAlEditar(antes.format).some((f) => f.value === e.format)) {
     return { estado: 'formato-invalido' }
   }
   const mensaje = await errorDeLaEdicion(supabase, torneoId, e, candados, antes)
   if (mensaje) return { estado: 'dato-invalido', mensaje }
-  // Con golpes ni la estructura ni la cancha se tocan (la cancha cambia el rating de tarjetas ya anotadas).
-  if (!candados.canchaBloqueada && await torneoTieneGolpes(supabase, torneoId)) return { estado: 'con-golpes' }
+  // Con golpes ni la estructura ni la cancha se tocan (la cancha cambia el rating de tarjetas ya anotadas). Los
+  // candados los manda el cliente: basta que UNO venga abierto para preguntar.
+  if ((!candados.estructuraBloqueada || !candados.canchaBloqueada) && await torneoTieneGolpes(supabase, torneoId)) {
+    return { estado: 'con-golpes' }
+  }
 
   const fila = filaDeLaEdicion({ ...e, totalRounds: antes.total_rounds }, candados)
   let q = supabase.from('tournaments').update(fila).eq('id', torneoId)
@@ -104,7 +114,9 @@ export async function guardarEdicionDelTorneo(
       const { error: eEq } = await supabase.from('categories').update({ name: eq.name }).eq('id', eq.id).eq('tournament_id', torneoId)
       if (eEq) {
         await captureError(eEq, { context: 'torneo.editar.equipos', meta: { torneoId } })
-        return { estado: 'rechazado' }
+        // Los tees ya quedaron en la cancha: el aviso de cuántos quedaron sin tee no se puede perder (el reintento ya
+        // no los cuenta).
+        return { estado: 'rechazado', ...(candados.canchaBloqueada ? {} : { teesSinEquivalente }) }
       }
     }
   }

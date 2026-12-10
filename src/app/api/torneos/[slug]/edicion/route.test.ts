@@ -101,6 +101,18 @@ describe('PATCH edicion', () => {
     expect(guardados[0][3]).toMatchObject({ date_end: '2026-12-12' })
   })
 
+  it('rechazo tras remapear los tees: el 500 lleva teesSinEquivalente (el aviso no se pierde)', async () => {
+    resultado = { estado: 'rechazado', teesSinEquivalente: 2 }
+    const res = await patch(cuerpo())
+    expect(res.status).toBe(500)
+    expect(await res.json()).toMatchObject({ error: 'rechazado', teesSinEquivalente: 2 })
+  })
+
+  it('rechazo sin remapeo: sin teesSinEquivalente', async () => {
+    resultado = { estado: 'rechazado' }
+    expect(await (await patch(cuerpo())).json()).not.toHaveProperty('teesSinEquivalente')
+  })
+
   it('cuerpo inválido: 400', async () => {
     expect((await patch(cuerpo({ modo: 'medio' }))).status).toBe(400)
   })

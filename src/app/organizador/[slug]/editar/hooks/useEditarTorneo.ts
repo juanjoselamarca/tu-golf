@@ -33,9 +33,9 @@ export const rutaDeRegreso = (slug: string) => rutaPanelDelTorneo(slug, 'prepara
 
 /** «Vuelve a elegir el tee de N jugadores en Inscritos», o null si no hay nada que avisar. */
 export function avisoDeTees(sinEquivalente: number | null): string | null {
-  if (sinEquivalente === null) return 'No pudimos revisar el tee de los inscritos en la cancha nueva: revísalos en Inscritos.'
+  if (sinEquivalente === null) return 'No pudimos revisar el tee de los inscritos: revísalos en Inscritos.'
   if (sinEquivalente <= 0) return null
-  return `Vuelve a elegir el tee de ${sinEquivalente} ${sinEquivalente === 1 ? 'jugador' : 'jugadores'} en Inscritos: la cancha nueva no tiene su tee.`
+  return `Vuelve a elegir el tee de ${sinEquivalente} ${sinEquivalente === 1 ? 'jugador' : 'jugadores'} en Inscritos: la cancha del torneo no tiene su tee.`
 }
 
 /** La misma validación que hace el servidor (`errorDeLaFechaDeInicio`). */
@@ -77,6 +77,8 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
   const [loading, setLoading] = useState(false)
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null)
   const [avisoTrasGuardar, setAvisoTrasGuardar] = useState<string | null>(null)
+  // Los tees se remapearon pero falló un paso posterior: el aviso va junto al error, no se pierde.
+  const [avisoDeTeesConError, setAvisoDeTeesConError] = useState<string | null>(null)
 
   const hasScores = !!tournament.has_scores
   // Formato, hoyos y modalidad son la estructura: se fijan apenas deja de ser borrador (un scramble anota en
@@ -95,7 +97,7 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
   const netoBloqueado = netoBloqueadoPorPlan(format, planPermite) && modoDeJuego(tournament.modo_juego) !== 'neto'
   const opcionHoyos = opcionDeHoyosActual(holeCount, hoyoInicio, format)
 
-  const limpiar = () => { clearAll(); setErrorGeneral(null) }
+  const limpiar = () => { clearAll(); setErrorGeneral(null); setAvisoDeTeesConError(null) }
   const elegirCancha = (c: CanchaParaEditar) => { setSelectedCourse(c); setCourseSearch(c.nombre); limpiar() }
   const buscarCancha = (texto: string) => { setCourseSearch(texto); setSelectedCourse(null) }
   const elegirHoyos = (o: { holeCount: number; hoyoInicio: number }) => { setHoleCount(o.holeCount); setHoyoInicio(o.hoyoInicio) }
@@ -130,7 +132,8 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
         body: JSON.stringify({
           name: name.trim(),
           courseId: selectedCourse!.id,
-          format, modo, holeCount, hoyoInicio,
+          // Lo que la pantalla muestra elegido (`opcionHoyos`), no el valor crudo: un 10 guardado en 18 hoyos viaja como 1.
+          format, modo, holeCount: opcionHoyos.holeCount, hoyoInicio: opcionHoyos.hoyoInicio,
           coverImageUrl: coverUrl.trim() || null,
           dateStart: dateValue,
           ...(equiposEditables ? { equipos: equipos.map((c) => ({ id: c.id, name: c.name.trim() })) } : {}),
@@ -140,6 +143,7 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
       const body = (await res.json().catch(() => ({}))) as { message?: string; teesSinEquivalente?: number | null }
       if (!res.ok) {
         setErrorGeneral(mensajeDelRechazo(res.status, body.message))
+        if (body.teesSinEquivalente !== undefined) setAvisoDeTeesConError(avisoDeTees(body.teesSinEquivalente))
         return
       }
       const aviso = avisoDeTees(body.teesSinEquivalente ?? 0)
@@ -161,7 +165,7 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
   return {
     name, cambiarNombre, courseSearch, buscarCancha, selectedCourse, elegirCancha, format, setFormat, formatos,
     modo, setModo, netoBloqueado, motivoModalidadFija, motivoEquiposFijos, equipos, renombrarEquipo, equiposEditables,
-    opcionHoyos, elegirHoyos, dateValue, cambiarFecha, coverUrl, setCoverUrl, loading, fieldError, guardar,
+    opcionHoyos, elegirHoyos, avisoDeTeesConError, dateValue, cambiarFecha, coverUrl, setCoverUrl, loading, fieldError, guardar,
     estructuraBloqueada, motivoFormatoFijo, canchaBloqueada, hasScores, errorGeneral, avisoTrasGuardar,
   }
 }

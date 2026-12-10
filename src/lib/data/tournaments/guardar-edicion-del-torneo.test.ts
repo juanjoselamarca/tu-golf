@@ -101,7 +101,7 @@ describe('guardarEdicionDelTorneo — guard de estado en el UPDATE', () => {
     const copa = { ...antes, format: 'match_play' }
     const edicion = { ...base, format: 'match_play', hoyoInicio: 1, courseId: 'c2', equipos: [{ id: 'k1', name: 'Juniors' }, { id: 'k2', name: 'Seniors' }] }
     const a = cliente({ data: [{ id: 't' }], error: null }, 0, { errorEquipos: true })
-    expect(await guardarEdicionDelTorneo(a.sb, 't', edicion, libre, copa)).toEqual({ estado: 'rechazado' })
+    expect(await guardarEdicionDelTorneo(a.sb, 't', edicion, libre, copa)).toEqual({ estado: 'rechazado', teesSinEquivalente: 0 })
     // Los tees se remapearon ANTES de fallar los equipos.
     expect(mockRemapear).toHaveBeenCalledTimes(1)
     mockRemapear.mockClear()
@@ -157,11 +157,11 @@ describe('guardarEdicionDelTorneo — guard de estado en el UPDATE', () => {
       expect(r.estado).toBe('ok')
     })
 
-    it('hoyos que el formato no ofrece (match play por el 10): dato inválido', async () => {
+    it('match play por el 10 (que no juega): se guarda por el 1, no se rechaza', async () => {
       const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null })
       const r = await guardarEdicionDelTorneo(sb, 't', { ...base, format: 'match_play', holeCount: 9, hoyoInicio: 10 }, libre, { ...antes, format: 'match_play' })
-      expect(r.estado).toBe('dato-invalido')
-      expect(sinUpdate(llamadas)).toBe(false)
+      expect(r.estado).toBe('ok')
+      expect(llamadas.find((l) => l[0] === 'update')?.[1]).toMatchObject({ hoyo_inicio: 1 })
     })
 
     it('hoyos fuera de las opciones (12): dato inválido; con la estructura fija no se revisan (no viajan)', async () => {
@@ -177,6 +177,39 @@ describe('guardarEdicionDelTorneo — guard de estado en el UPDATE', () => {
       const r = await guardarEdicionDelTorneo(sb, 't', { ...base, format: 'match_play', hoyoInicio: 1, equipos }, libre, { ...antes, format: 'match_play' })
       expect(r).toEqual({ estado: 'dato-invalido', mensaje: 'Los dos equipos no pueden llamarse igual.' })
       expect(sinUpdate(llamadas)).toBe(false)
+    })
+  })
+
+  describe('3a vuelta Fable', () => {
+    it('P2-A: candados {estructura abierta, cancha cerrada} con golpes → con-golpes (los candados los manda el cliente)', async () => {
+      const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, 2)
+      const r = await guardarEdicionDelTorneo(sb, 't', base, { estructuraBloqueada: false, canchaBloqueada: true }, antes)
+      expect(r).toEqual({ estado: 'con-golpes' })
+      expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
+    })
+
+    it('P2-B: 18 hoyos con un 10 guardado → ok y escribe hoyo_inicio 1', async () => {
+      const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null })
+      const r = await guardarEdicionDelTorneo(sb, 't', { ...base, holeCount: 18, hoyoInicio: 10 }, libre, antes)
+      expect(r.estado).toBe('ok')
+      expect(llamadas.find((l) => l[0] === 'update')?.[1]).toMatchObject({ hole_count: 18, hoyo_inicio: 1 })
+    })
+
+    it('un formato fuera de FORMAT_META que no cambia se guarda (solo el nombre)', async () => {
+      const { sb } = cliente({ data: [{ id: 't' }], error: null })
+      const r = await guardarEdicionDelTorneo(sb, 't', { ...base, format: 'skins', hoyoInicio: 1 }, libre, { ...antes, format: 'skins' })
+      expect(r.estado).toBe('ok')
+    })
+
+    it('P2-C: fallan los equipos → el rechazo trae los tees sin equivalente; el reintento da 0 (ya remapeados)', async () => {
+      const copa = { ...antes, format: 'match_play' }
+      const edicion = { ...base, format: 'match_play', hoyoInicio: 1, courseId: 'c2', equipos: [{ id: 'k1', name: 'Juniors' }, { id: 'k2', name: 'Seniors' }] }
+      mockRemapear.mockResolvedValueOnce(2).mockResolvedValueOnce(0)
+      const a = cliente({ data: [{ id: 't' }], error: null }, 0, { errorEquipos: true })
+      expect(await guardarEdicionDelTorneo(a.sb, 't', edicion, libre, copa)).toEqual({ estado: 'rechazado', teesSinEquivalente: 2 })
+      const b = cliente({ data: [{ id: 't' }], error: null })
+      expect(await guardarEdicionDelTorneo(b.sb, 't', edicion, libre, { ...copa, course_id: 'c2' })).toEqual({ estado: 'ok', teesSinEquivalente: 0 })
+      expect(mockRemapear).toHaveBeenCalledTimes(2)
     })
   })
 })

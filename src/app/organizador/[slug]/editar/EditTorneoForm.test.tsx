@@ -182,13 +182,32 @@ describe('EditTorneoForm — cancha', () => {
     expect(enviado().candados).toEqual({ estructuraBloqueada: true, canchaBloqueada: true })
   })
 
-  it('tees sin equivalente en la cancha nueva: se queda y avisa cuántos, con el enlace a Inscritos', async () => {
+  it('tees sin equivalente en la cancha del torneo: se queda y avisa cuántos, con el enlace a Inscritos', async () => {
     responde(200, { ok: true, teesSinEquivalente: 3 })
     render(<EditTorneoForm tournament={torneo('open')} courses={[]} />)
     enviar()
     expect(await screen.findByText(/Vuelve a elegir el tee de 3 jugadores en Inscritos/)).toBeTruthy()
     expect(push).not.toHaveBeenCalled()
     expect(screen.getByRole('link', { name: 'Ir a Inscritos' }).getAttribute('href')).toBe('/organizador/padre-hijo/jugadores?paso=inscritos')
+  })
+
+  it('falla tras remapear los tees: el error y el aviso de tees van juntos', async () => {
+    responde(500, { error: 'rechazado', message: 'No se guardó. Revisa tu señal e intenta de nuevo.', teesSinEquivalente: 2 })
+    render(<EditTorneoForm tournament={torneo('open')} courses={[]} />)
+    enviar()
+    const alerta = await screen.findByRole('alert')
+    expect(alerta.textContent).toMatch(/No se guardó/)
+    expect(alerta.textContent).toMatch(/Vuelve a elegir el tee de 2 jugadores/)
+    expect(alerta.querySelector('a')?.getAttribute('href')).toBe('/organizador/padre-hijo/jugadores?paso=inscritos')
+  })
+
+  it('429 sin mensaje: texto propio, nunca «rate_limited»', async () => {
+    responde(429, { error: 'rate_limited' })
+    render(<EditTorneoForm tournament={torneo('open')} courses={[]} />)
+    enviar()
+    const alerta = await screen.findByRole('alert')
+    expect(alerta.textContent).toMatch(/Espera unos minutos/)
+    expect(alerta.textContent).not.toMatch(/rate_limited/)
   })
 })
 
