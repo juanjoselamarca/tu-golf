@@ -221,7 +221,7 @@ export async function cargarHoyosDelScorer(
     numero: h.numero,
     par: h.par,
     stroke_index: h.stroke_index as number,
-    yardaje: (h as Record<string, unknown>).yardaje_verificado_at
+    yardaje: (h as Record<string, unknown>).yardaje_verificado_at && teeCol
       ? ((h as Record<string, unknown>)[teeCol] as number | null) ?? null
       : null,
     yardajes: (h as Record<string, unknown>).yardaje_verificado_at ? {
