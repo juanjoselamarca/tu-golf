@@ -65,8 +65,9 @@ describe('rondasDeTorneosEnJuego', () => {
   it('trae las rondas de los torneos que se juegan hoy, sin repetir', async () => {
     const { client } = cliente({
       tournaments: { data: [torneo('t1', '2026-12-12')] },
-      tournament_groups: { data: [{ ronda_libre_id: 'r1' }, { ronda_libre_id: 'r1' }, { ronda_libre_id: null }, { ronda_libre_id: 'r2' }] },
+      tournament_groups: { data: [{ ronda_libre_id: 'r2' }, { ronda_libre_id: 'r1' }, { ronda_libre_id: null }, { ronda_libre_id: 'r1' }] },
     })
+    // Sin repetir y ordenadas (el tope recorta siempre las mismas).
     expect(await rondasDeTorneosEnJuego(client, SABADO)).toEqual(['r1', 'r2'])
   })
 

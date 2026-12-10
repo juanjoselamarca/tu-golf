@@ -97,9 +97,14 @@ describe('GET /api/en-vivo — scramble y foursome', () => {
     torneosEnJuego = [{ id: 't1', status: 'in_progress', date_start: fechaHoyChile(new Date()), date_end: null }]
     gruposEnJuego = [{ ronda_libre_id: 'r-torneo-1' }, { ronda_libre_id: 'r-torneo-2' }]
     try {
-      await feed()
+      const { completo, cacheControl } = await feed()
       const or = consultas.find((c) => c.tabla === 'rondas_libres')?.filtros.find((f) => f.startsWith('or:'))
       expect(or).toContain('id.in.(r-torneo-1,r-torneo-2)')
+      // Camino normal con torneo: completo y cacheable (no es un feed degradado).
+      expect(completo).toBe(true)
+      expect(cacheControl).toContain('s-maxage')
+      // Solo las tarjetas que siguen en cancha cuentan para el tope.
+      expect(consultas.find((c) => c.tabla === 'tournament_groups')?.filtros).toContain('eq:["rondas_libres.estado","en_curso"]')
     } finally {
       torneosEnJuego = []
       gruposEnJuego = []
@@ -123,6 +128,27 @@ describe('GET /api/en-vivo — scramble y foursome', () => {
       torneosEnJuego = []
       gruposEnJuego = []
       fallaConTorneos = false
+    }
+  })
+
+  it('más rondas de torneo que el tope: entra siempre el mismo recorte, y el feed sale incompleto y sin cache', async () => {
+    torneosEnJuego = [{ id: 't1', status: 'in_progress', date_start: fechaHoyChile(new Date()), date_end: null }]
+    const ids = Array.from({ length: 130 }, (_, i) => `r-${String(i).padStart(3, '0')}`)
+    try {
+      const filtroDe = () => consultas.filter((c) => c.tabla === 'rondas_libres').map((c) => (c.filtros.find((f) => f.startsWith('or:')) ?? '').split('id.in.(')[1] ?? '').pop()
+      gruposEnJuego = [...ids].reverse().map((id) => ({ ronda_libre_id: id }))
+      const primero = await feed()
+      const or1 = filtroDe()
+      gruposEnJuego = [...ids].sort(() => 0.5 - Math.random()).map((id) => ({ ronda_libre_id: id }))
+      await feed()
+      expect(filtroDe()).toBe(or1)
+      expect(or1).toContain('r-000')
+      expect(or1).not.toContain('r-129')
+      expect(primero.completo).toBe(false)
+      expect(primero.cacheControl).toBe('no-store')
+    } finally {
+      torneosEnJuego = []
+      gruposEnJuego = []
     }
   })
 

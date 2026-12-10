@@ -59,12 +59,15 @@ export async function rondasDeTorneosEnJuego(supabase: SupabaseClient, ahora: Da
   const ids = ((torneos ?? []) as Array<{ id: string; status: string; date_start: string | null; date_end: string | null }>)
     .filter((t) => torneoSeJuegaHoy(t, ahora))
     .map((t) => t.id)
-    .sort()
   if (ids.length === 0) return []
   const { data: grupos, error: errGrupos } = await supabase
     .from('tournament_groups')
-    .select('ronda_libre_id')
+    // Solo las tarjetas que siguen en cancha: las de grupos ya terminados no cuentan para el tope (si lo pasaran, el
+    // feed saldría sin cache todo el día y toda la carga del evento caería en la base).
+    .select('ronda_libre_id, rondas_libres!inner(estado)')
+    .eq('rondas_libres.estado', 'en_curso')
     .in('tournament_id', ids)
   if (errGrupos) throw new Error(errGrupos.message)
-  return [...new Set(((grupos ?? []) as Array<{ ronda_libre_id: string | null }>).map((g) => g.ronda_libre_id).filter((id): id is string => !!id))]
+  // Ordenadas: si se recortan por tope, entran siempre las mismas (sin parpadeo entre refrescos).
+  return [...new Set(((grupos ?? []) as Array<{ ronda_libre_id: string | null }>).map((g) => g.ronda_libre_id).filter((id): id is string => !!id))].sort()
 }
