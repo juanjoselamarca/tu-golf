@@ -32,3 +32,14 @@ describe('BandaDelEvento', () => {
     expect(screen.getByTestId('banda-del-evento-foto').getAttribute('src')).toBe('https://cdn/rota.jpg')
   })
 })
+
+describe('globals.css: el respaldo de la foto rota repite la foto de cancha', () => {
+  it('`.banda-del-evento-foto::before` usa la misma ruta que FOTO_DE_CANCHA (Chrome pinta el ícono de imagen rota sin él)', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { join } = await import('node:path')
+    const css = readFileSync(join(process.cwd(), 'src/app/globals.css'), 'utf8')
+    const regla = css.split('\n').find((l) => l.includes('.banda-del-evento-foto::before'))
+    expect(regla).toBeTruthy()
+    expect(regla).toContain(`url('${FOTO_DE_CANCHA}')`)
+  })
+})
