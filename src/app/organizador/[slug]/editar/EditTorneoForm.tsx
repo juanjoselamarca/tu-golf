@@ -87,7 +87,8 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
   const lados = isMatchPlayFormat(tournament.format) ? ladosDeLaCopa(tournament.categorias) : null
   const regreso = rutaDeRegreso(tournament.slug)
   const inscritos = rutaPanelDelTorneo(tournament.slug, 'inscritos')
-  // «Vuelve a borrador» solo tiene sentido con la inscripción abierta y sin golpes; en juego no hay vuelta.
+  // «Vuelve a borrador» solo tiene sentido con la inscripción abierta y sin golpes; en juego no hay vuelta. Va una sola
+  // vez, en el Formato (la primera fila fija): repetirlo bajo Modalidad y Hoyos era ruido.
   const salidaABorrador = tournament.status === 'open' && !e.hasScores ? <IrAVolverABorrador slug={tournament.slug} /> : null
   const varias = (tournament.total_rounds ?? 1) > 1
   const etiquetaTees = tournament.tees_etiqueta ? tournament.tees_etiqueta.charAt(0).toUpperCase() + tournament.tees_etiqueta.slice(1) : null
@@ -165,7 +166,7 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
               </div>
             )}
             {e.motivoModalidadFija ? (
-              <FilaFija titulo="Modalidad" motivo={e.motivoModalidadFija} salida={salidaABorrador}>{nombreDelModo(e.modo)}</FilaFija>
+              <FilaFija titulo="Modalidad" motivo={e.motivoModalidadFija}>{nombreDelModo(e.modo)}</FilaFija>
             ) : (
               <div>
                 <span id="editar-modalidad" style={etiqueta}>Modalidad</span>
@@ -206,7 +207,7 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
                 <p style={nota}>Cambiar el nombre no mueve a nadie: cada jugador sigue en su equipo.</p>
               </div>
             ) : lados ? (
-              <FilaFija titulo="Equipos" motivo={e.motivoModalidadFija} salida={salidaABorrador}>
+              <FilaFija titulo="Equipos" motivo={e.motivoModalidadFija}>
                 {(['A', 'B'] as const).map((l, i) => (
                   <span key={l}>
                     {i > 0 && ' · '}
@@ -220,7 +221,7 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
             ) : null}
 
             {e.estructuraBloqueada ? (
-              <FilaFija titulo="Hoyos" motivo={motivoDeLosHoyos(e.hasScores, tournament.status)} salida={salidaABorrador}>{e.opcionHoyos.label}</FilaFija>
+              <FilaFija titulo="Hoyos" motivo={motivoDeLosHoyos(e.hasScores, tournament.status)}>{e.opcionHoyos.label}</FilaFija>
             ) : (
               <div>
                 <span id="editar-hoyos" style={etiqueta}>Hoyos</span>
@@ -257,8 +258,8 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
           {e.avisoTrasGuardar && (
             <Aviso tono="aviso">
               <strong style={{ display: 'block', marginBottom: 4 }}>Cambios guardados.</strong>
-              {e.avisoTrasGuardar}{' '}
-              <Link href={inscritos} style={{ ...enlace, color: 'var(--brand-on-bg)' }}>Ir a Inscritos</Link>
+              {e.avisoTrasGuardar}
+              <Link href={inscritos} style={{ ...enlace, display: 'flex', fontWeight: 600 }}>Ir a Inscritos</Link>
             </Aviso>
           )}
 
