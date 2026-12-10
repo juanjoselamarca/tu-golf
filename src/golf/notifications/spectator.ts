@@ -52,6 +52,8 @@ export interface SpectatorNotificationInput {
   /** Hoyos de la ronda (9/18). Si falta, se toma el máximo declarado por los jugadores. */
   totalHoles?: number
   finished?: boolean
+  /** Hoyos que cerró todo el grupo (`hoyosCerradosPorElGrupo`): el «Thru» del aviso. */
+  hoyosCerrados: number
   /**
    * Formato de la ronda. Timba libre y Skins (`esJuegoConPlata`) tienen su propio resultado (puntos o skins): el
    * aviso no los ordena por golpes, que darían un ganador falso. Sin formato, stroke play.
@@ -80,14 +82,13 @@ export function hasAnyScore(players: SpectatorPlayer[]): boolean {
  * ¿Corresponde avisar al espectador? Fuente única del cliente (app abierta,
  * botón "Seguir") y del servidor (push con la app cerrada).
  *
- * Una ronda EN CURSO se avisa recién con el primer puntaje: hasta entonces no
- * hay nada que contar y "Por comenzar · Aún sin puntajes" sólo hacía ruido
- * (álbum de la ronda del 16-oct-2026; decisión de producto del 23-oct). El
- * resultado final sale SIEMPRE, aunque la ronda se cierre vacía: es lo que
+ * Una ronda EN CURSO se avisa recién cuando el grupo cierra su primer hoyo: el
+ * aviso es un resumen por hoyo, no uno por cada puntaje (LB Open, 10-dic-2026).
+ * El resultado final sale SIEMPRE, aunque la ronda se cierre vacía: es lo que
  * cierra el ciclo del seguidor (retira su watcher) y es la verdad.
  */
-export function shouldNotifySpectators(players: SpectatorPlayer[], finished: boolean): boolean {
-  return finished || hasAnyScore(players)
+export function shouldNotifySpectators(hoyosCerrados: number, finished: boolean): boolean {
+  return finished || hoyosCerrados > 0
 }
 
 /**
@@ -136,25 +137,19 @@ export function buildCollapsedBody(players: SpectatorPlayer[], opciones?: { form
     .join(' | ')
 }
 
-/** Hoyos terminados por el jugador más avanzado. */
-export function maxHolesCompleted(players: SpectatorPlayer[]): number {
-  return players.reduce((m, p) => Math.max(m, p.holesCompleted), 0)
-}
-
 function resolveTotalHoles(input: SpectatorNotificationInput): number {
   if (input.totalHoles && input.totalHoles > 0) return input.totalHoles
   return input.players.reduce((m, p) => Math.max(m, p.totalHoles || 0), 0)
 }
 
 /**
- * Título de avance: "Club de Golf Los Leones · Thru 3". Sin hoyos terminados
- * → "· Por comenzar". Ronda completa → "· Thru F" (misma convención que el
- * marcador).
+ * Título de avance: "Club de Golf Los Leones · Thru 3", con los hoyos que cerró todo el grupo (no los del más
+ * adelantado: el aviso sale cuando el grupo pasa el hoyo). Sin hoyos cerrados → "· Por comenzar". Ronda completa →
+ * "· Thru F" (misma convención que el marcador).
  */
-export function buildSpectatorTitle(courseName: string, players: SpectatorPlayer[], totalHoles: number): string {
-  const max = maxHolesCompleted(players)
-  if (max <= 0) return `${courseName} · ${SPECTATOR_COPY.notStarted}`
-  return `${courseName} · ${THRU_LABEL} ${formatThru(max, totalHoles)}`
+export function buildSpectatorTitle(courseName: string, hoyosCerrados: number, totalHoles: number): string {
+  if (hoyosCerrados <= 0) return `${courseName} · ${SPECTATOR_COPY.notStarted}`
+  return `${courseName} · ${THRU_LABEL} ${formatThru(hoyosCerrados, totalHoles)}`
 }
 
 export function buildSpectatorNotification(input: SpectatorNotificationInput): SpectatorNotification {
@@ -163,7 +158,7 @@ export function buildSpectatorNotification(input: SpectatorNotificationInput): S
   return {
     title: finished
       ? `${SPECTATOR_COPY.finalResult} · ${input.courseName}`
-      : buildSpectatorTitle(input.courseName, input.players, totalHoles),
+      : buildSpectatorTitle(input.courseName, input.hoyosCerrados, totalHoles),
     body: buildCollapsedBody(input.players, { formato: input.formato, finished }),
     tag: spectatorTag(input.codigo),
     url: `/ronda-libre/${input.codigo}${finished ? '?finished=true' : ''}`,

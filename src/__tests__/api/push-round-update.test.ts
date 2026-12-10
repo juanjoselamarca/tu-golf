@@ -50,6 +50,7 @@ const OTHER_ID = '22222222-2222-4222-8222-222222222222'
 const BASE: RoundPushSnapshot = {
   rondaId: 'r1', codigo: '4YDC3G', courseName: 'Club de Golf Los Leones', holes: 9, estado: 'en_curso', formato: 'stroke_play',
   players: [{ nombre: 'Juan José Lamarca', vsPar: 4, holesCompleted: 3, totalHoles: 9 }],
+  hoyosCerrados: 3,
   participants: { creadorId: 'u-creador', adminUserId: 'u-admin', playerUserIds: ['u-jugador'], playerIds: [GUEST_ID], teamScorerUserIds: [] },
 }
 const SUBS = [

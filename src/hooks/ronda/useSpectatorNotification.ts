@@ -2,7 +2,8 @@
  * useSpectatorNotification — persistent OS notification for followed rounds.
  *
  * Shows a PGA-style table of all players in the notification tray.
- * Updates silently when scores change (via realtime or polling).
+ * Updates once per hole closed by the whole group, and with the final result: like the server push, never on every
+ * saved score (iOS ignores `silent` and every update rings).
  * Handles the "unfollow" action from the notification itself.
  *
  * Used in: /ronda-libre/[codigo] (spectator view) and /en-vivo feed.
@@ -10,7 +11,7 @@
 
 'use client'
 
-import { useEffect, useCallback } from 'react'
+import { useEffect, useCallback, useRef } from 'react'
 import {
   showSpectatorNotification,
   isFollowingRound,
@@ -28,6 +29,8 @@ interface UseSpectatorNotificationOptions {
   players: SpectatorPlayer[]
   /** Holes in the round (9/18) */
   totalHoles: number
+  /** Holes closed by the whole group (`hoyosCerradosDeLaRonda`) */
+  hoyosCerrados: number
   /** Whether the round is finished */
   isFinished: boolean
   /** Formato de la ronda: Timba y Skins no se ordenan por golpes en el aviso. */
@@ -35,16 +38,19 @@ interface UseSpectatorNotificationOptions {
 }
 
 export function useSpectatorNotification(opts: UseSpectatorNotificationOptions): void {
-  const { codigo, courseName, players, totalHoles, isFinished, formato } = opts
+  const { codigo, courseName, players, totalHoles, hoyosCerrados, isFinished, formato } = opts
+  const shown = useRef<{ codigo: string; hoyosCerrados: number; finished: boolean } | null>(null)
 
-  // Update notification when scores change
   useEffect(() => {
     if (!isPushSupported() || Notification.permission !== 'granted') return
     if (!isFollowingRound(codigo)) return
     if (players.length === 0) return
+    const prev = shown.current?.codigo === codigo ? shown.current : null
+    if (prev && (prev.finished || (!isFinished && hoyosCerrados <= prev.hoyosCerrados))) return
+    shown.current = { codigo, hoyosCerrados, finished: isFinished }
 
-    void showSpectatorNotification({ courseName, codigo, players, totalHoles, finished: isFinished, formato })
-  }, [codigo, courseName, players, totalHoles, isFinished, formato])
+    void showSpectatorNotification({ courseName, codigo, players, totalHoles, hoyosCerrados, finished: isFinished, formato })
+  }, [codigo, courseName, players, totalHoles, hoyosCerrados, isFinished, formato])
 
   // Listen for "unfollow" messages from the Service Worker
   const handleSWMessage = useCallback((event: MessageEvent) => {

@@ -21,6 +21,7 @@ describe('buildSpectatorNotification — regresión "H0 / Lamarca E" (inbox f6cc
     courseName: 'Club de Golf Los Leones',
     codigo: '4YDC3G',
     totalHoles: 9,
+    hoyosCerrados: 0,
     players: [p('Juan José Lamarca', 0, 0)],
   })
 
@@ -44,24 +45,24 @@ describe('buildSpectatorNotification — regresión "H0 / Lamarca E" (inbox f6cc
 describe('buildSpectatorNotification — avance con la convención PGA (Thru = hoyos terminados)', () => {
   it('terminó el hoyo 3 de 9 → "Thru 3" (no "Hoyo 4", no "H3")', () => {
     const n = buildSpectatorNotification({
-      courseName: 'Club de Golf Los Leones', codigo: 'X', totalHoles: 9,
+      courseName: 'Club de Golf Los Leones', codigo: 'X', totalHoles: 9, hoyosCerrados: 3,
       players: [p('Juan José Lamarca', 4, 3)],
     })
     expect(n.title).toBe('Club de Golf Los Leones · Thru 3')
     expect(n.body).toBe('Lamarca +4')
   })
 
-  it('usa el jugador más avanzado del grupo', () => {
+  it('cuenta los hoyos que cerró todo el grupo, no los del más adelantado', () => {
     const n = buildSpectatorNotification({
-      courseName: 'Los Leones', codigo: 'X', totalHoles: 18,
-      players: [p('A Uno', 1, 5), p('B Dos', -1, 7), p('C Tres', 0, 0)],
+      courseName: 'Los Leones', codigo: 'X', totalHoles: 18, hoyosCerrados: 5,
+      players: [p('A Uno', 1, 5), p('B Dos', -1, 7), p('C Tres', 0, 5)],
     })
-    expect(n.title).toBe('Los Leones · Thru 7')
+    expect(n.title).toBe('Los Leones · Thru 5')
   })
 
   it('todos terminaron pero la ronda no está cerrada → "Thru F", como el marcador', () => {
     const n = buildSpectatorNotification({
-      courseName: 'Los Leones', codigo: 'X', totalHoles: 9,
+      courseName: 'Los Leones', codigo: 'X', totalHoles: 9, hoyosCerrados: 9,
       players: [p('A Uno', 2, 9)],
     })
     expect(n.title).toBe('Los Leones · Thru F')
@@ -69,7 +70,7 @@ describe('buildSpectatorNotification — avance con la convención PGA (Thru = h
 
   it('sin totalHoles explícito toma el declarado por los jugadores', () => {
     const n = buildSpectatorNotification({
-      courseName: 'Los Leones', codigo: 'X',
+      courseName: 'Los Leones', codigo: 'X', hoyosCerrados: 9,
       players: [p('A Uno', 2, 9, { totalHoles: 9 })],
     })
     expect(n.title).toBe('Los Leones · Thru F')
@@ -77,7 +78,7 @@ describe('buildSpectatorNotification — avance con la convención PGA (Thru = h
 
   it('ronda finalizada → "Resultado final" con url ?finished=true', () => {
     const n = buildSpectatorNotification({
-      courseName: 'Los Leones', codigo: 'ABC', totalHoles: 9, finished: true,
+      courseName: 'Los Leones', codigo: 'ABC', totalHoles: 9, hoyosCerrados: 9, finished: true,
       players: [p('A Uno', 2, 9)],
     })
     expect(n.title).toBe('Resultado final · Los Leones')
@@ -131,29 +132,19 @@ describe('sortSpectatorPlayers', () => {
   })
 })
 
-describe('shouldNotifySpectators — el primer aviso llega con el primer puntaje (decisión de producto 23-oct-2026)', () => {
-  it('ronda en curso sin ningún hoyo terminado → no se avisa (ni "Por comenzar · Aún sin puntajes")', () => {
-    expect(shouldNotifySpectators([p('Alberto Chadwick', 0, 0), p('Papa', 0, 0)], false)).toBe(false)
+describe('shouldNotifySpectators — un resumen por hoyo cerrado por el grupo (LB Open, 10-dic-2026)', () => {
+  it('ronda en curso sin ningún hoyo cerrado → no se avisa (ni "Por comenzar · Aún sin puntajes")', () => {
+    expect(shouldNotifySpectators(0, false)).toBe(false)
     expect(hasAnyScore([p('Alberto Chadwick', 0, 0)])).toBe(false)
   })
 
-  it('basta con que UN jugador haya terminado un hoyo', () => {
-    expect(shouldNotifySpectators([p('Alberto Chadwick', 1, 1), p('Papa', 0, 0)], false)).toBe(true)
+  it('un jugador que terminó el hoyo no basta: avisa cuando lo cierra todo el grupo', () => {
     expect(hasAnyScore([p('Alberto Chadwick', 1, 1), p('Papa', 0, 0)])).toBe(true)
+    expect(shouldNotifySpectators(0, false)).toBe(false)
+    expect(shouldNotifySpectators(1, false)).toBe(true)
   })
 
   it('el resultado final sale siempre, aunque la ronda se cierre sin puntajes', () => {
-    expect(shouldNotifySpectators([p('Alberto Chadwick', 0, 0)], true)).toBe(true)
-    expect(shouldNotifySpectators([], true)).toBe(true)
-  })
-
-  it('sin jugadores y en curso → nada que contar', () => {
-    expect(shouldNotifySpectators([], false)).toBe(false)
-  })
-
-  it('el cuerpo "Aún sin puntajes" y la condición de aviso usan el mismo predicado', () => {
-    const sinScores = [p('Alberto Chadwick', 0, 0)]
-    expect(buildCollapsedBody(sinScores)).toBe(SPECTATOR_COPY.noScoresYet)
-    expect(shouldNotifySpectators(sinScores, false)).toBe(false)
+    expect(shouldNotifySpectators(0, true)).toBe(true)
   })
 })

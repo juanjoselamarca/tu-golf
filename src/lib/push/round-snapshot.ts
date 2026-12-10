@@ -21,6 +21,13 @@ import type { SpectatorPlayer } from '@/golf/notifications/spectator'
 import { hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { anotadoresDeEquipos } from '@/golf/ronda-libre/anotador-de-equipo'
 import type { HandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
+import { hoyosCerradosDeLaRonda } from '@/golf/ronda-libre/hoyos-cerrados-del-grupo'
+import { retirosDeLaTarjetaDeTorneo, type RetirosDeLaTarjeta } from '@/golf/ronda-libre/retiros-de-torneo'
+import { retirosDesdeLaBase, type FilaRetiro } from '@/golf/ronda-libre/juego-de-la-ronda'
+import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
+import type { Equipo } from '@/lib/ronda/team-ranking'
+import { fetchTorneoDeLaTarjeta } from '@/lib/data/tournaments/tarjetas-que-anoto'
+import { captureError } from '@/lib/error-tracking'
 
 /** Quiénes pueden disparar el push de esta ronda. */
 export interface RoundParticipants {
@@ -56,6 +63,8 @@ export interface RoundPushSnapshot extends RoundPushAccess {
   players: SpectatorPlayer[]
   /** Timba y Skins no se ordenan por golpes en el aviso (`buildSpectatorNotification`). */
   formato: string | null
+  /** Hoyos que cerró todo el grupo: el «Thru» del aviso y el candado de un aviso por hoyo (`pushRoundUpdate`). */
+  hoyosCerrados: number
 }
 
 interface AccessRow {
@@ -116,13 +125,42 @@ interface RondaRow extends AccessRow {
   creador_id: string | null
   admin_user_id: string | null
   recorridos: string[] | null
-  ronda_libre_jugadores: Array<{ id: string; nombre: string | null; user_id: string | null; scores: Record<string, number> | null }> | null
+  ronda_libre_jugadores: Array<{ id: string; nombre: string | null; user_id: string | null; scores: Record<string, number> | null; fuera_del_hoyo: unknown }> | null
+}
+
+const SIN_RETIROS: RetirosDeLaTarjeta = { jugadores: {}, equipos: {} }
+
+/**
+ * Quién ya no juega, para que un retirado no frene el resumen por hoyo: el retiro de la Timba o el Skins y el WD/DQ
+ * de un torneo (en todo formato: un WD nunca frena el aviso). Si la lectura falla, el aviso sale igual y el retirado
+ * frena el resumen hasta el resultado final.
+ */
+async function retirosDeLaRonda(
+  admin: SupabaseClient,
+  rondaId: string,
+  formato: string,
+  tarjetas: Omit<Parameters<typeof retirosDeLaTarjetaDeTorneo>[0], 'fuera'>,
+): Promise<RetirosDeLaTarjeta> {
+  try {
+    if (esJuegoConPlata(formato)) {
+      const { data, error } = await admin.from('ronda_libre_retiros').select('jugador_id, desde_hoyo').eq('ronda_id', rondaId)
+      if (error) throw error
+      const ids = new Set(tarjetas.jugadores.map(j => j.id))
+      return { jugadores: retirosDesdeLaBase((data ?? []) as FilaRetiro[], ids), equipos: {} }
+    }
+    const torneo = await fetchTorneoDeLaTarjeta(admin, rondaId)
+    const fuera = new Set((torneo?.inscritos ?? []).filter(i => i.fuera != null).map(i => i.jugadorRondaId))
+    return retirosDeLaTarjetaDeTorneo({ fuera, ...tarjetas })
+  } catch (err) {
+    void captureError(err, { context: 'push.round-snapshot.retiros', level: 'warning', meta: { rondaId } })
+    return SIN_RETIROS
+  }
 }
 
 export async function loadRoundForPush(admin: SupabaseClient, codigo: string): Promise<RoundPushSnapshot | null> {
   const { data, error } = await admin
     .from('rondas_libres')
-    .select(`id, codigo, course_name, course_id, holes, hoyo_inicio, modo_juego, recorridos, ronda_libre_jugadores(id, nombre, user_id, scores), ${COLUMNAS_ACCESO}`)
+    .select(`id, codigo, course_name, course_id, holes, hoyo_inicio, modo_juego, recorridos, ronda_libre_jugadores(id, nombre, user_id, scores, fuera_del_hoyo), ${COLUMNAS_ACCESO}`)
     .eq('codigo', codigo)
     .maybeSingle()
   lanzarSiFallo(error, 'loadRoundForPush')
@@ -149,22 +187,18 @@ export async function loadRoundForPush(admin: SupabaseClient, codigo: string): P
   for (const h of teamHoles) parMap[h.numero] = h.par
 
   const formato = (ronda.formato_juego ?? 'stroke_play') as FormatoJuego
-  let players: SpectatorPlayer[]
-  if (isSharedBallFormat(formato)) {
-    const equipos = await fetchRondaEquipos(admin, ronda.id)
-    players = buildTeamRoundPlayers({
-      equipos,
-      holes: teamHoles,
-      formato,
-      modo: (ronda.modo_juego ?? 'gross') as ModoJuego,
-      totalHoles: holes,
-    })
-  } else {
-    const jugadores = jugadoresRaw.map(j => ({ id: j.id, nombre: j.nombre ?? 'Jugador' }))
-    const scores: Record<string, Record<string, number>> = {}
-    for (const j of jugadoresRaw) scores[j.id] = j.scores ?? {}
-    players = buildRoundUpdatePlayers({ jugadores, scores, parMap, totalHoles: holes, hoyos })
-  }
+  const jugadores = jugadoresRaw.map(j => ({ id: j.id, nombre: j.nombre ?? 'Jugador' }))
+  const scores: Record<string, Record<string, number>> = {}
+  for (const j of jugadoresRaw) scores[j.id] = j.scores ?? {}
+  const bolaCompartida = isSharedBallFormat(formato)
+  const equipos: Equipo[] = bolaCompartida ? await fetchRondaEquipos(admin, ronda.id) : []
+  const players: SpectatorPlayer[] = bolaCompartida
+    ? buildTeamRoundPlayers({ equipos, holes: teamHoles, formato, modo: (ronda.modo_juego ?? 'gross') as ModoJuego, totalHoles: holes })
+    : buildRoundUpdatePlayers({ jugadores, scores, parMap, totalHoles: holes, hoyos })
+  const retiros = await retirosDeLaRonda(admin, ronda.id, formato, { ordenHoyos: hoyos, jugadores, scores, equipos })
+  const hoyosCerrados = hoyosCerradosDeLaRonda({
+    formato, hoyoInicio: ronda.hoyo_inicio, holes, jugadores: jugadoresRaw, equipos, retiros: retiros.jugadores, equiposRetirados: retiros.equipos,
+  })
 
   return {
     rondaId: ronda.id,
@@ -174,6 +208,7 @@ export async function loadRoundForPush(admin: SupabaseClient, codigo: string): P
     estado: ronda.estado ?? 'en_curso',
     players,
     formato: ronda.formato_juego,
+    hoyosCerrados,
     participants: participantsOf(ronda),
   }
 }

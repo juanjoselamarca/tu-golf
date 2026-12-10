@@ -20,7 +20,7 @@ import { esRondaCerrada } from '@/golf/ronda-libre/estado-ronda'
 
 export type RoundUpdateResult =
   | { status: 'not_found' }
-  /** Ronda en curso sin ningún hoyo terminado: no se avisa a nadie (shouldNotifySpectators). */
+  /** Ronda en curso sin ningún hoyo cerrado por el grupo: no se avisa a nadie (shouldNotifySpectators). */
   | { status: 'skipped'; reason: 'sin_puntajes' }
   | { status: 'sent'; sent: number; failed: number; transientFailed: number; cleaned: number; finished: boolean }
 
@@ -49,6 +49,7 @@ export function buildRoundUpdatePayload(snapshot: RoundPushSnapshot): { payload:
     codigo: snapshot.codigo,
     players: snapshot.players,
     totalHoles: snapshot.holes,
+    hoyosCerrados: snapshot.hoyosCerrados,
     finished,
     formato: snapshot.formato,
   })
@@ -75,10 +76,8 @@ export async function pushRoundUpdate(
 ): Promise<RoundUpdateResult> {
   const snap = snapshot ?? await loadRoundForPush(admin, codigo)
   if (!snap) return { status: 'not_found' }
-  // Hasta el primer puntaje no se empuja nada: ni se leen los watchers. Si se
-  // borra el único puntaje anotado, la notificación anterior queda como está
-  // (el servidor no sabe qué mostró) y el próximo guardado la actualiza.
-  if (!shouldNotifySpectators(snap.players, isRoundFinished(snap))) return { status: 'skipped', reason: 'sin_puntajes' }
+  // Hasta que el grupo cierra su primer hoyo no se empuja nada: ni se leen los watchers.
+  if (!shouldNotifySpectators(snap.hoyosCerrados, isRoundFinished(snap))) return { status: 'skipped', reason: 'sin_puntajes' }
 
   const subscriptions = await resolveWatcherSubscriptions(admin, codigo)
   const { payload, finished } = buildRoundUpdatePayload(snap)

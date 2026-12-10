@@ -13,8 +13,9 @@ const EP = 'https://fcm.googleapis.com/fcm/send/dev-1'
 function snapshot(estado: 'en_curso' | 'finalizada'): RoundPushSnapshot {
   return {
     rondaId: 'r1', codigo: CODIGO, courseName: 'Los Leones', holes: 18, estado, formato: 'stroke_play',
-    // Ana ya terminó 3 hoyos: con cero hoyos terminados el push en curso no sale (shouldNotifySpectators).
+    // El grupo cerró 3 hoyos: con cero hoyos cerrados el push en curso no sale (shouldNotifySpectators).
     players: [{ nombre: 'Ana', vsPar: 1, holesCompleted: 3, totalHoles: 18 }],
+    hoyosCerrados: 3,
     participants: { creadorId: 'u9', adminUserId: null, playerUserIds: [], playerIds: ['j1'], teamScorerUserIds: [] },
   }
 }
@@ -107,13 +108,14 @@ describe('pushRoundUpdate — resultado final', () => {
   })
 })
 
-describe('pushRoundUpdate — ronda en curso sin ningún hoyo terminado (primer aviso con el primer puntaje, 23-oct-2026)', () => {
+describe('pushRoundUpdate — ronda en curso sin ningún hoyo cerrado por el grupo', () => {
   const sinPuntajes = (estado: 'en_curso' | 'finalizada'): RoundPushSnapshot => ({
     ...snapshot(estado),
     players: [
       { nombre: 'Alberto Chadwick', vsPar: 0, holesCompleted: 0, totalHoles: 9 },
       { nombre: 'Papa', vsPar: 0, holesCompleted: 0, totalHoles: 9 },
     ],
+    hoyosCerrados: 0,
   })
 
   it('no empuja nada, no lee watchers ni suscripciones y no toca la BD', async () => {
@@ -127,14 +129,15 @@ describe('pushRoundUpdate — ronda en curso sin ningún hoyo terminado (primer 
     expect(needsRetry(result)).toBe(false)
   })
 
-  it('con un hoyo terminado por UN jugador sí empuja', async () => {
+  it('UN jugador terminó el hoyo: no empuja hasta que lo cierra todo el grupo', async () => {
     const { admin } = adminWithOneUserWatcher()
     let sends = 0
     const counting: PushSender = async () => { sends++ }
     const snap = sinPuntajes('en_curso')
     snap.players[0].holesCompleted = 1
-    const result = await pushRoundUpdate(admin, CODIGO, counting, snap)
-    expect(result).toMatchObject({ status: 'sent', sent: 1 })
+    expect(await pushRoundUpdate(admin, CODIGO, counting, snap)).toEqual({ status: 'skipped', reason: 'sin_puntajes' })
+    snap.players[1].holesCompleted = 1
+    expect(await pushRoundUpdate(admin, CODIGO, counting, { ...snap, hoyosCerrados: 1 })).toMatchObject({ status: 'sent', sent: 1 })
     expect(sends).toBe(1)
   })
 
