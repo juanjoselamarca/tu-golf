@@ -445,6 +445,36 @@ describe('useScoreSave', () => {
     expect(seqs[3]).toBeGreaterThan(seqs[0])
   })
 
+  describe('enviarPendiente (resumen del hoyo al pasar de hoyo)', () => {
+    it('lo que espera el debounce sale ya, y resuelve cuando llega al servidor', async () => {
+      let llegar!: () => void
+      mockRpc.mockImplementationOnce(() => new Promise(res => { llegar = () => res({ data: {}, error: null }) }))
+      const { result } = renderHook(() => useScoreSave({ codigo: 'ABC123', isOnline: true, scoreSync: makeScoreSync() }))
+      await act(async () => { await result.current.saveScores('p1', { 1: 4 }) })
+      let listo = false
+      await act(async () => { void result.current.enviarPendiente().then(() => { listo = true }); await Promise.resolve() })
+      expect(mockRpc).toHaveBeenCalledOnce()
+      expect(listo).toBe(false)
+      await act(async () => { llegar() })
+      expect(listo).toBe(true)
+      await flushDebounce()
+      expect(mockRpc).toHaveBeenCalledOnce()
+    })
+
+    it('sin nada pendiente espera el guardado que ya salió, sin mandar otro', async () => {
+      let llegar!: () => void
+      mockRpc.mockImplementationOnce(() => new Promise(res => { llegar = () => res({ data: {}, error: null }) }))
+      const { result } = renderHook(() => useScoreSave({ codigo: 'ABC123', isOnline: true, scoreSync: makeScoreSync() }))
+      await act(async () => { void result.current.saveImmediately('p1', { 1: 4 }) })
+      let listo = false
+      await act(async () => { void result.current.enviarPendiente().then(() => { listo = true }); await Promise.resolve() })
+      expect(listo).toBe(false)
+      await act(async () => { llegar() })
+      expect(listo).toBe(true)
+      expect(mockRpc).toHaveBeenCalledOnce()
+    })
+  })
+
   describe('guardarAhora (Finalizar)', () => {
     it('cancela el debounce pendiente y guarda una sola vez, esperando la respuesta', async () => {
       const scoreSync = makeScoreSync()

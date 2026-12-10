@@ -1,11 +1,11 @@
 /**
  * Canario: TODO camino que guarda puntajes o cierra una ronda libre avisa a
- * quienes la siguen (push). Review PR #449 C1: la ronda 4YDC3G era admin_mode →
+ * quienes la siguen (push; en los scorers, un resumen al dejar cada hoyo). Review PR #449 C1: la ronda 4YDC3G era admin_mode →
  * score-grupo, que guardaba con su propia RPC y nunca llamaba al push.
  *
  * Regla: en el cliente, la RPC `upsert_ronda_libre_scores` y el RPC
  * `finalizar_ronda_libre` SÓLO se llaman desde src/lib/data/ronda-libre-scores.ts
- * (que dispara el push). Nadie escribe `estado: 'finalizada'` directo (P0 RLS
+ * (que dispara el push del cierre). Nadie escribe `estado: 'finalizada'` directo (P0 RLS
  * 29-sep: el cliente ya no tiene permiso; ver canary-ronda-libre-no-direct-writes). En el servidor,
  * cada ruta que los escribe tiene que llamar a pushRoundUpdate.
  *
@@ -31,7 +31,7 @@ const files = walk(SRC).map(p => ({ file: rel(p), text: readFileSync(p, 'utf8') 
 
 /** Únicos archivos que pueden nombrar las RPC de puntajes (individual y de equipo). */
 const RPC_ALLOWED = new Set([
-  'lib/data/ronda-libre-scores.ts',                 // capa de datos del cliente: dispara triggerRoundUpdatePush
+  'lib/data/ronda-libre-scores.ts',                 // capa de datos del cliente (el aviso lo piden los scorers)
   'app/api/admin/rondas-libres/[id]/scores/route.ts', // admin: llama pushRoundUpdate
 ])
 
@@ -71,12 +71,18 @@ describe('canario — caminos de escritura de ronda libre avisan a los seguidore
     expect(copies).toEqual(expect.arrayContaining(['lib/data/ronda-libre.ts']))
   })
 
-  it('la capa de datos dispara el push al guardar (individual y equipos) y al finalizar', () => {
+  it('la capa de datos empuja al finalizar; el resumen del hoyo lo piden los scorers al dejar el hoyo', () => {
     const text = files.find(f => f.file === 'lib/data/ronda-libre-scores.ts')?.text ?? ''
-    expect(text).toContain('triggerRoundUpdatePush(input.codigo, { jugadorId: input.jugadorId })')
-    // Equipos y finalización también llevan jugadorId: un invitado sin cuenta que
+    // Un aviso por guardado sonaba una vez por jugador en cada hoyo (LB Open, 10-dic-2026).
+    expect(text).not.toContain('triggerRoundUpdatePush(input.codigo')
+    for (const file of [
+      'app/ronda-libre/[codigo]/score/page.tsx',
+      'app/ronda-libre/[codigo]/score-grupo/hooks/useMotorDeTarjeta.ts',
+    ]) {
+      expect(files.find(f => f.file === file)?.text ?? '', file).toMatch(/useResumenAlDejarElHoyo\(\{\s*codigo,[^}]*jugadorId[^}]*sinEnviar/)
+    }
+    // La finalización lleva jugadorId: un invitado sin cuenta que
     // termina la ronda tiene que poder mandar el "Resultado final" (review C-1).
-    expect(text.split('triggerRoundUpdatePush(input.codigo, { jugadorId: input.jugadorId })').length - 1).toBe(2)
     expect(text).toContain("rpc('finalizar_ronda_libre'")
     expect(text).toContain("if (finalizada || (error && !rechazado)) triggerRoundUpdatePush(codigo, { force: true, jugadorId: opts.jugadorId })")
     // El RPC de cierre sólo se llama desde la capa de datos (que empuja).

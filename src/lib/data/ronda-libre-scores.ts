@@ -126,10 +126,10 @@ export interface SaveScoresInput {
 
 /**
  * Guarda el delta de puntajes de un jugador (merge atómico en la RPC, audit
- * 2026-05-17 P0 #1) y, si salió bien, avisa a quienes siguen la ronda. El
- * jugadorId viaja con el aviso: un invitado sin cuenta prueba con él que anota
- * en la ronda. Devuelve el error de la RPC tal cual (P0002 = ronda finalizada); el centinela de la tarjeta de
- * torneo vuelve como error sintético `ANOTADOR_DESACTIVADO_DETAIL` (los golpes quedaron como tardíos).
+ * 2026-05-17 P0 #1). No avisa a quienes siguen la ronda: el resumen lo pide el scorer al dejar el hoyo
+ * (`useResumenAlDejarElHoyo`), uno por hoyo y no uno por guardado. Devuelve el error de la RPC tal cual (P0002 =
+ * ronda finalizada); el centinela de la tarjeta de torneo vuelve como error sintético `ANOTADOR_DESACTIVADO_DETAIL`
+ * (los golpes quedaron como tardíos).
  */
 export async function saveRondaLibreScores(
   supabase: RondaLibreWriteClient,
@@ -142,7 +142,6 @@ export async function saveRondaLibreScores(
     p_seq: input.seq ?? nuevaSecuencia(),
     p_dispositivo: DISPOSITIVO,
   }, input.turno))))
-  if (!error) triggerRoundUpdatePush(input.codigo, { jugadorId: input.jugadorId })
   return { error: error ?? null }
 }
 
@@ -150,13 +149,11 @@ export interface SaveEquipoScoresInput {
   codigo: string
   equipoId: string
   delta: Record<string | number, number>
-  /** Un jugador del equipo: con él un invitado sin cuenta prueba que anota en la ronda. */
-  jugadorId?: string
   /** Turno del anotador con que se anotaron estos golpes (tarjeta de torneo, `turnoDeLaCola`). */
   turno?: number | null
 }
 
-/** Scramble / foursome: el score compartido vive en ronda_equipos. Mismo aviso y mismo centinela. */
+/** Scramble / foursome: el score compartido vive en ronda_equipos. Mismo centinela; tampoco avisa. */
 export async function saveRondaEquiposScores(
   supabase: RondaLibreWriteClient,
   input: SaveEquipoScoresInput,
@@ -168,7 +165,6 @@ export async function saveRondaEquiposScores(
     p_seq: nuevaSecuencia(),
     p_dispositivo: DISPOSITIVO,
   }, input.turno))))
-  if (!error) triggerRoundUpdatePush(input.codigo, { jugadorId: input.jugadorId })
   return { error: error ?? null }
 }
 

@@ -354,7 +354,7 @@ async function postRoundUpdate(codigo: string, opts: TriggerPushOptions): Promis
  * a quienes la siguen.
  *
  * Throttle con envío final: el primer guardado de la ventana sale al instante;
- * si llegan más dentro de los 15s (4 jugadores en el mismo hoyo), se agenda UN
+ * si llegan más dentro de los 15s (hoyos pasados seguidos), se agenda UN
  * envío al cerrar la ventana — así el último puntaje siempre llega. Antes era
  * sólo "borde de entrada" y el resto de la ventana se perdía.
  *
