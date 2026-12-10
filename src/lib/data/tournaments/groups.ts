@@ -12,6 +12,7 @@
 // permite el listado.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { hoyEnChile } from '@/lib/fecha-chile'
 
 /**
  * SELECT único de grupos. Incluye el id de la membresía
@@ -82,6 +83,27 @@ export async function createGroup(
 export async function deleteGroup(supabase: SupabaseClient, groupId: string): Promise<void> {
   const { error } = await supabase.from('tournament_groups').delete().eq('id', groupId)
   if (error) throw new Error(error.message)
+}
+
+/**
+ * El día (AAAA-MM-DD, en Chile) en que se escribe una hora nueva de salida: el de la salida MÁS TARDÍA que ya existe, no
+ * el de `dateStart`. Dos grupos «a las 8:20» son una salida solo si es el mismo instante (`mismaSalida`), y la fecha del
+ * torneo pudo cambiar (o venir vacía) después de generarlas. Sin ninguna salida con fecha: `dateStart`, o hoy.
+ * `salvoId`: el grupo cuya hora se está cambiando no cuenta. FUENTE ÚNICA de useGroups (hora a mano, «+ Agregar») y
+ * del armado rápido (pareja, «Armar matches»).
+ */
+export function diaDeLasSalidas(
+  grupos: ReadonlyArray<{ id: string; tee_time: string | null | undefined }>,
+  dateStart: string | null | undefined,
+  salvoId?: string,
+): string {
+  let ultima: number | null = null
+  for (const g of grupos) {
+    if (g.id === salvoId || !g.tee_time?.includes('T')) continue
+    const t = Date.parse(g.tee_time)
+    if (Number.isFinite(t) && (ultima == null || t > ultima)) ultima = t
+  }
+  return ultima != null ? hoyEnChile(new Date(ultima)) : dateStart || hoyEnChile()
 }
 
 /**

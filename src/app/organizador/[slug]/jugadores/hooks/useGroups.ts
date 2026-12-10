@@ -10,6 +10,7 @@ import {
   setGroupName,
   assignPlayerToGroup,
   teeTimeDesdeHoraLocal,
+  diaDeLasSalidas,
   esErrorGruposFijos,
   escribirHorasDeSalida,
   type GroupRow,
@@ -123,14 +124,10 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     }
   }
 
-  /**
-   * El día de una hora escrita a mano: el mismo de las salidas que ya tienen hora. Dos grupos «a las 8:20» son una
-   * salida solo si es el mismo instante (`mismaSalida`), y la fecha del torneo pudo cambiar después de generarlas.
-   */
-  const diaDeLasSalidas = (salvo?: string): string => {
-    const otra = groups.find((g) => g.id !== salvo && g.tee_time?.includes('T'))?.tee_time
-    return otra ? hoyEnChile(new Date(otra)) : tournament.date_start || hoyEnChile()
-  }
+  /** El día de una hora nueva: el de las salidas que ya existen (`diaDeLasSalidas`, en la capa de datos). */
+  const diaDeLaHoraNueva = (salvo?: string): string => diaDeLasSalidas(groups, tournament.date_start, salvo)
+  /** Candado de «+ Agregar»: un doble toque leería el mismo `groups` y crearía dos «Match 2» a la misma hora. */
+  const creandoGrupo = useRef(false)
 
   const handleCreateGroup = async () => {
     // Con los grupos fijos nadie puede poblar un grupo nuevo (#810).
@@ -140,13 +137,15 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     // Un toque: nombre, orden y hora los pone la app. La hora completa la última salida (`horaDelGrupoNuevo`): el
     // «Match 2» sale con el «Match 1», como con «Armar matches»; sin hora su jugador no podía anotar los dos (inbox 09-dic).
     // «Generar horarios» o el campo de la card la cambian.
+    if (creandoGrupo.current) return
+    creandoGrupo.current = true
     const nombre = nombreDelSiguienteGrupo(groups.map((g) => g.name), unidad.uno)
     setCreatingGroup(true)
     try {
       await createGroup(createClient(), {
         tournamentId: tournament.id,
         name: nombre,
-        teeTime: teeTimeDesdeHoraLocal(diaDeLasSalidas(), horaDelGrupoNuevo(
+        teeTime: teeTimeDesdeHoraLocal(diaDeLaHoraNueva(), horaDelGrupoNuevo(
           groups.map((g) => horaDeSalidaEnChile(g.tee_time)), teeStartTime, teeInterval, gruposPorSalida)),
         sortOrder: ordenDelSiguienteGrupo(groups.map((g) => g.sort_order)),
       })
@@ -154,6 +153,7 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     } catch (e) {
       showError(`Error al crear ${unidad.uno}`, e instanceof Error ? e.message : `No se pudo crear el ${unidad.uno}.`)
     } finally {
+      creandoGrupo.current = false
       setCreatingGroup(false)
     }
   }
@@ -194,7 +194,7 @@ export function useGroups({ tournament, players, tournamentStatus }: UseGroupsAr
     if (gruposFijos) { avisarGruposFijos(); return false }
     let guardada = true
     try {
-      await setGroupTeeTime(createClient(), groupId, teeTimeDesdeHoraLocal(diaDeLasSalidas(groupId), hhmm))
+      await setGroupTeeTime(createClient(), groupId, teeTimeDesdeHoraLocal(diaDeLaHoraNueva(groupId), hhmm))
     } catch (e) {
       guardada = false
       captureError(e, { context: 'organizador.jugadores.hora-de-grupo', meta: { groupId } })

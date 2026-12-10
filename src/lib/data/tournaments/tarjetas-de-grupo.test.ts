@@ -142,4 +142,10 @@ describe('anotador que no juega (elegido con el buscador)', () => {
     expect(motivoParaNoAnotarLaTarjeta(uno, [uno, otra], { id: 'u-pepe', name: 'Pepe' }, 'u-org')).toBeNull()
     expect(motivoParaNoAnotarLaTarjeta(uno, [uno, otra], { id: 'u-padre', name: 'Rodrigo' }, 'u-org')).toBeNull()
   })
+
+  it('motivoParaNoAnotarLaTarjeta: una tarjeta sin hora dice «Sin hora de salida», sin pedir ponerla (ya iniciado no se edita)', () => {
+    const otra = { ...base, grupoId: 'g2', nombre: 'Match 2', teeTime: null, cuentas: [{ userId: 'u-ana', nombre: 'Ana' }] }
+    const uno = { ...base, teeTime: '2026-12-12T11:00:00.000Z' }
+    expect(motivoParaNoAnotarLaTarjeta(uno, [uno, otra], { id: 'u-ana', name: 'Ana' }, 'u-org')).toBe('Sin hora de salida')
+  })
 })

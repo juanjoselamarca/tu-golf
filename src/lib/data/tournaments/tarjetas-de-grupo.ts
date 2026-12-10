@@ -197,5 +197,6 @@ export function motivoParaNoAnotarLaTarjeta(
   if (!grupo) return null
   const cuentaDe = new Map<string, string | null>(grupos.flatMap((g) => g.players.map((p) => [p.player_id, p.player_id] as const)))
   const sinCuenta = tarjetas.flatMap((t, i) => (t.sinCuenta ?? []).map((nombre) => ({ nombre, grupo: grupos[i] })))
-  return motivoParaNoAnotarElGrupo(grupo, grupos, cuentaDe, perfil, organizerId, sinCuenta, (g) => g.nombre)
+  // Ya iniciado la hora no se edita: sin hora se dice «Sin hora de salida», sin pedir ponerla (`horaEditable` false).
+  return motivoParaNoAnotarElGrupo(grupo, grupos, cuentaDe, perfil, organizerId, sinCuenta, (g) => g.nombre, false)
 }

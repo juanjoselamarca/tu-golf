@@ -18,7 +18,8 @@ const deleteGroup = vi.fn(async () => {})
 const createGroup = vi.fn(async () => {})
 const setGroupTeeTime = vi.fn(async () => {})
 const setGroupName = vi.fn(async () => {})
-vi.mock('@/lib/data/tournaments/groups', () => ({
+vi.mock('@/lib/data/tournaments/groups', async () => ({
+  diaDeLasSalidas: (await vi.importActual<typeof import('@/lib/data/tournaments/groups')>('@/lib/data/tournaments/groups')).diaDeLasSalidas,
   listGroups: vi.fn(async () => filas),
   createGroup: (...a: unknown[]) => createGroup(...(a as [])),
   deleteGroup: (...a: unknown[]) => deleteGroup(...(a as [])),
@@ -137,6 +138,21 @@ describe('agregar un grupo, de un toque', () => {
     await act(async () => { await h.result.current.fetchGroups() })
     await act(async () => { await h.result.current.handleCreateGroup() })
     expect(createGroup).toHaveBeenCalledWith({}, { tournamentId: 't1', name: 'Match 2', teeTime: '2026-12-12|12:00', sortOrder: 1 })
+  })
+
+  it('doble toque en «+ Agregar»: crea un solo match (el segundo leería la misma lista y saldría otro «Match 2»)', async () => {
+    filas = [{ ...grupo('Match 1', null, ['p1']), tee_time: '2026-12-12T15:00:00+00:00', sort_order: 0 }]
+    let soltar: () => void = () => {}
+    createGroup.mockImplementationOnce(() => new Promise<void>((r) => { soltar = r }))
+    const h = renderHook(() => useGroups({ tournament: { id: 't1', slug: 's', format: 'match_play', date_start: '2026-12-12' } as never, players, tournamentStatus: 'open' }))
+    await act(async () => { await h.result.current.fetchGroups() })
+    await act(async () => {
+      const primero = h.result.current.handleCreateGroup()
+      const segundo = h.result.current.handleCreateGroup()
+      soltar()
+      await Promise.all([primero, segundo])
+    })
+    expect(createGroup).toHaveBeenCalledTimes(1)
   })
 
   it('el primero de todos sale a la hora de inicio del recuadro, el día del torneo', async () => {

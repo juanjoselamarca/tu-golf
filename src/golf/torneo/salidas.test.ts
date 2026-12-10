@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cuantasSalidas, mismaSalida, seAnotanJuntas, gruposPorSalidaPorDefecto, horasDeSalida, horasParaLosSinHora, intervaloDeSalida, salidaSinCuentas, minutosDeInicio, puedeAnotarElGrupo, cuentaQueNoJuega, horaDeInicio, unidadDelGrupo, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo, homonimoDeOtraSalida, motivoParaNoAnotarElGrupo, nombreComparable, motivoImpideAnotar, COPY_JUEGA_EN_OTRA_SALIDA, COPY_FALTA_LA_HORA_DE_SALIDA, horaDelGrupoNuevo } from './salidas'
+import { cuantasSalidas, mismaSalida, seAnotanJuntas, gruposPorSalidaPorDefecto, horasDeSalida, horasParaLosSinHora, intervaloDeSalida, salidaSinCuentas, minutosDeInicio, puedeAnotarElGrupo, cuentaQueNoJuega, horaDeInicio, unidadDelGrupo, nombreDelSiguienteGrupo, ordenDelSiguienteGrupo, homonimoDeOtraSalida, motivoParaNoAnotarElGrupo, nombreComparable, motivoImpideAnotar, COPY_JUEGA_EN_OTRA_SALIDA, COPY_FALTA_LA_HORA_DE_SALIDA, COPY_SIN_HORA_DE_SALIDA, horaDelGrupoNuevo } from './salidas'
 
 describe('unidadDelGrupo', () => {
   it('match play manda sobre equipo; sin ninguno es grupo', () => {
@@ -253,6 +253,8 @@ describe('motivoParaNoAnotarElGrupo / homonimoDeOtraSalida (inscrito a mano sin 
     // El jugador del Match 1 para el Match 4 sin hora, y el del Match 4 sin hora para el Match 1.
     expect(m(sinHora, 'u1')).toBe(COPY_FALTA_LA_HORA_DE_SALIDA)
     expect(m(m1, 'u4')).toBe(COPY_FALTA_LA_HORA_DE_SALIDA)
+    // Ya iniciado (la hora no se edita): sin la instrucción, y también bloquea.
+    expect(motivoParaNoAnotarElGrupo(sinHora, conSinHora, cuentas, { id: 'u1', name: 'X' }, 'org', sinCuenta, (x) => x.name, false)).toBe(COPY_SIN_HORA_DE_SALIDA)
     // El de su propio match, sí; el que no juega, también.
     expect(m(sinHora, 'u4')).toBeNull()
     expect(m(sinHora, 'u-padre')).toBeNull()
@@ -274,6 +276,8 @@ describe('motivoParaNoAnotarElGrupo / homonimoDeOtraSalida (inscrito a mano sin 
 describe('motivoImpideAnotar', () => {
   it('solo jugar en otra salida impide; el homónimo avisa y se elige igual', () => {
     expect(motivoImpideAnotar(COPY_JUEGA_EN_OTRA_SALIDA)).toBe(true)
+    expect(motivoImpideAnotar(COPY_FALTA_LA_HORA_DE_SALIDA)).toBe(true)
+    expect(motivoImpideAnotar(COPY_SIN_HORA_DE_SALIDA)).toBe(true)
     expect(motivoImpideAnotar('¿Es José Pérez? Juega en Match 2')).toBe(false)
     expect(motivoImpideAnotar(null)).toBe(false)
   })

@@ -9,12 +9,35 @@ import {
   limpiarHandicapDelComite,
   assignPlayerToGroup,
   teeTimeDesdeHoraLocal,
+  diaDeLasSalidas,
 } from './groups'
-import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
+import { horaDeSalidaEnChile, hoyEnChile as hoyEnChileReal } from '@/lib/fecha-chile'
 
 const mockFrom = vi.fn()
 const mockSupabase = { from: mockFrom } as unknown as Parameters<typeof listGroups>[0]
 beforeEach(() => { mockFrom.mockReset() })
+
+describe('diaDeLasSalidas (revisión #1075)', () => {
+  it('toma el día de la salida más tardía, no el de date_start ni el del primer grupo con hora', () => {
+    const grupos = [
+      { id: 'a', tee_time: '2026-12-11T11:00:00+00:00' },
+      { id: 'b', tee_time: null },
+      { id: 'c', tee_time: '2026-12-12T15:00:00+00:00' },
+    ]
+    expect(diaDeLasSalidas(grupos, '2026-12-01')).toBe('2026-12-12')
+  })
+  it('el grupo que se está cambiando no cuenta', () => {
+    const grupos = [{ id: 'a', tee_time: '2026-12-11T11:00:00+00:00' }, { id: 'c', tee_time: '2026-12-12T15:00:00+00:00' }]
+    expect(diaDeLasSalidas(grupos, '2026-12-01', 'c')).toBe('2026-12-11')
+  })
+  it('sin salidas con fecha: date_start; sin date_start: hoy en Chile', () => {
+    expect(diaDeLasSalidas([{ id: 'a', tee_time: null }], '2026-12-12')).toBe('2026-12-12')
+    expect(diaDeLasSalidas([], null)).toBe(hoyEnChileReal())
+  })
+  it('a las 23:30 de Chile es todavía ese día (no el UTC)', () => {
+    expect(diaDeLasSalidas([{ id: 'a', tee_time: '2026-12-13T02:30:00+00:00' }], null)).toBe('2026-12-12')
+  })
+})
 
 describe('GROUPS_SELECT', () => {
   it('incluye el id de la membresía (key de lista en la UI)', () => {
