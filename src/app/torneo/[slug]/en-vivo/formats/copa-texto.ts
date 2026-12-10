@@ -112,6 +112,11 @@ const ESPEJO: Record<HoleResult, HoleResult> = {
   won_a: 'won_b', won_b: 'won_a', conceded_a: 'conceded_b', conceded_b: 'conceded_a', halved: 'halved', not_played: 'not_played',
 }
 
+/** El lado de la copa de cada jugador del match; sin equipos, por su posición (a = primer equipo). */
+export function ladoDelJugador(m: Pick<MatchEnVivo, 'a' | 'b'>, jugador: 'a' | 'b'): LadoDeCopa {
+  return m[jugador].lado ?? (jugador === 'a' ? 'A' : 'B')
+}
+
 /**
  * El match con el jugador del primer equipo (Junior) a la izquierda, como la tabla JUNIOR | SENIOR. El motor
  * arma el match en el orden de la tarjeta, que puede venir al revés: acá se da vuelta todo (jugadores, líder,

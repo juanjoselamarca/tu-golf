@@ -4,9 +4,12 @@
 // tabla de matches con el estado y lo que queda al centro; el lado que va ganando, tintado. Tocar un match lo abre
 // en su lugar con la vista de espectador de match play (titular, tira de hoyos y, abajo, el hoyo a hoyo). La ven
 // igual el espectador, el jugador y el anotador. Todo el cálculo viene del servidor (`armarCopaDelTorneo`).
+//
+// En el en vivo (`enVivo`, diseño cerrado 10-dic): GWI cara a cara bajo el marcador, destello de la fila que tuvo una
+// jugada, tira con cada punto y la copa decidida celebrada una vez (después, la franja fija en lugar del GWI). Todo
+// eso es presentación (`SoloPresentacion`): si falla, la tabla y el marcador siguen iguales.
 
-import { nombresConInicialDelPar } from '@/lib/iniciales'
-import { useEffect, useRef, useState, type Ref } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { CopaEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import type { StatusAudience } from '@/golf/tournament-status'
@@ -16,11 +19,15 @@ import { COLORES_DEL_DUELO_DE_COPA, EQUIPO_DE_COPA } from '@/lib/torneo/colores-
 import type { ColoresDelDuelo } from '@/app/ronda-libre/[codigo]/components/CasillaDeHoyo'
 import { MatchStrip, type DueloDeEquipos } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchStrip'
 import { MatchDetailTable } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchDetailTable'
-import { ALTO_DE_MARCA_PX, MarcaDeCapitan } from './MarcaDeCapitan'
-import { NombreDeLaFila } from './NombreDeLaFila'
+import { useTransicionesDeLaCopa } from '@/hooks/en-vivo/useTransicionesDeLaCopa'
+import { SoloPresentacion } from '@/components/en-vivo/SoloPresentacion'
+import { TiraDeLaJugada } from '@/components/en-vivo/TiraDeLaJugada'
+import { FilaDelMatch } from './FilaDelMatchDeLaCopa'
+import { GwiCaraACara } from './GwiCaraACara'
+import { CelebracionDeLaCopa, FranjaDeLaCopa } from './CelebracionDeLaCopa'
 import {
-  avisoDeLaCopaAlOrganizador, columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, apellidosDelMatch, inicialesDelMatch, lineaDePuntosDeLaCopa, orientarMatch,
-  multiplicadorDelMatch, puntosDeCopa, quienVaArribaEnLaFila, ROTULO_CIERRE_PROYECTADO, titularDeLaCopa, titularDelMatch,
+  avisoDeLaCopaAlOrganizador, hoyosDelDuelo, apellidosDelMatch, inicialesDelMatch, ladoDelJugador, lineaDePuntosDeLaCopa, orientarMatch,
+  puntosDeCopa, ROTULO_CIERRE_PROYECTADO, titularDeLaCopa, titularDelMatch,
 } from './copa-texto'
 
 const SANS = "var(--font-dm-sans, 'DM Sans', sans-serif)"
@@ -32,8 +39,6 @@ const SERIF = "var(--font-playfair, 'Playfair Display', serif)"
 /** Tokens de cada equipo (fuente única: `colores-de-copa`). */
 const EQUIPO = EQUIPO_DE_COPA
 const COLORES: ColoresDelDuelo = COLORES_DEL_DUELO_DE_COPA
-/** El jugador de la izquierda va con el primer equipo; si el match no tiene equipos, por su posición. */
-const equipoDe = (m: MatchEnVivo, lado: 'a' | 'b'): LadoDeCopa => m[lado].lado ?? (lado === 'a' ? 'A' : 'B')
 
 /**
  * `cerrada`: la copa de un torneo cerrado (ficha `/torneo/[slug]`); cambia el aviso al organizador, que con
@@ -42,8 +47,10 @@ const equipoDe = (m: MatchEnVivo, lado: 'a' | 'b'): LadoDeCopa => m[lado].lado ?
  * `matchInicial` (`?match=` de la URL, LB-I): quien acaba de finalizar la tarjeta de un match llega con ese match
  * abierto, a la vista y con el foco en su fila. Una sola vez: después cada toque manda. Un id que no está se ignora.
  */
-export default function CopaRyder({ copa, audiencia = 'player', cerrada = false, panelHref, matchInicial, tarjetaDelMatch, llevarAlMatch = true }: {
+export default function CopaRyder({ copa: recibida, audiencia = 'player', cerrada = false, panelHref, matchInicial, tarjetaDelMatch, llevarAlMatch = true, enVivo = false }: {
   copa: CopaEnVivo; audiencia?: StatusAudience; cerrada?: boolean; panelHref?: string; matchInicial?: string | null
+  /** La pantalla en vivo (polling): GWI, transiciones y la copa celebrada. La portada y la copa cerrada, quietas. */
+  enVivo?: boolean
   /**
    * Desplazar la página hasta el match pedido. Con un «Anotar …» arriba (el anotador que sigue con otra tarjeta del
    * evento) va en false: el match se abre igual, pero la página no se lleva la acción principal fuera de la vista
@@ -53,6 +60,8 @@ export default function CopaRyder({ copa, audiencia = 'player', cerrada = false,
   /** Código de la tarjeta del match pedido (`?tarjeta=`): «Ver la tarjeta» en ESE match, salida a la ronda. */
   tarjetaDelMatch?: string | null
 }) {
+  const vivo = useTransicionesDeLaCopa(recibida, enVivo)
+  const copa = vivo.copa
   const pedido = matchPedidoEnLaCopa(matchInicial, copa.matches)
   const [abierto, setAbierto] = useState<string | null>(pedido)
   const filaPedida = useRef<HTMLButtonElement | null>(null)
@@ -85,6 +94,29 @@ export default function CopaRyder({ copa, audiencia = 'player', cerrada = false,
   return (
     <section style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontFamily: SANS, color: 'var(--text)' }}>
       <MarcadorDeLaCopa copa={copa} />
+      {enVivo && lados && (
+        <SoloPresentacion nombre="gwi-de-la-copa">
+          {vivo.decidida
+            ? <FranjaDeLaCopa resultado={vivo.decidida} lados={lados} textoVirtual={copa.marcador?.decidida ? null : titularDeLaCopa(copa)} />
+            : vivo.gwi && <GwiCaraACara gwi={vivo.gwi} anterior={vivo.gwiAnterior} lados={lados} version={vivo.version} corre={vivo.transicion.gwiCorre} />}
+        </SoloPresentacion>
+      )}
+      {enVivo && (
+        <SoloPresentacion nombre="tira-de-la-copa">
+          <TiraDeLaJugada jugadas={vivo.transicion.tiras} version={vivo.version} />
+        </SoloPresentacion>
+      )}
+      {enVivo && lados && copa.marcador && vivo.celebracion && (
+        <SoloPresentacion nombre="celebracion-de-la-copa">
+          <CelebracionDeLaCopa
+            key={vivo.celebracion.version}
+            resultado={vivo.celebracion.resultado}
+            lados={lados}
+            marcador={marcadorDeLaCelebracion(copa, vivo.celebracion.resultado)}
+            onFin={vivo.terminarCelebracion}
+          />
+        </SoloPresentacion>
+      )}
       {aviso && (
         // Solo el organizador: lo que tiene que corregir (el espectador ve los matches tal cual).
         <div role="status" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-md)', borderRadius: '14px', padding: '12px 14px', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '4px' }}>
@@ -114,6 +146,7 @@ export default function CopaRyder({ copa, audiencia = 'player', cerrada = false,
               <li key={m.id} style={{ borderBottom: ultimo ? undefined : '1px solid var(--border-md)' }}>
                 <FilaDelMatch
                   match={m}
+                  destello={vivo.transicion.destellos[m.id] ? { clase: vivo.transicion.destellos[m.id], version: vivo.version } : null}
                   abierto={abierto === m.id}
                   onToggle={() => setAbierto(abierto === m.id ? null : m.id)}
                   filaRef={m.id === pedido ? filaPedida : undefined}
@@ -137,6 +170,15 @@ export default function CopaRyder({ copa, audiencia = 'player', cerrada = false,
       </div>
     </section>
   )
+}
+
+/** «4 a 3» del ganador primero; «3½ a 3½» si quedó empatada. Con la copa virtual, el cierre proyectado. */
+function marcadorDeLaCelebracion(copa: CopaEnVivo, resultado: LadoDeCopa | 'empate'): string {
+  const m = copa.marcador
+  if (!m) return ''
+  const p = m.decidida ? m.oficial : m.proyectado
+  const [primero, segundo]: LadoDeCopa[] = resultado === 'B' ? ['B', 'A'] : ['A', 'B']
+  return `${puntosDeCopa(p[primero])} a ${puntosDeCopa(p[segundo])}`
 }
 
 /** Alto de la tira de cada equipo (8 + 36 + 8). */
@@ -230,91 +272,13 @@ export function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
   )
 }
 
-function FilaDelMatch({ match: m, abierto, onToggle, filaRef }: {
-  match: MatchEnVivo; abierto: boolean; onToggle: () => void; filaRef?: Ref<HTMLButtonElement>
-}) {
-  const { principal, secundaria } = columnaDelMatch(m)
-  // Un match sin terminar no tiene ganador: sin color ni tinte del que iba arriba.
-  const lider = m.estado === 'sin_terminar' ? null : m.lider
-  const colorLider = lider ? EQUIPO[equipoDe(m, lider)].texto : 'var(--text-2)'
-  const quien = quienVaArribaEnLaFila(m)
-  const cortos = nombresConInicialDelPar(m.a.nombre, m.b.nombre)
-  const nombre = (lado: 'a' | 'b') => {
-    const gana = lider === lado
-    return (
-      <span style={{
-        flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', padding: '8px',
-        justifyContent: lado === 'a' ? 'flex-start' : 'flex-end', textAlign: lado === 'a' ? 'left' : 'right',
-        background: gana ? EQUIPO[equipoDe(m, lado)].tinte : undefined,
-      }}>
-        <NombreDeLaFila
-          nombre={m[lado].nombre}
-          // Forma corta del PAR: si los dos se acortan igual («J. Lamarca» y «J. Lamarca»), van enteros.
-          corto={cortos[lado]}
-          marca={m[lado].capitan ? <MarcaDeCapitan lado={equipoDe(m, lado)} /> : null}
-          alinear={lado === 'a' ? 'left' : 'right'}
-          style={{ fontSize: '15px', fontWeight: gana ? 700 : 500, color: m[lado].lado ? EQUIPO[m[lado].lado].texto : 'var(--text)' }}
-        />
-      </span>
-    )
-  }
-  // Lo que vale el match (≠ 1): un sello «×2» sobre el estado, de la misma familia que la C del capitán (inbox 10-dic:
-  // el «×2» dorado suelto era «pobre y feo»). La C va junto al capitán de cada equipo, no por match.
-  const multiplicador = multiplicadorDelMatch(m)
-  const fila = (
-    <>
-      {nombre('a')}
-      <span aria-hidden style={{ width: '92px', flex: 'none', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '2px', textAlign: 'center', padding: '6px 0' }}>
-        {multiplicador && (
-          <span
-            data-testid="fila-multiplicador"
-            className="num"
-            style={{
-              display: 'inline-flex', alignItems: 'center', height: `${ALTO_DE_MARCA_PX}px`, padding: '0 6px', borderRadius: '5px',
-              background: 'var(--text)', color: 'var(--bg-surface)', fontSize: '12px', fontWeight: 700, lineHeight: 1,
-              fontVariantNumeric: 'tabular-nums', marginBottom: '2px',
-            }}
-          >
-            {multiplicador}
-          </span>
-        )}
-        {/* Quién va arriba, con nombre: el color solo no lo dice (daltonismo, sol). La jerga (UP, AS, 3&2) no se traduce. */}
-        {quien && (
-          <span data-testid="fila-quien-va-arriba" style={{ maxWidth: '100%', fontSize: '13px', fontWeight: 700, lineHeight: 1.25, color: colorLider, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {quien}
-          </span>
-        )}
-        <span className="num" style={{ fontSize: '17px', fontWeight: 700, lineHeight: 1.2, color: colorLider }}>{principal}</span>
-        {secundaria && <span className="num" style={{ fontSize: '12px', lineHeight: 1.25, color: 'var(--text-2)' }}>{secundaria}</span>}
-        {/* Se despliega: la flecha leve dice que tocar el match abre su tarjeta hoyo a hoyo (inbox 09-dic). */}
-        <svg data-testid="fila-flecha" aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-2)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ transform: abierto ? 'rotate(180deg)' : undefined, transition: 'transform 150ms ease-out' }}><path d="m6 9 6 6 6-6" /></svg>
-      </span>
-      {nombre('b')}
-    </>
-  )
-  const boton = { ...BOTON_LIMPIO, boxSizing: 'border-box', width: '100%', minHeight: '72px', cursor: 'pointer', display: 'flex', fontFamily: SANS } as const
-  return (
-    <button
-      ref={filaRef}
-      type="button"
-      onClick={onToggle}
-      aria-expanded={abierto}
-      aria-label={etiquetaDelMatch(m)}
-      className={FOCO}
-      style={{ ...boton, alignItems: 'stretch' }}
-    >
-      {fila}
-    </button>
-  )
-}
-
 /** `tarjeta`: código de la tarjeta, solo en el match al que llegó quien la anotó: «Ver la tarjeta» (salida a la ronda). */
 function MatchAbierto({ match: m, equipos, tarjeta }: { match: MatchEnVivo; equipos: DueloDeEquipos; tarjeta?: string | null }) {
   const [hoyoAHoyo, setHoyoAHoyo] = useState(false)
   const { titular, detalle } = titularDelMatch(m)
   const cortos = apellidosDelMatch(m.a.nombre, m.b.nombre)
   const holes = hoyosDelDuelo(m.hoyos)
-  const lider = m.lider && m.estado !== 'sin_terminar' ? EQUIPO[equipoDe(m, m.lider)] : null
+  const lider = m.lider && m.estado !== 'sin_terminar' ? EQUIPO[ladoDelJugador(m, m.lider)] : null
   return (
     <div style={{ padding: '12px', display: 'flex', flexDirection: 'column', gap: '10px', borderTop: '1px solid var(--border-md)', boxShadow: 'inset 3px 0 0 var(--brand)' }}>
       <div aria-live="polite" style={{ borderRadius: '14px', background: lider?.tinte ?? 'var(--surface-soft)', padding: '10px', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '2px' }}>
