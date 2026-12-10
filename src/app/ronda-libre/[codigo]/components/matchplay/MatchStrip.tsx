@@ -1,6 +1,6 @@
 // Strip compacto hoyo-a-hoyo del match play (estilo Ryder Cup). La vista de espectador de match play es la
 // referencia de Juanjo para vistas de juego: la copa Ryder del torneo la reutiliza con los colores de sus equipos.
-import type { MatchHoleDetail } from '@/golf/formats/match-play'
+import { golpesDeVentajaEnHoyo, type MatchHoleDetail } from '@/golf/formats/match-play'
 import { CasillaDeHoyo, type ColoresDelDuelo } from '../CasillaDeHoyo'
 import { LEYENDA_DEL_PUNTO_DE_GOLPE, PuntoDeGolpe } from '../PuntoDeGolpe'
 
@@ -45,7 +45,8 @@ export function MatchStrip({ mr, nombreA, nombreB, equipos }: {
     const label = ganador === 'a'
       ? equipos?.etiquetas.a ?? firstName[0]?.toUpperCase() ?? 'A'
       : ganador === 'b' ? equipos?.etiquetas.b ?? secondName[0]?.toUpperCase() ?? 'B' : '='
-    const conGolpe = h.strokesA + h.strokesB > 0
+    const golpes = golpesDeVentajaEnHoyo(h)
+    const conGolpes = golpes === 0 ? '' : golpes === 1 ? ' · con golpe' : ` · con ${golpes} golpes`
     const que = !jugado
       ? (h.afterMatchEnd ? 'No se jugó' : 'Por jugar')
       : ganador === 'a' ? `${firstName} gana` : ganador === 'b' ? `${secondName} gana` : 'Empate'
@@ -57,8 +58,8 @@ export function MatchStrip({ mr, nombreA, nombreB, equipos }: {
           etiqueta={label}
           tamano={equipos ? 30 : 28}
           colores={equipos?.colores}
-          golpe={equipos ? conGolpe : undefined}
-          descripcion={`Hoyo ${h.numero} · Par ${h.par} · ${que}${equipos && conGolpe ? ' · con golpe' : ''}`}
+          golpes={equipos ? golpes : undefined}
+          descripcion={`Hoyo ${h.numero} · Par ${h.par} · ${que}${equipos ? conGolpes : ''}`}
         />
       </div>
     )
@@ -72,7 +73,7 @@ export function MatchStrip({ mr, nombreA, nombreB, equipos }: {
         {filas.map((fila, i) => (
           <div key={i} style={{ display: 'flex', justifyContent: 'space-between' }}>{fila.map(renderCell)}</div>
         ))}
-        {mr.holes.some(h => h.strokesA + h.strokesB > 0) && (
+        {mr.holes.some(h => golpesDeVentajaEnHoyo(h) > 0) && (
           <p data-testid="leyenda-punto-de-golpe" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', lineHeight: 1.35, color: 'var(--text-2)' }}>
             <PuntoDeGolpe />
             {LEYENDA_DEL_PUNTO_DE_GOLPE}

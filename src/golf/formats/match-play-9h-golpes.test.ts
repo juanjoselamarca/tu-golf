@@ -11,7 +11,7 @@
  * se perdía.
  */
 import { describe, it, expect } from 'vitest'
-import { calcularMatchPlay } from '@/golf/formats/match-play'
+import { calcularMatchPlay, golpesDeVentajaEnHoyo } from '@/golf/formats/match-play'
 import { normalizedStrokeIndexByHole } from '@/golf/core/stroke-index'
 import { LEONES_1_9 } from './__fixtures__/los-leones-1-9'
 
@@ -63,5 +63,18 @@ describe('match play 9 hoyos — golpes con el SI real de Los Leones 1–9', () 
     const holes18 = Array.from({ length: 18 }, (_, i) => ({ numero: i + 1, par: 4, stroke_index: i + 1 }))
     const r = calcularMatchPlay({}, {}, holes18, { courseHandicapA: 0, courseHandicapB: 10, totalHoles: 18 })
     expect(r.holes.map(h => h.strokesB)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0])
+  })
+})
+
+describe('golpesDeVentajaEnHoyo: los golpes del hoyo, sin colapsar a sí/no (inbox 10-dic)', () => {
+  it('9 hoyos, CH 5 vs 15: 2 golpes en el SI 1 y 1 en el resto', () => {
+    const si = [7, 4, 8, 1, 6, 9, 2, 5, 3]
+    const hoyos = si.map((s, i) => ({ numero: i + 1, par: 4, stroke_index: s }))
+    const { holes } = calcularMatchPlay({}, {}, hoyos, { courseHandicapA: 5, courseHandicapB: 15, totalHoles: 9 })
+    expect(holes.map(golpesDeVentajaEnHoyo)).toEqual([1, 1, 1, 2, 1, 1, 1, 1, 1])
+    expect(holes.every((h) => h.strokesA === 0)).toBe(true)
+  })
+  it('sin diferencia, 0 en todos', () => {
+    expect(golpesDeVentajaEnHoyo({ strokesA: 0, strokesB: 0 })).toBe(0)
   })
 })

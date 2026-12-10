@@ -36,6 +36,16 @@ export interface MatchHoleDetail {
   afterMatchEnd: boolean
 }
 
+/**
+ * Golpes de ventaja que se juegan en un hoyo del match: los que recibe el que recibe (en match play individual solo
+ * uno de los dos recibe, a la diferencia de course handicaps). Puede ser más de 1 (CH 5 vs 15 en 9 hoyos: 2 en el
+ * SI 1). Lo usa la tira de hoyos del match, que marca el hoyo y no al jugador; nunca colapsarlo a sí/no (inbox 10-dic:
+ * la tira mostraba 1 pelota con 2 golpes).
+ */
+export function golpesDeVentajaEnHoyo(h: Pick<MatchHoleDetail, 'strokesA' | 'strokesB'>): number {
+  return Math.max(0, h.strokesA, h.strokesB)
+}
+
 export interface MatchResult {
   holes: MatchHoleDetail[]
   /** Hoyos jugados (con score de ambos) */
