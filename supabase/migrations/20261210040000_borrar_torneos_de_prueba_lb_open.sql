@@ -5,7 +5,8 @@
 --
 -- Lista cerrada por id, medida en prod el 10-dic (solo lectura): son TODOS los torneos de Juanjo que no son demo; los
 -- inscritos son nombres inventados («Lamarca Sr.», «Welch Jr.»…) sin cuenta, y ninguna tarjeta llegó al historial de
--- nadie (0 historical_rounds), así que no hay Índice Golfers+ que recalcular.
+-- nadie (0 historical_rounds, 0 plan_outcomes, 0 sesiones del coach), así que no hay Índice Golfers+ que recalcular.
+-- Al escribir esto quedan 2 (los cerrados «Ryder» y «PRUEBA Ryder»): los otros 7 Juanjo los borró desde la app.
 --
 -- Cada uno se borra con delete_tournament() (20261208120000), la función canónica del «Eliminar torneo» del organizador:
 -- se lleva en una transacción el torneo, el vínculo de dos formatos, grupos, tarjetas (rondas_libres), seguidores y
@@ -14,9 +15,11 @@
 --
 -- Guardas: solo borra si el torneo sigue siendo de Juanjo y no es demo; un id que ya no existe (borrado a mano desde la
 -- app antes de aplicar esto) se salta. Una base sin estos torneos (check de esquema, base de pruebas) no hace nada.
--- Nunca lanza una excepción hacia afuera (trabaría migraciones-prod y las que vienen detrás, como advierten
+-- No lanza errores hacia afuera (trabarían migraciones-prod y las que vienen detrás, como advierten
 -- 20261207130000 y 20261208000000): cada torneo va en su propio sub-bloque; si uno falla (historial nuevo de un
 -- jugador, un plan_outcomes, la función ausente) ese torneo se revierte entero y queda en un NOTICE, y el resto sigue.
+-- Lo único que escapa es una cancelación o un timeout esperando un candado: es transitorio, revierte todo y la
+-- siguiente corrida reintenta.
 -- Tras aplicarla se confirma con un SELECT de solo lectura que no quedan.
 -- Rollback: supabase/migrations/rollback/20261210_borrar_torneos_de_prueba_lb_open_rollback.sql (respaldo del 10-dic).
 
