@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CopaEnVivo } from '@/lib/data/tournaments/copa'
+import { hoyosDelMatchEnVivo } from '@/lib/data/tournaments/copa'
+import { matchDeLaRonda } from '@/golf/ronda-libre/match-de-la-ronda'
 import { BASE, conValor, copaCon, LADOS, match, r1, r1f, r2, r2b, r3, r4, r4f, r5, r6, r7 } from './__fixtures__/copa-del-mockup'
 import {
   cambioDelMatch, copaDecidida, gwiDeLaCopaEnVivo, huellaDeLaCopa, matchParaGwi, tiraDelPunto, transicionDeLaCopa, ventajaDelLadoA,
@@ -133,5 +135,21 @@ describe('huellaDeLaCopa y copaDecidida', () => {
     expect(copaDecidida(copaCon(BASE))).toBeNull()
     expect(copaDecidida(copaCon(BASE, undefined, null, 'A'))).toBe('A')
     expect(copaDecidida(copaCon(BASE, undefined, 'empate'))).toBe('empate')
+  })
+})
+
+describe('GWI: los hoyos por jugar salen de TODOS los hoyos del match, no de los jugados (revisión Fable #1087)', () => {
+  it('salida por el 10, a 9 hoyos, con 2 jugados: el motor trae del 10 al 18 y quedan 7 por jugar', () => {
+    const cancha = Array.from({ length: 18 }, (_, i) => ({ numero: i + 1, par: 4, stroke_index: i + 1 }))
+    const resultado = matchDeLaRonda({
+      ronda: { formato_juego: 'match_play', holes: 9, modo_juego: 'neto', hoyo_inicio: 10, ronda_libre_jugadores: [{ id: 'p1', nombre: 'Ana' }, { id: 'p2', nombre: 'Beto' }] },
+      scoresPorJugador: { p1: { 10: 3, 11: 4 }, p2: { 10: 4, 11: 4 } },
+      hoyos: cancha,
+      courseHcpPorJugador: { p1: 0, p2: 0 },
+    })!
+    expect(resultado.holes.map((h) => h.numero)).toEqual([10, 11, 12, 13, 14, 15, 16, 17, 18])
+    expect(resultado.holesPlayed).toBe(2)
+    const enVivo = { ...match('m1', 'Ana', 'Beto', 'en_juego', '1 UP', 'a', 2), hoyos: hoyosDelMatchEnVivo(resultado.holes) }
+    expect(matchParaGwi(enVivo)).toEqual({ valor: 1, ventajaA: 1, hoyosPorJugar: 7 })
   })
 })
