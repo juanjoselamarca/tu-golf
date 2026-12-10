@@ -39,6 +39,8 @@ export interface LiveTeam {
   team_total: number
   vs_par: number
   thru: number
+  /** Hora de salida del equipo (ISO, `tournament_groups.tee_time`): va en Thru mientras no juega ningún hoyo. */
+  salida?: string | null
   /** Clave de empate del motor (`rankTeamsWithCountback`): misma clave = "T"; null = no salió;
    *  undefined = respuesta cacheada sin clave (se cae a comparar vs_par). */
   clave_empate?: string | null

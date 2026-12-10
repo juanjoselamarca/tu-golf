@@ -11,6 +11,7 @@
 import { Fragment, useRef, useState } from 'react'
 import type { LiveTeam } from '../types'
 import { formatVsPar, formatThru, vsParColor, vsParColorDelEvento } from './golf-format'
+import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import { esPrimerLugar } from '@/golf/core/posiciones'
 import { textoDelDesempate } from '@/golf/core/countback'
 import { hasPlayData } from '@/golf/leaderboard/board-rules'
@@ -149,6 +150,8 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
             const posicion = positions.get(t.id) ?? null
             // Sin hoyos jugados no hay score: «0 · E» parecía un equipo jugando a par (LB-15).
             const sinHoyos = !hasPlayData({ holesPlayed: t.thru })
+            // Antes de su primer hoyo, Thru dice a qué hora sale la pareja (como el leaderboard del PGA Tour).
+            const horaDeSalida = sinHoyos ? horaDeSalidaEnChile(t.salida) : null
             const isLeader = esPrimerLugar(posicion)
             const estaAbierto = abierto === t.id
             const alternar = () => setAbierto(estaAbierto ? null : t.id)
@@ -202,7 +205,9 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
                   </td>
                   {conGross && !grossPrimero && celdaGross}
                   <td className={fx} style={{ ...num, textAlign: 'right', paddingRight: gwi ? '4px' : '12px', fontSize: '15px', color: marcada ? 'var(--text)' : 'var(--text-2)' }}>
-                    {formatThru(t.thru, holeCount)}
+                    {horaDeSalida
+                      ? <><span aria-hidden style={{ fontSize: '13px', whiteSpace: 'nowrap' }}>{horaDeSalida}</span><span className="sr-only">Sale a las {horaDeSalida}</span></>
+                      : formatThru(t.thru, holeCount)}
                   </td>
                   {gwi && (
                     <td className={fx} style={{ ...td, textAlign: 'right', paddingLeft: 'var(--tl-gwi-izq, 12px)', paddingRight: 'var(--tl-borde, 12px)', whiteSpace: 'nowrap' }}>

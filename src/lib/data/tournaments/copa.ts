@@ -33,6 +33,7 @@ import { EQUIPOS_DE_UNA_COPA } from '@/golf/torneo/copa-por-equipos'
 import { RONDA_FINALIZADA } from '@/golf/ronda-libre/estado-ronda'
 import { inscritoAprobado } from '@/golf/tournament-status'
 import { captureError } from '@/lib/error-tracking'
+import { torneoPorJugarOEnJuego } from '@/golf/tournament-live-status'
 
 /** Estado de la tarjeta que cierra el match (la ronda libre se finalizó). */
 export const ESTADO_TARJETA_CERRADA = RONDA_FINALIZADA
@@ -92,6 +93,8 @@ export interface MatchEnVivo {
   hoyos: HoyoDelMatchEnVivo[]
   /** Puntos que vale el match en la copa: 1, 2 o 3 (`tournament_groups.valor_en_copa`). */
   valor: number
+  /** Hora de salida del match (`tournament_groups.tee_time`, ISO); null si el organizador no la cargó. */
+  salida?: string | null
 }
 
 /**
@@ -159,6 +162,8 @@ interface GrupoDelTorneo {
   name: string
   /** Orden del panel (Match 1, 2, …): la copa lista los matches en ese orden, no en el que devuelve la base. */
   sort_order?: number | null
+  /** Hora de salida (ISO). Opcional: un lector que no la pide deja el match sin hora, nunca falla. */
+  tee_time?: string | null
   ronda_libre_id: string | null
   tournament_group_players: Array<{ player_id: string; jugador_ronda_id?: string | null }> | null
 }
@@ -227,7 +232,11 @@ export { marcadorDelMatch }
  */
 export async function armarCopaDelTorneo(
   supabase: SupabaseClient,
-  torneo: { id: string; categories: ReadonlyArray<{ id: string; name: string }> | null; tournament_groups: readonly GrupoDelTorneo[] | null },
+  torneo: {
+    id: string; categories: ReadonlyArray<{ id: string; name: string }> | null; tournament_groups: readonly GrupoDelTorneo[] | null
+    /** Status del torneo: la hora de salida viaja solo mientras se juega (`torneoPorJugarOEnJuego`); sin él, sin hora. */
+    status?: string | null
+  },
   leerIndices: LeerIndicesDePerfil | null,
 ): Promise<CopaEnVivo> {
   const grupos = ordenDelPanel((torneo.tournament_groups ?? []).filter((g) => g.ronda_libre_id))
@@ -248,6 +257,7 @@ export async function armarCopaDelTorneo(
   const categoriaDe = new Map(((inscritos ?? []) as Array<{ id: string; category_id: string | null }>).map((p) => [p.id, p.category_id]))
   const aprobadosDelTorneo = ((inscritos ?? []) as Array<{ id: string; status?: string | null }>).filter((p) => inscritoAprobado(p.status))
   const lados = ladosDeLaCopa(torneo.categories ?? [])
+  const conHora = torneoPorJugarOEnJuego(torneo.status)
   const ladoDeCategoria = (cat: string | null | undefined): LadoDeCopa | null =>
     !lados || !cat ? null : cat === lados.A.id ? 'A' : cat === lados.B.id ? 'B' : null
 
@@ -303,6 +313,7 @@ export async function armarCopaDelTorneo(
       ...marcadorDelMatch(resultado),
       jugados: resultado?.holesPlayed ?? 0,
       valor,
+      salida: conHora ? g.tee_time ?? null : null,
       hoyos: hoyosDelMatchEnVivo(resultado?.holes ?? []),
     }
   })

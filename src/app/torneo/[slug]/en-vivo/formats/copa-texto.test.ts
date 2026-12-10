@@ -67,6 +67,8 @@ describe('copa-texto', () => {
 
   it('columna central: estado grande y lo que queda', () => {
     expect(columnaDelMatch(match({ estado: 'sin_empezar', marcador: '', lider: null, jugados: 0 }))).toEqual({ principal: 'Por salir', secundaria: null })
+    expect(columnaDelMatch(match({ estado: 'sin_empezar', marcador: '', lider: null, jugados: 0, salida: '2026-12-12T11:10:00Z' })))
+      .toEqual({ principal: 'Por salir', secundaria: '08:10' })
     // En juego: solo el estado, sin «quedan N» (inbox 10-dic).
     expect(columnaDelMatch(nueve())).toEqual({ principal: '1 UP', secundaria: null })
     expect(columnaDelMatch({ ...nueve(), marcador: 'AS', lider: null })).toEqual({ principal: 'AS', secundaria: null })
@@ -82,6 +84,8 @@ describe('copa-texto', () => {
     expect(titularDelMatch({ ...nueve(), estado: 'cerrado', marcador: '4&3', lider: 'b' })).toEqual({ titular: 'Ganó Ross 4&3', detalle: 'Final' })
     expect(titularDelMatch({ ...nueve(), estado: 'por_cerrar', marcador: 'AS', lider: null })).toEqual({ titular: 'Empate, ½ punto cada uno', detalle: 'Falta cerrar la tarjeta' })
     expect(titularDelMatch(match({ estado: 'sin_empezar' }))).toEqual({ titular: 'Por salir', detalle: null })
+    // Con hora cargada, el match abierto dice cuándo sale (12-dic 11:10 UTC = 08:10 en Chile).
+    expect(titularDelMatch(match({ estado: 'sin_empezar', salida: '2026-12-12T11:10:00Z' }))).toEqual({ titular: 'Por salir', detalle: 'Sale a las 08:10' })
   })
 
   it('nombres cortos: apellido; si se repite, nombre de pila; si también, completo', () => {
@@ -128,6 +132,8 @@ describe('copa-texto', () => {
     expect(etiquetaDelMatch(match({ estado: 'sin_terminar', marcador: 'AS', lider: null, jugados: 1 })))
       .toBe('Ana contra Beto. Sin terminar tras 1 de 2 hoyos, AS')
     expect(etiquetaDelMatch(match({ estado: 'sin_empezar', marcador: '', lider: null, jugados: 0 }))).toBe('Ana contra Beto. Por salir')
+    expect(etiquetaDelMatch(match({ estado: 'sin_empezar', marcador: '', lider: null, jugados: 0, salida: '2026-12-12T11:10:00Z' })))
+      .toBe('Ana contra Beto. Por salir, sale a las 08:10')
   })
 
   it('orientar: el del primer equipo a la izquierda, con todo dado vuelta', () => {

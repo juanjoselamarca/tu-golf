@@ -25,6 +25,8 @@ export interface ScrambleTeamsResult {
    * del WD/DQ ("Pedro Pérez · WD", `nombreConMarca`).
    */
   memberNames: Record<string, string[]>
+  /** Hora de salida (ISO) por teamId: la del grupo del equipo (`salidasDeLosEquipos`). */
+  salidaPorEquipo: Record<string, string | null>
   /**
    * Equipos con un miembro WD/DQ (`estadoDelEquipoFoursome`). Sólo lo APLICA el
    * foursome (Regla 22: el equipo va al pie); en scramble el equipo sigue
@@ -39,8 +41,23 @@ export interface BestBallTeamsResult {
   teams: BestBallTeam[]
   /** Nombres de los jugadores por teamId, con la marca del WD/DQ (`nombreConMarca`). */
   memberNames: Record<string, string[]>
+  /** Hora de salida (ISO) por teamId: la del grupo del equipo (`salidasDeLosEquipos`). */
+  salidaPorEquipo: Record<string, string | null>
   /** Equipos que van al pie: DQ por un descalificado o sin nadie compitiendo (`estadoDelEquipoMejorBola`). */
   estadoPorEquipo: Record<string, EstadoFueraDelRanking>
+}
+
+/**
+ * Hora de salida de cada equipo: la del grupo cuya ronda es la del equipo (grupo = equipo, Padre-Hijo). La tabla la
+ * muestra en la columna Thru mientras el equipo no juega ningún hoyo (LB Open 10-dic: el jugador busca su hora).
+ */
+export function salidasDeLosEquipos(
+  equipos: readonly Pick<EquipoDeRonda, 'id' | 'ronda_id'>[],
+  grupos: readonly { ronda_libre_id: string | null; tee_time?: string | null }[],
+): Record<string, string | null> {
+  const salidaDeLaRonda = new Map<string, string | null>()
+  for (const g of grupos) if (g.ronda_libre_id && !salidaDeLaRonda.has(g.ronda_libre_id)) salidaDeLaRonda.set(g.ronda_libre_id, g.tee_time ?? null)
+  return Object.fromEntries(equipos.map((e) => [e.id, salidaDeLaRonda.get(e.ronda_id) ?? null]))
 }
 
 /** Estado WD/DQ por id de tarjeta: se lee UNA vez por armado del board (`leerEstadosFuera`). */
@@ -77,12 +94,12 @@ export async function fetchScrambleTeams(
   /** Estado WD/DQ por tarjeta. Sin él, nadie está fuera (scripts y tests de cálculo); el board lo pasa siempre (`armarEquiposDelBoard`). */
   porTarjeta: EstadoPorTarjeta = SIN_ESTADOS,
 ): Promise<ScrambleTeamsResult> {
-  const empty: ScrambleTeamsResult = { teams: [], memberNames: {}, estadoPorEquipo: {}, estadoScramblePorEquipo: {} }
+  const empty: ScrambleTeamsResult = { teams: [], memberNames: {}, salidaPorEquipo: {}, estadoPorEquipo: {}, estadoScramblePorEquipo: {} }
 
   // 1) Grupos del torneo con su ronda_libre.
   const { data: groups, error: gErr } = await supabase
     .from('tournament_groups')
-    .select('id, name, ronda_libre_id, sort_order')
+    .select('id, name, ronda_libre_id, sort_order, tee_time')
     .eq('tournament_id', tournamentId)
   // Un error de la base NO es "no hay equipos": se lanza (la vista lo muestra como
   // tabla no disponible). Armar equipos a medias daría nombres '?' y handicaps 0.
@@ -138,7 +155,7 @@ export async function fetchScrambleTeams(
     if (estadoScramble) estadoScramblePorEquipo[id] = estadoScramble
   }
 
-  return { teams, memberNames, estadoPorEquipo, estadoScramblePorEquipo }
+  return { teams, memberNames, salidaPorEquipo: salidasDeLosEquipos(eqRows as EquipoDeRonda[], groups), estadoPorEquipo, estadoScramblePorEquipo }
 }
 
 /**
@@ -175,12 +192,12 @@ export async function fetchBestBallTeams(
   /** Estado WD/DQ por tarjeta. Sin él, nadie está fuera (scripts y tests de cálculo); el board lo pasa siempre (`armarEquiposDelBoard`). */
   porTarjeta: EstadoPorTarjeta = SIN_ESTADOS,
 ): Promise<BestBallTeamsResult> {
-  const empty: BestBallTeamsResult = { teams: [], memberNames: {}, estadoPorEquipo: {} }
+  const empty: BestBallTeamsResult = { teams: [], memberNames: {}, salidaPorEquipo: {}, estadoPorEquipo: {} }
 
   // 1) Grupos del torneo con su ronda_libre.
   const { data: groups, error: gErr } = await supabase
     .from('tournament_groups')
-    .select('id, name, ronda_libre_id, sort_order')
+    .select('id, name, ronda_libre_id, sort_order, tee_time')
     .eq('tournament_id', tournamentId)
   // Un error de la base NO es "no hay equipos": se lanza (la vista lo muestra como
   // tabla no disponible). Armar equipos a medias daría nombres '?' y handicaps 0.
@@ -291,5 +308,5 @@ export async function fetchBestBallTeams(
     if (estado) estadoPorEquipo[id] = estado
   }
 
-  return { teams, memberNames, estadoPorEquipo }
+  return { teams, memberNames, salidaPorEquipo: salidasDeLosEquipos(eqRows as EquipoDeRonda[], groups), estadoPorEquipo }
 }
