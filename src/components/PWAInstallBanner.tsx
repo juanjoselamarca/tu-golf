@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
-import { esRutaDeScoring } from '@/lib/rutas'
+import { esRutaDeScoring, isEventRoute } from '@/lib/rutas'
 import { esIOS } from '@/lib/platform'
 import { BOTTOM_ANCHOR_ATTR } from '@/hooks/useBottomAnchors'
 
@@ -30,6 +30,18 @@ function detectStandalone(): boolean {
 }
 
 const detectIOS = esIOS
+
+const CAME_FOR_AN_EVENT_KEY = 'pwa-banner-event-visit'
+
+// Someone who opens an event link came to watch it: no automatic install sheet in that tab, reloads included.
+function cameForAnEvent(): boolean {
+  try {
+    if (isEventRoute(window.location.pathname)) sessionStorage.setItem(CAME_FOR_AN_EVENT_KEY, '1')
+    return sessionStorage.getItem(CAME_FOR_AN_EVENT_KEY) === '1'
+  } catch {
+    return isEventRoute(window.location.pathname)
+  }
+}
 
 export function PWAInstallBanner() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null)
@@ -65,18 +77,19 @@ export function PWAInstallBanner() {
     // Check if dismissed recently
     const dismissed = localStorage.getItem('pwa-banner-dismissed')
     const recentlyDismissed = dismissed != null && Date.now() - parseInt(dismissed) < 7 * 24 * 60 * 60 * 1000 // 7 days
+    const autoShow = !recentlyDismissed && !cameForAnEvent()
 
     // Android/Chrome install prompt
     const handler = (e: Event) => {
       e.preventDefault()
       setDeferredPrompt(e as BeforeInstallPromptEvent)
-      if (!recentlyDismissed) setShowBanner(true)
+      if (autoShow) setShowBanner(true)
     }
     window.addEventListener('beforeinstallprompt', handler)
 
     // Show banner for iOS after 3 seconds (no native prompt)
     let timer: ReturnType<typeof setTimeout> | null = null
-    if (ios && !recentlyDismissed) {
+    if (ios && autoShow) {
       timer = setTimeout(() => setShowBanner(true), 3000)
     }
 
@@ -108,6 +121,7 @@ export function PWAInstallBanner() {
   // En el scorer el banner AUTOMÁTICO tapaba "Siguiente →" del marcador (prueba de fuego
   // Los Leones, 04-oct). Sólo un pedido explícito (`reason`) se muestra ahí.
   if (!reason && esRutaDeScoring(pathname)) return null
+  if (!reason && isEventRoute(pathname)) return null
 
   return (
     <div {...{ [BOTTOM_ANCHOR_ATTR]: 'pwa-install' }} style={{

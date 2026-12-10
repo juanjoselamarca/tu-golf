@@ -8,6 +8,7 @@
 //  - Organizador: además «Panel de <torneo>».
 // Reglas puras; los datos los arma `src/app/evento/[slug]/page.tsx`.
 
+import { EVENT_ROUTE_PREFIX } from '@/lib/rutas'
 import { botonAbierto } from './dos-formatos'
 import { tarjetaQueLeToca, tarjetasAnotablesDelEvento } from './tarjetas-anotables-del-evento'
 import { estadoDelTorneo, torneoAceptaScores, torneoEnVivo, FINALIZADO_STATUSES, type EstadoDelTorneo } from '../tournament-live-status'
@@ -201,7 +202,7 @@ export const PARAMETRO_VINO_A_ANOTAR = 'anotar'
 
 /** La portada del evento: el link que se comparte. Fuente única de la ruta. */
 export function rutaDelEvento(slugDelEvento: string): string {
-  return `/evento/${slugDelEvento}`
+  return `${EVENT_ROUTE_PREFIX}${slugDelEvento}`
 }
 
 /**
