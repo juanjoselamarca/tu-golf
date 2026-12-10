@@ -48,7 +48,7 @@ export const LEYENDAS: Partial<Record<FormatoJuego, LeyendaDeFormato>> = {
     explicacion: modo =>
       modo === 'neto'
         ? 'Gana quien sume más puntos. Los puntos se calculan sobre tu score neto — el handicap te da strokes en los hoyos más difíciles.'
-        : 'Gana quien sume más puntos. Los puntos se calculan sobre tu score bruto — el handicap no entra en juego.',
+        : 'Gana quien sume más puntos. Los puntos se calculan sobre tu score gross — el handicap no entra en juego.',
     marcas: [
       { label: 'Albatross+', sim: '5' },
       { label: 'Eagle', sim: '4' },
@@ -81,7 +81,7 @@ export const LEYENDAS: Partial<Record<FormatoJuego, LeyendaDeFormato>> = {
     explicacion: modo =>
       modo === 'neto'
         ? 'Cada jugador juega su propia bola. En cada hoyo cuenta el mejor score NETO del equipo.'
-        : 'Cada jugador juega su propia bola. En cada hoyo cuenta el mejor score bruto del equipo.',
+        : 'Cada jugador juega su propia bola. En cada hoyo cuenta el mejor score gross del equipo.',
     marcas: MARCAS_VS_PAR,
     cierre: () => 'Gana el equipo con menos golpes sumando su mejor bola de cada hoyo.',
   },

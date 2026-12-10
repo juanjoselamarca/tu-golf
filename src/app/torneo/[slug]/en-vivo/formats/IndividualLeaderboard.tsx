@@ -149,7 +149,7 @@ export default function IndividualLeaderboard({
             <th style={thNumStyle}>Pos</th>
             <th style={thStyle}>Jugador</th>
             {!allCatsEmpty && <th style={thStyle}>Cat</th>}
-            <th style={thNumStyle}>Bruto</th>
+            <th style={thNumStyle}>Gross</th>
             {!soloBruto && (
               <th style={{ ...thNumStyle }} className="leaderboard-hcp-header">
                 <span className="leaderboard-hcp-full">HCP Cancha</span>

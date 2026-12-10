@@ -5,11 +5,11 @@
  * El feed (`/api/en-vivo`) es público y el CDN lo cachea igual para todos, así que
  * sólo lleva golpes BRUTOS (decisión de Juanjo, 08-oct-2026; `vistaPublica`). En una
  * ronda NETO eso es la "clasificación bruta", y la tarjeta tiene que decirlo: el chip
- * ("Stroke Play · bruto") y cada score con "Gross" delante, como la tarjeta de equipo
+ * ("Stroke Play Neto · en gross") y cada score con "Gross" delante, como la tarjeta de equipo
  * del scorer ("Gross +9 · 45"). Sin eso, "+7 en 12 hoyos" en una ronda Stroke Play
  * Neto se leía como el neto (lo marcó el revisor de RRSS, 09-nov-2026).
  */
-import { formatLabel } from '@/golf/core/rules'
+import { formatLabel, nombreDelModo } from '@/golf/core/rules'
 import { formatVsPar } from '@/golf/share/vs-par'
 import { formatPuntosStableford } from '@/golf/leaderboard/formato-score'
 import { COPY_CHIP_BRUTO, COPY_SCORE_BRUTO } from '@/lib/vista-publica-copy'
@@ -38,10 +38,16 @@ export function publicaPuntos(ronda: RondaDelFeed): boolean {
   return ronda.formato_juego === 'stableford' && ronda.muestra_puntos !== false
 }
 
-/** Chip de formato de la tarjeta: "<Formato> · bruto" cuando se publica la clasificación bruta. */
+/**
+ * Chip de formato de la tarjeta. Con la clasificación bruta dice la modalidad REAL (neto) y qué se ve:
+ * "Stroke Play Neto · en gross". Antes decía "Stroke Play · bruto" y se leía como una ronda gross: Juanjo
+ * reportó «la modalidad está equivocada» y «bruto no existe en golf» (inbox 45223c6c, 27-nov).
+ */
 export function chipDeFormato(ronda: RondaDelFeed): string {
-  const formato = formatLabel(ronda.formato_juego)
-  return esClasificacionBruta(ronda) ? `${formato} · ${COPY_CHIP_BRUTO}` : formato
+  return esClasificacionBruta(ronda)
+    // El neto se nombra siempre, también en Stableford (formatLabel no le pone sufijo): es lo que el chip aclara.
+    ? `${formatLabel(ronda.formato_juego)} ${nombreDelModo('neto')} · ${COPY_CHIP_BRUTO}`
+    : formatLabel(ronda.formato_juego)
 }
 
 export interface ScoreDeLaFila {

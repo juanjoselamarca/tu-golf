@@ -113,6 +113,12 @@ interface DelEvento {
 /** En el evento inscribe el comité: un torneo por jugar dice «Por jugar», nunca «Inscripciones abiertas». */
 const OPCIONES_DEL_EVENTO = { inscribeElComite: true } as const
 
+/** El nombre del torneo en su tarjeta: dos líneas como máximo, la segunda con «…» si no cabe. */
+export const ESTILO_NOMBRE_DEL_TORNEO: CSSProperties = {
+  display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 2, overflow: 'hidden', overflowWrap: 'anywhere',
+  fontSize: '18px', fontWeight: 600, lineHeight: 1.3,
+}
+
 function ContenidoDelBoton({ torneo, ahora, abierto, conFecha, conFlecha, delEvento, enVivo = false }: {
   torneo: TorneoDelEvento; ahora: Date; abierto: boolean; conFecha: boolean; conFlecha: boolean; delEvento: DelEvento
   /** En juego por su status (`entrada.verEnVivo`): iniciado la víspera, la fecha no lo deja en «Por jugar» ni con hora. */
@@ -126,8 +132,9 @@ function ContenidoDelBoton({ torneo, ahora, abierto, conFecha, conFlecha, delEve
   return (
     <>
       <span style={{ flex: 1, minWidth: 0 }}>
-        {/* Una línea: un nombre que no cabe termina en «…» (el completo queda en el title). */}
-        <span title={torneo.name} style={{ display: 'block', fontSize: '18px', fontWeight: 600, lineHeight: 1.3, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+        {/* Hasta dos líneas: a 390 px, con la pastilla al lado, «PADRE E HIJO 2026» quedaba en «PADRE E HIJO 20…» (fotos del
+            7-dic, inbox 612e95df). Un nombre más largo termina en «…» en la segunda (el completo queda en el title). */}
+        <span title={torneo.name} style={ESTILO_NOMBRE_DEL_TORNEO}>
           {nombreEnElEvento(torneo.name, delEvento.nombre, torneo.lados)}
         </span>
         <span style={{ display: 'block', marginTop: '4px', fontSize: '14px', color: 'var(--text-2)' }}>

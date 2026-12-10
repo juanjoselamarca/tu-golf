@@ -26,6 +26,7 @@ import { useTournamentMembers } from './hooks/useTournamentMembers'
 import type { InscribirMode } from './components/InscribirPlayerForm'
 import { AgregarJugadorSheet, BotonAgregarJugador } from './components/AgregarJugadorSheet'
 import { useLoteDelAlta } from './hooks/useLoteDelAlta'
+import type { LineaDeLaLista, ResultadoDeInscribir } from './hooks/listaPegada'
 import { ListaDeInscritos } from './components/ListaDeInscritos'
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 import { useIndiceOHcpDelAlta } from './hooks/useIndiceOHcpDelAlta'
@@ -172,8 +173,8 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
       setGuestTee(null)
       setAgregando(false)
     })
-  const handleInscribirBatch = async (entries: Array<{ name: string; hcp: number | null }>) =>
-    faltaEquipo() ? (pedirEquipo(), 0) : inscribirBatch(entries, selectedCat)
+  const handleInscribirBatch = async (entries: LineaDeLaLista[]): Promise<ResultadoDeInscribir> =>
+    faltaEquipo() ? (pedirEquipo(), { agregados: 0, fallidas: [] }) : inscribirBatch(entries, selectedCat)
   const handleDescalificar = disqualifyPlayer
 
   const {

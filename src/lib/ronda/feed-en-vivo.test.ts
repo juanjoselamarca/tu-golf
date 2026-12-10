@@ -14,16 +14,16 @@ describe('feed /en-vivo — chip de formato', () => {
     expect(chipDeFormato(stabGross)).toBe('Stableford')
   })
 
-  it('ronda neto: el formato REAL más "· bruto", porque lo que viaja es la clasificación bruta', () => {
-    expect(chipDeFormato(strokeNeto)).toBe('Stroke Play · bruto')
-    expect(chipDeFormato(stabNeto)).toBe('Stableford · bruto')
-    expect(chipDeFormato(scrambleNeto)).toBe('Scramble · bruto')
+  it('ronda neto: la modalidad REAL (neto) más "· en gross", porque lo que viaja es la clasificación gross', () => {
+    expect(chipDeFormato(strokeNeto)).toBe('Stroke Play Neto · en gross')
+    expect(chipDeFormato(stabNeto)).toBe('Stableford Neto · en gross')
+    expect(chipDeFormato(scrambleNeto)).toBe('Scramble Neto · en gross')
   })
 
   it('el chip usa el copy canónico de la vista pública, no un literal suelto', () => {
-    expect(chipDeFormato(strokeNeto)).toBe(`Stroke Play · ${COPY_CHIP_BRUTO}`)
+    expect(chipDeFormato(strokeNeto)).toBe(`Stroke Play Neto · ${COPY_CHIP_BRUTO}`)
     // Misma idea que la cabecera del board ("Clasificación bruta"), en la forma corta que cabe en el chip.
-    expect(COPY_CLASIFICACION_BRUTA).toBe('Clasificación bruta')
+    expect(COPY_CLASIFICACION_BRUTA).toBe('Clasificación gross')
   })
 })
 
@@ -63,7 +63,7 @@ describe('feed /en-vivo — respuesta cacheada de antes de `clasificacion_bruta`
     expect(esClasificacionBruta({ formato_juego: 'stableford', muestra_puntos: false })).toBe(true)
     expect(esClasificacionBruta({ formato_juego: 'stableford', muestra_puntos: true })).toBe(false)
     expect(esClasificacionBruta({ formato_juego: 'stroke_play', muestra_puntos: false })).toBe(false)
-    expect(chipDeFormato({ formato_juego: 'stableford', muestra_puntos: false })).toBe('Stableford · bruto')
+    expect(chipDeFormato({ formato_juego: 'stableford', muestra_puntos: false })).toBe('Stableford Neto · en gross')
   })
 
   it('el campo del servidor manda sobre la deducción', () => {
