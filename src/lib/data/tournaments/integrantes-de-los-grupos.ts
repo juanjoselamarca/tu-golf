@@ -11,7 +11,7 @@ interface GrupoConIntegrantes {
 /**
  * Los grupos con alguien adentro (pasar antes por `soloAprobados`: un grupo con solo pendientes cuenta como vacío).
  * Un grupo vacío no recibe tarjeta al iniciar ni cuenta como match: lo ignoran igual la hoja «Revisar e iniciar», el
- * panel del evento y la copa por iniciar (en juego tampoco existe: solo cuentan los grupos con tarjeta).
+ * panel del evento, la copa por iniciar y la copa en juego (no es un «match sin tarjeta» que deje la copa sin marcador).
  */
 export function conJugadores<G extends GrupoConIntegrantes>(groups: readonly G[]): G[] {
   return groups.filter((g) => g.players.length > 0)

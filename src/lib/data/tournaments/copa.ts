@@ -236,7 +236,7 @@ export async function armarCopaDelTorneo(
 
   const [{ data: rondas, error: rErr }, { data: inscritos, error: pErr }, valores, capitanes] = await Promise.all([
     supabase.from('rondas_libres').select('id, codigo').in('id', rondaIds),
-    supabase.from('players').select('id, category_id').eq('tournament_id', torneo.id),
+    supabase.from('players').select('id, category_id, status').eq('tournament_id', torneo.id),
     // Aparte de los SELECT de los consumidores: sin la migración del valor, todo vale 1 (el en vivo no se rompe).
     leerValoresDeLaCopa(supabase, torneo.id),
     // El capitán de cada equipo (uno por equipo); sin la migración, sin C.
@@ -246,6 +246,7 @@ export async function armarCopaDelTorneo(
   if (pErr) throw pErr
   const codigoDe = new Map(((rondas ?? []) as Array<{ id: string; codigo: string }>).map((r) => [r.id, r.codigo]))
   const categoriaDe = new Map(((inscritos ?? []) as Array<{ id: string; category_id: string | null }>).map((p) => [p.id, p.category_id]))
+  const aprobado = new Set(((inscritos ?? []) as Array<{ id: string; status?: string | null }>).filter((p) => inscritoAprobado(p.status)).map((p) => p.id))
   const lados = ladosDeLaCopa(torneo.categories ?? [])
   const ladoDeCategoria = (cat: string | null | undefined): LadoDeCopa | null =>
     !lados || !cat ? null : cat === lados.A.id ? 'A' : cat === lados.B.id ? 'B' : null
@@ -307,7 +308,11 @@ export async function armarCopaDelTorneo(
   })
 
   // Marcador solo si TODOS los matches son uno de cada lado: con uno mal armado la copa mentiría.
-  const gruposSinTarjeta = (torneo.tournament_groups ?? []).filter((g) => !g.ronda_libre_id).map((g) => g.name)
+  // Un grupo vacío o con solo pendientes no recibe tarjeta al iniciar (`conJugadores`, como la hoja de inicio): no cuenta
+  // como match sin tarjeta, o la copa que antes de iniciar mostraba 0 a 0 quedaría sin marcador toda la ronda.
+  const gruposSinTarjeta = conJugadores((torneo.tournament_groups ?? []).filter((g) => !g.ronda_libre_id).map((g) => ({
+    name: g.name, players: (g.tournament_group_players ?? []).filter((p) => aprobado.has(p.player_id)),
+  }))).map((g) => g.name)
   const sinMarcador = motivosSinMarcador(lados, torneo.categories?.length ?? 0, armados, gruposSinTarjeta)
   const marcador = sinMarcador.length === 0 && deCopa.length === matches.length ? calcularCopaMatchPlay(deCopa) : null
   return { lados, marcador, sinMarcador, matches }
