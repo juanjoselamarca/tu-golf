@@ -103,7 +103,9 @@ export function resumenDelTorneoEnElEvento(t: TorneoDelPanelDelEvento, nombreDel
   const enVivo = verEnVivoDeLaFicha(t)
   const verEnVivo = enVivo && FINALIZADO_STATUSES.has(t.status ?? '') ? { ...enVivo, etiqueta: ETIQUETA_VER_RESULTADO } : enVivo
   const preparar = rutaPanelDelTorneo(t.slug, 'preparar')
-  const falta = sinEmpezar ? (loQueFalta(t) ?? (torneoEnBorrador(t.status) ? FALTA_ABRIR_EL_EVENTO : null)) : null
+  // En borrador lo primero es abrir el evento (el bloque dorado de arriba lo pide): antes de eso la lista no se arma,
+  // así que no se adelanta lo que falta adentro. Abierto, se dice lo que falta para iniciar.
+  const falta = !sinEmpezar ? null : torneoEnBorrador(t.status) ? FALTA_ABRIR_EL_EVENTO : loQueFalta(t)
   const accion: ResumenDelTorneoEnElEvento['accion'] = !sinEmpezar && verEnVivo
     ? { tipo: 'ver', ...verEnVivo }
     : sinEmpezar && falta === null

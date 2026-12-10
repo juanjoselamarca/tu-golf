@@ -8,6 +8,7 @@ import { useId, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/Button'
 import { ConfirmModal } from '@/components/ConfirmModal'
+import { TITULO_UNIR_EN_EVENTO } from '@/app/organizador/[slug]/jugadores/components/TorneoDosFormatosCard'
 import { NOMBRE_EVENTO_MAX, nombreDelEventoValido } from '@/golf/torneo/dos-formatos'
 import { VOLVER_A_MIS_TORNEOS } from '@/golf/torneo/entrada-del-evento'
 import { useTorneoDosFormatos } from '@/app/organizador/[slug]/jugadores/hooks/useTorneoDosFormatos'
@@ -93,7 +94,7 @@ export function AjustesDelEvento({ slugDelPrimero, nombre, separable }: Props) {
               >
                 Separar los torneos
               </Button>
-              {!separable && <p style={texto}>Un torneo ya empezó: los torneos quedan juntos hasta el final.</p>}
+              {!separable && <p style={texto}>Un torneo ya empezó: ya no se pueden separar.</p>}
             </div>
           </div>
         )}
@@ -108,10 +109,10 @@ export function AjustesDelEvento({ slugDelPrimero, nombre, separable }: Props) {
       <ConfirmModal
         isOpen={confirmarSeparar}
         title="¿Separar los torneos?"
-        description="La portada del evento y su link dejan de abrir. Cada torneo sigue igual, con sus inscritos. Para volver a unirlos: en «Preparar» de uno de ellos, «Unir a otro torneo»."
+        description={`La portada del evento y su link dejan de abrir. Cada torneo sigue con sus inscritos y vuelve a tener su propio link de inscripción. Para volver a unirlos: en «Preparar» de uno de ellos, «${TITULO_UNIR_EN_EVENTO}».`}
         confirmText="Separar"
         cancelText="Cancelar"
-        variant="warning"
+        variant="danger"
         onCancel={() => setConfirmarSeparar(false)}
         onConfirm={async () => {
           setConfirmarSeparar(false)

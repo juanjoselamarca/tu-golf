@@ -16,6 +16,7 @@ import type { EventoDeLaLista } from '@/golf/torneo/eventos-en-lista'
 import { esTablaAusente } from '@/lib/data/pg-errors'
 import { rutaDelEvento } from '@/golf/torneo/entrada-del-evento'
 import { ownedOrMemberFilter } from '@/lib/data/tournaments/access'
+import { TORNEO_SIN_EMPEZAR_STATUSES, torneoSinEmpezar } from '@/golf/tournament-status'
 
 export const TORNEO_DE_LA_PORTADA_SELECT =
   'id, slug, name, status, formato_juego, modo_juego, hole_count, hoyo_inicio, total_rounds, date_start, date_end, course_name, organizer_id, courses(nombre)'
@@ -308,6 +309,9 @@ export async function listarTorneosVinculables(
     .select('id, slug, name, status, date_start')
     .eq('organizer_id', organizerId)
     .eq('es_demo', false)
+    // Solo sin empezar: un evento no se separa con un torneo empezado, así que unir uno empezado o cerrado dejaría
+    // al torneo nuevo atrapado para siempre (Fable 10-dic).
+    .in('status', [...TORNEO_SIN_EMPEZAR_STATUSES])
     .neq('id', torneo.id)
   const [{ data: torneos, error }, { data: eventos, error: errEventos }] = await Promise.all([
     (soloIds ? delDueno.in('id', [...soloIds]) : delDueno)
@@ -322,6 +326,15 @@ export async function listarTorneosVinculables(
     .map(t => ({ ...t, mismaFecha: mismaFechaDeInicio(t.date_start, torneo.date_start) }))
   // sort estable: dentro de cada grupo se conserva el orden de la consulta.
   return lista.sort((a, b) => Number(b.mismaFecha) - Number(a.mismaFecha)).slice(0, 50)
+}
+
+/** Si los dos torneos siguen sin empezar. null si alguno no se ve (ajeno o borrado): eso lo decide `crearVinculo`. */
+export async function ambosSinEmpezar(supabase: SupabaseClient, ids: readonly [string, string]): Promise<boolean | null> {
+  const { data, error } = await supabase.from('tournaments').select('id, status').in('id', [...ids])
+  if (error) throw new Error(error.message)
+  const filas = (data ?? []) as Array<{ id: string; status: string | null }>
+  if (filas.length < 2) return null
+  return filas.every((t) => torneoSinEmpezar(t.status))
 }
 
 export type ErrorDelVinculo = 'ya_vinculado' | 'torneo_ajeno' | 'tope_admins' | 'no_disponible' | 'error'

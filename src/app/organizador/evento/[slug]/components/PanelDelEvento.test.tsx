@@ -51,7 +51,8 @@ describe('PanelDelEvento', () => {
     // Falta algo: «Preparar» y dice qué; nunca «Iniciar» al lado (Juanjo 9-dic).
     expect(within(ph).getByTestId('panel-evento-preparar').getAttribute('href')).toBe('/organizador/lb-ph/jugadores?paso=preparar')
     expect(within(ph).queryByTestId('panel-evento-iniciar')).toBeNull()
-    expect(within(ph).getByTestId('panel-evento-falta').textContent).toContain('los jugadores')
+    // En borrador lo primero es abrir el evento (lo pide el bloque de arriba), no lo que falta adentro.
+    expect(within(ph).getByTestId('panel-evento-falta').textContent).toBe('Falta: abrir el evento')
     // Un solo «Abrir el evento» arriba de los torneos, no uno por torneo.
     expect(screen.getAllByTestId('panel-evento-abrir')).toHaveLength(1)
     expect(screen.getByTestId('panel-evento-portada').getAttribute('href')).toBe('/evento/lb-open-2026?portada=1')

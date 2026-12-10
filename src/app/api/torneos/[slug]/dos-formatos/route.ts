@@ -23,6 +23,7 @@ import {
   actualizarVinculo,
   borrarVinculo,
   crearVinculo,
+  ambosSinEmpezar,
   fetchEventoDelTorneo,
   listarTorneosVinculables,
   vinculoParaElPanel,
@@ -119,6 +120,15 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
   if (!cuerpo.ok) return cuerpo.res
   const { otroTorneoId, nombre, esteArriba } = cuerpo.body
   if (otroTorneoId === ctx.torneo.id) return NextResponse.json({ error: 'mismo_torneo' }, { status: 400 })
+  // Un evento no se separa con un torneo empezado (DELETE): unir uno empezado o cerrado no tendría vuelta atrás.
+  try {
+    if ((await ambosSinEmpezar(ctx.supabase, [ctx.torneo.id, otroTorneoId])) === false) {
+      return NextResponse.json({ error: 'empezado' }, { status: 409 })
+    }
+  } catch (err) {
+    void captureError(err, { context: 'api.organizador.dos-formatos.post.status', meta: { slug } })
+    return NextResponse.json({ error: 'db_error' }, { status: 500 })
+  }
 
   const r = await crearVinculo(ctx.supabase, {
     organizerId: ctx.ownerId,

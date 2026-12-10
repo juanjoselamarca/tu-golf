@@ -45,6 +45,7 @@ const crearVinculo = vi.fn()
 const actualizarVinculo = vi.fn()
 const borrarVinculo = vi.fn()
 const listarTorneosVinculables = vi.fn()
+const ambosSinEmpezar = vi.fn()
 vi.mock('@/lib/data/torneos-dos-formatos', async (orig) => {
   const real = await orig<typeof import('@/lib/data/torneos-dos-formatos')>()
   return {
@@ -54,6 +55,7 @@ vi.mock('@/lib/data/torneos-dos-formatos', async (orig) => {
     actualizarVinculo: (...a: unknown[]) => actualizarVinculo(...a),
     borrarVinculo: (...a: unknown[]) => borrarVinculo(...a),
     listarTorneosVinculables: (...a: unknown[]) => listarTorneosVinculables(...a),
+    ambosSinEmpezar: (...a: unknown[]) => ambosSinEmpezar(...a),
   }
 })
 
@@ -69,6 +71,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   accessError = null
   fetchEventoDelTorneo.mockResolvedValue(null)
+  ambosSinEmpezar.mockResolvedValue(true)
   memberTournamentIdsWith.mockResolvedValue([OTRO])
   listarTorneosVinculables.mockResolvedValue([{ id: OTRO, slug: 'ph', name: 'Padre-Hijo', status: 'draft', date_start: '2026-12-10', mismaFecha: true }])
 })
@@ -133,6 +136,15 @@ describe('/api/torneos/[slug]/dos-formatos', () => {
     expect((await POST(req({ otroTorneoId: 'x', nombre: 'A', esteArriba: true }), props)).status).toBe(400)
     expect((await POST(req({ otroTorneoId: OTRO, nombre: '   ', esteArriba: true }), props)).status).toBe(400)
     expect((await POST(req({ otroTorneoId: ESTE, nombre: 'A', esteArriba: true }), props)).status).toBe(400)
+    expect(crearVinculo).not.toHaveBeenCalled()
+  })
+
+  it('POST no une un torneo empezado o cerrado: 409 empezado, sin crear el vínculo', async () => {
+    ambosSinEmpezar.mockResolvedValue(false)
+    const r = await POST(req({ otroTorneoId: OTRO, nombre: 'LB Open', esteArriba: true }), props)
+    expect(r.status).toBe(409)
+    expect((await r.json()).error).toBe('empezado')
+    expect(ambosSinEmpezar.mock.calls[0][1]).toEqual([ESTE, OTRO])
     expect(crearVinculo).not.toHaveBeenCalled()
   })
 

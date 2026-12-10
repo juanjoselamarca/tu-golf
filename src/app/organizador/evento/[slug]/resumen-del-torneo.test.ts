@@ -123,6 +123,11 @@ describe('un solo botón: Preparar mientras falte algo, Iniciar con todo listo (
     expect(r.falta).toBe('abrir el evento')
   })
 
+  it('un borrador vacío también pide abrir el evento primero, no lo que falta adentro', () => {
+    const r = resumenDelTorneoEnElEvento({ ...RYDER, status: 'draft', preparacion: { inscritos: 0, grupos: 0, incompletos: 0, conAnotador: 0, sinGrupo: 0 } }, 'LB Open 2026')
+    expect(r.falta).toBe('abrir el evento')
+  })
+
   it('falta algo: la acción es Preparar y dice qué falta', () => {
     const r = resumenDelTorneoEnElEvento(RYDER, 'LB Open 2026')
     expect(r.accion).toEqual({ tipo: 'preparar', href: r.preparar, etiqueta: expect.any(String) })
