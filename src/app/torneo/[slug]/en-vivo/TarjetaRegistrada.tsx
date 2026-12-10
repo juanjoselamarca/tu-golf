@@ -1,9 +1,9 @@
 import { CircleCheck } from 'lucide-react'
 
-export const TEXTO_TARJETA_REGISTRADA = 'Listo, la tarjeta quedó registrada.'
+export const TEXTO_TARJETA_REGISTRADA = 'Tarjeta registrada'
 
 /**
- * Al llegar al en vivo desde «Finalizar» (`?tarjeta=`): confirma en una línea que la tarjeta quedó registrada, sin pasos
+ * Al llegar al en vivo desde «Finalizar» (`?tarjeta=`): ícono + «Tarjeta registrada» (avisos = ícono + mínimo texto), sin pasos
  * extra. Antes la app saltaba directo a la tabla y el anotador no sabía si se había guardado (simulación LB 9-dic).
  * `role="status"`: el lector lo anuncia sin robar el foco.
  */
