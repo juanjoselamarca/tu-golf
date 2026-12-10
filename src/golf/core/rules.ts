@@ -122,14 +122,14 @@ export function nombreDelModo(modo: ModoJuego): string {
 }
 
 /**
- * El modo que se nombra junto al formato, o null si no se dice. FUENTE ÚNICA de esa regla (formatLabel, cabecera
- * del torneo, tarjeta del evento): Stableford no lleva sufijo, ni en gross ni en neto (pendiente: igualarlo a match
- * play, que sí dice el neto); Match Play se juega gross (libre) o neto (Pro): el neto se dice, el gross queda como
- * «Match Play», igual que `etiquetaDeModalidad`. Antes ambos decían «Match Play» y el Ryder neto del LB Open no se
- * distinguía (02-dic).
+ * El modo que se nombra junto a un formato de torneo (cabecera del torneo, tarjeta del evento y `formatLabel`), o
+ * null si no se dice. Match Play se juega gross (libre) o neto (Pro): el neto se dice, el gross queda como «Match
+ * Play», igual que `etiquetaDeModalidad`. Antes ambos decían «Match Play» y el Ryder neto del LB Open no se
+ * distinguía (02-dic). Stableford SÍ lleva el modo acá: en la cabecera, «Stableford Gross» y «Stableford Neto» no
+ * pueden verse iguales (incidente Los Leones, 04-oct); el que lo omite es `formatLabel`, por su cuenta. Timba y
+ * Skins tampoco pasan por acá en `formatLabel` (su gross no se dice); en la cabecera siguen diciendo «Gross».
  */
 export function sufijoDeModalidad(formato: string, modo?: ModoJuego | string | null): string | null {
-  if (formato === 'stableford') return null
   if (formato === 'match_play') return modo === 'neto' ? nombreDelModo('neto') : null
   return modo === 'neto' || modo === 'gross' ? nombreDelModo(modo) : null
 }
@@ -147,6 +147,8 @@ export function formatLabel(formato: FormatoJuego | string, modo?: ModoJuego | s
   if (esFormatoSkins(formato)) return modo === 'neto' ? `${NOMBRE_FORMATO_SKINS} ${nombreDelModo(modo)}` : NOMBRE_FORMATO_SKINS
   const meta = FORMAT_META[formato as FormatoJuego]
   const base = meta?.label ?? 'Stroke Play'
+  // Stableford no lleva sufijo en esta etiqueta, ni en gross ni en neto (pendiente: igualarlo a match play).
+  if (formato === 'stableford') return base
   const sufijo = sufijoDeModalidad(formato, modo)
   return sufijo ? `${base} ${sufijo}` : base
 }

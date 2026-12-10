@@ -40,7 +40,8 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
     setAgregando(true)
     try {
       const { agregados, fallidas } = await onInscribirBatch(lineas)
-      if (agregados === 0) return
+      // Ninguno entró (ya avisó el toast): la lista sigue escrita y no queda a la vista el resultado de un lote anterior.
+      if (agregados === 0) { setResultado(null); return }
       setResultado({ added: agregados, total: n, fallidas })
       // Quedan escritos solo los que no entraron: re-enviar la lista entera duplicaba a los que sí.
       setTexto(fallidas.map(escribirLinea).join('\n'))

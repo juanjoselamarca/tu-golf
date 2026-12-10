@@ -270,7 +270,9 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
             fallidas.push({ ...entry, motivo: data?.message || 'no se pudo inscribir' })
           }
         } catch {
-          fallidas.push({ ...entry, motivo: 'error de conexión' })
+          // Sin respuesta no se sabe si el servidor lo inscribió (señal mala en cancha): antes de reintentar hay que
+          // mirar la lista, porque el servidor no deduplica invitados por nombre.
+          fallidas.push({ ...entry, motivo: 'sin conexión; revisa si ya aparece inscrito antes de reintentar' })
         }
       }
 

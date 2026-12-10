@@ -90,15 +90,30 @@ describe('AgregarVarios — lo que no entra y lo que se lanzaría dos veces', ()
   it('éxito parcial: quedan escritos solo los que no entraron, cada uno con su motivo', async () => {
     const onInscribirBatch: Inscribir = async () => ({
       agregados: 2,
-      fallidas: [{ name: 'Pedro', hcp: -2, motivo: 'error de conexión' }],
+      fallidas: [{ name: 'Pedro', hcp: -2, motivo: 'sin conexión; revisa si ya aparece inscrito antes de reintentar' }],
     })
     render(<Montar onInscribirBatch={onInscribirBatch} />)
     fireEvent.change(screen.getByLabelText(/Pega una lista/), { target: { value: 'Juan, 18.4\nAna\nPedro, +2' } })
     fireEvent.click(screen.getByRole('button', { name: 'Agregar 3 jugadores' }))
 
     await waitFor(() => expect(screen.getByRole('status').textContent).toContain('2 de 3 agregados'))
-    expect(screen.getByRole('status').textContent).toContain('Pedro: error de conexión')
+    expect(screen.getByRole('status').textContent).toContain('Pedro: sin conexión; revisa si ya aparece inscrito')
     expect((screen.getByLabelText(/Pega una lista/) as HTMLTextAreaElement).value).toBe('Pedro, +2')
+  })
+
+  it('si el reintento tampoco entra, no queda a la vista el resultado del lote anterior', async () => {
+    const onInscribirBatch = vi.fn<Inscribir>()
+      .mockResolvedValueOnce({ agregados: 1, fallidas: [{ name: 'Pedro', hcp: null, motivo: 'no se pudo inscribir' }] })
+      .mockResolvedValueOnce({ agregados: 0, fallidas: [{ name: 'Pedro', hcp: null, motivo: 'no se pudo inscribir' }] })
+    render(<Montar onInscribirBatch={onInscribirBatch} />)
+    fireEvent.change(screen.getByLabelText(/Pega una lista/), { target: { value: 'Juan\nPedro' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar 2 jugadores' }))
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('1 de 2 agregados'))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar 1 jugador' }))
+    await waitFor(() => expect(onInscribirBatch).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
+    expect((screen.getByLabelText(/Pega una lista/) as HTMLTextAreaElement).value).toBe('Pedro')
   })
 
   it('un índice fuera de rango se marca antes de enviar y no deja agregar', () => {
