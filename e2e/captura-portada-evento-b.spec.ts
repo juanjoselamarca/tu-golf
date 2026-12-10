@@ -79,7 +79,7 @@ test('portada B del evento: fotos 390 px claro y oscuro de cada pantalla y estad
     const anon = await telefono(browser, baseURL, tema, false)
     await anon.goto(portada)
     await expect(anon.getByRole('heading', { level: 1, name: nombreEvento })).toBeVisible({ timeout: 30_000 })
-    await expect(anon.getByTestId('portada-tira-A')).toBeVisible({ timeout: 30_000 })
+    await expect(anon.getByTestId('portada-torneo-por-jugar').first()).toBeVisible({ timeout: 30_000 })
     await foto(anon, 'portada-antes', tema)
     await anon.context().close()
 

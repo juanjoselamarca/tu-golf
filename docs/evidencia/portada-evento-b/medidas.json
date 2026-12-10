@@ -1,0 +1,14 @@
+{
+  "panel-iniciar-claro": {
+    "x": 20,
+    "y": 536.390625,
+    "width": 350,
+    "height": 48
+  },
+  "panel-iniciar-oscuro": {
+    "x": 20,
+    "y": 536.390625,
+    "width": 350,
+    "height": 48
+  }
+}
