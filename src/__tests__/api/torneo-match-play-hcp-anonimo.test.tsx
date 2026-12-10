@@ -176,7 +176,7 @@ describe('match play neto, visor sin sesión: el hándicap de nadie se puede des
   it('render de respaldo (EnVivoDesdeLive con la respuesta de /live): la copa se ve, ningún hándicap', async () => {
     respuestaLive = await liveAnonimo()
     render(<EnVivoDesdeLive slug="ryder" />)
-    expect(await screen.findByText(/Fuentes/)).toBeTruthy()
+    expect((await screen.findAllByText(/Fuentes/)).length).toBeGreaterThan(0)
     const texto = document.body.textContent ?? ''
     expect(texto).not.toMatch(/HCP|[ÍI]ndice/i)
     expect(texto).not.toContain(String(INDICE_ANA))

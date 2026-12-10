@@ -45,8 +45,8 @@ export function MatchStrip({ mr, nombreA, nombreB, equipos }: {
     const label = ganador === 'a'
       ? equipos?.etiquetas.a ?? firstName[0]?.toUpperCase() ?? 'A'
       : ganador === 'b' ? equipos?.etiquetas.b ?? secondName[0]?.toUpperCase() ?? 'B' : '='
-    const golpes = golpesDeVentajaEnHoyo(h)
-    const conGolpes = golpes === 0 ? '' : golpes === 1 ? ' · con golpe' : ` · con ${golpes} golpes`
+    const ventaja = golpesDeVentajaEnHoyo(h)
+    const conGolpes = ventaja === 0 ? '' : ventaja === 1 ? ' · con golpe' : ` · con ${ventaja} golpes`
     const que = !jugado
       ? (h.afterMatchEnd ? 'No se jugó' : 'Por jugar')
       : ganador === 'a' ? `${firstName} gana` : ganador === 'b' ? `${secondName} gana` : 'Empate'
@@ -58,7 +58,7 @@ export function MatchStrip({ mr, nombreA, nombreB, equipos }: {
           etiqueta={label}
           tamano={equipos ? 30 : 28}
           colores={equipos?.colores}
-          golpes={equipos ? golpes : undefined}
+          golpes={equipos ? ventaja : undefined}
           descripcion={`Hoyo ${h.numero} · Par ${h.par} · ${que}${equipos ? conGolpes : ''}`}
         />
       </div>
