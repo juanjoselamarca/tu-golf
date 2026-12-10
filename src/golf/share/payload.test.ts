@@ -87,7 +87,7 @@ describe('buildLiveShare / buildOrganizerShare / buildInviteShare', () => {
   it('seguir un torneo: el mensaje y el título nombran el torneo', () => {
     const p = buildFollowTournamentShare({ tournamentName: 'Copa Verano', url: 'https://golfersplus.vercel.app/torneo/copa' })
     expect(p.title).toBe('Copa Verano')
-    expect(p.text).toBe('Copa Verano en vivo en Golfers+. Síguelo o anota tu tarjeta aquí:')
+    expect(p.text).toBe('Copa Verano en vivo en Golfers+. Sigue el torneo o anota tu tarjeta aquí:')
     expect(p.url).toBe('https://golfersplus.vercel.app/torneo/copa')
   })
   it('invitar a una ronda: "Únete a mi ronda"', () => {

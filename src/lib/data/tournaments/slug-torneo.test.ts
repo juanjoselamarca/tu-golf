@@ -155,12 +155,16 @@ describe('slug limpio (inbox 160688eb)', () => {
     }
     recorrer('src/app')
     const deTorneo = padres.filter((p) => !AJENOS.has(p))
-    // No pasa en vacío: las rutas conocidas están.
-    expect(deTorneo).toEqual(expect.arrayContaining(['src/app/torneo', 'src/app/evento', 'src/app/organizador', 'src/app/organizador/evento', 'src/app/api/torneos', 'src/app/api/torneo']))
+    // Lista EXACTA: un `[slug]` nuevo en cualquier parte obliga a clasificarlo (de torneo/evento o en AJENOS). Un segmento
+    // dinámico con otro nombre (`[torneo]`, `[evento]`) que lleve slug se debe nombrar `[slug]` para quedar cubierto acá.
+    // Archivos de metadata (`opengraph-image.tsx`, `icon.tsx`) sueltos en estas carpetas también crean ruta: no los hay.
+    expect([...deTorneo].sort()).toEqual(['src/app/api/gwi/torneo', 'src/app/api/torneo', 'src/app/api/torneos', 'src/app/evento', 'src/app/organizador', 'src/app/organizador/evento', 'src/app/torneo'])
     for (const ruta of deTorneo) {
-      const fijas = readdirSync(join(process.cwd(), ruta), { withFileTypes: true })
-        .filter((d) => d.isDirectory() && !d.name.startsWith('[') && !d.name.startsWith('(') && !d.name.startsWith('_'))
-        .map((d) => d.name)
+      // Un grupo de rutas `(x)` no agrega segmento: sus hijos son hermanos de `[slug]` y se aplanan.
+      const listar = (dir: string): string[] => readdirSync(join(process.cwd(), dir), { withFileTypes: true })
+        .filter((d) => d.isDirectory() && !d.name.startsWith('[') && !d.name.startsWith('_'))
+        .flatMap((d) => (d.name.startsWith('(') ? listar(`${dir}/${d.name}`) : [d.name]))
+      const fijas = listar(ruta)
       for (const f of fijas) expect(SLUGS_RESERVADOS.has(f), `${ruta}/${f}`).toBe(true)
     }
   })

@@ -78,6 +78,7 @@ test.describe('Link viejo del Modo TV — /torneo/[slug]/tv', () => {
     const url = new URL(page.url())
     const destino = url.pathname === '/login' ? url.searchParams.get('next') ?? '' : url.pathname
     expect(destino.startsWith(`/torneo/${DEMO_SLUG}/en-vivo`), `terminó en ${page.url()}`).toBe(true)
+    expect(respuestas.length, 'no se capturó la respuesta de /tv').toBeGreaterThan(0)
     expect(respuestas.every((s) => s >= 300 && s < 400), `respuestas de /tv: ${respuestas.join(',')}`).toBe(true)
     expect(pageErrors).toEqual([])
     expect(serverErrors).toEqual([])

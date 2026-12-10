@@ -54,7 +54,7 @@ export function liveText(): string {
  * el que anota (el mismo link lo lleva a su tarjeta si está en un grupo). El link va después de los dos puntos.
  */
 export function followTournamentText(tournamentName: string): string {
-  return `${tournamentName} en vivo en ${BRAND}. Síguelo o anota tu tarjeta aquí:`
+  return `${tournamentName} en vivo en ${BRAND}. Sigue el torneo o anota tu tarjeta aquí:`
 }
 
 /** Invitar a inscribirse en un torneo (el link de inscripción va después). */
