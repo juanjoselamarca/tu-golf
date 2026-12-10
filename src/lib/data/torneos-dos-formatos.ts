@@ -6,6 +6,7 @@
 // La tabla puede no existir todavía en prod (la migración se aplica al aprobar `migraciones-prod`, después de que
 // Vercel publica el código): toda lectura la trata como «sin vínculo» para que el panel y la ficha sigan iguales.
 
+import { clubSinRecorrido } from '@/golf/courses/club-oficial'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { inscribeElComite, mismaFechaDeInicio, pestanasDelEvento, portadaCompartible, type EnEvento, type EventoDelEnVivo, type TorneoDeLaPortada } from '@/golf/torneo/dos-formatos'
 import { captureError } from '@/lib/error-tracking'
@@ -19,7 +20,7 @@ import { ownedOrMemberFilter } from '@/lib/data/tournaments/access'
 import { TORNEO_SIN_EMPEZAR_STATUSES, torneoSinEmpezar } from '@/golf/tournament-status'
 
 export const TORNEO_DE_LA_PORTADA_SELECT =
-  'id, slug, name, status, formato_juego, modo_juego, hole_count, hoyo_inicio, total_rounds, date_start, date_end, course_name, organizer_id, cover_image_url, courses(nombre)'
+  'id, slug, name, status, formato_juego, modo_juego, hole_count, hoyo_inicio, total_rounds, date_start, date_end, course_name, organizer_id, cover_image_url, courses(nombre, fedegolf_club_id)'
 
 const EVENTO_SELECT = 'id, slug, nombre, organizer_id, torneo_primero, torneo_segundo'
 
@@ -28,7 +29,7 @@ export interface TorneoDelEvento extends TorneoDeLaPortada {
   date_end: string | null
   course_name: string | null
   organizer_id: string
-  courses?: { nombre: string | null } | null
+  courses?: { nombre: string | null; fedegolf_club_id?: number | null } | null
   /** La foto que sube el organizador al armar el torneo (`tournaments.cover_image_url`). */
   cover_image_url?: string | null
 }
@@ -58,6 +59,13 @@ export { fotoDelEvento }
 /** Nombre de la cancha para mostrar: la del catálogo y, si no hay, el texto libre del torneo. */
 export function canchaDelTorneo(t: Pick<TorneoDelEvento, 'courses' | 'course_name'>): string | null {
   return t.courses?.nombre?.trim() || t.course_name?.trim() || null
+}
+
+/** El club del torneo como lo publica FedeGolf, entero («C.G. Los Leones»), sin el recorrido (`clubSinRecorrido`, la
+ *  fuente única); con el id FedeGolf de la cancha cuando lo hay. null sin cancha. */
+export function clubDelTorneo(t: Pick<TorneoDelEvento, 'courses' | 'course_name'>): string | null {
+  const nombre = canchaDelTorneo(t)
+  return nombre ? clubSinRecorrido(nombre, { clubIdFedegolf: t.courses?.fedegolf_club_id ?? null }) || null : null
 }
 
 async function armarEvento(supabase: SupabaseClient, fila: FilaEvento): Promise<EventoDosFormatos | null> {
@@ -228,7 +236,7 @@ export async function fetchEventoDelEnVivo(supabase: SupabaseClient, torneoId: s
       torneos: [evento.primero, evento.segundo].map(t => ({ id: t.id, slug: t.slug, status: t.status })),
       nombre: evento.nombre,
       portadaPublica: portadaCompartible(evento.primero, evento.segundo),
-      cancha: canchaDelTorneo(torneo),
+      cancha: clubDelTorneo(torneo),
       foto: fotoDelEvento(evento),
       fecha: torneo.date_start?.slice(0, 10) ?? null,
       pestanas: pestanasDelEvento(evento, torneoId),

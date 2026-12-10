@@ -13,7 +13,7 @@ import { formatDate, frescuraVisible } from '@/lib/format'
 import type { EventoDelEnVivo } from '@/golf/torneo/dos-formatos'
 import { badgeDelTorneo } from '@/golf/tournament-status'
 import type { EstadoDelTorneo, TorneoConFechas } from '@/golf/tournament-live-status'
-import { clubOficial, unirLineaDelEvento } from '@/lib/torneo/linea-del-evento'
+import { unirLineaDelEvento } from '@/lib/torneo/linea-del-evento'
 import { rutaDeLaFichaDelTorneo, rutaDelEvento } from '@/golf/torneo/entrada-del-evento'
 import { payloadParaSeguirElEvento } from '@/lib/torneo/compartir-el-evento'
 import { ShareButton } from '@/components/share/ShareButton'
@@ -63,7 +63,7 @@ export function CabeceraDelEvento({ evento, torneo, estado, lastUpdate }: {
   // «Jueves 10 dic · C.G. Los Leones · hace 1 min»: la misma línea de la portada, más la frescura.
   const linea = unirLineaDelEvento([
     evento.fecha ? formatDate(evento.fecha, 'dia-semana') : null,
-    clubOficial(evento.cancha),
+    evento.cancha,
     enVivo && ahora > 0 ? frescuraVisible(lastUpdate, ahora) : null,
   ])
   // El título es el torneo que se mira (el evento va chico encima): con dos torneos, el nombre del evento solo no dice cuál.

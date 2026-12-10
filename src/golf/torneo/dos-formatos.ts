@@ -196,7 +196,7 @@ export interface EventoDelEnVivo {
    * ni comparte una portada que al anónimo le daría 404: comparte el torneo que se mira.
    */
   portadaPublica: boolean
-  /** Nombre de la cancha tal como viene (la vista lo acorta), o null. */
+  /** El club como lo publica FedeGolf, entero y sin recorrido (`clubDelTorneo`), o null. */
   cancha: string | null
   /** YYYY-MM-DD del torneo que se mira, o null. */
   fecha: string | null

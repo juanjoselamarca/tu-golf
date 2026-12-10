@@ -8,7 +8,7 @@ import { CabeceraDelEvento, ALTO_DE_LA_FOTO_DEL_EN_VIVO_PX } from './CabeceraDel
 import type { EventoDelEnVivo } from '@/golf/torneo/dos-formatos'
 
 const evento = {
-  nombre: 'LB Open 2026', slug: 'lb', portadaPublica: true, cancha: 'C.G. Los Leones - Los Leones (VARONES)', fecha: '2026-12-12',
+  nombre: 'LB Open 2026', slug: 'lb', portadaPublica: true, cancha: 'C.G. Los Leones', fecha: '2026-12-12',
   pestanas: [{ slug: 'ryder', etiqueta: 'Ryder Junior vs Senior', actual: true }, { slug: 'ph', etiqueta: 'Padre e Hijo', actual: false }],
 } as unknown as EventoDelEnVivo
 const torneo = { slug: 'ryder', name: 'LB Open 2026 Ryder Junior vs Senior', status: 'open', date_start: '2026-12-12', date_end: null } as never

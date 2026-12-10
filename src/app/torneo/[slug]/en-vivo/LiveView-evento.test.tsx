@@ -28,7 +28,7 @@ const evento = {
   nombre: 'LB Open 2026',
   slug: 'lb-open-2026',
   portadaPublica: true,
-  cancha: 'C.G. Los Leones - Los Leones (VARONES)',
+  cancha: 'C.G. Los Leones', // ya resuelto por clubDelTorneo
   fecha: '2026-12-10',
   pestanas: [
     { slug: 'ryder', etiqueta: 'Ryder', actual: true },
