@@ -418,6 +418,8 @@ describe('CopaRyder por iniciar', () => {
   it('con marcador y sin matches (copa sin iniciar) no dice que no hay matches armados', () => {
     render(<CopaRyder copa={{ ...copa, matches: [] }} />)
     expect(screen.getByTestId('copa-sin-matches').textContent).toBe(COPY_MATCHES_AL_INICIAR)
+    // Y sobre la frase, el marcador de la copa (el 0 a 0 y lo que hay en juego).
+    expect(screen.getByRole('group', { name: /marcador/i })).toBeTruthy()
   })
   it('sin marcador (sin grupos): «Aún no hay matches armados.»', () => {
     render(<CopaRyder copa={{ ...copa, matches: [], marcador: null }} />)

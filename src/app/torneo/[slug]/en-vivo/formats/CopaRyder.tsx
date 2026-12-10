@@ -87,8 +87,16 @@ export default function CopaRyder({ copa: recibida, audiencia = 'player', cerrad
     return () => cancelAnimationFrame(raf)
   }, [pedido, llevarAlMatch])
   if (copa.matches.length === 0) {
-    // Con marcador es la copa por iniciar (`copaSinIniciar`): los matches están armados, sus tarjetas nacen al iniciar.
-    return <p data-testid="copa-sin-matches" style={{ padding: '32px 16px', textAlign: 'center', color: 'var(--text-2)', fontFamily: SANS, fontSize: '15px', margin: 0 }}>{copa.marcador ? COPY_MATCHES_AL_INICIAR : 'Aún no hay matches armados.'}</p>
+    const frase = <p data-testid="copa-sin-matches" style={{ padding: '32px 16px', textAlign: 'center', color: 'var(--text-2)', fontFamily: SANS, fontSize: '15px', margin: 0 }}>{copa.marcador ? COPY_MATCHES_AL_INICIAR : 'Aún no hay matches armados.'}</p>
+    // Con marcador es la copa por iniciar (`copaSinIniciar`): el 0 a 0 y lo que hay en juego; los matches (sus tarjetas)
+    // nacen al iniciar.
+    if (!copa.marcador) return frase
+    return (
+      <section style={{ display: 'flex', flexDirection: 'column', gap: '10px', fontFamily: SANS, color: 'var(--text)' }}>
+        <MarcadorDeLaCopa copa={copa} enVivo={enVivo} />
+        {frase}
+      </section>
+    )
   }
   const lados = copa.lados
   const aviso = audiencia === 'organizer' ? avisoDeLaCopaAlOrganizador(copa, cerrada) : null

@@ -303,7 +303,8 @@ export default function LiveView({
         selected={selectedRound}
         onChange={setSelectedRound}
       />
-      <LiveFilterBar
+      {/* Copa por iniciar (sin matches): no hay nada que filtrar. */}
+      {!(data.copa && data.copa.matches.length === 0) && <LiveFilterBar
         categories={categories}
         // Copa o torneo de un evento (diseño v26): sin el filtro por grupo; la tabla del evento va completa.
         groups={data.copa || evento ? [] : groups}
@@ -315,7 +316,7 @@ export default function LiveView({
         onGroupChange={setGroupFilter}
         onMyViewToggle={setMyViewEnabled}
         onTVMode={puedeModoTV && !evento ? () => setTvMode(true) : undefined}
-      />
+      />}
       {avisoEquipos}
       <div>{body}</div>
       {pie}
