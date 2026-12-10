@@ -13,7 +13,7 @@ import { formatDate, frescuraVisible } from '@/lib/format'
 import type { EventoDelEnVivo } from '@/golf/torneo/dos-formatos'
 import { badgeDelTorneo } from '@/golf/tournament-status'
 import type { EstadoDelTorneo, TorneoConFechas } from '@/golf/tournament-live-status'
-import { cleanCourseName } from '@/components/course-selector/nombre-cancha'
+import { clubOficial, unirLineaDelEvento } from '@/lib/torneo/linea-del-evento'
 import { rutaDeLaFichaDelTorneo, rutaDelEvento } from '@/golf/torneo/entrada-del-evento'
 import { payloadParaSeguirElEvento } from '@/lib/torneo/compartir-el-evento'
 import { ShareButton } from '@/components/share/ShareButton'
@@ -60,15 +60,12 @@ export function CabeceraDelEvento({ evento, torneo, estado, lastUpdate }: {
     const tick = setInterval(() => setAhora(Date.now()), 1000)
     return () => clearInterval(tick)
   }, [enVivo])
-  const club = evento.cancha ? cleanCourseName(evento.cancha) : null
-  const datos = [
+  // «Jueves 10 dic · C.G. Los Leones · hace 1 min»: la misma línea de la portada, más la frescura.
+  const linea = unirLineaDelEvento([
     evento.fecha ? formatDate(evento.fecha, 'dia-semana') : null,
-    // El nombre del club como lo publica FedeGolf, entero («C.G. Los Leones»); sin club, la cancha limpia.
-    club ? club.clubName || club.displayName : null,
+    clubOficial(evento.cancha),
     enVivo && ahora > 0 ? frescuraVisible(lastUpdate, ahora) : null,
-  ].filter(Boolean).join(' · ')
-  // «Jueves 10 dic · …»: abre la línea, con mayúscula.
-  const linea = datos ? datos.charAt(0).toLocaleUpperCase('es-CL') + datos.slice(1) : ''
+  ])
   // El título es el torneo que se mira (el evento va chico encima): con dos torneos, el nombre del evento solo no dice cuál.
   const nombreDelTorneo = evento.pestanas.find(p => p.actual)?.etiqueta ?? torneo.name
   const porEmpezar = estado === 'por_jugar'

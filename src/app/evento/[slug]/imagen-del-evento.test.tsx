@@ -26,7 +26,7 @@ describe('imagenDelEvento (vista previa de WhatsApp)', () => {
     const img = (await imagenDelEvento('lb-open')) as unknown as { element: ReactNode; opts: { width: number; height: number } }
     const t = texto(img.element)
     expect(t).toContain('LB Open 2026')
-    expect(t).toMatch(/Los Leones · .*10 dic/)
+    expect(t).toMatch(/Jueves 10 dic · C.G. Los Leones/)
     expect(t.toLowerCase()).not.toContain('en vivo')
     expect(img.opts).toMatchObject({ width: 1200, height: 630 })
   })

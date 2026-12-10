@@ -161,7 +161,7 @@ describe('/evento/[slug]', () => {
   it('anónimo con los dos públicos: nombre, fecha, cancha y dos botones en el orden guardado', async () => {
     await renderPortada()
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('LB Open')
-    expect(screen.getByText('Los Leones · jueves 10 dic')).toBeTruthy()
+    expect(screen.getByText('Jueves 10 dic · Los Leones')).toBeTruthy()
     expect(screen.queryByText('Torneo dos formatos')).toBeNull()
     const botones = screen.getAllByTestId('portada-boton')
     expect(botones).toHaveLength(2)
