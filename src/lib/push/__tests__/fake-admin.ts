@@ -14,7 +14,7 @@ export interface FakeOp {
   verb: FakeVerb
   columns?: string
   selectOptions?: { count?: string; head?: boolean }
-  filters: Array<[op: 'eq' | 'neq' | 'in', column: string, value: unknown]>
+  filters: Array<[op: 'eq' | 'neq' | 'in' | 'lt', column: string, value: unknown]>
   payload?: unknown
   upsertOptions?: unknown
   limit?: number
@@ -22,7 +22,7 @@ export interface FakeOp {
   single?: 'single' | 'maybeSingle'
 }
 
-export interface FakeResponse { data?: unknown; error?: { message: string } | null; count?: number | null }
+export interface FakeResponse { data?: unknown; error?: { message: string; code?: string } | null; count?: number | null }
 
 export type FakeResponder = (op: FakeOp) => FakeResponse | undefined
 
@@ -46,6 +46,7 @@ function makeChain(op: FakeOp, responder: FakeResponder, ops: FakeOp[]) {
     eq(column: string, value: unknown) { op.filters.push(['eq', column, value]); return chain },
     neq(column: string, value: unknown) { op.filters.push(['neq', column, value]); return chain },
     in(column: string, value: unknown) { op.filters.push(['in', column, value]); return chain },
+    lt(column: string, value: unknown) { op.filters.push(['lt', column, value]); return chain },
     limit(n: number) { op.limit = n; return chain },
     maybeSingle() { op.single = 'maybeSingle'; return Promise.resolve(resolve()) },
     single() { op.single = 'single'; return Promise.resolve(resolve()) },

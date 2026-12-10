@@ -25,6 +25,7 @@ import { useScoreSync } from '@/hooks/useScoreSync'
 import { useRefreshOnResume } from '@/hooks/ronda/useRefreshOnResume'
 import { useOnlineStatus } from '@/hooks/ronda/useOnlineStatus'
 import { useHoleNavigation } from '@/hooks/ronda/useHoleNavigation'
+import { useResumenAlDejarElHoyo } from '@/hooks/ronda/useResumenAlDejarElHoyo'
 import { useBeforeUnloadWarning } from '@/hooks/ronda/useBeforeUnloadWarning'
 import { haptic } from '@/lib/ronda/helpers'
 import { useScoreboardCalc } from './hooks/useScoreboardCalc'
@@ -106,8 +107,6 @@ function ScorePageContent() {
     // para ver la confirmación de que el score anterior se guardó.
     mostrarCheckGuardado(2500)
     haptic(20)
-    // El push a quienes siguen la ronda lo dispara la capa de datos
-    // (saveRondaLibreScores) junto con cada guardado — en todos los scorers.
   }, [mostrarCheckGuardado])
   /** El match de la tarjeta en la copa (LB-I), si ya se sabe: la ronda cerrada mientras se anotaba también va ahí. */
   const destinoEnLaCopa = useRef<string | null>(null)
@@ -124,7 +123,7 @@ function ScorePageContent() {
     router.push('/dashboard')
   }, [router])
 
-  const { saveScores, saveImmediately, guardarAhora, marcarFinalizando, saveStatus, sesionCerrada, hasUnsaved, setHasUnsaved } = useScoreSave({
+  const { saveScores, saveImmediately, guardarAhora, enviarPendiente, marcarFinalizando, saveStatus, sesionCerrada, hasUnsaved, setHasUnsaved } = useScoreSave({
     codigo,
     isOnline,
     scoreSync,
@@ -192,6 +191,13 @@ function ScorePageContent() {
   // Usar defaults safe cuando ronda aún no cargó; outputs no se usan hasta
   // después de los early returns que filtran loading/null state.
   const jugadores = ronda?.ronda_libre_jugadores ?? []
+  // Un resumen por hoyo para quienes siguen la ronda (no uno por guardado): al dejar el hoyo, con lo pendiente enviado.
+  // Mientras se elige jugador el hoyo se mueve solo: no cuenta como dejar un hoyo.
+  const tarjetaEnJuego = !loading && ronda != null && activeJugadorId != null && !roundDone && (selectedPlayer != null || jugadores.length <= 1)
+  useResumenAlDejarElHoyo({
+    codigo, activo: tarjetaEnJuego, currentHoleIdx, enviarPendiente, jugadorId: activeJugadorId,
+    sinEnviar: saveStatus === 'error' || saveStatus === 'offline',
+  })
 
   const calc = useScoreboardCalc({
     ronda: rondaVista ?? { holes: 18, modo_juego: 'gross', formato_juego: 'stroke_play', hoyo_inicio: 1 },

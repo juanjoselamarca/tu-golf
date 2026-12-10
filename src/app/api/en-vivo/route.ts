@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
 import { calcularScoreRonda } from '@/golf/core/round-score'
 import { hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
+import { hoyosCerradosDeLaRonda } from '@/golf/ronda-libre/hoyos-cerrados-del-grupo'
 import { hoyosDeBolaCompartida, isSharedBallFormat, totalesBolaCompartida } from '@/golf/formats'
 import { buildLeaderboard } from '@/lib/ronda/leaderboard'
 import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
@@ -226,6 +227,12 @@ async function rondaDelFeed(supabase: Supabase, ronda: RondaRow, memos: Memos) {
     /** Una fila por jugador; en scramble/foursome una por equipo (el puntaje es del equipo). */
     jugadores,
     maxHolesCompleted: jugadores.reduce((m, j) => Math.max(m, j.holesCompleted), 0),
+    /** El «Thru» del aviso al seguir la ronda. Sin la X del Skins ni retiros: con ellos, el push del servidor lo corrige. */
+    hoyosCerrados: hoyosCerradosDeLaRonda({
+      formato, hoyoInicio: ronda.hoyo_inicio, holes: totalHoles,
+      jugadores: (ronda.ronda_libre_jugadores ?? []).map(j => ({ id: j.id, scores: j.scores as Record<string, number> | null })),
+      equipos: memos.equipos?.get(ronda.id) ?? [],
+    }),
     /** Personas en la ronda (no filas): en un scramble de 2 equipos sigue siendo 4. */
     totalJugadores,
   }

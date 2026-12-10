@@ -27,9 +27,9 @@
  * transitorio: el cliente reintenta (force) y los watchers pendientes lo
  * reciben. Con 200 el reintento no se disparaba nunca (review #449 M1).
  *
- * Una ronda en curso sin ningún hoyo terminado responde 200 con
- * `skipped: 'sin_puntajes'` y no empuja nada: el espectador recibe su primer
- * aviso con el primer puntaje (decisión de producto, 23-oct-2026).
+ * Una ronda en curso responde 200 con `skipped` y no empuja nada si el grupo
+ * todavía no cierra ningún hoyo (`sin_puntajes`) o si el último hoyo cerrado ya
+ * se avisó (`hoyo_ya_avisado`): un resumen por hoyo (LB Open, 10-dic-2026).
  */
 
 import { NextRequest, NextResponse } from 'next/server'

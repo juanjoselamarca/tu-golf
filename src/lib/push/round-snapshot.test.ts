@@ -11,12 +11,28 @@ vi.mock('@/lib/data/course-holes', () => ({
   fetchHoyosDeLaRondaLibre: vi.fn(async (_c: unknown, ronda: { course_id: string | null }) => (ronda.course_id ? catalogo9 : [])),
 }))
 vi.mock('@/lib/data/ronda-libre', () => ({ fetchRondaEquipos: vi.fn(async () => []) }))
+vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn(async () => {}) }))
 
 import { loadRoundForPush, loadRoundAccess, isRoundParticipant } from './round-snapshot'
 import { fetchRondaEquipos } from '@/lib/data/ronda-libre'
+import { captureError } from '@/lib/error-tracking'
 
-function fakeAdmin(row: Record<string, unknown> | null, error: { code: string; message: string } | null = null) {
-  return { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: row, error }) }) }) }) } as unknown as SupabaseClient
+type Respuesta = { data?: unknown[]; error?: { code: string; message: string } }
+
+/** `rondas_libres` responde `row`; las demás tablas (torneo de la tarjeta, retiros) lo que diga `otras`, o vacío. */
+function fakeAdmin(row: Record<string, unknown> | null, error: { code: string; message: string } | null = null, otras: Record<string, Respuesta> = {}) {
+  const lista = (r: Respuesta) => {
+    const chain = {
+      select: () => chain, eq: () => chain, limit: () => chain,
+      then: (ok: (v: unknown) => unknown) => Promise.resolve({ data: r.data ?? [], error: r.error ?? null }).then(ok),
+    }
+    return chain
+  }
+  return {
+    from: (table: string) => (table === 'rondas_libres'
+      ? { select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: row, error }) }) }) }
+      : lista(otras[table] ?? {})),
+  } as unknown as SupabaseClient
 }
 
 const base = {
@@ -57,6 +73,58 @@ describe('loadRoundForPush — cancha de 9 hoyos jugada a 18', () => {
 
   it('ronda inexistente → null', async () => {
     expect(await loadRoundForPush(fakeAdmin(null), 'NOPE')).toBeNull()
+  })
+})
+
+describe('loadRoundForPush — hoyos cerrados por el grupo (un resumen por hoyo, LB Open 10-dic-2026)', () => {
+  const sinCancha = { ...base, course_id: null, holes: 9 }
+  const ana = (scores: Record<string, number>) => ({ id: 'j1', nombre: 'Ana Silva', user_id: null, scores, fuera_del_hoyo: {} })
+  const beto = (scores: Record<string, number>) => ({ id: 'j2', nombre: 'Beto Soto', user_id: null, scores, fuera_del_hoyo: {} })
+  const grupoDelTorneo = (statusDeBeto: string) => ({
+    data: [{
+      id: 'g1', ronda_libre_id: 'r1', name: 'Grupo 1',
+      tournaments: { id: 't1', slug: 'lb-open', name: 'LB Open', formato_juego: 'stroke_play', format: null, status: 'in_progress', hole_count: 9, categories: [] },
+      tournament_group_players: [
+        { player_id: 'p1', jugador_ronda_id: 'j1', players: { status: 'confirmed', category_id: null } },
+        { player_id: 'p2', jugador_ronda_id: 'j2', players: { status: statusDeBeto, category_id: null } },
+      ],
+    }],
+  })
+
+  it('cuenta los hoyos que tienen número en todas las tarjetas, no los del jugador más avanzado', async () => {
+    const snap = await loadRoundForPush(fakeAdmin({ ...sinCancha, ronda_libre_jugadores: [ana({ '1': 4, '2': 5, '3': 4 }), beto({ '1': 4, '2': 5 })] }), 'X')
+    expect(snap?.hoyosCerrados).toBe(2)
+  })
+
+  it('un WD del torneo no frena el resumen del grupo', async () => {
+    const admin = fakeAdmin({ ...sinCancha, ronda_libre_jugadores: [ana({ '1': 4, '2': 5, '3': 4 }), beto({ '1': 4, '2': 5 })] }, null, { tournament_groups: grupoDelTorneo('withdrawn') })
+    expect((await loadRoundForPush(admin, 'X'))?.hoyosCerrados).toBe(3)
+  })
+
+  it('un retirado de la Timba no frena el resumen desde el hoyo en que se retiró', async () => {
+    const admin = fakeAdmin(
+      { ...sinCancha, formato_juego: 'personalizado', ronda_libre_jugadores: [ana({ '1': 4, '2': 5, '3': 4 }), beto({ '1': 4, '2': 5 })] },
+      null, { ronda_libre_retiros: { data: [{ jugador_id: 'j2', desde_hoyo: 3 }] } },
+    )
+    expect((await loadRoundForPush(admin, 'X'))?.hoyosCerrados).toBe(3)
+  })
+
+  it('si la lectura de retiros falla, cuenta sin retiros y lo reporta como warning', async () => {
+    const admin = fakeAdmin(
+      { ...sinCancha, ronda_libre_jugadores: [ana({ '1': 4, '2': 5, '3': 4 }), beto({ '1': 4, '2': 5 })] },
+      null, { tournament_groups: { error: { code: 'ETIMEDOUT', message: 'fetch failed' } } },
+    )
+    expect((await loadRoundForPush(admin, 'X'))?.hoyosCerrados).toBe(2)
+    expect(captureError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'push.round-snapshot.retiros', level: 'warning' }))
+  })
+
+  it('scramble: cuenta los hoyos que cerraron todos los equipos', async () => {
+    vi.mocked(fetchRondaEquipos).mockResolvedValueOnce([
+      { id: 'e1', nombre: 'Los Tigres', handicap_equipo: 0, handicap_equipo_juego: null, jugadorIds: ['j1'], scores: { '1': 4, '2': 5, '3': 3 } },
+      { id: 'e2', nombre: 'Las Águilas', handicap_equipo: 0, handicap_equipo_juego: null, jugadorIds: ['j2'], scores: { '1': 5 } },
+    ])
+    const snap = await loadRoundForPush(fakeAdmin({ ...sinCancha, formato_juego: 'scramble', ronda_libre_jugadores: [ana({}), beto({})] }), 'X')
+    expect(snap?.hoyosCerrados).toBe(1)
   })
 })
 

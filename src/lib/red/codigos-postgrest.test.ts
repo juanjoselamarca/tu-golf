@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { esCodigoTransitorio, esFilaInexistente } from './codigos-postgrest'
+import { esCodigoTransitorio, esColumnaInexistente, esFilaInexistente } from './codigos-postgrest'
 import { LecturaFallidaError, detalleDeLecturaFallida } from './lectura-fallida'
 
 describe('esCodigoTransitorio', () => {
@@ -25,6 +25,14 @@ describe('esCodigoTransitorio', () => {
     expect(esFilaInexistente('PGRST116')).toBe(true)
     expect(esFilaInexistente('57014')).toBe(false)
     expect(esFilaInexistente(undefined)).toBe(false)
+  })
+})
+
+describe('esColumnaInexistente', () => {
+  it('the column the database lacks or the schema cache does not have', () => {
+    expect(esColumnaInexistente('42703')).toBe(true)
+    expect(esColumnaInexistente('PGRST204')).toBe(true)
+    for (const codigo of ['PGRST200', '42501', '', null, undefined]) expect(esColumnaInexistente(codigo)).toBe(false)
   })
 })
 

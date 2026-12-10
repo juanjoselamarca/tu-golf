@@ -4,7 +4,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import { buildSpectatorPlayers } from './spectator-players'
-import { shouldNotifySpectators } from './spectator'
+import { hasAnyScore } from './spectator'
 import { buildLeaderboard } from '@/lib/ronda/leaderboard'
 import { buildRoundUpdatePlayers } from './round-update-payload'
 
@@ -21,7 +21,7 @@ describe('buildSpectatorPlayers', () => {
       parMap, siMap,
     })
     expect(players).toEqual([{ nombre: 'Los Tigres', vsPar: 0, holesCompleted: 3, totalHoles: 9 }])
-    expect(shouldNotifySpectators(players, false)).toBe(true)
+    expect(hasAnyScore(players)).toBe(true)
   })
 
   it('scramble recién creado (equipo sin scores) → no avisa', () => {
@@ -32,7 +32,7 @@ describe('buildSpectatorPlayers', () => {
       parMap, siMap,
     })
     expect(players).toEqual([{ nombre: 'Dúo Uno', vsPar: 0, holesCompleted: 0, totalHoles: 9 }])
-    expect(shouldNotifySpectators(players, false)).toBe(false)
+    expect(hasAnyScore(players)).toBe(false)
   })
 
   it('9 hoyos desde el 10: cuenta los hoyos 10..18 del equipo, no el 1..9', () => {

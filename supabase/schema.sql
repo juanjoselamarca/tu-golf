@@ -810,7 +810,8 @@ create table public."rondas_libres" (
   "anotador_turno" integer default 0 not null,
   "anotadores_previos" uuid[] default '{}'::uuid[] not null,
   "si_course_id" uuid,
-  "tardios_usados_at" timestamp with time zone
+  "tardios_usados_at" timestamp with time zone,
+  "push_hoyos_avisados" integer default 0 not null
 );
 create table public."round_metrics" (
   "id" uuid default gen_random_uuid() not null,

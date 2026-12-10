@@ -61,6 +61,7 @@ import { SkinsEnVivo } from './components/skins/SkinsEnVivo'
 import { EditarSkins } from './components/skins/EditarSkins'
 import { puedeEditarElSkins } from './hooks/useEditarSkins'
 import { useTimbaDeLaRonda } from './hooks/useTimbaDeLaRonda'
+import { hoyosCerradosDeLaRonda } from '@/golf/ronda-libre/hoyos-cerrados-del-grupo'
 import { useOfreceAnotarMiEquipo } from './hooks/useOfreceAnotarMiEquipo'
 import { netoEnVivoDeLaTarjeta } from '@/golf/leaderboard/neto-en-vivo'
 import { AYUDA_CREADOR_FALTA_QUE_TERMINEN, textoFaltaQueTerminen } from '@/components/ronda/finalizar-copy'
@@ -148,11 +149,19 @@ function RondaLibrePageContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- spectatorPlayersRaw se sigue vía spectatorKey
     [spectatorKey]
   )
+  // Formato real (no el de `vistaVisor`): el mismo que cuenta el push del servidor.
+  const hoyosCerrados = rondaLive
+    ? hoyosCerradosDeLaRonda({
+        formato: rondaLive.formato_juego, hoyoInicio: rondaLive.hoyo_inicio, holes: totalHoles,
+        jugadores: rondaLive.ronda_libre_jugadores, equipos, retiros: timba.retiros,
+      })
+    : 0
   useSpectatorNotification({
     codigo,
     courseName: ronda?.course_name ?? '',
     players: spectatorPlayers,
     totalHoles,
+    hoyosCerrados,
     isFinished: isFinished,
     formato: ronda?.formato_juego ?? null,
   })
@@ -387,6 +396,7 @@ function RondaLibrePageContent() {
               courseName={ronda.course_name}
               players={spectatorPlayers}
               totalHoles={totalHoles}
+              hoyosCerrados={hoyosCerrados}
               formato={ronda.formato_juego}
               onFollowChange={(f) => { if (f) setJustFollowed(true) }}
             />

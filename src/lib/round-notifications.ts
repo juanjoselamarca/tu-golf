@@ -110,6 +110,8 @@ export interface SpectatorNotifPayload {
   players: SpectatorPlayer[]
   /** Hoyos de la ronda (9/18). */
   totalHoles: number
+  /** Hoyos que cerró todo el grupo (`hoyosCerradosPorElGrupo`). */
+  hoyosCerrados: number
   finished?: boolean
   /** Timba y Skins: sin ranking por golpes (`buildSpectatorNotification`). */
   formato: string | null
@@ -118,16 +120,16 @@ export interface SpectatorNotifPayload {
 /**
  * Muestra o actualiza la notificación del espectador para una ronda (tag por
  * ronda: se pueden seguir varias a la vez). Mismo contenido y misma condición
- * que el push del servidor, por construcción: una ronda en curso sin puntajes
- * no se avisa (shouldNotifySpectators), ni al tocar "Seguir" ni al abrir el
- * marcador. Si había un aviso y el anotador borró el único puntaje, se retira
+ * que el push del servidor, por construcción: una ronda en curso sin hoyos
+ * cerrados no se avisa (shouldNotifySpectators), ni al tocar "Seguir" ni al abrir
+ * el marcador. Si había un aviso y el anotador borró el único hoyo, se retira
  * en vez de dejar un dato que ya no existe (el servidor no puede: el Service
  * Worker no recibe "borrar" por push).
  */
 export async function showSpectatorNotification(payload: SpectatorNotifPayload): Promise<void> {
   if (!isPushSupported() || Notification.permission !== 'granted') return
   if (!getNotifPrefs().spectator) return
-  if (!shouldNotifySpectators(payload.players, payload.finished === true)) {
+  if (!shouldNotifySpectators(payload.hoyosCerrados, payload.finished === true)) {
     await clearSpectatorNotification(payload.codigo)
     return
   }
@@ -352,7 +354,7 @@ async function postRoundUpdate(codigo: string, opts: TriggerPushOptions): Promis
  * a quienes la siguen.
  *
  * Throttle con envío final: el primer guardado de la ventana sale al instante;
- * si llegan más dentro de los 15s (4 jugadores en el mismo hoyo), se agenda UN
+ * si llegan más dentro de los 15s (hoyos pasados seguidos), se agenda UN
  * envío al cerrar la ventana — así el último puntaje siempre llega. Antes era
  * sólo "borde de entrada" y el resto de la ventana se perdía.
  *

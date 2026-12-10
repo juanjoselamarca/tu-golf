@@ -43,6 +43,8 @@ interface RondaEnVivo {
   clasificacion_bruta?: boolean
   jugadores: JugadorEnVivo[]
   maxHolesCompleted: number
+  /** Hoyos que cerró todo el grupo: el «Thru» del aviso al seguir la ronda. */
+  hoyosCerrados: number
   /** Personas en la ronda (no filas): en un scramble de 2 equipos sigue siendo 4. */
   totalJugadores: number
   /** El torneo de la ronda (null = ronda libre): las de un torneo van juntas en una tarjeta. */
@@ -343,6 +345,7 @@ export default function EnVivoPage() {
                           totalHoles: j.totalHoles,
                         }))}
                         totalHoles={ronda.holes}
+                        hoyosCerrados={ronda.hoyosCerrados}
                         formato={ronda.formato_juego}
                       />
                     </div>

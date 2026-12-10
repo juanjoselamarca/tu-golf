@@ -179,6 +179,8 @@ describe('GET /api/en-vivo — scramble y foursome', () => {
       { id: 'e2', nombre: 'Las Águilas', holesCompleted: 1, totalGross: 5, vsPar: 1, stablefordPts: null, totalHoles: 9 },
     ])
     expect(r.maxHolesCompleted).toBe(3)
+    // El aviso al espectador cuenta los hoyos que cerró todo el grupo: Las Águilas solo cerraron el 1.
+    expect(r.hoyosCerrados).toBe(1)
     // Personas en la ronda, no filas: la tarjeta sigue diciendo "4 jugadores".
     expect(r.totalJugadores).toBe(4)
     expect(omitidas).toEqual([])
@@ -198,6 +200,7 @@ describe('GET /api/en-vivo — scramble y foursome', () => {
     const { rondas: [r] } = await feed()
     expect(r.jugadores).toMatchObject([{ nombre: 'Los Tigres', holesCompleted: 2, vsPar: 0 }])
     expect(r.maxHolesCompleted).toBe(2)
+    expect(r.hoyosCerrados).toBe(2)
   })
 
   it('scramble recién creado (equipos sin scores): filas en cero, no se cae', async () => {
