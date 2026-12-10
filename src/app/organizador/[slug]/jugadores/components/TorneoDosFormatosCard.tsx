@@ -1,7 +1,8 @@
 'use client'
 
-// «Torneo dos formatos» en el panel del organizador: «Se juega junto a: [otro torneo suyo]», el orden de la portada
-// y desvincular. Lógica en hooks/useTorneoDosFormatos.ts; reglas en src/golf/torneo/dos-formatos.ts.
+// «Unir a otro torneo en un evento» en el panel del torneo: rescata una unión que no alcanzó a hacerse al crear el
+// torneo 2, o vuelve a unir dos torneos separados. El evento ya unido se maneja desde su panel (`AjustesDelEvento`).
+// Lógica en hooks/useTorneoDosFormatos.ts; reglas en src/golf/torneo/dos-formatos.ts.
 
 import { useId, useState, type CSSProperties } from 'react'
 import Link from 'next/link'
@@ -10,7 +11,7 @@ import { ConfirmModal } from '@/components/ConfirmModal'
 import { formatDate } from '@/lib/format'
 import { NOMBRE_EVENTO_MAX, nombreDelEventoValido, nombreSugeridoDelEvento } from '@/golf/torneo/dos-formatos'
 import type { TorneoVinculable } from '@/lib/data/torneos-dos-formatos'
-import { rutaDeLaPortadaParaRevisar } from '@/golf/torneo/entrada-del-evento'
+import { rutaDeLaPortadaParaRevisar, TITULO_UNIR_EN_EVENTO } from '@/golf/torneo/entrada-del-evento'
 import { quitarUnionPendienteDeLaUrl, type UnionPendiente } from '@/lib/dos-formatos-cliente'
 import { inputStyle } from '../styles'
 import type { useTorneoDosFormatos } from '../hooks/useTorneoDosFormatos'
@@ -24,6 +25,8 @@ interface Props {
    * lo avisa y deja elegidos el otro torneo, el nombre y el orden (el otro arriba: se creó primero).
    */
   unionPendiente?: UnionPendiente | null
+  /** Va dentro de un plegable que ya dice qué es: sin su propio título. */
+  sinTitulo?: boolean
 }
 
 const tarjeta: CSSProperties = {
@@ -55,7 +58,7 @@ function etiquetaDelCandidato(t: TorneoVinculable): string {
   return `${t.name}${fecha}${borrador}`
 }
 
-export function TorneoDosFormatosCard({ dos, tournamentName, unionPendiente = null }: Props) {
+export function TorneoDosFormatosCard({ dos, tournamentName, unionPendiente = null, sinTitulo = false }: Props) {
   const ids = useId()
   const [otroId, setOtroId] = useState(unionPendiente?.otroTorneoId ?? '')
   const [nombre, setNombre] = useState(unionPendiente?.nombre ?? '')
@@ -72,7 +75,7 @@ export function TorneoDosFormatosCard({ dos, tournamentName, unionPendiente = nu
   if (dos.cargando) {
     return (
       <section style={tarjeta} aria-busy="true" data-testid="dos-formatos-cargando">
-        <h2 style={titulo}>Torneo dos formatos</h2>
+        <h2 style={titulo}>{TITULO_UNIR_EN_EVENTO}</h2>
         <p style={texto}>Cargando…</p>
       </section>
     )
@@ -81,8 +84,8 @@ export function TorneoDosFormatosCard({ dos, tournamentName, unionPendiente = nu
   if (dos.errorDeCarga) {
     return (
       <section style={tarjeta} data-testid="dos-formatos-error">
-        <h2 style={titulo}>Torneo dos formatos</h2>
-        <p style={texto}>No se pudo cargar. Revisa tu conexión.</p>
+        <h2 style={titulo}>Evento de dos torneos</h2>
+        <p style={texto}>No pudimos ver si este torneo está en un evento. Revisa tu conexión.</p>
         <div style={{ marginTop: '12px' }}>
           <Button variant="nav" onClick={() => void dos.recargar()}>Reintentar</Button>
         </div>
@@ -90,88 +93,8 @@ export function TorneoDosFormatosCard({ dos, tournamentName, unionPendiente = nu
     )
   }
 
-  const v = dos.vinculo
-  if (v) {
-    // `?portada=1`: el organizador que también anota la ve igual, no cae en su tarjeta.
-    const portada = rutaDeLaPortadaParaRevisar(v.slug)
-    return (
-      <section style={tarjeta} data-testid="dos-formatos-vinculado">
-        <h2 style={titulo}>Torneo dos formatos · {v.nombre}</h2>
-        <p style={texto}>Una portada con un botón por torneo. Así se ven, de arriba abajo:</p>
-        <ol style={{ listStyle: 'none', margin: '8px 0 0', padding: 0 }}>
-          {[v.primero, v.segundo].map((t, i) => (
-            <li key={t.id} style={{ ...fila, borderTop: i ? '1px solid var(--border)' : 'none' }}>
-              <span style={numero}>{i + 1}</span>
-              <span style={{ flex: 1, minWidth: 0 }}>{t.name}</span>
-              {t.status === 'draft' && <span style={{ fontSize: '13px', color: 'var(--text-2)' }}>Borrador</span>}
-            </li>
-          ))}
-        </ol>
-        {!v.compartible && (
-          <p style={texto} data-testid="dos-formatos-no-compartible">
-            La portada se abre a todos cuando los dos torneos abran inscripciones.
-          </p>
-        )}
-        {nombreNuevo !== null && (
-          // form: «Ir»/Enter del teclado guarda (Fable F v2, P2-3).
-          <form
-            onSubmit={async e => {
-              e.preventDefault()
-              if (dos.guardando || !nombreDelEventoValido(nombreNuevo)) return
-              if (await dos.renombrar(nombreNuevo)) setNombreNuevo(null)
-            }}
-          >
-            <label htmlFor={`${ids}-renombrar`} style={etiqueta}>Nombre del evento</label>
-            <input
-              id={`${ids}-renombrar`}
-              value={nombreNuevo}
-              maxLength={NOMBRE_EVENTO_MAX}
-              onChange={e => setNombreNuevo(e.target.value)}
-              autoFocus
-              enterKeyHint="done"
-              style={{ ...inputStyle, width: '100%' }}
-            />
-            <p style={texto}>El link de la portada no cambia.</p>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>
-              <Button type="submit" variant="nav" loading={dos.guardando} disabled={!nombreDelEventoValido(nombreNuevo)}>
-                Guardar nombre
-              </Button>
-              <Button type="button" variant="ghost" disabled={dos.guardando} onClick={() => { dos.limpiarError(); setNombreNuevo(null) }}>
-                Cancelar
-              </Button>
-            </div>
-            {/* El error va junto a la acción que lo causó (Fable F v2, P2-4). */}
-            {dos.error && <p role="alert" style={{ ...texto, color: 'var(--status-closed-fg)' }}>{dos.error}</p>}
-          </form>
-        )}
-        {nombreNuevo === null && dos.error && <p role="alert" style={{ ...texto, color: 'var(--status-closed-fg)' }}>{dos.error}</p>}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '16px' }}>
-          {/* Con el form de nombre abierto, un error de orden saldría pegado a «Guardar nombre» (Fable F v3). */}
-          <Button variant="nav" loading={dos.guardando} disabled={nombreNuevo !== null} onClick={() => void dos.invertirOrden()}>Cambiar orden</Button>
-          {nombreNuevo === null && (
-            <Button variant="ghost" disabled={dos.guardando} onClick={() => { dos.limpiarError(); setNombreNuevo(v.nombre) }}>Cambiar nombre</Button>
-          )}
-          <Link
-            href={portada}
-            style={{ display: 'inline-flex', alignItems: 'center', minHeight: '48px', padding: '0 16px', fontSize: '16px', fontWeight: 600, color: 'var(--brand-on-bg)', textDecoration: 'none' }}
-          >
-            Ver portada
-          </Link>
-          <Button variant="ghost" disabled={dos.guardando} onClick={() => setConfirmarDesvincular(true)}>Desvincular</Button>
-        </div>
-        <ConfirmModal
-          isOpen={confirmarDesvincular}
-          title="¿Desvincular los torneos?"
-          description="La portada deja de existir y su link ya no abre. Cada torneo sigue igual, con sus inscritos y resultados."
-          confirmText="Desvincular"
-          cancelText="Cancelar"
-          variant="warning"
-          onCancel={() => setConfirmarDesvincular(false)}
-          onConfirm={() => { setConfirmarDesvincular(false); setNombreNuevo(null); void dos.desvincular() }}
-        />
-      </section>
-    )
-  }
+  // Ya unidos, el evento se maneja desde su panel (`AjustesDelEvento`): esta tarjeta solo rescata una unión pendiente.
+  if (dos.vinculo) return null
 
   const nombreValido = nombreDelEventoValido(nombreDelEvento)
   const mismaFecha = dos.candidatos.filter(t => t.mismaFecha)
@@ -179,18 +102,18 @@ export function TorneoDosFormatosCard({ dos, tournamentName, unionPendiente = nu
 
   return (
     <section style={tarjeta} data-testid="dos-formatos-sin-vinculo">
-      <h2 style={titulo}>Torneo dos formatos</h2>
-      <p style={texto}>¿Este torneo se juega junto a otro tuyo el mismo día? Únelos en una portada con un botón para cada uno.</p>
+      {!sinTitulo && <h2 style={titulo}>{TITULO_UNIR_EN_EVENTO}</h2>}
+      <p style={texto}>Si se juega el mismo día junto a otro torneo tuyo, únelos: quedan en una portada con un botón para cada uno.</p>
       {unionPendiente && (
         <p role="alert" style={avisoPendiente} data-testid="dos-formatos-union-pendiente">
           {dos.candidatos.some(t => t.id === unionPendiente.otroTorneoId)
-            ? `No se alcanzó a unir a «${unionPendiente.nombre}». Revisa abajo y toca «Vincular torneos».`
+            ? `No se alcanzó a unir a «${unionPendiente.nombre}». Revisa abajo y toca «Unir en un evento».`
             : `No se alcanzó a unir a «${unionPendiente.nombre}», y el otro torneo no aparece entre tus torneos libres. Elígelo abajo si está, o únelos desde su panel.`}
         </p>
       )}
 
       {dos.candidatos.length === 0 ? (
-        <p style={{ ...texto, marginTop: '12px' }}>No tienes otro torneo libre para vincular.</p>
+        <p style={{ ...texto, marginTop: '12px' }}>No tienes otro torneo libre para unir.</p>
       ) : (
         <>
           <label htmlFor={`${ids}-otro`} style={etiqueta}>Se juega junto a</label>
@@ -253,7 +176,7 @@ export function TorneoDosFormatosCard({ dos, tournamentName, unionPendiente = nu
                     if (ok) { setOtroId(''); setNombre(''); setNombreTocado(false); setEsteArriba(true); quitarUnionPendienteDeLaUrl() }
                   }}
                 >
-                  Vincular torneos
+                  Unir en un evento
                 </Button>
               </div>
             </>

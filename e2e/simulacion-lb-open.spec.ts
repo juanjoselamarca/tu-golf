@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { adminDePruebas, simulacionHabilitada, Bitacora, foto, login, nuevoContexto, type Evento } from './helpers/simulacion-lb/base'
 import { crearCuentas, email, LEONES_VARONES, jugador, JUNIORS, limpiar, ORGANIZADOR, PAREJAS, SENIORS, type Jugador } from './helpers/simulacion-lb/datos'
 import { alta, irAInscritos, type Medida } from './helpers/simulacion-lb/inscripcion'
+import { slugDe, unirEnEvento } from './helpers/simulacion-lb/comun'
 import { armarRyder, armarPadreHijo, asignarAnotadores, jugarTodo, compararConOraculo, cierre, limpiarSiSePide } from './helpers/simulacion-lb/juego'
 
 /**
@@ -125,15 +126,8 @@ async function explorarOrganizador(p: Page, b: Bitacora): Promise<Evento> {
   const ph = await crearTorneoPorUI(p, b, { nombre: 'SIM LB Padre-Hijo', formato: 'Scramble', categorias: ['General'], foto: '11-ph', hoyos: 'Hoyos 10-18' })
   b.log(`ph url ${ph}`)
   await foto(p, '12-ph-panel')
-  // Torneo dos formatos: desde el panel del Padre-Hijo se elige el Ryder.
-  const sel = p.getByRole('combobox', { name: 'Se juega junto a' })
-  await sel.selectOption({ index: 1 })
-  await p.getByRole('textbox', { name: 'Nombre del evento' }).fill('SIM LB Open 2026')
-  await p.getByRole('radio', { name: 'SIM LB Ryder Junior vs Senior' }).check()
-  await foto(p, '13-dos-formatos-form')
-  await p.getByRole('button', { name: 'Vincular torneos' }).click()
-  await p.waitForTimeout(2500)
-  await foto(p, '14-dos-formatos-vinculado')
+  // Un evento con los dos (la creación del evento por la UI la mide `simulacion-lb-perfiles`).
+  const portada = await unirEnEvento(p, ph, 'SIM LB Ryder Junior vs Senior', 'SIM LB Open 2026')
   // Abrir inscripciones en los dos.
   for (const url of [ph, ryder]) {
     await p.goto(url)
@@ -143,14 +137,8 @@ async function explorarOrganizador(p: Page, b: Bitacora): Promise<Evento> {
   await foto(p, '15-ryder-abierto')
   const wa = await p.getByRole('link', { name: 'Compartir por WhatsApp' }).getAttribute('href')
   b.log(`whatsapp ryder: ${decodeURIComponent(wa?.split('text=')[1] ?? '')}`)
-  // La gestión de la portada vive en Preparar, plegada bajo la tarjeta del otro torneo (v26).
-  await p.goto(`${ryder}?paso=preparar`)
-  await p.getByText('Orden, nombre y portada del evento', { exact: true }).click()
-  const portada = await p.getByRole('link', { name: 'Ver portada' }).getAttribute('href')
-  const slugDe = (u: string) => u.split('/organizador/')[1].split('/')[0]
-  // «Ver portada» del panel lleva «?portada=1» (el organizador quiere VER la portada). El link que se comparte es el
-  // limpio: con él, el anotador con una pantalla en curso cae directo en su tarjeta, y eso es lo que se simula.
-  return { ryder, ph, portada: portada!.split('?')[0], slugRyder: slugDe(ryder), slugPh: slugDe(ph) }
+  // El link que se comparte es el limpio: con él, el anotador con una pantalla en curso cae directo en su tarjeta.
+  return { ryder, ph, portada, slugRyder: slugDe(ryder), slugPh: slugDe(ph) }
 }
 
 /**

@@ -8,6 +8,7 @@ import { esErrorGruposFijos } from '@/lib/data/tournaments/groups'
 import { nombreDelInscrito } from '@/lib/data/tournaments/motivo-para-no-iniciar'
 import type { Category, Player, Tournament } from '../types'
 import type { Profile } from './useProfileSearch'
+import type { LineaDeLaLista, LineaFallida, ResultadoDeInscribir } from './listaPegada'
 
 interface UsePlayersArgs {
   tournament: Tournament & { codigo?: string | null }
@@ -229,23 +230,25 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
   }
 
   /**
-   * Inscribe multiples invitados de una sola vez. Itera secuencialmente
-   * para respetar la validacion de cupo del servidor (si el torneo se llena
-   * a mitad de camino, los siguientes fallan con tournament_full y se
-   * reporta cuantos entraron). Retorna la cantidad efectivamente inscrita.
+   * Inscribe varios invitados de una vez («Varios»). Va uno por uno, en orden, para respetar el cupo que valida el
+   * servidor: si el torneo se llena a mitad de camino, el resto no se intenta. Devuelve cuántos entraron y las
+   * líneas que no, cada una con su motivo, para que queden escritas en el campo y no haya que adivinar cuáles
+   * fueron (re-pegar la lista entera duplicaba a los que sí entraron). El éxito lo dice la hoja (`role="status"`);
+   * acá solo se avisa cuando no entró ninguno.
    */
   const inscribirBatch = async (
-    entries: Array<{ name: string; hcp: number | null }>,
+    entries: LineaDeLaLista[],
     selectedCat: string,
-  ): Promise<number> => {
-    if (entries.length === 0) return 0
+  ): Promise<ResultadoDeInscribir> => {
+    if (entries.length === 0) return { agregados: 0, fallidas: [] }
     setLoading(true)
     const catId = selectedCat || categories[0]?.id || null
-    let added = 0
-    const errors: string[] = []
+    let agregados = 0
+    const fallidas: LineaFallida[] = []
 
     try {
-      for (const entry of entries) {
+      for (let k = 0; k < entries.length; k++) {
+        const entry = entries[k]
         const name = entry.name.trim()
         if (!name) continue
 
@@ -256,34 +259,32 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
             body: JSON.stringify({ mode: 'guest', guestName: name, handicapIndex: entry.hcp, categoryId: catId }),
           })
           if (res.ok) {
-            added++
+            agregados++
           } else {
             const data = await res.json().catch(() => ({}))
             if (data?.error === 'tournament_full') {
-              errors.push(`${name}: cupo lleno`)
-              // Stop trying — remaining players won't fit either
+              // Lleno: los que quedan tampoco entran, y quedan todos escritos.
+              for (const resto of entries.slice(k)) fallidas.push({ ...resto, motivo: 'cupo lleno' })
               break
             }
-            errors.push(`${name}: ${data?.message || 'error'}`)
+            fallidas.push({ ...entry, motivo: data?.message || 'no se pudo inscribir' })
           }
         } catch {
-          errors.push(`${name}: error de conexion`)
+          // Sin respuesta no se sabe si el servidor lo inscribió (señal mala en cancha): antes de reintentar hay que
+          // mirar la lista, porque el servidor no deduplica invitados por nombre.
+          fallidas.push({ ...entry, motivo: 'sin conexión; revisa si ya aparece inscrito antes de reintentar' })
         }
       }
 
       await fetchPlayers()
 
-      if (added > 0 && errors.length === 0) {
-        showSuccess('Jugadores agregados', `${added} invitado${added !== 1 ? 's' : ''} inscrito${added !== 1 ? 's' : ''} correctamente.`)
-      } else if (added > 0 && errors.length > 0) {
-        showWarning('Inscripcion parcial', `${added} agregado${added !== 1 ? 's' : ''}, ${errors.length} con error: ${errors[0]}`)
-      } else if (errors.length > 0) {
-        showError('Error', errors[0])
+      if (agregados === 0 && fallidas.length > 0) {
+        showError('No se agregó ninguno', `${fallidas[0].name}: ${fallidas[0].motivo}`)
       }
     } finally {
       setLoading(false)
     }
-    return added
+    return { agregados, fallidas }
   }
 
   return {

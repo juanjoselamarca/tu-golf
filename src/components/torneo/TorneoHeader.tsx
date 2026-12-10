@@ -16,6 +16,7 @@
 
 import type { ReactNode } from 'react'
 import { getFormat, KNOWN_FORMAT_KEYS } from '@/golf/formats'
+import { sufijoDeModalidad } from '@/golf/core/rules'
 import { COPY_CLASIFICACION_BRUTA } from '@/lib/vista-publica-copy'
 import { badgeDelTorneo } from '@/golf/tournament-status'
 import type { StatusAudience, VistaDelBadge } from '@/golf/tournament-status'
@@ -34,7 +35,6 @@ const LIVE_PULSE_KEYFRAMES = `
 }
 `
 
-const MODO_LABEL: Record<'gross' | 'neto', string> = { gross: 'Bruto', neto: 'Neto' }
 
 export interface TorneoHeaderProps {
   name: string
@@ -72,7 +72,7 @@ function metaLine(p: TorneoHeaderProps): string {
     p.holeCount ? `${p.holeCount} hoyos` : null,
     ...(p.clasificacionBruta
       ? [formatName, COPY_CLASIFICACION_BRUTA]
-      : [`${formatName} ${MODO_LABEL[p.modo]}`.trim()]),
+      : [[formatName, sufijoDeModalidad(p.format, p.modo)].filter(Boolean).join(' ')]),
     p.dateStr || null,
   ].filter(Boolean).join('  ·  ')
 }

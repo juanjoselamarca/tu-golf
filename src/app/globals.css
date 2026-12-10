@@ -906,3 +906,9 @@ html, body { overflow-x: hidden; max-width: 100vw; }
 [data-theme="dark"] .menu-flotante { background: color-mix(in srgb, var(--bg-surface) 90%, #ffffff); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); }
 .menu-flotante-fila:hover, .menu-flotante-fila:active { background: var(--surface-soft); }
 .menu-flotante-fila:focus-visible { outline: 2px solid var(--brand-on-bg); outline-offset: -2px; }
+
+/* Foto del evento (BandaDelEvento). Si la del organizador no carga, Chrome y Firefox pintan el pseudo-elemento de un
+   <img> roto (en uno sano no se pinta): tapa el ícono de imagen rota con la foto de cancha de la marca. Sin JS. Safari
+   no muestra ícono con alt="": queda a la vista el fondo del contenedor, la misma foto. */
+.banda-del-evento-foto { color: transparent; }
+.banda-del-evento-foto::before { content: ''; position: absolute; inset: 0; background: #070d18 url('/home/hero-2.webp') center / cover no-repeat; }

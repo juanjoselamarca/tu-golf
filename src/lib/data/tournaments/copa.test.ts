@@ -46,7 +46,7 @@ interface MatchDePrueba {
   alReves?: boolean
 }
 
-function torneo(matches: MatchDePrueba[], categorias = [SENIOR, JUNIOR]) {
+function torneo(matches: MatchDePrueba[], categorias: Array<{ id: string; name: string; capitan_player_id?: string | null }> = [SENIOR, JUNIOR]) {
   tarjetas.clear()
   const players: Array<{ id: string; category_id: string | null }> = []
   const grupos = matches.map((m) => {
@@ -80,7 +80,7 @@ function torneo(matches: MatchDePrueba[], categorias = [SENIOR, JUNIOR]) {
   return { sb: sb as never, row: { id: 't1', categories: categorias, tournament_groups: grupos } }
 }
 
-async function copaDe(matches: MatchDePrueba[], categorias?: Array<{ id: string; name: string }>) {
+async function copaDe(matches: MatchDePrueba[], categorias?: Array<{ id: string; name: string; capitan_player_id?: string | null }>) {
   const { sb, row } = torneo(matches, categorias)
   return armarCopaDelTorneo(sb, row, null)
 }
@@ -103,6 +103,16 @@ describe('ladosDeLaCopa', () => {
 })
 
 describe('armarCopaDelTorneo', () => {
+  it('capitán por jugador (inbox 10-dic): la marca va solo en el capitán de su equipo, no en su rival', async () => {
+    // Senior designa a p1b; Junior no tiene capitán. Un capitán que ya no es del equipo no se marca.
+    const conCapitan = [{ ...JUNIOR, capitan_player_id: null }, { ...SENIOR, capitan_player_id: 'p1b' }]
+    const copa = await copaDe([JUNIOR_5_Y_4, { ...EMPATE_AS, n: 2 }], conCapitan)
+    const m1 = copa.matches.find((m) => m.grupo === 'Match 1')!
+    const m2 = copa.matches.find((m) => m.grupo === 'Match 2')!
+    expect([m1.a.capitan, m1.b.capitan]).toEqual([undefined, true])
+    expect([m2.a.capitan, m2.b.capitan]).toEqual([undefined, undefined])
+  })
+
   it('match cerrado 5&4 con la tarjeta cerrada: oficial, sin rellenar los 4 hoyos', async () => {
     const copa = await copaDe([{ ...JUNIOR_5_Y_4, a: PAR.slice(0, 5), b: JUNIOR_5_Y_4.b.slice(0, 5) }])
     expect(copa.matches[0]).toMatchObject({ estado: 'cerrado', marcador: '5&4', lider: 'a', jugados: 5 })

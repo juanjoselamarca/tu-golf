@@ -29,14 +29,23 @@ function cliente(respuestas: Record<string, Resp[]>) {
 }
 
 const RYDER = { id: 't1', slug: 'ryder', name: 'Ryder', course_id: 'c1', date_start: '2026-12-10', hole_count: 9, hoyo_inicio: 1, formato_juego: 'match_play' }
+// La fila trae el status (para decidir); el primer torneo devuelto no.
+const FILA_RYDER = { ...RYDER, status: 'open' }
 const PH = { ...RYDER, id: 't2', slug: 'padre-hijo', name: 'Padre-Hijo', hoyo_inicio: 10, formato_juego: 'scramble' }
 const conPortada = (t: typeof RYDER) => ({ ...t, status: 'draft', modo_juego: 'neto', date_end: null, course_name: null, organizer_id: 'u1', courses: null })
 const FILA = { id: 'e1', slug: 'lb-open-x', nombre: 'LB Open 2026', organizer_id: 'u1', torneo_primero: 't1', torneo_segundo: 't2' }
 
 describe('fetchPrimerTorneoDelEvento', () => {
   it('libre: ok, con los hoyos que juega', async () => {
-    const r = await fetchPrimerTorneoDelEvento(cliente({ tournaments: [{ data: RYDER }], torneos_dos_formatos: [{ data: null }] }), 'u1', 'ryder', 'LB Open 2026')
+    const r = await fetchPrimerTorneoDelEvento(cliente({ tournaments: [{ data: FILA_RYDER }], torneos_dos_formatos: [{ data: null }] }), 'u1', 'ryder', 'LB Open 2026')
     expect(r).toEqual({ estado: 'ok', primero: { ...RYDER, hole_count: 9 } })
+  })
+
+  it('ya empezó o terminó y no está en un evento: ya_empezo (no se une)', async () => {
+    for (const status of ['in_progress', 'closed']) {
+      const r = await fetchPrimerTorneoDelEvento(cliente({ tournaments: [{ data: { ...RYDER, status } }], torneos_dos_formatos: [{ data: null }] }), 'u1', 'ryder', 'LB Open 2026')
+      expect(r).toEqual({ estado: 'ya_empezo', primero: { ...RYDER, hole_count: 9 } })
+    }
   })
 
   it('no está (o es de otro organizador): no_encontrado', async () => {
@@ -51,7 +60,7 @@ describe('fetchPrimerTorneoDelEvento', () => {
 
   it('la lectura del evento falla: error', async () => {
     const r = await fetchPrimerTorneoDelEvento(
-      cliente({ tournaments: [{ data: RYDER }], torneos_dos_formatos: [{ error: { code: '57014', message: 'timeout' } }] }),
+      cliente({ tournaments: [{ data: FILA_RYDER }], torneos_dos_formatos: [{ error: { code: '57014', message: 'timeout' } }] }),
       'u1', 'ryder', 'LB Open 2026',
     )
     expect(r).toEqual({ estado: 'error' })

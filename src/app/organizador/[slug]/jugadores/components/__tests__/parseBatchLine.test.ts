@@ -1,7 +1,7 @@
 // Inscripción masiva del organizador. El hándicap se saca del FINAL de la línea, antes de partir por comas:
 // "Juan Pérez, 18,5" quedaba en 18 (Excel chileno usa coma decimal). "+2" es un plus (se guarda −2).
 import { describe, it, expect } from 'vitest'
-import { parseBatchLine } from '../InscribirPlayerForm'
+import { parseBatchLine } from '../../hooks/listaPegada'
 
 describe('parseBatchLine', () => {
   it.each([

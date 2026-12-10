@@ -192,6 +192,45 @@ export function agruparPorSalida<G extends { tee_time: HoraDeSalida }>(grupos: R
   return salidas
 }
 
+/** Una salida numerada: «Salida 1 · 08:10». `hora` es la del primer grupo (todos salen al mismo instante). */
+export interface SalidaNumerada<G> {
+  /** 1, 2, 3… por hora de salida. */
+  numero: number
+  /** El `tee_time` de la salida (ISO); null = sin hora. */
+  hora: string | null
+  grupos: G[]
+}
+
+/**
+ * Las salidas EN ORDEN DE HORA y numeradas (Juanjo 10-dic: «las salidas SIEMPRE se deben reordenar por horario y las
+ * que tienen el mismo horario se muestran juntas por salida con número de salida»). FUENTE ÚNICA del orden y del número
+ * de salida que ve el comité (Tarjetas del panel y torre de control). Mismo instante = misma salida (`mismaSalida`);
+ * los grupos sin hora van al final, cada uno su propia salida, en el orden recibido (el sort es estable).
+ */
+export function salidasPorHora<G>(grupos: ReadonlyArray<G>, horaDe: (g: G) => HoraDeSalida): SalidaNumerada<G>[] {
+  const instante = (g: G) => {
+    const h = horaDe(g)
+    const ms = h == null ? NaN : Date.parse(h)
+    return Number.isFinite(ms) ? ms : Number.POSITIVE_INFINITY
+  }
+  const ordenados = [...grupos].sort((a, b) => instante(a) - instante(b) || 0)
+  const salidas: SalidaNumerada<G>[] = []
+  for (const g of ordenados) {
+    const s = salidas.find((x) => mismaSalida(x.hora, horaDe(g)))
+    if (s) s.grupos.push(g)
+    else salidas.push({ numero: salidas.length + 1, hora: horaDe(g) ?? null, grupos: [g] })
+  }
+  return salidas
+}
+
+/**
+ * ¿Alguna salida tiene hora? Sin ninguna, numerarlas («Salida 1», «Salida 2»…, una por grupo) inventa un orden que
+ * el comité no fijó: se muestran como una sola lista, sin encabezados (revisión 10-dic).
+ */
+export function hayHoraDeSalida(salidas: ReadonlyArray<Pick<SalidaNumerada<unknown>, 'hora'>>): boolean {
+  return salidas.some((s) => s.hora != null && Number.isFinite(Date.parse(s.hora)))
+}
+
 /**
  * ¿La cuenta `userId` juega en este grupo o en uno de su misma salida (`mismaSalida`)? Es el jugador que puede
  * anotarlo (`puedeAnotarElGrupo`); el panel usa la misma regla vía `mismaSalida` (`anotadoresPorSalida`,

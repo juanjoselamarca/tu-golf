@@ -20,12 +20,14 @@ import { useRefrescoDelCierre } from './hooks/useRefrescoDelCierre'
 import { useTournamentLifecycle } from './hooks/useTournamentLifecycle'
 import { TournamentInvitationCard } from './components/TournamentInvitationCard'
 import { TorneoDosFormatosCard } from './components/TorneoDosFormatosCard'
+import { TITULO_UNIR_EN_EVENTO } from '@/golf/torneo/entrada-del-evento'
 import { useTorneoDosFormatos } from './hooks/useTorneoDosFormatos'
 import { TournamentMembersCard } from './components/TournamentMembersCard'
 import { useTournamentMembers } from './hooks/useTournamentMembers'
 import type { InscribirMode } from './components/InscribirPlayerForm'
 import { AgregarJugadorSheet, BotonAgregarJugador } from './components/AgregarJugadorSheet'
 import { useLoteDelAlta } from './hooks/useLoteDelAlta'
+import type { LineaDeLaLista, ResultadoDeInscribir } from './hooks/listaPegada'
 import { ListaDeInscritos } from './components/ListaDeInscritos'
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 import { useIndiceOHcpDelAlta } from './hooks/useIndiceOHcpDelAlta'
@@ -33,6 +35,7 @@ import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
 import { CupoSection } from './components/CupoSection'
 import { GroupsSection } from './components/GroupsSection'
 import { PuntajeDeLaCopaSection } from './components/PuntajeDeLaCopaSection'
+import { CapitanesDeLaCopaSection } from './components/CapitanesDeLaCopaSection'
 import { isMatchPlayFormat, isSharedBallFormat, resolveFormatoJuego } from '@/golf/formats'
 import { useCategoriaDeInscrito } from './hooks/useCategoriaDeInscrito'
 import { useHcpEditor } from '../scoring/hooks/useHcpEditor'
@@ -57,6 +60,7 @@ import { useHoyosDelTorneo } from './hooks/useHoyosDelTorneo'
 import { ResumenDelTorneo } from './components/ResumenDelTorneo'
 import { SelectorDeHoyos } from './components/SelectorDeHoyos'
 import { TarjetaDelOtroFormato } from './components/TarjetaDelOtroFormato'
+import { TarjetaDelEvento } from './components/TarjetaDelEvento'
 import { TorreDeControl } from './components/TorreDeControl'
 import { TarjetasPorFinalizar } from './components/TarjetasPorFinalizar'
 import { CierreDelTorneo } from './components/CierreDelTorneo'
@@ -67,9 +71,6 @@ import { escalaDelHcpVisible } from '@/golf/torneo/hcp-visible-del-torneo'
 
 import type { Tournament, Category, Player } from './types'
 import { isTeamFormat } from './types'
-
-/** El plegable bajo la tarjeta del otro formato: dice qué guarda (C13, 07-dic: «Portada del evento» parecía un título vacío). */
-export const TEXTO_AJUSTES_DEL_EVENTO = 'Orden, nombre y portada del evento'
 
 export type { Player } from './types'
 
@@ -172,8 +173,8 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
       setGuestTee(null)
       setAgregando(false)
     })
-  const handleInscribirBatch = async (entries: Array<{ name: string; hcp: number | null }>) =>
-    faltaEquipo() ? (pedirEquipo(), 0) : inscribirBatch(entries, selectedCat)
+  const handleInscribirBatch = async (entries: LineaDeLaLista[]): Promise<ResultadoDeInscribir> =>
+    faltaEquipo() ? (pedirEquipo(), { agregados: 0, fallidas: [] }) : inscribirBatch(entries, selectedCat)
   const handleDescalificar = disqualifyPlayer
 
   const {
@@ -345,21 +346,35 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
           <>
             <ResumenDelTorneo tournament={tournament} categories={categories} />
             <SelectorDeHoyos {...hoyos} onElegir={(o) => void hoyos.elegir(o)} />
+            {/* El evento se maneja desde su panel (Juanjo 9-dic, «casa única»): acá solo el camino hacia allá. Unir a
+                mano queda para rescatar una unión que no alcanzó a hacerse al crear el torneo 2 (arriba, avisada) o
+                para volver a unir dos separados (abajo y plegado: no compite con preparar el torneo). */}
             {dosFormatos.vinculo ? (
-              <>
-                <TarjetaDelOtroFormato vinculo={dosFormatos.vinculo} torneoId={tournament.id} />
-                {/* Orden, nombre, portada y desvincular siguen a mano, plegados bajo la tarjeta. */}
-                <details style={{ marginTop: 8 }}>
-                  <summary className="plegable-summary" style={{ minHeight: 44, display: 'flex', alignItems: 'center', cursor: 'pointer', color: 'var(--text-2)', fontSize: 15, gap: 6 }}>{TEXTO_AJUSTES_DEL_EVENTO}<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></summary>
-                  <TorneoDosFormatosCard dos={dosFormatos} tournamentName={tournament.name} />
-                </details>
-              </>
-            ) : (
+              <TarjetaDelEvento vinculo={dosFormatos.vinculo} torneoId={tournament.id} />
+            ) : unionPendiente || dosFormatos.errorDeCarga ? (
               <TorneoDosFormatosCard dos={dosFormatos} tournamentName={tournament.name} unionPendiente={unionPendiente} />
+            ) : null}
+            {/* En un evento la lista la arma el comité: un tope de inscritos no aplica (simulación LB Open 09-dic). Sin
+                saber todavía si es de un evento, no se ofrece. */}
+            {!yaVinculado && !dosFormatos.cargando && !dosFormatos.errorDeCarga && (
+              <CupoSection slug={tournament.slug} initialMax={tournament.max_players ?? null} approvedCount={aprobadosCount} />
             )}
-            {/* En un evento la lista la arma el comité: un tope de inscritos no aplica (simulación LB Open 09-dic). */}
-            {!yaVinculado && <CupoSection slug={tournament.slug} initialMax={tournament.max_players ?? null} approvedCount={aprobadosCount} />}
             <TournamentMembersCard members={members} />
+            {!dosFormatos.vinculo && !unionPendiente && !dosFormatos.cargando && !dosFormatos.errorDeCarga
+              && dosFormatos.candidatos.length > 0 && torneoSinEmpezar(tournamentStatus) && (
+              <details className="mt-6" data-testid="unir-en-evento">
+                <summary
+                  className="plegable-summary"
+                  style={{ minHeight: 48, display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', color: 'var(--text-2)', fontSize: 15, fontWeight: 600 }}
+                >
+                  {TITULO_UNIR_EN_EVENTO}
+                  <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>
+                </summary>
+                <div className="mt-2">
+                  <TorneoDosFormatosCard dos={dosFormatos} tournamentName={tournament.name} sinTitulo />
+                </div>
+              </details>
+            )}
           </>
         )}
 
@@ -462,6 +477,10 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
             {/* Copa match play: cada grupo es un match y puede valer 1, 2 o 3 puntos (decisión 01-dic). */}
             {isMatchPlayFormat(resolveFormatoJuego(tournament)) && (
               <PuntajeDeLaCopaSection slug={tournament.slug} clave={groups.map((g) => g.id).join(',')} />
+            )}
+            {/* Copa: el capitán de cada equipo, uno por equipo (inbox 10-dic). */}
+            {isMatchPlayFormat(resolveFormatoJuego(tournament)) && ladosDeCopa && (
+              <CapitanesDeLaCopaSection slug={tournament.slug} clave={players.map((p) => `${p.id}:${p.category_id}:${p.status}`).join(',')} />
             )}
             <EnlaceDelPanel href={`/organizador/${tournament.slug}/salida`}>Hoja de salida</EnlaceDelPanel>
           </>

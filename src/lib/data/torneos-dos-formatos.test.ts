@@ -12,6 +12,7 @@ import {
   fetchEventosDelOrganizador,
   fetchPortadaPorSlug,
   listarTorneosVinculables,
+  ambosSinEmpezar,
 } from './torneos-dos-formatos'
 
 type Resp = { data?: unknown; error?: { code?: string; message?: string; hint?: string } | null }
@@ -131,6 +132,8 @@ describe('listarTorneosVinculables', () => {
     expect(lista.map(t => [t.id, t.mismaFecha])).toEqual([['b', true], ['a', false]])
     expect(llamadas.some(l => l.tabla === 'tournaments' && l.op === 'eq' && l.args[0] === 'organizer_id' && l.args[1] === 'u1')).toBe(true)
     expect(llamadas.some(l => l.tabla === 'tournaments' && l.op === 'neq' && l.args[1] === 't1')).toBe(true)
+    // Solo los sin empezar: unir uno empezado o cerrado no se podría separar después.
+    expect(llamadas.some(l => l.tabla === 'tournaments' && l.op === 'in' && l.args[0] === 'status' && JSON.stringify(l.args[1]) === JSON.stringify(['draft', 'open']))).toBe(true)
   })
   it('sin la tabla igual lista los torneos', async () => {
     const { client } = cliente({
@@ -236,5 +239,16 @@ describe('eventoDeLaFicha (acceso a la portada desde el link suelto de un torneo
   it('torneo suelto → sin portada; sin lectura → null y sin portada', async () => {
     expect(await eventoDeLaFicha(cliente({ torneos_dos_formatos: { data: null } }).client, 't9')).toEqual({ enEvento: false, portada: null })
     expect(await eventoDeLaFicha(cliente({ torneos_dos_formatos: { error: { code: '500', message: 'caída' } } }).client, 't9')).toEqual({ enEvento: null, portada: null })
+  })
+})
+
+describe('ambosSinEmpezar', () => {
+  it('true con los dos sin empezar; false si uno empezó o cerró; null si no se ven los dos', async () => {
+    const con = (data: unknown[]) => cliente({ tournaments: { data } }).client
+    expect(await ambosSinEmpezar(con([{ id: 'a', status: 'draft' }, { id: 'b', status: 'open' }]), ['a', 'b'])).toBe(true)
+    expect(await ambosSinEmpezar(con([{ id: 'a', status: 'open' }, { id: 'b', status: 'in_progress' }]), ['a', 'b'])).toBe(false)
+    expect(await ambosSinEmpezar(con([{ id: 'a', status: 'open' }, { id: 'b', status: 'closed' }]), ['a', 'b'])).toBe(false)
+    expect(await ambosSinEmpezar(con([{ id: 'a', status: 'open' }]), ['a', 'b'])).toBeNull()
+    expect(await ambosSinEmpezar(con([{ id: 'a', status: 'in_progress' }]), ['a', 'b'])).toBe(false)
   })
 })

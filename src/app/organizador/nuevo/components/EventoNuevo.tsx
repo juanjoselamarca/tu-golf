@@ -17,12 +17,28 @@ import { rutaDeLaPortadaParaRevisar, rutaPanelDelEvento, rutaPanelDelTorneo } fr
 import { inputStyle, labelStyle, pageStyle } from '../styles'
 import { olvidarEventoDelBorrador, rutaDelBorrador } from '../evento-del-borrador'
 import { nombreDelEvento, pasoDelEvento, textoDelAviso, textosDelProblema, type EventoNuevo, type ProblemaDelEvento } from '../evento-nuevo'
+import type { TournamentSummary } from '../types'
 
-export function OpcionEventoDeDosFormatos({ onEmpezar, disabled }: { onEmpezar: (nombre: string) => void; disabled?: boolean }) {
+export function OpcionEventoDeDosFormatos({
+  onEmpezar,
+  disabled,
+  entrando = false,
+  torneosPropios = [],
+}: {
+  onEmpezar: (nombre: string, slugDelPrimero?: string) => void
+  disabled?: boolean
+  /** Ya tocó «Crear el torneo 1» y la página del evento viene en camino. */
+  entrando?: boolean
+  /** Sus torneos sin empezar y fuera de otro evento: se ofrecen como torneo 1 («Ya lo creé»). */
+  torneosPropios?: readonly TournamentSummary[]
+}) {
   const [abierta, setAbierta] = useState(false)
   const [nombre, setNombre] = useState('')
+  const [slugDelPrimero, setSlugDelPrimero] = useState('')
   const idNombre = useId()
+  const idPrimero = useId()
   const valido = nombreDelEvento(nombre)
+  const elegibles = torneosPropios
 
   if (!abierta) {
     return (
@@ -35,7 +51,7 @@ export function OpcionEventoDeDosFormatos({ onEmpezar, disabled }: { onEmpezar: 
         data-testid="nuevo-evento-dos-formatos"
       >
         {/* Con borde dorado (variante nav) y no como una plantilla más: Juanjo no la veía y creaba el Ryder suelto (9-dic). */}
-        <span style={opcionTituloStyle}>Evento de dos formatos</span>
+        <span style={opcionTituloStyle}>Evento de dos torneos</span>
         <span style={opcionTextoStyle}>Dos torneos el mismo día, con un panel para prepararlos y una sola portada. Ej.: Ryder y Padre e Hijo.</span>
       </button>
     )
@@ -46,7 +62,7 @@ export function OpcionEventoDeDosFormatos({ onEmpezar, disabled }: { onEmpezar: 
       style={formStyle}
       onSubmit={(e) => {
         e.preventDefault()
-        if (valido) onEmpezar(valido)
+        if (valido) onEmpezar(valido, slugDelPrimero || undefined)
       }}
     >
       <label htmlFor={idNombre} style={labelStyle}>Nombre del evento</label>
@@ -61,12 +77,33 @@ export function OpcionEventoDeDosFormatos({ onEmpezar, disabled }: { onEmpezar: 
         autoComplete="off"
         data-testid="nuevo-evento-nombre"
       />
-      <p style={ayudaStyle}>Después creas los dos torneos, uno tras otro. Quedan unidos solos.</p>
+      {elegibles.length > 0 && (
+        <>
+          <label htmlFor={idPrimero} style={{ ...labelStyle, marginTop: 16 }}>Torneo 1</label>
+          <select
+            id={idPrimero}
+            style={inputStyle}
+            value={slugDelPrimero}
+            onChange={(e) => setSlugDelPrimero(e.target.value)}
+            data-testid="nuevo-evento-primero-existente"
+          >
+            <option value="">Crear uno nuevo</option>
+            {elegibles.map((t) => (
+              <option key={t.slug} value={t.slug}>Usar «{t.name}» (ya creado)</option>
+            ))}
+          </select>
+        </>
+      )}
+      <p style={ayudaStyle}>
+        {slugDelPrimero
+          ? 'Sigues con el torneo 2. Al crearlo, el evento queda armado con los dos.'
+          : 'Creas el torneo 1 y después el 2. Al crear el 2, el evento queda armado con los dos.'}
+      </p>
       <div style={accionesStyle}>
-        <Button type="submit" variant="commit" fullWidth disabled={!valido || disabled} data-testid="nuevo-evento-empezar">
-          Crear el primer torneo
+        <Button type="submit" variant="commit" fullWidth loading={entrando} disabled={!valido || disabled} data-testid="nuevo-evento-empezar">
+          {slugDelPrimero ? 'Seguir con el torneo 2' : 'Crear el torneo 1'}
         </Button>
-        <Button type="button" variant="ghost" fullWidth onClick={() => setAbierta(false)}>Cancelar</Button>
+        <Button type="button" variant="ghost" fullWidth disabled={disabled} onClick={() => setAbierta(false)}>Cancelar</Button>
       </div>
     </form>
   )
@@ -84,7 +121,7 @@ export function AvisoDelEvento({ evento, onSalir, conBorrador = false }: { event
       <span style={avisoTextoStyle}>{textoDelAviso(evento)}</span>
       {onSalir && (
         <button type="button" style={salirStyle} onClick={onSalir}>
-          {conBorrador ? 'Crear este torneo suelto' : evento.paso === 'primero' ? 'Crear un torneo suelto' : 'No crear el segundo ahora'}
+          {conBorrador ? 'Crear este torneo suelto' : 'Crear un torneo suelto'}
         </button>
       )}
     </div>
@@ -145,7 +182,7 @@ export function PantallaDelProblema({ problema, reintentar, draftId }: { problem
               Ir al panel del primero
             </Link>
           )}
-          {problema.tipo === 'no_encontrado' && (
+          {(problema.tipo === 'no_encontrado' || problema.tipo === 'ya_empezo') && (
             <Link href="/organizador" className={buttonClassName({ variant: 'ghost', fullWidth: true })}>Mis torneos</Link>
           )}
         </div>

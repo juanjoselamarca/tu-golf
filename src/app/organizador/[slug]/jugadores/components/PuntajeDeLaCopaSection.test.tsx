@@ -6,8 +6,8 @@ import type { ValorEnCopa } from '../hooks/useValorEnCopa'
 
 const copa = (extra: Partial<ValorEnCopa> = {}): ValorEnCopa => ({
   cargando: false, disponible: true, bloqueado: false, encendido: false, guardando: false, error: null, errorDeLectura: false,
-  matches: [{ id: 'g1', nombre: 'Match 1', valor: 1, capitanes: false }, { id: 'g6', nombre: 'Match 6', valor: 2, capitanes: true }],
-  puntosEnJuego: 7, leyendo: false, reintentar: vi.fn(), alternar: vi.fn(), cambiarValor: vi.fn(), alternarCapitanes: vi.fn(),
+  matches: [{ id: 'g1', nombre: 'Match 1', valor: 1 }, { id: 'g6', nombre: 'Match 6', valor: 2 }],
+  puntosEnJuego: 7, leyendo: false, reintentar: vi.fn(), alternar: vi.fn(), cambiarValor: vi.fn(),
   confirmModalProps: { isOpen: false, onConfirm: vi.fn(), onCancel: vi.fn(), title: '', description: '' },
   ...extra,
 })
@@ -20,13 +20,13 @@ describe('PuntajeDeLaCopaVista', () => {
     expect(screen.queryByRole('group', { name: 'Puntos de Match 1' })).toBeNull()
   })
 
-  it('prendido: «vale 1 · 2 · 3» y «Capitanes» por match, marcados según su valor', () => {
+  it('prendido: «vale 1 · 2 · 3» por match, marcados según su valor (sin «Capitanes»: va en su sección)', () => {
     render(<PuntajeDeLaCopaVista copa={copa({ encendido: true })} />)
     expect(screen.getByRole('button', { name: 'Match 6 vale 2 puntos' }).getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByRole('button', { name: 'Match 1 vale 1 punto' }).getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByRole('button', { name: 'Match 6: match de capitanes' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.queryByRole('button', { name: /capitanes/i })).toBeNull()
     expect(screen.getByText('Se bloquea al empezar el primer match')).toBeTruthy()
-    // Dice que el valor es por match y que «Capitanes» no cambia los puntos (07-dic).
+    // Dice que el valor es por match (07-dic).
     expect(screen.getByText(COPY_PUNTAJE.ayuda)).toBeTruthy()
   })
 
@@ -34,7 +34,6 @@ describe('PuntajeDeLaCopaVista', () => {
     render(<PuntajeDeLaCopaVista copa={copa({ encendido: true, bloqueado: true })} />)
     expect((screen.getByRole('switch') as HTMLButtonElement).disabled).toBe(true)
     expect((screen.getByRole('button', { name: 'Match 1 vale 3 puntos' }) as HTMLButtonElement).disabled).toBe(true)
-    expect((screen.getByRole('button', { name: 'Match 6: match de capitanes' }) as HTMLButtonElement).disabled).toBe(true)
     // En pasado y con el texto del rechazo del servidor; el aviso en futuro ya no aparece.
     expect(screen.getByText('La copa ya empezó: el puntaje quedó fijo.')).toBeTruthy()
     expect(screen.queryByText('Se bloquea al empezar el primer match')).toBeNull()
