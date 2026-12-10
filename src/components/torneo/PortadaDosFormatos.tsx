@@ -1,4 +1,4 @@
-// Portada del evento de dos torneos (/evento/[slug]): cabecera con foto, sello, nombre, cancha y día; un botón por torneo,
+// Portada del evento de dos torneos (/evento/[slug]): la foto del evento con nombre, cancha y día; un botón por torneo,
 // en el orden guardado (arriba el que se juega primero). Antes y después del juego cada botón lleva a la ficha normal
 // /torneo/[slug]; con el torneo en juego, la tarjeta muestra las acciones de quien mira (`entradaDelTorneo`):
 // «Anotar <grupo>» al anotador, «Ver en vivo» a todos y «Panel de <torneo>» al organizador. Terminado, lleva al
@@ -17,7 +17,7 @@ import { bajadaDelTorneo, nombreEnElEvento } from '@/golf/torneo/dos-formatos'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import { lineaDelEvento, textoDeLaLinea } from '@/lib/torneo/linea-del-evento'
-import { SelloDelEvento } from '@/components/torneo/CabeceraDelEvento'
+import { BandaDelEvento } from '@/components/torneo/BandaDelEvento'
 import { payloadParaSeguirElEvento } from '@/lib/torneo/compartir-el-evento'
 import { StatusChip } from '@/components/torneo/TorneoHeader'
 import { MarcadorDeLaCopaEnVivo } from '@/components/torneo/MarcadorDeLaCopaEnVivo'
@@ -26,7 +26,7 @@ import {
   avisoAlQueVinoAAnotar, entradaDelTorneo, ofrecerEntrarParaAnotar, rutaDelEvento, rutaParaEntrarAAnotar,
   type AccionDeLaEntrada, type EntradaDelTorneo, type TarjetaQueAnotaEnElEvento,
 } from '@/golf/torneo/entrada-del-evento'
-import type { EventoDosFormatos, TorneoDelEvento } from '@/lib/data/torneos-dos-formatos'
+import { fotoDelEvento, type EventoDosFormatos, type TorneoDelEvento } from '@/lib/data/torneos-dos-formatos'
 
 /** Quién abre la portada. `userId` null = sin sesión. */
 export interface QuienMira {
@@ -72,7 +72,6 @@ interface Props {
   salidas?: Record<string, string>
 }
 
-const MONO = "var(--font-dm-mono, 'DM Mono', monospace)"
 
 const boton: CSSProperties = {
   display: 'flex',
@@ -216,28 +215,16 @@ export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION, salidas 
   return (
     <main style={{ minHeight: '100dvh', background: 'var(--bg)', color: 'var(--text)' }}>
       <div style={{ maxWidth: '480px', margin: '0 auto', padding: '32px 16px 48px' }}>
-        {/* Portada del evento (diseño v26 · 1): foto de cancha con degradado, sello, nombre y «cancha · día». La banda es
-            oscura en los dos modos: el texto blanco va siempre sobre el degradado. */}
-        <header
-          data-testid="portada-cabecera"
-          style={{
-            margin: '-32px -16px 0', minHeight: '232px', padding: '24px 16px 20px', display: 'flex', flexDirection: 'column',
-            justifyContent: 'flex-end', gap: '10px', color: '#ffffff', backgroundColor: '#070d18',
-            backgroundImage: "linear-gradient(180deg, rgba(7,13,24,0.15) 0%, rgba(7,13,24,0.55) 45%, rgba(7,13,24,0.94) 100%), url('/home/hero-2.webp')",
-            backgroundSize: 'cover', backgroundPosition: 'center',
-          }}
-        >
-          {/* Sello en fila con el nombre y «cancha · día» (diseño v26 · 1). */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-            <SelloDelEvento size={56} />
-            <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: '4px' }}>
-              <h1 style={{ margin: 0, color: '#ffffff', fontFamily: "var(--font-playfair, 'Playfair Display', serif)", fontSize: '32px', fontWeight: 700, lineHeight: 1.15, overflowWrap: 'anywhere' }}>
-                {evento.nombre}
-              </h1>
-              {datos && <p style={{ margin: 0, fontFamily: MONO, fontSize: '14px', color: '#E4E7EC' }}>{datos}</p>}
-            </div>
+        {/* La foto del evento (`fotoDelEvento`; sin ella, la de cancha de la marca), con el nombre y «cancha · día».
+            Sin sello: Juanjo 10-dic, «ícono de bandera en círculo» = look IA. */}
+        <BandaDelEvento foto={fotoDelEvento(evento)} minHeight={232} testId="portada-cabecera" style={{ margin: '-32px -16px 0' }}>
+          <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: '4px', padding: '24px 16px 20px' }}>
+            <h1 style={{ margin: 0, color: '#ffffff', fontFamily: "var(--font-playfair, 'Playfair Display', serif)", fontSize: '28px', fontWeight: 600, lineHeight: 1.15, overflowWrap: 'anywhere' }}>
+              {evento.nombre}
+            </h1>
+            {datos && <p className="num" style={{ margin: 0, fontSize: '16px', color: '#E4E7EC' }}>{datos}</p>}
           </div>
-        </header>
+        </BandaDelEvento>
 
         {quien.sinLecturaDeTarjetas && (
           <div role="status" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '16px' }} data-testid="portada-sin-lectura">

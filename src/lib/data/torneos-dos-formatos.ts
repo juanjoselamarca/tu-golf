@@ -19,7 +19,7 @@ import { ownedOrMemberFilter } from '@/lib/data/tournaments/access'
 import { TORNEO_SIN_EMPEZAR_STATUSES, torneoSinEmpezar } from '@/golf/tournament-status'
 
 export const TORNEO_DE_LA_PORTADA_SELECT =
-  'id, slug, name, status, formato_juego, modo_juego, hole_count, hoyo_inicio, total_rounds, date_start, date_end, course_name, organizer_id, courses(nombre)'
+  'id, slug, name, status, formato_juego, modo_juego, hole_count, hoyo_inicio, total_rounds, date_start, date_end, course_name, organizer_id, cover_image_url, courses(nombre)'
 
 const EVENTO_SELECT = 'id, slug, nombre, organizer_id, torneo_primero, torneo_segundo'
 
@@ -29,6 +29,8 @@ export interface TorneoDelEvento extends TorneoDeLaPortada {
   course_name: string | null
   organizer_id: string
   courses?: { nombre: string | null } | null
+  /** La foto que sube el organizador al armar el torneo (`tournaments.cover_image_url`). */
+  cover_image_url?: string | null
 }
 
 export interface EventoDosFormatos {
@@ -47,6 +49,15 @@ interface FilaEvento {
   organizer_id: string
   torneo_primero: string
   torneo_segundo: string
+}
+
+/**
+ * La foto del evento: la del primer torneo y, si no tiene, la del segundo. null = sin foto (la vista pone la de cancha
+ * de la marca). FUENTE ÚNICA para la portada y la cabecera del en vivo (Juanjo 10-dic: «¿por qué no se pueden agregar
+ * fotos?»; ya se suben al armar el torneo).
+ */
+export function fotoDelEvento(evento: { primero: Pick<TorneoDelEvento, 'cover_image_url'>; segundo: Pick<TorneoDelEvento, 'cover_image_url'> }): string | null {
+  return evento.primero.cover_image_url?.trim() || evento.segundo.cover_image_url?.trim() || null
 }
 
 /** Nombre de la cancha para mostrar: la del catálogo y, si no hay, el texto libre del torneo. */
@@ -223,6 +234,7 @@ export async function fetchEventoDelEnVivo(supabase: SupabaseClient, torneoId: s
       nombre: evento.nombre,
       portadaPublica: portadaCompartible(evento.primero, evento.segundo),
       cancha: canchaDelTorneo(torneo),
+      foto: fotoDelEvento(evento),
       fecha: torneo.date_start?.slice(0, 10) ?? null,
       pestanas: pestanasDelEvento(evento, torneoId),
     }

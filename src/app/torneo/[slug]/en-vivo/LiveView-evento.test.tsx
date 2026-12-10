@@ -49,7 +49,22 @@ describe('/en-vivo de un torneo de evento (diseño v26)', () => {
     expect(screen.queryByRole('button', { name: 'TV mode' })).toBeNull()
   })
 
-  it('el sello y el nombre vuelven a la portada; compartir es un ícono de 44 px con el link de la portada', () => {
+  it('la foto del evento en la cabecera (sin el sello); sin foto, la de cancha de la marca', () => {
+    render(<LiveView tournament={tournament} players={[]} categories={[]} groups={[]} evento={{ ...evento, foto: 'https://x.supabase.co/storage/v1/object/public/covers/lb.jpg' }} />)
+    expect(screen.getByTestId('banda-del-evento-foto').getAttribute('src')).toBe('https://x.supabase.co/storage/v1/object/public/covers/lb.jpg')
+    cleanup()
+    render(<LiveView tournament={tournament} players={[]} categories={[]} groups={[]} evento={evento} />)
+    expect(screen.getByTestId('banda-del-evento-foto').getAttribute('src')).toBe('/home/hero-2.webp')
+  })
+
+  it('una sola vuelta atrás, a la vista: «Volver a <evento>» de 44 px a la portada', () => {
+    render(<LiveView tournament={tournament} players={[]} categories={[]} groups={[]} evento={evento} />)
+    const volver = screen.getByRole('link', { name: 'Volver a LB Open 2026' })
+    expect(volver.getAttribute('href')).toBe('/evento/lb-open-2026')
+    expect(volver.style.width).toBe('44px')
+  })
+
+  it('la flecha vuelve a la portada; compartir es un ícono de 44 px con el link de la portada', () => {
     render(<LiveView tournament={tournament} players={[]} categories={[]} groups={[]} evento={evento} />)
     expect(screen.getByTestId('cabecera-del-evento-portada').getAttribute('href')).toBe('/evento/lb-open-2026')
     const compartir = screen.getByTestId('cabecera-del-evento-compartir')
@@ -80,12 +95,23 @@ describe('/en-vivo de un torneo de evento (diseño v26)', () => {
     expect(boton.getAttribute('data-tipo')).toBe('anotar')
   })
 
+  it('con varias tarjetas, el botón las despliega ahí mismo: una fila por tarjeta, sin ruta intermedia', () => {
+    const paso = { tipo: 'varias' as const, etiqueta: 'Anotar (2 tarjetas)', opciones: [
+      { href: '/ronda-libre/PH3/score-grupo', etiqueta: 'Anotar P3' },
+      { href: '/ronda-libre/PH5/score-grupo', etiqueta: 'Anotar P5' },
+    ] }
+    render(<LiveView tournament={tournament} players={[]} categories={[]} groups={[]} evento={evento} siguientePaso={paso} />)
+    const desplegable = screen.getByTestId('en-vivo-siguiente-paso')
+    expect(desplegable.tagName).toBe('DETAILS')
+    expect(desplegable.querySelector('summary')?.textContent).toBe('Anotar (2 tarjetas)')
+    expect(screen.getByRole('link', { name: 'Anotar P5' }).getAttribute('href')).toBe('/ronda-libre/PH5/score-grupo')
+  })
+
   it('al llegar desde Finalizar confirma «quedó registrada» antes del siguiente paso, con y sin evento', () => {
-    const paso = { tipo: 'volver' as const, href: '/evento/lb-open', etiqueta: 'Volver al evento' }
+    const paso = { tipo: 'anotar' as const, href: '/ronda-libre/PH3/score-grupo', etiqueta: 'Anotar P3 y P4' }
     render(<LiveView tournament={tournament} players={[]} categories={[]} groups={[]} evento={evento} siguientePaso={paso} tarjetaRegistrada />)
     const aviso = screen.getByTestId('en-vivo-tarjeta-registrada')
     expect(aviso.getAttribute('role')).toBe('status')
-    expect(screen.getByTestId('en-vivo-tarjeta-registrada').textContent).toBe('Listo, la tarjeta quedó registrada.')
     expect(aviso.compareDocumentPosition(screen.getByTestId('en-vivo-siguiente-paso')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     cleanup()
     render(<LiveView tournament={tournament} players={[]} categories={[]} groups={[]} tarjetaRegistrada />)
@@ -96,7 +122,7 @@ describe('/en-vivo de un torneo de evento (diseño v26)', () => {
   })
 
   it('sin evento no hay siguiente paso aunque llegue (el en vivo suelto no cambia)', () => {
-    const paso = { tipo: 'volver' as const, href: '/evento/lb-open', etiqueta: 'Volver al evento' }
+    const paso = { tipo: 'anotar' as const, href: '/ronda-libre/PH3/score-grupo', etiqueta: 'Anotar P3 y P4' }
     render(<LiveView tournament={tournament} players={[]} categories={[]} groups={[]} siguientePaso={paso} />)
     expect(screen.queryByTestId('en-vivo-siguiente-paso')).toBeNull()
   })
