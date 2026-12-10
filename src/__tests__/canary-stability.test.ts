@@ -197,6 +197,13 @@ describe('Canario: Layout no importa componentes pesados que puedan bloquear', (
       expect(forcedDark).not.toContain('data-theme="dark"')
     }
   })
+
+  it('gives the installed iOS app a 180px PNG icon: iOS ignores an SVG one and shows a generic letter', () => {
+    const png = fs.readFileSync(path.join(SRC, 'app/apple-icon.png'))
+    expect(png.subarray(1, 4).toString()).toBe('PNG')
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([180, 180])
+    expect(readFile('app/layout.tsx')).not.toContain('rel="apple-touch-icon"')
+  })
 })
 
 /**
