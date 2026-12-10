@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react'
 import { inputStyle } from '../styles'
+import { useTapGuard } from '@/hooks/useTapGuard'
 import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
 import type { LoteDelAlta } from '../hooks/useLoteDelAlta'
 import { escribirLinea, hcpFueraDeRango, leerListaPegada, type LineaDeLaLista, type ResultadoDeInscribir } from '../hooks/listaPegada'
@@ -34,6 +35,8 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
   const plural = n !== 1
   const fueraDeRango = lineas.filter(hcpFueraDeRango)
   const bloqueado = agregando || fueraDeRango.length > 0
+  // `agregando` is state: a second tap before it renders would send the list again.
+  const tapGuard = useTapGuard()
 
   const agregar = async () => {
     if (!onInscribirBatch || n === 0 || bloqueado) return
@@ -125,7 +128,7 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
       {n > 0 && (
         <button
           type="button"
-          onClick={agregar}
+          onClick={() => { void tapGuard(agregar) }}
           disabled={bloqueado}
           style={{
             width: '100%', minHeight: 52, marginTop: 16, borderRadius: 12, border: 'none', fontSize: 17, fontWeight: 700,

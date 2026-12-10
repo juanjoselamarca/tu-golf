@@ -5,6 +5,7 @@ import {
   anotar, erroresDePagina, estadoDeLaRonda, golpesGuardados, iniciarDesdeElPanel, limpiarTorneos, sembrarTorneoAbierto,
   tarjetaDeJugadorDelMatch, tarjetasDelTorneo, type CopaApi, type HoyoDeMatchApi, type Sembrado,
 } from './helpers/torneo-por-grupos'
+import { tapNav } from './helpers/tap-nav'
 
 /**
  * «Gana el hoyo» (hoyo dado, Regla 3.2b) en un match de la copa del LB Open (Ryder Junior vs Senior, jue 10-dic-2026),
@@ -78,7 +79,7 @@ test('Ryder: «Gana el hoyo» en la tarjeta del match — un toque, dos sobre go
   await anotar(tarjetaDe(page, JR), GOLPES_JR[1], PAR_LEONES[0])
   await anotar(tarjetaDe(page, SR), GOLPES_SR[1], PAR_LEONES[0])
   await expect(match).toHaveAccessibleName(/^Match.*: Junior 1 UP$/)
-  await siguiente.click()
+  await tapNav(siguiente)
 
   // Hoyo 2, vacío: un solo toque. El Senior gana el hoyo y el match vuelve a iguales.
   await chipDe(page, SR).click()
@@ -88,7 +89,7 @@ test('Ryder: «Gana el hoyo» en la tarjeta del match — un toque, dos sobre go
   await expect.poll(async () => (await golpesGuardados(t.rondaId))[JR]?.['2'], { timeout: 20_000, message: 'el Junior queda con CONCEDE en el 2' })
     .toBe(CONCEDE)
   expect((await golpesGuardados(t.rondaId))[SR]?.['2'], 'el que gana el hoyo dado no inventa golpes').toBeUndefined()
-  await siguiente.click()
+  await tapNav(siguiente)
 
   // Hoyo 3: los dos par. «Gana el hoyo» del Junior reemplazaría los golpes del Senior: pide un 2º toque.
   await anotar(tarjetaDe(page, JR), GOLPES_JR[3], PAR_LEONES[2])
@@ -119,19 +120,19 @@ test('Ryder: «Gana el hoyo» en la tarjeta del match — un toque, dos sobre go
   await expect(page.getByText('HOYO 4', { exact: true }), 'tras recargar abre en el primer hoyo sin anotar').toBeVisible()
   await expect(match, 'tras recargar el match sigue iguales').toHaveAccessibleName(/: AS$/)
   const anterior = page.getByRole('button', { name: '← Anterior', exact: true })
-  await anterior.click()
-  await anterior.click()
+  await tapNav(anterior)
+  await tapNav(anterior)
   await expect(page.getByText('HOYO 2', { exact: true })).toBeVisible()
   await expect(chipDe(page, SR), 'el hoyo dado sobrevive a la recarga').toHaveAttribute('aria-pressed', 'true')
   await expect(match).toHaveAccessibleName(/Valdés gana el hoyo · AS$/)
-  await siguiente.click()
-  await siguiente.click()
+  await tapNav(siguiente)
+  await tapNav(siguiente)
 
   // Hoyos 4 a 9.
   for (let h = 4; h <= 9; h++) {
     await anotar(tarjetaDe(page, JR), GOLPES_JR[h], PAR_LEONES[h - 1])
     await anotar(tarjetaDe(page, SR), GOLPES_SR[h], PAR_LEONES[h - 1])
-    if (h < 9) await siguiente.click()
+    if (h < 9) await tapNav(siguiente)
   }
 
   // Lo guardado: el 2 es CONCEDE del Junior y no existe para el Senior; el 3, los golpes de los dos.

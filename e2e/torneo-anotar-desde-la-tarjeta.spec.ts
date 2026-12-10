@@ -4,6 +4,7 @@ import { PAR_LEONES } from './helpers/simulacion-lb/oraculo'
 import {
   erroresDePagina, iniciarDesdeElPanel, limpiarTorneos, sembrarTorneoAbierto, tarjetasDelTorneo, type Sembrado,
 } from './helpers/torneo-por-grupos'
+import { tapNav } from './helpers/tap-nav'
 
 /**
  * El eslabón «anotar» de la cadena crear → iniciar → ANOTAR → en vivo → cerrar, en los dos formatos del LB Open
@@ -43,7 +44,7 @@ async function anotar(card: Locator, golpes: number): Promise<number> {
 }
 
 async function siguiente(page: Page) {
-  await page.getByRole('button', { name: /^Siguiente/ }).click()
+  await tapNav(page.getByRole('button', { name: /^Siguiente/ }))
 }
 
 async function abrirTarjeta(page: Page, codigo: string) {
@@ -187,7 +188,7 @@ test('Padre-Hijo: el anotador anota la pareja del 10 al 18 desde la tarjeta y el
     if (h < 8) await siguiente(page)
   }
 
-  await page.getByRole('button', { name: new RegExp(`^Finalizar (ronda|${PAREJA})$`) }).click()
+  await tapNav(page.getByRole('button', { name: new RegExp(`^Finalizar (ronda|${PAREJA})$`) }))
   await page.getByRole('dialog').getByRole('button', { name: 'Finalizar', exact: true }).click()
   await expect.poll(() => estadoDeLaRonda(t.rondaId), { timeout: 20_000, message: 'la tarjeta queda cerrada' }).toBe('finalizada')
 

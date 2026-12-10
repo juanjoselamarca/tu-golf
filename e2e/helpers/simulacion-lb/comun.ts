@@ -1,6 +1,7 @@
 import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { Bitacora, foto, type Evento } from './base'
 import { jugador, MATCHES, PAREJAS } from './datos'
+import { TAP_COOLDOWN_MS } from '../../../src/hooks/useTapGuard'
 
 /** Piezas que comparten las etapas del LB Open: nombres, toques contados y los gestos del organizador y del anotador. */
 
@@ -259,7 +260,7 @@ export async function finalizar(p: Page, b: Bitacora, rol: string, cont: { n: nu
       const sig = p.getByRole('button', { name: /^Siguiente/ })
       if (!(await sig.isVisible().catch(() => false))) break
       await tocar(sig, cont); saltos++
-      await p.waitForTimeout(400)
+      await p.waitForTimeout(TAP_COOLDOWN_MS)
     }
     const aparece = await fin.isVisible().catch(() => false)
     b.hallazgo({ sev: 'P1', rol, que: `Match decidido antes del 9 y el anotador no ve «Finalizar ronda» ni el resultado del match en la tarjeta; ${aparece ? `aparece recién tras ${saltos} «Siguiente» por hoyos que no se juegan` : 'tampoco avanzando hasta el último hoyo'}. Mientras no finaliza, la copa lo deja «por cerrar» y el marcador oficial no lo suma.`, evidencia: `${fotoNombre}-sin-finalizar.png` })

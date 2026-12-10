@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Route } from '@playwright/test'
+import { TAP_COOLDOWN_MS } from '../src/hooks/useTapGuard'
 import {
   adminClient,
   createRondaFixture,
@@ -258,6 +259,8 @@ test.describe('Scorer: Finalizar espera el guardado del último hoyo', () => {
     }
     await red.retenido
     await expect(page.getByRole('button', { name: 'Finalizar ronda' })).toBeVisible()
+    // Finalizar shares the double-tap guard with Siguiente: wait it out here, so Finalizar still follows the last "+" without a pause.
+    await page.waitForTimeout(TAP_COOLDOWN_MS)
     return { r, penultimo, ultimo, red, cierres }
   }
 

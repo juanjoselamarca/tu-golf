@@ -2,6 +2,7 @@
 
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 import { DENSIDAD_SCORER } from '@/components/ronda/scorer-densidad'
+import { useTapGuard } from '@/hooks/useTapGuard'
 
 export interface GrupoNavBarProps {
   currentHoleIdx: number
@@ -21,7 +22,8 @@ export interface GrupoNavBarProps {
    */
   actualizando?: boolean
   onPrev: () => void
-  onNext: () => void
+  /** Return the promise of an async advance: the button ignores taps until it lands, plus a cooldown (`useTapGuard`). */
+  onNext: () => void | Promise<unknown>
   onFinalize: () => void
   /**
    * Un celular por equipo: el botón de cerrar es «Terminar mi equipo» (cada celular cierra su tarjeta y la ronda se cierra
@@ -47,6 +49,9 @@ export function GrupoNavBar({
   currentHoleIdx, hoyoAnterior, isLastHole, canFinalize, finalizing, congelada, actualizando = false,
   onPrev, onNext, onFinalize, terminaEquipo = false, matchDecidido = false, siguienteSeJuega = true, theme,
 }: GrupoNavBarProps) {
+  // One guard for the three buttons: the second tap of a double tap lands on the next hole (it would confirm it with
+  // par and skip it) or on the button that appears under the finger (Anterior on hole 2, Finalizar on the last).
+  const tapGuard = useTapGuard()
   const finalizarInactivo = finalizing || congelada
   // Finalizar es el botón principal en el último hoyo o con el match decidido; «Siguiente» se oculta en el último hoyo
   // y, con el match decidido, cuando el siguiente ya no se juega.
@@ -73,7 +78,7 @@ export function GrupoNavBar({
       {siguienteInactivo && <span role="status" className="sr-only">{avisoActualizando ? 'Actualizando la tarjeta' : 'Guardando la tarjeta'}</span>}
       {currentHoleIdx > 0 && (
         <button
-          onClick={onPrev}
+          onClick={() => { void tapGuard(onPrev) }}
           aria-label={tresBotones ? ETIQUETA_HOYO_ANTERIOR : undefined}
           style={{
             flex: tresBotones ? '0 0 64px' : 1, padding: tresBotones ? '0' : '14px', background: 'transparent',
@@ -88,7 +93,7 @@ export function GrupoNavBar({
       {/* Primary: Siguiente (oculto en el último hoyo; con el match decidido, secundario o fuera) */}
       {conSiguiente && (
         <button
-          onClick={onNext}
+          onClick={() => { void tapGuard(onNext) }}
           disabled={siguienteInactivo}
           aria-busy={siguienteInactivo || undefined}
           style={{
@@ -107,7 +112,8 @@ export function GrupoNavBar({
       {/* Finalize: secundario desde el hoyo 9; principal en el último hoyo o con el match decidido */}
       {canFinalize && (
         <button
-          onClick={onFinalize}
+          // Not awaited: a slow close must not leave Anterior dead.
+          onClick={() => { void tapGuard(() => { onFinalize() }) }}
           disabled={finalizarInactivo}
           aria-label={finalizing ? undefined : terminaEquipo ? 'Terminar mi equipo' : cierreMatch ? 'Finalizar match' : 'Finalizar ronda'}
           style={{

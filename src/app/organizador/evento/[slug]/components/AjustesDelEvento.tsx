@@ -12,6 +12,7 @@ import { TITULO_UNIR_EN_EVENTO } from '@/golf/torneo/entrada-del-evento'
 import { NOMBRE_EVENTO_MAX, nombreDelEventoValido } from '@/golf/torneo/dos-formatos'
 import { VOLVER_A_MIS_TORNEOS } from '@/golf/torneo/entrada-del-evento'
 import { useTorneoDosFormatos } from '@/app/organizador/[slug]/jugadores/hooks/useTorneoDosFormatos'
+import { useTapGuard } from '@/hooks/useTapGuard'
 
 const texto = { margin: '4px 0 0', fontSize: 14, color: 'var(--text-2)', lineHeight: 1.45 } as const
 
@@ -25,6 +26,8 @@ interface Props {
 export function AjustesDelEvento({ slugDelPrimero, nombre, separable }: Props) {
   const router = useRouter()
   const dos = useTorneoDosFormatos(slugDelPrimero)
+  // A second tap would swap the order back.
+  const tapGuard = useTapGuard()
   const id = useId()
   const [nombreNuevo, setNombreNuevo] = useState<string | null>(null)
   const [confirmarSeparar, setConfirmarSeparar] = useState(false)
@@ -77,7 +80,7 @@ export function AjustesDelEvento({ slugDelPrimero, nombre, separable }: Props) {
               fullWidth
               loading={dos.guardando}
               disabled={dos.cargando || !dos.vinculo}
-              onClick={async () => { if (await dos.invertirOrden()) router.refresh() }}
+              onClick={() => { void tapGuard(async () => { if (await dos.invertirOrden()) router.refresh() }) }}
             >
               Invertir el orden (torneo 2 arriba)
             </Button>

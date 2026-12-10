@@ -8,6 +8,7 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { AgregarVarios } from '../AgregarVarios'
 import { useLoteDelAlta } from '../../hooks/useLoteDelAlta'
 import { leerListaPegada, escribirLinea, type LineaDeLaLista, type ResultadoDeInscribir } from '../../hooks/listaPegada'
+import { TAP_COOLDOWN_MS } from '@/hooks/useTapGuard'
 
 type Inscribir = (e: LineaDeLaLista[]) => Promise<ResultadoDeInscribir>
 const ninguno: Inscribir = async () => ({ agregados: 0, fallidas: [] })
@@ -110,6 +111,7 @@ describe('AgregarVarios — lo que no entra y lo que se lanzaría dos veces', ()
     fireEvent.click(screen.getByRole('button', { name: 'Agregar 2 jugadores' }))
     await waitFor(() => expect(screen.getByRole('status').textContent).toContain('1 de 2 agregados'))
 
+    await new Promise(resolve => setTimeout(resolve, TAP_COOLDOWN_MS))
     fireEvent.click(screen.getByRole('button', { name: 'Agregar 1 jugador' }))
     await waitFor(() => expect(onInscribirBatch).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
@@ -147,5 +149,22 @@ describe('leerListaPegada', () => {
   it('cada repetido se nombra una vez, con la forma de su primera aparición', () => {
     expect(leerListaPegada('Ana\nLuis\nANA\nluis\nPedro').repetidos).toEqual(['Ana', 'Luis'])
     expect(leerListaPegada('\n\nAna, 3\n').lineas).toEqual([{ name: 'Ana', hcp: 3 }])
+  })
+})
+
+describe('AgregarVarios — double tap', () => {
+  it('sends the list once even before `agregando` reaches the button', () => {
+    const noop = () => {}
+    const onInscribirBatch = vi.fn<Inscribir>(() => new Promise(() => {}))
+    render(
+      <AgregarVarios
+        lote={{ texto: 'Juan Pérez, 18.4\nAna Soto', setTexto: noop, resultado: null, setResultado: noop, agregando: false, setAgregando: noop }}
+        onInscribirBatch={onInscribirBatch} hcpCalcMode="whs"
+      />,
+    )
+    const boton = screen.getByRole('button', { name: 'Agregar 2 jugadores' })
+    fireEvent.click(boton)
+    fireEvent.click(boton)
+    expect(onInscribirBatch).toHaveBeenCalledTimes(1)
   })
 })

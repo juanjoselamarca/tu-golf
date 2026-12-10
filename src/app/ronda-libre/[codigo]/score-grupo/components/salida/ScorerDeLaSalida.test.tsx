@@ -103,6 +103,20 @@ describe('VistaDeLaSalida (copa) — dos matches, un motor cada uno', () => {
     expect(n4.nav.advanceHole).not.toHaveBeenCalled()
   })
 
+  it('Siguiente double tap: each match confirms its hole once and the hole advances once, also with the tap after the advance', async () => {
+    const m3 = motor('M3', ['a3', 'b3']); const m4 = motor('M4', ['a4', 'b4'])
+    pantalla(m3, m4)
+    const siguiente = screen.getByRole('button', { name: /Siguiente/ })
+    fireEvent.click(siguiente)
+    fireEvent.click(siguiente)
+    await vi.waitFor(() => expect(m3.nav.advanceHole).toHaveBeenCalledTimes(1))
+    fireEvent.click(siguiente)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(m3.nav.advanceHole).toHaveBeenCalledTimes(1)
+    expect(m3.confirmarHoyoEnPantalla).toHaveBeenCalledTimes(1)
+    expect(m4.confirmarHoyoEnPantalla).toHaveBeenCalledTimes(1)
+  })
+
   it('par / SI distintos entre matches (LB-22): van en la cabecera de cada match', () => {
     const m3 = motor('M3', ['a3', 'b3']); const m4 = motor('M4', ['a4', 'b4'], { holeData: { stroke_index: 11 } })
     pantalla(m3, m4)

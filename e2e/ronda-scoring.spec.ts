@@ -6,6 +6,7 @@ import {
   cleanupAllE2ERondas,
   getTestUserId,
 } from './helpers/ronda-fixture'
+import { tapNav } from './helpers/tap-nav'
 
 /**
  * E2E del flujo REAL de scoring — click hoyo a hoyo con verificación en BD.
@@ -87,7 +88,7 @@ test('scoring: tap "+" registra score y se persiste en BD', async ({ page }) => 
   // a BD se dispara al navegar entre hoyos o al finalizar (page.tsx línea 395/518).
   const btnSiguiente = page.getByRole('button', { name: 'Siguiente hoyo' })
   await expect(btnSiguiente).toBeVisible()
-  await btnSiguiente.click()
+  await tapNav(btnSiguiente)
   await page.waitForTimeout(2000)
 
   // 5. Verificar en BD
@@ -123,7 +124,7 @@ test('scoring: tap "+" varias veces incrementa el score correctamente', async ({
 
   // Trigger save: navegar al siguiente hoyo dispara saveScores() a BD
   const btnSiguiente = page.getByRole('button', { name: 'Siguiente hoyo' })
-  await btnSiguiente.click()
+  await tapNav(btnSiguiente)
   await page.waitForTimeout(2000)
 
   const scores = await getPlayerScores(ronda.id)
@@ -156,7 +157,7 @@ test('scoring: tap "-" y "+" ajustan score bidireccional', async ({ page }) => {
 
   // Trigger save: navegar al siguiente hoyo dispara saveScores() a BD
   const btnSiguiente = page.getByRole('button', { name: 'Siguiente hoyo' })
-  await btnSiguiente.click()
+  await tapNav(btnSiguiente)
   await page.waitForTimeout(2000)
 
   const scores = await getPlayerScores(ronda.id)
@@ -184,7 +185,7 @@ test('scoring: navegar "Siguiente hoyo" después de scorear, luego scorear otro'
   // Ir al hoyo siguiente
   const btnSiguiente = page.getByRole('button', { name: 'Siguiente hoyo' })
   await expect(btnSiguiente).toBeVisible()
-  await btnSiguiente.click()
+  await tapNav(btnSiguiente)
   await page.waitForTimeout(500)
 
   // Score hoyo 2
@@ -192,7 +193,7 @@ test('scoring: navegar "Siguiente hoyo" después de scorear, luego scorear otro'
   await page.waitForTimeout(500)
 
   // Segundo "Siguiente" dispara save de h1+h2 a BD
-  await btnSiguiente.click()
+  await tapNav(btnSiguiente)
   await page.waitForTimeout(2000)
 
   // Verificar que hay 2 hoyos scoreados
@@ -215,7 +216,7 @@ test('scoring: scores persisten al recargar la página', async ({ page }) => {
   await btnAumentar.click()
 
   const btnSiguiente = page.getByRole('button', { name: 'Siguiente hoyo' })
-  await btnSiguiente.click()
+  await tapNav(btnSiguiente)
   await page.waitForTimeout(2000)
 
   const scoresPrePullRefresh = await getPlayerScores(ronda.id)
