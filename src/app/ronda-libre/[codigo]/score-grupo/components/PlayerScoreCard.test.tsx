@@ -81,6 +81,13 @@ describe('PlayerScoreCard · cómo se escribe el neto', () => {
     expect(screen.getByRole('img', { name: 'Recibe 1 golpe' })).toBeTruthy()
   })
 
+  // Fable 10-dic: en stroke play neto el jugador también quiere su gross de la vuelta; va en su propia línea, rotulado.
+  it('stroke play neto muestra también el gross de la vuelta, rotulado', () => {
+    renderTarjeta(5)
+    expect(screen.getByText('Neto E')).toBeTruthy()
+    expect(screen.getByTestId('gross-de-la-vuelta').textContent).toBe('Gross +1')
+  })
+
   // En stableford la tarjeta cuenta PUNTOS, no golpes contra el par: un "E" ahí
   // sería un vs-par colado en una pantalla que no habla de vs-par. Las dos
   // escrituras bifurcan antes de llegar al formateador y esto lo fija.
@@ -128,7 +135,9 @@ describe('PlayerScoreCard · tecla X del skins', () => {
     expect(screen.getByTestId('numero-de-la-fila').textContent).toBe('X')
     expect(screen.getByText('1 fuera')).toBeTruthy()
     expect(screen.queryByText(/1X/)).toBeNull()
-    expect(screen.getByText('+1')).toBeTruthy() // solo los golpes del 11 (5 en par 4); la X no suma
+    // Rotulado también en un juego con plata: «+1» solo no dice si es gross o neto (Fable 10-dic P2).
+    expect(screen.getByText('Gross +1')).toBeTruthy() // solo los golpes del 11 (5 en par 4); la X no suma
+    expect(screen.queryByTestId('gross-de-la-vuelta')).toBeNull() // sin neto, la cifra de la vuelta ya es el gross
   })
 
   it('solo con X (sin golpes) muestra el contador de X, sin «=0» ni «E»', () => {
@@ -142,7 +151,7 @@ describe('PlayerScoreCard · tecla X del skins', () => {
   it('el contador «N fuera» va aparte del total; la tecla X, 8 px más lejos del +, y − / + a su mínimo de 44 px', () => {
     tarjeta({ formatoJuego: 'skins', onFuera: () => {}, fuera: { 11: true, 12: true }, golpes: { 13: 4 } })
     expect(screen.getByText('2 fuera')).toBeTruthy()
-    expect(screen.getByText('E')).toBeTruthy()
+    expect(screen.getByText('Gross E')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Fuera del hoyo' }).style.marginLeft).toBe('8px')
     expect(screen.getByRole('button', { name: '+' }).style.width).toBe('44px')
   })

@@ -131,8 +131,8 @@ export function PlayerScoreCard({
     <span>neto {netScoreThisHole}</span>
   )
 
-  // Bajo el nombre: HCP (si hay neto) y una sola cifra de la vuelta (puntos, neto o gross, como la salida), más las X
-  // del skins. En un juego con plata (Timba, Skins) todo es gross: la cifra va sin rótulo.
+  // Bajo el nombre: HCP (si hay neto) y la cifra de la vuelta (puntos, neto o gross), más las X del skins. Siempre con
+  // rótulo: «+1» solo no dice si es gross o neto (Fable 10-dic P2), tampoco en un juego con plata (Timba, Skins).
   const partes: ReactNode[] = []
   if (muestraNeto) partes.push(<span key="hcp">HCP {formatearHandicap(displayHcp ?? hcp)}</span>)
   if (played > 0) {
@@ -143,14 +143,20 @@ export function PlayerScoreCard({
       // `formatVsPar`, el mismo de toda la app: el par se escribe «E», nunca «+0».
       partes.push(<span key="tot" style={total}>Neto {formatVsPar(runningNetVsPar)}</span>)
     } else if (gross > 0) {
-      partes.push(<span key="tot" style={total}>{esTimba ? '' : 'Gross '}{formatVsPar(vsPar)}</span>)
+      partes.push(<span key="tot" style={total}>Gross {formatVsPar(vsPar)}</span>)
     }
   }
   // Hoyos con X: no suman golpes (ni par al vs par); se cuentan aparte, en palabras («1 fuera», no «1X», que se lee
   // como multiplicador).
   if (cuantasX > 0) partes.push(<span key="x" style={{ fontWeight: 600 }}>{cuantasX} fuera</span>)
   if (noSeJuegaElHoyo && hoyoDado?.estado !== 'gano') partes.push(<span key="nsj" style={{ fontWeight: 600 }}>No se juega</span>)
-  const detalle = unirDetalle(partes)
+  // Stroke play neto: el gross de la vuelta también, en su propia línea (en la de «HCP · Neto» no cabe a 360 px, Fable
+  // 10-dic). La línea manda el neto (en negrita, es lo que puntúa); el gross va atenuado. Stableford no lo lleva: sus
+  // puntos ya resumen la vuelta.
+  const grossDelNeto = muestraNeto && !isStableford && played > 0 && gross > 0
+    ? <span key="gross" data-testid="gross-de-la-vuelta" style={{ flexBasis: '100%' }}>Gross {formatVsPar(vsPar)}</span>
+    : null
+  const detalle = <>{unirDetalle(partes)}{grossDelNeto}</>
 
   const conTeclaX = Boolean(onFueraDelHoyo)
 
