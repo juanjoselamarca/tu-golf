@@ -34,4 +34,10 @@ describe('GwiCaraACara', () => {
     r.rerender(<GwiCaraACara gwi={gwi(33, 44)} anterior={gwi(21, 56)} lados={LADOS} version={1} corre={false} />)
     expect(cifra('A')).toBe(33)
   })
+
+  it('la flecha va a 10 px de la cifra (con el latido a 1,12 a 6 px quedaban pegadas)', () => {
+    render(<GwiCaraACara gwi={gwi(33, 44)} anterior={gwi(21, 56)} lados={LADOS} version={1} corre={false} />)
+    expect(screen.getByTestId('gwi-cifra-y-flecha-A').style.gap).toBe('10px')
+    expect(screen.getByTestId('gwi-cifra-y-flecha-B').style.gap).toBe('10px')
+  })
 })
