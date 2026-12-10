@@ -1,6 +1,7 @@
 'use client'
 
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
+import { useTapGuard } from '@/hooks/useTapGuard'
 
 interface ScorerNavBarProps {
   currentHoleIdx: number
@@ -29,6 +30,8 @@ export function ScorerNavBar({
   currentHoleIdx, isLastHole, canFinalize, finalizando, descartando,
   onPrev, onNext, onFinalize, matchDecidido = false, siguienteSeJuega = true, theme,
 }: ScorerNavBarProps) {
+  // The second tap of a double tap lands on the next hole: it would fill it with par and skip it.
+  const tapGuard = useTapGuard()
   const finalizarInactivo = finalizando || descartando
   const cierreMatch = matchDecidido && canFinalize
   const finalizarPrincipal = isLastHole || cierreMatch
@@ -60,7 +63,7 @@ export function ScorerNavBar({
       {conSiguiente && (
         <button
           onTouchStart={() => {}}
-          onClick={onNext}
+          onClick={() => { void tapGuard(onNext) }}
           disabled={finalizando}
           aria-label="Siguiente hoyo"
           style={{

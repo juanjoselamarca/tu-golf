@@ -233,7 +233,7 @@ export function useMotorDeTarjeta(codigo: string, opciones: OpcionesDelMotor = {
     noConfirmanElHoyo, sinParAutomatico, jugadores, scores, retiros: retiro.retiros, ordenHoyos, fuera: fueraSkins, matchResult })
   const hoyoDadoDe = useHoyoDado( // match de 2: «Gana el hoyo» (Regla 3.2b)
     { codigo, matchResult, currentHole, jugadores, scoresRef, setScores, setHasUnsaved, enviar: saveAllScores, congelada, marcarInteraccion })
-  const siguienteConDrive = () => { if (!freno.frenaEnPantalla()) void goToNextHole() }
+  const siguienteConDrive = () => freno.frenaEnPantalla() ? undefined : goToNextHole()
   const cerrarSiNoFrena = (cerrar: () => Promise<unknown>, alFrenar?: () => void) => cerrarSinFrenos([paso.frenaAlCerrar, freno.frenaAlCerrar], () => { void cerrar() }, alFrenar)
 
   return {

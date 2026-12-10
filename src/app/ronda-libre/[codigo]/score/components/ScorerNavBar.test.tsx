@@ -1,7 +1,8 @@
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { act, render, screen, fireEvent } from '@testing-library/react'
 import { ScorerNavBar } from './ScorerNavBar'
 import { SCORER_THEME } from '@/components/ronda/scorer-theme'
+import { TAP_COOLDOWN_MS } from '@/hooks/useTapGuard'
 
 function renderBar(finalizando: boolean, descartando = false) {
   const onPrev = vi.fn()
@@ -71,5 +72,25 @@ describe('ScorerNavBar', () => {
       // Tres botones en 390 px: Anterior solo con la flecha (nombre accesible completo).
       expect(screen.getByRole('button', { name: 'Hoyo anterior' }).textContent).toBe('←')
     })
+  })
+})
+
+// The second tap of a double tap on «Siguiente» lands on the next hole: it would fill it with par and skip it.
+describe('ScorerNavBar — Siguiente double tap', () => {
+  afterEach(() => { vi.useRealTimers() })
+
+  it('a second tap within the cooldown is ignored; one after it advances', async () => {
+    vi.useFakeTimers()
+    const { onNext } = renderBar(false)
+    const boton = screen.getByRole('button', { name: 'Siguiente hoyo' })
+    fireEvent.click(boton)
+    fireEvent.click(boton)
+    await act(async () => {})
+    await act(async () => { vi.advanceTimersByTime(TAP_COOLDOWN_MS - 1) })
+    fireEvent.click(boton)
+    expect(onNext).toHaveBeenCalledTimes(1)
+    await act(async () => { vi.advanceTimersByTime(1) })
+    fireEvent.click(boton)
+    expect(onNext).toHaveBeenCalledTimes(2)
   })
 })

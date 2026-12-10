@@ -270,7 +270,7 @@ export function VistaDeLaSalida({ tipo, ancla, slug, tarjetas, motores: enMontaj
         congelada={congelada}
         actualizando={abiertos.some(m => m.repintando)}
         onPrev={() => { marcarTodo(); guia.nav.goToPrevHole() }}
-        onNext={() => { void siguiente() }}
+        onNext={siguiente}
         onFinalize={() => {}}
         theme={theme}
       />}

@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, fireEvent, cleanup } from '@testing-library/react'
+import { act, render, screen, fireEvent, cleanup } from '@testing-library/react'
 import { GrupoNavBar } from './GrupoNavBar'
 import { SCORER_THEME } from '@/components/ronda/scorer-theme'
+import { TAP_COOLDOWN_MS } from '@/hooks/useTapGuard'
 
 function renderBar(congelada: boolean) {
   const onFinalize = vi.fn()
@@ -198,5 +199,33 @@ describe('GrupoNavBar — Siguiente con la tarjeta congelada', () => {
     expect(boton.disabled).toBe(false)
     fireEvent.click(boton)
     expect(onNext).toHaveBeenCalledTimes(1)
+  })
+})
+
+// The second tap of a double tap on «Siguiente» lands on the next hole: it would confirm it with par and skip it.
+describe('GrupoNavBar — Siguiente double tap', () => {
+  afterEach(() => { cleanup(); vi.useRealTimers() })
+
+  it('advances once while the advance runs and within the cooldown after it lands; a later tap advances again', async () => {
+    vi.useFakeTimers()
+    let land = () => {}
+    const onNext = vi.fn(() => new Promise<void>(resolve => { land = resolve }))
+    render(
+      <GrupoNavBar
+        currentHoleIdx={5} isLastHole={false} canFinalize={false} finalizing={false} congelada={false}
+        onPrev={() => {}} onNext={onNext} onFinalize={() => {}} theme={SCORER_THEME}
+      />,
+    )
+    const boton = screen.getByRole('button', { name: /Siguiente/ })
+    fireEvent.click(boton)
+    fireEvent.click(boton)
+    expect(onNext).toHaveBeenCalledTimes(1)
+    await act(async () => { land() })
+    await act(async () => { vi.advanceTimersByTime(TAP_COOLDOWN_MS - 1) })
+    fireEvent.click(boton)
+    expect(onNext).toHaveBeenCalledTimes(1)
+    await act(async () => { vi.advanceTimersByTime(1) })
+    fireEvent.click(boton)
+    expect(onNext).toHaveBeenCalledTimes(2)
   })
 })
