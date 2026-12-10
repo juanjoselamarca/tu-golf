@@ -281,12 +281,13 @@ describe('copa antes de iniciar (ningún grupo con tarjeta): portada B, estado �
   const JR = { id: 'cat-j', name: 'Junior' }
   const SR = { id: 'cat-s', name: 'Senior' }
   /** Seis matches de 1 contra 1 sin tarjeta; el 6 (Capitanes) vale 2. */
-  function sinIniciar(opciones: { valores?: Record<string, number>; players?: Array<{ id: string; category_id: string | null }>; errorPlayers?: boolean } = {}) {
+  function sinIniciar(opciones: { valores?: Record<string, number>; players?: Array<{ id: string; category_id: string | null; status?: string }>; errorPlayers?: boolean } = {}) {
     const grupos = [1, 2, 3, 4, 5, 6].map((n) => ({
       id: `g${n}`, name: `Match ${n}`, sort_order: n, ronda_libre_id: null,
       tournament_group_players: [{ player_id: `p${n}a` }, { player_id: `p${n}b` }],
     }))
-    const players = opciones.players ?? grupos.flatMap((g, i) => [{ id: `p${i + 1}a`, category_id: JR.id }, { id: `p${i + 1}b`, category_id: SR.id }])
+    const players = (opciones.players ?? grupos.flatMap((g, i) => [{ id: `p${i + 1}a`, category_id: JR.id }, { id: `p${i + 1}b`, category_id: SR.id }]))
+      .map((p) => ({ status: 'approved', ...p }))
     const valores = Object.entries(opciones.valores ?? { g6: 2 }).map(([id, v]) => ({ id, valor_en_copa: v }))
     const sb = {
       from: (tabla: string) => ({
@@ -312,6 +313,20 @@ describe('copa antes de iniciar (ningún grupo con tarjeta): portada B, estado �
   it('un match sin los dos equipos (o un inscrito sin categoría): sin marcador, nunca una copa a medio armar', async () => {
     const { sb, row } = sinIniciar({ players: [{ id: 'p1a', category_id: 'cat-j' }, { id: 'p1b', category_id: 'cat-j' }] })
     expect((await armarCopaDelTorneo(sb, row, null)).marcador).toBeNull()
+  })
+
+  it('un aprobado sin match: la copa está a medio armar, sin marcador (nunca «4 puntos por jugar»)', async () => {
+    const base = sinIniciar().row.tournament_groups.flatMap((g, i) => [{ id: `p${i + 1}a`, category_id: 'cat-j' }, { id: `p${i + 1}b`, category_id: 'cat-s' }])
+    const { sb, row } = sinIniciar({ players: [...base, { id: 'suelto', category_id: 'cat-j' }] })
+    expect((await armarCopaDelTorneo(sb, row, null)).marcador).toBeNull()
+  })
+
+  it('un pendiente (o retirado) sin match no frena la copa; un pendiente en un match no lo completa', async () => {
+    const base = sinIniciar().row.tournament_groups.flatMap((g, i) => [{ id: `p${i + 1}a`, category_id: 'cat-j' }, { id: `p${i + 1}b`, category_id: 'cat-s' }])
+    const conPendienteSuelto = sinIniciar({ players: [...base, { id: 'nuevo', category_id: 'cat-j', status: 'pending' }] })
+    expect((await armarCopaDelTorneo(conPendienteSuelto.sb, conPendienteSuelto.row, null)).marcador).toMatchObject({ puntosEnJuego: 7 })
+    const conPendienteEnMatch = sinIniciar({ players: base.map((p) => (p.id === 'p1b' ? { ...p, status: 'pending' } : p)) })
+    expect((await armarCopaDelTorneo(conPendienteEnMatch.sb, conPendienteEnMatch.row, null)).marcador).toBeNull()
   })
 
   it('si no puede leer los inscritos: sin marcador, sin error (el torneo no ha empezado)', async () => {

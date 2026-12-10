@@ -88,7 +88,7 @@ export default function CopaRyder({ copa: recibida, audiencia = 'player', cerrad
   }, [pedido, llevarAlMatch])
   if (copa.matches.length === 0) {
     const frase = <p data-testid="copa-sin-matches" style={{ padding: '32px 16px', textAlign: 'center', color: 'var(--text-2)', fontFamily: SANS, fontSize: '15px', margin: 0 }}>{copa.marcador ? COPY_MATCHES_AL_INICIAR : 'Aún no hay matches armados.'}</p>
-    // Con marcador es la copa por iniciar (`copaSinIniciar`): el 0 a 0 y lo que hay en juego; los matches (sus tarjetas)
+    // Con marcador es la copa por iniciar (`armarCopaPorIniciar`): el 0 a 0 y lo que hay en juego; los matches (sus tarjetas)
     // nacen al iniciar.
     if (!copa.marcador) return frase
     return (

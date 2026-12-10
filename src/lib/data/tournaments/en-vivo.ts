@@ -287,7 +287,7 @@ export async function armarTorneoEnVivo(
 
   // Copa (LB-4): cada grupo es un match. Un error LANZA (la ruta responde 503 y el navegador
   // conserva lo último bueno): un marcador con un match de menos sería un resultado incorrecto.
-  // Antes de «Iniciar torneo» (sin tarjetas): el 0 a 0 y lo que hay en juego (`copaSinIniciar`).
+  // Antes de «Iniciar torneo» (sin tarjetas): el 0 a 0 y lo que hay en juego (`armarCopaPorIniciar`).
   const copa = seJuegaComoCopa({ formato: formatoReal, caminoRondaLibre, netoVisible: !vista.sinNeto })
     || copaPorIniciar({ formato: formatoReal, sinEmpezar: torneoSinEmpezar(row.status), caminoRondaLibre, grupos: grupos.length })
     ? await armarCopaDelTorneo(supabase as unknown as SupabaseClient, row, opciones.leerIndices)
