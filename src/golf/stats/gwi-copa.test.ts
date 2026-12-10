@@ -36,6 +36,37 @@ describe('gwiDeLaCopa: números del mockup (CASOS_RY)', () => {
   })
 })
 
+// criterios-aceptacion.md §A «Ryder ponderado (×2)»: base = antes de «AS → 1 UP» (Vidal-Soto AS con 4 por jugar).
+const x2 = (m: MatchParaGwiDeCopa): MatchParaGwiDeCopa => ({ ...m, valor: 2 })
+describe('gwiDeLaCopa: matches que valen 2 (criterios §A)', () => {
+  it('todo a 1 (control), 7 en juego, se gana con 4: 21 / 23 / 56', () => expect(ver(BASE)).toEqual([21, 23, 56]))
+  it('Reyes-Morales vale 2 (por salir), 8 en juego, se gana con 4½: 33 / 12 / 55', () => {
+    expect(ver([r1a, r2a, r3, r4a, r5, r6, x2(r7)])).toEqual([33, 12, 55])
+  })
+  it('Lamarca-Ross vale 2 (Ross 2 UP, 3 por jugar): 14 / 11 / 75', () => {
+    expect(ver([x2(r1a), r2a, r3, r4a, r5, r6, r7])).toEqual([14, 11, 75])
+  })
+  it('lo anterior y Vidal pasa a 1 UP: 18 / 14 / 68', () => {
+    expect(ver([x2(r1a), r2b, r3, r4a, r5, r6, r7])).toEqual([18, 14, 68])
+  })
+  it('un ×2 decide la copa: Senior gana el ×2 y llega a 4½ de 8 (99 sin oficial, 100 con la copa decidida)', () => {
+    // Senior: Muñoz-Herrera ½ (empate), Rojas-Fuentes 1, Castro-Silva ½ (empate), Lamarca-Ross ×2 ganado = 4½.
+    // Sin `decidida` el % se recorta a 99 (el resto cae en «empate»); en pantalla ya no se ve: manda la franja.
+    const g = gwiDeLaCopa([fin('B'), fin('A'), fin('empate'), fin('A'), fin('B'), fin('empate'), x2(fin('B'))])
+    expect(g.puntosPorJugar).toBe(0)
+    expect([g.A, g.empate, g.B]).toEqual([0, 1, 99])
+    expect(ver([fin('B'), fin('A'), fin('empate'), fin('A'), fin('B'), fin('empate'), x2(fin('B'))], 'B')).toEqual([0, 0, 100])
+  })
+  it('empate total en la mitad exacta: 4 a 4 de 8 con un ×2 empatado (1 y 1) es la copa empatada', () => {
+    const ms = [fin('A'), fin('A'), fin('B'), fin('B'), fin('A'), fin('B'), x2(fin('empate'))]
+    expect(ver(ms)).toEqual([0, 100, 0])
+    expect(ver(ms, 'empate')).toEqual([0, 100, 0])
+  })
+  it('un ×2 por jugar reparte su valor: 2 puntos por jugar', () => {
+    expect(gwiDeLaCopa([fin('A'), fin('B'), x2(enJuego(0, 18))]).puntosPorJugar).toBe(2)
+  })
+})
+
 describe('gwiDeLaCopa: bordes', () => {
   it('sin matches pendientes y nadie llega: 0 / 100 / 0 (3½ a 3½ sin decidir aún)', () => {
     const ms = [fin('A'), fin('A'), fin('A'), fin('empate'), fin('B'), fin('B'), fin('B')]
