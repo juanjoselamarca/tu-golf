@@ -130,15 +130,16 @@
 /* Sólido: sólo en `full` (un único commit dorado por vista, DESIGN.md §5). */
 .ctaCommit {
   composes: cta;
-  background: var(--brand);
-  color: var(--brand-dark);
-  border: 1px solid var(--brand);
+  background: var(--brand-on-bg);
+  color: var(--on-brand-on-bg);
+  border: 1px solid var(--brand-on-bg);
   margin-top: 12px;
   align-self: stretch;
 }
 
+/* Oscurece con brillo: --brand-hover con texto blanco daba 3.77:1. */
 .ctaCommit:hover {
-  background: var(--brand-hover);
+  filter: brightness(0.95);
 }
 
 .ctaGhost {

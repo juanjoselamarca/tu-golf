@@ -148,7 +148,7 @@ export default function ScoringPage() {
           </p>
           <button
             onClick={() => (window.location.href = `/organizador/${slug}/jugadores`)}
-            style={{ background: 'var(--brand)', color: 'var(--brand-dark)', fontWeight: 700, fontSize: '15px', padding: '12px 28px', borderRadius: '10px', border: 'none', cursor: 'pointer' }}
+            style={{ background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)', fontWeight: 700, fontSize: '15px', padding: '12px 28px', borderRadius: '10px', border: 'none', cursor: 'pointer' }}
           >
             Inscribir jugadores →
           </button>

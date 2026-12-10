@@ -101,8 +101,8 @@ export default function AssistantInput({
         disabled={!canSend}
         aria-label="Enviar mensaje"
         style={{
-          background: canSend ? 'var(--brand-gold)' : '#d1d5db',
-          color: canSend ? 'var(--brand-dark)' : '#9ca3af',
+          background: canSend ? 'var(--brand-on-bg)' : '#d1d5db',
+          color: canSend ? 'var(--on-brand-on-bg)' : '#9ca3af',
           border: 'none',
           borderRadius: '12px',
           padding: '10px 16px',

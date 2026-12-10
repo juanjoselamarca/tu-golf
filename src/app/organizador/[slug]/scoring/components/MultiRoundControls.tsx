@@ -61,7 +61,7 @@ export function MultiRoundControls({
             fontWeight: 700,
             border: '2px solid var(--brand-on-bg)',
             background: 'var(--brand-on-bg)',
-            color: 'var(--text)',
+            color: 'var(--on-brand-on-bg)',
             cursor: startingNextRound ? 'not-allowed' : 'pointer',
             opacity: startingNextRound ? 0.7 : 1,
             marginLeft: 'auto',

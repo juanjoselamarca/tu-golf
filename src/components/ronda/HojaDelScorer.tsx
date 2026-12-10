@@ -122,8 +122,8 @@ export function HojaDelScorer({ titulo, detalle, onCerrar, fondoTestId, conCerra
 export const estiloBotonDeHoja = (principal: boolean) => ({
   minHeight: '52px', borderRadius: '12px',
   border: principal ? 'none' : '1px solid var(--border)',
-  background: principal ? 'var(--brand)' : 'transparent',
-  color: principal ? 'var(--brand-dark)' : 'var(--text)',
+  background: principal ? 'var(--brand-on-bg)' : 'transparent',
+  color: principal ? 'var(--on-brand-on-bg)' : 'var(--text)',
   fontSize: '16px', fontWeight: principal ? 600 : 500,
   cursor: 'pointer', touchAction: 'manipulation' as const,
 })

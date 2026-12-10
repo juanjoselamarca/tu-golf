@@ -65,8 +65,8 @@ export function ControlesDeGolpes({
         style={{
           width: anchoBoton, height: DENSIDAD_SCORER.altoBoton, borderRadius: '14px',
           fontSize: '24px', fontWeight: 600,
-          background: pending ? '#d4a843' : theme.gold,
-          color: 'var(--brand-dark)',
+          background: pending ? '#d4a843' : 'var(--brand-on-bg)',
+          color: pending ? 'var(--brand-dark)' : 'var(--on-brand-on-bg)',
           border: pending ? '2px solid rgba(255,255,255,0.6)' : 'none',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           touchAction: 'manipulation', userSelect: 'none',

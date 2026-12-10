@@ -52,7 +52,7 @@ describe('TournamentActionsBar · barra a 390 px (LB-32)', () => {
     render(<TournamentActionsBar {...props} playersCount={6} />)
     const boton = screen.getByRole('button', { name: 'Revisar e iniciar' })
     expect(boton.textContent).toBe('Revisar e iniciar')
-    expect(boton.style.background).toBe('var(--brand)')
+    expect(boton.style.background).toBe('var(--brand-on-bg)')
     expect(parseInt(boton.style.minHeight)).toBeGreaterThanOrEqual(44)
   })
 

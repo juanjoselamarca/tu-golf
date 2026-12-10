@@ -16,8 +16,8 @@ export function ErrorState({ message, onRetry }: ErrorStateProps) {
         <button
           onClick={onRetry}
           style={{
-            background:   'var(--brand)',
-            color:        'var(--brand-dark)',
+            background:   'var(--brand-on-bg)',
+            color:        'var(--on-brand-on-bg)',
             border:       'none',
             padding:      '10px 24px',
             minHeight:    '44px',

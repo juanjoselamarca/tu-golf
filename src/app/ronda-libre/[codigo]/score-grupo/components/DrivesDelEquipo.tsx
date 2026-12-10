@@ -55,9 +55,9 @@ export function DrivesDelEquipo({ jugadores, driveDelHoyo, conteo, minimo, aviso
                 minHeight: '56px', padding: '6px 6px 5px', borderRadius: '12px',
                 display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'space-between', gap: '2px',
                 fontSize: '13px', fontWeight: elegido ? 700 : 600, lineHeight: 1.15,
-                background: elegido ? theme.gold : 'var(--bg)',
-                color: elegido ? 'var(--brand-dark)' : theme.text,
-                border: elegido ? `2px solid ${theme.gold}` : `1px solid ${falta ? 'var(--error-border)' : theme.buttonBorder}`,
+                background: elegido ? 'var(--brand-on-bg)' : 'var(--bg)',
+                color: elegido ? 'var(--on-brand-on-bg)' : theme.text,
+                border: elegido ? '2px solid var(--brand-on-bg)' : `1px solid ${falta ? 'var(--error-border)' : theme.buttonBorder}`,
                 cursor: deshabilitado ? 'default' : 'pointer', opacity: deshabilitado ? 0.5 : 1,
                 whiteSpace: 'normal',
                 touchAction: 'manipulation', userSelect: 'none',
@@ -71,7 +71,7 @@ export function DrivesDelEquipo({ jugadores, driveDelHoyo, conteo, minimo, aviso
                   data-cumple={c.cumple ? 'true' : undefined}
                   style={{
                     fontSize: '13px', fontWeight: 600, fontVariantNumeric: 'tabular-nums',
-                    color: elegido ? 'var(--brand-dark)' : c.cumple ? 'var(--status-live-fg)' : theme.textMuted,
+                    color: elegido ? 'var(--on-brand-on-bg)' : c.cumple ? 'var(--status-live-fg)' : theme.textMuted,
                   }}
                 >
                   {/* «3/4»: lleva 3 de los 4 que pide. Antes era un «3» suelto y un «Mín. 4 c/u» arriba (usuario sintético 27-nov). */}

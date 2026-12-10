@@ -1,7 +1,8 @@
 /**
  * Tokens del asistente de nueva ronda.
  *
- * `oro` es el oro de SUPERFICIE (fondos de botón activo, bordes, el toggle).
+ * `oro` es el oro de SUPERFICIE (bordes, el toggle). El relleno de un botón es
+ * `oroRelleno` con `oroSobreTexto` encima: el par de dorado por tema de globals.css.
  * `oroTexto` es el oro de TEXTO, y son valores distintos a propósito: el
  * `#c4992a` sobre fondo claro da ~3.35:1 y reprueba WCAG AA, mientras que
  * `--brand-on-bg` está definido por tema para pasarlo. La página tenía `#c4992a`
@@ -17,7 +18,8 @@ export const colores = {
   texto3: 'var(--text-3)',
   oro: '#c4992a',
   oroTexto: 'var(--brand-on-bg, #8A6A16)',
-  oroSobreTexto: 'var(--brand-dark)',
+  oroRelleno: 'var(--brand-on-bg)',
+  oroSobreTexto: 'var(--on-brand-on-bg)',
   oroTenue: 'rgba(196,153,42,0.06)',
   oroBorde: 'rgba(196,153,42,0.2)',
   inputFondo: 'var(--input-bg)',
@@ -133,7 +135,7 @@ export function opcion(activa: boolean) {
 export function primario(deshabilitado: boolean) {
   return {
     padding: '14px',
-    background: deshabilitado ? 'var(--bg)' : colores.oro,
+    background: deshabilitado ? 'var(--bg)' : colores.oroRelleno,
     color: deshabilitado ? colores.texto3 : colores.oroSobreTexto,
     border: deshabilitado ? `1px solid ${colores.borde}` : 'none',
     borderRadius: '12px',

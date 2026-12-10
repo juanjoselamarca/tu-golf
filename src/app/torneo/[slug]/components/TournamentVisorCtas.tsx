@@ -30,8 +30,8 @@ export function TournamentVisorCtas({ scoreHref, avisoSinGrupo, esOrganizador, c
               alignItems: 'center',
               justifyContent: 'center',
               width: '100%',
-              background: 'var(--brand)',
-              color: 'var(--brand-dark)',
+              background: 'var(--brand-on-bg)',
+              color: 'var(--on-brand-on-bg)',
               fontWeight: 700,
               fontSize: '16px',
               padding: '14px 24px',
@@ -56,7 +56,7 @@ export function TournamentVisorCtas({ scoreHref, avisoSinGrupo, esOrganizador, c
               padding: '12px 24px', borderRadius: '12px', textDecoration: 'none', fontWeight: 700, fontSize: '16px',
               letterSpacing: '-0.01em',
               ...(enVivoPrincipal
-                ? { background: 'var(--brand)', color: 'var(--brand-dark)' }
+                ? { background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)' }
                 : { background: 'transparent', color: 'var(--text)', border: '1px solid var(--border-md)' }),
             }}
           >
@@ -97,8 +97,8 @@ export function TournamentVisorCtas({ scoreHref, avisoSinGrupo, esOrganizador, c
             style={{
               display: 'block',
               width: '100%',
-              background: 'var(--brand)',
-              color: 'var(--brand-dark)',
+              background: 'var(--brand-on-bg)',
+              color: 'var(--on-brand-on-bg)',
               fontWeight: 700,
               fontSize: '16px',
               padding: '14px 24px',

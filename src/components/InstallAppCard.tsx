@@ -130,8 +130,8 @@ export default function InstallAppCard() {
         onClick={handleInstall}
         aria-label="Instalar Golfers+"
         style={{
-          background: 'var(--brand)',
-          color: 'var(--brand-dark)',
+          background: 'var(--brand-on-bg)',
+          color: 'var(--on-brand-on-bg)',
           border: 'none',
           borderRadius: '10px',
           padding: '10px 14px',

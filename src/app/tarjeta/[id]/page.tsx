@@ -139,8 +139,8 @@ export default function TarjetaPublicaPage() {
               Crea tu cuenta gratis y juega con Golfers+
             </div>
             <Link href="/register" style={{
-              display: 'inline-block', padding: '10px 24px', background: 'var(--brand)',
-              color: 'var(--brand-dark)', fontWeight: 700, fontSize: 14, borderRadius: 10,
+              display: 'inline-block', padding: '10px 24px', background: 'var(--brand-on-bg)',
+              color: 'var(--on-brand-on-bg)', fontWeight: 700, fontSize: 14, borderRadius: 10,
               textDecoration: 'none',
             }}>
               Unirme gratis

@@ -94,7 +94,7 @@ export function ConexionScorerBanner({
           style={{
             minHeight: '44px', display: 'inline-flex', alignItems: 'center',
             padding: '0 14px', borderRadius: '10px', flexShrink: 0,
-            background: 'var(--brand)', color: 'var(--brand-dark)',
+            background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)',
             fontWeight: 700, fontSize: '14px', textDecoration: 'none',
           }}
         >

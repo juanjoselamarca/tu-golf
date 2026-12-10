@@ -317,7 +317,7 @@ function ScorerSinTarjetas({ motores }: { motores: MotorDeTarjeta[] }) {
     <div className="scorer-pantalla" style={{ background: theme.bg, minHeight: '100dvh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '16px', padding: '24px', textAlign: 'center' }}>
       <p style={{ margin: 0, fontSize: '16px', color: theme.text }}>{motivo}</p>
       <button type="button" onClick={() => { for (const m of motores) void m.recargar() }}
-        style={{ minHeight: '48px', padding: '0 24px', borderRadius: '12px', border: 'none', background: theme.gold, color: 'var(--brand-dark)', fontSize: '16px', fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer' }}>
+        style={{ minHeight: '48px', padding: '0 24px', borderRadius: '12px', border: 'none', background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)', fontSize: '16px', fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer' }}>
         Reintentar
       </button>
     </div>

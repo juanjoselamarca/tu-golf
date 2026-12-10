@@ -278,7 +278,7 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
             <Link href={regreso} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 52, borderRadius: 12, border: '1px solid var(--border-md)', color: 'var(--text)', fontSize: 16, fontWeight: 600, textDecoration: 'none' }}>
               {e.avisoTrasGuardar ? 'Volver' : 'Cancelar'}
             </Link>
-            <button type="submit" disabled={e.loading} style={{ flex: 2, minHeight: 52, borderRadius: 12, border: 'none', background: 'var(--brand)', color: 'var(--brand-dark)', fontSize: 16, fontWeight: 700, cursor: e.loading ? 'wait' : 'pointer', opacity: e.loading ? 0.6 : 1 }}>
+            <button type="submit" disabled={e.loading} style={{ flex: 2, minHeight: 52, borderRadius: 12, border: 'none', background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)', fontSize: 16, fontWeight: 700, cursor: e.loading ? 'wait' : 'pointer', opacity: e.loading ? 0.6 : 1 }}>
               {e.loading ? 'Guardando…' : 'Guardar cambios'}
             </button>
           </div>

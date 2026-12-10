@@ -97,7 +97,7 @@ const CONTENEDOR_DE_LA_BARRA: CSSProperties = {
   display: 'flex', justifyContent: 'center',
 }
 const BOTON_DE_LA_BARRA: CSSProperties = {
-  background: 'var(--brand)', color: 'var(--brand-dark)', fontWeight: 700,
+  background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)', fontWeight: 700,
   fontSize: '15px', padding: '14px 32px', borderRadius: '12px',
   textDecoration: 'none', textAlign: 'center', width: '100%', maxWidth: '400px',
   display: 'block', minHeight: '48px',

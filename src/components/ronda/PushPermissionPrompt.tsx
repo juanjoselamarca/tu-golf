@@ -129,7 +129,7 @@ export function PushPermissionPrompt() {
           disabled={activating}
           style={{
             padding: '8px 14px', borderRadius: '8px',
-            background: 'var(--brand)', color: 'var(--brand-dark)',
+            background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)',
             border: 'none', fontSize: '12px', fontWeight: 700,
             cursor: activating ? 'wait' : 'pointer',
             flexShrink: 0, minHeight: '36px',

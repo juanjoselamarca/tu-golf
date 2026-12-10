@@ -168,7 +168,7 @@ export function PWAInstallBanner() {
             <div style={{ display: 'flex', gap: '8px' }}>
               <button onClick={handleInstall} style={{
                 flex: 1, padding: '10px 16px', borderRadius: '10px',
-                background: 'var(--brand)', color: 'var(--brand-dark)', border: 'none',
+                background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)', border: 'none',
                 fontSize: '14px', fontWeight: 700, cursor: 'pointer',
               }}>
                 Instalar Golfers+

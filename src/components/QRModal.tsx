@@ -56,7 +56,7 @@ export default function QRModal({ slug, open, onClose }: { slug: string; open: b
 
               <button
                 onClick={() => setOpen(false)}
-                style={{ background: 'var(--brand)', color: 'var(--brand-dark)', border: 'none', borderRadius: '10px', padding: '10px 24px', fontWeight: 700, cursor: 'pointer', fontSize: '14px', width: '100%' }}
+                style={{ background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)', border: 'none', borderRadius: '10px', padding: '10px 24px', fontWeight: 700, cursor: 'pointer', fontSize: '14px', width: '100%' }}
               >
                 Cerrar
               </button>

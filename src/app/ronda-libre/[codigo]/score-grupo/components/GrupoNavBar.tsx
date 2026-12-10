@@ -98,7 +98,7 @@ export function GrupoNavBar({
           aria-busy={siguienteInactivo || undefined}
           style={{
             flex: cierreMatch ? 1 : 2, padding: cierreMatch ? '12px' : '14px',
-            background: cierreMatch ? 'transparent' : theme.gold, color: cierreMatch ? 'var(--brand-on-bg)' : 'var(--brand-dark)',
+            background: cierreMatch ? 'transparent' : 'var(--brand-on-bg)', color: cierreMatch ? 'var(--brand-on-bg)' : 'var(--on-brand-on-bg)',
             border: cierreMatch ? '1px solid rgba(196,153,42,0.4)' : 'none', borderRadius: '12px',
             fontSize: cierreMatch ? '14px' : '16px', fontWeight: cierreMatch ? 500 : 600,
             cursor: siguienteInactivo ? 'wait' : 'pointer', minHeight: '48px', whiteSpace: 'nowrap',
@@ -118,8 +118,8 @@ export function GrupoNavBar({
           aria-label={finalizing ? undefined : terminaEquipo ? 'Terminar mi equipo' : cierreMatch ? 'Finalizar match' : 'Finalizar ronda'}
           style={{
             flex: finalizarPrincipal ? 2 : 1, padding: finalizarPrincipal ? '14px' : '12px',
-            background: finalizing ? '#9ca3af' : finalizarPrincipal ? theme.gold : 'transparent',
-            color: finalizing || finalizarPrincipal ? 'var(--brand-dark)' : 'var(--brand-on-bg)',
+            background: finalizing ? '#9ca3af' : finalizarPrincipal ? 'var(--brand-on-bg)' : 'transparent',
+            color: finalizing ? 'var(--brand-dark)' : finalizarPrincipal ? 'var(--on-brand-on-bg)' : 'var(--brand-on-bg)',
             border: finalizarPrincipal ? 'none' : `1px solid rgba(196,153,42,0.4)`,
             borderRadius: '12px',
             fontSize: finalizarPrincipal ? '16px' : '13px',

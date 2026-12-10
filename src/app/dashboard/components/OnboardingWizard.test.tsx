@@ -111,17 +111,16 @@ describe('OnboardingWizard — índice', () => {
   })
 })
 
-// Regresión del 10-nov-2026: el botón principal del onboarding ("Siguiente") era
-// el único botón dorado sólido de la app con texto blanco: #fff sobre #C4992A da
-// ~2,6:1 y reprueba WCAG AA. DESIGN.md §5: `commit` = dorado sólido, texto negro.
-// La fuente canónica es var(--brand-dark) (#070D18, ~7,4:1), la que usan los otros
-// ~50 botones `background: var(--brand)`.
+// Regresión del 10-nov-2026: el botón principal del onboarding ("Siguiente") tenía
+// texto blanco sobre #C4992A (~2,6:1, reprueba WCAG AA). DESIGN.md §5: `commit` =
+// dorado por tema (--brand-on-bg) con su texto encima (--on-brand-on-bg): blanco
+// sobre #8A6A16 en claro (5,06:1) y navy sobre #C4992A en oscuro (7,35:1).
 
 describe('OnboardingWizard · CTA dorado legible', () => {
-  it('"Siguiente" usa texto navy (--brand-dark) sobre el dorado, no blanco', () => {
+  it('"Siguiente" usa el par de tokens del dorado por tema, no colores fijos', () => {
     render(<OnboardingWizard userId="u1" userName="Ana" />)
     const cta = screen.getByRole('button', { name: 'Siguiente' })
-    expect(cta.style.background).toBe('var(--brand)')
-    expect(cta.style.color).toBe('var(--brand-dark)')
+    expect(cta.style.background).toBe('var(--brand-on-bg)')
+    expect(cta.style.color).toBe('var(--on-brand-on-bg)')
   })
 })

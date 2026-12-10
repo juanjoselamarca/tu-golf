@@ -205,8 +205,8 @@ export default function HistorialDetallePage() {
             aria-busy={publicando}
             style={{
               display: 'inline-flex', alignItems: 'center', gap: '8px',
-              background: 'var(--brand)',
-              color: 'var(--brand-dark)', fontWeight: 700, fontSize: '14px',
+              background: 'var(--brand-on-bg)',
+              color: 'var(--on-brand-on-bg)', fontWeight: 700, fontSize: '14px',
               padding: '12px 28px', borderRadius: '10px',
               border: 'none', cursor: publicando ? 'wait' : 'pointer',
               minHeight: '44px', opacity: publicando ? 0.7 : 1,

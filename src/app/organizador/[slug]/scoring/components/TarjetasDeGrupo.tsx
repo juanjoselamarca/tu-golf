@@ -15,7 +15,7 @@ const BOTON: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minHeight: '44px', padding: '0 16px',
   borderRadius: '12px', fontSize: '16px', fontWeight: 600, textDecoration: 'none', whiteSpace: 'nowrap', flexShrink: 0,
 }
-const ANOTAR: React.CSSProperties = { ...BOTON, background: 'var(--brand)', color: 'var(--brand-dark)' }
+const ANOTAR: React.CSSProperties = { ...BOTON, background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)' }
 const VER: React.CSSProperties = { ...BOTON, color: 'var(--text)', border: '1px solid var(--surface-border)' }
 /** Acción secundaria (cambiar anotador, reabrir): un link de texto con área táctil de 44 px, no un segundo botón. */
 const ACCION_DE_TEXTO: React.CSSProperties = {

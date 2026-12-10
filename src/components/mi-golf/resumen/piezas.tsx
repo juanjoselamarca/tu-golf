@@ -14,10 +14,10 @@ export const TARJETA: CSSProperties = {
   background: 'var(--bg-surface)', border: '1px solid var(--surface-border-strong)', borderRadius: 16, overflow: 'hidden',
 }
 
-/** Botón primario de 44 px+ (oro con texto oscuro en los dos temas). */
+/** Botón primario de 44 px+ (dorado por tema con su texto encima). */
 export const BOTON_PRIMARIO: CSSProperties = {
   display: 'grid', placeItems: 'center', minHeight: 44, padding: '0 16px', borderRadius: 12,
-  background: 'var(--brand)', color: '#1a1d24', fontSize: 16, fontWeight: 600, textDecoration: 'none', border: 'none',
+  background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)', fontSize: 16, fontWeight: 600, textDecoration: 'none', border: 'none',
 }
 
 /** Enlace de texto en oro (como texto, siempre `--brand-on-bg`) con área de toque de 44 px. */

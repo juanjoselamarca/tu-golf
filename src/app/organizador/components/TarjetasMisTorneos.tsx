@@ -128,8 +128,8 @@ export function EmptyState() {
       </p>
       <Link
         href="/organizador/nuevo"
-        className="inline-flex items-center gap-1.5 rounded-xl px-7 py-3 text-base font-semibold text-bg-deep transition-opacity hover:opacity-90"
-        style={{ background: 'var(--brand)' }}
+        className="inline-flex items-center gap-1.5 rounded-xl px-7 py-3 text-base font-semibold text-[color:var(--on-brand-on-bg)] transition hover:brightness-95"
+        style={{ background: 'var(--brand-on-bg)' }}
       >
         <Plus size={16} strokeWidth={2.5} />
         Crear torneo

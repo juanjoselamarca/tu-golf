@@ -140,7 +140,7 @@ export default function HojaSalidaPage() {
         </button>
         <button onClick={handleShare} style={{
           flex: 1, padding: '12px', borderRadius: '10px', fontSize: '14px', fontWeight: 600, cursor: 'pointer', border: 'none',
-          background: 'var(--brand)', color: '#070d18',
+          background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)',
         }}>
           Compartir
         </button>

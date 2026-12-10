@@ -107,8 +107,8 @@ export function InlineEditScores({ initialScores, hoyos, estimados, saving, onSa
           disabled={saving}
           style={{
             flex: 1, padding: '10px',
-            background: 'var(--brand)',
-            color: 'var(--brand-dark)',
+            background: 'var(--brand-on-bg)',
+            color: 'var(--on-brand-on-bg)',
             fontWeight: 700, fontSize: '14px',
             border: 'none', borderRadius: '8px',
             cursor: saving ? 'not-allowed' : 'pointer',

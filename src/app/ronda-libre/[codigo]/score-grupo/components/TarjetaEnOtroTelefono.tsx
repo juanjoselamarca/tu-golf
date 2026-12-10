@@ -9,7 +9,7 @@ const titulo = { fontSize: '22px', fontWeight: 700, color: theme.text, margin: 0
 const detalle = { fontSize: '16px', color: theme.textMuted, margin: 0, lineHeight: 1.4, maxWidth: '32ch' } as const
 const boton = {
   display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minHeight: '48px', minWidth: '220px',
-  padding: '12px 24px', borderRadius: '12px', background: 'var(--brand)', color: 'var(--brand-dark)',
+  padding: '12px 24px', borderRadius: '12px', background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)',
   fontSize: '16px', fontWeight: 600, textDecoration: 'none',
 } as const
 

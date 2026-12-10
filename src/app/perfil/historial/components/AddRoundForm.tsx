@@ -183,8 +183,8 @@ export function AddRoundForm({ form }: Props) {
           disabled={saving || !canSave}
           style={{
             width: '100%', height: '54px',
-            background: saving || !canSave ? 'rgba(196,153,42,0.4)' : 'var(--brand)',
-            color: 'var(--brand-dark)',
+            background: saving || !canSave ? 'rgba(196,153,42,0.4)' : 'var(--brand-on-bg)',
+            color: saving || !canSave ? 'var(--brand-dark)' : 'var(--on-brand-on-bg)',
             fontWeight: 700, fontSize: '16px',
             borderRadius: '10px', border: 'none',
             cursor: saving || !canSave ? 'not-allowed' : 'pointer',

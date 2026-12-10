@@ -24,8 +24,8 @@ export function ScorerViewTabs({ view, setView, showPlayerTabs, jugadores, activ
           <button key={v} onClick={() => setView(v)} style={{
             flex: 1, padding: '6px', borderRadius: '16px', fontSize: '12px', fontWeight: 500,
             border: 'none', cursor: 'pointer',
-            background: view === v ? 'var(--brand)' : 'transparent',
-            color: view === v ? 'var(--brand-dark)' : theme.textFaint,
+            background: view === v ? 'var(--brand-on-bg)' : 'transparent',
+            color: view === v ? 'var(--on-brand-on-bg)' : theme.textFaint,
             transition: 'all 0.15s ease', WebkitTapHighlightColor: 'transparent',
           }}>
             {v === 'scorecard' ? 'Scorecard' : 'Leaderboard'}

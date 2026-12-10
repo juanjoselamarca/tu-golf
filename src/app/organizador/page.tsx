@@ -55,8 +55,8 @@ export default async function OrganizadorPage() {
           {!sinNada && (
             <Link
               href="/organizador/nuevo"
-              className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-bg-deep transition-opacity hover:opacity-90 min-[360px]:px-5"
-              style={{ background: 'var(--brand)' }}
+              className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-[color:var(--on-brand-on-bg)] transition hover:brightness-95 min-[360px]:px-5"
+              style={{ background: 'var(--brand-on-bg)' }}
             >
               <Plus size={16} strokeWidth={2.5} />
               Crear torneo

@@ -236,8 +236,8 @@ export default function DemoPage() {
           </p>
           <Link href="/register" style={{
             display: 'inline-block',
-            background: theme.gold,
-            color: '#ffffff',
+            background: 'var(--brand-on-bg)',
+            color: 'var(--on-brand-on-bg)',
             fontSize: '14px',
             fontWeight: 600,
             padding: '12px 28px',

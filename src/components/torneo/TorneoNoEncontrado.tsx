@@ -34,7 +34,7 @@ export function TorneoNoEncontrado({ href = '/' }: { href?: string }) {
         style={{
           display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
           minHeight: '44px', padding: '0 24px', borderRadius: '10px',
-          background: 'var(--brand)', color: 'var(--brand-dark)',
+          background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)',
           fontSize: '14px', fontWeight: 700, textDecoration: 'none',
         }}
       >

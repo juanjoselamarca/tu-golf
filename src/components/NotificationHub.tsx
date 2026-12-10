@@ -174,8 +174,8 @@ export default function NotificationHub({ onClose }: { onClose: () => void }) {
                 style={{
                   padding: '10px 20px', borderRadius: '10px', border: 'none', cursor: 'pointer',
                   fontSize: '14px', fontWeight: 600,
-                  background: subscribed ? 'var(--double)' : 'var(--brand)',
-                  color: subscribed ? 'var(--bg-surface)' : 'var(--brand-dark)',
+                  background: subscribed ? 'var(--double)' : 'var(--brand-on-bg)',
+                  color: subscribed ? 'var(--bg-surface)' : 'var(--on-brand-on-bg)',
                   opacity: loading ? 0.6 : 1,
                 }}
               >

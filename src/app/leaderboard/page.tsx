@@ -242,8 +242,8 @@ export default function LeaderboardPage() {
           <button key={tab} onClick={() => setCategory(tab)} style={{
             padding: '8px 16px', borderRadius: '6px', whiteSpace: 'nowrap',
             fontSize: '13px', fontWeight: category === tab ? 600 : 400,
-            background: category === tab ? 'var(--brand)' : 'transparent',
-            color: category === tab ? 'var(--brand-dark)' : 'var(--text-2)',
+            background: category === tab ? 'var(--brand-on-bg)' : 'transparent',
+            color: category === tab ? 'var(--on-brand-on-bg)' : 'var(--text-2)',
             border: category === tab ? 'none' : '1px solid rgba(196,153,42,0.3)',
             cursor: 'pointer', minHeight: '40px',
           }}>{tab}</button>

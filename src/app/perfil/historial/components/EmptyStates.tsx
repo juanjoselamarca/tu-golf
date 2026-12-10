@@ -58,8 +58,8 @@ export function FatalErrorScreen({ onRetry }: FatalErrorScreenProps) {
       <button
         onClick={onRetry}
         style={{
-          background: 'var(--brand)',
-          color: 'var(--brand-dark)',
+          background: 'var(--brand-on-bg)',
+          color: 'var(--on-brand-on-bg)',
           fontWeight: 700, fontSize: '14px',
           padding: '12px 28px', borderRadius: '10px',
           border: 'none', cursor: 'pointer', marginTop: '8px',
@@ -108,7 +108,7 @@ export function EmptyHistorialState({ loadError, onAddRound }: EmptyHistorialSta
         <button
           onClick={() => window.location.reload()}
           style={{
-            background: 'var(--brand)', color: 'var(--brand-dark)',
+            background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)',
             fontWeight: 700, fontSize: '14px',
             padding: '12px 24px', borderRadius: '10px',
             border: 'none', cursor: 'pointer',
@@ -142,7 +142,7 @@ export function EmptyHistorialState({ loadError, onAddRound }: EmptyHistorialSta
         <button
           onClick={onAddRound}
           style={{
-            background: 'var(--brand)', color: 'var(--brand-dark)',
+            background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)',
             fontWeight: 700, fontSize: '14px',
             padding: '12px 24px', borderRadius: '10px',
             border: 'none', cursor: 'pointer',

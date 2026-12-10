@@ -119,7 +119,7 @@ export function StatsView({ rondas: rondasOError }: Props) {
             </p>
             <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
               <Link href="/ronda-libre/nueva" style={{
-                display: 'inline-flex', alignItems: 'center', minHeight: 44, background: 'var(--brand)', color: 'var(--brand-dark)',
+                display: 'inline-flex', alignItems: 'center', minHeight: 44, background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)',
                 fontWeight: 600, fontSize: 16, padding: '0 20px', borderRadius: 12, textDecoration: 'none',
               }}>
                 Nueva ronda

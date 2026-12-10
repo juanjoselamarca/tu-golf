@@ -66,7 +66,7 @@ interface Props {
 function botonAgregar(apagado: boolean): React.CSSProperties {
   return {
     width: '100%', minHeight: 52, marginTop: 20, borderRadius: 12, border: 'none', fontSize: 17, fontWeight: 700,
-    background: 'var(--brand)', color: '#070d18', cursor: apagado ? 'not-allowed' : 'pointer', opacity: apagado ? 0.6 : 1,
+    background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)', cursor: apagado ? 'not-allowed' : 'pointer', opacity: apagado ? 0.6 : 1,
     // `AvisoSinIndice` lo trae a la vista con block 'end': que no quede bajo el indicador de inicio de iOS.
     scrollMarginBottom: 'calc(24px + env(safe-area-inset-bottom, 0px))',
   }

@@ -62,7 +62,7 @@ export function AuthModal({ action, codigo, onClose }: { action: string; codigo:
             style={{
               display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px',
               width: '100%', padding: '14px 20px',
-              background: 'var(--brand)', color: 'var(--brand-dark)',
+              background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)',
               fontWeight: 700, fontSize: '15px',
               borderRadius: '12px', textDecoration: 'none',
               marginBottom: '8px',

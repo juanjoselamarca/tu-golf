@@ -57,8 +57,8 @@ export function RevisarEIniciarSheet({ abierto, onCerrar, lista, ocupado, onEleg
         aria-busy={ocupado}
         style={{
           width: '100%', minHeight: 52, marginTop: 20, borderRadius: 12, border: 'none', fontSize: 16, fontWeight: 700,
-          background: habilitado ? 'var(--brand)' : 'var(--surface-soft)',
-          color: habilitado ? '#070d18' : 'var(--text-2)',
+          background: habilitado ? 'var(--brand-on-bg)' : 'var(--surface-soft)',
+          color: habilitado ? 'var(--on-brand-on-bg)' : 'var(--text-2)',
           cursor: habilitado ? 'pointer' : 'not-allowed',
         }}
       >

@@ -17,8 +17,8 @@ describe('AvisoSesionCerradaBanner', () => {
     const cta = screen.getByRole('link', { name: 'Iniciar sesión' })
     expect(cta.getAttribute('href')).toBe(loginUrl('/ronda-libre/ABC123/score?j=p1'))
     expect(cta.style.minHeight).toBe('44px')
-    // Botón relleno (contraste 7,35:1 en ambos temas), no texto dorado sobre el rojo translúcido.
-    expect(cta.style.background).toBe('var(--brand)')
-    expect(cta.style.color).toBe('var(--brand-dark)')
+    // Botón relleno (5,06:1 en claro, 7,35:1 en oscuro), no texto dorado sobre el rojo translúcido.
+    expect(cta.style.background).toBe('var(--brand-on-bg)')
+    expect(cta.style.color).toBe('var(--on-brand-on-bg)')
   })
 })

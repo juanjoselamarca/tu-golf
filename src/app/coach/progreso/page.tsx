@@ -74,7 +74,7 @@ export default function ProgresoPage() {
             onClick={() => { setState({ phase: 'loading' }); setIntento((n) => n + 1) }}
             style={{
               marginTop: '14px', minHeight: '44px', padding: '0 24px', borderRadius: '10px', border: 'none',
-              background: 'var(--brand)', color: 'var(--brand-dark)', fontWeight: 700, fontSize: '14px', cursor: 'pointer',
+              background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)', fontWeight: 700, fontSize: '14px', cursor: 'pointer',
             }}
           >
             Reintentar
@@ -123,8 +123,8 @@ export default function ProgresoPage() {
               display: 'inline-flex',
               alignItems: 'center',
               gap: '8px',
-              background: 'var(--brand)',
-              color: 'var(--brand-dark)',
+              background: 'var(--brand-on-bg)',
+              color: 'var(--on-brand-on-bg)',
               fontWeight: 700,
               fontSize: '14px',
               padding: '12px 24px',

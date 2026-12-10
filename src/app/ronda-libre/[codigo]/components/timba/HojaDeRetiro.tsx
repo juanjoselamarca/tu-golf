@@ -55,9 +55,9 @@ export function HojaDeRetiro({ jugador, detalle, onConfirmar, onCancelar }: {
                   style={{
                     minWidth: '44px', minHeight: '44px', borderRadius: '10px', fontFamily: 'inherit',
                     fontSize: '16px', fontWeight: elegido ? 700 : 500, cursor: 'pointer', touchAction: 'manipulation',
-                    border: elegido ? '2px solid var(--brand)' : '1px solid var(--border-md)',
-                    background: elegido ? 'var(--brand)' : 'transparent',
-                    color: elegido ? 'var(--brand-dark)' : 'var(--text)',
+                    border: elegido ? '2px solid var(--brand-on-bg)' : '1px solid var(--border-md)',
+                    background: elegido ? 'var(--brand-on-bg)' : 'transparent',
+                    color: elegido ? 'var(--on-brand-on-bg)' : 'var(--text)',
                   }}
                 >
                   {h}

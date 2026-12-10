@@ -310,8 +310,8 @@ export function FinishedRoundView(props: FinishedRoundViewProps) {
                 <>
                   <Link href={`/ronda-libre/${codigo}?finished=true`} style={{
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    width: '100%', padding: '16px', background: 'linear-gradient(135deg, #c9a84c 0%, #d4a843 50%, #b8972f 100%)',
-                    color: 'var(--brand-dark)', fontWeight: 700, fontSize: '16px', borderRadius: '14px', textDecoration: 'none',
+                    width: '100%', padding: '16px', background: 'var(--brand-on-bg)',
+                    color: 'var(--on-brand-on-bg)', fontWeight: 700, fontSize: '16px', borderRadius: '14px', textDecoration: 'none',
                     boxShadow: '0 4px 20px rgba(201,168,76,0.4)',
                   }}>
                     Ver leaderboard en vivo
@@ -327,8 +327,8 @@ export function FinishedRoundView(props: FinishedRoundViewProps) {
                 </>
               ) : (
                 <button onClick={() => void handleShareCard()} disabled={shareLoading} style={{
-                  width: '100%', padding: '16px', background: 'linear-gradient(135deg, #c9a84c 0%, #d4a843 50%, #b8972f 100%)',
-                  color: 'var(--brand-dark)', fontWeight: 700, fontSize: '16px', border: 'none', borderRadius: '14px',
+                  width: '100%', padding: '16px', background: 'var(--brand-on-bg)',
+                  color: 'var(--on-brand-on-bg)', fontWeight: 700, fontSize: '16px', border: 'none', borderRadius: '14px',
                   cursor: shareLoading ? 'wait' : 'pointer', opacity: shareLoading ? 0.7 : 1,
                   boxShadow: '0 4px 20px rgba(201,168,76,0.4)',
                 }}>

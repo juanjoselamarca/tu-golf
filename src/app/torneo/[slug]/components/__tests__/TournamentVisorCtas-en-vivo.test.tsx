@@ -12,7 +12,7 @@ describe('TournamentVisorCtas — «Ver en vivo» en la ficha (UX LB P1)', () =>
     render(<TournamentVisorCtas {...base} status="in_progress" />)
     const link = screen.getByRole('link', { name: 'Ver en vivo →' }) as HTMLAnchorElement
     expect(link.getAttribute('href')).toBe('/torneo/lb-ryder/en-vivo')
-    expect(link.style.background).toBe('var(--brand)')
+    expect(link.style.background).toBe('var(--brand-on-bg)')
     expect(link.style.minHeight).toBe('48px')
   })
   it('con «Anotar mi score» arriba, «Ver en vivo» va de contorno (secundaria)', () => {

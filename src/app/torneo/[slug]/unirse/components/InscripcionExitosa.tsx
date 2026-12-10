@@ -39,8 +39,8 @@ export function InscripcionExitosa({ slug, nombreTorneo }: { slug: string; nombr
       <Link
         href={`/torneo/${slug}`}
         style={{
-          background: 'var(--brand)',
-          color: 'var(--brand-dark)',
+          background: 'var(--brand-on-bg)',
+          color: 'var(--on-brand-on-bg)',
           fontWeight: 700,
           fontSize: '15px',
           padding: '0 32px',

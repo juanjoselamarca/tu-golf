@@ -132,7 +132,7 @@ export function ResultadoFinalDeLaTimba({ resultado, onHoyoAHoyo, onCompartir, c
           disabled={compartiendo}
           style={{ flex: 1, minHeight: '52px', border: 0, borderRadius: '12px', fontFamily: 'inherit', fontSize: '16px', fontWeight: 600, cursor: 'pointer', opacity: compartiendo ? 0.7 : 1,
             ...(compartirPrincipal
-              ? { background: 'var(--brand)', color: 'var(--brand-dark)' }
+              ? { background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)' }
               : { background: 'var(--bg-surface)', color: 'var(--brand-on-bg)', border: '1px solid var(--brand-on-bg)' }) }}
         >
           Compartir al grupo

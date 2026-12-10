@@ -39,7 +39,7 @@ export function NotifBanner({ onEnable }: { onEnable: () => void }) {
       {!activated && (
         <>
           <button onClick={handleActivate} style={{
-            background: 'var(--brand)', color: 'var(--brand-dark)', border: 'none', borderRadius: '8px',
+            background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)', border: 'none', borderRadius: '8px',
             padding: '10px 16px', fontSize: '13px', fontWeight: 700, cursor: 'pointer', flexShrink: 0,
             minHeight: '44px',
           }}>Activar</button>

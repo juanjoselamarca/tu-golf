@@ -123,7 +123,7 @@ export function PuntajeDeLaCopaVista({ copa }: { copa: ValorEnCopa }) {
                           fontVariantNumeric: 'tabular-nums',
                           border: `1px solid ${activo ? 'var(--brand-on-bg)' : 'var(--border-md)'}`,
                           background: activo ? 'var(--brand-on-bg)' : 'transparent',
-                          color: activo ? 'var(--bg-card-light)' : 'var(--text)',
+                          color: activo ? 'var(--on-brand-on-bg)' : 'var(--text)',
                           cursor: controlesInactivos ? 'not-allowed' : 'pointer',
                           opacity: fijo && !activo ? 0.5 : 1,
                         }}

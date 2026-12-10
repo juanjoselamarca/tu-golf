@@ -64,9 +64,9 @@ const CTA: React.CSSProperties = {
   padding: '14px 0',
   borderRadius: 12,
   border: 'none',
-  background: 'var(--brand)',
-  // DESIGN.md §5: commit = dorado sólido, texto navy (~7,4:1). Blanco daba ~2,6:1.
-  color: 'var(--brand-dark)',
+  background: 'var(--brand-on-bg)',
+  // DESIGN.md §5: commit = dorado por tema con su texto encima (5,06:1 en claro, 7,35:1 en oscuro).
+  color: 'var(--on-brand-on-bg)',
   fontFamily: 'var(--font-display, "Playfair Display", serif)',
   fontSize: '1.0625rem',
   fontWeight: 600,

@@ -122,8 +122,8 @@ export function CupoSection({ slug, initialMax, approvedCount }: Props) {
             onClick={submit}
             disabled={saving || !draftValid}
             style={{
-              background: 'var(--brand)',
-              color: '#1a1a2e',
+              background: 'var(--brand-on-bg)',
+              color: 'var(--on-brand-on-bg)',
               fontWeight: 600,
               fontSize: '13px',
               padding: '10px 16px',

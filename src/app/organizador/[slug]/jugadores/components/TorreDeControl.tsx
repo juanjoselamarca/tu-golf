@@ -187,7 +187,7 @@ function AccionesDeLaTarjeta({ tarjeta: t, userId, urgente, porFinalizar, onCamb
         <div style={{ display: 'flex', gap: 8 }}>
           {porFinalizar ? (
             <>
-              <IrALaTarjeta tarjeta={t} anotaEl={anotaEl} accion="Finalizar" onTomar={onAnotar} style={{ flex: 1, background: 'var(--brand)', color: 'var(--brand-dark)' }} />
+              <IrALaTarjeta tarjeta={t} anotaEl={anotaEl} accion="Finalizar" onTomar={onAnotar} style={{ flex: 1, background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)' }} />
               <button
                 type="button"
                 onClick={() => onCambiar(t)}

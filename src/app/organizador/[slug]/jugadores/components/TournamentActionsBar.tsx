@@ -194,7 +194,7 @@ export function TournamentActionsBar({
             </button>
             <button
               onClick={() => router.push(`/organizador/${slug}/scoring`)}
-              style={{ ...estiloFilaEnJuego, background: 'var(--brand)', color: '#070d18', fontWeight: 700, border: 'none' }}
+              style={{ ...estiloFilaEnJuego, background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)', fontWeight: 700, border: 'none' }}
             >
               Ver scoring
             </button>
@@ -223,8 +223,8 @@ export function TournamentActionsBar({
           <button
             onClick={() => window.open(`/torneo/${slug}`, '_blank')}
             style={{
-              background: 'var(--brand)',
-              color: '#070d18',
+              background: 'var(--brand-on-bg)',
+              color: 'var(--on-brand-on-bg)',
               fontWeight: 700,
               fontSize: '14px',
               padding: '12px 24px',
@@ -263,8 +263,8 @@ function BotonIniciar({ playersCount, starting, preparando, onStart }: {
       disabled={ocupado}
       data-sin-jugadores={sinJugadores || undefined}
       style={{
-        background: sinJugadores ? 'transparent' : 'var(--brand)',
-        color: sinJugadores ? 'var(--text-2)' : '#070d18',
+        background: sinJugadores ? 'transparent' : 'var(--brand-on-bg)',
+        color: sinJugadores ? 'var(--text-2)' : 'var(--on-brand-on-bg)',
         fontWeight: 700,
         fontSize: '15px',
         lineHeight: 1.25,

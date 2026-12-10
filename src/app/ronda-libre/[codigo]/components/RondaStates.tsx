@@ -20,7 +20,7 @@ export function FetchErrorView({ onRetry }: { onRetry: () => void }) {
       <button
         onClick={onRetry}
         style={{
-          background: 'var(--brand)', color: 'var(--brand-dark)', fontWeight: 700,
+          background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)', fontWeight: 700,
           fontSize: '14px', padding: '12px 24px', borderRadius: '10px',
           border: 'none', cursor: 'pointer',
         }}
@@ -47,7 +47,7 @@ export function NotFoundView({ codigo }: { codigo: string }) {
       </p>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', alignItems: 'center', marginTop: '8px' }}>
         <Link href="/ronda-libre/nueva" style={{
-          background: 'var(--brand)', color: 'var(--brand-dark)', textDecoration: 'none',
+          background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)', textDecoration: 'none',
           fontWeight: 600, fontSize: '15px', padding: '12px 24px', borderRadius: '10px',
           display: 'inline-block',
         }}>

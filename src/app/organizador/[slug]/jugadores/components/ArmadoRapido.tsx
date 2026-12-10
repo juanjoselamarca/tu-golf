@@ -17,7 +17,7 @@ interface Props {
 
 const botonPrincipal = (ocupado: boolean) => ({
   width: '100%', minHeight: 52, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-  borderRadius: 12, border: 'none', background: 'var(--brand)', color: 'var(--brand-dark)', fontSize: 16, fontWeight: 600,
+  borderRadius: 12, border: 'none', background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)', fontSize: 16, fontWeight: 600,
   cursor: ocupado ? 'wait' : 'pointer', opacity: ocupado ? 0.6 : 1, touchAction: 'manipulation' as const,
 })
 const nota = { margin: '8px 0 0', fontSize: 13, lineHeight: 1.45, color: 'var(--text-2)' }

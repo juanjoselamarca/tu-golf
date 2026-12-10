@@ -248,8 +248,8 @@ export function FollowRoundButton({
         style={{
           display: 'flex', alignItems: 'center', gap: '8px',
           padding: '10px 16px', borderRadius: '10px',
-          background: failure ? 'rgba(220,38,38,0.06)' : 'var(--brand)',
-          color: failure ? 'var(--error, #ef4444)' : 'var(--brand-dark)',
+          background: failure ? 'rgba(220,38,38,0.06)' : 'var(--brand-on-bg)',
+          color: failure ? 'var(--error, #ef4444)' : 'var(--on-brand-on-bg)',
           border: failure ? '1px solid rgba(220,38,38,0.2)' : 'none',
           fontSize: '13px', fontWeight: 700,
           cursor: loading ? 'wait' : 'pointer',
@@ -332,7 +332,7 @@ function BottomNotice({ text, tone = 'neutral', onClose }: { text: string; tone?
           onClick={onClose}
           style={{
             marginTop: '12px', width: '100%', minHeight: '44px', borderRadius: '10px',
-            background: 'var(--brand)', color: 'var(--brand-dark)', border: 'none',
+            background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)', border: 'none',
             fontSize: '13px', fontWeight: 700, cursor: 'pointer',
             fontFamily: 'var(--font-dm-sans)',
           }}

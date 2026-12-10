@@ -69,7 +69,7 @@ export function ScorerNavBar({
           aria-label="Siguiente hoyo"
           style={{
             flex: cierreMatch ? 1 : 2, padding: cierreMatch ? '12px' : '14px', minHeight: '48px',
-            background: cierreMatch ? 'transparent' : 'var(--brand)', color: cierreMatch ? 'var(--brand-on-bg)' : 'var(--brand-dark)',
+            background: cierreMatch ? 'transparent' : 'var(--brand-on-bg)', color: cierreMatch ? 'var(--brand-on-bg)' : 'var(--on-brand-on-bg)',
             border: cierreMatch ? '1px solid rgba(196,153,42,0.4)' : 'none', borderRadius: '12px',
             fontSize: cierreMatch ? '14px' : '16px', fontWeight: cierreMatch ? 500 : 600, whiteSpace: 'nowrap',
             cursor: finalizando ? 'wait' : 'pointer', opacity: finalizando ? 0.5 : 1, WebkitTapHighlightColor: 'transparent',
@@ -88,8 +88,8 @@ export function ScorerNavBar({
           aria-label={finalizando ? 'Finalizando ronda' : cierreMatch ? 'Finalizar match' : 'Finalizar ronda'}
           style={{
             flex: finalizarPrincipal ? 2 : 1, padding: finalizarPrincipal ? '14px' : '12px',
-            background: finalizarPrincipal ? 'var(--brand)' : 'transparent',
-            color: finalizarPrincipal ? 'var(--brand-dark)' : 'var(--brand-on-bg)',
+            background: finalizarPrincipal ? 'var(--brand-on-bg)' : 'transparent',
+            color: finalizarPrincipal ? 'var(--on-brand-on-bg)' : 'var(--brand-on-bg)',
             border: finalizarPrincipal ? 'none' : '1px solid rgba(196,153,42,0.4)',
             borderRadius: '12px',
             fontSize: finalizarPrincipal ? '16px' : '13px',

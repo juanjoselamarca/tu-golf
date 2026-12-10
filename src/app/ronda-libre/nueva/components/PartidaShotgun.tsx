@@ -68,9 +68,9 @@ export function PartidaShotgun({ activa, onAlternar, hoyo, onHoyo }: Props) {
                   style={{
                     width: '44px', height: '44px', borderRadius: '10px',
                     fontSize: '14px', fontWeight: activo ? 700 : 400,
-                    background: activo ? colores.oro : colores.fondo,
+                    background: activo ? colores.oroRelleno : colores.fondo,
                     color: activo ? colores.oroSobreTexto : colores.texto2,
-                    border: `1px solid ${activo ? colores.oro : colores.borde}`,
+                    border: `1px solid ${activo ? colores.oroRelleno : colores.borde}`,
                     cursor: 'pointer', transition: 'all 0.15s',
                   }}
                 >

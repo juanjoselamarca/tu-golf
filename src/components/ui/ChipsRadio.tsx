@@ -55,9 +55,9 @@ export function ChipsRadio({ etiqueta, estiloEtiqueta, opciones, valor, onElegir
               onKeyDown={e => alTeclear(e, i)}
               style={{
                 position: 'relative', padding: '10px 20px', borderRadius: '24px', minHeight: '44px', maxWidth: '100%',
-                border: `1px solid ${activo ? 'var(--brand)' : 'var(--input-border)'}`,
-                background: activo ? 'var(--brand)' : 'var(--bg)',
-                color: activo ? 'var(--brand-dark)' : 'var(--text-2)',
+                border: `1px solid ${activo ? 'var(--brand-on-bg)' : 'var(--input-border)'}`,
+                background: activo ? 'var(--brand-on-bg)' : 'var(--bg)',
+                color: activo ? 'var(--on-brand-on-bg)' : 'var(--text-2)',
                 fontSize: '14px', fontWeight: activo ? 600 : 400,
                 cursor: deshabilitado ? 'not-allowed' : 'pointer', transition: 'all 0.15s',
                 WebkitTapHighlightColor: 'transparent',

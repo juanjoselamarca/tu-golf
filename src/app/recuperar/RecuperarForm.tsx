@@ -134,8 +134,8 @@ export function RecuperarForm({ emailInicial }: { emailInicial: string }) {
                 type="submit"
                 disabled={loading}
                 style={{
-                  background:   'var(--brand)',
-                  color:        'var(--brand-dark)',
+                  background:   'var(--brand-on-bg)',
+                  color:        'var(--on-brand-on-bg)',
                   fontWeight:   600,
                   width:        '100%',
                   borderRadius: '10px',

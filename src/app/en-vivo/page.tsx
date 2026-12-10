@@ -197,7 +197,7 @@ export default function EnVivoPage() {
               No pudimos cargar las rondas en vivo. Verifica tu conexión a internet.
             </p>
             <button onClick={() => { setFetchError(false); setLoading(true); cargarFeed() }} style={{
-              padding: '14px 28px', background: 'var(--brand)', color: 'var(--brand-dark)',
+              padding: '14px 28px', background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)',
               borderRadius: '10px', fontSize: '15px', fontWeight: 700, border: 'none', cursor: 'pointer',
             }}>Reintentar</button>
           </div>
@@ -218,7 +218,7 @@ export default function EnVivoPage() {
             {isLoggedIn && (
               <Link href="/ronda-libre/nueva" style={{
                 display: 'inline-block', padding: '14px 28px',
-                background: 'var(--brand)', color: 'var(--brand-dark)',
+                background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)',
                 borderRadius: '10px', fontSize: '15px', fontWeight: 700,
                 textDecoration: 'none',
               }}>Crea una ronda y empieza a jugar →</Link>

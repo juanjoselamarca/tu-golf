@@ -132,7 +132,7 @@ export function AgregarVarios({ lote, onInscribirBatch, hcpCalcMode, campoEquipo
           disabled={bloqueado}
           style={{
             width: '100%', minHeight: 52, marginTop: 16, borderRadius: 12, border: 'none', fontSize: 17, fontWeight: 700,
-            background: 'var(--brand)', color: '#070d18', cursor: bloqueado ? 'not-allowed' : 'pointer', opacity: bloqueado ? 0.6 : 1,
+            background: 'var(--brand-on-bg)', color: 'var(--on-brand-on-bg)', cursor: bloqueado ? 'not-allowed' : 'pointer', opacity: bloqueado ? 0.6 : 1,
           }}
         >
           {agregando ? 'Agregando…' : `Agregar ${n} jugador${plural ? 'es' : ''}`}

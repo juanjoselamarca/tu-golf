@@ -928,8 +928,8 @@ export default function TaigerDemoPage() {
             </p>
             <Link href="/register" style={{
               display: 'inline-block',
-              background: theme.gold,
-              color: theme.navy,
+              background: 'var(--brand-on-bg)',
+              color: 'var(--on-brand-on-bg)',
               fontSize: '14px',
               fontWeight: 700,
               padding: '13px 28px',
