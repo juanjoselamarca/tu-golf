@@ -28,12 +28,12 @@ import type { EventoDelEnVivo } from '@/golf/torneo/dos-formatos'
 import { progresoDelEnVivo, quedaAlguienEnCancha, yaSeJuegaAlgunHoyo } from './progreso-en-vivo'
 import { matchDeCopaTerminado } from '@/golf/formats/copa-match-play'
 import type { StatusAudience } from '@/golf/tournament-status'
-import { estadoDelTorneo } from '@/golf/tournament-live-status'
+import { estadoDelTorneo, FINALIZADO_STATUSES } from '@/golf/tournament-live-status'
 import LiveTabs, { type LiveTabValue } from './LiveTabs'
 import LiveFilterBar from './LiveFilterBar'
 import { TournamentWithdrawnList } from '../components/TournamentWithdrawnList'
 import IndividualLeaderboard from './formats/IndividualLeaderboard'
-import TeamLeaderboard from './formats/TeamLeaderboard'
+import PadreHijoEnVivo from './formats/PadreHijoEnVivo'
 import {
   applyFilters, applyFiltersTeams, applyFiltersMatches, applyFiltersFuera,
   posicionesDeLaCompetencia, posicionesDeEquiposEnLaCompetencia,
@@ -167,6 +167,11 @@ export default function LiveView({
     () => posicionesDeLaCompetencia(players, categoryFilter, tournament.format === 'stableford'),
     [players, categoryFilter, tournament.format]
   )
+  // La competencia (categoría, sin el filtro de grupo): sobre ella se calculan el GWI y el líder del Padre-Hijo.
+  const equiposDeLaCompetencia = useMemo(
+    () => applyFiltersTeams(teams, { categoryFilter, groupFilter: null }),
+    [teams, categoryFilter]
+  )
   const posicionesEquipos = useMemo(
     () => posicionesDeEquiposEnLaCompetencia(teams, categoryFilter),
     [teams, categoryFilter]
@@ -196,7 +201,7 @@ export default function LiveView({
       // de arriba (nada de "Aún no hay equipos", que contradiría el aviso).
       if (equiposFallaDesde === null && filteredTeams.length === 0) return null
       // Misma regla que la ficha (`seVeComoEvento`): `evento` llega null si no es de uno o si la lectura cayó → la de siempre.
-      return <TeamLeaderboard teams={filteredTeams} holeCount={tournament.hole_count} posiciones={posicionesEquipos} formato={tournament.format} delEvento={!!evento} />
+      return <PadreHijoEnVivo teams={filteredTeams} competencia={equiposDeLaCompetencia} holeCount={tournament.hole_count} posiciones={posicionesEquipos} formato={tournament.format} delEvento={!!evento} cerrado={FINALIZADO_STATUSES.has(tournament.status ?? '')} />
     }
     if (format === 'match_play') {
       // Match play por grupos (Ryder del LB Open): la copa con sus matches reales.
@@ -209,7 +214,7 @@ export default function LiveView({
     }
     // Fallback defensivo: torneos viejos sin formato definido se renderizan como stroke_play gross.
     return <IndividualLeaderboard players={filteredPlayers} format="stroke_play" modo="gross" holeCount={tournament.hole_count} posiciones={posicionesJugadores} />
-  }, [tournament, filteredPlayers, filteredTeams, filteredMatches, equiposFallaDesde, data.copa, audiencia, matchAbierto, tarjetaDelMatch, siguientePaso, data.tournament.vista, posicionesJugadores, posicionesEquipos])
+  }, [tournament, filteredPlayers, filteredTeams, filteredMatches, equiposFallaDesde, data.copa, audiencia, matchAbierto, tarjetaDelMatch, siguientePaso, data.tournament.vista, posicionesJugadores, posicionesEquipos, equiposDeLaCompetencia, evento])
 
   // Aviso de tabla de equipos no disponible / desactualizada (sin tabla previa, o con la última buena y su hora).
   const avisoEquipos = equiposFallaDesde !== undefined ? (
