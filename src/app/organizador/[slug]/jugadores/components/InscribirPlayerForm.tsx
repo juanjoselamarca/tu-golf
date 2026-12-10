@@ -18,6 +18,7 @@ import type { LoteDelAlta } from '../hooks/useLoteDelAlta'
 import type { LineaDeLaLista, ResultadoDeInscribir } from '../hooks/listaPegada'
 import { ID_CAMPO_HCP_DEL_ALTA } from '../hooks/useIndiceOHcpDelAlta'
 import { useAvisoIndiceAlEnviar } from '@/hooks/useAvisoIndiceAlEnviar'
+import { useTapGuard } from '@/hooks/useTapGuard'
 import { useConfirmaSinIndice } from '../hooks/useConfirmaSinIndice'
 
 export type InscribirMode = 'search' | 'guest' | 'batch'
@@ -44,7 +45,8 @@ interface Props {
   setGuestHcp: (v: string) => void
   /** Tee de salida del alta, con o sin cuenta (sin tees en la cancha, el campo no aparece). */
   teeDelInvitado: TeeDelInvitado
-  onInscribirGuest: () => void
+  /** Return the promise of the request: a double tap on «Agregar» enrolls the guest once (`useTapGuard`). */
+  onInscribirGuest: () => unknown
   /** Inscripcion masiva: recibe array de {name, hcp} y retorna cuantos se agregaron. */
   onInscribirBatch?: (entries: LineaDeLaLista[]) => Promise<ResultadoDeInscribir>
   /** `tournaments.hcp_calc_mode`: decide si el número del lote se rotula Índice o HCP. */
@@ -101,6 +103,8 @@ export function InscribirPlayerForm({
   // El rango depende de lo que guarda el torneo: lo valida quien inscribe.
   const campoGuestHcp = useAvisoIndiceAlEnviar(guestHcp, 'guest-hcp', REGLA_INVITADO)
   const campoTee = useTeeAlEnviar(teeDelInvitado)
+  // The server has no uniqueness check for guests: a second tap would enroll the same guest twice.
+  const tapGuard = useTapGuard()
   const guestReady = guestName.trim() !== ''
   // Sin índice (ni HCP) se puede agregar, pero no sin darse cuenta: el primer «Agregar» avisa y pide confirmarlo.
   const sinIndiceGuest = useConfirmaSinIndice({
@@ -299,13 +303,13 @@ export function InscribirPlayerForm({
           )}
           <button
             type="button"
-            onClick={() => {
+            onClick={() => { void tapGuard(() => {
               if (!((hcpDelInvitado ? hcpDelInvitado.validarAlEnviar() : true) && campoGuestHcp.validarAlEnviar() && campoTee.validarAlEnviar())) return
               // Primer toque sin el dato: no inscribe y avisa. Sin llevar el foco al campo: el teclado tapaba el aviso y
               // el «Agregar sin índice»; quien lo tiene toca el campo y lo escribe.
               if (!sinIndiceGuest.alEnviar()) return
-              onInscribirGuest()
-            }}
+              return onInscribirGuest()
+            }) }}
             disabled={loading || !guestReady}
             style={botonAgregar(loading || !guestReady)}
           >

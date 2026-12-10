@@ -1,11 +1,12 @@
 // Invitado del organizador: el hándicap se tipea como texto y se lee con leerCampoHandicap.
 // Con type="number", "+2" dejaba el campo en '' y el invitado quedaba inscrito sin hándicap, sin aviso.
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { act, render, screen, fireEvent, within } from '@testing-library/react'
 import { createRef } from 'react'
 
 import { InscribirPlayerForm } from '../InscribirPlayerForm'
 import type { TeeDelInvitado } from '@/components/torneo/SelectorTeeInvitado'
+import { TAP_COOLDOWN_MS } from '@/hooks/useTapGuard'
 
 const AVISO = 'Escribe un número (12.4, o +2 si es plus) o déjalo vacío.'
 let onInscribirGuest = vi.fn()
@@ -52,15 +53,29 @@ describe('InscribirPlayerForm — hándicap del invitado', () => {
 
 // Ensayo LB Open (7-dic): un toque que no llegó al campo dejó a un jugador inscrito con «--» sin que nadie lo viera.
 describe('InscribirPlayerForm — sin hándicap se agrega solo confirmándolo', () => {
-  it('vacío: el primer «Agregar» no inscribe, avisa sin abrir el teclado; el segundo («Agregar sin HCP») sí', () => {
+  afterEach(() => { vi.useRealTimers() })
+
+  it('vacío: el primer «Agregar» no inscribe, avisa sin abrir el teclado; el segundo («Agregar sin HCP») sí', async () => {
+    vi.useFakeTimers()
     pintar('')
     fireEvent.click(boton())
     expect(onInscribirGuest).not.toHaveBeenCalled()
     expect(screen.getByRole('alert').textContent).toBe('Falta el HCP: sin él juega con 0. Escríbelo o agrégalo así.')
     // Sin foco en el campo: el teclado tapaba el aviso y el botón de confirmar (revisión visual 390 px, 07-dic).
     expect(document.activeElement).not.toBe(screen.getByLabelText('HCP (opcional)'))
+    await act(async () => {})
+    await act(async () => { vi.advanceTimersByTime(TAP_COOLDOWN_MS) })
     fireEvent.click(screen.getByRole('button', { name: 'Agregar sin HCP' }))
     expect(onInscribirGuest).toHaveBeenCalledTimes(1)
+  })
+
+  it('a double tap on «Agregar» without a handicap warns and does not confirm it', () => {
+    pintar('')
+    const agregar = boton()
+    fireEvent.click(agregar)
+    fireEvent.click(agregar)
+    expect(onInscribirGuest).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Agregar sin HCP' })).toBeTruthy()
   })
 
   it('con otro jugador (otro nombre) vuelve a pedirlo', () => {
@@ -223,5 +238,16 @@ describe('tee de salida del jugador con cuenta', () => {
     expect(screen.getByRole('alert').textContent).toBe('Sin índice juega con 0. Agrégalo y escríbelo en la lista.')
     fireEvent.click(screen.getByRole('button', { name: 'Agregar sin índice' }))
     expect(onInscribir).toHaveBeenCalledTimes(1)
+  })
+})
+
+// The server has no uniqueness check for guests: a second tap would enroll the same guest twice.
+describe('InscribirPlayerForm — guest double tap', () => {
+  it('enrolls once while the request runs', () => {
+    pintar('12')
+    onInscribirGuest.mockImplementation(() => new Promise(() => {}))
+    fireEvent.click(boton())
+    fireEvent.click(boton())
+    expect(onInscribirGuest).toHaveBeenCalledTimes(1)
   })
 })

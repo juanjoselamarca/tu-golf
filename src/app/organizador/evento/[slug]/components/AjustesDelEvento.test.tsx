@@ -68,6 +68,15 @@ describe('AjustesDelEvento («Editar evento» en el panel del evento)', () => {
     expect(estado.invertirOrden).toHaveBeenCalled()
   })
 
+  it('a double tap swaps the order once (a second swap would put it back)', async () => {
+    estado = dos({ invertirOrden: vi.fn(() => new Promise<boolean>(() => {})) })
+    render(<AjustesDelEvento slugDelPrimero="ryder" nombre="LB Open" separable />)
+    const boton = screen.getByText('Invertir el orden (torneo 2 arriba)')
+    fireEvent.click(boton)
+    fireEvent.click(boton)
+    expect(estado.invertirOrden).toHaveBeenCalledTimes(1)
+  })
+
   it('separar pide confirmación y después vuelve a Mis torneos', async () => {
     estado = dos()
     render(<AjustesDelEvento slugDelPrimero="ryder" nombre="LB Open" separable />)
