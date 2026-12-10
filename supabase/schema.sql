@@ -1396,6 +1396,17 @@ BEGIN
   RETURN jsonb_build_object('estado', 'ok', 'anotador', p_anotador, 'turno', v_turno);
 END;
 $function$;
+CREATE OR REPLACE FUNCTION public.capitan_de_equipo_al_borrar()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+BEGIN
+  UPDATE public.categories SET capitan_player_id = NULL WHERE capitan_player_id = OLD.id;
+  RETURN OLD;
+END;
+$function$;
 CREATE OR REPLACE FUNCTION public.capitan_de_equipo_guard()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -5582,7 +5593,6 @@ alter table public."tournaments" add constraint "tournaments_slope_rating_check"
 alter table public."tournaments" add constraint "tournaments_slug_key" UNIQUE (slug);
 alter table public."tournaments" add constraint "tournaments_status_check" CHECK ((status = ANY (ARRAY['draft'::text, 'open'::text, 'in_progress'::text, 'closed'::text, 'published'::text])));
 alter table public."analytics_events" add constraint "analytics_events_user_id_fkey" FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE SET NULL;
-alter table public."categories" add constraint "categories_capitan_player_id_fkey" FOREIGN KEY (capitan_player_id) REFERENCES public.players(id) ON DELETE SET NULL;
 alter table public."categories" add constraint "categories_tournament_id_fkey" FOREIGN KEY (tournament_id) REFERENCES public.tournaments(id) ON DELETE CASCADE;
 alter table public."cerebro_events" add constraint "cerebro_events_user_id_fkey" FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE SET NULL;
 alter table public."coach_episodic_memory" add constraint "coach_episodic_memory_superseded_by_fkey" FOREIGN KEY (superseded_by) REFERENCES public.coach_episodic_memory(id);
@@ -5854,6 +5864,7 @@ CREATE TRIGGER update_courses_updated_at BEFORE UPDATE ON public.courses FOR EAC
 CREATE TRIGGER update_hole_scores_updated_at BEFORE UPDATE ON public.hole_scores FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
 CREATE TRIGGER trg_knowledge_sources_updated_at BEFORE UPDATE ON public.knowledge_sources FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
 CREATE TRIGGER aprobar_en_juego BEFORE UPDATE OF status, tournament_id ON public.players FOR EACH ROW EXECUTE FUNCTION public.aprobar_en_juego_guard();
+CREATE TRIGGER capitan_de_equipo_al_borrar AFTER DELETE ON public.players FOR EACH ROW EXECUTE FUNCTION public.capitan_de_equipo_al_borrar();
 CREATE TRIGGER grupos_fijos_inscrito BEFORE DELETE ON public.players FOR EACH ROW EXECUTE FUNCTION public.grupos_fijos_guard_inscrito();
 CREATE TRIGGER trigger_log_role_change BEFORE UPDATE ON public.profiles FOR EACH ROW EXECUTE FUNCTION public.log_role_change();
 CREATE TRIGGER trigger_protect_last_admin BEFORE UPDATE ON public.profiles FOR EACH ROW EXECUTE FUNCTION public.protect_last_admin();
@@ -6284,6 +6295,7 @@ revoke all on function public.asegurar_tarjeta_vigente(uuid,uuid) from public, a
 revoke all on function public.backfill_handicap_de_inscripcion() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.calcular_indice_golfers(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.cambiar_anotador_de_grupo(uuid,uuid,uuid) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.capitan_de_equipo_al_borrar() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.capitan_de_equipo_guard() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.cleanup_old_e2e_runs() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.colocar_inscrito_en_grupo(uuid,uuid,uuid,jsonb,jsonb,jsonb,jsonb,boolean) from public, anon, authenticated, service_role, postgres;
@@ -6664,6 +6676,8 @@ grant EXECUTE on function public.calcular_indice_golfers(uuid) to service_role;
 grant EXECUTE on function public.cambiar_anotador_de_grupo(uuid,uuid,uuid) to authenticated;
 grant EXECUTE on function public.cambiar_anotador_de_grupo(uuid,uuid,uuid) to postgres;
 grant EXECUTE on function public.cambiar_anotador_de_grupo(uuid,uuid,uuid) to service_role;
+grant EXECUTE on function public.capitan_de_equipo_al_borrar() to postgres;
+grant EXECUTE on function public.capitan_de_equipo_al_borrar() to service_role;
 grant EXECUTE on function public.capitan_de_equipo_guard() to postgres;
 grant EXECUTE on function public.capitan_de_equipo_guard() to service_role;
 grant EXECUTE on function public.cleanup_old_e2e_runs() to postgres;
