@@ -314,7 +314,7 @@ export async function armarCopaDelTorneo(
 }
 
 /**
- * La copa antes de iniciar (ningún grupo tiene tarjeta todavía): los lados y, si cada match ya tiene a los dos equipos,
+ * La copa por iniciar (`copaPorIniciar`: ningún grupo tiene tarjeta todavía): los lados y, si cada match ya tiene a los dos equipos,
  * el marcador 0 a 0 con los puntos en juego del motor (`calcularCopaMatchPlay` con todos los matches sin empezar: el
  * valor de cada uno, Capitanes ×2 incluido). Si un aprobado no está en un match, o un grupo no tiene a los dos lados
  * (contando solo aprobados), sin marcador: no se
@@ -338,7 +338,7 @@ async function armarCopaPorIniciar(
     if (error) throw error
     // Solo los aprobados (como «Iniciar torneo»): un pendiente en un grupo no arma su match.
     const aprobados = ((inscritos ?? []) as Array<{ id: string; category_id: string | null; status: string | null }>).filter((p) => inscritoAprobado(p.status))
-    const enMatches = grupos.map((g) => ({ players: (g.tournament_group_players ?? []).filter((p) => aprobados.some((a) => a.id === p.player_id)) }))
+    const enMatches = grupos.map((g) => ({ name: g.name, ronda_libre_id: g.ronda_libre_id ?? null, players: (g.tournament_group_players ?? []).filter((p) => aprobados.some((a) => a.id === p.player_id)) }))
     // Con un aprobado sin match la copa está a medio armar: no se afirma cuántos puntos hay en juego.
     if (jugadoresSinGrupo(aprobados, enMatches).length > 0) return sinCopa
     const categoriaDe = new Map(aprobados.map((p) => [p.id, p.category_id]))
