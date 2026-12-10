@@ -4,7 +4,16 @@
  * rechaza, /torneo/<slug>/en-vivo, /live y /neto dan 404 en pleno torneo.
  */
 import { describe, it, expect } from 'vitest'
-import { genTournamentSlug } from './createTournament'
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import {
+  baseDelSlug,
+  esSlugRepetido,
+  genTournamentSlug,
+  insertarConSlugLimpio,
+  slugsCandidatos,
+  SLUGS_RESERVADOS,
+} from './slug-torneo'
 import { SLUG_TORNEO_VALIDO } from './en-vivo-servidor'
 
 const AHORA = Date.UTC(2026, 10, 28, 12, 0, 0)
@@ -62,5 +71,85 @@ describe('SLUG_TORNEO_VALIDO', () => {
 
   it.each(['copa#x', 'copa?next=/x', 'Copa-Verano', 'copa%2F..', 'copa/x', '', 'a'.repeat(121)])('rechaza «%s»', (slug) => {
     expect(SLUG_TORNEO_VALIDO.test(slug)).toBe(false)
+  })
+})
+
+/** Error real de PostgREST al chocar con el índice único del slug. */
+const SLUG_TOMADO = { code: '23505', message: 'duplicate key value violates unique constraint "tournaments_slug_key"', details: null }
+
+describe('slug limpio (inbox 160688eb)', () => {
+  it('el nombre libre sale limpio, sin sufijo aleatorio', async () => {
+    const intentos: string[] = []
+    const { slug } = await insertarConSlugLimpio('LB RYDER CUP 2026', async (s) => (intentos.push(s), { error: null }), AHORA)
+    expect(slug).toBe('lb-ryder-cup-2026')
+    expect(intentos).toEqual(['lb-ryder-cup-2026'])
+  })
+
+  it('el nombre tomado se desambigua con el sufijo temporal', async () => {
+    const intentos: string[] = []
+    const { slug, resultado } = await insertarConSlugLimpio(
+      'LB Ryder Cup 2026',
+      async (s) => (intentos.push(s), { error: intentos.length === 1 ? SLUG_TOMADO : null }),
+      AHORA,
+    )
+    expect(slug).toBe(`lb-ryder-cup-2026-${TS}`)
+    expect(intentos).toEqual(['lb-ryder-cup-2026', `lb-ryder-cup-2026-${TS}`])
+    expect(resultado.error).toBeNull()
+  })
+
+  it('el evento (torneos_dos_formatos) también se desambigua', async () => {
+    const tomado = { ...SLUG_TOMADO, message: 'duplicate key value violates unique constraint "torneos_dos_formatos_slug_key"' }
+    const { slug } = await insertarConSlugLimpio('LB Open', async (s) => ({ error: s === 'lb-open' ? tomado : null }), AHORA)
+    expect(slug).toBe(`lb-open-${TS}`)
+  })
+
+  it('acentos y ñ: se quitan las tildes y la ñ queda como n', () => {
+    expect(baseDelSlug('Ñandú Club — Abierto Otoño 2026')).toBe('nandu-club-abierto-otono-2026')
+    expect(slugsCandidatos('Copa Peñalolén', AHORA)).toEqual(['copa-penalolen', `copa-penalolen-${TS}`])
+  })
+
+  it('otro 23505 (id de un reintento, código) no se reintenta con otro slug: se devuelve tal cual', async () => {
+    const pkey = { code: '23505', message: 'duplicate key value violates unique constraint "tournaments_pkey"', details: null }
+    const intentos: string[] = []
+    const { resultado } = await insertarConSlugLimpio('Copa', async (s) => (intentos.push(s), { error: pkey }), AHORA)
+    expect(intentos).toEqual(['copa'])
+    expect(resultado.error).toBe(pkey)
+    expect(esSlugRepetido(pkey)).toBe(false)
+    expect(esSlugRepetido({ code: '23514', message: 'tournaments_slug_key' })).toBe(false)
+    expect(esSlugRepetido(null)).toBe(false)
+  })
+
+  it('si también choca el desambiguado, devuelve ese error (no inventa un tercero)', async () => {
+    const intentos: string[] = []
+    const { resultado } = await insertarConSlugLimpio('Copa', async (s) => (intentos.push(s), { error: SLUG_TOMADO }), AHORA)
+    expect(intentos).toHaveLength(2)
+    expect(resultado.error).toBe(SLUG_TOMADO)
+  })
+
+  it('un nombre sin letras ni dígitos va directo al sufijo', () => {
+    expect(slugsCandidatos('🏆🏆', AHORA)).toEqual([TS])
+  })
+
+  it('un slug reservado por una ruta fija nunca sale limpio', () => {
+    expect(slugsCandidatos('Unirme', AHORA)).toEqual([`unirme-${TS}`])
+  })
+
+  it('cada candidato cumple SLUG_TORNEO_VALIDO y el CHECK del evento', () => {
+    for (const nombre of ['LB RYDER CUP 2026', 'Ñandú', '🏆 Copa', 'x'.repeat(300)]) {
+      for (const s of slugsCandidatos(nombre, AHORA)) {
+        expect(s).toMatch(SLUG_TORNEO_VALIDO)
+        expect(s).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/)
+        expect(s.length).toBeLessThanOrEqual(90)
+      }
+    }
+  })
+
+  it('SLUGS_RESERVADOS cubre toda carpeta fija junto a [slug] en /torneo y /evento', () => {
+    for (const ruta of ['src/app/torneo', 'src/app/evento']) {
+      const fijas = readdirSync(join(process.cwd(), ruta), { withFileTypes: true })
+        .filter((d) => d.isDirectory() && !d.name.startsWith('[') && !d.name.startsWith('(') && !d.name.startsWith('_'))
+        .map((d) => d.name)
+      for (const f of fijas) expect(SLUGS_RESERVADOS.has(f), `${ruta}/${f}`).toBe(true)
+    }
   })
 })

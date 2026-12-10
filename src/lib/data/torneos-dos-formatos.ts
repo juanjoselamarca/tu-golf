@@ -11,7 +11,7 @@ import { inscribeElComite, mismaFechaDeInicio, pestanasDelEvento, portadaCompart
 import { captureError } from '@/lib/error-tracking'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { ladosDeLaCopa } from '@/lib/data/tournaments/copa'
-import { genTournamentSlug } from '@/lib/data/tournaments/createTournament'
+import { insertarConSlugLimpio } from '@/lib/data/tournaments/slug-torneo'
 import type { EventoDeLaLista } from '@/golf/torneo/eventos-en-lista'
 import { esTablaAusente } from '@/lib/data/pg-errors'
 import { rutaDelEvento } from '@/golf/torneo/entrada-del-evento'
@@ -365,19 +365,27 @@ function errorDelVinculo(error: { code?: string | null; message?: string; hint?:
 
 export type ResultadoDelVinculo = { ok: true; slug: string } | { ok: false; motivo: ErrorDelVinculo; detalle?: string }
 
-/** Crea el evento. `primeroId` va arriba en la portada. El slug sale del nombre (estable aunque cambie el orden). */
+/**
+ * Crea el evento. `primeroId` va arriba en la portada. El slug sale del nombre (estable aunque cambie el orden): limpio si
+ * está libre, con sufijo si ya existe (`insertarConSlugLimpio`).
+ */
 export async function crearVinculo(
   supabase: SupabaseClient,
   args: { organizerId: string; nombre: string; primeroId: string; segundoId: string; ahora?: number },
 ): Promise<ResultadoDelVinculo> {
-  const slug = genTournamentSlug(args.nombre, args.ahora)
-  const { error } = await supabase.from('torneos_dos_formatos').insert({
-    slug,
-    nombre: args.nombre.trim(),
-    organizer_id: args.organizerId,
-    torneo_primero: args.primeroId,
-    torneo_segundo: args.segundoId,
-  })
+  const { slug, resultado } = await insertarConSlugLimpio(
+    args.nombre,
+    (candidato) =>
+      supabase.from('torneos_dos_formatos').insert({
+        slug: candidato,
+        nombre: args.nombre.trim(),
+        organizer_id: args.organizerId,
+        torneo_primero: args.primeroId,
+        torneo_segundo: args.segundoId,
+      }),
+    args.ahora,
+  )
+  const { error } = resultado
   if (error) return { ok: false, motivo: errorDelVinculo(error), detalle: error.message }
   return { ok: true, slug }
 }
