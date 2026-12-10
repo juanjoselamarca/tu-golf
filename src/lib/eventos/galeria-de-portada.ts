@@ -1,0 +1,42 @@
+// FUENTE ÚNICA de la galería de fotos de portada del evento (Juanjo 10-dic, variante B): fotos de banco libre (Pexels,
+// créditos en public/eventos/galeria/CREDITOS.md), nunca oficiales de Augusta ni del PGA. Sin foto elegida, la de
+// cancha de la marca (`FOTO_DE_CANCHA`). El organizador también puede subir la suya (`tournaments.cover_image_url`).
+
+export interface FotoDeLaGaleria {
+  /** Ruta pública, la que se guarda en `cover_image_url`. */
+  src: string
+  /** Para el lector de pantalla del selector. */
+  descripcion: string
+  /** Crédito (Pexels License: no obligatorio, se da igual). */
+  autor: string
+}
+
+const DIR = '/eventos/galeria'
+
+export const GALERIA_DE_PORTADA: readonly FotoDeLaGaleria[] = [
+  { src: `${DIR}/01-fairway-cerros.webp`, descripcion: 'Fairway con cerros', autor: 'Ryan Lansdown' },
+  { src: `${DIR}/02-green-atardecer.webp`, descripcion: 'Green al atardecer', autor: 'Benny Hassum' },
+  { src: `${DIR}/03-bandera-roja.webp`, descripcion: 'Bandera roja en el green', autor: 'Rushay Booysen' },
+  { src: `${DIR}/06-green-pinos.webp`, descripcion: 'Green entre pinos', autor: 'Pixabay' },
+  { src: `${DIR}/07-lago-y-bunker.webp`, descripcion: 'Lago y bunker', autor: 'CK Seng' },
+  { src: `${DIR}/08-bandera-mar.webp`, descripcion: 'Bandera frente al mar', autor: 'Anthony' },
+  { src: `${DIR}/09-fairway-luz-tarde.webp`, descripcion: 'Fairway con luz de tarde', autor: 'James LaMorder' },
+]
+
+/** ¿La URL es una foto de la galería? (lo único que se acepta como foto «elegida» sin subir un archivo). */
+export function esFotoDeLaGaleria(url: string | null | undefined): boolean {
+  return !!url && GALERIA_DE_PORTADA.some((f) => f.src === url)
+}
+
+/** Tope de la foto que sube el organizador. FUENTE ÚNICA: la validan el selector y las rutas que suben a Storage. */
+export const MAX_BYTES_FOTO_DE_PORTADA = 5 * 1024 * 1024
+
+/** «7,4 MB»: el peso de una foto, como lo lee el organizador. */
+export function pesoEnMb(bytes: number): string {
+  return `${(bytes / (1024 * 1024)).toLocaleString('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} MB`
+}
+
+/** El aviso de una foto demasiado pesada (estado de error del selector). */
+export function avisoFotoMuyPesada(bytes: number): string {
+  return `Esa foto pesa ${pesoEnMb(bytes)}. Elige una de hasta ${Math.round(MAX_BYTES_FOTO_DE_PORTADA / (1024 * 1024))} MB.`
+}
