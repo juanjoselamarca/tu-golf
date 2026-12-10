@@ -65,6 +65,25 @@ describe('TorneosTab', () => {
     expect(boton.getAttribute('aria-expanded')).toBe('false')
   })
 
+  it('el menú ⋮ es simétrico: todas las filas iguales (≥44 px, misma columna de ícono) y el QR se abre desde una fila', () => {
+    render(<TorneosTab vm={{ ...vacio, organizas: ok({ filas: [
+      { tipo: 'torneo', torneo: { ...base('c', 'Fourball Club'), inscritos: 3, etiqueta: 'Inscripciones abiertas' } },
+    ] }) }} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Más opciones de Fourball Club' }))
+    const menu = screen.getByTestId('menu-torneo')
+    const filas = Array.from(menu.querySelectorAll<HTMLElement>('.menu-flotante-fila'))
+    expect(filas.map((f) => f.textContent)).toEqual(['Ver torneo', 'Editar', 'Jugadores', 'Copiar link', 'Ver QR'])
+    for (const f of filas) {
+      expect(f.style.minHeight).toBe('48px')
+      expect(f.style.gridTemplateColumns).toBe('20px 1fr')
+      expect(f.style.fontWeight).toBe('400')
+      expect(f.firstElementChild?.querySelector('svg')).toBeTruthy()
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Ver QR' }))
+    expect(screen.queryByTestId('menu-torneo')).toBeNull()
+    expect(screen.getByText('Escanea y sigue en vivo')).toBeTruthy()
+  })
+
   it('el menú de la última fila abre hacia arriba: hacia abajo lo taparían la barra inferior y su botón central', () => {
     // 390 × 844: la barra inferior empieza en 770 y su botón central sube a 752; la fila está en 700-744.
     document.body.insertAdjacentHTML('beforeend', '<nav data-navbar="bottom"><div id="fab-prueba"></div></nav>')

@@ -5,10 +5,13 @@
 // hacia arriba: hacia abajo lo taparían la barra inferior y su botón central (`abreHaciaArriba`, medido al abrir).
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import CopyLinkButton from '@/components/CopyLinkButton'
+import type { ComponentType } from 'react'
 import QRModal from '@/components/QRModal'
-import { MoreVertical } from '@/components/icons'
+import { Check, ClipboardList, Eye, LinkIcon, MoreVertical, Pencil, QrCode, Users } from '@/components/icons'
+import { copyToClipboard } from '@/lib/clipboard'
+import { loginUrl } from '@/lib/auth/login-url'
 import { rutaDelTorneo } from '@/lib/rutas'
+import { SITE_URL } from '@/lib/site-url'
 import { abreHaciaArriba, bordeSuperiorDeLaBarraInferior } from '@/lib/ui/menu-desplegable'
 
 interface Props {
@@ -18,11 +21,25 @@ interface Props {
   nombre?: string
 }
 
-const ITEM = { display: 'flex', alignItems: 'center', minHeight: 44, padding: '0 16px', fontSize: 16, color: 'var(--text)', textDecoration: 'none' } as const
+// Menú contextual al estilo de los nativos de iOS/Android: un solo ancho, todas las filas iguales (48 px, columna de ícono
+// de 20 px, texto 16 regular). Los grupos (ver · organizar · compartir) se separan con un divisor; dentro, nada.
+// DESIGN §13: lo que flota lleva sombra y no borde; sin oro, sin pesos distintos por fila.
+const FILA = {
+  display: 'grid', gridTemplateColumns: '20px 1fr', alignItems: 'center', columnGap: 12, width: '100%', minHeight: 48,
+  padding: '0 16px', fontSize: 16, lineHeight: '20px', fontWeight: 400, color: 'var(--text)', textDecoration: 'none',
+  background: 'transparent', border: 'none', textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit',
+} as const
+const DIVISOR = { height: 1, margin: '4px 0', background: 'var(--surface-border)' } as const
+
+function Icono({ de: I }: { de: ComponentType<{ size?: number; strokeWidth?: number; 'aria-hidden'?: boolean }> }) {
+  return <span style={{ display: 'grid', placeItems: 'center', color: 'var(--text-2)' }}><I aria-hidden size={20} strokeWidth={1.75} /></span>
+}
 
 export default function TournamentCardMenu({ slug, isActive, nombre }: Props) {
   const [open, setOpen] = useState(false)
   const [arriba, setArriba] = useState(false)
+  const [qr, setQr] = useState(false)
+  const [copiado, setCopiado] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const boton = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
@@ -48,14 +65,21 @@ export default function TournamentCardMenu({ slug, isActive, nombre }: Props) {
   }, [open])
 
   const s = encodeURIComponent(slug)
+  const cerrar = () => setOpen(false)
+  const copiar = async () => {
+    // El link de invitación al panel de jugadores (con login de por medio): el mismo que daba el botón anterior.
+    if (await copyToClipboard(`${SITE_URL}${loginUrl(`/organizador/${slug}/jugadores`)}`)) {
+      setCopiado(true)
+      setTimeout(() => { setCopiado(false); setOpen(false) }, 1200)
+    }
+  }
   return (
     <div ref={ref} style={{ position: 'relative', flex: 'none' }}>
       <button
         ref={boton}
         type="button"
-        onClick={() => { setArriba(false); setOpen(!open) }}
+        onClick={() => { setArriba(false); setCopiado(false); setOpen(!open) }}
         aria-expanded={open}
-        aria-haspopup="true"
         aria-label={nombre ? `Más opciones de ${nombre}` : 'Más opciones'}
         style={{
           width: 44, height: 44, marginRight: -12, display: 'grid', placeItems: 'center', border: 'none',
@@ -66,23 +90,29 @@ export default function TournamentCardMenu({ slug, isActive, nombre }: Props) {
       </button>
 
       {open && (
-        <div ref={menu} data-testid="menu-torneo" data-hacia={arriba ? 'arriba' : 'abajo'} style={{
-          position: 'absolute', right: 0, ...(arriba ? { bottom: 'calc(100% + 4px)' } : { top: 'calc(100% + 4px)' }),
-          background: 'var(--bg-surface)', border: '1px solid var(--surface-border-strong)',
-          borderRadius: 12, boxShadow: 'var(--shadow-md)', minWidth: 272, zIndex: 20, overflow: 'hidden',
-        }}>
-          <Link href={rutaDelTorneo(slug)} onClick={() => setOpen(false)} style={{ ...ITEM, fontWeight: 600 }}>Ver torneo</Link>
-          <Link href={`/organizador/${s}/editar`} onClick={() => setOpen(false)} style={{ ...ITEM, borderTop: '1px solid var(--surface-border)' }}>Editar</Link>
-          <Link href={`/organizador/${s}/jugadores`} onClick={() => setOpen(false)} style={{ ...ITEM, borderTop: '1px solid var(--surface-border)' }}>Jugadores</Link>
+        <div ref={menu} data-testid="menu-torneo"
+          data-hacia={arriba ? 'arriba' : 'abajo'} className="menu-flotante" style={{
+            position: 'absolute', right: 0, ...(arriba ? { bottom: 'calc(100% + 4px)' } : { top: 'calc(100% + 4px)' }),
+            width: 248, padding: '4px 0', borderRadius: 12,
+            zIndex: 20, overflow: 'hidden',
+          }}>
+          <Link href={rutaDelTorneo(slug)} onClick={cerrar} className="menu-flotante-fila" style={FILA}><Icono de={Eye} />Ver torneo</Link>
+          <div aria-hidden style={DIVISOR} />
+          <Link href={`/organizador/${s}/editar`} onClick={cerrar} className="menu-flotante-fila" style={FILA}><Icono de={Pencil} />Editar</Link>
+          <Link href={`/organizador/${s}/jugadores`} onClick={cerrar} className="menu-flotante-fila" style={FILA}><Icono de={Users} />Jugadores</Link>
           {isActive && (
-            <Link href={`/organizador/${s}/scoring`} onClick={() => setOpen(false)} style={{ ...ITEM, borderTop: '1px solid var(--surface-border)', fontWeight: 600 }}>Scoring</Link>
+            <Link href={`/organizador/${s}/scoring`} onClick={cerrar} className="menu-flotante-fila" style={FILA}><Icono de={ClipboardList} />Scoring</Link>
           )}
-          <div style={{ borderTop: '1px solid var(--surface-border)', padding: '8px 16px', display: 'flex', gap: 8, whiteSpace: 'nowrap' }}>
-            <CopyLinkButton slug={slug} />
-            <QRModal slug={slug} />
-          </div>
+          <div aria-hidden style={DIVISOR} />
+          <button type="button" onClick={copiar} className="menu-flotante-fila" style={FILA} aria-live="polite">
+            <Icono de={copiado ? Check : LinkIcon} />{copiado ? 'Link copiado' : 'Copiar link'}
+          </button>
+          <button type="button" onClick={() => { setOpen(false); setQr(true) }} className="menu-flotante-fila" style={FILA}>
+            <Icono de={QrCode} />Ver QR
+          </button>
         </div>
       )}
+      <QRModal slug={slug} open={qr} onClose={() => setQr(false)} />
     </div>
   )
 }

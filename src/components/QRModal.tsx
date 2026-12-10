@@ -1,34 +1,18 @@
 'use client'
 
 import { QRCodeSVG } from 'qrcode.react'
-import { useState } from 'react'
 import { SITE_URL } from '@/lib/site-url'
 import { Portal } from '@/components/ui/Portal'
 
-export default function QRModal({ slug }: { slug: string }) {
-  const [open, setOpen] = useState(false)
+/** QR del leaderboard público del torneo. Controlado: lo abre quien lo usa (el menú ⋮ del organizador). */
+export default function QRModal({ slug, open, onClose }: { slug: string; open: boolean; onClose: () => void }) {
   const url = typeof window !== 'undefined'
     ? `${window.location.origin}/torneo/${slug}`
     : `${SITE_URL}/torneo/${slug}`
+  const setOpen = (v: boolean) => { if (!v) onClose() }
 
   return (
     <>
-      <button
-        onClick={() => setOpen(true)}
-        style={{
-          background: 'rgba(196,153,42,0.08)',
-          border: '1px solid rgba(196,153,42,0.3)',
-          color: 'var(--brand-on-bg)',
-          padding: '8px 16px',
-          borderRadius: '10px',
-          fontSize: '13px',
-          cursor: 'pointer',
-          fontWeight: 600,
-        }}
-      >
-        Ver QR
-      </button>
-
       {open && (
         <Portal>
           <div
