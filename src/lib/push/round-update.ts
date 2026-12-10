@@ -17,11 +17,15 @@ import { deleteStaleSubscriptions } from './subscriptions'
 import { resolveWatcherSubscriptions, removeWatchersByIdentity, watchersToRemove } from './watchers'
 import { loadRoundForPush, type RoundPushSnapshot } from './round-snapshot'
 import { esRondaCerrada } from '@/golf/ronda-libre/estado-ronda'
+import { captureError } from '@/lib/error-tracking'
+import { esColumnaInexistente } from '@/lib/red/codigos-postgrest'
 
 export type RoundUpdateResult =
   | { status: 'not_found' }
   /** Ronda en curso sin ningún hoyo cerrado por el grupo: no se avisa a nadie (shouldNotifySpectators). */
   | { status: 'skipped'; reason: 'sin_puntajes' }
+  /** El grupo no cerró un hoyo nuevo desde el último aviso (otro guardado del mismo hoyo, una corrección). */
+  | { status: 'skipped'; reason: 'hoyo_ya_avisado' }
   | { status: 'sent'; sent: number; failed: number; transientFailed: number; cleaned: number; finished: boolean }
 
 /** El "Resultado final" es la única notificación que sale siempre, con o sin puntajes. */
@@ -68,6 +72,30 @@ export function buildRoundUpdatePayload(snapshot: RoundPushSnapshot): { payload:
   }
 }
 
+/**
+ * Un aviso por hoyo: se queda con el aviso de `hoyosCerrados` solo si nadie avisó ya ese avance. Es un UPDATE
+ * condicional (atómico en la base): de dos pedidos simultáneos del mismo hoyo, uno lo gana y el otro no avisa. Si la
+ * lectura falla, se avisa igual (como antes del candado): un aviso de más es mejor que uno perdido. Si el envío falla
+ * después de ganar, ese resumen se pierde y el próximo hoyo lo trae al día.
+ */
+export async function reclamarElAvisoDelHoyo(admin: SupabaseClient, rondaId: string, hoyosCerrados: number): Promise<boolean> {
+  const { data, error } = await admin
+    .from('rondas_libres')
+    .update({ push_hoyos_avisados: hoyosCerrados })
+    .eq('id', rondaId)
+    .lt('push_hoyos_avisados', hoyosCerrados)
+    .select('id')
+  if (error) {
+    // Sin la migración `push_hoyos_avisados` es un aviso, no un error.
+    const columnaAusente = esColumnaInexistente(error.code)
+    void captureError(new Error(`candado del resumen por hoyo: ${error.code ?? ''} ${error.message ?? ''}`.trim()), {
+      context: 'push.round-update.candado', level: columnaAusente ? 'warning' : 'error', meta: { rondaId, hoyosCerrados },
+    })
+    return true
+  }
+  return (data ?? []).length > 0
+}
+
 export async function pushRoundUpdate(
   admin: SupabaseClient,
   codigo: string,
@@ -76,8 +104,13 @@ export async function pushRoundUpdate(
 ): Promise<RoundUpdateResult> {
   const snap = snapshot ?? await loadRoundForPush(admin, codigo)
   if (!snap) return { status: 'not_found' }
-  // Hasta que el grupo cierra su primer hoyo no se empuja nada: ni se leen los watchers.
-  if (!shouldNotifySpectators(snap.hoyosCerrados, isRoundFinished(snap))) return { status: 'skipped', reason: 'sin_puntajes' }
+  // Hasta que el grupo cierra su primer hoyo no se empuja nada: ni se leen los watchers. En curso, un aviso por hoyo
+  // cerrado; el resultado final sale siempre.
+  const roundFinished = isRoundFinished(snap)
+  if (!shouldNotifySpectators(snap.hoyosCerrados, roundFinished)) return { status: 'skipped', reason: 'sin_puntajes' }
+  if (!roundFinished && !(await reclamarElAvisoDelHoyo(admin, snap.rondaId, snap.hoyosCerrados))) {
+    return { status: 'skipped', reason: 'hoyo_ya_avisado' }
+  }
 
   const subscriptions = await resolveWatcherSubscriptions(admin, codigo)
   const { payload, finished } = buildRoundUpdatePayload(snap)

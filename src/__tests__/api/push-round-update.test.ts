@@ -13,7 +13,12 @@ vi.mock('@/utils/supabase/server', () => ({
   createClient: vi.fn(async () => ({ auth: { getUser: getUserMock }, rpc: vi.fn(async () => ({ data: false, error: null, status: 200 })) })),
 }))
 const snapshot = { value: null as RoundPushSnapshot | null }
-vi.mock('@/lib/supabaseAdmin', () => ({ createAdminClient: vi.fn(() => ({})) }))
+// El candado del hoyo (rondas_libres.push_hoyos_avisados) siempre se gana: acá se prueba la ruta, no el candado.
+vi.mock('@/lib/supabaseAdmin', async () => {
+  const { createFakeAdmin } = await import('@/lib/push/__tests__/fake-admin')
+  const ganaElCandado = createFakeAdmin(op => (op.table === 'rondas_libres' && op.verb === 'update' ? { data: [{ id: 'r1' }] } : undefined))
+  return { createAdminClient: vi.fn(() => ganaElCandado.admin) }
+})
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn(async () => {}) }))
 
 vi.mock('@/lib/push/round-snapshot', async (importOriginal) => {

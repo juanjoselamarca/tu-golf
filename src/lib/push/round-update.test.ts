@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest'
 import { buildRoundUpdatePayload, pushRoundUpdate, needsRetry } from './round-update'
 import type { RoundPushSnapshot } from './round-snapshot'
 import type { PushSender } from './deliver'
-import { createFakeAdmin, filterValue, opsOf, type FakeOp } from './__tests__/fake-admin'
+import { createFakeAdmin, filterValue, opsOf, type FakeOp, type FakeResponse } from './__tests__/fake-admin'
 
 const CODIGO = 'ABC123'
 const EP = 'https://fcm.googleapis.com/fcm/send/dev-1'
@@ -20,9 +20,24 @@ function snapshot(estado: 'en_curso' | 'finalizada'): RoundPushSnapshot {
   }
 }
 
+/**
+ * `rondas_libres.push_hoyos_avisados` de la ronda: el UPDATE condicional del candado (`... WHERE avisados < n`) como lo
+ * resuelve la base. JS corre cada respuesta entera antes de la siguiente, así que es atómico como en Postgres.
+ */
+function candado(op: FakeOp, avisados: { value: number }): FakeResponse | undefined {
+  if (op.table !== 'rondas_libres' || op.verb !== 'update') return undefined
+  const n = (op.payload as { push_hoyos_avisados: number }).push_hoyos_avisados
+  if (filterValue(op, 'id') !== 'r1' || filterValue(op, 'push_hoyos_avisados') !== n) throw new Error('candado mal armado')
+  if (avisados.value >= n) return { data: [] }
+  avisados.value = n
+  return { data: [{ id: 'r1' }] }
+}
+
 /** Un usuario u1 sigue la ronda con un solo dispositivo (endpoint EP). */
-function adminWithOneUserWatcher() {
+function adminWithOneUserWatcher(avisados = { value: 0 }) {
   return createFakeAdmin((op: FakeOp) => {
+    const claim = candado(op, avisados)
+    if (claim) return claim
     if (op.table === 'round_watchers' && op.verb === 'select') return { data: [{ user_id: 'u1', push_subscription_id: null }] }
     if (op.table === 'push_subscriptions' && op.verb === 'select') {
       return { data: [{ id: 's1', user_id: 'u1', endpoint: EP, p256dh: 'p', auth: 'a' }] }
@@ -172,5 +187,62 @@ describe('buildRoundUpdatePayload — juegos con plata (Timba y Skins) sin ranki
     for (const f of ['stroke_play', 'stableford', 'scramble']) {
       expect(cuerpo(dos('finalizada', f)).body).toBe('Soto -1 | Pérez +4')
     }
+  })
+})
+
+describe('pushRoundUpdate — un resumen por hoyo cerrado por el grupo (LB Open, 10-dic-2026)', () => {
+  const enCurso = (hoyosCerrados: number): RoundPushSnapshot => ({ ...snapshot('en_curso'), hoyosCerrados })
+  const contar = () => {
+    const sent = { n: 0 }
+    const sender: PushSender = async () => { sent.n++ }
+    return { sent, sender }
+  }
+
+  it('cuatro guardados del mismo hoyo dan un aviso', async () => {
+    const { admin } = adminWithOneUserWatcher()
+    const { sent, sender } = contar()
+    const results = []
+    for (let i = 0; i < 4; i++) results.push(await pushRoundUpdate(admin, CODIGO, sender, enCurso(1)))
+    expect(sent.n).toBe(1)
+    expect(results.slice(1)).toEqual(Array(3).fill({ status: 'skipped', reason: 'hoyo_ya_avisado' }))
+  })
+
+  it('dos pedidos simultáneos del mismo hoyo dan un aviso', async () => {
+    const { admin } = adminWithOneUserWatcher()
+    const { sent, sender } = contar()
+    await Promise.all([pushRoundUpdate(admin, CODIGO, sender, enCurso(2)), pushRoundUpdate(admin, CODIGO, sender, enCurso(2))])
+    expect(sent.n).toBe(1)
+  })
+
+  it('corregir un hoyo ya cerrado no reenvía; el hoyo siguiente sí avisa', async () => {
+    const avisados = { value: 3 }
+    const { admin, ops } = adminWithOneUserWatcher(avisados)
+    const { sent, sender } = contar()
+    expect(await pushRoundUpdate(admin, CODIGO, sender, enCurso(3))).toEqual({ status: 'skipped', reason: 'hoyo_ya_avisado' })
+    expect(opsOf(ops, 'round_watchers', 'select')).toHaveLength(0)
+    expect(await pushRoundUpdate(admin, CODIGO, sender, enCurso(4))).toMatchObject({ status: 'sent', sent: 1 })
+    expect(sent.n).toBe(1)
+    expect(avisados.value).toBe(4)
+  })
+
+  it('el resultado final sale siempre, sin pasar por el candado', async () => {
+    const { admin, ops } = adminWithOneUserWatcher({ value: 18 })
+    const { sent, sender } = contar()
+    const result = await pushRoundUpdate(admin, CODIGO, sender, { ...snapshot('finalizada'), hoyosCerrados: 18 })
+    expect(result).toMatchObject({ status: 'sent', sent: 1, finished: true })
+    expect(sent.n).toBe(1)
+    expect(opsOf(ops, 'rondas_libres', 'update')).toHaveLength(0)
+  })
+
+  it('sin la migración (columna inexistente) avisa como antes del candado', async () => {
+    const { admin } = createFakeAdmin((op: FakeOp) => {
+      if (op.table === 'rondas_libres' && op.verb === 'update') return { error: { message: 'column does not exist', code: '42703' } }
+      if (op.table === 'round_watchers' && op.verb === 'select') return { data: [{ user_id: 'u1', push_subscription_id: null }] }
+      if (op.table === 'push_subscriptions' && op.verb === 'select') return { data: [{ id: 's1', user_id: 'u1', endpoint: EP, p256dh: 'p', auth: 'a' }] }
+      return undefined
+    })
+    const { sent, sender } = contar()
+    expect(await pushRoundUpdate(admin, CODIGO, sender, enCurso(1))).toMatchObject({ status: 'sent', sent: 1 })
+    expect(sent.n).toBe(1)
   })
 })
