@@ -1,0 +1,84 @@
+'use client'
+
+// Capitán de cada equipo de la copa (inbox 10-dic-2026): uno por equipo, elegido de sus jugadores. Lógica en
+// `useCapitanesDeLaCopa`; acá solo la vista. La C del tablero (`MarcaDeCapitan`) se repite junto al equipo.
+
+import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
+import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
+import { MarcaDeCapitan } from '@/app/torneo/[slug]/en-vivo/formats/MarcaDeCapitan'
+import { useCapitanesDeLaCopa, type CapitanesDeLaCopa } from '../hooks/useCapitanesDeLaCopa'
+
+export const COPY_CAPITANES = {
+  titulo: 'Capitanes',
+  ayuda: 'Uno por equipo. En el tablero lleva la C junto a su nombre; no cambia los puntos.',
+  sinCapitan: 'Sin capitán',
+  noDisponible: 'Los capitanes todavía no están disponibles.',
+  reintentar: 'Reintentar',
+} as const
+
+const TARJETA = {
+  background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: '16px',
+  boxShadow: 'var(--shadow-card)', padding: '20px', marginBottom: '32px',
+} as const
+
+/** `clave`: cambia cuando cambian los inscritos o su equipo (se releen los equipos). */
+export function CapitanesDeLaCopaSection({ slug, clave }: { slug: string; clave: string }) {
+  return <CapitanesDeLaCopaVista capitanes={useCapitanesDeLaCopa(slug, clave)} />
+}
+
+export function CapitanesDeLaCopaVista({ capitanes }: { capitanes: CapitanesDeLaCopa }) {
+  const { equipos, disponible, guardando, error, cargando } = capitanes
+  if (cargando) return null
+  if (equipos.length === 0 && !error) return null
+  const inactivo = !disponible || guardando
+  return (
+    <section aria-labelledby="capitanes-copa-titulo" style={TARJETA}>
+      <h2 id="capitanes-copa-titulo" style={{ fontFamily: '"Playfair Display", serif', fontSize: '18px', color: 'var(--text)', margin: 0 }}>
+        {COPY_CAPITANES.titulo}
+      </h2>
+      <p style={{ fontSize: '13px', color: 'var(--text-2)', margin: '4px 0 0' }}>
+        {disponible || equipos.length === 0 ? COPY_CAPITANES.ayuda : COPY_CAPITANES.noDisponible}
+      </p>
+      {equipos.length > 0 && (
+        <ul style={{ listStyle: 'none', margin: '12px 0 0', padding: 0, display: 'grid', gap: '8px' }}>
+          {equipos.slice(0, 2).map((e, i) => {
+            const lado: LadoDeCopa = i === 0 ? 'A' : 'B'
+            const id = `capitan-${e.id}`
+            return (
+              <li key={e.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: '10px 12px', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '12px' }}>
+                <label htmlFor={id} style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', minWidth: 0, fontSize: '15px', fontWeight: 600, color: EQUIPO_DE_COPA[lado].texto }}>
+                  {e.capitanId && <MarcaDeCapitan lado={lado} />}
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{e.nombre}</span>
+                </label>
+                <select
+                  id={id}
+                  value={e.capitanId ?? ''}
+                  disabled={inactivo}
+                  onChange={(ev) => capitanes.designar(e.id, ev.target.value || null)}
+                  style={{
+                    minHeight: '44px', maxWidth: '60%', padding: '0 12px', borderRadius: '12px', fontSize: '15px',
+                    border: '1px solid var(--border-md)', background: 'var(--bg-surface)', color: 'var(--text)',
+                    cursor: inactivo ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  <option value="">{COPY_CAPITANES.sinCapitan}</option>
+                  {e.jugadores.map((j) => <option key={j.id} value={j.id}>{j.nombre}</option>)}
+                </select>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {error && <p role="alert" style={{ fontSize: '13px', color: 'var(--error-fg)', margin: '8px 0 0' }}>{error}</p>}
+      {error && equipos.length === 0 && (
+        <button
+          type="button"
+          onClick={capitanes.reintentar}
+          style={{ marginTop: '8px', minHeight: '44px', padding: '0 18px', borderRadius: '999px', fontSize: '14px', fontWeight: 600, cursor: 'pointer', border: '1px solid var(--brand-on-bg)', background: 'transparent', color: 'var(--brand-on-bg)' }}
+        >
+          {COPY_CAPITANES.reintentar}
+        </button>
+      )}
+    </section>
+  )
+}

@@ -22,7 +22,7 @@ function tarjeta(grupoId: string, teeTime: string | null, extra: Partial<Tarjeta
 function match(id: string, extra: Partial<MatchEnVivo> = {}): MatchEnVivo {
   return {
     id, grupo: `Match ${id}`, a: { nombre: 'Ana Pérez', lado: 'A' }, b: { nombre: 'Bea Ross', lado: 'B' },
-    estado: 'en_juego', marcador: '1 UP', lider: 'a', jugados: 4, hoyos: [], valor: 1, capitanes: false, ...extra,
+    estado: 'en_juego', marcador: '1 UP', lider: 'a', jugados: 4, hoyos: [], valor: 1, ...extra,
   }
 }
 const act = (grupoId: string, hoyosJugados: number, ultimaMin: number | null, equipoIds: string[] = []) =>

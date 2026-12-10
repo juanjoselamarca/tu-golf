@@ -338,11 +338,11 @@ describe('valor por match (decisión 01-dic): 1, 2 o 3 puntos', () => {
     expect([null, undefined, 0, 4, 1.5, '2', -1].map(valorDeMatch)).toEqual([1, 1, 1, 1, 1, 1, 1])
   })
 
-  it('copaConPuntajePersonalizado: solo si algún match vale ≠ 1 o lleva «Capitanes»', () => {
+  it('copaConPuntajePersonalizado: solo si algún match vale ≠ 1', () => {
     expect(copaConPuntajePersonalizado([])).toBe(false)
-    expect(copaConPuntajePersonalizado([{ valor: 1 }, { valor: null }, { capitanes: false }])).toBe(false)
+    expect(copaConPuntajePersonalizado([{ valor: 1 }, { valor: null }, {}])).toBe(false)
     expect(copaConPuntajePersonalizado([{ valor: 1 }, { valor: 2 }])).toBe(true)
-    expect(copaConPuntajePersonalizado([{ valor: 1, capitanes: true }])).toBe(true)
+    expect(copaConPuntajePersonalizado([{ valor: 1 }])).toBe(false)
   })
 
   const RESULTADOS = [M1_A_GANA_5_Y_4, M2_A_GANA_2_Y_1, M3_A_GANA_1_UP, AS_AL_9, B_ARRIBA_TRAS_3, AS_TRAS_2, SIN_SCORES, null]

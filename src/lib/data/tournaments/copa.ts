@@ -26,6 +26,7 @@ import { buildMatchResult } from '@/lib/ronda/match'
 import { cargarRondaLibreEnVivo } from '@/lib/data/ronda-libre'
 import type { LeerIndicesDePerfil } from '@/lib/data/indices-de-perfil-lectura'
 import { leerValoresDeLaCopa } from '@/lib/data/tournaments/valor-en-copa'
+import { esCapitanDeSuEquipo, leerCapitanesDeLaCopa } from '@/lib/data/tournaments/capitanes-de-copa'
 import { compararComoElPanel } from '@/lib/data/tournaments/orden-de-grupos'
 import { EQUIPOS_DE_UNA_COPA } from '@/golf/torneo/copa-por-equipos'
 import { RONDA_FINALIZADA } from '@/golf/ronda-libre/estado-ronda'
@@ -52,7 +53,12 @@ export interface HoyoDelMatchEnVivo {
   trasElCierre: boolean
 }
 
-export interface JugadorDelMatch { nombre: string; lado: LadoDeCopa | null }
+export interface JugadorDelMatch {
+  nombre: string
+  lado: LadoDeCopa | null
+  /** Es el capitán de su equipo (`categories.capitan_player_id`, uno por equipo). Ausente = no. */
+  capitan?: boolean
+}
 
 export interface MatchEnVivo {
   /** Id del grupo del torneo. */
@@ -69,8 +75,6 @@ export interface MatchEnVivo {
   hoyos: HoyoDelMatchEnVivo[]
   /** Puntos que vale el match en la copa: 1, 2 o 3 (`tournament_groups.valor_en_copa`). */
   valor: number
-  /** Marca «Capitanes» del match (`tournament_groups.es_capitanes`). */
-  capitanes: boolean
 }
 
 /**
@@ -216,11 +220,13 @@ export async function armarCopaDelTorneo(
     return { lados: sinGrupos, marcador: null, sinMarcador: motivosSinMarcador(sinGrupos, torneo.categories?.length ?? 0, []), matches: [] }
   }
 
-  const [{ data: rondas, error: rErr }, { data: inscritos, error: pErr }, valores] = await Promise.all([
+  const [{ data: rondas, error: rErr }, { data: inscritos, error: pErr }, valores, capitanes] = await Promise.all([
     supabase.from('rondas_libres').select('id, codigo').in('id', rondaIds),
     supabase.from('players').select('id, category_id').eq('tournament_id', torneo.id),
     // Aparte de los SELECT de los consumidores: sin la migración del valor, todo vale 1 (el en vivo no se rompe).
     leerValoresDeLaCopa(supabase, torneo.id),
+    // El capitán de cada equipo (uno por equipo); sin la migración, sin C.
+    leerCapitanesDeLaCopa(supabase, torneo.id),
   ])
   if (rErr) throw rErr
   if (pErr) throw pErr
@@ -247,15 +253,24 @@ export async function armarCopaDelTorneo(
     const par = parDelMatch(ronda.ronda_libre_jugadores)
     const filas = ronda.ronda_libre_jugadores
     const playerDe = new Map((g.tournament_group_players ?? []).flatMap((p) => (p.jugador_ronda_id ? [[p.jugador_ronda_id, p.player_id] as const] : [])))
-    const ladoDe = (jugadorId: string | undefined) => ladoDeCategoria(categoriaDe.get(playerDe.get(jugadorId ?? '') ?? ''))
-    const a: JugadorDelMatch = { nombre: (par?.[0] ?? filas[0])?.nombre || SIN_RIVAL, lado: ladoDe(par?.[0].id) }
-    const b: JugadorDelMatch = { nombre: (par?.[1] ?? filas[1])?.nombre || SIN_RIVAL, lado: ladoDe(par?.[1].id) }
+    // Lado y capitán solo de un match de 2 (`par`): sin par, el nombre de la fila y sin lado, como siempre.
+    const jugador = (i: 0 | 1): JugadorDelMatch => {
+      const playerId = playerDe.get(par?.[i].id ?? '')
+      const categoria = categoriaDe.get(playerId ?? '')
+      return {
+        nombre: (par?.[i] ?? filas[i])?.nombre || SIN_RIVAL,
+        lado: ladoDeCategoria(categoria),
+        ...(esCapitanDeSuEquipo(capitanes, playerId, categoria) ? { capitan: true } : {}),
+      }
+    }
+    const a = jugador(0)
+    const b = jugador(1)
     armados.push({
       grupo: g.name, a, b,
       jugadoresEnTarjeta: filas.length,
       sinEnlace: filas.filter((f) => !playerDe.has(f.id)).map((f) => f.nombre || SIN_RIVAL),
     })
-    const { valor, capitanes } = valores.get(g.id) ?? { valor: VALOR_DE_MATCH_POR_DEFECTO, capitanes: false }
+    const valor = valores.get(g.id)?.valor ?? VALOR_DE_MATCH_POR_DEFECTO
     const match: MatchDeCopa = {
       id: g.id,
       valor,
@@ -273,7 +288,6 @@ export async function armarCopaDelTorneo(
       ...marcadorDelMatch(resultado),
       jugados: resultado?.holesPlayed ?? 0,
       valor,
-      capitanes,
       hoyos: (resultado?.holes ?? []).map((h) => ({
         numero: h.numero,
         par: h.par,

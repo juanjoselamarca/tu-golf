@@ -1,9 +1,10 @@
 // src/lib/data/tournaments/valor-en-copa.ts
 //
 // Valor por match de la copa (decisión 01-dic-2026): cada grupo de un torneo que se juega como copa es un match que
-// vale 1, 2 o 3 puntos (`tournament_groups.valor_en_copa`) y puede llevar la marca «Capitanes»
-// (`tournament_groups.es_capitanes`). Las reglas viven en el motor puro (`@/golf/formats/copa-match-play`); acá solo
-// se leen y escriben las columnas.
+// vale 1, 2 o 3 puntos (`tournament_groups.valor_en_copa`). Las reglas viven en el motor puro
+// (`@/golf/formats/copa-match-play`); acá solo se lee y escribe la columna. La marca por match
+// `tournament_groups.es_capitanes` quedó sin uso (20261210120000): el capitán es uno por equipo
+// (`capitanes-de-copa.ts`). La columna sigue en la base hasta que el código en prod deje de leerla.
 //
 // Migración 20261205100000: mientras no esté aplicada, leer cae a «todo vale 1» (las columnas no están: 42703, o anon
 // sin su GRANT: 42501) y escribir responde `sin_columnas` (la ruta, 503). Los valores quedan fijos cuando algún match
@@ -19,7 +20,6 @@ type Cliente = Pick<SupabaseClient, 'from'>
 
 export interface ValorDelMatch {
   valor: ValorDeMatch
-  capitanes: boolean
 }
 
 export interface MatchConValor extends ValorDelMatch {
@@ -63,10 +63,9 @@ interface FilaDelGrupo {
   id: string
   name?: string | null
   valor_en_copa?: number | null
-  es_capitanes?: boolean | null
 }
 
-const valorDeFila = (fila: FilaDelGrupo): ValorDelMatch => ({ valor: valorDeMatch(fila.valor_en_copa), capitanes: fila.es_capitanes === true })
+const valorDeFila = (fila: FilaDelGrupo): ValorDelMatch => ({ valor: valorDeMatch(fila.valor_en_copa) })
 
 /**
  * El valor de cada match (grupo) del torneo. Sin las columnas, un mapa vacío (todo vale 1). Otro error LANZA, igual que
@@ -75,7 +74,7 @@ const valorDeFila = (fila: FilaDelGrupo): ValorDelMatch => ({ valor: valorDeMatc
 export async function leerValoresDeLaCopa(supabase: Cliente, torneoId: string): Promise<Map<string, ValorDelMatch>> {
   const { data, error } = await supabase
     .from('tournament_groups')
-    .select('id, valor_en_copa, es_capitanes')
+    .select('id, valor_en_copa')
     .eq('tournament_id', torneoId)
   if (error) {
     if (toleraSinColumnas(error, 'leer-valores', torneoId)) return new Map()
@@ -94,7 +93,7 @@ export async function leerMatchesConValor(
 ): Promise<{ matches: MatchConValor[]; disponible: boolean }> {
   const conValor = await supabase
     .from('tournament_groups')
-    .select('id, name, valor_en_copa, es_capitanes')
+    .select('id, name, valor_en_copa')
     .eq('tournament_id', torneoId)
     .order('sort_order')
     .order('id')
@@ -104,7 +103,7 @@ export async function leerMatchesConValor(
   if (!toleraSinColumnas(conValor.error, 'leer-matches', torneoId)) throw conValor.error
   const { data, error } = await supabase.from('tournament_groups').select('id, name').eq('tournament_id', torneoId).order('sort_order').order('id')
   if (error) throw error
-  return { matches: ((data ?? []) as FilaDelGrupo[]).map((f) => ({ id: f.id, nombre: f.name ?? '', valor: VALOR_DE_MATCH_POR_DEFECTO, capitanes: false })), disponible: false }
+  return { matches: ((data ?? []) as FilaDelGrupo[]).map((f) => ({ id: f.id, nombre: f.name ?? '', valor: VALOR_DE_MATCH_POR_DEFECTO })), disponible: false }
 }
 
 /**
@@ -120,9 +119,9 @@ export async function copaValoresBloqueados(admin: Pick<SupabaseClient, 'rpc'>, 
   return data === true
 }
 
-/** Un cambio del organizador: el valor y la marca de un match, o volver todo a 1 sin marca. */
+/** Un cambio del organizador: el valor de un match, o volver todo a 1. */
 export type CambioDeValorEnCopa =
-  | { tipo: 'match'; grupoId: string; valor: ValorDeMatch; capitanes: boolean }
+  | { tipo: 'match'; grupoId: string; valor: ValorDeMatch }
   | { tipo: 'restablecer' }
 
 export type ResultadoDeValorEnCopa =
@@ -140,9 +139,9 @@ export async function escribirValorEnCopa(
 ): Promise<ResultadoDeValorEnCopa> {
   const base = supabase.from('tournament_groups')
   const { data, error } = cambio.tipo === 'restablecer'
-    ? await base.update({ valor_en_copa: VALOR_DE_MATCH_POR_DEFECTO, es_capitanes: false }).eq('tournament_id', torneoId).select('id')
+    ? await base.update({ valor_en_copa: VALOR_DE_MATCH_POR_DEFECTO }).eq('tournament_id', torneoId).select('id')
     : await base
-      .update({ valor_en_copa: cambio.valor, es_capitanes: cambio.capitanes })
+      .update({ valor_en_copa: cambio.valor })
       .eq('id', cambio.grupoId)
       .eq('tournament_id', torneoId)
       .select('id')

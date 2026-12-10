@@ -1,0 +1,84 @@
+'use client'
+
+// Nombre de un jugador en la fila de un match de la copa (inbox 10-dic: «Juan José Lamarca» salía en 3 líneas y
+// «Alberto Chadwic / k Sr.» partido a mitad de palabra). Reglas: como mucho 2 líneas y nunca se corta una palabra. Si el
+// nombre completo no cabe así en el ancho real de la columna, va la forma corta (`nombreCortoDePersona`: «J. Lamarca»,
+// «A. Chadwick Sr.»). Se mide con una copia invisible del nombre completo y se vuelve a medir si cambia el ancho
+// (giro de pantalla, tamaño de letra). La C del capitán va pegada a la última palabra: nunca queda sola en una línea.
+
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { nombreCortoDePersona } from '@/lib/nombre-corto'
+
+/** Alto de línea del nombre (×15 px): 2 líneas = 37,5 px. */
+const ALTO_DE_LINEA = 1.25
+const LINEAS_MAXIMAS = 2
+
+/** «Juan José Lamarca» + C → «Juan José <nowrap>Lamarca C</nowrap>». */
+function conMarca(texto: string, marca: ReactNode): ReactNode {
+  if (!marca) return texto
+  const i = texto.lastIndexOf(' ')
+  const resto = i >= 0 ? texto.slice(0, i + 1) : ''
+  const ultima = i >= 0 ? texto.slice(i + 1) : texto
+  return (
+    <>
+      {resto}
+      <span style={{ whiteSpace: 'nowrap' }}>{ultima}{' '}{marca}</span>
+    </>
+  )
+}
+
+export function NombreDeLaFila({ nombre, marca, alinear, style }: {
+  nombre: string
+  /** La C del capitán (o nada). */
+  marca?: ReactNode
+  alinear: 'left' | 'right'
+  style?: CSSProperties
+}) {
+  const corto = nombreCortoDePersona(nombre)
+  const [usarCorto, setUsarCorto] = useState(false)
+  const medida = useRef<HTMLSpanElement | null>(null)
+
+  useLayoutEffect(() => {
+    const el = medida.current
+    if (!el || corto === nombre) return
+    const medir = () => {
+      // Alto de una línea desde el tamaño de letra (un line-height sin unidad no se resuelve igual en todo navegador).
+      const alto = (parseFloat(getComputedStyle(el).fontSize) || 0) * ALTO_DE_LINEA
+      // Sin layout (alto 0, p. ej. en pruebas) no se decide nada: queda el nombre completo.
+      if (alto <= 0 || el.clientWidth === 0) return
+      const masDeDosLineas = el.scrollHeight > alto * LINEAS_MAXIMAS + 1
+      const palabraQueNoCabe = el.scrollWidth > el.clientWidth + 1
+      setUsarCorto(masDeDosLineas || palabraQueNoCabe)
+    }
+    medir()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(medir)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [nombre, corto])
+
+  const texto: CSSProperties = {
+    ...style,
+    lineHeight: ALTO_DE_LINEA,
+    textAlign: alinear,
+    overflowWrap: 'normal',
+    wordBreak: 'normal',
+    hyphens: 'none',
+  }
+  return (
+    <span style={{ position: 'relative', display: 'block', minWidth: 0, width: '100%' }}>
+      {/* Copia invisible del nombre completo, del mismo ancho: dice si cabe en 2 líneas sin cortar palabras. */}
+      <span ref={medida} aria-hidden data-testid="medida-del-nombre" style={{ ...texto, position: 'absolute', inset: '0 0 auto 0', visibility: 'hidden', pointerEvents: 'none', display: 'block' }}>
+        {conMarca(nombre, marca)}
+      </span>
+      {/* Tope de 2 líneas también en la vista (último recurso si ni la forma corta cabe: «…», nunca media palabra). */}
+      <span
+        data-testid="nombre-de-la-fila"
+        title={usarCorto ? nombre : undefined}
+        style={{ ...texto, display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: LINEAS_MAXIMAS, overflow: 'hidden' }}
+      >
+        {conMarca(usarCorto ? corto : nombre, marca)}
+      </span>
+    </span>
+  )
+}
