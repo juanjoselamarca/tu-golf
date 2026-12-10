@@ -12,7 +12,7 @@ import { buttonClassName, FOCO_VISIBLE } from '@/components/ui/button-classes'
 import { formatDate } from '@/lib/format'
 import { loginUrl } from '@/lib/auth/login-url'
 import { ShareButton } from '@/components/share/ShareButton'
-import { badgeDelTorneo, badgeEnJuego } from '@/golf/tournament-status'
+import { badgeDelTorneo, badgeEnJuego, torneoSinEmpezar } from '@/golf/tournament-status'
 import { bajadaDelTorneo, nombreEnElEvento } from '@/golf/torneo/dos-formatos'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
@@ -22,6 +22,7 @@ import { payloadParaSeguirElEvento } from '@/lib/torneo/compartir-el-evento'
 import { StatusChip } from '@/components/torneo/TorneoHeader'
 import { MarcadorDeLaCopaEnVivo } from '@/components/torneo/MarcadorDeLaCopaEnVivo'
 import { LiderDelTorneoEnVivo } from '@/components/torneo/LiderDelTorneoEnVivo'
+import { RefrescoAlEmpezar } from '@/components/torneo/RefrescoAlEmpezar'
 import {
   avisoAlQueVinoAAnotar, entradaDelTorneo, ofrecerEntrarParaAnotar, rutaDelEvento, rutaParaEntrarAAnotar,
   type AccionDeLaEntrada, type EntradaDelTorneo, type TarjetaQueAnotaEnElEvento,
@@ -319,9 +320,13 @@ export function PortadaDosFormatos({ evento, ahora, quien = SIN_SESION, salidas 
                   accion={{ href: entrada.ficha, etiqueta: 'Ver el torneo' }} final={false} antes pastilla={organizador?.pastillas[torneo.id]}
                 />
               ) : entrada.ficha ? (
-                <Link href={entrada.ficha} className={FOCO_VISIBLE} style={boton} data-testid="portada-boton">
-                  <ContenidoDelBoton torneo={torneo} ahora={ahora} abierto conFecha={!mismaFecha} conFlecha delEvento={delEvento} pastilla={organizador?.pastillas[torneo.id]} />
-                </Link>
+                <>
+                  <Link href={entrada.ficha} className={FOCO_VISIBLE} style={boton} data-testid="portada-boton">
+                    <ContenidoDelBoton torneo={torneo} ahora={ahora} abierto conFecha={!mismaFecha} conFlecha delEvento={delEvento} pastilla={organizador?.pastillas[torneo.id]} />
+                  </Link>
+                  {/* Por jugar sin marcador (Padre-Hijo): al empezar, la portada se recarga igual que con la copa. */}
+                  {torneoSinEmpezar(torneo.status) && <RefrescoAlEmpezar slug={torneo.slug} />}
+                </>
               ) : (
                 <div role="link" aria-disabled="true" style={{ ...boton, color: 'var(--text-2)', borderStyle: 'dashed' }} data-testid="portada-boton-cerrado">
                   <ContenidoDelBoton torneo={torneo} ahora={ahora} abierto={false} conFecha={!mismaFecha} conFlecha={false} delEvento={delEvento} pastilla={organizador?.pastillas[torneo.id]} />

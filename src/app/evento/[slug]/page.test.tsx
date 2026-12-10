@@ -2,7 +2,7 @@
 // Portada del «Torneo dos formatos» renderizada por la página real con la capa de datos real y un cliente de
 // Supabase falso que imita la RLS: el anónimo no recibe la fila si uno de los dos torneos no es público.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 type Torneo = Record<string, unknown> & { id: string; status: string }
 let fila: Record<string, unknown> | null = null
@@ -96,9 +96,8 @@ const copaEnVivo = {
   lados: { A: { nombre: 'Junior' }, B: { nombre: 'Senior' } },
   marcador: { oficial: { A: 2, B: 1 }, proyectado: { A: 2, B: 1 }, enJuego: 0, porCerrar: 0, decidida: false },
 }
-vi.mock('@/lib/data/tournaments/en-vivo-api', () => ({
-  loadTorneoEnVivo: async () => ({ status: 'ok', data: { copa: copaEnVivo }, edadSegundos: 0 }),
-}))
+const loadEnVivo = vi.fn(async (_slug: string) => ({ status: 'ok', data: { copa: copaEnVivo }, edadSegundos: 0 }))
+vi.mock('@/lib/data/tournaments/en-vivo-api', () => ({ loadTorneoEnVivo: (slug: string) => loadEnVivo(slug) }))
 vi.mock('@/components/torneo/MarcadorDeLaPortada', () => ({
   ALTO_TIRA_DE_LA_PORTADA_PX: 52,
   ALTO_DEL_MARCADOR_DE_LA_PORTADA_PX: 104,
@@ -231,6 +230,8 @@ describe('/evento/[slug]', () => {
     expect(ph.textContent).not.toContain('· 10:30')
     expect(within(ryder).getByTestId('portada-pastilla').textContent).toBe('Por jugar')
     expect(ryder.textContent).not.toContain('10:30')
+    // El Padre-Hijo por jugar también vigila su en vivo: al empezar, la portada se recarga (no solo con la copa).
+    await waitFor(() => expect(loadEnVivo).toHaveBeenCalledWith('lb-padre-hijo'))
   })
 
   it('en el evento un torneo con inscripciones abiertas nunca dice «Inscripciones abiertas» (inscribe el comité)', async () => {
