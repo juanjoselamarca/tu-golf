@@ -341,6 +341,23 @@ describe('copa antes de iniciar (ningún grupo con tarjeta): portada B, estado �
     }
   })
 
+  it('seis matches completos y un grupo vacío (o con solo pendientes): el grupo no cuenta, 0 a 0 con 7 en juego', async () => {
+    const { sb, row } = sinIniciar({ players: [
+      ...sinIniciar().row.tournament_groups.flatMap((g, i) => [{ id: `p${i + 1}a`, category_id: 'cat-j' }, { id: `p${i + 1}b`, category_id: 'cat-s' }]),
+      { id: 'pend', category_id: 'cat-j', status: 'pending' },
+    ] })
+    const vacio = { id: 'g7', name: 'Match 7', sort_order: 7, ronda_libre_id: null, tournament_group_players: [] as Array<{ player_id: string }> }
+    const soloPendiente = { ...vacio, id: 'g8', name: 'Match 8', sort_order: 8, tournament_group_players: [{ player_id: 'pend' }] }
+    const copa = await armarCopaDelTorneo(sb, { ...row, tournament_groups: [...row.tournament_groups, vacio, soloPendiente] }, null)
+    expect(copa.marcador).toMatchObject({ oficial: { A: 0, B: 0 }, sinEmpezar: 6, puntosEnJuego: 7, puntosParaGanar: 4 })
+  })
+
+  it('todos los grupos vacíos: sin marcador (nunca «0 puntos por jugar»)', async () => {
+    const { sb, row } = sinIniciar({ players: [] })
+    const vacios = row.tournament_groups.map((g) => ({ ...g, tournament_group_players: [] as Array<{ player_id: string }> }))
+    expect((await armarCopaDelTorneo(sb, { ...row, tournament_groups: vacios }, null)).marcador).toBeNull()
+  })
+
   it('si no puede leer los inscritos: sin marcador, sin error (el torneo no ha empezado)', async () => {
     const { sb, row } = sinIniciar({ errorPlayers: true })
     const copa = await armarCopaDelTorneo(sb, row, null)

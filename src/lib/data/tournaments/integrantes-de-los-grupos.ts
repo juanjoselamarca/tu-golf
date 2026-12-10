@@ -1,11 +1,20 @@
 // src/lib/data/tournaments/integrantes-de-los-grupos.ts
 //
-// Módulo hoja (sin imports de runtime): quién está en los grupos de salida. Lo usan «Revisar e iniciar»
+// Módulo hoja (sin imports de src/lib/data): quién está en los grupos de salida. Lo usan «Revisar e iniciar»
 // (`motivo-para-no-iniciar`), el panel del evento y la copa por iniciar (`copa.ts`) sin el ciclo copa ↔ motivo.
 import { JUGADORES_POR_MATCH } from '@/golf/ronda-libre/formato-tarjeta-de-grupo'
 
 interface GrupoConIntegrantes {
   players: ReadonlyArray<{ player_id: string }>
+}
+
+/**
+ * Los grupos con alguien adentro (pasar antes por `soloAprobados`: un grupo con solo pendientes cuenta como vacío).
+ * Un grupo vacío no recibe tarjeta al iniciar ni cuenta como match: lo ignoran igual la hoja «Revisar e iniciar», el
+ * panel del evento y la copa por iniciar (en juego tampoco existe: solo cuentan los grupos con tarjeta).
+ */
+export function conJugadores<G extends GrupoConIntegrantes>(groups: readonly G[]): G[] {
+  return groups.filter((g) => g.players.length > 0)
 }
 
 /** Los aprobados que no están en ningún grupo de salida: sin grupo no reciben tarjeta y el torneo no inicia. */

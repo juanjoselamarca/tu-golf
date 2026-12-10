@@ -21,7 +21,7 @@ import { excedeRondasDeTorneo } from '@/golf/tournament-rounds'
 import { leerHandicapDeEquipo } from '@/lib/draft/team-config-legacy'
 import { esModoHcpWhs, sinIndiceEnNingunaParte, type InscritoConIndice } from '@/golf/core/compute-player-course-hcp'
 import { ladoDeLaCategoria, ladosDeLaCopa } from './copa'
-import { jugadoresSinGrupo, matchCompleto } from './integrantes-de-los-grupos'
+import { conJugadores, jugadoresSinGrupo, matchCompleto } from './integrantes-de-los-grupos'
 
 export { jugadoresSinGrupo, matchCompleto }
 import { puedeAnotarElGrupo } from '@/golf/torneo/salidas'
@@ -216,7 +216,6 @@ export function motivoCanchaSinLosHoyosDeSalida(
   return `El torneo sale por el hoyo ${desde} y juega del ${desde} al ${hasta}, pero la cancha ${cuales}. Elige una cancha que tenga esos hoyos completos.`
 }
 
-const conJugadores = <G extends GrupoParaIniciar>(groups: G[]): G[] => groups.filter((g) => g.players.length > 0)
 const nombresDe = (groups: GrupoParaIniciar[]) => listaCorta(groups.map((g) => `"${g.name}"`))
 
 /**

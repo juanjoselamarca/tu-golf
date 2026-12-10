@@ -85,6 +85,18 @@ test('portada B del evento: fotos 390 px claro y oscuro de cada pantalla y estad
     await expect(anon.getByTestId('portada-tira-A')).toBeVisible({ timeout: 30_000 })
     await expect(anon.getByText('7 puntos por jugar · gana con 4')).toBeVisible()
     await foto(anon, 'portada-antes', tema)
+    // El «·» de la bajada mide lo mismo que un « · » de texto corrido en esa letra (tolerancia de 1,5 px).
+    const sep = await anon.locator('[data-testid="portada-boton"] [aria-hidden="true"]', { hasText: '·' }).first().evaluate((el) => {
+      const prueba = document.createElement('span')
+      prueba.textContent = ' · '
+      prueba.style.whiteSpace = 'pre'
+      el.parentElement!.appendChild(prueba)
+      const texto = prueba.getBoundingClientRect().width
+      prueba.remove()
+      return { sangria: el.getBoundingClientRect().width, texto }
+    })
+    medidas[`separador-${tema}`] = sep
+    expect(Math.abs(sep.sangria - sep.texto)).toBeLessThanOrEqual(1.5)
     await anon.goto(`/torneo/${ryder.slug}/en-vivo`)
     await expect(anon.getByTestId('cabecera-del-evento')).toBeVisible({ timeout: 30_000 })
     await expect(anon.getByTestId('copa-sin-matches')).toHaveText('Los matches aparecen al iniciar el torneo.', { timeout: 30_000 })

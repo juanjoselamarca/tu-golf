@@ -165,9 +165,11 @@ describe('/evento/[slug]', () => {
     const botones = screen.getAllByTestId('portada-boton')
     expect(botones).toHaveLength(2)
     expect(botones[0].getAttribute('href')).toBe('/torneo/lb-ryder')
-    expect(botones[0].textContent).toContain('Match play neto·hoyos 1-9')
+    expect(botones[0].textContent).toContain('Match play neto·, hoyos 1-9')
+    // El lector dice «Match play neto, hoyos 1-9»: el «·» es aria-hidden y una coma sr-only separa los tramos.
+    expect(botones[0].querySelector('[aria-hidden="true"]')?.textContent).toBe('·')
     expect(botones[1].getAttribute('href')).toBe('/torneo/lb-padre-hijo')
-    expect(botones[1].textContent).toContain('Scramble neto·hoyos 10-18')
+    expect(botones[1].textContent).toContain('Scramble neto·, hoyos 10-18')
     // Nombre corto: sin el prefijo del evento ni los lados de la copa.
     expect(botones[0].textContent?.startsWith('Ryder')).toBe(true)
     expect(botones[0].style.minHeight).toBe('88px')
@@ -261,7 +263,7 @@ describe('/evento/[slug]', () => {
     await renderPortada()
     const hora = screen.getByLabelText('Sale a las 10:30')
     expect(hora.textContent).toBe('10:30')
-    expect(screen.getByTestId('portada-boton').textContent).toContain('Scramble neto·hoyos 10-18')
+    expect(screen.getByTestId('portada-boton').textContent).toContain('Scramble neto·, hoyos 10-18')
     expect(screen.getByTestId('portada-boton').textContent).not.toContain('· 10:30')
   })
 
@@ -279,7 +281,7 @@ describe('/evento/[slug]', () => {
       const chip = within(vivos[0]).getByTestId('portada-pastilla').firstElementChild as HTMLElement
       expect(chip.style.textTransform).toBe('uppercase')
       expect(chip.querySelector('span')?.style.borderRadius).toBe('50%')
-      expect(vivos[0].querySelector('.sr-only')?.textContent).toBe('Ver en vivo')
+      expect([...vivos[0].querySelectorAll('.sr-only')].at(-1)?.textContent).toBe('Ver en vivo')
       expect(vivos[0].className).toContain('focus-visible:ring-2')
       expect(await within(vivos[0]).findByTestId('portada-marcador-copa')).toBeTruthy()
       expect(screen.queryByTestId('portada-anotar')).toBeNull()

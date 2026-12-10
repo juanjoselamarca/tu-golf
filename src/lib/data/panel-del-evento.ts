@@ -8,7 +8,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { inscritoAprobado } from '@/golf/tournament-status'
-import { jugadoresSinGrupo, matchCompleto, soloAprobados } from '@/lib/data/tournaments/motivo-para-no-iniciar'
+import { soloAprobados } from '@/lib/data/tournaments/motivo-para-no-iniciar'
+import { conJugadores, jugadoresSinGrupo, matchCompleto } from '@/lib/data/tournaments/integrantes-de-los-grupos'
 import { canchaDelTorneo, fetchPortadaPorSlug, type EventoDosFormatos, type TorneoDelEvento } from '@/lib/data/torneos-dos-formatos'
 import { leerValoresDeLaCopa } from '@/lib/data/tournaments/valor-en-copa'
 import { listGroups, type GroupRow } from '@/lib/data/tournaments/groups'
@@ -57,13 +58,13 @@ export function contarPreparacion(
 ): PreparacionDelTorneo {
   const aprobados = jugadores.filter((j) => inscritoAprobado(j.status))
   // La misma forma que la hoja de inicio: los grupos con solo sus integrantes aprobados.
-  const conAprobados = soloAprobados(
+  const conAprobados = conJugadores(soloAprobados(
     grupos.map((g) => ({
       name: '', ronda_libre_id: null, anotador_user_id: g.anotador_user_id,
       players: (g.tournament_group_players ?? []).filter((m) => m.player_id).map((m) => ({ player_id: m.player_id })),
     })),
     aprobados,
-  ).filter((g) => g.players.length > 0)
+  ))
   const esMatchPlay = isMatchPlayFormat(formatoJuego)
   const armados = esMatchPlay ? conAprobados.filter(matchCompleto) : conAprobados
   return {

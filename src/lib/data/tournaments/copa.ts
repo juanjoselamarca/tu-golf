@@ -28,7 +28,7 @@ import type { LeerIndicesDePerfil } from '@/lib/data/indices-de-perfil-lectura'
 import { leerValoresDeLaCopa } from '@/lib/data/tournaments/valor-en-copa'
 import { esCapitanDeSuEquipo, leerCapitanesDeLaCopa } from '@/lib/data/tournaments/capitanes-de-copa'
 import { compararComoElPanel } from '@/lib/data/tournaments/orden-de-grupos'
-import { jugadoresSinGrupo, matchCompleto } from '@/lib/data/tournaments/integrantes-de-los-grupos'
+import { conJugadores, jugadoresSinGrupo, matchCompleto } from '@/lib/data/tournaments/integrantes-de-los-grupos'
 import { EQUIPOS_DE_UNA_COPA } from '@/golf/torneo/copa-por-equipos'
 import { RONDA_FINALIZADA } from '@/golf/ronda-libre/estado-ronda'
 import { inscritoAprobado } from '@/golf/tournament-status'
@@ -338,7 +338,7 @@ async function armarCopaPorIniciar(
     if (error) throw error
     // Solo los aprobados (como «Iniciar torneo»): un pendiente en un grupo no arma su match.
     const aprobados = ((inscritos ?? []) as Array<{ id: string; category_id: string | null; status: string | null }>).filter((p) => inscritoAprobado(p.status))
-    const enMatches = grupos.map((g) => ({ name: g.name, ronda_libre_id: g.ronda_libre_id ?? null, players: (g.tournament_group_players ?? []).filter((p) => aprobados.some((a) => a.id === p.player_id)) }))
+    const enMatches = grupos.map((g) => ({ id: g.id, name: g.name, ronda_libre_id: g.ronda_libre_id ?? null, players: (g.tournament_group_players ?? []).filter((p) => aprobados.some((a) => a.id === p.player_id)) }))
     // Con un aprobado sin match la copa está a medio armar: no se afirma cuántos puntos hay en juego.
     if (jugadoresSinGrupo(aprobados, enMatches).length > 0) return sinCopa
     const categoriaDe = new Map(aprobados.map((p) => [p.id, p.category_id]))
@@ -347,14 +347,16 @@ async function armarCopaPorIniciar(
       return cat === lados.A.id ? 'A' : cat === lados.B.id ? 'B' : null
     }
     const deCopa: MatchDeCopa[] = []
-    for (const [i, g] of grupos.entries()) {
-      // Un grupo de 3 o 4 (o vacío) no es un match: la copa está a medio armar.
-      if (!matchCompleto(enMatches[i])) return sinCopa
-      const ladosDelGrupo = enMatches[i].players.map((p) => ladoDe(p.player_id))
+    // Un grupo vacío (o con solo pendientes) no recibe tarjeta al iniciar: no cuenta, igual que en el panel y en la hoja.
+    for (const g of conJugadores(enMatches)) {
+      // Un grupo de 3 o 4 no es un match: la copa está a medio armar.
+      if (!matchCompleto(g)) return sinCopa
+      const ladosDelGrupo = g.players.map((p) => ladoDe(p.player_id))
       if (ladosDelGrupo.some((l) => l === null)) return sinCopa
       if (!ladosDelGrupo.includes('A') || !ladosDelGrupo.includes('B')) return sinCopa
       deCopa.push({ id: g.id, valor: valores.get(g.id)?.valor ?? VALOR_DE_MATCH_POR_DEFECTO, ladoDeA: 'A', resultado: null })
     }
+    if (deCopa.length === 0) return sinCopa
     return { lados, marcador: calcularCopaMatchPlay(deCopa), sinMarcador, matches: [] }
   } catch (e) {
     void captureError(e, { context: 'copa.por_iniciar', level: 'warning', meta: { torneoId: torneo.id } })

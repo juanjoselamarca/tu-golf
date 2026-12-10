@@ -123,8 +123,9 @@ const panelAltoLibre: CSSProperties = {
   overflowWrap: 'anywhere',
 }
 
-/** Sangría de cada tramo de la bajada, donde va su «·» (14 px de texto: 5 de aire, el punto y otros 5). */
-const SANGRIA_DEL_TRAMO_PX = 15
+/** Sangría de cada tramo de la bajada, donde va su «·» centrado: el ancho de « · » (espacio, punto, espacio) en DM Sans,
+ *  en `em` para que escale con el zoom de texto y se vea igual que los otros «·» de la pantalla. */
+const SANGRIA_DEL_TRAMO = '0.8em'
 
 /** «Match Play Neto · Hoyos 1-9» → «Match play neto · hoyos 1-9»: en la portada va en minúscula (diseño v26 · 1). */
 function aMinuscula(texto: string): string {
@@ -171,12 +172,13 @@ function ContenidoDelBoton({ torneo, ahora, abierto, conFecha, conFlecha, delEve
             su sangría: el que empieza línea lo deja fuera del borde y el `overflow: hidden` lo recorta, así nunca queda
             un punto colgando al final ni al inicio de una línea (solo entre dos tramos de la misma). */}
         <span style={{ display: 'block', marginTop: '4px', fontSize: '14px', color: 'var(--text-2)', overflow: 'hidden' }}>
-          <span style={{ display: 'flex', flexWrap: 'wrap', marginLeft: `-${SANGRIA_DEL_TRAMO_PX}px` }}>
+          <span style={{ display: 'flex', flexWrap: 'wrap', marginLeft: `calc(-1 * ${SANGRIA_DEL_TRAMO})` }}>
             {[aMinuscula(bajadaDelTorneo(torneo)), conFecha && torneo.date_start ? formatDate(torneo.date_start, 'short') : null]
               .filter(Boolean).join(' · ').split(' · ')
               .map((tramo, i) => (
-                <span key={i} style={{ position: 'relative', whiteSpace: 'nowrap', paddingLeft: `${SANGRIA_DEL_TRAMO_PX}px` }}>
-                  {i > 0 && <span style={{ position: 'absolute', left: '5px' }}>·</span>}
+                <span key={i} style={{ position: 'relative', whiteSpace: 'nowrap', paddingLeft: SANGRIA_DEL_TRAMO }}>
+                  {i > 0 && <span aria-hidden="true" style={{ position: 'absolute', left: 0, width: SANGRIA_DEL_TRAMO, textAlign: 'center' }}>·</span>}
+                  {i > 0 && <span className="sr-only">, </span>}
                   {tramo}
                 </span>
               ))}
