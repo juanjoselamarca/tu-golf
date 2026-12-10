@@ -2,6 +2,7 @@
 
 import type { CSSProperties, ReactNode } from 'react'
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
+import { DENSIDAD_SCORER } from '@/components/ronda/scorer-densidad'
 import { puedeSumarGolpe, puedeRestarGolpe } from '@/golf/ronda-libre/golpes-por-hoyo'
 
 /**
@@ -40,7 +41,7 @@ export function ControlesDeGolpes({
         onClick={() => onChange(-1)}
         disabled={!puedeRestar}
         style={{
-          width: anchoBoton, height: '52px', borderRadius: '14px',
+          width: anchoBoton, height: DENSIDAD_SCORER.altoBoton, borderRadius: '14px',
           fontSize: '24px', fontWeight: 300,
           background: resaltado ? 'rgba(196,153,42,0.2)' : 'var(--bg)',
           color: theme.text,
@@ -61,7 +62,7 @@ export function ControlesDeGolpes({
         onClick={() => onChange(1)}
         disabled={!puedeSumar}
         style={{
-          width: anchoBoton, height: '52px', borderRadius: '14px',
+          width: anchoBoton, height: DENSIDAD_SCORER.altoBoton, borderRadius: '14px',
           fontSize: '24px', fontWeight: 600,
           background: pending ? '#d4a843' : theme.gold,
           color: 'var(--brand-dark)',

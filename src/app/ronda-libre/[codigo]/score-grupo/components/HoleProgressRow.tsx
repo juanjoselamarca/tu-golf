@@ -2,6 +2,7 @@
 
 import type React from 'react'
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
+import { DENSIDAD_SCORER } from '@/components/ronda/scorer-densidad'
 
 interface HoleProgressRowProps {
   ordenHoyos: readonly number[]
@@ -63,18 +64,23 @@ export function HoleProgressRow({
 
 /**
  * Alto de la casilla de cada hoyo en la vuelta a lo ancho: 44 px, el mínimo táctil en cancha (con 36 px una corrección
- * caía en el hoyo vecino, revisión UX LB Open A2). Con el número encima, el botón mide 61 px.
+ * caía en el hoyo vecino, revisión UX LB Open A2). El número va dentro de la casilla (inbox 10-dic: encima costaba 17 px
+ * de alto que le faltaban al segundo match), así el botón mide lo mismo que la casilla.
  */
 export const ALTO_CASILLA_HOYO_PX = 44
 /** Hueco visual entre casillas: va DENTRO de cada botón (padding), así el área táctil es contigua y no hay tierra de nadie. */
 const MEDIO_HUECO_PX = 3
 
-/** La vuelta a lo ancho: número arriba, casilla debajo (✓ anotado en todas, borde dorado el actual, punto = golpe). */
+/**
+ * La vuelta a lo ancho: el número del hoyo dentro de su casilla (rellena de dorado y con el número en dorado = anotado en
+ * todas; borde dorado grueso = el actual; blanca con el número gris = por jugar; punto abajo a la derecha = golpe de
+ * ventaja). Como la tira de hoyos de Garmin / The Grint: un ✓ encima del número no cabía en 36 px de ancho.
+ */
 function FilaDeHoyosLlena({
   ordenHoyos, currentHole, setCurrentHole, hoyoCompleto, hoyoConGolpe, progressRowRef, theme,
 }: Omit<HoleProgressRowProps, 'llena'>) {
   return (
-    <div ref={progressRowRef} style={{ display: 'flex', padding: `4px ${8 - MEDIO_HUECO_PX}px 8px`, borderBottom: `1px solid ${theme.border}`, flexShrink: 0 }}>
+    <div ref={progressRowRef} style={{ display: 'flex', padding: `${DENSIDAD_SCORER.franjaPy} ${8 - MEDIO_HUECO_PX}px`, borderBottom: `1px solid ${theme.border}`, flexShrink: 0 }}>
       {ordenHoyos.map(h => {
         const activo = h === currentHole
         const completo = hoyoCompleto(h)
@@ -88,19 +94,18 @@ function FilaDeHoyosLlena({
             aria-label={`Hoyo ${h}${completo ? ', anotado' : ''}${conGolpe ? ', con golpe de ventaja' : ''}`}
             aria-current={activo ? 'step' : undefined}
             style={{
-              flex: '1 1 0', minWidth: 0, minHeight: `${ALTO_CASILLA_HOYO_PX + 17}px`, padding: `0 ${MEDIO_HUECO_PX}px`, border: 'none', background: 'none', cursor: 'pointer',
-              display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', fontFamily: 'inherit', touchAction: 'manipulation',
+              flex: '1 1 0', minWidth: 0, minHeight: `${ALTO_CASILLA_HOYO_PX}px`, padding: `0 ${MEDIO_HUECO_PX}px`, border: 'none', background: 'none', cursor: 'pointer',
+              display: 'flex', alignItems: 'center', fontFamily: 'inherit', touchAction: 'manipulation',
             }}
           >
-            <span style={{ fontSize: '13px', lineHeight: 1, color: activo ? 'var(--brand-on-bg)' : theme.textMuted, fontWeight: activo ? 700 : 500 }}>{h}</span>
-            <span style={{
+            <span className="num" style={{
               position: 'relative', width: '100%', height: `${ALTO_CASILLA_HOYO_PX}px`, borderRadius: '8px', boxSizing: 'border-box',
               background: completo || activo ? 'rgba(196,153,42,0.12)' : theme.card,
               border: activo ? `2px solid ${theme.gold}` : completo ? '1px solid rgba(196,153,42,0.45)' : `1px solid ${theme.border}`,
               display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontSize: '16px', fontWeight: 700, color: 'var(--brand-on-bg)',
+              fontSize: '16px', fontWeight: activo ? 700 : 600, color: completo || activo ? 'var(--brand-on-bg)' : theme.textMuted,
             }}>
-              {completo ? '✓' : ''}
+              {h}
               {conGolpe && (
                 <span aria-hidden="true" style={{ position: 'absolute', bottom: '3px', right: '3px', width: '6px', height: '6px', borderRadius: '50%', background: 'var(--brand-on-bg)' }} />
               )}

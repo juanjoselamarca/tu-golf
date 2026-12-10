@@ -3,6 +3,7 @@
 import type { LadoDeCopa } from '@/golf/formats/copa-match-play'
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
+import { DENSIDAD_SCORER } from '@/components/ronda/scorer-densidad'
 import { AvisoSegundoToque, ControlesDeGolpes } from '../ControlesDeGolpes'
 import { ChipGanaElHoyo } from '../ChipGanaElHoyo'
 import { ANCHO_NUMERO_COMPACTO, AvisoFaltanGolpes, HoyoQueNoSeJuega, ParSinAnotar } from '../MarcasDelNumeroDelHoyo'
@@ -11,7 +12,6 @@ import type { HoyoDadoDeJugador } from '../../hooks/useHoyoDado'
 import { AvatarDeEquipo } from './AvatarDeEquipo'
 import { LEYENDA_DEL_PUNTO_DE_GOLPE } from '../../../components/PuntoDeGolpe'
 
-const MONO = 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace'
 /** − y + de la fila: 52 px desde 390 px de ancho, 48 px en 360 (nunca bajo 44: uso con guante). */
 const ANCHO_BOTON = 'clamp(44px, 13.4vw, 52px)'
 
@@ -79,7 +79,7 @@ export function FilaDeJugadorDelMatch({
   )
 
   return (
-    <div id={anclaDeTarjetaDelHoyo(jugador.id)} style={{ scrollMarginTop: '96px', padding: '12px 0' }}>
+    <div id={anclaDeTarjetaDelHoyo(jugador.id)} style={{ scrollMarginTop: '96px', padding: `${DENSIDAD_SCORER.filaPy} 0` }}>
       {pending && <AvisoSegundoToque />}
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', opacity: dio ? 0.55 : 1 }}>
         <AvatarDeEquipo nombre={jugador.nombre} lado={jugador.lado} theme={theme} />
@@ -103,8 +103,8 @@ export function FilaDeJugadorDelMatch({
           )}
         </div>
         {dio ? (
-          <div role="img" aria-label="Dio el hoyo" style={{ minWidth: ANCHO_NUMERO_COMPACTO, minHeight: '52px', marginRight: `calc(${ANCHO_BOTON} + 4px)`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <span aria-hidden="true" style={{ fontFamily: MONO, fontSize: '36px', fontWeight: 700, lineHeight: 1, color: theme.scoreDimmed }}>—</span>
+          <div role="img" aria-label="Dio el hoyo" style={{ minWidth: ANCHO_NUMERO_COMPACTO, minHeight: DENSIDAD_SCORER.altoBoton, marginRight: `calc(${ANCHO_BOTON} + 4px)`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <span aria-hidden="true" className="num" style={{ fontSize: '36px', fontWeight: 700, lineHeight: 1, color: theme.scoreDimmed }}>—</span>
           </div>
         ) : (
           <ControlesDeGolpes
@@ -114,9 +114,9 @@ export function FilaDeJugadorDelMatch({
             {golpes == null && (gano || noSeJuega) ? (
               <HoyoQueNoSeJuega theme={theme} sinTexto compacto />
             ) : (
-              <span style={{
-                minWidth: ANCHO_NUMERO_COMPACTO, textAlign: 'center', fontFamily: MONO, fontSize: '42px', fontWeight: 700, lineHeight: 1,
-                fontVariantNumeric: 'tabular-nums', color: golpes != null ? theme.scoreText : theme.scoreDimmed,
+              <span className="num" style={{
+                minWidth: ANCHO_NUMERO_COMPACTO, textAlign: 'center', fontSize: '40px', fontWeight: 700, lineHeight: 1,
+                color: golpes != null ? theme.scoreText : theme.scoreDimmed,
                 ...(porReemplazar ? { background: 'rgba(196,153,42,0.2)', border: '2px solid var(--brand)', borderRadius: '12px', padding: '4px 2px' } : {}),
               }}>
                 {golpes ?? <ParSinAnotar par={par} />}

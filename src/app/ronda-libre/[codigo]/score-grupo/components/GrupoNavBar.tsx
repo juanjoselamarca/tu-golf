@@ -1,6 +1,7 @@
 'use client'
 
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
+import { DENSIDAD_SCORER } from '@/components/ronda/scorer-densidad'
 
 export interface GrupoNavBarProps {
   currentHoleIdx: number
@@ -66,7 +67,7 @@ export function GrupoNavBar({
     <div style={{
       flexShrink: 0, background: theme.navBg,
       borderTop: `1px solid ${theme.border}`,
-      padding: '8px 16px', paddingBottom: 'calc(8px + env(safe-area-inset-bottom))',
+      padding: `${DENSIDAD_SCORER.barraPy} 16px`, paddingBottom: `calc(${DENSIDAD_SCORER.barraPy} + env(safe-area-inset-bottom))`,
       display: 'flex', gap: '8px',
     }}>
       {siguienteInactivo && <span role="status" className="sr-only">{avisoActualizando ? 'Actualizando la tarjeta' : 'Guardando la tarjeta'}</span>}

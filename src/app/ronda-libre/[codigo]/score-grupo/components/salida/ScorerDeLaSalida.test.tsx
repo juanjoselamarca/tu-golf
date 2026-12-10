@@ -131,10 +131,19 @@ describe('VistaDeLaSalida (copa) — «Gana el hoyo» se entiende (simulación L
     expect(within(tarjeta(3)).queryByTestId('gano-el-hoyo-con-golpes')).toBeNull()
   })
 
-  it('la ayuda «anota los golpes… Gana el hoyo es solo si…» va solo antes del primer hoyo anotado', () => {
-    pantalla(motor('M3', ['a3', 'b3'], { hoyoDadoDe: libre }), motor('M4', ['a4', 'b4'], { hoyoDadoDe: libre, maxThru: 1 }))
-    expect(within(tarjeta(3)).getByTestId('ayuda-gana-el-hoyo').textContent).toMatch(/^Anota los golpes de cada uno\. «Gana el hoyo» es solo si/)
+  it('la ayuda «anota los golpes… Gana el hoyo es solo si…» va UNA vez al pie del panel, antes del primer hoyo anotado', () => {
+    pantalla(motor('M3', ['a3', 'b3'], { hoyoDadoDe: libre }), motor('M4', ['a4', 'b4'], { hoyoDadoDe: libre }))
+    const ayudas = screen.getAllByTestId('ayuda-gana-el-hoyo')
+    expect(ayudas).toHaveLength(1)
+    expect(ayudas[0].textContent).toMatch(/^Anota los golpes de cada uno\. «Gana el hoyo» es solo si/)
+    // Fuera de las tarjetas: dentro de cada una sumaba dos líneas y el segundo match quedaba bajo la barra (inbox 10-dic).
+    expect(within(tarjeta(3)).queryByTestId('ayuda-gana-el-hoyo')).toBeNull()
     expect(within(tarjeta(4)).queryByTestId('ayuda-gana-el-hoyo')).toBeNull()
+  })
+
+  it('con hoyos anotados en todos los matches, sin ayuda', () => {
+    pantalla(motor('M3', ['a3', 'b3'], { hoyoDadoDe: libre, maxThru: 1 }), motor('M4', ['a4', 'b4'], { hoyoDadoDe: libre, maxThru: 1 }))
+    expect(screen.queryByTestId('ayuda-gana-el-hoyo')).toBeNull()
   })
 })
 

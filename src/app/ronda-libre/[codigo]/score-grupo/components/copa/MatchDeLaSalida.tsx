@@ -45,9 +45,22 @@ export function algunoRecibeGolpeEnElHoyo(m: MotorDeTarjeta): boolean {
 
 /**
  * Qué hace cada cosa, mientras el match no tiene ningún hoyo anotado (simulación LB 9-dic: «¿pongo los golpes o toco
- * Gana el hoyo?»). Va al pie de la tarjeta: al desaparecer en el hoyo 2 no mueve los − / + de ese hoyo.
+ * Gana el hoyo?»). Va al pie del panel: al desaparecer en el hoyo 2 no mueve los − / + de ese hoyo.
  */
 export const AYUDA_GANA_EL_HOYO = 'Anota los golpes de cada uno. «Gana el hoyo» es solo si el otro levantó la bola.'
+
+/** El match todavía no tiene hoyos anotados y ofrece «Gana el hoyo»: va la ayuda (`AyudaGanaElHoyo`). */
+export function necesitaAyudaGanaElHoyo(m: MotorDeTarjeta): boolean {
+  return m.maxThru === 0 && estadoDeLaTarjeta(m).delMatch.some(j => m.hoyoDadoDe(j.id))
+}
+
+/**
+ * La ayuda, UNA vez al pie del panel (después de las tarjetas, como la leyenda del punto): dentro de cada match sumaba
+ * dos líneas por tarjeta y el segundo match quedaba bajo la barra en el hoyo 1 (inbox 10-dic).
+ */
+export function AyudaGanaElHoyo({ theme }: { theme: ScorerTheme }) {
+  return <p data-testid="ayuda-gana-el-hoyo" style={{ margin: '4px 4px 0', fontSize: '13px', lineHeight: 1.35, color: theme.textMuted }}>{AYUDA_GANA_EL_HOYO}</p>
+}
 
 /**
  * La tarjeta de un match que se está anotando: cómo va (color del lado, o gris sin lados), los dos jugadores con − / +,
@@ -68,15 +81,8 @@ export function TarjetaDelMatchEnJuego({ motor: m, titulo = 'Match', detalle, pi
   // El ganador del hoyo anotado (motor, orden a/b de `delMatch`): su píldora dice «✓ Ganó».
   const ganador = ganadorDelHoyoConGolpes(m.matchResult, hoyo)
   const idGanador = ganador ? delMatch[ganador === 'a' ? 0 : 1]?.id : undefined
-  const conAyuda = m.maxThru === 0 && delMatch.some(j => m.hoyoDadoDe(j.id))
-  const pieConAyuda = conAyuda ? (
-    <>
-      <p data-testid="ayuda-gana-el-hoyo" style={{ margin: '4px 0 8px', fontSize: '13px', lineHeight: 1.35, color: theme.textMuted }}>{AYUDA_GANA_EL_HOYO}</p>
-      {pie}
-    </>
-  ) : pie
   return (
-    <TarjetaDeMatch titulo={titulo} estado={estado} detalle={detalle} theme={theme} pie={pieConAyuda} actualizando={m.repintando} vs={delMatch.length === 2}>
+    <TarjetaDeMatch titulo={titulo} estado={estado} detalle={detalle} theme={theme} pie={pie} actualizando={m.repintando} vs={delMatch.length === 2}>
       {/* Equipo 1 (Junior) siempre arriba, como el tablero; el estado del match ya se calculó en el orden del motor. */}
       {enOrdenDelTablero(delMatch).map(j => {
         const dado = m.hoyoDadoDe(j.id)

@@ -3,6 +3,7 @@
 import { Children, Fragment, type ReactNode } from 'react'
 import type { ScorerTheme } from '@/components/ronda/scorer-theme'
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
+import { DENSIDAD_SCORER } from '@/components/ronda/scorer-densidad'
 import type { EstadoDelMatchEnElScorer } from './estado-del-match'
 
 /**
@@ -31,10 +32,10 @@ export function TarjetaDeMatch({ titulo, estado, theme, children, detalle, pie, 
   return (
     <section
       aria-label={`${titulo}: ${estado.texto}`}
-      style={{ background: theme.card, border: `1px solid ${theme.border}`, borderRadius: '16px', padding: '12px 12px 4px', marginBottom: '12px' }}
+      style={{ background: theme.card, border: `1px solid ${theme.border}`, borderRadius: '16px', padding: `calc(${DENSIDAD_SCORER.filaPy} + 4px) 12px 2px`, marginBottom: DENSIDAD_SCORER.separacion }}
     >
       <header style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '12px' }}>
-        <span style={{ fontSize: '13px', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: theme.textMuted, flex: '0 0 auto' }}>
+        <span style={{ fontSize: '13px', fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase', color: theme.textMuted, flex: '0 0 auto' }}>
           {titulo}{detalle ? ` · ${detalle}` : ''}
         </span>
         <span
@@ -72,7 +73,7 @@ function SeparadorVs({ theme }: { theme: ScorerTheme }) {
         style={{
           position: 'absolute', left: '20px', top: 0, transform: 'translate(-50%, -50%)',
           padding: '1px 6px', borderRadius: '999px', border: `1px solid ${theme.border}`, background: theme.card,
-          fontFamily: 'var(--font-dm-mono), "DM Mono", ui-monospace, monospace', fontSize: '11px', fontWeight: 700,
+          fontSize: '11px', fontWeight: 700,
           letterSpacing: '0.08em', lineHeight: '16px', color: theme.textMuted,
         }}
       >

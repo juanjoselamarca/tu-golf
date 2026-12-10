@@ -17,6 +17,7 @@ import { GrupoScorerHeader } from './GrupoScorerHeader'
 import { HoleProgressRow } from './HoleProgressRow'
 import { GrupoHoleInfoRow } from './GrupoHoleInfoRow'
 import { CompartirEnJuego } from '@/components/ronda/CompartirEnJuego'
+import { DENSIDAD_SCORER } from '@/components/ronda/scorer-densidad'
 import { enlacesDeRondaLibre } from '@/components/ronda/OpcionesParaCompartir'
 import { SharedBallTeamCard } from './SharedBallTeamCard'
 import { PlayerScoreCard } from './PlayerScoreCard'
@@ -45,7 +46,7 @@ import { BotonSeRetiro, DETALLE_RETIRO_TORNEO, FilaDelRetirado } from './RetiroE
 import { AvisoMarcasRechazadas } from '../../components/timba/AvisoMarcasRechazadas'
 import { resultadoDelMatchDecidido } from '@/golf/ronda-libre/match-de-la-ronda'
 import type { MotorDeTarjeta } from '../hooks/useMotorDeTarjeta'
-import { TarjetaDelMatchEnJuego, algunoRecibeGolpeEnElHoyo } from './copa/MatchDeLaSalida'
+import { AyudaGanaElHoyo, TarjetaDelMatchEnJuego, algunoRecibeGolpeEnElHoyo, necesitaAyudaGanaElHoyo } from './copa/MatchDeLaSalida'
 import { LeyendaDeGolpes } from './copa/FilaDeJugadorDelMatch'
 
 /** Padding superior del panel Juego: el encabezado fijo de la tabla sube lo mismo para pegarse al borde. */
@@ -126,7 +127,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
 
       {conPuntosEspeciales && <AvisoMarcasRechazadas lineas={timba.lineasRechazadas} onEntendido={timba.marcas.descartarRechazadas} />}
       {conPestanas && (
-        <div style={{ padding: '8px 8px 0' }}>
+        <div style={{ padding: `${DENSIDAD_SCORER.franjaPy} 8px 0` }}>
           <PestanasDeLaTimba activa={pestana} onCambiar={setPestana} etiquetas={esTimba ? undefined : ETIQUETAS_DE_EQUIPOS} />
         </div>
       )}
@@ -190,7 +191,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
       <div
         id={conPestanas ? PANEL_DE_PESTANA('tarjeta') : undefined}
         role={conPestanas ? 'tabpanel' : undefined}
-        style={{ flex: 1, overflowY: 'auto', padding: '12px 8px', minHeight: 0 }}
+        style={{ flex: 1, overflowY: 'auto', padding: `${DENSIDAD_SCORER.panelPy} 8px`, minHeight: 0 }}
         {...nav.swipeHandlers}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -287,6 +288,7 @@ export function VistaDelScorerDeGrupo({ motor }: { motor: MotorDeTarjeta }) {
           {/* Individual scoring (hidden for team scoring formats: scramble, foursome, best_ball) */}
           {tarjetaDeMatch && <TarjetaDelMatchEnJuego motor={motor} alTocar={marcarInteraccion} theme={theme} />}
           {tarjetaDeMatch && algunoRecibeGolpeEnElHoyo(motor) && <LeyendaDeGolpes theme={theme} />}
+          {tarjetaDeMatch && necesitaAyudaGanaElHoyo(motor) && <AyudaGanaElHoyo theme={theme} />}
           {!isTeamFormat(formatoJuego) && !tarjetaDeMatch && jugadores.map(j => (esTimba || retiro.deTorneo) && retiro.retiradoEn(j.id, currentHole) != null ? (
             <FilaDelRetirado key={j.id} nombre={j.nombre} desde={retiro.retiradoEn(j.id, currentHole) as number} deTorneo={retiro.deTorneo} descalificado={retiro.descalificado(j.id)}
               onDeshacer={retiro.deTorneo ? () => retiro.deshacer(j.id) : undefined} ocupado={retiro.enCurso || cerrando} />

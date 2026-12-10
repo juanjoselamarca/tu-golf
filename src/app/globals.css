@@ -810,6 +810,30 @@ body:has(.scorer-pantalla) .toast-container {
   bottom: auto !important;
 }
 
+/* Densidad del scorer (inbox 10-dic: los cuatro jugadores o dos matches sin scroll). Una fuente para todas las
+   tarjetas (`DENSIDAD_SCORER`, src/components/ronda/scorer-densidad.ts). En pantallas bajas (360×640, o el
+   navegador con su barra) se aprieta el aire, nunca el toque: los botones no bajan de 48 px ni las casillas de 44. */
+.scorer-pantalla {
+  --scorer-panel-py: 12px;
+  --scorer-fila-py: 6px;
+  --scorer-info-py: 6px;
+  --scorer-franja-py: 6px;
+  --scorer-barra-py: 8px;
+  --scorer-alto-boton: 52px;
+  --scorer-separacion: 12px;
+}
+@media (max-height: 720px) {
+  .scorer-pantalla {
+    --scorer-panel-py: 8px;
+    --scorer-fila-py: 2px;
+    --scorer-info-py: 2px;
+    --scorer-franja-py: 4px;
+    --scorer-barra-py: 6px;
+    --scorer-alto-boton: 48px;
+    --scorer-separacion: 8px;
+  }
+}
+
 /* â”€â”€ QA: Prevent horizontal overflow â”€â”€ */
 html, body { overflow-x: hidden; max-width: 100vw; }
 /* hidden turns body into a scroll container that never scrolls, so no position: sticky stuck to the screen; clip trims

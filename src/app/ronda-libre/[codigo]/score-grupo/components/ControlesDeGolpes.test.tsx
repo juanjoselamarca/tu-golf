@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { SCORER_THEME } from '@/components/ronda/scorer-theme'
+import { DENSIDAD_SCORER } from '@/components/ronda/scorer-densidad'
 import { ControlesDeGolpes } from './ControlesDeGolpes'
 import { ChipGanaElHoyo } from './ChipGanaElHoyo'
 import { EQUIPO_DE_COPA, TEXTO_SOBRE_LADO } from '@/lib/torneo/colores-de-copa'
@@ -34,11 +35,11 @@ describe('ControlesDeGolpes', () => {
     expect((mas as HTMLButtonElement).disabled).toBe(true)
   })
 
-  it('las teclas miden 52 px (≥ 44 px, con guante)', () => {
+  it('las teclas miden 52 px de ancho y el alto de la densidad del scorer (52 px; 48 en pantallas bajas)', () => {
     const { menos, mas } = controles(4)
     for (const b of [menos, mas]) {
       expect(b.style.width).toBe('52px')
-      expect(b.style.height).toBe('52px')
+      expect(b.style.height).toBe(DENSIDAD_SCORER.altoBoton)
     }
   })
 })

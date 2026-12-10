@@ -16,13 +16,16 @@ const base = {
 }
 
 describe('HoleProgressRow llena (anotador de la copa)', () => {
-  it('un botón por hoyo de ≥44 px, el actual marcado y los anotados con ✓', () => {
+  it('un botón por hoyo de ≥44 px con su número, el actual marcado y los anotados rellenos', () => {
     render(<HoleProgressRow {...base} setCurrentHole={() => {}} llena />)
     const hoyos = screen.getAllByRole('button')
     expect(hoyos).toHaveLength(9)
     for (const b of hoyos) expect(parseInt(b.style.minHeight, 10)).toBeGreaterThanOrEqual(44)
     expect(screen.getByRole('button', { name: 'Hoyo 3' }).getAttribute('aria-current')).toBe('step')
-    expect(screen.getByRole('button', { name: 'Hoyo 1, anotado' }).textContent).toContain('✓')
+    const anotado = screen.getByRole('button', { name: 'Hoyo 1, anotado' }).children[0] as HTMLElement
+    const porJugar = screen.getByRole('button', { name: 'Hoyo 7' }).children[0] as HTMLElement
+    expect(anotado.textContent).toBe('1')
+    expect(anotado.style.background).not.toBe(porJugar.style.background)
     expect(screen.getByRole('button', { name: 'Hoyo 4, con golpe de ventaja' })).toBeTruthy()
   })
 
@@ -31,8 +34,11 @@ describe('HoleProgressRow llena (anotador de la copa)', () => {
     const fila = container.firstElementChild as HTMLElement
     expect(fila.style.gap).toBe('')
     for (const b of screen.getAllByRole('button')) {
-      const casilla = b.children[1] as HTMLElement
+      // El número va dentro de la casilla: el botón no suma alto encima (inbox 10-dic, cuatro jugadores sin scroll).
+      const casilla = b.children[0] as HTMLElement
       expect(parseInt(casilla.style.height, 10)).toBeGreaterThanOrEqual(44)
+      expect(casilla.textContent).toContain(b.getAttribute('data-hoyo'))
+      expect(parseInt(b.style.minHeight, 10)).toBe(44)
       expect(b.style.padding).toBe('0px 3px')
     }
   })
