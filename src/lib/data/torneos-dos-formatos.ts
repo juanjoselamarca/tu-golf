@@ -282,6 +282,15 @@ export interface TorneoVinculable {
   mismaFecha: boolean
 }
 
+/** Una fila de `torneos_dos_formatos` reducida a sus dos torneos. */
+export type EventoDelOrganizador = { torneo_primero: string; torneo_segundo: string }
+
+/** Los torneos que no están en ninguno de estos eventos (un torneo va en un solo evento; lo exige la base). */
+export function fueraDeEventos<T extends { id: string }>(torneos: readonly T[], eventos: readonly EventoDelOrganizador[]): T[] {
+  const enEvento = new Set(eventos.flatMap((e) => [e.torneo_primero, e.torneo_segundo]))
+  return torneos.filter((t) => !enEvento.has(t.id))
+}
+
 /**
  * Torneos del organizador que se pueden vincular con `torneo`: suyos, distintos y que no estén ya en otro evento.
  * Primero los de la misma fecha; después del más nuevo al más viejo. Tope 50 (el selector no es un buscador).
@@ -309,13 +318,7 @@ export async function listarTorneosVinculables(
   ])
   if (error) throw new Error(error.message)
   if (errEventos && !esTablaAusente(errEventos)) throw new Error(errEventos.message)
-  const ocupados = new Set<string>()
-  for (const e of (eventos ?? []) as Array<{ torneo_primero: string; torneo_segundo: string }>) {
-    ocupados.add(e.torneo_primero)
-    ocupados.add(e.torneo_segundo)
-  }
-  const lista = ((torneos ?? []) as Array<Omit<TorneoVinculable, 'mismaFecha'>>)
-    .filter(t => !ocupados.has(t.id))
+  const lista = fueraDeEventos((torneos ?? []) as Array<Omit<TorneoVinculable, 'mismaFecha'>>, (eventos ?? []) as EventoDelOrganizador[])
     .map(t => ({ ...t, mismaFecha: mismaFechaDeInicio(t.date_start, torneo.date_start) }))
   // sort estable: dentro de cada grupo se conserva el orden de la consulta.
   return lista.sort((a, b) => Number(b.mismaFecha) - Number(a.mismaFecha)).slice(0, 50)

@@ -1,7 +1,8 @@
 'use client'
 
-// «Torneo dos formatos» en el panel del organizador: «Se juega junto a: [otro torneo suyo]», el orden de la portada
-// y desvincular. Lógica en hooks/useTorneoDosFormatos.ts; reglas en src/golf/torneo/dos-formatos.ts.
+// «Unir a otro torneo en un evento» en el panel del torneo: rescata una unión que no alcanzó a hacerse al crear el
+// torneo 2, o vuelve a unir dos torneos separados. El evento ya unido se maneja desde su panel (`AjustesDelEvento`).
+// Lógica en hooks/useTorneoDosFormatos.ts; reglas en src/golf/torneo/dos-formatos.ts.
 
 import { useId, useState, type CSSProperties } from 'react'
 import Link from 'next/link'
@@ -24,7 +25,12 @@ interface Props {
    * lo avisa y deja elegidos el otro torneo, el nombre y el orden (el otro arriba: se creó primero).
    */
   unionPendiente?: UnionPendiente | null
+  /** Va dentro de un plegable que ya dice qué es: sin su propio título. */
+  sinTitulo?: boolean
 }
+
+/** El título de la tarjeta y del plegable que la contiene. */
+export const TITULO_UNIR_EN_EVENTO = 'Unir a otro torneo en un evento'
 
 const tarjeta: CSSProperties = {
   background: 'var(--bg-surface)',
@@ -55,7 +61,7 @@ function etiquetaDelCandidato(t: TorneoVinculable): string {
   return `${t.name}${fecha}${borrador}`
 }
 
-export function TorneoDosFormatosCard({ dos, tournamentName, unionPendiente = null }: Props) {
+export function TorneoDosFormatosCard({ dos, tournamentName, unionPendiente = null, sinTitulo = false }: Props) {
   const ids = useId()
   const [otroId, setOtroId] = useState(unionPendiente?.otroTorneoId ?? '')
   const [nombre, setNombre] = useState(unionPendiente?.nombre ?? '')
@@ -72,7 +78,7 @@ export function TorneoDosFormatosCard({ dos, tournamentName, unionPendiente = nu
   if (dos.cargando) {
     return (
       <section style={tarjeta} aria-busy="true" data-testid="dos-formatos-cargando">
-        <h2 style={titulo}>Torneo dos formatos</h2>
+        <h2 style={titulo}>{TITULO_UNIR_EN_EVENTO}</h2>
         <p style={texto}>Cargando…</p>
       </section>
     )
@@ -81,8 +87,8 @@ export function TorneoDosFormatosCard({ dos, tournamentName, unionPendiente = nu
   if (dos.errorDeCarga) {
     return (
       <section style={tarjeta} data-testid="dos-formatos-error">
-        <h2 style={titulo}>Torneo dos formatos</h2>
-        <p style={texto}>No se pudo cargar. Revisa tu conexión.</p>
+        <h2 style={titulo}>Evento de dos torneos</h2>
+        <p style={texto}>No pudimos ver si este torneo está en un evento. Revisa tu conexión.</p>
         <div style={{ marginTop: '12px' }}>
           <Button variant="nav" onClick={() => void dos.recargar()}>Reintentar</Button>
         </div>
@@ -99,18 +105,18 @@ export function TorneoDosFormatosCard({ dos, tournamentName, unionPendiente = nu
 
   return (
     <section style={tarjeta} data-testid="dos-formatos-sin-vinculo">
-      <h2 style={titulo}>Torneo dos formatos</h2>
-      <p style={texto}>¿Este torneo se juega junto a otro tuyo el mismo día? Únelos en una portada con un botón para cada uno.</p>
+      {!sinTitulo && <h2 style={titulo}>{TITULO_UNIR_EN_EVENTO}</h2>}
+      <p style={texto}>Si se juega el mismo día junto a otro torneo tuyo, únelos: quedan en una portada con un botón para cada uno.</p>
       {unionPendiente && (
         <p role="alert" style={avisoPendiente} data-testid="dos-formatos-union-pendiente">
           {dos.candidatos.some(t => t.id === unionPendiente.otroTorneoId)
-            ? `No se alcanzó a unir a «${unionPendiente.nombre}». Revisa abajo y toca «Vincular torneos».`
+            ? `No se alcanzó a unir a «${unionPendiente.nombre}». Revisa abajo y toca «Unir en un evento».`
             : `No se alcanzó a unir a «${unionPendiente.nombre}», y el otro torneo no aparece entre tus torneos libres. Elígelo abajo si está, o únelos desde su panel.`}
         </p>
       )}
 
       {dos.candidatos.length === 0 ? (
-        <p style={{ ...texto, marginTop: '12px' }}>No tienes otro torneo libre para vincular.</p>
+        <p style={{ ...texto, marginTop: '12px' }}>No tienes otro torneo libre para unir.</p>
       ) : (
         <>
           <label htmlFor={`${ids}-otro`} style={etiqueta}>Se juega junto a</label>
@@ -173,7 +179,7 @@ export function TorneoDosFormatosCard({ dos, tournamentName, unionPendiente = nu
                     if (ok) { setOtroId(''); setNombre(''); setNombreTocado(false); setEsteArriba(true); quitarUnionPendienteDeLaUrl() }
                   }}
                 >
-                  Vincular torneos
+                  Unir en un evento
                 </Button>
               </div>
             </>

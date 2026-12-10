@@ -15,7 +15,7 @@ import { captureError } from '@/lib/error-tracking'
 import { hoyEnChile } from '@/lib/fecha-chile'
 import { TORNEO_SIN_EMPEZAR_STATUSES } from '@/golf/tournament-status'
 import type { CourseOption, DraftSummary, TournamentSummary } from '@/app/organizador/nuevo/types'
-import { fetchEventoDelTorneo, type EventoDosFormatos } from '@/lib/data/torneos-dos-formatos'
+import { fetchEventoDelTorneo, fueraDeEventos, type EventoDelOrganizador, type EventoDosFormatos } from '@/lib/data/torneos-dos-formatos'
 
 export interface DatosDelNuevoTorneo {
   courses: CourseOption[]
@@ -51,11 +51,13 @@ export async function fetchDatosDelNuevoTorneo(supabase: SupabaseClient, userId:
       .from('tournaments')
       .select('id, name, slug, format, date_start')
       .eq('organizer_id', userId)
+      .eq('es_demo', false)
       .in('status', [...TORNEO_SIN_EMPEZAR_STATUSES])
       .or(`date_start.is.null,date_start.gte.${hoyEnChile()}`)
       .order('date_start', { ascending: true })
       .order('id')
-      .limit(20),
+      // Holgado: los que ya están en un evento se descartan después, y el selector muestra hasta 20.
+      .limit(200),
     supabase.from('torneos_dos_formatos').select('torneo_primero, torneo_segundo').eq('organizer_id', userId),
   ])
 
@@ -97,16 +99,10 @@ export async function fetchDatosDelNuevoTorneo(supabase: SupabaseClient, userId:
   const libresParaEvento = eventosRes.error
     ? []
     : fueraDeEventos((sinEmpezarRes.data ?? []).map(aResumen), (eventosRes.data ?? []) as EventoDelOrganizador[])
+        .filter((t) => t.slug)
+        .slice(0, 20)
 
   return { courses, drafts, tournaments, libresParaEvento }
-}
-
-type EventoDelOrganizador = { torneo_primero: string; torneo_segundo: string }
-
-/** Los torneos con link (slug) que no están en ninguno de sus eventos. */
-export function fueraDeEventos(torneos: readonly TournamentSummary[], eventos: readonly EventoDelOrganizador[]): TournamentSummary[] {
-  const enEvento = new Set(eventos.flatMap((e) => [e.torneo_primero, e.torneo_segundo]))
-  return torneos.filter((t) => t.slug && !enEvento.has(t.id))
 }
 
 /** El primer torneo de un «Evento de dos formatos», ya creado: el segundo se juega junto a él. */

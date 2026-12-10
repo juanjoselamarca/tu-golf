@@ -31,7 +31,7 @@ describe('AjustesDelEvento («Editar evento» en el panel del evento)', () => {
 
   it('cambiar nombre: parte con el actual, guarda el nuevo, avisa que el link no cambia y relee', async () => {
     estado = dos()
-    render(<AjustesDelEvento slugDelPrimero="ryder" nombre="LB Open" />)
+    render(<AjustesDelEvento slugDelPrimero="ryder" nombre="LB Open" separable />)
     fireEvent.click(screen.getByText('Cambiar nombre'))
     expect(estado.limpiarError).toHaveBeenCalled()
     const input = screen.getByLabelText('Nombre del evento') as HTMLInputElement
@@ -46,7 +46,7 @@ describe('AjustesDelEvento («Editar evento» en el panel del evento)', () => {
 
   it('cambiar nombre: si falla sigue abierto y muestra el error; vacío no se guarda', async () => {
     estado = dos({ renombrar: vi.fn(async () => false) })
-    const { rerender } = render(<AjustesDelEvento slugDelPrimero="ryder" nombre="LB Open" />)
+    const { rerender } = render(<AjustesDelEvento slugDelPrimero="ryder" nombre="LB Open" separable />)
     fireEvent.click(screen.getByText('Cambiar nombre'))
     fireEvent.change(screen.getByLabelText('Nombre del evento'), { target: { value: '   ' } })
     expect((screen.getByText('Guardar nombre').closest('button') as HTMLButtonElement).disabled).toBe(true)
@@ -55,14 +55,14 @@ describe('AjustesDelEvento («Editar evento» en el panel del evento)', () => {
     await waitFor(() => expect(estado.renombrar).toHaveBeenCalledWith('Otro'))
     expect(router.refresh).not.toHaveBeenCalled()
     estado = { ...estado, error: 'No se pudo guardar.' }
-    rerender(<AjustesDelEvento slugDelPrimero="ryder" nombre="LB Open" />)
+    rerender(<AjustesDelEvento slugDelPrimero="ryder" nombre="LB Open" separable />)
     expect(screen.getByRole('alert').textContent).toBe('No se pudo guardar.')
     expect(screen.getByLabelText('Nombre del evento')).toBeTruthy()
   })
 
   it('invertir el orden relee la página', async () => {
     estado = dos()
-    render(<AjustesDelEvento slugDelPrimero="ryder" nombre="LB Open" />)
+    render(<AjustesDelEvento slugDelPrimero="ryder" nombre="LB Open" separable />)
     fireEvent.click(screen.getByText('Invertir el orden (torneo 2 arriba)'))
     await waitFor(() => expect(router.refresh).toHaveBeenCalled())
     expect(estado.invertirOrden).toHaveBeenCalled()
@@ -70,7 +70,7 @@ describe('AjustesDelEvento («Editar evento» en el panel del evento)', () => {
 
   it('separar pide confirmación y después vuelve a Mis torneos', async () => {
     estado = dos()
-    render(<AjustesDelEvento slugDelPrimero="ryder" nombre="LB Open" />)
+    render(<AjustesDelEvento slugDelPrimero="ryder" nombre="LB Open" separable />)
     fireEvent.click(screen.getByText('Separar los torneos'))
     expect(estado.desvincular).not.toHaveBeenCalled()
     fireEvent.click(screen.getByText('Separar'))
@@ -80,9 +80,23 @@ describe('AjustesDelEvento («Editar evento» en el panel del evento)', () => {
 
   it('si no pudo leer el evento lo dice y no deja tocar el orden ni separar', () => {
     estado = dos({ vinculo: null, errorDeCarga: true })
-    render(<AjustesDelEvento slugDelPrimero="ryder" nombre="LB Open" />)
+    render(<AjustesDelEvento slugDelPrimero="ryder" nombre="LB Open" separable />)
     expect(screen.getByRole('alert').textContent).toContain('No pudimos cargar el evento')
     expect((screen.getByText('Invertir el orden (torneo 2 arriba)').closest('button') as HTMLButtonElement).disabled).toBe(true)
     expect((screen.getByText('Separar los torneos').closest('button') as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('sin poder leer ofrece reintentar', () => {
+    estado = dos({ vinculo: null, errorDeCarga: true })
+    render(<AjustesDelEvento slugDelPrimero="ryder" nombre="LB Open" separable />)
+    fireEvent.click(screen.getByText('Reintentar'))
+    expect(estado.recargar).toHaveBeenCalled()
+  })
+
+  it('con un torneo ya empezado no deja separar y dice por qué', () => {
+    estado = dos()
+    render(<AjustesDelEvento slugDelPrimero="ryder" nombre="LB Open" separable={false} />)
+    expect((screen.getByTestId('ajustes-del-evento-separar') as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByText(/Un torneo ya empezó/)).toBeTruthy()
   })
 })

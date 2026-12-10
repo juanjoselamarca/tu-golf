@@ -14,7 +14,7 @@ interface Props {
 /** «Hoyos» de Preparar: segmentado de 48 px. Fuera de borrador queda fijo, con el mismo aviso que «Editar torneo». */
 export function SelectorDeHoyos({ opciones, actual, bloqueado, guardando, error, onElegir }: Props) {
   return (
-    <section style={{ marginTop: 20 }}>
+    <section style={{ marginTop: 20, marginBottom: 24 }}>
       <h2 id="hoyos-del-torneo" style={{ fontSize: 15, fontWeight: 600, color: 'var(--text-2)', margin: '0 0 8px' }}>¿Qué hoyos se juegan?</h2>
       <div role="radiogroup" aria-labelledby="hoyos-del-torneo" aria-busy={guardando} style={{ display: 'flex', gap: 4, padding: 4, borderRadius: 14, background: 'var(--surface-soft)', border: '1px solid var(--border)' }}>
         {opciones.map((o) => {

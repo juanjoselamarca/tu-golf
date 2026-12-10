@@ -5,7 +5,7 @@ import { Calendar, Flag, Share2 } from 'lucide-react'
 import { ShareButton } from '@/components/share/ShareButton'
 import { buttonClassName } from '@/components/ui/button-classes'
 import { Button } from '@/components/ui/Button'
-import { torneoEnBorrador } from '@/golf/tournament-status'
+import { torneoEnBorrador, torneoSinEmpezar } from '@/golf/tournament-status'
 import { useToast } from '@/hooks/useToast'
 import { buildInvitacionAlTorneoShare } from '@/golf/share/payload'
 import { nombreEnElEvento, portadaCompartible } from '@/golf/torneo/dos-formatos'
@@ -105,7 +105,7 @@ export function PanelDelEvento({ evento }: { evento: Datos }) {
               fullWidth
               className="mt-3"
               loading={abriendo !== null}
-              onClick={() => void abrir(enBorrador.map((t) => t.id))}
+              onClick={() => void abrir(enBorrador)}
               data-testid="panel-evento-abrir"
             >
               Abrir el evento
@@ -127,7 +127,7 @@ export function PanelDelEvento({ evento }: { evento: Datos }) {
           Ver portada del evento
         </Link>
 
-        <AjustesDelEvento slugDelPrimero={primero.slug} nombre={evento.nombre} />
+        <AjustesDelEvento slugDelPrimero={primero.slug} nombre={evento.nombre} separable={torneos.every((t) => torneoSinEmpezar(t.status))} />
       </div>
     </div>
   )

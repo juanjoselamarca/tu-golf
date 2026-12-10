@@ -100,17 +100,27 @@ describe('un solo botón: Preparar mientras falte algo, Iniciar con todo listo (
     ({ formato_juego: 'match_play', preparacion: { inscritos: 16, grupos: 8, incompletos: 0, conAnotador: 8, sinGrupo: 0, ...x } })
 
   it('loQueFalta dice lo primero que falta, en orden, y null con todo listo', () => {
-    expect(loQueFalta({ formato_juego: 'match_play', preparacion: null })).toBe('Revisa cómo va en «Preparar»')
-    expect(loQueFalta(p({ inscritos: 0, grupos: 0, conAnotador: 0 }))).toBe('Faltan los jugadores')
+    expect(loQueFalta({ formato_juego: 'match_play', preparacion: null })).toBe('revisarlo en «Preparar»')
+    expect(loQueFalta(p({ inscritos: 0, grupos: 0, conAnotador: 0 }))).toBe('los jugadores')
     expect(loQueFalta(p({ sinGrupo: 1 }))).toBe('1 jugador sin match')
     expect(loQueFalta(p({ sinGrupo: 4 }))).toBe('4 jugadores sin match')
     expect(loQueFalta(p({ incompletos: 1 }))).toBe('1 match incompleto')
     expect(loQueFalta(p({ incompletos: 2 }))).toBe('2 matches incompletos')
-    expect(loQueFalta(p({ grupos: 0, conAnotador: 0 }))).toBe('Faltan los matches')
-    expect(loQueFalta(p({ conAnotador: 7 }))).toBe('1 match sin anotador')
-    expect(loQueFalta(p({ conAnotador: 5 }))).toBe('3 matches sin anotador')
-    expect(loQueFalta({ formato_juego: 'scramble', preparacion: { inscritos: 8, grupos: 2, incompletos: 0, conAnotador: 1, sinGrupo: 0 } })).toBe('1 grupo sin anotador')
+    expect(loQueFalta(p({ grupos: 0, conAnotador: 0 }))).toBe('los matches')
+    expect(loQueFalta(p({ conAnotador: 7 }))).toBe('el anotador de 1 match')
+    expect(loQueFalta(p({ conAnotador: 5 }))).toBe('el anotador de 3 matches')
+    expect(loQueFalta({ formato_juego: 'scramble', preparacion: { inscritos: 8, grupos: 2, incompletos: 0, conAnotador: 1, sinGrupo: 0 } })).toBe('el anotador de 1 grupo')
     expect(loQueFalta(p({}))).toBeNull()
+  })
+
+  it('sin ningún anotador está listo: cada jugador anota su fila (regla de `motivoAnotadores`)', () => {
+    expect(loQueFalta(p({ conAnotador: 0 }))).toBeNull()
+  })
+
+  it('un borrador con todo armado no ofrece iniciar: falta abrir el evento', () => {
+    const r = resumenDelTorneoEnElEvento({ ...RYDER, status: 'draft', preparacion: { inscritos: 16, grupos: 8, incompletos: 0, conAnotador: 8, sinGrupo: 0 } }, 'LB Open 2026')
+    expect(r.accion.tipo).toBe('preparar')
+    expect(r.falta).toBe('abrir el evento')
   })
 
   it('falta algo: la acción es Preparar y dice qué falta', () => {

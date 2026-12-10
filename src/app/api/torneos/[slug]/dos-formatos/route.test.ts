@@ -178,4 +178,13 @@ describe('/api/torneos/[slug]/dos-formatos', () => {
     expect(borrarVinculo.mock.calls[0][1]).toBe('e1')
     expect(json.vinculo).toBeNull()
   })
+
+  it.each(['in_progress', 'closed'])('DELETE con un torneo ya empezado (%s) no separa: 409 ya_empezo', async (status) => {
+    fetchEventoDelTorneo.mockResolvedValueOnce({ ...evento, segundo: { ...evento.segundo, status } })
+    borrarVinculo.mockClear()
+    const res = await DELETE(req(), props)
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).toBe('ya_empezo')
+    expect(borrarVinculo).not.toHaveBeenCalled()
+  })
 })

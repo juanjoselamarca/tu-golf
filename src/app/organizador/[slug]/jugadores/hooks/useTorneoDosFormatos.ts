@@ -14,6 +14,7 @@ import type { RespuestaDosFormatos, TorneoVinculable, VinculoDelPanel } from '@/
 /** Mensaje para el organizador según el error del servidor. Sin voseo. */
 export function mensajeDelError(codigo: string | undefined): string {
   switch (codigo) {
+    case 'ya_empezo': return 'Un torneo del evento ya empezó: los torneos ya no se pueden separar.'
     case 'ya_vinculado': return 'Ese torneo ya se juega junto a otro. Desvincúlalo primero.'
     case 'torneo_ajeno':
     case 'forbidden': return 'Solo puedes vincular torneos que organizas.'

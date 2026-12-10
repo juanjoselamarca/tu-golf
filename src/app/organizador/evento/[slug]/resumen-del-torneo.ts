@@ -43,21 +43,26 @@ export interface ResumenDelTorneoEnElEvento {
 }
 
 /**
- * Lo primero que falta para iniciar, con el mismo conteo de la hoja «Revisar e iniciar». null = está listo. Sin poder
- * leer lo armado no se afirma que esté listo: dice que falta revisarlo.
+ * Lo primero que falta para iniciar, dicho tras «Falta:» en la tarjeta. null = lo que cuenta este resumen está listo.
+ * Es un adelanto, no la hoja «Revisar e iniciar»: no ve equipos de la copa, anotador de otra salida ni hándicap del
+ * comité; esos los frena la hoja al iniciar. El anotador sigue su regla (`motivoAnotadores`): todo o nada, y sin
+ * ninguno se inicia igual (cada jugador anota su fila). Sin poder leer lo armado no se afirma que esté listo.
  */
 export function loQueFalta(t: Pick<TorneoDelPanelDelEvento, 'formato_juego' | 'preparacion'>): string | null {
   const p = t.preparacion
-  if (!p) return 'Revisa cómo va en «Preparar»'
+  if (!p) return 'revisarlo en «Preparar»'
   const g = nombreDeLosGrupos(t.formato_juego)
-  if (p.inscritos === 0) return 'Faltan los jugadores'
+  if (p.inscritos === 0) return 'los jugadores'
   if (p.sinGrupo > 0) return `${p.sinGrupo} ${p.sinGrupo === 1 ? 'jugador' : 'jugadores'} sin ${g.singular}`
   if (p.incompletos > 0) return `${p.incompletos} ${p.incompletos === 1 ? `${g.singular} incompleto` : `${g.plural.toLowerCase()} incompletos`}`
-  if (p.grupos === 0) return `Faltan los ${g.plural.toLowerCase()}`
+  if (p.grupos === 0) return `los ${g.plural.toLowerCase()}`
   const sinAnotador = p.grupos - p.conAnotador
-  if (sinAnotador > 0) return `${sinAnotador} ${sinAnotador === 1 ? `${g.singular} sin anotador` : `${g.plural.toLowerCase()} sin anotador`}`
+  if (p.conAnotador > 0 && sinAnotador > 0) return `el anotador de ${sinAnotador} ${sinAnotador === 1 ? g.singular : g.plural.toLowerCase()}`
   return null
 }
+
+/** Un torneo en borrador no se inicia: primero se abre (el botón «Abrir el evento» del panel, que abre los dos). */
+export const FALTA_ABRIR_EL_EVENTO = 'abrir el evento'
 
 /** «Matches» en una copa o match play (cada grupo es un match); «Grupos» en el resto. */
 export function nombreDeLosGrupos(formatoJuego: string | null | undefined): { plural: string; singular: string } {
@@ -98,7 +103,7 @@ export function resumenDelTorneoEnElEvento(t: TorneoDelPanelDelEvento, nombreDel
   const enVivo = verEnVivoDeLaFicha(t)
   const verEnVivo = enVivo && FINALIZADO_STATUSES.has(t.status ?? '') ? { ...enVivo, etiqueta: ETIQUETA_VER_RESULTADO } : enVivo
   const preparar = rutaPanelDelTorneo(t.slug, 'preparar')
-  const falta = sinEmpezar ? loQueFalta(t) : null
+  const falta = sinEmpezar ? (loQueFalta(t) ?? (torneoEnBorrador(t.status) ? FALTA_ABRIR_EL_EVENTO : null)) : null
   const accion: ResumenDelTorneoEnElEvento['accion'] = !sinEmpezar && verEnVivo
     ? { tipo: 'ver', ...verEnVivo }
     : sinEmpezar && falta === null

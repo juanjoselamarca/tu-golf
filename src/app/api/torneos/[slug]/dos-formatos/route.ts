@@ -18,6 +18,7 @@ import { denyWithoutPermission } from '@/lib/api/tournament-access'
 import { memberTournamentIdsWith } from '@/lib/data/tournaments/access'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { NOMBRE_EVENTO_MAX } from '@/golf/torneo/dos-formatos'
+import { torneoSinEmpezar } from '@/golf/tournament-status'
 import {
   actualizarVinculo,
   borrarVinculo,
@@ -169,6 +170,10 @@ export async function DELETE(req: NextRequest, props: { params: Promise<{ slug: 
   if (limite) return limite
   try {
     const evento = await fetchEventoDelTorneo(ctx.supabase, ctx.torneo.id)
+    // Con un torneo ya empezado, separar dejaría sin portada a los que siguen el evento en plena ronda (Fable 10-dic).
+    if (evento && !(torneoSinEmpezar(evento.primero.status) && torneoSinEmpezar(evento.segundo.status))) {
+      return NextResponse.json({ error: 'ya_empezo' }, { status: 409 })
+    }
     if (evento) {
       const r = await borrarVinculo(ctx.supabase, evento.id)
       if (!r.ok) {

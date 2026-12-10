@@ -28,7 +28,7 @@ describe('TorneoDosFormatosCard', () => {
     expect((screen.getByLabelText('Nombre del evento') as HTMLInputElement).value).toBe('LB Open')
     // Arriba por defecto: este torneo. Se cambia al otro.
     fireEvent.click(screen.getByLabelText('LB Open — Padre-Hijo'))
-    fireEvent.click(screen.getByText('Vincular torneos'))
+    fireEvent.click(screen.getByText('Unir en un evento'))
     expect(d.vincular).toHaveBeenCalledWith('t2', 'LB Open', false)
   })
 
@@ -37,7 +37,7 @@ describe('TorneoDosFormatosCard', () => {
     render(<TorneoDosFormatosCard dos={d} tournamentName="Ryder" />)
     fireEvent.change(screen.getByLabelText('Se juega junto a'), { target: { value: 't3' } })
     fireEvent.change(screen.getByLabelText('Nombre del evento'), { target: { value: '   ' } })
-    expect((screen.getByText('Vincular torneos').closest('button') as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByText('Unir en un evento').closest('button') as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('sin candidatos lo dice', () => {
@@ -73,7 +73,7 @@ describe('TorneoDosFormatosCard: unión pendiente (recién creado desde «Evento
     render(<TorneoDosFormatosCard dos={d} tournamentName="Padre-Hijo" unionPendiente={{ otroTorneoId: 't2', nombre: 'LB Open 2026' }} />)
     expect(screen.getByTestId('dos-formatos-union-pendiente').textContent).toContain('No se alcanzó a unir a «LB Open 2026»')
     expect((screen.getByLabelText('Nombre del evento') as HTMLInputElement).value).toBe('LB Open 2026')
-    fireEvent.click(screen.getByText('Vincular torneos'))
+    fireEvent.click(screen.getByText('Unir en un evento'))
     expect(d.vincular).toHaveBeenCalledWith('t2', 'LB Open 2026', false)
     await waitFor(() => expect(window.location.search).toBe('?paso=preparar'))
   })

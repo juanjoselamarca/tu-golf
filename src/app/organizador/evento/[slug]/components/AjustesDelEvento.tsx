@@ -14,7 +14,14 @@ import { useTorneoDosFormatos } from '@/app/organizador/[slug]/jugadores/hooks/u
 
 const texto = { margin: '4px 0 0', fontSize: 14, color: 'var(--text-2)', lineHeight: 1.45 } as const
 
-export function AjustesDelEvento({ slugDelPrimero, nombre }: { slugDelPrimero: string; nombre: string }) {
+interface Props {
+  slugDelPrimero: string
+  nombre: string
+  /** Los dos torneos sin empezar: con uno en juego no se separan (el servidor tampoco lo deja, 409 `ya_empezo`). */
+  separable: boolean
+}
+
+export function AjustesDelEvento({ slugDelPrimero, nombre, separable }: Props) {
   const router = useRouter()
   const dos = useTorneoDosFormatos(slugDelPrimero)
   const id = useId()
@@ -73,18 +80,35 @@ export function AjustesDelEvento({ slugDelPrimero, nombre }: { slugDelPrimero: s
             >
               Invertir el orden (torneo 2 arriba)
             </Button>
-            <Button variant="ghost" fullWidth disabled={dos.cargando || dos.guardando || !dos.vinculo} onClick={() => setConfirmarSeparar(true)}>
-              Separar los torneos
-            </Button>
+            {/* Destructiva y rara: separada por una línea y en rojo, pero en voz baja (texto, sin relleno) para que no
+                sea lo que más se ve del panel. Igual pide confirmación. */}
+            <div className="mt-2 border-t pt-3" style={{ borderColor: 'var(--border)' }}>
+              <Button
+                variant="ghost"
+                fullWidth
+                className="!text-[color:var(--status-closed-fg)] hover:!bg-[color:var(--status-closed-bg)]"
+                disabled={!separable || dos.cargando || dos.guardando || !dos.vinculo}
+                onClick={() => setConfirmarSeparar(true)}
+                data-testid="ajustes-del-evento-separar"
+              >
+                Separar los torneos
+              </Button>
+              {!separable && <p style={texto}>Un torneo ya empezó: los torneos quedan juntos hasta el final.</p>}
+            </div>
           </div>
         )}
-        {dos.errorDeCarga && <p role="alert" style={{ ...texto, color: 'var(--status-closed-fg)' }}>No pudimos cargar el evento. Revisa tu conexión.</p>}
+        {dos.errorDeCarga && (
+          <div role="alert" className="mt-3">
+            <p style={{ ...texto, color: 'var(--status-closed-fg)' }}>No pudimos cargar el evento. Revisa tu conexión.</p>
+            <Button variant="nav" className="mt-2" onClick={() => void dos.recargar()}>Reintentar</Button>
+          </div>
+        )}
         {dos.error && <p role="alert" style={{ ...texto, color: 'var(--status-closed-fg)' }}>{dos.error}</p>}
       </section>
       <ConfirmModal
         isOpen={confirmarSeparar}
         title="¿Separar los torneos?"
-        description="El evento y su portada dejan de existir y el link ya no abre. Cada torneo sigue igual, con sus inscritos y resultados."
+        description="La portada del evento y su link dejan de abrir. Cada torneo sigue igual, con sus inscritos. Para volver a unirlos: en «Preparar» de uno de ellos, «Unir a otro torneo»."
         confirmText="Separar"
         cancelText="Cancelar"
         variant="warning"
