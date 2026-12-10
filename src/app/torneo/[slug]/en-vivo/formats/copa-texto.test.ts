@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { CopaEnVivo, HoyoDelMatchEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import {
-  columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, textoSinMarcador, textosSinMarcador, lineasDeLaCopaParaCompartir, marcadorDeLaCopaConNombres, hoyosQueQuedan, marcadorConNombre, apellidosDelMatch, orientarMatch, puntosDeCopa,
+  columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, textoSinMarcador, textosSinMarcador, lineasDeLaCopaParaCompartir, marcadorDeLaCopaConNombres, marcadorConNombre, apellidosDelMatch, orientarMatch, puntosDeCopa,
   titularDeLaCopa, titularDelMatch, copaDefinida, avisoDeLaCopaAlOrganizador, textoDePuntosDeLaCopa, valorDelMatchEnFila, multiplicadorDelMatch, quienVaArribaEnLaFila,
 } from './copa-texto'
 
@@ -11,7 +11,7 @@ const hoyo = (numero: number, extra: Partial<HoyoDelMatchEnVivo> = {}): HoyoDelM
 const match = (extra: Partial<MatchEnVivo> = {}): MatchEnVivo => ({
   id: 'g1', grupo: 'Match 1', a: { nombre: 'Ana', lado: 'A' }, b: { nombre: 'Beto', lado: 'B' },
   estado: 'en_juego', marcador: '1 UP', lider: 'a', jugados: 1, hoyos: [hoyo(1), hoyo(2, { resultado: 'not_played', golpesA: null, golpesB: null, estado: 0 })],
-  valor: 1, capitanes: false, ...extra,
+  valor: 1, ...extra,
 })
 const LADOS = { A: { id: 'j', nombre: 'Junior' }, B: { id: 's', nombre: 'Senior' } }
 const marcador = (extra: Partial<NonNullable<CopaEnVivo['marcador']>> = {}): NonNullable<CopaEnVivo['marcador']> => ({
@@ -52,22 +52,18 @@ describe('copa-texto', () => {
 
   it('columna central: estado grande y lo que queda', () => {
     expect(columnaDelMatch(match({ estado: 'sin_empezar', marcador: '', lider: null, jugados: 0 }))).toEqual({ principal: 'Por salir', secundaria: null })
-    expect(columnaDelMatch(nueve())).toEqual({ principal: '1 UP', secundaria: 'quedan 3' })
-    expect(columnaDelMatch({ ...nueve(), marcador: 'AS', lider: null })).toEqual({ principal: 'AS', secundaria: 'quedan 3' })
-    expect(columnaDelMatch(match())).toEqual({ principal: '1 UP', secundaria: 'queda 1' })
+    // En juego: solo el estado, sin «quedan N» (inbox 10-dic).
+    expect(columnaDelMatch(nueve())).toEqual({ principal: '1 UP', secundaria: null })
+    expect(columnaDelMatch({ ...nueve(), marcador: 'AS', lider: null })).toEqual({ principal: 'AS', secundaria: null })
+    expect(columnaDelMatch(match())).toEqual({ principal: '1 UP', secundaria: null })
     expect(columnaDelMatch(match({ estado: 'cerrado', marcador: '2&1', lider: 'a' }))).toEqual({ principal: 'Ganó 2&1', secundaria: 'Final' })
     expect(columnaDelMatch(match({ estado: 'cerrado', marcador: 'AS', lider: null }))).toEqual({ principal: 'Empate', secundaria: '½ y ½' })
     expect(columnaDelMatch(match({ estado: 'por_cerrar', marcador: '2&1', lider: 'b' }))).toEqual({ principal: 'Ganó 2&1', secundaria: 'Falta cerrar la tarjeta' })
   })
 
-  it('lo que queda no cuenta los hoyos después del cierre', () => {
-    const cerrado = match({ hoyos: [hoyo(1), hoyo(2, { resultado: 'not_played', trasElCierre: true }), hoyo(3, { resultado: 'not_played' })] })
-    expect(hoyosQueQuedan(cerrado)).toBe(1)
-  })
-
   it('titular del match abierto', () => {
-    expect(titularDelMatch(nueve())).toEqual({ titular: '1 UP Pérez con 3 por jugar', detalle: '6 de 9 hoyos' })
-    expect(titularDelMatch({ ...nueve(), marcador: 'AS', lider: null })).toEqual({ titular: 'AS con 3 por jugar', detalle: '6 de 9 hoyos' })
+    expect(titularDelMatch(nueve())).toEqual({ titular: '1 UP Pérez', detalle: '6 de 9 hoyos' })
+    expect(titularDelMatch({ ...nueve(), marcador: 'AS', lider: null })).toEqual({ titular: 'AS', detalle: '6 de 9 hoyos' })
     expect(titularDelMatch({ ...nueve(), estado: 'cerrado', marcador: '4&3', lider: 'b' })).toEqual({ titular: 'Ganó Ross 4&3', detalle: 'Final' })
     expect(titularDelMatch({ ...nueve(), estado: 'por_cerrar', marcador: 'AS', lider: null })).toEqual({ titular: 'Empate, ½ punto cada uno', detalle: 'Falta cerrar la tarjeta' })
     expect(titularDelMatch(match({ estado: 'sin_empezar' }))).toEqual({ titular: 'Por salir', detalle: null })
@@ -89,7 +85,9 @@ describe('copa-texto', () => {
   })
 
   it('etiqueta de la fila (lector de pantalla): sin terminar dice «Sin terminar», no un marcador en juego', () => {
-    expect(etiquetaDelMatch(match())).toBe('Ana contra Beto. Ana 1 UP, queda 1')
+    expect(etiquetaDelMatch(match())).toBe('Ana contra Beto. Ana 1 UP')
+    // El capitán se nombra junto a su nombre (la C de la fila es decorativa).
+    expect(etiquetaDelMatch(match({ b: { nombre: 'Beto', lado: 'B', capitan: true } }))).toBe('Ana contra Beto, capitán. Ana 1 UP')
     expect(etiquetaDelMatch(match({ estado: 'sin_terminar', marcador: '2 UP', jugados: 1 })))
       .toBe('Ana contra Beto. Sin terminar tras 1 de 2 hoyos, Ana 2 UP')
     expect(etiquetaDelMatch(match({ estado: 'sin_terminar', marcador: 'AS', lider: null, jugados: 1 })))
@@ -219,11 +217,10 @@ describe('valor por match en los textos (decisión 01-dic)', () => {
     expect(multiplicadorDelMatch({ valor: 7 })).toBeNull()
   })
 
-  it('valorDelMatchEnFila: solo lo que no es 1 sin marca', () => {
-    expect(valorDelMatchEnFila({ valor: 1, capitanes: false })).toBeNull()
-    expect(valorDelMatchEnFila({ valor: 2, capitanes: false })).toBe('vale 2')
-    expect(valorDelMatchEnFila({ valor: 1, capitanes: true })).toBe('Capitanes')
-    expect(valorDelMatchEnFila({ valor: 3, capitanes: true })).toBe('Capitanes · vale 3')
+  it('valorDelMatchEnFila: solo lo que no es 1 (el capitán ya no es una marca del match)', () => {
+    expect(valorDelMatchEnFila({ valor: 1 })).toBeNull()
+    expect(valorDelMatchEnFila({ valor: 2 })).toBe('vale 2')
+    expect(valorDelMatchEnFila({ valor: 3 })).toBe('vale 3')
   })
   it('compartir con todo a 1: idéntico a siempre; con valores, la línea de puntos y la marca en el match', () => {
     const base: CopaEnVivo = {
@@ -234,10 +231,10 @@ describe('valor por match en los textos (decisión 01-dic)', () => {
     const conValor: CopaEnVivo = {
       ...base,
       marcador: marcador({ oficial: { A: 4, B: 2 }, cerrados: 6, sinEmpezar: 0, decidida: 'A', puntosEnJuego: 7, puntosParaGanar: 4 }),
-      matches: [match({ estado: 'cerrado', marcador: '3&2', lider: 'a', valor: 2, capitanes: true })],
+      matches: [match({ estado: 'cerrado', marcador: '3&2', lider: 'a', valor: 2 })],
     }
     expect(lineasDeLaCopaParaCompartir(conValor)).toEqual([
-      'Junior gana la copa', 'Junior 4 – Senior 2', 'Copa a 7 · gana con 4', '', 'Match 1 (Capitanes · vale 2): Ana le ganó 3&2 a Beto',
+      'Junior gana la copa', 'Junior 4 – Senior 2', 'Copa a 7 · gana con 4', '', 'Match 1 (vale 2): Ana le ganó 3&2 a Beto',
     ])
   })
   it('titular sin decidir con valores: dice cuánto vale la copa (no repite «gana el primero…»)', () => {
@@ -250,7 +247,7 @@ describe('valor por match en los textos (decisión 01-dic)', () => {
 })
 
 describe('empate con valor (Fable v1 P1-1): el reparto sale del valor del match', () => {
-  const empate = (valor: number) => match({ estado: 'cerrado', marcador: '', lider: null, valor, capitanes: false })
+  const empate = (valor: number) => match({ estado: 'cerrado', marcador: '', lider: null, valor })
   it('fila: «½ y ½», «1 y 1», «1½ y 1½»', () => {
     expect([1, 2, 3].map((v) => columnaDelMatch(empate(v)).secundaria)).toEqual(['½ y ½', '1 y 1', '1½ y 1½'])
   })
@@ -262,7 +259,7 @@ describe('empate con valor (Fable v1 P1-1): el reparto sale del valor del match'
     expect(etiquetaDelMatch(empate(2))).toMatch(/^vale 2\. .*, 1 y 1$/)
   })
   it('valorDelMatchEnFila normaliza un valor fuera de 1·2·3 a 1 (no muestra «vale 7»)', () => {
-    expect(valorDelMatchEnFila({ valor: 7, capitanes: false })).toBeNull()
+    expect(valorDelMatchEnFila({ valor: 7 })).toBeNull()
   })
 })
 

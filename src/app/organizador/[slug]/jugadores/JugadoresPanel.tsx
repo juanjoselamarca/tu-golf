@@ -35,6 +35,7 @@ import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
 import { CupoSection } from './components/CupoSection'
 import { GroupsSection } from './components/GroupsSection'
 import { PuntajeDeLaCopaSection } from './components/PuntajeDeLaCopaSection'
+import { CapitanesDeLaCopaSection } from './components/CapitanesDeLaCopaSection'
 import { isMatchPlayFormat, isSharedBallFormat, resolveFormatoJuego } from '@/golf/formats'
 import { useCategoriaDeInscrito } from './hooks/useCategoriaDeInscrito'
 import { useHcpEditor } from '../scoring/hooks/useHcpEditor'
@@ -476,6 +477,10 @@ export default function JugadoresPanel({ tournament, initialPlayers, categories,
             {/* Copa match play: cada grupo es un match y puede valer 1, 2 o 3 puntos (decisión 01-dic). */}
             {isMatchPlayFormat(resolveFormatoJuego(tournament)) && (
               <PuntajeDeLaCopaSection slug={tournament.slug} clave={groups.map((g) => g.id).join(',')} />
+            )}
+            {/* Copa: el capitán de cada equipo, uno por equipo (inbox 10-dic). */}
+            {isMatchPlayFormat(resolveFormatoJuego(tournament)) && ladosDeCopa && (
+              <CapitanesDeLaCopaSection slug={tournament.slug} clave={players.map((p) => `${p.id}:${p.category_id}:${p.status}`).join(',')} />
             )}
             <EnlaceDelPanel href={`/organizador/${tournament.slug}/salida`}>Hoja de salida</EnlaceDelPanel>
           </>

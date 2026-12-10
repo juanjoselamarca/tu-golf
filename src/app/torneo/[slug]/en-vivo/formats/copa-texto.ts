@@ -32,11 +32,10 @@ export function lineaDePuntosDeLaCopa(copa: Pick<CopaEnVivo, 'marcador' | 'match
   return textoDePuntosDeLaCopa(copa.marcador.puntosEnJuego)
 }
 
-/** La marca del match en su fila: «Capitanes · vale 2», «vale 3», «Capitanes»; null si vale 1 y no tiene marca. */
-export function valorDelMatchEnFila(m: Pick<MatchEnVivo, 'valor' | 'capitanes'>): string | null {
+/** Lo que vale el match, en palabras: «vale 2», «vale 3»; null si vale 1. */
+export function valorDelMatchEnFila(m: Pick<MatchEnVivo, 'valor'>): string | null {
   const valor = valorDeMatch(m.valor)
-  const vale = valor !== VALOR_DE_MATCH_POR_DEFECTO ? `vale ${valor}` : null
-  return [m.capitanes ? 'Capitanes' : null, vale].filter((x): x is string => !!x).join(' · ') || null
+  return valor !== VALOR_DE_MATCH_POR_DEFECTO ? `vale ${valor}` : null
 }
 
 /** «×2», «×3»: lo que vale el match en su fila, discreto junto al estado (inbox 09-dic); null si vale 1. */
@@ -143,11 +142,6 @@ export function quienVaArribaEnLaFila(m: MatchEnVivo): string | null {
   return apellidosDelMatch(m.a.nombre, m.b.nombre)[m.lider]
 }
 
-/** Hoyos que faltan por jugar (los posteriores al cierre no cuentan: ya no se juegan). */
-export function hoyosQueQuedan(m: Pick<MatchEnVivo, 'hoyos'>): number {
-  return m.hoyos.filter((h) => h.resultado === 'not_played' && !h.trasElCierre).length
-}
-
 /**
  * Nombre corto de cada jugador para el titular y la tabla: el apellido ("Pérez"); si los dos comparten apellido
  * (padre e hijo), el nombre de pila; si también, el nombre completo. No confundir con `nombresCortos` de
@@ -167,15 +161,17 @@ export function apellidosDelMatch(a: string, b: string): { a: string; b: string 
 }
 
 const terminado = (m: Pick<MatchEnVivo, 'estado'>) => matchDeCopaTerminado(m.estado)
-const quedanTexto = (n: number) => (n === 1 ? 'queda 1' : `quedan ${n}`)
 
-/** Columna central de la fila: el estado grande y, debajo, lo que queda ("1 UP" / "quedan 3"). */
+/**
+ * Columna central de la fila: el estado grande y, si hace falta, una línea debajo. En juego va solo el estado («1 UP»,
+ * «AS»): sin «quedan N» (inbox 10-dic, Juanjo: sobraba; el avance está en el match abierto, «6 de 9 hoyos»).
+ */
 export function columnaDelMatch(m: MatchEnVivo): { principal: string; secundaria: string | null } {
   switch (m.estado) {
     case 'sin_empezar': return { principal: 'Por salir', secundaria: null }
     // Tarjeta cerrada a medio match: ya no queda nada por jugar; lo resuelve el comité.
     case 'sin_terminar': return { principal: 'Sin terminar', secundaria: `${m.jugados} de ${m.hoyos.length}` }
-    case 'en_juego': return { principal: m.lider ? m.marcador : MATCH_IGUALADO, secundaria: quedanTexto(hoyosQueQuedan(m)) }
+    case 'en_juego': return { principal: m.lider ? m.marcador : MATCH_IGUALADO, secundaria: null }
     case 'cerrado':
     case 'por_cerrar': {
       const principal = m.lider ? `Ganó ${m.marcador}` : 'Empate'
@@ -197,7 +193,7 @@ function puntosDelEmpateConPalabra(m: Pick<MatchEnVivo, 'valor'>): string {
   return `${puntosDeCopa(n)} ${n > 1 ? 'puntos' : 'punto'}`
 }
 
-/** Titular del match abierto: "1 UP Pérez con 3 por jugar" y debajo "6 de 9 hoyos". */
+/** Titular del match abierto: "1 UP Pérez" y debajo "6 de 9 hoyos" (sin «con 3 por jugar», inbox 10-dic). */
 export function titularDelMatch(m: MatchEnVivo): { titular: string; detalle: string | null } {
   const cortos = apellidosDelMatch(m.a.nombre, m.b.nombre)
   const lider = m.lider ? cortos[m.lider] : null
@@ -206,10 +202,7 @@ export function titularDelMatch(m: MatchEnVivo): { titular: string; detalle: str
   if (m.estado === 'sin_terminar') {
     return { titular: 'Sin terminar', detalle: `${lider ? `${m.marcador} ${lider}` : MATCH_IGUALADO} tras ${avance}` }
   }
-  if (m.estado === 'en_juego') {
-    const q = hoyosQueQuedan(m)
-    return { titular: lider ? `${m.marcador} ${lider} con ${q} por jugar` : `${MATCH_IGUALADO} con ${q} por jugar`, detalle: avance }
-  }
+  if (m.estado === 'en_juego') return { titular: lider ? `${m.marcador} ${lider}` : MATCH_IGUALADO, detalle: avance }
   const titular = lider ? `Ganó ${lider} ${m.marcador}` : `Empate, ${puntosDelEmpateConPalabra(m)} cada uno`
   return { titular, detalle: m.estado === 'por_cerrar' ? 'Falta cerrar la tarjeta' : 'Final' }
 }
@@ -228,7 +221,8 @@ export function marcadorConNombre(m: MatchEnVivo): string {
  */
 export function etiquetaDelMatch(m: MatchEnVivo): string {
   const valor = valorDelMatchEnFila(m)
-  const nombres = `${valor ? `${valor}. ` : ''}${m.a.nombre} contra ${m.b.nombre}.`
+  const conCapitan = (j: MatchEnVivo['a']) => (j.capitan ? `${j.nombre}, capitán` : j.nombre)
+  const nombres = `${valor ? `${valor}. ` : ''}${conCapitan(m.a)} contra ${conCapitan(m.b)}.`
   if (m.estado === 'sin_terminar') {
     return `${nombres} Sin terminar tras ${m.jugados} de ${m.hoyos.length} hoyos, ${m.lider ? marcadorConNombre(m) : MATCH_IGUALADO}`
   }

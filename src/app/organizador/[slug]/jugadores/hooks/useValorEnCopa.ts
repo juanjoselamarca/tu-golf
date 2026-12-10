@@ -1,8 +1,9 @@
 'use client'
 
-// Puntaje personalizado de la copa (decisión 01-dic-2026): el organizador le da a cada match un valor de 1, 2 o 3 y
-// la marca «Capitanes». El interruptor está prendido si algún match ya es personalizado (`copaConPuntajePersonalizado`)
-// o si el organizador lo acaba de prender; apagarlo vuelve todo a 1 sin marca (con confirmación si algo cambia). Los
+// Puntaje personalizado de la copa (decisión 01-dic-2026): el organizador le da a cada match un valor de 1, 2 o 3. El
+// capitán de cada equipo va aparte (`useCapitanesDeLaCopa`). El interruptor está prendido si algún match ya es
+// personalizado (`copaConPuntajePersonalizado`) o si el organizador lo acaba de prender; apagarlo vuelve todo a 1 (con
+// confirmación si algo cambia). Los
 // valores quedan fijos cuando algún match tiene un hoyo anotado (`bloqueado`, lo exige también el servidor).
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -38,7 +39,6 @@ export interface ValorEnCopa {
   reintentar: () => void
   alternar: () => void
   cambiarValor: (grupoId: string, valor: ValorDeMatch) => void
-  alternarCapitanes: (grupoId: string) => void
   confirmModalProps: ConfirmModalProps
 }
 
@@ -120,23 +120,21 @@ export function useValorEnCopa(slug: string, clave: string): ValorEnCopa {
 
   const editable = !!datos && datos.disponible && !datos.bloqueado && !guardando
 
-  const cambiar = (grupoId: string, cambio: (m: MatchConValor) => MatchConValor) => {
+  const cambiarValor = (grupoId: string, valor: ValorDeMatch) => {
     const m = matches.find((x) => x.id === grupoId)
-    if (!m || !editable) return
-    const nuevo = cambio(m)
-    if (nuevo.valor === m.valor && nuevo.capitanes === m.capitanes) return
-    void escribir({ grupoId, valor: nuevo.valor, capitanes: nuevo.capitanes }, matches.map((x) => (x.id === grupoId ? nuevo : x)))
+    if (!m || !editable || m.valor === valor) return
+    void escribir({ grupoId, valor }, matches.map((x) => (x.id === grupoId ? { ...x, valor } : x)))
   }
 
   const restablecer = async () => {
     setConfirmando(false)
-    if (await escribir({ restablecer: true }, matches.map((m) => ({ ...m, valor: VALOR_DE_MATCH_POR_DEFECTO, capitanes: false })))) setAbierto(false)
+    if (await escribir({ restablecer: true }, matches.map((m) => ({ ...m, valor: VALOR_DE_MATCH_POR_DEFECTO })))) setAbierto(false)
   }
 
   const alternar = () => {
     if (!editable) return
     if (!encendido) { setAbierto(true); return }
-    // Apagar con todo a 1 y sin marca no cambia nada: se apaga sin preguntar.
+    // Apagar con todo a 1 no cambia nada: se apaga sin preguntar.
     if (!personalizado) { setAbierto(false); return }
     setConfirmando(true)
   }
@@ -154,14 +152,13 @@ export function useValorEnCopa(slug: string, clave: string): ValorEnCopa {
     puntosEnJuego,
     reintentar,
     alternar,
-    cambiarValor: (grupoId, valor) => cambiar(grupoId, (m) => ({ ...m, valor })),
-    alternarCapitanes: (grupoId) => cambiar(grupoId, (m) => ({ ...m, capitanes: !m.capitanes })),
+    cambiarValor,
     confirmModalProps: {
       isOpen: confirmando,
       onConfirm: () => { void restablecer() },
       onCancel: () => setConfirmando(false),
       title: '¿Volver al puntaje normal?',
-      description: 'Todos los matches vuelven a valer 1 punto y se quita la marca Capitanes.',
+      description: 'Todos los matches vuelven a valer 1 punto.',
       confirmText: 'Volver a 1 punto',
       cancelText: 'Cancelar',
       variant: 'warning',

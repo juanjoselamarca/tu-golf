@@ -59,7 +59,8 @@ create table public."categories" (
   "handicap_max" numeric(4,1),
   "gender" text,
   "created_at" timestamp with time zone default now(),
-  "default_tee_color" text
+  "default_tee_color" text,
+  "capitan_player_id" uuid
 );
 create table public."cerebro_events" (
   "id" bigint default nextval('public.cerebro_events_id_seq'::regclass) not null,
@@ -1392,6 +1393,28 @@ BEGIN
   END IF;
 
   RETURN jsonb_build_object('estado', 'ok', 'anotador', p_anotador, 'turno', v_turno);
+END;
+$function$;
+CREATE OR REPLACE FUNCTION public.capitan_de_equipo_guard()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+BEGIN
+  IF NEW.capitan_player_id IS NULL THEN
+    RETURN NEW;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1
+      FROM public.players p
+     WHERE p.id = NEW.capitan_player_id
+       AND p.tournament_id = NEW.tournament_id
+       AND p.category_id = NEW.id
+  ) THEN
+    RAISE EXCEPTION 'El capitán tiene que ser un jugador de ese equipo'
+      USING ERRCODE = 'P0001', HINT = 'capitan_fuera_del_equipo';
+  END IF;
+  RETURN NEW;
 END;
 $function$;
 CREATE OR REPLACE FUNCTION public.cleanup_old_e2e_runs()
@@ -5558,6 +5581,7 @@ alter table public."tournaments" add constraint "tournaments_slope_rating_check"
 alter table public."tournaments" add constraint "tournaments_slug_key" UNIQUE (slug);
 alter table public."tournaments" add constraint "tournaments_status_check" CHECK ((status = ANY (ARRAY['draft'::text, 'open'::text, 'in_progress'::text, 'closed'::text, 'published'::text])));
 alter table public."analytics_events" add constraint "analytics_events_user_id_fkey" FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE SET NULL;
+alter table public."categories" add constraint "categories_capitan_player_id_fkey" FOREIGN KEY (capitan_player_id) REFERENCES public.players(id) ON DELETE SET NULL;
 alter table public."categories" add constraint "categories_tournament_id_fkey" FOREIGN KEY (tournament_id) REFERENCES public.tournaments(id) ON DELETE CASCADE;
 alter table public."cerebro_events" add constraint "cerebro_events_user_id_fkey" FOREIGN KEY (user_id) REFERENCES public.profiles(id) ON DELETE SET NULL;
 alter table public."coach_episodic_memory" add constraint "coach_episodic_memory_superseded_by_fkey" FOREIGN KEY (superseded_by) REFERENCES public.coach_episodic_memory(id);
@@ -5687,6 +5711,7 @@ alter sequence public."cerebro_events_id_seq" owned by public."cerebro_events"."
 alter sequence public."coach_events_id_seq" owned by public."coach_events"."id";
 alter sequence public."cost_tracking_id_seq" owned by public."cost_tracking"."id";
 -- ===== 7. índices =====
+CREATE INDEX categories_capitan_player_id_idx ON public.categories USING btree (capitan_player_id) WHERE (capitan_player_id IS NOT NULL);
 CREATE INDEX coach_eval_traces_case_idx ON public.coach_eval_traces USING btree (case_id, created_at DESC);
 CREATE INDEX coach_eval_traces_run_idx ON public.coach_eval_traces USING btree (run_id, created_at DESC);
 CREATE UNIQUE INDEX coach_plans_one_active_per_user ON public.coach_plans USING btree (user_id) WHERE (status = 'active'::text);
@@ -5822,6 +5847,7 @@ CREATE UNIQUE INDEX ux_historical_rounds_user_ticket ON public.historical_rounds
 -- ===== 8. triggers =====
 drop trigger if exists "on_auth_user_created" on auth.users;
 CREATE TRIGGER on_auth_user_created AFTER INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
+CREATE TRIGGER capitan_de_equipo_guard BEFORE INSERT OR UPDATE OF capitan_player_id, tournament_id ON public.categories FOR EACH ROW EXECUTE FUNCTION public.capitan_de_equipo_guard();
 CREATE TRIGGER trg_cerebro_weights_notify AFTER INSERT OR UPDATE ON public.cerebro_weights FOR EACH ROW EXECUTE FUNCTION public.notify_cerebro_weights_change();
 CREATE TRIGGER update_courses_updated_at BEFORE UPDATE ON public.courses FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
 CREATE TRIGGER update_hole_scores_updated_at BEFORE UPDATE ON public.hole_scores FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
@@ -6257,6 +6283,7 @@ revoke all on function public.asegurar_tarjeta_vigente(uuid,uuid) from public, a
 revoke all on function public.backfill_handicap_de_inscripcion() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.calcular_indice_golfers(uuid) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.cambiar_anotador_de_grupo(uuid,uuid,uuid) from public, anon, authenticated, service_role, postgres;
+revoke all on function public.capitan_de_equipo_guard() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.cleanup_old_e2e_runs() from public, anon, authenticated, service_role, postgres;
 revoke all on function public.colocar_inscrito_en_grupo(uuid,uuid,uuid,jsonb,jsonb,jsonb,jsonb,boolean) from public, anon, authenticated, service_role, postgres;
 revoke all on function public.copa_valores_bloqueados(uuid) from public, anon, authenticated, service_role, postgres;
@@ -6636,6 +6663,8 @@ grant EXECUTE on function public.calcular_indice_golfers(uuid) to service_role;
 grant EXECUTE on function public.cambiar_anotador_de_grupo(uuid,uuid,uuid) to authenticated;
 grant EXECUTE on function public.cambiar_anotador_de_grupo(uuid,uuid,uuid) to postgres;
 grant EXECUTE on function public.cambiar_anotador_de_grupo(uuid,uuid,uuid) to service_role;
+grant EXECUTE on function public.capitan_de_equipo_guard() to postgres;
+grant EXECUTE on function public.capitan_de_equipo_guard() to service_role;
 grant EXECUTE on function public.cleanup_old_e2e_runs() to postgres;
 grant EXECUTE on function public.cleanup_old_e2e_runs() to service_role;
 grant EXECUTE on function public.colocar_inscrito_en_grupo(uuid,uuid,uuid,jsonb,jsonb,jsonb,jsonb,boolean) to postgres;
