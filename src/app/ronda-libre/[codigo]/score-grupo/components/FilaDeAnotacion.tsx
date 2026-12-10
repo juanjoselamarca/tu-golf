@@ -69,22 +69,20 @@ export function FilaDeAnotacion({
       {pending && <AvisoSegundoToque />}
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
         <div style={{ flex: 1, minWidth: 0, opacity: dio ? 0.55 : 1 }}>
-          {/* Hasta dos líneas: lo que distingue a dos hermanos va al final y «…» lo escondería. Los puntos de golpe van
-              pegados a la última palabra, no al borde de la columna. */}
-          <div style={{
-            fontSize: '16px', fontWeight: 600, color: theme.text, lineHeight: 1.25, overflow: 'hidden',
-            display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 2, overflowWrap: 'break-word',
-          }}>
-            {golpesQueRecibe > 0 ? (
-              // La última palabra y sus puntos no se separan: nunca un punto solo en una línea.
-              <>
-                {nombre.slice(0, nombre.lastIndexOf(' ') + 1)}
-                <span style={{ whiteSpace: 'nowrap' }}>
-                  {nombre.slice(nombre.lastIndexOf(' ') + 1)}
-                  <span style={{ marginLeft: '6px', verticalAlign: '1px' }}><PuntosDeGolpeDelNombre golpes={golpesQueRecibe} /></span>
-                </span>
-              </>
-            ) : nombre}
+          {/* Nombre y puntos de golpe, hermanos en una fila (como `FilaDeJugadorDelMatch`): el nombre, hasta dos líneas
+              (lo que distingue a dos hermanos va al final y «…» en la 1ª lo escondería), es lo único que se recorta; los
+              puntos nunca entran al bloque recortado (Fable 10-dic P1: «Subercaseaux-Errázuriz» se los comía). */}
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: '6px' }}>
+            <span data-testid="nombre-de-la-fila" style={{
+              flex: '0 1 auto', minWidth: 0, fontSize: '16px', fontWeight: 600, color: theme.text, lineHeight: 1.25, overflow: 'hidden',
+              display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: 2, overflowWrap: 'anywhere',
+            }}>
+              {nombre}
+            </span>
+            {golpesQueRecibe > 0 && (
+              // Centrados con la 1ª línea del nombre (20 px de alto, puntos de 8 px).
+              <span style={{ flex: '0 0 auto', display: 'flex', marginTop: '6px' }}><PuntosDeGolpeDelNombre golpes={golpesQueRecibe} /></span>
+            )}
           </div>
           <div className="num" style={{ minHeight: '17px', marginTop: '2px', fontSize: '13px', lineHeight: 1.3, color: theme.textMuted, display: 'flex', flexWrap: 'wrap', columnGap: '6px' }}>
             {detalle}
@@ -103,7 +101,7 @@ export function FilaDeAnotacion({
             {numero}
           </ControlesDeGolpes>
         )}
-        {accion && <div style={{ flexShrink: 0, alignSelf: 'flex-start', margin: '-4px -8px 0 -4px' }}>{accion}</div>}
+        {accion && <div style={{ flexShrink: 0, alignSelf: 'flex-start', margin: '-4px -8px 0 0' }}>{accion}</div>}
       </div>
     </>
   )
