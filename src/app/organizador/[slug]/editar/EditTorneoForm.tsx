@@ -1,282 +1,285 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
+// «Editar torneo»: se llega desde el resumen de Preparar y se vuelve ahí. Mismo lenguaje que el panel del organizador
+// (tokens, modo claro/oscuro del usuario, filas de 48 px). Lo que se puede cambiar se cambia; lo que no, se muestra
+// fijo con el motivo, nunca como un botón apagado sin explicación (reporte de Juanjo, 10-dic).
+
+import { useState, type CSSProperties, type ReactNode } from 'react'
 import Link from 'next/link'
-import { createClient } from '@/lib/supabase'
-import { useToast } from '@/hooks/useToast'
-import { useFormErrors } from '@/hooks/useFormErrors'
-import type { CourseOption } from './page'
-import { FORMAT_META } from '@/golf/core/rules'
-import type { FormatoJuego } from '@/golf/core/rules'
-import { opcionDeHoyosActual, opcionesDeHoyosDelTorneo } from '@/golf/torneo/opciones-de-hoyos'
-import { rutaPanelDelTorneo, TEXTO_VOLVER_AL_PANEL } from '@/golf/torneo/entrada-del-evento'
-import { estructuraDelTorneoBloqueada, guardarEdicionDelTorneo, type TorneoDelFormularioDeEdicion } from '@/lib/data/tournaments/editar-torneo'
+import { formatLabel, nombreDelModo, type ModoJuego } from '@/golf/core/rules'
+import { MENSAJE_NETO_PRO } from '@/golf/billing/modo-por-plan'
+import { isMatchPlayFormat } from '@/golf/formats'
+import { opcionesDeHoyosDelTorneo } from '@/golf/torneo/opciones-de-hoyos'
+import { rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
+import { ladoDeLaCategoria, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
+import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
+import type { CanchaParaEditar } from '@/lib/data/tournaments/editar-torneo'
+import { rutaDeRegreso, useEditarTorneo, type TorneoParaEditar } from './hooks/useEditarTorneo'
 
-type TournamentData = Pick<TorneoDelFormularioDeEdicion,
-  'id' | 'name' | 'slug' | 'format' | 'hole_count' | 'hoyo_inicio' | 'tees' | 'use_handicap' | 'date_start' | 'cover_image_url' | 'courses' | 'status'>
-  & { has_scores?: boolean }
+interface Props { tournament: TorneoParaEditar; courses: CanchaParaEditar[] }
 
-interface Props { tournament: TournamentData; courses: CourseOption[] }
+const tarjeta: CSSProperties = {
+  background: 'var(--bg-surface)', border: '1px solid var(--border)', borderRadius: 16, padding: 16,
+  display: 'flex', flexDirection: 'column', gap: 16,
+}
+const tituloDeTarjeta: CSSProperties = { fontSize: 13, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--text-2)', margin: 0 }
+const etiqueta: CSSProperties = { display: 'block', fontSize: 15, color: 'var(--text-2)', marginBottom: 6 }
+const nota: CSSProperties = { fontSize: 14, color: 'var(--text-2)', margin: '6px 0 0', lineHeight: 1.4 }
+const campo = (conError: boolean, bloqueado = false): CSSProperties => ({
+  background: 'var(--input-bg)', border: `1px solid ${conError ? 'var(--error-border)' : 'var(--input-border)'}`,
+  color: 'var(--text)', borderRadius: 10, padding: '0 14px', minHeight: 48, width: '100%', fontSize: 16,
+  boxSizing: 'border-box', opacity: bloqueado ? 0.6 : 1,
+})
+const opcion = (activa: boolean): CSSProperties => ({
+  minHeight: 48, padding: '10px 14px', borderRadius: 10, textAlign: 'left', cursor: 'pointer', fontSize: 15,
+  border: activa ? '2px solid var(--brand)' : '1px solid var(--border-md)',
+  background: activa ? 'var(--gold-soft)' : 'var(--input-bg)', color: 'var(--text)', fontWeight: activa ? 700 : 500,
+})
 
-/** Formatos derivados de FORMAT_META canónico (regla "un concepto, una fuente"). */
-const FORMATS = (Object.entries(FORMAT_META) as [FormatoJuego, typeof FORMAT_META[FormatoJuego]][]).map(
-  ([key, meta]) => ({ value: key, label: meta.label, desc: meta.description }),
-)
-const TEES = [
-  { value: 'negras', label: 'Negras' },
-  { value: 'azul',       label: 'Azul' },
-  { value: 'blanco',     label: 'Blanco' },
-  { value: 'rojo',       label: 'Rojo' },
-]
-
-function FieldErr({ msg }: { msg: string | null }) {
+function ErrorDeCampo({ msg }: { msg: string | null }) {
   if (!msg) return null
-  return <p style={{ color: 'var(--error-fg)', fontSize: '12px', marginTop: '4px' }}>{msg}</p>
+  return <p role="alert" style={{ color: 'var(--error-fg)', fontSize: 14, margin: '6px 0 0' }}>{msg}</p>
+}
+
+const enlace: CSSProperties = { color: 'var(--brand-on-bg)', textDecoration: 'underline', textUnderlineOffset: 3, display: 'inline-flex', alignItems: 'center', minHeight: 44 }
+
+/** Un dato que no se edita acá: etiqueta a la izquierda, valor a la derecha (como el resumen de Preparar). */
+function FilaFija({ titulo, children, motivo, salida }: { titulo: string; children: ReactNode; motivo?: string | null; salida?: ReactNode }) {
+  return (
+    <div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 32 }}>
+        <span style={{ color: 'var(--text-2)', fontSize: 15, flexShrink: 0 }}>{titulo}</span>
+        <span style={{ flex: 1, textAlign: 'right', fontWeight: 600, fontSize: 16, color: 'var(--text)', overflowWrap: 'anywhere' }}>{children}</span>
+      </div>
+      {motivo && <p style={nota}>{motivo}</p>}
+      {motivo && salida}
+    </div>
+  )
+}
+
+/** «Volver a borrador» vive al final de la pestaña Cierre del panel (`AccionesDeGestion`): se lleva ahí. */
+function IrAVolverABorrador({ slug }: { slug: string }) {
+  return <Link href={rutaPanelDelTorneo(slug, 'cierre')} style={{ ...enlace, fontSize: 15 }}>Volver a borrador (en Cierre)</Link>
+}
+
+function Aviso({ tono, children }: { tono: 'error' | 'aviso'; children: ReactNode }) {
+  const error = tono === 'error'
+  return (
+    <div role={error ? 'alert' : 'status'} style={{
+      borderRadius: 12, padding: '12px 14px', fontSize: 15, lineHeight: 1.45,
+      background: error ? 'var(--error-bg)' : 'var(--status-warn-bg)',
+      border: `1px solid ${error ? 'var(--error-border)' : 'var(--status-warn-border)'}`,
+      color: error ? 'var(--error-fg)' : 'var(--text)',
+    }}>{children}</div>
+  )
+}
+
+function motivoDeLosHoyos(hasScores: boolean, status: string | null | undefined): string {
+  if (hasScores) return 'No se puede cambiar el número de hoyos después de que los jugadores comenzaron a scorear.'
+  return status === 'open' ? 'Para cambiar los hoyos, vuelve el torneo a borrador.' : 'Los hoyos ya no se pueden cambiar: el torneo empezó.'
 }
 
 export default function EditTorneoForm({ tournament, courses }: Props) {
-  const router = useRouter()
-  const { showError, showSuccess } = useToast()
-  const { fieldError, setFieldError, clearAll } = useFormErrors()
-  const dropdownRef = useRef<HTMLDivElement>(null)
-
-
-  const [name,           setName]           = useState(tournament.name)
-  const [courseSearch,   setCourseSearch]   = useState(tournament.courses?.nombre || '')
-  const [selectedCourse, setSelectedCourse] = useState<CourseOption | null>(
-    tournament.courses ? { id: tournament.courses.id, nombre: tournament.courses.nombre, ciudad: null } : null
-  )
-  const [showCourses,    setShowCourses]    = useState(false)
-  const [format,         setFormat]         = useState(tournament.format)
-  const [holeCount,      setHoleCount]      = useState(tournament.hole_count)
-  const [hoyoInicio,     setHoyoInicio]     = useState<number | null>(tournament.hoyo_inicio ?? 1)
-  const [tees,           setTees]           = useState(tournament.tees)
-  const [useHandicap,    setUseHandicap]    = useState(tournament.use_handicap)
-  const [dateValue,      setDateValue]      = useState(tournament.date_start ?? '')
-  const [coverUrl,       setCoverUrl]       = useState(tournament.cover_image_url || '')
-  const [loading,        setLoading]        = useState(false)
-
-  const filteredCourses = courses.filter(
-    (c) => courseSearch === '' ||
-      c.nombre.toLowerCase().includes(courseSearch.toLowerCase()) ||
-      (c.ciudad || '').toLowerCase().includes(courseSearch.toLowerCase())
-  )
-
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node))
-        setShowCourses(false)
-    }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [])
-
-  const dateISO = dateValue
-
-  // Formato y cantidad de hoyos son la estructura del torneo: se fijan apenas deja de ser borrador.
-  // `has_scores` solo mira hole_scores; un scramble anota en ronda_equipos, así que el estado es el
-  // que cubre un torneo en juego sin golpes individuales.
-  // Lo que juega de verdad (un 10 guardado que el formato ya no admite se lee como 1).
-  const opcionHoyos = opcionDeHoyosActual(holeCount, hoyoInicio, format)
-  const formatLocked = estructuraDelTorneoBloqueada(tournament.status, !!tournament.has_scores)
-  // La cancha se bloquea recién cuando el torneo empezó: ahí sus tarjetas ya nacieron sobre ella (LB-21).
-  const canchaLocked = !!tournament.has_scores || (tournament.status != null && tournament.status !== 'draft' && tournament.status !== 'open')
-
-  const inputStyle = (field: string): React.CSSProperties => ({
-    background: 'var(--input-bg)', border: `1px solid ${fieldError(field) ? 'var(--error-border)' : 'var(--input-border)'}`,
-    color: 'var(--text)', borderRadius: '8px', padding: '12px', width: '100%',
-    fontSize: '15px', outline: 'none', transition: 'border-color 200ms', boxSizing: 'border-box' as const,
-  })
-  const labelStyle: React.CSSProperties = { display: 'block', fontSize: '12px', color: 'var(--text-2)', marginBottom: '6px' }
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    clearAll()
-    let hasErrors = false
-    if (!name.trim()) { setFieldError('name', 'El nombre es obligatorio.'); hasErrors = true }
-    if (!selectedCourse) { setFieldError('course', 'Debes seleccionar una cancha.'); hasErrors = true }
-    if (!dateISO) { setFieldError('date', 'La fecha es obligatoria.'); hasErrors = true }
-    if (hasErrors) return
-
-    setLoading(true)
-    const ok = await guardarEdicionDelTorneo(createClient(), tournament.id, {
-      name: name.trim(),
-      courseId: selectedCourse!.id,
-      format, holeCount, hoyoInicio, tees,
-      useHandicap,
-      coverImageUrl: coverUrl.trim() || null,
-      dateStart: dateISO,
-    })
-
-    if (!ok) {
-      showError('Error al guardar', 'No pudimos guardar los cambios. Intenta nuevamente.')
-      setLoading(false)
-      return
-    }
-
-    showSuccess('¡Torneo actualizado!', 'Los cambios fueron guardados correctamente.')
-    router.push(`/organizador/${tournament.slug}/jugadores`)
-  }
+  const e = useEditarTorneo(tournament)
+  const [verCanchas, setVerCanchas] = useState(false)
+  const texto = e.courseSearch.trim().toLowerCase()
+  const canchas = courses.filter((c) => !texto || c.nombre.toLowerCase().includes(texto) || (c.ciudad || '').toLowerCase().includes(texto)).slice(0, 15)
+  const lados = isMatchPlayFormat(tournament.format) ? ladosDeLaCopa(tournament.categorias) : null
+  const regreso = rutaDeRegreso(tournament.slug)
+  const inscritos = rutaPanelDelTorneo(tournament.slug, 'inscritos')
+  // «Vuelve a borrador» solo tiene sentido con la inscripción abierta y sin golpes; en juego no hay vuelta. Va una sola
+  // vez, en el Formato (la primera fila fija): repetirlo bajo Modalidad y Hoyos era ruido.
+  const salidaABorrador = tournament.status === 'open' && !e.hasScores ? <IrAVolverABorrador slug={tournament.slug} /> : null
+  const varias = (tournament.total_rounds ?? 1) > 1
+  const etiquetaTees = tournament.tees_etiqueta ? tournament.tees_etiqueta.charAt(0).toUpperCase() + tournament.tees_etiqueta.slice(1) : null
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', backgroundImage: 'url(https://images.unsplash.com/photo-1535131749006-b7f58c99034b?w=1920&q=80)', backgroundSize: 'cover', backgroundPosition: 'center', position: 'relative', padding: '40px 16px' }}>
-      <div style={{ position: 'absolute', inset: 0, background: 'rgba(7,13,24,0.85)' }} />
-      {/* La card es un hero oscuro intencional (foto de cancha + overlay navy). Los
-          tokens de texto (var(--text), var(--text-2)…) resuelven al tema del usuario;
-          en tema claro se volvían oscuros e ilegibles sobre el navy. data-theme="dark"
-          fuerza que TODOS los tokens hijos resuelvan a la paleta dark, coherente con el
-          diseño hero. Fix sistémico (sin hardcodear colores). Reporte inbox e637b979. */}
-      <div data-theme="dark" style={{ position: 'relative', zIndex: 10, background: 'rgba(14,28,47,0.94)', backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)', border: '1px solid rgba(196,153,42,0.25)', borderRadius: '16px', padding: '40px', maxWidth: '600px', width: '100%' }}>
-        <Link href={rutaPanelDelTorneo(tournament.slug)} style={{ color: 'var(--text-2)', fontSize: '14px', textDecoration: 'none', display: 'flex', alignItems: 'center', minHeight: '44px', marginBottom: '8px' }}>{TEXTO_VOLVER_AL_PANEL}</Link>
-        <div style={{ marginBottom: '28px' }}>
-          <div style={{ fontFamily: '"Playfair Display", serif', fontSize: '13px', color: 'var(--brand-on-bg)', marginBottom: '6px' }}>Golfers+</div>
-          <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: '28px', color: 'var(--text)', margin: 0 }}>Editar torneo</h1>
-        </div>
+    <div style={{ background: 'var(--bg)', minHeight: '100vh' }}>
+      <div style={{ maxWidth: 600, margin: '0 auto', padding: '12px 16px 32px' }}>
+        <Link href={regreso} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 44, color: 'var(--text-2)', fontSize: 15, textDecoration: 'none' }}>
+          <span aria-hidden="true" style={{ fontSize: 18 }}>←</span> Preparar
+        </Link>
+        <h1 style={{ fontFamily: 'var(--font-playfair), "Playfair Display", serif', fontSize: 30, lineHeight: 1.15, color: 'var(--text)', margin: '4px 0 4px' }}>
+          Editar torneo
+        </h1>
+        <p style={{ color: 'var(--text-2)', fontSize: 15, margin: '0 0 20px' }}>{tournament.name}</p>
 
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          {/* Nombre */}
-          <div>
-            <label style={labelStyle}>Nombre del torneo</label>
-            <input type="text" value={name} onChange={(e) => { setName(e.target.value); if (fieldError('name')) clearAll() }}
-              style={inputStyle('name')}
-              onFocus={(e) => { e.currentTarget.style.borderColor = 'var(--brand)' }}
-              onBlur={(e) => { e.currentTarget.style.borderColor = fieldError('name') ? 'var(--error-border)' : 'rgba(122,143,168,0.3)' }} />
-            <FieldErr msg={fieldError('name')} />
-          </div>
-
-          {/* Cancha */}
-          <div ref={dropdownRef} style={{ position: 'relative' }}>
-            <label style={labelStyle}>Cancha</label>
-            {/* Con el torneo en juego la cancha no cambia: sus tarjetas ya nacieron sobre ella. */}
-            <input type="text" placeholder="Buscar cancha..." value={courseSearch} disabled={canchaLocked}
-              onChange={(e) => { setCourseSearch(e.target.value); setSelectedCourse(null); setShowCourses(true) }}
-              onFocus={() => { if (!canchaLocked) setShowCourses(true) }}
-              style={{ ...inputStyle('course'), opacity: canchaLocked ? 0.5 : 1, cursor: canchaLocked ? 'not-allowed' : undefined, borderColor: fieldError('course') ? 'var(--error-border)' : selectedCourse ? 'var(--brand)' : 'rgba(122,143,168,0.3)' }} />
-            {selectedCourse && <div style={{ fontSize: '12px', color: 'var(--brand-on-bg)', marginTop: '4px' }}>✓ {selectedCourse.nombre}</div>}
-            <FieldErr msg={fieldError('course')} />
-            {canchaLocked && <p style={{ fontSize: '12px', color: 'var(--text-2)', marginTop: '6px' }}>La cancha ya no se puede cambiar: el torneo empezó.</p>}
-            {showCourses && filteredCourses.length > 0 && (
-              <div style={{ position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0, background: 'var(--bg-surface)', border: '1px solid var(--border-md)', borderRadius: '8px', maxHeight: '200px', overflowY: 'auto', zIndex: 50 }}>
-                {filteredCourses.slice(0, 15).map((c) => (
-                  <button key={c.id} type="button"
-                    onClick={() => { setSelectedCourse(c); setCourseSearch(c.nombre); setShowCourses(false); clearAll() }}
-                    style={{ display: 'block', width: '100%', textAlign: 'left', padding: '10px 14px', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text)', fontSize: '14px', borderBottom: '1px solid var(--border)' }}
-                    onMouseEnter={(e) => ((e.currentTarget as HTMLButtonElement).style.background = 'rgba(196,153,42,0.08)')}
-                    onMouseLeave={(e) => ((e.currentTarget as HTMLButtonElement).style.background = 'none')}>
-                    {c.nombre}{c.ciudad && <span style={{ color: 'var(--text-2)', fontSize: '12px', marginLeft: '8px' }}>— {c.ciudad}</span>}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Formato */}
-          <div>
-            <label style={labelStyle}>Formato</label>
-            <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-              {FORMATS.map((f) => {
-                return (
-                  <button key={f.value} type="button" onClick={() => setFormat(f.value)} disabled={formatLocked}
-                    style={{ flex: '1 1 calc(50% - 6px)', minWidth: '140px', padding: '14px', border: format === f.value ? '2px solid var(--brand)' : '1px solid rgba(122,143,168,0.3)', borderRadius: '10px', background: format === f.value ? 'rgba(196,153,42,0.08)' : 'rgba(7,13,24,0.4)', cursor: formatLocked ? 'not-allowed' : 'pointer', textAlign: 'left', transition: 'all 200ms', opacity: formatLocked ? 0.5 : 1 }}>
-                    <div style={{ color: 'var(--text)', fontWeight: 600, fontSize: '14px' }}>{f.label}</div>
-                    <div style={{ color: 'var(--text-2)', fontSize: '12px', marginTop: '4px' }}>{f.desc}</div>
-                  </button>
-                )
-              })}
-            </div>
-            {tournament.has_scores && (
-              <p style={{ fontSize: '12px', color: 'var(--error-fg)', marginTop: '8px' }}>No se puede cambiar el formato después de que los jugadores comenzaron a scorear.</p>
-            )}
-            {!tournament.has_scores && tournament.status != null && tournament.status !== 'draft' && (
-              <p style={{ fontSize: '12px', color: 'var(--error-fg)', marginTop: '8px' }}>{tournament.status === 'open' ? 'Para cambiar el formato, vuelve el torneo a borrador.' : 'El formato ya no se puede cambiar: el torneo empezó.'}</p>
-            )}
-          </div>
-
-          {/* Hoyos + Tees (se apilan en el teléfono: «Hoyos 10-18» necesita el ancho) */}
-          <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' }}>
-            <div style={{ flex: '1 1 240px' }}>
-              <label style={labelStyle} id="editar-hoyos">Hoyos</label>
-              {/* Cantidad y salida en un solo control (`opcionesDeHoyosDelTorneo`): «Hoyos 10-18» solo si el formato
-                  puede salir por el 10. Se bloquea con el mismo predicado que el formato. */}
-              <div role="group" aria-labelledby="editar-hoyos" style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                {opcionesDeHoyosDelTorneo(format).map((o) => {
-                  const activa = opcionHoyos.valor === o.valor
-                  return (
-                    <button key={o.valor} type="button" aria-pressed={activa} disabled={formatLocked}
-                      onClick={() => { setHoleCount(o.holeCount); setHoyoInicio(o.hoyoInicio) }}
-                      style={{ flex: '1 1 auto', minHeight: '44px', padding: '10px 12px', whiteSpace: 'nowrap', border: activa ? '2px solid var(--brand)' : '1px solid var(--border)', borderRadius: '8px', background: activa ? 'rgba(196,153,42,0.08)' : 'var(--input-bg)', color: activa ? 'var(--text)' : 'var(--text-2)', cursor: formatLocked ? 'not-allowed' : 'pointer', fontSize: '14px', fontWeight: activa ? 600 : 400, opacity: formatLocked ? 0.5 : 1 }}>
-                      {o.label}
-                    </button>
-                  )
-                })}
-              </div>
-              {tournament.has_scores && (
-                <p style={{ fontSize: '12px', color: 'var(--error-fg)', marginTop: '8px' }}>No se puede cambiar el número de hoyos después de que los jugadores comenzaron a scorear.</p>
-              )}
-              {!tournament.has_scores && tournament.status != null && tournament.status !== 'draft' && (
-                <p style={{ fontSize: '12px', color: 'var(--error-fg)', marginTop: '8px' }}>{tournament.status === 'open' ? 'Para cambiar los hoyos, vuelve el torneo a borrador.' : 'Los hoyos ya no se pueden cambiar: el torneo empezó.'}</p>
-              )}
-            </div>
-            <div style={{ flex: '1 1 240px' }}>
-              <label style={labelStyle}>Tee</label>
-              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                {TEES.map((t) => (
-                  <button key={t.value} type="button" onClick={() => setTees(t.value)}
-                    style={{ minHeight: 44, padding: '8px 12px', border: tees === t.value ? '2px solid var(--brand)' : '1px solid var(--border)', borderRadius: '6px', background: tees === t.value ? 'rgba(196,153,42,0.08)' : 'var(--input-bg)', color: tees === t.value ? 'var(--text)' : 'var(--text-2)', cursor: 'pointer', fontSize: '13px', fontWeight: tees === t.value ? 600 : 400 }}>
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Handicap */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 16px', background: 'rgba(7,13,24,0.4)', borderRadius: '10px', border: '1px solid rgba(122,143,168,0.15)' }}>
+        <form onSubmit={(ev) => { ev.preventDefault(); void e.guardar() }} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <section aria-labelledby="editar-datos" style={tarjeta}>
+            <h2 id="editar-datos" style={tituloDeTarjeta}>Datos</h2>
             <div>
-              <div style={{ color: 'var(--text)', fontSize: '14px', fontWeight: 500 }}>Aplicar hándicap WHS</div>
-              <div style={{ color: 'var(--text-2)', fontSize: '12px', marginTop: '2px' }}>Ajusta los scores según el índice de cada jugador</div>
+              <label htmlFor="editar-nombre" style={etiqueta}>Nombre</label>
+              <input id="editar-nombre" type="text" value={e.name} onChange={(ev) => e.cambiarNombre(ev.target.value)} style={campo(!!e.fieldError('name'))} />
+              <ErrorDeCampo msg={e.fieldError('name')} />
             </div>
-            <button type="button" onClick={() => setUseHandicap(!useHandicap)}
-              style={{ width: '48px', height: '26px', borderRadius: '13px', background: useHandicap ? 'var(--brand)' : 'rgba(122,143,168,0.3)', position: 'relative', transition: 'background 200ms', border: 'none', cursor: 'pointer', flexShrink: 0 }}>
-              <span style={{ position: 'absolute', top: '3px', left: useHandicap ? '25px' : '3px', width: '20px', height: '20px', borderRadius: '50%', background: 'white', transition: 'left 200ms' }} />
-            </button>
-          </div>
+            <div>
+              <label htmlFor="editar-fecha" style={etiqueta}>Fecha</label>
+              <input id="editar-fecha" type="date" value={e.dateValue} onChange={(ev) => e.cambiarFecha(ev.target.value)} style={campo(!!e.fieldError('date'))} />
+              <ErrorDeCampo msg={e.fieldError('date')} />
+              {varias && <p style={nota}>Las fechas de las otras rondas no se mueven.</p>}
+            </div>
+            {e.canchaBloqueada ? (
+              <FilaFija titulo="Cancha" motivo="La cancha ya no se puede cambiar: el torneo empezó.">{tournament.courses?.nombre ?? 'Sin cancha'}</FilaFija>
+            ) : (
+            <div style={{ position: 'relative' }}>
+              <label htmlFor="editar-cancha" style={etiqueta}>Cancha</label>
+              <input id="editar-cancha" type="text" placeholder="Busca la cancha" value={e.courseSearch}
+                autoComplete="off" role="combobox" aria-expanded={verCanchas && canchas.length > 0} aria-controls="editar-canchas"
+                onChange={(ev) => { e.buscarCancha(ev.target.value); setVerCanchas(true) }}
+                onFocus={() => setVerCanchas(true)}
+                onBlur={() => setTimeout(() => setVerCanchas(false), 150)}
+                style={campo(!!e.fieldError('course'))} />
+              <ErrorDeCampo msg={e.fieldError('course')} />
+              {/* El campo corta los nombres largos («Club de Golf … · Recorrido …»): debajo va entero. */}
+              {e.selectedCourse && <p style={nota}>{e.selectedCourse.nombre}</p>}
+              {verCanchas && canchas.length > 0 && (
+                <ul id="editar-canchas" role="listbox" style={{ position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0, margin: 0, padding: 0, listStyle: 'none', background: 'var(--bg-surface)', border: '1px solid var(--border-md)', borderRadius: 10, maxHeight: 264, overflowY: 'auto', zIndex: 50, boxShadow: 'var(--shadow-md)' }}>
+                  {canchas.map((c) => (
+                    <li key={c.id} role="option" aria-selected={e.selectedCourse?.id === c.id}>
+                      <button type="button" onMouseDown={(ev) => ev.preventDefault()} onClick={() => { e.elegirCancha(c); setVerCanchas(false) }}
+                        style={{ display: 'block', width: '100%', minHeight: 48, textAlign: 'left', padding: '10px 14px', background: 'none', border: 'none', borderBottom: '1px solid var(--border)', cursor: 'pointer', color: 'var(--text)', fontSize: 15 }}>
+                        {c.nombre}{c.ciudad && <span style={{ color: 'var(--text-2)', fontSize: 14 }}> · {c.ciudad}</span>}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            )}
+          </section>
 
-          {/* Fecha */}
-          <div>
-            <label style={labelStyle}>Fecha del torneo</label>
-            <input
-              type="date"
-              value={dateValue}
-              onChange={(e) => { setDateValue(e.target.value); if (fieldError('date')) clearAll() }}
-              style={inputStyle('date')}
-              onFocus={(e) => { e.currentTarget.style.borderColor = 'var(--brand)' }}
-              onBlur={(e) => { e.currentTarget.style.borderColor = fieldError('date') ? 'var(--error-border)' : 'rgba(122,143,168,0.3)' }}
-            />
-            <FieldErr msg={fieldError('date')} />
-          </div>
+          <section aria-labelledby="editar-como" style={tarjeta}>
+            <h2 id="editar-como" style={tituloDeTarjeta}>Cómo se juega</h2>
+            {e.motivoFormatoFijo ? (
+              <FilaFija titulo="Formato" motivo={e.motivoFormatoFijo} salida={salidaABorrador}>{formatLabel(e.format)}</FilaFija>
+            ) : (
+              <div>
+                <span id="editar-formato" style={etiqueta}>Formato</span>
+                <div role="group" aria-labelledby="editar-formato" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {e.formatos.map((f) => (
+                    <button key={f.value} type="button" aria-pressed={e.format === f.value} onClick={() => e.setFormat(f.value)} style={opcion(e.format === f.value)}>
+                      {f.label}
+                      <span style={{ display: 'block', fontSize: 14, fontWeight: 400, color: 'var(--text-2)', marginTop: 2 }}>{f.desc}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {e.motivoModalidadFija ? (
+              <FilaFija titulo="Modalidad" motivo={e.motivoModalidadFija}>{nombreDelModo(e.modo)}</FilaFija>
+            ) : (
+              <div>
+                <span id="editar-modalidad" style={etiqueta}>Modalidad</span>
+                <div role="group" aria-labelledby="editar-modalidad" style={{ display: 'flex', gap: 8 }}>
+                  {(['gross', 'neto'] as ModoJuego[]).map((m) => {
+                    const bloqueado = m === 'neto' && e.netoBloqueado
+                    return (
+                      <button key={m} type="button" aria-pressed={e.modo === m} disabled={bloqueado} onClick={() => e.setModo(m)}
+                        style={{ ...opcion(e.modo === m), flex: 1, textAlign: 'center', opacity: bloqueado ? 0.6 : 1, cursor: bloqueado ? 'not-allowed' : 'pointer' }}>
+                        {nombreDelModo(m)}
+                      </button>
+                    )
+                  })}
+                </div>
+                {e.netoBloqueado && <p style={nota}>{MENSAJE_NETO_PRO}</p>}
+              </div>
+            )}
+            {lados && e.equiposEditables ? (
+              <div>
+                <span id="editar-equipos" style={etiqueta}>Equipos</span>
+                <div role="group" aria-labelledby="editar-equipos" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {(['A', 'B'] as const).map((l, i) => {
+                    const cat = e.equipos.find((c) => c.id === lados[l].id)
+                    if (!cat) return null
+                    // El color del lado sale del ORDEN de los nombres (`ladosDeLaCopa`): renombrar puede cambiarlo, y el
+                    // punto lo muestra al escribir. Los campos no se reordenan mientras se escribe.
+                    const lado = ladoDeLaCategoria(cat.id, ladosDeLaCopa(e.equipos)) ?? l
+                    return (
+                      <div key={l} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: '50%', background: EQUIPO_DE_COPA[lado].relleno, flexShrink: 0 }} />
+                        <input type="text" aria-label={`Nombre del equipo ${i + 1}`} value={cat.name} maxLength={60}
+                          onChange={(ev) => e.renombrarEquipo(cat.id, ev.target.value)} style={campo(!!e.fieldError('equipos'))} />
+                      </div>
+                    )
+                  })}
+                </div>
+                <ErrorDeCampo msg={e.fieldError('equipos')} />
+                <p style={nota}>Cambiar el nombre no mueve a nadie: cada jugador sigue en su equipo.</p>
+              </div>
+            ) : lados ? (
+              <FilaFija titulo="Equipos" motivo={e.motivoEquiposFijos}>
+                {(['A', 'B'] as const).map((l, i) => (
+                  <span key={l}>
+                    {i > 0 && ' · '}
+                    <span aria-hidden="true" style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: EQUIPO_DE_COPA[l].relleno, marginRight: 6, verticalAlign: 'middle' }} />
+                    {lados[l].nombre}
+                  </span>
+                ))}
+              </FilaFija>
+            ) : tournament.categorias.length > 0 ? (
+              <FilaFija titulo="Categorías">{tournament.categorias.map((c) => c.name).join(' · ')}</FilaFija>
+            ) : null}
 
-          {/* Foto */}
-          <div>
-            <label style={labelStyle}>Foto de portada (opcional)</label>
-            <input type="url" placeholder="URL de imagen" value={coverUrl} onChange={(e) => setCoverUrl(e.target.value)}
-              style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text)', borderRadius: '8px', padding: '12px', width: '100%', fontSize: '15px', outline: 'none', boxSizing: 'border-box' }}
-              onFocus={(e) => (e.currentTarget.style.borderColor = 'var(--brand)')}
-              onBlur={(e) => (e.currentTarget.style.borderColor = 'rgba(122,143,168,0.3)')} />
-          </div>
+            {e.estructuraBloqueada ? (
+              <FilaFija titulo="Hoyos" motivo={motivoDeLosHoyos(e.hasScores, tournament.status)}>{e.opcionHoyos.label}</FilaFija>
+            ) : (
+              <div>
+                <span id="editar-hoyos" style={etiqueta}>Hoyos</span>
+                {/* Cantidad y salida en un solo control: «Hoyos 10-18» solo si el formato puede salir por el 10. */}
+                <div role="group" aria-labelledby="editar-hoyos" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {opcionesDeHoyosDelTorneo(e.format).map((o) => {
+                    const activa = e.opcionHoyos.valor === o.valor
+                    return (
+                      <button key={o.valor} type="button" aria-pressed={activa} onClick={() => e.elegirHoyos(o)} style={{ ...opcion(activa), flex: '1 1 auto', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                        {o.label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+            <FilaFija titulo="Tee">
+              {/* `tournaments.tees` (modo de asignación del wizard o un color), en las palabras de la hoja de salida. */}
+              <Link href={inscritos} style={enlace}>
+                {etiquetaTees ? `${etiquetaTees}, en Inscritos` : 'En Inscritos'}
+              </Link>
+            </FilaFija>
+          </section>
 
-          {/* Buttons */}
-          <div style={{ display: 'flex', gap: '12px' }}>
-            <Link href={`/organizador/${tournament.slug}/jugadores`}
-              style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '13px', borderRadius: '8px', border: '1px solid var(--border)', color: 'var(--text-2)', fontSize: '15px', textDecoration: 'none', fontWeight: 500, textAlign: 'center' }}>
-              Cancelar
+          <section aria-labelledby="editar-portada" style={tarjeta}>
+            <h2 id="editar-portada" style={tituloDeTarjeta}>Portada</h2>
+            <div>
+              <label htmlFor="editar-foto" style={etiqueta}>Enlace a la foto (opcional)</label>
+              <input id="editar-foto" type="url" inputMode="url" placeholder="https://…" value={e.coverUrl} onChange={(ev) => e.setCoverUrl(ev.target.value)} style={campo(false)} />
+            </div>
+          </section>
+
+          {e.errorGeneral && (
+            <Aviso tono="error">
+              {e.errorGeneral}
+              {e.avisoDeTeesConError && (
+                <>
+                  <span style={{ display: 'block', marginTop: 8 }}>{e.avisoDeTeesConError}</span>
+                  {/* El enlace toma el color del aviso (error o texto): el oro sobre el tinte del aviso no llega a AA en claro. */}
+                  <Link href={inscritos} style={{ ...enlace, color: 'inherit', display: 'flex', fontWeight: 600 }}>Ir a Inscritos</Link>
+                </>
+              )}
+            </Aviso>
+          )}
+          {e.avisoTrasGuardar && (
+            <Aviso tono="aviso">
+              <strong style={{ display: 'block', marginBottom: 4 }}>Cambios guardados.</strong>
+              {e.avisoTrasGuardar}
+              <Link href={inscritos} style={{ ...enlace, color: 'inherit', display: 'flex', fontWeight: 600 }}>Ir a Inscritos</Link>
+            </Aviso>
+          )}
+
+          <div style={{ display: 'flex', gap: 12 }}>
+            <Link href={regreso} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 52, borderRadius: 12, border: '1px solid var(--border-md)', color: 'var(--text)', fontSize: 16, fontWeight: 600, textDecoration: 'none' }}>
+              {e.avisoTrasGuardar ? 'Volver' : 'Cancelar'}
             </Link>
-            <button type="submit" disabled={loading}
-              style={{ flex: 2, background: 'var(--brand)', color: 'var(--brand-dark)', fontWeight: 700, fontSize: '15px', borderRadius: '8px', padding: '13px', border: 'none', cursor: loading ? 'not-allowed' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', opacity: loading ? 0.5 : 1, transition: 'filter 200ms' }}
-              onMouseEnter={(e) => { if (!loading) (e.currentTarget as HTMLButtonElement).style.filter = 'brightness(1.08)' }}
-              onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.filter = 'brightness(1)' }}>
-              {loading ? 'Guardando...' : 'Guardar cambios →'}
+            <button type="submit" disabled={e.loading} style={{ flex: 2, minHeight: 52, borderRadius: 12, border: 'none', background: 'var(--brand)', color: 'var(--brand-dark)', fontSize: 16, fontWeight: 700, cursor: e.loading ? 'wait' : 'pointer', opacity: e.loading ? 0.6 : 1 }}>
+              {e.loading ? 'Guardando…' : 'Guardar cambios'}
             </button>
           </div>
         </form>

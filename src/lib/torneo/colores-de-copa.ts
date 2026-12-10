@@ -16,16 +16,24 @@ export interface ColoresDeUnLado {
   texto: string
   /** Tinte suave de la fila del lado que va ganando. */
   tinte: string
+  /** En vivo: panel del GWI del que no es favorito (casi blanco). */
+  panel: string
+  /** En vivo: panel del GWI del favorito y franja de la copa ganada. */
+  favorito: string
+  /** En vivo: media fila del que va arriba en juego y fila entera del ganador (criterios §B, .14). */
+  marca: string
 }
 
 /** Tokens de cada equipo: relleno, texto sobre la superficie y tinte del que gana. */
 export const EQUIPO_DE_COPA: Readonly<Record<LadoDeCopa, ColoresDeUnLado>> = {
-  A: { relleno: 'var(--copa-a)', texto: 'var(--copa-a-texto)', tinte: 'var(--copa-a-tinte)' },
-  B: { relleno: 'var(--copa-b)', texto: 'var(--copa-b-texto)', tinte: 'var(--copa-b-tinte)' },
+  A: { relleno: 'var(--copa-a)', texto: 'var(--copa-a-texto)', tinte: 'var(--copa-a-tinte)', panel: 'var(--copa-a-panel)', favorito: 'var(--copa-a-favorito)', marca: 'var(--copa-a-marca)' },
+  B: { relleno: 'var(--copa-b)', texto: 'var(--copa-b-texto)', tinte: 'var(--copa-b-tinte)', panel: 'var(--copa-b-panel)', favorito: 'var(--copa-b-favorito)', marca: 'var(--copa-b-marca)' },
 }
 
 /** Relleno de las tiras del marcador de la portada del evento: igual en claro y oscuro (contraste-medido-v2, 10-dic). */
 export const TIRA_DE_COPA: Readonly<Record<LadoDeCopa, string>> = { A: 'var(--copa-a-tira)', B: 'var(--copa-b-tira)' }
+/** El dorado neutro de la copa: match terminado empatado y copa empatada (no es de ningún equipo). */
+export const ORO_DE_COPA = { marca: 'var(--oro-marca)' } as const
 
 /** Texto sobre el relleno de cualquiera de los dos lados (AA en claro y oscuro). */
 export const TEXTO_SOBRE_LADO = 'var(--copa-sobre-lado)'

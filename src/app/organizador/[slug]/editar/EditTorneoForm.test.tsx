@@ -1,71 +1,269 @@
 // @vitest-environment jsdom
-// La cantidad de hoyos es estructura del torneo, igual que el formato: se bloquea con el mismo predicado.
-// Un scramble en juego anota en ronda_equipos (no en hole_scores), así que `has_scores` llega en false
-// y el selector de hoyos quedaba editable con el torneo iniciado (revisión Fable de #934, P2-1).
-import { describe, it, expect, vi } from 'vitest'
+// «Editar torneo» (reporte de Juanjo 10-dic: «no permite editar el torneo realmente»). Lo estructural (formato,
+// hoyos, modalidad) se bloquea con el mismo predicado que el resto del panel; un scramble en juego anota en
+// ronda_equipos (no en hole_scores), así que `has_scores` llega en false y manda el estado (revisión Fable de #934).
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 
-const guardar = vi.fn(async (..._args: unknown[]) => true)
-vi.mock('@/lib/supabase', () => ({ createClient: () => ({}) }))
-vi.mock('@/lib/data/tournaments/editar-torneo', async (orig) => ({
-  ...(await orig<typeof import('@/lib/data/tournaments/editar-torneo')>()),
-  guardarEdicionDelTorneo: (...a: unknown[]) => guardar(...a),
-}))
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }))
+const push = vi.fn()
+let puedeNeto = true
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh: vi.fn() }) }))
 vi.mock('@/hooks/useToast', () => ({ useToast: () => ({ showError: vi.fn(), showSuccess: vi.fn() }) }))
+vi.mock('@/hooks/useAccesoNeto', () => ({ useAccesoNeto: () => ({ loading: false, puedeUsar: () => puedeNeto }) }))
+vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 
 import EditTorneoForm from './EditTorneoForm'
+import type { TorneoParaEditar } from './hooks/useEditarTorneo'
 
-const torneo = (status: string, has_scores = false) => ({
-  id: 't1', name: 'Padre-Hijo', slug: 'padre-hijo', format: 'scramble', hole_count: 9, hoyo_inicio: null as number | null,
-  tees: 'blanco', use_handicap: true, date_start: '2026-12-10', cover_image_url: null,
-  courses: { id: 'c1', nombre: 'La Dehesa' }, has_scores, status,
+const fetchMock = vi.fn()
+const responde = (status: number, body: unknown) => fetchMock.mockResolvedValueOnce({ ok: status < 400, status, json: async () => body })
+const enviado = () => JSON.parse((fetchMock.mock.calls[0][1] as { body: string }).body) as Record<string, unknown>
+
+const torneo = (status: string, has_scores = false, over: Partial<TorneoParaEditar> = {}): TorneoParaEditar => ({
+  id: 't1', name: 'Padre-Hijo', slug: 'padre-hijo', format: 'scramble', modo_juego: 'neto', hole_count: 9,
+  hoyo_inicio: null, date_start: '2026-12-10', date_end: '2026-12-10', total_rounds: 1, fecha_ronda_2: null,
+  tees_etiqueta: 'por jugador', cover_image_url: null,
+  courses: { id: 'c1', nombre: 'La Dehesa' }, has_scores, status, categorias: [], ...over,
+})
+const copa = (status: string) => torneo(status, false, {
+  name: 'Ryder', format: 'match_play', categorias: [{ id: 'k2', name: 'Senior' }, { id: 'k1', name: 'Junior' }],
+})
+const boton = (label: string) => screen.queryByRole('button', { name: label }) as HTMLButtonElement | null
+const enviar = () => fireEvent.submit(screen.getByRole('button', { name: 'Guardar cambios' }).closest('form')!)
+
+beforeEach(() => {
+  push.mockClear(); fetchMock.mockReset(); puedeNeto = true
+  vi.stubGlobal('fetch', fetchMock)
 })
 
-const botonHoyos = (n: number) => screen.getByRole('button', { name: n === 18 ? '18 hoyos' : 'Hoyos 1-9' }) as HTMLButtonElement
+describe('EditTorneoForm — formato', () => {
+  it('copa match play: no ofrece Stroke Play ni Stableford; formato fijo con su motivo', () => {
+    render(<EditTorneoForm tournament={copa('draft')} courses={[]} />)
+    expect(screen.queryByRole('button', { name: /Stroke Play/ })).toBeNull()
+    expect(screen.queryByText('Stableford')).toBeNull()
+    expect(screen.getByText('Match Play')).toBeTruthy()
+    expect(screen.getByText('En match play el formato queda fijo: los equipos y los matches dependen de él.')).toBeTruthy()
+  })
 
-describe('EditTorneoForm — selector de hoyos', () => {
-  it.each(['in_progress', 'open', 'closed'])('torneo "%s" sin hole_scores: hoyos bloqueados', (status) => {
-    render(<EditTorneoForm tournament={torneo(status)} courses={[]} />)
-    expect(botonHoyos(9).disabled).toBe(true)
-    expect(botonHoyos(18).disabled).toBe(true)
+  it('scramble: formato fijo con su motivo', () => {
+    render(<EditTorneoForm tournament={torneo('draft')} courses={[]} />)
+    expect(screen.queryByText('Stroke Play')).toBeNull()
+    expect(screen.getByText('Scramble')).toBeTruthy()
+    expect(screen.getByText('En un torneo por equipos el formato queda fijo: las parejas dependen de él.')).toBeTruthy()
+  })
+
+  it('stroke play en borrador: se cambia a Stableford, con el actual marcado', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={torneo('draft', false, { format: 'stroke_play' })} courses={[]} />)
+    const sp = screen.getByRole('button', { name: /^Stroke Play/ })
+    const sf = screen.getByRole('button', { name: /^Stableford/ })
+    expect(sp.getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(sf)
+    enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(enviado()).toMatchObject({ format: 'stableford', candados: { estructuraBloqueada: false, canchaBloqueada: false } })
+  })
+
+  it.each(['in_progress', 'open', 'closed'])('torneo "%s": formato, hoyos y modalidad fijos, con el motivo', (status) => {
+    render(<EditTorneoForm tournament={torneo(status, false, { format: 'stroke_play' })} courses={[]} />)
+    expect(screen.queryByRole('button', { name: /^Stableford/ })).toBeNull()
+    expect(boton('Hoyos 1-9')).toBeNull()
+    expect(boton('Gross')).toBeNull()
     expect(screen.getByText(status === 'open' ? 'Para cambiar los hoyos, vuelve el torneo a borrador.' : 'Los hoyos ya no se pueden cambiar: el torneo empezó.')).toBeTruthy()
     expect(screen.getByText(status === 'open' ? 'Para cambiar el formato, vuelve el torneo a borrador.' : 'El formato ya no se puede cambiar: el torneo empezó.')).toBeTruthy()
   })
 
-  it('borrador: hoyos editables', () => {
-    render(<EditTorneoForm tournament={torneo('draft')} courses={[]} />)
-    expect(botonHoyos(9).disabled).toBe(false)
-    expect(botonHoyos(18).disabled).toBe(false)
+  it('abierto: «vuelve a borrador» lleva a la acción real (Cierre); en juego no hay esa salida', () => {
+    const { unmount } = render(<EditTorneoForm tournament={torneo('open')} courses={[]} />)
+    const enlaces = screen.getAllByRole('link', { name: 'Volver a borrador (en Cierre)' })
+    expect(enlaces.length).toBeGreaterThan(0)
+    expect(enlaces[0].getAttribute('href')).toBe('/organizador/padre-hijo/jugadores?paso=cierre')
+    unmount()
+    render(<EditTorneoForm tournament={torneo('in_progress')} courses={[]} />)
+    expect(screen.queryByRole('link', { name: 'Volver a borrador (en Cierre)' })).toBeNull()
   })
 })
 
-describe('EditTorneoForm — salida por el 10 (Padre-Hijo LB Open)', () => {
-  const boton = (label: string) => screen.queryByRole('button', { name: label }) as HTMLButtonElement | null
+describe('EditTorneoForm — modalidad y equipos (decisión de Juanjo 10-dic)', () => {
+  it('borrador: se cambia Neto → Gross y viaja al guardar', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={torneo('draft')} courses={[]} />)
+    expect(boton('Neto')!.getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(boton('Gross')!)
+    enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(enviado()).toMatchObject({ modo: 'gross' })
+  })
 
+  it('sin plan Pro: Neto bloqueado en un formato que lo exige, con el motivo', () => {
+    puedeNeto = false
+    render(<EditTorneoForm tournament={torneo('draft', false, { format: 'stableford', modo_juego: 'gross' })} courses={[]} />)
+    expect(boton('Neto')!.disabled).toBe(true)
+    expect(screen.getByText(/El modo Neto de este formato es del plan Pro/)).toBeTruthy()
+  })
+
+  it('abierto: modalidad fija con el porqué', () => {
+    render(<EditTorneoForm tournament={torneo('open')} courses={[]} />)
+    expect(screen.getByText(/Con la inscripción abierta queda fija/)).toBeTruthy()
+  })
+
+  it('copa en borrador: se renombran los equipos y viajan', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={copa('draft')} courses={[]} />)
+    fireEvent.change(screen.getByLabelText('Nombre del equipo 1'), { target: { value: 'Juniors' } })
+    enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(enviado().equipos).toEqual([{ id: 'k2', name: 'Senior' }, { id: 'k1', name: 'Juniors' }])
+  })
+
+  it('copa: dos equipos con el mismo nombre no se guardan', async () => {
+    render(<EditTorneoForm tournament={copa('draft')} courses={[]} />)
+    fireEvent.change(screen.getByLabelText('Nombre del equipo 1'), { target: { value: 'senior' } })
+    enviar()
+    expect(await screen.findByText('Los dos equipos no pueden llamarse igual.')).toBeTruthy()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('copa abierta: equipos fijos, sin campos', () => {
+    render(<EditTorneoForm tournament={copa('open')} courses={[]} />)
+    expect(screen.queryByLabelText('Nombre del equipo 1')).toBeNull()
+    expect(screen.getByText('Junior')).toBeTruthy()
+  })
+})
+
+describe('EditTorneoForm — hoyos (salida por el 10 del Padre-Hijo)', () => {
   it('scramble en borrador: elegir «Hoyos 10-18» guarda 9 hoyos por el 10', async () => {
-    guardar.mockClear()
+    responde(200, { ok: true, teesSinEquivalente: 0 })
     render(<EditTorneoForm tournament={torneo('draft')} courses={[]} />)
     fireEvent.click(boton('Hoyos 10-18')!)
     expect(boton('Hoyos 10-18')!.getAttribute('aria-pressed')).toBe('true')
-    fireEvent.submit(boton('Hoyos 10-18')!.closest('form')!)
-    await waitFor(() => expect(guardar).toHaveBeenCalled())
-    expect(guardar.mock.calls[0][2]).toMatchObject({ holeCount: 9, hoyoInicio: 10, format: 'scramble' })
+    enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(enviado()).toMatchObject({ holeCount: 9, hoyoInicio: 10, format: 'scramble' })
   })
 
   it('lo guardado se marca: 9 por el 10 es «Hoyos 10-18»', () => {
-    render(<EditTorneoForm tournament={{ ...torneo('draft'), hoyo_inicio: 10 }} courses={[]} />)
+    render(<EditTorneoForm tournament={torneo('draft', false, { hoyo_inicio: 10 })} courses={[]} />)
     expect(boton('Hoyos 10-18')!.getAttribute('aria-pressed')).toBe('true')
     expect(boton('Hoyos 1-9')!.getAttribute('aria-pressed')).toBe('false')
   })
 
-  it('abierto o iniciado: la salida se bloquea igual que los hoyos', () => {
-    render(<EditTorneoForm tournament={{ ...torneo('in_progress'), hoyo_inicio: 10 }} courses={[]} />)
-    expect(boton('Hoyos 10-18')!.disabled).toBe(true)
+  it('iniciado: se muestra «Hoyos 10-18» fijo', () => {
+    render(<EditTorneoForm tournament={torneo('in_progress', false, { hoyo_inicio: 10 })} courses={[]} />)
+    expect(boton('Hoyos 10-18')).toBeNull()
+    expect(screen.getByText('Hoyos 10-18')).toBeTruthy()
   })
 
   it('match play: no ofrece salir por el 10', () => {
-    render(<EditTorneoForm tournament={{ ...torneo('draft'), format: 'match_play' }} courses={[]} />)
+    render(<EditTorneoForm tournament={copa('draft')} courses={[]} />)
     expect(boton('Hoyos 10-18')).toBeNull()
+  })
+})
+
+describe('EditTorneoForm — cancha', () => {
+  it('en juego: la cancha es una fila fija con el nombre completo, sin campo', () => {
+    render(<EditTorneoForm tournament={torneo('in_progress')} courses={[]} />)
+    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(screen.getByText('La Dehesa')).toBeTruthy()
+    expect(screen.getByText('La cancha ya no se puede cambiar: el torneo empezó.')).toBeTruthy()
+  })
+
+  it('editable: debajo del campo va el nombre completo', () => {
+    render(<EditTorneoForm tournament={torneo('open')} courses={[]} />)
+    expect(screen.getByRole('combobox')).toBeTruthy()
+    expect(screen.getByText('La Dehesa')).toBeTruthy()
+  })
+
+  it('en juego: lo fijo viaja como candado (el servidor no lo escribe)', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={torneo('in_progress')} courses={[]} />)
+    enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(enviado().candados).toEqual({ estructuraBloqueada: true, canchaBloqueada: true })
+  })
+
+  it('tees sin equivalente en la cancha del torneo: se queda y avisa cuántos, con el enlace a Inscritos', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 3 })
+    render(<EditTorneoForm tournament={torneo('open')} courses={[]} />)
+    enviar()
+    expect(await screen.findByText(/Vuelve a elegir el tee de 3 jugadores en Inscritos/)).toBeTruthy()
+    expect(push).not.toHaveBeenCalled()
+    expect(screen.getByRole('link', { name: 'Ir a Inscritos' }).getAttribute('href')).toBe('/organizador/padre-hijo/jugadores?paso=inscritos')
+  })
+
+  it('falla tras remapear los tees: el error y el aviso de tees van juntos', async () => {
+    responde(500, { error: 'rechazado', message: 'No se guardó. Revisa tu señal e intenta de nuevo.', teesSinEquivalente: 2 })
+    render(<EditTorneoForm tournament={torneo('open')} courses={[]} />)
+    enviar()
+    const alerta = await screen.findByRole('alert')
+    expect(alerta.textContent).toMatch(/No se guardó/)
+    expect(alerta.textContent).toMatch(/Vuelve a elegir el tee de 2 jugadores/)
+    expect(alerta.querySelector('a')?.getAttribute('href')).toBe('/organizador/padre-hijo/jugadores?paso=inscritos')
+  })
+
+  it('429 sin mensaje: texto propio, nunca «rate_limited»', async () => {
+    responde(429, { error: 'rate_limited' })
+    render(<EditTorneoForm tournament={torneo('open')} courses={[]} />)
+    enviar()
+    const alerta = await screen.findByRole('alert')
+    expect(alerta.textContent).toMatch(/Espera unos minutos/)
+    expect(alerta.textContent).not.toMatch(/rate_limited/)
+  })
+})
+
+describe('EditTorneoForm — guardar y volver', () => {
+  it('no manda tee ni «hándicap WHS»: ya no se pisan desde acá', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={torneo('open')} courses={[]} />)
+    expect(screen.queryByText(/hándicap WHS/i)).toBeNull()
+    enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/torneos/padre-hijo/edicion')
+    const body = enviado()
+    expect(body).not.toHaveProperty('tees')
+    expect(body).not.toHaveProperty('useHandicap')
+    expect(body).toMatchObject({ name: 'Padre-Hijo', dateStart: '2026-12-10' })
+  })
+
+  it('al guardar vuelve a Preparar; «← Preparar» y Cancelar llevan ahí', async () => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={torneo('open')} courses={[]} />)
+    for (const name of ['Preparar', 'Cancelar']) {
+      expect(screen.getByRole('link', { name: new RegExp(name) }).getAttribute('href')).toBe('/organizador/padre-hijo/jugadores?paso=preparar')
+    }
+    enviar()
+    await waitFor(() => expect(push).toHaveBeenCalledWith('/organizador/padre-hijo/jugadores?paso=preparar'))
+  })
+
+  it('el torneo cambió de estado en otra pestaña: el error del servidor se muestra y no se sale', async () => {
+    responde(409, { error: 'cambio-de-estado', message: 'El torneo cambió de estado, recarga la página.' })
+    render(<EditTorneoForm tournament={torneo('draft')} courses={[]} />)
+    enviar()
+    expect(await screen.findByText('El torneo cambió de estado, recarga la página.')).toBeTruthy()
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it('varias rondas: nota de que las otras no se mueven, y la fecha no pasa a la ronda 2', async () => {
+    render(<EditTorneoForm tournament={torneo('open', false, { total_rounds: 3, fecha_ronda_2: '2026-12-11', date_end: '2026-12-12' })} courses={[]} />)
+    expect(screen.getByText('Las fechas de las otras rondas no se mueven.')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Fecha'), { target: { value: '2026-12-12' } })
+    enviar()
+    expect(await screen.findByText('La fecha no puede quedar después de la ronda 2.')).toBeTruthy()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('una ronda: sin la nota de rondas', () => {
+    render(<EditTorneoForm tournament={torneo('open')} courses={[]} />)
+    expect(screen.queryByText('Las fechas de las otras rondas no se mueven.')).toBeNull()
+  })
+
+  it('el tee dice cómo se asigna (tournaments.tees) y lleva a Inscritos', () => {
+    render(<EditTorneoForm tournament={torneo('open')} courses={[]} />)
+    expect(screen.getByRole('link', { name: 'Por jugador, en Inscritos' }).getAttribute('href')).toBe('/organizador/padre-hijo/jugadores?paso=inscritos')
+  })
+
+  it('un color global se muestra tal cual', () => {
+    render(<EditTorneoForm tournament={torneo('open', false, { tees_etiqueta: 'Azul' })} courses={[]} />)
+    expect(screen.getByRole('link', { name: 'Azul, en Inscritos' })).toBeTruthy()
   })
 })

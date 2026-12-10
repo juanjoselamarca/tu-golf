@@ -175,6 +175,38 @@
   /* Aviso «Sin señal · marcador de las 10:42» de la portada del evento (8.40:1 claro, 9.58:1 oscuro). */
   --aviso-sin-senal-bg: #fff4d6;
   --aviso-sin-senal-fg: #5c4400;
+  /* Transiciones del en vivo (diseño cerrado 10-dic, gen-borrador.mjs). Tintes de cada lado de la copa por uso:
+     panel del GWI (.05 / favorito .12), media fila del que va arriba y fila del ganador (.14), destello (.24) y
+     destello al cerrar (.28); el empate en dorado (.16 / .30) y el destello dorado (.22). `-cero` = el mismo color
+     transparente (inicio y fin de los keyframes: nunca pasa por gris). Contraste compositado sobre --bg-surface:
+     texto A 5.2 (.28), texto B 4.8 (.14) y 4.0 en el pico del destello (≤ 3 s, cifra grande 3:1 OK), --text sobre
+     dorado .30 12.9. Flechas del GWI (gráfico, 3:1): verde 3.2 y roja 4.3 sobre el pico del destello. */
+  --copa-a-cero:     rgba(29, 78, 137, 0);
+  --copa-a-panel:    rgba(29, 78, 137, 0.05);
+  --copa-a-favorito: rgba(29, 78, 137, 0.12);
+  --copa-a-marca:    rgba(29, 78, 137, 0.14);
+  --copa-a-destello: rgba(29, 78, 137, 0.24);
+  --copa-a-cierre:   rgba(29, 78, 137, 0.28);
+  --copa-b-cero:     rgba(161, 69, 15, 0);
+  --copa-b-panel:    rgba(161, 69, 15, 0.05);
+  --copa-b-favorito: rgba(161, 69, 15, 0.12);
+  --copa-b-marca:    rgba(161, 69, 15, 0.14);
+  --copa-b-destello: rgba(161, 69, 15, 0.24);
+  --copa-b-cierre:   rgba(161, 69, 15, 0.28);
+  --oro-cero:        rgba(196, 153, 42, 0);
+  --oro-marca:       rgba(196, 153, 42, 0.16);
+  --oro-destello:    rgba(196, 153, 42, 0.22);
+  --oro-cierre:      rgba(196, 153, 42, 0.30);
+  --gwi-sube:        #15803d;
+  --gwi-baja:        #b91c1c;
+  /* Velo de la copa ganada y la tira de la jugada (tira oscura sobre la pantalla clara: blanco 16.9:1). */
+  --copa-velo:       rgba(250, 250, 247, 0.92);
+  --tira-fondo:      #1a1d24;
+  --tira-texto:      #ffffff;
+  /* El trofeo es una ilustración: el mismo dorado en los dos temas (uno solo en :root). */
+  --trofeo:          #C4992A;
+  --trofeo-sombra:   #8A6A16;
+  --trofeo-brillo:   #E8C766;
 }
 
 [data-theme="light"] {
@@ -253,6 +285,29 @@
   --copa-b-tinte:  rgba(184, 86, 26, 0.22);
   --aviso-sin-senal-bg: rgba(196, 153, 42, 0.16);
   --aviso-sin-senal-fg: #E8C766;
+  /* Transiciones del en vivo en oscuro: los mismos usos con alfas más altos (el tinte al .14 sobre navy no se
+     ve). Compositado sobre --bg-surface: texto A 5.6 y B 5.5 en el pico (.42), --text sobre dorado .38 7.2,
+     --text-2 sobre dorado .22 4.9; flechas 7.5 y 6.8. */
+  --copa-a-cero:     rgba(47, 109, 181, 0);
+  --copa-a-panel:    rgba(47, 109, 181, 0.10);
+  --copa-a-favorito: rgba(47, 109, 181, 0.22);
+  --copa-a-marca:    rgba(47, 109, 181, 0.24);
+  --copa-a-destello: rgba(47, 109, 181, 0.38);
+  --copa-a-cierre:   rgba(47, 109, 181, 0.42);
+  --copa-b-cero:     rgba(184, 86, 26, 0);
+  --copa-b-panel:    rgba(184, 86, 26, 0.10);
+  --copa-b-favorito: rgba(184, 86, 26, 0.22);
+  --copa-b-marca:    rgba(184, 86, 26, 0.24);
+  --copa-b-destello: rgba(184, 86, 26, 0.38);
+  --copa-b-cierre:   rgba(184, 86, 26, 0.42);
+  --oro-marca:       rgba(196, 153, 42, 0.22);
+  --oro-destello:    rgba(196, 153, 42, 0.30);
+  --oro-cierre:      rgba(196, 153, 42, 0.38);
+  --gwi-sube:        #4ade80;
+  --gwi-baja:        #fca5a5;
+  --copa-velo:       rgba(7, 13, 24, 0.92);
+  --tira-fondo:      #f4f1e8;
+  --tira-texto:      #1a1d24;
   --border:      rgba(196,153,42,0.12);
   --border-md:   rgba(196,153,42,0.2);
   --shadow-sm:   0 1px 3px rgba(0,0,0,0.3);
@@ -961,3 +1016,45 @@ html, body { overflow-x: hidden; max-width: 100vw; }
    no muestra ícono con alt="": queda a la vista el fondo del contenedor, la misma foto. */
 .banda-del-evento-foto { color: transparent; }
 .banda-del-evento-foto::before { content: ''; position: absolute; inset: 0; background: #070d18 url('/home/hero-2.webp') center / cover no-repeat; }
+
+/* ── Transiciones del en vivo (leaderboards Ryder y Padre-Hijo, diseño cerrado 10-dic-2026) ──────────────────────
+   Keyframes y tiempos del mockup aprobado (`.claude/lb-transiciones/gen-borrador.mjs`); los colores son tokens.
+   Quién los usa y cuándo lo decide `useActualizacionEnVivo` (src/hooks/en-vivo): nunca al abrir, volver a la app o
+   recuperar la señal, ni en una corrección del comité. Los destellos terminan en el fondo persistente, nunca en blanco. */
+@keyframes ev-marca-fila { 0% { background-color: var(--oro-cero) } 5% { background-color: var(--oro-destello) } 55% { background-color: var(--oro-destello) } 100% { background-color: var(--oro-cero) } }
+@keyframes ev-marca-num { 0% { box-shadow: inset 0 0 0 0 var(--oro-cero); background-color: transparent } 5% { box-shadow: inset 0 0 0 2px var(--trofeo-sombra); background-color: var(--bg-surface) } 55% { box-shadow: inset 0 0 0 2px var(--trofeo-sombra); background-color: var(--bg-surface) } 100% { box-shadow: inset 0 0 0 2px var(--oro-cero); background-color: transparent } }
+@keyframes ev-destello-a { 0% { background-color: var(--copa-a-cero) } 5% { background-color: var(--copa-a-destello) } 55% { background-color: var(--copa-a-destello) } 100% { background-color: var(--copa-a-cero) } }
+@keyframes ev-destello-b { 0% { background-color: var(--copa-b-cero) } 5% { background-color: var(--copa-b-destello) } 55% { background-color: var(--copa-b-destello) } 100% { background-color: var(--copa-b-cero) } }
+@keyframes ev-cierre-a { 0% { background-color: var(--copa-a-cero) } 5% { background-color: var(--copa-a-cierre) } 55% { background-color: var(--copa-a-cierre) } 100% { background-color: var(--copa-a-marca) } }
+@keyframes ev-cierre-b { 0% { background-color: var(--copa-b-cero) } 5% { background-color: var(--copa-b-cierre) } 55% { background-color: var(--copa-b-cierre) } 100% { background-color: var(--copa-b-marca) } }
+@keyframes ev-cierre-oro { 0% { background-color: var(--oro-cero) } 5% { background-color: var(--oro-cierre) } 55% { background-color: var(--oro-cierre) } 100% { background-color: var(--oro-marca) } }
+@keyframes ev-latido { 0% { transform: scale(1) } 12% { transform: scale(1.12) } 30% { transform: scale(1) } 100% { transform: scale(1) } }
+@keyframes ev-tira { 0% { transform: translateY(120%) } 6% { transform: translateY(0) } 92% { transform: translateY(0) } 100% { transform: translateY(120%) } }
+@keyframes ev-copa-velo { 0% { opacity: 0; visibility: visible } 6% { opacity: 1 } 84% { opacity: 1 } 99% { opacity: 0; visibility: visible } 100% { opacity: 0; visibility: hidden } }
+@keyframes ev-copa-sube { 0% { opacity: 0; transform: translateY(110px) scale(.5) } 20% { opacity: 1; transform: translateY(-10px) scale(1.06) } 28% { transform: translateY(0) scale(1) } 100% { opacity: 1; transform: translateY(0) scale(1) } }
+@keyframes ev-copa-aro { 0% { opacity: 0; transform: scale(.4) } 18% { opacity: .9; transform: scale(.8) } 48% { opacity: 0; transform: scale(1.7) } 100% { opacity: 0; transform: scale(1.7) } }
+@keyframes ev-copa-texto { 0% { opacity: 0; transform: translateY(12px) } 22% { opacity: 0; transform: translateY(12px) } 32% { opacity: 1; transform: translateY(0) } 100% { opacity: 1; transform: translateY(0) } }
+.ev-fila { animation: ev-marca-fila 5s ease-out both }
+.ev-num { animation: ev-marca-num 5s ease-out both }
+.ev-destello-a { animation: ev-destello-a 5s ease-out both }
+.ev-destello-b { animation: ev-destello-b 5s ease-out both }
+.ev-destello-oro { animation: ev-marca-fila 5s ease-out both }
+.ev-cierre-a { animation: ev-cierre-a 5s ease-out both }
+.ev-cierre-b { animation: ev-cierre-b 5s ease-out both }
+.ev-cierre-oro { animation: ev-cierre-oro 5s ease-out both }
+/* Cada cifra del GWI crece hacia su borde exterior (el padding de 12 px lo absorbe), nunca hacia la flecha ▲▼ que tiene al lado. */
+.ev-latido { display: inline-block; transform-origin: right bottom; animation: ev-latido 1.4s ease-out backwards }
+.ev-latido-der { display: inline-block; transform-origin: left bottom; animation: ev-latido 1.4s ease-out backwards }
+.ev-tira { animation: ev-tira 4.5s ease-out backwards }
+.ev-copa { animation: ev-copa-velo 6s ease-out both }
+.ev-copa-sube { animation: ev-copa-sube 6s cubic-bezier(.2, .8, .2, 1) backwards }
+.ev-copa-aro { animation: ev-copa-aro 6s ease-out backwards }
+.ev-copa-texto { animation: ev-copa-texto 6s ease-out backwards }
+/* Movimiento reducido: sin latido, la tira aparece sin deslizarse y sin copa animada (la franja queda igual). Los
+   destellos de color no son movimiento: se quedan. Los componentes además no montan la copa ni corren cifras.
+   Lo que mueve (transform) va con `backwards`, nunca `both`: no deja un transform aplicado para siempre (canario
+   main-sin-transform). La tira y la copa se desmontan al terminar su tiempo, antes de volver al primer cuadro. */
+@media (prefers-reduced-motion: reduce) {
+  .ev-tira, .ev-latido, .ev-latido-der { animation: none }
+  .ev-copa { display: none }
+}

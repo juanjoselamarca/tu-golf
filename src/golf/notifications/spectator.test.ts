@@ -97,6 +97,15 @@ describe('buildCollapsedBody', () => {
     expect(body).not.toMatch(/%/)
   })
 
+  it('el apellido nunca es la cola del nombre (Sr., Jr., «B.»): padre e hijo del LB Open (inbox 22757191)', () => {
+    const body = buildCollapsedBody([
+      p('Alberto Chadwick Sr.', -1, 4),
+      p('Jorge Lamarca B.', 0, 4),
+      p('Juan Pablo Pérez González', 1, 4),
+    ])
+    expect(body).toBe('Chadwick -1 | Lamarca E | Pérez +1')
+  })
+
   it('el que no empezó va al final con "—", no con "E"', () => {
     const body = buildCollapsedBody([p('Ana Silva', 0, 0), p('Juan Lamarca', 2, 3)])
     expect(body).toBe('Lamarca +2 | Silva —')

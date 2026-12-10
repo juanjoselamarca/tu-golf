@@ -123,8 +123,10 @@ describe('canario · el % se multiplica en UN solo lugar', () => {
 // NÚMEROS en `src/__tests__/hcp-pct-ronda-libre-paridad.test.ts`.
 
 describe('canario · la tarjeta del grupo hereda el % del torneo', () => {
-  it('materializeGroupScorecard copia hcpPctDelTorneo a la ronda', () => {
-    expect(leer('lib/data/tournaments/startTournament.ts')).toMatch(/hcp_pct:\s*hcpPctDelTorneo\(t\)/)
+  it('materializeGroupScorecard copia hcpPctDelTorneo a la ronda (vía el builder único de la tarjeta del grupo)', () => {
+    // El panel de Grupos arma su tarjeta virtual con el mismo builder: los dos heredan el mismo %.
+    expect(leer('golf/torneo/tarjeta-del-grupo.ts')).toMatch(/hcp_pct:\s*hcpPctDelTorneo\(t\)/)
+    expect(leer('lib/data/tournaments/startTournament.ts')).toMatch(/rondaDeLaTarjetaDelGrupo\(/)
   })
   it('el inicio del torneo pide hcp_pct', () => {
     // La ruta de inicio lee el torneo con `leerParaIniciar` (compartido por GET y POST).

@@ -1,0 +1,119 @@
+// PATCH /api/torneos/[slug]/edicion: sesión, permiso, gate de plan de la modalidad (el del dueño, solo si cambia el
+// juego) y la traducción a HTTP del resultado (0 filas = 409 «cambió de estado»).
+import { NextRequest } from 'next/server'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const OWNER = 'owner-1'
+let authUser: { id: string } | null
+let puede: boolean
+let rechazoPlan: { status: number; body: unknown } | null
+const gate: unknown[][] = []
+let resultado: unknown
+const guardados: unknown[][] = []
+let torneo: Record<string, unknown>
+
+vi.mock('@/utils/supabase/server', () => ({
+  createClient: async () => ({ auth: { getUser: async () => ({ data: { user: authUser } }) } }),
+}))
+vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: () => ({ allowed: true }), rateLimitHeaders: () => ({}) }))
+vi.mock('@/lib/supabaseAdmin', () => ({
+  createAdminClient: () => ({
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: torneo, error: null }) }) }) }),
+  }),
+}))
+vi.mock('@/lib/api/tournament-access', () => ({
+  denyWithoutPermission: async () => (puede ? null : new Response(JSON.stringify({ error: 'forbidden' }), { status: 403 })),
+}))
+vi.mock('@/golf/billing/require-feature', () => ({
+  checkModoAccess: async (...a: unknown[]) => { gate.push(a.slice(1)); return rechazoPlan },
+}))
+vi.mock('@/lib/data/tournaments/guardar-edicion-del-torneo', () => ({
+  guardarEdicionDelTorneo: async (...a: unknown[]) => { guardados.push(a.slice(1)); return resultado },
+}))
+
+import { PATCH } from './route'
+
+const cuerpo = (over: Record<string, unknown> = {}) => ({
+  name: 'Ryder', courseId: '11111111-1111-4111-8111-111111111111', format: 'match_play', modo: 'neto', holeCount: 9,
+  hoyoInicio: 1, coverImageUrl: null, dateStart: '2026-12-12',
+  candados: { estructuraBloqueada: false, canchaBloqueada: false }, ...over,
+})
+const patch = (body: unknown) => PATCH(
+  new NextRequest('https://golfersplus.vercel.app/api/torneos/ryder/edicion', {
+    method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  }),
+  { params: Promise.resolve({ slug: 'ryder' }) },
+)
+
+beforeEach(() => {
+  authUser = { id: OWNER }; puede = true; rechazoPlan = null; gate.length = 0; guardados.length = 0
+  resultado = { estado: 'ok', teesSinEquivalente: 0 }
+  torneo = { id: 't1', organizer_id: OWNER, format: 'match_play', formato_juego: 'match_play', modo_juego: 'gross', course_id: 'c1', total_rounds: 1, date_end: '2026-12-12' }
+})
+
+describe('PATCH edicion', () => {
+  it('sin sesión: 401; sin permiso: 403, sin guardar', async () => {
+    authUser = null
+    expect((await patch(cuerpo())).status).toBe(401)
+    authUser = { id: OWNER }; puede = false
+    expect((await patch(cuerpo())).status).toBe(403)
+    expect(guardados).toHaveLength(0)
+  })
+
+  it('cambia gross → neto: gate con el plan del DUEÑO; sin plan, 403 y no se guarda', async () => {
+    rechazoPlan = { status: 403, body: { error: 'pro_required' } }
+    const res = await patch(cuerpo())
+    expect(res.status).toBe(403)
+    expect(gate).toEqual([[OWNER, 'match_play', 'neto']])
+    expect(guardados).toHaveLength(0)
+  })
+
+  it('misma modalidad y formato: no consulta el plan (un torneo neto no se traba por cambiarle el nombre)', async () => {
+    torneo.modo_juego = 'neto'
+    expect((await patch(cuerpo())).status).toBe(200)
+    expect(gate).toHaveLength(0)
+  })
+
+  it('estructura fija: no consulta el plan aunque el cuerpo traiga otra modalidad', async () => {
+    expect((await patch(cuerpo({ candados: { estructuraBloqueada: true, canchaBloqueada: true } }))).status).toBe(200)
+    expect(gate).toHaveLength(0)
+  })
+
+  it('0 filas tocadas: 409 con «El torneo cambió de estado, recarga la página.»', async () => {
+    resultado = { estado: 'cambio-de-estado' }
+    const res = await patch(cuerpo())
+    expect(res.status).toBe(409)
+    expect((await res.json()).message).toBe('El torneo cambió de estado, recarga la página.')
+  })
+
+  it('ok: devuelve cuántos inscritos quedaron sin tee; total_rounds sale de la base, no del cliente', async () => {
+    resultado = { estado: 'ok', teesSinEquivalente: 2 }
+    const res = await patch(cuerpo({ totalRounds: 1 }))
+    expect(await res.json()).toEqual({ ok: true, teesSinEquivalente: 2 })
+    expect(guardados[0][3]).toMatchObject({ total_rounds: 1, format: 'match_play', course_id: 'c1' })
+  })
+
+  it('dato inválido (fecha, hoyos, equipos): 400 con el mensaje del servidor; date_end sale de la base', async () => {
+    resultado = { estado: 'dato-invalido', mensaje: 'La fecha no puede quedar después de la ronda 2.' }
+    const res = await patch(cuerpo())
+    expect(res.status).toBe(400)
+    expect((await res.json()).message).toBe('La fecha no puede quedar después de la ronda 2.')
+    expect(guardados[0][3]).toMatchObject({ date_end: '2026-12-12' })
+  })
+
+  it('rechazo tras remapear los tees: el 500 lleva teesSinEquivalente (el aviso no se pierde)', async () => {
+    resultado = { estado: 'rechazado', teesSinEquivalente: 2 }
+    const res = await patch(cuerpo())
+    expect(res.status).toBe(500)
+    expect(await res.json()).toMatchObject({ error: 'rechazado', teesSinEquivalente: 2 })
+  })
+
+  it('rechazo sin remapeo: sin teesSinEquivalente', async () => {
+    resultado = { estado: 'rechazado' }
+    expect(await (await patch(cuerpo())).json()).not.toHaveProperty('teesSinEquivalente')
+  })
+
+  it('cuerpo inválido: 400', async () => {
+    expect((await patch(cuerpo({ modo: 'medio' }))).status).toBe(400)
+  })
+})

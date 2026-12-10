@@ -254,7 +254,7 @@ describe('materializeGroupScorecard — LB Open', () => {
   it('Padre-Hijo: sale por el 10, la anota el anotador; la pareja muestra y juega el número del comité, el de sus 9 hoyos', async () => {
     const db = fakeDb()
     const res = await materializeGroupScorecard(db.svc, {
-      tournament: { format: 'scramble', formato_juego: 'scramble', modo_juego: 'neto', tees: 'azul', course_name: 'Los Leones', courses: null, hcp_calc_mode: 'whs', hoyo_inicio: 10 },
+      tournament: { format: 'scramble', formato_juego: 'scramble', modo_juego: 'neto', tees: 'azul', course_name: 'Los Leones', courses: null, hcp_calc_mode: 'whs', hcp_pct: null, hoyo_inicio: 10 },
       group: startGroup(['p', 'h'], { handicap_comite: 7, anotador_user_id: 'u-otro-padre' }),
       players: [player('p'), player('h')],
       ronda1: ronda9,
@@ -270,7 +270,7 @@ describe('materializeGroupScorecard — LB Open', () => {
   it('sin hándicap del comité: el equipo se calcula como siempre (origen calculado)', async () => {
     const db = fakeDb()
     await materializeGroupScorecard(db.svc, {
-      tournament: { format: 'scramble', formato_juego: 'scramble', modo_juego: 'neto', tees: 'azul', course_name: 'Los Leones', courses: null, hcp_calc_mode: 'whs', hoyo_inicio: 1 },
+      tournament: { format: 'scramble', formato_juego: 'scramble', modo_juego: 'neto', tees: 'azul', course_name: 'Los Leones', courses: null, hcp_calc_mode: 'whs', hcp_pct: null, hoyo_inicio: 1 },
       group: startGroup(['p', 'h']),
       players: [player('p'), player('h')],
       ronda1: ronda9,
@@ -286,7 +286,7 @@ describe('materializeGroupScorecard — LB Open', () => {
   it('hándicap del comité fuera de rango (más de 36): no arma el equipo y deshace la ronda', async () => {
     const db = fakeDb()
     const res = await materializeGroupScorecard(db.svc, {
-      tournament: { format: 'scramble', formato_juego: 'scramble', modo_juego: 'neto', tees: 'azul', course_name: 'Los Leones', courses: null, hcp_calc_mode: 'whs', hoyo_inicio: 1 },
+      tournament: { format: 'scramble', formato_juego: 'scramble', modo_juego: 'neto', tees: 'azul', course_name: 'Los Leones', courses: null, hcp_calc_mode: 'whs', hcp_pct: null, hoyo_inicio: 1 },
       group: startGroup(['p', 'h'], { handicap_comite: 37 }),
       players: [player('p'), player('h')],
       ronda1: ronda9,
@@ -301,7 +301,7 @@ describe('materializeGroupScorecard — LB Open', () => {
   it('Ryder: match de 2 por el 1 con el anotador de la salida', async () => {
     const db = fakeDb()
     await materializeGroupScorecard(db.svc, {
-      tournament: { format: 'match_play', formato_juego: 'match_play', modo_juego: 'neto', tees: 'azul', course_name: 'Los Leones', courses: null, hcp_calc_mode: 'whs', hoyo_inicio: 1 },
+      tournament: { format: 'match_play', formato_juego: 'match_play', modo_juego: 'neto', tees: 'azul', course_name: 'Los Leones', courses: null, hcp_calc_mode: 'whs', hcp_pct: null, hoyo_inicio: 1 },
       group: startGroup(['j', 's'], { anotador_user_id: 'u-j' }),
       players: [player('j'), player('s')],
       ronda1: ronda9,
