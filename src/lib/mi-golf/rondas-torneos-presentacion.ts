@@ -33,7 +33,7 @@ export function detalleDeFilaDeRonda(f: Pick<FilaRondaVM, 'fecha'>): string {
 export function notaDelGross(f: Pick<FilaRondaVM, 'fueraDePromedios' | 'formatoJuego' | 'modoJuego' | 'hoyos'>): string | null {
   if (f.fueraDePromedios === 'bola_compartida') return 'Equipo'
   if (f.fueraDePromedios === 'match_play') return formatoQueSeNombra(f.formatoJuego, f.modoJuego)
-  if (f.fueraDePromedios === 'parcial' && f.hoyos) return `${f.hoyos} hoyos`
+  if (f.fueraDePromedios === 'parcial') return f.hoyos ? `${f.hoyos} hoyos` : 'Parcial'
   return null
 }
 

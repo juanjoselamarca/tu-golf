@@ -546,6 +546,14 @@ describe('Resumen — próximo torneo', () => {
 })
 
 describe('Rondas', () => {
+  it('una parcial cargada solo con el total (sin hoyo a hoyo, sin bucket): sus hoyos salen de holes_played y se rotula', () => {
+    const soloTotal = ronda({ id: 'p12', tarjeta: [], scores: [], pares: [], bucket: null, holes_played: 12, total_gross: 58, fueraDePromedios: 'parcial', vsPar: null })
+    const vm = armarRondasVM(datos({ rondas: ok({ normalizadas: [soloTotal], paraIndice: [] }) }), AHORA)
+    if (vm.lista.estado !== 'ok') throw new Error('la lista debía cargar')
+    const fila = vm.lista.porFiltro.todas[0].rondas[0]
+    expect(fila).toMatchObject({ id: 'p12', hoyos: 12, gross: 58, fueraDePromedios: 'parcial' })
+  })
+
   const dieciocho = (i: number, vsPar: number) => ronda({ id: `a${i}`, played_at: `2026-11-${String(10 + i).padStart(2, '0')}`, vsPar, total_gross: 72 + vsPar })
   const nueve = (i: number, vsPar: number) => ronda({ id: `n${i}`, played_at: `2026-10-${String(10 + i).padStart(2, '0')}`, bucket: 9, vsPar, total_gross: 36 + vsPar, tarjeta: Array(9).fill(4), pares: Array(9).fill(4) })
 

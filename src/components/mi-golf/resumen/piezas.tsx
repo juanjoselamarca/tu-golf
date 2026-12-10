@@ -26,7 +26,6 @@ export const ENLACE: CSSProperties = {
   fontSize: 14, fontWeight: 600, textDecoration: 'none', background: 'none', border: 'none', padding: 0, cursor: 'pointer',
 }
 
-/** Iniciales del club en un círculo (`monogramaDelClub`); el nombre oficial va al lado. */
 /** El club en un círculo de 40 px: su logo (`logoDelClub`) o, si no tiene, su monograma. */
 export function EscudoDelClub({ club }: { club: Pick<ClubVM, 'monograma' | 'logo'> }) {
   if (club.logo) {

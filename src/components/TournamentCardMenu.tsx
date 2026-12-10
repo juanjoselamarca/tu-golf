@@ -43,6 +43,10 @@ export default function TournamentCardMenu({ slug, isActive, nombre }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const boton = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
+  // El aviso «Link copiado» cierra el menú a los 1,2 s: si se vuelve a abrir antes, ese temporizador no lo cierra.
+  const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const cancelarTemporizador = () => { if (temporizador.current) clearTimeout(temporizador.current); temporizador.current = null }
+  useEffect(() => cancelarTemporizador, [])
 
   // Antes de pintar: si hacia abajo no cabe sobre la barra inferior, hacia arriba (sin parpadeo).
   useLayoutEffect(() => {
@@ -70,7 +74,8 @@ export default function TournamentCardMenu({ slug, isActive, nombre }: Props) {
     // El link de invitación al panel de jugadores (con login de por medio): el mismo que daba el botón anterior.
     if (await copyToClipboard(`${SITE_URL}${loginUrl(`/organizador/${slug}/jugadores`)}`)) {
       setCopiado(true)
-      setTimeout(() => { setCopiado(false); setOpen(false) }, 1200)
+      cancelarTemporizador()
+      temporizador.current = setTimeout(() => { temporizador.current = null; setCopiado(false); setOpen(false) }, 1200)
     }
   }
   return (
@@ -78,7 +83,7 @@ export default function TournamentCardMenu({ slug, isActive, nombre }: Props) {
       <button
         ref={boton}
         type="button"
-        onClick={() => { setArriba(false); setCopiado(false); setOpen(!open) }}
+        onClick={() => { cancelarTemporizador(); setArriba(false); setCopiado(false); setOpen(!open) }}
         aria-expanded={open}
         aria-label={nombre ? `Más opciones de ${nombre}` : 'Más opciones'}
         style={{

@@ -74,7 +74,8 @@ export function rotuloDelMes(mes: string, ahora: Date): string {
 function filaRondaVM(r: RondaMiGolf): FilaRondaVM {
   return {
     id: r.id, club: clubVM(r.course_name, r.clubIdFedegolf), fecha: r.played_at,
-    hoyos: r.bucket ?? (r.scores.length > 0 ? r.scores.length : null),
+    // Una parcial cargada solo con el total no trae hoyo a hoyo: sus hoyos los dice `holes_played`.
+    hoyos: r.bucket ?? (r.scores.length > 0 ? r.scores.length : r.holes_played ?? null),
     gross: r.total_gross, vsPar: r.fueraDePromedios == null ? r.vsPar : null,
     formatoJuego: r.formatoJuego, modoJuego: r.modoJuego, fueraDePromedios: r.fueraDePromedios,
   }

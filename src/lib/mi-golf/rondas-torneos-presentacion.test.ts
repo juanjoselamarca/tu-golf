@@ -13,6 +13,8 @@ describe('Rondas', () => {
     expect(notaDelGross({ ...f, formatoJuego: 'match_play', modoJuego: 'neto', fueraDePromedios: 'match_play' })).toBe('Match Play Neto')
     expect(notaDelGross({ ...f, formatoJuego: 'match_play', fueraDePromedios: 'match_play' })).toBe('Match Play')
     expect(notaDelGross({ ...f, hoyos: 12, fueraDePromedios: 'parcial' })).toBe('12 hoyos')
+    // Parcial sin hoyos conocidos (cargada solo con el total): igual se rotula, nunca un número suelto.
+    expect(notaDelGross({ ...f, hoyos: null, fueraDePromedios: 'parcial' })).toBe('Parcial')
     expect(notaDelGross({ ...f, fueraDePromedios: null })).toBeNull()
     expect(notaDelGross({ ...f, hoyos: 9, fueraDePromedios: null })).toBeNull()
   })

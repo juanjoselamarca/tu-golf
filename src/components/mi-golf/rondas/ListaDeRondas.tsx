@@ -74,7 +74,7 @@ export function ListaDeRondas({ porFiltro }: { porFiltro: PorFiltro }) {
                     <span className="num" style={{ display: 'block', fontSize: 24, fontWeight: 600, lineHeight: 1, color: 'var(--text)' }}>
                       {r.gross}
                     </span>
-                    {nota && <span data-testid="mg-ronda-nota" style={{ ...SECUNDARIO, display: 'block', fontSize: 12, marginTop: 4 }}>{nota}</span>}
+                    {nota && <span data-testid="mg-ronda-nota" style={{ ...SECUNDARIO, display: 'block', fontSize: 13, marginTop: 4 }}>{nota}</span>}
                   </span>
                 </Link>
               </li>
