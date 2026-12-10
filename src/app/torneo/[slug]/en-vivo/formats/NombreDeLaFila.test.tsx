@@ -32,6 +32,13 @@ describe('NombreDeLaFila: máximo 2 líneas y nunca media palabra (inbox 10-dic)
     render(<NombreDeLaFila nombre="Alberto Chadwick Sr." alinear="right" style={{ fontSize: '15px' }} />)
     expect(visible().textContent).toBe('A. Chadwick Sr.')
   })
+  it('2 líneas con la C del capitán (el sello agranda la línea 1 px): sigue el nombre completo', () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(98)
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(98)
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(39)
+    render(<NombreDeLaFila nombre="Cristián Ross Sr." marca={<i>C</i>} alinear="right" style={{ fontSize: '15px' }} />)
+    expect(visible().textContent).toBe('Cristián Ross Sr.\u00A0C')
+  })
   it('sin layout (alto 0): queda el nombre completo', () => {
     render(<NombreDeLaFila nombre="Juan José Lamarca" alinear="left" style={{ fontSize: '15px' }} />)
     expect(visible().textContent).toBe('Juan José Lamarca')

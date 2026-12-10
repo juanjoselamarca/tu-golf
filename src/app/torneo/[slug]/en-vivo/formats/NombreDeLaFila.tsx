@@ -48,7 +48,9 @@ export function NombreDeLaFila({ nombre, marca, alinear, style }: {
       const alto = (parseFloat(getComputedStyle(el).fontSize) || 0) * ALTO_DE_LINEA
       // Sin layout (alto 0, p. ej. en pruebas) no se decide nada: queda el nombre completo.
       if (alto <= 0 || el.clientWidth === 0) return
-      const masDeDosLineas = el.scrollHeight > alto * LINEAS_MAXIMAS + 1
+      // Margen de media línea: la C del capitán (sello de 18 px) agranda 1-2 px su línea y con «+1» un nombre de 2 líneas
+      // con C se tomaba por 3 («Cristián Ross Sr. C» medía 39 px y caía a «C. / Ross Sr.»). Las líneas van de a `alto`.
+      const masDeDosLineas = el.scrollHeight > alto * (LINEAS_MAXIMAS + 0.5)
       const palabraQueNoCabe = el.scrollWidth > el.clientWidth + 1
       setUsarCorto(masDeDosLineas || palabraQueNoCabe)
     }
