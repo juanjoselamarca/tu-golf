@@ -148,6 +148,13 @@ test('portada B del evento: fotos 390 px claro y oscuro de cada pantalla y estad
     await anon.goto(`/torneo/${ryder.slug}/en-vivo`)
     await expect(anon.getByTestId('cabecera-del-evento')).toBeVisible({ timeout: 30_000 })
     await foto(anon, 'envivo-en-juego', tema)
+    // El en vivo del Padre-Hijo (#1088, tabla Gross·Neto·Thru·GWI) bajo la misma cabecera B del evento.
+    await anon.goto(`/torneo/${ph.slug}/en-vivo`)
+    await expect(anon.getByTestId('cabecera-del-evento')).toBeVisible({ timeout: 30_000 })
+    await expect(anon.getByRole('columnheader', { name: 'Thru' })).toBeVisible({ timeout: 30_000 })
+    await anon.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {})
+    await anon.waitForTimeout(900)
+    await anon.screenshot({ path: join(DIR, `envivo-padre-hijo-${tema}.png`), fullPage: true })
     // Sin señal: /live deja de responder; tras un ciclo (15 s) aparece el aviso con la hora del último marcador.
     await anon.goto(portada)
     await expect(anon.getByTestId('portada-tira-A').first()).toBeVisible({ timeout: 30_000 })
