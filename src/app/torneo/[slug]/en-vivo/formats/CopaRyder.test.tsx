@@ -48,11 +48,11 @@ const textoDe = (el: HTMLElement) => {
 }
 
 describe('CopaRyder (lienzo 10 · 10b · 10c)', () => {
-  it('lista: marcador por equipo, «primero a 3½», Junior a la izquierda y lo que queda al centro', () => {
+  it('lista: marcador por equipo, el titular del mockup, Junior a la izquierda y lo que queda al centro', () => {
     render(<CopaRyder copa={copa} />)
     expect(screen.getByLabelText('Junior: 1½ puntos')).toBeTruthy()
     expect(screen.getByLabelText('Senior: ½ puntos')).toBeTruthy()
-    expect(screen.getByText('Gana el primero en llegar a 3½')).toBeTruthy()
+    expect(screen.getByText('Junior lidera 1½ a ½')).toBeTruthy()
     const filas = screen.getAllByRole('button', { expanded: false })
     // Al centro, con nombre, quién va arriba (o ganó): el nombre corto del match (padre e hijo: el de pila).
     expect(textoDe(filas[0])).toBe('Tomás LamarcaTomásGanó 2&1Falta cerrar la tarjetaJuan José Lamarca')
@@ -116,10 +116,9 @@ describe('CopaRyder (lienzo 10 · 10b · 10c)', () => {
 })
 
 describe('CopaRyder: valor por match (decisión 01-dic)', () => {
-  it('con todo a 1: sin «vale», sin «puntos en juego» y la proyección de siempre', () => {
+  it('con todo a 1: sin «vale», sin «puntos en juego» y sin «Cierre proyectado» (Juanjo 10-dic: lo dice el GWI)', () => {
     const { container } = render(<CopaRyder copa={copa} />)
-    expect(container.textContent).not.toMatch(/vale|Copa a|puntos en juego|Capitanes/)
-    expect(screen.getByLabelText('Cierre proyectado: Junior 3, Senior 1')).toBeTruthy()
+    expect(container.textContent).not.toMatch(/vale|Copa a|puntos en juego|Capitanes|Cierre proyectado/)
   })
 
   it('un match a 2 con el capitán de un solo equipo: la C solo junto a ESE jugador y «×2» sobre el estado (inbox 10-dic)', () => {
@@ -155,7 +154,7 @@ describe('CopaRyder: valor por match (decisión 01-dic)', () => {
       matches: [ruizCorrea, { ...perezRoss, valor: 2 }],
     }
     render(<CopaRyder copa={decidida} />)
-    expect(screen.getByText('Junior gana la copa')).toBeTruthy()
+    expect(screen.getByText('Junior gana la copa 4 a 1')).toBeTruthy()
     expect(screen.getByText('7 puntos en juego · gana con 4')).toBeTruthy()
     expect(screen.queryByLabelText(/Cierre proyectado/)).toBeNull()
   })
@@ -248,9 +247,9 @@ describe('MarcadorDeLaCopa: alto reservable (la portada lo guarda mientras carga
     const gap = parseInt((leyenda.parentElement as HTMLElement).style.gap, 10)
     const rotulo = screen.getByTestId('rotulo-puntos-ganados')
     expect(parseInt(rotulo.style.lineHeight, 10) + gap + ALTO_TIRA_DE_LA_COPA_PX + gap + minLeyenda).toBe(ALTO_DEL_MARCADOR_DE_LA_COPA_PX)
-    // En juego: titular + «Cierre proyectado», cada una con su alto de línea fijo.
+    // En juego con todo a 1: solo el titular (sin «Cierre proyectado»), con su alto de línea fijo.
     const lineas = Array.from(leyenda.children) as HTMLElement[]
-    expect(lineas).toHaveLength(2)
+    expect(lineas).toHaveLength(1)
     for (const l of lineas) expect(l.style.lineHeight).toBe('20px')
   })
 })
@@ -281,43 +280,28 @@ describe('MarcadorDeLaCopa: la leyenda nunca pasa de dos líneas (Fable 3ª vuel
     expect(screen.queryByLabelText(/Cierre proyectado/)).toBeNull()
   })
 
-  it('la proyección va en una sola línea: sin envolver; si no cabe se cortan los nombres, nunca los puntos', () => {
-    render(<MarcadorDeLaCopa copa={copa} />)
-    const proyeccion = screen.getByTestId('proyeccion-de-la-copa')
-    expect(proyeccion.style.whiteSpace).toBe('nowrap')
-    expect(proyeccion.style.flexWrap).toBe('')
-    for (const lado of ['A', 'B']) {
-      const puntos = screen.getByTestId(`proyeccion-puntos-${lado}`)
-      // El número no se encoge ni vive dentro de un span que corta con «…».
-      expect(puntos.style.flexShrink).toBe('0')
-      for (let el: HTMLElement | null = puntos; el && el !== proyeccion; el = el.parentElement) expect(el.style.textOverflow).not.toBe('ellipsis')
-      // El nombre sí cede.
-      expect((puntos.previousElementSibling as HTMLElement).style.textOverflow).toBe('ellipsis')
-    }
-    expect(screen.getByTestId('proyeccion-puntos-B').textContent).toBe('1')
+  it('con puntaje personalizado: titular del mockup y debajo «7 puntos en juego · gana con 4»', () => {
+    render(<MarcadorDeLaCopa copa={estados[1][1]} />)
+    const lineas = Array.from(screen.getByTestId('leyenda-del-marcador').children).map((l) => l.textContent)
+    expect(lineas).toEqual(['Junior lidera 1½ a ½', '7 puntos en juego · gana con 4'])
   })
 })
 
 
 describe('MarcadorDeLaCopa: dos marcadores que no se confunden (simulación 09-dic)', () => {
-  it('las tiras van rotuladas «Puntos ganados» y la proyección dice «Cierre proyectado:» a 13 px, en color de texto', () => {
+  it('las tiras van rotuladas «Puntos ganados» y no hay segundo marcador (sin «Cierre proyectado»)', () => {
     render(<MarcadorDeLaCopa copa={copa} />)
     const grupo = screen.getByRole('group', { name: 'Marcador de la copa' })
     expect(within(grupo).getByText('Puntos ganados')).toBeTruthy()
-    const proyeccion = screen.getByTestId('proyeccion-de-la-copa')
-    expect(proyeccion.style.fontSize).toBe('13px')
-    const rotulo = within(proyeccion).getByText('Cierre proyectado:')
-    // Ni 11 px ni versalitas: hereda los 13 px de la línea.
-    expect(rotulo.style.fontSize).toBe('')
-    expect(rotulo.style.textTransform).toBe('')
-    expect(rotulo.style.color).toBe('var(--text-2)')
+    expect(screen.queryByTestId('proyeccion-de-la-copa')).toBeNull()
+    expect(grupo.textContent).not.toMatch(/Cierre proyectado/)
   })
 
-  it('el lector de pantalla oye el marcador: cada tira y la proyección son elementos con nombre', () => {
+  it('el lector de pantalla oye el marcador: cada tira es un elemento con nombre', () => {
     render(<MarcadorDeLaCopa copa={copa} />)
     const grupo = screen.getByRole('group', { name: 'Marcador de la copa' })
     const nombres = within(grupo).getAllByRole('img').map((el) => el.getAttribute('aria-label'))
-    expect(nombres).toEqual(['Junior: 1½ puntos', 'Senior: ½ puntos', 'Cierre proyectado: Junior 3, Senior 1'])
+    expect(nombres).toEqual(['Junior: 1½ puntos', 'Senior: ½ puntos'])
   })
 })
 

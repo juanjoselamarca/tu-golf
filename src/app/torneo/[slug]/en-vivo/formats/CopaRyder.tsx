@@ -27,7 +27,7 @@ import { GwiCaraACara } from './GwiCaraACara'
 import { CelebracionDeLaCopa, FranjaDeLaCopa } from './CelebracionDeLaCopa'
 import {
   avisoDeLaCopaAlOrganizador, hoyosDelDuelo, apellidosDelMatch, inicialesDelMatch, ladoDelJugador, lineaDePuntosDeLaCopa, orientarMatch,
-  puntosDeCopa, ROTULO_CIERRE_PROYECTADO, titularDeLaCopa, titularDelMatch,
+  puntosDeCopa, titularDeLaCopa, titularDelMarcadorDeLaCopa, titularDelMatch,
 } from './copa-texto'
 
 const SANS = "var(--font-dm-sans, 'DM Sans', sans-serif)"
@@ -185,17 +185,17 @@ function marcadorDeLaCelebracion(copa: CopaEnVivo, resultado: LadoDeCopa | 'empa
 export const ALTO_TIRA_DE_LA_COPA_PX = 52
 /** Separación entre las tiras y cada línea de la leyenda. */
 const GAP_DEL_MARCADOR_PX = 6
-/** Alto de cada línea de la leyenda (titular, puntos, «Cierre proyectado»): fijo, para poder reservarlo. */
+/** Alto de cada línea de la leyenda (titular y puntos en juego): fijo, para poder reservarlo. */
 const LINEA_DEL_MARCADOR_PX = 20
 /**
- * La leyenda tiene como mucho dos líneas y las reserva siempre: titular + «Cierre proyectado» en juego; titular + lo
- * que vale la copa (puntaje personalizado) decidida, virtual o con matches por resolver. La proyección no va con la
- * copa virtual (el titular ya dice quién gana) ni junto a la línea de puntos (sería la tercera).
+ * La leyenda tiene como mucho dos líneas y las reserva siempre: el titular (el del mockup, `titularDelMarcadorDeLaCopa`)
+ * y, con puntaje personalizado, lo que vale la copa. Sin «Cierre proyectado» (Juanjo 10-dic): el GWI del en vivo ya
+ * dice cómo viene la copa.
  */
 const ALTO_LEYENDA_DEL_MARCADOR_PX = LINEA_DEL_MARCADOR_PX * 2 + GAP_DEL_MARCADOR_PX
 /**
  * Rótulo de las tiras: lo grande son los puntos YA ganados (matches cerrados). Sin él, la familia leía dos marcadores
- * que no calzan (las tiras y «Cierre proyectado»).
+ * que no calzan (las tiras y la proyección que había debajo).
  */
 export const ROTULO_PUNTOS_GANADOS = 'Puntos ganados'
 /** Alto del rótulo sobre las tiras (su línea + la separación): el hueco de carga deja las tiras donde van a quedar. */
@@ -208,13 +208,10 @@ export const ALTO_DEL_MARCADOR_DE_LA_COPA_PX =
 export function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
   const { lados, marcador } = copa
   if (!lados || !marcador) return null
-  const titular = titularDeLaCopa(copa)
-  // Con puntaje personalizado: cuánto vale la copa, si el titular no lo dice ya (copa decidida o virtual).
+  const titular = titularDelMarcadorDeLaCopa(copa)
+  // Con puntaje personalizado: cuánto vale la copa, si el titular no lo dice ya (antes del primer punto).
   const puntos = lineaDePuntosDeLaCopa(copa)
   const caption = puntos !== titular ? puntos : null
-  // «Cierre proyectado» solo mientras se juega: ni decidida ni virtual (el titular ya dice quién gana), y sin la línea
-  // de puntos al lado (el tope de la leyenda es de dos líneas).
-  const hayProyeccion = marcador.enJuego + marcador.porCerrar > 0 && !marcador.decidida && !marcador.virtual && !caption
   // role="img": el nombre accesible de la tira se lee (un aria-label en un div sin rol no lo anuncia el lector).
   const tira = (lado: LadoDeCopa) => (
     <div
@@ -242,31 +239,6 @@ export function MarcadorDeLaCopa({ copa }: { copa: CopaEnVivo }) {
       <div data-testid="leyenda-del-marcador" style={{ display: 'flex', flexDirection: 'column', gap: `${GAP_DEL_MARCADOR_PX}px`, minHeight: `${ALTO_LEYENDA_DEL_MARCADOR_PX}px` }}>
       {titular && <p style={{ margin: 0, textAlign: 'center', fontSize: '15px', fontWeight: 600, lineHeight: `${LINEA_DEL_MARCADOR_PX}px` }}>{titular}</p>}
       {caption && <p className="num" style={{ margin: 0, textAlign: 'center', fontSize: '13px', lineHeight: `${LINEA_DEL_MARCADOR_PX}px`, color: 'var(--text-2)' }}>{caption}</p>}
-      {hayProyeccion && (
-        // role="img": el aria-label de un párrafo no se anuncia (el lector leía un párrafo vacío).
-        <p
-          role="img"
-          aria-label={`${ROTULO_CIERRE_PROYECTADO}: ${lados.A.nombre} ${puntosDeCopa(marcador.proyectado.A)}, ${lados.B.nombre} ${puntosDeCopa(marcador.proyectado.B)}`}
-          // Una línea siempre (alto reservado): a 360 px con nombres largos se corta en «…» y el aria-label lo dice entero.
-          data-testid="proyeccion-de-la-copa"
-          style={{ margin: 0, display: 'flex', justifyContent: 'center', alignItems: 'baseline', gap: '8px', fontSize: '13px', lineHeight: `${LINEA_DEL_MARCADOR_PX}px`, whiteSpace: 'nowrap', minWidth: 0 }}
-        >
-          {/* 13 px y color secundario de texto (AA): a 11 px en versalitas grises no se leía al sol. */}
-          <span aria-hidden style={{ flexShrink: 0, color: 'var(--text-2)' }}>
-            {ROTULO_CIERRE_PROYECTADO}:
-          </span>
-          {/* Se cortan los nombres, nunca los números: cada equipo es nombre (cede) + puntos (fijo). */}
-          <span aria-hidden className="num" style={{ display: 'flex', alignItems: 'baseline', minWidth: 0, fontVariantNumeric: 'tabular-nums', color: 'var(--text-2)' }}>
-            {(['A', 'B'] as const).map((lado) => (
-              <span key={lado} data-testid={`proyeccion-${lado}`} style={{ display: 'flex', alignItems: 'baseline', gap: '4px', minWidth: 0, color: EQUIPO[lado].texto, fontWeight: 600 }}>
-                {lado === 'B' && <span style={{ flexShrink: 0, color: 'var(--text-2)', fontWeight: 400, whiteSpace: 'pre' }}>{' · '}</span>}
-                <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{lados[lado].nombre}</span>
-                <span data-testid={`proyeccion-puntos-${lado}`} style={{ flexShrink: 0 }}>{puntosDeCopa(marcador.proyectado[lado])}</span>
-              </span>
-            ))}
-          </span>
-        </p>
-      )}
       </div>
     </div>
   )
