@@ -4,6 +4,7 @@
 // Muestra fecha formateada, lugar, formato, hoyos, cupos y jugadores inscritos.
 
 import { getFormat, KNOWN_FORMAT_KEYS } from '@/golf/formats'
+import { nombreDelModo } from '@/golf/core/rules'
 
 export interface TournamentEventCardProps {
   dateStart: string | null
@@ -37,7 +38,6 @@ function formatName(format: string): string {
   return format
 }
 
-const MODO_LABEL: Record<string, string> = { gross: 'Bruto', neto: 'Neto' }
 
 export function TournamentEventCard({
   dateStart,
@@ -52,7 +52,7 @@ export function TournamentEventCard({
 }: TournamentEventCardProps) {
   const datePretty = formatDatePretty(dateStart)
   const location = [courseName, courseCity].filter(Boolean).join(', ')
-  const fmtName = `${formatName(formatoJuego)} ${MODO_LABEL[modoJuego] ?? ''}`
+  const fmtName = `${formatName(formatoJuego)} ${modoJuego === 'gross' || modoJuego === 'neto' ? nombreDelModo(modoJuego) : ''}`
 
   return (
     <div

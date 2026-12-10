@@ -38,10 +38,15 @@ export function publicaPuntos(ronda: RondaDelFeed): boolean {
   return ronda.formato_juego === 'stableford' && ronda.muestra_puntos !== false
 }
 
-/** Chip de formato de la tarjeta: "<Formato> · bruto" cuando se publica la clasificación bruta. */
+/**
+ * Chip de formato de la tarjeta. Con la clasificación bruta dice la modalidad REAL (neto) y qué se ve:
+ * "Stroke Play Neto · en gross". Antes decía "Stroke Play · bruto" y se leía como una ronda gross: Juanjo
+ * reportó «la modalidad está equivocada» y «bruto no existe en golf» (inbox 45223c6c, 27-nov).
+ */
 export function chipDeFormato(ronda: RondaDelFeed): string {
-  const formato = formatLabel(ronda.formato_juego)
-  return esClasificacionBruta(ronda) ? `${formato} · ${COPY_CHIP_BRUTO}` : formato
+  return esClasificacionBruta(ronda)
+    ? `${formatLabel(ronda.formato_juego, 'neto')} · ${COPY_CHIP_BRUTO}`
+    : formatLabel(ronda.formato_juego)
 }
 
 export interface ScoreDeLaFila {

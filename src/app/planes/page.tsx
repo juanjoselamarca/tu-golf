@@ -14,7 +14,7 @@ const YEARLY_PRICE = '$34.990'
 const YEARLY_MONTHLY_EQUIV = '$2.916'
 
 const FREE_FEATURES = [
-  'Todos los formatos bruto',
+  'Todos los formatos gross',
   'Scoring completo',
   'Índice Golfers+',
   'Import de rondas',

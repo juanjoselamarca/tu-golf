@@ -9,7 +9,7 @@ describe('IndividualLeaderboard del torneo en vivo — vista sólo bruta', () =>
     render(<IndividualLeaderboard players={jugadores} format="stroke_play" modo="gross" holeCount={9} soloBruto />)
     expect(screen.queryByText('HCP Cancha')).toBeNull()
     expect(screen.queryByText('Neto')).toBeNull()
-    expect(screen.getByText('Bruto')).toBeTruthy()
+    expect(screen.getByText('Gross')).toBeTruthy()
   })
   it('sin soloBruto: HCP y Neto como siempre', () => {
     render(<IndividualLeaderboard players={[{ ...jugadores[0], handicap_index: 12, net_total: 3 }]} format="stroke_play" modo="neto" holeCount={9} />)
