@@ -56,12 +56,12 @@ export function valorDeMatch(valor: unknown): ValorDeMatch {
 }
 
 /**
- * La copa tiene puntaje personalizado: algún match vale distinto de 1 o lleva la marca «Capitanes». FUENTE ÚNICA de
- * cuándo se muestra el valor (vistas, texto compartido) y del estado del interruptor del organizador: con todo a 1 y sin
- * marca, la copa se ve exactamente como antes.
+ * La copa tiene puntaje personalizado: algún match vale distinto de 1. FUENTE ÚNICA de cuándo se muestra el valor
+ * (vistas, texto compartido) y del estado del interruptor del organizador: con todo a 1, la copa se ve exactamente
+ * como antes. El capitán es de cada equipo (`categories.capitan_player_id`), no del match: no cuenta acá.
  */
-export function copaConPuntajePersonalizado(matches: ReadonlyArray<{ valor?: number | null; capitanes?: boolean | null }>): boolean {
-  return matches.some((m) => valorDeMatch(m.valor) !== VALOR_DE_MATCH_POR_DEFECTO || m.capitanes === true)
+export function copaConPuntajePersonalizado(matches: ReadonlyArray<{ valor?: number | null }>): boolean {
+  return matches.some((m) => valorDeMatch(m.valor) !== VALOR_DE_MATCH_POR_DEFECTO)
 }
 
 /** Puntos en juego de la copa: la suma de lo que vale cada match. */

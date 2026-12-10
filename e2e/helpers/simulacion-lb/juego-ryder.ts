@@ -80,7 +80,7 @@ async function elegirAnotadorAntesDeIniciar(p: Page, b: Bitacora) {
   if (heredados < compartidas) b.hallazgo({ sev: 'P1', rol: 'organizador', que: `Un match de la misma salida no tomó solo el anotador ya elegido (${heredados} de ${compartidas})`, evidencia: '35b-ryder-anotador-antes-de-iniciar.png' })
 }
 
-/** Ryder: 6 matches de 2, lado Junior/Senior en el panel (#962), Capitanes vale 2, iniciar. */
+/** Ryder: 6 matches de 2, lado Junior/Senior en el panel (#962), Capitanes vale 2, un capitán por equipo, iniciar. */
 export async function armarRyder(p: Page, b: Bitacora, ev: Evento) {
   await p.goto(ev.ryder)
   await irAPaso(p, 'Grupos')
@@ -104,8 +104,13 @@ export async function armarRyder(p: Page, b: Bitacora, ev: Evento) {
   await p.getByRole('switch', { name: 'Puntaje personalizado' }).click()
   await p.waitForTimeout(1500)
   await p.getByRole('button', { name: 'Capitanes vale 2 puntos' }).click()
-  await p.getByRole('button', { name: 'Capitanes: match de capitanes' }).click()
   await p.waitForTimeout(1500)
+  // Un capitán por equipo (inbox 10-dic): los dos del match de capitanes. La C va solo junto a ellos en el tablero.
+  for (const [lado, clave] of [['Junior', MATCHES[0].junior], ['Senior', MATCHES[0].senior]] as const) {
+    const capitan = p.getByRole('combobox', { name: lado, exact: true })
+    if (await capitan.count()) { await capitan.selectOption({ label: jugador(clave).nombre }); await p.waitForTimeout(800) }
+    else b.hallazgo({ sev: 'P1', rol: 'organizador', que: `No aparece el selector de capitán del equipo ${lado}` })
+  }
   await foto(p, '35-ryder-capitanes-vale-2')
   await elegirAnotadorAntesDeIniciar(p, b)
   await iniciar(p, b, 'ryder')

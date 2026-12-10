@@ -15,8 +15,8 @@ export const PARAM_MATCH_DE_LA_COPA = 'match'
 
 /**
  * Código de la tarjeta que quien mira acaba de cerrar. En una copa, «Ver la tarjeta» en el match abierto (salida a la
- * ronda: corregir, guardar en el historial); en el en vivo de un evento, además, dice que viene de finalizar (su
- * siguiente tarjeta o «Volver al evento», `siguientePasoDelAnotador`). Viaja SOLO en la URL de quien la anotó: la copa
+ * ronda: corregir, guardar en el historial); en el en vivo de un evento, además, dice que viene de finalizar («quedó
+ * registrada», `TarjetaRegistrada`). Viaja SOLO en la URL de quien la anotó: la copa
  * no lleva códigos (la ve el visor sin sesión).
  */
 export const PARAM_TARJETA_DEL_MATCH = 'tarjeta'

@@ -15,9 +15,11 @@
 //                      Sin guard: fila en `SIN_GUARD`. Con guard pero sin rechazo
 //                      (lee la sesión y atiende igual al anónimo): fila en
 //                      `SESION_OPCIONAL`. Las dos listas llevan el motivo.
-// El guard y el rechazo cuentan en el cuerpo del handler o en un helper del mismo
-// archivo que el handler llama (ej. `getAuthUser()` en `/api/game`). Los
-// comentarios no cuentan: se quitan antes de analizar.
+// El guard y el rechazo cuentan en el cuerpo del handler, en un helper del mismo
+// archivo que el handler llama (ej. `getAuthUser()` en `/api/game`), también a
+// través de otro helper, o en una puerta de `GUARDS_COMPARTIDOS` que la ruta
+// importa de su módulo y llama (ej. `torneoDelOrganizador`). Los comentarios no
+// cuentan: se quitan antes de analizar.
 //
 // Qué NO mira: que el rechazo dependa del guard. Un handler que lee la sesión,
 // responde 401 por otra cosa y atiende al anónimo pasa (hoy: `push/round-update`,
@@ -28,6 +30,19 @@ import { readdirSync, readFileSync, statSync } from 'fs'
 import { join, relative, sep } from 'path'
 
 const API = join(process.cwd(), 'src', 'app', 'api')
+
+/**
+ * Puertas de auth compartidas entre rutas (viven fuera del `route.ts`). Se lee su cuerpo real: si una pierde el
+ * `auth.getUser()` o el 401, las rutas que la usan vuelven a fallar acá. Cuentan solo si la ruta la importa de ESE
+ * módulo y la llama.
+ */
+const GUARDS_COMPARTIDOS: Record<string, { modulo: string; archivo: string }> = {
+  torneoDelOrganizador: { modulo: '@/lib/api/torneo-del-organizador', archivo: 'src/lib/api/torneo-del-organizador.ts' },
+}
+type Puerta = { nombre: string; modulo: string; cuerpo: string }
+const PUERTAS: Puerta[] = Object.entries(GUARDS_COMPARTIDOS).map(([nombre, { modulo, archivo }]) => ({
+  nombre, modulo, cuerpo: readFileSync(join(process.cwd(), archivo), 'utf8'),
+}))
 
 /** Lee la sesión del usuario (cookie de Supabase verificada en el servidor). */
 const GUARD_SESION = /auth\.getUser\(|auth\.getClaims\(/
@@ -109,7 +124,7 @@ const RE_TOP = /^(?:export\s+)?(?:async\s+function|function|const|let|type|inter
  * Handlers de un `route.ts` que no cumplen la regla de su zona.
  * `ruta` va sin `/api` y sin `/route.ts` (ej. `torneos/[slug]/start`).
  */
-export function ofensasDeRuta(ruta: string, fuente: string): Ofensa[] {
+export function ofensasDeRuta(ruta: string, fuente: string, puertas: readonly Puerta[] = PUERTAS): Ofensa[] {
   const src = fuente.replace(COMENTARIOS, '')
   const cortes = [...src.matchAll(RE_TOP)].map((m) => ({ nombre: m[1], inicio: m.index ?? 0 }))
   const cuerpo = (inicio: number) => {
@@ -120,10 +135,19 @@ export function ofensasDeRuta(ruta: string, fuente: string): Ofensa[] {
   const helpers = cortes
     .filter((c) => !/^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/.test(c.nombre))
     .map((c) => ({ nombre: c.nombre, cuerpo: cuerpo(c.inicio) }))
+  // Puertas compartidas que este archivo importa de su módulo: cuentan como un helper más.
+  for (const p of puertas) {
+    const importa = new RegExp(`import\\s*\\{[^}]*\\b${p.nombre}\\b[^}]*\\}\\s*from\\s*['"]${p.modulo}['"]`).test(src)
+    if (importa) helpers.push({ nombre: p.nombre, cuerpo: p.cuerpo.replace(COMENTARIOS, '') })
+  }
   // `(?<![.\w$])`: la llamada al helper local, no un método de otro objeto (`req.headers.get(` no es `get()`).
-  const cumple = (texto: string, guard: RegExp) =>
+  // Recursivo (handler → `acceso()` → `torneoDelOrganizador()`), sin volver a un helper ya visto.
+  const cumple = (texto: string, guard: RegExp, vistos: ReadonlySet<string> = new Set()): boolean =>
     guard.test(texto) ||
-    helpers.some((h) => new RegExp(`(?<![.\\w$])${h.nombre}\\(`).test(texto) && guard.test(h.cuerpo))
+    helpers.some((h) =>
+      !vistos.has(h.nombre) &&
+      new RegExp(`(?<![.\\w$])${h.nombre}\\(`).test(texto) &&
+      cumple(h.cuerpo, guard, new Set([...vistos, h.nombre])))
 
   const ofensas: Ofensa[] = []
   for (const m of src.matchAll(RE_HANDLER)) {
@@ -160,6 +184,18 @@ const handlers = archivos.flatMap((a) => [...a.src.matchAll(RE_HANDLER)].map((m)
 const ofensas = archivos.flatMap((a) => ofensasDeRuta(a.ruta, a.src))
 
 describe('canario — cada ruta de API autentica o está declarada pública', () => {
+  it('cada puerta compartida exporta una sola función: su cuerpo leído es el de la puerta y no el de un vecino', () => {
+    for (const p of PUERTAS) {
+      // Toda función de primer nivel, exportada o no: un helper con su propio getUser/401 haría contar como puerta
+      // un archivo cuya puerta real ya no los tiene.
+      const funciones = p.cuerpo.match(/^(export\s+)?(default\s+)?(async\s+)?function\b/gm) ?? []
+      const flechas = p.cuerpo.match(/^(export\s+)?(const|let|var)\s+\w+\s*(:[^=]+)?=\s*(async\s*)?(\(|function\b|\w+\s*=>)/gm) ?? []
+      const reexporta = /^export\s*(\{|\*|default\b(?!\s+(async\s+)?function))/m.test(p.cuerpo)
+      expect({ puerta: p.nombre, funciones: funciones.length + flechas.length, reexporta }).toEqual({ puerta: p.nombre, funciones: 1, reexporta: false })
+      expect(p.cuerpo).toMatch(new RegExp(`^export\\s+(async\\s+)?function\\s+${p.nombre}\\b`, 'm'))
+    }
+  })
+
   it('el barrido ve las rutas de verdad (no pasa en vacío)', () => {
     expect(archivos.length).toBeGreaterThanOrEqual(100)
     expect(handlers.length).toBeGreaterThanOrEqual(archivos.length)
@@ -231,6 +267,28 @@ describe('ofensasDeRuta — el analizador distingue lo que tiene que distinguir'
     const noLlama = `${helper}export async function PATCH() {\n  return NextResponse.json({})\n}\n`
     expect(ofensasDeRuta('game', llama)).toEqual([])
     expect(ofensasDeRuta('game', noLlama)).toEqual([{ handler: 'PATCH game', falta: 'sesion' }])
+  })
+
+  it('una puerta compartida cuenta solo si se importa de su módulo y se llama (también vía un helper local)', () => {
+    const puerta = { nombre: 'puerta', modulo: '@/lib/api/puerta', cuerpo: `export async function puerta() {\n  ${SESION}\n}\n` }
+    const imp = `import { puerta } from '@/lib/api/puerta'\n`
+    const viaHelper = `${imp}const acceso = (s: string) => puerta(s)\n\nexport async function GET() {\n  const a = await acceso('x')\n  return NextResponse.json(a)\n}\n`
+    const sinImport = `const acceso = (s: string) => puerta(s)\n\nexport async function GET() {\n  return NextResponse.json(await acceso('x'))\n}\n`
+    const sinLlamar = `${imp}export async function GET() {\n  return NextResponse.json({})\n}\n`
+    expect(ofensasDeRuta('torneos/[slug]/x', viaHelper, [puerta])).toEqual([])
+    expect(ofensasDeRuta('torneos/[slug]/x', sinImport, [puerta])).toEqual([{ handler: 'GET torneos/[slug]/x', falta: 'sesion' }])
+    expect(ofensasDeRuta('torneos/[slug]/x', sinLlamar, [puerta])).toEqual([{ handler: 'GET torneos/[slug]/x', falta: 'sesion' }])
+    const sinRechazo = { ...puerta, cuerpo: 'export async function puerta() {\n  return supabase.auth.getUser()\n}\n' }
+    expect(ofensasDeRuta('torneos/[slug]/x', viaHelper, [sinRechazo])).toEqual([{ handler: 'GET torneos/[slug]/x', falta: 'rechazo' }])
+  })
+
+  it('las rutas de la copa (capitanes, valor-en-copa) autentican con la puerta real `torneoDelOrganizador`', () => {
+    for (const ruta of ['torneos/[slug]/capitanes', 'torneos/[slug]/valor-en-copa']) {
+      const a = archivos.find((x) => x.ruta === ruta)
+      expect(a, ruta).toBeDefined()
+      expect(ofensasDeRuta(ruta, a!.src), ruta).toEqual([])
+      expect(ofensasDeRuta(ruta, a!.src, []).length, `${ruta} sin la puerta tiene que ofender`).toBeGreaterThan(0)
+    }
   })
 
   it('en api/admin la sesión sola no alcanza: hace falta el guard de admin', () => {

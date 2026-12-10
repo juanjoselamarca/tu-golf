@@ -17,14 +17,21 @@ export interface TarjetaParaQuienAnota {
 
 /** Con anotador fijo y su cuenta borrada: nadie puede anotar hasta que el organizador elija otro. */
 export const TEXTO_NADIE_ANOTA = 'Nadie anota: elige anotador'
+/** Lo mismo, en una fila que trae al lado el botón «Elegir» (el texto no repite la orden que ya da el botón). */
+export const TEXTO_SIN_ANOTADOR = 'Sin anotador'
+
+/** ¿La tarjeta tiene anotador fijo pero su cuenta ya no existe? Nadie puede anotarla hasta que se elija otro. */
+export function quedoSinAnotador(t: Pick<TarjetaParaQuienAnota, 'adminMode' | 'anotador'>): boolean {
+  return t.adminMode && !t.anotador
+}
 
 /**
  * El texto de quién anota. Por equipos sin anotador fijo: null (entra quien creó la ronda; la fila no dice nada).
  * `userId`: el organizador que mira.
  */
 export function textoDeQuienAnota(t: TarjetaParaQuienAnota, userId: string | null): string | null {
-  if (t.adminMode) {
-    if (!t.anotador) return TEXTO_NADIE_ANOTA
+  if (quedoSinAnotador(t)) return TEXTO_NADIE_ANOTA
+  if (t.adminMode && t.anotador) {
     return t.anotador.userId === userId ? 'Anotas tú' : `Anota ${t.anotador.nombre ?? 'otra persona'}`
   }
   return isTeamFormat(t.formatoJuego) ? null : 'Anota cada jugador'

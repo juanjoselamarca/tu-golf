@@ -48,11 +48,11 @@ vi.mock('./EnVivoDesdeLive', () => ({
   default: ({ slug, matchAbierto }: { slug: string; matchAbierto?: string | null }) => <p>DESDE LIVE {slug}{matchAbierto ? ` match=${matchAbierto}` : ''}</p>,
 }))
 vi.mock('./LiveView', () => ({
-  default: ({ audiencia, conSesion, matchAbierto, siguientePaso, tarjetaRegistrada }: { audiencia: string; conSesion: boolean; matchAbierto?: string | null; siguientePaso?: { tipo: string; href: string } | null; tarjetaRegistrada?: boolean }) => (
+  default: ({ audiencia, conSesion, matchAbierto, siguientePaso, tarjetaRegistrada }: { audiencia: string; conSesion: boolean; matchAbierto?: string | null; siguientePaso?: import('@/lib/torneo/siguiente-del-anotador').SiguientePasoDelAnotador | null; tarjetaRegistrada?: boolean }) => (
     <>
       {tarjetaRegistrada && <p>REGISTRADA</p>}
       <p>LIVEVIEW {audiencia} {conSesion ? 'con-sesion' : 'anonimo'}{matchAbierto ? ` match=${matchAbierto}` : ''}</p>
-      {siguientePaso && <p>PASO {siguientePaso.tipo} {siguientePaso.href}</p>}
+      {siguientePaso && <p>PASO {siguientePaso.tipo} {siguientePaso.tipo === 'anotar' ? siguientePaso.href : siguientePaso.opciones.map(o => o.href).join(' ')}</p>}
     </>
   ),
 }))
@@ -196,12 +196,12 @@ describe('/torneo/[slug]/en-vivo — el anotador de un evento (simulación LB Op
     expect(screen.queryByText('REGISTRADA')).toBeNull()
   })
 
-  it('tras finalizar la última: «Volver al evento», aunque sus tarjetas no se puedan leer', async () => {
+  it('tras finalizar la última (o sin poder leer sus tarjetas): sin paso; la vuelta al evento es la de la cabecera', async () => {
     estado.user = { id: 'u-anotador' }
     estado.evento = EVENTO
     estado.pantallas = new Error('base caída')
     await pintar('copa-verano', { tarjeta: 'ABC123' })
-    expect(screen.getByText('PASO volver /evento/lb-open')).toBeTruthy()
+    expect(screen.queryByText(/^PASO/)).toBeNull()
     expect(captureError).toHaveBeenCalled()
   })
 

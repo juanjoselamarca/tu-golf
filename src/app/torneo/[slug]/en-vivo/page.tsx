@@ -54,11 +54,11 @@ export default async function LivePage(props: PageProps) {
     fetchEventoDelEnVivo(supabase as unknown as SupabaseClient, row.id),
   ])
   // Owner or admin; a failed read shows the player's view (the public page never fails for this).
-  // En un evento, quien anota ve su siguiente tarjeta (o «Volver al evento» si viene de finalizar la última).
+  // En un evento, quien anota ve su siguiente tarjeta como acción principal (la vuelta al evento es la de la cabecera).
   const vieneDeFinalizar = tarjetaPedidaDelMatch(params?.[PARAM_TARJETA_DEL_MATCH]) != null
   const [esOrganizador, siguientePaso] = await Promise.all([
     viewerCanOrFalse(row, user?.id, 'tournament.view', 'torneo.en-vivo.acceso'),
-    user && evento ? siguientePasoEnElEvento(supabase, user.id, evento, slug, vieneDeFinalizar) : null,
+    user && evento ? siguientePasoEnElEvento(supabase, user.id, evento, slug) : null,
   ])
 
   // Índices: lectura canónica de #509 (servicio; solo entra al cálculo).
@@ -95,10 +95,10 @@ export default async function LivePage(props: PageProps) {
 
 /**
  * La siguiente tarjeta del anotador en el evento (`siguientePasoDelAnotador`). Nunca rompe el en vivo: si sus tarjetas
- * no se pueden leer, se reporta y, si viene de finalizar, igual se le ofrece volver al evento.
+ * no se pueden leer, se reporta y no se ofrece nada (la cabecera igual vuelve al evento).
  */
 async function siguientePasoEnElEvento(
-  supabase: Awaited<ReturnType<typeof createClient>>, userId: string, evento: EventoDelEnVivoConTorneos, torneoQueMira: string, vieneDeFinalizar: boolean,
+  supabase: Awaited<ReturnType<typeof createClient>>, userId: string, evento: EventoDelEnVivoConTorneos, torneoQueMira: string,
 ): Promise<SiguientePasoDelAnotador | null> {
   let tarjetas: Awaited<ReturnType<typeof fetchPantallasQueAnotaEnElEvento>> = []
   try {
@@ -106,5 +106,5 @@ async function siguientePasoEnElEvento(
   } catch (err) {
     void captureError(err, { context: 'torneo.en-vivo.siguiente-tarjeta', level: 'warning', userId })
   }
-  return siguientePasoDelAnotador({ tarjetas, torneos: evento.torneos, eventoSlug: evento.slug, torneoQueMira, vieneDeFinalizar })
+  return siguientePasoDelAnotador({ tarjetas, torneos: evento.torneos, torneoQueMira })
 }

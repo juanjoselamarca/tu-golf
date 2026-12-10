@@ -83,10 +83,10 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
   const columnas = conGross ? 5 : 4
 
   const th: React.CSSProperties = {
-    padding: '10px 6px', fontFamily: MONO, fontSize: '12px', fontWeight: 500, letterSpacing: '0.06em',
+    padding: '10px 4px', fontFamily: MONO, fontSize: '12px', fontWeight: 500, letterSpacing: '0.02em',
     textTransform: 'uppercase', color: 'var(--text-2)', whiteSpace: 'nowrap',
   }
-  const td: React.CSSProperties = { padding: '0 6px', height: '56px', borderBottom: '1px solid var(--border-md)' }
+  const td: React.CSSProperties = { padding: '0 4px', height: '56px', borderBottom: '1px solid var(--border-md)' }
   const num: React.CSSProperties = { ...td, textAlign: 'center', fontVariantNumeric: 'tabular-nums' }
 
   return (
@@ -94,11 +94,12 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
       <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: SANS, color: 'var(--text)', tableLayout: 'auto' }}>
         <thead style={{ borderBottom: '1px solid var(--border-md)' }}>
           <tr>
-            <th style={{ ...th, textAlign: 'left', paddingLeft: '14px', width: '44px' }}>Pos</th>
-            <th style={{ ...th, textAlign: 'left' }}>{rotuloDelEquipo(sorted)}</th>
-            <th style={{ ...th, textAlign: 'center', width: '56px' }}>{principal}</th>
-            {conGross && <th style={{ ...th, textAlign: 'center', width: '52px' }}>Gross</th>}
-            <th style={{ ...th, textAlign: 'right', paddingRight: '14px', width: '48px' }}>Thru</th>
+            <th style={{ ...th, textAlign: 'left', paddingLeft: '12px', width: '38px' }}>Pos</th>
+            {/* El ancho de Pos/Neto/Gross/Thru lo fija su encabezado mono (nowrap): por eso el rótulo va con poco tracking y 4 px de padding, para que el nombre del equipo quepa en una línea (revisión 10-dic). */}
+            <th style={{ ...th, textAlign: 'left', width: '100%' }}>{rotuloDelEquipo(sorted)}</th>
+            <th style={{ ...th, textAlign: 'center', width: '48px' }}>{principal}</th>
+            {conGross && <th style={{ ...th, textAlign: 'center', width: '44px' }}>Gross</th>}
+            <th style={{ ...th, textAlign: 'right', paddingRight: '12px', width: '48px' }}>Thru</th>
           </tr>
         </thead>
         <tbody>
@@ -112,7 +113,7 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
             return (
               <Fragment key={t.id}>
                 <tr onClick={alternar} style={{ cursor: 'pointer', background: isLeader ? 'var(--leader-row-bg)' : undefined }}>
-                  <td style={{ ...td, paddingLeft: '14px', fontSize: '16px', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: isLeader ? 'var(--brand-on-bg)' : 'var(--text-2)' }}>
+                  <td style={{ ...td, paddingLeft: '12px', fontSize: '16px', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: isLeader ? 'var(--brand-on-bg)' : 'var(--text-2)' }}>
                     {posicion ?? EMPTY}
                   </td>
                   <td style={td}>
@@ -123,7 +124,7 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
                       className="focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
                       style={{
                         appearance: 'none', background: 'transparent', border: 0, padding: 0, margin: 0, color: 'inherit', font: 'inherit',
-                        minHeight: '44px', display: 'inline-flex', alignItems: 'center', gap: '6px', textAlign: 'left', cursor: 'pointer',
+                        minHeight: '44px', display: 'inline-flex', alignItems: 'center', gap: '4px', textAlign: 'left', cursor: 'pointer',
                         fontSize: '16px', fontWeight: 500,
                       }}
                     >
@@ -142,7 +143,7 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
                       {sinHoyos || t.gross_vs_par === undefined ? EMPTY : formatVsPar(t.gross_vs_par)}
                     </td>
                   )}
-                  <td style={{ ...num, textAlign: 'right', paddingRight: '14px', fontSize: '15px', color: 'var(--text-2)' }}>
+                  <td style={{ ...num, textAlign: 'right', paddingRight: '12px', fontSize: '15px', color: 'var(--text-2)' }}>
                     {formatThru(t.thru, holeCount)}
                   </td>
                 </tr>

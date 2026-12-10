@@ -76,7 +76,7 @@ export interface LiveViewProps {
    * entre sus dos torneos, sin la tarjeta del torneo, el progreso ni el Modo TV. null/undefined = en vivo normal.
    */
   evento?: EventoDelEnVivo | null
-  /** En un evento, la siguiente tarjeta de quien anota o «Volver al evento» (`siguientePasoDelAnotador`). */
+  /** En un evento, la tarjeta (o las tarjetas) que anota quien mira (`siguientePasoDelAnotador`). */
   siguientePaso?: SiguientePasoDelAnotadorTipo | null
   /** Quien anota llega desde «Finalizar» su tarjeta: se le confirma que quedó registrada (`TarjetaRegistrada`). */
   tarjetaRegistrada?: boolean
@@ -203,7 +203,7 @@ export default function LiveView({
     }
     if (format === 'match_play') {
       // Match play por grupos (Ryder del LB Open): la copa con sus matches reales.
-      if (data.copa) return <CopaRyder copa={data.copa} audiencia={audiencia} matchInicial={matchAbierto} tarjetaDelMatch={tarjetaDelMatch} llevarAlMatch={!siguientePaso || siguientePaso.tipo === 'volver'} />
+      if (data.copa) return <CopaRyder copa={data.copa} audiencia={audiencia} matchInicial={matchAbierto} tarjetaDelMatch={tarjetaDelMatch} llevarAlMatch={!siguientePaso} />
       const bracketMode = tournament.bracket_mode || 'one_vs_one'
       if (bracketMode === 'one_vs_one') {
         return <MatchPlayHeadToHead matches={filteredMatches} />

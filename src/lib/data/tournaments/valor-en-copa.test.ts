@@ -42,13 +42,13 @@ describe('esSinColumnasDeValorEnCopa / esCopaBloqueada', () => {
 })
 
 describe('leerValoresDeLaCopa', () => {
-  it('lee valor y marca por grupo; lo inválido vale 1', async () => {
+  it('lee el valor por grupo; lo inválido vale 1', async () => {
     const { cliente: c } = cliente([{ data: [
-      { id: 'g1', valor_en_copa: 2, es_capitanes: true }, { id: 'g2', valor_en_copa: 1, es_capitanes: false }, { id: 'g3', valor_en_copa: 9, es_capitanes: null },
+      { id: 'g1', valor_en_copa: 2 }, { id: 'g2', valor_en_copa: 1 }, { id: 'g3', valor_en_copa: 9 },
     ], error: null }])
     const valores = await leerValoresDeLaCopa(c, 't1')
     expect(Object.fromEntries(valores)).toEqual({
-      g1: { valor: 2, capitanes: true }, g2: { valor: 1, capitanes: false }, g3: { valor: 1, capitanes: false },
+      g1: { valor: 2 }, g2: { valor: 1 }, g3: { valor: 1 },
     })
   })
   it('sin la migración (42703) → mapa vacío: todo vale 1', async () => {
@@ -63,12 +63,12 @@ describe('leerValoresDeLaCopa', () => {
 
 describe('leerMatchesConValor', () => {
   it('con la migración: los matches con nombre y valor, disponible', async () => {
-    const { cliente: c } = cliente([{ data: [{ id: 'g1', name: 'Match 1', valor_en_copa: 3, es_capitanes: false }], error: null }])
-    expect(await leerMatchesConValor(c, 't1')).toEqual({ matches: [{ id: 'g1', nombre: 'Match 1', valor: 3, capitanes: false }], disponible: true })
+    const { cliente: c } = cliente([{ data: [{ id: 'g1', name: 'Match 1', valor_en_copa: 3 }], error: null }])
+    expect(await leerMatchesConValor(c, 't1')).toEqual({ matches: [{ id: 'g1', nombre: 'Match 1', valor: 3 }], disponible: true })
   })
   it('sin la migración: relee solo id y nombre, todo a 1, no disponible', async () => {
     const { cliente: c, pedidos } = cliente([{ data: null, error: { code: '42703' } }, { data: [{ id: 'g1', name: 'Match 1' }], error: null }])
-    expect(await leerMatchesConValor(c, 't1')).toEqual({ matches: [{ id: 'g1', nombre: 'Match 1', valor: 1, capitanes: false }], disponible: false })
+    expect(await leerMatchesConValor(c, 't1')).toEqual({ matches: [{ id: 'g1', nombre: 'Match 1', valor: 1 }], disponible: false })
     expect(pedidos[1].select).toBe('id, name')
   })
 })
@@ -86,19 +86,19 @@ describe('copaValoresBloqueados', () => {
 describe('escribirValorEnCopa', () => {
   it('un match: UPDATE del grupo dentro del torneo', async () => {
     const { cliente: c, pedidos } = cliente([{ data: [{ id: 'g1' }], error: null }])
-    expect(await escribirValorEnCopa(c, 't1', { tipo: 'match', grupoId: 'g1', valor: 2, capitanes: true })).toEqual({ ok: true })
-    expect(pedidos[0].update).toEqual({ valor_en_copa: 2, es_capitanes: true })
+    expect(await escribirValorEnCopa(c, 't1', { tipo: 'match', grupoId: 'g1', valor: 2 })).toEqual({ ok: true })
+    expect(pedidos[0].update).toEqual({ valor_en_copa: 2 })
     expect(pedidos[0].eq).toEqual([['id', 'g1'], ['tournament_id', 't1']])
   })
-  it('restablecer: UN UPDATE de todo el torneo a 1 sin marca', async () => {
+  it('restablecer: UN UPDATE de todo el torneo a 1', async () => {
     const { cliente: c, pedidos } = cliente([{ data: [{ id: 'g1' }, { id: 'g2' }], error: null }])
     expect(await escribirValorEnCopa(c, 't1', { tipo: 'restablecer' })).toEqual({ ok: true })
     expect(pedidos).toHaveLength(1)
-    expect(pedidos[0].update).toEqual({ valor_en_copa: 1, es_capitanes: false })
+    expect(pedidos[0].update).toEqual({ valor_en_copa: 1 })
     expect(pedidos[0].eq).toEqual([['tournament_id', 't1']])
   })
   it('rechazos: sin columnas, bloqueado por el trigger, grupo ajeno o inexistente', async () => {
-    const cambio = { tipo: 'match', grupoId: 'g1', valor: 2, capitanes: false } as const
+    const cambio = { tipo: 'match', grupoId: 'g1', valor: 2 } as const
     expect(await escribirValorEnCopa(cliente([{ data: null, error: { code: 'PGRST204' } }]).cliente, 't1', cambio)).toEqual({ ok: false, motivo: 'sin_columnas' })
     expect(await escribirValorEnCopa(cliente([{ data: null, error: { code: 'P0001', hint: 'copa_valores_bloqueados' } }]).cliente, 't1', cambio))
       .toEqual({ ok: false, motivo: 'bloqueado' })

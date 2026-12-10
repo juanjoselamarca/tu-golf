@@ -16,8 +16,8 @@ type EnJuegoOk = Extract<EnJuegoVM, { estado: 'ok' }>
  * «Ir» de la franja en juego (decisión de Juanjo 9-dic), según el rol: quien anota va a su scorer (el de grupo,
  * o `/score` si anota su fila en una ronda libre común); quien no, a la vista de espectador — la de la ronda
  * (`/ronda-libre/<código>`, la página en vivo de la ronda) o el en vivo del torneo (`rutaEnVivoDelTorneo`). Quien anota
- * en dos torneos del mismo evento y no se sabe cuál le toca, a la portada del evento a elegir (la misma ruta que
- * «Elegir qué anotar» del en vivo: `rutaDeLaPortadaParaRevisar`).
+ * en dos torneos del mismo evento y no se sabe cuál le toca, a la portada del evento, que tiene un «Anotar» por
+ * tarjeta (`rutaDeLaPortadaParaRevisar`).
  */
 export function rutaDeEnJuego(e: EnJuegoOk): string {
   if (e.tipo === 'evento') return rutaDeLaPortadaParaRevisar(e.slug)
