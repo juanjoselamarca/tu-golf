@@ -51,18 +51,28 @@ export function useTarjetasDeGrupo(tournamentId: string | null | undefined, slug
     () => (leida.estado === 'listo' ? { ...leida, tarjetas: conNombresDeFuera(leida.tarjetas, nombresDeFuera) } : leida),
     [leida, nombresDeFuera],
   )
+  const [nonce, setNonce] = useState(0)
+  // Si leer el nombre falla (señal de cancha), se reintenta con la próxima relectura (`nonce`) hasta que llegue.
+  const [nombresFallaron, setNombresFallaron] = useState(false)
   // Un anotador sin nombre conocido: se lee una vez por conjunto de cuentas.
   const sinNombre = lectura.estado === 'listo' ? anotadoresSinNombre(lectura.tarjetas).join(',') : ''
+  const reintentoDeNombres = nombresFallaron ? nonce : 0
   useEffect(() => {
     if (!slug || !sinNombre) return
     let vigente = true
     leerNombresDeAnotadores(slug)
-      .then((leidos) => { if (vigente && leidos.size > 0) setNombresDeFuera((prev) => new Map([...prev, ...leidos])) })
+      .then((leidos) => {
+        if (!vigente) return
+        setNombresFallaron(false)
+        if (leidos.size > 0) setNombresDeFuera((prev) => new Map([...prev, ...leidos]))
+      })
       // Sin el nombre la tarjeta dice «Anota otra persona»: se puede seguir y cambiar.
-      .catch((err) => { void captureError(err, { context: 'organizador.scoring.nombres-de-anotadores', meta: { slug } }) })
+      .catch((err) => {
+        if (vigente) setNombresFallaron(true)
+        void captureError(err, { context: 'organizador.scoring.nombres-de-anotadores', meta: { slug } })
+      })
     return () => { vigente = false }
-  }, [slug, sinNombre])
-  const [nonce, setNonce] = useState(0)
+  }, [slug, sinNombre, reintentoDeNombres])
   // La próxima lectura no pasa por «Cargando» ni tapa la lista si falla.
   const silenciosa = useRef(false)
   // Sube con cada `aplicarAnotador`: una lectura que salió antes trae el anotador viejo y no pisa lo pintado.

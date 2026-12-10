@@ -105,6 +105,19 @@ describe('useTarjetasDeGrupo · nombre del anotador que no juega', () => {
     expect(leerNombres).not.toHaveBeenCalled()
   })
 
+  it('si la ruta falla, la próxima relectura vuelve a pedir el nombre hasta que llega (señal de cancha)', async () => {
+    fetchTarjetas.mockResolvedValue([conPadre])
+    leerNombres.mockRejectedValueOnce(new Error('sin señal')).mockResolvedValue(new Map([['u-padre', 'Rodrigo Ossandón']]))
+    const { result } = renderHook(() => useTarjetasDeGrupo('t1', 'copa'))
+    await waitFor(() => expect(leerNombres).toHaveBeenCalledTimes(1))
+    await act(async () => { result.current.refrescar() })
+    await waitFor(() => {
+      const l = result.current.lectura
+      expect(l.estado === 'listo' && l.tarjetas[0].anotador).toEqual({ userId: 'u-padre', nombre: 'Rodrigo Ossandón' })
+    })
+    expect(leerNombres).toHaveBeenCalledTimes(2)
+  })
+
   it('aplicarAnotador con el nombre del buscador lo pinta al tiro, sin leer la ruta', async () => {
     fetchTarjetas.mockResolvedValue([t1])
     const { result } = renderHook(() => useTarjetasDeGrupo('t1', 'copa'))
