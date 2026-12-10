@@ -213,6 +213,11 @@ export function rutaPanelDelEvento(slugDelEvento: string): string {
   return `/organizador/evento/${encodeURIComponent(slugDelEvento)}`
 }
 
+/** Donde el organizador cambia la foto del evento (galería o la suya). */
+export function rutaDeLaFotoDelEvento(slugDelEvento: string): string {
+  return `${rutaPanelDelEvento(slugDelEvento)}/foto`
+}
+
 /** El «volver» del panel de un torneo que es parte de un evento: al panel del evento, no a Mis torneos. */
 export const TEXTO_VOLVER_AL_PANEL_DEL_EVENTO = 'Panel del evento'
 

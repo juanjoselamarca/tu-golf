@@ -40,3 +40,12 @@ export function pesoEnMb(bytes: number): string {
 export function avisoFotoMuyPesada(bytes: number): string {
   return `Esa foto pesa ${pesoEnMb(bytes)}. Elige una de hasta ${Math.round(MAX_BYTES_FOTO_DE_PORTADA / (1024 * 1024))} MB.`
 }
+
+/**
+ * La foto del evento: la del primer torneo y, si no tiene, la del segundo. null = sin foto (la vista pone la de cancha
+ * de la marca). FUENTE ÚNICA para la portada y la cabecera del en vivo (Juanjo 10-dic: «¿por qué no se pueden agregar
+ * fotos?»; ya se suben al armar el torneo).
+ */
+export function fotoDelEvento(evento: { primero: { cover_image_url?: string | null }; segundo: { cover_image_url?: string | null } }): string | null {
+  return evento.primero.cover_image_url?.trim() || evento.segundo.cover_image_url?.trim() || null
+}

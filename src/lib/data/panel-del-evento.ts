@@ -9,7 +9,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { inscritoAprobado } from '@/golf/tournament-status'
 import { jugadoresSinGrupo, matchCompleto, soloAprobados } from '@/lib/data/tournaments/motivo-para-no-iniciar'
-import { canchaDelTorneo, fetchPortadaPorSlug, type TorneoDelEvento } from '@/lib/data/torneos-dos-formatos'
+import { canchaDelTorneo, fetchPortadaPorSlug, type EventoDosFormatos, type TorneoDelEvento } from '@/lib/data/torneos-dos-formatos'
+import { leerValoresDeLaCopa } from '@/lib/data/tournaments/valor-en-copa'
 import { listGroups, type GroupRow } from '@/lib/data/tournaments/groups'
 import { esTablaAusente } from '@/lib/data/pg-errors'
 
@@ -28,6 +29,8 @@ export interface PreparacionDelTorneo {
   conAnotador: number
   /** Inscritos aprobados que todavía no están en ningún grupo. */
   sinGrupo: number
+  /** Match play: cuántos matches valen más de 1 en la copa, por valor («1 match ×2»). Vacío si todos valen 1. */
+  conValor?: ReadonlyArray<{ valor: number; matches: number }>
 }
 
 export interface TorneoDelPanelDelEvento extends Pick<TorneoDelEvento, 'id' | 'slug' | 'name' | 'status' | 'formato_juego' | 'modo_juego' | 'hole_count' | 'hoyo_inicio' | 'total_rounds' | 'date_start' | 'organizer_id'> {
@@ -42,6 +45,8 @@ export interface PanelDelEvento {
   nombre: string
   /** En el orden de la portada: arriba, abajo. */
   torneos: readonly [TorneoDelPanelDelEvento, TorneoDelPanelDelEvento]
+  /** El evento como lo ve la portada: el panel ES la portada con otros botones (variante B, Juanjo 10-dic). */
+  portada: EventoDosFormatos
 }
 
 /** Cuenta lo armado de un torneo. Puro: lo prueban los tests sin base. */
@@ -71,12 +76,21 @@ export function contarPreparacion(
 }
 
 async function leerPreparacion(supabase: SupabaseClient, torneoId: string, formatoJuego: string | null | undefined): Promise<PreparacionDelTorneo> {
-  const [jugadores, grupos] = await Promise.all([
+  const [jugadores, grupos, valores] = await Promise.all([
     supabase.from('players').select('id, status').eq('tournament_id', torneoId),
     listGroups(supabase, torneoId),
+    isMatchPlayFormat(formatoJuego) ? leerValoresDeLaCopa(supabase, torneoId) : Promise.resolve(new Map<string, { valor: number }>()),
   ])
   if (jugadores.error) throw new Error(jugadores.error.message)
-  return contarPreparacion((jugadores.data ?? []) as Array<{ id: string; status: string | null }>, grupos, formatoJuego)
+  const preparacion = contarPreparacion((jugadores.data ?? []) as Array<{ id: string; status: string | null }>, grupos, formatoJuego)
+  return { ...preparacion, conValor: matchesConValor([...valores.values()]) }
+}
+
+/** Cuántos matches valen más de 1, por valor, de menor a mayor. Puro. */
+export function matchesConValor(valores: ReadonlyArray<{ valor: number }>): Array<{ valor: number; matches: number }> {
+  const porValor = new Map<number, number>()
+  for (const { valor } of valores) if (valor > 1) porValor.set(valor, (porValor.get(valor) ?? 0) + 1)
+  return [...porValor.entries()].sort(([a], [b]) => a - b).map(([valor, matches]) => ({ valor, matches }))
 }
 
 function torneoDelPanel(t: TorneoDelEvento, preparacion: PreparacionDelTorneo | null): TorneoDelPanelDelEvento {
@@ -109,6 +123,7 @@ export async function fetchPanelDelEvento(
     slug: evento.slug,
     nombre: evento.nombre,
     torneos: [torneoDelPanel(evento.primero, p1), torneoDelPanel(evento.segundo, p2)],
+    portada: evento,
   }
 }
 

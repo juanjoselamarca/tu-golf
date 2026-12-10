@@ -51,14 +51,9 @@ interface FilaEvento {
   torneo_segundo: string
 }
 
-/**
- * La foto del evento: la del primer torneo y, si no tiene, la del segundo. null = sin foto (la vista pone la de cancha
- * de la marca). FUENTE ÚNICA para la portada y la cabecera del en vivo (Juanjo 10-dic: «¿por qué no se pueden agregar
- * fotos?»; ya se suben al armar el torneo).
- */
-export function fotoDelEvento(evento: { primero: Pick<TorneoDelEvento, 'cover_image_url'>; segundo: Pick<TorneoDelEvento, 'cover_image_url'> }): string | null {
-  return evento.primero.cover_image_url?.trim() || evento.segundo.cover_image_url?.trim() || null
-}
+// `fotoDelEvento` vive en un módulo puro (lo usan componentes de cliente, como el panel del evento).
+import { fotoDelEvento } from '@/lib/eventos/galeria-de-portada'
+export { fotoDelEvento }
 
 /** Nombre de la cancha para mostrar: la del catálogo y, si no hay, el texto libre del torneo. */
 export function canchaDelTorneo(t: Pick<TorneoDelEvento, 'courses' | 'course_name'>): string | null {
