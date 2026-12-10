@@ -98,7 +98,10 @@ function faltaQueResuelvaElComite(m: NonNullable<CopaEnVivo['marcador']>): boole
 /** Rótulo de la proyección bajo el marcador fuera del en vivo: cómo quedaría la copa si cada match terminara como va. */
 export const ROTULO_CIERRE_PROYECTADO = 'Cierre proyectado'
 
-/** Titular de la copa: decidida, virtual o qué falta para ganar. */
+/**
+ * Titular de la copa: decidida, virtual o matches por resolver. Mientras se juega no dice nada: «Gana el primero en
+ * llegar a 4» y «7 puntos en juego · gana con 4» eran texto que no aportaba (Juanjo 10-dic).
+ */
 export function titularDeLaCopa(copa: CopaEnVivo): string | null {
   const { lados, marcador } = copa
   if (!lados || !marcador) return null
@@ -109,20 +112,18 @@ export function titularDeLaCopa(copa: CopaEnVivo): string | null {
   if (faltaQueResuelvaElComite(marcador)) {
     return `Falta resolver ${marcador.sinTerminar} ${marcador.sinTerminar === 1 ? 'match' : 'matches'}`
   }
-  // Con puntaje personalizado el titular dice cuánto vale la copa (y con cuánto se gana) en vez de repetirlo abajo.
-  return lineaDePuntosDeLaCopa(copa) ?? `Gana el primero en llegar a ${puntosDeCopa(marcador.puntosParaGanar)}`
+  return null
 }
 
 /**
  * Titular del marcador de la copa (diseño cerrado 10-dic, SPEC §6): con el marcador oficial, como el mockup.
- * «Empatados 1½ a 1½» · «Senior lidera 2½ a 1½» · «Senior gana la copa 4 a 3» · «Copa empatada 3½ a 3½». La copa
- * virtual y los matches que resuelve el comité dicen el texto de prod (`titularDeLaCopa`). Antes del primer punto
- * (0 a 0) dice cómo se gana: con puntaje personalizado, lo que vale la copa; si no, «Gana el primero en llegar a 4».
+ * «Senior gana la copa 4 a 3» · «Copa empatada 3½ a 3½». La copa virtual y los matches que resuelve el comité dicen el
+ * texto de prod (`titularDeLaCopa`). Mientras se juega no hay titular: «Junior lidera 3 a 0» repetía las tiras
+ * (Juanjo 10-dic).
  */
 export function titularDelMarcadorDeLaCopa(copa: CopaEnVivo): string | null {
   const { lados, marcador } = copa
   if (!lados || !marcador) return null
-  const { A, B } = marcador.oficial
   const ventaja = (lado: LadoDeCopa) => {
     const otro = lado === 'A' ? 'B' : 'A'
     return `${puntosDeCopa(marcador.oficial[lado])} a ${puntosDeCopa(marcador.oficial[otro])}`
@@ -130,10 +131,7 @@ export function titularDelMarcadorDeLaCopa(copa: CopaEnVivo): string | null {
   if (marcador.decidida === 'empate') return `Copa empatada ${ventaja('A')}`
   if (marcador.decidida) return `${lados[marcador.decidida].nombre} gana la copa ${ventaja(marcador.decidida)}`
   if (marcador.virtual || faltaQueResuelvaElComite(marcador)) return titularDeLaCopa(copa)
-  if (A === 0 && B === 0) return titularDeLaCopa(copa)
-  if (A === B) return `Empatados ${ventaja('A')}`
-  const lider: LadoDeCopa = A > B ? 'A' : 'B'
-  return `${lados[lider].nombre} lidera ${ventaja(lider)}`
+  return null
 }
 
 const ESPEJO: Record<HoleResult, HoleResult> = {

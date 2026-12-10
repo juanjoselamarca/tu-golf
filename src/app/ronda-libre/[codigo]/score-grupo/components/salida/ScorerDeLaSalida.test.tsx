@@ -251,9 +251,15 @@ describe('VistaDeLaSalida (copa) — correcciones de la 1ª revisión', () => {
     expect(screen.queryByRole('button', { name: /Siguiente/ })).toBeNull()
   })
 
-  it('la fila de hoyos no lleva el punto dorado de golpes recibidos', () => {
-    pantalla(motor('M3', ['a3', 'b3'], { hoyoConGolpe: () => true }), motor('M4', ['a4', 'b4'], { hoyoConGolpe: () => true }))
-    expect(screen.getByRole('button', { name: /^Hoyo 1/ })).toBeTruthy()
+  it('la fila de hoyos lleva el punto dorado donde el motor de alguna tarjeta abierta marca golpe (como en una ronda normal)', () => {
+    // M3 tiene golpe en el 3 y M4 en el 7 (`hoyoConGolpe` del motor: la fuente del scorer normal).
+    pantalla(motor('M3', ['a3', 'b3'], { hoyoConGolpe: (h: number) => h === 3 }), motor('M4', ['a4', 'b4'], { hoyoConGolpe: (h: number) => h === 7 }))
+    const conGolpe = screen.getAllByRole('button', { name: /con golpe de ventaja/ }).map(b => b.getAttribute('data-hoyo'))
+    expect(conGolpe).toEqual(['3', '7'])
+  })
+
+  it('sin golpes en el motor (gross, mismo hándicap): ningún punto en la fila de hoyos', () => {
+    pantalla(motor('M3', ['a3', 'b3']), motor('M4', ['a4', 'b4']))
     expect(screen.queryByRole('button', { name: /con golpe de ventaja/ })).toBeNull()
   })
 

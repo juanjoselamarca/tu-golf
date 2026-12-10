@@ -12,8 +12,8 @@ import { lineasDelMarcadorDeLaPortada } from '@/lib/torneo/marcador-de-la-portad
 export const ALTO_TIRA_DE_LA_PORTADA_PX = 52
 const GAP_PX = 8
 const LINEA_PX = 20
-/** Alto del marcador en juego (tiras + titular + puntos por jugar): el hueco de carga lo reserva (sin salto). */
-export const ALTO_DEL_MARCADOR_DE_LA_PORTADA_PX = ALTO_TIRA_DE_LA_PORTADA_PX + GAP_PX + LINEA_PX + 4 + LINEA_PX
+/** Alto del marcador en juego (solo las tiras: sin línea de puntos desde el 10-dic): el hueco de carga lo reserva. */
+export const ALTO_DEL_MARCADOR_DE_LA_PORTADA_PX = ALTO_TIRA_DE_LA_PORTADA_PX
 
 /** La copa de la franja decidida: SVG dorado (sin emoji, feedback_no_emoji_infantil). */
 function CopaDorada({ size = 28 }: { size?: number }) {
@@ -73,11 +73,6 @@ export function MarcadorDeLaPortada({ copa, final = false }: { copa: CopaEnVivo;
       {l.titular && (
         <p data-testid="portada-titular-copa" style={{ margin: 0, textAlign: 'center', fontSize: '15px', fontWeight: 600, lineHeight: `${LINEA_PX}px`, color: 'var(--text)' }}>
           {l.titular}
-        </p>
-      )}
-      {l.porJugar && (
-        <p data-testid="portada-por-jugar" className="num" style={{ margin: l.titular ? '-4px 0 0' : 0, textAlign: 'center', fontSize: '13px', lineHeight: `${LINEA_PX}px`, color: 'var(--text-2)' }}>
-          {l.porJugar}
         </p>
       )}
     </div>

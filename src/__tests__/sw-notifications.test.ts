@@ -53,7 +53,7 @@ function dispatch(listeners: Map<string, Listener>, type: string, event: Record<
 }
 
 const notif = buildSpectatorNotification({
-  courseName: 'Club de Golf Los Leones', codigo: '4YDC3G', totalHoles: 9,
+  courseName: 'Club de Golf Los Leones', codigo: '4YDC3G', totalHoles: 9, hoyosCerrados: 3,
   players: [{ nombre: 'Juan José Lamarca', vsPar: 4, holesCompleted: 3, totalHoles: 9 }],
 })
 
@@ -68,7 +68,7 @@ const clientPayload = {
   rondaCodigo: '4YDC3G', type: 'spectator', finished: false,
 }
 const finalNotif = buildSpectatorNotification({
-  courseName: 'Los Leones', codigo: '4YDC3G', totalHoles: 9, finished: true,
+  courseName: 'Los Leones', codigo: '4YDC3G', totalHoles: 9, hoyosCerrados: 9, finished: true,
   players: [{ nombre: 'Juan José Lamarca', vsPar: 4, holesCompleted: 9, totalHoles: 9 }],
 })
 const finalPayload = { ...serverPayload, title: finalNotif.title, finished: true, data: { url: finalNotif.url } }

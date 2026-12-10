@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest'
 import { buildRoundUpdatePlayers } from './round-update-payload'
-import { maxHolesCompleted } from './spectator'
 
 const parMap9 = { 1: 4, 2: 4, 3: 3, 4: 4, 5: 5, 6: 4, 7: 3, 8: 4, 9: 5 }
 
@@ -15,9 +14,9 @@ describe('buildRoundUpdatePlayers — payload del push desde scores vivos', () =
     const fromLive = buildRoundUpdatePlayers({ jugadores, scores: liveScores, parMap: parMap9, totalHoles: 9 })
 
     // Así llegaba al endpoint antes del fix (maxHole 0 → 400 silencioso).
-    expect(maxHolesCompleted(fromSnapshot)).toBe(0)
+    expect(fromSnapshot[0].holesCompleted).toBe(0)
     // Así llega ahora.
-    expect(maxHolesCompleted(fromLive)).toBe(3)
+    expect(fromLive[0].holesCompleted).toBe(3)
     expect(fromLive[0]).toEqual({ nombre: 'Juan José Lamarca', vsPar: 4, holesCompleted: 3, totalHoles: 9 })
   })
 

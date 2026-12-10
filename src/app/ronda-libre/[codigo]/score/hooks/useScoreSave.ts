@@ -55,6 +55,8 @@ export interface UseScoreSaveResult {
    * ronda ya cerrada no avisa ni redirige: el que llama decide qué hacer.
    */
   guardarAhora: (jugadorId: string, holeScores: Record<number, number>) => Promise<ResultadoGuardado>
+  /** Lo que espera el debounce sale ya, y espera a que lleguen todos los guardados en curso (resumen del hoyo). */
+  enviarPendiente: () => Promise<void>
   /** Finalizar en curso, desde el toque hasta el cierre: mientras tanto ningún guardado avisa ni redirige. */
   marcarFinalizando: (enCurso: boolean) => void
   saveStatus: SaveStatus
@@ -348,7 +350,15 @@ export function useScoreSave(opts: UseScoreSaveOptions): UseScoreSaveResult {
     }
   }, [scoreSync, executeSave])
 
+  const enviarPendiente = useCallback(async (): Promise<void> => {
+    if (debounceRef.current) { clearTimeout(debounceRef.current); debounceRef.current = null }
+    const pending = pendingSaveRef.current
+    pendingSaveRef.current = null
+    if (pending) void executeSave(pending.jugadorId, pending.holeScores)
+    await Promise.allSettled(enVueloRef.current)
+  }, [executeSave])
+
   const marcarFinalizando = useCallback((enCurso: boolean) => { finalizandoRef.current = enCurso }, [])
 
-  return { saveScores, saveImmediately: executeSave, guardarAhora, marcarFinalizando, saveStatus, sesionCerrada, hasUnsaved, setHasUnsaved }
+  return { saveScores, saveImmediately: executeSave, guardarAhora, enviarPendiente, marcarFinalizando, saveStatus, sesionCerrada, hasUnsaved, setHasUnsaved }
 }

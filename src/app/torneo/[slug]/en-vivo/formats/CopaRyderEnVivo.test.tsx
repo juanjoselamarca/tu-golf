@@ -26,9 +26,9 @@ afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })
 describe('CopaRyder en vivo: transiciones', () => {
   it('abrir es quieto: GWI sin flechas, sin destello, sin tira ni copa', () => {
     render(enVivo(copaCon(BASE)))
-    expect(panel('A')).toBe('Junior: 21 % de ganar la copa')
-    expect(panel('B')).toBe('Senior: 56 % de ganar la copa')
-    expect(screen.getByTestId('gwi-puntos-por-jugar').textContent).toBe('4 puntos por jugar')
+    expect(panel('A')).toBe('Junior: 21 % de ganar la Ryder')
+    expect(panel('B')).toBe('Senior: 56 % de ganar la Ryder')
+    expect(screen.queryByTestId('gwi-puntos-por-jugar')).toBeNull()
     expect(destellos()).toEqual([])
     expect(tira()).toBeNull()
     expect(screen.queryByTestId('celebracion-de-la-copa')).toBeNull()
@@ -38,8 +38,8 @@ describe('CopaRyder en vivo: transiciones', () => {
     const { rerender } = render(enVivo(copaCon(BASE)))
     rerender(enVivo(copaCon([r1, r2b, r3, r4, r5, r6, r7])))
     expect(destellos()).toEqual(['ev-destello-a'])
-    expect(panel('A')).toBe('Junior: 29 % de ganar la copa, subió')
-    expect(panel('B')).toBe('Senior: 44 % de ganar la copa, bajó')
+    expect(panel('A')).toBe('Junior: 29 % de ganar la Ryder, subió')
+    expect(panel('B')).toBe('Senior: 44 % de ganar la Ryder, bajó')
     expect(tira()).toBeNull()
   })
 
@@ -48,7 +48,7 @@ describe('CopaRyder en vivo: transiciones', () => {
     rerender(enVivo(copaCon([r1f, r2, r3, r4, r5, r6, r7], { A: 1.5, B: 2.5 })))
     expect(destellos()).toEqual(['ev-cierre-b'])
     expect(tira()).toBe('Punto Senior · Ross gana 3&2 a Lamarca')
-    expect(screen.getByTestId('gwi-puntos-por-jugar').textContent).toBe('3 puntos por jugar')
+    expect(screen.queryByTestId('gwi-puntos-por-jugar')).toBeNull()
   })
 
   it('cambios simultáneos: las dos filas destellan y salen las dos tiras', () => {
@@ -64,7 +64,7 @@ describe('CopaRyder en vivo: transiciones', () => {
     rerender(enVivo(copaCon(BASE)))
     expect(destellos()).toEqual([])
     expect(tira()).toBeNull()
-    expect(panel('B')).toBe('Senior: 56 % de ganar la copa, bajó')
+    expect(panel('B')).toBe('Senior: 56 % de ganar la Ryder, bajó')
   })
 
   it('la copa ganada se celebra una vez y queda la franja en lugar del GWI', () => {

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavegarDelMotor, type OpcionesDelMotor } from './navegar-del-motor'
 import { useRefreshOnResume } from '@/hooks/ronda/useRefreshOnResume'
 import { useHoleNavigation } from '@/hooks/ronda/useHoleNavigation'
+import { useResumenAlDejarElHoyo } from '@/hooks/ronda/useResumenAlDejarElHoyo'
 import { useBeforeUnloadWarning } from '@/hooks/ronda/useBeforeUnloadWarning'
 import { type Jugador } from '@/types/ronda'
 import { isSharedBallFormat } from '@/golf/formats'
@@ -111,6 +112,8 @@ export function useMotorDeTarjeta(codigo: string, opciones: OpcionesDelMotor = {
   // Match play: mismo cálculo que el scorer individual y el historial (`matchDeLaRonda`).
   const { isMatchPlay, matchResult } = useMatchPlayState({ ronda, scores, holeDataMap, playerHcp })
   const jugadores = ronda?.ronda_libre_jugadores ?? SIN_JUGADORES
+  // Un resumen por hoyo para quienes siguen la ronda (no uno por guardado): al dejar el hoyo, con lo pendiente enviado.
+  useResumenAlDejarElHoyo({ codigo, activo: !loading && !rondaCerrada, currentHoleIdx, enviarPendiente: enviarYa, jugadorId: jugadores[0]?.id, sinEnviar: pendienteDeEnvio })
   // Timba libre: puntos, marcas y retiros (todo de GET /juego). En un skins, solo sus puntos especiales. Fuera de
   // los dos no pide nada.
   const esTimba = esFormatoPersonalizado(ronda?.formato_juego)
