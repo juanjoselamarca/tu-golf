@@ -20,16 +20,23 @@ export interface TorneoDelFormularioDeEdicion {
   hole_count: number
   /** `tournaments.hoyo_inicio` (1 o 10). */
   hoyo_inicio: number | null
-  tees: string; use_handicap: boolean; date_start: string | null
+  /** `modo_juego` ('neto' | 'gross'): se muestra, no se edita acá. */
+  modo_juego: string | null
+  date_start: string | null
+  /** Fecha de la última ronda. En un torneo de una ronda es `date_start` y se mueve con ella. */
+  date_end: string | null
+  total_rounds: number | null
   cover_image_url: string | null; courses: { id: string; nombre: string } | null
   organizer_id: string
   status?: string
   /** Hay golpes en `hole_scores` (tarjetas individuales). */
   has_scores: boolean
+  /** Categorías del torneo (en una copa, sus dos equipos). Solo se muestran. */
+  categorias: Array<{ id: string; name: string }>
 }
 
 const SELECT_TORNEO =
-  'id, name, slug, format, formato_juego, hole_count, hoyo_inicio, tees, use_handicap, date_start, cover_image_url, organizer_id, status, courses(id, nombre)'
+  'id, name, slug, format, formato_juego, modo_juego, hole_count, hoyo_inicio, date_start, date_end, total_rounds, cover_image_url, organizer_id, status, courses(id, nombre)'
 
 /** El torneo del formulario, o null si no existe. El dueño lo valida la página. */
 export async function leerTorneoParaEditar(supabase: Cliente, slug: string): Promise<TorneoDelFormularioDeEdicion | null> {
@@ -40,11 +47,21 @@ export async function leerTorneoParaEditar(supabase: Cliente, slug: string): Pro
     return null
   }
   if (!data) return null
-  const t = data as unknown as Omit<TorneoDelFormularioDeEdicion, 'has_scores'> & { formato_juego: string | null }
+  const t = data as unknown as Omit<TorneoDelFormularioDeEdicion, 'has_scores' | 'categorias'> & { formato_juego: string | null }
 
-  const hasScores = await torneoTieneGolpes(supabase, t.id)
+  const [hasScores, categorias] = await Promise.all([torneoTieneGolpes(supabase, t.id), leerCategorias(supabase, t.id)])
   const { formato_juego, ...resto } = t
-  return { ...resto, format: resolveFormatoJuego({ formato_juego, format: t.format }), has_scores: hasScores }
+  return { ...resto, format: resolveFormatoJuego({ formato_juego, format: t.format }), has_scores: hasScores, categorias }
+}
+
+/** Nombres de las categorías (equipos de la copa). Un fallo no bloquea la edición: la fila no se muestra. */
+async function leerCategorias(supabase: Cliente, torneoId: string): Promise<Array<{ id: string; name: string }>> {
+  const { data, error } = await supabase.from('categories').select('id, name').eq('tournament_id', torneoId)
+  if (error) {
+    await captureError(error, { context: 'torneo.editar.categorias', meta: { torneoId } })
+    return []
+  }
+  return (data as Array<{ id: string; name: string }> | null) ?? []
 }
 
 /**
@@ -81,10 +98,10 @@ export interface EdicionDelTorneo {
   format: string
   holeCount: number
   hoyoInicio: number | null | undefined
-  tees: string
-  useHandicap: boolean
   coverImageUrl: string | null
   dateStart: string
+  /** Rondas del torneo: con una sola, la fecha de término es la misma de inicio. */
+  totalRounds: number | null | undefined
 }
 
 /** La fila que se escribe. Pura para testearla. */
@@ -97,10 +114,13 @@ export function filaDeLaEdicion(e: EdicionDelTorneo) {
     format: e.format,
     formato_juego: e.format,
     ...filaDeLosHoyos(e),
-    tees: e.tees,
-    use_handicap: e.useHandicap,
+    // `tees` y `use_handicap` no se escriben: `tees` guarda el modo de asignación del wizard (por jugador, manual), y
+    // el formulario ofrecía cuatro colores fijos que lo pisaban y cambiaban el tee con que se calcula el hándicap.
     cover_image_url: e.coverImageUrl,
     date_start: e.dateStart,
+    // Un torneo de una ronda termina el mismo día: sin esto, mover la fecha dejaba `date_end` en la vieja y el torneo
+    // seguía «en vivo» (o terminaba) según la fecha anterior. Con varias rondas, sus fechas no se tocan acá.
+    ...((e.totalRounds ?? 1) <= 1 ? { date_end: e.dateStart } : {}),
   }
 }
 

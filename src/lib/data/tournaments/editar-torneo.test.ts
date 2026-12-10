@@ -8,8 +8,8 @@ vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => mock
 import { estructuraDelTorneoBloqueada, filaDeLaEdicion, filaDeLosHoyos, guardarHoyosDelTorneo, leerTorneoParaEditar, type EdicionDelTorneo } from './editar-torneo'
 
 const base: EdicionDelTorneo = {
-  name: 'Padre-Hijo', courseId: 'c1', format: 'scramble', holeCount: 9, hoyoInicio: 10, tees: 'blanco',
-  useHandicap: true, coverImageUrl: null, dateStart: '2026-12-10',
+  name: 'Padre-Hijo', courseId: 'c1', format: 'scramble', holeCount: 9, hoyoInicio: 10,
+  coverImageUrl: null, dateStart: '2026-12-10', totalRounds: 1,
 }
 
 describe('filaDeLaEdicion', () => {
@@ -21,6 +21,20 @@ describe('filaDeLaEdicion', () => {
     expect(filaDeLaEdicion({ ...base, holeCount: 18 }).hoyo_inicio).toBe(1)
     expect(filaDeLaEdicion({ ...base, format: 'match_play' }).hoyo_inicio).toBe(1)
     expect(filaDeLaEdicion({ ...base, hoyoInicio: null }).hoyo_inicio).toBe(1)
+  })
+})
+
+describe('filaDeLaEdicion — fecha y lo que no se pisa', () => {
+  it('una ronda: date_end se mueve con date_start', () => {
+    expect(filaDeLaEdicion({ ...base, dateStart: '2026-12-12' })).toMatchObject({ date_start: '2026-12-12', date_end: '2026-12-12' })
+  })
+  it('varias rondas: date_end no se toca', () => {
+    expect(filaDeLaEdicion({ ...base, totalRounds: 3 })).not.toHaveProperty('date_end')
+  })
+  it('no escribe tees ni use_handicap (tees guarda el modo de asignación del wizard)', () => {
+    const fila = filaDeLaEdicion(base)
+    expect(fila).not.toHaveProperty('tees')
+    expect(fila).not.toHaveProperty('use_handicap')
   })
 })
 
