@@ -169,6 +169,18 @@ export function apellidosDelMatch(a: string, b: string): { a: string; b: string 
   return { a, b }
 }
 
+/**
+ * Una letra por jugador para la tira del match sin equipos: la del apellido sin su partícula («de la Maza» → «M», no
+ * «D»). Si las dos coinciden, «A» y «B».
+ */
+export function inicialesDelMatch(a: string, b: string): { a: string; b: string } {
+  const cortos = apellidosDelMatch(a, b)
+  const letra = (nombre: string) => (nombre.trim().split(/\s+/).filter(Boolean).pop()?.[0] ?? '').toUpperCase()
+  const la = letra(cortos.a)
+  const lb = letra(cortos.b)
+  return la && lb && la !== lb ? { a: la, b: lb } : { a: 'A', b: 'B' }
+}
+
 const terminado = (m: Pick<MatchEnVivo, 'estado'>) => matchDeCopaTerminado(m.estado)
 const quedanTexto = (n: number) => (n === 1 ? 'queda 1' : `quedan ${n}`)
 

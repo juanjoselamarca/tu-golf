@@ -37,7 +37,8 @@ const equipo = (id: string, ronda_id: string, nombre: string, scores: Record<str
 let rondas: Ronda[] = []
 let equipos: Array<ReturnType<typeof equipo>> = []
 let errorEquipos: { message: string } | null = null
-let torneosEnJuego: Array<{ id: string }> = []
+let torneosEnJuego: Array<{ id: string; status: string; date_start: string; date_end: null }> = []
+let fallaConTorneos = false
 let gruposEnJuego: Array<{ ronda_libre_id: string }> = []
 const consultas: Array<{ tabla: string; filtros: string[] }> = []
 
@@ -48,8 +49,11 @@ function query(tabla: string, data: unknown[]) {
   for (const m of ['select', 'eq', 'in', 'or', 'order', 'limit', 'ilike', 'gte']) {
     q[m] = (...args: unknown[]) => { registro.filtros.push(`${m}:${JSON.stringify(args)}`); return q }
   }
-  const error = tabla === 'ronda_equipos' ? errorEquipos : null
-  q.then = (res: (v: unknown) => unknown) => Promise.resolve(error ? { data: null, error } : { data, error: null }).then(res)
+  q.then = (res: (v: unknown) => unknown) => {
+    const conTorneos = tabla === 'rondas_libres' && registro.filtros.some((f) => f.startsWith('or:') && f.includes('id.in.('))
+    const error = tabla === 'ronda_equipos' ? errorEquipos : fallaConTorneos && conTorneos ? { message: 'URI too long' } : null
+    return Promise.resolve(error ? { data: null, error } : { data, error: null }).then(res)
+  }
   return q
 }
 
@@ -68,6 +72,7 @@ const captureError = vi.fn()
 vi.mock('@/lib/error-tracking', () => ({ captureError: (...a: unknown[]) => captureError(...a) }))
 
 import { GET } from '@/app/api/en-vivo/route'
+import { fechaHoyChile } from '@/golf/tournament-live-status'
 
 async function feed() {
   const res = await GET(new Request('http://localhost/api/en-vivo'))
@@ -88,7 +93,7 @@ beforeEach(() => {
 
 describe('GET /api/en-vivo — scramble y foursome', () => {
   it('las rondas de un torneo en juego entran sin el corte de 6 h (nacen al «Iniciar», no al primer golpe)', async () => {
-    torneosEnJuego = [{ id: 't1' }]
+    torneosEnJuego = [{ id: 't1', status: 'in_progress', date_start: fechaHoyChile(new Date()), date_end: null }]
     gruposEnJuego = [{ ronda_libre_id: 'r-torneo-1' }, { ronda_libre_id: 'r-torneo-2' }]
     try {
       await feed()
@@ -97,6 +102,23 @@ describe('GET /api/en-vivo — scramble y foursome', () => {
     } finally {
       torneosEnJuego = []
       gruposEnJuego = []
+    }
+  })
+
+  it('si la consulta con las rondas del torneo falla, el feed sale igual con el corte de siempre (nunca se cae)', async () => {
+    torneosEnJuego = [{ id: 't1', status: 'in_progress', date_start: fechaHoyChile(new Date()), date_end: null }]
+    gruposEnJuego = [{ ronda_libre_id: 'r-torneo-1' }]
+    fallaConTorneos = true
+    try {
+      const { rondas } = await feed()
+      expect(rondas.length).toBeGreaterThan(0)
+      const ors = consultas.filter((c) => c.tabla === 'rondas_libres').map((c) => c.filtros.find((f) => f.startsWith('or:')) ?? '')
+      expect(ors).toHaveLength(2)
+      expect(ors[1]).not.toContain('id.in.(')
+    } finally {
+      torneosEnJuego = []
+      gruposEnJuego = []
+      fallaConTorneos = false
     }
   })
 

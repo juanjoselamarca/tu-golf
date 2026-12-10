@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { CopaEnVivo, HoyoDelMatchEnVivo, MatchEnVivo } from '@/lib/data/tournaments/copa'
 import {
-  columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, textoSinMarcador, textosSinMarcador, lineasDeLaCopaParaCompartir, marcadorDeLaCopaConNombres, hoyosQueQuedan, marcadorConNombre, apellidosDelMatch, orientarMatch, puntosDeCopa,
+  columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, textoSinMarcador, textosSinMarcador, lineasDeLaCopaParaCompartir, marcadorDeLaCopaConNombres, hoyosQueQuedan, marcadorConNombre, apellidosDelMatch, inicialesDelMatch, orientarMatch, puntosDeCopa,
   titularDeLaCopa, titularDelMatch, copaDefinida, avisoDeLaCopaAlOrganizador, textoDePuntosDeLaCopa, valorDelMatchEnFila, multiplicadorDelMatch, quienVaArribaEnLaFila,
 } from './copa-texto'
 
@@ -84,6 +84,14 @@ describe('copa-texto', () => {
     expect(apellidosDelMatch('Pedro de la Maza', 'Juan Ruiz')).toEqual({ a: 'de la Maza', b: 'Ruiz' })
     // Padre e hijo con el mismo nombre: el sufijo los distingue.
     expect(apellidosDelMatch('Alberto Chadwick Sr.', 'Alberto Chadwick Jr.')).toEqual({ a: 'Chadwick Sr.', b: 'Chadwick Jr.' })
+  })
+
+  it('una letra por jugador para la tira sin equipos: la del apellido, sin la partícula', () => {
+    expect(inicialesDelMatch('Agustín Pérez', 'Cristián Ross')).toEqual({ a: 'P', b: 'R' })
+    expect(inicialesDelMatch('Pedro de la Maza', 'Juan Ruiz')).toEqual({ a: 'M', b: 'R' })
+    // Misma letra: A y B (antes «D»/«D» con «de la Maza» contra «del Río»).
+    expect(inicialesDelMatch('Pedro de la Maza', 'Ana del Río')).toEqual({ a: 'M', b: 'R' })
+    expect(inicialesDelMatch('Juan Ruiz', 'Pedro Rojas')).toEqual({ a: 'A', b: 'B' })
   })
 
   it('marcador con nombre (lector de pantalla)', () => {

@@ -58,22 +58,40 @@ describe('torneosDeLasRondas', () => {
 })
 
 describe('rondasDeTorneosEnJuego', () => {
-  it('trae las rondas de los torneos en juego, sin repetir', async () => {
+  // Sábado 12-dic a las 10:00 de Chile (13:00 UTC).
+  const SABADO = new Date('2026-12-12T13:00:00Z')
+  const torneo = (id: string, date_start: string, date_end: string | null = null, status = 'in_progress') => ({ id, status, date_start, date_end })
+
+  it('trae las rondas de los torneos que se juegan hoy, sin repetir', async () => {
     const { client } = cliente({
-      tournaments: { data: [{ id: 't1' }] },
+      tournaments: { data: [torneo('t1', '2026-12-12')] },
       tournament_groups: { data: [{ ronda_libre_id: 'r1' }, { ronda_libre_id: 'r1' }, { ronda_libre_id: null }, { ronda_libre_id: 'r2' }] },
     })
-    expect(await rondasDeTorneosEnJuego(client)).toEqual(['r1', 'r2'])
+    expect(await rondasDeTorneosEnJuego(client, SABADO)).toEqual(['r1', 'r2'])
   })
 
-  it('sin torneos en juego no lee grupos', async () => {
-    const { client, llamadas } = cliente({ tournaments: { data: [] } })
-    expect(await rondasDeTorneosEnJuego(client)).toEqual([])
+  it('un torneo de otro día que nadie cerró NO entra (la prueba del jueves no sale el sábado)', async () => {
+    const { client, llamadas } = cliente({ tournaments: { data: [torneo('t-jueves', '2026-12-10'), torneo('t-viernes', '2026-12-11')] } })
+    expect(await rondasDeTorneosEnJuego(client, SABADO)).toEqual([])
     expect(llamadas).toEqual(['tournaments'])
+  })
+
+  it('un torneo de sábado a domingo entra el domingo; uno de mañana, no', async () => {
+    const domingo = new Date('2026-12-13T13:00:00Z')
+    const finde = cliente({ tournaments: { data: [torneo('t1', '2026-12-12', '2026-12-13')] }, tournament_groups: { data: [{ ronda_libre_id: 'r1' }] } })
+    expect(await rondasDeTorneosEnJuego(finde.client, domingo)).toEqual(['r1'])
+    const manana = cliente({ tournaments: { data: [torneo('t1', '2026-12-13')] } })
+    expect(await rondasDeTorneosEnJuego(manana.client, SABADO)).toEqual([])
+  })
+
+  it('a las 23:30 de Chile sigue siendo el día del torneo (no la fecha UTC)', async () => {
+    const tarde = new Date('2026-12-13T02:30:00Z') // 12-dic 23:30 en Chile
+    const { client } = cliente({ tournaments: { data: [torneo('t1', '2026-12-12')] }, tournament_groups: { data: [{ ronda_libre_id: 'r1' }] } })
+    expect(await rondasDeTorneosEnJuego(client, tarde)).toEqual(['r1'])
   })
 
   it('lanza si falla la lectura (la ruta sigue con el corte de siempre)', async () => {
     const { client } = cliente({ tournaments: { error: { message: 'timeout' } } })
-    await expect(rondasDeTorneosEnJuego(client)).rejects.toThrow('timeout')
+    await expect(rondasDeTorneosEnJuego(client, SABADO)).rejects.toThrow('timeout')
   })
 })

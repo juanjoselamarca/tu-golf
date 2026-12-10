@@ -4,6 +4,7 @@
  * nombre ni equipos (revisión del espectador, LB Open 10-dic).
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { fechaHoyChile, TORNEO_ACEPTA_SCORES_STATUSES, torneoEnVivo } from '@/golf/tournament-live-status'
 
 export interface TorneoDeLaRonda {
   slug: string
@@ -39,24 +40,31 @@ export async function torneosDeLasRondas(supabase: SupabaseClient, rondaIds: rea
   return mapa
 }
 
-/** Días hacia atrás que un torneo «en juego» sigue en el feed: un torneo que nadie cerró no queda ahí para siempre. */
-const DIAS_DE_UN_TORNEO_EN_JUEGO = 1
+/** Tope de rondas de torneos que entran sin el corte de 6 h: la lista va en la URL de la consulta del feed. */
+export const TOPE_RONDAS_DE_TORNEOS_EN_JUEGO = 120
 
 /**
- * Rondas de los torneos en juego (`in_progress`, con fecha de hoy o de ayer). El feed corta las rondas a las 6 h de
- * creadas, pero las tarjetas de un torneo nacen al «Iniciar», no al primer golpe: un torneo que se inicia a las 8:00
+ * Rondas de los torneos que se juegan HOY (estado que acepta golpes y hoy dentro de sus fechas, en hora de Chile; la
+ * fuente es `torneoEnVivo` de `src/golf/tournament-live-status.ts`). El feed corta las rondas a las 6 h de creadas,
+ * pero las tarjetas de un torneo nacen al «Iniciar», no al primer golpe: un torneo que se inicia a las 8:00
  * desaparecía del feed a las 14:00 con grupos todavía en cancha (revisión del espectador, LB Open 10-dic). Estas
- * rondas entran sin ese corte. Lanza si falla la lectura.
+ * rondas entran sin ese corte; un torneo de otro día que nadie cerró, no. Lanza si falla la lectura.
  */
-export async function rondasDeTorneosEnJuego(supabase: SupabaseClient, hoy: Date = new Date()): Promise<string[]> {
-  const desde = new Date(hoy.getTime() - (DIAS_DE_UN_TORNEO_EN_JUEGO + 1) * 86_400_000).toISOString().slice(0, 10)
+export async function rondasDeTorneosEnJuego(supabase: SupabaseClient, ahora: Date = new Date()): Promise<string[]> {
   const { data: torneos, error } = await supabase
     .from('tournaments')
-    .select('id')
-    .eq('status', 'in_progress')
-    .gte('date_start', desde)
+    .select('id, status, date_start, date_end')
+    .in('status', [...TORNEO_ACEPTA_SCORES_STATUSES])
   if (error) throw new Error(error.message)
-  const ids = ((torneos ?? []) as Array<{ id: string }>).map((t) => t.id)
+  const hoy = fechaHoyChile(ahora)
+  const ids = ((torneos ?? []) as Array<{ id: string; status: string; date_start: string | null; date_end: string | null }>)
+    .filter((t) => {
+      if (!t.date_start || !torneoEnVivo(t.status, t.date_start, t.date_end, ahora)) return false
+      const inicio = t.date_start.slice(0, 10)
+      const fin = (t.date_end ?? t.date_start).slice(0, 10)
+      return inicio <= hoy && hoy <= fin
+    })
+    .map((t) => t.id)
   if (ids.length === 0) return []
   const { data: grupos, error: errGrupos } = await supabase
     .from('tournament_groups')

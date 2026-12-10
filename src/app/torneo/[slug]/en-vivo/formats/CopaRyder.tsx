@@ -17,7 +17,7 @@ import type { ColoresDelDuelo } from '@/app/ronda-libre/[codigo]/components/Casi
 import { MatchStrip, type DueloDeEquipos } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchStrip'
 import { MatchDetailTable } from '@/app/ronda-libre/[codigo]/components/matchplay/MatchDetailTable'
 import {
-  avisoDeLaCopaAlOrganizador, columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, apellidosDelMatch, lineaDePuntosDeLaCopa, orientarMatch,
+  avisoDeLaCopaAlOrganizador, columnaDelMatch, etiquetaDelMatch, hoyosDelDuelo, apellidosDelMatch, inicialesDelMatch, lineaDePuntosDeLaCopa, orientarMatch,
   multiplicadorDelMatch, puntosDeCopa, quienVaArribaEnLaFila, ROTULO_CIERRE_PROYECTADO, titularDeLaCopa, titularDelMatch,
 } from './copa-texto'
 
@@ -123,7 +123,7 @@ export default function CopaRyder({ copa, audiencia = 'player', cerrada = false,
                     equipos={{
                       colores: COLORES,
                       texto: { a: EQUIPO.A.texto, b: EQUIPO.B.texto },
-                      etiquetas: etiquetas ?? { a: (apellidosDelMatch(m.a.nombre, m.b.nombre).a[0] ?? 'A').toUpperCase(), b: (apellidosDelMatch(m.a.nombre, m.b.nombre).b[0] ?? 'B').toUpperCase() },
+                      etiquetas: etiquetas ?? inicialesDelMatch(m.a.nombre, m.b.nombre),
                       nombres: lados ? { a: lados.A.nombre, b: lados.B.nombre } : apellidosDelMatch(m.a.nombre, m.b.nombre),
                     }}
                   />
