@@ -260,7 +260,8 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
               {e.avisoDeTeesConError && (
                 <>
                   <span style={{ display: 'block', marginTop: 8 }}>{e.avisoDeTeesConError}</span>
-                  <Link href={inscritos} style={{ ...enlace, display: 'flex', fontWeight: 600 }}>Ir a Inscritos</Link>
+                  {/* El enlace toma el color del aviso (error o texto): el oro sobre el tinte del aviso no llega a AA en claro. */}
+                  <Link href={inscritos} style={{ ...enlace, color: 'inherit', display: 'flex', fontWeight: 600 }}>Ir a Inscritos</Link>
                 </>
               )}
             </Aviso>
@@ -269,7 +270,7 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
             <Aviso tono="aviso">
               <strong style={{ display: 'block', marginBottom: 4 }}>Cambios guardados.</strong>
               {e.avisoTrasGuardar}
-              <Link href={inscritos} style={{ ...enlace, display: 'flex', fontWeight: 600 }}>Ir a Inscritos</Link>
+              <Link href={inscritos} style={{ ...enlace, color: 'inherit', display: 'flex', fontWeight: 600 }}>Ir a Inscritos</Link>
             </Aviso>
           )}
 
