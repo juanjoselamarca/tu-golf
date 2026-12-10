@@ -16,7 +16,8 @@ export default function GlobalFooter() {
   if (!footerVisible(pathname)) return null
 
   return (
-    <footer style={{ background: 'var(--bg-surface)', paddingTop: '1px' }}>
+    // A signed-in user on / also has the fixed bottom nav: without this padding it covers the end of the footer.
+    <footer style={{ background: 'var(--bg-surface)', paddingTop: '1px', paddingBottom: 'var(--bottom-nav-height)' }}>
       <div style={{ height: '1px', background: 'var(--border)' }} />
       <div className="py-10 text-center">
         <p className="font-display text-xl mb-2">
