@@ -78,7 +78,7 @@ export default function NuevaContrasenaPage() {
               Sin conexión
             </h1>
             <p style={{ fontSize: '14px', color: 'var(--text-2)', lineHeight: 1.5, margin: '0 0 24px' }}>
-              Revisa tu internet. Tu enlace sigue sirviendo.
+              Revisa tu internet y reintenta. No necesitas pedir otro enlace.
             </p>
             <Button type="button" variant="commit" size="lg" fullWidth onClick={nc.reintentar}>
               Reintentar

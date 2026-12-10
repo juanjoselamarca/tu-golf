@@ -131,7 +131,7 @@ const LOGIN_PELADO = /href=("\/login"|'\/login'|\{['"`]\/login['"`]\})|(redirect
 
 // Archivos donde /login pelado es correcto (no hay página a la que volver):
 const LOGIN_PELADO_PERMITIDO = new Set([
-  'app/recuperar/page.tsx', // "volver a iniciar sesión" desde recuperar contraseña
+  'app/recuperar/RecuperarForm.tsx', // "volver a iniciar sesión" desde recuperar contraseña
   'app/dashboard/page.tsx', // respaldo sin sesión: /dashboard ES el destino por defecto
 ])
 

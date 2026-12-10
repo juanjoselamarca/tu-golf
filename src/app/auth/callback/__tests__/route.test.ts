@@ -117,7 +117,7 @@ describe('GET /auth/callback — recuperar contraseña', () => {
   })
 
   it('/recuperar pide el enlace hacia la pantalla de contraseña nueva, no hacia /perfil', () => {
-    const src = readFileSync(join(__dirname, '..', '..', '..', 'recuperar', 'page.tsx'), 'utf-8')
+    const src = readFileSync(join(__dirname, '..', '..', '..', 'recuperar', 'RecuperarForm.tsx'), 'utf-8')
     expect(src).toMatch(/auth\/callback\?next=\$\{encodeURIComponent\(RUTA_NUEVA_CONTRASENA\)\}/)
     expect(src).not.toMatch(/next=\/perfil/)
   })
