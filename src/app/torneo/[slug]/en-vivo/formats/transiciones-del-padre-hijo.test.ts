@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   flechasDelGwi, gwiDelPadreHijoEnVivo, huellaDelPadreHijo, netoParaElGwi, todasTerminadas, transicionDelPadreHijo,
 } from './transiciones-del-padre-hijo'
+import type { LiveTeam } from '../types'
 import { BASE_PH, CASOS_PH, HOYOS_PH, TERMINADAS_PH, pareja } from './__fixtures__/padre-hijo'
 
 const gwi = (equipos: typeof BASE_PH) => gwiDelPadreHijoEnVivo(equipos, HOYOS_PH)!
@@ -94,31 +95,41 @@ describe('Padre-Hijo: bordes', () => {
   })
 })
 
-// Fable #1088 P1: una pareja sin salir compite con todos sus golpes a favor (el neto en vivo de la copa resta el
-// hándicap completo desde el hoyo 1), no con 0.
-describe('Padre-Hijo: pareja que todavía no sale', () => {
-  const sinSalir = (golpes?: number) => ({ ...pareja('sot', 0, 0), gross_vs_par: 0, golpes_recibidos: golpes })
+// Fable #1088 + coordinador: el GWI proyecta los hoyos que faltan EN NETO; el neto en vivo de la copa ya restó el
+// hándicap completo. El adaptador devuelve los golpes de los hoyos por jugar para no contarlos dos veces.
+describe('Padre-Hijo: neto que alimenta el GWI (sin doble conteo de golpes)', () => {
+  const conGolpes = (t: LiveTeam, golpesPorJugar?: number): LiveTeam => ({ ...t, golpes_por_jugar: golpesPorJugar })
 
-  it('su neto para el GWI es −golpes recibidos; con hoyos jugados, el de la tabla', () => {
-    expect(netoParaElGwi(sinSalir(6))).toBe(-6)
-    expect(netoParaElGwi(sinSalir(0))).toBe(-0)
+  it('pareja sin salir: 0 (no hay hoyos jugados), tenga los golpes que tenga', () => {
+    expect(netoParaElGwi(conGolpes(pareja('sot', 0, 0), 3))).toBe(0)
+    expect(netoParaElGwi(conGolpes(pareja('sot', 0, 0), undefined))).toBe(0)
+  })
+
+  it('pareja a mitad de vuelta: neto en vivo + golpes de los hoyos que faltan (−3 en vivo, 2 por jugar → −1)', () => {
+    expect(netoParaElGwi(conGolpes(pareja('vid', -3, 4), 2))).toBe(-1)
+  })
+
+  it('pareja terminada: el neto de la tabla (no le quedan golpes)', () => {
+    expect(netoParaElGwi(conGolpes(pareja('lam', -6, 9), 0))).toBe(-6)
+  })
+
+  it('sin el dato (copia vieja) o dato raro: el de la tabla, nunca NaN', () => {
     expect(netoParaElGwi(pareja('lam', -4, 6))).toBe(-4)
-    expect(netoParaElGwi({ ...pareja('lam', -4, 6), golpes_recibidos: 6 })).toBe(-4)
-    // Sin el dato (vista vieja en caché), el de la tabla: nunca un NaN.
-    expect(netoParaElGwi(sinSalir(undefined))).toBe(0)
-    expect(netoParaElGwi(sinSalir(Number.NaN))).toBe(0)
+    expect(netoParaElGwi(conGolpes(pareja('lam', -4, 6), Number.NaN))).toBe(-4)
   })
 
-  it('con 6 golpes a favor tiene más GWI que con la tabla en 0 (antes competía sin hándicap)', () => {
-    const conGolpes = gwiDelPadreHijoEnVivo([...BASE_PH.slice(0, 4), sinSalir(6)], HOYOS_PH)!
-    const sinGolpes = gwiDelPadreHijoEnVivo([...BASE_PH.slice(0, 4), sinSalir(undefined)], HOYOS_PH)!
-    expect(conGolpes.sot).toBeGreaterThan(sinGolpes.sot)
-    expect(conGolpes.lam).toBeLessThan(sinGolpes.lam)
-    expect(Object.values(conGolpes).reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(98)
+  it('sin salir con HCP de vuelta 3 contra el líder −4 en vivo con 3 por jugar: favorece claramente al líder', () => {
+    // Líder: −4 en vivo con 6 jugados; de sus 3 golpes le queda 1 en los 3 hoyos que faltan → compite con −3.
+    const lider = conGolpes(pareja('lam', -4, 6), 1)
+    const sinSalir = conGolpes({ ...pareja('sot', 0, 0), gross_vs_par: 0 }, 3)
+    const g = gwiDelPadreHijoEnVivo([lider, sinSalir], HOYOS_PH)!
+    // Con el modelo del SPEC (cada hoyo que falta, en neto): 66 % contra 34 %. Con el doble conteo la pareja sin salir
+    // competía con −3 más nueve hoyos en neto y quedaba por delante.
+    expect(g).toEqual({ lam: 66, sot: 34 })
   })
 
-  it('la huella cambia si cambian sus golpes (el GWI se recalcula)', () => {
-    expect(huellaDelPadreHijo([sinSalir(6)])).not.toBe(huellaDelPadreHijo([sinSalir(8)]))
+  it('la huella cambia si cambian los golpes por jugar (el GWI se recalcula)', () => {
+    expect(huellaDelPadreHijo([conGolpes(pareja('lam', -4, 6), 1)])).not.toBe(huellaDelPadreHijo([conGolpes(pareja('lam', -4, 6), 2)]))
   })
 })
 

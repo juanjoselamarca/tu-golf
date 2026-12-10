@@ -166,7 +166,7 @@ describe('Padre-Hijo en vivo: correcciones de la revisión (#1088)', () => {
   })
 
   it('salidas escalonadas (dos terminadas, una sin salir): sigue la columna GWI', () => {
-    const escalonadas = [pareja('lam', -6, 9), pareja('ros', -5, 9), { ...pareja('cha', 0, 0), golpes_recibidos: 5 }]
+    const escalonadas = [pareja('lam', -6, 9), pareja('ros', -5, 9), { ...pareja('cha', 0, 0), golpes_por_jugar: 5 }]
     render(<PadreHijoEnVivo {...props(escalonadas)} />)
     expect(screen.getByRole('columnheader', { name: 'GWI' })).toBeTruthy()
     expect(gwiDe('Chadwick')).toMatch(/%$/)

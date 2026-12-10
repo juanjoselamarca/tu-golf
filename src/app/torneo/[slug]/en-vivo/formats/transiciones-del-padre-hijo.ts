@@ -24,7 +24,7 @@ import { posicionesDeEquipos } from '../posiciones-en-vivo'
 
 /** Lo que cambia lo que se ve de la competencia (orden, neto, thru, empate, nombre). */
 export function huellaDelPadreHijo(competencia: readonly LiveTeam[]): string {
-  return competencia.map((t) => `${t.id}:${t.vs_par}:${t.thru}:${t.clave_empate ?? ''}:${t.golpes_recibidos ?? ''}:${t.name}`).join('|')
+  return competencia.map((t) => `${t.id}:${t.vs_par}:${t.thru}:${t.clave_empate ?? ''}:${t.golpes_por_jugar ?? ''}:${t.name}`).join('|')
 }
 
 /**
@@ -38,14 +38,16 @@ export function todasTerminadas(competencia: readonly LiveTeam[], holeCount: num
 }
 
 /**
- * El neto con que compite la pareja para el GWI: el de la tabla (`vs_par`, que en la copa ya resta el hándicap
- * completo desde el hoyo 1). Sin salir (thru 0) la tabla dice 0, pero la pareja arranca con todos sus golpes a favor
- * (`golpes_recibidos`, los mismos que resta `netoEnVivo`): su neto es −golpes.
+ * El neto con que compite la pareja para el GWI, que proyecta cada hoyo que falta EN NETO (`REPARTO_DEL_HOYO_NETO`):
+ * el neto de los hoyos jugados, sin los golpes de los que faltan. La tabla de la copa (`vs_par`, neto en vivo) ya
+ * restó el hándicap COMPLETO desde el hoyo 1; se le devuelven los golpes de los hoyos por jugar (`golpes_por_jugar`,
+ * reparto por SI del motor) para no contarlos dos veces. Sin salir (thru 0) no hay hoyos jugados: 0 (el neto en vivo
+ * tampoco resta nada todavía). Sin el dato (copia vieja), el de la tabla.
  */
 export function netoParaElGwi(t: LiveTeam): number {
-  return t.thru === 0 && typeof t.golpes_recibidos === 'number' && Number.isFinite(t.golpes_recibidos)
-    ? -t.golpes_recibidos
-    : t.vs_par
+  if (!(t.thru > 0)) return 0
+  const porJugar = t.golpes_por_jugar
+  return typeof porJugar === 'number' && Number.isFinite(porJugar) ? t.vs_par + porJugar : t.vs_par
 }
 
 /**

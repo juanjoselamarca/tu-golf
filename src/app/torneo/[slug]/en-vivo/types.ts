@@ -53,11 +53,11 @@ export interface LiveTeam {
    */
   hcp_equipo?: number | null
   /**
-   * Golpes que la pareja recibe en la vuelta (`golpesDeLaVuelta`: los que resta el neto en vivo de la copa). SOLO en
-   * modo neto, como `hcp_equipo`. Con la pareja sin salir (`thru` 0) su neto es 0 en `vs_par`, pero compite con
-   * estos golpes a favor: el GWI del Padre-Hijo los lee para no darla por «sin hándicap».
+   * Golpes que la pareja recibe en los hoyos que le faltan (`golpesPorJugar`, reparto por SI del motor). SOLO en modo
+   * neto, como `hcp_equipo`. El neto en vivo de la copa ya los restó por adelantado; el GWI del Padre-Hijo, que
+   * proyecta los hoyos que faltan en neto, se los devuelve para no contarlos dos veces.
    */
-  golpes_recibidos?: number
+  golpes_por_jugar?: number
   /** Hoyo a hoyo del equipo para su tarjeta: número, par y golpes brutos (null = sin jugar). */
   hoyos?: Array<{ numero: number; par: number; gross: number | null }>
 }
