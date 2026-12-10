@@ -1,31 +1,56 @@
 'use client'
 
-// Estado y guardado de «Editar torneo». La pantalla solo pinta (regla «el que toca, ordena»).
+// Estado y guardado de «Editar torneo». La pantalla solo pinta (regla «el que toca, ordena»). Se guarda por
+// `PATCH /api/torneos/[slug]/edicion`: el gate de plan de la modalidad y el guard de estado viven en el servidor.
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { createClient } from '@/lib/supabase'
 import { useToast } from '@/hooks/useToast'
 import { useFormErrors } from '@/hooks/useFormErrors'
+import { useAccesoNeto } from '@/hooks/useAccesoNeto'
+import { modoDeJuego, type ModoJuego } from '@/golf/core/rules'
+import { netoBloqueadoPorPlan } from '@/golf/billing/modo-por-plan'
+import type { NetoFeature } from '@/golf/billing/plans'
 import { opcionDeHoyosActual } from '@/golf/torneo/opciones-de-hoyos'
 import { rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
-import { formatosParaElegirAlEditar, motivoDelFormatoFijo } from '@/golf/torneo/edicion-del-torneo'
+import { formatosParaElegirAlEditar, motivoDeLaModalidadFija, motivoDelFormatoFijo } from '@/golf/torneo/edicion-del-torneo'
+import { isMatchPlayFormat } from '@/golf/formats'
+import { captureError } from '@/lib/error-tracking'
 import {
-  estructuraDelTorneoBloqueada, guardarEdicionDelTorneo, type CanchaParaEditar, type TorneoDelFormularioDeEdicion,
+  canchaDelTorneoBloqueada, estructuraDelTorneoBloqueada, type CanchaParaEditar, type TorneoDelFormularioDeEdicion,
 } from '@/lib/data/tournaments/editar-torneo'
 
 export type TorneoParaEditar = Pick<TorneoDelFormularioDeEdicion,
   'id' | 'name' | 'slug' | 'format' | 'modo_juego' | 'hole_count' | 'hoyo_inicio' | 'date_start' | 'date_end'
-  | 'total_rounds' | 'cover_image_url' | 'courses' | 'status' | 'categorias'>
+  | 'total_rounds' | 'fecha_ronda_2' | 'tees_etiqueta' | 'cover_image_url' | 'courses' | 'status' | 'categorias'>
   & { has_scores?: boolean }
 
 /** Se vuelve a Preparar: de ahí se llega («Editar torneo» en el resumen). */
 export const rutaDeRegreso = (slug: string) => rutaPanelDelTorneo(slug, 'preparar')
 
+/** «Vuelve a elegir el tee de N jugadores en Inscritos», o null si no hay nada que avisar. */
+export function avisoDeTees(sinEquivalente: number | null): string | null {
+  if (sinEquivalente === null) return 'No pudimos revisar el tee de los inscritos en la cancha nueva: revísalos en Inscritos.'
+  if (sinEquivalente <= 0) return null
+  return `Vuelve a elegir el tee de ${sinEquivalente} ${sinEquivalente === 1 ? 'jugador' : 'jugadores'} en Inscritos: la cancha nueva no tiene su tee.`
+}
+
+/**
+ * La fecha que se valida con varias rondas: la de la ronda 2 (la que le sigue a la primera); sin ella, la última.
+ * Se puede jugar dos rondas el mismo día, así que igual vale.
+ */
+export function errorDeFecha(fecha: string, t: Pick<TorneoParaEditar, 'total_rounds' | 'fecha_ronda_2' | 'date_end'>): string | null {
+  if ((t.total_rounds ?? 1) <= 1) return null
+  const tope = t.fecha_ronda_2 ?? t.date_end
+  if (!tope || fecha <= tope) return null
+  return t.fecha_ronda_2 ? 'La fecha no puede quedar después de la ronda 2.' : 'La fecha no puede quedar después de la última ronda.'
+}
+
 export function useEditarTorneo(tournament: TorneoParaEditar) {
   const router = useRouter()
   const { showError, showSuccess } = useToast()
   const { fieldError, setFieldError, clearAll } = useFormErrors()
+  const accesoNeto = useAccesoNeto()
 
   const [name, setName] = useState(tournament.name)
   const [courseSearch, setCourseSearch] = useState(tournament.courses?.nombre || '')
@@ -33,62 +58,100 @@ export function useEditarTorneo(tournament: TorneoParaEditar) {
     tournament.courses ? { id: tournament.courses.id, nombre: tournament.courses.nombre, ciudad: null } : null,
   )
   const [format, setFormat] = useState(tournament.format)
+  const [modo, setModo] = useState<ModoJuego>(modoDeJuego(tournament.modo_juego))
+  const [equipos, setEquipos] = useState(tournament.categorias)
   const [holeCount, setHoleCount] = useState(tournament.hole_count)
   const [hoyoInicio, setHoyoInicio] = useState<number | null>(tournament.hoyo_inicio ?? 1)
   const [dateValue, setDateValue] = useState(tournament.date_start ?? '')
   const [coverUrl, setCoverUrl] = useState(tournament.cover_image_url || '')
   const [loading, setLoading] = useState(false)
+  const [errorGeneral, setErrorGeneral] = useState<string | null>(null)
+  const [avisoTrasGuardar, setAvisoTrasGuardar] = useState<string | null>(null)
 
   const hasScores = !!tournament.has_scores
-  // Formato y hoyos son la estructura: se fijan apenas deja de ser borrador (un scramble anota en ronda_equipos, no
-  // en hole_scores: por eso manda el estado).
+  // Formato, hoyos y modalidad son la estructura: se fijan apenas deja de ser borrador (un scramble anota en
+  // ronda_equipos, no en hole_scores: por eso manda el estado).
   const estructuraBloqueada = estructuraDelTorneoBloqueada(tournament.status, hasScores)
+  const canchaBloqueada = canchaDelTorneoBloqueada(tournament.status, hasScores)
   const motivoFormatoFijo = motivoDelFormatoFijo(tournament.format, tournament.status, hasScores)
+  const motivoModalidadFija = motivoDeLaModalidadFija(tournament.status, hasScores)
   const formatos = formatosParaElegirAlEditar(tournament.format)
-  // La cancha se bloquea recién cuando el torneo empezó: ahí sus tarjetas ya nacieron sobre ella (LB-21).
-  const canchaBloqueada = hasScores || (tournament.status != null && tournament.status !== 'draft' && tournament.status !== 'open')
+  // Los equipos que se renombran son los dos lados de la copa (categorías). Renombrar no mueve a nadie: cada jugador
+  // sigue en su categoría (`players.category_id`).
+  const equiposEditables = isMatchPlayFormat(tournament.format) && !estructuraBloqueada
+  // Mientras el plan carga no se bloquea: el servidor es la autoridad. El neto que el torneo ya tenía no se quita.
+  const planPermite = (f: NetoFeature) => accesoNeto.loading || accesoNeto.puedeUsar(f)
+  const netoBloqueado = netoBloqueadoPorPlan(format, planPermite) && modoDeJuego(tournament.modo_juego) !== 'neto'
   const opcionHoyos = opcionDeHoyosActual(holeCount, hoyoInicio, format)
-  const varias = (tournament.total_rounds ?? 1) > 1
 
-  const elegirCancha = (c: CanchaParaEditar) => { setSelectedCourse(c); setCourseSearch(c.nombre); clearAll() }
+  const limpiar = () => { clearAll(); setErrorGeneral(null) }
+  const elegirCancha = (c: CanchaParaEditar) => { setSelectedCourse(c); setCourseSearch(c.nombre); limpiar() }
   const buscarCancha = (texto: string) => { setCourseSearch(texto); setSelectedCourse(null) }
   const elegirHoyos = (o: { holeCount: number; hoyoInicio: number }) => { setHoleCount(o.holeCount); setHoyoInicio(o.hoyoInicio) }
   const cambiarNombre = (v: string) => { setName(v); if (fieldError('name')) clearAll() }
   const cambiarFecha = (v: string) => { setDateValue(v); if (fieldError('date')) clearAll() }
+  const renombrarEquipo = (id: string, nombre: string) => {
+    setEquipos((prev) => prev.map((c) => (c.id === id ? { ...c, name: nombre } : c)))
+    if (fieldError('equipos')) clearAll()
+  }
 
   const guardar = async () => {
-    clearAll()
+    limpiar()
     let conErrores = false
     if (!name.trim()) { setFieldError('name', 'El nombre es obligatorio.'); conErrores = true }
     if (!selectedCourse) { setFieldError('course', 'Elige una cancha de la lista.'); conErrores = true }
     if (!dateValue) { setFieldError('date', 'La fecha es obligatoria.'); conErrores = true }
-    // Con varias rondas, sus fechas viven en cada ronda: la primera no puede quedar después de la última.
-    else if (varias && tournament.date_end && dateValue > tournament.date_end) {
-      setFieldError('date', 'La fecha no puede quedar después de la última ronda.'); conErrores = true
+    else {
+      const errFecha = errorDeFecha(dateValue, tournament)
+      if (errFecha) { setFieldError('date', errFecha); conErrores = true }
+    }
+    if (equiposEditables) {
+      const nombres = equipos.map((c) => c.name.trim().toLowerCase())
+      if (nombres.some((n) => !n)) { setFieldError('equipos', 'Cada equipo necesita un nombre.'); conErrores = true }
+      else if (new Set(nombres).size < nombres.length) { setFieldError('equipos', 'Los dos equipos no pueden llamarse igual.'); conErrores = true }
     }
     if (conErrores) return
 
     setLoading(true)
-    const ok = await guardarEdicionDelTorneo(createClient(), tournament.id, {
-      name: name.trim(),
-      courseId: selectedCourse!.id,
-      format, holeCount, hoyoInicio,
-      coverImageUrl: coverUrl.trim() || null,
-      dateStart: dateValue,
-      totalRounds: tournament.total_rounds,
-    })
-    if (!ok) {
+    try {
+      const res = await fetch(`/api/torneos/${encodeURIComponent(tournament.slug)}/edicion`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: name.trim(),
+          courseId: selectedCourse!.id,
+          format, modo, holeCount, hoyoInicio,
+          coverImageUrl: coverUrl.trim() || null,
+          dateStart: dateValue,
+          ...(equiposEditables ? { equipos: equipos.map((c) => ({ id: c.id, name: c.name.trim() })) } : {}),
+          candados: { estructuraBloqueada, canchaBloqueada },
+        }),
+      })
+      const body = (await res.json().catch(() => ({}))) as { message?: string; error?: string; teesSinEquivalente?: number | null }
+      if (!res.ok) {
+        setErrorGeneral(body.message ?? body.error ?? 'No se guardó. Revisa tu señal e intenta de nuevo.')
+        return
+      }
+      const aviso = avisoDeTees(body.teesSinEquivalente ?? 0)
+      if (aviso) {
+        // Se queda en la pantalla: el aviso tiene que leerse, y desde acá se va directo a Inscritos.
+        setAvisoTrasGuardar(aviso)
+        return
+      }
+      showSuccess('Torneo actualizado', 'Los cambios quedaron guardados.')
+      router.push(rutaDeRegreso(tournament.slug))
+    } catch (err) {
+      void captureError(err, { context: 'torneo.editar.guardar-cliente', meta: { slug: tournament.slug } })
       showError('No se guardó', 'Revisa tu señal e intenta de nuevo.')
+    } finally {
       setLoading(false)
-      return
     }
-    showSuccess('Torneo actualizado', 'Los cambios quedaron guardados.')
-    router.push(rutaDeRegreso(tournament.slug))
   }
 
   return {
     name, cambiarNombre, courseSearch, buscarCancha, selectedCourse, elegirCancha, format, setFormat, formatos,
+    modo, setModo, netoBloqueado, motivoModalidadFija, equipos, renombrarEquipo, equiposEditables,
     opcionHoyos, elegirHoyos, dateValue, cambiarFecha, coverUrl, setCoverUrl, loading, fieldError, guardar,
-    estructuraBloqueada, motivoFormatoFijo, canchaBloqueada, hasScores,
+    estructuraBloqueada, motivoFormatoFijo, canchaBloqueada, hasScores, errorGeneral, avisoTrasGuardar,
   }
 }

@@ -1,0 +1,86 @@
+// src/app/api/torneos/[slug]/edicion/route.ts
+//
+// PATCH — «Editar torneo». Antes el formulario escribía directo en `tournaments` desde el navegador: no había dónde
+// aplicar el gate de plan de la modalidad (neto de Match Play/Stableford/Best Ball es Pro, `checkModoAccess`), que
+// solo vale en el servidor. La lógica (qué columnas, guard de estado, tees de la cancha nueva) vive en
+// `guardarEdicionDelTorneo`; acá solo sesión, permiso, plan y la traducción a HTTP.
+
+import { NextRequest, NextResponse } from 'next/server'
+import { z } from 'zod'
+import { createClient as createServerClient } from '@/utils/supabase/server'
+import { createAdminClient } from '@/lib/supabaseAdmin'
+import { checkModoAccess } from '@/golf/billing/require-feature'
+import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
+import { denyWithoutPermission } from '@/lib/api/tournament-access'
+import { resolveFormatoJuego } from '@/golf/formats'
+import { modoDeJuego } from '@/golf/core/rules'
+import { guardarEdicionDelTorneo, MENSAJE_CAMBIO_DE_ESTADO, type ResultadoDeGuardarEdicion } from '@/lib/data/tournaments/editar-torneo'
+
+export const dynamic = 'force-dynamic'
+
+const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+const bodySchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  courseId: z.string().uuid(),
+  format: z.string().min(1).max(40),
+  modo: z.enum(['gross', 'neto']),
+  holeCount: z.number().int().min(1).max(36),
+  hoyoInicio: z.number().int().nullable(),
+  coverImageUrl: z.string().max(2000).nullable(),
+  dateStart: fecha,
+  equipos: z.array(z.object({ id: z.string().uuid(), name: z.string().trim().min(1).max(60) })).max(8).optional(),
+  candados: z.object({ estructuraBloqueada: z.boolean(), canchaBloqueada: z.boolean() }),
+})
+
+const RESPUESTA: Record<Exclude<ResultadoDeGuardarEdicion['estado'], 'ok'>, { status: number; message: string }> = {
+  'cambio-de-estado': { status: 409, message: MENSAJE_CAMBIO_DE_ESTADO },
+  'con-golpes': { status: 409, message: 'Ya hay golpes anotados: el formato, los hoyos y la modalidad quedan fijos. Recarga la página.' },
+  'formato-invalido': { status: 400, message: 'Ese formato no se puede elegir para este torneo.' },
+  rechazado: { status: 500, message: 'No se guardó. Revisa tu señal e intenta de nuevo.' },
+}
+
+export async function PATCH(req: NextRequest, props: { params: Promise<{ slug: string }> }) {
+  const { slug } = await props.params
+  const supabase = await createServerClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
+
+  const rl = checkRateLimit(`editar-torneo:${user.id}`, 30, 60 * 60 * 1000)
+  if (!rl.allowed) return NextResponse.json({ error: 'rate_limited' }, { status: 429, headers: rateLimitHeaders(rl) })
+
+  let raw: unknown
+  try { raw = await req.json() } catch { return NextResponse.json({ error: 'invalid_json' }, { status: 400 }) }
+  const parsed = bodySchema.safeParse(raw)
+  if (!parsed.success) return NextResponse.json({ error: 'invalid_body', detail: parsed.error.flatten() }, { status: 400 })
+  const { candados, ...edicion } = parsed.data
+
+  const admin = createAdminClient()
+  const { data: t, error: errT } = await admin
+    .from('tournaments')
+    .select('id, organizer_id, format, formato_juego, modo_juego, course_id, hcp_pct, total_rounds')
+    .eq('slug', slug)
+    .maybeSingle()
+  if (errT || !t) return NextResponse.json({ error: 'tournament_not_found' }, { status: 404 })
+  const torneo = t as {
+    id: string; organizer_id: string; format: string; formato_juego: string | null; modo_juego: string | null
+    course_id: string | null; hcp_pct: number | null; total_rounds: number | null
+  }
+  const denied = await denyWithoutPermission(admin, torneo, user.id, 'tournament.edit', { context: 'api.torneo.edicion.access' })
+  if (denied) return denied
+
+  const formatoAntes = resolveFormatoJuego(torneo)
+  // Gate de plan, como al crear: solo si cambia lo que decide el plan (formato o modalidad). Un torneo neto que ya
+  // existía no se bloquea por cambiarle el nombre. El plan que manda es el del dueño (un admin gasta el suyo).
+  const cambiaElJuego = edicion.format !== formatoAntes || edicion.modo !== modoDeJuego(torneo.modo_juego)
+  if (!candados.estructuraBloqueada && cambiaElJuego) {
+    const rechazo = await checkModoAccess(admin, torneo.organizer_id, edicion.format, edicion.modo)
+    if (rechazo) return NextResponse.json(rechazo.body, { status: rechazo.status })
+  }
+
+  const r = await guardarEdicionDelTorneo(admin, torneo.id, edicion, candados, {
+    format: formatoAntes, course_id: torneo.course_id, hcp_pct: torneo.hcp_pct, total_rounds: torneo.total_rounds,
+  })
+  if (r.estado === 'ok') return NextResponse.json({ ok: true, teesSinEquivalente: r.teesSinEquivalente })
+  const { status, message } = RESPUESTA[r.estado]
+  return NextResponse.json({ error: r.estado, message }, { status })
+}

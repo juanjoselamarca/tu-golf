@@ -6,11 +6,12 @@
 
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import Link from 'next/link'
-import { formatLabel, modoDeJuego, nombreDelModo } from '@/golf/core/rules'
+import { formatLabel, nombreDelModo, type ModoJuego } from '@/golf/core/rules'
+import { MENSAJE_NETO_PRO } from '@/golf/billing/modo-por-plan'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { opcionesDeHoyosDelTorneo } from '@/golf/torneo/opciones-de-hoyos'
 import { rutaPanelDelTorneo } from '@/golf/torneo/entrada-del-evento'
-import { ladosDeLaCopa } from '@/lib/data/tournaments/copa'
+import { ladoDeLaCategoria, ladosDeLaCopa } from '@/lib/data/tournaments/copa'
 import { EQUIPO_DE_COPA } from '@/lib/torneo/colores-de-copa'
 import type { CanchaParaEditar } from '@/lib/data/tournaments/editar-torneo'
 import { rutaDeRegreso, useEditarTorneo, type TorneoParaEditar } from './hooks/useEditarTorneo'
@@ -40,16 +41,36 @@ function ErrorDeCampo({ msg }: { msg: string | null }) {
   return <p role="alert" style={{ color: 'var(--error-fg)', fontSize: 14, margin: '6px 0 0' }}>{msg}</p>
 }
 
+const enlace: CSSProperties = { color: 'var(--brand-on-bg)', textDecoration: 'underline', textUnderlineOffset: 3, display: 'inline-flex', alignItems: 'center', minHeight: 44 }
+
 /** Un dato que no se edita acá: etiqueta a la izquierda, valor a la derecha (como el resumen de Preparar). */
-function FilaFija({ titulo, children, motivo }: { titulo: string; children: ReactNode; motivo?: string | null }) {
+function FilaFija({ titulo, children, motivo, salida }: { titulo: string; children: ReactNode; motivo?: string | null; salida?: ReactNode }) {
   return (
     <div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 32 }}>
-        <span style={{ color: 'var(--text-2)', fontSize: 15 }}>{titulo}</span>
-        <span style={{ flex: 1, textAlign: 'right', fontWeight: 600, fontSize: 16, color: 'var(--text)' }}>{children}</span>
+        <span style={{ color: 'var(--text-2)', fontSize: 15, flexShrink: 0 }}>{titulo}</span>
+        <span style={{ flex: 1, textAlign: 'right', fontWeight: 600, fontSize: 16, color: 'var(--text)', overflowWrap: 'anywhere' }}>{children}</span>
       </div>
       {motivo && <p style={nota}>{motivo}</p>}
+      {motivo && salida}
     </div>
+  )
+}
+
+/** «Volver a borrador» vive al final de la pestaña Cierre del panel (`AccionesDeGestion`): se lleva ahí. */
+function IrAVolverABorrador({ slug }: { slug: string }) {
+  return <Link href={rutaPanelDelTorneo(slug, 'cierre')} style={{ ...enlace, fontSize: 15 }}>Volver a borrador (en Cierre)</Link>
+}
+
+function Aviso({ tono, children }: { tono: 'error' | 'aviso'; children: ReactNode }) {
+  const error = tono === 'error'
+  return (
+    <div role={error ? 'alert' : 'status'} style={{
+      borderRadius: 12, padding: '12px 14px', fontSize: 15, lineHeight: 1.45,
+      background: error ? 'var(--error-bg)' : 'var(--status-warn-bg)',
+      border: `1px solid ${error ? 'var(--error-border)' : 'var(--status-warn-border)'}`,
+      color: error ? 'var(--error-fg)' : 'var(--text)',
+    }}>{children}</div>
   )
 }
 
@@ -65,6 +86,11 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
   const canchas = courses.filter((c) => !texto || c.nombre.toLowerCase().includes(texto) || (c.ciudad || '').toLowerCase().includes(texto)).slice(0, 15)
   const lados = isMatchPlayFormat(tournament.format) ? ladosDeLaCopa(tournament.categorias) : null
   const regreso = rutaDeRegreso(tournament.slug)
+  const inscritos = rutaPanelDelTorneo(tournament.slug, 'inscritos')
+  // «Vuelve a borrador» solo tiene sentido con la inscripción abierta y sin golpes; en juego no hay vuelta.
+  const salidaABorrador = tournament.status === 'open' && !e.hasScores ? <IrAVolverABorrador slug={tournament.slug} /> : null
+  const varias = (tournament.total_rounds ?? 1) > 1
+  const etiquetaTees = tournament.tees_etiqueta ? tournament.tees_etiqueta.charAt(0).toUpperCase() + tournament.tees_etiqueta.slice(1) : null
 
   return (
     <div style={{ background: 'var(--bg)', minHeight: '100vh' }}>
@@ -89,18 +115,22 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
               <label htmlFor="editar-fecha" style={etiqueta}>Fecha</label>
               <input id="editar-fecha" type="date" value={e.dateValue} onChange={(ev) => e.cambiarFecha(ev.target.value)} style={campo(!!e.fieldError('date'))} />
               <ErrorDeCampo msg={e.fieldError('date')} />
+              {varias && <p style={nota}>Las fechas de las otras rondas no se mueven.</p>}
             </div>
+            {e.canchaBloqueada ? (
+              <FilaFija titulo="Cancha" motivo="La cancha ya no se puede cambiar: el torneo empezó.">{tournament.courses?.nombre ?? 'Sin cancha'}</FilaFija>
+            ) : (
             <div style={{ position: 'relative' }}>
               <label htmlFor="editar-cancha" style={etiqueta}>Cancha</label>
-              {/* Con el torneo en juego la cancha no cambia: sus tarjetas ya nacieron sobre ella. */}
-              <input id="editar-cancha" type="text" placeholder="Busca la cancha" value={e.courseSearch} disabled={e.canchaBloqueada}
+              <input id="editar-cancha" type="text" placeholder="Busca la cancha" value={e.courseSearch}
                 autoComplete="off" role="combobox" aria-expanded={verCanchas && canchas.length > 0} aria-controls="editar-canchas"
                 onChange={(ev) => { e.buscarCancha(ev.target.value); setVerCanchas(true) }}
-                onFocus={() => { if (!e.canchaBloqueada) setVerCanchas(true) }}
+                onFocus={() => setVerCanchas(true)}
                 onBlur={() => setTimeout(() => setVerCanchas(false), 150)}
-                style={campo(!!e.fieldError('course'), e.canchaBloqueada)} />
+                style={campo(!!e.fieldError('course'))} />
               <ErrorDeCampo msg={e.fieldError('course')} />
-              {e.canchaBloqueada && <p style={nota}>La cancha ya no se puede cambiar: el torneo empezó.</p>}
+              {/* El campo corta los nombres largos («Club de Golf … · Recorrido …»): debajo va entero. */}
+              {e.selectedCourse && <p style={nota}>{e.selectedCourse.nombre}</p>}
               {verCanchas && canchas.length > 0 && (
                 <ul id="editar-canchas" role="listbox" style={{ position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0, margin: 0, padding: 0, listStyle: 'none', background: 'var(--bg-surface)', border: '1px solid var(--border-md)', borderRadius: 10, maxHeight: 264, overflowY: 'auto', zIndex: 50, boxShadow: 'var(--shadow-md)' }}>
                   {canchas.map((c) => (
@@ -114,12 +144,13 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
                 </ul>
               )}
             </div>
+            )}
           </section>
 
           <section aria-labelledby="editar-como" style={tarjeta}>
             <h2 id="editar-como" style={tituloDeTarjeta}>Cómo se juega</h2>
             {e.motivoFormatoFijo ? (
-              <FilaFija titulo="Formato" motivo={e.motivoFormatoFijo}>{formatLabel(e.format)}</FilaFija>
+              <FilaFija titulo="Formato" motivo={e.motivoFormatoFijo} salida={salidaABorrador}>{formatLabel(e.format)}</FilaFija>
             ) : (
               <div>
                 <span id="editar-formato" style={etiqueta}>Formato</span>
@@ -133,9 +164,49 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
                 </div>
               </div>
             )}
-            <FilaFija titulo="Modalidad">{nombreDelModo(modoDeJuego(tournament.modo_juego))}</FilaFija>
-            {lados ? (
-              <FilaFija titulo="Equipos">
+            {e.motivoModalidadFija ? (
+              <FilaFija titulo="Modalidad" motivo={e.motivoModalidadFija} salida={salidaABorrador}>{nombreDelModo(e.modo)}</FilaFija>
+            ) : (
+              <div>
+                <span id="editar-modalidad" style={etiqueta}>Modalidad</span>
+                <div role="group" aria-labelledby="editar-modalidad" style={{ display: 'flex', gap: 8 }}>
+                  {(['gross', 'neto'] as ModoJuego[]).map((m) => {
+                    const bloqueado = m === 'neto' && e.netoBloqueado
+                    return (
+                      <button key={m} type="button" aria-pressed={e.modo === m} disabled={bloqueado} onClick={() => e.setModo(m)}
+                        style={{ ...opcion(e.modo === m), flex: 1, textAlign: 'center', opacity: bloqueado ? 0.6 : 1, cursor: bloqueado ? 'not-allowed' : 'pointer' }}>
+                        {nombreDelModo(m)}
+                      </button>
+                    )
+                  })}
+                </div>
+                {e.netoBloqueado && <p style={nota}>{MENSAJE_NETO_PRO}</p>}
+              </div>
+            )}
+            {lados && e.equiposEditables ? (
+              <div>
+                <span id="editar-equipos" style={etiqueta}>Equipos</span>
+                <div role="group" aria-labelledby="editar-equipos" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {(['A', 'B'] as const).map((l, i) => {
+                    const cat = e.equipos.find((c) => c.id === lados[l].id)
+                    if (!cat) return null
+                    // El color del lado sale del ORDEN de los nombres (`ladosDeLaCopa`): renombrar puede cambiarlo, y el
+                    // punto lo muestra al escribir. Los campos no se reordenan mientras se escribe.
+                    const lado = ladoDeLaCategoria(cat.id, ladosDeLaCopa(e.equipos)) ?? l
+                    return (
+                      <div key={l} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <span aria-hidden="true" style={{ width: 12, height: 12, borderRadius: '50%', background: EQUIPO_DE_COPA[lado].relleno, flexShrink: 0 }} />
+                        <input type="text" aria-label={`Nombre del equipo ${i + 1}`} value={cat.name} maxLength={60}
+                          onChange={(ev) => e.renombrarEquipo(cat.id, ev.target.value)} style={campo(!!e.fieldError('equipos'))} />
+                      </div>
+                    )
+                  })}
+                </div>
+                <ErrorDeCampo msg={e.fieldError('equipos')} />
+                <p style={nota}>Cambiar el nombre no mueve a nadie: cada jugador sigue en su equipo.</p>
+              </div>
+            ) : lados ? (
+              <FilaFija titulo="Equipos" motivo={e.motivoModalidadFija} salida={salidaABorrador}>
                 {(['A', 'B'] as const).map((l, i) => (
                   <span key={l}>
                     {i > 0 && ' · '}
@@ -147,10 +218,9 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
             ) : tournament.categorias.length > 0 ? (
               <FilaFija titulo="Categorías">{tournament.categorias.map((c) => c.name).join(' · ')}</FilaFija>
             ) : null}
-            <p style={{ ...nota, marginTop: -8 }}>{lados ? 'La modalidad y los equipos se eligen al crear el torneo.' : tournament.categorias.length > 0 ? 'La modalidad y las categorías se eligen al crear el torneo.' : 'La modalidad se elige al crear el torneo.'}</p>
 
             {e.estructuraBloqueada ? (
-              <FilaFija titulo="Hoyos" motivo={motivoDeLosHoyos(e.hasScores, tournament.status)}>{e.opcionHoyos.label}</FilaFija>
+              <FilaFija titulo="Hoyos" motivo={motivoDeLosHoyos(e.hasScores, tournament.status)} salida={salidaABorrador}>{e.opcionHoyos.label}</FilaFija>
             ) : (
               <div>
                 <span id="editar-hoyos" style={etiqueta}>Hoyos</span>
@@ -168,8 +238,9 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
               </div>
             )}
             <FilaFija titulo="Tee">
-              <Link href={rutaPanelDelTorneo(tournament.slug, 'inscritos')} style={{ color: 'var(--brand-on-bg)', textDecoration: 'underline', textUnderlineOffset: 3, display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>
-                Por jugador, en Inscritos
+              {/* `tournaments.tees` (modo de asignación del wizard o un color), en las palabras de la hoja de salida. */}
+              <Link href={inscritos} style={enlace}>
+                {etiquetaTees ? `${etiquetaTees}, en Inscritos` : 'En Inscritos'}
               </Link>
             </FilaFija>
           </section>
@@ -182,11 +253,20 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
             </div>
           </section>
 
+          {e.errorGeneral && <Aviso tono="error">{e.errorGeneral}</Aviso>}
+          {e.avisoTrasGuardar && (
+            <Aviso tono="aviso">
+              <strong style={{ display: 'block', marginBottom: 4 }}>Cambios guardados.</strong>
+              {e.avisoTrasGuardar}{' '}
+              <Link href={inscritos} style={{ ...enlace, color: 'var(--brand-on-bg)' }}>Ir a Inscritos</Link>
+            </Aviso>
+          )}
+
           <div style={{ display: 'flex', gap: 12 }}>
             <Link href={regreso} style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 52, borderRadius: 12, border: '1px solid var(--border-md)', color: 'var(--text)', fontSize: 16, fontWeight: 600, textDecoration: 'none' }}>
-              Cancelar
+              {e.avisoTrasGuardar ? 'Volver' : 'Cancelar'}
             </Link>
-            <button type="submit" disabled={e.loading} style={{ flex: 2, minHeight: 52, borderRadius: 12, border: 'none', background: '#c4992a', color: 'var(--brand-dark)', fontSize: 16, fontWeight: 700, cursor: e.loading ? 'wait' : 'pointer', opacity: e.loading ? 0.6 : 1 }}>
+            <button type="submit" disabled={e.loading} style={{ flex: 2, minHeight: 52, borderRadius: 12, border: 'none', background: 'var(--brand)', color: 'var(--brand-dark)', fontSize: 16, fontWeight: 700, cursor: e.loading ? 'wait' : 'pointer', opacity: e.loading ? 0.6 : 1 }}>
               {e.loading ? 'Guardando…' : 'Guardar cambios'}
             </button>
           </div>

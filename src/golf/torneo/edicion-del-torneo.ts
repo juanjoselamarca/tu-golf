@@ -10,6 +10,7 @@
 // matches dependen de él. Si eso debe poder cambiarse es una decisión de producto pendiente (reportada).
 
 import { FORMAT_META, type FormatoJuego } from '@/golf/core/rules'
+import { isMatchPlayFormat, isTeamFormat } from '@/golf/formats'
 
 export interface FormatoElegible {
   value: FormatoJuego
@@ -42,11 +43,19 @@ export function motivoDelFormatoFijo(
     return status === 'open' ? 'Para cambiar el formato, vuelve el torneo a borrador.' : 'El formato ya no se puede cambiar: el torneo empezó.'
   }
   if (formatosParaElegirAlEditar(formatoActual).length > 1) return null
-  if (FORMAT_META[formatoActual as FormatoJuego]?.category === 'head_to_head') {
-    return 'En match play el formato queda fijo: los equipos y los matches dependen de él.'
-  }
-  if (FORMAT_META[formatoActual as FormatoJuego]?.category === 'team') {
-    return 'En un torneo por equipos el formato queda fijo: las parejas dependen de él.'
-  }
+  if (isMatchPlayFormat(formatoActual)) return 'En match play el formato queda fijo: los equipos y los matches dependen de él.'
+  if (isTeamFormat(formatoActual)) return 'En un torneo por equipos el formato queda fijo: las parejas dependen de él.'
   return 'Este formato no se cambia desde aquí.'
+}
+
+/**
+ * Por qué la modalidad (Gross/Neto) y los nombres de los equipos de la copa ya no se cambian; null si se puede
+ * (borrador sin golpes, decisión de Juanjo 10-dic). Con el torneo abierto los jugadores ya se inscribieron
+ * sabiendo cómo se juega, y el neto cambia el hándicap con que se arman los matches.
+ */
+export function motivoDeLaModalidadFija(status: string | null | undefined, hasScores: boolean): string | null {
+  if (hasScores) return 'Ya hay golpes anotados: cambiarla cambiaría resultados ya jugados.'
+  if (status == null || status === 'draft') return null
+  if (status === 'open') return 'Con la inscripción abierta queda fija: los jugadores se inscribieron sabiendo cómo se juega. Para cambiarla, vuelve el torneo a borrador.'
+  return 'Ya no se puede cambiar: el torneo empezó.'
 }
