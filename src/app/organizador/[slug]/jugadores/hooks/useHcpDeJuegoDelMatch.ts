@@ -49,15 +49,17 @@ export function inscritoParaHcpDeJuego(p: Player): InscritoParaHcpDeJuego {
 }
 
 /**
- * `null` = no aplica (no es match play neto WHS). Mientras se lee, tras un cambio (tee, índice, categoría) o si la
- * lectura falla, cada inscrito da null: se muestra nada antes que un HCP viejo o aproximado.
+ * `null` = no aplica (no es match play neto WHS). Si la lectura falla, cada inscrito da null: se muestra nada antes
+ * que un HCP aproximado. Mientras se relee tras un cambio, el inscrito cuyo dato (y el del torneo) no cambió conserva su
+ * HCP —el HCP de juego de cada uno depende solo de su tee, su índice y el torneo—; solo el afectado queda en null.
+ * Así las tarjetas de Grupos no saltan de alto bajo el pulgar en cada aprobación o cambio de tee (Fable #1084 P2-1).
  */
 export function useHcpDeJuegoDelMatch(tournament: Tournament, aprobados: readonly Player[]): HcpDeJuegoDelMatch | null {
   const torneo = torneoParaHcpDeJuego(tournament)
   const aplica = seMuestraHcpDeJuego(torneo)
-  // La clave serializa TODO lo que mueve el número: un cambio relee; el resultado de una clave vieja no se muestra.
+  // La clave serializa TODO lo que mueve el número: un cambio relee.
   const clave = aplica ? JSON.stringify([torneo, aprobados.map(inscritoParaHcpDeJuego)]) : null
-  const [leido, setLeido] = useState<{ clave: string; mapa: Map<string, HcpDeJuegoDelInscrito> | null } | null>(null)
+  const [leido, setLeido] = useState<LecturaDelHcp | null>(null)
 
   useEffect(() => {
     if (clave == null) return
@@ -75,7 +77,25 @@ export function useHcpDeJuegoDelMatch(tournament: Tournament, aprobados: readonl
 
   return useMemo(() => {
     if (clave == null) return null
-    const mapa = leido?.clave === clave ? leido.mapa : null
-    return (id: string) => mapa?.get(id) ?? null
+    return hcpVigentePorInscrito(clave, leido)
   }, [clave, leido])
+}
+
+interface LecturaDelHcp { clave: string; mapa: Map<string, HcpDeJuegoDelInscrito> | null }
+
+/**
+ * Qué HCP mostrar con la clave actual y la última lectura. Exportada para el test.
+ * - Lectura de esta clave: su mapa (null si falló).
+ * - Lectura de una clave vieja: solo los inscritos con el MISMO torneo y el MISMO dato propio conservan su HCP.
+ */
+export function hcpVigentePorInscrito(clave: string, leido: LecturaDelHcp | null): HcpDeJuegoDelMatch {
+  if (!leido?.mapa) return () => null
+  const mapa = leido.mapa
+  if (leido.clave === clave) return (id) => mapa.get(id) ?? null
+  const [torneoAhora, inscritosAhora] = JSON.parse(clave) as [TorneoParaHcpDeJuego, InscritoParaHcpDeJuego[]]
+  const [torneoAntes, inscritosAntes] = JSON.parse(leido.clave) as [TorneoParaHcpDeJuego, InscritoParaHcpDeJuego[]]
+  if (JSON.stringify(torneoAhora) !== JSON.stringify(torneoAntes)) return () => null
+  const antesPorId = new Map(inscritosAntes.map((i) => [i.id, JSON.stringify(i)]))
+  const iguales = new Set(inscritosAhora.filter((i) => antesPorId.get(i.id) === JSON.stringify(i)).map((i) => i.id))
+  return (id) => (iguales.has(id) ? mapa.get(id) ?? null : null)
 }

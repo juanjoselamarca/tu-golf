@@ -173,7 +173,7 @@ describe('materializeGroupScorecard', () => {
     const jugadores = [player('p1', { tee_id: 'rojo', genero: 'F' }), player('p2', { handicap_at_registration: null })]
     await materializeGroupScorecard(db.svc, { tournament: t, group: group(['p1', 'p2']), players: jugadores, ronda1, creatorId: 'org', teesDelTorneo })
     expect(rondaInsertada(db)).toMatchObject(rondaDeLaTarjetaDelGrupo(t, ronda1))
-    expect(rondaInsertada(db)).toMatchObject({ hcp_pct: 85 })
+    expect(rondaInsertada(db)).toMatchObject({ hcp_pct: 85, holes: 18, hoyo_inicio: 1, course_id: 'c1', tees: 'azul' })
     const filas = db.ops.filter((o) => o.kind === 'insert' && o.table === 'ronda_libre_jugadores').map((o) => o.payload)
     expect(filas).toEqual(jugadores.map((p) => expect.objectContaining(filaDeLaTarjetaDelInscrito(p, 'whs', false, teesDelTorneo))))
     expect(filas[0]).toMatchObject({ tees: 'rojo' })
