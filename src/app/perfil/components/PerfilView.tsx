@@ -12,8 +12,8 @@ import LegalLinks from '@/components/LegalLinks'
 import { FEDEGOLF_SIN_VINCULO, estadoTrasVincular, type Profile, type ResultadoCPI, type FedegolfStatus } from '@/lib/data/perfil'
 import { useProfileEdit } from '../hooks/useProfileEdit'
 import { useFedegolfRefresh } from '../hooks/useFedegolfRefresh'
-import { useFedegolfVincular } from '../hooks/useFedegolfVincular'
-import { FedegolfVincularModal } from './FedegolfVincularModal'
+import { useFedegolfVincular } from '@/hooks/useFedegolfVincular'
+import { FedegolfVincularModal } from '@/components/fedegolf/FedegolfVincularModal'
 import { ProfileHeaderCard } from './ProfileHeaderCard'
 import { DefaultTeeBanner } from '@/components/DefaultTeeBanner'
 import { DualIndexCards } from './DualIndexCards'
@@ -214,6 +214,7 @@ export function PerfilView({ initialProfile, userEmail, tourneysPlayed, cpiData,
         vincular={fedegolfVincular.vincular}
         desvincular={fedegolfVincular.desvincular}
         submitting={fedegolfVincular.submitting}
+        trayendoTarjetas={fedegolfVincular.trayendoTarjetas}
         unlinking={fedegolfVincular.unlinking}
         error={fedegolfVincular.error}
         clearError={fedegolfVincular.clearError}

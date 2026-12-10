@@ -27,6 +27,8 @@ interface Props {
   vincular: (rut: string, password: string) => Promise<boolean>
   desvincular: () => Promise<boolean>
   submitting: boolean
+  /** Ya vinculó y está trayendo sus tarjetas: el botón lo dice, para que nadie cierre a medias. */
+  trayendoTarjetas?: boolean
   unlinking: boolean
   error: string | null
   clearError: () => void
@@ -70,7 +72,7 @@ function SoloLeeCallout() {
 }
 
 export function FedegolfVincularModal({
-  open, onClose, status, vincular, desvincular, submitting, unlinking, error, clearError,
+  open, onClose, status, vincular, desvincular, submitting, trayendoTarjetas = false, unlinking, error, clearError,
 }: Props) {
   const [rut, setRut] = useState('')
   const [password, setPassword] = useState('')
@@ -150,7 +152,7 @@ export function FedegolfVincularModal({
               onClick={close}
               disabled={busy}
               aria-label="Cerrar"
-              style={{ background: 'transparent', border: 'none', padding: '4px', cursor: busy ? 'not-allowed' : 'pointer', color: 'var(--text-3)', flexShrink: 0, lineHeight: 0, opacity: busy ? 0.4 : 1 }}
+              style={{ background: 'transparent', border: 'none', padding: 0, minWidth: 44, minHeight: 44, margin: '-8px -10px 0 0', display: 'grid', placeItems: 'center', cursor: busy ? 'not-allowed' : 'pointer', color: 'var(--text-3)', flexShrink: 0, lineHeight: 0, opacity: busy ? 0.4 : 1 }}
             >
               <X size={20} strokeWidth={2} />
             </button>
@@ -233,7 +235,11 @@ export function FedegolfVincularModal({
                     ref={firstFieldRef}
                     id="fedegolf-rut"
                     type="text"
-                    inputMode="numeric"
+                    // Teclado de texto, no numérico: el dígito verificador puede ser K (el teclado numérico del celular no la tiene).
+                    inputMode="text"
+                    autoCapitalize="characters"
+                    autoCorrect="off"
+                    spellCheck={false}
                     autoComplete="username"
                     placeholder="12.345.678-9"
                     value={rut}
@@ -266,7 +272,7 @@ export function FedegolfVincularModal({
 
               <div style={{ marginTop: '20px' }}>
                 <Button variant="commit" size="lg" loading={submitting} disabled={submitting} onClick={handleVincular} style={{ width: '100%' }}>
-                  {submitting ? 'Vinculando…' : 'Vincular cuenta'}
+                  <span aria-live="polite">{trayendoTarjetas ? 'Trayendo tus tarjetas…' : submitting ? 'Vinculando…' : 'Vincular cuenta'}</span>
                 </Button>
               </div>
 

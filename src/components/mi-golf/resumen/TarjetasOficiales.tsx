@@ -2,13 +2,12 @@
 // (invitación), requiere reconexión, sin índice vigente, vinculado sin tarjetas y vinculado.
 // Lee solo lo guardado (`historical_rounds` FedeGolf): pintar no llama a fedegolf.cl. «Ver todas
 // tus tarjetas» abre la lista en vivo (`FedegolfIndiceModal`), que sí consulta al tocar.
-import Link from 'next/link'
 import { LOGO_FEDEGOLF } from '@/lib/fedegolf/marca'
 import { ChevronRight, LinkIcon } from '@/components/icons'
 import { TEXTO_SIN_INDICE_VIGENTE } from '@/lib/fedegolf/estado-vinculo'
 import type { PanelFedegolfVM, TarjetaFedegolfVM } from '@/lib/mi-golf/view-models'
 import { formatDate } from '@/lib/format'
-import { RUTA_VINCULAR_FEDEGOLF } from '@/lib/rutas'
+import { VincularFedegolfBoton } from '@/components/fedegolf/VincularFedegolfBoton'
 import { diferencialALaDecima } from '@/lib/mi-golf/resumen-presentacion'
 import { AvisoCorto, BloqueError, BOTON_PRIMARIO, ENLACE, SECUNDARIO, TARJETA, TEXTO_NO_CARGO } from './piezas'
 
@@ -20,7 +19,7 @@ function Invitacion({ titulo, texto, accion }: { titulo: string; texto: string; 
       <img src={LOGO_FEDEGOLF} alt="FedeGolf" width={48} height={48} style={{ borderRadius: 8 }} />
       <b style={{ display: 'block', fontSize: 18, fontWeight: 600, marginTop: 12, color: 'var(--text)' }}>{titulo}</b>
       <p style={{ ...SECUNDARIO, margin: '8px auto 0', maxWidth: 280, lineHeight: 1.45 }}>{texto}</p>
-      <Link href={RUTA_VINCULAR_FEDEGOLF} style={{ ...BOTON_PRIMARIO, marginTop: 16, minHeight: 48 }}>{accion}</Link>
+      <VincularFedegolfBoton style={{ ...BOTON_PRIMARIO, width: '100%', marginTop: 16, minHeight: 48 }}>{accion}</VincularFedegolfBoton>
     </div>
   )
 }
@@ -64,10 +63,10 @@ export function TarjetasOficiales({ panel, abrirTodas }: { panel: PanelFedegolfV
       </div>
       {reconectar && (
         <div style={{ padding: '0 16px 16px' }}>
-          <Link href={RUTA_VINCULAR_FEDEGOLF} style={{ ...BOTON_PRIMARIO, display: 'flex', justifyContent: 'center', gap: 8 }}>
+          <VincularFedegolfBoton reconectar style={{ ...BOTON_PRIMARIO, width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
             <LinkIcon aria-hidden size={18} strokeWidth={1.75} style={{ flex: 'none' }} />
             Reconectar
-          </Link>
+          </VincularFedegolfBoton>
         </div>
       )}
       {tarjetas.estado === 'error' && (

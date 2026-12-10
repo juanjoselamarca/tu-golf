@@ -33,6 +33,7 @@ import {
   actualizarScoresDeRonda,
   borrarRonda,
   borrarTodasLasRondas,
+  existeRonda,
   marcarExcluidaDelIndice,
   recalcularYLeerIndice,
 } from '@/lib/data/historial-edicion'
@@ -54,6 +55,12 @@ export interface BulkDeleteResult extends ActionResult {
 export interface UseRoundActionsParams {
   userId: string | null
   setRounds: React.Dispatch<React.SetStateAction<HistoricalRound[]>>
+  /**
+   * Tras cada cambio que sí quedó en la base: refresca la página del server (`router.refresh()`).
+   * Sin esto, al volver atrás (abrir una ronda y regresar) Next mostraba la lista vieja con la
+   * ronda ya borrada, y borrarla de nuevo daba «ya no existe» (reporte iPhone, 9-dic-2026).
+   */
+  alCambiar?: () => void
 }
 
 export interface UseRoundActionsResult {
@@ -64,6 +71,19 @@ export interface UseRoundActionsResult {
   toggleExcluded:     (round: HistoricalRound) => Promise<ActionResult>
   saveEdit:           (id: string, scores: (number | null)[]) => Promise<ActionResult>
   deleteAllRounds:    () => Promise<BulkDeleteResult>
+}
+
+/**
+ * Un borrado de 0 filas fue porque la ronda ya no estaba (no porque RLS la frenó). Solo vale
+ * si la sesión es la del dueño de la lista: con otra cuenta abierta en otra pestaña, la ronda
+ * ajena tampoco se ve y parecería borrada sin estarlo.
+ */
+async function yaNoEstaba(id: string, userId: string | null): Promise<boolean> {
+  if (!userId) return false
+  const supabase = createClient()
+  const { data: { session } } = await supabase.auth.getSession()
+  if (session?.user.id !== userId) return false
+  return (await existeRonda(supabase, id)) === false
 }
 
 /**
@@ -82,7 +102,7 @@ async function recalcIndice(userId: string | null): Promise<number | null> {
   return indice
 }
 
-export function useRoundActions({ userId, setRounds }: UseRoundActionsParams): UseRoundActionsResult {
+export function useRoundActions({ userId, setRounds, alCambiar }: UseRoundActionsParams): UseRoundActionsResult {
   const [deleting,    setDeleting]    = useState<string | null>(null)
   const [deletingAll, setDeletingAll] = useState(false)
   const [savingEdit,  setSavingEdit]  = useState(false)
@@ -97,16 +117,23 @@ export function useRoundActions({ userId, setRounds }: UseRoundActionsParams): U
       return { ok: false, reason: 'error' }
     }
     if (filas === 0) {
-      // 0 filas: la ronda ya no existe o RLS la filtró. NO la sacamos de la UI
-      // como si hubiera éxito — sería el bug "se borra pero vuelve".
+      // 0 filas: o ya no estaba (la pantalla mostraba una lista vieja: el jugador quería
+      // que no estuviera y no está → se saca), o RLS la frenó (sigue ahí → NO se saca:
+      // sería el bug "se borra pero vuelve"). Se pregunta a la base cuál de los dos es.
+      if (await yaNoEstaba(id, userId)) {
+        setRounds(prev => prev.filter(r => r.id !== id))
+        alCambiar?.()
+        return { ok: true, index: await recalcIndice(userId) }
+      }
       void captureError('delete afectó 0 filas', { context: 'historial.delete.noop', userId, meta: { roundId: id } })
       return { ok: false, reason: 'noop' }
     }
     setRounds(prev => prev.filter(r => r.id !== id))
+    alCambiar?.()
     // FIX inbox f772e78b: recalcular el índice tras borrar.
     const index = await recalcIndice(userId)
     return { ok: true, index }
-  }, [userId, setRounds])
+  }, [userId, setRounds, alCambiar])
 
   const toggleExcluded = useCallback(async (round: HistoricalRound): Promise<ActionResult> => {
     const next = !round.excluded_from_handicap
@@ -123,8 +150,9 @@ export function useRoundActions({ userId, setRounds }: UseRoundActionsParams): U
       return { ok: false, reason: error ? 'error' : 'noop' }
     }
     const index = await recalcIndice(userId)
+    alCambiar?.()
     return { ok: true, index }
-  }, [userId, setRounds])
+  }, [userId, setRounds, alCambiar])
 
   const saveEdit = useCallback(async (id: string, editScores: (number | null)[]): Promise<ActionResult> => {
     setSavingEdit(true)
@@ -144,10 +172,11 @@ export function useRoundActions({ userId, setRounds }: UseRoundActionsParams): U
         ? { ...r, scores: res.scores, total_gross: res.total_gross, holes_played: res.holes_played, diferencial: res.diferencial, metadata: res.metadata as HistoricalRound['metadata'] }
         : r
     ))
-    // El diferencial cambió — recalcular índice.
+    // El diferencial cambió — recalcular índice (antes de refrescar: la página lo muestra).
     const index = await recalcIndice(userId)
+    alCambiar?.()
     return { ok: true, index }
-  }, [userId, setRounds])
+  }, [userId, setRounds, alCambiar])
 
   const deleteAllRounds = useCallback(async (): Promise<BulkDeleteResult> => {
     if (!userId) return { ok: false, reason: 'error', deletedCount: 0 }
@@ -167,9 +196,10 @@ export function useRoundActions({ userId, setRounds }: UseRoundActionsParams): U
       return { ok: false, reason: 'noop', deletedCount: 0 }
     }
     setRounds([])
+    alCambiar?.()
     const index = await recalcIndice(userId)
     return { ok: true, deletedCount, index }
-  }, [userId, setRounds])
+  }, [userId, setRounds, alCambiar])
 
   return { deleting, deletingAll, savingEdit, deleteRound, toggleExcluded, saveEdit, deleteAllRounds }
 }

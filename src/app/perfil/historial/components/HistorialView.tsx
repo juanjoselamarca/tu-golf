@@ -15,6 +15,7 @@
 
 import { useState, useMemo } from 'react'
 import dynamic from 'next/dynamic'
+import { useRouter } from 'next/navigation'
 import { ChevronDown, ChevronRight } from '@/components/icons'
 import { KNOWN_FORMAT_KEYS, FORMATS } from '@/golf/formats'
 import { computeHistorialStats, type HistorialStats } from '@/golf/stats/historial'
@@ -61,12 +62,13 @@ export interface HistorialViewProps {
 
 export function HistorialView({ userId, initialRounds, initialLoadError, stats, initialShowForm }: HistorialViewProps) {
   /* ── Hooks ── */
+  const router = useRouter()
   const { loadError, rounds, setRounds, setLoadError, reload } =
-    useHistorialRounds({ initialRounds, initialLoadError })
+    useHistorialRounds({ userId, initialRounds, initialLoadError })
   const {
     deleting, deletingAll, savingEdit,
     deleteRound, toggleExcluded, saveEdit, deleteAllRounds,
-  } = useRoundActions({ userId, setRounds })
+  } = useRoundActions({ userId, setRounds, alCambiar: () => router.refresh() })
   const { isExpanded, toggleExpand, forceExpand, courseParCache } = useExpandedRounds()
   const toast = useToast()
 
@@ -133,7 +135,7 @@ export function HistorialView({ userId, initialRounds, initialLoadError, stats, 
 
   const form = useAddRoundForm({
     userId,
-    onSaved: async () => { setShowForm(false); await reload() },
+    onSaved: async () => { setShowForm(false); await reload(); router.refresh() },
   })
 
   /* ── Stats: las del server; si esa query falló, el MISMO motor sobre las rondas

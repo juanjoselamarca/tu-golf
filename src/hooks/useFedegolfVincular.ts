@@ -31,9 +31,37 @@ export function normalizeRut(raw: string): string {
   return `${clean.slice(0, -1)}-${clean.slice(-1)}`
 }
 
+/** Tope de espera de las tarjetas tras vincular: pasado esto el vínculo sigue y se cierra igual. */
+export const ESPERA_TARJETAS_MS = 25_000
+
+/**
+ * Trae las tarjetas oficiales recién vinculada la cuenta, y espera a que queden guardadas.
+ * Sin esto, la pantalla que se recarga al vincular decía «Aún no hay tarjetas» (el sync de
+ * fondo, `FedegolfSync`, corre una sola vez al abrir la app, antes de vincular). Fail-soft:
+ * nunca lanza; un fallo o el tope de espera solo dejan las tarjetas para el próximo sync.
+ */
+export async function traerTarjetasTrasVincular(
+  fetchImpl: typeof fetch = fetch,
+  esperaMs: number = ESPERA_TARJETAS_MS,
+): Promise<boolean> {
+  const corte = new AbortController()
+  const t = setTimeout(() => corte.abort(), esperaMs)
+  try {
+    const res = await fetchImpl('/api/fedegolf/sync-tarjetas', { method: 'POST', signal: corte.signal })
+    const body = (await res.json().catch(() => null)) as { ok?: boolean } | null
+    return res.ok && body?.ok === true
+  } catch {
+    return false
+  } finally {
+    clearTimeout(t)
+  }
+}
+
 export function useFedegolfVincular({ onLinked, onUnlinked }: Options) {
   const { user } = useAuth()
   const [submitting, setSubmitting] = useState(false)
+  /** Ya vinculó; falta traer sus tarjetas (segunda mitad de `submitting`). */
+  const [trayendoTarjetas, setTrayendoTarjetas] = useState(false)
   const [unlinking, setUnlinking] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -73,6 +101,8 @@ export function useFedegolfVincular({ onLinked, onUnlinked }: Options) {
 
       // FedegolfSync deja de saltarse el sync en este dispositivo desde ya.
       if (user) olvidarVinculo(user.id)
+      setTrayendoTarjetas(true)
+      await traerTarjetasTrasVincular()
       onLinked({ indice: body.indice ?? null, sinIndice: body.sin_indice === true, sincronizado: body.sincronizado === true })
       return true
     } catch (err) {
@@ -81,6 +111,7 @@ export function useFedegolfVincular({ onLinked, onUnlinked }: Options) {
       return false
     } finally {
       setSubmitting(false)
+      setTrayendoTarjetas(false)
     }
   }
 
@@ -106,5 +137,5 @@ export function useFedegolfVincular({ onLinked, onUnlinked }: Options) {
     }
   }
 
-  return { vincular, desvincular, submitting, unlinking, error, clearError }
+  return { vincular, desvincular, submitting, trayendoTarjetas, unlinking, error, clearError }
 }
