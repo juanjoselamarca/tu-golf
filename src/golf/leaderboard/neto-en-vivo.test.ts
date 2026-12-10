@@ -215,6 +215,19 @@ describe('golpesJugados (los golpes de los hoyos ya jugados)', () => {
     expect(r.overUnderGross - golpesJugados(r)).toBe(r.overUnderNeto)
   })
 
+  it('hándicap plus (-1) a mitad de vuelta: devuelve el golpe donde cae y bruto − golpes jugados = neto por SI', () => {
+    // Con -1 la pareja DEVUELVE un golpe en el hoyo más fácil (SI 9 → el 14).
+    const scores = { 10: 4, 11: 4, 12: 4, 13: 4, 14: 4 }
+    const r = calcularScramble({ id: 'P', nombre: 'P', scores, teamHandicap: -2, teamHandicapJuego: -1 }, HOYOS, PAR_TOTAL)
+    expect(golpesJugados(r)).toBe(-1)
+    expect(r.overUnderGross - golpesJugados(r)).toBe(r.overUnderNeto)
+    expect(r.overUnderNeto).toBe(1)
+    // Antes de llegar al 14 todavía no lo devolvió.
+    const antes = calcularScramble({ id: 'P', nombre: 'P', scores: { 10: 4, 11: 4 }, teamHandicap: -2, teamHandicapJuego: -1 }, HOYOS, PAR_TOTAL)
+    expect(golpesJugados(antes)).toBe(0)
+    expect(antes.overUnderGross - golpesJugados(antes)).toBe(antes.overUnderNeto)
+  })
+
   it('un score inválido (0) cuenta como no jugado, igual que en el motor', () => {
     const r = calcularScramble({ id: 'P', nombre: 'P', scores: { 10: 4, 11: 0 }, teamHandicap: 6, teamHandicapJuego: 3 }, HOYOS, PAR_TOTAL)
     expect(r.holesPlayed).toBe(1)

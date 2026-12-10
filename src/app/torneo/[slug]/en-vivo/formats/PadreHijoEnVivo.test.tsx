@@ -188,4 +188,27 @@ describe('Padre-Hijo en vivo: correcciones de la revisión (#1088)', () => {
       expect(capas[0].style.visibility).toBe('hidden')
     }
   })
+
+  it('sin flecha, su caja de ancho fijo queda vacía: la columna GWI no cambia de ancho cuando aparece la primera', () => {
+    render(<PadreHijoEnVivo {...props(BASE_PH)} />)
+    for (const tr of filas()) {
+      const gwi = tr.querySelector('[data-testid="gwi-de-la-pareja"]')
+      if (!gwi) continue
+      expect(gwi.querySelector('[data-flecha]')).toBeNull()
+      const hueco = gwi.querySelector<HTMLElement>('[data-hueco-flecha]')!
+      expect(hueco.textContent).toBe('')
+      expect(hueco.style.width).toBe('10px')
+      expect(hueco.style.display).toBe('inline-block')
+      expect(hueco.getAttribute('aria-hidden')).toBe('true')
+    }
+  })
+
+  it('el «·» entre los dos nombres va pegado al primero (espacio duro): nunca queda solo al inicio de una línea', () => {
+    render(<PadreHijoEnVivo {...props(BASE_PH)} />)
+    const capas = Array.from(fila('Lamarca').querySelectorAll<HTMLElement>('button span[style*="grid-area"]'))
+    for (const c of capas) {
+      expect(c.textContent).toContain(' · ')
+      expect(c.textContent).not.toContain(' · ')
+    }
+  })
 })

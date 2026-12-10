@@ -292,6 +292,41 @@ describe('GET /api/torneo/[slug]/live', () => {
     expect(consultasAnon).not.toContain('profiles')
   })
 
+  // Fable #1088 (3ª vuelta): el sábado la vista decide «Padre-Hijo» con `tournament.format`; si llegara crudo
+  // (o como otra cosa) no habría GWI. Punta a punta: ruta → armarTorneoEnVivo → predicado y GWI de la vista.
+  it.each([
+    ['las dos columnas, como lo escribe el flujo de creación', { format: 'scramble', formato_juego: 'scramble' }],
+    ['solo la columna vieja (formato_juego null)', { format: 'scramble', formato_juego: null }],
+    ['formato_juego manda sobre una columna vieja distinta', { format: 'stroke_play', formato_juego: 'scramble' }],
+  ])('Padre-Hijo (scramble neto 9 hoyos, de un evento), sin sesión: llega normalizado y con GWI — %s', async (_c, columnas) => {
+    tablas = {
+      ...tablas,
+      tournaments: { ...RL, ...columnas },
+      ronda_libre_jugadores: JUGADORES,
+      rondas_libres: [{ id: 'rl1', course_id: 'cancha-1', holes: 9, recorridos: null, tees: 'azul' }],
+      tournament_groups: [{ id: 'g1', name: 'Grupo 1', ronda_libre_id: 'rl1' }],
+      ronda_equipos: [
+        { id: 'e1', nombre: 'Lamarca', handicap_equipo: 6, scores: { 1: 4, 2: 3, 3: 4 }, ronda_id: 'rl1', ronda_equipo_jugadores: [{ jugador_id: 'j-ana', orden: 0 }] },
+        { id: 'e2', nombre: 'Ross', handicap_equipo: 4, scores: { 1: 4 }, ronda_id: 'rl1', ronda_equipo_jugadores: [{ jugador_id: 'j-inv', orden: 0 }] },
+      ],
+    }
+    const json = await (await pedir()).json()
+    expect(json.tournament.format).toBe('scramble')
+    expect(json.tournament.hole_count).toBe(9)
+    expect(json.teams).toHaveLength(2)
+    for (const t of json.teams) {
+      expect(t.modo).toBe('neto')
+      expect(typeof t.gross_vs_par).toBe('number')
+      expect(typeof t.golpes_jugados).toBe('number')
+    }
+    const { esPadreHijoEnVivo } = await import('@/app/torneo/[slug]/en-vivo/formats/PadreHijoEnVivo')
+    const { gwiDelPadreHijoEnVivo } = await import('@/app/torneo/[slug]/en-vivo/formats/transiciones-del-padre-hijo')
+    expect(esPadreHijoEnVivo({ teams: json.teams, delEvento: true, formato: json.tournament.format, holeCount: json.tournament.hole_count })).toBe(true)
+    const gwi = gwiDelPadreHijoEnVivo(json.teams, json.tournament.hole_count)
+    expect(gwi).not.toBeNull()
+    expect(Object.keys(gwi!).sort()).toEqual(['e1', 'e2'])
+  })
+
   it('si la lectura de índices de los equipos falla: 200 con equiposNoDisponibles (nunca un 0 silencioso ni la página caída)', async () => {
     // Best ball (scramble y foursome ya no leen índices: usan el handicap de equipo guardado).
     // 1ª lectura (board individual) bien; 2ª (equipos) cae por statement timeout.

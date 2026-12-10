@@ -4,6 +4,8 @@
 // Tabla de equipos para best_ball, scramble y foursome (diseño v26 · 11, Padre-Hijo del LB Open):
 // POS · PAREJA/EQUIPO · NETO · GROSS · THRU. En un torneo neto la columna principal dice NETO y al lado va el bruto;
 // en la vista bruta (sin sesión en un torneo neto que no publica el neto) la principal es GROSS y no hay neto.
+// Con `presentacion` (Padre-Hijo en vivo, `PadreHijoEnVivo`): POS · PAREJA · GROSS · NETO · THRU · GWI, con la fila
+// marcada y las filas que se deslizan.
 // Tocar un equipo abre su tarjeta: integrantes, handicap del equipo (solo con el neto) y el hoyo a hoyo bruto.
 
 import { Fragment, useRef, useState } from 'react'
@@ -63,21 +65,25 @@ export function hayEmpateSeparado(teams: readonly LiveTeam[], posiciones: Posici
   return false
 }
 
-/** «Pareja» si todos los equipos son de dos (Padre-Hijo); si no, «Equipo». */
 /**
  * El nombre de la pareja con el alto de su versión en 700: una copia invisible en 700 ocupa la misma celda de la
  * grilla, así al marcar la fila (600 → 700) el nombre no cambia de cuántas líneas usa y la fila no salta. Nunca se
  * recorta: si no cabe, baja de línea igual en las dos versiones.
  */
 function NombreSinSalto({ nombre, pesado }: { nombre: string; pesado: boolean }) {
+  // `anywhere`: si una palabra no cabe ni en el ancho que deja el resto de la tabla, se parte antes que salirse.
   const capa: React.CSSProperties = { gridArea: '1 / 1', overflowWrap: 'anywhere' }
+  // El «·» entre los dos nombres va pegado al primero (espacio duro): nunca queda solo al inicio de una línea.
+  const texto = nombre.replace(/ · /g, '\u00a0· ')
   return (
     <span style={{ display: 'inline-grid' }}>
-      <span aria-hidden style={{ ...capa, fontWeight: 700, visibility: 'hidden' }}>{nombre}</span>
-      <span style={{ ...capa, fontWeight: pesado ? 700 : 600 }}>{nombre}</span>
+      <span aria-hidden style={{ ...capa, fontWeight: 700, visibility: 'hidden' }}>{texto}</span>
+      <span style={{ ...capa, fontWeight: pesado ? 700 : 600 }}>{texto}</span>
     </span>
   )
 }
+
+/** «Pareja» si todos los equipos son de dos (Padre-Hijo); si no, «Equipo». */
 
 function rotuloDelEquipo(teams: LiveTeam[]): string {
   return teams.length > 0 && teams.every((t) => t.players?.length === 2) ? 'Pareja' : 'Equipo'
@@ -114,26 +120,29 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
   const principal = neto ? 'Neto' : sorted.some((t) => t.modo === 'gross') ? 'Gross' : 'Score'
   const columnas = (conGross ? 5 : 4) + (gwi ? 1 : 0)
 
+  // Con GWI son seis columnas: en pantallas angostas (`.tabla-gwi` en globals.css) los márgenes se achican y el
+  // chevron se va, para que el nombre de la pareja no se parta letra a letra ni la tabla se salga de la tarjeta.
+  // Sin `.tabla-gwi` las variables valen lo de siempre.
   const th: React.CSSProperties = {
-    padding: '10px 4px', fontFamily: MONO, fontSize: '12px', fontWeight: 500, letterSpacing: '0.02em',
+    padding: '10px var(--tl-x, 4px)', fontFamily: MONO, fontSize: '12px', fontWeight: 500, letterSpacing: '0.02em',
     textTransform: 'uppercase', color: 'var(--text-2)', whiteSpace: 'nowrap',
   }
-  const td: React.CSSProperties = { padding: '0 4px', height: '56px', borderBottom: '1px solid var(--border-md)' }
+  const td: React.CSSProperties = { padding: '0 var(--tl-x, 4px)', height: '56px', borderBottom: '1px solid var(--border-md)' }
   const num: React.CSSProperties = { ...td, textAlign: 'center', fontVariantNumeric: 'tabular-nums' }
 
   return (
     <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-md)', borderRadius: '16px', overflow: 'hidden' }}>
-      <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: SANS, color: 'var(--text)', tableLayout: 'auto' }}>
+      <table className={gwi ? 'tabla-gwi' : undefined} style={{ width: '100%', borderCollapse: 'collapse', fontFamily: SANS, color: 'var(--text)', tableLayout: 'auto' }}>
         <thead style={{ borderBottom: '1px solid var(--border-md)' }}>
           <tr>
-            <th style={{ ...th, textAlign: 'left', paddingLeft: '12px', width: '38px' }}>Pos</th>
-            {/* El ancho de Pos/Neto/Gross/Thru lo fija su encabezado mono (nowrap): por eso el rótulo va con poco tracking y 4 px de padding, para que el nombre del equipo quepa en una línea (revisión 10-dic). */}
+            <th style={{ ...th, textAlign: 'left', paddingLeft: 'var(--tl-borde, 12px)', width: '38px' }}>Pos</th>
+            {/* El ancho de Pos/Neto/Gross/Thru/GWI lo fija su encabezado mono (nowrap): por eso el rótulo va con poco tracking y 4 px de padding, para dejarle el máximo al nombre del equipo, que baja de línea si no cabe (nunca se recorta). */}
             <th style={{ ...th, textAlign: 'left', width: '100%' }}>{rotuloDelEquipo(sorted)}</th>
             {grossPrimero && <th style={{ ...th, textAlign: 'center', width: '44px' }}>Gross</th>}
             <th style={{ ...th, textAlign: 'center', width: '48px' }}>{principal}</th>
             {conGross && !grossPrimero && <th style={{ ...th, textAlign: 'center', width: '44px' }}>Gross</th>}
             <th style={{ ...th, textAlign: 'right', paddingRight: gwi ? '4px' : '12px', width: gwi ? '40px' : '48px' }}>Thru</th>
-            {gwi && <th style={{ ...th, textAlign: 'right', paddingLeft: '12px', paddingRight: '12px', width: '60px' }}>GWI</th>}
+            {gwi && <th style={{ ...th, textAlign: 'right', paddingLeft: 'var(--tl-gwi-izq, 12px)', paddingRight: 'var(--tl-borde, 12px)', width: '60px' }}>GWI</th>}
           </tr>
         </thead>
         <tbody ref={cuerpo}>
@@ -162,7 +171,7 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
                   style={{ cursor: 'pointer', background: isLeader ? 'var(--leader-row-bg)' : undefined, ...(presentacion ? { position: 'relative', zIndex: marcada ? 2 : 1 } : null) }}
                 >
                   {/* Fila marcada (fondo dorado): Pos y Thru en `--text` para el contraste sobre el oro compositado. */}
-                  <td className={fx} style={{ ...td, paddingLeft: '12px', fontSize: '16px', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: marcada ? 'var(--text)' : isLeader ? 'var(--brand-on-bg)' : 'var(--text-2)' }}>
+                  <td className={fx} style={{ ...td, paddingLeft: 'var(--tl-borde, 12px)', fontSize: '16px', fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: marcada ? 'var(--text)' : isLeader ? 'var(--brand-on-bg)' : 'var(--text-2)' }}>
                     {posicion ?? EMPTY}
                   </td>
                   <td className={fx} style={td}>
@@ -174,14 +183,14 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
                       style={{
                         appearance: 'none', background: 'transparent', border: 0, padding: 0, margin: 0, color: 'inherit', font: 'inherit',
                         minHeight: '44px', display: 'inline-flex', alignItems: 'center', gap: '4px', textAlign: 'left', cursor: 'pointer',
-                        fontSize: '16px', fontWeight: 500,
+                        fontSize: 'var(--tl-nombre, 16px)', fontWeight: 500,
                       }}
                     >
-                      {/* Una línea: el nombre del equipo; sus integrantes van en la tarjeta al tocarlo (diseño v26 · 11). */}
+                      {/* El nombre del equipo (baja de línea si no cabe); sus integrantes van en la tarjeta al tocarlo (diseño v26 · 11). */}
                       {presentacion
                         ? <NombreSinSalto nombre={t.name} pesado={isLeader || marcada} />
                         : <span style={{ fontWeight: isLeader || marcada ? 700 : 600 }}>{t.name}</span>}
-                      <svg aria-hidden width="12" height="12" viewBox="0 0 12 12" style={{ flex: 'none', color: 'var(--text-3)', transform: estaAbierto ? 'rotate(180deg)' : undefined }}>
+                      <svg aria-hidden className="tabla-gwi-chevron" width="12" height="12" viewBox="0 0 12 12" style={{ flex: 'none', color: 'var(--text-3)', transform: estaAbierto ? 'rotate(180deg)' : undefined }}>
                         <path d="M2 4h8L6 9z" fill="currentColor" />
                       </svg>
                     </button>
@@ -197,7 +206,7 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
                     {formatThru(t.thru, holeCount)}
                   </td>
                   {gwi && (
-                    <td className={fx} style={{ ...td, textAlign: 'right', paddingLeft: '12px', paddingRight: '12px', whiteSpace: 'nowrap' }}>
+                    <td className={fx} style={{ ...td, textAlign: 'right', paddingLeft: 'var(--tl-gwi-izq, 12px)', paddingRight: 'var(--tl-borde, 12px)', whiteSpace: 'nowrap' }}>
                       {valorGwi == null ? EMPTY : (
                         <GwiDeLaPareja
                           valor={valorGwi}
