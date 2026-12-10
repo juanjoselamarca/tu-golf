@@ -211,7 +211,7 @@ describe('CompartirEnJuego', () => {
 
     expect(share).toHaveBeenCalledWith(expect.objectContaining({
       title: 'Copa Verano',
-      text: 'Mira cómo va Copa Verano en Golfers+',
+      text: 'Copa Verano en vivo en Golfers+. Sigue el torneo o anota tu tarjeta aquí:',
       url: `${SITE}/torneo/copa-verano`,
     }))
   })

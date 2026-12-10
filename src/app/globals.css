@@ -52,7 +52,7 @@
 
   /* Legacy palette aliases (compat con .glass-card, .leader-row, etc.)
      --bg-deep / --bg-deep-2 son el fondo navy fijo de marca, igual en ambos temas
-     (RondaHeader en `/ronda-libre/<codigo>` y `/score`, TVMode): --bg-deep es
+     (RondaHeader en `/ronda-libre/<codigo>` y `/score`): --bg-deep es
      --brand-dark. Eran el oliva #08120f / #0d1b17; con el body oscuro en navy, dejarlos
      oliva abría una costura de tono en pantalla de cancha. */
   --bg-deep: var(--brand-dark);
@@ -703,14 +703,9 @@ body {
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.02em;
 }
-.score-display {
-  font-family: var(--font-dm-mono), 'DM Mono', ui-monospace, monospace;
-  font-variant-numeric: tabular-nums;
-}
 /* Landscape — sube a 48px para llenar pantalla horizontal sin chrome. */
 @media (orientation: landscape) and (max-height: 500px) {
   .hole-number   { font-size: 3rem  !important; }
-  .score-display { font-size: 3rem  !important; }
   .score-controls-row { gap: 12px  !important; }
 }
 

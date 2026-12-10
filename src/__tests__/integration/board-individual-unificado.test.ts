@@ -1,8 +1,8 @@
 // Board individual unificado — verificación contra la data de la base de pruebas.
 //
-// Las tres pantallas del board individual (`/torneo/[slug]`, `.../tv`,
-// `.../en-vivo`) tenían su propia computación de neto, "a par", orden y nombre.
-// Ahora las tres proyectan la salida de `buildLeaderboardFromLegacy`. Este test
+// Las pantallas del board individual (`/torneo/[slug]`, `.../en-vivo` y el modo TV,
+// eliminado el 10-dic-2026) tenían su propia computación de neto, "a par", orden y nombre.
+// Ahora las que quedan proyectan la salida de `buildLeaderboardFromLegacy`. Este test
 // corre ese motor sobre los torneos del gate sembrados en la base de pruebas y asegura las
 // invariantes que la divergencia rompía.
 //

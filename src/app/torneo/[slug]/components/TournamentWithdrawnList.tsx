@@ -2,8 +2,7 @@
 //
 // Pie de la tabla: retirados (WD) o descalificados (DQ), jugadores o equipos de
 // foursome. No compiten por posición, pero se ven con su score (#813, como The
-// Grint y los boards de federación). Lo usan /torneo/[slug] y /en-vivo (y su
-// modo TV, con `tv`).
+// Grint y los boards de federación). Lo usan /torneo/[slug] y /en-vivo.
 //
 // Contraste: la etiqueta WD/DQ va en `--text` con borde (no texto de color sobre
 // un tinte, que en oscuro no llegaba a AA); el DQ se distingue por el texto y el
@@ -20,8 +19,6 @@ import type { WithdrawnEntry } from '../types'
 
 export interface TournamentWithdrawnListProps {
   withdrawnPlayers: WithdrawnEntry[]
-  /** Modo TV: misma escala que las filas de la tabla, con aire arriba (va después de la tabla). */
-  tv?: boolean
 }
 
 function scoreDelPie(s: NonNullable<WithdrawnEntry['score']>): { valor: string; detalle: string[] } {
@@ -38,13 +35,12 @@ const SR_ONLY = {
   overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0,
 } as const
 
-export function TournamentWithdrawnList({ withdrawnPlayers, tv = false }: TournamentWithdrawnListProps) {
+export function TournamentWithdrawnList({ withdrawnPlayers }: TournamentWithdrawnListProps) {
   const tituloId = useId()
   if (withdrawnPlayers.length === 0) return null
 
   return (
-    // TV: misma escala que las filas de la tabla (que no escalan) y separado de ella.
-    <section aria-labelledby={tituloId} style={tv ? { marginTop: '16px' } : undefined}>
+    <section aria-labelledby={tituloId}>
       <div style={{
         background: 'var(--bg-surface)',
         border: '1px solid var(--border)',

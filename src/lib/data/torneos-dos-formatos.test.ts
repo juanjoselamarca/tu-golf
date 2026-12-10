@@ -156,9 +156,9 @@ describe('crearVinculo / actualizarVinculo / borrarVinculo', () => {
   it('inserta con el orden pedido y un slug válido', async () => {
     const { client, llamadas } = cliente({ torneos_dos_formatos: { data: null } })
     const r = await crearVinculo(client, { organizerId: 'u1', nombre: '  LB Open ', primeroId: 't1', segundoId: 't2', ahora: 0 })
-    expect(r).toEqual({ ok: true, slug: 'lb-open-0' })
+    expect(r).toEqual({ ok: true, slug: 'lb-open' })
     expect(llamadas.find(l => l.op === 'insert')?.args[0]).toEqual({
-      slug: 'lb-open-0', nombre: 'LB Open', organizer_id: 'u1', torneo_primero: 't1', torneo_segundo: 't2',
+      slug: 'lb-open', nombre: 'LB Open', organizer_id: 'u1', torneo_primero: 't1', torneo_segundo: 't2',
     })
   })
   it('traduce los errores del trigger', async () => {

@@ -41,7 +41,7 @@ const JUGADOR_FUERA_IN = `(${JUGADOR_FUERA_STATUSES.map((e) => `"${e}"`).join(',
 
 /** Cliente Supabase server-side. Atado al createClient real para que el
  *  tipo coincida 1:1 con lo que devuelve `createClient()` en page.tsx.
- *  Exportado para que el gemelo de navegador (`tvBoard.ts`) pueda reusar los
+ *  Exportado para que la capa de navegador (`scoring.ts`) pueda reusar los
  *  helpers de acá con un solo cast, en vez de duplicar la query. */
 export type Client = Awaited<ReturnType<typeof createClient>>
 
@@ -260,7 +260,7 @@ function hcpContextDeCancha(
 /**
  * FUENTE ÚNICA del contexto de course handicap del board público.
  *
- * Las tres pantallas del torneo (`/torneo`, `/tv`, `/en-vivo`) comparten motor
+ * Las pantallas del torneo (`/torneo`, `/en-vivo`, el Resumen) comparten motor
  * (`buildLeaderboardFromLegacy`) pero cada una arma sus propias queries. Si cada
  * una resolviera el tee/los ratings por su cuenta, volveríamos al problema que
  * este fix cierra: la misma pregunta ("¿con qué handicap se reparten los golpes
@@ -545,8 +545,8 @@ export async function fetchRondaLibreJugadoresConCourseHcp(
 }
 
 /** Columnas de `players` que consume `buildLeaderboardFromLegacy`. Exportada
- *  porque el gemelo de navegador (`tvBoard.ts`) alimenta el MISMO motor: dos
- *  copias de esta lista significan que un día `/tv` reparte un handicap distinto
+ *  porque la capa de navegador (`scoring.ts`) alimenta el MISMO motor: dos
+ *  copias de esta lista significan que un día el Resumen reparte un handicap distinto
  *  que `/torneo` — exactamente el bug que este board vino a cerrar. */
 export const LEGACY_PLAYER_SELECT =
   'id, user_id, handicap_at_registration, player_name, category_id, tee_id, ' +
@@ -562,8 +562,7 @@ export const LEGACY_PLAYER_SELECT =
 
 /** `leerNombres`: con un visor ANÓNIMO el embed `profiles(name)` llega null y
  *  `resolveLegacyPlayerName` caía a "Jugador" en TODAS las filas del board. El
- *  caller de servidor inyecta `nombresDePerfil` (servicio); los gemelos de
- *  navegador, cuyo visor siempre tiene sesión, `sinLecturaDeNombres`. */
+ *  caller de servidor inyecta `nombresDePerfil` (servicio). */
 export async function fetchLegacyPlayers(
   supabase: Client,
   tournamentId: string,

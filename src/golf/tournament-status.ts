@@ -203,7 +203,7 @@ export function jugadorFueraDelTorneo(status: string | null | undefined): boolea
 }
 
 /**
- * `players.status` de los inscritos que aparecen en la tabla (leaderboard, Resumen del organizador, TV): todos los
+ * `players.status` de los inscritos que aparecen en la tabla (leaderboard, Resumen del organizador): todos los
  * que no están fuera (`JUGADOR_FUERA_STATUSES` va al pie como WD/DQ). Es más amplio que "quién recibe tarjeta"
  * (`INSCRITO_APROBADO_STATUS`): un pendiente o en lista de espera sale en la tabla sin score, pero no juega. Hoy
  * no hay camino que deje a un pendiente con tarjeta: `enroll_player` inscribe directo como aprobado y

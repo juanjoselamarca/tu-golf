@@ -3,7 +3,7 @@
 // LB Open entra por link o QR, sin cuenta). Lo que ve cada visor lo decide la regla canónica
 // (`vistaPublica` + `torneoPublicaNetoCompleto`); el polling del anónimo va a la ruta
 // cacheable `/live` (CDN), no pesa sobre Supabase. No es PRO (decisión 24-nov-2026).
-// El Modo TV (/torneo/[slug]/tv) sí sigue siendo PRO. Los datos salen de la
+// Los datos salen de la
 // fuente única `armarTorneoEnVivo` (la misma que la ruta pública cacheable
 // `/api/torneo/[slug]/live`, de la que LiveView se actualiza por polling).
 

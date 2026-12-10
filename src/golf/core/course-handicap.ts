@@ -360,7 +360,7 @@ export function parDeLosHoyosJugados(
  *
  * Existe porque el par del torneo estaba contestado de dos formas:
  * `/torneo/[slug]` y el Resumen del organizador usaban `courses.par_total ?? 72`
- * y `/en-vivo` y `/tv` usaban la suma del catálogo. Con una cancha de 18 par 71
+ * y `/en-vivo` (y el modo TV, eliminado el 10-dic-2026) usaban la suma del catálogo. Con una cancha de 18 par 71
  * sin hoyos cargados ya discrepaban (71 contra 72); con una cancha de 9 en un
  * torneo de 18 la diferencia salta a 35 golpes, porque `courses.par_total` es
  * el par de UNA vuelta y la ronda da dos. Ese número es el que usa el board para

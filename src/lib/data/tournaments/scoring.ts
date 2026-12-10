@@ -1,8 +1,7 @@
 // src/lib/data/tournaments/scoring.ts
 //
 // Capa de datos del scorer del organizador (`/organizador/[slug]/scoring`).
-// La pantalla es un client component → cliente de NAVEGADOR (mismo patrón que
-// `tvBoard.ts`). Reglas:
+// La pantalla es un client component → cliente de NAVEGADOR. Reglas:
 //  - SOLO acceso a datos. La lógica de golf vive en `src/golf/`.
 //  - Los errores se PROPAGAN: "no hay jugadores" y "no pude preguntar" no son
 //    lo mismo (misma política que `fetchTournamentBySlug`). Antes la página
@@ -385,12 +384,12 @@ export async function updatePlayerHandicap(
  * Inputs del board del Resumen — los MISMOS que consume la vista pública.
  *
  * `LEGACY_PLAYER_SELECT` (incluye `hole_scores`) + el filtro de status del board
- * + `fetchLegacyHcpContext`: idéntico a lo que arman `/torneo`, `/tv` y
+ * + `fetchLegacyHcpContext`: idéntico a lo que arman `/torneo` y
  * `/en-vivo` antes de llamar a `buildLeaderboardFromLegacy`. Si el Resumen
  * armara su propia query, volveríamos al bug que este módulo cierra: el
  * organizador viendo números distintos a los del board público del MISMO torneo.
  *
- * El cast a `Client` es sólo de tipos (mismo patrón que `tvBoard.ts`):
+ * El cast a `Client` es sólo de tipos:
  * `fetchLegacyHcpContext` está tipado contra el cliente de servidor, pero la
  * query es idéntica desde el navegador.
  */

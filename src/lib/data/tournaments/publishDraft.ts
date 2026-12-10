@@ -32,10 +32,10 @@ import { fichaVigenteParaGuardar } from '@/lib/data/courses'
 import { mapCategoryForInsert } from './categories'
 import {
   genTournamentCode,
-  genTournamentSlug,
   mapTournamentForInsert,
   type TournamentInsertRow,
 } from './createTournament'
+import { insertarConSlugLimpio } from './slug-torneo'
 import { mapPrizeForInsert } from './prizes'
 import { mapTournamentRoundsForInsert } from './rounds'
 
@@ -86,20 +86,21 @@ export async function publishTournamentFromConfig(
   // Un borrador armado antes de «FedeGolf manda» puede traer la ficha manual archivada: cada ronda se publica sobre
   // la ficha vigente (LB-21). Si la lectura falla, queda la que traía.
   config = await conCanchasVigentes(service, config)
-  const slug = meta.slug ?? genTournamentSlug(config.name)
   const code = meta.code ?? genTournamentCode()
 
-  const fila: TournamentInsertRow & { id?: string } = mapTournamentForInsert(config, {
-    organizerId: meta.organizerId,
-    slug,
-    code,
-  })
-  if (meta.tournamentId) fila.id = meta.tournamentId
-  const { data: tour, error: tErr } = await service
-    .from('tournaments')
-    .insert(fila)
-    .select('id, slug')
-    .single()
+  // El slug sale limpio del nombre si está libre; si no, con sufijo (`insertarConSlugLimpio`). Uno inyectado (tests) va tal cual.
+  const insertarCon = (slug: string) => {
+    const fila: TournamentInsertRow & { id?: string } = mapTournamentForInsert(config, {
+      organizerId: meta.organizerId,
+      slug,
+      code,
+    })
+    if (meta.tournamentId) fila.id = meta.tournamentId
+    return service.from('tournaments').insert(fila).select('id, slug').single()
+  }
+  const { data: tour, error: tErr } = meta.slug
+    ? await insertarCon(meta.slug)
+    : (await insertarConSlugLimpio(config.name, insertarCon)).resultado
 
   if (tErr || !tour) throw new PublishError(tErr?.message || 'Error creando tournament', tErr?.code ?? null)
   const tournamentId = (tour as { id: string; slug: string }).id
