@@ -11,6 +11,8 @@
 --   · ON DELETE SET NULL: el trigger nuevo `capitan_de_equipo_al_borrar` deja el equipo sin capitán cuando se borra
 --     esa inscripción. SECURITY DEFINER porque quien borra (el jugador que se baja, el organizador) puede no tener
 --     permiso de UPDATE sobre categories, y sin él la RLS dejaría el id colgando sin avisar.
+--   · sin la FK no hay bloqueo de fila entre designar y borrar a la vez al mismo inscrito: en esa carrera el id puede
+--     quedar colgando. No se ve: la vista busca al capitán entre los inscritos que existen y, si no está, no marca a nadie.
 --
 -- Prueba: scripts/ci/pruebas-sql/capitan-sin-fk-ambigua.sql (una sola relación players↔categories y el SET NULL).
 -- Aditiva salvo la FK, idempotente. Rollback: supabase/migrations/rollback/20261210_capitan_sin_fk_ambigua_rollback.sql
