@@ -95,7 +95,8 @@ export default function TeamLeaderboard({ teams, holeCount, posiciones, formato,
         <thead style={{ borderBottom: '1px solid var(--border-md)' }}>
           <tr>
             <th style={{ ...th, textAlign: 'left', paddingLeft: '14px', width: '44px' }}>Pos</th>
-            <th style={{ ...th, textAlign: 'left' }}>{rotuloDelEquipo(sorted)}</th>
+            {/* El nombre se lleva todo el ancho que dejan los números: «Team Chadwick» en una línea a 390 px (foto 10-dic). */}
+            <th style={{ ...th, textAlign: 'left', width: '100%' }}>{rotuloDelEquipo(sorted)}</th>
             <th style={{ ...th, textAlign: 'center', width: '56px' }}>{principal}</th>
             {conGross && <th style={{ ...th, textAlign: 'center', width: '52px' }}>Gross</th>}
             <th style={{ ...th, textAlign: 'right', paddingRight: '14px', width: '48px' }}>Thru</th>

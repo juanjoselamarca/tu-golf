@@ -112,6 +112,7 @@ describe('/en-vivo de un torneo de evento (diseño v26)', () => {
     render(<LiveView tournament={tournament} players={[]} categories={[]} groups={[]} evento={evento} siguientePaso={paso} tarjetaRegistrada />)
     const aviso = screen.getByTestId('en-vivo-tarjeta-registrada')
     expect(aviso.getAttribute('role')).toBe('status')
+    expect(aviso.textContent).toBe('Tarjeta registrada')
     expect(aviso.compareDocumentPosition(screen.getByTestId('en-vivo-siguiente-paso')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     cleanup()
     render(<LiveView tournament={tournament} players={[]} categories={[]} groups={[]} tarjetaRegistrada />)
