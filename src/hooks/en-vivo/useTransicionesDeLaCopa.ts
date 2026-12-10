@@ -1,7 +1,7 @@
 'use client'
 
 // Las transiciones de la copa Ryder en el en vivo (diseño cerrado 10-dic): qué foto se muestra, qué destella, qué
-// tira sale, el GWI de ahora y el de antes, y la celebración de la copa (una sola vez por sesión, nunca al abrir con
+// tira sale, el GWI de ahora y el de antes, y la celebración de la copa (una vez por resultado y sesión, nunca al abrir con
 // la copa ya decidida, nunca con movimiento reducido). Todo es presentación: lo que se calcule mal o lance acá deja
 // la tabla igual (transicionDeLaCopa y gwiDeLaCopaEnVivo nunca lanzan).
 //
@@ -28,12 +28,14 @@ export function useTransicionesDeLaCopa(copa: CopaEnVivo, enVivo: boolean) {
   const gwi = useMemo(() => (enVivo ? gwiDeLaCopaEnVivo(actual) : null), [enVivo, actual])
   const gwiAnterior = useMemo(() => (enVivo && anterior ? gwiDeLaCopaEnVivo(anterior) : null), [enVivo, anterior])
 
-  // La copa se celebra una vez por sesión: la primera actualización que la decide en vivo. Se guarda al renderizar
-  // (el patrón de React para derivar de la actualización anterior; converge porque `yaCelebrada` corta).
-  const [yaCelebrada, setYaCelebrada] = useState(false)
+  // Cada resultado de la copa se celebra una vez por sesión: la primera actualización que lo decide en vivo. Si el
+  // comité revierte y la copa la gana otro (o queda empatada) con una jugada, ese resultado nuevo sí se celebra. Se
+  // guarda al renderizar (el patrón de React para derivar de la actualización anterior; converge porque `celebrada`
+  // queda igual a `transicion.copa`).
+  const [celebrada, setCelebrada] = useState<LadoDeCopa | 'empate' | null>(null)
   const [celebracion, setCelebracion] = useState<CelebracionEnCurso | null>(null)
-  if (transicion.copa && !yaCelebrada) {
-    setYaCelebrada(true)
+  if (transicion.copa && transicion.copa !== celebrada) {
+    setCelebrada(transicion.copa)
     if (!reducido) setCelebracion({ resultado: transicion.copa, version })
   }
 

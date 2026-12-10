@@ -87,6 +87,30 @@ describe('CopaRyder en vivo: transiciones', () => {
     expect(screen.getByTestId('franja-de-la-copa')).toBeTruthy()
   })
 
+  it('el comité revierte y la copa la gana el OTRO equipo con una jugada: ese resultado nuevo sí se celebra', () => {
+    vi.useFakeTimers()
+    const { rerender } = render(enVivo(ANTES_DE_LA_COPA))
+    rerender(enVivo(COPA_GANADA))
+    expect(screen.getByTestId('celebracion-de-la-copa').textContent).toContain('Senior')
+    act(() => { vi.advanceTimersByTime(DURACION_COPA_MS + 10) })
+    // El comité corrige (Reyes-Morales pasa a Junior) y Lamarca-Ross vuelve a estar en juego: 3 a 2, sin dueño.
+    const r7a = match('m7', 'Pablo Reyes', 'Tomás Morales', 'cerrado', '2&1', 'a', 8)
+    rerender(enVivo(copaCon([r1, r2, r3, r4f, r5, r6, r7a], { A: 3, B: 2 })))
+    expect(screen.queryByTestId('celebracion-de-la-copa')).toBeNull()
+    // Lamarca gana su match con una jugada: Junior llega a 4 y gana la copa.
+    const r1a = match('m1', 'Tomás Lamarca', 'Cristián Ross', 'cerrado', '3&2', 'a', 7)
+    rerender(enVivo(copaCon([r1a, r2, r3, r4f, r5, r6, r7a], { A: 4, B: 2 }, 'A')))
+    const copa = screen.getByTestId('celebracion-de-la-copa')
+    expect(copa.textContent).toContain('Junior')
+    expect(screen.getByTestId('franja-de-la-copa').textContent).toBe('Junior ganó la copa')
+  })
+
+  it('match terminado empatado: «½ y ½» en 700, como el generador (pesoSec: final ? 700 : 400)', () => {
+    render(enVivo(copaCon(BASE)))
+    const fila = screen.getAllByTestId('fila-del-match').find((f) => f.textContent!.includes('Felipe Castro'))!
+    expect(within(fila).getByText('½ y ½').style.fontWeight).toBe('700')
+  })
+
   it('abrir con la copa ya decidida: solo la franja, sin celebración', () => {
     render(enVivo(COPA_GANADA))
     expect(screen.queryByTestId('celebracion-de-la-copa')).toBeNull()
