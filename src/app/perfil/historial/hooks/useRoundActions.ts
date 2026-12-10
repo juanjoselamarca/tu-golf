@@ -74,11 +74,6 @@ export interface UseRoundActionsResult {
 }
 
 /**
- * Recalcula el índice Golfers+ post-mutación y devuelve el valor nuevo.
- * Awaiteado para confirmar al usuario con el número real (no una promesa vacía).
- * La RPC retorna numeric (el índice) o null (<3 rondas válidas).
- */
-/**
  * Un borrado de 0 filas fue porque la ronda ya no estaba (no porque RLS la frenó). Solo vale
  * si la sesión es la del dueño de la lista: con otra cuenta abierta en otra pestaña, la ronda
  * ajena tampoco se ve y parecería borrada sin estarlo.
@@ -91,6 +86,11 @@ async function yaNoEstaba(id: string, userId: string | null): Promise<boolean> {
   return (await existeRonda(supabase, id)) === false
 }
 
+/**
+ * Recalcula el índice Golfers+ post-mutación y devuelve el valor nuevo.
+ * Awaiteado para confirmar al usuario con el número real (no una promesa vacía).
+ * La RPC retorna numeric (el índice) o null (<3 rondas válidas).
+ */
 async function recalcIndice(userId: string | null): Promise<number | null> {
   if (!userId) return null
   const { indice, error } = await recalcularYLeerIndice(createClient(), userId)
