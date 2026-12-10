@@ -20,6 +20,17 @@ describe('HandicapDeParejaCampo en una copa de 9 hoyos del LB Open (excepción J
     fireEvent.blur(caja)
     expect(p.guardar).toHaveBeenCalledWith('g1', 18)
   })
+
+  it('sin hoyo de salida no nombra un nueve, pero sí dice que el número es de 9 hoyos', () => {
+    render(<HandicapDeParejaCampo {...props({ pareja: { calculado: 6, comite: null, hoyos: 9, hoyoInicio: null } })} />)
+    expect(screen.getByText('HCP pareja · 9 hoyos')).toBeTruthy()
+    expect(screen.queryByText(/Front 9|Back 9/)).toBeNull()
+  })
+
+  it('en 18 hoyos no hay aclaración', () => {
+    render(<HandicapDeParejaCampo {...props()} />)
+    expect(screen.getByText('HCP pareja')).toBeTruthy()
+  })
 })
 
 const props = (over: Partial<Parameters<typeof HandicapDeParejaCampo>[0]> = {}) => ({

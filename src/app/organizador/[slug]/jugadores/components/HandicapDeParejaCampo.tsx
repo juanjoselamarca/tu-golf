@@ -7,7 +7,7 @@
 // calculado al lado para volver a él. En una ronda de 9 la pareja juega el de la dificultad de esos hoyos: eso lo
 // resuelve el inicio, aquí no se muestra otro número.
 
-import { aclaracionDeLaEscala, ESCALA_DE_18 } from '@/golf/torneo/hcp-visible-del-torneo'
+import { aclaracionDeLosHoyos } from '@/golf/torneo/hcp-visible-del-torneo'
 import { useState } from 'react'
 import { Pencil } from '@/components/icons'
 import {
@@ -34,8 +34,8 @@ export function HandicapDeParejaCampo({ grupoId, nombre, pareja, editable, guard
   const calculado = pareja?.calculado ?? null
   const comite = pareja?.comite ?? null
   const hoyos = pareja?.hoyos ?? 18
-  // El nueve que se juega (1 o 10); sin la salida no se nombra un nueve que podría ser el otro.
-  const escala = hoyos === 9 && pareja?.hoyoInicio != null ? aclaracionDeLaEscala({ hoyos: 9, hoyoInicio: pareja.hoyoInicio }) : aclaracionDeLaEscala(ESCALA_DE_18)
+  // El nueve que se juega (1 o 10); sin la salida no se nombra un nueve que podría ser el otro, pero sí la escala de 9.
+  const escala = aclaracionDeLosHoyos(hoyos, pareja?.hoyoInicio ?? null)
   const vigente = comite ?? calculado
   // Lo escrito y aún sin confirmar. Sin borrador el campo muestra lo que dice el servidor: una relectura (p. ej. tras
   // asignar tees) no borra lo que el comité está escribiendo, y tras cualquier guardado se ve el número vigente.

@@ -67,6 +67,19 @@ export function aclaracionDeLaEscala(escala: EscalaDelHcpVisible): string | null
   return escala.hoyoInicio === 10 ? 'Back 9' : 'Front 9'
 }
 
+/** Aclaración de la escala de 9 cuando todavía no se sabe qué nueve se juega: dice la escala sin nombrar un nueve. */
+export const ACLARACION_NUEVE_SIN_SALIDA = '9 hoyos'
+
+/**
+ * Aclaración de un número ya en la escala de `hoyos` (p. ej. el HCP de una pareja que fija el comité) cuando el hoyo de
+ * salida puede faltar: con salida, la de `aclaracionDeLaEscala` («Front 9»/«Back 9»); sin ella, «9 hoyos» (en 9 hoyos
+ * callar la escala invita a escribir el de 18); en 18, nada.
+ */
+export function aclaracionDeLosHoyos(hoyos: 9 | 18, hoyoInicio: HoyoDeSalidaDelTorneo | null): string | null {
+  if (hoyos !== 9) return null
+  return hoyoInicio == null ? ACLARACION_NUEVE_SIN_SALIDA : aclaracionDeLaEscala({ hoyos: 9, hoyoInicio })
+}
+
 /**
  * Aclaración del HCP de UN jugador (la columna y la celda de la lista, la casilla del alta): «9 hoyos» solo si el
  * torneo calcula con WHS. Sin WHS no hay HCP de los 9 que se juegan (no hay ratings de 9 con qué medirlo): el número
