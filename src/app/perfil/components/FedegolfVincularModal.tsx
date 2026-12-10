@@ -233,7 +233,11 @@ export function FedegolfVincularModal({
                     ref={firstFieldRef}
                     id="fedegolf-rut"
                     type="text"
-                    inputMode="numeric"
+                    // Teclado de texto, no numérico: el dígito verificador puede ser K (el teclado numérico del celular no la tiene).
+                    inputMode="text"
+                    autoCapitalize="characters"
+                    autoCorrect="off"
+                    spellCheck={false}
                     autoComplete="username"
                     placeholder="12.345.678-9"
                     value={rut}
